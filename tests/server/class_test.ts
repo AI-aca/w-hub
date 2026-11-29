@@ -106,12 +106,27 @@ Deno.test({ name: "수업: 수강생 추가·반 배정·총점 자동", ...opts
   eq((await W(vw, "rosterList", { course_id: ids.course })).json.rows[0].class_id, ids.Q);
 }});
 
-Deno.test({ name: "수업: 과목·반 지우기 — 쓰인 곳이 있으면 숨기기", ...opts, fn: async () => {
+Deno.test({ name: "수업: 과목·반 지우기 — 쓰인 곳이 있으면 숨기기, 수강 중 학생이 있는 반은 막기", ...opts, fn: async () => {
+  // Q반에는 수강 중인 학생(홍길동)이 있다 → 지우기·숨기기(목록에 보이기 끄기) 모두 거절, 반은 그대로
+  const rm = await W(owner, "classSetup", { kind: "class", course_id: ids.course, id: ids.Q, remove: true });
+  eq([rm.status, rm.json.code], [400, "class_has_students"], "학생이 남은 반은 숨기지 못함");
+  ok(String(rm.json.error).includes("1명"), "몇 명인지 알려 줌");
+  eq((await W(owner, "classSetup", { kind: "class", course_id: ids.course, id: ids.Q, name: "Q반", active: false })).json.code, "class_has_students", "고치기 창에서 숨겨도 막음");
+  eq((await W(owner, "classMeta")).json.classes.find((c: J) => c.id === ids.Q).active, true);
+  // 학생을 P반으로 옮긴 뒤에는 숨기기(시간표·진도가 묶여 있으므로 지우지는 않음)
+  const row = (await W(ed, "rosterList", { course_id: ids.course })).json.rows[0];
+  ids.stu = row.student_id;
+  eq((await W(ed, "rosterSave", { course_id: ids.course, student_id: row.student_id, ver: row.ver, class_id: ids.P, scores: row.scores })).status, 200);
   eq((await W(owner, "classSetup", { kind: "class", course_id: ids.course, id: ids.Q, remove: true })).json.result, "hidden");
   await W(owner, "classSetup", { kind: "class", course_id: ids.course, name: "Z반" });
   const z = (await W(owner, "classMeta")).json.classes.find((c: J) => c.name === "Z반");
   eq((await W(owner, "classSetup", { kind: "class", course_id: ids.course, id: z.id, remove: true })).json.result, "deleted");
   eq((await W(owner, "classSetup", { kind: "term", course_id: ids.course, id: ids.term, remove: true })).status, 400, "시간표 있는 학기는 못 지움");
+  // 조치 기록에만 쓰인 과목: 지우면 기록의 과목이 비므로 숨기기
+  await W(owner, "classSetup", { kind: "subject", course_id: ids.course, name: "화학", category: "과학" });
+  const chem = (await W(owner, "classMeta")).json.subjects.find((x: J) => x.name === "화학");
+  eq((await W(owner, "followupSave", { term_id: ids.term, student_id: ids.stu, subject_id: chem.id, on_date: "2026-09-01", kind: "보충수업", body: "화학 보충" })).status, 200);
+  eq((await W(owner, "classSetup", { kind: "subject", course_id: ids.course, id: chem.id, remove: true })).json.result, "hidden", "조치에 쓰인 과목은 숨기기");
 }});
 
 Deno.test({ name: "수업: 반 이름·약어 바꾸기(감사 기록)·묶인 자료 건수·순서·시간표 요약만 있는 반도 숨기기", ...opts, fn: async () => {
@@ -133,8 +148,16 @@ Deno.test({ name: "수업: 반 이름·약어 바꾸기(감사 기록)·묶인 �
   // 묶인 자료 건수
   eq((await W(ed, "classUsage", { course_id: ids.course })).status, 403);
   const u = (await W(owner, "classUsage", { course_id: ids.course })).json.usage;
-  const uq = u.find((x: J) => x.id === ids.Q);
-  ok(uq.students >= 1 && uq.slots >= 1 && uq.sessions >= 1, "Q반: 학생·시간표 요약·상세가 묶여 있음");
+  const uq = u.find((x: J) => x.id === ids.Q), up = u.find((x: J) => x.id === ids.P);
+  ok(uq.students === 0 && uq.slots >= 1 && uq.sessions >= 1, "Q반: 학생은 옮겼고 시간표 요약·상세가 묶여 있음");
+  ok(up.students === 1 && up.followups === 1, "P반: 옮긴 학생 1명·조치 1건");
+  // 보기 권한·다른 작업공간은 거절
+  eq((await W(vw, "classUsage", { course_id: ids.course })).status, 403, "보기 권한은 건수 못 봄");
+  eq((await W(vw, "classOrder", { course_id: ids.course, ids: [ids.P, ids.Q] })).status, 403, "보기 권한은 순서 못 바꿈");
+  eq((await W(vw, "classSetup", { kind: "class", course_id: ids.course, id: ids.P, name: "X반" })).status, 403, "보기 권한은 이름 못 바꿈");
+  for (const a of ["classUsage", "classOrder", "classSetup"]) {
+    eq((await call({ action: a, token: owner, ws: "yonsei", course_id: ids.course, kind: "class", id: ids.P, name: "X반", ids: [ids.P] })).status, 403, `다른 작업공간(연세)에서 ${a} 거절`);
+  }
   // 순서 바꾸기: 이 과정의 반 전부를 한 번씩
   const all = (await meta()).classes.filter((c: J) => c.course_id === ids.course).map((c: J) => c.id as number);
   eq((await W(owner, "classOrder", { course_id: ids.course, ids: all.slice(1) })).status, 400, "일부만 보내면 거절");
@@ -150,6 +173,13 @@ Deno.test({ name: "수업: 반 이름·약어 바꾸기(감사 기록)·묶인 �
   eq((await W(owner, "classUsage", { course_id: ids.course })).json.usage.find((x: J) => x.id === s.id).slots, 1);
   eq((await W(owner, "classSetup", { kind: "class", course_id: ids.course, id: s.id, remove: true })).json.result, "hidden");
   ok((await W(ed, "classTerm", { term_id: ids.term })).json.slots.some((x: J) => x.cells.some((c: J) => c.class_id === s.id)), "요약 칸이 남아 있음");
+  // 숨긴 반(S반·Q반)의 요약 칸은 주차 일괄 생성에서 새 회차로 복사하지 않는다
+  const g = (await W(ed, "sessionsFromSlots", { term_id: ids.term, week_label: "9주차", dates: { 6: "2026-10-03", 0: "2026-10-04" } })).json;
+  eq(g.created, 2);
+  const made = g.sessions.filter((x: J) => x.week_label === "9주차");
+  eq(made.length, 2);
+  ok(made.every((x: J) => x.cells.every((c: J) => c.class_id !== s.id && c.class_id !== ids.Q)), "숨긴 반 칸 없음");
+  ok(made.some((x: J) => x.cells.some((c: J) => c.class_id === ids.P)), "보이는 반 칸은 복사");
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await jwks.shutdown(); } });

@@ -20,10 +20,12 @@ async function meta(tx: Tx, ws: string) {
   return { ok: true, courses, terms, subjects, classes, staff };
 }
 
-/** 반마다 묶인 자료 건수. 반을 지우면 시간표 칸·진도·성적이 함께 지워지고(cascade) 반편성·조치 기록은 반이 비므로, 하나라도 있으면 지우지 않고 숨긴다. */
+/** 반마다 묶인 자료 건수. 반을 지우면 시간표 칸·진도·성적이 함께 지워지고(cascade) 반편성·조치 기록은 반이 비므로, 하나라도 있으면 지우지 않고 숨긴다.
+ *  students = 수강 중 학생(있으면 숨기기도 막음), left = 그만둔 학생(반 기록으로 남김). */
 async function classUsage(tx: Tx, courseId: number) {
   return await tx`select k.id::int as id,
-      (select count(*)::int from class.enrollments x where x.class_id = k.id) as students,
+      (select count(*)::int from class.enrollments x where x.class_id = k.id and x.status = 'active') as students,
+      (select count(*)::int from class.enrollments x where x.class_id = k.id and x.status <> 'active') as "left",
       (select count(*)::int from class.slot_cells x where x.class_id = k.id) as slots,
       (select count(*)::int from class.session_cells x where x.class_id = k.id) as sessions,
       (select count(*)::int from class.curriculum x where x.class_id = k.id) as curriculum,
@@ -32,11 +34,19 @@ async function classUsage(tx: Tx, courseId: number) {
     from class.classes k where k.course_id = ${courseId} order by k.sort, k.id`;
 }
 
-/** 지우기: 쓰인 곳이 있으면 숨기기(active=false), 없으면 삭제 */
+/** 수강 중 학생이 있는 반은 숨기지도 지우지도 않는다(학생이 보이지 않는 반에 남지 않게). 먼저 반편성에서 옮긴다. */
+async function noActiveStudents(tx: Tx, id: number): Promise<void> {
+  const [r] = await tx`select count(*)::int as n from class.enrollments where class_id = ${id} and status = 'active'`;
+  if (r.n > 0) fail(`이 반에 수강 중인 학생 ${r.n}명이 있습니다. 학생·반편성에서 먼저 다른 반으로 옮기세요.`, 400, "class_has_students");
+}
+
+/** 지우기: 쓰인 곳이 있으면 숨기기(active=false), 없으면 삭제. 확인과 삭제 사이에 다른 저장이 끼지 않게 그 줄을 잠근다(for update). */
 async function removeOrHide(tx: Tx, kind: "subject" | "class", id: number): Promise<"hidden" | "deleted"> {
+  if (kind === "subject") await tx`select id from class.subjects where id = ${id} for update`;
+  else { await tx`select id from class.classes where id = ${id} for update`; await noActiveStudents(tx, id); }
   const used = kind === "subject"
     ? (await tx`select 1 from class.curriculum where subject_id = ${id} union all select 1 from class.session_cells where subject_id = ${id}
-                union all select 1 from class.slot_cells where subject_id = ${id} limit 1`).length
+                union all select 1 from class.slot_cells where subject_id = ${id} union all select 1 from class.followups where subject_id = ${id} limit 1`).length
     : (await tx`select 1 from class.curriculum where class_id = ${id} union all select 1 from class.session_cells where class_id = ${id}
                 union all select 1 from class.enrollments where class_id = ${id} union all select 1 from class.slot_cells where class_id = ${id}
                 union all select 1 from class.records where class_id = ${id} union all select 1 from class.followups where class_id = ${id} limit 1`).length;
@@ -106,7 +116,8 @@ export default [
             const short = "short" in body ? str(body.short, 10) : undefined;
             let cls = id;
             if (id) {
-              const [old] = await tx`select name, short from class.classes where id = ${id}`;
+              const [old] = await tx`select name, short, active from class.classes where id = ${id} for update`;
+              if (old.active && !active) await noActiveStudents(tx, id);
               await tx`update class.classes set name = ${name}, sort = ${sort}, active = ${active} where id = ${id}`;
               if (short !== undefined) await tx`update class.classes set short = ${short} where id = ${id}`;
               const now = { name, short: short ?? old.short };
