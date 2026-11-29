@@ -63,7 +63,8 @@ function cutCard(app: App, d: EvResp): TemplateResult {
     <tbody>${d.groups.map((g, gi) => html`<tr><td style="white-space:nowrap"><b>${g}</b></td>${rounds.map((w) => html`<td class="c"><input class="sel cin" type="number" step="0.5" min="0" max="200"
       aria-label=${`${w.round}회 ${g} 커트라인`} .value=${d.cut[w.round!]?.[gi] == null ? "" : String(d.cut[w.round!][gi])} ?disabled=${!ad}
       @change=${(e: Event) => { const el = e.target as HTMLInputElement; void saveCut(app, el, d.cut[w.round!]?.[gi] == null ? "" : String(d.cut[w.round!][gi]), w.round!, gi, el.value.trim()); }}></td>`)}</tr>`)}
-    <tr class="avgrow"><td><b>이 반 평균</b></td>${rounds.map((w) => html`<td class="c">${d.st.round[w.round!] ? f1(d.st.round[w.round!].comp) : "-"}</td>`)}</tr></tbody></table>`
+    <tr class="avgrow"><td><b>이 반 평균</b></td>${rounds.map((w) => html`<td class="c">${d.st.round[w.round!] ? f1(d.st.round[w.round!].comp) : "-"}</td>`)}</tr></tbody></table>
+    <p class="note cutwarn" style="margin:6px 0 0">커트라인은 ‘모의’로 표시한 순서(1회, 2회…)에 붙습니다. 모의 회차를 모두 정한 뒤 입력하세요. 나중에 시간표에서 ‘모의’ 표시를 더하거나 빼면 입력한 값이 다른 회차로 밀립니다.</p>`
     : html`<div class="cb note">이 학기에는 모의고사 회차가 없습니다. 시간표 상세에서 ‘모의고사 회차’로 표시하면 여기에 나옵니다.</div>`}</div>`;
 }
 

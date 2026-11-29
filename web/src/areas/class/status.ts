@@ -5,6 +5,7 @@ import { go } from "../../shared/core/route";
 import { downloadXlsx, type Sheet } from "../../shared/core/xlsx";
 import { errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
+import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { classes, dlabel, S, today } from "./state";
 import { weeklyDirty } from "./weekly";
@@ -17,7 +18,7 @@ async function loadStatus(app: App): Promise<void> {
   app.redraw();
 }
 
-/** 엑셀 백업: 서버가 시트 자료를 주면 브라우저에서 .xlsx 로 만들어 내려받는다(연락처는 안 들어감). */
+/** 엑셀 백업(관리 권한만, 결정 4): 서버가 시트 자료를 주면 브라우저에서 .xlsx 로 만들어 내려받는다(연락처는 안 들어감). */
 async function backup(app: App): Promise<void> {
   try {
     const d = await api<{ term: string; sheets: Sheet[] }>("weeklyBackup", { term_id: S.termId });
@@ -43,7 +44,7 @@ export function statusMain(app: App): TemplateResult {
   }
   return html`${head({ crumb: "수업 › 평가", title: "입력 현황",
     chips: T.rows ? html`<span class="chip ok">완료 ${full}</span><span class="chip warn">일부 ${part}</span><span class="chip bad">미입력 ${none}</span>` : undefined,
-    actions: html`<button class="btn" @click=${() => void backup(app)}>엑셀로 내보내기 (백업)</button><button class="btn" @click=${() => void loadStatus(app)}>새로 고침</button>` })}
+    actions: html`${can(app, "scores_weekly", "admin") ? html`<button class="btn" @click=${() => void backup(app)}>엑셀로 내보내기 (백업)</button>` : nothing}<button class="btn" @click=${() => void loadStatus(app)}>새로 고침</button>` })}
   <div class="content">${!T.rows ? html`<div class="loading">불러오는 중…</div>` : ss.length ? html`<div class="gridwrap"><table class="g tt st">
     <thead><tr><th class="fx" style="left:0;min-width:70px">주차</th><th style="min-width:110px">날짜</th>${cls.map((c) => html`<th style="min-width:90px">${c.name}</th>`)}</tr></thead>
     <tbody>${ss.map((s) => html`<tr class=${s.on_date > now ? "past" : ""}>

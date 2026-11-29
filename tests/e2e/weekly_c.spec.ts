@@ -33,9 +33,11 @@ const next = (d: string) => new Date(Date.parse(d + "T00:00:00Z") + 86400e3).toI
 test("준비: 과정·모의 6주·학생 6명·성적·조치 기록을 서버 기능으로 넣기", async ({ request }) => {
   S.owner = await token(request, "owner@test.kr");
   const o = S.owner;
-  for (const e of ["wc-edit@test.kr", "wc-view@test.kr"]) await token(request, e);
+  for (const e of ["wc-edit@test.kr", "wc-view@test.kr", "wc-admin@test.kr"]) await token(request, e);
   await call(request, o, "userSave", { email: "wc-edit@test.kr", status: "approved", memberships: [{ workspace_id: "weiz", area: "scores_weekly", role: "editor" }] });
   await call(request, o, "userSave", { email: "wc-view@test.kr", status: "approved", memberships: [{ workspace_id: "weiz", area: "scores_weekly", role: "viewer" }] });
+  await call(request, o, "userSave", { email: "wc-admin@test.kr", status: "approved", memberships: [{ workspace_id: "weiz", area: "scores_weekly", role: "admin" }] });
+  for (const e of ["wc-edit@test.kr", "wc-view@test.kr", "wc-admin@test.kr"]) S[e] = await token(request, e); // 권한이 바뀐 뒤 다시 받은 토큰
   await call(request, o, "classSetup", { kind: "course", name: "주말특강 시험반" });
   const c = (await call(request, o, "classMeta")).courses.find((x: J) => x.name === "주말특강 시험반").id;
   await call(request, o, "classSetup", { kind: "term", course_id: c, name: "[시험] 26년 3~6월", starts_on: "2026-03-01", ends_on: "2026-06-30" });
@@ -95,6 +97,8 @@ test("커트라인·1지망: 평가 대시보드에 입력하고 판단이 붙�
   await ownerAt(page, `dash/${S.cls}`);
   await expect(page.getByRole("heading", { name: "평가 대시보드" })).toBeVisible();
   await expect(page.locator(".card", { hasText: "회차별 모의고사 커트라인" })).toBeVisible();
+  // 결정 12: 커트라인은 모의 표시 순번에 붙으므로, 표시를 바꾸면 밀린다는 안내가 입력 칸 바로 아래에 있다
+  await expect(page.locator(".card", { hasText: "회차별 모의고사 커트라인" }).locator(".cutwarn")).toContainText("다른 회차로 밀립니다");
   const cut = (round: number, g: string) => page.getByLabel(`${round}회 ${g} 커트라인`);
   // 모의 종합 200점 환산 최근 3회 평균 기준: 그룹0 안전선 150~160, 그룹1 140
   // 칸 하나를 고치고 서버 응답이 올 때까지 기다린 뒤 다음 칸으로(토스트 글자는 겹쳐 보여 기준이 못 됨)
@@ -221,6 +225,38 @@ test("입력 권한 선생님: 지망은 고치고 커트라인은 못 고침", 
   await expect(page.getByLabel("6회 서울·경기·한과영 커트라인")).toBeDisabled();
   await page.locator("table.ev tbody tr").filter({ hasText: "최민서" }).click();
   await expect(page.getByLabel("1지망")).toBeEnabled();
+});
+
+test("엑셀 백업 권한(결정 4): 보기·입력 권한은 단추가 없고 서버도 거절, 관리 권한은 받음", async ({ browser, request }) => {
+  const rq = async (email: string) => (await (await request.post(API, { headers: { origin: ORIGIN }, data: { action: "weeklyBackup", token: S[email], ws: "weiz", term_id: S.term } })).json()) as J;
+  // 사람마다 새 브라우저(로그인 상태가 섞이지 않게)
+  const statusAs = async (email: string) => {
+    const ctx = await browser.newContext({ baseURL: `${ORIGIN}/`, viewport: { width: 1360, height: 860 }, locale: "ko-KR" });
+    const page = await ctx.newPage();
+    await prepare(page);
+    await page.goto("/");
+    await loginAs(page, email);
+    await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
+    await page.goto(`/#/weiz/class/${S.term}/status`);
+    await expect(page.getByRole("heading", { name: "입력 현황" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "새로 고침" })).toBeVisible();
+    return { page, ctx };
+  };
+  for (const [email, role] of [["wc-view@test.kr", "보기"], ["wc-edit@test.kr", "입력"]] as const) {
+    const j = await rq(email);
+    expect(j.ok, `${role} 권한은 서버가 거절`).toBe(false);
+    expect(j.sheets).toBeUndefined();
+    const { page, ctx } = await statusAs(email);
+    await expect(page.getByRole("button", { name: "엑셀로 내보내기 (백업)" }), `${role} 권한은 단추 없음`).toHaveCount(0);
+    if (role === "보기") await shot(page, "42_입력현황_보기권한_백업단추_없음");
+    await ctx.close();
+  }
+  const a = await rq("wc-admin@test.kr");
+  expect(a.ok).not.toBe(false);
+  expect(a.sheets.length).toBe(6);
+  const { page, ctx } = await statusAs("wc-admin@test.kr");
+  await expect(page.getByRole("button", { name: "엑셀로 내보내기 (백업)" })).toBeVisible();
+  await ctx.close();
 });
 
 test("엑셀 백업: 내려받은 .xlsx 의 시트 6개와 내용", async ({ page }) => {

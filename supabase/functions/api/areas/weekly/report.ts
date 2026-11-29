@@ -223,9 +223,9 @@ export default [
     },
   }),
 
-  /** 엑셀 백업 자료: 학생·성적 기록·모의고사·사후관리·커트라인·모의 만점. 파일 만들기는 화면에서. 연락처는 뺐다(성적 권한만으로 새지 않게). */
+  /** 엑셀 백업 자료(관리 권한만 — 결정 4, 2026-11-29): 학생·성적 기록·모의고사·사후관리·커트라인·모의 만점. 파일 만들기는 화면에서. 연락처는 뺐다. */
   defineAction({
-    name: "weeklyBackup", who: { area: "scores_weekly", need: "viewer" },
+    name: "weeklyBackup", who: { area: "scores_weekly", need: "admin" },
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
       const [term] = await tx`select name from class.terms where id = ${t.id}`;

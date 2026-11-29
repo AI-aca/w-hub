@@ -24,17 +24,18 @@ async function call(body: J): Promise<{ status: number; json: J }> {
 const login = async (email: string) => (await call({ action: "login", credential: await googleToken({ email, name: email }) })).json.token as string;
 const opts = { sanitizeOps: false, sanitizeResources: false };
 const W = (token: string, action: string, b: J = {}) => call({ action, token, ws: "weiz", ...b });
-let owner = "", tch = "", viewer = "", onlyClass = "";
+let owner = "", tch = "", viewer = "", onlyClass = "", mgr = "";
 const I: J = {};
 const near = (a: number, b: number, m: string) => eq(Math.abs(a - b) < 1e-9, true, `${m}: ${a} ≠ ${b}`);
 
 Deno.test({ name: "준비: 모의 3주(토 수학·일 과학), 학생 3명, 모의 원점수", ...opts, fn: async () => {
   owner = await login("owner@test.kr");
-  for (const e of ["t@test.kr", "v@test.kr", "c@test.kr"]) await login(e);
+  for (const e of ["t@test.kr", "v@test.kr", "c@test.kr", "a@test.kr"]) await login(e);
   await call({ action: "userSave", token: owner, email: "t@test.kr", status: "approved", memberships: [{ workspace_id: "weiz", area: "scores_weekly", role: "editor" }] });
   await call({ action: "userSave", token: owner, email: "v@test.kr", status: "approved", memberships: [{ workspace_id: "weiz", area: "scores_weekly", role: "viewer" }] });
   await call({ action: "userSave", token: owner, email: "c@test.kr", status: "approved", memberships: [{ workspace_id: "weiz", area: "class", role: "editor" }] });
-  tch = await login("t@test.kr"); viewer = await login("v@test.kr"); onlyClass = await login("c@test.kr");
+  await call({ action: "userSave", token: owner, email: "a@test.kr", status: "approved", memberships: [{ workspace_id: "weiz", area: "scores_weekly", role: "admin" }] });
+  tch = await login("t@test.kr"); viewer = await login("v@test.kr"); onlyClass = await login("c@test.kr"); mgr = await login("a@test.kr");
   await W(owner, "classSetup", { kind: "course", name: "과정" });
   I.course = (await W(owner, "classMeta")).json.courses[0].id;
   await W(owner, "classSetup", { kind: "term", course_id: I.course, name: "1차", starts_on: "2026-09-01", ends_on: "2026-12-31" });
@@ -203,12 +204,19 @@ Deno.test({ name: "모의고사 성적표: 회차·반 거르기, 석차", ...op
   eq((await W(viewer, "mockSheet", { term_id: I.term, round: 1, class_id: 999999 })).json.rows, [], "다른 반");
 }});
 
-Deno.test({ name: "엑셀 백업 자료: 시트 6개, 연락처 없음, 권한", ...opts, fn: async () => {
-  eq((await W(onlyClass, "weeklyBackup", { term_id: I.term })).status, 403);
+Deno.test({ name: "엑셀 백업 자료: 시트 6개, 연락처 없음, 권한(관리만)", ...opts, fn: async () => {
+  // 결정 4(2026-11-29): 성적·주말반 관리 권한만 받는다. 보기·입력 권한과 다른 구역 권한은 거절
+  eq((await W(onlyClass, "weeklyBackup", { term_id: I.term })).status, 403, "수업 구역만");
+  const vb = await W(viewer, "weeklyBackup", { term_id: I.term });
+  eq(vb.status, 403, "보기 권한"); eq(vb.json.sheets, undefined, "거절 때 자료 없음");
+  const eb = await W(tch, "weeklyBackup", { term_id: I.term });
+  eq(eb.status, 403, "입력 권한"); eq(eb.json.sheets, undefined, "거절 때 자료 없음");
+  eq((await W(mgr, "weeklyBackup", { term_id: I.term })).status, 200, "관리 권한");
+  eq((await W(owner, "weeklyBackup", { term_id: I.term })).status, 200, "원장");
   // 연락처를 넣어 두고도 백업에는 안 나오는지
   const row = (await W(owner, "studentSave", { id: I["가학생"], name: "가학생", parent_phone: "010-1111-2222", student_phone: "010-3333-4444" })).json;
   void row;
-  const d = (await W(viewer, "weeklyBackup", { term_id: I.term })).json;
+  const d = (await W(mgr, "weeklyBackup", { term_id: I.term })).json;
   eq(d.sheets.map((s: J) => s.name), ["학생", "성적기록", "모의고사", "사후관리", "커트라인", "모의고사 만점"]);
   const sh = (n: string) => d.sheets.find((s: J) => s.name === n).rows;
   eq(sh("학생")[0], ["이름", "반", "센터", "학교", "입학연도", "1지망", "2지망", "비고"]);
@@ -219,7 +227,7 @@ Deno.test({ name: "엑셀 백업 자료: 시트 6개, 연락처 없음, 권한",
   // 칸을 전부 지워 값이 하나도 없는 기록 줄은 백업에 넣지 않는다(출석으로 둔갑 방지)
   const c1 = { session_id: I.sess[0].math, class_id: I.A, student_id: I["가학생"] };
   await W(tch, "recordSave", { ...c1, field: "mock", value: "" });
-  const d2 = (await W(viewer, "weeklyBackup", { term_id: I.term })).json;
+  const d2 = (await W(mgr, "weeklyBackup", { term_id: I.term })).json;
   eq(d2.sheets.find((s: J) => s.name === "성적기록").rows.length, 1 + 17, "값이 하나도 없는 줄은 뺌");
   await W(tch, "recordSave", { ...c1, field: "mock", value: 40 });
   eq(sh("성적기록")[0].slice(0, 5), ["주차", "날짜", "반", "학생", "과목"]);
