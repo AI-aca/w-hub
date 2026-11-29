@@ -3,7 +3,7 @@ export type Role = "owner" | "admin" | "editor" | "viewer";
 export interface AreaAccess { role: Role; center_ids: number[] | null }
 export interface Workspace { id: string; name: string; sort: number }
 export interface AreaDef { workspace_id: string; area: string; name: string; sort: number; ready: boolean; uses_centers: boolean }
-export interface Center { id: number; workspace_id: string; name: string; sort: number; active?: boolean }
+export interface Center { id: number; workspace_id: string; name: string; sort: number; active?: boolean; kind?: "current" | "past" }
 export interface MeResp {
   user: { email: string; name: string; is_owner: boolean };
   access: Record<string, Record<string, AreaAccess>>;
