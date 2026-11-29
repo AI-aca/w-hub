@@ -95,6 +95,10 @@ test("원장: 연세국제 학생 명단은 따로", async ({ page }) => {
   await page.goto("/");
   await loginAs(page, "owner@test.kr");
   await page.goto("/#/weiz/students");
+  // 4-A 구분: 처음 화면은 고른 구분의 지금 학생만. 구분이 없는 학생(홍길동)은 '구분 없음'을 고를 때 보인다(57번 5절)
+  await expect(page.getByRole("combobox", { name: "구분" })).toHaveValue("sci");
+  await expect(page.getByLabel("학생 명단")).not.toContainText("홍길동");
+  await page.getByRole("combobox", { name: "구분" }).selectOption("none");
   await expect(page.getByLabel("학생 명단")).toContainText("홍길동");
   await shot(page, "09_와이즈만_학생목록");
   await page.goto("/#/yonsei/students");

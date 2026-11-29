@@ -144,6 +144,14 @@
    ]
   },
   {
+   "action": "studentTrackSave",
+   "area": "students",
+   "does": "학생 구분: 영재학교·과학고(입시 관리 대상) 등록·끝냄·다시 관리(관리 권한, 변경 기록)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
    "action": "classMeta",
    "area": "class",
    "does": "과정·학기·과목·반·강사 읽기",

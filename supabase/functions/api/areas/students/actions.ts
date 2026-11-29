@@ -1,8 +1,12 @@
 // 학생 명부(작업공간별). 센터 범위가 있는 사람은 그 센터 학생만 본다.
+// 와이즈만은 학생마다 구분(영재학교·과학고·실전특강·내신, 겹칠 수 있음)을 함께 돌려준다. 계산은 lib/student_tracks.ts 한 곳.
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { type AreaAccess, inCenters } from "../../lib/perm.ts";
+import { usableCenter } from "../../lib/centers.ts";
+import { sameVer } from "../../lib/scope.ts";
+import { countTracks, isTrack, TRACK_KO, trackDetailOf, trackList, tracksOf, usesTracks } from "../../lib/student_tracks.ts";
 import { fail, str } from "../../lib/util.ts";
 
 const COLS = ["name", "name_no", "center_id", "school_name", "entry_year", "student_phone", "parent_phone", "memo"] as const;
@@ -47,7 +51,18 @@ export default [
         where workspace_id = ${ws} and (${all} or status = 'active')
           and (${cids === null} or center_id = any(${cids ?? []}))
         order by name, name_no limit 5000`;
-      return { ok: true, rows };
+      if (!usesTracks(ws)) return { ok: true, rows, counts: null };
+      // 구분: 학생마다 지금 구분 목록(tracks)과 끝낸 영재학교·과학고 학년도(past_years). 건수는 보관하지 않은 학생만 센다.
+      const map = await tracksOf(tx, ws, rows.map((r) => String(r.id)));
+      const all2 = rows.map((r) => {
+        const t = map.get(String(r.id));
+        return { ...r, tracks: trackList(t), past_years: t?.done_years ?? [] };
+      });
+      const counts = countTracks(rows.filter((r) => r.status === "active").map((r) => String(r.id)), map);
+      // track 을 주면 그 구분만(none = 지금 구분 없음). 안 주면 전부(화면이 고른 구분으로 거른다)
+      const f = String(body.track ?? "");
+      const out = isTrack(f) ? all2.filter((r) => r.tracks.includes(f)) : f === "none" ? all2.filter((r) => !r.tracks.length) : all2;
+      return { ok: true, rows: out, counts };
     },
   }),
 
@@ -58,7 +73,37 @@ export default [
       const aliases = await tx`select source, source_key from people.student_aliases where student_id = ${s.id} order by source`;
       const history = await tx`select at, email, action, detail from core.audit_log
                                where workspace_id = ${ws} and area = 'students' and detail->>'id' = ${s.id} order by at desc limit 50`;
-      return { ok: true, student: s, aliases, history };
+      return { ok: true, student: s, aliases, history, tracks: await trackDetailOf(tx, ws, String(s.id)) };
+    },
+  }),
+
+  /** 영재학교·과학고(입시 관리 대상) 등록·끝냄·다시 관리. 관리 권한. 지우지 않는다(끝냄 = 지난 학년도). 변경 기록에 남긴다. */
+  defineAction({
+    name: "studentTrackSave", who: { area: "students", need: "admin" },
+    run: async ({ tx, ws, access, body, me }) => {
+      if (!usesTracks(ws)) fail("이 작업공간에는 학생 구분이 없습니다.");
+      const s = await loadOne(tx, ws, str(body.student_id, 40), access!);
+      const year = Number(body.school_year);
+      if (!Number.isInteger(year) || year < 2000 || year > 2100) fail("학년도를 확인하세요(예: 2028).");
+      const status = body.status === "done" ? "done" : "active";
+      const lab = (st?: string) => (st ? `${year}학년도 ${st === "active" ? "관리 중" : "끝냄"}` : "(없음)");
+      const [cur] = await tx`select id, status, ver from people.student_tracks where student_id = ${s.id} and track = 'sci' and school_year = ${year}`;
+      if (cur) {
+        sameVer(cur.ver, body.ver);
+        if (cur.status === status) return { ok: true, tracks: await trackDetailOf(tx, ws, String(s.id)) };
+        await tx`update people.student_tracks set status = ${status}, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${cur.id}`;
+      } else {
+        if (status === "done") fail("등록되지 않은 학년도입니다.");
+        try {
+          await tx`insert into people.student_tracks (student_id, track, school_year, created_by, updated_by)
+                   values (${s.id}, 'sci', ${year}, ${me.email}, ${me.email})`;
+        } catch (e) {
+          if ((e as { code?: string }).code === "23505") fail("이미 등록된 학년도입니다. 새로 불러온 뒤 다시 하세요.", 409, "conflict");
+          throw e;
+        }
+      }
+      await log(tx, me.email, "구분 변경", { id: s.id, name: s.name, changes: { [TRACK_KO.sci]: [lab(cur?.status), lab(status)] } }, ws, "students");
+      return { ok: true, tracks: await trackDetailOf(tx, ws, String(s.id)) };
     },
   }),
 
@@ -67,14 +112,12 @@ export default [
     name: "studentSave", who: { area: "students", need: "editor" },
     run: async ({ tx, ws, access, body, me }) => {
       const v = clean(body);
-      if (v.center_id != null) {
-        const [c] = await tx`select id from org.centers where id = ${v.center_id} and workspace_id = ${ws}`;
-        if (!c) fail("작업공간에 없는 센터입니다.");
-      }
+      const before = body.id ? await loadOne(tx, ws, str(body.id, 40), access!) : null;
+      // 학생 센터는 지금 운영 센터만(과거 자료용 센터 불가). 이미 저장된 센터를 그대로 두는 저장은 막지 않는다.
+      await usableCenter(tx, ws, v.center_id, before?.center_id ?? null);
       if (!inCenters(access!, v.center_id)) fail("담당 센터에만 학생을 둘 수 있습니다.", 403, "forbidden");
       try {
-        if (body.id) {
-          const before = await loadOne(tx, ws, str(body.id, 40), access!);
+        if (before) {
           if (Number(body.ver) !== before.ver) fail("다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 저장하세요.", 409, "conflict");
           const changes: Record<string, [unknown, unknown]> = {};
           for (const k of COLS) if (String(before[k] ?? "") !== String(v[k] ?? "")) changes[KO[k]] = [before[k], v[k]];

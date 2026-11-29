@@ -2,6 +2,7 @@
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
+import { usableCenter } from "../../lib/centers.ts";
 import { email as cleanEmail, fail, str } from "../../lib/util.ts";
 
 type B = Record<string, unknown>;
@@ -34,7 +35,7 @@ export default [
         order by case u.status when 'pending' then 0 when 'approved' then 1 else 2 end, u.is_owner desc, u.name, u.email`;
       const areas = await tx`select workspace_id, area, name, sort, ready, uses_centers from core.workspace_areas order by workspace_id, sort`;
       const workspaces = await tx`select id, name, sort from core.workspaces order by sort`;
-      const centers = await tx`select id::int as id, workspace_id, name, sort, active from org.centers order by sort, name`;
+      const centers = await tx`select id::int as id, workspace_id, name, sort, active, kind from org.centers order by sort, name`;
       return { ok: true, users, areas, workspaces, centers };
     },
   }),
@@ -50,7 +51,7 @@ export default [
       if (email === me.email && (!isOwner || status !== "approved")) fail("자기 자신의 원장 권한·승인 상태는 바꿀 수 없습니다.");
 
       const areas = await tx`select workspace_id, area, uses_centers from core.workspace_areas`;
-      const cens = await tx`select id::int as id, workspace_id, name from org.centers`;
+      const cens = await tx`select id::int as id, workspace_id, name, kind from org.centers`;
       const list = Array.isArray(b.memberships) ? b.memberships.slice(0, 100) : [];
       const rows: { workspace_id: string; area: string; role: string; center_ids: number[] | null }[] = [];
       const seen = new Set<string>();
@@ -66,6 +67,7 @@ export default [
           centerIds = [...new Set((raw.center_ids as unknown[]).map(Number))];
           for (const id of centerIds) {
             if (!cens.some((c) => c.id === id && c.workspace_id === ws)) fail("작업공간에 없는 센터입니다.");
+            if (cens.some((c) => c.id === id && c.kind !== "current")) fail("과거 자료용 센터는 권한 범위로 고를 수 없습니다.");
           }
           if (centerIds.length === 0) fail("센터를 하나 이상 고르거나 '전체'로 두세요.");
         }
@@ -111,7 +113,7 @@ export default [
     name: "orgList", who: "owner",
     run: async ({ tx, ws }) => {
       await needWs(tx, ws);
-      const centers = await tx`select id::int as id, name, sort, active from org.centers where workspace_id = ${ws} order by sort, name`;
+      const centers = await tx`select id::int as id, name, sort, active, kind from org.centers where workspace_id = ${ws} order by kind, sort, name`;
       const schools = await tx`select id::int as id, center_id::int as center_id, name, level, sort, active
                                from org.schools where workspace_id = ${ws} order by level, sort, name`;
       const staff = await tx`select id, name, email, phone, subjects, memo, active, center_id::int as center_id from org.staff where workspace_id = ${ws} order by active desc, name`;
@@ -149,10 +151,8 @@ export default [
       if (!name) fail("학교 이름을 입력하세요.");
       if (!["초", "중", "고"].includes(level)) fail("학교급은 초·중·고 중 하나입니다.");
       const centerId = b.center_id == null || b.center_id === "" ? null : int(b.center_id);
-      if (centerId != null) {
-        const [c] = await tx`select id from org.centers where id = ${centerId} and workspace_id = ${ws}`;
-        if (!c) fail("작업공간에 없는 센터입니다.");
-      }
+      const [old] = b.id != null ? await tx`select center_id::int as center_id from org.schools where id = ${int(b.id)} and workspace_id = ${ws}` : [];
+      await usableCenter(tx, ws, centerId, old?.center_id ?? null);
       const sort = int(b.sort), active = b.active !== false;
       try {
         if (b.id != null) {
@@ -183,10 +183,8 @@ export default [
       const subjects = Array.isArray(b.subjects) ? (b.subjects as unknown[]).map((s) => str(s, 20)).filter(Boolean).slice(0, 10) : [];
       const phone = str(b.phone, 30), memo = str(b.memo, 500), active = b.active !== false;
       const centerId = b.center_id == null || b.center_id === "" ? null : int(b.center_id);
-      if (centerId != null) {
-        const [c] = await tx`select name from org.centers where id = ${centerId} and workspace_id = ${ws}`;
-        if (!c) fail("작업공간에 없는 센터입니다.");
-      }
+      const [old] = b.id ? await tx`select center_id::int as center_id from org.staff where id = ${str(b.id, 40)} and workspace_id = ${ws}` : [];
+      await usableCenter(tx, ws, centerId, old?.center_id ?? null);
       try {
         if (b.id) {
           const [r] = await tx`update org.staff set name = ${name}, email = ${em}, phone = ${phone}, subjects = ${subjects},

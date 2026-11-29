@@ -64,7 +64,7 @@ export default [
     },
   }),
 
-  /** 내 정보 + 볼 수 있는 작업공간·영역·센터. 화면의 상단 메뉴는 이것만으로 그린다. */
+  /** 내 정보 + 볼 수 있는 작업공간·영역·센터. 화면의 상단 메뉴는 이것만으로 그린다. 센터는 지금 운영(current)·사용 중만(과거 자료용은 평소 화면에 안 보임). */
   defineAction({
     name: "me", who: "user",
     run: async ({ tx, me }) => {
@@ -75,7 +75,7 @@ export default [
                               from core.workspace_areas where workspace_id = any(${wsIds}) order by sort, area`)
         .filter((a) => access[a.workspace_id]?.[a.area]);
       const centers = await tx`select id::int as id, workspace_id, name, sort from org.centers
-                               where active and workspace_id = any(${wsIds}) order by sort, name`;
+                               where active and kind = 'current' and workspace_id = any(${wsIds}) order by sort, name`;
       return { ok: true, user: me, access, workspaces, areas, centers };
     },
   }),
