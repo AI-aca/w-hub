@@ -11,6 +11,15 @@ export function toast(msg: string, kind: "" | "ok" | "bad" = ""): void {
   setTimeout(() => el.remove(), kind === "bad" ? 5000 : 2500);
 }
 
+/** 시간 제한 신호: ms 뒤에 끊는다(서버 호출 api() 가 쓴다). AbortSignal.timeout 은 Safari 15.x 에 없어
+ *  모든 브라우저에서 같게 AbortController + setTimeout 으로 만든다. 끝나면 clear() 로 타이머를 지운다. */
+export function timeoutSignal(ms: number): { signal: AbortSignal; clear: () => void; fired: () => boolean } {
+  const c = new AbortController();
+  let hit = false;
+  const t = setTimeout(() => { hit = true; c.abort(); }, ms);
+  return { signal: c.signal, clear: () => clearTimeout(t), fired: () => hit };
+}
+
 export function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }

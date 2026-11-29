@@ -281,7 +281,7 @@ test("엑셀 백업: 내려받은 .xlsx 의 시트 6개와 내용", async ({ pag
   await ownerAt(page, "status");
   await expect(page.getByRole("heading", { name: "입력 현황" })).toBeVisible();
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "엑셀로 내보내기 (백업)" }).click()]);
-  expect(dl.suggestedFilename()).toMatch(/^주말반_.+_백업_\d{8}\.xlsx$/);
+  expect(dl.suggestedFilename()).toMatch(/^실전특강_.+_백업_\d{8}\.xlsx$/);
   const path = await dl.path();
   const buf = (await import("node:fs")).readFileSync(path);
   expect(buf.subarray(0, 4).toString("hex")).toBe("504b0304"); // zip 머리

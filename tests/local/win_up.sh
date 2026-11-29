@@ -12,6 +12,12 @@ CACHE="$(cygpath -u "${WHUB_CACHE:-$LOCALAPPDATA/whub-test}")"
 PGBIN="$CACHE/pg-$VER/package/native/bin"
 DATA="$CACHE/data"
 
+# npm run stop:win → 시험 DB 끄기(자료 폴더는 남김. 다음 setup:win 이 새로 만든다)
+if [ "${1:-}" = stop ]; then
+  if [ -x "$PGBIN/pg_ctl.exe" ] && "$PGBIN/pg_ctl.exe" -D "$DATA" status >/dev/null 2>&1; then "$PGBIN/pg_ctl.exe" -D "$DATA" stop -m fast >/dev/null && echo "시험 DB(5433)를 껐습니다."; else echo "켜진 시험 DB 가 없습니다."; fi
+  exit 0
+fi
+
 if [ ! -x "$PGBIN/pg_ctl.exe" ]; then
   echo "== Postgres $VER 받기 → $CACHE"
   mkdir -p "$CACHE/pg-$VER"
@@ -30,4 +36,4 @@ node "$ROOT/tests/local/sql.mjs" -c "create role anon nologin; create role authe
 
 echo "== 화면 시험용 chromium"
 (cd "$ROOT" && npx playwright install chromium)
-echo "준비 끝. 다음: npm run verify   (DB 끄기: \"$PGBIN/pg_ctl.exe\" -D \"$DATA\" stop)"
+echo "준비 끝. 다음: npm run verify   (다 쓰면 시험 DB 끄기: npm run stop:win)"

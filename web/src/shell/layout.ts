@@ -9,7 +9,9 @@ import type { App, View } from "./app";
 export function visibleMenus(app: App): MenuDef[] {
   const acc = app.me.access[app.ws] ?? {};
   const ready = new Set(app.me.areas.filter((a) => a.workspace_id === app.ws && a.ready).map((a) => a.area));
-  const out = MENUS.filter((m) => m.key === "home" || m.areas.some((a) => acc[a] && ready.has(a)));
+  const areaName = (a: string) => app.me.areas.find((x) => x.workspace_id === app.ws && x.area === a)?.name;
+  const out = MENUS.filter((m) => m.key === "home" || m.areas.some((a) => acc[a] && ready.has(a)))
+    .map((m) => (m.nameFromArea ? { ...m, name: areaName(m.nameFromArea) ?? m.name } : m));
   if (app.me.user.is_owner) out.push(ADMIN_MENU);
   return out;
 }
