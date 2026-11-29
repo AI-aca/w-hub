@@ -71,11 +71,16 @@ export default [
     run: async ({ tx, ws, body, me }) => {
       const cid = await courseOf(tx, ws, body.course_id);
       const sid = str(body.student_id, 40);
-      const [e] = await tx`select ver from class.enrollments where course_id = ${cid} and student_id = ${sid}`;
+      const [e] = await tx`select ver, class_id::int as class_id, status from class.enrollments where course_id = ${cid} and student_id = ${sid}`;
       if (!e) fail("이 과정의 수강생이 아닙니다.", 404, "not_found");
       sameVer(e.ver, body.ver);
       const r = await refsOf(tx, ws, cid, { class_id: body.class_id });
       const v = { class_id: r.class_id, scores: scores(body.scores), note: str(body.note, 500), status: body.status === "left" ? "left" : "active" };
+      // 숨긴 반: 새로 배정하거나, 그 반에서 '수강 중'으로 되돌리지 못한다(반 숨기기는 수강 중 학생이 없을 때만 되므로 그 상태를 지킨다)
+      if (v.class_id != null && v.status === "active" && (v.class_id !== e.class_id || e.status !== "active")) {
+        const [k] = await tx`select active from class.classes where id = ${v.class_id}`;
+        if (!k.active) fail("숨긴 반에는 수강 중인 학생을 둘 수 없습니다. 설정에서 반을 '목록에 보이기'로 되살리거나 다른 반을 고르세요.", 400, "class_hidden");
+      }
       const [x] = await tx`update class.enrollments set class_id = ${v.class_id}, scores = ${tx.json(v.scores)}, note = ${v.note}, status = ${v.status},
                                   ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                            where course_id = ${cid} and student_id = ${sid} returning ver`;

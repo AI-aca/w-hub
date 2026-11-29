@@ -8,8 +8,9 @@ import { join } from "node:path";
 
 const [input = "test-results/e2e-results.json", outDir = "test-results"] = process.argv.slice(2);
 if (!existsSync(input)) {
-  console.log(`흔들림 집계: ${input} 없음(화면 시험이 돌지 않음)`);
-  process.exit(0);
+  // 없으면 빨강: 설정 경로가 바뀌어 결과가 안 생겨도 흔들림 기록이 조용히 빠지지 않게(앞 단계가 실패해 화면 시험을 못 돌았을 때도 빨강이 맞다)
+  console.error(`흔들림 집계: ${input} 이(가) 없습니다. 화면 시험 결과 JSON 경로(tests/e2e/playwright.config.ts 의 RESULTS)를 확인하세요.`);
+  process.exit(1);
 }
 const report = JSON.parse(readFileSync(input, "utf8"));
 const firstLine = (e) => String(e?.message ?? "").replace(/\x1b\[[0-9;]*m/g, "").split("\n").find((l) => l.trim()) ?? "";
@@ -29,6 +30,10 @@ const walk = (suite, file) => {
 };
 for (const s of report.suites ?? []) walk(s, s.file);
 
+if (!rows.length) {
+  console.error(`흔들림 집계: ${input} 에 시험 결과가 하나도 없습니다(시험을 못 찾았거나 시험 파일이 깨짐).`);
+  process.exit(1);
+}
 const flaky = rows.filter((r) => r.status === "flaky");
 const failed = rows.filter((r) => r.status === "unexpected");
 const sha = process.env.HEAD_SHA || process.env.GITHUB_SHA || "";

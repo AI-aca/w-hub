@@ -23,7 +23,7 @@ async function backup(app: App): Promise<void> {
   try {
     const d = await api<{ term: string; sheets: Sheet[] }>("weeklyBackup", { term_id: S.termId });
     const t = new Date(), p = (n: number) => String(n).padStart(2, "0");
-    const name = `주말반_${d.term.replace(/[\\/:*?"<>|]/g, " ").trim() || "학기"}_백업_${t.getFullYear()}${p(t.getMonth() + 1)}${p(t.getDate())}.xlsx`;
+    const name = `실전특강_${d.term.replace(/[\\/:*?"<>|]/g, " ").trim() || "학기"}_백업_${t.getFullYear()}${p(t.getMonth() + 1)}${p(t.getDate())}.xlsx`;
     downloadXlsx(name, d.sheets);
     toast(`${name} 을(를) 내려받습니다.`, "ok");
   } catch (e) { toast(errMsg(e), "bad"); }

@@ -1,5 +1,6 @@
 // 서버 함수 호출. 토큰은 이 브라우저에만 보관한다.
 import { currentWs } from "./ws";
+import { timeoutSignal } from "../ui/ui";
 const API_URL = import.meta.env.VITE_API_URL;
 const PUB_KEY = import.meta.env.VITE_SUPABASE_KEY ?? "";
 const TOKEN_KEY = "whub_token";
@@ -22,10 +23,16 @@ export async function api<T = Record<string, unknown>>(action: string, body: Rec
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (PUB_KEY) { headers.apikey = PUB_KEY; headers.Authorization = "Bearer " + PUB_KEY; }
   let res: Response;
+  // 응답이 오지 않으면 60초 뒤 끊고 알린다(그렇지 않으면 대화상자가 아무 알림 없이 열린 채 남는다). 어느 브라우저에서도 같게(ui.ts timeoutSignal)
+  const limit = timeoutSignal(60_000);
   try {
-    res = await fetch(API_URL, { method: "POST", headers, body: JSON.stringify({ ...body, action, token: token.get(), ...(currentWs() && !("ws" in body) ? { ws: currentWs() } : {}) }) });
+    res = await fetch(API_URL, { method: "POST", headers, signal: limit.signal, body: JSON.stringify({ ...body, action, token: token.get(), ...(currentWs() && !("ws" in body) ? { ws: currentWs() } : {}) }) });
   } catch {
+    // 시간 초과여도 서버에는 저장됐을 수 있다: 다시 눌러 두 개가 생기지 않게 새로 고침해 확인하라고 알린다
+    if (limit.fired()) throw new ApiError("서버가 60초 동안 응답하지 않았습니다. 저장됐을 수 있으니 새로 고침해 확인한 뒤 다시 해 주세요.", "timeout", 0);
     throw new ApiError("서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.", "network", 0);
+  } finally {
+    limit.clear();
   }
   let data: Record<string, unknown> = {};
   try { data = await res.json(); } catch { /* 빈 응답 */ }

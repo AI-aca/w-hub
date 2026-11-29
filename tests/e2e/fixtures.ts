@@ -29,6 +29,9 @@ window.google = { accounts: { id: {
 const DELAY = Number(process.env.E2E_API_DELAY_MS ?? 0);
 
 export async function prepare(page: Page): Promise<void> {
+  // 화면의 오류를 시험 기록에 남긴다(조용히 멈춘 흔들림의 원인을 보려고)
+  page.on("pageerror", (e) => console.log(`[화면 오류] ${e.message}`));
+  page.on("console", (m) => { if (m.type() === "error") console.log(`[화면 console.error] ${m.text()}`); });
   await page.route("https://accounts.google.com/gsi/client", (r) => r.fulfill({ contentType: "text/javascript", body: FAKE_GIS }));
   await page.route("https://cdn.jsdelivr.net/**", (r) => r.fulfill({ contentType: "text/css", body: "" }));
   if (DELAY > 0) {
@@ -42,7 +45,10 @@ export async function prepare(page: Page): Promise<void> {
 /** 로그인 버튼을 누르고, 로그인이 끝나(로그인 화면이 사라져) 다음 화면이 그려질 때까지 기다린다.
  *  기다리지 않으면 뒤이은 page.goto·클릭이 로그인 도중에 끼어들어 느린 PC 에서 순서가 뒤바뀐다. */
 export async function loginAs(page: Page, email: string, name = ""): Promise<void> {
-  await page.evaluate(([e, n]) => { (window as any).__email = e; (window as any).__name = n; }, [email, name]);
+  // 계정은 다시 불러와도 남게 init 스크립트로도 넣는다(vite 가 새 모듈을 처음 묶을 때 열린 화면을 새로 고친다 → 빈 이메일로 로그인되던 흔들림).
+  const set = ([e, n]: string[]) => { (window as any).__email = e; (window as any).__name = n; };
+  await page.addInitScript(set, [email, name]);
+  await page.evaluate(set, [email, name]);
   await page.getByRole("button", { name: "Google 계정으로 로그인" }).click();
   await expect(page.getByRole("heading", { name: "로그인", exact: true })).toHaveCount(0);
 }

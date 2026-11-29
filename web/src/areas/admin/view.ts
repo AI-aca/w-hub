@@ -147,7 +147,7 @@ function orgMain(app: App): TemplateResult {
     <div class="card"><div class="ch"><h3>학교</h3><div class="sp"></div><button class="btn sm" @click=${() => editOrg(app, "school", null)}>+ 추가</button></div>
       <div class="cb" style="padding:4px 8px">${o.schools.length ? o.schools.map((s) => html`<a class="item" @click=${() => editOrg(app, "school", s)}>${s.name}${off(s.active)}<small>${s.level} · ${cn(s.center_id)}</small></a>`) : html`<div class="note" style="padding:8px">내신 자료를 옮겨 올 때 함께 채워집니다.</div>`}</div></div>
     <div class="card"><div class="ch"><h3>강사</h3><div class="sp"></div><button class="btn sm" @click=${() => editOrg(app, "staff", null)}>+ 추가</button></div>
-      <div class="cb" style="padding:4px 8px">${o.staff.length ? o.staff.map((s) => html`<a class="item" @click=${() => editOrg(app, "staff", s)}>${s.name}${off(s.active)}<small>${[s.center_id ? cn(s.center_id) : "", s.subjects.join("·")].filter(Boolean).join(" · ")}</small></a>`) : html`<div class="note" style="padding:8px">주말반 강사 명단을 옮겨 올 때 함께 채워집니다.</div>`}</div></div>
+      <div class="cb" style="padding:4px 8px">${o.staff.length ? o.staff.map((s) => html`<a class="item" @click=${() => editOrg(app, "staff", s)}>${s.name}${off(s.active)}<small>${[s.center_id ? cn(s.center_id) : "", s.subjects.join("·")].filter(Boolean).join(" · ")}</small></a>`) : html`<div class="note" style="padding:8px">실전특강 강사 명단을 옮겨 올 때 함께 채워집니다.</div>`}</div></div>
   </div>`;
 }
 

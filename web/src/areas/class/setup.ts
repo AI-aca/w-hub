@@ -21,9 +21,9 @@ const usageText = (u: Usage | undefined) => !u ? "" : [u.students && `학생 ${u
   u.curriculum && `진도 ${u.curriculum}칸`, u.records && `성적 ${u.records}건`, u.followups && `조치 ${u.followups}건`].filter(Boolean).join(" · ");
 const usedAny = (u: Usage | undefined) => !!u && u.students + u.left + u.slots + u.sessions + u.curriculum + u.records + u.followups > 0;
 
-/** 수강 중 학생이 남은 반: 숨기지 못한다고 알리고 반편성으로 가는 길을 준다 */
-async function toRoster(app: App, msg: string, close?: () => void): Promise<void> {
-  if (!await ask("반 숨기기 전에", msg, S.termId ? "학생·반편성으로" : "확인") || !S.termId) return;
+/** 수강 중 학생이 남은 반: 지우거나 숨기지 못한다고 알리고 반편성으로 가는 길을 준다(제목은 누른 일에 맞춰: 지우기 / 숨기기) */
+async function toRoster(app: App, msg: string, close?: () => void, what: "지우기" | "숨기기" = "숨기기"): Promise<void> {
+  if (!await ask(`반 ${what} 전에`, msg, S.termId ? "학생·반편성으로" : "확인") || !S.termId) return;
   close?.();
   go(app.ws, "class", String(S.termId), "roster");
 }
@@ -40,7 +40,7 @@ async function call(app: App, body: Record<string, unknown>, msg: string, close?
     app.redraw();
     return true;
   } catch (e) {
-    if ((e as { code?: string }).code === "class_has_students") await toRoster(app, errMsg(e), close);
+    if ((e as { code?: string }).code === "class_has_students") await toRoster(app, errMsg(e), close, body.remove === true ? "지우기" : "숨기기");
     else toast(errMsg(e), "bad");
     return false;
   }
@@ -50,7 +50,7 @@ async function call(app: App, body: Record<string, unknown>, msg: string, close?
 async function removeClass(app: App, cur: Record<string, unknown>, close: () => void): Promise<void> {
   await loadUsage(app); // 반편성에서 학생을 옮기고 돌아왔을 수 있으니 판단 직전에 다시 센다
   const u = usageOf(cur.id), name = String(cur.name);
-  if (U.ok && u && u.students > 0) return void await toRoster(app, `${name} 에 수강 중인 학생 ${u.students}명이 있습니다. 학생·반편성에서 먼저 다른 반으로 옮기세요.`, close);
+  if (U.ok && u && u.students > 0) return void await toRoster(app, `${name} 에 수강 중인 학생 ${u.students}명이 있습니다. 학생·반편성에서 먼저 다른 반으로 옮기세요.`, close, "지우기");
   const [title, msg, okLabel] = !U.ok || !u
     ? ["반 지우기", `${name} 에 묶인 자료 건수를 불러오지 못했습니다. 계속하면 서버가 다시 확인해, 학생이 있으면 막고 자료가 묶여 있으면 지우지 않고 숨깁니다.`, "계속"]
     : usedAny(u) ? ["반 숨기기", `${name} 에 묶인 자료가 있습니다: ${usageText(u)}. 자료를 지키기 위해 지우지 않고 목록에서만 숨깁니다(나중에 '목록에 보이기'로 되살릴 수 있음).`, "숨기기"]
@@ -62,7 +62,15 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
   const f: Record<string, unknown> = { name: "", sort: 0, category: "수학", emoji: "", starts_on: "", ends_on: "", active: true, ...(kind === "class" ? { homeroom_staff_id: "", short: "" } : {}), ...(cur ?? {}) };
   const inp = (k: string, label: string, type = "text") => html`<label class="fld"><span>${label}</span><input type=${type} .value=${String(f[k] ?? "")}
     @input=${(e: Event) => { f[k] = (e.target as HTMLInputElement).value; }}></label>`;
-  openDialog(`${KO[kind]} ${cur ? "고치기" : "추가"}`, (close) => html`<div class="db"><div class="form">
+  const st = { busy: false }; // 저장을 기다리는 동안 저장 단추를 막는다(느린 인터넷에서 두 번 눌러 두 개 생기지 않게)
+  const save = async (close: () => void, redraw: () => void) => {
+    if (st.busy) return;
+    st.busy = true; redraw();
+    const ok = await call(app, { kind, id: cur?.id, ...f, course_id: kind === "course" ? undefined : S.courseId }, "저장했습니다.", close);
+    st.busy = false;
+    if (ok) close(); else redraw(); // 실패 알림은 call() 이 띄운다(창은 열어 두어 고쳐서 다시 저장)
+  };
+  openDialog(`${KO[kind]} ${cur ? "고치기" : "추가"}`, (close, redraw) => html`<div class="db"><div class="form">
     ${inp("name", "이름")}${kind === "class" ? inp("short", "약어(선택, 10자 · 입력 현황 머리글·인원 막대)") : nothing}${inp("sort", "순서", "number")}
     ${kind === "subject" ? html`<label class="fld"><span>구분</span><select @change=${(e: Event) => { f.category = (e.target as HTMLSelectElement).value; }}>
       ${["수학", "과학", "기타"].map((c) => html`<option ?selected=${c === f.category}>${c}</option>`)}</select></label>${inp("emoji", "이모지(선택)")}` : nothing}
@@ -78,7 +86,7 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
         && await call(app, { kind, id: cur.id, remove: true }, "지웠습니다.")) close();
     }}>지우기</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" @click=${async () => { if (await call(app, { kind, id: cur?.id, ...f, course_id: kind === "course" ? undefined : S.courseId }, "저장했습니다.", close)) close(); }}>저장</button></div>`);
+    <button class="btn pri" ?disabled=${st.busy} @click=${() => save(close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`);
 }
 
 const list = (app: App, kind: Kind, items: Record<string, unknown>[], sub: (x: Record<string, unknown>) => string) => html`

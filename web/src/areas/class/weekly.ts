@@ -37,9 +37,11 @@ function defaultCell(app: App): [number, number] | null {
   return [s.id, s.cells[0].class_id];
 }
 
-async function load(app: App, sid: number, cid: number): Promise<void> {
+/** keep: 표를 비우지 않고 다시 받는다(저장 실패 뒤). 비우면 다른 칸에 쓰던 글까지 사라진다. */
+async function load(app: App, sid: number, cid: number, keep = false): Promise<void> {
   const k = cellKey(sid, cid);
-  W.key = k; W.sheet = null; W.err = ""; W.saved = "";
+  W.key = k; W.err = ""; W.saved = "";
+  if (!keep) W.sheet = null;
   try {
     const d = await api<Sheet>("weeklySheet", { session_id: sid, class_id: cid });
     if (W.key === k) W.sheet = d;
@@ -47,7 +49,7 @@ async function load(app: App, sid: number, cid: number): Promise<void> {
   app.redraw();
 }
 
-async function save(app: App, sid: number, cid: number, st: string, f: Field, raw: unknown): Promise<void> {
+async function save(app: App, sid: number, cid: number, st: string, f: Field, raw: unknown, el: HTMLInputElement | HTMLSelectElement): Promise<void> {
   const value = raw === "" ? null : raw;
   try {
     const r = await track(api<{ ver: number; value: unknown }>("recordSave", { session_id: sid, class_id: cid, student_id: st, field: f, value }));
@@ -59,7 +61,11 @@ async function save(app: App, sid: number, cid: number, st: string, f: Field, ra
     weeklyDirty.n++;
   } catch (e) {
     toast(errMsg(e), "bad");
-    await load(app, sid, cid); // 화면 값을 서버 값으로 되돌림
+    await load(app, sid, cid, true);
+    // 실패한 칸만 서버 값으로 되돌린다(그 칸은 직전에 그린 값과 서버 값이 같아 다시 그려도 바뀌지 않으므로 직접)
+    const v = W.sheet?.records.find((x) => x.student_id === st)?.[f] ?? null;
+    if (el instanceof HTMLInputElement && el.type === "checkbox") el.checked = v === true;
+    else el.value = f === "att" && v === "출석" ? "" : v == null ? "" : String(v);
     return;
   }
   app.redraw();
@@ -103,7 +109,7 @@ function grid(app: App, sh: Sheet, sid: number, cid: number, ed: boolean): Templ
   const sv = (st: string, f: Field) => (e: Event) => {
     const el = e.target as HTMLInputElement | HTMLSelectElement;
     const v = el instanceof HTMLInputElement && el.type === "checkbox" ? el.checked : el.value.trim();
-    void save(app, sid, cid, st, f, v);
+    void save(app, sid, cid, st, f, v, el);
   };
   const num = (st: string, f: Field, v: number | null, max: number, step = "1") => html`<td class="inp"><input type="number" min="0" max=${String(max)} step=${step}
     inputmode="decimal" .value=${v == null ? "" : String(v)} ?disabled=${!ed} @change=${sv(st, f)} aria-label=${f}></td>`;
