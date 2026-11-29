@@ -1,4 +1,4 @@
-// 수업(주말반) 서버 시험 (로컬 Postgres :5433, db_reset 후)
+// 수업(실전특강) 서버 시험 (로컬 Postgres :5433, db_reset 후)
 import { deepStrictEqual, ok } from "node:assert";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";

@@ -59,7 +59,7 @@ Deno.test({ name: "처음 보는 계정은 승인 대기, 원장은 바로 로�
   for (const c of me.centers) C[c.workspace_id + ":" + c.name] = c.id;
 }});
 
-Deno.test({ name: "한 선생님에게 여러 영역 권한(학생+내신+주말반) — 센터 범위", ...opts, fn: async () => {
+Deno.test({ name: "한 선생님에게 여러 영역 권한(학생+내신+실전특강) — 센터 범위", ...opts, fn: async () => {
   const r = await call({ action: "userSave", token: owner, email: "t1@test.kr", name: "김선생", status: "approved", memberships: [
     { workspace_id: "weiz", area: "students", role: "editor", center_ids: [C["weiz:송도"]] },
     { workspace_id: "weiz", area: "scores_naesin", role: "editor", center_ids: [C["weiz:송도"]] },

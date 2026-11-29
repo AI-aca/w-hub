@@ -48,7 +48,7 @@ export function homeView(app: App): View {
         <div class="cb" style="padding:0">
           <table class="t"><thead><tr><th>메뉴</th><th>영역</th><th>권한</th><th>범위</th><th>상태</th></tr></thead><tbody>
           ${areas.filter((a) => acc[a.area]).map((a) => html`<tr>
-            <td>${menuOf(a.area)?.name ?? ""}</td>
+            <td>${menuOf(a.area)?.nameFromArea ? a.name : menuOf(a.area)?.name ?? ""}</td>
             <td>${a.ready ? html`<a href=${href(app.ws, menuOf(a.area)?.key ?? "home")}><b>${a.name}</b></a>` : a.name}</td>
             <td>${ROLE_KO[acc[a.area].role]}</td>
             <td>${a.uses_centers ? cname(acc[a.area].center_ids) : "—"}</td>

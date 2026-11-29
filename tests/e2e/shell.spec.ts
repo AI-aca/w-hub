@@ -24,17 +24,22 @@ test("원장: 홈 · 작업공간 전환", async ({ page }) => {
   await expect(menu(page)).toContainText("학생");
   await expect(menu(page)).toContainText("관리");
   await expect(page.locator(".kpi", { hasText: "승인 대기 계정" })).toContainText("1개");
+  // 영역 표시 이름(migration 0011): 주말반 → 실전특강, 입시 → 작업공간별 이름
+  await expect(page.locator(".main")).toContainText("성적·실전특강");
+  await expect(page.locator(".main")).toContainText("영재학교·과학고 입시");
+  await expect(page.locator(".main")).not.toContainText("주말반");
   await shot(page, "02_원장_홈");
   await page.locator(".ws-switch").getByRole("tab", { name: "연세국제" }).click();
   await expect(page).toHaveURL(/#\/yonsei\/home$/);
   await expect(page.locator(".main")).toContainText("문제은행");
-  await expect(page.locator(".main")).not.toContainText("주말반");
+  await expect(page.locator(".main")).not.toContainText("실전특강");
+  await expect(page.locator(".main")).toContainText("외고·국제고 입시");
   await shot(page, "03_원장_연세국제_홈");
   await page.reload();
   await expect(page.locator(".ws-switch .on")).toHaveText("연세국제");
 });
 
-test("원장: 한 선생님에게 학생(송도)·내신·주말반 권한", async ({ page }) => {
+test("원장: 한 선생님에게 학생(송도)·내신·실전특강 권한", async ({ page }) => {
   await prepare(page);
   await page.goto("/#/weiz/admin/users");
   await loginAs(page, "owner@test.kr");

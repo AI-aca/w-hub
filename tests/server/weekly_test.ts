@@ -1,4 +1,4 @@
-// 주말반 평가 서버 시험 (로컬 Postgres :5433, db_reset 후)
+// 실전특강 평가 서버 시험 (로컬 Postgres :5433, db_reset 후)
 import { deepStrictEqual } from "node:assert";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
@@ -25,7 +25,7 @@ const W = (token: string, action: string, b: J = {}) => call({ action, token, ws
 let owner = "", tch = "", onlyClass = "";
 const I: J = {};
 
-Deno.test({ name: "준비: 과정·회차 칸·수강생, 선생님 권한(성적·주말반 입력만)", ...opts, fn: async () => {
+Deno.test({ name: "준비: 과정·회차 칸·수강생, 선생님 권한(성적·실전특강 입력만)", ...opts, fn: async () => {
   owner = await login("owner@test.kr");
   await login("t@test.kr"); await login("c@test.kr");
   await call({ action: "userSave", token: owner, email: "t@test.kr", status: "approved", memberships: [{ workspace_id: "weiz", area: "scores_weekly", role: "editor" }] });

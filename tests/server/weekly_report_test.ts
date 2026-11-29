@@ -210,7 +210,7 @@ Deno.test({ name: "모의고사 성적표: 회차·반 거르기, 석차", ...op
 }});
 
 Deno.test({ name: "엑셀 백업 자료: 시트 6개, 연락처 없음, 권한(관리만)", ...opts, fn: async () => {
-  // 결정 4(2026-11-29): 성적·주말반 관리 권한만 받는다. 보기·입력 권한과 다른 구역 권한은 거절
+  // 결정 4(2026-11-29): 성적·실전특강 관리 권한만 받는다. 보기·입력 권한과 다른 구역 권한은 거절
   eq((await W(onlyClass, "weeklyBackup", { term_id: I.term })).status, 403, "수업 구역만");
   const vb = await W(viewer, "weeklyBackup", { term_id: I.term });
   eq(vb.status, 403, "보기 권한"); eq(vb.json.sheets, undefined, "거절 때 자료 없음");

@@ -249,7 +249,7 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   await expect(page.getByLabel("대수 기본 만점")).toHaveValue("40");
   await shot(page, "18_평가_설정");
 
-  // 선생님(성적·주말반 입력만): 수업 메뉴 안에서 평가 화면만 보임
+  // 선생님(성적·실전특강 입력만): 수업 메뉴 안에서 평가 화면만 보임
   const u = await apiCall(page, "userSave", { email: "t2@test.kr", name: "선생님", status: "approved", memberships: [{ workspace_id: "weiz", area: "scores_weekly", role: "editor" }] });
   expect(u.ok).toBe(true);
 });
