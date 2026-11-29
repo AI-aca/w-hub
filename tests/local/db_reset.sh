@@ -4,5 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 export PGOPTIONS="-c client_min_messages=warning"
 P="psql -q -v ON_ERROR_STOP=1 -h ${PGHOST:-/tmp} -p ${PGPORT:-5433} -U postgres"
+# psql 이 없는 PC(Windows, tests/local/win_up.sh)는 같은 두 가지(-c·-f)만 하는 node 대체를 쓴다
+command -v psql >/dev/null || P="node $ROOT/tests/local/sql.mjs"
 $P -c "drop schema if exists calendar, class, people, org, core cascade;" >/dev/null
 for i in 1 2; do for f in "$ROOT"/supabase/migrations/*.sql; do $P -f "$f" 2>&1 | grep -v NOTICE || true; done; done

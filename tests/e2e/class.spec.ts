@@ -1,11 +1,14 @@
-import { expect, test, type Page } from "@playwright/test";
-import { loginAs, prepare } from "./fixtures";
+import { expect, test, type Page, type Request } from "@playwright/test";
+import { loginAs, prepare, resetDb } from "./fixtures";
+import { API } from "./urls";
 
 test.describe.configure({ mode: "serial" });
+test.beforeAll(resetDb);
 const shots = process.env.SHOTS_DIR;
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };
 const side = (page: Page) => page.getByLabel("수업 화면");
 const dlg = (page: Page) => page.locator("dialog[open]");
+const isAction = (r: Request, action: string) => (r.postDataJSON() as { action?: string } | null)?.action === action;
 
 async function owner(page: Page) {
   await prepare(page);
@@ -89,11 +92,36 @@ test("진도 수학: 주차 추가·칸 자동 저장 / 업무 일정 상태", a
   await page.getByRole("button", { name: "+ 주차 추가" }).click();
   await dlg(page).getByRole("button", { name: "저장" }).click();
   const cell = page.getByLabel("1주차 P반(Photon)");
+  const saved = page.waitForResponse((r) => isAction(r.request(), "currSave"));
   await cell.fill("S-Core 1 (Sec.1 Challenge)");
   await cell.blur();
+  await saved;
   await expect(page.locator(".chip.ok", { hasText: "저장됨" })).toBeVisible();
   await page.reload();
   await expect(page.getByLabel("1주차 P반(Photon)")).toHaveValue("S-Core 1 (Sec.1 Challenge)");
+  // 칸을 고치는 도중 늦게 온 다른 응답(왼쪽 '과목 경보' 숫자)이 화면을 다시 그려도 쓰던 글이 남아 저장돼야 함.
+  // 11-28 CI 흔들림 원인: 다시 그릴 때 칸이 저장된 값으로 돌아가 change 가 일어나지 않아 저장이 빠졌다. 응답을 붙잡아 그 순서를 매번 만든다.
+  let release = () => {};
+  const held = new Promise<void>((ok) => { release = ok; });
+  await page.route("**/api", async (r) => {
+    if (!isAction(r.request(), "alertsTerm")) return r.fallback();
+    await held;
+    const res = await r.fetch();
+    const body = await res.json();
+    body.alerts.push({ id: "late", st: "wait", staff_id: null, rs: [], logs: [] });
+    await r.fulfill({ response: res, json: body });
+  });
+  await page.reload();
+  await expect(cell).toHaveValue("S-Core 1 (Sec.1 Challenge)");
+  await cell.fill("S-Core 1 (Sec.1 늦은 응답)");
+  release();
+  await expect(side(page).getByRole("link", { name: "과목 경보" })).toContainText("1");
+  const saved2 = page.waitForResponse((r) => isAction(r.request(), "currSave"));
+  await cell.blur();
+  await saved2;
+  await page.unroute("**/api");
+  await page.reload();
+  await expect(cell).toHaveValue("S-Core 1 (Sec.1 늦은 응답)");
   // 느린 서버(응답 0.7초)에서 내용을 고치고 바로 ★: 두 저장이 차례로, 내용도 ★도 남아야 함
   await page.route("**/api", async (r) => { await new Promise((x) => setTimeout(x, 700)); await r.continue(); });
   await page.getByLabel("1주차 P반(Photon)").fill("S-Core 1 (Sec.1~2)");
@@ -129,11 +157,11 @@ test("진도 수학: 주차 추가·칸 자동 저장 / 업무 일정 상태", a
 
 /** 화면 뒤에서 서버를 바로 부른다(준비용: 학생 등록·반 배정·권한). 토큰은 로그인한 브라우저 것. */
 async function apiCall(page: Page, action: string, body: Record<string, unknown> = {}) {
-  return await page.evaluate(async ([a, b]) => {
-    const r = await fetch("http://localhost:8000/api", { method: "POST", headers: { "content-type": "application/json" },
+  return await page.evaluate(async ([url, a, b]) => {
+    const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ ...(b as object), action: a, ws: "weiz", token: localStorage.getItem("whub_token") }) });
     return await r.json();
-  }, [action, body] as const);
+  }, [API, action, body] as const);
 }
 
 test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입력 현황 → 평가 설정", async ({ page }) => {

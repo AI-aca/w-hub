@@ -2,12 +2,14 @@
 // 자료는 서버 기능으로 미리 넣는다(모두 무작위 아닌 정해진 가짜 자료, 실제 학생 아님). 다른 시험과 겹치지 않게 맨 마지막에 돈다(파일 이름순).
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { inflateRawSync } from "node:zlib";
-import { loginAs, prepare } from "./fixtures";
+import { loginAs, prepare, resetDb } from "./fixtures";
+import { API, SIGN, WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
+test.beforeAll(resetDb);
 const shots = process.env.SHOTS_DIR;
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };
-const API = "http://localhost:8000/api", SIGN = "http://localhost:8099/sign", ORIGIN = "http://localhost:5173";
+const ORIGIN = WEB;
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 const S: J = {};

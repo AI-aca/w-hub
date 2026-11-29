@@ -6,7 +6,9 @@ Deno.env.set("WHUB_GOOGLE_JWKS_URL", "http://localhost:8099/certs");
 Deno.env.set("WHUB_GOOGLE_ISSUER", TEST_ISSUER);
 Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
 Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
-Deno.env.set("WHUB_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173");
+// 화면 시험 주소(tests/e2e/urls.ts 와 같은 E2E_WEB_PORT, 기본 5199)만 허용
+const WEB_PORT = Deno.env.get("E2E_WEB_PORT") ?? "5199";
+Deno.env.set("WHUB_ALLOWED_ORIGINS", `http://localhost:${WEB_PORT},http://127.0.0.1:${WEB_PORT}`);
 
 const jwks = serveJwks(8098);
 Deno.serve({ port: 8099, onListen: () => {} }, async (req) => {

@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { loginAs, prepare } from "./fixtures";
+import { loginAs, prepare, resetDb } from "./fixtures";
 
 test.describe.configure({ mode: "serial" });
+test.beforeAll(resetDb);
 const shots = process.env.SHOTS_DIR;
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };
 const menu = (page: Page) => page.getByRole("navigation", { name: "메뉴" });
@@ -72,7 +73,9 @@ test("선생님: 와이즈만만 보이고, 담당 센터 학생만 등록", asy
   await expect(page.getByRole("heading", { name: "홍길동" })).toBeVisible();
   await page.locator('textarea[name="memo"]').fill("물리 강함");
   await page.getByRole("button", { name: "저장" }).click();
-  await expect(page.locator(".toast.ok")).toBeVisible();
+  // 저장이 다 끝날 때까지(버튼 '저장 중…' → 다시 '저장'). '.toast.ok' 는 앞의 등록 알림이 아직 떠 있어 바로 통과해 버리고,
+  // 그 사이 '변경 기록' 탭을 누르면 저장 뒤 화면 이동(기본 정보로)이 탭 선택을 덮어쓴다(11-28 CI 흔들림 원인).
+  await expect(page.getByRole("button", { name: "저장", exact: true })).toBeEnabled();
   await page.getByRole("tab", { name: "변경 기록" }).click();
   await expect(page.locator(".tl")).toContainText("메모");
   await shot(page, "07_학생_변경기록");
