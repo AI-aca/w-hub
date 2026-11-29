@@ -30,6 +30,10 @@ const walk = (suite, file) => {
 };
 for (const s of report.suites ?? []) walk(s, s.file);
 
+if (!rows.length) {
+  console.error(`흔들림 집계: ${input} 에 시험 결과가 하나도 없습니다(시험을 못 찾았거나 시험 파일이 깨짐).`);
+  process.exit(1);
+}
 const flaky = rows.filter((r) => r.status === "flaky");
 const failed = rows.filter((r) => r.status === "unexpected");
 const sha = process.env.HEAD_SHA || process.env.GITHUB_SHA || "";

@@ -197,10 +197,18 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   await expect(row.getByLabel("출결").locator("option:checked")).toHaveText("출석");
   await row.getByLabel("출결").selectOption("지각");
   await expect(page.locator(".note", { hasText: "저장됨" })).toBeVisible();
+  // 칸마다 저장 응답을 기다린다(안 기다리면 느린 서버에서 아래 새로 고침이 저장 요청을 끊는다)
+  const savedField = (f: string) => page.waitForResponse((r) => isAction(r.request(), "recordSave") && (r.request().postDataJSON() as { field?: string }).field === f);
+  let saving = savedField("hw");
   await row.getByLabel("과제").selectOption("A");
+  await saving;
+  saving = savedField("mock");
   await row.getByLabel("mock").fill("45");
   await row.getByLabel("mock").blur();
+  await saving;
+  saving = savedField("book");
   await row.getByLabel("교재 미지참").check();
+  await saving;
   // 엑셀에서 붙여넣기: 이름 점수
   await page.getByRole("button", { name: "📋 엑셀에서 붙여넣기" }).click();
   await page.getByLabel("붙여넣을 항목").selectOption("test");
