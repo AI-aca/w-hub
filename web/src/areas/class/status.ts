@@ -7,7 +7,7 @@ import { errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { classes, dlabel, S, today } from "./state";
+import { classes, classShort, dlabel, S, today } from "./state";
 import { weeklyDirty } from "./weekly";
 
 const T = { term: 0, dirty: -1, rows: null as { session_id: number; class_id: number; total: number; filled: number }[] | null };
@@ -46,7 +46,7 @@ export function statusMain(app: App): TemplateResult {
     chips: T.rows ? html`<span class="chip ok">완료 ${full}</span><span class="chip warn">일부 ${part}</span><span class="chip bad">미입력 ${none}</span>` : undefined,
     actions: html`${can(app, "scores_weekly", "admin") ? html`<button class="btn" @click=${() => void backup(app)}>엑셀로 내보내기 (백업)</button>` : nothing}<button class="btn" @click=${() => void loadStatus(app)}>새로 고침</button>` })}
   <div class="content">${!T.rows ? html`<div class="loading">불러오는 중…</div>` : ss.length ? html`<div class="gridwrap"><table class="g tt st">
-    <thead><tr><th class="fx" style="left:0;min-width:70px">주차</th><th style="min-width:110px">날짜</th>${cls.map((c) => html`<th style="min-width:90px">${c.name}</th>`)}</tr></thead>
+    <thead><tr><th class="fx" style="left:0;min-width:70px">주차</th><th style="min-width:110px">날짜</th>${cls.map((c) => html`<th style="min-width:90px" title=${c.name}>${classShort(c)}</th>`)}</tr></thead>
     <tbody>${ss.map((s) => html`<tr class=${s.on_date > now ? "past" : ""}>
       <td class="fx" style="left:0"><b>${s.week_label}</b></td><td>${dlabel(s.on_date)}${s.mock ? html` <span class="chip warn">모의</span>` : nothing}</td>
       ${cls.map((c) => {

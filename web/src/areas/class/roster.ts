@@ -8,7 +8,7 @@ import { errMsg, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { classes, className, type Enr, loadRoster, S } from "./state";
+import { classes, className, classShort, type Enr, loadRoster, S } from "./state";
 import { inOrder } from "./busy";
 
 const SC = [["alg", "대수"], ["geo", "기하"], ["com", "조합"]] as const;
@@ -61,7 +61,7 @@ function summary(rows: Enr[]): TemplateResult {
     return html`<span>총점 평균 <b>${avg("total")}</b></span>${SC.map(([k, n]) => html`<span>${n} 평균 <b>${avg(k)}</b></span>`)}`;
   }
   const un = rows.filter((r) => !cls.some((c) => c.id === r.class_id)).length;
-  return html`<span>총 학생 <b>${rows.length}</b>명</span>${cls.map((c) => html`<span>${c.name.replace(/\(.*?\)/g, "")} <b>${rows.filter((r) => r.class_id === c.id).length}</b>명</span>`)}<span>미배정 <b>${un}</b>명</span>`;
+  return html`<span>총 학생 <b>${rows.length}</b>명</span>${cls.map((c) => html`<span title=${c.name}>${classShort(c)} <b>${rows.filter((r) => r.class_id === c.id).length}</b>명</span>`)}<span>미배정 <b>${un}</b>명</span>`;
 }
 
 export function rosterMain(app: App): TemplateResult {

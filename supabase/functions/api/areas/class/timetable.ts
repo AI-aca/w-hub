@@ -149,7 +149,8 @@ export default [
         const [{ id }] = await tx`insert into class.sessions (term_id, on_date, start_t, end_t, week_label, updated_by)
                                   values (${t.id}, ${on}, ${s.start_t}, ${s.end_t}, ${label}, ${me.email}) returning id::int as id`;
         await tx`insert into class.session_cells (session_id, class_id, subject_id, staff_id, note)
-                 select ${id}, class_id, subject_id, staff_id, note from class.slot_cells where slot_id = ${s.id}`;
+                 select ${id}, c.class_id, c.subject_id, c.staff_id, c.note from class.slot_cells c
+                 join class.classes k on k.id = c.class_id where c.slot_id = ${s.id} and k.active`; // 숨긴 반의 요약 칸은 새 회차로 복사하지 않는다
         n++;
       }
       await log(tx, me.email, "주차 일괄 생성", { term_id: t.id, week_label: label, count: n }, ws, "class");

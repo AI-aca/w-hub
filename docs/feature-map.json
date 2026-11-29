@@ -162,6 +162,22 @@
    ]
   },
   {
+   "action": "classUsage",
+   "area": "class",
+   "does": "반마다 묶인 자료 건수(학생·시간표·진도·성적·조치) — 지우기 전에 보여 줌",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "classOrder",
+   "area": "class",
+   "does": "반 순서 바꾸기(▲▼)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
    "action": "classTerm",
    "area": "class",
    "does": "학기 자료 한 번에 읽기(시간표·진도·업무 일정)",
