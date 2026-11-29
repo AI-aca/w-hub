@@ -50,15 +50,16 @@ export function tasksMain(app: App): TemplateResult {
   const d = S.term!;
   const ed = can(app, "class", "editor");
   // 한 줄의 저장은 차례로(내용 고치고 바로 상태를 눌러도 앞 저장의 새 버전 번호로 보냄 — 동시에 보내면 '먼저 고쳤습니다'로 거절됨)
-  //   저장이 실패하면 그 칸의 쓰던 글(D)을 버려 서버 값이 보이게 한다.
   const save = (e: Ev, patch: Partial<Ev>) =>
-    inOrder(`ev:${e.id}`, async () => {
-      if (!await termCall(app, "eventSave", { ...(S.term?.events.find((x) => x.id === e.id) ?? e), ...patch })) for (const f of Object.keys(patch)) D.drop(`${e.id}:${f}`);
-    });
+    inOrder(`ev:${e.id}`, () => termCall(app, "eventSave", { ...(S.term?.events.find((x) => x.id === e.id) ?? e), ...patch }));
   // 날짜·내용·비고 칸: 쓰던 글을 저장될 때까지 보관(다른 줄 저장 응답으로 화면을 다시 그려도 지워지지 않게)
   const txt = (e: Ev, f: "on_date" | "title" | "note") => ({
     v: live(D.value(`${e.id}:${f}`, e[f])), input: D.input(`${e.id}:${f}`), blur: D.blur(`${e.id}:${f}`, e[f]),
-    change: (x: Event) => save(e, { [f]: (x.target as HTMLInputElement).value }),
+    change: (x: Event) => {
+      const k = `${e.id}:${f}`, v = (x.target as HTMLInputElement).value;
+      D.sending(k); // 성공이면 보낸 글과 같은 보관을 바로 지운다(서버가 앞뒤 공백을 잘라 돌려줘도 남지 않게), 실패면 버린다
+      void save(e, { [f]: v }).then((ok) => { if (ok === true) D.saved(k, v); else D.drop(k); app.redraw(); });
+    },
   });
   const row = (e: Ev) => { const d = txt(e, "on_date"), t = txt(e, "title"), n = txt(e, "note"); return html`<tr>
     <td style="width:130px">${ed ? html`<input type="date" class="sel" .value=${d.v} @input=${d.input} @blur=${d.blur} @change=${d.change}>` : dlabel(e.on_date)}</td>

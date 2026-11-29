@@ -25,22 +25,30 @@ const saveCell = (app: App, w: Week, subjectId: number, classId: number, p: { co
     const c = find(w.id, subjectId, classId);
     return saveCellNow(app, w, subjectId, classId, p.content ?? c?.content ?? "", p.toggleStar ? !(c?.important ?? false) : c?.important ?? false);
   });
-async function saveCellNow(app: App, w: Week, subjectId: number, classId: number, content: string, important: boolean): Promise<void> {
+async function saveCellNow(app: App, w: Week, subjectId: number, classId: number, content: string, important: boolean): Promise<boolean> {
   const cur = find(w.id, subjectId, classId);
   const k = key(w.id, subjectId, classId);
-  if (cur && cur.content === content && cur.important === important) return;
-  if (!cur && !content && !important) return;
+  if (cur && cur.content === content && cur.important === important) return true;
+  if (!cur && !content && !important) return true;
+  let ok = true;
   saving.add(k); app.redraw();
   try {
     const r = await api<{ ver: number }>("currSave", { week_id: w.id, subject_id: subjectId, class_id: classId, content, important, ver: cur?.ver ?? 0 });
     if (cur) Object.assign(cur, { content, important, ver: r.ver });
     else S.term!.curriculum.push({ week_id: w.id, subject_id: subjectId, class_id: classId, content, important, ver: r.ver, updated_at: "", updated_by: "" });
   } catch (e) {
-    D.drop(k);
+    ok = false;
     toast(errMsg(e), "bad");
     if ((e as { code?: string }).code === "conflict") await loadTerm(app, S.termId);
   }
   saving.delete(k); app.redraw();
+  return ok;
+}
+/** 칸 글 저장(change): 저장이 끝나면 그 칸의 보관 글을 정리하고 다시 그린다 */
+function saveText(app: App, w: Week, s: number, c: number, el: HTMLTextAreaElement): void {
+  const k = key(w.id, s, c), v = el.value;
+  D.sending(k);
+  void saveCell(app, w, s, c, { content: v }).then((ok) => { if (ok === true) D.saved(k, v); else D.drop(k); app.redraw(); });
 }
 
 function editWeek(app: App, cat: Cat, w: Week | null): void {
@@ -79,7 +87,7 @@ export function planMain(app: App, cat: Cat): TemplateResult {
           return html`<td class="txt ${cur?.important ? "imp" : ""} ${busy ? "saving" : ""}">
             <textarea aria-label=${`${w.label} ${c.name}`} ?readonly=${!ed} .value=${live(D.value(key(w.id, s, k), cur?.content ?? ""))}
               @input=${D.input(key(w.id, s, k))} @blur=${D.blur(key(w.id, s, k), cur?.content ?? "")}
-              @change=${(e: Event) => saveCell(app, w, s, k, { content: (e.target as HTMLTextAreaElement).value })}></textarea>
+              @change=${(e: Event) => saveText(app, w, s, k, e.target as HTMLTextAreaElement)}></textarea>
             ${ed ? html`<button class="star ${cur?.important ? "on" : ""}" title="중요 표시" aria-label="중요 표시"
               @click=${() => saveCell(app, w, s, k, { toggleStar: true })}>★</button>` : nothing}</td>`;
         })}</tr>`)}</tbody></table></div>`;

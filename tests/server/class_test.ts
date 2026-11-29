@@ -118,6 +118,16 @@ Deno.test({ name: "수업: 과목·반 지우기 — 쓰인 곳이 있으면 숨
   ids.stu = row.student_id;
   eq((await W(ed, "rosterSave", { course_id: ids.course, student_id: row.student_id, ver: row.ver, class_id: ids.P, scores: row.scores })).status, 200);
   eq((await W(owner, "classSetup", { kind: "class", course_id: ids.course, id: ids.Q, remove: true })).json.result, "hidden");
+  // 숨긴 반: 수강 중으로 새로 배정 못 함, 그 반에서 '수강 중'으로 되돌리기도 못 함(그만둔 학생으로 두는 것은 됨)
+  const rowOf = async () => (await W(ed, "rosterList", { course_id: ids.course })).json.rows[0];
+  let rw = await rowOf();
+  const hid = await W(ed, "rosterSave", { course_id: ids.course, student_id: rw.student_id, ver: rw.ver, class_id: ids.Q, scores: rw.scores });
+  eq([hid.status, hid.json.code], [400, "class_hidden"], "숨긴 반으로 배정 막음");
+  eq((await W(ed, "rosterSave", { course_id: ids.course, student_id: rw.student_id, ver: rw.ver, class_id: ids.Q, scores: rw.scores, status: "left" })).status, 200, "그만둔 학생으로는 둘 수 있음");
+  rw = await rowOf();
+  const back = await W(ed, "rosterSave", { course_id: ids.course, student_id: rw.student_id, ver: rw.ver, class_id: ids.Q, scores: rw.scores, status: "active" });
+  eq([back.status, back.json.code], [400, "class_hidden"], "숨긴 반에서 수강 중 복귀 막음");
+  eq((await W(ed, "rosterSave", { course_id: ids.course, student_id: rw.student_id, ver: rw.ver, class_id: ids.P, scores: rw.scores, status: "active" })).status, 200, "보이는 반으로는 복귀");
   await W(owner, "classSetup", { kind: "class", course_id: ids.course, name: "Z반" });
   const z = (await W(owner, "classMeta")).json.classes.find((c: J) => c.name === "Z반");
   eq((await W(owner, "classSetup", { kind: "class", course_id: ids.course, id: z.id, remove: true })).json.result, "deleted");

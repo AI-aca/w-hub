@@ -21,7 +21,10 @@ async function add(page: Page, card: string, fill: Record<string, string>, selec
   for (const [label, v] of Object.entries(fill)) await dlg(page).getByLabel(label).fill(v);
   if (select) await dlg(page).getByLabel("구분").selectOption(select);
   await dlg(page).getByRole("button", { name: "저장" }).click();
-  await expect(dlg(page)).toHaveCount(0);
+  // 안 닫히면 그때 떠 있던 알림을 실패 내용에 남긴다(느린 서버에서 한 번 원인 모르게 안 닫힌 적이 있어서)
+  await expect(dlg(page)).toHaveCount(0, { timeout: 10_000 }).catch(async (e) => {
+    throw new Error(`${card} 대화상자가 안 닫힘. 그때 알림: ${JSON.stringify(await page.locator(".toast").allTextContents())}\n${String(e)}`);
+  });
 }
 
 test("원장: 수업 설정 — 과정·학기·과목·반", async ({ page }) => {
@@ -470,4 +473,41 @@ test("성적 입력: 한 칸 저장이 실패하면 그 칸만 서버 값으로,
   await page.reload();
   await expect(page.locator("table.wk tbody tr", { hasText: "이두리" }).getByLabel("test")).toHaveValue("93");
   await expect(page.locator("table.wk tbody tr", { hasText: "김하나" }).getByLabel("test")).toHaveValue(before);
+});
+
+test("업무 일정: 서버가 다듬어 저장한 글(끝 공백)이 남아 다른 사람이 고친 값을 가리지 않음", async ({ page }) => {
+  await owner(page);
+  await side(page).getByRole("link", { name: "업무 일정" }).click();
+  const rows = page.locator("table.t tbody tr");
+  const title = rows.nth(0).locator("textarea.cellta");
+  await expect(title).toBeVisible();
+  const saved = page.waitForResponse((r) => isAction(r.request(), "eventSave"));
+  await title.fill("내 메모 ");          // 서버는 끝 공백을 잘라 '내 메모' 로 저장
+  await title.blur();
+  await saved;
+  await expect(title).toHaveValue("내 메모");
+  // 다른 사람이 같은 줄을 고침(서버 직접 호출)
+  const term = Number(page.url().match(/class\/(\d+)\//)?.[1]);
+  const t = await apiCall(page, "classTerm", { term_id: term });
+  const ev = t.events.find((x: { title: string }) => x.title === "내 메모");
+  expect((await apiCall(page, "eventSave", { ...ev, term_id: term, title: "남이 고침" })).events).toBeTruthy();
+  // 내 화면에서 다른 줄 상태를 눌러 학기 자료를 새로 받으면 다른 사람 값이 보여야 함
+  const again = page.waitForResponse((r) => isAction(r.request(), "eventSave"));
+  await rows.nth(1).getByRole("button", { name: "상태 바꾸기" }).click();
+  await again;
+  await expect(title).toHaveValue("남이 고침");
+});
+
+test("업무 일정: 커서를 둔 채 다른 화면으로 갔다 오면 저장 안 된 글이 '저장됨'처럼 남지 않음", async ({ page }) => {
+  await owner(page);
+  await side(page).getByRole("link", { name: "업무 일정" }).click();
+  const note = page.locator("table.t tbody tr").nth(0).locator("td:nth-child(4) input");
+  await note.fill("쓰다 만 비고");       // 칸을 벗어나지 않은 채(커서를 둔 채) 주소만 바뀜
+  await page.evaluate(() => { location.hash = location.hash.replace(/\/tasks$/, "/overview"); });
+  await expect(page.getByRole("heading", { name: "대시보드" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "업무 일정" })).toBeVisible();
+  const shown = await page.locator("table.t tbody tr").nth(0).locator("td:nth-child(4) input").inputValue();
+  await page.reload();
+  await expect(page.locator("table.t tbody tr").nth(0).locator("td:nth-child(4) input")).toHaveValue(shown); // 화면에 보인 값 = 서버에 있는 값
 });

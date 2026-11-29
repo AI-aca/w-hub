@@ -136,8 +136,8 @@ const RULES = [
   {
     id: "no-public-bucket",
     files: (f) => MIG.test(f),
-    test: (src) => sql.statements(src).filter(({ text: s, nested }) => /\bstorage\.buckets\b/.test(s) && /^(insert|update)\b/.test(s)
-      && (nested || [...s.matchAll(/\bpublic\s*=\s*([^,]+?)(?=\s*,|\s+where\b|\s+returning\b|$)/g)].some((m) => sql.truthy(m[1])) || sql.insertSetsTrue(s, "storage.buckets", "public")))
+    test: (src) => sql.statements(src).filter(({ text: s, nested }) => /\b(insert into|update) storage\.buckets\b/.test(s)
+      && (nested || [...s.matchAll(/\bpublic\s*=\s*([^,]+?)(?=\s*,|\s+where\b|\s+returning\b|$)/g)].some((m) => sql.truthyExpr(m[1])) || sql.insertSetsTrue(s, "storage.buckets", "public")))
       .map(hit),
     why: "공개(public) 파일 저장소는 주소만 알면 누구나 받는다. 운영 중인 옛 사이트에서 학생 파일이 든 공개 저장소가 발견됐다(11-28). DO 블록·execute 안에서 저장소를 만들거나 바꾸면 검사할 수 없으므로 그것도 막는다.",
     fix: "저장소는 public = false 로, migration 에 평범한 insert 문으로 만든다. 파일은 서버 함수가 권한을 확인한 뒤 서명된 주소(createSignedUrl, 짧은 유효 시간)로만 내준다.",
@@ -154,7 +154,7 @@ const RULES = [
   {
     id: "no-storage-rls-off",
     files: (f) => MIG.test(f),
-    test: (src) => sql.statements(src).filter(({ text: s }) => /^alter table (only )?storage\.(objects|buckets)\b.*\b(disable|no force) row level security\b/.test(s)).map(hit),
+    test: (src) => sql.statements(src).filter(({ text: s }) => /^alter table (if exists )?(only )?storage\.(objects|buckets)\b.*\b(disable|no force) row level security\b/.test(s)).map(hit),
     why: "storage 표의 보안 규칙(RLS)을 끄면 모든 파일이 공개 키로 읽히고 지워진다.",
     fix: "storage 표의 RLS 는 건드리지 않는다. 필요한 접근은 서버 함수로 한다.",
   },

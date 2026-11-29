@@ -23,8 +23,10 @@ export async function api<T = Record<string, unknown>>(action: string, body: Rec
   if (PUB_KEY) { headers.apikey = PUB_KEY; headers.Authorization = "Bearer " + PUB_KEY; }
   let res: Response;
   try {
-    res = await fetch(API_URL, { method: "POST", headers, body: JSON.stringify({ ...body, action, token: token.get(), ...(currentWs() && !("ws" in body) ? { ws: currentWs() } : {}) }) });
-  } catch {
+    // 응답이 오지 않으면 60초 뒤 끊고 알린다(그렇지 않으면 대화상자가 아무 알림 없이 열린 채 남는다)
+    res = await fetch(API_URL, { method: "POST", headers, signal: AbortSignal.timeout(60_000), body: JSON.stringify({ ...body, action, token: token.get(), ...(currentWs() && !("ws" in body) ? { ws: currentWs() } : {}) }) });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "TimeoutError") throw new ApiError("서버가 60초 동안 응답하지 않았습니다. 잠시 뒤 다시 해 주세요.", "timeout", 0);
     throw new ApiError("서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.", "network", 0);
   }
   let data: Record<string, unknown> = {};
