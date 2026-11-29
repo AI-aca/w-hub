@@ -79,6 +79,13 @@ export const classes = (all = false) => (S.meta?.classes ?? []).filter((c) => c.
 export const terms = () => (S.meta?.terms ?? []).filter((t) => t.course_id === S.courseId);
 export const subjName = (id: number | null) => (S.meta?.subjects.find((s) => s.id === id)?.name ?? "");
 export const subjOf = (id: number | null) => S.meta?.subjects.find((s) => s.id === id);
+/** 과목 칩 색 자리(B 안 과목 칩, app.css .sj[data-sj]): 수학 m1~m3 · 과학 s1~s3(같은 구분 안 순서대로 돌려 씀) · 기타 x */
+export const sjKey = (id: number | null): string => {
+  const s = subjOf(id);
+  if (!s || s.category === "기타") return "x";
+  const i = subjects(s.category).sort((a, b) => a.sort - b.sort || a.id - b.id).findIndex((x) => x.id === s.id);
+  return `${s.category === "수학" ? "m" : "s"}${(Math.max(0, i) % 3) + 1}`;
+};
 export const staffName = (id: string | null) => (S.meta?.staff.find((s) => s.id === id)?.name ?? "");
 export const className = (id: number | null) => (S.meta?.classes.find((c) => c.id === id)?.name ?? "");
 /** 반 약어(설정에서 정함). 비어 있으면 표시 이름 */

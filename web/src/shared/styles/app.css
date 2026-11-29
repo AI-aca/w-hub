@@ -6,8 +6,13 @@
   --ok:#15803d; --ok-soft:#e8f6ee; --warn:#b45309; --warn-soft:#fff4e0; --bad:#c0262d; --bad-soft:#fdeaea; --info:#1d4ed8; --info-soft:#eaf0ff;
   --mock:#c2410c; --naesin:#0f766e; --weekly:#6d28d9; --diag:#1d4ed8; --adm:#be185d;
   --r:10px; --row:34px;
+  /* 포인트 색: 새 색을 늘리지 않고 같은 색의 옅은 단계만. --point 하나로 작업공간마다 바꿀 수 있다 */
+  --brand-deep:#17304f; --brand-tint:#eff3f8; --brand-line:#c8d5e4; --neutral-soft:#f1f2f4; --th-plain:#f8f9fb;
+  --point:var(--accent); --point-soft:var(--accent-soft);
+  --weekly-soft:#f1ebfd; --naesin-soft:#e2f3f1;
 }
-body.yonsei{ --brand:#1e3a8a; --brand-soft:#e9eefb; --accent:#1e3a8a; --accent-soft:#e9eefb; --brand-grad:#1e3a8a; }
+body.yonsei{ --brand:#1e3a8a; --brand-soft:#e9eefb; --accent:#1e3a8a; --accent-soft:#e9eefb; --brand-grad:#1e3a8a;
+  --brand-deep:#172e6e; --brand-tint:#f4f6fc; --brand-line:#c9d3ee; --point:var(--accent); --point-soft:var(--accent-soft); }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
 body{font-family:"Noto Sans KR",system-ui,-apple-system,"Malgun Gothic",sans-serif;font-size:13.5px;color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
@@ -65,7 +70,7 @@ input,select{font:inherit}
 .btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 12px;font-weight:600;color:var(--ink2);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .btn:hover{border-color:#cfd3da}
 .btn.pri{background:var(--brand);border-color:var(--brand);color:#fff}
-.btn.pri:hover{background:#17304f;border-color:#17304f}
+.btn.pri:hover{background:var(--brand-deep);border-color:var(--brand-deep)}
 .btn.sm{padding:5px 9px;font-size:12px}
 .btn.wide{justify-content:center;width:100%}
 /* 작업 영역 */
@@ -360,6 +365,39 @@ table.rp-t td.b{font-weight:800}
 .rp-plan .pl .pg{font-size:12.5px;background:#f6f7f9;border-radius:6px;padding:5px 10px}
 .rp-plan .pl .pg span{font-weight:800;color:var(--brand);margin-right:8px}
 .rp-all{display:none}
+/* ---- 포인트 색 A(기본): 제목 옆·숫자 칸 위 가는 선, 핵심 숫자, 표 머리 옅은 틴트, 선택 표시 정리, 버튼·링크, 토·일 ----
+   B 안은 아래 html[data-accent="b"] 묶음이 A 위에 더한다(index.html 의 data-accent 하나로 켜고 끔). 인쇄용 리포트·모의 성적표 표 머리는 그대로. */
+.head .title::before{content:"";display:inline-block;width:3px;height:15px;border-radius:2px;background:var(--point);margin-right:9px;vertical-align:-1px}
+.kpi{box-shadow:inset 0 2px 0 var(--point)}
+.kpi .v{color:var(--brand)}
+table.t th,table.g thead th,table.g thead .fx,table.g thead tr.av th{background:var(--brand-tint)}
+.rp-page table.t th,table.t.mk th{background:var(--th-plain)}
+.menu a.on,.tabs a.on,.seg button.on{color:var(--brand)}
+.tabs a.on{border-color:var(--point)}
+.item.on .ic{color:var(--point)}
+.btn:not(:disabled):hover{border-color:var(--brand-line);color:var(--brand)}
+.btn.pri:not(:disabled):hover{color:#fff;background:var(--brand-deep);border-color:var(--brand-deep)}
+.btn.bad:not(:disabled):hover{color:var(--bad)}
+.content a:not([class]){color:var(--brand);text-underline-offset:2px}
+.wd6{color:var(--info)} .wd0{color:var(--point)}
+/* ---- 포인트 색 B(조금 더): 위쪽 띠·작업공간 전환, 숫자 칸 표식, 과목 칩, 상태 칩 ---- */
+html[data-accent="b"] .top{background:linear-gradient(90deg,var(--brand-tint) 0,var(--panel) 520px)}
+html[data-accent="b"] .logo{color:var(--brand)}
+html[data-accent="b"] .ws{background:var(--brand-soft)}
+html[data-accent="b"] .ws button{color:var(--brand)}
+html[data-accent="b"] .ws button.on{background:var(--brand);color:#fff;box-shadow:none}
+html[data-accent="b"] .kpi{--ki:var(--brand);--ki-soft:var(--brand-soft)}
+html[data-accent="b"] .kpi:nth-child(2n){--ki:var(--point);--ki-soft:var(--point-soft)}
+html[data-accent="b"] .kpi .k::before{content:"";flex:none;width:16px;height:16px;border-radius:5px;background:radial-gradient(circle,var(--ki) 0 3px,var(--ki-soft) 3.5px)}
+html[data-accent="b"] .sj{display:inline-block;padding:0 7px;border-radius:5px;line-height:20px;background:var(--sj-bg,var(--neutral-soft));color:var(--sj-fg,var(--ink))}
+html[data-accent="b"] .sj[data-sj="m1"]{--sj-fg:var(--brand);--sj-bg:var(--brand-soft)}
+html[data-accent="b"] .sj[data-sj="m2"]{--sj-fg:var(--diag);--sj-bg:var(--info-soft)}
+html[data-accent="b"] .sj[data-sj="m3"]{--sj-fg:var(--weekly);--sj-bg:var(--weekly-soft)}
+html[data-accent="b"] .sj[data-sj="s1"]{--sj-fg:var(--accent);--sj-bg:var(--accent-soft)}
+html[data-accent="b"] .sj[data-sj="s2"]{--sj-fg:var(--naesin);--sj-bg:var(--naesin-soft)}
+html[data-accent="b"] .sj[data-sj="s3"]{--sj-fg:var(--ok);--sj-bg:var(--ok-soft)}
+html[data-accent="b"] button.chip{border:0}
+html[data-accent="b"] :is(.chip.ok,.chip.warn,.chip.bad,.chip.info){box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 25%,transparent);font-weight:700}
 /* 인쇄: 학생 리포트 인쇄(body.pr-one / pr-all)일 때만. 다른 화면 인쇄는 전과 같음(검수 L-1) */
 @page rp{size:A4;margin:0}
 @media print{

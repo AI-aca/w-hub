@@ -1,0 +1,118 @@
+// 화면 모양 비교 캡처: 같은 가짜 자료로 주요 화면을 한 장씩 찍는다(색·디자인을 바꿀 때 '전/후'를 나란히 보려고).
+// 포인트 색 안은 E2E_ACCENT=a|b 로 고른다(아래 시험이 html data-accent 를 바꾼다. 없으면 index.html 기본값). 캡처 폴더는 SHOTS_DIR.
+// 날짜는 오늘 기준으로 만든다(대시보드의 '다가오는 수업'·'남은 휴강'이 비지 않게). 자료는 정해진 가짜 자료, 실제 학생 아님.
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { loginAs, prepare, resetDb } from "./fixtures";
+import { API, SIGN, WEB } from "./urls";
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(resetDb);
+const shots = process.env.SHOTS_DIR;
+const tag = process.env.E2E_ACCENT ? `_${process.env.E2E_ACCENT}` : "";
+const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/80_모양_${name}${tag}.png` }); };
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+const S: J = {};
+
+async function call(rq: APIRequestContext, action: string, body: J = {}): Promise<J> {
+  const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: S.owner, ws: "weiz", ...body } })).json();
+  if (j.ok === false) throw new Error(`${action}: ${j.error}`);
+  return j;
+}
+const ymd = (t: Date) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+/** 오늘에서 n 주 뒤(음수면 앞) 토요일 */
+const sat = (n: number) => { const t = new Date(); t.setHours(0, 0, 0, 0); t.setDate(t.getDate() + ((6 - t.getDay() + 7) % 7) + n * 7); return t; };
+const plus = (t: Date, d: number) => { const x = new Date(t); x.setDate(x.getDate() + d); return x; };
+
+test("준비: 오늘 기준 학기·시간표·성적·업무를 서버 기능으로 넣기", async ({ request }) => {
+  const cred = await (await request.get(`${SIGN}?email=owner@test.kr&name=${encodeURIComponent("원장")}`)).text();
+  S.owner = (await (await request.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
+  for (const n of ["김수학", "박기하", "이과학", "최화학"]) await call(request, "staffSave", { name: n });
+  await call(request, "classSetup", { kind: "course", name: "2028 영재학교반" });
+  const c = (await call(request, "classMeta")).courses[0].id;
+  await call(request, "classSetup", { kind: "term", course_id: c, name: "[1차] 시험 학기", starts_on: ymd(sat(-6)), ends_on: ymd(sat(10)) });
+  for (const [name, category] of [["대수", "수학"], ["기하", "수학"], ["조합", "수학"], ["물리", "과학"], ["화학", "과학"]]) await call(request, "classSetup", { kind: "subject", course_id: c, name, category });
+  for (const [i, name] of ["P반(Photon)", "Q반(Quantum)", "R반(Relativity)"].entries()) await call(request, "classSetup", { kind: "class", course_id: c, name, short: name[0], sort: i + 1 });
+  const m = await call(request, "classMeta");
+  const term = m.terms[0].id;
+  const cls: number[] = m.classes.map((k: J) => k.id);
+  const sub = (x: string) => m.subjects.find((s: J) => s.name === x).id;
+  const stf = (x: string) => m.staff.find((s: J) => s.name === x).id;
+  await call(request, "rulesSave", { course_id: c, weights: { att: 5, book: 5, beh: 5, act: 5, hw: 10, test: 20, mock: 50 }, hw_scale: { A: 100, B: 60, C: 20, D: 0 },
+    note_penalty: 2, alert: { drop: 15, gap: 20, rep: 2, days: 7 }, mock_default: { [sub("대수")]: 40, [sub("물리")]: 30 } });
+  const satCells = cls.map((k, i) => ({ class_id: k, subject_id: sub(["대수", "기하", "조합"][i]), staff_id: stf(["김수학", "박기하", "김수학"][i]) }));
+  const sunCells = cls.map((k, i) => ({ class_id: k, subject_id: sub(["물리", "화학", "물리"][i]), staff_id: stf(["이과학", "최화학", "이과학"][i]) }));
+  await call(request, "slotSave", { term_id: term, weekday: 6, start_t: "18:30", end_t: "21:30", cells: satCells });
+  await call(request, "slotSave", { term_id: term, weekday: 0, start_t: "10:00", end_t: "13:00", cells: sunCells });
+  const past: J[] = [];
+  for (let w = -3; w <= 3; w++) {
+    const d = sat(w), label = `${w + 4}주`;
+    if (w === 2) { await call(request, "sessionSave", { term_id: term, kind: "holiday", on_date: ymd(d), note: "학교 시험 휴강" }); continue; }
+    const a = await call(request, "sessionSave", { term_id: term, on_date: ymd(d), start_t: "18:30", end_t: "21:30", week_label: label, mock: w < 0, cells: satCells });
+    const b = await call(request, "sessionSave", { term_id: term, on_date: ymd(plus(d, 1)), start_t: "10:00", end_t: "13:00", week_label: label, mock: w < 0, cells: sunCells });
+    if (w < 0) past.push({ math: a.sessions.find((x: J) => x.on_date === ymd(d)).id, sci: b.sessions.find((x: J) => x.on_date === ymd(plus(d, 1))).id });
+  }
+  const wk = (await call(request, "weekSave", { term_id: term, category: "수학" })).weeks.find((w: J) => w.category === "수학").id;
+  for (const [i, k] of cls.entries()) await call(request, "currSave", { week_id: wk, subject_id: sub("대수"), class_id: k, content: ["S-Core 1 (Sec.1 Challenge)", "S-Core 1 (Sec.2)", "기본 개념 복습"][i], ver: 0 });
+  const FAM = ["김", "이", "박", "최", "정", "강", "조", "윤", "장"];
+  const stu: Record<number, string[]> = {};
+  for (const [ci, k] of cls.entries()) {
+    stu[k] = [];
+    for (let j = 0; j < 3; j++) {
+      const s = await call(request, "studentSave", { name: `${FAM[ci * 3 + j]}학생${ci + 1}${j + 1}` });
+      await call(request, "rosterAdd", { course_id: c, student_ids: [s.id] });
+      const r = (await call(request, "rosterList", { course_id: c })).rows.find((x: J) => x.student_id === s.id);
+      await call(request, "rosterSave", { course_id: c, student_id: s.id, ver: r.ver, class_id: k });
+      stu[k].push(s.id);
+    }
+  }
+  for (const [w, x] of past.entries()) for (const [ci, k] of cls.entries()) {
+    const pct = (j: number) => Math.max(25, 92 - ci * 7 - j * 14 - (j === 2 ? w * 6 : 0));
+    await call(request, "recordsPaste", { session_id: x.math, class_id: k, field: "mock", rows: stu[k].map((sid, j) => ({ student_id: sid, value: Math.round(40 * pct(j) / 100) })) });
+    await call(request, "recordsPaste", { session_id: x.sci, class_id: k, field: "mock", rows: stu[k].map((sid, j) => ({ student_id: sid, value: Math.round(30 * pct(j) / 100) })) });
+    await call(request, "recordsPaste", { session_id: x.math, class_id: k, field: "test", rows: stu[k].map((sid, j) => ({ student_id: sid, value: pct(j) })) });
+  }
+  for (const [d, title, status, important] of [[0, "2차 학부모 상담 일정 안내", "todo", true], [3, "모의고사 4회 문제 검토", "todo", false], [-7, "3회 성적표 발송", "done", false]] as [number, string, string, boolean][])
+    await call(request, "eventSave", { term_id: term, on_date: ymd(plus(sat(0), d)), title, status, important });
+  S.term = term;
+});
+
+const at = async (page: Page, path: string, heading: string) => {
+  await page.goto(path);
+  await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+  await expect(page.locator(".loading")).toHaveCount(0);
+};
+
+test("주요 화면을 같은 자료로 캡처", async ({ page }) => {
+  const errs: string[] = [];
+  page.on("pageerror", (e) => errs.push(String(e)));
+  await prepare(page);
+  const acc = process.env.E2E_ACCENT;
+  if (acc) await page.addInitScript((v) => document.addEventListener("DOMContentLoaded", () => { document.documentElement.dataset.accent = v; }), acc);
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Google 계정으로 로그인" })).toBeVisible();
+  if (acc) expect(await page.evaluate(() => document.documentElement.dataset.accent)).toBe(acc);
+  await shot(page, "01_로그인");
+  await loginAs(page, "owner@test.kr", "원장");
+  const T = `/#/weiz/class/${S.term}`;
+  await at(page, `${T}/overview`, "대시보드");
+  await expect(page.locator(".card", { hasText: "다가오는 수업" }).locator("tbody tr")).toHaveCount(4);
+  await shot(page, "02_수업_대시보드");
+  await at(page, `${T}/summary`, "시간표 요약"); await shot(page, "03_시간표_요약");
+  await at(page, `${T}/detail`, "시간표 상세"); await shot(page, "04_시간표_상세");
+  await at(page, `${T}/math`, "진도 수학"); await shot(page, "05_진도_수학");
+  await at(page, `${T}/tasks`, "업무 일정"); await shot(page, "06_업무_일정");
+  await at(page, `${T}/input`, "성적 입력"); await shot(page, "07_성적_입력");
+  await at(page, `${T}/dash`, "평가 대시보드");
+  await expect(page.locator(".kpis .kpi")).toHaveCount(5);
+  await shot(page, "08_평가_대시보드");
+  await at(page, `${T}/roster`, "학생·반편성"); await shot(page, "09_학생_반편성");
+  await at(page, `${T}/setup`, "설정"); await shot(page, "10_수업_설정");
+  await page.goto("/#/weiz/students");
+  await expect(page.locator("table.t tbody tr").first()).toBeVisible();
+  await shot(page, "11_학생_목록");
+  await page.goto("/#/weiz/home");
+  await expect(page.locator(".ws-switch")).toBeVisible();
+  await shot(page, "12_홈");
+  expect(errs).toEqual([]);
+});

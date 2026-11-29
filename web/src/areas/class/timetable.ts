@@ -5,7 +5,7 @@ import { ask, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { type Cell, classes, dlabel, S, type Session, type Slot, staffName, subjects, subjOf, termCall, WD } from "./state";
+import { type Cell, classes, dlabel, S, type Session, type Slot, sjKey, staffName, subjects, subjOf, termCall, WD } from "./state";
 
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
 let hidePast = false;
@@ -13,7 +13,7 @@ let hidePast = false;
 function cellView(c: Cell | undefined, nth = 0): TemplateResult {
   if (!c || (!c.subject_id && !c.staff_id && !c.note)) return html`<span class="note">—</span>`;
   const s = subjOf(c.subject_id);
-  return html`<div class="ttc"><b>${s ? `${s.emoji} ${s.name}`.trim() : ""}${s && nth ? html` <span class="nth">${nth}차</span>` : nothing}</b><small>${staffName(c.staff_id)}</small>${c.note ? html`<small>${c.note}</small>` : nothing}</div>`;
+  return html`<div class="ttc"><b>${s ? html`<span class="sj" data-sj=${sjKey(s.id)}>${`${s.emoji} ${s.name}`.trim()}</span>` : ""}${s && nth ? html` <span class="nth">${nth}차</span>` : nothing}</b><small>${staffName(c.staff_id)}</small>${c.note ? html`<small>${c.note}</small>` : nothing}</div>`;
 }
 
 /** 칸 하나(반) 고치기: 과목·강사·메모. 저장하면 그 줄 전체를 다시 보낸다. */
@@ -73,7 +73,7 @@ export function summaryMain(app: App): TemplateResult {
   <div class="content">${slots.length ? html`<div class="gridwrap"><table class="g tt">
     <thead><tr><th class="fx" style="left:0;min-width:110px">요일·시간</th>${cls.map((c) => html`<th style="min-width:130px">${c.name}</th>`)}</tr></thead>
     <tbody>${slots.map((s) => html`<tr>
-      <td class="fx ${ed ? "click" : ""}" style="left:0" @click=${() => ed && editSlot(app, s)}><b>${WD[s.weekday]}요일</b><div class="note">${s.start_t}~${s.end_t}</div></td>
+      <td class="fx ${ed ? "click" : ""}" style="left:0" @click=${() => ed && editSlot(app, s)}><b class=${`wd${s.weekday}`}>${WD[s.weekday]}요일</b><div class="note">${s.start_t}~${s.end_t}</div></td>
       ${cls.map((c) => { const cur = s.cells.find((x) => x.class_id === c.id); return html`<td class=${ed ? "click" : ""}
         @click=${() => ed && editCell(`${WD[s.weekday]} ${s.start_t} · ${c.name}`, cur, c.id, (n) => termCall(app, "slotSave", { ...s, cells: withCell(s.cells, c.id, n) }, "저장했습니다."))}>${cellView(cur)}</td>`; })}
     </tr>`)}</tbody></table></div>` : html`<div class="card"><div class="empty">시간대가 없습니다. ${ed ? "‘+ 시간대 추가’로 요일·시간을 넣으세요." : ""}</div></div>`}
