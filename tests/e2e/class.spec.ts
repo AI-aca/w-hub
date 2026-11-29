@@ -62,6 +62,27 @@ test("시간표 요약 → 주차 일괄 생성 → 상세", async ({ page }) =>
   await shot(page, "13_시간표_상세");
 });
 
+/** 진도 표(table.g.plan)가 표 모양 그대로인지: 머리 칸과 첫 줄 칸의 가로 위치·폭이 같고, 머리와 본문 사이 틈이 없다.
+ *  (3-2 C 에서 리포트용 전역 .plan 이 이 표를 flex 로 바꿔 열이 어긋났던 회귀를 잡는 검사) */
+async function planAligned(page: Page, what: string): Promise<void> {
+  const t = page.locator("table.g.plan");
+  await expect(t).toBeVisible();
+  const r = await t.evaluate((el) => {
+    const box = (c: Element) => { const b = c.getBoundingClientRect(); return [b.left, b.width]; };
+    const th = [...el.querySelectorAll("thead tr:first-child > th")].map(box);
+    const td = [...el.querySelectorAll("tbody tr:first-child > td")].map(box);
+    const hb = el.querySelector("thead")!.getBoundingClientRect().bottom, bt = el.querySelector("tbody tr")!.getBoundingClientRect().top;
+    return { disp: getComputedStyle(el).display, head: getComputedStyle(el.querySelector("thead")!).display, th, td, gap: bt - hb };
+  });
+  expect([r.disp, r.head], `${what}: 표 모양`).toEqual(["table", "table-header-group"]);
+  expect(r.td.length, `${what}: 칸 수`).toBe(r.th.length);
+  for (const [i, [l, w]] of r.th.entries()) {
+    expect(Math.abs(r.td[i][0] - l), `${what}: ${i + 1}번째 열 가로 위치`).toBeLessThan(1.5);
+    expect(Math.abs(r.td[i][1] - w), `${what}: ${i + 1}번째 열 폭`).toBeLessThan(1.5);
+  }
+  expect(Math.abs(r.gap), `${what}: 머리와 본문 사이 틈`).toBeLessThan(1.5);
+}
+
 test("진도 수학: 주차 추가·칸 자동 저장 / 업무 일정 상태", async ({ page }) => {
   await owner(page);
   await side(page).getByRole("link", { name: "진도 수학" }).click();
@@ -86,6 +107,15 @@ test("진도 수학: 주차 추가·칸 자동 저장 / 업무 일정 상태", a
   await expect(page.locator("td.txt.imp", { has: page.getByLabel("1주차 P반(Photon)") })).toBeVisible();
   await expect(page.locator(".toast.bad")).toHaveCount(0);
   await shot(page, "14_진도_수학");
+  await planAligned(page, "진도 수학 과목별 보기");
+  await page.getByRole("button", { name: "🏫 학급별 보기" }).click();
+  await planAligned(page, "진도 수학 학급별 보기");
+  await side(page).getByRole("link", { name: "진도 과학" }).click();
+  await page.getByRole("button", { name: "+ 주차 추가" }).click();
+  await dlg(page).getByRole("button", { name: "저장" }).click();
+  await planAligned(page, "진도 과학 과목별 보기");
+  await page.getByRole("button", { name: "🏫 학급별 보기" }).click();
+  await planAligned(page, "진도 과학 학급별 보기");
   await side(page).getByRole("link", { name: "업무 일정" }).click();
   await page.getByRole("button", { name: "+ 내용 추가" }).click();
   // 느린 서버 흉내(응답 0.7초): 내용을 고치고 바로 상태를 눌러도 저장이 차례로 되는지(GitHub 시험에서 실패했던 경우)
