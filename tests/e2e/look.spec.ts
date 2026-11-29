@@ -32,7 +32,7 @@ test("준비: 오늘 기준 학기·시간표·성적·업무를 서버 기능�
   const c = (await call(request, "classMeta")).courses[0].id;
   await call(request, "classSetup", { kind: "term", course_id: c, name: "[1차] 시험 학기", starts_on: ymd(sat(-6)), ends_on: ymd(sat(10)) });
   for (const [name, category] of [["대수", "수학"], ["기하", "수학"], ["조합", "수학"], ["물리", "과학"], ["화학", "과학"]]) await call(request, "classSetup", { kind: "subject", course_id: c, name, category });
-  for (const [i, name] of ["P반(Photon)", "Q반(Quantum)", "R반(Relativity)"].entries()) await call(request, "classSetup", { kind: "class", course_id: c, name, short: name[0], sort: i + 1 });
+  for (const [i, name] of ["W1반", "W2반", "W3반", "W4반"].entries()) await call(request, "classSetup", { kind: "class", course_id: c, name, short: name.slice(0, 2), sort: i + 1 });
   const m = await call(request, "classMeta");
   const term = m.terms[0].id;
   const cls: number[] = m.classes.map((k: J) => k.id);
@@ -40,8 +40,8 @@ test("준비: 오늘 기준 학기·시간표·성적·업무를 서버 기능�
   const stf = (x: string) => m.staff.find((s: J) => s.name === x).id;
   await call(request, "rulesSave", { course_id: c, weights: { att: 5, book: 5, beh: 5, act: 5, hw: 10, test: 20, mock: 50 }, hw_scale: { A: 100, B: 60, C: 20, D: 0 },
     note_penalty: 2, alert: { drop: 15, gap: 20, rep: 2, days: 7 }, mock_default: { [sub("대수")]: 40, [sub("물리")]: 30 } });
-  const satCells = cls.map((k, i) => ({ class_id: k, subject_id: sub(["대수", "기하", "조합"][i]), staff_id: stf(["김수학", "박기하", "김수학"][i]) }));
-  const sunCells = cls.map((k, i) => ({ class_id: k, subject_id: sub(["물리", "화학", "물리"][i]), staff_id: stf(["이과학", "최화학", "이과학"][i]) }));
+  const satCells = cls.map((k, i) => ({ class_id: k, subject_id: sub(["대수", "기하", "조합", "대수"][i]), staff_id: stf(["김수학", "박기하", "김수학", "박기하"][i]) }));
+  const sunCells = cls.map((k, i) => ({ class_id: k, subject_id: sub(["물리", "화학", "물리", "화학"][i]), staff_id: stf(["이과학", "최화학", "이과학", "최화학"][i]) }));
   await call(request, "slotSave", { term_id: term, weekday: 6, start_t: "18:30", end_t: "21:30", cells: satCells });
   await call(request, "slotSave", { term_id: term, weekday: 0, start_t: "10:00", end_t: "13:00", cells: sunCells });
   const past: J[] = [];
@@ -53,8 +53,8 @@ test("준비: 오늘 기준 학기·시간표·성적·업무를 서버 기능�
     if (w < 0) past.push({ math: a.sessions.find((x: J) => x.on_date === ymd(d)).id, sci: b.sessions.find((x: J) => x.on_date === ymd(plus(d, 1))).id });
   }
   const wk = (await call(request, "weekSave", { term_id: term, category: "수학" })).weeks.find((w: J) => w.category === "수학").id;
-  for (const [i, k] of cls.entries()) await call(request, "currSave", { week_id: wk, subject_id: sub("대수"), class_id: k, content: ["S-Core 1 (Sec.1 Challenge)", "S-Core 1 (Sec.2)", "기본 개념 복습"][i], ver: 0 });
-  const FAM = ["김", "이", "박", "최", "정", "강", "조", "윤", "장"];
+  for (const [i, k] of cls.entries()) await call(request, "currSave", { week_id: wk, subject_id: sub("대수"), class_id: k, content: ["S-Core 1 (Sec.1 Challenge)", "S-Core 1 (Sec.2)", "기본 개념 복습", "S-Core 1 (Sec.1)"][i], ver: 0 });
+  const FAM = ["김", "이", "박", "최", "정", "강", "조", "윤", "장", "임", "한", "오"];
   const stu: Record<number, string[]> = {};
   for (const [ci, k] of cls.entries()) {
     stu[k] = [];
@@ -114,5 +114,25 @@ test("주요 화면을 같은 자료로 캡처", async ({ page }) => {
   await page.goto("/#/weiz/home");
   await expect(page.locator(".ws-switch")).toBeVisible();
   await shot(page, "12_홈");
+  // 연세국제 작업공간(수업 외 화면)
+  await page.goto("/#/yonsei/home");
+  await expect(page.locator("body.yonsei")).toHaveCount(1);
+  await expect(page.locator(".head .title")).toBeVisible();
+  await shot(page, "13_연세국제_홈");
+  await page.goto("/#/yonsei/students");
+  await expect(page.locator(".head .title")).toBeVisible();
+  await expect(page.locator(".loading")).toHaveCount(0);
+  await shot(page, "14_연세국제_학생");
+  // 학생 리포트: 화면 1장 + 리포트 인쇄 단추와 같은 인쇄(body.pr-one) PDF — 인쇄 모양 비교용
+  await at(page, `${T}/report`, "학생 리포트");
+  await expect(page.locator(".rp-page")).toHaveCount(3);
+  await shot(page, "15_리포트_화면");
+  await page.emulateMedia({ media: "print" });
+  await page.evaluate(() => document.body.classList.add("pr-one"));
+  await expect(page.locator(".top")).toBeHidden();
+  const pdf = await page.pdf({ preferCSSPageSize: true, path: shots ? `${shots}/80_모양_16_리포트_인쇄${tag}.pdf` : undefined });
+  expect((pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length).toBe(3);
+  await page.evaluate(() => document.body.classList.remove("pr-one"));
+  await page.emulateMedia({ media: "screen" });
   expect(errs).toEqual([]);
 });

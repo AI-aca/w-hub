@@ -365,8 +365,8 @@ table.rp-t td.b{font-weight:800}
 .rp-plan .pl .pg{font-size:12.5px;background:#f6f7f9;border-radius:6px;padding:5px 10px}
 .rp-plan .pl .pg span{font-weight:800;color:var(--brand);margin-right:8px}
 .rp-all{display:none}
-/* ---- 포인트 색 A(기본): 제목 옆·숫자 칸 위 가는 선, 핵심 숫자, 표 머리 옅은 틴트, 선택 표시 정리, 버튼·링크, 토·일 ----
-   B 안은 아래 html[data-accent="b"] 묶음이 A 위에 더한다(index.html 의 data-accent 하나로 켜고 끔). 인쇄용 리포트·모의 성적표 표 머리는 그대로. */
+/* ---- 포인트 색 A(바탕): 제목 옆·숫자 칸 위 가는 선, 핵심 숫자, 표 머리 옅은 틴트, 선택 표시 정리, 버튼·링크, 토·일 ----
+   B 안(기본, 원장님 11-30 선택)은 아래 html[data-accent="b"] 묶음이 A 위에 더한다. A 로 돌리려면 index.html 의 data-accent="a" 하나만 바꾼다. 인쇄용 리포트·모의 성적표 표 머리는 그대로. */
 .head .title::before{content:"";display:inline-block;width:3px;height:15px;border-radius:2px;background:var(--point);margin-right:9px;vertical-align:-1px}
 .kpi{box-shadow:inset 0 2px 0 var(--point)}
 .kpi .v{color:var(--brand)}
@@ -380,7 +380,7 @@ table.t th,table.g thead th,table.g thead .fx,table.g thead tr.av th{background:
 .btn.bad:not(:disabled):hover{color:var(--bad)}
 .content a:not([class]){color:var(--brand);text-underline-offset:2px}
 .wd6{color:var(--info)} .wd0{color:var(--point)}
-/* ---- 포인트 색 B(조금 더): 위쪽 띠·작업공간 전환, 숫자 칸 표식, 과목 칩, 상태 칩 ---- */
+/* ---- 포인트 색 B(기본, 조금 더): 위쪽 띠·작업공간 전환, 숫자 칸 표식, 과목 칩, 상태 칩 ---- */
 html[data-accent="b"] .top{background:linear-gradient(90deg,var(--brand-tint) 0,var(--panel) 520px)}
 html[data-accent="b"] .logo{color:var(--brand)}
 html[data-accent="b"] .ws{background:var(--brand-soft)}
