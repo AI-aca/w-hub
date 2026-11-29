@@ -101,3 +101,24 @@ test("원장: 연세국제 학생 명단은 따로", async ({ page }) => {
   await expect(page.getByLabel("학생 명단")).toContainText("학생 0명");
   await shot(page, "10_연세국제_학생목록");
 });
+
+test("오래된 브라우저(AbortSignal.timeout 없음, Safari 15.x)에서도 요청이 되고, 60초 응답이 없으면 새로 고침 안내", async ({ page }) => {
+  await page.clock.install(); // 60초를 기다리지 않고 시계를 앞으로 돌린다(가짜 시계도 AbortSignal.timeout 을 만들므로 그 뒤에 없앤다)
+  // AbortSignal.timeout 을 없앤다(Safari 15.x 처럼). 옛 코드는 여기서 모든 요청이 '서버에 연결하지 못했습니다'가 된다
+  await page.addInitScript(() => { Object.defineProperty(AbortSignal, "timeout", { value: undefined, configurable: true, writable: true }); });
+  await prepare(page);
+  await page.goto("/");
+  expect(await page.evaluate(() => typeof (AbortSignal as unknown as { timeout?: unknown }).timeout)).toBe("undefined");
+  await loginAs(page, "owner@test.kr");           // 요청이 정상으로 오가야 로그인이 끝난다
+  await expect(menu(page)).toContainText("학생");
+  // 학생 명단 요청 하나를 응답 없이 붙잡아 두고 61초가 지나게 한다
+  await page.route("**/api", async (r) => {
+    if ((r.request().postDataJSON() as { action?: string }).action === "studentList") return; // 응답하지 않음
+    await r.fallback();
+  });
+  const asked = page.waitForRequest((r) => (r.postDataJSON() as { action?: string } | null)?.action === "studentList");
+  await page.goto("/#/weiz/students");
+  await asked;
+  await page.clock.fastForward(61_000);
+  await expect(page.locator(".main")).toContainText("저장됐을 수 있으니 새로 고침해 확인");
+});
