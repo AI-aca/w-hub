@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { API } from "./urls";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -156,11 +157,11 @@ test("진도 수학: 주차 추가·칸 자동 저장 / 업무 일정 상태", a
 
 /** 화면 뒤에서 서버를 바로 부른다(준비용: 학생 등록·반 배정·권한). 토큰은 로그인한 브라우저 것. */
 async function apiCall(page: Page, action: string, body: Record<string, unknown> = {}) {
-  return await page.evaluate(async ([a, b]) => {
-    const r = await fetch("http://localhost:8000/api", { method: "POST", headers: { "content-type": "application/json" },
+  return await page.evaluate(async ([url, a, b]) => {
+    const r = await fetch(url, { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ ...(b as object), action: a, ws: "weiz", token: localStorage.getItem("whub_token") }) });
     return await r.json();
-  }, [action, body] as const);
+  }, [API, action, body] as const);
 }
 
 test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입력 현황 → 평가 설정", async ({ page }) => {

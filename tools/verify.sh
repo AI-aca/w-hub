@@ -54,7 +54,7 @@ if curl -s -o /dev/null -m 2 localhost:8000/api; then echo "8000 포트에 이�
 bash tests/local/db_reset.sh
 (cd tests/local && exec npx deno run -A serve.ts) > "${TMPDIR:-/tmp}/whub-serve.log" 2>&1 &
 SERVE_PID=$!
-for i in $(seq 1 30); do curl -sf -X POST localhost:8000/api -H 'origin: http://localhost:5199' -d '{"action":"config"}' >/dev/null && break; sleep 1; done
+for i in $(seq 1 30); do curl -sf -X POST localhost:8000/api -d '{"action":"config"}' >/dev/null && break; sleep 1; done
 STAGE=e2e
 mkdir -p "$SHOTS"; find "$SHOTS" -maxdepth 1 -name "*.png" -delete
 SHOTS_DIR="$SHOTS" npx playwright test -c tests/e2e/playwright.config.ts

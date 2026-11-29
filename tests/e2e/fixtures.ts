@@ -1,6 +1,7 @@
 // 가짜 구글 로그인 도구: 버튼을 누르면 window.__email 계정으로 서명된 토큰을 콜백에 넘긴다.
 import { execFileSync } from "node:child_process";
 import { expect, type Page } from "@playwright/test";
+import { API, SIGN } from "./urls";
 
 /** 시험 파일마다 처음에 DB 를 비운다(test.beforeAll). 다시 시도·--repeat-each 도 같은 상태에서 시작하게. */
 export function resetDb(): void {
@@ -14,7 +15,7 @@ window.google = { accounts: { id: {
     const b = document.createElement('button');
     b.textContent = 'Google 계정으로 로그인'; b.className = 'fake-gis';
     b.onclick = async () => {
-      const t = await fetch('http://localhost:8099/sign?email=' + encodeURIComponent(window.__email) + '&name=' + encodeURIComponent(window.__name || ''))
+      const t = await fetch('${SIGN}?email=' + encodeURIComponent(window.__email) + '&name=' + encodeURIComponent(window.__name || ''))
         .then(r => r.text());
       window.__gisCb({ credential: t });
     };
@@ -31,7 +32,7 @@ export async function prepare(page: Page): Promise<void> {
   await page.route("https://accounts.google.com/gsi/client", (r) => r.fulfill({ contentType: "text/javascript", body: FAKE_GIS }));
   await page.route("https://cdn.jsdelivr.net/**", (r) => r.fulfill({ contentType: "text/css", body: "" }));
   if (DELAY > 0) {
-    await page.route(/^http:\/\/localhost:(8000|8099)\//, async (r) => {
+    await page.route((u) => u.href === API || u.href.startsWith(SIGN), async (r) => {
       await new Promise((ok) => setTimeout(ok, Math.random() * DELAY));
       await r.continue();
     });
