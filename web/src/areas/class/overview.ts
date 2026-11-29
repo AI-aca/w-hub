@@ -1,6 +1,7 @@
 // 수업: 대시보드(다음 수업·반별 인원·할 일) + 업무 일정(날짜·내용·상태·비고)
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
+import { repeat } from "lit-html/directives/repeat.js";
 import { href } from "../../shared/core/route";
 import { ask } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -8,6 +9,9 @@ import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { classes, className, dlabel, type Ev, S, staffName, subjName, termCall, today } from "./state";
 import { inOrder } from "./busy";
+import { drafts } from "../../shared/ui/drafts";
+
+const D = drafts();
 
 export function overviewMain(app: App): TemplateResult {
   const d = S.term!;
@@ -46,22 +50,30 @@ export function tasksMain(app: App): TemplateResult {
   const d = S.term!;
   const ed = can(app, "class", "editor");
   // 한 줄의 저장은 차례로(내용 고치고 바로 상태를 눌러도 앞 저장의 새 버전 번호로 보냄 — 동시에 보내면 '먼저 고쳤습니다'로 거절됨)
+  //   저장이 실패하면 그 칸의 쓰던 글(D)을 버려 서버 값이 보이게 한다.
   const save = (e: Ev, patch: Partial<Ev>) =>
-    inOrder(`ev:${e.id}`, () => termCall(app, "eventSave", { ...(S.term?.events.find((x) => x.id === e.id) ?? e), ...patch }));
-  const row = (e: Ev) => html`<tr>
-    <td style="width:130px">${ed ? html`<input type="date" class="sel" .value=${live(e.on_date)} @change=${(x: Event) => save(e, { on_date: (x.target as HTMLInputElement).value })}>` : dlabel(e.on_date)}</td>
-    <td>${ed ? html`<textarea class="cellta" rows="1" .value=${live(e.title)} @change=${(x: Event) => save(e, { title: (x.target as HTMLTextAreaElement).value })}></textarea>` : e.title}</td>
+    inOrder(`ev:${e.id}`, async () => {
+      if (!await termCall(app, "eventSave", { ...(S.term?.events.find((x) => x.id === e.id) ?? e), ...patch })) for (const f of Object.keys(patch)) D.drop(`${e.id}:${f}`);
+    });
+  // 날짜·내용·비고 칸: 쓰던 글을 저장될 때까지 보관(다른 줄 저장 응답으로 화면을 다시 그려도 지워지지 않게)
+  const txt = (e: Ev, f: "on_date" | "title" | "note") => ({
+    v: live(D.value(`${e.id}:${f}`, e[f])), input: D.input(`${e.id}:${f}`), blur: D.blur(`${e.id}:${f}`, e[f]),
+    change: (x: Event) => save(e, { [f]: (x.target as HTMLInputElement).value }),
+  });
+  const row = (e: Ev) => { const d = txt(e, "on_date"), t = txt(e, "title"), n = txt(e, "note"); return html`<tr>
+    <td style="width:130px">${ed ? html`<input type="date" class="sel" .value=${d.v} @input=${d.input} @blur=${d.blur} @change=${d.change}>` : dlabel(e.on_date)}</td>
+    <td>${ed ? html`<textarea class="cellta" rows="1" .value=${t.v} @input=${t.input} @blur=${t.blur} @change=${t.change}></textarea>` : e.title}</td>
     <td style="width:110px;text-align:center"><button class="chip ${e.status === "done" ? "ok" : "warn"}" ?disabled=${!ed} aria-label="상태 바꾸기"
       @click=${() => save(e, { status: e.status === "done" ? "todo" : "done" })}>${e.status === "done" ? "🟢 완료" : "🟡 진행 중"}</button></td>
-    <td style="width:220px">${ed ? html`<input class="sel" .value=${live(e.note)} @change=${(x: Event) => save(e, { note: (x.target as HTMLInputElement).value })}>` : e.note}</td>
+    <td style="width:220px">${ed ? html`<input class="sel" aria-label="비고" .value=${n.v} @input=${n.input} @blur=${n.blur} @change=${n.change}>` : e.note}</td>
     <td style="width:80px;text-align:center">
       <button class="star ${e.important ? "on" : ""}" ?disabled=${!ed} title="중요 표시" aria-label="중요 표시" @click=${() => save(e, { important: !e.important })}>★</button>
       ${ed ? html`<button class="btn sm bad" aria-label="삭제" @click=${async () => { if (await ask("업무 삭제", `${dlabel(e.on_date)} '${e.title}' 을(를) 지울까요?`, "삭제")) await termCall(app, "eventSave", { id: e.id, remove: true }, "지웠습니다."); }}>✕</button>` : nothing}
-    </td></tr>`;
+    </td></tr>`; };
   return html`${head({ crumb: "수업", title: "업무 일정", chips: html`<span class="chip">${d.events.length}건</span>`,
     actions: ed ? html`<button class="btn pri" @click=${() => termCall(app, "eventSave", { on_date: today(), title: "" }, "줄을 추가했습니다.")}>+ 내용 추가</button>` : undefined })}
   <div class="content"><div class="card" style="overflow:auto">
     <table class="t"><thead><tr><th>날짜</th><th>내용</th><th style="text-align:center">상태</th><th>비고</th><th></th></tr></thead>
-    <tbody>${d.events.length ? d.events.map(row) : html`<tr><td colspan="5" class="empty">업무 일정이 없습니다.</td></tr>`}</tbody></table>
+    <tbody>${d.events.length ? repeat(d.events, (e) => e.id, row) : html`<tr><td colspan="5" class="empty">업무 일정이 없습니다.</td></tr>`}</tbody></table>
   </div><div class="note" style="margin-top:8px">칸을 고치고 다른 곳을 누르면 바로 저장됩니다. 상태를 누르면 진행 중 ↔ 완료가 바뀝니다.</div></div>`;
 }

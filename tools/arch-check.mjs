@@ -2,10 +2,11 @@
 // W-HUB 구조 검사. 규칙을 어기면 "왜 안 되는지 + 어떻게 고치는지"를 알려 준다.
 // 같은 지적을 두 번 하게 되면 여기에 규칙을 추가하고, tools/arch-samples 에 위반 표본도 하나 넣는다.
 //   node tools/arch-check.mjs            저장소 전체 검사
-//   node tools/arch-check.mjs --self     위반 표본(tools/arch-samples)이 모두 걸리는지 확인
+//   node tools/arch-check.mjs --self     위반 표본(tools/arch-samples)이 모두 걸리는지, 정상 표본(ok.*)은 안 걸리는지 확인
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import * as sql from "./sql-scan.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const walk = (d) => readdirSync(d).flatMap((f) => {
@@ -13,6 +14,8 @@ const walk = (d) => readdirSync(d).flatMap((f) => {
   return statSync(p).isDirectory() ? walk(p) : [p];
 });
 const rel = (p) => relative(ROOT, p).split(sep).join("/");
+
+const MIG = /^supabase\/migrations\/.+\.sql$/;
 
 /** 규칙: files(경로 판별) · bad(줄 정규식) 또는 test(내용 → 위반 목록) · why · fix */
 const RULES = [
@@ -132,33 +135,33 @@ const RULES = [
   },
   {
     id: "no-public-bucket",
-    files: (f) => /^supabase\/migrations\/.+\.sql$/.test(f),
-    test: (src) => sqlStatements(src).filter((s) => /\bstorage\.buckets\b/.test(s) && (/\bpublic\s*=\s*true\b/.test(s) || insertSetsTrue(s, "public"))),
-    why: "공개(public) 파일 저장소는 주소만 알면 누구나 받는다. 운영 중인 옛 사이트에서 학생 파일이 든 공개 저장소가 발견됐다(11-28).",
-    fix: "저장소는 public = false 로 만들고, 파일은 서버 함수가 권한을 확인한 뒤 서명된 주소(createSignedUrl, 짧은 유효 시간)로만 내준다.",
+    files: (f) => MIG.test(f),
+    test: (src) => sql.statements(src).filter(({ text: s, nested }) => /\bstorage\.buckets\b/.test(s) && /^(insert|update)\b/.test(s)
+      && (nested || [...s.matchAll(/\bpublic\s*=\s*([^,]+?)(?=\s*,|\s+where\b|\s+returning\b|$)/g)].some((m) => sql.truthy(m[1])) || sql.insertSetsTrue(s, "storage.buckets", "public")))
+      .map(hit),
+    why: "공개(public) 파일 저장소는 주소만 알면 누구나 받는다. 운영 중인 옛 사이트에서 학생 파일이 든 공개 저장소가 발견됐다(11-28). DO 블록·execute 안에서 저장소를 만들거나 바꾸면 검사할 수 없으므로 그것도 막는다.",
+    fix: "저장소는 public = false 로, migration 에 평범한 insert 문으로 만든다. 파일은 서버 함수가 권한을 확인한 뒤 서명된 주소(createSignedUrl, 짧은 유효 시간)로만 내준다.",
   },
   {
     id: "no-open-storage-policy",
-    files: (f) => /^supabase\/migrations\/.+\.sql$/.test(f),
-    test: (src) => sqlStatements(src).filter((s) => /^(create|alter)\s+policy\b[\s\S]*\bon\s+storage\.objects\b/.test(s)
-      && (/\b(using|with\s+check)\s*\(\s*true\s*\)/.test(s) || /\bto\s+[^;]*\b(public|anon)\b/.test(s) || (/^create/.test(s) && !/\bto\s+\w/.test(s)))),
-    why: "storage.objects 에 조건 없는 정책(using (true) · with check (true))이나 public·anon(공개 키로 접속하는 누구나) 정책을 두면 공개 키만으로 파일을 읽고 올리고 지울 수 있다. 'to' 를 빼면 public 이다.",
-    fix: "파일 읽기·올리기는 서버 함수에서만 한다(권한 확인 → 서명된 주소). 정책이 꼭 필요하면 to authenticated 와 저장소·소유자 조건(bucket_id = '…' and owner = …)을 함께 적는다.",
+    files: (f) => MIG.test(f),
+    test: (src) => sql.statements(src).filter(({ text: s, nested }) => /^(create|alter) policy\b.*\bon storage\.objects\b/.test(s) && (nested
+      || sql.policyExprs(s).some(sql.alwaysTrue)
+      || (sql.policyRoles(s) ?? (/^create/.test(s) ? ["public"] : [])).some((r) => r === "public" || r === "anon"))).map(hit),
+    why: "storage.objects 에 늘 참인 정책(using (true) · with check (true) · 1=1)이나 public·anon(공개 키로 접속하는 누구나) 정책을 두면 공개 키만으로 파일을 읽고 올리고 지울 수 있다. 'to' 를 빼면 public 이다. DO 블록·execute 안의 정책은 검사할 수 없어 막는다.",
+    fix: "파일 읽기·올리기는 서버 함수에서만 한다(권한 확인 → 서명된 주소). 정책이 꼭 필요하면 migration 에 평범한 create policy 로, to authenticated 와 저장소·소유자 조건(bucket_id = '…' and owner = …)을 함께 적는다.",
+  },
+  {
+    id: "no-storage-rls-off",
+    files: (f) => MIG.test(f),
+    test: (src) => sql.statements(src).filter(({ text: s }) => /^alter table (only )?storage\.(objects|buckets)\b.*\b(disable|no force) row level security\b/.test(s)).map(hit),
+    why: "storage 표의 보안 규칙(RLS)을 끄면 모든 파일이 공개 키로 읽히고 지워진다.",
+    fix: "storage 표의 RLS 는 건드리지 않는다. 필요한 접근은 서버 함수로 한다.",
   },
 ];
 
-/** SQL 을 문장 단위로(주석 제거, 소문자, 공백 하나로). 규칙이 여러 줄에 걸친 문장을 보게 한다. */
-function sqlStatements(src) {
-  return src.replace(/--[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "").toLowerCase().split(";").map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean);
-}
-/** insert into … (칸들) values (…) 에서 그 칸에 true 를 넣는지. 칸 목록이 없으면 값 중 true 가 있는지. */
-function insertSetsTrue(s, col) {
-  const m = s.match(/^insert into [\w.]+\s*(?:\(([^)]*)\))?\s*values\s*([\s\S]*)$/);
-  if (!m) return false;
-  const i = m[1] ? m[1].split(",").map((c) => c.trim().replace(/"/g, "")).indexOf(col) : -1;
-  if (m[1] && i < 0) return false;
-  return [...m[2].matchAll(/\(([^)]*)\)/g)].some((v) => { const vals = v[1].split(",").map((x) => x.trim()); return i < 0 ? vals.includes("true") : vals[i] === "true"; });
-}
+/** 위반 문장 보여 주기(길면 자름). DO 블록·execute 안에서 꺼낸 문장은 표시 */
+const hit = ({ text, nested }) => (nested ? "[DO·execute 안] " : "") + (text.length > 160 ? text.slice(0, 160) + "…" : text);
 
 function check(files, getSrc) {
   const errs = [];
@@ -196,9 +199,12 @@ if (process.argv.includes("--self")) {
     const target = src.match(/^(?:\/\/|--) as: (\S+)/m)?.[1];
     const want = f.split(".")[0];
     const got = check([target], () => src).map((e) => e.rule.id);
-    if (!got.includes(want)) { console.error(`표본 ${f}: 규칙 ${want} 이(가) 잡지 못함`); bad++; }
+    // ok.* 표본은 정상 코드: 어떤 규칙에도 걸리면 안 된다(규칙이 지나치게 막는지 확인)
+    if (want === "ok") { if (got.length) { console.error(`표본 ${f}: 정상 코드인데 ${[...new Set(got)].join(", ")} 에 걸림`); bad++; } }
+    else if (!got.includes(want)) { console.error(`표본 ${f}: 규칙 ${want} 이(가) 잡지 못함`); bad++; }
   }
-  console.log(bad ? `표본 검사 실패 ${bad}건` : `위반 표본 ${list.length}개 모두 걸림`);
+  const okN = list.filter((f) => f.startsWith("ok.")).length;
+  console.log(bad ? `표본 검사 실패 ${bad}건` : `위반 표본 ${list.length - okN}개 모두 걸림, 정상 표본 ${okN}개 모두 통과`);
   process.exit(bad ? 1 : 0);
 }
 

@@ -379,3 +379,87 @@ test("집중관리·과목 경보: 담임 지정, 사후관리 기록, 경보 �
   await expect(page.locator(".callout.al-in")).toContainText("김하나");
   await shot(page, "25_성적입력_경보");
 });
+
+/** 그 액션의 첫 요청 하나를 붙잡는다(release() 로 보냄). 다른 요청은 그대로. 쓰는 도중에 늦은 응답이 오는 순서를 매번 만든다. */
+async function holdFirst(page: Page, action: string) {
+  let release = () => {};
+  const gate = new Promise<void>((ok) => { release = ok; });
+  let first = true;
+  await page.route("**/api", async (r) => {
+    if (!first || !isAction(r.request(), action)) return r.fallback();
+    first = false;
+    await gate;
+    await r.fallback();
+  });
+  return { release, off: () => page.unroute("**/api") };
+}
+
+test("업무 일정: 앞 줄 저장 응답이 쓰는 도중에 와도 다른 줄에 쓰던 비고가 남아 저장됨", async ({ page }) => {
+  await owner(page);
+  await side(page).getByRole("link", { name: "업무 일정" }).click();
+  await page.getByRole("button", { name: "+ 내용 추가" }).click();
+  const rows = page.locator("table.t tbody tr");
+  await expect(rows).toHaveCount(2);
+  const a = rows.nth(0), b = rows.nth(1);
+  const bNote = b.locator("td:nth-child(4) input");
+  const was = await a.getByRole("button", { name: "상태 바꾸기" }).textContent();
+  const h = await holdFirst(page, "eventSave");
+  await a.getByRole("button", { name: "상태 바꾸기" }).click(); // 앞 줄 저장(응답 붙잡음)
+  await bNote.fill("다른 줄 비고");                           // 그동안 다른 줄에 쓰는 중
+  h.release();
+  await expect(a.getByRole("button", { name: "상태 바꾸기" })).not.toHaveText(was ?? ""); // 앞 줄 응답으로 화면이 다시 그려짐
+  const saved = page.waitForResponse((r) => isAction(r.request(), "eventSave"));
+  await bNote.blur();
+  await saved;
+  await h.off();
+  await page.reload();
+  await expect(page.locator("table.t tbody tr").nth(1).locator("td:nth-child(4) input")).toHaveValue("다른 줄 비고");
+});
+
+test("반편성: 앞 칸 저장 응답이 쓰는 도중에 와도 다음 학생 점수가 남아 저장됨", async ({ page }) => {
+  await owner(page);
+  await side(page).getByRole("link", { name: "학생·반편성" }).click();
+  const kim = page.locator("table.roster tbody tr", { hasText: "김하나" }), lee = page.locator("table.roster tbody tr", { hasText: "이두리" });
+  await expect(kim).toBeVisible();
+  const h = await holdFirst(page, "rosterSave");
+  await kim.getByLabel("alg").fill("10");
+  await kim.getByLabel("alg").blur();       // 앞 칸 저장(응답 붙잡음)
+  await lee.getByLabel("alg").fill("20");   // 그동안 다음 학생 점수를 치는 중
+  h.release();
+  await expect(kim.locator("td.tot")).toHaveText("10"); // 앞 칸 응답으로 화면이 다시 그려짐
+  const saved = page.waitForResponse((r) => isAction(r.request(), "rosterSave"));
+  await lee.getByLabel("alg").blur();
+  await saved;
+  await h.off();
+  await page.reload();
+  await expect(page.locator("table.roster tbody tr", { hasText: "이두리" }).getByLabel("alg")).toHaveValue("20");
+});
+
+test("성적 입력: 한 칸 저장이 실패하면 그 칸만 서버 값으로, 다른 칸에 쓰던 글은 남음", async ({ page }) => {
+  await owner(page);
+  await side(page).getByRole("link", { name: "성적 입력" }).click();
+  const kim = page.locator("table.wk tbody tr", { hasText: "김하나" }).getByLabel("test");
+  const lee = page.locator("table.wk tbody tr", { hasText: "이두리" }).getByLabel("test");
+  await expect(kim).toBeVisible();
+  const before = await kim.inputValue();
+  let first = true;
+  await page.route("**/api", async (r) => {
+    if (!first || !isAction(r.request(), "recordSave")) return r.fallback();
+    first = false;
+    // 서버가 거절하게(없는 칸 이름) 바꿔 보낸다 = 실제 저장 실패
+    await r.continue({ postData: JSON.stringify({ ...(r.request().postDataJSON() as object), field: "없는칸" }) });
+  });
+  await kim.fill("77");
+  await kim.blur();                 // 이 저장은 실패
+  await lee.fill("93");             // 그동안 다른 칸에 쓰는 중
+  await expect(page.locator(".toast.bad")).toBeVisible();
+  await expect(kim).toHaveValue(before); // 실패한 칸은 서버 값으로
+  await expect(lee).toHaveValue("93");   // 쓰던 칸은 그대로
+  const saved = page.waitForResponse((r) => isAction(r.request(), "recordSave"));
+  await lee.blur();
+  await saved;
+  await page.unroute("**/api");
+  await page.reload();
+  await expect(page.locator("table.wk tbody tr", { hasText: "이두리" }).getByLabel("test")).toHaveValue("93");
+  await expect(page.locator("table.wk tbody tr", { hasText: "김하나" }).getByLabel("test")).toHaveValue(before);
+});
