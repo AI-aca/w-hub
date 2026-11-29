@@ -1,13 +1,15 @@
 // 반 이름·반 개수 화면 시험: 반이 3개일 때와 5개일 때 시간표·진도·성적 입력·입력 현황·평가 대시보드·모의 성적표·리포트·집중관리·과목 경보·반편성·엑셀 백업이 깨지지 않는지.
 // 이어서 설정 화면에서 반 이름·약어 바꾸기, 순서 바꾸기, 묶인 자료가 있는 반 숨기기를 해 본다.
-// 자료는 서버 기능으로 넣는다(정해진 가짜 자료, 실제 학생 아님). 과정을 따로 만들어 다른 시험과 겹치지 않는다(파일 이름순으로 weekly_c 다음).
+// 자료는 서버 기능으로 넣는다(정해진 가짜 자료, 실제 학생 아님). 파일마다 DB 를 비우고(resetDb) 스스로 과정·강사·학생을 만든다.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { loginAs, prepare } from "./fixtures";
+import { loginAs, prepare, resetDb } from "./fixtures";
+import { API, SIGN, WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
+test.beforeAll(resetDb);
 const shots = process.env.SHOTS_DIR;
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true }); };
-const API = "http://localhost:8000/api", SIGN = "http://localhost:8099/sign", ORIGIN = "http://localhost:5173";
+const ORIGIN = WEB;
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 const S: J = {};
