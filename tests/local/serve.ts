@@ -6,7 +6,7 @@ Deno.env.set("WHUB_GOOGLE_JWKS_URL", "http://localhost:8099/certs");
 Deno.env.set("WHUB_GOOGLE_ISSUER", TEST_ISSUER);
 Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
 Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
-Deno.env.set("WHUB_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173");
+Deno.env.set("WHUB_ALLOWED_ORIGINS", "http://localhost:5199,http://127.0.0.1:5199"); // 화면 시험 포트(tests/e2e/playwright.config.ts)
 
 const jwks = serveJwks(8098);
 Deno.serve({ port: 8099, onListen: () => {} }, async (req) => {

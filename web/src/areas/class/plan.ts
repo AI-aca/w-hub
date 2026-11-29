@@ -12,6 +12,8 @@ import { inOrder } from "./busy";
 type Cat = "수학" | "과학";
 const V: Record<Cat, { mode: "subject" | "class"; pick: number }> = { 수학: { mode: "subject", pick: 0 }, 과학: { mode: "subject", pick: 0 } };
 const saving = new Set<string>();
+// 고치는 중인 칸의 글(입력 ~ 저장 끝). 다른 일(왼쪽 경보 숫자 불러오기 등)로 화면을 다시 그려도 쓰던 글이 저장된 값으로 되돌아가지 않게.
+const drafts = new Map<string, string>();
 
 const key = (w: number, s: number, c: number) => `${w}:${s}:${c}`;
 const find = (w: number, s: number, c: number): Curr | undefined => S.term!.curriculum.find((x) => x.week_id === w && x.subject_id === s && x.class_id === c);
@@ -25,15 +27,18 @@ const saveCell = (app: App, w: Week, subjectId: number, classId: number, p: { co
   });
 async function saveCellNow(app: App, w: Week, subjectId: number, classId: number, content: string, important: boolean): Promise<void> {
   const cur = find(w.id, subjectId, classId);
-  if (cur && cur.content === content && cur.important === important) return;
-  if (!cur && !content && !important) return;
   const k = key(w.id, subjectId, classId);
+  const done = () => { if (drafts.get(k) === content) drafts.delete(k); };
+  if (cur && cur.content === content && cur.important === important) { done(); return; }
+  if (!cur && !content && !important) { done(); return; }
   saving.add(k); app.redraw();
   try {
     const r = await api<{ ver: number }>("currSave", { week_id: w.id, subject_id: subjectId, class_id: classId, content, important, ver: cur?.ver ?? 0 });
     if (cur) Object.assign(cur, { content, important, ver: r.ver });
     else S.term!.curriculum.push({ week_id: w.id, subject_id: subjectId, class_id: classId, content, important, ver: r.ver, updated_at: "", updated_by: "" });
+    done();
   } catch (e) {
+    drafts.delete(k);
     toast(errMsg(e), "bad");
     if ((e as { code?: string }).code === "conflict") await loadTerm(app, S.termId);
   }
@@ -74,7 +79,8 @@ export function planMain(app: App, cat: Cat): TemplateResult {
           const cur = find(w.id, s, k);
           const busy = saving.has(key(w.id, s, k));
           return html`<td class="txt ${cur?.important ? "imp" : ""} ${busy ? "saving" : ""}">
-            <textarea aria-label=${`${w.label} ${c.name}`} ?readonly=${!ed} .value=${live(cur?.content ?? "")}
+            <textarea aria-label=${`${w.label} ${c.name}`} ?readonly=${!ed} .value=${live(drafts.get(key(w.id, s, k)) ?? cur?.content ?? "")}
+              @input=${(e: Event) => drafts.set(key(w.id, s, k), (e.target as HTMLTextAreaElement).value)}
               @change=${(e: Event) => saveCell(app, w, s, k, { content: (e.target as HTMLTextAreaElement).value })}></textarea>
             ${ed ? html`<button class="star ${cur?.important ? "on" : ""}" title="중요 표시" aria-label="중요 표시"
               @click=${() => saveCell(app, w, s, k, { toggleStar: true })}>★</button>` : nothing}</td>`;

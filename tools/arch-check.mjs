@@ -130,7 +130,35 @@ const RULES = [
     why: "보안 규칙(RLS)이 꺼진 표는 공개 키로 읽힐 수 있다.",
     fix: "파일 아래쪽 권한 블록의 foreach 배열에 표 이름을 넣는다.",
   },
+  {
+    id: "no-public-bucket",
+    files: (f) => /^supabase\/migrations\/.+\.sql$/.test(f),
+    test: (src) => sqlStatements(src).filter((s) => /\bstorage\.buckets\b/.test(s) && (/\bpublic\s*=\s*true\b/.test(s) || insertSetsTrue(s, "public"))),
+    why: "공개(public) 파일 저장소는 주소만 알면 누구나 받는다. 운영 중인 옛 사이트에서 학생 파일이 든 공개 저장소가 발견됐다(11-28).",
+    fix: "저장소는 public = false 로 만들고, 파일은 서버 함수가 권한을 확인한 뒤 서명된 주소(createSignedUrl, 짧은 유효 시간)로만 내준다.",
+  },
+  {
+    id: "no-open-storage-policy",
+    files: (f) => /^supabase\/migrations\/.+\.sql$/.test(f),
+    test: (src) => sqlStatements(src).filter((s) => /^(create|alter)\s+policy\b[\s\S]*\bon\s+storage\.objects\b/.test(s)
+      && (/\b(using|with\s+check)\s*\(\s*true\s*\)/.test(s) || /\bto\s+[^;]*\b(public|anon)\b/.test(s) || (/^create/.test(s) && !/\bto\s+\w/.test(s)))),
+    why: "storage.objects 에 조건 없는 정책(using (true) · with check (true))이나 public·anon(공개 키로 접속하는 누구나) 정책을 두면 공개 키만으로 파일을 읽고 올리고 지울 수 있다. 'to' 를 빼면 public 이다.",
+    fix: "파일 읽기·올리기는 서버 함수에서만 한다(권한 확인 → 서명된 주소). 정책이 꼭 필요하면 to authenticated 와 저장소·소유자 조건(bucket_id = '…' and owner = …)을 함께 적는다.",
+  },
 ];
+
+/** SQL 을 문장 단위로(주석 제거, 소문자, 공백 하나로). 규칙이 여러 줄에 걸친 문장을 보게 한다. */
+function sqlStatements(src) {
+  return src.replace(/--[^\n]*/g, "").replace(/\/\*[\s\S]*?\*\//g, "").toLowerCase().split(";").map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean);
+}
+/** insert into … (칸들) values (…) 에서 그 칸에 true 를 넣는지. 칸 목록이 없으면 값 중 true 가 있는지. */
+function insertSetsTrue(s, col) {
+  const m = s.match(/^insert into [\w.]+\s*(?:\(([^)]*)\))?\s*values\s*([\s\S]*)$/);
+  if (!m) return false;
+  const i = m[1] ? m[1].split(",").map((c) => c.trim().replace(/"/g, "")).indexOf(col) : -1;
+  if (m[1] && i < 0) return false;
+  return [...m[2].matchAll(/\(([^)]*)\)/g)].some((v) => { const vals = v[1].split(",").map((x) => x.trim()); return i < 0 ? vals.includes("true") : vals[i] === "true"; });
+}
 
 function check(files, getSrc) {
   const errs = [];
@@ -174,7 +202,7 @@ if (process.argv.includes("--self")) {
   process.exit(bad ? 1 : 0);
 }
 
-const files = walk(ROOT).map(rel).filter((f) => !/^(node_modules|dist|\.git|test-results|playwright-report|tools\/arch-samples)\//.test(f));
+const files = walk(ROOT).map(rel).filter((f) => !/^(node_modules|dist|\.git|test-results|verify-archive|playwright-report|tools\/arch-samples)\//.test(f));
 const errs = check(files, (f) => readFileSync(join(ROOT, f), "utf8"));
 const fmErrs = featureMap();
 for (const e of errs) console.error(`✗ [${e.rule.id}] ${e.f}\n    ${e.h}\n    왜: ${e.rule.why}\n    고치기: ${e.rule.fix}\n`);

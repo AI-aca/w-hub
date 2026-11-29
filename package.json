@@ -10,7 +10,8 @@
     "check:server": "cd supabase/functions/api && deno check index.ts && deno lint",
     "test:server": "bash tests/local/db_reset.sh && cd tests/server && deno test -A api_test.ts",
     "test:e2e": "playwright test -c tests/e2e/playwright.config.ts",
-    "verify": "bash tools/verify.sh"
+    "verify": "bash tools/verify.sh",
+    "setup:win": "bash tests/local/win_up.sh"
   },
   "author": "",
   "license": "ISC",

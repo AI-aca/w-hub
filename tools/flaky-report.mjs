@@ -1,0 +1,54 @@
+#!/usr/bin/env node
+// 화면 시험 결과(test-results/e2e-results.json)에서 '흔들림'(실패했다가 다시 해서 통과한 시험)을 따로 모은다.
+//   node tools/flaky-report.mjs [결과.json] [내보낼 폴더]
+// 내보내는 것: <폴더>/flaky.json · flaky.md, GitHub 이면 작업 요약(GITHUB_STEP_SUMMARY)과 경고 표시.
+// 흔들림은 숨기지 않는다: 통과로 끝났어도 목록·횟수를 남긴다. 진짜 실패(모든 시도 실패)는 시험 단계가 빨강으로 낸다.
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const [input = "test-results/e2e-results.json", outDir = "test-results"] = process.argv.slice(2);
+if (!existsSync(input)) {
+  console.log(`흔들림 집계: ${input} 없음(화면 시험이 돌지 않음)`);
+  process.exit(0);
+}
+const report = JSON.parse(readFileSync(input, "utf8"));
+const firstLine = (e) => String(e?.message ?? "").replace(/\x1b\[[0-9;]*m/g, "").split("\n").find((l) => l.trim()) ?? "";
+
+const rows = [];
+const walk = (suite, file) => {
+  for (const s of suite.suites ?? []) walk(s, s.file ?? file);
+  for (const spec of suite.specs ?? []) {
+    for (const t of spec.tests ?? []) {
+      rows.push({
+        file: spec.file ?? file, line: spec.line, title: spec.title, status: t.status,
+        attempts: t.results.length,
+        failures: t.results.filter((r) => r.status !== "passed" && r.status !== "skipped").map((r) => ({ retry: r.retry, status: r.status, error: firstLine(r.error ?? r.errors?.[0]) })),
+      });
+    }
+  }
+};
+for (const s of report.suites ?? []) walk(s, s.file);
+
+const flaky = rows.filter((r) => r.status === "flaky");
+const failed = rows.filter((r) => r.status === "unexpected");
+const sha = process.env.HEAD_SHA || process.env.GITHUB_SHA || "";
+mkdirSync(outDir, { recursive: true });
+writeFileSync(join(outDir, "flaky.json"), JSON.stringify({ sha, total: rows.length, flaky, failed }, null, 2));
+
+const md = [
+  `## 화면 시험 흔들림`,
+  ``,
+  `전체 ${rows.length} · 통과 ${rows.filter((r) => r.status === "expected").length} · **흔들림 ${flaky.length}** · 실패 ${failed.length}${sha ? ` · 커밋 ${sha.slice(0, 7)}` : ""}`,
+  ``,
+  ...(flaky.length
+    ? [`흔들림 = 처음에 실패했다가 다시 해서 통과. 통과로 치지 말고 원인을 찾아 고친다(보고에 적기).`, ``,
+       `| 시험 | 시도 | 처음 실패 내용 |`, `|---|---|---|`,
+       ...flaky.map((r) => `| ${r.file}:${r.line} › ${r.title} | ${r.attempts} | ${(r.failures[0]?.error ?? "").replace(/\|/g, "\\|").slice(0, 200)} |`)]
+    : [`흔들림 없음.`]),
+  ...(failed.length ? [``, `### 실패(모든 시도 실패)`, ...failed.map((r) => `- ${r.file}:${r.line} › ${r.title} — ${r.failures.at(-1)?.error ?? ""}`)] : []),
+  ``,
+].join("\n");
+writeFileSync(join(outDir, "flaky.md"), md);
+if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+if (process.env.GITHUB_ACTIONS) for (const r of flaky) console.log(`::warning file=tests/e2e/${r.file},line=${r.line}::흔들림(시도 ${r.attempts}번): ${r.title}`);
+console.log(md);

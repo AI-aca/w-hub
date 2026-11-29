@@ -65,11 +65,21 @@ jobs:
           bash tests/local/db_reset.sh
           npx playwright install --with-deps chromium
           (cd tests/local && nohup npx deno run -A serve.ts > /tmp/serve.log 2>&1 &)
-          for i in $(seq 1 30); do curl -sf -X POST localhost:8000/api -H 'origin: http://localhost:5173' -d '{"action":"config"}' && break; sleep 1; done
+          for i in $(seq 1 30); do curl -sf -X POST localhost:8000/api -H 'origin: http://localhost:5199' -d '{"action":"config"}' && break; sleep 1; done
           SHOTS_DIR=$PWD/test-results/shots npm run test:e2e
+      # 실패했다가 다시 해서 통과한 시험(흔들림)을 작업 요약과 flaky.json·flaky.md 로 남긴다. 진짜 실패는 위 단계가 빨강.
+      - name: 흔들림 집계
+        if: always()
+        env: { HEAD_SHA: "${{ github.event.pull_request.head.sha || github.sha }}" }
+        run: node tools/flaky-report.mjs test-results/e2e-results.json test-results
+      # 증거: 커밋별 이름(캡처 + 시험 결과 JSON + 흔들림 목록 + 실패 화면 기록), 30일 보관
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: screenshots, path: test-results/shots, if-no-files-found: ignore }
+        with:
+          name: evidence-${{ github.event.pull_request.head.sha || github.sha }}-a${{ github.run_attempt }}
+          path: test-results/
+          retention-days: 30
+          if-no-files-found: ignore
       - if: failure()
         run: cat /tmp/serve.log || true
 

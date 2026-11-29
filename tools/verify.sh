@@ -1,10 +1,33 @@
 #!/usr/bin/env bash
 # 검증 명령 하나: 타입 → 구조 검사 → 서버 시험 → 화면 시험(캡처 저장)
-# 로컬 Postgres(:5433)가 없으면 tests/local/db_up.sh 를 먼저 실행한다.
+# 로컬 Postgres(:5433)가 없으면 먼저: Linux 는 tests/local/db_up.sh, Windows 는 npm run setup:win
+# 화면 시험 결과(캡처·결과 JSON)는 끝날 때 verify-archive/<날짜>_<브랜치>/ 에도 복사해 다음 실행에 덮어써지지 않게 한다.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-SHOTS="${SHOTS_DIR:-$PWD/test-results/shots}"
-mkdir -p "$SHOTS"
+ROOT="$PWD"
+SHOTS="${SHOTS_DIR:-$ROOT/test-results/shots}"
+WIN=""; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) WIN=1; export PGHOST="${PGHOST:-localhost}" ;; esac
+SERVE_PID=""; STAGE=""
+
+archive() {
+  local rc=$? branch sha dir
+  if [ -n "$SERVE_PID" ]; then
+    if [ -n "$WIN" ]; then MSYS_NO_PATHCONV=1 taskkill /F /T /PID "$(cat "/proc/$SERVE_PID/winpid" 2>/dev/null || echo 0)" >/dev/null 2>&1 || true
+    else pkill -f "deno run -A serve.ts" || true; fi
+  fi
+  [ "$STAGE" = e2e ] || return 0
+  branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null | tr '/' '-' || echo unknown)"
+  sha="$(git rev-parse --short HEAD 2>/dev/null || echo nogit)"
+  dir="$ROOT/verify-archive/$(date +%F)_${branch}/$(date +%H%M%S)_${sha}_$([ "$rc" = 0 ] && echo pass || echo fail)"
+  mkdir -p "$dir"
+  [ -d "$SHOTS" ] && cp -r "$SHOTS" "$dir/shots"
+  for f in e2e-results.json flaky.json flaky.md; do [ -f "$ROOT/test-results/$f" ] && cp "$ROOT/test-results/$f" "$dir/"; done
+  { echo "branch: $(git rev-parse --abbrev-ref HEAD 2>/dev/null)"; echo "commit: $(git rev-parse HEAD 2>/dev/null)"; echo "result: exit $rc"
+    echo "uncommitted:"; git status --short 2>/dev/null; } > "$dir/summary.txt"
+  echo "== 증거 보관: $dir"
+}
+trap archive EXIT
+
 echo "== 1. 타입 검사"; npm run -s typecheck
 (cd supabase/functions/api && npx deno check index.ts && npx deno lint -q)
 echo "== 2. 구조 검사"; node tools/arch-check.mjs --self && node tools/arch-check.mjs
@@ -26,9 +49,13 @@ bash tests/local/db_reset.sh
 bash tests/local/db_reset.sh
 (cd tests/migrate && npx deno test -A -q weiz2028_test.ts)
 echo "== 4. 화면 시험"
+# 지난 실행이 남긴 서버가 있으면 옛 코드로 시험하게 되므로 멈춘다.
+if curl -s -o /dev/null -m 2 localhost:8000/api; then echo "8000 포트에 이미 서버가 켜져 있습니다(지난 시험이 남긴 것일 수 있음). 끄고 다시 실행하세요." >&2; exit 1; fi
 bash tests/local/db_reset.sh
-(cd tests/local && nohup npx deno run -A serve.ts > /tmp/whub-serve.log 2>&1 &) 
-trap 'pkill -f "deno run -A serve.ts" || true' EXIT
-for i in $(seq 1 30); do curl -sf -X POST localhost:8000/api -H 'origin: http://localhost:5173' -d '{"action":"config"}' >/dev/null && break; sleep 1; done
+(cd tests/local && exec npx deno run -A serve.ts) > "${TMPDIR:-/tmp}/whub-serve.log" 2>&1 &
+SERVE_PID=$!
+for i in $(seq 1 30); do curl -sf -X POST localhost:8000/api -H 'origin: http://localhost:5199' -d '{"action":"config"}' >/dev/null && break; sleep 1; done
+STAGE=e2e
+mkdir -p "$SHOTS"; find "$SHOTS" -maxdepth 1 -name "*.png" -delete
 SHOTS_DIR="$SHOTS" npx playwright test -c tests/e2e/playwright.config.ts
 echo "== 통과. 캡처: $SHOTS"
