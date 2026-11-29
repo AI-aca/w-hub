@@ -110,6 +110,29 @@ Deno.test({ name: "구분 계산: 내신은 올해(1월 기준) 내신 성적, �
   await sql`delete from assess.assessments`;
 }});
 
+Deno.test({ name: "assess.attempts: 모의 전용 규칙은 모의에만 — 5단계(한 시험에 과목별 여러 줄)·8단계(명부 밖 같은 이름 재응시·자유 학년 글자)는 들어감", ...opts, fn: async () => {
+  const [m] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round) values ('weiz', 'mock', 2028, 1) returning id`;
+  const [n] = await sql`insert into assess.assessments (workspace_id, kind, school_year, title) values ('weiz', 'naesin', 2028, '중2 1학기 기말 수학') returning id`;
+  const [d] = await sql`insert into assess.assessments (workspace_id, kind, school_year, title) values ('yonsei', 'diag', 2028, '진단 A') returning id`;
+  // 모의: 한 시험에 학생 한 줄, 보존용 기록은 (센터, 이름) 하나, 이름 없는 보존용 기록 거절, 학년은 초6·중1·중2·중3
+  await sql`insert into assess.attempts (assessment_id, student_id, grade_at) values (${m.id}, ${S.가}, '중2')`;
+  await rejects(sql`insert into assess.attempts (assessment_id, student_id) values (${m.id}, ${S.가})`, "모의: 같은 학생 두 줄");
+  await sql`insert into assess.attempts (assessment_id, center_id, taker_name) values (${m.id}, ${C["weiz:송도"]}, '보존')`;
+  await rejects(sql`insert into assess.attempts (assessment_id, center_id, taker_name) values (${m.id}, ${C["weiz:송도"]}, '보존')`, "모의: 같은 보존용 기록 두 줄");
+  await rejects(sql`insert into assess.attempts (assessment_id, student_id, grade_at) values (${m.id}, ${S.나}, '고1')`, "모의: 학년 글자");
+  // 종류는 트리거가 시험에서 복사(손으로 다른 값을 넣어도 시험 종류로 바뀜)
+  const [x] = await sql`insert into assess.attempts (assessment_id, student_id, kind) values (${m.id}, ${S.다}, 'naesin') returning kind`;
+  eq(x.kind, "mock");
+  await rejects(sql`insert into assess.attempts (assessment_id, student_id) values (${m.id}, ${S.다})`, "종류를 바꿔 넣어도 모의 규칙 적용");
+  // 5단계 모양: 한 내신 시험에 한 학생이 상세 과목별 두 줄, 학년 '고1'
+  await sql`insert into assess.attempts (assessment_id, student_id, grade_at, memo) values (${n.id}, ${S.라}, '중2', '수학Ⅰ'), (${n.id}, ${S.라}, '중2', '수학Ⅱ'), (${n.id}, ${S.마}, '고1', '')`;
+  // 8단계 모양: 명부 밖 응시자가 같은 시험지에 같은 이름으로 두 번, 학년은 학생이 쓴 글자 그대로, 이름 칸 없이도 줄
+  await sql`insert into assess.attempts (assessment_id, center_id, taker_name, grade_at) values
+    (${d.id}, ${C["yonsei:세종"]}, '응시자', '중학교 2학년'), (${d.id}, ${C["yonsei:세종"]}, '응시자', '중학교 2학년'), (${d.id}, ${C["yonsei:세종"]}, '', null)`;
+  eq((await sql`select kind, count(*)::int as n from assess.attempts group by kind order by kind`).map((r) => [r.kind, r.n]), [["diag", 3], ["mock", 3], ["naesin", 3]]);
+  await sql`delete from assess.assessments`;
+}});
+
 Deno.test({ name: "권한: 보기·입력은 등록 못 함, 관리만. 담당 센터 밖·연세국제·다른 작업공간은 거절", ...opts, fn: async () => {
   const body = { student_id: S.라, school_year: 2028 };
   eq((await W(T.vw, "studentTrackSave", body)).status, 403, "보기");

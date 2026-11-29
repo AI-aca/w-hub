@@ -159,9 +159,9 @@ function formBody(app: App, s: Student | null): TemplateResult {
   const ro = !can(app, "students", "editor");
   const set = (k: keyof Student) => (e: Event) => { (f as Record<string, unknown>)[k] = (e.target as HTMLInputElement).value; };
   const cens = myCenters(app, "students");
-  // 센터가 하나뿐이면 고르기 없이 그 센터(연세국제)
+  // 센터가 하나뿐이면 고르기 없이 보여 주기만(연세국제). 새 학생은 그 센터로 정해져 있고, 표시는 저장될 값(f.center_id) 그대로.
   const center = centersOf(app).length <= 1
-    ? html`<label class="fld"><span>센터</span><input aria-label="센터" .value=${centersOf(app)[0]?.name ?? "—"} disabled></label>`
+    ? html`<label class="fld"><span>센터</span><input aria-label="센터" .value=${live(centersOf(app).find((c) => c.id === f.center_id)?.name ?? "(센터 없음)")} disabled></label>`
     : html`<label class="fld"><span>센터</span><select name="center_id" ?disabled=${ro} @change=${set("center_id")}>
         ${cens.length === centersOf(app).length ? html`<option value="" ?selected=${f.center_id == null}>(센터 없음)</option>` : nothing}
         ${cens.map((c) => html`<option value=${String(c.id)} ?selected=${f.center_id === c.id}>${c.name}</option>`)}</select></label>`;
@@ -187,8 +187,14 @@ async function save(app: App, s: Student | null): Promise<void> {
   S.saving = true; app.redraw();
   try {
     const r = await api<{ id: string }>("studentSave", { ...S.form, id: s?.id, ver: s?.ver });
-    toast("저장했습니다.", "ok");
     await loadList(app);
+    // 새로 등록한 학생은 지금 구분이 없어(수강 등록·입시 관리 등록 전) 고른 구분 명단에 안 보인다.
+    // 헷갈리지 않게 이번만 '구분 없음' 명단으로 넘기고 알린다(고른 구분 기억은 바꾸지 않음).
+    const row = S.rows.find((x) => x.id === r.id);
+    if (!s && S.tracked && S.pick && row && !S.q.trim() && !inPick(row, S.pick)) {
+      S.pick = "none";
+      toast("등록했습니다. 새 학생은 수강 등록 전까지 '구분 없음' 명단에 있어 명단을 '구분 없음'으로 바꿨습니다.", "ok");
+    } else toast("저장했습니다.", "ok");
     S.detailId = "";
     go(app.ws, "students", r.id);
   } catch (e) { toast(errMsg(e), "bad"); }

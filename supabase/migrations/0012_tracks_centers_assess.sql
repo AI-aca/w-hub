@@ -101,13 +101,16 @@ create index if not exists items_assessment_idx on assess.items(assessment_id, s
 
 -- 응시 줄. student_id 가 빈 줄 = 성적 보존용 기록(다른 센터의 과거 응시자, 57번 3절) — 명부 학생이 아니고 어떤 구분에도 들어가지 않는다.
 --   보존용 기록은 taker_name(옛 이름 글자, 개인정보) + center_id + legacy_ref 로 다시 찾는다.
+--   kind = 시험 종류(트리거가 assessments.kind 를 복사, 손으로 넣지 않음). 모의만의 규칙(한 시험에 학생 한 줄·보존용 기록 이름 필수·
+--   학년 글자)은 kind = 'mock' 에만 건다. 내신(한 시험에 과목별 여러 줄)·진단(명부 밖 재응시·자유 학년 글자)은 뒤 단계가 자기 규칙을 더한다.
 create table if not exists assess.attempts (
   id            bigint generated always as identity primary key,
   assessment_id bigint not null references assess.assessments(id) on delete cascade,
+  kind          text not null default '',
   center_id     bigint references org.centers(id),
   student_id    uuid references people.students(id),
   taker_name    text not null default '' check (length(taker_name) <= 40),
-  grade_at      text check (grade_at is null or grade_at ~ '^(초|중|고)[1-6]$'),   -- 그 시점 학년(모의: 초6·중1·중2·중3)
+  grade_at      text check (grade_at is null or length(grade_at) <= 20),         -- 그 시점 학년(모의: 초6·중1·중2·중3)
   status        text not null default '' check (length(status) <= 20),
   memo          text not null default '' check (length(memo) <= 500),
   legacy_ref    text check (legacy_ref is null or length(legacy_ref) between 1 and 80),
@@ -116,17 +119,21 @@ create table if not exists assess.attempts (
   created_by    text not null default '',
   updated_at    timestamptz not null default now(),
   updated_by    text not null default '',
-  check (student_id is not null or length(taker_name) between 1 and 40)
+  constraint attempts_mock_taker_check check (kind <> 'mock' or student_id is not null or length(taker_name) between 1 and 40),
+  constraint attempts_mock_grade_check check (kind <> 'mock' or grade_at is null or grade_at in ('초6', '중1', '중2', '중3'))
 );
-create unique index if not exists attempts_student_idx on assess.attempts(assessment_id, student_id) where student_id is not null;
-create unique index if not exists attempts_keep_idx on assess.attempts(assessment_id, coalesce(center_id, 0), taker_name) where student_id is null;
+create unique index if not exists attempts_mock_student_idx on assess.attempts(assessment_id, student_id)
+  where kind = 'mock' and student_id is not null;
+create unique index if not exists attempts_mock_keep_idx on assess.attempts(assessment_id, coalesce(center_id, 0), taker_name)
+  where kind = 'mock' and student_id is null;
 create index if not exists attempts_student_lookup_idx on assess.attempts(student_id) where student_id is not null;
 
--- 응시 줄의 학생·센터는 시험과 같은 작업공간 것만
+-- 응시 줄: 시험 종류를 복사하고, 학생·센터는 시험과 같은 작업공간 것만
 create or replace function assess.check_attempt_scope() returns trigger language plpgsql as $$
-declare ws text;
+declare ws text; k text;
 begin
-  select a.workspace_id into ws from assess.assessments a where a.id = new.assessment_id;
+  select a.workspace_id, a.kind into ws, k from assess.assessments a where a.id = new.assessment_id;
+  new.kind := k;
   if new.center_id is not null and not exists (select 1 from org.centers c where c.id = new.center_id and c.workspace_id = ws) then
     raise exception '다른 작업공간의 센터는 지정할 수 없습니다.';
   end if;

@@ -23,6 +23,9 @@ export const usesTracks = (ws: string): boolean => ws === TRACK_WS;
 export const trackList = (t: Tracks | undefined): Track[] => (t ? TRACKS.filter((k) => t[k]) : []);
 export const isTrack = (v: unknown): v is Track => (TRACKS as readonly string[]).includes(String(v));
 
+/** 실전특강 조건(이 한 곳에만 적는다): 쓰는 중인 과정(c)에 수강 중(e). 반이 비어 있어도 포함. e·c 별칭으로 쓴다. */
+const specialCond = (tx: Tx, ws: string) => tx`e.status = 'active' and c.active and c.workspace_id = ${ws}`;
+
 /** 학생별 구분. ids 를 주면 그 학생들만, null 이면 작업공간 전체. 구분을 쓰지 않는 작업공간이면 빈 Map. */
 export async function tracksOf(tx: Tx, ws: string, ids: string[] | null): Promise<Map<string, Tracks>> {
   const out = new Map<string, Tracks>();
@@ -35,7 +38,7 @@ export async function tracksOf(tx: Tx, ws: string, ids: string[] | null): Promis
       coalesce((select array_agg(t.school_year order by t.school_year) from people.student_tracks t
                 where t.student_id = s.id and t.track = 'sci' and t.status = 'done'), '{}') as done_years,
       exists (select 1 from class.enrollments e join class.courses c on c.id = e.course_id
-              where e.student_id = s.id and e.status = 'active' and c.active and c.workspace_id = ${ws}) as special,
+              where e.student_id = s.id and ${specialCond(tx, ws)}) as special,
       exists (select 1 from assess.attempts a join assess.assessments x on x.id = a.assessment_id, yr
               where a.student_id = s.id and x.kind = 'naesin' and x.status = 'active' and x.workspace_id = ${ws}
                 and x.school_year = yr.y) as naesin
@@ -59,7 +62,7 @@ export function countTracks(ids: string[], map: Map<string, Tracks>): Record<Tra
   return c;
 }
 
-/** 학생 한 명의 구분과 근거(학생 상세). 실전특강 근거 = 수강 중인 과정·반(위 tracksOf 와 같은 조건). */
+/** 학생 한 명의 구분과 근거(학생 상세). 실전특강 근거 = 수강 중인 과정·반(specialCond 하나를 tracksOf 와 같이 씀). */
 export async function trackDetailOf(tx: Tx, ws: string, id: string) {
   if (!usesTracks(ws)) return null;
   const t = (await tracksOf(tx, ws, [id])).get(id);
@@ -67,7 +70,7 @@ export async function trackDetailOf(tx: Tx, ws: string, id: string) {
                             from people.student_tracks where student_id = ${id} and track = 'sci' order by school_year desc`;
   const special_courses = await tx`select c.name, coalesce(k.name, '') as class_name
                                    from class.enrollments e join class.courses c on c.id = e.course_id left join class.classes k on k.id = e.class_id
-                                   where e.student_id = ${id} and e.status = 'active' and c.active and c.workspace_id = ${ws}
+                                   where e.student_id = ${id} and ${specialCond(tx, ws)}
                                    order by c.sort, c.name`;
   return { list: trackList(t), sci_regs, special_courses, naesin: t?.naesin ?? false };
 }

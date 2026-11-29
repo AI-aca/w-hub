@@ -142,6 +142,25 @@ test("400명 넘는 경우: 처음 화면은 고른 구분의 앞 400명 + 검�
   await shot(page, "46_학생_400명넘음_처음화면");
 });
 
+test("새로 등록한 학생은 바로 보임: 명단이 이번만 '구분 없음'으로 넘어가고 안내", async ({ page }) => {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr");
+  await page.goto("/#/weiz/students");
+  await pick(page).selectOption("special");
+  await page.getByRole("link", { name: "+ 학생 등록" }).click();
+  await page.locator('input[name="name"]').fill("새로온");
+  await page.locator('select[name="center_id"]').selectOption({ label: "송도" });
+  await page.getByRole("button", { name: "저장" }).click();
+  await expect(page.getByRole("heading", { name: "새로온" })).toBeVisible();
+  await expect(page.locator(".toast").first()).toContainText("'구분 없음'으로 바꿨습니다");
+  await expect(pick(page)).toHaveValue("none");
+  await expect(side(page)).toContainText("새로온");
+  await shot(page, "48_새학생_등록직후_구분없음");
+  await page.reload();
+  await expect(pick(page)).toHaveValue("special", { timeout: 10_000 });
+});
+
 test("연세국제: 구분 고르기·센터 고르기 없음(센터 하나), 등록 화면도 센터 고정", async ({ page }) => {
   await prepare(page);
   await page.goto("/");
