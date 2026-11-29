@@ -14,10 +14,22 @@ async function meta(tx: Tx, ws: string) {
                          from class.terms where course_id = any(${ids}) order by sort, id`;
   const subjects = await tx`select id::int as id, course_id::int as course_id, name, category, emoji, sort, active
                             from class.subjects where course_id = any(${ids}) order by sort, id`;
-  const classes = await tx`select id::int as id, course_id::int as course_id, name, sort, active, homeroom_staff_id
+  const classes = await tx`select id::int as id, course_id::int as course_id, name, short, sort, active, homeroom_staff_id
                            from class.classes where course_id = any(${ids}) order by sort, id`;
   const staff = await tx`select id, name, email, phone, subjects, memo, active, center_id::int as center_id from org.staff where workspace_id = ${ws} order by active desc, name`;
   return { ok: true, courses, terms, subjects, classes, staff };
+}
+
+/** 반마다 묶인 자료 건수. 반을 지우면 시간표 칸·진도·성적이 함께 지워지고(cascade) 반편성·조치 기록은 반이 비므로, 하나라도 있으면 지우지 않고 숨긴다. */
+async function classUsage(tx: Tx, courseId: number) {
+  return await tx`select k.id::int as id,
+      (select count(*)::int from class.enrollments x where x.class_id = k.id) as students,
+      (select count(*)::int from class.slot_cells x where x.class_id = k.id) as slots,
+      (select count(*)::int from class.session_cells x where x.class_id = k.id) as sessions,
+      (select count(*)::int from class.curriculum x where x.class_id = k.id) as curriculum,
+      (select count(*)::int from class.records x where x.class_id = k.id) as records,
+      (select count(*)::int from class.followups x where x.class_id = k.id) as followups
+    from class.classes k where k.course_id = ${courseId} order by k.sort, k.id`;
 }
 
 /** 지우기: 쓰인 곳이 있으면 숨기기(active=false), 없으면 삭제 */
@@ -26,7 +38,8 @@ async function removeOrHide(tx: Tx, kind: "subject" | "class", id: number): Prom
     ? (await tx`select 1 from class.curriculum where subject_id = ${id} union all select 1 from class.session_cells where subject_id = ${id}
                 union all select 1 from class.slot_cells where subject_id = ${id} limit 1`).length
     : (await tx`select 1 from class.curriculum where class_id = ${id} union all select 1 from class.session_cells where class_id = ${id}
-                union all select 1 from class.enrollments where class_id = ${id} limit 1`).length;
+                union all select 1 from class.enrollments where class_id = ${id} union all select 1 from class.slot_cells where class_id = ${id}
+                union all select 1 from class.records where class_id = ${id} union all select 1 from class.followups where class_id = ${id} limit 1`).length;
   if (used) {
     if (kind === "subject") await tx`update class.subjects set active = false where id = ${id}`;
     else await tx`update class.classes set active = false where id = ${id}`;
@@ -89,9 +102,20 @@ export default [
           } else {
             // 담임(집중관리 반별): 보낸 경우만 바꾼다. 같은 작업공간 강사만.
             const hr = "homeroom_staff_id" in body ? (await refsOf(tx, ws, cid, { staff_id: body.homeroom_staff_id })).staff_id : undefined;
+            // 약어: 보낸 경우만 바꾼다(10자). 이름·약어가 바뀌면 바꾸기 전·뒤를 감사 기록에 남긴다.
+            const short = "short" in body ? str(body.short, 10) : undefined;
             let cls = id;
-            if (id) await tx`update class.classes set name = ${name}, sort = ${sort}, active = ${active} where id = ${id}`;
-            else cls = (await tx`insert into class.classes (course_id, name, sort) values (${cid}, ${name}, ${sort}) returning id::int as id`)[0].id as number;
+            if (id) {
+              const [old] = await tx`select name, short from class.classes where id = ${id}`;
+              await tx`update class.classes set name = ${name}, sort = ${sort}, active = ${active} where id = ${id}`;
+              if (short !== undefined) await tx`update class.classes set short = ${short} where id = ${id}`;
+              const now = { name, short: short ?? old.short };
+              if (old.name !== now.name || old.short !== now.short) {
+                await log(tx, me.email, "반 이름 바꿈", { id, course_id: cid, from: { name: old.name, short: old.short }, to: now }, ws, "class");
+              }
+            } else {
+              cls = (await tx`insert into class.classes (course_id, name, short, sort) values (${cid}, ${name}, ${short ?? ""}, ${sort}) returning id::int as id`)[0].id as number;
+            }
             if (hr !== undefined) await tx`update class.classes set homeroom_staff_id = ${hr} where id = ${cls}`;
           }
         } else fail("알 수 없는 설정입니다.");
@@ -100,6 +124,26 @@ export default [
         throw e;
       }
       await log(tx, me.email, "수업 설정", { kind, id, name, remove }, ws, "class");
+      return await meta(tx, ws);
+    },
+  }),
+
+  /** 반마다 묶인 자료 건수(학생·시간표·진도·성적·조치). 설정 화면에서 지우기 전에 보여 준다. */
+  defineAction({
+    name: "classUsage", who: { area: "class", need: "admin" },
+    run: async ({ tx, ws, body }) => ({ ok: true, usage: await classUsage(tx, await courseOf(tx, ws, body.course_id)) }),
+  }),
+
+  /** 반 순서 바꾸기: ids 에 적힌 차례대로 sort = 1, 2, 3 … 이 과정의 반 전부를 보내야 한다. */
+  defineAction({
+    name: "classOrder", who: { area: "class", need: "admin" },
+    run: async ({ tx, ws, body, me }) => {
+      const cid = await courseOf(tx, ws, body.course_id);
+      const ids = Array.isArray(body.ids) ? body.ids.map(Number) : [];
+      const have = (await tx`select id::int as id from class.classes where course_id = ${cid}`).map((r) => r.id as number);
+      if (ids.length !== have.length || new Set(ids).size !== ids.length || !ids.every((x) => have.includes(x))) fail("이 과정의 반 전부를 한 번씩 보내야 합니다.");
+      for (const [i, x] of ids.entries()) await tx`update class.classes set sort = ${i + 1} where id = ${x}`;
+      await log(tx, me.email, "반 순서 바꿈", { course_id: cid, ids }, ws, "class");
       return await meta(tx, ws);
     },
   }),

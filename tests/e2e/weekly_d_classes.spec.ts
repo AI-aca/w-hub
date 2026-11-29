@@ -1,0 +1,182 @@
+// 반 이름·반 개수 화면 시험: 반이 3개일 때와 5개일 때 시간표·진도·성적 입력·입력 현황·평가 대시보드·모의 성적표·리포트·집중관리·과목 경보·반편성·엑셀 백업이 깨지지 않는지.
+// 이어서 설정 화면에서 반 이름·약어 바꾸기, 순서 바꾸기, 묶인 자료가 있는 반 숨기기를 해 본다.
+// 자료는 서버 기능으로 넣는다(정해진 가짜 자료, 실제 학생 아님). 과정을 따로 만들어 다른 시험과 겹치지 않는다(파일 이름순으로 weekly_c 다음).
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { loginAs, prepare } from "./fixtures";
+
+test.describe.configure({ mode: "serial" });
+const shots = process.env.SHOTS_DIR;
+const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true }); };
+const API = "http://localhost:8000/api", SIGN = "http://localhost:8099/sign", ORIGIN = "http://localhost:5173";
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+const S: J = {};
+const dlg = (page: Page) => page.locator("dialog[open]");
+
+async function token(rq: APIRequestContext, email: string): Promise<string> {
+  const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(email)}`)).text();
+  return (await (await rq.post(API, { headers: { origin: ORIGIN }, data: { action: "login", credential: cred } })).json()).token;
+}
+async function call(rq: APIRequestContext, action: string, body: J = {}): Promise<J> {
+  const j = await (await rq.post(API, { headers: { origin: ORIGIN }, data: { action, token: S.owner, ws: "weiz", ...body } })).json();
+  if (j.ok === false) throw new Error(`${action}: ${j.error}`);
+  return j;
+}
+
+const SAT = ["2026-03-07", "2026-03-14", "2026-03-21", "2026-03-28"];
+const next = (d: string) => new Date(Date.parse(d + "T00:00:00Z") + 86400e3).toISOString().slice(0, 10);
+const FAM = ["가", "나", "다", "라", "마", "바", "사", "아", "자", "차"];
+
+/** 반 n 개짜리 과정 하나: 반마다 학생 2명, 시간표 요약 1줄, 모의 4주(수학·과학), 진도 1주, 성적·조치 기록 */
+async function build(rq: APIRequestContext, n: number): Promise<J> {
+  const course = `반 ${n}개 시험과정`;
+  await call(rq, "classSetup", { kind: "course", name: course });
+  const c = (await call(rq, "classMeta")).courses.find((x: J) => x.name === course).id;
+  await call(rq, "classSetup", { kind: "term", course_id: c, name: `[시험] 반 ${n}개`, starts_on: "2026-03-01", ends_on: "2026-06-30" });
+  await call(rq, "classSetup", { kind: "subject", course_id: c, name: "대수", category: "수학" });
+  await call(rq, "classSetup", { kind: "subject", course_id: c, name: "물리", category: "과학" });
+  for (let i = 1; i <= n; i++) await call(rq, "classSetup", { kind: "class", course_id: c, name: `W${i}반`, short: `W${i}`, sort: i });
+  const m = await call(rq, "classMeta");
+  const term = m.terms.find((t: J) => t.course_id === c).id;
+  const cls = m.classes.filter((k: J) => k.course_id === c).map((k: J) => k.id as number);
+  const sub = (x: string) => m.subjects.find((s: J) => s.course_id === c && s.name === x).id;
+  const stf = (x: string) => m.staff.find((s: J) => s.name === x).id;
+  const math = sub("대수"), sci = sub("물리");
+  await call(rq, "rulesSave", { course_id: c, weights: { att: 5, book: 5, beh: 5, act: 5, hw: 10, test: 20, mock: 50 }, hw_scale: { A: 100, B: 60, C: 20, D: 0 },
+    note_penalty: 2, alert: { drop: 15, gap: 20, rep: 2, days: 7 }, mock_default: { [math]: 40, [sci]: 30 } });
+  await call(rq, "slotSave", { term_id: term, weekday: 6, start_t: "10:00", end_t: "12:00", cells: cls.map((k: number) => ({ class_id: k, subject_id: math, staff_id: stf("반수학") })) });
+  const sess: J[] = [];
+  for (const [i, d] of SAT.entries()) {
+    const a = await call(rq, "sessionSave", { term_id: term, on_date: d, start_t: "10:00", end_t: "12:00", week_label: `${i + 1}주`, mock: true, cells: cls.map((k: number) => ({ class_id: k, subject_id: math, staff_id: stf("반수학") })) });
+    const b = await call(rq, "sessionSave", { term_id: term, on_date: next(d), start_t: "10:00", end_t: "12:00", week_label: `${i + 1}주`, mock: true, cells: cls.map((k: number) => ({ class_id: k, subject_id: sci, staff_id: stf("반과학") })) });
+    sess.push({ math: a.sessions.find((x: J) => x.on_date === d).id, sci: b.sessions.find((x: J) => x.on_date === next(d)).id });
+  }
+  const wk = (await call(rq, "weekSave", { term_id: term, category: "수학" })).weeks.find((w: J) => w.category === "수학").id;
+  for (const k of cls) await call(rq, "currSave", { week_id: wk, subject_id: math, class_id: k, content: `진도 ${k}`, ver: 0 });
+  const stu: J = {};
+  for (const [ci, k] of cls.entries()) {
+    stu[k] = [];
+    for (let j = 0; j < 2; j++) {
+      const s = await call(rq, "studentSave", { name: `${FAM[ci]}반${n}학생${j + 1}` });
+      await call(rq, "rosterAdd", { course_id: c, student_ids: [s.id] });
+      const r = (await call(rq, "rosterList", { course_id: c })).rows.find((x: J) => x.student_id === s.id);
+      await call(rq, "rosterSave", { course_id: c, student_id: s.id, ver: r.ver, class_id: k });
+      stu[k].push(s.id);
+    }
+  }
+  for (const [w, x] of sess.entries()) for (const [ci, k] of cls.entries()) {
+    const pct = (j: number) => Math.max(20, 90 - ci * 8 - j * 15 - (j ? w * 6 : 0));
+    await call(rq, "recordsPaste", { session_id: x.math, class_id: k, field: "mock", rows: stu[k].map((sid: string, j: number) => ({ student_id: sid, value: Math.round(40 * pct(j) / 100) })) });
+    await call(rq, "recordsPaste", { session_id: x.sci, class_id: k, field: "mock", rows: stu[k].map((sid: string, j: number) => ({ student_id: sid, value: Math.round(30 * pct(j) / 100) })) });
+    await call(rq, "recordsPaste", { session_id: x.math, class_id: k, field: "test", rows: stu[k].map((sid: string, j: number) => ({ student_id: sid, value: pct(j) })) });
+  }
+  await call(rq, "followupSave", { term_id: term, student_id: stu[cls[0]][1], subject_id: math, staff_id: stf("반수학"), on_date: "2026-03-25", kind: "보충수업", body: "오답 보충" });
+  return { course: c, term, cls, stu };
+}
+
+test("준비: 반 3개 과정·반 5개 과정을 서버 기능으로 넣기", async ({ request }) => {
+  S.owner = await token(request, "owner@test.kr");
+  await call(request, "staffSave", { name: "반수학" }); await call(request, "staffSave", { name: "반과학" });
+  S[3] = await build(request, 3);
+  S[5] = await build(request, 5);
+});
+
+async function ownerAt(page: Page, term: number, path: string) {
+  await page.goto(`/#/weiz/class/${term}/${path}`);
+}
+
+for (const n of [3, 5]) {
+  test(`반 ${n}개: 수업·평가 화면이 모두 반 ${n}개로 나옴`, async ({ page, request }) => {
+    const errs: string[] = [];
+    page.on("pageerror", (e) => errs.push(String(e)));
+    await prepare(page);
+    await page.goto("/");
+    await loginAs(page, "owner@test.kr", "원장");
+    await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
+    const T = S[n].term;
+    const heading = (t: string) => expect(page.getByRole("heading", { name: t, exact: true })).toBeVisible();
+    const tabs = () => page.locator(".seg[aria-label='반'] button");
+
+    await ownerAt(page, T, "summary"); await heading("시간표 요약");
+    await expect(page.locator("table.tt thead th")).toHaveCount(n + 1);
+    await expect(page.locator("table.tt thead")).toContainText(`W${n}반`);
+    await shot(page, `60_반${n}개_시간표요약`);
+    await ownerAt(page, T, "detail"); await heading("시간표 상세");
+    await expect(page.locator("table.tt thead th")).toHaveCount(n + 3);
+    await ownerAt(page, T, "math"); await heading("진도 수학");
+    await expect(page.getByLabel(`1주차 W${n}반`)).toHaveValue(`진도 ${S[n].cls[n - 1]}`);
+    await shot(page, `61_반${n}개_진도`);
+    await ownerAt(page, T, "input"); await heading("성적 입력");
+    await expect(page.locator("table.wk tbody tr")).toHaveCount(2);
+    await ownerAt(page, T, "status"); await heading("입력 현황");
+    await expect(page.locator("table.st thead th")).toHaveCount(n + 2);
+    await expect(page.locator("table.st thead th").last()).toHaveText(`W${n}`); // 약어가 머리글에
+    await expect(page.locator("table.st thead th").last()).toHaveAttribute("title", `W${n}반`);
+    await shot(page, `62_반${n}개_입력현황`);
+    await ownerAt(page, T, `dash/${S[n].cls[n - 1]}`); await heading("평가 대시보드");
+    await expect(tabs()).toHaveCount(n);
+    await expect(page.locator("table.ev tbody tr")).toHaveCount(2);
+    await shot(page, `63_반${n}개_평가대시보드`);
+    await ownerAt(page, T, "mock"); await heading("모의고사 성적표");
+    await expect(tabs()).toHaveCount(n + 1); // 전체 + 반마다
+    await shot(page, `64_반${n}개_모의성적표`);
+    await ownerAt(page, T, `report/${S[n].cls[n - 1]}`); await heading("학생 리포트");
+    await expect(tabs()).toHaveCount(n);
+    await expect(page.locator(".rp-id .pill.t").first()).toHaveText(`W${n}반`);
+    await shot(page, `65_반${n}개_리포트`);
+    await ownerAt(page, T, "focus"); await heading("집중관리");
+    await expect(page.locator(".card .ch b", { hasText: "집중관리 대상" })).toHaveCount(n);
+    await shot(page, `66_반${n}개_집중관리`);
+    await ownerAt(page, T, "alerts"); await heading("과목 경보");
+    await shot(page, `67_반${n}개_과목경보`);
+    await ownerAt(page, T, "roster"); await heading("학생·반편성");
+    await expect(page.locator(`span[title="W${n}반"]`).first()).toContainText("2명");
+    await shot(page, `68_반${n}개_반편성`);
+    // 엑셀 백업(서버): 반 이름이 시트에 들어가고 반 수와 관계없이 시트 6개
+    const b = await call(request, "weeklyBackup", { term_id: T });
+    expect(b.sheets.length).toBe(6);
+    expect(JSON.stringify(b.sheets)).toContain(`W${n}반`);
+    expect(errs, "화면 오류 없음").toEqual([]);
+  });
+}
+
+test("설정: 반 이름·약어 바꾸기 → 기존 기록에 바로 반영, 순서 바꾸기, 묶인 자료가 있는 반은 숨기기", async ({ page }) => {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
+  const T = S[3].term;
+  await ownerAt(page, T, "setup");
+  const card = page.locator(".card", { has: page.getByRole("heading", { name: "반", exact: true }) });
+  await expect(card.locator(".item")).toHaveCount(3);
+  await expect(card.locator(".item").first()).toContainText("학생 2명");
+  await expect(card.locator(".item").first()).toContainText("시간표 9칸"); // 요약 1 + 상세 8
+  await shot(page, "69_반설정_목록");
+  // 이름·약어 바꾸기
+  await card.locator(".item", { hasText: "W1반" }).click();
+  await dlg(page).getByLabel("이름").fill("Photon");
+  await dlg(page).getByLabel(/약어/).fill("P");
+  await shot(page, "70_반설정_이름바꾸기");
+  await dlg(page).getByRole("button", { name: "저장" }).click();
+  await expect(dlg(page)).toHaveCount(0);
+  await expect(card.locator(".item").first()).toContainText("Photon");
+  // 순서: Photon 을 아래로 → 두 번째
+  await page.getByRole("button", { name: "Photon 아래로" }).click();
+  await expect(card.locator(".item").nth(1)).toContainText("Photon");
+  // 묶인 자료가 있는 반 지우기 → 건수를 보여 주고 숨기기만
+  await card.locator(".item", { hasText: "W3반" }).click();
+  await dlg(page).getByRole("button", { name: "지우기" }).click();
+  await expect(page.locator("dialog[open]", { hasText: "묶인 자료가 있습니다" })).toContainText("학생 2명");
+  await shot(page, "71_반설정_숨기기확인");
+  await page.locator("dialog[open]", { hasText: "묶인 자료가 있습니다" }).getByRole("button", { name: "숨기기" }).click();
+  await expect(card.locator(".item", { hasText: "W3반" })).toContainText("숨김");
+  await shot(page, "72_반설정_숨긴뒤");
+  // 기존 기록에 새 이름: 시간표 상세 머리글 순서(W2반, Photon), 숨긴 W3반은 빠짐
+  await ownerAt(page, T, "detail");
+  await expect(page.locator("table.tt thead th").nth(3)).toHaveText("W2반");
+  await expect(page.locator("table.tt thead th").nth(4)).toHaveText("Photon");
+  await expect(page.locator("table.tt thead th")).toHaveCount(5);
+  await ownerAt(page, T, "status");
+  await expect(page.locator("table.st thead th").nth(3)).toHaveText("P");
+  await shot(page, "73_반이름_바꾼뒤_입력현황");
+});

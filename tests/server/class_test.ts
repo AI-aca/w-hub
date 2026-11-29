@@ -114,4 +114,42 @@ Deno.test({ name: "수업: 과목·반 지우기 — 쓰인 곳이 있으면 숨
   eq((await W(owner, "classSetup", { kind: "term", course_id: ids.course, id: ids.term, remove: true })).status, 400, "시간표 있는 학기는 못 지움");
 }});
 
+Deno.test({ name: "수업: 반 이름·약어 바꾸기(감사 기록)·묶인 자료 건수·순서·시간표 요약만 있는 반도 숨기기", ...opts, fn: async () => {
+  const meta = async () => (await W(owner, "classMeta")).json;
+  const p = (await meta()).classes.find((c: J) => c.id === ids.P);
+  eq(p.short, "", "약어는 처음에 비어 있음");
+  // 이름·약어 바꾸기: 같은 id 그대로, 기존 기록(반편성)에 새 이름이 바로 보임
+  eq((await W(ed, "classSetup", { kind: "class", course_id: ids.course, id: ids.P, name: "W1반", short: "W1" })).status, 403, "입력 권한은 이름 못 바꿈");
+  eq((await W(owner, "classSetup", { kind: "class", course_id: ids.course, id: ids.P, name: "W1반", short: "W1 너무 긴 약어입니다", sort: p.sort })).status, 200);
+  const p2 = (await meta()).classes.find((c: J) => c.id === ids.P);
+  eq([p2.name, p2.short], ["W1반", "W1 너무 긴 약어"], "약어는 10자까지");
+  await W(owner, "classSetup", { kind: "class", course_id: ids.course, id: ids.P, name: "W1반", short: "W1", sort: p.sort });
+  await W(owner, "classSetup", { kind: "class", course_id: ids.course, id: ids.P, name: "W1반", sort: p.sort }); // 약어를 안 보내면 그대로
+  eq((await meta()).classes.find((c: J) => c.id === ids.P).short, "W1");
+  const logs = (await W(owner, "logList", { filter_action: "반 이름 바꿈" })).json.rows;
+  eq(logs.length, 2, "이름·약어가 바뀐 두 번만 기록(그대로 저장은 기록 없음)");
+  eq(logs.at(-1).detail.from, { name: "P반", short: "" });
+  eq(logs[0].detail.to, { name: "W1반", short: "W1" });
+  // 묶인 자료 건수
+  eq((await W(ed, "classUsage", { course_id: ids.course })).status, 403);
+  const u = (await W(owner, "classUsage", { course_id: ids.course })).json.usage;
+  const uq = u.find((x: J) => x.id === ids.Q);
+  ok(uq.students >= 1 && uq.slots >= 1 && uq.sessions >= 1, "Q반: 학생·시간표 요약·상세가 묶여 있음");
+  // 순서 바꾸기: 이 과정의 반 전부를 한 번씩
+  const all = (await meta()).classes.filter((c: J) => c.course_id === ids.course).map((c: J) => c.id as number);
+  eq((await W(owner, "classOrder", { course_id: ids.course, ids: all.slice(1) })).status, 400, "일부만 보내면 거절");
+  eq((await W(owner, "classOrder", { course_id: ids.course, ids: [all[0], all[0], ...all.slice(2)] })).status, 400, "중복 거절");
+  const rev = [...all].reverse();
+  eq((await W(owner, "classOrder", { course_id: ids.course, ids: rev })).json.classes.filter((c: J) => c.course_id === ids.course).map((c: J) => c.id), rev);
+  // 시간표 요약 칸만 있는 반: 예전에는 지우면 요약 칸이 함께 사라졌다 → 이제는 숨기기
+  await W(owner, "classSetup", { kind: "class", course_id: ids.course, name: "S반" });
+  const s = (await meta()).classes.find((c: J) => c.name === "S반");
+  const d = (await W(ed, "classTerm", { term_id: ids.term })).json;
+  const slot = d.slots[0];
+  await W(ed, "slotSave", { term_id: ids.term, id: slot.id, ver: slot.ver, weekday: slot.weekday, start_t: slot.start_t, end_t: slot.end_t, cells: [...slot.cells, { class_id: s.id, subject_id: ids.alg }] });
+  eq((await W(owner, "classUsage", { course_id: ids.course })).json.usage.find((x: J) => x.id === s.id).slots, 1);
+  eq((await W(owner, "classSetup", { kind: "class", course_id: ids.course, id: s.id, remove: true })).json.result, "hidden");
+  ok((await W(ed, "classTerm", { term_id: ids.term })).json.slots.some((x: J) => x.cells.some((c: J) => c.class_id === s.id)), "요약 칸이 남아 있음");
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await jwks.shutdown(); } });
