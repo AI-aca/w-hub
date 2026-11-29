@@ -159,6 +159,11 @@ Deno.test({ name: "학생 리포트: 차수·성적표(평균·백분위)·지�
   eq((await save(tch, "고친 총평")).json.saved, true);
   const g2 = (await W(viewer, "reportData", { term_id: I.term, class_id: I.A, k: 1 })).json.reports.find((x: J) => x.student_id === I["가학생"]);
   eq([g2.summary.text, g2.summary.saved, g2.summary.auto === ga.summary.auto], ["고친 총평", true, true]);
+  // 3000자 넘으면 몰래 자르지 않고 거절, 저장돼 있던 총평은 그대로(검수 L-2). 3000자는 저장됨
+  const over = await save(tch, "가".repeat(3001));
+  eq(over.status, 400); eq(String(over.json.error).includes("3000자"), true, "알림 문구");
+  eq((await W(viewer, "reportData", { term_id: I.term, class_id: I.A, k: 1 })).json.reports.find((x: J) => x.student_id === I["가학생"]).summary.text, "고친 총평", "거절 때 저장본 유지");
+  eq((await save(tch, "가".repeat(3000))).json.saved, true);
   eq((await save(tch, "")).json.saved, false);
   eq((await W(viewer, "reportData", { term_id: I.term, class_id: I.A, k: 1 })).json.reports.find((x: J) => x.student_id === I["가학생"]).summary.saved, false, "자동 문안으로 돌아감");
   eq((await W(tch, "reportTextSave", { term_id: I.term, student_id: I["가학생"], k: 10, body: "x" })).status, 400);
@@ -230,6 +235,14 @@ Deno.test({ name: "엑셀 백업 자료: 시트 6개, 연락처 없음, 권한(�
   const d2 = (await W(mgr, "weeklyBackup", { term_id: I.term })).json;
   eq(d2.sheets.find((s: J) => s.name === "성적기록").rows.length, 1 + 17, "값이 하나도 없는 줄은 뺌");
   await W(tch, "recordSave", { ...c1, field: "mock", value: 40 });
+  await W(tch, "recordSave", { ...c1, field: "beh", value: 0 });
+  await W(tch, "recordSave", { ...c1, field: "nt", value: 0 });
+  const c2 = { session_id: I.sess[0].math, class_id: I.A, student_id: I["나학생"] };
+  await W(tch, "recordSave", { ...c2, field: "beh", value: 2 });
+  const rec3 = (await W(mgr, "weeklyBackup", { term_id: I.term })).json.sheets.find((s: J) => s.name === "성적기록").rows;
+  const rowOf = (n: string) => rec3.find((r: J) => r[0] === "1주 (모의)" && r[3] === n && r[4] === "대수");
+  eq(rowOf("가학생").slice(7, 9), ["", ""], "0 은 빈칸(원본과 같음)");
+  eq(rowOf("나학생")[7], 2, "1 이상은 숫자");
   eq(sh("성적기록")[0].slice(0, 5), ["주차", "날짜", "반", "학생", "과목"]);
   eq(sh("성적기록")[1].slice(0, 6), ["1주 (모의)", "2026-09-05", "A반", "가학생", "대수", "출석"]);
   eq(sh("모의고사")[0].slice(0, 5), ["회차", "반", "학생", "대수", "물리"]);

@@ -90,6 +90,8 @@ function sheet(r: Rep, cname: string, k: number, editable: boolean, redraw: () =
   const hd = html`<div class="rp-head"><b>학습 성취 분석 리포트</b><span class="rp-logo"><span class="wlogo">W</span>와이즈만 <b>${course}</b></span></div>`;
   const ft = (p: number) => html`<div class="rp-foot"><span>WEIZMANN · ${course} ${term} 학습 성취 분석 리포트 · ${k}차</span><span>${p} / 3</span></div>`;
   const save = async (text: string, reset = false) => {
+    // 3000자 넘으면 보내지 않고 알림. 칸의 글은 그대로 두어 줄여서 다시 저장할 수 있게(서버도 거절)
+    if (!reset && text.trim().length > 3000) { toast(`총평은 3000자까지 쓸 수 있습니다. 지금 ${text.trim().length}자입니다. 줄여 주세요.`, "bad"); return; }
     try { await track(api("reportTextSave", { term_id: S.termId, student_id: r.student_id, k, body: reset ? "" : text })); if (reset) toast("자동 문안으로 되돌렸습니다.", "ok"); }
     catch (e) { toast(errMsg(e), "bad"); }
     weeklyDirty.n++; // 다시 불러와 '저장된 총평' 표시와 문안을 서버 값으로
@@ -129,7 +131,7 @@ function sheet(r: Rep, cname: string, k: number, editable: boolean, redraw: () =
         <td>${h.ntM}회 <span class="note">반 ${f1(h.ntMAvg)}회</span></td><td>${h.ntS}회 <span class="note">반 ${f1(h.ntSAvg)}회</span></td></tr></tbody></table>
     ${r.care ? html`<div class="rp-care"><b>학원 사후관리</b><span>${r.care}</span></div>` : nothing}
     <h3 class="rp-h"><span class="dot">6</span>다음 리포트까지 실행 계획 <small>학원에서 할 일 · 가정에서 함께해 주실 일</small></h3>
-    <div class="plan">${r.plan.map((x, i) => html`<div class="pl"><span class="pn">${i + 1}</span><div class="pt"><b>${x.t}</b><span class="pill ${x.tag === "학원" ? "t" : ""}">${x.tag}</span></div>
+    <div class="rp-plan">${r.plan.map((x, i) => html`<div class="pl"><span class="pn">${i + 1}</span><div class="pt"><b>${x.t}</b><span class="pill ${x.tag === "학원" ? "t" : ""}">${x.tag}</span></div>
       <div class="pd"><p><b>학원</b>${x.a}</p><p><b>가정</b>${x.h}</p></div><div class="pg"><span>목표</span>${x.goal}</div></div>`)}</div>
     ${ft(3)}</div></div>`;
 }

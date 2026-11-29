@@ -167,10 +167,14 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   for (const [i, nm] of ["35_리포트_1쪽", "36_리포트_2쪽", "37_리포트_3쪽"].entries()) await page.locator(".rp-page").nth(i).screenshot({ path: shots ? `${shots}/${nm}.png` : undefined });
   // 인쇄(PDF 저장) 모양: 인쇄용 화면으로 바꿔 PDF 를 만들면 A4 3쪽, 화면 머리·메뉴는 빠짐
   await page.emulateMedia({ media: "print" });
+  // 리포트 인쇄 단추를 거치지 않은 보통 인쇄(다른 화면 인쇄와 같음)에는 인쇄 규칙이 걸리지 않는다(검수 L-1)
+  await expect(page.locator(".top")).toBeVisible();
+  await expect(page.locator(".rp-page").first()).toHaveCSS("border-top-width", "1px");
   await page.evaluate(() => document.body.classList.add("pr-one"));
   await expect(page.locator(".top")).toBeHidden();
   const pdf = await page.pdf({ preferCSSPageSize: true });
   expect((pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length).toBe(3);
+  expect(pdf.toString("latin1").match(/\/MediaBox\s*\[\s*0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)/)?.slice(1, 3).map((v: string) => Math.round(+v)), "A4 쪽(595×842pt)").toEqual([595, 842]);
   await page.evaluate(() => document.body.classList.remove("pr-one"));
   await page.emulateMedia({ media: "screen" });
   // 총평 고치기 → 저장 → 다시 열어도 유지 → 자동 문안으로 되돌리기
@@ -183,6 +187,13 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await expect(page.locator(".rp-sum textarea")).toHaveValue("직접 쓴 총평입니다.");
   await page.getByRole("button", { name: "자동 문안 다시 넣기" }).click();
   await expect(page.locator(".rp-sum textarea")).toHaveValue(/강나래 학생은 1차 기간/);
+  // 3000자 넘는 총평은 몰래 자르지 않고 알림, 칸의 글은 그대로(검수 L-2)
+  const long = "가".repeat(3001);
+  await ta.fill(long);
+  await ta.press("Tab");
+  await expect(page.locator(".toast.bad", { hasText: "총평은 3000자까지" })).toBeVisible();
+  await expect(ta).toHaveValue(long);
+  await expect(page.locator(".rp-tools")).toContainText("자동 문안");
   // 2차: 지난 기간 사후관리 한 줄(박서연 = 보충수업 1회, 학부모 상담 1회)
   await page.getByRole("tab", { name: /^2차/ }).click();
   await page.getByLabel("학생").selectOption({ label: "박서연" });
@@ -200,6 +211,11 @@ test("모의고사 성적표: 회차·반, 평균·백분위·환산·석차", a
   await expect(rows).toHaveCount(6);
   await expect(rows.first()).toContainText("강나래"); // 마지막 회차 환산 1등
   await expect(rows.first().locator("td").last()).toHaveText("1");
+  // 만점 줄의 환산 만점은 원본처럼 정수(120·80, 검수 L-4)
+  const mx = page.locator("table.mk tbody tr.sub-h").first().locator("td");
+  await expect(mx.nth(8)).toHaveText("120");
+  await expect(mx.nth(9)).toHaveText("80");
+  await expect(mx.nth(10)).toHaveText("200");
   await page.getByRole("tab", { name: "2회", exact: true }).click();
   await expect(page.locator(".card .ch b", { hasText: "2회 · 3/14" })).toBeVisible();
   await shot(page, "40_모의고사_성적표");

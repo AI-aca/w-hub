@@ -321,8 +321,8 @@ td.pc{color:var(--mute)}
 .rp-foot{margin-top:auto;display:flex;justify-content:space-between;font-size:11px;color:var(--mute);border-top:1px solid var(--line2);padding-top:8px}
 .rp-id{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .rp-id .namebox{font-size:22px;font-weight:800;color:var(--ink)}
-.pill{display:inline-flex;align-items:center;font-size:12px;font-weight:600;border-radius:999px;padding:3px 10px;background:#f1f2f4;color:var(--ink2)}
-.pill.t{background:var(--accent-soft);color:var(--accent)}
+.rp-page .pill{display:inline-flex;align-items:center;font-size:12px;font-weight:600;border-radius:999px;padding:3px 10px;background:#f1f2f4;color:var(--ink2)}
+.rp-page .pill.t{background:var(--accent-soft);color:var(--accent)}
 .rp-sum{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:#fafbfc}
 .rp-sum textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;line-height:1.7;resize:vertical;background:#fff}
 .rp-sum p{margin:0;line-height:1.7}
@@ -350,25 +350,27 @@ table.rp-t td small{color:var(--mute);margin-left:2px}
 table.rp-t tr.sumr td{background:#f6f7f9}
 table.rp-t td.b{font-weight:800}
 .rp-care{border-left:4px solid var(--accent);background:var(--accent-soft);border-radius:6px;padding:8px 12px;font-size:12.5px;display:flex;flex-direction:column;gap:2px}
-.plan{display:flex;flex-direction:column;gap:10px}
-.pl{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;grid-template-columns:28px 1fr;gap:4px 10px}
-.pl .pn{grid-row:1 / span 3;width:24px;height:24px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:800;font-size:12px}
-.pl .pt{display:flex;gap:8px;align-items:center}
-.pl .pd p{margin:3px 0;font-size:12.5px;line-height:1.65}
-.pl .pd p b{display:inline-block;min-width:34px;color:var(--accent);margin-right:4px}
-.pl .pg{font-size:12.5px;background:#f6f7f9;border-radius:6px;padding:5px 10px}
-.pl .pg span{font-weight:800;color:var(--brand);margin-right:8px}
+/* 실행 계획: 진도 화면의 table.plan 과 겹치지 않게 rp- 이름(검수 R-1) */
+.rp-plan{display:flex;flex-direction:column;gap:10px}
+.rp-plan .pl{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;grid-template-columns:28px 1fr;gap:4px 10px}
+.rp-plan .pl .pn{grid-row:1 / span 3;width:24px;height:24px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:800;font-size:12px}
+.rp-plan .pl .pt{display:flex;gap:8px;align-items:center}
+.rp-plan .pl .pd p{margin:3px 0;font-size:12.5px;line-height:1.65}
+.rp-plan .pl .pd p b{display:inline-block;min-width:34px;color:var(--accent);margin-right:4px}
+.rp-plan .pl .pg{font-size:12.5px;background:#f6f7f9;border-radius:6px;padding:5px 10px}
+.rp-plan .pl .pg span{font-weight:800;color:var(--brand);margin-right:8px}
 .rp-all{display:none}
+/* 인쇄: 학생 리포트 인쇄(body.pr-one / pr-all)일 때만. 다른 화면 인쇄는 전과 같음(검수 L-1) */
+@page rp{size:A4;margin:0}
 @media print{
-  @page{size:A4;margin:0}
-  body{background:#fff}
-  .top,.side,.head,.no-print,.pickbar,#toasts{display:none!important}
-  .body{position:static;display:block}
-  .main,.content{display:block;overflow:visible;padding:0}
-  .rp-sheet{display:block}
-  .rp-page{width:210mm;height:296mm;min-height:0;border:0;border-radius:0;page-break-after:always;break-after:page;overflow:hidden;padding:14mm 12mm}
+  body.pr-one,body.pr-all{background:#fff}
+  body:is(.pr-one,.pr-all) :is(.top,.side,.head,.no-print,.pickbar,#toasts){display:none!important}
+  body:is(.pr-one,.pr-all) .body{position:static;display:block}
+  body:is(.pr-one,.pr-all) :is(.main,.content){display:block;overflow:visible;padding:0}
+  body:is(.pr-one,.pr-all) .rp-sheet{display:block}
+  body:is(.pr-one,.pr-all) .rp-page{page:rp;width:210mm;height:296mm;min-height:0;border:0;border-radius:0;page-break-after:always;break-after:page;overflow:hidden;padding:14mm 12mm}
   body.pr-one .rp-all{display:none}
   body.pr-all .rp-one{display:none}
   body.pr-all .rp-all{display:block}
-  .rp-sum textarea{border:0;background:transparent;resize:none}
+  body:is(.pr-one,.pr-all) .rp-sum textarea{border:0;background:transparent;resize:none}
 }

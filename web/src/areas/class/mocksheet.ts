@@ -30,6 +30,9 @@ async function load(app: App, key: string, round: number, cls: number | null): P
   app.redraw();
 }
 
+/** 환산 만점 글자: 정수면 정수(원본 120·80), 비율이 소수를 만들면 소수 한 자리 */
+const mxs = (v: number | null | undefined) => (v != null && Number.isInteger(v) ? String(v) : f1(v));
+
 export function mockSheetMain(app: App, rPart?: string, cPart?: string): TemplateResult {
   const round = Number(rPart) || 0, cls = Number(cPart) || null;
   const key = `${S.termId}:${round}:${cls ?? 0}`;
@@ -58,7 +61,7 @@ function body(d: Resp): TemplateResult {
     <th class="num">총점</th><th class="num">환산 수학</th><th class="num">환산 과학</th><th class="num">환산 총점</th><th class="num">백분위</th><th class="num">석차</th></tr></thead>
   <tbody>
     <tr class="sub-h"><td>만점</td>${math.map((s) => html`<td class="num">${mk(s.id) ?? "-"}</td>`)}<td class="num">${d.mx ?? "-"}</td><td></td>${sci.map((s) => html`<td class="num">${mk(s.id) ?? "-"}</td>`)}<td class="num">${d.sx ?? "-"}</td><td></td>
-      <td class="num">${d.mx != null && d.sx != null ? d.mx + d.sx : "-"}</td><td class="num">${f1(d.convMax.m)}</td><td class="num">${f1(d.convMax.s)}</td><td class="num">200</td><td></td><td></td></tr>
+      <td class="num">${d.mx != null && d.sx != null ? d.mx + d.sx : "-"}</td><td class="num">${mxs(d.convMax.m)}</td><td class="num">${mxs(d.convMax.s)}</td><td class="num">200</td><td></td><td></td></tr>
     <tr class="sub-h"><td>평균 (${d.cnt}명)</td>${math.map((s) => html`<td class="num">${f1(d.avg.sub[String(s.id)])}</td>`)}<td class="num">${f1(d.avg.ms)}</td><td></td>${sci.map((s) => html`<td class="num">${f1(d.avg.sub[String(s.id)])}</td>`)}<td class="num">${f1(d.avg.ss)}</td><td></td>
       <td class="num">${f1(d.avg.tot)}</td><td class="num">${f1(d.avg.cm)}</td><td class="num">${f1(d.avg.cs)}</td><td class="num">${f1(d.avg.conv)}</td><td></td><td></td></tr>
     ${d.rows.length ? d.rows.map((r) => html`<tr><td style="white-space:nowrap"><b>${r.name}</b> <span class="note">${r.class_name ?? ""}</span></td>

@@ -149,7 +149,9 @@ export default [
       const sid = str(body.student_id, 40), k = Number(body.k);
       if (!Number.isInteger(k) || k < 1 || k > 9) fail("차수가 올바르지 않습니다.");
       if (!(await tx`select 1 from class.enrollments where course_id = ${t.course_id} and student_id = ${sid}`).length) fail("이 과정의 학생이 아닙니다.");
-      const text = str(body.body, 3000);
+      // 3000자(DB 칸 한도)를 넘으면 몰래 자르지 않고 거절(검수 L-2, 원본은 제한 없음 — 문서 50 일부러 다름)
+      const text = str(body.body, 100000);
+      if (text.length > 3000) fail(`총평은 3000자까지 쓸 수 있습니다. 지금 ${text.length}자입니다.`);
       if (!text) await tx`delete from class.reports where term_id = ${t.id} and student_id = ${sid} and k = ${k}`;
       else await tx`insert into class.reports (term_id, student_id, k, body, updated_by) values (${t.id}, ${sid}, ${k}, ${text}, ${me.email})
                     on conflict (term_id, student_id, k) do update set body = excluded.body, updated_by = excluded.updated_by, updated_at = now()`;
@@ -258,7 +260,7 @@ export default [
           ...stu.map((s) => [s.name, s.class_name ?? "", s.center ?? "", s.school_name, num(s.entry_year), s.hope1, s.hope2, s.note])] },
         { name: "성적기록", rows: [["주차", "날짜", "반", "학생", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "발표", "테스트", "모의고사 원점수"],
           ...records.filter((r) => r.att != null || r.book === true || r.beh != null || r.nt != null || r.hw != null || r.act != null || r.test != null || r.mock != null).map((r) => [r.mock ? `${r.week_label} (모의)` : r.week_label, r.on_date, r.class_name, r.name_no ? `${r.student}${r.name_no}` : r.student, subj.get(r.subject_id as number) ?? "",
-            r.att ?? "출석", r.book ? 1 : "", num(r.beh), num(r.nt), r.hw ?? "", num(r.act), num(r.test), num(r.mock)])] },
+            r.att ?? "출석", r.book ? 1 : "", num(r.beh) || "", num(r.nt) || "", r.hw ?? "", num(r.act), num(r.test), num(r.mock)])] },
         { name: "모의고사", rows: [["회차", "반", "학생", ...W.subjects.map((s) => s.name), "수학", "과학", "총점", "환산 수학", "환산 과학", "환산 총점"], ...mockRows] },
         { name: "사후관리", rows: [["날짜", "반", "학생", "과목", "유형", "교사", "내용"],
           ...follows.map((f) => [f.on_date, who.get(f.student_id as string)?.class_name ?? "", who.get(f.student_id as string)?.name ?? f.student_id, f.subject_id == null ? "담임" : subj.get(f.subject_id as number) ?? "", f.kind, f.staff_name, f.body])] },
