@@ -169,6 +169,48 @@ Deno.test({ name: "붙여넣기: 하나라도 만점 초과면 아무것도 넣�
   eq(taker(ok200(await W(T.ed, "mockPaste", { id: I.e, cells })), "라").s, [8, 9.5]);
 }});
 
+Deno.test({ name: "검수 C: 같은 칸 동시 저장 40회 — 매번 한쪽만 저장되고 다른 쪽은 충돌 알림(서버가 응시 줄을 잠금)", ...opts, fn: async () => {
+  const sh = ok200(await W(T.ed, "mockGet", { id: I.e })), 라 = taker(sh, "라").id, item = sh.items.math[2].id;
+  let wins = 0;
+  for (let n = 0; n < 40; n++) {
+    const now = taker(ok200(await W(T.ed, "mockGet", { id: I.e })), "라").m[2];
+    if (now != null) ok200(await W(T.adm, "mockCell", { id: I.e, attempt_id: 라, item_id: item, value: "", from: now }));
+    const rs = await Promise.all([3, 4].map((v, i) => W(i ? T.ed2 : T.ed, "mockCell", { id: I.e, attempt_id: 라, item_id: item, value: v, from: null })));
+    eq(rs.map((r) => r.status).sort(), [200, 409], `${n}번째: ${JSON.stringify(rs.map((r) => r.json))}`);
+    const won = rs.find((r) => r.status === 200)!.json.value;
+    eq(taker(ok200(await W(T.ed, "mockGet", { id: I.e })), "라").m[2], won, "저장된 값 = 이긴 쪽 값");
+    wins++;
+  }
+  eq(wins, 40);
+  const last = taker(ok200(await W(T.ed, "mockGet", { id: I.e })), "라").m[2];
+  ok200(await W(T.ed, "mockCell", { id: I.e, attempt_id: 라, item_id: item, value: last, from: last }), "같은 값 다시 보내기는 그대로 통과(연결 끊김 뒤 다시 보내기)");
+  ok200(await W(T.ed, "mockCell", { id: I.e, attempt_id: 라, item_id: item, value: "", from: last }));
+}});
+
+Deno.test({ name: "검수 A·B: 붙여넣기 5,000칸 넘으면 말없이 자르지 않고 전부 거절, 남이 그사이 바꾼 칸은 덮지 않고 전부 거절+목록, 빈칸 붙여넣기는 지움", ...opts, fn: async () => {
+  const sh = ok200(await W(T.ed, "mockGet", { id: I.e })), 라 = taker(sh, "라").id, [s0, s1] = sh.items.sci.map((x: J) => x.id);
+  const [{ n: logs0 }] = await sql`select count(*)::int as n from assess.attempt_log where assessment_id = ${I.e}`;
+  const many = Array.from({ length: 5001 }, () => ({ attempt_id: 라, item_id: s0, value: 1, from: 8 }));
+  const big = await W(T.ed, "mockPaste", { id: I.e, cells: many });
+  eq([big.status, big.json.code], [400, "too_many"]);
+  ok(big.json.error.includes("5000칸까지") && big.json.error.includes("5001"), big.json.error);
+  const [{ n: logs1 }] = await sql`select count(*)::int as n from assess.attempt_log where assessment_id = ${I.e}`;
+  eq([taker(ok200(await W(T.ed, "mockGet", { id: I.e })), "라").s, logs1], [[8, 9.5], logs0], "하나도 안 들어감");
+  // 다른 분(ed)이 라 과학 1번을 8 → 6 으로 바꾼 뒤, 옛 화면(8 을 보던)의 ed2 가 붙여넣기
+  ok200(await W(T.ed, "mockCell", { id: I.e, attempt_id: 라, item_id: s0, value: 6, from: 8 }));
+  const stale = await W(T.ed2, "mockPaste", { id: I.e, cells: [{ attempt_id: 라, item_id: s0, value: 1, from: 8 }, { attempt_id: 라, item_id: s1, value: 2, from: 9.5 }] });
+  eq([stale.status, stale.json.code], [409, "cell_conflict"]);
+  ok(stale.json.error.includes("라 1번(지금 6)"), stale.json.error);
+  eq(taker(ok200(await W(T.ed, "mockGet", { id: I.e })), "라").s, [6, 9.5], "충돌이 하나라도 있으면 다른 칸도 안 들어감");
+  const r = ok200(await W(T.ed2, "mockPaste", { id: I.e, cells: [{ attempt_id: 라, item_id: s0, value: "", from: 6 }, { attempt_id: 라, item_id: s1, value: 2, from: 9.5 }] }));
+  eq([taker(r, "라").s, r.changed], [[null, 2], 2], "빈칸 붙여넣기 = 지움(행 없음)");
+  const [{ n }] = await sql`select count(*)::int as n from assess.item_scores where attempt_id = ${라} and item_id = ${s0}`;
+  eq(n, 0);
+  const lg = await sql`select before, after from assess.attempt_log where attempt_id = ${라} and field = 'paste' order by id desc limit 2`;
+  eq(lg.map((x) => [x.before, x.after]).sort(), [[6, null], [9.5, 2]], "붙여넣기도 칸 기록");
+  ok200(await W(T.ed, "mockPaste", { id: I.e, cells: [{ attempt_id: 라, item_id: s0, value: 8, from: null }, { attempt_id: 라, item_id: s1, value: 9.5, from: 2 }] }));
+}});
+
 Deno.test({ name: "설정 충돌: 배점을 줄여 넣은 점수가 넘치면 거절+목록, 그사이 다른 사람이 그 과목 점수를 넣었으면 거절", ...opts, fn: async () => {
   let g = ok200(await W(T.adm, "mockGet", { id: I.e }));
   const lower = { math: g.items.math.map((x: J, i: number) => (i === 0 ? { ...x, max: 5 } : x)), sci: g.items.sci };

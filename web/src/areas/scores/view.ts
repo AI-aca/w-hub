@@ -9,7 +9,7 @@ import { navItem } from "../../shared/ui/icons";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { loadList, loadSheet, M, reset } from "./state";
+import { ensureWatch, loadList, loadSheet, M, reset } from "./state";
 import { inputMain } from "./input";
 import { rankMain, totalMain } from "./results";
 import { settingsMain } from "./settings";
@@ -45,6 +45,7 @@ export function scoresView(app: App): View {
   }
   if (M.year !== ex.school_year) M.year = ex.school_year;
   if (M.id !== id && M.loadingId !== id) void loadSheet(app, id);
+  else ensureWatch(app, id); // 다른 메뉴에 다녀오면 멈춘 5초 확인·함께 보는 중을 다시 켬
   const s = M.id === id ? M.sheet : null;
   const body: TemplateResult = M.sheetErr && M.loadingId === id ? html`<div class="content"><div class="card"><div class="empty">${M.sheetErr}</div></div></div>`
     : !s ? html`<div class="loading">불러오는 중…</div>`

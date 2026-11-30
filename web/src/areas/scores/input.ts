@@ -7,10 +7,10 @@ import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
 import { checkScore, f1, fmax } from "../../shared/core/mock_calc";
 import { drafts } from "../../shared/ui/drafts";
-import { ask, errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { ask, errMsg, every, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { calcOf, dropCalc, GRADES, type Item, labelOf, loadList, loadSheet, M, type Sheet, type Subj, SUBJ_KO, type Taker, visible } from "./state";
+import { calcOf, dropCalc, GRADES, type Item, labelOf, loadList, loadSheet, M, saving, type Sheet, type Subj, SUBJ_KO, type Taker, visible } from "./state";
 
 const D = drafts();
 const VKEY = "whub.mock.view";
@@ -27,22 +27,64 @@ function myRevs(s: Sheet, r?: Record<Subj, number>): void {
   for (const k of ["math", "sci"] as Subj[]) if (r[k] === s.exam.revs[k] + 1) s.exam.revs[k] = r[k];
 }
 
+/** 저장된 값을 지금 화면 자료(M.sheet)에 얹는다 — 저장하는 사이 새로 받기로 자료가 바뀌었어도 응시 줄·문항 번호로 찾아서 */
+function setVal(aid: number, iid: number, v: number | null): void {
+  const s = M.sheet;
+  if (!s) return;
+  const t = s.takers.find((x) => x.id === aid);
+  for (const sb of ["math", "sci"] as Subj[]) {
+    const i = s.items[sb].findIndex((x) => x.id === iid);
+    if (t && i >= 0) { (sb === "math" ? t.m : t.s)[i] = v; dropCalc(s); }
+  }
+}
+
+/** 연결이 끊겨 못 보낸 칸(원본 L617 처럼 버리지 않고 보관했다가 5초마다·'다시 시도'로 다시 보냄). 쓰던 글은 drafts 가 계속 보여 준다. */
+interface Q { key: string; aid: number; iid: number; label: string; raw: string; before: number | null }
+const RQ = new Map<string, Q>();
+let retryStop: null | (() => void) = null;
+const offline = (e: unknown) => e instanceof ApiError && (e.code === "network" || e.code === "timeout" || e.status === 0 || e.status >= 500);
+addEventListener("beforeunload", (e) => { if (RQ.size || M.inflight) { e.preventDefault(); e.returnValue = ""; } });
+
+async function sendCell(app: App, q: Q): Promise<"ok" | "offline" | "fail"> {
+  try {
+    const r = await saving(app, () => api<{ value: number | null; revs: Record<Subj, number> }>("mockCell", { id: M.id, attempt_id: q.aid, item_id: q.iid, value: q.raw, from: q.before }));
+    setVal(q.aid, q.iid, r.value); if (M.sheet) myRevs(M.sheet, r.revs);
+    D.saved(q.key, q.raw); RQ.delete(q.key);
+    return "ok";
+  } catch (e) {
+    if (offline(e)) { RQ.set(q.key, q); return "offline"; }
+    RQ.delete(q.key); D.drop(q.key); toast(errMsg(e), "bad");
+    if (e instanceof ApiError && e.code === "cell_conflict") await loadSheet(app, M.id, true);
+    return "fail";
+  }
+}
+function status(): void {
+  if (RQ.size) { UI.failed = true; UI.saved = `⚠ 저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다`; }
+  else if (UI.failed) { UI.failed = false; UI.saved = `✓ 자동 저장됨 ${hm()}`; }
+}
+export async function retryNow(app: App): Promise<void> {
+  for (const q of [...RQ.values()]) { if ((await sendCell(app, q)) === "offline") break; }
+  status(); app.redraw();
+}
+function armRetry(app: App): void {
+  if (retryStop) return;
+  retryStop = every(5000, async () => { await retryNow(app); if (RQ.size) return true; retryStop = null; return false; });
+}
+
 async function saveCell(app: App, s: Sheet, t: Taker, subj: Subj, idx: number, el: HTMLInputElement): Promise<void> {
   const it = s.items[subj][idx], key = keyOf(t, it), raw = el.value.trim();
   const before = (subj === "math" ? t.m : t.s)[idx];
   const c = checkScore(raw, it.max);
   if (!c.ok) { D.drop(key); toast(`${labelOf(t)} ${SUBJ_KO[subj]} ${it.no}번: ${c.err}이라 저장하지 않았습니다.`, "bad"); app.redraw(); return; }
-  if (c.v === before) { D.drop(key); app.redraw(); return; }
-  D.sending(key); UI.pend++; app.redraw();
+  if (c.v === before && !RQ.has(key)) { D.drop(key); app.redraw(); return; }
+  const q: Q = { key, aid: t.id, iid: it.id!, label: labelOf(t), raw, before: RQ.get(key)?.before ?? before };
+  if (!RQ.has(key)) D.sending(key); // 보관 중인 칸을 다시 고치면 보관 글만 바꿔 보낸다(보관은 저장 끝까지 유지)
+  UI.pend++; app.redraw();
   try {
-    const r = await api<{ value: number | null; revs: Record<Subj, number> }>("mockCell", { id: M.id, attempt_id: t.id, item_id: it.id, value: raw, from: before });
-    (subj === "math" ? t.m : t.s)[idx] = r.value; dropCalc(s); myRevs(s, r.revs);
-    D.saved(key, raw); UI.saved = `✓ 자동 저장됨 ${hm()}`; UI.failed = false;
-  } catch (e) {
-    D.drop(key); toast(errMsg(e), "bad");
-    if (e instanceof ApiError && e.code === "cell_conflict") await loadSheet(app, M.id, true);
-    else if (!(e instanceof ApiError && e.code === "bad_score")) { UI.failed = true; UI.saved = "⚠ 저장 실패"; }
-  } finally { UI.pend--; app.redraw(); }
+    const r = await sendCell(app, q);
+    if (r === "ok") { UI.saved = `✓ 자동 저장됨 ${hm()}`; UI.failed = false; }
+    if (r === "offline") { toast("서버에 연결하지 못했습니다. 쓴 값은 보관했다가 연결되면 다시 보냅니다.", "bad"); armRetry(app); }
+  } finally { UI.pend--; status(); app.redraw(); }
 }
 
 /** 엑셀 붙여넣기(원본 B-30): 탭으로 나뉜 여러 줄을 지금 칸부터 보이는 문항 열 순서대로. 하나라도 틀리면 아무것도 넣지 않고 서버가 목록으로 알린다. */
@@ -51,21 +93,29 @@ async function paste(app: App, s: Sheet, rows: Taker[], cols: [Subj, number][], 
   if (!/[\t\n]/.test(text.trim())) return; // 한 칸짜리는 평소 입력처럼
   e.preventDefault();
   const lines = text.replace(/\r/g, "").replace(/\n$/, "").split("\n").map((l) => l.split("\t"));
-  const cells: { attempt_id: number; item_id: number | null; value: string }[] = [];
+  // 칸마다 지금 화면 값(from)을 같이 보낸다: 그사이 다른 분이 바꾼 칸이 있으면 서버가 아무것도 넣지 않고 그 칸들을 알린다(칸 단위 저장과 같은 규칙)
+  const cells: { attempt_id: number; item_id: number | null; value: string; from: number | null }[] = [];
   let skipped = 0;
   lines.forEach((vals, i) => vals.forEach((v, j) => {
     const t = rows[r0 + i], col = cols[c0 + j];
     if (!t || !col) { skipped++; return; }
-    cells.push({ attempt_id: t.id, item_id: s.items[col[0]][col[1]].id, value: v.trim() });
+    cells.push({ attempt_id: t.id, item_id: s.items[col[0]][col[1]].id, value: v.trim(), from: (col[0] === "math" ? t.m : t.s)[col[1]] });
   }));
   if (!cells.length) return;
+  if (cells.length > MAX_PASTE) { toast(`한 번에 붙여넣을 수 있는 칸은 ${MAX_PASTE}칸까지입니다(이번 ${cells.length}칸). 아무것도 넣지 않았습니다. 나눠서 붙여넣어 주세요.`, "bad"); return; }
   UI.pend++; app.redraw();
   try {
-    M.sheet = await api<Sheet>("mockPaste", { id: M.id, cells });
-    UI.saved = `✓ ${cells.length}칸 붙여넣음 ${hm()}`;
+    const r = await saving(app, () => api<Sheet & { changed: number }>("mockPaste", { id: M.id, cells }));
+    M.sheet = r;
+    UI.saved = `✓ ${cells.length}칸 붙여넣음(바뀐 칸 ${r.changed}) ${hm()}`;
     if (skipped) toast(`표 밖으로 넘친 ${skipped}칸은 넣지 않았습니다.`);
-  } catch (err) { toast(errMsg(err), "bad"); } finally { UI.pend--; app.redraw(); }
+  } catch (err) {
+    toast(errMsg(err), "bad");
+    if (err instanceof ApiError && err.code === "cell_conflict") await loadSheet(app, M.id, true);
+  } finally { UI.pend--; app.redraw(); }
 }
+/** 한 번에 붙여넣을 수 있는 칸 수(서버 mockPaste 와 같음) */
+const MAX_PASTE = 5000;
 
 function move(e: KeyboardEvent, r: number, c: number): void {
   const el = e.target as HTMLInputElement, len = el.value.length;
@@ -98,6 +148,7 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
       ${hidden || M.showPast ? html`<label class="note" style="display:flex;gap:4px;align-items:center"><input type="checkbox" .checked=${M.showPast} @change=${(e: Event) => { M.showPast = (e.target as HTMLInputElement).checked; app.redraw(); }}> 과거 자료용 센터 보기(${hidden || s.takers.filter((t) => t.keep || t.center_kind === "past").length}줄)</label>` : nothing}
       <div class="sp"></div>
       <span class="note mk-st ${UI.failed ? "bad" : ""}" aria-live="polite">${UI.pend ? "저장 중…" : UI.saved}${M.fresh ? html` · ${M.fresh}` : nothing}</span>
+      ${RQ.size ? html`<button class="btn sm" @click=${() => retryNow(app)}>다시 시도</button>` : nothing}
     </div>
     ${noItems ? html`<div class="card"><div class="empty">문항이 아직 없습니다. ${adm ? "[시험 설정] 탭에서 문항·배점을 먼저 입력하세요." : "관리 권한이 있는 분이 시험 설정에서 문항을 넣으면 입력할 수 있습니다."}</div></div>` : html`
     <div class="gridwrap"><table class="g mk">
@@ -136,7 +187,7 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
 
 async function grade(app: App, s: Sheet, t: Taker, g: string): Promise<void> {
   try {
-    const r = await api<{ ver: number; grade: string; revs: Record<Subj, number> }>("mockTakerSave", { id: M.id, attempt_id: t.id, ver: t.ver, grade: g });
+    const r = await saving(app, () => api<{ ver: number; grade: string; revs: Record<Subj, number> }>("mockTakerSave", { id: M.id, attempt_id: t.id, ver: t.ver, grade: g }));
     t.ver = r.ver; t.grade = r.grade; dropCalc(s); myRevs(s, r.revs); UI.saved = `✓ 자동 저장됨 ${hm()}`;
   } catch (e) { toast(errMsg(e), "bad"); await loadSheet(app, M.id, true); }
   app.redraw();

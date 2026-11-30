@@ -131,6 +131,104 @@ test("입력: 학생 넣기 → 칸마다 자동 저장, 만점 초과 거절, �
   await shot(page, "52_모의_성적입력");
 });
 
+/** 서버 요청 중 action 이 이것인 것만 고르기 */
+const isAction = (a: string) => (r: { method(): string; postDataJSON(): unknown }) => r.method() === "POST" && (r.postDataJSON() as J | null)?.action === a;
+const valueOf = (page: Page, label: string) => page.evaluate((l) => (document.querySelector(`input[aria-label="${l}"]`) as HTMLInputElement | null)?.value ?? null, label);
+
+test("검수 D: 다른 메뉴에 갔다 같은 시험으로 돌아와도 5초 새로 받기·함께 보는 중이 다시 돎", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "mk-ed@test.kr", "입력선생");
+  await page.goto(`/#/weiz/scores/${S.exam}/input`);
+  await expect(page.getByLabel("모의마 수학 1번")).toBeVisible();
+  await page.locator("nav.menu").getByText("홈").click();
+  await expect(page.locator("table.mk")).toHaveCount(0);
+  await page.waitForTimeout(6500); // 홈에 5초 넘게 머물면 그사이 5초 확인이 '모의고사 화면 아님'을 보고 멈춘다
+  await page.goBack(); // 같은 시험으로 돌아옴
+  await expect(page.getByLabel("모의마 수학 1번")).toBeVisible();
+  const sh = await call(request, S.owner, "mockGet", { id: S.exam });
+  const ma = sh.takers.find((x: J) => x.name === "모의마");
+  await call(request, S.owner, "mockCell", { id: S.exam, attempt_id: ma.id, item_id: sh.items.math[0].id, value: 4, from: null });
+  await call(request, S.owner, "mockRev", { id: S.exam, ping: true });
+  await expect(page.getByLabel("모의마 수학 1번")).toHaveValue("4", { timeout: 15_000 });
+  await expect(page.locator(".chip", { hasText: "함께 보는 중" })).toContainText("owner@test.kr", { timeout: 15_000 });
+});
+
+test("검수 E: 늦게 온 새로 받기 응답이 방금 저장한 값을 옛 값으로 덮지 않음", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  await prepare(page);
+  // 새로 받기(mockGet) 응답을 서버에서 받은 뒤 4초 늦게 화면에 넘긴다 → 그사이 화면에서 저장한 값보다 옛 내용
+  await page.route((u) => u.href.endsWith("/api"), async (route) => {
+    if (!isAction("mockGet")(route.request())) return route.fallback();
+    const res = await route.fetch();
+    await new Promise((ok) => setTimeout(ok, 4000));
+    await route.fulfill({ response: res });
+  });
+  await page.goto("/");
+  await loginAs(page, "mk-ed@test.kr", "입력선생");
+  await page.goto(`/#/weiz/scores/${S.exam}/input`);
+  await expect(page.getByLabel("모의마 수학 1번")).toHaveValue("4", { timeout: 15_000 });
+  // 다른 분이 칸을 바꿈 → 5초 확인이 새로 받기를 시작(응답은 4초 늦음) → 그사이 내가 다른 칸 저장
+  const sh = await call(request, S.owner, "mockGet", { id: S.exam });
+  const ma = sh.takers.find((x: J) => x.name === "모의마");
+  await call(request, S.owner, "mockCell", { id: S.exam, attempt_id: ma.id, item_id: sh.items.math[1].id, value: 3, from: null });
+  await page.waitForRequest((r) => isAction("mockGet")(r), { timeout: 15_000 });
+  await page.getByLabel("모의마 수학 3번").fill("2");
+  await page.getByLabel("모의마 수학 3번").blur();
+  await page.waitForResponse((r) => isAction("mockCell")(r.request()));
+  // 늦은 응답이 도착하는 동안·뒤에도 내 칸은 한 번도 빈칸(옛 값)으로 돌아가지 않아야 함
+  const seen = new Set<string | null>();
+  for (let i = 0; i < 45; i++) { seen.add(await valueOf(page, "모의마 수학 3번")); await page.waitForTimeout(200); }
+  expect([...seen]).toEqual(["2"]);
+  await expect(page.getByLabel("모의마 수학 2번")).toHaveValue("3", { timeout: 15_000 }); // 다른 분 값도 결국 반영
+  await expect(page.getByLabel("모의마 수학 3번")).toHaveValue("2");
+});
+
+test("검수 F: 연결이 끊겨도 쓴 값을 버리지 않고 보관했다가 다시 보냄, 붙여넣기는 남이 바꾼 칸을 덮지 않음", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  await prepare(page);
+  let down = false, quiet = false;
+  await page.route((u) => u.href.endsWith("/api"), async (route) => {
+    const r = route.request();
+    if (down && isAction("mockCell")(r)) return route.abort("failed");
+    if (quiet && isAction("mockRev")(r)) return route.abort("failed"); // 5초 확인을 잠시 멈춰 옛 화면을 만든다
+    return route.fallback();
+  });
+  await page.goto("/");
+  await loginAs(page, "mk-ed@test.kr", "입력선생");
+  await page.goto(`/#/weiz/scores/${S.exam}/input`);
+  await page.getByRole("tab", { name: "전체", exact: true }).click();
+  await expect(page.getByLabel("모의마 과학 1번")).toBeVisible();
+  down = true;
+  await page.getByLabel("모의마 과학 1번").fill("5");
+  await page.getByLabel("모의마 과학 1번").blur();
+  await expect(page.locator("#toasts")).toContainText("보관했다가");
+  await expect(page.locator(".mk-st")).toContainText("저장 실패 1칸");
+  await expect(page.getByLabel("모의마 과학 1번")).toHaveValue("5");
+  await expect(page.getByRole("button", { name: "다시 시도" })).toBeVisible();
+  down = false; // 연결이 돌아오면 5초 안팎에 다시 보냄
+  await expect(page.locator(".mk-st")).toContainText("자동 저장됨", { timeout: 15_000 });
+  const sh = await call(request, S.owner, "mockGet", { id: S.exam });
+  const ma = sh.takers.find((x: J) => x.name === "모의마");
+  expect(ma.s[0]).toBe(5);
+  await expect(page.getByLabel("모의마 과학 1번")).toHaveValue("5");
+  // 붙여넣기 충돌: 화면이 옛 값을 보는 동안 다른 분이 모의마 과학 2번을 바꿈 → 붙여넣기는 아무것도 넣지 않고 알림
+  quiet = true;
+  await page.waitForTimeout(500);
+  await call(request, S.owner, "mockCell", { id: S.exam, attempt_id: ma.id, item_id: sh.items.sci[1].id, value: 7, from: null });
+  await page.getByLabel("모의마 과학 1번").focus();
+  await page.evaluate(() => {
+    const dt = new DataTransfer(); dt.setData("text/plain", "1\t1\n");
+    document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+  });
+  await expect(page.locator("#toasts")).toContainText("그사이 다른 분이 바꾼 칸이 1개");
+  await expect(page.getByLabel("모의마 과학 2번")).toHaveValue("7"); // 새로 받아 다른 분 값을 보여 줌
+  await expect(page.getByLabel("모의마 과학 1번")).toHaveValue("5"); // 붙여넣기 값은 안 들어감
+  quiet = false;
+  await shot(page, "56_모의_연결끊김뒤_다시보냄_붙여넣기충돌");
+});
+
 test("종합성적·순위별 정리: 계산 파일 결과, 백분위 설명, 과거 자료용 센터는 켤 때만", async ({ page }) => {
   // 보존용 기록(다른 센터 과거 응시자) 하나: 석차 계산에는 들어가고 화면에는 켤 때만
   sql(`insert into org.centers (workspace_id, name, kind) values ('weiz', '대치', 'past');
