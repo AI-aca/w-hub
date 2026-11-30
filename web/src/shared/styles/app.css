@@ -433,3 +433,5 @@ table.g.res td.sum{background:var(--brand-tint)}
 .mk-st{font-weight:600;color:var(--point)} .mk-st.bad{color:var(--bad)}
 .mk-set table.t td{padding:4px 6px;vertical-align:middle}
 table.t.mk-band td,table.t.mk-band th{text-align:center}
+table.g.mk.fixed{table-layout:fixed}
+table.g.mk.fixed th,table.g.mk.fixed td{overflow:hidden;text-overflow:ellipsis}
