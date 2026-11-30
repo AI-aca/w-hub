@@ -5,8 +5,11 @@
 //                                                                  W-HUB SQL 편집기에 붙일 스크립트(기본: 시험 실행)
 //   SOURCE_DB_URL=… TARGET_DB_URL=… deno run -A tools/migrate/run.ts run <작업> [--apply]
 //                                                                  두 DB 에 직접 접속(원본은 읽기 전용 트랜잭션)
+//   SOURCE_DB_URL=… TARGET_DB_URL=… deno run -A tools/migrate/run.ts plan <작업>   미리 보기(두 DB 모두 읽기 전용 트랜잭션, 쓰지 않음)
+//   deno run -A tools/migrate/run.ts plan-sql <작업> <data.json>   W-HUB 읽기 전용 편집기에 붙일 미리 보기 SQL
+//   deno run -A tools/migrate/run.ts undo-sql <작업> [--apply]    되돌리기 SQL(기본: 시험 실행 rollback)
 import postgres from "postgres";
-import { type Job, parseExtract, sha256, targetScript } from "./lib.ts";
+import { type Job, parseExtract, planScript, sha256, targetScript, undoScript } from "./lib.ts";
 import { JOBS } from "./jobs/index.ts";
 
 const find = (id: string): Job => {
@@ -43,6 +46,20 @@ export async function load(job: Job, targetUrl: string, data: Awaited<ReturnType
   }
 }
 
+/** 미리 보기: W-HUB 에서 읽기 전용 트랜잭션으로 job.plan 을 돌린다(쓰지 않음). */
+export async function preview(job: Job, targetUrl: string, data: Awaited<ReturnType<typeof extract>>): Promise<unknown> {
+  const dst = postgres(targetUrl, { prepare: false, max: 1, onnotice: () => {} });
+  try {
+    return await dst.begin(async (tx) => {
+      await tx`set transaction read only`;
+      const [r] = await tx.unsafe(planScript(job, data));
+      return Object.values(r ?? {})[0];
+    });
+  } finally {
+    await dst.end();
+  }
+}
+
 if (import.meta.main) {
   const [cmd, id, file] = Deno.args.filter((a) => !a.startsWith("--"));
   const apply = Deno.args.includes("--apply");
@@ -53,6 +70,17 @@ if (import.meta.main) {
   } else if (cmd === "target-sql") {
     const data = parseExtract(await Deno.readTextFile(file));
     console.log(targetScript(find(id), data, await sha256(JSON.stringify(data.rows)), { apply, runBy: "sql-editor" }));
+  } else if (cmd === "plan-sql") {
+    console.log(planScript(find(id), parseExtract(await Deno.readTextFile(file))));
+  } else if (cmd === "undo-sql") {
+    console.log(undoScript(find(id), { apply }));
+  } else if (cmd === "plan") {
+    const s = Deno.env.get("SOURCE_DB_URL"), t = Deno.env.get("TARGET_DB_URL");
+    if (!s || !t) throw new Error("SOURCE_DB_URL, TARGET_DB_URL 이 필요합니다.");
+    const job = find(id);
+    const data = await extract(job, s);
+    console.log(`원본 ${data.rows.length}줄, 대조값 ${JSON.stringify(data.check)}`);
+    console.log("미리 보기(쓰지 않음):", JSON.stringify(await preview(job, t, data), null, 1));
   } else if (cmd === "run") {
     const s = Deno.env.get("SOURCE_DB_URL"), t = Deno.env.get("TARGET_DB_URL");
     if (!s || !t) throw new Error("SOURCE_DB_URL, TARGET_DB_URL 이 필요합니다.");

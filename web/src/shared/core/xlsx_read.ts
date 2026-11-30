@@ -1,6 +1,7 @@
 // 엑셀(.xlsx) 파일 읽기(외부 도구 없이): zip 을 풀어(브라우저 내장 DecompressionStream) 시트마다 칸 값을 2차원 배열로 돌려준다.
 // 값: 숫자 칸 = 숫자, 글자 칸(공유 글자·inline·수식 결과 글자) = 글자, 참/거짓 = true/false, 빈칸 = "". 수식은 저장된 결과 값만 읽는다.
-// 줄·칸은 A1 부터 센다(행 번호 그대로, 빈 줄도 빈 배열로 둔다). 옛 .xls(바이너리)는 읽지 못한다.
+// 줄·칸은 A1 부터 센다(행 번호 그대로, 빈 줄도 빈 배열로 둔다 — 단 맨 끝에 붙은 빈 줄은 뺀다). 옛 .xls(바이너리)는 읽지 못한다.
+// 줄·칸 한도(XLSX_LIMIT.rows·cols)는 값이 있는 칸에만 건다: 서식만 남은 빈 줄·빈칸이 한도 밖까지 딸려 있어도 내용이 있는 줄까지만 읽는다(4-D).
 // 이 파일은 아무것도 가져오지 않는다(화면·시험 어디서나 그대로 돌아가게).
 export interface ReadSheet { name: string; rows: (string | number | boolean)[][] }
 
@@ -73,13 +74,13 @@ function sheetRows(xml: string, shared: string[], name: string): ReadSheet["rows
   const rows: ReadSheet["rows"] = [];
   for (const rm of xml.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
     const r = Number(attr(rm[1], "r") ?? rows.length + 1) - 1;
-    if (!(r >= 0) || r >= XLSX_LIMIT.rows) throw tooBig(`${name} 탭 줄 ${XLSX_LIMIT.rows.toLocaleString()}줄 넘음`);
+    if (!(r >= 0)) throw tooBig(`${name} 탭 줄 번호를 읽지 못함`);
     const row: (string | number | boolean)[] = [];
     let next = 0;
     for (const cm of (rm[2] ?? "").matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
       const ref = attr(cm[1], "r"), t = attr(cm[1], "t") ?? "n", body = cm[2] ?? "";
       const ci = ref ? colNo(ref) : next;
-      if (!(ci >= 0) || ci >= XLSX_LIMIT.cols) throw tooBig(`${name} 탭 칸 ${XLSX_LIMIT.cols.toLocaleString()}칸 넘음`);
+      if (!(ci >= 0)) throw tooBig(`${name} 탭 칸 번호를 읽지 못함`);
       next = ci + 1;
       const v = body.match(/<v>([\s\S]*?)<\/v>/)?.[1];
       let val: string | number | boolean = "";
@@ -88,12 +89,20 @@ function sheetRows(xml: string, shared: string[], name: string): ReadSheet["rows
       else if (t === "str" || t === "e") val = v == null ? "" : ent(v);
       else if (t === "b") val = v === "1";
       else if (v != null && v !== "") { const n = Number(v); val = Number.isFinite(n) ? n : ent(v); }
+      // 한도 밖 칸: 값이 없으면(서식만 남은 빈칸) 건너뛰고, 값이 있으면 읽지 않고 알린다(4-D: 빈 서식 줄·칸 때문에 파일 전체를 거절하지 않게)
+      if (r >= XLSX_LIMIT.rows || ci >= XLSX_LIMIT.cols) {
+        if (val === "") continue;
+        throw tooBig(r >= XLSX_LIMIT.rows ? `${name} 탭 줄 ${XLSX_LIMIT.rows.toLocaleString()}줄 넘음` : `${name} 탭 칸 ${XLSX_LIMIT.cols.toLocaleString()}칸 넘음`);
+      }
       while (row.length < ci) row.push("");
       row[ci] = val;
     }
+    if (r >= XLSX_LIMIT.rows) continue; // 한도 밖의 빈 줄(서식만 남은 줄)은 버림
     while (rows.length < r) rows.push([]);
     rows[r] = row;
   }
+  // 끝에 붙은 빈 줄(서식만 남은 줄)은 뺀다 — 내용이 있는 줄까지만. 빈 줄은 해석(parseTool)에서도 버린다.
+  while (rows.length && rows[rows.length - 1].every((x) => x === "")) rows.pop();
   // 빈칸 채우기: 모든 줄을 가장 긴 줄 길이에 맞춘다(원본이 쓰던 엑셀 도구의 defval "" 와 같게)
   let w = 0;
   for (const x of rows) if (x.length > w) w = x.length; // 많은 줄에 펼치기(...)를 쓰면 호출 한도를 넘는다

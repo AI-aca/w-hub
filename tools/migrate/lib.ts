@@ -16,6 +16,12 @@ export interface Job {
   load: string;
   /** W-HUB 에서 실행. extract 의 check 와 같은 키를 가진 jsonb 한 값(열 이름 c)을 돌려준다. */
   checkTarget: string;
+  /** (선택) 미리 보기: 쓰지 않는 SELECT. 앞에 `with _in(d) as (…),` 가 붙으므로 'CTE 목록, … select 한 값' 모양으로 쓴다. 읽기 전용 트랜잭션에서 돈다. */
+  plan?: string;
+  /** (선택) 넣은 뒤 결과 요약 SELECT(jsonb 한 값). 실행 기록(detail.report)과 결과에 나온다. */
+  report?: string;
+  /** (선택) 되돌리기 스크립트(마지막 select 가 결과 한 값). undoScript 가 트랜잭션으로 감싼다. */
+  undo?: string;
 }
 
 export interface ExtractResult {
@@ -73,8 +79,25 @@ export function targetScript(job: Job, data: ExtractResult, hash: string, opt: {
     "insert into core.migration_runs (source, target, rows_in, rows_out, source_hash, result, detail, run_by)",
     `  select ${lit(job.source)}, ${lit(job.target)}, jsonb_array_length(d->'rows'), (select (c->>'rows')::int from _chk),`,
     `         ${lit(hash)}, 'ok', jsonb_build_object('job', ${lit(job.id)}, 'check', d->'check'), ${lit(opt.runBy)} from _in;`,
-    "select (select max(id) from core.migration_runs) as run_id, (select c from _chk) as target_check;",
+    ...(job.report ? ["create temp table _rep on commit drop as select (" + job.report.trim().replace(/;\s*$/, "") + ") as r;",
+      "update core.migration_runs set detail = detail || jsonb_build_object('report', (select r from _rep)) where id = (select max(id) from core.migration_runs);"] : []),
+    "select (select max(id) from core.migration_runs) as run_id, (select c from _chk) as target_check" + (job.report ? ", (select r from _rep) as report;" : ";"),
     opt.apply ? "commit;" : "rollback;",
     "",
   ].join("\n");
+}
+
+/** 미리 보기 SQL: job.plan 을 한 SELECT 로(쓰지 않음). run.ts plan 은 읽기 전용 트랜잭션에서 돌리고, W-HUB SQL 편집기·`supabase db query --read-only` 에도 그대로 붙일 수 있다. */
+export function planScript(job: Job, data: ExtractResult): string {
+  if (!job.plan) throw new Error(`작업 ${job.id} 에는 미리 보기가 없습니다.`);
+  const json = JSON.stringify(data);
+  const q = quoteTag(json);
+  return `with _in(d) as (select ${q}${json}${q}::jsonb),\n${job.plan.trim().replace(/;\s*$/, "")};\n`;
+}
+
+/** 되돌리기 SQL: 한 트랜잭션. 기본은 시험 실행(rollback — 바뀌는 것 없이 지울 개수만), apply 면 commit. */
+export function undoScript(job: Job, opt: { apply: boolean }): string {
+  if (!job.undo) throw new Error(`작업 ${job.id} 에는 되돌리기가 없습니다.`);
+  return [`-- W-HUB 옮겨 오기 되돌리기: ${job.id}`, `-- ${opt.apply ? "실제 되돌리기(commit)" : "시험 실행(rollback, 바뀌는 것 없음)"}`,
+    "begin;", job.undo.trim().replace(/;?\s*$/, ";"), opt.apply ? "commit;" : "rollback;", ""].join("\n");
 }
