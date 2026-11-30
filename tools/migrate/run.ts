@@ -52,6 +52,7 @@ export async function load(job: Job, targetUrl: string, data: ExtractResult, opt
   let out: Record<string, unknown> = {};
   try {
     await dst.begin(async (tx) => {
+      await tx`set local jit = off`; // 큰 질의를 JIT 로 컴파일하느라 느려지지 않게(CI 에서 한 번에 13초)
       await tx.unsafe(IN_DDL);
       await tx.unsafe(IN_INSERT, [tx.json({ ...data, opts: opt.opts ?? {} } as never)]);
       if (job.plpgsql) await tx.unsafe(plBlock(job.load));
@@ -82,6 +83,7 @@ export async function preview(job: Job, targetUrl: string, data: ExtractResult, 
   let out: unknown = null;
   try {
     await dst.begin(async (tx) => {
+      await tx`set local jit = off`; // 큰 질의를 JIT 로 컴파일하느라 느려지지 않게(CI 에서 한 번에 13초)
       await tx.unsafe(IN_DDL);
       await tx.unsafe(IN_INSERT, [tx.json({ ...data, opts } as never)]);
       await tx`set transaction read only`;
@@ -104,6 +106,7 @@ export async function undo(job: Job, targetUrl: string, apply: boolean, onQuery?
   let out: unknown = null;
   try {
     await dst.begin(async (tx) => {
+      await tx`set local jit = off`;
       await tx.unsafe("create temp table _undo(r jsonb) on commit drop");
       await tx.unsafe(plBlock(job.undo!));
       out = (await tx.unsafe("select r from _undo"))[0]?.r ?? null;
