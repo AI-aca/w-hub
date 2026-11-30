@@ -106,15 +106,15 @@ Deno.test("옛 모의고사 시험·응시·점수 옮겨 오기(4-D)", async (t
     eq(n.scores, data.check.scores);
     eq((await sql`select count(*)::int as n from org.centers where workspace_id = 'yonsei'`)[0].n, 1, "연세국제 센터는 그대로");
     eq((await sql`select kind from org.centers where workspace_id = 'weiz' and name = '세종'`)[0].kind, "past");
-    const st = await sql`select name, entry_year, school_name, created_by, (select c.name from org.centers c where c.id = center_id) as center from people.students where workspace_id = 'weiz' order by name, center`;
-    eq(st.map((s) => `${s.name}/${s.center}/${s.entry_year}/${s.created_by}`),
+    const st = await sql`select name, entry_year, school_name, created_by, (select c.name from org.centers c where c.id = center_id) as center from people.students where workspace_id = 'weiz'`;
+    eq(st.map((s) => `${s.name}/${s.center}/${s.entry_year}/${s.created_by}`).sort(),
       ["가람/송도/2025/test", "나래/한강(김포)/null/test", "다솜/청라/2025/migrate:mock", "라온/송도/2027/migrate:mock", "마루/송도/2025/migrate:mock"]);
     const keep = await sql`select count(*)::int as n from assess.attempts where student_id is null`;
     eq(keep[0].n, 11, "과거 자료용 센터 줄 = 보존용 기록");
     eq((await sql`select count(*)::int as n from assess.attempts a join org.centers c on c.id = a.center_id where c.kind = 'current' and a.student_id is null`)[0].n, 0);
     eq((await sql`select title, in_mock_total from assess.assessments where round = 3`)[0], { title: "1학년 11.21 형성평가", in_mock_total: false });
     eq((await sql`select count(*)::int as n from assess.assessments where in_mock_total`)[0].n, 3);
-    eq((await sql`select reason from people.merge_queue order by reason`).map((x) => (x.reason.startsWith("같은 이름") ? "같은 이름" : x.reason.startsWith("이름 끝 숫자") ? "끝 숫자" : "?")), ["같은 이름", "같은 이름", "끝 숫자"]);
+    eq((await sql`select reason from people.merge_queue`).map((x) => (x.reason.startsWith("같은 이름") ? "같은 이름" : x.reason.startsWith("이름 끝 숫자") ? "끝 숫자" : "?")).sort(), ["같은 이름", "같은 이름", "끝 숫자"]); // DB 정렬 규칙(collation)에 기대지 않게 JS 에서 정렬
     eq((await sql`select count(*)::int as n from people.student_tracks`)[0].n, 0, "어떤 학생 구분에도 넣지 않음");
     const cmp = await compareAll(sql, data);
     eq([cmp.exams, cmp.takers, cmp.diffs], [4, 24, {}]);
