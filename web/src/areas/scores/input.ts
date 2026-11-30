@@ -10,7 +10,7 @@ import { drafts } from "../../shared/ui/drafts";
 import { ask, errMsg, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { calcOf, dropCalc, GRADES, type Item, labelOf, loadSheet, M, type Sheet, type Subj, SUBJ_KO, type Taker, visible } from "./state";
+import { calcOf, dropCalc, GRADES, type Item, labelOf, loadList, loadSheet, M, type Sheet, type Subj, SUBJ_KO, type Taker, visible } from "./state";
 
 const D = drafts();
 const VKEY = "whub.mock.view";
@@ -144,7 +144,7 @@ async function grade(app: App, s: Sheet, t: Taker, g: string): Promise<void> {
 
 async function remove(app: App, t: Taker): Promise<void> {
   if (!(await ask("응시자 빼기", `${labelOf(t)} 학생과 이 시험의 수학·과학 점수가 지워집니다(칸 기록에는 남습니다). 뺄까요?`, "빼기"))) return;
-  try { M.sheet = await api<Sheet>("mockTakerDelete", { id: M.id, attempt_id: t.id }); toast("뺐습니다.", "ok"); } catch (e) { toast(errMsg(e), "bad"); }
+  try { M.sheet = await api<Sheet>("mockTakerDelete", { id: M.id, attempt_id: t.id }); toast("뺐습니다.", "ok"); await loadList(app); } catch (e) { toast(errMsg(e), "bad"); }
   app.redraw();
 }
 
@@ -174,7 +174,7 @@ function addDialog(app: App): void {
     <div class="df"><button class="btn" @click=${close}>닫기</button>
       <button class="btn pri" ?disabled=${!st.pick.size || st.busy} @click=${async () => {
         st.busy = true; redraw();
-        try { M.sheet = await api<Sheet>("mockTakerAdd", { id: M.id, student_ids: [...st.pick] }); toast(`${st.pick.size}명을 넣었습니다.`, "ok"); close(); app.redraw(); }
+        try { M.sheet = await api<Sheet>("mockTakerAdd", { id: M.id, student_ids: [...st.pick] }); toast(`${st.pick.size}명을 넣었습니다.`, "ok"); close(); await loadList(app); }
         catch (e) { st.err = errMsg(e); st.busy = false; redraw(); }
       }}>${st.pick.size}명 넣기</button></div>`);
   void load(d.redraw);

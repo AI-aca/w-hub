@@ -215,7 +215,7 @@ Deno.test({ name: "실전특강 연결(Q-01): 관리가 한 번 이으면 실전
   ok200(await W(wk, "classSetup", { kind: "term", course_id: I.course, name: "1차" }));
   for (const [name, category] of [["대수", "수학"], ["물리", "과학"]]) ok200(await W(wk, "classSetup", { kind: "subject", course_id: I.course, name, category }));
   ok200(await W(wk, "classSetup", { kind: "class", course_id: I.course, name: "W1반" }));
-  let m = ok200(await W(wk, "classMeta"));
+  const m = ok200(await W(wk, "classMeta"));
   I.term = m.terms[0].id; I.A = m.classes[0].id;
   const sub = (n: string) => m.subjects.find((x: J) => x.name === n).id;
   const mk = (d: string, s: string, mock: boolean, week_label: string) => W(wk, "sessionSave", { term_id: I.term, on_date: d, start_t: "09:00", end_t: "12:00", mock, week_label, cells: [{ class_id: I.A, subject_id: sub(s) }] });
