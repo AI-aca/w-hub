@@ -39,7 +39,8 @@ function sheetXml(rows: Sheet["rows"]): string {
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${out.join("")}</sheetData></worksheet>`;
 }
 
-function zip(files: { name: string; data: Uint8Array }[]): Uint8Array {
+/** 압축하지 않는 zip(store) 파일 내용(성적표 일괄 PDF 묶음도 이것을 쓴다) */
+export function zip(files: { name: string; data: Uint8Array }[]): Uint8Array {
   const parts: Uint8Array[] = [], central: Uint8Array[] = [];
   let off = 0;
   const u16 = (v: number) => [v & 255, (v >> 8) & 255], u32 = (v: number) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];

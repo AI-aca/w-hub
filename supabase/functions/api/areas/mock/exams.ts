@@ -12,9 +12,9 @@ import { DEF_AREAS, DEF_CUTS, examOf, type Item, loadSheet, sheetOut, SUBJ, type
 
 const AREA = "scores_mock";
 const MAX_ITEMS = 200, MAX_CUTS = 20, MAX_AREAS = 10;
-const yearOf = (v: unknown) => { const n = Number(v); if (!Number.isInteger(n) || n < 2000 || n > 2100) fail("학년도는 2000~2100 입니다."); return n; };
-const roundOf = (v: unknown) => { const n = Number(v); if (!Number.isInteger(n) || n < 1 || n > 99) fail("차수는 1~99 입니다."); return n; };
-const numOrNull = (v: unknown, what: string) => {
+export const yearOf = (v: unknown) => { const n = Number(v); if (!Number.isInteger(n) || n < 2000 || n > 2100) fail("학년도는 2000~2100 입니다."); return n; };
+export const roundOf = (v: unknown) => { const n = Number(v); if (!Number.isInteger(n) || n < 1 || n > 99) fail("차수는 1~99 입니다."); return n; };
+export const numOrNull = (v: unknown, what: string) => {
   if (v == null || v === "") return null;
   const n = Number(v);
   if (!Number.isFinite(n) || n < 0 || n > 10000) fail(`${what} 값이 올바르지 않습니다.`);
@@ -27,7 +27,7 @@ function convIn(v: unknown, what: string): string {
   return s;
 }
 
-async function dupRound(tx: Tx, ws: string, year: number, round: number, except = 0): Promise<void> {
+export async function dupRound(tx: Tx, ws: string, year: number, round: number, except = 0): Promise<void> {
   const [d] = await tx`select id from assess.assessments where workspace_id = ${ws} and kind = 'mock' and status = 'active'
                        and school_year = ${year} and round = ${round} and id <> ${except}`;
   if (d) fail(`${year}학년도 ${round}차 시험이 이미 있습니다.`, 409, "conflict");
@@ -49,15 +49,15 @@ async function linkIn(tx: Tx, ws: string, examId: number, v: unknown, inTotal: b
   return sid;
 }
 
-async function ensureSections(tx: Tx, examId: number): Promise<void> {
+export async function ensureSections(tx: Tx, examId: number): Promise<void> {
   for (const [i, s] of SUBJ.entries()) {
     await tx`insert into assess.sections (assessment_id, key, name, sort) values (${examId}, ${s}, ${SUBJ_KO[s]}, ${i})
              on conflict (assessment_id, key) do nothing`;
   }
 }
 
-interface ItemIn { id: number | null; no: string; area: string; max: number }
-function itemsIn(raw: unknown, areas: string[], s: Subj): ItemIn[] {
+export interface ItemIn { id: number | null; no: string; area: string; max: number }
+export function itemsIn(raw: unknown, areas: string[], s: Subj): ItemIn[] {
   const list = Array.isArray(raw) ? raw : [];
   if (list.length > MAX_ITEMS) fail(`${SUBJ_KO[s]} 문항은 ${MAX_ITEMS}개까지입니다.`);
   return list.map((x: Record<string, unknown>, i) => {
@@ -77,10 +77,10 @@ function areasIn(raw: unknown, s: Subj): string[] {
   if (new Set(a).size !== a.length) fail(`${SUBJ_KO[s]} 영역 이름이 겹칩니다.`);
   return a;
 }
-const sameItems = (a: Item[], b: ItemIn[]) => a.length === b.length && a.every((x, i) => x.id === b[i].id && x.no === b[i].no && x.area === b[i].area && R9(x.max) === R9(b[i].max));
+export const sameItems = (a: Item[], b: ItemIn[]) => a.length === b.length && a.every((x, i) => x.id === b[i].id && x.no === b[i].no && x.area === b[i].area && R9(x.max) === R9(b[i].max));
 
 /** 문항 저장: 지운 문항(점수도 함께 지워짐) → 고친 문항 → 새 문항. 순서 = 화면 순서 */
-async function saveItems(tx: Tx, examId: number, secId: number, old: Item[], next: ItemIn[]): Promise<void> {
+export async function saveItems(tx: Tx, examId: number, secId: number, old: Item[], next: ItemIn[]): Promise<void> {
   const keep = new Set(next.filter((x) => x.id != null).map((x) => x.id));
   for (const x of next) if (x.id != null && !old.some((o) => o.id === x.id)) fail("이 시험의 문항이 아닌 것이 있습니다. 새로 불러온 뒤 다시 하세요.", 409, "conflict");
   const gone = old.filter((o) => !keep.has(o.id)).map((o) => o.id);
