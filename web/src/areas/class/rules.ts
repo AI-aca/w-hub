@@ -8,7 +8,7 @@ import { head } from "../../shell/layout";
 import { dlabel, S, subjects } from "./state";
 
 interface Rules { weights: Record<string, number>; hw_scale: Record<string, number>; note_penalty: number; alert: Record<string, number>; mock_default: Record<string, number | string>; cat_weights: Record<string, number>; updated_at: string | null; updated_by: string }
-interface MaxRow { session_id: number; on_date: string; start_t: string; week_label: string; subject_id: number; subject: string; category: string; max_score: number | null; default_max: number | null }
+interface MaxRow { session_id: number; on_date: string; start_t: string; week_label: string; subject_id: number; subject: string; category: string; max_score: number | null; default_max: number | null; linked?: string | null }
 const R = { course: 0, term: 0, rules: null as Rules | null, form: null as Rules | null, maxes: null as MaxRow[] | null };
 const WL: [string, string][] = [["att", "출결"], ["book", "교재"], ["beh", "태도"], ["act", "발표"], ["hw", "과제"], ["test", "위클리테스트"], ["mock", "모의고사"]];
 const AL: [string, string, string][] = [["drop", "모의 반 평균 대비 위치 하락", "점 이상"], ["gap", "모의 반 평균보다 낮음", "점 이상"], ["rep", "연속 횟수", "회"], ["days", "대응 기한(수업일부터)", "일"]];
@@ -73,12 +73,13 @@ function mockMaxCard(app: App, ad: boolean): TemplateResult {
   return html`<div class="card" style="margin-top:12px"><div class="ch"><b>모의고사 회차별 만점</b>
     <span class="note">${S.meta?.terms.find((t) => t.id === S.termId)?.name ?? ""} · 시간표 상세에서 ‘모의고사 회차’로 표시한 수업만 나옵니다</span></div>
     <div class="cb">${!rows ? html`<div class="loading">불러오는 중…</div>` : rows.length ? html`<table class="g" style="width:auto">
-      <thead><tr><th>주차</th><th>날짜</th><th>과목</th><th>만점</th></tr></thead>
+      <thead><tr><th>주차</th><th>날짜</th><th>과목</th><th>만점</th><th></th></tr></thead>
       <tbody>${rows.map((r) => html`<tr><td>${r.week_label}</td><td>${dlabel(r.on_date)} ${r.start_t}</td><td>${r.subject}</td>
-        <td class="inp" style="width:90px"><input type="number" min="1" max="1000" step="0.5" .value=${r.max_score == null ? "" : String(r.max_score)} ?disabled=${!ad}
-          placeholder=${r.default_max == null ? "미정" : `기본 ${r.default_max}`} aria-label=${`${r.on_date} ${r.subject} 만점`}
-          @change=${(e: Event) => void saveMax(app, r, (e.target as HTMLInputElement).value.trim())}></td></tr>`)}</tbody></table>`
+        <td class="inp" style="width:90px"><input type="number" min="1" max="1000" step="0.5" .value=${r.max_score == null ? "" : String(r.max_score)} ?disabled=${!ad || !!r.linked}
+          placeholder=${r.linked ? "영역 없음" : r.default_max == null ? "미정" : `기본 ${r.default_max}`} aria-label=${`${r.on_date} ${r.subject} 만점`}
+          @change=${(e: Event) => void saveMax(app, r, (e.target as HTMLInputElement).value.trim())}></td>
+        <td>${r.linked ? html`<span class="chip ok" title=${r.linked}>모의고사에서 가져옴</span>` : ""}</td></tr>`)}</tbody></table>`
       : html`<div class="empty">이 학기에는 모의고사 회차가 없습니다.</div>`}
     <div class="note" style="margin-top:8px">빈 칸이면 위의 과목별 기본 만점을 씁니다. 둘 다 없으면 그 회차 모의 점수는 평가에서 빠집니다. 선생님 입력표에는 만점이 보이기만 합니다.
-      4단계(모의고사)를 옮긴 뒤에는 모의고사 시험 설정의 만점을 가져옵니다.</div></div></div>`;
+      ‘모의고사에서 가져옴’ 회차는 성적 › 모의고사 시험에 연결된 회차라 만점(같은 이름 영역의 배점 합)을 그 시험 설정에서 읽습니다(여기서는 고칠 수 없음).</div></div></div>`;
 }

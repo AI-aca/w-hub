@@ -45,6 +45,12 @@ async function put(tx: Tx, e: Exam, attId: number, itemId: number, before: numbe
   await tx`insert into assess.attempt_log (assessment_id, attempt_id, item_id, field, before, after, email)
            values (${e.id}, ${attId}, ${itemId}, ${field}, ${tx.json(before as never)}, ${tx.json(v as never)}, ${by})`;
 }
+/** 지금 과목 변경 번호(저장한 사람 화면이 자기 저장을 '다른 사람 입력'으로 알지 않게 돌려준다) */
+async function revsOf(tx: Tx, examId: number) {
+  const r = await tx`select key, rev from assess.sections where assessment_id = ${examId}`;
+  const g = (k: string) => Number(r.find((x) => x.key === k)?.rev ?? 0);
+  return { math: g("math"), sci: g("sci") };
+}
 const same = (a: number | null, b: number | null) => (a == null || b == null ? a === b : R9(a) === R9(b));
 
 export default [
@@ -62,7 +68,7 @@ export default [
       if (!same(before, from)) fail(`${t.label} ${it.no}번 칸을 그사이 다른 분이 ${before ?? "빈칸"}(으)로 바꿨습니다. 새 값을 확인한 뒤 다시 넣어 주세요.`, 409, "cell_conflict");
       const v = (c as { v: number | null }).v;
       if (!same(before, v)) { await put(tx, e, t.id, it.id, before, v, me.email); await bump(tx, e.id, it.key, me.email); }
-      return { ok: true, value: v };
+      return { ok: true, value: v, revs: await revsOf(tx, e.id) };
     },
   }),
 
@@ -131,7 +137,7 @@ export default [
                            where id = ${t.id} returning ver`;
       await tx`insert into assess.attempt_log (assessment_id, attempt_id, field, after, email) values (${e.id}, ${t.id}, 'grade', ${tx.json(g as never)}, ${me.email})`;
       await bump(tx, e.id, "math", me.email);
-      return { ok: true, ver: r.ver, grade: g };
+      return { ok: true, ver: r.ver, grade: g, revs: await revsOf(tx, e.id) };
     },
   }),
 
@@ -204,7 +210,7 @@ export default [
       await put(tx, e, t.id, it.id, now, before, me.email, "revert");
       await bump(tx, e.id, it.key, me.email);
       await log(tx, me.email, "모의 칸 되돌리기", { id: e.id, log_id: Number(body.log_id) }, ws, AREA);
-      return { ok: true, value: before };
+      return { ok: true, value: before, revs: await revsOf(tx, e.id) };
     },
   }),
 ];
