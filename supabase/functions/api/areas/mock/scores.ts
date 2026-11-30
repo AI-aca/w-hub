@@ -242,7 +242,7 @@ export default [
       const e = await examOf(tx, ws, body.id, true);
       const [l] = await tx`select attempt_id::int as attempt_id, item_id::int as item_id, field, before, after from assess.attempt_log
                            where id = ${Number(body.log_id)} and assessment_id = ${e.id}`;
-      if (!l || l.attempt_id == null || l.item_id == null || !["score", "paste", "revert"].includes(l.field)) fail("되돌릴 수 있는 칸 기록이 아닙니다.");
+      if (!l || l.attempt_id == null || l.item_id == null || !["score", "paste", "revert", "import"].includes(l.field)) fail("되돌릴 수 있는 칸 기록이 아닙니다.");
       const t = await attemptOf(tx, e, l.attempt_id, access!);
       const it = await itemOf(tx, e, l.item_id);
       const now = await cur(tx, t.id, it.id), after = l.after == null ? null : Number(l.after), before = l.before == null ? null : Number(l.before);

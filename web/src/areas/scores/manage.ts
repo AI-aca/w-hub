@@ -1,0 +1,149 @@
+// 성적 › 모의고사 › 시험 목록·가져오기(원본 L1858~L1961): 시험 목록(열기·내보내기·삭제) + 엑셀 가져오기(관리 전용, 서버도 막음 D-05).
+// 가져오기: 기존 구글 시트 '성적입력 툴' 엑셀(.xlsx, 여러 개)을 읽어(tool.ts — 원본 parseTool 과 같은 결과) 서버 미리보기(mockImportCheck)를 받고,
+//   [가져오기 실행]은 오류 없는 줄만 하나씩 mockImport 로 넣는다. 한 파일 = 전부 넣거나 전부 안 넣기. 5,000칸이 넘으면 과목·센터로 나눠 넣는다.
+// 내보내기: 시험 한 장을 같은 양식 엑셀로(다시 가져오면 같은 시험). 원본에는 없던 기능.
+import { html, nothing, type TemplateResult } from "lit-html";
+import { api } from "../../shared/core/api";
+import { go } from "../../shared/core/route";
+import { downloadXlsx } from "../../shared/core/xlsx";
+import { readXlsx } from "../../shared/core/xlsx_read";
+import { ask, errMsg, toast, ymdhm } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import { can } from "../../shell/app";
+import { calcOf, type ExamRow, labelOf, loadList, M, type Sheet, visible } from "./state";
+import { normCenter, parseTool, type ToolExam, toolSheets } from "./tool";
+import "./report.css";
+
+interface Check {
+  ok: boolean; exists?: boolean; exam_id?: number | null; ver?: number; revs?: { math: number; sci: number }; rows?: number; reg?: number; keep?: number;
+  new_takers?: number; untouched?: number; blank_kept?: number; cells?: number; changes?: number; errors: string[]; notes: string[]; max_cells: number;
+  centers?: { text: string; name: string; kind: string; n: number }[];
+}
+interface Pend { file: string; p?: ToolExam; err?: string; subj: "both" | "math" | "sci"; center: string; check?: Check; checking?: boolean; done?: string }
+const P = { list: [] as Pend[], running: false };
+
+/** 서버로 보낼 몸통: 고른 센터 줄만, 고르지 않은 과목 점수는 빈 배열(서버가 문항 수만큼 빈칸으로 본다) */
+function payload(x: Pend): Record<string, unknown> {
+  const p = x.p!;
+  const rows = p.students.filter((s) => !x.center || normCenter(s.center) === x.center)
+    .map((s) => ({ name: s.name, center: s.center, m: x.subj === "sci" ? [] : s.m, s: x.subj === "math" ? [] : s.s }));
+  return { file: x.file, school_year: p.year, round: p.round, title: p.config.title, items: { math: p.config.math.items, sci: p.config.sci.items },
+    cutoffs: p.config.cutoffs, rows, subj: x.subj, center: x.center };
+}
+async function check(app: App, x: Pend): Promise<void> {
+  if (!x.p) return;
+  x.checking = true; app.redraw();
+  try { x.check = await api<Check>("mockImportCheck", payload(x)); } catch (e) { x.check = { ok: false, errors: [errMsg(e)], notes: [], max_cells: 5000 }; }
+  x.checking = false; app.redraw();
+}
+async function addFiles(app: App, files: FileList): Promise<void> {
+  for (const f of [...files]) {
+    let x: Pend;
+    try {
+      const p = parseTool(await readXlsx(new Uint8Array(await f.arrayBuffer()), (n) => n.includes("성적입력") || n.includes("성적표 출력")), f.name);
+      x = { file: f.name, p, subj: "both", center: "" };
+      P.list = P.list.filter((y) => !(y.p && y.p.year === p.year && y.p.round === p.round)); // 같은 학년도·차수는 나중 파일로(원본과 같음)
+    } catch (e) { x = { file: f.name, err: errMsg(e), subj: "both", center: "" }; }
+    P.list.push(x);
+    P.list.sort((a, b) => (a.p?.year ?? 0) - (b.p?.year ?? 0) || (a.p?.round ?? 0) - (b.p?.round ?? 0));
+    app.redraw();
+    if (x.p) await check(app, x);
+  }
+}
+const ready = (x: Pend) => !!x.p && !!x.check?.ok && !x.check.errors.length && !x.done;
+
+async function run(app: App): Promise<void> {
+  const ok = P.list.filter(ready);
+  if (!ok.length || P.running) return;
+  const over = ok.filter((x) => x.check!.exists);
+  const skip = P.list.filter((x) => x.p && !ready(x) && !x.done).length;
+  if (!(await ask("가져오기 실행", `${ok.length}개 파일을 가져옵니다(파일마다 전부 넣거나 전부 안 넣습니다).${over.length ? ` 이미 있는 ${over.map((x) => `${x.p!.year}학년도 ${x.p!.round}차`).join(", ")}는 점수를 덮어씁니다(바뀐 칸은 칸 기록에 남아 되돌릴 수 있음).` : ""}${skip ? ` 오류가 있는 ${skip}개 파일은 넣지 않습니다.` : ""}`, "가져오기"))) return;
+  P.running = true; app.redraw();
+  let n = 0;
+  try {
+    for (const x of ok) {
+      const c = x.check!;
+      const r = await api<{ changed: number; exam_id: number }>("mockImport", { ...payload(x), expect: { exists: c.exists, exam_id: c.exam_id, ver: c.ver, revs: c.revs } });
+      x.done = `넣음: 바뀐 칸 ${r.changed}개`; n++;
+      app.redraw();
+    }
+    toast(`${n}개 파일을 가져왔습니다.`, "ok");
+  } catch (e) {
+    toast(`${n}개 파일까지 넣고 멈췄습니다(그 파일은 아무것도 넣지 않음): ${errMsg(e)}`, "bad");
+  } finally {
+    P.running = false;
+    await loadList(app);
+    for (const x of P.list) if (x.p && !x.done) await check(app, x);
+  }
+}
+
+async function exportExam(e: ExamRow): Promise<void> {
+  try {
+    const s = M.sheet && M.sheet.exam.id === e.id ? M.sheet : await api<Sheet>("mockGet", { id: e.id });
+    const k = calcOf(s);
+    const rows = s.takers.filter((t) => visible(t) && !(t.keep && !t.name)).map((t) => ({ name: labelOf(t), center: t.center, m: t.m, s: t.s }));
+    const it = (x: { no: string; area: string; max: number }) => ({ no: x.no, area: x.area, max: x.max });
+    downloadXlsx(`${e.school_year}학년도 ${e.round}차 ${e.title}.xlsx`, toolSheets({ year: e.school_year, round: e.round, title: s.exam.title,
+      items: { math: s.items.math.map(it), sci: s.items.sci.map(it) }, cutoffs: s.cutoffs.map((c) => ({ name: c.name, math: c.math, sci: c.sci })), rows, avg: k.itemAvg }));
+  } catch (err) { toast(errMsg(err), "bad"); }
+}
+
+async function del(app: App, e: ExamRow): Promise<void> {
+  if (!(await ask("시험 삭제", `${e.school_year}학년도 ${e.round}차 시험(응시 ${e.takers}명)을 삭제할까요? 지우지 않고 '삭제' 표시만 하므로 응시 줄·점수는 남고, 되살릴 수 있습니다(실전특강 연결은 풀림).`, "삭제"))) return;
+  try {
+    const s = await api<Sheet>("mockGet", { id: e.id });
+    await api("mockDelete", { id: e.id, ver: s.exam.ver });
+    if (M.id === e.id) { M.id = 0; M.sheet = null; }
+    await loadList(app); toast("삭제했습니다.", "ok");
+  } catch (err) { toast(errMsg(err), "bad"); }
+}
+
+function statusOf(x: Pend): TemplateResult {
+  if (x.err) return html`<div class="err">${x.err}</div>`;
+  if (x.done) return html`<span class="chip ok">${x.done}</span>`;
+  const c = x.check;
+  if (x.checking || !c) return html`<span class="note">확인 중…</span>`;
+  return html`${c.exists === undefined ? nothing : c.exists ? html`<span class="chip warn">덮어쓰기</span>` : html`<span class="chip ok">새로 추가</span>`}
+    ${c.cells != null ? html`<div class="ok2">넣을 칸 ${c.cells.toLocaleString()} / ${c.max_cells.toLocaleString()} · 바뀌는 칸 ${c.changes} · 명부 학생 ${c.reg}명${c.keep ? ` · 보존용 기록 ${c.keep}줄` : ""}${c.new_takers ? ` · 새 응시 줄 ${c.new_takers}` : ""}${c.blank_kept ? ` · 빈칸이라 기존 점수 그대로 ${c.blank_kept}칸` : ""}</div>` : nothing}
+    ${c.notes.map((n) => html`<div class="ok2">${n}</div>`)}
+    ${c.errors.map((n) => html`<div class="err">✕ ${n}</div>`)}`;
+}
+
+export function manageMain(app: App): TemplateResult {
+  const list = M.list ?? [];
+  const adm = can(app, "scores_mock", "admin");
+  const ys = [...new Set(list.map((e) => e.school_year))].sort((a, b) => b - a);
+  return html`<div class="content">
+    <div class="card" style="margin-bottom:14px"><div class="ch"><h3>시험 목록</h3></div><div class="cb">
+      ${list.length ? html`<table class="t"><thead><tr><th>학년도</th><th>차수</th><th>시험 이름</th><th>응시</th><th>수정</th><th>수정자</th><th></th></tr></thead><tbody>
+        ${ys.map((y) => list.filter((e) => e.school_year === y).sort((a, b) => a.round - b.round).map((e, i) => html`<tr>
+          <td>${i === 0 ? html`<b>${y}</b>` : html`<span class="note">${y}</span>`}</td><td><b>${e.round}차</b></td><td>${e.title}</td><td class="num">${e.takers}명</td>
+          <td class="note">${ymdhm(e.updated_at)}</td><td class="note">${String(e.updated_by ?? "").split("@")[0]}</td>
+          <td style="white-space:nowrap"><button class="btn sm" @click=${() => { M.year = e.school_year; go(app.ws, "scores", String(e.id), "input"); }}>열기</button>
+            <button class="btn sm" title="가져오기 양식(성적입력 툴) 엑셀로 내려받기" @click=${() => exportExam(e)}>내보내기</button>
+            ${adm ? html`<button class="btn sm bad" @click=${() => del(app, e)}>삭제</button>` : nothing}</td></tr>`))}
+      </tbody></table>` : html`<div class="empty">아직 시험이 없습니다.</div>`}
+      <p class="note">내보내기 = 그 시험을 기존 성적입력 툴 양식 엑셀로 내려받기(다시 가져오면 같은 시험). 보존용 기록은 '과거 자료용 센터 보기'를 켰을 때만 들어갑니다.</p>
+    </div></div>
+    ${adm ? html`<div class="card mk-imp"><div class="ch"><h3>엑셀 가져오기 <span class="note" style="font-weight:400">관리 전용</span></h3></div><div class="cb">
+      <p class="note">구글 시트(성적입력 툴)에서 [파일 → 다운로드 → Microsoft Excel(.xlsx)]로 받은 파일을 여러 개 한꺼번에 고르세요. 학년도·차수·문항·배점·학생 점수·커트라인을 읽습니다.
+        만점을 넘는 점수는 깎지 않고 그 파일을 넣지 않습니다(목록 표시). 우리 센터 학생은 학생 명부의 학생(이름·센터)과 이어야 하고, 과거 자료용 센터 줄은 성적 보존용 기록으로 들어갑니다.
+        한 번에 ${(5000).toLocaleString()}칸(학생 줄 × 문항)까지 넣습니다. 넘으면 과목이나 센터를 골라 나눠 넣으세요.</p>
+      <input type="file" accept=".xlsx" multiple aria-label="가져올 엑셀 파일" style="margin:8px 0 12px;width:100%" @change=${async (e: Event) => { const inp = e.target as HTMLInputElement; if (inp.files) await addFiles(app, inp.files); inp.value = ""; }}>
+      ${P.list.length ? html`<table class="t"><thead><tr><th>파일</th><th>학년도</th><th>차수</th><th>수학</th><th>과학</th><th>학생</th><th>커트라인</th><th>나눠 넣기</th><th>미리보기</th></tr></thead><tbody>
+        ${P.list.map((x) => x.p ? html`<tr>
+          <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis" title=${x.file}>${x.file}</td><td>${x.p.year}</td><td>${x.p.round}차</td>
+          <td>${x.p.config.math.items.length}문항</td><td>${x.p.config.sci.items.length}문항</td><td>${x.p.students.length}명</td><td>${x.p.config.cutoffs.length}줄</td>
+          <td style="white-space:nowrap">
+            <select class="sel" style="width:auto" aria-label="과목" ?disabled=${!!x.done || P.running} @change=${(e: Event) => { x.subj = (e.target as HTMLSelectElement).value as Pend["subj"]; void check(app, x); }}>
+              ${[["both", "두 과목"], ["math", "수학만"], ["sci", "과학만"]].map(([v, l]) => html`<option value=${v} ?selected=${x.subj === v}>${l}</option>`)}</select>
+            <select class="sel" style="width:auto" aria-label="센터" ?disabled=${!!x.done || P.running} @change=${(e: Event) => { x.center = (e.target as HTMLSelectElement).value; void check(app, x); }}>
+              <option value="">전체 센터</option>${[...new Set(x.p.students.map((s) => normCenter(s.center)))].sort((a, b) => a.localeCompare(b, "ko")).map((c) => html`<option ?selected=${x.center === c}>${c}</option>`)}</select></td>
+          <td>${statusOf(x)}</td></tr>` : html`<tr><td>${x.file}</td><td colspan="8">${statusOf(x)}</td></tr>`)}
+      </tbody></table>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">
+        <button class="btn" ?disabled=${P.running} @click=${() => { P.list = []; app.redraw(); }}>목록 비우기</button>
+        <button class="btn pri" ?disabled=${P.running || !P.list.some(ready)} @click=${() => run(app)}>${P.running ? "가져오는 중…" : "가져오기 실행"}</button></div>` : nothing}
+    </div></div>` : nothing}
+  </div>`;
+}
