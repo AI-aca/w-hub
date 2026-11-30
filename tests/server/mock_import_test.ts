@@ -263,4 +263,26 @@ Deno.test({ name: "성적 추이 자료(mockTrend): 학년도 시험 전부·차
   eq(ok200(await W(T["imp-vw"], "mockTrend", { school_year: 2031 })).exams, []);
 }});
 
+Deno.test({ name: "4-D 확인 검수 L-A: 옛 자료 옮기기(학년도·차수 잠금 → 시험 줄)와 시험 설정 저장(차수 바꾸기)이 겹쳐도 교착 없음 — 같은 잠금 순서", ...opts, fn: async () => {
+  const mk = ok200(await W(T["imp-adm"], "mockCreate", { school_year: Y4D, round: 60, title: "옮길 시험" }));
+  const g = ok200(await W(T["imp-adm"], "mockGet", { id: mk.id }));
+  const cfg = { id: mk.id, ver: g.exam.ver, revs: g.exam.revs, school_year: Y4D, round: 61, title: g.exam.title, conv: g.exam.conv, memo: "", areas: g.exam.areas,
+    items: { math: g.items.math, sci: g.items.sci }, cutoffs: g.cutoffs, in_mock_total: true };
+  const mig = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  let saved: Promise<{ status: number; json: J }> | null = null;
+  // 옮기기와 같은 순서: 차수 잠금(서버 lockRound 와 같은 열쇠) → 잠시 뒤 시험 줄
+  await mig.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtext(${`mock-round|weiz|${Y4D}|61`}))`;
+    saved = W(T["imp-adm"], "mockConfigSave", cfg);
+    await wait(400);
+    await tx`select id from assess.assessments where id = ${mk.id} for no key update`;
+    await wait(200);
+  });
+  const r = await saved!;
+  await mig.end();
+  eq(r.status, 200, JSON.stringify(r.json));
+  eq((await sql`select round from assess.assessments where id = ${mk.id}`)[0].round, 61);
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

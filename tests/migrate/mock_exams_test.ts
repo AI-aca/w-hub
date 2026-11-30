@@ -174,6 +174,58 @@ Deno.test("옛 모의고사 시험·응시·점수 옮겨 오기(4-D)", async (t
     eq((await compareAll(sql, data)).diffs, {});
   });
 
+  await t.step("H-2: 전환일처럼 같은 옵션·같은 확인 결과로 다시 돌려도 같은 결과(새 학생 하나만), 결정을 바꾸면 응시 줄도 따라 옮김", async () => {
+    const no = noOf(1, 11); // 2027학년도만 본 우리 센터 응시자(지금은 명부의 다른 학생에 이어져 있음)
+    const opts = (to: string) => ({ new_students: [2028], decide: [{ year: 2027, round: 1, no, to }] });
+    const att = async () => (await sql`select t.id, t.student_id::text as sid, t.taker_name from assess.attempts t join assess.assessments a on a.id = t.assessment_id
+                                       where a.legacy_ref = 'mock.exams:1' and t.legacy_ref = ${EXAMS[0].students[no - 1].id}`)[0];
+    const ids0 = (await sql`select id from assess.attempts order by id`).map((x) => x.id).join();
+    // 1) 다른 학생 → 새 학생으로 결정을 바꿈: 새 학생 하나, 응시 줄이 따라감
+    const r1 = (await load(job, URL, data, { apply: true, runBy: "test", opts: opts("new") })).report as J;
+    eq([r1.students_new, r1.moved], [1, { link: 0, unlink: 0, relink: 1 }]);
+    const a1 = await att();
+    eq((await sql`select created_by from people.students where id = ${a1.sid}`)[0].created_by, "migrate:mock");
+    const n1 = await C();
+    // 2) 같은 옵션·같은 결정으로 두 번 더(전환일 다시 복사): 학생·별칭·응시 줄 그대로
+    for (let k = 0; k < 2; k++) {
+      const p = await preview(job, URL, data, opts("new")) as J;
+      eq([p.takers.new_students, p.takers.relink], [0, 0], "다시 돌리면 옮길 것 없음");
+      const r = (await load(job, URL, data, { apply: true, runBy: "test", opts: opts("new") })).report as J;
+      eq([r.students_new, r.relinked, r.exam_actions], [0, 0, { same: 4 }]);
+      eq(await C(), n1);
+      eq((await att()).sid, a1.sid);
+    }
+    eq((await sql`select id from assess.attempts order by id`).map((x) => x.id).join(), ids0, "응시 줄 번호 그대로");
+    eq((await compareAll(sql, data)).diffs, {});
+    // 3) 결정을 '보존용'으로 바꿈: 응시 줄을 보존용으로 되돌리고 별칭을 지움
+    const p3 = await preview(job, URL, data, opts("keep")) as J;
+    eq(p3.takers.moves, { link: 0, unlink: 1, change: 0 });
+    const r3 = (await load(job, URL, data, { apply: true, runBy: "test", opts: opts("keep") })).report as J;
+    eq([r3.moved, r3.migration_students_unused], [{ link: 0, unlink: 1, relink: 0 }, 1]);
+    eq([(await att()).sid, (await att()).taker_name !== ""], [null, true]);
+    eq(((await load(job, URL, data, { apply: true, runBy: "test", opts: opts("keep") })).report as J).relinked, 0, "다시 돌려도 그대로");
+    eq((await compareAll(sql, data)).diffs, {});
+    // 4) 결정을 명부 학생으로 바꿈: 보존용 줄을 그 학생에 이음
+    const [d] = await sql`select id::text from people.students where name = '다숨'`;
+    const r4 = (await load(job, URL, data, { apply: true, runBy: "test", opts: opts(d.id) })).report as J;
+    eq(r4.moved, { link: 1, unlink: 0, relink: 0 });
+    eq((await att()).sid, d.id);
+    eq(((await load(job, URL, data, { apply: true, runBy: "test", opts: opts(d.id) })).report as J).relinked, 0);
+    eq((await compareAll(sql, data)).diffs, {});
+    eq((await sql`select field, count(*)::int as n from assess.attempt_log where email = 'migrate:mock' group by 1 order by 1`).map((x) => `${x.field}:${x.n}`),
+      ["link:8", "relink:1", "unlink:1"], "칸 기록에 잇기·바꾸기·되돌리기가 남음");
+  });
+
+  await t.step("L-B: 자료 넣기 한 문장에 시간 상한(기본 9초) — 넘으면 멈추고 아무것도 안 넣음(auto_explain 이 매개변수를 남기지 않게)", async () => {
+    const before = await C();
+    const seen: string[] = [];
+    await rejects(load(job, URL, data, { apply: true, runBy: "test", opts: { pad: "가".repeat(3_000_000) }, insertTimeoutMs: 1, onQuery: (q) => seen.push(q) }), /넘어 멈췄습니다/);
+    eq(await C(), before);
+    const i = seen.indexOf(IN_INSERT);
+    ok(i > 0 && /statement_timeout = 1$/.test(seen[i - 1]), seen.slice(0, i + 1).join(" | "));
+    ok(seen.some((q) => q.includes("auto_explain.log_min_duration")), "auto_explain 끄기 시도");
+  });
+
   await t.step("M-1: 다시 돌리기와 선생님 저장이 겹쳐도 선생님 점수가 사라지지 않음(시험 줄을 먼저 잠그고 분류)", async () => {
     const changed = structuredClone(EXAMS);
     changed[2].students[1].m[0] = changed[2].students[1].m[0] === 1 ? 2 : 1; // 2028학년도 1차: 옛 사이트에서 한 칸 바뀜 → refresh 대상

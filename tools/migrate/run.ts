@@ -44,7 +44,24 @@ const sorted = (v: unknown): unknown => Array.isArray(v) ? v.map(sorted)
 const same = (a: unknown, b: unknown) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
 class Rollback extends Error {}
 
-export interface LoadOpt { apply: boolean; runBy: string; opts?: Record<string, unknown>; onQuery?: OnQuery }
+export interface LoadOpt { apply: boolean; runBy: string; opts?: Record<string, unknown>; onQuery?: OnQuery; insertTimeoutMs?: number }
+
+/** 자료(매개변수)를 넣는 한 문장. 실서버 auto_explain(10초 넘는 문장의 매개변수까지 로그에 남김, 검수 L-B)에 걸리지 않게:
+ *  ① 이 트랜잭션에서 auto_explain 을 끄려고 해 보고(권한이 없으면 그냥 넘어감) ② 이 문장만 시간 상한(기본 9초)을 둔다 — 넘으면 멈추고 아무것도 안 넣음.
+ *  멈춘 문장은 끝나지 않았으므로 auto_explain 이 남기지 않고, 오류 로그에는 매개변수가 남지 않는다(log_parameter_max_length_on_error=0). */
+export const INSERT_TIMEOUT_MS = 9000;
+async function putData(tx: postgres.TransactionSql, value: unknown, ms = INSERT_TIMEOUT_MS) {
+  await tx.savepoint(async (sp) => { await sp`set local auto_explain.log_min_duration = -1`; }).catch(() => {});
+  const [{ t }] = await tx`select current_setting('statement_timeout') as t`;
+  await tx.unsafe(`set local statement_timeout = ${Math.max(1, Math.floor(ms))}`);
+  try {
+    await tx.unsafe(IN_INSERT, [tx.json(value as never)]);
+  } catch (e) {
+    if ((e as { code?: string }).code === "57014") throw new Error(`자료 넣기가 ${ms}ms 를 넘어 멈췄습니다(로그에 자료가 남지 않게). 아무것도 넣지 않았습니다.`);
+    throw e;
+  }
+  await tx.unsafe(`set local statement_timeout = '${String(t).replace(/'/g, "")}'`);
+}
 
 /** W-HUB 에 넣고 대조한다(한 트랜잭션). 대조가 어긋나면 예외. apply 가 아니면 끝에 되돌린다. 결과: run_id·대상 대조값·요약(report) */
 export async function load(job: Job, targetUrl: string, data: ExtractResult, opt: LoadOpt) {
@@ -54,7 +71,7 @@ export async function load(job: Job, targetUrl: string, data: ExtractResult, opt
     await dst.begin(async (tx) => {
       await tx`set local jit = off`; // 큰 질의를 JIT 로 컴파일하느라 느려지지 않게(CI 에서 한 번에 13초)
       await tx.unsafe(IN_DDL);
-      await tx.unsafe(IN_INSERT, [tx.json({ ...data, opts: opt.opts ?? {} } as never)]);
+      await putData(tx, { ...data, opts: opt.opts ?? {} }, opt.insertTimeoutMs);
       if (job.plpgsql) await tx.unsafe(plBlock(job.load));
       else await tx.unsafe(job.load).simple();
       const [{ c }] = await tx.unsafe(`select (${job.checkTarget.trim().replace(/;\s*$/, "")}) as c`);
@@ -85,7 +102,7 @@ export async function preview(job: Job, targetUrl: string, data: ExtractResult, 
     await dst.begin(async (tx) => {
       await tx`set local jit = off`; // 큰 질의를 JIT 로 컴파일하느라 느려지지 않게(CI 에서 한 번에 13초)
       await tx.unsafe(IN_DDL);
-      await tx.unsafe(IN_INSERT, [tx.json({ ...data, opts } as never)]);
+      await putData(tx, { ...data, opts });
       await tx`set transaction read only`;
       const [r] = await tx.unsafe(job.plan!.trim().replace(/;\s*$/, ""));
       out = Object.values(r ?? {})[0];

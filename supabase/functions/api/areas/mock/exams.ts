@@ -172,10 +172,14 @@ export default [
   defineAction({
     name: "mockConfigSave", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, body, me }) => {
+      // 잠금 순서: 학년도·차수 잠금 → 시험 줄(가져오기·옛 자료 옮기기와 같은 순서 — 서로 기다리다 막히지 않게, 4-D 확인 검수 L-A)
+      const year = yearOf(body.school_year), round = roundOf(body.round);
+      const pre = await examOf(tx, ws, body.id);
+      const moved = year !== pre.school_year || round !== pre.round;
+      if (moved) await lockRound(tx, ws, year, round);
       const e = await examOf(tx, ws, body.id, true);
       sameVer(e.ver, body.ver);
-      const year = yearOf(body.school_year), round = roundOf(body.round);
-      if (year !== e.school_year || round !== e.round) { await lockRound(tx, ws, year, round); await dupRound(tx, ws, year, round, e.id); }
+      if (year !== e.school_year || round !== e.round) { if (!moved) await lockRound(tx, ws, year, round); await dupRound(tx, ws, year, round, e.id); }
       const date = body.date == null || body.date === "" ? null : ymdDate(body.date);
       const conv = { math: convIn((body.conv as Record<string, unknown>)?.math, "수학"), sci: convIn((body.conv as Record<string, unknown>)?.sci, "과학") };
       const areas = { math: areasIn((body.areas as Record<string, unknown>)?.math, "math"), sci: areasIn((body.areas as Record<string, unknown>)?.sci, "sci") };

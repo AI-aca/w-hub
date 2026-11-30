@@ -132,6 +132,7 @@ sd as (
   select sm.*,
     case when dto_n > 1 then 'bad_decision'
          when dto = 'keep' then 'keep'
+         when dto = 'new' and alias_sid is not null and exists (select 1 from people.students p where p.id = sm.alias_sid and p.created_by = '${BY}') then 'alias'
          when dto = 'new' then case when kind = 'current' then 'new' else 'bad_decision' end
          when dto is not null then case when exists (select 1 from people.students p where p.id::text = sm.dto and p.workspace_id = 'weiz') then 'decided' else 'bad_decision' end
          when alias_sid is not null then 'alias'
@@ -156,10 +157,12 @@ dup as (
 ),
 shrink as (select ref, year, round, takers, have from xe where action in ('new', 'refresh') and (takers = 0 or takers < have)),
 rl as (
-  select t.id, t.assessment_id, sr.sid_key, sr.action
-  from assess.attempts t join assess.assessments a on a.id = t.assessment_id and a.workspace_id = 'weiz' and a.kind = 'mock' and a.legacy_ref like 'mock.exams:%'
-  join sr on sr.center_id = t.center_id and sr.name = t.taker_name and sr.action in ('alias', 'link', 'decided', 'new')
-  where t.student_id is null and a.id not in (select aid from xe where action = 'refresh' and aid is not null)
+  select t.id, t.assessment_id, t.student_id::text as cur, case when sr.action in ('keep', 'keep_our') then null else sr.sid_key end as tgt
+  from rw r join sr on sr.name = r.name and sr.ctext = r.ctext
+  join assess.assessments a on a.workspace_id = 'weiz' and a.kind = 'mock' and a.legacy_ref = r.ref
+  join assess.attempts t on t.assessment_id = a.id and t.legacy_ref = left(r.skey, 80)
+  where a.id not in (select aid from xe where action = 'refresh' and aid is not null) and sr.action not in ('ambiguous', 'bad_decision')
+    and t.student_id::text is distinct from (case when sr.action in ('keep', 'keep_our') then null else sr.sid_key end)
 )`;
 
 const plan = String.raw`with ${CTE},
@@ -217,6 +220,8 @@ select jsonb_build_object(
      'roster_same_name_any_center', (select count(*) from sr where kind = 'current' and exists (
         select 1 from people.students p where p.workspace_id = 'weiz' and p.status = 'active' and p.name = sr.name)),
      'relink', (select count(*) from rl),
+     'moves', jsonb_build_object('link', (select count(*) from rl where cur is null), 'unlink', (select count(*) from rl where tgt is null),
+                                 'change', (select count(*) from rl where cur is not null and tgt is not null)),
      'digit_keys', jsonb_build_object('our', (select count(*) from sr where digit and kind = 'current'), 'past', (select count(*) from sr where digit and kind <> 'current')),
      'same_name_other_center', jsonb_build_object('our', (select count(*) from sr where other_center and kind = 'current'), 'past', (select count(*) from sr where other_center and kind <> 'current'))),
   'write', jsonb_build_object('exams', (select count(*) from w), 'takers', (select count(*) from wst),
@@ -228,7 +233,8 @@ select jsonb_build_object(
      'bad_decisions', (select count(*) from sr where action = 'bad_decision') + (select count(*) from dc) - (select count(*) from dk),
      'same_student_twice', (select count(*) from dup),
      'shrink_exams', (select coalesce(jsonb_agg(jsonb_build_object('year', year, 'round', round, 'takers', takers, 'have', have)), '[]') from shrink where not coalesce(((select o from op)->>'allow_shrink')::boolean, false)),
-     'relink_conflict', (select count(*) from rl join assess.attempts t2 on t2.assessment_id = rl.assessment_id and t2.student_id::text = rl.sid_key)),
+     'relink_conflict', (select count(*) from rl join assess.attempts t2 on t2.assessment_id = rl.assessment_id and t2.student_id::text = rl.tgt
+                         and t2.id not in (select id from rl))),
   'warnings', (select coalesce(jsonb_agg(w0), '[]') from (
      select '같은 이름의 명부 학생이 있는데 잇지 못한 우리 센터 응시자 ' || k || '명(roster_same_name_any_center ' || a || ' ≠ 이은 사람 ' || b
             || ') — 센터를 옮긴 학생 등. 확인 목록 ambiguous 를 보고 확인 결과로 정하세요' as w0
@@ -292,19 +298,38 @@ insert into people.merge_queue (workspace_id, source, source_key, payload, candi
          case when sr.digit then '이름 끝 숫자(동명이인 표시일 수 있음, Q-04 ①)' else '같은 이름이 다른 센터에도 있음(같은 사람인지 확인, Q-04 ②)' end
   from _sr sr where (sr.digit or sr.other_center)
     and not exists (select 1 from people.merge_queue q where q.source = 'mock' and q.source_key = sr.name || '⏐' || sr.ctext);
--- 4) 이미 넣은 보존용 줄을 정해진 학생에 잇기(나중 확인 결과·새 학생 옵션). 그 시험에 그 학생 줄이 이미 있으면 막음
-create temp table _rl on commit drop as
-  select distinct on (t.id) t.id, t.assessment_id, al.student_id
-  from assess.attempts t join assess.assessments a on a.id = t.assessment_id and a.workspace_id = 'weiz' and a.kind = 'mock' and a.legacy_ref like 'mock.exams:%'
-  join _sr sr on sr.center_id = t.center_id and sr.name = t.taker_name and sr.action in ('alias', 'link', 'decided', 'new')
-  join people.student_aliases al on al.source = 'mock' and al.source_key = sr.name || '⏐' || sr.ctext
-  where t.student_id is null and a.id not in (select aid from _xe where action = 'refresh' and aid is not null);
-select count(*) into v_n from _rl join assess.attempts t2 on t2.assessment_id = _rl.assessment_id and t2.student_id = _rl.student_id;
-select count(*) into v_m from (select assessment_id, student_id from _rl group by 1, 2 having count(*) > 1) q;
-if v_n + v_m > 0 then raise exception '보존용 줄을 학생에 이으려는데 그 시험에 그 학생 줄이 이미 있습니다: %건. 아무것도 넣지 않았습니다.', v_n + v_m; end if;
-update assess.attempts t set student_id = r.student_id, taker_name = '', ver = t.ver + 1, updated_at = now(), updated_by = '${BY}' from _rl r where t.id = r.id;
-insert into assess.attempt_log (assessment_id, attempt_id, field, after, email)
-  select assessment_id, id, 'link', to_jsonb(student_id::text), '${BY}' from _rl;
+-- 'keep' 으로 바꾼 결정: 별칭을 지운다(아래에서 응시 줄을 보존용으로 되돌림)
+delete from people.student_aliases where source = 'mock' and source_key in (select name || '⏐' || ctext from _sr where action = 'keep' and dto = 'keep');
+-- 4) 이미 넣은 시험의 응시 줄을 지금 결정(옵션·확인 결과)에 맞춤(검수 H-2): 보존용 → 학생(link), 학생 → 보존용(unlink), 학생 → 다른 학생(relink).
+--    옛 학생 줄 id(legacy_ref)로 찾는다(이름으로 찾지 않음). 결정이 같으면 옮길 것이 없다. 끝 상태에서 한 시험에 같은 학생·같은 보존용 이름이 둘이면 막음
+create temp table _rw on commit drop as with ${CTE} select ref, name, ctext, skey from rw;
+create temp table _mv on commit drop as
+  select t.id, t.assessment_id, t.center_id, t.student_id as old_sid, case when sr.action in ('keep', 'keep_our') then null else al.student_id end as new_sid, sr.name
+  from _rw r join _sr sr on sr.name = r.name and sr.ctext = r.ctext
+  join assess.assessments a on a.workspace_id = 'weiz' and a.kind = 'mock' and a.legacy_ref = r.ref
+  join assess.attempts t on t.assessment_id = a.id and t.legacy_ref = left(r.skey, 80)
+  left join people.student_aliases al on al.source = 'mock' and al.source_key = sr.name || '⏐' || sr.ctext
+  where a.id not in (select aid from _xe where action = 'refresh' and aid is not null) and sr.action not in ('ambiguous', 'bad_decision');
+delete from _mv where old_sid is not distinct from new_sid;
+select count(*) into v_n from (select 1 from (
+  select t.assessment_id, case when m.id is not null then m.new_sid else t.student_id end as s
+  from assess.attempts t left join _mv m on m.id = t.id where t.assessment_id in (select assessment_id from _mv)) q
+  where s is not null group by assessment_id, s having count(*) > 1) z;
+select count(*) into v_m from (select 1 from (
+  select t.assessment_id, t.center_id, case when m.id is not null then left(m.name, 40) else t.taker_name end as k
+  from assess.attempts t left join _mv m on m.id = t.id
+  where t.assessment_id in (select assessment_id from _mv) and (case when m.id is not null then m.new_sid else t.student_id end) is null) q
+  group by assessment_id, center_id, k having count(*) > 1) z;
+if coalesce(v_n, 0) + coalesce(v_m, 0) > 0 then
+  raise exception '결정에 맞춰 응시 줄을 옮기면 한 시험에 같은 학생(또는 같은 보존용 이름)이 두 줄이 됩니다: %건. 아무것도 넣지 않았습니다.', coalesce(v_n, 0) + coalesce(v_m, 0);
+end if;
+-- 두 번에 나눠 바꾼다(학생끼리 맞바꿀 때 잠깐이라도 같은 학생 두 줄이 되지 않게)
+update assess.attempts t set student_id = null, taker_name = '#mv' || t.id from _mv m where t.id = m.id;
+update assess.attempts t set student_id = m.new_sid, taker_name = case when m.new_sid is null then left(m.name, 40) else '' end,
+       ver = t.ver + 1, updated_at = now(), updated_by = '${BY}' from _mv m where t.id = m.id;
+insert into assess.attempt_log (assessment_id, attempt_id, field, before, after, email)
+  select assessment_id, id, case when old_sid is null then 'link' when new_sid is null then 'unlink' else 'relink' end,
+         to_jsonb(old_sid::text), to_jsonb(new_sid::text), '${BY}' from _mv;
 -- 5) 시험: 새로 채울 시험(refresh)은 내용을 비우고, 새 시험은 만든다
 delete from assess.attempts where assessment_id in (select aid from _xe where action = 'refresh');
 delete from assess.sections where assessment_id in (select aid from _xe where action = 'refresh');
@@ -388,7 +413,11 @@ const report = String.raw`select jsonb_build_object(
   'centers_new', (select count(*) from _cm0 where fresh),
   'takers_by_action', (select jsonb_object_agg(action, n) from (select action, count(*) as n from _sr group by 1) q),
   'students_new', (select count(*) from (select distinct name, center_id from _sr where action = 'new') q),
-  'relinked', (select count(*) from _rl),
+  'relinked', (select count(*) from _mv),
+  'moved', jsonb_build_object('link', (select count(*) from _mv where old_sid is null), 'unlink', (select count(*) from _mv where new_sid is null),
+                              'relink', (select count(*) from _mv where old_sid is not null and new_sid is not null)),
+  'migration_students_unused', (select count(*) from people.students p where p.workspace_id = 'weiz' and p.created_by = '${BY}'
+                                and not exists (select 1 from assess.attempts t where t.student_id = p.id)),
   'merge_queue_open', (select count(*) from people.merge_queue where source = 'mock' and status = 'open'))`;
 
 /** 되돌리기(17-7). 옮기기가 넣은 것만 지운다: W-HUB 에서 아무도 고치지 않은 옮긴 시험, 옮기기가 만든 학생 중 고친 적 없고 어떤 표에서도 가리키지 않는 학생
