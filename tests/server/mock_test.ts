@@ -58,6 +58,19 @@ Deno.test({ name: "준비: 계정(열람·입력·관리·송도만 입력·수�
   eq(me.areas.find((a: J) => a.area === "scores_mock").ready, false, "scores_mock 영역은 ready=false 그대로");
 }});
 
+Deno.test({ name: "확인 검수 4: 영역이 꺼져 있으면(ready=false) 서버도 원장만 — 관리·입력·열람은 area_closed, 켜져 있는 영역은 그대로", ...opts, fn: async () => {
+  for (const u of ["adm", "ed", "vw"]) {
+    const r = await W(T[u], "mockList");
+    eq([r.status, r.json.code], [403, "area_closed"], u);
+  }
+  eq((await W(T.adm, "mockCreate", { school_year: 2028, round: 1 })).json.code, "area_closed", "관리도 시험을 못 만듦");
+  eq((await W(T.owner, "mockList")).status, 200, "원장은 꺼진 영역도 씀(켜기 전 확인용)");
+  eq((await W(T.wk, "classMeta")).status, 200, "켜져 있는 영역(수업)은 그대로");
+  eq((await W(T.wk, "rulesGet", { course_id: 0 })).json.code === "area_closed", false, "켜져 있는 영역(실전특강 평가)은 그대로");
+  await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'scores_mock'`; // 아래 시험은 켠 상태로
+  eq((await W(T.vw, "mockList")).status, 200);
+}});
+
 Deno.test({ name: "권한: 만들기·설정·삭제는 관리만, 보기는 열람부터, 다른 작업공간·권한 없는 계정은 거절", ...opts, fn: async () => {
   for (const u of ["vw", "ed"]) eq((await W(T[u], "mockCreate", { school_year: 2028, round: 1 })).status, 403, `${u} 만들기`);
   eq((await W(T.wk, "mockList")).status, 403, "실전특강 권한만으로는 모의고사 못 봄");
@@ -327,6 +340,52 @@ Deno.test({ name: "실전특강 연결(Q-01): 관리가 한 번 이으면 실전
   ok200(await W(wk, "recordSave", { session_id: I.s1, class_id: I.A, student_id: S.가, field: "mock", value: 3 }));
 }});
 
+Deno.test({ name: "확인 검수 3: 시험 설정 저장(두 과목 문항 더하기·지우기)과 두 과목 붙여넣기·칸 저장이 겹쳐도 교착(500) 없이 차례로 처리", ...opts, fn: async () => {
+  const id = ok200(await W(T.adm, "mockCreate", { school_year: 2029, round: 1, title: "동시" })).id;
+  let g = ok200(await W(T.adm, "mockGet", { id }));
+  const mk = (n: number, area: string) => Array.from({ length: n }, (_, i) => ({ no: String(i + 1), area, max: 10 }));
+  g = ok200(await W(T.adm, "mockConfigSave", { id, ...cfg(g), items: { math: mk(8, "대수"), sci: mk(8, "물리") } }));
+  g = ok200(await W(T.ed, "mockTakerAdd", { id, student_ids: [S.가, S.나, S.다, S.라] }));
+  const codes: number[] = [];
+  for (let n = 0; n < 15; n++) {
+    g = ok200(await W(T.adm, "mockGet", { id }));
+    const items = { // 두 과목 모두: 첫 문항 지우고 새 문항 하나 더함(점수도 같이 지워짐)
+      math: [...g.items.math.slice(1), { no: String(100 + n), area: "대수", max: 10 }],
+      sci: [...g.items.sci.slice(1), { no: String(100 + n), area: "물리", max: 10 }],
+    };
+    const cells = g.takers.flatMap((t: J) => (["math", "sci"] as const).flatMap((sb) => g.items[sb].map((it: J, i: number) => ({ attempt_id: t.id, item_id: it.id, value: (n + i) % 10, from: (sb === "math" ? t.m : t.s)[i] }))));
+    const t0 = g.takers[0];
+    const rs = await Promise.all([
+      W(T.adm, "mockConfigSave", { id, ...cfg(g), items }),
+      W(T.ed, "mockPaste", { id, cells }),
+      W(T.ed2, "mockPaste", { id, cells: [...cells].reverse() }),
+      W(T.ed2, "mockCell", { id, attempt_id: t0.id, item_id: g.items.sci.at(-1).id, value: 1, from: t0.s.at(-1) }),
+    ]);
+    for (const r of rs) { codes.push(r.status); ok([200, 404, 409].includes(r.status), `${n}번째: ${r.status} ${JSON.stringify(r.json).slice(0, 200)}`); }
+  }
+  eq(codes.filter((c) => c >= 500).length, 0, "서버 오류(교착) 0");
+  // 잠금 순서: 쓰기 액션은 맨 먼저 시험 줄을 잠근다 → 다른 쪽이 시험 줄을 잡고 있으면 칸 저장·붙여넣기·설정 저장 모두 거기서 기다린다
+  g = ok200(await W(T.adm, "mockGet", { id }));
+  const t1 = g.takers[1];
+  let settled = 0;
+  await sql.begin(async (tx) => {
+    await tx`select id from assess.assessments where id = ${id} for no key update`;
+    const pend = [
+      W(T.ed, "mockCell", { id, attempt_id: t1.id, item_id: g.items.math[0].id, value: 9, from: t1.m[0] }),
+      W(T.adm, "mockConfigSave", { id, ...cfg(g), memo: "잠금" }),
+    ].map((p) => p.then((r) => { settled++; return r; }));
+    await new Promise((ok) => setTimeout(ok, 700));
+    eq(settled, 0, "시험 줄이 잠겨 있는 동안 쓰기는 기다림");
+    // 기다리는 칸 저장은 아직 응시 줄을 잡지 않았어야 함(시험 줄 → 응시 줄 순서). 응시 줄을 먼저 잡았다면 nowait 가 실패한다
+    await tx`select id from assess.attempts where id = ${t1.id} for update nowait`;
+    pend.forEach((p) => void p);
+    (globalThis as J).__pend = pend;
+  });
+  const after = await Promise.all((globalThis as J).__pend as Promise<{ status: number }>[]);
+  eq(after.map((r) => r.status), [200, 200], "잠금이 풀리면 차례로 처리");
+  ok(codes.filter((c) => c === 200).length >= 15, `성공 ${codes.filter((c) => c === 200).length}`);
+}});
+
 Deno.test({ name: "새 표 RLS·공개 키 권한 0, migration 0013 다시 실행해도 자료 그대로", ...opts, fn: async () => {
   const [r] = await sql`select relrowsecurity from pg_class where oid = 'assess.viewers'::regclass`;
   eq(r.relrowsecurity, true);
@@ -336,7 +395,7 @@ Deno.test({ name: "새 표 RLS·공개 키 권한 0, migration 0013 다시 실�
   await sql.file(new URL("../../supabase/migrations/0013_mock_input.sql", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
   eq(await sql`select count(*)::int as n from assess.item_scores`, before);
   const [w] = await sql`select ready from core.workspace_areas where workspace_id = 'weiz' and area = 'scores_mock'`;
-  eq(w.ready, false);
+  eq(w.ready, true, "migration 을 다시 실행해도 영역 켜기(ready)는 바꾸지 않음(위 시험에서 켠 값 그대로)");
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

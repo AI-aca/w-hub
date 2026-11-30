@@ -163,7 +163,7 @@ export default [
   defineAction({
     name: "mockConfigSave", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, body, me }) => {
-      const e = await examOf(tx, ws, body.id);
+      const e = await examOf(tx, ws, body.id, true);
       sameVer(e.ver, body.ver);
       const year = yearOf(body.school_year), round = roundOf(body.round);
       if (year !== e.school_year || round !== e.round) await dupRound(tx, ws, year, round, e.id);
@@ -218,7 +218,7 @@ export default [
   defineAction({
     name: "mockDelete", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, body, me }) => {
-      const e = await examOf(tx, ws, body.id);
+      const e = await examOf(tx, ws, body.id, true);
       sameVer(e.ver, body.ver);
       await tx`update assess.assessments set status = 'deleted', class_session_id = null, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${e.id}`;
       await log(tx, me.email, "모의 시험 삭제", { id: e.id, school_year: e.school_year, round: e.round, title: e.title, linked_session: e.class_session_id }, ws, AREA);

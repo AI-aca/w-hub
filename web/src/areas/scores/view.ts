@@ -10,7 +10,7 @@ import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { ensureWatch, loadList, loadSheet, M, reset } from "./state";
-import { inputMain } from "./input";
+import { clearQueue, inputMain } from "./input";
 import { rankMain, totalMain } from "./results";
 import { settingsMain } from "./settings";
 import { logMain } from "./log";
@@ -24,11 +24,12 @@ const TABS: { key: string; label: string; need: Need; icon: string }[] = [
   { key: "settings", label: "시험 설정", need: "admin", icon: "sliders" },
   { key: "log", label: "칸 기록", need: "editor", icon: "history" },
 ];
+let relisted = 0;
 const thisYear = () => Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
 
 export function scoresView(app: App): View {
   if (!can(app, AREA, "viewer")) return { main: html`${head({ title: "성적" })}<div class="content"><div class="empty">볼 수 있는 성적 영역이 없습니다.</div></div>` };
-  if (M.ws !== app.ws) reset(app.ws);
+  if (M.ws !== app.ws) { if (M.ws) clearQueue("작업공간을 바꿔"); reset(app.ws); }
   if (!M.list && !M.err) { void loadList(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
   const list = M.list ?? [];
   const tabs = TABS.filter((t) => can(app, AREA, t.need));
@@ -37,6 +38,7 @@ export function scoresView(app: App): View {
   const tab = tabs.some((t) => t.key === want) ? want : "input";
   const ex = list.find((e) => e.id === id);
   if (!M.year) M.year = ex?.school_year ?? Math.max(thisYear(), ...list.map((e) => e.school_year));
+  if (!ex && id && relisted !== id) { relisted = id; void loadList(app); return { side: side(app, tab), main: html`<div class="loading">불러오는 중…</div>` }; } // 다른 분이 방금 만든 시험이면 목록을 한 번 새로 받음
   if (!ex) {
     const first = list.filter((e) => e.school_year === M.year).sort((a, b) => b.round - a.round)[0];
     if (first) { go(app.ws, "scores", String(first.id), tab); return { side: side(app, tab), main: html`<div class="loading">불러오는 중…</div>` }; }

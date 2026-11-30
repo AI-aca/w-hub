@@ -65,7 +65,7 @@ export default [
   defineAction({
     name: "mockCell", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body, me, access }) => {
-      const e = await examOf(tx, ws, body.id);
+      const e = await examOf(tx, ws, body.id, true);
       const t = await attemptOf(tx, e, body.attempt_id, access!);
       const it = await itemOf(tx, e, body.item_id);
       const c = checkScore(body.value, it.max);
@@ -86,7 +86,7 @@ export default [
   defineAction({
     name: "mockPaste", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body, me, access }) => {
-      const e = await examOf(tx, ws, body.id);
+      const e = await examOf(tx, ws, body.id, true);
       const cells = (Array.isArray(body.cells) ? body.cells : []) as Record<string, unknown>[];
       if (!cells.length) fail("넣을 값이 없습니다.");
       if (cells.length > MAX_PASTE) fail(`한 번에 붙여넣을 수 있는 칸은 ${MAX_PASTE}칸까지입니다(보낸 칸 ${cells.length}). 아무것도 넣지 않았습니다. 나눠서 붙여넣어 주세요.`, 400, "too_many");
@@ -147,7 +147,7 @@ export default [
   defineAction({
     name: "mockTakerAdd", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body, me, access }) => {
-      const e = await examOf(tx, ws, body.id);
+      const e = await examOf(tx, ws, body.id, true);
       const ids = (Array.isArray(body.student_ids) ? body.student_ids : []).map((x) => str(x, 40)).filter(Boolean).slice(0, 500);
       if (!ids.length) fail("넣을 학생을 고르세요.");
       const studs = await tx`select id::text as id, center_id::int as center_id from people.students
@@ -170,7 +170,7 @@ export default [
   defineAction({
     name: "mockTakerSave", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body, me, access }) => {
-      const e = await examOf(tx, ws, body.id);
+      const e = await examOf(tx, ws, body.id, true);
       const t = await attemptOf(tx, e, body.attempt_id, access!);
       sameVer(t.ver, body.ver);
       const g = str(body.grade, 4);
@@ -187,7 +187,7 @@ export default [
   defineAction({
     name: "mockTakerDelete", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body, me, access }) => {
-      const e = await examOf(tx, ws, body.id);
+      const e = await examOf(tx, ws, body.id, true);
       const t = await attemptOf(tx, e, body.attempt_id, access!);
       const sc = await tx`select item_id::int as item_id, score::float as score from assess.item_scores where attempt_id = ${t.id} and score is not null`;
       for (const x of sc) {
@@ -239,7 +239,7 @@ export default [
   defineAction({
     name: "mockRevert", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, body, me, access }) => {
-      const e = await examOf(tx, ws, body.id);
+      const e = await examOf(tx, ws, body.id, true);
       const [l] = await tx`select attempt_id::int as attempt_id, item_id::int as item_id, field, before, after from assess.attempt_log
                            where id = ${Number(body.log_id)} and assessment_id = ${e.id}`;
       if (!l || l.attempt_id == null || l.item_id == null || !["score", "paste", "revert"].includes(l.field)) fail("되돌릴 수 있는 칸 기록이 아닙니다.");

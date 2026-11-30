@@ -53,6 +53,13 @@ export async function runAction(a: Action, body: Body, ctx: Ctx): Promise<unknow
     const ws = str(body.ws, 20);
     if (!ws) fail("작업공간이 없습니다.");
     const access = await requireArea(tx, me, ws, a.who.area, a.who.need);
+    // 아직 켜지 않은 영역(core.workspace_areas.ready = false)은 화면 메뉴뿐 아니라 서버도 원장만 쓰게 한다(영역 켜기 전 운영 변화 0).
+    // 영역을 여럿 주면 그중 하나라도 켜져 있으면 통과. 켜져 있는 영역의 동작은 그대로.
+    if (!me.is_owner) {
+      const areas = Array.isArray(a.who.area) ? a.who.area : [a.who.area];
+      const [r] = await tx`select exists (select 1 from core.workspace_areas where workspace_id = ${ws} and area = any(${areas}) and ready) as ok`;
+      if (!r.ok) fail("아직 열지 않은 영역입니다. 원장님이 영역을 켠 뒤에 쓸 수 있습니다.", 403, "area_closed");
+    }
     return await a.run({ tx, body, ctx, me, ws, access });
   });
 }

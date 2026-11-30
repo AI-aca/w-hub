@@ -33,13 +33,19 @@ export interface Sheet {
   scores: Map<number, Record<Subj, Num[]>>;
 }
 
-/** 이 작업공간의 모의 시험(지운 것 제외). 없으면 404 */
-export async function examOf(tx: Tx, ws: string, id: unknown): Promise<Exam> {
+/** 이 작업공간의 모의 시험(지운 것 제외). 없으면 404.
+ *  lock = 쓰기 액션: 시험 줄을 먼저 잠근다(for no key update). 모든 쓰기의 잠금 순서를 '시험 → 응시 줄 → 점수 → 과목 변경 번호' 하나로 맞춰,
+ *  시험 설정 저장(문항 삭제)과 두 과목 붙여넣기가 겹쳐도 서로 기다리다 막히지(교착) 않고 차례로 처리된다. 읽기(mockGet 등)는 잠그지 않는다. */
+export async function examOf(tx: Tx, ws: string, id: unknown, lock = false): Promise<Exam> {
   const n = Number(id);
   if (!Number.isInteger(n)) fail("시험을 고르세요.");
-  const [e] = await tx`select id::int as id, workspace_id, school_year, round, title, date::text as date, config, in_mock_total,
-                              class_session_id::int as class_session_id, status, ver, updated_at, updated_by
-                       from assess.assessments where id = ${n} and workspace_id = ${ws} and kind = 'mock' and status = 'active'`;
+  const [e] = lock
+    ? await tx`select id::int as id, workspace_id, school_year, round, title, date::text as date, config, in_mock_total,
+                      class_session_id::int as class_session_id, status, ver, updated_at, updated_by
+               from assess.assessments where id = ${n} and workspace_id = ${ws} and kind = 'mock' and status = 'active' for no key update`
+    : await tx`select id::int as id, workspace_id, school_year, round, title, date::text as date, config, in_mock_total,
+                      class_session_id::int as class_session_id, status, ver, updated_at, updated_by
+               from assess.assessments where id = ${n} and workspace_id = ${ws} and kind = 'mock' and status = 'active'`;
   if (!e) fail("없는 시험입니다.", 404, "not_found");
   return e as unknown as Exam;
 }

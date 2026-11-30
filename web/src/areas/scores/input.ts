@@ -5,7 +5,8 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { guard } from "lit-html/directives/guard.js";
-import { api, ApiError } from "../../shared/core/api";
+import { api, ApiError, token } from "../../shared/core/api";
+import { currentWs } from "../../shared/core/ws";
 import { checkScore, f1, fmax } from "../../shared/core/mock_calc";
 import { drafts } from "../../shared/ui/drafts";
 import { ask, errMsg, every, openDialog, toast } from "../../shared/ui/ui";
@@ -39,23 +40,40 @@ function setVal(aid: number, iid: number, v: number | null): void {
   }
 }
 
-/** 연결이 끊겨 못 보낸 칸(원본 L617 처럼 버리지 않고 보관했다가 5초마다·'다시 시도'로 다시 보냄). 쓰던 글은 drafts 가 계속 보여 준다. */
-interface Q { key: string; aid: number; iid: number; label: string; raw: string; before: number | null }
+/** 연결이 끊겨 못 보낸 칸(원본 L617 처럼 버리지 않고 보관했다가 5초마다·'다시 시도'로 다시 보냄). 쓰던 글은 drafts 가 계속 보여 준다.
+ *  보관 칸에는 누가(로그인 토큰)·어느 작업공간·어느 시험인지를 묶는다: 로그인이 바뀌면(로그아웃·다른 분 로그인·만료) 보내지 않고 비운다.
+ *  다른 시험으로 옮겨도 보관한 시험 번호로 마저 보낸다. 서버 오류(5xx)는 3번까지만 다시 보내고 멈춰 알린다(연결 끊김은 연결될 때까지). */
+interface Q { key: string; aid: number; iid: number; label: string; raw: string; before: number | null; tok: string; ws: string; exam: number; fails: number }
 const RQ = new Map<string, Q>();
+const MAX_5XX = 3;
 let retryStop: null | (() => void) = null;
-const offline = (e: unknown) => e instanceof ApiError && (e.code === "network" || e.code === "timeout" || e.status === 0 || e.status >= 500);
+const netDown = (e: unknown) => e instanceof ApiError && (e.code === "network" || e.code === "timeout" || e.status === 0);
+const serverErr = (e: unknown) => e instanceof ApiError && e.status >= 500;
 addEventListener("beforeunload", (e) => { if (RQ.size || M.inflight) { e.preventDefault(); e.returnValue = ""; } });
 
+/** 보관을 모두 비운다(로그인이 바뀔 때·작업공간을 바꿀 때). 남은 칸이 있었으면 알린다. */
+export function clearQueue(why: string): void {
+  retryStop?.(); retryStop = null;
+  if (!RQ.size) return;
+  const n = RQ.size;
+  for (const q of RQ.values()) D.drop(q.key);
+  RQ.clear(); UI.failed = false; UI.saved = "";
+  toast(`${why} 보내지 못한 모의고사 칸 ${n}개를 버렸습니다(저장되지 않음).`, "bad");
+}
+token.onChange(() => clearQueue("로그인이 바뀌어"));
+
 async function sendCell(app: App, q: Q): Promise<"ok" | "offline" | "fail"> {
+  if (q.tok !== token.get() || q.ws !== currentWs()) { clearQueue("로그인·작업공간이 바뀌어"); return "fail"; } // 앞 사람 값이 뒷사람 이름으로 가지 않게
   try {
-    const r = await saving(app, () => api<{ value: number | null; revs: Record<Subj, number> }>("mockCell", { id: M.id, attempt_id: q.aid, item_id: q.iid, value: q.raw, from: q.before }));
-    setVal(q.aid, q.iid, r.value); if (M.sheet) myRevs(M.sheet, r.revs);
+    const r = await saving(app, () => api<{ value: number | null; revs: Record<Subj, number> }>("mockCell", { ws: q.ws, id: q.exam, attempt_id: q.aid, item_id: q.iid, value: q.raw, from: q.before }));
+    if (M.id === q.exam) { setVal(q.aid, q.iid, r.value); if (M.sheet) myRevs(M.sheet, r.revs); }
     D.saved(q.key, q.raw); RQ.delete(q.key); touch(q.aid);
     return "ok";
   } catch (e) {
-    if (offline(e)) { RQ.set(q.key, q); return "offline"; }
-    RQ.delete(q.key); D.drop(q.key); touch(q.aid); toast(errMsg(e), "bad");
-    if (e instanceof ApiError && e.code === "cell_conflict") await loadSheet(app, M.id, true);
+    if (netDown(e) || (serverErr(e) && ++q.fails < MAX_5XX)) { RQ.set(q.key, q); return "offline"; }
+    RQ.delete(q.key); D.drop(q.key); touch(q.aid);
+    toast(serverErr(e) ? `서버 오류로 ${MAX_5XX}번 실패해 저장하지 못했습니다: ${q.label} ${q.raw || "빈칸"} — ${errMsg(e)}` : errMsg(e), "bad");
+    if (e instanceof ApiError && e.code === "cell_conflict" && M.id === q.exam) await loadSheet(app, M.id, true);
     return "fail";
   }
 }
@@ -93,13 +111,13 @@ async function saveCell(app: App, aid: number, subj: Subj, idx: number, el: HTML
   const c = checkScore(raw, it.max);
   if (!c.ok) { D.drop(key); toast(`${labelOf(t)} ${SUBJ_KO[subj]} ${it.no}번: ${c.err}이라 저장하지 않았습니다.`, "bad"); app.redraw(); return; }
   if (c.v === before && !RQ.has(key)) { D.drop(key); app.redraw(); return; }
-  const q: Q = { key, aid: t.id, iid: it.id!, label: labelOf(t), raw, before: RQ.get(key)?.before ?? before };
+  const q: Q = { key, aid: t.id, iid: it.id!, label: `${labelOf(t)} ${SUBJ_KO[subj]} ${it.no}번`, raw, before: RQ.get(key)?.before ?? before, tok: token.get(), ws: currentWs(), exam: M.id, fails: 0 };
   if (!RQ.has(key)) D.sending(key); // 보관 중인 칸을 다시 고치면 보관 글만 바꿔 보낸다(보관은 저장 끝까지 유지)
   UI.pend++; app.redraw();
   try {
     const r = await sendCell(app, q);
     if (r === "ok") { UI.saved = `✓ 자동 저장됨 ${hm()}`; UI.failed = false; }
-    if (r === "offline") { toast("서버에 연결하지 못했습니다. 쓴 값은 보관했다가 연결되면 다시 보냅니다.", "bad"); armRetry(app); }
+    if (r === "offline") { toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 보관했다가 다시 보냅니다.", "bad"); armRetry(app); }
   } finally { UI.pend--; status(); app.redraw(); }
 }
 
@@ -159,7 +177,7 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
   const ia = (sb: Subj, i: number) => (sb === "math" ? k.itemAvg.m : k.itemAvg.s)[i];
   const noItems = !s.items.math.length && !s.items.sci.length;
   // 칸 너비를 정해 두면(table-layout: fixed) 평균·합계 글자가 바뀌어도 브라우저가 수만 칸 표 전체의 너비를 다시 재지 않는다(150명 × 200문항에서 저장마다 멈추던 원인)
-  const colW = [40, 110, 72, 64, ...cols.map(() => 52), ...areaCols.map(() => 66), ...(subs.length === 2 ? [66] : []), ...(ed ? [48] : [])];
+  const colW = [40, 110, 84, 64, ...cols.map(() => 52), ...areaCols.map(() => 66), ...(subs.length === 2 ? [66] : []), ...(ed ? [48] : [])];
   return html`<div class="content">
     <div class="pickbar">
       <div class="seg" role="tablist" aria-label="보기">${(["math", "sci", "all"] as V[]).map((v) => html`<button role="tab" class=${UI.view === v ? "on" : ""} @click=${() => { setView(v); app.redraw(); }}>${v === "all" ? "전체" : `${SUBJ_KO[v]}만`}</button>`)}</div>
@@ -186,8 +204,8 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
         const sig = [t.id, r, s.exam.ver, subs.join(), ed, adm, t.grade, t.ver, t.center, labelOf(t), t.m.join(), t.s.join(), TOUCH.get(t.id) ?? 0].join("|");
         return guard([sig], () => html`<tr class=${t.keep || t.center_kind === "past" ? "past" : ""}>
           <td class="fx c" style="left:0">${r + 1}</td>
-          <td class="fx" style="left:36px"><b>${labelOf(t)}</b>${t.keep ? html` <span class="chip" title="다른 센터의 과거 응시자 — 명부 학생이 아니고 어떤 구분에도 들어가지 않습니다">보존용</span>` : nothing}</td>
-          <td>${t.center || "-"}</td>
+          <td class="fx" style="left:36px" title=${labelOf(t)}><b>${labelOf(t)}</b>${t.keep ? html` <span class="chip" title="다른 센터의 과거 응시자 — 명부 학생이 아니고 어떤 구분에도 들어가지 않습니다">보존용</span>` : nothing}</td>
+          <td title=${t.center}>${t.center || "-"}</td>
           <td class="inp sel3"><select aria-label=${`${labelOf(t)} 학년`} ?disabled=${!can2} @change=${(e: Event) => grade(app, t.id, (e.target as HTMLSelectElement).value)}>
             <option value="" ?selected=${!t.grade}>-</option>${GRADES.map((g) => html`<option ?selected=${t.grade === g}>${g}</option>`)}</select></td>
           ${cols.map(([sb, i], c) => {

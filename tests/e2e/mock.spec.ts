@@ -229,6 +229,60 @@ test("검수 F: 연결이 끊겨도 쓴 값을 버리지 않고 보관했다가 
   await shot(page, "56_모의_연결끊김뒤_다시보냄_붙여넣기충돌");
 });
 
+test("확인 검수 1·2: 보관 칸은 다른 시험으로 옮겨도 마저 보내고, 로그아웃·다른 분 로그인 때는 보내지 않고 비우며, 서버 오류는 3번 뒤 멈춤 · 잘린 글자는 툴팁", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  await prepare(page);
+  let mode: "" | "down" | "500" = "";
+  await page.route((u) => u.href.endsWith("/api"), async (route) => {
+    if (!isAction("mockCell")(route.request())) return route.fallback();
+    if (mode === "down") return route.abort("failed");
+    if (mode === "500") return route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "서버 오류가 발생했습니다.", code: "server" }) });
+    return route.fallback();
+  });
+  await page.goto("/");
+  await loginAs(page, "mk-ed@test.kr", "입력선생");
+  await page.goto(`/#/weiz/scores/${S.exam}/input`);
+  await page.getByRole("tab", { name: "전체", exact: true }).click();
+  // 2: 칸 너비를 고정해 잘릴 수 있는 이름·센터 칸에 전체 글자 툴팁
+  await expect(page.locator("table.mk tbody td[title='청라']").first()).toBeVisible();
+  await expect(page.locator("table.mk tbody td[title='모의마']")).toHaveCount(1);
+  const val = async (n: string, sb: "m" | "s", i: number, id = S.exam) => (await call(request, S.owner, "mockGet", { id })).takers.find((x: J) => x.name === n)[sb][i];
+  // ① 서버 오류(500)는 3번까지만 다시 보내고 멈춰 알림
+  mode = "500";
+  await page.getByLabel("모의다 과학 1번").fill("3");
+  await page.getByLabel("모의다 과학 1번").blur();
+  await expect(page.locator(".mk-st")).toContainText("저장 실패 1칸");
+  await expect(page.locator("#toasts")).toContainText("서버 오류로 3번 실패해 저장하지 못했습니다", { timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "다시 시도" })).toHaveCount(0);
+  expect(await val("모의다", "s", 0)).toBe(null);
+  // ② 연결이 끊긴 채 다른 시험으로 옮겨도 보관한 시험 번호로 마저 보냄
+  mode = "down";
+  await page.getByLabel("모의다 과학 2번").fill("4");
+  await page.getByLabel("모의다 과학 2번").blur();
+  await expect(page.locator(".mk-st")).toContainText("저장 실패 1칸");
+  const other = (await call(request, S.owner, "mockCreate", { school_year: 2028, round: 9, title: "옮겨 갈 시험" })).id;
+  await page.goto(`/#/weiz/scores/${other}/input`);
+  await expect(page.locator(".main")).toContainText("옮겨 갈 시험");
+  mode = "";
+  await expect.poll(() => val("모의다", "s", 1), { timeout: 15_000 }).toBe(4);
+  // ③ 연결이 끊긴 채 로그아웃 → 다른 분(원장) 로그인: 앞 사람 칸은 보내지 않고 비움
+  await page.goto(`/#/weiz/scores/${S.exam}/input`);
+  await page.getByRole("tab", { name: "전체", exact: true }).click();
+  mode = "down";
+  await page.getByLabel("모의다 과학 2번").fill("6");
+  await page.getByLabel("모의다 과학 2번").blur();
+  await expect(page.locator(".mk-st")).toContainText("저장 실패 1칸");
+  await page.getByRole("button", { name: "내 계정" }).click();
+  await page.getByRole("button", { name: "로그아웃" }).click();
+  await expect(page.locator("#toasts")).toContainText("로그인이 바뀌어 보내지 못한 모의고사 칸 1개를 버렸습니다");
+  mode = "";
+  await loginAs(page, "owner@test.kr", "원장");
+  await page.waitForTimeout(7000); // 5초 다시 보내기가 돌았을 시간
+  expect(await val("모의다", "s", 1)).toBe(4); // 앞 사람 값(6)이 원장 이름으로 저장되지 않음
+  const lg = (await call(request, S.owner, "mockLog", { id: S.exam })).rows as J[];
+  expect(lg.some((r) => r.who === "모의다" && r.subject === "과학" && r.no === "2" && r.after === 6)).toBe(false);
+});
+
 test("종합성적·순위별 정리: 계산 파일 결과, 백분위 설명, 과거 자료용 센터는 켤 때만", async ({ page }) => {
   // 보존용 기록(다른 센터 과거 응시자) 하나: 석차 계산에는 들어가고 화면에는 켤 때만
   sql(`insert into org.centers (workspace_id, name, kind) values ('weiz', '대치', 'past');
