@@ -136,11 +136,18 @@ export function avgBar(ex: MockExam, k: Calc, i: number, st: AvgState, onPick: (
       <span class="avgmsg">${(st.mode === "default" ? `기본값: 이 학생${k.rows[i]?.grade ? `(${k.rows[i].grade})` : "(학년 없음)"}은 ` : "직접 선택: ") + avgMsg(L)}</span><span class="hint">※ 응시 ${GRADE_MIN}명 미만인 학년은 평균에서 제외합니다(${GRADE_MIN}명부터 가능).</span></div>`;
 }
 
-/** 한 쪽이 A4 를 넘치면 그래프 높이부터 줄이고(g1·g2) 그래도 넘치면 표를 촘촘하게(f1~f3) — 원본 fitRp(L1573) */
+/** 한 쪽이 A4 를 넘치면 그래프 높이부터 줄이고(g1·g2) 그래도 넘치면 표를 촘촘하게(f1~f3) — 원본 fitRp(L1573).
+ *  그래도 넘치면(문항이 아주 많은 2쪽, 원본은 아래가 잘림) 꼬리말을 뺀 내용을 쪽에 맞을 때까지 비율로 줄인다(fz, 검수 L-4 — 일부러 다름 51번 16-4) */
 export function fitPages(root: ParentNode): void {
   root.querySelectorAll<HTMLElement>(".mrp").forEach((rp) => {
-    rp.classList.remove("g1", "g2", "f1", "f2", "f3");
+    rp.classList.remove("g1", "g2", "f1", "f2", "f3", "fz");
+    const kids = [...rp.children].filter((x): x is HTMLElement => x instanceof HTMLElement && !x.classList.contains("foot"));
+    kids.forEach((x) => x.style.removeProperty("zoom"));
+    const over = () => rp.scrollHeight > rp.clientHeight + 1;
     const steps = rp.querySelector(".chartbox") ? ["g1", "g2", "f1", "f2", "f3"] : ["f1", "f2", "f3"];
-    for (const c of steps) { if (rp.scrollHeight <= rp.clientHeight + 1) break; rp.classList.add(c); }
+    for (const c of steps) { if (!over()) break; rp.classList.add(c); }
+    if (!over()) return;
+    rp.classList.add("fz");
+    for (let z = 0.95; z > 0.2 && over(); z -= 0.05) kids.forEach((x) => x.style.setProperty("zoom", z.toFixed(2)));
   });
 }

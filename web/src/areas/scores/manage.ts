@@ -16,7 +16,7 @@ import "./report.css";
 
 interface Check {
   ok: boolean; exists?: boolean; exam_id?: number | null; ver?: number; revs?: { math: number; sci: number }; rows?: number; reg?: number; keep?: number;
-  new_takers?: number; untouched?: number; cells?: number; changes?: number; errors: string[]; notes: string[]; max_cells: number;
+  new_takers?: number; untouched?: number; blank_kept?: number; cells?: number; changes?: number; errors: string[]; notes: string[]; max_cells: number;
   centers?: { text: string; name: string; kind: string; n: number }[];
 }
 interface Pend { file: string; p?: ToolExam; err?: string; subj: "both" | "math" | "sci"; center: string; check?: Check; checking?: boolean; done?: string }
@@ -40,7 +40,7 @@ async function addFiles(app: App, files: FileList): Promise<void> {
   for (const f of [...files]) {
     let x: Pend;
     try {
-      const p = parseTool(await readXlsx(new Uint8Array(await f.arrayBuffer())), f.name);
+      const p = parseTool(await readXlsx(new Uint8Array(await f.arrayBuffer()), (n) => n.includes("성적입력") || n.includes("성적표 출력")), f.name);
       x = { file: f.name, p, subj: "both", center: "" };
       P.list = P.list.filter((y) => !(y.p && y.p.year === p.year && y.p.round === p.round)); // 같은 학년도·차수는 나중 파일로(원본과 같음)
     } catch (e) { x = { file: f.name, err: errMsg(e), subj: "both", center: "" }; }
@@ -104,7 +104,7 @@ function statusOf(x: Pend): TemplateResult {
   const c = x.check;
   if (x.checking || !c) return html`<span class="note">확인 중…</span>`;
   return html`${c.exists === undefined ? nothing : c.exists ? html`<span class="chip warn">덮어쓰기</span>` : html`<span class="chip ok">새로 추가</span>`}
-    ${c.cells != null ? html`<div class="ok2">넣을 칸 ${c.cells.toLocaleString()} / ${c.max_cells.toLocaleString()} · 바뀌는 칸 ${c.changes} · 명부 학생 ${c.reg}명${c.keep ? ` · 보존용 기록 ${c.keep}줄` : ""}${c.new_takers ? ` · 새 응시 줄 ${c.new_takers}` : ""}</div>` : nothing}
+    ${c.cells != null ? html`<div class="ok2">넣을 칸 ${c.cells.toLocaleString()} / ${c.max_cells.toLocaleString()} · 바뀌는 칸 ${c.changes} · 명부 학생 ${c.reg}명${c.keep ? ` · 보존용 기록 ${c.keep}줄` : ""}${c.new_takers ? ` · 새 응시 줄 ${c.new_takers}` : ""}${c.blank_kept ? ` · 빈칸이라 기존 점수 그대로 ${c.blank_kept}칸` : ""}</div>` : nothing}
     ${c.notes.map((n) => html`<div class="ok2">${n}</div>`)}
     ${c.errors.map((n) => html`<div class="err">✕ ${n}</div>`)}`;
 }

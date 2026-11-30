@@ -175,3 +175,42 @@ test("엑셀 읽기: 압축(deflate)·공유 글자·서식 글자·참거짓·�
   expect(sh).toEqual([{ name: "[2차] 성적입력", rows: [["수학", "", 2.5, "", "", "", ""], ["", "", "", "", "", "", ""], ["", "홍길동", "", true, "식 결과", "A&B <1>", "인라인"]] }]);
   await expect(readXlsx(new Uint8Array([1, 2, 3]))).rejects.toThrow("엑셀(.xlsx) 파일이 아닙니다");
 });
+
+test("엑셀 읽기 한도(검수 L-2): 큰 파일·크게 풀리는 파일·큰 줄 번호·많은 칸은 읽지 않고 알림, 고른 탭만 품", async () => {
+  const enc = new TextEncoder();
+  const deflate = async (b: Uint8Array) => new Uint8Array(await new Response(new Blob([b as BlobPart]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer());
+  const zipOf = async (files: [string, Uint8Array][]) => {
+    const parts: Uint8Array[] = [], central: number[] = [];
+    const u16 = (v: number) => [v & 255, (v >> 8) & 255], u32 = (v: number) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+    let off = 0;
+    for (const [name, raw] of files) {
+      const data = await deflate(raw), nb = enc.encode(name);
+      const head = new Uint8Array([...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(8), ...u16(0), ...u16(0), ...u32(0), ...u32(data.length), ...u32(raw.length), ...u16(nb.length), ...u16(0), ...nb]);
+      parts.push(head, data);
+      central.push(...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(8), ...u16(0), ...u16(0), ...u32(0), ...u32(data.length), ...u32(raw.length), ...u16(nb.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off), ...nb);
+      off += head.length + data.length;
+    }
+    const tail = new Uint8Array([...central, ...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(central.length), ...u32(off), ...u16(0)]);
+    const out = new Uint8Array(off + tail.length); let p = 0;
+    for (const x of [...parts, tail]) { out.set(x, p); p += x.length; }
+    return out;
+  };
+  const book = (sheets: string[]) => [
+    ["xl/workbook.xml", enc.encode(`<workbook xmlns:r="r"><sheets>${sheets.map((n, i) => `<sheet name="${n}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`)],
+    ["xl/_rels/workbook.xml.rels", enc.encode(`<Relationships>${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}</Relationships>`)],
+  ] as [string, Uint8Array][];
+  const sheet = (rows: string) => enc.encode(`<worksheet><sheetData>${rows}</sheetData></worksheet>`);
+  // 줄 번호 1,048,576(엑셀 마지막 줄) 칸 하나 → 호출 한도 오류 없이 '줄 넘음' 알림
+  await expect(readXlsx(await zipOf([...book(["[1차] 성적입력"]), ["xl/worksheets/sheet1.xml", sheet(`<row r="1048576"><c r="A1048576"><v>1</v></c></row>`)]]))).rejects.toThrow("줄 10,000줄 넘음");
+  await expect(readXlsx(await zipOf([...book(["s"]), ["xl/worksheets/sheet1.xml", sheet(`<row r="1"><c r="ZZZ1"><v>1</v></c></row>`)]]))).rejects.toThrow("칸 1,000칸 넘음");
+  await expect(readXlsx(await zipOf([...book(["s"]), ["xl/worksheets/sheet1.xml", sheet(Array.from({ length: 2100 }, (_, i) => `<row r="${i + 1}"><c r="ALL${i + 1}"><v>1</v></c></row>`).join(""))]]))).rejects.toThrow("2,000,000칸 넘음");
+  // 작게 압축됐지만 60MB 로 풀리는 공유 글자 → 풀다가 멈추고 알림
+  const bomb = await zipOf([...book(["s"]), ["xl/sharedStrings.xml", new Uint8Array(60 * 1024 * 1024).fill(32)], ["xl/worksheets/sheet1.xml", sheet("")]]);
+  expect(bomb.length).toBeLessThan(200_000);
+  await expect(readXlsx(bomb)).rejects.toThrow("풀린 크기 50MB 넘음");
+  await expect(readXlsx(new Uint8Array(21 * 1024 * 1024))).rejects.toThrow("파일 20MB 넘음");
+  // 고른 탭만 푼다: 다른 탭이 한도를 넘어도 '성적입력' 탭만 고르면 읽힘
+  const two = await zipOf([...book(["[1차] 성적입력", "큰 탭"]), ["xl/worksheets/sheet1.xml", sheet(`<row r="1"><c r="A1"><v>7</v></c></row>`)], ["xl/worksheets/sheet2.xml", sheet(`<row r="99999"><c r="A99999"><v>1</v></c></row>`)]]);
+  expect(await readXlsx(two, (n) => n.includes("성적입력"))).toEqual([{ name: "[1차] 성적입력", rows: [[7]] }]);
+  await expect(readXlsx(two)).rejects.toThrow("큰 탭 탭 줄");
+});

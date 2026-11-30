@@ -42,7 +42,7 @@ const origExam = (g: J) => ({ year: g.exam.school_year, round: g.exam.round,
   config: { title: g.exam.title, math: { areas: g.exam.areas.math, items: g.items.math }, sci: { areas: g.exam.areas.sci, items: g.items.sci }, conv: g.exam.conv, cutoffs: g.cutoffs.map((c: J) => ({ name: c.name, math: c.math, sci: c.sci })) },
   students: g.takers.map((t: J) => ({ name: labelOf(t), center: t.center, grade: t.grade, m: t.m, s: t.s })) });
 /** 화면 HTML → 비교 조각(성적표 쪽 맞춤 class g1·g2·f1~f3 은 화면 크기에 따라 붙으므로 뺀다) */
-const domTokens = (h: string) => tokens(h).map((t) => (t.startsWith("<div.mrp") ? t.replace(/\.(g1|g2|f1|f2|f3)\b/g, "") : t));
+const domTokens = (h: string) => tokens(h).map((t) => (t.startsWith("<div.mrp") ? t.replace(/\.(g1|g2|f1|f2|f3|fz)\b/g, "") : t));
 const NAMES = Array.from({ length: 24 }, (_, i) => `모의${String(i).padStart(2, "0")}`);
 
 test("준비: 영역 켜기(시험에서만)·학생 24명·실전특강 반·시험 2개(점수 무작위)·과거 자료용 센터 보존용 기록", async ({ request }) => {
@@ -181,6 +181,40 @@ test("성적표: PDF로 저장(A4 2쪽) · 일괄 PDF ZIP(고른 센터 전원, 
   await page.getByLabel("학생", { exact: true }).selectOption({ label: "옛응시가 (대치)" });
   await expect(page.locator(".mrp .who .c").first()).toHaveText("대치 센터");
   await page.getByText("과거 자료용 센터 보기").click();
+});
+
+test("검수 L-4: 문항이 아주 많아(과목당 80) 2쪽이 넘쳐도 잘리지 않음(f3 뒤 내용 줄이기 fz) · 글자·표는 원본과 같음 + 캡처", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const id = (await call(request, S.owner, "mockCreate", { school_year: 2028, round: 5, title: "문항 많은 시험" })).id;
+  let g = await call(request, S.owner, "mockGet", { id });
+  const it = (area: string) => Array.from({ length: 80 }, (_, i) => ({ id: null, no: String(i + 1), area, max: 2 }));
+  g = await call(request, S.owner, "mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: 2028, round: 5, title: g.exam.title, date: "", conv: g.exam.conv, memo: "",
+    areas: g.exam.areas, in_mock_total: true, class_session_id: null, items: { math: it("대수"), sci: it("물리") }, cutoffs: [] });
+  g = await call(request, S.owner, "mockTakerAdd", { id, student_ids: S.ids.slice(0, 12) });
+  for (const t of g.takers) await call(request, S.owner, "mockTakerSave", { id, attempt_id: t.id, ver: t.ver, grade: "중1" });
+  g = await call(request, S.owner, "mockGet", { id });
+  const cells = g.takers.flatMap((t: J, k: number) => [...g.items.math, ...g.items.sci].map((x: J, j: number) => ({ attempt_id: t.id, item_id: x.id, value: (k + j) % 3, from: null })));
+  await call(request, S.owner, "mockPaste", { id, cells });
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await page.goto(`/#/weiz/scores/${id}/report`);
+  await expect(page.locator(".mrp")).toHaveCount(2);
+  await expect(page.locator(".mrp").nth(1)).toHaveClass(/fz/);
+  const fit = await page.locator(".mrp").nth(1).evaluate((e) => [e.scrollHeight, e.clientHeight]);
+  expect(fit[0], `2쪽 내용 높이 ${fit[0]} ≤ 쪽 높이 ${fit[1]}`).toBeLessThanOrEqual(fit[1] + 1);
+  const g2 = await call(request, S.owner, "mockGet", { id });
+  const ex = origExam(g2), i = g2.takers.findIndex((t: J) => labelOf(t) === NAMES[0]);
+  O.S.avgMode = "default"; O.S.avgSel = [];
+  await page.getByLabel("학생", { exact: true }).selectOption({ label: `${NAMES[0]} (송도)` });
+  expect(domTokens(await page.locator(".mrp-wrap").innerHTML()), "문항 많은 성적표도 글자·표는 원본과 같음").toEqual(tokens(O.reportHtml(ex, O.calc(ex), i), true));
+  if (shots) await page.locator(".mrp").nth(1).screenshot({ path: `${shots}/54c_모의_성적표_2쪽_문항80.png` });
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "PDF로 저장" }).click()]);
+  const pdf = readFileSync((await dl.path())!);
+  const jpgs: number[] = [];
+  for (let p = pdf.indexOf("/Subtype /Image"); p >= 0; p = pdf.indexOf("/Subtype /Image", p + 1)) jpgs.push(pdf.indexOf("stream\n", p) + 7);
+  expect(jpgs.length).toBe(2);
+  if (shots) writeFileSync(`${shots}/56c_모의_성적표_PDF_2쪽_문항80.jpg`, pdf.subarray(jpgs[1], pdf.indexOf("\nendstream", jpgs[1])));
 });
 
 test("성적 추이: 학생 표가 원본과 같음 + 반·센터 평균 + 다른 분 입력 안내 [새로 고침] + 캡처", async ({ page, request }) => {

@@ -28,7 +28,7 @@ interface Plan {
   year: number; round: number; title: string; exists: boolean; examId: number; ver: number; revs: Record<Subj, number>;
   items: Record<Subj, ItemIn[]>; setItems: Subj[]; cutoffs: { name: string; math: Num; sci: Num }[]; subj: Subj[]; center: string;
   targets: Target[]; centers: CenterHit[]; cells: number; changes: { t: Target; s: Subj; i: number; before: Num; after: Num }[];
-  keepN: number; regN: number; newTakers: number; untouched: number; errors: string[]; notes: string[];
+  keepN: number; regN: number; newTakers: number; untouched: number; blankKept: number; errors: string[]; notes: string[];
 }
 const list = (a: string[]) => `${a.slice(0, 15).join(", ")}${a.length > 15 ? ` … (모두 ${a.length}건)` : ""}`;
 const same = (a: Num, b: Num) => (a == null || b == null ? a === b : R9(a) === R9(b));
@@ -103,6 +103,12 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
     if (ids.length === 1) targets.push({ row: r, center_id: c.id, student_id: ids[0], taker: "" });
     else (ids.length ? many : none).push(`${r.name}(${c.name})`);
   }
+  // 같은 학생·같은 보존용 기록이 두 줄(예: '한강'·'한강(김포)'처럼 센터 글자만 다름) — 실행에서 같은 칸을 두 번 쓰지 않게 미리보기에서 거른다(검수 M-1)
+  const tk = (t: Target) => t.student_id ?? `${t.center_id}|${t.taker}`;
+  const seenT = new Map<string, Target[]>();
+  for (const t of targets) seenT.set(tk(t), [...(seenT.get(tk(t)) ?? []), t]);
+  const twice = [...seenT.values()].filter((a) => a.length > 1).map((a) => `${a[0].row.name}(${a.map((t) => t.row.center).join("·")})`);
+  if (twice.length) errors.push(`같은 학생이 두 줄 넘게 있습니다(센터 표기만 다른 경우 포함): ${list(twice)}`);
   if (none.length) errors.push(`명부에 없는 학생 ${none.length}명 — 학생 탭에서 먼저 등록하세요(동명이인은 이름 뒤 번호): ${list(none)}`);
   if (many.length) errors.push(`명부에 같은 이름·센터 학생이 여럿이라 정할 수 없는 줄 ${many.length}개: ${list(many)}`);
 
@@ -140,24 +146,27 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
   const cells = sel.length * subj.reduce((a, s) => a + items[s].length, 0);
   if (cells > MAX_CELLS) errors.push(`한 번에 넣을 수 있는 칸은 ${MAX_CELLS.toLocaleString()}칸입니다(고른 범위 ${cells.toLocaleString()}칸 = 학생 ${sel.length}줄 × 문항 ${cells / sel.length}). 과목이나 센터로 나눠 넣으세요.`);
   const changes: Plan["changes"] = [];
+  let blankKept = 0; // 파일 빈칸인데 이미 점수가 있는 칸: 지우지 않고 그대로 둔다(검수 L-3, 지우기는 성적 입력 화면에서)
   for (const t of targets) {
     const k = t.student_id ?? `${t.center_id}|${t.taker}`;
     for (const s of subj) {
       t.row[s === "math" ? "m" : "s"].forEach((after, i) => {
         const b = before.get(`${k}|${s}|${i}`) ?? null;
+        if (after == null && b != null) { blankKept++; return; }
         if (!same(b, after)) changes.push({ t, s, i, before: b, after });
       });
     }
   }
+  if (blankKept) notes.push(`파일의 빈칸 ${blankKept}칸은 이미 있는 점수를 지우지 않고 그대로 둡니다(지우려면 성적 입력 화면에서).`);
   const keepN = targets.filter((t) => !t.student_id).length;
   if (keepN) notes.push(`과거 자료용 센터 줄 ${keepN}줄은 성적 보존용 기록으로 넣습니다(학생 명부·구분에는 넣지 않음).`);
   return { year, round, title, exists: !!e, examId, ver, revs, items, setItems, cutoffs, subj, center, targets, centers, cells, changes,
-    keepN, regN: targets.length - keepN, newTakers, untouched, errors, notes };
+    keepN, regN: targets.length - keepN, newTakers, untouched, blankKept, errors, notes };
 }
 
 const summary = (p: Plan) => ({
   ok: true, school_year: p.year, round: p.round, title: p.title, exists: p.exists, exam_id: p.examId || null, ver: p.ver, revs: p.revs,
-  subj: p.subj, center: p.center, rows: p.targets.length, reg: p.regN, keep: p.keepN, new_takers: p.newTakers, untouched: p.untouched,
+  subj: p.subj, center: p.center, rows: p.targets.length, reg: p.regN, keep: p.keepN, new_takers: p.newTakers, untouched: p.untouched, blank_kept: p.blankKept,
   cells: p.cells, changes: p.changes.length, centers: p.centers.map((c) => ({ text: c.text, name: c.name, kind: c.kind, n: c.n })),
   errors: p.errors, notes: p.notes, max_cells: MAX_CELLS,
 });
@@ -178,6 +187,8 @@ export default [
   defineAction({
     name: "mockImport", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, body, me, access }) => {
+      // 같은 학년도·차수를 두 창에서 동시에 가져오면 차례로 처리(뒤 요청은 앞 요청이 만든 시험을 보고 '미리보기 뒤 바뀜' 409, 검수 L-1)
+      await tx`select pg_advisory_xact_lock(hashtext(${`mock-import|${ws}|${yearOf(body.school_year)}|${roundOf(body.round)}`}))`;
       const p = await plan(tx, ws, access!, body, true);
       if (p.errors.length) fail(`아무것도 넣지 않았습니다. ${p.errors.join(" / ")}`, 400, "import_invalid");
       const exp = (body.expect ?? {}) as Record<string, unknown>;
@@ -190,7 +201,9 @@ export default [
         await dupRound(tx, ws, p.year, p.round);
         const config = { conv: { math: "1.2", sci: "2/3" }, memo: "", areas: DEF_AREAS };
         const [e] = await tx`insert into assess.assessments (workspace_id, kind, school_year, round, title, config, created_by, updated_by)
-                             values (${ws}, 'mock', ${p.year}, ${p.round}, ${p.title}, ${tx.json(config as never)}, ${me.email}, ${me.email}) returning id::int as id`;
+                             values (${ws}, 'mock', ${p.year}, ${p.round}, ${p.title}, ${tx.json(config as never)}, ${me.email}, ${me.email})
+                             on conflict do nothing returning id::int as id`;
+        if (!e) fail(`다른 분이 방금 ${p.year}학년도 ${p.round}차 시험을 만들었습니다. 아무것도 넣지 않았습니다. 미리보기를 다시 한 뒤 실행하세요.`, 409, "conflict");
         examId = e.id;
         await ensureSections(tx, examId);
         for (const [i, c] of p.cutoffs.entries()) {

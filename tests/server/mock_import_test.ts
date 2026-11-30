@@ -106,10 +106,11 @@ Deno.test({ name: "미리보기 → 실행: 새 시험(문항·커트라인), �
   eq(vw.takers.find((t: J) => t.keep).name, "", "보존용 기록 이름은 열람에게 안 보임");
 }});
 
-Deno.test({ name: "덮어쓰기: 점수만·바뀐 칸만, 파일에 없는 응시자 그대로, 미리보기 뒤 다른 분 입력 = 충돌(아무것도 안 넣음), 가져온 칸 되돌리기", ...opts, fn: async () => {
+Deno.test({ name: "덮어쓰기: 점수만·바뀐 칸만, 파일의 빈칸은 기존 점수를 지우지 않음(검수 L-3), 파일에 없는 응시자 그대로, 미리보기 뒤 다른 분 입력 = 충돌(아무것도 안 넣음), 가져온 칸 되돌리기", ...opts, fn: async () => {
   const rows = [{ name: "가온", center: "송도", m: [9, 0], s: [null] }, { name: "옛학생", center: "대치", m: [6, 1], s: [2] }];
   const c = ok200(await W(T["imp-adm"], "mockImportCheck", base(rows, { title: "다른 이름", cutoffs: [] })));
-  eq([c.exists, c.changes, c.untouched, c.new_takers, c.errors], [true, 2, 3, 0, []]);
+  eq([c.exists, c.changes, c.blank_kept, c.untouched, c.new_takers, c.errors], [true, 1, 1, 3, 0, []]);
+  ok(c.notes.some((n: string) => n.includes("빈칸 1칸은 이미 있는 점수를 지우지 않고")), JSON.stringify(c.notes));
   ok(c.notes.some((n: string) => n.includes("점수만")), JSON.stringify(c.notes));
   // 미리보기 뒤에 입력 계정이 칸 하나를 바꿈 → 실행은 충돌, 아무것도 안 넣음
   const g = ok200(await W(T["imp-ed"], "mockGet", { id: I.e }));
@@ -123,12 +124,12 @@ Deno.test({ name: "덮어쓰기: 점수만·바뀐 칸만, 파일에 없는 응�
   ok200(await W(T["imp-adm"], "mockImport", { ...base(rows, { title: "다른 이름", cutoffs: [] }), expect: expectOf(c2) }));
   const g2 = ok200(await W(T["imp-adm"], "mockGet", { id: I.e }));
   const t = (n: string) => g2.takers.find((x: J) => x.name === n);
-  eq([t("가온").m, t("가온").s, t("다솜").m, t("나래").m], [[9, 0], [null], [2, null], [3, null]], "파일 칸만 바뀌고 파일에 없는 응시자는 그대로");
+  eq([t("가온").m, t("가온").s, t("다솜").m, t("나래").m], [[9, 0], [7.5], [2, null], [3, null]], "파일 칸만 바뀌고(빈칸은 지우지 않음) 파일에 없는 응시자는 그대로");
   eq([g2.exam.title, g2.cutoffs.length], ["와이즈만 가져오기 모의고사", 2], "시험 설정은 바꾸지 않음");
-  // 가져온 칸 되돌리기(관리): 가온 과학 7.5 → 빈칸 이었던 것을 되돌림
-  const log = ok200(await W(T["imp-adm"], "mockLog", { id: I.e })).rows.find((l: J) => l.field === "import" && l.who === "가온" && l.subject === "과학");
+  // 가져온 칸 되돌리기(관리): 가온 수학 1번 10 → 9 를 되돌림
+  const log = ok200(await W(T["imp-adm"], "mockLog", { id: I.e })).rows.find((l: J) => l.field === "import" && l.who === "가온" && l.subject === "수학");
   ok200(await W(T["imp-adm"], "mockRevert", { id: I.e, log_id: log.id }));
-  eq(ok200(await W(T["imp-adm"], "mockGet", { id: I.e })).takers.find((x: J) => x.name === "가온").s, [7.5]);
+  eq(ok200(await W(T["imp-adm"], "mockGet", { id: I.e })).takers.find((x: J) => x.name === "가온").m, [10, 0]);
 }});
 
 Deno.test({ name: "전부 아니면 없음: 만점 초과(깎지 않음 Q-05)·명부에 없는 학생·같은 이름 여럿·없는 센터·담당 아닌 센터·같은 줄 두 번·문항 구성 다름", ...opts, fn: async () => {
@@ -146,8 +147,23 @@ Deno.test({ name: "전부 아니면 없음: 만점 초과(깎지 않음 Q-05)·�
   ok((await errs("imp-cadm", [{ name: "가온", center: "송도", m: [1, 1], s: [1] }])).includes("담당 센터가 아닌 '송도'"));
   ok((await errs("imp-adm", [{ name: "가온", center: "송도", m: [1, 1], s: [1] }, { name: "가온", center: "송도센터", m: [2, 1], s: [1] }])).includes("같은 이름·센터 줄"));
   ok((await errs("imp-adm", [{ name: "가온", center: "송도", m: [1], s: [1] }], { items: { math: [{ no: "1", area: "대수", max: 10 }], sci: [{ no: "1-1", area: "물리", max: 10 }] } })).includes("수학 문항 구성"));
+  // 검수 M-1: 같은 학생이 센터 표기만 다르게 두 줄('한강'·'한강(김포)') → 미리보기에서 걸러 알림, 실행도 400(500 아님)
+  ok((await errs("imp-adm", [{ name: "마루", center: "한강", m: [1, 1], s: [1] }, { name: "마루", center: "한강(김포)", m: [2, 1], s: [1] }])).includes("같은 학생이 두 줄 넘게"), "센터 표기만 다른 같은 학생");
   eq(await count(), n0, "어떤 경우도 칸·응시 줄·기록이 바뀌지 않음");
   eq((await W(T["imp-adm"], "mockImportCheck", base([{ name: "가온", center: "송도", m: [1, 1, 1], s: [1] }]))).json.errors[0].includes("문항 수(2)보다 많습니다"), true, "칸 수가 문항보다 많으면 거절");
+}});
+
+Deno.test({ name: "검수 L-1: 같은 학년도·차수 새 시험을 동시에 가져오면 한쪽만 들어가고 다른 쪽은 409(500 아님) — 5회", ...opts, fn: async () => {
+  for (let k = 0; k < 5; k++) {
+    const b = base([{ name: "가온", center: "송도", m: [1, 1], s: [1] }], { round: 10 + k });
+    const c = ok200(await W(T["imp-adm"], "mockImportCheck", b));
+    eq(c.exists, false);
+    const rs = await Promise.all([1, 2].map(() => W(T["imp-adm"], "mockImport", { ...b, expect: expectOf(c) })));
+    eq(rs.map((r) => r.status).sort(), [200, 409], JSON.stringify(rs.map((r) => r.json)));
+    ok(rs.find((r) => r.status === 409)!.json.error.includes("미리보기를 다시"));
+  }
+  const [n] = await sql`select count(*)::int as n from assess.assessments where workspace_id = 'weiz' and school_year = ${Y} and round between 10 and 14 and status = 'active'`;
+  eq(n.n, 5, "차수마다 시험 하나");
 }});
 
 Deno.test({ name: "5,000칸 한도: 넘으면 아무것도 안 넣고, 과목으로 나눠 넣으면 됨(보존용 기록 51줄 × 수학 50·과학 50문항)", ...opts, fn: async () => {
@@ -203,7 +219,7 @@ Deno.test({ name: "실전특강 연결된 시험에 가져오면 실전특강 �
 
 Deno.test({ name: "성적 추이 자료(mockTrend): 학년도 시험 전부·차수 순, 명부 학생(지금 센터·실전특강 반), 보존용 기록 이름은 열람에게 가림, 권한", ...opts, fn: async () => {
   const vw = ok200(await W(T["imp-vw"], "mockTrend", { school_year: Y }));
-  eq(vw.exams.map((x: J) => x.exam.round), [1, 2]);
+  eq(vw.exams.map((x: J) => x.exam.round), [1, 2, 10, 11, 12, 13, 14]);
   ok(vw.exams[1].takers.every((t: J) => t.keep && t.name === "" && t.taker_name === ""), "열람: 보존용 이름 없음(점수는 석차 계산용으로 옴)");
   const st = (id: string) => vw.students.find((s: J) => s.id === id);
   eq([st(S.가온).center, st(S.가온).classes, st(S.마루).center, st(S.마루).classes], ["송도", [I.cls], "한강(김포)", []]);
