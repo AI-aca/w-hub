@@ -5,6 +5,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { cellOf, courseOf, termOf } from "../../lib/scope.ts";
 import { fail, str } from "../../lib/util.ts";
+import { linkLabel, linkOf } from "../../lib/mock_link.ts";
 
 const FIELDS = ["att", "book", "beh", "nt", "hw", "act", "test", "mock"] as const;
 type Field = typeof FIELDS[number];
@@ -51,7 +52,21 @@ async function maxOf(tx: Tx, sessionId: number, subjectId: number | null, course
   return r?.mx ?? null;
 }
 
+/** 이 회차가 모의고사 시험에 연결돼 있으면 그 시험(연결된 회차의 모의 점수·만점은 모의고사에서 읽기 전용, Q-01) */
+async function linkedExam(tx: Tx, sessionId: number) {
+  const [a] = await tx`select a.school_year, a.round, a.title from assess.assessments a where a.class_session_id = ${sessionId} and a.status = 'active' and a.kind = 'mock'`;
+  return a ? linkLabel(a as unknown as { school_year: number; round: number; title: string }) : null;
+}
+const LINKED = "모의고사 시험에 연결된 회차입니다. 모의 점수·만점은 성적 › 모의고사에서 입력합니다.";
+
 async function mockMaxRows(tx: Tx, termId: number) {
+  const link = await linkOf(tx, termId);
+  return (await mockMaxBase(tx, termId)).map((r) => {
+    const x = link.sessions.get(r.session_id as number);
+    return x ? { ...r, max_score: link.max.get(`${r.session_id}:${r.subject_id}`) ?? null, linked: linkLabel(x) } : { ...r, linked: null };
+  });
+}
+async function mockMaxBase(tx: Tx, termId: number) {
   return await tx`select s.id::int as session_id, s.on_date::text as on_date, s.start_t, s.week_label, b.id::int as subject_id, b.name as subject,
                          b.category, (select m.max_score::float from class.mock_max m where m.session_id = s.id and m.subject_id = b.id) as max_score,
                          (select (x.mock_default ->> b.id::text)::float from class.rules x where x.course_id = b.course_id) as default_max
@@ -70,12 +85,27 @@ async function sheet(tx: Tx, c: { session_id: number; class_id: number; course_i
   const records = await tx`select student_id, att, book, beh, nt, hw, act, test::float as test, mock::float as mock, ver, updated_by
                            from class.records where session_id = ${c.session_id} and class_id = ${c.class_id}`;
   info.mock_max = info.mock ? await maxOf(tx, c.session_id, info.subject_id, c.course_id) : null;
+  info.linked = info.mock ? await linkedExam(tx, c.session_id) : null;
+  if (info.linked) { // 연결된 회차: 모의 원점수·만점은 모의고사에서(읽기 전용)
+    const [t] = await tx`select term_id::int as term_id from class.sessions where id = ${c.session_id}`;
+    const link = await linkOf(tx, t.term_id);
+    info.mock_max = link.max.get(`${c.session_id}:${info.subject_id}`) ?? null;
+    const byStu = new Map(link.cells.filter((x) => x.session_id === c.session_id && x.class_id === c.class_id).map((x) => [x.student_id, x.mock]));
+    for (const r of records) r.mock = byStu.get(String(r.student_id)) ?? null;
+    for (const s of students) {
+      const v = byStu.get(String(s.student_id));
+      if (v != null && !records.some((r) => String(r.student_id) === String(s.student_id))) {
+        records.push({ student_id: s.student_id, att: null, book: null, beh: null, nt: null, hw: null, act: null, test: null, mock: v, ver: 0, updated_by: "" });
+      }
+    }
+  }
   return { ok: true, info, students, records };
 }
 
 /** 칸 값 하나를 검사해서 넣는다(입력표·붙여넣기 공용). 모의 원점수는 모의 회차에서만, 만점을 넘지 못함. */
-async function putRecord(tx: Tx, c: { session_id: number; class_id: number; course_id: number }, sid: string, f: Field, raw: unknown, by: string, mx: { mock: boolean; max: number | null }) {
+async function putRecord(tx: Tx, c: { session_id: number; class_id: number; course_id: number }, sid: string, f: Field, raw: unknown, by: string, mx: { mock: boolean; max: number | null; linked: string | null }) {
   const v = clean(f, raw);
+  if (f === "mock" && mx.linked) fail(LINKED);
   if (f === "mock" && v != null) {
     if (!mx.mock) fail("모의고사 회차가 아닙니다.");
     if (mx.max != null && Number(v) > mx.max) fail(`만점(${mx.max})을 넘을 수 없습니다.`);
@@ -91,7 +121,7 @@ async function putRecord(tx: Tx, c: { session_id: number; class_id: number; cour
 async function mockInfo(tx: Tx, c: { session_id: number; class_id: number; course_id: number }) {
   const [m] = await tx`select s.mock, sc.subject_id::int as subject_id from class.sessions s join class.session_cells sc on sc.session_id = s.id
                        where s.id = ${c.session_id} and sc.class_id = ${c.class_id}`;
-  return { mock: m.mock as boolean, max: m.mock ? await maxOf(tx, c.session_id, m.subject_id, c.course_id) : null };
+  return { mock: m.mock as boolean, max: m.mock ? await maxOf(tx, c.session_id, m.subject_id, c.course_id) : null, linked: m.mock ? await linkedExam(tx, c.session_id) : null };
 }
 
 export default [
@@ -150,6 +180,7 @@ export default [
       const [ok] = await tx`select 1 from class.sessions s join class.session_cells c on c.session_id = s.id
                             where s.id = ${sid} and s.term_id = ${t.id} and s.mock and c.subject_id = ${sub} limit 1`;
       if (!ok) fail("이 학기의 모의고사 회차·과목이 아닙니다.");
+      if (await linkedExam(tx, sid)) fail(LINKED);
       const mx = body.max_score == null || body.max_score === "" ? null : Number(body.max_score);
       if (mx == null) await tx`delete from class.mock_max where session_id = ${sid} and subject_id = ${sub}`;
       else {

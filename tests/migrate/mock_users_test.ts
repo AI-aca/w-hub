@@ -5,7 +5,7 @@ import { extract, load } from "../../tools/migrate/run.ts";
 import { parseExtract, targetScript } from "../../tools/migrate/lib.ts";
 import job from "../../tools/migrate/jobs/mock_users.ts";
 
-const URL = "postgres://postgres@localhost:5433/postgres";
+const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 const sql = postgres(URL, { prepare: false, max: 1, onnotice: () => {} });
 
 async function setup() {

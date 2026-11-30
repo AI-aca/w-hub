@@ -1,0 +1,149 @@
+// 모의고사 계산 — 서버와 화면이 같이 쓰는 한 파일(화면은 web/src/shared/core/mock_calc.ts 가 이 파일을 다시 내보낸다).
+// 원본 wmock index.html L401~L470(calc·cutPct·표시)·L1553~L1570(avgList)·L1318~L1320(학년 석차)을 연산 순서까지 그대로 옮겼다.
+// 원본과 차이 0 은 tests/server/mock_calc_test.ts 가 원본 함수(tests/server/wmock/calc_original.js)와 무작위 자료로 확인한다.
+// 이 파일은 아무것도 가져오지 않는다(Deno·브라우저 어디서나 그대로 돌아가게). 숫자 하나 바꾸면 대조 시험이 깨진다.
+
+export type Num = number | null;
+export interface MockItem { no: string; area: string; max: number }
+export interface MockSubj { areas: string[]; items: MockItem[] }
+export interface MockCut { name: string; math: Num; sci: Num }
+export interface MockConfig { math: MockSubj; sci: MockSubj; conv?: { math?: string; sci?: string }; cutoffs?: MockCut[] }
+/** 응시 줄 하나. m·s = 문항 순서대로의 점수(빈칸 null). name 이 빈 줄은 계산에서 빠진다(원본과 같음). */
+export interface MockStu { name: string; center: string; grade: string; m: Num[]; s: Num[] }
+export interface MockExam { config: MockConfig; students: MockStu[] }
+
+export const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+export const GRADES = ["초6", "중1", "중2", "중3"]; // 학년 (빈칸 = 미입력)
+/** 성적표 학년 평균은 응시 10명 이상인 학년만(C-15) */
+export const GRADE_MIN = 10;
+
+/** 환산 비율 읽기(C-05): '1.2' 같은 소수, '2/3' 같은 분수. 잘못된 글자면 0 */
+export function parseRatio(s: unknown): number {
+  const t = String(s ?? "").trim();
+  const m = t.match(/^(-?\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/);
+  if (m) return Number(m[1]) / Number(m[2]);
+  const n = Number(t); return Number.isFinite(n) ? n : 0;
+}
+export const R9 = (x: number): number => Math.round(x * 1e9) / 1e9;
+/** RANK.EQ(내림차순), 숫자만(C-07). 숫자가 아니면 null */
+export function rankOf(vals: unknown[]): Num[] {
+  const nums = vals.filter(isNum).map(R9);
+  return vals.map((v) => (isNum(v) ? 1 + nums.filter((x) => x > R9(v)).length : null));
+}
+export const avg = (a: unknown[]): Num => { const n = a.filter(isNum); return n.length ? n.reduce((x, y) => x + y, 0) / n.length : null; };
+export function sumOrDash(arr: unknown[]): Num { const n = arr.filter(isNum); return n.length ? n.reduce((x, y) => x + y, 0) : null; }
+
+export interface Row { name: string; center: string; grade: string; m: Num[]; s: Num[]; mt: Num; st: Num; tot: Num; conv: Num; cm: Num; cs: Num }
+export interface Col { v: Num[]; rk: Num[]; n: number; pct: Num[]; avg: Num }
+export interface Avgs { m: Num[]; s: Num[]; mt: Num; st: Num; tot: Num; cm: Num; cs: Num; ct: Num }
+export interface Max { m: number[]; s: number[]; mt: number; st: number; tot: number; cm: number; cs: number; ct: number }
+export interface Band { lo: number; hi: number; m: Num; s: Num }
+export interface CutRes { name: string; math: Num; sci: Num; tot: Num; pm: Num; ps: Num; pt: Num }
+export interface Calc {
+  rows: Row[]; cols: Record<string, Col>; A: Avgs; max: Max; bands: Band[]; cuts: CutRes[]; km: number; ks: number;
+  mA: string[]; sA: string[]; N: number; itemAvg: { m: Num[]; s: Num[] }; stu: MockStu[];
+}
+
+/** 종합 계산(C-01~C-12, C-14). 원본 calc 와 같은 결과(차이 0). */
+export function calc(ex: MockExam): Calc {
+  const c = ex.config, st = ex.students.filter((s) => s.name);
+  const km = parseRatio(c.conv?.math ?? "1.2"), ks = parseRatio(c.conv?.sci ?? "2/3");
+  const mA = c.math.areas, sA = c.sci.areas;
+  const areaIdx = (items: MockItem[], area: string) => items.map((it, i) => (it.area === area ? i : -1)).filter((i) => i >= 0);
+  const mIdx = mA.map((a) => areaIdx(c.math.items, a)), sIdx = sA.map((a) => areaIdx(c.sci.items, a));
+  const areaScore = (vals: Num[], idx: number[]): Num => { const v = idx.map((i) => vals[i]).filter(isNum); return v.length ? v.reduce((x, y) => x + y, 0) : null; };
+  const mm = mIdx.map((ix) => ix.reduce((x, i) => x + (Number(c.math.items[i].max) || 0), 0));
+  const ms = sIdx.map((ix) => ix.reduce((x, i) => x + (Number(c.sci.items[i].max) || 0), 0));
+  const mt0 = mm.reduce((x, y) => x + y, 0), st0 = ms.reduce((x, y) => x + y, 0);
+  const max: Max = { m: mm, s: ms, mt: mt0, st: st0, tot: mt0 + st0, cm: mt0 * km, cs: st0 * ks, ct: 0 };
+  max.ct = max.cm + max.cs;
+  const rows: Row[] = st.map((s) => {
+    const m = mIdx.map((ix) => areaScore(s.m, ix)), sc = sIdx.map((ix) => areaScore(s.s, ix));
+    const mt = sumOrDash(m), stt = sumOrDash(sc), tot = sumOrDash([mt, stt]);
+    const conv = tot === null ? null : (isNum(mt) ? mt * km : 0) + (isNum(stt) ? stt * ks : 0);
+    return { name: s.name, center: s.center, grade: s.grade || "", m, s: sc, mt, st: stt, tot, conv, cm: isNum(mt) ? mt * km : null, cs: isNum(stt) ? stt * ks : null };
+  });
+  // 순위·백분위 (백분위 = 석차 / 응시자 수)
+  const cols: Record<string, Col> = {};
+  const addCol = (key: string, get: (r: Row) => Num) => {
+    const v = rows.map(get), rk = rankOf(v), n = v.filter(isNum).length;
+    cols[key] = { v, rk, n, pct: rk.map((r) => (r == null ? null : r / n)), avg: avg(v) };
+  };
+  mA.forEach((_, i) => addCol("m" + i, (r) => r.m[i]));
+  sA.forEach((_, i) => addCol("s" + i, (r) => r.s[i]));
+  addCol("mt", (r) => r.mt); addCol("st", (r) => r.st); addCol("tot", (r) => r.tot); addCol("conv", (r) => r.conv);
+  // 평균 (과목 평균 = 영역 평균의 합, C-10)
+  const Am = mA.map((_, i) => cols["m" + i].avg), As = sA.map((_, i) => cols["s" + i].avg);
+  const amt = sumOrDash(Am), ast = sumOrDash(As), atot = sumOrDash([amt, ast]);
+  const A: Avgs = {
+    m: Am, s: As, mt: amt, st: ast, tot: atot,
+    cm: isNum(amt) ? amt * km : null, cs: isNum(ast) ? ast * ks : null,
+    ct: atot !== null && atot > 0 ? (amt || 0) * km + (ast || 0) * ks : null,
+  };
+  // 백분위 구간별 환산 평균 (5~10% … 25~30%, C-11)
+  const bands: Band[] = [[.05, .10], [.10, .15], [.15, .20], [.20, .25], [.25, .30]].map(([lo, hi]) => {
+    const pick = (k: "mt" | "st") => avg(rows.map((r, i) => { const p = cols[k].pct[i]; return p != null && p >= lo - 1e-12 && p < hi - 1e-12 ? r[k] : null; }));
+    const am = pick("mt"), as = pick("st");
+    return { lo, hi, m: am == null ? null : am * km, s: as == null ? null : as * ks };
+  });
+  // 커트라인 백분위 (C-12)
+  const cuts: CutRes[] = (c.cutoffs || []).map((x) => {
+    const pm = isNum(x.math) ? cutPct(cols.mt.v, x.math / km) : null;
+    const ps = isNum(x.sci) ? cutPct(cols.st.v, x.sci / ks) : null;
+    const t = (isNum(x.math) || isNum(x.sci)) ? (x.math || 0) + (x.sci || 0) : null;
+    const pt = t != null ? cutPct(cols.conv.v, t) : null;
+    return { name: x.name, math: x.math, sci: x.sci, tot: t, pm, ps, pt };
+  });
+  const itemAvg = { m: c.math.items.map((_, i) => avg(st.map((s) => s.m[i]))), s: c.sci.items.map((_, i) => avg(st.map((s) => s.s[i]))) };
+  return { rows, cols, A, max, bands, cuts, km, ks, mA, sA, N: rows.length, itemAvg, stu: st };
+}
+
+/** 커트라인 백분위: min(1, (커트라인보다 큰 점수 수 + 1) ÷ 응시자 수) */
+export function cutPct(vals: Num[], cut: number): Num { const n = vals.filter(isNum); if (!n.length) return null; return Math.min(1, (n.filter((v) => R9(v) > R9(cut)).length + 1) / n.length); }
+/** 표시(C-19): 소수 1자리 · ×100 소수 1자리 % · 정수면 정수 */
+export const f1 = (v: unknown): string => (isNum(v) ? (Math.round(v * 10 + 1e-9) / 10).toFixed(1) : "-");
+export const fp = (v: unknown, dash = "-"): string => (isNum(v) ? (Math.round(v * 1000 + 1e-9) / 10).toFixed(1) + "%" : dash);
+export const fmax = (v: unknown): string => (isNum(v) ? (Number.isInteger(R9(v)) ? String(R9(v)) : f1(v)) : "-");
+
+/** 학년 석차(C-13): 기준 열 점수로 같은 학년(전 센터)끼리 RANK.EQ. 학년 미입력은 null */
+export function gradeRank(k: Calc, col: Col): Num[] {
+  const out: Num[] = k.rows.map(() => null);
+  [...new Set(k.rows.map((r) => r.grade).filter(Boolean))].forEach((g) => {
+    const rk = rankOf(k.rows.map((r, i) => (r.grade === g ? col.v[i] : null))); rk.forEach((x, i) => { if (x != null) out[i] = x; });
+  });
+  return out;
+}
+
+export interface AvgLine { key: string; label: string; A: Avgs; itemAvg: { m: Num[]; s: Num[] }; N: number }
+const gradeCache = new WeakMap<Calc, Record<string, Calc>>();
+/** 성적표 평균 줄(C-15). mode 'default' = 자기 학년 + 바로 윗학년(10명 미만 학년 뺌, 없으면 전체), 'pick' = sel 에 고른 것(all·학년) */
+export function avgList(ex: MockExam, k: Calc, i: number, mode: "default" | "pick", sel: string[]): AvgLine[] {
+  const g0 = gradeCache.get(k) ?? {}; gradeCache.set(k, g0);
+  const all: AvgLine = { key: "all", label: "전체 평균", A: k.A, itemAvg: k.itemAvg, N: k.N };
+  const gAvg = (g: string): AvgLine | null => {
+    if (!g0[g]) g0[g] = calc({ ...ex, students: ex.students.filter((s) => s.name && s.grade === g) });
+    const kg = g0[g]; return kg.N >= GRADE_MIN ? { key: g, label: `${g} 평균`, A: kg.A, itemAvg: kg.itemAvg, N: kg.N } : null;
+  };
+  if (mode === "default") {
+    const g = k.rows[i]?.grade, gi = GRADES.indexOf(g);
+    if (gi < 0) return [all];
+    const out = [gAvg(g), gi + 1 < GRADES.length ? gAvg(GRADES[gi + 1]) : null].filter((x): x is AvgLine => !!x);
+    return out.length ? out : [all];
+  }
+  const out: AvgLine[] = [];
+  if (sel.includes("all")) out.push(all);
+  GRADES.forEach((g) => { if (sel.includes(g)) { const a = gAvg(g); if (a) out.push(a); } });
+  return out.length ? out : [all];
+}
+
+/** 문항번호 형식(B-64): '1' 또는 '1-1' */
+export const ITEM_NO = /^\d+(-\d+)?$/;
+/** 점수 칸 검사(C-21, D-04): 빈칸 → null, 숫자 아님·음수·만점 초과 → 오류 글자. 0.1 단위로 맞춤(numeric(6,1)) */
+export function checkScore(raw: unknown, max: number): { ok: true; v: Num } | { ok: false; err: string } {
+  if (raw == null || String(raw).trim() === "") return { ok: true, v: null };
+  const n = Number(String(raw).trim());
+  if (!Number.isFinite(n)) return { ok: false, err: "숫자가 아닙니다" };
+  if (n < 0) return { ok: false, err: "음수입니다" };
+  if (R9(n) > R9(max)) return { ok: false, err: `만점(${fmax(max)}) 초과` };
+  return { ok: true, v: Math.round(n * 10) / 10 };
+}

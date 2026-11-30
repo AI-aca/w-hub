@@ -1,0 +1,128 @@
+// 모의고사 시험 한 개를 DB 에서 읽어 계산 파일(mock_calc.ts)이 받는 모양으로 바꾼다. 서버 액션(areas/mock)·실전특강 연결(mock_link.ts)이 같이 쓴다.
+//   표: assess.assessments(시험) · sections(수학 math·과학 sci, rev = 과목별 변경 번호) · items(문항) · cutoffs(커트라인 줄)
+//       attempts(응시 줄: 명부 학생 = student_id, 보존용 기록 = student_id 없이 taker_name) · item_scores(값 있는 칸만 행)
+import type { Tx } from "./db.ts";
+import type { MockExam, Num } from "./mock_calc.ts";
+import { fail } from "./util.ts";
+
+export const SUBJ = ["math", "sci"] as const;
+export type Subj = typeof SUBJ[number];
+export const SUBJ_KO: Record<Subj, string> = { math: "수학", sci: "과학" };
+export const DEF_AREAS: Record<Subj, string[]> = { math: ["기하", "조합", "대수"], sci: ["물리", "화학", "생명과학", "지구과학"] };
+/** 새 시험 기본 커트라인 줄(원본 DEF_CUTS L327) */
+export const DEF_CUTS = ["서울, 경기, KSA", "인천, 대구, 대전", "광주, 세종"];
+export const MOCK_GRADES = ["초6", "중1", "중2", "중3"];
+
+export interface Exam {
+  id: number; workspace_id: string; school_year: number; round: number; title: string; date: string | null;
+  config: { conv?: { math?: string; sci?: string }; memo?: string; areas?: Partial<Record<Subj, string[]>> };
+  in_mock_total: boolean; class_session_id: number | null; status: string; ver: number; updated_at: string; updated_by: string;
+}
+export interface Item { id: number; no: string; area: string; max: number }
+export interface Cutoff { id: number; name: string; math: Num; sci: Num; total: Num; grp: number | null }
+export interface Taker {
+  id: number; student_id: string | null; taker_name: string; name: string; name_no: number;
+  center_id: number | null; center: string; center_kind: string; grade: string; ver: number; keep: boolean;
+}
+export interface Sheet {
+  sec: Record<Subj, { id: number; rev: number }>;
+  items: Record<Subj, Item[]>;
+  cutoffs: Cutoff[];
+  takers: Taker[];
+  /** 응시 줄 id → 과목 → 문항 순서대로 점수 */
+  scores: Map<number, Record<Subj, Num[]>>;
+}
+
+/** 이 작업공간의 모의 시험(지운 것 제외). 없으면 404 */
+export async function examOf(tx: Tx, ws: string, id: unknown): Promise<Exam> {
+  const n = Number(id);
+  if (!Number.isInteger(n)) fail("시험을 고르세요.");
+  const [e] = await tx`select id::int as id, workspace_id, school_year, round, title, date::text as date, config, in_mock_total,
+                              class_session_id::int as class_session_id, status, ver, updated_at, updated_by
+                       from assess.assessments where id = ${n} and workspace_id = ${ws} and kind = 'mock' and status = 'active'`;
+  if (!e) fail("없는 시험입니다.", 404, "not_found");
+  return e as unknown as Exam;
+}
+
+export const areasOf = (e: Pick<Exam, "config">, s: Subj): string[] => {
+  const a = e.config?.areas?.[s];
+  return Array.isArray(a) && a.length ? a.map(String) : DEF_AREAS[s];
+};
+export const convOf = (e: Pick<Exam, "config">) => ({ math: String(e.config?.conv?.math ?? "1.2"), sci: String(e.config?.conv?.sci ?? "2/3") });
+
+export async function loadSheet(tx: Tx, examId: number): Promise<Sheet> {
+  const secs = await tx`select id::int as id, key, rev from assess.sections where assessment_id = ${examId}`;
+  const sec = {} as Sheet["sec"];
+  for (const s of SUBJ) {
+    const f = secs.find((x) => x.key === s);
+    sec[s] = f ? { id: f.id as number, rev: f.rev as number } : { id: 0, rev: 0 };
+  }
+  const items = { math: [], sci: [] } as Sheet["items"];
+  for (const it of await tx`select i.id::int as id, i.no, i.area, i.max::float as max, s.key from assess.items i join assess.sections s on s.id = i.section_id
+                             where i.assessment_id = ${examId} order by i.sort, i.id`) {
+    items[it.key as Subj]?.push({ id: it.id as number, no: it.no as string, area: it.area as string, max: it.max as number });
+  }
+  const cutoffs = await tx`select id::int as id, name, math::float as math, sci::float as sci, total::float as total, grp
+                           from assess.cutoffs where assessment_id = ${examId} order by sort, id` as unknown as Cutoff[];
+  const takers = (await tx`
+    select a.id::int as id, a.student_id::text as student_id, a.taker_name, coalesce(s.name, '') as s_name, coalesce(s.name_no, 0) as name_no,
+           a.center_id::int as center_id, coalesce(c.name, '') as center, coalesce(c.kind, '') as center_kind, coalesce(a.grade_at, '') as grade, a.ver
+    from assess.attempts a left join people.students s on s.id = a.student_id left join org.centers c on c.id = a.center_id
+    where a.assessment_id = ${examId} order by a.id`).map((r) => ({
+      id: r.id as number, student_id: r.student_id as string | null, taker_name: r.taker_name as string,
+      name: (r.student_id ? r.s_name : r.taker_name) as string, name_no: r.name_no as number,
+      center_id: r.center_id as number | null, center: r.center as string, center_kind: r.center_kind as string,
+      grade: r.grade as string, ver: r.ver as number, keep: !r.student_id,
+    }));
+  const pos = new Map<number, [Subj, number]>();
+  for (const s of SUBJ) items[s].forEach((it, i) => pos.set(it.id, [s, i]));
+  const scores = new Map<number, Record<Subj, Num[]>>();
+  for (const t of takers) scores.set(t.id, { math: items.math.map(() => null), sci: items.sci.map(() => null) });
+  for (const r of await tx`select sc.attempt_id::int as a, sc.item_id::int as i, sc.score::float as v from assess.item_scores sc
+                            join assess.attempts a on a.id = sc.attempt_id where a.assessment_id = ${examId} and sc.score is not null`) {
+    const p = pos.get(r.i as number), row = scores.get(r.a as number);
+    if (p && row) row[p[0]][p[1]] = r.v as number;
+  }
+  return { sec, items, cutoffs, takers, scores };
+}
+
+/** 계산 파일 입력. 이름 칸에는 응시 줄 번호(#id)를 넣는다 — 원본은 이름 빈 줄을 빼므로, 보존용 기록 이름을 가린 화면에서도 빠지지 않게. */
+export function toCalc(e: Pick<Exam, "config">, sh: Sheet): MockExam {
+  return {
+    config: {
+      math: { areas: areasOf(e, "math"), items: sh.items.math.map((x) => ({ no: x.no, area: x.area, max: x.max })) },
+      sci: { areas: areasOf(e, "sci"), items: sh.items.sci.map((x) => ({ no: x.no, area: x.area, max: x.max })) },
+      conv: convOf(e),
+      cutoffs: sh.cutoffs.map((c) => ({ name: c.name, math: c.math, sci: c.sci })),
+    },
+    students: sh.takers.map((t) => ({ name: `#${t.id}`, center: t.center, grade: t.grade, m: sh.scores.get(t.id)!.math, s: sh.scores.get(t.id)!.sci })),
+  };
+}
+
+/** 과목 변경 번호를 올린다(점수·문항이 바뀔 때). 다른 사람 화면이 5초마다 이것으로 새 입력을 알아챈다. */
+export async function bump(tx: Tx, examId: number, s: Subj, by: string): Promise<void> {
+  await tx`update assess.sections set rev = rev + 1 where assessment_id = ${examId} and key = ${s}`;
+  await tx`update assess.assessments set updated_at = now(), updated_by = ${by} where id = ${examId}`;
+}
+
+/** 화면에 보내는 시험 한 장. 보존용 기록의 옛 이름(개인정보)은 입력·관리 권한에게만(seeKeep), 열람에게는 빈칸. */
+export async function sheetOut(tx: Tx, e: Exam, seeKeep: boolean) {
+  const sh = await loadSheet(tx, e.id);
+  const [link] = e.class_session_id ? await tx`
+    select s.id::int as id, s.on_date::text as on_date, s.start_t, s.week_label, c.name as course, t.name as term
+    from class.sessions s join class.terms t on t.id = s.term_id join class.courses c on c.id = t.course_id where s.id = ${e.class_session_id}` : [];
+  return {
+    ok: true,
+    exam: {
+      id: e.id, school_year: e.school_year, round: e.round, title: e.title, date: e.date ?? "", conv: convOf(e), memo: String(e.config?.memo ?? ""),
+      areas: { math: areasOf(e, "math"), sci: areasOf(e, "sci") }, in_mock_total: e.in_mock_total, class_session_id: e.class_session_id,
+      link: link ?? null, ver: e.ver, revs: { math: sh.sec.math.rev, sci: sh.sec.sci.rev }, updated_at: e.updated_at, updated_by: e.updated_by,
+    },
+    items: sh.items,
+    cutoffs: sh.cutoffs,
+    takers: sh.takers.map((t) => ({
+      ...t, name: t.keep && !seeKeep ? "" : t.name, taker_name: seeKeep ? t.taker_name : "",
+      m: sh.scores.get(t.id)!.math, s: sh.scores.get(t.id)!.sci,
+    })),
+  };
+}
