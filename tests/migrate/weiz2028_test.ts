@@ -4,7 +4,7 @@ import postgres from "postgres";
 import { extract, load } from "../../tools/migrate/run.ts";
 import job from "../../tools/migrate/jobs/weiz2028.ts";
 
-const URL = "postgres://postgres@localhost:5433/postgres";
+const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 const sql = postgres(URL, { prepare: false, max: 1, onnotice: () => {} });
 
 const SETUP = `

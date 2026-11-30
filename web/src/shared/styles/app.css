@@ -418,3 +418,20 @@ html[data-accent="b"] :is(.chip.ok,.chip.warn,.chip.bad,.chip.info):not(.rp-page
   body.pr-all .rp-all{display:block}
   body:is(.pr-one,.pr-all) .rp-sum textarea{border:0;background:transparent;resize:none}
 }
+/* 성적 › 모의고사(4-B). 색은 변수만 쓴다(포인트 색 B안) */
+.frm{display:flex;flex-direction:column;gap:10px}
+.frm label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink2);font-weight:600}
+.frm textarea{min-height:64px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit}
+.mk-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:12px;align-items:start}
+table.g thead tr:nth-child(4) th{top:calc(var(--row)*3)}
+table.g.mk thead th.math{background:var(--brand-tint)} table.g.mk thead th.sci{background:var(--point-soft)}
+table.g.mk thead th.sumh{background:var(--neutral-soft)}
+table.g.mk td.inp input:disabled{color:var(--ink2);opacity:1}
+table.g.mk td.inp.sel3 select{width:100%;height:calc(var(--row) - 1px);border:0;background:transparent;text-align:center;outline:0}
+table.g.mk tr.past td{color:var(--mute);background:var(--neutral-soft)}
+table.g.res td.sum{background:var(--brand-tint)}
+.mk-st{font-weight:600;color:var(--point)} .mk-st.bad{color:var(--bad)}
+.mk-set table.t td{padding:4px 6px;vertical-align:middle}
+table.t.mk-band td,table.t.mk-band th{text-align:center}
+table.g.mk.fixed{table-layout:fixed}
+table.g.mk.fixed th,table.g.mk.fixed td{overflow:hidden;text-overflow:ellipsis}

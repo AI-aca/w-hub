@@ -12,7 +12,7 @@ import { className, dlabel, S, type Session, staffName, subjName, today } from "
 import { track } from "./busy";
 import { inputAlerts } from "./alerts";
 
-interface Info { on_date: string; start_t: string; end_t: string; week_label: string; mock: boolean; mock_max: number | null; subject: string | null; category: string | null; staff: string | null; staff_email: string | null; class_name: string }
+interface Info { on_date: string; start_t: string; end_t: string; week_label: string; mock: boolean; mock_max: number | null; linked?: string | null; subject: string | null; category: string | null; staff: string | null; staff_email: string | null; class_name: string }
 interface Rec { student_id: string; att: string | null; book: boolean | null; beh: number | null; nt: number | null; hw: string | null; act: number | null; test: number | null; mock: number | null; ver: number; updated_by: string }
 interface Sheet { info: Info; students: { student_id: string; name: string; name_no: number }[]; records: Rec[] }
 type Field = "att" | "book" | "beh" | "nt" | "hw" | "act" | "test" | "mock";
@@ -116,7 +116,9 @@ function grid(app: App, sh: Sheet, sid: number, cid: number, ed: boolean): Templ
   const noteLab = inf.category === "과학" ? "이론노트 미흡" : "오답노트 미흡";
   const done = sh.records.filter((r) => FIELDS.some((f) => r[f] != null)).length;
   return html`
-  ${inf.mock ? html`<div class="note" style="margin:0 0 8px">${inf.mock_max != null
+  ${inf.mock ? html`<div class="note" style="margin:0 0 8px">${inf.linked
+    ? html`<span class="chip ok">모의고사에서 가져옴</span> 이 회차의 모의 원점수·만점(${inf.mock_max ?? "영역 없음"})은 성적 › 모의고사 <b>${inf.linked}</b> 에서 읽습니다. 여기서는 고칠 수 없습니다.`
+    : inf.mock_max != null
     ? html`모의고사 만점 <b>${inf.mock_max}</b>점 (평가 설정에서 정함). 원점수만 넣으면 평가 때 (원점수 ÷ 만점 × 100)으로 바꿉니다.`
     : html`<span class="chip warn">만점 미정</span> 원점수는 지금 넣어도 됩니다. 만점은 원장님이 평가 설정에서 회차·과목별로 정합니다.`}</div>` : nothing}
   ${sh.students.length ? html`<div class="gridwrap"><table class="g wk">
@@ -132,7 +134,7 @@ function grid(app: App, sh: Sheet, sid: number, cid: number, ed: boolean): Templ
         ${num(id, "beh", r?.beh ?? null, 50)}${num(id, "nt", r?.nt ?? null, 50)}
         <td class="inp sel3"><select ?disabled=${!ed} @change=${sv(id, "hw")} aria-label="과제">${["", "A", "B", "C", "D"].map((o) => html`<option value=${o} ?selected=${(r?.hw ?? "") === o}>${o || "—"}</option>`)}</select></td>
         ${num(id, "act", r?.act ?? null, 50)}${num(id, "test", r?.test ?? null, 100, "0.1")}
-        ${inf.mock ? num(id, "mock", r?.mock ?? null, inf.mock_max ?? 1000, "0.1") : nothing}
+        ${inf.mock ? (inf.linked ? html`<td class="c" title="모의고사에서 가져옴(읽기 전용)">${r?.mock ?? ""}</td>` : num(id, "mock", r?.mock ?? null, inf.mock_max ?? 1000, "0.1")) : nothing}
       </tr>`;
     })}</tbody></table></div>
     <div class="note" style="margin-top:8px">${done}/${sh.students.length}명 입력. 칸을 바꾸면 바로 저장됩니다. 빈 칸은 기본값(출석·교재 지참·지적 0·미흡 0·발표 0)으로 계산합니다. 태도 지적·노트 미흡·발표는 횟수, 위클리테스트는 100점 기준.
@@ -142,7 +144,7 @@ function grid(app: App, sh: Sheet, sid: number, cid: number, ed: boolean): Templ
 
 /** 엑셀에서 붙여넣기(참고사이트와 같은 규칙): 점수 열만 복사하면 표의 가나다 순서대로, '이름 점수' 두 열이면 이름으로 맞춘다. */
 function pastePanel(app: App, sh: Sheet, sid: number, cid: number): TemplateResult {
-  const fields: [Field, string][] = [["test", "위클리테스트 점수"], ...(sh.info.mock ? [["mock", "모의고사 원점수"] as [Field, string]] : []),
+  const fields: [Field, string][] = [["test", "위클리테스트 점수"], ...(sh.info.mock && !sh.info.linked ? [["mock", "모의고사 원점수"] as [Field, string]] : []),
     ["hw", "과제 (A~D)"], ["act", "발표 횟수"], ["beh", "태도 지적"], ["nt", "노트 미흡"], ["att", "출결 (출석/지각/결석)"]];
   if (!fields.some(([f]) => f === W.pf)) W.pf = "test";
   const apply = async () => {

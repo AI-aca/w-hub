@@ -12,6 +12,7 @@ import { actionPlan, chartNote, fuSummary, hwLetter, mockStats, mockTable, type 
 import { mean } from "../../lib/weekly_eval.ts";
 import { rules } from "./actions.ts";
 import { cutOf, evalData } from "./dashboard.ts";
+import { linkOf, maxWith } from "../../lib/mock_link.ts";
 import { followsOf, sessionsOf } from "./focus.ts";
 
 const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
@@ -25,14 +26,17 @@ async function mockWorld(tx: Tx, t: { id: number; course_id: number }) {
   const enr = await tx`select e.student_id, s.name, s.name_no, e.class_id::int as class_id, k.name as class_name, e.hope1, e.hope2
                        from class.enrollments e join people.students s on s.id = e.student_id left join class.classes k on k.id = e.class_id
                        where e.course_id = ${t.course_id} and e.status = 'active' order by k.sort nulls last, s.name, s.name_no`;
-  const recs = await tx`select r.session_id::int as session_id, r.student_id, c.subject_id::int as subject_id, r.mock::float as value
+  const link = await linkOf(tx, t.id); // 모의고사 시험에 연결된 회차의 모의 원점수·만점은 모의고사에서(Q-01)
+  const recs = [...(await tx`select r.session_id::int as session_id, r.student_id, c.subject_id::int as subject_id, r.mock::float as value
                         from class.records r join class.session_cells c on c.session_id = r.session_id and c.class_id = r.class_id
                         join class.sessions s on s.id = r.session_id
-                        where s.term_id = ${t.id} and r.mock is not null and c.subject_id is not null`;
+                        where s.term_id = ${t.id} and r.mock is not null and c.subject_id is not null`).filter((x) => !link.sessions.has(x.session_id as number)),
+    ...link.cells.filter((c) => c.mock != null).map((c) => ({ session_id: c.session_id, student_id: c.student_id, subject_id: c.subject_id, value: c.mock }))];
   const maxes = await tx`select m.session_id::int as session_id, m.subject_id::int as subject_id, m.max_score::float as m from class.mock_max m
                          join class.sessions s on s.id = m.session_id where s.term_id = ${t.id}`;
   const mm = new Map(maxes.map((x) => [`${x.session_id}:${x.subject_id}`, x.m as number]));
   const def = (r.mock_default ?? {}) as Record<string, number>;
+  const maxOf = maxWith(link, (sid, sub) => mm.get(`${sid}:${sub}`) ?? (def[String(sub)] != null ? Number(def[String(sub)]) : null));
   const ord = new Map(sessions.map((s) => [s.id, s.on_date + s.start_t]));
   const bySess = new Map<number, Session[]>();
   for (const s of [...sessions].sort((a, b) => (ord.get(a.id)!).localeCompare(ord.get(b.id)!))) {
@@ -57,7 +61,7 @@ async function mockWorld(tx: Tx, t: { id: number; course_id: number }) {
     for (const sb of subjects) {
       max[sb.id] = null;
       for (const s of (w ? bySess.get(w.no) ?? [] : [])) {
-        const v = mm.get(`${s.id}:${sb.id}`) ?? (def[String(sb.id)] != null ? Number(def[String(sb.id)]) : null);
+        const v = maxOf(s.id, sb.id);
         if (v != null) { max[sb.id] = v; break; }
       }
     }
@@ -167,8 +171,13 @@ export default [
       const t = await termOf(tx, ws, body.term_id);
       const round = Number(body.round), grp = Number(body.grp);
       const sessions = await sessionsOf(tx, t.id);
-      const n = weeksOf(sessions).weeks.filter((x) => x.mock).length;
+      const { weeks, weekOf } = weeksOf(sessions);
+      const n = weeks.filter((x) => x.mock).length;
       if (!Number.isInteger(round) || round < 1 || round > n) fail("이 학기의 모의고사 회차가 아닙니다.");
+      // 모의고사 시험에 연결되고 그 시험 커트라인에 그룹 번호 줄이 있는 회차는 입력을 한 곳(모의고사 시험 설정)에서만(X-04)
+      for (const sid of (await linkOf(tx, t.id)).cut.keys()) {
+        if (weeks.find((w) => w.no === weekOf.get(sid))?.round === round) fail("이 회차 커트라인은 연결된 모의고사 시험 설정(성적 › 모의고사)에서 입력합니다.");
+      }
       if (!Number.isInteger(grp) || grp < 0 || grp >= GROUPS.length) fail("커트라인 그룹이 올바르지 않습니다.");
       const v = body.value == null || body.value === "" ? null : Number(body.value);
       if (v != null && (!Number.isFinite(v) || v < 0 || v > 200)) fail("커트라인은 0~200점 사이로 입력하세요.");

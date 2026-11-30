@@ -198,7 +198,7 @@ Deno.test({ name: "새 표: RLS 켜짐, 공개 키(anon·authenticated) 권한 0
                         has_table_privilege('authenticated', c.oid, 'select,insert,update,delete') as auth
                       from pg_class c join pg_namespace n on n.oid = c.relnamespace
                       where c.relkind = 'r' and (n.nspname = 'assess' or (n.nspname = 'people' and c.relname = 'student_tracks'))`;
-  eq(t.length, 8);
+  eq(t.length, 9); // assess 표 7 + people.student_tracks + 0013 의 assess.viewers
   for (const r of t) eq([r.t, r.rls, r.anon, r.auth], [r.t, true, false, false]);
   const before = (await W(T.vw, "studentList")).json.counts;
   const src = await Deno.readTextFile(new URL("../../supabase/migrations/0012_tracks_centers_assess.sql", import.meta.url));

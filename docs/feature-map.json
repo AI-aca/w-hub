@@ -452,6 +452,127 @@
    "from": [
     "참고사이트 엑셀로 내보내기(백업) exportXlsx"
    ]
+  },
+  {
+   "action": "mockList",
+   "area": "scores_mock",
+   "does": "시험 목록(학년도·차수·이름·응시 수). 열람 이상",
+   "from": [
+    "모의고사 examList"
+   ]
+  },
+  {
+   "action": "mockGet",
+   "area": "scores_mock",
+   "does": "시험 한 장(설정·문항·커트라인·응시 줄·점수). 보존용 기록 이름은 입력·관리에게만",
+   "from": [
+    "모의고사 examGet"
+   ]
+  },
+  {
+   "action": "mockRev",
+   "area": "scores_mock",
+   "does": "변경 번호 가볍게 + 함께 보는 중 신호(Q-07)",
+   "from": [
+    "모의고사 examRev",
+    "모의고사 ping"
+   ]
+  },
+  {
+   "action": "mockCreate",
+   "area": "scores_mock",
+   "does": "새 시험(관리, Q-03). 앞 차수 문항·영역·배점·환산 비율 복사, 기본 커트라인 3줄",
+   "from": [
+    "모의고사 examSave(새 시험)"
+   ]
+  },
+  {
+   "action": "mockConfigSave",
+   "area": "scores_mock",
+   "does": "시험 설정 저장(관리): 기본 정보·시행일·환산 비율·영역·문항·커트라인·모의 종합 반영·실전특강 회차 연결. 과목 변경 번호 충돌 거절, 배점 줄여 넘치는 점수는 거절(D-04)",
+   "from": [
+    "모의고사 configSave"
+   ]
+  },
+  {
+   "action": "mockDelete",
+   "area": "scores_mock",
+   "does": "시험 삭제(관리): 지우지 않고 삭제 표시(D-07), 실전특강 연결 풀기",
+   "from": [
+    "모의고사 examDelete"
+   ]
+  },
+  {
+   "action": "mockLinkOptions",
+   "area": "scores_mock",
+   "does": "이을 수 있는 실전특강 모의 회차 목록(관리, Q-01)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "mockCell",
+   "area": "scores_mock",
+   "does": "칸 하나 저장(입력): 고치기 전 값이 다르면 충돌 거절, 만점 초과·음수 거절, 칸 기록",
+   "from": [
+    "모의고사 cellSet"
+   ]
+  },
+  {
+   "action": "mockPaste",
+   "area": "scores_mock",
+   "does": "엑셀 붙여넣기(입력): 하나라도 틀리면 아무것도 넣지 않고 목록(Q-05)",
+   "from": [
+    "모의고사 cellSet(붙여넣기)"
+   ]
+  },
+  {
+   "action": "mockTakerAdd",
+   "area": "scores_mock",
+   "does": "응시자 넣기(입력): 명부 학생만(D-02). 보존용 기록은 화면에서 만들지 않음",
+   "from": [
+    "모의고사 cellSet(이름 줄 추가)"
+   ]
+  },
+  {
+   "action": "mockTakerSave",
+   "area": "scores_mock",
+   "does": "응시 줄 학년(초6·중1·중2·중3) 바꾸기(입력)",
+   "from": [
+    "모의고사 cellSet(학년)"
+   ]
+  },
+  {
+   "action": "mockTakerDelete",
+   "area": "scores_mock",
+   "does": "응시자 빼기(입력, 보존용 기록은 관리). 점수는 칸 기록에 남음",
+   "from": [
+    "모의고사 cellSet(이름 지우기)"
+   ]
+  },
+  {
+   "action": "mockStudents",
+   "area": "scores_mock",
+   "does": "응시자 고르기 목록: 기본 = 영재학교·과학고 ∪ 실전특강 지금 학생, 찾으면 명부 전체",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "mockLog",
+   "area": "scores_mock",
+   "does": "칸 기록(누가·언제·칸·이전→이후, Q-06). 입력 이상",
+   "from": [
+    "모의고사 저장 기록(exam_history)"
+   ]
+  },
+  {
+   "action": "mockRevert",
+   "area": "scores_mock",
+   "does": "칸 하나 되돌리기(관리, Q-03·Q-06)",
+   "from": [
+    "모의고사 histRestore"
+   ]
   }
  ],
  "legacy": [
@@ -459,31 +580,36 @@
    "site": "모의고사",
    "feature": "기능:cellSet",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "mockCell·mockPaste·mockTakerAdd/Save/Delete (4-B)"
   },
   {
    "site": "모의고사",
    "feature": "기능:configSave",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "mockConfigSave (4-B)"
   },
   {
    "site": "모의고사",
    "feature": "기능:examDelete",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "mockDelete, 삭제 표시만 (4-B)"
   },
   {
    "site": "모의고사",
    "feature": "기능:examGet",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "mockGet (4-B)"
   },
   {
    "site": "모의고사",
    "feature": "기능:examList",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "mockList (4-B)"
   },
   {
    "site": "모의고사",
@@ -495,13 +621,15 @@
    "site": "모의고사",
    "feature": "기능:examRev",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "mockRev (4-B)"
   },
   {
    "site": "모의고사",
    "feature": "기능:examSave",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "예정",
+   "note": "새 시험 = mockCreate (4-B). 가져오기 덮어쓰기는 4-C"
   },
   {
    "site": "모의고사",
@@ -513,7 +641,8 @@
    "site": "모의고사",
    "feature": "기능:histRestore",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "칸 단위 되돌리기 mockRevert로 바꿈 (4-B, Q-06)"
   },
   {
    "site": "모의고사",
@@ -537,7 +666,8 @@
    "site": "모의고사",
    "feature": "기능:ping",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "mockRev ping, 함께 보는 중 (4-B, Q-07)"
   },
   {
    "site": "모의고사",
@@ -567,37 +697,43 @@
    "site": "모의고사",
    "feature": "버튼:+ 새 시험 만들기",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "4-B"
   },
   {
    "site": "모의고사",
    "feature": "버튼:+ 줄",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "커트라인 줄 (4-B)"
   },
   {
    "site": "모의고사",
    "feature": "버튼:+10줄",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "빈 줄 대신 '학생 넣기'(D-02) (4-B)"
   },
   {
    "site": "모의고사",
    "feature": "버튼:+1줄",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "빈 줄 대신 '학생 넣기'(명부 학생 고르기, D-02) (4-B)"
   },
   {
    "site": "모의고사",
    "feature": "버튼:+5줄",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "빈 줄 대신 '학생 넣기'(D-02) (4-B)"
   },
   {
    "site": "모의고사",
    "feature": "버튼:+…문항",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "4-B"
   },
   {
    "site": "모의고사",
@@ -609,7 +745,8 @@
    "site": "모의고사",
    "feature": "버튼:…차응시 …명 · …",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "왼쪽 시험 목록 (4-B)"
   },
   {
    "site": "모의고사",
@@ -627,7 +764,8 @@
    "site": "모의고사",
    "feature": "버튼:만들기",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "4-B"
   },
   {
    "site": "모의고사",
@@ -657,7 +795,8 @@
    "site": "모의고사",
    "feature": "버튼:성적 입력",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "4-B"
   },
   {
    "site": "모의고사",
@@ -669,7 +808,8 @@
    "site": "모의고사",
    "feature": "버튼:순위별 정리",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "4-B"
   },
   {
    "site": "모의고사",
@@ -693,19 +833,22 @@
    "site": "모의고사",
    "feature": "버튼:시험 설정",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "관리만 (Q-03, 4-B)"
   },
   {
    "site": "모의고사",
    "feature": "버튼:시험 설정 저장",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "4-B"
   },
   {
    "site": "모의고사",
    "feature": "버튼:엑셀로 저장",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "종합성적·순위별 (4-B)"
   },
   {
    "site": "모의고사",
@@ -717,7 +860,8 @@
    "site": "모의고사",
    "feature": "버튼:이 시점으로 되돌리기",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "칸 기록 탭의 칸 단위 되돌리기(관리, Q-06) (4-B)"
   },
   {
    "site": "모의고사",
@@ -741,7 +885,8 @@
    "site": "모의고사",
    "feature": "버튼:종합성적",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "4-B"
   },
   {
    "site": "모의고사",
@@ -759,7 +904,8 @@
    "site": "모의고사",
    "feature": "버튼:환산 비율로 만점 계산",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "설정 화면에 늘 표시 (4-B)"
   },
   {
    "site": "모의고사",
@@ -789,7 +935,8 @@
    "site": "모의고사",
    "feature": "화면:… 문항 (…문항 · 만점 …)",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "4-B"
   },
   {
    "site": "모의고사",
@@ -801,13 +948,15 @@
    "site": "모의고사",
    "feature": "화면:… 저장 기록 최근 …개 · 그 시점 직전 상태",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "칸 기록 탭(칸 단위, Q-06) (4-B)"
   },
   {
    "site": "모의고사",
    "feature": "화면:…학년도 …차 저장 기록",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "칸 기록 탭 (4-B)"
   },
   {
    "site": "모의고사",
@@ -819,7 +968,8 @@
    "site": "모의고사",
    "feature": "화면:기본 정보",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "4-B"
   },
   {
    "site": "모의고사",
@@ -837,7 +987,8 @@
    "site": "모의고사",
    "feature": "화면:백분위 구간별 환산 점수 평균",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "종합성적 탭 (4-B)"
   },
   {
    "site": "모의고사",
@@ -855,7 +1006,8 @@
    "site": "모의고사",
    "feature": "화면:새 시험 만들기",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "4-B"
   },
   {
    "site": "모의고사",
@@ -867,19 +1019,22 @@
    "site": "모의고사",
    "feature": "화면:영재학교 모의고사 관리",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "성적 › 모의고사 (4-B, 영역 켜기는 배포 때)"
   },
   {
    "site": "모의고사",
    "feature": "화면:저장 기록",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "칸 기록 탭 (Q-06, 4-B)"
   },
   {
    "site": "모의고사",
    "feature": "화면:학교별 합격 커트라인(예상, 환산 점수)",
    "to": "성적 › 모의고사",
-   "status": "예정"
+   "status": "완료",
+   "note": "그룹 번호로 실전특강 1지망 판단과 이음 (4-B, Q-10)"
   },
   {
    "site": "내신(문항 분석·학생 성적)",

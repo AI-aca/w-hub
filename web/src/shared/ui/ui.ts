@@ -20,6 +20,19 @@ export function timeoutSignal(ms: number): { signal: AbortSignal; clear: () => v
   return { signal: c.signal, clear: () => clearTimeout(t), fired: () => hit };
 }
 
+/** 주기 작업(공용 장치, 타이머는 이 파일에만): ms 마다 fn 을 부른다. fn 이 false 를 돌려주거나 stop() 하면 멈춘다. 앞 호출이 끝나기 전에는 다음을 부르지 않는다. */
+export function every(ms: number, fn: () => Promise<boolean | void> | boolean | void): () => void {
+  let on = true, t: ReturnType<typeof setTimeout> | undefined;
+  const tick = async () => {
+    if (!on) return;
+    let go: boolean | void = true;
+    try { go = await fn(); } catch { /* 다음 차례에 다시 */ }
+    if (on && go !== false) t = setTimeout(tick, ms); else on = false;
+  };
+  t = setTimeout(tick, ms);
+  return () => { on = false; if (t) clearTimeout(t); };
+}
+
 export function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }

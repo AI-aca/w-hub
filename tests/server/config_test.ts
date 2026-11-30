@@ -1,6 +1,6 @@
 // 설정을 환경 변수 없이 core.settings 에서 읽는지 확인
 import { deepStrictEqual } from "node:assert";
-Deno.env.set("SUPABASE_DB_URL", "postgres://postgres@localhost:5433/postgres");
+Deno.env.set("SUPABASE_DB_URL", Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres");
 const { db } = await import("../../supabase/functions/api/lib/db.ts");
 const { config } = await import("../../supabase/functions/api/lib/config.ts");
 

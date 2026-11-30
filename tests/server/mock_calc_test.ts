@@ -1,0 +1,110 @@
+// 4-B 계산 대조: 원본 wmock 계산 함수(그대로 떼어 온 wmock/calc_original.js)와 W-HUB 계산 파일(lib/mock_calc.ts)을
+// 무작위 자료로 비교해 차이 0 인지 본다. DB 가 필요 없다.
+//   자료: 영역 수 1~10 · 문항 수 0~45 · 영역 밖 문항 · 배점 0·0.5·소수 · 미응시(빈칸) · 0점 · 소수 점수 · 동점 · 한 과목만 응시 ·
+//         이름 없는 줄 · 학년 섞임(한 학년 10명 넘김 포함) · 환산 비율 1.2·2/3 외 임의 소수·분수·잘못된 글자 · 커트라인 빈칸/한쪽만.
+//   씨앗(seed)은 아래 SEEDS 에 적어 둔다(같은 씨앗 = 같은 자료). 건수는 MOCK_CALC_CASES 로 바꿀 수 있다(기본 씨앗당 1,200건).
+import { deepStrictEqual, strictEqual } from "node:assert";
+import * as O0 from "./wmock/calc_original.js";
+// deno-lint-ignore no-explicit-any
+const O: any = O0; // 원본은 타입 없는 JS 라 그대로 받는다
+import * as W from "../../supabase/functions/api/lib/mock_calc.ts";
+
+const SEEDS = [20261130, 4242, 77];
+const CASES = Number(Deno.env.get("MOCK_CALC_CASES") ?? 1200);
+
+function rng(seed: number) { // mulberry32
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+const RATIOS = ["1.2", "2/3", "0.5", "3/4", "1", "1.25", "2 / 5", "0.8", "abc", "", "7/3", "-1", "0.333", "5/0.5"];
+const MATH_AREAS = ["기하", "조합", "대수", "정수", "확률", "함수", "도형", "논리", "수열", "기타"];
+const SCI_AREAS = ["물리", "화학", "생명과학", "지구과학", "융합", "실험", "탐구", "천문", "환경", "기타"];
+
+function makeExam(r: () => number) {
+  const pick = <T>(a: T[]) => a[Math.floor(r() * a.length)];
+  const int = (lo: number, hi: number) => lo + Math.floor(r() * (hi - lo + 1));
+  const subj = (pool: string[]) => {
+    const areas = pool.slice(0, int(1, 10));
+    const n = r() < 0.08 ? 0 : int(1, 45);
+    const items = Array.from({ length: n }, (_, i) => ({
+      no: String(i + 1), area: r() < 0.03 ? "목록밖" : pick(areas),
+      max: pick([0, 0.5, 1, 2, 2.5, 3, 4, 5, 7.5, 10, 1.3]),
+    }));
+    return { areas, items };
+  };
+  const math = subj(MATH_AREAS), sci = subj(SCI_AREAS);
+  const tieSet = [0, 1, 2, 2.5, 3, 4.5, 5];
+  const allZero = r() < 0.04; // 모든 점수 0(환산 평균 경계 C-10)
+  const score = (max: number) => {
+    const x = r();
+    if (x < 0.12) return null;
+    if (allZero) return 0;
+    if (x < 0.2) return 0;
+    if (x < 0.45) return pick(tieSet.filter((v) => v <= max)) ?? 0;
+    if (x < 0.6) return Math.round(r() * max * 10) / 10;
+    return Math.round(r() * max * 2) / 2;
+  };
+  const nStu = r() < 0.05 ? 0 : int(1, 60);
+  const bigGrade = pick(O.GRADES);
+  const students = Array.from({ length: nStu }, (_, i) => {
+    const only = r();
+    const m = math.items.map((it) => (only < 0.1 ? null : score(it.max)));
+    const s = sci.items.map((it) => (only > 0.9 ? null : score(it.max)));
+    const g = r() < 0.4 ? bigGrade : pick(["", "초6", "중1", "중2", "중3"]);
+    return { name: r() < 0.04 ? "" : `학생${i}`, center: pick(["송도", "청라", "한강", "세종", "대치"]), grade: g, m, s };
+  });
+  const cut = () => (r() < 0.3 ? null : Math.round(r() * 1200) / 10);
+  const cutoffs = Array.from({ length: int(0, 5) }, (_, i) => ({ name: `줄${i}`, math: cut(), sci: cut() }));
+  const conv = { math: pick(RATIOS), sci: pick(RATIOS) };
+  if (r() < 0.25) { conv.math = "1.2"; conv.sci = "2/3"; }
+  if (r() < 0.1) conv.math = String(Math.round(r() * 3000) / 1000);
+  return { config: { math, sci, conv, cutoffs }, students };
+}
+
+let compared = 0;
+for (const seed of SEEDS) {
+  Deno.test(`원본 calc·cutPct·학년 석차·avgList·표시와 차이 0 (씨앗 ${seed}, ${CASES}건)`, () => {
+    const r = rng(seed);
+    for (let n = 0; n < CASES; n++) {
+      const ex = makeExam(r);
+      const want = O.calc(structuredClone(ex)), got = W.calc(structuredClone(ex) as W.MockExam);
+      deepStrictEqual(got, want, `씨앗 ${seed} ${n}번째 자료 calc 다름`);
+      for (const key of Object.keys(want.cols)) {
+        deepStrictEqual(W.gradeRank(got, got.cols[key]), O.gradeRankOrig(want, want.cols[key]), `씨앗 ${seed} ${n} 학년 석차 ${key}`);
+        for (const v of [...want.cols[key].v, ...want.cols[key].pct, want.cols[key].avg]) {
+          strictEqual(W.f1(v), O.f1(v)); strictEqual(W.fp(v), O.fp(v)); strictEqual(W.fp(v, "미응시"), O.fp(v, "미응시")); strictEqual(W.fmax(v), O.fmax(v));
+        }
+        const vs = want.cols[key].v.filter(O.isNum);
+        const c = vs.length && r() < 0.5 ? vs[Math.floor(r() * vs.length)] : Math.round(r() * 2000) / 10; // 경계(같은 점수) 포함
+        strictEqual(W.cutPct(got.cols[key].v, c), O.cutPct(want.cols[key].v, c));
+      }
+      for (const v of Object.values(want.max).flat()) strictEqual(W.fmax(v), O.fmax(v));
+      for (let i = 0; i < want.rows.length; i++) {
+        O.S.avgMode = "default"; O.S.avgSel = [];
+        deepStrictEqual(W.avgList(ex as W.MockExam, got, i, "default", []), O.avgList(ex, want, i), `씨앗 ${seed} ${n} avgList 기본 ${i}`);
+        const sel = ["all", ...O.GRADES].filter(() => r() < 0.4);
+        O.S.avgMode = "pick"; O.S.avgSel = sel;
+        deepStrictEqual(W.avgList(ex as W.MockExam, got, i, "pick", sel), O.avgList(ex, want, i), `씨앗 ${seed} ${n} avgList 고름 ${i}`);
+      }
+      for (const s of RATIOS) strictEqual(W.parseRatio(s), O.parseRatio(s));
+      compared++;
+    }
+  });
+}
+
+Deno.test("대조 건수 기록", () => {
+  console.log(`[계산 대조] 씨앗 ${SEEDS.join(",")} · 자료 ${compared}건 · 차이 0`);
+  strictEqual(compared, SEEDS.length * CASES);
+});
+
+Deno.test("점수 칸 검사: 빈칸·0·소수·음수·숫자 아님·만점 초과(만점 그대로는 통과)", () => {
+  deepStrictEqual(W.checkScore("", 5), { ok: true, v: null });
+  deepStrictEqual(W.checkScore("0", 5), { ok: true, v: 0 });
+  deepStrictEqual(W.checkScore(" 2.5 ", 5), { ok: true, v: 2.5 });
+  deepStrictEqual(W.checkScore("5", 5), { ok: true, v: 5 });
+  deepStrictEqual(W.checkScore("5.1", 5), { ok: false, err: "만점(5) 초과" });
+  deepStrictEqual(W.checkScore("-1", 5), { ok: false, err: "음수입니다" });
+  deepStrictEqual(W.checkScore("가", 5), { ok: false, err: "숫자가 아닙니다" });
+  deepStrictEqual(W.checkScore("0.1", 0), { ok: false, err: "만점(0) 초과" });
+});

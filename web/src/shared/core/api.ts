@@ -9,10 +9,14 @@ export class ApiError extends Error {
   constructor(message: string, public code: string, public status: number) { super(message); }
 }
 
+/** 로그인이 바뀔 때(로그인·로그아웃·만료) 알림을 받을 곳 — 앞 사람 화면에 남은 보낼 값을 비우게(예: 모의고사 입력 보관) */
+const tokenListeners = new Set<() => void>();
+const tokenChanged = () => { for (const f of tokenListeners) f(); };
 export const token = {
   get(): string { try { return localStorage.getItem(TOKEN_KEY) ?? ""; } catch { return ""; } },
-  set(t: string): void { try { localStorage.setItem(TOKEN_KEY, t); } catch { /* 저장 불가 브라우저 */ } },
-  clear(): void { try { localStorage.removeItem(TOKEN_KEY); } catch { /* 무시 */ } },
+  set(t: string): void { const old = token.get(); try { localStorage.setItem(TOKEN_KEY, t); } catch { /* 저장 불가 브라우저 */ } if (old !== t) tokenChanged(); },
+  clear(): void { const old = token.get(); try { localStorage.removeItem(TOKEN_KEY); } catch { /* 무시 */ } if (old) tokenChanged(); },
+  onChange(f: () => void): void { tokenListeners.add(f); },
 };
 
 type Handler = () => void;
