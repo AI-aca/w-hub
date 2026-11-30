@@ -2,7 +2,7 @@
 import { deepStrictEqual, ok, rejects } from "node:assert";
 import postgres from "postgres";
 import { extract, load } from "../../tools/migrate/run.ts";
-import { parseExtract, targetScript } from "../../tools/migrate/lib.ts";
+import { IN_INSERT } from "../../tools/migrate/lib.ts";
 import job from "../../tools/migrate/jobs/mock_users.ts";
 
 const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
@@ -64,10 +64,13 @@ Deno.test("모의고사 계정 옮겨 오기", async (t) => {
     deepStrictEqual(await runs(), 2);
   });
 
-  await t.step("SQL 편집기용 스크립트: 데이터 안의 $ 표시와 겹치지 않음", () => {
-    const tricky = parseExtract({ rows: [{ email: "x@y", name: "$wh0$", role: "editor" }], check: { rows: 1, admins: 0 } });
-    const s = targetScript(job, tricky, "h", { apply: false, runBy: "t" });
-    ok(s.includes("$wh1$") && s.trim().endsWith("rollback;"));
+  await t.step("개인정보(이메일·이름)는 SQL 글자에 들어가지 않고 임시 표 넣기 매개변수로만 감(DB 로그에 안 남게, 4-D 검수 H-1)", async () => {
+    const seen: { q: string; p: unknown[] }[] = [];
+    await load(job, URL, data, { apply: false, runBy: "test", onQuery: (q, p) => seen.push({ q, p: p ?? [] }) });
+    const secret = ["a@test.kr", "b@test.kr", "가선생", "나선생"];
+    ok(seen.length > 2);
+    for (const x of seen) ok(!secret.some((v) => x.q.includes(v)), x.q.slice(0, 80));
+    ok(seen.some((x) => x.q === IN_INSERT && JSON.stringify(x.p).includes("a@test.kr")));
   });
 
   await sql.unsafe("drop schema mock cascade; delete from core.migration_runs;");

@@ -1,8 +1,12 @@
 // 옮겨 오기(기존 DB → W-HUB) 공통 틀.
-// 한 작업(Job)은 SQL 세 조각이다. 같은 SQL 을 두 가지 길로 실행한다.
-//   1) 직접: 두 DB 주소로 접속해 실행(로컬 시험·CI)
-//   2) SQL 편집기: 원본 편집기에서 extract 를 돌려 나온 JSON 을, W-HUB 편집기용 스크립트로 감싸 실행
-// 원본은 읽기만 한다. W-HUB 쪽은 한 트랜잭션이며, 대조가 어긋나면 예외로 전부 되돌린다.
+// 한 작업(Job)은 SQL 조각 몇 개다. 두 DB 주소로 직접 접속해 실행한다(로컬 시험·CI·실서버 모두 run.ts 하나).
+// 원본은 읽기 전용 트랜잭션으로 읽기만 한다. W-HUB 쪽은 한 트랜잭션이며, 대조가 어긋나면 예외로 전부 되돌린다.
+//
+// 개인정보가 DB 로그에 남지 않게(4-D 검수 H-1, 실서버 log_statement=ddl · log_min_error_statement=error):
+//   - 옛 자료(이름 등)는 SQL 글자 안에 넣지 않는다. 임시 표를 만드는 문장(DDL)과 자료 넣기를 따로 보내고, 자료는 매개변수($1)로만 보낸다.
+//   - 그 뒤 문장들은 자료가 없는 SQL 이며 임시 표 _in 에서 읽는다(오래 걸려 auto_explain 에 걸려도 자료 값이 없다).
+//   - plpgsql 작업(job.plpgsql)은 넣기 전체를 DO 한 덩어리로 돌리고, 오류가 나면 값(DETAIL·'Failing row contains …')을 떼고 다시 낸다.
+//   - 예전 'SQL 편집기에 붙일 스크립트'(target-sql·plan-sql)는 자료를 SQL 글자로 보내므로 없앴다.
 
 export interface Job {
   id: string;
@@ -12,29 +16,23 @@ export interface Job {
   target: string;
   /** 원본에서 실행. 열 하나(data)에 {"rows": [...], "check": {...}} 를 돌려준다. check 에는 반드시 rows(옮길 줄 수)가 있다. */
   extract: string;
-  /** W-HUB 에서 실행. 임시 표 _in(d jsonb) 의 d->'rows' 를 읽어 넣는다. 다시 돌려도 같은 결과여야 한다. */
+  /** W-HUB 에서 실행. 임시 표 _in(d jsonb) 의 d->'rows'(옵션은 d->'opts')를 읽어 넣는다. 다시 돌려도 같은 결과여야 한다.
+   *  plpgsql 가 true 면 plpgsql 문장 목록(DO 안에 들어감, 변수 v_n·v_m·v_rec 사용 가능), 아니면 SQL 문장 목록. */
   load: string;
-  /** W-HUB 에서 실행. extract 의 check 와 같은 키를 가진 jsonb 한 값(열 이름 c)을 돌려준다. */
+  plpgsql?: boolean;
+  /** W-HUB 에서 실행. extract 의 check 와 같은 키를 가진 jsonb 한 값을 돌려준다. */
   checkTarget: string;
-  /** (선택) 미리 보기: 쓰지 않는 SELECT. 앞에 `with _in(d) as (…),` 가 붙으므로 'CTE 목록, … select 한 값' 모양으로 쓴다. 읽기 전용 트랜잭션에서 돈다. */
+  /** (선택) 미리 보기: 임시 표 _in 을 읽는 SELECT 한 문장(jsonb 한 값). 쓰지 않는다(읽기 전용으로 바꾼 뒤 실행). */
   plan?: string;
   /** (선택) 넣은 뒤 결과 요약 SELECT(jsonb 한 값). 실행 기록(detail.report)과 결과에 나온다. */
   report?: string;
-  /** (선택) 되돌리기 스크립트(마지막 select 가 결과 한 값). undoScript 가 트랜잭션으로 감싼다. */
+  /** (선택) 되돌리기: plpgsql 문장 목록. 결과는 임시 표 _undo(r jsonb) 에 한 줄 넣는다. 자료가 없는 SQL 이다. */
   undo?: string;
 }
 
 export interface ExtractResult {
   rows: unknown[];
   check: Record<string, number>;
-}
-
-/** 데이터 안에 없는 달러 인용 표시를 고른다. */
-export function quoteTag(text: string): string {
-  for (let i = 0; ; i++) {
-    const tag = `$wh${i}$`;
-    if (!text.includes(tag)) return tag;
-  }
 }
 
 export async function sha256(text: string): Promise<string> {
@@ -54,50 +52,31 @@ export function parseExtract(raw: unknown): ExtractResult {
   return { rows, check: check as Record<string, number> };
 }
 
-/**
- * W-HUB 에서 실행할 스크립트 한 덩어리.
- * 넣기 → 대조(다르면 예외 = 전부 되돌림) → 실행 기록(core.migration_runs) → commit(apply) 또는 rollback(시험 실행).
- * 마지막 select 가 결과(run_id·대상 대조값)를 보여 준다.
- */
-export function targetScript(job: Job, data: ExtractResult, hash: string, opt: { apply: boolean; runBy: string }): string {
-  const json = JSON.stringify(data);
-  const q = quoteTag(json);
-  const lit = (s: string) => "'" + s.replace(/'/g, "''") + "'";
-  return [
-    `-- W-HUB 옮겨 오기: ${job.id} (${job.source} → ${job.target})`,
-    `-- ${opt.apply ? "실제 반영(commit)" : "시험 실행(rollback, 바뀌는 것 없음)"}`,
-    "begin;",
-    "create temp table _in(d jsonb) on commit drop;",
-    `insert into _in values (${q}${json}${q}::jsonb);`,
-    job.load.trim().replace(/;?\s*$/, ";"),
-    "create temp table _chk on commit drop as",
-    `  select (${job.checkTarget.trim().replace(/;\s*$/, "")}) as c;`,
-    "do $chk$ declare want jsonb; got jsonb; begin",
-    "  select d->'check' into want from _in; select c into got from _chk;",
-    "  if got is distinct from want then raise exception '대조 불일치: 원본 % / W-HUB %', want, got; end if;",
-    "end $chk$;",
-    "insert into core.migration_runs (source, target, rows_in, rows_out, source_hash, result, detail, run_by)",
-    `  select ${lit(job.source)}, ${lit(job.target)}, jsonb_array_length(d->'rows'), (select (c->>'rows')::int from _chk),`,
-    `         ${lit(hash)}, 'ok', jsonb_build_object('job', ${lit(job.id)}, 'check', d->'check'), ${lit(opt.runBy)} from _in;`,
-    ...(job.report ? ["create temp table _rep on commit drop as select (" + job.report.trim().replace(/;\s*$/, "") + ") as r;",
-      "update core.migration_runs set detail = detail || jsonb_build_object('report', (select r from _rep)) where id = (select max(id) from core.migration_runs);"] : []),
-    "select (select max(id) from core.migration_runs) as run_id, (select c from _chk) as target_check" + (job.report ? ", (select r from _rep) as report;" : ";"),
-    opt.apply ? "commit;" : "rollback;",
-    "",
-  ].join("\n");
+/** 임시 표 _in 만들기(DDL — 자료 없음)와 자료 넣기(매개변수)는 반드시 따로 보낸다. */
+export const IN_DDL = "create temp table _in(d jsonb) on commit drop";
+export const IN_INSERT = "insert into _in values ($1::jsonb)";
+
+/** plpgsql 문장 목록을 DO 한 덩어리로 감싼다. 오류는 값 없이(상태 코드·표·제약 이름만) 다시 낸다. 직접 낸 오류(P0001)는 글자 그대로(개수만 담는다). */
+export function plBlock(body: string): string {
+  return `do $wh_pl$
+declare v_n bigint; v_m bigint; v_rec record;
+begin
+${body.trim()}
+exception when others then
+  declare st text; msg text; con text; tbl text;
+  begin
+    get stacked diagnostics st = returned_sqlstate, msg = message_text, con = constraint_name, tbl = table_name;
+    if st = 'P0001' then raise exception using message = msg, errcode = 'P0001'; end if;
+    raise exception using errcode = st,
+      message = format('옮기기 실패(%s) 표 %s · 제약 %s — 어긋난 값은 개인정보라 적지 않습니다', st, coalesce(nullif(tbl, ''), '-'), coalesce(nullif(con, ''), '-'));
+  end;
+end $wh_pl$`;
 }
 
-/** 미리 보기 SQL: job.plan 을 한 SELECT 로(쓰지 않음). run.ts plan 은 읽기 전용 트랜잭션에서 돌리고, W-HUB SQL 편집기·`supabase db query --read-only` 에도 그대로 붙일 수 있다. */
-export function planScript(job: Job, data: ExtractResult): string {
-  if (!job.plan) throw new Error(`작업 ${job.id} 에는 미리 보기가 없습니다.`);
-  const json = JSON.stringify(data);
-  const q = quoteTag(json);
-  return `with _in(d) as (select ${q}${json}${q}::jsonb),\n${job.plan.trim().replace(/;\s*$/, "")};\n`;
-}
-
-/** 되돌리기 SQL: 한 트랜잭션. 기본은 시험 실행(rollback — 바뀌는 것 없이 지울 개수만), apply 면 commit. */
+/** 되돌리기 SQL(트랜잭션 하나). 자료가 없으므로 W-HUB SQL 편집기에 붙여도 된다. 기본은 시험 실행(rollback). */
 export function undoScript(job: Job, opt: { apply: boolean }): string {
   if (!job.undo) throw new Error(`작업 ${job.id} 에는 되돌리기가 없습니다.`);
   return [`-- W-HUB 옮겨 오기 되돌리기: ${job.id}`, `-- ${opt.apply ? "실제 되돌리기(commit)" : "시험 실행(rollback, 바뀌는 것 없음)"}`,
-    "begin;", job.undo.trim().replace(/;?\s*$/, ";"), opt.apply ? "commit;" : "rollback;", ""].join("\n");
+    "begin;", "create temp table _undo(r jsonb) on commit drop;", plBlock(job.undo) + ";", "select r as undo from _undo;",
+    opt.apply ? "commit;" : "rollback;", ""].join("\n");
 }

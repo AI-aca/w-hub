@@ -39,6 +39,8 @@ export async function compareAll(sql: postgres.Sql, raw: unknown): Promise<Compa
     if (res.examples.length < 30) res.examples.push(`${where} ${type}`);
   };
   const centers = await sql`select name from org.centers where workspace_id = 'weiz'` as unknown as { name: string }[];
+  // 학생이 정해진 응시자 = 별칭(source 'mock', '이름⏐센터글자')이 있는 사람. 나머지는 보존용 기록이어야 한다(옵션·확인 결과에 따라 달라짐)
+  const alias = new Map((await sql`select source_key, student_id::text as sid from people.student_aliases where source = 'mock'`).map((a) => [a.source_key as string, a.sid as string]));
   for (const x of data.rows as J[]) {
     const where0 = `${x.year}학년도 ${x.round}차`;
     const [e] = await sql`select id::int as id, workspace_id, school_year, round, title, date::text as date, config, in_mock_total, class_session_id, status, ver, updated_at, updated_by
@@ -46,7 +48,7 @@ export async function compareAll(sql: postgres.Sql, raw: unknown): Promise<Compa
     if (!e) { bad(where0, "시험 없음"); continue; }
     res.exams++;
     const sh = await sql.begin((tx) => loadSheet(tx, e.id));
-    const meta = await sql`select a.id::int as id, a.legacy_ref, a.taker_name, a.student_id is null as keep, coalesce(s.name, '') as sname, coalesce(s.name_no, 0) as name_no,
+    const meta = await sql`select a.id::int as id, a.legacy_ref, a.taker_name, a.student_id is null as keep, a.student_id::text as sid, coalesce(s.name, '') as sname, coalesce(s.name_no, 0) as name_no,
                                   coalesce(c.name, '') as center, coalesce(c.kind, '') as kind, coalesce(a.grade_at, '') as grade
                            from assess.attempts a left join people.students s on s.id = a.student_id left join org.centers c on c.id = a.center_id
                            where a.assessment_id = ${e.id}`;
@@ -94,8 +96,9 @@ export async function compareAll(sql: postgres.Sql, raw: unknown): Promise<Compa
       res.values += 3;
       if (m.center !== wantCenter) bad(where, "센터");
       if (m.grade !== (["초6", "중1", "중2", "중3"].includes(s.grade) ? s.grade : "")) bad(where, "학년");
-      if ((m.keep ? m.taker_name : m.sname) !== s.name || (!m.keep && m.name_no !== 0)) bad(where, "이름");
-      if ((m.kind === "current") === m.keep) bad(where, "명부 학생/보존용 기록 구분");
+      const want = alias.get(`${s.name}⏐${s.center}`) ?? null;
+      if (m.keep ? m.taker_name !== s.name : m.sid !== want) bad(where, "이름·학생 잇기");
+      if (m.keep === (want != null)) bad(where, "명부 학생/보존용 기록 구분");
       const ro = ko.rows[i], rw = kw.rows[j];
       const fields: [string, unknown, unknown][] = [
         ["영역 점수", [rw.m, rw.s], [ro.m, ro.s]], ["과목 계", [rw.mt, rw.st], [ro.mt, ro.st]], ["총점", rw.tot, ro.tot],
