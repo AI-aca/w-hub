@@ -253,18 +253,18 @@ test("줄 삭제 → 변경 기록에서 되살리기, 명부에 없는 학생�
   await shot(page, "71_내신입력_새학생");
 });
 
-test("열람 계정: 같은 표를 읽기만(칸 잠김·줄 추가 없음), 명부 입력 권한 없는 입력 계정은 새 학생 대신 요청 안내", async ({ page }) => {
+test("열람 계정: 같은 표를 읽기만(칸 잠김·줄 추가 없음)", async ({ page }) => {
   await prepare(page);
   await open(page, "ni-vw@test.kr", "열람선생");
   await expect(page.getByLabel("송도중 중2 입력가 점수")).toBeDisabled();
   await expect(page.getByRole("button", { name: "+1줄" })).toHaveCount(0);
   await expect(page.locator(".main")).toContainText("보기 전용");
   await shot(page, "72_내신입력_열람");
-  await page.getByRole("button", { name: "내 계정" }).click();
-  await page.getByRole("button", { name: "로그아웃" }).click();
-  await loginAs(page, "ni-ed2@test.kr", "입력선생2");
-  await page.goto("/#/weiz/scores/naesin");
-  await page.getByLabel("센터").selectOption({ label: "송도" });
+});
+
+test("명부 입력 권한 없는 입력 계정: 명부에 없는 이름이면 새 학생 대신 요청 안내", async ({ page }) => {
+  await prepare(page);
+  await open(page, "ni-ed2@test.kr", "입력선생2");
   await page.getByRole("button", { name: "+1줄" }).click();
   await page.getByLabel("새 줄 이름").first().fill("없는학생");
   await expect(page.getByRole("listbox", { name: "명부 학생" })).toContainText("등록을 요청하세요");

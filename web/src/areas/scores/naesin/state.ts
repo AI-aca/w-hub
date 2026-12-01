@@ -28,9 +28,16 @@ export const N = {
 };
 let G = syncGuard();
 export const busy = (): boolean => G.inflight > 0;
+/** 고른 센터·과목을 이 브라우저에 기억(원본 savePick 과 같음 — 다시 열거나 새로 고쳐도 그대로). 저장이 안 되는 브라우저면 기억하지 않음 */
+const PICK = (ws: string) => `whub.naesin.pick.${ws}`;
+export function savePick(): void { try { localStorage.setItem(PICK(N.ws), JSON.stringify({ center: N.center, subject: N.subject })); } catch { /* 저장 불가 브라우저 */ } }
+function loadPick(ws: string): { center: number; subject: string } {
+  try { const p = JSON.parse(localStorage.getItem(PICK(ws)) ?? "{}") as { center?: unknown; subject?: unknown }; return { center: Number(p.center) || 0, subject: String(p.subject ?? "") }; } catch { return { center: 0, subject: "" }; }
+}
 export function resetN(ws: string): void {
   N.stop?.();
-  Object.assign(N, { ws, err: "", boot: null, center: 0, year: 0, subject: "", sem: 1, period: "중간", level: "", school: 0, grade: 0, list: null, listKey: "", sheet: null, sheetKey: "", loading: "",
+  const p = loadPick(ws);
+  Object.assign(N, { ws, err: "", boot: null, center: p.center, year: 0, subject: p.subject, sem: 1, period: "중간", level: "", school: 0, grade: 0, list: null, listKey: "", sheet: null, sheetKey: "", loading: "",
     rev: 0, since: "", viewers: [], fresh: "", stop: null, watchKey: "" });
   G = syncGuard();
 }
@@ -70,8 +77,8 @@ export async function loadSheet(app: App, keep = false): Promise<void> {
     N.sheet = r; N.rev = r.exam?.rev ?? 0; N.since = maxAt(r.rows, "1970-01-01T00:00:00Z"); // 시각은 서버 값만 씀(이 PC 시계가 틀려도 빠지지 않게)
   } catch (e) { if (N.sheetKey === key && t.fresh(false) === "use") N.err = errMsg(e); }
   if (N.loading === key) N.loading = "";
+  if (N.sheet?.exam && N.sheetKey === key) watch(app, key); // 다시 그리기 전에 켬(그리는 중 ensureWatch 가 한 번 더 받지 않게)
   app.redraw();
-  if (N.sheet?.exam) watch(app, key);
 }
 
 /** 내 저장(칸·줄 추가·삭제·붙여넣기)을 감싼다: 끝난 뒤 미뤄 둔 다시 받기를 한다 */

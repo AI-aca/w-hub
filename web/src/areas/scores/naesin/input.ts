@@ -38,7 +38,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
   const hi = N.level === "고" || rows.some((r) => r.level === "고") || news.some((n) => schools.find((s) => s.id === n.school_id)?.level === "고");
   const vcols: Field[] = ["score", ...(hi ? ["detail_subject", "achievement", "rank_grade"] as Field[] : []), "status", "teacher_name", "memo"];
   const st = stat(rows), grouped = !N.school;
-  const w = [34, 124, 64, 120, 60, 80, ...(hi ? [96, 60, 52] : []), 84, 84, 180, 104, 40];
+  const w = [34, 110, 60, 110, 56, 76, ...(hi ? [90, 52, 48] : []), 78, 78, hi ? 110 : 180, 96, 40]; // 1360px 화면에서 고등 열이 있어도 입력자·삭제까지 보이게
   const lastOf = () => { const l = rows[rows.length - 1], n = news[news.length - 1]; return n ? { school_id: n.school_id, grade: n.grade, teacher: n.f.teacher_name } : { school_id: N.school || l?.school_id || 0, grade: N.grade || Number(l?.grade_at.slice(1) ?? 0), teacher: l?.teacher_name ?? "" }; };
   if (ed && !rows.length && !news.length && !rowsAll.length) addRows(5, lastOf());
   const sel = (o: { lab: string; val: string; opts: [string, string][]; dis: boolean; r: number; c: number; on: (v: string) => void; k?: string }) =>

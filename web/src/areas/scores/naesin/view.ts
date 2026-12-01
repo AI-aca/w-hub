@@ -6,7 +6,7 @@ import { examName, thisSchoolYear } from "../../../shared/core/naesin_calc";
 import { href } from "../../../shared/core/route";
 import type { App, View } from "../../../shell/app";
 import { head } from "../../../shell/layout";
-import { ensureWatch, keyOf, loadBoot, loadList, loadSheet, N, resetN, schoolsOf, SLOTS, subjectsOf } from "./state";
+import { ensureWatch, keyOf, loadBoot, loadList, loadSheet, N, resetN, savePick, schoolsOf, SLOTS, subjectsOf } from "./state";
 import { clearQueue } from "./save";
 import { inputMain } from "./input";
 import { logMain } from "./log";
@@ -37,7 +37,7 @@ function side(app: App, switcher: TemplateResult): TemplateResult {
   const lvls = ["중", "고"].filter((l) => schools.some((s) => s.level === l));
   const rows = N.sheet?.rows ?? [];
   const cnt = (id: number) => rows.filter((r) => r.school_id === id).length;
-  const pickC = (id: number) => { N.center = id; N.school = 0; app.redraw(); };
+  const pickC = (id: number) => { N.center = id; N.school = 0; savePick(); app.redraw(); };
   const seg = (lab: string, opts: [string, string][], cur: string, on: (v: string) => void) => html`<div class="seg" role="tablist" aria-label=${lab}>${opts.map(([v, l]) =>
     html`<button role="tab" class=${cur === v ? "on" : ""} aria-selected=${cur === v} @click=${() => { on(v); app.redraw(); }}>${l}</button>`)}</div>`;
   return html`${switcher}
@@ -49,7 +49,7 @@ function side(app: App, switcher: TemplateResult): TemplateResult {
       <select class="sel" aria-label="학년도" @change=${(e: Event) => { N.year = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
         ${years.map((y) => html`<option value=${String(y)} ?selected=${y === N.year}>${y}학년도</option>`)}</select>
       <div class="lab">과목</div>
-      ${subs.length ? seg("과목", subs.map((s) => [s.name, s.name]), N.subject, (v) => { N.subject = v; })
+      ${subs.length ? seg("과목", subs.map((s) => [s.name, s.name]), N.subject, (v) => { N.subject = v; savePick(); })
         : html`<div class="note">이 센터에 쓰는 과목이 없습니다.</div>`}
       ${lvls.length > 1 ? html`<div class="lab">학교급</div>${seg("학교급", [["", "전체"], ["중", "중학교"], ["고", "고등"]], N.level, (v) => { N.level = v; if (N.school && schools.find((s) => s.id === N.school)?.level !== v && v) N.school = 0; })}` : nothing}
       <div class="lab">학교</div>
