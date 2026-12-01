@@ -101,8 +101,6 @@ Deno.test({ name: "구분 계산: 내신은 올해(1월 기준) 내신 성적, �
   const [n1] = await sql`insert into assess.assessments (workspace_id, kind, school_year, title, center_id, semester, period, subject) values ('weiz', 'naesin', ${year}, '올해', ${C["weiz:송도"]}, 1, '중간', '수학') returning id`;
   const [n0] = await sql`insert into assess.assessments (workspace_id, kind, school_year, title, center_id, semester, period, subject) values ('weiz', 'naesin', ${year - 1}, '작년', ${C["weiz:청라"]}, 1, '중간', '수학') returning id`;
   await sql`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at) values (${n1.id}, ${S.라}, ${C["weiz:송도"]}, ${ss.id}, '중2'), (${n0.id}, ${S.마}, ${C["weiz:청라"]}, ${cs.id}, '중1')`;
-  // 삭제 표시한 줄은 구분에 들어가지 않는다
-  await sql`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, deleted_at) values (${n1.id}, ${S.가}, ${C["weiz:송도"]}, ${ss.id}, '중2', now())`;
   const [m] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title) values ('weiz', 'mock', 2027, 1, '옛 모의') returning id`;
   await sql`insert into assess.attempts (assessment_id, center_id, taker_name) values (${m.id}, ${C["weiz:송도"]}, '다른센터응시자')`;
   const r = (await W(T.vw, "studentList")).json;

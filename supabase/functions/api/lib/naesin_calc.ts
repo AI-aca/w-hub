@@ -39,9 +39,10 @@ export function band(sc: number | string | null | undefined): Band {
   return n >= 100 ? "만점" : n >= 90 ? "90점대" : n >= 80 ? "80점대" : n >= 70 ? "70점대" : "70점 미만";
 }
 
-export interface ScoreRow { score: number | null; status: string }
-/** 통계에 넣는 점수(rValid L2131, C-03): 점수가 있고 상태가 정상(빈칸 = 정상) */
-export const isValid = (r: ScoreRow): boolean => r.score !== null && r.score !== undefined && (r.status || "정상") === "정상";
+/** 점수: 서버는 숫자·빈 값만 주지만, 입력 중인 화면 글자('')가 들어와도 원본처럼 빈칸으로 본다(검수 L-3) */
+export interface ScoreRow { score: number | string | null; status: string }
+/** 통계에 넣는 점수(rValid L2131, C-03): 점수가 있고(빈 값·빈 글자 아님) 상태가 정상(빈칸 = 정상) */
+export const isValid = (r: ScoreRow): boolean => r.score !== null && r.score !== "" && r.score !== undefined && (r.status || "정상") === "정상";
 
 export interface Stat { n: number; all: number; avg: number | null; full: number; p90: number; max: number | null; min: number | null }
 /** 요약(rStat L2596, C-04): 응시 n·입력 all·평균·만점 수·90점 이상 수·최고·최저 */

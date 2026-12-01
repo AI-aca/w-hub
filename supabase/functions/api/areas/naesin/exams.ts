@@ -5,6 +5,7 @@
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
+import { requireArea } from "../../lib/perm.ts";
 import { fail, str } from "../../lib/util.ts";
 import { examName } from "../../lib/naesin_calc.ts";
 import { naesinCenter, naesinCenters, naesinExamOf, periodIn, semIn, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
@@ -25,10 +26,18 @@ async function rowsOf(tx: Tx, examId: number) {
 
 export default [
   defineAction({
-    // 처음 화면(원본 bootstrap S-07): 내 범위의 센터·과목·학교·학년도 목록
+    // 처음 화면(원본 bootstrap S-07): 내 범위의 센터·과목·학교·학년도 목록.
+    //   센터 범위는 화면이 보낸 영역(area: 성적 화면 = scores_naesin, 분석 화면 = analysis)의 권한으로 정한다(검수 L-1 — 두 영역의 센터 범위가 다를 수 있음).
     name: "naesinBoot", who: { area: BOTH, need: "viewer" },
-    run: async ({ tx, ws, access }) => {
-      const ids = await naesinCenters(tx, ws, access!);
+    run: async ({ tx, ws, me, body: b }) => {
+      const area = b.area == null || b.area === "" ? AREA : String(b.area);
+      if (!BOTH.includes(area)) fail("영역이 올바르지 않습니다.");
+      const acc = await requireArea(tx, me, ws, area, "viewer");
+      if (!me.is_owner) {
+        const [r] = await tx`select ready from core.workspace_areas where workspace_id = ${ws} and area = ${area}`;
+        if (!r?.ready) fail("아직 열지 않은 영역입니다. 원장님이 영역을 켠 뒤에 쓸 수 있습니다.", 403, "area_closed");
+      }
+      const ids = await naesinCenters(tx, ws, acc);
       const centers = await tx`select id::int as id, name, display_name, sort from org.centers where id = any(${ids}) order by sort, name`;
       const subjects = await tx`select id::int as id, center_id::int as center_id, name, layout, sort, active
                                 from exam_analysis.subjects where center_id = any(${ids}) order by center_id, sort, name`;
@@ -117,7 +126,9 @@ export default [
                              values (${ws}, ${cid}, ${name}, ${layout}, ${sort}, ${active}) returning id::int as id`;
         id = n.id;
       } else {
-        const [s] = await tx`select id::int as id, name, layout from exam_analysis.subjects where id = ${Number(b.id)} and center_id = ${cid}`;
+        const sid = Number(b.id);
+        if (typeof b.id === "boolean" || Array.isArray(b.id) || !Number.isSafeInteger(sid) || sid < 1) fail("과목 번호가 올바르지 않습니다."); // 검수 L-2
+        const [s] = await tx`select id::int as id, name, layout from exam_analysis.subjects where id = ${sid} and center_id = ${cid}`;
         if (!s) fail("없는 과목입니다.", 404, "not_found");
         if ((b.name != null && str(b.name, 20) !== s.name) || (b.layout != null && String(b.layout) !== s.layout)) fail("과목 이름·형식은 만든 뒤 바꿀 수 없습니다.");
         id = s.id;

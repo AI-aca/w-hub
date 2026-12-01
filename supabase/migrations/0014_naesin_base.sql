@@ -53,7 +53,8 @@ create trigger assessments_naesin_check before insert or update of kind, center_
 -- 3) 내신 응시 줄(학생 한 줄 = 학교·학년·이름·점수·…). 원본 naesin.results 의 칸(53번 §7).
 --    점수는 0~100, 소수 첫째 자리까지(C-01). 상태는 정상·미응시·특강신청·휴회·기타(빈칸 = 정상, C-03).
 --    삭제는 표시만(deleted_at, 변경 기록에서 되살림, C-13). 입력자 = 로그인 계정(created_by·updated_by, D-02),
---    옛 입력자 글자는 legacy_by 에 글자로만(Q-04). 옛 줄 id 는 0012 의 legacy_ref.
+--    옛 입력자 글자는 만든 사람 legacy_created_by · 고친 사람 legacy_updated_by 에 글자로만(Q-04, 옛 줄 created_by·updated_by — 둘이 다른 옛 줄이 있음).
+--    옛 줄 id 는 0012 의 legacy_ref.
 alter table assess.attempts add column if not exists school_id      bigint references org.schools(id);   -- 지우면 막힘(F-06: 기록 있는 학교 삭제 금지)
 alter table assess.attempts add column if not exists school_name_at text not null default '';            -- 옮길 때·입력할 때의 학교 이름 글자(보존)
 alter table assess.attempts add column if not exists detail_subject text not null default '';            -- 고등 상세 과목(원본 유일 키의 일부)
@@ -63,14 +64,15 @@ alter table assess.attempts add column if not exists rank_grade     text not nul
 alter table assess.attempts add column if not exists teacher_name   text not null default '';            -- 담당자 글자(강사 명부 연결은 5-E 에서 확인)
 alter table assess.attempts add column if not exists taker_no       smallint not null default 0;         -- 명부 밖 보존용 줄의 이름 번호(원본 name_no)
 alter table assess.attempts add column if not exists source         text not null default '';            -- ''(화면 입력) · 'legacy'(옛 자료) · 'import'
-alter table assess.attempts add column if not exists legacy_by      text not null default '';
+alter table assess.attempts add column if not exists legacy_created_by text not null default '';
+alter table assess.attempts add column if not exists legacy_updated_by text not null default '';
 alter table assess.attempts add column if not exists deleted_at     timestamptz;
 alter table assess.attempts add column if not exists deleted_by     text not null default '';
 do $$ begin
   if not exists (select 1 from pg_constraint where conname = 'attempts_extra_len_check' and conrelid = 'assess.attempts'::regclass) then
     alter table assess.attempts add constraint attempts_extra_len_check check (
       length(school_name_at) <= 40 and length(detail_subject) <= 20 and length(achievement) <= 10 and length(rank_grade) <= 10
-      and length(teacher_name) <= 40 and length(source) <= 20 and length(legacy_by) <= 40 and length(deleted_by) <= 200
+      and length(teacher_name) <= 40 and length(source) <= 20 and length(legacy_created_by) <= 40 and length(legacy_updated_by) <= 40 and length(deleted_by) <= 200
       and taker_no between 0 and 99);
   end if;
   if not exists (select 1 from pg_constraint where conname = 'attempts_naesin_check' and conrelid = 'assess.attempts'::regclass) then
@@ -113,8 +115,8 @@ create trigger attempts_z_naesin before insert or update on assess.attempts
   for each row execute function assess.check_naesin_attempt();
 
 -- 4) 변경 기록(0012 attempt_log)에 동작 이름·옛 입력자 글자(옛 기록 7건, Q-12)
-alter table assess.attempt_log add column if not exists action    text not null default '';   -- 내신: add·edit·delete·restore·undo
-alter table assess.attempt_log add column if not exists legacy_by text not null default '';
+alter table assess.attempt_log add column if not exists action    text not null default '';   -- 내신: add·edit·delete·restore·undo(옛 기록의 동작 글자 '수정'·'되돌리기' 등을 잇는 규칙은 5-E 대조표)
+alter table assess.attempt_log add column if not exists legacy_by text not null default '';   -- 옛 기록의 입력자 글자(옛 results_log 는 by_name 하나)
 do $$ begin
   if not exists (select 1 from pg_constraint where conname = 'attempt_log_extra_check' and conrelid = 'assess.attempt_log'::regclass) then
     alter table assess.attempt_log add constraint attempt_log_extra_check check (length(action) <= 20 and length(legacy_by) <= 40);
@@ -162,7 +164,7 @@ create table if not exists exam_analysis.papers (
   author       text not null default '' check (length(author) <= 40),
   comment      text not null default '' check (length(comment) <= 10000),
   memo         text not null default '' check (length(memo) <= 2000),
-  legacy_by    text not null default '' check (length(legacy_by) <= 40),   -- 옛 저장자 글자(Q-04)
+  legacy_by    text not null default '' check (length(legacy_by) <= 40),   -- 옛 저장자 글자(Q-04, 옛 exams 는 updated_by 하나뿐)
   legacy_ref   text check (legacy_ref is null or length(legacy_ref) between 1 and 80),
   ver          int  not null default 1,
   created_at   timestamptz not null default now(),
@@ -207,6 +209,42 @@ create table if not exists exam_analysis.paper_backups (
   unique (school_id, school_year, subject, grade, semester, period)
 );
 
+-- 문항 분석 표의 작업공간 맞춤(검수 L-4): 과목의 센터, 시험·직전 저장본의 학교는 그 줄의 작업공간 것만(서버 검사와 별도로 DB 가 막는다).
+create or replace function exam_analysis.check_workspace() returns trigger language plpgsql as $$
+begin
+  if tg_table_name = 'subjects' then
+    if not exists (select 1 from org.centers c where c.id = new.center_id and c.workspace_id = new.workspace_id) then
+      raise exception '다른 작업공간의 센터에는 과목을 둘 수 없습니다.';
+    end if;
+  elsif not exists (select 1 from org.schools s where s.id = new.school_id and s.workspace_id = new.workspace_id) then
+    raise exception '다른 작업공간의 학교는 지정할 수 없습니다.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists subjects_workspace on exam_analysis.subjects;
+create trigger subjects_workspace before insert or update of workspace_id, center_id on exam_analysis.subjects
+  for each row execute function exam_analysis.check_workspace();
+drop trigger if exists papers_workspace on exam_analysis.papers;
+create trigger papers_workspace before insert or update of workspace_id, school_id on exam_analysis.papers
+  for each row execute function exam_analysis.check_workspace();
+drop trigger if exists paper_backups_workspace on exam_analysis.paper_backups;
+create trigger paper_backups_workspace before insert or update of workspace_id, school_id on exam_analysis.paper_backups
+  for each row execute function exam_analysis.check_workspace();
+-- 학교의 작업공간·센터를 바꾸면 이미 이어진 문항 분석·내신 줄과 어긋나므로, 기록이 있는 학교는 작업공간을 바꾸지 못한다.
+create or replace function org.check_school_workspace() returns trigger language plpgsql as $$
+begin
+  if new.workspace_id is distinct from old.workspace_id and (
+       exists (select 1 from exam_analysis.papers p where p.school_id = old.id)
+       or exists (select 1 from exam_analysis.paper_backups b where b.school_id = old.id)
+       or exists (select 1 from assess.attempts a where a.school_id = old.id)) then
+    raise exception '기록이 있는 학교는 작업공간을 바꿀 수 없습니다.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists schools_workspace_fixed on org.schools;
+create trigger schools_workspace_fixed before update of workspace_id on org.schools
+  for each row execute function org.check_school_workspace();
+
 -- 권한(기존 표와 같게): RLS 켬, 서버 함수 역할(whub_app)만, 공개 키(anon·authenticated)는 없음 ---------------------------
 do $$
 declare t text;
@@ -223,6 +261,8 @@ grant select, insert, update, delete on all tables in schema exam_analysis to wh
 grant usage, select on all sequences in schema exam_analysis to whub_app;
 grant execute on function assess.check_naesin_assessment() to whub_app;
 grant execute on function assess.check_naesin_attempt() to whub_app;
+grant execute on function exam_analysis.check_workspace() to whub_app;
+grant execute on function org.check_school_workspace() to whub_app;
 do $$ begin
   if exists (select 1 from pg_roles where rolname = 'anon') then
     execute 'revoke all on schema exam_analysis from anon, authenticated';

@@ -27,7 +27,7 @@ export function resetN(ws: string): void {
 export const subjectsOf = (cid: number): Subject[] => (N.boot?.subjects ?? []).filter((s) => s.center_id === cid && s.active);
 
 export async function loadBoot(app: App): Promise<void> {
-  try { N.boot = await api("naesinBoot"); } catch (e) { N.err = errMsg(e); }
+  try { N.boot = await api("naesinBoot", { area: "scores_naesin" }); } catch (e) { N.err = errMsg(e); }
   app.redraw();
 }
 /** 센터·학년도의 시험 목록(사이드바 숫자) */

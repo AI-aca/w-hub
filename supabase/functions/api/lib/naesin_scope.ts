@@ -12,13 +12,14 @@ export async function naesinCenters(tx: Tx, ws: string, access: AreaAccess): Pro
   return rows.map((r) => r.id as number).filter((id) => inCenters(access, id));
 }
 
-/** 센터 하나를 받아 확인: 이 작업공간의 지금 운영 센터이고 계정 범위 안 */
+/** 센터 하나를 받아 확인: 이 작업공간의 지금 운영·사용 중 센터이고 계정 범위 안 */
 export async function naesinCenter(tx: Tx, ws: string, access: AreaAccess, v: unknown): Promise<number> {
   const id = Number(v);
-  if (!Number.isInteger(id)) fail("센터를 고르세요.");
-  const [c] = await tx`select kind from org.centers where id = ${id} and workspace_id = ${ws}`;
+  if (typeof v === "boolean" || Array.isArray(v) || !Number.isSafeInteger(id)) fail("센터를 고르세요.");
+  const [c] = await tx`select kind, active from org.centers where id = ${id} and workspace_id = ${ws}`;
   if (!c) fail("작업공간에 없는 센터입니다.", 404, "not_found");
   if (c.kind !== "current") fail("과거 자료용 센터에는 내신 자료가 없습니다.");
+  if (!c.active) fail("쓰지 않는 센터입니다."); // naesinCenters 와 같은 조건(검수 L-6)
   if (!inCenters(access, id)) fail("담당 센터가 아닙니다.", 403, "forbidden");
   return id;
 }
@@ -52,7 +53,7 @@ export async function subjectIn(tx: Tx, centerId: number, v: unknown, active = f
 /** 내신 시험 하나(작업공간·센터 범위 확인 포함). 없으면 404 */
 export async function naesinExamOf(tx: Tx, ws: string, access: AreaAccess, id: unknown) {
   const n = Number(id);
-  if (!Number.isInteger(n)) fail("시험을 고르세요.");
+  if (typeof id === "boolean" || Array.isArray(id) || !Number.isSafeInteger(n)) fail("시험을 고르세요.");
   const [e] = await tx`select id::int as id, center_id::int as center_id, school_year, semester, period, subject, rev, ver, status
                        from assess.assessments where id = ${n} and workspace_id = ${ws} and kind = 'naesin'`;
   if (!e || e.status !== "active") fail("없는 시험입니다.", 404, "not_found");

@@ -27,9 +27,10 @@ const ORDER = [[], ["어려움", "보통", "쉬움"], ["특상", "상", "중", "
 function make(r: () => number) {
   const pick = <T>(a: T[]) => a[Math.floor(r() * a.length)];
   const int = (lo: number, hi: number) => lo + Math.floor(r() * (hi - lo + 1));
-  const score = (): number | null => {
+  const score = (): number | string | null => {
     const x = r();
     if (x < 0.1) return null;
+    if (x < 0.13) return ""; // 입력 중 화면 글자(빈 글자) — 원본 rValid 는 빈칸으로 봄(검수 L-3)
     if (x < 0.2) return pick([0, 100, 90, 80, 70, 89.9, 79.9, 69.9, 99.9]);
     if (x < 0.5) return int(0, 100);
     return Math.round(r() * 1000) / 10;
@@ -54,7 +55,7 @@ function make(r: () => number) {
   return { rows, pick, int };
 }
 // 원본 칸 이름으로(term·student_name)
-const orig = (x: { semester: number; period: string; score: number | null; status: string; level: string; grade: number; school_name: string; name: string }) =>
+const orig = (x: { semester: number; period: string; score: number | string | null; status: string; level: string; grade: number; school_name: string; name: string }) =>
   ({ semester: x.semester, term: x.period, score: x.score, status: x.status, level: x.level, grade: x.grade, school_name: x.school_name, student_name: x.name });
 
 let compared = 0;
@@ -112,6 +113,13 @@ for (const seed of SEEDS) {
 Deno.test("대조 건수 기록", () => {
   console.log(`[내신 계산 대조] 씨앗 ${SEEDS.join(",")} · 자료 ${compared}건 · 차이 0`);
   strictEqual(compared, SEEDS.length * CASES);
+});
+
+Deno.test("빈 글자 점수는 빈칸(원본 rValid 와 같음, 검수 L-3)", () => {
+  strictEqual(W.isValid({ score: "", status: "정상" }), false);
+  strictEqual(O.rValid({ score: "", status: "정상" }), false);
+  deepStrictEqual(W.stat([{ score: "", status: "" }, { score: 90, status: "" }]), O.rStat([{ score: "", status: "" }, { score: 90, status: "" }]));
+  strictEqual(W.stat([{ score: "", status: "" }]).n, 0);
 });
 
 Deno.test("학년 글자·지금 학년도", () => {
