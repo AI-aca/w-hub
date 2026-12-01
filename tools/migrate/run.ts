@@ -1,13 +1,23 @@
-// 옮겨 오기 실행기.
-//   deno run -A tools/migrate/run.ts list
-//   deno run -A tools/migrate/run.ts extract-sql <작업>             원본 SQL 편집기에 붙일 SQL
-//   deno run -A tools/migrate/run.ts target-sql <작업> <data.json> [--apply]
-//                                                                  W-HUB SQL 편집기에 붙일 스크립트(기본: 시험 실행)
-//   SOURCE_DB_URL=… TARGET_DB_URL=… deno run -A tools/migrate/run.ts run <작업> [--apply]
-//                                                                  두 DB 에 직접 접속(원본은 읽기 전용 트랜잭션)
+// 옮겨 오기 실행기. 저장소 폴더에서(npm ci 뒤) npx deno run -A tools/migrate/run.ts <명령> … 로 돌린다.
+//   list                               작업 목록
+//   extract-sql <작업>                 원본에서 읽는 SQL(자료 없음, 확인용)
+//   plan <작업> [옵션]                 미리 보기: 원본·W-HUB 모두 읽기만(W-HUB 는 임시 표에 자료를 둔 뒤 읽기 전용으로 바꿔 SELECT). 쓰지 않음
+//   run <작업> [옵션]                  시험 실행: W-HUB 에 넣고 대조한 뒤 되돌림(rollback). 실서버에서는 이것도 '쓰기 세션'이다(잠금·번호 소모)
+//   run <작업> --apply [옵션]          실제 넣기(commit)
+//   undo <작업> [--apply]              되돌리기(기본은 시험 실행 rollback, 지울 개수만)
+//   undo-sql <작업> [--apply]          되돌리기 SQL(자료 없음 — SQL 편집기에 붙여도 됨)
+// 옵션(mock_exams): --new-students=2028,2027  명부에 없는 우리 센터 응시자를 새 학생으로 만들 학년도(기본: 만들지 않음 → 보존용 기록)
+//                   --decide=<파일>           원장님 확인 결과(번호만, 51번 17-6) · --review=<파일>  확인 목록(번호만)을 파일로
+//                   --allow-shrink            옛 시험 응시 줄이 줄거나 빈 것을 그래도 넣기
+// 접속 주소: 환경 변수 SOURCE_DB_URL·TARGET_DB_URL 이 없으면 실행할 때 묻는다(입력이 화면에 안 보이고 셸 기록에 남지 않음).
+// 개인정보: 옛 자료는 SQL 글자에 넣지 않고 매개변수로만 보낸다(lib.ts 머리말). 출력·파일에는 개수·번호만.
 import postgres from "postgres";
-import { type Job, parseExtract, sha256, targetScript } from "./lib.ts";
+import { ExtractResult, IN_DDL, IN_INSERT, type Job, parseExtract, plBlock, sha256, undoScript } from "./lib.ts";
 import { JOBS } from "./jobs/index.ts";
+
+export type OnQuery = (query: string, params: unknown[]) => void;
+const client = (url: string, onQuery?: OnQuery) =>
+  postgres(url, { prepare: false, max: 1, onnotice: () => {}, ...(onQuery ? { debug: (_c: number, q: string, p: unknown[]) => onQuery(q, p) } : {}) });
 
 const find = (id: string): Job => {
   const j = JOBS.find((x) => x.id === id);
@@ -17,7 +27,7 @@ const find = (id: string): Job => {
 
 /** 원본에서 extract 를 읽기 전용으로 실행한다. */
 export async function extract(job: Job, sourceUrl: string) {
-  const src = postgres(sourceUrl, { prepare: false, max: 1, onnotice: () => {} });
+  const src = client(sourceUrl);
   try {
     return await src.begin(async (tx) => {
       await tx`set transaction read only`;
@@ -29,38 +39,173 @@ export async function extract(job: Job, sourceUrl: string) {
   }
 }
 
-/** W-HUB 에 스크립트를 실행하고 결과(run_id·대조값)를 돌려준다. 대조가 어긋나면 예외. */
-export async function load(job: Job, targetUrl: string, data: Awaited<ReturnType<typeof extract>>, opt: { apply: boolean; runBy: string }) {
-  const dst = postgres(targetUrl, { prepare: false, max: 1, onnotice: () => {} });
+const sorted = (v: unknown): unknown => Array.isArray(v) ? v.map(sorted)
+  : v && typeof v === "object" ? Object.fromEntries(Object.keys(v as object).sort().map((k) => [k, sorted((v as Record<string, unknown>)[k])])) : v;
+const same = (a: unknown, b: unknown) => JSON.stringify(sorted(a)) === JSON.stringify(sorted(b));
+class Rollback extends Error {}
+
+export interface LoadOpt { apply: boolean; runBy: string; opts?: Record<string, unknown>; onQuery?: OnQuery; insertTimeoutMs?: number }
+
+/** 자료(매개변수)를 넣는 한 문장. 실서버 auto_explain(10초 넘는 문장의 매개변수까지 로그에 남김, 검수 L-B)에 걸리지 않게:
+ *  ① 이 트랜잭션에서 auto_explain 을 끄려고 해 보고(권한이 없으면 그냥 넘어감) ② 이 문장만 시간 상한(기본 9초)을 둔다 — 넘으면 멈추고 아무것도 안 넣음.
+ *  멈춘 문장은 끝나지 않았으므로 auto_explain 이 남기지 않고, 오류 로그에는 매개변수가 남지 않는다(log_parameter_max_length_on_error=0). */
+export const INSERT_TIMEOUT_MS = 9000;
+async function putData(tx: postgres.TransactionSql, value: unknown, ms = INSERT_TIMEOUT_MS) {
+  await tx.savepoint(async (sp) => { await sp`set local auto_explain.log_min_duration = -1`; }).catch(() => {});
+  const [{ t }] = await tx`select current_setting('statement_timeout') as t`;
+  await tx.unsafe(`set local statement_timeout = ${Math.max(1, Math.floor(ms))}`);
   try {
-    const script = targetScript(job, data, await sha256(JSON.stringify(data.rows)), opt);
-    const res = await dst.unsafe(script).simple();
-    const last = (res as unknown as Array<Array<Record<string, unknown>> | Record<string, unknown>>)
-      .filter((x) => Array.isArray(x) && x.length && "target_check" in x[0]).pop() as Array<Record<string, unknown>> | undefined;
-    return last?.[0] ?? {};
+    await tx.unsafe(IN_INSERT, [tx.json(value as never)]);
+  } catch (e) {
+    if ((e as { code?: string }).code === "57014") throw new Error(`자료 넣기가 ${ms}ms 를 넘어 멈췄습니다(로그에 자료가 남지 않게). 아무것도 넣지 않았습니다.`);
+    throw e;
+  }
+  await tx.unsafe(`set local statement_timeout = '${String(t).replace(/'/g, "")}'`);
+}
+
+/** W-HUB 에 넣고 대조한다(한 트랜잭션). 대조가 어긋나면 예외. apply 가 아니면 끝에 되돌린다. 결과: run_id·대상 대조값·요약(report) */
+export async function load(job: Job, targetUrl: string, data: ExtractResult, opt: LoadOpt) {
+  const dst = client(targetUrl, opt.onQuery);
+  let out: Record<string, unknown> = {};
+  try {
+    await dst.begin(async (tx) => {
+      await tx`set local jit = off`; // 큰 질의를 JIT 로 컴파일하느라 느려지지 않게(CI 에서 한 번에 13초)
+      await tx.unsafe(IN_DDL);
+      await putData(tx, { ...data, opts: opt.opts ?? {} }, opt.insertTimeoutMs);
+      if (job.plpgsql) await tx.unsafe(plBlock(job.load));
+      else await tx.unsafe(job.load).simple();
+      const [{ c }] = await tx.unsafe(`select (${job.checkTarget.trim().replace(/;\s*$/, "")}) as c`);
+      if (!same(c, data.check)) throw new Error(`대조 불일치: 원본 ${JSON.stringify(sorted(data.check))} / W-HUB ${JSON.stringify(sorted(c))}`);
+      const report = job.report ? (await tx.unsafe(`select (${job.report.trim().replace(/;\s*$/, "")}) as r`))[0].r : null;
+      const [run] = await tx`insert into core.migration_runs (source, target, rows_in, rows_out, source_hash, result, detail, run_by)
+        values (${job.source}, ${job.target}, ${data.rows.length}, ${Number((c as Record<string, unknown>).rows)}, ${await sha256(JSON.stringify(data.rows))}, 'ok',
+                ${tx.json({ job: job.id, check: data.check, report, opts: optSummary(opt.opts) } as never)}, ${opt.runBy}) returning id`;
+      out = { run_id: String(run.id), target_check: c, report };
+      if (!opt.apply) throw new Rollback();
+    });
+  } catch (e) {
+    if (!(e instanceof Rollback)) throw e;
   } finally {
     await dst.end();
   }
+  return out;
+}
+/** 실행 기록에는 옵션의 개수만(확인 결과 파일의 번호는 남기지 않아도 되지만 길어서 개수만) */
+const optSummary = (o?: Record<string, unknown>) => o ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Array.isArray(v) && k === "decide" ? v.length : v])) : {};
+
+/** 미리 보기: 자료를 임시 표에 둔 뒤 트랜잭션을 읽기 전용으로 바꾸고 job.plan 을 돌린다(쓰지 않음, 끝에 되돌림). */
+export async function preview(job: Job, targetUrl: string, data: ExtractResult, opts: Record<string, unknown> = {}, onQuery?: OnQuery): Promise<unknown> {
+  if (!job.plan) throw new Error(`작업 ${job.id} 에는 미리 보기가 없습니다.`);
+  const dst = client(targetUrl, onQuery);
+  let out: unknown = null;
+  try {
+    await dst.begin(async (tx) => {
+      await tx`set local jit = off`; // 큰 질의를 JIT 로 컴파일하느라 느려지지 않게(CI 에서 한 번에 13초)
+      await tx.unsafe(IN_DDL);
+      await putData(tx, { ...data, opts });
+      await tx`set transaction read only`;
+      const [r] = await tx.unsafe(job.plan!.trim().replace(/;\s*$/, ""));
+      out = Object.values(r ?? {})[0];
+      throw new Rollback();
+    });
+  } catch (e) {
+    if (!(e instanceof Rollback)) throw e;
+  } finally {
+    await dst.end();
+  }
+  return out;
+}
+
+/** 되돌리기(한 트랜잭션). apply 가 아니면 개수만 보고 되돌린다. */
+export async function undo(job: Job, targetUrl: string, apply: boolean, onQuery?: OnQuery): Promise<unknown> {
+  if (!job.undo) throw new Error(`작업 ${job.id} 에는 되돌리기가 없습니다.`);
+  const dst = client(targetUrl, onQuery);
+  let out: unknown = null;
+  try {
+    await dst.begin(async (tx) => {
+      await tx`set local jit = off`;
+      await tx.unsafe("create temp table _undo(r jsonb) on commit drop");
+      await tx.unsafe(plBlock(job.undo!));
+      out = (await tx.unsafe("select r from _undo"))[0]?.r ?? null;
+      if (!apply) throw new Rollback();
+    });
+  } catch (e) {
+    if (!(e instanceof Rollback)) throw e;
+  } finally {
+    await dst.end();
+  }
+  return out;
+}
+
+/** 접속 주소: 환경 변수가 없으면 묻는다. 입력은 화면에 보이지 않고 셸 기록에도 남지 않는다. */
+async function secret(name: string): Promise<string> {
+  const v = Deno.env.get(name);
+  if (v) return v;
+  if (!Deno.stdin.isTerminal()) throw new Error(`${name} 이 필요합니다. Git Bash 에서는 먼저 'read -rs ${name} && export ${name}' 로 넣으세요(입력이 안 보이고 셸 기록에 값이 남지 않음).`);
+  await Deno.stdout.write(new TextEncoder().encode(`${name} 을 붙여 넣고 Enter (화면에 안 보임): `));
+  Deno.stdin.setRaw(true);
+  const buf = new Uint8Array(1), got: number[] = [];
+  try {
+    for (;;) {
+      const n = await Deno.stdin.read(buf);
+      if (!n || buf[0] === 13 || buf[0] === 10) break;
+      if (buf[0] === 3) throw new Error("취소했습니다.");
+      if (buf[0] === 8 || buf[0] === 127) got.pop(); else got.push(buf[0]);
+    }
+  } finally {
+    Deno.stdin.setRaw(false);
+    await Deno.stdout.write(new TextEncoder().encode("\n"));
+  }
+  return new TextDecoder().decode(new Uint8Array(got)).trim();
+}
+
+/** 명령 줄 옵션 → 작업 옵션 */
+async function optsOf(args: string[]): Promise<Record<string, unknown>> {
+  const val = (k: string) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
+  const o: Record<string, unknown> = {};
+  const ns = val("new-students");
+  if (ns) o.new_students = ns.split(",").map((x) => Number(x.trim())).filter((x) => Number.isInteger(x));
+  if (args.includes("--allow-shrink")) o.allow_shrink = true;
+  const d = val("decide");
+  if (d) o.decide = JSON.parse(await Deno.readTextFile(d)).decide ?? [];
+  return o;
 }
 
 if (import.meta.main) {
-  const [cmd, id, file] = Deno.args.filter((a) => !a.startsWith("--"));
-  const apply = Deno.args.includes("--apply");
+  const args = Deno.args;
+  const [cmd, id] = args.filter((a) => !a.startsWith("--"));
+  const apply = args.includes("--apply");
   if (cmd === "list") {
     for (const j of JOBS) console.log(`${j.id}\t${j.source} → ${j.target}`);
   } else if (cmd === "extract-sql") {
     console.log(find(id).extract.trim() + ";");
-  } else if (cmd === "target-sql") {
-    const data = parseExtract(await Deno.readTextFile(file));
-    console.log(targetScript(find(id), data, await sha256(JSON.stringify(data.rows)), { apply, runBy: "sql-editor" }));
-  } else if (cmd === "run") {
-    const s = Deno.env.get("SOURCE_DB_URL"), t = Deno.env.get("TARGET_DB_URL");
-    if (!s || !t) throw new Error("SOURCE_DB_URL, TARGET_DB_URL 이 필요합니다.");
+  } else if (cmd === "target-sql" || cmd === "plan-sql") {
+    console.log("SQL 편집기로 옛 자료를 보내는 길은 없앴습니다(자료가 SQL 글자로 DB 로그에 남음, 51번 17-10). plan · run 을 쓰세요.");
+    Deno.exit(1);
+  } else if (cmd === "undo-sql") {
+    console.log(undoScript(find(id), { apply }));
+  } else if (cmd === "undo") {
+    console.log(apply ? "되돌리기(commit):" : "되돌리기 시험 실행(rollback, 바뀌는 것 없음):", JSON.stringify(await undo(find(id), await secret("TARGET_DB_URL"), apply), null, 1));
+  } else if (cmd === "plan" || cmd === "run") {
     const job = find(id);
+    const s = await secret("SOURCE_DB_URL"), t = await secret("TARGET_DB_URL");
+    const opts = await optsOf(args);
     const data = await extract(job, s);
-    console.log(`원본 ${data.rows.length}줄, 대조값 ${JSON.stringify(data.check)}`);
-    const r = await load(job, t, data, { apply, runBy: "run.ts" });
-    console.log(`${apply ? "반영" : "시험 실행(되돌림)"} 완료:`, JSON.stringify(r));
+    console.log(`원본 ${data.rows.length}줄, 대조값 ${JSON.stringify(data.check)}, 옵션 ${JSON.stringify(optSummary(opts))}`);
+    if (cmd === "plan") {
+      const p = await preview(job, t, data, opts) as Record<string, unknown>;
+      const review = p?.review;
+      const file = args.find((a) => a.startsWith("--review="))?.slice(9);
+      if (file && review) {
+        await Deno.writeTextFile(file, JSON.stringify({ made: new Date().toISOString(), how: p.review_how, review }, null, 1));
+        console.log(`확인 목록(번호만) ${Array.isArray(review) ? review.length : 0}건 → ${file}`);
+      }
+      delete p.review;
+      console.log("미리 보기(쓰지 않음):", JSON.stringify(p, null, 1));
+    } else {
+      const r = await load(job, t, data, { apply, runBy: "run.ts", opts });
+      console.log(`${apply ? "반영" : "시험 실행(되돌림)"} 완료:`, JSON.stringify(r));
+    }
   } else {
     console.log("사용법은 파일 맨 위 주석을 보세요.");
     Deno.exit(1);

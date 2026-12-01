@@ -27,6 +27,12 @@ function convIn(v: unknown, what: string): string {
   return s;
 }
 
+/** 같은 (작업공간·학년도·차수)를 만드는 쓰기(시험 만들기·설정에서 학년도·차수 바꾸기·엑셀 가져오기)를 차례로 처리한다.
+ *  셋이 겹쳐도 뒤 요청은 앞 요청이 만든 시험을 보고 409 로 끝난다(유일 색인 오류 500 이 나지 않게, 4-C 검수 L-1·4-D). 트랜잭션이 끝나면 풀린다. */
+export async function lockRound(tx: Tx, ws: string, year: number, round: number): Promise<void> {
+  await tx`select pg_advisory_xact_lock(hashtext(${`mock-round|${ws}|${year}|${round}`}))`;
+}
+
 export async function dupRound(tx: Tx, ws: string, year: number, round: number, except = 0): Promise<void> {
   const [d] = await tx`select id from assess.assessments where workspace_id = ${ws} and kind = 'mock' and status = 'active'
                        and school_year = ${year} and round = ${round} and id <> ${except}`;
@@ -133,6 +139,7 @@ export default [
     run: async ({ tx, ws, body, me }) => {
       const year = yearOf(body.school_year), round = roundOf(body.round);
       const title = str(body.title, 100) || "와이즈만 전국 모의고사";
+      await lockRound(tx, ws, year, round);
       await dupRound(tx, ws, year, round);
       let config: Record<string, unknown> = { conv: { math: "1.2", sci: "2/3" }, memo: "", areas: DEF_AREAS };
       let cuts = DEF_CUTS.map((name) => ({ name, grp: null as number | null }));
@@ -144,7 +151,9 @@ export default [
         cuts = src.cutoffs.map((c) => ({ name: c.name, grp: c.grp }));
       }
       const [e] = await tx`insert into assess.assessments (workspace_id, kind, school_year, round, title, config, created_by, updated_by)
-                           values (${ws}, 'mock', ${year}, ${round}, ${title}, ${tx.json(config as never)}, ${me.email}, ${me.email}) returning id::int as id`;
+                           values (${ws}, 'mock', ${year}, ${round}, ${title}, ${tx.json(config as never)}, ${me.email}, ${me.email})
+                           on conflict do nothing returning id::int as id`;
+      if (!e) fail(`${year}학년도 ${round}차 시험이 방금 다른 곳(가져오기 등)에서 만들어졌습니다. 목록을 새로 본 뒤 다시 하세요.`, 409, "conflict");
       await ensureSections(tx, e.id);
       if (src) {
         for (const s of SUBJ) {
@@ -163,10 +172,14 @@ export default [
   defineAction({
     name: "mockConfigSave", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, body, me }) => {
+      // 잠금 순서: 학년도·차수 잠금 → 시험 줄(가져오기·옛 자료 옮기기와 같은 순서 — 서로 기다리다 막히지 않게, 4-D 확인 검수 L-A)
+      const year = yearOf(body.school_year), round = roundOf(body.round);
+      const pre = await examOf(tx, ws, body.id);
+      const moved = year !== pre.school_year || round !== pre.round;
+      if (moved) await lockRound(tx, ws, year, round);
       const e = await examOf(tx, ws, body.id, true);
       sameVer(e.ver, body.ver);
-      const year = yearOf(body.school_year), round = roundOf(body.round);
-      if (year !== e.school_year || round !== e.round) await dupRound(tx, ws, year, round, e.id);
+      if (year !== e.school_year || round !== e.round) { if (!moved) await lockRound(tx, ws, year, round); await dupRound(tx, ws, year, round, e.id); }
       const date = body.date == null || body.date === "" ? null : ymdDate(body.date);
       const conv = { math: convIn((body.conv as Record<string, unknown>)?.math, "수학"), sci: convIn((body.conv as Record<string, unknown>)?.sci, "과학") };
       const areas = { math: areasIn((body.areas as Record<string, unknown>)?.math, "math"), sci: areasIn((body.areas as Record<string, unknown>)?.sci, "sci") };

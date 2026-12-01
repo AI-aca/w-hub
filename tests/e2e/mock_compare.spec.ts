@@ -11,7 +11,7 @@ import * as W from "../../web/src/shared/core/mock_calc";
 import { avgBar, chartData, reportPages } from "../../web/src/areas/scores/report_view";
 import { type TExam, trendChart, trendRows, trendTable } from "../../web/src/areas/scores/trend_view";
 import { parseTool, toolSheets } from "../../web/src/areas/scores/tool";
-import { readXlsx } from "../../web/src/shared/core/xlsx_read";
+import { readXlsx, XLSX_LIMIT } from "../../web/src/shared/core/xlsx_read";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
 import { ser, tokens } from "./mock_tokens";
 
@@ -176,7 +176,7 @@ test("엑셀 읽기: 압축(deflate)·공유 글자·서식 글자·참거짓·�
   await expect(readXlsx(new Uint8Array([1, 2, 3]))).rejects.toThrow("엑셀(.xlsx) 파일이 아닙니다");
 });
 
-test("엑셀 읽기 한도(검수 L-2): 큰 파일·크게 풀리는 파일·큰 줄 번호·많은 칸은 읽지 않고 알림, 고른 탭만 품", async () => {
+test("엑셀 읽기 한도(검수 L-2): 큰 파일·크게 풀리는 파일·큰 줄 번호·많은 칸은 읽지 않고 알림, 고른 탭만 품, 빈 서식 줄·칸은 내용 있는 줄까지만(4-D)", async () => {
   const enc = new TextEncoder();
   const deflate = async (b: Uint8Array) => new Uint8Array(await new Response(new Blob([b as BlobPart]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer());
   const zipOf = async (files: [string, Uint8Array][]) => {
@@ -213,4 +213,14 @@ test("엑셀 읽기 한도(검수 L-2): 큰 파일·크게 풀리는 파일·큰
   const two = await zipOf([...book(["[1차] 성적입력", "큰 탭"]), ["xl/worksheets/sheet1.xml", sheet(`<row r="1"><c r="A1"><v>7</v></c></row>`)], ["xl/worksheets/sheet2.xml", sheet(`<row r="99999"><c r="A99999"><v>1</v></c></row>`)]]);
   expect(await readXlsx(two, (n) => n.includes("성적입력"))).toEqual([{ name: "[1차] 성적입력", rows: [[7]] }]);
   await expect(readXlsx(two)).rejects.toThrow("큰 탭 탭 줄");
+  // 4-D: 서식만 남은 빈 줄이 1만 줄 넘게(엑셀 마지막 줄까지)·빈칸이 1,000칸 밖까지 딸려 있어도 내용이 있는 줄까지만 읽음(한도는 그대로)
+  const blankTail = Array.from({ length: 12000 }, (_, i) => `<row r="${i + 4}" s="2" customFormat="1"><c r="A${i + 4}" s="2"/><c r="B${i + 4}" s="2"><v></v></c></row>`).join("")
+    + `<row r="1048576" s="2"><c r="A1048576" s="2"/><c r="XFD1048576" s="2"/></row>`;
+  const styled = await zipOf([...book(["[1차] 성적입력"]), ["xl/worksheets/sheet1.xml", sheet(`<row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>2</v></c><c r="ZZZ1" s="2"/></row>`
+    + `<row r="2"/><row r="3"><c r="A3"><v>3</v></c><c r="C3" s="2"/></row>` + blankTail)]]);
+  expect(styled.length).toBeLessThan(XLSX_LIMIT.fileBytes);
+  expect(await readXlsx(styled)).toEqual([{ name: "[1차] 성적입력", rows: [[1, 2, ""], ["", "", ""], [3, "", ""]] }]);
+  // 한도 밖이라도 값이 있으면 그대로 읽지 않고 알림
+  await expect(readXlsx(await zipOf([...book(["s"]), ["xl/worksheets/sheet1.xml", sheet(`<row r="1"><c r="A1"><v>1</v></c></row>` + `<row r="4" s="2"><c r="A4" s="2"/></row>` + `<row r="12000"><c r="B12000" t="inlineStr"><is><t>x</t></is></c></row>`)]]))).rejects.toThrow("줄 10,000줄 넘음");
+  await expect(readXlsx(await zipOf([...book(["s"]), ["xl/worksheets/sheet1.xml", sheet(`<row r="1"><c r="A1"><v>1</v></c><c r="ZZZ1"><v>0</v></c></row>`)]]))).rejects.toThrow("칸 1,000칸 넘음");
 });

@@ -166,6 +166,38 @@ Deno.test({ name: "검수 L-1: 같은 학년도·차수 새 시험을 동시에 
   eq(n.n, 5, "차수마다 시험 하나");
 }});
 
+/** 4-D 겹침 시험은 다른 학년도(2032)에 — 뒤 시험(성적 추이)이 2030 학년도 시험 수와 2031 학년도 빈 목록을 본다 */
+const Y4D = 2032;
+Deno.test({ name: "4-D: 같은 차수 가져오기와 시험 만들기(mockCreate)가 겹치면 한쪽만 되고 다른 쪽은 409 + 안내(500 아님) — 8회", ...opts, fn: async () => {
+  const seen = new Set<string>();
+  for (let k = 0; k < 8; k++) {
+    const round = 20 + k;
+    const b = base([{ name: "가온", center: "송도", m: [1, 1], s: [1] }], { round, school_year: Y4D });
+    const c = ok200(await W(T["imp-adm"], "mockImportCheck", b));
+    const reqs = [() => W(T["imp-adm"], "mockImport", { ...b, expect: expectOf(c) }), () => W(T["imp-adm"], "mockCreate", { school_year: Y4D, round, title: "만들기" })];
+    const rs = await Promise.all((k % 2 ? reqs.reverse() : reqs).map((f) => f()));
+    eq(rs.map((r) => r.status).sort(), [200, 409], JSON.stringify(rs.map((r) => r.json)));
+    const lost = rs.find((r) => r.status === 409)!.json;
+    ok(/미리보기를 다시|이미 있습니다|방금 다른 곳/.test(lost.error), lost.error);
+    seen.add(lost.error.includes("미리보기") ? "import" : "create");
+    const [x] = await sql`select count(*)::int as n from assess.assessments where workspace_id = 'weiz' and school_year = ${Y4D} and round = ${round} and status = 'active'`;
+    eq(x.n, 1, "차수마다 시험 하나");
+  }
+  console.log(`[4-D] 겹친 요청 중 409 를 받은 쪽: ${[...seen].join("·")}`);
+}});
+
+Deno.test({ name: "4-D: 시험 설정에서 학년도·차수를 바꾸는 저장과 같은 차수 시험 만들기가 겹쳐도 500 없음 — 6회", ...opts, fn: async () => {
+  for (let k = 0; k < 6; k++) {
+    const from = 40 + k, to = 50 + k;
+    const mk = ok200(await W(T["imp-adm"], "mockCreate", { school_year: Y4D, round: from, title: "옮길 시험" }));
+    const g = ok200(await W(T["imp-adm"], "mockGet", { id: mk.id }));
+    const cfg = { id: mk.id, ver: g.exam.ver, revs: g.exam.revs, school_year: Y4D, round: to, title: g.exam.title, conv: g.exam.conv, memo: "", areas: g.exam.areas,
+      items: { math: g.items.math, sci: g.items.sci }, cutoffs: g.cutoffs, in_mock_total: true };
+    const rs = await Promise.all([W(T["imp-adm"], "mockConfigSave", cfg), W(T["imp-adm"], "mockCreate", { school_year: Y4D, round: to, title: "만들기" })]);
+    eq(rs.map((r) => r.status).sort(), [200, 409], JSON.stringify(rs.map((r) => r.json)));
+  }
+}});
+
 Deno.test({ name: "5,000칸 한도: 넘으면 아무것도 안 넣고, 과목으로 나눠 넣으면 됨(보존용 기록 51줄 × 수학 50·과학 50문항)", ...opts, fn: async () => {
   const items = { math: Array.from({ length: 50 }, (_, i) => ({ no: String(i + 1), area: "대수", max: 2 })), sci: Array.from({ length: 50 }, (_, i) => ({ no: String(i + 1), area: "화학", max: 2 })) };
   const rows = Array.from({ length: 51 }, (_, i) => ({ name: `옛${i}`, center: "대치", m: items.math.map((_, j) => (i + j) % 3), s: items.sci.map((_, j) => (i * j) % 3) }));
@@ -229,6 +261,28 @@ Deno.test({ name: "성적 추이 자료(mockTrend): 학년도 시험 전부·차
   eq((await W(T["imp-wk"], "mockTrend", { school_year: Y })).status, 403);
   eq((await W(T["imp-vw"], "mockTrend", { school_year: 1999 })).status, 400);
   eq(ok200(await W(T["imp-vw"], "mockTrend", { school_year: 2031 })).exams, []);
+}});
+
+Deno.test({ name: "4-D 확인 검수 L-A: 옛 자료 옮기기(학년도·차수 잠금 → 시험 줄)와 시험 설정 저장(차수 바꾸기)이 겹쳐도 교착 없음 — 같은 잠금 순서", ...opts, fn: async () => {
+  const mk = ok200(await W(T["imp-adm"], "mockCreate", { school_year: Y4D, round: 60, title: "옮길 시험" }));
+  const g = ok200(await W(T["imp-adm"], "mockGet", { id: mk.id }));
+  const cfg = { id: mk.id, ver: g.exam.ver, revs: g.exam.revs, school_year: Y4D, round: 61, title: g.exam.title, conv: g.exam.conv, memo: "", areas: g.exam.areas,
+    items: { math: g.items.math, sci: g.items.sci }, cutoffs: g.cutoffs, in_mock_total: true };
+  const mig = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  let saved: Promise<{ status: number; json: J }> | null = null;
+  // 옮기기와 같은 순서: 차수 잠금(서버 lockRound 와 같은 열쇠) → 잠시 뒤 시험 줄
+  await mig.begin(async (tx) => {
+    await tx`select pg_advisory_xact_lock(hashtext(${`mock-round|weiz|${Y4D}|61`}))`;
+    saved = W(T["imp-adm"], "mockConfigSave", cfg);
+    await wait(400);
+    await tx`select id from assess.assessments where id = ${mk.id} for no key update`;
+    await wait(200);
+  });
+  const r = await saved!;
+  await mig.end();
+  eq(r.status, 200, JSON.stringify(r.json));
+  eq((await sql`select round from assess.assessments where id = ${mk.id}`)[0].round, 61);
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

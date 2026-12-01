@@ -12,7 +12,7 @@ import { type AreaAccess, inCenters } from "../../lib/perm.ts";
 import { Fail, fail, str } from "../../lib/util.ts";
 import { checkScore, type Num, R9 } from "../../lib/mock_calc.ts";
 import { areasOf, bump, DEF_AREAS, examOf, type Item, loadSheet, SUBJ, type Subj, SUBJ_KO } from "../../lib/mock_data.ts";
-import { dupRound, ensureSections, type ItemIn, itemsIn, numOrNull, roundOf, saveItems, sameItems, yearOf } from "./exams.ts";
+import { dupRound, ensureSections, type ItemIn, itemsIn, lockRound, numOrNull, roundOf, saveItems, sameItems, yearOf } from "./exams.ts";
 
 const AREA = "scores_mock";
 /** 한 번에 넣는 칸 = 고른 학생 줄 × 고른 과목 문항 수. 붙여넣기와 같은 한도 */
@@ -187,8 +187,8 @@ export default [
   defineAction({
     name: "mockImport", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, body, me, access }) => {
-      // 같은 학년도·차수를 두 창에서 동시에 가져오면 차례로 처리(뒤 요청은 앞 요청이 만든 시험을 보고 '미리보기 뒤 바뀜' 409, 검수 L-1)
-      await tx`select pg_advisory_xact_lock(hashtext(${`mock-import|${ws}|${yearOf(body.school_year)}|${roundOf(body.round)}`}))`;
+      // 같은 학년도·차수를 두 창에서 동시에 가져오거나 시험 만들기와 겹치면 차례로 처리(뒤 요청은 앞 요청이 만든 시험을 보고 409, 검수 L-1·4-D)
+      await lockRound(tx, ws, yearOf(body.school_year), roundOf(body.round));
       const p = await plan(tx, ws, access!, body, true);
       if (p.errors.length) fail(`아무것도 넣지 않았습니다. ${p.errors.join(" / ")}`, 400, "import_invalid");
       const exp = (body.expect ?? {}) as Record<string, unknown>;
