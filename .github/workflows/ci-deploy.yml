@@ -62,6 +62,7 @@ jobs:
           bash tests/local/db_reset.sh && (cd tests/migrate && npx deno test -A mock_users_test.ts)
           bash tests/local/db_reset.sh && (cd tests/migrate && npx deno test -A weiz2028_test.ts)
           bash tests/local/db_reset.sh && (cd tests/migrate && npx deno test -A mock_exams_test.ts)
+          bash tests/local/db_reset.sh && (cd tests/migrate && npx deno test -A mock_exams_cli_test.ts)
       - name: 화면 시험
         env: { PGHOST: localhost }
         run: |

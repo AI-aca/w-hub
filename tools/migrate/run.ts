@@ -9,15 +9,20 @@
 // 옵션(mock_exams): --new-students=2028,2027  명부에 없는 우리 센터 응시자를 새 학생으로 만들 학년도(기본: 만들지 않음 → 보존용 기록)
 //                   --decide=<파일>           원장님 확인 결과(번호만, 51번 17-6) · --review=<파일>  확인 목록(번호만)을 파일로
 //                   --allow-shrink            옛 시험 응시 줄이 줄거나 빈 것을 그래도 넣기
-// 접속 주소: 환경 변수 SOURCE_DB_URL·TARGET_DB_URL 이 없으면 실행할 때 묻는다(입력이 화면에 안 보이고 셸 기록에 남지 않음).
+// 접속: --source=cli:<옛 DB ref> · --target=cli:<W-HUB ref> 면 로그인된 supabase CLI 를 빌려 비밀번호 없이(conn.ts — 원본은 읽기 전용 질의,
+//   W-HUB 는 5분짜리 임시 로그인 역할). 아니면 환경 변수 SOURCE_DB_URL·TARGET_DB_URL(없으면 실행할 때 묻는다 — 화면·셸 기록에 안 남음).
 // 개인정보: 옛 자료는 SQL 글자에 넣지 않고 매개변수로만 보낸다(lib.ts 머리말). 출력·파일에는 개수·번호만.
 import postgres from "postgres";
+import { cliLogin, cliReadOnlyQuery, type PgTarget, pgOptions } from "./conn.ts";
 import { ExtractResult, IN_DDL, IN_INSERT, type Job, parseExtract, plBlock, sha256, undoScript } from "./lib.ts";
 import { JOBS } from "./jobs/index.ts";
 
 export type OnQuery = (query: string, params: unknown[]) => void;
-const client = (url: string, onQuery?: OnQuery) =>
-  postgres(url, { prepare: false, max: 1, onnotice: () => {}, ...(onQuery ? { debug: (_c: number, q: string, p: unknown[]) => onQuery(q, p) } : {}) });
+/** 접속 대상: 주소 글자 또는 임시 로그인 역할(conn.ts) */
+export type Target = string | PgTarget;
+const client = (t: Target, onQuery?: OnQuery) => { const [url, o] = pgOptions(t, onQuery); return url ? postgres(url, o) : postgres(o); };
+/** 임시 로그인 역할이면 트랜잭션마다 postgres 역할로(CLI 의 db push·dump 와 같은 권한) */
+const asOwner = async (tx: postgres.TransactionSql, t: Target) => { if (typeof t !== "string") await tx.unsafe(`set local role ${t.role}`); };
 
 const find = (id: string): Job => {
   const j = JOBS.find((x) => x.id === id);
@@ -25,8 +30,9 @@ const find = (id: string): Job => {
   return j;
 };
 
-/** 원본에서 extract 를 읽기 전용으로 실행한다. */
+/** 원본에서 extract 를 읽기 전용으로 실행한다. 'cli:<ref>' 면 supabase CLI 의 읽기 전용 질의로(옛 DB 에 역할·비밀번호를 만들지 않음). */
 export async function extract(job: Job, sourceUrl: string) {
+  if (sourceUrl.startsWith("cli:")) return parseExtract((await cliReadOnlyQuery(sourceUrl.slice(4), job.extract)).data);
   const src = client(sourceUrl);
   try {
     return await src.begin(async (tx) => {
@@ -64,11 +70,12 @@ async function putData(tx: postgres.TransactionSql, value: unknown, ms = INSERT_
 }
 
 /** W-HUB 에 넣고 대조한다(한 트랜잭션). 대조가 어긋나면 예외. apply 가 아니면 끝에 되돌린다. 결과: run_id·대상 대조값·요약(report) */
-export async function load(job: Job, targetUrl: string, data: ExtractResult, opt: LoadOpt) {
+export async function load(job: Job, targetUrl: Target, data: ExtractResult, opt: LoadOpt) {
   const dst = client(targetUrl, opt.onQuery);
   let out: Record<string, unknown> = {};
   try {
     await dst.begin(async (tx) => {
+      await asOwner(tx, targetUrl);
       await tx`set local jit = off`; // 큰 질의를 JIT 로 컴파일하느라 느려지지 않게(CI 에서 한 번에 13초)
       await tx.unsafe(IN_DDL);
       await putData(tx, { ...data, opts: opt.opts ?? {} }, opt.insertTimeoutMs);
@@ -94,12 +101,13 @@ export async function load(job: Job, targetUrl: string, data: ExtractResult, opt
 const optSummary = (o?: Record<string, unknown>) => o ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Array.isArray(v) && k === "decide" ? v.length : v])) : {};
 
 /** 미리 보기: 자료를 임시 표에 둔 뒤 트랜잭션을 읽기 전용으로 바꾸고 job.plan 을 돌린다(쓰지 않음, 끝에 되돌림). */
-export async function preview(job: Job, targetUrl: string, data: ExtractResult, opts: Record<string, unknown> = {}, onQuery?: OnQuery): Promise<unknown> {
+export async function preview(job: Job, targetUrl: Target, data: ExtractResult, opts: Record<string, unknown> = {}, onQuery?: OnQuery): Promise<unknown> {
   if (!job.plan) throw new Error(`작업 ${job.id} 에는 미리 보기가 없습니다.`);
   const dst = client(targetUrl, onQuery);
   let out: unknown = null;
   try {
     await dst.begin(async (tx) => {
+      await asOwner(tx, targetUrl);
       await tx`set local jit = off`; // 큰 질의를 JIT 로 컴파일하느라 느려지지 않게(CI 에서 한 번에 13초)
       await tx.unsafe(IN_DDL);
       await putData(tx, { ...data, opts });
@@ -117,12 +125,13 @@ export async function preview(job: Job, targetUrl: string, data: ExtractResult, 
 }
 
 /** 되돌리기(한 트랜잭션). apply 가 아니면 개수만 보고 되돌린다. */
-export async function undo(job: Job, targetUrl: string, apply: boolean, onQuery?: OnQuery): Promise<unknown> {
+export async function undo(job: Job, targetUrl: Target, apply: boolean, onQuery?: OnQuery): Promise<unknown> {
   if (!job.undo) throw new Error(`작업 ${job.id} 에는 되돌리기가 없습니다.`);
   const dst = client(targetUrl, onQuery);
   let out: unknown = null;
   try {
     await dst.begin(async (tx) => {
+      await asOwner(tx, targetUrl);
       await tx`set local jit = off`;
       await tx.unsafe("create temp table _undo(r jsonb) on commit drop");
       await tx.unsafe(plBlock(job.undo!));
@@ -159,6 +168,12 @@ async function secret(name: string): Promise<string> {
   return new TextDecoder().decode(new Uint8Array(got)).trim();
 }
 
+/** 명령 줄 --source=·--target=(cli:<ref>)이 있으면 그것, 없으면 환경 변수(없으면 묻기) */
+export async function resolveTarget(t: string): Promise<Target> { return t.startsWith("cli:") ? await cliLogin(t.slice(4)) : t; }
+const argVal = (args: string[], k: string) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
+async function sourceOf(args: string[]) { return argVal(args, "source") ?? await secret("SOURCE_DB_URL"); }
+async function targetOf(args: string[]) { return await resolveTarget(argVal(args, "target") ?? await secret("TARGET_DB_URL")); }
+
 /** 명령 줄 옵션 → 작업 옵션 */
 async function optsOf(args: string[]): Promise<Record<string, unknown>> {
   const val = (k: string) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
@@ -185,12 +200,13 @@ if (import.meta.main) {
   } else if (cmd === "undo-sql") {
     console.log(undoScript(find(id), { apply }));
   } else if (cmd === "undo") {
-    console.log(apply ? "되돌리기(commit):" : "되돌리기 시험 실행(rollback, 바뀌는 것 없음):", JSON.stringify(await undo(find(id), await secret("TARGET_DB_URL"), apply), null, 1));
+    console.log(apply ? "되돌리기(commit):" : "되돌리기 시험 실행(rollback, 바뀌는 것 없음):", JSON.stringify(await undo(find(id), await targetOf(args), apply), null, 1));
   } else if (cmd === "plan" || cmd === "run") {
     const job = find(id);
-    const s = await secret("SOURCE_DB_URL"), t = await secret("TARGET_DB_URL");
+    const s = await sourceOf(args);
     const opts = await optsOf(args);
     const data = await extract(job, s);
+    const t = await targetOf(args); // 임시 로그인 역할은 5분 — 원본을 다 읽은 뒤에 받는다
     console.log(`원본 ${data.rows.length}줄, 대조값 ${JSON.stringify(data.check)}, 옵션 ${JSON.stringify(optSummary(opts))}`);
     if (cmd === "plan") {
       const p = await preview(job, t, data, opts) as Record<string, unknown>;
