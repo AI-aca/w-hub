@@ -2,27 +2,16 @@
 // 권한(결정 등록부 Q-03 확정): 보기 = 열람, 성적 입력 = 입력(5-B), 과목·학교·선택 목록·가져오기·시험 삭제 = 관리. 서버가 막는다.
 // 센터 범위는 lib/naesin_scope.ts 한 곳에서 확인한다(원본은 센터 비밀번호, 53번 C-24·F-03).
 // 원본 naesin 서버 bootstrap(S-07)·resultList(S-25)·resultRev(S-26)·saveSubjects(S-10)에 해당한다. 시험 한 단위 = 센터×학년도×학기×중간/기말×과목(Q-01).
-import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { requireArea } from "../../lib/perm.ts";
 import { fail, str } from "../../lib/util.ts";
 import { examName } from "../../lib/naesin_calc.ts";
 import { naesinCenter, naesinCenters, naesinExamOf, periodIn, semIn, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
+import { rowsOf } from "../../lib/naesin_rows.ts"; // 한 시험의 응시 줄(삭제 안 된 것) — 입력(5-B)과 같은 모양
 
 const AREA = "scores_naesin";
 const BOTH = ["scores_naesin", "analysis"];
-
-/** 한 시험의 응시 줄(삭제 안 된 것). 이름은 명부 학생 이름, 명부 밖 보존용 줄은 옛 이름 글자 */
-async function rowsOf(tx: Tx, examId: number) {
-  return await tx`
-    select a.id::int as id, a.school_id::int as school_id, coalesce(sc.name, a.school_name_at) as school_name, sc.level, a.grade_at,
-           a.student_id::text as student_id, coalesce(s.name, a.taker_name) as name, coalesce(s.name_no, a.taker_no)::int as name_no,
-           a.detail_subject, a.score::float8 as score, a.status, a.achievement, a.rank_grade, a.teacher_name, a.memo, a.ver, a.updated_at, a.updated_by
-    from assess.attempts a left join org.schools sc on sc.id = a.school_id left join people.students s on s.id = a.student_id
-    where a.assessment_id = ${examId} and a.kind = 'naesin' and a.deleted_at is null
-    order by sc.sort, school_name, a.grade_at, name, name_no, a.id`;
-}
 
 export default [
   defineAction({

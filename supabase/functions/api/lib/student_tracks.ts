@@ -2,10 +2,12 @@
 // 학생 탭·(4-B) 모의고사 학생 고르기·(6단계) 입시 목록이 모두 이것을 부른다. 화면은 계산하지 않고 결과만 받는다.
 //   영재학교·과학고 = people.student_tracks 등록(track 'sci', status 'active') — 저장하는 구분은 이것 하나
 //   실전특강      = 쓰는 중인 과정(class.courses.active)에 수강 중(class.enrollments.status 'active')
-//   내신          = 지금 학년도(1월 기준, 한국 시간)에 내신 성적(assess kind 'naesin' 응시 줄)이 있음 — 5단계 자료 전에는 0명
+//   내신          = 지금 학년도(1월 기준, 한국 시간)에 내신 성적(assess kind 'naesin' 응시 줄, 삭제 표시 줄 빼고)이 있음 — 5단계 자료 전에는 0명
+//                   삭제 표시 칸(deleted_at)은 0014 가 만든다. 서버가 0014 보다 먼저 나가도 학생 탭이 멈추지 않게 칸이 있을 때만 그 조건을 붙인다(5-A 검수 M-1, 5-B).
 // 보존용 응시 기록(assess.attempts.student_id 가 빈 줄)은 명부 학생이 아니므로 어떤 구분에도 들어가지 않는다.
 // 지금 구분이 하나도 없는 학생 = 지난 학년도 등(처음 화면에 안 보이고 찾을 때만 보임). 따로 상태값을 두지 않는다.
 import type { Tx } from "./db.ts";
+import { naesinReady } from "./naesin_rows.ts";
 
 /** 학생 구분을 쓰는 작업공간(와이즈만). 연세국제는 7·8단계에서 정한다. */
 export const TRACK_WS = "weiz";
@@ -30,6 +32,7 @@ const specialCond = (tx: Tx, ws: string) => tx`e.status = 'active' and c.active 
 export async function tracksOf(tx: Tx, ws: string, ids: string[] | null): Promise<Map<string, Tracks>> {
   const out = new Map<string, Tracks>();
   if (!usesTracks(ws)) return out;
+  const live = (await naesinReady(tx)) ? tx`and a.deleted_at is null` : tx``;
   const rows = await tx`
     with yr as (select extract(year from now() at time zone 'Asia/Seoul')::int as y)
     select s.id::text as id,
@@ -41,7 +44,7 @@ export async function tracksOf(tx: Tx, ws: string, ids: string[] | null): Promis
               where e.student_id = s.id and ${specialCond(tx, ws)}) as special,
       exists (select 1 from assess.attempts a join assess.assessments x on x.id = a.assessment_id, yr
               where a.student_id = s.id and x.kind = 'naesin' and x.status = 'active' and x.workspace_id = ${ws}
-                and x.school_year = yr.y) as naesin
+                and x.school_year = yr.y ${live}) as naesin
     from people.students s
     where s.workspace_id = ${ws} and (${ids === null} or s.id = any(${ids ?? []}::uuid[]))`;
   for (const r of rows) {

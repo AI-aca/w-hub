@@ -637,6 +637,111 @@
    "from": [
     "내신 saveSubjects(S-10)·센터 관리 과목(B-37)"
    ]
+  },
+  {
+   "action": "naesinRowAdd",
+   "area": "scores_naesin",
+   "does": "내신 새 줄(입력): 학교(시험 센터의 학교)·학년(학교급 같음)·학생(명부, 센터 범위)·나머지 칸. 같은 학생·학교·학년·상세 과목 줄이 있으면 만들지 않고 그 줄을 돌려줌(합치기). 입력자 = 계정",
+   "from": [
+    "내신 resultAdd(S-28)",
+    "버튼 +1줄·+5줄·+10줄(B-46)",
+    "이미 입력된 학생 창(B-54)"
+   ]
+  },
+  {
+   "action": "naesinCell",
+   "area": "scores_naesin",
+   "does": "내신 칸 하나 저장(입력): 화면이 보던 값(from)과 지금 값이 다르면 쓰지 않고 지금 줄을 돌려줌(충돌 창), 같은 값은 그대로 성공. 시험 줄 → 응시 줄 잠금(같은 칸 동시 저장은 하나만). 점수는 계산 파일 scoreBad(앞뒤 공백 지운 뒤), 학교를 바꾸면 학년 학교급도 따라감. 변경 기록·변경 번호",
+   "from": [
+    "내신 resultCell(S-29)",
+    "자동 저장(B-51)",
+    "충돌 창(B-53)"
+   ]
+  },
+  {
+   "action": "naesinPaste",
+   "area": "scores_naesin",
+   "does": "내신 붙여넣기(입력): 있는 줄의 점수·상태·상세 과목·성취도·등급·담당자·비고. 틀린 칸·그사이 남이 바꾼 칸·삭제된 줄·5,000칸 초과면 아무것도 넣지 않음",
+   "from": [
+    "새 기능(원본 내신 입력표에는 붙여넣기 없음 — 모의고사 mockPaste 와 같은 규칙)"
+   ]
+  },
+  {
+   "action": "naesinRowDelete",
+   "area": "scores_naesin",
+   "does": "내신 줄 삭제(입력): 삭제 표시만(변경 기록에서 되살림)",
+   "from": [
+    "내신 resultDelete(S-30)",
+    "줄 ✕(B-48)"
+   ]
+  },
+  {
+   "action": "naesinRowRestore",
+   "area": "scores_naesin",
+   "does": "내신 줄 되살리기(입력): 그사이 같은 학생 줄이 생겼으면 거절",
+   "from": [
+    "내신 resultRestore(S-31)"
+   ]
+  },
+  {
+   "action": "naesinRev",
+   "area": "scores_naesin",
+   "does": "내신 시험 변경 번호(열람, 화면이 5초마다)",
+   "from": [
+    "내신 resultRev(S-26)",
+    "5초 반영(B-56)"
+   ]
+  },
+  {
+   "action": "naesinChanged",
+   "area": "scores_naesin",
+   "does": "내신 어느 시각 이후 바뀐 줄(30초 겹침, 삭제 표시 포함, 열람)",
+   "from": [
+    "내신 resultChanged(S-27)"
+   ]
+  },
+  {
+   "action": "naesinPing",
+   "area": "scores_naesin",
+   "does": "내신 함께 보는 중(열람, 15초): 40초 안에 신호 온 다른 분 이름(assess.viewers, 모의고사와 같은 표)",
+   "from": [
+    "내신 resultPing(S-36)"
+   ]
+  },
+  {
+   "action": "naesinLog",
+   "area": "scores_naesin",
+   "does": "내신 변경 기록 최근 300건(열람): 시각·입력자(계정, 옛 기록은 글자)·동작·학생·칸·이전→이후",
+   "from": [
+    "내신 resultLog(S-32)",
+    "변경 기록 탭(V-14·B-67)"
+   ]
+  },
+  {
+   "action": "naesinUndo",
+   "area": "scores_naesin",
+   "does": "내신 되돌리기(입력): 그 줄(칸)의 가장 최근 기록부터만. 칸 = 그 뒤 안 바뀌었을 때 이전 값, 줄 = 추가→삭제·삭제→되살리기·되살리기→삭제. 되돌린 것도 기록",
+   "from": [
+    "내신 resultUndo(S-33)",
+    "되돌리기/되살리기(B-66)"
+   ]
+  },
+  {
+   "action": "naesinStudents",
+   "area": "scores_naesin",
+   "does": "내신 이름 칸 명부 찾기(입력): 앞글자 일치, 같은 센터·같은 학교 먼저, 센터 범위, 이 시험에 이미 있는 줄 표시. 시험이 아직 없으면 센터·학년도로",
+   "from": [
+    "내신 resultNames(S-34) — 옛 성적 이름 대신 명부(D-04)",
+    "이름 자동완성(B-49)"
+   ]
+  },
+  {
+   "action": "naesinStudentAdd",
+   "area": "scores_naesin",
+   "does": "명부에 없는 학생 새로 만들기(성적 입력 + 그 센터 학생 명부 입력 권한, Q-08 ⑤): 시험 센터·고른 학교, 이름 끝 숫자는 동명이인 번호, 같은 이름·번호면 빈 번호 권함. 중학생 입학연도 = 중1 입학 학년도, 고등학생은 비움(Q-08 ④)",
+   "from": [
+    "새 기능(원본은 명부 없이 이름 글자, D-03)"
+   ]
   }
  ],
  "legacy": [
@@ -1226,50 +1331,57 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "기능:resultAdd",
    "to": "성적 › 내신 / 분석",
-   "status": "예정"
+   "status": "완료",
+   "note": "naesinRowAdd (5-B, 영역 켜기 전(ready=false))"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
    "feature": "기능:resultCell",
    "to": "성적 › 내신 / 분석",
-   "status": "예정"
+   "status": "완료",
+   "note": "naesinCell (5-B, 영역 켜기 전(ready=false))"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
    "feature": "기능:resultChanged",
    "to": "성적 › 내신 / 분석",
-   "status": "예정"
+   "status": "완료",
+   "note": "naesinChanged (5-B, 영역 켜기 전(ready=false))"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
    "feature": "기능:resultDelete",
    "to": "성적 › 내신 / 분석",
-   "status": "예정"
+   "status": "완료",
+   "note": "naesinRowDelete (5-B, 영역 켜기 전(ready=false))"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
    "feature": "기능:resultList",
    "to": "성적 › 내신 / 분석",
-   "status": "예정",
-   "note": "서버 naesinExamGet(읽기)은 5-A, 입력 화면은 5-B"
+   "status": "완료",
+   "note": "naesinExamGet (5-A·5-B)"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
    "feature": "기능:resultLog",
    "to": "성적 › 내신 / 분석",
-   "status": "예정"
+   "status": "완료",
+   "note": "naesinLog (5-B, 영역 켜기 전(ready=false))"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
    "feature": "기능:resultNames",
    "to": "성적 › 내신 / 분석",
-   "status": "예정"
+   "status": "완료",
+   "note": "naesinStudents — 옛 성적 이름 대신 명부 학생(D-04) (5-B, 영역 켜기 전(ready=false))"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
    "feature": "기능:resultPing",
    "to": "성적 › 내신 / 분석",
-   "status": "예정"
+   "status": "완료",
+   "note": "naesinPing (5-B, 영역 켜기 전(ready=false))"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -1281,20 +1393,22 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "기능:resultRestore",
    "to": "성적 › 내신 / 분석",
-   "status": "예정"
+   "status": "완료",
+   "note": "naesinRowRestore (5-B, 영역 켜기 전(ready=false))"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
    "feature": "기능:resultRev",
    "to": "성적 › 내신 / 분석",
-   "status": "예정",
-   "note": "변경 번호 칸(assessments.rev)·목록은 5-A, 5초 반영은 5-B"
+   "status": "완료",
+   "note": "naesinRev (5-B, 영역 켜기 전(ready=false))"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
    "feature": "기능:resultUndo",
    "to": "성적 › 내신 / 분석",
-   "status": "예정"
+   "status": "완료",
+   "note": "naesinUndo (5-B, 영역 켜기 전(ready=false))"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -1379,19 +1493,22 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "버튼:+10줄",
    "to": "성적 › 내신 / 분석",
-   "status": "예정"
+   "status": "완료",
+   "note": "성적 입력 +10줄 (5-B)"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
    "feature": "버튼:+1줄",
    "to": "성적 › 내신 / 분석",
-   "status": "예정"
+   "status": "완료",
+   "note": "성적 입력 +1줄 (5-B)"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
    "feature": "버튼:+5줄",
    "to": "성적 › 내신 / 분석",
-   "status": "예정"
+   "status": "완료",
+   "note": "성적 입력 +5줄 (5-B)"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -1517,13 +1634,15 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "버튼:변경 기록",
    "to": "성적 › 내신 / 분석",
-   "status": "예정"
+   "status": "완료",
+   "note": "성적 › 내신 탭 '변경 기록' (5-B)"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
    "feature": "버튼:성적 입력",
    "to": "성적 › 내신 / 분석",
-   "status": "예정"
+   "status": "완료",
+   "note": "성적 › 내신 탭 '성적 입력' (5-B)"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -1667,7 +1786,8 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "화면:… 성적 입력",
    "to": "성적 › 내신 / 분석",
-   "status": "예정"
+   "status": "완료",
+   "note": "성적 › 내신 › 성적 입력 (5-B)"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -1727,7 +1847,8 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "화면:변경 기록",
    "to": "성적 › 내신 / 분석",
-   "status": "예정"
+   "status": "완료",
+   "note": "성적 › 내신 › 변경 기록 (5-B)"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -1787,7 +1908,8 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "화면:입력하시는 분 이름",
    "to": "성적 › 내신 / 분석",
-   "status": "예정"
+   "status": "완료",
+   "note": "만들지 않음 — 입력자 = 로그인 계정(D-02) (5-B)"
   },
   {
    "site": "내신(문항 분석·학생 성적)",

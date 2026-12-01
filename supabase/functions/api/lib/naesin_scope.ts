@@ -50,12 +50,16 @@ export async function subjectIn(tx: Tx, centerId: number, v: unknown, active = f
   return { name: s.name, layout: s.layout };
 }
 
-/** 내신 시험 하나(작업공간·센터 범위 확인 포함). 없으면 404 */
-export async function naesinExamOf(tx: Tx, ws: string, access: AreaAccess, id: unknown) {
+/** 내신 시험 하나(작업공간·센터 범위 확인 포함). 없으면 404.
+ *  lock = 쓰기(5-B): 시험 줄을 먼저 잠근다(for no key update). 모든 쓰기의 잠금 순서를 '시험 → 응시 줄 → 변경 번호' 하나로(4-B 검수 15-9 #3) */
+export async function naesinExamOf(tx: Tx, ws: string, access: AreaAccess, id: unknown, lock = false) {
   const n = Number(id);
   if (typeof id === "boolean" || Array.isArray(id) || !Number.isSafeInteger(n)) fail("시험을 고르세요.");
-  const [e] = await tx`select id::int as id, center_id::int as center_id, school_year, semester, period, subject, rev, ver, status
-                       from assess.assessments where id = ${n} and workspace_id = ${ws} and kind = 'naesin'`;
+  const [e] = lock
+    ? await tx`select id::int as id, center_id::int as center_id, school_year, semester, period, subject, rev, ver, status
+               from assess.assessments where id = ${n} and workspace_id = ${ws} and kind = 'naesin' for no key update`
+    : await tx`select id::int as id, center_id::int as center_id, school_year, semester, period, subject, rev, ver, status
+               from assess.assessments where id = ${n} and workspace_id = ${ws} and kind = 'naesin'`;
   if (!e || e.status !== "active") fail("없는 시험입니다.", 404, "not_found");
   if (!inCenters(access, e.center_id)) fail("담당 센터가 아닙니다.", 403, "forbidden");
   return e as { id: number; center_id: number; school_year: number; semester: number; period: Period; subject: string; rev: number; ver: number };

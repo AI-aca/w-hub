@@ -3,6 +3,7 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { usableCenter } from "../../lib/centers.ts";
+import { naesinReady } from "../../lib/naesin_rows.ts";
 import { email as cleanEmail, fail, str } from "../../lib/util.ts";
 
 type B = Record<string, unknown>;
@@ -151,8 +152,13 @@ export default [
       if (!name) fail("학교 이름을 입력하세요.");
       if (!["초", "중", "고"].includes(level)) fail("학교급은 초·중·고 중 하나입니다.");
       const centerId = b.center_id == null || b.center_id === "" ? null : int(b.center_id);
-      const [old] = b.id != null ? await tx`select center_id::int as center_id from org.schools where id = ${int(b.id)} and workspace_id = ${ws}` : [];
+      const [old] = b.id != null ? await tx`select center_id::int as center_id, level from org.schools where id = ${int(b.id)} and workspace_id = ${ws}` : [];
       await usableCenter(tx, ws, centerId, old?.center_id ?? null);
+      // 내신 줄이 있는 학교는 센터·학교급을 바꾸지 못한다(내신 줄의 센터·학년과 어긋남, 작업 카드 5-B). 0014 전 DB 에서는 내신 줄이 없으므로 묻지 않는다.
+      if (old && (old.center_id !== centerId || old.level !== level) && (await naesinReady(tx))) {
+        const [n] = await tx`select count(*)::int as n from assess.attempts where school_id = ${int(b.id)} and kind = 'naesin'`;
+        if (n.n > 0) fail(`이 학교에 내신 성적 ${n.n}줄이 있어 센터·학교급을 바꿀 수 없습니다. 이름·순서·사용 여부만 바꿀 수 있습니다.`, 409, "conflict");
+      }
       const sort = int(b.sort), active = b.active !== false;
       try {
         if (b.id != null) {

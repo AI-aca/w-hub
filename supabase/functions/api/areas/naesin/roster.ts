@@ -1,0 +1,74 @@
+// 성적 › 내신 › 이름 칸: 명부에서 학생 찾기 · 명부에 없는 학생 새로 만들기(5-B).
+// 원본은 이름 칸에 글자를 적고, 같은 학교의 옛 성적 이름을 후보로 보여 줬다(resultNames S-34, C-23). W-HUB 는 명부가 기준(D-03·D-04, X-04):
+//   후보 = 명부 학생(같은 센터·같은 학교 먼저), 이름 뒤 번호는 명부 name_no 만. 명부에 없으면 새 학생을 만든다(Q-08 ⑤ 추천: 입력 권한자 + 명부 입력 권한).
+import { log } from "../../lib/audit.ts";
+import { defineAction } from "../../lib/registry.ts";
+import { inCenters, requireArea } from "../../lib/perm.ts";
+import { fail, str } from "../../lib/util.ts";
+import { naesinCenter, naesinExamOf, yearIn } from "../../lib/naesin_scope.ts";
+import type { Tx } from "../../lib/db.ts";
+import type { AreaAccess } from "../../lib/perm.ts";
+import { splitName } from "../../lib/naesin_calc.ts";
+import { gradeOf, schoolOf } from "../../lib/naesin_rows.ts";
+
+const AREA = "scores_naesin";
+/** 시험 번호(id) 또는 아직 시험이 없을 때 센터·학년도(성적을 처음 넣기 전에도 이름을 찾고 학생을 만들 수 있게) */
+async function unitOf(tx: Tx, ws: string, access: AreaAccess, b: Record<string, unknown>): Promise<{ id: number; center_id: number; school_year: number }> {
+  if (b.id != null && b.id !== "") return await naesinExamOf(tx, ws, access, b.id);
+  return { id: 0, center_id: await naesinCenter(tx, ws, access, b.center_id), school_year: yearIn(b.school_year) };
+}
+const like = (q: string) => q.replace(/[%_\\]/g, "\\$&") + "%";
+
+export default [
+  defineAction({
+    // 이름 찾기(앞글자 일치, 원본 C-23 과 같음). 같은 센터 → 같은 학교 → 이름 순, 30명. 이 시험에 이미 있는 줄은 표시만(합치기 안내용).
+    name: "naesinStudents", who: { area: AREA, need: "editor" },
+    run: async ({ tx, ws, body: b, access }) => {
+      const e = await unitOf(tx, ws, access!, b);
+      const [q, no] = splitName(str(b.q, 40));
+      if (!q) return { ok: true, rows: [] };
+      const school = b.school_id == null || b.school_id === "" ? "" : (await schoolOf(tx, e.center_id, b.school_id)).name;
+      const cids = access!.center_ids;
+      const rows = await tx`
+        select s.id::text as id, s.name, s.name_no, coalesce(c.name, '') as center, s.center_id::int as center_id, s.school_name, s.entry_year,
+               coalesce((select string_agg(coalesce(sc.name, a.school_name_at) || ' ' || a.grade_at, ', ') from assess.attempts a left join org.schools sc on sc.id = a.school_id
+                         where a.assessment_id = ${e.id} and a.student_id = s.id and a.deleted_at is null), '') as in_exam
+        from people.students s left join org.centers c on c.id = s.center_id
+        where s.workspace_id = ${ws} and s.status = 'active' and (${cids === null} or s.center_id = any(${cids ?? []}::bigint[]))
+          and s.name like ${like(q)} and (${no === 0} or s.name_no = ${no})
+        order by (s.center_id is distinct from ${e.center_id}), (s.school_name <> ${school}), s.name, s.name_no
+        limit 30`;
+      return { ok: true, rows };
+    },
+  }),
+
+  defineAction({
+    // 명부에 없는 학생 새로 만들기: 성적 입력 권한 + 그 센터의 학생 명부 입력 권한(Q-08 ⑤). 센터 = 시험 센터, 학교 = 고른 학교.
+    //   입학연도: 중학생은 그 학년도 기준 중1 입학 학년도(명부 규칙), 고등학생은 규칙이 정해지기 전이라 비움(Q-08 ④).
+    //   이름 끝 1~2자리 숫자·(숫자)는 동명이인 번호로 나눈다(원본 C-10). 같은 센터에 같은 이름·번호가 있으면 만들지 않고 빈 번호를 권한다.
+    name: "naesinStudentAdd", who: { area: AREA, need: "editor" },
+    run: async ({ tx, ws, body: b, me, access }) => {
+      const e = await unitOf(tx, ws, access!, b);
+      const st = await requireArea(tx, me, ws, "students", "editor").catch(() => fail("명부에 학생을 새로 넣으려면 학생 명부 입력 권한이 필요합니다. 원장님께 요청하세요.", 403, "forbidden"));
+      if (!inCenters(st, e.center_id)) fail("이 센터 학생 명부의 입력 권한이 없습니다.", 403, "forbidden");
+      const sc = await schoolOf(tx, e.center_id, b.school_id);
+      const g = gradeOf(b.grade_at, sc);
+      const [name, no0] = splitName(str(b.name, 40));
+      const no = b.name_no == null || b.name_no === "" ? no0 : Number(b.name_no);
+      if (!name) fail("이름을 입력하세요.");
+      if (!Number.isInteger(no) || no < 0 || no > 99) fail("동명이인 번호는 0~99 입니다.");
+      const same = await tx`select name_no from people.students where workspace_id = ${ws} and status = 'active' and center_id = ${e.center_id} and name = ${name}`;
+      const used = new Set(same.map((x) => Number(x.name_no)));
+      if (used.has(no)) {
+        let nx = 2;
+        while (used.has(nx)) nx++;
+        fail(`이 센터에 ${name}${no || ""} 학생이 이미 명부에 있습니다. 같은 학생이면 목록에서 고르고, 다른 학생이면 번호 ${nx}로 만드세요.`, 409, "same_name");
+      }
+      const entry = sc.level === "중" ? e.school_year - Number(g.slice(1)) + 1 : null;
+      const [s] = await tx`insert into people.students (workspace_id, name, name_no, center_id, school_name, entry_year, created_by, updated_by)
+                           values (${ws}, ${name}, ${no}, ${e.center_id}, ${sc.name}, ${entry}, ${me.email}, ${me.email}) returning id::text as id`;
+      await log(tx, me.email, "학생 등록", { id: s.id, name, from: "내신 성적 입력" }, ws, "students");
+      return { ok: true, student: { id: s.id, name, name_no: no } };
+    },
+  }),
+];
