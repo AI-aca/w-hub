@@ -10,7 +10,8 @@ import * as O0 from "../../tests/server/wmock/calc_original.js";
 import * as W from "../../supabase/functions/api/lib/mock_calc.ts";
 import { type Exam, loadSheet, toCalc } from "../../supabase/functions/api/lib/mock_data.ts";
 import { parseExtract, sha256 } from "./lib.ts";
-import { extract } from "./run.ts";
+import { assertDifferent, assertWhub, explain, extract, resolveTarget } from "./run.ts";
+import { pgOptions } from "./conn.ts";
 import job from "./jobs/mock_exams.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -121,12 +122,20 @@ export async function compareAll(sql: postgres.Sql, raw: unknown): Promise<Compa
 }
 
 if (import.meta.main) {
-  // 원본은 SOURCE_DB_URL 로 직접 읽거나(읽기 전용 트랜잭션, 파일을 남기지 않음) extract 결과 파일을 준다
-  const url = Deno.env.get("TARGET_DB_URL"), src = Deno.env.get("SOURCE_DB_URL"), file = Deno.args[0];
-  if (!url || (!file && !src)) { console.log("사용: SOURCE_DB_URL=… TARGET_DB_URL=… deno run -A tools/migrate/mock_exams_compare.ts   (또는 <data.json>)"); Deno.exit(2); }
-  const sql = postgres(url, { prepare: false, max: 1, onnotice: () => {} });
+  // 원본: --source=cli:<ref>(supabase CLI 읽기 전용 질의) · SOURCE_DB_URL · extract 결과 파일(<data.json>). 대상: --target=cli:<ref>(임시 로그인 역할) · TARGET_DB_URL.
+  // 읽기만 한다(대상에도 쓰지 않음). 출력은 개수·유형만.
+  const arg = (k: string) => Deno.args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
+  const file = Deno.args.find((a) => !a.startsWith("--"));
+  const src = arg("source") ?? Deno.env.get("SOURCE_DB_URL"), tgt = arg("target") ?? Deno.env.get("TARGET_DB_URL");
+  if (!tgt || (!file && !src)) { console.log("사용: deno run -A tools/migrate/mock_exams_compare.ts --source=cli:<옛 ref> --target=cli:<W-HUB ref>   (또는 SOURCE_DB_URL·TARGET_DB_URL, <data.json>)"); Deno.exit(2); }
+  try { assertDifferent(src ?? "", tgt); } catch (e) { console.error("멈춤:", explain(e)); Deno.exit(1); }
+  const raw = file ? await Deno.readTextFile(file) : await extract(job, src!).catch((e) => { console.error("멈춤:", explain(e)); Deno.exit(1); });
+  const t = await resolveTarget(tgt).catch((e) => { console.error("멈춤:", explain(e)); Deno.exit(1); });
+  const [url, o] = pgOptions(t);
+  const sql = url ? postgres(url, o) : postgres(o);
   try {
-    const raw = file ? await Deno.readTextFile(file) : await extract(job, src!);
+    if (typeof t !== "string") await sql.unsafe(`set session role ${t.role}`);
+    await assertWhub(sql);
     const r = await compareAll(sql, raw);
     console.log(JSON.stringify(r, null, 1));
     if (Object.keys(r.diffs).length) Deno.exitCode = 1;
