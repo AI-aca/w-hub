@@ -4,6 +4,7 @@
 import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
 import { extract, load, resolveTarget } from "../../tools/migrate/run.ts";
+import { mask } from "../../tools/migrate/conn.ts";
 import job from "../../tools/migrate/jobs/mock_exams.ts";
 
 const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
@@ -12,13 +13,14 @@ const sql = postgres(URL, { prepare: false, max: 1, onnotice: () => {} });
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 // deno-lint-ignore no-explicit-any
 type J = any;
-const REF = "abcdefghijklmnopqrst";
+const REF = "abcdefghijklmnopqrst"; // 시험용 W-HUB(가짜 CLI 에서만 허용)
+const SRC = "srcsrcsrcsrcsrcsrcsr"; // 시험용 옛 DB
 const PASS = "pw-" + crypto.randomUUID();
 const ROOT = new globalThis.URL("../../", import.meta.url);
 const LOG = await Deno.makeTempFile({ prefix: "fake-cli-" });
 const env = {
   WHUB_SUPABASE_CLI: new globalThis.URL("fake_supabase_cli.mjs", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"),
-  FAKE_SRC_URL: URL, FAKE_PG_HOST: u.hostname, FAKE_PG_PORT: u.port || "5432", FAKE_PG_USER: "cli_login_postgres", FAKE_PG_PASSWORD: PASS, FAKE_CLI_LOG: LOG,
+  FAKE_SRC_URL: URL, FAKE_PG_HOST: u.hostname, FAKE_PG_PORT: u.port || "5432", FAKE_PG_USER: "cli_login_postgres", FAKE_PG_PASSWORD: PASS, FAKE_CLI_LOG: LOG, WHUB_TEST_TARGET_REF: REF,
 };
 for (const [k, v] of Object.entries(env)) Deno.env.set(k, v);
 const NAMES = ["가온", "나린", "다올", "보람", "새봄"];
@@ -71,7 +73,7 @@ Deno.test("접속 주소 없이 supabase CLI 로: 미리 보기 → 시험 실�
   });
 
   await t.step("명령 줄: 미리 보기(쓰지 않음) → 시험 실행(되돌림) → 넣기 → 대조 차이 0", async () => {
-    const common = [`--source=cli:${REF}`, `--target=cli:${REF}`, "--new-students=2028,2027"];
+    const common = [`--source=cli:${SRC}`, `--target=cli:${REF}`, "--new-students=2028,2027"];
     const p = await cmd("tools/migrate/run.ts", ["plan", "mock_exams", ...common]);
     eq(p.code, 0, p.out);
     const plan = jsonAfter(p.out, "미리 보기");
@@ -85,7 +87,7 @@ Deno.test("접속 주소 없이 supabase CLI 로: 미리 보기 → 시험 실�
     eq(a.code, 0, a.out);
     const n = await C();
     eq([n.exams, n.attempts, n.students - base.students], [2, 6, 3]);
-    const c = await cmd("tools/migrate/mock_exams_compare.ts", [`--source=cli:${REF}`, `--target=cli:${REF}`]);
+    const c = await cmd("tools/migrate/mock_exams_compare.ts", [`--source=cli:${SRC}`, `--target=cli:${REF}`]);
     eq(c.code, 0, c.out);
     eq(jsonAfter(c.out, "").diffs, {});
     eq((await sql`select run_by from core.migration_runs order by id desc limit 1`)[0].run_by, "run.ts");
@@ -98,6 +100,78 @@ Deno.test("접속 주소 없이 supabase CLI 로: 미리 보기 → 시험 실�
     const a = await cmd("tools/migrate/run.ts", ["undo", "mock_exams", "--apply", `--target=cli:${REF}`]);
     eq(a.code, 0, a.out);
     eq(await C(), base);
+  });
+
+  await t.step("M-2: 옛 DB·같은 곳·모르는 ref 를 넣는 곳(target)으로 주면 CLI 를 부르기 전에 거절(임시 역할을 만들지 않음)", async () => {
+    const lines = () => Deno.readTextFileSync(LOG).split("\n").filter(Boolean).length;
+    const n0 = lines(), b0 = await C();
+    for (const [args, why] of [
+      [["plan", "mock_exams", `--source=cli:${SRC}`, "--target=cli:xphtctpbysbbdyjaxidh"], /기존 운영 사이트 DB/],
+      [["run", "mock_exams", "--apply", `--source=cli:${SRC}`, "--target=cli:seuovjrvfcwvzphvvfga"], /기존 운영 사이트 DB/],
+      [["undo", "mock_exams", "--apply", "--target=cli:xphtctpbysbbdyjaxidh"], /기존 운영 사이트 DB/],
+      [["plan", "mock_exams", `--source=cli:${REF}`, `--target=cli:${REF}`], /원본\(source\)과 넣는 곳\(target\)이 같습니다/],
+      [["plan", "mock_exams", "--source=cli:xphtctpbysbbdyjaxidh", "--target=cli:zzzzzzzzzzzzzzzzzzzz"], /W-HUB\(bwohwhsrwasaykydjhkh\)만/],
+    ] as [string[], RegExp][]) {
+      const r = await cmd("tools/migrate/run.ts", args);
+      ok(r.code !== 0 && why.test(r.out), r.out);
+    }
+    eq(lines(), n0, "가짜 CLI 를 한 번도 부르지 않음(임시 역할·원본 읽기 없음)");
+    const c = await cmd("tools/migrate/mock_exams_compare.ts", ["--source=cli:xphtctpbysbbdyjaxidh", "--target=cli:xphtctpbysbbdyjaxidh"]);
+    ok(c.code !== 0 && /같습니다|기존 운영 사이트 DB/.test(c.out), c.out);
+    eq(lines(), n0);
+    eq(await C(), b0);
+  });
+
+  await t.step("M-2: 접속한 DB 가 W-HUB 가 아니면(주소 방식) 넣기 전에 멈춤", async () => {
+    await sql.unsafe("drop database if exists whub_not_whub").catch(() => {});
+    await sql.unsafe("create database whub_not_whub");
+    try {
+      const other = new globalThis.URL(URL); other.pathname = "/whub_not_whub";
+      const r = await new Deno.Command(Deno.execPath(), { args: ["run", "-A", "--config", "tools/migrate/deno.json", "tools/migrate/run.ts", "run", "mock_exams", "--apply", `--source=${URL}`],
+        cwd: ROOT, stdout: "piped", stderr: "piped", env: { TARGET_DB_URL: other.toString() } }).output();
+      const out = new TextDecoder().decode(r.stdout) + new TextDecoder().decode(r.stderr);
+      ok(r.code !== 0 && /W-HUB 가 아닙니다/.test(out), out);
+      const o = postgres(other.toString(), { prepare: false, max: 1, onnotice: () => {} });
+      eq((await o`select count(*)::int as n from pg_tables where schemaname not in ('pg_catalog', 'information_schema')`)[0].n, 0, "다른 DB 에 아무것도 안 만듦");
+      await o.end();
+    } finally {
+      await sql.unsafe("drop database if exists whub_not_whub");
+    }
+  });
+
+  await t.step("M-1: CLI 가 실패하며 접속 주소·비밀번호를 표준 오류에 내도 메시지·화면에 비밀번호가 없음", async () => {
+    Deno.env.set("FAKE_FAIL_LEAK", "1");
+    try {
+      const e = await resolveTarget(`cli:${REF}`).then(() => null, (x: Error) => x);
+      ok(e && /임시 로그인 역할을 받지 못했습니다/.test(e.message), String(e));
+      ok(!e!.message.includes(PASS) && !String(e!.stack).includes(PASS), "오류·스택에 비밀번호");
+      ok(/postgresql:\/\/\*\*\*@/.test(e!.message), "주소 속 사용자:비밀번호는 가림");
+      const r = await cmd("tools/migrate/run.ts", ["plan", "mock_exams", `--source=cli:${SRC}`.replace(REF, "xphtctpbysbbdyjaxidh"), `--target=cli:${REF}`]); // cmd() 가 출력에 비밀번호 0 을 확인
+      ok(r.code !== 0, r.out);
+    } finally {
+      Deno.env.delete("FAKE_FAIL_LEAK");
+    }
+    const t1 = mask("x postgres://u:s3cret-1@h:5432/db y password=abc12 PGPASSWORD=\"q w e\" password zz99 password authentication failed");
+    ok(!/s3cret-1|abc12|q w e|zz99/.test(t1) && t1.includes("password authentication failed"), t1);
+  });
+
+  await t.step("낮음: 넣는 도중 DB 연결이 끊기면 알아볼 수 있는 말로 멈추고 아무것도 안 넣음", async () => {
+    const b0 = await C();
+    const lock = postgres(URL, { prepare: false, max: 1, onnotice: () => {} });
+    let killed = 0;
+    await lock.begin(async (tx) => {
+      await tx`select pg_advisory_xact_lock(hashtext('mock-round|weiz|2027|1'))`; // 옮기기가 여기서 기다리게
+      const run = cmd("tools/migrate/run.ts", ["run", "mock_exams", "--apply", `--source=cli:${SRC}`, `--target=cli:${REF}`, "--new-students=2028,2027"]);
+      for (let i = 0; i < 200 && !killed; i++) {
+        await new Promise((r) => setTimeout(r, 100));
+        killed = (await sql`select count(*)::int as n from (select pg_terminate_backend(pid) from pg_stat_activity where application_name = 'whub-migrate' and wait_event_type = 'Lock') q`)[0].n;
+      }
+      const r = await run;
+      ok(killed > 0, "옮기기 연결을 끊지 못함");
+      ok(r.code !== 0 && /연결이 끊겨 끝나지 못했습니다/.test(r.out) && !/Top-level await/.test(r.out), r.out);
+    });
+    await lock.end();
+    eq(await C(), b0, "아무것도 안 들어감");
   });
 
   await t.step("CLI 가 실패하면 비밀번호 없이 알림", async () => {

@@ -13,16 +13,37 @@
 //   W-HUB 는 5분짜리 임시 로그인 역할). 아니면 환경 변수 SOURCE_DB_URL·TARGET_DB_URL(없으면 실행할 때 묻는다 — 화면·셸 기록에 안 남음).
 // 개인정보: 옛 자료는 SQL 글자에 넣지 않고 매개변수로만 보낸다(lib.ts 머리말). 출력·파일에는 개수·번호만.
 import postgres from "postgres";
-import { cliLogin, cliReadOnlyQuery, type PgTarget, pgOptions } from "./conn.ts";
+import { assertTargetRef, cliLogin, cliReadOnlyQuery, mask, type PgTarget, pgOptions, rememberSecret } from "./conn.ts";
 import { ExtractResult, IN_DDL, IN_INSERT, type Job, parseExtract, plBlock, sha256, undoScript } from "./lib.ts";
 import { JOBS } from "./jobs/index.ts";
 
 export type OnQuery = (query: string, params: unknown[]) => void;
 /** 접속 대상: 주소 글자 또는 임시 로그인 역할(conn.ts) */
 export type Target = string | PgTarget;
-const client = (t: Target, onQuery?: OnQuery) => { const [url, o] = pgOptions(t, onQuery); return url ? postgres(url, o) : postgres(o); };
+/** 우리가 닫지 않았는데 연결이 닫히면(서버가 끊음) 기다리던 일을 끝내도록 알린다(postgres.js 는 이때 응답 없이 멈출 수 있음 — 검수 낮음) */
+let dropReject: ((e: Error) => void) | null = null;
+export const connectionDropped = new Promise<never>((_, rej) => { dropReject = rej; });
+connectionDropped.catch(() => {});
+const ending = new WeakSet<object>();
+const client = (t: Target, onQuery?: OnQuery) => {
+  const [url, o] = pgOptions(t, onQuery);
+  const opts = { ...o, onclose: () => { if (!ending.has(c)) dropReject?.(Object.assign(new Error("CONNECTION_CLOSED"), { code: "CONNECTION_CLOSED" })); } };
+  const c: postgres.Sql = url ? postgres(url, opts) : postgres(opts);
+  return c;
+};
+const close = async (c: postgres.Sql) => { ending.add(c); await c.end({ timeout: 5 }); }; // 끊긴 연결에서는 end() 가 끝나지 않을 수 있어 5초 상한
 /** 임시 로그인 역할이면 트랜잭션마다 postgres 역할로(CLI 의 db push·dump 와 같은 권한) */
-const asOwner = async (tx: postgres.TransactionSql, t: Target) => { if (typeof t !== "string") await tx.unsafe(`set local role ${t.role}`); };
+const asOwner = async (tx: postgres.TransactionSql, t: Target) => {
+  if (typeof t !== "string") await tx.unsafe(`set local role ${t.role}`);
+  await assertWhub(tx);
+};
+/** 접속한 DB 가 W-HUB 인지 넣기 전에 한 번 더(검수 M-2): W-HUB 에만 있는 표들과 작업공간. 주소 방식(TARGET_DB_URL)에도 똑같이. */
+export async function assertWhub(tx: postgres.TransactionSql | postgres.Sql): Promise<void> {
+  const [r] = await tx`select to_regclass('assess.assessments') is not null and to_regclass('people.student_aliases') is not null
+                          and to_regclass('core.migration_runs') is not null and to_regclass('org.centers') is not null as ok`;
+  const ws = r.ok ? (await tx`select count(*)::int as n from core.workspaces where id in ('weiz', 'yonsei')`)[0].n : 0;
+  if (!r.ok || ws !== 2) throw new Error("접속한 DB 가 W-HUB 가 아닙니다(W-HUB 표·작업공간이 없음). 아무것도 하지 않았습니다. target 을 확인하세요.");
+};
 
 const find = (id: string): Job => {
   const j = JOBS.find((x) => x.id === id);
@@ -41,7 +62,7 @@ export async function extract(job: Job, sourceUrl: string) {
       return parseExtract(r?.data);
     });
   } finally {
-    await src.end();
+    await close(src);
   }
 }
 
@@ -93,7 +114,7 @@ export async function load(job: Job, targetUrl: Target, data: ExtractResult, opt
   } catch (e) {
     if (!(e instanceof Rollback)) throw e;
   } finally {
-    await dst.end();
+    await close(dst);
   }
   return out;
 }
@@ -119,7 +140,7 @@ export async function preview(job: Job, targetUrl: Target, data: ExtractResult, 
   } catch (e) {
     if (!(e instanceof Rollback)) throw e;
   } finally {
-    await dst.end();
+    await close(dst);
   }
   return out;
 }
@@ -141,7 +162,7 @@ export async function undo(job: Job, targetUrl: Target, apply: boolean, onQuery?
   } catch (e) {
     if (!(e instanceof Rollback)) throw e;
   } finally {
-    await dst.end();
+    await close(dst);
   }
   return out;
 }
@@ -169,10 +190,21 @@ async function secret(name: string): Promise<string> {
 }
 
 /** 명령 줄 --source=·--target=(cli:<ref>)이 있으면 그것, 없으면 환경 변수(없으면 묻기) */
-export async function resolveTarget(t: string): Promise<Target> { return t.startsWith("cli:") ? await cliLogin(t.slice(4)) : t; }
+export async function resolveTarget(t: string): Promise<Target> {
+  if (t.startsWith("cli:")) return await cliLogin(t.slice(4));
+  rememberSecret(passwordOf(t));
+  return t;
+}
+const passwordOf = (url: string) => { try { return decodeURIComponent(new globalThis.URL(url).password); } catch { return ""; } };
+/** 원본과 대상이 같은 곳이면 거절(검수 M-2). CLI 를 부르기 전에 본다. */
+export function assertDifferent(source: string, target: string): void {
+  const key = (x: string) => x.startsWith("cli:") ? x.slice(4) : (() => { try { const u = new globalThis.URL(x); return `${u.hostname}:${u.port}${u.pathname}`; } catch { return x; } })();
+  if (key(source) === key(target)) throw new Error("원본(source)과 넣는 곳(target)이 같습니다. 아무것도 하지 않았습니다.");
+  if (target.startsWith("cli:")) assertTargetRef(target.slice(4));
+}
 const argVal = (args: string[], k: string) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
-async function sourceOf(args: string[]) { return argVal(args, "source") ?? await secret("SOURCE_DB_URL"); }
-async function targetOf(args: string[]) { return await resolveTarget(argVal(args, "target") ?? await secret("TARGET_DB_URL")); }
+async function sourceOf(args: string[]) { const s = argVal(args, "source") ?? await secret("SOURCE_DB_URL"); if (!s.startsWith("cli:")) rememberSecret(passwordOf(s)); return s; }
+async function targetRaw(args: string[]) { return argVal(args, "target") ?? await secret("TARGET_DB_URL"); }
 
 /** 명령 줄 옵션 → 작업 옵션 */
 async function optsOf(args: string[]): Promise<Record<string, unknown>> {
@@ -186,8 +218,7 @@ async function optsOf(args: string[]): Promise<Record<string, unknown>> {
   return o;
 }
 
-if (import.meta.main) {
-  const args = Deno.args;
+async function main(args: string[]) {
   const [cmd, id] = args.filter((a) => !a.startsWith("--"));
   const apply = args.includes("--apply");
   if (cmd === "list") {
@@ -200,13 +231,14 @@ if (import.meta.main) {
   } else if (cmd === "undo-sql") {
     console.log(undoScript(find(id), { apply }));
   } else if (cmd === "undo") {
-    console.log(apply ? "되돌리기(commit):" : "되돌리기 시험 실행(rollback, 바뀌는 것 없음):", JSON.stringify(await undo(find(id), await targetOf(args), apply), null, 1));
+    console.log(apply ? "되돌리기(commit):" : "되돌리기 시험 실행(rollback, 바뀌는 것 없음):", JSON.stringify(await undo(find(id), await resolveTarget(await targetRaw(args)), apply), null, 1));
   } else if (cmd === "plan" || cmd === "run") {
     const job = find(id);
-    const s = await sourceOf(args);
+    const s = await sourceOf(args), tRaw = await targetRaw(args);
+    assertDifferent(s, tRaw); // CLI·접속 전에
     const opts = await optsOf(args);
     const data = await extract(job, s);
-    const t = await targetOf(args); // 임시 로그인 역할은 5분 — 원본을 다 읽은 뒤에 받는다
+    const t = await resolveTarget(tRaw); // 임시 로그인 역할은 5분 — 원본을 다 읽은 뒤에 받는다
     console.log(`원본 ${data.rows.length}줄, 대조값 ${JSON.stringify(data.check)}, 옵션 ${JSON.stringify(optSummary(opts))}`);
     if (cmd === "plan") {
       const p = await preview(job, t, data, opts) as Record<string, unknown>;
@@ -224,6 +256,28 @@ if (import.meta.main) {
     }
   } else {
     console.log("사용법은 파일 맨 위 주석을 보세요.");
+    Deno.exit(1);
+  }
+}
+
+/** 오류는 비밀값을 가리고 메시지만(스택 없이, 검수 M-1). 연결이 끊기면 알아볼 수 있게. */
+const DROPPED = /CONNECTION_(CLOSED|ENDED|DESTROYED)|ECONNRESET|EPIPE|terminating connection|server closed the connection|57P01/i;
+const DROP_MSG = "DB 연결이 끊겨 끝나지 못했습니다. 한 트랜잭션이라 아무것도 넣지 않았습니다(되돌려짐). 잠시 뒤 미리 보기부터 다시 하세요.";
+export function explain(e: unknown): string {
+  const raw = e instanceof Error ? e.message : String(e);
+  const code = String((e as { code?: string })?.code ?? "");
+  return DROPPED.test(raw) || DROPPED.test(code) ? DROP_MSG : mask(raw);
+}
+if (import.meta.main) {
+  let done = false;
+  // 연결이 끊겨 응답이 오지 않으면 Deno 가 'Top-level await promise never resolved' 로 끝난다 — 그 전에 알아볼 수 있는 말로
+  globalThis.addEventListener("beforeunload", () => { if (!done) { console.error("멈춤:", DROP_MSG); Deno.exit(1); } });
+  try {
+    await Promise.race([main(Deno.args), connectionDropped]);
+    done = true;
+  } catch (e) {
+    done = true;
+    console.error("멈춤:", explain(e));
     Deno.exit(1);
   }
 }

@@ -18,15 +18,38 @@ async function cli(args: string[]): Promise<{ out: string; err: string; code: nu
   return { out: decoder.decode(r.stdout), err: decoder.decode(r.stderr), code: r.code };
 }
 /** CLI 오류 글자 — 비밀번호가 섞일 수 없는 표준 오류의 앞 몇 줄만 */
-const errHead = (e: string) => e.split("\n").filter((l) => l.trim() && !/PGPASSWORD|password=/i.test(l)).slice(0, 4).join(" / ");
+/** 넣는 곳(대상)으로 쓸 수 있는 프로젝트는 W-HUB 하나뿐(코드에 고정, 검수 M-2). 옛 DB(School Record·YONSEIIE 등)를 대상으로 주면
+ *  CLI 를 부르기 전에(임시 역할도 만들지 않고) 거절한다. 시험(가짜 CLI)에서만 WHUB_TEST_TARGET_REF 를 더할 수 있다. */
+export const WHUB_REFS = ["bwohwhsrwasaykydjhkh"];
+export const OLD_REFS = ["xphtctpbysbbdyjaxidh", "seuovjrvfcwvzphvvfga"]; // School Record · YONSEIIE — 원본(읽기)으로만
+export function assertTargetRef(ref: string): void {
+  const extra = Deno.env.get("WHUB_SUPABASE_CLI") ? (Deno.env.get("WHUB_TEST_TARGET_REF") ?? "") : "";
+  if (OLD_REFS.includes(ref)) throw new Error(`프로젝트 ${ref} 은(는) 기존 운영 사이트 DB 라 넣는 곳(target)으로 쓸 수 없습니다(읽기만). target 은 W-HUB(${WHUB_REFS[0]})입니다.`);
+  if (!WHUB_REFS.includes(ref) && ref !== extra) throw new Error(`넣는 곳(target)은 W-HUB(${WHUB_REFS[0]})만 됩니다. 받은 값: ${ref}`);
+}
+
+/** 화면·오류에 나가는 글자에서 비밀값을 가린다(검수 M-1): 받은 비밀번호 값, 주소 속 '사용자:비밀번호@', password=·PGPASSWORD=·password 뒤 값 */
+const secrets = new Set<string>();
+export function rememberSecret(v: string | undefined): void { if (v && v.length >= 4) secrets.add(v); }
+export function mask(text: string): string {
+  let t = String(text ?? "");
+  for (const s of secrets) t = t.split(s).join("***");
+  return t.replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/@]*@/gi, "$1***@")
+    .replace(/(PGPASSWORD\s*[=:]\s*)("[^"]*"|'[^']*'|\S+)/gi, "$1***")
+    .replace(/(password\s*[=:]\s*)("[^"]*"|'[^']*'|\S+)/gi, "$1***")
+    .replace(/(password\s+)(?!authentication|for|is|was|must)("[^"]*"|'[^']*'|\S+)/gi, "$1***");
+}
+const errHead = (e: string) => mask(e.split("\n").filter((l) => l.trim()).slice(0, 4).join(" / "));
 
 export interface PgTarget { host: string; port: number; user: string; password: string; database: string; role: string; ref: string }
 
 /** W-HUB 임시 로그인 역할. 비밀번호는 돌려주는 값에만 있다(출력하지 않음). */
 export async function cliLogin(ref: string): Promise<PgTarget> {
   if (!/^[a-z0-9]{20}$/.test(ref)) throw new Error("프로젝트 번호(ref) 모양이 아닙니다.");
+  assertTargetRef(ref); // CLI 를 부르기 전에 — 옛 DB 에 임시 역할을 만들지 않게
   const r = await cli(["db", "dump", "--dry-run", `--remote=${ref}`]);
   const get = (k: string) => r.out.match(new RegExp(`^(?:export\\s+)?${k}="?([^"\\r\\n]*)"?`, "m"))?.[1] ?? "";
+  rememberSecret(get("PGPASSWORD"));
   const t = { host: get("PGHOST"), port: Number(get("PGPORT") || 5432), user: get("PGUSER"), password: get("PGPASSWORD"), database: get("PGDATABASE") || "postgres", role: "postgres", ref };
   if (r.code !== 0 || !t.host || !t.user || !t.password) throw new Error(`supabase CLI 로 임시 로그인 역할을 받지 못했습니다(종료 ${r.code}): ${errHead(r.err)} — 'npx supabase@3.4.0 login' 이 되어 있는지 확인하세요.`);
   return t;

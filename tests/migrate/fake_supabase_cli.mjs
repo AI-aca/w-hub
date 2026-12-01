@@ -9,7 +9,16 @@ import postgres from "postgres";
 const args = process.argv.slice(2);
 if (process.env.FAKE_CLI_LOG) appendFileSync(process.env.FAKE_CLI_LOG, args.join(" ") + "\n");
 const ref = (args.find((a) => a.startsWith("--remote=")) ?? "").slice(9);
-if (args[0] === "db" && args[1] === "dump" && args.includes("--dry-run")) {
+if (args[0] === "db" && args[1] === "dump" && args.includes("--dry-run") && process.env.FAKE_FAIL_LEAK) {
+  // 실패하면서 표준 오류에 접속 주소·비밀번호를 내는 CLI 흉내(검수 M-1)
+  const pw = process.env.FAKE_PG_PASSWORD ?? "";
+  process.stderr.write(`Target: project ${ref}
+Initialising login role...
+failed to connect to postgresql://cli_login_postgres.${ref}:${pw}@aws-0.pooler.example.com:5432/postgres
+hint: password ${pw} PGPASSWORD=${pw} password=${pw}
+`);
+  process.exitCode = 1;
+} else if (args[0] === "db" && args[1] === "dump" && args.includes("--dry-run")) {
   process.stderr.write(`Target: project ${ref}\nInitialising login role...\nDRY RUN: *only* printing the pg_dump script to console.\n`);
   process.stdout.write(`#!/usr/bin/env bash\nset -euo pipefail\n\nexport PGHOST="${process.env.FAKE_PG_HOST ?? "localhost"}"\nexport PGPORT="${process.env.FAKE_PG_PORT ?? "5433"}"\n` +
     `export PGUSER="${process.env.FAKE_PG_USER ?? `cli_login_postgres.${ref}`}"\nexport PGPASSWORD="${process.env.FAKE_PG_PASSWORD ?? ""}"\nexport PGDATABASE="postgres"\n\npg_dump --schema-only\n`);

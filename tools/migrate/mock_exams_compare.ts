@@ -10,7 +10,7 @@ import * as O0 from "../../tests/server/wmock/calc_original.js";
 import * as W from "../../supabase/functions/api/lib/mock_calc.ts";
 import { type Exam, loadSheet, toCalc } from "../../supabase/functions/api/lib/mock_data.ts";
 import { parseExtract, sha256 } from "./lib.ts";
-import { extract, resolveTarget } from "./run.ts";
+import { assertDifferent, assertWhub, explain, extract, resolveTarget } from "./run.ts";
 import { pgOptions } from "./conn.ts";
 import job from "./jobs/mock_exams.ts";
 
@@ -128,12 +128,14 @@ if (import.meta.main) {
   const file = Deno.args.find((a) => !a.startsWith("--"));
   const src = arg("source") ?? Deno.env.get("SOURCE_DB_URL"), tgt = arg("target") ?? Deno.env.get("TARGET_DB_URL");
   if (!tgt || (!file && !src)) { console.log("사용: deno run -A tools/migrate/mock_exams_compare.ts --source=cli:<옛 ref> --target=cli:<W-HUB ref>   (또는 SOURCE_DB_URL·TARGET_DB_URL, <data.json>)"); Deno.exit(2); }
-  const raw = file ? await Deno.readTextFile(file) : await extract(job, src!);
-  const t = await resolveTarget(tgt);
+  try { assertDifferent(src ?? "", tgt); } catch (e) { console.error("멈춤:", explain(e)); Deno.exit(1); }
+  const raw = file ? await Deno.readTextFile(file) : await extract(job, src!).catch((e) => { console.error("멈춤:", explain(e)); Deno.exit(1); });
+  const t = await resolveTarget(tgt).catch((e) => { console.error("멈춤:", explain(e)); Deno.exit(1); });
   const [url, o] = pgOptions(t);
   const sql = url ? postgres(url, o) : postgres(o);
   try {
     if (typeof t !== "string") await sql.unsafe(`set session role ${t.role}`);
+    await assertWhub(sql);
     const r = await compareAll(sql, raw);
     console.log(JSON.stringify(r, null, 1));
     if (Object.keys(r.diffs).length) Deno.exitCode = 1;
