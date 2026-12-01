@@ -1,0 +1,68 @@
+{
+  "about": "[기존 운영 사이트] 7개 저장소의 '마지막으로 W-HUB 문서에 반영한 커밋'. tools/live-sites-watch.mjs 가 GitHub 최신과 비교해 바뀐 것만 알린다. 변경을 기능 지도·대조표에 반영한 사람이 base·base_date·applied_in 을 함께 고친다. 저장소 목록 출처: docs/계획서.md INV-01(블로그는 운영 사이트가 아니라 뺌)·docs/기능목록_버튼단위.md C절.",
+  "sites": [
+    {
+      "site": "과학고",
+      "repo": "AI-aca/2027SCI",
+      "branch": "master",
+      "base": "7d84d7d7b10548609141c984043c7afd68c540c1",
+      "base_date": "2026-11-30",
+      "applied_in": "docs/인수인계/58_과학고외고_변경확인3.md (6단계 52번·작업 카드 6)",
+      "stage": "6단계"
+    },
+    {
+      "site": "외고·국제고",
+      "repo": "AI-aca/YSIE",
+      "branch": "main",
+      "base": "66df3aaecaaa2b6f25c779111557a46a071c8b2b",
+      "base_date": "2026-11-30",
+      "applied_in": "docs/인수인계/58_과학고외고_변경확인3.md (7단계 54번·작업 카드 7)",
+      "stage": "7단계"
+    },
+    {
+      "site": "생기부분석",
+      "repo": "AI-aca/School-Record",
+      "branch": "main",
+      "base": "7f88baf37eba87b6ebcfc2298fe99b20f80a0fc9",
+      "base_date": "2026-10-30",
+      "applied_in": "docs/인수인계/52_6단계_입시와이즈만_원본대조표.md 1절",
+      "stage": "6단계"
+    },
+    {
+      "site": "모의고사",
+      "repo": "AI-aca/wmock",
+      "branch": "main",
+      "base": "ca6513dbbe3277b0e1a12c6aef428af0703fd0b9",
+      "base_date": "2026-11-16",
+      "applied_in": "docs/인수인계/51_4단계_모의고사_원본대조표.md 0절·15-1·16-1",
+      "stage": "4단계"
+    },
+    {
+      "site": "내신",
+      "repo": "AI-aca/wnaesin",
+      "branch": "main",
+      "base": "de728607e28f7eebd67b5696734150c4a28c53c6",
+      "base_date": "2026-11-16",
+      "applied_in": "docs/인수인계/53_5단계_내신분석_원본대조표.md 0절",
+      "stage": "5단계"
+    },
+    {
+      "site": "2028 영재학교반",
+      "repo": "AI-aca/2028win",
+      "branch": "main",
+      "base": "ad2cdd569d287041d83db942a4e26dc6eb7a6fa5",
+      "base_date": "2026-11-13",
+      "applied_in": "docs/기능목록_버튼단위.md C절 '2028 영재학교반' (3단계)",
+      "stage": "3단계"
+    },
+    {
+      "site": "연세 온라인 진단",
+      "repo": "AI-aca/YONSEI",
+      "branch": "master",
+      "base": "f994f8cd84b73c2eaf7d7b19d82063fac431240f",
+      "base_date": "2026-08-25",
+      "applied_in": "docs/인수인계/55_8단계_연세온라인진단_원본대조표.md 0절",
+      "stage": "8단계"
+    }
+  ]
+}
