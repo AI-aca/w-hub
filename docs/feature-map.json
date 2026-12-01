@@ -597,6 +597,46 @@
    "from": [
     "모의고사 examSave(overwrite, 가져오기)"
    ]
+  },
+  {
+   "action": "naesinBoot",
+   "area": "scores_naesin",
+   "does": "내신 처음 화면: 내 센터 범위(지금 운영 센터만)의 센터·과목·학교·학년도 목록. 성적·분석 열람 이상",
+   "from": [
+    "내신 bootstrap(S-07)"
+   ]
+  },
+  {
+   "action": "naesinExamList",
+   "area": "scores_naesin",
+   "does": "한 센터·학년도의 내신 시험(센터×학년도×학기×중간/기말×과목, Q-01) 목록과 줄 수·점수 있는 줄 수. 열람 이상",
+   "from": [
+    "내신 사이드바 시험 4개 옆 숫자(B-44), resultRev(S-26) 변경 번호"
+   ]
+  },
+  {
+   "action": "naesinExamGet",
+   "area": "scores_naesin",
+   "does": "내신 시험 하나 열기(id 또는 단위): 머리·변경 번호·응시 줄(삭제 표시 제외). 열람 이상, 센터 범위",
+   "from": [
+    "내신 resultList(S-25)"
+   ]
+  },
+  {
+   "action": "naesinExamEnsure",
+   "area": "scores_naesin",
+   "does": "내신 시험 만들기(입력 이상): 같은 단위가 있으면 그 시험. 사용 중 과목만, 지금 운영 센터·센터 범위",
+   "from": [
+    "새 기능(원본은 성적 줄을 넣으면 단위가 생김, resultAdd S-28 앞부분)"
+   ]
+  },
+  {
+   "action": "naesinSubjectSave",
+   "area": "scores_naesin",
+   "does": "센터 과목 저장(관리, 성적·분석 어느 영역이든): 새 과목(이름·형식) · 순서·사용 · 기록 없는 과목 지우기. 이름·형식 고정, 사용 중 1개 이상",
+   "from": [
+    "내신 saveSubjects(S-10)·센터 관리 과목(B-37)"
+   ]
   }
  ],
  "legacy": [
@@ -1117,7 +1157,8 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "기능:bootstrap",
    "to": "성적 › 내신 / 분석",
-   "status": "예정"
+   "status": "완료",
+   "note": "naesinBoot (5-A). 영역 켜기 전(ready=false)"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -1209,7 +1250,8 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "기능:resultList",
    "to": "성적 › 내신 / 분석",
-   "status": "예정"
+   "status": "예정",
+   "note": "서버 naesinExamGet(읽기)은 5-A, 입력 화면은 5-B"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -1245,7 +1287,8 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "기능:resultRev",
    "to": "성적 › 내신 / 분석",
-   "status": "예정"
+   "status": "예정",
+   "note": "변경 번호 칸(assessments.rev)·목록은 5-A, 5초 반영은 5-B"
   },
   {
    "site": "내신(문항 분석·학생 성적)",
@@ -1281,7 +1324,8 @@
    "site": "내신(문항 분석·학생 성적)",
    "feature": "기능:saveSubjects",
    "to": "성적 › 내신 / 분석",
-   "status": "예정"
+   "status": "예정",
+   "note": "서버 naesinSubjectSave 는 5-A, 관리 화면은 5-D"
   },
   {
    "site": "내신(문항 분석·학생 성적)",

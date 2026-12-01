@@ -2,7 +2,7 @@
 // 학생 탭·(4-B) 모의고사 학생 고르기·(6단계) 입시 목록이 모두 이것을 부른다. 화면은 계산하지 않고 결과만 받는다.
 //   영재학교·과학고 = people.student_tracks 등록(track 'sci', status 'active') — 저장하는 구분은 이것 하나
 //   실전특강      = 쓰는 중인 과정(class.courses.active)에 수강 중(class.enrollments.status 'active')
-//   내신          = 지금 학년도(1월 기준, 한국 시간)에 내신 성적(assess kind 'naesin' 응시 줄)이 있음 — 5단계 자료 전에는 0명
+//   내신          = 지금 학년도(1월 기준, 한국 시간)에 내신 성적(assess kind 'naesin' 응시 줄, 삭제 표시 안 된 것)이 있음 — 5단계 자료 전에는 0명
 // 보존용 응시 기록(assess.attempts.student_id 가 빈 줄)은 명부 학생이 아니므로 어떤 구분에도 들어가지 않는다.
 // 지금 구분이 하나도 없는 학생 = 지난 학년도 등(처음 화면에 안 보이고 찾을 때만 보임). 따로 상태값을 두지 않는다.
 import type { Tx } from "./db.ts";
@@ -40,7 +40,7 @@ export async function tracksOf(tx: Tx, ws: string, ids: string[] | null): Promis
       exists (select 1 from class.enrollments e join class.courses c on c.id = e.course_id
               where e.student_id = s.id and ${specialCond(tx, ws)}) as special,
       exists (select 1 from assess.attempts a join assess.assessments x on x.id = a.assessment_id, yr
-              where a.student_id = s.id and x.kind = 'naesin' and x.status = 'active' and x.workspace_id = ${ws}
+              where a.student_id = s.id and a.deleted_at is null and x.kind = 'naesin' and x.status = 'active' and x.workspace_id = ${ws}
                 and x.school_year = yr.y) as naesin
     from people.students s
     where s.workspace_id = ${ws} and (${ids === null} or s.id = any(${ids ?? []}::uuid[]))`;

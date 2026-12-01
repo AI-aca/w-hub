@@ -259,7 +259,9 @@ Deno.test({ name: "학년·응시자 빼기, 시험 종류는 응시 줄이 있�
   eq(ok200(await W(T.ed, "mockTakerDelete", { id: I.e, attempt_id: 라.id })).takers.length, 4);
   await rejects(sql`update assess.assessments set kind = 'naesin' where id = ${I.e}`, /종류를 바꿀 수 없습니다/);
   const [x] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round) values ('weiz', 'mock', 2030, 1) returning id`;
-  await sql`update assess.assessments set kind = 'naesin' where id = ${x.id}`;
+  // 응시 줄이 없으면 바꿀 수 있다(0014 부터 내신은 센터·학기·시험·과목이 있어야 함)
+  await sql`update assess.assessments set kind = 'naesin', semester = 1, period = '중간', subject = '수학',
+              center_id = (select id from org.centers where workspace_id = 'weiz' and kind = 'current' order by id limit 1) where id = ${x.id}`;
   await sql`delete from assess.assessments where id = ${x.id}`;
 }});
 

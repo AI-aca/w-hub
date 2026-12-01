@@ -19,6 +19,7 @@ import { reportMain } from "./report";
 import { trendMain } from "./trend";
 import { manageMain } from "./manage";
 import { helpDialog } from "./help";
+import { naesinView } from "./naesin/view";
 
 const AREA = "scores_mock";
 type Need = "viewer" | "editor" | "admin";
@@ -35,7 +36,24 @@ const TABS: { key: string; label: string; need: Need; icon: string }[] = [
 let relisted = 0;
 const thisYear = () => Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
 
+/** 영역이 이 작업공간에서 켜져 있고(ready) 볼 권한이 있는지. 꺼진 영역(운영의 scores_naesin)은 화면에 나오지 않는다. */
+const areaOn = (app: App, area: string): boolean =>
+  can(app, area, "viewer") && app.me.areas.some((a) => a.workspace_id === app.ws && a.area === area && a.ready);
+
+/** 성적 메뉴: 모의고사 / 내신. 내신 영역이 켜져 있을 때만 왼쪽 위에 고르기가 생긴다(꺼져 있으면 지금 화면 그대로). */
 export function scoresView(app: App): View {
+  const mockOn = can(app, AREA, "viewer"), naesinOn = areaOn(app, "scores_naesin");
+  const isNaesin = naesinOn && (app.route.parts[0] === "naesin" || !mockOn);
+  if (!naesinOn || !mockOn) return isNaesin ? naesinView(app, html``) : mockView(app);
+  const sw = html`<div class="s1"><div class="seg" role="tablist" aria-label="성적 종류">
+    <button role="tab" class=${isNaesin ? "" : "on"} aria-selected=${!isNaesin} @click=${() => go(app.ws, "scores")}>모의고사</button>
+    <button role="tab" class=${isNaesin ? "on" : ""} aria-selected=${isNaesin} @click=${() => go(app.ws, "scores", "naesin")}>내신</button></div></div>`;
+  if (isNaesin) return naesinView(app, sw);
+  const v = mockView(app);
+  return { ...v, side: html`${sw}${v.side ?? nothing}` };
+}
+
+function mockView(app: App): View {
   if (!can(app, AREA, "viewer")) return { main: html`${head({ title: "성적" })}<div class="content"><div class="empty">볼 수 있는 성적 영역이 없습니다.</div></div>` };
   if (M.ws !== app.ws) { if (M.ws) clearQueue("작업공간을 바꿔"); reset(app.ws); }
   if (!M.list && !M.err) { void loadList(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
