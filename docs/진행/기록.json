@@ -1,0 +1,62 @@
+{
+  "about": "[새 통합 W-HUB] 진행 상황판(tools/status-board.mjs)이 읽는 기록. 실서버에 올린 것·옛 자료를 옮긴 것·옛 사이트를 닫은 것을 한곳에 적는다. 배포·자료 옮기기·전환을 한 사람(총괄)이 그때마다 고친다. 숫자마다 how(확인한 방법)를 적고, 확인 못 한 것은 '확인 못 함'으로 적는다. 개인정보·비밀값은 적지 않는다. 칸 모양: in_progress = [{\"to\": \"기능 지도의 to(영역)\", \"branch\": \"GitHub 브랜치\", \"since\": \"날짜\"}] (브랜치가 origin 에 있어야 센다), switchovers = [{\"site\": \"기능 지도의 site\", \"date\": \"닫은 날\", \"how\": \"확인 방법\"}].",
+  "as_of": "2026-12-01",
+  "deploys": {
+    "server": {
+      "commit": "d3dc3273114bf59e80be63e1cf74f66bc37f522f",
+      "bundle_sha256_16": "7fa0edfd60ecdc85",
+      "date": "2026-12-01",
+      "how": "2026-12-01 supabase functions download api(읽기 전용)로 받은 실서버 index.ts 의 sha256 앞 16자 = 이 커밋의 supabase/functions/api 를 AGENTS.md 의 esbuild 명령으로 묶은 결과와 같음(c731b58 도 같은 값)"
+    },
+    "db": {
+      "last_migration": "0013",
+      "date": "2026-12-01",
+      "how": "2026-12-01 supabase migration list --remote=bwohwhsrwasaykydjhkh(읽기): 실서버에 0001~0013 모두 있음"
+    },
+    "screen": {
+      "commit": "c731b584dc73aeb7e4c1fa224beabf8abfc8c561",
+      "date": "2026-12-01",
+      "how": "GitHub Actions '검사 및 배포' 46563324793 성공(2026-12-01 02:44 UTC, main 머리 c731b58)"
+    }
+  },
+  "data_copies": [
+    {
+      "site": "2028 영재학교반",
+      "job": "weiz2028",
+      "round": "1차",
+      "date": "2026-11-24",
+      "run_id": 2,
+      "rows": 331,
+      "compare": "확인 못 함",
+      "left": "전환일 재복사 여부 정하지 않음",
+      "review_left": null,
+      "how": "실서버 core.migration_runs 읽기 전용(2026-12-01): id 2, 2026-11-24 03:32 UTC, 331줄 — 51번 17-9. 옮긴 뒤 원본과 값 대조 기록은 저장소에서 찾지 못함"
+    },
+    {
+      "site": "모의고사",
+      "job": "mock_users",
+      "round": "1차",
+      "date": "2026-11-24",
+      "run_id": null,
+      "rows": 22,
+      "compare": "확인 못 함",
+      "left": "없음(계정)",
+      "review_left": null,
+      "how": "계획서 7절 'mock_users … 11-24 원장님 승인으로 22명 반영(원장 3명 제외)', 51번 2절 'mock.users 25 … 이미 W-HUB 로 복사됨'. 실행 번호는 확인 못 함"
+    },
+    {
+      "site": "모의고사",
+      "job": "mock_exams",
+      "round": "1차",
+      "date": "2026-12-01",
+      "run_id": 4,
+      "rows": 1016,
+      "compare": "차이 0 (시험 9 · 응시 줄 1,016 · 값 54,118개)",
+      "left": "전환일 재복사",
+      "review_left": 15,
+      "how": "총괄 실행 기록 2026-12-01(저장소 밖): run --apply 결과 run_id 4 · 새 학생 89 · 이은 학생 48 · merge_queue_open 15, mock_exams_compare 결과 diffs {}(값 54,118). 절차는 51번 17-11"
+    }
+  ],
+  "switchovers": [],
+  "in_progress": []
+}
