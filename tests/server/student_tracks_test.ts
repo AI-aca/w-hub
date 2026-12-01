@@ -95,9 +95,12 @@ Deno.test({ name: "구분 계산: 겹침·반에서 빠진 학생·닫은 과정
 }});
 
 Deno.test({ name: "구분 계산: 내신은 올해(1월 기준) 내신 성적, 보존용 응시 기록은 어떤 구분에도 없음", ...opts, fn: async () => {
-  const [n1] = await sql`insert into assess.assessments (workspace_id, kind, school_year, title) values ('weiz', 'naesin', ${year}, '올해') returning id`;
-  const [n0] = await sql`insert into assess.assessments (workspace_id, kind, school_year, title) values ('weiz', 'naesin', ${year - 1}, '작년') returning id`;
-  await sql`insert into assess.attempts (assessment_id, student_id, center_id) values (${n1.id}, ${S.라}, ${C["weiz:송도"]}), (${n0.id}, ${S.마}, ${C["weiz:청라"]})`;
+  // 5단계(0014) 모양: 내신 시험 = 센터·학년도·학기·중간/기말·과목, 응시 줄 = 학교·학년(중1~고3)
+  const [ss] = await sql`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${C["weiz:송도"]}, '송도중', '중') returning id`;
+  const [cs] = await sql`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${C["weiz:청라"]}, '청라중', '중') returning id`;
+  const [n1] = await sql`insert into assess.assessments (workspace_id, kind, school_year, title, center_id, semester, period, subject) values ('weiz', 'naesin', ${year}, '올해', ${C["weiz:송도"]}, 1, '중간', '수학') returning id`;
+  const [n0] = await sql`insert into assess.assessments (workspace_id, kind, school_year, title, center_id, semester, period, subject) values ('weiz', 'naesin', ${year - 1}, '작년', ${C["weiz:청라"]}, 1, '중간', '수학') returning id`;
+  await sql`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at) values (${n1.id}, ${S.라}, ${C["weiz:송도"]}, ${ss.id}, '중2'), (${n0.id}, ${S.마}, ${C["weiz:청라"]}, ${cs.id}, '중1')`;
   const [m] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title) values ('weiz', 'mock', 2027, 1, '옛 모의') returning id`;
   await sql`insert into assess.attempts (assessment_id, center_id, taker_name) values (${m.id}, ${C["weiz:송도"]}, '다른센터응시자')`;
   const r = (await W(T.vw, "studentList")).json;
@@ -112,7 +115,9 @@ Deno.test({ name: "구분 계산: 내신은 올해(1월 기준) 내신 성적, �
 
 Deno.test({ name: "assess.attempts: 모의 전용 규칙은 모의에만 — 5단계(한 시험에 과목별 여러 줄)·8단계(명부 밖 같은 이름 재응시·자유 학년 글자)는 들어감", ...opts, fn: async () => {
   const [m] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round) values ('weiz', 'mock', 2028, 1) returning id`;
-  const [n] = await sql`insert into assess.assessments (workspace_id, kind, school_year, title) values ('weiz', 'naesin', 2028, '중2 1학기 기말 수학') returning id`;
+  const [n] = await sql`insert into assess.assessments (workspace_id, kind, school_year, title, center_id, semester, period, subject) values ('weiz', 'naesin', 2028, '1학기 기말 수학', ${C["weiz:송도"]}, 1, '기말', '수학') returning id`;
+  const [hs] = await sql`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${C["weiz:송도"]}, '송도고', '고') returning id`;
+  const [ms] = await sql`select id from org.schools where name = '송도중'`;
   const [d] = await sql`insert into assess.assessments (workspace_id, kind, school_year, title) values ('yonsei', 'diag', 2028, '진단 A') returning id`;
   // 모의: 한 시험에 학생 한 줄, 보존용 기록은 (센터, 이름) 하나, 이름 없는 보존용 기록 거절, 학년은 초6·중1·중2·중3
   await sql`insert into assess.attempts (assessment_id, student_id, grade_at) values (${m.id}, ${S.가}, '중2')`;
@@ -124,8 +129,11 @@ Deno.test({ name: "assess.attempts: 모의 전용 규칙은 모의에만 — 5�
   const [x] = await sql`insert into assess.attempts (assessment_id, student_id, kind) values (${m.id}, ${S.다}, 'naesin') returning kind`;
   eq(x.kind, "mock");
   await rejects(sql`insert into assess.attempts (assessment_id, student_id) values (${m.id}, ${S.다})`, "종류를 바꿔 넣어도 모의 규칙 적용");
-  // 5단계 모양: 한 내신 시험에 한 학생이 상세 과목별 두 줄, 학년 '고1'
-  await sql`insert into assess.attempts (assessment_id, student_id, grade_at, memo) values (${n.id}, ${S.라}, '중2', '수학Ⅰ'), (${n.id}, ${S.라}, '중2', '수학Ⅱ'), (${n.id}, ${S.마}, '고1', '')`;
+  // 5단계 모양(0014): 한 내신 시험에 한 학생이 상세 과목별 두 줄, 학년 '고1'
+  const sd = C["weiz:송도"];
+  await sql`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, detail_subject) values
+    (${n.id}, ${S.라}, ${sd}, ${hs.id}, '고1', '수학Ⅰ'), (${n.id}, ${S.라}, ${sd}, ${hs.id}, '고1', '수학Ⅱ'), (${n.id}, ${S.마}, ${sd}, ${ms.id}, '중2', '')`;
+  await rejects(sql`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, detail_subject) values (${n.id}, ${S.라}, ${sd}, ${hs.id}, '고1', '수학Ⅰ')`, "내신: 같은 학교·학년·상세 과목·학생 두 줄");
   // 8단계 모양: 명부 밖 응시자가 같은 시험지에 같은 이름으로 두 번, 학년은 학생이 쓴 글자 그대로, 이름 칸 없이도 줄
   await sql`insert into assess.attempts (assessment_id, center_id, taker_name, grade_at) values
     (${d.id}, ${C["yonsei:세종"]}, '응시자', '중학교 2학년'), (${d.id}, ${C["yonsei:세종"]}, '응시자', '중학교 2학년'), (${d.id}, ${C["yonsei:세종"]}, '', null)`;
