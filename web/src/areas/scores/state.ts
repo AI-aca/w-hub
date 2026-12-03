@@ -1,6 +1,6 @@
 // 성적 › 모의고사 화면 상태: 시험 목록·열어 둔 시험·함께 보는 중·5초마다 새 입력 확인(원본 examRev·ping, B-61·B-62).
 // 계산은 하지 않는다 — 결과는 shared/core/mock_calc(서버와 같은 파일)로 그때그때 낸다.
-import { api } from "../../shared/core/api";
+import { api, token } from "../../shared/core/api";
 import { calc, type Calc, type MockExam, type Num } from "../../shared/core/mock_calc";
 import { errMsg, every } from "../../shared/ui/ui";
 import { syncGuard } from "../../shared/ui/cell_queue";
@@ -35,6 +35,8 @@ export const M = {
 /** 늦게 온 응답 막기(받기 번호·내 저장 번호·저장 중인 수 — shared/ui/cell_queue.ts syncGuard, 내신 입력표와 같은 장치) */
 let G = syncGuard();
 export const busy = (): boolean => G.inflight > 0;
+// 로그인이 바뀌면 5초 확인 표시를 지운다(멈춘 확인은 shared/ui/ui.ts stopLoops) — 다시 로그인해 화면에 들어오면 ensureWatch 가 다시 켠다(5-B 검수 L-1)
+token.onChange(() => { M.stop?.(); M.stop = null; M.watchId = 0; });
 export function reset(ws: string): void {
   M.stop?.();
   Object.assign(M, { ws, list: null, err: "", year: 0, id: 0, sheet: null, sheetErr: "", loadingId: 0, viewers: [], fresh: "", showPast: false, center: "", stop: null, watchId: 0 });

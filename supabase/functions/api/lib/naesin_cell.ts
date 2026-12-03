@@ -18,7 +18,7 @@ export async function applyCell(tx: Tx, ws: string, e: NExam, access: AreaAccess
   const set: Record<string, unknown> = {};
   const logs: [Field, unknown, unknown][] = [];
   if (f === "school_id") {
-    const sc = await schoolOf(tx, e.center_id, value);
+    const sc = await schoolOf(tx, e.center_id, value, true);
     if (sc.id === r.school_id) return { row: r, changed: false };
     const g = sc.level + r.grade_at.slice(1);
     await noDup(tx, e, r, { school_id: sc.id, grade_at: g });
@@ -26,7 +26,7 @@ export async function applyCell(tx: Tx, ws: string, e: NExam, access: AreaAccess
     logs.push(["school_id", curVal(r, f), { id: sc.id, name: sc.name }]);
     if (g !== r.grade_at) logs.push(["grade_at", r.grade_at, g]);
   } else if (f === "grade_at") {
-    const sc = await schoolOf(tx, e.center_id, r.school_id);
+    const sc = await schoolOf(tx, e.center_id, r.school_id, true);
     const g = gradeOf(value, sc);
     if (g === r.grade_at) return { row: r, changed: false };
     await noDup(tx, e, r, { grade_at: g });

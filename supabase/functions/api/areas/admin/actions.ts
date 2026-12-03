@@ -152,7 +152,8 @@ export default [
       if (!name) fail("학교 이름을 입력하세요.");
       if (!["초", "중", "고"].includes(level)) fail("학교급은 초·중·고 중 하나입니다.");
       const centerId = b.center_id == null || b.center_id === "" ? null : int(b.center_id);
-      const [old] = b.id != null ? await tx`select center_id::int as center_id, level from org.schools where id = ${int(b.id)} and workspace_id = ${ws}` : [];
+      // 학교 줄을 먼저 잠근다(for update): 내신 줄 넣기·학교 바꾸기(학교 줄 for share)와 겹치면 차례로 처리돼, 아래 '내신 줄 수' 검사가 그사이 들어온 줄을 놓치지 않는다(검수 L-2)
+      const [old] = b.id != null ? await tx`select center_id::int as center_id, level from org.schools where id = ${int(b.id)} and workspace_id = ${ws} for update` : [];
       await usableCenter(tx, ws, centerId, old?.center_id ?? null);
       // 내신 줄이 있는 학교는 센터·학교급을 바꾸지 못한다(내신 줄의 센터·학년과 어긋남, 작업 카드 5-B). 0014 전 DB 에서는 내신 줄이 없으므로 묻지 않는다.
       if (old && (old.center_id !== centerId || old.level !== level) && (await naesinReady(tx))) {

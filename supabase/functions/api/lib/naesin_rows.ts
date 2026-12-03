@@ -106,11 +106,16 @@ export function cleanValue(f: Field, v: unknown): string | number | null {
 }
 
 export interface School { id: number; name: string; level: string }
-/** 학교: 시험 센터의 학교(중·고) */
-export async function schoolOf(tx: Tx, centerId: number, v: unknown): Promise<School> {
+/** 학교: 시험 센터의 학교(중·고).
+ *  lock = 줄을 넣거나 학교·학년을 바꿀 때: 학교 줄을 공유 잠금(for share)으로 읽는다(검수 L-2). 관리 › 학교 저장(schoolSave)은 학교 줄을 for update 로 잠근 뒤
+ *  내신 줄 수를 세므로, 둘이 겹치면 한쪽이 끝날 때까지 기다린다 — 학교 센터가 바뀐 뒤면 이 검사가 '이 센터의 학교가 아님'으로 거절하고,
+ *  줄이 먼저 들어가면 학교 저장이 그 줄을 세어 거절한다. 잠금 순서: 시험 → 응시 줄 → 학교(학교 저장은 학교만 잡으므로 엇갈리지 않음). */
+export async function schoolOf(tx: Tx, centerId: number, v: unknown, lock = false): Promise<School> {
   const n = Number(v);
   if (typeof v === "boolean" || Array.isArray(v) || !Number.isSafeInteger(n)) fail("학교를 고르세요.");
-  const [s] = await tx`select id::int as id, name, level from org.schools where id = ${n} and center_id = ${centerId} and level in ('중', '고')`;
+  const [s] = lock
+    ? await tx`select id::int as id, name, level from org.schools where id = ${n} and center_id = ${centerId} and level in ('중', '고') for share`
+    : await tx`select id::int as id, name, level from org.schools where id = ${n} and center_id = ${centerId} and level in ('중', '고')`;
   if (!s) fail("이 센터의 학교가 아닙니다. 학교 목록에서 고르세요.");
   return s as unknown as School;
 }

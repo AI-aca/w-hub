@@ -40,7 +40,7 @@ async function load(app: App, year: number, keep = false): Promise<void> {
   watch(app, year);
 }
 /** 10초마다 시험 목록만 받아 이 학년도 시험이 바뀌었는지 본다. 바뀌면 안내만(새로 고침은 사람이 누름) */
-function watch(app: App, year: number): void {
+function watch(app: App, year: number): void { // 로그아웃 때 멈춤은 shared/ui/ui.ts stopLoops(다음 받기 때 다시 켬)
   T.stop?.();
   T.stop = every(10000, async () => {
     if (T.year !== year || !/\/scores\/[^/]*\/trend/.test(location.hash)) { T.stop = null; return false; }

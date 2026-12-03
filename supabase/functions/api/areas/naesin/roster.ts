@@ -57,6 +57,8 @@ export default [
       const no = b.name_no == null || b.name_no === "" ? no0 : Number(b.name_no);
       if (!name) fail("이름을 입력하세요.");
       if (!Number.isInteger(no) || no < 0 || no > 99) fail("동명이인 번호는 0~99 입니다.");
+      // 같은 센터·같은 이름을 두 분이 동시에 만들면 차례로(검수 L-3): 뒤 요청은 앞 요청이 만든 학생을 보고 409 로 안내한다
+      await tx`select pg_advisory_xact_lock(hashtext(${`student-name|${ws}|${e.center_id}|${name}`}))`;
       const same = await tx`select name_no from people.students where workspace_id = ${ws} and status = 'active' and center_id = ${e.center_id} and name = ${name}`;
       const used = new Set(same.map((x) => Number(x.name_no)));
       if (used.has(no)) {
@@ -65,8 +67,14 @@ export default [
         fail(`이 센터에 ${name}${no || ""} 학생이 이미 명부에 있습니다. 같은 학생이면 목록에서 고르고, 다른 학생이면 번호 ${nx}로 만드세요.`, 409, "same_name");
       }
       const entry = sc.level === "중" ? e.school_year - Number(g.slice(1)) + 1 : null;
-      const [s] = await tx`insert into people.students (workspace_id, name, name_no, center_id, school_name, entry_year, created_by, updated_by)
-                           values (${ws}, ${name}, ${no}, ${e.center_id}, ${sc.name}, ${entry}, ${me.email}, ${me.email}) returning id::text as id`;
+      let s: { id: string };
+      try {
+        [s] = await tx`insert into people.students (workspace_id, name, name_no, center_id, school_name, entry_year, created_by, updated_by)
+                       values (${ws}, ${name}, ${no}, ${e.center_id}, ${sc.name}, ${entry}, ${me.email}, ${me.email}) returning id::text as id` as unknown as { id: string }[];
+      } catch (err) { // 다른 길(학생 탭 등)로 같은 이름·번호·센터·학교 학생이 그사이 생김 → 500 대신 안내
+        if ((err as { code?: string }).code === "23505") fail(`${name}${no || ""} 학생이 그사이 명부에 생겼습니다. 목록에서 고르거나 다른 번호로 만드세요.`, 409, "same_name");
+        throw err;
+      }
       await log(tx, me.email, "학생 등록", { id: s.id, name, from: "내신 성적 입력" }, ws, "students");
       return { ok: true, student: { id: s.id, name, name_no: no } };
     },

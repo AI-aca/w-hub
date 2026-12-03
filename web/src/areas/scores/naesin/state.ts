@@ -2,7 +2,7 @@
 // 5-B: 다른 분 입력 반영(5초마다 변경 번호 → 바뀐 줄만, 원본 C-12) · 함께 보는 중(15초) · 늦은 응답 막기(shared/ui/cell_queue syncGuard, 모의고사와 같은 장치).
 // 계산은 하지 않는다 — 요약·점수 범위는 shared/core/naesin_calc(서버와 같은 파일)로 그때그때 낸다.
 // 이 폴더는 영역 격리 규칙 때문에 scores 의 다른 파일을 가져오지 않는다(shared·shell 만).
-import { api } from "../../../shared/core/api";
+import { api, token } from "../../../shared/core/api";
 import { errMsg, every } from "../../../shared/ui/ui";
 import { syncGuard } from "../../../shared/ui/cell_queue";
 import type { App } from "../../../shell/app";
@@ -27,6 +27,8 @@ export const N = {
   rev: 0, since: "", viewers: [] as string[], fresh: "", stop: null as null | (() => void), watchKey: "",
 };
 let G = syncGuard();
+// 로그인이 바뀌면 5초 확인을 멈추고 표시를 지운다 — 다시 로그인해 화면에 들어오면 ensureWatch 가 다시 켠다(5-B 검수 L-1)
+token.onChange(() => { N.stop?.(); N.stop = null; N.watchKey = ""; N.viewers = []; });
 export const busy = (): boolean => G.inflight > 0;
 /** 고른 센터·과목을 이 브라우저에 기억(원본 savePick 과 같음 — 다시 열거나 새로 고쳐도 그대로). 저장이 안 되는 브라우저면 기억하지 않음 */
 const PICK = (ws: string) => `whub.naesin.pick.${ws}`;

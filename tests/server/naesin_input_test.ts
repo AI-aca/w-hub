@@ -1,7 +1,7 @@
 // 5-B 서버 시험: 성적 › 내신 › 성적 입력 — 줄 추가(명부 학생·학교·학년, 같은 학생이면 그 줄 돌려줌), 칸 저장(from 충돌·같은 값 다시 보내기·검사),
 // 같은 칸 동시 저장은 한쪽만(줄 잠금), 다른 칸은 서로 안 지움, 붙여넣기(전부 아니면 없음·5,000칸·남이 바꾼 칸), 삭제·되살리기, 변경 기록·되돌리기(최근부터만),
 // 변경 번호·바뀐 줄·함께 보는 중, 명부 찾기·새 학생(명부 입력 권한), 권한(열람·입력·센터 범위·다른 작업공간), 학생 탭 '내신' 구분에서 삭제 줄 빼기,
-// 학교 센터·학교급 바꾸기 막기, 잠금 순서(쓰기 여럿 동시에 500 없음).
+// 학교 센터·학교급 바꾸기 막기, 잠금 순서(쓰기 여럿 동시에 500 없음), 검수 L-2(학교 저장과 줄 넣기 경쟁)·L-3(같은 이름 새 학생 동시).
 // 로컬 Postgres(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
 import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
@@ -269,6 +269,51 @@ Deno.test({ name: "학생 탭 '내신' 구분은 삭제 줄을 뺌, 내신 줄 �
   eq((await rowsNow()).some((x) => x.school_name === "송도중학교"), true, "이름은 바뀌고 줄은 학교 번호로 이어짐(F-06)");
   const [nc] = await sql`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${C["weiz:송도"]}, '빈학교', '중') returning id::int as id`;
   ok200(await W(T.owner, "schoolSave", { id: nc.id, name: "빈학교", level: "중", center_id: C["weiz:청라"], sort: 0, active: true }));
+}});
+
+Deno.test({ name: "검수 L-2: 학교 저장과 줄 넣기가 겹쳐도 센터가 다른 줄이 남지 않음(학교 줄 잠금 순서)", ...opts, fn: async () => {
+  const mk = async (n: string) => (await sql`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${C["weiz:송도"]}, ${n}, '중') returning id::int as id`)[0].id as number;
+  const mismatch = async () => (await sql`select count(*)::int as n from assess.attempts a join org.schools s on s.id = a.school_id where a.kind = 'naesin' and s.center_id is distinct from a.center_id`)[0].n;
+  // ① 학교 저장이 학교 줄을 잡고 센터를 바꾸는 중에 줄 넣기 → 기다렸다가 '이 센터의 학교가 아님'으로 거절(잠금이 없으면 먼저 들어가 센터가 다른 줄이 남음)
+  const sc = await mk("경쟁중");
+  let pending: Promise<{ status: number; json: J }> | null = null;
+  await sql.begin(async (t) => {
+    await t`select 1 from org.schools where id = ${sc} for update`;
+    pending = add(T.ed, { school_id: sc, grade_at: "중1", student_id: S.나 });
+    const raced = await Promise.race([pending.then(() => "done"), new Promise((ok) => setTimeout(() => ok("waiting"), 800))]);
+    eq(raced, "waiting", "줄 넣기가 학교 줄 잠금을 기다림");
+    await t`update org.schools set center_id = ${C["weiz:청라"]} where id = ${sc}`;
+  });
+  const r = await pending!;
+  eq(r.status, 400, JSON.stringify(r.json));
+  eq(await mismatch(), 0);
+  // ② 동시에 10번(학교 센터 바꾸기 + 그 학교로 줄 넣기): 서버 오류 0, 센터가 다른 줄 0
+  for (let i = 0; i < 10; i++) {
+    const s2 = await mk(`경쟁${i}중`);
+    const [a, b] = await Promise.all([
+      W(T.owner, "schoolSave", { id: s2, name: `경쟁${i}중`, level: "중", center_id: C["weiz:청라"], sort: 0, active: true }),
+      add(T.ed, { school_id: s2, grade_at: "중1", student_id: S.나 }),
+    ]);
+    ok([200, 409].includes(a.status) && [200, 400].includes(b.status), `${i}: ${a.status} ${b.status}`);
+    ok(!(a.status === 200 && b.status === 200), `${i}: 둘 다 성공하면 안 됨`);
+  }
+  eq(await mismatch(), 0, "센터가 다른 내신 줄 0");
+}});
+
+Deno.test({ name: "검수 L-3: 같은 이름 새 학생을 동시에 만들면 하나만 성공·나머지 409(500 없음)", ...opts, fn: async () => {
+  const nb = { id: E, name: "동시학생", school_id: SC.송도중, grade_at: "중2" };
+  const res = await Promise.all(Array.from({ length: 10 }, () => W(T.edst, "naesinStudentAdd", nb)));
+  eq(res.map((r) => r.status).sort(), [200, ...Array(9).fill(409)], JSON.stringify(res.map((r) => [r.status, r.json.code])));
+  ok(res.filter((r) => r.status === 409).every((r) => r.json.code === "same_name"));
+  // 다른 길(학생 탭)로 같은 학생이 그사이 생겨 명부 유일 색인에 걸려도 500 대신 409
+  let pending: Promise<{ status: number; json: J }> | null = null;
+  await sql.begin(async (t) => {
+    await t`insert into people.students (workspace_id, name, name_no, center_id, school_name) values ('weiz', '그사이', 0, ${C["weiz:송도"]}, (select name from org.schools where id = ${SC.송도중}))`;
+    pending = W(T.edst, "naesinStudentAdd", { ...nb, name: "그사이" });
+    await new Promise((ok) => setTimeout(ok, 500)); // 같은 줄을 넣으려다 유일 색인에서 기다림
+  });
+  const r = await pending!;
+  eq([r.status, r.json.code], [409, "same_name"], JSON.stringify(r.json));
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

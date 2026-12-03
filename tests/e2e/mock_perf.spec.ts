@@ -1,5 +1,5 @@
 // 4-B 속도 재기(평소 시험에서는 건너뜀 — MOCK_PERF=1 일 때만): 응시 150명 × 수학 200·과학 200문항(점수 60,000칸) 입력표.
-//   잰 것: 입력표 처음 그리기(수학만 30,000칸) · '전체'(60,000칸) 바꾸기 · 칸 하나 저장 뒤 다시 그리기 · 종합성적 탭 · 붙여넣기 5,000칸(서버) · 화면 메모리.
+//   잰 것: 입력표 처음 그리기(수학만 30,000칸) · 다른 메뉴 0.3초 다녀오기(5-B 검수 M-1) · '전체'(60,000칸) 바꾸기 · 칸 하나 저장 뒤 다시 그리기 · 종합성적 탭 · 붙여넣기 5,000칸(서버) · 화면 메모리.
 //   결과는 console 과 test-results/mock_perf.json 에 남긴다. 숫자는 이 PC·로컬 서버 기준(실서버 왕복은 더 걸림).
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -46,6 +46,18 @@ test("150명 × 200문항(수학·과학) 입력표 속도", async ({ page, requ
   out.open_math_ms = Date.now() - t0;
   console.log("[속도] 처음", out.open_math_ms);
   out.inputs_math = await page.locator("table.mk input").count();
+  // 다른 메뉴에 0.3초 갔다 오기(5-B 검수 M-1 과 같은 길 — 모의고사에도 같은 멈춤이 있는지)
+  await page.goto("/#/weiz/home");
+  await expect(page.locator("table.mk")).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { const w = window as unknown as { __lt: number[] }; w.__lt = []; new PerformanceObserver((l) => l.getEntries().forEach((e) => w.__lt.push(Math.round(e.duration)))).observe({ type: "longtask", buffered: false }); });
+  t0 = Date.now();
+  await page.goto(`/#/weiz/scores/${ex}/input`);
+  await expect(page.getByLabel(`속도${String(N).padStart(3, "0")} 수학 ${Q}번`)).toBeVisible({ timeout: 120_000 });
+  await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+  out.back_quick_ms = Date.now() - t0;
+  out.back_quick_long_ms = Math.max(0, ...(await page.evaluate(() => (window as unknown as { __lt: number[] }).__lt)));
+  console.log("[속도] 돌아오기", out.back_quick_ms, out.back_quick_long_ms);
   // 칸 하나 저장(수학만 보기, 30,000칸): 기본 보기
   {
     const cell = page.getByLabel("속도005 수학 2번");

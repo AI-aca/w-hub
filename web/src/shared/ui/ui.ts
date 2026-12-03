@@ -21,17 +21,22 @@ export function timeoutSignal(ms: number): { signal: AbortSignal; clear: () => v
 }
 
 /** 주기 작업(공용 장치, 타이머는 이 파일에만): ms 마다 fn 을 부른다. fn 이 false 를 돌려주거나 stop() 하면 멈춘다. 앞 호출이 끝나기 전에는 다음을 부르지 않는다. */
+const LOOPS = new Set<() => void>();
 export function every(ms: number, fn: () => Promise<boolean | void> | boolean | void): () => void {
   let on = true, t: ReturnType<typeof setTimeout> | undefined;
+  const stop = () => { on = false; if (t) clearTimeout(t); LOOPS.delete(stop); };
   const tick = async () => {
     if (!on) return;
     let go: boolean | void = true;
     try { go = await fn(); } catch { /* 다음 차례에 다시 */ }
-    if (on && go !== false) t = setTimeout(tick, ms); else on = false;
+    if (on && go !== false) t = setTimeout(tick, ms); else stop();
   };
+  LOOPS.add(stop);
   t = setTimeout(tick, ms);
-  return () => { on = false; if (t) clearTimeout(t); };
+  return stop;
 }
+/** 돌고 있는 주기 작업을 모두 멈춘다 — 로그아웃·로그인 만료 때(5-B 검수 L-1: 로그인 화면 뒤에서 5초 확인이 401 을 계속 부르지 않게). 화면은 다시 들어올 때 스스로 다시 켠다 */
+export function stopLoops(): void { for (const s of [...LOOPS]) s(); }
 
 export function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);

@@ -25,7 +25,7 @@ export default [
     name: "naesinRowAdd", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, me, access }) => {
       const e = await naesinExamOf(tx, ws, access!, b.id, true);
-      const sc = await schoolOf(tx, e.center_id, b.school_id);
+      const sc = await schoolOf(tx, e.center_id, b.school_id, true);
       const g = gradeOf(b.grade_at, sc);
       const s = await studentOf(tx, ws, access!.center_ids, b.student_id);
       const v = {
