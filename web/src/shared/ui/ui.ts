@@ -1,7 +1,22 @@
 // 공용 화면 조각: 알림, 대화상자, 날짜
 import { html, render, type TemplateResult } from "lit-html";
 
+/** 로그아웃·만료로 화면을 다시 불러올 때 그 직전 알림(만료·버린 칸)을 다시 불러온 뒤에도 보이게 잠시 이 창(sessionStorage)에 맡긴다 */
+const HELD = "whub_held_toasts";
+let holding = false;
+export function holdToasts(): void { holding = true; }
+export function replayToasts(): void {
+  let a: [string, "" | "ok" | "bad"][] = [];
+  try { a = JSON.parse(sessionStorage.getItem(HELD) ?? "[]"); sessionStorage.removeItem(HELD); } catch { /* 저장 불가 브라우저 */ }
+  for (const [m, k] of a) toast(m, k);
+}
+/** 화면을 다시 불러온다(로그아웃·만료: 앞 사람이 보던 자료가 메모리에 남지 않게, 5-B 확인 검수 R-2). 창 닫기 경고는 건너뛴다 */
+let leaving = false;
+export const leavingPage = (): boolean => leaving;
+export function reloadPage(): void { leaving = true; location.reload(); }
+
 export function toast(msg: string, kind: "" | "ok" | "bad" = ""): void {
+  if (holding) { try { const a = JSON.parse(sessionStorage.getItem(HELD) ?? "[]") as unknown[]; a.push([msg, kind]); sessionStorage.setItem(HELD, JSON.stringify(a.slice(-5))); } catch { /* 저장 불가 브라우저 */ } }
   const box = document.getElementById("toasts");
   if (!box) return;
   const el = document.createElement("div");
@@ -37,6 +52,8 @@ export function every(ms: number, fn: () => Promise<boolean | void> | boolean | 
 }
 /** 돌고 있는 주기 작업을 모두 멈춘다 — 로그아웃·로그인 만료 때(5-B 검수 L-1: 로그인 화면 뒤에서 5초 확인이 401 을 계속 부르지 않게). 화면은 다시 들어올 때 스스로 다시 켠다 */
 export function stopLoops(): void { for (const s of [...LOOPS]) s(); }
+/** 그 손잡이의 주기 작업이 아직 도는지(stopLoops 로 멈췄으면 false) — 손잡이만 들고 '켜져 있다'고 믿지 않게(5-B 확인 검수 L-1′) */
+export const loopAlive = (stop: (() => void) | null | undefined): boolean => !!stop && LOOPS.has(stop);
 
 export function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);

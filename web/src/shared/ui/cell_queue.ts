@@ -4,7 +4,7 @@
 //   연결 끊김은 연결될 때까지 5초마다, 서버 오류(5xx)는 3번까지만 다시 보내고 멈춰 알린다. 보관 중이거나 보내는 중이면 창 닫기 경고.
 import { ApiError, token } from "../core/api";
 import { currentWs } from "../core/ws";
-import { errMsg, every, toast } from "./ui";
+import { errMsg, every, leavingPage, loopAlive, toast } from "./ui";
 
 export interface Held { key: string; label: string; raw: string; tok: string; ws: string; exam: number; fails: number }
 export type Sent = "ok" | "offline" | "fail";
@@ -37,7 +37,7 @@ export function cellQueue<Q extends Held>(o: {
 }): CellQueue<Q> {
   const m = new Map<string, Q>();
   let stop: null | (() => void) = null;
-  addEventListener("beforeunload", (e) => { if (m.size || o.busy?.()) { e.preventDefault(); e.returnValue = ""; } });
+  addEventListener("beforeunload", (e) => { if (!leavingPage() && (m.size || o.busy?.())) { e.preventDefault(); e.returnValue = ""; } });
   const clear = (why: string) => {
     stop?.(); stop = null;
     if (!m.size) return;
@@ -70,7 +70,7 @@ export function cellQueue<Q extends Held>(o: {
     stamp: () => ({ tok: token.get(), ws: currentWs() }),
     send, retryNow, clear,
     arm(after) {
-      if (stop) return;
+      if (loopAlive(stop)) return; // stopLoops 로 멈춘 손잡이면 다시 켬
       stop = every(5000, async () => { await retryNow(); after(); if (m.size) return true; stop = null; return false; });
     },
   };

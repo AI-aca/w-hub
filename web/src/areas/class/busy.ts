@@ -1,6 +1,8 @@
 // 저장 중에 창을 닫으려 하면 경고(옛 학원 평가 사이트에 있던 '저장 중 창 닫기 경고'). 서버로 저장하는 호출을 track 으로 감싼다.
+// 로그아웃·만료로 다시 불러올 때는 경고하지 않는다(shared/ui/ui.ts reloadPage).
+import { leavingPage } from "../../shared/ui/ui";
 let n = 0, on = false;
-const guard = (e: BeforeUnloadEvent) => { if (n > 0) { e.preventDefault(); e.returnValue = ""; } };
+const guard = (e: BeforeUnloadEvent) => { if (n > 0 && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } };
 
 export async function track<T>(p: Promise<T>): Promise<T> {
   if (!on) { addEventListener("beforeunload", guard); on = true; }

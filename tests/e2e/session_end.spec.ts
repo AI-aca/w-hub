@@ -1,6 +1,7 @@
 // 5-B 검수 L-1: 로그아웃·로그인 만료 뒤에는 5초 확인·다시 보내기 같은 주기 작업이 멈추고(401 이 거듭 나지 않음),
 // 로그인 화면은 한 번만 그려지며(구글 단추 하나), 만료 알림도 한 번만 뜬다. 다시 로그인해 화면에 들어오면 5초 확인이 다시 돈다.
 // 모의고사 입력(지금 운영 화면)과 내신 입력 둘 다 본다(같은 공통 코드: shared/ui/ui.ts stopLoops, main.ts gate).
+// 확인 검수(5B2): 로그아웃·만료 때 화면을 다시 불러와 앞 사람 자료가 메모리에 남지 않음(R-2), 추이 화면 10초 확인도 다시 로그인 뒤 다시 돎(L-1′).
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
@@ -60,9 +61,12 @@ test("로그아웃: 모의고사 입력 화면의 5초 확인이 멈추고 로�
   await page.goto(`/#/weiz/scores/${S.mock}/input`);
   await expect(page.locator(".main")).toContainText("세션 시험");
   await expect.poll(() => rec.list.filter(([a]) => a === "mockRev").length, { timeout: 12_000 }).toBeGreaterThan(0); // 5초 확인이 도는 중
+  await page.evaluate(() => { (window as unknown as { __before: number }).__before = 1; }); // 앞 사람 화면의 메모리 표시
   await page.getByRole("button", { name: "내 계정" }).click();
   await page.getByRole("button", { name: "로그아웃" }).click();
   await expect(buttons(page)).toHaveCount(1);
+  // 확인 검수 R-2: 로그아웃하면 화면을 다시 불러와 앞 사람이 보던 자료(모의고사 시험 등)가 메모리에 남지 않음
+  expect(await page.evaluate(() => (window as unknown as { __before?: number }).__before)).toBeUndefined();
   const n0 = rec.list.length;
   await page.waitForTimeout(12_000); // 5초 확인 두 번 넘게
   const after = rec.list.slice(n0);
@@ -95,4 +99,24 @@ test("로그인 만료: 내신 입력 화면에서 세션이 끊기면 만료 �
   expect(after.filter(([, s]) => s === 401), JSON.stringify(after)).toEqual([]);
   await expect(buttons(page)).toHaveCount(1);
   await expect(page.locator("#toasts .toast", { hasText: "로그인이 만료" })).toHaveCount(0); // 알림(5초)이 사라진 뒤 다시 뜨지 않음
+});
+
+test("확인 검수 L-1′: 모의고사 추이 화면에서 로그아웃 → 같은 화면에서 다시 로그인하면 10초 확인이 다시 돎", async ({ page }) => {
+  test.setTimeout(90_000);
+  await prepare(page);
+  const rec = record(page);
+  await page.goto("/");
+  await loginAs(page, "se-ed@test.kr", "세션선생");
+  await page.goto(`/#/weiz/scores/${S.mock}/trend`);
+  await expect(page.locator(".main")).toContainText("세션 시험");
+  await page.getByRole("button", { name: "내 계정" }).click();
+  await page.getByRole("button", { name: "로그아웃" }).click();
+  await expect(buttons(page)).toHaveCount(1);
+  await loginAs(page, "se-ed@test.kr", "세션선생");
+  await expect(page).toHaveURL(/\/trend$/); // 같은 화면으로 돌아옴
+  const n0 = rec.list.length;
+  await page.waitForTimeout(13_000); // 처음 받기 + 10초 확인 한 번
+  const lists = rec.list.slice(n0).filter(([a]) => a === "mockList");
+  expect(lists.length, JSON.stringify(rec.list.slice(n0))).toBeGreaterThanOrEqual(2);
+  expect(lists.every(([, st]) => st === 200)).toBe(true);
 });
