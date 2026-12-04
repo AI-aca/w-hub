@@ -251,7 +251,7 @@ Deno.test({ name: "존칭·오타 분석: AI 키·모델이 없으면 disabled(�
   eq((await W(T.vw, "anaSpell", { items: [] })).status, 403);
   eq((await W(T.ed, "anaSpell", { items: "x" })).status, 400);
   eq((await W(T.ed, "anaSpell", { items: Array.from({ length: 601 }, (_, i) => ({ id: `r${i}`, text: "가" })) })).status, 400, "600칸");
-  eq((await W(T.ed, "anaSpell", { items: [{ id: "a", text: "가".repeat(60001) }] })).status, 400, "6만 자");
+  eq((await W(T.ed, "anaSpell", { items: Array.from({ length: 7 }, (_, i) => ({ id: `r${i}`, text: "가".repeat(10000) })) })).status, 400, "6만 자(칸마다 1만 자로 자른 뒤 합계, 원본과 같음)");
   // 키가 있으면: 가짜 모델 응답 → 보낸 칸·원문에 있는 것·바뀌는 것만, 키는 머리말로(주소에 없음), 1분 10번 한도
   await sql`insert into core.settings (key, value) values ('gemini_key', '"test-key"'::jsonb), ('gemini_model', '"test-model"'::jsonb)`;
   eq(ok200(await W(T.vw, "anaCodes")).ai, true);
