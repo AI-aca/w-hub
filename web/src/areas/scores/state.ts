@@ -1,8 +1,9 @@
 // 성적 › 모의고사 화면 상태: 시험 목록·열어 둔 시험·함께 보는 중·5초마다 새 입력 확인(원본 examRev·ping, B-61·B-62).
 // 계산은 하지 않는다 — 결과는 shared/core/mock_calc(서버와 같은 파일)로 그때그때 낸다.
-import { api } from "../../shared/core/api";
+import { api, token } from "../../shared/core/api";
 import { calc, type Calc, type MockExam, type Num } from "../../shared/core/mock_calc";
 import { errMsg, every } from "../../shared/ui/ui";
+import { syncGuard } from "../../shared/ui/cell_queue";
 import type { App } from "../../shell/app";
 
 export type Subj = "math" | "sci";
@@ -30,12 +31,16 @@ export const M = {
   stop: null as null | (() => void),
   /** 5초 확인이 돌고 있는 시험(0 = 멈춤). 다른 메뉴로 갔다 돌아오면 화면이 다시 켠다(ensureWatch) */
   watchId: 0,
-  /** 늦게 온 응답 막기: 받기 요청 번호, 내 저장 번호(저장 시작·끝마다 +1), 저장 중인 수, 저장이 끝나면 다시 받기 */
-  loadSeq: 0, editSeq: 0, inflight: 0, reloadAfter: false,
 };
+/** 늦게 온 응답 막기(받기 번호·내 저장 번호·저장 중인 수 — shared/ui/cell_queue.ts syncGuard, 내신 입력표와 같은 장치) */
+let G = syncGuard();
+export const busy = (): boolean => G.inflight > 0;
+// 로그인이 바뀌면 5초 확인 표시를 지운다(멈춘 확인은 shared/ui/ui.ts stopLoops) — 다시 로그인해 화면에 들어오면 ensureWatch 가 다시 켠다(5-B 검수 L-1)
+token.onChange(() => { M.stop?.(); M.stop = null; M.watchId = 0; });
 export function reset(ws: string): void {
   M.stop?.();
-  Object.assign(M, { ws, list: null, err: "", year: 0, id: 0, sheet: null, sheetErr: "", loadingId: 0, viewers: [], fresh: "", showPast: false, center: "", stop: null, watchId: 0, loadSeq: 0, editSeq: 0, inflight: 0, reloadAfter: false });
+  Object.assign(M, { ws, list: null, err: "", year: 0, id: 0, sheet: null, sheetErr: "", loadingId: 0, viewers: [], fresh: "", showPast: false, center: "", stop: null, watchId: 0 });
+  G = syncGuard();
 }
 
 export async function loadList(app: App): Promise<void> {
@@ -48,28 +53,22 @@ export async function loadList(app: App): Promise<void> {
  *  저장이 끝난 뒤 한 번 더 받는다. 더 나중에 시작한 받기가 있으면 앞 응답도 버린다. */
 export async function loadSheet(app: App, id: number, keep = false): Promise<void> {
   M.loadingId = id;
-  const seq = ++M.loadSeq, e0 = M.editSeq, busy0 = M.inflight > 0;
+  const t = G.begin();
   if (!keep) { M.sheet = null; M.sheetErr = ""; }
   try {
     const s = await api<Sheet>("mockGet", { id });
-    if (seq !== M.loadSeq || M.loadingId !== id) return;
-    if (keep && M.sheet && (busy0 || M.inflight > 0 || M.editSeq !== e0)) { // 받는 사이 내 저장이 끼었음 → 이 응답은 옛 값일 수 있음
-      if (M.inflight > 0) M.reloadAfter = true; else void loadSheet(app, id, true);
-      return;
-    }
+    const f = t.fresh(keep && !!M.sheet); // 받는 사이 내 저장이 끼었으면 이 응답은 옛 값일 수 있음 → 버리고 다시(저장 중이면 저장이 끝난 뒤)
+    if (f === "stale" || M.loadingId !== id) return;
+    if (f === "later") { void loadSheet(app, id, true); return; }
     M.sheet = s; M.id = id; M.sheetErr = "";
-  } catch (e) { if (seq === M.loadSeq && M.loadingId === id) M.sheetErr = errMsg(e); }
+  } catch (e) { if (t.fresh(false) === "use" && M.loadingId === id) M.sheetErr = errMsg(e); }
   app.redraw();
   watch(app, id);
 }
 
 /** 내 저장(칸·붙여넣기·학년)을 감싼다: 저장 번호를 올리고, 끝난 뒤 미뤄 둔 다시 받기를 한다 */
 export async function saving<T>(app: App, fn: () => Promise<T>): Promise<T> {
-  M.inflight++; M.editSeq++;
-  try { return await fn(); } finally {
-    M.inflight--; M.editSeq++;
-    if (!M.inflight && M.reloadAfter && M.id) { M.reloadAfter = false; void loadSheet(app, M.id, true); }
-  }
+  return await G.saving(fn, () => { if (M.id) void loadSheet(app, M.id, true); });
 }
 
 /** 화면에 들어올 때마다: 이 시험의 5초 확인이 멈춰 있으면(다른 메뉴에 다녀옴) 새로 받고 다시 켠다 */

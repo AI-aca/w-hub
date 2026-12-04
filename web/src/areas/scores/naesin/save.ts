@@ -1,0 +1,187 @@
+// 성적 › 내신 › 성적 입력 저장(5-B): 칸 하나씩 저장(원본 C-11) · 충돌 창 · 새 줄 추가·합치기 · 줄 삭제 · 붙여넣기.
+// 4-B 검수에서 나온 것을 처음부터 막는다: 같은 칸은 '고치기 전 값(from)'을 같이 보내 남의 값을 덮지 않음(서버가 줄을 잠가 동시 저장도 하나만),
+// 연결이 끊기면 쓴 값을 보관했다가 다시 보냄(보관은 로그인·작업공간·시험에 묶임 — shared/ui/cell_queue, 모의고사와 같은 장치),
+// 붙여넣기는 전부 아니면 없음·5,000칸, 늦게 온 응답은 버림(state.ts syncGuard·줄 ver).
+import { html, type TemplateResult } from "lit-html";
+import { api, ApiError, token } from "../../../shared/core/api";
+import { cellQueue, type Held } from "../../../shared/ui/cell_queue";
+import { drafts } from "../../../shared/ui/drafts";
+import { ask, errMsg, openDialog, toast } from "../../../shared/ui/ui";
+import type { App } from "../../../shell/app";
+import { busy, dropRow, examId, keyOf, loadList, loadSheet, myRev, N, putRow, type Row, saving } from "./state";
+
+export const D = drafts();
+export const UI = { pend: 0, saved: "", failed: false };
+const hm = () => new Date().toTimeString().slice(0, 5);
+export type Field = "school_id" | "grade_at" | "student_id" | "detail_subject" | "score" | "status" | "achievement" | "rank_grade" | "teacher_name" | "memo";
+export const FIELD_KO: Record<Field, string> = {
+  school_id: "학교", grade_at: "학년", student_id: "이름", detail_subject: "상세 과목", score: "점수", status: "상태",
+  achievement: "성취도", rank_grade: "등급", teacher_name: "담당자", memo: "비고",
+};
+export const cellKey = (aid: number | string, f: string) => `${examId()}:${aid}:${f}`;
+export const label = (r: Pick<Row, "school_name" | "grade_at" | "name" | "name_no">) => `${r.school_name} ${r.grade_at} ${r.name}${r.name_no || ""}`;
+/** 칸의 저장된 값(화면 글자) */
+export function shown(r: Row, f: Field): string {
+  if (f === "score") return r.score == null ? "" : String(r.score);
+  if (f === "status") return r.status || "정상";
+  if (f === "school_id") return String(r.school_id);
+  if (f === "student_id") return r.student_id ?? "";
+  return String(r[f] ?? "");
+}
+const before = (r: Row, f: Field): string | number | null => (f === "score" ? r.score : f === "school_id" ? r.school_id : f === "student_id" ? r.student_id : shown(r, f));
+
+// ---- 칸 저장(보관·다시 보내기) ----
+interface Q extends Held { app: App; aid: number; field: Field; before: string | number | null }
+interface CellRes { row: Row; rev: number; conflict?: boolean; deleted?: boolean }
+const RQ = cellQueue<Q>({
+  what: "내신 성적",
+  put: async (q) => {
+    const r = await saving(q.app, () => api<CellRes>("naesinCell", { ws: q.ws, id: q.exam, attempt_id: q.aid, field: q.field, value: q.raw, from: q.before }));
+    if (r.conflict) { D.drop(q.key); if (examId() === q.exam) void conflict(q, r); return; }
+    D.saved(q.key, q.raw);
+    if (examId() === q.exam) { putRow(r.row); myRev(r.rev); }
+  },
+  dropped: (q) => D.drop(q.key),
+  failed: async (q, e) => { if (e instanceof ApiError && (e.code === "dup_row" || e.code === "row_deleted") && examId() === q.exam) await loadSheet(q.app, true); },
+  busy,
+  cleared: () => { UI.failed = false; UI.saved = ""; },
+});
+export const held = () => RQ.size;
+export const clearQueue = (why: string) => RQ.clear(why);
+function status(): void {
+  if (RQ.size) { UI.failed = true; UI.saved = `⚠ 저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다`; }
+  else if (UI.failed) { UI.failed = false; UI.saved = `✓ 자동 저장됨 ${hm()}`; }
+}
+export async function retryNow(app: App): Promise<void> { await RQ.retryNow(); status(); app.redraw(); }
+
+/** 있는 줄의 칸 하나 저장. raw = 보낼 값(학교·학생은 번호). 값이 그대로면 보내지 않는다 */
+export async function saveCell(app: App, aid: number, f: Field, raw: string): Promise<void> {
+  const r = N.sheet?.rows.find((x) => x.id === aid);
+  if (!r) return;
+  const key = cellKey(aid, f), v = f === "teacher_name" ? raw.replace(/\s+/g, "") : raw.trim();
+  if (v === shown(r, f) && !RQ.has(key)) { D.drop(key); app.redraw(); return; }
+  const q: Q = { key, app, aid, field: f, label: `${label(r)} ${FIELD_KO[f]}`, raw: v, before: RQ.get(key)?.before ?? before(r, f), ...RQ.stamp(), exam: examId(), fails: 0 };
+  if (!RQ.has(key)) D.sending(key);
+  UI.pend++; app.redraw();
+  try {
+    const s = await RQ.send(q);
+    if (s === "ok") { UI.saved = `✓ 자동 저장됨 ${hm()}`; UI.failed = false; }
+    if (s === "offline") { toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 보관했다가 다시 보냅니다.", "bad"); RQ.arm(() => { status(); app.redraw(); }); }
+  } finally { UI.pend--; status(); app.redraw(); }
+}
+
+/** 확인 창(버튼 여러 개, 원본 rAsk). 겹치면 앞 창이 닫힌 뒤 차례로 */
+let chain: Promise<unknown> = Promise.resolve();
+export function choose(title: string, msg: string, btns: [string, string, boolean?][]): Promise<string> {
+  const p = chain.then(() => new Promise<string>((ok) => {
+    openDialog(title, (close) => html`<div class="db" style="white-space:pre-line">${msg}</div>
+      <div class="df">${btns.map(([v, l, pri]) => html`<button class=${pri ? "btn pri" : "btn"} @click=${() => { close(); ok(v); }}>${l}</button>`)}</div>`);
+  }));
+  chain = p.catch(() => {});
+  return p;
+}
+function theirs(r: Row, f: Field): string {
+  return f === "school_id" ? r.school_name : f === "student_id" ? `${r.name}${r.name_no || ""}` : f === "grade_at" ? r.grade_at : shown(r, f);
+}
+/** 충돌 창(원본 rConflict, B-53): 다른 분이 그 칸을 먼저 바꿈 → [내 값으로 바꾸기][그대로 두기]. 삭제된 줄은 알리고 지움 */
+async function conflict(q: Q, r: CellRes): Promise<void> {
+  if (r.deleted) { toast(`다른 분이 ${label(r.row)} 학생 줄을 삭제했습니다. [변경 기록]에서 되살릴 수 있습니다.`, "bad"); dropRow(q.aid); q.app.redraw(); return; }
+  putRow(r.row); q.app.redraw();
+  const t = theirs(r.row, q.field), mine = q.field === "school_id" || q.field === "student_id" ? "내가 고른 값" : q.raw || "빈칸";
+  const a = await choose("다른 분이 먼저 바꿨습니다", `${r.row.by_name || r.row.updated_by || "다른 분"}이(가) ${label(r.row)} 학생의 ${FIELD_KO[q.field]}을(를) "${t || "빈칸"}"(으)로 바꿨습니다.\n내가 입력한 값: "${mine}"`,
+    [["mine", `내 값(${mine})으로 바꾸기`, true], ["theirs", `${t || "빈칸"} 그대로 두기`]]);
+  if (a === "mine") await saveCell(q.app, q.aid, q.field, q.raw);
+}
+
+// ---- 새 줄(원본 rAddRows·resultAdd): 학교·학년·이름(명부 학생)이 다 있어야 서버에 만든다 ----
+export interface NewRow {
+  lk: number; school_id: number; grade: number; student: { id: string; label: string } | null;
+  f: { score: string; status: string; detail_subject: string; achievement: string; rank_grade: string; teacher_name: string; memo: string };
+  busy?: boolean; err?: string;
+}
+export const NEW = { key: "", rows: [] as NewRow[] };
+let lk = 0;
+token.onChange(() => { NEW.rows = []; }); // 앞 사람이 쓰다 둔 새 줄을 뒷사람 이름으로 만들지 않게
+export function newRows(): NewRow[] { if (NEW.key !== keyOf()) { NEW.key = keyOf(); NEW.rows = []; } return NEW.rows; }
+/** +1·+5·+10줄: 학교·학년·담당자는 앞 줄 값(원본 B-46) */
+export function addRows(n: number, last: { school_id: number; grade: number; teacher: string }): void {
+  for (let i = 0; i < n; i++) newRows().push({ lk: ++lk, school_id: last.school_id, grade: last.grade, student: null,
+    f: { score: "", status: "정상", detail_subject: "", achievement: "", rank_grade: "", teacher_name: last.teacher, memo: "" } });
+}
+const levelOf = (sid: number) => N.boot?.schools.find((s) => s.id === sid)?.level ?? "";
+
+/** 새 줄 저장 시도: 다 채워졌으면 시험을 만들고(처음이면) 줄을 넣는다. 같은 학생 줄이 있으면 합치기 창(B-54) */
+export async function commitNew(app: App, nr: NewRow): Promise<void> {
+  if (!nr.school_id || !nr.grade || !nr.student || nr.busy) return;
+  nr.busy = true; nr.err = ""; app.redraw();
+  try {
+    await saving(app, async () => {
+      let id = examId();
+      if (!id) {
+        id = (await api<{ id: number }>("naesinExamEnsure", { center_id: N.center, school_year: N.year, semester: N.sem, period: N.period, subject: N.subject })).id;
+        if (N.sheet && !N.sheet.exam) N.sheet.exam = { id, title: "", rev: 0 };
+        void loadList(app);
+      }
+      const r = await api<{ row: Row; rev: number; exists?: boolean }>("naesinRowAdd", {
+        id, school_id: nr.school_id, grade_at: levelOf(nr.school_id) + nr.grade, student_id: nr.student!.id, ...nr.f,
+      });
+      NEW.rows = NEW.rows.filter((x) => x !== nr);
+      putRow(r.row);
+      if (r.exists) { void merge(app, nr, r.row); return; }
+      myRev(r.rev); UI.saved = `✓ 자동 저장됨 ${hm()}`;
+    });
+  } catch (e) { nr.err = errMsg(e); toast(errMsg(e), "bad"); } finally { nr.busy = false; app.redraw(); }
+  if (examId() && !N.stop) void loadSheet(app, true); // 처음 만든 시험이면 다시 받아 5초 확인을 켬
+}
+async function merge(app: App, nr: NewRow, ex: Row): Promise<void> {
+  app.redraw();
+  const a = await choose("이미 입력된 학생입니다", `${label(ex)} 학생은 ${ex.by_name || ex.updated_by || "다른 분"}이(가) 이미 입력했습니다${ex.score != null ? ` (점수 ${ex.score})` : ""}.\n같은 학생이면 [이 줄로 합치기], 아니면 [이름 다시 고르기]를 누르세요.`,
+    [["merge", "이 줄로 합치기", true], ["rename", "이름 다시 고르기"]]);
+  if (a === "rename") { NEW.rows.push({ ...nr, student: null }); app.redraw(); return; }
+  if (nr.f.score !== "" && nr.f.score !== shown(ex, "score")) await saveCell(app, ex.id, "score", nr.f.score); // 합칠 때 내가 적은 점수가 다르면 점수만 다시 저장(원본)
+}
+
+/** 줄 삭제(B-48): 저장된 줄은 확인 → 삭제 표시(변경 기록에서 되살림), 새 줄은 바로 지움 */
+export async function removeRow(app: App, r: Row): Promise<void> {
+  if (!(await ask("줄 삭제", `${label(r)} 학생 줄을 삭제할까요? 삭제한 줄은 [변경 기록] 탭에서 되살릴 수 있습니다.`, "삭제"))) return;
+  try {
+    const x = await saving(app, () => api<{ rev: number }>("naesinRowDelete", { id: examId(), attempt_id: r.id }));
+    dropRow(r.id); myRev(x.rev); toast("삭제했습니다. [변경 기록]에서 되살릴 수 있습니다.", "ok");
+  } catch (e) { toast(errMsg(e), "bad"); }
+  app.redraw();
+}
+
+/** 붙여넣기(엑셀 여러 칸): 있는 줄의 값 칸만, 지금 칸부터 오른쪽·아래로. 하나라도 틀리거나 그사이 남이 바꾼 칸이 있으면 서버가 아무것도 넣지 않는다 */
+export const MAX_PASTE = 5000;
+export async function paste(app: App, e: ClipboardEvent, rows: Row[], r0: number, cols: Field[], c0: number): Promise<void> {
+  const text = e.clipboardData?.getData("text") ?? "";
+  if (!/[\t\n]/.test(text.trim())) return; // 한 칸짜리는 평소 입력처럼
+  e.preventDefault();
+  const lines = text.replace(/\r/g, "").replace(/\n$/, "").split("\n").map((l) => l.split("\t"));
+  const cells: { attempt_id: number; field: Field; value: string; from: string | number | null }[] = [];
+  let skipped = 0;
+  lines.forEach((vals, i) => vals.forEach((v, j) => {
+    const r = rows[r0 + i], f = cols[c0 + j];
+    if (!r || !f) { skipped++; return; }
+    cells.push({ attempt_id: r.id, field: f, value: v.trim(), from: before(r, f) });
+  }));
+  if (!cells.length) return;
+  if (cells.length > MAX_PASTE) { toast(`한 번에 붙여넣을 수 있는 칸은 ${MAX_PASTE}칸까지입니다(이번 ${cells.length}칸). 아무것도 넣지 않았습니다. 나눠서 붙여넣어 주세요.`, "bad"); return; }
+  UI.pend++; app.redraw();
+  try {
+    const r = await saving(app, () => api<{ rows: Row[]; rev: number; changed: number }>("naesinPaste", { id: examId(), cells }));
+    if (N.sheet) N.sheet.rows = r.rows;
+    myRev(r.rev);
+    UI.saved = `✓ ${cells.length}칸 붙여넣음(바뀐 칸 ${r.changed}) ${hm()}`;
+    if (skipped) toast(`표 밖으로 넘친 ${skipped}칸(새 줄·읽기 칸 포함)은 넣지 않았습니다.`);
+  } catch (err) {
+    toast(errMsg(err), "bad");
+    if (err instanceof ApiError && err.code === "cell_conflict") await loadSheet(app, true);
+  } finally { UI.pend--; app.redraw(); }
+}
+
+/** 저장 상태 띠(원본 rDrawBar): 저장 상태 · 입력자 = 로그인 계정(입력자 이름 창 없음, D-02) · 함께 보는 중 */
+export function bar(app: App, retry: TemplateResult | string): TemplateResult {
+  return html`<span class="note mk-st ${UI.failed ? "bad" : ""}" aria-live="polite" data-testid="naesin-save">${UI.pend ? "저장 중…" : UI.saved || "칸을 벗어나면 바로 저장됩니다"}${N.fresh ? ` · ${N.fresh}` : ""}</span>
+    ${retry}<span class="note">입력자 <b>${app.me.user.name || app.me.user.email}</b></span>`;
+}

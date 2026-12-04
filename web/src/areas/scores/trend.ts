@@ -5,7 +5,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { calc, f1, type Num } from "../../shared/core/mock_calc";
-import { errMsg, every, toast } from "../../shared/ui/ui";
+import { errMsg, every, loopAlive, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { type ExamRow, M, type Sheet, toCalc } from "./state";
 import { avgPick, groupAvg, lineColor, lineSvg, type TExam, TG, trendChart, trendRows, trendTable } from "./trend_view";
@@ -40,7 +40,7 @@ async function load(app: App, year: number, keep = false): Promise<void> {
   watch(app, year);
 }
 /** 10초마다 시험 목록만 받아 이 학년도 시험이 바뀌었는지 본다. 바뀌면 안내만(새로 고침은 사람이 누름) */
-function watch(app: App, year: number): void {
+function watch(app: App, year: number): void { // 로그아웃 때 멈춤은 shared/ui/ui.ts stopLoops — 멈춘 손잡이는 loopAlive 가 false 라 화면에 들어오면 다시 켬(확인 검수 L-1′)
   T.stop?.();
   T.stop = every(10000, async () => {
     if (T.year !== year || !/\/scores\/[^/]*\/trend/.test(location.hash)) { T.stop = null; return false; }
@@ -116,7 +116,7 @@ function groupView(app: App, data: TExam[]): TemplateResult {
 export function trendMain(app: App): TemplateResult {
   const year = M.year;
   if (T.year !== year) void load(app, year);
-  else if (!T.loading && !T.stop) void load(app, year, true); // 다른 메뉴·탭에 다녀오면 멈춘 확인을 다시 켜고 새로 받음
+  else if (!T.loading && !loopAlive(T.stop)) void load(app, year, true); // 다른 메뉴·탭에 다녀오면 멈춘 확인을 다시 켜고 새로 받음
   const tabs = [["stu", "학생"], ["class", "반"], ["center", "센터"]] as const;
   const body = T.err ? html`<div class="card"><div class="empty">${T.err}</div></div>`
     : !T.data ? html`<div class="loading">${year}학년도 시험 자료를 불러오는 중…</div>`

@@ -6,7 +6,7 @@ import { googleSignOut } from "./shared/core/google";
 import { href, parseRoute } from "./shared/core/route";
 import { setCurrentWs } from "./shared/core/ws";
 import type { MeResp } from "./shared/core/types";
-import { errMsg, toast } from "./shared/ui/ui";
+import { errMsg, holdToasts, reloadPage, replayToasts, stopLoops, toast } from "./shared/ui/ui";
 import type { App, View } from "./shell/app";
 import { renderGate } from "./shell/gate";
 import { layout, visibleMenus } from "./shell/layout";
@@ -23,8 +23,13 @@ const WS_KEY = "whub_ws";
 let clientId = "";
 let app: App | null = null;
 
+/** 로그인 화면은 같은 상태면 한 번만 그린다(5-B 검수 L-1: 만료 알림·로그인 단추가 거듭 생기지 않게) */
+let gateKey = "";
 function gate(st: Parameters<typeof renderGate>[1]): void {
   app = null;
+  const k = JSON.stringify(st);
+  if (k === gateKey) return;
+  gateKey = k;
   renderGate(root, st, clientId, onCredential, () => { if (st.kind === "noarea") { void logout(); return; } googleSignOut(); gate({ kind: "login" }); });
 }
 
@@ -38,13 +43,38 @@ async function onCredential(credential: string): Promise<void> {
   }
 }
 
-async function logout(): Promise<void> {
-  try { await api("logout"); } catch { /* 무시 */ }
+/** 로그인을 끝낸다(로그아웃·만료): 주기 작업을 멈추고(token.onChange → stopLoops) 화면을 다시 불러와 앞 사람이 보던 자료를 메모리에서 모두 지운다
+ *  (5-B 확인 검수 R-2 — 영역마다 따로 비우면 빠뜨리기 쉽다). 그 직전 알림(만료·보내지 못한 칸)은 다시 불러온 뒤 다시 보인다. */
+function endSession(msg = ""): void {
+  app = null;
+  holdToasts();
+  if (msg) toast(msg, "bad");
   token.clear(); googleSignOut(); resetHome();
-  gate({ kind: "login" });
+  reloadPage();
 }
 
+async function logout(): Promise<void> {
+  try { await api("logout"); } catch { /* 무시 */ }
+  endSession();
+}
+
+/** 그리는 도중(지우는 칸의 blur·change 등)에 다시 그리기를 부르면 끝난 뒤 한 번 더 그린다 — 그리는 중에 다시 그리면 lit 이 지우던 칸을 놓친다(5-B 검수 M-1 조사 중 발견) */
+//   미루기는 이어서 10번까지: 그리는 중에 늘 다시 그리기를 부르는 화면이 생기면 조용히 멈추지 않고 오류로 드러낸다(5-B 확인 검수 R-1)
+let drawing = false, drawAgain = false, redraws = 0;
+const MAX_REDRAWS = 10;
 function draw(): void {
+  if (drawing) { drawAgain = true; return; }
+  drawing = true;
+  try { drawNow(); } finally { drawing = false; }
+  if (!drawAgain) { redraws = 0; return; }
+  drawAgain = false;
+  if (++redraws > MAX_REDRAWS) {
+    redraws = 0;
+    throw new Error(`화면이 그리는 중에 다시 그리기를 ${MAX_REDRAWS}번 넘게 이어서 불렀습니다(그리는 코드 안에서 redraw 를 부르는 곳을 고쳐야 함).`);
+  }
+  queueMicrotask(draw);
+}
+function drawNow(): void {
   if (!app) return;
   const r = parseRoute();
   const wsIds = app.me.workspaces.map((w) => w.id);
@@ -70,12 +100,16 @@ async function loadMe(): Promise<MeResp> {
 async function start(): Promise<void> {
   const me = await loadMe();
   if (!me.workspaces.length) { gate({ kind: "noarea", email: me.user.email }); return; }
+  gateKey = "";
   app = { me, ws: "", route: parseRoute(), redraw: () => draw(), reloadMe: async () => { if (app) { app.me = await loadMe(); draw(); } } };
   draw();
 }
 
 async function boot(): Promise<void> {
-  setExpiredHandler(() => { token.clear(); toast("로그인이 만료되었습니다. 다시 로그인해 주세요.", "bad"); gate({ kind: "login" }); });
+  // 만료 알림은 로그인한 화면에서 처음 401 을 받았을 때 한 번만(로그인 화면 뒤에 남은 요청의 401 은 무시)
+  setExpiredHandler(() => { if (app) endSession("로그인이 만료되었습니다. 다시 로그인해 주세요."); });
+  replayToasts();
+  token.onChange(() => { if (!token.get()) stopLoops(); }); // 로그아웃·만료: 5초 확인·다시 보내기 등 주기 작업을 모두 멈춤
   window.addEventListener("hashchange", draw);
   try {
     clientId = (await api<{ google_client_id: string }>("config")).google_client_id;

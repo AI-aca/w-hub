@@ -24,6 +24,7 @@ export async function renderGoogleButton(el: HTMLElement, clientId: string, onCr
   await loadGis();
   const id = window.google!.accounts!.id!;
   id.initialize({ client_id: clientId, callback: (r) => onCredential(r.credential), auto_select: false });
+  el.replaceChildren(); // 같은 상자에 다시 그려도 단추가 겹치지 않게(5-B 검수 L-1)
   id.renderButton(el, { theme: "outline", size: "large", text: "signin_with", shape: "pill", width: 280, locale: "ko" });
 }
 

@@ -1,0 +1,79 @@
+// 성적 › 내신 › 이름 칸: 명부에서 학생 고르기(원본 이름 자동완성 B-49·C-23 자리, D-03·D-04) · 명부에 없으면 새 학생 만들기(Q-08 ⑤).
+// 원본은 같은 학교의 옛 성적 이름을 후보로 썼지만 W-HUB 는 명부가 기준: 같은 센터·같은 학교 학생이 먼저, 이름 뒤 번호는 명부 번호(X-04).
+// 늦게 온 찾기 응답은 버린다(찾기 번호). 목록은 마우스를 누를 때 고르게 해(mousedown) 칸에서 커서가 떠나기 전에 처리한다.
+import { html, nothing, type TemplateResult } from "lit-html";
+import { api, ApiError } from "../../../shared/core/api";
+import { errMsg, openDialog } from "../../../shared/ui/ui";
+import type { App } from "../../../shell/app";
+import { can } from "../../../shell/app";
+import { examId, N } from "./state";
+
+export interface Cand { id: string; name: string; name_no: number; center: string; center_id: number | null; school_name: string; entry_year: number | null; in_exam: string }
+export interface Picked { id: string; label: string; entry_year: number | null }
+const PK = { target: "", q: "", rows: [] as Cand[], idx: 0, seq: 0, x: 0, y: 0 };
+/** 목록 자리: 표가 스크롤되는 상자(overflow) 밖으로 나와도 보이게 화면 기준(fixed)으로 칸 바로 아래 */
+const at = (el: HTMLElement) => { const b = el.getBoundingClientRect(); PK.x = Math.round(b.left); PK.y = Math.round(b.bottom + 2); };
+const lab = (c: { name: string; name_no: number }) => `${c.name}${c.name_no || ""}`;
+const unit = () => (examId() ? { id: examId() } : { center_id: N.center, school_year: N.year });
+
+async function search(app: App, school: number): Promise<void> {
+  const seq = ++PK.seq, q = PK.q.trim();
+  if (!q) { PK.rows = []; app.redraw(); return; }
+  try {
+    const r = await api<{ rows: Cand[] }>("naesinStudents", { ...unit(), q, school_id: school || "" });
+    if (seq !== PK.seq) return;
+    PK.rows = r.rows; PK.idx = 0;
+  } catch { if (seq === PK.seq) PK.rows = []; }
+  app.redraw();
+}
+
+/** 이름 칸 하나. k = 칸 이름(줄마다 다름), now = 지금 이름 글자, school = 그 줄의 학교(같은 학교 먼저), onPick = 고른 학생 */
+export function nameCell(app: App, o: { k: string; now: string; school: number; grade: string; disabled: boolean; label: string; onPick: (p: Picked) => void }): TemplateResult {
+  const open = PK.target === o.k;
+  const pick = (c: Cand) => { PK.target = ""; o.onPick({ id: c.id, label: lab(c), entry_year: c.entry_year }); };
+  const stCan = can(app, "students", "editor");
+  const items = PK.rows.length + (PK.q.trim() ? 1 : 0);
+  const key = (e: KeyboardEvent) => {
+    if (!open) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); PK.idx = Math.max(0, Math.min(items - 1, PK.idx + (e.key === "ArrowDown" ? 1 : -1))); app.redraw(); }
+    else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (PK.idx < PK.rows.length) pick(PK.rows[PK.idx]); else if (stCan) newStudent(app, o); }
+    else if (e.key === "Escape") { PK.target = ""; app.redraw(); }
+  };
+  return html`<div>
+    <input aria-label=${o.label} autocomplete="off" placeholder="이름(명부에서 고르기)" ?disabled=${o.disabled} .value=${open ? PK.q : o.now}
+      @focus=${(e: Event) => { at(e.target as HTMLElement); PK.target = o.k; PK.q = o.now; PK.rows = []; (e.target as HTMLInputElement).select(); app.redraw(); if (o.now) void search(app, o.school); }}
+      @input=${(e: Event) => { at(e.target as HTMLElement); PK.target = o.k; PK.q = (e.target as HTMLInputElement).value.replace(/\s+/g, ""); void search(app, o.school); }}
+      @blur=${() => { if (PK.target === o.k) { PK.target = ""; app.redraw(); } }} @keydown=${key}>
+    ${open && PK.q.trim() ? html`<div role="listbox" aria-label="명부 학생" style=${`position:fixed;left:${PK.x}px;top:${PK.y}px;z-index:50;min-width:280px;max-height:300px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.15);padding:4px 0;text-align:left;white-space:normal`}>
+      ${PK.rows.map((c, i) => html`<div role="option" aria-selected=${i === PK.idx} style=${`padding:6px 10px;cursor:pointer;font-size:13px;${i === PK.idx ? "background:var(--brand-soft)" : ""}`}
+          @mousedown=${(e: Event) => { e.preventDefault(); pick(c); }}>
+        <b>${lab(c)}</b> <span class="note">· ${c.center || "센터 없음"}${c.school_name ? ` · ${c.school_name}` : ""}${c.in_exam ? ` · 이 시험에 있음(${c.in_exam})` : ""}</span></div>`)}
+      ${!PK.rows.length ? html`<div class="note" style="padding:6px 10px">명부에 '${PK.q}' 학생이 없습니다.</div>` : nothing}
+      ${stCan ? html`<div role="option" aria-selected=${PK.idx === PK.rows.length} style=${`padding:6px 10px;cursor:pointer;font-size:13px;border-top:1px solid var(--line);${PK.idx === PK.rows.length ? "background:var(--brand-soft)" : ""}`}
+          @mousedown=${(e: Event) => { e.preventDefault(); newStudent(app, o); }}>＋ 명부에 새 학생으로 만들기: <b>${PK.q}</b></div>`
+        : html`<div class="note" style="padding:6px 10px;border-top:1px solid var(--line)">명부에 없는 학생은 학생 명부 입력 권한이 있는 분께 등록을 요청하세요.</div>`}
+    </div>` : nothing}
+  </div>`;
+}
+
+/** 새 학생 만들기 창: 이름(끝 숫자는 동명이인 번호)·학교·학년은 그 줄 값. 같은 이름이 있으면 서버가 빈 번호를 권한다 */
+function newStudent(app: App, o: { school: number; grade: string; onPick: (p: Picked) => void }): void {
+  const f = { name: PK.q.trim(), err: "", busy: false };
+  PK.target = ""; app.redraw();
+  const sc = N.boot?.schools.find((s) => s.id === o.school);
+  openDialog("명부에 새 학생 만들기", (close, redraw) => html`<div class="db">
+      ${!sc || !o.grade ? html`<p class="note" style="color:var(--bad)"><b>먼저 그 줄의 학교와 학년을 고르세요.</b></p>` : html`
+      <div class="frm"><label>이름 <input class="sel" aria-label="새 학생 이름" .value=${f.name} @input=${(e: Event) => { f.name = (e.target as HTMLInputElement).value; }}></label></div>
+      <p class="note">센터 ${N.boot?.centers.find((c) => c.id === N.center)?.name ?? ""} · ${sc.name} · ${o.grade}. 이름 끝 숫자(예: 김가현2)는 동명이인 번호로 저장됩니다.
+        중학생 입학연도는 학년도로 정하고, 고등학생 입학연도는 비워 둡니다(규칙을 정한 뒤 학생 탭에서 넣음).</p>`}
+      ${f.err ? html`<div class="note" style="color:var(--bad)"><b>${f.err}</b></div>` : nothing}
+    </div>
+    <div class="df"><button class="btn" @click=${close}>취소</button>
+      <button class="btn pri" ?disabled=${f.busy || !sc || !o.grade} @click=${async () => {
+        f.busy = true; f.err = ""; redraw();
+        try {
+          const r = await api<{ student: { id: string; name: string; name_no: number } }>("naesinStudentAdd", { ...unit(), name: f.name, school_id: o.school, grade_at: o.grade });
+          close(); o.onPick({ id: r.student.id, label: lab(r.student), entry_year: null });
+        } catch (e) { f.err = e instanceof ApiError ? e.message : errMsg(e); f.busy = false; redraw(); }
+      }}>만들고 고르기</button></div>`);
+}

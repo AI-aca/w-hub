@@ -1,0 +1,271 @@
+// 5-B 화면 시험: 성적 › 내신 › 성적 입력 — 새 줄(학교·학년·명부 학생) · 칸 자동 저장 · 점수 검사 · 고등 열 · 다른 분 입력 반영(5초)·함께 보는 중 ·
+// 충돌 창(내 값/그대로) · 검수 D(다른 메뉴 다녀와도 새로 받기) · 검수 E(늦게 온 응답이 방금 저장한 값을 덮지 않음) · 검수 F(연결 끊김 보관·다시 보냄) ·
+// 확인 검수 1(로그아웃 뒤 남의 이름으로 저장 안 함) · 붙여넣기(전부 아니면 없음) · 삭제·변경 기록·되살리기 · 명부에 새 학생 · 열람은 읽기만.
+// scores_naesin 영역은 운영에서 꺼져 있고(ready=false) 이 시험에서만 켠다.
+import { execFileSync } from "node:child_process";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { loginAs, prepare, resetDb } from "./fixtures";
+import { API, SIGN, WEB } from "./urls";
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(resetDb);
+const shots = process.env.SHOTS_DIR;
+const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: false }); };
+const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+const S: J = {};
+const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
+  const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
+  return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
+}
+async function call(rq: APIRequestContext, tk: string, action: string, body: J = {}): Promise<J> {
+  const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: tk, ws: "weiz", ...body } })).json();
+  if (j.ok === false) throw new Error(`${action}: ${j.error}`);
+  return j;
+}
+const isAction = (a: string) => (r: { method(): string; postDataJSON(): unknown }) => r.method() === "POST" && (r.postDataJSON() as J | null)?.action === a;
+const rows = async (rq: APIRequestContext) => (await call(rq, S.owner, "naesinExamGet", { id: S.exam })).rows as J[];
+const rowOf = async (rq: APIRequestContext, name: string) => (await rows(rq)).find((r) => r.name === name)!;
+const scoreOf = async (rq: APIRequestContext, name: string) => (await rowOf(rq, name))?.score ?? null;
+async function open(page: Page, email: string, name: string) {
+  await page.goto("/");
+  await loginAs(page, email, name);
+  await page.goto("/#/weiz/scores/naesin");
+  await expect(page.getByLabel("학년도")).toBeVisible(); // 처음 목록을 받은 뒤(센터가 둘 이상이면 고르기가 생김)
+  const c = page.getByLabel("센터");
+  if (await c.count()) await c.selectOption({ label: "송도" });
+  await expect(page.locator(".main h1")).toHaveText(`${year}학년도 1학기 중간고사 수학`);
+}
+async function pickName(page: Page, input: ReturnType<Page["getByLabel"]>, name: string) {
+  await input.fill(name);
+  await page.getByRole("option", { name: new RegExp(`^${name}`) }).first().click();
+}
+
+test("준비: 내신 영역 켜기(시험에서만)·계정(입력+명부 입력·입력·열람)·과목·학교·명부 학생", async ({ request }) => {
+  sql(`update core.workspace_areas set ready = true where area = 'scores_naesin'`);
+  S.owner = await token(request, "owner@test.kr");
+  const centers = (await call(request, S.owner, "me")).centers as J[];
+  S.c = Object.fromEntries(centers.map((c) => [`${c.workspace_id}:${c.name}`, c.id]));
+  for (const [e, ms] of [
+    ["ni-ed1@test.kr", [{ workspace_id: "weiz", area: "scores_naesin", role: "editor" }, { workspace_id: "weiz", area: "students", role: "editor", center_ids: [S.c["weiz:송도"]] }]],
+    ["ni-ed2@test.kr", [{ workspace_id: "weiz", area: "scores_naesin", role: "editor" }]],
+    ["ni-vw@test.kr", [{ workspace_id: "weiz", area: "scores_naesin", role: "viewer" }]],
+  ] as [string, J[]][]) {
+    await token(request, e);
+    await call(request, S.owner, "userSave", { email: e, status: "approved", memberships: ms });
+  }
+  S.ed2 = await token(request, "ni-ed2@test.kr", "입력선생2");
+  await call(request, S.owner, "naesinSubjectSave", { center_id: S.c["weiz:송도"], name: "수학", layout: "basic" });
+  sql(`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${S.c["weiz:송도"]}, '송도중', '중'), ('weiz', ${S.c["weiz:송도"]}, '송도고', '고')`);
+  for (const [n, sc, ey] of [["입력가", "송도중", year - 1], ["입력나", "송도중", year - 1], ["입력라", "송도고", null]] as [string, string, number | null][]) {
+    await call(request, S.owner, "studentSave", { name: n, center_id: S.c["weiz:송도"], school_name: sc, entry_year: ey });
+  }
+});
+
+test("입력: 빈 시험에 새 줄 → 학교·학년·명부 학생 고르면 저장, 칸 자동 저장, 점수 검사, 고등 열", async ({ page, request }) => {
+  await prepare(page);
+  await open(page, "ni-ed1@test.kr", "입력선생1");
+  await expect(page.locator(".main")).toContainText("이 시험에 입력된 성적이 없습니다");
+  await expect(page.getByLabel("새 줄 학교")).toHaveCount(5);
+  await page.getByLabel("새 줄 학교").first().selectOption({ label: "송도중" });
+  await page.getByLabel("새 줄 학년").first().selectOption("2");
+  await pickName(page, page.getByLabel("새 줄 이름").first(), "입력가");
+  await expect(page.getByLabel("송도중 중2 입력가 점수")).toBeVisible();
+  S.exam = (await call(request, S.owner, "naesinExamList", { center_id: S.c["weiz:송도"], school_year: year })).exams[0].id;
+  await page.getByLabel("송도중 중2 입력가 점수").fill("95");
+  await page.getByLabel("송도중 중2 입력가 점수").blur();
+  await expect(page.getByTestId("naesin-save")).toContainText("자동 저장됨");
+  await expect.poll(() => scoreOf(request, "입력가")).toBe(95);
+  await expect(page.getByRole("table", { name: "내신 성적" })).toContainText("90점대");
+  // 틀린 점수는 저장하지 않고 알림(칸은 저장된 값으로)
+  await page.getByLabel("송도중 중2 입력가 점수").fill("101");
+  await page.getByLabel("송도중 중2 입력가 점수").blur();
+  await expect(page.locator("#toasts")).toContainText("점수는 0~100");
+  await expect(page.getByLabel("송도중 중2 입력가 점수")).toHaveValue("95");
+  expect(await scoreOf(request, "입력가")).toBe(95);
+  // 점수를 먼저 쓰고 이름을 고르면 같이 저장(명부 입학연도로 학년 자동)
+  await page.getByLabel("새 줄 학교").first().selectOption({ label: "송도중" });
+  await page.getByLabel("새 줄 점수").first().fill("88");
+  await pickName(page, page.getByLabel("새 줄 이름").first(), "입력나");
+  await expect(page.getByLabel("송도중 중2 입력나 점수")).toHaveValue("88");
+  // 고등: 상세 과목·성취도·등급 열
+  await page.getByLabel("새 줄 학교").first().selectOption({ label: "송도고" });
+  await page.getByLabel("새 줄 학년").first().selectOption("1");
+  await pickName(page, page.getByLabel("새 줄 이름").first(), "입력라");
+  await expect(page.getByRole("table", { name: "내신 성적" }).locator("thead")).toContainText("상세 과목");
+  await page.getByLabel("송도고 고1 입력라 상세 과목").fill("수학Ⅰ");
+  await page.getByLabel("송도고 고1 입력라 상세 과목").blur();
+  await expect.poll(async () => (await rowOf(request, "입력라")).detail_subject).toBe("수학Ⅰ");
+  expect((await rowOf(request, "입력가")).by_name).toBe("입력선생1");
+  await shot(page, "67_내신입력_새줄_자동저장_고등열");
+});
+
+test("다른 분 입력이 5초 안팎에 반영·함께 보는 중, 충돌 창(내 값으로 바꾸기 / 그대로 두기)", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  await prepare(page);
+  let quiet = false;
+  await page.route((u) => u.href.endsWith("/api"), (route) => (quiet && isAction("naesinRev")(route.request()) ? route.abort("failed") : route.fallback()));
+  await open(page, "ni-ed1@test.kr", "입력선생1");
+  await expect(page.getByLabel("송도중 중2 입력나 점수")).toHaveValue("88"); // 처음 받기가 끝난 뒤에 다른 분이 바꿈(느린 서버에서도)
+  const na = await rowOf(request, "입력나");
+  await call(request, S.ed2, "naesinPing", { id: S.exam });
+  await call(request, S.ed2, "naesinCell", { id: S.exam, attempt_id: na.id, field: "score", value: "77", from: 88 });
+  await expect(page.getByLabel("송도중 중2 입력나 점수")).toHaveValue("77", { timeout: 10_000 });
+  await expect(page.getByTestId("naesin-save")).toContainText("다른 분이 입력한 내용을 반영했습니다");
+  await expect(page.locator(".main .chip.info")).toContainText("입력선생2", { timeout: 20_000 });
+  // 충돌: 화면이 옛 값을 보는 동안 다른 분이 같은 칸을 바꿈
+  quiet = true;
+  const ga = await rowOf(request, "입력가");
+  await call(request, S.ed2, "naesinCell", { id: S.exam, attempt_id: ga.id, field: "score", value: "90", from: 95 });
+  await page.getByLabel("송도중 중2 입력가 점수").fill("93");
+  await page.getByLabel("송도중 중2 입력가 점수").blur();
+  const dlg = page.getByRole("dialog", { name: "다른 분이 먼저 바꿨습니다" });
+  await expect(dlg).toContainText('"90"');
+  await shot(page, "68_내신입력_충돌창");
+  await dlg.getByRole("button", { name: "내 값(93)으로 바꾸기" }).click();
+  await expect.poll(() => scoreOf(request, "입력가")).toBe(93);
+  await call(request, S.ed2, "naesinCell", { id: S.exam, attempt_id: ga.id, field: "score", value: "80", from: 93 });
+  await page.getByLabel("송도중 중2 입력가 점수").fill("85");
+  await page.getByLabel("송도중 중2 입력가 점수").blur();
+  await page.getByRole("dialog", { name: "다른 분이 먼저 바꿨습니다" }).getByRole("button", { name: "80 그대로 두기" }).click();
+  await expect(page.getByLabel("송도중 중2 입력가 점수")).toHaveValue("80");
+  expect(await scoreOf(request, "입력가")).toBe(80);
+  quiet = false;
+});
+
+test("검수 D: 다른 메뉴에 갔다 돌아와도 5초 새로 받기가 다시 돎", async ({ page, request }) => {
+  test.setTimeout(60_000);
+  await prepare(page);
+  await open(page, "ni-ed1@test.kr", "입력선생1");
+  await page.goto("/#/weiz/home");
+  await page.waitForTimeout(6500); // 5초 확인이 화면을 떠나 멈출 시간
+  await page.goto("/#/weiz/scores/naesin");
+  await expect(page.getByLabel("송도중 중2 입력나 점수")).toBeVisible();
+  const na = await rowOf(request, "입력나");
+  await call(request, S.ed2, "naesinCell", { id: S.exam, attempt_id: na.id, field: "score", value: "66", from: na.score });
+  await expect(page.getByLabel("송도중 중2 입력나 점수")).toHaveValue("66", { timeout: 10_000 });
+});
+
+test("검수 E: 늦게 온 '바뀐 줄' 응답이 방금 저장한 값을 옛 값으로 덮지 않음", async ({ page, request }) => {
+  test.setTimeout(60_000);
+  await prepare(page);
+  await page.route((u) => u.href.endsWith("/api"), async (route) => {
+    if (isAction("naesinChanged")(route.request()) || isAction("naesinExamGet")(route.request())) {
+      const res = await route.fetch(); // 요청은 바로 보내고(옛 값을 읽음) 응답만 4초 늦춤
+      await new Promise((ok) => setTimeout(ok, 4000));
+      return route.fulfill({ response: res });
+    }
+    return route.fallback();
+  });
+  await open(page, "ni-ed1@test.kr", "입력선생1");
+  await expect(page.getByLabel("송도중 중2 입력가 점수")).toBeVisible(); // 처음 받기(4초 늦음)가 끝남
+  const ga = await rowOf(request, "입력가"), ra = await rowOf(request, "입력라");
+  await call(request, S.ed2, "naesinCell", { id: S.exam, attempt_id: ra.id, field: "memo", value: "다른 분", from: ra.memo });
+  await call(request, S.ed2, "naesinCell", { id: S.exam, attempt_id: ga.id, field: "memo", value: "같은 줄", from: ga.memo });
+  await page.waitForRequest((r) => isAction("naesinChanged")(r), { timeout: 15_000 }); // 5초 확인이 바뀐 줄을 요청 — 서버는 옛 점수를 읽고 응답만 4초 늦게 옴
+  await page.waitForTimeout(300);
+  await page.getByLabel("송도중 중2 입력가 점수").fill("70");
+  await page.getByLabel("송도중 중2 입력가 점수").blur();
+  await expect(page.getByTestId("naesin-save")).toContainText("자동 저장됨");
+  const seen = new Set<string>();
+  for (let i = 0; i < 45; i++) { seen.add(await page.getByLabel("송도중 중2 입력가 점수").inputValue()); await page.waitForTimeout(200); }
+  expect([...seen]).toEqual(["70"]);
+  expect(await scoreOf(request, "입력가")).toBe(70);
+  await expect(page.getByLabel("송도중 중2 입력가 비고")).toHaveValue("같은 줄", { timeout: 10_000 });
+});
+
+test("검수 F·확인 검수 1: 연결이 끊겨도 보관했다가 다시 보냄, 로그아웃하면 보내지 않고 비움(남의 이름으로 저장 안 함)", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  await prepare(page);
+  let down = false;
+  await page.route((u) => u.href.endsWith("/api"), (route) => (down && isAction("naesinCell")(route.request()) ? route.abort("failed") : route.fallback()));
+  await open(page, "ni-ed1@test.kr", "입력선생1");
+  down = true;
+  await page.getByLabel("송도중 중2 입력가 점수").fill("71");
+  await page.getByLabel("송도중 중2 입력가 점수").blur();
+  await expect(page.locator("#toasts")).toContainText("보관했다가");
+  await expect(page.getByTestId("naesin-save")).toContainText("저장 실패 1칸");
+  await expect(page.getByLabel("송도중 중2 입력가 점수")).toHaveValue("71");
+  await shot(page, "69_내신입력_연결끊김_보관");
+  down = false;
+  await expect(page.getByTestId("naesin-save")).toContainText("자동 저장됨", { timeout: 15_000 });
+  expect(await scoreOf(request, "입력가")).toBe(71);
+  down = true;
+  await page.getByLabel("송도중 중2 입력가 점수").fill("72");
+  await page.getByLabel("송도중 중2 입력가 점수").blur();
+  await expect(page.getByTestId("naesin-save")).toContainText("저장 실패 1칸");
+  await page.getByRole("button", { name: "내 계정" }).click();
+  await page.getByRole("button", { name: "로그아웃" }).click();
+  await expect(page.locator("#toasts")).toContainText("로그인이 바뀌어 보내지 못한 내신 성적 칸 1개를 버렸습니다");
+  down = false;
+  await loginAs(page, "owner@test.kr", "원장");
+  await page.waitForTimeout(7000);
+  expect(await scoreOf(request, "입력가")).toBe(71); // 앞 사람 값(72)이 원장 이름으로 저장되지 않음
+});
+
+test("붙여넣기: 여러 줄 점수, 틀린 칸이 하나라도 있으면 아무것도 넣지 않음", async ({ page, request }) => {
+  await prepare(page);
+  await open(page, "ni-ed1@test.kr", "입력선생1");
+  const pasteAt = async (label: string, text: string) => {
+    await page.getByLabel(label).focus();
+    await page.evaluate((t) => {
+      const dt = new DataTransfer(); dt.setData("text/plain", t);
+      document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+    }, text);
+  };
+  await pasteAt("송도중 중2 입력가 점수", "81\n82\n");
+  await expect(page.getByLabel("송도중 중2 입력나 점수")).toHaveValue("82");
+  expect([await scoreOf(request, "입력가"), await scoreOf(request, "입력나")]).toEqual([81, 82]);
+  await pasteAt("송도중 중2 입력가 점수", "50\n101\n");
+  await expect(page.locator("#toasts")).toContainText("틀린 칸이 1개");
+  expect([await scoreOf(request, "입력가"), await scoreOf(request, "입력나")]).toEqual([81, 82]);
+});
+
+test("줄 삭제 → 변경 기록에서 되살리기, 명부에 없는 학생은 새로 만들어 고름", async ({ page, request }) => {
+  await prepare(page);
+  await open(page, "ni-ed1@test.kr", "입력선생1");
+  await page.getByRole("button", { name: "송도중 중2 입력나 줄 삭제" }).click();
+  await page.getByRole("dialog", { name: "줄 삭제" }).getByRole("button", { name: "삭제" }).click();
+  await expect(page.getByLabel("송도중 중2 입력나 점수")).toHaveCount(0);
+  await page.getByRole("tab", { name: "변경 기록" }).click();
+  const t = page.getByRole("table", { name: "변경 기록" });
+  await expect(t.locator("tbody tr").first()).toContainText("삭제");
+  await shot(page, "70_내신_변경기록");
+  await t.locator("tbody tr").first().getByRole("button", { name: "되살리기" }).click();
+  await page.getByRole("dialog", { name: "되살리기" }).getByRole("button", { name: "되살리기" }).click();
+  await expect(page.locator("#toasts")).toContainText("되살렸습니다");
+  await page.getByRole("tab", { name: "성적 입력" }).click();
+  await expect(page.getByLabel("송도중 중2 입력나 점수")).toHaveValue("82");
+  // 새 학생
+  await page.getByRole("button", { name: "+1줄" }).click();
+  await page.getByLabel("새 줄 학교").first().selectOption({ label: "송도중" });
+  await page.getByLabel("새 줄 학년").first().selectOption("3");
+  await page.getByLabel("새 줄 이름").first().fill("새학생");
+  await page.getByRole("option", { name: /명부에 새 학생으로 만들기/ }).click();
+  const d = page.getByRole("dialog", { name: "명부에 새 학생 만들기" });
+  await expect(d).toContainText("송도중 · 중3");
+  await d.getByRole("button", { name: "만들고 고르기" }).click();
+  await expect(page.getByLabel("송도중 중3 새학생 점수")).toBeVisible();
+  const st = await call(request, S.owner, "studentList", { q: "새학생" });
+  expect((st.rows as J[]).some((r) => r.name === "새학생")).toBe(true);
+  await shot(page, "71_내신입력_새학생");
+});
+
+test("열람 계정: 같은 표를 읽기만(칸 잠김·줄 추가 없음)", async ({ page }) => {
+  await prepare(page);
+  await open(page, "ni-vw@test.kr", "열람선생");
+  await expect(page.getByLabel("송도중 중2 입력가 점수")).toBeDisabled();
+  await expect(page.getByRole("button", { name: "+1줄" })).toHaveCount(0);
+  await expect(page.locator(".main")).toContainText("보기 전용");
+  await shot(page, "72_내신입력_열람");
+});
+
+test("명부 입력 권한 없는 입력 계정: 명부에 없는 이름이면 새 학생 대신 요청 안내", async ({ page }) => {
+  await prepare(page);
+  await open(page, "ni-ed2@test.kr", "입력선생2");
+  await page.getByRole("button", { name: "+1줄" }).click();
+  await page.getByLabel("새 줄 이름").first().fill("없는학생");
+  await expect(page.getByRole("listbox", { name: "명부 학생" })).toContainText("등록을 요청하세요");
+});

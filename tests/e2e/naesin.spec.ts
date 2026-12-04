@@ -87,7 +87,7 @@ test("영역을 켜면: 모의고사/내신 고르기 → 내신 첫 화면(센�
   await expect(kpis).toContainText("90점 이상2명");
   await expect(kpis).toContainText("66.7%");
   const t = page.getByRole("table", { name: "내신 성적" });
-  await expect(t.locator("tbody tr")).toHaveCount(4);
+  await expect(t.locator("tbody tr[data-row]")).toHaveCount(4);
   await expect(t).toContainText("90점대");
   await expect(t).toContainText("특강신청");
   await expect(t.locator("thead")).toContainText("상세 과목");
@@ -108,7 +108,7 @@ test("센터 범위(송도만)·내신만 있는 계정·학생 탭 '내신' 구
   await expect(page.locator(".main h1")).toContainText("중간고사 수학");
   await expect(page.getByLabel("센터")).toHaveCount(0); // 볼 수 있는 센터가 하나면 고르기 없음
   await expect(page.locator(".main .crumb")).toContainText("송도");
-  await expect(page.getByRole("table", { name: "내신 성적" }).locator("tbody tr")).toHaveCount(4);
+  await expect(page.getByRole("table", { name: "내신 성적" }).locator("tbody tr[data-row]")).toHaveCount(4);
   await shot(page, "64_내신_송도만계정");
   await page.goto("/#/weiz/students");
   const pick = page.getByRole("combobox", { name: "구분" });

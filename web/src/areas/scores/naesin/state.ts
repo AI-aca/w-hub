@@ -1,8 +1,10 @@
-// 성적 › 내신 화면 상태(5-A): 처음 목록(센터·과목·학교·학년도) · 고른 센터·학년도·과목·시험 · 그 시험의 줄.
+// 성적 › 내신 화면 상태: 처음 목록(센터·과목·학교·학년도) · 고른 센터·학년도·과목·시험·학교급·학교·학년 · 그 시험의 줄.
+// 5-B: 다른 분 입력 반영(5초마다 변경 번호 → 바뀐 줄만, 원본 C-12) · 함께 보는 중(15초) · 늦은 응답 막기(shared/ui/cell_queue syncGuard, 모의고사와 같은 장치).
 // 계산은 하지 않는다 — 요약·점수 범위는 shared/core/naesin_calc(서버와 같은 파일)로 그때그때 낸다.
 // 이 폴더는 영역 격리 규칙 때문에 scores 의 다른 파일을 가져오지 않는다(shared·shell 만).
-import { api } from "../../../shared/core/api";
-import { errMsg } from "../../../shared/ui/ui";
+import { api, token } from "../../../shared/core/api";
+import { errMsg, every } from "../../../shared/ui/ui";
+import { syncGuard } from "../../../shared/ui/cell_queue";
 import type { App } from "../../../shell/app";
 
 export interface Center { id: number; name: string; display_name: string }
@@ -12,19 +14,39 @@ export interface ExamItem { id: number; semester: number; period: string; subjec
 export interface Row {
   id: number; school_id: number; school_name: string; level: string; grade_at: string; student_id: string | null; name: string; name_no: number;
   detail_subject: string; score: number | null; status: string; achievement: string; rank_grade: string; teacher_name: string; memo: string;
+  ver: number; updated_at: string; updated_by: string; by_name: string; source: string; deleted?: boolean;
 }
 export interface Sheet { exam: { id: number; title: string; rev: number } | null; rows: Row[] }
 export const SLOTS: { sem: number; period: string }[] = [{ sem: 1, period: "중간" }, { sem: 1, period: "기말" }, { sem: 2, period: "중간" }, { sem: 2, period: "기말" }];
 
 export const N = {
   ws: "", err: "", boot: null as null | { centers: Center[]; subjects: Subject[]; schools: School[]; years: number[] },
-  center: 0, year: 0, subject: "", sem: 1, period: "중간",
+  center: 0, year: 0, subject: "", sem: 1, period: "중간", level: "", school: 0, grade: 0,
   list: null as ExamItem[] | null, listKey: "", sheet: null as Sheet | null, sheetKey: "", loading: "",
+  /** 다른 분 입력 반영: 변경 번호·마지막으로 받은 줄 시각·함께 보는 중·반영 알림·5초 확인 멈춤 */
+  rev: 0, since: "", viewers: [] as string[], fresh: "", stop: null as null | (() => void), watchKey: "",
 };
+let G = syncGuard();
+// 로그인이 바뀌면 5초 확인을 멈추고 표시를 지운다 — 다시 로그인해 화면에 들어오면 ensureWatch 가 다시 켠다(5-B 검수 L-1)
+token.onChange(() => { N.stop?.(); N.stop = null; N.watchKey = ""; N.viewers = []; });
+export const busy = (): boolean => G.inflight > 0;
+/** 고른 센터·과목을 이 브라우저에 기억(원본 savePick 과 같음 — 다시 열거나 새로 고쳐도 그대로). 저장이 안 되는 브라우저면 기억하지 않음 */
+const PICK = (ws: string) => `whub.naesin.pick.${ws}`;
+export function savePick(): void { try { localStorage.setItem(PICK(N.ws), JSON.stringify({ center: N.center, subject: N.subject })); } catch { /* 저장 불가 브라우저 */ } }
+function loadPick(ws: string): { center: number; subject: string } {
+  try { const p = JSON.parse(localStorage.getItem(PICK(ws)) ?? "{}") as { center?: unknown; subject?: unknown }; return { center: Number(p.center) || 0, subject: String(p.subject ?? "") }; } catch { return { center: 0, subject: "" }; }
+}
 export function resetN(ws: string): void {
-  Object.assign(N, { ws, err: "", boot: null, center: 0, year: 0, subject: "", sem: 1, period: "중간", list: null, listKey: "", sheet: null, sheetKey: "", loading: "" });
+  N.stop?.();
+  const p = loadPick(ws);
+  Object.assign(N, { ws, err: "", boot: null, center: p.center, year: 0, subject: p.subject, sem: 1, period: "중간", level: "", school: 0, grade: 0, list: null, listKey: "", sheet: null, sheetKey: "", loading: "",
+    rev: 0, since: "", viewers: [], fresh: "", stop: null, watchKey: "" });
+  G = syncGuard();
 }
 export const subjectsOf = (cid: number): Subject[] => (N.boot?.subjects ?? []).filter((s) => s.center_id === cid && s.active);
+export const schoolsOf = (cid: number): School[] => (N.boot?.schools ?? []).filter((s) => s.center_id === cid);
+export const keyOf = (): string => `${N.center}|${N.year}|${N.sem}|${N.period}|${N.subject}`;
+export const examId = (): number => N.sheet?.exam?.id ?? 0;
 
 export async function loadBoot(app: App): Promise<void> {
   try { N.boot = await api("naesinBoot", { area: "scores_naesin" }); } catch (e) { N.err = errMsg(e); }
@@ -40,14 +62,73 @@ export async function loadList(app: App): Promise<void> {
   } catch (e) { if (N.listKey === key) { N.err = errMsg(e); } }
   app.redraw();
 }
-/** 고른 시험 하나(없으면 exam = null) */
-export async function loadSheet(app: App): Promise<void> {
-  const key = `${N.center}|${N.year}|${N.sem}|${N.period}|${N.subject}`;
-  N.sheetKey = key; N.sheet = null; N.loading = key;
+const maxAt = (rows: Row[], s = ""): string => rows.reduce((m, r) => (r.updated_at > m ? r.updated_at : m), s);
+
+/** 고른 시험 하나(없으면 exam = null). keep = 화면을 비우지 않고 다시 받기(충돌·다른 분 입력 뒤).
+ *  받는 사이에 내 저장이 끼었으면 그 응답은 버리고 저장이 끝난 뒤 다시 받는다(4-B 검수 E). */
+export async function loadSheet(app: App, keep = false): Promise<void> {
+  const key = keyOf();
+  const t = G.begin();
+  if (!keep || N.sheetKey !== key) { N.sheetKey = key; N.sheet = null; N.loading = key; }
   try {
     const r = await api<Sheet>("naesinExamGet", { center_id: N.center, school_year: N.year, semester: N.sem, period: N.period, subject: N.subject });
-    if (N.sheetKey === key) N.sheet = r;
-  } catch (e) { if (N.sheetKey === key) N.err = errMsg(e); }
+    if (N.sheetKey !== key) return;
+    const f = t.fresh(keep && !!N.sheet);
+    if (f === "stale") return;
+    if (f === "later") { void loadSheet(app, true); return; }
+    N.sheet = r; N.rev = r.exam?.rev ?? 0; N.since = maxAt(r.rows, "1970-01-01T00:00:00Z"); // 시각은 서버 값만 씀(이 PC 시계가 틀려도 빠지지 않게)
+  } catch (e) { if (N.sheetKey === key && t.fresh(false) === "use") N.err = errMsg(e); }
   if (N.loading === key) N.loading = "";
+  if (N.sheet?.exam && N.sheetKey === key) watch(app, key); // 다시 그리기 전에 켬(그리는 중 ensureWatch 가 한 번 더 받지 않게)
   app.redraw();
+}
+
+/** 내 저장(칸·줄 추가·삭제·붙여넣기)을 감싼다: 끝난 뒤 미뤄 둔 다시 받기를 한다 */
+export async function saving<T>(app: App, fn: () => Promise<T>): Promise<T> {
+  return await G.saving(fn, () => { if (N.sheet?.exam) void loadSheet(app, true); });
+}
+/** 내가 저장해서 오른 변경 번호는 따라감(하나만 올랐을 때만 — 그사이 다른 분 저장이 끼었으면 5초 확인이 받는다, 원본 rOwnRev) */
+export function myRev(v: number | undefined): void { if (v != null && v === N.rev + 1) N.rev = v; }
+
+/** 줄 하나를 화면 자료에 얹는다. 더 오래된 판(ver 가 작음)은 버린다 — 늦게 온 응답이 새 값을 옛 값으로 덮지 않게 */
+export function putRow(r: Row): void {
+  const s = N.sheet;
+  if (!s) return;
+  const i = s.rows.findIndex((x) => x.id === r.id);
+  if (r.deleted) { if (i >= 0 && s.rows[i].ver <= r.ver) s.rows.splice(i, 1); return; }
+  if (i < 0) s.rows.push(r);
+  else if (s.rows[i].ver <= r.ver) s.rows[i] = r;
+}
+export function dropRow(id: number): void { const s = N.sheet; if (s) s.rows = s.rows.filter((x) => x.id !== id); }
+
+/** 화면에 들어올 때마다: 이 시험의 5초 확인이 멈춰 있으면(다른 메뉴에 다녀옴, 4-B 검수 D) 새로 받고 다시 켠다 */
+export function ensureWatch(app: App): void {
+  if (N.sheet?.exam && N.sheetKey === keyOf() && !N.loading && N.watchKey !== keyOf()) void loadSheet(app, true);
+}
+
+/** 5초마다 변경 번호 확인, 3번에 한 번(15초) 함께 보는 중 신호. 바뀌었으면 바뀐 줄만 받아 얹는다(쓰던 칸은 drafts 가 지킨다).
+ *  다른 시험·다른 화면으로 가면 멈춘다. */
+function watch(app: App, key: string): void {
+  N.stop?.();
+  N.watchKey = key;
+  let tick = 0;
+  const ping = async (id: number) => {
+    const v = (await api<{ viewers: string[] }>("naesinPing", { id })).viewers;
+    if (v.join() !== N.viewers.join()) { N.viewers = v; app.redraw(); }
+  };
+  const id0 = examId();
+  void ping(id0);
+  N.stop = every(5000, async () => {
+    if (keyOf() !== key || examId() !== id0 || !/\/scores(\/naesin)?(\/input)?$/.test(location.hash)) { if (N.watchKey === key) N.watchKey = ""; return false; }
+    if (++tick % 3 === 0) await ping(id0);
+    const r = await api<{ rev: number }>("naesinRev", { id: id0 });
+    if (r.rev === N.rev) return true;
+    const t = G.begin();
+    const ch = await api<{ rows: Row[]; rev: number }>("naesinChanged", { id: id0, since: N.since });
+    if (keyOf() !== key || t.fresh(true) !== "use") return true; // 받는 사이 내 저장이 끼었음 → 다음 차례에
+    for (const x of ch.rows) putRow(x);
+    N.since = maxAt(ch.rows, N.since); N.rev = ch.rev;
+    if (ch.rows.length) { N.fresh = "다른 분이 입력한 내용을 반영했습니다"; app.redraw(); }
+    return true;
+  });
 }

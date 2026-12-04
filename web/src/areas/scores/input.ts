@@ -5,14 +5,14 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { guard } from "lit-html/directives/guard.js";
-import { api, ApiError, token } from "../../shared/core/api";
-import { currentWs } from "../../shared/core/ws";
+import { api, ApiError } from "../../shared/core/api";
+import { cellQueue, type Held } from "../../shared/ui/cell_queue";
 import { checkScore, f1, fmax } from "../../shared/core/mock_calc";
 import { drafts } from "../../shared/ui/drafts";
-import { ask, errMsg, every, openDialog, toast } from "../../shared/ui/ui";
+import { ask, errMsg, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { calcOf, dropCalc, GRADES, type Item, labelOf, loadList, loadSheet, M, saving, type Sheet, type Subj, SUBJ_KO, type Taker, visible } from "./state";
+import { busy, calcOf, dropCalc, GRADES, type Item, labelOf, loadList, loadSheet, M, saving, type Sheet, type Subj, SUBJ_KO, type Taker, visible } from "./state";
 
 const D = drafts();
 const VKEY = "whub.mock.view";
@@ -41,54 +41,31 @@ function setVal(aid: number, iid: number, v: number | null): void {
 }
 
 /** 연결이 끊겨 못 보낸 칸(원본 L617 처럼 버리지 않고 보관했다가 5초마다·'다시 시도'로 다시 보냄). 쓰던 글은 drafts 가 계속 보여 준다.
- *  보관 칸에는 누가(로그인 토큰)·어느 작업공간·어느 시험인지를 묶는다: 로그인이 바뀌면(로그아웃·다른 분 로그인·만료) 보내지 않고 비운다.
- *  다른 시험으로 옮겨도 보관한 시험 번호로 마저 보낸다. 서버 오류(5xx)는 3번까지만 다시 보내고 멈춰 알린다(연결 끊김은 연결될 때까지). */
-interface Q { key: string; aid: number; iid: number; label: string; raw: string; before: number | null; tok: string; ws: string; exam: number; fails: number }
-const RQ = new Map<string, Q>();
-const MAX_5XX = 3;
-let retryStop: null | (() => void) = null;
-const netDown = (e: unknown) => e instanceof ApiError && (e.code === "network" || e.code === "timeout" || e.status === 0);
-const serverErr = (e: unknown) => e instanceof ApiError && e.status >= 500;
-addEventListener("beforeunload", (e) => { if (RQ.size || M.inflight) { e.preventDefault(); e.returnValue = ""; } });
-
-/** 보관을 모두 비운다(로그인이 바뀔 때·작업공간을 바꿀 때). 남은 칸이 있었으면 알린다. */
-export function clearQueue(why: string): void {
-  retryStop?.(); retryStop = null;
-  if (!RQ.size) return;
-  const n = RQ.size;
-  for (const q of RQ.values()) D.drop(q.key);
-  RQ.clear(); UI.failed = false; UI.saved = "";
-  toast(`${why} 보내지 못한 모의고사 칸 ${n}개를 버렸습니다(저장되지 않음).`, "bad");
-}
-token.onChange(() => clearQueue("로그인이 바뀌어"));
-
-async function sendCell(app: App, q: Q): Promise<"ok" | "offline" | "fail"> {
-  if (q.tok !== token.get() || q.ws !== currentWs()) { clearQueue("로그인·작업공간이 바뀌어"); return "fail"; } // 앞 사람 값이 뒷사람 이름으로 가지 않게
-  try {
-    const r = await saving(app, () => api<{ value: number | null; revs: Record<Subj, number> }>("mockCell", { ws: q.ws, id: q.exam, attempt_id: q.aid, item_id: q.iid, value: q.raw, from: q.before }));
+ *  보관·다시 보내기·로그인/작업공간 묶기·서버 오류 3번 멈춤은 shared/ui/cell_queue.ts(내신 입력표와 같은 장치). */
+interface Q extends Held { app: App; aid: number; iid: number; before: number | null }
+const RQ = cellQueue<Q>({
+  what: "모의고사",
+  put: async (q) => {
+    const r = await saving(q.app, () => api<{ value: number | null; revs: Record<Subj, number> }>("mockCell", { ws: q.ws, id: q.exam, attempt_id: q.aid, item_id: q.iid, value: q.raw, from: q.before }));
     if (M.id === q.exam) { setVal(q.aid, q.iid, r.value); if (M.sheet) myRevs(M.sheet, r.revs); }
-    D.saved(q.key, q.raw); RQ.delete(q.key); touch(q.aid);
-    return "ok";
-  } catch (e) {
-    if (netDown(e) || (serverErr(e) && ++q.fails < MAX_5XX)) { RQ.set(q.key, q); return "offline"; }
-    RQ.delete(q.key); D.drop(q.key); touch(q.aid);
-    toast(serverErr(e) ? `서버 오류로 ${MAX_5XX}번 실패해 저장하지 못했습니다: ${q.label} ${q.raw || "빈칸"} — ${errMsg(e)}` : errMsg(e), "bad");
-    if (e instanceof ApiError && e.code === "cell_conflict" && M.id === q.exam) await loadSheet(app, M.id, true);
-    return "fail";
-  }
-}
+    D.saved(q.key, q.raw); touch(q.aid);
+  },
+  dropped: (q) => { D.drop(q.key); touch(q.aid); },
+  failed: async (q, e) => { if (e instanceof ApiError && e.code === "cell_conflict" && M.id === q.exam) await loadSheet(q.app, M.id, true); },
+  busy,
+  cleared: () => { UI.failed = false; UI.saved = ""; },
+});
+/** 보관을 모두 비운다(작업공간을 바꿀 때. 로그인이 바뀌면 cell_queue 가 스스로 비운다). 남은 칸이 있었으면 알린다. */
+export const clearQueue = (why: string): void => RQ.clear(why);
 function status(): void {
   if (RQ.size) { UI.failed = true; UI.saved = `⚠ 저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다`; }
   else if (UI.failed) { UI.failed = false; UI.saved = `✓ 자동 저장됨 ${hm()}`; }
 }
 export async function retryNow(app: App): Promise<void> {
-  for (const q of [...RQ.values()]) { if ((await sendCell(app, q)) === "offline") break; }
+  await RQ.retryNow();
   status(); app.redraw();
 }
-function armRetry(app: App): void {
-  if (retryStop) return;
-  retryStop = every(5000, async () => { await retryNow(app); if (RQ.size) return true; retryStop = null; return false; });
-}
+const armRetry = (app: App): void => RQ.arm(() => { status(); app.redraw(); });
 
 /** 줄마다 '다시 그리기 표시': 그 줄 칸의 보관 글을 버리거나 저장 상태가 바뀌면 올린다(값이 그대로여도 그 줄을 다시 그리게) */
 const TOUCH = new Map<number, number>();
@@ -111,11 +88,11 @@ async function saveCell(app: App, aid: number, subj: Subj, idx: number, el: HTML
   const c = checkScore(raw, it.max);
   if (!c.ok) { D.drop(key); toast(`${labelOf(t)} ${SUBJ_KO[subj]} ${it.no}번: ${c.err}이라 저장하지 않았습니다.`, "bad"); app.redraw(); return; }
   if (c.v === before && !RQ.has(key)) { D.drop(key); app.redraw(); return; }
-  const q: Q = { key, aid: t.id, iid: it.id!, label: `${labelOf(t)} ${SUBJ_KO[subj]} ${it.no}번`, raw, before: RQ.get(key)?.before ?? before, tok: token.get(), ws: currentWs(), exam: M.id, fails: 0 };
+  const q: Q = { key, app, aid: t.id, iid: it.id!, label: `${labelOf(t)} ${SUBJ_KO[subj]} ${it.no}번`, raw, before: RQ.get(key)?.before ?? before, ...RQ.stamp(), exam: M.id, fails: 0 };
   if (!RQ.has(key)) D.sending(key); // 보관 중인 칸을 다시 고치면 보관 글만 바꿔 보낸다(보관은 저장 끝까지 유지)
   UI.pend++; app.redraw();
   try {
-    const r = await sendCell(app, q);
+    const r = await RQ.send(q);
     if (r === "ok") { UI.saved = `✓ 자동 저장됨 ${hm()}`; UI.failed = false; }
     if (r === "offline") { toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 보관했다가 다시 보냅니다.", "bad"); armRetry(app); }
   } finally { UI.pend--; status(); app.redraw(); }
