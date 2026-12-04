@@ -78,7 +78,7 @@ export function studentsView(app: App): View {
   const side = html`
     <div class="s1">
       ${yearSelect(S.year, countYears(S.rows.filter(byCenter)), (y) => { S.year = y; S.yearNote = ""; app.redraw(); })}
-      ${S.yearNote ? html`<div class="note" role="status" style="margin:4px 0 6px">${S.yearNote}</div>` : nothing}
+      ${S.yearNote ? html`<div class="note" role="status" style="margin:4px 0 6px;color:var(--ink2)">${S.yearNote}</div>` : nothing}
       ${S.tracked ? pickSelect(pick, countPicks(inYearRows(S.rows.filter(byCenter))), (p) => { S.pick = p; savePick(app.me.user.email, app.ws, p); app.redraw(); }) : nothing}
       ${oneCenter ? nothing : html`<div class="lab">센터</div>
       <select class="sel" aria-label="센터" .value=${S.center} @change=${(e: Event) => { S.center = (e.target as HTMLSelectElement).value; app.redraw(); }}>

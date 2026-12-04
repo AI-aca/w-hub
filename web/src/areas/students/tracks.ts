@@ -162,7 +162,8 @@ export function firstYear(c: ReturnType<typeof countYears>): { year: YearPick; n
 export function yearSelect(y: YearPick, c: ReturnType<typeof countYears>, onPick: (y: YearPick) => void): TemplateResult {
   const now = thisYear();
   const ys = [...new Set([...Object.keys(c.by), now])].sort().reverse();
-  return html`<div class="lab" title="1~12월 기준. 그 해에 수업·성적·입시 관리 자료가 있는 학생입니다. 입시 학년도(예: 2028학년도 입시)는 준비하는 두 해(2026·2027)에 들어갑니다.">학년도</div>
+  // 글자색은 --ink2(대비 4.5:1 이상, docs/화면_기준.md 10). 흐린 --mute 는 기준 미달이라 새 글자에는 쓰지 않는다
+  return html`<div class="lab" style="color:var(--ink2)" title="1~12월 기준. 그 해에 수업·성적·입시 관리 자료가 있는 학생입니다. 입시 학년도(예: 2028학년도 입시)는 준비하는 두 해(2026·2027)에 들어갑니다.">학년도</div>
     <select class="sel" aria-label="학년도" .value=${y} @change=${(e: Event) => onPick((e.target as HTMLSelectElement).value)}>
       ${ys.map((k) => html`<option value=${k} ?selected=${y === k}>${k}학년도${k === now ? "(이번)" : ""} ${c.by[k] ?? 0}</option>`)}
       <optgroup label="찾을 때만">
