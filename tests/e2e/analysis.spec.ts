@@ -31,8 +31,8 @@ async function open(page: Page, email: string, tab = "input", exam = true) {
   await page.goto("/");
   await loginAs(page, email, email);
   await page.goto(`/#/weiz/analysis/${tab}`);
-  await page.getByLabel("센터").selectOption({ label: "송도" });
-  await page.getByLabel("학년도").selectOption(String(year));
+  await page.getByLabel("센터", { exact: true }).selectOption({ label: "송도" });
+  await page.getByLabel("학년도", { exact: true }).selectOption(String(year));
   const sc = page.getByLabel("학교", { exact: true });
   await sc.selectOption((await sc.locator("option", { hasText: "문항중" }).getAttribute("value"))!);
   await page.getByRole("tablist", { name: "학년" }).getByRole("tab", { name: "2학년" }).click();
