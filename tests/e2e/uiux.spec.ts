@@ -227,6 +227,15 @@ for (const role of ROLES) {
         const id = await ident(page);
         // 큰 글씨(zoom150): CSS 가 px 이라 브라우저 글자 크기 설정은 듣지 않고 확대만 듣는다 → 150% 확대 = 1360px 화면이 907px 로 줄어든 배치와 같다.
         await page.screenshot({ path: `${OUT}/${s.key}_${role.key}_${v}.png` });
+        // 왼쪽 목록이 860px 높이에서 굴리지 않고 끝까지 보이는지(수업 16개, 내신·분석 시험 4개 — 화면 고치기 1차 F2·F3)
+        if (role.key === "원장" && v === "wide" && ["10_수업_overview", "40_내신_input", "50_분석_input"].includes(s.key)) {
+          const cut = await page.evaluate(() => {
+            const box = document.querySelector(".side .s2");
+            const last = [...(box?.querySelectorAll("a.item") ?? [])].at(-1);
+            return !box || !last ? "목록 없음" : last.getBoundingClientRect().bottom > box.getBoundingClientRect().bottom + 1 ? (last.textContent ?? "").trim() : "";
+          });
+          expect(cut, `${s.key}: 왼쪽 목록 마지막 항목이 가려짐`).toBe("");
+        }
         results.push({ screen: s.key, role: role.key, width: vp.w, ident: id, ...(await audit(page)) });
       }
     }

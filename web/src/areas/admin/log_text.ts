@@ -21,9 +21,13 @@ const KEY: Record<string, string> = {
 };
 /** 같은 칸 이름이 영역마다 뜻이 다른 것 */
 const KEY_BY_AREA: Record<string, Record<string, string>> = {
-  scores_weekly: { round: "회차" }, scores_mock: { round: "차수", items: "문항 수", changed: "바뀐 과목" },
+  scores_weekly: { round: "회차" }, scores_mock: { round: "차수", items: "문항 수" },
 };
 const KEY_ANY: Record<string, string> = { round: "차수", changed: "바뀐 칸 수" };
+/** 같은 칸 이름이 동작마다 뜻이 다른 것(동작 이름 = 기록의 '무엇을') */
+const KEY_BY_ACTION: Record<string, Record<string, string>> = {
+  "문항 분석 선택 목록 저장": { n: "항목 수" }, "진도 주차 삭제": { no: "주차 번호" }, "모의 응시자 넣기": { added: "넣은 학생 수" },
+};
 /** 값 이름(영어 코드 → 한국어) */
 const VAL: Record<string, string> = {
   math: "수학", sci: "과학", both: "두 과목", hidden: "숨김(쓰인 곳이 있어 지우지 않음)", deleted: "지움",
@@ -32,10 +36,10 @@ const VAL: Record<string, string> = {
   hope1: "1지망", hope2: "2지망", note: "비고",
   ...(KIND_LABEL as Record<string, string>),
 };
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i; // 글자 안 어디에 있어도(예: 경보 열쇠 '<학생>_1_2')
 
-type Ctx = { me: MeResp; area: string | null };
-const keyName = (k: string, c: Ctx): string => KEY_BY_AREA[c.area ?? ""]?.[k] ?? KEY[k] ?? KEY_ANY[k] ?? k;
+type Ctx = { me: MeResp; area: string | null; action: string };
+const keyName = (k: string, c: Ctx): string => KEY_BY_ACTION[c.action]?.[k] ?? KEY_BY_AREA[c.area ?? ""]?.[k] ?? KEY[k] ?? KEY_ANY[k] ?? k;
 
 /** 권한 한 줄 'weiz/students:열람@송도+청라' → '와이즈만 학생: 열람(송도·청라)' */
 function membership(s: string, c: Ctx): string {
@@ -48,6 +52,7 @@ function membership(s: string, c: Ctx): string {
 
 /** 값 하나를 읽는 말로. 긴 내부 번호는 줄이고 전체는 마우스를 올리면 보인다. */
 function val(v: unknown, k: string, c: Ctx): TemplateResult | string {
+  if (v === "" && k === "center") return "전체 센터"; // 모의 가져오기: 센터를 고르지 않음 = 전체
   if (v === null || v === undefined || v === "") return "없음";
   if (v === true) return "예";
   if (v === false) return "아니요";
@@ -76,9 +81,9 @@ function val(v: unknown, k: string, c: Ctx): TemplateResult | string {
 }
 
 /** 변경 기록 한 줄의 '내용' */
-export function logDetail(detail: Record<string, unknown>, area: string | null, me: MeResp): TemplateResult {
-  const c: Ctx = { me, area };
+export function logDetail(detail: Record<string, unknown>, area: string | null, action: string, me: MeResp): TemplateResult {
+  const c: Ctx = { me, area, action };
   // '반 이름 바꿈'의 from 은 바꾸기 전 이름, '학생 등록'의 from 은 등록한 곳
-  const name = (k: string, v: unknown) => k === "from" ? (v && typeof v === "object" ? "바꾸기 전" : "등록한 곳") : keyName(k, c);
+  const name = (k: string, v: unknown) => k === "subject" && typeof v === "number" ? "과목 번호" : k === "changed" && Array.isArray(v) ? "바뀐 과목" : k === "from" ? (v && typeof v === "object" ? "바꾸기 전" : "등록한 곳") : keyName(k, c);
   return html`${Object.entries(detail ?? {}).map(([k, v], i) => html`${i ? html`<br>` : ""}<span>${name(k, v)}: ${val(v, k, c)}</span>`)}`;
 }

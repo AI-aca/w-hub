@@ -69,8 +69,8 @@ function subjectsCard(app: App): TemplateResult {
         <td><label><input type="checkbox" .checked=${live(s.active)} aria-label=${`${s.name} 사용`} @change=${(e: Event) => void saveSubject(app, s, { active: (e.target as HTMLInputElement).checked })}> ${s.active ? "사용" : "사용 안 함"}</label></td>
         <td class="note">${cnt(s.name)}건</td>
         <td><button class="btn sm" ?disabled=${SG.busy || cnt(s.name) > 0} title=${cnt(s.name) ? `입력된 기록 ${cnt(s.name)}건이 있어 삭제할 수 없습니다. 사용을 끄세요.` : "삭제"} @click=${() => void saveSubject(app, s, { delete: true })}>✕</button></td></tr>`)}</tbody></table>
-    <div class="an-tools" style="margin-top:10px"><input class="sel" placeholder="새 과목 이름(예: 국어)" aria-label="새 과목 이름" maxlength="20" .value=${live(SG.newName)} @input=${(e: Event) => { SG.newName = (e.target as HTMLInputElement).value; }}>
-      <select class="sel" aria-label="새 과목 입력 형식" @change=${(e: Event) => { SG.newLayout = (e.target as HTMLSelectElement).value; }}>
+    <div class="an-tools" style="margin-top:10px"><input class="sel" style="width:220px" placeholder="새 과목 이름(예: 국어)" aria-label="새 과목 이름" maxlength="20" .value=${live(SG.newName)} @input=${(e: Event) => { SG.newName = (e.target as HTMLInputElement).value; }}>
+      <select class="sel" style="width:auto" aria-label="새 과목 입력 형식" @change=${(e: Event) => { SG.newLayout = (e.target as HTMLSelectElement).value; }}>
         <option value="basic" ?selected=${SG.newLayout === "basic"}>단원·난이도형</option><option value="english" ?selected=${SG.newLayout === "english"}>출처·유형형</option></select>
       <button class="btn" ?disabled=${SG.busy} @click=${() => void addSubject(app)}>+ 과목 추가</button>
       <span class="note">이름·형식은 만든 뒤 바꿀 수 없습니다. 기록이 있는 과목은 삭제하지 못하고 사용만 끕니다.</span></div>`);

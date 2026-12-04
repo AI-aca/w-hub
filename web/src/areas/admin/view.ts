@@ -189,7 +189,7 @@ function logsMain(app: App): TemplateResult {
     { key: "at", label: "시각", value: (r) => r.at, cell: (r) => ymdhm(r.at) },
     { key: "who", label: "누가", value: (r) => r.name || r.email, cell: (r) => html`${r.name || r.email}<div class="note">${r.name ? r.email : ""}</div>` },
     { key: "action", label: "무엇을", value: (r) => r.action, cell: (r) => html`<b>${r.action}</b>` },
-    { key: "detail", label: "내용", value: (r) => JSON.stringify(r.detail), cell: (r) => html`<span class="note" style="word-break:break-word">${logDetail(r.detail, r.area, app.me)}</span>` },
+    { key: "detail", label: "내용", value: (r) => JSON.stringify(r.detail), cell: (r) => html`<span class="note" style="word-break:break-word">${logDetail(r.detail, r.area, r.action, app.me)}</span>` },
   ];
   return html`${head({ crumb: "관리", title: "변경 기록" })}<div class="content">
     <div class="bar">

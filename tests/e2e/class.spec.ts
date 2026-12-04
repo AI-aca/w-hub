@@ -282,6 +282,25 @@ test("왼쪽 메뉴 접기·펼치기(기억됨)", async ({ page }) => {
   await expect(page.getByLabel("과정")).toBeVisible();
 });
 
+test("좁은 화면(1100px 아래): 왼쪽이 저절로 접히고, 펼치면 본문 위에 겹쳐 보이며, 다른 화면으로 가면 다시 접힘", async ({ page }) => {
+  await owner(page);
+  await page.setViewportSize({ width: 900, height: 860 });
+  await expect(page.locator("aside.side.mini")).toHaveCount(1);
+  await expect(page.getByLabel("과정")).toBeHidden();
+  const mainW = await page.locator("main.main").evaluate((m) => m.getBoundingClientRect().width);
+  await page.getByRole("button", { name: "메뉴 펼치기" }).click();
+  await expect(page.locator("aside.side.over")).toHaveCount(1);
+  await expect(page.getByLabel("과정")).toBeVisible();
+  expect(await page.locator("main.main").evaluate((m) => m.getBoundingClientRect().width), "펼쳐도 본문 넓이는 줄지 않음").toBeGreaterThanOrEqual(mainW);
+  await side(page).getByRole("link", { name: "시간표 상세" }).click();
+  await expect(page.getByRole("heading", { name: "시간표 상세" })).toBeVisible();
+  await expect(page.locator("aside.side.mini")).toHaveCount(1);
+  // 넓은 화면으로 돌아오면 사용자가 고른 넓은 화면 상태(펼침)로
+  await page.setViewportSize({ width: 1360, height: 860 });
+  await expect(page.locator("aside.side.mini")).toHaveCount(0);
+  await expect(page.getByLabel("과정")).toBeVisible();
+});
+
 test("관리: 강사 소속 센터", async ({ page }) => {
   await prepare(page);
   await page.goto("/");
