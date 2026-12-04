@@ -55,7 +55,8 @@ Deno.test({ name: "준비: 분석 영역 켜기·계정(열람·입력·관리·
     const [s] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values (${ws}, ${C[ws + ":" + c]}, ${n}, ${l}, 1) returning id::int as id`;
     SC[n] = s.id;
   }
-  const subs = ok200(await W(T.owner, "naesinSubjectSave", { center_id: C["weiz:송도"], name: "옛과목", layout: "basic", active: false })).subjects as J[];
+  const [old] = await sql`select s.id::int as id, s.sort from exam_analysis.subjects s where s.center_id = ${C["weiz:송도"]} and s.name = '옛과목'`;
+  const subs = ok200(await W(T.owner, "naesinSubjectSave", { center_id: C["weiz:송도"], id: old.id, sort: old.sort, active: false })).subjects as J[];
   eq(subs.find((s) => s.name === "옛과목")?.active, false);
 }});
 
