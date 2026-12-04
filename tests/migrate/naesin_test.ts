@@ -1,0 +1,283 @@
+// 옮겨 오기 시험: 옛 내신(문항 분석·학생 성적) → W-HUB(5-E). 로컬 Postgres(db_reset 후, 기본 :5433 — SUPABASE_DB_URL 로 바꿈).
+// 옛 자료 모양(naesin 스키마 표 그대로)을 가짜 자료로 흉내 낸다(실제 학생 없음).
+//   개인정보(4-D 검수 H-1): DB 로 보내는 SQL 글자에 이름이 없고(자료는 임시 표 넣기 매개변수로만), 미리 보기·확인 목록·오류에 이름 없음
+//   문항 분석: 센터 잇기(한강 → 한강(김포)·세종 → 연세국제)·표시 이름(빈 것만)·학교 합치기·과목·선택 목록(작업공간 하나)·시험·문항(번호 겹침)·직전 저장본
+//   학생 성적: 명부 잇기 · A-1(학교 둘)·A-2(한 시험 두 줄)·A-3(중→고 3 차이만 잇기, 나머지 확인 목록) · A-4(고등 입학연도 거꾸로) · A-6(담당자 글자·명부 맞음 셈) ·
+//     A-7·A-8(--new-students=weiz,yonsei, 기본은 보존용 줄) · 변경 기록 · 삭제 표시 줄
+//   미리 보기는 쓰지 않음 · 시험 실행은 되돌림 · 넣기 · 원본 함수와 전수 대조 차이 0 · 다시 돌려 같은 결과 · 옵션 바꿔 다시(새로 채움) ·
+//   W-HUB 에서 고친 시험은 덮지 않음 · 같은 단위의 W-HUB 시험이 있으면 막음 · 되돌리기(처음 상태)
+import { deepStrictEqual, ok, rejects } from "node:assert";
+import postgres from "postgres";
+import { extract, load, type OnQuery, preview, undo } from "../../tools/migrate/run.ts";
+import { IN_INSERT, undoScript } from "../../tools/migrate/lib.ts";
+import papers from "../../tools/migrate/jobs/naesin_papers.ts";
+import results from "../../tools/migrate/jobs/naesin_results.ts";
+import { compareAll } from "../../tools/migrate/naesin_compare.ts";
+
+const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
+const sql = postgres(URL, { prepare: false, max: 1, onnotice: () => {} });
+const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
+// deno-lint-ignore no-explicit-any
+type J = any;
+
+const NAMES = ["가온", "나린", "다올", "라희", "마루", "바다", "사랑", "아라", "자람", "차오", "카이", "타니"];
+const hasName = (t: string) => NAMES.find((n) => t.includes(n));
+
+async function setSource() {
+  await sql.unsafe(`drop schema if exists naesin cascade; create schema naesin;
+    create table naesin.regions (name text primary key, sort int not null default 0, center_name text not null default '');
+    create table naesin.schools (id bigint primary key, name text not null, level text not null, sort int not null default 0, active boolean not null default true, region text not null);
+    create table naesin.subjects (region text not null, name text not null, layout text not null default 'basic', sort int not null default 0, active boolean not null default true);
+    create table naesin.codes (id bigint primary key, kind text not null, subject text not null, level text not null, name text not null, sort int not null default 0, region text not null);
+    create table naesin.exams (id bigint primary key, year int not null, subject text not null, school_id bigint not null, grade int not null, semester int not null, term text not null,
+      author text not null default '', comment text not null default '', memo text not null default '', updated_at timestamptz not null default now(), updated_by text not null default '');
+    create table naesin.questions (id bigint generated always as identity primary key, exam_id bigint not null, seq int not null, no text not null default '', form text not null default '',
+      source text not null default '', qtype text not null default '', unit text not null default '', difficulty text not null default '', variant text not null default '',
+      content text not null default '', note text not null default '');
+    create table naesin.exam_backups (year int not null, subject text not null, school_id bigint not null, grade int not null, semester int not null, term text not null,
+      author text not null default '', comment text not null default '', memo text not null default '', questions jsonb not null default '[]', saved_at timestamptz not null,
+      saved_by text not null default '', backup_at timestamptz not null default now());
+    create table naesin.results (id uuid primary key default gen_random_uuid(), region text not null, year int not null, semester int not null, term text not null, subject text not null,
+      detail_subject text not null default '', school_name text not null, school_id bigint, level text not null, grade int not null, entry_year int generated always as (year - grade) stored,
+      student_name text not null, name_no int not null default 0, teacher text not null default '', score numeric(5,1), achievement text not null default '', rank_grade text not null default '',
+      status text not null default '정상', memo text not null default '', ver int not null default 1, deleted boolean not null default false, source text not null default '입력',
+      created_at timestamptz not null default now(), created_by text not null default '', updated_at timestamptz not null default now(), updated_by text not null default '');
+    create table naesin.results_log (id bigint generated always as identity primary key, result_id uuid not null, region text not null, exam_key text not null, action text not null,
+      field text not null default '', before text, after text, by_name text not null default '', at timestamptz not null default now());`);
+  await sql.unsafe(`insert into naesin.regions values ('송도', 10, '와이즈만 송도'), ('한강', 20, ''), ('청라', 30, '와이즈만 청라'), ('산본', 40, '와이즈만 산본'),
+    ('세종', 50, ''), ('배곧', 60, '');
+    insert into naesin.schools values (1, '청라중', '중', 10, true, '청라'), (2, '해솔중', '중', 20, true, '청라'), (3, '청라고', '고', 30, true, '청라'), (4, '옛중', '중', 40, false, '청라'),
+      (5, '세종중', '중', 10, true, '세종'), (6, '세종고', '고', 20, true, '세종'), (7, '산본중', '중', 10, true, '산본'), (8, '배곧중', '중', 10, false, '배곧'),
+      (9, '송도중', '중', 10, true, '송도'), (10, '한강중', '중', 10, true, '한강');
+    insert into naesin.subjects select r.name, s.n, s.l, s.o, s.a from naesin.regions r, (values ('수학', 'basic', 10, true), ('과학', 'basic', 20, true), ('영어', 'english', 30, false)) s(n, l, o, a);
+    insert into naesin.codes select row_number() over (), c.k, c.s, c.l, c.n, c.o, r.name from naesin.regions r,
+      (values ('form', '수학', '중', '객관식', 10), ('form', '수학', '중', '서술형', 20), ('difficulty', '수학', '중', '상', 10), ('unit', '수학', '중', '[중2] 함수 (22개정)', 10),
+              ('variant', '영어', '고', '유', 10), ('qtype', '영어', '중', '빈칸', 10)) c(k, s, l, n, o);
+    insert into naesin.exams values (101, 2025, '수학', 1, 2, 1, '중간', '가쌤', '전체적으로 무난한 시험이었습니다.', '', '2026-11-01 10:00+09', '가져오기'),
+      (102, 2025, '수학', 3, 1, 1, '기말', '', '', '메모 한 줄', '2026-11-02 10:00+09', '나'),
+      (103, 2026, '영어', 5, 2, 2, '중간', 'T', '', '', '2026-11-03 10:00+09', ''),
+      (104, 2024, '과학', 7, 3, 2, '기말', '', '', '', '2026-11-04 10:00+09', '');
+    insert into naesin.questions (exam_id, seq, no, form, qtype, unit, difficulty, content, note) values
+      (101, 1, '1', '객관식', '계산', '[중2] 함수 (22개정)', '상', '일차함수 그래프', ''), (101, 2, '2', '객관식', '이해', '[중2] 함수 (22개정)', '특상', '', '비고 <b>'),
+      (101, 3, '서술형1', '서술형', '추론', '', '중', '긴 내용 "따옴표" & 기호', ''),
+      (102, 1, '1', '객관식', '', '', '하', '', ''), (102, 2, '1', '객관식', '', '', '하', '', '번호 겹침');
+    insert into naesin.questions (exam_id, seq, no, form, source, qtype, difficulty, variant, content) values
+      (103, 1, '1', '객관식', '교과서', '빈칸', '상', '', '빈칸 추론'), (103, 2, '2', '서술형', '외부', '어법', '중', '', '');
+    insert into naesin.exam_backups values (2025, '수학', 1, 2, 1, '중간', '가쌤', '예전 총평', '', '[{"no":"1","form":"객관식","source":"","qtype":"계산","unit":"","difficulty":"상","variant":"","content":"","note":""}]',
+      '2026-10-30 09:00+09', '가져오기', '2026-11-01 10:00+09');`);
+  // 학생 성적: [이름, 번호, 센터, 학교 id·이름, 급, 학년, 학년도, 학기, 시험, 과목, 점수, 상태, 담당자, 상세 과목, 삭제]
+  const R: [string, number, string, number, string, string, number, number, number, string, string, number | null, string, string, string, boolean][] = [
+    ["가온", 0, "청라", 1, "청라중", "중", 2, 2025, 1, "중간", "수학", 95, "정상", "김T", "", false], // 명부와 맞음(입학 2024)
+    ["가온", 0, "청라", 1, "청라중", "중", 2, 2025, 1, "기말", "수학", 100, "정상", "김T", "", false],
+    ["나린", 0, "청라", 1, "청라중", "중", 3, 2025, 1, "중간", "수학", 88.5, "정상", "이T", "", false], // 중3 → 고1(입학기준연도 3 차이) = 한 사람
+    ["나린", 0, "청라", 3, "청라고", "고", 1, 2026, 1, "중간", "과학", 92, "정상", "이T", "물리", false],
+    ["다올", 0, "청라", 1, "청라중", "중", 2, 2025, 1, "중간", "수학", 77, "정상", "", "", false], // A-1 같은 해 학교 둘
+    ["다올", 0, "청라", 2, "해솔중", "중", 2, 2025, 1, "기말", "수학", 81, "정상", "", "", false],
+    ["라희", 0, "청라", 1, "청라중", "중", 1, 2025, 1, "중간", "수학", 90, "정상", "", "", false], // A-2 한 시험에 두 줄(학교만 다름)
+    ["라희", 0, "청라", 2, "해솔중", "중", 1, 2025, 1, "중간", "수학", 60, "정상", "", "", false],
+    ["마루", 0, "청라", 1, "청라중", "중", 3, 2025, 1, "기말", "수학", 99.9, "정상", "", "", false], // A-3 3 차이 아님
+    ["마루", 0, "청라", 3, "청라고", "고", 2, 2026, 1, "중간", "과학", 85, "정상", "", "", false],
+    ["바다", 2, "청라", 1, "청라중", "중", 1, 2025, 1, "기말", "수학", null, "정상", "박", "", false], // 번호 2·점수 빈칸
+    ["사랑", 0, "청라", 2, "해솔중", "중", 1, 2025, 1, "기말", "수학", 70, "정상", "", "", false], // 명부에 같은 이름(입학연도 다름)
+    ["아라", 0, "세종", 5, "세종중", "중", 2, 2025, 2, "중간", "영어", 100, "정상", "Kim", "", false], // 연세국제(A-8)
+    ["자람", 0, "세종", 6, "세종고", "고", 1, 2025, 2, "중간", "영어", 93.3, "정상", "Kim", "영어Ⅰ", false],
+    ["차오", 0, "청라", 2, "해솔중", "중", 2, 2025, 1, "기말", "수학", 50, "정상", "", "", true], // 옛 삭제 표시
+    ["카이", 0, "청라", 2, "해솔중", "중", 3, 2025, 1, "기말", "수학", 95, "특강신청", "김T", "", false], // 상태 특강신청(통계 제외)
+    ["타니", 0, "청라", 1, "청라중", "중", 2, 2025, 1, "기말", "수학", 90, "정상", "", "", false], // 같은 이름이 다른 센터 명부에
+  ];
+  for (const [i, x] of R.entries()) {
+    const id = `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`;
+    await sql`insert into naesin.results (id, student_name, name_no, region, school_id, school_name, level, grade, year, semester, term, subject, score, status, teacher, detail_subject,
+                deleted, source, created_by, updated_by, created_at, updated_at)
+              values (${id}, ${x[0]}, ${x[1]}, ${x[2]}, ${x[3]}, ${x[4]}, ${x[5]}, ${x[6]}, ${x[7]}, ${x[8]}, ${x[9]}, ${x[10]}, ${x[11]}, ${x[12]}, ${x[13]}, ${x[14]}, ${x[15]},
+                      '시트이관', '가', ${i === 0 ? "나" : "가"}, '2026-11-10 10:00+09', '2026-11-11 10:00+09')`;
+  }
+  await sql`insert into naesin.results_log (result_id, region, exam_key, action, field, before, after, by_name, at) values
+    ('00000000-0000-4000-8000-000000000001', '청라', '2025|1|중간|수학', '수정', 'score', '90', '95', '나', '2026-11-16 10:00+09'),
+    ('00000000-0000-4000-8000-000000000001', '청라', '2025|1|중간|수학', '되돌리기', 'score', '95', '90', '나', '2026-11-16 10:01+09'),
+    ('00000000-0000-4000-8000-000000000001', '청라', '2025|1|중간|수학', '수정', 'score', '90', '95', '다', '2026-11-16 10:02+09')`;
+}
+const C = async () => (await sql`select (select count(*) from org.schools)::int as schools, (select count(*) from exam_analysis.subjects)::int as subjects,
+  (select count(*) from exam_analysis.codes)::int as codes, (select count(*) from exam_analysis.papers)::int as papers, (select count(*) from exam_analysis.paper_questions)::int as q,
+  (select count(*) from exam_analysis.paper_backups)::int as bk, (select count(*) from people.students)::int as students,
+  (select count(*) from people.student_aliases where source = 'naesin')::int as aliases, (select count(*) from people.merge_queue where source = 'naesin')::int as mq,
+  (select count(*) from assess.assessments where kind = 'naesin')::int as units, (select count(*) from assess.attempts where kind = 'naesin')::int as attempts,
+  (select count(*) from assess.attempt_log)::int as logs, (select string_agg(display_name, ',' order by id) from org.centers where kind = 'current') as dn`)[0];
+
+/** H-1: DB 로 보낸 글자를 모아, 이름은 '임시 표 넣기' 매개변수에만 있는지 본다 */
+function recorder() {
+  const seen: { q: string; p: unknown[] }[] = [];
+  const on: OnQuery = (q, p) => seen.push({ q, p: p ?? [] });
+  const check = (what: string, data = true) => {
+    ok(seen.length > 0, `${what}: 보낸 문장이 기록되지 않음`);
+    for (const x of seen) {
+      ok(!hasName(x.q), `${what}: SQL 글자에 이름이 들어감 — ${x.q.slice(0, 80)}`);
+      if (x.q !== IN_INSERT) ok(!x.p.some((v) => hasName(JSON.stringify(v) ?? "")), `${what}: 임시 표 넣기 밖의 매개변수에 이름 — ${x.q.slice(0, 80)}`);
+    }
+    if (data) ok(seen.some((x) => x.q === IN_INSERT && hasName(JSON.stringify(x.p))), `${what}: 자료가 매개변수로 가지 않음`);
+    seen.length = 0;
+  };
+  return { on, check };
+}
+const centerId = async (name: string, ws = "weiz") => (await sql`select id from org.centers where workspace_id = ${ws} and name = ${name}`)[0].id;
+
+Deno.test("옛 내신 문항 분석·학생 성적 옮겨 오기(5-E)", async (t) => {
+  await setSource();
+  // 지금 W-HUB(실서버와 같은 모양): 청라 센터에 같은 이름 학교 하나(합쳐짐), 송도 표시 이름은 W-HUB 에서 이미 고침, 명부 학생 셋, 강사 하나
+  await sql`insert into org.schools (workspace_id, center_id, name, level, active, sort) values ('weiz', ${await centerId("청라")}, '청라중', '중', true, 5)`;
+  await sql`update org.centers set display_name = 'W-HUB 송도' where workspace_id = 'weiz' and name = '송도'`;
+  for (const [name, center, entry] of [["가온", "청라", 2024], ["사랑", "청라", 2020], ["타니", "송도", 2024]] as const) {
+    await sql`insert into people.students (workspace_id, name, center_id, entry_year, created_by) values ('weiz', ${name}, ${await centerId(center)}, ${entry}, 'test')`;
+  }
+  await sql`insert into org.staff (workspace_id, name) values ('weiz', '김T')`;
+  const base = await C();
+  const rec = recorder();
+  const pd = await extract(papers, URL), rd = await extract(results, URL);
+
+  await t.step("원본: 센터 6·학교 10·과목 18·선택 목록 36·시험 4·문항 7·저장본 1 / 성적 17·변경 기록 3", () => {
+    eq([pd.check.regions, pd.check.schools, pd.check.subjects, pd.check.codes, pd.check.exams, pd.check.questions, pd.check.backups], [6, 10, 18, 36, 4, 7, 1]);
+    eq([rd.check.results, rd.check.logs, rd.check.scores, rd.check.units, rd.check.special, rd.check.deleted], [17, 3, 16, 4, 1, 1]);
+    eq(rd.check.score_sum10, 13667);
+  });
+
+  await t.step("성적을 먼저 넣으려 하면 막음(학교·과목 없음) — 아무것도 안 바뀜", async () => {
+    const p = await preview(results, URL, rd, {}) as J;
+    ok(p.blockers.schools_missing > 0 && p.blockers.subjects_missing > 0, JSON.stringify(p.blockers));
+    await rejects(load(results, URL, rd, { apply: true, runBy: "test" }), /naesin_papers 를 먼저/);
+    eq(await C(), base);
+  });
+
+  let pp: J;
+  await t.step("문항 분석 미리 보기: 쓰지 않음 · 센터 잇기 · 학교 합치기 · 표시 이름은 빈 것만", async () => {
+    pp = await preview(papers, URL, pd, {}, rec.on) as J;
+    rec.check("문항 미리 보기", false);
+    eq(await C(), base);
+    const cen = Object.fromEntries(pp.centers.map((c: J) => [c.old, c]));
+    eq([cen["한강"].to, cen["배곧"].to, cen["세종"].workspace, cen["세종"].to], ["한강(김포)", "배곧(시흥)", "yonsei", "세종"]);
+    eq([cen["송도"].display_name, cen["청라"].display_name, cen["세종"].display_name], ["kept_whub", "set", "none"]);
+    eq(cen["청라"].schools, { old: 4, inactive: 1, existing: 1, new: 3 });
+    eq(pp.exam_actions, { new: 4 });
+    eq(pp.workspaces.weiz.codes, { old_rows: 30, distinct: 6, new: 6 });
+    eq(pp.workspaces.yonsei.codes, { old_rows: 6, distinct: 6, new: 6 });
+    eq(pp.question_no_repeats, 1);
+    eq(Object.values(pp.blockers).every((v) => (Array.isArray(v) ? v.length === 0 : typeof v === "object" ? Object.keys(v as object).length === 0 : v === 0)), true, JSON.stringify(pp.blockers));
+  });
+
+  await t.step("문항 분석 넣기 → 대조 통과 · 다시 돌리면 모두 same · 바뀐 시험만 refresh · W-HUB 에서 고친 시험은 kept", async () => {
+    const r0 = await load(papers, URL, pd, { apply: false, runBy: "test" });
+    ok(r0.run_id);
+    eq(await C(), base, "시험 실행은 되돌림");
+    const r1 = await load(papers, URL, pd, { apply: true, runBy: "test", onQuery: rec.on }) as J;
+    rec.check("문항 넣기", false);
+    eq(r1.report.exam_actions, { new: 4 });
+    eq([r1.report.new_school_ids.length, r1.report.new_subject_ids.length, r1.report.new_code_ids.length, r1.report.display_names.length], [9, 18, 12, 2]);
+    const c1 = await C();
+    eq([c1.schools, c1.subjects, c1.codes, c1.papers, c1.q, c1.bk], [10, 18, 12, 4, 7, 1]);
+    ok(String(c1.dn).includes("W-HUB 송도") && String(c1.dn).includes("와이즈만 청라"));
+    eq((await sql`select active from org.schools where name = '옛중'`)[0].active, false, "비활성 그대로");
+    const r2 = await load(papers, URL, pd, { apply: true, runBy: "test" }) as J;
+    eq([r2.report.exam_actions, r2.report.new_school_ids, r2.report.backup_actions], [{ same: 4 }, [], { same: 1 }]);
+    eq(await C(), c1);
+    // 옛 사이트에서 시험 하나 고침 → refresh, W-HUB 에서 다른 시험을 고침 → kept(덮지 않음)
+    await sql`update naesin.questions set content = '고친 내용' where exam_id = 102 and seq = 2`;
+    await sql`update exam_analysis.papers set comment = 'W-HUB 에서 고침', ver = 2, updated_by = 'teacher@test.kr' where legacy_ref = 'naesin.exams:103'`;
+    const pd2 = await extract(papers, URL);
+    const r3 = await load(papers, URL, pd2, { apply: true, runBy: "test" }) as J;
+    eq(r3.report.exam_actions, { same: 2, refresh: 1, kept: 1 });
+    eq((await sql`select content from exam_analysis.paper_questions q join exam_analysis.papers p on p.id = q.paper_id where p.legacy_ref = 'naesin.exams:102' and q.seq = 2`)[0].content, "고친 내용");
+    eq((await sql`select comment from exam_analysis.papers where legacy_ref = 'naesin.exams:103'`)[0].comment, "W-HUB 에서 고침");
+    await sql`update naesin.questions set content = '' where exam_id = 102 and seq = 2`;
+    await sql`update exam_analysis.papers set comment = '', ver = 1, updated_by = 'migrate:naesin' where legacy_ref = 'naesin.exams:103'`;
+    await load(papers, URL, pd, { apply: true, runBy: "test" });
+  });
+
+  let rp: J;
+  await t.step("성적 미리 보기(기본: 새 학생 만들지 않음): 쓰지 않음 · 이름 없음 · A-1·A-2·A-3·명부 잇기·보존용", async () => {
+    const before = await C();
+    rp = await preview(results, URL, rd, {}, rec.on) as J;
+    rec.check("성적 미리 보기");
+    eq(await C(), before);
+    ok(!hasName(JSON.stringify(rp)), "미리 보기 결과에 이름 없음");
+    eq(rp.unit_actions, { new: 4 });
+    eq(rp.people.by_action, { link: 1, keep: 7, q_a1: 2, q_a3: 2, q_roster: 1 });
+    eq([rp.people.old_keys, rp.people.groups, rp.people.a1_keys, rp.people.a2_cases], [16, 13, 2, 1]);
+    eq(rp.people.a3_pairs, { middle_high_key_pairs: 2, entry_diff_3: 1 });
+    eq(rp.people.groups_with_middle_and_high, 1, "나린: 중3 → 고1 한 묶음");
+    eq(rp.teachers.rows_match_one_staff, 3);
+    eq(rp.teachers.names_no_match, 3);
+    eq(rp.logs.actions, { "수정→edit": 2, "되돌리기→undo": 1 });
+    const kinds = rp.review.map((x: J) => x.kind).sort();
+    eq(kinds, ["q_a1", "q_a1", "q_a3", "q_a3", "q_roster"]);
+    eq(rp.workspaces.yonsei.students.keep, 2);
+    eq(Object.values(rp.blockers).every((v) => (Array.isArray(v) ? v.length === 0 : typeof v === "object" ? Object.keys(v as object).length === 0 : v === 0)), true, JSON.stringify(rp.blockers));
+  });
+
+  await t.step("성적 넣기(기본) → 대조 통과 · 원본 함수와 전수 대조 차이 0 · 확인 목록 5 · 다시 돌리면 same", async () => {
+    const before = await C();
+    await load(results, URL, rd, { apply: false, runBy: "test" });
+    eq(await C(), before, "시험 실행은 되돌림");
+    const r = await load(results, URL, rd, { apply: true, runBy: "test", onQuery: rec.on }) as J;
+    rec.check("성적 넣기");
+    eq(r.report.unit_actions, { new: 4 });
+    eq(r.report.students_new, 0);
+    const c = await C();
+    eq([c.units, c.attempts, c.logs, c.mq, c.aliases, c.students], [4, 17, 3, 5, 1, base.students]);
+    eq((await sql`select count(*)::int as n from assess.attempts where kind = 'naesin' and student_id is null`)[0].n, 15);
+    eq((await sql`select count(*)::int as n from assess.attempts where kind = 'naesin' and deleted_at is not null`)[0].n, 1);
+    eq((await sql`select array_agg(action order by at) as a from assess.attempt_log`)[0].a, ["edit", "undo", "edit"]);
+    ok(!(await sql`select reason, payload::text as p from people.merge_queue`).some((q) => hasName(q.reason + q.p)), "확인 목록 사유·내용에 이름 없음");
+    const cmp = await compareAll(sql, pd, rd);
+    eq(cmp.diffs, {}, JSON.stringify(cmp.examples));
+    eq([cmp.exams, cmp.questions, cmp.backups, cmp.results, cmp.logs], [4, 7, 1, 17, 3]);
+    ok(cmp.values > 300, String(cmp.values));
+    const r2 = await load(results, URL, rd, { apply: true, runBy: "test" }) as J;
+    eq(r2.report.unit_actions, { same: 4 });
+    eq(await C(), c);
+  });
+
+  await t.step("옵션 --new-students=weiz,yonsei(A-7·A-8): 보존용 줄이 새 학생에 이어짐 · 고등 입학연도 거꾸로(A-4) · 같은 이름 다른 센터는 확인 목록", async () => {
+    const opts = { new_students: ["weiz", "yonsei"] };
+    const p = await preview(results, URL, rd, opts) as J;
+    eq(p.people.by_action, { alias: 1, new: 6, q_a1: 2, q_a3: 2, q_roster: 1, q_elsewhere: 1 });
+    eq(p.people.new_students_entry, { set: 6, blank: 0 });
+    const r = await load(results, URL, rd, { apply: true, runBy: "test", opts }) as J;
+    eq(r.report.students_new, 6);
+    eq(r.report.unit_actions, { refresh: 4 });
+    // 나린: 중3(2025) → 고1(2026) 한 사람, 명부 입학연도 = 2023(중1 입학). 자람: 고1(2025) → 2022
+    const st = await sql`select s.entry_year, count(t.id)::int as n, s.workspace_id from people.students s join assess.attempts t on t.student_id = s.id
+                         where s.created_by = 'migrate:naesin' group by s.id order by 2 desc, 1, 3`;
+    eq(st.map((x) => [x.n, x.entry_year, x.workspace_id]), [[2, 2023, "weiz"], [1, 2022, "yonsei"], [1, 2023, "weiz"], [1, 2024, "weiz"], [1, 2024, "yonsei"], [1, 2025, "weiz"]]);
+    const cmp = await compareAll(sql, pd, rd);
+    eq(cmp.diffs, {}, JSON.stringify(cmp.examples));
+    const r2 = await load(results, URL, rd, { apply: true, runBy: "test", opts }) as J;
+    eq([r2.report.unit_actions, r2.report.students_new], [{ same: 4 }, 0]);
+  });
+
+  await t.step("W-HUB 에서 고친 단위는 덮지 않음(kept) · 대조는 옛 자료로 셈 · 같은 단위의 W-HUB 시험이 있으면 막음", async () => {
+    const [a] = await sql`select t.id, t.assessment_id from assess.attempts t where t.legacy_ref = 'naesin.results:00000000-0000-4000-8000-000000000013'`;
+    await sql`update assess.attempts set memo = '선생님이 고침', updated_by = 'teacher@test.kr' where id = ${a.id}`;
+    const r = await load(results, URL, rd, { apply: true, runBy: "test", opts: { new_students: ["weiz", "yonsei"] } }) as J;
+    eq(r.report.unit_actions, { same: 3, kept: 1 });
+    eq((await sql`select memo from assess.attempts where id = ${a.id}`)[0].memo, "선생님이 고침");
+    await sql`update assess.attempts set memo = '', updated_by = 'migrate:naesin' where id = ${a.id}`;
+    // 옮긴 것이 아닌 같은 단위 시험
+    const [u] = await sql`select id, legacy_ref from assess.assessments where legacy_ref like 'naesin.results:세종%'`;
+    await sql`update assess.assessments set legacy_ref = null where id = ${u.id}`;
+    await rejects(load(results, URL, rd, { apply: true, runBy: "test" }), /이미 있어/);
+    await sql`update assess.assessments set legacy_ref = ${u.legacy_ref} where id = ${u.id}`;
+  });
+
+  await t.step("되돌리기: 성적 → 문항 분석 차례로, 처음 상태 · 되돌리기 SQL 에 자료 없음", async () => {
+    ok(!hasName(undoScript(results, { apply: true })) && !hasName(undoScript(papers, { apply: true })));
+    const dry = await undo(results, URL, false) as J;
+    eq(dry.units_removed, 4);
+    const u1 = await undo(results, URL, true) as J;
+    eq([u1.units_removed, u1.students_removed, u1.units_kept_edited], [4, 6, 0]);
+    const u2 = await undo(papers, URL, true) as J;
+    eq([u2.exams_removed, u2.schools_removed, u2.subjects_removed, u2.codes_removed, u2.backups_removed], [4, 9, 18, 12, 1]);
+    const c = await C();
+    eq({ ...c, mq: 0 }, { ...base, mq: 0 });
+    eq(c.mq, 0);
+  });
+  await sql.end();
+});

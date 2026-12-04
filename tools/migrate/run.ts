@@ -9,6 +9,8 @@
 // 옵션(mock_exams): --new-students=2028,2027  명부에 없는 우리 센터 응시자를 새 학생으로 만들 학년도(기본: 만들지 않음 → 보존용 기록)
 //                   --decide=<파일>           원장님 확인 결과(번호만, 51번 17-6) · --review=<파일>  확인 목록(번호만)을 파일로
 //                   --allow-shrink            옛 시험 응시 줄이 줄거나 빈 것을 그래도 넣기
+// 옵션(naesin_results): --new-students=weiz,yonsei  명부에 없는 옛 내신 학생을 새 학생으로 만들 작업공간(A-7 와이즈만·A-8 연세국제, 기본: 만들지 않음 → 보존용 줄)
+//                   --review=<파일>           확인 목록(학생 이름 없음)을 파일로. naesin_papers 를 먼저 넣는다(학교·과목).
 // 접속: --source=cli:<옛 DB ref> · --target=cli:<W-HUB ref> 면 로그인된 supabase CLI 를 빌려 비밀번호 없이(conn.ts — 원본은 읽기 전용 질의,
 //   W-HUB 는 5분짜리 임시 로그인 역할). 아니면 환경 변수 SOURCE_DB_URL·TARGET_DB_URL(없으면 실행할 때 묻는다 — 화면·셸 기록에 안 남음).
 // 개인정보: 옛 자료는 SQL 글자에 넣지 않고 매개변수로만 보낸다(lib.ts 머리말). 출력·파일에는 개수·번호만.
@@ -211,7 +213,8 @@ async function optsOf(args: string[]): Promise<Record<string, unknown>> {
   const val = (k: string) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
   const o: Record<string, unknown> = {};
   const ns = val("new-students");
-  if (ns) o.new_students = ns.split(",").map((x) => Number(x.trim())).filter((x) => Number.isInteger(x));
+  // 숫자 = 학년도(mock_exams), 글자 = 작업공간(naesin_results: weiz·yonsei)
+  if (ns) o.new_students = ns.split(",").map((x) => x.trim()).filter(Boolean).map((x) => (/^\d+$/.test(x) ? Number(x) : x));
   if (args.includes("--allow-shrink")) o.allow_shrink = true;
   const d = val("decide");
   if (d) o.decide = JSON.parse(await Deno.readTextFile(d)).decide ?? [];

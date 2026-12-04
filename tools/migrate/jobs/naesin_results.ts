@@ -1,0 +1,453 @@
+// 옛 내신 사이트 '학생 성적' 자료 → W-HUB 성적 › 내신(assess kind 'naesin') — 5단계 5-E
+// 원본: School Record 프로젝트 naesin.results·results_log (읽기만). 대상: assess.assessments/attempts/attempt_log · people.students/student_aliases/merge_queue.
+// 먼저 naesin_papers 를 넣어야 한다(학교·과목). 기준: 57번, 작업 카드 5-E·4절(A-1~A-8), 대조표 53번 7절·12절·19절.
+//
+// 무엇을 하나
+//  1) 시험 한 단위 = 센터 × 학년도 × 학기 × 중간/기말 × 과목(Q-01, 44개, legacy_ref 'naesin.results:<센터|학년도|학기|시험|과목>').
+//  2) 성적 줄 = 응시 줄 하나(legacy_ref 'naesin.results:<옛 줄 id>'). 학교는 school_id(같은 센터·같은 이름 — naesin_papers 가 만든 학교), 옛 학교 이름 글자는
+//     school_name_at, 학년 = 학교급+학년, 상세 과목·점수·성취도·등급·상태·담당자 글자·비고 그대로, 옛 만든/고친 사람 글자는 legacy_created_by/legacy_updated_by,
+//     source = 'legacy', 옛 만든/고친 시각 그대로. 옛 삭제 표시 줄은 삭제 표시로(지금 0줄).
+//  3) 학생(옛 키 = 센터·학교·이름·번호·입학기준연도). 명부 입학연도(중1 입학 학년도) g = 중학생 입학기준연도+1, 고등학생 입학기준연도−2(A-4: 시험 연도−학년으로 거꾸로).
+//     같은 센터·이름·번호·g 인 옛 키들을 한 사람 후보(묶음)로 본다 — 중3 → 고1 처럼 입학기준연도가 정확히 3 차이인 중·고 키가 여기서 한 묶음이 된다(A-3).
+//     묶음마다 차례로:
+//       별칭(people.student_aliases source 'naesin', 옛 키) — 둘 이상 다른 학생이면 확인 목록
+//       A-1 같은 학교급에 학교가 둘 이상 · A-2 한 시험(·상세 과목)에 두 줄 · A-3 같은 센터·이름·번호에 g 가 다른 중·고 묶음이 있음(3 차이가 아닌 진학)
+//         → 자동으로 잇지 않고 확인 목록(people.merge_queue, source 'naesin'), 줄은 보존용
+//       명부(같은 작업공간·센터·이름·번호, 사용 중)에 g 가 같은 학생 하나 → 잇기. 묶음이 하나뿐이고 명부 학생이 하나이며 입학연도가 비어 있으면 잇기
+//       명부 후보가 있는데 위가 아님(입학연도 다름·여럿) → 확인 목록
+//       명부에 없음: --new-students 에 그 작업공간(weiz = A-7 와이즈만, yonsei = A-8 연세국제)이 있으면 새 학생(같은 이름이 다른 센터·보관에 있거나
+//         같은 센터·이름·번호에 묶음이 여럿이면 확인 목록), 없으면(기본) 보존용 줄(학생 없음, taker_name·taker_no 에 옛 이름·번호 글자).
+//     새 학생 입학연도 = g(묶음 안에서 어긋나면 비우고 목록), 학교 = 가장 최근 시험의 학교.
+//  4) A-6 담당자: 글자 그대로(teacher_name). 강사 명부와 이름이 정확히 하나 맞는지는 미리 보기에서 센다(응시 줄에 강사 번호 칸이 없어 저장하지 않음 — 보고).
+//     A-5(산본 → 청라 열람 설정)는 옮기지 않는다(성적 자료가 아님).
+//  5) 변경 기록 7: assess.attempt_log(옛 시각·입력자 글자 legacy_by, 동작 '수정'→edit·'되돌리기'→undo, 되돌릴 수 있는 칸만 그 동작, 아니면 빈 동작).
+//  6) 다시 돌려도 같은 결과: 시험 단위마다 W-HUB 에서 아무도 안 고쳤으면(시험 ver 1, 응시 줄·기록이 모두 옮기기 것) 원하는 줄과 같으면 건너뜀(same),
+//     다르면 새로 채움(refresh — 학생 잇기를 바꾼 경우 포함), 고친 시험은 덮지 않음(kept). 같은 단위의 W-HUB 시험(옮긴 것이 아님)이 있으면 막음.
+// 개인정보: 자료는 매개변수로만(lib.ts). 오류·미리 보기·확인 목록에는 개수·센터·학교·학년·회차·학생 번호(uuid)만 — 이름 없음.
+import type { Job } from "../lib.ts";
+import { BY, CENTER_MAP } from "./naesin_papers.ts";
+
+const REF = "naesin.results:";
+/** 5-B 가 되돌릴 수 있는 칸(lib/naesin_rows.ts FIELDS 중 글자·점수 칸). 옛 칸 이름 → W-HUB 칸 이름 */
+const FIELD = String.raw`case f when 'teacher' then 'teacher_name' when 'detail' then 'detail_subject' when 'student_name' then 'student_id'
+  when 'school_name' then 'school_id' when 'grade' then 'grade_at' else f end`;
+const UNDOABLE = `('score', 'status', 'detail_subject', 'achievement', 'rank_grade', 'teacher_name', 'memo')`;
+/** 성적 한 줄의 대조 지문(원본 j 와 W-HUB 에서 다시 만든 j 가 같은 식). 이름은 따로 대조(who).
+ *  점수는 소수 자리 모양을 맞춘다: 옛 칸은 numeric(5,1)(원본에서 센 지문은 95.0), 옮긴 자료는 JSON 숫자(95) — 값은 같음 */
+const RLINE = (j: string) => String.raw`((${j}->>'id') || ':' || md5(jsonb_build_array(${j}->'region', ${j}->'year', ${j}->'semester', ${j}->'term', ${j}->'subject',
+  ${j}->'detail', ${j}->'sname', ${j}->'level', ${j}->'grade', to_jsonb(trim_scale((${j}->>'score')::numeric)), ${j}->'status', ${j}->'teacher', ${j}->'ach', ${j}->'rank', ${j}->'memo',
+  ${j}->'cb', ${j}->'ub', ${j}->'deleted')::text))`;
+const FP = (lines: string, order: string) => String.raw`('x' || substr(md5(coalesce(string_agg(${lines}, ';' order by ${order} collate "C"), '')), 1, 12))::bit(48)::bigint`;
+const UNIT = (j: string) => String.raw`concat_ws('|', ${j}->>'region', ${j}->>'year', ${j}->>'semester', ${j}->>'term', ${j}->>'subject')`;
+const OKEY = (j: string) => String.raw`concat_ws('|', ${j}->>'region', ${j}->>'school', ${j}->>'name', ${j}->>'no', ${j}->>'entry')`;
+
+const SRC_CHECK = (rows: string) => String.raw`
+  with r as (select j from ${rows}), rr as (select j from r where j->>'t' = 'r')
+  select jsonb_build_object(
+    'results', (select count(*) from rr), 'logs', (select count(*) from r where j->>'t' = 'log'),
+    'scores', (select count(*) from rr where jsonb_typeof(j->'score') = 'number'),
+    'score_sum10', (select coalesce((sum((j->>'score')::numeric) * 10)::bigint, 0) from rr),
+    'units', (select count(distinct ${UNIT("j")}) from rr), 'keys', (select count(distinct ${OKEY("j")}) from rr),
+    'special', (select count(*) from rr where coalesce(j->>'status', '') not in ('', '정상')),
+    'deleted', (select count(*) from rr where (j->>'deleted')::boolean),
+    'fp', (select ${FP(RLINE("j"), "j->>'id'")} from rr),
+    'who', (select count(*) from rr), 'keys_one', (select count(distinct ${OKEY("j")}) from rr), 'schools_ok', (select count(*) from rr))`;
+
+const extract = String.raw`
+with xr as (
+  select 1 as o, id::text as k, jsonb_build_object('t', 'r', 'id', id::text, 'region', region, 'year', year, 'semester', semester, 'term', term, 'subject', subject,
+    'detail', detail_subject, 'school', school_id, 'sname', school_name, 'level', level, 'grade', grade, 'entry', coalesce(entry_year, year - grade),
+    'name', student_name, 'no', name_no, 'teacher', teacher, 'score', score, 'ach', achievement, 'rank', rank_grade, 'status', status, 'memo', memo,
+    'deleted', deleted, 'cb', created_by, 'ub', updated_by, 'ca', created_at, 'ua', updated_at) as j
+  from naesin.results
+  union all
+  select 2, lpad(id::text, 12, '0'), jsonb_build_object('t', 'log', 'id', id, 'rid', result_id::text, 'action', action, 'field', field, 'before', before, 'after', after,
+    'by', by_name, 'at', at)
+  from naesin.results_log
+)
+select jsonb_build_object(
+  'rows', coalesce((select jsonb_agg(j order by o, k collate "C") from xr), '[]'::jsonb),
+  'check', jsonb_build_object('rows', (select count(*) from xr)) || (${SRC_CHECK("xr")})) as data`;
+
+/** 바라는 응시 줄(원본 → W-HUB 칸)과 지금 W-HUB 응시 줄을 같은 모양으로 — 같으면 그 시험은 건너뜀 */
+const WANT = (ref: string, sid: string, r: string) => String.raw`jsonb_build_array(${ref}, ${sid}, case when ${sid} is null then ${r}.name else '' end,
+  case when ${sid} is null then ${r}.no else 0 end, ${r}.sid, ${r}.sname, ${r}.lv || ${r}.grade, ${r}.detail, (${r}.j->>'score')::numeric,
+  ${r}.j->>'ach', ${r}.j->>'rank', ${r}.j->>'status', ${r}.j->>'teacher', ${r}.j->>'memo', ${r}.j->>'cb', ${r}.j->>'ub', ${r}.deleted,
+  (${r}.j->>'ca')::timestamptz, (${r}.j->>'ua')::timestamptz)`;
+const HAVE = (t: string) => String.raw`jsonb_build_array(${t}.legacy_ref, ${t}.student_id::text, ${t}.taker_name, ${t}.taker_no, ${t}.school_id, ${t}.school_name_at,
+  ${t}.grade_at, ${t}.detail_subject, ${t}.score, ${t}.achievement, ${t}.rank_grade, ${t}.status, ${t}.teacher_name, ${t}.memo, ${t}.legacy_created_by,
+  ${t}.legacy_updated_by, ${t}.deleted_at is not null, ${t}.created_at, ${t}.updated_at)`;
+
+/** 계획(쓰지 않음). 미리 보기와 넣기가 같은 식. 임시 표 _in(d) 만 읽는다. */
+const CTE = String.raw`
+op as (select coalesce(d->'opts', '{}'::jsonb) as o from _in),
+nw as (select jsonb_array_elements_text(coalesce(o->'new_students', '[]'::jsonb)) as ws from op),
+xs as (select x from _in, jsonb_array_elements(d->'rows') x),
+rg0 as (select distinct x->>'region' as region from xs where x->>'t' = 'r'),
+cm as (${CENTER_MAP("rg0")}),
+rr as (
+  select x as j, x->>'id' as id, x->>'region' as region, (x->>'year')::int as year, (x->>'semester')::int as sem, x->>'term' as term, x->>'subject' as subject,
+         x->>'detail' as detail, (x->>'school')::bigint as oid, x->>'sname' as sname, x->>'level' as lv, (x->>'grade')::int as grade, (x->>'entry')::int as entry,
+         x->>'name' as name, (x->>'no')::int as no, coalesce((x->>'deleted')::boolean, false) as deleted, ${UNIT("x")} as unit, ${OKEY("x")} as okey
+  from xs where x->>'t' = 'r'
+),
+rs as (
+  select rr.*, cm.ws, cm.center_id, cm.center_name, s.id as sid, s.level as slevel,
+         case when rr.lv = '고' then rr.entry - 2 else rr.entry + 1 end as g,
+         concat_ws('|', cm.ws, cm.center_id, rr.name, rr.no) as pk,
+         concat_ws('|', cm.ws, cm.center_id, rr.name, rr.no, case when rr.lv = '고' then rr.entry - 2 else rr.entry + 1 end) as gk
+  from rr join cm on cm.region = rr.region
+  left join org.schools s on s.workspace_id = cm.ws and s.center_id = cm.center_id and s.name = rr.sname
+),
+ky as (select okey, gk, pk, lv, oid, entry, count(*) as n from rs group by okey, gk, pk, lv, oid, entry),
+gr as (
+  select rs.gk, rs.pk, rs.ws, rs.center_id, rs.center_name, rs.region, rs.name, rs.no, rs.g, count(*) as n, count(distinct rs.okey) as keys,
+         count(distinct rs.oid) filter (where rs.lv = '중') > 1 or count(distinct rs.oid) filter (where rs.lv = '고') > 1 as a1,
+         bool_or(rs.lv = '중') as has_m, bool_or(rs.lv = '고') as has_h, count(distinct rs.year - rs.grade + case when rs.lv = '고' then -2 else 1 end) as gn,
+         (array_agg(rs.sname order by rs.year desc, rs.sem desc, rs.term = '기말' desc))[1] as last_school
+  from rs group by rs.gk, rs.pk, rs.ws, rs.center_id, rs.center_name, rs.region, rs.name, rs.no, rs.g
+),
+a2 as (select distinct gk from rs where not deleted group by gk, unit, detail having count(*) > 1),
+ga as (
+  select gr.*, gr.gk in (select gk from a2) as a2,
+    exists (select 1 from gr o where o.pk = gr.pk and o.gk <> gr.gk and ((gr.has_m and o.has_h) or (gr.has_h and o.has_m))) as a3,
+    (select count(*) from gr o where o.pk = gr.pk) > 1 as multi,
+    array(select distinct a.student_id from ky k join people.student_aliases a on a.source = 'naesin' and a.source_key = k.okey where k.gk = gr.gk) as al,
+    array(select p.id from people.students p where p.workspace_id = gr.ws and p.status = 'active' and p.center_id = gr.center_id and p.name = gr.name
+          and p.name_no = gr.no order by p.id) as cands,
+    array(select p.entry_year from people.students p where p.workspace_id = gr.ws and p.status = 'active' and p.center_id = gr.center_id and p.name = gr.name
+          and p.name_no = gr.no order by p.id) as cyears,
+    array(select p.id from people.students p where p.workspace_id = gr.ws and p.status = 'active' and p.center_id = gr.center_id and p.name = gr.name
+          and p.name_no = gr.no and p.entry_year = gr.g order by p.id) as cands_e,
+    exists (select 1 from people.students p where p.workspace_id = gr.ws and p.name = gr.name
+            and (p.status <> 'active' or p.center_id is distinct from gr.center_id)) as elsewhere,
+    gr.ws in (select ws from nw) as newmode
+  from gr
+),
+gd as (
+  select ga.*,
+    case when cardinality(al) > 1 then 'q_alias'
+         when cardinality(al) = 1 then 'alias'
+         when a1 then 'q_a1' when a2 then 'q_a2' when a3 then 'q_a3'
+         when cardinality(cands_e) = 1 then 'link'
+         when not multi and cardinality(cands) = 1 and cyears[1] is null then 'link'
+         when cardinality(cands) > 0 then 'q_roster'
+         when not newmode then 'keep'
+         when multi then 'q_multi'
+         when elsewhere then 'q_elsewhere'
+         when gn > 1 then 'q_entry'
+         else 'new' end as act
+  from ga
+),
+gs as (
+  select gd.*, case act when 'alias' then al[1]::text when 'link' then coalesce(cands_e[1], cands[1])::text when 'new' then 'new:' || gk end as sid_key from gd
+),
+un as (select unit, ws, center_id, center_name, region, year, sem, term, subject, count(*) as n from rs group by 1, 2, 3, 4, 5, 6, 7, 8, 9),
+xu as (
+  select un.*, a.id as aid, (select count(*) from assess.attempts t where t.assessment_id = a.id) as have,
+    case when a.id is null then
+           case when exists (select 1 from assess.assessments b where b.workspace_id = un.ws and b.kind = 'naesin' and b.status = 'active' and b.center_id = un.center_id
+                             and b.school_year = un.year and b.semester = un.sem and b.period = un.term and b.subject = un.subject) then 'conflict' else 'new' end
+         when a.status = 'active' and a.ver = 1 and a.updated_by = '${BY}'
+              and not exists (select 1 from assess.attempt_log l where l.assessment_id = a.id and l.email <> '${BY}')
+              and not exists (select 1 from assess.attempts t where t.assessment_id = a.id and (t.updated_by <> '${BY}' or t.source <> 'legacy')) then 'clean'
+         else 'kept' end as state
+  from un left join assess.assessments a on a.workspace_id = un.ws and a.kind = 'naesin' and a.legacy_ref = '${REF}' || un.unit
+),
+lg as (
+  select x->>'id' as id, x->>'rid' as rid, x->>'action' as action0, ${FIELD.replace(/\bf\b/g, "(x->>'field')")} as field, x->>'before' as b, x->>'after' as a,
+         coalesce(x->>'by', '') as by, (x->>'at')::timestamptz as at
+  from xs where x->>'t' = 'log'
+),
+lgu as (select lg.*, rs.unit from lg left join rs on rs.id = lg.rid),
+wu as (
+  select xu.*,
+    case when state <> 'clean' then state
+         when coalesce((select jsonb_agg(${WANT(`'${REF}' || rs.id`, "gs.sid_key", "rs")} order by rs.id collate "C")
+                        from rs join gs on gs.gk = rs.gk where rs.unit = xu.unit), '[]')
+            = coalesce((select jsonb_agg(${HAVE("t")} order by t.legacy_ref collate "C") from assess.attempts t where t.assessment_id = xu.aid), '[]')
+          and (select count(*) from lgu where lgu.unit = xu.unit) = (select count(*) from assess.attempt_log l where l.assessment_id = xu.aid) then 'same'
+         else 'refresh' end as action
+  from xu
+),
+dupk as (
+  select rs.unit, rs.sid, rs.lv || rs.grade as g2, rs.detail, coalesce(gs.sid_key, 'keep:' || rs.name || '|' || rs.no) as k, count(*) as c
+  from rs join gs on gs.gk = rs.gk where not rs.deleted
+  group by 1, 2, 3, 4, 5 having count(*) > 1
+),
+st as (select s.workspace_id as ws, s.name, count(*) as n from org.staff s where s.active group by 1, 2),
+bad as (
+  select 'result_values' as k, count(*) as n from rs
+  where not (rs.lv in ('중', '고') and rs.grade between 1 and 3 and rs.sem in (1, 2) and rs.term in ('중간', '기말') and length(rs.subject) between 1 and 20
+             and length(rs.name) between 1 and 40 and rs.no between 0 and 99 and length(rs.detail) <= 20 and length(rs.sname) <= 40
+             and coalesce(rs.j->>'status', '') in ('', '정상', '미응시', '특강신청', '휴회', '기타')
+             and (jsonb_typeof(rs.j->'score') <> 'number' or ((rs.j->>'score')::numeric between 0 and 100 and (rs.j->>'score')::numeric = round((rs.j->>'score')::numeric, 1)))
+             and length(rs.j->>'ach') <= 10 and length(rs.j->>'rank') <= 10 and length(rs.j->>'teacher') <= 40 and length(rs.j->>'memo') <= 500
+             and length(rs.j->>'cb') <= 40 and length(rs.j->>'ub') <= 40)
+  union all select 'log_values', count(*) from lgu where unit is null or length(field) > 40 or length(by) > 40
+)`;
+
+const PEOPLE = (where: string) => String.raw`jsonb_build_object(
+  'groups', (select count(*) from gs where ${where}),
+  'roster_link', (select count(*) from gs where ${where} and act in ('link', 'alias')),
+  'review', (select count(*) from gs where ${where} and act like 'q\_%'),
+  'new_candidates', (select count(*) from gs where ${where} and act = 'new'),
+  'keep', (select count(*) from gs where ${where} and act = 'keep'),
+  'rows', jsonb_build_object('roster_link', (select coalesce(sum(n), 0) from gs where ${where} and act in ('link', 'alias')),
+                             'review', (select coalesce(sum(n), 0) from gs where ${where} and act like 'q\_%'),
+                             'new_candidates', (select coalesce(sum(n), 0) from gs where ${where} and act = 'new'),
+                             'keep', (select coalesce(sum(n), 0) from gs where ${where} and act = 'keep')),
+  'queue_kinds', (select coalesce(jsonb_object_agg(act, k), '{}') from (select act, count(*) as k from gs where ${where} and act like 'q\_%' group by 1) q))`;
+const COUNTS = (where: string, gw: string) => String.raw`
+  'results', (select count(*) from rs where ${where}), 'scores', (select count(*) from rs where ${where} and jsonb_typeof(j->'score') = 'number'),
+  'units', (select count(distinct unit) from rs where ${where}), 'old_keys', (select count(distinct okey) from rs where ${where}),
+  'students', ${PEOPLE(gw)}`;
+
+const REASON = String.raw`case act
+  when 'q_alias' then '옛 키들이 이미 서로 다른 학생에 이어져 있음'
+  when 'q_a1' then 'A-1 같은 센터·이름·번호·입학기준연도인데 같은 학교급의 학교가 둘 이상(전학·입력 실수·동명이인)'
+  when 'q_a2' then 'A-2 한 시험(상세 과목)에 같은 이름·번호·입학기준연도 줄이 둘(학교·학년만 다름 — 동명이인?)'
+  when 'q_a3' then 'A-3 같은 센터·이름·번호의 중·고 기록이 입학기준연도 3 차이가 아님(진학으로 이을지)'
+  when 'q_roster' then '명부에 같은 센터·이름·번호 학생이 있으나 입학연도가 다르거나 여럿'
+  when 'q_multi' then '같은 센터·이름·번호에 입학연도가 다른 사람이 여럿(새 학생을 만들면 번호가 겹침)'
+  when 'q_elsewhere' then '같은 이름 학생이 다른 센터나 보관 상태로 명부에 있음(센터 이동인지)'
+  when 'q_entry' then 'A-4 기록마다 계산한 입학연도가 서로 어긋남' end`;
+
+const plan = String.raw`with ${CTE},
+tk as (
+  select gs.gk, jsonb_agg(distinct jsonb_build_object('year', rs.year, 'semester', rs.sem, 'period', rs.term, 'subject', rs.subject,
+                                                      'school', rs.sname, 'grade', rs.lv || rs.grade)) as takes
+  from gs join rs on rs.gk = gs.gk where gs.act like 'q\_%' group by gs.gk
+),
+pairs as (
+  select count(*) as total, count(*) filter (where h.entry - m.entry = 3) as exact
+  from (select distinct pk, okey, entry from rs where lv = '중') m join (select distinct pk, okey, entry from rs where lv = '고') h on h.pk = m.pk
+)
+select jsonb_build_object(
+  'options', (select o from op),
+  'centers', (select jsonb_agg(jsonb_build_object('old', cm.region, 'workspace', cm.ws, 'to', cm.center_name, 'found', cm.center_id is not null,
+      ${COUNTS("rs.region = cm.region", "gs.region = cm.region")}) order by cm.ws, cm.region) from cm),
+  'workspaces', (select jsonb_object_agg(w.ws, jsonb_build_object(${COUNTS("rs.ws = w.ws", "gs.ws = w.ws")}))
+                 from (select distinct ws from cm) w),
+  'unit_actions', (select coalesce(jsonb_object_agg(action, n), '{}') from (select action, count(*) as n from wu group by 1) q),
+  'units', (select jsonb_agg(jsonb_build_object('center', center_name, 'year', year, 'semester', sem, 'period', term, 'subject', subject, 'action', action,
+                                                'rows', n, 'have', have) order by ws, center_name, year, sem, term, subject) from wu),
+  'people', jsonb_build_object(
+     'old_keys', (select count(distinct okey) from rs), 'groups', (select count(*) from gs),
+     'by_action', (select coalesce(jsonb_object_agg(act, k), '{}') from (select act, count(*) as k from gs group by 1) q),
+     'rows_by_action', (select coalesce(jsonb_object_agg(act, k), '{}') from (select act, sum(n) as k from gs group by 1) q),
+     'a1_keys', (select count(*) from (select pk, entry, lv from rs group by pk, entry, lv having count(distinct oid) > 1) z),
+     'a2_cases', (select count(*) from (select pk, entry, unit, detail from rs where not deleted group by 1, 2, 3, 4 having count(*) > 1) z),
+     'a3_pairs', (select jsonb_build_object('middle_high_key_pairs', total, 'entry_diff_3', exact) from pairs),
+     'groups_with_middle_and_high', (select count(*) from gs where has_m and has_h),
+     'new_students', (select count(*) from gs where act = 'new'),
+     'new_students_entry', jsonb_build_object('set', (select count(*) from gs where act = 'new' and gn = 1), 'blank', (select count(*) from gs where act = 'new' and gn > 1)),
+     'roster_active', (select jsonb_object_agg(ws, n) from (select workspace_id as ws, count(*) as n from people.students where status = 'active' group by 1) q),
+     'roster_same_name_center', (select count(*) from gs where cardinality(cands) > 0),
+     'name_no_over_0', (select count(*) from gs where no > 0)),
+  'teachers', (select jsonb_build_object(
+     'rows_with_text', count(*) filter (where t <> ''), 'distinct', count(distinct t) filter (where t <> ''),
+     'rows_match_one_staff', count(*) filter (where t <> '' and m = 1), 'names_match_one_staff', count(distinct t) filter (where t <> '' and m = 1),
+     'names_no_match', count(distinct t) filter (where t <> '' and coalesce(m, 0) = 0), 'staff_active', (select coalesce(sum(n), 0) from st))
+     from (select rs.j->>'teacher' as t, (select st.n from st where st.ws = rs.ws and st.name = rs.j->>'teacher') as m from rs) q),
+  'logs', jsonb_build_object('rows', (select count(*) from lgu),
+     'actions', (select coalesce(jsonb_object_agg(action0 || '→' || case when field in ${UNDOABLE} then case action0 when '수정' then 'edit' when '되돌리기' then 'undo' else '' end else '' end, n), '{}')
+                 from (select action0, field, count(*) as n from lgu group by 1, 2) q)),
+  'blockers', jsonb_build_object(
+     'centers_missing', (select coalesce(jsonb_agg(region), '[]') from cm where center_id is null),
+     'centers_ambiguous', (select count(*) from cm where hits > 1),
+     'schools_missing', (select count(distinct (center_id, sname)) from rs where sid is null),
+     'school_level_mismatch', (select count(*) from rs where sid is not null and slevel <> lv),
+     'subjects_missing', (select count(*) from un where not exists (select 1 from exam_analysis.subjects s where s.center_id = un.center_id and s.name = un.subject)),
+     'conflict_units', (select count(*) from wu where action = 'conflict'),
+     'same_student_twice', (select count(*) from dupk),
+     'bad_values', (select coalesce(jsonb_object_agg(k, n), '{}') from bad where n > 0)),
+  'warnings', (select coalesce(jsonb_agg(w), '[]') from (
+     select '학교가 없습니다 — naesin_papers 를 먼저 넣으세요(' || count(distinct (center_id, sname)) || '곳)' as w from rs where sid is null having count(*) > 0
+     union all select '확인 목록에 이미 있던 묶음 중 이번에는 확인이 필요 없는 것 ' || count(*) || '건(열린 채 둠)'
+       from people.merge_queue q where q.source = 'naesin' and q.status = 'open' and q.source_key not in (select 'grp:' || gk from gs where act like 'q\_%') having count(*) > 0
+     union all select '옛 변경 기록 중 줄을 찾지 못한 것 ' || count(*) || '건' from lgu where unit is null having count(*) > 0) q),
+  'review_how', '옛 사이트(내신 › 학생 성적)에서 그 센터·과목·학년도·학기·시험을 열고 학교·학년 묶음에서 학생을 찾습니다. 이름은 이 파일에 없고 W-HUB 확인 목록(people.merge_queue, source naesin, 번호 queue_key)에 있습니다. candidates 는 W-HUB 학생 번호: https://ai-aca.github.io/w-hub/#/<작업공간>/students/<번호>',
+  'review', (select coalesce(jsonb_agg(jsonb_build_object('no', rn, 'kind', act, 'workspace', ws, 'center', center_name, 'rows', n, 'takes', takes,
+                                                          'candidates', to_jsonb(cands), 'why', why) order by rn), '[]')
+             from (select row_number() over (order by gs.ws, gs.center_name, gs.act, tk.takes::text) as rn, gs.*, tk.takes, ${REASON} as why
+                   from gs join tk on tk.gk = gs.gk) q)
+) as plan`;
+
+const load = String.raw`
+-- 0) 막는 것(센터·학교·과목·값)
+create temp table _cm on commit drop as with ${CTE} select region, ws, center_id, center_name, hits from cm;
+if exists (select 1 from _cm where center_id is null) then raise exception '옛 센터 %곳이 W-HUB 지금 운영 센터에 없어 아무것도 넣지 않았습니다.', (select count(*) from _cm where center_id is null); end if;
+if exists (select 1 from _cm where hits > 1) then raise exception '옛 센터 글자가 W-HUB 의 여러 센터에 맞아 정할 수 없습니다. 아무것도 넣지 않았습니다.'; end if;
+select count(*) into v_n from (with ${CTE} select 1 from rs where sid is null) q;
+if v_n > 0 then raise exception '학교를 찾지 못한 성적 줄이 %줄 있어 아무것도 넣지 않았습니다. naesin_papers 를 먼저 넣으세요.', v_n; end if;
+select count(*) into v_n from (with ${CTE} select 1 from rs where slevel <> lv) q;
+if v_n > 0 then raise exception '학교급이 W-HUB 학교와 다른 성적 줄이 %줄 있어 아무것도 넣지 않았습니다.', v_n; end if;
+select count(*) into v_n from (with ${CTE} select 1 from un where not exists (select 1 from exam_analysis.subjects s where s.center_id = un.center_id and s.name = un.subject)) q;
+if v_n > 0 then raise exception '과목이 없는 시험 단위가 %개 있어 아무것도 넣지 않았습니다. naesin_papers 를 먼저 넣으세요.', v_n; end if;
+select count(*) into v_n from (with ${CTE} select 1 from bad where n > 0) q;
+if v_n > 0 then raise exception '옛 자료에 W-HUB 칸 한도를 넘는 값이 있어(미리 보기 blockers.bad_values) 아무것도 넣지 않았습니다.'; end if;
+-- 1) 잠금(서버와 같은 순서): 시험 단위(naesin-exam) → 옮긴 시험 줄 → (학생 이름)
+perform pg_advisory_xact_lock(hashtext('naesin-exam|' || k)) from (
+  select distinct concat_ws('|', ws, center_id, year, sem, term, subject) as k from (with ${CTE} select * from un) u order by 1) q;
+perform 1 from assess.assessments a where a.workspace_id in ('weiz', 'yonsei') and a.kind = 'naesin' and a.legacy_ref like '${REF}%' order by a.id for no key update;
+-- 2) 분류(잠근 뒤)
+create temp table _gs on commit drop as with ${CTE}
+  select gk, ws, center_id, center_name, region, name, no, g, n, keys, a1, a2, a3, has_m, has_h, gn, last_school, al, cands, act, sid_key, null::uuid as sid from gs;
+select count(*) into v_n from (with ${CTE} select 1 from dupk) q;
+if v_n > 0 then raise exception '한 시험·학교·학년·상세 과목에 같은 학생(또는 같은 보존용 이름·번호)이 두 줄이 되어 아무것도 넣지 않았습니다: %건', v_n; end if;
+-- 3) 학생: 새 학생(A-7·A-8 옵션) → 별칭 → 확인 목록
+perform pg_advisory_xact_lock(hashtext('student-name|' || ws || '|' || center_id || '|' || name)) from (select distinct ws, center_id, name from _gs where act = 'new' order by 1, 2, 3) q;
+with ins as (
+  insert into people.students (workspace_id, name, name_no, center_id, school_name, entry_year, created_by, updated_by)
+  select ws, name, no, center_id, coalesce(last_school, ''), case when gn = 1 then g end, '${BY}', '${BY}' from _gs where act = 'new' order by ws, center_id, name, no
+  returning id, workspace_id, center_id, name, name_no)
+update _gs set sid = ins.id from ins where _gs.act = 'new' and _gs.ws = ins.workspace_id and _gs.center_id = ins.center_id and _gs.name = ins.name and _gs.no = ins.name_no;
+update _gs set sid = sid_key::uuid where act in ('alias', 'link');
+if exists (select 1 from _gs where act in ('new', 'alias', 'link') and sid is null) then raise exception '학생을 정하지 못한 묶음이 있습니다.'; end if;
+create temp table _rk on commit drop as with ${CTE} select distinct okey, gk from rs;
+insert into people.student_aliases (student_id, source, source_key)
+  select g.sid, 'naesin', k.okey from _rk k join _gs g on g.gk = k.gk where g.sid is not null
+  on conflict (source, source_key) do update set student_id = excluded.student_id;
+insert into people.merge_queue (workspace_id, source, source_key, payload, candidates, reason)
+  select g.ws, 'naesin', 'grp:' || g.gk,
+         jsonb_build_object('kind', g.act, 'rows', g.n, 'keys', g.keys, 'center_id', g.center_id, 'entry_year', g.g, 'middle', g.has_m, 'high', g.has_h),
+         g.cands, ${REASON.replace(/\bact\b/, "g.act")}
+  from _gs g where g.act like 'q\_%' and not exists (select 1 from people.merge_queue q where q.source = 'naesin' and q.source_key = 'grp:' || g.gk);
+-- 4) 시험 단위: 바라는 줄과 비교해 같으면 그대로, 다르면 새로 채움(학생 잇기 바뀜 포함), 고친 시험은 그대로
+create temp table _rs on commit drop as with ${CTE} select id, j, unit, gk, sid, sname, lv, grade, detail, name, no, deleted, center_id from rs;
+create temp table _xu on commit drop as with ${CTE} select unit, ws, center_id, center_name, region, year, sem, term, subject, n, aid, state from xu;
+select count(*) into v_n from _xu where state = 'conflict';
+if v_n > 0 then raise exception '같은 센터·학년도·학기·시험·과목의 W-HUB 내신 시험(옮긴 것이 아님)이 이미 있어 아무것도 넣지 않았습니다: %개', v_n; end if;
+alter table _xu add column action text;
+update _xu u set action = case when u.state <> 'clean' then u.state
+  when coalesce((select jsonb_agg(${WANT(`'${REF}' || r.id`, "g.sid::text", "r")} order by r.id collate "C") from _rs r join _gs g on g.gk = r.gk where r.unit = u.unit), '[]')
+       = coalesce((select jsonb_agg(${HAVE("t")} order by t.legacy_ref collate "C") from assess.attempts t where t.assessment_id = u.aid), '[]')
+   and (select count(*) from _in, jsonb_array_elements(d->'rows') x join _rs r on r.id = x->>'rid' where x->>'t' = 'log' and r.unit = u.unit)
+       = (select count(*) from assess.attempt_log l where l.assessment_id = u.aid) then 'same'
+  else 'refresh' end;
+delete from assess.attempt_log where assessment_id in (select aid from _xu where action = 'refresh');
+delete from assess.attempts where assessment_id in (select aid from _xu where action = 'refresh');
+update assess.assessments a set title = u.year || '학년도 ' || u.sem || '학기 ' || u.term || '고사 ' || u.subject, updated_at = now()
+  from _xu u where a.id = u.aid and u.action = 'refresh';
+insert into assess.assessments (workspace_id, kind, school_year, title, center_id, semester, period, subject, legacy_ref, created_by, updated_by)
+  select ws, 'naesin', year, year || '학년도 ' || sem || '학기 ' || term || '고사 ' || subject, center_id, sem, term, subject, '${REF}' || unit, '${BY}', '${BY}'
+  from _xu where action = 'new' order by ws, center_id, year, sem, term, subject;
+update _xu u set aid = a.id from assess.assessments a where u.action = 'new' and a.workspace_id = u.ws and a.kind = 'naesin' and a.legacy_ref = '${REF}' || u.unit;
+-- 5) 응시 줄(옛 줄 순서 = 옛 id)·변경 기록
+insert into assess.attempts (assessment_id, center_id, student_id, taker_name, taker_no, grade_at, status, memo, legacy_ref, school_id, school_name_at, detail_subject,
+                             score, achievement, rank_grade, teacher_name, source, legacy_created_by, legacy_updated_by, deleted_at, deleted_by,
+                             created_at, created_by, updated_at, updated_by)
+  select u.aid, r.center_id, g.sid, case when g.sid is null then r.name else '' end, case when g.sid is null then r.no else 0 end, r.lv || r.grade,
+         coalesce(r.j->>'status', ''), coalesce(r.j->>'memo', ''), '${REF}' || r.id, r.sid, r.sname, r.detail, (r.j->>'score')::numeric,
+         coalesce(r.j->>'ach', ''), coalesce(r.j->>'rank', ''), coalesce(r.j->>'teacher', ''), 'legacy', coalesce(r.j->>'cb', ''), coalesce(r.j->>'ub', ''),
+         case when r.deleted then (r.j->>'ua')::timestamptz end, case when r.deleted then '${BY}' else '' end,
+         (r.j->>'ca')::timestamptz, '${BY}', (r.j->>'ua')::timestamptz, '${BY}'
+  from _rs r join _xu u on u.unit = r.unit join _gs g on g.gk = r.gk
+  where u.action in ('new', 'refresh') order by u.aid, r.id collate "C";
+insert into assess.attempt_log (assessment_id, attempt_id, field, before, after, at, email, action, legacy_by)
+  select t.assessment_id, t.id, l.field,
+         case when l.field = 'score' then case when coalesce(l.b, '') = '' then null when l.b ~ '^\d{1,3}(\.\d+)?$' then to_jsonb(l.b::numeric) else to_jsonb(l.b) end
+              when l.b is null then null else to_jsonb(l.b) end,
+         case when l.field = 'score' then case when coalesce(l.a, '') = '' then null when l.a ~ '^\d{1,3}(\.\d+)?$' then to_jsonb(l.a::numeric) else to_jsonb(l.a) end
+              when l.a is null then null else to_jsonb(l.a) end,
+         l.at, '${BY}',
+         case when l.field in ${UNDOABLE} then case l.action0 when '수정' then 'edit' when '되돌리기' then 'undo' else '' end else '' end, left(l.by, 40)
+  from (with ${CTE} select * from lgu) l
+  join assess.attempts t on t.legacy_ref = '${REF}' || l.rid and t.kind = 'naesin'
+  join _xu u on u.aid = t.assessment_id and u.action in ('new', 'refresh')
+  order by l.at, l.id;`;
+
+/** W-HUB 쪽 대조값: 옮긴 단위는 W-HUB 표에서 다시 만들고, W-HUB 에서 고쳐 건너뛴 단위(kept)만 옛 자료로 센다(덮지 않았으므로). */
+const checkTarget = String.raw`
+with mine as (select u.unit, u.aid, u.region from _xu u where u.action <> 'kept'),
+xs as (select x from _in, jsonb_array_elements(d->'rows') x),
+src as (select x->>'id' as id, x from xs where x->>'t' = 'r'),
+ta as (select t.*, m.unit, m.region from mine m join assess.attempts t on t.assessment_id = m.aid),
+wj as (
+  select jsonb_build_object('id', substr(t.legacy_ref, ${REF.length + 1}), 'region', (select c.region from _cm c where c.center_id = a.center_id), 'year', a.school_year,
+    'semester', a.semester, 'term', a.period, 'subject', a.subject, 'detail', t.detail_subject, 'sname', t.school_name_at, 'level', left(t.grade_at, 1),
+    'grade', right(t.grade_at, 1)::int, 'score', t.score, 'status', t.status, 'teacher', t.teacher_name, 'ach', t.achievement, 'rank', t.rank_grade,
+    'memo', t.memo, 'cb', t.legacy_created_by, 'ub', t.legacy_updated_by, 'deleted', t.deleted_at is not null, 't', 'r') as j
+  from ta t join assess.assessments a on a.id = t.assessment_id
+  union all
+  select s.x from src s join _rs r on r.id = s.id join _xu u on u.unit = r.unit where u.action = 'kept'
+),
+who as (
+  select t.id from ta t join src s on '${REF}' || s.id = t.legacy_ref left join people.students p on p.id = t.student_id
+  where case when t.student_id is null then t.taker_name = s.x->>'name' and t.taker_no = (s.x->>'no')::int
+             else p.name = s.x->>'name' and p.name_no = (s.x->>'no')::int end
+),
+ky as (
+  select concat_ws('|', s.x->>'region', s.x->>'school', s.x->>'name', s.x->>'no', s.x->>'entry') as okey, count(distinct coalesce(t.student_id::text, 'keep')) as c
+  from ta t join src s on '${REF}' || s.id = t.legacy_ref group by 1
+),
+sch as (
+  select t.id from ta t join org.schools sc on sc.id = t.school_id and sc.name = t.school_name_at and sc.center_id = t.center_id and sc.level = left(t.grade_at, 1)
+),
+kept as (select s.x from src s join _rs r on r.id = s.id join _xu u on u.unit = r.unit where u.action = 'kept'),
+kl as (select x from xs where x->>'t' = 'log' and x->>'rid' in (select s.x->>'id' from kept s))
+select jsonb_build_object(
+  'rows', (select count(*) from xs),
+  'results', (select count(*) from wj), 'logs', (select count(*) from assess.attempt_log l join mine m on m.aid = l.assessment_id) + (select count(*) from kl),
+  'scores', (select count(*) from wj where jsonb_typeof(j->'score') = 'number'),
+  'score_sum10', (select coalesce((sum((j->>'score')::numeric) * 10)::bigint, 0) from wj),
+  'units', (select count(*) from _xu u where u.action = 'kept' or exists (select 1 from assess.assessments a where a.id = u.aid and a.kind = 'naesin'
+            and a.legacy_ref = '${REF}' || u.unit and a.center_id = u.center_id and a.school_year = u.year and a.semester = u.sem and a.period = u.term and a.subject = u.subject)),
+  'keys', (select count(*) from ky) + (select count(distinct ${OKEY("x")}) from kept),
+  'special', (select count(*) from wj where coalesce(j->>'status', '') not in ('', '정상')),
+  'deleted', (select count(*) from wj where (j->>'deleted')::boolean),
+  'fp', (select ${FP(RLINE("j"), "j->>'id'")} from wj),
+  'who', (select count(*) from who) + (select count(*) from kept),
+  'keys_one', (select count(*) from ky where c = 1) + (select count(distinct ${OKEY("x")}) from kept),
+  'schools_ok', (select count(*) from sch) + (select count(*) from kept))`;
+
+const report = String.raw`select jsonb_build_object(
+  'unit_actions', (select coalesce(jsonb_object_agg(action, n), '{}') from (select action, count(*) as n from _xu group by 1) q),
+  'groups_by_action', (select coalesce(jsonb_object_agg(act, n), '{}') from (select act, count(*) as n from _gs group by 1) q),
+  'rows_by_action', (select coalesce(jsonb_object_agg(act, k), '{}') from (select act, sum(n) as k from _gs group by 1) q),
+  'students_new', (select count(*) from _gs where act = 'new'),
+  'merge_queue_open', (select count(*) from people.merge_queue where source = 'naesin' and status = 'open'),
+  'attempts_written', (select count(*) from _rs r join _xu u on u.unit = r.unit where u.action in ('new', 'refresh')))`;
+
+/** 되돌리기: W-HUB 에서 아무도 안 고친 옮긴 시험 단위(응시 줄·기록 같이), 남은 옮긴 줄에 안 쓰이는 naesin 별칭, 옮기기가 만든 학생 중 고친 적 없고
+ *  어떤 표에서도 가리키지 않는 학생(외래 키 목록에서 자동으로), 지운 단위에만 걸린 열린 확인 목록. 고친 단위·연결이 있는 학생은 남기고 개수를 알린다. */
+export const UNDO = String.raw`
+create temp table _ua on commit drop as
+  select a.id, a.legacy_ref, (a.status = 'active' and a.ver = 1 and a.updated_by = '${BY}'
+    and not exists (select 1 from assess.attempt_log l where l.assessment_id = a.id and l.email <> '${BY}')
+    and not exists (select 1 from assess.attempts t where t.assessment_id = a.id and (t.updated_by <> '${BY}' or t.source <> 'legacy'))) as clean
+  from assess.assessments a where a.workspace_id in ('weiz', 'yonsei') and a.kind = 'naesin' and a.legacy_ref like '${REF}%';
+perform 1 from assess.assessments where id in (select id from _ua) order by id for no key update;
+delete from assess.assessments where id in (select id from _ua where clean);
+delete from people.student_aliases al where al.source = 'naesin' and not exists (
+  select 1 from assess.attempts t join assess.assessments a on a.id = t.assessment_id where t.student_id = al.student_id and a.legacy_ref like '${REF}%');
+create temp table _us on commit drop as
+  select p.id from people.students p where p.workspace_id in ('weiz', 'yonsei') and p.created_by = '${BY}' and p.ver = 1;
+select count(*) into v_m from _us;
+for v_rec in select c.conrelid::regclass::text as tbl, a.attname as col
+             from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+             where c.contype = 'f' and c.confrelid = 'people.students'::regclass and cardinality(c.conkey) = 1 loop
+  execute format('delete from _us u where exists (select 1 from %s x where x.%I = u.id)', v_rec.tbl, v_rec.col);
+end loop;
+delete from people.students where id in (select id from _us);
+delete from people.merge_queue q where q.source = 'naesin' and q.status = 'open' and not exists (select 1 from _ua where not clean);
+insert into _undo select jsonb_build_object(
+  'units_removed', (select count(*) from _ua where clean), 'units_kept_edited', (select count(*) from _ua where not clean),
+  'students_removed', (select count(*) from _us), 'students_kept_linked', v_m - (select count(*) from _us),
+  'students_left_from_migration', (select count(*) from people.students where created_by = '${BY}'),
+  'merge_queue_open_left', (select count(*) from people.merge_queue where source = 'naesin' and status = 'open'));`;
+
+const job: Job = {
+  id: "naesin_results",
+  source: "School Record · naesin.results·results_log",
+  target: "assess.*(내신) · people.students/aliases/merge_queue",
+  extract,
+  load,
+  plpgsql: true,
+  checkTarget,
+  plan,
+  report,
+  undo: UNDO,
+};
+export default job;
