@@ -54,6 +54,8 @@ bash tests/local/db_reset.sh
 (cd tests/server && npx deno test -A -q naesin_input_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && npx deno test -A -q naesin_result_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && npx deno test -A -q analysis_test.ts paper_server_compare_test.ts)
 echo "== 3-2. 옮겨 오기 시험"
 (cd tools/migrate && npx deno check run.ts && npx deno lint -q)
 bash tests/local/db_reset.sh

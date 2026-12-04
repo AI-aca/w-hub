@@ -1,0 +1,86 @@
+// 분석(문항) 화면 상태: 처음 목록(센터·과목·학교·학년도, naesinBoot 를 분석 영역으로) · 선택 목록 · 고른 센터·학년도·과목·학교급·학교·학년·시험 ·
+// 그 센터·학년도·과목의 시험 목록(사이드바 숫자·시험 4칸·시험 목록 탭이 같이 씀). 시험 하나의 입력 상태는 editor.ts.
+// 계산은 하지 않는다 — shared/core/paper_calc(서버와 같은 파일)로 그때그때 낸다. 영역 격리: 다른 영역 화면을 가져오지 않는다.
+import { api } from "../../shared/core/api";
+import { thisSchoolYear } from "../../shared/core/naesin_calc";
+import type { CodeKind } from "../../shared/core/paper_calc";
+import { errMsg } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+
+export interface Center { id: number; name: string; display_name: string }
+export interface Subject { id: number; center_id: number; name: string; layout: string; sort: number; active: boolean }
+export interface School { id: number; center_id: number; name: string; level: string; sort: number; active: boolean }
+export interface Code { kind: CodeKind; subject: string; level: string; name: string; sort: number }
+export interface PaperItem {
+  id: number; school_id: number; school: string; level: string; grade: number; semester: number; period: string; author: string;
+  has_comment: boolean; updated_at: string; by_name: string; n: number;
+}
+
+export const A = {
+  ws: "", err: "", boot: null as null | { centers: Center[]; subjects: Subject[]; schools: School[]; years: number[] },
+  codes: null as Code[] | null, ai: false,
+  center: 0, year: 0, subject: "", level: "", school: 0, grade: 1, sem: 0, period: "",
+  list: null as PaperItem[] | null, listKey: "",
+};
+
+const PICK = (ws: string) => `whub.analysis.pick.${ws}`;
+/** 고른 센터·과목·학교급·학교·학년을 이 브라우저에 기억(원본 savePick 과 같음). 저장이 안 되는 브라우저면 기억하지 않음 */
+export function savePick(): void {
+  try { localStorage.setItem(PICK(A.ws), JSON.stringify({ center: A.center, subject: A.subject, level: A.level, school: A.school, grade: A.grade })); } catch { /* 저장 불가 */ }
+}
+export function resetA(ws: string): void {
+  let p: Record<string, unknown> = {};
+  try { p = JSON.parse(localStorage.getItem(PICK(ws)) ?? "{}") as Record<string, unknown>; } catch { p = {}; }
+  Object.assign(A, { ws, err: "", boot: null, codes: null, ai: false, center: Number(p.center) || 0, year: 0, subject: String(p.subject ?? ""),
+    level: String(p.level ?? ""), school: Number(p.school) || 0, grade: [1, 2, 3].includes(Number(p.grade)) ? Number(p.grade) : 1, sem: 0, period: "", list: null, listKey: "" });
+}
+
+export const subjectsOf = (cid = A.center): Subject[] => (A.boot?.subjects ?? []).filter((s) => s.center_id === cid);
+export const activeSubjects = (cid = A.center): Subject[] => subjectsOf(cid).filter((s) => s.active);
+export const schoolsOf = (cid = A.center): School[] => (A.boot?.schools ?? []).filter((s) => s.center_id === cid);
+export const centerOf = (): Center | undefined => A.boot?.centers.find((c) => c.id === A.center);
+/** 리포트·이미지 머리말 학원 이름(원본 RN: 표시 이름, 비면 센터 이름) */
+export const centerName = (): string => { const c = centerOf(); return (c?.display_name || c?.name || "").trim(); };
+export const layoutOf = (subject = A.subject): string => subjectsOf().find((s) => s.name === subject)?.layout ?? "basic";
+export const schoolOf = (id = A.school): School | undefined => schoolsOf().find((s) => s.id === id);
+/** 선택 목록 한 종류(과목·학교급 기준, 표시 순서) */
+export const codesOf = (kind: CodeKind, subject = A.subject, level = A.level): string[] =>
+  (A.codes ?? []).filter((c) => c.kind === kind && c.subject === subject && c.level === level).map((c) => c.name);
+/** 학년도 고르기(원본 yearOptions): 2025 ~ 올해+1, 기록 있는 해 포함 */
+export function yearOptions(): number[] {
+  const y = thisSchoolYear(), s = new Set<number>(A.boot?.years ?? []);
+  for (let v = 2025; v <= y + 1; v++) s.add(v);
+  return [...s].sort((a, b) => b - a);
+}
+/** 시험 하나가 다 골라졌는지 */
+export const picked = (): boolean => !!(A.subject && A.level && A.school && A.grade && A.sem && A.period);
+export const keyArgs = () => ({ school_id: A.school, school_year: A.year, subject: A.subject, grade: A.grade, semester: A.sem, period: A.period });
+export const keyStr = (): string => (picked() ? `${A.ws}|${A.center}|${A.year}|${A.subject}|${A.school}|${A.grade}|${A.sem}|${A.period}` : "");
+
+export async function loadBoot(app: App): Promise<void> {
+  try {
+    const [b, c] = await Promise.all([
+      api<NonNullable<typeof A.boot>>("naesinBoot", { area: "analysis" }),
+      api<{ codes: Code[]; ai: boolean }>("anaCodes", {}),
+    ]);
+    A.boot = b; A.codes = c.codes; A.ai = c.ai;
+  } catch (e) { A.err = errMsg(e); }
+  app.redraw();
+}
+export async function reloadCodes(app: App): Promise<void> {
+  try { const c = await api<{ codes: Code[]; ai: boolean }>("anaCodes", {}); A.codes = c.codes; A.ai = c.ai; } catch { /* 다음에 */ }
+  app.redraw();
+}
+/** 센터·학년도·과목의 시험 목록(원본 examList + schoolSummary) */
+export async function loadList(app: App, force = false): Promise<void> {
+  const key = `${A.center}|${A.year}|${A.subject}`;
+  if (!force && A.listKey === key) return;
+  A.listKey = key; if (!force) A.list = null;
+  try {
+    const r = await api<{ papers: PaperItem[] }>("anaList", { center_id: A.center, school_year: A.year, subject: A.subject });
+    if (A.listKey === key) A.list = r.papers;
+  } catch (e) { if (A.listKey === key) A.err = errMsg(e); }
+  app.redraw();
+}
+export const paperIn = (school: number, grade: number, sem: number, period: string): PaperItem | undefined =>
+  (A.list ?? []).find((p) => p.school_id === school && p.grade === grade && p.semester === sem && p.period === period);

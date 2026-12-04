@@ -28,6 +28,8 @@ export interface Action {
   /** true 면 트랜잭션 없이 run 을 부른다(로그인처럼 여러 트랜잭션이 필요할 때). tx 는 쓰지 않는다. */
   raw?: boolean;
   run: (r: Run) => Promise<unknown>;
+  /** 있으면 run(트랜잭션 안) 이 끝나 DB 연결을 놓은 뒤, run 의 결과를 받아 부른다. 바깥 서비스를 기다리는 동안 DB 연결을 잡지 않게(5-D 검수 M-3). tx 는 쓰지 않는다. */
+  after?: (prep: unknown, r: Run) => Promise<unknown>;
 }
 
 const NOBODY: Me = { email: "", name: "", is_owner: false };
@@ -41,6 +43,11 @@ export async function runAction(a: Action, body: Body, ctx: Ctx): Promise<unknow
   if (a.raw) {
     if (a.who !== "public") throw new Error("raw 액션은 public 만 가능");
     return await a.run({ tx: null as unknown as Tx, body, ctx, me: NOBODY, ws: "", access: null });
+  }
+  if (a.after) {
+    const seen: { r?: Run } = {};
+    const prep = await runAction({ ...a, after: undefined, run: (r) => { seen.r = r; return a.run(r); } }, body, ctx);
+    return await a.after(prep, { ...seen.r!, tx: null as unknown as Tx });
   }
   return await db(async (tx) => {
     if (a.who === "public") return await a.run({ tx, body, ctx, me: NOBODY, ws: "", access: null });

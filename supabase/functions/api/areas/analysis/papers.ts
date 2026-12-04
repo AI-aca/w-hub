@@ -1,0 +1,168 @@
+// 분석 › 문항(영역 analysis) — 시험 목록·열기·저장 표시·저장·직전 저장본 되돌리기·삭제. 5-D.
+// 원본 naesin 서버 examList(S-17)·schoolSummary(S-08)·examGet(S-18)·examStamp(S-20)·examSave(S-19)·examRestore(S-21)·examDelete(S-22).
+// 권한(Q-03): 보기 = 열람, 저장·되돌리기 = 입력, 시험 삭제 = 관리(Q-13). 센터 범위는 학교의 센터로(lib/paper_scope.ts).
+// 저장 표시 = papers.ver(원본은 수정 시각). 화면이 연 시점의 ver(base, 새 시험이면 0)와 다르면 덮어쓰지 않고 conflict 를 돌려준다(force = 덮어쓰기).
+// 직전 저장본은 내용이 실제로 바뀐 저장·되돌리기·삭제 때만, 시험 열쇠당 1개(원본 §3-1).
+import { log } from "../../lib/audit.ts";
+import { defineAction } from "../../lib/registry.ts";
+import { fail } from "../../lib/util.ts";
+import { naesinCenter, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
+import { PAPER_LIMIT, type Question } from "../../lib/paper_calc.ts";
+import { band, type Band, BANDS, isValid, type ScoreRow, stat } from "../../lib/naesin_calc.ts";
+import {
+  backupOf, type BackupData, keyText, lockKey, type PaperKey, paperKey, paperOf, type PaperRow, putBackup, questionsIn, questionsOf, sameQs, textIn,
+} from "../../lib/paper_scope.ts";
+import type { Tx } from "../../lib/db.ts";
+
+const AREA = "analysis";
+
+const baseIn = (v: unknown): number | null => (v == null || v === "" ? null : Number.isSafeInteger(Number(v)) && Number(v) >= 0 ? Number(v) : fail("저장 표시가 올바르지 않습니다."));
+const stampOf = async (tx: Tx, p: PaperRow | null) =>
+  p ? { exists: true, ver: p.ver, at: p.updated_at, by: p.by_name, n: (await questionsOf(tx, p.id)).length } : { exists: false, ver: 0, at: null, by: "", n: 0 };
+const backupInfo = (b: Awaited<ReturnType<typeof backupOf>>) =>
+  b ? { saved_at: b.data.saved_at, saved_by: b.data.saved_by || "", n: (b.data.questions || []).length, backup_at: b.backup_at } : null;
+const dataOf = async (tx: Tx, p: PaperRow): Promise<BackupData> =>
+  ({ author: p.author, comment: p.comment, memo: p.memo, questions: await questionsOf(tx, p.id), saved_at: p.updated_at, saved_by: p.by_name });
+
+async function writeQs(tx: Tx, id: number, qs: Question[]) {
+  await tx`delete from exam_analysis.paper_questions where paper_id = ${id}`;
+  if (!qs.length) return;
+  const rows = qs.map((q, i) => ({ paper_id: id, seq: i + 1, ...q }));
+  await tx`insert into exam_analysis.paper_questions ${tx(rows, "paper_id", "seq", "no", "form", "source", "qtype", "unit", "difficulty", "variant", "content", "note")}`;
+}
+
+/** 내용 쓰기(새 시험이면 만들고). 돌려줌 = 새 ver */
+export async function writePaper(tx: Tx, ws: string, k: PaperKey, p: PaperRow | null, c: { author: string; comment: string; memo: string; questions: Question[] }, by: string, legacyBy = ""): Promise<number> {
+  if (p) {
+    const [r] = await tx`update exam_analysis.papers set author = ${c.author}, comment = ${c.comment}, memo = ${c.memo}, legacy_by = ${legacyBy},
+                         ver = ver + 1, updated_at = now(), updated_by = ${by} where id = ${p.id} returning ver`;
+    await writeQs(tx, p.id, c.questions);
+    return r.ver as number;
+  }
+  const [n] = await tx`insert into exam_analysis.papers (workspace_id, school_id, school_year, subject, grade, semester, period, author, comment, memo, legacy_by, created_by, updated_by)
+                       values (${ws}, ${k.school_id}, ${k.year}, ${k.subject}, ${k.grade}, ${k.semester}, ${k.period}, ${c.author}, ${c.comment}, ${c.memo}, ${legacyBy}, ${by}, ${by})
+                       returning id::int as id, ver`;
+  await writeQs(tx, n.id, c.questions);
+  return n.ver as number;
+}
+
+const sameContent = (a: BackupData, c: { author: string; comment: string; memo: string; questions: Question[] }) =>
+  a.author === c.author && a.comment === c.comment && a.memo === c.memo && sameQs(a.questions, c.questions);
+
+export default [
+  defineAction({
+    // 시험 목록(원본 examList S-17 + schoolSummary S-08): 센터·학년도·과목의 모든 시험 — 문항 수·총평 유무·작성자·마지막 저장.
+    //   사이드바 학교 옆 숫자·시험 4칸·시험 목록 탭이 이 하나로 그린다(범위 고르기는 화면).
+    name: "anaList", who: { area: AREA, need: "viewer" },
+    run: async ({ tx, ws, body: b, access }) => {
+      const cid = await naesinCenter(tx, ws, access!, b.center_id);
+      const subj = await subjectIn(tx, cid, b.subject);
+      const year = yearIn(b.school_year);
+      const papers = await tx`
+        select p.id::int as id, p.school_id::int as school_id, s.name as school, s.level, p.grade, p.semester, p.period, p.author,
+               length(p.comment) > 0 as has_comment, p.updated_at, coalesce(nullif(u.name, ''), p.legacy_by, '') as by_name,
+               (select count(*)::int from exam_analysis.paper_questions q where q.paper_id = p.id) as n
+        from exam_analysis.papers p join org.schools s on s.id = p.school_id left join core.users u on u.email = p.updated_by
+        where p.workspace_id = ${ws} and s.center_id = ${cid} and p.school_year = ${year} and p.subject = ${subj.name}
+        order by s.level, s.sort, s.name, p.grade, p.semester, p.period desc`;
+      return { ok: true, papers };
+    },
+  }),
+
+  defineAction({
+    // 시험 하나 열기(원본 examGet S-18): 시험(없으면 null)·문항·직전 저장본 정보·저장 표시(ver)
+    name: "anaGet", who: { area: AREA, need: "viewer" },
+    run: async ({ tx, ws, body: b, access }) => {
+      const k = await paperKey(tx, ws, access!, b);
+      const p = await paperOf(tx, ws, k);
+      return { ok: true, layout: k.layout, level: k.level, paper: p, questions: p ? await questionsOf(tx, p.id) : [], backup: backupInfo(await backupOf(tx, ws, k)), ver: p?.ver ?? 0 };
+    },
+  }),
+
+  defineAction({
+    // 저장 표시만(원본 examStamp S-20): 저장 직전·30초마다 화면이 확인
+    name: "anaStamp", who: { area: AREA, need: "viewer" },
+    run: async ({ tx, ws, body: b, access }) => {
+      const k = await paperKey(tx, ws, access!, b);
+      return { ok: true, ...(await stampOf(tx, await paperOf(tx, ws, k))) };
+    },
+  }),
+
+  defineAction({
+    // 저장(원본 examSave S-19): 충돌 확인 → 내용이 바뀌었으면 직전 저장본 보관 → 문항 통째로 바꿈. 저장자 = 계정(D-02), 작성자 칸은 글자로만.
+    name: "anaSave", who: { area: AREA, need: "editor" },
+    run: async ({ tx, ws, me, body: b, access }) => {
+      const k = await paperKey(tx, ws, access!, b);
+      const c = {
+        author: textIn(b.author, PAPER_LIMIT.author, "작성자"), comment: textIn(b.comment, PAPER_LIMIT.comment, "총평"),
+        memo: textIn(b.memo, PAPER_LIMIT.memo, "비고"), questions: questionsIn(b.questions, k.year, k.grade),
+      };
+      const base = baseIn(b.base);
+      await lockKey(tx, k);
+      const p = await paperOf(tx, ws, k, true);
+      if (base !== null && b.force !== true && (p?.ver ?? 0) !== base) return { ok: true, conflict: true, ...(await stampOf(tx, p)) };
+      if (!p) await subjectIn(tx, k.center_id, k.subject, true); // 새 시험은 사용 중 과목만
+      const old = p ? await dataOf(tx, p) : null;
+      if (old && sameContent(old, c)) return { ok: true, n: c.questions.length, ver: p!.ver, unchanged: true };
+      if (old) await putBackup(tx, ws, k, old, me.email);
+      const ver = await writePaper(tx, ws, k, p, c, me.email);
+      await log(tx, me.email, "문항 분석 저장", { key: keyText(k), n: c.questions.length, force: b.force === true }, ws, AREA);
+      return { ok: true, n: c.questions.length, ver };
+    },
+  }),
+
+  defineAction({
+    // 직전 저장본으로 되돌리기(원본 examRestore S-21): 저장본 ↔ 지금 내용 맞바꿈(다시 누르면 원래대로). 지운 시험이면 다시 만들고 저장본은 비움.
+    name: "anaRestore", who: { area: AREA, need: "editor" },
+    run: async ({ tx, ws, me, body: b, access }) => {
+      const k = await paperKey(tx, ws, access!, b);
+      const base = baseIn(b.base);
+      await lockKey(tx, k);
+      const p = await paperOf(tx, ws, k, true);
+      if (base !== null && (p?.ver ?? 0) !== base) return { ok: true, conflict: true, ...(await stampOf(tx, p)) };
+      const bk = await backupOf(tx, ws, k);
+      if (!bk) fail("직전 저장본이 없습니다.", 404, "not_found");
+      const d = bk!.data;
+      const c = { author: String(d.author ?? ""), comment: String(d.comment ?? ""), memo: String(d.memo ?? ""), questions: (d.questions || []) as Question[] };
+      if (p) await putBackup(tx, ws, k, await dataOf(tx, p), me.email);
+      else await tx`delete from exam_analysis.paper_backups where id = ${bk!.id}`;
+      const ver = await writePaper(tx, ws, k, p, c, me.email);
+      await log(tx, me.email, "문항 분석 직전 저장본 되돌리기", { key: keyText(k), n: c.questions.length }, ws, AREA);
+      return { ok: true, n: c.questions.length, ver };
+    },
+  }),
+
+  defineAction({
+    // 성적 ↔ 문항 연결(X-11): 같은 센터·학년도·과목·학기·시험의 내신 성적 중 이 학교·학년 줄의 요약(이름 없이 숫자만). 연결 칸은 만들지 않고 열쇠로 계산.
+    //   점수 범위는 내신 결과 통계와 같은 계산(naesin_calc.stat·band, 상태 '정상'만). 성적이 없으면 linked = false(화면은 칸을 그리지 않음).
+    name: "anaScores", who: { area: AREA, need: "viewer" },
+    run: async ({ tx, ws, body: b, access }) => {
+      const k = await paperKey(tx, ws, access!, b);
+      const rows = await tx`select a.score::float8 as score, a.status from assess.assessments x
+        join assess.attempts a on a.assessment_id = x.id and a.kind = 'naesin' and a.deleted_at is null
+        where x.workspace_id = ${ws} and x.kind = 'naesin' and x.status = 'active' and x.center_id = ${k.center_id} and x.subject = ${k.subject}
+          and x.school_year = ${k.year} and x.semester = ${k.semester} and x.period = ${k.period}
+          and a.school_id = ${k.school_id} and a.grade_at = ${`${k.level}${k.grade}`}` as unknown as ScoreRow[];
+      const bands = BANDS.map((x) => [x, rows.filter((r) => isValid(r) && band(r.score) === x).length] as [Band, number]);
+      return { ok: true, linked: rows.length > 0, stat: stat(rows), bands };
+    },
+  }),
+
+  defineAction({
+    // 시험 삭제(원본 examDelete S-22, 관리만 Q-13): 지우기 직전 내용을 직전 저장본으로 보관(되돌리기로 살림) → 시험·문항 삭제. 감사 기록(D-08).
+    name: "anaDelete", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, me, body: b, access }) => {
+      const k = await paperKey(tx, ws, access!, b);
+      const base = baseIn(b.base);
+      await lockKey(tx, k);
+      const p = await paperOf(tx, ws, k, true);
+      if (!p) fail("없는 시험입니다.", 404, "not_found");
+      if (base !== null && p!.ver !== base) return { ok: true, conflict: true, ...(await stampOf(tx, p)) };
+      const d = await dataOf(tx, p!);
+      await putBackup(tx, ws, k, d, me.email);
+      await tx`delete from exam_analysis.papers where id = ${p!.id}`;
+      await log(tx, me.email, "문항 분석 시험 삭제", { key: keyText(k), n: d.questions.length }, ws, AREA);
+      return { ok: true };
+    },
+  }),
+];
