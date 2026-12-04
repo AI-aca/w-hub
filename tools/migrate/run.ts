@@ -9,6 +9,8 @@
 // 옵션(mock_exams): --new-students=2028,2027  명부에 없는 우리 센터 응시자를 새 학생으로 만들 학년도(기본: 만들지 않음 → 보존용 기록)
 //                   --decide=<파일>           원장님 확인 결과(번호만, 51번 17-6) · --review=<파일>  확인 목록(번호만)을 파일로
 //                   --allow-shrink            옛 시험 응시 줄이 줄거나 빈 것을 그래도 넣기
+// 옵션(naesin_results): --new-students=weiz,yonsei  명부에 없는 옛 내신 학생을 새 학생으로 만들 작업공간(A-7 와이즈만·A-8 연세국제, 기본: 둘 다). =none 이면 보존용 줄
+//                   --review=<파일>           확인 목록(학생 이름 없음)을 파일로. naesin_papers 를 먼저 넣는다(학교·과목).
 // 접속: --source=cli:<옛 DB ref> · --target=cli:<W-HUB ref> 면 로그인된 supabase CLI 를 빌려 비밀번호 없이(conn.ts — 원본은 읽기 전용 질의,
 //   W-HUB 는 5분짜리 임시 로그인 역할). 아니면 환경 변수 SOURCE_DB_URL·TARGET_DB_URL(없으면 실행할 때 묻는다 — 화면·셸 기록에 안 남음).
 // 개인정보: 옛 자료는 SQL 글자에 넣지 않고 매개변수로만 보낸다(lib.ts 머리말). 출력·파일에는 개수·번호만.
@@ -206,12 +208,31 @@ const argVal = (args: string[], k: string) => args.find((a) => a.startsWith(`--$
 async function sourceOf(args: string[]) { const s = argVal(args, "source") ?? await secret("SOURCE_DB_URL"); if (!s.startsWith("cli:")) rememberSecret(passwordOf(s)); return s; }
 async function targetRaw(args: string[]) { return argVal(args, "target") ?? await secret("TARGET_DB_URL"); }
 
+/** --new-students 값 검사: mock_exams 는 학년도 숫자만, naesin_results 는 weiz·yonsei·none 만(none 은 혼자). 틀리면 아무것도 하지 않고 멈춤 */
+export function newStudentsOpt(id: string, raw: string): (number | string)[] {
+  const v = raw.split(",").map((x) => x.trim()).filter(Boolean);
+  if (!v.length) throw new Error("--new-students 에 값이 없습니다.");
+  if (id === "mock_exams") {
+    const bad = v.filter((x) => !/^\d{4}$/.test(x));
+    if (bad.length) throw new Error(`mock_exams 의 --new-students 는 학년도 숫자만 받습니다(예: --new-students=2028,2027). 알 수 없는 값: ${bad.join(", ")}`);
+    return v.map(Number);
+  }
+  if (id === "naesin_results") {
+    const bad = v.filter((x) => !["weiz", "yonsei", "none"].includes(x));
+    if (bad.length) throw new Error(`naesin_results 의 --new-students 는 weiz · yonsei · none 만 받습니다(예: --new-students=weiz,yonsei). 알 수 없는 값: ${bad.join(", ")}`);
+    if (v.includes("none") && v.length > 1) throw new Error("naesin_results 의 --new-students=none 은 다른 값과 같이 쓸 수 없습니다(none = 새 학생을 만들지 않음).");
+    return v;
+  }
+  throw new Error(`작업 ${id} 에는 --new-students 옵션이 없습니다.`);
+}
+
 /** 명령 줄 옵션 → 작업 옵션 */
-async function optsOf(args: string[]): Promise<Record<string, unknown>> {
+async function optsOf(args: string[], id: string): Promise<Record<string, unknown>> {
   const val = (k: string) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
   const o: Record<string, unknown> = {};
   const ns = val("new-students");
-  if (ns) o.new_students = ns.split(",").map((x) => Number(x.trim())).filter((x) => Number.isInteger(x));
+  // 숫자 = 학년도(mock_exams), 글자 = 작업공간(naesin_results: weiz·yonsei·none)
+  if (ns !== undefined) o.new_students = newStudentsOpt(id, ns);
   if (args.includes("--allow-shrink")) o.allow_shrink = true;
   const d = val("decide");
   if (d) o.decide = JSON.parse(await Deno.readTextFile(d)).decide ?? [];
@@ -234,9 +255,9 @@ async function main(args: string[]) {
     console.log(apply ? "되돌리기(commit):" : "되돌리기 시험 실행(rollback, 바뀌는 것 없음):", JSON.stringify(await undo(find(id), await resolveTarget(await targetRaw(args)), apply), null, 1));
   } else if (cmd === "plan" || cmd === "run") {
     const job = find(id);
+    const opts = await optsOf(args, id); // 옵션이 틀리면 접속하기 전에 멈춤
     const s = await sourceOf(args), tRaw = await targetRaw(args);
     assertDifferent(s, tRaw); // CLI·접속 전에
-    const opts = await optsOf(args);
     const data = await extract(job, s);
     const t = await resolveTarget(tRaw); // 임시 로그인 역할은 5분 — 원본을 다 읽은 뒤에 받는다
     console.log(`원본 ${data.rows.length}줄, 대조값 ${JSON.stringify(data.check)}, 옵션 ${JSON.stringify(optSummary(opts))}`);

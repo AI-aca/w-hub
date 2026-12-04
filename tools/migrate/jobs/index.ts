@@ -2,6 +2,8 @@
 import type { Job } from "../lib.ts";
 import mockExams from "./mock_exams.ts";
 import mockUsers from "./mock_users.ts";
+import naesinPapers from "./naesin_papers.ts";
+import naesinResults from "./naesin_results.ts";
 import weiz2028 from "./weiz2028.ts";
 
-export const JOBS: Job[] = [mockUsers, weiz2028, mockExams];
+export const JOBS: Job[] = [mockUsers, weiz2028, mockExams, naesinPapers, naesinResults];
