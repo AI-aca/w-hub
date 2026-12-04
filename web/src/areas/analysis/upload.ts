@@ -5,6 +5,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { readXlsx } from "../../shared/core/xlsx_read";
 import { type Extracted, extractExam, FIELD_LABEL, parseDelimited, type Sheet, toQuestions, uploadRequired } from "../../shared/core/paper_calc";
 import { errMsg, toast } from "../../shared/ui/ui";
+import { filePick } from "../../shared/ui/file_pick";
 import type { App } from "../../shell/app";
 import { A, schoolOf } from "./state";
 import { dropDraft, E, touched } from "./editor";
@@ -24,9 +25,8 @@ export async function readSheets(f: File): Promise<Sheet[]> {
 
 const reqNames = () => uploadRequired(E.layout, E.level).map((k) => FIELD_LABEL[k]);
 
-async function pick(app: App, input: HTMLInputElement): Promise<void> {
-  const f = input.files?.[0];
-  input.value = "";
+async function pick(app: App, files: File[]): Promise<void> {
+  const f = files[0];
   if (!f) return;
   Object.assign(UP, { open: true, name: f.name, info: "읽는 중…", err: "", plan: null });
   app.redraw();
@@ -62,10 +62,9 @@ export function undoUpload(app: App): void {
   app.redraw();
 }
 
-/** 파일 고르기 단추 + 숨은 파일 칸 */
+/** 파일 고르기 단추(공용 filePick) */
 export function uploadButton(app: App, label: string, disabled: boolean): TemplateResult {
-  return html`<label class="btn ${disabled ? "dis" : ""}" aria-disabled=${disabled}>${label}
-    <input type="file" accept=".xlsx,.xls,.csv,.tsv" style="display:none" ?disabled=${disabled} aria-label="엑셀(시트) 파일 고르기" @change=${(e: Event) => void pick(app, e.target as HTMLInputElement)}></label>`;
+  return filePick({ label, name: "엑셀(시트) 파일 고르기", accept: ".xlsx,.xls,.csv,.tsv", disabled, onFiles: (fs) => pick(app, fs) });
 }
 
 /** 업로드 상자(B-15): 안내·미리보기·[다른 파일 선택][닫기][적용] */

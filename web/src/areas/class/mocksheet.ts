@@ -56,13 +56,13 @@ function body(d: Resp): TemplateResult {
   const date = d.rounds.find((x) => x.round === d.round)?.label ?? "";
   return html`
   ${noMax ? html`<div class="note" style="margin-bottom:8px"><span class="chip warn">만점 미정</span> 이 회차의 만점이 없는 과목이 있어 환산 점수를 못 냅니다. 평가 설정에서 회차·과목 만점을 정하세요.</div>` : nothing}
-  <div class="card" style="overflow:auto"><div class="ch"><b>${d.round}회 · ${date}</b><span class="note">입력된 수강생 ${d.cnt}명 기준 평균·백분위·석차(환산 200점)</span></div>
+  <div class="card" style="overflow:auto"><div class="ch"><b>${d.round}회 · ${date}</b><span class="note">평균·백분위는 그 칸 점수가 있는 수강생끼리 · 석차는 환산 총점(200점)이 있는 ${d.cnt}명 중</span></div>
   <table class="t mk"><thead><tr><th>학생</th>${math.map(sub)}<th class="num">수학</th><th class="num">백분위</th>${sci.map(sub)}<th class="num">과학</th><th class="num">백분위</th>
     <th class="num">총점</th><th class="num">환산 수학</th><th class="num">환산 과학</th><th class="num">환산 총점</th><th class="num">백분위</th><th class="num">석차</th></tr></thead>
   <tbody>
     <tr class="sub-h"><td>만점</td>${math.map((s) => html`<td class="num">${mk(s.id) ?? "-"}</td>`)}<td class="num">${d.mx ?? "-"}</td><td></td>${sci.map((s) => html`<td class="num">${mk(s.id) ?? "-"}</td>`)}<td class="num">${d.sx ?? "-"}</td><td></td>
       <td class="num">${d.mx != null && d.sx != null ? d.mx + d.sx : "-"}</td><td class="num">${mxs(d.convMax.m)}</td><td class="num">${mxs(d.convMax.s)}</td><td class="num">200</td><td></td><td></td></tr>
-    <tr class="sub-h"><td>평균 (${d.cnt}명)</td>${math.map((s) => html`<td class="num">${f1(d.avg.sub[String(s.id)])}</td>`)}<td class="num">${f1(d.avg.ms)}</td><td></td>${sci.map((s) => html`<td class="num">${f1(d.avg.sub[String(s.id)])}</td>`)}<td class="num">${f1(d.avg.ss)}</td><td></td>
+    <tr class="sub-h"><td>평균</td>${math.map((s) => html`<td class="num">${f1(d.avg.sub[String(s.id)])}</td>`)}<td class="num">${f1(d.avg.ms)}</td><td></td>${sci.map((s) => html`<td class="num">${f1(d.avg.sub[String(s.id)])}</td>`)}<td class="num">${f1(d.avg.ss)}</td><td></td>
       <td class="num">${f1(d.avg.tot)}</td><td class="num">${f1(d.avg.cm)}</td><td class="num">${f1(d.avg.cs)}</td><td class="num">${f1(d.avg.conv)}</td><td></td><td></td></tr>
     ${d.rows.length ? d.rows.map((r) => html`<tr><td style="white-space:nowrap"><b>${r.name}</b> <span class="note">${r.class_name ?? ""}</span></td>
       ${math.map((s) => html`<td class="num">${r.v[String(s.id)] ?? "-"}</td>`)}<td class="num"><b>${r.ms ?? "-"}</b></td><td class="num pc">${r.pms ?? "-"}</td>

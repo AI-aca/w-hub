@@ -111,7 +111,7 @@ function sideNav(app: App, screen: string): TemplateResult {
         <button role="tab" class=${t.id === S.termId ? "on" : ""} title=${t.name}
           @click=${() => go(app.ws, "class", String(t.id), screen)}>${t.name.match(/^\[[^\]]+\]/)?.[0] ?? t.name}</button>`)}</div>` : nothing}
     </div>
-    <div class="s2" aria-label="수업 화면">
+    <div class="s2 tight" aria-label="수업 화면">
       ${screensFor(app).map((s) => {
         const g = s.group !== grp ? html`<div class="grp">${(grp = s.group)}</div>` : nothing;
         return html`${g}${navItem({ href: S.termId ? href(app.ws, "class", String(S.termId), s.key) : "#", label: s.label, icon: s.icon, on: s.key === screen, badge: s.key === "alerts" && S.term ? alertBadge(app) : "" })}`;

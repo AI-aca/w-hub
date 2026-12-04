@@ -20,7 +20,13 @@ let popOpen = false;
 // 왼쪽 메뉴 접기: 접으면 아이콘만 남는다. 브라우저에 기억(다음에 열어도 그대로).
 const MINI_KEY = "whub.sideMini";
 let mini = (() => { try { return localStorage.getItem(MINI_KEY) === "1"; } catch { return false; } })();
+// 좁은 화면(1100px 아래, 큰 글씨로 확대한 화면 포함)에서는 왼쪽을 저절로 접는다. 그때 펼치면 본문 위에 겹쳐 보이고(본문이 좁아지지 않게),
+// 다른 화면으로 옮기면 다시 접힌다. 넓은 화면의 접기 선택(mini)은 따로 기억한다.
+const narrowMq = typeof matchMedia === "function" ? matchMedia("(max-width:1099px)") : null;
+let narrowOpen = "", lastApp: App | null = null; // narrowOpen = 펼친 때의 주소(주소가 바뀌면 접음)
+narrowMq?.addEventListener("change", () => { narrowOpen = ""; lastApp?.redraw(); });
 function toggleMini(app: App): void {
+  if (narrowMq?.matches) { narrowOpen = narrowOpen ? "" : location.hash || "#"; app.redraw(); return; }
   mini = !mini;
   try { localStorage.setItem(MINI_KEY, mini ? "1" : "0"); } catch { /* 저장 불가 브라우저 */ }
   app.redraw();
@@ -30,6 +36,10 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
   const menus = visibleMenus(app);
   const wss = app.me.workspaces;
   const u = app.me.user;
+  lastApp = app;
+  const narrow = !!narrowMq?.matches;
+  if (narrowOpen && narrowOpen !== (location.hash || "#")) narrowOpen = "";
+  const folded = narrow ? !narrowOpen : mini;
   return html`
   <header class="top">
     <a class="logo" href=${href(app.ws, "home")} style="text-decoration:none;color:inherit"><i>W</i>W-HUB</a>
@@ -47,9 +57,9 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
     </div>
   </header>
   <div class="body">
-    ${view.side ? html`<aside class="side ${mini ? "mini" : ""}">
-      <div class="s0"><button class="tog" @click=${() => toggleMini(app)} title=${mini ? "메뉴 펼치기" : "메뉴 접기"}
-        aria-label=${mini ? "메뉴 펼치기" : "메뉴 접기"} aria-expanded=${!mini}>${icon("panel")}</button></div>
+    ${view.side ? html`<aside class="side ${folded ? "mini" : narrow ? "over" : ""}">
+      <div class="s0"><button class="tog" @click=${() => toggleMini(app)} title=${folded ? "메뉴 펼치기" : "메뉴 접기"}
+        aria-label=${folded ? "메뉴 펼치기" : "메뉴 접기"} aria-expanded=${!folded}>${icon("panel")}</button></div>
       ${view.side}</aside>` : nothing}
     <main class="main">${view.main}</main>
   </div>`;

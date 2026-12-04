@@ -9,6 +9,7 @@ import { navItem } from "../../shared/ui/icons";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import type { App, View } from "../../shell/app";
 import { head } from "../../shell/layout";
+import { logDetail } from "./log_text";
 
 interface Mem { workspace_id: string; area: string; role: Exclude<Role, "owner">; center_ids: number[] | null }
 interface User { email: string; name: string; is_owner: boolean; status: "approved" | "pending" | "blocked"; created_at: string; last_login: string | null; last_seen: string | null; memberships: Mem[] }
@@ -122,7 +123,7 @@ function editUser(app: App, u: User | null): void {
         <label class="fld"><span>이름</span><input .value=${f.name} @input=${(e: Event) => { f.name = (e.target as HTMLInputElement).value; }}></label>
         <label class="fld"><span>상태</span><select aria-label="상태" @change=${(e: Event) => { f.status = (e.target as HTMLSelectElement).value as User["status"]; }}>
           ${(["approved", "pending", "blocked"] as const).map((s) => html`<option value=${s} ?selected=${f.status === s}>${STATUS_KO[s]}</option>`)}</select></label>
-        <label class="fld"><span>원장 권한</span><span style="display:flex;gap:6px;align-items:center;height:34px"><input type="checkbox" style="height:auto" .checked=${f.is_owner}
+        <label class="fld"><span>원장 권한</span><span style="display:flex;gap:6px;align-items:center;height:34px"><input type="checkbox" .checked=${f.is_owner}
           @change=${(e: Event) => { f.is_owner = (e.target as HTMLInputElement).checked; redraw(); }}>모든 영역·관리 메뉴</span></label>
       </div>
       ${f.is_owner ? html`<p class="note">원장은 모든 영역을 다 씁니다.</p>` : d.workspaces.map((w) => html`<div class="perm-ws" data-ws=${w.id}><h4>${w.name}</h4>
@@ -175,7 +176,7 @@ function editOrg(app: App, kind: OrgKind, cur: Record<string, unknown> | null): 
         <label class="fld"><span>과목(쉼표로 구분)</span><input .value=${Array.isArray(f.subjects) ? f.subjects.join(", ") : String(f.subjects ?? "")} @input=${(e: Event) => { f.subjects = (e.target as HTMLInputElement).value; }}></label>
         <label class="fld full"><span>메모</span><textarea .value=${String(f.memo ?? "")} @input=${(e: Event) => { f.memo = (e.target as HTMLTextAreaElement).value; }}></textarea></label>` : nothing}
       ${kind !== "staff" ? inp("sort", "순서", "number") : nothing}
-      <label class="fld"><span>사용</span><span style="display:flex;gap:6px;align-items:center;height:34px"><input type="checkbox" style="height:auto" .checked=${f.active !== false}
+      <label class="fld"><span>사용</span><span style="display:flex;gap:6px;align-items:center;height:34px"><input type="checkbox" .checked=${f.active !== false}
         @change=${(e: Event) => { f.active = (e.target as HTMLInputElement).checked; }}>사용 중</span></label>
     </div></div>
     <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" @click=${() => save(close)}>저장</button></div>`);
@@ -188,11 +189,11 @@ function logsMain(app: App): TemplateResult {
     { key: "at", label: "시각", value: (r) => r.at, cell: (r) => ymdhm(r.at) },
     { key: "who", label: "누가", value: (r) => r.name || r.email, cell: (r) => html`${r.name || r.email}<div class="note">${r.name ? r.email : ""}</div>` },
     { key: "action", label: "무엇을", value: (r) => r.action, cell: (r) => html`<b>${r.action}</b>` },
-    { key: "detail", label: "내용", value: (r) => JSON.stringify(r.detail), cell: (r) => html`<span class="note" style="white-space:pre-wrap;word-break:break-all">${Object.entries(r.detail).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join("\n")}</span>` },
+    { key: "detail", label: "내용", value: (r) => JSON.stringify(r.detail), cell: (r) => html`<span class="note" style="word-break:break-word">${logDetail(r.detail, r.area, app.me)}</span>` },
   ];
   return html`${head({ crumb: "관리", title: "변경 기록" })}<div class="content">
     <div class="bar">
-      <input class="sel" style="width:240px" placeholder="이름·이메일·내용 검색" .value=${S.q} @change=${(e: Event) => { S.q = (e.target as HTMLInputElement).value; void loadLogs(app); }}>
+      <input class="sel" style="width:240px" aria-label="검색" placeholder="이름·이메일·내용 검색" .value=${S.q} @change=${(e: Event) => { S.q = (e.target as HTMLInputElement).value; void loadLogs(app); }}>
       <select class="sel" style="width:160px" aria-label="종류" @change=${(e: Event) => { S.act = (e.target as HTMLSelectElement).value; void loadLogs(app); }}>
         <option value="">전체 종류</option>${(l?.actions ?? []).map((a) => html`<option ?selected=${a === S.act}>${a}</option>`)}</select>
       <span class="note">최근 500건</span></div>
