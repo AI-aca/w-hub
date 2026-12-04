@@ -1,5 +1,5 @@
-// 성적 › 내신(영역 scores_naesin): 왼쪽 = 센터·학년도·과목·학교급·학교·학년·시험 4개(학기×중간/기말, 줄 수), 오른쪽 = 탭 [성적 입력 | 변경 기록].
-// 원본 학생 성적 모드의 사이드바(B-44)·성적 입력(V-09)·변경 기록(V-14). 통계·추이·우수자는 5-C.
+// 성적 › 내신(영역 scores_naesin): 왼쪽 = 센터·학년도·과목·학교급·학교·학년·시험 4개(학기×중간/기말, 줄 수), 오른쪽 = 탭 [성적 입력 | 통계 | 학교별 추이 | 학생별 추이 | 우수자 이미지 | 변경 기록].
+// 원본 학생 성적 모드의 사이드바(B-44)·성적 입력(V-09)·통계(V-10)·학교별 추이(V-11)·학생별 추이(V-12)·우수자 이미지(V-13)·변경 기록(V-14). 탭 순서는 원본과 같음.
 // 주소: #/<작업공간>/scores/naesin/<탭>. 연세국제는 센터가 하나라 센터 고르기를 두지 않는다(57번 4절).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { examName, thisSchoolYear } from "../../../shared/core/naesin_calc";
@@ -10,11 +10,15 @@ import { ensureWatch, keyOf, loadBoot, loadList, loadSheet, N, resetN, savePick,
 import { clearQueue } from "./save";
 import { inputMain } from "./input";
 import { logMain } from "./log";
+import { markStale, resetResults, schoolMain, statsMain, studentMain } from "./results";
+import { honorMain } from "./honor";
+import { naesinHelp } from "./help";
 
-const TABS = [{ key: "input", label: "성적 입력" }, { key: "log", label: "변경 기록" }];
+const TABS = [{ key: "input", label: "성적 입력" }, { key: "stats", label: "통계" }, { key: "school", label: "학교별 추이" }, { key: "student", label: "학생별 추이" },
+  { key: "honor", label: "우수자 이미지" }, { key: "log", label: "변경 기록" }];
 
 export function naesinView(app: App, switcher: TemplateResult): View {
-  if (N.ws !== app.ws) { if (N.ws) clearQueue("작업공간을 바꿔"); resetN(app.ws); }
+  if (N.ws !== app.ws) { if (N.ws) clearQueue("작업공간을 바꿔"); resetN(app.ws); resetResults(); }
   if (N.err) return { side: html`${switcher}`, main: html`${head({ crumb: "성적", title: "내신" })}<div class="content"><div class="card"><div class="empty">${N.err}</div></div></div>` };
   if (!N.boot) { void loadBoot(app); return { side: html`${switcher}`, main: html`<div class="loading">불러오는 중…</div>` }; }
   const b = N.boot;
@@ -67,19 +71,26 @@ function side(app: App, switcher: TemplateResult): TemplateResult {
         return html`<a class="item nav ${on ? "on" : ""}" href="#" aria-current=${on ? "page" : "false"} @click=${(ev: Event) => { ev.preventDefault(); N.sem = t.sem; N.period = t.period; app.redraw(); }}>
           <span class="tx">${t.sem}학기 ${t.period}</span>${e && e.rows ? html`<small>${e.rows}명</small>` : nothing}</a>`;
       })}
-    </div>`;
+    </div>
+    <div class="s2"><button class="btn wide" @click=${naesinHelp}>사용법 안내</button></div>`;
 }
 
 function main(app: App): TemplateResult {
   const center = N.boot!.centers.find((c) => c.id === N.center);
   const title = N.subject ? `${examName(N.year, N.sem, N.period)} ${N.subject}` : `${N.year}학년도`;
-  const tab = app.route.parts[0] === "naesin" && app.route.parts[1] === "log" ? "log" : "input";
+  const p1 = app.route.parts[0] === "naesin" ? app.route.parts[1] : "";
+  const tab = TABS.some((t) => t.key === p1) ? p1 : "input";
   const hd = head({
     crumb: `성적 › 내신${app.ws === "yonsei" ? "" : ` › ${center?.name ?? ""}`}`, title,
     chips: N.viewers.length ? html`<span class="chip info" title="같은 시험을 보고 있는 분">함께 보는 중: ${N.viewers.join(", ")}</span>` : undefined,
     tabs: N.subject ? TABS.map((t) => ({ key: t.key, label: t.label, href: href(app.ws, "scores", "naesin", t.key) })) : undefined, tab,
   });
   if (!N.subject) return html`${hd}<div class="content"><div class="card"><div class="empty">과목이 없습니다. 관리 권한이 있는 분이 과목을 만들면 보입니다.</div></div></div>`;
+  if (tab === "stats") return html`${hd}${statsMain(app)}`;
+  if (tab === "school") return html`${hd}${schoolMain(app)}`;
+  if (tab === "student") return html`${hd}${studentMain(app)}`;
+  if (tab === "honor") return html`${hd}${honorMain(app)}`;
+  markStale(); // 입력·기록 탭에 있으면 결과 탭을 다시 열 때 새로 받음
   const s = N.sheet;
   if (!s || N.loading) return html`${hd}<div class="loading">불러오는 중…</div>`;
   return html`${hd}${tab === "log" ? logMain(app) : inputMain(app, s.rows)}`;

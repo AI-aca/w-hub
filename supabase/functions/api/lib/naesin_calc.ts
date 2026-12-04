@@ -110,3 +110,142 @@ export function gradeParts(g: string): { level: string; grade: number } | null {
 }
 /** 지금 학년도(1월 기준, 한국 시간, 57번 5절 4) */
 export const thisSchoolYear = (now = new Date()): number => Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(now));
+
+// ---- 성적 결과(5-C): 통계·학교별 추이·학생별 추이·우수자 — 원본 화면(L2593~L2752)의 계산과 화면 글자를 그대로 낸다(53번 C-06·C-07·C-08·C-21) ----
+// 화면은 여기서 나온 글자를 그대로 그린다. 원본과 같은지는 tests/e2e/naesin_compare.spec.ts 가 원본 줄(wnaesin/result_original.js)과 무작위 자료로 본다.
+/** 결과 화면 원자료 한 줄(원본 resultQuery S-35 의 줄을 W-HUB 칸 이름으로). grade = 학년 숫자(1~3), level = 중·고 */
+export interface QRow extends ScoreRow {
+  school_year: number; semester: number; period: string; school_id: number; school_name: string; level: string; grade: number;
+  student_id: string | null; name: string; name_no: number; teacher_name: string; achievement: string; rank_grade: string; memo: string;
+}
+/** 사이드바에서 고른 것(시험·학교·학년·학교급). school = 학교 번호(0 = 전체), grade 0 = 전체, level '' = 전체 */
+export interface QPick { sem: number; period: string; school: number; grade: number; level: string }
+const qOrd = (r: QRow): number => examOrder(r.school_year, r.semester, r.period);
+/** 고른 조건에 맞는 줄(rFilt L2593) */
+export const qFilter = (rows: QRow[], f: QPick, exam = true): QRow[] =>
+  rows.filter((r) => (!exam || (r.semester === f.sem && r.period === f.period)) && (!f.school || r.school_id === f.school) && (!f.grade || r.grade === f.grade) && (!f.level || r.level === f.level));
+const p90Txt = (x: Stat): string => `${x.p90} (${pc(x.p90, x.n)})`;
+
+export interface StatsView { kpi: [string, string][]; bands: [Band, number][]; bySchool: string[][]; byTeacher: string[][] }
+/** 통계(rRenderStats L2607~L2633): 요약 5칸 · 점수 범위 5구간 · 학교·학년별 · 담당자별(빈 담당자 = (미입력)). 줄 순서는 원본처럼 키 글자 코드 순(기본 정렬) */
+export function statsView(yearRows: QRow[], f: QPick): StatsView {
+  const rows = qFilter(yearRows, f), st = stat(rows);
+  const bySch: Record<string, QRow[]> = {}, byT: Record<string, QRow[]> = {};
+  for (const r of rows) { (bySch[r.school_name + "|" + r.grade] ||= []).push(r); (byT[r.teacher_name || "(미입력)"] ||= []).push(r); }
+  return {
+    kpi: [[`${st.n}`, `응시 인원 (입력 ${st.all}명)`], [f1(st.avg), "평균"], [`${st.full}`, "만점 인원"], [`${st.p90}`, `90점 이상 (${pc(st.p90, st.n)})`], [`${st.max ?? "-"} / ${st.min ?? "-"}`, "최고 / 최저"]],
+    bands: BANDS.map((b) => [b, rows.filter(isValid).filter((r) => band(r.score) === b).length]),
+    bySchool: Object.entries(bySch).sort().map(([k, v]) => { const [s, g] = k.split("|"), x = stat(v); return [s, g, `${x.n}`, f1(x.avg), `${x.full}`, p90Txt(x)]; }),
+    byTeacher: Object.entries(byT).sort().map(([t, v]) => { const x = stat(v); return [t, `${x.n}`, f1(x.avg), `${x.full}`, p90Txt(x)]; }),
+  };
+}
+
+/** 회차 목록(rExamsOf L2642): 기록에 있는 회차를 순서대로 */
+export function examsOf(rows: QRow[]): { year: number; semester: number; period: string; ord: number }[] {
+  return [...new Map(rows.map((r) => [qOrd(r), r])).values()].sort((a, b) => qOrd(a) - qOrd(b))
+    .map((r) => ({ year: r.school_year, semester: r.semester, period: r.period, ord: qOrd(r) }));
+}
+/** 그래프 선 하나. center = 센터 전체 점선 */
+export interface Series { label: string; data: (number | null)[]; center?: boolean }
+const r1 = (x: number): number => Math.round(x * 10) / 10;
+const avgPt = (x: Stat): number | null => (x.n ? r1(x.avg!) : null);
+
+export interface SchoolTrend { labels: string[]; avg: Series[]; p90: Series[]; table: string[][] }
+/** 학교별 재원생 평균 추이(rRenderTSchool L2650~L2670): 학교를 안 고르면 기록 줄이 많은 학교 8곳(같으면 먼저 나온 학교) + 센터 전체.
+ *  학년·학교급만 거르고 전 학년도를 본다. 표는 고른 학교(없으면 센터 전체)의 회차별 요약 */
+export function schoolTrend(all: QRow[], f: { school: number; schoolName: string; grade: number; level: string }): SchoolTrend {
+  const rows = all.filter((r) => (!f.grade || r.grade === f.grade) && (!f.level || r.level === f.level));
+  const exams = examsOf(rows), labels = exams.map((e) => examShort(e.year, e.semester, e.period));
+  const names = new Map(rows.map((r) => [r.school_id, r.school_name]));
+  const cnt = (id: number) => rows.filter((r) => r.school_id === id).length;
+  const ids = f.school ? [f.school] : [...new Set(rows.map((r) => r.school_id))].sort((a, b) => cnt(b) - cnt(a)).slice(0, 8);
+  const label = (id: number) => (id === f.school ? f.schoolName : names.get(id) ?? "");
+  const pick = (id: number, ord: number) => stat(rows.filter((r) => r.school_id === id && qOrd(r) === ord));
+  const cen = exams.map((e) => stat(rows.filter((r) => qOrd(r) === e.ord)));
+  return {
+    labels,
+    avg: [...ids.map((id) => ({ label: label(id), data: exams.map((e) => avgPt(pick(id, e.ord))) })), ...(f.school ? [] : [{ label: "센터 전체", data: cen.map(avgPt), center: true }])],
+    p90: ids.map((id) => ({ label: label(id), data: exams.map((e) => { const x = pick(id, e.ord); return x.n ? Math.round(x.p90 * 1000 / x.n) / 10 : null; }) })),
+    table: exams.map((e, i) => { const x = f.school ? pick(f.school, e.ord) : cen[i]; return [examName(e.year, e.semester, e.period), `${x.n}`, f1(x.avg), `${x.full}`, p90Txt(x), `${x.max ?? "-"}`, `${x.min ?? "-"}`]; }),
+  };
+}
+
+// ---- 학생별 추이(rRenderTStudent L2673~L2721) ----
+/** 한 사람 키. 명부 학생은 학생 번호(학교가 바뀌거나 중→고로 올라가도 한 사람 — 원본은 학교+이름+번호+입학기준연도, '일부러 다름' 53번 17절).
+ *  명부 밖 보존용 줄만 원본처럼 학교+이름+번호+입학기준연도(학년도 − 학년) */
+export const personKey = (r: QRow): string => r.student_id ?? `${r.school_id}|${r.name}|${r.name_no}|${r.school_year - r.grade}`;
+export interface Person { key: string; name: string; school: string; school_id: number; entry: number; grade: number }
+/** 사람 목록(처음 나온 순서, 학교·학년은 그 사람의 마지막 줄). grade = (고른 학년도) − 입학기준연도 */
+export const peopleOf = (all: QRow[], year: number): Person[] =>
+  [...new Map(all.map((r) => [personKey(r), r])).values()].map((r) => ({ key: personKey(r), name: nameDisp(r.name, r.name_no), school: r.school_name, school_id: r.school_id, entry: r.school_year - r.grade, grade: year - (r.school_year - r.grade) }));
+/** 사이드바 학교·학년으로 좁힌 사람(학교 → 이름 순) */
+export const inSchoolOf = (people: Person[], school: number, grade: number): Person[] =>
+  people.filter((p) => (!school || p.school_id === school) && (!grade || p.grade === grade)).sort((a, b) => a.school.localeCompare(b.school) || a.name.localeCompare(b.name));
+/** 지금 학년 글자: 1~3 이면 'n학년', 아니면 'n입학' */
+export const gradeTxt = (p: Person): string => (p.grade >= 1 && p.grade <= 3 ? `${p.grade}학년` : `${p.entry}입학`);
+/** 점수 칸 색 구분: 100 이상 'full', 90 이상 'p90' */
+export const scoreTone = (v: number | null): "" | "full" | "p90" => (v === null ? "" : v >= 100 ? "full" : v >= 90 ? "p90" : "");
+/** 작은 꺾은선(rSpark L2722): 점 2개 이상이면 70×20 안의 점 좌표 글자, 아니면 '' */
+export function sparkPoints(vals: (number | null)[]): string {
+  const v = vals.map((x, i) => [i, x] as [number, number | null]).filter(([, x]) => x !== null) as [number, number][];
+  if (v.length < 2) return "";
+  const W = 70, H = 20, n = vals.length - 1 || 1, lo = Math.min(...v.map(([, x]) => x)), hi = Math.max(...v.map(([, x]) => x)), sp = hi - lo || 1;
+  return v.map(([i, x]) => `${(i / n * (W - 4) + 2).toFixed(1)},${(H - 2 - (x - lo) / sp * (H - 4)).toFixed(1)}`).join(" ");
+}
+export interface TableLine { key: string; name: string; grade: string; cells: { text: string; tone: string }[]; spark: string; diff: { text: string; dir: number } }
+/** 학교 안 학생 × 회차 표(L2694~L2703): 그 학교 줄만, 직전 대비 = 마지막 두 점수의 차(↑ dir 1 · ↓ −1 · → 0 · 없음 '-') */
+export function schoolTable(all: QRow[], inSchool: Person[], school: number): { labels: string[]; lines: TableLine[] } {
+  const keys = new Set(inSchool.map((p) => p.key));
+  const rows = all.filter((r) => r.school_id === school && keys.has(personKey(r)));
+  const exams = examsOf(rows);
+  return {
+    labels: exams.map((e) => examShort(e.year, e.semester, e.period)),
+    lines: inSchool.map((p) => {
+      const mine = rows.filter((r) => personKey(r) === p.key);
+      const sc = exams.map((e) => { const x = mine.find((r) => qOrd(r) === e.ord); return x && isValid(x) ? Number(x.score) : null; });
+      const got = sc.filter((v) => v !== null) as number[];
+      const d = got.length > 1 ? got[got.length - 1] - got[got.length - 2] : null;
+      return { key: p.key, name: p.name, grade: p.grade >= 1 && p.grade <= 3 ? `${p.grade}` : "-", cells: sc.map((v) => ({ text: `${v ?? ""}`, tone: scoreTone(v) })), spark: sparkPoints(sc),
+        diff: d === null ? { text: "-", dir: 0 } : d > 0 ? { text: "↑" + f1(d), dir: 1 } : d < 0 ? { text: "↓" + f1(-d), dir: -1 } : { text: "→", dir: 0 } };
+    }),
+  };
+}
+/** 한 사람(L2705~L2713): 회차마다 점수·범위·같은 학교·학년 평균(그 회차 모든 줄의 평균)·성취도·등급·상태·담당자·비고 + 그래프 두 선 */
+export function personView(all: QRow[], key: string): { cells: string[][]; tones: string[]; labels: string[]; score: (number | null)[]; avg: (number | null)[] } {
+  const mine = all.filter((r) => personKey(r) === key).sort((a, b) => qOrd(a) - qOrd(b));
+  const avgOf = (r: QRow) => stat(all.filter((x) => x.school_id === r.school_id && x.grade === r.grade && qOrd(x) === qOrd(r))).avg;
+  return {
+    cells: mine.map((r) => [examName(r.school_year, r.semester, r.period), `${r.grade}`, `${r.score ?? "-"}`, band(r.score) || "-", f1(avgOf(r)), r.achievement || "-", r.rank_grade || "-", r.status, r.teacher_name || "-", r.memo || ""]),
+    tones: mine.map((r) => (isValid(r) ? scoreTone(Number(r.score)) : "")),
+    labels: mine.map((r) => examShort(r.school_year, r.semester, r.period)),
+    score: mine.map((r) => (isValid(r) ? Number(r.score) : null)),
+    avg: mine.map((r) => { const a = avgOf(r); return a === null ? null : r1(a); }),
+  };
+}
+
+// ---- 우수자 이미지(rHonorHtml L2739~L2752) ----
+export interface HonorText { t1: string; t2a: string; t2b: string; t3: string }
+/** 문구 4칸: 비우면 기본 문구(nm = 학원 표시 이름) */
+export const honorTexts = (nm: string, year: number, sem: number, period: string, t: HonorText): HonorText =>
+  ({ t1: t.t1 || nm + " 명예의 전당", t2a: t.t2a || nm, t2b: t.t2b || "내신우수", t3: t.t3 || `${year}학년도 ${sem}학기 ${period}고사` });
+export interface HonorView { groups: number; cols: [HonorGroup, [string, string, string][]][][] }
+const honorOut = (g: [HonorGroup, QRow[]][], real: boolean): HonorView => ({ groups: g.length, cols: honorCols(g).filter((c) => c.length).map((c) => c.map(([k, v]) => [k, v.map((r) =>
+  [r.level === "고" ? r.school_name + r.grade : r.school_name, real ? nameDisp(r.name, r.name_no) : maskName(r.name), f1(Number(r.score))] as [string, string, string])])) });
+/** 두 단 × 묶음 × 줄[학교(고등은 학교+학년) · 이름(real 이 아니면 가림) · 점수]. 빈 단은 뺀다 */
+export function honorView(rows: QRow[], sem: number, period: string, cut: number, on: Record<HonorGroup, boolean>, real: boolean): HonorView {
+  return honorOut(honorGroups(rows, sem, period, cut, on), real);
+}
+/** 묶음 순서를 지킨 채 학생 줄을 pages 쪽으로 고르게 나눔(검수 L-2: 그림 한 장이 브라우저 캔버스 한도를 넘지 않게). 묶음이 쪽을 넘어가면 다음 쪽에 같은 묶음 머리가 다시 나옴 */
+export function honorSplit<T>(groups: [HonorGroup, T[]][], pages: number): [HonorGroup, T[]][][] {
+  const flat = groups.flatMap(([k, v]) => v.map((x) => [k, x] as [HonorGroup, T]));
+  const n = Math.max(1, Math.min(pages, flat.length || 1)), per = Math.ceil(flat.length / n);
+  return Array.from({ length: n }, (_, i) => {
+    const out: [HonorGroup, T[]][] = [];
+    for (const [k, x] of flat.slice(i * per, (i + 1) * per)) { const last = out[out.length - 1]; if (last && last[0] === k) last[1].push(x); else out.push([k, [x]]); }
+    return out;
+  });
+}
+/** 저장용: pages 쪽으로 나눈 그림마다의 view(1쪽이면 honorView 와 같음) */
+export function honorViewPages(rows: QRow[], sem: number, period: string, cut: number, on: Record<HonorGroup, boolean>, real: boolean, pages: number): HonorView[] {
+  return honorSplit(honorGroups(rows, sem, period, cut, on), pages).map((g) => honorOut(g, real));
+}

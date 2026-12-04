@@ -9,6 +9,7 @@ import { fail, str } from "../../lib/util.ts";
 import { examName } from "../../lib/naesin_calc.ts";
 import { naesinCenter, naesinCenters, naesinExamOf, periodIn, semIn, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
 import { rowsOf } from "../../lib/naesin_rows.ts"; // 한 시험의 응시 줄(삭제 안 된 것) — 입력(5-B)과 같은 모양
+import results from "./results.ts"; // 성적 결과 원자료(5-C) — handler.ts 를 고치지 않으려고 이 파일이 같이 내보낸다
 
 const AREA = "scores_naesin";
 const BOTH = ["scores_naesin", "analysis"];
@@ -138,4 +139,5 @@ export default [
       return { ok: true, subjects };
     },
   }),
+  ...results,
 ];
