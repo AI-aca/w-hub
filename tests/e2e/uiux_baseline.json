@@ -1,0 +1,463 @@
+{
+ "01_홈": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.k #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:span.note #8a919c/#ffffff 3.2"
+ ],
+ "02_학생_목록": [
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:label.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:small #8a919c/#ffffff 3.2",
+  "누르는곳_24px미만|왼쪽:input[checkbox]"
+ ],
+ "03_학생_상세": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:small.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:span.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:label.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:small #8a919c/#e7eef6 2.7",
+  "글자_대비부족|왼쪽:small #8a919c/#ffffff 3.2",
+  "누르는곳_24px미만|왼쪽:input[checkbox]"
+ ],
+ "04_학생_등록": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:small.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:label.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:small #8a919c/#ffffff 3.2",
+  "누르는곳_24px미만|왼쪽:input[checkbox]"
+ ],
+ "10_수업_overview": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.d #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.k #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:div.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:span.note #8a919c/#ffffff 3.2"
+ ],
+ "11_수업_tasks": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:button.star #f59e0b/#ffffff 2.1",
+  "글자_대비부족|본문:div.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:span.note #8a919c/#ffffff 3.2",
+  "누르는곳_24px미만|본문:button.chip.warn",
+  "누르는곳_24px미만|본문:button.star",
+  "입력칸_이름없음|본문:input[date]",
+  "입력칸_이름없음|본문:textarea.cellta"
+ ],
+ "12_수업_summary": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:div.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:small #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:span.note #8a919c/#ffffff 3.2"
+ ],
+ "13_수업_detail": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|머리:label.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:b #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:small #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:span.nth #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:span.sj #8a919c/#f1f2f4 2.8",
+  "글자_대비부족|본문:td #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:td.click #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:span.note #8a919c/#ffffff 3.2",
+  "누르는곳_24px미만|머리:input[checkbox]"
+ ],
+ "14_수업_math": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:button.star #d1d5db/#ffffff 1.5",
+  "글자_대비부족|본문:div.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:span.note #8a919c/#ffffff 3.2",
+  "누르는곳_24px미만|본문:button.star"
+ ],
+ "15_수업_science": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.empty #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:span.note #8a919c/#ffffff 3.2"
+ ],
+ "16_수업_input": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:b #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:div.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:span.note #8a919c/#ffffff 3.2",
+  "누르는곳_24px미만|본문:input[checkbox]"
+ ],
+ "17_수업_status": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:b #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:button.stc #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:td #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:span.note #8a919c/#ffffff 3.2",
+  "누르는곳_24px미만|본문:button.ok.stc",
+  "누르는곳_24px미만|본문:button.stc"
+ ],
+ "18_수업_dash": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.k #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:li.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:p.cb.cutwarn.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:p.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:small #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:span #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:span.note #8a919c/#e7eef6 2.7",
+  "글자_대비부족|본문:span.note #8a919c/#eff3f8 2.9",
+  "글자_대비부족|본문:span.note #8a919c/#fafbfc 3.1",
+  "글자_대비부족|본문:span.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:span.note #8a919c/#ffffff 3.2"
+ ],
+ "19_수업_mock": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:p.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:span.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:td.num.pc #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:span.note #8a919c/#ffffff 3.2"
+ ],
+ "20_수업_report": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.empty #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:span.note #8a919c/#ffffff 3.2"
+ ],
+ "21_수업_focus": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:p.lead.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:p.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:span.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:span.note #8a919c/#ffffff 3.2"
+ ],
+ "22_수업_alerts": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.empty #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:label.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:p.lead.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:span.note #8a919c/#ffffff 3.2"
+ ],
+ "23_수업_rules": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.d #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.k #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:div.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:span.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:span.note #8a919c/#ffffff 3.2"
+ ],
+ "24_수업_roster": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:label.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:span.note #8a919c/#ffffff 3.2",
+  "누르는곳_24px미만|본문:button.chip.ok",
+  "누르는곳_24px미만|본문:input[checkbox]"
+ ],
+ "25_수업_setup": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.d #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.k #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:div.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:small #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:span.note #8a919c/#ffffff 3.2"
+ ],
+ "30_모의_input": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|머리:span.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:b #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:div.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:th #8a919c/#eff3f8 2.9",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:small #8a919c/#e7eef6 2.7",
+  "글자_대비부족|왼쪽:span.note #8a919c/#ffffff 3.2"
+ ],
+ "31_모의_total": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|머리:span.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:span.note #8a919c/#eff3f8 2.9",
+  "글자_대비부족|본문:span.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:td.note.num #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:small #8a919c/#e7eef6 2.7",
+  "글자_대비부족|왼쪽:span.note #8a919c/#ffffff 3.2"
+ ],
+ "32_모의_rank": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|머리:span.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:p.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:span.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:td.note.num #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:small #8a919c/#e7eef6 2.7",
+  "글자_대비부족|왼쪽:span.note #8a919c/#ffffff 3.2"
+ ],
+ "33_모의_report": [
+  "글자_11px미만|본문:b 10px",
+  "글자_11px미만|본문:div.k 10.5px",
+  "글자_11px미만|본문:div.note 10.3px",
+  "글자_11px미만|본문:small 10px",
+  "글자_11px미만|본문:span 10.5px",
+  "글자_11px미만|본문:span 10px",
+  "글자_11px미만|본문:td.ar 10px",
+  "글자_11px미만|본문:th.rh 10.5px",
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|머리:span.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:p.no-print.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:span #94a3b8/#ffffff 2.6",
+  "글자_대비부족|본문:span.hint #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:span.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:small #8a919c/#e7eef6 2.7",
+  "글자_대비부족|왼쪽:span.note #8a919c/#ffffff 3.2",
+  "누르는곳_24px미만|본문:input[checkbox]"
+ ],
+ "34_모의_trend": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|머리:span.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:b #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:p.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:span.muted #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:span.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:small #8a919c/#e7eef6 2.7",
+  "글자_대비부족|왼쪽:span.note #8a919c/#ffffff 3.2"
+ ],
+ "35_모의_manage": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|머리:span.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:p.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:span.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:td.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:small #8a919c/#e7eef6 2.7",
+  "글자_대비부족|왼쪽:span.note #8a919c/#ffffff 3.2"
+ ],
+ "36_모의_settings": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|머리:span.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:b #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:b #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:div.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:span.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:span.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:th #8a919c/#eff3f8 2.9",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:small #8a919c/#e7eef6 2.7",
+  "글자_대비부족|왼쪽:span.note #8a919c/#ffffff 3.2",
+  "누르는곳_24px미만|본문:input[checkbox]"
+ ],
+ "37_모의_log": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|머리:span.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:span.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:small #8a919c/#e7eef6 2.7",
+  "글자_대비부족|왼쪽:span.note #8a919c/#ffffff 3.2"
+ ],
+ "40_내신_input": [
+  "글자_11px미만|본문:small 10px",
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:b #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:div.k #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:small #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:span.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:span.note #8a919c/#f6f7f9 3.0",
+  "글자_대비부족|본문:td.c.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:small #8a919c/#e7eef6 2.7"
+ ],
+ "41_내신_stats": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.k #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:span.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:span.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:small #8a919c/#e7eef6 2.7"
+ ],
+ "42_내신_school": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:span.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:span.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:small #8a919c/#e7eef6 2.7"
+ ],
+ "43_내신_student": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:b #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.empty #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:span.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:span.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:small #8a919c/#e7eef6 2.7"
+ ],
+ "44_내신_honor": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:span.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:span.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:small #8a919c/#e7eef6 2.7",
+  "누르는곳_24px미만|본문:input[checkbox]"
+ ],
+ "45_내신_log": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:p.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:td.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:small #8a919c/#e7eef6 2.7"
+ ],
+ "50_분석_input": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:button #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:span.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:td.idx #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:small #8a919c/#e7eef6 2.7",
+  "글자_대비부족|왼쪽:small #8a919c/#ffffff 3.2",
+  "누르는곳_24px미만|본문:button"
+ ],
+ "51_분석_report": [
+  "글자_11px미만|본문:small 10.8333px",
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.by #8a90a6/#ffffff 3.2",
+  "글자_대비부족|본문:div.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:dt #8a90a6/#eff3f8 2.8",
+  "글자_대비부족|본문:small #8a90a6/#eff3f8 2.8",
+  "글자_대비부족|본문:small #8a90a6/#f4f5f7 2.9",
+  "글자_대비부족|본문:small #8a90a6/#ffffff 3.2",
+  "글자_대비부족|본문:small.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:span.d4.pill #8a90a6/#f5f6f9 2.9",
+  "글자_대비부족|본문:span.muted #8a90a6/#f4f5f7 2.9",
+  "글자_대비부족|본문:th #8a90a6/#f8f9fb 3.0",
+  "글자_대비부족|본문:th.no #8a90a6/#f8f9fb 3.0",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:small #8a919c/#e7eef6 2.7",
+  "글자_대비부족|왼쪽:small #8a919c/#ffffff 3.2"
+ ],
+ "52_분석_stats": [
+  "글자_11px미만|본문:small 10.4167px",
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:small #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:small #8a919c/#e7eef6 2.7",
+  "글자_대비부족|왼쪽:small #8a919c/#ffffff 3.2",
+  "누르는곳_24px미만|본문:select"
+ ],
+ "53_분석_list": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:small #8a919c/#e7eef6 2.7",
+  "글자_대비부족|왼쪽:small #8a919c/#ffffff 3.2",
+  "누르는곳_24px미만|본문:select"
+ ],
+ "54_분석_settings": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.empty #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:small.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:span.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:td.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:small #8a919c/#e7eef6 2.7",
+  "글자_대비부족|왼쪽:small #8a919c/#ffffff 3.2",
+  "누르는곳_24px미만|본문:input[checkbox]",
+  "누르는곳_24px미만|본문:select"
+ ],
+ "60_관리_users": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.k #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:p.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:span.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.note #8a919c/#ffffff 3.2"
+ ],
+ "61_관리_org": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.k #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:small #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:span.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.note #8a919c/#ffffff 3.2"
+ ],
+ "62_관리_logs": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.k #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:span.note #8a919c/#f4f5f7 2.9",
+  "글자_대비부족|본문:span.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.note #8a919c/#ffffff 3.2",
+  "입력칸_안내글만|본문:input"
+ ],
+ "70_연세_홈": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.k #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:span.note #8a919c/#ffffff 3.2"
+ ],
+ "71_연세_학생": [
+  "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:div.k #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:span.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:label.note #8a919c/#ffffff 3.2",
+  "글자_대비부족|왼쪽:small #8a919c/#ffffff 3.2",
+  "누르는곳_24px미만|왼쪽:input[checkbox]"
+ ]
+}

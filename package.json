@@ -6,7 +6,7 @@
     "dev": "vite --config web/vite.config.ts",
     "build": "vite build --config web/vite.config.ts",
     "typecheck": "tsc -p web/tsconfig.json",
-    "check": "node tools/arch-check.mjs --self && node tools/arch-check.mjs",
+    "check": "node tools/arch-check.mjs --self && node tools/arch-check.mjs && node tools/ui-check.mjs --self && node tools/ui-check.mjs",
     "check:server": "cd supabase/functions/api && deno check index.ts && deno lint",
     "test:server": "bash tests/local/db_reset.sh && cd tests/server && deno test -A api_test.ts",
     "test:e2e": "playwright test -c tests/e2e/playwright.config.ts",

@@ -30,7 +30,7 @@ trap archive EXIT
 
 echo "== 1. 타입 검사"; npm run -s typecheck
 (cd supabase/functions/api && npx deno check index.ts && npx deno lint -q)
-echo "== 2. 구조 검사"; node tools/arch-check.mjs --self && node tools/arch-check.mjs
+echo "== 2. 구조 검사"; node tools/arch-check.mjs --self && node tools/arch-check.mjs && node tools/ui-check.mjs --self && node tools/ui-check.mjs
 echo "== 3. 서버 시험"
 bash tests/local/db_reset.sh
 (cd tests/server && npx deno test -A -q api_test.ts)

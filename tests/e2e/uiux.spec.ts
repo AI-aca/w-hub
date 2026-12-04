@@ -1,0 +1,267 @@
+// 화면 구성(UI)·쓰기 편함(UX) 반복 점검: 같은 가짜 자료로 지금 있는 화면 전부를 원장·관리자·선생님 계정으로 띄워
+//   (1) 화면 사진(넓은 1360px 전부 + 원장은 좁은 768px 도), (2) 접근성·화면 기준 자동 검사(uiux_audit.ts), (3) 권한 없는 화면이 열리지 않는지를 본다.
+// 기준 문서: docs/화면_기준.md. 지금 있는 위반은 tests/e2e/uiux_baseline.json 에 적혀 있고, 거기 없는 '새' 위반이 생기면 빨강이다(줄이는 것만 허용).
+//   위반을 고쳤으면: UIUX_WRITE_BASELINE=1 로 이 시험만 돌려 기준 파일을 새로 쓴다(늘어난 줄이 없는지 git diff 로 확인).
+//   단, CI(Linux) 글꼴에서만 나는 24px 미만 3줄(17_수업_status·50_분석_input)은 Windows 에서 다시 쓰면 지워지므로 되살린다(docs/화면_기준.md 4절).
+// 사진·결과 JSON 은 SHOTS_DIR(없으면 test-results/shots) 아래 uiux/ 에 둔다. 자료는 모두 지어낸 가짜(실제 학생 아님). 화면 사진 비교(픽셀)는 하지 않는다
+//   — CI(Linux)와 PC(Windows)의 글꼴 그리기가 달라 흔들리므로, 대신 위 (2)·(3) 의 글자·구조 검사로 막는다.
+// 넓게 점검(첫 전체 점검용, CI 에서는 끔): UIUX_FULL=1 이면 선생님·관리자도 좁은 화면, 원장은 390px(휴대폰)·1360px 150% 확대(큰 글씨)까지 찍는다.
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { loginAs, prepare, resetDb } from "./fixtures";
+import { API, SIGN, WEB } from "./urls";
+import { audit, type Finding } from "./uiux_audit";
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(resetDb);
+const FULL = !!process.env.UIUX_FULL;
+const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/uiux`;
+const BASELINE = `${import.meta.dirname}/uiux_baseline.json`;
+const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+const S: J = {};
+// 화면의 '오늘'에 따라 고르는 회차가 요일마다 달라진다(수업 › 성적 입력은 오늘 이전 가장 최근 회차를 먼저 연다). 그래서 이 시험에서는
+// 오늘을 '가장 최근 수요일 12시'로 고정한다: 가상 회차 날짜도, 브라우저 시계(page.clock.setFixedTime)도 이 날을 쓴다.
+const NOW = (() => { const t = new Date(); t.setHours(12, 0, 0, 0); t.setDate(t.getDate() - ((t.getDay() - 3 + 7) % 7)); return t; })();
+const year = NOW.getFullYear();
+const ymd = (t: Date) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+const sat = (n: number) => { const t = new Date(NOW); t.setHours(0, 0, 0, 0); t.setDate(t.getDate() + 3 + n * 7); return t; };
+const plus = (t: Date, d: number) => { const x = new Date(t); x.setDate(x.getDate() + d); return x; };
+
+async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
+  const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
+  return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
+}
+async function call(rq: APIRequestContext, action: string, body: J = {}, ws = "weiz", tk = S.owner): Promise<J> {
+  const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: tk, ws, ...body } })).json();
+  if (j.ok === false) throw new Error(`${action}: ${j.error}`);
+  return j;
+}
+
+/** 계정 세 가지: 원장(owner) · 관리자(모든 영역 관리, 원장 아님) · 선생님(수업 열람, 성적 입력, 학생 열람, 분석 입력) */
+const ROLES = [
+  { key: "원장", email: "owner@test.kr", name: "원장" },
+  { key: "관리자", email: "uiux-adm@test.kr", name: "관리선생" },
+  { key: "선생님", email: "uiux-t@test.kr", name: "수업선생" },
+] as const;
+const AREAS = ["students", "class", "scores_weekly", "scores_mock", "scores_naesin", "analysis"];
+const TEACHER: Record<string, string> = { students: "viewer", class: "viewer", scores_weekly: "editor", scores_mock: "editor", scores_naesin: "editor", analysis: "editor" };
+
+test("준비: 영역 켜기(시험에서만)·계정 3종·수업·모의고사·내신·문항 분석 가짜 자료", async ({ request }) => {
+  test.setTimeout(180_000);
+  sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('scores_mock', 'scores_naesin', 'analysis')`);
+  S.owner = await token(request, "owner@test.kr", "원장");
+  const centers = (await call(request, "me")).centers as J[];
+  const cid = (ws: string, n: string) => centers.find((c) => c.workspace_id === ws && c.name === n).id;
+  const song = cid("weiz", "송도");
+  for (const r of ROLES.slice(1)) {
+    await token(request, r.email, r.name);
+    await call(request, "userSave", { email: r.email, status: "approved", memberships: AREAS.map((a) => ({ workspace_id: "weiz", area: a, role: r.key === "관리자" ? "admin" : TEACHER[a], center_ids: null })) });
+  }
+  // 수업(실전특강): look.spec.ts 와 같은 모양을 줄여서(반 2개)
+  for (const n of ["김수학", "이과학"]) await call(request, "staffSave", { name: n });
+  await call(request, "classSetup", { kind: "course", name: "2028 영재학교반" });
+  const c = (await call(request, "classMeta")).courses[0].id;
+  await call(request, "classSetup", { kind: "term", course_id: c, name: "[1차] 시험 학기", starts_on: ymd(sat(-6)), ends_on: ymd(sat(10)) });
+  for (const [name, category] of [["대수", "수학"], ["기하", "수학"], ["물리", "과학"], ["화학", "과학"]]) await call(request, "classSetup", { kind: "subject", course_id: c, name, category });
+  for (const [i, name] of ["W1반", "W2반"].entries()) await call(request, "classSetup", { kind: "class", course_id: c, name, short: name.slice(0, 2), sort: i + 1 });
+  const m = await call(request, "classMeta");
+  const term = m.terms[0].id, cls: number[] = m.classes.map((k: J) => k.id);
+  const sub = (x: string) => m.subjects.find((s: J) => s.name === x).id;
+  const stf = (x: string) => m.staff.find((s: J) => s.name === x).id;
+  await call(request, "rulesSave", { course_id: c, weights: { att: 5, book: 5, beh: 5, act: 5, hw: 10, test: 20, mock: 50 }, hw_scale: { A: 100, B: 60, C: 20, D: 0 },
+    note_penalty: 2, alert: { drop: 15, gap: 20, rep: 2, days: 7 }, mock_default: { [sub("대수")]: 40, [sub("물리")]: 30 } });
+  const satCells = cls.map((k, i) => ({ class_id: k, subject_id: sub(["대수", "기하"][i]), staff_id: stf("김수학") }));
+  const sunCells = cls.map((k, i) => ({ class_id: k, subject_id: sub(["물리", "화학"][i]), staff_id: stf("이과학") }));
+  await call(request, "slotSave", { term_id: term, weekday: 6, start_t: "18:30", end_t: "21:30", cells: satCells });
+  await call(request, "slotSave", { term_id: term, weekday: 0, start_t: "10:00", end_t: "13:00", cells: sunCells });
+  const past: J[] = [];
+  for (let w = -2; w <= 2; w++) {
+    const d = sat(w), label = `${w + 3}주`;
+    if (w === 2) { await call(request, "sessionSave", { term_id: term, kind: "holiday", on_date: ymd(d), note: "학교 시험 휴강" }); continue; }
+    const a = await call(request, "sessionSave", { term_id: term, on_date: ymd(d), start_t: "18:30", end_t: "21:30", week_label: label, mock: w < 0, cells: satCells });
+    const b = await call(request, "sessionSave", { term_id: term, on_date: ymd(plus(d, 1)), start_t: "10:00", end_t: "13:00", week_label: label, mock: w < 0, cells: sunCells });
+    if (w < 0) past.push({ math: a.sessions.find((x: J) => x.on_date === ymd(d)).id, sci: b.sessions.find((x: J) => x.on_date === ymd(plus(d, 1))).id });
+  }
+  const wk = (await call(request, "weekSave", { term_id: term, category: "수학" })).weeks.find((x: J) => x.category === "수학").id;
+  for (const [i, k] of cls.entries()) await call(request, "currSave", { week_id: wk, subject_id: sub("대수"), class_id: k, content: ["S-Core 1 (Sec.1)", "기본 개념 복습"][i], ver: 0 });
+  const FAM = ["김", "이", "박", "최", "정", "강"];
+  const stu: Record<number, string[]> = {};
+  S.ids = [];
+  for (const [ci, k] of cls.entries()) {
+    stu[k] = [];
+    for (let j = 0; j < 3; j++) {
+      const s = await call(request, "studentSave", { name: `${FAM[ci * 3 + j]}학생${ci + 1}${j + 1}`, center_id: song, school_name: "가상중학교", entry_year: year - 1 });
+      await call(request, "rosterAdd", { course_id: c, student_ids: [s.id] });
+      const r = (await call(request, "rosterList", { course_id: c })).rows.find((x: J) => x.student_id === s.id);
+      await call(request, "rosterSave", { course_id: c, student_id: s.id, ver: r.ver, class_id: k });
+      stu[k].push(s.id); S.ids.push(s.id);
+    }
+  }
+  for (const [w, x] of past.entries()) for (const [ci, k] of cls.entries()) {
+    const pct = (j: number) => Math.max(25, 92 - ci * 7 - j * 14 - (j === 2 ? w * 6 : 0));
+    await call(request, "recordsPaste", { session_id: x.math, class_id: k, field: "mock", rows: stu[k].map((sid, j) => ({ student_id: sid, value: Math.round(40 * pct(j) / 100) })) });
+    await call(request, "recordsPaste", { session_id: x.sci, class_id: k, field: "mock", rows: stu[k].map((sid, j) => ({ student_id: sid, value: Math.round(30 * pct(j) / 100) })) });
+    await call(request, "recordsPaste", { session_id: x.math, class_id: k, field: "test", rows: stu[k].map((sid, j) => ({ student_id: sid, value: pct(j) })) });
+  }
+  await call(request, "eventSave", { term_id: term, on_date: ymd(sat(0)), title: "학부모 상담 일정 안내", status: "todo", important: true });
+  S.term = term;
+  // 모의고사: 시험 1개(문항 4개씩), 응시 6명
+  const mid = (await call(request, "mockCreate", { school_year: year, round: 1, title: "가상 전국 모의고사" })).id;
+  let g = await call(request, "mockGet", { id: mid });
+  const it = (a: (string | number)[][]) => a.map(([no, area, max]) => ({ id: null, no, area, max }));
+  g = await call(request, "mockConfigSave", { id: mid, ver: g.exam.ver, revs: g.exam.revs, school_year: year, round: 1, title: g.exam.title, date: ymd(sat(-1)), conv: g.exam.conv, memo: "",
+    areas: g.exam.areas, in_mock_total: true, class_session_id: null,
+    items: { math: it([["1", "대수", 10], ["2", "기하", 10], ["3", "조합", 5], ["4", "대수", 5]]), sci: it([["1", "물리", 10], ["2", "화학", 10], ["3", "생명과학", 5], ["4", "지구과학", 5]]) },
+    cutoffs: [{ name: "가상 영재학교", math: 20, sci: 15, grp: null }] });
+  g = await call(request, "mockTakerAdd", { id: mid, student_ids: S.ids });
+  for (const t of g.takers) await call(request, "mockTakerSave", { id: mid, attempt_id: t.id, ver: t.ver, grade: "중2" });
+  const cells: J[] = [];
+  g.takers.forEach((t: J, i: number) => { for (const s of ["math", "sci"]) g.items[s].forEach((x: J, j: number) => cells.push({ attempt_id: t.id, item_id: x.id, value: Math.max(0, x.max - ((i + j) % 4) * 2.5), from: null })); });
+  await call(request, "mockPaste", { id: mid, cells });
+  S.mock = mid;
+  // 내신: 송도 수학, 가상중(중)·가상고(고), 지난 학년도·이번 학년도
+  await call(request, "naesinSubjectSave", { center_id: song, name: "수학", layout: "basic" });
+  sql(`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${song}, '가상중', '중'), ('weiz', ${song}, '가상고', '고')`);
+  const ex = async (y: number, sem: number, per: string) => (await call(request, "naesinExamEnsure", { center_id: song, school_year: y, semester: sem, period: per, subject: "수학" })).id;
+  const e0 = await ex(year - 1, 2, "기말"), e1 = await ex(year, 1, "중간");
+  const sid = (n: string) => `(select id from org.schools where name = '${n}')`;
+  sql(`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, score, status, teacher_name) values
+    (${e0}, '${S.ids[0]}', ${song}, ${sid("가상중")}, '중1', 70, '정상', '담당A'), (${e0}, '${S.ids[1]}', ${song}, ${sid("가상중")}, '중1', 90, '정상', '담당A'),
+    (${e1}, '${S.ids[0]}', ${song}, ${sid("가상중")}, '중2', 100, '정상', '담당A'), (${e1}, '${S.ids[1]}', ${song}, ${sid("가상중")}, '중2', 85, '정상', '담당A'),
+    (${e1}, '${S.ids[2]}', ${song}, ${sid("가상중")}, '중2', 92.5, '정상', '담당B'), (${e1}, '${S.ids[3]}', ${song}, ${sid("가상고")}, '고1', 93.5, '정상', '담당B'),
+    (${e1}, '${S.ids[4]}', ${song}, ${sid("가상고")}, '고1', 98, '특강신청', '')`);
+  // 문항 분석: 선택 목록 + 가상중 2학년 1학기 중간 문항 3개
+  for (const [kind, names] of [["form", ["객관식", "서술형"]], ["qtype", ["계산", "추론", "개념"]], ["difficulty", ["상", "중", "하"]],
+    ["unit", ["[중2] 수와 식 (22개정)", "[중2] 일차함수 (22개정)"]]] as [string, string[]][]) await call(request, "anaCodesSave", { kind, subject: "수학", level: "중", names });
+  const boot = await call(request, "naesinBoot", { area: "analysis" });
+  const key = { school_id: (boot.schools as J[]).find((s) => s.name === "가상중")!.id, school_year: year, subject: "수학", grade: 2, semester: 1, period: "중간" };
+  const st = await call(request, "anaStamp", key);
+  await call(request, "anaSave", { ...key, base: st.ver, author: "가상T", comment: "기본 개념 위주의 시험입니다.", questions: [
+    { no: "1", form: "객관식", qtype: "계산", unit: "[중2] 수와 식", difficulty: "중", content: "지수법칙" },
+    { no: "2", form: "서술형", qtype: "추론", unit: "[중2] 일차함수", difficulty: "상", content: "그래프 해석" },
+    { no: "3", form: "객관식", qtype: "개념", unit: "[중2] 일차함수", difficulty: "하", content: "기울기" }] });
+  // 연세국제: 학생 1명
+  await call(request, "studentSave", { name: "연세학생01", center_id: cid("yonsei", "세종") }, "yonsei");
+});
+
+/** 점검할 화면 전부. pick = 그 영역에 처음 들어갈 때 왼쪽에서 고르기(같은 창에서는 기억됨) */
+type Screen = { key: string; path: () => string; area?: "naesin" | "analysis" };
+const T = () => `/#/weiz/class/${S.term}`;
+const MK = () => `/#/weiz/scores/${S.mock}`;
+const SCREENS: Screen[] = [
+  { key: "01_홈", path: () => "/#/weiz/home" },
+  { key: "02_학생_목록", path: () => "/#/weiz/students" },
+  { key: "03_학생_상세", path: () => `/#/weiz/students/${S.ids[0]}` },
+  { key: "04_학생_등록", path: () => "/#/weiz/students/new" },
+  ...["overview", "tasks", "summary", "detail", "math", "science", "input", "status", "dash", "mock", "report", "focus", "alerts", "rules", "roster", "setup"]
+    .map((k, i) => ({ key: `${10 + i}_수업_${k}`, path: () => `${T()}/${k}` })),
+  ...["input", "total", "rank", "report", "trend", "manage", "settings", "log"].map((k, i) => ({ key: `3${i}_모의_${k}`, path: () => `${MK()}/${k}` })),
+  ...["input", "stats", "school", "student", "honor", "log"].map((k, i) => ({ key: `4${i}_내신_${k}`, path: () => `/#/weiz/scores/naesin/${k}`, area: "naesin" as const })),
+  ...["input", "report", "stats", "list", "settings"].map((k, i) => ({ key: `5${i}_분석_${k}`, path: () => `/#/weiz/analysis/${k}`, area: "analysis" as const })),
+  ...["users", "org", "logs"].map((k, i) => ({ key: `6${i}_관리_${k}`, path: () => `/#/weiz/admin/${k}` })),
+  { key: "70_연세_홈", path: () => "/#/yonsei/home" },
+  { key: "71_연세_학생", path: () => "/#/yonsei/students" },
+];
+
+/** 화면이 다 그려질 때까지: 불러오는 중 없음 + 서버 요청이 잠잠함 */
+async function settle(page: Page): Promise<void> {
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+  await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+}
+async function pick(page: Page, area: "naesin" | "analysis"): Promise<void> {
+  const side = page.locator(".side");
+  const center = side.getByLabel("센터", { exact: true });
+  if (await center.count()) await center.selectOption({ label: "송도" });
+  await settle(page);
+  if (area === "analysis") {
+    await side.getByLabel("학년도", { exact: true }).selectOption(String(year));
+    await settle(page);
+    const sc = side.getByLabel("학교", { exact: true });
+    await sc.selectOption((await sc.locator("option", { hasText: "가상중" }).getAttribute("value"))!);
+    await side.getByRole("tablist", { name: "학년" }).getByRole("tab", { name: "2학년" }).click();
+    await side.locator(".s2 a.item", { hasText: "1학기 중간" }).click();
+  } else await side.locator(".s2 a.item", { hasText: "1학기 중간" }).click();
+  await settle(page);
+}
+/** 지금 보이는 화면의 이름표: 제목 + 고른 탭 + 왼쪽에서 고른 항목(권한이 없어 다른 화면으로 넘어갔는지 보려고) */
+const ident = (page: Page) => page.evaluate(() => [".head .title", ".tabs a.on", ".side .item.on .tx, .side a.item.on"]
+  .map((s) => (document.querySelector(s)?.textContent ?? "").replace(/\s+/g, " ").trim()).join(" | "));
+
+type Row = { screen: string; role: string; width: number; ident: string; findings: Finding[]; texts: J };
+const results: Row[] = [];
+const VIEWS: Record<string, { w: number; h: number }> = { wide: { w: 1360, h: 860 }, narrow: { w: 768, h: 1000 }, phone: { w: 390, h: 844 }, zoom150: { w: 907, h: 573 } };
+
+for (const role of ROLES) {
+  test(`화면 점검: ${role.key}`, async ({ page }) => {
+    test.setTimeout(FULL ? 900_000 : 300_000);
+    mkdirSync(OUT, { recursive: true });
+    const errs: string[] = [];
+    page.on("pageerror", (e) => errs.push(String(e)));
+    await page.clock.setFixedTime(NOW);
+    await prepare(page);
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "Google 계정으로 로그인" })).toBeVisible();
+    if (role.key === "원장") {
+      for (const v of ["wide", "narrow"]) {
+        await page.setViewportSize({ width: VIEWS[v].w, height: VIEWS[v].h });
+        await page.screenshot({ path: `${OUT}/00_로그인_${v}.png` });
+        results.push({ screen: "00_로그인", role: role.key, width: VIEWS[v].w, ident: "로그인", ...(await audit(page)) });
+      }
+      await page.setViewportSize({ width: 1360, height: 860 });
+    }
+    await loginAs(page, role.email, role.name);
+    const views = role.key === "원장" ? (FULL ? ["wide", "narrow", "phone", "zoom150"] : ["wide", "narrow"]) : FULL ? ["wide", "narrow"] : ["wide"];
+    const picked = new Set<string>();
+    for (const v of views) {
+      const vp = VIEWS[v];
+      await page.setViewportSize({ width: vp.w, height: vp.h });
+      for (const s of SCREENS) {
+        await page.goto(s.path());
+        await settle(page);
+        if (s.area && !picked.has(s.area) && (await page.locator(".side").count())) { await pick(page, s.area); picked.add(s.area); }
+        await page.mouse.move(1, 1); // 마우스가 얹힌 줄의 hover 색이 검사·사진에 섞이지 않게(위쪽 띠 빈 곳)
+        const id = await ident(page);
+        // 큰 글씨(zoom150): CSS 가 px 이라 브라우저 글자 크기 설정은 듣지 않고 확대만 듣는다 → 150% 확대 = 1360px 화면이 907px 로 줄어든 배치와 같다.
+        await page.screenshot({ path: `${OUT}/${s.key}_${role.key}_${v}.png` });
+        results.push({ screen: s.key, role: role.key, width: vp.w, ident: id, ...(await audit(page)) });
+      }
+    }
+    writeFileSync(`${OUT}/결과_${role.key}.json`, JSON.stringify(results.filter((r) => r.role === role.key), null, 1));
+    expect(errs, "화면 오류(pageerror)가 없어야 함").toEqual([]);
+  });
+}
+
+test("권한: 선생님에게 관리 화면이 열리지 않음(원장과 다른 화면으로 넘어감)", () => {
+  expect(new Set(results.map((r) => r.role)).size, "앞의 화면 점검 세 개가 먼저 돌아야 함").toBe(3);
+  const at = (role: string, screen: string) => results.find((r) => r.role === role && r.screen === screen && r.width === 1360)?.ident;
+  // 선생님 = 수업 열람·평가 입력 → 평가 설정·수업 설정·모의 시험 설정·분석 설정·관리 메뉴는 원장 화면과 달라야 한다
+  for (const s of ["23_수업_rules", "25_수업_setup", "36_모의_settings", "54_분석_settings", "60_관리_users", "61_관리_org", "62_관리_logs"]) {
+    expect(at("선생님", s), `${s}: 선생님에게 원장과 같은 화면이 열림`).not.toBe(at("원장", s));
+  }
+  // 관리자(원장 아님)도 관리 메뉴는 열리지 않는다
+  for (const s of ["60_관리_users", "61_관리_org", "62_관리_logs"]) expect(at("관리자", s), `${s}: 관리자에게 관리 화면이 열림`).not.toBe(at("원장", s));
+});
+
+test("기준 대조: 기준 파일(uiux_baseline.json)에 없는 새 위반이 없어야 함", () => {
+  expect(results.length, "앞의 화면 점검이 먼저 돌아야 함").toBeGreaterThan(SCREENS.length * 3);
+  // 위반 하나 = '화면|규칙|요소 모양'. 같은 화면의 넓이·계정은 합친다(어느 계정에서든 처음 보이는 위반이면 새 것).
+  const now = new Map<string, Set<string>>();
+  for (const r of results) for (const f of r.findings) {
+    if (!now.has(r.screen)) now.set(r.screen, new Set());
+    now.get(r.screen)!.add(`${f.rule}|${f.sig}`);
+  }
+  const cur: Record<string, string[]> = Object.fromEntries([...now].sort().map(([k, v]) => [k, [...v].sort()]));
+  writeFileSync(`${OUT}/위반_지금.json`, JSON.stringify(cur, null, 1));
+  if (FULL) return; // 넓게 점검(휴대폰·확대 포함)은 보고서용: 기준 파일은 CI 와 같은 화면 묶음으로만 만들고 대조한다
+  if (process.env.UIUX_WRITE_BASELINE) { writeFileSync(BASELINE, JSON.stringify(cur, null, 1) + "\n"); return; }
+  const base: Record<string, string[]> = JSON.parse(readFileSync(BASELINE, "utf8"));
+  const added: string[] = [];
+  for (const [k, v] of Object.entries(cur)) for (const x of v) if (!(base[k] ?? []).includes(x)) added.push(`${k} :: ${x}`);
+  const gone = Object.entries(base).flatMap(([k, v]) => v.filter((x) => !(cur[k] ?? []).includes(x)).map((x) => `${k} :: ${x}`));
+  if (gone.length) console.log(`[화면 기준] 고쳐져서 사라진 위반 ${gone.length}건 — UIUX_WRITE_BASELINE=1 로 기준 파일을 줄여 주세요.\n  ${gone.join("\n  ")}`);
+  expect(added, "새 화면 기준 위반(docs/화면_기준.md 를 보고 고치세요)").toEqual([]);
+});
