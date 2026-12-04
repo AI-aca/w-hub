@@ -1,0 +1,29 @@
+/* 명예의 전당(우수자 이미지) 모양 — 원본 index.html L533~L552 그대로(D-13: 블로그·홍보에 이미 쓰는 이미지라 원본 모양 유지).
+   바꾼 것: 글자 간격 em → px(같은 값을 글자 크기로 곱함, W-HUB 규칙 px 만), 글꼴 = 저장소 안 Noto Sans KR(WhubNotoKR, Q-17),
+   단이 하나일 때 가운데 600px(원본은 style 속성으로 줌). 이 글자는 저장 그림 안에도 그대로 들어간다(honor.ts). */
+.hof{width:860px;padding:40px 46px 46px;font-family:"WhubNotoKR","Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif;box-sizing:border-box;line-height:normal;text-align:left}
+.hof.dark{background:radial-gradient(60% 30% at 0% 0%,rgba(139,124,255,.16),transparent 70%),radial-gradient(50% 30% at 100% 100%,rgba(69,212,200,.10),transparent 70%),#0b0f1a;color:#eef1f8}
+.hof.light{background:#ffffff;color:#141a33}
+.hof .t1{text-align:center;font-size:26px;font-weight:800;letter-spacing:-0.52px;opacity:.85}
+.hof .wreath{position:relative;margin:14px auto 6px;width:740px;height:265px}
+.hof .wreath img{position:absolute;top:0;left:0;width:100%;height:100%}
+.hof .wreath>div{position:absolute;left:0;right:0;top:64px;display:flex;justify-content:center}
+.hof .t2{text-align:center;font-weight:900;font-size:46px;line-height:1.15;letter-spacing:-1.38px}
+.hof .t2 .a{display:block;color:#4b3fd6}
+.hof.dark .t2 .a{color:#a99dff}
+.hof .ribbon{margin:14px auto 26px;display:flex;align-items:center;justify-content:center;gap:0}
+.hof .ribbon .ln{flex:1;height:2px;background:linear-gradient(90deg,transparent,#4b3fd6)}
+.hof .ribbon .ln:last-child{background:linear-gradient(90deg,#0f9b8e,transparent)}
+.hof.dark .ribbon .ln{background:linear-gradient(90deg,transparent,#8b7cff)}
+.hof.dark .ribbon .ln:last-child{background:linear-gradient(90deg,#45d4c8,transparent)}
+.hof .ribbon .bd{padding:10px 34px;border-radius:999px;background:linear-gradient(135deg,#4b3fd6,#0f9b8e);color:#fff;font-weight:800;font-size:24px;white-space:nowrap}
+.hof .cols{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:start}
+.hof .cols.one{grid-template-columns:minmax(0,600px);justify-content:center}
+.hof .grp{margin-bottom:26px}
+.hof .gh{background:#1d1650;color:#fff;text-align:center;font-weight:800;font-size:23px;padding:8px 0;margin-bottom:6px}
+.hof.dark .gh{background:rgba(139,124,255,.28);color:#ddd8ff}
+.hof .gr{display:grid;grid-template-columns:1fr 1fr 1fr;column-gap:8px;align-items:center;font-size:24px;line-height:1.25;padding:7px 10px;border-bottom:1px solid rgba(128,128,128,.18)}
+.hof .gr span:nth-child(1){text-align:center;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hof .gr span:nth-child(2){text-align:center;font-weight:700}
+.hof .gr span:nth-child(3){text-align:center;font-weight:800}
+.hof .foot{margin-top:10px;display:flex;justify-content:flex-end;font-size:15px;opacity:.55}

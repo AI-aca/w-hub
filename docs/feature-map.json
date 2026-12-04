@@ -623,6 +623,14 @@
    ]
   },
   {
+   "action": "naesinQuery",
+   "area": "scores_naesin",
+   "does": "내신 성적 결과(통계·학교별 추이·학생별 추이·우수자 이미지) 원자료: 한 센터·과목(·학년도)의 삭제 안 된 줄. 계산은 화면(계산 파일). 열람 이상, 센터 범위",
+   "from": [
+    "내신 resultQuery(S-35)"
+   ]
+  },
+  {
    "action": "naesinExamEnsure",
    "area": "scores_naesin",
    "does": "내신 시험 만들기(입력 이상): 같은 단위가 있으면 그 시험. 사용 중 과목만, 지금 운영 센터·센터 범위",
