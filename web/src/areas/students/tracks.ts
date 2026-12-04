@@ -131,8 +131,8 @@ export function trackCard(d: TrackDetail, o: { studentId: string; admin: boolean
             <span class="note">끝내도 지우지 않고 '끝냄'으로 남습니다.</span></form>` : nothing}
       </td></tr>
       <tr><th style="text-align:left">${TRACK_KO.special}</th><td>
-        ${sp.length ? html`수강 중: ${sp.map((c) => c.name + (c.class_name ? ` · ${c.class_name}` : "")).join(", ")}` : html`<span class="note">수강 중인 실전특강 과정이 없습니다.</span>`}
-        <span class="note"> — 수강 등록에서 자동으로 붙습니다.</span></td></tr>
+        ${sp.length ? html`반 등록: ${sp.map((c) => c.name + (c.class_name ? ` · ${c.class_name}` : "")).join(", ")}` : html`<span class="note">등록된 실전특강 반이 없습니다.</span>`}
+        <span class="note"> — 수업 반 등록에서 자동으로 붙습니다(학원 수강 중/수강 안 함과는 별개).</span></td></tr>
       <tr><th style="text-align:left">${TRACK_KO.naesin}</th><td>
         ${d.naesin ? html`올해 내신 성적이 있습니다.` : html`<span class="note">5단계(내신) 자료가 들어오면 보입니다.</span>`}
         <span class="note"> — 내신 성적에서 자동으로 붙습니다.</span></td></tr>

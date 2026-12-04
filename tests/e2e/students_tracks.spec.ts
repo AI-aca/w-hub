@@ -61,7 +61,7 @@ test("겹치는 학생·구분 없는 학생·지난 학생: 고를 때·찾을 
   // 관리: 실전001 을 영재학교·과학고 2028 로 등록 → 겹치는 학생
   await side(page).getByRole("link", { name: /실전001/ }).click();
   const card = page.getByLabel("학생 구분");
-  await expect(card).toContainText("수강 중: 2028 영재학교반");
+  await expect(card).toContainText("반 등록: 2028 영재학교반");
   await expect(card).toContainText("5단계(내신) 자료가 들어오면 보입니다");
   await card.getByLabel("영재학교·과학고 학년도").fill("2028");
   await card.getByRole("button", { name: "입시 관리 대상으로 등록" }).click();
@@ -196,6 +196,8 @@ test("수강 중(0015): 표에서 여러 명 골라 수강 끝냄 → 처음 화
   await side(page).getByRole("link", { name: /실전001/ }).click();
   await expect(page.locator(".head")).toContainText("수강 안 함");
   await expect(page.getByLabel("학생 구분")).toContainText("수강 안 함 학생이라 처음 화면의 구분 명단에 보이지 않습니다");
+  await expect(page.getByLabel("학생 구분")).toContainText("반 등록: 2028 영재학교반");   // 검수 낮음 1: 반 등록은 '수강 중'과 다른 말로
+  await expect(page.getByLabel("학생 구분")).not.toContainText("수강 중:");
   await shot(page, "51_학생상세_수강안함");
   await page.locator(".head").getByRole("button", { name: "다시 수강" }).click();
   await expect(page.locator(".toast", { hasText: "수강 중으로 1명 바꿨습니다" })).toBeVisible();
