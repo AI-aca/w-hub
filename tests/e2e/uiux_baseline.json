@@ -96,6 +96,7 @@
  ],
  "16_수업_input": [
   "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
+  "글자_대비부족|본문:b #8a919c/#f4f5f7 2.9",
   "글자_대비부족|본문:div.note #8a919c/#f4f5f7 2.9",
   "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
   "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
@@ -110,7 +111,9 @@
   "글자_대비부족|본문:td #8a919c/#ffffff 3.2",
   "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
   "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
-  "글자_대비부족|왼쪽:span.note #8a919c/#ffffff 3.2"
+  "글자_대비부족|왼쪽:span.note #8a919c/#ffffff 3.2",
+  "누르는곳_24px미만|본문:button.ok.stc",
+  "누르는곳_24px미만|본문:button.stc"
  ],
  "18_수업_dash": [
   "글자_대비부족|머리:div.crumb #8a919c/#ffffff 3.2",
@@ -363,7 +366,8 @@
   "글자_대비부족|왼쪽:div.grp #8a919c/#ffffff 3.2",
   "글자_대비부족|왼쪽:div.lab #8a919c/#ffffff 3.2",
   "글자_대비부족|왼쪽:small #8a919c/#e7eef6 2.7",
-  "글자_대비부족|왼쪽:small #8a919c/#ffffff 3.2"
+  "글자_대비부족|왼쪽:small #8a919c/#ffffff 3.2",
+  "누르는곳_24px미만|본문:button"
  ],
  "51_분석_report": [
   "글자_11px미만|본문:small 10.8333px",

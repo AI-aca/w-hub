@@ -2,6 +2,7 @@
 //   (1) 화면 사진(넓은 1360px 전부 + 원장은 좁은 768px 도), (2) 접근성·화면 기준 자동 검사(uiux_audit.ts), (3) 권한 없는 화면이 열리지 않는지를 본다.
 // 기준 문서: docs/화면_기준.md. 지금 있는 위반은 tests/e2e/uiux_baseline.json 에 적혀 있고, 거기 없는 '새' 위반이 생기면 빨강이다(줄이는 것만 허용).
 //   위반을 고쳤으면: UIUX_WRITE_BASELINE=1 로 이 시험만 돌려 기준 파일을 새로 쓴다(늘어난 줄이 없는지 git diff 로 확인).
+//   단, CI(Linux) 글꼴에서만 나는 24px 미만 3줄(17_수업_status·50_분석_input)은 Windows 에서 다시 쓰면 지워지므로 되살린다(docs/화면_기준.md 4절).
 // 사진·결과 JSON 은 SHOTS_DIR(없으면 test-results/shots) 아래 uiux/ 에 둔다. 자료는 모두 지어낸 가짜(실제 학생 아님). 화면 사진 비교(픽셀)는 하지 않는다
 //   — CI(Linux)와 PC(Windows)의 글꼴 그리기가 달라 흔들리므로, 대신 위 (2)·(3) 의 글자·구조 검사로 막는다.
 // 넓게 점검(첫 전체 점검용, CI 에서는 끔): UIUX_FULL=1 이면 선생님·관리자도 좁은 화면, 원장은 390px(휴대폰)·1360px 150% 확대(큰 글씨)까지 찍는다.
@@ -21,9 +22,12 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 const S: J = {};
-const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+// 화면의 '오늘'에 따라 고르는 회차가 요일마다 달라진다(수업 › 성적 입력은 오늘 이전 가장 최근 회차를 먼저 연다). 그래서 이 시험에서는
+// 오늘을 '가장 최근 수요일 12시'로 고정한다: 가상 회차 날짜도, 브라우저 시계(page.clock.setFixedTime)도 이 날을 쓴다.
+const NOW = (() => { const t = new Date(); t.setHours(12, 0, 0, 0); t.setDate(t.getDate() - ((t.getDay() - 3 + 7) % 7)); return t; })();
+const year = NOW.getFullYear();
 const ymd = (t: Date) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
-const sat = (n: number) => { const t = new Date(); t.setHours(0, 0, 0, 0); t.setDate(t.getDate() + ((6 - t.getDay() + 7) % 7) + n * 7); return t; };
+const sat = (n: number) => { const t = new Date(NOW); t.setHours(0, 0, 0, 0); t.setDate(t.getDate() + 3 + n * 7); return t; };
 const plus = (t: Date, d: number) => { const x = new Date(t); x.setDate(x.getDate() + d); return x; };
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
@@ -197,6 +201,7 @@ for (const role of ROLES) {
     mkdirSync(OUT, { recursive: true });
     const errs: string[] = [];
     page.on("pageerror", (e) => errs.push(String(e)));
+    await page.clock.setFixedTime(NOW);
     await prepare(page);
     await page.goto("/");
     await expect(page.getByRole("button", { name: "Google 계정으로 로그인" })).toBeVisible();
