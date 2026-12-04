@@ -1,0 +1,103 @@
+// 문항 분석(분석 영역) 공통 검사 — 시험 열쇠·문항 칸·저장본 모양. 5-D.
+//   시험 하나 = 학교 × 학년도 × 과목 × 학년 × 학기 × 중간/기말(원본 §3-1). 센터는 학교가 정한다(학교의 센터가 계정 범위 안이어야 함).
+import type { Tx } from "./db.ts";
+import { type AreaAccess, inCenters } from "./perm.ts";
+import { fail } from "./util.ts";
+import { periodIn, semIn, subjectIn, yearIn } from "./naesin_scope.ts";
+import { PAPER_LIMIT, QF, type Question, tagUnit } from "./paper_calc.ts";
+
+export interface PaperKey {
+  school_id: number; school: string; center_id: number; level: "중" | "고";
+  year: number; subject: string; layout: string; grade: number; semester: number; period: "중간" | "기말";
+}
+
+const intIn = (v: unknown, what: string): number => {
+  const n = Number(v);
+  if (typeof v === "boolean" || Array.isArray(v) || v === "" || v == null || !Number.isSafeInteger(n) || n < 1) fail(`${what}을(를) 고르세요.`);
+  return n;
+};
+
+/** 학교 하나: 이 작업공간·지금 운영 센터·계정 범위 안, 중·고 학교 */
+export async function paperSchool(tx: Tx, ws: string, access: AreaAccess, v: unknown) {
+  const id = intIn(v, "학교");
+  const [s] = await tx`select s.id::int as id, s.name, s.level, s.center_id::int as center_id, c.kind, c.active
+                       from org.schools s join org.centers c on c.id = s.center_id where s.id = ${id} and s.workspace_id = ${ws}`;
+  if (!s) fail("작업공간에 없는 학교입니다.", 404, "not_found");
+  if (s.level !== "중" && s.level !== "고") fail("중학교·고등학교만 문항 분석을 합니다.");
+  if (s.kind !== "current" || !s.active) fail("지금 운영 중인 센터의 학교가 아닙니다.");
+  if (!inCenters(access, s.center_id)) fail("담당 센터가 아닙니다.", 403, "forbidden");
+  return s as { id: number; name: string; level: "중" | "고"; center_id: number };
+}
+
+/** 시험 열쇠(학교·학년도·과목·학년·학기·시험). newOnly = 새로 만들 때는 사용 중 과목만 */
+export async function paperKey(tx: Tx, ws: string, access: AreaAccess, b: Record<string, unknown>, activeOnly = false): Promise<PaperKey> {
+  const s = await paperSchool(tx, ws, access, b.school_id);
+  const grade = Number(b.grade);
+  if (![1, 2, 3].includes(grade)) fail("학년은 1~3 입니다.");
+  const subj = await subjectIn(tx, s.center_id, b.subject, activeOnly);
+  return { school_id: s.id, school: s.name, center_id: s.center_id, level: s.level, year: yearIn(b.school_year), subject: subj.name, layout: subj.layout,
+    grade, semester: semIn(b.semester), period: periodIn(b.period) };
+}
+
+/** 같은 시험 열쇠의 저장·되돌리기·삭제를 한 줄로 세운다(시험이 아직 없을 때도). 잠금 순서: 열쇠 → 시험 줄(for update) → 직전 저장본 */
+export const lockKey = (tx: Tx, k: PaperKey) =>
+  tx`select pg_advisory_xact_lock(hashtext(${`paper|${k.school_id}|${k.year}|${k.subject}|${k.grade}|${k.semester}|${k.period}`}))`;
+
+export interface PaperRow { id: number; author: string; comment: string; memo: string; ver: number; updated_at: string; by_name: string; legacy_by: string }
+
+/** 열쇠로 시험 하나(없으면 null). lock = 시험 줄 잠금(for update) */
+export async function paperOf(tx: Tx, ws: string, k: PaperKey, lock = false): Promise<PaperRow | null> {
+  const lockSql = lock ? tx`for update of p` : tx``;
+  const [p] = await tx`select p.id::int as id, p.author, p.comment, p.memo, p.ver, p.updated_at, p.legacy_by,
+                              coalesce(nullif(u.name, ''), p.legacy_by, '') as by_name
+                       from exam_analysis.papers p left join core.users u on u.email = p.updated_by
+                       where p.workspace_id = ${ws} and p.school_id = ${k.school_id} and p.school_year = ${k.year} and p.subject = ${k.subject}
+                         and p.grade = ${k.grade} and p.semester = ${k.semester} and p.period = ${k.period} ${lockSql}`;
+  return (p as unknown as PaperRow) ?? null;
+}
+
+export const questionsOf = async (tx: Tx, paperId: number): Promise<Question[]> =>
+  (await tx`select no, form, source, qtype, unit, difficulty, variant, content, note from exam_analysis.paper_questions
+            where paper_id = ${paperId} order by seq`) as unknown as Question[];
+
+export interface BackupData { author: string; comment: string; memo: string; questions: Question[]; saved_at: string; saved_by: string }
+
+export async function backupOf(tx: Tx, ws: string, k: PaperKey) {
+  const [b] = await tx`select id::int as id, data, backup_at from exam_analysis.paper_backups where workspace_id = ${ws} and school_id = ${k.school_id}
+                       and school_year = ${k.year} and subject = ${k.subject} and grade = ${k.grade} and semester = ${k.semester} and period = ${k.period}`;
+  return b ? { id: b.id as number, data: b.data as BackupData, backup_at: b.backup_at as string } : null;
+}
+
+/** 직전 저장본 덮어쓰기(시험 열쇠당 1개) */
+export async function putBackup(tx: Tx, ws: string, k: PaperKey, data: BackupData, by: string) {
+  await tx`insert into exam_analysis.paper_backups (workspace_id, school_id, school_year, subject, grade, semester, period, data, backup_at, backup_by)
+           values (${ws}, ${k.school_id}, ${k.year}, ${k.subject}, ${k.grade}, ${k.semester}, ${k.period}, ${tx.json(data as never)}, now(), ${by})
+           on conflict (school_id, school_year, subject, grade, semester, period)
+           do update set data = excluded.data, backup_at = excluded.backup_at, backup_by = excluded.backup_by`;
+}
+
+const LIM: Record<string, number> = { no: 20, form: 60, source: 60, qtype: 60, unit: 100, difficulty: 60, variant: 60, content: PAPER_LIMIT.content, note: PAPER_LIMIT.content };
+/** 글 하나 정리: 제어 문자 빼고 앞뒤 공백 정리, 한도를 넘으면 자르지 않고 거절(어디가 넘었는지 알려 줌) */
+export function textIn(v: unknown, max: number, what: string): string {
+  // deno-lint-ignore no-control-regex
+  const s = v == null ? "" : String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim();
+  if (s.length > max) fail(`${what}은(는) ${max.toLocaleString()}자까지입니다(지금 ${s.length.toLocaleString()}자).`);
+  return s;
+}
+
+/** 문항 목록 검사: 200개까지, 칸 한도, 번호 말고 모두 빈 줄은 뺌(새 시험의 빈 5줄), 단원에 개정 표시(tagUnits) */
+export function questionsIn(v: unknown, year: number): Question[] {
+  if (!Array.isArray(v)) fail("문항 목록이 올바르지 않습니다.");
+  const list = (v as unknown[]).map((raw, i) => {
+    const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const q = Object.fromEntries(QF.map((f) => [f, textIn(o[f], LIM[f], `${i + 1}번째 줄 ${f === "content" ? "문항 내용" : f === "note" ? "비고" : f}`)])) as Question;
+    q.unit = tagUnit(q.unit, year);
+    if (q.unit.length > LIM.unit) fail(`${i + 1}번째 줄 단원은 ${LIM.unit}자까지입니다.`);
+    return q;
+  }).filter((q) => QF.some((f) => f !== "no" && q[f]));
+  if (list.length > PAPER_LIMIT.questions) fail(`문항은 ${PAPER_LIMIT.questions}개까지입니다(지금 ${list.length}개).`);
+  return list;
+}
+
+export const keyText = (k: PaperKey) => `${k.year}학년도 ${k.school} ${k.grade}학년 ${k.semester}학기 ${k.period} ${k.subject}`;
+export const sameQs = (a: Question[], b: Question[]) => a.length === b.length && a.every((q, i) => QF.every((f) => (q[f] || "") === (b[i][f] || "")));

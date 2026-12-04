@@ -1,0 +1,3 @@
+// 분석(문항) 계산은 서버와 한 파일을 같이 쓴다(supabase/functions/api/lib/paper_calc.ts). 화면은 여기서 가져다 쓴다.
+// 옛 원본 계산과 차이 0 은 tests/e2e/paper_compare.spec.ts 가 확인한다. 화면에서 계산 규칙을 따로 만들지 않는다.
+export * from "../../../../supabase/functions/api/lib/paper_calc";

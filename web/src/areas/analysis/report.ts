@@ -1,0 +1,71 @@
+// 분석 › 문항 리포트(원본 V-05, renderReport L1636~L1745, C-17·C-22·B-29~B-31): 저장된 시험 하나의 요약·도넛 3·문항 표·총평.
+// 수치는 paper_calc.reportView(원본과 대조), 그림은 paper_view(원본 태그 그대로). 이미지(PNG)·PDF 는 흰/검은 배경을 물어 저장(작성자는 저장 그림에서 뺌).
+import { html, nothing, type TemplateResult } from "lit-html";
+import { api } from "../../shared/core/api";
+import { type Question, reportFileBase, reportView } from "../../shared/core/paper_calc";
+import { askTheme } from "../../shared/ui/image_save";
+import { errMsg, toast } from "../../shared/ui/ui";
+import { type Band, f1, pc, type Stat } from "../../shared/core/naesin_calc";
+import { href } from "../../shared/core/route";
+import { can, type App } from "../../shell/app";
+import { A, centerName, codesOf, keyArgs, keyStr, schoolOf } from "./state";
+import { type PaperHead, reportExport, reportScreen } from "./paper_view";
+import { savePaperPdf, savePaperPng } from "./paper_export";
+
+interface Paper { author: string; comment: string }
+interface Scores { linked: boolean; stat: Stat; bands: [Band, number][] }
+const R = { key: "", loading: false, err: "", paper: null as Paper | null, qs: [] as Question[], layout: "basic", level: "", busy: false, sc: null as Scores | null };
+
+/** 저장된 시험을 다시 받는다(입력 화면에서 저장한 뒤 돌아오면 새로) */
+export const staleReport = (): void => { R.key = ""; };
+
+async function load(app: App, key: string): Promise<void> {
+  Object.assign(R, { key, loading: true, err: "", paper: null, qs: [], sc: null });
+  try {
+    const [r, sc] = await Promise.all([api<{ layout: string; level: string; paper: Paper | null; questions: Question[] }>("anaGet", keyArgs()),
+      api<Scores>("anaScores", keyArgs()).catch(() => null)]);
+    if (R.key !== key) return;
+    Object.assign(R, { paper: r.paper, qs: r.questions, layout: r.layout, level: r.level, loading: false, sc });
+  } catch (e) { if (R.key === key) Object.assign(R, { loading: false, err: errMsg(e) }); }
+  app.redraw();
+}
+
+const view = () => reportView(R.qs, R.layout, R.level, A.year, A.grade, (k) => codesOf(k, A.subject, R.level));
+const head = (): PaperHead => ({ school: schoolOf()?.name ?? "", grade: A.grade, sem: A.sem, period: A.period, year: A.year, subject: A.subject, center: centerName(),
+  comment: R.paper?.comment ?? "", author: R.paper?.author ?? "" });
+
+async function save(app: App, kind: "png" | "pdf"): Promise<void> {
+  if (R.busy) return;
+  const t = await askTheme(kind === "png" ? "이미지로 저장" : "PDF로 저장");
+  if (!t) return;
+  R.busy = true; app.redraw();
+  const h = head(), base = reportFileBase(A.year, h.school, A.grade, A.sem, A.period, A.subject);
+  const paper = html`<div class="ana-paper">${reportExport(view(), R.qs, h)}</div>`;
+  try {
+    if (kind === "png") { await savePaperPng(paper, t, base); toast("이미지를 저장했습니다.", "ok"); }
+    else { const n = await savePaperPdf(paper, t, base); toast(`PDF를 저장했습니다. (${n}쪽)`, "ok"); }
+  } catch (e) { toast(errMsg(e), "bad"); } finally { R.busy = false; app.redraw(); }
+}
+
+export function reportMain(app: App): TemplateResult {
+  const key = keyStr();
+  if (R.key !== key) void load(app, key);
+  if (R.err) return html`<div class="card"><div class="empty">${R.err}</div></div>`;
+  if (R.loading || R.key !== key) return html`<div class="loading">불러오는 중…</div>`;
+  return html`<div class="an-tools"><span class="sp"></span>
+      <button class="btn" ?disabled=${R.busy} @click=${() => void save(app, "png")}>이미지로 저장</button>
+      <button class="btn pri" ?disabled=${R.busy} @click=${() => void save(app, "pdf")}>PDF로 저장</button></div>
+    ${reportScreen(view(), R.qs, head())}${scoresCard(app)}`;
+}
+
+/** 우리 학생 점수(X-11): 같은 학교·학년·시험의 내신 성적 요약. 이름은 없고, 성적이 없으면 그리지 않는다 */
+function scoresCard(app: App): TemplateResult | typeof nothing {
+  const c = R.sc;
+  if (!c?.linked) return nothing;
+  const s = c.stat;
+  return html`<div class="card an-scores" aria-label="우리 학생 점수"><h3>우리 학생 점수 <small class="note">성적 › 내신 · 같은 학교·학년·시험 · 상태 정상만</small></h3>
+    <div class="an-kpis"><div><b>${s.n}</b><span>응시(입력 ${s.all}명)</span></div><div><b>${f1(s.avg)}</b><span>평균</span></div>
+      <div><b>${s.p90}</b><span>90점 이상 (${pc(s.p90, s.n)})</span></div><div><b>${f1(s.max)} / ${f1(s.min)}</b><span>최고 / 최저</span></div></div>
+    <div class="note">${c.bands.map(([b, n]) => `${b} ${n}명`).join(" · ")}</div>
+    ${can(app, "scores_naesin", "viewer") ? html`<a class="btn sm" href=${href(app.ws, "scores", "naesin", "stats")}>성적 › 내신 결과에서 보기</a>` : nothing}</div>`;
+}
