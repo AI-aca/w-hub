@@ -42,7 +42,7 @@ async function save(app: App, kind: "png" | "pdf"): Promise<void> {
   const h = head(), base = reportFileBase(A.year, h.school, A.grade, A.sem, A.period, A.subject);
   const paper = html`<div class="ana-paper">${reportExport(view(), R.qs, h)}</div>`;
   try {
-    if (kind === "png") { await savePaperPng(paper, t, base); toast("이미지를 저장했습니다.", "ok"); }
+    if (kind === "png") { const n = await savePaperPng(paper, t, base); toast(n > 1 ? `리포트가 길어 이미지 ${n}장으로 나눠 저장했습니다.` : "이미지를 저장했습니다.", "ok"); }
     else { const n = await savePaperPdf(paper, t, base); toast(`PDF를 저장했습니다. (${n}쪽)`, "ok"); }
   } catch (e) { toast(errMsg(e), "bad"); } finally { R.busy = false; app.redraw(); }
 }

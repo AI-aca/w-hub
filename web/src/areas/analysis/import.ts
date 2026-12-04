@@ -1,6 +1,7 @@
 // 분석 › 설정 › 일괄 가져오기(관리, 원본 구글시트 기록 가져오기 L2015~L2101, C-26·B-40, Q-11): 파일 여러 개(.xlsx 시트마다·CSV)를
 // 문항 파일/총평 파일로 자동 구분(classify) → 과목은 파일 이름에서 추정 → 미리보기(buildImport, 원본과 대조) → 30시험씩 서버(anaImport, 관리 권한 검사).
 // 구글에 저장하지 않는다(파일을 읽기만). 같은 시험이면 문항 교체·총평 덮어씀, 바뀌기 전 내용은 직전 저장본으로 남김(일부러 다름).
+// 학교 명부에 없는 학교가 있으면 가져오지 않는다(학교 추가는 원장만, 검수 L-4 — 원본은 새로 만들었음). 서버도 같은 검사.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { buildImport, classify, type ImportFile, type ImportGroup } from "../../shared/core/paper_calc";
@@ -45,7 +46,7 @@ function preview(app: App): void {
     const years = [...new Set(r.groups.map((g) => g.year))].sort().join(", ");
     const big = r.groups.filter((g) => (g.questions?.length ?? 0) > 40);
     IM.info = `${centerName()}(으)로 · ${[...bySubj].map(([k, v]) => `${k} 시험 ${v.e}개·문항 ${v.q}개`).join(" / ")} · 총평 ${r.cn}개 · 학년도 ${years}` +
-      (r.newSchools.length ? `\n새 학교 ${r.newSchools.length}곳(${r.newSchools.join(", ")})` : "") +
+      (r.newSchools.length ? `\n⚠ 학교 명부에 없는 학교 ${r.newSchools.length}곳(${r.newSchools.join(", ")}) — 원장님이 관리 › 센터·학교에서 먼저 추가해야 가져올 수 있습니다` : "") +
       (big.length ? `\n문항 40개 넘는 시험 ${big.map((g) => `${g.school} ${g.year % 100}년 ${g.semester}학기 ${g.term} ${g.grade}학년(${g.questions!.length})`).join(", ")} — 같은 시험이 두 번 들어갔는지 확인` : "") +
       (r.skipped.length ? `\n건너뜀 ${r.skipped.length}행 (${r.skipped.slice(0, 4).join(", ")}${r.skipped.length > 4 ? " …" : ""})` : "");
   } catch (e) { IM.plan = null; IM.info = ""; toast(errMsg(e), "bad"); }
@@ -79,7 +80,7 @@ export function importBox(app: App): TemplateResult {
   return html`<div class="card"><h3>기록 가져오기 <small class="note">구글시트에서 내려받은 엑셀(.xlsx)·CSV 파일 여러 개 → ${centerName()}(으)로 들어갑니다</small></h3>
     <div class="an-tools"><label class="btn">파일 고르기<input type="file" multiple accept=".xlsx,.csv,.tsv" style="display:none" aria-label="가져올 파일 고르기" @change=${(e: Event) => void pick(app, e.target as HTMLInputElement)}></label>
       <button class="btn" ?disabled=${!IM.files.length || IM.busy} @click=${() => preview(app)}>미리보기</button>
-      <button class="btn pri" ?disabled=${!IM.plan?.groups.length || IM.busy} @click=${() => void runImport(app)}>가져오기 실행</button></div>
+      <button class="btn pri" ?disabled=${!IM.plan?.groups.length || !!IM.plan?.newSchools.length || IM.busy} @click=${() => void runImport(app)}>가져오기 실행</button></div>
     ${IM.files.map((f, i) => !f.kind ? html`<div class="note">－ ${f.name} · 학교·학기·중간/기말·학년 제목 줄이 없어 건너뜀 (분석 보고서 탭 등)</div>`
       : html`<div>✔ ${f.name} · ${f.kind === "question" ? "문항" : "총평"} ${f.grid.length - 1}행 · 과목
         <select aria-label=${`${f.name} 과목`} @change=${(e: Event) => { IM.files[i].subject = (e.target as HTMLSelectElement).value; IM.files[i].guessed = true; IM.plan = null; IM.info = ""; app.redraw(); }}>

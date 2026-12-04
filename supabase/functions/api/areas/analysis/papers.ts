@@ -95,7 +95,7 @@ export default [
       const k = await paperKey(tx, ws, access!, b);
       const c = {
         author: textIn(b.author, PAPER_LIMIT.author, "작성자"), comment: textIn(b.comment, PAPER_LIMIT.comment, "총평"),
-        memo: textIn(b.memo, PAPER_LIMIT.memo, "비고"), questions: questionsIn(b.questions, k.year),
+        memo: textIn(b.memo, PAPER_LIMIT.memo, "비고"), questions: questionsIn(b.questions, k.year, k.grade),
       };
       const base = baseIn(b.base);
       await lockKey(tx, k);

@@ -6,7 +6,7 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { CODE_KINDS, type CodeKind, KIND_LABEL } from "../../shared/core/paper_calc";
 import { errMsg, toast } from "../../shared/ui/ui";
-import type { App } from "../../shell/app";
+import { accessOf, type App } from "../../shell/app";
 import { A, centerOf, codesOf, reloadCodes, schoolsOf, type Subject, subjectsOf } from "./state";
 import { confirmP } from "./dlg";
 import { importBox } from "./import";
@@ -45,15 +45,17 @@ async function addSubject(app: App): Promise<void> {
     const sort = (subjectsOf().length + 1) * 10;
     const r = await api<{ subjects: Subject[] }>("naesinSubjectSave", { center_id: A.center, name, layout, sort, active: true });
     putSubjects(r.subjects);
+    let copied = "";
     const from = subjectsOf().find((x) => x.layout === layout && x.name !== name && (A.codes ?? []).some((c) => c.subject === x.name));
-    if (from && !(A.codes ?? []).some((c) => c.subject === name)) {
+    if (from && !accessOf(app, "analysis")?.center_ids && !(A.codes ?? []).some((c) => c.subject === name)) { // 목록 복사는 모든 센터 관리만(검수 L-3)
       for (const level of ["중", "고"]) for (const kind of CODE_KINDS.filter((k) => k !== "unit")) {
         const names = codesOf(kind, from.name, level);
         if (names.length) await api("anaCodesSave", { kind, subject: name, level, names });
       }
       await reloadCodes(app);
+      copied = from.name;
     }
-    SG.newName = ""; toast(`과목을 만들었습니다.${from ? ` (${from.name} 의 선택 목록을 복사, 단원 제외)` : ""}`, "ok");
+    SG.newName = ""; toast(`과목을 만들었습니다.${copied ? ` (${copied} 의 선택 목록을 복사, 단원 제외)` : ""}`, "ok");
   });
 }
 
@@ -78,6 +80,7 @@ function codesCard(app: App): TemplateResult {
   if (!subs.some((s) => s.name === SG.cSubj)) SG.cSubj = A.subject || subs[0]?.name || "";
   const cur = codesOf(SG.cKind, SG.cSubj, SG.cLevel).join("\n");
   const text = SG.cText ?? cur;
+  const wide = !accessOf(app, "analysis")?.center_ids; // 목록은 모든 센터 공통 — 원장·모든 센터 관리만 고침(서버도 막음, 검수 L-3)
   const change = async (patch: Partial<typeof SG>) => {
     if (SG.cText !== null && SG.cText !== cur && !(await confirmP("선택 목록", "선택 목록이 변경되었지만 아직 저장되지 않았습니다.\n다른 목록으로 바꾸면 저장하지 않은 내용은 사라집니다. 그래도 바꿀까요?", "바꾸기"))) { app.redraw(); return; }
     Object.assign(SG, patch, { cText: null }); app.redraw();
@@ -88,10 +91,11 @@ function codesCard(app: App): TemplateResult {
       <label>학교급<select @change=${(e: Event) => void change({ cLevel: (e.target as HTMLSelectElement).value })}>${["중", "고"].map((l) => html`<option ?selected=${l === SG.cLevel}>${l}</option>`)}</select></label>
       <label>종류<select @change=${(e: Event) => void change({ cKind: (e.target as HTMLSelectElement).value as CodeKind })}>${CODE_KINDS.map((k) => html`<option value=${k} ?selected=${k === SG.cKind}>${KIND_LABEL[k]}</option>`)}</select></label>
     </div>
-    <textarea aria-label="선택 목록" rows="10" style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px" .value=${live(text)}
+    ${wide ? nothing : html`<div class="note">선택 목록은 모든 센터가 같이 씁니다. 바꾸려면 원장님이나 모든 센터를 맡은 관리 권한이 필요합니다(보기만).</div>`}
+    <textarea aria-label="선택 목록" rows="10" ?disabled=${!wide} style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px" .value=${live(text)}
       @input=${(e: Event) => { SG.cText = (e.target as HTMLTextAreaElement).value; }}></textarea>
     ${SG.cKind === "unit" ? html`<div class="note">단원은 <b>[중2] 단원명 (22개정)</b> 형식으로 적습니다(학년·개정으로 문항 입력의 단원 목록을 거름).</div>` : nothing}
-    <div class="an-tools" style="margin-top:8px"><span class="sp"></span><button class="btn pri" ?disabled=${SG.busy} @click=${() => void run(app, async () => {
+    <div class="an-tools" style="margin-top:8px"><span class="sp"></span><button class="btn pri" ?disabled=${SG.busy || !wide} @click=${() => void run(app, async () => {
       const names = (SG.cText ?? cur).split("\n").map((s) => s.trim()).filter(Boolean);
       const r = await api<{ codes: typeof A.codes }>("anaCodesSave", { kind: SG.cKind, subject: SG.cSubj, level: SG.cLevel, names });
       A.codes = r.codes; SG.cText = null; toast("목록을 저장했습니다.", "ok");

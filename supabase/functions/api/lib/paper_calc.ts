@@ -62,13 +62,13 @@ export function unitOptions(units: string[], level: string, grade: number, year:
   if (v && !list.includes(v)) list.push(v);
   return list;
 }
-/** 저장할 때 단원에 개정 표시 붙이기(원본 서버 tagUnits, C-14): '[중2] …' 처럼 학년 표시가 있고 '(15개정)/(22개정)' 이 없으면 그 학년도·학년의 개정을 붙임.
- *  학년은 단원 앞 표시의 학년(시험 학년과 같게 고르도록 목록이 걸러져 있음). 원본 서버 줄은 다시 받지 못해 53번 §3 서술대로 — 대조표 '확인 못 한 것' */
-export function tagUnit(unit: string, year: number): string {
-  const u = String(unit || "");
-  const m = /^\[(중|고)([123])\]/.exec(u);
-  if (!m || /\((15|22)개정\)$/.test(u)) return u;
-  return `${u} (${curOf(year, Number(m[2]))})`;
+/** 저장할 때 단원에 개정 표시 붙이기(원본 서버 tagUnits L99~L105, C-14): '[중2] …' 처럼 학년 표시가 있고 '(15개정)/(22개정)' 이 없으면
+ *  **시험의** 학년도·학년으로 정한 개정을 붙임(단원 앞 [중N] 의 학년이 아님 — 2026학년도 중3 시험의 [중2] 단원은 15개정).
+ *  원본 줄과 대조: tests/server/paper_server_compare_test.ts */
+export function tagUnit(unit: string, year: number, grade: number): string {
+  const u = String(unit ?? "").trim();
+  if (!/^\[(중|고)[1-3]\]/.test(u) || /\((15|22)개정\)$/.test(u)) return unit; // 원본처럼 붙이지 않을 때는 받은 그대로(저장 칸은 이미 앞뒤 공백 정리됨)
+  return `${u} (${curOf(year, grade)})`;
 }
 /** 단원 이름에서 [중2]·(22개정) 떼기(cleanUnit L1544) */
 export const cleanUnit = (u: string): string => String(u || "").replace(/^\[[^\]]+\]\s*/, "").replace(/\s*\((15|22)개정\)$/, "");

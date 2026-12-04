@@ -5,7 +5,7 @@
 import { render, type TemplateResult } from "lit-html";
 import { krFontCss } from "../../shared/core/font_kr";
 import { download, jpegOf, pdfOfJpegs, safeName } from "../../shared/core/pdf";
-import { downloadUrl, imageName, pngOf, type Theme, THEME_BG, THEME_NAME } from "../../shared/ui/image_save";
+import { CANVAS_MAX, canvasFits, downloadUrl, imageName, pngOf, type Theme, THEME_BG, THEME_NAME } from "../../shared/ui/image_save";
 import ANA_CSS from "./analysis.css?inline";
 
 const PAGE_W = 794, PAGE_H = Math.round(794 * 297 / 210), TOP_PAD = Math.round(794 * 12 / 210), SCALE = 2;
@@ -26,9 +26,35 @@ async function onStage<T>(t: TemplateResult, theme: Theme, fn: (el: HTMLElement,
   } finally { render("", stage); stage.remove(); }
 }
 
-/** 이미지로 저장(PNG 2배). base = 확장자·배경 뺀 파일 이름 */
-export async function savePaperPng(t: TemplateResult, theme: Theme, base: string): Promise<void> {
-  await onStage(t, theme, async (el, css) => downloadUrl(await pngOf(el, css, theme), imageName(base, theme)));
+/** 끊어도 되는 곳(표 줄·큰 덩어리 시작)의 세로 위치 */
+const cutsOf = (el: HTMLElement): number[] => {
+  const top = el.getBoundingClientRect().top;
+  return [...el.querySelectorAll(CUTS)].map((e) => Math.round(e.getBoundingClientRect().top - top)).filter((y) => y > 0).sort((a, b) => a - b);
+};
+/** el 의 [y0, y1] 부분만 잘라 보이는 상자(쪽마다 따로 그리려고) */
+async function clipped<T>(el: HTMLElement, y0: number, y1: number, bg: string, fn: (box: HTMLElement) => Promise<T>): Promise<T> {
+  const box = document.createElement("div");
+  box.style.cssText = `width:${el.offsetWidth}px;height:${y1 - y0}px;overflow:hidden;background:${bg}`;
+  const inner = el.cloneNode(true) as HTMLElement;
+  inner.style.marginTop = `${-y0}px`;
+  box.appendChild(inner); el.parentElement!.appendChild(box);
+  try { return await fn(box); } finally { box.remove(); }
+}
+
+/** 이미지로 저장(PNG 2배). base = 확장자·배경 뺀 파일 이름. 돌려줌 = 장 수.
+ *  아주 긴 리포트(문항 200·긴 내용)가 브라우저 캔버스 한도(5-C 공통 canvasFits)를 넘으면 표 줄 사이에서 끊어 여러 장(`…_1쪽_흰배경.png`)으로 (검수 L-5) */
+export async function savePaperPng(t: TemplateResult, theme: Theme, base: string): Promise<number> {
+  return await onStage(t, theme, async (el, css) => {
+    const W = el.offsetWidth, H = el.offsetHeight;
+    if (canvasFits(W, H, SCALE)) { downloadUrl(await pngOf(el, css, theme, SCALE), imageName(base, theme)); return 1; }
+    const maxH = Math.floor(Math.min(CANVAS_MAX.side / SCALE, CANVAS_MAX.area / (W * SCALE * SCALE))) - 4;
+    const pages = pageCuts(H, cutsOf(el), maxH, 0);
+    for (const [i, [y0, y1]] of pages.entries()) {
+      const url = await clipped(el, y0, y1, THEME_BG[theme], (box) => pngOf(box, css, theme, SCALE));
+      downloadUrl(url, imageName(`${base}_${i + 1}쪽`, theme));
+    }
+    return pages.length;
+  });
 }
 
 /** 쪽 나누기(원본 그대로): 끊어도 되는 곳 중 쪽 높이 안에서 가장 아래, 단 쪽의 30% 넘게 채운 곳. 없으면 쪽 높이에서 자름 */
@@ -50,18 +76,10 @@ const loadImg = async (url: string): Promise<HTMLImageElement> => { const img = 
 /** PDF로 저장(A4 여러 쪽). 돌려줌 = 쪽 수 */
 export async function savePaperPdf(t: TemplateResult, theme: Theme, base: string): Promise<number> {
   return await onStage(t, theme, async (el, css) => {
-    const H = el.offsetHeight, top = el.getBoundingClientRect().top;
-    const cuts = [...el.querySelectorAll(CUTS)].map((e) => Math.round(e.getBoundingClientRect().top - top)).filter((y) => y > 0).sort((a, b) => a - b);
-    const pages = pageCuts(H, cuts);
+    const pages = pageCuts(el.offsetHeight, cutsOf(el));
     const bg = THEME_BG[theme], jpgs: Uint8Array[] = [];
-    const host = el.parentElement!;
     for (const [i, [y0, y1]] of pages.entries()) {
-      const box = document.createElement("div");
-      box.style.cssText = `width:${PAGE_W}px;height:${y1 - y0}px;overflow:hidden;background:${bg}`;
-      const inner = el.cloneNode(true) as HTMLElement;
-      inner.style.marginTop = `${-y0}px`;
-      box.appendChild(inner); host.appendChild(box);
-      try {
+      await clipped(el, y0, y1, bg, async (box) => {
         const img = await loadImg(await pngOf(box, css, theme, SCALE));
         const cv = document.createElement("canvas");
         cv.width = PAGE_W * SCALE; cv.height = PAGE_H * SCALE;
@@ -72,7 +90,7 @@ export async function savePaperPdf(t: TemplateResult, theme: Theme, base: string
         g.font = `${Math.round(10.7 * SCALE)}px sans-serif`; g.textAlign = "right";
         g.fillText(`${i + 1} / ${pages.length}`, Math.round(PAGE_W * 200 / 210) * SCALE, Math.round(PAGE_H * 291 / 297) * SCALE);
         jpgs.push(await jpegOf(cv));
-      } finally { box.remove(); }
+      });
     }
     download(pdfOfJpegs(jpgs), safeName(`${base}_${THEME_NAME[theme]}.pdf`), "application/pdf");
     return pages.length;

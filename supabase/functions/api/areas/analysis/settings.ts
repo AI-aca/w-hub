@@ -52,9 +52,11 @@ export default [
   }),
 
   defineAction({
-    // 선택 목록 한 종류 통째로 바꾸기(원본 saveCodes S-11, 관리): 위에서부터 표시 순서, 빈 줄·겹친 줄 뺌
+    // 선택 목록 한 종류 통째로 바꾸기(원본 saveCodes S-11, 관리): 위에서부터 표시 순서, 빈 줄·겹친 줄 뺌.
+    //   목록은 작업공간 모든 센터 공통(Q-14)이라 원장·작업공간 전체 관리(센터 제한 없음)만 바꾼다(검수 L-3).
     name: "anaCodesSave", who: { area: AREA, need: "admin" },
-    run: async ({ tx, ws, me, body: b }) => {
+    run: async ({ tx, ws, me, body: b, access }) => {
+      if (access!.center_ids) fail("선택 목록은 모든 센터가 같이 쓰므로 원장님이나 모든 센터를 맡은 관리 권한만 바꿀 수 있습니다.", 403, "forbidden");
       const kind = kindIn(b.kind), level = levelIn(b.level), subject = str(b.subject, 20);
       if (!subject) fail("과목을 고르세요.");
       if (!Array.isArray(b.names)) fail("목록이 올바르지 않습니다.");
@@ -98,7 +100,8 @@ export default [
 
   defineAction({
     // 일괄 가져오기(원본 import S-24, 관리 Q-11): 화면이 시트를 읽어 묶은 시험(30개씩)을 받아 저장.
-    //   학교가 없으면 이 센터에 새로(이름이 고/고등학교로 끝나면 고등), 선택 목록에 없는 값은 목록 끝에, 같은 시험이면 문항 교체·총평 덮어씀.
+    //   학교는 이 센터 명부에 있어야 한다 — 없으면 아무것도 넣지 않고 멈춘다(학교 추가는 원장만 관리 › 센터·학교에서, 검수 L-4. 원본은 새로 만들었음).
+    //   선택 목록에 없는 값은 목록 끝에, 같은 시험이면 문항 교체·총평 덮어씀(바뀌기 전 내용은 직전 저장본).
     name: "anaImport", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const cid = await naesinCenter(tx, ws, access!, b.center_id);
@@ -106,25 +109,24 @@ export default [
       const groups = (Array.isArray(b.groups) ? b.groups : []) as Record<string, unknown>[];
       if (!groups.length) fail("가져올 시험이 없습니다.");
       if (groups.length > 30) fail("한 번에 30시험까지 보냅니다.");
+      const names = groups.map((raw) => textIn(raw.school, 40, "학교 이름"));
+      if (names.some((n) => !n)) fail("학교 이름이 없는 시험이 있습니다.");
+      const known = new Map((await tx`select id::int as id, name, level from org.schools where workspace_id = ${ws} and center_id = ${cid} and name = any(${[...new Set(names)]})`)
+        .map((s) => [s.name as string, s as unknown as { id: number; level: string }]));
+      const missing = [...new Set(names.filter((n) => !known.has(n)))];
+      if (missing.length) fail(`학교 명부에 없는 학교가 있어 가져오지 않았습니다: ${missing.join(", ")}. 원장님이 관리 › 센터·학교에서 학교를 먼저 추가한 뒤 다시 가져오세요.`);
       await tx`select pg_advisory_xact_lock(hashtext(${`paper-codes|${ws}`}))`;
-      let exams = 0, questions = 0, newSchools = 0;
-      for (const raw of groups) {
-        const name = textIn(raw.school, 40, "학교 이름");
-        if (!name) fail("학교 이름이 없는 시험이 있습니다.");
-        const level: "중" | "고" = /고(등학교)?$/.test(name) ? "고" : "중";
-        let [s] = await tx`select id::int as id, level from org.schools where workspace_id = ${ws} and center_id = ${cid} and name = ${name}`;
-        if (!s) {
-          [s] = await tx`insert into org.schools (workspace_id, center_id, name, level, sort) values (${ws}, ${cid}, ${name}, ${level}, 500) returning id::int as id, level`;
-          newSchools++;
-        }
+      let exams = 0, questions = 0;
+      for (const [i, raw] of groups.entries()) {
+        const name = names[i], s = known.get(name)!;
         if (s.level !== "중" && s.level !== "고") fail(`${name} 은(는) 중·고등학교가 아닙니다.`);
         const grade = Number(raw.grade);
         if (![1, 2, 3].includes(grade)) fail("학년은 1~3 입니다.");
-        const k: PaperKey = { school_id: s.id, school: name, center_id: cid, level: s.level, year: yearIn(raw.year), subject: subj.name, layout: subj.layout,
+        const k: PaperKey = { school_id: s.id, school: name, center_id: cid, level: s.level as "중" | "고", year: yearIn(raw.year), subject: subj.name, layout: subj.layout,
           grade, semester: semIn(raw.semester), period: periodIn(raw.term) };
         await lockKey(tx, k);
         const p = await paperOf(tx, ws, k, true);
-        const qs = raw.questions == null ? (p ? await questionsOf(tx, p.id) : []) : questionsIn(raw.questions, k.year);
+        const qs = raw.questions == null ? (p ? await questionsOf(tx, p.id) : []) : questionsIn(raw.questions, k.year, k.grade);
         const c = {
           author: raw.author == null ? p?.author ?? "" : textIn(raw.author, PAPER_LIMIT.author, "작성자"),
           comment: raw.comment == null ? p?.comment ?? "" : textIn(raw.comment, PAPER_LIMIT.comment, "총평"),
@@ -147,8 +149,8 @@ export default [
         }
         exams++; questions += qs.length;
       }
-      await log(tx, me.email, "문항 분석 일괄 가져오기", { center_id: cid, subject: subj.name, exams, questions, new_schools: newSchools }, ws, AREA);
-      return { ok: true, exams, questions, new_schools: newSchools };
+      await log(tx, me.email, "문항 분석 일괄 가져오기", { center_id: cid, subject: subj.name, exams, questions }, ws, AREA);
+      return { ok: true, exams, questions };
     },
   }),
 ];

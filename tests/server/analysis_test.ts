@@ -1,6 +1,7 @@
 // 5-D 서버 시험: 분석 › 문항(영역 analysis) — anaList·anaGet·anaStamp·anaSave·anaRestore·anaDelete·anaCodes·anaStats·anaCodesSave·anaCounts·anaCenterSave·anaImport·anaSpell.
 // 권한(열람·입력·관리·영역 꺼짐·영역 없음·센터 범위·다른 작업공간), 저장 표시 충돌(ver)·동시 저장(같은 열쇠 한 줄로), 직전 저장본 맞바꿈·삭제 뒤 되살리기,
-// 빈 줄 빼기·단원 개정 표시·한도 거절, 가져오기(새 학교·선택 목록 끝에 붙임·같은 시험이면 백업 뒤 교체), 통계 조건, AI 키 없으면 분석 꺼짐.
+// 빈 줄 빼기·단원 개정 표시·한도 거절, 가져오기(명부에 없는 학교는 거절·선택 목록 끝에 붙임·같은 시험이면 백업 뒤 교체), 통계 조건, AI 키 없으면 분석 꺼짐,
+// 존칭·오타 분석 한도(동시 호출·실패한 호출도 셈)·바깥 호출을 기다리는 동안 DB 연결을 잡지 않음(검수 M-3), 선택 목록은 센터 한정 관리 못 고침(검수 L-3).
 // 로컬 Postgres(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
 import { deepStrictEqual } from "node:assert";
 import postgres from "postgres";
@@ -41,7 +42,8 @@ Deno.test({ name: "준비: 분석 영역 켜기·계정(열람·입력·관리·
   for (const c of (await call({ action: "me", token: T.owner })).json.centers) C[c.workspace_id + ":" + c.name] = c.id;
   await sql`update core.workspace_areas set ready = true where area = 'analysis'`;
   const m = (role: string, ws = "weiz", cids: number[] | null = null, area = "analysis") => ({ workspace_id: ws, area, role, center_ids: cids });
-  for (const [u, ms] of [["vw", [m("viewer")]], ["ed", [m("editor")]], ["ed2", [m("editor")]], ["ad", [m("admin")]], ["sed", [m("editor", "weiz", [C["weiz:송도"]])]],
+  for (const [u, ms] of [["vw", [m("viewer")]], ["ed", [m("editor")]], ["ed2", [m("editor")]], ["ed3", [m("editor")]], ["ed4", [m("editor")]], ["ad", [m("admin")]],
+    ["sed", [m("editor", "weiz", [C["weiz:송도"]])]], ["sad", [m("admin", "weiz", [C["weiz:송도"]])]],
     ["no", [m("viewer", "weiz", null, "students")]], ["yvw", [m("viewer", "yonsei")]]] as [string, J[]][]) {
     await login(`a${u}@test.kr`, `분석${u}`);
     ok200(await call({ action: "userSave", token: T.owner, email: `a${u}@test.kr`, status: "approved", memberships: ms }));
@@ -168,6 +170,9 @@ Deno.test({ name: "선택 목록·센터 이름·기록 수: 한 종류 통째�
   eq((await W(T.ad, "anaCodesSave", { kind: "difficulty", subject: "수학", level: "중", names: Array.from({ length: 301 }, (_, i) => `v${i}`) })).status, 400);
   eq((await W(T.ad, "anaCodesSave", { kind: "difficulty", subject: "수학", level: "중", names: ["가".repeat(61)] })).status, 400);
   eq((await W(T.ad, "anaCodesSave", { kind: "grade", subject: "수학", level: "중", names: [] })).status, 400, "종류");
+  const s = await W(T.sad, "anaCodesSave", { kind: "difficulty", subject: "수학", level: "중", names: ["바꿈"] });
+  eq([s.status, s.json.code], [403, "forbidden"], "센터 한정 관리는 작업공간 전체 목록을 못 고침(검수 L-3)");
+  ok200(await W(T.sad, "anaCenterSave", { center_id: C["weiz:송도"], display_name: "송도" }));
   const v = ok200(await W(T.vw, "anaCodes"));
   eq([v.codes.length, v.ai], [3, false], "AI 키 없음");
   eq(ok200(await W(T.yvw, "anaCodes", {}, "yonsei")).codes, [], "연세국제 목록은 따로");
@@ -200,18 +205,26 @@ Deno.test({ name: "출제 통계: 센터·학년도·과목·학교급 + 학교�
   eq((await W(T.sed, "anaStats", { center_id: C["weiz:청라"], school_year: Y, subject: "수학", level: "중" })).json.code, "forbidden");
 }});
 
-Deno.test({ name: "일괄 가져오기(관리): 새 학교(고/고등학교 → 고등)·문항·총평만 묶음·같은 시험은 백업 뒤 교체·같으면 그대로·선택 목록 끝에 붙임·30개 한도", ...opts, fn: async () => {
+Deno.test({ name: "일괄 가져오기(관리): 명부에 없는 학교는 거절(학교는 원장만 만듦)·문항·총평만 묶음·같은 시험은 백업 뒤 교체·같으면 그대로·선택 목록 끝에 붙임·30개 한도", ...opts, fn: async () => {
   const imp = (groups: J[], t = T.ad) => W(t, "anaImport", { center_id: C["weiz:송도"], subject: "수학", groups });
   const g = (school: string, o: J = {}) => ({ school, year: Y, semester: 2, term: "중간", grade: 1, ...o });
-  const r1 = ok200(await imp([
+  const groups = [
     g("새가람중", { questions: [q("1", { difficulty: "최상" }), q("2", { difficulty: "상", qtype: "새유형" })], comment: "가져온 총평", author: "박T" }),
     g("새바다고등학교", { questions: [q("1", { unit: "[고1] 다항식" })] }),
     g("송도중", { grade: 2, semester: 1, term: "기말", comment: "총평만 바꿈" }),
-  ]));
-  eq([r1.exams, r1.questions, r1.new_schools], [3, 5, 2]);
-  const sc = await sql`select name, level, center_id::int as c from org.schools where name in ('새가람중', '새바다고등학교') order by name`;
-  eq(sc.map((s) => [s.name, s.level, s.c]), [["새가람중", "중", C["weiz:송도"]], ["새바다고등학교", "고", C["weiz:송도"]]]);
-  const [{ id: ga }] = await sql`select id::int as id from org.schools where name = '새가람중'`;
+  ];
+  // 검수 L-4: 명부에 없는 학교가 하나라도 있으면 아무것도 만들거나 바꾸지 않고 쉬운 말로 거절(다른 센터에 같은 이름이 있어도 없는 것)
+  await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('weiz', ${C["weiz:청라"]}, '새가람중', '중', 1)`;
+  const no = await imp(groups);
+  eq([no.status, no.json.error.includes("학교 명부에 없는 학교") && no.json.error.includes("새가람중, 새바다고등학교")], [400, true], no.json.error);
+  eq((await sql`select count(*)::int as n from org.schools where name in ('새가람중', '새바다고등학교') and center_id = ${C["weiz:송도"]}`)[0].n, 0, "학교를 만들지 않음");
+  eq(ok200(await W(T.vw, "anaGet", key("송도중", { period: "기말" }))).paper?.comment === "총평만 바꿈", false, "다른 시험도 바꾸지 않음");
+  for (const [n, l] of [["새가람중", "중"], ["새바다고등학교", "고"]]) {
+    await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('weiz', ${C["weiz:송도"]}, ${n}, ${l}, 1)`;
+  }
+  const r1 = ok200(await imp(groups));
+  eq([r1.exams, r1.questions, r1.new_schools], [3, 5, undefined]);
+  const [{ id: ga }] = await sql`select id::int as id from org.schools where name = '새가람중' and center_id = ${C["weiz:송도"]}`;
   const x = ok200(await W(T.vw, "anaGet", { school_id: ga, school_year: Y, subject: "수학", grade: 1, semester: 2, period: "중간" }));
   eq([x.paper.comment, x.paper.author, x.paper.by_name, x.questions.map((q: J) => q.unit)], ["가져온 총평", "박T", "분석ad", ["[중2] 일차함수 (22개정)", "[중2] 일차함수 (22개정)"]]);
   const y = ok200(await W(T.vw, "anaGet", key("송도중", { period: "기말" })));
@@ -243,24 +256,58 @@ Deno.test({ name: "존칭·오타 분석: AI 키·모델이 없으면 disabled(�
   await sql`insert into core.settings (key, value) values ('gemini_key', '"test-key"'::jsonb), ('gemini_model', '"test-model"'::jsonb)`;
   eq(ok200(await W(T.vw, "anaCodes")).ai, true);
   const real = globalThis.fetch;
-  const seen: { url: string; key: string | null }[] = [];
-  globalThis.fetch = ((u: string | URL | Request, init?: RequestInit) => {
+  const seen: { url: string; key: string | null; body: J }[] = [];
+  // 가짜 모델: mode 에 따라 정상 답·서버 오류(500)·읽을 수 없는 답, delay 만큼 늦게, gate 가 있으면 풀릴 때까지 붙잡음
+  let mode: "ok" | "err" | "garbage" = "ok", delay = 0, gate: Promise<void> | null = null;
+  globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
     const url = String(u);
     if (!url.startsWith("https://generativelanguage.googleapis.com/")) return real(u, init);
-    seen.push({ url, key: new Headers(init?.headers).get("x-goog-api-key") });
+    seen.push({ url, key: new Headers(init?.headers).get("x-goog-api-key"), body: JSON.parse(String(init?.body)) });
+    if (delay) await new Promise((ok) => setTimeout(ok, delay));
+    if (gate) await gate;
+    if (mode === "err") return new Response(JSON.stringify({ error: { message: "boom" } }), { status: 500 });
     const fixes = [{ id: "c", wrong: "총평 입니다", right: "총평입니다", reason: "띄어쓰기" }, { id: "c", wrong: "없는 글", right: "x" }, { id: "zz", wrong: "가", right: "나" },
       { id: "c", wrong: "총평", right: "총평" }];
-    return Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "```json\n" + JSON.stringify({ fixes }) + "\n```" }] } }] })));
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: mode === "garbage" ? "고칠 것 없음" : JSON.stringify({ fixes }) }] } }] }));
   }) as typeof fetch;
+  const sp = (t: string, text = "글") => W(t, "anaSpell", { items: [{ id: "c", text }] });
+  const logs = async (who: string) => (await sql`select count(*)::int as n from core.audit_log where email = ${`a${who}@test.kr`} and action = '존칭·오타 분석'`)[0].n;
   try {
-    const r = ok200(await W(T.ed, "anaSpell", { items: [{ id: "c", text: "총평 입니다", honor: true }] }));
+    const r = ok200(await W(T.ed, "anaSpell", { items: [{ id: "c", text: "총평 입니다", honor: true }, { id: "e", text: "abc 1+1=2" }] }));
     eq(r.fixes, [{ id: "c", wrong: "총평 입니다", right: "총평입니다", reason: "띄어쓰기" }]);
     eq([seen[0].url.includes("test-key"), seen[0].url.includes("/models/test-model:generateContent"), seen[0].key], [false, true, "test-key"]);
-    for (let i = 0; i < 9; i++) ok200(await W(T.ed, "anaSpell", { items: [{ id: "c", text: "글" }] }));
-    eq((await W(T.ed, "anaSpell", { items: [{ id: "c", text: "글" }] })).status, 429, "1분 10번");
-    eq((await W(T.ed2, "anaSpell", { items: [{ id: "c", text: "글" }] })).status, 200, "계정마다 따로");
+    const p = seen[0].body;
+    eq([p.generationConfig, p.contents[0].parts[0].text.includes("띄어쓰기는 지적하지 마세요"), p.contents[0].parts[0].text.endsWith(`입력: ${JSON.stringify([{ id: "c", text: "총평 입니다", honor: true }])}`)],
+      [{ responseMimeType: "application/json", temperature: 0, thinkingConfig: { thinkingLevel: "low" } }, true, true], "원본 지시문·요청 설정, 한글 없는 칸은 보내지 않음");
+    eq([ok200(await sp(T.ed2, "abc 1+1=2")).fixes, seen.length, await logs("ed2")], [[], 1, 0], "한글이 없으면 바깥 호출 없이 빈 결과(한도에도 안 셈)");
+    for (let i = 0; i < 9; i++) ok200(await sp(T.ed));
+    eq((await sp(T.ed)).status, 429, "1분 10번");
+    eq((await sp(T.ed2)).status, 200, "계정마다 따로");
     const [log] = await sql`select detail from core.audit_log where action = '존칭·오타 분석' order by id limit 1`;
     eq(log.detail, { items: 1, chars: 6 }, "보낸 글은 기록에 남기지 않음");
+    // 검수 L-2·M-3: 바깥 서버 오류·읽을 수 없는 답은 502(빈 결과로 넘기지 않음), 실패한 호출도 한도에 셈
+    mode = "err";
+    for (let i = 0; i < 2; i++) { const e = await sp(T.ed3); eq([e.status, e.json.code, e.json.error.includes("오타 점검 서버 오류 (500: boom)")], [502, "ai_failed", true]); }
+    mode = "garbage";
+    const gb = await sp(T.ed3);
+    eq([gb.status, gb.json.error], [502, "오타 점검 결과를 읽지 못했습니다."]);
+    // 검수 M-3: 동시에 12번 → 남은 7번만 통과, 나머지 5번은 429(동시 호출로 한도를 넘지 못함)
+    mode = "ok"; delay = 300;
+    const par = await Promise.all(Array.from({ length: 12 }, () => sp(T.ed3)));
+    eq([par.filter((x) => x.status === 200).length, par.filter((x) => x.status === 429).length], [7, 5], JSON.stringify(par.map((x) => x.status)));
+    eq(await logs("ed3"), 10, "실패 3번 + 통과 7번");
+    // 검수 M-3: 바깥 응답을 기다리는 호출이 DB 연결 수(3)보다 많아도 다른 요청은 막히지 않음
+    delay = 0;
+    let open!: () => void;
+    gate = new Promise((ok) => { open = ok; });
+    const before = seen.length;
+    const held = Array.from({ length: 4 }, () => sp(T.ed4));
+    for (let i = 0; i < 100 && seen.length < before + 4; i++) await new Promise((ok) => setTimeout(ok, 50));
+    eq(seen.length - before, 4, "4번 모두 바깥 호출까지 감(DB 연결을 잡고 있었다면 3번에서 멈춤)");
+    ok200(await W(T.vw, "anaCodes"));
+    open();
+    eq((await Promise.all(held)).map((x) => x.status), [200, 200, 200, 200]);
+    gate = null;
   } finally {
     globalThis.fetch = real;
     await sql`delete from core.settings where key in ('gemini_key', 'gemini_model')`;
