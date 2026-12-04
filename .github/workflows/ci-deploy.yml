@@ -12,9 +12,10 @@ permissions:
   pages: write
   id-token: write
 
+# 배포(main)는 한 줄로 서서 차례로 돈다. PR 검사는 PR 마다 따로 돈다(예전에는 모두 한 줄이라 PR 여러 개가 겹치면 기다리던 검사가 취소됐다).
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
