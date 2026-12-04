@@ -1,12 +1,13 @@
 // 학생 명부(작업공간별). 센터 범위가 있는 사람은 그 센터 학생만 본다.
 // 와이즈만은 학생마다 구분(영재학교·과학고·실전특강·내신, 겹칠 수 있음)을 함께 돌려준다. 계산은 lib/student_tracks.ts 한 곳.
+// 수강 중(enrolled, 0015)은 두 작업공간 모두 같다: 처음 화면은 수강 중 학생만, 수강 안 함은 찾을 때만(설계 docs/인수인계/60).
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { type AreaAccess, inCenters } from "../../lib/perm.ts";
 import { usableCenter } from "../../lib/centers.ts";
 import { sameVer } from "../../lib/scope.ts";
-import { countTracks, isTrack, TRACK_KO, trackDetailOf, trackList, tracksOf, usesTracks } from "../../lib/student_tracks.ts";
+import { countTracks, enrolledReady, isTrack, TRACK_KO, trackDetailOf, trackList, tracksOf, usesTracks } from "../../lib/student_tracks.ts";
 import { fail, str } from "../../lib/util.ts";
 
 const COLS = ["name", "name_no", "center_id", "school_name", "entry_year", "student_phone", "parent_phone", "memo"] as const;
@@ -16,8 +17,9 @@ const KO: Record<string, string> = {
 };
 
 async function loadOne(tx: Tx, ws: string, id: string, a: AreaAccess) {
+  const ec = (await enrolledReady(tx)) ? tx`enrolled` : tx`true`;   // 수강 중 칸(0015 전이면 모두 true). 조각은 await 하지 않는다
   const [s] = await tx`select id, name, name_no, center_id::int as center_id, school_name, entry_year, student_phone, parent_phone,
-                              memo, status, ver, created_at, created_by, updated_at, updated_by
+                              memo, status, ${ec} as enrolled, ver, created_at, created_by, updated_at, updated_by
                        from people.students where id = ${id} and workspace_id = ${ws}`;
   if (!s) fail("없는 학생입니다.", 404, "not_found");
   if (!inCenters(a, s.center_id)) fail("담당 센터의 학생이 아닙니다.", 403, "forbidden");
@@ -45,23 +47,30 @@ export default [
     run: async ({ tx, ws, access, body }) => {
       const all = body.include_archived === true;
       const cids = access!.center_ids;
+      const ec = (await enrolledReady(tx)) ? tx`enrolled` : tx`true`;
       const rows = await tx`
-        select id, name, name_no, center_id::int as center_id, school_name, entry_year, status, updated_at
+        select id, name, name_no, center_id::int as center_id, school_name, entry_year, status, ${ec} as enrolled, updated_at
         from people.students
         where workspace_id = ${ws} and (${all} or status = 'active')
           and (${cids === null} or center_id = any(${cids ?? []}))
         order by name, name_no limit 5000`;
-      if (!usesTracks(ws)) return { ok: true, rows, counts: null };
+      // 구분이 없는 작업공간(연세국제): 수강 중만 거르기(enrolled = 'yes'·'no', 안 주면 전부 — 화면이 거른다)
+      if (!usesTracks(ws)) {
+        const en = body.enrolled === "yes" ? true : body.enrolled === "no" ? false : null;
+        return { ok: true, rows: en === null ? rows : rows.filter((r) => r.enrolled === en), counts: null };
+      }
       // 구분: 학생마다 지금 구분 목록(tracks)과 끝낸 영재학교·과학고 학년도(past_years). 건수는 보관하지 않은 학생만 센다.
       const map = await tracksOf(tx, ws, rows.map((r) => String(r.id)));
       const all2 = rows.map((r) => {
         const t = map.get(String(r.id));
-        return { ...r, tracks: trackList(t), past_years: t?.done_years ?? [] };
+        return { ...r, enrolled: r.enrolled !== false, tracks: trackList(t), past_years: t?.done_years ?? [] };
       });
       const counts = countTracks(rows.filter((r) => r.status === "active").map((r) => String(r.id)), map);
-      // track 을 주면 그 구분만(none = 지금 구분 없음). 안 주면 전부(화면이 고른 구분으로 거른다)
+      // track 을 주면 그 구분만(수강 중만. none = 수강 중이고 지금 구분 없음, left = 수강 안 함). 안 주면 전부(화면이 고른 구분으로 거른다)
       const f = String(body.track ?? "");
-      const out = isTrack(f) ? all2.filter((r) => r.tracks.includes(f)) : f === "none" ? all2.filter((r) => !r.tracks.length) : all2;
+      const out = isTrack(f) ? all2.filter((r) => r.tracks.includes(f))
+        : f === "none" ? all2.filter((r) => r.enrolled && !r.tracks.length)
+        : f === "left" ? all2.filter((r) => !r.enrolled) : all2;
       return { ok: true, rows: out, counts };
     },
   }),
@@ -135,6 +144,37 @@ export default [
         if ((e as { code?: string }).code === "23505") fail("같은 이름·번호·센터·학교의 학생이 이미 있습니다. 동명이인이면 동명 번호를 바꾸세요.");
         throw e;
       }
+    },
+  }),
+
+  /**
+   * 수강 중 / 수강 안 함 바꾸기 — 한 명 또는 여러 명 한꺼번에(학생 탭). 입력 권한, 담당 센터 학생만.
+   * 하나라도 바꿀 수 없으면 아무것도 바꾸지 않는다. 이미 그 값인 학생은 건너뛴다. 학생마다 변경 기록을 남긴다.
+   * 수업 수강 등록·성적·입시 등록은 건드리지 않는다(구분 근거는 그대로, 처음 화면에 보이는지만 바뀜).
+   */
+  defineAction({
+    name: "studentEnroll", who: { area: "students", need: "editor" },
+    run: async ({ tx, ws, access, body, me }) => {
+      if (!(await enrolledReady(tx))) fail("수강 표시 준비(DB 0015)가 아직 안 됐습니다. 관리자에게 알려 주세요.", 503, "not_ready");
+      if (typeof body.enrolled !== "boolean") fail("수강 중인지(enrolled)를 정하세요.");
+      const en = body.enrolled as boolean;
+      const ids = [...new Set((Array.isArray(body.ids) ? body.ids : []).map((x) => str(x, 40)).filter(Boolean))];
+      if (!ids.length) fail("학생을 고르세요.");
+      if (ids.length > 1000) fail("한 번에 1000명까지 바꿀 수 있습니다.");
+      if (ids.some((x) => !/^[0-9a-f-]{36}$/i.test(x))) fail("학생 번호가 올바르지 않습니다.");
+      const rows = await tx`select id::text as id, name, center_id::int as center_id, status, enrolled from people.students
+                            where workspace_id = ${ws} and id = any(${ids}::uuid[]) for update`;
+      if (rows.length !== ids.length) fail("이 작업공간에 없는 학생이 있습니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
+      if (rows.some((r) => !inCenters(access!, r.center_id))) fail("담당 센터의 학생이 아닌 학생이 있습니다.", 403, "forbidden");
+      if (rows.some((r) => r.status !== "active")) fail("보관한 학생은 먼저 보관을 해제하세요.");
+      const todo = rows.filter((r) => r.enrolled !== en);
+      if (todo.length) {
+        await tx`update people.students set enrolled = ${en}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
+                 where id = any(${todo.map((r) => r.id)}::uuid[])`;
+        const lab = (b: boolean) => (b ? "수강 중" : "수강 안 함");
+        for (const r of todo) await log(tx, me.email, "수강 변경", { id: r.id, name: r.name, changes: { 수강: [lab(!en), lab(en)] } }, ws, "students");
+      }
+      return { ok: true, changed: todo.length, same: rows.length - todo.length };
     },
   }),
 

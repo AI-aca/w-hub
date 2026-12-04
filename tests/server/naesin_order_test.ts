@@ -58,7 +58,9 @@ Deno.test({ name: "새 서버 + 0014 없는 DB: 학생 탭·실전특강·모의
   ok200(await W("rosterAdd", { course_id: course, student_ids: [S.나] }), "rosterAdd");
   // 학생 탭: 목록·구분 건수·구분 거르기·상세
   const l = ok200(await W("studentList"), "studentList");
-  eq(l.counts, { sci: 1, special: 1, naesin: 0, none: 1, all: 3 });
+  eq(l.counts, { sci: 1, special: 1, naesin: 0, none: 1, left: 0, all: 3 });
+  eq((l.rows as J[]).map((r) => r.enrolled), [true, true, true], "0015 가 없으면 모두 수강 중");
+  eq((await W("studentEnroll", { ids: [S.가], enrolled: false })).status, 503, "0015 가 없으면 수강 바꾸기는 준비 안 됨 안내");
   eq(ok200(await W("studentList", { track: "naesin" })).rows, []);
   eq(ok200(await W("studentGet", { id: S.가 }), "studentGet").tracks.list, ["sci"]);
   // 모의고사: 만들기·열기·응시자 고르기·넣기

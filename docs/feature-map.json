@@ -152,6 +152,14 @@
    ]
   },
   {
+   "action": "studentEnroll",
+   "area": "students",
+   "does": "수강 중/수강 안 함 바꾸기(한 명·여러 명, 입력 권한, 담당 센터만, 학생마다 변경 기록). 두 작업공간 같음(0015)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
    "action": "classMeta",
    "area": "class",
    "does": "과정·학기·과목·반·강사 읽기",

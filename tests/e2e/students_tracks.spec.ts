@@ -1,6 +1,7 @@
 // 4-A 화면 시험: 학생 탭 '구분' 고르기(와이즈만). 기준 57번 5절 — 처음 열면 고른 구분의 지금 학생만, 나머지는 찾을 때만.
 //   실서버와 같은 모양(54명 모두 실전특강 수강)에서 처음 화면이 '실전특강 54'로 열리는지, 겹치는 학생·구분 없는 학생·지난 학생,
 //   영재학교·과학고 등록/끝냄(관리), 400명 넘는 경우의 처음 화면, 연세국제(구분·센터 고르기 없음)를 본다.
+//   0015: 수강 중/수강 안 함(표에서 여러 명 골라 바꾸기·상세에서 한 명·찾을 때만 보기)을 두 작업공간에서 본다.
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
@@ -161,12 +162,60 @@ test("새로 등록한 학생은 바로 보임: 명단이 이번만 '구분 없�
   await expect(pick(page)).toHaveValue("special", { timeout: 10_000 });
 });
 
-test("연세국제: 구분 고르기·센터 고르기 없음(센터 하나), 등록 화면도 센터 고정", async ({ page }) => {
+test("수강 중(0015): 표에서 여러 명 골라 수강 끝냄 → 처음 화면에서 빠지고 '수강 안 함'에서 찾음, 상세에서 다시 수강", async ({ page }) => {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr");
+  await page.goto("/#/weiz/students");
+  await pick(page).selectOption("special");
+  await expect(side(page)).toContainText("실전특강 474명");
+  const bar = page.getByLabel("여러 명 한꺼번에");
+  await expect(bar).toContainText("0명 고름");
+  await page.getByRole("checkbox", { name: "실전001 고르기" }).check();
+  await page.getByRole("checkbox", { name: "실전002 고르기" }).check();
+  await expect(bar).toContainText("2명 고름");
+  await shot(page, "49_학생_여러명_고름");
+  await bar.getByRole("button", { name: "수강 끝냄" }).click();
+  await page.locator("dialog[open]").getByRole("button", { name: "수강 끝냄" }).click();
+  await expect(page.locator(".toast", { hasText: "수강 안 함으로 2명 바꿨습니다" })).toBeVisible();
+  await expect(side(page)).toContainText("실전특강 472명");
+  await expect(side(page)).not.toContainText("실전001");
+  await expect(bar).toContainText("0명 고름");
+  // 찾을 때만: '수강 안 함' 고르기·검색
+  await pick(page).selectOption("left");
+  await expect(pick(page).locator("option:checked")).toHaveText("수강 안 함(지난 학생) 2");
+  await expect(side(page)).toContainText("수강 안 함 2명");
+  await expect(side(page).getByRole("link", { name: /실전001/ })).toContainText("수강 안 함");
+  await shot(page, "50_학생_수강안함_명단");
+  await pick(page).selectOption("special");
+  await page.getByLabel("학생 검색").fill("실전002");
+  await expect(side(page)).toContainText("검색 결과 1명");
+  await page.getByLabel("학생 검색").fill("");
+  // 한 명: 상세에서 다시 수강(구분 근거 = 수강 등록은 그대로라 바로 실전특강으로 돌아옴)
+  await pick(page).selectOption("left");
+  await side(page).getByRole("link", { name: /실전001/ }).click();
+  await expect(page.locator(".head")).toContainText("수강 안 함");
+  await expect(page.getByLabel("학생 구분")).toContainText("수강 안 함 학생이라 처음 화면의 구분 명단에 보이지 않습니다");
+  await shot(page, "51_학생상세_수강안함");
+  await page.locator(".head").getByRole("button", { name: "다시 수강" }).click();
+  await expect(page.locator(".toast", { hasText: "수강 중으로 1명 바꿨습니다" })).toBeVisible();
+  await expect(page.locator(".head").getByRole("button", { name: "수강 끝냄" })).toBeVisible();
+  await expect(page.locator(".head")).toContainText("실전특강");
+  await page.getByRole("tab", { name: "변경 기록" }).click();
+  await expect(page.locator(".tl")).toContainText("수강: 수강 안 함 → 수강 중");
+  await expect(page.locator(".tl")).toContainText("수강: 수강 중 → 수강 안 함");
+  await page.goto("/#/weiz/students");
+  await pick(page).selectOption("special");
+  await expect(side(page)).toContainText("실전특강 473명");
+});
+
+test("연세국제: 구분 고르기·센터 고르기 없음(센터 하나), 등록 화면도 센터 고정, 수강 고르기는 와이즈만과 같은 방식", async ({ page }) => {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr");
   await page.goto("/#/yonsei/students");
-  await expect(side(page)).toContainText("학생 0명");
+  await expect(side(page)).toContainText("수강 중 0명");
+  await expect(page.getByRole("combobox", { name: "수강" })).toHaveValue("cur");
   await expect(pick(page)).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "센터" })).toHaveCount(0);
   await shot(page, "47_연세국제_학생_고르기없음");
@@ -178,4 +227,13 @@ test("연세국제: 구분 고르기·센터 고르기 없음(센터 하나), �
   await expect(page.getByRole("heading", { name: "연세학생" })).toBeVisible();
   await expect(page.locator(".crumb")).toContainText("세종");
   await expect(page.getByLabel("학생 구분")).toHaveCount(0);
+  await expect(side(page)).toContainText("수강 중 1명");
+  await page.locator(".head").getByRole("button", { name: "수강 끝냄" }).click();
+  await page.locator("dialog[open]").getByRole("button", { name: "수강 끝냄" }).click();
+  await expect(page.locator(".toast", { hasText: "수강 안 함으로 1명 바꿨습니다" })).toBeVisible();
+  await expect(side(page)).toContainText("수강 중 0명");
+  await page.getByRole("combobox", { name: "수강" }).selectOption("left");
+  await expect(side(page)).toContainText("수강 안 함 1명");
+  await expect(side(page).getByRole("link", { name: /연세학생/ })).toContainText("수강 안 함");
+  await shot(page, "52_연세국제_수강안함");
 });

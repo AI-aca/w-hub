@@ -4,6 +4,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { courseOf, refsOf, sameVer } from "../../lib/scope.ts";
 import { fail, str } from "../../lib/util.ts";
+import { enrolledReady } from "../../lib/student_tracks.ts";
 
 export const SCORE_KEYS = ["alg", "geo", "com"] as const;
 
@@ -36,16 +37,17 @@ export default [
     run: async ({ tx, ws, body }) => await roster(tx, await courseOf(tx, ws, body.course_id)),
   }),
 
-  /** 아직 이 과정에 없는 학생(명부에서 골라 넣기) */
+  /** 아직 이 과정에 없는 학생(명부에서 골라 넣기). 수강 중 학생 먼저(0015: 옮겨 온 지난 학생이 앞을 채우지 않게) */
   defineAction({
     name: "rosterCandidates", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body }) => {
       const cid = await courseOf(tx, ws, body.course_id);
       const q = str(body.q, 40);
+      const first = (await enrolledReady(tx)) ? tx`enrolled desc,` : tx``;
       const rows = await tx`select id, name, name_no, center_id::int as center_id, school_name from people.students s
                             where workspace_id = ${ws} and status = 'active' and (${q} = '' or name like ${"%" + q + "%"} or school_name like ${"%" + q + "%"})
                               and not exists (select 1 from class.enrollments e where e.course_id = ${cid} and e.student_id = s.id)
-                            order by name limit 100`;
+                            order by ${first} name limit 100`;
       return { ok: true, rows };
     },
   }),
@@ -61,6 +63,10 @@ export default [
       await tx`insert into class.enrollments (course_id, student_id, updated_by)
                select ${cid}, unnest(${ids}::uuid[]), ${me.email} on conflict do nothing`;
       await log(tx, me.email, "수강생 추가", { course_id: cid, count: ids.length }, ws, "class");
+      // 반에 넣은 학생은 다니는 학생이다: 수강 안 함이었으면 수강 중으로(0015). 학생 탭 변경 기록에 남긴다.
+      const back = !(await enrolledReady(tx)) ? [] : await tx`update people.students set enrolled = true, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
+                            where id = any(${ids}::uuid[]) and not enrolled returning id::text as id, name`;
+      for (const s of back) await log(tx, me.email, "수강 변경", { id: s.id, name: s.name, changes: { 수강: ["수강 안 함", "수강 중"] }, from: "수강생 추가" }, ws, "students");
       return await roster(tx, cid);
     },
   }),
