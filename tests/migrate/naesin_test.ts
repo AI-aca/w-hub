@@ -119,6 +119,8 @@ function recorder() {
   };
   return { on, check };
 }
+/** 보존용 줄(새 학생을 만들지 않음) */
+const KEEP = { new_students: ["none"] };
 const centerId = async (name: string, ws = "weiz") => (await sql`select id from org.centers where workspace_id = ${ws} and name = ${name}`)[0].id;
 
 Deno.test("옛 내신 문항 분석·학생 성적 옮겨 오기(5-E)", async (t) => {
@@ -192,9 +194,9 @@ Deno.test("옛 내신 문항 분석·학생 성적 옮겨 오기(5-E)", async (t
   });
 
   let rp: J;
-  await t.step("성적 미리 보기(기본: 새 학생 만들지 않음): 쓰지 않음 · 이름 없음 · A-1·A-2·A-3·명부 잇기·보존용", async () => {
+  await t.step("성적 미리 보기(--new-students=none: 새 학생 만들지 않음): 쓰지 않음 · 이름 없음 · A-1·A-2·A-3·명부 잇기·보존용", async () => {
     const before = await C();
-    rp = await preview(results, URL, rd, {}, rec.on) as J;
+    rp = await preview(results, URL, rd, KEEP, rec.on) as J;
     rec.check("성적 미리 보기");
     eq(await C(), before);
     ok(!hasName(JSON.stringify(rp)), "미리 보기 결과에 이름 없음");
@@ -212,11 +214,11 @@ Deno.test("옛 내신 문항 분석·학생 성적 옮겨 오기(5-E)", async (t
     eq(Object.values(rp.blockers).every((v) => (Array.isArray(v) ? v.length === 0 : typeof v === "object" ? Object.keys(v as object).length === 0 : v === 0)), true, JSON.stringify(rp.blockers));
   });
 
-  await t.step("성적 넣기(기본) → 대조 통과 · 원본 함수와 전수 대조 차이 0 · 확인 목록 5 · 다시 돌리면 same", async () => {
+  await t.step("성적 넣기(none) → 대조 통과 · 원본 함수와 전수 대조 차이 0 · 확인 목록 5 · 다시 돌리면 same", async () => {
     const before = await C();
-    await load(results, URL, rd, { apply: false, runBy: "test" });
+    await load(results, URL, rd, { apply: false, runBy: "test", opts: KEEP });
     eq(await C(), before, "시험 실행은 되돌림");
-    const r = await load(results, URL, rd, { apply: true, runBy: "test", onQuery: rec.on }) as J;
+    const r = await load(results, URL, rd, { apply: true, runBy: "test", onQuery: rec.on, opts: KEEP }) as J;
     rec.check("성적 넣기");
     eq(r.report.unit_actions, { new: 4 });
     eq(r.report.students_new, 0);
@@ -230,14 +232,16 @@ Deno.test("옛 내신 문항 분석·학생 성적 옮겨 오기(5-E)", async (t
     eq(cmp.diffs, {}, JSON.stringify(cmp.examples));
     eq([cmp.exams, cmp.questions, cmp.backups, cmp.results, cmp.logs], [4, 7, 1, 17, 3]);
     ok(cmp.values > 300, String(cmp.values));
-    const r2 = await load(results, URL, rd, { apply: true, runBy: "test" }) as J;
+    const r2 = await load(results, URL, rd, { apply: true, runBy: "test", opts: KEEP }) as J;
     eq(r2.report.unit_actions, { same: 4 });
     eq(await C(), c);
   });
 
-  await t.step("옵션 --new-students=weiz,yonsei(A-7·A-8): 보존용 줄이 새 학생에 이어짐 · 고등 입학연도 거꾸로(A-4) · 같은 이름 다른 센터는 확인 목록", async () => {
+  await t.step("기본(= --new-students=weiz,yonsei, A-7·A-8): 보존용 줄이 새 학생에 이어짐 · 고등 입학연도 거꾸로(A-4) · 같은 이름 다른 센터는 확인 목록", async () => {
     const opts = { new_students: ["weiz", "yonsei"] };
     const p = await preview(results, URL, rd, opts) as J;
+    eq((await preview(results, URL, rd, {}) as J).people, p.people, "기본 = 두 작업공간 모두 새 학생");
+    eq(p.centers.map((c: J) => [c.to, c.students.new_by_last_year]), [["청라", { 2025: 3, 2026: 1 }], ["세종", { 2025: 2 }]]);
     eq(p.people.by_action, { alias: 1, new: 6, q_a1: 2, q_a3: 2, q_roster: 1, q_elsewhere: 1 });
     eq(p.people.new_students_entry, { set: 6, blank: 0 });
     const r = await load(results, URL, rd, { apply: true, runBy: "test", opts }) as J;

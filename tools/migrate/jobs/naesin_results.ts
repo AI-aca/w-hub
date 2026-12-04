@@ -15,8 +15,11 @@
 //         → 자동으로 잇지 않고 확인 목록(people.merge_queue, source 'naesin'), 줄은 보존용
 //       명부(같은 작업공간·센터·이름·번호, 사용 중)에 g 가 같은 학생 하나 → 잇기. 묶음이 하나뿐이고 명부 학생이 하나이며 입학연도가 비어 있으면 잇기
 //       명부 후보가 있는데 위가 아님(입학연도 다름·여럿) → 확인 목록
-//       명부에 없음: --new-students 에 그 작업공간(weiz = A-7 와이즈만, yonsei = A-8 연세국제)이 있으면 새 학생(같은 이름이 다른 센터·보관에 있거나
-//         같은 센터·이름·번호에 묶음이 여럿이면 확인 목록), 없으면(기본) 보존용 줄(학생 없음, taker_name·taker_no 에 옛 이름·번호 글자).
+//       명부에 없음: 새 학생(기본 — 원장님 확인 2026-12-04, A-7 와이즈만·A-8 연세국제 모두). 같은 이름이 다른 센터·보관에 있거나
+//         같은 센터·이름·번호에 묶음이 여럿이면 확인 목록. --new-students=weiz 처럼 작업공간을 고르면 그곳만, =none 이면 보존용 줄
+//         (학생 없음, taker_name·taker_no 에 옛 이름·번호 글자).
+//       수강 상태 칸은 없다(보관 archived 는 쓰지 않음): '내신' 구분은 서버가 지금 학년도(한국 달력 연도) 성적으로 계산(lib/student_tracks.ts,
+//         와이즈만만), 구분 없는 학생은 처음 화면에서 숨고 찾으면 보임. 미리 보기에 마지막 성적 연도별 새 학생 수(new_by_last_year). 기존 명부 학생은 고치지 않음.
 //     새 학생 입학연도 = g(묶음 안에서 어긋나면 비우고 목록), 학교 = 가장 최근 시험의 학교.
 //  4) A-6 담당자: 글자 그대로(teacher_name). 강사 명부와 이름이 정확히 하나 맞는지는 미리 보기에서 센다(응시 줄에 강사 번호 칸이 없어 저장하지 않음 — 보고).
 //     A-5(산본 → 청라 열람 설정)는 옮기지 않는다(성적 자료가 아님).
@@ -81,7 +84,8 @@ const HAVE = (t: string) => String.raw`jsonb_build_array(${t}.legacy_ref, ${t}.s
 /** 계획(쓰지 않음). 미리 보기와 넣기가 같은 식. 임시 표 _in(d) 만 읽는다. */
 const CTE = String.raw`
 op as (select coalesce(d->'opts', '{}'::jsonb) as o from _in),
-nw as (select jsonb_array_elements_text(coalesce(o->'new_students', '[]'::jsonb)) as ws from op),
+-- 기본 = 두 작업공간 모두 새 학생(원장님 확인 2026-12-04). --new-students=none 이면 보존용 줄
+nw as (select jsonb_array_elements_text(coalesce(o->'new_students', '["weiz", "yonsei"]'::jsonb)) as ws from op),
 xs as (select x from _in, jsonb_array_elements(d->'rows') x),
 rg0 as (select distinct x->>'region' as region from xs where x->>'t' = 'r'),
 cm as (${CENTER_MAP("rg0")}),
@@ -104,7 +108,7 @@ gr as (
   select rs.gk, rs.pk, rs.ws, rs.center_id, rs.center_name, rs.region, rs.name, rs.no, rs.g, count(*) as n, count(distinct rs.okey) as keys,
          count(distinct rs.oid) filter (where rs.lv = '중') > 1 or count(distinct rs.oid) filter (where rs.lv = '고') > 1 as a1,
          bool_or(rs.lv = '중') as has_m, bool_or(rs.lv = '고') as has_h, count(distinct rs.year - rs.grade + case when rs.lv = '고' then -2 else 1 end) as gn,
-         (array_agg(rs.sname order by rs.year desc, rs.sem desc, rs.term = '기말' desc))[1] as last_school
+         (array_agg(rs.sname order by rs.year desc, rs.sem desc, rs.term = '기말' desc))[1] as last_school, max(rs.year) as last_year
   from rs group by rs.gk, rs.pk, rs.ws, rs.center_id, rs.center_name, rs.region, rs.name, rs.no, rs.g
 ),
 a2 as (select distinct gk from rs where not deleted group by gk, unit, detail having count(*) > 1),
@@ -193,6 +197,8 @@ const PEOPLE = (where: string) => String.raw`jsonb_build_object(
   'review', (select count(*) from gs where ${where} and act like 'q\_%'),
   'new_candidates', (select count(*) from gs where ${where} and act = 'new'),
   'keep', (select count(*) from gs where ${where} and act = 'keep'),
+  'new_by_last_year', (select coalesce(jsonb_object_agg(last_year, k), '{}') from (select last_year, count(*) as k from gs where ${where} and act = 'new' group by 1) q),
+  'keep_by_last_year', (select coalesce(jsonb_object_agg(last_year, k), '{}') from (select last_year, count(*) as k from gs where ${where} and act = 'keep' group by 1) q),
   'rows', jsonb_build_object('roster_link', (select coalesce(sum(n), 0) from gs where ${where} and act in ('link', 'alias')),
                              'review', (select coalesce(sum(n), 0) from gs where ${where} and act like 'q\_%'),
                              'new_candidates', (select coalesce(sum(n), 0) from gs where ${where} and act = 'new'),
@@ -232,6 +238,7 @@ select jsonb_build_object(
   'unit_actions', (select coalesce(jsonb_object_agg(action, n), '{}') from (select action, count(*) as n from wu group by 1) q),
   'units', (select jsonb_agg(jsonb_build_object('center', center_name, 'year', year, 'semester', sem, 'period', term, 'subject', subject, 'action', action,
                                                 'rows', n, 'have', have) order by ws, center_name, year, sem, term, subject) from wu),
+  'last_exam_year', (select max(year) from rs),
   'people', jsonb_build_object(
      'old_keys', (select count(distinct okey) from rs), 'groups', (select count(*) from gs),
      'by_action', (select coalesce(jsonb_object_agg(act, k), '{}') from (select act, count(*) as k from gs group by 1) q),
