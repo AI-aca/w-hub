@@ -208,13 +208,31 @@ const argVal = (args: string[], k: string) => args.find((a) => a.startsWith(`--$
 async function sourceOf(args: string[]) { const s = argVal(args, "source") ?? await secret("SOURCE_DB_URL"); if (!s.startsWith("cli:")) rememberSecret(passwordOf(s)); return s; }
 async function targetRaw(args: string[]) { return argVal(args, "target") ?? await secret("TARGET_DB_URL"); }
 
+/** --new-students 값 검사: mock_exams 는 학년도 숫자만, naesin_results 는 weiz·yonsei·none 만(none 은 혼자). 틀리면 아무것도 하지 않고 멈춤 */
+export function newStudentsOpt(id: string, raw: string): (number | string)[] {
+  const v = raw.split(",").map((x) => x.trim()).filter(Boolean);
+  if (!v.length) throw new Error("--new-students 에 값이 없습니다.");
+  if (id === "mock_exams") {
+    const bad = v.filter((x) => !/^\d{4}$/.test(x));
+    if (bad.length) throw new Error(`mock_exams 의 --new-students 는 학년도 숫자만 받습니다(예: --new-students=2028,2027). 알 수 없는 값: ${bad.join(", ")}`);
+    return v.map(Number);
+  }
+  if (id === "naesin_results") {
+    const bad = v.filter((x) => !["weiz", "yonsei", "none"].includes(x));
+    if (bad.length) throw new Error(`naesin_results 의 --new-students 는 weiz · yonsei · none 만 받습니다(예: --new-students=weiz,yonsei). 알 수 없는 값: ${bad.join(", ")}`);
+    if (v.includes("none") && v.length > 1) throw new Error("naesin_results 의 --new-students=none 은 다른 값과 같이 쓸 수 없습니다(none = 새 학생을 만들지 않음).");
+    return v;
+  }
+  throw new Error(`작업 ${id} 에는 --new-students 옵션이 없습니다.`);
+}
+
 /** 명령 줄 옵션 → 작업 옵션 */
-async function optsOf(args: string[]): Promise<Record<string, unknown>> {
+async function optsOf(args: string[], id: string): Promise<Record<string, unknown>> {
   const val = (k: string) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
   const o: Record<string, unknown> = {};
   const ns = val("new-students");
-  // 숫자 = 학년도(mock_exams), 글자 = 작업공간(naesin_results: weiz·yonsei)
-  if (ns) o.new_students = ns.split(",").map((x) => x.trim()).filter(Boolean).map((x) => (/^\d+$/.test(x) ? Number(x) : x));
+  // 숫자 = 학년도(mock_exams), 글자 = 작업공간(naesin_results: weiz·yonsei·none)
+  if (ns !== undefined) o.new_students = newStudentsOpt(id, ns);
   if (args.includes("--allow-shrink")) o.allow_shrink = true;
   const d = val("decide");
   if (d) o.decide = JSON.parse(await Deno.readTextFile(d)).decide ?? [];
@@ -237,9 +255,9 @@ async function main(args: string[]) {
     console.log(apply ? "되돌리기(commit):" : "되돌리기 시험 실행(rollback, 바뀌는 것 없음):", JSON.stringify(await undo(find(id), await resolveTarget(await targetRaw(args)), apply), null, 1));
   } else if (cmd === "plan" || cmd === "run") {
     const job = find(id);
+    const opts = await optsOf(args, id); // 옵션이 틀리면 접속하기 전에 멈춤
     const s = await sourceOf(args), tRaw = await targetRaw(args);
     assertDifferent(s, tRaw); // CLI·접속 전에
-    const opts = await optsOf(args);
     const data = await extract(job, s);
     const t = await resolveTarget(tRaw); // 임시 로그인 역할은 5분 — 원본을 다 읽은 뒤에 받는다
     console.log(`원본 ${data.rows.length}줄, 대조값 ${JSON.stringify(data.check)}, 옵션 ${JSON.stringify(optSummary(opts))}`);

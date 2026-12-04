@@ -125,6 +125,11 @@ ga as (
           and p.name_no = gr.no and p.entry_year = gr.g order by p.id) as cands_e,
     exists (select 1 from people.students p where p.workspace_id = gr.ws and p.name = gr.name
             and (p.status <> 'active' or p.center_id is distinct from gr.center_id)) as elsewhere,
+    -- 같은 작업공간·센터·이름의 사용 중 학생이 번호만 다름(검수 PR #30 높음): 번호 체계가 달랐을 수 있어 같은 사람인지 확인 목록.
+    -- 다만 그 번호를 쓰는 옛 사람이 옛 자료에 따로 있으면 그 학생은 그 사람으로 보고 세지 않는다(옛 사이트도 번호로 다른 사람) — 다시 돌려도 같은 결과
+    exists (select 1 from people.students p where p.workspace_id = gr.ws and p.status = 'active' and p.center_id = gr.center_id and p.name = gr.name
+            and p.name_no <> gr.no
+            and not exists (select 1 from gr o where o.ws = gr.ws and o.center_id = gr.center_id and o.name = gr.name and o.no = p.name_no)) as name_other_no,
     gr.ws in (select ws from nw) as newmode
   from gr
 ),
@@ -136,6 +141,7 @@ gd as (
          when cardinality(cands_e) = 1 then 'link'
          when not multi and cardinality(cands) = 1 and cyears[1] is null then 'link'
          when cardinality(cands) > 0 then 'q_roster'
+         when name_other_no then 'q_name_no'
          when not newmode then 'keep'
          when multi then 'q_multi'
          when elsewhere then 'q_elsewhere'
@@ -197,6 +203,7 @@ const PEOPLE = (where: string) => String.raw`jsonb_build_object(
   'review', (select count(*) from gs where ${where} and act like 'q\_%'),
   'new_candidates', (select count(*) from gs where ${where} and act = 'new'),
   'keep', (select count(*) from gs where ${where} and act = 'keep'),
+  'same_name_other_no', (select count(*) from gs where ${where} and act = 'q_name_no'),
   'new_by_last_year', (select coalesce(jsonb_object_agg(last_year, k), '{}') from (select last_year, count(*) as k from gs where ${where} and act = 'new' group by 1) q),
   'keep_by_last_year', (select coalesce(jsonb_object_agg(last_year, k), '{}') from (select last_year, count(*) as k from gs where ${where} and act = 'keep' group by 1) q),
   'rows', jsonb_build_object('roster_link', (select coalesce(sum(n), 0) from gs where ${where} and act in ('link', 'alias')),
@@ -215,6 +222,7 @@ const REASON = String.raw`case act
   when 'q_a2' then 'A-2 한 시험(상세 과목)에 같은 이름·번호·입학기준연도 줄이 둘(학교·학년만 다름 — 동명이인?)'
   when 'q_a3' then 'A-3 같은 센터·이름·번호의 중·고 기록이 입학기준연도 3 차이가 아님(진학으로 이을지)'
   when 'q_roster' then '명부에 같은 센터·이름·번호 학생이 있으나 입학연도가 다르거나 여럿'
+  when 'q_name_no' then '목록에 같은 센터·이름 학생이 있으나 번호가 다름(같은 사람인지 — 자동으로 새로 만들지 않음)'
   when 'q_multi' then '같은 센터·이름·번호에 입학연도가 다른 사람이 여럿(새 학생을 만들면 번호가 겹침)'
   when 'q_elsewhere' then '같은 이름 학생이 다른 센터나 보관 상태로 명부에 있음(센터 이동인지)'
   when 'q_entry' then 'A-4 기록마다 계산한 입학연도가 서로 어긋남' end`;
@@ -251,6 +259,7 @@ select jsonb_build_object(
      'new_students_entry', jsonb_build_object('set', (select count(*) from gs where act = 'new' and gn = 1), 'blank', (select count(*) from gs where act = 'new' and gn > 1)),
      'roster_active', (select jsonb_object_agg(ws, n) from (select workspace_id as ws, count(*) as n from people.students where status = 'active' group by 1) q),
      'roster_same_name_center', (select count(*) from gs where cardinality(cands) > 0),
+     'roster_same_name_other_no', (select count(*) from gs where act = 'q_name_no'),
      'name_no_over_0', (select count(*) from gs where no > 0)),
   'teachers', (select jsonb_build_object(
      'rows_with_text', count(*) filter (where t <> ''), 'distinct', count(distinct t) filter (where t <> ''),

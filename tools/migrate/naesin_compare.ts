@@ -15,7 +15,7 @@ import * as W from "../../supabase/functions/api/lib/naesin_calc.ts";
 import { parseExtract, sha256 } from "./lib.ts";
 import { assertDifferent, assertWhub, explain, extract, resolveTarget } from "./run.ts";
 import { pgOptions } from "./conn.ts";
-import papersJob, { YONSEI_REGIONS } from "./jobs/naesin_papers.ts";
+import papersJob, { BY, YONSEI_REGIONS } from "./jobs/naesin_papers.ts";
 import resultsJob from "./jobs/naesin_results.ts";
 
 // deno-lint-ignore no-explicit-any
@@ -151,6 +151,35 @@ export async function compareAll(sql: postgres.Sql | postgres.TransactionSql, pa
     (keyStudent.get(k) ?? keyStudent.set(k, new Set()).get(k)!).add(t.sid ?? "keep");
   }
   for (const [, v] of keyStudent) { res.values++; if (v.size !== 1) bad("옛 학생 키", "같은 옛 키가 여러 학생으로 갈림"); }
+  // 이 작업이 새로 만든 학생(검수 PR #30): 센터·입학연도(중1 입학 = 중 +1, 고 −2)·학교(가장 최근 시험의 학교)를 그 학생의 옛 줄로 다시 계산해 비교
+  const madeRows = new Map<string, J[]>();
+  for (const r of rrows) { const t = attBy.get(`naesin.results:${r.id}`); if (t?.sid) (madeRows.get(t.sid) ?? madeRows.set(t.sid, []).get(t.sid)!).push(r); }
+  const studs = await sql`select id::text as id, workspace_id as ws, center_id::int as center_id, name, name_no, entry_year, school_name, created_by = ${BY} as made
+                          from people.students where status = 'active'` as unknown as J[];
+  const ord = (r: J) => r.year * 100 + r.semester * 10 + (r.term === "기말" ? 1 : 0);
+  for (const s of studs.filter((x) => x.made)) {
+    const rows = madeRows.get(s.id) ?? [];
+    if (!rows.length) continue; // 이 작업 밖에서 만든 줄 없는 학생은 대조 대상 아님
+    const where = `새 학생 ${s.id}`;
+    chk(where, "새 학생 센터", [s.ws, s.center_id], [wsOf(rows[0].region), centerOf(rows[0].region)?.id]);
+    const gs = [...new Set(rows.map((r) => (r.level === "고" ? r.entry - 2 : r.entry + 1)))];
+    chk(where, "새 학생 입학연도", s.entry_year, gs.length === 1 ? gs[0] : null);
+    const last = [...rows].sort((a, b) => ord(b) - ord(a))[0];
+    chk(where, "새 학생 학교", s.school_name, last.sname);
+  }
+  // 같은 센터·이름 중복: 새 학생이 기존 학생(이 작업이 만들지 않은 학생)과 같은 센터·이름이면 차이(번호가 달라도 — 확인 목록으로 가야 함),
+  // 같은 센터·이름·번호가 둘이면 차이. 새 학생끼리 번호만 다른 것은 옛 사이트도 다른 사람이라 차이가 아님(개수만 notes)
+  const oldNos = new Set(rrows.map((r) => `${wsOf(r.region)}|${centerOf(r.region)?.id}|${r.name}|${r.no}`));
+  const byName = new Map<string, J[]>();
+  for (const s of studs) { const k = `${s.ws}|${s.center_id}|${s.name}`; (byName.get(k) ?? byName.set(k, []).get(k)!).push(s); }
+  for (const [k, list] of byName) {
+    if (!list.some((s) => s.made)) continue;
+    res.values++;
+    // 기존 학생의 번호를 쓰는 옛 사람이 옛 자료에 따로 있으면 그 학생은 그 사람(옛 사이트도 번호로 다른 사람) — 차이 아님
+    if (list.some((s) => !s.made && !oldNos.has(`${k}|${s.name_no}`))) bad(`같은 센터·이름 ${k.split("|").slice(0, 2).join("|")}`, "기존 학생과 같은 센터·이름인 새 학생");
+    if (new Set(list.map((s) => s.name_no)).size !== list.length) bad(`같은 센터·이름 ${k.split("|").slice(0, 2).join("|")}`, "같은 센터·이름·번호 학생 둘 이상");
+    else if (list.length > 1) note("새 학생끼리 같은 센터·이름(번호가 다름 — 옛 자료도 다른 사람)");
+  }
   // 변경 기록
   const logs = await sql`select l.attempt_id::int as attempt_id, t.legacy_ref, l.field, l.before, l.after, l.at, l.legacy_by, l.action, l.email
                          from assess.attempt_log l join assess.attempts t on t.id = l.attempt_id where t.legacy_ref like 'naesin.results:%' and l.legacy_by <> ''` as unknown as J[];

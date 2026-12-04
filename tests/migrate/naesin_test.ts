@@ -8,7 +8,7 @@
 //   W-HUB 에서 고친 시험은 덮지 않음 · 같은 단위의 W-HUB 시험이 있으면 막음 · 되돌리기(처음 상태)
 import { deepStrictEqual, ok, rejects } from "node:assert";
 import postgres from "postgres";
-import { extract, load, type OnQuery, preview, undo } from "../../tools/migrate/run.ts";
+import { extract, load, newStudentsOpt, type OnQuery, preview, undo } from "../../tools/migrate/run.ts";
 import { IN_INSERT, undoScript } from "../../tools/migrate/lib.ts";
 import papers from "../../tools/migrate/jobs/naesin_papers.ts";
 import results from "../../tools/migrate/jobs/naesin_results.ts";
@@ -20,7 +20,7 @@ const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 // deno-lint-ignore no-explicit-any
 type J = any;
 
-const NAMES = ["가온", "나린", "다올", "라희", "마루", "바다", "사랑", "아라", "자람", "차오", "카이", "타니"];
+const NAMES = ["가온", "나린", "다올", "라희", "마루", "바다", "사랑", "아라", "자람", "차오", "카이", "타니", "하람", "파랑"];
 const hasName = (t: string) => NAMES.find((n) => t.includes(n));
 
 async function setSource() {
@@ -282,6 +282,63 @@ Deno.test("옛 내신 문항 분석·학생 성적 옮겨 오기(5-E)", async (t
     const c = await C();
     eq({ ...c, mq: 0 }, { ...base, mq: 0 });
     eq(c.mq, 0);
+  });
+
+  await t.step("검수 PR #30: 목록에 같은 센터·이름 학생이 번호만 다르면 새로 만들지 않고 확인 목록 · 옛 자료에 그 번호 사람이 따로 있으면 그 사람으로 잇기", async () => {
+    // 목록: 하람(번호 1, 입학 2024) · 파랑(번호 1, 입학 2024). 옛 성적: 하람 번호 0(중2 2025 → 입학 2024) · 파랑 번호 1(같은 사람) · 파랑 번호 0(중1, 다른 사람)
+    const cid = await centerId("청라");
+    for (const n of ["하람", "파랑"]) await sql`insert into people.students (workspace_id, name, name_no, center_id, entry_year, created_by) values ('weiz', ${n}, 1, ${cid}, 2024, 'test')`;
+    const X: [string, number, number, number][] = [["하람", 0, 2, 80], ["파랑", 1, 2, 81], ["파랑", 0, 1, 82]];
+    for (const [i, [n, no, grade, score]] of X.entries()) {
+      await sql`insert into naesin.results (id, student_name, name_no, region, school_id, school_name, level, grade, year, semester, term, subject, score, status, deleted, source, created_by, updated_by)
+                values (${"00000000-0000-4000-8000-0000000001" + String(i).padStart(2, "0")}, ${n}, ${no}, '청라', 1, '청라중', '중', ${grade}, 2025, 1, '중간', '수학', ${score}, '정상', false, '시트이관', '가', '가')`;
+    }
+    const rd2 = await extract(results, URL);
+    await load(papers, URL, pd, { apply: true, runBy: "test" });
+    const p = await preview(results, URL, rd2, {}) as J;
+    eq([p.people.roster_same_name_other_no, p.people.by_action.q_name_no], [1, 1]);
+    eq(p.centers.find((c: J) => c.to === "청라").students.same_name_other_no, 1);
+    ok(!hasName(JSON.stringify(p.review ?? [])), "확인 목록에 이름 없음");
+    const k = await preview(results, URL, rd2, KEEP) as J;
+    eq(k.people.by_action.q_name_no, 1, "새 학생을 만들지 않을 때도 확인 목록");
+    const r = await load(results, URL, rd2, { apply: true, runBy: "test" }) as J;
+    eq(r.report.groups_by_action.q_name_no, 1);
+    const who = async () => (await sql`select name, name_no, created_by from people.students where name in ('하람', '파랑') and status = 'active' order by name, name_no`).map((x) => [x.name, x.name_no, x.created_by]);
+    eq(await who(), [["파랑", 0, "migrate:naesin"], ["파랑", 1, "test"], ["하람", 1, "test"]]);
+    eq((await sql`select count(*)::int as n from people.merge_queue where source = 'naesin' and status = 'open' and reason like '%번호가 다름%'`)[0].n, 1);
+    const cmp = await compareAll(sql, pd, rd2);
+    eq(cmp.diffs, {}, JSON.stringify(cmp.examples));
+    const r2 = await load(results, URL, rd2, { apply: true, runBy: "test" }) as J;
+    eq([r2.report.unit_actions.same, r2.report.students_new, r2.report.groups_by_action.q_name_no], [4, 0, 1]);
+    eq(await who(), [["파랑", 0, "migrate:naesin"], ["파랑", 1, "test"], ["하람", 1, "test"]]);
+    // 대조 도구가 잡는지: 새 학생의 입학연도를 바꾸면 차이, 기존 학생과 같은 센터·이름·번호를 만들면 차이
+    await sql`update people.students set entry_year = 2019 where name = '파랑' and created_by = 'migrate:naesin'`;
+    ok((await compareAll(sql, pd, rd2)).diffs["새 학생 입학연도"] === 1);
+    await sql`update people.students set entry_year = 2025 where name = '파랑' and created_by = 'migrate:naesin'`;
+    await sql`insert into people.students (workspace_id, name, name_no, center_id, entry_year, created_by) values ('weiz', '하람', 2, ${cid}, 2024, 'migrate:naesin')`;
+    ok((await compareAll(sql, pd, rd2)).diffs["기존 학생과 같은 센터·이름인 새 학생"] >= 1);
+    await sql`delete from people.students where name = '하람' and created_by = 'migrate:naesin'`;
+    // 정리: 되돌리기 → 처음 상태
+    await undo(results, URL, true);
+    await undo(papers, URL, true);
+    await sql`delete from people.students where name in ('하람', '파랑')`;
+    await sql`delete from naesin.results where student_name in ('하람', '파랑')`;
+    const c = await C();
+    eq({ ...c, mq: 0 }, { ...base, mq: 0 });
+  });
+
+  await t.step("--new-students 값 검사(검수 PR #30 낮음): 내신은 weiz·yonsei·none 만, 모의고사는 학년도 숫자만", () => {
+    eq(newStudentsOpt("naesin_results", "weiz,yonsei"), ["weiz", "yonsei"]);
+    eq(newStudentsOpt("naesin_results", "none"), ["none"]);
+    for (const bad of ["wiez", "2028", "weiz,none", ""]) {
+      let m = "";
+      try { newStudentsOpt("naesin_results", bad); } catch (e) { m = (e as Error).message; }
+      ok(m !== "", bad);
+    }
+    eq(newStudentsOpt("mock_exams", "2028,2027"), [2028, 2027]);
+    let m = "";
+    try { newStudentsOpt("mock_exams", "weiz"); } catch (e) { m = (e as Error).message; }
+    ok(/학년도 숫자만/.test(m) && /weiz/.test(m), m);
   });
   await sql.end();
 });
