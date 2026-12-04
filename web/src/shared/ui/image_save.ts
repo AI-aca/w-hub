@@ -29,9 +29,19 @@ export function askTheme(title: string): Promise<Theme | null> {
   });
 }
 
-/** el(화면에 그려진 조각)을 그 크기 그대로 PNG data: 주소로. css = 조각의 모양 글자(글꼴 포함), scale = 배수(원본 2배) */
+/** 브라우저 캔버스 한도(검수 L-2). 크롬은 한 변 32,767px·넓이 약 2억 6천만 화소, 사파리는 넓이 약 1,670만 화소에서 그림이 빈 채로 나옴 —
+ *  가장 좁은 쪽(사파리)에 여유를 두고 한 변 16,384px · 넓이 1,600만 화소까지만 그린다. 넘으면 나눠 그리거나(우수자) 저장을 막는다 */
+export const CANVAS_MAX = { side: 16384, area: 16_000_000 };
+/** 화면 크기 w×h(px)를 scale 배로 그릴 수 있는지 */
+export const canvasFits = (w: number, h: number, scale = 2): boolean =>
+  w * scale <= CANVAS_MAX.side && h * scale <= CANVAS_MAX.side && w * h * scale * scale <= CANVAS_MAX.area;
+export const TOO_BIG = "그림이 너무 커서 이 브라우저에서 저장할 수 없습니다. 고르는 범위(묶음·대상)를 줄여 다시 저장해 주세요.";
+
+/** el(화면에 그려진 조각)을 그 크기 그대로 PNG data: 주소로. css = 조각의 모양 글자(글꼴 포함), scale = 배수(원본 2배).
+ *  캔버스 한도를 넘으면 그리지 않고 TOO_BIG 오류(빈 그림을 조용히 저장하지 않음) */
 export async function pngOf(el: HTMLElement, css: string, theme: Theme, scale = 2): Promise<string> {
   const w = Math.ceil(el.offsetWidth), h = Math.ceil(el.offsetHeight);
+  if (!canvasFits(w, h, scale)) throw new Error(TOO_BIG);
   const xhtml = new XMLSerializer().serializeToString(el);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject x="0" y="0" width="100%" height="100%">` +
     `<div xmlns="http://www.w3.org/1999/xhtml" style="width:${w}px;height:${h}px"><style>${css.replace(/</g, "\\3c ")}</style>${xhtml}</div></foreignObject></svg>`;
@@ -43,7 +53,9 @@ export async function pngOf(el: HTMLElement, css: string, theme: Theme, scale = 
   const g = cv.getContext("2d")!;
   g.fillStyle = THEME_BG[theme]; g.fillRect(0, 0, cv.width, cv.height);
   g.drawImage(img, 0, 0, cv.width, cv.height);
-  return cv.toDataURL("image/png");
+  const url = cv.toDataURL("image/png");
+  if (url.length < 64) throw new Error(TOO_BIG); // 브라우저가 한도 때문에 못 그리면 'data:,' 만 돌려줌
+  return url;
 }
 
 /** data: 주소 내려받기 */

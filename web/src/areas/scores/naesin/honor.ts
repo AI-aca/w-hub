@@ -3,10 +3,11 @@
 //   묶음 중1·중2·중3·고등, 점수 → 학교 → 이름 순, 두 단. 문구 4칸(비우면 기본 문구). 계산·글자는 계산 파일(honorView·honorTexts).
 //   이름: 저장 그림은 늘 가림. '실제 이름 확인'(화면만)은 관리 권한만(원본은 누구나 — '일부러 다름' D-09, Q-03).
 //   저장: 흰·검은 배경 2장 / 흰만 / 검은만, 2배 크기 PNG, 파일 `학년도_학기_시험_내신우수_과목_배경.png`(원본 규칙). 글꼴·장식 그림은 저장소 안(Q-09·Q-17).
+//   그림이 브라우저 캔버스 한도(image_save canvasFits)를 넘으면 학생 줄을 고르게 나눠 여러 쪽으로 저장(`…_1쪽_흰배경.png`, 그림 아래 '1/3'). 검수 L-2.
 import { html, nothing, render, type TemplateResult } from "lit-html";
-import { examName, HONOR_GROUPS, type HonorGroup, honorTexts, honorView } from "../../../shared/core/naesin_calc";
+import { examName, HONOR_GROUPS, type HonorGroup, honorTexts, honorView, honorViewPages } from "../../../shared/core/naesin_calc";
 import { krFontCss } from "../../../shared/core/font_kr";
-import { downloadUrl, imageName, lastTheme, pngOf, rememberTheme, type Theme } from "../../../shared/ui/image_save";
+import { canvasFits, downloadUrl, imageName, lastTheme, pngOf, rememberTheme, type Theme, TOO_BIG } from "../../../shared/ui/image_save";
 import { errMsg, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
@@ -64,10 +65,9 @@ export function honorMain(app: App): TemplateResult {
       : html`<div class="card"><div class="empty">${H.cut >= 100 ? "만점" : `${H.cut}점 이상`} 학생이 없습니다</div></div>`}`);
 }
 
-/** 화면 밖에 다시 그려(이름은 늘 가림) 배경마다 PNG 로 저장 */
+/** 화면 밖에 다시 그려(이름은 늘 가림) 배경마다 PNG 로 저장. 한 장이 캔버스 한도를 넘으면 쪽 수를 늘려 다시 나눔 */
 async function saveImages(app: App, nm: string): Promise<void> {
   const rows = qRows(app, false) ?? [];
-  const view = honorView(rows, N.sem, N.period, H.cut, H.groups, false);
   const tx = honorTexts(nm, N.year, N.sem, N.period, H);
   const kinds = (["light", "dark"] as Theme[]).filter((t) => H.save === "both" || H.save === t);
   const css = HOF_CSS + (await krFontCss());
@@ -75,13 +75,32 @@ async function saveImages(app: App, nm: string): Promise<void> {
   const stage = document.createElement("div");
   stage.className = "nr-off";
   document.body.appendChild(stage);
+  const fits = async (v: ReturnType<typeof honorView>, page: string) => {
+    render(honorPaper("light", tx, nm, v.groups, v.cols, WREATH, page), stage);
+    await frame();
+    await document.fonts.ready;
+    const el = stage.firstElementChild as HTMLElement;
+    return canvasFits(el.offsetWidth, el.offsetHeight);
+  };
   try {
-    for (const t of kinds) {
-      render(honorPaper(t, tx, nm, view.groups, view.cols, WREATH), stage);
+    let pages: ReturnType<typeof honorView>[] = [];
+    for (let n = 1; n <= 40 && !pages.length; n++) { // 쪽 수를 하나씩 늘려 모든 쪽이 한도 안에 들 때까지
+      const vs = honorViewPages(rows, N.sem, N.period, H.cut, H.groups, false, n);
+      let ok = true;
+      for (const v of vs) if (!(await fits(v, vs.length > 1 ? `${vs.length}/${vs.length}` : ""))) { ok = false; break; }
+      if (ok) pages = vs;
+      else if (vs.length < n) break; // 학생 수보다 더 나눌 수 없음
+    }
+    if (!pages.length) throw new Error(TOO_BIG);
+    for (const [i, v] of pages.entries()) for (const t of kinds) {
+      const page = pages.length > 1 ? `${i + 1}/${pages.length}` : "";
+      render(honorPaper(t, tx, nm, v.groups, v.cols, WREATH, page), stage);
       await frame();
       await document.fonts.ready;
-      downloadUrl(await pngOf(stage.firstElementChild as HTMLElement, css, t), imageName(base, t));
+      downloadUrl(await pngOf(stage.firstElementChild as HTMLElement, css, t), imageName(pages.length > 1 ? `${base}_${i + 1}쪽` : base, t));
     }
-    toast(kinds.length === 2 ? "흰 배경·검은 배경 이미지 2장을 저장했습니다." : `${kinds[0] === "light" ? "흰" : "검은"} 배경 이미지를 저장했습니다.`, "ok");
+    const what = kinds.length === 2 ? "흰 배경·검은 배경" : `${kinds[0] === "light" ? "흰" : "검은"} 배경`;
+    toast(pages.length > 1 ? `학생이 많아 ${pages.length}쪽으로 나눠 ${what} 이미지 ${pages.length * kinds.length}장을 저장했습니다.`
+      : kinds.length === 2 ? "흰 배경·검은 배경 이미지 2장을 저장했습니다." : `${what} 이미지를 저장했습니다.`, "ok");
   } finally { render(nothing, stage); stage.remove(); }
 }

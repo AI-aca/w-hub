@@ -33,14 +33,15 @@ async function open(page: Page, email: string, tab: string) {
   await page.goto(`/#/weiz/scores/naesin/${tab}`);
   await page.getByLabel("센터").selectOption({ label: "송도" });
 }
-/** PNG 의 너비·높이·왼쪽 아래 점 색(RGBA 8비트, 캔버스가 내는 형식). 검은 배경 종이는 왼쪽 위·오른쪽 아래에 원본의 은은한 빛이 있어 왼쪽 아래를 본다 */
-function pngInfo(file: string): { w: number; h: number; rgb: string } {
+/** PNG 의 너비·높이·왼쪽 아래 점 색·가운데 세로줄의 서로 다른 색 수(빈 그림이면 1)(RGBA 8비트, 캔버스가 내는 형식). 검은 배경 종이는 왼쪽 위·오른쪽 아래에 원본의 은은한 빛이 있어 왼쪽 아래를 본다 */
+function pngInfo(file: string): { w: number; h: number; rgb: string; colors: number } {
   const b = readFileSync(file);
   const w = b.readUInt32BE(16), h = b.readUInt32BE(20);
   const idat: Buffer[] = [];
   for (let o = 8; o < b.length;) { const n = b.readUInt32BE(o), t = b.toString("ascii", o + 4, o + 8); if (t === "IDAT") idat.push(b.subarray(o + 8, o + 8 + n)); o += 12 + n; }
   const raw = inflateSync(Buffer.concat(idat)), st = w * 4;
   let prev = new Uint8Array(st), cur = new Uint8Array(st);
+  const seen = new Set<string>();
   for (let y = 0; y < h; y++) { // 줄마다 거르기(filter) 풀기
     const f = raw[y * (st + 1)], row = raw.subarray(y * (st + 1) + 1, (y + 1) * (st + 1));
     for (let i = 0; i < st; i++) {
@@ -49,9 +50,10 @@ function pngInfo(file: string): { w: number; h: number; rgb: string } {
       const add = f === 1 ? a : f === 2 ? b : f === 3 ? (a + b) >> 1 : f === 4 ? (pa <= pb && pa <= pc ? a : pb <= pc ? b : c) : 0;
       cur[i] = (row[i] + add) & 255;
     }
+    seen.add(cur.subarray((w >> 1) * 4, (w >> 1) * 4 + 3).join(","));
     [prev, cur] = [cur, prev];
   }
-  return { w, h, rgb: "#" + [prev[0], prev[1], prev[2]].map((x) => x.toString(16).padStart(2, "0")).join("") };
+  return { w, h, colors: seen.size, rgb: "#" + [prev[0], prev[1], prev[2]].map((x) => x.toString(16).padStart(2, "0")).join("") };
 }
 
 test("준비: 영역 켜기·계정(관리·열람)·과목·학교·학생·두 학년도 내신 줄", async ({ request }) => {
@@ -175,6 +177,52 @@ test("우수자 이미지(관리 권한): 실제 이름 확인(화면만), 배�
     expect(i.rgb).toBe(bg);
     expect(Math.abs(i.w - Math.ceil(box!.width) * 2)).toBeLessThanOrEqual(2);
     if (shots) await d.saveAs(`${shots}/${d.suggestedFilename().includes("흰") ? "83_내신_우수자_저장_흰배경" : "84_내신_우수자_저장_검은배경"}.png`);
+  }
+  await expect(page.locator(".nr-off")).toHaveCount(0);
+});
+
+test("우수자 이미지(검수 L-2·L-3): 학생 600명이면 캔버스 한도 안으로 여러 쪽 나눠 저장(빈 그림 없음), 긴 학교 이름은 두 줄", async ({ page, request }) => {
+  const cid = S.c["weiz:송도"];
+  const ex = (await call(request, S.owner, "naesinExamEnsure", { center_id: cid, school_year: year, semester: 1, period: "기말", subject: "수학" })).id;
+  sql(`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${cid}, '아주긴이름과학예술영재학교', '고')`);
+  sql(`insert into assess.attempts (assessment_id, taker_name, taker_no, center_id, school_id, grade_at, score, status, source)
+    select ${ex}, '많은' || i, 0, ${cid}, (select id from org.schools where name = case when i <= 30 then '아주긴이름과학예술영재학교' when i > 560 then '결과중' else '결과고' end), case when i > 560 then '중2' else '고1' end, 90 + (i % 11), '정상', 'legacy'
+    from generate_series(1, 600) i`);
+  await open(page, "nr-adm@test.kr", "honor");
+  await page.getByLabel("시험 목록").getByText("1학기 기말").click();
+  const main = page.locator(".main"), paper = main.locator(".hof");
+  await expect(main.locator(".nr-ptitle .note")).toContainText("600명");
+  const long = paper.locator(".gr span:first-child", { hasText: "아주긴이름" }).first();
+  await expect(long).toBeVisible();
+  // 두 단(중2·고등)이라 학교 칸이 좁음: 두 줄로 다 보임(원본은 한 줄 '…'로 잘림), 칸 밖으로 넘치거나 잘리지 않음
+  const lh = await long.evaluate((e) => [e.offsetHeight, parseFloat(getComputedStyle(e).lineHeight), e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight]);
+  expect(lh[0]).toBeGreaterThan(lh[1] * 1.5);
+  expect(lh[2]).toBeLessThanOrEqual(1);
+  expect(lh[3]).toBeLessThanOrEqual(1);
+  await long.scrollIntoViewIfNeeded();
+  await shot(page, "86_내신_우수자_긴학교이름_두줄");
+  const got: Download[] = [];
+  page.on("download", (d) => got.push(d));
+  await main.getByRole("button", { name: "이미지 저장" }).click();
+  await expect(main.getByRole("button", { name: "저장 중…" })).toBeVisible(); // 저장하는 동안 단추가 '저장 중…' — 끝날 때까지 기다림
+  await expect(main.getByRole("button", { name: "이미지 저장" })).toBeEnabled({ timeout: 90_000 });
+  const msg = (await page.locator(".toast", { hasText: "쪽으로 나눠" }).textContent()) ?? "";
+  const [, pg, total] = /(\d+)쪽으로 나눠 .* (\d+)장을/.exec(msg)!.map(Number);
+  expect(total).toBe(pg * 2);
+  await expect.poll(() => got.length).toBe(total); // 내려받기 알림은 저장이 끝난 뒤 조금 늦게 올 수 있음
+  const pages = pg;
+  expect(pages).toBeGreaterThanOrEqual(2);
+  const base = `${year}학년도_1학기_기말_내신우수_수학`;
+  expect(got.map((d) => d.suggestedFilename())).toEqual(Array.from({ length: pages }, (_, i) => [`${base}_${i + 1}쪽_흰배경.png`, `${base}_${i + 1}쪽_검은배경.png`]).flat());
+  for (const [k, d] of got.entries()) {
+    const p = `${test.info().outputDir}/${d.suggestedFilename()}`;
+    await d.saveAs(p);
+    const i = pngInfo(p);
+    expect(i.rgb).toBe(k % 2 ? "#0b0f1a" : "#ffffff");
+    expect(i.h).toBeLessThanOrEqual(16384);
+    expect(i.w * i.h).toBeLessThanOrEqual(16_000_000);
+    expect(i.colors, `${d.suggestedFilename()} 빈 그림 아님`).toBeGreaterThan(20);
+    if (shots && k === 0) await d.saveAs(`${shots}/87_내신_우수자_600명_1쪽_흰배경.png`);
   }
   await expect(page.locator(".nr-off")).toHaveCount(0);
 });

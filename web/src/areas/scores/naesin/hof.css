@@ -1,6 +1,8 @@
 /* 명예의 전당(우수자 이미지) 모양 — 원본 index.html L533~L552 그대로(D-13: 블로그·홍보에 이미 쓰는 이미지라 원본 모양 유지).
    바꾼 것: 글자 간격 em → px(같은 값을 글자 크기로 곱함, W-HUB 규칙 px 만), 글꼴 = 저장소 안 Noto Sans KR(WhubNotoKR, Q-17),
-   단이 하나일 때 가운데 600px(원본은 style 속성으로 줌). 이 글자는 저장 그림 안에도 그대로 들어간다(honor.ts). */
+   단이 하나일 때 가운데 600px(원본은 style 속성으로 줌). 이 글자는 저장 그림 안에도 그대로 들어간다(honor.ts).
+   일부러 다름(검수 L-3, 53번 17-3 #9): 원본은 세 칸이 같은 너비(1fr 1fr 1fr)에 학교 이름을 한 줄 '…'로 잘라 긴 이름(예: ○○과학예술영재학교1)을
+   알아볼 수 없었다. 학교 칸을 넓히고(1.5 : 1 : 0.8) 넘치면 두 줄까지 줄바꿈, 두 줄도 넘으면 글자를 조금 줄인다(.gr .s2). */
 .hof{width:860px;padding:40px 46px 46px;font-family:"WhubNotoKR","Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif;box-sizing:border-box;line-height:normal;text-align:left}
 .hof.dark{background:radial-gradient(60% 30% at 0% 0%,rgba(139,124,255,.16),transparent 70%),radial-gradient(50% 30% at 100% 100%,rgba(69,212,200,.10),transparent 70%),#0b0f1a;color:#eef1f8}
 .hof.light{background:#ffffff;color:#141a33}
@@ -22,8 +24,9 @@
 .hof .grp{margin-bottom:26px}
 .hof .gh{background:#1d1650;color:#fff;text-align:center;font-weight:800;font-size:23px;padding:8px 0;margin-bottom:6px}
 .hof.dark .gh{background:rgba(139,124,255,.28);color:#ddd8ff}
-.hof .gr{display:grid;grid-template-columns:1fr 1fr 1fr;column-gap:8px;align-items:center;font-size:24px;line-height:1.25;padding:7px 10px;border-bottom:1px solid rgba(128,128,128,.18)}
-.hof .gr span:nth-child(1){text-align:center;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hof .gr{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,.8fr);column-gap:8px;align-items:center;font-size:24px;line-height:1.25;padding:7px 10px;border-bottom:1px solid rgba(128,128,128,.18)}
+.hof .gr span:nth-child(1){text-align:center;opacity:.85;overflow-wrap:anywhere;word-break:keep-all;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.hof .gr span.s2{font-size:19px}
 .hof .gr span:nth-child(2){text-align:center;font-weight:700}
 .hof .gr span:nth-child(3){text-align:center;font-weight:800}
 .hof .foot{margin-top:10px;display:flex;justify-content:flex-end;font-size:15px;opacity:.55}

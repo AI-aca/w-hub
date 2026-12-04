@@ -77,12 +77,13 @@ export function personTable(cells: string[][], tones: string[]): TemplateResult 
 }
 
 /** 명예의 전당 그림(원본 rHonorHtml 과 같은 구조·문구). wreath = 장식 그림 주소(data:), theme = light|dark */
-export function honorPaper(theme: string, t: HonorText, nm: string, groups: number, cols: [HonorGroup, [string, string, string][]][][], wreath: string): TemplateResult {
+/** page = 여러 쪽으로 나눠 저장할 때만 '1/3' (검수 L-2, 원본에는 없음) */
+export function honorPaper(theme: string, t: HonorText, nm: string, groups: number, cols: [HonorGroup, [string, string, string][]][][], wreath: string, page = ""): TemplateResult {
   return html`<div class="hof ${theme}">
     <div class="t1">${t.t1}</div>
     <div class="wreath"><img src=${wreath} alt=""><div><div class="t2"><span class="a">${t.t2a}</span>${t.t2b}</div></div></div>
     <div class="ribbon"><span class="ln"></span><span class="bd">${t.t3}</span><span class="ln"></span></div>
-    <div class="cols ${groups === 1 ? "one" : ""}">${cols.map((c) => html`<div>${c.map(([k, v]) => html`<div class="grp"><div class="gh">${k}</div>${v.map(([s, n, sc]) => html`<div class="gr"><span>${s}</span><span>${n}</span><span>${sc}</span></div>`)}</div>`)}</div>`)}</div>
-    <div class="foot"><span>${nm}</span></div>
+    <div class="cols ${groups === 1 ? "one" : ""}">${cols.map((c) => html`<div>${c.map(([k, v]) => html`<div class="grp"><div class="gh">${k}</div>${v.map(([s, n, sc]) => html`<div class="gr"><span class=${[...s].length > 12 ? "s2" : ""}>${s}</span><span>${n}</span><span>${sc}</span></div>`)}</div>`)}</div>`)}</div>
+    <div class="foot"><span>${nm}${page ? ` · ${page}` : ""}</span></div>
   </div>`;
 }
