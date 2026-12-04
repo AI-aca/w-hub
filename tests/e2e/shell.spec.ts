@@ -102,7 +102,7 @@ test("원장: 연세국제 학생 명단은 따로", async ({ page }) => {
   await expect(page.getByLabel("학생 명단")).toContainText("홍길동");
   await shot(page, "09_와이즈만_학생목록");
   await page.goto("/#/yonsei/students");
-  await expect(page.getByLabel("학생 명단")).toContainText("수강 중 0명");   // 0015: 연세국제도 처음에는 수강 중 학생만
+  await expect(page.getByLabel("학생 명단")).toContainText("학생 0명");
   await shot(page, "10_연세국제_학생목록");
 });
 
