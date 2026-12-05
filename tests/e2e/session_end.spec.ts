@@ -112,11 +112,16 @@ test("확인 검수 L-1′: 모의고사 추이 화면에서 로그아웃 → �
   await page.getByRole("button", { name: "내 계정" }).click();
   await page.getByRole("button", { name: "로그아웃" }).click();
   await expect(buttons(page)).toHaveCount(1);
+  const nIn = rec.list.length;
   await loginAs(page, "se-ed@test.kr", "세션선생");
   await expect(page).toHaveURL(/\/trend$/); // 같은 화면으로 돌아옴
+  // 처음 받기가 끝나 화면이 그려질 때까지 기다린 뒤 센다. 처음 받기는 로그인 뒤 수십 ms 안에 끝나므로, URL 만 보고 세기 시작하면
+  // 그 받기가 세기 전·후 어느 쪽에 들어가느냐에 따라 결과가 갈렸다(CI 실패 원인, 2026-12-05 조사).
+  await expect(page.locator(".main")).toContainText("2028학년도에 학생이 입력된 시험이 없습니다.");
+  // 그 뒤의 시험 목록 받기는 10초 확인뿐이다 → 10초 안팎에 한 번 와야 한다(다시 로그인 뒤 확인이 다시 돎)
   const n0 = rec.list.length;
-  await page.waitForTimeout(13_000); // 처음 받기 + 10초 확인 한 번
-  const lists = rec.list.slice(n0).filter(([a]) => a === "mockList");
-  expect(lists.length, JSON.stringify(rec.list.slice(n0))).toBeGreaterThanOrEqual(2);
-  expect(lists.every(([, st]) => st === 200)).toBe(true);
+  await expect.poll(() => rec.list.slice(n0).filter(([a]) => a === "mockList").length, { timeout: 13_000 }).toBeGreaterThanOrEqual(1);
+  const after = rec.list.slice(nIn);
+  expect(after.filter(([a]) => a === "mockTrend"), JSON.stringify(after)).toEqual([["mockTrend", 200]]); // 처음 받기는 한 번(그리는 중 한 번 더 받지 않음)
+  expect(after.filter(([, st]) => st !== 200), JSON.stringify(after)).toEqual([]);
 });

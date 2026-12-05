@@ -62,8 +62,8 @@ export async function loadSheet(app: App, id: number, keep = false): Promise<voi
     if (f === "later") { void loadSheet(app, id, true); return; }
     M.sheet = s; M.id = id; M.sheetErr = "";
   } catch (e) { if (t.fresh(false) === "use" && M.loadingId === id) M.sheetErr = errMsg(e); }
+  watch(app, id); // 다시 그리기 전에 켬: 그리기는 바로 돌아 ensureWatch 가 '멈춤'으로 보고 한 번 더 받던 것을 막음(내신 state.ts 와 같음)
   app.redraw();
-  watch(app, id);
 }
 
 /** 내 저장(칸·붙여넣기·학년)을 감싼다: 저장 번호를 올리고, 끝난 뒤 미뤄 둔 다시 받기를 한다 */
