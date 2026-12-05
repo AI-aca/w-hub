@@ -9,7 +9,7 @@ import { navItem } from "../../shared/ui/icons";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import type { App, View } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { logDetail } from "./log_text";
+import { logDetail, logDetailText, logSearchTerms } from "./log_text";
 
 interface Mem { workspace_id: string; area: string; role: Exclude<Role, "owner">; center_ids: number[] | null }
 interface User { email: string; name: string; is_owner: boolean; status: "approved" | "pending" | "blocked"; created_at: string; last_login: string | null; last_seen: string | null; memberships: Mem[] }
@@ -25,7 +25,22 @@ const S = {
 
 const loadUsers = async (app: App) => { try { S.users = await api<Users>("userList"); } catch (e) { toast(errMsg(e), "bad"); } app.redraw(); };
 const loadOrg = async (app: App) => { S.orgWs = app.ws; try { S.org = await api<Org>("orgList"); } catch (e) { toast(errMsg(e), "bad"); } app.redraw(); };
-const loadLogs = async (app: App) => { try { S.logs = await api("logList", { q: S.q, filter_action: S.act }); } catch (e) { toast(errMsg(e), "bad"); } app.redraw(); };
+// 검색은 서버가 기록 원문(영어 칸 이름 등)에서 찾는다. 화면에 보이는 한국어(예: '문항 수'·'수학'·'송도')로도 찾히게
+// 그 말에 해당하는 원래 이름들로도 함께 묻고(서버는 그대로), 모은 줄 중 원문이나 화면 글자에 검색어가 있는 줄만 남긴다.
+const loadLogs = async (app: App) => {
+  try {
+    const terms = logSearchTerms(S.q, app.me);
+    if (terms.length <= 1) { S.logs = await api("logList", { q: S.q.trim(), filter_action: S.act }); app.redraw(); return; }
+    const res = await Promise.all(terms.map((q) => api<{ rows: Log[]; actions: string[] }>("logList", { q, filter_action: S.act })));
+    const q = S.q.trim().toLowerCase(), byId = new Map<number, Log>();
+    for (const r of res) for (const x of r.rows) byId.set(x.id, x);
+    const raw = new Set(res[0].rows.map((x) => x.id)); // 원래 검색어 그대로 서버가 찾은 줄은 늘 남김
+    const hit = (r: Log) => raw.has(r.id) || [r.email, r.name, r.action, logDetailText(r.detail, r.area, r.action, app.me)].some((t) => (t ?? "").toLowerCase().includes(q));
+    const rows = [...byId.values()].filter(hit).sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : b.id - a.id)).slice(0, 500);
+    S.logs = { rows, actions: res[0].actions };
+  } catch (e) { toast(errMsg(e), "bad"); }
+  app.redraw();
+};
 
 export function adminView(app: App): View {
   const sub = app.route.parts[0] ?? "users";

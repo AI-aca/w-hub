@@ -3,7 +3,7 @@
 // - 예/아니요(true/false) · 없음(null) · 긴 내부 번호(UUID)는 '내부 번호'로 줄이고 마우스를 올리면 전체가 보인다.
 // - 센터 번호는 센터 이름으로, 권한 줄(weiz/students:열람@송도)은 '와이즈만 학생: 열람(송도)'로.
 // 칸 이름 목록은 서버 log(…) 호출(supabase/functions/api/areas/**)에서 모았다. 새 칸이 생기면 여기에 한 줄 더한다.
-import { html, type TemplateResult } from "lit-html";
+import { html, render, type TemplateResult } from "lit-html";
 import { KIND_LABEL } from "../../shared/core/paper_calc";
 import type { MeResp } from "../../shared/core/types";
 
@@ -78,6 +78,33 @@ function val(v: unknown, k: string, c: Ctx): TemplateResult | string {
     return html`${ent.map(([kk, x], i) => html`${i ? " · " : ""}${VAL[kk] ?? keyName(kk, c)} ${val(x, kk, c)}`)}`;
   }
   return String(v);
+}
+
+/** logDetail 안에서 따로 붙이는 이름(표 밖) → 기록 원문 */
+const SPECIAL: [string, string][] = [
+  ["과목 번호", `"subject":`], ["바뀐 과목", `"changed":`], ["바꾸기 전", `"from":`], ["등록한 곳", `"from":`], ["전체 센터", `"center": ""`],
+];
+/** 검색: 화면에 보이는 한국어(칸 이름·값·센터 이름)로 찾을 때 서버(기록 원문 검색)에 함께 물을 원래 이름들.
+ *  예: '문항 수' → `"n":`·`"questions":`·`"items":`, '수학' → `"math"`, '송도' → `"center_id": 3`. 원문 그대로의 검색어는 늘 맨 앞. */
+export function logSearchTerms(q: string, me: MeResp): string[] {
+  const s = q.trim();
+  if (!s) return [];
+  const out = new Set<string>([s]);
+  const keyTables = [KEY, KEY_ANY, ...Object.values(KEY_BY_AREA), ...Object.values(KEY_BY_ACTION)];
+  for (const t of keyTables) for (const [k, ko] of Object.entries(t)) if (ko.includes(s)) out.add(`"${k}":`);
+  for (const [v, ko] of Object.entries(VAL)) if (ko.includes(s)) { out.add(`"${v}"`); out.add(`"${v}":`); }
+  for (const [ko, raw] of SPECIAL) if (ko.includes(s)) out.add(raw);
+  for (const c of me.centers) if (c.name.includes(s)) out.add(`"center_id": ${c.id}`);
+  for (const w of me.workspaces) if (w.name.includes(s)) out.add(`${w.id}/`); // 권한 줄 'weiz/students:…'
+  for (const a of me.areas) if (a.name.includes(s)) out.add(`${a.workspace_id}/${a.area}:`);
+  return [...out].slice(0, 12); // 서버에 묻는 수를 묶어 둠(너무 짧은 검색어 '수' 같은 것)
+}
+
+/** 변경 기록 한 줄의 '내용'을 글자로(검색 대조용) — 화면에 그리는 것과 같은 말 */
+export function logDetailText(detail: Record<string, unknown>, area: string | null, action: string, me: MeResp): string {
+  const el = document.createElement("div");
+  render(logDetail(detail, area, action, me), el);
+  return el.textContent ?? "";
 }
 
 /** 변경 기록 한 줄의 '내용' */

@@ -31,6 +31,13 @@ function toggleMini(app: App): void {
   try { localStorage.setItem(MINI_KEY, mini ? "1" : "0"); } catch { /* 저장 불가 브라우저 */ }
   app.redraw();
 }
+// 좁은 화면에서 펼친 왼쪽의 시험·항목(a.item)을 고르면 저절로 닫는다(주소가 안 바뀌는 고르기도 본문을 가리지 않게). 넓은 화면은 그대로.
+function closeOnPick(app: App, ev: Event): void {
+  if (!narrowMq?.matches || !narrowOpen) return;
+  if (!(ev.target as Element | null)?.closest?.("a.item")) return;
+  narrowOpen = "";
+  app.redraw();
+}
 
 export function layout(app: App, view: View, onLogout: () => void): TemplateResult {
   const menus = visibleMenus(app);
@@ -57,7 +64,7 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
     </div>
   </header>
   <div class="body">
-    ${view.side ? html`<aside class="side ${folded ? "mini" : narrow ? "over" : ""}">
+    ${view.side ? html`<aside class="side ${folded ? "mini" : narrow ? "over" : ""}" @click=${(ev: Event) => closeOnPick(app, ev)}>
       <div class="s0"><button class="tog" @click=${() => toggleMini(app)} title=${folded ? "메뉴 펼치기" : "메뉴 접기"}
         aria-label=${folded ? "메뉴 펼치기" : "메뉴 접기"} aria-expanded=${!folded}>${icon("panel")}</button></div>
       ${view.side}</aside>` : nothing}
