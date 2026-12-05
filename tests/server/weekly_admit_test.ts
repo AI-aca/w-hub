@@ -2,7 +2,7 @@
 // 참고사이트 admission·recommend·mockStats·fuSummary 와의 대조는 무작위 자료 10묶음(약 12만 건)으로 따로 함.
 import { deepStrictEqual } from "node:assert";
 import { admission, grpOf, GROUPS, isSchool, pvOf, recommend, SCHOOLS } from "../../supabase/functions/api/lib/weekly_admit.ts";
-import { fuSummary, mockStats, pctOf, sg } from "../../supabase/functions/api/lib/weekly_report.ts";
+import { fuSummary, mockStats, pctOf, roundSubjects, sg } from "../../supabase/functions/api/lib/weekly_report.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
 Deno.test("학교·그룹: 8개 학교가 4개 그룹에, 부산은 이름에만 붙음", () => {
@@ -36,7 +36,7 @@ Deno.test("우리 판단: 안전인 첫 그룹, 없으면 차이가 가장 큰 �
 });
 
 Deno.test("백분위: 그 점수보다 낮은 학생 + 동점 절반, 반올림. 부호 문구", () => {
-  eq([pctOf([10, 20, 30], 30), pctOf([10, 20, 30], 20), pctOf([10, 20, 30], 10), pctOf([20, 20], 20), pctOf([], 5)], [83, 50, 17, 50, null]);
+  eq([pctOf([10, 20, 30], 30), pctOf([10, 20, 30], 20), pctOf([10, 20, 30], 10), pctOf([20, 20], 20), pctOf([], 5)], [33.3, 66.7, 100, 50, null], "상위 % = 석차 ÷ 인원(같은 점수는 같은 석차), 작을수록 잘함 — 문서 61 1-5");
   eq([sg(3), sg(-3.04), sg(0), sg(null)], ["+3.0", "−3.0", "+0.0", ""]);
 });
 
@@ -73,4 +73,18 @@ Deno.test("사후관리 한 줄: 1차는 없음, 지난 기간 안의 기록만 
   eq(fuSummary("c", 2, wins, L), null, "기록이 없으면 한 줄도 없음");
   eq(fuSummary("a", 3, wins, L), "지난 리포트 이후(2/6 ~ 6/30) 학원에서 기타 1회를 진행했습니다.", "3차는 2차 기간");
   eq(fuSummary("a", 4, wins, L), null, "없는 기간");
+});
+
+Deno.test("문서 61 1-3 지금 규칙(roundSubjects): 회차에 한 명이라도 본 과목이 합계 과목 — 한 반만 정수를 보면 다른 반 학생은 수학 합계·석차 빈칸", () => {
+  const subjects = [{ id: 1, name: "대수", category: "수학", sort: 1 }, { id: 2, name: "정수", category: "수학", sort: 2 }, { id: 3, name: "물리", category: "과학", sort: 3 }];
+  // A반(a1·a2)만 정수를 봄, B반(b1)은 대수·물리만
+  const recs = [["a1", 30, 15, 24], ["a2", 20, 10, 18], ["b1", 35, null, 27]].flatMap(([sid, x, y, z]) =>
+    [[1, x], [2, y], [3, z]].filter(([, v]) => v != null).map(([subject_id, value]) => ({ student_id: sid as string, subject_id: subject_id as number, value: value as number })));
+  eq(roundSubjects(subjects, { a1: { 1: 1, 2: 1 }, b1: { 1: 1, 3: 1 } }).map((s) => s.name), ["대수", "정수", "물리"]);
+  const S = mockStats({ students: ["a1", "a2", "b1"], subjects, recs, max: { 1: 40, 2: 20, 3: 30 }, cw: { m: 60, s: 40 } });
+  eq([S.used, S.mx, S.cnt], [[1, 2, 3], 60, 2]);
+  eq([S.by.a1.ms, S.by.b1.ms, S.by.b1.conv], [45, undefined, undefined], "정수를 안 본 B반 학생은 합계·환산 없음(인원 2명) — 원장님 답에 따라 바꿀 수 있음");
+  // 회차 전체에 정수가 없으면 정수는 합계 과목이 아님
+  const T = mockStats({ students: ["a1", "b1"], subjects, recs: recs.filter((r) => r.subject_id !== 2), max: { 1: 40, 2: 20, 3: 30 }, cw: { m: 60, s: 40 } });
+  eq([T.used, T.mx, T.cnt, T.by.b1.ms], [[1, 3], 40, 2, 35]);
 });

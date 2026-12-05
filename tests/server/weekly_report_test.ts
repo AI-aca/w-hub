@@ -139,13 +139,13 @@ Deno.test({ name: "학생 리포트: 차수·성적표(평균·백분위)·지�
   eq(ga.summary.text.startsWith("가학생 학생은 1차 기간(실전특강 평가 1~3회) 실전특강 평가 종합 평균 200.0점(200점 만점)으로 반 평균 151.3점보다 48.7점 높습니다. "), true, ga.summary.text);
   eq(ga.summary.text.includes("1지망(서울과학고)은 합격 안전선보다 90.0점 높아 '안전' 구간입니다."), true);
   eq(ga.care, null, "1차 리포트에는 사후관리 한 줄 없음");
-  // 모의고사 성적표: 대수 원점수 40·20·30 → 평균 30, 백분위 (아래 2명 + 동점 절반)/3 = 83, 17, 50
+  // 모의고사 성적표: 대수 원점수 40·20·30 → 평균 30, 상위 % = 석차 ÷ 3명 = 33.3, 100, 66.7(작을수록 잘함, 문서 61 1-5)
   eq(ga.mock.map((m: J) => [m.round, m.date]), [[1, "9/5"], [2, "9/19"], [3, "10/3"]]);
   const row = (n: string, label: string) => r(n).mock[0].rows.find((x: J) => x.label === label).c;
-  eq([row("가학생", "대수").v, row("가학생", "대수").max, row("가학생", "대수").pct], [40, 40, 83]);
-  eq([row("나학생", "대수").pct, row("다학생", "대수").pct, row("가학생", "대수").avg], [17, 50, 30]);
+  eq([row("가학생", "대수").v, row("가학생", "대수").max, row("가학생", "대수").pct], [40, 40, 33.3]);
+  eq([row("나학생", "대수").pct, row("다학생", "대수").pct, row("가학생", "대수").avg], [100, 66.7, 30]);
   eq([row("가학생", "수학 합계").v, row("가학생", "과학 합계").max, row("가학생", "총점").max, row("가학생", "총점").v], [40, 30, 70, 70]);
-  near(ga.mock[0].conv.v, 200, "환산 총점"); eq(ga.mock[0].conv.pct, 83); near(ga.mock[0].conv.avg, (200 + 100 + 154) / 3, "환산 평균");
+  near(ga.mock[0].conv.v, 200, "환산 총점"); eq(ga.mock[0].conv.pct, 33.3); near(ga.mock[0].conv.avg, (200 + 100 + 154) / 3, "환산 평균");
   eq(ga.adm.length, 4); eq(ga.rec, { gname: "서울·경기·한과영", pv: "안전" });
   eq(ga.plan.length >= 1 && ga.plan.every((p: J) => p.t && p.a && p.h && p.goal), true, "실행 계획");
   // 과목 종합(모의 %가 m 일 때) = (출결·교재·태도 100×5×3 + 적극성 0×5 + 모의 m×50) / 가중치 합 70 = (1500 + 50m) / 70
@@ -202,7 +202,7 @@ Deno.test({ name: "모의고사 성적표: 회차·반 거르기, 석차", ...op
   const d = (await W(viewer, "mockSheet", { term_id: I.term, round: 2 })).json;
   eq([d.round, d.rounds.map((x: J) => [x.round, x.has]), d.cnt, d.mx, d.sx], [2, [[1, true], [2, true], [3, true]], 3, 40, 30]);
   eq(d.convMax, { m: 120, s: 80 }, "환산 만점은 수학:과학 비율(60:40)에서 계산");
-  eq(d.rows.map((x: J) => [x.rank, x.pconv]), [[1, 83], [2, 50], [3, 17]], "환산 총점 높은 순");
+  eq(d.rows.map((x: J) => [x.rank, x.pconv]), [[1, 33.3], [2, 66.7], [3, 100]], "환산 총점 높은 순, 상위 % = 석차 ÷ 3");
   near(d.avg.conv, (200 + 154 + 100) / 3, "평균");
   eq(d.rows[0].v[I.mathSub], 40);
   eq((await W(viewer, "mockSheet", { term_id: I.term })).json.round, 3, "기본 = 원점수가 있는 마지막 회차");

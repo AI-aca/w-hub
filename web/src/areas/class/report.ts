@@ -120,7 +120,7 @@ function sheet(r: Rep, cname: string, k: number, editable: boolean, redraw: () =
       <div class="rp-box b"><b>보완할 점</b><ul>${r.bad.length ? r.bad.map((x) => html`<li>${x}</li>`) : html`<li>반 평균보다 크게 낮은 항목 없음</li>`}</ul></div></div>
     ${ft(1)}</div>
   <div class="rp-page">${hd}
-    <h3 class="rp-h"><span class="dot">2</span>${EV} 성적표 <small>${a}~${b}회 · 과목별 원점수 · 평균 · 백분위</small></h3>
+    <h3 class="rp-h"><span class="dot">2</span>${EV} 성적표 <small>${a}~${b}회 · 과목별 원점수 · 평균 · 상위 %</small></h3>
     ${mockTable(r.mock)}
     <h3 class="rp-h"><span class="dot">3</span>지원 가능 영재학교 <small>최근 ${EV} 3회 · 우리 판단 ${r.rec ? `${r.rec.gname} (${r.rec.pv})` : "-"}</small></h3>
     ${admTable(r, schools)}
@@ -143,16 +143,16 @@ function sheet(r: Rep, cname: string, k: number, editable: boolean, redraw: () =
 
 function mockCell(c: MockCell, sum: boolean, conv = false): TemplateResult {
   if (c.v == null) return html`<td class="c" colspan="3">-</td>`;
-  return html`<td class="num ${sum ? "b" : ""}" style=${conv ? "color:var(--accent)" : ""}>${conv ? f1(c.v) : c.v}<small>${c.max != null ? `/${c.max}` : ""}</small></td><td class="num">${f1(c.avg)}</td><td class="num pc">${c.pct ?? "-"}</td>`;
+  return html`<td class="num ${sum ? "b" : ""}" style=${conv ? "color:var(--accent)" : ""}>${conv ? f1(c.v) : c.v}<small>${c.max != null ? `/${c.max}` : ""}</small></td><td class="num">${f1(c.avg)}</td><td class="num pc">${c.pct == null ? "-" : `${c.pct}%`}</td>`;
 }
 function mockTable(ms: MockTable[]): TemplateResult {
   if (!ms.length) return html`<p class="note">이 기간에는 원점수가 입력된 ${EV}가 없습니다.</p>`;
   const rows = ms[0].rows;
   return html`<table class="t rp-t rk"><thead><tr><th rowspan="2">과목</th>${ms.map((m) => html`<th colspan="3" class="c">${m.round}회 · ${m.date}</th>`)}</tr>
-    <tr>${ms.map(() => html`<th class="num">원점수</th><th class="num">평균</th><th class="num">백분위</th>`)}</tr></thead>
+    <tr>${ms.map(() => html`<th class="num">원점수</th><th class="num">평균</th><th class="num">상위 %</th>`)}</tr></thead>
     <tbody>${rows.map((row, i) => html`<tr class=${row.sum ? "sumr" : ""}><td>${row.sum ? html`<b>${row.label}</b>` : row.label}</td>${ms.map((m) => mockCell(m.rows[i].c, row.sum))}</tr>`)}
       <tr class="sumr cv"><td><b>환산 총점</b></td>${ms.map((m) => mockCell(m.conv, true, true))}</tr></tbody></table>
-    <p class="note">환산 총점 = 수학 100환산 × 비율 + 과학 100환산 × 비율 (200점 만점, 기본 수학 60 : 과학 40) · 평균·백분위는 그 회차를 본 학생 모두 기준 · 합계는 그 회차에 본 과목만</p>`;
+    <p class="note">환산 총점 = 수학 100환산 × 비율 + 과학 100환산 × 비율 (200점 만점, 기본 수학 60 : 과학 40) · 평균·상위 %는 그 회차를 본 학생 모두 기준(상위 % = 석차 ÷ 본 학생 수, 작을수록 잘함) · 합계는 그 회차에 본 과목만</p>`;
 }
 function admTable(r: Rep, schools: [string, number][]): TemplateResult {
   return html`<table class="t rp-t"><thead><tr><th>커트라인 그룹 (영재학교)</th><th class="num">안전선 평균</th><th class="num">학생 평균</th><th class="num">차이</th><th>판단</th><th>지망</th></tr></thead>

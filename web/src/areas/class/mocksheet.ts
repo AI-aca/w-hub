@@ -1,5 +1,5 @@
-// 수업 › 평가 › 실전특강 평가 성적표(EV, 옛 이름 '모의고사 성적표'): 평가 회차(차수 안의 1·2·3회…)별 과목 원점수·평균·백분위·환산·석차. 참고사이트 '모의고사 성적표'.
-// 와이즈만 모의고사와는 다른 시험이다(문서 61). 평균·백분위·석차는 그 회차를 본 학생 모두 기준 — 반을 골라도 같음(원본 '3학년 전체'). 만점은 평가 설정에서 정한다(관리 권한).
+// 수업 › 평가 › 실전특강 평가 성적표(EV, 옛 이름 '모의고사 성적표'): 평가 회차(차수 안의 1·2·3회…)별 과목 원점수·평균·상위 %·환산·석차. 참고사이트 '모의고사 성적표'.
+// 와이즈만 모의고사와는 다른 시험이다(문서 61). 평균·상위 %(석차 ÷ 인원, 작을수록 잘함 — 참고사이트 백분위와 일부러 다름, 문서 61 1-5)·석차는 그 회차를 본 학생 모두 기준 — 반을 골라도 같음(원본 '3학년 전체'). 만점은 평가 설정에서 정한다(관리 권한).
 // 열 = 그 회차에 점수가 있는 과목('정수'처럼 없는 회차가 있는 과목은 그 회차에서 빠짐, 서버 mockSheet).
 // 주소: #/weiz/class/<학기>/mock/<회차>/<반 id>
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -58,20 +58,20 @@ function body(app: App, d: Resp): TemplateResult {
   const date = d.rounds.find((x) => x.round === d.round)?.label ?? "";
   return html`
   ${noMax ? html`<div class="note" style="margin-bottom:8px"><span class="chip warn">만점 미정</span> 이 회차의 만점이 없는 과목이 있어 환산 점수를 못 냅니다. 평가 설정에서 회차·과목 만점을 정하세요.</div>` : nothing}
-  <div class="card" style="overflow:auto"><div class="ch"><b>${d.round}회 · ${date}</b><span class="note">평균·백분위는 그 칸 점수가 있는 학생끼리 · 석차는 이 회차를 본 학생 모두(반을 골라도 같음) 중 환산 총점(200점)이 있는 ${d.cnt}명 기준</span></div>
-  <table class="t mk"><thead><tr><th>학생</th>${math.map(sub)}<th class="num">수학</th><th class="num">백분위</th>${sci.map(sub)}<th class="num">과학</th><th class="num">백분위</th>
-    <th class="num">총점</th><th class="num">환산 수학</th><th class="num">환산 과학</th><th class="num">환산 총점</th><th class="num">백분위</th><th class="num">석차</th></tr></thead>
+  <div class="card" style="overflow:auto"><div class="ch"><b>${d.round}회 · ${date}</b><span class="note">평균·상위 %는 그 칸 점수가 있는 학생끼리 · 석차는 이 회차를 본 학생 모두(반을 골라도 같음) 중 환산 총점(200점)이 있는 ${d.cnt}명 기준</span></div>
+  <table class="t mk"><thead><tr><th>학생</th>${math.map(sub)}<th class="num">수학</th><th class="num">상위 %</th>${sci.map(sub)}<th class="num">과학</th><th class="num">상위 %</th>
+    <th class="num">총점</th><th class="num">환산 수학</th><th class="num">환산 과학</th><th class="num">환산 총점</th><th class="num">상위 %</th><th class="num">석차</th></tr></thead>
   <tbody>
     <tr class="sub-h"><td>만점</td>${math.map((s) => html`<td class="num">${mk(s.id) ?? "-"}</td>`)}<td class="num">${d.mx ?? "-"}</td><td></td>${sci.map((s) => html`<td class="num">${mk(s.id) ?? "-"}</td>`)}<td class="num">${d.sx ?? "-"}</td><td></td>
       <td class="num">${d.mx != null && d.sx != null ? d.mx + d.sx : "-"}</td><td class="num">${mxs(d.convMax.m)}</td><td class="num">${mxs(d.convMax.s)}</td><td class="num">200</td><td></td><td></td></tr>
     <tr class="sub-h"><td>평균</td>${math.map((s) => html`<td class="num">${f1(d.avg.sub[String(s.id)])}</td>`)}<td class="num">${f1(d.avg.ms)}</td><td></td>${sci.map((s) => html`<td class="num">${f1(d.avg.sub[String(s.id)])}</td>`)}<td class="num">${f1(d.avg.ss)}</td><td></td>
       <td class="num">${f1(d.avg.tot)}</td><td class="num">${f1(d.avg.cm)}</td><td class="num">${f1(d.avg.cs)}</td><td class="num">${f1(d.avg.conv)}</td><td></td><td></td></tr>
     ${d.rows.length ? d.rows.map((r) => html`<tr><td style="white-space:nowrap"><b>${r.name}</b> <span class="note">${r.class_name ?? ""}</span></td>
-      ${math.map((s) => html`<td class="num">${r.v[String(s.id)] ?? "-"}</td>`)}<td class="num"><b>${r.ms ?? "-"}</b></td><td class="num pc">${r.pms ?? "-"}</td>
-      ${sci.map((s) => html`<td class="num">${r.v[String(s.id)] ?? "-"}</td>`)}<td class="num"><b>${r.ss ?? "-"}</b></td><td class="num pc">${r.pss ?? "-"}</td>
-      <td class="num">${r.tot ?? "-"}</td><td class="num">${f1(r.cm)}</td><td class="num">${f1(r.cs)}</td><td class="num"><b style="color:var(--accent)">${f1(r.conv)}</b></td><td class="num pc">${r.pconv ?? "-"}</td><td class="num">${r.rank ?? "-"}</td></tr>`)
+      ${math.map((s) => html`<td class="num">${r.v[String(s.id)] ?? "-"}</td>`)}<td class="num"><b>${r.ms ?? "-"}</b></td><td class="num pc">${r.pms == null ? "-" : `${r.pms}%`}</td>
+      ${sci.map((s) => html`<td class="num">${r.v[String(s.id)] ?? "-"}</td>`)}<td class="num"><b>${r.ss ?? "-"}</b></td><td class="num pc">${r.pss == null ? "-" : `${r.pss}%`}</td>
+      <td class="num">${r.tot ?? "-"}</td><td class="num">${f1(r.cm)}</td><td class="num">${f1(r.cs)}</td><td class="num"><b style="color:var(--accent)">${f1(r.conv)}</b></td><td class="num pc">${r.pconv == null ? "-" : `${r.pconv}%`}</td><td class="num">${r.rank ?? "-"}</td></tr>`)
       : html`<tr><td colspan="19" class="empty">${d.round}회 ${EV} 원점수가 아직 없습니다. 성적 입력에서 그 회차를 골라 ‘${EV} 원점수’ 칸에 넣어 주세요.</td></tr>`}
   </tbody></table></div>
-  <p class="note" style="margin-top:8px">백분위는 그 점수보다 낮은 학생 비율(동점은 절반)로 계산합니다. 수학·과학 합계는 이 회차에 본 과목만 더합니다(안 본 과목은 열에서 빠짐). 환산 = 수학 100환산 × 비율 + 과학 100환산 × 비율(기본 60 : 40 → 120 + 80 = 200점). 커트라인(합격 안전선)은 환산 총점 200점 기준으로 비교합니다.</p>
+  <p class="note" style="margin-top:8px">상위 % = 석차 ÷ 그 칸 점수가 있는 학생 수 × 100 — 작을수록 잘한 것입니다(성적 › 모의고사와 같은 뜻, 상위 10% = 10명 중 1등). 수학·과학 합계는 이 회차에 본 과목만 더합니다(안 본 과목은 열에서 빠짐). 환산 = 수학 100환산 × 비율 + 과학 100환산 × 비율(기본 60 : 40 → 120 + 80 = 200점). 커트라인(합격 안전선)은 환산 총점 200점 기준으로 비교합니다.</p>
   <p class="note">와이즈만 모의고사 성적은 이 표가 아니라 <a href=${href(app.ws, "scores")}>성적 › 모의고사</a>에서 넣고 봅니다.</p>`;
 }

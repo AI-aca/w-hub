@@ -1,7 +1,7 @@
 // 성적 › 모의고사: 시험 목록·열기·만들기·설정·삭제·함께 보는 중(영역 scores_mock).
 // 권한(결정 등록부 Q-03): 보기 = 열람 이상, 점수 입력 = 입력(scores.ts), 시험 만들기·설정·삭제 = 관리. 서버가 막는다.
 // 실전특강 회차 연결(Q-01)은 없앴다(문서 61): 실전특강 평가는 다른 시험이고, 수업 화면은 학생·시험 기준으로 모의고사를 읽기만 한다(report.ts mockScoresOf).
-// DB 칸 assessments.class_session_id 는 남아 있지만(지우기는 서버 함수 배포 뒤 별도 단계) 설정 저장·삭제 때 늘 비운다.
+// DB 칸 assessments.class_session_id 는 읽지도 쓰지도 않는다. 값이 남아 있으면 설정 저장·삭제 때 clearOldLink 가 비운다(칸을 지운 뒤에도 그대로 동작, 문서 61 3절).
 // 원본 wmock 서버 examList·examGet·examSave·configSave·examDelete·ping·examRev(51번 6절)에 해당한다.
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
@@ -10,7 +10,7 @@ import { ROLE_RANK } from "../../lib/perm.ts";
 import { sameVer, ymdDate } from "../../lib/scope.ts";
 import { fail, str } from "../../lib/util.ts";
 import { ITEM_NO, parseRatio, R9 } from "../../lib/mock_calc.ts";
-import { DEF_AREAS, DEF_CUTS, examOf, type Item, loadSheet, sheetOut, SUBJ, type Subj, SUBJ_KO } from "../../lib/mock_data.ts";
+import { clearOldLink, DEF_AREAS, DEF_CUTS, examOf, type Item, loadSheet, sheetOut, SUBJ, type Subj, SUBJ_KO } from "../../lib/mock_data.ts";
 
 const AREA = "scores_mock";
 const MAX_ITEMS = 200, MAX_CUTS = 20, MAX_AREAS = 10;
@@ -201,8 +201,9 @@ export default [
         await tx`insert into assess.cutoffs (assessment_id, name, math, sci, total, sort) values (${e.id}, ${c.name}, ${c.math}, ${c.sci}, ${c.total}, ${i})`;
       }
       const config = { ...e.config, conv, areas, memo: str(body.memo, 2000) };
+      await clearOldLink(tx, e.id);
       await tx`update assess.assessments set school_year = ${year}, round = ${round}, title = ${str(body.title, 100)}, date = ${date},
-               config = ${tx.json(config as never)}, in_mock_total = ${inTotal}, class_session_id = null,
+               config = ${tx.json(config as never)}, in_mock_total = ${inTotal},
                ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${e.id}`;
       await log(tx, me.email, "모의 시험 설정", { id: e.id, school_year: year, round, changed, items: { math: items.math.length, sci: items.sci.length } }, ws, AREA);
       return await sheetOut(tx, await examOf(tx, ws, e.id), true);
@@ -215,7 +216,8 @@ export default [
     run: async ({ tx, ws, body, me }) => {
       const e = await examOf(tx, ws, body.id, true);
       sameVer(e.ver, body.ver);
-      await tx`update assess.assessments set status = 'deleted', class_session_id = null, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${e.id}`;
+      await clearOldLink(tx, e.id);
+      await tx`update assess.assessments set status = 'deleted', ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${e.id}`;
       await log(tx, me.email, "모의 시험 삭제", { id: e.id, school_year: e.school_year, round: e.round, title: e.title }, ws, AREA);
       return { ok: true };
     },

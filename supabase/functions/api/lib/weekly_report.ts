@@ -123,15 +123,28 @@ export function summaryText(r: Row, st: Stats, adm: Adm[], k: number, subjects: 
 }
 
 /* ───────── 모의고사 성적표 (원본 mockStats·pctOf·mockReportTable) ───────── */
-/** 그 점수보다 낮은 학생 비율(동점은 절반), 퍼센트 반올림 */
+/** 상위 %: 석차(1 + 나보다 높은 학생 수, 같은 점수는 같은 석차) ÷ 그 칸 점수가 있는 학생 수 × 100, 소수 첫째 자리. 작을수록 잘함.
+ *  성적 › 모의고사 백분위(석차 ÷ 응시자 수, lib/mock_calc.ts)와 같은 식 — 두 시험이 같은 뜻으로 읽히게(문서 61 1-5).
+ *  참고사이트 pctOf(나보다 낮은 학생 비율, 클수록 잘함)와 일부러 다름(문서 50 4절). 비교 도구는 원본 자료의 석차로 이 값을 확인한다. */
 export const pctOf = (vals: number[], v: number): number | null =>
-  vals.length ? Math.round((vals.filter((x) => x < v).length + 0.5 * vals.filter((x) => x === v).length) / vals.length * 100) : null;
+  vals.length ? Math.round((1 + vals.filter((x) => x > v).length) / vals.length * 1000) / 10 : null;
 
 export interface MockSum { ms?: number; ss?: number; tot?: number; cm?: number; cs?: number; conv?: number; [subjectId: number]: number }
 export interface MockStat { avg: number | null; vals: number[] }
 export interface MockS {
   max: Record<number, number | null>; mx: number | null; sx: number | null; by: Record<string, Record<number, number> & MockSum>;
   sub: Record<number, MockStat>; ms: MockStat; ss: MockStat; tot: MockStat; conv: MockStat; cm: MockStat; cs: MockStat; cnt: number; rank: (v: number) => number;
+  /** 이 회차 합계에 넣은 과목 번호(roundSubjects) — 성적표 열·리포트 줄도 이것을 쓴다 */
+  used: number[];
+}
+
+/** '정수'처럼 회차마다 있을 때도 없을 때도 있는 과목의 규칙 — 이 함수 한 곳에만 둔다(문서 61 1-3).
+ *  지금: 그 회차에 **한 명이라도** 점수가 있는 과목을 그 회차 합계 과목으로 친다(회차 단위, 반을 가리지 않음). 학생은 그 과목을 다 봤을 때만 합계가 나온다.
+ *  그래서 한 반만 정수를 본 회차는 정수가 합계 과목이 되어, 정수를 안 본 다른 반 학생은 수학 합계·환산·석차가 빈칸이고 인원에서도 빠진다.
+ *  원장님께 여쭙는 중(반 단위로 볼지). 바꾸게 되면 이 함수(와 그 결과를 쓰는 mockStats 의 합계 줄)만 고친다. 평가 대시보드(weekly_eval)는 학생마다 있는 과목만 더하므로 이 경우 두 화면 숫자가 다를 수 있다(이전부터). */
+export function roundSubjects(subjects: Subject[], got: Record<string, Record<number, number>>): Subject[] {
+  const sat = new Set(Object.values(got).flatMap((o) => Object.keys(o).map(Number)));
+  return subjects.filter((s) => sat.has(s.id));
 }
 
 /** 한 평가 회차: 학생마다 과목 원점수 → 수학·과학 합계·환산(수학 100 환산 × 비율 + 과학 100 환산 × 비율 = 200점).
@@ -146,8 +159,8 @@ export function mockStats(p: {
   const known = new Set(p.subjects.map((s) => s.id));
   const got: MockS["by"] = {};
   for (const x of p.recs) if (ids.has(x.student_id) && known.has(x.subject_id) && Number.isFinite(x.value)) (got[x.student_id] = got[x.student_id] ?? {} as MockS["by"][string])[x.subject_id] = x.value;
-  const sat = new Set(Object.values(got).flatMap((o) => Object.keys(o).map(Number)));
-  const math = p.subjects.filter((s) => s.category === "수학" && sat.has(s.id)), sci = p.subjects.filter((s) => s.category === "과학" && sat.has(s.id));
+  const used = roundSubjects(p.subjects, got);
+  const math = used.filter((s) => s.category === "수학"), sci = used.filter((s) => s.category === "과학");
   const by: MockS["by"] = {};
   for (const sid of order) if (got[sid]) by[sid] = got[sid];
   const sumMax = (xs: Subject[]) => xs.every((s) => p.max[s.id] != null) ? xs.reduce((a, s) => a + p.max[s.id]!, 0) : null;
@@ -163,7 +176,7 @@ export function mockStats(p: {
   }
   const col = (k: string | number) => Object.values(by).map((o) => (o as Record<string | number, number>)[k]).filter((v) => v != null);
   const stat = (k: string | number): MockStat => { const v = col(k); return { avg: mean(v), vals: v }; };
-  const S = { max: p.max, mx, sx, by, sub: {} as Record<number, MockStat>, ms: stat("ms"), ss: stat("ss"), tot: stat("tot"), conv: stat("conv"), cm: stat("cm"), cs: stat("cs"), cnt: 0, rank: (_v: number) => 0 };
+  const S = { max: p.max, mx, sx, by, sub: {} as Record<number, MockStat>, ms: stat("ms"), ss: stat("ss"), tot: stat("tot"), conv: stat("conv"), cm: stat("cm"), cs: stat("cs"), cnt: 0, rank: (_v: number) => 0, used: used.map((s) => s.id) };
   for (const s of p.subjects) S.sub[s.id] = stat(s.id);
   const rk = [...col("conv")].sort((a, b) => b - a);
   S.rank = (v: number) => rk.indexOf(v) + 1; S.cnt = rk.length;
@@ -178,7 +191,7 @@ export function mockTable(r: Row, a: number, b: number, subjects: Subject[], byR
   const ms: number[] = [];
   for (let m = a; m <= b; m++) if (r.raw && r.raw[m]) ms.push(m);
   // 줄 = 표에 놓인 회차 중 어느 회차에든 점수가 있는 과목(그 기간에 아무도 안 본 '정수' 같은 과목 줄은 뺀다, 문서 61 1-3)
-  const seen = (s: Subject) => ms.some((m) => (byRound(m).sub[s.id]?.vals.length ?? 0) > 0);
+  const seen = (s: Subject) => ms.some((m) => byRound(m).used.includes(s.id));
   const math = subjects.filter((s) => s.category === "수학" && seen(s)), sci = subjects.filter((s) => s.category === "과학" && seen(s));
   for (const m of ms) {
     const S = byRound(m), o = S.by[r.student_id] ?? {} as MockS["by"][string];

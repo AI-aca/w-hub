@@ -206,13 +206,16 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await page.locator(".rp-page").nth(1).screenshot({ path: shots ? `${shots}/39_리포트_2차_2쪽.png` : undefined });
 });
 
-test("모의고사 성적표: 회차·반, 평균·백분위·환산·석차", async ({ page }) => {
+test("실전특강 평가 성적표: 회차·반, 평균·상위 %·환산·석차", async ({ page }) => {
   await ownerAt(page, "mock");
   await expect(page.getByRole("heading", { name: "실전특강 평가 성적표" })).toBeVisible();
   const rows = page.locator("table.mk tbody tr:not(.sub-h)");
   await expect(rows).toHaveCount(6);
   await expect(rows.first()).toContainText("강나래"); // 마지막 회차 환산 1등
   await expect(rows.first().locator("td").last()).toHaveText("1");
+  // 백분위는 '상위 %'(작을수록 잘함, 성적 › 모의고사와 같은 뜻 — 문서 61 1-5)
+  await expect(page.locator("table.mk thead")).toContainText("상위 %");
+  await expect(page.locator("table.mk thead")).not.toContainText("백분위");
   // 만점 줄의 환산 만점은 원본처럼 정수(120·80, 검수 L-4)
   const mx = page.locator("table.mk tbody tr.sub-h").first().locator("td");
   await expect(mx.nth(8)).toHaveText("120");

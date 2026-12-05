@@ -403,4 +403,40 @@ Deno.test({ name: "새 표 RLS·공개 키 권한 0, migration 0013 다시 실�
   eq(w.ready, true, "migration 을 다시 실행해도 영역 켜기(ready)는 바꾸지 않음(위 시험에서 켠 값 그대로)");
 }});
 
+Deno.test({ name: "문서 61 3절(검수 H-1): 남은 연결 값은 설정 저장·삭제 때 비우고, DB 정리 SQL(supabase/pending/mock_link_drop.sql) 뒤에도 모의고사·실전특강 평가가 그대로 동작", ...opts, fn: async () => {
+  const wk = T.wk;
+  const linkOf = async (id: number) => (await sql`select to_jsonb(a) -> 'class_session_id' as v from assess.assessments a where a.id = ${id}`)[0].v;
+  const mockRec = (v: number) => W(wk, "recordSave", { session_id: I.s1, class_id: I.A, student_id: S.가, field: "mock", value: v });
+  // 칸이 있을 때: 옛 코드가 남긴 연결 값(직접 넣음)이 있으면 그 회차 실전특강 평가 저장을 DB 트리거가 막는다 → 설정 저장 한 번으로 풀림
+  const e3 = ok200(await W(T.adm, "mockCreate", { school_year: 2031, round: 1, title: "남은 연결" })).id;
+  await sql`update assess.assessments set class_session_id = ${I.s1} where id = ${e3}`;
+  ok((await mockRec(5)).status !== 200, "연결 값이 남아 있으면 트리거가 막음(정리 전 상태 재현)");
+  let g = ok200(await W(T.adm, "mockGet", { id: e3 }));
+  g = ok200(await W(T.adm, "mockConfigSave", { id: e3, ...cfg(g), in_mock_total: false }));
+  eq(await linkOf(e3), null, "설정 저장이 남은 연결 값을 먼저 비움(반영 안 함으로 바꿔도 트리거에 안 걸림)");
+  ok200(await mockRec(5), "풀린 뒤 실전특강 평가 저장");
+  await sql`update assess.assessments set in_mock_total = true, class_session_id = ${I.s1} where id = ${e3}`;
+  ok200(await W(T.adm, "mockDelete", { id: e3, ver: (await W(T.adm, "mockGet", { id: e3 })).json.exam.ver }));
+  eq(await linkOf(e3), null, "삭제도 비움");
+  // DB 정리 SQL 실행 → 칸·트리거가 없어도 같은 동작
+  await sql.file(new URL("../../supabase/pending/mock_link_drop.sql", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"));
+  const cols = await sql`select table_name, column_name from information_schema.columns where table_schema = 'assess' and column_name in ('class_session_id', 'grp')`;
+  eq(cols.length, 0, "두 칸 지워짐");
+  const e4 = ok200(await W(T.adm, "mockCreate", { school_year: 2031, round: 2, title: "정리 뒤" })).id;
+  ok(ok200(await W(T.vw, "mockList")).rows.some((x: J) => x.id === e4));
+  g = ok200(await W(T.adm, "mockGet", { id: e4 }));
+  g = ok200(await W(T.adm, "mockConfigSave", { id: e4, ...cfg(g), items: { math: [{ no: "1", area: "대수", max: 10 }], sci: [{ no: "1", area: g.exam.areas.sci[0], max: 10 }] }, cutoffs: [{ name: "서울", math: 5, sci: 5 }] }));
+  eq(g.cutoffs.map((c: J) => [c.name, c.total]), [["서울", 10]]);
+  g = ok200(await W(T.ed, "mockTakerAdd", { id: e4, student_ids: [S.가] }));
+  const t = taker(g, "가");
+  eq(ok200(await W(T.ed, "mockCell", { id: e4, attempt_id: t.id, item_id: g.items.math[0].id, value: 7, from: null })).value, 7);
+  const so = ok200(await W(T.vw, "mockScoresOf", { student_ids: [S.가] }));
+  eq(so.rows.find((r: J) => r.exam_id === e4).mt, 7);
+  ok200(await W(T.vw, "mockTrend", { school_year: 2031 }));
+  ok200(await mockRec(6), "실전특강 평가 점수 저장(트리거 없음)");
+  ok200(await W(wk, "mockMaxSave", { term_id: I.term, session_id: I.s1, subject_id: (await W(wk, "classMeta")).json.subjects.find((x: J) => x.name === "대수").id, max_score: 30 }));
+  g = ok200(await W(T.adm, "mockGet", { id: e4 }));
+  ok200(await W(T.adm, "mockDelete", { id: e4, ver: g.exam.ver }));
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

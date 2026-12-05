@@ -1,6 +1,6 @@
 // 수업 화면(평가 대시보드 학생 상세·학생 리포트)에서 그 학생의 와이즈만 모의고사 성적을 읽기만 한다(문서 61).
 // 점수는 성적 › 모의고사 한 곳에서만 넣는다. 회차 연결 없이 학생·시험 기준으로 읽는다(서버 mockScoresOf, 성적·모의고사 열람 권한).
-// 숫자는 성적 › 모의고사 종합성적과 같은 계산(석차·백분위 = 시험 전체 응시자). 실전특강 평가(EV)와는 다른 시험이라 출처를 제목에 적고 바로가기를 둔다.
+// 숫자는 성적 › 모의고사 종합성적과 같은 계산(석차·상위 % = 시험 전체 응시자). 실전특강 평가(EV)와는 다른 시험이라 출처를 제목에 적고 바로가기를 둔다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { f1, fmax, fp } from "../../shared/core/mock_calc";
@@ -38,15 +38,15 @@ export function mockFromScores(app: App, sid: string, name: string): TemplateRes
   return html`<div class="mr no-print">${title}
     ${g?.err ? html`<p class="note">${g.err}</p>` : !d ? html`<div class="loading">불러오는 중…</div>`
       : !d.exams.length ? html`<p class="note">${name} 학생이 본 모의고사가 아직 없습니다. 점수는 성적 › 모의고사 › 성적 입력에서 넣습니다.</p>`
-      : html`<div style="overflow:auto"><table class="t"><thead><tr><th>시험</th><th class="num">수학 계</th><th class="num">과학 계</th><th class="num">총점</th><th class="num">환산 점수</th><th class="num">환산 석차</th><th class="num">백분위</th><th></th></tr></thead>
+      : html`<div style="overflow:auto"><table class="t"><thead><tr><th>시험</th><th class="num">수학 계</th><th class="num">과학 계</th><th class="num">총점</th><th class="num">환산 점수</th><th class="num">환산 석차</th><th class="num">상위 %</th><th></th></tr></thead>
         <tbody>${d.exams.map((e) => {
           const r = d.rows.find((x) => x.exam_id === e.id && x.student_id === sid);
           const cell = (v: number | null | undefined, mx: number) => html`<td class="num">${f1(v)}<small class="note">/${fmax(mx)}</small></td>`;
           return html`<tr><td style="white-space:nowrap"><b>${e.school_year}학년도 ${e.round}차</b> <span class="note">${e.title}</span>${e.in_mock_total ? nothing : html` <span class="chip">모의 종합 반영 안 함</span>`}</td>
             ${cell(r?.mt, e.max.mt)}${cell(r?.st, e.max.st)}${cell(r?.tot, e.max.tot)}${cell(r?.conv, e.max.conv)}
-            <td class="num">${r?.rank != null ? `${r.rank} / ${e.n}명` : "미응시"}</td><td class="num">${fp(r?.pct, "-")}</td>
+            <td class="num">${r?.rank != null ? `${r.rank} / ${e.n}명` : "점수 없음"}</td><td class="num">${fp(r?.pct, "-")}</td>
             <td><a class="btn sm" href=${href(app.ws, "scores", String(e.id), "total")} aria-label=${`${e.school_year}학년도 ${e.round}차 종합성적 열기`}>열기</a></td></tr>`;
         })}</tbody></table></div>
-        <p class="note">석차·백분위는 그 시험을 본 학생 모두(다른 센터 포함) 기준이고, 성적 › 모의고사 종합성적과 같은 숫자입니다. 백분위는 작을수록 상위입니다.</p>`}
+        <p class="note">석차·상위 %는 그 시험을 본 학생 모두(다른 센터 포함) 기준이고, 성적 › 모의고사 종합성적과 같은 숫자입니다. 상위 % = 석차 ÷ 응시자 수 — 작을수록 잘한 것입니다.</p>`}
   </div>`;
 }

@@ -16,7 +16,7 @@ export const MOCK_GRADES = ["초6", "중1", "중2", "중3"];
 export interface Exam {
   id: number; workspace_id: string; school_year: number; round: number; title: string; date: string | null;
   config: { conv?: { math?: string; sci?: string }; memo?: string; areas?: Partial<Record<Subj, string[]>> };
-  in_mock_total: boolean; class_session_id: number | null; status: string; ver: number; updated_at: string; updated_by: string;
+  in_mock_total: boolean; status: string; ver: number; updated_at: string; updated_by: string;
 }
 export interface Item { id: number; no: string; area: string; max: number }
 export interface Cutoff { id: number; name: string; math: Num; sci: Num; total: Num }
@@ -41,13 +41,21 @@ export async function examOf(tx: Tx, ws: string, id: unknown, lock = false): Pro
   if (!Number.isInteger(n)) fail("시험을 고르세요.");
   const [e] = lock
     ? await tx`select id::int as id, workspace_id, school_year, round, title, date::text as date, config, in_mock_total,
-                      class_session_id::int as class_session_id, status, ver, updated_at, updated_by
+                      status, ver, updated_at, updated_by
                from assess.assessments where id = ${n} and workspace_id = ${ws} and kind = 'mock' and status = 'active' for no key update`
     : await tx`select id::int as id, workspace_id, school_year, round, title, date::text as date, config, in_mock_total,
-                      class_session_id::int as class_session_id, status, ver, updated_at, updated_by
+                      status, ver, updated_at, updated_by
                from assess.assessments where id = ${n} and workspace_id = ${ws} and kind = 'mock' and status = 'active'`;
   if (!e) fail("없는 시험입니다.", 404, "not_found");
   return e as unknown as Exam;
+}
+
+/** 옛 실전특강 연결 칸(assessments.class_session_id, 문서 61 3절)에 값이 남아 있으면 비운다. 이 칸은 코드가 더 이상 쓰지 않으며, DB 정리로 칸을 지운 뒤에도
+ *  오류 없이 지나가도록 칸 이름을 SQL 에 직접 쓰지 않고 줄 전체(to_jsonb)에서 읽는다. 값이 있을 때(= 칸이 아직 있을 때)만 비우는 update 를 보낸다.
+ *  비우지 않고 두면 0013 트리거가 그 회차의 실전특강 평가 점수 입력을 막으므로, 설정 저장·삭제 때 부른다(in_mock_total 을 바꾸기 전에). */
+export async function clearOldLink(tx: Tx, id: number): Promise<void> {
+  const [r] = await tx`select to_jsonb(a) -> 'class_session_id' as v from assess.assessments a where a.id = ${id}`;
+  if (r && r.v != null) await tx`update assess.assessments set class_session_id = null where id = ${id}`;
 }
 
 export const areasOf = (e: Pick<Exam, "config">, s: Subj): string[] => {

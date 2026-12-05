@@ -221,8 +221,8 @@ export default [
           rank: o.conv != null ? S.rank(o.conv) : null,
         };
       }).sort((a, b) => (b.conv ?? -1) - (a.conv ?? -1));
-      // 열 = 그 회차에 점수가 있는 과목('정수'처럼 없는 회차가 있는 과목은 그 회차에서 뺀다). 점수가 하나도 없는 회차는 과목 전부.
-      const all = W.subjects.filter((s) => s.category !== "기타"), sat = all.filter((s) => S.sub[s.id].vals.length);
+      // 열 = 그 회차 합계 과목(lib/weekly_report.ts roundSubjects — '정수' 규칙은 그 함수 한 곳). 점수가 하나도 없는 회차는 과목 전부.
+      const all = W.subjects.filter((s) => s.category !== "기타"), sat = all.filter((s) => S.used.includes(s.id));
       return {
         ok: true, convMax: { m: 200 * W.cw.m / (W.cw.m + W.cw.s), s: 200 * W.cw.s / (W.cw.m + W.cw.s) }, rounds: W.rounds, round, subjects: sat.length ? sat : all, max: S.max, mx: S.mx, sx: S.sx, cnt: S.cnt, rows,
         avg: { sub: Object.fromEntries(W.subjects.map((s) => [s.id, S.sub[s.id].avg])), ms: S.ms.avg, ss: S.ss.avg, tot: S.tot.avg, cm: S.cm.avg, cs: S.cs.avg, conv: S.conv.avg },
