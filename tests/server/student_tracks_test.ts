@@ -86,7 +86,8 @@ Deno.test({ name: "구분 계산: 겹침·반에서 빠진 학생·닫은 과정
   eq((await W(T.vw, "studentList", { track: "naesin" })).json.rows, []);
   const d = (await W(T.vw, "studentGet", { id: S.다 })).json.tracks;
   eq(d.list, ["sci", "special"]);
-  eq(d.special_courses, [{ name: "2028 영재학교반", class_name: "" }]);
+  eq(d.special_courses, [{ name: "2028 영재학교반", class_name: "", status: "active", now: true, years: [year] }], "반 등록 줄(지금 수강 중·들어가는 해와 함께)");
+  eq((await W(T.vw, "studentGet", { id: S.바 })).json.tracks.special_courses.map((c: J) => [c.name, c.now]), [["2027 닫은 반", false]], "닫은 과정 등록도 근거 칸에 보임(지금은 아님)");
   // 보관한 학생은 건수에서 빠지고, '보관한 학생도 보기'일 때만 줄이 나온다
   eq((await W(T.adm, "studentArchive", { id: S.바 })).status, 200);
   eq((await W(T.vw, "studentList")).json.counts.all, 6);
@@ -156,13 +157,13 @@ Deno.test({ name: "권한: 보기·입력은 등록 못 함, 관리만. 담당 �
   let d = (await W(T.vw, "studentGet", { id: S.라 })).json;
   eq(d.tracks.list, ["sci"]);
   eq(d.history[0].action, "구분 변경");
-  eq(d.history[0].detail.changes["영재학교·과학고"], ["(없음)", "2028학년도 관리 중"]);
+  eq(d.history[0].detail.changes["영재학교·과학고"], ["(없음)", "입시 2028학년도 관리 중"]);
   const reg = d.tracks.sci_regs[0];
   eq((await W(T.adm, "studentTrackSave", { ...body, status: "done", ver: reg.ver + 5 })).status, 409, "옛 ver");
   eq((await W(T.adm, "studentTrackSave", { ...body, status: "done", ver: reg.ver })).status, 200);
   d = (await W(T.vw, "studentGet", { id: S.라 })).json;
   eq(d.tracks.list, []);
-  eq(d.history[0].detail.changes["영재학교·과학고"], ["2028학년도 관리 중", "2028학년도 끝냄"]);
+  eq(d.history[0].detail.changes["영재학교·과학고"], ["입시 2028학년도 관리 중", "입시 2028학년도 끝냄"]);
   eq((await W(T.adm, "studentTrackSave", { ...body, status: "active", ver: reg.ver + 1 })).status, 200, "다시 관리");
   eq((await W(T.vw, "studentList", { track: "sci" })).json.rows.length, 3);
   // 연세국제 목록은 지금처럼(구분 없음)
@@ -200,11 +201,24 @@ Deno.test({ name: "센터 종류: 과거 자료용 센터는 평소 목록·명�
   eq((await W(T.owner, "studentSave", { ...k, memo: "센터는 그대로" })).status, 200, "센터를 바꾸지 않는 저장은 됨");
 }});
 
-Deno.test({ name: "학년도(설계 60번): 입시 관리 등록 S → S−2·S−1, 반 등록 → 과정 날짜가 걸친 해(없으면 만든 해), 내신 → 그 학년도(삭제 줄 빼고), 모의 → 시행일 해 또는 S−2·S−1(구분 없음), 자료 없으면 학년도 없음", ...opts, fn: async () => {
-  const y0 = String(year);
+Deno.test({ name: "연도(설계 60번): 입시 관리 등록 S → S−2·S−1, 반 등록 → 수업 기록이 있는 해·지금 수강 중이면 올해·둘 다 없으면 등록 줄을 바꾼 해(과정 기간 전체가 아님, 검수 M-1), 내신 → 그 해(삭제 줄 빼고), 모의 → 시행일 해 또는 S−2·S−1(구분 없음), 자료 없으면 연도 없음", ...opts, fn: async () => {
+  const y0 = year;
+  /** [해, 구분] 목록 → { 해: 구분들 }(구분 순서는 영재학교·과학고·실전특강·내신, '' 는 구분 없이 해만) */
+  const ym = (...ps: [number, string][]) => {
+    const m: Record<string, string[]> = {};
+    for (const [y, k] of ps) { m[y] ??= []; if (k && !m[y].includes(k)) m[y].push(k); }
+    for (const y in m) m[y].sort((p, q) => ["sci", "special", "naesin"].indexOf(p) - ["sci", "special", "naesin"].indexOf(q));
+    return m;
+  };
   const courses = (await W(T.owner, "classMeta")).json.courses as J[];
   const open = courses.find((c) => c.name === "2028 영재학교반")!.id;
-  await sql`insert into class.terms (course_id, name, starts_on, ends_on) values (${open}, '학년도 시험 학기', '2030-03-01', '2031-02-28')`;
+  // 과정을 여러 해에 걸쳐 쓰는 경우: 학기 2030-03 ~ 2031-02. 빠진 학생 마는 2030-04 회차에만 수업 기록이 있다
+  const [tm] = await sql`insert into class.terms (course_id, name, starts_on, ends_on) values (${open}, '연도 시험 학기', '2030-03-01', '2031-02-28') returning id`;
+  const [kl] = await sql`insert into class.classes (course_id, name) values (${open}, '연도시험반') returning id`;
+  const [ss] = await sql`insert into class.sessions (term_id, on_date) values (${tm.id}, '2030-04-05') returning id`;
+  await sql`insert into class.sessions (term_id, on_date) values (${tm.id}, '2031-01-10')`;
+  await sql`insert into class.session_cells (session_id, class_id) values (${ss.id}, ${kl.id})`;
+  await sql`insert into class.records (session_id, class_id, student_id, att) values (${ss.id}, ${kl.id}, ${S.마}, '출석')`;
   const [ms] = await sql`select id from org.schools where name = '송도중'`;
   const sd = C["weiz:송도"];
   const [mk] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round) values ('weiz', 'mock', 2033, 1) returning id`;
@@ -215,21 +229,29 @@ Deno.test({ name: "학년도(설계 60번): 입시 관리 등록 S → S−2·S�
   await sql`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, deleted_at) values (${nx.id}, ${S.마}, ${sd}, ${ms.id}, '중1', now())`;
   const rows = (await W(T.vw, "studentList")).json.rows as J[];
   const by = Object.fromEntries(rows.map((x) => [x.name, x.years]));
-  eq(by.가, { 2026: ["sci"], 2027: ["sci"] }, "2028학년도 입시 관리 → 2026·2027");
-  eq(by.나, { 2030: ["special"], 2031: ["special"] }, "과정 학기 날짜가 걸친 해");
-  eq(by.다, { 2026: ["sci"], 2027: ["sci"], 2030: ["special"], 2031: ["special"] }, "한 학생이 여러 학년도·여러 구분");
-  eq(by.라, { 2026: ["sci"], 2027: ["sci"], 2029: [], 2031: [], 2032: ["naesin"] }, "모의(시행일 없음 2033 → 2031·2032, 시행일 2029-05-01 → 2029)는 구분 없이 학년도만, 내신 2032");
-  eq(by.마, { 2030: ["special"], 2031: ["special"] }, "반에서 빠진 학생도 그 해 학생, 삭제 표시한 내신 줄은 안 셈");
-  eq(by.바, { [y0]: ["special"] }, "날짜 없는 닫은 과정 → 과정을 만든 해");
-  eq(by.사, { 2025: ["sci"], 2026: ["sci"] }, "끝낸 2027학년도 입시 관리 → 2025·2026");
-  eq(by.옮김, {}, "자료 없음 = 학년도 없음");
-  const d = (await W(T.vw, "studentGet", { id: S.라 })).json.tracks;
-  eq(d.years, by.라, "상세 카드도 같은 값");
-  eq(d.list, ["sci"], "지금 구분(모의고사 응시자 고르기 등)은 전과 같음");
+  eq(by.가, ym([2026, "sci"], [2027, "sci"]), "입시 2028학년도 관리 → 2026·2027년");
+  eq(by.나, ym([y0, "special"]), "지금 수강 중(기록 없음) → 올해만. 과정 학기(2030~2031)는 쓰지 않음");
+  eq(by.다, ym([2026, "sci"], [2027, "sci"], [y0, "special"]), "한 학생이 여러 해·여러 구분");
+  eq(by.라, ym([2026, "sci"], [2027, "sci"], [2029, ""], [2031, ""], [2032, ""], [2032, "naesin"]), "모의(시행일 없음 2033 → 2031·2032, 시행일 2029-05-01 → 2029)는 구분 없이 해만, 내신 2032");
+  eq(by.마, ym([2030, "special"]), "반에서 빠진 학생은 수업 기록이 있는 해(2030)만 — 같은 학기의 2031년·올해에는 안 들어감, 삭제 표시한 내신 줄은 안 셈");
+  eq(by.바, ym([y0, "special"]), "기록 없는 닫은 과정 → 등록 줄을 마지막으로 바꾼 해");
+  eq(by.사, ym([2025, "sci"], [2026, "sci"]), "끝낸 입시 2027학년도 관리 → 2025·2026년");
+  eq(by.옮김, {}, "자료 없음 = 연도 없음");
+  const g = (await W(T.vw, "studentGet", { id: S.라 })).json;
+  eq([g.years, g.tracks.years], [by.라, by.라], "상세도 같은 값");
+  eq(g.tracks.list, ["sci"], "지금 구분(모의고사 응시자 고르기 등)은 전과 같음");
+  const gm = (await W(T.vw, "studentGet", { id: S.마 })).json.tracks.special_courses;
+  eq(gm, [{ name: "2028 영재학교반", class_name: "", status: "left", now: false, years: [2030] }], "상세 실전특강 칸: 반 등록 줄마다 지금 여부·해(목록과 같은 조건)");
+  // 연세국제: 해만, 구분은 붙지 않음(검수 L-5). 반 등록이 있어도 '실전특강'이 아님
+  const [yc] = await sql`insert into class.courses (workspace_id, name) values ('yonsei', '연도 시험 과정') returning id`;
+  await sql`insert into class.enrollments (course_id, student_id) values (${yc.id}, ${S.Y})`;
   const y = (await call({ action: "studentList", token: T.yadm, ws: "yonsei" })).json;
-  eq([y.counts, y.rows[0].years], [null, {}], "연세국제도 학년도 칸(자료 없으면 빈 객체)");
+  eq([y.counts, y.rows[0].years], [null, ym([y0, ""])], "연세국제도 연도 칸, 구분 없이");
+  eq((await call({ action: "studentGet", token: T.yadm, ws: "yonsei", id: S.Y })).json.years, ym([y0, ""]), "연세국제 상세에도 연도");
+  await sql`delete from class.courses where id = ${yc.id}`;
   await sql`delete from assess.assessments where id in (${mk.id}, ${md.id}, ${nx.id})`;
   await sql`delete from class.terms where course_id = ${open}`;
+  await sql`delete from class.classes where id = ${kl.id}`;
 }});
 
 Deno.test({ name: "새 표: RLS 켜짐, 공개 키(anon·authenticated) 권한 0, migration 0012 다시 실행해도 자료 그대로", ...opts, fn: async () => {

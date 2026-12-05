@@ -1,7 +1,7 @@
-// 학생: 왼쪽 = 구분(와이즈만)·범위(센터)·검색·명단, 오른쪽 = 한 학생(기본 정보·구분·성적·수업·입시·변경 기록)
-// 와이즈만은 처음 열면 고른 구분의 지금 학생만 보인다(57번 5절). 검색은 구분과 상관없이 명부 전체에서 찾는다.
+// 학생: 왼쪽 = 연도·구분(와이즈만)·범위(센터)·검색·명단, 오른쪽 = 한 학생(기본 정보·구분·성적·수업·입시·변경 기록)
+// 연도(두 작업공간 같음, 설계 60번): 처음에는 올해 학생. 지난 해·연도 없음·전체는 고를 때만. 검색은 연도·구분과 상관없이 명부 전체에서 찾는다.
+// 구분은 명단·표·건수·학생 상세 머리·구분 카드 머리 모두 '고른 연도의 구분' 한 가지로 보인다(검수 M-3).
 // 센터가 하나뿐인 작업공간(연세국제)은 센터 고르기를 보이지 않는다(57번 4절).
-// 학년도(두 작업공간 같음, 설계 60번): 처음에는 이번 학년도 학생. 구분 건수는 고른 학년도 안에서 센다. 지난 학년도·학년도 없음·전체는 고를 때만.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
@@ -11,11 +11,11 @@ import { type Col, table, type TableState } from "../../shared/ui/table";
 import type { App, View } from "../../shell/app";
 import { can, centersOf, myCenters } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { countPicks, countYears, firstPick, firstYear, inPick, inYear, lastYear, type Pick, pickLabel, pickSelect, savedPick, savePick, trackCard, trackChips, type TrackDetail, tracksIn, type TrackRow, yearLabel, type YearPick, yearSelect } from "./tracks";
+import { countPicks, countYears, firstPick, firstYear, inPick, inYear, lastYear, type Pick, pickLabel, pickSelect, savedPick, savePick, thisYear, type Track, trackCard, trackChips, type TrackDetail, tracksIn, type TrackRow, yearLabel, type YearPick, yearsCard, yearSelect, yearTrackChips } from "./tracks";
 
 interface Row extends TrackRow { id: string; name: string; name_no: number; center_id: number | null; school_name: string; entry_year: number | null; status: string; updated_at: string }
 interface Student extends Row { student_phone: string; parent_phone: string; memo: string; ver: number; created_at: string; created_by: string; updated_by: string }
-interface Detail { student: Student; aliases: { source: string; source_key: string }[]; history: { at: string; email: string; action: string; detail: Record<string, unknown> }[]; tracks: TrackDetail | null }
+interface Detail { student: Student; aliases: { source: string; source_key: string }[]; history: { at: string; email: string; action: string; detail: Record<string, unknown> }[]; years?: Record<string, Track[]>; tracks: TrackDetail | null }
 
 const S = {
   ws: "", rows: [] as Row[], loaded: false, loading: false, err: "",
@@ -50,10 +50,10 @@ async function loadDetail(app: App, id: string): Promise<void> {
 
 const label = (r: Row) => r.name + (r.name_no ? ` (${r.name_no})` : "");
 const byCenter = (r: Row) => !S.center || String(r.center_id ?? "") === S.center;
-/** 고른 학년도의 학생만, 구분은 그 학년도의 구분으로 바꿔서(구분 건수·명단·표가 모두 같은 값을 씀) */
+/** 고른 연도의 학생만, 구분은 그 연도의 구분으로 바꿔서(구분 건수·명단·표가 모두 같은 값을 씀) */
 const inYearRows = (rows: Row[]): Row[] => rows.filter((r) => inYear(r, S.year)).map((r) => ({ ...r, tracks: tracksIn(r, S.year) }));
 
-/** 검색어가 있으면 학년도·구분과 상관없이 전체에서, 없으면 고른 학년도 안의 고른 구분만 */
+/** 검색어가 있으면 연도·구분과 상관없이 전체에서, 없으면 고른 연도 안의 고른 구분만 */
 function filtered(): Row[] {
   const q = S.q.trim();
   if (q) return S.rows.filter((r) => byCenter(r) && (r.name.includes(q) || r.school_name.includes(q))).map((r) => ({ ...r, tracks: tracksIn(r, S.year) }));
@@ -74,12 +74,12 @@ export function studentsView(app: App): View {
   const list = filtered();
   const searching = !!S.q.trim();
   const pick = S.pick || "all";
-  const grp = searching ? `검색 결과 ${list.length}명 (학년도·구분과 상관없이)` : !S.tracked ? `${yearLabel(S.year)} 학생 ${list.length}명` : `${yearLabel(S.year)} · ${pickLabel(pick)} ${list.length}명`;
+  const grp = searching ? `검색 결과 ${list.length}명 (연도·구분과 상관없이)` : !S.tracked ? `${yearLabel(S.year)} 학생 ${list.length}명` : `${yearLabel(S.year)} · ${pickLabel(pick)} ${list.length}명`;
   const side = html`
     <div class="s1">
-      ${yearSelect(S.year, countYears(S.rows.filter(byCenter)), (y) => { S.year = y; S.yearNote = ""; app.redraw(); })}
+      ${yearSelect(S.year, countYears(S.rows.filter(byCenter), S.archived), (y) => { S.year = y; S.yearNote = ""; app.redraw(); })}
       ${S.yearNote ? html`<div class="note" role="status" style="margin:4px 0 6px;color:var(--ink2)">${S.yearNote}</div>` : nothing}
-      ${S.tracked ? pickSelect(pick, countPicks(inYearRows(S.rows.filter(byCenter))), (p) => { S.pick = p; savePick(app.me.user.email, app.ws, p); app.redraw(); }) : nothing}
+      ${S.tracked ? pickSelect(pick, countPicks(inYearRows(S.rows.filter(byCenter)), S.archived), (p) => { S.pick = p; savePick(app.me.user.email, app.ws, p); app.redraw(); }) : nothing}
       ${oneCenter ? nothing : html`<div class="lab">센터</div>
       <select class="sel" aria-label="센터" .value=${S.center} @change=${(e: Event) => { S.center = (e.target as HTMLSelectElement).value; app.redraw(); }}>
         <option value="">${cens.length === centersOf(app).length ? "전체 센터" : "내 담당 센터 전체"}</option>
@@ -90,9 +90,9 @@ export function studentsView(app: App): View {
     <div class="s2" aria-label="학생 명단">
       <div class="grp">${grp}</div>
       ${list.slice(0, 400).map((r) => html`<a class="item ${r.id === sel ? "on" : ""}" href=${href(app.ws, "students", r.id)}>
-        ${label(r)}${S.tracked && !searching ? trackChips(r, true, false) : nothing}${searching ? html`<span class="chip" title="가장 최근 학년도">${lastYear(r) || "학년도 없음"}</span>` : nothing}${r.status === "archived" ? html`<span class="chip">보관</span>` : nothing}<small>${r.school_name || cn(r.center_id)}</small></a>`)}
+        ${label(r)}${S.tracked && !searching ? trackChips(r, true, false) : nothing}${searching ? html`<span class="chip" title="그 학생의 가장 최근 연도">${lastYear(r) ? `${lastYear(r)}년` : "연도 없음"}</span>` : nothing}${r.status === "archived" ? html`<span class="chip">보관</span>` : nothing}<small>${r.school_name || cn(r.center_id)}</small></a>`)}
       ${list.length > 400 ? html`<div class="note" style="padding:8px">앞의 400명만 보입니다. 검색으로 좁혀 주세요.</div>` : nothing}
-      ${!searching && S.loaded && !list.length ? html`<div class="note" style="padding:8px">${S.tracked && pick === "naesin" ? "이 학년도에 내신 성적이 있는 학생이 없습니다. 다른 학년도를 고르거나 검색하세요." : "이 학년도에는 학생이 없습니다. 다른 학년도·'전체'를 고르거나 검색하세요."}</div>` : nothing}
+      ${!searching && S.loaded && !list.length ? html`<div class="note" style="padding:8px">${S.tracked && pick === "naesin" ? "이 연도에 내신 성적이 있는 학생이 없습니다. 다른 연도를 고르거나 검색하세요." : "이 연도에는 학생이 없습니다. 다른 연도·'전체'를 고르거나 검색하세요."}</div>` : nothing}
     </div>
     <div class="s3">
       ${can(app, "students", "editor") ? html`<a class="btn pri wide" href=${href(app.ws, "students", "new")}>+ 학생 등록</a>` : nothing}
@@ -137,13 +137,14 @@ function detailMain(app: App, cn: (id: number | null) => string): TemplateResult
     { key: "admission", label: "입시", off: true },
     { key: "history", label: "변경 기록", href: base("history") },
   ];
+  const yr = S.year || thisYear(), years = d.years ?? {};
   const tracks = d.tracks
-    ? trackCard(d.tracks, {
+    ? trackCard(d.tracks, years, yr, {
       studentId: s.id, admin: can(app, "students", "admin"), busy: S.trackBusy,
       setBusy: (b) => { S.trackBusy = b; app.redraw(); },
       done: (t) => { d.tracks = t; void loadList(app); void loadDetail(app, s.id); },
     })
-    : nothing;
+    : yearsCard(years);
   const body = tab === "history"
     ? html`<div class="card"><div class="cb">${d.history.length ? html`<ul class="tl">${d.history.map((h) => html`<li><div class="d">${ymdhm(h.at)}</div>
         <div class="t"><b>${h.action}</b> · ${h.email}${h.detail.changes ? html`<div class="note">${Object.entries(h.detail.changes as Record<string, [unknown, unknown]>).map(([k, [a, b]]) => html`${k}: ${String(a ?? "") || "(없음)"} → ${String(b ?? "") || "(없음)"}<br>`)}</div>` : nothing}</div></li>`)}</ul>` : html`<div class="empty">기록이 없습니다.</div>`}</div></div>`
@@ -151,7 +152,7 @@ function detailMain(app: App, cn: (id: number | null) => string): TemplateResult
   return html`${head({
     crumb: `학생 › ${cn(s.center_id)}`,
     title: html`${label(s)}`,
-    chips: html`${d.tracks ? trackChips({ tracks: d.tracks.list, status: s.status }, false, true) : nothing}${s.school_name ? html`<span class="chip">${s.school_name}</span>` : nothing}${s.status === "archived" ? html`<span class="chip warn">보관됨</span>` : nothing}`,
+    chips: html`${d.tracks ? yearTrackChips(years, yr) : nothing}${s.school_name ? html`<span class="chip">${s.school_name}</span>` : nothing}${s.status === "archived" ? html`<span class="chip warn">보관됨</span>` : nothing}`,
     actions: can(app, "students", "admin") ? html`<button class="btn sm" @click=${() => archive(app, s, s.status !== "archived")}>${s.status === "archived" ? "보관 해제" : "보관"}</button>` : undefined,
     tabs, tab,
   })}<div class="content">${body}</div>`;
@@ -195,16 +196,16 @@ async function save(app: App, s: Student | null): Promise<void> {
   try {
     const r = await api<{ id: string }>("studentSave", { ...S.form, id: s?.id, ver: s?.ver });
     await loadList(app);
-    // 새로 등록한 학생은 지금 구분이 없어(수강 등록·입시 관리 등록 전) 고른 구분 명단에 안 보인다.
-    // 헷갈리지 않게 이번만 '구분 없음' 명단으로 넘기고 알린다(고른 구분 기억은 바꾸지 않음).
+    // 새로 등록한 학생은 자료가 없어 고른 연도·구분 명단에 안 보인다.
+    // 헷갈리지 않게 이번만 '연도 없음'(또는 '전체' 연도에서는 '구분 없음') 명단으로 넘기고 알린다(고른 구분 기억은 바꾸지 않음).
     const row = S.rows.find((x) => x.id === r.id);
     if (!s && row && !S.q.trim() && !inYear(row, S.year)) {
       S.year = "none"; S.yearNote = "";
       if (S.tracked) S.pick = "none";
-      toast("등록했습니다. 새 학생은 수업·성적 자료가 생기기 전까지 '학년도 없음' 명단에 있어 명단을 '학년도 없음'으로 바꿨습니다.", "ok");
+      toast("등록했습니다. 새 학생은 수업·성적·입시 관리 자료가 생기기 전까지 '연도 없음' 명단에 있어 명단을 '연도 없음'으로 바꿨습니다.", "ok");
     } else if (!s && S.tracked && S.pick && row && !S.q.trim() && !inPick({ ...row, tracks: tracksIn(row, S.year) }, S.pick)) {
       S.pick = "none";
-      toast("등록했습니다. 새 학생은 수강 등록 전까지 '구분 없음' 명단에 있어 명단을 '구분 없음'으로 바꿨습니다.", "ok");
+      toast("등록했습니다. 새 학생은 반 등록·입시 관리·내신 자료가 생기기 전까지 구분이 없어 명단을 '구분 없음'으로 바꿨습니다.", "ok");
     } else toast("저장했습니다.", "ok");
     S.detailId = "";
     go(app.ws, "students", r.id);
