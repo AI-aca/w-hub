@@ -459,5 +459,6 @@ table.g.st .stc{min-height:24px}
 .filepick input[type=file]{display:none}
 /* 좁은 화면(1100px 아래): 왼쪽은 저절로 접힌다(shell/layout.ts). 펼쳐도 본문 위에 겹쳐 보여 본문이 좁아지지 않는다 */
 @media (max-width:1099px){
+  .side{transition:none} /* 저절로 접힐 때 넓이가 움직이는 동안 본문 배치가 흔들리지 않게 바로 접는다 */
   .side.over{position:absolute;top:0;bottom:0;left:0;z-index:20;box-shadow:4px 0 16px color-mix(in srgb,var(--ink) 14%,transparent)}
 }
