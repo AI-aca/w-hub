@@ -6,7 +6,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { type AreaAccess, inCenters } from "../../lib/perm.ts";
 import { usableCenter } from "../../lib/centers.ts";
 import { sameVer } from "../../lib/scope.ts";
-import { countTracks, isTrack, TRACK_KO, trackDetailOf, trackList, tracksOf, usesTracks } from "../../lib/student_tracks.ts";
+import { countTracks, isTrack, TRACK_KO, trackDetailOf, trackList, tracksOf, usesTracks, yearsOf } from "../../lib/student_tracks.ts";
 import { fail, str } from "../../lib/util.ts";
 import { phoneIn, schoolName } from "../../lib/contact.ts";
 
@@ -75,12 +75,16 @@ export default [
         where workspace_id = ${ws} and (${all} or status = 'active')
           and (${cids === null} or center_id = any(${cids ?? []}))
         order by name, name_no limit 5000`;
-      if (!usesTracks(ws)) return { ok: true, rows, counts: null };
+      // 연도(두 작업공간 같음): 학생마다 { 연도: 그 해 구분 } — 화면이 '연도' 고르기로 거르고, 명단·표·건수·상세 구분을 모두 이 값으로 보인다(설계 60번).
+      // 아래 tracks·counts·track 은 '지금 구분'(모의고사 응시자 고르기와 같은 기준, API 호환용) — 학생 화면은 구분이 있는 작업공간인지(counts 가 null 아님)만 쓴다.
+      // 자료가 없으면 빈 객체 = 연도 없음
+      const ym = await yearsOf(tx, ws, rows.map((r) => String(r.id)));
+      if (!usesTracks(ws)) return { ok: true, rows: rows.map((r) => ({ ...r, years: ym.get(String(r.id)) ?? {} })), counts: null };
       // 구분: 학생마다 지금 구분 목록(tracks)과 끝낸 영재학교·과학고 학년도(past_years). 건수는 보관하지 않은 학생만 센다.
       const map = await tracksOf(tx, ws, rows.map((r) => String(r.id)));
       const all2 = rows.map((r) => {
         const t = map.get(String(r.id));
-        return { ...r, tracks: trackList(t), past_years: t?.done_years ?? [] };
+        return { ...r, tracks: trackList(t), past_years: t?.done_years ?? [], years: ym.get(String(r.id)) ?? {} };
       });
       const counts = countTracks(rows.filter((r) => r.status === "active").map((r) => String(r.id)), map);
       // track 을 주면 그 구분만(none = 지금 구분 없음). 안 주면 전부(화면이 고른 구분으로 거른다)
@@ -97,7 +101,9 @@ export default [
       const aliases = await tx`select source, source_key from people.student_aliases where student_id = ${s.id} order by source`;
       const history = await tx`select at, email, action, detail from core.audit_log
                                where workspace_id = ${ws} and area = 'students' and detail->>'id' = ${s.id} order by at desc limit 50`;
-      return { ok: true, student: s, aliases, history, tracks: await trackDetailOf(tx, ws, String(s.id)) };
+      // years = 연도별 구분(두 작업공간 같음, 연세국제는 구분 없이 해만 — 검수 L-5). 학생 화면은 목록과 같은 이 값으로 상세를 보인다(M-3)
+      const years = (await yearsOf(tx, ws, [String(s.id)])).get(String(s.id)) ?? {};
+      return { ok: true, student: s, aliases, history, years, tracks: await trackDetailOf(tx, ws, String(s.id)) };
     },
   }),
 
@@ -108,21 +114,22 @@ export default [
       if (!usesTracks(ws)) fail("이 작업공간에는 학생 구분이 없습니다.");
       const s = await loadOne(tx, ws, str(body.student_id, 40), access!);
       const year = Number(body.school_year);
-      if (!Number.isInteger(year) || year < 2000 || year > 2100) fail("학년도를 확인하세요(예: 2028).");
+      if (!Number.isInteger(year) || year < 2000 || year > 2100) fail("입시 학년도를 확인하세요(예: 2028).");
       const status = body.status === "done" ? "done" : "active";
-      const lab = (st?: string) => (st ? `${year}학년도 ${st === "active" ? "관리 중" : "끝냄"}` : "(없음)");
+      // 학생 화면에서 '학년도'는 입시 학년도에만 쓴다(검수 M-2) — 변경 기록에도 '입시 N학년도'로 남긴다
+      const lab = (st?: string) => (st ? `입시 ${year}학년도 ${st === "active" ? "관리 중" : "끝냄"}` : "(없음)");
       const [cur] = await tx`select id, status, ver from people.student_tracks where student_id = ${s.id} and track = 'sci' and school_year = ${year}`;
       if (cur) {
         sameVer(cur.ver, body.ver);
         if (cur.status === status) return { ok: true, tracks: await trackDetailOf(tx, ws, String(s.id)) };
         await tx`update people.student_tracks set status = ${status}, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${cur.id}`;
       } else {
-        if (status === "done") fail("등록되지 않은 학년도입니다.");
+        if (status === "done") fail("등록되지 않은 입시 학년도입니다.");
         try {
           await tx`insert into people.student_tracks (student_id, track, school_year, created_by, updated_by)
                    values (${s.id}, 'sci', ${year}, ${me.email}, ${me.email})`;
         } catch (e) {
-          if ((e as { code?: string }).code === "23505") fail("이미 등록된 학년도입니다. 새로 불러온 뒤 다시 하세요.", 409, "conflict");
+          if ((e as { code?: string }).code === "23505") fail("이미 등록된 입시 학년도입니다. 새로 불러온 뒤 다시 하세요.", 409, "conflict");
           throw e;
         }
       }
