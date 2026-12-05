@@ -118,6 +118,30 @@ async function putRecord(tx: Tx, c: { session_id: number; class_id: number; cour
   return { ver: r.ver as number, value: v };
 }
 
+/** 칸 값 비교용: 빈 출결 = 출석, 빈 교재 = 지참(false), 숫자는 숫자로 */
+function norm(f: Field, x: unknown): string | number | boolean | null {
+  if (x === "") x = null;
+  if (f === "att") return x == null ? "출석" : String(x);
+  if (f === "book") return x === true || x === 1 || x === "1" || x === "true";
+  if (x == null) return null;
+  if (f === "hw") return String(x);
+  const n = Number(x);
+  return Number.isFinite(n) ? n : String(x);
+}
+
+/** 성적을 쓰기 전에 회차 줄을 잠근다(같이 쓰기 D1). 회차 삭제·회차 고치기는 같은 줄을 for update 로 잠그므로
+ *  ① 저장이 먼저면 삭제는 저장이 끝난 뒤 성적을 보고 거절하고 ② 삭제가 먼저면 저장은 '없는 회차 칸'으로 거절된다.
+ *  잠근 뒤 칸이 아직 있는지 다시 본다(그사이 회차 고치기로 반 칸이 빠졌을 수 있음). */
+async function lockCell(tx: Tx, c: { session_id: number; class_id: number }) {
+  const [ok] = await tx`select 1 from class.sessions s join class.session_cells sc on sc.session_id = s.id and sc.class_id = ${c.class_id}
+                        where s.id = ${c.session_id} for share of s`;
+  if (!ok) fail("없는 회차 칸입니다. 그사이 회차가 지워졌거나 반 칸이 빠졌습니다. 새로 불러오세요.", 404, "not_found");
+}
+/** 같은 학생·같은 회차 칸의 저장을 차례로(칸 저장·붙여넣기 공용). 여러 명이면 번호 순서로 잠가 서로 기다리다 멈추지 않게 한다. */
+async function lockStudents(tx: Tx, c: { session_id: number; class_id: number }, sids: string[]) {
+  for (const sid of [...new Set(sids)].sort()) await tx`select pg_advisory_xact_lock(hashtext(${`weekly-rec|${c.session_id}|${c.class_id}|${sid}`}))`;
+}
+
 async function mockInfo(tx: Tx, c: { session_id: number; class_id: number; course_id: number }) {
   const [m] = await tx`select s.mock, sc.subject_id::int as subject_id from class.sessions s join class.session_cells sc on sc.session_id = s.id
                        where s.id = ${c.session_id} and sc.class_id = ${c.class_id}`;
@@ -130,7 +154,9 @@ export default [
     run: async ({ tx, ws, body }) => await sheet(tx, await cellOf(tx, ws, body.session_id, body.class_id)),
   }),
 
-  /** 칸 하나 저장. 없던 줄이면 만든다. */
+  /** 칸 하나 저장. 없던 줄이면 만든다.
+   *  from = 화면이 보던 고치기 전 값(모의고사 mockCell 과 같은 방식). 지금 값과 다르면 그사이 다른 분이 고친 것이라 거절(409).
+   *  이미 보내려는 값이면 그대로 통과(다시 보내기). from 을 아예 보내지 않는 옛 화면은 확인 없이 저장(배포 순서: 서버 → 화면). */
   defineAction({
     name: "recordSave", who: { area: "scores_weekly", need: "editor" },
     run: async ({ tx, ws, body, me }) => {
@@ -139,6 +165,18 @@ export default [
       if (!FIELDS.includes(f)) fail("알 수 없는 항목입니다.");
       const sid = str(body.student_id, 40);
       if (!(await tx`select 1 from class.enrollments where course_id = ${c.course_id} and student_id = ${sid}`).length) fail("이 과정의 수강생이 아닙니다.");
+      await lockCell(tx, c);
+      await lockStudents(tx, c, [sid]);
+      if ("from" in body) {
+        const v = clean(f, body.value);
+        const [cur] = await tx`select ${tx(f)} as v, ver from class.records where session_id = ${c.session_id} and class_id = ${c.class_id} and student_id = ${sid}`;
+        const now = cur?.v == null ? null : f === "test" || f === "mock" ? Number(cur.v) : cur.v; // numeric 은 글자로 오므로 숫자로
+        if (norm(f, now) === norm(f, v)) return { ok: true, ver: (cur?.ver as number) ?? 0, value: now };
+        if (norm(f, now) !== norm(f, body.from)) {
+          const shown = f === "book" ? (now ? "미지참" : "지참") : f === "att" ? norm(f, now) : now ?? "빈칸";
+          fail(`이 칸을 그사이 다른 분이 ${shown}(으)로 바꿨습니다. 새 값을 확인한 뒤 다시 넣어 주세요.`, 409, "cell_conflict");
+        }
+      }
       const r = await putRecord(tx, c, sid, f, body.value, me.email, await mockInfo(tx, c));
       return { ok: true, ver: r.ver, value: r.value };
     },
@@ -153,7 +191,10 @@ export default [
       if (!FIELDS.includes(f) || f === "book") fail("붙여넣을 수 없는 항목입니다.");
       const rows = (Array.isArray(body.rows) ? body.rows : []).slice(0, 200) as { student_id?: unknown; value?: unknown }[];
       if (!rows.length) fail("넣을 값이 없습니다.");
+      await lockCell(tx, c);
       const ok = new Set((await tx`select e.student_id from class.enrollments e where e.course_id = ${c.course_id} and e.class_id = ${c.class_id} and e.status = 'active'`).map((x) => String(x.student_id)));
+      if (rows.some((r) => !ok.has(str(r.student_id, 40)))) fail("이 반 수강생이 아닌 학생이 있습니다. 아무것도 넣지 않았습니다.");
+      await lockStudents(tx, c, rows.map((r) => str(r.student_id, 40)));
       const mi = await mockInfo(tx, c);
       for (const r of rows) {
         const sid = str(r.student_id, 40);

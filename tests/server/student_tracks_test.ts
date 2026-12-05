@@ -215,4 +215,71 @@ Deno.test({ name: "새 표: RLS 켜짐, 공개 키(anon·authenticated) 권한 0
   eq((await sql`select count(*)::int as n from people.student_tracks`)[0].n, 4);
 }});
 
+Deno.test({ name: "학생 저장: 연락처 자동 형식(원본 formatPhone, 바뀐 칸만)·강사 연락처도", ...opts, fn: async () => {
+  const sd = C["weiz:송도"];
+  let r = await W(T.owner, "studentSave", { name: "연락가상", center_id: sd, student_phone: "01012345678", parent_phone: "02 1234 5678" });
+  eq(r.status, 200, JSON.stringify(r.json));
+  let g = (await W(T.owner, "studentGet", { id: r.json.id })).json.student;
+  eq([g.student_phone, g.parent_phone], ["010-1234-5678", "021-234-5678"], "11자리 3-4-4, 10자리 3-3-4");
+  r = await W(T.owner, "studentSave", { ...g, student_phone: "010.999.888", parent_phone: "엄마 010-1111-2222" });
+  g = (await W(T.owner, "studentGet", { id: r.json.id })).json.student;
+  eq([g.student_phone, g.parent_phone], ["010999888", "010-1111-2222"], "그 밖의 길이는 숫자만(원본과 같음), 글자는 빠짐");
+  // 이미 저장된 옛 모양(정리 전) 연락처는 다른 칸만 고치는 저장으로 바뀌지 않는다(원본도 연락처 칸을 고칠 때만 정리)
+  await sql`update people.students set student_phone = '010 1234 5678', ver = ver + 1 where id = ${g.id}`;
+  g = (await W(T.owner, "studentGet", { id: g.id })).json.student;
+  r = await W(T.owner, "studentSave", { ...g, memo: "메모만" });
+  eq((await W(T.owner, "studentGet", { id: g.id })).json.student.student_phone, "010 1234 5678");
+  eq((await call({ action: "staffSave", token: T.owner, ws: "weiz", name: "연락강사", phone: "010-55556666" })).status, 200);
+  const st = (await call({ action: "orgList", token: T.owner, ws: "weiz" })).json.staff.find((x: J) => x.name === "연락강사");
+  eq(st.phone, "010-5555-6666");
+  eq((await call({ action: "staffSave", token: T.owner, ws: "weiz", ...st, phone: "01077778888" })).status, 200);
+  eq((await call({ action: "orgList", token: T.owner, ws: "weiz" })).json.staff.find((x: J) => x.name === "연락강사").phone, "010-7777-8888");
+}});
+
+Deno.test({ name: "학생 저장: 학교 이름 정리(원본 sch)·이미 저장된 정리 전 글자와도 같은 학생으로", ...opts, fn: async () => {
+  const sd = C["weiz:송도"];
+  let r = await W(T.owner, "studentSave", { name: "학교가상", center_id: sd, school_name: "  가상   중학교 " });
+  eq(r.status, 200, JSON.stringify(r.json));
+  const id1 = r.json.id;
+  eq((await W(T.owner, "studentGet", { id: id1 })).json.student.school_name, "가상 중", "앞뒤·겹친 빈칸, '중학교' → '중'");
+  eq((await W(T.owner, "studentSave", { name: "학교가상", center_id: sd, school_name: "가상 중" })).status, 400, "정리하면 같은 학교 → 같은 학생");
+  eq((await W(T.owner, "studentSave", { name: "학교가상", center_id: sd, school_name: "가상 중학교" })).status, 400);
+  eq((await W(T.owner, "studentSave", { name: "학교가상", center_id: sd, school_name: "가상 고등학교" })).status, 200, "고등학교는 원본도 줄이지 않음 → 다른 학생");
+  // 정리 전 글자로 이미 저장된 학생(옮겨 온 자료 등)
+  await sql`update people.students set school_name = '가상  중학교' where id = ${id1}`;
+  eq((await W(T.owner, "studentSave", { name: "학교가상", center_id: sd, school_name: "가상 중" })).status, 400, "저장된 '가상  중학교'와 같은 학생");
+  // 이미 학교 글자만 다른 같은 학생 두 줄이 있을 때(옮겨 온 자료): 옛 글자 쪽 학생도 학교를 안 바꾼 저장은 막지 않음
+  const [o] = await sql`insert into people.students (workspace_id, name, center_id, school_name) values ('weiz', '쌍가상', ${sd}, '쌍중학교') returning id::text as id`;
+  await sql`insert into people.students (workspace_id, name, center_id, school_name) values ('weiz', '쌍가상', ${sd}, '쌍중')`;
+  let og = (await W(T.owner, "studentGet", { id: o.id })).json.student;
+  let rs = await W(T.owner, "studentSave", { ...og, parent_phone: "01022223333" });
+  eq(rs.status, 200, `연락처만 고친 저장: ${JSON.stringify(rs.json)}`);
+  og = (await W(T.owner, "studentGet", { id: o.id })).json.student;
+  eq([og.school_name, og.parent_phone], ["쌍중학교", "010-2222-3333"], "학교 글자는 그대로(정리하면 같은 학교라 안 바꿈)");
+  rs = await W(T.owner, "studentSave", { ...og, school_name: "쌍중" });
+  eq(rs.status, 200, "화면에 정리된 글자로 보여도(같은 학교) 저장은 됨 — 학교 글자는 그대로");
+  og = (await W(T.owner, "studentGet", { id: o.id })).json.student;
+  eq((await W(T.owner, "studentSave", { ...og, name_no: 0, memo: "메모" })).status, 200);
+  og = (await W(T.owner, "studentGet", { id: o.id })).json.student;
+  eq((await W(T.owner, "studentSave", { ...og, school_name: "쌍고" })).status, 200, "다른 학교로 바꾸면 겹치지 않으니 저장");
+  og = (await W(T.owner, "studentGet", { id: o.id })).json.student;
+  eq((await W(T.owner, "studentSave", { ...og, school_name: "쌍중학교" })).status, 400, "다시 '쌍중'(학교 바뀜)으로 바꾸면 같은 학생이 있어 막음");
+  // 보관 해제: 같은 학생이 이미 명단에 있으면 쉬운 말로 거절(전에는 서버 오류)
+  eq((await W(T.owner, "studentArchive", { id: id1 })).status, 200);
+  r = await W(T.owner, "studentSave", { name: "학교가상", center_id: sd, school_name: "가상 중" });
+  eq(r.status, 200, "보관한 학생과 같은 학생은 새로 등록 가능");
+  const un = await W(T.owner, "studentArchive", { id: id1, archived: false });
+  eq([un.status, un.json.code], [409, "same_student"]);
+  ok(un.json.error.includes("이미 명단에"), un.json.error);
+  eq((await W(T.owner, "studentGet", { id: id1 })).json.student.status, "archived", "그대로 보관");
+  eq((await W(T.owner, "studentArchive", { id: r.json.id })).status, 200);
+  eq((await W(T.owner, "studentArchive", { id: id1, archived: false })).status, 200, "명단의 학생을 보관하면 풀 수 있음");
+  // 학생 번호 모양 검사
+  for (const bad of ["x", "1; select 1", "00000000-0000-0000-0000-00000000000g"]) {
+    const b = await W(T.owner, "studentGet", { id: bad });
+    eq([b.status, b.json.code], [400, "bad_id"], bad);
+  }
+  eq((await W(T.owner, "studentArchive", { id: "zz" })).status, 400);
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

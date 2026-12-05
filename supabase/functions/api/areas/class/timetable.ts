@@ -96,10 +96,27 @@ export default [
       };
       const cells = kind === "holiday" ? [] : await cellsOf(tx, ws, t.course_id, body.cells);
       let id = body.id ? Number(body.id) : 0;
+      let renamed = 0;
       if (id) {
-        const [s] = await tx`select ver from class.sessions where id = ${id} and term_id = ${t.id}`;
+        // '같이 바꾸기'면 이 회차와 같은 주차 이름 회차를 회차 번호 순서로 먼저 모두 잠근다. 두 분이 같은 주의 다른 회차를 동시에
+        // '같이 바꾸기' 해도 잠그는 순서가 같아 서로 기다리다 멈추지(교착) 않는다. 뒤에 온 분은 앞사람이 끝난 뒤 판(ver)이 달라 409.
+        if (body.rename_week === true) {
+          await tx`select id from class.sessions where term_id = ${t.id}
+                     and (id = ${id} or week_label = (select x.week_label from class.sessions x where x.id = ${id} and x.term_id = ${t.id} and x.week_label <> ''))
+                   order by id for update`;
+        }
+        // for update: 성적 칸 저장이 회차 줄을 잠그므로, 아래 '성적 있는 반 칸' 확인과 칸 지우기 사이에 성적이 들어오지 않는다(D1)
+        const [s] = await tx`select ver, week_label from class.sessions where id = ${id} and term_id = ${t.id} for update`;
         if (!s) fail("없는 회차입니다.", 404, "not_found");
         sameVer(s.ver, body.ver);
+        // 주차 이름을 바꾸면서 '같은 주차 다른 회차도 같이'를 고르면(화면이 물음) 같은 이름의 다른 회차도 바꾼다.
+        // 평가는 주차 이름으로 한 주를 묶으므로 한 줄만 바뀌면 같은 주가 둘로 갈라진다. 빈 이름(날짜로 묶음)은 묶음이 아니라 바꾸지 않는다.
+        const old = String(s.week_label ?? "");
+        if (body.rename_week === true && old.trim() && old !== v.week_label) {
+          const others = await tx`update class.sessions set week_label = ${v.week_label}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
+                                  where term_id = ${t.id} and week_label = ${old} and id <> ${id} returning id`;
+          renamed = others.length;
+        }
         // 성적이 입력된 반의 칸은 지우지 않는다(칸을 지우면 그 칸의 성적도 지워지므로 막는다).
         const keep = cells.map((c) => c.class_id);
         const [hit] = await tx`select k.name from class.records r join class.classes k on k.id = r.class_id
@@ -114,8 +131,8 @@ export default [
         await tx`insert into class.session_cells ${tx({ ...c, session_id: id })}
                  on conflict (session_id, class_id) do update set subject_id = excluded.subject_id, staff_id = excluded.staff_id, note = excluded.note`;
       }
-      await log(tx, me.email, kind === "holiday" ? "휴강 저장" : "시간표 상세 저장", { term_id: t.id, session_id: id, on_date: v.on_date }, ws, "class");
-      return await termData(tx, t.id);
+      await log(tx, me.email, kind === "holiday" ? "휴강 저장" : "시간표 상세 저장", { term_id: t.id, session_id: id, on_date: v.on_date, ...(renamed ? { week_label: v.week_label, renamed } : {}) }, ws, "class");
+      return { ...(await termData(tx, t.id)), renamed };
     },
   }),
 
@@ -123,9 +140,11 @@ export default [
     name: "sessionDelete", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
-      if ((await tx`select 1 from class.records where session_id = ${Number(body.id)} limit 1`).length) fail("성적이 입력된 회차는 지울 수 없습니다. 성적을 먼저 지우세요.");
-      const [r] = await tx`delete from class.sessions where id = ${Number(body.id)} and term_id = ${t.id} returning id, on_date::text as on_date`;
-      if (!r) fail("없는 회차입니다.", 404, "not_found");
+      // 회차 줄을 먼저 잠근다: 성적 칸 저장(recordSave·recordsPaste)도 이 줄을 잠그므로, 성적 확인과 지우기 사이에 성적이 들어와 함께 지워지지 않는다(D1).
+      const [s] = await tx`select id from class.sessions where id = ${Number(body.id)} and term_id = ${t.id} for update`;
+      if (!s) fail("없는 회차입니다.", 404, "not_found");
+      if ((await tx`select 1 from class.records where session_id = ${s.id} limit 1`).length) fail("성적이 입력된 회차는 지울 수 없습니다. 성적을 먼저 지우세요.");
+      const [r] = await tx`delete from class.sessions where id = ${s.id} returning id, on_date::text as on_date`;
       await log(tx, me.email, "시간표 상세 삭제", { term_id: t.id, session_id: r.id, on_date: r.on_date }, ws, "class");
       return await termData(tx, t.id);
     },

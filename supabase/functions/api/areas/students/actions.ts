@@ -8,6 +8,7 @@ import { usableCenter } from "../../lib/centers.ts";
 import { sameVer } from "../../lib/scope.ts";
 import { countTracks, isTrack, TRACK_KO, trackDetailOf, trackList, tracksOf, usesTracks } from "../../lib/student_tracks.ts";
 import { fail, str } from "../../lib/util.ts";
+import { phoneIn, schoolName } from "../../lib/contact.ts";
 
 const COLS = ["name", "name_no", "center_id", "school_name", "entry_year", "student_phone", "parent_phone", "memo"] as const;
 const KO: Record<string, string> = {
@@ -15,7 +16,10 @@ const KO: Record<string, string> = {
   student_phone: "학생 연락처", parent_phone: "학부모 연락처", memo: "메모",
 };
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 async function loadOne(tx: Tx, ws: string, id: string, a: AreaAccess) {
+  if (!UUID.test(id)) fail("학생 번호가 올바르지 않습니다. 학생 목록을 새로 불러온 뒤 다시 하세요.", 400, "bad_id");
   const [s] = await tx`select id, name, name_no, center_id::int as center_id, school_name, entry_year, student_phone, parent_phone,
                               memo, status, ver, created_at, created_by, updated_at, updated_by
                        from people.students where id = ${id} and workspace_id = ${ws}`;
@@ -24,18 +28,38 @@ async function loadOne(tx: Tx, ws: string, id: string, a: AreaAccess) {
   return s;
 }
 
-function clean(b: Record<string, unknown>) {
+type Ident = { name: string; name_no: number; center_id: number | null; school_name: string };
+const DUP = "같은 이름·번호·센터·학교의 학생이 이미 있습니다. 동명이인이면 동명 번호를 바꾸세요.";
+
+/** 같은 학생 찾기: 원본 생기부 진단의 '이름 | sch(학교) | 센터' + W-HUB 동명 번호. 보관하지 않은 학생만.
+ *  이미 저장된 학교 이름이 정리 전 글자('가상 중학교')여도 정리해서 비교해 같은 학교가 둘로 갈라지지 않게 한다.
+ *  같은 센터·이름은 차례로(내신 '명부에 새 학생'과 같은 잠금 이름) — 동시에 두 번 눌러도 하나만 들어간다. */
+async function sameStudent(tx: Tx, ws: string, v: Ident, except: string | null) {
+  await tx`select pg_advisory_xact_lock(hashtext(${`student-name|${ws}|${v.center_id}|${v.name}`}))`;
+  const rows = await tx`select id::text as id, school_name from people.students
+                        where workspace_id = ${ws} and status = 'active' and name = ${v.name} and name_no = ${v.name_no}
+                          and coalesce(center_id, 0) = ${v.center_id ?? 0} and id::text <> ${except ?? ""}`;
+  return rows.find((r) => schoolName(r.school_name) === schoolName(v.school_name)) ?? null;
+}
+
+/** before: 고치는 학생의 저장된 값(연락처는 바뀐 칸만 정리하려고) */
+function clean(b: Record<string, unknown>, before: Record<string, unknown> | null) {
   const name = str(b.name, 40);
   if (!name) fail("이름을 입력하세요.");
   const no = Number(b.name_no ?? 0);
   if (!Number.isInteger(no) || no < 0 || no > 99) fail("동명 번호는 0~99 입니다.");
   const ey = b.entry_year == null || b.entry_year === "" ? null : Number(b.entry_year);
   if (ey != null && (!Number.isInteger(ey) || ey < 2000 || ey > 2100)) fail("입학년도가 올바르지 않습니다.");
+  // 학교: 정리한 글자가 저장된 학교와 같으면(학교 칸을 바꾸지 않은 저장) 저장된 글자를 그대로 둔다.
+  // 정리 전 글자로 저장된 학생('쌍중학교')이 연락처만 고쳐도 학교가 바뀐 것으로 보여, 이미 있는 '쌍중' 학생과 겹친다고 막히지 않게(검수 PR #38-2).
+  const sch = schoolName(str(b.school_name, 80)).slice(0, 40);
+  const school = before != null && schoolName(before.school_name) === sch ? String(before.school_name ?? "") : sch;
   return {
     name, name_no: no,
     center_id: b.center_id == null || b.center_id === "" ? null : Number(b.center_id),
-    school_name: str(b.school_name, 40), entry_year: ey,
-    student_phone: str(b.student_phone, 30), parent_phone: str(b.parent_phone, 30), memo: str(b.memo, 2000),
+    school_name: school, entry_year: ey,
+    student_phone: phoneIn(str(b.student_phone, 30), before?.student_phone as string | undefined),
+    parent_phone: phoneIn(str(b.parent_phone, 30), before?.parent_phone as string | undefined), memo: str(b.memo, 2000),
   };
 }
 
@@ -111,8 +135,8 @@ export default [
   defineAction({
     name: "studentSave", who: { area: "students", need: "editor" },
     run: async ({ tx, ws, access, body, me }) => {
-      const v = clean(body);
       const before = body.id ? await loadOne(tx, ws, str(body.id, 40), access!) : null;
+      const v = clean(body, before);
       // 학생 센터는 지금 운영 센터만(과거 자료용 센터 불가). 이미 저장된 센터를 그대로 두는 저장은 막지 않는다.
       await usableCenter(tx, ws, v.center_id, before?.center_id ?? null);
       if (!inCenters(access!, v.center_id)) fail("담당 센터에만 학생을 둘 수 있습니다.", 403, "forbidden");
@@ -122,30 +146,42 @@ export default [
           const changes: Record<string, [unknown, unknown]> = {};
           for (const k of COLS) if (String(before[k] ?? "") !== String(v[k] ?? "")) changes[KO[k]] = [before[k], v[k]];
           if (!Object.keys(changes).length) return { ok: true, id: before.id, ver: before.ver };
+          if (before.status === "active" && (changes[KO.name] || changes[KO.name_no] || changes[KO.center_id] || changes[KO.school_name])
+              && await sameStudent(tx, ws, v, String(before.id))) fail(DUP);
           const [r] = await tx`update people.students set ${tx(v)}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
                                where id = ${before.id} returning id, ver`;
           await log(tx, me.email, "학생 변경", { id: r.id, name: v.name, changes }, ws, "students");
           return { ok: true, id: r.id, ver: r.ver };
         }
+        if (await sameStudent(tx, ws, v, null)) fail(DUP);
         const [r] = await tx`insert into people.students ${tx({ ...v, workspace_id: ws, created_by: me.email, updated_by: me.email })}
                              returning id, ver`;
         await log(tx, me.email, "학생 등록", { id: r.id, name: v.name }, ws, "students");
         return { ok: true, id: r.id, ver: r.ver };
       } catch (e) {
-        if ((e as { code?: string }).code === "23505") fail("같은 이름·번호·센터·학교의 학생이 이미 있습니다. 동명이인이면 동명 번호를 바꾸세요.");
+        if ((e as { code?: string }).code === "23505") fail(DUP);
         throw e;
       }
     },
   }),
 
-  /** 보관(삭제 대신). 성적·기록은 그대로 남는다. */
+  /** 보관(삭제 대신). 성적·기록은 그대로 남는다.
+   *  보관 해제 때 같은 학생(이름·동명 번호·센터·학교)이 이미 명단에 있으면 쉬운 말로 거절한다(전에는 DB 오류 23505 → 서버 오류). */
   defineAction({
     name: "studentArchive", who: { area: "students", need: "admin" },
     run: async ({ tx, ws, access, body, me }) => {
       const s = await loadOne(tx, ws, str(body.id, 40), access!);
       const archived = body.archived !== false;
-      await tx`update people.students set status = ${archived ? "archived" : "active"}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
-               where id = ${s.id}`;
+      const RESTORE_DUP = "같은 학생(이름·동명 번호·센터·학교가 같음)이 이미 명단에 있어 보관을 풀 수 없습니다. 명단에 있는 학생을 먼저 보관하거나, 이 학생의 동명 번호를 바꾼 뒤 다시 하세요.";
+      if (!archived && s.status !== "active"
+          && await sameStudent(tx, ws, { name: s.name, name_no: s.name_no, center_id: s.center_id, school_name: s.school_name }, String(s.id))) fail(RESTORE_DUP, 409, "same_student");
+      try {
+        await tx`update people.students set status = ${archived ? "archived" : "active"}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
+                 where id = ${s.id}`;
+      } catch (e) {
+        if ((e as { code?: string }).code === "23505") fail(RESTORE_DUP, 409, "same_student");
+        throw e;
+      }
       await log(tx, me.email, archived ? "학생 보관" : "학생 복원", { id: s.id, name: s.name }, ws, "students");
       return { ok: true };
     },

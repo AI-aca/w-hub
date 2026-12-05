@@ -179,4 +179,55 @@ Deno.test({ name: "과목 경보: 과제 C·D 2회 연속, 성적 입력 칸별,
   eq(r.alerts.find((x: J) => x.id === a.id).st, "done", "경보에서 쓴 기록이면 조치 완료");
 }});
 
+Deno.test({ name: "같이 쓰기: 성적 칸 저장과 회차 삭제가 겹쳐도 저장된 성적이 사라지지 않음(20번)", ...opts, fn: async () => {
+  // 한 번마다 결과: kept(저장·삭제 거절·성적 남음) / gone(저장 거절 404·삭제됨) / 그 밖(사라짐·서버 오류)은 실패
+  const out: string[] = [];
+  for (let i = 0; i < 20; i++) {
+    const on = `2027-02-${String(i + 1).padStart(2, "0")}`;
+    const d = (await W(owner, "sessionSave", { term_id: I.term, on_date: on, start_t: "10:00", end_t: "12:00", cells: [{ class_id: I.A, subject_id: I.sub }] })).json;
+    const s = d.sessions.find((x: J) => x.on_date === on);
+    const [sv, del] = await Promise.all([
+      W(tch, "recordSave", { session_id: s.id, class_id: I.A, student_id: I.가학생, field: "test", value: 77, from: null }),
+      new Promise((ok) => setTimeout(ok, i % 5)).then(() => W(owner, "sessionDelete", { term_id: I.term, id: s.id })), // 0~4ms 늦게: 겹치는 때를 바꿔 가며
+    ]);
+    const sh = await W(tch, "weeklySheet", { session_id: s.id, class_id: I.A });
+    const left = sh.status === 200 && sh.json.records.some((r: J) => r.student_id === I.가학생 && r.test === 77);
+    if (sv.status === 200 && del.status === 400 && left) out.push("kept");
+    else if (sv.status === 404 && del.status === 200) out.push("gone");
+    else out.push(`저장 ${sv.status}·삭제 ${del.status}·${left ? "남음" : "사라짐"}`);
+  }
+  eq(out.filter((x) => x !== "kept" && x !== "gone"), [], `20번 결과: ${out.join(", ")}`);
+}});
+
+Deno.test({ name: "같이 쓰기: 고치기 전 값(from)이 지금 값과 다르면 거절, 같은 값 다시 보내기는 통과", ...opts, fn: async () => {
+  const on = "2027-03-06";
+  const d = (await W(owner, "sessionSave", { term_id: I.term, on_date: on, start_t: "10:00", end_t: "12:00", cells: [{ class_id: I.A, subject_id: I.sub }] })).json;
+  const cell = { session_id: d.sessions.find((x: J) => x.on_date === on).id, class_id: I.A, student_id: I.나학생 };
+  eq((await W(tch, "recordSave", { ...cell, field: "test", value: 70, from: null })).status, 200);
+  const late = await W(owner, "recordSave", { ...cell, field: "test", value: 90, from: null }); // 둘 다 빈 칸을 보고 씀
+  eq([late.status, late.json.code], [409, "cell_conflict"], "뒷사람은 앞사람 값을 보고 다시");
+  eq((await W(tch, "recordSave", { ...cell, field: "test", value: 70, from: null })).status, 200, "이미 그 값이면 통과(다시 보내기)");
+  eq((await W(owner, "recordSave", { ...cell, field: "test", value: 90, from: 70 })).json.value, 90, "지금 값을 보고 고치면 통과");
+  eq((await W(tch, "recordSave", { ...cell, field: "att", value: "지각", from: "출석" })).status, 200, "빈 출결 = 출석");
+  eq((await W(tch, "recordSave", { ...cell, field: "book", value: true, from: false })).status, 200, "빈 교재 = 지참(false)");
+  eq((await W(tch, "recordSave", { ...cell, field: "hw", value: "A", from: "B" })).status, 409);
+  // 동시에 같은 칸: 하나만 통과
+  const two = await Promise.all([80, 85].map((v) => W(v === 80 ? tch : owner, "recordSave", { ...cell, field: "beh", value: v % 10, from: null })));
+  eq(two.map((r) => r.status).sort(), [200, 409], "같은 칸을 동시에 저장하면 하나는 거절");
+}});
+
+Deno.test({ name: "붙여넣기: 다른 반 학생 줄이 섞이면 아무것도 넣지 않음", ...opts, fn: async () => {
+  const s = (await W(owner, "studentSave", { name: "다반학생" })).json;
+  await W(owner, "rosterAdd", { course_id: I.course, student_ids: [s.id] });
+  const r = (await W(owner, "rosterList", { course_id: I.course })).json.rows.find((x: J) => x.student_id === s.id);
+  await W(owner, "rosterSave", { course_id: I.course, student_id: s.id, ver: r.ver, class_id: I.B });
+  const on = "2027-03-13";
+  const d = (await W(owner, "sessionSave", { term_id: I.term, on_date: on, start_t: "10:00", end_t: "12:00", cells: [{ class_id: I.A, subject_id: I.sub }, { class_id: I.B, subject_id: I.sub }] })).json;
+  const cell = { session_id: d.sessions.find((x: J) => x.on_date === on).id, class_id: I.A };
+  const bad = await W(tch, "recordsPaste", { ...cell, field: "test", rows: [{ student_id: I.가학생, value: 60 }, { student_id: s.id, value: 70 }] });
+  eq(bad.status, 400, "B반 학생이 섞임");
+  eq((await W(tch, "weeklySheet", cell)).json.records.length, 0, "앞 줄(A반 학생)도 들어가지 않음");
+  eq((await W(tch, "recordsPaste", { ...cell, field: "test", rows: [{ student_id: I.가학생, value: 60 }] })).json.records.length, 1);
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await jwks.shutdown(); } });
