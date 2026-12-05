@@ -1,6 +1,7 @@
 // 수업: 시간표 요약(요일 틀) · 시간표 상세(날짜별 회차·휴강) · 주차 일괄 생성
 import { html, nothing, type TemplateResult } from "lit-html";
 import { go } from "../../shared/core/route";
+import { EV } from "../../shared/core/class_words";
 import { ask, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -90,7 +91,7 @@ function editSession(app: App, s: Session | null, kind: "class" | "holiday"): vo
       <label class="fld"><span>끝</span><input type="time" .value=${f.end_t} @input=${(e: Event) => { f.end_t = (e.target as HTMLInputElement).value; }}></label>` : nothing}
     <label class="fld full"><span>${f.kind === "holiday" ? "휴강 사유" : "메모"}</span><input maxlength="300" .value=${f.note} @input=${(e: Event) => { f.note = (e.target as HTMLInputElement).value; }}></label>
     <label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.important} @change=${(e: Event) => { f.important = (e.target as HTMLInputElement).checked; }}>중요 표시</label>
-    ${f.kind === "class" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.mock} @change=${(e: Event) => { f.mock = (e.target as HTMLInputElement).checked; }}>모의고사 회차(성적 입력에 모의 원점수 칸이 생깁니다)</label>` : nothing}
+    ${f.kind === "class" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.mock} @change=${(e: Event) => { f.mock = (e.target as HTMLInputElement).checked; }}>${EV} 회차(성적 입력에 ‘${EV} 원점수’ 칸이 생깁니다. 와이즈만 모의고사는 성적 › 모의고사에서 넣습니다)</label>` : nothing}
   </div></div><div class="df">
     ${s ? html`<button class="btn bad" @click=${async () => { if (await ask("회차 삭제", `${dlabel(s.on_date)} ${s.start_t} 줄을 지울까요?`, "삭제") && await termCall(app, "sessionDelete", { id: s.id }, "지웠습니다.")) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
@@ -150,7 +151,7 @@ export function detailMain(app: App): TemplateResult {
       const rowEdit = () => ed && editSession(app, s, s.kind);
       return html`<tr class=${s.kind === "holiday" ? "hol" : s.on_date < today ? "past" : ""}>
         <td class="fx" style="left:0"><b>${wk}</b></td>
-        <td class=${ed ? "click" : ""} @click=${rowEdit}>${s.important ? html`<span class="star on">★</span>` : nothing}${dlabel(s.on_date)}${s.mock ? html` <span class="chip warn">모의</span>` : nothing}</td>
+        <td class=${ed ? "click" : ""} @click=${rowEdit}>${s.important ? html`<span class="star on">★</span>` : nothing}${dlabel(s.on_date)}${s.mock ? html` <span class="chip warn">${EV}</span>` : nothing}</td>
         <td class=${ed ? "click" : ""} @click=${rowEdit}>${s.kind === "holiday" ? "" : `${s.start_t}~${s.end_t}`}</td>
         ${s.kind === "holiday" ? html`<td colspan=${cls.length} class="holnote ${ed ? "click" : ""}" @click=${rowEdit}>${s.note || "휴강"}</td>`
           : cls.map((c) => { const cur = s.cells.find((x) => x.class_id === c.id); return html`<td class=${ed || (cur && score) ? "click" : ""}

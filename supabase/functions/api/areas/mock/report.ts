@@ -2,12 +2,19 @@
 // 계산은 화면이 계산 파일(lib/mock_calc.ts — 서버와 같은 파일)로 한다(원본도 화면에서 calc). 서버는 계산하지 않고 자료와 학생 정보만 준다.
 // 학생은 명부 학생 번호로 묶는다(D-01). 보존용 기록은 학생 목록에 넣지 않지만 그 시험의 석차·백분위 계산에는 들어가야 하므로 점수는 보낸다
 // (이름은 mockGet 과 같게 입력·관리 권한에게만). 반 = 지금 쓰는 실전특강 과정에서 수강 중인 반(반 배정), 센터 = 학생의 지금 센터.
+// mockScoresOf: 수업 화면(평가 대시보드·학생 리포트)이 학생의 모의고사 성적을 읽기만 한다(문서 61). 회차 연결 없이 학생·시험 기준.
+//   점수 입력은 성적 › 모의고사 한 곳. 권한도 성적·모의고사 열람이라 수업 권한만으로는 모의고사 점수가 보이지 않는다.
+//   석차·백분위는 성적 › 모의고사 종합성적과 같은 계산(calc, 시험 전체 응시자 — 보존용 기록 포함).
 import { defineAction } from "../../lib/registry.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
-import { examOf, sheetOut } from "../../lib/mock_data.ts";
+import { fail } from "../../lib/util.ts";
+import { calc } from "../../lib/mock_calc.ts";
+import { examOf, loadSheet, sheetOut, toCalc } from "../../lib/mock_data.ts";
 import { yearOf } from "./exams.ts";
 
 const AREA = "scores_mock";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_STUDENTS = 60, MAX_EXAMS = 30;
 
 export default [
   defineAction({
@@ -26,6 +33,38 @@ export default [
         from people.students s left join org.centers c on c.id = s.center_id
         where s.workspace_id = ${ws} and s.id = any(${sids}::uuid[]) order by s.name, s.name_no` : [];
       return { ok: true, school_year: year, exams: exams.map((x) => ({ exam: x.exam, items: x.items, cutoffs: x.cutoffs, takers: x.takers })), students };
+    },
+  }),
+
+  /** 학생 번호 목록 → 그 학생들이 본 모의고사(삭제 안 된 것, 최근 시험부터 30개까지)마다 수학 계·과학 계·총점·환산·석차/응시자 수. 이름은 보내지 않는다(화면이 이미 앎). */
+  defineAction({
+    name: "mockScoresOf", who: { area: AREA, need: "viewer" },
+    run: async ({ tx, ws, body }) => {
+      const raw = Array.isArray(body.student_ids) ? body.student_ids : [];
+      const ids = [...new Set(raw.map((x) => String(x ?? "")))];
+      if (ids.some((x) => !UUID.test(x))) fail("학생 번호가 올바르지 않습니다.");
+      if (ids.length > MAX_STUDENTS) fail(`학생은 한 번에 ${MAX_STUDENTS}명까지 볼 수 있습니다.`);
+      if (!ids.length) return { ok: true, exams: [], rows: [] };
+      const list = await tx`select a.id::int as id from assess.assessments a
+                            where a.workspace_id = ${ws} and a.kind = 'mock' and a.status = 'active'
+                              and exists (select 1 from assess.attempts t where t.assessment_id = a.id and t.student_id = any(${ids}::uuid[]))
+                            order by a.school_year desc, a.round desc, a.id desc limit ${MAX_EXAMS}`;
+      const want = new Set(ids);
+      const exams: Record<string, unknown>[] = [], rows: Record<string, unknown>[] = [];
+      for (const x of list) {
+        const e = await examOf(tx, ws, x.id);
+        const sh = await loadSheet(tx, e.id);
+        const k = calc(toCalc(e, sh)); // toCalc 는 응시 줄마다 이름 칸을 채우므로 k.rows 순서 = sh.takers 순서
+        const conv = k.cols.conv;
+        exams.push({ id: e.id, school_year: e.school_year, round: e.round, title: e.title, date: e.date ?? "", in_mock_total: e.in_mock_total,
+          n: conv.n, max: { mt: k.max.mt, st: k.max.st, tot: k.max.tot, conv: k.max.ct } });
+        sh.takers.forEach((t, i) => {
+          if (!t.student_id || !want.has(t.student_id)) return;
+          const r = k.rows[i];
+          rows.push({ exam_id: e.id, student_id: t.student_id, mt: r.mt, st: r.st, tot: r.tot, conv: r.conv, rank: conv.rk[i], pct: conv.pct[i] });
+        });
+      }
+      return { ok: true, exams, rows };
     },
   }),
 ];

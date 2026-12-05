@@ -119,7 +119,7 @@ for (const n of [3, 5]) {
     await expect(tabs()).toHaveCount(n);
     await expect(page.locator("table.ev tbody tr")).toHaveCount(2);
     await shot(page, `63_반${n}개_평가대시보드`);
-    await ownerAt(page, T, "mock"); await heading("모의고사 성적표");
+    await ownerAt(page, T, "mock"); await heading("실전특강 평가 성적표");
     await expect(tabs()).toHaveCount(n + 1); // 전체 + 반마다
     await shot(page, `64_반${n}개_모의성적표`);
     await ownerAt(page, T, `report/${S[n].cls[n - 1]}`); await heading("학생 리포트");

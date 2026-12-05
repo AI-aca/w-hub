@@ -2,6 +2,7 @@
 // 줄(series) = 학생 × 과목. 주차마다 그 줄의 값을 모아 차례로 본다. 경보의 담당 강사 = 그 주 그 칸의 강사.
 // 원본은 한 반 한 과목을 강사 2명이 나눠 맡으면 줄을 따로 봤다. W-HUB 는 대체 강사·강사 빈 칸이 있어도 연속을 놓치지 않도록 합친다(문서 47).
 import { mean, weeksOf, type Session } from "./weekly_eval.ts";
+import { EV } from "./class_words.ts";
 
 export interface AlertCfg { drop: number; gap: number; rep: number; days: number }
 export interface ACell { session_id: number; class_id: number; subject_id: number | null; staff_id: string | null }
@@ -70,9 +71,9 @@ export function computeAlerts(inp: AInput): Alert[] {
       if (e.mockN != null) {
         const prev = mocks[mocks.length - 1], av = mean(mk.get(`${s.class_id}|${subId}|${n}`) ?? []);
         const pos = av == null ? null : e.mockN - av;
-        if (prev && prev.pos != null && pos != null && prev.pos - pos >= cfg.drop) rs.push({ t: "mock", x: `모의 반 평균 대비 ${sg(prev.pos)} → ${sg(pos)} (${(prev.pos - pos).toFixed(1)}점 하락)` });
+        if (prev && prev.pos != null && pos != null && prev.pos - pos >= cfg.drop) rs.push({ t: "mock", x: `${EV} 반 평균 대비 ${sg(prev.pos)} → ${sg(pos)} (${(prev.pos - pos).toFixed(1)}점 하락)` });
         const gp = pos != null && -pos >= cfg.gap;
-        if (gp && !(prev && prev.gap) && !rs.length) rs.push({ t: "mock", x: `모의 반 평균보다 −${(-pos!).toFixed(1)}` });
+        if (gp && !(prev && prev.gap) && !rs.length) rs.push({ t: "mock", x: `${EV} 반 평균보다 −${(-pos!).toFixed(1)}` });
         mocks.push({ pos, gap: gp });
       }
       if (e.test != null) {

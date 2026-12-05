@@ -1,6 +1,7 @@
 // 평가 대시보드 그래프(SVG). 학생 = 파랑, 반 평균 = 청록(검사한 색 쌍). 범례·끝값 표시, 마우스를 올리면 값.
 import { html, svg, type TemplateResult } from "lit-html";
 import { type EvRow, type EvStats, type EvSubject, f1 } from "./evaltext";
+import { EV } from "../../shared/core/class_words";
 
 const STU = "#2a78d6", AVG = "#1baf7a", GRID = "#e9ebef", INK2 = "#4b5563", MUTE = "#8a919c", SURF = "#ffffff";
 
@@ -13,7 +14,7 @@ const legend3 = (cut: boolean) => html`<div class="lg"><span><i style="backgroun
 export interface TrendOpts { cut?: { round: number; value: number }[]; from?: number; to?: number }
 interface Pt { m: number; v: number }
 
-/** 모의고사 종합(200점) 추이: 학생·반 평균·(있으면) 1지망 안전선. to = 이 회차까지만, from = 이 회차부터 이번 기간으로 칠함 */
+/** 실전특강 평가 종합(200점) 추이: 학생·반 평균·(있으면) 1지망 안전선. to = 이 회차까지만, from = 이 회차부터 이번 기간으로 칠함 */
 export function trendChart(r: EvRow, st: EvStats, o: TrendOpts = {}): TemplateResult {
   const rounds = [...new Set([...Object.keys(st.round).map(Number), ...r.trend.map((t) => t.round)])].filter((m) => o.to == null || m <= o.to).sort((a, b) => a - b);
   return drawTrend(r.name, rounds, r.trend.filter((t) => rounds.includes(t.round)).map((t) => ({ m: t.round, v: t.comp })),
@@ -25,7 +26,7 @@ export function trendFromSeries(name: string, c: { rounds: number[]; from: numbe
 }
 
 function drawTrend(name: string, rounds: number[], me: Pt[], av: Pt[], cut: Pt[], hiFrom?: number): TemplateResult {
-  if (!rounds.length) return html`<div class="empty">모의고사 기록이 없습니다. 같은 회차에 수학·과학 원점수와 만점이 있어야 종합이 나옵니다.</div>`;
+  if (!rounds.length) return html`<div class="empty">${EV} 기록이 없습니다. 같은 회차에 수학·과학 원점수와 만점이 있어야 종합이 나옵니다(본 과목만 더함).</div>`;
   const W = 560, H = 240, pl = 40, pr = 84, pt = 18, pb = 30;
   const vals = [...me.map((t) => t.v), ...av.map((t) => t.v), ...cut.map((t) => t.v)];
   const lo = Math.max(0, Math.floor((Math.min(...vals) - 10) / 20) * 20), hi = Math.min(200, Math.ceil((Math.max(...vals) + 10) / 20) * 20);
@@ -37,7 +38,7 @@ function drawTrend(name: string, rounds: number[], me: Pt[], av: Pt[], cut: Pt[]
   const end = (pts: Pt[], label: string, dy: number) => pts.length ? svg`<text x=${x(pts[pts.length - 1].m) + 9} y=${y(pts[pts.length - 1].v) + dy} font-size="11" fill=${INK2} font-weight="700">${label} ${f1(pts[pts.length - 1].v)}</text>` : svg``;
   const meLast = me.at(-1)?.v ?? 0, avLast = av.at(-1)?.v ?? 0;
   const band = hiFrom != null && hiFrom > rounds[0] ? svg`<rect x=${x(hiFrom) - 16} y=${pt - 10} width=${x(rounds[rounds.length - 1]) - x(hiFrom) + 32} height=${H - pt - pb + 10} rx="8" fill="#e8f1fb"></rect>` : svg``;
-  return html`${legend3(cut.length > 0)}<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="모의고사 종합 추이(200점)">
+  return html`${legend3(cut.length > 0)}<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label=${`${EV} 종합 추이(200점)`}>
     ${band}
     ${ticks.map((v) => svg`<line x1=${pl} x2=${W - pr + 10} y1=${y(v)} y2=${y(v)} stroke=${GRID} stroke-width="1"></line><text x=${pl - 6} y=${y(v) + 4} text-anchor="end" font-size="10" fill=${MUTE}>${v}</text>`)}
     ${rounds.map((m) => svg`<text x=${x(m)} y=${H - 10} text-anchor="middle" font-size="11" fill=${MUTE}>${m}회</text>`)}

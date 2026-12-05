@@ -1,6 +1,7 @@
 // 집중관리(순수 함수). 참고사이트 fuWin·cause 와 같은 규칙 — 문서 47 대조표 3절.
 // n차 리포트 = 모의 3n회까지의 성적. 조치 기록은 모의 3n회 날부터 모의 3(n+1)회 날 전까지(마지막은 학기 끝까지)만 센다.
 import type { Comp, Week } from "./weekly_eval.ts";
+import { EV } from "./class_words.ts";
 
 export interface Win { k: number; upto: number; from: string; to: string; label: string }
 
@@ -27,7 +28,7 @@ const f1 = (v: number | null) => v == null ? "-" : v.toFixed(1);
 export function cause(c: Comp | undefined): string {
   if (!c) return "";
   const out: string[] = [];
-  const parts = ([["모의고사", c.mock], ["테스트", c.test], ["과제", c.homework]] as [string, number | null][])
+  const parts = ([[EV, c.mock], ["테스트", c.test], ["과제", c.homework]] as [string, number | null][])
     .filter((x) => x[1] != null).sort((a, b) => a[1]! - b[1]!);
   if (parts[0]) out.push(`${parts[0][0]} ${f1(parts[0][1])}`);
   if (c.nt) out.push(`노트 미흡 ${c.nt}회`);

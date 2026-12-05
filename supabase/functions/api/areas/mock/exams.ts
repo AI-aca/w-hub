@@ -1,5 +1,7 @@
 // 성적 › 모의고사: 시험 목록·열기·만들기·설정·삭제·함께 보는 중(영역 scores_mock).
-// 권한(결정 등록부 Q-03): 보기 = 열람 이상, 점수 입력 = 입력(scores.ts), 시험 만들기·설정·삭제·실전특강 연결 = 관리. 서버가 막는다.
+// 권한(결정 등록부 Q-03): 보기 = 열람 이상, 점수 입력 = 입력(scores.ts), 시험 만들기·설정·삭제 = 관리. 서버가 막는다.
+// 실전특강 회차 연결(Q-01)은 없앴다(문서 61): 실전특강 평가는 다른 시험이고, 수업 화면은 학생·시험 기준으로 모의고사를 읽기만 한다(report.ts mockScoresOf).
+// DB 칸 assessments.class_session_id 는 남아 있지만(지우기는 서버 함수 배포 뒤 별도 단계) 설정 저장·삭제 때 늘 비운다.
 // 원본 wmock 서버 examList·examGet·examSave·configSave·examDelete·ping·examRev(51번 6절)에 해당한다.
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
@@ -37,22 +39,6 @@ export async function dupRound(tx: Tx, ws: string, year: number, round: number, 
   const [d] = await tx`select id from assess.assessments where workspace_id = ${ws} and kind = 'mock' and status = 'active'
                        and school_year = ${year} and round = ${round} and id <> ${except}`;
   if (d) fail(`${year}학년도 ${round}차 시험이 이미 있습니다.`, 409, "conflict");
-}
-
-/** 실전특강 '모의' 회차 연결 검사(Q-01): 같은 작업공간의 모의 표시 회차, 다른 시험에 안 이어짐, 실전특강 쪽에 이미 넣은 모의 점수·만점이 없음 */
-async function linkIn(tx: Tx, ws: string, examId: number, v: unknown, inTotal: boolean): Promise<number | null> {
-  if (v == null || v === "") return null;
-  const sid = Number(v);
-  if (!inTotal) fail("'모의 종합 반영 안 함' 시험은 실전특강 회차에 이을 수 없습니다.");
-  const [s] = await tx`select s.id from class.sessions s join class.terms t on t.id = s.term_id join class.courses c on c.id = t.course_id
-                       where s.id = ${sid} and s.mock and s.kind = 'class' and c.workspace_id = ${ws}`;
-  if (!s) fail("실전특강의 모의 회차가 아닙니다.");
-  const [o] = await tx`select round, school_year from assess.assessments where class_session_id = ${sid} and id <> ${examId} and status = 'active'`;
-  if (o) fail(`그 회차는 이미 ${o.school_year}학년도 ${o.round}차 시험에 이어져 있습니다.`, 409, "conflict");
-  const [{ n }] = await tx`select (select count(*) from class.records where session_id = ${sid} and mock is not null)
-                                + (select count(*) from class.mock_max where session_id = ${sid}) as n`;
-  if (Number(n) > 0) fail(`그 회차에는 실전특강 쪽에서 넣은 모의 점수·만점이 ${n}칸 있습니다. 이중 입력을 막으려고 잇지 않았습니다. 원장님께 확인하세요.`);
-  return sid;
 }
 
 export async function ensureSections(tx: Tx, examId: number): Promise<void> {
@@ -101,8 +87,7 @@ export default [
   defineAction({
     name: "mockList", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws }) => {
-      const rows = await tx`select a.id::int as id, a.school_year, a.round, a.title, a.date::text as date, a.in_mock_total,
-                                   a.class_session_id::int as class_session_id, a.updated_at, a.updated_by,
+      const rows = await tx`select a.id::int as id, a.school_year, a.round, a.title, a.date::text as date, a.in_mock_total, a.updated_at, a.updated_by,
                                    (select count(*)::int from assess.attempts t where t.assessment_id = a.id) as takers
                             from assess.assessments a where a.workspace_id = ${ws} and a.kind = 'mock' and a.status = 'active'
                             order by a.school_year desc, a.round`;
@@ -142,13 +127,13 @@ export default [
       await lockRound(tx, ws, year, round);
       await dupRound(tx, ws, year, round);
       let config: Record<string, unknown> = { conv: { math: "1.2", sci: "2/3" }, memo: "", areas: DEF_AREAS };
-      let cuts = DEF_CUTS.map((name) => ({ name, grp: null as number | null }));
+      let cuts = DEF_CUTS.map((name) => ({ name }));
       let src: Awaited<ReturnType<typeof loadSheet>> | null = null;
       if (body.copy_from != null && body.copy_from !== "") {
         const p = await examOf(tx, ws, body.copy_from);
         src = await loadSheet(tx, p.id);
         config = { conv: p.config?.conv ?? config.conv, memo: "", areas: p.config?.areas ?? DEF_AREAS };
-        cuts = src.cutoffs.map((c) => ({ name: c.name, grp: c.grp }));
+        cuts = src.cutoffs.map((c) => ({ name: c.name }));
       }
       const [e] = await tx`insert into assess.assessments (workspace_id, kind, school_year, round, title, config, created_by, updated_by)
                            values (${ws}, 'mock', ${year}, ${round}, ${title}, ${tx.json(config as never)}, ${me.email}, ${me.email})
@@ -161,7 +146,7 @@ export default [
           await saveItems(tx, e.id, sec.id, [], src.items[s].map((x) => ({ id: null, no: x.no, area: x.area, max: x.max })));
         }
       }
-      for (const [i, c] of cuts.entries()) await tx`insert into assess.cutoffs (assessment_id, name, sort, grp) values (${e.id}, ${c.name}, ${i}, ${c.grp})`;
+      for (const [i, c] of cuts.entries()) await tx`insert into assess.cutoffs (assessment_id, name, sort) values (${e.id}, ${c.name}, ${i})`;
       await log(tx, me.email, "모의 시험 만들기", { id: e.id, school_year: year, round, copy_from: body.copy_from ?? null }, ws, AREA);
       return { ok: true, id: e.id };
     },
@@ -184,13 +169,10 @@ export default [
       const conv = { math: convIn((body.conv as Record<string, unknown>)?.math, "수학"), sci: convIn((body.conv as Record<string, unknown>)?.sci, "과학") };
       const areas = { math: areasIn((body.areas as Record<string, unknown>)?.math, "math"), sci: areasIn((body.areas as Record<string, unknown>)?.sci, "sci") };
       const inTotal = body.in_mock_total !== false;
-      const link = await linkIn(tx, ws, e.id, body.class_session_id, inTotal);
       const cutsRaw = (Array.isArray(body.cutoffs) ? body.cutoffs : []) as Record<string, unknown>[];
       const cuts = cutsRaw.map((c) => {
         const math = numOrNull(c.math, "커트라인 수학"), sci = numOrNull(c.sci, "커트라인 과학");
-        const grp = c.grp == null || c.grp === "" ? null : Number(c.grp);
-        if (grp != null && (!Number.isInteger(grp) || grp < 0 || grp > 3)) fail("커트라인 그룹 번호가 올바르지 않습니다.");
-        return { name: str(c.name, 60), math, sci, total: math == null && sci == null ? null : (math ?? 0) + (sci ?? 0), grp };
+        return { name: str(c.name, 60), math, sci, total: math == null && sci == null ? null : (math ?? 0) + (sci ?? 0) };
       }).filter((c) => c.name); // 이름 없는 줄은 버림(원본 서버 L78)
       if (cuts.length > MAX_CUTS) fail(`커트라인 줄은 ${MAX_CUTS}개까지입니다.`);
       await ensureSections(tx, e.id);
@@ -216,38 +198,26 @@ export default [
       for (const s of changed) { await saveItems(tx, e.id, sh.sec[s].id, sh.items[s], items[s]); await tx`update assess.sections set rev = rev + 1 where id = ${sh.sec[s].id}`; }
       await tx`delete from assess.cutoffs where assessment_id = ${e.id}`;
       for (const [i, c] of cuts.entries()) {
-        await tx`insert into assess.cutoffs (assessment_id, name, math, sci, total, sort, grp) values (${e.id}, ${c.name}, ${c.math}, ${c.sci}, ${c.total}, ${i}, ${c.grp})`;
+        await tx`insert into assess.cutoffs (assessment_id, name, math, sci, total, sort) values (${e.id}, ${c.name}, ${c.math}, ${c.sci}, ${c.total}, ${i})`;
       }
       const config = { ...e.config, conv, areas, memo: str(body.memo, 2000) };
       await tx`update assess.assessments set school_year = ${year}, round = ${round}, title = ${str(body.title, 100)}, date = ${date},
-               config = ${tx.json(config as never)}, in_mock_total = ${inTotal}, class_session_id = ${link},
+               config = ${tx.json(config as never)}, in_mock_total = ${inTotal}, class_session_id = null,
                ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${e.id}`;
-      await log(tx, me.email, "모의 시험 설정", { id: e.id, school_year: year, round, changed, link, items: { math: items.math.length, sci: items.sci.length } }, ws, AREA);
+      await log(tx, me.email, "모의 시험 설정", { id: e.id, school_year: year, round, changed, items: { math: items.math.length, sci: items.sci.length } }, ws, AREA);
       return await sheetOut(tx, await examOf(tx, ws, e.id), true);
     },
   }),
 
-  /** 시험 삭제(관리). 지우지 않고 '삭제' 표시만(D-07) — 응시 줄·점수는 그대로 남고 되살릴 수 있다. 실전특강 연결은 푼다. */
+  /** 시험 삭제(관리). 지우지 않고 '삭제' 표시만(D-07) — 응시 줄·점수는 그대로 남고 되살릴 수 있다. 옛 연결 칸도 비운다. */
   defineAction({
     name: "mockDelete", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, body, me }) => {
       const e = await examOf(tx, ws, body.id, true);
       sameVer(e.ver, body.ver);
       await tx`update assess.assessments set status = 'deleted', class_session_id = null, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${e.id}`;
-      await log(tx, me.email, "모의 시험 삭제", { id: e.id, school_year: e.school_year, round: e.round, title: e.title, linked_session: e.class_session_id }, ws, AREA);
+      await log(tx, me.email, "모의 시험 삭제", { id: e.id, school_year: e.school_year, round: e.round, title: e.title }, ws, AREA);
       return { ok: true };
-    },
-  }),
-
-  /** 이을 수 있는 실전특강 '모의' 회차 목록(관리, 시험 설정의 연결 고르기) */
-  defineAction({
-    name: "mockLinkOptions", who: { area: AREA, need: "admin" },
-    run: async ({ tx, ws }) => {
-      const rows = await tx`select s.id::int as id, s.on_date::text as on_date, s.start_t, s.week_label, c.name as course, t.name as term,
-                                   (select a.id::int from assess.assessments a where a.class_session_id = s.id and a.status = 'active') as exam_id
-                            from class.sessions s join class.terms t on t.id = s.term_id join class.courses c on c.id = t.course_id
-                            where c.workspace_id = ${ws} and s.mock and s.kind = 'class' order by s.on_date desc, s.start_t limit 300`;
-      return { ok: true, rows };
     },
   }),
 ];
