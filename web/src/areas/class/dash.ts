@@ -12,6 +12,8 @@ import { type EvResp, type EvRow, f1, pvClass, schoolLabel, sg, strengths } from
 import { subjectBars, trendChart } from "./charts";
 import { weeklyDirty } from "./weekly";
 import { track } from "./busy";
+import { mockFromScores } from "./mockread";
+import { EV } from "../../shared/core/class_words";
 
 const D = { key: "", dirty: -1, data: null as EvResp | null, err: "", sort: "rank", desc: false };
 
@@ -53,19 +55,19 @@ async function saveHope(app: App, el: HTMLSelectElement, prev: string, sid: stri
 }
 
 const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
-/** 회차별 모의고사 커트라인(합격 안전선, 200점 만점) 표 + 이 반 평균 줄 */
+/** 회차별 실전특강 평가 커트라인(합격 안전선, 200점 만점) 표 + 이 반 평균 줄 */
 function cutCard(app: App, d: EvResp): TemplateResult {
   const ad = can(app, "scores_weekly", "admin");
   const rounds = d.weeks.filter((w) => w.mock && w.round != null);
-  return html`<div class="card" style="margin-bottom:12px;overflow:auto"><div class="ch"><b>회차별 모의고사 커트라인</b>
+  return html`<div class="card" style="margin-bottom:12px;overflow:auto"><div class="ch"><b>회차별 ${EV} 커트라인</b>
     <span class="note">200점 만점 · 합격 안전선 = 합격률 80% 이상 · ${ad ? "칸에 입력하면 바로 저장" : "보기 전용(관리 권한이 입력)"}</span></div>
     ${rounds.length ? html`<table class="t cutt"><thead><tr><th>커트라인 그룹</th>${rounds.map((w) => html`<th class="c">${w.round}회<br><span class="note">${md(w.from)}</span></th>`)}</tr></thead>
     <tbody>${d.groups.map((g, gi) => html`<tr><td style="white-space:nowrap"><b>${g}</b></td>${rounds.map((w) => html`<td class="c"><input class="sel cin" type="number" step="0.5" min="0" max="200"
       aria-label=${`${w.round}회 ${g} 커트라인`} .value=${d.cut[w.round!]?.[gi] == null ? "" : String(d.cut[w.round!][gi])} ?disabled=${!ad}
       @change=${(e: Event) => { const el = e.target as HTMLInputElement; void saveCut(app, el, d.cut[w.round!]?.[gi] == null ? "" : String(d.cut[w.round!][gi]), w.round!, gi, el.value.trim()); }}></td>`)}</tr>`)}
     <tr class="avgrow"><td><b>이 반 평균</b></td>${rounds.map((w) => html`<td class="c">${d.st.round[w.round!] ? f1(d.st.round[w.round!].comp) : "-"}</td>`)}</tr></tbody></table>
-    <p class="cb note cutwarn" style="margin:0">커트라인은 ‘모의’로 표시한 순서(1회, 2회…)에 붙습니다. 모의 회차를 모두 정한 뒤 입력하세요. 나중에 시간표에서 ‘모의’ 표시를 더하거나 빼면 입력한 값이 다른 회차로 밀립니다.</p>`
-    : html`<div class="cb note">이 학기에는 모의고사 회차가 없습니다. 시간표 상세에서 ‘모의고사 회차’로 표시하면 여기에 나옵니다.</div>`}</div>`;
+    <p class="cb note cutwarn" style="margin:0">커트라인은 ‘${EV} 회차’로 표시한 순서(1회, 2회…)에 붙습니다. 평가 회차를 모두 정한 뒤 입력하세요. 나중에 시간표에서 그 표시를 더하거나 빼면 입력한 값이 다른 회차로 밀립니다.</p>`
+    : html`<div class="cb note">이 학기에는 ${EV} 회차가 없습니다. 시간표 상세에서 회차를 열고 ‘${EV} 회차’에 표시하면 여기에 나옵니다.</div>`}</div>`;
 }
 
 function body(app: App, d: EvResp, cname: string, pick: string | undefined, choose: (s: string) => void, subj: (id: number | null) => string, redraw: () => void): TemplateResult {
@@ -80,7 +82,7 @@ function body(app: App, d: EvResp, cname: string, pick: string | undefined, choo
     ...math.map((s) => ({ k: `s${s.id}`, l: s.name, v: (r: EvRow) => r.sub[s.id] ?? null, num: true })), { k: "math", l: "수학", v: (r) => r.math, num: true },
     ...sci.map((s) => ({ k: `s${s.id}`, l: s.name, v: (r: EvRow) => r.sub[s.id] ?? null, num: true })), { k: "sci", l: "과학", v: (r) => r.sci, num: true },
     { k: "ntM", l: "오답노트 미흡", v: (r) => r.ntM, num: true }, { k: "ntS", l: "이론노트 미흡", v: (r) => r.ntS, num: true },
-    { k: "mock", l: "모의 환산", v: (r) => r.mockRecent, num: true }, { k: "final", l: "최종", v: (r) => r.final, num: true },
+    { k: "mock", l: `${EV} 환산`, v: (r) => r.mockRecent, num: true }, { k: "final", l: "최종", v: (r) => r.final, num: true },
     { k: "h1", l: "1지망 판단", v: (r) => r.h1?.m ?? -999 },
   ];
   const sc = cols.find((c) => c.k === D.sort) ?? cols[0];
@@ -95,11 +97,11 @@ function body(app: App, d: EvResp, cname: string, pick: string | undefined, choo
   const pass = list.filter((r) => r.h1 && r.h1.m != null && r.h1.m >= 0).length;
   const near = list.filter((r) => r.h1 && r.h1.m != null && r.h1.m < 0 && r.h1.m >= -10).length;
   return html`${cutCard(app, d)}
-  ${d.missingMax ? html`<div class="note" style="margin-bottom:8px"><span class="chip warn">만점 미정 ${d.missingMax}건</span> 만점이 없는 모의 원점수는 평가에서 빠져 있습니다. 평가 설정에서 회차·과목 만점을 정하세요.</div>` : nothing}
+  ${d.missingMax ? html`<div class="note" style="margin-bottom:8px"><span class="chip warn">만점 미정 ${d.missingMax}건</span> 만점이 없는 ${EV} 원점수는 평가에서 빠져 있습니다. 평가 설정에서 회차·과목 만점을 정하세요.</div>` : nothing}
   <div class="kpis k5">
     <div class="kpi"><div class="k">${cname} 인원</div><div class="v">${d.rows.length}<small>명</small></div><div class="s">성적 기록 ${list.length}명</div></div>
     <div class="kpi"><div class="k">최종 종합 평균</div><div class="v">${f1(st.final)}</div><div class="s">수학 ${cw["수학"] ?? 60} · 과학 ${cw["과학"] ?? 40}</div></div>
-    <div class="kpi"><div class="k">모의고사 환산 총점 평균</div><div class="v">${f1(st.mockRecent)}<small>/200</small></div><div class="s">최근 3회 · 수학·과학 같은 비율</div></div>
+    <div class="kpi"><div class="k">${EV} 환산 총점 평균</div><div class="v">${f1(st.mockRecent)}<small>/200</small></div><div class="s">최근 3회 · 수학·과학 같은 비율</div></div>
     <div class="kpi"><div class="k">1지망 안전선 통과</div><div class="v">${pass}<small>명</small></div><div class="s">근접 ${near}명 · 안전선 −10점 이내</div></div>
     <div class="kpi"><div class="k">노트 미흡 평균</div><div class="v">${f1(st.note)}<small>회</small></div><div class="s">오답 ${f1(st.ntM)} · 이론 ${f1(st.ntS)}</div></div>
   </div>
@@ -140,7 +142,7 @@ function detail(app: App, d: EvResp, r: EvRow, cname: string, subj: (id: number 
   const st = d.st, sw = strengths(r, st, d.subjects);
   const subs = d.subjects.filter((s) => r.comp[s.id]);
   const W = d.weights ?? {};
-  const items: [keyof EvRow["comp"][string], string, string][] = [["attendance", "출결", "att"], ["textbook", "교재", "book"], ["attitude", "수업태도", "beh"], ["activity", "적극성", "act"], ["homework", "과제", "hw"], ["test", "테스트", "test"], ["mock", "모의고사", "mock"]];
+  const items: [keyof EvRow["comp"][string], string, string][] = [["attendance", "출결", "att"], ["textbook", "교재", "book"], ["attitude", "수업태도", "beh"], ["activity", "적극성", "act"], ["homework", "과제", "hw"], ["test", "테스트", "test"], ["mock", EV, "mock"]];
   const wsum = items.reduce((a, [, , k]) => a + Number(W[k] ?? 0), 0) || 1;
   const ed = can(app, "scores_weekly", "editor");
   const g1 = d.schools.find((x) => x[0] === r.hope1)?.[1];
@@ -149,7 +151,7 @@ function detail(app: App, d: EvResp, r: EvRow, cname: string, subj: (id: number 
   const weeks = d.weeks.filter((w) => w.from <= now); // 지난 주차까지
   const mini = (l: string, v: number | null, a: number | null) => html`<div><span>${l}</span><b>${f1(v)}</b><em>${v != null && a != null ? sg(v - a) : ""}</em></div>`;
   return html`<div class="card"><div class="ch"><b>학생 상세 · ${r.name}</b><span class="note">${cname} · ${r.rank}위 / ${d.rows.filter((x) => x.final != null).length}명</span></div><div class="cb">
-    <div class="mini4">${mini("최종 종합", r.final, st.final)}${mini("수학", r.math, st.math)}${mini("과학", r.sci, st.sci)}${mini("모의 환산 (최근 3회 · 200)", r.mockRecent, st.mockRecent)}</div>
+    <div class="mini4">${mini("최종 종합", r.final, st.final)}${mini("수학", r.math, st.math)}${mini("과학", r.sci, st.sci)}${mini(`${EV} 환산 (최근 3회 · 200)`, r.mockRecent, st.mockRecent)}</div>
     <p class="note" style="margin:4px 0 12px">작은 숫자는 반 평균과의 차이</p>
     <div class="hope"><label>1지망 ${schoolSel(app, d, r, "hope1", ed)}</label><label>2지망 ${schoolSel(app, d, r, "hope2", ed)}</label>
       <div class="rec"><span class="note">우리 판단 · 지원 가능 (안전선 기준)</span>
@@ -157,13 +159,13 @@ function detail(app: App, d: EvResp, r: EvRow, cname: string, subj: (id: number 
         ${r.h1?.pv ? html`<span class="note">1지망 ${r.hope1} → ${r.h1.pv} (안전선 ${sg(r.h1.m)})</span>` : nothing}
         ${(() => { const g = d.schools.find((s) => s[0] === r.hope2)?.[1], a = g != null ? r.adm[g] : null; return a?.pv ? html`<span class="note">2지망 ${r.hope2} → ${a.pv} (안전선 ${sg(a.m)})</span>` : nothing; })()}</div></div>
     <h4>지원 가능 영재학교</h4>${admTable(d, r)}
-    <p class="note" style="margin:4px 0 12px">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래. 학생 모의 종합은 커트라인이 입력된 최근 3회 평균입니다.</p>
+    <p class="note" style="margin:4px 0 12px">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래. 학생 점수는 커트라인이 입력된 최근 3회 ${EV} 환산 총점 평균입니다.</p>
     <div class="two">
       <div><h4>강점</h4><ul class="sw">${sw.good.length ? sw.good.map((x) => html`<li>${x.t}</li>`) : html`<li class="note">반 평균보다 3점 이상 높은 항목이 아직 없습니다</li>`}</ul></div>
       <div><h4>보완할 점</h4><ul class="sw bad">${sw.bad.length ? sw.bad.map((x) => html`<li>${x.t}</li>`) : html`<li class="note">반 평균보다 3점 이상 낮은 항목이 없습니다</li>`}</ul></div>
     </div>
     <div class="two">
-      <div><h4>모의고사 종합 추이 (200점)</h4>${trendChart(r, st, { cut: cutPts })}</div>
+      <div><h4>${EV} 종합 추이 (200점)</h4>${trendChart(r, st, { cut: cutPts })}</div>
       <div><h4>과목별 종합 점수</h4>${subjectBars(r, st, d.subjects)}</div>
     </div>
     <h4>항목별 점수</h4>
@@ -176,5 +178,6 @@ function detail(app: App, d: EvResp, r: EvRow, cname: string, subj: (id: number 
       <tbody>${([["수학 오답노트", r.ntBy.m, r.ntM], ["과학 이론노트", r.ntBy.s, r.ntS]] as [string, Record<string, number>, number][]).map(([l, o, t]) => html`<tr><td><b>${l}</b></td>
         ${weeks.map((w) => html`<td class="c">${o[w.no] ? html`<b style="color:var(--warn)">${o[w.no]}</b>` : html`<span class="note">·</span>`}</td>`)}<td class="c"><b>${t}</b></td></tr>`)}</tbody></table></div>
     <p class="note" style="margin-top:10px">과목 종합 = 넣은 항목만 가중 평균 − 노트 미흡 감점 · 최종 = 수학 ${d.cat_weights?.["수학"] ?? 60} : 과학 ${d.cat_weights?.["과학"] ?? 40} ${subj(r.weak) ? `취약 과목: ${subj(r.weak)}` : ""}</p>
+    ${mockFromScores(app, r.student_id, r.name)}
   </div></div>`;
 }

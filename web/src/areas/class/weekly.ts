@@ -11,8 +11,9 @@ import { head } from "../../shell/layout";
 import { className, dlabel, S, type Session, staffName, subjName, today } from "./state";
 import { inOrder, track } from "./busy";
 import { inputAlerts } from "./alerts";
+import { EV } from "../../shared/core/class_words";
 
-interface Info { on_date: string; start_t: string; end_t: string; week_label: string; mock: boolean; mock_max: number | null; linked?: string | null; subject: string | null; category: string | null; staff: string | null; staff_email: string | null; class_name: string }
+interface Info { on_date: string; start_t: string; end_t: string; week_label: string; mock: boolean; mock_max: number | null; subject: string | null; category: string | null; staff: string | null; staff_email: string | null; class_name: string }
 interface Rec { student_id: string; att: string | null; book: boolean | null; beh: number | null; nt: number | null; hw: string | null; act: number | null; test: number | null; mock: number | null; ver: number; updated_by: string }
 interface Sheet { info: Info; students: { student_id: string; name: string; name_no: number }[]; records: Rec[] }
 type Field = "att" | "book" | "beh" | "nt" | "hw" | "act" | "test" | "mock";
@@ -106,7 +107,7 @@ export function inputMain(app: App, sidPart?: string, cidPart?: string): Templat
   const bar = html`<div class="pickbar">
     <button class="btn sm" ?disabled=${i <= 0} @click=${() => { const p = ss[i - 1]; pick(p.id, p.cells.find((c) => c.class_id === cid)?.class_id ?? p.cells[0].class_id); }} aria-label="이전 회차">◀</button>
     <select class="sel" style="width:auto" aria-label="회차" @change=${(e: Event) => { const p = ss.find((x) => x.id === Number((e.target as HTMLSelectElement).value))!; pick(p.id, p.cells.find((c) => c.class_id === cid)?.class_id ?? p.cells[0].class_id); }}>
-      ${ss.map((s) => html`<option value=${String(s.id)} ?selected=${s.id === sid}>${s.week_label ? `${s.week_label} · ` : ""}${dlabel(s.on_date)} ${s.start_t}${s.mock ? " · 모의" : ""}</option>`)}</select>
+      ${ss.map((s) => html`<option value=${String(s.id)} ?selected=${s.id === sid}>${s.week_label ? `${s.week_label} · ` : ""}${dlabel(s.on_date)} ${s.start_t}${s.mock ? ` · ${EV}` : ""}</option>`)}</select>
     <button class="btn sm" ?disabled=${i >= ss.length - 1} @click=${() => { const p = ss[i + 1]; pick(p.id, p.cells.find((c) => c.class_id === cid)?.class_id ?? p.cells[0].class_id); }} aria-label="다음 회차">▶</button>
     <div class="seg" role="tablist" aria-label="반">${sess.cells.map((c) => html`<button role="tab" class=${c.class_id === cid ? "on" : ""} @click=${() => pick(sid, c.class_id)}
       title=${`${subjName(c.subject_id)} ${staffName(c.staff_id)}`}>${className(c.class_id)}</button>`)}</div>
@@ -116,7 +117,7 @@ export function inputMain(app: App, sidPart?: string, cidPart?: string): Templat
   return html`${head({ crumb: "수업 › 평가", title: "성적 입력",
     chips: inf ? html`<span class="chip">${dlabel(inf.on_date)} ${inf.start_t}~${inf.end_t}</span><span class="chip info">${inf.class_name}</span>
       ${inf.subject ? html`<span class="chip">${inf.subject}</span>` : nothing}${inf.staff ? html`<span class="chip">${inf.staff}</span>` : nothing}
-      ${inf.mock ? html`<span class="chip warn">모의고사 회차</span>` : nothing}${W.saved ? html`<span class="note">${W.saved}</span>` : nothing}` : undefined,
+      ${inf.mock ? html`<span class="chip warn">${EV} 회차</span>` : nothing}${W.saved ? html`<span class="note">${W.saved}</span>` : nothing}` : undefined,
     actions: ed && sh ? html`<button class="btn" @click=${() => { W.paste = !W.paste; app.redraw(); }}>📋 엑셀에서 붙여넣기</button>` : undefined })}
   <div class="content">${bar}${inputAlerts(app, sid, cid, weeklyDirty.n)}${W.paste && ed && sh ? pastePanel(app, sh, sid, cid) : nothing}${W.err ? html`<div class="card"><div class="empty">${W.err}</div></div>`
     : !sh ? html`<div class="loading">불러오는 중…</div>` : grid(app, sh, sid, cid, ed)}</div>`;
@@ -135,14 +136,13 @@ function grid(app: App, sh: Sheet, sid: number, cid: number, ed: boolean): Templ
   const noteLab = inf.category === "과학" ? "이론노트 미흡" : "오답노트 미흡";
   const done = sh.records.filter((r) => FIELDS.some((f) => r[f] != null)).length;
   return html`
-  ${inf.mock ? html`<div class="note" style="margin:0 0 8px">${inf.linked
-    ? html`<span class="chip ok">모의고사에서 가져옴</span> 이 회차의 모의 원점수·만점(${inf.mock_max ?? "영역 없음"})은 성적 › 모의고사 <b>${inf.linked}</b> 에서 읽습니다. 여기서는 고칠 수 없습니다.`
-    : inf.mock_max != null
-    ? html`모의고사 만점 <b>${inf.mock_max}</b>점 (평가 설정에서 정함). 원점수만 넣으면 평가 때 (원점수 ÷ 만점 × 100)으로 바꿉니다.`
-    : html`<span class="chip warn">만점 미정</span> 원점수는 지금 넣어도 됩니다. 만점은 원장님이 평가 설정에서 회차·과목별로 정합니다.`}</div>` : nothing}
+  ${inf.mock ? html`<div class="note" style="margin:0 0 8px">${inf.mock_max != null
+    ? html`${EV} 만점 <b>${inf.mock_max}</b>점 (평가 설정에서 정함). 원점수만 넣으면 평가 때 (원점수 ÷ 만점 × 100)으로 바꿉니다.`
+    : html`<span class="chip warn">만점 미정</span> 원점수는 지금 넣어도 됩니다. 만점은 원장님이 평가 설정에서 회차·과목별로 정합니다.`}
+    와이즈만 모의고사 점수는 여기가 아니라 성적 › 모의고사에서 넣습니다.</div>` : nothing}
   ${sh.students.length ? html`<div class="gridwrap"><table class="g wk">
     <thead><tr><th class="fx" style="left:0;min-width:110px">학생</th><th>출결</th><th>교재<br>미지참</th><th>태도<br>지적</th><th title=${noteLab}>${noteLab.split(" ")[0]}<br>미흡</th>
-      <th>과제</th><th>발표</th><th>위클리<br>테스트</th>${inf.mock ? html`<th>모의<br>원점수</th>` : nothing}</tr></thead>
+      <th>과제</th><th>발표</th><th>위클리<br>테스트</th>${inf.mock ? html`<th>${EV}<br>원점수</th>` : nothing}</tr></thead>
     <tbody>${sh.students.map((st) => {
       const r = byId.get(st.student_id);
       const id = st.student_id;
@@ -153,7 +153,7 @@ function grid(app: App, sh: Sheet, sid: number, cid: number, ed: boolean): Templ
         ${num(id, "beh", r?.beh ?? null, 50)}${num(id, "nt", r?.nt ?? null, 50)}
         <td class="inp sel3"><select ?disabled=${!ed} @change=${sv(id, "hw")} aria-label="과제">${["", "A", "B", "C", "D"].map((o) => html`<option value=${o} ?selected=${(r?.hw ?? "") === o}>${o || "—"}</option>`)}</select></td>
         ${num(id, "act", r?.act ?? null, 50)}${num(id, "test", r?.test ?? null, 100, "0.1")}
-        ${inf.mock ? (inf.linked ? html`<td class="c" title="모의고사에서 가져옴(읽기 전용)">${r?.mock ?? ""}</td>` : num(id, "mock", r?.mock ?? null, inf.mock_max ?? 1000, "0.1")) : nothing}
+        ${inf.mock ? num(id, "mock", r?.mock ?? null, inf.mock_max ?? 1000, "0.1") : nothing}
       </tr>`;
     })}</tbody></table></div>
     <div class="note" style="margin-top:8px">${done}/${sh.students.length}명 입력. 칸을 바꾸면 바로 저장됩니다. 빈 칸은 기본값(출석·교재 지참·지적 0·미흡 0·발표 0)으로 계산합니다. 태도 지적·노트 미흡·발표는 횟수, 위클리테스트는 100점 기준.
@@ -163,7 +163,7 @@ function grid(app: App, sh: Sheet, sid: number, cid: number, ed: boolean): Templ
 
 /** 엑셀에서 붙여넣기(참고사이트와 같은 규칙): 점수 열만 복사하면 표의 가나다 순서대로, '이름 점수' 두 열이면 이름으로 맞춘다. */
 function pastePanel(app: App, sh: Sheet, sid: number, cid: number): TemplateResult {
-  const fields: [Field, string][] = [["test", "위클리테스트 점수"], ...(sh.info.mock && !sh.info.linked ? [["mock", "모의고사 원점수"] as [Field, string]] : []),
+  const fields: [Field, string][] = [["test", "위클리테스트 점수"], ...(sh.info.mock ? [["mock", `${EV} 원점수`] as [Field, string]] : []),
     ["hw", "과제 (A~D)"], ["act", "발표 횟수"], ["beh", "태도 지적"], ["nt", "노트 미흡"], ["att", "출결 (출석/지각/결석)"]];
   if (!fields.some(([f]) => f === W.pf)) W.pf = "test";
   const apply = async () => {

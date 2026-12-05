@@ -179,9 +179,9 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   }
   await side(page).getByRole("link", { name: "시간표 상세" }).click();
   await page.locator("table.tt tbody tr").first().locator("td").nth(1).click();
-  await dlg(page).getByLabel(/모의고사 회차/).check();
+  await dlg(page).getByLabel(/실전특강 평가 회차/).check();
   await dlg(page).getByRole("button", { name: "저장" }).click();
-  await expect(page.locator("table.tt tbody tr").first()).toContainText("모의");
+  await expect(page.locator("table.tt tbody tr").first()).toContainText("실전특강 평가");
 
   // 만점은 평가 설정에서(원장), 회차 × 과목
   await side(page).getByRole("link", { name: "평가 설정" }).click();
@@ -194,7 +194,7 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   await side(page).getByRole("link", { name: "성적 입력" }).click();
   await expect(page.getByRole("heading", { name: "성적 입력" })).toBeVisible();
   await expect(page.locator("table.wk tbody tr")).toHaveCount(2);
-  await expect(page.locator(".content .note", { hasText: "모의고사 만점 50점" })).toBeVisible();
+  await expect(page.locator(".content .note", { hasText: "실전특강 평가 만점 50점" })).toBeVisible();
   const row = page.locator("table.wk tbody tr", { hasText: "김하나" });
   await expect(row.getByLabel("출결")).toHaveValue("");
   await expect(row.getByLabel("출결").locator("option:checked")).toHaveText("출석");
@@ -260,7 +260,7 @@ test("성적 권한만 있는 선생님: 평가 화면만, 시간표는 못 봄"
   await loginAs(page, "t2@test.kr", "선생님");
   await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "수업" }).click();
   await expect(page.getByRole("heading", { name: "성적 입력" })).toBeVisible();
-  await expect(side(page).getByRole("link")).toHaveText(["성적 입력", "입력 현황", "평가 대시보드", "모의고사 성적표", "학생 리포트", "집중관리", "과목 경보"]);
+  await expect(side(page).getByRole("link")).toHaveText(["성적 입력", "입력 현황", "평가 대시보드", "실전특강 평가 성적표", "학생 리포트", "집중관리", "과목 경보"]);
   await expect(page.locator("table.wk tbody tr")).toHaveCount(2);
 });
 

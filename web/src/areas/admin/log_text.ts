@@ -32,7 +32,7 @@ const KEY_BY_ACTION: Record<string, Record<string, string>> = {
 const VAL: Record<string, string> = {
   math: "수학", sci: "과학", both: "두 과목", hidden: "숨김(쓰인 곳이 있어 지우지 않음)", deleted: "지움",
   course: "과정", term: "학기", subject: "과목", class: "반", holiday: "휴강",
-  att: "출결", book: "교재 미지참", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act: "발표", test: "테스트", mock: "모의고사 원점수",
+  att: "출결", book: "교재 미지참", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act: "발표", test: "테스트", mock: "실전특강 평가 원점수",
   hope1: "1지망", hope2: "2지망", note: "비고",
   ...(KIND_LABEL as Record<string, string>),
 };

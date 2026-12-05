@@ -21,6 +21,7 @@ import { reportMain } from "./report";
 import { mockSheetMain } from "./mocksheet";
 import { alertBadge, alertsMain } from "./alerts";
 import { navItem } from "../../shared/ui/icons";
+import { EV } from "../../shared/core/class_words";
 
 type Need = "viewer" | "editor" | "admin";
 const SCREENS: { key: string; label: string; group: string; icon: string; area: string; need: Need }[] = [
@@ -33,7 +34,7 @@ const SCREENS: { key: string; label: string; group: string; icon: string; area: 
   { key: "input", label: "성적 입력", group: "평가", icon: "pencil", area: "scores_weekly", need: "viewer" },
   { key: "status", label: "입력 현황", group: "평가", icon: "bars", area: "scores_weekly", need: "viewer" },
   { key: "dash", label: "평가 대시보드", group: "평가", icon: "trend", area: "scores_weekly", need: "viewer" },
-  { key: "mock", label: "모의고사 성적표", group: "평가", icon: "list", area: "scores_weekly", need: "viewer" },
+  { key: "mock", label: `${EV} 성적표`, group: "평가", icon: "list", area: "scores_weekly", need: "viewer" },
   { key: "report", label: "학생 리포트", group: "평가", icon: "doc", area: "scores_weekly", need: "viewer" },
   { key: "focus", label: "집중관리", group: "평가", icon: "target", area: "scores_weekly", need: "viewer" },
   { key: "alerts", label: "과목 경보", group: "평가", icon: "bell", area: "scores_weekly", need: "viewer" },

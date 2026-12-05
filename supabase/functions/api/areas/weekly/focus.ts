@@ -11,7 +11,6 @@ import { type Session, weeksOf } from "../../lib/weekly_eval.ts";
 import { cause, inWin, windowsOf } from "../../lib/weekly_focus.ts";
 import { rules } from "./actions.ts";
 import { evalData } from "./dashboard.ts";
-import { linkOf, maxWith, withLink } from "../../lib/mock_link.ts";
 
 export const KINDS = ["보충수업", "학생 상담", "학부모 상담", "과제 재제출", "기타"];
 const todayKST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
@@ -48,7 +47,6 @@ export default [
       // 기본: 성적이 들어온 가장 최근 리포트(원본 latestK)
       const used = new Set((await tx`select distinct r.session_id::int as id from class.records r join class.sessions s on s.id = r.session_id
                                      where s.term_id = ${t.id}`).map((x) => weekOf.get(x.id as number)));
-      for (const c of (await linkOf(tx, t.id)).cells) if (c.mock != null) used.add(weekOf.get(c.session_id)); // 모의고사에서 읽는 회차(Q-01)
       let w = wins.find((x) => x.k === Number(body.k));
       if (!w) w = [...wins].reverse().find((x) => used.has(x.upto)) ?? wins[0];
       const assign = await assignOf(tx, t.id);
@@ -94,14 +92,12 @@ export default [
                              join class.sessions s on s.id = m.session_id where s.term_id = ${t.id}`;
       const mm = new Map(maxes.map((x) => [`${x.session_id}:${x.subject_id}`, x.m as number]));
       const def = (r.mock_default ?? {}) as Record<string, number>;
-      const link = await linkOf(tx, t.id); // 모의고사 시험에 연결된 회차의 모의 원점수·만점은 모의고사에서(Q-01)
-      const recs = withLink(records as unknown as ARec[], link, (c) => ({ session_id: c.session_id, class_id: c.class_id, student_id: c.student_id, att: null, hw: null, nt: null, test: null, mock: c.mock, book: null, beh: null, act: null }));
       const follows = await followsOf(tx, t.id);
       const today = todayKST();
       let alerts = computeAlerts({
         cfg, subjects: subjects as unknown as { id: number; name: string; category: string }[], sessions, cells: cells as unknown as ACell[],
-        students: students as unknown as { student_id: string; name: string; class_id: number | null }[], records: recs,
-        maxOf: maxWith(link, (sid, sub) => mm.get(`${sid}:${sub}`) ?? (def[String(sub)] != null ? Number(def[String(sub)]) : null)),
+        students: students as unknown as { student_id: string; name: string; class_id: number | null }[], records: records as unknown as ARec[],
+        maxOf: (sid, sub) => mm.get(`${sid}:${sub}`) ?? (def[String(sub)] != null ? Number(def[String(sub)]) : null),
         follows: follows as unknown as AFollow[], today,
       });
       if (body.session_id != null) { // 성적 입력 화면: 그 칸(회차 × 반)의 이번 주 그 과목 경보만

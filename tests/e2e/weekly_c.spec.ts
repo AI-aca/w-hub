@@ -98,9 +98,9 @@ async function ownerAt(page: Page, path: string) {
 test("커트라인·1지망: 평가 대시보드에 입력하고 판단이 붙음", async ({ page }) => {
   await ownerAt(page, `dash/${S.cls}`);
   await expect(page.getByRole("heading", { name: "평가 대시보드" })).toBeVisible();
-  await expect(page.locator(".card", { hasText: "회차별 모의고사 커트라인" })).toBeVisible();
+  await expect(page.locator(".card", { hasText: "회차별 실전특강 평가 커트라인" })).toBeVisible();
   // 결정 12: 커트라인은 모의 표시 순번에 붙으므로, 표시를 바꾸면 밀린다는 안내가 입력 칸 바로 아래에 있다
-  await expect(page.locator(".card", { hasText: "회차별 모의고사 커트라인" }).locator(".cutwarn")).toContainText("다른 회차로 밀립니다");
+  await expect(page.locator(".card", { hasText: "회차별 실전특강 평가 커트라인" }).locator(".cutwarn")).toContainText("다른 회차로 밀립니다");
   const cut = (round: number, g: string) => page.getByLabel(`${round}회 ${g} 커트라인`);
   // 모의 종합 200점 환산 최근 3회 평균 기준: 그룹0 안전선 150~160, 그룹1 140
   // 칸 하나를 고치고 서버 응답이 올 때까지 기다린 뒤 다음 칸으로(토스트 글자는 겹쳐 보여 기준이 못 됨)
@@ -156,10 +156,10 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await expect(page.locator(".rp-page")).toHaveCount(3);
   await page.getByLabel("학생").selectOption({ label: "강나래" });
   await expect(page.locator(".namebox")).toHaveText("강나래");
-  await expect(page.locator(".rp-sum textarea")).toHaveValue(/강나래 학생은 1차 기간\(모의고사 1~3회\)/);
-  await expect(page.locator(".rp-kpi")).toContainText("모의고사 환산 총점 (200)");
-  await expect(page.locator("svg[aria-label='모의고사 종합 추이(200점)']")).toBeVisible();
-  await expect(page.locator(".rp-page").nth(1)).toContainText("모의고사 성적표");
+  await expect(page.locator(".rp-sum textarea")).toHaveValue(/강나래 학생은 1차 기간\(실전특강 평가 1~3회\)/);
+  await expect(page.locator(".rp-kpi")).toContainText("실전특강 평가 환산 총점 (200)");
+  await expect(page.locator("svg[aria-label='실전특강 평가 종합 추이(200점)']")).toBeVisible();
+  await expect(page.locator(".rp-page").nth(1)).toContainText("실전특강 평가 성적표");
   await expect(page.locator(".rp-page").nth(2)).toContainText("다음 리포트까지 실행 계획");
   await expect(page.locator(".rp-care")).toHaveCount(0); // 1차에는 사후관리 한 줄 없음
   await shot(page, "34_리포트_화면");
@@ -200,19 +200,22 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await page.getByRole("tab", { name: /^2차/ }).click();
   await page.getByLabel("학생").selectOption({ label: "박서연" });
   await expect(page.locator(".rp-care")).toContainText("지난 리포트 이후(3/21 ~ 4/11) 학원에서 보충수업 1회, 학부모 상담 1회를 진행했습니다.");
-  await expect(page.locator("svg[aria-label='모의고사 종합 추이(200점)']")).toBeVisible();
+  await expect(page.locator("svg[aria-label='실전특강 평가 종합 추이(200점)']")).toBeVisible();
   await shot(page, "38_리포트_2차_사후관리");
   await page.locator(".rp-page").nth(2).screenshot({ path: shots ? `${shots}/39_리포트_2차_3쪽.png` : undefined });
   await page.locator(".rp-page").nth(1).screenshot({ path: shots ? `${shots}/39_리포트_2차_2쪽.png` : undefined });
 });
 
-test("모의고사 성적표: 회차·반, 평균·백분위·환산·석차", async ({ page }) => {
+test("실전특강 평가 성적표: 회차·반, 평균·상위 %·환산·석차", async ({ page }) => {
   await ownerAt(page, "mock");
-  await expect(page.getByRole("heading", { name: "모의고사 성적표" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "실전특강 평가 성적표" })).toBeVisible();
   const rows = page.locator("table.mk tbody tr:not(.sub-h)");
   await expect(rows).toHaveCount(6);
   await expect(rows.first()).toContainText("강나래"); // 마지막 회차 환산 1등
   await expect(rows.first().locator("td").last()).toHaveText("1");
+  // 백분위는 '상위 %'(작을수록 잘함, 성적 › 모의고사와 같은 뜻 — 문서 61 1-5)
+  await expect(page.locator("table.mk thead")).toContainText("상위 %");
+  await expect(page.locator("table.mk thead")).not.toContainText("백분위");
   // 만점 줄의 환산 만점은 원본처럼 정수(120·80, 검수 L-4)
   const mx = page.locator("table.mk tbody tr.sub-h").first().locator("td");
   await expect(mx.nth(8)).toHaveText("120");
@@ -300,7 +303,7 @@ test("엑셀 백업: 내려받은 .xlsx 의 시트 6개와 내용", async ({ pag
   }
   expect(Object.keys(files).sort()).toEqual(["[Content_Types].xml", "_rels/.rels", "xl/_rels/workbook.xml.rels", "xl/styles.xml", "xl/workbook.xml",
     ...[1, 2, 3, 4, 5, 6].map((i) => `xl/worksheets/sheet${i}.xml`)].sort());
-  for (const nm of ["학생", "성적기록", "모의고사", "사후관리", "커트라인", "모의고사 만점"]) expect(files["xl/workbook.xml"]).toContain(`name="${nm}"`);
+  for (const nm of ["학생", "성적기록", "실전특강 평가", "사후관리", "커트라인", "실전특강 평가 만점"]) expect(files["xl/workbook.xml"]).toContain(`name="${nm}"`);
   expect(files["xl/worksheets/sheet1.xml"]).toContain("강나래");
   expect(files["xl/worksheets/sheet1.xml"]).toContain("서울과학고"); // 위 시험에서 고른 지망
   expect(files["xl/worksheets/sheet5.xml"]).toContain("<v>160</v>"); // 커트라인 6회

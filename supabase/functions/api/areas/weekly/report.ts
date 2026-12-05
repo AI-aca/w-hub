@@ -12,12 +12,12 @@ import { actionPlan, chartNote, fuSummary, hwLetter, mockStats, mockTable, type 
 import { mean } from "../../lib/weekly_eval.ts";
 import { rules } from "./actions.ts";
 import { cutOf, evalData } from "./dashboard.ts";
-import { linkOf, maxWith } from "../../lib/mock_link.ts";
 import { followsOf, sessionsOf } from "./focus.ts";
+import { EV } from "../../lib/class_words.ts";
 
 const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
 
-/** 학기의 모의 회차 자료: 주차·과목·수강생·모의 원점수·만점. 회차(1부터)마다 전체 수강생 기준 성적표 계산을 돕는다. */
+/** 학기의 실전특강 평가 회차 자료(칸 이름은 옛 그대로 mock): 주차·과목·수강생·원점수·만점. 회차(1부터)마다 그 회차를 본 학생 모두 기준 성적표 계산을 돕는다. */
 async function mockWorld(tx: Tx, t: { id: number; course_id: number }) {
   const sessions = await sessionsOf(tx, t.id);
   const { weeks, weekOf } = weeksOf(sessions);
@@ -26,17 +26,15 @@ async function mockWorld(tx: Tx, t: { id: number; course_id: number }) {
   const enr = await tx`select e.student_id, s.name, s.name_no, e.class_id::int as class_id, k.name as class_name, e.hope1, e.hope2
                        from class.enrollments e join people.students s on s.id = e.student_id left join class.classes k on k.id = e.class_id
                        where e.course_id = ${t.course_id} and e.status = 'active' order by k.sort nulls last, s.name, s.name_no`;
-  const link = await linkOf(tx, t.id); // 모의고사 시험에 연결된 회차의 모의 원점수·만점은 모의고사에서(Q-01)
-  const recs = [...(await tx`select r.session_id::int as session_id, r.student_id, c.subject_id::int as subject_id, r.mock::float as value
+  const recs = await tx`select r.session_id::int as session_id, r.student_id, c.subject_id::int as subject_id, r.mock::float as value
                         from class.records r join class.session_cells c on c.session_id = r.session_id and c.class_id = r.class_id
                         join class.sessions s on s.id = r.session_id
-                        where s.term_id = ${t.id} and r.mock is not null and c.subject_id is not null`).filter((x) => !link.sessions.has(x.session_id as number)),
-    ...link.cells.filter((c) => c.mock != null).map((c) => ({ session_id: c.session_id, student_id: c.student_id, subject_id: c.subject_id, value: c.mock }))];
+                        where s.term_id = ${t.id} and r.mock is not null and c.subject_id is not null`;
   const maxes = await tx`select m.session_id::int as session_id, m.subject_id::int as subject_id, m.max_score::float as m from class.mock_max m
                          join class.sessions s on s.id = m.session_id where s.term_id = ${t.id}`;
   const mm = new Map(maxes.map((x) => [`${x.session_id}:${x.subject_id}`, x.m as number]));
   const def = (r.mock_default ?? {}) as Record<string, number>;
-  const maxOf = maxWith(link, (sid, sub) => mm.get(`${sid}:${sub}`) ?? (def[String(sub)] != null ? Number(def[String(sub)]) : null));
+  const maxOf = (sid: number, sub: number) => mm.get(`${sid}:${sub}`) ?? (def[String(sub)] != null ? Number(def[String(sub)]) : null);
   const ord = new Map(sessions.map((s) => [s.id, s.on_date + s.start_t]));
   const bySess = new Map<number, Session[]>();
   for (const s of [...sessions].sort((a, b) => (ord.get(a.id)!).localeCompare(ord.get(b.id)!))) {
@@ -117,8 +115,8 @@ export default [
           student_id: r.student_id, name: r.name, rank: r.rank, n: d.list.length, hope1: r.hope1, hope2: r.hope2,
           summary: { text: saved.get(r.student_id) ?? auto, auto, saved: saved.has(r.student_id) },
           kpi: [
-            { l: "모의고사 환산 총점 (200)", v: pm("comp"), c: pc("comp") }, { l: "모의고사 수학 (100)", v: pm("math"), c: pc("math") },
-            { l: "모의고사 과학 (100 환산)", v: pm("sci"), c: pc("sci") }, { l: "최종 종합점수", v: r.final, c: st.final },
+            { l: `${EV} 환산 총점 (200)`, v: pm("comp"), c: pc("comp") }, { l: `${EV} 수학 (100)`, v: pm("math"), c: pc("math") },
+            { l: `${EV} 과학 (100 환산)`, v: pm("sci"), c: pc("sci") }, { l: "최종 종합점수", v: r.final, c: st.final },
           ],
           chart: {
             rounds, from: a, to: b, me: r.trend.filter((x) => rounds.includes(x.round)).map((x) => ({ round: x.round, comp: x.comp })),
@@ -171,13 +169,9 @@ export default [
       const t = await termOf(tx, ws, body.term_id);
       const round = Number(body.round), grp = Number(body.grp);
       const sessions = await sessionsOf(tx, t.id);
-      const { weeks, weekOf } = weeksOf(sessions);
+      const { weeks } = weeksOf(sessions);
       const n = weeks.filter((x) => x.mock).length;
-      if (!Number.isInteger(round) || round < 1 || round > n) fail("이 학기의 모의고사 회차가 아닙니다.");
-      // 모의고사 시험에 연결되고 그 시험 커트라인에 그룹 번호 줄이 있는 회차는 입력을 한 곳(모의고사 시험 설정)에서만(X-04)
-      for (const sid of (await linkOf(tx, t.id)).cut.keys()) {
-        if (weeks.find((w) => w.no === weekOf.get(sid))?.round === round) fail("이 회차 커트라인은 연결된 모의고사 시험 설정(성적 › 모의고사)에서 입력합니다.");
-      }
+      if (!Number.isInteger(round) || round < 1 || round > n) fail(`이 학기의 ${EV} 회차가 아닙니다.`);
       if (!Number.isInteger(grp) || grp < 0 || grp >= GROUPS.length) fail("커트라인 그룹이 올바르지 않습니다.");
       const v = body.value == null || body.value === "" ? null : Number(body.value);
       if (v != null && (!Number.isFinite(v) || v < 0 || v > 200)) fail("커트라인은 0~200점 사이로 입력하세요.");
@@ -206,7 +200,7 @@ export default [
     },
   }),
 
-  /** 모의고사 성적표(원점수·평균·백분위·환산·석차): 회차 × (반 거르기). 평균·백분위·석차는 과정 전체 수강생 기준(원본 '3학년 전체'). */
+  /** 실전특강 평가 성적표(원점수·평균·백분위·환산·석차): 회차 × (반 거르기). 평균·백분위·석차는 그 회차를 본 학생 모두 기준 — 반을 골라도 같음(원본 '3학년 전체', 원장님 2026-12-05). */
   defineAction({
     name: "mockSheet", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body }) => {
@@ -227,14 +221,16 @@ export default [
           rank: o.conv != null ? S.rank(o.conv) : null,
         };
       }).sort((a, b) => (b.conv ?? -1) - (a.conv ?? -1));
+      // 열 = 그 회차 합계 과목(lib/weekly_report.ts roundSubjects — '정수' 규칙은 그 함수 한 곳). 점수가 하나도 없는 회차는 과목 전부.
+      const all = W.subjects.filter((s) => s.category !== "기타"), sat = all.filter((s) => S.used.includes(s.id));
       return {
-        ok: true, convMax: { m: 200 * W.cw.m / (W.cw.m + W.cw.s), s: 200 * W.cw.s / (W.cw.m + W.cw.s) }, rounds: W.rounds, round, subjects: W.subjects.filter((s) => s.category !== "기타"), max: S.max, mx: S.mx, sx: S.sx, cnt: S.cnt, rows,
+        ok: true, convMax: { m: 200 * W.cw.m / (W.cw.m + W.cw.s), s: 200 * W.cw.s / (W.cw.m + W.cw.s) }, rounds: W.rounds, round, subjects: sat.length ? sat : all, max: S.max, mx: S.mx, sx: S.sx, cnt: S.cnt, rows,
         avg: { sub: Object.fromEntries(W.subjects.map((s) => [s.id, S.sub[s.id].avg])), ms: S.ms.avg, ss: S.ss.avg, tot: S.tot.avg, cm: S.cm.avg, cs: S.cs.avg, conv: S.conv.avg },
       };
     },
   }),
 
-  /** 엑셀 백업 자료(관리 권한만 — 결정 4, 2026-11-29): 학생·성적 기록·모의고사·사후관리·커트라인·모의 만점. 파일 만들기는 화면에서. 연락처는 뺐다. */
+  /** 엑셀 백업 자료(관리 권한만 — 결정 4, 2026-11-29): 학생·성적 기록·실전특강 평가·사후관리·커트라인·평가 만점. 파일 만들기는 화면에서. 연락처는 뺐다. */
   defineAction({
     name: "weeklyBackup", who: { area: "scores_weekly", need: "admin" },
     run: async ({ tx, ws, body, me }) => {
@@ -267,14 +263,14 @@ export default [
       const sheets = [
         { name: "학생", rows: [["이름", "반", "센터", "학교", "입학연도", "1지망", "2지망", "비고"],
           ...stu.map((s) => [s.name, s.class_name ?? "", s.center ?? "", s.school_name, num(s.entry_year), s.hope1, s.hope2, s.note])] },
-        { name: "성적기록", rows: [["주차", "날짜", "반", "학생", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "발표", "테스트", "모의고사 원점수"],
-          ...records.filter((r) => r.att != null || r.book === true || r.beh != null || r.nt != null || r.hw != null || r.act != null || r.test != null || r.mock != null).map((r) => [r.mock ? `${r.week_label} (모의)` : r.week_label, r.on_date, r.class_name, r.name_no ? `${r.student}${r.name_no}` : r.student, subj.get(r.subject_id as number) ?? "",
+        { name: "성적기록", rows: [["주차", "날짜", "반", "학생", "과목", "출결", "교재 미지참", "태도 지적", "노트 미흡", "과제", "발표", "테스트", `${EV} 원점수`],
+          ...records.filter((r) => r.att != null || r.book === true || r.beh != null || r.nt != null || r.hw != null || r.act != null || r.test != null || r.mock != null).map((r) => [r.mock ? `${r.week_label} (${EV})` : r.week_label, r.on_date, r.class_name, r.name_no ? `${r.student}${r.name_no}` : r.student, subj.get(r.subject_id as number) ?? "",
             r.att ?? "출석", r.book ? 1 : "", num(r.beh) || "", num(r.nt) || "", r.hw ?? "", num(r.act), num(r.test), num(r.mock)])] },
-        { name: "모의고사", rows: [["회차", "반", "학생", ...W.subjects.map((s) => s.name), "수학", "과학", "총점", "환산 수학", "환산 과학", "환산 총점"], ...mockRows] },
+        { name: EV, rows: [["회차", "반", "학생", ...W.subjects.map((s) => s.name), "수학", "과학", "총점", "환산 수학", "환산 과학", "환산 총점"], ...mockRows] },
         { name: "사후관리", rows: [["날짜", "반", "학생", "과목", "유형", "교사", "내용"],
           ...follows.map((f) => [f.on_date, who.get(f.student_id as string)?.class_name ?? "", who.get(f.student_id as string)?.name ?? f.student_id, f.subject_id == null ? "담임" : subj.get(f.subject_id as number) ?? "", f.kind, f.staff_name, f.body])] },
         { name: "커트라인", rows: [["회차", ...GROUPS], ...W.mockWeeks.map((w) => [`${w.round}회`, ...GROUPS.map((_, gi) => cut[w.round!]?.[gi] ?? "")])] },
-        { name: "모의고사 만점", rows: [["회차", ...W.subjects.map((s) => s.name)], ...W.mockWeeks.map((w) => [`${w.round}회`, ...W.subjects.map((s) => W.max(w.round!)[s.id] ?? "")])] },
+        { name: `${EV} 만점`, rows: [["회차", ...W.subjects.map((s) => s.name)], ...W.mockWeeks.map((w) => [`${w.round}회`, ...W.subjects.map((s) => W.max(w.round!)[s.id] ?? "")])] },
       ];
       await log(tx, me.email, "엑셀 백업", { term: t.id, sheets: sheets.map((s) => `${s.name}:${s.rows.length - 1}`) }, ws, "scores_weekly");
       return { ok: true, term: term?.name ?? "", sheets };

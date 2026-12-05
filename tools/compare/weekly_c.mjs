@@ -18,6 +18,7 @@ const E = await import(ROOT + "weekly_eval.ts");
 const A = await import(ROOT + "weekly_admit.ts");
 const R = await import(ROOT + "weekly_report.ts");
 const F = await import(ROOT + "weekly_focus.ts");
+const { EV } = await import(ROOT + "class_words.ts");
 
 // ── 원본 코드 조각(줄 번호는 문서 50 에 기록) ──
 const code = [L(651, 724), L(930, 1035), L(1208, 1214), L(1266, 1274), L(1302, 1306)].join("\n");
@@ -43,17 +44,25 @@ const pad = (n) => String(n).padStart(2, "0");
 const ymd = (m, d) => `${Y}-${pad(m)}-${pad(d)}`;
 const nextDay = (m, d) => { const t = new Date(Date.UTC(Y, m - 1, d + 1)); return [t.getUTCMonth() + 1, t.getUTCDate()]; };
 
-let fails = 0, checks = 0;
+let fails = 0, checks = 0, wordDiff = 0, pctDiff = 0;
+// 일부러 다름 1(문서 50 4절·문서 61): [수업]의 시험 이름을 '모의고사' → EV('실전특강 평가')로 바꿨다. W-HUB 글에서 EV 를 원본 말로 되돌렸을 때
+//   원본과 한 글자도 안 틀리면 '말 차이(일부러 다름)'로 따로 세고 차이(fails)에 넣지 않는다. 되돌려도 다르면 진짜 차이다.
+//   원본 목표 글 두 개만 어순이 달라("수학 모의고사를 반 평균" ↔ "<EV> 수학을 반 평균") 그 모양도 되돌린다.
+const wordBack = (t) => t.split(EV).join("모의고사").replace(/모의고사 (수학|과학)을 반 평균/g, "$1 모의고사를 반 평균");
+const isWord = (a, b) => typeof a === "string" && typeof b === "string" && b.includes(EV) && wordBack(b) === a;
 const eq = (a, b, what, tol = 0) => { // 표시 글자까지 같아야 하므로 숫자도 한 비트도 다르면 안 된다
   checks++;
   const ok = (a == null && b == null) || (typeof a === "number" && typeof b === "number" && Math.abs(a - b) <= tol * Math.max(1, Math.abs(a), Math.abs(b))) || a === b;
-  if (!ok) { fails++; if (fails < 25) console.log("차이:", what, "원본=", a, "W-HUB=", b); }
+  if (ok) return;
+  if (isWord(a, b)) { wordDiff++; return; }
+  fails++; if (fails < 25) console.log("차이:", what, "원본=", a, "W-HUB=", b);
 };
 
 // 글 비교: 한 글자도 다르면 안 된다.
 const eqText = (a, b, what) => {
   checks++;
   if (a === b) return;
+  if (isWord(a, b)) { wordDiff++; return; }
   fails++; if (fails < 25) console.log("차이:", what, "| 원본=", a, "| W-HUB=", b);
 };
 const BUNDLES = Number(process.argv[3] ?? 6);
@@ -223,10 +232,16 @@ for (let bundle = 0; bundle < BUNDLES; bundle++) {
       if (!o) continue;
       for (const k of ["ms", "ss", "tot", "cm", "cs", "conv"]) eq(o[k] ?? null, q[k] ?? null, `${tag} ${st.id} ${k}`);
       for (const sb of subjects) eq(o[sb.name] ?? null, q[sb.id] ?? null, `${tag} ${st.id} ${sb.name}`);
-      if (o.conv != null) { eq(S.rank(o.conv), N.rank(q.conv), tag + " 석차"); eq(O("pctOf")(S.conv.vals, o.conv), R.pctOf(N.conv.vals, q.conv), tag + " 백분위"); }
-      if (o.ms != null) eq(O("pctOf")(S.ms.vals, o.ms), R.pctOf(N.ms.vals, q.ms), tag + " 수학 백분위");
+      // 일부러 다름 2(문서 50 4절·문서 61 1-5): 원본 pctOf(나보다 낮은 비율, 클수록 잘함) 대신 '상위 %'(석차 ÷ 인원, 작을수록 잘함).
+      //   W-HUB 값을 원본 자료·원본 석차(S.rank)로 만든 상위 %와 비교한다 — 이것이 숫자 차이 0 이어야 한다.
+      //   원본 pctOf 값과 W-HUB 값이 다른 건수는 pctDiff 로 따로 센다(뜻이 바뀌었으니 다른 것이 정상).
+      const top = (n, rank) => Math.round(rank / n * 1000) / 10;
+      const pc = (vals, v, rank, nvals, nv, what) => { const w = R.pctOf(nvals, nv); eq(top(vals.length, rank), w, what); if (O("pctOf")(vals, v) !== w) pctDiff++; };
+      if (o.conv != null) { eq(S.rank(o.conv), N.rank(q.conv), tag + " 석차"); pc(S.conv.vals, o.conv, S.rank(o.conv), N.conv.vals, q.conv, tag + " 상위 %(원본 석차)"); }
+      if (o.ms != null) pc(S.ms.vals, o.ms, 1 + S.ms.vals.filter((x) => x > o.ms).length, N.ms.vals, q.ms, tag + " 수학 상위 %");
     }
   }
 }
 console.log(`확인 ${checks}건, 차이 ${fails}건 (숫자는 비트 단위, 글자는 한 글자 단위로 비교)`);
+console.log(`일부러 다름(차이에 안 넣음): 말 차이 ${wordDiff}건(모의고사 → ${EV}, 되돌리면 원본과 한 글자도 같음) · 백분위 방식 ${pctDiff}건(원본 '아래 비율' → W-HUB '상위 %', 값은 원본 석차로 확인)`);
 process.exit(fails ? 1 : 0);

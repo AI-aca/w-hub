@@ -2,7 +2,7 @@
 // 학년도 2030·새 계정(imp-*)·새 학생만 쓴다. 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
 //   권한(관리만, 서버가 막음 D-05) · 미리보기는 아무것도 쓰지 않음 · 새 시험 만들기(문항·커트라인·응시 줄·점수·칸 기록) · 우리 센터 = 명부 학생, 과거 자료용 센터 = 보존용 기록 ·
 //   덮어쓰기(점수만, 바뀐 칸만, 파일에 없는 응시자 그대로) · 미리보기 뒤 변경 = 충돌 · 전부 아니면 없음(만점 초과·명부에 없는 학생·센터·센터 범위·문항 구성 다름) ·
-//   5,000칸 한도와 과목으로 나눠 넣기 · 가져온 칸 되돌리기 · 실전특강 연결(가져온 점수가 실전특강 쪽 모의 원점수로 읽힘) · 성적 추이 자료(보존용 이름 가림·반·센터).
+//   5,000칸 한도와 과목으로 나눠 넣기 · 가져온 칸 되돌리기 · 실전특강 연결 없음(문서 61: 가져온 점수는 실전특강 평가 칸에 들어가지 않음) · 성적 추이 자료(보존용 이름 가림·반·센터).
 import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
@@ -220,7 +220,7 @@ Deno.test({ name: "5,000칸 한도: 넘으면 아무것도 안 넣고, 과목으
   eq(sh.takers.find((t: J) => t.taker_name === "옛7").s.slice(0, 3), [0, 1, 2]);
 }});
 
-Deno.test({ name: "실전특강 연결된 시험에 가져오면 실전특강 쪽 모의 원점수가 같은 값으로 읽힘(실전특강 쪽 저장은 그대로 거절)", ...opts, fn: async () => {
+Deno.test({ name: "문서 61: 옛 화면이 실전특강 회차를 보내도 잇지 않음 — 가져온 모의고사 점수는 실전특강 평가 칸과 따로, 실전특강 쪽 입력은 그대로", ...opts, fn: async () => {
   const wk = T["imp-wk"];
   ok200(await W(wk, "classSetup", { kind: "course", name: "가져오기 시험반" }));
   const meta = ok200(await W(wk, "classMeta"));
@@ -244,8 +244,11 @@ Deno.test({ name: "실전특강 연결된 시험에 가져오면 실전특강 �
   const c = ok200(await W(T["imp-adm"], "mockImportCheck", base(rows)));
   ok200(await W(T["imp-adm"], "mockImport", { ...base(rows), expect: expectOf(c) }));
   const sheet = ok200(await W(wk, "weeklySheet", { session_id: s1, class_id: cls.id }));
-  eq(sheet.records.find((r: J) => r.student_id === S.가온)?.mock, 8.5, "실전특강 '대수' 모의 원점수 = 모의고사 대수 영역(가져온 값)");
-  eq((await W(wk, "recordSave", { session_id: s1, class_id: cls.id, student_id: S.가온, field: "mock", value: 3 })).status, 400, "연결된 회차는 실전특강 쪽 저장 거절 그대로");
+  eq(sheet.records.find((r: J) => r.student_id === S.가온)?.mock ?? null, null, "가져온 모의고사 점수는 실전특강 평가 원점수로 읽히지 않음(다른 시험)");
+  eq((await W(wk, "recordSave", { session_id: s1, class_id: cls.id, student_id: S.가온, field: "mock", value: 3 })).status, 200, "실전특강 평가는 수업에서 그대로 입력");
+  eq((await W(wk, "mockScoresOf", { student_ids: [S.가온] })).status, 403, "실전특강 권한만으로는 모의고사 못 봄");
+  const mine = ok200(await W(T["imp-vw"], "mockScoresOf", { student_ids: [S.가온] })).rows.find((r: J) => r.exam_id === I.e);
+  eq([mine.mt, mine.st], [12.5, 1], "수업 화면은 가져온 모의고사 점수를 학생·시험 기준으로 읽기만 함");
   I.cls = "W9반";
 }});
 

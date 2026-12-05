@@ -1,5 +1,6 @@
-// 수업 › 평가 › 학생 리포트: 차수(모의 3회마다)별 3쪽 리포트. 총평(고칠 수 있음)·모의 흐름·강점/보완·모의고사 성적표·지원 가능 학교·과목별 성취·학습 태도·사후관리 한 줄·실행 계획.
-// 참고사이트 '학생 리포트'와 같은 구성·문안(서버 lib/weekly_report.ts 가 계산). 인쇄(PDF 로 저장)는 브라우저 인쇄 창을 쓴다.
+// 수업 › 평가 › 학생 리포트: 차수(실전특강 평가 3회마다)별 3쪽 리포트. 총평(고칠 수 있음)·평가 흐름·강점/보완·실전특강 평가 성적표·지원 가능 학교·과목별 성취·학습 태도·사후관리 한 줄·실행 계획.
+// 참고사이트 '학생 리포트'와 같은 구성·문안(서버 lib/weekly_report.ts 가 계산, '모의고사' 말만 EV 로 — 문서 61). 인쇄(PDF 로 저장)는 브라우저 인쇄 창을 쓴다.
+// 리포트 아래(인쇄 안 됨)에 그 학생의 와이즈만 모의고사 성적(성적 › 모의고사에서 입력)을 읽기만 해서 보인다(mockread.ts).
 // 주소: #/weiz/class/<학기>/report/<반 id>/<차수>
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
@@ -13,6 +14,8 @@ import { type Adm, f1, pvClass, schoolLabel, sg } from "./evaltext";
 import { track } from "./busy";
 import { classes, S } from "./state";
 import { weeklyDirty } from "./weekly";
+import { mockFromScores } from "./mockread";
+import { EV } from "../../shared/core/class_words";
 
 interface MockCell { v: number | null; max: number | null; avg: number | null; pct: number | null }
 interface MockTable { round: number; date: string; rows: { label: string; sum: boolean; c: MockCell }[]; conv: MockCell }
@@ -68,16 +71,18 @@ export function reportMain(app: App, cPart?: string, kPart?: string): TemplateRe
 }
 
 function body(app: App, d: Resp, classId: number, cname: string, sel: Rep | undefined, to: (cid: number, k?: number) => void): TemplateResult {
-  if (!d.wins.length) return html`<div class="card"><div class="empty">리포트는 모의고사 회차가 3회 이상 정해지면(시간표 상세의 ‘모의’ 표시) 모의 3회마다 한 차수씩 만들어집니다. 지금 모의 회차는 ${d.mockCount}개입니다.</div></div>`;
+  if (!d.wins.length) return html`<div class="card"><div class="empty">리포트는 ${EV} 회차가 3회 이상 정해지면(시간표 상세의 ‘${EV} 회차’ 표시) 3회마다 한 차수씩 만들어집니다. 지금 ${EV} 회차는 ${d.mockCount}개입니다.</div></div>`;
   const w = d.win!, k = d.k;
   const ed = can(app, "scores_weekly", "editor");
+  const who = d.students.find((s) => s.student_id === R.sid);
   return html`<div class="pickbar no-print">
-    <div class="seg" role="tablist" aria-label="차수">${d.wins.map((x) => html`<button role="tab" class=${x.k === k ? "on" : ""} @click=${() => to(classId, x.k)}>${x.k}차 (모의 ${3 * x.k - 2}~${3 * x.k}회)</button>`)}</div>
+    <div class="seg" role="tablist" aria-label="차수">${d.wins.map((x) => html`<button role="tab" class=${x.k === k ? "on" : ""} @click=${() => to(classId, x.k)}>${x.k}차 (${EV} ${3 * x.k - 2}~${3 * x.k}회)</button>`)}</div>
     <select class="sel" style="width:auto;min-width:160px" aria-label="학생" @change=${(e: Event) => { R.sid = (e.target as HTMLSelectElement).value; app.redraw(); }}>
-      ${d.students.map((s) => html`<option value=${s.student_id} ?selected=${s.student_id === R.sid}>${s.name}${s.has ? "" : " (모의 성적 없음)"}</option>`)}</select>
-    <span class="note">${k}차 리포트 = 모의 ${3 * k}회까지의 성적 기준 · 기간 ${w.label}</span></div>
+      ${d.students.map((s) => html`<option value=${s.student_id} ?selected=${s.student_id === R.sid}>${s.name}${s.has ? "" : ` (${EV} 성적 없음)`}</option>`)}</select>
+    <span class="note">${k}차 리포트 = ${EV} ${3 * k}회까지의 성적 기준 · 기간 ${w.label}</span></div>
   ${sel ? html`<div class="rp-one">${sheet(sel, cname, k, ed, () => app.redraw(), d.schools)}</div>`
-    : html`<div class="card"><div class="empty">${d.students.length ? `모의고사 ${3 * k}회 성적이 입력되면 ${k}차 리포트가 만들어집니다.` : "이 반에 수강생이 없습니다."}</div></div>`}
+    : html`<div class="card"><div class="empty">${d.students.length ? `${EV} ${3 * k}회 성적이 입력되면 ${k}차 리포트가 만들어집니다.` : "이 반에 수강생이 없습니다."}</div></div>`}
+  ${who ? html`<div class="card no-print" style="margin-top:12px"><div class="cb">${mockFromScores(app, who.student_id, who.name)}</div></div>` : nothing}
   ${R.all ? html`<div class="rp-all">${d.reports.map((r) => sheet(r, cname, k, false, () => app.redraw(), d.schools))}</div>` : nothing}`;
 }
 
@@ -101,23 +106,23 @@ function sheet(r: Rep, cname: string, k: number, editable: boolean, redraw: () =
   return html`<div class="rp-sheet">
   <div class="rp-page">${hd}
     <div class="rp-id"><span class="namebox">${r.name}</span><span class="pill t">${cname}</span>
-      <span class="pill">${term} · ${k}차 (모의고사 ${a}~${b}회)</span>${r.hope1 ? html`<span class="pill">1지망 ${r.hope1}</span>` : nothing}${r.hope2 ? html`<span class="pill">2지망 ${r.hope2}</span>` : nothing}</div>
+      <span class="pill">${term} · ${k}차 (${EV} ${a}~${b}회)</span>${r.hope1 ? html`<span class="pill">1지망 ${r.hope1}</span>` : nothing}${r.hope2 ? html`<span class="pill">2지망 ${r.hope2}</span>` : nothing}</div>
     <div class="rp-sum">${editable
       ? html`<textarea rows="5" aria-label="총평" .value=${r.summary.text} @change=${(e: Event) => void save((e.target as HTMLTextAreaElement).value)}></textarea>
         <div class="rp-tools no-print"><span class="note">${r.summary.saved ? "저장된 총평 · 고치면 바로 저장" : "자동 문안 · 고치면 바로 저장"}</span>
           <button class="btn sm" @click=${() => void save("", true)}>자동 문안 다시 넣기</button></div>`
       : html`<p>${r.summary.text}</p>`}
       <div class="rp-kpi">${r.kpi.map((x) => html`<div><span>${x.l}</span><b>${f1(x.v)}</b> <em class=${kpiCls(x.v, x.c)}>${x.v != null && x.c != null ? sg(x.v - x.c) : ""}</em><small>반 평균 ${f1(x.c)}</small></div>`)}</div></div>
-    <h3 class="rp-h"><span class="dot">1</span>모의고사 흐름 <small>환산 총점 200점 · 학생 / 반 평균 / 1지망 합격 안전선 · 연한 칸이 이번 기간</small></h3>
+    <h3 class="rp-h"><span class="dot">1</span>${EV} 흐름 <small>환산 총점 200점 · 학생 / 반 평균 / 1지망 합격 안전선 · 연한 칸이 이번 기간</small></h3>
     <div class="rp-card">${trendFromSeries(r.name, r.chart)}</div>
     <div class="rp-call"><b>이 차트에서 보이는 것</b>${r.chartNote}</div>
     <div class="two rp-two"><div class="rp-box g"><b>이번 기간 강점</b><ul>${r.good.length ? r.good.map((x) => html`<li>${x}</li>`) : html`<li>반 평균 수준에서 고르게 유지</li>`}</ul></div>
       <div class="rp-box b"><b>보완할 점</b><ul>${r.bad.length ? r.bad.map((x) => html`<li>${x}</li>`) : html`<li>반 평균보다 크게 낮은 항목 없음</li>`}</ul></div></div>
     ${ft(1)}</div>
   <div class="rp-page">${hd}
-    <h3 class="rp-h"><span class="dot">2</span>모의고사 성적표 <small>${a}~${b}회 · 과목별 원점수 · 평균 · 백분위</small></h3>
+    <h3 class="rp-h"><span class="dot">2</span>${EV} 성적표 <small>${a}~${b}회 · 과목별 원점수 · 평균 · 상위 %</small></h3>
     ${mockTable(r.mock)}
-    <h3 class="rp-h"><span class="dot">3</span>지원 가능 영재학교 <small>최근 모의고사 3회 · 우리 판단 ${r.rec ? `${r.rec.gname} (${r.rec.pv})` : "-"}</small></h3>
+    <h3 class="rp-h"><span class="dot">3</span>지원 가능 영재학교 <small>최근 ${EV} 3회 · 우리 판단 ${r.rec ? `${r.rec.gname} (${r.rec.pv})` : "-"}</small></h3>
     ${admTable(r, schools)}
     <p class="note">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래</p>
     <h3 class="rp-h"><span class="dot">4</span>과목별 성취 <small>과목 종합점수 · 점선 반 평균</small></h3>
@@ -138,16 +143,16 @@ function sheet(r: Rep, cname: string, k: number, editable: boolean, redraw: () =
 
 function mockCell(c: MockCell, sum: boolean, conv = false): TemplateResult {
   if (c.v == null) return html`<td class="c" colspan="3">-</td>`;
-  return html`<td class="num ${sum ? "b" : ""}" style=${conv ? "color:var(--accent)" : ""}>${conv ? f1(c.v) : c.v}<small>${c.max != null ? `/${c.max}` : ""}</small></td><td class="num">${f1(c.avg)}</td><td class="num pc">${c.pct ?? "-"}</td>`;
+  return html`<td class="num ${sum ? "b" : ""}" style=${conv ? "color:var(--accent)" : ""}>${conv ? f1(c.v) : c.v}<small>${c.max != null ? `/${c.max}` : ""}</small></td><td class="num">${f1(c.avg)}</td><td class="num pc">${c.pct == null ? "-" : `${c.pct}%`}</td>`;
 }
 function mockTable(ms: MockTable[]): TemplateResult {
-  if (!ms.length) return html`<p class="note">이 기간에는 원점수가 입력된 모의고사가 없습니다.</p>`;
+  if (!ms.length) return html`<p class="note">이 기간에는 원점수가 입력된 ${EV}가 없습니다.</p>`;
   const rows = ms[0].rows;
   return html`<table class="t rp-t rk"><thead><tr><th rowspan="2">과목</th>${ms.map((m) => html`<th colspan="3" class="c">${m.round}회 · ${m.date}</th>`)}</tr>
-    <tr>${ms.map(() => html`<th class="num">원점수</th><th class="num">평균</th><th class="num">백분위</th>`)}</tr></thead>
+    <tr>${ms.map(() => html`<th class="num">원점수</th><th class="num">평균</th><th class="num">상위 %</th>`)}</tr></thead>
     <tbody>${rows.map((row, i) => html`<tr class=${row.sum ? "sumr" : ""}><td>${row.sum ? html`<b>${row.label}</b>` : row.label}</td>${ms.map((m) => mockCell(m.rows[i].c, row.sum))}</tr>`)}
       <tr class="sumr cv"><td><b>환산 총점</b></td>${ms.map((m) => mockCell(m.conv, true, true))}</tr></tbody></table>
-    <p class="note">환산 총점 = 수학 100환산 × 비율 + 과학 100환산 × 비율 (200점 만점, 기본 수학 60 : 과학 40) · 평균·백분위는 수강생 전체 기준</p>`;
+    <p class="note">환산 총점 = 수학 100환산 × 비율 + 과학 100환산 × 비율 (200점 만점, 기본 수학 60 : 과학 40) · 평균·상위 %는 그 회차를 본 학생 모두 기준(상위 % = 석차 ÷ 본 학생 수, 작을수록 잘함) · 합계는 그 회차에 본 과목만</p>`;
 }
 function admTable(r: Rep, schools: [string, number][]): TemplateResult {
   return html`<table class="t rp-t"><thead><tr><th>커트라인 그룹 (영재학교)</th><th class="num">안전선 평균</th><th class="num">학생 평균</th><th class="num">차이</th><th>판단</th><th>지망</th></tr></thead>
