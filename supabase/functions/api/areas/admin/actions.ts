@@ -5,6 +5,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { usableCenter } from "../../lib/centers.ts";
 import { naesinReady } from "../../lib/naesin_rows.ts";
 import { email as cleanEmail, fail, str } from "../../lib/util.ts";
+import { phoneIn } from "../../lib/contact.ts";
 
 type B = Record<string, unknown>;
 const STATUS = ["approved", "pending", "blocked"] as const;
@@ -188,9 +189,10 @@ export default [
         if (!u) fail("등록된 계정의 이메일만 연결할 수 있습니다. 먼저 사용자에 등록하세요.");
       }
       const subjects = Array.isArray(b.subjects) ? (b.subjects as unknown[]).map((s) => str(s, 20)).filter(Boolean).slice(0, 10) : [];
-      const phone = str(b.phone, 30), memo = str(b.memo, 500), active = b.active !== false;
+      const memo = str(b.memo, 500), active = b.active !== false;
       const centerId = b.center_id == null || b.center_id === "" ? null : int(b.center_id);
-      const [old] = b.id ? await tx`select center_id::int as center_id from org.staff where id = ${str(b.id, 40)} and workspace_id = ${ws}` : [];
+      const [old] = b.id ? await tx`select center_id::int as center_id, phone from org.staff where id = ${str(b.id, 40)} and workspace_id = ${ws}` : [];
+      const phone = phoneIn(str(b.phone, 30), old?.phone); // 원본 formatPhone(바뀐 때만, lib/contact.ts)
       await usableCenter(tx, ws, centerId, old?.center_id ?? null);
       try {
         if (b.id) {
