@@ -201,7 +201,7 @@ Deno.test({ name: "센터 종류: 과거 자료용 센터는 평소 목록·명�
   eq((await W(T.owner, "studentSave", { ...k, memo: "센터는 그대로" })).status, 200, "센터를 바꾸지 않는 저장은 됨");
 }});
 
-Deno.test({ name: "연도(설계 60번): 입시 관리 등록 S → S−2·S−1, 반 등록 → 수업 기록이 있는 해·지금 수강 중이면 올해·둘 다 없으면 등록 줄을 바꾼 해(과정 기간 전체가 아님, 검수 M-1), 내신 → 그 해(삭제 줄 빼고), 모의 → 시행일 해 또는 S−2·S−1(구분 없음), 자료 없으면 연도 없음", ...opts, fn: async () => {
+Deno.test({ name: "연도(설계 60번): 입시 관리 등록 S → S−2·S−1, 반 등록 → 수업 기록이 있는 해·지금 수강 중이면 처음 알려진 해~올해·둘 다 없으면 처음 알려진 해(과정 기간 전체가 아님, 검수 M-1), 내신 → 그 해(삭제 줄 빼고), 모의 → 시행일 해 또는 S−2·S−1(구분 없음), 자료 없으면 연도 없음", ...opts, fn: async () => {
   const y0 = year;
   /** [해, 구분] 목록 → { 해: 구분들 }(구분 순서는 영재학교·과학고·실전특강·내신, '' 는 구분 없이 해만) */
   const ym = (...ps: [number, string][]) => {
@@ -252,6 +252,35 @@ Deno.test({ name: "연도(설계 60번): 입시 관리 등록 S → S−2·S−1
   await sql`delete from assess.assessments where id in (${mk.id}, ${md.id}, ${nx.id})`;
   await sql`delete from class.terms where course_id = ${open}`;
   await sql`delete from class.classes where id = ${kl.id}`;
+}});
+
+Deno.test({ name: "연도 — 해가 바뀌어도 수강 중 학생은 지난해에 남음(확인 검수 N-1), 빠진 학생 줄을 나중에 고쳐도 해가 옮겨 가지 않음(N-2)", ...opts, fn: async () => {
+  const yrs = async (n: string) => Object.keys((await W(T.vw, "studentGet", { id: S[n] })).json.years).map(Number);
+  const courses = (await W(T.owner, "classMeta")).json.courses as J[];
+  const open = courses.find((c) => c.name === "2028 영재학교반")!.id;
+  // N-1: 나는 지난해 12월 31일 밤(한국 시간)에 등록 줄을 바꾸고 지금도 수강 중 = 해가 바뀐 바로 다음 상태(서버 시각은 못 바꾸므로 자료 날짜를 옮김)
+  await sql`update class.enrollments set updated_at = ${`${year - 1}-12-31 23:59:00+09`}::timestamptz where course_id = ${open} and student_id = ${S.나}`;
+  // 같은 순간 바로 뒤(올해 1월 1일 0시, 한국 시간)에 바꾼 다는 올해만
+  await sql`update class.enrollments set updated_at = ${`${year}-01-01 00:00:00+09`}::timestamptz where course_id = ${open} and student_id = ${S.다}`;
+  eq(await yrs("나"), [year - 1, year], "수강 중: 지난해에도 올해에도 보임");
+  const list = Object.fromEntries(((await W(T.vw, "studentList")).json.rows as J[]).map((x) => [x.name, x.years]));
+  eq([list.나[String(year - 1)], list.나[String(year)]], [["special"], ["special"]], "목록에서도 지난해·올해 모두 실전특강");
+  eq((list.다[String(year - 1)] ?? []).includes("special"), false, "1월 1일 0시(한국 시간)에 바꾼 줄은 지난해 실전특강에 안 들어감");
+  eq(list.다[String(year)].includes("special"), true);
+  eq((await W(T.vw, "studentGet", { id: S.나 })).json.tracks.special_courses[0].years, [year - 1, year], "상세 반 등록 칸도 같은 해");
+  // N-2: 빠진 학생 마(수업 기록 없음)를 2년 전에 반 화면에서 저장했고, 올해 메모만 고침 → 해는 처음 알려진 2년 전 그대로
+  const get = async () => ((await W(T.owner, "rosterList", { course_id: open })).json.rows as J[]).find((r) => r.student_id === S.마)!;
+  const save = async (note: string) => {
+    const e = await get();
+    const r = await W(T.owner, "rosterSave", { course_id: open, student_id: S.마, ver: e.ver, class_id: null, scores: {}, note, status: "left" });
+    eq(r.status, 200, JSON.stringify(r.json));
+  };
+  await save("2년 전 저장");
+  await sql`update core.audit_log set at = ${`${year - 2}-06-01 12:00:00+09`}::timestamptz where action = '수강생 저장' and detail->>'student_id' = ${S.마}`;
+  await sql`update class.enrollments set updated_at = ${`${year - 2}-06-01 12:00:00+09`}::timestamptz where course_id = ${open} and student_id = ${S.마}`;
+  eq(await yrs("마"), [year - 2]);
+  await save("올해 메모만 고침");
+  eq(await yrs("마"), [year - 2], "나중에 줄을 고쳐도(updated_at 올해) 가장 이른 '수강생 저장' 기록의 해 그대로");
 }});
 
 Deno.test({ name: "새 표: RLS 켜짐, 공개 키(anon·authenticated) 권한 0, migration 0012 다시 실행해도 자료 그대로", ...opts, fn: async () => {

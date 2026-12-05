@@ -1,7 +1,8 @@
 // 학생 구분(와이즈만) 계산 — 이 파일 한 곳에서만 한다(57번 2절, 작업 카드 4 2-1).
 // 학생 탭·(4-B) 모의고사 학생 고르기·(6단계) 입시 목록이 모두 이것을 부른다. 화면은 계산하지 않고 결과만 받는다.
 //   영재학교·과학고 = people.student_tracks 등록(track 'sci', status 'active') — 저장하는 구분은 이것 하나
-//   실전특강      = 쓰는 중인 과정(class.courses.active)에 수강 중(class.enrollments.status 'active')
+//   실전특강      = 수업 반 등록(class.enrollments). '지금' 구분은 쓰는 중인 과정에 수강 중, 연도별 구분은 그 해에 다닌 반 등록
+//                   — 조건은 아래 specialFrom·specialNow·specialYear 한 곳에만 적는다(검수 L-a)
 //   내신          = 지금 학년도(1월 기준, 한국 시간)에 내신 성적(assess kind 'naesin' 응시 줄, 삭제 표시 줄 빼고)이 있음 — 5단계 자료 전에는 0명
 //                   삭제 표시 칸(deleted_at)은 0014 가 만든다. 서버가 0014 보다 먼저 나가도 학생 탭이 멈추지 않게 칸이 있을 때만 그 조건을 붙인다(5-A 검수 M-1, 5-B).
 // 보존용 응시 기록(assess.attempts.student_id 가 빈 줄)은 명부 학생이 아니므로 어떤 구분에도 들어가지 않는다.
@@ -31,20 +32,27 @@ export const isTrack = (v: unknown): v is Track => (TRACKS as readonly string[])
  *   specialFrom: 이 작업공간의 반 등록 줄(수강 중·빠짐, 닫은 과정 모두)
  *   specialNow : 그중 '지금' = 쓰는 중인 과정에 수강 중
  *   specialYear: 반 등록 한 줄이 들어가는 해(M-1). 반 등록 줄에는 날짜가 없으므로(0004) 실제로 다닌 근거로 정한다:
- *                ① 그 과정에서 그 학생의 수업 기록(class.records: 출석·과제 등)이 있는 회차 날짜의 해
- *                ② 지금 수강 중이면 올해(한국 시간)
- *                ③ ①·②가 없으면(기록 없이 빠짐·닫은 과정) 그 등록 줄을 마지막으로 바꾼 해(updated_at, 반에서 뺀 날 등)
+ *                ① 그 과정에서 그 학생의 수업 기록(class.records: 출석·과제 등, 결석만 있어도)이 있는 회차 날짜의 해
+ *                ② 지금 수강 중이면 '처음 알려진 해'부터 올해(한국 시간)까지 모든 해(확인 검수 N-1: 새해가 되어도 지난해에 남음)
+ *                ③ ①이 없고 지금도 아니면(기록 없이 빠짐·닫은 과정) '처음 알려진 해' 하나
+ *                '처음 알려진 해' = 등록 줄을 마지막으로 바꾼 때(updated_at)와 반 화면 '수강생 저장' 변경 기록(core.audit_log)의
+ *                가장 이른 때 중 이른 쪽의 해(N-2: 나중에 줄을 고쳐도 해가 뒤로 옮겨 가는 것을 줄임). 남는 틀림은 설계 60번 2절.
  *                과정 전체 기간(학기 날짜)은 쓰지 않는다: 과정을 여러 해 다시 쓰면 빠진 학생이 해마다 들어가기 때문.
  */
 const specialFrom = (tx: Tx, ws: string) => tx`class.enrollments e join class.courses c on c.id = e.course_id and c.workspace_id = ${ws}`;
 const specialNow = (tx: Tx) => tx`(e.status = 'active' and c.active)`;
-const specialYear = (tx: Tx) => tx`
+const specialYear = (tx: Tx, ws: string) => tx`
+  left join (select a.detail->>'course_id' as cid, a.detail->>'student_id' as sid, min(a.at) as at from core.audit_log a
+              where a.workspace_id = ${ws} and a.area = 'class' and a.action = '수강생 저장' group by 1, 2) au
+         on au.cid = e.course_id::text and au.sid = e.student_id::text
   cross join lateral (select array(select distinct extract(year from x.on_date)::int from class.records r
                                      join class.sessions x on x.id = r.session_id join class.terms t on t.id = x.term_id
-                                    where r.student_id = e.student_id and t.course_id = e.course_id) as ys) rc
-  cross join lateral unnest(case when ${specialNow(tx)} then rc.ys || extract(year from now() at time zone 'Asia/Seoul')::int
+                                    where r.student_id = e.student_id and t.course_id = e.course_id) as ys,
+                             extract(year from least(e.updated_at, au.at) at time zone 'Asia/Seoul')::int as y0,
+                             extract(year from now() at time zone 'Asia/Seoul')::int as yn) rc
+  cross join lateral unnest(case when ${specialNow(tx)} then rc.ys || array(select generate_series(least(rc.y0, rc.yn), rc.yn))
                                  when cardinality(rc.ys) > 0 then rc.ys
-                                 else array[extract(year from e.updated_at at time zone 'Asia/Seoul')::int] end) as sy(y)`;
+                                 else array[rc.y0] end) as sy(y)`;
 
 /** 학생별 구분. ids 를 주면 그 학생들만, null 이면 작업공간 전체. 구분을 쓰지 않는 작업공간이면 빈 Map. */
 export async function tracksOf(tx: Tx, ws: string, ids: string[] | null): Promise<Map<string, Tracks>> {
@@ -93,7 +101,7 @@ export async function trackDetailOf(tx: Tx, ws: string, id: string) {
                             from people.student_tracks where student_id = ${id} and track = 'sci' order by school_year desc`;
   const special_courses = await tx`select c.name, coalesce(k.name, '') as class_name, e.status, ${specialNow(tx)} as now,
                                           array_agg(distinct sy.y order by sy.y) as years
-                                   from ${specialFrom(tx, ws)} left join class.classes k on k.id = e.class_id ${specialYear(tx)}
+                                   from ${specialFrom(tx, ws)} left join class.classes k on k.id = e.class_id ${specialYear(tx, ws)}
                                    where e.student_id = ${id}
                                    group by c.id, c.name, c.sort, c.active, k.name, e.status
                                    order by ${specialNow(tx)} desc, c.sort, c.name`;
@@ -106,7 +114,7 @@ export async function trackDetailOf(tx: Tx, ws: string, id: string) {
  *   연도 = 1~12월(1월 기준, 57번 5절 4·R-7) — 그 해에 학원 자료(수업·성적·입시 관리)가 있으면 그 해 학생.
  *   화면에서는 'N년'으로 쓰고, '학년도'는 입시 학년도(예: 입시 2028학년도)에만 쓴다(검수 M-2).
  *   영재학교·과학고 등록(입시 학년도 S, 관리 중·끝냄 모두) → S−2·S−1 년(입시를 준비하고 치르는 두 해), 구분 sci
- *   실전특강 반 등록(수강 중·빠짐 모두, 닫은 과정도) → specialYear(실제 수업 기록의 해 · 지금 수강 중이면 올해 · 둘 다 없으면 등록 줄을 바꾼 해), 구분 special
+ *   실전특강 반 등록(수강 중·빠짐 모두, 닫은 과정도) → specialYear(실제 수업 기록의 해 · 지금 수강 중이면 처음 알려진 해~올해 · 둘 다 없으면 처음 알려진 해), 구분 special
  *   내신 성적(삭제 표시 줄 빼고) → 그 학년도(내신 학년도는 1월 기준 달력 연도), 구분 naesin
  *   모의고사 등 다른 시험 → 시행일이 있으면 그 해, 없으면 모의고사는 입시 학년도 S 의 S−2·S−1 년, 그 밖은 학년도 그대로. 구분은 붙지 않음(57번 3절)
  * 결과: 학생 id → { "2026": ["special", "naesin"], "2025": [] } (빈 목록 = 그 해 자료는 있으나 구분 없음). 자료가 하나도 없으면 빈 객체(= '연도 없음').
@@ -121,7 +129,7 @@ export async function yearsOf(tx: Tx, ws: string, ids: string[] | null): Promise
         from people.student_tracks t join people.students s on s.id = t.student_id where t.track = 'sci' and ${pick}
       union all
       select e.student_id, sy.y, sy.y, 'special'
-        from ${specialFrom(tx, ws)} join people.students s on s.id = e.student_id ${specialYear(tx)} where ${pick}
+        from ${specialFrom(tx, ws)} join people.students s on s.id = e.student_id ${specialYear(tx, ws)} where ${pick}
       union all
       select a.student_id,
         case when x.date is not null then extract(year from x.date)::int when x.kind = 'mock' then x.school_year - 2 else x.school_year end,
