@@ -8,7 +8,7 @@ import { fail, str } from "../../lib/util.ts";
 import { type Adm, GROUPS, grpOf, isSchool, recommend, SCHOOLS } from "../../lib/weekly_admit.ts";
 import { type Session, type Subject, weeksOf } from "../../lib/weekly_eval.ts";
 import { windowsOf } from "../../lib/weekly_focus.ts";
-import { actionPlan, chartNote, fuSummary, hwLetter, mockStats, mockTable, type MockS, pctOf, strengths, summaryText } from "../../lib/weekly_report.ts";
+import { actionPlan, chartNote, fuSummary, hwLetter, mockStats, mockTable, type MockS, pctOf, strengths, summaryText, sumPct } from "../../lib/weekly_report.ts";
 import { mean } from "../../lib/weekly_eval.ts";
 import { rules } from "./actions.ts";
 import { cutOf, evalData } from "./dashboard.ts";
@@ -63,7 +63,8 @@ async function mockWorld(tx: Tx, t: { id: number; course_id: number }) {
         if (v != null) { max[sb.id] = v; break; }
       }
     }
-    const S = mockStats({ students: enr.map((e) => e.student_id as string), subjects, recs: [...last.values()], max, cw });
+    // 반 정보: 같은 회차에 반마다 본 과목이 다를 수 있다(원장님 2026-12-06) — 학생마다 자기 반이 본 과목으로 합계(lib/weekly_report.ts roundSubjects)
+    const S = mockStats({ students: enr.map((e) => e.student_id as string), subjects, recs: [...last.values()], max, cw, cls: Object.fromEntries(enr.map((e) => [e.student_id as string, e.class_id as number | null])) });
     cache.set(round, S);
     return S;
   };
@@ -217,14 +218,19 @@ export default [
           student_id: e.student_id, name: e.name, class_id: e.class_id, class_name: e.class_name,
           v: Object.fromEntries(W.subjects.map((s) => [s.id, o[s.id] ?? null])),
           ms: o.ms ?? null, ss: o.ss ?? null, tot: o.tot ?? null, cm: o.cm ?? null, cs: o.cs ?? null, conv: o.conv ?? null,
-          pms: o.ms != null ? pctOf(S.ms.vals, o.ms) : null, pss: o.ss != null ? pctOf(S.ss.vals, o.ss) : null, pconv: o.conv != null ? pctOf(S.conv.vals, o.conv) : null,
+          mx: o.mx ?? null, sx: o.sx ?? null, pms: sumPct(S, o, "ms"), pss: sumPct(S, o, "ss"), pconv: o.conv != null ? pctOf(S.conv.vals, o.conv) : null,
           rank: o.conv != null ? S.rank(o.conv) : null,
         };
       }).sort((a, b) => (b.conv ?? -1) - (a.conv ?? -1));
-      // 열 = 그 회차 합계 과목(lib/weekly_report.ts roundSubjects — '정수' 규칙은 그 함수 한 곳). 점수가 하나도 없는 회차는 과목 전부.
+      // 열 = 그 회차에 어느 반이든 본 과목(lib/weekly_report.ts roundSubjects — 반마다 과목 규칙은 그 함수 한 곳). 점수가 하나도 없는 회차는 과목 전부.
+      // 반마다 본 과목이 다르면(mixed) 반 이름·과목·만점을 함께 보내 화면이 한 줄로 알린다.
+      const cname = new Map(W.enr.map((e) => [String(e.class_id ?? ""), (e.class_name as string | null) ?? "반 없음"]));
+      const sname = new Map(W.subjects.map((s) => [s.id, s]));
+      const sm = (ids: number[], cat: string) => { const xs = ids.map((id) => sname.get(id)!).filter((x) => x && x.category === cat); return xs.every((x) => S.max[x.id] != null) ? xs.reduce((a, x) => a + S.max[x.id]!, 0) : null; };
+      const groups = S.mixed.m || S.mixed.s ? S.groups.map((g) => ({ class_name: cname.get(g.key) ?? "반 없음", subjects: g.ids.map((id) => sname.get(id)?.name ?? ""), mx: sm(g.ids, "수학"), sx: sm(g.ids, "과학") })) : [];
       const all = W.subjects.filter((s) => s.category !== "기타"), sat = all.filter((s) => S.used.includes(s.id));
       return {
-        ok: true, convMax: { m: 200 * W.cw.m / (W.cw.m + W.cw.s), s: 200 * W.cw.s / (W.cw.m + W.cw.s) }, rounds: W.rounds, round, subjects: sat.length ? sat : all, max: S.max, mx: S.mx, sx: S.sx, cnt: S.cnt, rows,
+        ok: true, convMax: { m: 200 * W.cw.m / (W.cw.m + W.cw.s), s: 200 * W.cw.s / (W.cw.m + W.cw.s) }, rounds: W.rounds, round, subjects: sat.length ? sat : all, max: S.max, mx: S.mx, sx: S.sx, cnt: S.cnt, rows, mixed: S.mixed, groups,
         avg: { sub: Object.fromEntries(W.subjects.map((s) => [s.id, S.sub[s.id].avg])), ms: S.ms.avg, ss: S.ss.avg, tot: S.tot.avg, cm: S.cm.avg, cs: S.cs.avg, conv: S.conv.avg },
       };
     },
