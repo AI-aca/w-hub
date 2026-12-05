@@ -6,7 +6,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { fmax, ITEM_NO, parseRatio } from "../../shared/core/mock_calc";
 import { go } from "../../shared/core/route";
-import { ask, errMsg, toast } from "../../shared/ui/ui";
+import { ask, errMsg, personName, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { type Cutoff, type Item, loadList, loadSheet, M, type Sheet, type Subj, SUBJ_KO } from "./state";
 
@@ -81,7 +81,7 @@ export function settingsMain(app: App, s: Sheet): TemplateResult {
   const inp = (label: string, v: string, set: (x: string) => void, type = "text") => html`<label>${label}<input class="sel" type=${type} aria-label=${label} .value=${v} @input=${(e: Event) => set((e.target as HTMLInputElement).value)} @change=${() => app.redraw()}></label>`;
   const optLabel = (o: LinkOpt) => `${o.on_date} ${o.start_t}${o.week_label ? ` · ${o.week_label}` : ""} · ${o.course} ${o.term}`;
   return html`<div class="content mk-set">
-    <div class="pickbar"><span class="note">바꾼 뒤 <b>시험 설정 저장</b>을 눌러야 반영됩니다. 마지막 저장: ${s.exam.updated_by || "-"}</span><div class="sp"></div>
+    <div class="pickbar"><span class="note">바꾼 뒤 <b>시험 설정 저장</b>을 눌러야 반영됩니다. 마지막 저장: ${personName(s.exam.updated_by, s.exam.updated_by_name, app.me.user) || "-"}</span><div class="sp"></div>
       <button class="btn" @click=${async () => {
         if (!(await ask("시험 삭제", `${s.exam.school_year}학년도 ${s.exam.round}차 시험을 목록에서 지웁니다. 응시자·점수는 DB 에 '삭제' 표시로 남아 원장님 요청으로 되살릴 수 있습니다. 실전특강 연결은 풀립니다. 지울까요?`, "삭제"))) return;
         try { await api("mockDelete", { id: s.exam.id, ver: s.exam.ver }); toast("시험을 지웠습니다.", "ok"); F = null; M.id = 0; M.sheet = null; await loadList(app); go(app.ws, "scores"); } catch (e) { toast(errMsg(e), "bad"); }

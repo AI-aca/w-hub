@@ -72,7 +72,7 @@ function side(app: App, switcher: TemplateResult): TemplateResult {
           <span class="tx">${t.sem}학기 ${t.period}</span>${e && e.rows ? html`<small>${e.rows}명</small>` : nothing}</a>`;
       })}
     </div>
-    <div class="s2"><button class="btn wide" @click=${naesinHelp}>사용법 안내</button></div>`;
+    <div class="s3"><button class="btn wide" @click=${naesinHelp}>사용법 안내</button></div>`;
 }
 
 function main(app: App): TemplateResult {

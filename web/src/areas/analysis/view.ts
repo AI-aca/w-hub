@@ -38,7 +38,18 @@ export function analysisView(app: App): View {
   if (A.subject && A.listKey !== `${A.center}|${A.year}|${A.subject}`) void loadList(app);
   const tab = tabOf(app);
   if (tab === "input" && picked()) { if (E.key !== keyStr()) void openEditor(app); else ensureStamp(app); }
+  // 설정 탭: 시험 고르기(학년도·과목·학교·학년·시험)는 설정과 상관없어 숨기고, 설정이 센터마다 다른 것(과목·표시 이름·가져오기)만 고르게 센터만 남긴다
+  if (tab === "settings") return { side: settingsSide(app), main: main(app, tab) };
   return { side: side(app, lvls), main: main(app, tab) };
+}
+
+function settingsSide(app: App): TemplateResult | undefined {
+  const b = A.boot!;
+  if (b.centers.length < 2 || app.ws === "yonsei") return undefined;
+  return html`<div class="s1"><div class="lab">센터</div>
+    <select class="sel" aria-label="센터" @change=${(e: Event) => { const v = Number((e.target as HTMLSelectElement).value); void pick(app, () => { A.center = v; A.school = 0; A.sem = 0; A.period = ""; }); }}>
+      ${b.centers.map((c) => html`<option value=${String(c.id)} ?selected=${c.id === A.center}>${c.name}</option>`)}</select>
+    <div class="note">과목·가져오기·학원 표시 이름은 고른 센터에 들어갑니다. 선택 목록은 모든 센터 공통입니다.</div></div>`;
 }
 
 /** 사이드바 고르기: 저장 안 된 문항 입력이 있으면 먼저 묻는다(B-28) */
@@ -83,7 +94,7 @@ function side(app: App, lvls: string[]): TemplateResult {
             <span class="tx">${p ? "● " : ""}${s}학기 ${t}</span><small>${p ? `${p.n}문항${p.has_comment ? " · 총평" : ""}` : "기록 없음"}</small></a>`;
         })}
     </div>
-    <div class="s2"><button class="btn wide" @click=${analysisHelp}>사용법 안내</button></div>`;
+    <div class="s3"><button class="btn wide" @click=${analysisHelp}>사용법 안내</button></div>`;
 }
 
 /** 아직 고를 것이 남았을 때 안내(원본 guideHtml, B-68) */

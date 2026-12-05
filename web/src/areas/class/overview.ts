@@ -62,8 +62,8 @@ export function tasksMain(app: App): TemplateResult {
     },
   });
   const row = (e: Ev) => { const d = txt(e, "on_date"), t = txt(e, "title"), n = txt(e, "note"); return html`<tr>
-    <td style="width:130px">${ed ? html`<input type="date" class="sel" .value=${d.v} @input=${d.input} @blur=${d.blur} @change=${d.change}>` : dlabel(e.on_date)}</td>
-    <td>${ed ? html`<textarea class="cellta" rows="1" .value=${t.v} @input=${t.input} @blur=${t.blur} @change=${t.change}></textarea>` : e.title}</td>
+    <td style="width:130px">${ed ? html`<input type="date" class="sel" aria-label="업무 날짜" .value=${d.v} @input=${d.input} @blur=${d.blur} @change=${d.change}>` : dlabel(e.on_date)}</td>
+    <td>${ed ? html`<textarea class="cellta" rows="1" aria-label="업무 내용" .value=${t.v} @input=${t.input} @blur=${t.blur} @change=${t.change}></textarea>` : e.title}</td>
     <td style="width:110px;text-align:center"><button class="chip ${e.status === "done" ? "ok" : "warn"}" ?disabled=${!ed} aria-label="상태 바꾸기"
       @click=${() => save(e, { status: e.status === "done" ? "todo" : "done" })}>${e.status === "done" ? "🟢 완료" : "🟡 진행 중"}</button></td>
     <td style="width:220px">${ed ? html`<input class="sel" aria-label="비고" .value=${n.v} @input=${n.input} @blur=${n.blur} @change=${n.change}>` : e.note}</td>

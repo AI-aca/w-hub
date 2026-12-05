@@ -6,6 +6,7 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { CODE_KINDS, type CodeKind, KIND_LABEL } from "../../shared/core/paper_calc";
 import { errMsg, toast } from "../../shared/ui/ui";
+import { card } from "../../shared/ui/card";
 import { accessOf, type App } from "../../shell/app";
 import { A, centerOf, codesOf, reloadCodes, schoolsOf, type Subject, subjectsOf } from "./state";
 import { confirmP } from "./dlg";
@@ -61,18 +62,18 @@ async function addSubject(app: App): Promise<void> {
 
 function subjectsCard(app: App): TemplateResult {
   const cnt = (n: string) => SG.counts?.subjects.get(n) ?? 0;
-  return html`<div class="card"><h3>과목</h3>
-    <table class="tbl" aria-label="과목 목록"><thead><tr><th>과목명</th><th>입력 형식</th><th>순서</th><th>사용</th><th>기록</th><th>삭제</th></tr></thead>
+  return card("과목", html`
+    <table class="t" aria-label="과목 목록"><thead><tr><th>과목명</th><th>입력 형식</th><th>순서</th><th>사용</th><th>기록</th><th>삭제</th></tr></thead>
       <tbody>${subjectsOf().map((s) => html`<tr><td><b>${s.name}</b></td><td>${s.layout === "english" ? "출처·유형형" : "단원·난이도형"}</td>
         <td><input type="number" style="width:76px" aria-label=${`${s.name} 순서`} .value=${live(String(s.sort))} @change=${(e: Event) => void saveSubject(app, s, { sort: Number((e.target as HTMLInputElement).value) || 0 })}></td>
         <td><label><input type="checkbox" .checked=${live(s.active)} aria-label=${`${s.name} 사용`} @change=${(e: Event) => void saveSubject(app, s, { active: (e.target as HTMLInputElement).checked })}> ${s.active ? "사용" : "사용 안 함"}</label></td>
         <td class="note">${cnt(s.name)}건</td>
         <td><button class="btn sm" ?disabled=${SG.busy || cnt(s.name) > 0} title=${cnt(s.name) ? `입력된 기록 ${cnt(s.name)}건이 있어 삭제할 수 없습니다. 사용을 끄세요.` : "삭제"} @click=${() => void saveSubject(app, s, { delete: true })}>✕</button></td></tr>`)}</tbody></table>
-    <div class="an-tools" style="margin-top:10px"><input class="sel" placeholder="새 과목 이름(예: 국어)" aria-label="새 과목 이름" maxlength="20" .value=${live(SG.newName)} @input=${(e: Event) => { SG.newName = (e.target as HTMLInputElement).value; }}>
-      <select class="sel" aria-label="새 과목 입력 형식" @change=${(e: Event) => { SG.newLayout = (e.target as HTMLSelectElement).value; }}>
+    <div class="an-tools" style="margin-top:10px"><input class="sel" style="width:220px" placeholder="새 과목 이름(예: 국어)" aria-label="새 과목 이름" maxlength="20" .value=${live(SG.newName)} @input=${(e: Event) => { SG.newName = (e.target as HTMLInputElement).value; }}>
+      <select class="sel" style="width:auto" aria-label="새 과목 입력 형식" @change=${(e: Event) => { SG.newLayout = (e.target as HTMLSelectElement).value; }}>
         <option value="basic" ?selected=${SG.newLayout === "basic"}>단원·난이도형</option><option value="english" ?selected=${SG.newLayout === "english"}>출처·유형형</option></select>
       <button class="btn" ?disabled=${SG.busy} @click=${() => void addSubject(app)}>+ 과목 추가</button>
-      <span class="note">이름·형식은 만든 뒤 바꿀 수 없습니다. 기록이 있는 과목은 삭제하지 못하고 사용만 끕니다.</span></div></div>`;
+      <span class="note">이름·형식은 만든 뒤 바꿀 수 없습니다. 기록이 있는 과목은 삭제하지 못하고 사용만 끕니다.</span></div>`);
 }
 
 function codesCard(app: App): TemplateResult {
@@ -85,7 +86,7 @@ function codesCard(app: App): TemplateResult {
     if (SG.cText !== null && SG.cText !== cur && !(await confirmP("선택 목록", "선택 목록이 변경되었지만 아직 저장되지 않았습니다.\n다른 목록으로 바꾸면 저장하지 않은 내용은 사라집니다. 그래도 바꿀까요?", "바꾸기"))) { app.redraw(); return; }
     Object.assign(SG, patch, { cText: null }); app.redraw();
   };
-  return html`<div class="card"><h3>선택 목록 <small class="note">모든 센터 공통 · 위에서부터 표시 순서 · 한 줄에 하나</small></h3>
+  return card("선택 목록", html`
     <div class="an-filters">
       <label>과목<select @change=${(e: Event) => void change({ cSubj: (e.target as HTMLSelectElement).value })}>${subs.map((s) => html`<option ?selected=${s.name === SG.cSubj}>${s.name}</option>`)}</select></label>
       <label>학교급<select @change=${(e: Event) => void change({ cLevel: (e.target as HTMLSelectElement).value })}>${["중", "고"].map((l) => html`<option ?selected=${l === SG.cLevel}>${l}</option>`)}</select></label>
@@ -99,32 +100,33 @@ function codesCard(app: App): TemplateResult {
       const names = (SG.cText ?? cur).split("\n").map((s) => s.trim()).filter(Boolean);
       const r = await api<{ codes: typeof A.codes }>("anaCodesSave", { kind: SG.cKind, subject: SG.cSubj, level: SG.cLevel, names });
       A.codes = r.codes; SG.cText = null; toast("목록을 저장했습니다.", "ok");
-    })}>목록 저장</button></div></div>`;
+    })}>목록 저장</button></div>`, "모든 센터 공통 · 위에서부터 표시 순서 · 한 줄에 하나");
 }
 
 function centerCard(app: App): TemplateResult {
   const c = centerOf();
   const v = SG.center ?? c?.display_name ?? "";
-  return html`<div class="card"><h3>학원(센터) 표시 이름</h3>
-    <div class="an-tools"><input class="sel" style="min-width:260px" maxlength="60" aria-label="학원 표시 이름" placeholder=${c?.name ?? ""} .value=${live(v)} @input=${(e: Event) => { SG.center = (e.target as HTMLInputElement).value; }}>
+  return card("학원(센터) 표시 이름", html`
+    <div class="an-tools" style="margin:0"><input class="sel" style="min-width:260px" maxlength="60" aria-label="학원 표시 이름" placeholder=${c?.name ?? ""} .value=${live(v)} @input=${(e: Event) => { SG.center = (e.target as HTMLInputElement).value; }}>
       <button class="btn pri" ?disabled=${SG.busy} @click=${() => void run(app, async () => {
         const r = await api<{ display_name: string }>("anaCenterSave", { center_id: A.center, display_name: v });
         if (c) c.display_name = r.display_name; SG.center = null; toast("저장했습니다.", "ok");
       })}>저장</button>
-      <span class="note">문항 리포트·출제 통계 이미지 머리말에 씁니다. 비우면 센터 이름(${c?.name ?? ""}).</span></div></div>`;
+      <span class="note">문항 리포트·출제 통계 이미지 머리말에 씁니다. 비우면 센터 이름(${c?.name ?? ""}).</span></div>`);
 }
 
 export function settingsMain(app: App): TemplateResult {
   if (SG.countKey !== A.center) { SG.countKey = A.center; SG.counts = null; SG.cText = null; SG.center = null; void loadCounts(app); }
   const scs = schoolsOf();
-  return html`
+  return html`<div class="set-stack">
     ${subjectsCard(app)}
-    <div class="card"><h3>학교 목록 <small class="note">학교 추가·이름 바꾸기는 관리 › 센터·학교에서(학교는 성적·명부와 같이 씀)</small></h3>
-      <table class="tbl" aria-label="학교 목록"><thead><tr><th>학교</th><th>학교급</th><th>사용</th><th>문항 분석 기록</th></tr></thead>
-        <tbody>${scs.map((s) => html`<tr><td>${s.name}</td><td>${s.level}</td><td>${s.active ? "사용" : "사용 안 함"}</td><td class="note">${SG.counts?.schools.get(s.id) ?? 0}건</td></tr>`)}</tbody></table></div>
+    ${card("학교 목록", html`
+      <table class="t" aria-label="학교 목록"><thead><tr><th>학교</th><th>학교급</th><th>사용</th><th>문항 분석 기록</th></tr></thead>
+        <tbody>${scs.map((s) => html`<tr><td>${s.name}</td><td>${s.level}</td><td>${s.active ? "사용" : "사용 안 함"}</td><td class="note">${SG.counts?.schools.get(s.id) ?? 0}건</td></tr>`)}</tbody></table>`,
+      "학교 추가·이름 바꾸기는 관리 › 센터·학교에서(학교는 성적·명부와 같이 씀)")}
     ${codesCard(app)}
     ${importBox(app)}
     ${centerCard(app)}
-    <div class="card"><h3>존칭·오타 분석(AI)</h3><div>모든 센터 공통 · ${A.ai ? "✓ 키 설정됨" : "키 없음(분석 안 함 — 저장은 그대로 됩니다)"}</div>
-      <div class="note">AI 키와 모델 이름은 원장님이 서버 설정에 직접 넣습니다(화면에는 키를 보이지 않음).</div></div>`;
+    ${card("존칭·오타 분석(AI)", html`<div>모든 센터 공통 · ${A.ai ? "✓ 키 설정됨" : "키 없음(분석 안 함 — 저장은 그대로 됩니다)"}</div>
+      <div class="note">AI 키와 모델 이름은 원장님이 서버 설정에 직접 넣습니다(화면에는 키를 보이지 않음).</div>`)}</div>`;
 }

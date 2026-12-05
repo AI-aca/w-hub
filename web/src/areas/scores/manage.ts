@@ -7,7 +7,8 @@ import { api } from "../../shared/core/api";
 import { go } from "../../shared/core/route";
 import { downloadXlsx } from "../../shared/core/xlsx";
 import { readXlsx } from "../../shared/core/xlsx_read";
-import { ask, errMsg, toast, ymdhm } from "../../shared/ui/ui";
+import { ask, errMsg, personName, toast, ymdhm } from "../../shared/ui/ui";
+import { filePick } from "../../shared/ui/file_pick";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { calcOf, type ExamRow, labelOf, loadList, M, type Sheet, visible } from "./state";
@@ -36,7 +37,7 @@ async function check(app: App, x: Pend): Promise<void> {
   try { x.check = await api<Check>("mockImportCheck", payload(x)); } catch (e) { x.check = { ok: false, errors: [errMsg(e)], notes: [], max_cells: 5000 }; }
   x.checking = false; app.redraw();
 }
-async function addFiles(app: App, files: FileList): Promise<void> {
+async function addFiles(app: App, files: File[]): Promise<void> {
   for (const f of [...files]) {
     let x: Pend;
     try {
@@ -118,7 +119,7 @@ export function manageMain(app: App): TemplateResult {
       ${list.length ? html`<table class="t"><thead><tr><th>학년도</th><th>차수</th><th>시험 이름</th><th>응시</th><th>수정</th><th>수정자</th><th></th></tr></thead><tbody>
         ${ys.map((y) => list.filter((e) => e.school_year === y).sort((a, b) => a.round - b.round).map((e, i) => html`<tr>
           <td>${i === 0 ? html`<b>${y}</b>` : html`<span class="note">${y}</span>`}</td><td><b>${e.round}차</b></td><td>${e.title}</td><td class="num">${e.takers}명</td>
-          <td class="note">${ymdhm(e.updated_at)}</td><td class="note">${String(e.updated_by ?? "").split("@")[0]}</td>
+          <td class="note">${ymdhm(e.updated_at)}</td><td class="note">${personName(e.updated_by, e.updated_by_name, app.me.user)}</td>
           <td style="white-space:nowrap"><button class="btn sm" @click=${() => { M.year = e.school_year; go(app.ws, "scores", String(e.id), "input"); }}>열기</button>
             <button class="btn sm" title="가져오기 양식(성적입력 툴) 엑셀로 내려받기" @click=${() => exportExam(e)}>내보내기</button>
             ${adm ? html`<button class="btn sm bad" @click=${() => del(app, e)}>삭제</button>` : nothing}</td></tr>`))}
@@ -129,7 +130,8 @@ export function manageMain(app: App): TemplateResult {
       <p class="note">구글 시트(성적입력 툴)에서 [파일 → 다운로드 → Microsoft Excel(.xlsx)]로 받은 파일을 여러 개 한꺼번에 고르세요. 학년도·차수·문항·배점·학생 점수·커트라인을 읽습니다.
         만점을 넘는 점수는 깎지 않고 그 파일을 넣지 않습니다(목록 표시). 우리 센터 학생은 학생 명부의 학생(이름·센터)과 이어야 하고, 과거 자료용 센터 줄은 성적 보존용 기록으로 들어갑니다.
         한 번에 ${(5000).toLocaleString()}칸(학생 줄 × 문항)까지 넣습니다. 넘으면 과목이나 센터를 골라 나눠 넣으세요.</p>
-      <input type="file" accept=".xlsx" multiple aria-label="가져올 엑셀 파일" style="margin:8px 0 12px;width:100%" @change=${async (e: Event) => { const inp = e.target as HTMLInputElement; if (inp.files) await addFiles(app, inp.files); inp.value = ""; }}>
+      <div style="margin:8px 0 12px">${filePick({ label: "엑셀 파일 고르기", name: "가져올 엑셀 파일", accept: ".xlsx", multiple: true,
+        hint: "여러 개를 한꺼번에 고를 수 있습니다(.xlsx)", onFiles: (fs) => addFiles(app, fs) })}</div>
       ${P.list.length ? html`<table class="t"><thead><tr><th>파일</th><th>학년도</th><th>차수</th><th>수학</th><th>과학</th><th>학생</th><th>커트라인</th><th>나눠 넣기</th><th>미리보기</th></tr></thead><tbody>
         ${P.list.map((x) => x.p ? html`<tr>
           <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis" title=${x.file}>${x.file}</td><td>${x.p.year}</td><td>${x.p.round}차</td>

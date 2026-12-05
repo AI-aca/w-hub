@@ -6,6 +6,8 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { buildImport, classify, type ImportFile, type ImportGroup } from "../../shared/core/paper_calc";
 import { errMsg, toast } from "../../shared/ui/ui";
+import { card } from "../../shared/ui/card";
+import { filePick } from "../../shared/ui/file_pick";
 import type { App } from "../../shell/app";
 import { A, activeSubjects, centerName, centerOf, layoutOf, loadBoot, loadList, schoolsOf } from "./state";
 import { readSheets } from "./upload";
@@ -14,9 +16,7 @@ import { confirmP } from "./dlg";
 interface IFile extends ImportFile { guessed: boolean }
 const IM = { files: [] as IFile[], plan: null as null | ReturnType<typeof buildImport>, info: "", busy: false };
 
-async function pick(app: App, input: HTMLInputElement): Promise<void> {
-  const list = [...(input.files ?? [])];
-  input.value = "";
+async function pick(app: App, list: File[]): Promise<void> {
   IM.files = []; IM.plan = null; IM.info = "";
   const subs = activeSubjects().map((s) => s.name);
   for (const f of list) {
@@ -77,16 +77,16 @@ async function runImport(app: App): Promise<void> {
 export function importBox(app: App): TemplateResult {
   const sejong = centerOf()?.name === "세종";
   const subs = activeSubjects().map((s) => s.name);
-  return html`<div class="card"><h3>기록 가져오기 <small class="note">구글시트에서 내려받은 엑셀(.xlsx)·CSV 파일 여러 개 → ${centerName()}(으)로 들어갑니다</small></h3>
-    <div class="an-tools"><label class="btn">파일 고르기<input type="file" multiple accept=".xlsx,.csv,.tsv" style="display:none" aria-label="가져올 파일 고르기" @change=${(e: Event) => void pick(app, e.target as HTMLInputElement)}></label>
+  return card("기록 가져오기", html`
+    <div class="an-tools">${filePick({ name: "가져올 파일 고르기", accept: ".xlsx,.csv,.tsv", multiple: true, onFiles: (fs) => pick(app, fs) })}
       <button class="btn" ?disabled=${!IM.files.length || IM.busy} @click=${() => preview(app)}>미리보기</button>
       <button class="btn pri" ?disabled=${!IM.plan?.groups.length || !!IM.plan?.newSchools.length || IM.busy} @click=${() => void runImport(app)}>가져오기 실행</button></div>
     ${IM.files.map((f, i) => !f.kind ? html`<div class="note">－ ${f.name} · 학교·학기·중간/기말·학년 제목 줄이 없어 건너뜀 (분석 보고서 탭 등)</div>`
       : html`<div>✔ ${f.name} · ${f.kind === "question" ? "문항" : "총평"} ${f.grid.length - 1}행 · 과목
-        <select aria-label=${`${f.name} 과목`} @change=${(e: Event) => { IM.files[i].subject = (e.target as HTMLSelectElement).value; IM.files[i].guessed = true; IM.plan = null; IM.info = ""; app.redraw(); }}>
+        <select class="sel" style="width:auto" aria-label=${`${f.name} 과목`} @change=${(e: Event) => { IM.files[i].subject = (e.target as HTMLSelectElement).value; IM.files[i].guessed = true; IM.plan = null; IM.info = ""; app.redraw(); }}>
           ${subs.map((x) => html`<option ?selected=${x === f.subject}>${x}</option>`)}</select>
         ${f.guessed ? nothing : html`<span style="color:var(--warn)">← 과목 확인</span>`}
         ${/연세/.test(f.name) && !sejong ? html`<span style="color:var(--warn)">← 연세(세종) 자료로 보여요. 세종 센터에서 가져오세요</span>` : !/연세/.test(f.name) && sejong ? html`<span style="color:var(--warn)">← 세종 자료가 맞는지 확인하세요</span>` : nothing}</div>`)}
-    ${IM.info ? html`<div style="margin-top:8px;white-space:pre-line">${IM.plan ? html`<b>미리보기</b> (아직 저장되지 않았습니다. 내용이 맞으면 <b>가져오기 실행</b>을 누르세요)<br>` : nothing}${IM.info}</div>` : nothing}
-  </div>`;
+    ${IM.info ? html`<div style="margin-top:8px;white-space:pre-line">${IM.plan ? html`<b>미리보기</b> (아직 저장되지 않았습니다. 내용이 맞으면 <b>가져오기 실행</b>을 누르세요)<br>` : nothing}${IM.info}</div>` : nothing}`,
+    `구글시트에서 내려받은 엑셀(.xlsx)·CSV 파일 여러 개 → ${centerName()}(으)로 들어갑니다`);
 }

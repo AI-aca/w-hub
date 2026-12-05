@@ -9,7 +9,7 @@ import type { App } from "../../shell/app";
 export type Subj = "math" | "sci";
 export const SUBJ_KO: Record<Subj, string> = { math: "수학", sci: "과학" };
 export const GRADES = ["초6", "중1", "중2", "중3"];
-export interface ExamRow { id: number; school_year: number; round: number; title: string; date: string | null; in_mock_total: boolean; class_session_id: number | null; takers: number; updated_at: string; updated_by: string }
+export interface ExamRow { id: number; school_year: number; round: number; title: string; date: string | null; in_mock_total: boolean; class_session_id: number | null; takers: number; updated_at: string; updated_by: string; updated_by_name?: string }
 export interface Item { id: number | null; no: string; area: string; max: number }
 export interface Cutoff { id?: number; name: string; math: Num; sci: Num; total?: Num; grp: number | null }
 export interface Taker {
@@ -20,7 +20,7 @@ export interface Link { id: number; on_date: string; start_t: string; week_label
 export interface Exam {
   id: number; school_year: number; round: number; title: string; date: string; conv: { math: string; sci: string }; memo: string;
   areas: Record<Subj, string[]>; in_mock_total: boolean; class_session_id: number | null; link: Link | null; ver: number;
-  revs: Record<Subj, number>; updated_at: string; updated_by: string;
+  revs: Record<Subj, number>; updated_at: string; updated_by: string; updated_by_name?: string;
 }
 export interface Sheet { exam: Exam; items: Record<Subj, Item[]>; cutoffs: Cutoff[]; takers: Taker[] }
 

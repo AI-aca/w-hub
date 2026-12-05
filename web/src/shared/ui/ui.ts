@@ -87,6 +87,14 @@ export function ymdhm(v: unknown): string {
   return `${ymd(v)} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+/** 누가 고쳤는지 보이기: 이름이 있으면 이름, 없으면 이메일 전체(앞부분만 잘라 'owner' 처럼 보이지 않게). 서버가 이름을 주지 않아도 내 이메일이면 내 이름. */
+export function personName(email: string | null | undefined, name?: string | null, me?: { email: string; name: string }): string {
+  if (name) return name;
+  if (!email) return "";
+  if (me && me.name && me.email === email) return me.name;
+  return email;
+}
+
 /** 확인 창(브라우저 confirm 대신) */
 export function ask(title: string, msg: string, okLabel = "확인"): Promise<boolean> {
   return new Promise((resolve) => {

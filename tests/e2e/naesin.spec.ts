@@ -126,3 +126,51 @@ test("연세국제: 센터 고르기 없이 영어 과목", async ({ page }) => 
   await expect(page.locator(".main")).toContainText("이 시험에 입력된 성적이 없습니다");
   await shot(page, "66_내신_연세국제_센터고르기없음");
 });
+
+test("좁은 화면(1100px 아래): 펼친 왼쪽에서 시험을 고르면(주소는 그대로) 왼쪽이 저절로 닫혀 본문을 가리지 않음", async ({ page }) => {
+  await open(page, "owner@test.kr", "/#/weiz/scores/naesin");
+  await page.setViewportSize({ width: 900, height: 860 });
+  await expect(page.locator("aside.side.mini")).toHaveCount(1);
+  await page.getByRole("button", { name: "메뉴 펼치기" }).click();
+  await expect(page.locator("aside.side.over")).toHaveCount(1);
+  const url = page.url();
+  await page.locator(".s2 .item", { hasText: "1학기 기말" }).click();
+  await expect(page.locator(".main h1")).toContainText("1학기 기말고사");
+  expect(page.url(), "주소가 안 바뀌는 고르기").toBe(url);
+  await expect(page.locator("aside.side.mini")).toHaveCount(1);
+  await shot(page, "67_내신_좁은화면_시험고르면_왼쪽닫힘");
+  // 펼친 채 학년·과목 같은 고르기 단추는 닫지 않음(여러 개를 이어 고를 수 있게)
+  await page.getByRole("button", { name: "메뉴 펼치기" }).click();
+  await page.getByRole("tablist", { name: "학년" }).getByRole("tab", { name: "1학년" }).click();
+  await expect(page.locator("aside.side.over")).toHaveCount(1);
+  // 넓은 화면에서는 시험을 골라도 왼쪽이 그대로
+  await page.setViewportSize({ width: 1360, height: 860 });
+  await page.locator(".s2 .item", { hasText: "2학기 중간" }).click();
+  await expect(page.locator(".main h1")).toContainText("2학기 중간고사");
+  await expect(page.locator("aside.side.mini")).toHaveCount(0);
+});
+
+test("관리 › 변경 기록: 화면에 보이는 한국어 칸 이름·값·센터 이름으로도 찾아짐(기록 원문은 영어 칸 이름)", async ({ page }) => {
+  // 가상 기록 3줄(시험 DB에만): 원문은 문항 분석 서버 log(...)가 남기는 모양 그대로(영어 칸 이름·코드 값)
+  sql(`insert into core.audit_log(email, workspace_id, area, action, detail) values
+    ('owner@test.kr','weiz','analysis','문항 분석 저장','{"key": "가상고A 1학기 중간", "n": 25, "force": false}'),
+    ('owner@test.kr','weiz','analysis','문항 분석 선택 목록 저장','{"kind": "unit", "subject": "가상과목B", "level": "중", "n": 3}'),
+    ('owner@test.kr','weiz','analysis','학원 표시 이름 저장', jsonb_build_object('center_id', (select id from org.centers where workspace_id = 'weiz' and name = '송도'), 'memo', '가상C'))`);
+  await open(page, "owner@test.kr", "/#/weiz/admin/logs");
+  const t = page.locator(".card table");
+  const search = async (q: string) => { const i = page.getByLabel("검색", { exact: true }); await i.fill(q); await i.press("Enter"); };
+  await search("문항 수"); // 원문은 "n" — 화면에는 '문항 수'
+  await expect(t).toContainText("가상고A");
+  await expect(t).toContainText("문항 수: 25");
+  await expect(t).not.toContainText("가상과목B"); // 같은 "n" 이라도 선택 목록 저장에서는 '항목 수'로 보이므로 빠짐
+  await search("단원"); // 원문은 "unit"
+  await expect(t).toContainText("가상과목B");
+  await expect(t).not.toContainText("가상고A");
+  await search("덮어씀"); // 원문은 "force"
+  await expect(t).toContainText("가상고A");
+  await search("송도"); // 원문은 센터 번호
+  await expect(t).toContainText("가상C");
+  await search("가상과목B"); // 원문 그대로의 값도 전처럼 찾아짐
+  await expect(t).toContainText("가상과목B");
+  await shot(page, "68_관리_변경기록_한국어검색");
+});
