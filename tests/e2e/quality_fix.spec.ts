@@ -95,6 +95,31 @@ test("성적 입력: 그사이 다른 분이 같은 칸을 바꿨으면 거절�
   expect(sh.records[0].test).toBe(85);
 });
 
+test("성적 입력: 같은 칸을 응답 전에 또 고쳐도(서버가 반올림하는 값 포함) 자기 입력으로 거절되지 않음(검수 PR #38-4)", async ({ page }) => {
+  await owner(page);
+  const sent: J[] = [];
+  // 저장 응답을 늦춰 '응답 전에 또 고치기'를 만든다. 요청은 보낸 차례대로 적어 둔다.
+  await page.route(API, async (route) => {
+    const b = route.request().postDataJSON() as J;
+    if (b?.action !== "recordSave") return route.continue();
+    sent.push({ value: b.value, from: b.from });
+    await new Promise((ok) => setTimeout(ok, 400));
+    await route.continue();
+  });
+  await page.goto(`/#/weiz/class/${S.term}/input/${S.sat}/${S.cls}`);
+  const test1 = page.locator("table.wk tbody tr", { hasText: "가상수강" }).getByLabel("test");
+  await expect(test1).toHaveValue("85");
+  for (const v of ["87.25", "88", "88.04"]) { await test1.fill(v); await test1.blur(); }
+  await expect.poll(() => sent.length, { timeout: 10_000 }).toBe(3);
+  await expect(page.locator(".chip, .note").filter({ hasText: "저장됨" }).first()).toBeVisible();
+  await expect(page.locator(".toast").filter({ hasText: "다른 분" })).toHaveCount(0);
+  // 차례대로, from 은 서버가 돌려준 마지막 값(87.25 → 87.3)
+  expect(sent).toEqual([{ value: "87.25", from: 85 }, { value: "88", from: 87.3 }, { value: "88.04", from: 88 }]);
+  await page.unroute(API);
+  const sh = await call(page.request, "weeklySheet", { session_id: S.sat, class_id: S.cls });
+  expect(sh.records[0].test).toBe(88);
+});
+
 test("학생 등록: 연락처 자동 형식·학교 이름 정리, 같은 학생 보관 해제는 쉬운 말로 거절", async ({ page, request }) => {
   await owner(page);
   await page.goto("/#/weiz/students/new");

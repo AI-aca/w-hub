@@ -24,7 +24,7 @@ const hm = () => new Date().toTimeString().slice(0, 5);
 /** 같은 시험에서 보기(수학만·과학만·전체·과거 자료용 센터)를 바꾸면 큰 입력표(150명 × 400문항 = 6만 칸)를 한 번에 다 그리지 않는다:
  *  위쪽 줄(약 3,000칸)을 먼저 그려 바로 보이게 하고, 나머지는 그림 한 번마다 두 배씩 이어 그린다(품질 D3: '전체' 바꾸기 3초 안).
  *  시험을 처음 열 때는 전처럼 한 번에 그린다(나눠 그리면 다 그리기까지 오히려 늦어짐). 같은 시험·같은 보기에서는 다시 처음부터 그리지 않는다. */
-const GROW = { key: "", n: 0, step: 0, wait: false };
+const GROW = { key: "", n: 0, step: 0, wait: false, gen: 0 };
 const CHUNK_CELLS = 3000;
 /** 다음 그림이 끝난 뒤(그림 두 번: 첫 번째 직전에 지금 줄이 그려지고, 두 번째에서 이어 그림) */
 const nextPaint = () => new Promise<void>((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok())));
@@ -34,10 +34,14 @@ function shownRows(app: App, exam: number, view: string, total: number, perRow: 
     const sameExam = GROW.key.startsWith(`${exam}|`);
     GROW.key = key; GROW.step = Math.max(5, Math.floor(CHUNK_CELLS / Math.max(1, perRow)));
     GROW.n = sameExam ? GROW.step : Infinity;
+    // 앞 보기의 이어 그리기는 버린다(번호 gen 이 바뀌면 그 콜백은 아무것도 하지 않음). 기다림 표시도 풀어 새 보기가 처음부터 이어 그리게 한다.
+    // (전에는 앞 콜백이 기다림만 풀고 다시 그리지 않아, 그리기 도중 보기를 또 바꾸면 위쪽 몇 줄에서 멈췄음 — 검수 PR #38-3)
+    GROW.gen++; GROW.wait = false;
   }
   if (GROW.n < total && !GROW.wait) {
     GROW.wait = true;
-    void nextPaint().then(() => { GROW.wait = false; if (GROW.key === key) { GROW.step *= 2; GROW.n += GROW.step; app.redraw(); } }); // 그린 줄이 화면에 보인 뒤 다음 줄
+    const gen = GROW.gen;
+    void nextPaint().then(() => { if (gen !== GROW.gen) return; GROW.wait = false; GROW.step *= 2; GROW.n += GROW.step; app.redraw(); }); // 그린 줄이 화면에 보인 뒤 다음 줄
   }
   return Math.min(total, GROW.n);
 }

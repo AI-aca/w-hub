@@ -50,10 +50,14 @@ function clean(b: Record<string, unknown>, before: Record<string, unknown> | nul
   if (!Number.isInteger(no) || no < 0 || no > 99) fail("동명 번호는 0~99 입니다.");
   const ey = b.entry_year == null || b.entry_year === "" ? null : Number(b.entry_year);
   if (ey != null && (!Number.isInteger(ey) || ey < 2000 || ey > 2100)) fail("입학년도가 올바르지 않습니다.");
+  // 학교: 정리한 글자가 저장된 학교와 같으면(학교 칸을 바꾸지 않은 저장) 저장된 글자를 그대로 둔다.
+  // 정리 전 글자로 저장된 학생('쌍중학교')이 연락처만 고쳐도 학교가 바뀐 것으로 보여, 이미 있는 '쌍중' 학생과 겹친다고 막히지 않게(검수 PR #38-2).
+  const sch = schoolName(str(b.school_name, 80)).slice(0, 40);
+  const school = before != null && schoolName(before.school_name) === sch ? String(before.school_name ?? "") : sch;
   return {
     name, name_no: no,
     center_id: b.center_id == null || b.center_id === "" ? null : Number(b.center_id),
-    school_name: schoolName(str(b.school_name, 80)).slice(0, 40), entry_year: ey,
+    school_name: school, entry_year: ey,
     student_phone: phoneIn(str(b.student_phone, 30), before?.student_phone as string | undefined),
     parent_phone: phoneIn(str(b.parent_phone, 30), before?.parent_phone as string | undefined), memo: str(b.memo, 2000),
   };

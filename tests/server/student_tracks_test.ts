@@ -248,6 +248,22 @@ Deno.test({ name: "학생 저장: 학교 이름 정리(원본 sch)·이미 저�
   // 정리 전 글자로 이미 저장된 학생(옮겨 온 자료 등)
   await sql`update people.students set school_name = '가상  중학교' where id = ${id1}`;
   eq((await W(T.owner, "studentSave", { name: "학교가상", center_id: sd, school_name: "가상 중" })).status, 400, "저장된 '가상  중학교'와 같은 학생");
+  // 이미 학교 글자만 다른 같은 학생 두 줄이 있을 때(옮겨 온 자료): 옛 글자 쪽 학생도 학교를 안 바꾼 저장은 막지 않음
+  const [o] = await sql`insert into people.students (workspace_id, name, center_id, school_name) values ('weiz', '쌍가상', ${sd}, '쌍중학교') returning id::text as id`;
+  await sql`insert into people.students (workspace_id, name, center_id, school_name) values ('weiz', '쌍가상', ${sd}, '쌍중')`;
+  let og = (await W(T.owner, "studentGet", { id: o.id })).json.student;
+  let rs = await W(T.owner, "studentSave", { ...og, parent_phone: "01022223333" });
+  eq(rs.status, 200, `연락처만 고친 저장: ${JSON.stringify(rs.json)}`);
+  og = (await W(T.owner, "studentGet", { id: o.id })).json.student;
+  eq([og.school_name, og.parent_phone], ["쌍중학교", "010-2222-3333"], "학교 글자는 그대로(정리하면 같은 학교라 안 바꿈)");
+  rs = await W(T.owner, "studentSave", { ...og, school_name: "쌍중" });
+  eq(rs.status, 200, "화면에 정리된 글자로 보여도(같은 학교) 저장은 됨 — 학교 글자는 그대로");
+  og = (await W(T.owner, "studentGet", { id: o.id })).json.student;
+  eq((await W(T.owner, "studentSave", { ...og, name_no: 0, memo: "메모" })).status, 200);
+  og = (await W(T.owner, "studentGet", { id: o.id })).json.student;
+  eq((await W(T.owner, "studentSave", { ...og, school_name: "쌍고" })).status, 200, "다른 학교로 바꾸면 겹치지 않으니 저장");
+  og = (await W(T.owner, "studentGet", { id: o.id })).json.student;
+  eq((await W(T.owner, "studentSave", { ...og, school_name: "쌍중학교" })).status, 400, "다시 '쌍중'(학교 바뀜)으로 바꾸면 같은 학생이 있어 막음");
   // 보관 해제: 같은 학생이 이미 명단에 있으면 쉬운 말로 거절(전에는 서버 오류)
   eq((await W(T.owner, "studentArchive", { id: id1 })).status, 200);
   r = await W(T.owner, "studentSave", { name: "학교가상", center_id: sd, school_name: "가상 중" });

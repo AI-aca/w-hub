@@ -98,6 +98,13 @@ export default [
       let id = body.id ? Number(body.id) : 0;
       let renamed = 0;
       if (id) {
+        // '같이 바꾸기'면 이 회차와 같은 주차 이름 회차를 회차 번호 순서로 먼저 모두 잠근다. 두 분이 같은 주의 다른 회차를 동시에
+        // '같이 바꾸기' 해도 잠그는 순서가 같아 서로 기다리다 멈추지(교착) 않는다. 뒤에 온 분은 앞사람이 끝난 뒤 판(ver)이 달라 409.
+        if (body.rename_week === true) {
+          await tx`select id from class.sessions where term_id = ${t.id}
+                     and (id = ${id} or week_label = (select x.week_label from class.sessions x where x.id = ${id} and x.term_id = ${t.id} and x.week_label <> ''))
+                   order by id for update`;
+        }
         // for update: 성적 칸 저장이 회차 줄을 잠그므로, 아래 '성적 있는 반 칸' 확인과 칸 지우기 사이에 성적이 들어오지 않는다(D1)
         const [s] = await tx`select ver, week_label from class.sessions where id = ${id} and term_id = ${t.id} for update`;
         if (!s) fail("없는 회차입니다.", 404, "not_found");
