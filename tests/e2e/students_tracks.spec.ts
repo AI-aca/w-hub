@@ -94,9 +94,11 @@ test("학년도·구분: 처음에는 이번 학년도, 지난 학년도·학년
   await pick(page).selectOption("none");
   await expect(side(page)).toContainText("학년도 없음 · 구분 없음 1명");
   await expect(side(page)).toContainText("새학생");
+  await shot(page, "44_학생_학년도없음");
   await yearSel(page).selectOption("all");
   await pick(page).selectOption("all");
   await expect(side(page)).toContainText("전체 학년도 · 전체 57명");
+  await shot(page, "44_학생_전체학년도");
   // 검색은 학년도·구분과 상관없이 전체에서, 가장 최근 학년도를 함께 표시
   await yearSel(page).selectOption(String(Y));
   await pick(page).selectOption("special");
