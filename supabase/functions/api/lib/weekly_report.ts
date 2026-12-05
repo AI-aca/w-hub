@@ -179,7 +179,8 @@ export function roundSubjects(subjects: Subject[], got: Record<string, Record<nu
   const used = subjects.filter((s) => all.has(s.id));
   const byKey = new Map([...sets].map(([k, set]) => [k, subjects.filter((s) => set.has(s.id))]));
   const groups = [...byKey].map(([key, xs]) => ({ key, ids: xs.map((s) => s.id) })).sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
-  const sig = (cat: string) => new Set(groups.map((g) => g.ids.filter((id) => subjects.find((s) => s.id === id)?.category === cat).join(","))).size > 1;
+  // 과목 구성이 다른지: 그 갈래(수학·과학) 점수가 아직 하나도 없는 반(입력 중)은 견주지 않는다 — 입력 중에 '반마다 다름'이 잠깐 뜨지 않게(검수 L-1)
+  const sig = (cat: string) => new Set(groups.map((g) => g.ids.filter((id) => subjects.find((s) => s.id === id)?.category === cat).join(",")).filter((x) => x !== "")).size > 1;
   return { used, of: (sid) => byKey.get(keyOf(sid)) ?? used, groups, mixed: { m: sig("수학"), s: sig("과학") } };
 }
 

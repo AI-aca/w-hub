@@ -25,7 +25,7 @@ interface Resp {
   max: Record<string, number | null>; convMax: { m: number; s: number }; mx: number | null; sx: number | null; cnt: number; rows: Row[];
   avg: { sub: Record<string, number | null>; ms: number | null; ss: number | null; tot: number | null; cm: number | null; cs: number | null; conv: number | null };
   /** 반마다 본 과목이 다른 회차(수학·과학 따로)와 반별 과목·만점 */
-  mixed?: { m: boolean; s: boolean }; groups?: { class_name: string; subjects: string[]; mx: number | null; sx: number | null }[];
+  mixed?: { m: boolean; s: boolean }; groups?: { class_name: string; subjects: string[]; mx: number | null; sx: number | null; hasM?: boolean; hasS?: boolean }[];
 }
 const M = { key: "", dirty: -1, data: null as Resp | null, err: "" };
 
@@ -61,9 +61,12 @@ function body(app: App, d: Resp): TemplateResult {
   const sub = (x: { name: string; id: number }) => html`<th class="num">${x.name}</th>`;
   const date = d.rounds.find((x) => x.round === d.round)?.label ?? "";
   const mixM = !!d.mixed?.m, mixS = !!d.mixed?.s, mix = mixM || mixS;
-  const own = (v: number | null, mx: number | null | undefined, on: boolean) => html`<b>${v ?? "-"}</b>${on && v != null && mx != null ? html`<span class="note">/${mx}</span>` : nothing}`;
+  // 알림 한 줄의 반 하나: 과목과, 반마다 다른 갈래의 만점. 그 갈래 점수가 아직 없는 반은 '입력 전'(검수 L-1·L-2)
+  const part = (on: boolean, name: string, v: number | null, has?: boolean) => on ? ` · ${name} ${!has ? "입력 전" : v == null ? "만점 없음" : `${v}점`}` : "";
+  const gtext = (g: NonNullable<Resp["groups"]>[number]) => `${g.class_name} ${g.subjects.join("·")}${(part(mixM, "수학", g.mx, g.hasM) + part(mixS, "과학", g.sx, g.hasS)).replace(/^ · /, "(")}${mixM || mixS ? ")" : ""}`;
+  const own = (v: number | null, mx: number | null | undefined, on: boolean, bold = true) => html`${bold ? html`<b>${v ?? "-"}</b>` : v ?? "-"}${on && v != null && mx != null ? html`<span class="note">/${mx}</span>` : nothing}`;
   return html`
-  ${mix ? html`<div class="note" style="margin-bottom:8px"><span class="chip info">반마다 과목 다름</span> 이 회차는 반마다 본 과목이 다릅니다 — ${(d.groups ?? []).map((g) => `${g.class_name}: ${g.subjects.join("·")}(수학 ${g.mx ?? "-"} · 과학 ${g.sx ?? "-"}점)`).join(", ")}. 합계·만점·환산은 학생마다 자기 반이 본 과목으로 내고, ${mixM && mixS ? "수학·과학" : mixM ? "수학" : "과학"} 합계 평균은 비웁니다. 상위 %·석차는 만점 대비 백분율(환산 점수)로 견줍니다.</div>` : nothing}
+  ${mix ? html`<div class="note" style="margin-bottom:8px"><span class="chip info">반마다 과목 다름</span> 반마다 본 과목이 달라요 — ${(d.groups ?? []).map(gtext).join(", ")}. 합계는 자기 반 과목으로 내고, 등수는 환산 총점(200점)으로 매깁니다.</div>` : nothing}
   ${noMax ? html`<div class="note" style="margin-bottom:8px"><span class="chip warn">만점 미정</span> 이 회차의 만점이 없는 과목이 있어 환산 점수를 못 냅니다. 평가 설정에서 회차·과목 만점을 정하세요.</div>` : nothing}
   <div class="card" style="overflow:auto"><div class="ch"><b>${d.round}회 · ${date}</b><span class="note">평균·상위 %는 그 칸 점수가 있는 학생끼리 · 석차는 이 회차를 본 학생 모두(반을 골라도 같음) 중 환산 총점(200점)이 있는 ${d.cnt}명 기준</span></div>
   <table class="t mk"><thead><tr><th>학생</th>${math.map(sub)}<th class="num">수학</th><th class="num">상위 %</th>${sci.map(sub)}<th class="num">과학</th><th class="num">상위 %</th>
@@ -76,7 +79,7 @@ function body(app: App, d: Resp): TemplateResult {
     ${d.rows.length ? d.rows.map((r) => html`<tr><td style="white-space:nowrap"><b>${r.name}</b> <span class="note">${r.class_name ?? ""}</span></td>
       ${math.map((s) => html`<td class="num">${r.v[String(s.id)] ?? "-"}</td>`)}<td class="num">${own(r.ms, r.mx, mixM)}</td><td class="num pc">${r.pms == null ? "-" : `${r.pms}%`}</td>
       ${sci.map((s) => html`<td class="num">${r.v[String(s.id)] ?? "-"}</td>`)}<td class="num">${own(r.ss, r.sx, mixS)}</td><td class="num pc">${r.pss == null ? "-" : `${r.pss}%`}</td>
-      <td class="num">${r.tot ?? "-"}</td><td class="num">${f1(r.cm)}</td><td class="num">${f1(r.cs)}</td><td class="num"><b style="color:var(--accent)">${f1(r.conv)}</b></td><td class="num pc">${r.pconv == null ? "-" : `${r.pconv}%`}</td><td class="num">${r.rank ?? "-"}</td></tr>`)
+      <td class="num">${own(r.tot, r.mx != null && r.sx != null ? r.mx + r.sx : null, mix, false)}</td><td class="num">${f1(r.cm)}</td><td class="num">${f1(r.cs)}</td><td class="num"><b style="color:var(--accent)">${f1(r.conv)}</b></td><td class="num pc">${r.pconv == null ? "-" : `${r.pconv}%`}</td><td class="num">${r.rank ?? "-"}</td></tr>`)
       : html`<tr><td colspan="19" class="empty">${d.round}회 ${EV} 원점수가 아직 없습니다. 성적 입력에서 그 회차를 골라 ‘${EV} 원점수’ 칸에 넣어 주세요.</td></tr>`}
   </tbody></table></div>
   <p class="note" style="margin-top:8px">상위 % = 석차 ÷ 그 칸 점수가 있는 학생 수 × 100 — 작을수록 잘한 것입니다(성적 › 모의고사와 같은 뜻, 상위 10% = 10명 중 1등). 수학·과학 합계는 그 학생의 반이 이 회차에 본 과목만 더합니다(어느 반도 안 본 과목은 열에서 빠지고, 반마다 과목이 다르면 위에 한 줄로 알림). 환산 = 수학 100환산 × 비율 + 과학 100환산 × 비율(기본 60 : 40 → 120 + 80 = 200점). 커트라인(합격 안전선)은 환산 총점 200점 기준으로 비교합니다.</p>
