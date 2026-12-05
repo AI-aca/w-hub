@@ -36,8 +36,8 @@ async function load(app: App, year: number, keep = false): Promise<void> {
   } catch (e) { if (T.year === year) { T.err = errMsg(e); T.data = []; } }
   if (T.year !== year) return;
   T.loading = false;
+  watch(app, year); // 다시 그리기 전에 켬: 그리기는 바로 돌아 trendMain 이 loopAlive=false 로 보고 한 번 더 받던 것을 막음
   app.redraw();
-  watch(app, year);
 }
 /** 10초마다 시험 목록만 받아 이 학년도 시험이 바뀌었는지 본다. 바뀌면 안내만(새로 고침은 사람이 누름) */
 function watch(app: App, year: number): void { // 로그아웃 때 멈춤은 shared/ui/ui.ts stopLoops — 멈춘 손잡이는 loopAlive 가 false 라 화면에 들어오면 다시 켬(확인 검수 L-1′)
