@@ -19,6 +19,8 @@ type Field = "att" | "book" | "beh" | "nt" | "hw" | "act" | "test" | "mock";
 const FIELDS: Field[] = ["att", "book", "beh", "nt", "hw", "act", "test", "mock"];
 
 const W = { key: "", sheet: null as Sheet | null, err: "", saved: "", paste: false, pf: "test" as Field, pt: "", pmsg: "" };
+/** 보내는 중인 칸 값(회차:반:학생:항목 → 값) */
+const PEND = new Map<string, unknown>();
 /** 입력 현황 화면이 다시 불러오도록 알리는 표시(저장할 때마다 바뀜) */
 export const weeklyDirty = { n: 0 };
 
@@ -51,8 +53,13 @@ async function load(app: App, sid: number, cid: number, keep = false): Promise<v
 
 async function save(app: App, sid: number, cid: number, st: string, f: Field, raw: unknown, el: HTMLInputElement | HTMLSelectElement): Promise<void> {
   const value = raw === "" ? null : raw;
+  // 고치기 전 값(화면이 보던 값)을 같이 보낸다. 그사이 다른 분이 바꿨으면 서버가 거절하고 아래에서 서버 값으로 되돌린다.
+  // 같은 칸을 응답 전에 또 고치면 앞에서 보낸 값이 고치기 전 값이다.
+  const pk = `${sid}:${cid}:${st}:${f}`;
+  const from = PEND.has(pk) ? PEND.get(pk) : W.sheet?.records.find((x) => x.student_id === st)?.[f] ?? null;
+  PEND.set(pk, value);
   try {
-    const r = await track(api<{ ver: number; value: unknown }>("recordSave", { session_id: sid, class_id: cid, student_id: st, field: f, value }));
+    const r = await track(api<{ ver: number; value: unknown }>("recordSave", { session_id: sid, class_id: cid, student_id: st, field: f, value, from }).finally(() => { if (PEND.get(pk) === value) PEND.delete(pk); }));
     const sh = W.sheet!;
     let rec = sh.records.find((x) => x.student_id === st);
     if (!rec) { rec = { student_id: st, att: null, book: null, beh: null, nt: null, hw: null, act: null, test: null, mock: null, ver: 0, updated_by: "" }; sh.records.push(rec); }

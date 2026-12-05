@@ -92,6 +92,11 @@ test("150명 × 200문항(수학·과학) 입력표 속도", async ({ page, requ
   await expect(page.getByLabel(`속도001 과학 ${Q}번`)).toBeAttached({ timeout: 120_000 });
   out.switch_all_ms = Date.now() - t0;
   console.log("[속도] 전체", out.switch_all_ms);
+  // 보기를 바꾸면 위쪽 줄부터 나눠 그린다(input.ts shownRows) → 마지막 줄까지 다 그려진 때도 따로 잰다
+  //   (이름표로 칸 찾기를 계속 되풀이하면 그 찾기가 화면 그리기를 붙잡아 늦어지므로, 줄 수만 0.2초마다 센다)
+  await page.waitForFunction((n) => document.querySelectorAll("table.mk tbody tr").length === n, N, { polling: 200, timeout: 120_000 });
+  out.switch_all_full_ms = Date.now() - t0;
+  console.log("[속도] 전체 다 그림", out.switch_all_full_ms);
   out.inputs_all = await page.locator("table.mk input").count();
   // 칸 하나 저장 → 서버 응답 → 다시 그리기(자동 계산 열까지) 끝날 때까지. 3번 재서 가운데 값(Playwright 가 6만 칸에서 칸을 찾는 시간 포함)
   const saves: number[] = [];

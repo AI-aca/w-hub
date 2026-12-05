@@ -94,7 +94,35 @@ function editSession(app: App, s: Session | null, kind: "class" | "holiday"): vo
   </div></div><div class="df">
     ${s ? html`<button class="btn bad" @click=${async () => { if (await ask("회차 삭제", `${dlabel(s.on_date)} ${s.start_t} 줄을 지울까요?`, "삭제") && await termCall(app, "sessionDelete", { id: s.id }, "지웠습니다.")) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" @click=${async () => { if (await termCall(app, "sessionSave", { id: s?.id, ver: s?.ver, ...f, cells: s?.cells ?? [] }, "저장했습니다.")) close(); }}>저장</button></div>`);
+    <button class="btn pri" @click=${async () => { if (await saveSession(app, s, f)) close(); }}>저장</button></div>`);
+}
+
+/** 회차 저장. 주차 이름을 바꿨고 같은 주차의 다른 회차가 있으면 같이 바꿀지 묻는다(평가는 주차 이름으로 한 주를 묶음 — 한 줄만 바뀌면 같은 주가 둘로 갈라짐). */
+async function saveSession(app: App, s: Session | null, f: Record<string, unknown> & { week_label: string }): Promise<boolean> {
+  const old = s?.week_label ?? "";
+  const now = f.week_label.trim();
+  const same = s && old.trim() && now !== old.trim() ? S.term!.sessions.filter((x) => x.id !== s.id && x.week_label === old) : [];
+  let rename = false;
+  if (same.length) {
+    const pick = await renameAsk(old, now, same.length);
+    if (pick === null) return false;
+    rename = pick;
+  }
+  return await termCall(app, "sessionSave", { id: s?.id, ver: s?.ver, ...f, cells: s?.cells ?? [], rename_week: rename },
+    rename ? `저장했습니다. 같은 주차 회차 ${same.length}개도 '${now || "(빈 이름)"}'(으)로 바꿨습니다.` : "저장했습니다.");
+}
+
+/** 같이 바꾸기 → true, 이 회차만 → false, 취소 → null */
+function renameAsk(old: string, now: string, n: number): Promise<boolean | null> {
+  return new Promise((resolve) => {
+    let done = false;
+    const fin = (v: boolean | null, close: () => void) => { if (!done) { done = true; close(); resolve(v); } };
+    openDialog("주차 이름 바꾸기", (close) => html`<div class="db">주차 이름을 '${old}' → '${now || "(빈 이름)"}'(으)로 바꿉니다.<br>
+      같은 '${old}' 주차의 다른 회차 <b>${n}개</b>도 같이 바꿀까요? 평가는 주차 이름으로 한 주를 묶으므로, 이 회차만 바꾸면 다른 주로 계산됩니다.</div>
+      <div class="df"><button class="btn" @click=${() => fin(null, close)}>취소</button><div class="sp"></div>
+      <button class="btn" @click=${() => fin(false, close)}>이 회차만</button>
+      <button class="btn pri" @click=${() => fin(true, close)}>${n}개도 같이 바꾸기</button></div>`);
+  });
 }
 
 export function detailMain(app: App): TemplateResult {

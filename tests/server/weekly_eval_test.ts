@@ -52,3 +52,15 @@ Deno.test("같은 주 토·일 출결은 가장 나쁜 것 하나, 만점 없으
   near(a.comp[1].attendance, 95, "결석 1회만");
   deepStrictEqual([a.comp[1].mock, out.missingMax], [null, 1]);
 });
+
+Deno.test("모의 회차가 4회 이상이면 모의 환산은 최근 3회 평균(앞 회차는 빼고)", () => {
+  // 모의 4회, 회마다 수학·과학 같은 백분율 p → 종합(200) = 1.2p + 0.8p = 2p. p = 10·50·60·70 → 20·100·120·140
+  const ps = [10, 50, 60, 70];
+  const sessions = ps.map((_, i) => ({ id: 11 + i, on_date: `2026-10-${String(3 + i * 7).padStart(2, "0")}`, start_t: "10:00", week_label: `${i + 1}주차`, mock: true }));
+  const records = ps.flatMap((p, i) => [R(11 + i, "a", 1, { mock: p }), R(11 + i, "a", 2, { mock: p })]);
+  const out = evaluate({ ...base, sessions, records, maxOf: () => 100 });
+  const a = out.rows.find((r) => r.student_id === "a")!;
+  deepStrictEqual(a.trend.map((t) => [t.round, Math.round(t.comp * 1e9) / 1e9]), [[1, 20], [2, 100], [3, 120], [4, 140]]);
+  near(a.mockRecent, (100 + 120 + 140) / 3, "최근 3회(2·3·4회) 평균 — 4회 전체(95)·최근 2회(130)가 아님");
+  near(out.st.mockRecent, 120, "반 평균도 최근 3회로");
+});

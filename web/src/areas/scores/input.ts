@@ -20,6 +20,27 @@ type V = Subj | "all";
 const UI = { view: ((): V => { try { const v = localStorage.getItem(VKEY); return v === "sci" || v === "all" ? v : "math"; } catch { return "math"; } })(), pend: 0, saved: "", failed: false };
 const setView = (v: V) => { UI.view = v; try { localStorage.setItem(VKEY, v); } catch { /* 저장 불가 브라우저 */ } };
 const hm = () => new Date().toTimeString().slice(0, 5);
+
+/** 같은 시험에서 보기(수학만·과학만·전체·과거 자료용 센터)를 바꾸면 큰 입력표(150명 × 400문항 = 6만 칸)를 한 번에 다 그리지 않는다:
+ *  위쪽 줄(약 3,000칸)을 먼저 그려 바로 보이게 하고, 나머지는 그림 한 번마다 두 배씩 이어 그린다(품질 D3: '전체' 바꾸기 3초 안).
+ *  시험을 처음 열 때는 전처럼 한 번에 그린다(나눠 그리면 다 그리기까지 오히려 늦어짐). 같은 시험·같은 보기에서는 다시 처음부터 그리지 않는다. */
+const GROW = { key: "", n: 0, step: 0, wait: false };
+const CHUNK_CELLS = 3000;
+/** 다음 그림이 끝난 뒤(그림 두 번: 첫 번째 직전에 지금 줄이 그려지고, 두 번째에서 이어 그림) */
+const nextPaint = () => new Promise<void>((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok())));
+function shownRows(app: App, exam: number, view: string, total: number, perRow: number): number {
+  const key = `${exam}|${view}`;
+  if (GROW.key !== key) {
+    const sameExam = GROW.key.startsWith(`${exam}|`);
+    GROW.key = key; GROW.step = Math.max(5, Math.floor(CHUNK_CELLS / Math.max(1, perRow)));
+    GROW.n = sameExam ? GROW.step : Infinity;
+  }
+  if (GROW.n < total && !GROW.wait) {
+    GROW.wait = true;
+    void nextPaint().then(() => { GROW.wait = false; if (GROW.key === key) { GROW.step *= 2; GROW.n += GROW.step; app.redraw(); } }); // 그린 줄이 화면에 보인 뒤 다음 줄
+  }
+  return Math.min(total, GROW.n);
+}
 const keyOf = (t: Taker, it: Item) => `${M.id}:${t.id}:${it.id}`;
 const str = (v: number | null) => (v == null ? "" : String(v));
 
@@ -155,6 +176,7 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
   const noItems = !s.items.math.length && !s.items.sci.length;
   // 칸 너비를 정해 두면(table-layout: fixed) 평균·합계 글자가 바뀌어도 브라우저가 수만 칸 표 전체의 너비를 다시 재지 않는다(150명 × 200문항에서 저장마다 멈추던 원인)
   const colW = [40, 110, 84, 64, ...cols.map(() => 52), ...areaCols.map(() => 66), ...(subs.length === 2 ? [66] : []), ...(ed ? [48] : [])];
+  const shown = shownRows(app, M.id, `${UI.view}|${M.showPast}`, rows.length, colW.length);
   return html`<div class="content">
     <div class="pickbar">
       <div class="seg" role="tablist" aria-label="보기">${(["math", "sci", "all"] as V[]).map((v) => html`<button role="tab" class=${UI.view === v ? "on" : ""} @click=${() => { setView(v); app.redraw(); }}>${v === "all" ? "전체" : `${SUBJ_KO[v]}만`}</button>`)}</div>
@@ -175,7 +197,7 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
         <tr class="mx">${cols.map(([sb, i]) => html`<th>${fmax(s.items[sb][i].max)}</th>`)}${areaCols.map((a) => html`<th>${fmax(amax(a.sb, a.ai))}</th>`)}${subs.length === 2 ? html`<th>${fmax(k.max.tot)}</th>` : nothing}</tr>
         <tr class="av">${cols.map(([sb, i]) => html`<th title="평균">${f1(ia(sb, i))}</th>`)}${areaCols.map((a) => html`<th>${f1(a.ai < 0 ? (a.sb === "math" ? k.A.mt : k.A.st) : (a.sb === "math" ? k.A.m : k.A.s)[a.ai])}</th>`)}${subs.length === 2 ? html`<th>${f1(k.A.tot)}</th>` : nothing}</tr>
       </thead>
-      <tbody>${rows.map((t, r) => {
+      <tbody>${rows.slice(0, shown).map((t, r) => {
         const ri = idxOf.get(t.id)!, can2 = ed && (!t.keep || adm);
         // 60,000칸 입력표에서 칸 하나 저장할 때마다 모든 줄을 다시 그리면 몇 초 멈춘다 → 그 줄의 값·학년·순서·보기·보관 글 상태가 그대로면 다시 그리지 않는다
         const sig = [t.id, r, s.exam.ver, subs.join(), ed, adm, t.grade, t.ver, t.center, labelOf(t), t.m.join(), t.s.join(), TOUCH.get(t.id) ?? 0].join("|");
@@ -196,7 +218,7 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
           ${ed ? html`<td class="c">${can2 ? html`<button class="btn sm" aria-label=${`${labelOf(t)} 빼기`} title="이 시험에서 빼기" @click=${() => remove(app, t)}>✕</button>` : nothing}</td>` : nothing}
         </tr>`);
       })}</tbody></table></div>`}
-    <div class="note" style="margin-top:8px">${rows.length}명. 칸을 바꾸면 그 칸만 바로 저장됩니다. <b>0점은 0, 미응시는 빈칸</b>(빈칸은 평균·순위에서 빠집니다). 만점을 넘거나 숫자가 아니면 저장하지 않습니다.
+    <div class="note" style="margin-top:8px">${rows.length}명${shown < rows.length ? ` (아래 ${rows.length - shown}줄을 그리는 중…)` : ""}. 칸을 바꾸면 그 칸만 바로 저장됩니다. <b>0점은 0, 미응시는 빈칸</b>(빈칸은 평균·순위에서 빠집니다). 만점을 넘거나 숫자가 아니면 저장하지 않습니다.
       엑셀에서 여러 칸을 복사해 칸에 붙여넣으면 그 칸부터 오른쪽·아래로 채웁니다(틀린 칸이 하나라도 있으면 아무것도 넣지 않음). Enter·↓ 아래 칸, ↑ 위 칸.
       ${ed ? "" : " (보기 전용 — 입력 권한이 없습니다.)"}</div>
   </div>`;

@@ -1,0 +1,120 @@
+// 품질 고치기 1차 화면 시험(가짜 자료, 실제 학생 아님): 주차 이름 같이 바꾸기, 성적 칸 '고치기 전 값' 충돌,
+// 학생 연락처·학교 이름 정리, 보관 해제 때 같은 학생 거절. 파일마다 DB 를 비우고(resetDb) 스스로 과정·학생을 만든다.
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { loginAs, prepare, resetDb } from "./fixtures";
+import { API, SIGN, WEB } from "./urls";
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(resetDb);
+const shots = process.env.SHOTS_DIR;
+const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+const S: J = {};
+const dlg = (page: Page) => page.locator("dialog[open]").last();
+const ren = (page: Page) => page.getByRole("dialog", { name: "주차 이름 바꾸기" });
+
+async function token(rq: APIRequestContext, email: string): Promise<string> {
+  const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(email)}`)).text();
+  return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
+}
+async function call(rq: APIRequestContext, action: string, body: J = {}): Promise<J> {
+  const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: S.owner, ws: "weiz", ...body } })).json();
+  if (j.ok === false) throw new Error(`${action}: ${j.error}`);
+  return j;
+}
+async function owner(page: Page) {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+}
+
+test("준비: 과정·학기·반·토/일 회차(같은 주차)·수강생", async ({ request }) => {
+  S.owner = await token(request, "owner@test.kr");
+  await call(request, "classSetup", { kind: "course", name: "품질 시험과정" });
+  S.course = (await call(request, "classMeta")).courses[0].id;
+  await call(request, "classSetup", { kind: "term", course_id: S.course, name: "[시험] 1차" });
+  await call(request, "classSetup", { kind: "subject", course_id: S.course, name: "대수", category: "수학" });
+  await call(request, "classSetup", { kind: "class", course_id: S.course, name: "가상A반" });
+  const m = await call(request, "classMeta");
+  S.term = m.terms[0].id; S.sub = m.subjects[0].id; S.cls = m.classes[0].id;
+  for (const d of ["2026-11-07", "2026-11-08", "2026-11-14"]) {
+    await call(request, "sessionSave", { term_id: S.term, on_date: d, start_t: "10:00", end_t: "12:00", week_label: d === "2026-11-14" ? "2주차" : "1주차", cells: [{ class_id: S.cls, subject_id: S.sub }] });
+  }
+  const t = await call(request, "classTerm", { term_id: S.term });
+  S.sat = t.sessions[0].id;
+  const st = await call(request, "studentSave", { name: "가상수강" });
+  S.stu = st.id;
+  await call(request, "rosterAdd", { course_id: S.course, student_ids: [st.id] });
+  const r = (await call(request, "rosterList", { course_id: S.course })).rows[0];
+  await call(request, "rosterSave", { course_id: S.course, student_id: st.id, ver: r.ver, class_id: S.cls });
+});
+
+test("회차 고치기: 주차 이름을 바꾸면 같은 주차 다른 회차도 같이 바꿀지 묻고, 고른 대로", async ({ page, request }) => {
+  await owner(page);
+  await page.goto(`/#/weiz/class/${S.term}/detail`);
+  await page.getByText("26-11-07 (토)").click();
+  await dlg(page).getByLabel("주차").fill("첫주");
+  await dlg(page).getByRole("button", { name: "저장" }).click();
+  await expect(ren(page)).toBeVisible();
+  await expect(ren(page)).toContainText("다른 회차 1개");
+  await shot(page, "QF_주차이름_같이바꾸기");
+  await ren(page).getByRole("button", { name: "1개도 같이 바꾸기" }).click();
+  await expect(page.locator(".toast").last()).toContainText("같은 주차 회차 1개도");
+  let t = await call(request, "classTerm", { term_id: S.term });
+  expect(t.sessions.map((s: J) => s.week_label)).toEqual(["첫주", "첫주", "2주차"]);
+  // '이 회차만'
+  await page.getByText("26-11-08 (일)").click();
+  await dlg(page).getByLabel("주차").fill("둘째");
+  await dlg(page).getByRole("button", { name: "저장" }).click();
+  await ren(page).getByRole("button", { name: "이 회차만" }).click();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  t = await call(request, "classTerm", { term_id: S.term });
+  expect(t.sessions.map((s: J) => s.week_label)).toEqual(["첫주", "둘째", "2주차"]);
+  // 같은 주차 다른 회차가 없으면 묻지 않음
+  await page.getByText("26-11-14 (토)").click();
+  await dlg(page).getByLabel("주차").fill("셋째");
+  await dlg(page).getByRole("button", { name: "저장" }).click();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+});
+
+test("성적 입력: 그사이 다른 분이 같은 칸을 바꿨으면 거절하고 그 값을 보여 줌", async ({ page, request }) => {
+  await owner(page);
+  await page.goto(`/#/weiz/class/${S.term}/input/${S.sat}/${S.cls}`);
+  const row = page.locator("table.wk tbody tr", { hasText: "가상수강" });
+  const test1 = row.getByLabel("test");
+  await test1.fill("70"); await test1.blur();
+  await expect(page.locator(".chip, .note").filter({ hasText: "저장됨" }).first()).toBeVisible();
+  // 다른 분(서버로 직접)이 70 을 보고 85 로 바꿈
+  await call(request, "recordSave", { session_id: S.sat, class_id: S.cls, student_id: S.stu, field: "test", value: 85, from: 70 });
+  await test1.fill("90"); await test1.blur();
+  await expect(page.locator(".toast").last()).toContainText("그사이 다른 분이 85");
+  await expect(test1).toHaveValue("85");
+  await shot(page, "QF_성적칸_충돌");
+  const sh = await call(request, "weeklySheet", { session_id: S.sat, class_id: S.cls });
+  expect(sh.records[0].test).toBe(85);
+});
+
+test("학생 등록: 연락처 자동 형식·학교 이름 정리, 같은 학생 보관 해제는 쉬운 말로 거절", async ({ page, request }) => {
+  await owner(page);
+  await page.goto("/#/weiz/students/new");
+  await page.locator('input[name="name"]').fill("가상연락");
+  await page.locator('input[name="school_name"]').fill("  가상   중학교 ");
+  await page.locator('input[name="student_phone"]').fill("01012345678");
+  await page.locator('input[name="parent_phone"]').fill("0212345678");
+  await page.getByRole("button", { name: "저장" }).click();
+  await expect.poll(async () => (await call(request, "studentList")).rows.some((r: J) => r.name === "가상연락")).toBe(true);
+  const id = (await call(request, "studentList")).rows.find((r: J) => r.name === "가상연락").id;
+  const g = (await call(request, "studentGet", { id })).student;
+  expect([g.school_name, g.student_phone, g.parent_phone]).toEqual(["가상 중", "010-1234-5678", "021-234-5678"]);
+  // 보관 → 같은 학생 새로 등록 → 옛 학생 보관 해제는 거절
+  await call(request, "studentArchive", { id });
+  await call(request, "studentSave", { name: "가상연락", center_id: g.center_id, school_name: "가상 중학교" });
+  await page.goto(`/#/weiz/students/${id}`);
+  await page.reload();
+  await page.getByRole("button", { name: "보관 해제" }).click();
+  if (await dlg(page).count()) await dlg(page).getByRole("button").last().click();
+  await expect(page.locator(".toast").last()).toContainText("이미 명단에 있어 보관을 풀 수 없습니다");
+  await shot(page, "QF_보관해제_같은학생");
+  expect((await call(request, "studentGet", { id })).student.status).toBe("archived");
+});

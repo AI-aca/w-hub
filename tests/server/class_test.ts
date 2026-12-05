@@ -70,6 +70,24 @@ Deno.test({ name: "수업: 시간표 요약 → 주차 일괄 생성 → 상세 
   eq((await W(ed, "sessionDelete", { term_id: ids.term, id: hol.id })).json.sessions.length, 2);
 }});
 
+Deno.test({ name: "수업: 주차 이름 바꾸기 — '같이 바꾸기'면 같은 주차 다른 회차도, 아니면 그 회차만", ...opts, fn: async () => {
+  const r = (await W(ed, "sessionsFromSlots", { term_id: ids.term, week_label: "9주차", dates: { 6: "2026-10-24", 0: "2026-10-25" } })).json;
+  const [sat, sun] = r.sessions.filter((s: J) => s.week_label === "9주차");
+  const body = (s: J, label: string, rename?: boolean) => ({ term_id: ids.term, id: s.id, ver: s.ver, on_date: s.on_date, start_t: s.start_t, end_t: s.end_t, week_label: label, cells: s.cells, ...(rename == null ? {} : { rename_week: rename }) });
+  let d = (await W(ed, "sessionSave", body(sat, "첫주", true))).json;
+  eq(d.renamed, 1);
+  eq(d.sessions.filter((s: J) => ["2026-10-24", "2026-10-25"].includes(s.on_date)).map((s: J) => s.week_label), ["첫주", "첫주"], "토·일 모두 바뀜");
+  eq(d.sessions.filter((s: J) => s.week_label === "1주차").length, 2, "다른 주차는 그대로");
+  const sun2 = d.sessions.find((s: J) => s.id === sun.id);
+  eq(sun2.ver, sun.ver + 1, "같이 바뀐 회차도 판(ver)이 올라 옛 화면의 저장은 거절됨");
+  d = (await W(ed, "sessionSave", body(sun2, "둘째주", false))).json;
+  eq([d.renamed, d.sessions.find((s: J) => s.id === sat.id).week_label], [0, "첫주"], "'이 회차만'이면 그 회차만");
+  const sat3 = d.sessions.find((s: J) => s.id === sat.id);
+  d = (await W(ed, "sessionSave", body(sat3, "", true))).json;
+  const sat4 = d.sessions.find((s: J) => s.id === sat.id);
+  eq((await W(ed, "sessionSave", body(sat4, "셋째주", true))).json.renamed, 0, "빈 이름(날짜로 묶음)은 묶음이 아니라 다른 빈 이름 회차는 바꾸지 않음");
+}});
+
 Deno.test({ name: "수업: 진도 주차·칸 저장(동시 수정 막기)·업무 일정", ...opts, fn: async () => {
   let d = (await W(ed, "weekSave", { term_id: ids.term, category: "수학" })).json;
   d = (await W(ed, "weekSave", { term_id: ids.term, category: "수학" })).json;
