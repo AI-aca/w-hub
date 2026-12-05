@@ -1,5 +1,5 @@
 // 4-B 화면 시험: 성적 › 모의고사 — 시험 만들기 → 설정 → 성적 입력(자동 저장·만점 초과·붙여넣기·다른 분 입력 반영) → 종합성적 → 순위,
-// 권한별 화면(입력은 설정 탭 없음, 열람은 칸 잠김), 과거 자료용 센터 보기, 실전특강 연결(실전특강 입력표의 모의 칸이 읽기 전용·같은 값).
+// 권한별 화면(입력은 설정 탭 없음, 열람은 칸 잠김), 과거 자료용 센터 보기, 한 곳 입력(문서 61: 실전특강 연결 없음, 수업 평가 대시보드는 읽기만).
 // scores_mock 영역은 운영에서 아직 꺼져 있다(ready=false). 이 시험에서만 켜고, 꺼져 있으면 메뉴에 안 보이는 것도 본다.
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
@@ -82,7 +82,7 @@ test("관리: 시험 만들기 → 시험 설정(문항·배점·커트라인·�
   await page.getByLabel("시행일").fill("2026-11-07");
   await page.getByLabel("커트라인 1 수학").fill("24"); await page.getByLabel("커트라인 1 수학").blur();
   await page.getByLabel("커트라인 1 과학").fill("12"); await page.getByLabel("커트라인 1 과학").blur();
-  await page.getByLabel("커트라인 1 그룹").selectOption({ label: "서울·경기·한과영" });
+  await expect(page.getByLabel("커트라인 1 그룹")).toHaveCount(0); // 실전특강 그룹 번호는 없앰(문서 61)
   await expect(page.locator(".main")).toContainText("환산 만점: 수학 36 + 과학 13.3 = 49.3");
   await page.getByRole("button", { name: "시험 설정 저장" }).click();
   await expect(page.locator("#toasts")).toContainText("시험 설정을 저장했습니다");
@@ -311,7 +311,7 @@ test("종합성적·순위별 정리: 계산 파일 결과, 백분위 설명, �
   await shot(page, "54_모의_순위별정리");
 });
 
-test("실전특강 연결: 관리가 시험 설정에서 모의 회차를 이으면 실전특강 입력표의 모의 칸은 읽기 전용·같은 값", async ({ page, request }) => {
+test("문서 61: 모의고사는 성적 › 모의고사 한 곳에서만 입력 — 시험 설정에 실전특강 연결이 없고, 수업 평가 대시보드 학생 상세에서 읽기만", async ({ page, request }) => {
   const o = S.owner;
   await call(request, o, "classSetup", { kind: "course", name: "2028 영재학교반" });
   const c = (await call(request, o, "classMeta")).courses[0].id;
@@ -320,27 +320,43 @@ test("실전특강 연결: 관리가 시험 설정에서 모의 회차를 이으
   await call(request, o, "classSetup", { kind: "class", course_id: c, name: "W1반" });
   const m = await call(request, o, "classMeta");
   const term = m.terms[0].id, cls = m.classes[0].id, sub = m.subjects[0].id;
-  await call(request, o, "sessionSave", { term_id: term, on_date: "2026-11-07", start_t: "09:00", end_t: "12:00", mock: true, week_label: "11월 1주", cells: [{ class_id: cls, subject_id: sub }] });
+  const ss = await call(request, o, "sessionSave", { term_id: term, on_date: "2026-11-07", start_t: "09:00", end_t: "12:00", mock: true, week_label: "11월 1주", cells: [{ class_id: cls, subject_id: sub }] });
   await call(request, o, "rosterAdd", { course_id: c, student_ids: [S.모의가, S.모의라] });
   for (const n of ["모의가", "모의라"]) {
     const r = (await call(request, o, "rosterList", { course_id: c })).rows.find((x: J) => x.student_id === S[n]);
     await call(request, o, "rosterSave", { course_id: c, student_id: S[n], ver: r.ver, class_id: cls });
+    await call(request, o, "recordSave", { session_id: ss.sessions[0].id, class_id: cls, student_id: S[n], field: "test", value: 80 });
   }
+  // 평가만 볼 수 있는 선생님(성적·모의고사 권한 없음)
+  await token(request, "mk-wk@test.kr");
+  await call(request, o, "userSave", { email: "mk-wk@test.kr", status: "approved", memberships: [{ workspace_id: "weiz", area: "scores_weekly", role: "viewer" }, { workspace_id: "weiz", area: "class", role: "viewer" }] });
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto(`/#/weiz/scores/${S.exam}/settings`);
-  await page.getByLabel("실전특강 모의 회차").selectOption({ index: 1 });
-  await page.getByRole("button", { name: "시험 설정 저장" }).click();
-  await expect(page.locator("#toasts")).toContainText("시험 설정을 저장했습니다");
-  await expect(page.locator(".chip", { hasText: "실전특강 연결" })).toBeVisible();
+  await expect(page.locator(".card", { has: page.locator("h3", { hasText: "모의 종합 반영" }) })).toContainText("여기(성적 › 모의고사)에서만 넣습니다");
+  await expect(page.getByLabel("실전특강 모의 회차")).toHaveCount(0);
+  await expect(page.locator(".chip", { hasText: "실전특강 연결" })).toHaveCount(0);
+  // 수업 › 성적 입력: 실전특강 평가 원점수 칸은 그대로 입력, 와이즈만 모의고사는 여기서 넣지 않는다는 안내
   await page.goto(`/#/weiz/class/${term}/input`);
-  await expect(page.locator(".main")).toContainText("모의고사에서 가져옴");
-  const row = (n: string) => page.locator("table.wk tbody tr", { hasText: n });
-  await expect(row("모의가").locator("td").last()).toHaveText("9"); // 대수 1번 9 + 2번 빈칸
-  await expect(row("모의라").locator("td").last()).toHaveText("20");
-  await expect(row("모의가").locator("input[aria-label=mock]")).toHaveCount(0); // 고칠 칸이 없음
-  await expect(page.locator(".main")).toContainText("만점(20)");
-  await expect(page.locator(".main")).not.toContainText("주말반");
-  await shot(page, "55_실전특강_모의칸_모의고사에서가져옴");
+  await expect(page.locator(".main")).toContainText("와이즈만 모의고사 점수는 여기가 아니라 성적 › 모의고사에서 넣습니다");
+  await expect(page.locator("table.wk tbody tr", { hasText: "모의라" }).locator("input[aria-label=mock]")).toBeEditable();
+  // 평가 대시보드 학생 상세: 그 학생의 모의고사(성적 › 모의고사 종합성적과 같은 숫자), 출처·바로가기
+  await page.goto(`/#/weiz/class/${term}/dash/${cls}/${S.모의라}`);
+  const card = page.locator(".mr", { hasText: "와이즈만 모의고사" });
+  await expect(card).toContainText("성적 › 모의고사에서 입력 · 여기서는 보기만");
+  const row = card.locator("tbody tr", { hasText: "2028학년도 1차" });
+  await expect(row).toContainText("30.0"); // 모의라 수학 10+10+5+5
+  await expect(row).toContainText(/\d+ \/ \d+명/);
+  await shot(page, "55_수업_평가대시보드_모의고사_읽기");
+  await row.getByRole("link", { name: /종합성적 열기/ }).click();
+  await expect(page.getByRole("tab", { name: "종합성적" })).toHaveClass(/on/);
+  // 성적·모의고사 권한이 없으면 칸 자체가 없음(점수를 보내지 않음)
+  await page.getByRole("button", { name: "내 계정" }).click();
+  await page.getByRole("button", { name: "로그아웃" }).click();
+  await expect(page.getByRole("button", { name: "Google 계정으로 로그인" })).toBeVisible();
+  await loginAs(page, "mk-wk@test.kr", "평가선생");
+  await page.goto(`/#/weiz/class/${term}/dash/${cls}/${S.모의라}`);
+  await expect(page.locator(".main")).toContainText("모의라");
+  await expect(page.locator(".mr", { hasText: "와이즈만 모의고사" })).toHaveCount(0);
 });

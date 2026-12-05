@@ -1,4 +1,4 @@
-// 모의고사 시험 한 개를 DB 에서 읽어 계산 파일(mock_calc.ts)이 받는 모양으로 바꾼다. 서버 액션(areas/mock)·실전특강 연결(mock_link.ts)이 같이 쓴다.
+// 모의고사 시험 한 개를 DB 에서 읽어 계산 파일(mock_calc.ts)이 받는 모양으로 바꾼다. 서버 액션(areas/mock)이 쓴다(수업 화면용 학생 성적 읽기 mockScoresOf 포함).
 //   표: assess.assessments(시험) · sections(수학 math·과학 sci, rev = 과목별 변경 번호) · items(문항) · cutoffs(커트라인 줄)
 //       attempts(응시 줄: 명부 학생 = student_id, 보존용 기록 = student_id 없이 taker_name) · item_scores(값 있는 칸만 행)
 import type { Tx } from "./db.ts";
@@ -19,7 +19,7 @@ export interface Exam {
   in_mock_total: boolean; class_session_id: number | null; status: string; ver: number; updated_at: string; updated_by: string;
 }
 export interface Item { id: number; no: string; area: string; max: number }
-export interface Cutoff { id: number; name: string; math: Num; sci: Num; total: Num; grp: number | null }
+export interface Cutoff { id: number; name: string; math: Num; sci: Num; total: Num }
 export interface Taker {
   id: number; student_id: string | null; taker_name: string; name: string; name_no: number;
   center_id: number | null; center: string; center_kind: string; grade: string; ver: number; keep: boolean;
@@ -68,7 +68,7 @@ export async function loadSheet(tx: Tx, examId: number): Promise<Sheet> {
                              where i.assessment_id = ${examId} order by i.sort, i.id`) {
     items[it.key as Subj]?.push({ id: it.id as number, no: it.no as string, area: it.area as string, max: it.max as number });
   }
-  const cutoffs = await tx`select id::int as id, name, math::float as math, sci::float as sci, total::float as total, grp
+  const cutoffs = await tx`select id::int as id, name, math::float as math, sci::float as sci, total::float as total
                            from assess.cutoffs where assessment_id = ${examId} order by sort, id` as unknown as Cutoff[];
   const takers = (await tx`
     select a.id::int as id, a.student_id::text as student_id, a.taker_name, coalesce(s.name, '') as s_name, coalesce(s.name_no, 0) as name_no,
@@ -114,15 +114,11 @@ export async function bump(tx: Tx, examId: number, s: Subj, by: string): Promise
 /** 화면에 보내는 시험 한 장. 보존용 기록의 옛 이름(개인정보)은 입력·관리 권한에게만(seeKeep), 열람에게는 빈칸. */
 export async function sheetOut(tx: Tx, e: Exam, seeKeep: boolean) {
   const sh = await loadSheet(tx, e.id);
-  const [link] = e.class_session_id ? await tx`
-    select s.id::int as id, s.on_date::text as on_date, s.start_t, s.week_label, c.name as course, t.name as term
-    from class.sessions s join class.terms t on t.id = s.term_id join class.courses c on c.id = t.course_id where s.id = ${e.class_session_id}` : [];
   return {
     ok: true,
     exam: {
       id: e.id, school_year: e.school_year, round: e.round, title: e.title, date: e.date ?? "", conv: convOf(e), memo: String(e.config?.memo ?? ""),
-      areas: { math: areasOf(e, "math"), sci: areasOf(e, "sci") }, in_mock_total: e.in_mock_total, class_session_id: e.class_session_id,
-      link: link ?? null, ver: e.ver, revs: { math: sh.sec.math.rev, sci: sh.sec.sci.rev }, updated_at: e.updated_at, updated_by: e.updated_by,
+      areas: { math: areasOf(e, "math"), sci: areasOf(e, "sci") }, in_mock_total: e.in_mock_total, ver: e.ver, revs: { math: sh.sec.math.rev, sci: sh.sec.sci.rev }, updated_at: e.updated_at, updated_by: e.updated_by,
     },
     items: sh.items,
     cutoffs: sh.cutoffs,

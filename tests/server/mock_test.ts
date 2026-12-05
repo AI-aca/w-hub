@@ -1,10 +1,13 @@
 // 4-B 서버 시험: 성적 › 모의고사(영역 scores_mock). 로컬 Postgres(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
 //   권한(Q-03: 열람 = 보기, 입력 = 점수 입력, 관리 = 만들기·설정·삭제·되돌리기) · 작업공간 · 센터 범위 · 보존용 기록 이름 가림 ·
 //   칸 저장·만점 초과 거절(Q-05)·같은 칸 충돌·동시에 다른 칸 · 붙여넣기 전부 아니면 없음 · 배점 줄이기 거절 · 과목 변경 번호 충돌 ·
-//   실전특강 연결(Q-01: 실전특강 쪽 읽기 전용, 서버·DB 거절, 값이 같음, 커트라인 그룹) · 종류 바꾸기 트리거 · 삭제 표시 · RLS · 0013 다시 실행.
+//   한 곳 입력(문서 61: 실전특강 연결 없음, 수업 화면 읽기 mockScoresOf) · 종류 바꾸기 트리거 · 삭제 표시 · RLS · 0013 다시 실행.
 import { deepStrictEqual, ok, rejects } from "node:assert";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
+import type { Tx } from "../../supabase/functions/api/lib/db.ts";
+import { examOf, loadSheet, toCalc } from "../../supabase/functions/api/lib/mock_data.ts";
+import { calc } from "../../supabase/functions/api/lib/mock_calc.ts";
 
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8092);
@@ -92,7 +95,7 @@ Deno.test({ name: "권한: 만들기·설정·삭제는 관리만, 보기는 열
 function cfg(g: J, o: J = {}) {
   return {
     ver: g.exam.ver, revs: g.exam.revs, school_year: g.exam.school_year, round: g.exam.round, title: g.exam.title, date: g.exam.date,
-    conv: g.exam.conv, memo: g.exam.memo, areas: g.exam.areas, in_mock_total: g.exam.in_mock_total, class_session_id: g.exam.class_session_id,
+    conv: g.exam.conv, memo: g.exam.memo, areas: g.exam.areas, in_mock_total: g.exam.in_mock_total,
     cutoffs: g.cutoffs, items: g.items, ...o,
   };
 }
@@ -103,7 +106,7 @@ Deno.test({ name: "설정: 영역·문항·배점·환산 비율·커트라인·
     math: [{ no: "1", area: "대수", max: 10 }, { no: "2", area: "대수", max: 10 }, { no: "3", area: "기하", max: 5.5 }],
     sci: [{ no: "1", area: "물리", max: 10 }, { no: "1-1", area: "화학", max: 10 }],
   };
-  const cutoffs = [{ name: "서울, 경기, KSA", math: 30, sci: 15.5, grp: 0 }, { name: "광주", math: 20, sci: null, grp: 3 }, { name: "", math: 1, sci: 1 }];
+  const cutoffs = [{ name: "서울, 경기, KSA", math: 30, sci: 15.5 }, { name: "광주", math: 20, sci: null }, { name: "", math: 1, sci: 1 }];
   for (const [bad, what] of [[{ conv: { math: "0", sci: "2/3" } }, "환산 0"], [{ conv: { math: "1.2a", sci: "2/3" } }, "환산 글자"],
     [{ items: { math: [{ no: "1.1", area: "대수", max: 1 }], sci: [] } }, "문항번호 형식"], [{ items: { math: [{ no: "1", area: "없는영역", max: 1 }], sci: [] } }, "영역 밖"],
     [{ round: 0 }, "차수"], [{ date: "2028-13-01" }, "날짜"], [{ areas: { math: [], sci: ["물리"] } }, "빈 영역"]] as [J, string][]) {
@@ -111,7 +114,7 @@ Deno.test({ name: "설정: 영역·문항·배점·환산 비율·커트라인·
   }
   g = ok200(await W(T.adm, "mockConfigSave", { id: I.e, ...cfg(g), items, cutoffs, date: "2026-11-07", memo: "메모" }));
   eq(g.items.math.map((x: J) => [x.no, x.area, x.max]), [["1", "대수", 10], ["2", "대수", 10], ["3", "기하", 5.5]]);
-  eq(g.cutoffs.map((c: J) => [c.name, c.math, c.sci, c.total, c.grp]), [["서울, 경기, KSA", 30, 15.5, 45.5, 0], ["광주", 20, null, 20, 3]], "이름 없는 줄은 버림, 총점 = 수학+과학");
+  eq(g.cutoffs.map((c: J) => [c.name, c.math, c.sci, c.total]), [["서울, 경기, KSA", 30, 15.5, 45.5], ["광주", 20, null, 20]], "이름 없는 줄은 버림, 총점 = 수학+과학");
   eq([g.exam.date, g.exam.memo, g.exam.revs], ["2026-11-07", "메모", { math: 1, sci: 1 }]);
   eq((await W(T.adm, "mockConfigSave", { id: I.e, ...cfg(g), ver: g.exam.ver - 1 })).status, 409, "다른 관리가 먼저 저장하면 거절");
   I.g = g;
@@ -265,7 +268,7 @@ Deno.test({ name: "학년·응시자 빼기, 시험 종류는 응시 줄이 있�
   await sql`delete from assess.assessments where id = ${x.id}`;
 }});
 
-Deno.test({ name: "실전특강 연결(Q-01): 관리가 한 번 이으면 실전특강 쪽 모의 칸은 읽기 전용, 서버·DB 가 저장 거절, 값이 같음, 커트라인 그룹", ...opts, fn: async () => {
+Deno.test({ name: "문서 61: 모의고사는 성적 › 모의고사 한 곳에서만 넣는다 — 실전특강 회차 연결 없음(보내도 무시), 실전특강 평가는 따로 입력, 수업 화면은 mockScoresOf 로 읽기만", ...opts, fn: async () => {
   const wk = T.wk;
   ok200(await W(wk, "classSetup", { kind: "course", name: "2028 영재학교반" }));
   I.course = ok200(await W(wk, "classMeta")).courses[0].id;
@@ -276,67 +279,67 @@ Deno.test({ name: "실전특강 연결(Q-01): 관리가 한 번 이으면 실전
   I.term = m.terms[0].id; I.A = m.classes[0].id;
   const sub = (n: string) => m.subjects.find((x: J) => x.name === n).id;
   const mk = (d: string, s: string, mock: boolean, week_label: string) => W(wk, "sessionSave", { term_id: I.term, on_date: d, start_t: "09:00", end_t: "12:00", mock, week_label, cells: [{ class_id: I.A, subject_id: sub(s) }] });
-  // 모의 1회 = 11월 1주(대수 토·물리 일, 대수 회차만 시험에 잇는다), 2주 = 모의 아님, 모의 2회 = 11월 3주
   ok200(await mk("2026-11-07", "대수", true, "11월 1주")); ok200(await mk("2026-11-08", "물리", true, "11월 1주"));
-  ok200(await mk("2026-11-14", "대수", false, "11월 2주")); ok200(await mk("2026-11-21", "대수", true, "11월 3주"));
   const ct = ok200(await W(wk, "classTerm", { term_id: I.term }));
   const ss = ct.sessions.sort((a: J, b: J) => a.on_date.localeCompare(b.on_date));
-  I.s1 = ss[0].id; I.s2 = ss[1].id; I.plain = ss[2].id;
+  I.s1 = ss[0].id; I.s2 = ss[1].id;
   for (const n of ["가", "다"]) {
     await W(wk, "rosterAdd", { course_id: I.course, student_ids: [S[n]] });
     const r = ok200(await W(wk, "rosterList", { course_id: I.course })).rows.find((x: J) => x.student_id === S[n]);
     ok200(await W(wk, "rosterSave", { course_id: I.course, student_id: S[n], ver: r.ver, class_id: I.A }));
   }
-  // 잇기 전 검사: 입력 권한은 못 잇고, 모의가 아닌 회차·반영 안 함 시험은 못 잇고, 실전특강 쪽에 이미 모의 점수가 있으면 못 이음
+  // 옛 화면이 class_session_id 를 보내도 잇지 않는다(칸은 늘 비움). 지운 액션은 없음.
   let g = ok200(await W(T.adm, "mockGet", { id: I.e }));
-  eq((await W(T.adm, "mockConfigSave", { id: I.e, ...cfg(g), class_session_id: I.plain })).status, 400, "모의 아닌 회차");
-  eq((await W(T.adm, "mockConfigSave", { id: I.e, ...cfg(g), class_session_id: I.s1, in_mock_total: false })).status, 400, "형성평가(반영 안 함)");
-  ok200(await W(wk, "recordSave", { session_id: I.s1, class_id: I.A, student_id: S.가, field: "mock", value: 5 }));
-  const busy = await W(T.adm, "mockConfigSave", { id: I.e, ...cfg(g), class_session_id: I.s1 });
-  ok(busy.status === 400 && busy.json.error.includes("1칸"), JSON.stringify(busy.json));
-  ok200(await W(wk, "recordSave", { session_id: I.s1, class_id: I.A, student_id: S.가, field: "mock", value: "" }));
   g = ok200(await W(T.adm, "mockConfigSave", { id: I.e, ...cfg(g), class_session_id: I.s1 }));
-  eq(g.exam.link.on_date, "2026-11-07");
-  await rejects(sql`update assess.assessments set class_session_id = ${I.plain} where id = ${I.e}`, /모의 회차만/);
-  // 실전특강 입력표: 모의 원점수 = 대수 영역 점수 합(가 10+7.6=17.6, 다 1+2=3), 만점 = 대수 영역 만점 20
-  const sheet = ok200(await W(wk, "weeklySheet", { session_id: I.s1, class_id: I.A }));
-  ok(sheet.info.linked.includes("2028학년도 1차"));
-  eq(sheet.info.mock_max, 20);
-  const v = (sid: string) => sheet.records.find((r: J) => r.student_id === sid)?.mock;
-  eq([v(S.가), v(S.다)], [17.6, 3], "실전특강 쪽 값 = 모의고사 영역 점수 합");
-  // 저장 거절: 서버(입력표·붙여넣기·만점) + DB 트리거(다른 경로)
-  eq((await W(wk, "recordSave", { session_id: I.s1, class_id: I.A, student_id: S.가, field: "mock", value: 3 })).status, 400);
-  eq((await W(wk, "recordsPaste", { session_id: I.s1, class_id: I.A, field: "mock", rows: [{ student_id: S.가, value: 3 }] })).status, 400);
-  eq((await W(wk, "mockMaxSave", { term_id: I.term, session_id: I.s1, subject_id: sub("대수"), max_score: 40 })).status, 400);
-  ok200(await W(wk, "recordSave", { session_id: I.s1, class_id: I.A, student_id: S.가, field: "test", value: 80 }), "모의 말고 다른 칸은 그대로 입력");
-  await rejects(sql`update class.records set mock = 1 where session_id = ${I.s1}`, /연결된 회차/);
-  await rejects(sql`insert into class.mock_max (session_id, subject_id, max_score) values (${I.s1}, ${sub("대수")}, 40)`, /연결된 회차/);
-  const mx = ok200(await W(wk, "mockMaxList", { term_id: I.term })).rows.find((r: J) => r.session_id === I.s1);
-  eq([mx.max_score, !!mx.linked], [20, true]);
-  // 연결 안 된 회차(물리)는 지금처럼 입력
+  ok(!("link" in g.exam) && !("class_session_id" in g.exam), "시험 설정에 연결 칸 없음");
+  const [a0] = await sql`select class_session_id from assess.assessments where id = ${I.e}`;
+  eq(a0.class_session_id, null, "보내도 무시");
+  eq((await W(T.adm, "mockLinkOptions")).status, 400, "연결 회차 목록 액션은 없앰");
+  // 실전특강 평가(나)는 다른 시험: 같은 날짜 회차에 원점수·만점·커트라인을 그대로 넣는다
+  ok200(await W(wk, "recordSave", { session_id: I.s1, class_id: I.A, student_id: S.가, field: "mock", value: 15 }));
+  ok200(await W(wk, "recordsPaste", { session_id: I.s1, class_id: I.A, field: "mock", rows: [{ student_id: S.다, value: 4 }] }));
+  ok200(await W(wk, "mockMaxSave", { term_id: I.term, session_id: I.s1, subject_id: sub("대수"), max_score: 20 }));
   ok200(await W(wk, "recordSave", { session_id: I.s2, class_id: I.A, student_id: S.가, field: "mock", value: 7 }));
   ok200(await W(wk, "mockMaxSave", { term_id: I.term, session_id: I.s2, subject_id: sub("물리"), max_score: 10 }));
-  // 평가 계산(모의 종합)도 같은 값: 대수 17.6/20 → 88%
+  const sheet = ok200(await W(wk, "weeklySheet", { session_id: I.s1, class_id: I.A }));
+  ok(!("linked" in sheet.info), "입력표에 연결 표시 없음");
+  eq(sheet.records.find((r: J) => r.student_id === S.가)?.mock, 15, "실전특강 평가 원점수는 수업에서 넣은 값");
+  const mx = ok200(await W(wk, "mockMaxList", { term_id: I.term })).rows.find((r: J) => r.session_id === I.s1);
+  eq([mx.max_score, "linked" in mx], [20, false]);
+  ok200(await W(wk, "cutSave", { term_id: I.term, round: 1, grp: 1, value: 100 }), "커트라인도 수업에서 넣음");
   const ev = ok200(await W(wk, "evalClass", { term_id: I.term, class_id: I.A }));
   const row = ev.rows.find((r: J) => r.student_id === S.가);
-  eq(row.raw[1][sub("대수")], 17.6, `모의 1회 대수 원점수 = 모의고사 대수 영역 합 (${JSON.stringify(row.raw)})`);
-  eq(row.raw[1][sub("물리")], 7, "연결 안 된 물리 회차는 실전특강 쪽 값");
-  eq(Math.round(row.trend[0].math * 1e6) / 1e6, 88, `모의 수학 % = 17.6 ÷ 20 × 100 (${JSON.stringify(row.trend)})`);
-  // 커트라인: 그룹 번호 줄(서울·경기·KSA = 0 → 45.5, 광주 = 3 → 20)이 그 모의 회차(1회)의 안전선, 실전특강 쪽 입력은 거절
-  const cut = ev.cut;
-  eq([cut[1][0], cut[1][3]], [45.5, 20]);
-  eq((await W(wk, "cutSave", { term_id: I.term, round: 1, grp: 1, value: 100 })).status, 400);
-  ok200(await W(wk, "cutSave", { term_id: I.term, round: 2, grp: 1, value: 100 }), "연결 안 된 회차는 지금처럼");
-  // 다른 시험이 같은 회차에 이어지지 않음
+  eq([row.raw[1][sub("대수")], row.raw[1][sub("물리")]], [15, 7], "평가 계산은 수업에서 넣은 실전특강 평가 값");
+  eq(ev.cut[1][1], 100);
+  // 수업 화면이 읽는 모의고사(가): 권한·입력 검사
+  eq((await W(wk, "mockScoresOf", { student_ids: [S.가] })).status, 403, "성적·모의고사 권한이 없으면 못 봄(수업 화면은 '권한 없음' 안내)");
+  eq((await W(T.vw, "mockScoresOf", { student_ids: ["x"] })).status, 400, "학생 번호 형식");
+  eq((await W(T.vw, "mockScoresOf", { student_ids: Array.from({ length: 61 }, () => crypto.randomUUID()) })).status, 400, "61명은 거절");
+  eq(ok200(await W(T.vw, "mockScoresOf", { student_ids: [] })).exams, []);
+  eq((await call({ action: "mockScoresOf", token: T.vw, ws: "yonsei", student_ids: [S.Y] })).status, 403, "다른 작업공간");
+  // 값 = 성적 › 모의고사 종합성적과 같은 계산(석차·백분위 = 시험 전체 응시자, 보존용 기록 포함)
+  const got = ok200(await W(T.vw, "mockScoresOf", { student_ids: [S.가, S.다, crypto.randomUUID()] }));
+  eq(got.exams.map((x: J) => x.id), [I.e], "본 시험만");
+  ok(got.rows.every((r: J) => r.student_id === S.가 || r.student_id === S.다), "고른 학생 줄만(이름·다른 학생 없음)");
+  const e = await examOf(sql as unknown as Tx, "weiz", I.e), sh = await loadSheet(sql as unknown as Tx, I.e), k = calc(toCalc(e, sh));
+  for (const sid of [S.가, S.다]) {
+    const i = sh.takers.findIndex((t) => t.student_id === sid), r = got.rows.find((x: J) => x.student_id === sid);
+    eq([r.mt, r.st, r.tot, r.conv, r.rank, r.pct], [k.rows[i].mt, k.rows[i].st, k.rows[i].tot, k.rows[i].conv, k.cols.conv.rk[i], k.cols.conv.pct[i]], `계산 파일과 같음 ${sid === S.가 ? "가" : "다"}`);
+  }
+  eq(got.exams[0].n, k.cols.conv.n);
+  ok(sh.takers.some((t) => t.keep) && k.cols.conv.n === sh.takers.filter((_, i) => k.rows[i].conv != null).length, "응시자 수 = 점수 있는 응시 줄 모두(보존용 기록 포함)");
+  // '정수'처럼 과목(영역)이 비어도 합이 비지 않는다: 가 = 수학만(10 + 7.6), 과학 없음 → 총점 17.6, 환산 17.6 × 1.2
+  const 가 = got.rows.find((x: J) => x.student_id === S.가);
+  eq([가.mt, 가.st, 가.tot, Math.round(가.conv * 1e6) / 1e6], [17.6, null, 17.6, 21.12]);
+  // 시험 삭제(표시만) → 수업 화면에서도 안 보임, 실전특강 평가 입력은 그대로
   const e2 = ok200(await W(T.adm, "mockCreate", { school_year: 2028, round: 2, copy_from: I.e })).id;
   const g2 = ok200(await W(T.adm, "mockGet", { id: e2 }));
   eq([g2.items.math.length, g2.cutoffs.map((c: J) => c.math), g2.exam.date], [4, [null, null], ""], "앞 차수 복사: 문항 복사, 커트라인 값·시행일 비움");
-  eq((await W(T.adm, "mockConfigSave", { id: e2, ...cfg(g2), class_session_id: I.s1 })).status, 409);
-  // 시험 삭제(표시만) → 연결이 풀리고 실전특강 쪽은 다시 입력 가능
   eq((await W(T.adm, "mockDelete", { id: e2, ver: g2.exam.ver })).status, 200);
   g = ok200(await W(T.adm, "mockGet", { id: I.e }));
   ok200(await W(T.adm, "mockDelete", { id: I.e, ver: g.exam.ver }));
   eq((await W(T.vw, "mockGet", { id: I.e })).status, 404);
+  eq(ok200(await W(T.vw, "mockScoresOf", { student_ids: [S.가] })).exams, [], "삭제 표시한 시험은 안 보임");
   const [d] = await sql`select status, class_session_id from assess.assessments where id = ${I.e}`;
   eq([d.status, d.class_session_id], ["deleted", null], "지우지 않고 삭제 표시(응시 줄·점수는 남음)");
   ok200(await W(wk, "recordSave", { session_id: I.s1, class_id: I.A, student_id: S.가, field: "mock", value: 3 }));

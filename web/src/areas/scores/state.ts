@@ -9,17 +9,16 @@ import type { App } from "../../shell/app";
 export type Subj = "math" | "sci";
 export const SUBJ_KO: Record<Subj, string> = { math: "수학", sci: "과학" };
 export const GRADES = ["초6", "중1", "중2", "중3"];
-export interface ExamRow { id: number; school_year: number; round: number; title: string; date: string | null; in_mock_total: boolean; class_session_id: number | null; takers: number; updated_at: string; updated_by: string; updated_by_name?: string }
+export interface ExamRow { id: number; school_year: number; round: number; title: string; date: string | null; in_mock_total: boolean; takers: number; updated_at: string; updated_by: string; updated_by_name?: string }
 export interface Item { id: number | null; no: string; area: string; max: number }
-export interface Cutoff { id?: number; name: string; math: Num; sci: Num; total?: Num; grp: number | null }
+export interface Cutoff { id?: number; name: string; math: Num; sci: Num; total?: Num }
 export interface Taker {
   id: number; student_id: string | null; taker_name: string; name: string; name_no: number; center_id: number | null; center: string;
   center_kind: string; grade: string; ver: number; keep: boolean; m: Num[]; s: Num[];
 }
-export interface Link { id: number; on_date: string; start_t: string; week_label: string; course: string; term: string }
 export interface Exam {
   id: number; school_year: number; round: number; title: string; date: string; conv: { math: string; sci: string }; memo: string;
-  areas: Record<Subj, string[]>; in_mock_total: boolean; class_session_id: number | null; link: Link | null; ver: number;
+  areas: Record<Subj, string[]>; in_mock_total: boolean; ver: number;
   revs: Record<Subj, number>; updated_at: string; updated_by: string; updated_by_name?: string;
 }
 export interface Sheet { exam: Exam; items: Record<Subj, Item[]>; cutoffs: Cutoff[]; takers: Taker[] }
