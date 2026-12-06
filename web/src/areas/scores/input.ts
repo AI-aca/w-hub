@@ -194,7 +194,7 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
     <div class="gridwrap"><table class="g mk fixed" style=${`width:${colW.reduce((a, b) => a + b, 0)}px`}>
       <colgroup>${colW.map((w) => html`<col style=${`width:${w}px`}>`)}</colgroup>
       <thead>
-        <tr><th class="fx" rowspan="4" style="left:0">번호</th><th class="fx" rowspan="4" style="left:36px;min-width:96px">이름</th><th rowspan="4">센터</th><th rowspan="4">학년</th>
+        <tr><th class="fx" rowspan="4" style="left:0">번호</th><th class="fx" rowspan="4" style="left:40px;min-width:96px">이름</th><th rowspan="4">센터</th><th rowspan="4">학년</th>
           ${cols.map(([sb, i]) => html`<th class=${sb}>${s.items[sb][i].no}</th>`)}
           ${areaCols.map((a) => html`<th rowspan="2" class="sumh ${a.sb}">${a.label}</th>`)}${subs.length === 2 ? html`<th rowspan="2" class="sumh">총계</th>` : nothing}${ed ? html`<th rowspan="4"></th>` : nothing}</tr>
         <tr>${cols.map(([sb, i]) => html`<th class=${sb} title=${s.items[sb][i].area}>${s.items[sb][i].area.slice(0, 1) || "-"}</th>`)}</tr>
@@ -207,7 +207,7 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
         const sig = [t.id, r, s.exam.ver, subs.join(), ed, adm, t.grade, t.ver, t.center, labelOf(t), t.m.join(), t.s.join(), TOUCH.get(t.id) ?? 0].join("|");
         return guard([sig], () => html`<tr class=${t.keep || t.center_kind === "past" ? "past" : ""}>
           <td class="fx c" style="left:0">${r + 1}</td>
-          <td class="fx" style="left:36px" title=${labelOf(t)}><b>${labelOf(t)}</b>${t.keep ? html` <span class="chip" title="다른 센터의 과거 응시자 — 명부 학생이 아니고 어떤 구분에도 들어가지 않습니다">보존용</span>` : nothing}</td>
+          <td class="fx" style="left:40px" title=${labelOf(t)}><b>${labelOf(t)}</b>${t.keep ? html` <span class="chip" title="다른 센터의 과거 응시자 — 명부 학생이 아니고 어떤 구분에도 들어가지 않습니다">보존용</span>` : nothing}</td>
           <td title=${t.center}>${t.center || "-"}</td>
           <td class="inp sel3"><select aria-label=${`${labelOf(t)} 학년`} ?disabled=${!can2} @change=${(e: Event) => grade(app, t.id, (e.target as HTMLSelectElement).value)}>
             <option value="" ?selected=${!t.grade}>-</option>${GRADES.map((g) => html`<option ?selected=${t.grade === g}>${g}</option>`)}</select></td>

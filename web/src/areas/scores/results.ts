@@ -42,7 +42,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
       <button class="btn sm" @click=${() => { const f = !(R.foldM || R.foldS); R.foldM = R.foldS = f; app.redraw(); }}>${R.foldM || R.foldS ? "전체 펼치기" : "전체 접기"}</button></div>
     <div class="gridwrap"><table class="g mk res">
       <thead>
-        <tr><th class="fx" rowspan="3" style="left:0">번호</th><th class="fx" rowspan="3" style="left:36px">이름</th><th rowspan="3">센터</th><th rowspan="3">학년</th>
+        <tr><th class="fx" rowspan="3" style="left:0;width:40px;min-width:40px;box-sizing:border-box">번호</th><th class="fx" rowspan="3" style="left:40px">이름</th><th rowspan="3">센터</th><th rowspan="3">학년</th>
           <th class="click" colspan=${(R.foldM ? 1 : k.mA.length + 1) * 3} @click=${() => { R.foldM = !R.foldM; app.redraw(); }}>수학 ${R.foldM ? "▸" : "▾"}</th>
           <th class="click" colspan=${(R.foldS ? 1 : k.sA.length + 1) * 3} @click=${() => { R.foldS = !R.foldS; app.redraw(); }}>과학 ${R.foldS ? "▸" : "▾"}</th>
           <th colspan="6">합계</th></tr>
@@ -50,7 +50,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
         <tr>${shown.map(() => html`<th>점수</th><th>석차</th><th>백분위</th>`)}</tr>
       </thead>
       <tbody>${shownIdx.map((i, n) => { const t = s.takers[i]; return html`<tr class=${t.keep || t.center_kind === "past" ? "past" : ""}>
-        <td class="fx c" style="left:0">${n + 1}</td><td class="fx" style="left:36px">${labelOf(t)}</td><td>${t.center || "-"}</td><td class="c">${t.grade || "-"}</td>
+        <td class="fx c" style="left:0">${n + 1}</td><td class="fx" style="left:40px">${labelOf(t)}</td><td>${t.center || "-"}</td><td class="c">${t.grade || "-"}</td>
         ${shown.map(([key]) => { const c = k.cols[key]; return html`<td class="num ${sumCls(key)}">${f1(c.v[i])}</td><td class="num note">${c.rk[i] ?? "미응시"}</td><td class="num note">${fp(c.pct[i], "미응시")}</td>`; })}</tr>`; })}
       </tbody></table></div></div>`;
 }
