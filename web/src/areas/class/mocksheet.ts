@@ -6,11 +6,11 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { EV } from "../../shared/core/class_words";
 import { go, href } from "../../shared/core/route";
-import { errMsg } from "../../shared/ui/ui";
+import { errMsg, mdw } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { f1 } from "./evaltext";
-import { classes, S } from "./state";
+import { classes, mdText, S } from "./state";
 import { weeklyDirty } from "./weekly";
 
 interface Row {
@@ -65,7 +65,7 @@ function body(app: App, d: Resp): TemplateResult {
   const mk = (id: number) => d.max[String(id)];
   const noMax = d.mx == null || d.sx == null;
   const sub = (x: { name: string; id: number }) => html`<th class="num">${x.name}</th>`;
-  const date = d.rounds.find((x) => x.round === d.round)?.label ?? "";
+  const rd = d.rounds.find((x) => x.round === d.round), date = rd ? mdw(rd.date) || mdText(rd.label) : "";
   const mixM = !!d.mixed?.m, mixS = !!d.mixed?.s, mix = mixM || mixS;
   // 알림 한 줄의 반 하나: 과목과, 반마다 다른 갈래의 만점. 그 갈래 점수가 아직 없는 반은 '입력 전'(검수 L-1·L-2)
   const part = (on: boolean, name: string, v: number | null, has?: boolean) => on ? ` · ${name} ${!has ? "입력 전" : v == null ? "만점 없음" : `${v}점`}` : "";
@@ -74,8 +74,8 @@ function body(app: App, d: Resp): TemplateResult {
   // 결석(출결 '결석')으로 안 본 과목이 있는 학생 = '일부 과목'(본 과목만으로 계산), 결석이 아닌데 점수가 빈 학생 = '입력 전'(채울 때까지 합계·등수 없음, 검수 M-1)
   const parts = d.rows.filter((r) => r.miss && !r.wait), waits = d.waiting ?? [];
   const few = (xs: string[]) => xs.slice(0, 8).join(", ") + (xs.length > 8 ? ` 외 ${xs.length - 8}명` : "");
-  const tag = (r: Row) => r.wait ? html` <span class="chip info" title=${`점수가 아직 없는 과목: ${r.wait.join("·")} — 채우면 합계·등수가 나옵니다`}>입력 전</span>`
-    : r.miss ? html` <span class="chip warn" title=${`결석한 과목: ${r.miss.join("·")} — 본 과목만으로 계산`}>일부 과목</span>` : nothing;
+  const tag = (r: Row) => r.wait ? html` <span class="mk-tag info" title=${`점수가 아직 없는 과목: ${r.wait.join("·")} — 채우면 합계·등수가 나옵니다`}>입력 전</span>`
+    : r.miss ? html` <span class="mk-tag warn" title=${`결석한 과목: ${r.miss.join("·")} — 본 과목만으로 계산`}>일부 과목</span>` : nothing;
   // 과목 칸: 점수 · 결석이면 '안 봄' · 결석이 아닌 빈칸은 '입력 전'
   const cell = (r: Row, id: number) => {
     const v = r.v[String(id)];
@@ -91,14 +91,14 @@ function body(app: App, d: Resp): TemplateResult {
   const has = mix || parts.length || waits.length || noMax;
   return html`
   ${has ? html`<details class="note" style="margin-bottom:8px"><summary style="cursor:pointer">
-      ${mix ? html`<span class="chip info">반마다 과목 다름</span> ` : nothing}${parts.length ? html`<span class="chip warn">일부 과목 ${parts.length}명</span> 본 과목만으로 계산 · ` : nothing}${waits.length ? html`<span class="chip info">입력 전 ${waits.length}명</span> 점수를 채울 때까지 등수에서 뺌 · ` : nothing}${noMax ? html`<span class="chip warn">만점 미정</span> 환산 못 냄 · ` : nothing}<b>자세히</b></summary>
+      <b>알림</b> ${[mix ? "반마다 과목 다름" : "", parts.length ? `일부 과목 ${parts.length}명(본 과목만으로 계산)` : "", waits.length ? `입력 전 ${waits.length}명(채울 때까지 등수에서 뺌)` : "", noMax ? "만점 미정(환산 못 냄)" : ""].filter(Boolean).join(" · ")} — <u>자세히</u></summary>
     <ul style="margin:6px 0 0 18px;padding:0">
       ${mix ? html`<li>반마다 본 과목이 달라요 — ${(d.groups ?? []).map(gtext).join(", ")}. 합계는 자기 반 과목으로 내고, 등수는 환산 총점(200점)으로 매깁니다.</li>` : nothing}
       ${parts.length ? html`<li>결석으로 안 본 과목이 있는 학생 ${parts.length}명 — ${few(parts.map((r) => `${r.name}(${r.miss!.join("·")} 안 봄)`))}. 본 과목만으로 합계·환산 총점을 내고 등수에 넣었어요.</li>` : nothing}
       ${waits.length ? html`<li>점수가 아직 비어 있는 학생 ${waits.length}명 — ${few(waits.map((w) => `${w.name}(${w.subjects.join("·")})`))}. 그 학생의 합계·등수는 점수를 채울 때까지 내지 않고, 다른 학생 등수에서도 뺐어요. 시험을 안 봤다면 성적 입력에서 출결을 ‘결석’으로 고르면 ‘안 봄’이 됩니다.</li>` : nothing}
       ${noMax ? html`<li>이 회차의 만점이 없는 과목이 있어 그 반의 환산 점수를 못 냅니다. 평가 설정에서 회차·과목 만점을 정하세요.</li>` : nothing}
     </ul></details>` : nothing}
-  <div class="card" style="overflow:auto"><div class="ch"><b>${d.round}회 · ${date}</b><span class="note">평균·상위 %는 그 칸 점수가 있는 학생끼리 · 석차는 이 회차를 본 학생 모두(반을 골라도 같음) 중 환산 총점(200점)이 있는 ${d.cnt}명 기준</span></div>
+  <div class="card" style="overflow:auto"><div class="ch"><b>${d.round}회 · ${date}</b><span class="note">석차 기준 ${d.cnt}명(이 회차를 본 학생 모두 — 반을 골라도 같음)${mix ? " · 만점 ‘반마다’ = 반마다 본 과목이 달라 학생 칸의 /숫자가 그 학생 만점" : ""}</span></div>
   <table class="t mk"><thead><tr><th>학생</th>${math.map(sub)}<th class="num">수학</th><th class="num">상위 %</th>${sci.map(sub)}<th class="num">과학</th><th class="num">상위 %</th>
     <th class="num">총점</th><th class="num">환산 수학</th><th class="num">환산 과학</th><th class="num">환산 총점</th><th class="num">상위 %</th><th class="num">석차</th></tr></thead>
   <tbody>
@@ -112,6 +112,6 @@ function body(app: App, d: Resp): TemplateResult {
       <td class="num" style="white-space:nowrap">${own(r.tot, r.tx ?? (r.mx != null && r.sx != null ? r.mx + r.sx : null), mix || !!r.miss, false)}${tag(r)}</td><td class="num">${f1(r.cm)}</td><td class="num">${f1(r.cs)}</td><td class="num" style="white-space:nowrap"><b style="color:var(--accent)">${f1(r.conv)}</b>${x2(r)}</td><td class="num pc">${r.pconv == null ? "-" : `${r.pconv}%`}</td><td class="num">${r.rank ?? "-"}</td></tr>`)
       : html`<tr><td colspan="19" class="empty">${d.round}회 ${EV} 원점수가 아직 없습니다. 성적 입력에서 그 회차를 골라 ‘${EV} 원점수’ 칸에 넣어 주세요.</td></tr>`}
   </tbody></table></div>
-  <details class="note" style="margin-top:8px"><summary style="cursor:pointer"><b>계산 방법 보기</b> · 상위 %는 작을수록 잘한 것 · 환산 총점 200점(수학 ${mxs(d.convMax.m)} + 과학 ${mxs(d.convMax.s)})</summary><p class="note" style="margin:6px 0 0">상위 % = 석차 ÷ 그 칸 점수가 있는 학생 수 × 100 — 작을수록 잘한 것입니다(성적 › 모의고사와 같은 뜻, 상위 10% = 10명 중 1등). 수학·과학 합계는 그 학생의 반이 이 회차에 본 과목만 더합니다(어느 반도 안 본 과목은 열에서 빠지고, 반마다 과목이 다르면 위에 한 줄로 알림). 학생이 결석(성적 입력의 출결 ‘결석’)으로 안 본 과목은 칸에 ‘안 봄’으로 보이고, 그 과목을 빼고 본 과목만으로 합계·환산 총점을 내며 총점 옆에 ‘일부 과목’이 붙습니다. 수학이나 과학을 통째로 안 봤으면 환산 총점은 본 쪽의 만점 대비 점수 × 2로 200점에 맞추고 칸에 ‘과학만 ×2’처럼 적습니다. 결석이 아닌데 점수가 비어 있으면 ‘입력 전’ — 그 학생의 합계·등수는 채울 때까지 내지 않습니다. 환산 = 수학 100환산 × 비율 + 과학 100환산 × 비율(기본 60 : 40 → 120 + 80 = 200점). 커트라인(합격 안전선)은 환산 총점 200점 기준으로 비교합니다.</p></details>
+  <details class="note" style="margin-top:8px"><summary style="cursor:pointer"><b>계산 방법 보기</b> · 상위 %는 작을수록 잘한 것 · 환산 총점 200점(수학 ${mxs(d.convMax.m)} + 과학 ${mxs(d.convMax.s)})</summary><p class="note" style="margin:6px 0 0">평균·상위 %는 그 칸 점수가 있는 학생끼리 냅니다. 석차는 이 회차를 본 학생 모두(반을 골라도 같음) 중 환산 총점(200점)이 있는 학생 기준입니다. 만점 줄의 ‘반마다’는 반마다 본 과목이 달라 만점이 다르다는 뜻이고, 학생 칸의 ‘/숫자’가 그 학생의 만점입니다. 상위 % = 석차 ÷ 그 칸 점수가 있는 학생 수 × 100 — 작을수록 잘한 것입니다(성적 › 모의고사와 같은 뜻, 상위 10% = 10명 중 1등). 수학·과학 합계는 그 학생의 반이 이 회차에 본 과목만 더합니다(어느 반도 안 본 과목은 열에서 빠지고, 반마다 과목이 다르면 위에 한 줄로 알림). 학생이 결석(성적 입력의 출결 ‘결석’)으로 안 본 과목은 칸에 ‘안 봄’으로 보이고, 그 과목을 빼고 본 과목만으로 합계·환산 총점을 내며 총점 옆에 ‘일부 과목’이 붙습니다. 수학이나 과학을 통째로 안 봤으면 환산 총점은 본 쪽의 만점 대비 점수 × 2로 200점에 맞추고 칸에 ‘과학만 ×2’처럼 적습니다. 결석이 아닌데 점수가 비어 있으면 ‘입력 전’ — 그 학생의 합계·등수는 채울 때까지 내지 않습니다. 환산 = 수학 100환산 × 비율 + 과학 100환산 × 비율(기본 60 : 40 → 120 + 80 = 200점). 커트라인(합격 안전선)은 환산 총점 200점 기준으로 비교합니다.</p></details>
   <p class="note">와이즈만 모의고사 성적은 이 표가 아니라 <a href=${href(app.ws, "scores")}>성적 › 모의고사</a>에서 넣고 봅니다.</p>`;
 }

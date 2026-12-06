@@ -32,6 +32,14 @@ const WORDS = [
   { bad: /지우기|지울까요|지웠습니다/g, good: "삭제", why: "원장님 결정(2026-12-05): 지우는 단추·확인 창·알림 말은 '삭제' 하나로" },
   { bad: /이미지 저장/g, good: "이미지로 저장", why: "그림 내려받기 단추는 '이미지로 저장'(엑셀로 내보내기·PDF로 저장과 같은 모양)" },
   { bad: /\+(?:\d+|\$\{[^}]+\})(?:줄|문항)/g, good: "+ 1줄 (띄어 씀)", why: "줄 더하기 단추는 '+ 1줄'·'+ 5문항'처럼 + 뒤를 띄어 씀" },
+  // 화면 고치기 2차(총괄 결정 2026-12-06): 같은 뜻을 두 말로 섞지 않게
+  { bad: /(?<![가-힣])고등(?![가-힣]|\s*:)/g, good: "고등학교", why: "학교급은 '중학교·고등학교'(내신·분석 같은 말, 한 단추 묶음 안에서 섞지 않음)" },
+  { bad: /(?:수학|과학|\})\s계(?![가-힣])/g, good: "수학 합계·과학 합계", why: "'수학 계'는 줄인 말 — '수학 합계'(모의 입력·종합성적·수업 모의고사 칸 같은 말)" },
+  { bad: /코멘트 작성자/g, good: "총평 작성자", why: "분석 화면은 '총평'(목록 머리·입력 칸 같은 말)" },
+  { bad: /수업태도|적극성/g, good: "태도 점수·발표 점수", why: "평가 대시보드 값은 성적 입력의 '태도 지적'·'발표'를 100점으로 바꾼 점수 — 어디서 온 값인지 보이게" },
+  { bad: /(?<![가-힣]\s?)대시보드/g, good: "수업 현황 · 평가 대시보드", why: "'대시보드'만 쓰면 어느 화면인지 모름 — 수업 › 운영은 '수업 현황'" },
+  { bad: /(?<=[>"'`])(?:실전|영과)(?=[<"'`])/g, good: "실전특강·영재학교·과학고", why: "학생 목록 칩은 줄이지 않은 이름(좁으면 칩 모양·줄바꿈으로 맞춤)" },
+  { bad: /toLocaleDateString|new Date\([^)]*\)\.toLocaleString\(\)|getMonth\(\) \+ 1\}\/|slice\(5, 7\)\}\//g, good: "ymd() · mdw() (2026-12-05 (토) · 좁은 칸 12-05 (토))", why: "날짜 모양은 하나 — shared/ui/ui.ts 의 ymd·mdw·ymdhm 을 씀(화면_기준 1-13)" },
 ];
 
 /** 주석 지우기: CSS 는 블록 주석, TS 는 블록 주석과 줄 주석(주소의 // 는 남김) */
@@ -79,6 +87,11 @@ if (process.argv.includes("--self")) {
     ["a.ts", "const a = [...b]; // 주말반", "word", 0], ["a.ts", "S.termLoading = 0;", "word", 0], ["a.ts", 'html`<b>W1반 · 불러오는 중…</b>`', "word", 0],
     ["a.ts", 'html`<button>지우기</button>`', "word", 1], ["a.ts", 'html`<button>+${n}줄</button>`', "word", 1], ["a.ts", 'html`<button>이미지 저장</button>`', "word", 1],
     ["a.ts", 'html`<button>삭제</button><button>+ ${n}줄</button><button>이미지로 저장</button>`', "word", 0],
+    ["a.ts", 'const L = [["고", "고등"]];', "word", 1], ["a.ts", 'html`<th>수학 계</th>`', "word", 1], ["a.ts", 'html`<th>${SUBJ_KO[sb]} 계</th>`', "word", 1],
+    ["a.ts", 'html`<label>코멘트 작성자</label>`', "word", 1], ["a.ts", 'const L = ["수업태도", "적극성"];', "word", 1], ["a.ts", '{ label: "대시보드" }', "word", 1],
+    ["a.ts", 'const SHORT = { a: "실전", b: "영과" };', "word", 1], ["a.ts", 'const t = new Date(v).toLocaleDateString("ko-KR");', "word", 1],
+    ["a.ts", 'const md = (s) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;', "word", 1],
+    ["a.ts", 'html`<b>고등학교 · 수학 합계 · 총평 작성자 · 태도 점수 · 평가 대시보드 · 수업 현황 · 실전특강 · ${ymd(d)} · ${n.toLocaleString()}</b>`', "word", 0],
   ];
   let bad = 0;
   for (const [f, src, rule, want] of cases) {

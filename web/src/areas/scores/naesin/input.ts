@@ -6,12 +6,13 @@ import { live } from "lit-html/directives/live.js";
 import { band, f1, pc, stat, STATUSES } from "../../../shared/core/naesin_calc";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
+import { mdw, ymdhm } from "../../../shared/ui/ui";
 import { examId, N, type Row, schoolsOf } from "./state";
 import { nameCell } from "./pick";
 import { addRows, cellKey, commitNew, D, type Field, held, label, newRows, type NewRow, paste, removeRow, retryNow, saveCell, shown, bar } from "./save";
 
 const AREA = "scores_naesin";
-const lvName = (l: string) => (l === "고" ? "고등" : l === "중" ? "중학교" : "");
+const lvName = (l: string) => (l === "고" ? "고등학교" : l === "중" ? "중학교" : "");
 const schoolOrder = (id: number) => { const s = N.boot?.schools ?? []; const i = s.findIndex((x) => x.id === id); return i < 0 ? 9999 : i; };
 /** 지금 고른 학교급·학교·학년에 맞는 줄(원본 rVisibleRaw), 학교 → 학년 → 이름 순 */
 export function visibleRows(rows: Row[]): Row[] {
@@ -20,7 +21,7 @@ export function visibleRows(rows: Row[]): Row[] {
       || a.name.localeCompare(b.name) || a.name_no - b.name_no || a.id - b.id);
 }
 const byWho = (r: Row) => (r.source === "legacy" ? "과거 자료" : r.by_name || r.updated_by.split("@")[0]);
-const md = (v: string) => { const d = new Date(v); return Number.isNaN(d.getTime()) ? "" : `${d.getMonth() + 1}/${d.getDate()}`; };
+const md = mdw;
 
 /** Enter·↑·↓: 같은 열의 아래·위 칸으로(원본 B-50). 마지막 줄에서 Enter 면 새 줄 */
 function move(app: App, e: KeyboardEvent, r: number, c: number, last: () => void): void {
@@ -76,7 +77,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
       ${hi ? html`${r.level === "고" ? html`${inp("detail_subject", 4, "상세 과목")}${inp("achievement", 5, "성취도")}${inp("rank_grade", 6, "등급")}` : html`<td></td><td></td><td></td>`}` : nothing}
       ${sel({ lab: `${label(r)} 상태`, val: shown(r, "status"), opts: STATUSES.map((s) => [s, s]), dis: !ed, r: i, c: hi ? 7 : 4, k: cellKey(r.id, "status"), on: (v) => saveCell(app, r.id, "status", v) })}
       ${inp("teacher_name", hi ? 8 : 5, "담당자")}${inp("memo", hi ? 9 : 6, "비고", "text-align:left;padding:0 6px")}
-      <td class="note" title=${r.updated_at ? `마지막 수정 ${new Date(r.updated_at).toLocaleString()}` : ""}>${byWho(r)} <small>${r.source === "legacy" ? "" : md(r.updated_at)}</small></td>
+      <td class="note" title=${r.updated_at ? `마지막 수정 ${ymdhm(r.updated_at)}` : ""}>${byWho(r)} <small>${r.source === "legacy" ? "" : md(r.updated_at)}</small></td>
       <td class="c">${ed ? html`<button class="btn sm" aria-label=${`${label(r)} 줄 삭제`} title="이 줄 삭제" @click=${() => removeRow(app, r)}>✕</button>` : nothing}</td>
     </tr>`;
   };

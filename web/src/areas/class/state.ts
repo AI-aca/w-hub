@@ -1,6 +1,6 @@
 // 수업 영역이 같이 쓰는 상태·자료 모양·불러오기. 화면 파일(overview·timetable·plan·roster·setup)은 이것만 가져다 쓴다.
 import { api } from "../../shared/core/api";
-import { errMsg, toast } from "../../shared/ui/ui";
+import { errMsg, mdw, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 
 export interface Course { id: number; name: string; sort: number; active: boolean }
@@ -91,11 +91,21 @@ export const className = (id: number | null) => (S.meta?.classes.find((c) => c.i
 /** 반 약어(설정에서 정함). 비어 있으면 표시 이름 */
 export const classShort = (c: Klass) => c.short || c.name;
 
-/** 2026-08-22 → 26-08-22 (토) (옛 사이트와 같은 모양) */
+/** 서버가 보낸 'M/D' 글(예: '1회 · 11/28', '11/28 ~ 12/19')을 좁은 칸 모양 '11-28 (토)'로.
+ *  해는 지금 학기의 시작·끝 날짜로 고른다(학기가 해를 넘겨도 맞게). 서버 동작은 그대로 둔다. */
+export function mdText(s: string): string {
+  const t = S.meta?.terms.find((x) => x.id === S.termId);
+  const y0 = Number(t?.starts_on?.slice(0, 4)) || new Date().getFullYear();
+  const y1 = Number(t?.ends_on?.slice(0, 4)) || y0;
+  return s.replace(/(^|[^\d/])(\d{1,2})\/(\d{1,2})(?![\d/])/g, (all, pre: string, m: string, d: string) => {
+    const mm = m.padStart(2, "0"), dd = d.padStart(2, "0");
+    const y = y0 !== y1 && t?.starts_on && `${y0}-${mm}-${dd}` < t.starts_on ? y1 : y0;
+    return `${pre}${mdw(`${y}-${mm}-${dd}`) || all.slice(pre.length)}`;
+  });
+}
+/** 2026-08-22 → 2026-08-22 (토) (W-HUB 날짜 모양 하나로 — 화면_기준 1-13) */
 export function dlabel(d: string): string {
-  const t = new Date(d + "T00:00:00");
-  if (Number.isNaN(t.getTime())) return d;
-  return `${d.slice(2)} (${WD[t.getDay()]})`;
+  return ymd(d) || d;
 }
 export const today = () => {
   const d = new Date();

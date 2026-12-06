@@ -9,7 +9,6 @@ export type Track = "sci" | "special" | "naesin";
 export type Pick = Track | "none" | "all";
 export const TRACKS: Track[] = ["sci", "special", "naesin"];
 export const TRACK_KO: Record<Track, string> = { sci: "영재학교·과학고", special: "실전특강", naesin: "내신" };
-const SHORT: Record<Track, string> = { sci: "영과", special: "실전", naesin: "내신" };
 const CLS: Record<Track, string> = { sci: "chip info", special: "chip ok", naesin: "chip" };
 
 /**
@@ -69,16 +68,16 @@ export function pickSelect(p: Pick, counts: Record<Pick, number>, onPick: (p: Pi
     </select>`;
 }
 
-/** 줄·상세에 붙이는 구분 표. short = 왼쪽 명단(좁음)용 줄임 글자, 마우스를 올리면 전체 이름 */
-export function trackChips(r: TrackRow, short = false, showNone = false): TemplateResult | typeof nothing {
+/** 줄·상세에 붙이는 구분 표. 어디서나 전체 이름(왼쪽 명단도 줄이지 않음 — 좁으면 명단 줄 둘째 줄로 내림, app.css .item.stu) */
+export function trackChips(r: TrackRow, showNone = false): TemplateResult | typeof nothing {
   const t = r.tracks ?? [];
   if (!t.length) return showNone ? html`<span class="chip" title="구분 없음">구분 없음</span>` : nothing;
-  return html`${t.map((k) => html`<span class=${CLS[k]} title=${TRACK_KO[k]} aria-label=${TRACK_KO[k]}>${short ? SHORT[k] : TRACK_KO[k]}</span>`)}`;
+  return html`${t.map((k) => html`<span class=${CLS[k]} aria-label=${TRACK_KO[k]}>${TRACK_KO[k]}</span>`)}`;
 }
 
 /** 고른 연도의 구분 표(학생 상세 머리·구분 카드 머리 — 명단·표와 같은 기준·같은 말, 검수 M-3) */
 export function yearTrackChips(years: Record<string, Track[]>, y: YearPick): TemplateResult {
-  return html`<span class="chip info" title="왼쪽에서 고른 연도">${yearLabel(y)}</span>${trackChips({ tracks: tracksIn({ status: "active", years }, y), status: "active" }, false, true)}`;
+  return html`<span class="chip info" title="왼쪽에서 고른 연도">${yearLabel(y)}</span>${trackChips({ tracks: tracksIn({ status: "active", years }, y), status: "active" }, true)}`;
 }
 const yrs = (ys: number[]): string => ys.map((y) => `${y}년`).join("·");
 

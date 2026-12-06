@@ -196,5 +196,9 @@
    "#e5e7eb": 1
   }
  },
- "word": {}
+ "word": {
+  "web/src/areas/scores/report_view.ts": {
+   "(?:수학|과학|\\})\\s계(?![가-힣]) → 수학 합계·과학 합계": 2
+  }
+ }
 }

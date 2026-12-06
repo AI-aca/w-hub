@@ -95,8 +95,8 @@ export function studentsView(app: App): View {
     </div>
     <div class="s2" aria-label="학생 명단">
       <div class="grp">${grp}</div>
-      ${list.slice(0, 400).map((r) => html`<a class="item ${r.id === sel ? "on" : ""}" href=${href(app.ws, "students", r.id)}>
-        ${label(r)}${S.tracked && !searching ? trackChips(r, true, false) : nothing}${searching ? html`<span class="chip" title="그 학생의 가장 최근 연도">${lastYear(r) ? `${lastYear(r)}년` : "연도 없음"}</span>` : nothing}${r.status === "archived" ? html`<span class="chip">보관</span>` : nothing}<small>${r.school_name || cn(r.center_id)}</small></a>`)}
+      ${list.slice(0, 400).map((r) => html`<a class="item stu ${r.id === sel ? "on" : ""}" href=${href(app.ws, "students", r.id)}>
+        ${label(r)}${S.tracked && !searching && r.tracks?.length ? html`<span class="tags">${trackChips(r)}</span>` : nothing}${searching ? html`<span class="chip" title="그 학생의 가장 최근 연도">${lastYear(r) ? `${lastYear(r)}년` : "연도 없음"}</span>` : nothing}${r.status === "archived" ? html`<span class="chip">보관</span>` : nothing}<small>${r.school_name || cn(r.center_id)}</small></a>`)}
       ${list.length > 400 ? html`<div class="note" style="padding:8px">앞의 400명만 보입니다. 검색으로 좁혀 주세요.</div>` : nothing}
       ${!searching && S.loaded && !list.length ? html`<div class="note" style="padding:8px">${emptyMsg}</div>` : nothing}
     </div>
@@ -120,7 +120,7 @@ export function studentsView(app: App): View {
 function listMain(app: App, list: Row[], cn: (id: number | null) => string, what: string, empty: string): TemplateResult {
   const cols: Col<Row>[] = [
     { key: "name", label: "이름", value: label, cell: (r) => html`<b>${label(r)}</b>` },
-    ...(S.tracked ? [{ key: "tracks", label: "구분", value: (r: Row) => (r.tracks ?? []).join(","), cell: (r: Row) => html`${trackChips(r, false, true)}` } as Col<Row>] : []),
+    ...(S.tracked ? [{ key: "tracks", label: "구분", value: (r: Row) => (r.tracks ?? []).join(","), cell: (r: Row) => html`${trackChips(r, true)}` } as Col<Row>] : []),
     { key: "center", label: "센터", value: (r) => cn(r.center_id) },
     { key: "school", label: "학교", value: (r) => r.school_name },
     { key: "entry", label: "중1 입학", value: (r) => r.entry_year, num: true },

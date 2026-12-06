@@ -8,7 +8,7 @@ import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { f1, partTag, pvClass, sg } from "./evaltext";
 import { type Fu, fuDirty, fuForm, logLines, md } from "./followup";
-import { S, staffName, subjName } from "./state";
+import { mdText, S, staffName, subjName } from "./state";
 import { weeklyDirty } from "./weekly";
 import { EV } from "../../shared/core/class_words";
 const ver = () => `${weeklyDirty.n}:${fuDirty.n}`;
@@ -39,7 +39,7 @@ export function focusMain(app: App): TemplateResult {
       <button role="tab" class=${F.mode === "teacher" ? "on" : ""} @click=${() => mode("teacher")}>교사별</button></div>` })}
   <div class="content">${F.err ? html`<div class="card"><div class="empty">${F.err}</div></div>` : !d ? html`<div class="loading">계산 중…</div>` : html`
     <div class="pickbar"><div class="seg" role="tablist" aria-label="리포트">${d.wins.map((w) => html`<button role="tab" class=${w.k === d.k ? "on" : ""}
-      @click=${() => { F.k = w.k; F.open = ""; app.redraw(); }}>${w.k ? `${w.k}차 리포트 후 (${w.label})` : "지금까지"}</button>`)}</div></div>
+      @click=${() => { F.k = w.k; F.open = ""; app.redraw(); }}>${w.k ? `${w.k}차 리포트 후 (${mdText(w.label)})` : "지금까지"}</button>`)}</div></div>
     ${d.win.k === 0 ? html`<p class="note">${EV} 회차가 3회 이상 정해지면(시간표 상세의 '${EV} 회차' 표시) 리포트 기간(${EV} 3회마다)으로 나뉩니다. 지금은 학기 전체 성적·전체 기록으로 봅니다.</p>` : nothing}
     ${F.mode === "class" ? byClass(app, d) : byTeacher(app, d)}`}</div>`;
 }
@@ -63,7 +63,7 @@ function rows(app: App, d: Resp, items: Item[], extra: (r: Item) => TemplateResu
 function byClass(app: App, d: Resp): TemplateResult {
   const w = d.win;
   return html`<p class="lead note">${w.k ? `${w.k}차 리포트(${EV} ${3 * w.k}회까지)` : "지금까지의"} 성적 기준 최종 종합점수 하위 5명입니다. 담임 선생님은 반 전체 흐름을 보고, 과목 선생님들의 사후관리 기록을 한곳에서 확인합니다.
-    ${w.k ? `조치 기록은 ${w.label} 사이의 기록만 셉니다.` : "조치 기록은 학기 전체 기록을 셉니다."}</p>
+    ${w.k ? `조치 기록은 ${mdText(w.label)} 사이의 기록만 셉니다.` : "조치 기록은 학기 전체 기록을 셉니다."}</p>
   ${d.classes.map((c) => {
     const done = c.focus.filter((r) => d.follows.some((f) => f.student_id === r.student_id)).length;
     return html`<div class="card" style="margin-bottom:12px"><div class="ch"><b>${c.name} 집중관리 대상</b>
@@ -97,7 +97,7 @@ function byTeacher(app: App, d: Resp): TemplateResult {
   };
   const cur = TS.find((t) => t.staff_id === F.t) ?? TS.find((t) => t.staff_id === d.me_staff) ?? TS[0];
   const pick = (id: string) => { F.t = id; F.open = ""; app.redraw(); };
-  return html`<p class="lead note">교사마다 맡은 반·과목에서 그 과목 종합점수 하위 3명이 집중관리 대상입니다. ${w.k ? `${w.k}차 리포트 뒤 ${w.label} 사이에` : "학기 중"} 보충수업·상담 기록이 없으면 미조치로 표시됩니다.</p>
+  return html`<p class="lead note">교사마다 맡은 반·과목에서 그 과목 종합점수 하위 3명이 집중관리 대상입니다. ${w.k ? `${w.k}차 리포트 뒤 ${mdText(w.label)} 사이에` : "학기 중"} 보충수업·상담 기록이 없으면 미조치로 표시됩니다.</p>
   <div class="card" style="margin-bottom:12px;overflow:auto"><div class="ch"><b>교사별 사후관리 현황</b><span class="note">줄을 누르면 그 교사의 대상 학생</span></div>
     <table class="t"><thead><tr><th>교사</th><th>담당</th><th class="num">대상</th><th class="num">조치 완료</th><th class="num">미조치</th><th class="num">기록 건수</th><th>마지막 기록</th><th>상태</th></tr></thead>
     <tbody>${TS.map((t) => { const s = stat(t); return html`<tr class="click ${t.staff_id === cur.staff_id ? "pick" : ""}" @click=${() => pick(t.staff_id)}>

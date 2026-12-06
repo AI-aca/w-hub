@@ -20,6 +20,8 @@ type V = Subj | "all";
 const UI = { view: ((): V => { try { const v = localStorage.getItem(VKEY); return v === "sci" || v === "all" ? v : "math"; } catch { return "math"; } })(), pend: 0, saved: "", failed: false };
 const setView = (v: V) => { UI.view = v; try { localStorage.setItem(VKEY, v); } catch { /* 저장 불가 브라우저 */ } };
 const hm = () => new Date().toTimeString().slice(0, 5);
+/** 문항 머리의 영역 이름: 두 글자까지는 그대로(대수·기하·물리), 더 길면 첫 글자(생명과학 → 생) */
+const areaShort = (a: string) => (a.length > 2 ? a.slice(0, 1) : a);
 
 /** 같은 시험에서 보기(수학만·과학만·전체·과거 자료용 센터)를 바꾸면 큰 입력표(150명 × 400문항 = 6만 칸)를 한 번에 다 그리지 않는다:
  *  위쪽 줄(약 3,000칸)을 먼저 그려 바로 보이게 하고, 나머지는 그림 한 번마다 두 배씩 이어 그린다(품질 D3: '전체' 바꾸기 3초 안).
@@ -173,7 +175,9 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
   const k = calcOf(s);
   const { subs, rows, cols } = layout(s), hidden = s.takers.length - rows.length;
   const idxOf = new Map(s.takers.map((t, i) => [t.id, i]));
-  const areaCols = subs.flatMap((sb) => [...s.exam.areas[sb].map((a, ai) => ({ sb, ai, label: a })), { sb, ai: -1, label: `${SUBJ_KO[sb]} 계` }]);
+  // 문항 칸(52px)에 들어가는 두 글자까지는 영역 이름 그대로, 더 길면 첫 글자 + 표 위 풀이 한 줄(마우스를 올려도 전체 이름)
+  const shortened = [...new Set(cols.map(([sb, i]) => s.items[sb][i].area).filter((a) => a.length > 2))];
+  const areaCols = subs.flatMap((sb) => [...s.exam.areas[sb].map((a, ai) => ({ sb, ai, label: a })), { sb, ai: -1, label: `${SUBJ_KO[sb]} 합계` }]);
   const amax = (sb: Subj, ai: number) => (ai < 0 ? (sb === "math" ? k.max.mt : k.max.st) : (sb === "math" ? k.max.m : k.max.s)[ai]);
   const aval = (sb: Subj, ai: number, ri: number) => { const r = k.rows[ri]; return ai < 0 ? (sb === "math" ? r.mt : r.st) : (sb === "math" ? r.m : r.s)[ai]; };
   const ia = (sb: Subj, i: number) => (sb === "math" ? k.itemAvg.m : k.itemAvg.s)[i];
@@ -191,13 +195,14 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
       ${RQ.size ? html`<button class="btn sm" @click=${() => retryNow(app)}>다시 시도</button>` : nothing}
     </div>
     ${noItems ? html`<div class="card"><div class="empty">문항이 아직 없습니다. ${adm ? "[시험 설정] 탭에서 문항·배점을 먼저 입력하세요." : "관리 권한이 있는 분이 시험 설정에서 문항을 넣으면 입력할 수 있습니다."}</div></div>` : html`
+    ${shortened.length ? html`<p class="note" style="margin:0 0 6px">문항 아래 영역 줄임: ${shortened.map((a) => `${areaShort(a)} = ${a}`).join(" · ")} (칸에 마우스를 올리면 전체 이름)</p>` : nothing}
     <div class="gridwrap"><table class="g mk fixed" style=${`width:${colW.reduce((a, b) => a + b, 0)}px`}>
       <colgroup>${colW.map((w) => html`<col style=${`width:${w}px`}>`)}</colgroup>
       <thead>
         <tr><th class="fx" rowspan="4" style="left:0">번호</th><th class="fx" rowspan="4" style="left:40px;min-width:96px">이름</th><th rowspan="4">센터</th><th rowspan="4">학년</th>
           ${cols.map(([sb, i]) => html`<th class=${sb}>${s.items[sb][i].no}</th>`)}
           ${areaCols.map((a) => html`<th rowspan="2" class="sumh ${a.sb}">${a.label}</th>`)}${subs.length === 2 ? html`<th rowspan="2" class="sumh">총계</th>` : nothing}${ed ? html`<th rowspan="4"></th>` : nothing}</tr>
-        <tr>${cols.map(([sb, i]) => html`<th class=${sb} title=${s.items[sb][i].area}>${s.items[sb][i].area.slice(0, 1) || "-"}</th>`)}</tr>
+        <tr>${cols.map(([sb, i]) => html`<th class=${sb} title=${s.items[sb][i].area}>${areaShort(s.items[sb][i].area) || "-"}</th>`)}</tr>
         <tr class="mx">${cols.map(([sb, i]) => html`<th>${fmax(s.items[sb][i].max)}</th>`)}${areaCols.map((a) => html`<th>${fmax(amax(a.sb, a.ai))}</th>`)}${subs.length === 2 ? html`<th>${fmax(k.max.tot)}</th>` : nothing}</tr>
         <tr class="av">${cols.map(([sb, i]) => html`<th title="평균">${f1(ia(sb, i))}</th>`)}${areaCols.map((a) => html`<th>${f1(a.ai < 0 ? (a.sb === "math" ? k.A.mt : k.A.st) : (a.sb === "math" ? k.A.m : k.A.s)[a.ai])}</th>`)}${subs.length === 2 ? html`<th>${f1(k.A.tot)}</th>` : nothing}</tr>
       </thead>
@@ -246,7 +251,7 @@ async function remove(app: App, t: Taker): Promise<void> {
 }
 
 interface Cand { id: string; name: string; name_no: number; center: string; tracks: string[] }
-const TK: Record<string, string> = { sci: "영과", special: "실전", naesin: "내신" };
+const TK: Record<string, string> = { sci: "영재학교·과학고", special: "실전특강", naesin: "내신" }; // 학생 목록 칩과 같은 이름(줄이지 않음)
 /** 학생 넣기: 기본 목록 = 영재학교·과학고 ∪ 실전특강 지금 학생, 이름으로 찾으면 명부 전체(지난 학년도 학생 포함) */
 function addDialog(app: App): void {
   const st = { q: "", rows: null as Cand[] | null, pick: new Set<string>(), err: "", busy: false, searched: false };

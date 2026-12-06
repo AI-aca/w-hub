@@ -25,7 +25,7 @@ import { EV } from "../../shared/core/class_words";
 
 type Need = "viewer" | "editor" | "admin";
 const SCREENS: { key: string; label: string; group: string; icon: string; area: string; need: Need }[] = [
-  { key: "overview", label: "대시보드", group: "운영", icon: "dashboard", area: "class", need: "viewer" },
+  { key: "overview", label: "수업 현황", group: "운영", icon: "dashboard", area: "class", need: "viewer" },
   { key: "tasks", label: "업무 일정", group: "운영", icon: "tasks", area: "class", need: "viewer" },
   { key: "summary", label: "시간표 요약", group: "시간표", icon: "grid", area: "class", need: "viewer" },
   { key: "detail", label: "시간표 상세", group: "시간표", icon: "calendar", area: "class", need: "viewer" },

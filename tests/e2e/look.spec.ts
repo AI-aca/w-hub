@@ -95,7 +95,7 @@ test("주요 화면을 같은 자료로 캡처", async ({ page }) => {
   await shot(page, "01_로그인");
   await loginAs(page, "owner@test.kr", "원장");
   const T = `/#/weiz/class/${S.term}`;
-  await at(page, `${T}/overview`, "대시보드");
+  await at(page, `${T}/overview`, "수업 현황");
   await expect(page.locator(".card", { hasText: "다가오는 수업" }).locator("tbody tr")).toHaveCount(4);
   await shot(page, "02_수업_대시보드");
   await at(page, `${T}/summary`, "시간표 요약"); await shot(page, "03_시간표_요약");
@@ -129,7 +129,7 @@ test("주요 화면을 같은 자료로 캡처", async ({ page }) => {
   // 좁은 화면(1366·768): 숫자 칸 제목이 줄바뀌지 않고, 과목 칩은 글자마다 줄바뀌지 않음
   for (const w of [1366, 768]) {
     await page.setViewportSize({ width: w, height: 860 });
-    for (const [path, heading, nm] of [["overview", "대시보드", "수업_대시보드"], ["dash", "평가 대시보드", "평가_대시보드"], ["detail", "시간표 상세", "시간표_상세"]]) {
+    for (const [path, heading, nm] of [["overview", "수업 현황", "수업_대시보드"], ["dash", "평가 대시보드", "평가_대시보드"], ["detail", "시간표 상세", "시간표_상세"]]) {
       await at(page, `${T}/${path}`, heading);
       // 숫자 칸 제목: B 의 표식 때문에 줄바뀜이 더 생기지 않음(A 로 바꿔 높이 비교 — 768px 의 긴 제목은 A 에서도 두 줄)
       const kh = () => page.locator(".kpi .k").evaluateAll((ks) => ks.map((k) => Math.round(k.getBoundingClientRect().height)));

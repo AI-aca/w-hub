@@ -1,7 +1,7 @@
 // 조치(사후관리) 기록: 집중관리·과목 경보가 같이 쓰는 기록 줄·입력 줄. 저장은 followupSave(참고사이트 followups 와 같은 항목).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { ask, errMsg, toast } from "../../shared/ui/ui";
+import { ask, errMsg, mdw, toast } from "../../shared/ui/ui";
 import { type App, can } from "../../shell/app";
 import { track } from "./busy";
 import { S, today } from "./state";
@@ -13,7 +13,7 @@ export interface Fu {
 export const KINDS = ["보충수업", "학생 상담", "학부모 상담", "과제 재제출", "기타"];
 /** 조치 기록이 바뀔 때마다 늘어남(집중관리·과목 경보가 다시 불러오는 표시) */
 export const fuDirty = { n: 0 };
-export const md = (s: string) => (s ? `${+s.slice(5, 7)}/${+s.slice(8, 10)}` : "");
+export const md = (s: string) => mdw(s);
 
 /** 기록 줄들. 쓴 사람·관리 권한이면 ✕ 로 삭제할 수 있다. */
 export function logLines(app: App, L: Fu[], after: () => void): TemplateResult {

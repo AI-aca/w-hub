@@ -5,7 +5,7 @@
 import { html, nothing } from "lit-html";
 import { api, token } from "../../shared/core/api";
 import { addRows, type Question } from "../../shared/core/paper_calc";
-import { errMsg, every, leavingPage, loopAlive, openDialog, toast, ymdhm } from "../../shared/ui/ui";
+import { errMsg, every, leavingPage, loopAlive, openDialog, hm, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { keyArgs, keyStr, loadList } from "./state";
 import { spellThenSave } from "./spell";
@@ -94,7 +94,7 @@ export async function reloadLatest(app: App): Promise<void> {
 
 /** 다른 분이 먼저 저장 경고(V-18, B-25). onOverwrite 가 있으면 [내 내용으로 덮어쓰기](한 번 더 확인) */
 export function showConflict(app: App, r: Stamp, what: string, onOverwrite?: () => void): void {
-  const at = r.at ? `${ymdhm(r.at).slice(11)}에 ` : "";
+  const at = r.at ? `${hm(r.at)}에 ` : "";
   const msg = `이 시험을 여신 뒤 ${at}${who(r.by)}이 먼저 저장했습니다${r.exists ? `(${r.n}문항)` : "(시험 삭제)"}.\n지금 ${what}하면 그 내용을 덮어씁니다.` +
     (onOverwrite ? "" : "\n\n[최신 내용 불러오기]로 최신 내용을 확인한 뒤 다시 해 주세요.");
   openDialog("다른 분이 먼저 저장했습니다", (close) => html`<div class="db" style="white-space:pre-line">${msg}</div>

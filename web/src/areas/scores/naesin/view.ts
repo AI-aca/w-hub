@@ -55,7 +55,7 @@ function side(app: App, switcher: TemplateResult): TemplateResult {
       <div class="lab">과목</div>
       ${subs.length ? seg("과목", subs.map((s) => [s.name, s.name]), N.subject, (v) => { N.subject = v; savePick(); })
         : html`<div class="note">이 센터에 쓰는 과목이 없습니다.</div>`}
-      ${lvls.length > 1 ? html`<div class="lab">학교급</div>${seg("학교급", [["", "전체"], ["중", "중학교"], ["고", "고등"]], N.level, (v) => { N.level = v; if (N.school && schools.find((s) => s.id === N.school)?.level !== v && v) N.school = 0; })}` : nothing}
+      ${lvls.length > 1 ? html`<div class="lab">학교급</div>${seg("학교급", [["", "전체"], ["중", "중학교"], ["고", "고등학교"]], N.level, (v) => { N.level = v; if (N.school && schools.find((s) => s.id === N.school)?.level !== v && v) N.school = 0; })}` : nothing}
       <div class="lab">학교</div>
       <select class="sel" aria-label="학교" @change=${(e: Event) => { N.school = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
         <option value="0" ?selected=${!N.school}>전체 학교 (모두 보기) · ${rows.length}건</option>
