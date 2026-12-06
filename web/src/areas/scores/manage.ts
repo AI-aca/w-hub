@@ -121,10 +121,10 @@ export function manageMain(app: App): TemplateResult {
           <td>${i === 0 ? html`<b>${y}</b>` : html`<span class="note">${y}</span>`}</td><td><b>${e.round}차</b></td><td>${e.title}</td><td class="num">${e.takers}명</td>
           <td class="note">${ymdhm(e.updated_at)}</td><td class="note">${personName(e.updated_by, e.updated_by_name, app.me.user)}</td>
           <td style="white-space:nowrap"><button class="btn sm" @click=${() => { M.year = e.school_year; go(app.ws, "scores", String(e.id), "input"); }}>열기</button>
-            <button class="btn sm" title="가져오기 양식(성적입력 툴) 엑셀로 내려받기" @click=${() => exportExam(e)}>내보내기</button>
+            <button class="btn sm" title="가져오기 양식(성적입력 툴) 엑셀로 내려받기" @click=${() => exportExam(e)}>엑셀로 내보내기</button>
             ${adm ? html`<button class="btn sm bad" @click=${() => del(app, e)}>삭제</button>` : nothing}</td></tr>`))}
       </tbody></table>` : html`<div class="empty">아직 시험이 없습니다.</div>`}
-      <p class="note">내보내기 = 그 시험을 기존 성적입력 툴 양식 엑셀로 내려받기(다시 가져오면 같은 시험). 보존용 기록은 '과거 자료용 센터 보기'를 켰을 때만 들어갑니다.</p>
+      <p class="note">엑셀로 내보내기 = 그 시험을 기존 성적입력 툴 양식 엑셀로 내려받기(다시 가져오면 같은 시험). 보존용 기록은 '과거 자료용 센터 보기'를 켰을 때만 들어갑니다.</p>
     </div></div>
     ${adm ? html`<div class="card mk-imp"><div class="ch"><h3>엑셀 가져오기 <span class="note" style="font-weight:400">관리 전용</span></h3></div><div class="cb">
       <p class="note">구글 시트(성적입력 툴)에서 [파일 → 다운로드 → Microsoft Excel(.xlsx)]로 받은 파일을 여러 개 한꺼번에 고르세요. 학년도·차수·문항·배점·학생 점수·커트라인을 읽습니다.

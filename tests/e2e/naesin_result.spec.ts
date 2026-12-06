@@ -161,7 +161,7 @@ test("우수자 이미지(관리 권한): 실제 이름 확인(화면만), 배�
   const got: Download[] = [];
   page.on("download", (d) => got.push(d));
   const offText = page.waitForFunction(() => document.querySelector(".nr-off .hof")?.textContent ?? "");
-  await main.getByRole("button", { name: "이미지 저장" }).click();
+  await main.getByRole("button", { name: "이미지로 저장" }).click();
   await expect.poll(() => got.length, { timeout: 20_000 }).toBe(2);
   const saved = await (await offText).jsonValue();
   expect(saved).toContain("결O가"); // 화면은 실제 이름이어도 저장 그림은 가림
@@ -203,9 +203,9 @@ test("우수자 이미지(검수 L-2·L-3): 학생 600명이면 캔버스 한도
   await shot(page, "86_내신_우수자_긴학교이름_두줄");
   const got: Download[] = [];
   page.on("download", (d) => got.push(d));
-  await main.getByRole("button", { name: "이미지 저장" }).click();
+  await main.getByRole("button", { name: "이미지로 저장" }).click();
   await expect(main.getByRole("button", { name: "저장 중…" })).toBeVisible(); // 저장하는 동안 단추가 '저장 중…' — 끝날 때까지 기다림
-  await expect(main.getByRole("button", { name: "이미지 저장" })).toBeEnabled({ timeout: 90_000 });
+  await expect(main.getByRole("button", { name: "이미지로 저장" })).toBeEnabled({ timeout: 90_000 });
   const msg = (await page.locator(".toast", { hasText: "쪽으로 나눠" }).textContent()) ?? "";
   const [, pg, total] = /(\d+)쪽으로 나눠 .* (\d+)장을/.exec(msg)!.map(Number);
   expect(total).toBe(pg * 2);

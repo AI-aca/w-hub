@@ -196,9 +196,5 @@
    "#e5e7eb": 1
   }
  },
- "word": {
-  "web/src/areas/analysis/view.ts": {
-   "선택하세요|선택해 ?주세요|선택하십시오 → 고르세요": 5
-  }
- }
+ "word": {}
 }

@@ -65,16 +65,16 @@ test("관리: 시험 만들기 → 시험 설정(문항·배점·커트라인·�
   await expect(page.locator(".main")).not.toContainText("주말반");
   // 수학 4문항(대수 10·10, 기하 5·5), 과학 2문항(물리 10, 화학 10)
   const card = (t: string) => page.locator(".card", { has: page.locator("h3", { hasText: t }) });
-  await card("수학 문항").getByRole("button", { name: "+1문항" }).click();
-  await card("수학 문항").getByRole("button", { name: "+1문항" }).click();
-  await card("수학 문항").getByRole("button", { name: "+1문항" }).click();
-  await card("수학 문항").getByRole("button", { name: "+1문항" }).click();
+  await card("수학 문항").getByRole("button", { name: "+ 1문항" }).click();
+  await card("수학 문항").getByRole("button", { name: "+ 1문항" }).click();
+  await card("수학 문항").getByRole("button", { name: "+ 1문항" }).click();
+  await card("수학 문항").getByRole("button", { name: "+ 1문항" }).click();
   for (const [no, area, max] of [["1", "대수", "10"], ["2", "대수", "10"], ["3", "기하", "5"], ["4", "기하", "5"]]) {
     await page.getByLabel(`수학 ${no} 영역`).selectOption(area);
     await page.getByLabel(`수학 ${no} 배점`).fill(max); await page.getByLabel(`수학 ${no} 배점`).blur();
   }
-  await card("과학 문항").getByRole("button", { name: "+1문항" }).click();
-  await card("과학 문항").getByRole("button", { name: "+1문항" }).click();
+  await card("과학 문항").getByRole("button", { name: "+ 1문항" }).click();
+  await card("과학 문항").getByRole("button", { name: "+ 1문항" }).click();
   for (const [no, area] of [["1", "물리"], ["2", "화학"]]) {
     await page.getByLabel(`과학 ${no} 영역`).selectOption(area);
     await page.getByLabel(`과학 ${no} 배점`).fill("10"); await page.getByLabel(`과학 ${no} 배점`).blur();
@@ -89,6 +89,30 @@ test("관리: 시험 만들기 → 시험 설정(문항·배점·커트라인·�
   await expect(card("수학 문항")).toContainText("4문항 · 만점 30");
   await expect(page.locator(".chip", { hasText: "시행 2026-11-07" })).toBeVisible();
   await shot(page, "51_모의_시험설정");
+});
+test("시험 설정 '모의 종합에 반영' 체크 = 저장 값(in_mock_total): 끄고 저장 → 서버 false·칩, 다시 켜면 true(검수 낮음)", async ({ page, request }) => {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await page.goto("/#/weiz/scores");
+  await page.locator(".s2 .item").first().click();
+  await page.getByRole("tab", { name: "시험 설정" }).click();
+  const id = Number(page.url().split("/scores/")[1].split("/")[0]);
+  const box = page.getByLabel(/모의 종합에 반영/);
+  const saved = async () => (await call(request, S.owner, "mockGet", { id })).exam.in_mock_total;
+  expect(await saved()).toBe(true);
+  await expect(box).toBeChecked(); // 저장 값 true = 체크 켜짐
+  await box.uncheck();
+  await page.getByRole("button", { name: "시험 설정 저장" }).click();
+  await expect(page.locator("#toasts")).toContainText("시험 설정을 저장했습니다");
+  await expect.poll(saved).toBe(false);
+  await expect(page.locator(".chip", { hasText: "모의 종합 반영 안 함" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel(/모의 종합에 반영/)).not.toBeChecked();
+  await page.getByLabel(/모의 종합에 반영/).check();
+  await page.getByRole("button", { name: "시험 설정 저장" }).click();
+  await expect.poll(saved).toBe(true);
+  await expect(page.locator(".chip", { hasText: "모의 종합 반영 안 함" })).toHaveCount(0);
 });
 
 test("입력: 학생 넣기 → 칸마다 자동 저장, 만점 초과 거절, 붙여넣기, 다른 분 입력이 화면에 반영", async ({ page, request }) => {

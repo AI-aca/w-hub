@@ -35,7 +35,7 @@ async function save(app: App, s: Sheet, f: Form): Promise<void> {
     const i = s.items[sb].indexOf(o), n = s.takers.filter((t) => (sb === "math" ? t.m : t.s)[i] != null).length;
     return n ? `${SUBJ_KO[sb]} ${o.no}번(${n}명)` : "";
   })).filter(Boolean);
-  if (gone.length && !(await ask("문항 지우기", `지우는 문항의 점수도 함께 지워집니다: ${gone.join(", ")}. 저장할까요?`, "저장"))) return;
+  if (gone.length && !(await ask("문항 삭제", `삭제하는 문항의 점수도 함께 삭제됩니다: ${gone.join(", ")}. 저장할까요?`, "저장"))) return;
   f.busy = true; f.err = ""; app.redraw();
   try {
     M.sheet = await api<Sheet>("mockConfigSave", {
@@ -53,14 +53,14 @@ function itemTable(app: App, f: Form, sb: Subj): TemplateResult {
   const add = (n: number) => { const last = its.at(-1); for (let i = 0; i < n; i++) its.push({ id: null, no: String((Number(last?.no.split("-")[0]) || its.length) + i + 1), area: areas[0] ?? "", max: last?.max ?? 0 }); app.redraw(); };
   const total = its.reduce((a, x) => a + (Number(x.max) || 0), 0);
   return html`<div class="card"><div class="ch"><h3>${SUBJ_KO[sb]} 문항</h3><span class="note">${its.length}문항 · 만점 ${fmax(total)}</span><div class="sp"></div>
-      ${[1, 5, 10].map((n) => html`<button class="btn sm" @click=${() => add(n)}>+${n}문항</button>`)}</div>
+      ${[1, 5, 10].map((n) => html`<button class="btn sm" @click=${() => add(n)}>+ ${n}문항</button>`)}</div>
     <div class="cb" style="max-height:420px;overflow:auto"><table class="t mk-items"><thead><tr><th>번호</th><th>영역</th><th>배점</th><th></th></tr></thead><tbody>
       ${its.map((x, i) => html`<tr>
         <td><input class="sel" aria-label=${`${SUBJ_KO[sb]} ${i + 1}번째 문항번호`} .value=${x.no} @input=${(e: Event) => { x.no = (e.target as HTMLInputElement).value.trim(); }}></td>
         <td><select class="sel" aria-label=${`${SUBJ_KO[sb]} ${x.no} 영역`} @change=${(e: Event) => { x.area = (e.target as HTMLSelectElement).value; app.redraw(); }}>
           <option value="" ?selected=${!x.area}>-</option>${areas.map((a) => html`<option ?selected=${a === x.area}>${a}</option>`)}${x.area && !areas.includes(x.area) ? html`<option selected>${x.area}</option>` : nothing}</select></td>
         <td><input class="sel" type="number" min="0" step="0.5" aria-label=${`${SUBJ_KO[sb]} ${x.no} 배점`} .value=${String(x.max)} @change=${(e: Event) => { x.max = Number((e.target as HTMLInputElement).value) || 0; app.redraw(); }}></td>
-        <td><button class="btn sm" aria-label=${`${SUBJ_KO[sb]} ${x.no} 문항 지우기`} @click=${() => { its.splice(i, 1); app.redraw(); }}>✕</button></td></tr>`)}
+        <td><button class="btn sm" title="삭제" aria-label=${`${SUBJ_KO[sb]} ${x.no} 문항 삭제`} @click=${() => { its.splice(i, 1); app.redraw(); }}>✕</button></td></tr>`)}
     </tbody></table>${its.length ? nothing : html`<div class="note">문항이 없습니다. +문항으로 추가하세요.</div>`}</div></div>`;
 }
 
@@ -73,9 +73,9 @@ export function settingsMain(app: App, s: Sheet): TemplateResult {
   const inp = (label: string, v: string, set: (x: string) => void, type = "text") => html`<label>${label}<input class="sel" type=${type} aria-label=${label} .value=${v} @input=${(e: Event) => set((e.target as HTMLInputElement).value)} @change=${() => app.redraw()}></label>`;
   return html`<div class="content mk-set">
     <div class="pickbar"><span class="note">바꾼 뒤 <b>시험 설정 저장</b>을 눌러야 반영됩니다. 마지막 저장: ${personName(s.exam.updated_by, s.exam.updated_by_name, app.me.user) || "-"}</span><div class="sp"></div>
-      <button class="btn" @click=${async () => {
-        if (!(await ask("시험 삭제", `${s.exam.school_year}학년도 ${s.exam.round}차 시험을 목록에서 지웁니다. 응시자·점수는 DB 에 '삭제' 표시로 남아 원장님 요청으로 되살릴 수 있습니다. 지울까요?`, "삭제"))) return;
-        try { await api("mockDelete", { id: s.exam.id, ver: s.exam.ver }); toast("시험을 지웠습니다.", "ok"); F = null; M.id = 0; M.sheet = null; await loadList(app); go(app.ws, "scores"); } catch (e) { toast(errMsg(e), "bad"); }
+      <button class="btn bad" @click=${async () => {
+        if (!(await ask("시험 삭제", `${s.exam.school_year}학년도 ${s.exam.round}차 시험을 목록에서 삭제합니다. 응시자·점수는 DB 에 '삭제' 표시로 남아 원장님 요청으로 되살릴 수 있습니다. 삭제할까요?`, "삭제"))) return;
+        try { await api("mockDelete", { id: s.exam.id, ver: s.exam.ver }); toast("시험을 삭제했습니다.", "ok"); F = null; M.id = 0; M.sheet = null; await loadList(app); go(app.ws, "scores"); } catch (e) { toast(errMsg(e), "bad"); }
       }}>시험 삭제</button>
       <button class="btn pri" ?disabled=${f.busy} @click=${() => save(app, s, f)}>${f.busy ? "저장 중…" : "시험 설정 저장"}</button></div>
     ${f.err ? html`<div class="card" style="margin-bottom:12px;border-color:var(--bad)"><div class="cb" style="color:var(--bad)"><b>${f.err}</b>
@@ -89,7 +89,7 @@ export function settingsMain(app: App, s: Sheet): TemplateResult {
         <div class="note">환산 만점: 수학 ${fmax(mt * km)} + 과학 ${fmax(st * ks)} = <b>${fmax(mt * km + st * ks)}</b>${mt + st ? nothing : html` <span class="chip warn">배점 없음</span>`}</div>
       </div></div>
       <div class="card"><div class="ch"><h3>모의 종합 반영</h3></div><div class="cb frm">
-        <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" .checked=${!f.inTotal} @change=${(e: Event) => { f.inTotal = !(e.target as HTMLInputElement).checked; app.redraw(); }}> 모의 종합 반영 안 함(형성평가 등)</label>
+        <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" .checked=${f.inTotal} @change=${(e: Event) => { f.inTotal = (e.target as HTMLInputElement).checked; app.redraw(); }}> 모의 종합에 반영(형성평가 등은 끄세요)</label>
         <div class="note">모의고사 점수는 여기(성적 › 모의고사)에서만 넣습니다. 수업 화면(평가 대시보드 학생 상세·학생 리포트)은 이 점수를 읽기만 합니다.
           수업의 '실전특강 평가'는 다른 시험이라 따로 넣습니다.</div>
       </div></div>
@@ -104,7 +104,7 @@ export function settingsMain(app: App, s: Sheet): TemplateResult {
           <td><input class="sel" aria-label=${`커트라인 ${i + 1} 이름`} .value=${c.name} @input=${(e: Event) => { c.name = (e.target as HTMLInputElement).value; }}></td>
           <td><input class="sel" type="number" aria-label=${`커트라인 ${i + 1} 수학`} .value=${c.math == null ? "" : String(c.math)} @change=${(e: Event) => { c.math = num((e.target as HTMLInputElement).value); app.redraw(); }}></td>
           <td><input class="sel" type="number" aria-label=${`커트라인 ${i + 1} 과학`} .value=${c.sci == null ? "" : String(c.sci)} @change=${(e: Event) => { c.sci = num((e.target as HTMLInputElement).value); app.redraw(); }}></td>
-          <td class="num">${c.math == null && c.sci == null ? "-" : fmax((c.math ?? 0) + (c.sci ?? 0))}</td>          <td><button class="btn sm" aria-label=${`커트라인 ${i + 1} 지우기`} @click=${() => { f.cutoffs.splice(i, 1); app.redraw(); }}>✕</button></td></tr>`)}
+          <td class="num">${c.math == null && c.sci == null ? "-" : fmax((c.math ?? 0) + (c.sci ?? 0))}</td>          <td><button class="btn sm" title="삭제" aria-label=${`커트라인 ${i + 1} 삭제`} @click=${() => { f.cutoffs.splice(i, 1); app.redraw(); }}>✕</button></td></tr>`)}
       </tbody></table></div></div>
   </div>`;
 }

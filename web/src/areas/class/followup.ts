@@ -1,7 +1,7 @@
 // 조치(사후관리) 기록: 집중관리·과목 경보가 같이 쓰는 기록 줄·입력 줄. 저장은 followupSave(참고사이트 followups 와 같은 항목).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { ask, errMsg, toast } from "../../shared/ui/ui";
+import { ask, errMsg, mdw, toast } from "../../shared/ui/ui";
 import { type App, can } from "../../shell/app";
 import { track } from "./busy";
 import { S, today } from "./state";
@@ -13,18 +13,18 @@ export interface Fu {
 export const KINDS = ["보충수업", "학생 상담", "학부모 상담", "과제 재제출", "기타"];
 /** 조치 기록이 바뀔 때마다 늘어남(집중관리·과목 경보가 다시 불러오는 표시) */
 export const fuDirty = { n: 0 };
-export const md = (s: string) => (s ? `${+s.slice(5, 7)}/${+s.slice(8, 10)}` : "");
+export const md = (s: string) => mdw(s);
 
-/** 기록 줄들. 쓴 사람·관리 권한이면 × 로 지울 수 있다. */
+/** 기록 줄들. 쓴 사람·관리 권한이면 ✕ 로 삭제할 수 있다. */
 export function logLines(app: App, L: Fu[], after: () => void): TemplateResult {
   if (!L.length) return html`<span class="note">기록 없음</span>`;
   const adm = can(app, "scores_weekly", "admin"), me = app.me.user.email;
   return html`<div class="lg-list">${L.map((f) => html`<div class="lg-line"><b>${md(f.on_date)}</b><span class="lg-t">${f.kind}</span><span class="note">${f.staff_name}</span>
-    <span class="lg-x">${f.body}</span>${(adm || f.created_by === me) && can(app, "scores_weekly", "editor") ? html`<button class="lg-del" title="기록 지우기" aria-label="기록 지우기"
+    <span class="lg-x">${f.body}</span>${(adm || f.created_by === me) && can(app, "scores_weekly", "editor") ? html`<button class="lg-del" title="기록 삭제" aria-label="기록 삭제"
       @click=${async () => {
-        if (!(await ask("기록 지우기", `${md(f.on_date)} ${f.kind} 기록을 지울까요?`, "지우기"))) return;
-        try { await track(api("followupDelete", { id: f.id })); fuDirty.n++; toast("지웠습니다.", "ok"); after(); } catch (e) { toast(errMsg(e), "bad"); }
-      }}>×</button>` : nothing}</div>`)}</div>`;
+        if (!(await ask("기록 삭제", `${md(f.on_date)} ${f.kind} 기록을 삭제할까요?`, "삭제"))) return;
+        try { await track(api("followupDelete", { id: f.id })); fuDirty.n++; toast("삭제했습니다.", "ok"); after(); } catch (e) { toast(errMsg(e), "bad"); }
+      }}>✕</button>` : nothing}</div>`)}</div>`;
 }
 
 export interface FormOpt { student_id: string; subject_id: number | null; staff_id: string | null; from?: string; alert_key?: string | null; hint: string }

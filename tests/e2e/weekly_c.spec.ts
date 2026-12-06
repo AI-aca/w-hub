@@ -199,7 +199,7 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   // 2차: 지난 기간 사후관리 한 줄(박서연 = 보충수업 1회, 학부모 상담 1회)
   await page.getByRole("tab", { name: /^2차/ }).click();
   await page.getByLabel("학생").selectOption({ label: "박서연" });
-  await expect(page.locator(".rp-care")).toContainText("지난 리포트 이후(3/21 ~ 4/11) 학원에서 보충수업 1회, 학부모 상담 1회를 진행했습니다.");
+  await expect(page.locator(".rp-care")).toContainText("지난 리포트 이후(03-21 (토) ~ 04-11 (토)) 학원에서 보충수업 1회, 학부모 상담 1회를 진행했습니다.");
   await expect(page.locator("svg[aria-label='실전특강 평가 종합 추이(200점)']")).toBeVisible();
   await shot(page, "38_리포트_2차_사후관리");
   await page.locator(".rp-page").nth(2).screenshot({ path: shots ? `${shots}/39_리포트_2차_3쪽.png` : undefined });
@@ -222,7 +222,7 @@ test("실전특강 평가 성적표: 회차·반, 평균·상위 %·환산·석�
   await expect(mx.nth(9)).toHaveText("80");
   await expect(mx.nth(10)).toHaveText("200");
   await page.getByRole("tab", { name: "2회", exact: true }).click();
-  await expect(page.locator(".card .ch b", { hasText: "2회 · 3/14" })).toBeVisible();
+  await expect(page.locator(".card .ch b", { hasText: "2회 · 03-14 (토)" })).toBeVisible();
   await shot(page, "40_모의고사_성적표");
 });
 

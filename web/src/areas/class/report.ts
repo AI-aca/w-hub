@@ -12,7 +12,7 @@ import { head } from "../../shell/layout";
 import { barsChart, trendFromSeries } from "./charts";
 import { type Adm, f1, partTag, pvClass, schoolLabel, sg } from "./evaltext";
 import { track } from "./busy";
-import { classes, S } from "./state";
+import { classes, mdText, S } from "./state";
 import { weeklyDirty } from "./weekly";
 import { mockFromScores } from "./mockread";
 import { EV } from "../../shared/core/class_words";
@@ -79,7 +79,7 @@ function body(app: App, d: Resp, classId: number, cname: string, sel: Rep | unde
     <div class="seg" role="tablist" aria-label="차수">${d.wins.map((x) => html`<button role="tab" class=${x.k === k ? "on" : ""} @click=${() => to(classId, x.k)}>${x.k}차 (${EV} ${3 * x.k - 2}~${3 * x.k}회)</button>`)}</div>
     <select class="sel" style="width:auto;min-width:160px" aria-label="학생" @change=${(e: Event) => { R.sid = (e.target as HTMLSelectElement).value; app.redraw(); }}>
       ${d.students.map((s) => html`<option value=${s.student_id} ?selected=${s.student_id === R.sid}>${s.name}${s.has ? "" : ` (${EV} 성적 없음)`}</option>`)}</select>
-    <span class="note">${k}차 리포트 = ${EV} ${3 * k}회까지의 성적 기준 · 기간 ${w.label}</span></div>
+    <span class="note">${k}차 리포트 = ${EV} ${3 * k}회까지의 성적 기준 · 기간 ${mdText(w.label)}</span></div>
   ${sel ? html`<div class="rp-one">${sheet(sel, cname, k, ed, () => app.redraw(), d.schools)}</div>`
     : html`<div class="card"><div class="empty">${d.students.length ? `${EV} ${3 * k}회 성적이 입력되면 ${k}차 리포트가 만들어집니다.` : "이 반에 수강생이 없습니다."}</div></div>`}
   ${who ? html`<div class="card no-print" style="margin-top:12px"><div class="cb">${mockFromScores(app, who.student_id, who.name)}</div></div>` : nothing}
@@ -134,7 +134,7 @@ function sheet(r: Rep, cname: string, k: number, editable: boolean, redraw: () =
       <tbody><tr><td>${f1(h.att)} <span class="note">반 ${f1(h.attAvg)}</span></td><td>${h.hwL} <span class="note">${f1(h.hw)}점 · 반 ${f1(h.hwAvg)}</span></td>
         <td>${h.act}회 <span class="note">반 ${f1(h.actAvg)}회</span></td><td>${f1(h.test)} <span class="note">반 ${f1(h.testAvg)}</span></td>
         <td>${h.ntM}회 <span class="note">반 ${f1(h.ntMAvg)}회</span></td><td>${h.ntS}회 <span class="note">반 ${f1(h.ntSAvg)}회</span></td></tr></tbody></table>
-    ${r.care ? html`<div class="rp-care"><b>학원 사후관리</b><span>${r.care}</span></div>` : nothing}
+    ${r.care ? html`<div class="rp-care"><b>학원 사후관리</b><span>${mdText(r.care)}</span></div>` : nothing}
     <h3 class="rp-h"><span class="dot">6</span>다음 리포트까지 실행 계획 <small>학원에서 할 일 · 가정에서 함께해 주실 일</small></h3>
     <div class="rp-plan">${r.plan.map((x, i) => html`<div class="pl"><span class="pn">${i + 1}</span><div class="pt"><b>${x.t}</b><span class="pill ${x.tag === "학원" ? "t" : ""}">${x.tag}</span></div>
       <div class="pd"><p><b>학원</b>${x.a}</p><p><b>가정</b>${x.h}</p></div><div class="pg"><span>목표</span>${x.goal}</div></div>`)}</div>
@@ -148,7 +148,7 @@ function mockCell(c: MockCell, sum: boolean, conv = false): TemplateResult {
 function mockTable(ms: MockTable[]): TemplateResult {
   if (!ms.length) return html`<p class="note">이 기간에는 원점수가 입력된 ${EV}가 없습니다.</p>`;
   const rows = ms[0].rows;
-  return html`<table class="t rp-t rk"><thead><tr><th rowspan="2">과목</th>${ms.map((m) => html`<th colspan="3" class="c">${m.round}회 · ${m.date}${m.miss ? html` <span class="chip warn" title=${`안 본 과목: ${m.miss.join("·")} — 본 과목만으로 계산`}>일부 과목</span>` : nothing}</th>`)}</tr>
+  return html`<table class="t rp-t rk"><thead><tr><th rowspan="2">과목</th>${ms.map((m) => html`<th colspan="3" class="c">${m.round}회 · ${mdText(m.date)}${m.miss ? html` <span class="chip warn" title=${`안 본 과목: ${m.miss.join("·")} — 본 과목만으로 계산`}>일부 과목</span>` : nothing}</th>`)}</tr>
     <tr>${ms.map(() => html`<th class="num">원점수</th><th class="num">평균</th><th class="num">상위 %</th>`)}</tr></thead>
     <tbody>${rows.map((row, i) => html`<tr class=${row.sum ? "sumr" : ""}><td>${row.sum ? html`<b>${row.label}</b>` : row.label}</td>${ms.map((m) => mockCell(m.rows[i].c, row.sum))}</tr>`)}
       <tr class="sumr cv"><td><b>환산 총점</b></td>${ms.map((m) => mockCell(m.conv, true, true))}</tr></tbody></table>

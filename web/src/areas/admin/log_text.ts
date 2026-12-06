@@ -12,11 +12,11 @@ const KEY: Record<string, string> = {
   center_id: "센터", center: "센터", key: "시험", n: "문항 수", force: "다른 사람 저장을 덮어씀", kind: "종류", subject: "과목", subject_id: "과목 번호",
   chars: "글자 수", items: "항목 수", term_id: "학기 번호", term: "학기 번호", category: "분류", no: "주차", label: "주차 이름", week_id: "진도 주차 번호",
   class_id: "반 번호", id: "번호", on_date: "날짜", course_id: "과정 번호", count: "개수", student_id: "학생", result: "결과", to: "바꾼 뒤",
-  remove: "지우기", ids: "순서(번호)", slot_id: "시간표 칸 번호", session_id: "수업 회차 번호", week_label: "주차 이름", school_year: "학년도",
+  remove: "삭제", ids: "순서(번호)", slot_id: "시간표 칸 번호", session_id: "수업 회차 번호", week_label: "주차 이름", school_year: "학년도",
   copy_from: "복사해 온 시험 번호", link: "연결한 수업 회차 번호", title: "제목", linked_session: "연결돼 있던 수업 회차 번호", new_exam: "새 시험",
   file: "파일", subj: "과목", rows: "줄 수", keep: "보존용 기록", new_takers: "새 응시 줄", cells: "칸 수", added: "넣은 학생 수",
   attempt_id: "응시 번호", scores: "점수 칸 수", log_id: "되돌린 기록 번호", delete: "삭제", changes: "바뀐 내용", field: "항목",
-  max_score: "만점", weights: "반영 비율", alert: "경보", k: "리포트 번호", reset: "총평 지움", grp: "그룹", value: "값", sheets: "시트",
+  max_score: "만점", weights: "반영 비율", alert: "경보", k: "리포트 번호", reset: "총평 삭제", grp: "그룹", value: "값", sheets: "시트",
   exams: "시험 수", questions: "문항 수", short: "줄인 이름",
 };
 /** 같은 칸 이름이 영역마다 뜻이 다른 것 */
@@ -30,7 +30,7 @@ const KEY_BY_ACTION: Record<string, Record<string, string>> = {
 };
 /** 값 이름(영어 코드 → 한국어) */
 const VAL: Record<string, string> = {
-  math: "수학", sci: "과학", both: "두 과목", hidden: "숨김(쓰인 곳이 있어 지우지 않음)", deleted: "지움",
+  math: "수학", sci: "과학", both: "두 과목", hidden: "숨김(쓰인 곳이 있어 삭제하지 않음)", deleted: "삭제",
   course: "과정", term: "학기", subject: "과목", class: "반", holiday: "휴강",
   att: "출결", book: "교재 미지참", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act: "발표", test: "테스트", mock: "실전특강 평가 원점수",
   hope1: "1지망", hope2: "2지망", note: "비고",

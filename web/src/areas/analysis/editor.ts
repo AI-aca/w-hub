@@ -5,7 +5,7 @@
 import { html, nothing } from "lit-html";
 import { api, token } from "../../shared/core/api";
 import { addRows, type Question } from "../../shared/core/paper_calc";
-import { errMsg, every, leavingPage, loopAlive, openDialog, toast, ymdhm } from "../../shared/ui/ui";
+import { errMsg, every, leavingPage, loopAlive, openDialog, hm, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { keyArgs, keyStr, loadList } from "./state";
 import { spellThenSave } from "./spell";
@@ -42,7 +42,7 @@ async function offerDraft(app: App): Promise<void> {
   const n = (d.rows || []).filter((r) => Object.values(r).some((v) => String(v ?? "").trim())).length;
   const newer = E.paper && new Date(E.paper.updated_at).getTime() > d.at;
   const ok = await confirmP("임시 입력 내용", `이 시험에 저장하지 않은 임시 입력 내용이 있습니다.\n(${ymdhm(new Date(d.at).toISOString())} · ${n}문항 · 이 브라우저에만 보관됨)` +
-    `${newer ? "\n\n※ 그 뒤에 서버에 저장된 내용이 더 최근입니다." : ""}\n\n[불러오기] 임시 내용 불러오기 (불러온 뒤 저장을 눌러야 서버에 남습니다)\n[취소] 임시 내용 지우기`, "불러오기");
+    `${newer ? "\n\n※ 그 뒤에 서버에 저장된 내용이 더 최근입니다." : ""}\n\n[불러오기] 임시 내용 불러오기 (불러온 뒤 저장을 눌러야 서버에 남습니다)\n[취소] 임시 내용 삭제`, "불러오기");
   if (!ok) { dropDraft(); return; }
   Object.assign(E, { rows: d.rows || [], author: d.author || "", comment: d.comment || "", memo: d.memo || "", dirty: true });
   toast("임시 입력 내용을 불러왔습니다. 확인 후 저장하세요.");
@@ -94,7 +94,7 @@ export async function reloadLatest(app: App): Promise<void> {
 
 /** 다른 분이 먼저 저장 경고(V-18, B-25). onOverwrite 가 있으면 [내 내용으로 덮어쓰기](한 번 더 확인) */
 export function showConflict(app: App, r: Stamp, what: string, onOverwrite?: () => void): void {
-  const at = r.at ? `${ymdhm(r.at).slice(11)}에 ` : "";
+  const at = r.at ? `${hm(r.at)}에 ` : "";
   const msg = `이 시험을 여신 뒤 ${at}${who(r.by)}이 먼저 저장했습니다${r.exists ? `(${r.n}문항)` : "(시험 삭제)"}.\n지금 ${what}하면 그 내용을 덮어씁니다.` +
     (onOverwrite ? "" : "\n\n[최신 내용 불러오기]로 최신 내용을 확인한 뒤 다시 해 주세요.");
   openDialog("다른 분이 먼저 저장했습니다", (close) => html`<div class="db" style="white-space:pre-line">${msg}</div>

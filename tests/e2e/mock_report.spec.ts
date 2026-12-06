@@ -264,7 +264,7 @@ test("시험 목록·가져오기: 내보낸 엑셀로 새 차수 가져오기 �
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto(`/#/weiz/scores/${S.e1}/manage`);
   const row = page.locator("tr", { hasText: "와이즈만 11.07 모의고사" });
-  const [dl] = await Promise.all([page.waitForEvent("download"), row.getByRole("button", { name: "내보내기" }).click()]);
+  const [dl] = await Promise.all([page.waitForEvent("download"), row.getByRole("button", { name: "엑셀로 내보내기" }).click()]);
   expect(dl.suggestedFilename()).toBe("2028학년도 1차 와이즈만 11.07 모의고사.xlsx");
   const p = parseTool(await readXlsx(new Uint8Array(readFileSync((await dl.path())!))), dl.suggestedFilename());
   const g1 = await call(request, S.owner, "mockGet", { id: S.e1 });
@@ -321,7 +321,7 @@ test("입력 계정: 시험 목록·내보내기는 보이고 가져오기·삭�
   await loginAs(page, "rp-ed@test.kr", "입력선생");
   await page.goto(`/#/weiz/scores/${S.e1}/manage`);
   await expect(page.locator(".main")).toContainText("시험 목록");
-  await expect(page.getByRole("button", { name: "내보내기" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "엑셀로 내보내기" }).first()).toBeVisible();
   await expect(page.getByLabel("가져올 엑셀 파일")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "삭제" })).toHaveCount(0);
 });

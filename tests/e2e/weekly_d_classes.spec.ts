@@ -165,9 +165,9 @@ test("설정: 반 이름·약어 바꾸기 → 기존 기록에 바로 반영, �
   // 순서: Photon 을 아래로 → 두 번째
   await page.getByRole("button", { name: "Photon 아래로" }).click();
   await expect(card.locator(".item").nth(1)).toContainText("Photon");
-  // 수강 중 학생이 있는 반 지우기 → 막고 반편성으로 안내
+  // 수강 중 학생이 있는 반 삭제 → 막고 반편성으로 안내
   await card.locator(".item", { hasText: "W3반" }).click();
-  await dlg(page).getByRole("button", { name: "지우기" }).click();
+  await dlg(page).getByRole("button", { name: "삭제" }).click();
   const warn = page.locator("dialog[open]", { hasText: "먼저 다른 반으로 옮기세요" });
   await expect(warn).toContainText("수강 중인 학생 2명");
   await shot(page, "71_반설정_학생있어_막음");
@@ -183,7 +183,7 @@ test("설정: 반 이름·약어 바꾸기 → 기존 기록에 바로 반영, �
   // 학생을 옮긴 뒤: 묶인 자료(시간표·성적)가 있으므로 지우지 않고 숨기기만
   await ownerAt(page, T, "setup");
   await card.locator(".item", { hasText: "W3반" }).click();
-  await dlg(page).getByRole("button", { name: "지우기" }).click();
+  await dlg(page).getByRole("button", { name: "삭제" }).click();
   await expect(page.locator("dialog[open]", { hasText: "묶인 자료가 있습니다" })).toContainText("시간표 9칸");
   await expect(page.locator("dialog[open]", { hasText: "묶인 자료가 있습니다" })).not.toContainText("학생");
   await shot(page, "71_반설정_숨기기확인");

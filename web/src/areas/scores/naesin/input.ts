@@ -6,12 +6,13 @@ import { live } from "lit-html/directives/live.js";
 import { band, f1, pc, stat, STATUSES } from "../../../shared/core/naesin_calc";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
+import { mdw, ymdhm } from "../../../shared/ui/ui";
 import { examId, N, type Row, schoolsOf } from "./state";
 import { nameCell } from "./pick";
 import { addRows, cellKey, commitNew, D, type Field, held, label, newRows, type NewRow, paste, removeRow, retryNow, saveCell, shown, bar } from "./save";
 
 const AREA = "scores_naesin";
-const lvName = (l: string) => (l === "고" ? "고등" : l === "중" ? "중학교" : "");
+const lvName = (l: string) => (l === "고" ? "고등학교" : l === "중" ? "중학교" : "");
 const schoolOrder = (id: number) => { const s = N.boot?.schools ?? []; const i = s.findIndex((x) => x.id === id); return i < 0 ? 9999 : i; };
 /** 지금 고른 학교급·학교·학년에 맞는 줄(원본 rVisibleRaw), 학교 → 학년 → 이름 순 */
 export function visibleRows(rows: Row[]): Row[] {
@@ -20,7 +21,7 @@ export function visibleRows(rows: Row[]): Row[] {
       || a.name.localeCompare(b.name) || a.name_no - b.name_no || a.id - b.id);
 }
 const byWho = (r: Row) => (r.source === "legacy" ? "과거 자료" : r.by_name || r.updated_by.split("@")[0]);
-const md = (v: string) => { const d = new Date(v); return Number.isNaN(d.getTime()) ? "" : `${d.getMonth() + 1}/${d.getDate()}`; };
+const md = mdw;
 
 /** Enter·↑·↓: 같은 열의 아래·위 칸으로(원본 B-50). 마지막 줄에서 Enter 면 새 줄 */
 function move(app: App, e: KeyboardEvent, r: number, c: number, last: () => void): void {
@@ -38,7 +39,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
   const hi = N.level === "고" || rows.some((r) => r.level === "고") || news.some((n) => schools.find((s) => s.id === n.school_id)?.level === "고");
   const vcols: Field[] = ["score", ...(hi ? ["detail_subject", "achievement", "rank_grade"] as Field[] : []), "status", "teacher_name", "memo"];
   const st = stat(rows), grouped = !N.school;
-  const w = [34, 110, 60, 110, 56, 76, ...(hi ? [90, 52, 48] : []), 78, 78, hi ? 110 : 180, 96, 40]; // 1360px 화면에서 고등 열이 있어도 입력자·삭제까지 보이게
+  const w = [44, 110, 60, 110, 56, 76, ...(hi ? [90, 52, 48] : []), 78, 78, hi ? 110 : 180, 96, 40]; // 1360px 화면에서 고등 열이 있어도 입력자·삭제까지 보이게
   const lastOf = () => { const l = rows[rows.length - 1], n = news[news.length - 1]; return n ? { school_id: n.school_id, grade: n.grade, teacher: n.f.teacher_name } : { school_id: N.school || l?.school_id || 0, grade: N.grade || Number(l?.grade_at.slice(1) ?? 0), teacher: l?.teacher_name ?? "" }; };
   if (ed && !rows.length && !news.length && !rowsAll.length) addRows(5, lastOf());
   const sel = (o: { lab: string; val: string; opts: [string, string][]; dis: boolean; r: number; c: number; on: (v: string) => void; k?: string }) =>
@@ -76,7 +77,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
       ${hi ? html`${r.level === "고" ? html`${inp("detail_subject", 4, "상세 과목")}${inp("achievement", 5, "성취도")}${inp("rank_grade", 6, "등급")}` : html`<td></td><td></td><td></td>`}` : nothing}
       ${sel({ lab: `${label(r)} 상태`, val: shown(r, "status"), opts: STATUSES.map((s) => [s, s]), dis: !ed, r: i, c: hi ? 7 : 4, k: cellKey(r.id, "status"), on: (v) => saveCell(app, r.id, "status", v) })}
       ${inp("teacher_name", hi ? 8 : 5, "담당자")}${inp("memo", hi ? 9 : 6, "비고", "text-align:left;padding:0 6px")}
-      <td class="note" title=${r.updated_at ? `마지막 수정 ${new Date(r.updated_at).toLocaleString()}` : ""}>${byWho(r)} <small>${r.source === "legacy" ? "" : md(r.updated_at)}</small></td>
+      <td class="note who2" title=${`${byWho(r)}${r.updated_at ? ` · 마지막 수정 ${ymdhm(r.updated_at)}` : ""}`}><span>${byWho(r)}</span>${r.source === "legacy" ? nothing : html`<small>${md(r.updated_at)}</small>`}</td>
       <td class="c">${ed ? html`<button class="btn sm" aria-label=${`${label(r)} 줄 삭제`} title="이 줄 삭제" @click=${() => removeRow(app, r)}>✕</button>` : nothing}</td>
     </tr>`;
   };
@@ -103,7 +104,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
       ${sel({ lab: "새 줄 상태", val: n.f.status, opts: STATUSES.map((s) => [s, s]), dis: !!n.busy, r: i, c: hi ? 7 : 4, on: (v) => { n.f.status = v; } })}
       ${txt("teacher_name", hi ? 8 : 5, "담당자")}${txt("memo", hi ? 9 : 6, "비고")}
       <td class="note">${n.busy ? "저장 중…" : n.err ? html`<span style="color:var(--bad)" title=${n.err}>저장 못 함</span> <button class="btn sm" @click=${() => commitNew(app, n)}>다시</button>` : "새 줄"}</td>
-      <td class="c"><button class="btn sm" aria-label="새 줄 지우기" title="이 줄 지우기" @click=${() => { const l = newRows(); l.splice(l.indexOf(n), 1); app.redraw(); }}>✕</button></td>
+      <td class="c"><button class="btn sm" aria-label="새 줄 삭제" title="이 줄 삭제" @click=${() => { const l = newRows(); l.splice(l.indexOf(n), 1); app.redraw(); }}>✕</button></td>
     </tr>`;
   };
   const span = w.length;
@@ -134,10 +135,10 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     </div>
     <div class="gridwrap"><table class="g mk fixed" aria-label="내신 성적" style=${`width:${w.reduce((a, x) => a + x, 0)}px`}>
       <colgroup>${w.map((x) => html`<col style=${`width:${x}px`}>`)}</colgroup>
-      <thead><tr><th>#</th><th>학교</th><th>학년</th><th>이름</th><th>점수</th><th>점수 범위</th>${hi ? html`<th>상세 과목</th><th>성취도</th><th>등급</th>` : nothing}<th>상태</th><th>담당자</th><th>비고</th><th>입력자</th><th></th></tr></thead>
+      <thead><tr><th>번호</th><th>학교</th><th>학년</th><th>이름</th><th>점수</th><th>점수 범위</th>${hi ? html`<th>상세 과목</th><th>성취도</th><th>등급</th>` : nothing}<th>상태</th><th>담당자</th><th>비고</th><th>입력자</th><th></th></tr></thead>
       <tbody>${body}</tbody></table></div>
     ${ed ? html`<div class="pickbar" style="margin-top:10px">
-      ${[1, 5, 10].map((n) => html`<button class="btn sm" @click=${() => { addRows(n, lastOf()); app.redraw(); }}>+${n}줄</button>`)}
+      ${[1, 5, 10].map((n) => html`<button class="btn sm" @click=${() => { addRows(n, lastOf()); app.redraw(); }}>+ ${n}줄</button>`)}
       <span class="note">칸을 벗어나면 그 칸만 바로 저장됩니다. Enter·↓ 아래 칸. 엑셀에서 여러 칸을 복사해 점수~비고 칸에 붙여넣으면 오른쪽·아래로 채웁니다(틀린 칸이 하나라도 있으면 아무것도 넣지 않음, 새 줄 제외).
         이름은 학생 명부에서 고릅니다.</span></div>` : nothing}
   </div>`;

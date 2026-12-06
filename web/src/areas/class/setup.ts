@@ -21,8 +21,8 @@ const usageText = (u: Usage | undefined) => !u ? "" : [u.students && `학생 ${u
   u.curriculum && `진도 ${u.curriculum}칸`, u.records && `성적 ${u.records}건`, u.followups && `조치 ${u.followups}건`].filter(Boolean).join(" · ");
 const usedAny = (u: Usage | undefined) => !!u && u.students + u.left + u.slots + u.sessions + u.curriculum + u.records + u.followups > 0;
 
-/** 수강 중 학생이 남은 반: 지우거나 숨기지 못한다고 알리고 반편성으로 가는 길을 준다(제목은 누른 일에 맞춰: 지우기 / 숨기기) */
-async function toRoster(app: App, msg: string, close?: () => void, what: "지우기" | "숨기기" = "숨기기"): Promise<void> {
+/** 수강 중 학생이 남은 반: 삭제하거나 숨기지 못한다고 알리고 반편성으로 가는 길을 준다(제목은 누른 일에 맞춰: 삭제 / 숨기기) */
+async function toRoster(app: App, msg: string, close?: () => void, what: "삭제" | "숨기기" = "숨기기"): Promise<void> {
   if (!await ask(`반 ${what} 전에`, msg, S.termId ? "학생·반편성으로" : "확인") || !S.termId) return;
   close?.();
   go(app.ws, "class", String(S.termId), "roster");
@@ -40,22 +40,22 @@ async function call(app: App, body: Record<string, unknown>, msg: string, close?
     app.redraw();
     return true;
   } catch (e) {
-    if ((e as { code?: string }).code === "class_has_students") await toRoster(app, errMsg(e), close, body.remove === true ? "지우기" : "숨기기");
+    if ((e as { code?: string }).code === "class_has_students") await toRoster(app, errMsg(e), close, body.remove === true ? "삭제" : "숨기기");
     else toast(errMsg(e), "bad");
     return false;
   }
 }
 
-/** 반 지우기: 건수를 새로 세어, 수강 중 학생이 있으면 막고, 묶인 자료가 있으면 숨기기, 없으면 지우기. 건수를 못 불러왔으면 서버 판단에 맡긴다. */
+/** 반 삭제: 건수를 새로 세어, 수강 중 학생이 있으면 막고, 묶인 자료가 있으면 숨기기, 없으면 삭제. 건수를 못 불러왔으면 서버 판단에 맡긴다. */
 async function removeClass(app: App, cur: Record<string, unknown>, close: () => void): Promise<void> {
   await loadUsage(app); // 반편성에서 학생을 옮기고 돌아왔을 수 있으니 판단 직전에 다시 센다
   const u = usageOf(cur.id), name = String(cur.name);
-  if (U.ok && u && u.students > 0) return void await toRoster(app, `${name} 에 수강 중인 학생 ${u.students}명이 있습니다. 학생·반편성에서 먼저 다른 반으로 옮기세요.`, close, "지우기");
+  if (U.ok && u && u.students > 0) return void await toRoster(app, `${name} 에 수강 중인 학생 ${u.students}명이 있습니다. 학생·반편성에서 먼저 다른 반으로 옮기세요.`, close, "삭제");
   const [title, msg, okLabel] = !U.ok || !u
-    ? ["반 지우기", `${name} 에 묶인 자료 건수를 불러오지 못했습니다. 계속하면 서버가 다시 확인해, 학생이 있으면 막고 자료가 묶여 있으면 지우지 않고 숨깁니다.`, "계속"]
-    : usedAny(u) ? ["반 숨기기", `${name} 에 묶인 자료가 있습니다: ${usageText(u)}. 자료를 지키기 위해 지우지 않고 목록에서만 숨깁니다(나중에 '목록에 보이기'로 되살릴 수 있음).`, "숨기기"]
-    : ["반 지우기", `${name} 에 묶인 학생·시간표·진도·성적·조치 기록이 없습니다. 완전히 지울까요?`, "지우기"];
-  if (await ask(title, msg, okLabel) && await call(app, { kind: "class", id: cur.id, remove: true }, "지웠습니다.", close)) close();
+    ? ["반 삭제", `${name} 에 묶인 자료 건수를 불러오지 못했습니다. 계속하면 서버가 다시 확인해, 학생이 있으면 막고 자료가 묶여 있으면 삭제하지 않고 숨깁니다.`, "계속"]
+    : usedAny(u) ? ["반 숨기기", `${name} 에 묶인 자료가 있습니다: ${usageText(u)}. 자료를 지키기 위해 삭제하지 않고 목록에서만 숨깁니다(나중에 '목록에 보이기'로 되살릴 수 있음).`, "숨기기"]
+    : ["반 삭제", `${name} 에 묶인 학생·시간표·진도·성적·조치 기록이 없습니다. 완전히 삭제할까요?`, "삭제"];
+  if (await ask(title, msg, okLabel) && await call(app, { kind: "class", id: cur.id, remove: true }, "삭제했습니다.", close)) close();
 }
 
 function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
@@ -82,9 +82,9 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
   </div></div><div class="df">
     ${cur && kind !== "course" ? html`<button class="btn bad" @click=${async () => {
       if (kind === "class") return void await removeClass(app, cur, close);
-      if (await ask(`${KO[kind]} 지우기`, `${String(cur.name)} 을(를) 지울까요? 시간표·진도·조치 기록에 쓰인 적이 있으면 지우지 않고 목록에서만 숨깁니다.`, "지우기")
-        && await call(app, { kind, id: cur.id, remove: true }, "지웠습니다.")) close();
-    }}>지우기</button>` : nothing}
+      if (await ask(`${KO[kind]} 삭제`, `${String(cur.name)} 을(를) 삭제할까요? 시간표·진도·조치 기록에 쓰인 적이 있으면 삭제하지 않고 목록에서만 숨깁니다.`, "삭제")
+        && await call(app, { kind, id: cur.id, remove: true }, "삭제했습니다.")) close();
+    }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" ?disabled=${st.busy} @click=${() => save(close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`);
 }
@@ -114,7 +114,7 @@ function classList(app: App): TemplateResult {
       <button class="btn sm" aria-label=${`${k.name} 위로`} ?disabled=${i === 0} @click=${() => void move(app, k.id, -1)}>▲</button>
       <button class="btn sm" aria-label=${`${k.name} 아래로`} ?disabled=${i === ks.length - 1} @click=${() => void move(app, k.id, 1)}>▼</button></div>`)
       : html`<div class="note" style="padding:8px">없습니다.</div>`}
-      <div class="note" style="padding:6px 2px">반 이름을 바꾸면 시간표·진도·성적·리포트에 바로 바뀌어 보입니다. 수강 중 학생이 있는 반은 먼저 학생을 옮겨야 숨길 수 있고, 시간표·성적이 묶인 반은 지우지 않고 숨깁니다.</div></div></div>`;
+      <div class="note" style="padding:6px 2px">반 이름을 바꾸면 시간표·진도·성적·리포트에 바로 바뀌어 보입니다. 수강 중 학생이 있는 반은 먼저 학생을 옮겨야 숨길 수 있고, 시간표·성적이 묶인 반은 삭제하지 않고 숨깁니다.</div></div></div>`;
 }
 
 export function setupMain(app: App): TemplateResult {
@@ -134,6 +134,6 @@ export function setupMain(app: App): TemplateResult {
       <div class="cb">${m.staff.length ? m.staff.map((s) => html`<span class="chip" style="margin:0 6px 6px 0">${s.name}${s.subjects.length ? ` · ${s.subjects.join("·")}` : ""}${s.active ? "" : " (숨김)"}</span>`)
         : html`<div class="note">강사는 원장님이 관리 › 센터·학교·강사에서 넣습니다.</div>`}</div></div>
     ${S.termId ? nothing : html`<p class="note">과정과 학기를 만들면 시간표·진도 화면이 열립니다.</p>`}
-    ${S.termId ? html`<p class="note"><a href="#" @click=${(e: Event) => { e.preventDefault(); go(app.ws, "class", String(S.termId), "overview"); }}>대시보드로</a></p>` : nothing}
+    ${S.termId ? html`<p class="note"><a href="#" @click=${(e: Event) => { e.preventDefault(); go(app.ws, "class", String(S.termId), "overview"); }}>수업 현황으로</a></p>` : nothing}
   </div>`;
 }

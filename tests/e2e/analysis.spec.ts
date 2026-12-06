@@ -208,7 +208,7 @@ test("열람 권한: 표는 보기만(저장·업로드·삭제 단추 없음), 
 
 test("설정(관리 권한): 과목·학교 목록(기록 수)·선택 목록·가져오기·표시 이름, 시험 삭제 단추", async ({ page }) => {
   await open(page, "an-adm@test.kr");
-  await expect(page.locator(".main").getByRole("button", { name: "이 시험 삭제" })).toBeVisible();
+  await expect(page.locator(".main").getByRole("button", { name: "시험 삭제" })).toBeVisible();
   await page.goto("/#/weiz/analysis/settings");
   const main = page.locator(".main");
   await expect(main.getByRole("table", { name: "과목 목록" })).toContainText("수학");

@@ -3,7 +3,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { go } from "../../shared/core/route";
-import { errMsg, toast } from "../../shared/ui/ui";
+import { errMsg, mdw, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -54,7 +54,7 @@ async function saveHope(app: App, el: HTMLSelectElement, prev: string, sid: stri
   app.redraw();
 }
 
-const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
+const md = mdw;
 /** 회차별 실전특강 평가 커트라인(합격 안전선, 200점 만점) 표 + 이 반 평균 줄 */
 function cutCard(app: App, d: EvResp): TemplateResult {
   const ad = can(app, "scores_weekly", "admin");
@@ -144,7 +144,9 @@ function detail(app: App, d: EvResp, r: EvRow, cname: string, subj: (id: number 
   const st = d.st, sw = strengths(r, st, d.subjects);
   const subs = d.subjects.filter((s) => r.comp[s.id]);
   const W = d.weights ?? {};
-  const items: [keyof EvRow["comp"][string], string, string][] = [["attendance", "출결", "att"], ["textbook", "교재", "book"], ["attitude", "수업태도", "beh"], ["activity", "적극성", "act"], ["homework", "과제", "hw"], ["test", "테스트", "test"], ["mock", EV, "mock"]];
+  // 칸 값은 성적 입력의 횟수가 아니라 100점으로 바꾼 점수다(서버 lib/weekly_eval.ts): 그래서 '태도 지적'·'발표' 대신 '태도 점수'·'발표 점수', 마우스를 올리면 계산식
+  const items: [keyof EvRow["comp"][string], string, string][] = [["attendance", "출결", "att"], ["textbook", "교재", "book"], ["attitude", "태도 점수", "beh"], ["activity", "발표 점수", "act"], ["homework", "과제", "hw"], ["test", "테스트", "test"], ["mock", EV, "mock"]];
+  const HOW: Record<string, string> = { att: "100 − 결석×5 − 지각×2", book: "100 − 교재 미지참×5", beh: "100 − 성적 입력의 '태도 지적' 횟수×3", act: "성적 입력의 '발표' 횟수×5 (100까지)", hw: "과제 등급 점수 평균", test: "위클리 테스트 평균", mock: `${EV} (원점수 ÷ 만점 × 100) 평균` };
   const wsum = items.reduce((a, [, , k]) => a + Number(W[k] ?? 0), 0) || 1;
   const ed = can(app, "scores_weekly", "editor");
   const g1 = d.schools.find((x) => x[0] === r.hope1)?.[1];
@@ -170,8 +172,8 @@ function detail(app: App, d: EvResp, r: EvRow, cname: string, subj: (id: number 
       <div><h4>${EV} 종합 추이 (200점)${partTag(r.trend.filter((t) => t.part).map((t) => t.round), r.trend)}</h4>${trendChart(r, st, { cut: cutPts })}</div>
       <div><h4>과목별 종합 점수</h4>${subjectBars(r, st, d.subjects)}</div>
     </div>
-    <h4>항목별 점수</h4>
-    <div style="overflow:auto"><table class="t"><thead><tr><th>과목</th>${items.map(([, l, k]) => html`<th class="num">${l} ${Math.round(Number(W[k] ?? 0) / wsum * 100)}%</th>`)}<th class="num">노트 미흡</th><th class="num">과목 종합</th><th class="num">반 평균 대비</th></tr></thead>
+    <h4>항목별 점수 <span class="note" style="font-weight:400">100점으로 바꾼 점수 · 태도 점수 = 100 − 태도 지적×3 · 발표 점수 = 발표 횟수×5(100까지)</span></h4>
+    <div style="overflow:auto"><table class="t"><thead><tr><th>과목</th>${items.map(([, l, k]) => html`<th class="num" title=${HOW[k]}>${l} ${Math.round(Number(W[k] ?? 0) / wsum * 100)}%</th>`)}<th class="num">노트 미흡</th><th class="num">과목 종합</th><th class="num">반 평균 대비</th></tr></thead>
       <tbody>${subs.map((s) => { const c = r.comp[s.id], a = st.sub[s.id]; return html`<tr><td>${s.name}</td>
         ${items.map(([f]) => { const v = c[f] as number | null; return html`<td class="num" style=${v != null && v < 60 ? "color:var(--bad)" : ""}>${f1(v)}</td>`; })}
         <td class="num">${c.nt ? html`<b style="color:var(--warn)">${c.nt}회 (−${f1(c.ded)})</b>` : "0"}</td><td class="num"><b>${f1(c.total)}</b></td><td class="num">${a != null ? sg(c.total - a) : ""}</td></tr>`; })}</tbody></table></div>

@@ -59,7 +59,7 @@ export function honorMain(app: App): TemplateResult {
         <div class="sp"></div>
         <select class="sel" style="width:auto" aria-label="저장 종류" @change=${(e: Event) => { H.save = (e.target as HTMLSelectElement).value; }}>
           <option value="both" ?selected=${H.save === "both"}>흰·검은 배경 2장</option><option value="light" ?selected=${H.save === "light"}>흰 배경만</option><option value="dark" ?selected=${H.save === "dark"}>검은 배경만</option></select>
-        <button class="btn pri" ?disabled=${!n || H.busy} @click=${save}>${H.busy ? "저장 중…" : "이미지 저장"}</button>
+        <button class="btn pri" ?disabled=${!n || H.busy} @click=${save}>${H.busy ? "저장 중…" : "이미지로 저장"}</button>
       </div></div></div>
     ${n ? html`<div class="nr-stagebox">${honorPaper(H.theme, tx, nm, view.groups, view.cols, WREATH)}</div>`
       : html`<div class="card"><div class="empty">${H.cut >= 100 ? "만점" : `${H.cut}점 이상`} 학생이 없습니다</div></div>`}`);

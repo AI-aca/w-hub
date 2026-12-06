@@ -6,7 +6,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { go, href } from "../../shared/core/route";
-import { ask, errMsg, toast, ymd, ymdhm } from "../../shared/ui/ui";
+import { ask, errMsg, personName, toast, ymd, ymdhm } from "../../shared/ui/ui";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import type { App, View } from "../../shell/app";
 import { can, centersOf, myCenters } from "../../shell/app";
@@ -14,8 +14,9 @@ import { head } from "../../shell/layout";
 import { countPicks, countYears, firstPick, firstYear, inPick, inYear, lastYear, type Pick, pickLabel, pickSelect, savedPick, savePick, thisYear, type Track, trackCard, trackChips, type TrackDetail, tracksIn, type TrackRow, yearLabel, type YearPick, yearsCard, yearSelect, yearTrackChips } from "./tracks";
 
 interface Row extends TrackRow { id: string; name: string; name_no: number; center_id: number | null; school_name: string; entry_year: number | null; status: string; updated_at: string }
-interface Student extends Row { student_phone: string; parent_phone: string; memo: string; ver: number; created_at: string; created_by: string; updated_by: string }
-interface Detail { student: Student; aliases: { source: string; source_key: string }[]; history: { at: string; email: string; action: string; detail: Record<string, unknown> }[]; years?: Record<string, Track[]>; tracks: TrackDetail | null }
+/** updated_by_name: 서버가 아직 주지 않는 칸(이름). 생기면 이메일 대신 이름이 보인다(보고서 — 서버 변경은 총괄) */
+interface Student extends Row { student_phone: string; parent_phone: string; memo: string; ver: number; created_at: string; created_by: string; updated_by: string; updated_by_name?: string }
+interface Detail { student: Student; aliases: { source: string; source_key: string }[]; history: { at: string; email: string; name?: string; action: string; detail: Record<string, unknown> }[]; years?: Record<string, Track[]>; tracks: TrackDetail | null }
 
 const S = {
   ws: "", rows: [] as Row[], loaded: false, loading: false, err: "",
@@ -74,12 +75,17 @@ export function studentsView(app: App): View {
   const list = filtered();
   const searching = !!S.q.trim();
   const pick = S.pick || "all";
+  // 명단이 비었을 때: 그 연도에 학생은 있는데 고른 구분에만 없으면 그렇게 알린다(예: '연도 없음'은 구분이 없는 새 학생뿐이라 '실전특강'으로는 0명)
+  const pc = countPicks(inYearRows(S.rows.filter(byCenter)), S.archived);
+  const emptyMsg = S.tracked && pick !== "all" && pc.all > 0
+    ? `'${yearLabel(S.year)}' 명단에 '${pickLabel(pick)}' 학생이 없습니다. 위 구분을 '${pc.all === pc.none ? "구분 없음" : "전체"}'(으)로 바꾸면 ${pc.all}명이 보입니다.`
+    : S.tracked && pick === "naesin" ? "이 연도에 내신 성적이 있는 학생이 없습니다. 다른 연도를 고르거나 검색하세요." : "이 연도에는 학생이 없습니다. 다른 연도·'전체'를 고르거나 검색하세요.";
   const grp = searching ? `검색 결과 ${list.length}명 (연도·구분과 상관없이)` : !S.tracked ? `${yearLabel(S.year)} 학생 ${list.length}명` : `${yearLabel(S.year)} · ${pickLabel(pick)} ${list.length}명`;
   const side = html`
     <div class="s1">
       ${yearSelect(S.year, countYears(S.rows.filter(byCenter), S.archived), (y) => { S.year = y; S.yearNote = ""; app.redraw(); })}
       ${S.yearNote ? html`<div class="note" role="status" style="margin:4px 0 6px;color:var(--ink2)">${S.yearNote}</div>` : nothing}
-      ${S.tracked ? pickSelect(pick, countPicks(inYearRows(S.rows.filter(byCenter)), S.archived), (p) => { S.pick = p; savePick(app.me.user.email, app.ws, p); app.redraw(); }) : nothing}
+      ${S.tracked ? pickSelect(pick, pc, (p) => { S.pick = p; savePick(app.me.user.email, app.ws, p); app.redraw(); }) : nothing}
       ${oneCenter ? nothing : html`<div class="lab">센터</div>
       <select class="sel" aria-label="센터" .value=${S.center} @change=${(e: Event) => { S.center = (e.target as HTMLSelectElement).value; app.redraw(); }}>
         <option value="">${cens.length === centersOf(app).length ? "전체 센터" : "내 담당 센터 전체"}</option>
@@ -89,10 +95,10 @@ export function studentsView(app: App): View {
     </div>
     <div class="s2" aria-label="학생 명단">
       <div class="grp">${grp}</div>
-      ${list.slice(0, 400).map((r) => html`<a class="item ${r.id === sel ? "on" : ""}" href=${href(app.ws, "students", r.id)}>
-        ${label(r)}${S.tracked && !searching ? trackChips(r, true, false) : nothing}${searching ? html`<span class="chip" title="그 학생의 가장 최근 연도">${lastYear(r) ? `${lastYear(r)}년` : "연도 없음"}</span>` : nothing}${r.status === "archived" ? html`<span class="chip">보관</span>` : nothing}<small>${r.school_name || cn(r.center_id)}</small></a>`)}
+      ${list.slice(0, 400).map((r) => html`<a class="item stu ${r.id === sel ? "on" : ""}" href=${href(app.ws, "students", r.id)}>
+        ${label(r)}${S.tracked && !searching && r.tracks?.length ? html`<span class="tags">${trackChips(r)}</span>` : nothing}${searching ? html`<span class="chip" title="그 학생의 가장 최근 연도">${lastYear(r) ? `${lastYear(r)}년` : "연도 없음"}</span>` : nothing}${r.status === "archived" ? html`<span class="chip">보관</span>` : nothing}<small>${r.school_name || cn(r.center_id)}</small></a>`)}
       ${list.length > 400 ? html`<div class="note" style="padding:8px">앞의 400명만 보입니다. 검색으로 좁혀 주세요.</div>` : nothing}
-      ${!searching && S.loaded && !list.length ? html`<div class="note" style="padding:8px">${S.tracked && pick === "naesin" ? "이 연도에 내신 성적이 있는 학생이 없습니다. 다른 연도를 고르거나 검색하세요." : "이 연도에는 학생이 없습니다. 다른 연도·'전체'를 고르거나 검색하세요."}</div>` : nothing}
+      ${!searching && S.loaded && !list.length ? html`<div class="note" style="padding:8px">${emptyMsg}</div>` : nothing}
     </div>
     <div class="s3">
       ${can(app, "students", "editor") ? html`<a class="btn pri wide" href=${href(app.ws, "students", "new")}>+ 학생 등록</a>` : nothing}
@@ -102,17 +108,19 @@ export function studentsView(app: App): View {
 
   let main: TemplateResult;
   if (S.err) main = html`${head({ title: "학생" })}<div class="content"><div class="empty">${S.err}</div></div>`;
-  else if (!sel) main = listMain(app, list, cn, searching ? "검색 결과" : S.tracked ? `${yearLabel(S.year)} · ${pickLabel(pick)}` : yearLabel(S.year));
-  else if (sel === "new") main = formMain(app, null);
+  else if (!sel) main = listMain(app, list, cn, searching ? "검색 결과" : S.tracked ? `${yearLabel(S.year)} · ${pickLabel(pick)}` : yearLabel(S.year), searching ? "학생이 없습니다." : emptyMsg);
+  // 주소(#/…/students/new)로 들어와도 입력 권한이 없으면 빈 등록 칸을 보이지 않는다(첫 점검 M13, 서버도 저장을 막음)
+  else if (sel === "new") main = can(app, "students", "editor") ? formMain(app, null)
+    : html`${head({ crumb: "학생", title: "학생 등록" })}<div class="content"><div class="empty">학생 등록 권한이 없습니다. 원장님께 요청하세요.</div></div>`;
   else if (!S.detail) main = html`<div class="loading">불러오는 중…</div>`;
   else main = detailMain(app, cn);
   return { side, main };
 }
 
-function listMain(app: App, list: Row[], cn: (id: number | null) => string, what: string): TemplateResult {
+function listMain(app: App, list: Row[], cn: (id: number | null) => string, what: string, empty: string): TemplateResult {
   const cols: Col<Row>[] = [
     { key: "name", label: "이름", value: label, cell: (r) => html`<b>${label(r)}</b>` },
-    ...(S.tracked ? [{ key: "tracks", label: "구분", value: (r: Row) => (r.tracks ?? []).join(","), cell: (r: Row) => html`${trackChips(r, false, true)}` } as Col<Row>] : []),
+    ...(S.tracked ? [{ key: "tracks", label: "구분", value: (r: Row) => (r.tracks ?? []).join(","), cell: (r: Row) => html`${trackChips(r, true)}` } as Col<Row>] : []),
     { key: "center", label: "센터", value: (r) => cn(r.center_id) },
     { key: "school", label: "학교", value: (r) => r.school_name },
     { key: "entry", label: "중1 입학", value: (r) => r.entry_year, num: true },
@@ -120,7 +128,7 @@ function listMain(app: App, list: Row[], cn: (id: number | null) => string, what
   ];
   return html`${head({ title: "학생", chips: html`${what ? html`<span class="chip info">${what}</span>` : nothing}<span class="chip">${list.length}명</span>` })}
     <div class="content"><div class="card" style="overflow:auto">
-      ${S.loading && !S.loaded ? html`<div class="loading">불러오는 중…</div>` : table(list, cols, S.tbl, { redraw: app.redraw, onRow: (r) => go(app.ws, "students", r.id), empty: "학생이 없습니다." })}
+      ${S.loading && !S.loaded ? html`<div class="loading">불러오는 중…</div>` : table(list, cols, S.tbl, { redraw: app.redraw, onRow: (r) => go(app.ws, "students", r.id), empty })}
     </div></div>`;
 }
 
@@ -147,7 +155,7 @@ function detailMain(app: App, cn: (id: number | null) => string): TemplateResult
     : yearsCard(years);
   const body = tab === "history"
     ? html`<div class="card"><div class="cb">${d.history.length ? html`<ul class="tl">${d.history.map((h) => html`<li><div class="d">${ymdhm(h.at)}</div>
-        <div class="t"><b>${h.action}</b> · ${h.email}${h.detail.changes ? html`<div class="note">${Object.entries(h.detail.changes as Record<string, [unknown, unknown]>).map(([k, [a, b]]) => html`${k}: ${String(a ?? "") || "(없음)"} → ${String(b ?? "") || "(없음)"}<br>`)}</div>` : nothing}</div></li>`)}</ul>` : html`<div class="empty">기록이 없습니다.</div>`}</div></div>`
+        <div class="t"><b>${h.action}</b> · ${personName(h.email, h.name, app.me.user)}${h.detail.changes ? html`<div class="note">${Object.entries(h.detail.changes as Record<string, [unknown, unknown]>).map(([k, [a, b]]) => html`${k}: ${String(a ?? "") || "(없음)"} → ${String(b ?? "") || "(없음)"}<br>`)}</div>` : nothing}</div></li>`)}</ul>` : html`<div class="empty">기록이 없습니다.</div>`}</div></div>`
     : html`${tracks}${formBody(app, s)}`;
   return html`${head({
     crumb: `학생 › ${cn(s.center_id)}`,
@@ -186,7 +194,7 @@ function formBody(app: App, s: Student | null): TemplateResult {
       <label class="fld full"><span>메모</span><textarea name="memo" maxlength="2000" .value=${live(f.memo ?? "")} ?disabled=${ro} @input=${set("memo")}></textarea></label>
       ${ro ? nothing : html`<div class="full" style="display:flex;gap:8px;align-items:center">
         <button class="btn pri" type="submit" ?disabled=${S.saving}>${S.saving ? "저장 중…" : "저장"}</button>
-        ${s ? html`<span class="note">마지막 수정 ${ymdhm(s.updated_at)} · ${s.updated_by}</span>` : html`<a class="btn" href=${href(app.ws, "students")}>취소</a>`}</div>`}
+        ${s ? html`<span class="note">마지막 수정 ${ymdhm(s.updated_at)} · ${personName(s.updated_by, s.updated_by_name, app.me.user)}</span>` : html`<a class="btn" href=${href(app.ws, "students")}>취소</a>`}</div>`}
     </form></div></div>`;
 }
 

@@ -5,7 +5,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { go, href } from "../../shared/core/route";
-import { errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { errMsg, openDialog, toast, ymd } from "../../shared/ui/ui";
 import { navItem } from "../../shared/ui/icons";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -87,7 +87,7 @@ function mockView(app: App): View {
     side: side(app, tab),
     main: html`${head({
       crumb: "성적 › 모의고사", title: html`${title} <span class="note" style="font-size:14px;font-weight:600">${ex.title}</span>`,
-      chips: html`${ex.date ? html`<span class="chip">시행 ${ex.date}</span>` : nothing}${!ex.in_mock_total ? html`<span class="chip warn">모의 종합 반영 안 함</span>` : nothing}
+      chips: html`${ex.date ? html`<span class="chip">시행 ${ymd(ex.date)}</span>` : nothing}${!ex.in_mock_total ? html`<span class="chip warn">모의 종합 반영 안 함</span>` : nothing}
         ${M.viewers.length ? html`<span class="chip info" title="같은 시험을 보고 있는 분">함께 보는 중: ${M.viewers.join(", ")}</span>` : nothing}`,
       tabs: tabs.map((t) => ({ key: t.key, label: t.label, href: href(app.ws, "scores", String(id), t.key) })), tab,
     })}${body}`,

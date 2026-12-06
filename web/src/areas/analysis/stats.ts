@@ -5,7 +5,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { LEVEL_NAME, type StatsArgs, statsCharts, statsFileBase, statsImageView, type StatsResult } from "../../shared/core/paper_calc";
 import { askTheme } from "../../shared/ui/image_save";
-import { errMsg, toast } from "../../shared/ui/ui";
+import { errMsg, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { A, centerName, codesOf, layoutOf, type PaperItem, schoolsOf, yearOptions } from "./state";
 import { statsChart, statsImage } from "./paper_view";
@@ -39,7 +39,7 @@ async function load(app: App): Promise<void> {
 async function saveImg(app: App): Promise<void> {
   const r = ST.r, f = ST.f!;
   if (!r || !r.total) { toast("이 조건에는 저장할 기록이 없습니다.", "bad"); return; }
-  const t = await askTheme("출제 통계 이미지 저장");
+  const t = await askTheme("출제 통계 이미지로 저장");
   if (!t) return;
   ST.busy = true; app.redraw();
   const school = f.school_id ? schoolsOf().find((s) => s.id === f.school_id)?.name ?? "" : "";
@@ -86,6 +86,6 @@ export function listMain(app: App, open: (p: PaperItem) => void): TemplateResult
       <thead><tr><th>학교</th><th>학년</th><th>시험</th><th>문항</th><th>총평</th><th>작성자</th><th>마지막 저장</th></tr></thead>
       <tbody>${rows.length ? rows.map((p) => html`<tr style="cursor:pointer" tabindex="0" @click=${() => open(p)} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") open(p); }}>
           <td>${p.school}</td><td>${p.grade}</td><td>${p.semester}학기 ${p.period}</td><td>${p.n}</td><td>${p.has_comment ? "있음" : "-"}</td><td>${p.author}</td>
-          <td>${new Date(p.updated_at).toLocaleDateString("ko-KR")}${p.by_name ? ` (${p.by_name})` : nothing}</td></tr>`)
+          <td>${ymd(p.updated_at)}${p.by_name ? ` (${p.by_name})` : nothing}</td></tr>`)
         : html`<tr><td colspan="7" class="note">${A.year}학년도 ${centerName()} ${A.subject} 기록이 없습니다.</td></tr>`}</tbody></table></div>`;
 }

@@ -73,18 +73,34 @@ export function openDialog(title: string, body: (close: () => void, redraw: () =
   return { close, redraw };
 }
 
+// 날짜 모양은 하나: '2026-12-05 (토)'. 좁은 칸(표 머리 등)만 '12-05 (토)'. 시각이 붙으면 '2026-12-05 (토) 14:30'.
+const WDAY = ["일", "월", "화", "수", "목", "금", "토"];
+const pad2 = (n: number) => String(n).padStart(2, "0");
+/** 날짜만 있는 글('2026-12-05')은 그 날 그대로(시간대 때문에 하루 밀리지 않게) */
+function toDate(v: unknown): Date | null {
+  if (!v) return null;
+  const s = String(v);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  const d = m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(s);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
 export function ymd(v: unknown): string {
-  if (!v) return "";
-  const d = new Date(String(v));
-  if (Number.isNaN(d.getTime())) return "";
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  const d = toDate(v);
+  return d ? `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} (${WDAY[d.getDay()]})` : "";
+}
+/** 좁은 칸용: '12-05 (토)' */
+export function mdw(v: unknown): string {
+  const d = toDate(v);
+  return d ? `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} (${WDAY[d.getDay()]})` : "";
 }
 export function ymdhm(v: unknown): string {
-  if (!v) return "";
-  const d = new Date(String(v));
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${ymd(v)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  const d = toDate(v);
+  return d ? `${ymd(v)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}` : "";
+}
+/** 시각만: '14:30' */
+export function hm(v: unknown): string {
+  const d = toDate(v);
+  return d ? `${pad2(d.getHours())}:${pad2(d.getMinutes())}` : "";
 }
 
 /** 누가 고쳤는지 보이기: 이름이 있으면 이름, 없으면 이메일 전체(앞부분만 잘라 'owner' 처럼 보이지 않게). 서버가 이름을 주지 않아도 내 이메일이면 내 이름. */

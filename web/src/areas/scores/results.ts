@@ -23,8 +23,8 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
   const k = calcOf(s);
   const shownIdx = s.takers.map((_, i) => i).filter((i) => visible(s.takers[i]) && (!M.center || s.takers[i].center === M.center));
   if (!k.N) return html`<div class="content"><div class="card"><div class="empty">입력된 학생이 없습니다.</div></div></div>`;
-  const keys: [string, string, number][] = [...k.mA.map((a, i) => ["m" + i, a, k.max.m[i]] as [string, string, number]), ["mt", "수학 계", k.max.mt],
-    ...k.sA.map((a, i) => ["s" + i, a, k.max.s[i]] as [string, string, number]), ["st", "과학 계", k.max.st], ["tot", "총점", k.max.tot], ["conv", "환산 점수", k.max.ct]];
+  const keys: [string, string, number][] = [...k.mA.map((a, i) => ["m" + i, a, k.max.m[i]] as [string, string, number]), ["mt", "수학 합계", k.max.mt],
+    ...k.sA.map((a, i) => ["s" + i, a, k.max.s[i]] as [string, string, number]), ["st", "과학 합계", k.max.st], ["tot", "총점", k.max.tot], ["conv", "환산 점수", k.max.ct]];
   const avgOf = (key: string) => (key === "mt" ? k.A.mt : key === "st" ? k.A.st : key === "tot" ? k.A.tot : key === "conv" ? k.A.ct : k.cols[key].avg);
   const shown = keys.filter(([key]) => (key[0] === "m" && key !== "mt" ? !R.foldM : key[0] === "s" && key !== "st" ? !R.foldS : true));
   const sumCls = (key: string) => (["mt", "st", "tot", "conv"].includes(key) ? "sum" : "");
@@ -34,7 +34,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
     downloadXlsx(`${s.exam.school_year}학년도 ${s.exam.round}차 종합성적${M.center ? "_" + M.center : ""}.xlsx`, [{ name: "종합성적", rows }]);
   };
   return html`<div class="content">
-    <div class="pickbar">${centerPick(app, s)}${pastToggle(app, s)}<span class="note">석차·백분위는 전체(전 센터) 기준입니다. ${PCT_NOTE}</span><div class="sp"></div><button class="btn sm" @click=${xls}>엑셀로 저장</button></div>
+    <div class="pickbar">${centerPick(app, s)}${pastToggle(app, s)}<span class="note">석차·백분위는 전체(전 센터) 기준입니다. ${PCT_NOTE}</span><div class="sp"></div><button class="btn sm" @click=${xls}>엑셀로 내보내기</button></div>
     <div class="card" style="margin-bottom:14px"><div class="ch"><h3>백분위 구간별 환산 점수 평균</h3></div><div class="cb">
       <table class="t mk-band"><thead><tr><th>구분</th>${k.bands.map((b) => html`<th>${Math.round(b.lo * 100)}~${Math.round(b.hi * 100)}%</th>`)}</tr></thead>
       <tbody><tr><td>수학 환산</td>${k.bands.map((b) => html`<td class="num">${f1(b.m)}</td>`)}</tr><tr><td>과학 환산</td>${k.bands.map((b) => html`<td class="num">${f1(b.s)}</td>`)}</tr></tbody></table></div></div>
@@ -42,7 +42,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
       <button class="btn sm" @click=${() => { const f = !(R.foldM || R.foldS); R.foldM = R.foldS = f; app.redraw(); }}>${R.foldM || R.foldS ? "전체 펼치기" : "전체 접기"}</button></div>
     <div class="gridwrap"><table class="g mk res">
       <thead>
-        <tr><th class="fx" rowspan="3" style="left:0">No</th><th class="fx" rowspan="3" style="left:36px">이름</th><th rowspan="3">센터</th><th rowspan="3">학년</th>
+        <tr><th class="fx" rowspan="3" style="left:0;width:40px;min-width:40px;box-sizing:border-box">번호</th><th class="fx" rowspan="3" style="left:40px">이름</th><th rowspan="3">센터</th><th rowspan="3">학년</th>
           <th class="click" colspan=${(R.foldM ? 1 : k.mA.length + 1) * 3} @click=${() => { R.foldM = !R.foldM; app.redraw(); }}>수학 ${R.foldM ? "▸" : "▾"}</th>
           <th class="click" colspan=${(R.foldS ? 1 : k.sA.length + 1) * 3} @click=${() => { R.foldS = !R.foldS; app.redraw(); }}>과학 ${R.foldS ? "▸" : "▾"}</th>
           <th colspan="6">합계</th></tr>
@@ -50,7 +50,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
         <tr>${shown.map(() => html`<th>점수</th><th>석차</th><th>백분위</th>`)}</tr>
       </thead>
       <tbody>${shownIdx.map((i, n) => { const t = s.takers[i]; return html`<tr class=${t.keep || t.center_kind === "past" ? "past" : ""}>
-        <td class="fx c" style="left:0">${n + 1}</td><td class="fx" style="left:36px">${labelOf(t)}</td><td>${t.center || "-"}</td><td class="c">${t.grade || "-"}</td>
+        <td class="fx c" style="left:0">${n + 1}</td><td class="fx" style="left:40px">${labelOf(t)}</td><td>${t.center || "-"}</td><td class="c">${t.grade || "-"}</td>
         ${shown.map(([key]) => { const c = k.cols[key]; return html`<td class="num ${sumCls(key)}">${f1(c.v[i])}</td><td class="num note">${c.rk[i] ?? "미응시"}</td><td class="num note">${fp(c.pct[i], "미응시")}</td>`; })}</tr>`; })}
       </tbody></table></div></div>`;
 }
@@ -87,7 +87,7 @@ export function rankMain(app: App, s: Sheet): TemplateResult {
         <option value="">전체 학년</option>${grs.map((g) => html`<option ?selected=${g === R.grade}>${g}</option>`)}<option value="none" ?selected=${R.grade === "none"}>학년 미입력</option></select>
       ${pastToggle(app, s)}
       ${sr ? html`<button class="btn sm" @click=${() => { R.sort = null; app.redraw(); }}>기준 순위로</button>` : nothing}
-      <div class="sp"></div><button class="btn sm" @click=${xls}>엑셀로 저장</button></div>
+      <div class="sp"></div><button class="btn sm" @click=${xls}>엑셀로 내보내기</button></div>
     <p class="note" style="margin:0 0 8px">미응시 학생은 빠집니다. 순위는 전체 기준, 학년 석차는 같은 학년(전 센터) 안에서 기준 항목으로 매긴 순위입니다. ${PCT_NOTE}</p>
     <div class="gridwrap"><table class="g mk res">
       <thead><tr><th rowspan="2">기준 순위</th><th rowspan="2">학년 석차</th><th rowspan="2">이름</th><th rowspan="2">센터</th><th rowspan="2">학년</th>
