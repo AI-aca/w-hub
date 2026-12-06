@@ -244,6 +244,10 @@ Deno.test({ name: "명부 찾기·새 학생: 범위·같은 센터 먼저, 새 
   eq([s.name, s.name_no], ["마", 0]);
   const [st] = await sql`select center_id::int as c, school_name, entry_year from people.students where id = ${s.id}`;
   eq([st.c, st.school_name, st.entry_year], [C["weiz:송도"], "송도중", year - 1], "중2 → 중1 입학 학년도");
+  // 감사 기록 '학생 등록'에는 학생 번호만 — 이름은 남기지 않음(품질 고치기 2차, 5-B C3)
+  const [lg] = await sql`select detail from core.audit_log where action = '학생 등록' and detail->>'id' = ${s.id}`;
+  eq(lg.detail, { id: s.id, from: "내신 성적 입력" }, "감사 기록에 이름 없음");
+  ok(!JSON.stringify(lg.detail).includes("마"), "감사 기록 글자에 학생 이름이 없음");
   const d = await W(T.edst, "naesinStudentAdd", nb);
   eq([d.status, d.json.code], [409, "same_name"]);
   ok(String(d.json.error).includes("번호 2"), "빈 번호 2 를 권함");

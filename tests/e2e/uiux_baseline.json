@@ -1,10 +1,4 @@
 {
- "11_수업_tasks": [
-  "글자_대비부족|본문:button.star #f59e0b/#ffffff 2.1"
- ],
- "14_수업_math": [
-  "글자_대비부족|본문:button.star #d1d5db/#ffffff 1.5"
- ],
  "17_수업_status": [
   "누르는곳_24px미만|본문:button.ok.stc",
   "누르는곳_24px미만|본문:button.stc"
@@ -17,21 +11,6 @@
   "글자_11px미만|본문:span 10.5px",
   "글자_11px미만|본문:span 10px",
   "글자_11px미만|본문:td.ar 10px",
-  "글자_11px미만|본문:th.rh 10.5px",
-  "글자_대비부족|본문:span #94a3b8/#ffffff 2.6"
- ],
- "50_분석_input": [
-  "누르는곳_24px미만|본문:button"
- ],
- "51_분석_report": [
-  "글자_대비부족|본문:div.by #8a90a6/#ffffff 3.2",
-  "글자_대비부족|본문:dt #8a90a6/#eff3f8 2.8",
-  "글자_대비부족|본문:small #8a90a6/#eff3f8 2.8",
-  "글자_대비부족|본문:small #8a90a6/#f4f5f7 2.9",
-  "글자_대비부족|본문:small #8a90a6/#ffffff 3.2",
-  "글자_대비부족|본문:span.d4.pill #8a90a6/#f5f6f9 2.9",
-  "글자_대비부족|본문:span.muted #8a90a6/#f4f5f7 2.9",
-  "글자_대비부족|본문:th #8a90a6/#f8f9fb 3.0",
-  "글자_대비부족|본문:th.no #8a90a6/#f8f9fb 3.0"
+  "글자_11px미만|본문:th.rh 10.5px"
  ]
 }

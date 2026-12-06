@@ -73,7 +73,7 @@ export async function handle(req: Request): Promise<Response> {
     return out(200, await runAction(a, body, ctx));
   } catch (e) {
     if (e instanceof Fail) return out(e.status, { ok: false, error: e.message, code: e.code });
-    console.error(body.action, e);
+    console.error(body.action, e instanceof Error ? e.name : typeof e, (e as { code?: unknown })?.code ?? ""); // 오류 종류·번호만(DB 오류 글에 든 칸 값이 로그에 남지 않게)
     return out(500, { ok: false, error: "서버 오류가 발생했습니다. 잠시 뒤 다시 시도해 주세요.", code: "server" });
   }
 }

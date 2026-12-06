@@ -117,6 +117,11 @@ Deno.test({ name: "1·2지망: 입력 권한, 목록 학교만, 평가 결과에
   eq([by("가학생").rec.gname, by("가학생").rec.pv], ["서울·경기·한과영", "안전"]);
   eq([by("나학생").rec.gname, by("나학생").rec.pv], ["서울·경기·한과영", "근접"]);
   eq((await W(onlyClass, "evalClass", { term_id: I.term, class_id: I.A })).status, 403);
+  // 반 번호 없이(또는 글자로) 부르면 서버 오류(500)가 아니라 쉬운 말 400(품질 고치기 2차)
+  for (const class_id of [undefined, "", "가"]) {
+    const r = await W(viewer, "evalClass", { term_id: I.term, class_id });
+    eq([r.status, r.json.error], [400, "반을 골라 주세요."], `class_id=${String(class_id)}`);
+  }
   // 집중관리 반별 표에 1지망 판단
   const f = (await W(viewer, "focusData", { term_id: I.term, k: 1 })).json;
   const A = f.classes.find((c: J) => c.id === I.A);

@@ -3,6 +3,7 @@
       바꾼 것: mm·em → px(1mm = 3.78px, em 은 글자 크기를 곱함 — W-HUB 규칙 px 만), 글꼴 = 저장소 안 Noto Sans KR(WhubNotoKR, Q-17), 화면 확대(zoom) 없음.
       .ana-paper 는 검은 배경(원본 .paper 기본), .ana-paper.light 는 흰 배경(원본 .paper.light).
    2) .rs = 화면용 리포트 카드 — 원본 L361~L425 의 배치·크기 그대로, 색은 W-HUB 밝은 화면(원본 .paper.light 값)으로.
+      단, 연한 글자(--muted·--p4f)만 글자 대비 4.5:1 을 맞추려고 W-HUB 공통 --mute 로 진하게 했다(품질 고치기 2차). 저장 그림(.ana-paper)은 원본 색 그대로.
    3) an-* = 문항 입력·출제 통계·시험 목록 화면(W-HUB 공통 모양).
    원형 그래프 범례(.dn .lg) 글자는 기본 글자색(--ink) — 원본은 상자 이름 'dn' 이 ↓ 색 규칙과 겹쳐 연분홍으로 물들었다(문서 59 2-8).
    그래서 .dn 은 반드시 .ana-paper·.rs 안에서만 쓰고, ↑·↓ 같은 색 규칙을 짧은 공용 이름으로 만들지 않는다.
@@ -81,9 +82,9 @@
 .ana-paper .rp-empty{color:var(--mute);padding:40px 0;text-align:center}
 
 /* ---------- 2) 화면용 리포트 카드 ---------- */
-.rs{--ink:#141a33;--ink2:#4a5170;--mute:#8a90a6;--muted:#8a90a6;--hair:#e4e6ee;--chip:#eef0f6;--ring:#eef0f6;--sub:#4a5170;--text:#141a33;
+.rs{--ink:#141a33;--ink2:#4a5170;--muted:var(--mute);--hair:#e4e6ee;--chip:#eef0f6;--ring:#eef0f6;--sub:#4a5170;--text:#141a33;
   --s0:#d6336c;--s1:#5b4be0;--s2:#3b82f6;--s3:#14b8a6;--s4:#b4bac8;
-  --p0b:#1d1650;--p0f:#fff;--p1b:#4b3fd6;--p1f:#fff;--p2b:#dcd9fb;--p2f:#2c2380;--p3b:#eef0f6;--p3f:#4a5170;--p4b:#f5f6f9;--p4f:#8a90a6;color:var(--ink)}
+  --p0b:#1d1650;--p0f:#fff;--p1b:#4b3fd6;--p1f:#fff;--p2b:#dcd9fb;--p2f:#2c2380;--p3b:#eef0f6;--p3f:#4a5170;--p4b:#f5f6f9;--p4f:var(--mute);color:var(--ink)}
 .rs-head{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;margin:4px 0 20px}
 .rs-head h2{font-size:24px;font-weight:800;letter-spacing:-0.84px;margin:0}
 .rs-head h2 small{font-size:15px;color:var(--muted);font-weight:600;margin-left:6px}
@@ -155,7 +156,7 @@ table.an-q input,table.an-q select{width:100%;height:30px;border:1px solid trans
 table.an-q input:focus,table.an-q select:focus{border-color:var(--brand-line);background:#fffbea;outline:0}
 table.an-q th.w-no{width:64px}table.an-q th.w-sel{width:130px}table.an-q th.w-unit{width:220px}table.an-q th.w-wide{min-width:240px}table.an-q th.w-act{width:70px}
 table.an-q td.act{white-space:nowrap;text-align:center}
-table.an-q td.act button{border:0;background:transparent;color:var(--mute);padding:4px 7px;border-radius:6px}
+table.an-q td.act button{border:0;background:transparent;color:var(--mute);padding:4px 7px;border-radius:6px;min-width:24px;min-height:24px}
 table.an-q td.act button:hover{background:var(--neutral-soft);color:var(--ink)}
 .an-text{display:grid;grid-template-columns:200px minmax(0,1fr);gap:12px;margin-top:14px}
 .an-text label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--ink2);font-weight:600}
