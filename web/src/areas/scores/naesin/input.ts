@@ -38,7 +38,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
   const hi = N.level === "고" || rows.some((r) => r.level === "고") || news.some((n) => schools.find((s) => s.id === n.school_id)?.level === "고");
   const vcols: Field[] = ["score", ...(hi ? ["detail_subject", "achievement", "rank_grade"] as Field[] : []), "status", "teacher_name", "memo"];
   const st = stat(rows), grouped = !N.school;
-  const w = [34, 110, 60, 110, 56, 76, ...(hi ? [90, 52, 48] : []), 78, 78, hi ? 110 : 180, 96, 40]; // 1360px 화면에서 고등 열이 있어도 입력자·삭제까지 보이게
+  const w = [44, 110, 60, 110, 56, 76, ...(hi ? [90, 52, 48] : []), 78, 78, hi ? 110 : 180, 96, 40]; // 1360px 화면에서 고등 열이 있어도 입력자·삭제까지 보이게
   const lastOf = () => { const l = rows[rows.length - 1], n = news[news.length - 1]; return n ? { school_id: n.school_id, grade: n.grade, teacher: n.f.teacher_name } : { school_id: N.school || l?.school_id || 0, grade: N.grade || Number(l?.grade_at.slice(1) ?? 0), teacher: l?.teacher_name ?? "" }; };
   if (ed && !rows.length && !news.length && !rowsAll.length) addRows(5, lastOf());
   const sel = (o: { lab: string; val: string; opts: [string, string][]; dis: boolean; r: number; c: number; on: (v: string) => void; k?: string }) =>
@@ -103,7 +103,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
       ${sel({ lab: "새 줄 상태", val: n.f.status, opts: STATUSES.map((s) => [s, s]), dis: !!n.busy, r: i, c: hi ? 7 : 4, on: (v) => { n.f.status = v; } })}
       ${txt("teacher_name", hi ? 8 : 5, "담당자")}${txt("memo", hi ? 9 : 6, "비고")}
       <td class="note">${n.busy ? "저장 중…" : n.err ? html`<span style="color:var(--bad)" title=${n.err}>저장 못 함</span> <button class="btn sm" @click=${() => commitNew(app, n)}>다시</button>` : "새 줄"}</td>
-      <td class="c"><button class="btn sm" aria-label="새 줄 지우기" title="이 줄 지우기" @click=${() => { const l = newRows(); l.splice(l.indexOf(n), 1); app.redraw(); }}>✕</button></td>
+      <td class="c"><button class="btn sm" aria-label="새 줄 삭제" title="이 줄 삭제" @click=${() => { const l = newRows(); l.splice(l.indexOf(n), 1); app.redraw(); }}>✕</button></td>
     </tr>`;
   };
   const span = w.length;
@@ -134,10 +134,10 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     </div>
     <div class="gridwrap"><table class="g mk fixed" aria-label="내신 성적" style=${`width:${w.reduce((a, x) => a + x, 0)}px`}>
       <colgroup>${w.map((x) => html`<col style=${`width:${x}px`}>`)}</colgroup>
-      <thead><tr><th>#</th><th>학교</th><th>학년</th><th>이름</th><th>점수</th><th>점수 범위</th>${hi ? html`<th>상세 과목</th><th>성취도</th><th>등급</th>` : nothing}<th>상태</th><th>담당자</th><th>비고</th><th>입력자</th><th></th></tr></thead>
+      <thead><tr><th>번호</th><th>학교</th><th>학년</th><th>이름</th><th>점수</th><th>점수 범위</th>${hi ? html`<th>상세 과목</th><th>성취도</th><th>등급</th>` : nothing}<th>상태</th><th>담당자</th><th>비고</th><th>입력자</th><th></th></tr></thead>
       <tbody>${body}</tbody></table></div>
     ${ed ? html`<div class="pickbar" style="margin-top:10px">
-      ${[1, 5, 10].map((n) => html`<button class="btn sm" @click=${() => { addRows(n, lastOf()); app.redraw(); }}>+${n}줄</button>`)}
+      ${[1, 5, 10].map((n) => html`<button class="btn sm" @click=${() => { addRows(n, lastOf()); app.redraw(); }}>+ ${n}줄</button>`)}
       <span class="note">칸을 벗어나면 그 칸만 바로 저장됩니다. Enter·↓ 아래 칸. 엑셀에서 여러 칸을 복사해 점수~비고 칸에 붙여넣으면 오른쪽·아래로 채웁니다(틀린 칸이 하나라도 있으면 아무것도 넣지 않음, 새 줄 제외).
         이름은 학생 명부에서 고릅니다.</span></div>` : nothing}
   </div>`;

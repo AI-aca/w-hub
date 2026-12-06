@@ -86,7 +86,7 @@ export function rosterMain(app: App): TemplateResult {
     actions: ed ? html`<button class="btn pri" @click=${() => addDialog(app)}>+ 학생 추가</button>` : undefined })}
   <div class="content">
     <div class="bar sumbar"><select class="sel" style="width:auto" aria-label="요약 종류" @change=${(e: Event) => { V.summary = (e.target as HTMLSelectElement).value as typeof V.summary; app.redraw(); }}>
-      <option value="people" ?selected=${V.summary === "people"}>👥 인원 정보</option><option value="score" ?selected=${V.summary === "score"}>📊 점수 정보</option></select>
+      <option value="people" ?selected=${V.summary === "people"}>인원 정보</option><option value="score" ?selected=${V.summary === "score"}>점수 정보</option></select>
       ${summary(all)}<div class="sp"></div>
       <label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${V.showLeft} @change=${(e: Event) => { V.showLeft = (e.target as HTMLInputElement).checked; app.redraw(); }}>그만둔 학생도 보기</label></div>
     ${rows.length ? html`<div class="gridwrap"><table class="g roster"><thead><tr>

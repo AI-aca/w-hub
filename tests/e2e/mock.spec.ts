@@ -65,16 +65,16 @@ test("관리: 시험 만들기 → 시험 설정(문항·배점·커트라인·�
   await expect(page.locator(".main")).not.toContainText("주말반");
   // 수학 4문항(대수 10·10, 기하 5·5), 과학 2문항(물리 10, 화학 10)
   const card = (t: string) => page.locator(".card", { has: page.locator("h3", { hasText: t }) });
-  await card("수학 문항").getByRole("button", { name: "+1문항" }).click();
-  await card("수학 문항").getByRole("button", { name: "+1문항" }).click();
-  await card("수학 문항").getByRole("button", { name: "+1문항" }).click();
-  await card("수학 문항").getByRole("button", { name: "+1문항" }).click();
+  await card("수학 문항").getByRole("button", { name: "+ 1문항" }).click();
+  await card("수학 문항").getByRole("button", { name: "+ 1문항" }).click();
+  await card("수학 문항").getByRole("button", { name: "+ 1문항" }).click();
+  await card("수학 문항").getByRole("button", { name: "+ 1문항" }).click();
   for (const [no, area, max] of [["1", "대수", "10"], ["2", "대수", "10"], ["3", "기하", "5"], ["4", "기하", "5"]]) {
     await page.getByLabel(`수학 ${no} 영역`).selectOption(area);
     await page.getByLabel(`수학 ${no} 배점`).fill(max); await page.getByLabel(`수학 ${no} 배점`).blur();
   }
-  await card("과학 문항").getByRole("button", { name: "+1문항" }).click();
-  await card("과학 문항").getByRole("button", { name: "+1문항" }).click();
+  await card("과학 문항").getByRole("button", { name: "+ 1문항" }).click();
+  await card("과학 문항").getByRole("button", { name: "+ 1문항" }).click();
   for (const [no, area] of [["1", "물리"], ["2", "화학"]]) {
     await page.getByLabel(`과학 ${no} 영역`).selectOption(area);
     await page.getByLabel(`과학 ${no} 배점`).fill("10"); await page.getByLabel(`과학 ${no} 배점`).blur();

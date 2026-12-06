@@ -194,7 +194,7 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
     <div class="gridwrap"><table class="g mk fixed" style=${`width:${colW.reduce((a, b) => a + b, 0)}px`}>
       <colgroup>${colW.map((w) => html`<col style=${`width:${w}px`}>`)}</colgroup>
       <thead>
-        <tr><th class="fx" rowspan="4" style="left:0">No</th><th class="fx" rowspan="4" style="left:36px;min-width:96px">이름</th><th rowspan="4">센터</th><th rowspan="4">학년</th>
+        <tr><th class="fx" rowspan="4" style="left:0">번호</th><th class="fx" rowspan="4" style="left:36px;min-width:96px">이름</th><th rowspan="4">센터</th><th rowspan="4">학년</th>
           ${cols.map(([sb, i]) => html`<th class=${sb}>${s.items[sb][i].no}</th>`)}
           ${areaCols.map((a) => html`<th rowspan="2" class="sumh ${a.sb}">${a.label}</th>`)}${subs.length === 2 ? html`<th rowspan="2" class="sumh">총계</th>` : nothing}${ed ? html`<th rowspan="4"></th>` : nothing}</tr>
         <tr>${cols.map(([sb, i]) => html`<th class=${sb} title=${s.items[sb][i].area}>${s.items[sb][i].area.slice(0, 1) || "-"}</th>`)}</tr>

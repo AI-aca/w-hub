@@ -1,14 +1,14 @@
 // 수업 › 평가 › 평가 설정: 가중치·과제 환산·노트 감점·경보 기준·실전특강 평가 기본 만점(과정별), 평가 회차×과목 만점(학기별). 칸 이름 mock = 실전특강 평가(문서 61)
 import { html, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { errMsg, toast, ymdhm } from "../../shared/ui/ui";
+import { errMsg, personName, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { dlabel, S, subjects } from "./state";
 import { EV } from "../../shared/core/class_words";
 
-interface Rules { weights: Record<string, number>; hw_scale: Record<string, number>; note_penalty: number; alert: Record<string, number>; mock_default: Record<string, number | string>; cat_weights: Record<string, number>; updated_at: string | null; updated_by: string }
+interface Rules { weights: Record<string, number>; hw_scale: Record<string, number>; note_penalty: number; alert: Record<string, number>; mock_default: Record<string, number | string>; cat_weights: Record<string, number>; updated_at: string | null; updated_by: string; updated_by_name?: string }
 interface MaxRow { session_id: number; on_date: string; start_t: string; week_label: string; subject_id: number; subject: string; category: string; max_score: number | null; default_max: number | null }
 const R = { course: 0, term: 0, rules: null as Rules | null, form: null as Rules | null, maxes: null as MaxRow[] | null };
 const WL: [string, string][] = [["att", "출결"], ["book", "교재"], ["beh", "태도"], ["act", "발표"], ["hw", "과제"], ["test", "위클리테스트"], ["mock", EV]];
@@ -64,7 +64,7 @@ export function rulesMain(app: App): TemplateResult {
     최종 = 수학 평균 × 수학 비율 + 과학 평균 × 과학 비율 (기본 60 : 40). ${EV} 종합 = 같은 비율 × 2 (기본 수학×1.2 + 과학×0.8, 200점, 그 회차에 본 과목만).<br>
     출결 100 − 결석×5 − 지각×2 · 교재 100 − 미지참×5 · 태도 100 − 지적×3 · 발표 횟수×5(100까지) · 과제 등급 점수 평균 · 위클리 평균 · ${EV} (원점수÷만점×100) 평균.<br>
     경보: ${EV} 위치 하락·반 평균보다 낮음(100점 환산) · 테스트 연속 하락 · 과제 C·D 연속 · 노트 미흡 연속 · 최근 3회 중 결석·지각이 ‘연속 횟수’ 이상.<br>
-    이 설정은 다음 단계의 평가 대시보드·집중관리·경보 화면이 씁니다.${R.rules?.updated_at ? ` 마지막 저장 ${ymdhm(R.rules.updated_at)} · ${R.rules.updated_by}` : " 아직 저장한 적 없음(기본값)."}
+    이 설정은 다음 단계의 평가 대시보드·집중관리·경보 화면이 씁니다.${R.rules?.updated_at ? ` 마지막 저장 ${ymdhm(R.rules.updated_at)} · ${personName(R.rules.updated_by, R.rules.updated_by_name, app.me.user)}` : " 아직 저장한 적 없음(기본값)."}
     ${ad ? "" : " (보기 전용 — 평가 관리 권한이 없습니다.)"}</div></div>`;
 }
 

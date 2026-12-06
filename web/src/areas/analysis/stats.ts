@@ -39,7 +39,7 @@ async function load(app: App): Promise<void> {
 async function saveImg(app: App): Promise<void> {
   const r = ST.r, f = ST.f!;
   if (!r || !r.total) { toast("이 조건에는 저장할 기록이 없습니다.", "bad"); return; }
-  const t = await askTheme("출제 통계 이미지 저장");
+  const t = await askTheme("출제 통계 이미지로 저장");
   if (!t) return;
   ST.busy = true; app.redraw();
   const school = f.school_id ? schoolsOf().find((s) => s.id === f.school_id)?.name ?? "" : "";

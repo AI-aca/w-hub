@@ -126,7 +126,7 @@ export function alertsMain(app: App): TemplateResult {
   const s = stats(L);
   const filt = A.f === "open" ? L.filter(isOpen) : A.f === "done" ? L.filter((a) => !isOpen(a)) : L;
   return html`${hd}<div class="content"><div class="pickbar">${bar}<span style="flex:1"></span>
-      <button class="btn" ?disabled=${!L.some(isOpen)} @click=${() => copy(summary(L, title, d.today))}>📋 경보 요약 복사</button></div>
+      <button class="btn" ?disabled=${!L.some(isOpen)} @click=${() => copy(summary(L, title, d.today))}>경보 요약 복사</button></div>
     ${rule}${tiles(s, c)}
     <div class="pickbar"><div class="seg" role="tablist" aria-label="상태">${([["open", `처리할 경보 ${s.open}`], ["done", `조치 완료 ${s.done}`], ["all", `전체 ${s.n}`]] as [typeof A.f, string][])
       .map(([v, l]) => html`<button role="tab" class=${A.f === v ? "on" : ""} @click=${() => { A.f = v; app.redraw(); }}>${l}</button>`)}</div></div>
@@ -138,7 +138,7 @@ function overall(app: App, d: Resp, rule: TemplateResult): TemplateResult {
   const staffIds = [...new Set(d.assign.map((x) => x.staff_id))].sort((a, b) => staffName(a).localeCompare(staffName(b), "ko"));
   const subs = subjects().filter((x) => all.some((a) => a.subject_id === x.id) || d.assign.some((y) => y.subject_id === x.id));
   const open = all.filter(isOpen).sort((a, b) => (a.st === "over" ? 0 : 1) - (b.st === "over" ? 0 : 1) || a.due.localeCompare(b.due));
-  return html`<div class="pickbar"><span style="flex:1"></span><button class="btn" ?disabled=${!open.length} @click=${() => copy(summary(all, "전체", d.today))}>📋 전체 요약 복사</button></div>
+  return html`<div class="pickbar"><span style="flex:1"></span><button class="btn" ?disabled=${!open.length} @click=${() => copy(summary(all, "전체", d.today))}>전체 요약 복사</button></div>
   ${rule}${tiles(s, d.cfg)}
   <div class="card" style="margin-bottom:12px;overflow:auto"><div class="ch"><b>교사별 대응 현황</b><span class="note">줄을 누르면 그 교사의 경보 목록</span></div>
     <table class="t"><thead><tr><th>교사</th><th>담당</th><th class="num">경보</th><th class="num">대응 대기</th><th class="num">기한 경과</th><th class="num">조치 완료</th><th class="num">기한 내 대응률</th><th class="num">평균 대응</th></tr></thead>

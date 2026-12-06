@@ -42,7 +42,7 @@ async function offerDraft(app: App): Promise<void> {
   const n = (d.rows || []).filter((r) => Object.values(r).some((v) => String(v ?? "").trim())).length;
   const newer = E.paper && new Date(E.paper.updated_at).getTime() > d.at;
   const ok = await confirmP("임시 입력 내용", `이 시험에 저장하지 않은 임시 입력 내용이 있습니다.\n(${ymdhm(new Date(d.at).toISOString())} · ${n}문항 · 이 브라우저에만 보관됨)` +
-    `${newer ? "\n\n※ 그 뒤에 서버에 저장된 내용이 더 최근입니다." : ""}\n\n[불러오기] 임시 내용 불러오기 (불러온 뒤 저장을 눌러야 서버에 남습니다)\n[취소] 임시 내용 지우기`, "불러오기");
+    `${newer ? "\n\n※ 그 뒤에 서버에 저장된 내용이 더 최근입니다." : ""}\n\n[불러오기] 임시 내용 불러오기 (불러온 뒤 저장을 눌러야 서버에 남습니다)\n[취소] 임시 내용 삭제`, "불러오기");
   if (!ok) { dropDraft(); return; }
   Object.assign(E, { rows: d.rows || [], author: d.author || "", comment: d.comment || "", memo: d.memo || "", dirty: true });
   toast("임시 입력 내용을 불러왔습니다. 확인 후 저장하세요.");

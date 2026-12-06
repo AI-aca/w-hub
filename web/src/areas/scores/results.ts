@@ -34,7 +34,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
     downloadXlsx(`${s.exam.school_year}학년도 ${s.exam.round}차 종합성적${M.center ? "_" + M.center : ""}.xlsx`, [{ name: "종합성적", rows }]);
   };
   return html`<div class="content">
-    <div class="pickbar">${centerPick(app, s)}${pastToggle(app, s)}<span class="note">석차·백분위는 전체(전 센터) 기준입니다. ${PCT_NOTE}</span><div class="sp"></div><button class="btn sm" @click=${xls}>엑셀로 저장</button></div>
+    <div class="pickbar">${centerPick(app, s)}${pastToggle(app, s)}<span class="note">석차·백분위는 전체(전 센터) 기준입니다. ${PCT_NOTE}</span><div class="sp"></div><button class="btn sm" @click=${xls}>엑셀로 내보내기</button></div>
     <div class="card" style="margin-bottom:14px"><div class="ch"><h3>백분위 구간별 환산 점수 평균</h3></div><div class="cb">
       <table class="t mk-band"><thead><tr><th>구분</th>${k.bands.map((b) => html`<th>${Math.round(b.lo * 100)}~${Math.round(b.hi * 100)}%</th>`)}</tr></thead>
       <tbody><tr><td>수학 환산</td>${k.bands.map((b) => html`<td class="num">${f1(b.m)}</td>`)}</tr><tr><td>과학 환산</td>${k.bands.map((b) => html`<td class="num">${f1(b.s)}</td>`)}</tr></tbody></table></div></div>
@@ -42,7 +42,7 @@ export function totalMain(app: App, s: Sheet): TemplateResult {
       <button class="btn sm" @click=${() => { const f = !(R.foldM || R.foldS); R.foldM = R.foldS = f; app.redraw(); }}>${R.foldM || R.foldS ? "전체 펼치기" : "전체 접기"}</button></div>
     <div class="gridwrap"><table class="g mk res">
       <thead>
-        <tr><th class="fx" rowspan="3" style="left:0">No</th><th class="fx" rowspan="3" style="left:36px">이름</th><th rowspan="3">센터</th><th rowspan="3">학년</th>
+        <tr><th class="fx" rowspan="3" style="left:0">번호</th><th class="fx" rowspan="3" style="left:36px">이름</th><th rowspan="3">센터</th><th rowspan="3">학년</th>
           <th class="click" colspan=${(R.foldM ? 1 : k.mA.length + 1) * 3} @click=${() => { R.foldM = !R.foldM; app.redraw(); }}>수학 ${R.foldM ? "▸" : "▾"}</th>
           <th class="click" colspan=${(R.foldS ? 1 : k.sA.length + 1) * 3} @click=${() => { R.foldS = !R.foldS; app.redraw(); }}>과학 ${R.foldS ? "▸" : "▾"}</th>
           <th colspan="6">합계</th></tr>
@@ -87,7 +87,7 @@ export function rankMain(app: App, s: Sheet): TemplateResult {
         <option value="">전체 학년</option>${grs.map((g) => html`<option ?selected=${g === R.grade}>${g}</option>`)}<option value="none" ?selected=${R.grade === "none"}>학년 미입력</option></select>
       ${pastToggle(app, s)}
       ${sr ? html`<button class="btn sm" @click=${() => { R.sort = null; app.redraw(); }}>기준 순위로</button>` : nothing}
-      <div class="sp"></div><button class="btn sm" @click=${xls}>엑셀로 저장</button></div>
+      <div class="sp"></div><button class="btn sm" @click=${xls}>엑셀로 내보내기</button></div>
     <p class="note" style="margin:0 0 8px">미응시 학생은 빠집니다. 순위는 전체 기준, 학년 석차는 같은 학년(전 센터) 안에서 기준 항목으로 매긴 순위입니다. ${PCT_NOTE}</p>
     <div class="gridwrap"><table class="g mk res">
       <thead><tr><th rowspan="2">기준 순위</th><th rowspan="2">학년 석차</th><th rowspan="2">이름</th><th rowspan="2">센터</th><th rowspan="2">학년</th>

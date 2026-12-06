@@ -56,7 +56,7 @@ function editWeek(app: App, cat: Cat, w: Week | null): void {
   openDialog(w ? "주차 이름 바꾸기" : "주차 추가", (close) => html`<div class="db"><div class="form">
     <label class="fld full"><span>주차 이름</span><input placeholder="비우면 ‘N주차’" .value=${f.label} @input=${(e: Event) => { f.label = (e.target as HTMLInputElement).value; }}></label>
   </div></div><div class="df">
-    ${w ? html`<button class="btn bad" @click=${async () => { if (await ask("주차 삭제", `${w.label} 줄과 그 주 진도를 모두 지울까요?`, "삭제") && await termCall(app, "weekSave", { category: cat, id: w.id, remove: true }, "지웠습니다.")) close(); }}>삭제</button>` : nothing}
+    ${w ? html`<button class="btn bad" @click=${async () => { if (await ask("주차 삭제", `${w.label} 줄과 그 주 진도를 모두 삭제할까요?`, "삭제") && await termCall(app, "weekSave", { category: cat, id: w.id, remove: true }, "삭제했습니다.")) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" @click=${async () => { if (await termCall(app, "weekSave", { category: cat, id: w?.id, label: f.label }, "저장했습니다.")) close(); }}>저장</button></div>`);
 }
@@ -72,7 +72,7 @@ export function planMain(app: App, cat: Cat): TemplateResult {
   const weeks = S.term!.weeks.filter((w) => w.category === cat);
   const sc = (colId: number) => (v.mode === "subject" ? [v.pick, colId] : [colId, v.pick]) as [number, number];
   const controls = html`<div class="bar">
-    <div class="seg" style="width:220px">${(["subject", "class"] as const).map((m) => html`<button class=${v.mode === m ? "on" : ""} @click=${() => { v.mode = m; v.pick = 0; app.redraw(); }}>${m === "subject" ? "📊 과목별 보기" : "🏫 학급별 보기"}</button>`)}</div>
+    <div class="seg" style="width:220px">${(["subject", "class"] as const).map((m) => html`<button class=${v.mode === m ? "on" : ""} @click=${() => { v.mode = m; v.pick = 0; app.redraw(); }}>${m === "subject" ? "과목별 보기" : "학급별 보기"}</button>`)}</div>
     <select class="sel" style="width:auto" aria-label="보기 대상" @change=${(e: Event) => { v.pick = Number((e.target as HTMLSelectElement).value); app.redraw(); }}>
       ${opts.length ? opts.map((o) => html`<option value=${String(o.id)} ?selected=${o.id === v.pick}>${o.name}</option>`) : html`<option>데이터 없음</option>`}</select>
     <div class="sp"></div>${saving.size ? html`<span class="chip warn">저장 중…</span>` : html`<span class="chip ok">✓ 저장됨</span>`}</div>`;

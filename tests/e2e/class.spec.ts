@@ -139,13 +139,13 @@ test("진도 수학: 주차 추가·칸 자동 저장 / 업무 일정 상태", a
   await expect(page.locator(".toast.bad")).toHaveCount(0);
   await shot(page, "14_진도_수학");
   await planAligned(page, "진도 수학 과목별 보기");
-  await page.getByRole("button", { name: "🏫 학급별 보기" }).click();
+  await page.getByRole("button", { name: "학급별 보기" }).click();
   await planAligned(page, "진도 수학 학급별 보기");
   await side(page).getByRole("link", { name: "진도 과학" }).click();
   await page.getByRole("button", { name: "+ 주차 추가" }).click();
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await planAligned(page, "진도 과학 과목별 보기");
-  await page.getByRole("button", { name: "🏫 학급별 보기" }).click();
+  await page.getByRole("button", { name: "학급별 보기" }).click();
   await planAligned(page, "진도 과학 학급별 보기");
   await side(page).getByRole("link", { name: "업무 일정" }).click();
   await page.getByRole("button", { name: "+ 내용 추가" }).click();
@@ -154,7 +154,7 @@ test("진도 수학: 주차 추가·칸 자동 저장 / 업무 일정 상태", a
   await page.locator("textarea.cellta").fill("수학팀 대면회의");
   await page.locator("textarea.cellta").blur();
   await page.getByRole("button", { name: "상태 바꾸기" }).click();
-  await expect(page.getByRole("button", { name: "상태 바꾸기" })).toHaveText("🟢 완료");
+  await expect(page.getByRole("button", { name: "상태 바꾸기" })).toHaveText("완료");
   await shot(page, "15_업무_일정");
 });
 
@@ -213,7 +213,7 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   await row.getByLabel("교재 미지참").check();
   await saving;
   // 엑셀에서 붙여넣기: 이름 점수
-  await page.getByRole("button", { name: "📋 엑셀에서 붙여넣기" }).click();
+  await page.getByRole("button", { name: "엑셀에서 붙여넣기" }).click();
   await page.getByLabel("붙여넣을 항목").selectOption("test");
   await page.getByLabel("붙여넣을 내용").fill("김하나\t88\n이두리\t92");
   await page.getByRole("button", { name: "넣기", exact: true }).click();
@@ -386,7 +386,7 @@ test("집중관리·과목 경보: 담임 지정, 사후관리 기록, 경보 �
   const row = page.locator("table.fu tbody tr", { hasText: "김하나" });
   await expect(row).toContainText("과제 C·D 2회 연속");
   await expect(row).toContainText("기한 경과");
-  await expect(page.getByRole("button", { name: "📋 경보 요약 복사" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "경보 요약 복사" })).toBeEnabled();
   await shot(page, "24_과목_경보");
   await row.getByRole("button", { name: "+ 조치" }).click();
   await page.getByLabel("내용").fill("과제 재제출 받음");

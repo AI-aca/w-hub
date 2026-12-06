@@ -79,7 +79,7 @@ function side(app: App, lvls: string[]): TemplateResult {
       <div class="lab">학교</div>
       ${!A.subject || !A.level ? html`<select class="sel" disabled aria-label="학교"><option>${A.subject ? "학교급을 먼저 고르세요" : "과목을 먼저 고르세요"}</option></select>`
         : sch.length ? html`<select class="sel" aria-label="학교" @change=${(e: Event) => { const v = Number((e.target as HTMLSelectElement).value); void pick(app, () => { A.school = v; }); }}>
-            <option value="0" ?selected=${!A.school}>학교를 선택하세요</option>
+            <option value="0" ?selected=${!A.school}>학교를 고르세요</option>
             ${sch.map((s) => html`<option value=${String(s.id)} ?selected=${s.id === A.school}>${s.name}${cnt(s.id) ? ` · ${cnt(s.id)}건` : ""}</option>`)}</select>`
         : html`<div class="note">등록된 학교가 없습니다</div>`}
       <div class="lab">학년</div>
@@ -87,7 +87,7 @@ function side(app: App, lvls: string[]): TemplateResult {
     </div>
     <div class="s2" aria-label="시험 목록">
       <div class="grp">시험</div>
-      ${!A.subject || !A.school ? html`<div class="note" style="padding:6px 4px">${!A.subject ? "과목을 먼저 선택하세요" : !A.level ? "학교급을 먼저 선택하세요" : "학교를 먼저 선택하세요"}</div>`
+      ${!A.subject || !A.school ? html`<div class="note" style="padding:6px 4px">${!A.subject ? "과목을 먼저 고르세요" : !A.level ? "학교급을 먼저 고르세요" : "학교를 먼저 고르세요"}</div>`
         : PAPER_SLOTS.map(([s, t]) => {
           const p = paperIn(A.school, A.grade, s, t), on = A.sem === s && A.period === t;
           return html`<a class="item nav ${on ? "on" : ""}" href="#" aria-current=${on ? "page" : "false"} @click=${(ev: Event) => { ev.preventDefault(); void pick(app, () => { A.sem = s; A.period = t; }); }}>
@@ -105,9 +105,9 @@ function guide(): TemplateResult {
   const steps: [string, string, boolean][] = [["학년도", `${A.year}학년도`, true], ["과목", A.subject, !!A.subject], ["학교급", A.level ? LEVEL_NAME(A.level) : "", !!A.level],
     ["학교", sc?.name ?? "", !!sc], ["학년", `${A.grade}학년`, true], ["시험", A.sem ? `${A.sem}학기 ${A.period}` : "", !!A.sem]];
   const next = steps.find((x) => !x[2]);
-  return html`<div class="an-guide"><h3>왼쪽 사이드바에서 <b>${next ? next[0] : "시험"}</b>${next && ["시험", "과목", "학교급"].includes(next[0]) ? "을" : "를"} 선택하세요</h3>
+  return html`<div class="an-guide"><h3>왼쪽에서 <b>${next ? next[0] : "시험"}</b>${next && ["시험", "과목", "학교급"].includes(next[0]) ? "을" : "를"} 고르세요</h3>
     <p>학년도 → 과목 → 학교급 → 학교 → 학년 → 시험(학기·중간/기말) 순서로 고르면 내용이 나타납니다.</p>
-    <ol>${steps.map(([k, v, ok], i) => html`<li class=${ok ? "ok" : next && next[0] === k ? "now" : ""}><span>${ok ? "✓" : i + 1}</span><b>${k}</b><em>${ok ? v : "선택 필요"}</em></li>`)}</ol></div>`;
+    <ol>${steps.map(([k, v, ok], i) => html`<li class=${ok ? "ok" : next && next[0] === k ? "now" : ""}><span>${ok ? "✓" : i + 1}</span><b>${k}</b><em>${ok ? v : "고르기 전"}</em></li>`)}</ol></div>`;
 }
 
 function main(app: App, tab: string): TemplateResult {

@@ -65,11 +65,11 @@ export function tasksMain(app: App): TemplateResult {
     <td style="width:130px">${ed ? html`<input type="date" class="sel" aria-label="업무 날짜" .value=${d.v} @input=${d.input} @blur=${d.blur} @change=${d.change}>` : dlabel(e.on_date)}</td>
     <td>${ed ? html`<textarea class="cellta" rows="1" aria-label="업무 내용" .value=${t.v} @input=${t.input} @blur=${t.blur} @change=${t.change}></textarea>` : e.title}</td>
     <td style="width:110px;text-align:center"><button class="chip ${e.status === "done" ? "ok" : "warn"}" ?disabled=${!ed} aria-label="상태 바꾸기"
-      @click=${() => save(e, { status: e.status === "done" ? "todo" : "done" })}>${e.status === "done" ? "🟢 완료" : "🟡 진행 중"}</button></td>
+      @click=${() => save(e, { status: e.status === "done" ? "todo" : "done" })}>${e.status === "done" ? "완료" : "진행 중"}</button></td>
     <td style="width:220px">${ed ? html`<input class="sel" aria-label="비고" .value=${n.v} @input=${n.input} @blur=${n.blur} @change=${n.change}>` : e.note}</td>
     <td style="width:80px;text-align:center">
       <button class="star ${e.important ? "on" : ""}" ?disabled=${!ed} title="중요 표시" aria-label="중요 표시" @click=${() => save(e, { important: !e.important })}>★</button>
-      ${ed ? html`<button class="btn sm bad" aria-label="삭제" @click=${async () => { if (await ask("업무 삭제", `${dlabel(e.on_date)} '${e.title}' 을(를) 지울까요?`, "삭제")) await termCall(app, "eventSave", { id: e.id, remove: true }, "지웠습니다."); }}>✕</button>` : nothing}
+      ${ed ? html`<button class="btn sm" title="삭제" aria-label="업무 삭제" @click=${async () => { if (await ask("업무 삭제", `${dlabel(e.on_date)} '${e.title}' 을(를) 삭제할까요?`, "삭제")) await termCall(app, "eventSave", { id: e.id, remove: true }, "삭제했습니다."); }}>✕</button>` : nothing}
     </td></tr>`; };
   return html`${head({ crumb: "수업", title: "업무 일정", chips: html`<span class="chip">${d.events.length}건</span>`,
     actions: ed ? html`<button class="btn pri" @click=${() => termCall(app, "eventSave", { on_date: today(), title: "" }, "줄을 추가했습니다.")}>+ 내용 추가</button>` : undefined })}

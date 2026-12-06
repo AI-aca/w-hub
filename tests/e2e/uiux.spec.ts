@@ -78,8 +78,9 @@ test("준비: 영역 켜기(시험에서만)·계정 3종·수업·모의고사�
   await call(request, "slotSave", { term_id: term, weekday: 6, start_t: "18:30", end_t: "21:30", cells: satCells });
   await call(request, "slotSave", { term_id: term, weekday: 0, start_t: "10:00", end_t: "13:00", cells: sunCells });
   const past: J[] = [];
-  for (let w = -2; w <= 2; w++) {
-    const d = sat(w), label = `${w + 3}주`;
+  // 평가 회차는 지난 3주(학생 리포트는 평가 3회마다 한 차수라 3회가 있어야 리포트와 그 아래 '와이즈만 모의고사' 칸이 보임)
+  for (let w = -3; w <= 2; w++) {
+    const d = sat(w), label = `${w + 4}주`;
     if (w === 2) { await call(request, "sessionSave", { term_id: term, kind: "holiday", on_date: ymd(d), note: "학교 시험 휴강" }); continue; }
     const a = await call(request, "sessionSave", { term_id: term, on_date: ymd(d), start_t: "18:30", end_t: "21:30", week_label: label, mock: w < 0, cells: satCells });
     const b = await call(request, "sessionSave", { term_id: term, on_date: ymd(plus(d, 1)), start_t: "10:00", end_t: "13:00", week_label: label, mock: w < 0, cells: sunCells });
@@ -102,9 +103,12 @@ test("준비: 영역 켜기(시험에서만)·계정 3종·수업·모의고사�
   }
   for (const [w, x] of past.entries()) for (const [ci, k] of cls.entries()) {
     const pct = (j: number) => Math.max(25, 92 - ci * 7 - j * 14 - (j === 2 ? w * 6 : 0));
+    // 마지막 평가 회차 W1반 과학: 둘째 학생은 비워 둠('입력 전'), 셋째 학생은 결석('안 봄') — 실전특강 평가 성적표·성적 입력의 새 표시(PR #44)를 화면 점검에 넣음
+    const last = w === past.length - 1 && ci === 0;
     await call(request, "recordsPaste", { session_id: x.math, class_id: k, field: "mock", rows: stu[k].map((sid, j) => ({ student_id: sid, value: Math.round(40 * pct(j) / 100) })) });
-    await call(request, "recordsPaste", { session_id: x.sci, class_id: k, field: "mock", rows: stu[k].map((sid, j) => ({ student_id: sid, value: Math.round(30 * pct(j) / 100) })) });
+    await call(request, "recordsPaste", { session_id: x.sci, class_id: k, field: "mock", rows: stu[k].map((sid, j) => ({ student_id: sid, value: Math.round(30 * pct(j) / 100) })).filter((_, j) => !last || j === 0) });
     await call(request, "recordsPaste", { session_id: x.math, class_id: k, field: "test", rows: stu[k].map((sid, j) => ({ student_id: sid, value: pct(j) })) });
+    if (last) await call(request, "recordSave", { session_id: x.sci, class_id: k, student_id: stu[k][2], field: "att", value: "결석" });
   }
   await call(request, "eventSave", { term_id: term, on_date: ymd(sat(0)), title: "학부모 상담 일정 안내", status: "todo", important: true });
   S.term = term;
@@ -145,19 +149,34 @@ test("준비: 영역 켜기(시험에서만)·계정 3종·수업·모의고사�
     { no: "3", form: "객관식", qtype: "개념", unit: "[중2] 일차함수", difficulty: "하", content: "기울기" }] });
   // 연세국제: 학생 1명
   await call(request, "studentSave", { name: "연세학생01", center_id: cid("yonsei", "세종") }, "yonsei");
+  // 와이즈만: 수업·성적 자료가 없는 새 학생 1명(학생 › 연도 '연도 없음' 명단 점검용)
+  await call(request, "studentSave", { name: "새학생01", center_id: song, school_name: "가상중학교", entry_year: year });
 });
 
-/** 점검할 화면 전부. pick = 그 영역에 처음 들어갈 때 왼쪽에서 고르기(같은 창에서는 기억됨) */
-type Screen = { key: string; path: () => string; area?: "naesin" | "analysis" };
+/** 점검할 화면 전부. pick = 그 영역에 처음 들어갈 때 왼쪽에서 고르기(같은 창에서는 기억됨). act = 화면을 연 뒤 사진 전에 할 일(고르기·굴리기) */
+type Screen = { key: string; path: () => string; area?: "naesin" | "analysis"; act?: (page: Page) => Promise<void> };
 const T = () => `/#/weiz/class/${S.term}`;
 const MK = () => `/#/weiz/scores/${S.mock}`;
+/** 학생 › 왼쪽 연도 고르기(PR #32). 같은 창에서는 고른 연도가 남으므로 02 는 늘 올해로 되돌린 뒤 찍는다 */
+const pickYear = (v: string) => async (page: Page) => { await page.locator(".side").getByLabel("연도", { exact: true }).selectOption(v, { force: true }); await settle(page); }; // 좁은 화면은 왼쪽이 접혀 있어 force
+/** 평가 대시보드 학생 상세·학생 리포트 아래의 '와이즈만 모의고사' 칸(문서 61, 읽기만)을 화면 안으로 굴림 */
+const toMockRead = async (page: Page) => {
+  const box = page.locator(".mr").first();
+  if (!(await box.count())) return; // 모의고사 열람 권한이 없는 계정은 칸이 없다
+  await expect(box.locator("table, p.note").first()).toBeVisible({ timeout: 15_000 });
+  await box.scrollIntoViewIfNeeded();
+};
 const SCREENS: Screen[] = [
   { key: "01_홈", path: () => "/#/weiz/home" },
-  { key: "02_학생_목록", path: () => "/#/weiz/students" },
+  { key: "02_학생_목록", path: () => "/#/weiz/students", act: (page) => pickYear(String(year))(page) },
   { key: "03_학생_상세", path: () => `/#/weiz/students/${S.ids[0]}` },
   { key: "04_학생_등록", path: () => "/#/weiz/students/new" },
+  { key: "05_학생_연도없음", path: () => "/#/weiz/students", act: pickYear("none") },
+  { key: "06_학생_연도전체", path: () => "/#/weiz/students", act: pickYear("all") },
   ...["overview", "tasks", "summary", "detail", "math", "science", "input", "status", "dash", "mock", "report", "focus", "alerts", "rules", "roster", "setup"]
     .map((k, i) => ({ key: `${10 + i}_수업_${k}`, path: () => `${T()}/${k}` })),
+  { key: "18b_수업_dash_모의고사칸", path: () => `${T()}/dash`, act: toMockRead },
+  { key: "20b_수업_report_모의고사칸", path: () => `${T()}/report`, act: toMockRead },
   ...["input", "total", "rank", "report", "trend", "manage", "settings", "log"].map((k, i) => ({ key: `3${i}_모의_${k}`, path: () => `${MK()}/${k}` })),
   ...["input", "stats", "school", "student", "honor", "log"].map((k, i) => ({ key: `4${i}_내신_${k}`, path: () => `/#/weiz/scores/naesin/${k}`, area: "naesin" as const })),
   ...["input", "report", "stats", "list", "settings"].map((k, i) => ({ key: `5${i}_분석_${k}`, path: () => `/#/weiz/analysis/${k}`, area: "analysis" as const })),
@@ -223,6 +242,7 @@ for (const role of ROLES) {
         await page.goto(s.path());
         await settle(page);
         if (s.area && !picked.has(s.area) && (await page.locator(".side").count())) { await pick(page, s.area); picked.add(s.area); }
+        if (s.act && (await page.locator(".side").count())) await s.act(page);
         await page.mouse.move(1, 1); // 마우스가 얹힌 줄의 hover 색이 검사·사진에 섞이지 않게(위쪽 띠 빈 곳)
         const id = await ident(page);
         // 큰 글씨(zoom150): CSS 가 px 이라 브라우저 글자 크기 설정은 듣지 않고 확대만 듣는다 → 150% 확대 = 1360px 화면이 907px 로 줄어든 배치와 같다.

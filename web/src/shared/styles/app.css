@@ -353,7 +353,7 @@ td.pc{color:var(--mute)}
 .rp-box ul{margin:6px 0 0;padding-left:18px;line-height:1.7;font-size:12.5px}
 table.rp-t th{cursor:default;position:static}
 table.rp-t th,table.rp-t td{padding:6px 8px;font-size:12px}
-table.rp-t td small{color:var(--mute);margin-left:2px}
+table.rp-t td small{color:var(--mute);margin-left:2px;font-size:11px}
 table.rp-t tr.sumr td{background:#f6f7f9}
 table.rp-t td.b{font-weight:800}
 .rp-care{border-left:4px solid var(--accent);background:var(--accent-soft);border-radius:6px;padding:8px 12px;font-size:12.5px;display:flex;flex-direction:column;gap:2px}

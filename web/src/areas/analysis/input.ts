@@ -39,7 +39,7 @@ export function inputMain(app: App): TemplateResult {
       <h2 style="margin:0;font-size:18px">${sc?.name ?? ""} ${A.grade}학년 ${A.sem}학기 ${A.period}고사</h2><span class="note">${meta}</span><span class="sp"></span>
       ${E.upUndo ? html`<button class="btn" title="업로드 적용 전 내용으로 되돌립니다. 이미 저장했다면 되돌린 뒤 다시 저장하면 원래대로 돌아갑니다." @click=${() => undoUpload(app)}>↶ 업로드 전으로 되돌리기</button>` : nothing}
       ${ed ? uploadButton(app, "엑셀(시트) 업로드", E.busy) : nothing}
-      ${adm && E.paper ? html`<button class="btn bad" ?disabled=${E.busy} @click=${() => void deleteClick(app)}>이 시험 삭제</button>` : nothing}
+      ${adm && E.paper ? html`<button class="btn bad" ?disabled=${E.busy} @click=${() => void deleteClick(app)}>시험 삭제</button>` : nothing}
       ${ed ? html`<button class="btn pri" ?disabled=${E.busy} @click=${() => void saveClick(app)}>${E.busy ? "저장 중…" : "저장"}</button>` : nothing}
     </div>
     ${ro ? html`<div class="an-bar bk">입력 권한이 없어 보기만 합니다. 문항을 고치려면 원장님께 분석 영역 입력 권한을 요청하세요.</div>` : nothing}

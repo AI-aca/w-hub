@@ -29,6 +29,9 @@ const WORDS = [
   { bad: /에러|로딩|(?<![A-Za-z])(?:Loading|Error:)/g, good: "오류 · 불러오는 중…", why: "개발 용어 대신 쉬운 말" },
   { bad: /[가-힣]\.\.\.(?![.\w])/g, good: "…", why: "말줄임은 '…' 한 글자(지금 '불러오는 중…' 34곳)" },
   { bad: /관리자에게/g, good: "원장님께", why: "권한 요청 안내는 '원장님께'(지금 5곳)" },
+  { bad: /지우기|지울까요|지웠습니다/g, good: "삭제", why: "원장님 결정(2026-12-05): 지우는 단추·확인 창·알림 말은 '삭제' 하나로" },
+  { bad: /이미지 저장/g, good: "이미지로 저장", why: "그림 내려받기 단추는 '이미지로 저장'(엑셀로 내보내기·PDF로 저장과 같은 모양)" },
+  { bad: /\+(?:\d+|\$\{[^}]+\})(?:줄|문항)/g, good: "+ 1줄 (띄어 씀)", why: "줄 더하기 단추는 '+ 1줄'·'+ 5문항'처럼 + 뒤를 띄어 씀" },
 ];
 
 /** 주석 지우기: CSS 는 블록 주석, TS 는 블록 주석과 줄 주석(주소의 // 는 남김) */
@@ -74,6 +77,8 @@ if (process.argv.includes("--self")) {
     ["a.css", ":root{--ink:#111} .x{color:var(--ink)}", "color", 0], ["a.ts", "// #fff 주석", "color", 0],
     ["a.ts", 'toast("학교를 선택하세요")', "word", 1], ["a.ts", 'html`<b>주말반</b>`', "word", 1], ["a.ts", 'const p = "P반";', "word", 1],
     ["a.ts", "const a = [...b]; // 주말반", "word", 0], ["a.ts", "S.termLoading = 0;", "word", 0], ["a.ts", 'html`<b>W1반 · 불러오는 중…</b>`', "word", 0],
+    ["a.ts", 'html`<button>지우기</button>`', "word", 1], ["a.ts", 'html`<button>+${n}줄</button>`', "word", 1], ["a.ts", 'html`<button>이미지 저장</button>`', "word", 1],
+    ["a.ts", 'html`<button>삭제</button><button>+ ${n}줄</button><button>이미지로 저장</button>`', "word", 0],
   ];
   let bad = 0;
   for (const [f, src, rule, want] of cases) {
