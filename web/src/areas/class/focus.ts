@@ -39,7 +39,7 @@ export function focusMain(app: App): TemplateResult {
       <button role="tab" class=${F.mode === "teacher" ? "on" : ""} @click=${() => mode("teacher")}>교사별</button></div>` })}
   <div class="content">${F.err ? html`<div class="card"><div class="empty">${F.err}</div></div>` : !d ? html`<div class="loading">계산 중…</div>` : html`
     <div class="pickbar"><div class="seg" role="tablist" aria-label="리포트">${d.wins.map((w) => html`<button role="tab" class=${w.k === d.k ? "on" : ""}
-      @click=${() => { F.k = w.k; F.open = ""; app.redraw(); }}>${w.k ? `${w.k}차 리포트 후 (${mdText(w.label)})` : "지금까지"}</button>`)}</div></div>
+      @click=${() => { F.k = w.k; F.open = ""; app.redraw(); }}>${w.k ? `${w.k}차 리포트 후 · ${mdText(w.label)}` : "지금까지"}</button>`)}</div></div>
     ${d.win.k === 0 ? html`<p class="note">${EV} 회차가 3회 이상 정해지면(시간표 상세의 '${EV} 회차' 표시) 리포트 기간(${EV} 3회마다)으로 나뉩니다. 지금은 학기 전체 성적·전체 기록으로 봅니다.</p>` : nothing}
     ${F.mode === "class" ? byClass(app, d) : byTeacher(app, d)}`}</div>`;
 }

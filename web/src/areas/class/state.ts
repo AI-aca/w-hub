@@ -92,7 +92,9 @@ export const className = (id: number | null) => (S.meta?.classes.find((c) => c.i
 export const classShort = (c: Klass) => c.short || c.name;
 
 /** 서버가 보낸 'M/D' 글(예: '1회 · 11/28', '11/28 ~ 12/19')을 좁은 칸 모양 '11-28 (토)'로.
- *  해는 지금 학기의 시작·끝 날짜로 고른다(학기가 해를 넘겨도 맞게). 서버 동작은 그대로 둔다. */
+ *  해는 지금 학기의 시작·끝 날짜로 고른다(학기가 해를 넘겨도 맞게). 서버 동작은 그대로 둔다.
+ *  주의: 서버가 고정 모양으로 만든 날짜 글(weekly_focus 기간·weekly_report 사후관리 문장·report 회차 날짜·mockSheet 회차)에만 쓴다.
+ *  '15/20' 같은 분수도 날짜로 바꾸므로 사람이 쓴 글·점수 글에는 쓰지 않는다. */
 export function mdText(s: string): string {
   const t = S.meta?.terms.find((x) => x.id === S.termId);
   const y0 = Number(t?.starts_on?.slice(0, 4)) || new Date().getFullYear();

@@ -93,5 +93,5 @@ export function planMain(app: App, cat: Cat): TemplateResult {
         })}</tr>`)}</tbody></table></div>`;
   return html`${head({ crumb: "수업 › 진도", title: `진도 ${cat}`, chips: html`<span class="chip">${weeks.length}주</span>`,
     actions: ed ? html`<button class="btn pri" @click=${() => editWeek(app, cat, null)}>+ 주차 추가</button>` : undefined })}
-  <div class="content">${controls}${grid}<div class="note" style="margin-top:8px">칸에 쓰고 다른 곳을 누르면 그 칸만 저장됩니다. 주차 이름을 누르면 바꾸거나 지울 수 있습니다.</div></div>`;
+  <div class="content">${controls}${grid}<div class="note" style="margin-top:8px">칸에 쓰고 다른 곳을 누르면 그 칸만 저장됩니다. 주차 이름을 누르면 바꾸거나 삭제할 수 있습니다.</div></div>`;
 }

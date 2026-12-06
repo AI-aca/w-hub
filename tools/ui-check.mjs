@@ -34,12 +34,17 @@ const WORDS = [
   { bad: /\+(?:\d+|\$\{[^}]+\})(?:줄|문항)/g, good: "+ 1줄 (띄어 씀)", why: "줄 더하기 단추는 '+ 1줄'·'+ 5문항'처럼 + 뒤를 띄어 씀" },
   // 화면 고치기 2차(총괄 결정 2026-12-06): 같은 뜻을 두 말로 섞지 않게
   { bad: /(?<![가-힣])고등(?![가-힣]|\s*:)/g, good: "고등학교", why: "학교급은 '중학교·고등학교'(내신·분석 같은 말, 한 단추 묶음 안에서 섞지 않음)" },
-  { bad: /(?:수학|과학|\})\s계(?![가-힣])/g, good: "수학 합계·과학 합계", why: "'수학 계'는 줄인 말 — '수학 합계'(모의 입력·종합성적·수업 모의고사 칸 같은 말)" },
+  { bad: /(?:수학|과학|\})\s?계(?![가-힣])/g, good: "수학 합계·과학 합계", why: "'수학 계'·'수학계'는 줄인 말 — '수학 합계'(모의 입력·종합성적·수업 모의고사 칸 같은 말)",
+    keep: { "web/src/areas/scores/report_view.ts": "학생에게 주는 모의고사 성적표(인쇄 2쪽)는 원본과 글자까지 같게 맞춘 화면(mock_report 시험이 원본과 대조) — 일부러 '수학 계' 그대로" } },
   { bad: /코멘트 작성자/g, good: "총평 작성자", why: "분석 화면은 '총평'(목록 머리·입력 칸 같은 말)" },
   { bad: /수업태도|적극성/g, good: "태도 점수·발표 점수", why: "평가 대시보드 값은 성적 입력의 '태도 지적'·'발표'를 100점으로 바꾼 점수 — 어디서 온 값인지 보이게" },
-  { bad: /(?<![가-힣]\s?)대시보드/g, good: "수업 현황 · 평가 대시보드", why: "'대시보드'만 쓰면 어느 화면인지 모름 — 수업 › 운영은 '수업 현황'" },
+  { bad: /(?<![가-힣]\s?)대시보드|수업\s?대시보드/g, good: "수업 현황 · 평가 대시보드", why: "'대시보드'만·'수업 대시보드'는 어느 화면인지 모름 — 수업 › 운영은 '수업 현황', 평가는 '평가 대시보드'" },
   { bad: /(?<=[>"'`])(?:실전|영과)(?=[<"'`])/g, good: "실전특강·영재학교·과학고", why: "학생 목록 칩은 줄이지 않은 이름(좁으면 칩 모양·줄바꿈으로 맞춤)" },
-  { bad: /toLocaleDateString|new Date\([^)]*\)\.toLocaleString\(\)|getMonth\(\) \+ 1\}\/|slice\(5, 7\)\}\//g, good: "ymd() · mdw() (2026-12-05 (토) · 좁은 칸 12-05 (토))", why: "날짜 모양은 하나 — shared/ui/ui.ts 의 ymd·mdw·ymdhm 을 씀(화면_기준 1-13)" },
+  { bad: /toLocaleDateString|toLocaleTimeString|toLocaleString\(\s*["'`]ko|new Date\([^)]*\)\.toLocaleString\(\)|getMonth\(\)\s*\+\s*1\s*\}\s*\/|slice\(5,\s*7\)\}\//g, good: "ymd() · mdw() · ymdhm() · hm() (2026-12-05 (토) · 좁은 칸 12-05 (토))", why: "날짜 모양은 하나 — 손으로 날짜를 만들지 말고 shared/ui/ui.ts 의 ymd·mdw·ymdhm·hm 을 씀(화면_기준 1-13). 숫자 자리 쉼표는 인자 없는 toLocaleString()" },
+  { bad: /<th\b[^>]*>\s*(?:No\.?|#)\s*<\/th>/g, good: "번호 · 순서", why: "표 머리는 기호·영어 대신 말: 학생 번호 칸 '번호', 줄 순서 칸 '순서'(화면_기준 1-5)",
+    keep: { "web/src/areas/analysis/paper_view.ts": "문항 리포트 그림은 원본과 글자까지 같게 맞춘 화면(paper_compare 시험이 원본과 대조) — 일부러 'No.' 그대로" } },
+  { bad: /엑셀로? 저장/g, good: "엑셀로 내보내기", why: "엑셀 파일 내려받기 단추는 '엑셀로 내보내기' 하나(이미지로 저장·PDF로 저장과 구분)" },
+  { bad: /<button\b(?:(?!<\/button>)[\s\S])*?(?![◀▶])\p{Extended_Pictographic}/gu, good: "글자 단추(그림 문자 없이)", why: "단추에 그림 문자(📋·🗑 등)를 넣지 않음 — 글자만(✕·★·↑·◀·▶ 같은 기호 단추는 aria-label 과 함께 허용)" },
 ];
 
 /** 주석 지우기: CSS 는 블록 주석, TS 는 블록 주석과 줄 주석(주소의 // 는 남김) */
@@ -63,7 +68,8 @@ function scan(file, src) {
     if (!css && /&#/.test(s.slice(Math.max(0, m.index - 2), m.index + 1))) continue;
     inc("color", m[0].toLowerCase().replace(/\s+/g, ""));
   }
-  if (!css) for (const w of WORDS) for (const m of s.matchAll(w.bad)) { void m; inc("word", `${w.bad.source} → ${w.good}`); }
+  // keep: 일부러 남긴 파일(원본 글자 대조 대상 등)은 그 규칙에서 뺀다 — 이유는 규칙의 keep 에 적는다
+  if (!css) for (const w of WORDS) { if (w.keep?.[file]) continue; for (const m of s.matchAll(w.bad)) { void m; inc("word", `${w.bad.source} → ${w.good}`); } }
   return hits;
 }
 
@@ -91,6 +97,13 @@ if (process.argv.includes("--self")) {
     ["a.ts", 'html`<label>코멘트 작성자</label>`', "word", 1], ["a.ts", 'const L = ["수업태도", "적극성"];', "word", 1], ["a.ts", '{ label: "대시보드" }', "word", 1],
     ["a.ts", 'const SHORT = { a: "실전", b: "영과" };', "word", 1], ["a.ts", 'const t = new Date(v).toLocaleDateString("ko-KR");', "word", 1],
     ["a.ts", 'const md = (s) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;', "word", 1],
+    ["a.ts", 'html`<th>No</th>`', "word", 1], ["a.ts", 'html`<th class="c">#</th>`', "word", 1], ["a.ts", 'html`<button>엑셀로 저장</button>`', "word", 1],
+    ["a.ts", 'html`<button class="btn" @click=${() => copy()}>📋 복사</button>`', "word", 1], ["a.ts", 'const t = d.toLocaleString("ko-KR");', "word", 1],
+    ["a.ts", "const t = d.toLocaleTimeString();", "word", 1], ["a.ts", "const t = `${d.getMonth()+1}/${d.getDate()}`;", "word", 1],
+    ["a.ts", 'html`<th>수학계</th>`', "word", 1], ["a.ts", 'html`<h3>수업 대시보드</h3>`', "word", 1],
+    ["web/src/areas/scores/report_view.ts", 'html`<th>수학 계</th>`', "word", 0], ["web/src/areas/analysis/paper_view.ts", 'html`<th class="no">No.</th>`', "word", 0],
+    ["a.ts", 'html`<button aria-label="앞">◀</button><button>🗑 삭제</button>`', "word", 1],
+    ["a.ts", 'html`<button title="삭제" aria-label="삭제">✕</button><button aria-label="중요">★</button><button>↑</button><button aria-label="앞 학생">◀</button><button aria-label="다음 학생">▶</button><th>번호</th><th>순서</th><button>엑셀로 내보내기</button><b>수학 계열</b> ${n.toLocaleString()}`', "word", 0],
     ["a.ts", 'html`<b>고등학교 · 수학 합계 · 총평 작성자 · 태도 점수 · 평가 대시보드 · 수업 현황 · 실전특강 · ${ymd(d)} · ${n.toLocaleString()}</b>`', "word", 0],
   ];
   let bad = 0;

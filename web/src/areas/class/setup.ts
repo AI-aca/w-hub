@@ -114,7 +114,7 @@ function classList(app: App): TemplateResult {
       <button class="btn sm" aria-label=${`${k.name} 위로`} ?disabled=${i === 0} @click=${() => void move(app, k.id, -1)}>▲</button>
       <button class="btn sm" aria-label=${`${k.name} 아래로`} ?disabled=${i === ks.length - 1} @click=${() => void move(app, k.id, 1)}>▼</button></div>`)
       : html`<div class="note" style="padding:8px">없습니다.</div>`}
-      <div class="note" style="padding:6px 2px">반 이름을 바꾸면 시간표·진도·성적·리포트에 바로 바뀌어 보입니다. 수강 중 학생이 있는 반은 먼저 학생을 옮겨야 숨길 수 있고, 시간표·성적이 묶인 반은 지우지 않고 숨깁니다.</div></div></div>`;
+      <div class="note" style="padding:6px 2px">반 이름을 바꾸면 시간표·진도·성적·리포트에 바로 바뀌어 보입니다. 수강 중 학생이 있는 반은 먼저 학생을 옮겨야 숨길 수 있고, 시간표·성적이 묶인 반은 삭제하지 않고 숨깁니다.</div></div></div>`;
 }
 
 export function setupMain(app: App): TemplateResult {

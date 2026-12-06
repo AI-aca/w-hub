@@ -126,17 +126,20 @@ test("준비: 영역 켜기(시험에서만)·계정 3종·수업·모의고사�
   g.takers.forEach((t: J, i: number) => { for (const s of ["math", "sci"]) g.items[s].forEach((x: J, j: number) => cells.push({ attempt_id: t.id, item_id: x.id, value: Math.max(0, x.max - ((i + j) % 4) * 2.5), from: null })); });
   await call(request, "mockPaste", { id: mid, cells });
   S.mock = mid;
-  // 내신: 송도 수학, 가상중(중)·가상고(고), 지난 학년도·이번 학년도
+  // 내신: 송도 수학, 가상중(중)·가상고(고), 지난 학년도·이번 학년도. 입력자는 4글자 이름(관리선생·수업선생)도 넣어 '입력자' 칸 너비를 본다(검수 낮음)
   await call(request, "naesinSubjectSave", { center_id: song, name: "수학", layout: "basic" });
   sql(`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${song}, '가상중', '중'), ('weiz', ${song}, '가상고', '고')`);
   const ex = async (y: number, sem: number, per: string) => (await call(request, "naesinExamEnsure", { center_id: song, school_year: y, semester: sem, period: per, subject: "수학" })).id;
   const e0 = await ex(year - 1, 2, "기말"), e1 = await ex(year, 1, "중간");
   const sid = (n: string) => `(select id from org.schools where name = '${n}')`;
-  sql(`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, score, status, teacher_name) values
-    (${e0}, '${S.ids[0]}', ${song}, ${sid("가상중")}, '중1', 70, '정상', '담당A'), (${e0}, '${S.ids[1]}', ${song}, ${sid("가상중")}, '중1', 90, '정상', '담당A'),
-    (${e1}, '${S.ids[0]}', ${song}, ${sid("가상중")}, '중2', 100, '정상', '담당A'), (${e1}, '${S.ids[1]}', ${song}, ${sid("가상중")}, '중2', 85, '정상', '담당A'),
-    (${e1}, '${S.ids[2]}', ${song}, ${sid("가상중")}, '중2', 92.5, '정상', '담당B'), (${e1}, '${S.ids[3]}', ${song}, ${sid("가상고")}, '고1', 93.5, '정상', '담당B'),
-    (${e1}, '${S.ids[4]}', ${song}, ${sid("가상고")}, '고1', 98, '특강신청', '')`);
+  sql(`update core.users set name = case email when 'uiux-adm@test.kr' then '관리선생' else '수업선생' end where email in ('uiux-adm@test.kr', 'uiux-t@test.kr')`);
+  sql(`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, score, status, teacher_name, updated_by) values
+    (${e0}, '${S.ids[0]}', ${song}, ${sid("가상중")}, '중1', 70, '정상', '담당A', 'owner@test.kr'), (${e0}, '${S.ids[1]}', ${song}, ${sid("가상중")}, '중1', 90, '정상', '담당A', 'owner@test.kr'),
+    (${e1}, '${S.ids[0]}', ${song}, ${sid("가상중")}, '중2', 100, '정상', '담당A', 'uiux-adm@test.kr'), (${e1}, '${S.ids[1]}', ${song}, ${sid("가상중")}, '중2', 85, '정상', '담당A', 'uiux-t@test.kr'),
+    (${e1}, '${S.ids[2]}', ${song}, ${sid("가상중")}, '중2', 92.5, '정상', '담당B', 'uiux-adm@test.kr'), (${e1}, '${S.ids[3]}', ${song}, ${sid("가상고")}, '고1', 93.5, '정상', '담당B', 'uiux-t@test.kr'),
+    (${e1}, '${S.ids[4]}', ${song}, ${sid("가상고")}, '고1', 98, '특강신청', '', 'owner@test.kr')`);
+  // 세 구분(영재학교·과학고 + 실전특강 + 내신)을 가진 학생 하나: 입시 ${year + 2}학년도 관리 → 올해 왼쪽 명단에 칩 셋(검수 낮음: 줄바꿈 확인)
+  sql(`insert into people.student_tracks (student_id, track, school_year, status) values ('${S.ids[1]}', 'sci', ${year + 2}, 'active')`);
   // 문항 분석: 선택 목록 + 가상중 2학년 1학기 중간 문항 3개
   for (const [kind, names] of [["form", ["객관식", "서술형"]], ["qtype", ["계산", "추론", "개념"]], ["difficulty", ["상", "중", "하"]],
     ["unit", ["[중2] 수와 식 (22개정)", "[중2] 일차함수 (22개정)"]]] as [string, string[]][]) await call(request, "anaCodesSave", { kind, subject: "수학", level: "중", names });
@@ -166,6 +169,15 @@ const toMockRead = async (page: Page) => {
   await expect(box.locator("table, p.note").first()).toBeVisible({ timeout: 15_000 });
   await box.scrollIntoViewIfNeeded();
 };
+/** 학생 리포트 2쪽 실전특강 평가 성적표 머리: 결석 과목이 있는 학생(박학생13)으로 바꿔 '회차 · 날짜' + '일부 과목' 칩을 화면 안으로(검수 낮음) */
+const toRepMock = async (page: Page) => {
+  const pick = page.locator(".pickbar").getByLabel("학생");
+  if (!(await pick.count())) return;
+  await pick.selectOption({ label: "박학생13" });
+  const t = page.locator("table.rk").first();
+  await expect(t).toBeVisible({ timeout: 15_000 });
+  await t.scrollIntoViewIfNeeded();
+};
 const SCREENS: Screen[] = [
   { key: "01_홈", path: () => "/#/weiz/home" },
   { key: "02_학생_목록", path: () => "/#/weiz/students", act: (page) => pickYear(String(year))(page) },
@@ -177,6 +189,7 @@ const SCREENS: Screen[] = [
     .map((k, i) => ({ key: `${10 + i}_수업_${k}`, path: () => `${T()}/${k}` })),
   { key: "18b_수업_dash_모의고사칸", path: () => `${T()}/dash`, act: toMockRead },
   { key: "20b_수업_report_모의고사칸", path: () => `${T()}/report`, act: toMockRead },
+  { key: "20c_수업_report_성적표머리", path: () => `${T()}/report`, act: toRepMock },
   ...["input", "total", "rank", "report", "trend", "manage", "settings", "log"].map((k, i) => ({ key: `3${i}_모의_${k}`, path: () => `${MK()}/${k}` })),
   ...["input", "stats", "school", "student", "honor", "log"].map((k, i) => ({ key: `4${i}_내신_${k}`, path: () => `/#/weiz/scores/naesin/${k}`, area: "naesin" as const })),
   ...["input", "report", "stats", "list", "settings"].map((k, i) => ({ key: `5${i}_분석_${k}`, path: () => `/#/weiz/analysis/${k}`, area: "analysis" as const })),

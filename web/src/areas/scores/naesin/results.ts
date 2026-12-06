@@ -85,7 +85,7 @@ export function studentMain(app: App): TemplateResult {
         <option value="" ?selected=${!me}>학생 선택 (${list.length}명)</option>
         ${list.map((p) => html`<option value=${p.key} ?selected=${!!me && p.key === me.key}>${p.name} (${p.school} ${gradeTxt(p)})</option>`)}</select>
       <button class="btn sm" aria-label="앞 학생" @click=${() => step(-1)}>◀</button><button class="btn sm" aria-label="다음 학생" @click=${() => step(1)}>▶</button>
-      <span class="note">왼쪽 사이드바에서 학교·학년을 고르면 목록이 좁혀집니다</span></div></div>`;
+      <span class="note">왼쪽 메뉴에서 학교·학년을 고르면 목록이 좁혀집니다</span></div></div>`;
   if (!me) {
     if (!N.school) return wrap(html`${bar}<div class="card"><div class="empty">왼쪽에서 <b>학교</b>를 고르면 그 학교 학생들의 회차별 점수 표가 나옵니다. 또는 위에서 학생을 고르세요.</div></div>`);
     const t = schoolTable(all, inSchool, N.school);

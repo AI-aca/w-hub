@@ -90,6 +90,30 @@ test("관리: 시험 만들기 → 시험 설정(문항·배점·커트라인·�
   await expect(page.locator(".chip", { hasText: "시행 2026-11-07" })).toBeVisible();
   await shot(page, "51_모의_시험설정");
 });
+test("시험 설정 '모의 종합에 반영' 체크 = 저장 값(in_mock_total): 끄고 저장 → 서버 false·칩, 다시 켜면 true(검수 낮음)", async ({ page, request }) => {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await page.goto("/#/weiz/scores");
+  await page.locator(".s2 .item").first().click();
+  await page.getByRole("tab", { name: "시험 설정" }).click();
+  const id = Number(page.url().split("/scores/")[1].split("/")[0]);
+  const box = page.getByLabel(/모의 종합에 반영/);
+  const saved = async () => (await call(request, S.owner, "mockGet", { id })).exam.in_mock_total;
+  expect(await saved()).toBe(true);
+  await expect(box).toBeChecked(); // 저장 값 true = 체크 켜짐
+  await box.uncheck();
+  await page.getByRole("button", { name: "시험 설정 저장" }).click();
+  await expect(page.locator("#toasts")).toContainText("시험 설정을 저장했습니다");
+  await expect.poll(saved).toBe(false);
+  await expect(page.locator(".chip", { hasText: "모의 종합 반영 안 함" })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel(/모의 종합에 반영/)).not.toBeChecked();
+  await page.getByLabel(/모의 종합에 반영/).check();
+  await page.getByRole("button", { name: "시험 설정 저장" }).click();
+  await expect.poll(saved).toBe(true);
+  await expect(page.locator(".chip", { hasText: "모의 종합 반영 안 함" })).toHaveCount(0);
+});
 
 test("입력: 학생 넣기 → 칸마다 자동 저장, 만점 초과 거절, 붙여넣기, 다른 분 입력이 화면에 반영", async ({ page, request }) => {
   await prepare(page);

@@ -118,7 +118,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
         ${o.admin ? html`<form style="display:flex;gap:6px;align-items:center;margin-top:6px" @submit=${add}>
             <input name="school_year" type="number" min="2000" max="2100" placeholder="입시 학년도 예: 2028" aria-label="영재학교·과학고 입시 학년도" style="width:170px">
             <button class="btn sm pri" type="submit" ?disabled=${o.busy}>입시 관리 대상으로 등록</button>
-            <span class="note">끝내도 지우지 않고 '끝냄'으로 남습니다.</span></form>` : nothing}
+            <span class="note">끝내도 삭제하지 않고 '끝냄'으로 남습니다.</span></form>` : nothing}
       </td></tr>
       <tr><th style="text-align:left">${TRACK_KO.special}</th><td>
         ${sp.length ? sp.map((c) => html`<div style="display:flex;gap:8px;align-items:center;margin:2px 0">

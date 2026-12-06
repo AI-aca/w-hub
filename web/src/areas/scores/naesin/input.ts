@@ -77,7 +77,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
       ${hi ? html`${r.level === "고" ? html`${inp("detail_subject", 4, "상세 과목")}${inp("achievement", 5, "성취도")}${inp("rank_grade", 6, "등급")}` : html`<td></td><td></td><td></td>`}` : nothing}
       ${sel({ lab: `${label(r)} 상태`, val: shown(r, "status"), opts: STATUSES.map((s) => [s, s]), dis: !ed, r: i, c: hi ? 7 : 4, k: cellKey(r.id, "status"), on: (v) => saveCell(app, r.id, "status", v) })}
       ${inp("teacher_name", hi ? 8 : 5, "담당자")}${inp("memo", hi ? 9 : 6, "비고", "text-align:left;padding:0 6px")}
-      <td class="note" title=${r.updated_at ? `마지막 수정 ${ymdhm(r.updated_at)}` : ""}>${byWho(r)} <small>${r.source === "legacy" ? "" : md(r.updated_at)}</small></td>
+      <td class="note who2" title=${`${byWho(r)}${r.updated_at ? ` · 마지막 수정 ${ymdhm(r.updated_at)}` : ""}`}><span>${byWho(r)}</span>${r.source === "legacy" ? nothing : html`<small>${md(r.updated_at)}</small>`}</td>
       <td class="c">${ed ? html`<button class="btn sm" aria-label=${`${label(r)} 줄 삭제`} title="이 줄 삭제" @click=${() => removeRow(app, r)}>✕</button>` : nothing}</td>
     </tr>`;
   };
