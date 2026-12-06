@@ -151,7 +151,7 @@ export function detailMain(app: App): TemplateResult {
       const rowEdit = () => ed && editSession(app, s, s.kind);
       return html`<tr class=${s.kind === "holiday" ? "hol" : s.on_date < today ? "past" : ""}>
         <td class="fx" style="left:0"><b>${wk}</b></td>
-        <td class=${ed ? "click" : ""} @click=${rowEdit}>${s.important ? html`<span class="star on">★</span>` : nothing}${dlabel(s.on_date)}${s.mock ? html` <span class="chip warn">${EV}</span>` : nothing}</td>
+        <td class=${ed ? "click" : ""} @click=${rowEdit}>${s.important ? html`<span class="star on" title="중요 표시">★</span>` : nothing}${dlabel(s.on_date)}${s.mock ? html` <span class="chip warn">${EV}</span>` : nothing}</td>
         <td class=${ed ? "click" : ""} @click=${rowEdit}>${s.kind === "holiday" ? "" : `${s.start_t}~${s.end_t}`}</td>
         ${s.kind === "holiday" ? html`<td colspan=${cls.length} class="holnote ${ed ? "click" : ""}" @click=${rowEdit}>${s.note || "휴강"}</td>`
           : cls.map((c) => { const cur = s.cells.find((x) => x.class_id === c.id); return html`<td class=${ed || (cur && score) ? "click" : ""}

@@ -87,7 +87,7 @@ test("준비: 영역 켜기(시험에서만)·계정 3종·수업·모의고사�
     if (w < 0) past.push({ math: a.sessions.find((x: J) => x.on_date === ymd(d)).id, sci: b.sessions.find((x: J) => x.on_date === ymd(plus(d, 1))).id });
   }
   const wk = (await call(request, "weekSave", { term_id: term, category: "수학" })).weeks.find((x: J) => x.category === "수학").id;
-  for (const [i, k] of cls.entries()) await call(request, "currSave", { week_id: wk, subject_id: sub("대수"), class_id: k, content: ["S-Core 1 (Sec.1)", "기본 개념 복습"][i], ver: 0 });
+  for (const [i, k] of cls.entries()) await call(request, "currSave", { week_id: wk, subject_id: sub("대수"), class_id: k, content: ["S-Core 1 (Sec.1)", "기본 개념 복습"][i], ver: 0, important: i === 0 }); // 별표 켜짐(W1반)·꺼짐(W2반)이 한 화면에(14)
   const FAM = ["김", "이", "박", "최", "정", "강"];
   const stu: Record<number, string[]> = {};
   S.ids = [];
@@ -111,6 +111,7 @@ test("준비: 영역 켜기(시험에서만)·계정 3종·수업·모의고사�
     if (last) await call(request, "recordSave", { session_id: x.sci, class_id: k, student_id: stu[k][2], field: "att", value: "결석" });
   }
   await call(request, "eventSave", { term_id: term, on_date: ymd(sat(0)), title: "학부모 상담 일정 안내", status: "todo", important: true });
+  await call(request, "eventSave", { term_id: term, on_date: ymd(sat(1)), title: "교재 주문 확인", status: "todo", important: false }); // 별표 켜짐·꺼짐이 한 화면에(11)
   S.term = term;
   // 모의고사: 시험 1개(문항 4개씩), 응시 6명
   const mid = (await call(request, "mockCreate", { school_year: year, round: 1, title: "가상 전국 모의고사" })).id;

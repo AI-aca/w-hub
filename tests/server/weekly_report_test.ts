@@ -130,6 +130,11 @@ Deno.test({ name: "1·2지망: 입력 권한, 목록 학교만, 평가 결과에
 
 Deno.test({ name: "학생 리포트: 차수·성적표(평균·상위 %)·지원 가능·총평 저장", ...opts, fn: async () => {
   eq((await W(onlyClass, "reportData", { term_id: I.term, class_id: I.A })).status, 403);
+  // 반 번호 없이(또는 글자로) 부르면 500 이 아니라 쉬운 말 400(evalClass 와 같음, PR #46 검수)
+  for (const class_id of [undefined, "", "가"]) {
+    const r = await W(viewer, "reportData", { term_id: I.term, class_id, k: 1 });
+    eq([r.status, r.json.error], [400, "반을 골라 주세요."], `reportData class_id=${String(class_id)}`);
+  }
   const d = (await W(viewer, "reportData", { term_id: I.term, class_id: I.A, k: 1 })).json;
   eq([d.wins.length, d.k, d.mockCount, d.reports.length], [1, 1, 3, 3]);
   eq(d.wins[0].upto, 3, "1차 = 모의 3회(3주차)까지");

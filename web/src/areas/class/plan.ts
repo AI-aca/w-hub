@@ -88,8 +88,8 @@ export function planMain(app: App, cat: Cat): TemplateResult {
             <textarea aria-label=${`${w.label} ${c.name}`} ?readonly=${!ed} .value=${live(D.value(key(w.id, s, k), cur?.content ?? ""))}
               @input=${D.input(key(w.id, s, k))} @blur=${D.blur(key(w.id, s, k), cur?.content ?? "")}
               @change=${(e: Event) => saveText(app, w, s, k, e.target as HTMLTextAreaElement)}></textarea>
-            ${ed ? html`<button class="star ${cur?.important ? "on" : ""}" title="중요 표시" aria-label="중요 표시"
-              @click=${() => saveCell(app, w, s, k, { toggleStar: true })}>★</button>` : nothing}</td>`;
+            ${ed ? html`<button class="star ${cur?.important ? "on" : ""}" title="중요 표시" aria-label="중요 표시" aria-pressed=${cur?.important ? "true" : "false"}
+              @click=${() => saveCell(app, w, s, k, { toggleStar: true })}>${cur?.important ? "★" : "☆"}</button>` : nothing}</td>`;
         })}</tr>`)}</tbody></table></div>`;
   return html`${head({ crumb: "수업 › 진도", title: `진도 ${cat}`, chips: html`<span class="chip">${weeks.length}주</span>`,
     actions: ed ? html`<button class="btn pri" @click=${() => editWeek(app, cat, null)}>+ 주차 추가</button>` : undefined })}

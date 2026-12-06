@@ -165,4 +165,45 @@ Deno.test({ name: "같은 IP 로그인 실패 20회 넘으면 잠시 차단", ..
   eq((await call({ action: "login", credential: "bad" }, { ip: "7.7.7.7" })).status, 429);
 }});
 
+Deno.test({ name: "500 서버 기록: 오류 종류·번호·표/제약/칸 이름·위치 줄만, 오류 글·칸 값은 남기지 않음", ...opts, fn: async () => {
+  const postgres = (await import("postgres")).default;
+  const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, onnotice: () => {} });
+  const got: unknown[][] = [];
+  const orig = console.error;
+  // 실제 DB 오류를 일부러: 이 이름만 막는 제약을 잠깐 걸고 학생 저장 → 23514(오류 글·detail 에 이름 값이 들어감)
+  const SECRET = "기록금지값가나다";
+  await db.unsafe(`alter table people.students add constraint zz_errlog_test check (name <> '${SECRET}')`);
+  console.error = (...a: unknown[]) => { got.push(a); };
+  let r;
+  try {
+    r = await call({ action: "studentSave", token: owner, ws: "weiz", name: SECRET, center_id: C["weiz:송도"] });
+  } finally {
+    console.error = orig;
+    await db.unsafe("alter table people.students drop constraint zz_errlog_test");
+    await db.end();
+  }
+  eq(r.status, 500);
+  eq(got.length, 1, "한 줄만");
+  const text = JSON.stringify(got);
+  assert(!text.includes(SECRET), "이름 값이 기록에 없음: " + text);
+  assert(!/Failing row|violates/.test(text), "오류 글이 기록에 없음: " + text);
+  eq(got[0][0], "api 오류");
+  const o = JSON.parse(String(got[0][1]));
+  eq([o.where, o.kind, o.code, o.table, o.constraint], ["studentSave", "PostgresError", "23514", "students", "zz_errlog_test"]);
+  assert(Array.isArray(o.at) && o.at.every((x: string) => /^\S+:\d+:\d+$/.test(x)), "위치 줄은 파일:줄:칸만: " + text);
+  console.log("500 기록 모양:", text);
+}});
+
+Deno.test({ name: "500 서버 기록: DB 밖 오류(TypeError)는 위치 줄이 남고 오류 글은 없음", ...opts, fn: async () => {
+  const { errInfo } = await import("../../supabase/functions/api/lib/errlog.ts");
+  let e: unknown;
+  try { (null as unknown as { x: () => void }).x(); } catch (x) { e = x; }
+  const o = errInfo("evalClass", e);
+  eq([o.where, o.kind, o.code, o.table], ["evalClass", "TypeError", "", ""]);
+  assert(o.at.length > 0 && o.at[0].startsWith("server/api_test.ts:"), JSON.stringify(o.at));
+  assert(!JSON.stringify(o).includes("null"), "오류 글(Cannot read properties of null…) 없음");
+  eq(errInfo("x y", "문자열 오류 값").where, "?", "이상한 이름은 남기지 않음");
+  eq(JSON.stringify(errInfo("config", "문자열 오류 값")).includes("문자열"), false);
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await jwks.shutdown(); } });

@@ -23,6 +23,7 @@ import analysis from "./areas/analysis/actions.ts";
 import { type Action, type Ctx, runAction } from "./lib/registry.ts";
 import { Fail } from "./lib/util.ts";
 import { config } from "./lib/config.ts";
+import { errLog } from "./lib/errlog.ts";
 
 const ACTIONS = new Map<string, Action>();
 for (const a of [...core, ...admin, ...students, ...classSetup, ...classTimetable, ...classPlan, ...classRoster, ...weekly, ...weeklyDash, ...weeklyFocus, ...weeklyReport, ...mockExams, ...mockScores, ...mockReport, ...mockImport, ...naesinExams, ...naesinRows, ...naesinSync, ...naesinRoster, ...analysis]) {
@@ -45,7 +46,7 @@ export async function handle(req: Request): Promise<Response> {
   const origin = req.headers.get("origin");
   let origins: string[];
   try { origins = (await config()).origins; } catch (e) {
-    console.error("config", e);
+    errLog("config", e); // 오류 글 없이 종류·번호·위치만(lib/errlog.ts)
     return new Response(JSON.stringify({ ok: false, error: "서버 설정을 읽지 못했습니다." }), { status: 500, headers: { "Content-Type": "application/json; charset=utf-8" } });
   }
   const headers = { ...cors(origin, origins), "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
@@ -73,7 +74,7 @@ export async function handle(req: Request): Promise<Response> {
     return out(200, await runAction(a, body, ctx));
   } catch (e) {
     if (e instanceof Fail) return out(e.status, { ok: false, error: e.message, code: e.code });
-    console.error(body.action, e instanceof Error ? e.name : typeof e, (e as { code?: unknown })?.code ?? ""); // 오류 종류·번호만(DB 오류 글에 든 칸 값이 로그에 남지 않게)
+    errLog(String(body.action), e); // 오류 종류·번호·표/제약/칸 이름·위치 줄만(DB 오류 글에 든 칸 값이 로그에 남지 않게, lib/errlog.ts)
     return out(500, { ok: false, error: "서버 오류가 발생했습니다. 잠시 뒤 다시 시도해 주세요.", code: "server" });
   }
 }

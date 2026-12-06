@@ -240,6 +240,7 @@ table.tt td{height:auto;padding:6px 8px;vertical-align:top}
 table.g tr.hol td{background:#fff5f5}
 table.g td.holnote{color:var(--bad);font-weight:700;text-align:center}
 table.g tr.past td{color:var(--mute)}
+/* 별표: 꺼짐 ☆(빈 별)·켜짐 ★(채운 별) — 색만이 아니라 모양으로도 구별(품질 고치기 2차 검수). 두 색 모두 흰 바탕 대비 4.5 이상 */
 .star{border:0;background:transparent;color:var(--mute);font-size:15px;line-height:1;padding:2px 4px;cursor:pointer}
 .star.on{color:var(--warn)}
 .star:disabled{cursor:default}

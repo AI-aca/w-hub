@@ -68,7 +68,7 @@ export function tasksMain(app: App): TemplateResult {
       @click=${() => save(e, { status: e.status === "done" ? "todo" : "done" })}>${e.status === "done" ? "완료" : "진행 중"}</button></td>
     <td style="width:220px">${ed ? html`<input class="sel" aria-label="비고" .value=${n.v} @input=${n.input} @blur=${n.blur} @change=${n.change}>` : e.note}</td>
     <td style="width:80px;text-align:center">
-      <button class="star ${e.important ? "on" : ""}" ?disabled=${!ed} title="중요 표시" aria-label="중요 표시" @click=${() => save(e, { important: !e.important })}>★</button>
+      <button class="star ${e.important ? "on" : ""}" ?disabled=${!ed} title="중요 표시" aria-label="중요 표시" aria-pressed=${e.important ? "true" : "false"} @click=${() => save(e, { important: !e.important })}>${e.important ? "★" : "☆"}</button>
       ${ed ? html`<button class="btn sm" title="삭제" aria-label="업무 삭제" @click=${async () => { if (await ask("업무 삭제", `${dlabel(e.on_date)} '${e.title}' 을(를) 삭제할까요?`, "삭제")) await termCall(app, "eventSave", { id: e.id, remove: true }, "삭제했습니다."); }}>✕</button>` : nothing}
     </td></tr>`; };
   return html`${head({ crumb: "수업", title: "업무 일정", chips: html`<span class="chip">${d.events.length}건</span>`,
