@@ -1,21 +1,25 @@
 // 평가 결과 자료 모양과 '강점·보완할 점' 문구(참고사이트 strengths 와 같은 기준: 반 평균과 ±3점). 칸 이름 mock = 실전특강 평가(문서 61).
+import { html, nothing, type TemplateResult } from "lit-html";
 import { EV } from "../../shared/core/class_words";
 export interface Comp { attendance: number; textbook: number; attitude: number; activity: number; homework: number | null; test: number | null; mock: number | null; nt: number; ded: number; total: number; actN: number }
-export interface Trend { round: number; math: number; sci: number; comp: number }
+/** part: 그 회차에 결석한 과목 이름(있으면 본 과목만으로 낸 값 — '일부 과목') */
+export interface Trend { round: number; math: number | null; sci: number | null; comp: number; part?: string[] }
 /** 커트라인 판단(그룹마다): 학생 최근 실전특강 평가 3회 평균 − 그룹 안전선 평균 */
-export interface Adm { gi: number; gname: string; cut: number | null; stu: number | null; m: number | null; pv: string | null }
+export interface Adm { gi: number; gname: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; rounds?: number[]; part?: number[] }
 export interface EvRow {
   student_id: string; name: string; name_no: number; comp: Record<string, Comp>; sub: Record<string, number>;
   math: number | null; sci: number | null; final: number | null; weak: number | null; rank: number;
   note: number; ntM: number; ntS: number; ntBy: { m: Record<string, number>; s: Record<string, number> };
   agg: { att: number | null; hw: number | null; test: number | null; act: number };
   trend: Trend[]; mockMath: number | null; mockSci: number | null; mockRecent: number | null;
+  /** 최근 3회 중 '일부 과목' 회차 */
+  mockPart?: number[];
   hope1: string; hope2: string; adm: Adm[]; h1: Adm | null; rec: Adm | null;
 }
 export interface EvStats {
   n: number; sub: Record<string, number | null>; math: number | null; sci: number | null; final: number | null; mockMath: number | null; mockSci: number | null;
   mockRecent: number | null; note: number | null; ntM: number | null; ntS: number | null; test: number | null; hw: number | null; act: number | null; att: number | null;
-  round: Record<string, { comp: number; math: number; sci: number }>;
+  round: Record<string, { comp: number; math: number | null; sci: number | null }>;
 }
 export interface EvWeek { no: number; label: string; from: string; to: string; mock: boolean; round: number | null }
 export interface EvSubject { id: number; name: string; category: string; sort: number }
@@ -23,6 +27,13 @@ export type Cut = Record<string, Record<string, number | null>>;
 export interface EvResp {
   rows: EvRow[]; st: EvStats; weeks: EvWeek[]; missingMax: number; subjects: EvSubject[]; cat_weights: Record<string, number>; weights: Record<string, number>;
   cut: Cut; groups: string[]; schools: [string, number][];
+}
+
+/** '일부 과목' 표(검수 M-2): 그 값에 결석 과목이 있어 본 과목만으로 낸 회차가 섞였을 때. 마우스를 올리면 회차를 보인다. 없으면 아무것도 안 그림 */
+export function partTag(rounds: number[] | null | undefined, trend?: Trend[]): TemplateResult | typeof nothing {
+  if (!rounds || !rounds.length) return nothing;
+  const t = rounds.map((m) => { const x = trend?.find((y) => y.round === m); return `${m}회${x?.part ? `(${x.part.join("·")} 안 봄)` : ""}`; }).join(", ");
+  return html` <span class="chip warn" title=${`${t} — 안 본 과목을 빼고 본 과목만으로 계산한 회차가 들어 있습니다`}>일부 과목</span>`;
 }
 
 /** 판단 글자(안전·근접·소신·도전) → 칩 색 */

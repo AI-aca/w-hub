@@ -47,7 +47,8 @@ export default [
       for (const r of d.rows) {
         if (!r.trend.some((x) => x.round === b)) continue;
         const rs = r.trend.filter((x) => x.round >= a && x.round <= b);
-        const pm = (f: "comp" | "math" | "sci") => mean(rs.map((x) => x[f]));
+        const part = rs.filter((x) => x.part).map((x) => x.round); // 이 기간의 '일부 과목' 회차(검수 M-2)
+        const pm = (f: "comp" | "math" | "sci") => mean(rs.map((x) => x[f]).filter((v): v is number => v != null));
         const pc = (f: "comp" | "math" | "sci") => mean(rs.map((x) => st.round[x.round] && st.round[x.round][f]).filter((v): v is number => v != null));
         const g1 = grpOf(r.hope1), h1: Adm | null = g1 != null ? r.adm[g1] : null, rec = recommend(r.adm);
         const sw = strengths(r, st, d.subjects);
@@ -58,8 +59,8 @@ export default [
           student_id: r.student_id, name: r.name, rank: r.rank, n: d.list.length, hope1: r.hope1, hope2: r.hope2,
           summary: { text: saved.get(r.student_id) ?? auto, auto, saved: saved.has(r.student_id) },
           kpi: [
-            { l: `${EV} 환산 총점 (200)`, v: pm("comp"), c: pc("comp") }, { l: `${EV} 수학 (100)`, v: pm("math"), c: pc("math") },
-            { l: `${EV} 과학 (100 환산)`, v: pm("sci"), c: pc("sci") }, { l: "최종 종합점수", v: r.final, c: st.final },
+            { l: `${EV} 환산 총점 (200)`, v: pm("comp"), c: pc("comp"), part }, { l: `${EV} 수학 (100)`, v: pm("math"), c: pc("math"), part },
+            { l: `${EV} 과학 (100 환산)`, v: pm("sci"), c: pc("sci"), part }, { l: "최종 종합점수", v: r.final, c: st.final },
           ],
           chart: {
             rounds, from: a, to: b, me: r.trend.filter((x) => rounds.includes(x.round)).map((x) => ({ round: x.round, comp: x.comp })),
@@ -154,13 +155,19 @@ export default [
       if (!round) return { ok: true, rounds: [], round: 0, subjects: [], rows: [] };
       const S = W.statsOf(round);
       const cls = body.class_id == null || body.class_id === "" ? null : Number(body.class_id);
+      const names = (ids: number[]) => ids.map((id) => W.subjects.find((s) => s.id === id)?.name ?? "");
+      // '입력 전'(결석이 아닌데 반이 본 과목 점수가 빔, 검수 M-1): 등수·인원에서 잠시 빠진 학생. 점수가 하나도 없는 학생도(표에 줄은 없음)
+      const waiting = W.enr.filter((e) => cls == null || e.class_id === cls).map((e) => ({ e, x: S.wait.find((w) => w.student_id === e.student_id) })).filter(({ x }) => x) // 반·이름 순
+        .map(({ x, e }) => ({ student_id: x!.student_id, name: e.name, class_name: e.class_name, subjects: names(x!.ids), row: !!S.by[x!.student_id] }));
       const rows = W.enr.filter((e) => S.by[e.student_id as string] && (cls == null || e.class_id === cls)).map((e) => {
         const o = S.by[e.student_id as string];
         return {
           student_id: e.student_id, name: e.name, class_id: e.class_id, class_name: e.class_name,
           v: Object.fromEntries(W.subjects.map((s) => [s.id, o[s.id] ?? null])),
           ms: o.ms ?? null, ss: o.ss ?? null, tot: o.tot ?? null, cm: o.cm ?? null, cs: o.cs ?? null, conv: o.conv ?? null,
-          mx: o.mx ?? null, sx: o.sx ?? null, pms: sumPct(S, o, "ms"), pss: sumPct(S, o, "ss"), pconv: o.conv != null ? pctOf(S.conv.vals, o.conv) : null,
+          mx: o.mx ?? null, sx: o.sx ?? null, tx: o.tx ?? null, part: o.part ?? null, miss: o.miss ? names(o.miss) : null, miss_ids: o.miss ?? null,
+          wait: o.wait ? names(o.wait) : null, wait_ids: o.wait ?? null,
+          pms: sumPct(S, o, "ms"), pss: sumPct(S, o, "ss"), pconv: o.conv != null ? pctOf(S.conv.vals, o.conv) : null,
           rank: o.conv != null ? S.rank(o.conv) : null,
         };
       }).sort((a, b) => (b.conv ?? -1) - (a.conv ?? -1));
@@ -174,7 +181,7 @@ export default [
       const groups = S.mixed.m || S.mixed.s ? [...S.groups].sort((a, b) => (corder.get(a.key) ?? 1e9) - (corder.get(b.key) ?? 1e9)).map((g) => ({ class_name: cname.get(g.key) ?? "반 없음", subjects: g.ids.map((id) => sname.get(id)?.name ?? ""), mx: sm(g.ids, "수학"), sx: sm(g.ids, "과학"), hasM: g.ids.some((id) => sname.get(id)?.category === "수학"), hasS: g.ids.some((id) => sname.get(id)?.category === "과학") })) : [];
       const all = W.subjects.filter((s) => s.category !== "기타"), sat = all.filter((s) => S.used.includes(s.id));
       return {
-        ok: true, convMax: { m: 200 * W.cw.m / (W.cw.m + W.cw.s), s: 200 * W.cw.s / (W.cw.m + W.cw.s) }, rounds: W.rounds, round, subjects: sat.length ? sat : all, max: S.max, mx: S.mx, sx: S.sx, cnt: S.cnt, rows, mixed: S.mixed, groups,
+        ok: true, convMax: { m: 200 * W.cw.m / (W.cw.m + W.cw.s), s: 200 * W.cw.s / (W.cw.m + W.cw.s) }, rounds: W.rounds, round, subjects: sat.length ? sat : all, max: S.max, mx: S.mx, sx: S.sx, cnt: S.cnt, rows, mixed: S.mixed, groups, waiting,
         avg: { sub: Object.fromEntries(W.subjects.map((s) => [s.id, S.sub[s.id].avg])), ms: S.ms.avg, ss: S.ss.avg, tot: S.tot.avg, cm: S.cm.avg, cs: S.cs.avg, conv: S.conv.avg },
       };
     },

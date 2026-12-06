@@ -131,15 +131,15 @@ function grid(app: App, sh: Sheet, sid: number, cid: number, ed: boolean): Templ
     const v = el instanceof HTMLInputElement && el.type === "checkbox" ? el.checked : el.value.trim();
     void save(app, sid, cid, st, f, v, el);
   };
-  const num = (st: string, f: Field, v: number | null, max: number, step = "1") => html`<td class="inp"><input type="number" min="0" max=${String(max)} step=${step}
-    inputmode="decimal" .value=${v == null ? "" : String(v)} ?disabled=${!ed} @change=${sv(st, f)} aria-label=${f}></td>`;
+  const num = (st: string, f: Field, v: number | null, max: number, step = "1", ph = "", tip = "") => html`<td class="inp"><input type="number" min="0" max=${String(max)} step=${step}
+    inputmode="decimal" .value=${v == null ? "" : String(v)} placeholder=${ph} title=${tip} ?disabled=${!ed} @change=${sv(st, f)} aria-label=${f}></td>`;
   const noteLab = inf.category === "과학" ? "이론노트 미흡" : "오답노트 미흡";
   const done = sh.records.filter((r) => FIELDS.some((f) => r[f] != null)).length;
   return html`
   ${inf.mock ? html`<div class="note" style="margin:0 0 8px">${inf.mock_max != null
     ? html`${EV} 만점 <b>${inf.mock_max}</b>점 (평가 설정에서 정함). 원점수만 넣으면 평가 때 (원점수 ÷ 만점 × 100)으로 바꿉니다.`
     : html`<span class="chip warn">만점 미정</span> 원점수는 지금 넣어도 됩니다. 만점은 원장님이 평가 설정에서 회차·과목별로 정합니다.`}
-    와이즈만 모의고사 점수는 여기가 아니라 성적 › 모의고사에서 넣습니다.</div>` : nothing}
+    와이즈만 모의고사 점수는 여기가 아니라 성적 › 모의고사에서 넣습니다.<br>시험을 안 본 학생은 출결을 <b>‘결석’</b>으로 고르면 원점수 칸이 <b>‘안 봄’</b>이 되고, 그 학생은 본 과목만으로 합계·등수를 냅니다. 결석이 아닌데 비워 두면 ‘입력 전’으로 보고 그 학생 합계·등수를 채울 때까지 미룹니다.</div>` : nothing}
   ${sh.students.length ? html`<div class="gridwrap"><table class="g wk">
     <thead><tr><th class="fx" style="left:0;min-width:110px">학생</th><th>출결</th><th>교재<br>미지참</th><th>태도<br>지적</th><th title=${noteLab}>${noteLab.split(" ")[0]}<br>미흡</th>
       <th>과제</th><th>발표</th><th>위클리<br>테스트</th>${inf.mock ? html`<th>${EV}<br>원점수</th>` : nothing}</tr></thead>
@@ -153,7 +153,8 @@ function grid(app: App, sh: Sheet, sid: number, cid: number, ed: boolean): Templ
         ${num(id, "beh", r?.beh ?? null, 50)}${num(id, "nt", r?.nt ?? null, 50)}
         <td class="inp sel3"><select ?disabled=${!ed} @change=${sv(id, "hw")} aria-label="과제">${["", "A", "B", "C", "D"].map((o) => html`<option value=${o} ?selected=${(r?.hw ?? "") === o}>${o || "—"}</option>`)}</select></td>
         ${num(id, "act", r?.act ?? null, 50)}${num(id, "test", r?.test ?? null, 100, "0.1")}
-        ${inf.mock ? num(id, "mock", r?.mock ?? null, inf.mock_max ?? 1000, "0.1") : nothing}
+        ${inf.mock ? num(id, "mock", r?.mock ?? null, inf.mock_max ?? 1000, "0.1", r?.att === "결석" ? "안 봄" : "",
+          r?.att === "결석" ? "결석 — 이 과목은 '안 봄'으로 보고 본 과목만으로 합계·등수를 냅니다(점수를 넣으면 점수가 우선)" : "") : nothing}
       </tr>`;
     })}</tbody></table></div>
     <div class="note" style="margin-top:8px">${done}/${sh.students.length}명 입력. 칸을 바꾸면 바로 저장됩니다. 빈 칸은 기본값(출석·교재 지참·지적 0·미흡 0·발표 0)으로 계산합니다. 태도 지적·노트 미흡·발표는 횟수, 위클리테스트는 100점 기준.

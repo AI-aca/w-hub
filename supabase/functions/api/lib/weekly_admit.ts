@@ -21,7 +21,8 @@ export type Cut = Record<number, Record<number, number | null>>;
 const PVL: readonly (readonly [number, string])[] = [[0, "안전"], [-10, "근접"], [-20, "소신"], [-1e9, "도전"]];
 export const pvOf = (m: number | null): string | null => m == null ? null : PVL.find((p) => m >= p[0])![1];
 
-export interface Adm { gi: number; gname: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; rounds?: number[] }
+/** part: 판단에 쓴 회차 중 '일부 과목'(결석 과목이 있어 본 과목만으로 낸 값) 회차 — 화면이 표시한다(검수 M-2) */
+export interface Adm { gi: number; gname: string; cut: number | null; stu: number | null; m: number | null; pv: string | null; rounds?: number[]; part?: number[] }
 
 /** 학생의 모의 종합 추이에서 커트라인이 있는 최근 3회를 골라 그룹마다 비교 */
 export function admission(trend: Trend[], cut: Cut): Adm[] {
@@ -30,7 +31,8 @@ export function admission(trend: Trend[], cut: Cut): Adm[] {
     const rs = rounds.filter((t) => cut[t.round][gi] != null);
     if (!rs.length) return { gi, gname, cut: null, stu: null, m: null, pv: null };
     const c = mean(rs.map((t) => cut[t.round][gi] as number))!, s = mean(rs.map((t) => t.comp))!, m = s - c;
-    return { gi, gname, cut: c, stu: s, m, pv: pvOf(m), rounds: rs.map((t) => t.round) };
+    const part = rs.filter((t) => t.part).map((t) => t.round);
+    return { gi, gname, cut: c, stu: s, m, pv: pvOf(m), rounds: rs.map((t) => t.round), ...(part.length ? { part } : {}) };
   });
 }
 

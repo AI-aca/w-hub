@@ -31,10 +31,12 @@ export async function mockWorld(tx: Tx, t: { id: number; course_id: number }) {
   const enr = await tx`select e.student_id, s.name, s.name_no, e.class_id::int as class_id, k.name as class_name, e.hope1, e.hope2
                        from class.enrollments e join people.students s on s.id = e.student_id left join class.classes k on k.id = e.class_id
                        where e.course_id = ${t.course_id} and e.status = 'active' order by k.sort nulls last, s.name, s.name_no`;
-  const recs = await tx`select r.session_id::int as session_id, r.student_id, r.class_id::int as class_id, c.subject_id::int as subject_id, r.mock::float as value
-                        from class.records r join class.session_cells c on c.session_id = r.session_id and c.class_id = r.class_id
-                        join class.sessions s on s.id = r.session_id
-                        where s.term_id = ${t.id} and r.mock is not null and c.subject_id is not null`;
+  // 원점수가 있는 기록 + 원점수 없이 출결이 '결석'인 기록(그 과목 '안 봄', 검수 M-1). 결석이 아닌 빈칸은 '입력 전'
+  const all = await tx`select r.session_id::int as session_id, r.student_id, r.class_id::int as class_id, c.subject_id::int as subject_id, r.mock::float as value
+                       from class.records r join class.session_cells c on c.session_id = r.session_id and c.class_id = r.class_id
+                       join class.sessions s on s.id = r.session_id
+                       where s.term_id = ${t.id} and (r.mock is not null or r.att = '결석') and c.subject_id is not null`;
+  const recs = all.filter((x) => x.value != null), offs = all.filter((x) => x.value == null);
   const maxes = await tx`select m.session_id::int as session_id, m.subject_id::int as subject_id, m.max_score::float as m from class.mock_max m
                          join class.sessions s on s.id = m.session_id where s.term_id = ${t.id}`;
   const mm = new Map(maxes.map((x) => [`${x.session_id}:${x.subject_id}`, x.m as number]));
@@ -63,6 +65,12 @@ export async function mockWorld(tx: Tx, t: { id: number; course_id: number }) {
         clsOf[x.student_id as string] = x.class_id as number; // 그 회차에 점수를 받은 반(나중 기록 기준)
       }
     }
+    const abs: { student_id: string; subject_id: number }[] = [];
+    const scored = new Set([...last.values()].map((y) => y.student_id));
+    if (w) for (const x of offs) if (weekOf.get(x.session_id as number) === w.no) {
+      abs.push({ student_id: x.student_id as string, subject_id: x.subject_id as number });
+      if (!scored.has(x.student_id as string)) clsOf[x.student_id as string] = x.class_id as number; // 점수 없이 결석만 있는 학생의 그 회차 반
+    }
     const max: Record<number, number | null> = {};
     for (const sb of subjects) {
       max[sb.id] = null;
@@ -71,15 +79,15 @@ export async function mockWorld(tx: Tx, t: { id: number; course_id: number }) {
         if (v != null) { max[sb.id] = v; break; }
       }
     }
-    const S = mockStats({ students: enr.map((e) => e.student_id as string), subjects, recs: [...last.values()], max, cw, cls: clsOf });
+    const S = mockStats({ students: enr.map((e) => e.student_id as string), subjects, recs: [...last.values()], max, cw, cls: clsOf, abs });
     cache.set(round, S);
     return S;
   };
   const rounds = mockWeeks.map((w) => ({ round: w.round!, date: w.from, label: md(w.from), has: [...recs].some((x) => weekOf.get(x.session_id as number) === w.no) }));
-  /** 평가 대시보드 추이용: 그 회차 그 학생의 수학·과학 백분율(성적표와 같은 값). 환산 총점이 없으면 null */
+  /** 평가 대시보드 추이용: 그 회차 그 학생의 수학·과학 백분율과 환산 총점(성적표와 같은 값, 본 과목만), 결석 과목 이름(part, '일부 과목' 표시). 환산 총점이 없으면 null */
   const mockOf = (round: number, sid: string) => {
     const o = statsOf(round).by[sid];
-    return o && o.conv != null && o.pm != null && o.ps != null ? { math: o.pm, sci: o.ps } : null;
+    return o && o.conv != null ? { math: o.pm ?? null, sci: o.ps ?? null, comp: o.conv, part: o.miss ? o.miss.map((id) => subjects.find((s) => s.id === id)?.name ?? "") : null } : null;
   };
   return { sessions, weeks, mockWeeks, subjects, classes, enr, rules: r, cw, statsOf, mockOf, rounds, max: (round: number) => statsOf(round).max };
 }
