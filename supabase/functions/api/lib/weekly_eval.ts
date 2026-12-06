@@ -13,6 +13,9 @@ export interface Rec {
 export interface Input {
   rules: Rules; subjects: Subject[]; sessions: Session[]; students: { student_id: string; name: string; name_no: number }[];
   records: Rec[]; maxOf: (sessionId: number, subjectId: number) => number | null;
+  /** 실전특강 평가 회차의 학생 수학·과학 백분율(만점 대비 %)을 밖에서 줄 때. 주면 모의 종합 추이(trend)는 이 값으로만 만든다 —
+   *  서버는 성적표와 같은 계산(lib/weekly_report.ts mockStats, 반마다 과목 규칙)을 넘겨 두 화면 숫자를 하나로 맞춘다(문서 61 1-3). 없으면 원본 computeEval 규칙(학생이 본 과목만). */
+  mockOf?: (round: number, studentId: string) => { math: number; sci: number } | null;
 }
 
 export interface Comp { attendance: number; textbook: number; attitude: number; activity: number; homework: number | null; test: number | null; mock: number | null; nt: number; ded: number; total: number; actN: number }
@@ -135,7 +138,10 @@ export function evaluate(inp: Input) {
         if (sb.category === MATH) { mr += v; mx += m; } else if (sb.category === SCI) { sr += v; sx += m; }
       }
       if (hasM && hasS) r.raw[w.round!] = raw; // 원본: 수학·과학 원점수가 둘 다 있는 회차만 리포트 성적표 열이 된다
-      if (mx && sx) {
+      if (inp.mockOf) {
+        const o = inp.mockOf(w.round!, s.student_id);
+        if (o) r.trend.push({ round: w.round!, math: o.math, sci: o.sci, comp: o.math * fm2 + o.sci * fs2 });
+      } else if (mx && sx) {
         const a = mr / mx * 100, b = sr / sx * 100;
         r.trend.push({ round: w.round!, math: a, sci: b, comp: a * fm2 + b * fs2 });
       }

@@ -1,75 +1,18 @@
 // 커트라인·1지망·학생 리포트·모의고사 성적표·엑셀 백업 (성적·주말반 권한). 계산 규칙은 lib/weekly_admit.ts, lib/weekly_report.ts(참고사이트와 같음, 문서 50).
 // 커트라인 = 학기 × 모의 회차 × 그룹, 1·2지망 = 수강 등록 줄, 리포트 총평 = 학기 × 학생 × 차수(고친 문안만 저장).
-import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { termOf } from "../../lib/scope.ts";
 import { fail, str } from "../../lib/util.ts";
 import { type Adm, GROUPS, grpOf, isSchool, recommend, SCHOOLS } from "../../lib/weekly_admit.ts";
-import { type Session, type Subject, weeksOf } from "../../lib/weekly_eval.ts";
+import { weeksOf } from "../../lib/weekly_eval.ts";
 import { windowsOf } from "../../lib/weekly_focus.ts";
-import { actionPlan, chartNote, fuSummary, hwLetter, mockStats, mockTable, type MockS, pctOf, strengths, summaryText } from "../../lib/weekly_report.ts";
+import { actionPlan, chartNote, fuSummary, hwLetter, mockTable, pctOf, strengths, summaryText, sumPct } from "../../lib/weekly_report.ts";
 import { mean } from "../../lib/weekly_eval.ts";
-import { rules } from "./actions.ts";
-import { cutOf, evalData } from "./dashboard.ts";
+import { cutOf, evalData, md, mockWorld } from "./dashboard.ts";
 import { followsOf, sessionsOf } from "./focus.ts";
 import { EV } from "../../lib/class_words.ts";
 
-const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
-
-/** 학기의 실전특강 평가 회차 자료(칸 이름은 옛 그대로 mock): 주차·과목·수강생·원점수·만점. 회차(1부터)마다 그 회차를 본 학생 모두 기준 성적표 계산을 돕는다. */
-async function mockWorld(tx: Tx, t: { id: number; course_id: number }) {
-  const sessions = await sessionsOf(tx, t.id);
-  const { weeks, weekOf } = weeksOf(sessions);
-  const r = await rules(tx, t.course_id);
-  const subjects = await tx`select id::int as id, name, category, sort from class.subjects where course_id = ${t.course_id} order by sort, id` as unknown as Subject[];
-  const enr = await tx`select e.student_id, s.name, s.name_no, e.class_id::int as class_id, k.name as class_name, e.hope1, e.hope2
-                       from class.enrollments e join people.students s on s.id = e.student_id left join class.classes k on k.id = e.class_id
-                       where e.course_id = ${t.course_id} and e.status = 'active' order by k.sort nulls last, s.name, s.name_no`;
-  const recs = await tx`select r.session_id::int as session_id, r.student_id, c.subject_id::int as subject_id, r.mock::float as value
-                        from class.records r join class.session_cells c on c.session_id = r.session_id and c.class_id = r.class_id
-                        join class.sessions s on s.id = r.session_id
-                        where s.term_id = ${t.id} and r.mock is not null and c.subject_id is not null`;
-  const maxes = await tx`select m.session_id::int as session_id, m.subject_id::int as subject_id, m.max_score::float as m from class.mock_max m
-                         join class.sessions s on s.id = m.session_id where s.term_id = ${t.id}`;
-  const mm = new Map(maxes.map((x) => [`${x.session_id}:${x.subject_id}`, x.m as number]));
-  const def = (r.mock_default ?? {}) as Record<string, number>;
-  const maxOf = (sid: number, sub: number) => mm.get(`${sid}:${sub}`) ?? (def[String(sub)] != null ? Number(def[String(sub)]) : null);
-  const ord = new Map(sessions.map((s) => [s.id, s.on_date + s.start_t]));
-  const bySess = new Map<number, Session[]>();
-  for (const s of [...sessions].sort((a, b) => (ord.get(a.id)!).localeCompare(ord.get(b.id)!))) {
-    const w = weekOf.get(s.id)!;
-    bySess.set(w, [...(bySess.get(w) ?? []), s]);
-  }
-  const cw = { m: Number(r.cat_weights?.["수학"] ?? 60), s: Number(r.cat_weights?.["과학"] ?? 40) };
-  const cache = new Map<number, MockS>();
-  const mockWeeks = weeks.filter((w) => w.mock);
-  /** 모의 n회 전체 수강생 성적표 계산. 같은 주 같은 과목이 두 번이면 나중 회차 값(원본도 덮어씀) */
-  const statsOf = (round: number): MockS => {
-    const hit = cache.get(round);
-    if (hit) return hit;
-    const w = mockWeeks.find((x) => x.round === round);
-    const last = new Map<string, { student_id: string; subject_id: number; value: number }>();
-    if (w) {
-      for (const x of [...recs].sort((a, b) => (ord.get(a.session_id as number) ?? "").localeCompare(ord.get(b.session_id as number) ?? ""))) {
-        if (weekOf.get(x.session_id as number) === w.no) last.set(`${x.student_id}:${x.subject_id}`, { student_id: x.student_id as string, subject_id: x.subject_id as number, value: x.value as number });
-      }
-    }
-    const max: Record<number, number | null> = {};
-    for (const sb of subjects) {
-      max[sb.id] = null;
-      for (const s of (w ? bySess.get(w.no) ?? [] : [])) {
-        const v = maxOf(s.id, sb.id);
-        if (v != null) { max[sb.id] = v; break; }
-      }
-    }
-    const S = mockStats({ students: enr.map((e) => e.student_id as string), subjects, recs: [...last.values()], max, cw });
-    cache.set(round, S);
-    return S;
-  };
-  const rounds = mockWeeks.map((w) => ({ round: w.round!, date: w.from, label: md(w.from), has: [...recs].some((x) => weekOf.get(x.session_id as number) === w.no) }));
-  return { sessions, weeks, mockWeeks, subjects, enr, rules: r, cw, statsOf, rounds, max: (round: number) => statsOf(round).max };
-}
 
 const hopeIn = (v: unknown, what: string): string => {
   const s = str(v, 40);
@@ -217,14 +160,21 @@ export default [
           student_id: e.student_id, name: e.name, class_id: e.class_id, class_name: e.class_name,
           v: Object.fromEntries(W.subjects.map((s) => [s.id, o[s.id] ?? null])),
           ms: o.ms ?? null, ss: o.ss ?? null, tot: o.tot ?? null, cm: o.cm ?? null, cs: o.cs ?? null, conv: o.conv ?? null,
-          pms: o.ms != null ? pctOf(S.ms.vals, o.ms) : null, pss: o.ss != null ? pctOf(S.ss.vals, o.ss) : null, pconv: o.conv != null ? pctOf(S.conv.vals, o.conv) : null,
+          mx: o.mx ?? null, sx: o.sx ?? null, pms: sumPct(S, o, "ms"), pss: sumPct(S, o, "ss"), pconv: o.conv != null ? pctOf(S.conv.vals, o.conv) : null,
           rank: o.conv != null ? S.rank(o.conv) : null,
         };
       }).sort((a, b) => (b.conv ?? -1) - (a.conv ?? -1));
-      // 열 = 그 회차 합계 과목(lib/weekly_report.ts roundSubjects — '정수' 규칙은 그 함수 한 곳). 점수가 하나도 없는 회차는 과목 전부.
+      // 열 = 그 회차에 어느 반이든 본 과목(lib/weekly_report.ts roundSubjects — 반마다 과목 규칙은 그 함수 한 곳). 점수가 하나도 없는 회차는 과목 전부.
+      // 반마다 본 과목이 다르면(mixed) 반 이름·과목·만점을 함께 보내 화면이 한 줄로 알린다.
+      // 반 이름·순서는 과정의 반 목록(화면 반 순서 sort, 검수 L-3). 옛 반(옮기기 전)도 이름이 나온다.
+      const cname = new Map(W.classes.map((k) => [String(k.id), k.name as string])), corder = new Map(W.classes.map((k, i) => [String(k.id), i]));
+      const sname = new Map(W.subjects.map((s) => [s.id, s]));
+      // 그 갈래 점수가 아직 없는 반은 null('입력 전') — 빈 목록 만점을 0점으로 보이지 않게(검수 L-1)
+      const sm = (ids: number[], cat: string) => { const xs = ids.map((id) => sname.get(id)!).filter((x) => x && x.category === cat); return xs.length && xs.every((x) => S.max[x.id] != null) ? xs.reduce((a, x) => a + S.max[x.id]!, 0) : null; };
+      const groups = S.mixed.m || S.mixed.s ? [...S.groups].sort((a, b) => (corder.get(a.key) ?? 1e9) - (corder.get(b.key) ?? 1e9)).map((g) => ({ class_name: cname.get(g.key) ?? "반 없음", subjects: g.ids.map((id) => sname.get(id)?.name ?? ""), mx: sm(g.ids, "수학"), sx: sm(g.ids, "과학"), hasM: g.ids.some((id) => sname.get(id)?.category === "수학"), hasS: g.ids.some((id) => sname.get(id)?.category === "과학") })) : [];
       const all = W.subjects.filter((s) => s.category !== "기타"), sat = all.filter((s) => S.used.includes(s.id));
       return {
-        ok: true, convMax: { m: 200 * W.cw.m / (W.cw.m + W.cw.s), s: 200 * W.cw.s / (W.cw.m + W.cw.s) }, rounds: W.rounds, round, subjects: sat.length ? sat : all, max: S.max, mx: S.mx, sx: S.sx, cnt: S.cnt, rows,
+        ok: true, convMax: { m: 200 * W.cw.m / (W.cw.m + W.cw.s), s: 200 * W.cw.s / (W.cw.m + W.cw.s) }, rounds: W.rounds, round, subjects: sat.length ? sat : all, max: S.max, mx: S.mx, sx: S.sx, cnt: S.cnt, rows, mixed: S.mixed, groups,
         avg: { sub: Object.fromEntries(W.subjects.map((s) => [s.id, S.sub[s.id].avg])), ms: S.ms.avg, ss: S.ss.avg, tot: S.tot.avg, cm: S.cm.avg, cs: S.cs.avg, conv: S.conv.avg },
       };
     },

@@ -123,7 +123,7 @@ Deno.test({ name: "1·2지망: 입력 권한, 목록 학교만, 평가 결과에
   eq(A.focus.map((x: J) => [x.hope1, x.h1pv]), [["경기과학고", "근접"], ["인천과학예술영재학교", "근접"], ["서울과학고", "안전"]], "최종 낮은 순 + 1지망 판단");
 }});
 
-Deno.test({ name: "학생 리포트: 차수·성적표(평균·백분위)·지원 가능·총평 저장", ...opts, fn: async () => {
+Deno.test({ name: "학생 리포트: 차수·성적표(평균·상위 %)·지원 가능·총평 저장", ...opts, fn: async () => {
   eq((await W(onlyClass, "reportData", { term_id: I.term, class_id: I.A })).status, 403);
   const d = (await W(viewer, "reportData", { term_id: I.term, class_id: I.A, k: 1 })).json;
   eq([d.wins.length, d.k, d.mockCount, d.reports.length], [1, 1, 3, 3]);
@@ -264,6 +264,7 @@ Deno.test({ name: "문서 61: '정수'처럼 어떤 회차에만 있는 과목 �
   await W(owner, "rosterAdd", { course_id: I.course, student_ids: [ra] });
   const rr = (await W(owner, "rosterList", { course_id: I.course })).json.rows.find((x: J) => x.student_id === ra);
   eq((await W(owner, "rosterSave", { course_id: I.course, student_id: ra, ver: rr.ver, class_id: B })).status, 200);
+  Object.assign(I, { t3, B, num, ra });
   const mk = async (d: string, t: string, sub: number, wk: string) => {
     const r = (await W(owner, "sessionSave", { term_id: t3, on_date: d, start_t: t, end_t: "23:00", week_label: wk, mock: true, cells: [{ class_id: I.A, subject_id: sub }, { class_id: B, subject_id: sub }] })).json;
     return r.sessions.find((x: J) => x.on_date === d && x.start_t.startsWith(t)).id as number;
@@ -283,9 +284,97 @@ Deno.test({ name: "문서 61: '정수'처럼 어떤 회차에만 있는 과목 �
   eq([by(r2, I["가학생"]).ms, by(r2, I["가학생"]).tot, Math.round(by(r2, I["가학생"]).conv * 1e6) / 1e6], [40, 70, 200]);
   eq(r2.rows.map((x: J) => [x.rank, Math.round(x.conv * 1e6) / 1e6]), [[1, 200], [2, 154], [3, 100]], "환산: 라 = 30/40×120 + 24/30×80 = 154");
   const a2 = (await W(viewer, "mockSheet", { term_id: t3, round: 2, class_id: I.A })).json;
-  eq([a2.rows.map((x: J) => [x.student_id === I["가학생"] ? "가" : "나", x.rank, x.pconv]), a2.cnt], [[["가", 1, by(r2, I["가학생"]).pconv], ["나", 3, by(r2, I["나학생"]).pconv]], 3], "A반만 골라도 석차·백분위·응시자 수는 그 회차를 본 학생 모두(B반 라 포함)");
+  eq([a2.rows.map((x: J) => [x.student_id === I["가학생"] ? "가" : "나", x.rank, x.pconv]), a2.cnt], [[["가", 1, by(r2, I["가학생"]).pconv], ["나", 3, by(r2, I["나학생"]).pconv]], 3], "A반만 골라도 석차·상위 %·응시자 수는 그 회차를 본 학생 모두(B반 라 포함)");
   const ev = (await W(viewer, "evalClass", { term_id: t3, class_id: I.A })).json;
   eq(ev.rows.find((x: J) => x.student_id === I["가학생"]).trend.map((t: J) => [t.round, Math.round(t.comp * 1e6) / 1e6]), [[1, 200], [2, 200]], "평가 대시보드 종합도 정수 없는 회차가 빠지지 않음");
 }});
 
+Deno.test({ name: "문서 61 1-3 반마다 과목(원장님 2026-12-06): A반만 정수를 본 3회 — B반 학생도 합계·환산·석차가 나옴, 석차는 모두 함께 환산 점수로", ...opts, fn: async () => {
+  const { t3, B, num, ra } = I;
+  const mk = async (d: string, t: string, sub: number, cls: number[]) => {
+    const r = (await W(owner, "sessionSave", { term_id: t3, on_date: d, start_t: t, end_t: "23:00", week_label: "3주", mock: true, cells: cls.map((k) => ({ class_id: k, subject_id: sub })) })).json;
+    return r.sessions.find((x: J) => x.on_date === d && x.start_t.startsWith(t)).id as number;
+  };
+  // 3회 = 대수(두 반)·정수(A반만)·물리(두 반)
+  const w3 = { alg: await mk("2027-07-17", "10:00", I.mathSub, [I.A, B]), num: await mk("2027-07-17", "13:00", num, [I.A]), phy: await mk("2027-07-18", "10:00", I.sciSub, [I.A, B]) };
+  eq((await W(mgr, "mockMaxSave", { term_id: t3, session_id: w3.num, subject_id: num, max_score: 20 })).status, 200);
+  const put = async (sess: number, sid: string, cls: number, v: number) => eq((await W(tch, "recordSave", { session_id: sess, class_id: cls, student_id: sid, field: "mock", value: v })).status, 200);
+  for (const [sid, v] of [[I["가학생"], [36, 16, 27]], [I["나학생"], [24, 12, 18]]] as [string, number[]][]) { await put(w3.alg, sid, I.A, v[0]); await put(w3.num, sid, I.A, v[1]); await put(w3.phy, sid, I.A, v[2]); }
+  await put(w3.alg, ra, B, 32); await put(w3.phy, ra, B, 21);
+  const r3 = (await W(viewer, "mockSheet", { term_id: t3, round: 3 })).json;
+  const by = (sid: string) => r3.rows.find((x: J) => x.student_id === sid);
+  const r6 = (v: number) => Math.round(v * 1e6) / 1e6;
+  eq([r3.mixed, r3.groups], [{ m: true, s: false }, [{ class_name: "A반", subjects: ["대수", "물리", "정수"], mx: 60, sx: 30, hasM: true, hasS: true }, { class_name: "B반", subjects: ["대수", "물리"], mx: 40, sx: 30, hasM: true, hasS: true }]], "반마다 과목이 다른 회차 — 화면이 한 줄로 알림");
+  eq([by(ra).ms, by(ra).mx, by(ra).tot, r6(by(ra).conv)], [32, 40, 53, 152], "B반 라: 대수만으로 수학 32/40 → 환산 96 + 56 = 152(전에는 빈칸)");
+  eq([by(I["가학생"]).ms, by(I["가학생"]).mx, r6(by(I["가학생"]).conv), r6(by(I["나학생"]).conv)], [52, 60, 176, 120], "A반: 대수+정수 52/60 → 104 + 72 = 176, 나 = 72 + 48 = 120");
+  eq([r3.cnt, r3.rows.map((x: J) => [x.rank, r6(x.conv)])], [3, [[1, 176], [2, 152], [3, 120]]], "석차는 세 명 모두 함께, 환산 점수로");
+  eq([by(I["가학생"]).pms, by(ra).pms, by(I["나학생"]).pms, by(ra).pss], [33.3, 66.7, 100, 66.7], "수학 합계 상위 %는 만점 대비 백분율(86.7·80·60)로");
+  eq([r3.avg.ms, r3.avg.tot, r3.avg.ss], [null, null, 22], "만점이 다른 수학 합계·총점 평균은 비움");
+  const b3 = (await W(viewer, "mockSheet", { term_id: t3, round: 3, class_id: B })).json;
+  eq([b3.rows.map((x: J) => [x.rank, x.pconv]), b3.cnt], [[[2, by(ra).pconv]], 3], "B반만 골라도 석차·인원은 모두 기준");
+  // 모든 반이 같은 과목을 본 2회는 전과 같음(위 시험 값 그대로) + 알림 없음
+  const r2 = (await W(viewer, "mockSheet", { term_id: t3, round: 2 })).json;
+  eq([r2.mixed, r2.groups, r2.rows.map((x: J) => [x.rank, r6(x.conv), x.mx])], [{ m: false, s: false }, [], [[1, 200, 40], [2, 154, 40], [3, 100, 40]]]);
+  // 학생 리포트 성적표: 3회 라의 수학 합계 만점 40
+  const rp = (await W(viewer, "reportData", { term_id: t3, class_id: B, k: 1 })).json.reports.find((x: J) => x.student_id === ra);
+  const t3r = rp.mock.find((x: J) => x.round === 3);
+  const row = (l: string) => t3r.rows.find((x: J) => x.label === l).c;
+  eq([row("수학 합계").v, row("수학 합계").max, row("수학 합계").pct, row("총점").max, row("정수").v], [32, 40, 66.7, 70, null], "리포트도 자기 반 만점(정수 줄은 1회에 B반도 봐서 남음, 3회 칸은 빈칸)");
+  // 엑셀 백업에도 라의 3회 합계
+  const bk = (await W(mgr, "weeklyBackup", { term_id: t3 })).json.sheets.find((x: J) => x.name === "실전특강 평가");
+  const line = bk.rows.find((x: unknown[]) => x[0] === "3회" && x[1] === "B반");
+  eq(line.slice(-6, -3), [32, 21, 53]);
+}});
+Deno.test({ name: "검수 M-1·M-2: 결시·반 옮김·만점 없는 과목 — 평가 대시보드와 성적표가 같은 학생·같은 회차에 같은 숫자", ...opts, fn: async () => {
+  const { t3, B, num, ra } = I;
+  const newStu = async (name: string, cls: number) => {
+    const id = (await W(owner, "studentSave", { name })).json.id as string;
+    await W(owner, "rosterAdd", { course_id: I.course, student_ids: [id] });
+    const r = (await W(owner, "rosterList", { course_id: I.course })).json.rows.find((x: J) => x.student_id === id);
+    eq((await W(owner, "rosterSave", { course_id: I.course, student_id: id, ver: r.ver, class_id: cls })).status, 200);
+    return id;
+  };
+  const ba = await newStu("바학생", I.A), ma = await newStu("마학생", B);
+  const mk = async (d: string, t: string, sub: number, cls: number[], wk: string) => {
+    const r = (await W(owner, "sessionSave", { term_id: t3, on_date: d, start_t: t, end_t: "23:00", week_label: wk, mock: true, cells: cls.map((k) => ({ class_id: k, subject_id: sub })) })).json;
+    return r.sessions.find((x: J) => x.on_date === d && x.start_t.startsWith(t)).id as number;
+  };
+  const put = async (sess: number, sid: string, cls: number, v: number | null) => { if (v != null) eq((await W(tch, "recordSave", { session_id: sess, class_id: cls, student_id: sid, field: "mock", value: v })).status, 200); };
+  // 4회 = 대수(두 반)·정수(A반만)·물리(두 반). 바(A반)는 정수 결시, 마는 B반으로 본 뒤 A반으로 옮김
+  const w4 = { alg: await mk("2027-07-24", "10:00", I.mathSub, [I.A, B], "4주"), num: await mk("2027-07-24", "13:00", num, [I.A], "4주"), phy: await mk("2027-07-25", "10:00", I.sciSub, [I.A, B], "4주") };
+  eq((await W(mgr, "mockMaxSave", { term_id: t3, session_id: w4.num, subject_id: num, max_score: 20 })).status, 200);
+  const r4: [string, number, (number | null)[]][] = [[I["가학생"], I.A, [38, 18, 28]], [I["나학생"], I.A, [22, 11, 16]], [ba, I.A, [30, null, 25]], [ra, B, [33, null, 22]], [ma, B, [28, null, 20]]];
+  for (const [sid, cls, v] of r4) { await put(w4.alg, sid, cls, v[0]); await put(w4.num, sid, cls, v[1]); await put(w4.phy, sid, cls, v[2]); }
+  const rr = (await W(owner, "rosterList", { course_id: I.course })).json.rows.find((x: J) => x.student_id === ma);
+  eq((await W(owner, "rosterSave", { course_id: I.course, student_id: ma, ver: rr.ver, class_id: I.A })).status, 200);
+  // 5회 = 대수(두 반)·기하(A반만, 만점 없음)·물리(두 반)
+  await W(owner, "classSetup", { kind: "subject", course_id: I.course, name: "기하", category: "수학" });
+  const geo = (await W(owner, "classMeta")).json.subjects.find((x: J) => x.name === "기하").id;
+  const w5 = { alg: await mk("2027-07-31", "10:00", I.mathSub, [I.A, B], "5주"), geo: await mk("2027-07-31", "13:00", geo, [I.A], "5주"), phy: await mk("2027-08-01", "10:00", I.sciSub, [I.A, B], "5주") };
+  const r5: [string, number, (number | null)[]][] = [[I["가학생"], I.A, [35, 10, 25]], [I["나학생"], I.A, [20, 8, 15]], [ba, I.A, [25, 9, 20]], [ma, I.A, [30, 12, 24]], [ra, B, [31, null, 23]]];
+  for (const [sid, cls, v] of r5) { await put(w5.alg, sid, cls, v[0]); await put(w5.geo, sid, cls, v[1]); await put(w5.phy, sid, cls, v[2]); }
+  const sheet = async (round: number) => (await W(viewer, "mockSheet", { term_id: t3, round })).json;
+  const s4 = await sheet(4), s5 = await sheet(5);
+  const conv = (d: J, sid: string) => d.rows.find((x: J) => x.student_id === sid)?.conv ?? null;
+  const r6 = (v: number | null) => v == null ? v : Math.round(v * 1e6) / 1e6;
+  eq(r6(conv(s4, ma)), r6(28 / 40 * 100 * 1.2 + 20 / 30 * 100 * 0.8), "M-1: 마는 4회를 B반으로 봄 → 지금 A반이어도 B반 과목(대수·물리)으로 합계·환산");
+  eq(s4.rows.find((x: J) => x.student_id === ma).class_name, "A반", "표의 반 이름은 지금 반");
+  eq(conv(s4, ba), null, "바는 A반이 본 정수를 결시 → 합계·환산 없음(규칙)");
+  eq([conv(s5, I["가학생"]), conv(s5, ma), r6(conv(s5, ra))], [null, null, r6(31 / 40 * 100 * 1.2 + 23 / 30 * 100 * 0.8)], "5회: A반은 만점 없는 기하 때문에 환산 없음, B반은 그대로");
+  // 두 화면 값이 같음: 모든 반·모든 학생·1~5회
+  const all = await Promise.all([1, 2, 3, 4, 5].map(sheet));
+  let n = 0, hit = 0;
+  for (const k of [I.A, B]) {
+    const ev = (await W(viewer, "evalClass", { term_id: t3, class_id: k })).json;
+    for (const row of ev.rows) for (const [i, sh] of all.entries()) {
+      const t = row.trend.find((x: J) => x.round === i + 1);
+      eq(t ? t.comp : null, conv(sh, row.student_id), `평가 대시보드 ${row.name} ${i + 1}회 = 성적표`);
+      n++; if (t) hit++;
+    }
+  }
+  eq([n, hit], [30, 14], "6명(A반 가·나·다·바·마, B반 라) × 5회, 값이 있는 칸 14 = 1~3회 9(가·나·라) + 4회 4(가·나·라·마) + 5회 1(라). 빈칸 16 = 이 학기 기록 없는 다 5, 바·마 1~3회 6, 바 4회 결시 1, A반 5회 만점 없음 4");
+  // 리포트 흐름(학생 리포트 KPI·차트)도 같은 추이
+  const rp = (await W(viewer, "reportData", { term_id: t3, class_id: I.A, k: 1 })).json.reports.find((x: J) => x.student_id === I["가학생"]);
+  eq(rp.chart.me.map((x: J) => [x.round, x.comp]), [1, 2, 3].map((m) => [m, conv(all[m - 1], I["가학생"])]));
+}});
 Deno.test({ name: "정리", ...opts, fn: async () => { await jwks.shutdown(); } });

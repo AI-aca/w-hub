@@ -129,54 +129,112 @@ export function summaryText(r: Row, st: Stats, adm: Adm[], k: number, subjects: 
 export const pctOf = (vals: number[], v: number): number | null =>
   vals.length ? Math.round((1 + vals.filter((x) => x > v).length) / vals.length * 1000) / 10 : null;
 
-export interface MockSum { ms?: number; ss?: number; tot?: number; cm?: number; cs?: number; conv?: number; [subjectId: number]: number }
+export interface MockSum {
+  ms?: number; ss?: number; tot?: number; cm?: number; cs?: number; conv?: number;
+  /** 이 학생의 수학·과학 만점 합(자기 반이 본 과목) — 반마다 과목이 다른 회차에서 학생마다 다를 수 있다 */
+  mx?: number | null; sx?: number | null;
+  /** 만점 대비 백분율(합계 ÷ 자기 만점 × 100). 반마다 과목이 다른 회차의 상위 %는 이것으로 견준다 */
+  pm?: number; ps?: number; pt?: number;
+  [subjectId: number]: number;
+}
 export interface MockStat { avg: number | null; vals: number[] }
 export interface MockS {
-  max: Record<number, number | null>; mx: number | null; sx: number | null; by: Record<string, Record<number, number> & MockSum>;
+  max: Record<number, number | null>; mx: number | null; sx: number | null; by: Record<string, MockSum>;
   sub: Record<number, MockStat>; ms: MockStat; ss: MockStat; tot: MockStat; conv: MockStat; cm: MockStat; cs: MockStat; cnt: number; rank: (v: number) => number;
-  /** 이 회차 합계에 넣은 과목 번호(roundSubjects) — 성적표 열·리포트 줄도 이것을 쓴다 */
+  /** 이 회차에 누군가 본 과목 번호(모든 반의 합) — 성적표 열·리포트 줄도 이것을 쓴다 */
   used: number[];
+  /** 학생 한 명의 합계 과목 번호(그 학생의 반이 본 과목, roundSubjects) — 리포트 줄은 이것을 쓴다 */
+  of: (studentId: string) => number[];
+  /** 반마다 본 과목이 다른 회차인지(수학·과학 따로). 다르면 합계 평균은 비우고, 합계 상위 %는 백분율로 견준다 */
+  mixed: { m: boolean; s: boolean };
+  /** 반(묶음)마다 본 과목 번호 — 화면 안내 한 줄용. 반 정보가 없으면 묶음 하나("") */
+  groups: { key: string; ids: number[] }[];
+  /** 만점 대비 백분율 모음(반마다 과목이 다른 회차의 상위 %용) */
+  pm: MockStat; ps: MockStat; pt: MockStat;
 }
 
-/** '정수'처럼 회차마다 있을 때도 없을 때도 있는 과목의 규칙 — 이 함수 한 곳에만 둔다(문서 61 1-3).
- *  지금: 그 회차에 **한 명이라도** 점수가 있는 과목을 그 회차 합계 과목으로 친다(회차 단위, 반을 가리지 않음). 학생은 그 과목을 다 봤을 때만 합계가 나온다.
- *  그래서 한 반만 정수를 본 회차는 정수가 합계 과목이 되어, 정수를 안 본 다른 반 학생은 수학 합계·환산·석차가 빈칸이고 인원에서도 빠진다.
- *  원장님께 여쭙는 중(반 단위로 볼지). 바꾸게 되면 이 함수(와 그 결과를 쓰는 mockStats 의 합계 줄)만 고친다. 평가 대시보드(weekly_eval)는 학생마다 있는 과목만 더하므로 이 경우 두 화면 숫자가 다를 수 있다(이전부터). */
-export function roundSubjects(subjects: Subject[], got: Record<string, Record<number, number>>): Subject[] {
-  const sat = new Set(Object.values(got).flatMap((o) => Object.keys(o).map(Number)));
-  return subjects.filter((s) => sat.has(s.id));
+export interface RoundSubj {
+  /** 이 회차에 누군가 본 과목(모든 반의 합) */
+  used: Subject[];
+  /** 학생 한 명의 합계 과목 = 그 학생의 반이 이 회차에 본 과목 */
+  of: (studentId: string) => Subject[];
+  groups: { key: string; ids: number[] }[];
+  mixed: { m: boolean; s: boolean };
+}
+
+/** 회차마다·반마다 다른 과목('정수'처럼 어떤 반만 보는 과목)의 규칙 — 이 함수 한 곳에만 둔다(문서 61 1-3, 원장님 답 2026-12-06).
+ *  학생의 합계 과목 = **그 학생의 반**에서 이 회차에 한 명이라도 점수가 있는 과목. 학생은 그 과목을 다 봤을 때 합계가 나온다(원본과 같은 규칙을 반 단위로).
+ *  그래서 W1반만 정수를 본 회차에도 W2반 학생은 대수만으로 수학 합계·만점·환산이 나온다(빈칸 없음).
+ *  반 정보(cls)를 주지 않거나 모든 반이 같은 과목을 본 회차는 '회차에 누군가 본 과목' 하나로 계산되어 전과 값이 같다.
+ *  평가 대시보드(weekly_eval)는 학생마다 있는 과목만 더하므로(이전부터) 이 성적표와 계산 방식이 다르다. */
+export function roundSubjects(subjects: Subject[], got: Record<string, Record<number, number>>, cls: Record<string, string | number | null | undefined> = {}): RoundSubj {
+  const keyOf = (sid: string) => String(cls[sid] ?? "");
+  const sets = new Map<string, Set<number>>();
+  for (const [sid, o] of Object.entries(got)) {
+    const k = keyOf(sid), set = sets.get(k) ?? new Set<number>();
+    for (const id of Object.keys(o)) set.add(Number(id));
+    sets.set(k, set);
+  }
+  const all = new Set([...sets.values()].flatMap((s) => [...s]));
+  const used = subjects.filter((s) => all.has(s.id));
+  const byKey = new Map([...sets].map(([k, set]) => [k, subjects.filter((s) => set.has(s.id))]));
+  const groups = [...byKey].map(([key, xs]) => ({ key, ids: xs.map((s) => s.id) })).sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
+  // 과목 구성이 다른지: 그 갈래(수학·과학) 점수가 아직 하나도 없는 반(입력 중)은 견주지 않는다 — 입력 중에 '반마다 다름'이 잠깐 뜨지 않게(검수 L-1)
+  const sig = (cat: string) => new Set(groups.map((g) => g.ids.filter((id) => subjects.find((s) => s.id === id)?.category === cat).join(",")).filter((x) => x !== "")).size > 1;
+  return { used, of: (sid) => byKey.get(keyOf(sid)) ?? used, groups, mixed: { m: sig("수학"), s: sig("과학") } };
+}
+
+/** 합계 칸의 상위 %: 반마다 과목이 다른 회차는 만점 대비 백분율로 견준다(원점수 합은 만점이 달라 견줄 수 없음). 모든 반이 같으면 원점수 그대로(전과 같음). */
+export function sumPct(S: MockS, o: MockSum, k: "ms" | "ss" | "tot"): number | null {
+  const mix = k === "ms" ? S.mixed.m : k === "ss" ? S.mixed.s : S.mixed.m || S.mixed.s;
+  const v = o[k];
+  if (v == null) return null;
+  if (!mix) return pctOf(S[k].vals, v);
+  const pk = k === "ms" ? "pm" : k === "ss" ? "ps" : "pt";
+  return o[pk] != null ? pctOf(S[pk].vals, o[pk]!) : null;
 }
 
 /** 한 평가 회차: 학생마다 과목 원점수 → 수학·과학 합계·환산(수학 100 환산 × 비율 + 과학 100 환산 × 비율 = 200점).
- *  합계에 넣는 과목 = 그 회차에 점수가 한 명이라도 있는 과목('정수'처럼 회차마다 있을 때도 없을 때도 있는 과목 — 원장님 2026-12-05).
- *  학생은 그 과목을 모두 봤을 때만 합계가 나온다(원본과 같음). 원본은 과정 과목 전부가 있어야 했다 — 그 회차에 아무도 안 본 과목만 빼는 것이 일부러 다름(문서 61 1-3). */
+ *  합계에 넣는 과목 = 그 학생의 반이 그 회차에 본 과목(roundSubjects). 만점도 학생마다 그 과목들의 합.
+ *  석차는 그 회차를 본 학생 모두 기준 그대로, 환산 총점(백분율을 비율로 더한 값)으로 매기므로 반마다 과목 구성이 달라도 견줄 수 있다.
+ *  원본은 과정 과목 전부가 있어야 했다 — 그 회차·그 반에서 아무도 안 본 과목을 빼는 것이 일부러 다름(문서 61 1-3). */
 export function mockStats(p: {
   students: Iterable<string>; subjects: Subject[]; recs: { student_id: string; subject_id: number; value: number }[];
   max: Record<number, number | null>; cw: { m: number; s: number };
+  /** 학생 → 반 번호. 없으면 모두 한 묶음(전과 같음) */
+  cls?: Record<string, string | number | null | undefined>;
 }): MockS {
   const order = [...p.students]; // 합산 순서 = 수강생 순서(원본은 입력 순서라 실자료에서 완전히 같을 수는 없고, 같은 순서를 주면 같은 글자가 나온다)
   const ids = new Set(order);
   const known = new Set(p.subjects.map((s) => s.id));
   const got: MockS["by"] = {};
-  for (const x of p.recs) if (ids.has(x.student_id) && known.has(x.subject_id) && Number.isFinite(x.value)) (got[x.student_id] = got[x.student_id] ?? {} as MockS["by"][string])[x.subject_id] = x.value;
-  const used = roundSubjects(p.subjects, got);
-  const math = used.filter((s) => s.category === "수학"), sci = used.filter((s) => s.category === "과학");
+  for (const x of p.recs) if (ids.has(x.student_id) && known.has(x.subject_id) && Number.isFinite(x.value)) (got[x.student_id] = got[x.student_id] ?? {} as MockSum)[x.subject_id] = x.value;
+  const R = roundSubjects(p.subjects, got, p.cls);
   const by: MockS["by"] = {};
   for (const sid of order) if (got[sid]) by[sid] = got[sid];
   const sumMax = (xs: Subject[]) => xs.every((s) => p.max[s.id] != null) ? xs.reduce((a, s) => a + p.max[s.id]!, 0) : null;
-  const mx = sumMax(math), sx = sumMax(sci);
+  const mx = sumMax(R.used.filter((s) => s.category === "수학")), sx = sumMax(R.used.filter((s) => s.category === "과학"));
   const fm = 2 * p.cw.m / (p.cw.m + p.cw.s), fs = 2 * p.cw.s / (p.cw.m + p.cw.s);
-  for (const o of Object.values(by)) {
+  for (const [sid, o] of Object.entries(by)) {
+    const mine = R.of(sid), math = mine.filter((s) => s.category === "수학"), sci = mine.filter((s) => s.category === "과학");
+    const omx = sumMax(math), osx = sumMax(sci);
+    o.mx = omx; o.sx = osx;
     if (math.length && math.every((s) => o[s.id] != null)) o.ms = math.reduce((a, s) => a + o[s.id], 0);
     if (sci.length && sci.every((s) => o[s.id] != null)) o.ss = sci.reduce((a, s) => a + o[s.id], 0);
+    if (o.ms != null && omx) o.pm = o.ms / omx * 100;
+    if (o.ss != null && osx) o.ps = o.ss / osx * 100;
     if (o.ms != null && o.ss != null) {
       o.tot = o.ms + o.ss;
-      if (mx && sx) { o.cm = o.ms / mx * 100 * fm; o.cs = o.ss / sx * 100 * fs; o.conv = o.cm + o.cs; }
+      if (omx && osx) { o.cm = o.ms / omx * 100 * fm; o.cs = o.ss / osx * 100 * fs; o.conv = o.cm + o.cs; o.pt = o.tot / (omx + osx) * 100; }
     }
   }
   const col = (k: string | number) => Object.values(by).map((o) => (o as Record<string | number, number>)[k]).filter((v) => v != null);
-  const stat = (k: string | number): MockStat => { const v = col(k); return { avg: mean(v), vals: v }; };
-  const S = { max: p.max, mx, sx, by, sub: {} as Record<number, MockStat>, ms: stat("ms"), ss: stat("ss"), tot: stat("tot"), conv: stat("conv"), cm: stat("cm"), cs: stat("cs"), cnt: 0, rank: (_v: number) => 0, used: used.map((s) => s.id) };
+  const stat = (k: string | number, blank = false): MockStat => { const v = col(k); return { avg: blank ? null : mean(v), vals: v }; };
+  const mix = R.mixed;
+  const S: MockS = {
+    max: p.max, mx, sx, by, sub: {}, ms: stat("ms", mix.m), ss: stat("ss", mix.s), tot: stat("tot", mix.m || mix.s), conv: stat("conv"), cm: stat("cm"), cs: stat("cs"),
+    cnt: 0, rank: (_v: number) => 0, used: R.used.map((s) => s.id), of: (sid) => R.of(sid).map((s) => s.id), mixed: mix, groups: R.groups, pm: stat("pm"), ps: stat("ps"), pt: stat("pt"),
+  };
   for (const s of p.subjects) S.sub[s.id] = stat(s.id);
   const rk = [...col("conv")].sort((a, b) => b - a);
   S.rank = (v: number) => rk.indexOf(v) + 1; S.cnt = rk.length;
@@ -190,18 +248,20 @@ export function mockTable(r: Row, a: number, b: number, subjects: Subject[], byR
   const out: MockTable[] = [];
   const ms: number[] = [];
   for (let m = a; m <= b; m++) if (r.raw && r.raw[m]) ms.push(m);
-  // 줄 = 표에 놓인 회차 중 어느 회차에든 점수가 있는 과목(그 기간에 아무도 안 본 '정수' 같은 과목 줄은 뺀다, 문서 61 1-3)
-  const seen = (s: Subject) => ms.some((m) => byRound(m).used.includes(s.id));
+  // 줄 = 표에 놓인 회차 중 어느 회차에든 이 학생의 반이 본 과목(그 기간에 그 반에서 아무도 안 본 '정수' 같은 과목 줄은 뺀다, 문서 61 1-3)
+  const seen = (s: Subject) => ms.some((m) => byRound(m).of(r.student_id).includes(s.id));
   const math = subjects.filter((s) => s.category === "수학" && seen(s)), sci = subjects.filter((s) => s.category === "과학" && seen(s));
   for (const m of ms) {
-    const S = byRound(m), o = S.by[r.student_id] ?? {} as MockS["by"][string];
+    const S = byRound(m), o = S.by[r.student_id] ?? {} as MockSum;
     const cell = (v: number | undefined, mx: number | null, st: MockStat): MockCell => v == null ? { v: null, max: mx, avg: null, pct: null } : { v, max: mx, avg: st.avg, pct: pctOf(st.vals, v) };
+    // 합계 칸: 만점은 이 학생의 반이 본 과목 합, 상위 %는 반마다 과목이 다르면 백분율로(sumPct)
+    const sumCell = (k: "ms" | "ss" | "tot", mx: number | null, st: MockStat): MockCell => o[k] == null ? { v: null, max: mx, avg: null, pct: null } : { v: o[k]!, max: mx, avg: st.avg, pct: sumPct(S, o, k) };
     const rows: MockTable["rows"] = [
       ...math.map((s) => ({ label: s.name, sum: false, c: cell(o[s.id], S.max[s.id] ?? null, S.sub[s.id]) })),
-      { label: "수학 합계", sum: true, c: cell(o.ms, S.mx, S.ms) },
+      { label: "수학 합계", sum: true, c: sumCell("ms", o.mx ?? S.mx, S.ms) },
       ...sci.map((s) => ({ label: s.name, sum: false, c: cell(o[s.id], S.max[s.id] ?? null, S.sub[s.id]) })),
-      { label: "과학 합계", sum: true, c: cell(o.ss, S.sx, S.ss) },
-      { label: "총점", sum: true, c: cell(o.tot, S.mx != null && S.sx != null ? S.mx + S.sx : null, S.tot) },
+      { label: "과학 합계", sum: true, c: sumCell("ss", o.sx ?? S.sx, S.ss) },
+      { label: "총점", sum: true, c: sumCell("tot", (o.mx ?? S.mx) != null && (o.sx ?? S.sx) != null ? (o.mx ?? S.mx)! + (o.sx ?? S.sx)! : null, S.tot) },
     ];
     out.push({ round: m, date: dateOf(m), rows, conv: o.conv != null ? { v: o.conv, max: 200, avg: S.conv.avg, pct: pctOf(S.conv.vals, o.conv) } : { v: null, max: 200, avg: null, pct: null } });
   }

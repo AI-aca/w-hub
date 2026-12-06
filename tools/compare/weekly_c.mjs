@@ -44,7 +44,7 @@ const pad = (n) => String(n).padStart(2, "0");
 const ymd = (m, d) => `${Y}-${pad(m)}-${pad(d)}`;
 const nextDay = (m, d) => { const t = new Date(Date.UTC(Y, m - 1, d + 1)); return [t.getUTCMonth() + 1, t.getUTCDate()]; };
 
-let fails = 0, checks = 0, wordDiff = 0, pctDiff = 0;
+let fails = 0, checks = 0, wordDiff = 0, pctDiff = 0, dashSame = 0, dashDiff = 0;
 // 일부러 다름 1(문서 50 4절·문서 61): [수업]의 시험 이름을 '모의고사' → EV('실전특강 평가')로 바꿨다. W-HUB 글에서 EV 를 원본 말로 되돌렸을 때
 //   원본과 한 글자도 안 틀리면 '말 차이(일부러 다름)'로 따로 세고 차이(fails)에 넣지 않는다. 되돌려도 다르면 진짜 차이다.
 //   원본 목표 글 두 개만 어순이 달라("수학 모의고사를 반 평균" ↔ "<EV> 수학을 반 평균") 그 모양도 되돌린다.
@@ -213,6 +213,9 @@ for (let bundle = 0; bundle < BUNDLES; bundle++) {
 
   // 모의고사 성적표(전체 학생)
   const { weekOf } = E.weeksOf(sessions);
+  // 일부러 다름 3(문서 61 1-3, 검수 M-2): 서버의 평가 대시보드 추이는 성적표 계산(mockStats)으로 만든다(evaluate 의 mockOf). 원본 computeEval 은 학생이 본 과목만 더했다.
+  //   원본 규칙(= mockOf 없는 evaluate, 위에서 원본과 차이 0 확인)과 성적표 값: 둘 다 있으면 같아야 하고(차이로 셈), 성적표만 빈칸인 칸(반이 본 과목 결시·만점 없는 과목)만 일부러 다름으로 따로 센다.
+  const eAll = E.evaluate({ rules, subjects, sessions, students: students.map((st) => ({ student_id: st.id, name: st.name, name_no: 0 })), records: whRecs, maxOf: maxFor });
   for (let m = 1; m <= 11; m++) {
     const S = O("mockStats")(m);
     const n = sessByMock[m], w = weekNo(n);
@@ -227,6 +230,7 @@ for (let bundle = 0; bundle < BUNDLES; bundle++) {
     for (const k of ["ms", "ss", "tot", "conv", "cm", "cs"]) { eq(S[k].avg, N[k].avg, `${tag} ${k} avg`); eq(S[k].vals.length, N[k].vals.length, `${tag} ${k} n`); }
     for (const sb of subjects) eq(S.sub[sb.name].avg, N.sub[sb.id].avg, `${tag} ${sb.name} avg`);
     for (const st of students) {
+      { const t = eAll.rows.find((x) => x.student_id === st.id)?.trend.find((x) => x.round === m); const a = t ? t.comp : null, b = N.by[st.id]?.conv ?? null; if (a != null && b == null) dashDiff++; else { eq(a, b, `[묶음${bundle} 모의${m}] ${st.id} 대시보드 추이 = 성적표`); if (a === b) dashSame++; } }
       const o = S.by[st.id], q = N.by[st.id];
       eq(!!o, !!q, tag + " 학생 있음");
       if (!o) continue;
@@ -244,4 +248,5 @@ for (let bundle = 0; bundle < BUNDLES; bundle++) {
 }
 console.log(`확인 ${checks}건, 차이 ${fails}건 (숫자는 비트 단위, 글자는 한 글자 단위로 비교)`);
 console.log(`일부러 다름(차이에 안 넣음): 말 차이 ${wordDiff}건(모의고사 → ${EV}, 되돌리면 원본과 한 글자도 같음) · 백분위 방식 ${pctDiff}건(원본 '아래 비율' → W-HUB '상위 %', 값은 원본 석차로 확인)`);
+console.log(`평가 대시보드 추이(학생×회차): 원본 규칙과 성적표가 같은 칸 ${dashSame} · 원본은 값, 성적표는 빈칸 ${dashDiff}(일부러 다름 3 — 서버 대시보드도 빈칸: 반이 본 과목 결시·만점 없는 과목)`);
 process.exit(fails ? 1 : 0);
