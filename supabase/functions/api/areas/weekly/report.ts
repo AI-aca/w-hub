@@ -28,6 +28,7 @@ export default [
       const t = await termOf(tx, ws, body.term_id);
       const [term] = await tx`select ends_on::text as ends_on from class.terms where id = ${t.id}`;
       const classId = Number(body.class_id);
+      if (!Number.isInteger(classId) || classId <= 0) fail("반을 골라 주세요."); // 반 번호 없이 부르면 DB 오류(500) 대신 쉬운 말(400) — evalClass 와 같음
       const W = await mockWorld(tx, t);
       const wins = windowsOf(W.weeks, term?.ends_on ?? null);
       const kwins = wins.filter((w) => w.k >= 1);

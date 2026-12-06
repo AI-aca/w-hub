@@ -2,7 +2,7 @@
 //   (1) 화면 사진(넓은 1360px 전부 + 원장은 좁은 768px 도), (2) 접근성·화면 기준 자동 검사(uiux_audit.ts), (3) 권한 없는 화면이 열리지 않는지를 본다.
 // 기준 문서: docs/화면_기준.md. 지금 있는 위반은 tests/e2e/uiux_baseline.json 에 적혀 있고, 거기 없는 '새' 위반이 생기면 빨강이다(줄이는 것만 허용).
 //   위반을 고쳤으면: UIUX_WRITE_BASELINE=1 로 이 시험만 돌려 기준 파일을 새로 쓴다(늘어난 줄이 없는지 git diff 로 확인).
-//   단, CI(Linux) 글꼴에서만 나는 24px 미만 3줄(17_수업_status·50_분석_input)은 Windows 에서 다시 쓰면 지워지므로 되살린다(docs/화면_기준.md 4절).
+//   단, CI(Linux) 글꼴에서만 나는 24px 미만 2줄(17_수업_status)은 Windows 에서 다시 쓰면 지워지므로 되살린다(docs/화면_기준.md 4절).
 // 사진·결과 JSON 은 SHOTS_DIR(없으면 test-results/shots) 아래 uiux/ 에 둔다. 자료는 모두 지어낸 가짜(실제 학생 아님). 화면 사진 비교(픽셀)는 하지 않는다
 //   — CI(Linux)와 PC(Windows)의 글꼴 그리기가 달라 흔들리므로, 대신 위 (2)·(3) 의 글자·구조 검사로 막는다.
 // 넓게 점검(첫 전체 점검용, CI 에서는 끔): UIUX_FULL=1 이면 선생님·관리자도 좁은 화면, 원장은 390px(휴대폰)·1360px 150% 확대(큰 글씨)까지 찍는다.
@@ -87,7 +87,7 @@ test("준비: 영역 켜기(시험에서만)·계정 3종·수업·모의고사�
     if (w < 0) past.push({ math: a.sessions.find((x: J) => x.on_date === ymd(d)).id, sci: b.sessions.find((x: J) => x.on_date === ymd(plus(d, 1))).id });
   }
   const wk = (await call(request, "weekSave", { term_id: term, category: "수학" })).weeks.find((x: J) => x.category === "수학").id;
-  for (const [i, k] of cls.entries()) await call(request, "currSave", { week_id: wk, subject_id: sub("대수"), class_id: k, content: ["S-Core 1 (Sec.1)", "기본 개념 복습"][i], ver: 0 });
+  for (const [i, k] of cls.entries()) await call(request, "currSave", { week_id: wk, subject_id: sub("대수"), class_id: k, content: ["S-Core 1 (Sec.1)", "기본 개념 복습"][i], ver: 0, important: i === 0 }); // 별표 켜짐(W1반)·꺼짐(W2반)이 한 화면에(14)
   const FAM = ["김", "이", "박", "최", "정", "강"];
   const stu: Record<number, string[]> = {};
   S.ids = [];
@@ -111,6 +111,7 @@ test("준비: 영역 켜기(시험에서만)·계정 3종·수업·모의고사�
     if (last) await call(request, "recordSave", { session_id: x.sci, class_id: k, student_id: stu[k][2], field: "att", value: "결석" });
   }
   await call(request, "eventSave", { term_id: term, on_date: ymd(sat(0)), title: "학부모 상담 일정 안내", status: "todo", important: true });
+  await call(request, "eventSave", { term_id: term, on_date: ymd(sat(1)), title: "교재 주문 확인", status: "todo", important: false }); // 별표 켜짐·꺼짐이 한 화면에(11)
   S.term = term;
   // 모의고사: 시험 1개(문항 4개씩), 응시 6명
   const mid = (await call(request, "mockCreate", { school_year: year, round: 1, title: "가상 전국 모의고사" })).id;

@@ -75,7 +75,7 @@ export default [
         if ((err as { code?: string }).code === "23505") fail(`${name}${no || ""} 학생이 그사이 명부에 생겼습니다. 목록에서 고르거나 다른 번호로 만드세요.`, 409, "same_name");
         throw err;
       }
-      await log(tx, me.email, "학생 등록", { id: s.id, name, from: "내신 성적 입력" }, ws, "students");
+      await log(tx, me.email, "학생 등록", { id: s.id, from: "내신 성적 입력" }, ws, "students"); // 이름은 남기지 않음(학생 번호로 명부에서 찾음)
       return { ok: true, student: { id: s.id, name, name_no: no } };
     },
   }),

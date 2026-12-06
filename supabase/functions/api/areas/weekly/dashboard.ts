@@ -139,7 +139,9 @@ export default [
     name: "evalClass", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const d = await evalData(tx, t.id, t.course_id, Number(body.class_id));
+      const classId = Number(body.class_id);
+      if (!Number.isInteger(classId) || classId <= 0) fail("반을 골라 주세요."); // 반 번호 없이 부르면 DB 오류(500) 대신 쉬운 말(400)
+      const d = await evalData(tx, t.id, t.course_id, classId);
       return { ok: true, rows: d.rows, cut: d.cut, groups: GROUPS, schools: SCHOOLS, st: d.st, weeks: d.weeks, missingMax: d.missingMax, subjects: d.subjects, cat_weights: d.rules.cat_weights, weights: d.rules.weights };
     },
   }),

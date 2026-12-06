@@ -129,7 +129,11 @@ test("진도 수학: 주차 추가·칸 자동 저장 / 업무 일정 상태", a
   await page.route("**/api", async (r) => { await new Promise((x) => setTimeout(x, 700)); await r.continue(); });
   await page.getByLabel("1주차 P반(Photon)").fill("S-Core 1 (Sec.1~2)");
   await page.getByLabel("1주차 P반(Photon)").blur();
-  await page.locator("td.txt", { has: page.getByLabel("1주차 P반(Photon)") }).getByRole("button", { name: "중요 표시" }).click();
+  const star = page.locator("td.txt", { has: page.getByLabel("1주차 P반(Photon)") }).getByRole("button", { name: "중요 표시" });
+  // 별표는 색만이 아니라 모양(☆ 꺼짐 · ★ 켜짐)과 aria-pressed 로도 구별(PR #46 검수)
+  await expect(star).toHaveAttribute("aria-pressed", "false"); await expect(star).toHaveText("☆");
+  await star.click();
+  await expect(star).toHaveAttribute("aria-pressed", "true"); await expect(star).toHaveText("★");
   await expect(page.locator("td.txt.imp", { has: page.getByLabel("1주차 P반(Photon)") })).toBeVisible();
   await expect(page.locator("td.txt.saving")).toHaveCount(0);
   await page.unroute("**/api");
