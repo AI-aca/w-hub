@@ -47,7 +47,7 @@ export default [
       for (const r of d.rows) {
         if (!r.trend.some((x) => x.round === b)) continue;
         const rs = r.trend.filter((x) => x.round >= a && x.round <= b);
-        const pm = (f: "comp" | "math" | "sci") => mean(rs.map((x) => x[f]));
+        const pm = (f: "comp" | "math" | "sci") => mean(rs.map((x) => x[f]).filter((v): v is number => v != null));
         const pc = (f: "comp" | "math" | "sci") => mean(rs.map((x) => st.round[x.round] && st.round[x.round][f]).filter((v): v is number => v != null));
         const g1 = grpOf(r.hope1), h1: Adm | null = g1 != null ? r.adm[g1] : null, rec = recommend(r.adm);
         const sw = strengths(r, st, d.subjects);
@@ -160,7 +160,8 @@ export default [
           student_id: e.student_id, name: e.name, class_id: e.class_id, class_name: e.class_name,
           v: Object.fromEntries(W.subjects.map((s) => [s.id, o[s.id] ?? null])),
           ms: o.ms ?? null, ss: o.ss ?? null, tot: o.tot ?? null, cm: o.cm ?? null, cs: o.cs ?? null, conv: o.conv ?? null,
-          mx: o.mx ?? null, sx: o.sx ?? null, pms: sumPct(S, o, "ms"), pss: sumPct(S, o, "ss"), pconv: o.conv != null ? pctOf(S.conv.vals, o.conv) : null,
+          mx: o.mx ?? null, sx: o.sx ?? null, tx: o.tx ?? null, part: o.part ?? null, miss: o.miss ? o.miss.map((id) => W.subjects.find((s) => s.id === id)?.name ?? "") : null,
+          pms: sumPct(S, o, "ms"), pss: sumPct(S, o, "ss"), pconv: o.conv != null ? pctOf(S.conv.vals, o.conv) : null,
           rank: o.conv != null ? S.rank(o.conv) : null,
         };
       }).sort((a, b) => (b.conv ?? -1) - (a.conv ?? -1));

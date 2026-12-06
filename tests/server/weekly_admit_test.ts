@@ -2,7 +2,8 @@
 // 참고사이트 admission·recommend·mockStats·fuSummary 와의 대조는 무작위 자료 10묶음(약 12만 건)으로 따로 함.
 import { deepStrictEqual } from "node:assert";
 import { admission, grpOf, GROUPS, isSchool, pvOf, recommend, SCHOOLS } from "../../supabase/functions/api/lib/weekly_admit.ts";
-import { fuSummary, mockStats, pctOf, roundSubjects, sg, sumPct } from "../../supabase/functions/api/lib/weekly_report.ts";
+import { fuSummary, mockStats, mockTable, pctOf, roundSubjects, sg, sumPct } from "../../supabase/functions/api/lib/weekly_report.ts";
+import type { Row, Subject } from "../../supabase/functions/api/lib/weekly_eval.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
 Deno.test("학교·그룹: 8개 학교가 4개 그룹에, 부산은 이름에만 붙음", () => {
@@ -40,22 +41,24 @@ Deno.test("상위 %: 석차(같은 점수는 같은 석차) ÷ 인원, 소수 �
   eq([sg(3), sg(-3.04), sg(0), sg(null)], ["+3.0", "−3.0", "+0.0", ""]);
 });
 
-Deno.test("모의 성적표: 수학·과학 과목이 모두 있어야 합계, 만점이 모두 있어야 환산(60:40 → 120+80)", () => {
+Deno.test("모의 성적표: 본 과목만으로 합계(원장님 2026-12-06), 만점이 모두 있어야 환산(60:40 → 120+80)", () => {
   const subjects = [{ id: 1, name: "대수", category: "수학", sort: 1 }, { id: 2, name: "기하", category: "수학", sort: 2 }, { id: 3, name: "물리", category: "과학", sort: 3 }];
   const recs = [
     { student_id: "a", subject_id: 1, value: 30 }, { student_id: "a", subject_id: 2, value: 30 }, { student_id: "a", subject_id: 3, value: 24 },
-    { student_id: "b", subject_id: 1, value: 20 }, { student_id: "b", subject_id: 3, value: 15 }, // b 는 기하 없음 → 수학 합계 없음
+    { student_id: "b", subject_id: 1, value: 20 }, { student_id: "b", subject_id: 3, value: 15 }, // b 는 기하 결시 → 대수만으로 수학 합계
     { student_id: "z", subject_id: 1, value: 40 }, // 수강생 아님 → 무시
   ];
   const S = mockStats({ students: ["a", "b"], subjects, recs, max: { 1: 40, 2: 30, 3: 30 }, cw: { m: 60, s: 40 } });
-  eq([S.mx, S.sx, S.cnt], [70, 30, 1]);
+  eq([S.mx, S.sx, S.cnt], [70, 30, 2]);
   eq([S.by.a.ms, S.by.a.ss, S.by.a.tot], [60, 24, 84]);
   // 환산: 수학 60/70×100×1.2 = 102.857…, 과학 24/30×100×0.8 = 64 → 166.857…
   const cm = 60 / 70 * 100 * 1.2;
   eq(Math.abs(S.by.a.cm! - cm) < 1e-9 && Math.abs(S.by.a.cs! - 64) < 1e-9 && Math.abs(S.by.a.conv! - (cm + 64)) < 1e-9, true);
-  eq([S.by.b.ms, S.by.b.conv], [undefined, undefined], "기하가 없는 학생은 수학 합계도 환산도 없음");
+  eq([S.by.b.ms, S.by.b.mx, S.by.b.tot, S.by.b.tx, S.by.b.conv, S.by.b.miss, S.by.b.part], [20, 40, 35, 70, 100, [2], { m: true, s: false }], "기하를 안 본 학생: 대수 20/40 = 50%, 물리 15/30 = 50% → 환산 60 + 40 = 100, '일부 과목'");
+  eq([S.ms.vals, S.ms.avg, S.ss.vals, S.tot.vals], [[60], 60, [24, 15], [84]], "원점수 합계의 평균은 그 갈래 과목을 다 본 학생끼리(과학은 둘 다 다 봄)");
+  eq([sumPct(S, S.by.b, "ms"), sumPct(S, S.by.a, "ms"), sumPct(S, S.by.b, "ss")], [100, 100, 100], "상위 %: 일부 과목 b 는 수학 백분율(85.7%·50% 중 2등 = 100%), 다 본 a 는 다 본 학생끼리 원점수(1명 중 1등 = 100%, 전과 같음), 과학은 원점수");
   eq(S.sub[1].vals, [30, 20], "과목 평균·상위 %는 그 과목 점수가 있는 학생 전체");
-  eq(S.rank(S.by.a.conv!), 1);
+  eq([S.rank(S.by.a.conv!), S.rank(100)], [1, 2]);
   // 만점이 하나라도 없으면 환산 없음(합계는 있음)
   const N = mockStats({ students: ["a"], subjects, recs, max: { 1: 40, 2: null, 3: 30 }, cw: { m: 60, s: 40 } });
   eq([N.mx, N.by.a.ms, N.by.a.conv], [null, 60, undefined]);
@@ -91,9 +94,10 @@ Deno.test("문서 61 1-3 반마다 과목(원장님 2026-12-06): 학생마다 �
   eq([S.ms.avg, S.ss.avg, S.tot.avg, S.mixed], [null, 23, null, { m: true, s: false }], "만점이 다른 수학 합계·총점 평균은 비움, 과학은 그대로");
   eq([sumPct(S, S.by.b1, "ms"), sumPct(S, S.by.a1, "ms"), sumPct(S, S.by.a2, "ms"), sumPct(S, S.by.a1, "ss")], [33.3, 66.7, 100, 66.7], "수학 합계 상위 %는 만점 대비 백분율(87.5·75·50)로");
   eq(S.groups, [{ key: "1", ids: [1, 2, 3] }, { key: "2", ids: [1, 3] }]);
-  // 반 정보를 주지 않으면 회차 하나로(전 규칙): 정수를 안 본 학생은 합계 없음
+  // 반 정보를 주지 않으면 회차 하나로: b1 은 정수 결시로 보고 본 과목(대수)만으로 — 환산은 반 정보가 있을 때와 같고 '일부 과목'
   const O = mockStats({ students: ["a1", "a2", "b1"], subjects, recs, max: { 1: 40, 2: 20, 3: 30 }, cw: { m: 60, s: 40 } });
-  eq([O.by.b1.ms, O.cnt, O.mixed], [undefined, 2, { m: false, s: false }]);
+  eq([O.by.b1.ms, O.by.b1.miss, r1(O.by.b1.conv), O.cnt, O.mixed, O.ms.avg], [35, [2], 177, 3, { m: false, s: false }, 37.5]);
+  eq(S.by.b1.miss, undefined, "반 정보가 있으면 B반이 안 본 정수는 결시가 아님");
 });
 
 Deno.test("문서 61 1-3 모든 반이 같은 과목을 본 회차는 반 정보를 줘도 값이 전과 똑같음(무작위 300회차)", () => {
@@ -114,4 +118,102 @@ Deno.test("문서 61 1-3 모든 반이 같은 과목을 본 회차는 반 정보
       avg: [S.ms.avg, S.ss.avg, S.tot.avg, S.conv.avg, S.cm.avg, S.cs.avg], rank: S.conv.vals.map((v) => S.rank(v)), pct: Object.values(S.by).map((o) => [sumPct(S, o, "ms"), sumPct(S, o, "ss"), sumPct(S, o, "tot"), o.ms != null ? pctOf(S.ms.vals, o.ms) : null]) });
     eq(pick(B), pick(A), `회차 ${t}`);
   }
+});
+
+/** 바꾸기 전(main 12dda44) mockStats 의 학생별 계산을 그대로 옮긴 것 — '모든 과목을 다 본 학생은 값이 전과 같음'을 고정하는 기준(문서 61 1-3-3). 고치지 않는다. */
+function oldMock(p: Parameters<typeof mockStats>[0]) {
+  const order = [...p.students], ids = new Set(order), known = new Set(p.subjects.map((s) => s.id));
+  const got: Record<string, Record<string | number, number>> = {};
+  for (const x of p.recs) if (ids.has(x.student_id) && known.has(x.subject_id) && Number.isFinite(x.value)) (got[x.student_id] = got[x.student_id] ?? {})[x.subject_id] = x.value;
+  const R = roundSubjects(p.subjects, got as Record<string, Record<number, number>>, p.cls);
+  const by: Record<string, Record<string | number, number | null | undefined>> = {};
+  for (const sid of order) if (got[sid]) by[sid] = { ...got[sid] };
+  const sumMax = (xs: Subject[]) => xs.every((s) => p.max[s.id] != null) ? xs.reduce((a, s) => a + p.max[s.id]!, 0) : null;
+  const fm = 2 * p.cw.m / (p.cw.m + p.cw.s), fs = 2 * p.cw.s / (p.cw.m + p.cw.s);
+  for (const [sid, o] of Object.entries(by)) {
+    const mine = R.of(sid), math = mine.filter((s) => s.category === "수학"), sci = mine.filter((s) => s.category === "과학");
+    const omx = sumMax(math), osx = sumMax(sci), v = (s: Subject) => o[s.id] as number;
+    o.mx = omx; o.sx = osx;
+    if (math.length && math.every((s) => o[s.id] != null)) o.ms = math.reduce((a, s) => a + v(s), 0);
+    if (sci.length && sci.every((s) => o[s.id] != null)) o.ss = sci.reduce((a, s) => a + v(s), 0);
+    const ms = o.ms as number | undefined, ss = o.ss as number | undefined;
+    if (ms != null && omx) o.pm = ms / omx * 100;
+    if (ss != null && osx) o.ps = ss / osx * 100;
+    if (ms != null && ss != null) {
+      o.tot = ms + ss;
+      if (omx && osx) { o.cm = ms / omx * 100 * fm; o.cs = ss / osx * 100 * fs; o.conv = o.cm + o.cs; o.pt = o.tot / (omx + osx) * 100; }
+    }
+  }
+  return { by, mixed: R.mixed };
+}
+
+Deno.test("문서 61 1-3-3 본 과목만: 모든 과목을 다 본 학생은 값이 전과 똑같음, 결시생은 본 과목만으로(무작위 600회차, 반마다 과목 다름 + 결시)", () => {
+  const subjects = [{ id: 1, name: "대수", category: "수학", sort: 1 }, { id: 2, name: "기하", category: "수학", sort: 2 }, { id: 3, name: "정수", category: "수학", sort: 3 }, { id: 4, name: "물리", category: "과학", sort: 4 }, { id: 5, name: "화학", category: "과학", sort: 5 }];
+  let seed = 11; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const K = ["ms", "ss", "tot", "cm", "cs", "conv", "mx", "sx", "pm", "ps", "pt"];
+  let full = 0, part = 0, none = 0;
+  for (let t = 0; t < 600; t++) {
+    const nc = 1 + Math.floor(rnd() * 3), took = Array.from({ length: nc }, () => subjects.filter((_, i) => i === 0 || i === 3 || rnd() < 0.55)); // 반마다 본 과목
+    const n = 2 + Math.floor(rnd() * 12), cls: Record<string, number> = {}, recs: { student_id: string; subject_id: number; value: number }[] = [];
+    for (let i = 0; i < n; i++) {
+      const sid = `s${i}`, c = i % nc; cls[sid] = c;
+      const absent = i >= nc && rnd() < 0.35; // 반마다 첫 학생은 다 봄(반 과목이 정해지게), 그다음은 35% 가 결시 있음
+      for (const s of took[c]) if (!absent || rnd() < 0.5) recs.push({ student_id: sid, subject_id: s.id, value: Math.round(rnd() * 400) / 10 });
+    }
+    const max = Object.fromEntries(subjects.map((s) => [s.id, rnd() < 0.05 ? null : 20 + Math.floor(rnd() * 3) * 10]));
+    const cw = { m: 50 + Math.floor(rnd() * 3) * 5, s: 40 };
+    for (const useCls of [true, false]) {
+      const p = { students: Object.keys(cls), subjects, recs, max, cw, cls: useCls ? cls : undefined };
+      const N = mockStats(p), O = oldMock(p);
+      eq(Object.keys(N.by), Object.keys(O.by));
+      for (const [sid, o] of Object.entries(N.by)) {
+        const mine = N.of(sid), taken = mine.filter((id) => o[id] != null);
+        if (!o.miss) { // 다 본 학생: 열한 값 모두 전과 같음
+          full++;
+          eq(K.map((k) => (o as Record<string, unknown>)[k]), K.map((k) => O.by[sid][k]), `회차 ${t} ${sid} 다 본 학생`);
+          continue;
+        }
+        part++;
+        // 결시 있는 학생: 본 과목만으로 합계, 백분율은 본 과목 만점 대비, 환산은 갈래 백분율 × 비율(한 갈래를 통째로 안 봤으면 본 갈래 × 2)
+        const cat = (c: string) => taken.filter((id) => subjects.find((s) => s.id === id)!.category === c);
+        const tm = cat("수학"), ts = cat("과학"), sum = (xs: number[]) => xs.reduce((a, id) => a + o[id], 0), mxOf = (xs: number[]) => xs.reduce((a, id) => a + max[id]!, 0);
+        eq([o.ms, o.ss], [tm.length ? sum(tm) : undefined, ts.length ? sum(ts) : undefined], `회차 ${t} ${sid} 합계`);
+        const allMax = mine.every((id) => max[id] != null), both = mine.some((id) => id <= 3) && mine.some((id) => id >= 4);
+        const pm = tm.length && allMax ? sum(tm) / mxOf(tm) * 100 : null, ps = ts.length && allMax ? sum(ts) / mxOf(ts) * 100 : null;
+        const fm = 2 * cw.m / (cw.m + cw.s), fs = 2 * cw.s / (cw.m + cw.s);
+        const want = !both || !allMax ? undefined : pm != null && ps != null ? pm * fm + ps * fs : pm != null ? pm * 2 : ps! * 2;
+        eq(o.conv == null ? undefined : Math.round(o.conv * 1e9), want == null ? undefined : Math.round(want * 1e9), `회차 ${t} ${sid} 환산`);
+        if (o.conv != null) eq(N.rank(o.conv) >= 1, true, "석차에 들어감");
+      }
+      // 합계 원점수 평균·모음(다 본 학생끼리)은 전과 같음
+      const oc = (k: string) => Object.values(O.by).map((o) => o[k]).filter((v) => v != null);
+      eq([N.ms.vals, N.ss.vals, N.tot.vals], [oc("ms"), oc("ss"), oc("tot")], `회차 ${t} 합계 모음`);
+      none += Object.keys(cls).length - Object.keys(N.by).length;
+    }
+  }
+  eq(full > 2000 && part > 500 && none > 50, true, `다 본 ${full} · 일부 ${part} · 전 과목 결시 ${none}`);
+});
+
+Deno.test("문서 61 1-3-3 본 과목만(손 계산): 결시 1과목 · 수학 전부 결시 · 과학 전부 결시 · 전 과목 결시 · 반마다 과목 다름 + 결시", () => {
+  const subjects = [{ id: 1, name: "대수", category: "수학", sort: 1 }, { id: 2, name: "정수", category: "수학", sort: 2 }, { id: 3, name: "물리", category: "과학", sort: 3 }];
+  // A반(a1~a4)은 대수·정수·물리, B반(b1·b2)은 대수·물리. 만점 대수 40 · 정수 20 · 물리 30, 비율 60:40(1.2 · 0.8)
+  const rows: [string, number, (number | null)[]][] = [["a1", 1, [36, 16, 27]], ["a2", 1, [30, null, 24]], ["a3", 1, [null, null, 21]], ["a4", 1, [30, 12, null]], ["b1", 2, [32, null, 24]], ["b2", 2, [28, null, null]], ["a5", 1, [null, null, null]]];
+  const recs = rows.flatMap(([sid, , v]) => v.map((x, i) => x == null ? null : { student_id: sid, subject_id: i + 1, value: x }).filter((x) => x != null));
+  const cls = Object.fromEntries(rows.map(([sid, c]) => [sid, c]));
+  const S = mockStats({ students: rows.map((r) => r[0]), subjects, recs, max: { 1: 40, 2: 20, 3: 30 }, cw: { m: 60, s: 40 }, cls });
+  const r2 = (v: number | undefined) => v == null ? v : Math.round(v * 100) / 100;
+  const g = (sid: string) => { const o = S.by[sid]; return [o.ms, o.ss, o.tot, o.tx, r2(o.conv), o.miss]; };
+  eq(g("a1"), [52, 27, 79, 90, 176, undefined], "다 봄: 52/60 × 120 = 104 + 27/30 × 80 = 72 → 176");
+  eq(g("a2"), [30, 24, 54, 70, 154, [2]], "정수 결시: 대수 30/40 = 75% × 1.2 = 90 + 물리 80% × 0.8 = 64 → 154");
+  eq(g("a3"), [undefined, 21, 21, 30, 140, [1, 2]], "수학 전부 결시: 물리 70% × 2 = 140");
+  eq(g("a4"), [42, undefined, 42, 60, 140, [3]], "과학 전부 결시: 수학 42/60 = 70% × 2 = 140");
+  eq(g("b1"), [32, 24, 56, 70, 160, undefined], "B반은 정수를 안 본 반 → 결시 아님: 80% × 1.2 + 80% × 0.8 = 160");
+  eq(g("b2"), [28, undefined, 28, 40, 140, [3]], "반마다 과목 다름 + 결시: B반 b2 물리 결시 → 대수 70% × 2 = 140");
+  eq(S.by.a5, undefined, "전 과목 결시: 성적표 줄 없음(빈칸), 석차·인원에서 빠짐");
+  eq([S.cnt, S.rank(176), S.rank(160), S.rank(154), S.rank(140)], [6, 1, 2, 3, 4], "석차: 일부 과목 학생도 함께, 같은 점수는 같은 석차");
+  eq([S.by.a3.cm, r2(S.by.a3.cs), r2(S.by.a4.cm), S.by.a4.cs], [undefined, 56, 84, undefined], "환산 수학·과학 칸은 본 갈래만(안 본 갈래는 빈칸)");
+  // 리포트 성적표: 총점 만점은 본 과목 만점, 안 본 과목 이름
+  const row = { student_id: "a2", raw: { 1: { 1: 30, 3: 24 } } } as unknown as Row;
+  const T = mockTable(row, 1, 1, subjects, () => S, () => "7/24")[0];
+  eq([T.miss, T.rows.find((x) => x.label === "총점")!.c, T.rows.find((x) => x.label === "수학 합계")!.c.avg], [["정수"], { v: 54, max: 70, avg: null, pct: sumPct(S, S.by.a2, "tot") }, null], "일부 과목 학생의 합계 칸에는 다 본 학생끼리의 평균을 보이지 않음");
 });

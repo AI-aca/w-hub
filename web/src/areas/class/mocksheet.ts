@@ -17,8 +17,10 @@ interface Row {
   student_id: string; name: string; class_id: number | null; class_name: string | null; v: Record<string, number | null>;
   ms: number | null; ss: number | null; tot: number | null; cm: number | null; cs: number | null; conv: number | null;
   pms: number | null; pss: number | null; pconv: number | null; rank: number | null;
-  /** 이 학생의 수학·과학 만점(자기 반이 본 과목 합) */
-  mx?: number | null; sx?: number | null;
+  /** 이 학생의 수학·과학 만점(자기 반이 본 과목 중 학생이 본 과목 합)·총점 만점 */
+  mx?: number | null; sx?: number | null; tx?: number | null;
+  /** 안 본 과목 이름 — 있으면 '일부 과목'(본 과목만으로 합계·환산·등수, 문서 61 1-3-3). part: 수학·과학 갈래마다 빠진 과목이 있는지 */
+  miss?: string[] | null; part?: { m: boolean; s: boolean } | null;
 }
 interface Resp {
   rounds: { round: number; date: string; label: string; has: boolean }[]; round: number; subjects: { id: number; name: string; category: string }[];
@@ -65,8 +67,12 @@ function body(app: App, d: Resp): TemplateResult {
   const part = (on: boolean, name: string, v: number | null, has?: boolean) => on ? ` · ${name} ${!has ? "입력 전" : v == null ? "만점 없음" : `${v}점`}` : "";
   const gtext = (g: NonNullable<Resp["groups"]>[number]) => `${g.class_name} ${g.subjects.join("·")}${(part(mixM, "수학", g.mx, g.hasM) + part(mixS, "과학", g.sx, g.hasS)).replace(/^ · /, "(")}${mixM || mixS ? ")" : ""}`;
   const own = (v: number | null, mx: number | null | undefined, on: boolean, bold = true) => html`${bold ? html`<b>${v ?? "-"}</b>` : v ?? "-"}${on && v != null && mx != null ? html`<span class="note">/${mx}</span>` : nothing}`;
+  // 안 본 과목이 있는 학생: 총점 옆 '일부 과목'과 표 위 한 줄(누가 무엇을 안 봤는지)
+  const parts = d.rows.filter((r) => r.miss), few = parts.slice(0, 8).map((r) => `${r.name}(${r.miss!.join("·")} 안 봄)`).join(", ") + (parts.length > 8 ? ` 외 ${parts.length - 8}명` : "");
+  const tag = (r: Row) => r.miss ? html` <span class="chip warn" title=${`안 본 과목: ${r.miss.join("·")} — 본 과목만으로 계산`}>일부 과목</span>` : nothing;
   return html`
   ${mix ? html`<div class="note" style="margin-bottom:8px"><span class="chip info">반마다 과목 다름</span> 반마다 본 과목이 달라요 — ${(d.groups ?? []).map(gtext).join(", ")}. 합계는 자기 반 과목으로 내고, 등수는 환산 총점(200점)으로 매깁니다.</div>` : nothing}
+  ${parts.length ? html`<div class="note" style="margin-bottom:8px"><span class="chip warn">일부 과목</span> 안 본 과목이 있는 학생 ${parts.length}명 — ${few}. 본 과목만으로 합계·환산 총점을 내고 등수에 넣었어요.</div>` : nothing}
   ${noMax ? html`<div class="note" style="margin-bottom:8px"><span class="chip warn">만점 미정</span> 이 회차의 만점이 없는 과목이 있어 환산 점수를 못 냅니다. 평가 설정에서 회차·과목 만점을 정하세요.</div>` : nothing}
   <div class="card" style="overflow:auto"><div class="ch"><b>${d.round}회 · ${date}</b><span class="note">평균·상위 %는 그 칸 점수가 있는 학생끼리 · 석차는 이 회차를 본 학생 모두(반을 골라도 같음) 중 환산 총점(200점)이 있는 ${d.cnt}명 기준</span></div>
   <table class="t mk"><thead><tr><th>학생</th>${math.map(sub)}<th class="num">수학</th><th class="num">상위 %</th>${sci.map(sub)}<th class="num">과학</th><th class="num">상위 %</th>
@@ -77,11 +83,11 @@ function body(app: App, d: Resp): TemplateResult {
     <tr class="sub-h"><td>평균</td>${math.map((s) => html`<td class="num">${f1(d.avg.sub[String(s.id)])}</td>`)}<td class="num">${f1(d.avg.ms)}</td><td></td>${sci.map((s) => html`<td class="num">${f1(d.avg.sub[String(s.id)])}</td>`)}<td class="num">${f1(d.avg.ss)}</td><td></td>
       <td class="num">${f1(d.avg.tot)}</td><td class="num">${f1(d.avg.cm)}</td><td class="num">${f1(d.avg.cs)}</td><td class="num">${f1(d.avg.conv)}</td><td></td><td></td></tr>
     ${d.rows.length ? d.rows.map((r) => html`<tr><td style="white-space:nowrap"><b>${r.name}</b> <span class="note">${r.class_name ?? ""}</span></td>
-      ${math.map((s) => html`<td class="num">${r.v[String(s.id)] ?? "-"}</td>`)}<td class="num">${own(r.ms, r.mx, mixM)}</td><td class="num pc">${r.pms == null ? "-" : `${r.pms}%`}</td>
-      ${sci.map((s) => html`<td class="num">${r.v[String(s.id)] ?? "-"}</td>`)}<td class="num">${own(r.ss, r.sx, mixS)}</td><td class="num pc">${r.pss == null ? "-" : `${r.pss}%`}</td>
-      <td class="num">${own(r.tot, r.mx != null && r.sx != null ? r.mx + r.sx : null, mix, false)}</td><td class="num">${f1(r.cm)}</td><td class="num">${f1(r.cs)}</td><td class="num"><b style="color:var(--accent)">${f1(r.conv)}</b></td><td class="num pc">${r.pconv == null ? "-" : `${r.pconv}%`}</td><td class="num">${r.rank ?? "-"}</td></tr>`)
+      ${math.map((s) => html`<td class="num">${r.v[String(s.id)] ?? "-"}</td>`)}<td class="num">${own(r.ms, r.mx, mixM || !!r.part?.m)}</td><td class="num pc">${r.pms == null ? "-" : `${r.pms}%`}</td>
+      ${sci.map((s) => html`<td class="num">${r.v[String(s.id)] ?? "-"}</td>`)}<td class="num">${own(r.ss, r.sx, mixS || !!r.part?.s)}</td><td class="num pc">${r.pss == null ? "-" : `${r.pss}%`}</td>
+      <td class="num" style="white-space:nowrap">${own(r.tot, r.tx ?? (r.mx != null && r.sx != null ? r.mx + r.sx : null), mix || !!r.miss, false)}${tag(r)}</td><td class="num">${f1(r.cm)}</td><td class="num">${f1(r.cs)}</td><td class="num"><b style="color:var(--accent)">${f1(r.conv)}</b></td><td class="num pc">${r.pconv == null ? "-" : `${r.pconv}%`}</td><td class="num">${r.rank ?? "-"}</td></tr>`)
       : html`<tr><td colspan="19" class="empty">${d.round}회 ${EV} 원점수가 아직 없습니다. 성적 입력에서 그 회차를 골라 ‘${EV} 원점수’ 칸에 넣어 주세요.</td></tr>`}
   </tbody></table></div>
-  <p class="note" style="margin-top:8px">상위 % = 석차 ÷ 그 칸 점수가 있는 학생 수 × 100 — 작을수록 잘한 것입니다(성적 › 모의고사와 같은 뜻, 상위 10% = 10명 중 1등). 수학·과학 합계는 그 학생의 반이 이 회차에 본 과목만 더합니다(어느 반도 안 본 과목은 열에서 빠지고, 반마다 과목이 다르면 위에 한 줄로 알림). 환산 = 수학 100환산 × 비율 + 과학 100환산 × 비율(기본 60 : 40 → 120 + 80 = 200점). 커트라인(합격 안전선)은 환산 총점 200점 기준으로 비교합니다.</p>
+  <p class="note" style="margin-top:8px">상위 % = 석차 ÷ 그 칸 점수가 있는 학생 수 × 100 — 작을수록 잘한 것입니다(성적 › 모의고사와 같은 뜻, 상위 10% = 10명 중 1등). 수학·과학 합계는 그 학생의 반이 이 회차에 본 과목만 더합니다(어느 반도 안 본 과목은 열에서 빠지고, 반마다 과목이 다르면 위에 한 줄로 알림). 학생이 안 본 과목이 있으면 그 과목을 빼고 본 과목만으로 합계·환산 총점을 내며, 총점 옆에 ‘일부 과목’이 붙습니다. 수학이나 과학을 통째로 안 봤으면 환산 총점은 본 쪽의 만점 대비 점수를 200점에 맞춰 냅니다. 환산 = 수학 100환산 × 비율 + 과학 100환산 × 비율(기본 60 : 40 → 120 + 80 = 200점). 커트라인(합격 안전선)은 환산 총점 200점 기준으로 비교합니다.</p>
   <p class="note">와이즈만 모의고사 성적은 이 표가 아니라 <a href=${href(app.ws, "scores")}>성적 › 모의고사</a>에서 넣고 봅니다.</p>`;
 }

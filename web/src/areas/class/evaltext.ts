@@ -1,7 +1,7 @@
 // 평가 결과 자료 모양과 '강점·보완할 점' 문구(참고사이트 strengths 와 같은 기준: 반 평균과 ±3점). 칸 이름 mock = 실전특강 평가(문서 61).
 import { EV } from "../../shared/core/class_words";
 export interface Comp { attendance: number; textbook: number; attitude: number; activity: number; homework: number | null; test: number | null; mock: number | null; nt: number; ded: number; total: number; actN: number }
-export interface Trend { round: number; math: number; sci: number; comp: number }
+export interface Trend { round: number; math: number | null; sci: number | null; comp: number }
 /** 커트라인 판단(그룹마다): 학생 최근 실전특강 평가 3회 평균 − 그룹 안전선 평균 */
 export interface Adm { gi: number; gname: string; cut: number | null; stu: number | null; m: number | null; pv: string | null }
 export interface EvRow {
@@ -15,7 +15,7 @@ export interface EvRow {
 export interface EvStats {
   n: number; sub: Record<string, number | null>; math: number | null; sci: number | null; final: number | null; mockMath: number | null; mockSci: number | null;
   mockRecent: number | null; note: number | null; ntM: number | null; ntS: number | null; test: number | null; hw: number | null; act: number | null; att: number | null;
-  round: Record<string, { comp: number; math: number; sci: number }>;
+  round: Record<string, { comp: number; math: number | null; sci: number | null }>;
 }
 export interface EvWeek { no: number; label: string; from: string; to: string; mock: boolean; round: number | null }
 export interface EvSubject { id: number; name: string; category: string; sort: number }

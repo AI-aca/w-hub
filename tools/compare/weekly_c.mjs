@@ -44,7 +44,7 @@ const pad = (n) => String(n).padStart(2, "0");
 const ymd = (m, d) => `${Y}-${pad(m)}-${pad(d)}`;
 const nextDay = (m, d) => { const t = new Date(Date.UTC(Y, m - 1, d + 1)); return [t.getUTCMonth() + 1, t.getUTCDate()]; };
 
-let fails = 0, checks = 0, wordDiff = 0, pctDiff = 0, dashSame = 0, dashDiff = 0;
+let fails = 0, checks = 0, wordDiff = 0, pctDiff = 0, dashSame = 0, dashDiff = 0, partN = 0, partSame = 0, partWhole = 0, partNoMax = 0;
 // 일부러 다름 1(문서 50 4절·문서 61): [수업]의 시험 이름을 '모의고사' → EV('실전특강 평가')로 바꿨다. W-HUB 글에서 EV 를 원본 말로 되돌렸을 때
 //   원본과 한 글자도 안 틀리면 '말 차이(일부러 다름)'로 따로 세고 차이(fails)에 넣지 않는다. 되돌려도 다르면 진짜 차이다.
 //   원본 목표 글 두 개만 어순이 달라("수학 모의고사를 반 평균" ↔ "<EV> 수학을 반 평균") 그 모양도 되돌린다.
@@ -226,12 +226,23 @@ for (let bundle = 0; bundle < BUNDLES; bundle++) {
     const max = {}; for (const sb of subjects) max[sb.id] = maxFor(sessOfWeek[n][0].id, sb.id);
     const N = R.mockStats({ students: students.map((s) => s.id), subjects, recs: [...last.values()], max, cw: { m: 60, s: 40 } });
     const tag = `[묶음${bundle} 모의${m}]`;
-    eq(S.cnt, N.cnt, tag + " 인원"); eq(S.mx, N.mx, tag + " mx"); eq(S.sx, N.sx, tag + " sx");
-    for (const k of ["ms", "ss", "tot", "conv", "cm", "cs"]) { eq(S[k].avg, N[k].avg, `${tag} ${k} avg`); eq(S[k].vals.length, N[k].vals.length, `${tag} ${k} n`); }
+    // 일부러 다름 4(문서 61 1-3-3, 원장님 2026-12-06): 결시 과목이 있는 학생도 본 과목만으로 합계·환산·석차. 원본 성적표는 빈칸이었다.
+    //   원본과는 '모든 과목을 다 본 학생'끼리 견준다(값·평균·석차가 전과 같아야 함). 결시생은 아래에서 원본 대시보드(computeEval, 본 과목만 더함) 값과 견준다.
+    const full = Object.values(N.by).filter((o) => !o.miss), fv = (k) => full.map((o) => o[k]).filter((v) => v != null);
+    const avgOf = (v) => v.length ? v.reduce((x, y) => x + y, 0) / v.length : null;
+    eq(S.cnt, fv("conv").length, tag + " 인원(다 본 학생)"); eq(S.mx, N.mx, tag + " mx"); eq(S.sx, N.sx, tag + " sx");
+    for (const k of ["ms", "ss", "tot"]) { eq(S[k].avg, N[k].avg, `${tag} ${k} avg`); eq(S[k].vals.length, N[k].vals.length, `${tag} ${k} n`); }
+    for (const k of ["conv", "cm", "cs"]) { eq(S[k].avg, avgOf(fv(k)), `${tag} ${k} avg(다 본 학생)`); eq(S[k].vals.length, fv(k).length, `${tag} ${k} n(다 본 학생)`); }
     for (const sb of subjects) eq(S.sub[sb.name].avg, N.sub[sb.id].avg, `${tag} ${sb.name} avg`);
     for (const st of students) {
-      { const t = eAll.rows.find((x) => x.student_id === st.id)?.trend.find((x) => x.round === m); const a = t ? t.comp : null, b = N.by[st.id]?.conv ?? null; if (a != null && b == null) dashDiff++; else { eq(a, b, `[묶음${bundle} 모의${m}] ${st.id} 대시보드 추이 = 성적표`); if (a === b) dashSame++; } }
       const o = S.by[st.id], q = N.by[st.id];
+      { const t = eAll.rows.find((x) => x.student_id === st.id)?.trend.find((x) => x.round === m); const a = t ? t.comp : null, b = q?.conv ?? null;
+        if (q?.miss) { // 결시생: 원본 대시보드 규칙(본 과목만)과 둘 다 있으면 같아야 함. 한 갈래를 통째로 안 본 칸(원본 빈칸, W-HUB 본 갈래 × 2)·만점 없는 과목(W-HUB 빈칸)은 따로 셈
+          partN++;
+          if (a != null && b != null) { eq(a, b, `${tag} ${st.id} 결시생 환산 = 원본 대시보드`); if (a === b) partSame++; }
+          else if (a == null && b != null) partWhole++; else if (a != null && b == null) partNoMax++; }
+        else if (a != null && b == null) dashDiff++; else { eq(a, b, `[묶음${bundle} 모의${m}] ${st.id} 대시보드 추이 = 성적표`); if (a === b) dashSame++; } }
+      if (q?.miss) { for (const sb of subjects) eq(o?.[sb.name] ?? null, q[sb.id] ?? null, `${tag} ${st.id} ${sb.name}`); continue; }
       eq(!!o, !!q, tag + " 학생 있음");
       if (!o) continue;
       for (const k of ["ms", "ss", "tot", "cm", "cs", "conv"]) eq(o[k] ?? null, q[k] ?? null, `${tag} ${st.id} ${k}`);
@@ -241,12 +252,13 @@ for (let bundle = 0; bundle < BUNDLES; bundle++) {
       //   원본 pctOf 값과 W-HUB 값이 다른 건수는 pctDiff 로 따로 센다(뜻이 바뀌었으니 다른 것이 정상).
       const top = (n, rank) => Math.round(rank / n * 1000) / 10;
       const pc = (vals, v, rank, nvals, nv, what) => { const w = R.pctOf(nvals, nv); eq(top(vals.length, rank), w, what); if (O("pctOf")(vals, v) !== w) pctDiff++; };
-      if (o.conv != null) { eq(S.rank(o.conv), N.rank(q.conv), tag + " 석차"); pc(S.conv.vals, o.conv, S.rank(o.conv), N.conv.vals, q.conv, tag + " 상위 %(원본 석차)"); }
+      if (o.conv != null) { eq(S.rank(o.conv), 1 + fv("conv").filter((x) => x > q.conv).length, tag + " 석차(다 본 학생끼리)"); pc(S.conv.vals, o.conv, S.rank(o.conv), fv("conv"), q.conv, tag + " 상위 %(원본 석차)"); }
       if (o.ms != null) pc(S.ms.vals, o.ms, 1 + S.ms.vals.filter((x) => x > o.ms).length, N.ms.vals, q.ms, tag + " 수학 상위 %");
     }
   }
 }
 console.log(`확인 ${checks}건, 차이 ${fails}건 (숫자는 비트 단위, 글자는 한 글자 단위로 비교)`);
 console.log(`일부러 다름(차이에 안 넣음): 말 차이 ${wordDiff}건(모의고사 → ${EV}, 되돌리면 원본과 한 글자도 같음) · 백분위 방식 ${pctDiff}건(원본 '아래 비율' → W-HUB '상위 %', 값은 원본 석차로 확인)`);
-console.log(`평가 대시보드 추이(학생×회차): 원본 규칙과 성적표가 같은 칸 ${dashSame} · 원본은 값, 성적표는 빈칸 ${dashDiff}(일부러 다름 3 — 서버 대시보드도 빈칸: 반이 본 과목 결시·만점 없는 과목)`);
+console.log(`평가 대시보드 추이(학생×회차, 다 본 학생): 원본 규칙과 성적표가 같은 칸 ${dashSame} · 원본은 값, 성적표는 빈칸 ${dashDiff}(일부러 다름 3 — 만점 없는 과목)`);
+console.log(`본 과목만(일부러 다름 4, 결시 과목이 있는 학생×회차 ${partN}): 원본 성적표는 빈칸. W-HUB 환산 = 원본 대시보드 규칙 값 ${partSame} · 한 갈래를 통째로 안 봐 원본 대시보드도 빈칸, W-HUB 는 본 갈래 × 2: ${partWhole} · 만점 없는 과목이라 W-HUB 빈칸: ${partNoMax}`);
 process.exit(fails ? 1 : 0);

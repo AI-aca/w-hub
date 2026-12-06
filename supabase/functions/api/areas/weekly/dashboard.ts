@@ -76,10 +76,10 @@ export async function mockWorld(tx: Tx, t: { id: number; course_id: number }) {
     return S;
   };
   const rounds = mockWeeks.map((w) => ({ round: w.round!, date: w.from, label: md(w.from), has: [...recs].some((x) => weekOf.get(x.session_id as number) === w.no) }));
-  /** 평가 대시보드 추이용: 그 회차 그 학생의 수학·과학 백분율(성적표와 같은 값). 환산 총점이 없으면 null */
+  /** 평가 대시보드 추이용: 그 회차 그 학생의 수학·과학 백분율과 환산 총점(성적표와 같은 값, 본 과목만). 환산 총점이 없으면 null */
   const mockOf = (round: number, sid: string) => {
     const o = statsOf(round).by[sid];
-    return o && o.conv != null && o.pm != null && o.ps != null ? { math: o.pm, sci: o.ps } : null;
+    return o && o.conv != null ? { math: o.pm ?? null, sci: o.ps ?? null, comp: o.conv } : null;
   };
   return { sessions, weeks, mockWeeks, subjects, classes, enr, rules: r, cw, statsOf, mockOf, rounds, max: (round: number) => statsOf(round).max };
 }

@@ -13,13 +13,15 @@ export interface Rec {
 export interface Input {
   rules: Rules; subjects: Subject[]; sessions: Session[]; students: { student_id: string; name: string; name_no: number }[];
   records: Rec[]; maxOf: (sessionId: number, subjectId: number) => number | null;
-  /** 실전특강 평가 회차의 학생 수학·과학 백분율(만점 대비 %)을 밖에서 줄 때. 주면 모의 종합 추이(trend)는 이 값으로만 만든다 —
-   *  서버는 성적표와 같은 계산(lib/weekly_report.ts mockStats, 반마다 과목 규칙)을 넘겨 두 화면 숫자를 하나로 맞춘다(문서 61 1-3). 없으면 원본 computeEval 규칙(학생이 본 과목만). */
-  mockOf?: (round: number, studentId: string) => { math: number; sci: number } | null;
+  /** 실전특강 평가 회차의 학생 수학·과학 백분율(만점 대비 %)과 환산 총점(200)을 밖에서 줄 때. 주면 모의 종합 추이(trend)는 이 값으로만 만든다 —
+   *  서버는 성적표와 같은 계산(lib/weekly_report.ts mockStats, 반마다 과목·본 과목만 규칙)을 넘겨 두 화면 숫자를 하나로 맞춘다(문서 61 1-3).
+   *  한 갈래(수학·과학)를 통째로 안 본 회차는 그 갈래가 null. 없으면 원본 computeEval 규칙(학생이 본 과목만, 수학·과학 둘 다 있어야). */
+  mockOf?: (round: number, studentId: string) => { math: number | null; sci: number | null; comp: number } | null;
 }
 
 export interface Comp { attendance: number; textbook: number; attitude: number; activity: number; homework: number | null; test: number | null; mock: number | null; nt: number; ded: number; total: number; actN: number }
-export interface Trend { round: number; math: number; sci: number; comp: number }
+/** math·sci: 그 회차 수학·과학 백분율. 학생이 한 갈래를 통째로 안 본 회차(본 과목만 규칙)는 null */
+export interface Trend { round: number; math: number | null; sci: number | null; comp: number }
 export interface Row {
   student_id: string; name: string; name_no: number; comp: Record<number, Comp>; sub: Record<number, number>;
   math: number | null; sci: number | null; final: number | null; weak: number | null; rank: number;
@@ -30,6 +32,7 @@ export interface Row {
 export interface Week { no: number; label: string; from: string; to: string; mock: boolean; round: number | null }
 
 export const mean = (a: number[]): number | null => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+const nums = (a: (number | null)[]): number[] => a.filter((v): v is number => v != null);
 const MATH = "수학", SCI = "과학";
 
 /** 학기 회차를 주차로 묶는다. 주차 이름이 같으면 한 주, 비어 있으면 날짜마다 한 주. 날짜 순. */
@@ -140,13 +143,14 @@ export function evaluate(inp: Input) {
       if (hasM && hasS) r.raw[w.round!] = raw; // 원본: 수학·과학 원점수가 둘 다 있는 회차만 리포트 성적표 열이 된다
       if (inp.mockOf) {
         const o = inp.mockOf(w.round!, s.student_id);
-        if (o) r.trend.push({ round: w.round!, math: o.math, sci: o.sci, comp: o.math * fm2 + o.sci * fs2 });
+        if (o) r.trend.push({ round: w.round!, math: o.math, sci: o.sci, comp: o.comp });
+        if (o) r.raw[w.round!] = raw; // 본 과목만: 한 갈래를 통째로 안 봤어도 환산 총점이 있는 회차는 리포트 성적표 열에 넣는다('일부 과목', 문서 61 1-3-3)
       } else if (mx && sx) {
         const a = mr / mx * 100, b = sr / sx * 100;
         r.trend.push({ round: w.round!, math: a, sci: b, comp: a * fm2 + b * fs2 });
       }
     }
-    r.mockMath = mean(r.trend.map((t) => t.math)); r.mockSci = mean(r.trend.map((t) => t.sci));
+    r.mockMath = mean(nums(r.trend.map((t) => t.math))); r.mockSci = mean(nums(r.trend.map((t) => t.sci)));
     r.mockRecent = mean(r.trend.slice(-3).map((t) => t.comp));
     return r;
   });
@@ -158,11 +162,11 @@ export function evaluate(inp: Input) {
     math: avg((r) => r.math), sci: avg((r) => r.sci), final: avg((r) => r.final), mockMath: avg((r) => r.mockMath), mockSci: avg((r) => r.mockSci),
     mockRecent: avg((r) => r.mockRecent), note: avg((r) => r.note), ntM: avg((r) => r.ntM), ntS: avg((r) => r.ntS),
     test: avg((r) => r.agg.test), hw: avg((r) => r.agg.hw), act: avg((r) => r.agg.act), att: avg((r) => r.agg.att),
-    round: {} as Record<number, { comp: number; math: number; sci: number }>,
+    round: {} as Record<number, { comp: number; math: number | null; sci: number | null }>,
   };
   for (const w of weeks.filter((x) => x.mock)) {
     const v = list.map((r) => r.trend.find((t) => t.round === w.round)).filter((t): t is Trend => !!t);
-    if (v.length) st.round[w.round!] = { comp: mean(v.map((t) => t.comp))!, math: mean(v.map((t) => t.math))!, sci: mean(v.map((t) => t.sci))! };
+    if (v.length) st.round[w.round!] = { comp: mean(v.map((t) => t.comp))!, math: mean(nums(v.map((t) => t.math))), sci: mean(nums(v.map((t) => t.sci))) };
   }
   return { rows, list, st, weeks, missingMax, subjects: ordered };
 }
