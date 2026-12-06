@@ -58,7 +58,7 @@ export default [
           .map((r) => {
             const h1 = r.h1; // 1지망 판단 칸(원본 r.h1)
             return { student_id: r.student_id, name: r.name, score: r.final, avg: d.st.final, weak: r.weak, weakScore: r.weak != null ? r.sub[r.weak] : null,
-              hope1: r.hope1, h1pv: h1?.pv ?? null, h1m: h1?.m ?? null };
+              hope1: r.hope1, h1pv: h1?.pv ?? null, h1m: h1?.m ?? null, h1part: h1?.part ?? null };
           });
         const subjects = assign.filter((a) => a.class_id === c.id).map((a) => ({
           subject_id: a.subject_id as number, staff_id: a.staff_id as string,

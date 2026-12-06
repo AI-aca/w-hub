@@ -10,7 +10,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { barsChart, trendFromSeries } from "./charts";
-import { type Adm, f1, pvClass, schoolLabel, sg } from "./evaltext";
+import { type Adm, f1, partTag, pvClass, schoolLabel, sg } from "./evaltext";
 import { track } from "./busy";
 import { classes, S } from "./state";
 import { weeklyDirty } from "./weekly";
@@ -23,7 +23,7 @@ interface Plan { t: string; tag: string; a: string; h: string; goal: string }
 interface Rep {
   student_id: string; name: string; rank: number; n: number; hope1: string; hope2: string;
   summary: { text: string; auto: string; saved: boolean };
-  kpi: { l: string; v: number | null; c: number | null }[];
+  kpi: { l: string; v: number | null; c: number | null; part?: number[] }[];
   chart: { rounds: number[]; from: number; to: number; me: { round: number; comp: number }[]; avg: { round: number; comp: number }[]; cut: { round: number; value: number }[] };
   chartNote: string; good: string[]; bad: string[]; mock: MockTable[]; adm: Adm[]; rec: { gname: string; pv: string | null } | null;
   bars: { name: string; v: number; avg: number | null }[];
@@ -112,7 +112,7 @@ function sheet(r: Rep, cname: string, k: number, editable: boolean, redraw: () =
         <div class="rp-tools no-print"><span class="note">${r.summary.saved ? "저장된 총평 · 고치면 바로 저장" : "자동 문안 · 고치면 바로 저장"}</span>
           <button class="btn sm" @click=${() => void save("", true)}>자동 문안 다시 넣기</button></div>`
       : html`<p>${r.summary.text}</p>`}
-      <div class="rp-kpi">${r.kpi.map((x) => html`<div><span>${x.l}</span><b>${f1(x.v)}</b> <em class=${kpiCls(x.v, x.c)}>${x.v != null && x.c != null ? sg(x.v - x.c) : ""}</em><small>반 평균 ${f1(x.c)}</small></div>`)}</div></div>
+      <div class="rp-kpi">${r.kpi.map((x) => html`<div><span>${x.l}${partTag(x.part)}</span><b>${f1(x.v)}</b> <em class=${kpiCls(x.v, x.c)}>${x.v != null && x.c != null ? sg(x.v - x.c) : ""}</em><small>반 평균 ${f1(x.c)}</small></div>`)}</div></div>
     <h3 class="rp-h"><span class="dot">1</span>${EV} 흐름 <small>환산 총점 200점 · 학생 / 반 평균 / 1지망 합격 안전선 · 연한 칸이 이번 기간</small></h3>
     <div class="rp-card">${trendFromSeries(r.name, r.chart)}</div>
     <div class="rp-call"><b>이 차트에서 보이는 것</b>${r.chartNote}</div>
@@ -156,7 +156,7 @@ function mockTable(ms: MockTable[]): TemplateResult {
 }
 function admTable(r: Rep, schools: [string, number][]): TemplateResult {
   return html`<table class="t rp-t"><thead><tr><th>커트라인 그룹 (영재학교)</th><th class="num">안전선 평균</th><th class="num">학생 평균</th><th class="num">차이</th><th>판단</th><th>지망</th></tr></thead>
-    <tbody>${r.adm.map((a) => html`<tr><td><b>${a.gname}</b> <span class="note">${schools.filter((x) => x[1] === a.gi).map((x) => schoolLabel(x[0])).join(" · ")}</span></td><td class="num">${f1(a.cut)}</td><td class="num">${f1(a.stu)}</td>
+    <tbody>${r.adm.map((a) => html`<tr><td><b>${a.gname}</b> <span class="note">${schools.filter((x) => x[1] === a.gi).map((x) => schoolLabel(x[0])).join(" · ")}</span></td><td class="num">${f1(a.cut)}</td><td class="num" style="white-space:nowrap">${f1(a.stu)}${partTag(a.part)}</td>
       <td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--ok);font-weight:800" : "color:var(--warn);font-weight:800"}>${a.m == null ? "-" : sg(a.m)}</td>
       <td>${a.pv ? html`<span class="chip ${pvClass(a.pv)}">${a.pv}</span>` : html`<span class="note">-</span>`}</td>
       <td style="white-space:nowrap">${r.hopeG[0] === a.gi ? html`<span class="chip info">1지망</span>` : nothing} ${r.hopeG[1] === a.gi ? html`<span class="chip">2지망</span>` : nothing}</td></tr>`)}</tbody></table>`;

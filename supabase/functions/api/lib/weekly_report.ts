@@ -137,8 +137,10 @@ export interface MockSum {
   pm?: number; ps?: number; pt?: number;
   /** 본 과목의 만점 합(총점 칸의 만점). 총점이 있고 만점이 다 있을 때 */
   tx?: number;
-  /** 반이 본 과목 중 이 학생이 안 본 과목 번호 — 있으면 '일부 과목'(본 과목만으로 합계·환산, 문서 61 1-3-3). part 는 갈래마다 빠진 과목이 있는지 */
+  /** 반이 본 과목 중 이 학생이 **결석**(그 기록 줄 출결 '결석')으로 안 본 과목 번호 — 있으면 '일부 과목'(본 과목만으로 합계·환산, 문서 61 1-3-3). part 는 갈래마다 결석 과목이 있는지 */
   miss?: number[]; part?: { m: boolean; s: boolean };
+  /** 결석이 아닌데 점수가 빈 과목 번호('입력 전', 검수 M-1) — 있으면 그 갈래 합계와 총점·환산·석차를 채워질 때까지 내지 않는다 */
+  wait?: number[];
   [subjectId: number]: number;
 }
 export interface MockStat { avg: number | null; vals: number[] }
@@ -155,6 +157,8 @@ export interface MockS {
   groups: { key: string; ids: number[] }[];
   /** 만점 대비 백분율 모음(반마다 과목이 다른 회차의 상위 %용) */
   pm: MockStat; ps: MockStat; pt: MockStat;
+  /** '입력 전' 학생(결석이 아닌데 반이 본 과목 점수가 빔): 학생 번호와 빈 과목. 점수가 하나도 없는 학생도 들어간다(성적표 줄은 없음). 석차·인원에서 빠진다 */
+  wait: { student_id: string; ids: number[] }[];
 }
 
 export interface RoundSubj {
@@ -162,6 +166,8 @@ export interface RoundSubj {
   used: Subject[];
   /** 학생 한 명의 합계 과목 = 그 학생의 반이 이 회차에 본 과목 */
   of: (studentId: string) => Subject[];
+  /** 그 학생의 반이 이 회차에 본 과목이 있는지(그 반에 점수가 하나라도 있음) */
+  has: (studentId: string) => boolean;
   groups: { key: string; ids: number[] }[];
   mixed: { m: boolean; s: boolean };
 }
@@ -184,10 +190,10 @@ export function roundSubjects(subjects: Subject[], got: Record<string, Record<nu
   const groups = [...byKey].map(([key, xs]) => ({ key, ids: xs.map((s) => s.id) })).sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
   // 과목 구성이 다른지: 그 갈래(수학·과학) 점수가 아직 하나도 없는 반(입력 중)은 견주지 않는다 — 입력 중에 '반마다 다름'이 잠깐 뜨지 않게(검수 L-1)
   const sig = (cat: string) => new Set(groups.map((g) => g.ids.filter((id) => subjects.find((s) => s.id === id)?.category === cat).join(",")).filter((x) => x !== "")).size > 1;
-  return { used, of: (sid) => byKey.get(keyOf(sid)) ?? used, groups, mixed: { m: sig("수학"), s: sig("과학") } };
+  return { used, of: (sid) => byKey.get(keyOf(sid)) ?? used, has: (sid) => byKey.has(keyOf(sid)), groups, mixed: { m: sig("수학"), s: sig("과학") } };
 }
 
-/** 이 합계(수학·과학·총점)에 학생이 안 본 과목이 있는지 — 있으면 원점수 대신 백분율로 견주고, 평균(다 본 학생끼리)은 그 칸에 보이지 않는다 */
+/** 이 합계(수학·과학·총점)에 학생이 결석한 과목이 있는지 — 있으면 원점수 대신 백분율로 견주고, 평균(다 본 학생끼리)은 그 칸에 보이지 않는다 */
 export const partOf = (o: MockSum, k: "ms" | "ss" | "tot"): boolean => !!o.part && (k === "ms" ? o.part.m : k === "ss" ? o.part.s : true);
 
 /** 합계 칸의 상위 %: 일부 과목만 본 학생도 백분율로. 반마다 과목이 다른 회차는 만점 대비 백분율로 견준다(원점수 합은 만점이 달라 견줄 수 없음). 모든 반이 같으면 원점수 그대로(전과 같음). */
@@ -202,7 +208,9 @@ export function sumPct(S: MockS, o: MockSum, k: "ms" | "ss" | "tot"): number | n
 
 /** 한 평가 회차: 학생마다 과목 원점수 → 수학·과학 합계·환산(수학 100 환산 × 비율 + 과학 100 환산 × 비율 = 200점).
  *  합계에 넣는 과목 = 그 학생의 반이 그 회차에 본 과목(roundSubjects) 중 학생이 실제로 본 과목. 만점도 학생마다 그 과목들의 합.
- *  일부 과목을 안 본 학생도 본 과목만으로 합계·환산을 내고 석차에 넣는다(원장님 답 2026-12-06). 한 과목도 안 본 학생만 비운다.
+ *  일부 과목을 **결석**한 학생(그 기록 줄 출결 '결석', abs)도 본 과목만으로 합계·환산을 내고 석차에 넣는다(원장님 답 2026-12-06). 모든 과목을 결석한 학생만 비운다.
+ *  결석이 아닌데 점수가 빈 과목은 '입력 전'(검수 M-1): 그 갈래 합계와 총점·환산·석차를 채워질 때까지 내지 않고(전 규칙과 같음), S.wait 에 모은다.
+ *  abs 를 주지 않으면 빈칸은 모두 '입력 전' — 바꾸기 전(원본) 규칙과 값이 똑같다.
  *  평가 대시보드·리포트·집중관리·성적표·엑셀 백업이 모두 이 함수 하나를 쓴다(dashboard.ts mockWorld).
  *  석차는 그 회차를 본 학생 모두 기준 그대로, 환산 총점(백분율을 비율로 더한 값)으로 매기므로 반마다 과목 구성이 달라도 견줄 수 있다.
  *  원본은 과정 과목 전부가 있어야 했다 — 그 회차·그 반에서 아무도 안 본 과목을 빼는 것이 일부러 다름(문서 61 1-3). */
@@ -211,32 +219,44 @@ export function mockStats(p: {
   max: Record<number, number | null>; cw: { m: number; s: number };
   /** 학생 → 반 번호. 없으면 모두 한 묶음(전과 같음) */
   cls?: Record<string, string | number | null | undefined>;
+  /** 결석 표시: 그 회차 그 과목 기록 줄의 출결이 '결석'이고 점수가 없는 (학생, 과목) */
+  abs?: { student_id: string; subject_id: number }[];
 }): MockS {
   const order = [...p.students]; // 합산 순서 = 수강생 순서(원본은 입력 순서라 실자료에서 완전히 같을 수는 없고, 같은 순서를 주면 같은 글자가 나온다)
   const ids = new Set(order);
   const known = new Set(p.subjects.map((s) => s.id));
   const got: MockS["by"] = {};
   for (const x of p.recs) if (ids.has(x.student_id) && known.has(x.subject_id) && Number.isFinite(x.value)) (got[x.student_id] = got[x.student_id] ?? {} as MockSum)[x.subject_id] = x.value;
-  const R = roundSubjects(p.subjects, got, p.cls);
+  // 반 과목 = 그 반에 점수 **또는 결석 표시**가 하나라도 있는 과목(결석 표시도 그 반이 그 과목을 봤다는 근거 — 반 전체가 결석해도 그 과목은 '안 봄')
+  const seen: Record<string, Record<number, number>> = {};
+  for (const [sid, o] of Object.entries(got)) seen[sid] = { ...o };
+  for (const x of p.abs ?? []) if (ids.has(x.student_id) && known.has(x.subject_id)) (seen[x.student_id] = seen[x.student_id] ?? {})[x.subject_id] = seen[x.student_id][x.subject_id] ?? 0;
+  const R = roundSubjects(p.subjects, seen, p.cls);
   const by: MockS["by"] = {};
   for (const sid of order) if (got[sid]) by[sid] = got[sid];
   const sumMax = (xs: Subject[]) => xs.every((s) => p.max[s.id] != null) ? xs.reduce((a, s) => a + p.max[s.id]!, 0) : null;
   const mx = sumMax(R.used.filter((s) => s.category === "수학")), sx = sumMax(R.used.filter((s) => s.category === "과학"));
   const fm = 2 * p.cw.m / (p.cw.m + p.cw.s), fs = 2 * p.cw.s / (p.cw.m + p.cw.s);
+  const absent = new Set((p.abs ?? []).map((x) => `${x.student_id}:${x.subject_id}`));
+  const wait: MockS["wait"] = [];
   for (const [sid, o] of Object.entries(by)) {
     const mine = R.of(sid), math = mine.filter((s) => s.category === "수학"), sci = mine.filter((s) => s.category === "과학");
-    // 본 과목만(원장님 답 2026-12-06): 반이 본 과목 중 이 학생이 실제로 본 과목으로 합계·만점·환산을 낸다
+    // 본 과목만(원장님 답 2026-12-06): 반이 본 과목 중 이 학생이 실제로 본 과목으로 합계·만점·환산을 낸다. 빈 과목은 결석이면 '안 봄', 아니면 '입력 전'(검수 M-1)
     const tm = math.filter((s) => o[s.id] != null), ts = sci.filter((s) => o[s.id] != null);
+    const off = (s: Subject) => o[s.id] == null && absent.has(`${sid}:${s.id}`), wt = (s: Subject) => o[s.id] == null && !absent.has(`${sid}:${s.id}`);
+    const wm = math.some(wt), ws = sci.some(wt);
     const cmx = sumMax(math), csx = sumMax(sci); // 반 과목 전체의 만점 — 하나라도 만점이 없으면 null(지금 규칙 그대로: 백분율·환산 빈칸)
-    const omx = tm.length ? sumMax(tm) : cmx, osx = ts.length ? sumMax(ts) : csx;
+    const omx = tm.length && !wm ? sumMax(tm) : cmx, osx = ts.length && !ws ? sumMax(ts) : csx; // 입력 전 과목이 있는 갈래는 반 과목 전체 만점(전과 같음)
     o.mx = omx; o.sx = osx;
-    const miss = mine.filter((s) => o[s.id] == null).map((s) => s.id);
-    if (miss.length && (tm.length || ts.length)) { o.miss = miss; o.part = { m: tm.length < math.length, s: ts.length < sci.length }; }
-    if (tm.length) o.ms = tm.reduce((a, s) => a + o[s.id], 0);
-    if (ts.length) o.ss = ts.reduce((a, s) => a + o[s.id], 0);
+    const miss = mine.filter(off).map((s) => s.id), w = mine.filter(wt).map((s) => s.id);
+    if (miss.length) { o.miss = miss; o.part = { m: math.some(off), s: sci.some(off) }; }
+    if (w.length) { o.wait = w; wait.push({ student_id: sid, ids: w }); }
+    if (tm.length && !wm) o.ms = tm.reduce((a, s) => a + o[s.id], 0);
+    if (ts.length && !ws) o.ss = ts.reduce((a, s) => a + o[s.id], 0);
     if (o.ms != null && cmx != null && omx) o.pm = o.ms / omx * 100;
     if (o.ss != null && csx != null && osx) o.ps = o.ss / osx * 100;
-    if (o.ms == null && o.ss == null) continue; // 한 과목도 안 봤으면 비운다
+    if (w.length) continue; // 입력 전 과목이 있으면 총점·환산·석차는 채워질 때까지 내지 않는다
+    if (o.ms == null && o.ss == null) continue;
     if (!math.length || !sci.length) continue; // 반이 수학·과학 중 한 갈래만 본 회차는 총점·환산을 비운다(전과 같음)
     o.tot = (o.ms ?? 0) + (o.ss ?? 0);
     const tmx = o.ms != null ? omx : 0, tsx = o.ss != null ? osx : 0;
@@ -248,6 +268,11 @@ export function mockStats(p: {
     else if (o.ps != null) { o.cs = o.ss! / osx! * 100 * fs; o.conv = o.ps * (fm + fs); }
     if (o.conv != null) o.pt = o.tot / o.tx! * 100;
   }
+  // 점수가 하나도 없는 수강생: 반이 이 회차를 봤고(그 반에 점수가 있음) 모든 과목이 결석이 아니면 '입력 전'(줄은 없음). 모두 결석이면 안 본 학생(전 과목 결시)
+  for (const sid of order) if (!got[sid] && R.has(sid)) {
+    const w = R.of(sid).filter((s) => !absent.has(`${sid}:${s.id}`)).map((s) => s.id);
+    if (w.length) wait.push({ student_id: sid, ids: w });
+  }
   // 합계 원점수의 평균·상위 %는 그 갈래 과목을 다 본 학생끼리만 견준다(과목 수가 다르면 원점수는 견줄 수 없음). 일부 과목만 본 학생은 백분율로 견준다(sumPct)
   const col = (k: string | number, ok: (o: MockSum) => boolean = () => true) => Object.values(by).filter(ok).map((o) => (o as Record<string | number, number>)[k]).filter((v) => v != null);
   const stat = (k: string | number, blank = false): MockStat => { const v = col(k); return { avg: blank ? null : mean(v), vals: v }; };
@@ -255,7 +280,7 @@ export function mockStats(p: {
   const mix = R.mixed;
   const S: MockS = {
     max: p.max, mx, sx, by, sub: {}, ms: sumStat("ms", mix.m), ss: sumStat("ss", mix.s), tot: sumStat("tot", mix.m || mix.s), conv: stat("conv"), cm: stat("cm"), cs: stat("cs"),
-    cnt: 0, rank: (_v: number) => 0, used: R.used.map((s) => s.id), of: (sid) => R.of(sid).map((s) => s.id), mixed: mix, groups: R.groups, pm: stat("pm"), ps: stat("ps"), pt: stat("pt"),
+    cnt: 0, rank: (_v: number) => 0, used: R.used.map((s) => s.id), of: (sid) => R.of(sid).map((s) => s.id), mixed: mix, groups: R.groups, pm: stat("pm"), ps: stat("ps"), pt: stat("pt"), wait,
   };
   for (const s of p.subjects) S.sub[s.id] = stat(s.id);
   const rk = [...col("conv")].sort((a, b) => b - a);

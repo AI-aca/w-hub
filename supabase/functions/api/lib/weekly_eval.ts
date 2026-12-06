@@ -16,18 +16,21 @@ export interface Input {
   /** 실전특강 평가 회차의 학생 수학·과학 백분율(만점 대비 %)과 환산 총점(200)을 밖에서 줄 때. 주면 모의 종합 추이(trend)는 이 값으로만 만든다 —
    *  서버는 성적표와 같은 계산(lib/weekly_report.ts mockStats, 반마다 과목·본 과목만 규칙)을 넘겨 두 화면 숫자를 하나로 맞춘다(문서 61 1-3).
    *  한 갈래(수학·과학)를 통째로 안 본 회차는 그 갈래가 null. 없으면 원본 computeEval 규칙(학생이 본 과목만, 수학·과학 둘 다 있어야). */
-  mockOf?: (round: number, studentId: string) => { math: number | null; sci: number | null; comp: number } | null;
+  mockOf?: (round: number, studentId: string) => { math: number | null; sci: number | null; comp: number; part?: string[] | null } | null;
 }
 
 export interface Comp { attendance: number; textbook: number; attitude: number; activity: number; homework: number | null; test: number | null; mock: number | null; nt: number; ded: number; total: number; actN: number }
-/** math·sci: 그 회차 수학·과학 백분율. 학생이 한 갈래를 통째로 안 본 회차(본 과목만 규칙)는 null */
-export interface Trend { round: number; math: number | null; sci: number | null; comp: number }
+/** math·sci: 그 회차 수학·과학 백분율. 학생이 한 갈래를 통째로 안 본 회차(본 과목만 규칙)는 null.
+ *  part: 그 회차에 결석한 과목 이름 — 있으면 본 과목만으로 낸 값이라 화면마다 '일부 과목'을 붙인다(검수 M-2) */
+export interface Trend { round: number; math: number | null; sci: number | null; comp: number; part?: string[] }
 export interface Row {
   student_id: string; name: string; name_no: number; comp: Record<number, Comp>; sub: Record<number, number>;
   math: number | null; sci: number | null; final: number | null; weak: number | null; rank: number;
   note: number; ntM: number; ntS: number; ntBy: { m: Record<number, number>; s: Record<number, number> };
   agg: { att: number | null; hw: number | null; test: number | null; act: number };
   trend: Trend[]; raw: Record<number, Record<number, number>>; mockMath: number | null; mockSci: number | null; mockRecent: number | null;
+  /** 최근 3회(mockRecent) 중 '일부 과목' 회차 */
+  mockPart: number[];
 }
 export interface Week { no: number; label: string; from: string; to: string; mock: boolean; round: number | null }
 
@@ -97,7 +100,7 @@ export function evaluate(inp: Input) {
   const ordered = [...subjects].sort((a, b) => a.sort - b.sort || a.id - b.id);
   const rows: Row[] = inp.students.map((s) => {
     const r: Row = { student_id: s.student_id, name: s.name, name_no: s.name_no, comp: {}, sub: {}, math: null, sci: null, final: null, weak: null, rank: 0,
-      note: 0, ntM: 0, ntS: 0, ntBy: { m: {}, s: {} }, agg: { att: null, hw: null, test: null, act: 0 }, trend: [], raw: {}, mockMath: null, mockSci: null, mockRecent: null };
+      note: 0, ntM: 0, ntS: 0, ntBy: { m: {}, s: {} }, agg: { att: null, hw: null, test: null, act: 0 }, trend: [], raw: {}, mockMath: null, mockSci: null, mockRecent: null, mockPart: [] };
     const att: number[] = [], hw: number[] = [], test: number[] = [];
     for (const sb of ordered) {
       const a = acc.get(s.student_id)?.get(sb.id);
@@ -143,7 +146,7 @@ export function evaluate(inp: Input) {
       if (hasM && hasS) r.raw[w.round!] = raw; // 원본: 수학·과학 원점수가 둘 다 있는 회차만 리포트 성적표 열이 된다
       if (inp.mockOf) {
         const o = inp.mockOf(w.round!, s.student_id);
-        if (o) r.trend.push({ round: w.round!, math: o.math, sci: o.sci, comp: o.comp });
+        if (o) r.trend.push({ round: w.round!, math: o.math, sci: o.sci, comp: o.comp, ...(o.part ? { part: o.part } : {}) });
         if (o) r.raw[w.round!] = raw; // 본 과목만: 한 갈래를 통째로 안 봤어도 환산 총점이 있는 회차는 리포트 성적표 열에 넣는다('일부 과목', 문서 61 1-3-3)
       } else if (mx && sx) {
         const a = mr / mx * 100, b = sr / sx * 100;
@@ -151,7 +154,7 @@ export function evaluate(inp: Input) {
       }
     }
     r.mockMath = mean(nums(r.trend.map((t) => t.math))); r.mockSci = mean(nums(r.trend.map((t) => t.sci)));
-    r.mockRecent = mean(r.trend.slice(-3).map((t) => t.comp));
+    r.mockRecent = mean(r.trend.slice(-3).map((t) => t.comp)); r.mockPart = r.trend.slice(-3).filter((t) => t.part).map((t) => t.round);
     return r;
   });
   const list = rows.filter((r) => r.final != null).sort((a, b) => b.final! - a.final!);

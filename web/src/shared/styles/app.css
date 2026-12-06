@@ -261,6 +261,7 @@ table.g.wk td.inp.sel3 select{width:100%;height:calc(var(--row) - 1px);border:0;
 table.g.wk td.inp.sel3 select:focus{background:#fffbea;box-shadow:inset 0 0 0 2px #f59e0b}
 table.g.wk td.inp input:disabled,table.g.wk td.inp select:disabled{color:var(--ink2);opacity:1}
 table.g.wk tr.abs td{background:#fdf2f2}
+table.g.wk tr.abs input::placeholder{color:var(--bad);font-weight:700;opacity:1} /* 실전특강 원점수 칸: 결석이면 '안 봄'(검수 M-1) */
 table.g.st .stc{border:1px solid var(--line);background:#fff;border-radius:7px;padding:3px 8px;font-weight:700;min-width:56px;font-variant-numeric:tabular-nums;color:var(--mute)}
 table.g.st .stc.ok{background:var(--ok-soft);border-color:#bfe5cd;color:var(--ok)}
 table.g.st .stc.part{background:var(--warn-soft);border-color:#f6d9a6;color:var(--warn)}
