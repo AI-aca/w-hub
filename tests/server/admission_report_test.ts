@@ -1,0 +1,120 @@
+// 6-4 진단지 대조(DB 없음): W-HUB 진단지 값 고르기(lib/admission_report.ts)를 원본 화면 함수(wadmission/report_original.js — 7f88baf viewResult 를 그대로 떼어 옴)와 비교한다.
+//   ① 거르기 함수 exList·xClean 은 원본과 결과가 같다(무작위 글자, '+N점'·'항목 N번'·날짜·학교 이름 섞음).
+//   ② 무작위 가상 진단(6-2 무작위 근거 → 채점·관문 → 조언 합치기, AI 문장에 '(최대 +3점)'·'(연결 항목 4·5번)' 등을 섞음)마다 세 보기에서:
+//      W-HUB 가 보내는 글자(요약·조언·오른쪽 표시·사례 칩·할 일·점검·관문 요약·30항목 %)가 원본 HTML 에 그대로 있고, 상자 수(조언·할 일·칸)가 같다.
+//   ③ 보기 규칙(P-1·D-12): 학부모용에는 30항목 값이 없고, 교사용 30항목에는 점수·배점 숫자가 없고, 사례 부족 분류는 관리자용만.
+//   화면 전체 글자 대조는 화면 시험(tests/e2e/admission_report.spec.ts)이 한다. 자료는 모두 지어낸 가상 자료.
+import { deepStrictEqual, ok } from "node:assert";
+import * as O0 from "./wadmission/report_original.js";
+import { makeExtract, rng } from "./wadmission/gen.ts";
+import { DEFAULT_SCORING, gateByStage, scoreByStage, type Stage } from "../../supabase/functions/api/lib/admission_score.ts";
+import { adviceOf, advicePrep, type Scores } from "../../supabase/functions/api/lib/admission_advice.ts";
+import { exList, type Mode, MODES, pub, reportOf, xClean } from "../../supabase/functions/api/lib/admission_report.ts";
+// deno-lint-ignore no-explicit-any
+const O: any = O0;
+const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
+const CASES = Number(Deno.env.get("ADMISSION_REPORT_CASES") ?? 120);
+
+const BITS = ["가상 활동을 꾸준히 하십시오", " (최대 +3점)", "(+2점)", " [+1.5점]", "（＋4점）", " (연결 항목 4·5번)", "항목 12번", " (항목 7, 8)", "(2025.03.02)", "(3월 5일)",
+  "2026년", "가상초등학교", "가상중학교 대회", "(합격자 기록 사례)", "(학교에 개설된 것 중에서)", "  ", "(10시간)", "수학", "과학 탐구", ".", ",", "가상 독서"];
+function text(r: () => number, n = 6): string {
+  let s = "";
+  for (let i = 0, k = 1 + Math.floor(r() * n); i < k; i++) s += BITS[Math.floor(r() * BITS.length)];
+  return s;
+}
+
+Deno.test("거르기 함수 exList·xClean 이 원본과 같다(무작위 글자 3000개)", () => {
+  const r = rng(6404);
+  for (let i = 0; i < 3000; i++) {
+    const list = Array.from({ length: Math.floor(r() * 5) }, () => (r() < 0.05 ? null : text(r)));
+    eq(exList(list), O.exList(list));
+    const t = text(r);
+    eq(xClean(t), O.xClean(t));
+  }
+  eq(exList("가상"), [], "목록이 아니면 빈 목록(원본과 같음)");
+});
+
+/** 무작위 가상 진단 한 건(원본 getAnalysis 모양) */
+function makeDiag(r: () => number) {
+  const stage = (["A", "B", "C"] as Stage[])[Math.floor(r() * 3)];
+  const ex = makeExtract(r, true);
+  const scores: Scores = { ...scoreByStage(ex, stage, DEFAULT_SCORING), gate: gateByStage(ex, stage) };
+  const pool: Record<string, unknown[]> = { clubs: ["가상탐구반", "가상과학반 (2025.03)"], sci_research: ["가상 빛 실험 탐구"], books_mathsci: ["가상 수학책"] };
+  const prep = advicePrep(scores, stage, ex, pool, r);
+  const ai = {
+    summary: text(r, 8),
+    itemAdvice: prep.items.map((i) => ({ no: i.no, advice: text(r, 8) })),
+    plan: prep.plan.tasks.map((t) => ({ id: t.id, what: text(r, 3), how: r() < 0.8 ? text(r, 6) : "" })),
+    finalChecks: Array.from({ length: Math.floor(r() * 5) }, () => text(r, 4)),
+  };
+  let advice: unknown = adviceOf(prep, ai);
+  // 사례 칩에 거를 것 섞기 · 가끔 조언 없음 · 가끔 옛 형식(학기 카드) 실행 계획
+  const a = advice as { itemAdvice: { examples: string[] }[]; roadmap: unknown };
+  for (const x of a.itemAdvice) if (r() < 0.5) x.examples = [...x.examples, text(r, 3), "가상중학교 과학대회", "가상 대회 (2025.05.01)"];
+  if (r() < 0.25) {
+    a.roadmap = [{ term: "2-2", focus: text(r, 3), actions: [text(r, 3), { what: text(r, 3), why: text(r, 3), how: text(r, 3) }], checks: [text(r, 3)] },
+      { term: "3-1", focus: "", actions: [{ what: text(r, 2), how: "" }], checks: [] }];
+  }
+  if (r() < 0.1) a.roadmap = [];
+  if (r() < 0.1) advice = null;
+  return { stage, scores, advice };
+}
+const esc = (s: string) => O.esc(s);
+const count = (h: string, cls: string) => h.split(`class="${cls}`).length - 1;
+
+Deno.test(`진단지 값이 원본 화면 HTML 과 맞는다(가상 진단 ${CASES}건 × 세 보기)`, async () => {
+  const r = rng(20261207);
+  let n = 0;
+  for (let c = 0; c < CASES; c++) {
+    const d = makeDiag(r);
+    for (const mode of MODES) {
+      const h: string = await O.viewResultHtml({ student_id: "x", stage: d.stage, scores_json: d.scores, advice_json: d.advice }, { name: "가상학생", school: "가상중학교", center_name: "송도" }, mode);
+      const rep = reportOf(d.scores, d.advice, mode);
+      // 글자는 원본 esc 로 바꿔 찾는다. pre·post = 둘레 태그(그대로)
+      const has = (t: string, what: string, pre = "", post = "") => ok(h.includes(pre + esc(t) + post), `${mode} ${what}: ${JSON.stringify(t)}`);
+      if (rep.gate?.sum) has(rep.gate.sum, "관문 요약");
+      if (rep.advice) {
+        has(rep.advice.summary, "요약");
+        eq(count(h, "adv\""), rep.advice.items.length, `${mode} 조언 상자 수`);
+        for (const x of rep.advice.items) {
+          has(x.advice, "조언"); if (x.right) has(x.right, "오른쪽", '<span class="w">', "</span>"); for (const e of x.examples) has(e, "사례 칩", "<span>", "</span>");
+          has((x.no != null ? x.no + ". " : "") + x.title, "조언 제목", "<b>", "</b>");
+        }
+        if (mode === "admin") for (const s of rep.advice.shortage) has(s, "사례 부족");
+        else ok(!h.includes("사례 부족 분류"), "사례 부족은 관리자용만");
+      } else ok(h.includes("조언을 만들지 못했습니다."));
+      const rm = rep.roadmap;
+      if (rm.kind === "new") {
+        eq(count(h, "ac\""), rm.tasks.length, `${mode} 할 일 수`);
+        for (const t of rm.tasks) { has(t.what, "할 일", "<b>", "</b>"); if (t.how) has(t.how, "방법"); if (t.why) has(t.why, "왜"); }
+        for (const t of rm.finalChecks) has(t, "점검", "<li>", "</li>");
+      } else if (rm.kind === "old") {
+        eq(count(h, "rt\""), rm.terms.length, `${mode} 학기 카드 수`);
+        for (const t of rm.terms) {
+          if (t.focus) has(t.focus, "중점", '<span class="f">', "</span>");
+          for (const a of t.actions) { if (typeof a === "string") has(a, "할 일", "<b>", "</b>"); else { has(a.what, "할 일", "<b>", "</b>"); if (a.why) has(a.why, "왜", '<span class="w">', "</span>"); if (a.how) has(a.how, "방법"); } }
+          for (const k of t.checks) has(k, "학기 말 점검", "<li>", "</li>");
+        }
+      } else ok(h.includes("실행 계획이 아직 없습니다."));
+      if (mode === "parent") eq([rep.items, count(h, "cell ")], [null, 0], "학부모용은 30항목 쪽 없음");
+      else {
+        eq(count(h, "cell "), rep.items!.length, "30항목 칸 수");
+        for (const i of rep.items!) {
+          if (mode === "teacher") {
+            eq(["current" in i, "max" in i], [false, false], "교사용에는 점수·배점 숫자를 보내지 않음(P-1)");
+            if (i.pct != null) has(i.pct.toFixed(1), "칸 %", `data-no="${i.no}"><div class="ct">${i.no}. ${esc(i.title)}</div><div class="cv"><b>`, "</b><span>%</span>");
+            else has(i.status === "penalized" ? "감점 발생" : "감점 없음", "칸 감점형", `data-no="${i.no}"><div class="ct">${i.no}. ${esc(i.title)}</div><div class="cv"><b style="font-size:16px">`, "</b>");
+          } else has(String(i.current), "칸 점수", `data-no="${i.no}"><div class="ct">${i.no}. ${esc(i.title)}</div><div class="cv"><b>`, `</b><span>${i.no === 30 ? "점 (감점)" : "/ " + i.max + "점"}</span>`);
+          ok(h.includes(`data-no="${i.no}"`) && (i.xp === h.includes(`xp" data-no="${i.no}"`)), "합격자 근거 창 연결 항목");
+        }
+      }
+      n++;
+    }
+  }
+  ok(n === CASES * 3);
+});
+
+Deno.test("AI 문장 거르기(pub): 보기마다 원본 규칙", () => {
+  const t = "가상 활동 (최대 +3점) 하기 (연결 항목 4·5번)";
+  eq(MODES.map((m: Mode) => pub(t, m)), ["가상 활동 하기", "가상 활동 하기 (연결 항목 4·5번)", t]);
+});

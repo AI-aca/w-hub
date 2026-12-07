@@ -17,6 +17,8 @@ export interface Last { id: number; stage: Stage; total: number | null; gate: Ga
 export interface Row {
   track_id: number; student_id: string; name: string; name_no: number; center_id: number | null; school_name: string;
   school_year: number; track_status: "active" | "done"; student_status: string; files: number; last: Last | null;
+  /** 끝나지 않은 작업: running = 진단 중, queued = 다음 단계 대기(창이 닫혀 쉬는 중 — 학생 화면을 열면 이어짐) */
+  job: "queued" | "running" | null;
 }
 export interface ListResp { rows: Row[]; years: { school_year: number; active: number; all: number }[]; target: number; ai: boolean }
 export interface FileRow { id: number; stage: Stage; file_name: string; file_size: number; uploaded_at: string; has_file: boolean; has_text: boolean; parsed_at: string | null; by_name: string; diagnosed: number }

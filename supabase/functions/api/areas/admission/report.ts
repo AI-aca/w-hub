@@ -1,0 +1,71 @@
+// 입시 › 생기부 진단 — 진단지 3종(학부모용·교사용·관리자용) · 합격자 근거 창 · 조언 다시 만들기. 6-4.
+// 원본: 생기부분석(School-Record 7f88baf) viewResult·xShow + 서버 getAnalysis·listExemplars·advise. 대조표 52번 4-2·4-5.
+// 권한(52번 4-0·D-12, 카드 P-1): 학부모용·교사용 = 열람 이상, 관리자용 = 관리. 보기마다 보낼 값은 lib/admission_report.ts 한 곳에서 고른다
+//   (화면에서 숨기는 것이 아니라 서버가 그 보기에 필요한 값만 보냄 — 교사용 응답에는 30항목 점수·배점 숫자가 없다).
+// 합격자 근거 창의 사례(원본 listExemplars — 강사에게도 열림) = 열람 이상. 조언 다시 만들기(원본 D) = 관리.
+import { log } from "../../lib/audit.ts";
+import { defineAction } from "../../lib/registry.ts";
+import { ROLE_RANK } from "../../lib/perm.ts";
+import { fail } from "../../lib/util.ts";
+import type { Stage } from "../../lib/admission_score.ts";
+import { ITEM_CATS } from "../../lib/admission_plan.ts";
+import { admStudent, admWs, AREA } from "../../lib/admission_scope.ts";
+import { type Claim, newAdviceJob, startStep } from "../../lib/admission_job.ts";
+import { type Mode, MODES, reportOf, xClean } from "../../lib/admission_report.ts";
+
+/** 합격자 근거 창에 보내는 사례 수 상한(분류 하나). 원본은 저장된 사례를 모두 받아 무작위 7개를 골랐다 */
+const POOL_MAX = 500;
+
+export default [
+  defineAction({
+    // 진단지 한 건(보기 하나). 원본 getAnalysis + viewResult 의 보기 규칙. 열람 기록(원본 view_analysis)
+    name: "admReport", who: { area: AREA, need: "viewer" },
+    run: async ({ tx, ws, me, body: b, access }) => {
+      const n = Number(b.diagnosis_id), mode = String(b.mode ?? "parent") as Mode;
+      if (!Number.isSafeInteger(n)) fail("진단을 고르세요.");
+      if (!MODES.includes(mode)) fail("진단지 종류를 고르세요.");
+      if (mode === "admin" && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("관리자용 진단지는 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.", 403, "forbidden");
+      const [d] = await tx`select d.id::int as id, d.student_id::text as student_id, d.record_file_id::int as record_file_id, d.engine, d.stage, d.created_at,
+          d.scores_json, d.advice_json, f.storage_path is not null and f.status = 'active' as has_file
+        from admission.diagnoses d left join admission.record_files f on f.id = d.record_file_id where d.id = ${n}`;
+      if (!d) fail("없는 진단입니다.", 404, "not_found");
+      const s = await admStudent(tx, ws, access!, d.student_id);
+      if (d.engine !== "record") fail("옛 과학고 채점 결과는 아직 진단지로 볼 수 없습니다.", 409, "engine");
+      await log(tx, me.email, "생기부 진단지 보기", { student_id: d.student_id, diagnosis_id: d.id, mode }, ws, AREA);
+      return {
+        ok: true,
+        student: { id: s.id, name: s.name, name_no: s.name_no, center_id: s.center_id, school_name: s.school_name },
+        diagnosis: { id: d.id, stage: d.stage as Stage, created_at: d.created_at, record_file_id: d.record_file_id, has_file: !!d.has_file, has_advice: !!d.advice_json },
+        report: reportOf(d.scores_json, d.advice_json, mode),
+      };
+    },
+  }),
+
+  defineAction({
+    // 합격자 근거 창(원본 xShow): 항목 번호 → 사례 분류(XCAT) → 저장된 사례(날짜 지움, 겹침 없이). 무작위 7개 고르기는 화면이(원본과 같음)
+    name: "admExemplars", who: { area: AREA, need: "viewer" },
+    run: async ({ tx, ws, body: b }) => {
+      admWs(ws);
+      const no = Number(b.no), cat = ITEM_CATS[no];
+      if (!cat) fail("합격 사례가 연결된 항목이 아닙니다.");
+      const rows = await tx`select content from admission.exemplars where workspace_id = ${ws} and category = ${cat} order by created_at desc, id desc limit 5000`;
+      const pool = [...new Set(rows.map((r) => xClean(r.content)).filter(Boolean))].slice(0, POOL_MAX);
+      return { ok: true, no, items: pool };
+    },
+  }),
+
+  defineAction({
+    // 조언 다시 만들기(원본 [조언 다시 만들기] → advise, D). 점수는 바뀌지 않는다. 작업 진행은 admJobGet 으로 본다
+    name: "admAdviceRedo", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, me, body: b, access }) => {
+      const n = Number(b.diagnosis_id);
+      if (!Number.isSafeInteger(n)) fail("진단을 고르세요.");
+      const [d] = await tx`select id::int as id, student_id::text as student_id, record_file_id::int as record_file_id, engine, stage from admission.diagnoses where id = ${n}`;
+      if (!d) fail("없는 진단입니다.", 404, "not_found");
+      await admStudent(tx, ws, access!, d.student_id);
+      if (d.engine !== "record") fail("옛 과학고 채점 결과는 조언을 다시 만들 수 없습니다.", 409, "engine");
+      return await newAdviceJob(tx, ws, me.email, { id: d.id, student_id: d.student_id, record_file_id: d.record_file_id, stage: d.stage as Stage });
+    },
+    after: (j) => { const { id, claim } = j as { id: string; claim: Claim | null }; void startStep(claim); return Promise.resolve({ ok: true, job_id: id }); },
+  }),
+];

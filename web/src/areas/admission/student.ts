@@ -1,7 +1,7 @@
 // 입시 › 학생 한 명 › [생기부 진단] 탭(원본 생기부분석 viewStudent). 6-3.
 //   학생 정보 = [학생] 것을 읽기만(고치기는 [학생]에서, 두 곳에서 따로 고치지 않게) · 지금 반영 학기·점수 + 생기부 올리기 · 진행 중인 작업
 //   · 올린 생기부(진단·원본 보기·바꾼 글자 보기·글자로 다시 바꾸기) · 진단 이력(직전 대비 변화) · 고른 진단의 결과 요약.
-//   진단지 3종(학부모용·교사용·관리자용)·조언 다시 만들기·삭제·숨기기는 다음 조각(6-4·6-8)에서.
+//   진단 이력 줄마다 진단지 3종(학부모용·교사용·관리자용 — 관리자용은 관리만) 열기(원본 진단 이력 표와 같음, 6-4 report.ts). 삭제·숨기기는 6-8.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { href } from "../../shared/core/route";
@@ -49,7 +49,7 @@ export function studentMain(app: App, id: string): TemplateResult {
     </div></div>
     ${D.job ? jobCard(app) : nothing}
     ${filesCard(app, d.files)}
-    ${historyCard(app, d.diagnoses)}
+    ${historyCard(app, id, d.diagnoses)}
     ${D.diag ? summaryCard(app) : nothing}
   </div>`;
 }
@@ -83,9 +83,16 @@ function filesCard(app: App, files: FileRow[]): TemplateResult {
     </tbody></table></div>`;
 }
 
-function historyCard(app: App, list: DiagRow[]): TemplateResult {
-  return html`<div class="card" style="margin-bottom:12px;overflow:auto" aria-label="진단 이력"><div class="ch"><h3>진단 이력</h3><span class="note">줄을 누르면 아래에 결과 요약이 나옵니다.</span></div>
-    <table class="t"><thead><tr><th>진단 일시</th><th>반영 학기</th><th style="text-align:right">점수</th><th>변화</th><th>내신 관문</th><th>조언</th><th>진단한 사람</th></tr></thead><tbody>
+/** 진단지 3종 열기 단추(원본 진단 이력의 학부모용·교사용·관리자용). 옛 과학고 채점 결과는 아직 진단지가 없다 */
+export function reportLinks(app: App, sid: string, a: { id: number; engine: string }): TemplateResult {
+  if (a.engine !== "record") return html`<span class="note">-</span>`;
+  const go = (m: string, t: string) => html`<a class="btn sm" href=${href(app.ws, "admission", sid, "report", String(a.id), m)} @click=${(e: Event) => e.stopPropagation()}>${t}</a>`;
+  return html`<span style="display:inline-flex;gap:4px;flex-wrap:wrap">${go("parent", "학부모용")}${go("teacher", "교사용")}${can(app, "admission", "admin") ? go("admin", "관리자용") : nothing}</span>`;
+}
+
+function historyCard(app: App, sid: string, list: DiagRow[]): TemplateResult {
+  return html`<div class="card" style="margin-bottom:12px;overflow:auto" aria-label="진단 이력"><div class="ch"><h3>진단 이력</h3><span class="note">줄을 누르면 아래에 결과 요약이 나옵니다. 진단지는 오른쪽 단추로 엽니다.</span></div>
+    <table class="t"><thead><tr><th>진단 일시</th><th>반영 학기</th><th style="text-align:right">점수</th><th>변화</th><th>내신 관문</th><th>조언</th><th>진단한 사람</th><th>진단지</th></tr></thead><tbody>
     ${list.length ? list.map((a, i) => {
       const prev = list[i + 1];
       const dv = prev && a.total != null && prev.total != null ? Math.round((a.total - prev.total) * 10) / 10 : null;
@@ -94,8 +101,9 @@ function historyCard(app: App, list: DiagRow[]): TemplateResult {
         <td style="text-align:right"><b>${a.total ?? ""}점</b></td>
         <td>${dv === null ? html`<span class="note">-</span>` : html`<b style=${dv >= 0 ? "color:var(--ok)" : "color:var(--bad)"}>${dv >= 0 ? "+" : ""}${dv}점</b> <span class="note">(직전 대비)</span>`}</td>
         <td>${a.gate ? html`<span class=${GATE_CLS[a.gate]}>${GATE_KO[a.gate]}</span>` : html`<span class="note">-</span>`}</td>
-        <td>${a.has_advice ? "있음" : html`<span class="note">없음</span>`}</td><td>${a.by_name || html`<span class="note">이름 없음</span>`}</td></tr>`;
-    }) : html`<tr><td colspan="7" class="empty">이력이 없습니다.</td></tr>`}
+        <td>${a.has_advice ? "있음" : html`<span class="note">없음</span>`}</td><td>${a.by_name || html`<span class="note">이름 없음</span>`}</td>
+        <td style="white-space:nowrap">${reportLinks(app, sid, a)}</td></tr>`;
+    }) : html`<tr><td colspan="8" class="empty">이력이 없습니다.</td></tr>`}
     </tbody></table></div>`;
 }
 
