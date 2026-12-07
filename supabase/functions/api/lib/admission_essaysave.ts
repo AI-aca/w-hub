@@ -29,8 +29,14 @@ const NO_PROFILE: Profile = { essay_status: "작성전", essay_teacher_lock: fal
 
 /** 끝낸·보관 학생은 읽기만(52번 E-12): 자소서를 바꾸는 동작(저장·잠금·반려·첨삭·AI·AI 초기화)은 모두 이 확인을 먼저 거친다 */
 export const DONE_MSG = "입시 관리를 끝낸 학생이거나 보관한 학생입니다. 자소서는 볼 수만 있습니다(학생 목록의 [입시 정보]에서 다시 관리하면 고칠 수 있습니다).";
-export function mustBeOpen(ctx: EssayCtx, who: Who = "선생님"): void {
-  if (ctx.track_status !== "active" || ctx.student_status !== "active") fail(who === "학생" ? "지금은 고치거나 제출할 수 없습니다. 선생님께 말씀해 주세요." : DONE_MSG, 409, "track_done");
+/** 막는 규칙은 하나, 말만 무엇(자소서 · 예상질문)과 누구(학생 · 선생님)에 따라 다르다 — 예상질문(admission_interview.ts)도 이 함수를 쓴다 */
+const DONE_SAY = {
+  essay: { 선생님: DONE_MSG, 학생: "지금은 고치거나 제출할 수 없습니다. 선생님께 말씀해 주세요." },
+  iq: { 선생님: "입시 관리를 끝낸 학생이거나 보관한 학생입니다. 예상질문은 볼 수만 있습니다(학생 목록의 [입시 정보]에서 다시 관리하면 만들거나 지울 수 있습니다).",
+    학생: "지금은 답을 저장할 수 없습니다. 선생님께 말씀해 주세요." },
+} as const;
+export function mustBeOpen(ctx: EssayCtx, who: Who = "선생님", what: keyof typeof DONE_SAY = "essay"): void {
+  if (ctx.track_status !== "active" || ctx.student_status !== "active") fail(DONE_SAY[what][who], 409, "track_done");
 }
 
 /** 학교 문항 설정(원본 findSchoolConfig: 학교+학년도 → 학년도 빈 기본 세트 → 학교 이름만). 창을 열 때마다 서버가 새로 읽는다(58) */

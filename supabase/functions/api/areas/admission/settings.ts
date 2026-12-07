@@ -15,7 +15,7 @@ import { PROMPT_AREA, PROMPT_KEYS, type PromptKey } from "../../lib/admission_ai
 /** 지시문 이름(원본 viewSettings 의 PN 그대로) */
 export const PROMPT_NAME: Record<PromptKey, string> = {
   pdf: "PDF 변환", common: "공통 지침", area1: "영역1 학업역량(1~12)", area2: "영역2 진로적합성(13~18)", area3: "영역3 인성(19~30)", gate: "내신 관문 추출", advice: "처방(조언) 생성", ex_keep: "합격 사례 문장 거르기",
-  essay_help: "자소서 AI 도움받기", essay_check: "자소서 항목별 체크리스트",
+  essay_help: "자소서 AI 도움받기", essay_check: "자소서 항목별 체크리스트", iq_ps: "예상질문 생성(자소서 기반)", iq_record: "예상질문 생성(생기부 기반)",
 };
 const MAX_PROMPT = 100_000;
 const keyIn = (v: unknown): PromptKey => {

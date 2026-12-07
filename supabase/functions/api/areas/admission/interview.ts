@@ -1,0 +1,91 @@
+// 입시 › 예상질문(선생님 화면) — 6-10. 원본(2027SCI eb11e38): 예상 면접 질문 연습 탭(목록 '생기부 기반 연습'·'자소서 기반 연습' 칸)·[생성]·답변 확인·전체 초기화.
+//   규칙은 lib/admission_interview.ts 한 곳(학생 링크 화면 6-11 이 답 저장 규칙을 그대로 씀). 대조표 52번 3-5, 일부러 다른 곳은 4-10.
+//   - 권한(원본과 같게): 보기·답 보기 = 열람 이상, 만들기·초기화 = 관리(원본 관리자만). 학생 답은 선생님 화면에서 읽기만.
+//   - 예상질문·답은 그 해 입시 등록 줄(track_id)에 붙는다. 다른 등록 줄(학년도) 것은 읽지도 쓰지도 않는다.
+import { defineAction } from "../../lib/registry.ts";
+import { fail, str } from "../../lib/util.ts";
+import { admWs, AREA, centerIds } from "../../lib/admission_scope.ts";
+import { aiReady, missingPrompts, promptsOf } from "../../lib/admission_ai.ts";
+import { IQ_JOB, type IqQuestion, iqJob, iqReady, iqRows, type IqStart, kindOf, questionTitle, resetIq, runIq, startIq } from "../../lib/admission_interview.ts";
+import { STEP_LIMIT_MIN } from "../../lib/admission_job.ts";
+import { ctxOf } from "./essay.ts";
+
+export default [
+  defineAction({
+    // 목록의 [예상질문] 칸: 등록 줄마다 종류별 질문 수·만든 때·답한 질문 수 · 만드는 중인지
+    //   만드는 중 = 소식이 STEP_LIMIT_MIN 안에 있었던 작업만(끊긴 작업은 탭을 열 때 실패로 바뀜 — 그 전에도 목록에 '만드는 중'으로 남지 않게)
+    //   답한 질문 수 = 지금 질문에 달린 답만(탭과 같은 수 — 다시 만든 뒤 남은 옛 답은 세지 않음). 제목 글은 lib 의 questionTitle 과 같은 모양(시험이 대조)
+    name: "admIqList", who: { area: AREA, need: "viewer" },
+    run: async ({ tx, ws, body: b, access }) => {
+      admWs(ws);
+      const ids = centerIds(access!), withDone = b.include_done === true;
+      const rows = await tx`select t.id::int as track_id,
+          (select json_object_agg(i.kind, json_build_object('count', jsonb_array_length(i.questions_json), 'at', i.created_at)) from admission.interviews i where i.track_id = t.id) as sets,
+          (select json_object_agg(a.kind, a.n) from (select x.kind, count(*)::int as n from admission.interview_answers x where x.track_id = t.id and trim(x.answer) <> ''
+             and x.question_title in (select left('📝 Q' || coalesce(nullif(q->>'qNum', ''), '?') || '. [' || coalesce(nullif(q->>'mainCategory', ''), '대분류 없음') || ' - '
+               || coalesce(nullif(q->>'subCategory', ''), '중분류 없음') || '] ' || coalesce(nullif(q->>'subTitle', ''), '소제목 없음'), 1000) from admission.interviews i, jsonb_array_elements(i.questions_json) q where i.track_id = t.id and i.kind = x.kind)
+             group by x.kind) a) as answered,
+          (select json_agg(j.kind) from core.jobs j where j.workspace_id = ${ws} and j.area = ${AREA} and j.kind in ('iq_ps', 'iq_record')
+             and j.target->>'track_id' = t.id::text and j.status in ('queued', 'running')
+             and coalesce(j.heartbeat_at, j.started_at, j.created_at) >= now() - make_interval(mins => ${STEP_LIMIT_MIN})) as running
+        from people.student_tracks t join people.students s on s.id = t.student_id
+        where s.workspace_id = ${ws} and t.track = 'sci' and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
+          and (${withDone} or (t.status = 'active' and s.status = 'active'))`;
+      return { ok: true, rows };
+    },
+  }),
+
+  defineAction({
+    // 학생 한 명 › 예상질문 탭: 두 종류 질문(질문마다 답의 열쇠 = 제목) + 학생 답 + 만들 수 있는지 + 돌고 있는 작업
+    name: "admIqGet", who: { area: AREA, need: "viewer" },
+    run: async ({ tx, ws, body: b, access }) => {
+      const c = await ctxOf(tx, ws, access!, b.track_id);
+      const [s] = await tx`select s.id::text as id, s.name, s.name_no, s.school_name, s.center_id::int as center_id from people.students s where s.id = ${c.student_id}`;
+      const { sets, answers } = await iqRows(tx, c.track_id);
+      const jobs = await tx`select id::text as id, case kind when 'iq_ps' then 'ps' else 'record' end as kind from core.jobs
+        where workspace_id = ${ws} and area = ${AREA} and kind in ('iq_ps', 'iq_record') and target->>'track_id' = ${String(c.track_id)} and status in ('queued', 'running')
+        order by created_at desc`;
+      const keys = [IQ_JOB.ps, IQ_JOB.record] as const;
+      return {
+        ok: true, student: s, track_id: c.track_id, school_year: c.school_year, track_status: c.track_status, student_status: c.student_status, target: c.target,
+        essay_status: c.profile.essay_status,
+        sets: sets.map((x) => ({ ...x, questions: (Array.isArray(x.questions) ? x.questions as IqQuestion[] : []).map((q) => ({ ...q, title: questionTitle(q) })) })),
+        answers, jobs, ready: await iqReady(tx, c), ai_ready: await aiReady(tx), missing: missingPrompts(await promptsOf(tx, ws, keys), keys),
+      };
+    },
+  }),
+
+  defineAction({
+    // 만들기(원본 [생성], 관리자만). req = 화면이 누를 때마다 만든 요청 번호(같은 요청이 두 번 와도 작업 하나). redo = '되돌릴 수 없음' 확인을 거친 다시 만들기
+    name: "admIqAi", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, me, body: b, access }) => {
+      const c = await ctxOf(tx, ws, access!, b.track_id);
+      return await startIq(tx, c, me.email, { kind: kindOf(b.kind), req: str(b.req, 64), redo: b.redo === true });
+    },
+    after: (s) => {
+      const st = s as IqStart;
+      void runIq(st);
+      return Promise.resolve({ ok: true, job_id: st.id, again: !!st.again, running: !!st.running });
+    },
+  }),
+
+  defineAction({
+    // 진행 보기(화면이 몇 초마다)
+    name: "admIqAiJob", who: { area: AREA, need: "viewer" },
+    run: async ({ tx, ws, body: b, access }) => {
+      const c = await ctxOf(tx, ws, access!, b.track_id);
+      const id = str(b.job_id, 64);
+      if (!id) fail("작업을 고르세요.");
+      return { ok: true, job: await iqJob(tx, ws, c.track_id, id) };
+    },
+  }),
+
+  defineAction({
+    // 전체 초기화(원본 '○○ 예상질문 전체 초기화', 관리자만): 그 종류 질문 + 그 질문들에 쓴 학생 답을 지움. 화면이 지울 개수를 보여 주고 확인한 뒤에만 부른다
+    name: "admIqReset", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, me, body: b, access }) => {
+      const c = await ctxOf(tx, ws, access!, b.track_id, true);
+      return { ok: true, deleted: await resetIq(tx, c, me.email, kindOf(b.kind)) };
+    },
+  }),
+];

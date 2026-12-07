@@ -1,0 +1,212 @@
+// 영재학교·과학고 입시 — 예상질문(6-10). 원본(2027SCI eb11e38): generateAIQuestions·resetAIQuestions·getAIQuestions·saveStudentAnswers(backend_logic.js),
+//   runSingleAIQuestions·openInterviewPractice(script.js). 대조표 52번 3-5, 일부러 다른 곳은 4-10.
+//   - 예상질문은 그 해 입시 등록 줄(track_id) × 종류(ps = 자소서 기반, record = 생기부 기반)에 한 묶음(admission.interviews). 다시 만들면 바뀐다.
+//     학생 답은 질문 제목마다 한 줄(admission.interview_answers). 다른 학년도 등록 줄 것은 읽지도 쓰지도 않는다(두 학년도가 섞이지 않음).
+//   - 질문 제목(답의 열쇠) = 원본 화면이 만들던 글 그대로 '📝 Q번호. [대분류 - 중분류] 소제목' — 옛 답(답 JSON 의 열쇠)을 그대로 옮길 수 있게(6-12).
+//   - AI 는 서버에서만. 지시문은 ai.prompts 의 iq_ps·iq_record 에서만 읽는다(코드에 지시문 글 없음 — 원본이 코드에 박아 둔 '중3 수준'·JSON 서식 규칙도 지시문에 넣는다, 6-12).
+//     없으면 쉬운 말로 멈춘다. 학생 이름은 보내지 않는다(원본은 넣었음). 응답은 JSON 으로만 받는다.
+//   - 요금이 두 번 들지 않게(자소서 AI 와 같은 방식): ① 같은 요청 번호면 앞 작업 ② 같은 종류 작업이 돌고 있으면 그 작업 ③ 이미 질문이 있으면 redo(화면의 '되돌릴 수 없음' 확인) 없이는 막음.
+//     ①② 는 등록 줄마다 잠그고 확인하므로 두 요청이 같이 와도 작업은 하나.
+//   - 오래 걸리면 기존 작업 진행 장치(core.jobs): 시작은 바로 돌려주고 AI 는 뒤에서. STEP_LIMIT_MIN 동안 소식이 없으면 끊긴 것으로 보고 실패(늦게 온 결과는 버림).
+//   - 학생 답 저장 규칙은 saveAnswers 한 곳 — 학생 링크 화면(6-11)이 그대로 쓴다. 선생님 화면은 읽기만(원본과 같음).
+//   - 끝낸·보관 학생은 읽기만(만들기·초기화·답 저장 모두 거부, 52번 E-12 와 같은 규칙). 기록(감사)·오류 기록에는 질문·답 글을 넣지 않는다.
+import { db, type Tx } from "./db.ts";
+import { errLog } from "./errlog.ts";
+import { Fail, fail } from "./util.ts";
+import { log } from "./audit.ts";
+import { aiKey, type AiKey, geminiText, PROMPT_KO, promptsOf, stepDeadline } from "./admission_ai.ts";
+import { AREA } from "./admission_scope.ts";
+import { STEP_LIMIT_MIN } from "./admission_job.ts";
+import { SPLIT_MARK } from "./admission_essay.ts";
+import { type EssayCtx, essayRows, mustBeOpen, type Question as EssayQ } from "./admission_essaysave.ts";
+
+export type IqKind = "ps" | "record";
+/** core.jobs 의 kind 이면서 ai.prompts 의 키 */
+export const IQ_JOB = { ps: "iq_ps", record: "iq_record" } as const;
+export const IQ_KO: Record<IqKind, string> = { ps: "자소서", record: "생기부" };
+/** 원본 interview_practice.base_version_ps/record 에 넣던 글 그대로 */
+const BASE: Record<IqKind, string> = { ps: "자소서 최신버전", record: "생기부 분석 기준" };
+export interface IqQuestion { qNum: string; mainCategory: string; subCategory: string; subTitle: string; mainQuestion: string; intention: string; tailQuestions: string[] }
+export interface IqStart { id: string; again?: boolean; running?: boolean; go?: { run: string; key: AiKey; prompt: string; input: string } }
+
+export const kindOf = (v: unknown): IqKind => (v === "ps" || v === "record" ? v : fail("예상질문 종류(자소서·생기부)를 고르세요."));
+
+/** 답의 열쇠(원본 parseQuestionSets 의 titleText): 비어 있으면 원본처럼 '?'·'대분류 없음'·'중분류 없음'·'소제목 없음' */
+export function questionTitle(q: Partial<IqQuestion>): string {
+  return `📝 Q${q.qNum || "?"}. [${q.mainCategory || "대분류 없음"} - ${q.subCategory || "중분류 없음"}] ${q.subTitle || "소제목 없음"}`.slice(0, 1000);
+}
+
+/** AI 응답 → 질문 목록. 원본처럼 ```json 껍데기를 벗기고 JSON 배열로 읽는다. 배열이 아니거나 비면 실패(저장하지 않음 — 원본은 빈 화면이 됐음) */
+export function parseQuestions(text: string): IqQuestion[] {
+  let v: unknown;
+  try { v = JSON.parse(String(text).trim().replace(/^```(json)?\n?/i, "").replace(/```$/i, "").trim()); } catch { v = null; }
+  if (!Array.isArray(v) || !v.length) fail("AI 응답을 질문 목록으로 읽지 못했습니다. 지시문의 출력 서식(JSON 배열)을 확인한 뒤 다시 해 주세요.", 502, "ai_failed");
+  const s = (x: unknown, n: number) => (x === null || x === undefined ? "" : String(x)).slice(0, n);
+  return (v as unknown[]).slice(0, 200).map((o0) => {
+    const o = (o0 && typeof o0 === "object" ? o0 : {}) as Record<string, unknown>;
+    return { qNum: s(o.qNum, 20), mainCategory: s(o.mainCategory, 200), subCategory: s(o.subCategory, 200), subTitle: s(o.subTitle, 400),
+      mainQuestion: s(o.mainQuestion, 4000), intention: s(o.intention, 4000), tailQuestions: (Array.isArray(o.tailQuestions) ? o.tailQuestions : []).slice(0, 20).map((t) => s(t, 2000)) };
+  });
+}
+
+/** 자소서 기반 자료(원본 '자소서' 갈래): 지원학교(또는 꼬리표 없는 옛 글) 문항마다 가장 최근 글 하나, 최근 저장 순서.
+ *  세부 문항 글은 제목을 붙여 나누고, 끝에 지원학교 문항 정보(라벨·내용·제한). 원본은 문항 정보를 지시문 뒤에 붙였다 — W-HUB 는 자료 쪽에(지시문은 설정 글 그대로) */
+export async function psInput(tx: Tx, ctx: EssayCtx): Promise<string> {
+  const rows = (await essayRows(tx, ctx.track_id) as unknown as { school_name: string; question_label: string; content: string | null; saved_at: string; id: number }[])
+    .slice().sort((a, b) => new Date(b.saved_at).getTime() - new Date(a.saved_at).getTime() || b.id - a.id);
+  const qs: EssayQ[] = ctx.conf?.questions ?? [], seen = new Set<string>();
+  let out = "";
+  for (const r of rows) {
+    if (r.school_name && r.school_name !== ctx.target) continue;
+    if (!r.content || r.content.trim() === "" || seen.has(r.question_label)) continue;
+    seen.add(r.question_label);
+    let body = r.content.split(SPLIT_MARK).join("\n\n");
+    const q = qs.find((x) => x.label === r.question_label);
+    if (r.content.includes(SPLIT_MARK) && q?.details.length) {
+      body = r.content.split(SPLIT_MARK).map((p, i) => `[${q.details[i]?.title || `세부항목 ${i + 1}`}]:\n${p.trim()}`).join("\n\n");
+    }
+    out += `=== 문항 ${r.question_label} ===\n${body}\n\n`;
+  }
+  if (!out.trim()) fail("분석할 자소서 내용이 없습니다. 지원학교 문항에 저장된 글이 있어야 합니다.", 409, "no_input");
+  if (qs.length) out += `\n[지원 학교 자소서 문항 정보]\n${qs.map((q, i) => `${i + 1}. ${q.label}: ${q.content} (제한: ${q.limit ?? ""}자)`).join("\n")}\n`;
+  return `[지원 학교]: ${ctx.target || "미정"}\n[데이터]:\n${out}`;
+}
+
+/** 생기부 기반 자료(원본 '생기부' 갈래 = parsed_records): 이 학생이 올린 생기부 중 글자로 바꾼 가장 최근 것 */
+export async function recordInput(tx: Tx, ctx: EssayCtx): Promise<string> {
+  const [f] = await tx`select parsed_text from admission.record_files where student_id = ${ctx.student_id} and status = 'active' and coalesce(parsed_text, '') <> ''
+    order by uploaded_at desc, id desc limit 1`;
+  if (!f) fail("글자로 바꾼 생기부가 없습니다. [생기부 진단] 탭에서 생기부를 올리고 글자로 바꾼 뒤 만드세요.", 409, "no_input");
+  return `[데이터]:\n${f.parsed_text}`;
+}
+
+/** 만들 수 있는지(원본 runSingleAIQuestions 의 앞 확인): 자소서 기반은 자소서가 '최종제출', 생기부 기반은 글자로 바꾼 생기부가 있어야 */
+export async function iqReady(tx: Tx, ctx: EssayCtx): Promise<Record<IqKind, string>> {
+  const [f] = await tx`select exists (select 1 from admission.record_files where student_id = ${ctx.student_id} and status = 'active' and coalesce(parsed_text, '') <> '') as ok`;
+  return { ps: ctx.profile.essay_status === "최종제출" ? "" : "자소서가 '최종제출' 상태여야 자소서 기반 예상질문을 만들 수 있습니다.",
+    record: f?.ok ? "" : "생기부 글자 바꾸기가 먼저 끝나야 생기부 기반 예상질문을 만들 수 있습니다." };
+}
+
+/** 시작(트랜잭션 안). 돌려줌: 이미 있는 작업(again·running) 또는 새 작업 + 뒤에서 돌릴 것(go) */
+export async function startIq(tx: Tx, ctx: EssayCtx, by: string, p: { kind: IqKind; req: string; redo: boolean }): Promise<IqStart> {
+  mustBeOpen(ctx, "선생님", "iq");
+  const kind = IQ_JOB[p.kind];
+  await tx`select pg_advisory_xact_lock(hashtext(${`adm-iq|${ctx.track_id}`}))`;
+  const mine = tx`workspace_id = ${ctx.workspace_id} and area = ${AREA} and kind = ${kind} and target->>'track_id' = ${String(ctx.track_id)}`;
+  if (p.req) {
+    const [same] = await tx`select id::text as id from core.jobs where ${mine} and target->>'req' = ${p.req} limit 1`;
+    if (same) return { id: same.id as string, again: true };
+  }
+  const [open] = await tx`select id::text as id, coalesce(heartbeat_at, started_at, created_at) < now() - make_interval(mins => ${STEP_LIMIT_MIN}) as stale
+    from core.jobs where ${mine} and status in ('queued', 'running') order by created_at desc limit 1`;
+  if (open && !open.stale) return { id: open.id as string, running: true };
+  if (open) await stopStale(tx, open.id as string);
+  const why = (await iqReady(tx, ctx))[p.kind];
+  if (why) fail(why, 409, "not_ready");
+  const [has] = await tx`select 1 from admission.interviews where track_id = ${ctx.track_id} and kind = ${p.kind}`;
+  if (has && !p.redo) fail(`이미 ${IQ_KO[p.kind]} 예상질문이 있습니다. 다시 만들면 기존 질문이 새 질문으로 바뀌고 되돌릴 수 없습니다(AI 요금도 한 번 더 듭니다).`, 409, "exists");
+  const key = await aiKey(tx);
+  if (!key) fail("AI 키가 아직 없습니다. 원장님이 관리 › 설정에서 넣은 뒤 다시 해 주세요.", 409, "ai_off");
+  const prompt = (await promptsOf(tx, ctx.workspace_id, [kind]))[kind];
+  if (!prompt) fail(`AI 지시문이 아직 없습니다(${PROMPT_KO[kind]}). 원장님이 입시 › 설정 › AI 지시문에서 넣은 뒤 다시 해 주세요.`, 409, "prompt_missing");
+  const input = p.kind === "ps" ? await psInput(tx, ctx) : await recordInput(tx, ctx);
+  const run = crypto.randomUUID();
+  const [j] = await tx`insert into core.jobs (workspace_id, area, kind, target, status, steps, message, result, created_by, started_at, heartbeat_at)
+    values (${ctx.workspace_id}, ${AREA}, ${kind}, ${tx.json({ track_id: String(ctx.track_id), req: p.req } as never)}, 'running', 1,
+            ${`${IQ_KO[p.kind]} 예상질문 만드는 중…`}, ${tx.json({ run } as never)}, ${by}, now(), now()) returning id::text as id`;
+  return { id: j.id as string, go: { run, key: key!, prompt: prompt!, input } };
+}
+
+async function stopStale(tx: Tx, id: string): Promise<void> {
+  const msg = "AI 응답이 끊겼습니다. 다시 눌러 주세요.";
+  await tx`update core.jobs set status = 'failed', error = ${msg}, message = ${msg}, result = coalesce(result, '{}'::jsonb) || ${tx.json({ run: null } as never)},
+    finished_at = now() where id = ${id} and status in ('queued', 'running')`;
+}
+
+/** 뒤에서 AI 부르기(트랜잭션 밖). 시작 때 받은 표(run)가 그대로일 때만 저장(끊긴 것으로 처리된 뒤 늦게 온 결과는 버림) */
+export function runIq(s: IqStart): Promise<void> {
+  if (!s.go) return Promise.resolve();
+  const g = s.go;
+  const p = (async () => {
+    try {
+      const r = await geminiText(g.key, [{ text: `[시스템 지시사항]\n${g.prompt}\n\n[사용자 요청 데이터]\n${g.input}` }], true, stepDeadline(), 0.2);
+      const qs = parseQuestions(r.text);
+      await db(async (tx) => {
+        const [j] = await tx`select workspace_id, kind, status, target, created_by, result->>'run' as run from core.jobs where id = ${s.id} for update`;
+        if (j?.status !== "running" || j.run !== g.run) return;
+        const kind: IqKind = j.kind === IQ_JOB.ps ? "ps" : "record", trackId = Number((j.target as { track_id: string }).track_id);
+        await tx`insert into admission.interviews (track_id, kind, questions_json, base_version, model, created_by)
+          values (${trackId}, ${kind}, ${tx.json(qs as never)}, ${BASE[kind]}, ${r.model.slice(0, 80)}, ${j.created_by})
+          on conflict (track_id, kind) do update set questions_json = excluded.questions_json, base_version = excluded.base_version, model = excluded.model,
+            created_by = excluded.created_by, created_at = now()`;
+        await tx`update core.jobs set status = 'done', step = 1, message = '마쳤습니다', result = result || ${tx.json({ count: qs.length, run: null } as never)},
+          finished_at = now(), heartbeat_at = now() where id = ${s.id}`;
+        await log(tx, j.created_by, `예상질문 만들기(${IQ_KO[kind]})`, { track_id: trackId, count: qs.length }, j.workspace_id, AREA);
+      });
+    } catch (e) {
+      errLog("admIqAi", e);
+      const msg = e instanceof Fail ? e.message : "AI 결과를 받지 못했습니다. 잠시 뒤 다시 눌러 주세요.";
+      await db(async (tx) => {
+        await tx`update core.jobs set status = 'failed', error = ${msg}, message = ${msg}, result = result || ${tx.json({ run: null } as never)}, finished_at = now()
+          where id = ${s.id} and status = 'running' and result->>'run' = ${g.run}`;
+      }).catch((e2) => errLog("admIqAi.fail", e2));
+    }
+  })();
+  (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime?.waitUntil?.(p);
+  return p;
+}
+
+/** 진행 보기: 이 등록 줄의 예상질문 작업만. 끊긴 작업은 실패로 바꿔 알린다 */
+export async function iqJob(tx: Tx, ws: string, trackId: number, id: string) {
+  const [j0] = await tx`select id::text as id, coalesce(heartbeat_at, started_at, created_at) < now() - make_interval(mins => ${STEP_LIMIT_MIN}) as stale, status
+    from core.jobs where id = ${id} and workspace_id = ${ws} and area = ${AREA} and kind in ('iq_ps', 'iq_record') and target->>'track_id' = ${String(trackId)}`;
+  if (!j0) fail("작업을 찾지 못했습니다.", 404, "not_found");
+  if (j0.stale && ["queued", "running"].includes(j0.status)) await stopStale(tx, id);
+  const [j] = await tx`select id::text as id, status, message, error, case kind when 'iq_ps' then 'ps' else 'record' end as kind, (result->>'count')::int as count
+    from core.jobs where id = ${id}`;
+  return j;
+}
+
+/** 이 등록 줄의 예상질문 두 종류 + 학생 답(질문 제목마다) */
+export async function iqRows(tx: Tx, trackId: number) {
+  const sets = await tx`select i.kind, i.questions_json as questions, i.model, i.created_at, coalesce(u.name, '') as by_name
+    from admission.interviews i left join core.users u on u.email = i.created_by where i.track_id = ${trackId}`;
+  const answers = await tx`select kind, question_title as title, answer, updated_at from admission.interview_answers where track_id = ${trackId} order by id`;
+  return { sets, answers };
+}
+
+/** 초기화(원본 resetAIQuestions, 관리만): 그 종류 질문을 지우고, 그 질문들에 쓴 학생 답도 함께 지운다(원본과 같음 — 다른 답은 그대로). 돌려줌 = 지운 개수 */
+export async function resetIq(tx: Tx, ctx: EssayCtx, by: string, kind: IqKind): Promise<{ questions: number; answers: number }> {
+  mustBeOpen(ctx, "선생님", "iq");
+  await tx`select pg_advisory_xact_lock(hashtext(${`adm-iq|${ctx.track_id}`}))`;
+  const [set] = await tx`delete from admission.interviews where track_id = ${ctx.track_id} and kind = ${kind} returning questions_json as q`;
+  if (!set) fail(`지울 ${IQ_KO[kind]} 예상질문이 없습니다. 새로 불러온 뒤 확인하세요.`, 404, "not_found");
+  const titles = (Array.isArray(set.q) ? set.q as IqQuestion[] : []).map(questionTitle);
+  const a = await tx`delete from admission.interview_answers where track_id = ${ctx.track_id} and kind = ${kind} and question_title = any(${titles}::text[]) returning id`;
+  const n = { questions: titles.length, answers: a.length };
+  await log(tx, by, `예상질문 초기화(${IQ_KO[kind]})`, { track_id: ctx.track_id, ...n }, ctx.workspace_id, AREA);
+  return n;
+}
+
+/** 학생 답 저장(원본 saveStudentAnswers, 학생 링크 화면 6-11 이 부른다 — 범위 확인(링크가 그 학생 것인지)은 부르는 쪽 몫, 칸 모양(글자인지)은 여기서도 본다).
+ *  지금 질문 묶음에 있는 제목만 받는다. 바뀐 답만 저장하고(원본은 바뀐 것이 없으면 '저장할 내용이 없다'), 빈 답으로 바꾸는 것도 저장한다(원본과 같음). 돌려줌 = 저장한 개수 */
+export async function saveAnswers(tx: Tx, ctx: EssayCtx, by: string, kind: IqKind, items: { title: string; answer: string }[]): Promise<{ saved: number }> {
+  mustBeOpen(ctx, "학생", "iq");
+  const [set] = await tx`select questions_json as q from admission.interviews where track_id = ${ctx.track_id} and kind = ${kind}`;
+  if (!set) fail(`${IQ_KO[kind]} 예상질문이 아직 없습니다.`, 409, "no_questions");
+  const ok = new Set((Array.isArray(set.q) ? set.q as IqQuestion[] : []).map(questionTitle));
+  const cur = new Map((await tx`select question_title, answer from admission.interview_answers where track_id = ${ctx.track_id} and kind = ${kind}`)
+    .map((r) => [r.question_title as string, r.answer as string]));
+  if (!Array.isArray(items) || items.length > 200) fail("저장할 답의 모양이 맞지 않습니다.");
+  const ch = items.filter((i) => {
+    if (typeof i?.title !== "string" || typeof i?.answer !== "string") fail("저장할 답의 모양이 맞지 않습니다.");
+    if (!ok.has(i.title)) fail("질문이 바뀌었습니다. 새로 불러온 뒤 다시 저장하세요.", 409, "conflict");
+    if (i.answer.length > 20000) fail("답이 너무 깁니다(2만 자까지).");
+    return (cur.get(i.title) ?? "").trim() !== i.answer.trim();
+  });
+  if (!ch.length) return { saved: 0 };
+  await tx`insert into admission.interview_answers ${tx(ch.map((i) => ({ track_id: ctx.track_id, kind, question_title: i.title, answer: i.answer })) as never)}
+    on conflict (track_id, kind, question_title) do update set answer = excluded.answer, updated_at = now()`;
+  await log(tx, by, `예상질문 답 저장(${IQ_KO[kind]})`, { track_id: ctx.track_id, count: ch.length }, ctx.workspace_id, AREA);
+  return { saved: ch.length };
+}

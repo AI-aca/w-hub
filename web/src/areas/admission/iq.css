@@ -1,0 +1,40 @@
+/* 입시 › 예상질문 탭·채점 근거 탭(6-10). 색은 W-HUB 공통 색 토큰만, 길이는 px 만.
+   넓은 화면: 왼쪽 질문 목록 + 오른쪽 고른 질문, 좁은 화면(900px 아래): 한 칸으로 차례대로. 인쇄: .iq-print 한 장만. */
+.ps-top .seg{flex:0 0 auto}
+.ps-top .seg button{padding:6px 12px;font-size:13px;white-space:nowrap}
+.iq-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:12px;align-items:start}
+@media (max-width:900px){.iq-grid{grid-template-columns:minmax(0,1fr)}}
+.iq-list .cb{display:flex;flex-direction:column;gap:6px;max-height:640px;overflow:auto}
+.iq-item{display:flex;gap:8px;align-items:center;text-align:left;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);padding:8px 10px;font:inherit;font-size:14px;cursor:pointer}
+.iq-item.on{border-color:var(--accent);background:var(--info-soft)}
+.iq-item .iq-t{flex:1;line-height:1.4}
+.iq-h{font-size:16px;margin:0 0 12px;line-height:1.4}
+.iq-sec{margin-bottom:12px;font-size:14px;line-height:1.6}
+.iq-sec>b{display:block;margin-bottom:4px}
+.iq-sec ul{margin:0;padding-left:20px}
+.iq-txt{white-space:pre-wrap}
+.iq-ans{border-top:1px solid var(--line);padding-top:12px}
+.iq-ans .iq-txt{background:var(--neutral-soft);border-radius:8px;padding:10px 12px;margin-top:4px}
+.iq-print{display:none}
+.bs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
+.bs-card{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel)}
+.bs-card h4{display:flex;gap:6px;align-items:center;margin:0 0 6px;font-size:14px}
+.bs-card h4 .sp{flex:1}
+.bs-card .bs-desc{font-size:13px;color:var(--ink2);margin-bottom:6px;line-height:1.5}
+.bs-card ul{margin:0;padding-left:18px;font-size:13px;line-height:1.5}
+.bs-rep{font-size:14px;line-height:1.6}
+.bs-rep h4{font-size:15px;margin:14px 0 6px}
+.bs-rep p{margin:0 0 6px}
+@media print{
+  body:has(.iq-print) :is(.top,.side,.head,.noprint,#toasts,.callout){display:none!important}
+  body:has(.iq-print){background:var(--panel)}
+  body:has(.iq-print) .body{position:static;display:block}
+  body:has(.iq-print) :is(.main,.content){display:block;overflow:visible;padding:0}
+  .iq-print{display:block}
+  .iq-print h1{font-size:20px;margin:0 0 4px}
+  .iq-print .iq-pm{font-size:13px;color:var(--mute);margin-bottom:12px}
+  .iq-print table{width:100%;border-collapse:collapse;font-size:12px;line-height:1.5}
+  .iq-print th,.iq-print td{border:1px solid var(--line);padding:6px 8px;vertical-align:top;text-align:left;width:50%;white-space:pre-wrap}
+  .iq-print tr{break-inside:avoid-page}
+  .iq-print ul{margin:4px 0 0;padding-left:16px}
+}
