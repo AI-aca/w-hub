@@ -213,16 +213,18 @@ test("우수자 이미지(검수 L-2·L-3): 학생 600명이면 캔버스 한도
   const pages = pg;
   expect(pages).toBeGreaterThanOrEqual(2);
   const base = `${year}학년도_1학기_기말_내신우수_수학`;
-  expect(got.map((d) => d.suggestedFilename())).toEqual(Array.from({ length: pages }, (_, i) => [`${base}_${i + 1}쪽_흰배경.png`, `${base}_${i + 1}쪽_검은배경.png`]).flat());
-  for (const [k, d] of got.entries()) {
-    const p = `${test.info().outputDir}/${d.suggestedFilename()}`;
+  // 내려받기 알림이 오는 순서는 CI 가 바쁘면 바뀔 수 있음 → 빠진 것·이름만 보고 순서는 따지지 않음(배경·사진도 이름으로 고름)
+  expect(got.map((d) => d.suggestedFilename()).sort()).toEqual(Array.from({ length: pages }, (_, i) => [`${base}_${i + 1}쪽_흰배경.png`, `${base}_${i + 1}쪽_검은배경.png`]).flat().sort());
+  for (const d of got) {
+    const name = d.suggestedFilename();
+    const p = `${test.info().outputDir}/${name}`;
     await d.saveAs(p);
     const i = pngInfo(p);
-    expect(i.rgb).toBe(k % 2 ? "#0b0f1a" : "#ffffff");
+    expect(i.rgb).toBe(name.endsWith("_검은배경.png") ? "#0b0f1a" : "#ffffff");
     expect(i.h).toBeLessThanOrEqual(16384);
     expect(i.w * i.h).toBeLessThanOrEqual(16_000_000);
-    expect(i.colors, `${d.suggestedFilename()} 빈 그림 아님`).toBeGreaterThan(20);
-    if (shots && k === 0) await d.saveAs(`${shots}/87_내신_우수자_600명_1쪽_흰배경.png`);
+    expect(i.colors, `${name} 빈 그림 아님`).toBeGreaterThan(20);
+    if (shots && name === `${base}_1쪽_흰배경.png`) await d.saveAs(`${shots}/87_내신_우수자_600명_1쪽_흰배경.png`);
   }
   await expect(page.locator(".nr-off")).toHaveCount(0);
 });
