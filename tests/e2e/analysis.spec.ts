@@ -108,10 +108,10 @@ test("저장 실패(품질 5-D): 창으로 알리고 입력은 그대로·임시
   await open(page, "an-ed@test.kr");
   const main = page.locator(".main");
   await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("다른 분 문항");
-  let broken = true, spellCalls = 0;
+  let broken = true, spellCalls = 0, probes = 0;
   await page.route("**/api", async (r) => {
     const body = String(r.request().postData() ?? "");
-    if (body.includes("\"anaSpell\"")) spellCalls++;
+    if (body.includes("\"anaSpell\"")) { if (body.includes("\"items\":[]")) probes++; else spellCalls++; }
     if (!broken || !body.includes("\"anaSave\"")) return r.fallback();
     await r.fulfill({ status: 500, json: { ok: false, error: "서버 오류가 발생했습니다. 잠시 뒤 다시 시도해 주세요.", code: "server" } });
   });
@@ -126,16 +126,36 @@ test("저장 실패(품질 5-D): 창으로 알리고 입력은 그대로·임시
   await dlg.getByRole("button", { name: "확인" }).click();
   await expect(main.getByLabel("2번째 줄 문항 내용")).toHaveValue("저장 실패 시험 문항");
   await expect(main.getByText("저장하지 않은 변경이 있습니다")).toBeVisible();
-  // 다시 저장(창의 단추) → 이번엔 서버가 받음
+  // 브라우저 저장이 막히면(사생활 창 등) '임시 저장본을 남기지 못했다'고 사실대로(검수 낮음 1)
+  await page.evaluate(() => { (window as unknown as { __set: unknown }).__set = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new Error("막힘"); }; });
   await main.getByRole("button", { name: "저장", exact: true }).click();
-  await expect(dlg).toBeVisible();
+  await expect(dlg).toContainText("임시 저장본을 남기지 못했으니");
+  await expect(dlg).not.toContainText("임시 저장본으로도 남겨 두었습니다");
+  await page.evaluate(() => { Storage.prototype.setItem = (window as unknown as { __set: Storage["setItem"] }).__set; });
+  // 다시 저장(창의 단추) → 이번엔 서버가 받음
   broken = false;
   await dlg.getByRole("button", { name: "다시 저장" }).click();
   await expect(page.getByText("AI 키가 없어 존칭·오타 분석은 건너뜀")).toBeVisible();
   await expect(page.getByText(/저장했습니다\. \(2문항/)).toBeVisible();
   await expect(main.getByText("저장하지 않은 변경이 있습니다")).toHaveCount(0);
   await expect(main.getByLabel("2번째 줄 문항 내용")).toHaveValue("저장 실패 시험 문항");
-  expect(spellCalls, "AI 키가 없으면 분석을 부르지 않음").toBe(0);
+  expect(spellCalls, "AI 키가 없으면 글을 보내 분석하지 않음").toBe(0);
+  expect(probes, "저장마다 키가 있는지 먼저 물음(글 없이)").toBeGreaterThan(0);
+  await page.unroute("**/api");
+  // 화면을 연 채 키를 새로 넣은 경우(검수 낮음 2): 새로고침 없이 다음 저장부터 분석함. 바깥 AI 로 나가지 않게 서버 답은 이 브라우저에서 흉내
+  const sent: string[] = [];
+  await page.route("**/api", async (r) => {
+    const body = String(r.request().postData() ?? "");
+    if (!body.includes("\"anaSpell\"")) return r.fallback();
+    sent.push(body.includes("\"items\":[]") ? "묻기" : "분석");
+    await r.fulfill({ json: { ok: true, fixes: [] } });
+  });
+  await main.getByLabel("2번째 줄 문항 내용").fill("키를 넣은 뒤 문항");
+  const saved = page.waitForResponse((r) => String(r.request().postData() ?? "").includes("\"anaSave\""));
+  await main.getByRole("button", { name: "저장", exact: true }).click();
+  expect((await saved).status()).toBe(200);
+  await expect(main.getByText("저장하지 않은 변경이 있습니다")).toHaveCount(0);
+  expect(sent, "키가 있다는 답이면 글을 보내 분석함").toEqual(["묻기", "분석"]);
   await page.unroute("**/api");
 });
 
