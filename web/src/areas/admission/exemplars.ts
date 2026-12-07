@@ -72,7 +72,7 @@ export function exemplarsMain(app: App): TemplateResult {
   flow.redraw = app.redraw;
   wakeStopped();
   if (busy()) ticker();
-  const tabs = head({ crumb: "입시", title: "합격 사례 업로드", tabs: areaTabs(app), tab: "exemplars" });
+  const tabs = head({ crumb: "입시", title: "합격 사례", tabs: areaTabs(app), tab: "exemplars" });
   if (!can(app, "admission", "admin")) return html`${tabs}<div class="content"><div class="card"><div class="empty">관리 권한이 있어야 볼 수 있습니다.</div></div></div>`;
   if (!X.loaded && !X.loadErr) void loadFiles().catch((e) => { X.loadErr = errMsg(e); flow.redraw(); });
   if (!X.sLoaded && !X.sErr) void loadSaved().catch((e) => { X.sErr = errMsg(e); flow.redraw(); });

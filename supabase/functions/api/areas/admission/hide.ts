@@ -11,6 +11,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail } from "../../lib/util.ts";
 import { admStudent, AREA } from "../../lib/admission_scope.ts";
+import { lockStudentJobs } from "../../lib/admission_job.ts";
 
 const idOf = (v: unknown, what: string) => {
   const n = Number(v);
@@ -24,11 +25,18 @@ export default [
     name: "admDiagHide", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const n = idOf(b.diagnosis_id, "진단");
+      const [d0] = await tx`select student_id::text as student_id from admission.diagnoses where id = ${n}`;
+      if (!d0) fail("없는 진단입니다.", 404, "not_found");
+      await admStudent(tx, ws, access!, d0.student_id);
+      // 작업 시작과 같은 학생 잠금을 먼저 잡고 다시 읽는다(품질 2차 — 조언 다시 만들기와 동시에 와도 늦은 쪽이 거부됨)
+      await lockStudentJobs(tx, d0.student_id);
       const [d] = await tx`select id::int as id, student_id::text as student_id, status from admission.diagnoses where id = ${n}`;
-      if (!d) fail("없는 진단입니다.", 404, "not_found");
-      await admStudent(tx, ws, access!, d.student_id);
       const to = b.hidden === true ? "archived" : "active";
       if (d.status === to) return { ok: true, unchanged: true };
+      // 이 진단에 조언을 만드는 작업이 돌고 있으면 막는다(검수 낮음 — 숨긴 진단에 조언이 저장되지 않게)
+      const [j] = await tx`select 1 from core.jobs where workspace_id = ${ws} and area = ${AREA} and status in ('queued', 'running')
+        and (target->>'diagnosis_id' = ${String(d.id)} or result->>'diagnosis_id' = ${String(d.id)}) limit 1`;
+      if (j && to === "archived") fail("이 진단으로 조언을 만드는 중입니다. 끝난 뒤 다시 해 주세요.", 409, "job_running");
       await tx`update admission.diagnoses set status = ${to} where id = ${d.id}`;
       await log(tx, me.email, to === "archived" ? "생기부 진단 숨기기" : "생기부 진단 다시 보이기", { student_id: d.student_id, diagnosis_id: d.id }, ws, AREA);
       return { ok: true };
@@ -40,13 +48,18 @@ export default [
     name: "admRecordHide", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const n = idOf(b.record_file_id, "생기부 파일");
+      const [f0] = await tx`select student_id::text as student_id from admission.record_files where id = ${n}`;
+      if (!f0) fail("없는 생기부 파일입니다.", 404, "not_found");
+      await admStudent(tx, ws, access!, f0.student_id);
+      // 품질 2차(검수 중간 1): 진단 시작(한 명·일괄·다시 진단)·예상질문 만들기와 같은 학생 잠금을 먼저 잡는다.
+      //   잠금을 잡은 뒤 파일 상태·작업을 읽으므로 둘이 같이 와도 늦은 쪽이 거부된다(시작 쪽은 잠금 뒤 파일이 보이는지 다시 봄).
+      await lockStudentJobs(tx, f0.student_id);
       const [f] = await tx`select id::int as id, student_id::text as student_id, status from admission.record_files where id = ${n}`;
-      if (!f) fail("없는 생기부 파일입니다.", 404, "not_found");
-      await admStudent(tx, ws, access!, f.student_id);
       const to = b.hidden === true ? "archived" : "active";
       if (f.status === to) return { ok: true, unchanged: true };
-      const [j] = await tx`select 1 from core.jobs where workspace_id = ${ws} and area = ${AREA} and target->>'record_file_id' = ${String(f.id)}
-        and status in ('queued', 'running') limit 1`;
+      // 진단 작업은 target, 생기부 기반 예상질문 작업은 result 의 src_record_file_id 에 파일 번호가 있다
+      const [j] = await tx`select 1 from core.jobs where workspace_id = ${ws} and area = ${AREA} and status in ('queued', 'running')
+        and (target->>'record_file_id' = ${String(f.id)} or result->>'src_record_file_id' = ${String(f.id)}) limit 1`;
       if (j) fail("이 생기부 파일로 작업이 진행 중입니다. 끝난 뒤 다시 해 주세요.", 409, "job_running");
       await tx`update admission.record_files set status = ${to} where id = ${f.id}`;
       await log(tx, me.email, to === "archived" ? "생기부 원본 숨기기" : "생기부 원본 다시 보이기", { student_id: f.student_id, record_file_id: f.id }, ws, AREA);

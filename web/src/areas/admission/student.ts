@@ -118,7 +118,7 @@ function historyCard(app: App, sid: string, list: DiagRow[]): TemplateResult {
         <td>${a.gate ? html`<span class=${GATE_CLS[a.gate]}>${GATE_KO[a.gate]}</span>` : html`<span class="note">-</span>`}</td>
         <td>${a.has_advice ? "있음" : html`<span class="note">없음</span>`}</td><td>${a.by_name || html`<span class="note">이름 없음</span>`}</td>
         <td style="white-space:nowrap">${reportLinks(app, sid, a)}</td>
-        ${can(app, "admission", "admin") ? html`<td><button class="btn sm" aria-label=${`${ymdhm(a.created_at)} 진단 숨기기`} @click=${(e: Event) => { e.stopPropagation(); void hideDiag(app, a); }}>숨기기</button></td>` : nothing}</tr>`;
+        ${can(app, "admission", "admin") ? html`<td><button class="btn sm" ?disabled=${jobBusy()} title=${jobBusy() ? "작업이 끝난 뒤 숨길 수 있습니다" : ""} aria-label=${`${ymdhm(a.created_at)} 진단 숨기기`} @click=${(e: Event) => { e.stopPropagation(); void hideDiag(app, a); }}>숨기기</button></td>` : nothing}</tr>`;
     }) : html`<tr><td colspan="9" class="empty">이력이 없습니다.</td></tr>`}
     </tbody></table></div>`;
 }

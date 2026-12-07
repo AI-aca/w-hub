@@ -52,31 +52,68 @@ async function loadPrompt(app: App, key: string, version?: number): Promise<void
   app.redraw();
 }
 
-const B = { busy: false };
-/** 엑셀 백업(관리 권한만): 학생(연락처 없음)·자소서·피드백·AI 결과·첨삭·예상질문·답·생기부 파일·진단·문항 설정. 내려받은 사람·시각은 서버가 기록 */
-async function backup(app: App): Promise<void> {
-  if (!await ask("엑셀로 내보내기 (백업)", "입시 학생의 자소서·피드백·예상질문 답·생기부 글자가 모두 들어간 엑셀 파일을 내려받습니다(연락처는 넣지 않음). 내려받은 사람과 시각이 기록에 남습니다. 파일은 안전한 곳에 두고 다른 사람에게 보내지 마세요.", "내려받기")) return;
-  B.busy = true; app.redraw();
+/** 한 번에 받기에 큰 경우 서버가 돌려주는 학년도별 크기(품질 2차 — 글은 자르지 않고 나눠 받게) */
+interface SplitYear { school_year: number; mb: number; essay_mb: number; record_mb: number; fits: boolean; essay_fits: boolean; record_fits: boolean }
+interface BackupResp { sheets?: Sheet[]; too_big?: boolean; size_mb?: number; limit_mb?: number; years?: SplitYear[] }
+type Part = "essay" | "record";
+const PART_KO: Record<Part, string> = { essay: "자소서 쪽", record: "생기부 쪽" };
+const B = { busy: "", split: null as BackupResp | null };
+/** 엑셀 백업(관리 권한만): 학생(연락처 없음)·자소서·피드백·AI 결과·첨삭·예상질문·답·생기부 파일·진단·문항 설정. 내려받은 사람·시각은 서버가 기록.
+ *  자료가 한도보다 크면 서버가 글 대신 학년도별 크기를 주고, 화면은 '학년도를 골라 나눠 내려받으세요' 카드에 나눠 받는 단추를 보인다 */
+async function backup(app: App, pick?: { school_year: number; part?: Part }): Promise<void> {
+  if (!pick && !await ask("엑셀로 내보내기 (백업)", "입시 학생의 자소서·피드백·예상질문 답·생기부 글자가 모두 들어간 엑셀 파일을 내려받습니다(연락처는 넣지 않음). 숨긴 생기부·진단도 '숨김' 표시를 달아 함께 들어갑니다. 내려받은 사람과 시각이 기록에 남습니다. 파일은 안전한 곳에 두고 다른 사람에게 보내지 마세요.", "내려받기")) return;
+  B.busy = pick ? `${pick.school_year}${pick.part ?? ""}` : "all"; app.redraw();
   try {
-    const d = await api<{ sheets: Sheet[] }>("admBackup");
-    const t = new Date(), p = (n: number) => String(n).padStart(2, "0");
-    const name = `입시_백업_${t.getFullYear()}${p(t.getMonth() + 1)}${p(t.getDate())}.xlsx`;
-    downloadXlsx(name, d.sheets);
-    toast(`${name} 을(를) 내려받습니다.`, "ok");
+    const d = await api<BackupResp>("admBackup", pick ?? {});
+    if (d.too_big) {
+      B.split = d;
+      toast(`자료가 많아(약 ${d.size_mb}MB) 한 번에 내려받을 수 없습니다. 학년도를 골라 나눠 내려받으세요.`, "bad");
+    } else {
+      const t = new Date(), p = (n: number) => String(n).padStart(2, "0");
+      const tail = pick ? `_${pick.school_year}학년도${pick.part ? `_${PART_KO[pick.part].replace(" ", "")}` : ""}` : "";
+      const name = `입시_백업_${t.getFullYear()}${p(t.getMonth() + 1)}${p(t.getDate())}${tail}.xlsx`;
+      downloadXlsx(name, d.sheets ?? []);
+      toast(`${name} 을(를) 내려받습니다.`, "ok");
+    }
   } catch (e) { toast(errMsg(e), "bad"); }
-  B.busy = false; app.redraw();
+  B.busy = ""; app.redraw();
+}
+
+/** 나눠 받기 카드: 학년도마다 단추 하나, 그 학년도도 크면 '자소서 쪽'·'생기부 쪽' 두 단추 */
+function splitCard(app: App): TemplateResult | typeof nothing {
+  const d = B.split;
+  if (!d?.years) return nothing;
+  const btn = (label: string, pick: { school_year: number; part?: Part }) => {
+    const key = `${pick.school_year}${pick.part ?? ""}`;
+    return html`<button class="btn sm" ?disabled=${!!B.busy} @click=${() => void backup(app, pick)}>${B.busy === key ? "만드는 중…" : label}</button>`;
+  };
+  return html`<div class="card" aria-label="나눠 내려받기"><div class="cb">
+    <h2 style="font-size:16px;margin:0 0 6px">나눠 내려받기</h2>
+    <p class="note" style="margin:0 0 10px">자료가 많아(약 ${d.size_mb}MB) 한 번에 내려받을 수 없습니다. 한 번에 ${d.limit_mb}MB까지 받을 수 있으니 <b>학년도를 골라 나눠 내려받으세요.</b>
+      글은 자르지 않습니다. 생기부 파일·진단은 학생에 붙어 있어, 두 학년도에 등록된 학생은 두 파일 모두에 들어갑니다.</p>
+    <div style="display:flex;flex-direction:column;gap:6px">
+      ${d.years.map((y) => html`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+        <span style="min-width:150px">${y.school_year}학년도 (약 ${y.mb}MB)</span>
+        ${y.fits ? btn(`${y.school_year}학년도 내려받기`, { school_year: y.school_year }) : html`
+          ${y.essay_fits ? btn(`${PART_KO.essay} (약 ${y.essay_mb}MB)`, { school_year: y.school_year, part: "essay" }) : html`<span class="note">${PART_KO.essay}도 한도보다 큽니다. 원장님께 알려 주세요.</span>`}
+          ${y.record_fits ? btn(`${PART_KO.record} (약 ${y.record_mb}MB)`, { school_year: y.school_year, part: "record" }) : html`<span class="note">${PART_KO.record}도 한도보다 큽니다. 원장님께 알려 주세요.</span>`}`}
+      </div>`)}
+    </div>
+    <div style="margin-top:10px"><button class="btn sm" @click=${() => { B.split = null; app.redraw(); }}>닫기</button></div>
+  </div></div>`;
 }
 
 export function settingsMain(app: App): TemplateResult {
   const admin = can(app, "admission", "admin");
   const hd = head({ crumb: "입시", title: "설정", chips: html`<span class="chip">관리자 전용 설정</span>`, tabs: areaTabs(app), tab: "settings",
-    actions: admin ? html`<button class="btn" ?disabled=${B.busy} @click=${() => void backup(app)}>${B.busy ? "만드는 중…" : "엑셀로 내보내기 (백업)"}</button>` : undefined });
+    actions: admin ? html`<button class="btn" ?disabled=${!!B.busy} @click=${() => void backup(app)}>${B.busy === "all" ? "만드는 중…" : "엑셀로 내보내기 (백업)"}</button>` : undefined });
   if (!admin) return html`${hd}<div class="content"><div class="card"><div class="empty">설정은 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.</div></div></div>`;
-  if (S.ws !== app.ws) { Object.assign(S, { ws: app.ws, data: null, err: "", p: null }); }
+  if (S.ws !== app.ws) { Object.assign(S, { ws: app.ws, data: null, err: "", p: null }); B.split = null; }
   if (!S.data && !S.loading && !S.err) void load(app);
   if (S.err) return html`${hd}<div class="content"><div class="card"><div class="empty">${S.err}</div></div></div>`;
   if (!S.data) return html`${hd}<div class="loading">불러오는 중…</div>`;
   return html`${hd}<div class="content">
+    ${splitCard(app)}
     <div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;align-items:start">
       ${scoringCard(app)}
       ${elsewhereCard(app)}

@@ -285,6 +285,50 @@ test("엑셀 백업(관리, 품질 1차): 설정 탭 단추 → 확인 창(연�
   expect(sheets[0].rows.length, "학생 줄").toBeGreaterThan(1);
 });
 
+test("엑셀 백업 크기 한도(품질 2차): 크면 '학년도를 골라 나눠 내려받으세요' 카드 → 학년도·갈래 단추로 나눠 받음(넓은·390px 화면)", async ({ page }) => {
+  await open(page, "bk-ad@test.kr", "/#/weiz/admission/settings");
+  // 한도를 넘는 큰 자료는 서버 시험(admission_api_test '크기 한도')이 실제로 만든다. 화면 시험은 '전체' 요청에만 서버가 주는 모양 그대로 가짜로 답하고,
+  // 학년도를 고른 요청은 시험 서버가 그대로 답한다.
+  const sent: J[] = [];
+  await page.route(API, async (r: Route) => {
+    const b = r.request().postDataJSON() as J;
+    if (b.action !== "admBackup") return r.continue();
+    sent.push({ school_year: b.school_year ?? null, part: b.part ?? null });
+    if (b.school_year == null) {
+      return r.fulfill({ json: { ok: true, too_big: true, size_mb: 36.4, limit_mb: 20, years: [
+        { school_year: 2028, mb: 12.6, essay_mb: 0.1, record_mb: 12.5, fits: true, essay_fits: true, record_fits: true },
+        { school_year: 2027, mb: 23.8, essay_mb: 11.9, record_mb: 11.9, fits: false, essay_fits: true, record_fits: true },
+        { school_year: 2026, mb: 25, essay_mb: 1, record_mb: 24, fits: false, essay_fits: true, record_fits: false }] } });
+    }
+    return r.continue();
+  });
+  await page.getByRole("button", { name: "엑셀로 내보내기 (백업)" }).click();
+  const d = dlg(page, "엑셀로 내보내기 (백업)");
+  await expect(d).toContainText("숨긴 생기부·진단도 '숨김' 표시를 달아 함께 들어갑니다");
+  await d.getByRole("button", { name: "내려받기" }).click();
+  const card = page.getByLabel("나눠 내려받기");
+  await expect(card).toContainText("자료가 많아(약 36.4MB) 한 번에 내려받을 수 없습니다. 한 번에 20MB까지 받을 수 있으니 학년도를 골라 나눠 내려받으세요.");
+  await expect(card.getByRole("button")).toHaveText(["2028학년도 내려받기", "자소서 쪽 (약 11.9MB)", "생기부 쪽 (약 11.9MB)", "자소서 쪽 (약 1MB)", "닫기"]);
+  await expect(card).toContainText("생기부 쪽도 한도보다 큽니다. 원장님께 알려 주세요.");
+  await clean(page, "나눠 내려받기 카드");
+  await shot(page, "q7_01_백업_나눠받기");
+  const [dl] = await Promise.all([page.waitForEvent("download"), card.getByRole("button", { name: "2028학년도 내려받기" }).click()]);
+  expect(dl.suggestedFilename()).toMatch(/^입시_백업_\d{8}_2028학년도\.xlsx$/);
+  const sheets = await readXlsx(new Uint8Array(readFileSync(await dl.path())));
+  expect(sheets.map((s) => s.name)).toContain("생기부 파일");
+  expect(sheets[0].rows.slice(1).every((r) => r[3] === 2028 || r[3] === "2028"), "그 학년도 학생만").toBe(true);
+  const [dl2] = await Promise.all([page.waitForEvent("download"), card.getByRole("button", { name: "자소서 쪽 (약 11.9MB)" }).click()]);
+  expect(dl2.suggestedFilename()).toMatch(/^입시_백업_\d{8}_2027학년도_자소서쪽\.xlsx$/);
+  expect((await readXlsx(new Uint8Array(readFileSync(await dl2.path())))).map((s) => s.name)).not.toContain("생기부 파일");
+  expect(sent).toEqual([{ school_year: null, part: null }, { school_year: 2028, part: null }, { school_year: 2027, part: "essay" }]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(card).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "390px 에서 옆으로 넘치지 않음").toBe(true);
+  await shot(page, "q7_02_백업_나눠받기_390", true);
+  await card.getByRole("button", { name: "닫기" }).click();
+  await expect(card).toHaveCount(0);
+});
+
 test("엑셀 백업: 입력에게는 설정 탭도 단추도 없음", async ({ page }) => {
   await open(page, "bk-ed@test.kr", "/#/weiz/admission");
   await expect(tabs(page)).not.toContainText(["설정"]);

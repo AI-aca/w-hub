@@ -1,5 +1,5 @@
 // 공용 목록 표: 열 정의만 주면 정렬·행 클릭이 된다. (점수 입력표는 grid.ts — 성적 단계에서)
-import { html, type TemplateResult } from "lit-html";
+import { html, nothing, type TemplateResult } from "lit-html";
 
 export interface Col<T> {
   key: string;
@@ -22,7 +22,7 @@ export function table<T>(rows: T[], cols: Col<T>[], st: TableState, opt: { onRow
   const click = (k: string) => { st.desc = st.sort === k ? !st.desc : false; st.sort = k; opt.redraw(); };
   return html`<table class="t">
     <thead><tr>${cols.map((c) => html`<th @click=${() => click(c.key)} style=${c.num ? "text-align:right" : ""}>${c.label}${st.sort === c.key ? html` <span class="sort-ar">${st.desc ? "▼" : "▲"}</span>` : ""}</th>`)}</tr></thead>
-    <tbody>${sorted.length ? sorted.map((r) => html`<tr class=${opt.onRow ? "click" : ""} tabindex=${opt.onRow ? "0" : "-1"} @click=${() => opt.onRow?.(r)} @keydown=${(e: KeyboardEvent) => { if (opt.onRow && e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); opt.onRow(r); } }}>
+    <tbody>${sorted.length ? sorted.map((r) => html`<tr class=${opt.onRow ? "click" : ""} tabindex=${opt.onRow ? "0" : nothing} @click=${() => opt.onRow?.(r)} @keydown=${(e: KeyboardEvent) => { if (opt.onRow && e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); opt.onRow(r); } }}>
         ${cols.map((c) => html`<td class=${c.num ? "num" : ""} style=${c.num ? "text-align:right" : ""}>${c.cell ? c.cell(r) : c.value(r) ?? ""}</td>`)}</tr>`)
       : html`<tr><td colspan=${cols.length} class="empty">${opt.empty ?? "자료가 없습니다."}</td></tr>`}</tbody>
   </table>`;
