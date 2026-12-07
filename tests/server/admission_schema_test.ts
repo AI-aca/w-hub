@@ -59,27 +59,28 @@ Deno.test({ name: "이미 있는 것에 잇기: 외래 키(생기부는 학생, 
                        join information_schema.referential_constraints rc on rc.constraint_name = tc.constraint_name and rc.constraint_schema = tc.table_schema
                        where tc.constraint_type = 'FOREIGN KEY' and tc.table_schema in ('admission', 'ai') order by 1, 2`;
   const got = fk.map((r) => `${r.t}.${r.col} → ${r.ref} (${r.del})`);
+  // 학생·등록 줄을 가리키는 것은 모두 RESTRICT(입시 자료가 말없이 같이 지워지지 않게, 총괄 결정 12-07). 입시 표 안쪽 설정은 CASCADE 그대로
   // 학생에 붙는 것 = 생기부 파일·진단(학생의 생기부 자체). 그 해 등록 줄에 붙는 것 = 입시 칸·지원학교·자소서·피드백·AI 결과·첨삭·예상질문(총괄 결정 12-07)
   eq(got, [
-    "admission.ai_results.track_id → people.student_tracks (CASCADE)",
-    "admission.annotations.track_id → people.student_tracks (CASCADE)",
+    "admission.ai_results.track_id → people.student_tracks (RESTRICT)",
+    "admission.annotations.track_id → people.student_tracks (RESTRICT)",
     "admission.diagnoses.job_id → core.jobs (SET NULL)",
     "admission.diagnoses.record_file_id → admission.record_files (SET NULL)",
-    "admission.diagnoses.student_id → people.students (CASCADE)",
-    "admission.essay_feedback.track_id → people.student_tracks (CASCADE)",
+    "admission.diagnoses.student_id → people.students (RESTRICT)",
+    "admission.essay_feedback.track_id → people.student_tracks (RESTRICT)",
     "admission.essay_question_details.question_id → admission.essay_questions (CASCADE)",
     "admission.essay_questions.school_id → admission.essay_schools (CASCADE)",
     "admission.essay_schools.workspace_id → core.workspaces (NO ACTION)",
-    "admission.essays.track_id → people.student_tracks (CASCADE)",
+    "admission.essays.track_id → people.student_tracks (RESTRICT)",
     "admission.exemplar_files.workspace_id → core.workspaces (NO ACTION)",
     "admission.exemplars.file_id → admission.exemplar_files (SET NULL)",
     "admission.exemplars.workspace_id → core.workspaces (NO ACTION)",
-    "admission.interview_answers.track_id → people.student_tracks (CASCADE)",
-    "admission.interviews.track_id → people.student_tracks (CASCADE)",
+    "admission.interview_answers.track_id → people.student_tracks (RESTRICT)",
+    "admission.interviews.track_id → people.student_tracks (RESTRICT)",
     "admission.materials.workspace_id → core.workspaces (NO ACTION)",
-    "admission.profiles.track_id → people.student_tracks (CASCADE)",
-    "admission.record_files.student_id → people.students (CASCADE)",
-    "admission.targets.track_id → people.student_tracks (CASCADE)",
+    "admission.profiles.track_id → people.student_tracks (RESTRICT)",
+    "admission.record_files.student_id → people.students (RESTRICT)",
+    "admission.targets.track_id → people.student_tracks (RESTRICT)",
     "ai.prompts.workspace_id → core.workspaces (NO ACTION)",
   ]);
 }});
@@ -180,7 +181,56 @@ Deno.test({ name: "기존 것을 바꾸지 않음: 0015 는 admission·ai 밖을
   eq(a.map((r) => [r.workspace_id, r.ready]), [["weiz", false], ["yonsei", false]]);
 }});
 
-Deno.test({ name: "다시 실행: 0015 를 한 번 더 돌려도 자료·칸이 그대로, 등록을 지우면 그 해 입시 칸·자소서도 같이 지워지고 생기부는 남음", ...opts, fn: async () => {
+/** 학생·등록 줄에 붙는 입시 표마다 '자식 한 줄만 있는' 경우를 만들 SQL(가상 자료) */
+const TRACK_CHILD: Record<string, string> = {
+  profiles: "(track_id) values ($1)",
+  targets: "(track_id, school_name) values ($1, '가상과학고')",
+  essays: "(track_id, question_label, content) values ($1, '1', '가상 글')",
+  essay_feedback: "(track_id, question_label, feedback) values ($1, '1', '가상 의견')",
+  ai_results: "(track_id, kind, question_label, body) values ($1, 'help', '1', '가상 도움')",
+  annotations: "(track_id, question_label, quote, color) values ($1, '1', '가상', 'red')",
+  interviews: "(track_id, kind) values ($1, 'ps')",
+  interview_answers: "(track_id, kind, question_title, answer) values ($1, 'ps', '가상 질문', '가')",
+};
+const STUDENT_CHILD: Record<string, string> = {
+  record_files: "(student_id, stage, parsed_text) values ($1, 'ALL', '가상 변환 글')",
+  diagnoses: "(student_id, stage) values ($1, 'ALL')",
+};
+
+Deno.test({ name: "지우기 막음: 입시 자료가 있는 등록 줄·학생은 지울 수 없고(on delete restrict) 자료는 그대로 남음, 자료를 먼저 옮기거나 지운 뒤에만 지워짐", ...opts, fn: async () => {
+  const [st] = await sql`insert into people.students (workspace_id, name, school_name) values ('weiz', '가상지우기', '가상중') returning id`;
+  const sid = st.id as string;
+  // 등록 줄에 붙는 표 8개: 그 표에만 한 줄 있어도 등록 줄·학생을 지울 수 없다
+  for (const [t, values] of Object.entries(TRACK_CHILD)) {
+    const [tr] = await sql`insert into people.student_tracks (student_id, track, school_year) values (${sid}, 'sci', 2030) returning id`;
+    await sql.unsafe(`insert into admission.${t} ${values}`, [tr.id]);
+    await rejects(sql`delete from people.student_tracks where id = ${tr.id}`, /foreign key/, `${t} 자료가 있는 등록 줄을 지움`);
+    await rejects(sql`delete from people.students where id = ${sid}`, /foreign key/, `${t} 자료가 있는 학생을 지움`);
+    eq((await sql.unsafe(`select count(*)::int as n from admission.${t} where track_id = $1`, [tr.id]))[0].n, 1, `${t} 자료가 남아 있어야 함`);
+    // 학년도를 고칠 때는 지우지 않고 바꾼다(자료는 그 줄에 그대로 붙어 있음)
+    await sql`update people.student_tracks set school_year = 2031 where id = ${tr.id}`;
+    eq((await sql.unsafe(`select count(*)::int as n from admission.${t} where track_id = $1`, [tr.id]))[0].n, 1);
+    await sql.unsafe(`delete from admission.${t} where track_id = $1`, [tr.id]);
+    await sql`delete from people.student_tracks where id = ${tr.id}`;
+  }
+  // 학생에 붙는 표 2개(생기부 파일·진단)
+  for (const [t, values] of Object.entries(STUDENT_CHILD)) {
+    await sql.unsafe(`insert into admission.${t} ${values}`, [sid]);
+    await rejects(sql`delete from people.students where id = ${sid}`, /foreign key/, `${t} 자료가 있는 학생을 지움`);
+    eq((await sql.unsafe(`select count(*)::int as n from admission.${t} where student_id = $1`, [sid]))[0].n, 1, `${t} 자료가 남아 있어야 함`);
+    await sql.unsafe(`delete from admission.${t} where student_id = $1`, [sid]);
+  }
+  await sql`delete from people.students where id = ${sid}`; // 입시 자료가 없으면 지워진다
+  // 외래 키 규칙도 직접 확인: 학생·등록 줄을 가리키는 것은 모두 RESTRICT
+  const rules = await sql`select tc.table_name as t, rc.delete_rule as del from information_schema.table_constraints tc
+                          join information_schema.referential_constraints rc on rc.constraint_name = tc.constraint_name and rc.constraint_schema = tc.table_schema
+                          join information_schema.constraint_column_usage ccu on ccu.constraint_name = tc.constraint_name
+                          where tc.table_schema = 'admission' and tc.constraint_type = 'FOREIGN KEY' and ccu.table_schema = 'people' order by 1`;
+  eq(rules.map((r) => r.t), [...Object.keys(TRACK_CHILD), ...Object.keys(STUDENT_CHILD)].sort());
+  for (const r of rules) eq([r.t, r.del], [r.t, "RESTRICT"]);
+}});
+
+Deno.test({ name: "다시 실행: 0015 를 한 번 더 돌려도 자료·칸·제약이 그대로, 등록 줄은 자료가 있으면 지워지지 않음", ...opts, fn: async () => {
   const count = async () => (await sql`select (select count(*) from admission.profiles)::int as p, (select count(*) from admission.essays)::int as e,
                                               (select count(*) from admission.essay_feedback)::int as f, (select count(*) from admission.interviews)::int as i,
                                               (select count(*) from admission.record_files)::int as r, (select count(*) from admission.diagnoses)::int as d,
@@ -195,13 +245,15 @@ Deno.test({ name: "다시 실행: 0015 를 한 번 더 돌려도 자료·칸이 
   await sql.unsafe(await Deno.readTextFile(MIG)).simple();
   eq(await count(), before);
   eq(await shape(), shapeBefore, "제약·색인·트리거도 그대로");
-  await sql`delete from people.student_tracks where id = ${TR}`;
-  eq((await sql`select count(*)::int as n from admission.profiles where track_id = ${TR}`)[0].n, 0);
-  eq((await sql`select count(*)::int as n from admission.essays where track_id = ${TR}`)[0].n, 0, "그 해 자소서 이력은 등록 줄과 같이 지워짐");
-  eq((await sql`select count(*)::int as n from admission.essay_feedback where track_id = ${TR}`)[0].n, 0);
-  eq((await sql`select count(*)::int as n from admission.essays where track_id = ${TR2}`)[0].n, 1, "다른 학년도 등록 줄의 자소서는 남음");
-  ok((await sql`select count(*)::int as n from admission.record_files where student_id = ${S.a}`)[0].n > 0, "생기부 파일은 학생에 붙어 남음");
-  ok((await sql`select count(*)::int as n from admission.diagnoses where student_id = ${S.a}`)[0].n > 0, "진단은 학생에 붙어 남음");
+  await rejects(sql`delete from people.student_tracks where id = ${TR}`, /foreign key/, "자료가 있는 등록 줄은 지워지지 않음");
+  eq(await count(), before, "지우기가 막힌 뒤에도 자료 그대로");
+  // 시험 자료 정리: 자식 자료를 먼저 지운 뒤 등록 줄·학생(restrict 라 순서가 필요)
+  for (const t of ["interview_answers", "interviews", "annotations", "ai_results", "essay_feedback", "essays", "targets", "profiles"]) {
+    await sql.unsafe(`delete from admission.${t} where track_id in ($1, $2)`, [TR, TR2]);
+  }
+  await sql`delete from admission.diagnoses where student_id = ${S.a}`;
+  await sql`delete from admission.record_files where student_id = ${S.a}`;
+  await sql`delete from people.student_tracks where id in (${TR}, ${TR2})`;
   await sql`delete from people.students where id = ${S.a}`;
   await sql`delete from admission.essay_schools`;
   await sql`delete from ai.prompts`;

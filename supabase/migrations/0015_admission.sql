@@ -13,12 +13,16 @@
 --   그래서 입시 표에는 학년도·학생 이름·센터·숨김 칸을 따로 두지 않는다(숨김 = student_tracks.status 'done' + 학생 링크 만료, 카드 '중복 정리' 3).
 --   legacy_key = 옛 자료 옮기기(6-7·6-12)가 다시 돌려도 같은 결과가 나오게 하는 옛 행 표시(예: 'sci:<옛 id>'). 새로 만든 행은 빈 값(null).
 
+--   학생·등록 줄을 가리키는 외래 키는 모두 on delete restrict(총괄 결정 12-07, 원장님 지시 '실제 자료는 절대 지워지지 않게'):
+--     입시 자료(입시 칸·지원학교·자소서·피드백·AI 결과·첨삭·예상질문·생기부·진단)가 있는 학생·등록 줄은 지울 수 없다. 말없이 같이 지워지지 않는다.
+--     학년도를 고칠 때는 등록 줄을 지우고 새로 만들지 않고 그 줄의 school_year 를 바꾼다. 입시 표 안쪽(문항→세부 항목 등 설정)은 cascade 그대로.
+
 create schema if not exists admission;
 create schema if not exists ai;
 
 -- 1) 학생 입시 칸: 입시 대상 등록(student_tracks) 한 줄에 한 줄. 학년도·학생은 등록 줄에서 읽는다(같은 값을 두 곳에 두지 않음).
 create table if not exists admission.profiles (
-  track_id           bigint primary key references people.student_tracks(id) on delete cascade,
+  track_id           bigint primary key references people.student_tracks(id) on delete restrict,
   is_reference       boolean not null default false,                                    -- 참고용 학생(정렬 맨 뒤)
   math_teacher       text not null default '' check (length(math_teacher) <= 40),       -- 담당 글자(강사 명부와 잇지 않음, D-15)
   science_teacher    text not null default '' check (length(science_teacher) <= 40),
@@ -42,7 +46,7 @@ create table if not exists admission.profiles (
 --    실전특강 1·2지망(class.enrollments.hope1/hope2)은 그대로 두고 화면이 읽기로만 보여 준다(카드 '중복 정리' 5).
 create table if not exists admission.targets (
   id          bigint generated always as identity primary key,
-  track_id    bigint not null references people.student_tracks(id) on delete cascade,
+  track_id    bigint not null references people.student_tracks(id) on delete restrict,
   school_name text not null check (length(school_name) between 1 and 60),
   sort        int  not null default 0,
   created_at  timestamptz not null default now(),
@@ -57,7 +61,7 @@ create index if not exists targets_track_idx on admission.targets(track_id, sort
 --    storage_path 빈 값(null) = 파일 없이 변환 글자만 있는 학생(옛 자료). 파일도 글자도 없는 줄은 막는다.
 create table if not exists admission.record_files (
   id             bigint generated always as identity primary key,
-  student_id     uuid not null references people.students(id) on delete cascade,
+  student_id     uuid not null references people.students(id) on delete restrict,
   stage          text not null check (stage in ('A', 'B', 'C', 'ALL')),
   storage_bucket text not null default 'records' check (storage_bucket ~ '^[a-z][a-z0-9_-]{1,40}$'),
   storage_path   text check (storage_path is null or length(storage_path) between 1 and 300),
@@ -80,7 +84,7 @@ create index if not exists record_files_student_idx on admission.record_files(st
 --    scores_json·advice_json 은 원본 구조 그대로(진단지 화면 호환). total 은 목록 정렬용(= scores_json.currentTotal).
 create table if not exists admission.diagnoses (
   id              bigint generated always as identity primary key,
-  student_id      uuid not null references people.students(id) on delete cascade,
+  student_id      uuid not null references people.students(id) on delete restrict,
   record_file_id  bigint references admission.record_files(id) on delete set null,
   engine          text not null default 'record' check (engine in ('record', 'sci')),
   stage           text not null check (stage in ('A', 'B', 'C', 'ALL')),
@@ -135,11 +139,12 @@ create index if not exists essay_question_details_q_idx on admission.essay_quest
 
 -- 6~10) 자소서·피드백·AI 결과·첨삭·예상질문은 학생이 아니라 그 해 입시 등록 줄(student_tracks, profiles 와 같은 단위)에 붙인다.
 --    한 학생이 두 학년도에 등록돼도(예: 중2 영재학교 준비 → 중3 다시) 해마다 따로 쌓인다(총괄 결정 12-07). 자소서 상태도 그 해 것만 본다.
+--    (7단계 외고가 이 표들을 쓰려면 student_tracks.track 의 허용 값(지금 'sci' 하나, 0012)을 넓혀야 한다 — 7단계에서 칸 추가로)
 -- 6) 자소서 이력: 저장할 때마다 한 줄 추가(고치지 않는다, D-8). 같은 시각 = 한 묶음. 학교 꼬리표 빈 값 = 옛 글.
 --    세부 분할 글은 원본 구분자 '[상세분할]' 그대로 한 칸에(D-17).
 create table if not exists admission.essays (
   id             bigint generated always as identity primary key,
-  track_id       bigint not null references people.student_tracks(id) on delete cascade,
+  track_id       bigint not null references people.student_tracks(id) on delete restrict,
   school_name    text not null default '' check (length(school_name) <= 60),
   question_label text not null check (length(question_label) between 1 and 40),
   content        text check (content is null or length(content) <= 100000),
@@ -161,7 +166,7 @@ create trigger essays_no_update before update on admission.essays
 -- 7) 문항별 선생님 피드백(등록 줄 × 학교 × 문항 한 줄)
 create table if not exists admission.essay_feedback (
   id             bigint generated always as identity primary key,
-  track_id       bigint not null references people.student_tracks(id) on delete cascade,
+  track_id       bigint not null references people.student_tracks(id) on delete restrict,
   school_name    text not null default '' check (length(school_name) <= 60),
   question_label text not null check (length(question_label) between 1 and 40),
   feedback       text not null default '' check (length(feedback) <= 20000),
@@ -174,7 +179,7 @@ create table if not exists admission.essay_feedback (
 -- 8) AI 결과(도움받기·체크리스트): 등록 줄 × 문항
 create table if not exists admission.ai_results (
   id             bigint generated always as identity primary key,
-  track_id       bigint not null references people.student_tracks(id) on delete cascade,
+  track_id       bigint not null references people.student_tracks(id) on delete restrict,
   kind           text not null check (kind in ('help', 'checklist')),
   school_name    text not null default '' check (length(school_name) <= 60),
   question_label text not null check (length(question_label) between 1 and 40),
@@ -189,7 +194,7 @@ create index if not exists ai_results_track_idx on admission.ai_results(track_id
 -- 9) 첨삭(색·메모): 문장 + 몇 번째(D-7). 학생 글은 바꾸지 않는다.
 create table if not exists admission.annotations (
   id              bigint generated always as identity primary key,
-  track_id        bigint not null references people.student_tracks(id) on delete cascade,
+  track_id        bigint not null references people.student_tracks(id) on delete restrict,
   school_name     text not null default '' check (length(school_name) <= 60),
   question_label  text not null check (length(question_label) between 1 and 40),
   quote           text not null check (length(quote) between 1 and 5000),
@@ -207,7 +212,7 @@ create index if not exists annotations_track_idx on admission.annotations(track_
 -- 10) 예상질문(등록 줄 × 종류 한 묶음, 다시 만들면 바뀜) + 학생 답(질문 제목마다 한 줄)
 create table if not exists admission.interviews (
   id             bigint generated always as identity primary key,
-  track_id       bigint not null references people.student_tracks(id) on delete cascade,
+  track_id       bigint not null references people.student_tracks(id) on delete restrict,
   kind           text not null check (kind in ('ps', 'record')),
   questions_json jsonb not null default '[]'::jsonb,
   base_version   text not null default '' check (length(base_version) <= 200),
@@ -219,7 +224,7 @@ create table if not exists admission.interviews (
 
 create table if not exists admission.interview_answers (
   id             bigint generated always as identity primary key,
-  track_id       bigint not null references people.student_tracks(id) on delete cascade,
+  track_id       bigint not null references people.student_tracks(id) on delete restrict,
   kind           text not null check (kind in ('ps', 'record')),
   question_title text not null check (length(question_title) between 1 and 1000),
   answer         text not null default '' check (length(answer) <= 20000),
