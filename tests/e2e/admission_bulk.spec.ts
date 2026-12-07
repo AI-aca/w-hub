@@ -77,7 +77,7 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(열�
 
 test("탭: 열람은 학생 목록·사용 안내만, 입력은 일괄 업로드 더, 관리는 설정까지", async ({ page }) => {
   await open(page, "bk-vw@test.kr", "/#/weiz/admission");
-  await expect(tabs(page)).toHaveText(["학생 목록", "사용 안내"]);
+  await expect(tabs(page)).toHaveText(["학생 목록", "입학요강·기출", "사용 안내"]);
   await page.goto("/#/weiz/admission/settings");
   await expect(page.locator(".content")).toContainText("설정은 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.");
   await page.goto("/#/weiz/admission/guide");
@@ -91,7 +91,7 @@ test("탭: 열람은 학생 목록·사용 안내만, 입력은 일괄 업로드
 test("일괄 업로드(입력): 파일명으로 학생 연결 → 두 명씩 올리기 → 확인 필요 → [맞음, 그대로 사용] (저장소·작업은 가짜 응답)", async ({ page }) => {
   const seen: string[] = [];
   await open(page, "bk-ed@test.kr", "/#/weiz/admission/bulk");
-  await expect(tabs(page)).toHaveText(["학생 목록", "일괄 업로드·진단", "사용 안내"]);
+  await expect(tabs(page)).toHaveText(["학생 목록", "일괄 업로드·진단", "입학요강·기출", "사용 안내"]);
   await expect(page.getByRole("heading", { name: "② 업로드한 생기부 진단" }), "진단은 관리만").toHaveCount(0);
   await page.route(`${WEB}/__fake_store/**`, (r: Route) => { seen.push(`PUT ${r.request().url().split("/").pop()}`); return r.fulfill({ status: 200, body: "{}" }); });
   await page.route(API, async (r: Route) => {
@@ -147,7 +147,7 @@ test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 
   const started: number[] = [];
   let polls = 0;
   await open(page, "bk-ad@test.kr", "/#/weiz/admission/bulk");
-  await expect(tabs(page)).toHaveText(["학생 목록", "일괄 업로드·진단", "합격 사례", "설정", "사용 안내"]);
+  await expect(tabs(page)).toHaveText(["학생 목록", "일괄 업로드·진단", "합격 사례", "입학요강·기출", "설정", "사용 안내"]);
   const card = page.getByLabel("업로드한 생기부 진단");
   await expect(card.locator("tbody tr")).toHaveCount(2);
   await expect(card.locator("tbody tr").nth(0)).toContainText("가상다");
@@ -258,7 +258,7 @@ test("사용 안내(관리): 선생님 안내 + 관리 안내(일괄·설정)", 
   expect(over, "좁은 화면에서 가로로 넘치지 않음").toBeLessThanOrEqual(0);
   // 위쪽 탭은 좁은 화면에서 두 줄로 접혀 밀지 않아도 모두 보임(PR #53 검수 낮음: '사용 안내'가 잘려 보였음)
   const tabs = page.locator(".head .tabs a");
-  await expect(tabs).toHaveCount(5);
+  await expect(tabs).toHaveCount(6); // 6-8: 입학요강·기출 탭이 더해짐
   for (const t of await tabs.all()) {
     const b = (await t.boundingBox())!;
     expect(b.x + b.width, `${await t.textContent()} 탭이 화면 안에 다 보임`).toBeLessThanOrEqual(390);

@@ -1,0 +1,274 @@
+// 6-8 화면 시험: 입시 › 학생 목록의 '합격·링크' 보기(원본 과학고 대시보드 칸) · [입시 정보] 창 · [입학요강·기출] 탭 · 설정의 자소서 문항·문자 추가 안내 · 좁은 화면.
+//   합불(고르면 바로 저장, 1차 불 → 2차·최종 잠김), 링크·문자 복사(복사한 글을 화면 안에서 받아 확인), 지원학교 거르기, 숨김·숨김 해제(관리),
+//   권한마다 보이는 것(열람 = 합불 보기만·링크 없음, 입력 = 고르기·복사·입시 정보, 관리 = 숨김·학년도·올리기·설정).
+// 자료는 모두 지어낸 가상 자료. 실제 저장소는 부르지 않는다: 자료 올리기의 주소·저장소 PUT·등록은 page.route 로 가짜 응답(서버 쪽 흐름은 tests/server/admission_sci_test.ts).
+// 입시 영역은 운영에서 꺼져 있고(ready=false) 이 시험 DB 에서만 켠다. 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 admission_sci/.
+import { execFileSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import postgres from "postgres";
+import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
+import { loginAs, prepare, resetDb } from "./fixtures";
+import { audit } from "./uiux_audit";
+import { API, SIGN, WEB } from "./urls";
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(resetDb);
+const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/admission_sci`;
+const shot = async (page: Page, name: string, full = true) => { mkdirSync(OUT, { recursive: true }); await page.mouse.move(1, 1); await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: full }); };
+const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
+const db = postgres({ host: !process.env.PGHOST || process.env.PGHOST.startsWith("/") ? "localhost" : process.env.PGHOST, port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: "postgres", max: 1, onnotice: () => {} });
+test.afterAll(() => db.end());
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+const S: J = {};
+
+async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
+  const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
+  return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
+}
+async function call(rq: APIRequestContext, action: string, body: J = {}, tk = S.owner): Promise<J> {
+  const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: tk, ws: "weiz", ...body } })).json();
+  if (j.ok === false) throw new Error(`${action}: ${j.error}`);
+  return j;
+}
+async function clean(page: Page, where: string) {
+  const f = (await audit(page)).findings;
+  expect(f.map((x) => `${x.rule} ${x.sig} ${x.sample}`), `${where}: 화면 기준 위반`).toEqual([]);
+}
+/** 복사한 글을 화면 안에 모아 둔다(브라우저 클립보드 권한 없이) */
+async function open(page: Page, email: string, path = "/#/weiz/admission") {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __copied: string[] };
+    w.__copied = [];
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: (t: string) => { w.__copied.push(t); return Promise.resolve(); } } });
+  });
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, email, email);
+  await page.goto(path);
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+}
+const copied = (page: Page) => page.evaluate(() => (window as unknown as { __copied: string[] }).__copied);
+const tabs = (page: Page) => page.locator(".head .tabs a");
+const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
+const row = (page: Page, name: string) => page.locator(".content table.t tbody tr").filter({ hasText: name });
+const sciView = async (page: Page) => { await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "합격·링크" }).click(); };
+
+test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리)·가상 학생(송도·청라·참고용)·학교별 문항 하나", async ({ request }) => {
+  sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`);
+  S.owner = await token(request, "owner@test.kr", "원장");
+  const centers = (await call(request, "me")).centers as J[];
+  const cid = (n: string) => centers.find((c) => c.workspace_id === "weiz" && c.name === n).id;
+  const m = (role: string) => ({ workspace_id: "weiz", area: "admission", role, center_ids: null });
+  for (const [e, r, n] of [["sci-vw@test.kr", "viewer", "과학열람"], ["sci-ed@test.kr", "editor", "과학입력"], ["sci-ad@test.kr", "admin", "과학관리"]]) {
+    await token(request, e, n);
+    await call(request, "userSave", { email: e, status: "approved", memberships: [m(r), { workspace_id: "weiz", area: "students", role: "viewer", center_ids: null }] });
+    await token(request, e, n);
+  }
+  for (const [k, n, c] of [["A", "가상과갑", "송도"], ["B", "가상과을", "청라"], ["R", "가상과참", "송도"]]) {
+    S[k] = (await call(request, "studentSave", { name: n, center_id: cid(c), school_name: "가상중학교" })).id;
+    await call(request, "studentTrackSave", { student_id: S[k], school_year: 2028 });
+  }
+  const rows = (await call(request, "admList")).rows as J[];
+  for (const k of ["A", "B", "R"]) S["t" + k] = rows.find((r) => r.student_id === S[k]).track_id;
+  await call(request, "admProfileSave", { track_id: S.tR, ver: 0, is_reference: true });
+  await call(request, "admEssaySchoolSave", { school_name: "가상과학고", school_year: null, include_spaces: true, questions: [{ label: "가상 자기주도", content: "가상 문항", limit_chars: 1500, details: [] }] });
+  await call(request, "admSmsNoticeSave", { notice: "가상 추가 안내 문장" });
+});
+
+test("합격·링크(입력): 원본 칸 · 합불 고르면 저장(1차 불 → 2차·최종 잠김) · 링크·문자 복사 · 참고용은 '-' · 입시 정보 고치기 · 지원학교 거르기", async ({ page }) => {
+  await open(page, "sci-ed@test.kr");
+  await sciView(page);
+  await expect(page.getByRole("heading", { name: "합격·링크" })).toBeVisible();
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학년도", "센터", "학생", "현재 학교", "지원학교", "1차", "2차", "최종", "링크", "문자", "관리"]);
+  await expect(page.locator(".content table.t tbody tr").last(), "참고용 학생은 맨 뒤").toContainText("가상과참");
+  const a = row(page, "가상과갑");
+  await a.getByLabel("가상과갑 1차 합불").selectOption("불");
+  await expect(a.getByLabel("가상과갑 2차 합불")).toBeDisabled();
+  await expect(a.getByLabel("가상과갑 최종 합불")).toHaveValue("불");
+  await expect(page).toHaveURL(/#\/weiz\/admission$/); // 고르기는 학생 화면으로 넘어가지 않음
+  await a.getByLabel("가상과갑 1차 합불").selectOption("합");
+  await expect(a.getByLabel("가상과갑 2차 합불")).toBeEnabled();
+  await expect(a.getByLabel("가상과갑 2차 합불")).toHaveValue("대기");
+  await expect.poll(async () => (await db`select result_1st, result_2nd, result_final from admission.profiles where track_id = ${S.tA}`)[0]).toEqual({ result_1st: "합", result_2nd: "대기", result_final: "대기" });
+  // 링크·문자
+  await a.getByRole("button", { name: "가상과갑 링크 복사" }).click();
+  await expect(page.locator(".toast").last()).toContainText("배포용 개별 링크가 복사되었습니다.");
+  await a.getByRole("button", { name: "가상과갑 문자 복사" }).click();
+  await expect(page.locator(".toast").last()).toContainText("배포용 문자 내용과 링크가 복사되었습니다.");
+  const [link, sms] = await copied(page);
+  expect(link).toMatch(new RegExp(`^${WEB.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/?\\?student=[A-Za-z0-9_-]{24}$`));
+  expect(sms.startsWith("[와이즈만 송도]\n\n과학고 합격을 위한 개별 관리 링크를 보내드립니다.") && sms.includes("가상 추가 안내 문장\n* 모바일") && sms.includes(`가상과갑 학생의 링크\n\n링크 주소 - ${link}\n`), sms).toBe(true);
+  await expect(row(page, "가상과참").getByRole("button", { name: /링크 복사/ })).toHaveCount(0);
+  await clean(page, "합격·링크");
+  await shot(page, "01_합격링크_입력");
+  // 입시 정보(입력): 지원학교·담당 — 학년도·숨김·새 링크는 없음
+  await a.getByRole("button", { name: "가상과갑 입시 정보" }).click();
+  const d = dlg(page, "입시 정보");
+  await expect(d).toContainText("이름·학교·센터·연락처는");
+  await expect(d.getByLabel("입시 학년도")).toHaveCount(0);
+  await expect(d.getByRole("button", { name: "숨김 처리" })).toHaveCount(0);
+  await d.getByLabel("지원학교").fill("가상과학고");
+  await d.getByLabel("수학 담당 강사").fill("가상수학");
+  await clean(page, "입시 정보(입력)");
+  await shot(page, "02_입시정보_입력", false);
+  await d.getByRole("button", { name: "저장" }).click();
+  await expect(d).toHaveCount(0);
+  await expect(row(page, "가상과갑")).toContainText("가상과학고");
+  // 지원학교 거르기(왼쪽)
+  await page.getByLabel("지원학교", { exact: true }).selectOption("가상과학고");
+  await expect(page.locator(".content table.t tbody tr")).toHaveCount(1);
+  await page.getByLabel("지원학교", { exact: true }).selectOption("-");
+  await expect(page.locator(".content table.t tbody tr")).toHaveCount(2);
+  await page.getByLabel("지원학교", { exact: true }).selectOption("");
+  // 생기부 진단 보기로 돌아가면 원래 칸
+  await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "생기부 진단" }).click();
+  await expect(page.getByRole("heading", { name: "생기부 진단" })).toBeVisible();
+});
+
+test("열람: 합불은 보기만 · 링크·문자·관리 칸 없음", async ({ page }) => {
+  await open(page, "sci-vw@test.kr");
+  await sciView(page);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학년도", "센터", "학생", "현재 학교", "지원학교", "1차", "2차", "최종"]);
+  await expect(row(page, "가상과갑").locator("select")).toHaveCount(0);
+  await expect(row(page, "가상과갑")).toContainText("합");
+  await expect(tabs(page)).toHaveText(["학생 목록", "입학요강·기출", "사용 안내"]);
+});
+
+test("관리: 입시 학년도·숨김 처리(확인 창 → 목록에서 빠짐·링크 막힘) → 끝낸 학생 보기 → 숨김 해제", async ({ page }) => {
+  await open(page, "sci-ad@test.kr");
+  await sciView(page);
+  await row(page, "가상과을").getByRole("button", { name: "가상과을 링크 복사" }).click();
+  await expect.poll(async () => (await db`select count(*)::int as n from people.student_access where student_id = ${S.B} and expires_at > now()`)[0].n).toBe(1);
+  await row(page, "가상과을").getByRole("button", { name: "가상과을 입시 정보" }).click();
+  const d = dlg(page, "입시 정보");
+  await expect(d.getByLabel("입시 학년도")).toHaveValue("2028");
+  await clean(page, "입시 정보(관리)");
+  await shot(page, "03_입시정보_관리", false);
+  await d.getByRole("button", { name: "숨김 처리" }).click();
+  await expect(dlg(page, "숨김 처리")).toContainText("이 학생을 숨김 처리하시겠습니까?");
+  await dlg(page, "숨김 처리").getByRole("button", { name: "숨김 처리" }).click();
+  await expect(row(page, "가상과을")).toHaveCount(0);
+  expect((await db`select count(*)::int as n from people.student_access where student_id = ${S.B} and expires_at > now()`)[0].n, "링크 막힘").toBe(0);
+  await page.getByText("끝낸(지난 학년도) 학생도 보기").click();
+  await expect(row(page, "가상과을")).toContainText("숨김");
+  await expect(row(page, "가상과을").getByRole("button", { name: /링크 복사/ })).toHaveCount(0);
+  await row(page, "가상과을").getByRole("button", { name: "가상과을 입시 정보" }).click();
+  await dlg(page, "입시 정보").getByRole("button", { name: "숨김 해제" }).click();
+  await dlg(page, "숨김 해제").getByRole("button", { name: "숨김 해제" }).click();
+  await expect(row(page, "가상과을")).not.toContainText("숨김");
+  expect((await db`select status from people.student_tracks where id = ${S.tB}`)[0].status).toBe("active");
+});
+
+test("입학요강·기출(관리): 올리기(학교는 파일 이름에서) → 목록·연도·학교 거르기 → 고치기 → 숨기기 → 숨긴 파일 보기 (저장소는 가짜 응답)", async ({ page }) => {
+  await open(page, "sci-ad@test.kr", "/#/weiz/admission/materials");
+  await expect(page.getByRole("heading", { name: "입학요강 목록" })).toBeVisible();
+  await expect(page.locator(".content")).toContainText("파일이 없습니다.");
+  await page.route(`${WEB}/__fake_store/**`, (r: Route) => r.fulfill({ status: 200, body: "{}" }));
+  let n = 0;
+  await page.route(API, async (r: Route) => {
+    const b = r.request().postDataJSON() as J;
+    if (b.action === "admMatUploadUrl") { n++; return r.fulfill({ json: { ok: true, path: `${b.kind}/170000000000${n}_cccccccccc0${n}.pdf`, url: `${WEB}/__fake_store/${n}` } }); }
+    if (b.action === "admMatAdd") {
+      const [x] = await db`insert into admission.materials (workspace_id, kind, school_name, file_name, storage_bucket, storage_path, file_size, created_by)
+        values ('weiz', ${b.kind}, ${b.school}, ${b.file_name}, 'materials', ${b.path}, 1234567, 'sci-ad@test.kr') returning id::int as id`;
+      return r.fulfill({ json: { ok: true, id: x.id, again: false } });
+    }
+    return r.continue();
+  });
+  const card = page.getByLabel("입학요강 올리기");
+  const pdf = (name: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상 " + name) });
+  await card.getByLabel("입학요강 PDF 고르기").setInputFiles([pdf("2027 인천진산과학고 입학요강.pdf"), pdf("2026 가상 요강.pdf")]);
+  await expect(card.getByLabel("1번째 파일 학교")).toHaveValue("인천진산과고");
+  await expect(card.getByLabel("2번째 파일 학교")).toHaveValue("");
+  await card.getByLabel("2번째 파일 학교").selectOption("서울과고");
+  await clean(page, "입학요강 올리기");
+  await shot(page, "04_입학요강_올리기");
+  await card.getByRole("button", { name: "2개 올리기" }).click();
+  await expect(card.locator("tbody tr .chip.ok")).toHaveCount(2);
+  const list = page.getByLabel("입학요강 목록");
+  await expect(list.locator("tbody tr")).toHaveCount(2);
+  await expect(list.locator("tbody tr").first(), "최근 올린 것부터").toContainText("2026 가상 요강.pdf");
+  await expect(list.locator("tbody tr").filter({ hasText: "인천진산과학고" })).toContainText("인천진산과고");
+  await list.getByLabel("연도").selectOption("2026");
+  await expect(list.locator("tbody tr")).toHaveText([/2026 가상 요강\.pdf.*서울과고/]);
+  await list.getByLabel("연도").selectOption("");
+  await list.getByLabel("학교").selectOption("인천진산과고");
+  await expect(list.locator("tbody tr")).toHaveCount(1);
+  await list.getByLabel("학교").selectOption("");
+  await clean(page, "입학요강 목록");
+  await shot(page, "05_입학요강_목록");
+  await list.getByRole("button", { name: "2026 가상 요강.pdf 고치기" }).click();
+  await dlg(page, "파일 고치기").getByLabel("파일 이름").fill("2026 서울과고 요강");
+  await dlg(page, "파일 고치기").getByRole("button", { name: "저장" }).click();
+  await expect(list).toContainText("2026 서울과고 요강.pdf");
+  await list.getByRole("button", { name: "2026 서울과고 요강.pdf 숨기기" }).click();
+  await dlg(page, "파일 숨기기").getByRole("button", { name: "숨기기" }).click();
+  await expect(list.locator("tbody tr")).toHaveCount(1);
+  await list.getByText("숨긴 파일 보기").click();
+  await expect(list.locator("tbody tr")).toHaveText([/2026 서울과고 요강\.pdf/]);
+  await list.getByRole("button", { name: "2026 서울과고 요강.pdf 다시 보이기" }).click();
+  await expect(list.locator("tbody tr")).toHaveText(["파일이 없습니다."]);
+  // 기출문제는 따로
+  await page.getByRole("tablist", { name: "자료 종류" }).getByRole("tab", { name: "기출문제" }).click();
+  await expect(page.getByRole("heading", { name: "기출문제 목록" })).toBeVisible();
+  await expect(page.getByLabel("기출문제 목록").locator("tbody tr")).toHaveText(["파일이 없습니다."]);
+});
+
+test("입학요강(열람): 목록·보기만(올리기·내려받기·고치기 없음)", async ({ page }) => {
+  await open(page, "sci-vw@test.kr", "/#/weiz/admission/materials");
+  const list = page.getByLabel("입학요강 목록");
+  await expect(list.locator("tbody tr")).toHaveCount(2);
+  await expect(page.getByLabel("입학요강 올리기")).toHaveCount(0);
+  await expect(list.getByRole("button", { name: /내려받기|고치기|숨기기/ })).toHaveCount(0);
+  await expect(list.getByRole("button", { name: /보기$/ })).toHaveCount(2);
+  await clean(page, "입학요강(열람)");
+});
+
+test("설정(관리): 과학고별 자소서 문항(문항·상세 추가 → 저장 · 학년도 거르기) · 문자 추가 안내 저장", async ({ page }) => {
+  await open(page, "sci-ad@test.kr", "/#/weiz/admission/settings");
+  const card = page.getByLabel("과학고별 자소서 문항 및 글자수");
+  await expect(card.locator("tbody tr")).toHaveText([/가상과학고\s*기본\s*포함\s*1개/]);
+  await card.getByRole("button", { name: "+ 새로운 과학고 추가하기" }).click();
+  const ed = page.getByLabel("자소서 문항 고치기");
+  await ed.getByLabel("과학고명").fill("가상둘째과학고");
+  await ed.getByLabel("적용 학년도").fill("2028");
+  await ed.getByLabel("1번 항목명").fill("가상 탐구 경험");
+  await ed.getByLabel("1번 문항 내용").fill("가상 문항 내용입니다.");
+  await ed.getByRole("button", { name: "+ 상세 추가" }).click();
+  await ed.getByLabel("1번 소문항 1 제목").fill("가상 소문항");
+  await ed.getByLabel("1번 소문항 1 글자수").fill("500");
+  await clean(page, "자소서 문항 고치기");
+  await shot(page, "06_설정_자소서문항");
+  await ed.getByRole("button", { name: "자소서 문항 저장" }).click();
+  await expect(ed).toHaveCount(0);
+  await expect(card.locator("tbody tr")).toHaveCount(2);
+  await card.getByRole("tablist", { name: "적용 학년도 거르기" }).getByRole("tab", { name: "2028학년도" }).click();
+  await expect(card.locator("tbody tr")).toHaveText([/가상둘째과학고\s*2028\s*포함\s*1개/]);
+  const [q] = await db`select q.label, d.title, d.limit_chars from admission.essay_questions q join admission.essay_schools s on s.id = q.school_id
+    join admission.essay_question_details d on d.question_id = q.id where s.school_name = '가상둘째과학고'`;
+  expect(q).toEqual({ label: "가상 탐구 경험", title: "가상 소문항", limit_chars: 500 });
+  // 문자 추가 안내
+  await expect(page.getByRole("textbox", { name: "문자 추가 안내" })).toHaveValue("가상 추가 안내 문장");
+  await page.getByRole("textbox", { name: "문자 추가 안내" }).fill("가상 바뀐 안내");
+  await page.locator('[aria-label="문자 추가 안내"]').getByRole("button", { name: "설정 저장" }).click();
+  await expect(page.locator('[aria-label="문자 추가 안내"]').getByRole("status")).toHaveText("저장했습니다.");
+  expect((await db`select value from core.settings where key = 'admission_sms_notice'`)[0].value).toBe("가상 바뀐 안내");
+});
+
+test("좁은 화면(390px): 합격·링크 보기·입학요강이 가로로 넘치지 않음", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, "sci-ed@test.kr");
+  await sciView(page);
+  const over = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(await over(), "학생 목록").toBeLessThanOrEqual(0);
+  await shot(page, "07_좁은화면_목록");
+  await page.goto("/#/weiz/admission/materials");
+  await expect(page.getByLabel("입학요강 목록")).toBeVisible();
+  expect(await over(), "입학요강").toBeLessThanOrEqual(0);
+  await shot(page, "08_좁은화면_입학요강");
+});
+
+test("끝: 시험 DB 영역 다시 끄기", async () => {
+  sql(`update core.workspace_areas set ready = false where area = 'admission'`);
+});

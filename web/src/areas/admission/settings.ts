@@ -2,6 +2,7 @@
 // 원본: 생기부분석(7f88baf index.html 1199~1256) viewSettings — 카드 이름·안내 문구는 원본을 따른다(다르게 한 곳은 52번 4-6).
 //   ① 목표 점수와 구간 기준(이미 만든 진단은 안 바뀌고 새 진단부터) ② AI 지시문 편집(저장 = 새 버전, 이전 버전으로 되돌리기 + 버전 이력).
 //   원본의 센터 목록·숨긴 학생·비밀번호 변경은 W-HUB 의 다른 곳에 있어 안내만 한다.
+//   6-8: 과학고 사이트 설정의 '과학고별 자소서 문항 및 글자수'·'문자 추가 안내' 카드를 이 화면 아래에 붙인다(sciset.ts — 설정 화면은 하나).
 // 지시문 글은 이 화면에서만 받는다(관리 권한, 서버도 관리만). 고치는 중에 다른 화면으로 가면 저장하지 않은 글은 사라진다고 알린다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
@@ -11,6 +12,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { areaTabs } from "./tabs";
+import { sciSetCards } from "./sciset";
 
 interface Cut { min: number | null; label: string }
 interface PromptRow { key: string; name: string; version: number; created_at: string | null; chars: number; by_name: string }
@@ -61,6 +63,7 @@ export function settingsMain(app: App): TemplateResult {
       ${elsewhereCard(app)}
     </div>
     ${promptCard(app)}
+    ${sciSetCards(app)}
   </div>`;
 }
 

@@ -1,4 +1,4 @@
-// 입시 › 생기부 진단 — 학생 목록(통계·필터 원자료)·학생 한 명. 6-3.
+// 입시 › 학생 목록(통계·필터 원자료)·학생 한 명. 6-3. 6-8: 과학고 사이트 대시보드의 칸(합불 3칸·지원학교·담당·참고용)을 같은 목록에 더함(목록은 하나).
 // 원본: 생기부분석(7f88baf) viewList·viewStudent + 서버 listStudents·listRecordFiles·listAnalyses.
 // 대상 = '영재학교·과학고' 등록 학생만(lib/admission_scope.ts). 등록 줄(입시 학년도)마다 한 줄 — 학년도 고르기는 등록 줄의 학년도(카드 '중복 정리' 2).
 //   처음 화면은 관리 중(active) 등록만, 끝낸 등록(지난 학년도)·보관한 학생은 '끝낸 학생도 보기'를 켰을 때만(57번 5절).
@@ -19,11 +19,15 @@ export default [
       const ids = centerIds(access!), withDone = b.include_done === true;
       const rows = await tx`
         select t.id::int as track_id, s.id::text as student_id, s.name, s.name_no, s.center_id::int as center_id, s.school_name,
-               t.school_year, t.status as track_status, s.status as student_status,
+               t.school_year, t.status as track_status, s.status as student_status, t.ver as track_ver,
+               coalesce(p.ver, 0) as ver, coalesce(p.is_reference, false) as is_reference, coalesce(p.math_teacher, '') as math_teacher, coalesce(p.science_teacher, '') as science_teacher,
+               coalesce(p.result_1st, '') as result_1st, coalesce(p.result_2nd, '') as result_2nd, coalesce(p.result_final, '') as result_final,
+               coalesce((select x.school_name from admission.targets x where x.track_id = t.id order by x.sort, x.id limit 1), '') as target,
                (select count(*)::int from admission.record_files f where f.student_id = s.id and f.status = 'active') as files,
                d.id as diag_id, d.stage as diag_stage, d.total::float8 as diag_total, d.gate_status as diag_gate, d.created_at as diag_at, d.engine as diag_engine,
                j.status as job
         from people.student_tracks t join people.students s on s.id = t.student_id
+        left join admission.profiles p on p.track_id = t.id
         left join (select distinct on (x.target->>'student_id') x.target->>'student_id' as sid, x.status from core.jobs x
                    where x.workspace_id = ${ws} and x.area = ${AREA} and x.status in ('queued', 'running') and x.target ? 'student_id'
                    order by x.target->>'student_id', x.created_at desc) j on j.sid = s.id::text
@@ -36,11 +40,17 @@ export default [
         from people.student_tracks t join people.students s on s.id = t.student_id
         where s.workspace_id = ${ws} and t.track = 'sci' and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
         group by t.school_year order by t.school_year desc`;
+      // 지원학교 고르기 목록(원본 SETTINGS_SCHOOLS = 설정의 학교별 문항 학교 이름) + 이미 정한 지원학교 이름
+      const schools = (await tx`select name from (select school_name as name, min(sort) as o from admission.essay_schools where workspace_id = ${ws} group by school_name
+          union select x.school_name, 1000000 from admission.targets x join people.student_tracks t on t.id = x.track_id join people.students s on s.id = t.student_id where s.workspace_id = ${ws}) z
+        group by name order by min(o), name`).map((r) => r.name as string);
       return {
-        ok: true, target: (await scoringOf(tx)).target, ai: await aiReady(tx), years,
+        ok: true, target: (await scoringOf(tx)).target, ai: await aiReady(tx), years, schools,
         rows: rows.map((r) => ({
           track_id: r.track_id, student_id: r.student_id, name: r.name, name_no: r.name_no, center_id: r.center_id, school_name: r.school_name,
           school_year: r.school_year, track_status: r.track_status, student_status: r.student_status, files: r.files, job: r.job ?? null,
+          track_ver: r.track_ver, ver: r.ver, is_reference: r.is_reference, math_teacher: r.math_teacher, science_teacher: r.science_teacher, target_school: r.target,
+          result_1st: r.result_1st, result_2nd: r.result_2nd, result_final: r.result_final,
           last: r.diag_id ? { id: r.diag_id, stage: r.diag_stage, total: r.diag_total, gate: r.diag_gate, created_at: r.diag_at, engine: r.diag_engine } : null,
         })),
       };

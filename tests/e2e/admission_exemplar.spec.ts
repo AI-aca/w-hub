@@ -79,14 +79,14 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(입�
 
 test("권한: 입력은 합격 사례 탭이 없고 주소로 와도 막힘", async ({ page }) => {
   await open(page, "ex-ed@test.kr", "/#/weiz/admission/exemplars");
-  await expect(tabs(page)).toHaveText(["학생 목록", "일괄 업로드·진단", "사용 안내"]);
+  await expect(tabs(page)).toHaveText(["학생 목록", "일괄 업로드·진단", "입학요강·기출", "사용 안내"]);
   await expect(page.locator(".content")).toContainText("관리 권한이 있어야 볼 수 있습니다.");
 });
 
 test("① 올리기(관리): 파일명에서 합격자 이름 → 고치기 → 두 개씩 올리기 → 학교를 못 찾은 파일은 ④에서 넣으라는 안내 (저장소·작업은 가짜 응답)", async ({ page }) => {
   const seen: string[] = [];
   await open(page, "ex-ad@test.kr", "/#/weiz/admission/exemplars");
-  await expect(tabs(page)).toHaveText(["학생 목록", "일괄 업로드·진단", "합격 사례", "설정", "사용 안내"]);
+  await expect(tabs(page)).toHaveText(["학생 목록", "일괄 업로드·진단", "합격 사례", "입학요강·기출", "설정", "사용 안내"]);
   await expect(tabs(page).filter({ hasText: "합격 사례" })).toHaveClass(/on/);
   await page.route(`${WEB}/__fake_store/**`, (r: Route) => { seen.push("PUT"); return r.fulfill({ status: 200, body: "{}" }); });
   let n = 0;
