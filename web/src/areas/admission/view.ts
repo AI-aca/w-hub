@@ -16,6 +16,7 @@ import { reportMain } from "./report";
 import { bulkForget, bulkMain } from "./bulk";
 import { settingsMain } from "./settings";
 import { guideMain } from "./guide";
+import { exemplarsMain } from "./exemplars";
 import { areaTabs, PAGES } from "./tabs";
 
 export function admissionView(app: App): View {
@@ -25,7 +26,7 @@ export function admissionView(app: App): View {
   const sel = app.route.parts[0] ?? "";
   const p = app.route.parts;
   if (sel !== "bulk") bulkForget();
-  const page = PAGES.has(sel) ? (sel === "bulk" ? bulkMain(app) : sel === "settings" ? settingsMain(app) : guideMain(app)) : null;
+  const page = PAGES.has(sel) ? (sel === "bulk" ? bulkMain(app) : sel === "exemplars" ? exemplarsMain(app) : sel === "settings" ? settingsMain(app) : guideMain(app)) : null;
   return { side: side(app, sel), main: page ?? (!sel ? listMain(app) : p[1] === "report" ? reportMain(app, sel, p[2] ?? "", p[3] ?? "") : studentMain(app, sel)) };
 }
 

@@ -4,6 +4,7 @@
 //   처음 화면은 관리 중(active) 등록만, 끝낸 등록(지난 학년도)·보관한 학생은 '끝낸 학생도 보기'를 켰을 때만(57번 5절).
 //   점수·관문은 학생마다 가장 최근 진단 1건(원본 listStudents 와 같음). 학생 기본 정보·메모는 [학생] 것을 그대로 읽어 보인다(고치기는 [학생]에서만).
 //   끝나지 않은 작업(진행 중·다음 단계 대기)이 있으면 그 상태를 함께 보낸다(목록의 '진단 중'·'진단 대기' 표시, 재검수 낮음 3).
+//   그 작업은 끝나지 않은 작업만 한 번 훑어 학생마다 가장 최근 것을 붙인다(6-6: 학생 줄마다 작업 표를 다시 훑던 모양을 바꿈 — 결과는 같음, 서버 시험·52번 4-6 측정).
 //   올린 사람·진단한 사람은 계정 이름만 보낸다(이메일은 화면에 보내지 않음, 5-D 분석과 같게 — 검수 낮음 1). 이름이 없으면 빈 값 → 화면 '이름 없음'.
 import { defineAction } from "../../lib/registry.ts";
 import { admStudent, admWs, AREA, centerIds, scoringOf } from "../../lib/admission_scope.ts";
@@ -21,9 +22,11 @@ export default [
                t.school_year, t.status as track_status, s.status as student_status,
                (select count(*)::int from admission.record_files f where f.student_id = s.id and f.status = 'active') as files,
                d.id as diag_id, d.stage as diag_stage, d.total::float8 as diag_total, d.gate_status as diag_gate, d.created_at as diag_at, d.engine as diag_engine,
-               (select j.status from core.jobs j where j.workspace_id = ${ws} and j.area = ${AREA} and j.target->>'student_id' = s.id::text
-                  and j.status in ('queued', 'running') order by j.created_at desc limit 1) as job
+               j.status as job
         from people.student_tracks t join people.students s on s.id = t.student_id
+        left join (select distinct on (x.target->>'student_id') x.target->>'student_id' as sid, x.status from core.jobs x
+                   where x.workspace_id = ${ws} and x.area = ${AREA} and x.status in ('queued', 'running') and x.target ? 'student_id'
+                   order by x.target->>'student_id', x.created_at desc) j on j.sid = s.id::text
         left join lateral (select x.id::int as id, x.stage, x.total, x.gate_status, x.created_at, x.engine from admission.diagnoses x
                            where x.student_id = s.id order by x.created_at desc, x.id desc limit 1) d on true
         where s.workspace_id = ${ws} and t.track = 'sci' and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))

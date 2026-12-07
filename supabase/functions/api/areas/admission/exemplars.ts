@@ -1,0 +1,258 @@
+// 입시 › 생기부 진단 › [합격 사례] 탭(관리만). 6-6.
+// 원본: 생기부분석 서버 v33(읽기만) exemplarUploadUrl·exemplarParse·exemplarSchool·exemplarRename·exemplarExtract·addExemplars·listExemplars·
+//   updateExemplar·deleteExemplar·listExemplarFiles·exemplarFileUrl·deleteExemplarFile + 화면(7f88baf index.html 925~) viewExemplars. 52번 4-3·4-7.
+// 흐름: ① admExUploadUrl(파일 위치·올릴 주소) → 브라우저가 비공개 저장소(exemplars)에 바로 올림 → admExAdd(파일 줄 + 글자로 바꾸기 작업)
+//       → 학교 이름은 바꾼 글자에서 찾아 채움(못 찾으면 화면에서 넣음) ② admExExtractStart(뽑기 → 걸러서 바로 저장) ③ 저장된 사례 보기·고치기·삭제.
+// 합격자 이름은 DB 칸(display_name)에만 둔다. 파일 위치는 '시각_난수.pdf'(이름 없음), 원본 보기 주소에도 이름을 붙이지 않는다. 기록에는 번호·개수만.
+// 진단지의 합격자 근거 창(report.ts admExemplars)과 조언 만들기(admission_job.ts advise)가 이 표(admission.exemplars)를 쓴다.
+import { log } from "../../lib/audit.ts";
+import { defineAction } from "../../lib/registry.ts";
+import type { Tx } from "../../lib/db.ts";
+import { fail, str } from "../../lib/util.ts";
+import { ensureBucket, fileSize, safePath, signUpload, signView } from "../../lib/storage.ts";
+import { admWs, AREA, VIEW_SECONDS } from "../../lib/admission_scope.ts";
+import { claimStep, type Claim, exReady, newExJob, registerExemplar, startStep } from "../../lib/admission_job.ts";
+import { EX_DOC_MIN, EXEMPLAR_BUCKET } from "../../lib/admission_exemplar.ts";
+import { CAT_KO, EX_MAX, EX_MIN, exNorm, kindOf, OUTCOMES, schShort } from "../../lib/admission_exwords.ts";
+
+const PAGE = 150;
+const idIn = (v: unknown, what: string): number => {
+  const n = Number(v);
+  if (!Number.isSafeInteger(n) || n <= 0) fail(`${what}을(를) 고르세요.`);
+  return n;
+};
+const outcomeIn = (v: unknown): string => {
+  const o = String(v ?? "");
+  if (!OUTCOMES.includes(o)) fail("합격 구분을 고르세요.");
+  return o;
+};
+/** 합격자 이름(보관 이름): 파일 이름에 못 쓰는 글자 빼고 1~200자 */
+const personIn = (v: unknown): string => {
+  const p = exNorm(v).replace(/[\\/:*?"<>|]/g, "").slice(0, 200);
+  if (!p) fail("합격자 이름을 넣으세요.");
+  return p;
+};
+const pathFor = () => `${Date.now()}_${Array.from(crypto.getRandomValues(new Uint8Array(6)), (x) => x.toString(16).padStart(2, "0")).join("")}.pdf`;
+const PATH_RE = /^\d{10,16}_[0-9a-f]{12}\.pdf$/;
+type AddPrep = { path: string; outcome: string; person: string; school: string; again?: { file_id: number; job_id: string | null } };
+
+/** 파일 한 줄(관리만, 같은 작업공간) */
+async function fileOf(tx: Tx, ws: string, id: unknown) {
+  const [f] = await tx`select id::int as id, outcome, display_name, school_name, storage_bucket, storage_path, status, parse_status,
+      coalesce(length(parsed_text), 0)::int as chars from admission.exemplar_files where id = ${idIn(id, "파일")} and workspace_id = ${ws}`;
+  if (!f) fail("없는 합격 사례 파일입니다.", 404, "not_found");
+  return f;
+}
+
+export default [
+  defineAction({
+    // ① 올릴 주소(18MB·PDF). AI 키·PDF 지시문을 미리 확인(올린 뒤에 막히지 않게)
+    name: "admExUploadUrl", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, body: b }) => {
+      admWs(ws);
+      const size = Number(b.size);
+      if (!Number.isFinite(size) || size <= 0) fail("PDF 파일을 고르세요.");
+      if (size > EXEMPLAR_BUCKET.maxBytes) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
+      await exReady(tx, ws, "ex_parse");
+      return { path: pathFor() };
+    },
+    after: async (prep) => {
+      const p = prep as { path: string };
+      await ensureBucket(EXEMPLAR_BUCKET);
+      return { ok: true, path: p.path, url: await signUpload(EXEMPLAR_BUCKET.id, p.path) };
+    },
+  }),
+
+  defineAction({
+    // 올린 파일 등록 + 글자로 바꾸기 작업. 같은 위치를 다시 등록하면(응답만 끊긴 경우) 새 줄 없이 앞 등록을 알려 줌(6-5 PR #53 검수와 같은 방식)
+    name: "admExAdd", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, body: b }): Promise<AddPrep> => {
+      admWs(ws);
+      const path = str(b.path, 300), outcome = outcomeIn(b.outcome), person = personIn(b.person), school = schShort(b.school);
+      if (!safePath(path) || !PATH_RE.test(path)) fail("파일 위치가 올바르지 않습니다. 다시 올려 주세요.");
+      const [had] = await tx`select id::int as id from admission.exemplar_files where storage_bucket = ${EXEMPLAR_BUCKET.id} and storage_path = ${path}`;
+      if (had) {
+        const [j] = await tx`select id::text as id from core.jobs where workspace_id = ${ws} and area = ${AREA} and kind = 'ex_parse'
+          and target->>'exemplar_file_id' = ${String(had.id)} and status in ('queued', 'running') limit 1`;
+        return { path, outcome, person, school, again: { file_id: had.id, job_id: (j?.id as string) ?? null } };
+      }
+      return { path, outcome, person, school };
+    },
+    after: async (prep, { ws, me }) => {
+      const p = prep as AddPrep;
+      if (p.again) return { ok: true, again: true, ...p.again };
+      const size = await fileSize(EXEMPLAR_BUCKET.id, p.path);
+      if (size == null) fail("올린 파일을 찾지 못했습니다. 다시 올려 주세요.", 404, "not_found");
+      if (size! > EXEMPLAR_BUCKET.maxBytes) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
+      return { ok: true, ...await registerExemplar(ws, me.email, { path: p.path, outcome: p.outcome, person: p.person, school: p.school, size: size! }) };
+    },
+  }),
+
+  defineAction({
+    // 합격 사례 작업 진행 보기 + 다음 단계 잡기(화면이 3초마다). 생기부 작업(admJobGet)과 같은 틀, 관리만
+    name: "admExJobGet", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, body: b }) => {
+      admWs(ws);
+      const id = String(b.job_id ?? "");
+      if (!/^[0-9a-f-]{36}$/i.test(id)) fail("작업을 찾지 못했습니다.", 404, "not_found");
+      const [j0] = await tx`select 1 from core.jobs where id = ${id} and workspace_id = ${ws} and area = ${AREA} and kind in ('ex_parse', 'ex_extract')`;
+      if (!j0) fail("작업을 찾지 못했습니다.", 404, "not_found");
+      const claim = await claimStep(tx, id);
+      const [j] = await tx`select id::text as id, kind, status, step, steps, message, error, result - 'run' - 'tries' - 'cand' as result, created_at, started_at, finished_at, now() as now
+        from core.jobs where id = ${id}`;
+      return { job: j, claim };
+    },
+    after: (r) => { const { job, claim } = r as { job: unknown; claim: Claim | null }; void startStep(claim); return Promise.resolve({ ok: true, job }); },
+  }),
+
+  defineAction({
+    // 올린 파일 목록(원본 listExemplarFiles): 보이는 것(active) 또는 숨긴 것(archived). 사례 수·끝나지 않은 작업(한 번 훑기)
+    name: "admExFiles", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, body: b }) => {
+      admWs(ws);
+      const status = b.archived === true ? "archived" : "active";
+      const rows = await tx`
+        select f.id::int as id, f.outcome, f.display_name, f.school_name, f.file_size::int as file_size, f.parse_status, f.status, f.created_at,
+               coalesce(length(f.parsed_text), 0)::int as chars, coalesce(u.name, '') as by_name,
+               (select count(*)::int from admission.exemplars e where e.file_id = f.id) as cases,
+               j.id as job_id, j.kind as job_kind
+        from admission.exemplar_files f left join core.users u on u.email = f.created_by
+        left join (select distinct on (x.target->>'exemplar_file_id') x.target->>'exemplar_file_id' as fid, x.id::text as id, x.kind from core.jobs x
+                   where x.workspace_id = ${ws} and x.area = ${AREA} and x.kind in ('ex_parse', 'ex_extract') and x.status in ('queued', 'running')
+                   order by x.target->>'exemplar_file_id', x.created_at desc) j on j.fid = f.id::text
+        where f.workspace_id = ${ws} and f.status = ${status}
+        order by f.created_at desc, f.id desc limit 500`;
+      return { ok: true, files: rows };
+    },
+  }),
+
+  defineAction({
+    // 보관 이름(합격자 이름)·학교·합격 구분 고치기(원본 exemplarRename + 학교 직접 넣기). 합격 구분을 바꾸면 이 파일에서 뽑은 사례의 구분도 같이
+    name: "admExFileSave", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, me, body: b }) => {
+      admWs(ws);
+      const f = await fileOf(tx, ws, b.file_id);
+      const person = personIn(b.person), school = schShort(b.school), outcome = outcomeIn(b.outcome);
+      await tx`update admission.exemplar_files set display_name = ${person}, school_name = ${school}, outcome = ${outcome} where id = ${f.id}`;
+      if (outcome !== f.outcome) await tx`update admission.exemplars set outcome = ${outcome}, updated_at = now() where file_id = ${f.id}`;
+      await log(tx, me.email, "합격 사례 파일 고치기", { file_id: f.id, outcome }, ws, AREA);
+      return { ok: true };
+    },
+  }),
+
+  defineAction({
+    // 글자로 다시 바꾸기(바꾸기가 실패한 파일)
+    name: "admExParseStart", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, me, body: b }) => {
+      admWs(ws);
+      const f = await fileOf(tx, ws, b.file_id);
+      if (f.status !== "active") fail("숨긴 파일입니다. 다시 보이게 한 뒤 해 주세요.");
+      if (f.chars >= EX_DOC_MIN && f.parse_status === "done") fail("이 파일은 이미 글자로 바꿔 두었습니다. 다시 시작하지 않아도 됩니다.", 409, "already_text");
+      await tx`update admission.exemplar_files set parse_status = 'parsing' where id = ${f.id}`;
+      return await newExJob(tx, ws, me.email, f.id, "ex_parse");
+    },
+    after: (j) => { const { id, claim, running } = j as { id: string; claim: Claim | null; running?: boolean }; void startStep(claim); return Promise.resolve({ ok: true, job_id: id, running: !!running }); },
+  }),
+
+  defineAction({
+    // ② 뽑기 → 걸러서 바로 저장(원본처럼 사람이 고르지 않음). 이미 뽑은 파일을 다시 뽑기(AI 요금 한 번 더)는 redo(화면 확인 뒤)로만.
+    //   같은 파일 작업이 돌고 있으면 새로 만들지 않고 그 작업을 돌려줌(동시에 두 번 눌러도 하나)
+    name: "admExExtractStart", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, me, body: b }) => {
+      admWs(ws);
+      const f = await fileOf(tx, ws, b.file_id);
+      if (f.status !== "active") fail("숨긴 파일입니다. 다시 보이게 한 뒤 해 주세요.");
+      if (f.parse_status !== "done") fail("아직 글자로 바꾸지 않은 파일입니다. 바꾸기가 끝난 뒤 다시 해 주세요.", 409, "not_ready");
+      if (f.chars < EX_DOC_MIN) fail("바꾼 글자가 너무 짧아(200자 미만) 추출할 수 없습니다. 원본 PDF를 확인해 주세요.");
+      // 이미 뽑은 파일 = 이 파일에서 저장된 사례가 있음(원본 ② '이미 사례가 저장된 파일'). 잠금은 newExJob 안 — 돌고 있는 작업이면 그 작업을 돌려준다
+      if (b.redo !== true && (await tx`select 1 from admission.exemplars where file_id = ${f.id} limit 1`).length) {
+        const [open] = await tx`select 1 from core.jobs where kind = 'ex_extract' and target->>'exemplar_file_id' = ${String(f.id)} and status in ('queued', 'running') limit 1`;
+        if (!open) fail("이 파일은 이미 추출했습니다. 다시 추출하면 AI 요금이 한 번 더 듭니다(이미 있는 사례와 겹치는 문장은 저장하지 않음). 꼭 다시 하려면 확인한 뒤 진행해 주세요.", 409, "already_extracted");
+      }
+      return await newExJob(tx, ws, me.email, f.id, "ex_extract");
+    },
+    after: (j) => { const { id, claim, running } = j as { id: string; claim: Claim | null; running?: boolean }; void startStep(claim); return Promise.resolve({ ok: true, job_id: id, running: !!running }); },
+  }),
+
+  defineAction({
+    // 원본 PDF 보기: 10분 주소. 내려받는 이름에도 합격자 이름을 넣지 않는다(파일 번호만)
+    name: "admExFileUrl", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, me, body: b }) => {
+      admWs(ws);
+      const f = await fileOf(tx, ws, b.file_id);
+      await log(tx, me.email, "합격 사례 원본 보기", { file_id: f.id }, ws, AREA);
+      return { bucket: f.storage_bucket, path: f.storage_path };
+    },
+    after: async (prep) => {
+      const p = prep as { bucket: string; path: string };
+      return { ok: true, url: await signView(p.bucket, p.path, VIEW_SECONDS), seconds: VIEW_SECONDS };
+    },
+  }),
+
+  defineAction({
+    // 파일 숨기기·다시 보이기(원본 [삭제]는 저장소 파일과 바꾼 글자를 아주 지웠다 — W-HUB 는 지우지 않고 숨김, 52번 4-7). 뽑은 사례는 그대로 남아 계속 쓰인다
+    name: "admExFileArchive", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, me, body: b }) => {
+      admWs(ws);
+      const f = await fileOf(tx, ws, b.file_id), archived = b.archived !== false;
+      await tx`update admission.exemplar_files set status = ${archived ? "archived" : "active"} where id = ${f.id}`;
+      await log(tx, me.email, archived ? "합격 사례 파일 숨기기" : "합격 사례 파일 다시 보이기", { file_id: f.id }, ws, AREA);
+      return { ok: true };
+    },
+  }),
+
+  defineAction({
+    // ③ 저장된 사례 보기(원본 listExemplars — 원본은 5,000줄을 한 번에, W-HUB 는 서버가 거르고 150줄씩). 분류마다 개수도 같이
+    name: "admExList", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, body: b }) => {
+      admWs(ws);
+      const cat = String(b.category ?? ""), out = String(b.outcome ?? ""), q = exNorm(b.q).slice(0, 50), fileId = b.file_id ? idIn(b.file_id, "파일") : null;
+      const offset = Math.max(0, Math.min(100_000, Math.floor(Number(b.offset) || 0)));
+      if (cat && !CAT_KO[cat]) fail("분류를 고르세요.");
+      // out 'none' = 기존 요약(합격 구분 없는 옛 자료, 원본 화면과 같음)
+      if (out && out !== "none" && !OUTCOMES.includes(out)) fail("합격 구분을 고르세요.");
+      const outV = out === "none" ? "" : out;
+      const where = tx`e.workspace_id = ${ws} and (${!cat} or e.category = ${cat}) and (${!out} or e.outcome = ${outV})
+        and (${!q} or strpos(e.content, ${q}) > 0) and (${fileId === null} or e.file_id = ${fileId ?? 0})`;
+      const rows = await tx`select e.id::int as id, e.category, e.kind, e.outcome, e.content, e.file_id::int as file_id, coalesce(f.display_name, '') as file_name,
+          coalesce(f.school_name, '') as school_name, e.created_at, e.updated_at
+        from admission.exemplars e left join admission.exemplar_files f on f.id = e.file_id
+        where ${where} order by e.created_at desc, e.id desc limit ${PAGE + 1} offset ${offset}`;
+      const counts = await tx`select e.category, count(*)::int as n from admission.exemplars e where e.workspace_id = ${ws} group by e.category`;
+      const [t] = await tx`select count(*)::int as n from admission.exemplars e where ${where}`;
+      return { ok: true, rows: rows.slice(0, PAGE), more: rows.length > PAGE, total: t.n, page: PAGE, counts: Object.fromEntries(counts.map((c) => [c.category, c.n])) };
+    },
+  }),
+
+  defineAction({
+    // 사례 한 줄 고치기(원본 updateExemplar): 2~800자, 분류를 바꾸면 문장형·이름형도 따라 바뀜, 같은 분류에 같은 글이 있으면 막음
+    name: "admExUpdate", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, me, body: b }) => {
+      admWs(ws);
+      const id = idIn(b.id, "사례"), cat = String(b.category ?? ""), content = exNorm(b.content), kind = kindOf(cat);
+      if (!kind) fail("분류를 고르세요.");
+      if (content.length < EX_MIN || content.length > EX_MAX) fail("내용은 2~800자로 넣으세요.");
+      await tx`select pg_advisory_xact_lock(hashtext(${`adm-exadd|${ws}`}))`;
+      const [e] = await tx`select id from admission.exemplars where id = ${id} and workspace_id = ${ws}`;
+      if (!e) fail("없는 사례입니다.", 404, "not_found");
+      const same = await tx`select content from admission.exemplars where workspace_id = ${ws} and category = ${cat} and id <> ${id}`;
+      if (same.some((r) => exNorm(r.content) === content)) fail("같은 내용이 이미 있습니다.", 409, "conflict");
+      await tx`update admission.exemplars set category = ${cat}, kind = ${kind}, content = ${content}, ver = ver + 1, updated_at = now() where id = ${id}`;
+      await log(tx, me.email, "합격 사례 고치기", { id, category: cat }, ws, AREA);
+      return { ok: true };
+    },
+  }),
+
+  defineAction({
+    // 사례 한 줄 삭제(원본 deleteExemplar 와 같이 아주 지움 — 화면에서 확인 뒤). 기록에는 번호·분류만
+    name: "admExDelete", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, me, body: b }) => {
+      admWs(ws);
+      const id = idIn(b.id, "사례");
+      const [e] = await tx`delete from admission.exemplars where id = ${id} and workspace_id = ${ws} returning category`;
+      if (!e) fail("없는 사례입니다.", 404, "not_found");
+      await log(tx, me.email, "합격 사례 삭제", { id, category: e.category }, ws, AREA);
+      return { ok: true };
+    },
+  }),
+];

@@ -1,0 +1,381 @@
+// 입시 › 생기부 진단 › [합격 사례] 탭(관리만). 6-6.
+// 원본: 생기부분석 화면(7f88baf index.html 925~1190) viewEx — ① 합격자 생기부 올리기 → ② 추출할 파일 고르기 → ③ 저장된 합격 사례 → ④ 보관된 원본 PDF.
+//   문구·순서·상태 이름은 원본을 따른다(다르게 한 곳은 52번 4-7 X).
+// 서버 동작(areas/admission/exemplars.ts): admExUploadUrl → 저장소 → admExAdd(글자로 바꾸기 작업) · admExExtractStart(뽑기 → 걸러서 바로 저장) · admExJobGet(진행 확인).
+//   - 원본처럼 추출한 문장은 사람이 고르지 않고 바로 저장된다. 원본 안내('저장 전에 꼭 확인')는 실제 동작에 맞게 '저장된 뒤 ③에서 확인'으로 고쳤다(X-1).
+//   - 학교 이름은 서버가 바꾼 글자에서 찾아 넣고, 못 찾으면 원본처럼 그 자리에서 묻지 않고 ④의 [이름·학교 고치기]로 넣는다(X-3).
+//   - 합격자 이름은 목록(DB 칸)에만 보인다. 저장소 파일 이름·원본 보기 주소에는 들어가지 않는다.
+import { html, nothing, type TemplateResult } from "lit-html";
+import { api, ApiError, putFile } from "../../shared/core/api";
+import { filePick } from "../../shared/ui/file_pick";
+import { ask, errMsg, every, leavingPage, loopAlive, openDialog, toast, ymd } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import { can } from "../../shell/app";
+import { head } from "../../shell/layout";
+import { areaTabs } from "./tabs";
+import { addLog, elapsed, flow, fmtDur, type LogLine, logBox, notice, pool, retry, sb, stopFlow, type Timed, tEnd, waitJob, wakeStopped } from "./flow";
+import { CAT_KO, CAT_NAME, CAT_TEXT, exDisplayName, exPerson, kindOf, OUT_KO, OUTCOMES } from "./exwords";
+
+const MAX = 18 * 1024 * 1024;
+export interface ExFile {
+  id: number; outcome: string; display_name: string; school_name: string; file_size: number; parse_status: "" | "parsing" | "done" | "failed"; status: string;
+  created_at: string; chars: number; by_name: string; cases: number; job_id: string | null; job_kind: string | null;
+}
+interface ExRow { id: number; category: string; kind: string; outcome: string; content: string; file_id: number | null; file_name: string; school_name: string; created_at: string }
+const nameOf = (f: ExFile) => exDisplayName(f.display_name, f.school_name, f.outcome);
+const mb = (n: number) => (n >= 1048576 ? (n / 1048576).toFixed(1) + "MB" : Math.max(1, Math.round(n / 1024)) + "KB");
+
+type UpState = "wait" | "upl" | "par" | "done" | "fail" | "skip";
+interface UpIt extends Timed { file: File; person: string; state: UpState; msg: string; path?: string; fileId?: number; stopped?: boolean }
+type XState = "wait" | "ext" | "done" | "fail" | "skip";
+interface XSt extends Timed { state: XState; msg?: string; stopped?: boolean }
+export const X = {
+  outcome: "", up: [] as UpIt[], logsU: [] as LogLine[], upPhase: "idle" as "idle" | "ready" | "run" | "end", stop: false, stopping: false, err: "",
+  files: [] as ExFile[], hidden: [] as ExFile[], showHidden: false, loaded: false, loadErr: "",
+  sel: new Set<number>(), st: {} as Record<number, XSt>, logsX: [] as LogLine[], xPhase: "idle" as "idle" | "run" | "end", stopX: false, stoppingX: false, showAll: false,
+  watching: new Set<number>(),
+  f: { cat: "sci_research", out: "", q: "" }, rows: [] as ExRow[], more: false, total: 0, counts: {} as Record<string, number>, sLoaded: false, sErr: "",
+  edit: 0, editCat: "", editText: "", editErr: "", newIds: new Set<number>(),
+};
+
+let tick: (() => void) | null = null;
+const busy = () => X.upPhase === "run" || X.xPhase === "run" || X.watching.size > 0;
+addEventListener("beforeunload", (e) => { if ((X.upPhase === "run" || X.xPhase === "run") && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
+function ticker(): void {
+  if (loopAlive(tick)) return;
+  tick = every(1000, () => { if (busy()) { flow.redraw(); return true; } tick = null; return false; });
+}
+
+async function loadFiles(): Promise<void> {
+  const [a, h] = await Promise.all([api<{ files: ExFile[] }>("admExFiles"), X.showHidden ? api<{ files: ExFile[] }>("admExFiles", { archived: true }) : Promise.resolve({ files: [] as ExFile[] })]);
+  X.files = a.files; X.hidden = h.files; X.loaded = true;
+  // 창을 닫았다 다시 연 경우: 끝나지 않은 작업(글자로 바꾸기·추출)은 이 화면이 이어서 돌린다(진행 확인이 다음 단계를 연다)
+  for (const f of X.files) if (f.job_id && !X.watching.has(f.id) && !X.st[f.id] && !X.up.some((u) => u.fileId === f.id && (u.state === "par" || u.state === "upl"))) void resume(f);
+  flow.redraw();
+}
+async function loadSaved(append = false): Promise<void> {
+  const r = await api<{ rows: ExRow[]; more: boolean; total: number; counts: Record<string, number> }>("admExList",
+    { category: X.f.cat, outcome: X.f.out, q: X.f.q, offset: append ? X.rows.length : 0 });
+  X.rows = append ? [...X.rows, ...r.rows] : r.rows; X.more = r.more; X.total = r.total; X.counts = r.counts; X.sLoaded = true; X.sErr = "";
+  flow.redraw();
+}
+const reloadAll = () => Promise.all([loadFiles().catch((e) => { X.loadErr = errMsg(e); }), loadSaved().catch((e) => { X.sErr = errMsg(e); })]);
+
+export function exemplarsMain(app: App): TemplateResult {
+  flow.redraw = app.redraw;
+  wakeStopped();
+  if (busy()) ticker();
+  const tabs = head({ crumb: "입시", title: "합격 사례 업로드", tabs: areaTabs(app), tab: "exemplars" });
+  if (!can(app, "admission", "admin")) return html`${tabs}<div class="content"><div class="card"><div class="empty">관리 권한이 있어야 볼 수 있습니다.</div></div></div>`;
+  if (!X.loaded && !X.loadErr) void loadFiles().catch((e) => { X.loadErr = errMsg(e); flow.redraw(); });
+  if (!X.sLoaded && !X.sErr) void loadSaved().catch((e) => { X.sErr = errMsg(e); flow.redraw(); });
+  return html`${tabs}<div class="content">
+    <p class="note" style="margin:0 0 10px">합격자 생기부에서 예시 문장·명칭을 뽑아 바로 저장하며, 저장된 사례는 학생 조언을 만들 때와 진단지의 '합격자 근거' 창에서 예시로 쓰입니다.</p>
+    ${upCard()}${extractCard()}${savedCard()}${filesCard()}
+  </div>`;
+}
+
+// ── ① 올리기 ─────────────────────────────────────────────
+function pick(files: File[]): void {
+  X.err = "";
+  const big = files.filter((f) => f.size > MAX);
+  if (big.length) X.err = "18MB를 넘는 파일은 제외했습니다: " + big.map((f) => f.name).join(", ");
+  X.up = files.filter((f) => f.size <= MAX).map((file) => ({ file, person: exPerson(file.name), state: "wait" as UpState, msg: "" }));
+  X.upPhase = X.up.length ? "ready" : "idle"; X.logsU = [];
+  flow.redraw();
+}
+function upCard(): TemplateResult {
+  const run = X.upPhase === "run", ready = X.upPhase === "ready";
+  const ST: Record<UpState, [string, string, string?]> = { wait: ["wait", "대기"], upl: ["run", "진행 중", "업로드"], par: ["run", "진행 중", "글자 변환"], done: ["done", "완료"], fail: ["fail", "실패"], skip: ["skip", "건너뜀"] };
+  const go = async () => {
+    X.err = "";
+    if (!X.outcome) { X.err = "합격 구분을 먼저 고르세요."; flow.redraw(); return; }
+    const list = X.up.filter((u) => u.state !== "done");
+    if (!list.length) { X.err = X.up.length ? "고른 파일은 모두 이미 업로드되었습니다." : "PDF 파일을 고르세요."; flow.redraw(); return; }
+    if (list.some((u) => !u.person.trim())) { X.err = "합격자 이름이 빈 파일이 있습니다. 이름을 넣어 주세요."; flow.redraw(); return; }
+    const skip = X.up.length - list.length;
+    if (!await ask("합격 사례 업로드", `고른 ${list.length}개 파일을 "${OUT_KO[X.outcome]}"(으)로 업로드합니다.${skip ? ` (이미 업로드된 ${skip}개는 제외)` : ""} 시작할까요?`)) return;
+    void upStart(list);
+  };
+  return html`<div class="card" style="margin-bottom:14px" aria-label="합격자 생기부 올리기"><div class="cb">
+    <h2 style="font-size:16px;margin:0 0 10px">① 합격자 생기부 올리기 (PDF 변환까지만 진행)</h2>
+    <div class="callout al-in" role="note"><b>합격 구분이 같은 파일끼리만 한 번에 올려 주세요.</b> 구분이 다르면(예: 과학고 서류 합격 / 최종 합격) 나눠서 여러 번 올립니다. 진행 중에는 이 창을 닫지 마세요.</div>
+    <div class="form" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">
+      <label class="fld"><span>합격 구분 *</span>
+        <select aria-label="합격 구분" ?disabled=${run} .value=${X.outcome} @change=${(e: Event) => { X.outcome = (e.target as HTMLSelectElement).value; flow.redraw(); }}>
+          <option value="">고르세요</option>${OUTCOMES.map((k) => html`<option value=${k} ?selected=${X.outcome === k}>${OUT_KO[k]}</option>`)}</select></label>
+      <div class="fld"><span>합격자 생기부 PDF (여러 개 고르기)</span>
+        <div>${filePick({ name: "합격자 생기부 PDF 여러 개", accept: "application/pdf,.pdf", multiple: true, disabled: run, label: "PDF 고르기", hint: "18MB까지", onFiles: pick })}</div></div>
+    </div>
+    ${X.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${X.err}</div>` : nothing}
+    ${X.up.length ? html`<div style="margin-top:12px;overflow:auto"><table class="t" style="font-size:14px"><thead><tr><th style="text-align:left">파일명</th><th style="text-align:left;min-width:160px">합격자 이름</th><th>상태</th><th>경과</th><th style="text-align:left">메모</th></tr></thead>
+      <tbody>${X.up.map((u, i) => {
+        const m = ST[u.state];
+        return html`<tr><td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title=${u.file.name}>${u.file.name}</td>
+          <td><input class="sel" style="max-width:200px" aria-label=${`${i + 1}번째 파일의 합격자 이름`} ?disabled=${run || u.state === "done"} .value=${u.person}
+            @input=${(e: Event) => { u.person = (e.target as HTMLInputElement).value; }}></td>
+          <td style="white-space:nowrap">${ready && u.state === "wait" ? nothing : sb(m[0], m[1], m[2])}</td><td style="white-space:nowrap">${fmtDur(elapsed(u))}</td>
+          <td style="font-size:13px;color:${u.state === "fail" ? "var(--bad)" : "var(--mute)"}">${u.msg}</td></tr>`;
+      })}</tbody></table></div>` : nothing}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">
+      <button class="btn pri" ?disabled=${run} @click=${go}>업로드</button>
+      ${run ? html`<button class="btn" ?disabled=${X.stopping} @click=${() => stopFlow("합격 사례 업로드", upInfo(), () => { X.stop = true; X.stopping = true; }, X.logsU)}>${X.stopping ? "중지 중…" : "중지"}</button>` : nothing}
+      <span class="note">PDF 하나에 몇 분 걸릴 수 있습니다(경과 시간이 아래 로그에 표시됩니다). 합격자 이름은 파일명에서 읽으며, 올리기 전에 고칠 수 있습니다.</span></div>
+    ${logBox(X.logsU, "업로드 로그", "업로드 로그")}
+    <p class="note" style="margin:8px 0 0">원본 PDF는 비공개 저장소에 보관됩니다(관리만 열람). 저장소에는 번호로만 저장되고, 합격자 이름은 이 화면의 목록에만 보입니다.</p>
+  </div></div>`;
+}
+function upInfo() {
+  return { run: X.up.filter((u) => u.state === "upl" || u.state === "par").map((u) => u.file.name), wait: X.up.filter((u) => u.state === "wait").length, done: X.up.filter((u) => u.state === "done").length };
+}
+async function upOne(u: UpIt, tag: string): Promise<void> {
+  u.state = "upl"; u.t0 = Date.now(); u.dur = 0; u.msg = ""; u.stopped = false; flow.redraw();
+  try {
+    addLog(X.logsU, `${tag} 업로드 중`);
+    const r = await retry(async () => {
+      if (!u.path) {
+        const p = await api<{ path: string; url: string }>("admExUploadUrl", { size: u.file.size });
+        await putFile(p.url, u.file);
+        u.path = p.path;
+      }
+      return await api<{ file_id: number; job_id: string | null; again?: boolean }>("admExAdd", { path: u.path, outcome: X.outcome, person: u.person, school: "" });
+    }, tag + " 업로드", X.logsU);
+    u.fileId = r.file_id; u.state = "par"; flow.redraw();
+    addLog(X.logsU, r.again ? `${tag} 이미 올라간 파일 → 이어서 진행` : `${tag} 원본 PDF 저장 완료 · 글자 변환 시작 (몇 분 걸릴 수 있습니다)`);
+    void loadFiles().catch(() => {});
+    if (r.job_id) {
+      const j = await waitJob(r.job_id, () => {}, "admExJobGet");
+      if (j.status !== "done") throw new Error(j.error || j.message || "글자 변환에 실패했습니다.");
+    }
+    await loadFiles();
+    const f = X.files.find((x) => x.id === u.fileId);
+    tEnd(u); u.state = "done";
+    if (f && !f.school_name) { u.msg = "학교명을 찾지 못했습니다 — ④에서 [이름·학교 고치기]로 넣어 주세요"; addLog(X.logsU, `${tag} 학교명을 찾지 못했습니다(④에서 넣기)`, "w"); }
+    addLog(X.logsU, `${tag} 업로드·변환 완료${f ? `: ${nameOf(f)}` : ""} → ② 추출할 파일 고르기에서 추출하세요`, "o");
+  } catch (e) { tEnd(u); u.state = "fail"; u.msg = errMsg(e); addLog(X.logsU, `${tag} 실패: ${u.msg}`, "x"); }
+}
+async function upStart(list: UpIt[]): Promise<void> {
+  X.upPhase = "run"; X.stop = false; X.stopping = false; ticker();
+  list.forEach((u) => { u.state = "wait"; u.msg = ""; u.t0 = undefined; u.dur = 0; });
+  addLog(X.logsU, `업로드 시작 (2개씩, ${list.length}건)`);
+  const tag = (u: UpIt) => `(${X.up.indexOf(u) + 1}/${X.up.length}) ${u.file.name}`;
+  await pool(list, 2, (u) => upOne(u, tag(u)), () => X.stop, (u) => { u.state = "skip"; u.stopped = true; u.msg = "중지됨 — 시작하지 않음"; addLog(X.logsU, `${tag(u)} 건너뜀(중지됨)`, "w"); });
+  X.upPhase = "end"; X.stopping = false;
+  const c = (s: UpState) => X.up.filter((u) => u.state === s).length, ok = c("done"), fail = c("fail"), skN = c("skip");
+  addLog(X.logsU, `전체 종료 — 업로드 완료 ${ok} · 실패 ${fail}`, fail ? "w" : "o");
+  await loadFiles().catch(() => {});
+  if (X.stop) await notice("업로드 중지", `업로드를 중지했습니다. 완료 ${ok}건 · ${skN}건 중지됨 · 실패 ${fail}건\n표는 그대로 남아 있습니다. 다시 "업로드"를 누르면 이미 끝난 파일은 빼고 나머지만 이어서 올립니다.`);
+  else if (!fail) {
+    await notice("업로드 끝", `업로드가 모두 끝났습니다. (${ok}건 완료)\n확인을 누르면 목록을 비우고 처음 상태로 돌아갑니다.\n아래 ② 추출할 파일 고르기에서 추출하세요.`);
+    Object.assign(X, { up: [], logsU: [], upPhase: "idle" });
+  } else await notice("업로드 끝", `업로드가 끝났습니다. 완료 ${ok}건 · 실패 ${fail}건\n실패한 파일은 위 상태 표에 남아 있습니다. 다시 "업로드"를 누르면 실패한 파일만 다시 올립니다.`);
+  flow.redraw();
+}
+
+// ── ② 추출 ─────────────────────────────────────────────
+const xRows = () => X.files.filter((f) => X.showAll || !(f.cases > 0));
+const canPick = (f: ExFile) => f.parse_status === "done" && f.chars >= 200;
+function extractCard(): TemplateResult {
+  if (X.loadErr) return html`<div class="card" style="margin-bottom:14px"><div class="empty">${X.loadErr}</div></div>`;
+  const run = X.xPhase === "run", rows = xRows();
+  const selN = rows.filter((f) => X.sel.has(f.id)).length;
+  const PS: Record<XState, [string, string, string?]> = { wait: ["wait", "대기"], ext: ["run", "진행 중", "추출"], done: ["done", "완료"], fail: ["fail", "실패"], skip: ["skip", "건너뜀"] };
+  const start = async () => {
+    const list = rows.filter((f) => X.sel.has(f.id)), again = list.filter((f) => f.cases > 0).length;
+    if (!await ask("합격 사례 추출", `고른 ${list.length}건을 추출합니다.${again ? ` 이 중 ${again}건은 이미 사례가 저장된 파일이라 다시 추출합니다(AI 요금이 한 번 더 들고, 이미 있는 사례와 겹치는 문장은 저장하지 않습니다).` : ""} 시작할까요?`)) return;
+    void extractStart(list);
+  };
+  return html`<div class="card" style="margin-bottom:14px" aria-label="추출할 파일 고르기"><div class="cb">
+    <h2 style="font-size:16px;margin:0 0 10px">② 추출할 파일 고르기</h2>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <button class="btn sm" ?disabled=${run} @click=${() => { rows.filter(canPick).forEach((f) => X.sel.add(f.id)); flow.redraw(); }}>전체 고르기</button>
+      <button class="btn sm" ?disabled=${run} @click=${() => { X.sel.clear(); flow.redraw(); }}>전체 해제</button>
+      <label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${X.showAll} ?disabled=${run} @change=${(e: Event) => { X.showAll = (e.target as HTMLInputElement).checked; flow.redraw(); }}> 이미 사례가 저장된 파일도 보기(다시 추출)</label>
+    </div>
+    <div style="margin-top:10px;overflow:auto"><table class="t" style="font-size:14px"><thead><tr><th></th><th style="text-align:left">파일명</th><th style="text-align:left">구분</th><th style="text-align:left">올린 날</th><th style="text-align:left">상태</th><th style="text-align:left">경과</th></tr></thead>
+      <tbody>${rows.length ? rows.map((f) => {
+        const s = X.st[f.id], m = s ? PS[s.state] : null;
+        const stc = m ? sb(m[0], m[1], s?.state === "ext" ? m[2] : s?.msg) : f.job_id ? sb("run", "진행 중", f.job_kind === "ex_parse" ? "글자 변환" : "추출") : f.cases > 0 ? sb("done", "완료", `사례 ${f.cases}건`) : sb("wait", "대기");
+        return html`<tr><td style="width:34px"><input type="checkbox" aria-label=${`${nameOf(f)} 고르기`} .checked=${X.sel.has(f.id)} ?disabled=${run || !canPick(f) || s?.state === "ext" || !!f.job_id}
+            @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) X.sel.add(f.id); else X.sel.delete(f.id); flow.redraw(); }}></td>
+          <td style="font-size:13px">${nameOf(f)}${parseNote(f)}</td><td class="note">${OUT_KO[f.outcome] ?? "-"}</td><td class="note" style="white-space:nowrap">${ymd(f.created_at)}</td>
+          <td style="white-space:nowrap">${stc}</td><td style="white-space:nowrap">${fmtDur(elapsed(s))}</td></tr>`;
+      }) : html`<tr><td colspan="6" class="note" style="padding:14px">추출 대기 중인 파일이 없습니다. 먼저 ①에서 올려 주세요.</td></tr>`}</tbody></table></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">
+      <button class="btn pri" ?disabled=${!selN || run} @click=${start}>고른 ${selN}건 추출</button>
+      ${run ? html`<button class="btn" ?disabled=${X.stoppingX} @click=${() => stopFlow("합격 사례 추출", xInfo(), () => { X.stopX = true; X.stoppingX = true; }, X.logsX)}>${X.stoppingX ? "중지 중…" : "중지"}</button>` : nothing}
+      <span class="note">한 건에 몇 분 걸리며 2개씩 진행됩니다. 추출이 끝나면 고르는 단계 없이 바로 ③ 저장된 합격 사례에 저장됩니다(이미 있는 사례와 겹치는 문장은 건너뜀).</span></div>
+    <div class="callout al-in" role="note" style="margin-top:10px">추출한 문장은 <b>사람이 고르지 않고 바로 저장</b>됩니다. 날짜 표기는 지우고, 학교 이름·날짜가 남은 문장과 생기부에 그대로 없는 문장은 빼고 저장하지만 학생 이름 등이 남을 수 있습니다. <b>저장된 뒤 ③에서 꼭 확인</b>하고, 맞지 않는 문장은 고치거나 삭제해 주세요.</div>
+    ${logBox(X.logsX, "추출 로그", "추출 로그")}
+  </div></div>`;
+}
+const parseNote = (f: ExFile) => (f.parse_status === "parsing" ? html`<br><span class="note" style="color:var(--warn)">글자 변환 중…</span>`
+  : f.parse_status === "failed" ? html`<br><span class="note" style="color:var(--bad)">변환 실패 — ④에서 [글자로 다시 바꾸기]</span>`
+  : f.parse_status === "done" && f.chars < 200 ? html`<br><span class="note" style="color:var(--bad)">바꾼 글자가 너무 짧음(200자 미만)</span>` : nothing);
+function xInfo() {
+  const n = (id: string) => nameOf(X.files.find((f) => f.id === Number(id)) ?? { display_name: id, school_name: "", outcome: "" } as ExFile);
+  const e = Object.entries(X.st);
+  return { run: e.filter(([, x]) => x.state === "ext").map(([id]) => n(id)), wait: e.filter(([, x]) => x.state === "wait").length, done: e.filter(([, x]) => x.state === "done").length };
+}
+async function exOne(f: ExFile): Promise<void> {
+  const tag = nameOf(f), S = (o: Partial<XSt>) => { X.st[f.id] = Object.assign(X.st[f.id] ?? { state: "wait" }, o); flow.redraw(); };
+  S({ state: "ext", msg: "", t0: Date.now(), dur: 0, stopped: false });
+  try {
+    addLog(X.logsX, `${tag} 예시 문장·명칭 추출 시작 (몇 분 걸릴 수 있습니다)`);
+    let r: { job_id: string; running?: boolean };
+    try { r = await retry(() => api<{ job_id: string; running?: boolean }>("admExExtractStart", { file_id: f.id, ...(f.cases > 0 ? { redo: true } : {}) }), tag + " 추출", X.logsX); } catch (e) {
+      if (!(e instanceof ApiError && e.code === "already_extracted")) throw e;
+      tEnd(X.st[f.id]!); X.sel.delete(f.id); S({ state: "done", msg: "이미 추출됨" }); addLog(X.logsX, `${tag} 이미 추출한 파일이라 다시 하지 않았습니다`, "w");
+      return;
+    }
+    if (r.running) addLog(X.logsX, `${tag} 이미 다른 화면에서 추출 중 → 그 작업을 이어서 지켜봅니다`, "w");
+    await follow(f, r.job_id);
+  } catch (e) { tEnd(X.st[f.id]!); S({ state: "fail", msg: errMsg(e) }); addLog(X.logsX, `${tag} 실패: ${errMsg(e)}`, "x"); }
+}
+async function follow(f: ExFile, jobId: string): Promise<void> {
+  const tag = nameOf(f);
+  const j = await waitJob(jobId, () => {}, "admExJobGet");
+  tEnd(X.st[f.id] ?? {});
+  if (j.status !== "done") throw new Error(j.error || j.message || "추출에 실패했습니다.");
+  const added = Number(j.result?.added ?? 0), skipped = Number(j.result?.skipped ?? 0);
+  X.sel.delete(f.id);
+  X.st[f.id] = Object.assign(X.st[f.id] ?? { state: "done" }, { state: "done" as XState, msg: `${added}건 저장` });
+  addLog(X.logsX, `${tag} 완료: ${added}건 저장${skipped ? ` · ${skipped}건은 중복 등으로 건너뜀` : ""} (③ 저장된 합격 사례에서 확인)`, "o");
+  const before = new Set(X.rows.map((x) => x.id));
+  await loadSaved().catch(() => {});
+  for (const x of X.rows) if (!before.has(x.id)) X.newIds.add(x.id);
+}
+/** 창을 닫아 쉬고 있던 작업 이어 돌리기(이 화면을 열면 저절로) */
+async function resume(f: ExFile): Promise<void> {
+  X.watching.add(f.id); ticker();
+  if (f.job_kind === "ex_extract") { X.st[f.id] = { state: "ext", t0: Date.now(), dur: 0 }; addLog(X.logsX, `${nameOf(f)} 쉬고 있던 추출을 이어서 돌립니다`); }
+  try {
+    if (f.job_kind === "ex_extract") await follow(f, f.job_id!);
+    else await waitJob(f.job_id!, () => {}, "admExJobGet");
+  } catch (e) { if (X.st[f.id]) { tEnd(X.st[f.id]); X.st[f.id].state = "fail"; X.st[f.id].msg = errMsg(e); } addLog(X.logsX, `${nameOf(f)} 실패: ${errMsg(e)}`, "x"); }
+  X.watching.delete(f.id);
+  await loadFiles().catch(() => {});
+}
+async function extractStart(list: ExFile[]): Promise<void> {
+  if (!list.length) return;
+  X.xPhase = "run"; X.stopX = false; X.stoppingX = false; ticker();
+  list.forEach((f) => { X.st[f.id] = { state: "wait" }; });
+  addLog(X.logsX, `추출 시작 (2개씩, ${list.length}건)`);
+  await pool(list, 2, exOne, () => X.stopX, (f) => { X.st[f.id] = { state: "skip", stopped: true, msg: "중지됨" }; addLog(X.logsX, `${nameOf(f)} 건너뜀(중지됨)`, "w"); });
+  X.xPhase = "end"; X.stoppingX = false;
+  await loadFiles().catch(() => {});
+  addLog(X.logsX, "추출 단계 종료", "o");
+  const st = list.map((f) => X.st[f.id]?.state), ok = st.filter((x) => x === "done").length, bad = st.filter((x) => x === "fail").length, skN = st.filter((x) => x === "skip").length;
+  if (X.stopX) await notice("추출 중지", `추출을 중지했습니다. 완료 ${ok}건 · ${skN}건 중지됨 · 실패 ${bad}건\n목록은 그대로 남아 있습니다. 중지된 건은 고른 채로 남아 있으니 다시 "추출"을 누르면 이어서 진행합니다.`);
+  else if (!bad) {
+    await notice("추출 끝", `추출이 모두 끝났습니다. (${ok}건 완료)\n확인을 누르면 목록을 비우고 처음 상태로 돌아갑니다.\n저장된 사례는 아래 ③ 저장된 합격 사례에서 확인하세요.`);
+    Object.assign(X, { st: {}, logsX: [], xPhase: "idle" }); X.sel.clear();
+  } else await notice("추출 끝", `추출이 끝났습니다. 완료 ${ok}건 · 실패 ${bad}건\n실패한 파일은 ② 목록에 "실패"로 남아 있습니다. 다시 골라서 추출해 주세요.`);
+  flow.redraw();
+}
+
+// ── ③ 저장된 합격 사례 ─────────────────────────────────────────────
+function savedCard(): TemplateResult {
+  const all = Object.values(X.counts).reduce((a, b) => a + b, 0);
+  const text = Object.entries(X.counts).filter(([c]) => kindOf(c) === "text").reduce((a, [, n]) => a + n, 0);
+  const set = (k: "cat" | "out" | "q") => (e: Event) => { X.f[k] = (e.target as HTMLSelectElement | HTMLInputElement).value; X.edit = 0; void loadSaved().catch((er) => { X.sErr = errMsg(er); flow.redraw(); }); };
+  return html`<div class="card" style="margin-bottom:14px" aria-label="저장된 합격 사례"><div class="cb">
+    <h2 style="font-size:16px;margin:0 0 10px">③ 저장된 합격 사례</h2>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <select class="sel" aria-label="분류" style="width:auto;max-width:240px" .value=${X.f.cat} @change=${set("cat")}>
+        ${[...CAT_TEXT, ...CAT_NAME].map((c) => html`<option value=${c} ?selected=${X.f.cat === c}>${CAT_KO[c]} (${X.counts[c] ?? 0})</option>`)}
+        <option value="" ?selected=${!X.f.cat}>전체 보기 (${all})</option></select>
+      <select class="sel" aria-label="합격 구분 거르기" style="width:auto;max-width:200px" .value=${X.f.out} @change=${set("out")}>
+        <option value="">구분 전체</option>${OUTCOMES.map((k) => html`<option value=${k} ?selected=${X.f.out === k}>${OUT_KO[k]}</option>`)}<option value="none" ?selected=${X.f.out === "none"}>기존 요약</option></select>
+      <input class="sel" aria-label="내용 검색" placeholder="내용 검색" style="max-width:220px" .value=${X.f.q} @change=${set("q")}>
+    </div>
+    ${X.sErr ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${X.sErr}</div>` : nothing}
+    <div class="note" role="status" style="margin-top:8px">저장된 사례 ${all}건 (문장 ${text} · 명칭 ${all - text}) · 조건에 맞는 ${X.total}건${X.total > X.rows.length ? ` (${X.rows.length}건까지 표시)` : ""}</div>
+    <div style="margin-top:10px;overflow:auto"><table class="t" style="font-size:14px"><thead><tr><th style="text-align:left">분류</th><th style="text-align:left">구분</th><th style="text-align:left">내용</th><th></th></tr></thead>
+      <tbody>${X.rows.length ? X.rows.map((x) => html`<tr>
+        <td style="width:140px;font-size:13px">${CAT_KO[x.category] ?? x.category}</td><td class="note" style="white-space:nowrap">${OUT_KO[x.outcome] ?? "기존 요약"}</td>
+        <td style="font-size:13.5px">${X.edit === x.id ? editBox(x) : html`${X.newIds.has(x.id) ? html`<b style="color:var(--ok);font-size:12px">신규</b> ` : nothing}${x.content}`}</td>
+        <td style="width:130px;text-align:right;white-space:nowrap">${X.edit === x.id ? nothing : html`<button class="btn sm" @click=${() => { X.edit = x.id; X.editCat = x.category; X.editText = x.content; X.editErr = ""; flow.redraw(); }}>수정</button>
+          <button class="btn sm" @click=${() => del(x)}>삭제</button>`}</td></tr>`) : html`<tr><td colspan="4" class="note">없음</td></tr>`}</tbody></table></div>
+    ${X.more ? html`<div style="margin-top:8px"><button class="btn sm" @click=${() => loadSaved(true).catch((e) => { X.sErr = errMsg(e); flow.redraw(); })}>150건 더 보기</button></div>` : nothing}
+  </div></div>`;
+}
+function editBox(x: ExRow): TemplateResult {
+  const save = async () => {
+    try {
+      await api("admExUpdate", { id: x.id, category: X.editCat, content: X.editText });
+      X.edit = 0; toast("고쳤습니다.", "ok"); await loadSaved();
+    } catch (e) { X.editErr = errMsg(e); flow.redraw(); }
+  };
+  return html`<select class="sel" aria-label="고칠 분류" style="margin-bottom:6px;max-width:220px" .value=${X.editCat} @change=${(e: Event) => { X.editCat = (e.target as HTMLSelectElement).value; }}>
+      ${[...CAT_TEXT, ...CAT_NAME].map((c) => html`<option value=${c} ?selected=${X.editCat === c}>${CAT_KO[c]}</option>`)}</select>
+    <textarea aria-label="고칠 내용" rows="3" style="width:100%;font:inherit;border:1px solid var(--line);border-radius:8px;padding:6px 8px" .value=${X.editText} @input=${(e: Event) => { X.editText = (e.target as HTMLTextAreaElement).value; }}></textarea>
+    <div style="margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="btn sm pri" @click=${save}>저장</button>
+      <button class="btn sm" @click=${() => { X.edit = 0; flow.redraw(); }}>취소</button>${X.editErr ? html`<span class="note" role="alert" style="color:var(--bad)">${X.editErr}</span>` : nothing}</div>`;
+}
+async function del(x: ExRow): Promise<void> {
+  if (!await ask("사례 삭제", "이 사례를 삭제할까요? 삭제하면 되돌릴 수 없습니다.", "삭제")) return;
+  try { await api("admExDelete", { id: x.id }); toast("삭제했습니다.", "ok"); await Promise.all([loadSaved(), loadFiles()]); } catch (e) { toast(errMsg(e), "bad"); }
+}
+
+// ── ④ 보관된 원본 PDF ─────────────────────────────────────────────
+function filesCard(): TemplateResult {
+  const list = X.showHidden ? X.hidden : X.files, n = X.files.length, size = X.files.reduce((a, f) => a + (f.file_size || 0), 0);
+  return html`<div class="card" aria-label="보관된 원본 PDF"><div class="cb">
+    <h2 style="font-size:16px;margin:0 0 4px">④ 보관된 원본 PDF</h2>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><span class="note">보관 중 ${n}개${n ? " · 합계 " + mb(size) : ""}</span>
+      <label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${X.showHidden} @change=${(e: Event) => { X.showHidden = (e.target as HTMLInputElement).checked; void loadFiles().catch((er) => { X.loadErr = errMsg(er); flow.redraw(); }); }}> 숨긴 파일 보기</label></div>
+    <div style="overflow:auto"><table class="t" style="font-size:14px"><thead><tr><th style="text-align:left">파일명</th><th style="text-align:left">구분</th><th>크기</th><th>올린 날</th><th>사례</th><th></th></tr></thead>
+      <tbody>${list.length ? list.map((f) => html`<tr>
+        <td style="font-size:13px">${nameOf(f)}${parseNote(f)}</td><td class="note">${OUT_KO[f.outcome] ?? "-"}</td><td class="note">${mb(f.file_size || 0)}</td>
+        <td class="note" style="white-space:nowrap">${ymd(f.created_at)}</td><td class="note">${f.cases}건</td>
+        <td style="text-align:right;white-space:nowrap">
+          <button class="btn sm" @click=${() => openPdf(f)}>생기부 보기</button>
+          ${f.status === "active" ? html`
+            ${f.parse_status === "failed" ? html`<button class="btn sm" ?disabled=${!!f.job_id} @click=${() => reparse(f)}>글자로 다시 바꾸기</button>` : nothing}
+            ${canPick(f) ? html`<button class="btn sm" ?disabled=${X.xPhase === "run" || !!f.job_id} @click=${() => reextract(f)}>다시 추출</button>` : nothing}
+            <button class="btn sm" @click=${() => rename(f)}>이름·학교 고치기</button>
+            <button class="btn sm" @click=${() => hide(f, true)}>숨기기</button>` : html`<button class="btn sm" @click=${() => hide(f, false)}>다시 보이기</button>`}
+        </td></tr>`) : html`<tr><td colspan="6" class="note">${X.showHidden ? "숨긴 파일이 없습니다." : "보관 중인 파일이 없습니다."}</td></tr>`}</tbody></table></div>
+    <p class="note" style="margin:8px 0 0">[숨기기]는 원본 PDF와 바꾼 글자를 지우지 않고 목록에서만 뺍니다. 이 파일에서 저장한 사례는 그대로 남아 계속 쓰입니다.</p>
+  </div></div>`;
+}
+/** 원본 PDF: 서버가 10분짜리 주소를 만들면 새 창으로(창은 누르는 순간 먼저 열어 막힘을 피한다) */
+async function openPdf(f: ExFile): Promise<void> {
+  const w = window.open("", "_blank");
+  try {
+    const r = await api<{ url: string }>("admExFileUrl", { file_id: f.id });
+    if (w) { w.opener = null; w.location.href = r.url; } else toast("새 창이 막혀 있습니다. 브라우저의 팝업 허용을 켜 주세요.", "bad");
+  } catch (e) { w?.close(); toast(errMsg(e), "bad"); }
+}
+async function reextract(f: ExFile): Promise<void> {
+  if (f.cases > 0 && !await ask("다시 추출", `이 파일에서 이미 사례 ${f.cases}건을 저장했습니다. 다시 추출하면 AI 요금이 한 번 더 들고, 이미 있는 사례와 겹치는 문장은 저장하지 않습니다. 다시 추출할까요?`, "다시 추출")) return;
+  await extractStart([f]);
+}
+async function reparse(f: ExFile): Promise<void> {
+  try {
+    const r = await api<{ job_id: string }>("admExParseStart", { file_id: f.id });
+    toast("글자로 바꾸기를 다시 시작했습니다.", "ok");
+    await loadFiles();
+    const j = await waitJob(r.job_id, () => {}, "admExJobGet");
+    toast(j.status === "done" ? "글자로 바꾸기를 마쳤습니다." : j.error || j.message, j.status === "done" ? "ok" : "bad");
+    await loadFiles();
+  } catch (e) { toast(errMsg(e), "bad"); }
+}
+async function hide(f: ExFile, on: boolean): Promise<void> {
+  if (on && !await ask("파일 숨기기", `${nameOf(f)} 파일을 목록에서 숨길까요? 원본 PDF와 바꾼 글자는 지우지 않으며, '숨긴 파일 보기'에서 다시 보이게 할 수 있습니다. 이 파일에서 저장한 사례 ${f.cases}건은 그대로 남습니다.`, "숨기기")) return;
+  try { await api("admExFileArchive", { file_id: f.id, archived: on }); await loadFiles(); } catch (e) { toast(errMsg(e), "bad"); }
+}
+function rename(f: ExFile): void {
+  const v = { person: f.display_name, school: f.school_name, outcome: f.outcome, err: "" };
+  openDialog("이름·학교 고치기", (close, redraw) => html`<div class="db"><div class="form">
+      <label class="fld"><span>합격자 이름 *</span><input aria-label="합격자 이름" .value=${v.person} @input=${(e: Event) => { v.person = (e.target as HTMLInputElement).value; }}></label>
+      <label class="fld"><span>학교</span><input aria-label="학교" placeholder="예: 가상중" .value=${v.school} @input=${(e: Event) => { v.school = (e.target as HTMLInputElement).value; }}></label>
+      <label class="fld"><span>합격 구분 *</span><select aria-label="합격 구분 고치기" .value=${v.outcome} @change=${(e: Event) => { v.outcome = (e.target as HTMLSelectElement).value; }}>
+        ${OUTCOMES.map((k) => html`<option value=${k} ?selected=${v.outcome === k}>${OUT_KO[k]}</option>`)}</select></label>
+    </div>${v.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${v.err}</div>` : nothing}
+    <p class="note" style="margin:8px 0 0">합격 구분을 바꾸면 이 파일에서 저장한 사례의 구분도 같이 바뀝니다.</p></div>
+    <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" @click=${async () => {
+      try { await api("admExFileSave", { file_id: f.id, ...v }); close(); toast("고쳤습니다.", "ok"); await reloadAll(); } catch (e) { v.err = errMsg(e); redraw(); }
+    }}>저장</button></div>`);
+}

@@ -20,8 +20,12 @@ import { aiKey, geminiJson, geminiPdf, missingPrompts, type PromptKey, promptsOf
 import { gateByStage, scoreByStage, type Stage, STAGES } from "./admission_score.ts";
 import { adviceOf, advicePrep, advicePrompt, type Scores } from "./admission_advice.ts";
 import { AREA, RECORD_BUCKET, scoringOf } from "./admission_scope.ts";
+import { EX_KEYS, exExtract, exParse, exSave } from "./admission_exjob.ts";
+import { EXEMPLAR_BUCKET } from "./admission_exemplar.ts";
 
-export type JobKind = "record_parse" | "record_diag" | "record_advice";
+/** ex_parse·ex_extract = 합격 사례 파일(6-6, 대상 = exemplar_file_id, 학생 없음 — 관리만 보는 admExJobGet 으로 진행 확인) */
+export type JobKind = "record_parse" | "record_diag" | "record_advice" | "ex_parse" | "ex_extract";
+export interface ExTarget { exemplar_file_id: number }
 /** diagnosis_id = 조언만 다시 만들 진단(6-4 '조언 다시 만들기', 작업 종류 record_advice) */
 export interface JobTarget { student_id: string; record_file_id: number; stage: Stage; diagnose: boolean; diagnosis_id?: number }
 /** 한 단계가 이만큼(분) 소식이 없으면 끊긴 것으로 본다. 한 단계의 AI 기다림 한도(STEP_BUDGET_MS, 5분 30초)보다 길게 */
@@ -29,8 +33,11 @@ export const STEP_LIMIT_MIN = 7;
 const EXTRACT_KEYS: PromptKey[] = ["common", "area1", "area2", "area3", "gate"];
 
 /** 단계 이름(화면 진행 표시) */
-export const STEP_KO = { parse: "① PDF를 글자로 바꾸는 중", extract: "② 영역별 근거를 뽑고 채점하는 중", advice: "③ 학기별 조언을 만드는 중" } as const;
-const STEP_SHORT = { parse: "① 글자로 바꾸기", extract: "② 근거 뽑기·채점", advice: "③ 조언" } as const;
+export const STEP_KO = {
+  parse: "① PDF를 글자로 바꾸는 중", extract: "② 영역별 근거를 뽑고 채점하는 중", advice: "③ 학기별 조언을 만드는 중",
+  ex_parse: "PDF를 글자로 바꾸는 중", ex_extract: "① 예시 문장·이름을 뽑는 중", ex_save: "② 걸러서 저장하는 중",
+} as const;
+const STEP_SHORT = { parse: "① 글자로 바꾸기", extract: "② 근거 뽑기·채점", advice: "③ 조언", ex_parse: "글자로 바꾸기", ex_extract: "① 뽑기", ex_save: "② 저장" } as const;
 export type Step = keyof typeof STEP_KO;
 const stepsOf = (t: Pick<JobTarget, "diagnose">, hasText: boolean): Step[] => [...(hasText ? [] : ["parse" as Step]), ...(t.diagnose ? ["extract", "advice"] as Step[] : [])];
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
@@ -129,8 +136,8 @@ export function startStep(c: Claim | null): Promise<void> {
 
 async function runStep(c: Claim): Promise<void> {
   const job = await db(async (tx) => {
-    const [j] = await tx`select workspace_id, target, created_by, result from core.jobs where id = ${c.id}`;
-    return j as { workspace_id: string; target: JobTarget; created_by: string; result: Record<string, unknown> } | undefined;
+    const [j] = await tx`select workspace_id, kind, target, created_by, result from core.jobs where id = ${c.id}`;
+    return j as { workspace_id: string; kind: JobKind; target: JobTarget; created_by: string; result: Record<string, unknown> } | undefined;
   });
   if (!job) return;
   const ws = job.workspace_id, t = job.target, r0 = obj(job.result), plan = r0.plan as Step[], step = plan[c.step];
@@ -145,6 +152,10 @@ async function runStep(c: Claim): Promise<void> {
     if (step === "parse") out = await parse(ws, t, job.created_by, until);
     if (step === "extract") out = await extract(ws, t, c.id, job.created_by, until);
     if (step === "advice") out = await advise(ws, Number(r0.diagnosis_id), job.created_by, until, !!r0.only_advice);
+    const exId = Number((job.target as unknown as ExTarget).exemplar_file_id);
+    if (step === "ex_parse") out = await exParse(ws, exId, job.created_by, until);
+    if (step === "ex_extract") out = await exExtract(ws, exId, until);
+    if (step === "ex_save") out = await exSave(ws, exId, job.created_by, until, r0);
     const result: Record<string, unknown> = { ...r0, ...out, run: null, tries: 0 }, next = plan[c.step + 1];
     if (next) {
       await save((tx) => tx`update core.jobs set status = 'queued', step = ${c.step + 1}, message = ${`${STEP_SHORT[next]} 단계 대기`},
@@ -156,7 +167,9 @@ async function runStep(c: Claim): Promise<void> {
         ? tx`update core.jobs set status = 'done', step = steps, message = ${msg}, result = ${tx.json(result as never)}, finished_at = now(), heartbeat_at = now() where id = ${c.id}`
         : tx`update core.jobs set status = 'failed', error = ${msg}, message = ${msg}, result = ${tx.json(result as never)}, finished_at = now(), heartbeat_at = now() where id = ${c.id}`);
     } else {
-      const msg = !t.diagnose ? "글자로 바꾸기를 마쳤습니다." : result.advice === "done" ? "진단을 마쳤습니다." : `진단을 마쳤습니다. ${String(result.advice_note ?? "")}`.trim();
+      const msg = job.kind === "ex_parse" ? "글자로 바꾸기를 마쳤습니다."
+        : job.kind === "ex_extract" ? `추출을 마쳤습니다: ${Number(result.added ?? 0)}건 저장${Number(result.skipped ?? 0) ? ` · ${Number(result.skipped)}건은 이미 있는 사례와 겹쳐 건너뜀` : ""}`
+        : !t.diagnose ? "글자로 바꾸기를 마쳤습니다." : result.advice === "done" ? "진단을 마쳤습니다." : `진단을 마쳤습니다. ${String(result.advice_note ?? "")}`.trim();
       await save((tx) => tx`update core.jobs set status = 'done', step = steps, message = ${msg}, result = ${tx.json(result as never)}, finished_at = now(), heartbeat_at = now() where id = ${c.id}`);
     }
   } catch (e) {
@@ -287,4 +300,42 @@ export async function registerRecord(ws: string, by: string, t: Omit<JobTarget, 
   });
   void startStep(out.claim);
   return { record_file_id: out.record_file_id, job_id: out.job_id };
+}
+
+/** 합격 사례 파일 작업(6-6): ex_parse = 글자로 바꾸기, ex_extract = 뽑기 → 저장. 파일마다 작업 하나(잠그고 확인 — 동시에 두 요청이 와도 하나).
+ *  같은 종류 작업이 이미 돌고 있으면 새로 만들지 않고 그 작업을 돌려준다(running). 돌려줌 = 작업 번호·잡은 단계 */
+export async function newExJob(tx: Tx, ws: string, by: string, fileId: number, kind: "ex_parse" | "ex_extract"): Promise<{ id: string; claim: Claim | null; running?: boolean }> {
+  await tx`select pg_advisory_xact_lock(hashtext(${`adm-exjob|${fileId}`}))`;
+  const [open] = await tx`select id::text as id, kind from core.jobs where workspace_id = ${ws} and area = ${AREA} and kind in ('ex_parse', 'ex_extract')
+    and target->>'exemplar_file_id' = ${String(fileId)} and status in ('queued', 'running') order by created_at desc limit 1`;
+  if (open?.kind === kind) return { id: open.id as string, claim: null, running: true };
+  if (open) fail("이 파일은 이미 진행 중인 작업이 있습니다. 끝난 뒤 다시 해 주세요.", 409, "job_running");
+  await exReady(tx, ws, kind);
+  const plan: Step[] = kind === "ex_parse" ? ["ex_parse"] : ["ex_extract", "ex_save"];
+  const t: ExTarget = { exemplar_file_id: fileId };
+  const [j] = await tx`insert into core.jobs (workspace_id, area, kind, target, status, steps, message, result, created_by)
+    values (${ws}, ${AREA}, ${kind}, ${tx.json(t as never)}, 'queued', ${plan.length}, '시작 대기', ${tx.json({ plan, exemplar_file_id: fileId } as never)}, ${by}) returning id::text as id`;
+  const id = j.id as string;
+  return { id, claim: await claimStep(tx, id) };
+}
+
+/** 합격 사례 작업을 시작할 수 있는지(AI 키·필요한 지시문 — 올리기 전에도 불러 미리 알린다). 거르기 지시문(ex_keep)은 없어도 됨 */
+export async function exReady(tx: Tx, ws: string, kind: "ex_parse" | "ex_extract"): Promise<void> {
+  if (!(await aiKey(tx))) fail("AI 키가 아직 없습니다. 원장님이 관리 › 설정에서 넣은 뒤 다시 해 주세요.", 409, "ai_off");
+  const need: PromptKey[] = kind === "ex_parse" ? ["pdf"] : EX_KEYS;
+  const miss = missingPrompts(await promptsOf(tx, ws, need), need);
+  if (miss.length) fail(`AI 지시문이 아직 없습니다(${miss.join(", ")}). 원장님이 지시문을 넣은 뒤 다시 해 주세요.`, 409, "prompt_missing");
+}
+
+/** 올린 합격 사례 파일 등록 + 글자로 바꾸기 작업(브라우저가 저장소에 올리고 서버가 크기를 확인한 뒤, 트랜잭션 하나). 합격자 이름은 display_name 칸에만 */
+export async function registerExemplar(ws: string, by: string, p: { path: string; outcome: string; person: string; school: string; size: number }) {
+  const out = await db(async (tx) => {
+    const [f] = await tx`insert into admission.exemplar_files (workspace_id, outcome, display_name, school_name, storage_bucket, storage_path, file_size, parse_status, created_by)
+      values (${ws}, ${p.outcome}, ${p.person}, ${p.school}, ${EXEMPLAR_BUCKET.id}, ${p.path}, ${p.size}, 'parsing', ${by}) returning id::int as id`;
+    await log(tx, by, "합격 사례 올리기", { file_id: f.id, outcome: p.outcome, size: p.size }, ws, AREA);
+    const job = await newExJob(tx, ws, by, f.id, "ex_parse");
+    return { file_id: f.id as number, job_id: job.id, claim: job.claim };
+  });
+  void startStep(out.claim);
+  return { file_id: out.file_id, job_id: out.job_id };
 }

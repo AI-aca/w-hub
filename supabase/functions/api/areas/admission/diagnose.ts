@@ -44,7 +44,7 @@ export default [
     run: async ({ tx, ws, body: b, access }) => {
       const id = String(b.job_id ?? "");
       if (!/^[0-9a-f-]{36}$/i.test(id)) fail("작업을 찾지 못했습니다.", 404, "not_found");
-      const [j0] = await tx`select id::text as id, target->>'student_id' as student_id from core.jobs where id = ${id} and workspace_id = ${ws} and area = ${AREA}`;
+      const [j0] = await tx`select id::text as id, target->>'student_id' as student_id from core.jobs where id = ${id} and workspace_id = ${ws} and area = ${AREA} and kind like 'record_%'`;
       if (!j0) fail("작업을 찾지 못했습니다.", 404, "not_found");
       await admStudent(tx, ws, access!, j0.student_id);
       const claim = await claimStep(tx, id);

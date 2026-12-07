@@ -121,13 +121,15 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
   const rows = [0, 1, 2].map((i) => ({ name: `영역 ${i + 1} · ${AREA_KO[i]}`, cur: s.areaCurrent[i], max: s.areaMax[i], rem: s.areaRemaining[i] }));
 
   // ④ 30개 항목(교사용·관리자용만 — 학부모용은 서버가 항목 값을 보내지 않는다)
+  // 합격자 근거 창에 사례가 없을 때 관리에게만 [합격 사례] 탭으로 가는 길(6-6)
+  const exHref = can(app, "admission", "admin") ? href(app.ws, "admission", "exemplars") : "";
   const cell = (i: Cell) => {
     const mx = i.no === 30 ? 0 : i.max ?? 0;
     const pct = adm ? (mx > 0 ? Math.max(0, i.current ?? 0) / mx * 100 : 0) : (i.pct ?? 0);
     const cv = adm ? html`<b>${i.current}</b><span>${i.no === 30 ? "점 (감점)" : "/ " + mx + "점"}</span>`
       : i.pct != null ? html`<b>${pct.toFixed(1)}</b><span>%</span>` : html`<b class="sm">${i.status === "penalized" ? "감점 발생" : "감점 없음"}</b>`;
     return html`<div class=${`dg-cell ${i.status}${i.xp ? " xp" : ""}`} data-no=${i.no} role=${i.xp ? "button" : nothing} tabindex=${i.xp ? "0" : nothing}
-      @click=${i.xp ? () => xShow(i.no, i.title) : nothing} @keydown=${i.xp ? (e: KeyboardEvent) => { if (e.key === "Enter") xShow(i.no, i.title); } : nothing}>
+      @click=${i.xp ? () => xShow(i.no, i.title, exHref) : nothing} @keydown=${i.xp ? (e: KeyboardEvent) => { if (e.key === "Enter") xShow(i.no, i.title, exHref); } : nothing}>
       <div class="ct">${i.no}. ${i.title}</div><div class="cv">${cv}</div><div class="mb"><i style=${`width:${pct}%`}></i></div></div>`;
   };
   const grp = (r.items ?? []).length ? [[1, 12, 0], [13, 18, 1], [19, 30, 2]].map(([lo, hi, ai]) => html`<div class="dg-grp"><div class="dg-sub"><b>영역 ${ai + 1} · ${AREA_KO[ai]}</b>
@@ -193,15 +195,16 @@ async function openOriginal(fid: number): Promise<void> {
   } catch (e) { w?.close(); toast(errMsg(e), "bad"); }
 }
 
-/** 합격자 근거 창(원본 xShow): 저장된 사례 중 겹침 없이 무작위 7개, 7개보다 많으면 [다른 사례 보기] */
-async function xShow(no: number, title: string): Promise<void> {
+/** 합격자 근거 창(원본 xShow): 저장된 사례 중 겹침 없이 무작위 7개, 7개보다 많으면 [다른 사례 보기].
+ *  사례는 [합격 사례] 탭(6-6)에서 추출해 저장한 것(admission.exemplars). exHref = 관리에게만 그 탭 주소 */
+async function xShow(no: number, title: string, exHref = ""): Promise<void> {
   let pool: string[];
   try { pool = (await api<{ items: string[] }>("admExemplars", { no })).items; } catch (e) { toast(errMsg(e), "bad"); return; }
   const pick = () => pool.map((v) => [Math.random(), v] as const).sort((a, b) => a[0] - b[0]).slice(0, 7).map((x) => x[1]);
   let shown = pick();
   const name = `${no}. ${title} · 합격자 근거`;
   const dlg = openDialog(name, () => html`<div class="db">${pool.length ? html`<div class="dg-xq"><ul>${shown.map((v) => html`<li>${v}</li>`)}</ul></div>`
-      : html`<p class="dg-muted">이 항목에 저장된 합격 사례가 아직 없습니다.</p>`}
+      : html`<p class="dg-muted">이 항목에 저장된 합격 사례가 아직 없습니다.${exHref ? html` <a href=${exHref} @click=${() => dlg.close()}>합격 사례 탭에서 추출하기</a>` : nothing}</p>`}
     <div class="dg-xf"><span>저장된 합격 사례 중 무작위 ${Math.min(7, pool.length)}개</span>${pool.length > 7 ? html`<button class="btn sm" @click=${() => { shown = pick(); dlg.redraw(); }}>다른 사례 보기</button>` : nothing}</div></div>`);
   // 바깥(어두운 곳)을 누르면 닫힘(원본과 같음). Esc 는 공용 대화상자가 닫는다
   const el = [...document.querySelectorAll("dialog")].find((d) => d.getAttribute("aria-label") === name);
