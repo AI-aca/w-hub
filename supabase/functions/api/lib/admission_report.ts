@@ -5,23 +5,16 @@
 //   교사용   = 30항목은 달성 %만(점수·배점 숫자는 보내지 않음) · AI 문장에서 '(+N점)' 모양만 지움
 //   관리자용 = 모든 점수·배점·사례 부족 분류
 //   막대·점수 링의 숫자(영역 점수·남은 학기 최대 등)는 세 보기 모두 원본처럼 보인다(원본 pub 은 AI 문장에만 걸림).
-// 거르기 정규식(pub·exList·xClean)은 원본 화면 코드를 글자 그대로 옮겼다(tests/server/admission_report_test.ts 가 원본 함수와 비교).
+// 거르기 정규식(pub — lib/admission_pub.ts, 결과 요약과 같이 씀 · exList·xClean)은 원본 화면 코드를 글자 그대로 옮겼다(tests/server/admission_report_test.ts 가 원본 함수와 비교).
 import { ITEM_CATS } from "./admission_plan.ts";
 
-export type Mode = "parent" | "teacher" | "admin";
-export const MODES: Mode[] = ["parent", "teacher", "admin"];
+export { type Mode, MODES, pub } from "./admission_pub.ts";
+import { type Mode, pub } from "./admission_pub.ts";
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj => (v && typeof v === "object" && !Array.isArray(v) ? v as Obj : {});
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const num = (v: unknown): number => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const str = (v: unknown): string => String(v ?? "");
-
-/** AI 문장 거르기(원본 pub): 관리자 = 그대로, 교사 = '(+N점)'·'(최대 +N점)' 지움, 학부모 = 거기에 '(연결 항목 N·M번)'·'항목 N' 도 지움 */
-export function pub(t: unknown, mode: Mode): string {
-  const adm = mode === "admin", par = mode === "parent";
-  const x = adm ? String(t ?? "") : String(t ?? "").replace(/\s*[(（\[]?\s*(?:최대\s*)?[+＋]\s*\d+(?:\.\d+)?\s*점\s*[)）\]]?/g, "").trim();
-  return par ? x.replace(/\s*[(（\[]?\s*(?:연결\s*)?항목\s*\d+(?:\s*[·,~、및과와]\s*\d+)*\s*번?\s*[)）\]]?/g, "").trim() : x;
-}
 
 /** 조언에 붙는 합격 사례 칩 거르기(원본 exList): 표지 괄호·날짜 괄호를 지우고, 날짜나 '○○초등학교/중학교/고등학교/대학교' 가 든 사례는 뺀다 */
 export function exList(a: unknown): string[] {

@@ -351,6 +351,17 @@ Deno.test({ name: "진단지 3종(6-4): 보기마다 서버가 고른 값만·�
   await sql`delete from admission.diagnoses where id = ${sci.id}`;
   const logs = await sql`select email as actor, detail from core.audit_log where action = '생기부 진단지 보기' order by id`;
   eq(logs.map((x) => [x.actor, x.detail.mode]), [["jvw@test.kr", "parent"], ["jvw@test.kr", "teacher"], ["jad@test.kr", "admin"]], "열람 기록(누가·어느 보기)");
+  // 등록 안 된 학생(가상다)의 진단은 진단지도 막힘(admStudent 와 같은 범위), 영역이 꺼지면 원장 말고는 막힘(공통 장치)
+  const [un] = await sql`insert into admission.diagnoses (student_id, engine, stage, total, scores_json) values (${S.C}, 'record', 'B', 100, ${sql.json(d.scores_json)}) returning id::int as id`;
+  for (const mode of ["parent", "teacher"]) eq((await W(T.vw, "admReport", { diagnosis_id: un.id, mode })).status, 404, `등록 안 된 학생 ${mode}`);
+  eq((await W(T.ad, "admReport", { diagnosis_id: un.id, mode: "admin" })).status, 404, "등록 안 된 학생 admin");
+  await sql`delete from admission.diagnoses where id = ${un.id}`;
+  await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`;
+  try {
+    for (const [t, mode] of [[T.vw, "parent"], [T.vw, "teacher"], [T.ad, "admin"]]) eq((await W(t, "admReport", { diagnosis_id: d.id, mode })).json.code, "area_closed", `영역 꺼짐 ${mode}`);
+    eq((await W(T.vw, "admExemplars", { no: 4 })).json.code, "area_closed", "영역 꺼짐 합격자 근거");
+  } finally { await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`; }
+  eq((await sql`select count(*)::int as n from core.audit_log where action = '생기부 진단지 보기'`)[0].n, 3, "막힌 요청은 열람 기록 없음");
 }});
 
 Deno.test({ name: "합격자 근거 창(6-4): 항목 → 분류 → 저장된 사례(날짜 지움·겹침 없이), 연결 없는 항목은 막음", ...opts, fn: async () => {
