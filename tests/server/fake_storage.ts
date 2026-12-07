@@ -53,6 +53,19 @@ export function serveStorage(port: number): FakeStorage {
       buckets.set(b.id, { public: b.public === true, limit: Number(b.file_size_limit), mime: b.allowed_mime_types });
       return json({ name: b.id });
     }
+    // 목록(옮기기 파일 대조용): 한 단계씩 — 그 폴더의 파일(id 있음)과 하위 폴더(id null). Supabase 처럼 limit·offset
+    m = p.match(/^\/object\/list\/([^/]+)$/);
+    if (m && req.method === "POST") {
+      const { prefix = "", limit = 100, offset = 0 } = await req.json();
+      const pre = `${m[1]}/${prefix ? String(prefix).replace(/\/?$/, "/") : ""}`, seen = new Map<string, unknown>();
+      for (const [k, v] of files) {
+        if (!k.startsWith(pre)) continue;
+        const rest = k.slice(pre.length), i = rest.indexOf("/");
+        if (i < 0) seen.set(rest, { name: rest, id: crypto.randomUUID(), metadata: { size: v.length } });
+        else if (!seen.has(rest.slice(0, i))) seen.set(rest.slice(0, i), { name: rest.slice(0, i), id: null, metadata: null });
+      }
+      return json([...seen.values()].sort((a, b) => String((a as { name: string }).name).localeCompare(String((b as { name: string }).name))).slice(offset, offset + limit));
+    }
     m = p.match(/^\/object\/sign\/([^/]+)\/(.+)$/);
     if (m && req.method === "POST") {
       const key = `${m[1]}/${m[2]}`;

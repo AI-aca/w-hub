@@ -26,18 +26,14 @@
 // 개인정보: 자료는 매개변수로만(lib.ts). 미리 보기·확인 목록·결과에는 개수와 옛 번호만 — 이름·학교·글 없음.
 import type { Job } from "../lib.ts";
 import { CAT_NAME } from "../../../supabase/functions/api/lib/admission_exwords.ts";
+import { ADV_REPORT, FP, matchSql, MD, ROWS, UNDO_DIAGS, WS } from "./admission_common.ts";
 
 export const BY = "migrate:record";
 /** 실서버로 보이는 곳에 넣기·되돌리기를 할 때 함께 넘겨야 하는 확인 글자(--live-ok=…). 시험 DB(localhost)에는 필요 없다 */
 export const LIVE_OK = "원장님-승인-생기부분석-옮기기";
-const WS = "weiz";
 export const REF = { file: "record.record_files:", diag: "record.analyses:", xfile: "record.exemplar_files:", ex: "record.exemplars:" };
 /** 옛 생기부분석 지시문 키(원본 prompt_templates 7개, W-HUB PROMPT_KEYS 와 같은 이름) */
 export const PROMPT_KEYS_OLD = ["pdf", "common", "area1", "area2", "area3", "gate", "advice"];
-const ROWS = (t: string) => String.raw`(select x from _in, jsonb_array_elements(d->'rows') as e(x) where x->>'t' = '${t}')`;
-/** 한 줄 지문(원본 extract 와 W-HUB 에서 같은 식으로): 옛 번호·칸 → md5 앞 12자리를 숫자로 */
-const FP = (lines: string, order: string) => String.raw`('x' || substr(md5(coalesce(string_agg(${lines}, ';' order by ${order} collate "C"), '')), 1, 12))::bit(48)::bigint`;
-const MD = (x: string) => String.raw`coalesce(md5(${x}), '-')`;
 // 원본 줄(j)과 W-HUB 줄의 지문 식. W-HUB 쪽은 같은 모양의 jsonb 로 만들어 같은 식을 쓴다.
 export const L_FILE = (j: string) => String.raw`(${j}->>'id') || ':' || (${j}->>'stage') || ':' || (${j}->>'name') || ':' || (${j}->>'size') || ':' || ${MD(`${j}->>'text'`)} || ':' || (${j}->>'bulk')`;
 export const L_DIAG = (j: string) => String.raw`(${j}->>'id') || ':' || (${j}->>'stage') || ':' || coalesce(${j}->>'fid', '-') || ':' || md5((${j}->'ex')::text) || md5((${j}->'sc')::text)
@@ -67,17 +63,17 @@ with xr as (
     'archived', coalesce(is_archived, false)) as j from public.students
   union all
   select jsonb_build_object('t', 'file', 'id', id::text, 'sid', student_id::text, 'stage', stage, 'path', storage_path, 'name', coalesce(file_name, ''),
-    'size', coalesce(file_size, 0), 'text', parsed_text, 'bulk', coalesce(via_bulk, false), 'at', created_at) from public.record_files
+    'size', coalesce(file_size, 0), 'text', parsed_text, 'bulk', coalesce(via_bulk, false), 'at', uploaded_at) from public.record_files
   union all
   select jsonb_build_object('t', 'diag', 'id', id::text, 'sid', student_id::text, 'fid', record_file_id::text, 'stage', stage,
     'ex', coalesce(extracted_json::jsonb, '{}'), 'sc', coalesce(scores_json::jsonb, '{}'), 'adv', advice_json::jsonb,
     'model', coalesce(model, ''), 'role', coalesce(created_by_role, ''), 'at', created_at) from public.analyses
   union all
-  select jsonb_build_object('t', 'xfile', 'id', id::text, 'outcome', outcome, 'dname', coalesce(display_name, ''), 'school', coalesce(school_name, ''),
-    'path', storage_path, 'size', coalesce(file_size, 0), 'text', parsed_text, 'at', created_at) from public.exemplar_files
+  select jsonb_build_object('t', 'xfile', 'id', id::text, 'outcome', outcome, 'dname', coalesce(name, ''), 'school', '',
+    'path', path, 'size', coalesce(size, 0), 'text', parsed_text, 'at', created_at) from public.exemplar_files
   union all
   select jsonb_build_object('t', 'ex', 'id', id::text, 'fid', file_id::text, 'cat', category,
-    'kind', case when category = any (array['${CAT_NAME.join("','")}']) then 'name' else 'text' end, 'outcome', coalesce(outcome, ''),
+    'kind', case when kind in ('name', 'text') then kind when category = any (array['${CAT_NAME.join("','")}']) then 'name' else 'text' end, 'outcome', coalesce(outcome, ''),
     'content', content, 'at', created_at) from public.exemplars
   union all
   select jsonb_build_object('t', 'prompt', 'key', key, 'content', coalesce(content, ''), 'version', version) from public.prompt_templates
@@ -91,23 +87,11 @@ select jsonb_build_object(
   'rows', coalesce((select jsonb_agg(j order by j->>'t', coalesce(j->>'id', j->>'key') collate "C") from xr), '[]'::jsonb),
   'check', jsonb_build_object('rows', (select count(*) from xr)) || (${SRC_CHECK("xr")})) as data`;
 
-/** 학생 맞추기(D-18) — 미리 보기(읽기만)와 넣기가 같은 식을 쓴다. 열: okey · x · act · sid · cen · yr · nc */
-const MATCH = String.raw`
-select okey, x, act, case when act in ('link', 'link_alias') then sid end as sid, cen, yr, nc from (
-  select x->>'id' as okey, x, cen, yr, nc, coalesce(aid, c1) as sid,
-    case when yr is null then 'review_year' when cen is null then 'review_center' when aid is not null then 'link_alias'
-         when nc = 0 then 'new' when nc = 1 and c1ok then 'link' else 'review_match' end as act
-  from (
-    select x, (select a.student_id from people.student_aliases a where a.source = 'record' and a.source_key = x->>'id') as aid,
-      (select case when count(*) = 1 then min(c.id) end from org.centers c where c.workspace_id = '${WS}' and x->>'center' <> ''
-         and (c.name = x->>'center' or c.name like (x->>'center') || '(%')) as cen,
-      case when (select d->'opts'->'years'->>(x->>'id') from _in) ~ '^20[0-9]{2}$' then (select d->'opts'->'years'->>(x->>'id') from _in)::int end as yr,
-      (select count(*) from people.students p where p.workspace_id = '${WS}' and p.name = x->>'name') as nc,
-      (select p.id from people.students p where p.workspace_id = '${WS}' and p.name = x->>'name' order by p.id limit 1) as c1
-    from ${ROWS("student")} s
-  ) a, lateral (select exists (select 1 from people.students p where p.id = a.c1 and p.status = 'active' and p.school_name = a.x->>'school'
-                 and p.center_id = a.cen) as c1ok) b
-) m`;
+/** 학생 맞추기(D-18) — 공통 규칙(admission_common.ts matchSql). 이미 옮긴 학생 = 'record' 별칭(옛 번호), 학년도 = 사람이 준 표(opts.years) */
+const MATCH = matchSql({
+  source: "record", aliasKey: "x->>'id'",
+  year: String.raw`case when (select d->'opts'->'years'->>(x->>'id') from _in) ~ '^20[0-9]{2}$' then (select d->'opts'->'years'->>(x->>'id') from _in)::int end`,
+});
 
 /** 넣을 학생(새로 만들기·잇기)의 자료만. 확인 필요 학생·학생이 없는 자료는 넣지 않는다(개수는 대조에 '건너뜀'으로) */
 const IN_STUDENT = (sidCol: string) => String.raw`(select st_.sid from _st st_ where st_.okey = ${sidCol} and st_.act in ('new', 'link', 'link_alias'))`;
@@ -242,8 +226,8 @@ select jsonb_build_object(
   'scoring', (select case when exists (select 1 from core.settings where key = 'admission_scoring') then 'exists' when x is null then 'none' else 'new' end
               from (select (select x from ${ROWS("scoring")} q limit 1) as x) s),
   'memo_differs', (select count(*) from st join people.students p on p.id = st.sid where st.act in ('link', 'link_alias') and st.x->>'memo' <> '' and p.memo <> st.x->>'memo'),
-  'review', coalesce((select jsonb_agg(jsonb_build_object('old_id', okey, 'reason', act, 'same_name', nc) order by act, okey) from st where act like 'review%'), '[]'::jsonb),
-  'review_how', '옛 번호(old_id)만 — 이름은 원본에서 이 번호로 찾아 확인한 뒤, review_year 는 --years 파일에 학년도를 넣고 review_match·review_center 는 W-HUB [학생]에서 정리한 뒤 다시 미리 보기'
+  'review', coalesce((select jsonb_agg(jsonb_build_object('old_id', okey, 'reason', act, 'same_name', nc, 'same_name_old', on_) order by act, okey) from st where act like 'review%'), '[]'::jsonb),
+  'review_how', '옛 번호(old_id)만 — 이름은 원본에서 이 번호로 찾아 확인한 뒤, review_year 는 --years 파일에 학년도를 넣고 review_match·review_center 는 W-HUB [학생]에서 정리한 뒤, review_dup(옛 자료 안 같은 이름 same_name_old 명)은 원장님께 같은 사람인지 여쭌 뒤 다시 미리 보기'
 ) as plan`;
 
 const report = String.raw`select jsonb_build_object(
@@ -257,13 +241,13 @@ const report = String.raw`select jsonb_build_object(
   'prompts', (select coalesce(jsonb_object_agg(key, act), '{}') from _pk),
   'scoring', (select coalesce(min(act), 'none') from _sc),
   'scoring_value', (select v from _sc where act = 'new'),
+  'diag_advice_md5', ${ADV_REPORT(REF.diag, "diag")},
   'review', (select count(*) from _st where act like 'review%'))`;
 
 /** 되돌리기: 이 프로그램이 넣은 줄만(옛 번호 열쇠·'${BY}' 표시). 그 뒤 사람이 고친 줄·사람이 이어 쓴 줄은 남기고 '사람이 고쳐서 남김' 개수로 알린다. */
 export const UNDO = String.raw`
--- 진단: 옮긴 것은 모두(고칠 수 없는 기록). 파일: 숨기지 않았고, 옮긴 것이 아닌 진단이 가리키지 않을 때만
-create temp table _ud on commit drop as select id from admission.diagnoses where legacy_key like '${REF.diag}%';
-delete from admission.diagnoses where id in (select id from _ud);
+-- 진단: 처방을 넣을 때 그대로인 것만(사람이 처방을 다시 만들었으면 남김 — 공통 UNDO_DIAGS). 파일: 숨기지 않았고, 남은 진단이 가리키지 않을 때만
+${UNDO_DIAGS("record", REF.diag, "diag_advice_md5")}
 create temp table _uf on commit drop as select r.id, (r.status = 'active' and not exists (select 1 from admission.diagnoses g where g.record_file_id = r.id)) as clean
   from admission.record_files r where r.legacy_key like '${REF.file}%';
 delete from admission.record_files where id in (select id from _uf where clean);
@@ -305,7 +289,7 @@ for v_rec in select c.conrelid::regclass::text as tbl, a.attname as col
 end loop;
 delete from people.students where id in (select id from _ust);
 insert into _undo select jsonb_build_object(
-  'diags_removed', (select count(*) from _ud),
+  'diags_removed', (select count(*) from _ud where clean), 'diags_kept_by_people', (select count(*) from _ud where not clean),
   'files_removed', (select count(*) from _uf where clean), 'files_kept_by_people', (select count(*) from _uf where not clean),
   'exemplars_removed', (select count(*) from _ue where clean), 'exemplars_kept_by_people', (select count(*) from _ue where not clean),
   'exemplar_files_removed', (select count(*) from _ux where clean), 'exemplar_files_kept', (select count(*) from _ux where not clean),

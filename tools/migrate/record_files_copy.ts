@@ -2,6 +2,7 @@
 //   어느 파일을 어디로: 옮기기 작업(jobs/record.ts)이 원본에서 뽑은 줄(옛 저장 위치)과 W-HUB 에 넣은 줄(legacy_key 로 찾은 새 저장 위치)을 짝짓는다.
 //   check(기본): 아무것도 쓰지 않는다. 짝마다 옛 파일을 내려받아 크기·sha256 을 재고, W-HUB 쪽에 같은 파일이 있는지(same) · 없는지(missing) · 다른지(differs) 센다.
 //   copy: 없는 것만 올린다(있는 파일은 덮지 않음 — 다르면 differs 로 알리고 멈추지 않음). 올린 뒤 다시 내려받아 크기·sha256 이 옛 파일과 같은지 본다.
+//   옮기기·대조는 옛 표의 줄 기준이다. 옛 저장소에 있지만 어느 줄에도 이어지지 않은 파일은 옮기지 않고 저장소마다 건수만 낸다(old_unlinked, 목록 읽기만).
 //   옛 DB 의 크기 칸과 실제 파일 크기가 다르면 size_note 로 센다. 저장소 주소·서비스 키는 실행할 때 사람이 넘긴다
 //   (SOURCE_STORAGE_URL·SOURCE_STORAGE_KEY·TARGET_STORAGE_URL·TARGET_STORAGE_KEY, 없으면 묻는다 — 화면·셸 기록에 안 남음). 코드에 주소·키 없음.
 //   W-HUB 저장소가 없으면 서버와 같은 규칙(비공개·PDF·18MB)으로 만들고, 공개로 되어 있으면 쓰지 않고 멈춘다.
@@ -94,6 +95,32 @@ export async function copyFiles(pairs: Pair[], src: Store, dst: Store, apply: bo
   return res;
 }
 
+/** 옛 저장소 한 곳의 파일 위치 전부(폴더를 따라 내려감, 100개씩). 읽기만 */
+async function listAll(s: Store, bucket: string, prefix = ""): Promise<string[]> {
+  const out: string[] = [];
+  for (let offset = 0; ; offset += 100) {
+    const r = await fetch(`${s.url}/storage/v1/object/list/${encodeURIComponent(bucket)}`, { method: "POST", headers: { ...head(s), "content-type": "application/json" },
+      body: JSON.stringify({ prefix, limit: 100, offset, sortBy: { column: "name", order: "asc" } }) });
+    if (!r.ok) { await r.body?.cancel(); throw new Error(`옛 저장소 ${bucket} 목록을 받지 못했습니다(${r.status}).`); }
+    const page = await r.json() as { name: string; id: string | null }[];
+    for (const e of page) {
+      const path = prefix ? `${prefix}/${e.name}` : e.name;
+      if (e.id === null) out.push(...await listAll(s, bucket, path));
+      else out.push(path);
+    }
+    if (page.length < 100) return out;
+  }
+}
+/** 옛 저장소에 있지만 옛 표의 어느 줄에도 이어지지 않은 파일 수(옮기지 않음 — 건수만 보고). 옛 저장소마다 */
+export async function unlinkedOf(raw: unknown, src: Store): Promise<Record<string, number>> {
+  const rows = parseExtract(raw).rows as { t: string; path: string | null }[], out: Record<string, number> = {};
+  for (const [t, bucket] of Object.entries(OLD_BUCKET)) {
+    const linked = new Set(rows.filter((r) => r.t === t && r.path).map((r) => r.path!));
+    out[bucket] = (await listAll(src, bucket)).filter((p) => !linked.has(p)).length;
+  }
+  return out;
+}
+
 function ask(name: string): Promise<string> {
   const v = Deno.env.get(name);
   if (v) return Promise.resolve(v);
@@ -123,7 +150,8 @@ if (import.meta.main) {
       return await pairsOf(tx, raw);
     }).catch(fail);
     const r = await copyFiles(pairs, src, dst, cmd === "copy").catch(fail);
-    console.log(JSON.stringify(r, null, 1));
+    const unlinked = await unlinkedOf(raw, src).catch(fail);
+    console.log(JSON.stringify({ ...r, old_unlinked: unlinked }, null, 1));
     if (r.differs || r.old_missing || (cmd === "copy" && r.verified !== r.copied)) Deno.exitCode = 1;
   } finally {
     await sql.end();

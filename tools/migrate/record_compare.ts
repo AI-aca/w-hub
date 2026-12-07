@@ -47,8 +47,12 @@ export async function compareRecord(sql: postgres.Sql | postgres.TransactionSql,
     from people.students s left join org.centers c on c.id = s.center_id where s.workspace_id = 'weiz'` as unknown as J[]).map((r) => [r.id, r]));
   const tr = await sql`select t.student_id::text as sid, t.school_year, coalesce(p.teacher_name, '') as teacher, p.created_by as pby, p.ver as pver
     from people.student_tracks t left join admission.profiles p on p.track_id = t.id where t.track = 'sci'` as unknown as J[];
+  // 옛 학생 둘 이상이 W-HUB 학생 한 명에 이어졌으면 차이(맞추기가 막아야 함 — PR #60 검수 중간 1)
+  const perSid = new Map<string, number>();
+  for (const s of of("student")) { const sid = al.get(s.id); if (sid) perSid.set(sid, (perSid.get(sid) ?? 0) + 1); }
   for (const s of of("student")) {
     res.students++;
+    if ((perSid.get(al.get(s.id) ?? "") ?? 0) > 1) bad(`옛 학생 ${String(s.id).slice(0, 8)}`, "옛 학생 여럿이 한 학생에 이어짐");
     const where = `옛 학생 ${String(s.id).slice(0, 8)}`, sid = al.get(s.id);
     if (!sid) { note(years[s.id] ? "확인 필요로 넣지 않은 학생(이름·센터)" : "확인 필요로 넣지 않은 학생(학년도 없음)"); continue; }
     const w = st.get(sid);

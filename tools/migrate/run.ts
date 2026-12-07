@@ -285,6 +285,8 @@ async function main(args: string[]) {
     console.log("SQL 편집기로 옛 자료를 보내는 길은 없앴습니다(자료가 SQL 글자로 DB 로그에 남음, 51번 17-10). plan · run 을 쓰세요.");
     Deno.exit(1);
   } else if (cmd === "undo-sql") {
+    // 찍기만 하고 DB 에 붙지 않지만, --apply 판(commit)은 어디에 붙여 쓸지 모르므로 실서버와 같이 확인 글자를 받는다(PR #60 검수 알림)
+    if (apply) assertLiveOk(find(id), "cli:unknown", args);
     console.log(undoScript(find(id), { apply }));
   } else if (cmd === "undo") {
     const tRaw = await targetRaw(args);
