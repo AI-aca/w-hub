@@ -8,7 +8,7 @@ import { ROLE_RANK } from "../../lib/perm.ts";
 import { fail } from "../../lib/util.ts";
 import { type Stage, STAGES } from "../../lib/admission_score.ts";
 import { admStudent, AREA, recordOf } from "../../lib/admission_scope.ts";
-import { newJob, STALE_MIN, startJob } from "../../lib/admission_job.ts";
+import { claimStep, type Claim, newJob, startStep } from "../../lib/admission_job.ts";
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? v as Record<string, unknown> : {});
 
@@ -22,15 +22,16 @@ export default [
       const { rec } = await recordOf(tx, ws, access!, b.record_file_id);
       if (!diagnose && rec.has_text) fail("이미 글자로 바꾼 파일입니다.");
       if (!rec.has_text && !rec.storage_path) fail("원본 PDF도 바꾼 글자도 없는 파일입니다.");
-      const id = await newJob(tx, ws, me.email, { student_id: rec.student_id, record_file_id: rec.id, stage: rec.stage as Stage, diagnose }, rec.has_text);
-      return id;
+      return await newJob(tx, ws, me.email, { student_id: rec.student_id, record_file_id: rec.id, stage: rec.stage as Stage, diagnose }, rec.has_text);
     },
-    // 작업은 트랜잭션이 끝난(작업 줄이 저장된) 뒤에 시작한다
-    after: (id) => { void startJob(String(id)); return Promise.resolve({ ok: true, job_id: id }); },
+    // 첫 단계는 트랜잭션이 끝난(작업 줄이 저장된) 뒤에 돌린다
+    after: (j) => { const { id, claim } = j as { id: string; claim: Claim | null }; void startStep(claim); return Promise.resolve({ ok: true, job_id: id }); },
   }),
 
   defineAction({
-    // 작업 진행 보기(화면이 몇 초마다 부름). 12분 넘게 소식이 없으면 멈춤(실패)으로 바꾼다(원본은 8분 넘으면 실패)
+    // 작업 진행 보기(화면이 3초마다 부름) + 다음 단계 잡기(한 번 실행에 한 단계, 52번 4-4 D-8). 원본도 화면이 단계를 차례로 불렀다.
+    //   끊긴 단계(STEP_LIMIT_MIN 넘게 소식 없음)는 한 번 더, 또 끊기면 쉬운 말로 실패(admission_job.ts claimStep).
+    //   열람도 부를 수 있다: 작업을 만든 사람(입력·관리)이 시작한 일을 이어 줄 뿐, 새 작업을 만들지는 못한다.
     name: "admJobGet", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
       const id = String(b.job_id ?? "");
@@ -38,13 +39,12 @@ export default [
       const [j0] = await tx`select id::text as id, target->>'student_id' as student_id from core.jobs where id = ${id} and workspace_id = ${ws} and area = ${AREA}`;
       if (!j0) fail("작업을 찾지 못했습니다.", 404, "not_found");
       await admStudent(tx, ws, access!, j0.student_id);
-      await tx`update core.jobs set status = 'failed', finished_at = now(),
-                 error = ${`작업이 ${STALE_MIN}분 넘게 진행되지 않아 멈췄습니다. 다시 해 주세요(이미 끝난 단계는 다시 하지 않습니다).`},
-                 message = ${`작업이 ${STALE_MIN}분 넘게 진행되지 않아 멈췄습니다.`}
-               where id = ${id} and status in ('queued', 'running') and coalesce(heartbeat_at, started_at, created_at) < now() - make_interval(mins => ${STALE_MIN})`;
-      const [j] = await tx`select id::text as id, kind, status, step, steps, message, error, result, created_at, started_at, finished_at, now() as now from core.jobs where id = ${id}`;
-      return { ok: true, job: j };
+      const claim = await claimStep(tx, id);
+      const [j] = await tx`select id::text as id, kind, status, step, steps, message, error, result - 'run' - 'tries' as result, created_at, started_at, finished_at, now() as now
+        from core.jobs where id = ${id}`;
+      return { job: j, claim };
     },
+    after: (r) => { const { job, claim } = r as { job: unknown; claim: Claim | null }; void startStep(claim); return Promise.resolve({ ok: true, job }); },
   }),
 
   defineAction({

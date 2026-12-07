@@ -21,9 +21,12 @@ export function admissionView(app: App): View {
 }
 
 const cn = (app: App, id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "—";
-/** 학년도·센터·끝낸 학생 고르기까지(통계 5칸의 바탕) */
+/** 학년도·센터·끝낸 학생 고르기까지(통계 5칸의 바탕).
+ *  학년도를 고르지 않으면 학생마다 한 줄(가장 큰 입시 학년도 줄) — 두 학년도에 등록된 학생을 두 번 세지 않게(진단은 학생 단위, 검수 낮음 2) */
 function base(): Row[] {
-  return (L.data?.rows ?? []).filter((r) => (!L.year || String(r.school_year) === L.year) && (!L.center || String(r.center_id ?? "") === L.center));
+  const seen = new Set<string>();
+  return (L.data?.rows ?? []).filter((r) => (!L.year || String(r.school_year) === L.year) && (!L.center || String(r.center_id ?? "") === L.center))
+    .filter((r) => L.year !== "" || (!seen.has(r.student_id) && !!seen.add(r.student_id)));
 }
 /** 검색·내신 관문·반영 학기까지(원본 draw) */
 function filtered(): Row[] {
@@ -42,7 +45,7 @@ function side(app: App, sel: string): TemplateResult {
     <div class="s1">
       <div class="lab">입시 학년도</div>
       <select class="sel" aria-label="입시 학년도" .value=${L.year} @change=${set("year")}>
-        <option value="" ?selected=${!L.year}>관리 중 전체 ${ys.reduce((n, y) => n + y.active, 0)}</option>
+        <option value="" ?selected=${!L.year}>${L.withDone ? "전체" : "관리 중 전체"} ${new Set((L.data?.rows ?? []).map((r) => r.student_id)).size}</option>
         ${ys.map((y) => html`<option value=${String(y.school_year)} ?selected=${L.year === String(y.school_year)}>입시 ${y.school_year}학년도 ${L.withDone ? y.all : y.active}</option>`)}
       </select>
       ${centersOf(app).length > 1 ? html`<div class="lab">센터</div>

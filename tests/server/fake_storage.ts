@@ -39,7 +39,13 @@ export function serveStorage(port: number): FakeStorage {
     m = p.match(/^\/bucket\/([^/]+)$/);
     if (m && req.method === "GET") {
       const b = buckets.get(m[1]);
-      return b ? json({ id: m[1], public: b.public }) : json({ error: "not found" }, 404);
+      return b ? json({ id: m[1], public: b.public, file_size_limit: b.limit, allowed_mime_types: b.mime }) : json({ error: "not found" }, 404);
+    }
+    if (m && req.method === "PUT") {
+      const b = buckets.get(m[1]), n = await req.json();
+      if (!b) return json({ error: "not found" }, 404);
+      buckets.set(m[1], { public: n.public === true, limit: Number(n.file_size_limit), mime: n.allowed_mime_types });
+      return json({ message: "updated" });
     }
     if (p === "/bucket" && req.method === "POST") {
       const b = await req.json();

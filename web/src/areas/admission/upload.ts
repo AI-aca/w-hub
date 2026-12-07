@@ -1,7 +1,9 @@
 // 입시 › 학생 한 명 — 생기부 올리기 칸(반영 학기 + PDF, 18MB)과 작업 진행 표시. 6-3.
 // 원본(생기부분석 viewStudent #run): 업로드 → ① PDF를 텍스트로 → ② 근거 추출·채점 → ③ 조언, '진단에는 2~5분 걸립니다. 창을 닫지 말고 기다려 주세요.'
-// W-HUB: 파일은 브라우저가 비공개 저장소에 바로 올리고(올리는 동안만 창 닫기 경고), 나머지는 서버 작업(core.jobs)이 해서 창을 닫아도 계속된다.
-//   진행은 3초마다 서버에 묻는다(공용 주기 장치 every). 다시 들어와도 진행 중인 작업을 이어서 보여 준다.
+// W-HUB: 파일은 브라우저가 비공개 저장소에 바로 올리고(올리는 동안만 창 닫기 경고), 나머지는 서버 작업(core.jobs)이 한 번에 한 단계씩 한다.
+//   진행은 3초마다 서버에 묻고(공용 주기 장치 every), 그 물음이 다음 단계를 시작한다(원본처럼 화면이 단계를 부름, 52번 4-4 D-8).
+//   그래서 창을 닫으면 지금 단계까지만 하고 쉬며, 이 학생 화면을 다시 열면(누구든) 그 단계부터 이어진다.
+//   멈추면(실패) [다시 시작]으로 바로 다시 한다(이미 끝난 단계는 다시 하지 않음).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, putFile } from "../../shared/core/api";
 import { filePick } from "../../shared/ui/file_pick";
@@ -33,7 +35,7 @@ export function uploadCard(app: App, sid: string): TemplateResult {
       <button class="btn" ?disabled=${!!u.busy} @click=${() => { Object.assign(u, { open: false, stage: "", file: null, err: "" }); app.redraw(); }}>닫기</button>
     </div>
     <p class="note" style="margin:8px 0 0">${admin ? "진단에는 2~5분 걸립니다." : "진단은 관리 권한이 있는 선생님이 합니다. 올리면 글자로 바꾸기까지 합니다."}
-      파일을 올리는 동안만 창을 닫지 마세요. 올린 뒤에는 창을 닫아도 서버에서 계속됩니다.</p>
+      파일을 올리는 동안에는 창을 닫지 마세요. 진단 중에 창을 닫으면 진단이 지금 단계에서 쉬고, 이 학생 화면을 다시 열면 이어집니다.</p>
   </div>`;
 }
 
@@ -97,6 +99,19 @@ export function watchJob(app: App, id: string): void {
   app.redraw();
 }
 
+/** 멈춘 작업을 같은 파일로 다시 시작할 수 있는지(진단 = 관리, 글자로 바꾸기만 = 입력) */
+function restartable(app: App, j: Job): boolean {
+  const fid = Number(j.result?.record_file_id ?? 0);
+  return !!fid && !!D.data?.ai && can(app, "admission", j.kind === "record_diag" ? "admin" : "editor");
+}
+async function restart(app: App, j: Job): Promise<void> {
+  try {
+    const r = await api<{ job_id: string }>("admDiagStart", { record_file_id: Number(j.result?.record_file_id), diagnose: j.kind === "record_diag" });
+    toast("다시 시작했습니다.", "ok");
+    watchJob(app, r.job_id);
+  } catch (e) { toast(errMsg(e), "bad"); }
+}
+
 export function jobCard(app: App): TemplateResult {
   const j = D.job!, end = j.status === "done" || j.status === "failed";
   const pct = end ? 1 : Math.min(0.95, (j.step + 0.5) / Math.max(1, j.steps));
@@ -111,7 +126,9 @@ export function jobCard(app: App): TemplateResult {
       ${end ? html`<button class="btn sm" @click=${() => { D.job = null; app.redraw(); }}>닫기</button>` : nothing}
     </div>
     <progress aria-label="진행 정도" max="100" .value=${Math.round(pct * 100)} style="width:100%;margin-top:10px"></progress>
-    ${end ? nothing : html`<div class="note">단계 ${Math.min(j.step + 1, j.steps)} / ${j.steps} · 창을 닫아도 서버에서 계속됩니다. 다시 열면 여기서 이어서 보입니다.</div>`}
-    ${j.status === "failed" ? html`<div class="note">이미 끝난 단계(글자로 바꾸기 등)는 다시 하지 않습니다. 아래 '올린 생기부'에서 다시 시작하세요.</div>` : nothing}
+    ${end ? nothing : html`<div class="note">단계 ${Math.min(j.step + 1, j.steps)} / ${j.steps} · 창을 닫으면 진단이 지금 단계에서 쉽니다. 이 학생 화면을 다시 열면 이어집니다.</div>`}
+    ${j.status === "failed" ? html`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">
+      ${restartable(app, j) ? html`<button class="btn sm pri" @click=${() => restart(app, j)}>다시 시작</button>` : nothing}
+      <span class="note">이미 끝난 단계(글자로 바꾸기 등)는 다시 하지 않습니다.</span></div>` : nothing}
   </div></div>`;
 }

@@ -13,12 +13,15 @@ import { D, type DiagRow, type FileRow, GATE_CLS, GATE_KO, label, loadDiag, load
 import { jobCard, startDiag, uploadCard, watchJob } from "./upload";
 import { summaryCard } from "./summary";
 
+/** 끝나지 않은 작업이 있는지(멈춤·끝남이면 다시 진단·올리기를 할 수 있음) */
+const jobBusy = () => !!D.job && !["done", "failed", "stopped"].includes(D.job.status);
+
 export function studentMain(app: App, id: string): TemplateResult {
   if (D.id !== id) {
     D.jobStop?.(); Object.assign(D, { id, data: null, err: "", diag: 0, diagData: null, job: null, jobStop: null, up: { open: false, stage: "", file: null, busy: "", err: "" } });
     void loadStudent(app, id);
   }
-  if (D.err) return html`${head({ crumb: "입시 › 생기부 진단", title: "학생" })}<div class="content"><div class="card"><div class="empty">${D.err}
+  if (D.err) return html`${head({ crumb: "입시 › 생기부 진단", title: "학생을 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${D.err}
     <div style="margin-top:12px"><a class="btn" href=${href(app.ws, "admission")}>학생 목록으로</a></div></div></div></div>`;
   const d = D.data;
   if (!d || d.student.id !== id) return html`<div class="loading">불러오는 중…</div>`;
@@ -38,7 +41,7 @@ export function studentMain(app: App, id: string): TemplateResult {
       <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
         <div style="flex:1;min-width:240px"><h2 style="margin:0;font-size:17px">${last ? html`현재 반영 학기 <b>${TERM_UP[last.stage]}</b> · <b>${last.total ?? ""}점</b>` : "아직 진단 기록이 없습니다"}</h2>
           <div class="note" style="margin-top:4px">${last ? "새 학기가 끝나면 최신 생기부로 업데이트하세요. 이전 진단은 이력에 남습니다." : "생기부 PDF를 올려 첫 진단을 시작하세요."}</div></div>
-        ${can(app, "admission", "editor") && !D.up.open && !D.job ? html`<button class="btn pri" ?disabled=${!d.ai} title=${d.ai ? "" : "AI 키가 없어 쓸 수 없습니다"}
+        ${can(app, "admission", "editor") && !D.up.open && !jobBusy() ? html`<button class="btn pri" ?disabled=${!d.ai} title=${d.ai ? "" : "AI 키가 없어 쓸 수 없습니다"}
           @click=${() => { D.up.open = true; app.redraw(); }}>${last ? "생기부 업데이트" : "첫 생기부 올리기"}</button>` : nothing}
       </div>
       ${d.ai ? nothing : html`<div class="note" style="margin-top:8px">AI 키가 아직 없어 올리기·진단을 할 수 없습니다. 원장님이 관리 › 설정에서 넣으면 쓸 수 있습니다.</div>`}
@@ -64,12 +67,12 @@ function infoCard(app: App, s: { id: string; name: string; school_name: string; 
 const mb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`);
 
 function filesCard(app: App, files: FileRow[]): TemplateResult {
-  const admin = can(app, "admission", "admin"), editor = can(app, "admission", "editor"), busy = !!D.job;
+  const admin = can(app, "admission", "admin"), editor = can(app, "admission", "editor"), busy = jobBusy();
   return html`<div class="card" style="margin-bottom:12px;overflow:auto" aria-label="올린 생기부"><div class="ch"><h3>올린 생기부</h3><span class="note">원본은 비공개 저장소에 있고, 보기 주소는 10분 동안만 열립니다.</span></div>
     <table class="t"><thead><tr><th>올린 날</th><th>반영 학기</th><th>파일</th><th>올린 사람</th><th>글자로 바꾸기</th><th></th></tr></thead><tbody>
     ${files.length ? files.map((f) => html`<tr>
       <td>${ymdhm(f.uploaded_at)}</td><td><span class="chip">${STAGE_KO[f.stage]}</span></td>
-      <td>${f.file_name}${f.file_size ? html` <span class="note">${mb(f.file_size)}</span>` : nothing}</td><td>${f.by_name}</td>
+      <td>${f.file_name}${f.file_size ? html` <span class="note">${mb(f.file_size)}</span>` : nothing}</td><td>${f.by_name || html`<span class="note">이름 없음</span>`}</td>
       <td>${f.has_text ? html`<span class="chip ok">마침</span>` : html`<span class="chip warn">안 됨</span>`}</td>
       <td style="text-align:right;white-space:nowrap">
         ${admin && f.has_text ? html`<button class="btn sm pri" ?disabled=${busy || !D.data?.ai} @click=${() => startDiag(app, f, true)}>${f.diagnosed ? "다시 진단" : "진단"}</button>` : nothing}
@@ -91,7 +94,7 @@ function historyCard(app: App, list: DiagRow[]): TemplateResult {
         <td style="text-align:right"><b>${a.total ?? ""}점</b></td>
         <td>${dv === null ? html`<span class="note">-</span>` : html`<b style=${dv >= 0 ? "color:var(--ok)" : "color:var(--bad)"}>${dv >= 0 ? "+" : ""}${dv}점</b> <span class="note">(직전 대비)</span>`}</td>
         <td>${a.gate ? html`<span class=${GATE_CLS[a.gate]}>${GATE_KO[a.gate]}</span>` : html`<span class="note">-</span>`}</td>
-        <td>${a.has_advice ? "있음" : html`<span class="note">없음</span>`}</td><td>${a.by_name}</td></tr>`;
+        <td>${a.has_advice ? "있음" : html`<span class="note">없음</span>`}</td><td>${a.by_name || html`<span class="note">이름 없음</span>`}</td></tr>`;
     }) : html`<tr><td colspan="7" class="empty">이력이 없습니다.</td></tr>`}
     </tbody></table></div>`;
 }

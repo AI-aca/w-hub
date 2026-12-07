@@ -1,8 +1,8 @@
 // 6-3 서버 시험: 입시 › 생기부 진단 — admList·admStudent·admUploadUrl·admRecordAdd·admRecordUrl·admRecordText·admDiagStart·admJobGet·admDiagGet.
 // 권한(열람·입력·관리·영역 없음·영역 꺼짐·연세국제), 센터 범위(다른 센터 학생 못 봄), 등록 안 된 학생 안 보임·끝낸 등록은 찾을 때만,
-// 올리기(저장소에 바로 → 크기 확인 → 목록·작업), 작업(글자 바꾸기 → 근거 뽑기·채점 → 조언, 창을 닫아도 서버에서 계속 = 화면 없이 끝남),
+// 올리기(저장소에 바로 → 크기 확인 → 목록·작업), 작업(글자 바꾸기 → 근거 뽑기·채점 → 조언, 한 번 실행에 한 단계 · 다음 단계는 진행 확인 admJobGet 이 시작 · 창 두 개여도 한 번만),
 // 채점은 6-2 계산과 같은 값, AI 키·지시문 없으면 미리 멈춤, 조언 지시문만 없으면 진단 저장·조언 건너뜀, AI 오류면 실패·조언 실패여도 진단 남음,
-// 학생마다 작업 하나, 12분 소식 없으면 멈춤, 보기 주소 10분, 바꾼 글자는 관리만, 기록(감사)에 생기부 글이 남지 않음.
+// 학생마다 작업 하나, 7분 소식 없는 단계는 한 번 더·또 끊기면 실패(다시 시작 가능), PDF 가 아니면 AI 전에 멈춤, 저장소 제한 맞춤, 보기 주소 10분, 바꾼 글자는 관리만, 기록(감사)에 생기부 글이 남지 않음.
 // 자료는 모두 지어낸 가상 자료(가상 학생·가상 생기부 글). 실제 AI 는 부르지 않는다(가짜 응답). 저장소도 가짜(fake_storage.ts).
 // 로컬 Postgres(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
 import { deepStrictEqual } from "node:assert";
@@ -77,8 +77,7 @@ const putPrompts = async (ks: string[]) => {
   for (const k of ks) await sql`insert into ai.prompts (workspace_id, area, key, version, content) values ('weiz', 'admission', ${k}, 1, ${txt[k]})`;
 };
 /** 올리기 세 단계(주소 → 저장소에 PUT → 등록) */
-async function upload(token: string, sid: string, o: J = {}) {
-  const pdf = new TextEncoder().encode("%PDF-1.4 가상 생기부");
+async function upload(token: string, sid: string, o: J = {}, pdf = new TextEncoder().encode("%PDF-1.4 가상 생기부")) {
   const u = ok200(await W(token, "admUploadUrl", { student_id: sid, stage: "B", size: pdf.length, ...o }));
   eq((await real(u.url, { method: "PUT", body: pdf, headers: { "content-type": "application/pdf", "x-upsert": "false" } })).status, 200, "화면과 같게 파일 그대로 올림");
   return { u, add: await W(token, "admRecordAdd", { student_id: sid, stage: "B", path: u.path, ...o }) };
@@ -140,10 +139,12 @@ Deno.test({ name: "올리기 전 확인: 권한·크기·AI 키·지시문이 �
   eq(AI.calls.length, 0);
 }});
 
-Deno.test({ name: "올리기(입력): 비공개 저장소 → 크기 확인 → 목록 → 글자로 바꾸기 작업(서버에서 끝까지)", ...opts, fn: async () => {
+Deno.test({ name: "올리기(입력): 비공개 저장소 → 크기 확인 → 목록 → 글자로 바꾸기 작업", ...opts, fn: async () => {
   await putPrompts(["pdf"]);
+  // 저장소가 이미 비공개로 있지만 제한이 다르면(예: 50MB·형식 제한 없음) 18MB·PDF 로 맞춘다
+  store.buckets.set("records", { public: false, limit: 50 * 1024 * 1024, mime: [] });
   const { u, add } = await upload(T.ed, S.A);
-  eq([store.buckets.get("records"), u.path.startsWith(`${S.A}/`), u.path.endsWith("_B_" + u.path.split("_B_")[1])], [{ public: false, limit: 18 * 1024 * 1024, mime: ["application/pdf"] }, true, true], "저장소는 처음 쓸 때 비공개로 만듦");
+  eq([store.buckets.get("records"), u.path.startsWith(`${S.A}/`), u.path.endsWith("_B_" + u.path.split("_B_")[1])], [{ public: false, limit: 18 * 1024 * 1024, mime: ["application/pdf"] }, true, true], "비공개 저장소의 제한을 18MB·PDF 로 맞춤");
   const a = ok200(add);
   const j = await waitJob(T.vw, a.job_id);
   eq([j.status, j.kind, j.steps, j.step, j.message, j.result.chars], ["done", "record_parse", 1, 1, "글자로 바꾸기를 마쳤습니다.", "가상 생기부 글자: 1학년 1학기 수학 A".length]);
@@ -204,7 +205,7 @@ Deno.test({ name: "진단(관리): 근거 뽑기 4번 → 6-2 채점과 같은 �
   eq(ok200(await W(T.vw, "admStudent", { student_id: S.A })).diagnoses.map((x: J) => x.has_advice), [true, false], "최신순");
 }});
 
-Deno.test({ name: "작업: 학생마다 하나·AI 오류면 실패(이어서 다시)·조언만 실패면 진단 남음·12분 소식 없으면 멈춤", ...opts, fn: async () => {
+Deno.test({ name: "작업: 학생마다 하나·AI 오류면 실패(이어서 다시)·조언만 실패면 진단 남음·한 번 실행에 한 단계·끊긴 단계는 한 번 더 그다음 실패", ...opts, fn: async () => {
   const [f] = await sql`select id::int as id from admission.record_files where student_id = ${S.A}`;
   let open!: () => void;
   AI.gate = new Promise((ok) => { open = ok; });
@@ -227,11 +228,53 @@ Deno.test({ name: "작업: 학생마다 하나·AI 오류면 실패(이어서 �
   const half = await waitJob(T.vw, ok200(await W(T.ad, "admDiagStart", { record_file_id: f.id })).job_id);
   eq([half.status, half.result.advice, half.message], ["done", "failed", "진단을 마쳤습니다. 조언을 만들지 못했습니다(AI 오류: boom). 진단은 저장했습니다."]);
   AI.mode = "ok";
-  // 오래 소식 없는 작업은 멈춤으로(시험: 직접 넣은 작업 줄)
+  // 한 번 실행에 한 단계: ② 가 끝나면 '다음 단계 대기'로 쉬고, 진행 확인(admJobGet)이 불러야 ③ 이 돈다
+  AI.calls.length = 0;
+  const one = ok200(await W(T.ad, "admDiagStart", { record_file_id: f.id })).job_id;
+  for (let i = 0; i < 200 && (await sql`select status from core.jobs where id = ${one}`)[0].status !== "queued"; i++) await sleep(20);
+  const [q1] = await sql`select status, step, message from core.jobs where id = ${one}`;
+  eq([q1.status, q1.step, q1.message, AI.calls.map((c) => c.kind).includes("advice")], ["queued", 1, "③ 조언 단계 대기", false], "② 만 돌고 멈춰 기다림");
+  await sleep(100);
+  eq(AI.calls.some((c) => c.kind === "advice"), false, "진행 확인 전에는 ③ 을 시작하지 않음");
+  eq((await waitJob(T.vw, one)).status, "done");
+  // 끊긴 단계(7분 넘게 소식 없음): 한 번 더. 창 두 개가 같이 불러도 한 번만 잡힘
+  const stale = (step: number, plan: string[], tries: number, extra: J = {}) => sql`insert into core.jobs (workspace_id, area, kind, target, status, step, steps, result, heartbeat_at, started_at, created_by)
+    values ('weiz', 'admission', 'record_diag', ${sql.json({ student_id: S.A, record_file_id: f.id, stage: "B", diagnose: true })}, 'running', ${step}, ${plan.length},
+            ${sql.json({ plan, record_file_id: f.id, student_id: S.A, run: "x", tries, ...extra })}, now() - interval '8 minutes', now() - interval '9 minutes', 'jad@test.kr') returning id::text as id`;
+  let open2!: () => void;
+  AI.gate = new Promise((ok) => { open2 = ok; });
+  AI.calls.length = 0;
+  const [s1] = await stale(0, ["extract", "advice"], 1);
+  const both = await Promise.all([W(T.vw, "admJobGet", { job_id: s1.id }), W(T.vw, "admJobGet", { job_id: s1.id })]);
+  eq(both.map((r) => ok200(r).job.status), ["running", "running"]);
+  eq(both.map((r) => r.json.job.message).filter((m: string) => m.includes("(끊겨서 다시 하는 중)")).length, 2);
+  await sleep(100);
+  eq(AI.calls.length, 4, "② 근거 뽑기를 한 번만 다시 시작(AI 4번)");
+  eq((await W(T.ad, "admDiagStart", { record_file_id: f.id })).json.code, "job_running", "다시 하는 중에는 새 작업 막음");
+  open2(); AI.gate = null;
+  const s1done = await waitJob(T.vw, s1.id);
+  eq([s1done.status, (await sql`select count(*)::int as n from admission.diagnoses where job_id = ${s1.id}`)[0].n], ["done", 1]);
+  // 같은 작업의 진단이 이미 있으면(끊기기 전에 저장됨) ② 를 다시 해도 새로 만들지 않음
+  AI.calls.length = 0;
+  const [s2] = await stale(0, ["extract", "advice"], 1);
+  await sql`update admission.diagnoses set job_id = ${s2.id} where id = ${s1done.result.diagnosis_id}`;
+  const s2done = await waitJob(T.vw, s2.id);
+  eq([s2done.status, s2done.result.diagnosis_id, AI.calls.filter((c) => c.kind !== "advice").length], ["done", s1done.result.diagnosis_id, 0]);
+  // 두 번째로도 끊기면: ② 는 쉬운 말로 실패(다시 시작 가능), ③ 은 진단을 남기고 끝
+  const [s3] = await stale(0, ["extract", "advice"], 2);
+  const f3 = ok200(await W(T.vw, "admJobGet", { job_id: s3.id })).job;
+  eq([f3.status, f3.error, f3.result.record_file_id, "run" in f3.result], ["failed", "② 근거 뽑기·채점 단계가 두 번 끊겨 멈췄습니다. [다시 시작]을 눌러 주세요(이미 끝난 단계는 다시 하지 않습니다).", f.id, false]);
+  eq(ok200(await W(T.vw, "admStudent", { student_id: S.A })).job_id, null, "멈춘 뒤에는 바로 다시 시작할 수 있음");
+  const again = await waitJob(T.vw, ok200(await W(T.ad, "admDiagStart", { record_file_id: f.id })).job_id);
+  eq(again.status, "done", "[다시 시작] = 같은 파일로 진단 다시");
+  const [s4] = await stale(1, ["extract", "advice"], 2, { diagnosis_id: s1done.result.diagnosis_id });
+  const f4 = ok200(await W(T.vw, "admJobGet", { job_id: s4.id })).job;
+  eq([f4.status, f4.result.advice, f4.message], ["done", "failed", "진단을 마쳤습니다. 조언 단계가 두 번 끊겨 조언은 만들지 못했습니다. 진단은 저장했습니다."]);
+  // 단계 정보가 없는 작업 줄(옛 모양)은 쉬운 말로 실패
   const [old] = await sql`insert into core.jobs (workspace_id, area, kind, target, status, heartbeat_at, started_at)
     values ('weiz', 'admission', 'record_diag', ${sql.json({ student_id: S.E, record_file_id: f.id, stage: "B", diagnose: true })}, 'running', now() - interval '13 minutes', now() - interval '20 minutes') returning id::text as id`;
   const st = ok200(await W(T.vw, "admJobGet", { job_id: old.id })).job;
-  eq([st.status, st.error.startsWith("작업이 12분 넘게")], ["failed", true]);
+  eq([st.status, st.error], ["failed", "작업 정보가 올바르지 않아 멈췄습니다. [다시 시작]을 눌러 주세요."]);
   eq(ok200(await W(T.vw, "admStudent", { student_id: S.E })).job_id, null);
   eq((await W(T.sad, "admJobGet", { job_id: old.id })).status, 200, "송도 학생 작업");
   await sql`update people.students set center_id = ${C["weiz:청라"]} where id = ${S.E}`;
@@ -253,6 +296,11 @@ Deno.test({ name: "글자로 바꾸기만 다시(입력)·진단과 결과 요�
   await sql`update people.students set center_id = ${C["weiz:청라"]} where id = ${S.A}`;
   eq((await W(T.sad, "admDiagGet", { diagnosis_id: d.id })).status, 404, "다른 센터");
   await sql`update people.students set center_id = ${C["weiz:송도"]} where id = ${S.A}`;
+  // 내용이 PDF 가 아니면 AI 를 부르기 전에 서버가 멈춤(쉬운 말)
+  const n0 = AI.calls.length;
+  const { add: addX } = await upload(T.ed, S.B, {}, new TextEncoder().encode("가상 글자 파일(PDF 아님)"));
+  const bad = await waitJob(T.vw, ok200(addX).job_id);
+  eq([bad.status, bad.error, AI.calls.length], ["failed", "올린 파일이 PDF가 아닙니다. 생기부 PDF 파일을 다시 올려 주세요.", n0]);
   // 관리가 올리면서 바로 진단(원본 '업로드하고 진단하기')
   const { add: add2 } = await upload(T.ad, S.E, { diagnose: true });
   const j = await waitJob(T.vw, ok200(add2).job_id);

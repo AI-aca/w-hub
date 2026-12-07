@@ -55,14 +55,16 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(열�
   const m = (role: string, ids: number[] | null = null) => ({ workspace_id: "weiz", area: "admission", role, center_ids: ids });
   for (const [e, ms] of [["adm-vw@test.kr", [m("viewer")]], ["adm-ed@test.kr", [m("editor")]], ["adm-ad@test.kr", [m("admin")]],
     ["adm-cvw@test.kr", [m("viewer", [S.cheong])]]] as [string, J[]][]) {
-    await token(request, e);
+    await token(request, e, e === "adm-ad@test.kr" ? "입시관리" : e === "adm-ed@test.kr" ? "입시입력" : "입시열람");
     await call(request, "userSave", { email: e, status: "approved", memberships: [...ms, { workspace_id: "weiz", area: "students", role: "viewer", center_ids: null }] });
+    await token(request, e, e === "adm-ad@test.kr" ? "입시관리" : e === "adm-ed@test.kr" ? "입시입력" : "입시열람"); // 승인 뒤 로그인 때 이름이 저장됨
   }
   // 가상가(송도·2028, 진단 2번) · 가상나(청라·2028, 진단 전) · 가상다(송도, 입시 등록 안 함) · 가상라(송도·2027 끝냄)
   for (const [k, n, c] of [["A", "가상가", S.song], ["B", "가상나", S.cheong], ["C", "가상다", S.song], ["D", "가상라", S.song]] as [string, string, number][]) {
     S[k] = (await call(request, "studentSave", { name: n, center_id: c, school_name: "가상중학교", memo: k === "A" ? "가상 메모(학생 화면에서만 고침)" : "" })).id;
   }
   for (const k of ["A", "B"]) await call(request, "studentTrackSave", { student_id: S[k], school_year: 2028 });
+  await call(request, "studentTrackSave", { student_id: S.B, school_year: 2029 }); // 두 학년도 모두 관리 중(목록·통계에서 한 번만 세는지)
   await call(request, "studentTrackSave", { student_id: S.D, school_year: 2027 });
   sql(`update people.student_tracks set status = 'done' where student_id = '${S.D}'`);
   // 가상 생기부 한 건(원본 PDF 자리 + 바꾼 글자) · 진단 두 번(1-2까지 → 2-1까지). 점수는 6-2 계산 모듈 그대로.
@@ -90,6 +92,8 @@ test("학생 목록: 등록한 학생만·통계 5칸·필터·끝낸 학생 보
   await expect(t.getByText("가상나")).toBeVisible();
   await expect(t.getByText("가상다"), "입시 등록 안 한 학생은 안 보임").toHaveCount(0);
   await expect(t.getByText("가상라"), "끝낸 학생은 처음엔 안 보임").toHaveCount(0);
+  await expect(t.getByText("가상나"), "두 학년도에 등록돼도 학년도를 고르지 않으면 한 줄").toHaveCount(1);
+  await expect(page.getByLabel("입시 학년도", { exact: true }).locator("option").first()).toHaveText("관리 중 전체 2");
   const kpis = page.getByLabel("진단 현황");
   await expect(kpis.locator(".kpi").nth(0).locator(".v")).toHaveText("2");
   await expect(kpis.locator(".kpi").nth(1).locator(".v")).toHaveText("1");
@@ -103,6 +107,11 @@ test("학생 목록: 등록한 학생만·통계 5칸·필터·끝낸 학생 보
   await expect(t.getByText("가상가")).toHaveCount(0);
   await expect(t.getByText("가상나")).toBeVisible();
   await page.getByLabel("내신 관문", { exact: true }).selectOption("");
+  // 학년도: 2029 를 고르면 그 학년도 줄만
+  await page.getByLabel("입시 학년도", { exact: true }).selectOption("2029");
+  await expect(t.getByText("가상나")).toHaveCount(1);
+  await expect(t.getByText("가상가")).toHaveCount(0);
+  await page.getByLabel("입시 학년도", { exact: true }).selectOption("");
   // 센터: 청라
   await page.getByLabel("센터", { exact: true }).selectOption({ label: "청라" });
   await expect(t.getByText("가상가")).toHaveCount(0);
@@ -130,6 +139,9 @@ test("학생 한 명: 학생 정보(읽기만)·올린 생기부·진단 이력(
   await expect(sum).toContainText("반영 과목 6개");
   await expect(page.getByRole("button", { name: "다시 진단" }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "바꾼 글자 보기" }).first()).toBeVisible();
+  await expect(page.getByLabel("올린 생기부")).toContainText("입시관리");
+  await expect(page.getByLabel("진단 이력")).toContainText("입시관리");
+  await expect(page.locator(".content"), "올린 사람·진단한 사람은 이름만(이메일 안 보임)").not.toContainText("@test.kr");
   await clean(page, "학생 한 명");
   await shot(page, "03_학생_원장");
   await page.getByLabel("결과 요약").scrollIntoViewIfNeeded();
@@ -140,7 +152,7 @@ test("학생 한 명: 학생 정보(읽기만)·올린 생기부·진단 이력(
 });
 
 test("올리기: 학기·PDF 고르기 → 올리는 중 → 진행 표시(단계) → 끝나면 새로 읽음 (저장소·작업은 가짜 응답)", async ({ page }) => {
-  let jobCalls = 0, finish = false;
+  let jobCalls = 0, phase: "run" | "fail" | "done" = "run";
   const seen: string[] = [];
   await open(page, "owner@test.kr", `/#/weiz/admission/${S.A}`);
   await page.route(`${WEB}/__fake_store/**`, (r: Route) => { seen.push(`${r.request().method()} ${r.request().headers()["content-type"]}`); return r.fulfill({ status: 200, body: "{}" }); });
@@ -148,12 +160,16 @@ test("올리기: 학기·PDF 고르기 → 올리는 중 → 진행 표시(단�
     const b = r.request().postDataJSON() as J;
     if (b.action === "admUploadUrl") { seen.push(`url ${b.stage} ${b.diagnose}`); return r.fulfill({ json: { ok: true, path: `${S.A}/9_C_test.pdf`, url: `${WEB}/__fake_store/upload` } }); }
     if (b.action === "admRecordAdd") { seen.push(`add ${b.path}`); return r.fulfill({ json: { ok: true, job_id: "00000000-0000-4000-8000-000000000001" } }); }
+    if (b.action === "admDiagStart") { seen.push(`restart ${b.record_file_id} ${b.diagnose}`); phase = "done"; return r.fulfill({ json: { ok: true, job_id: "00000000-0000-4000-8000-000000000002" } }); }
     if (b.action === "admJobGet") {
       jobCalls++;
       const now = new Date().toISOString(), st = new Date(Date.now() - 75_000).toISOString();
-      const job = finish
-        ? { id: b.job_id, kind: "admission_record", status: "done", step: 3, steps: 3, message: "진단을 마쳤습니다.", error: null, result: {}, created_at: st, started_at: st, finished_at: now, now }
-        : { id: b.job_id, kind: "admission_record", status: "running", step: 1, steps: 3, message: "② 근거 추출·채점 중", error: null, result: null, created_at: st, started_at: st, finished_at: null, now };
+      const fail = "② 근거 뽑기·채점 단계가 두 번 끊겨 멈췄습니다. [다시 시작]을 눌러 주세요(이미 끝난 단계는 다시 하지 않습니다).";
+      const job = phase === "done"
+        ? { id: b.job_id, kind: "record_diag", status: "done", step: 3, steps: 3, message: "진단을 마쳤습니다.", error: null, result: { record_file_id: 77 }, created_at: st, started_at: st, finished_at: now, now }
+        : phase === "fail"
+        ? { id: b.job_id, kind: "record_diag", status: "failed", step: 1, steps: 3, message: fail, error: fail, result: { record_file_id: 77 }, created_at: st, started_at: st, finished_at: now, now }
+        : { id: b.job_id, kind: "record_diag", status: "running", step: 1, steps: 3, message: "② 근거 추출·채점 중", error: null, result: null, created_at: st, started_at: st, finished_at: null, now };
       return r.fulfill({ json: { ok: true, job } });
     }
     return r.continue();
@@ -173,14 +189,23 @@ test("올리기: 학기·PDF 고르기 → 올리는 중 → 진행 표시(단�
   await expect(job).toContainText("② 근거 추출·채점 중");
   await expect(job).toContainText("진행 중");
   await expect(job.locator("progress")).toHaveAttribute("max", "100");
+  await expect(job).toContainText("창을 닫으면 진단이 지금 단계에서 쉽니다. 이 학생 화면을 다시 열면 이어집니다.");
   expect(seen).toEqual(["url C true", "PUT application/pdf", `add ${S.A}/9_C_test.pdf`]);
   await expect(page.getByRole("button", { name: "다시 진단" }).first(), "작업 중에는 다시 진단 막음").toBeDisabled();
   await clean(page, "진행 표시");
   await shot(page, "06_진행_표시");
-  finish = true;
+  // 끊겨서 멈춤 → [다시 시작] 으로 같은 파일 진단을 바로 다시
+  phase = "fail";
+  await expect(job).toContainText("멈췄습니다", { timeout: 10_000 });
+  await expect(job).toContainText("두 번 끊겨 멈췄습니다");
+  await expect(page.getByRole("button", { name: "다시 진단" }).first(), "멈춘 뒤에는 다시 진단 가능").toBeEnabled();
+  await clean(page, "멈춘 작업");
+  await shot(page, "07_멈춤_다시시작");
+  await job.getByRole("button", { name: "다시 시작" }).click();
   await expect(job).toContainText("끝났습니다", { timeout: 10_000 });
+  expect(seen.at(-1)).toBe("restart 77 true");
   expect(jobCalls).toBeGreaterThanOrEqual(2);
-  await shot(page, "07_진행_끝");
+  await shot(page, "07b_진행_끝");
 });
 
 test("권한: 열람은 보기만(올리기·진단·바꾼 글자 단추 없음, 원본 보기는 있음)", async ({ page }) => {

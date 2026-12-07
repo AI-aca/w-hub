@@ -2,6 +2,7 @@
 //   주소·서비스 키는 서버 함수 기본 환경 변수(SUPABASE_URL · SUPABASE_SERVICE_ROLE_KEY). 키 값은 어디에도 남기지 않는다(오류 글에도 넣지 않음).
 //   시험은 같은 두 변수를 가짜 저장소 주소로 바꿔 쓴다(tests/server/fake_storage.ts).
 //   저장소(버킷)는 migration 이 아니라 처음 쓸 때 서버가 비공개로 만든다(총괄 결정 12-07, 6-3). 이미 있는데 공개로 되어 있으면 쓰지 않고 멈춘다.
+//   이미 비공개로 있는데 크기·형식 제한이 다르면 이 규칙(BucketRule)으로 맞춘다(검수 낮음 4).
 import { fail } from "./util.ts";
 
 export interface BucketRule { id: string; maxBytes: number; mime: string[] }
@@ -17,14 +18,23 @@ const enc = (path: string) => path.split("/").map(encodeURIComponent).join("/");
 export const safePath = (p: string): boolean => /^[A-Za-z0-9_-][A-Za-z0-9_./-]{0,298}$/.test(p) && !p.includes("..");
 
 const ready = new Set<string>();
-/** 저장소가 없으면 비공개로 만들고, 있으면 공개가 아닌지 확인(한 번 확인하면 이 서버가 살아 있는 동안 다시 묻지 않음) */
+/** 저장소가 없으면 비공개로 만들고, 있으면 공개가 아닌지 확인하고 크기·형식 제한을 맞춘다(한 번 확인하면 이 서버가 살아 있는 동안 다시 묻지 않음) */
 export async function ensureBucket(b: BucketRule): Promise<void> {
   if (ready.has(b.id)) return;
   const { url, key } = env();
   const got = await fetch(`${url}/storage/v1/bucket/${encodeURIComponent(b.id)}`, { headers: auth(key) });
   if (got.ok) {
-    const info = await got.json().catch(() => ({})) as { public?: boolean };
+    const info = await got.json().catch(() => ({})) as { public?: boolean; file_size_limit?: number | null; allowed_mime_types?: string[] | null };
     if (info.public !== false) fail("파일 저장소가 공개로 되어 있어 쓰지 않습니다. 원장님께 알려 주세요.", 503, "storage_public");
+    const mime = [...(info.allowed_mime_types ?? [])].sort().join(","), want = [...b.mime].sort().join(",");
+    if (Number(info.file_size_limit ?? 0) !== b.maxBytes || mime !== want) {
+      const put = await fetch(`${url}/storage/v1/bucket/${encodeURIComponent(b.id)}`, {
+        method: "PUT", headers: { ...auth(key), "content-type": "application/json" },
+        body: JSON.stringify({ id: b.id, name: b.id, public: false, file_size_limit: b.maxBytes, allowed_mime_types: b.mime }),
+      });
+      await put.body?.cancel();
+      if (!put.ok) fail(`파일 저장소의 크기·형식 제한을 맞추지 못했습니다(${put.status}). 원장님께 알려 주세요.`, 502, "storage_failed");
+    }
   } else {
     await got.body?.cancel();
     const made = await fetch(`${url}/storage/v1/bucket`, {
