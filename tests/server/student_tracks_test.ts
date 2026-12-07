@@ -283,6 +283,27 @@ Deno.test({ name: "연도 — 해가 바뀌어도 수강 중 학생은 지난해
   eq(await yrs("마"), [year - 2], "나중에 줄을 고쳐도(updated_at 올해) 가장 이른 '수강생 저장' 기록의 해 그대로");
 }});
 
+Deno.test({ name: "연도 — 결석만 있는 수업 기록도 그 해에 넣음(확인 검수 N-3: 반에 있었으므로)", ...opts, fn: async () => {
+  const courses = (await W(T.owner, "classMeta")).json.courses as J[];
+  const open = courses.find((c) => c.name === "2028 영재학교반")!.id;
+  // 빠진 학생 마: 2035년 회차에 '결석' 기록 하나만 있음(출석 기록 없음)
+  const [tm] = await sql`insert into class.terms (course_id, name, starts_on, ends_on) values (${open}, '결석 시험 학기', '2035-03-01', '2036-02-28') returning id`;
+  const [kl] = await sql`insert into class.classes (course_id, name) values (${open}, '결석시험반') returning id`;
+  const [ss] = await sql`insert into class.sessions (term_id, on_date) values (${tm.id}, '2035-05-05') returning id`;
+  await sql`insert into class.session_cells (session_id, class_id) values (${ss.id}, ${kl.id})`;
+  await sql`insert into class.records (session_id, class_id, student_id, att) values (${ss.id}, ${kl.id}, ${S.마}, '결석')`;
+  try {
+    const g = (await W(T.vw, "studentGet", { id: S.마 })).json;
+    eq(Object.keys(g.years).map(Number), [2035], "결석만 있는 해(2035)가 들어감");
+    eq(g.years["2035"], ["special"]);
+    const list = Object.fromEntries(((await W(T.vw, "studentList")).json.rows as J[]).map((x) => [x.name, x.years]));
+    eq(list.마, g.years, "목록도 같은 값");
+  } finally {
+    await sql`delete from class.terms where id = ${tm.id}`;
+    await sql`delete from class.classes where id = ${kl.id}`;
+  }
+}});
+
 Deno.test({ name: "새 표: RLS 켜짐, 공개 키(anon·authenticated) 권한 0, migration 0012 다시 실행해도 자료 그대로", ...opts, fn: async () => {
   const t = await sql`select n.nspname || '.' || c.relname as t, c.relrowsecurity as rls,
                         has_table_privilege('anon', c.oid, 'select,insert,update,delete') as anon,

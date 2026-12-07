@@ -2,7 +2,7 @@
 // 원자료는 서버 naesinQuery(원본 resultQuery S-35): 통계·우수자는 고른 학년도, 추이는 전 학년도. 계산·글자는 계산 파일(naesin_calc)이 내고
 // 여기서는 그리기만 한다(result_view.ts). 사이드바의 학교·학년·학교급·시험을 그대로 쓴다(원본과 같음).
 // 다른 탭(성적 입력)에 다녀오면 새로 받는다(원본은 탭을 옮길 때 다시 계산). 담당자별 통계는 관리 권한만(원본 '관리자만', Q-03).
-import { html, nothing, type TemplateResult } from "lit-html";
+import { html, type TemplateResult } from "lit-html";
 import { examName, gradeTxt, inSchoolOf, peopleOf, personView, type QRow, schoolTable, schoolTrend, statsView } from "../../../shared/core/naesin_calc";
 import { api } from "../../../shared/core/api";
 import { errMsg, toast } from "../../../shared/ui/ui";
@@ -13,6 +13,8 @@ import { lines, personTable, statsBody, studentTable, table } from "./result_vie
 import "./result.css";
 
 const Q = { key: "", rows: null as QRow[] | null, err: "", stale: true, person: "" };
+/** 원자료를 다시 받기([다시 불러오기] 단추). 마지막으로 받은 화면(app)으로 다시 그린다 */
+let again = (): void => {};
 /** 성적 입력·변경 기록 탭에 있으면 다음에 결과 탭을 열 때 새로 받는다 */
 export function markStale(): void { Q.stale = true; }
 export function resetResults(): void { Object.assign(Q, { key: "", rows: null, err: "", stale: true, person: "" }); }
@@ -20,6 +22,7 @@ export function resetResults(): void { Object.assign(Q, { key: "", rows: null, e
 /** 원자료(한 센터·과목, all 이면 전 학년도). 받는 중이면 null */
 export function qRows(app: App, all: boolean): QRow[] | null {
   const key = `${N.center}|${N.subject}|${all ? "*" : N.year}`;
+  again = () => { Q.stale = true; app.redraw(); };
   if (Q.key !== key || Q.stale) {
     Q.key = key; Q.stale = false; Q.rows = null; Q.err = "";
     void (async () => {
@@ -35,7 +38,11 @@ export function qRows(app: App, all: boolean): QRow[] | null {
 export const centerName = (): string => { const c = N.boot?.centers.find((x) => x.id === N.center); return (c?.display_name || c?.name || "").trim(); };
 const schoolName = (): string => schoolsOf(N.center).find((s) => s.id === N.school)?.name ?? "";
 const pick = () => ({ sem: N.sem, period: N.period, school: N.school, grade: N.grade, level: N.level });
-export const wrap = (body: TemplateResult): TemplateResult => html`<div class="content">${Q.err ? html`<div class="card" style="margin-bottom:12px"><div class="empty">${Q.err}</div></div>` : nothing}${body}</div>`;
+/** 원자료를 받지 못했으면(서버 오류·연결 끊김) 알림과 [다시 불러오기]만 보인다 — 빈 자료로 '0명·기록 없음'을 그려 자료가 없는 것처럼 보이지 않게(품질 5-C D2) */
+export const wrap = (body: TemplateResult): TemplateResult => html`<div class="content">${Q.err
+  ? html`<div class="card" role="alert"><div class="empty"><b>결과를 불러오지 못했습니다.</b><br>${Q.err}
+      <div style="margin-top:12px"><button class="btn sm" @click=${() => again()}>다시 불러오기</button></div></div></div>`
+  : body}</div>`;
 const loading = html`<div class="loading">불러오는 중…</div>`;
 
 /** 통계(원본 rRenderStats): 고른 시험·학교·학년·학교급 */

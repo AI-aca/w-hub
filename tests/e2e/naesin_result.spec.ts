@@ -227,6 +227,42 @@ test("우수자 이미지(검수 L-2·L-3): 학생 600명이면 캔버스 한도
   await expect(page.locator(".nr-off")).toHaveCount(0);
 });
 
+test("서버 오류 때(품질 5-C D2): 알림과 [다시 불러오기]만 — '0명·기록 없음'을 그리지 않음, 다시 불러오면 결과가 나옴", async ({ page }) => {
+  let broken = true;
+  await page.route("**/api", async (r) => {
+    if (!broken || !String(r.request().postData() ?? "").includes("\"naesinQuery\"")) return r.fallback();
+    await r.fulfill({ status: 500, json: { ok: false, error: "서버 오류가 발생했습니다. 잠시 뒤 다시 시도해 주세요.", code: "server" } });
+  });
+  await open(page, "nr-vw@test.kr", "stats");
+  const main = page.locator(".main");
+  const alert = main.getByRole("alert");
+  await expect(alert).toContainText("결과를 불러오지 못했습니다.");
+  await expect(alert).toContainText("잠시 뒤 다시 시도해 주세요.");
+  await expect(main.locator(".kpis")).toHaveCount(0);
+  await expect(main).not.toContainText("응시 인원");
+  await shot(page, "88_내신_결과_서버오류");
+  // 다른 탭(학교별·학생별 추이)도 같은 모양. 탭을 옮기면 원자료를 다시 받으므로 그 응답(실패)을 기다린 뒤 본다
+  const queried = () => page.waitForResponse((r) => String(r.request().postData() ?? "").includes("\"naesinQuery\""));
+  let q = queried();
+  await page.getByRole("tablist").getByText("학교별 추이").click();
+  await q;
+  await expect(main.getByRole("alert")).toContainText("결과를 불러오지 못했습니다.");
+  await expect(main).not.toContainText("기록이 없습니다");
+  await page.getByRole("tablist").getByText("학생별 추이").click();
+  await expect(main.getByRole("alert")).toContainText("결과를 불러오지 못했습니다.");
+  await expect(main.getByLabel("학생 이름 검색")).toHaveCount(0);
+  q = queried();
+  await page.getByRole("tablist").getByText("통계").click(); // 고른 학년도로 다시 받음 → 또 실패
+  await q;
+  await expect(main.getByRole("alert")).toContainText("결과를 불러오지 못했습니다.");
+  await expect(main.locator(".kpis")).toHaveCount(0);
+  broken = false;
+  await main.getByRole("button", { name: "다시 불러오기" }).click();
+  await expect(main.getByRole("alert")).toHaveCount(0);
+  await expect(main.locator(".kpis")).toContainText("응시 인원 (입력 4명)");
+  await page.unroute("**/api");
+});
+
 test("사용법 안내: 사이드바 단추로 창이 열림", async ({ page }) => {
   await open(page, "nr-vw@test.kr", "stats");
   await page.getByRole("button", { name: "사용법 안내" }).click();

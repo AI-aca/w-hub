@@ -26,9 +26,10 @@ addEventListener("beforeunload", (e) => { if (E.dirty && !leavingPage()) { saveD
 
 // ---- 브라우저 임시 저장본(원본 L1145~L1161): 저장 전 입력을 시험별로 이 브라우저에 ----
 const DK = () => `whub.analysis.draft.${E.key}`;
-export function saveDraft(): void {
-  if (!E.key || !E.dirty) return;
-  try { localStorage.setItem(DK(), JSON.stringify({ at: Date.now(), rows: E.rows, author: E.author, comment: E.comment, memo: E.memo })); } catch { /* 저장 불가 */ }
+/** 남겼으면 true(고친 것이 없거나 브라우저 저장이 막혔으면 false) */
+export function saveDraft(): boolean {
+  if (!E.key || !E.dirty) return false;
+  try { localStorage.setItem(DK(), JSON.stringify({ at: Date.now(), rows: E.rows, author: E.author, comment: E.comment, memo: E.memo })); return true; } catch { return false; /* 저장 불가 */ }
 }
 export function dropDraft(): void { try { if (E.key) localStorage.removeItem(DK()); } catch { /* 저장 불가 */ } }
 /** 칸을 고칠 때마다: 저장 안 됨 표시 + 임시 저장본 */
@@ -112,12 +113,33 @@ async function run(app: App, fn: () => Promise<void>): Promise<void> {
   try { await fn(); } catch (e) { toast(errMsg(e), "bad"); } finally { E.busy = false; app.redraw(); }
 }
 
-async function doSave(app: App, fixed: number, force: boolean): Promise<void> {
+/** 저장 실패 창(품질 5-D): 잠깐 뜨는 알림만으로는 놓치기 쉬워, 무엇이 남았는지와 [다시 저장]을 창으로 보인다.
+ *  임시 저장본은 실제로 남겼을 때만 그렇다고 말한다(검수 낮음 1: 고친 것이 없거나 브라우저 저장이 막히면 남지 않음) */
+function saveFailed(app: App, msg: string, retry: () => void): void {
+  const kept = saveDraft();
+  const left = kept ? "입력한 내용은 화면에 그대로 있고, 이 브라우저에 임시 저장본으로도 남겨 두었습니다."
+    : E.dirty ? "입력한 내용은 화면에 그대로 있습니다. 이 브라우저에는 임시 저장본을 남기지 못했으니, 창을 닫거나 다른 시험으로 옮기기 전에 다시 저장해 주세요."
+    : "입력한 내용은 화면에 그대로 있습니다.";
+  openDialog("저장하지 못했습니다", (close) => html`<div class="db" style="white-space:pre-line">${msg}
+${left}</div>
+    <div class="df"><button class="btn" @click=${close}>확인</button>
+      <button class="btn pri" @click=${() => { close(); retry(); }}>다시 저장</button></div>`);
+  app.redraw();
+}
+
+async function doSave(app: App, fixed: number, force: boolean, spellSkipped = false): Promise<void> {
   await run(app, async () => {
-    const r = await api<Stamp & { n: number; unchanged?: boolean }>("anaSave", { ...keyArgs(), base: E.ver, force, author: E.author, comment: E.comment, memo: E.memo, questions: E.rows });
-    if (r.conflict) { showConflict(app, r, "저장", () => void doSave(app, fixed, true)); return; }
+    let r: Stamp & { n: number; unchanged?: boolean };
+    try {
+      r = await api<Stamp & { n: number; unchanged?: boolean }>("anaSave", { ...keyArgs(), base: E.ver, force, author: E.author, comment: E.comment, memo: E.memo, questions: E.rows });
+    } catch (e) {
+      if ((e as { code?: string }).code === "no_session") throw e; // 로그인 만료는 공통 처리(다시 로그인 창)
+      saveFailed(app, errMsg(e), () => void doSave(app, fixed, force, spellSkipped));
+      return;
+    }
+    if (r.conflict) { showConflict(app, r, "저장", () => void doSave(app, fixed, true, spellSkipped)); return; }
     dropDraft(); E.dirty = false;
-    toast(r.unchanged ? "바뀐 내용이 없습니다." : `저장했습니다. (${r.n}문항${fixed ? ` · 존칭·오타 ${fixed}곳 정정` : ""})`, "ok");
+    toast(r.unchanged ? "바뀐 내용이 없습니다." : `저장했습니다. (${r.n}문항${fixed ? ` · 존칭·오타 ${fixed}곳 정정` : ""})${spellSkipped ? " · AI 키가 없어 존칭·오타 분석은 건너뜀" : ""}`, "ok");
     await Promise.all([loadList(app, true), openEditor(app)]);
   });
 }
@@ -127,9 +149,9 @@ export async function saveClick(app: App): Promise<void> {
   if (E.busy) return;
   try {
     const r = await api<Stamp>("anaStamp", keyArgs());
-    if (r.ver !== E.ver) { showConflict(app, r, "저장", () => void spellThenSave(app, (n) => doSave(app, n, true))); return; }
+    if (r.ver !== E.ver) { showConflict(app, r, "저장", () => void spellThenSave(app, (n, skipped) => doSave(app, n, true, skipped))); return; }
   } catch { /* 확인 못 하면 저장 때 서버가 다시 본다 */ }
-  await spellThenSave(app, (n) => doSave(app, n, false));
+  await spellThenSave(app, (n, skipped) => doSave(app, n, false, skipped));
 }
 
 /** 직전 저장본으로 되돌리기(B-24): 맞바꾸기 */
