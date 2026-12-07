@@ -203,6 +203,16 @@ Deno.test({ name: "진단(관리): 근거 뽑기 4번 → 6-2 채점과 같은 �
   const [d2] = await sql`select advice_json from admission.diagnoses where id = ${j2.result.diagnosis_id}`;
   eq([d2.advice_json.summary, d2.advice_json.finalChecks.length, d2.advice_json.penaltyWarnings, d2.advice_json.roadmap[0].what], ["가상 요약", 3, ["가상 주의"], "가상 할 일"]);
   eq(ok200(await W(T.vw, "admStudent", { student_id: S.A })).diagnoses.map((x: J) => x.has_advice), [true, false], "최신순");
+  // 결과 요약의 종합 의견은 교사용 규칙으로 거름('(+N점)' 지움, 52번 4-2 P-1): 열람·관리 모두. 목록·학생·작업 진행 응답에도 AI 문장이 없음
+  const raw = "가상 요약 (최대 +3점) 하기 (연결 항목 4·5번)";
+  await sql`update admission.diagnoses set advice_json = jsonb_set(advice_json, '{summary}', to_jsonb(${raw}::text)) where id = ${j2.result.diagnosis_id}`;
+  for (const t of [T.vw, T.ad]) {
+    const r = ok200(await W(t, "admDiagGet", { diagnosis_id: j2.result.diagnosis_id }));
+    eq([r.diagnosis.summary, JSON.stringify(r).includes("+3점")], ["가상 요약 하기 (연결 항목 4·5번)", false], "결과 요약 거름");
+  }
+  const others = [ok200(await W(T.vw, "admList")), ok200(await W(T.vw, "admStudent", { student_id: S.A })), ok200(await W(T.vw, "admJobGet", { job_id: j2.id }))];
+  for (const o of others) eq([JSON.stringify(o).includes("+3점"), JSON.stringify(o).includes("가상 요약")], [false, false], "목록·학생·작업 진행에 AI 문장 없음");
+  await sql`update admission.diagnoses set advice_json = jsonb_set(advice_json, '{summary}', to_jsonb('가상 요약'::text)) where id = ${j2.result.diagnosis_id}`;
 }});
 
 Deno.test({ name: "작업: 학생마다 하나·AI 오류면 실패(이어서 다시)·조언만 실패면 진단 남음·한 번 실행에 한 단계·끊긴 단계는 한 번 더 그다음 실패", ...opts, fn: async () => {
