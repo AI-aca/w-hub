@@ -11,7 +11,7 @@ import { compareSci } from "../../tools/migrate/sci_compare.ts";
 import { copyFiles, FILE_JOBS, pairsOf, unlinkedOf } from "../../tools/migrate/record_files_copy.ts";
 import { matKindOf, matNameOf, totalOf } from "../../tools/migrate/jobs/sci_derive.ts";
 import { FAKE_KEY, serveStorage } from "../server/fake_storage.ts";
-import { questionTitle } from "../../supabase/functions/api/lib/admission_interview.ts";
+import { questionTitle } from "../../supabase/functions/api/lib/admission_iqparse.ts";
 import { studentAccess } from "../../supabase/functions/api/lib/admission_studentlink.ts";
 import { linkToken } from "../../supabase/functions/api/lib/admission_link.ts";
 import { sha256 } from "../../supabase/functions/api/lib/util.ts";
@@ -130,6 +130,15 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
   await t.step("원본 대조값: 학생 8 · 자소서 13 · 피드백 2 · AI 3 · 첨삭 2 · 예상질문 2 · 생기부 글 3 · 채점 2 · 설정 8 · 저장소 파일 6", () => {
     const n = Object.fromEntries(Object.entries(data.check).filter(([k]) => !k.startsWith("fp_")));
     eq(n, { rows: 49, student: 8, ps: 13, fb: 2, ai: 3, ann: 2, iq: 2, parsed: 3, basis: 2, set: 8, obj: 6 });
+  });
+
+  await t.step("명령 줄 run.ts 는 서버 연결(db.ts)을 불러오지 않음 — SUPABASE_DB_URL 없이 돌려도 표준 오류가 비어 있음(다른 시험이 출력을 JSON 으로 읽음)", async () => {
+    const env = Deno.env.toObject();
+    delete env.SUPABASE_DB_URL;
+    const r = await new Deno.Command(Deno.execPath(), { args: ["run", "-A", "--config", "tools/migrate/deno.json", "tools/migrate/run.ts", "list"],
+      cwd: new globalThis.URL("../../", import.meta.url), env, clearEnv: true, stdout: "piped", stderr: "piped" }).output();
+    eq([r.code, new TextDecoder().decode(r.stderr)], [0, ""]);
+    ok(new TextDecoder().decode(r.stdout).includes("sci"));
   });
 
   await t.step("파일 이름·총점 풀기(derive)", () => {

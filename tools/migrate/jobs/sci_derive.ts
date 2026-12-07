@@ -5,7 +5,7 @@
 //   - 학교별 문항 설정(settings 'schools' JSON 글) → 학교·문항·세부 항목.
 //   - 입학요강·기출 파일: 옛 저장소 파일 이름(ENC_ + base64url 또는 영문 줄임) → 보이는 이름, 종류(입학요강/기출)는 옛 화면의 거르기 낱말로, 학교는 W-HUB matSchoolOf.
 // 모양이 깨진 값은 던지지 않고 bad 표시를 단다(옮기기가 목록으로 낸다).
-import { parseQuestions, questionTitle, type IqQuestion } from "../../../supabase/functions/api/lib/admission_interview.ts";
+import { parseQuestions, questionTitle, type IqQuestion } from "../../../supabase/functions/api/lib/admission_iqparse.ts";
 import { matSchoolOf, OLD_LINK_RE } from "../../../supabase/functions/api/lib/admission_sci.ts";
 
 export const OLD_REC_BUCKET = "sci_student_records", OLD_MAT_BUCKET = "sci_school_materials";
