@@ -1,12 +1,15 @@
 // 저장 전 존칭·오타 분석 창(원본 spellThenSave·spApply L1272~L1322, V-19·B-26).
 // 대상 = 보이는 칸의 문항 내용·비고 + 총평(존칭도) + 비고(메모) 중 한글이 있고 이번에 이미 점검한 글이 아닌 것(spellTargets, 원본과 대조).
 // 서버(anaSpell)가 키·모델이 없다고 하면(disabled) 분석 없이 저장한다. 분석이 실패해도 [분석 없이 저장]은 늘 된다.
+// AI 키·모델이 없다고 알고 있으면(anaCodes 의 ai=false) 분석 창을 띄우지 않고 바로 저장하고, 저장 알림에 '건너뜀'을 적는다(품질 5-D E1:
+// 큰 시험에서 '분석을 하지 못했습니다 · 잠시 뒤 다시'가 매번 떠 실패처럼 보이던 것).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { applyFix, fieldsOf, spellCtx, spellTargets, type SpellTarget } from "../../shared/core/paper_calc";
 import { errMsg, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { E } from "./editor";
+import { A } from "./state";
 
 interface Fix { id: string; wrong: string; right: string; reason: string; choice?: "fix" | "keep" }
 const spellOk = new Set<string>(); // 이미 점검을 마친 글(다시 묻지 않음)
@@ -23,14 +26,15 @@ const ctx = (text: string, wrong: string, right: string): TemplateResult => {
   return html`${c.more0 ? "…" : ""}${c.pre}<del>${wrong}</del> → <ins>${right}</ins>${c.post}${c.more1 ? "…" : ""}`;
 };
 
-export async function spellThenSave(app: App, save: (fixed: number) => Promise<void>): Promise<void> {
+export async function spellThenSave(app: App, save: (fixed: number, skipped?: boolean) => Promise<void>): Promise<void> {
   const targets: SpellTarget[] = spellTargets(E.rows, fieldsOf(E.layout, E.level), E.comment, E.memo, spellOk);
   if (!targets.length) return save(0);
+  if (A.codes && !A.ai) return save(0, true); // 설정을 아직 못 받았으면(A.codes 없음) 전처럼 서버에 물음
   const st = { phase: "wait" as "wait" | "err" | "list", err: "", fixes: [] as Fix[], cancelled: false, done: false };
   const byId = new Map(targets.map((t) => [t.id, t]));
-  const finish = (close: () => void, fixed: number | null) => {
+  const finish = (close: () => void, fixed: number | null, skipped = false) => {
     if (st.done) return; st.done = true; st.cancelled = true; close();
-    if (fixed !== null) void save(fixed);
+    if (fixed !== null) void save(fixed, skipped);
   };
   const apply = (close: () => void) => {
     let n = 0;
@@ -66,7 +70,8 @@ export async function spellThenSave(app: App, save: (fixed: number) => Promise<v
     if (r.disabled || !fixes.length) {
       for (const t of targets) spellOk.add(t.text);
       if (!r.disabled) toast("고칠 존칭·오타가 없습니다.");
-      finish(d.close, 0); return;
+      else A.ai = false; // 연 뒤에 키가 지워진 경우: 다음 저장부터는 창 없이
+      finish(d.close, 0, !!r.disabled); return;
     }
     st.fixes = fixes.map((f) => ({ ...f, reason: f.reason || "" })); st.phase = "list"; d.redraw();
   } catch (e) {
