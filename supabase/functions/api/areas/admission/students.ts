@@ -3,6 +3,7 @@
 // 대상 = '영재학교·과학고' 등록 학생만(lib/admission_scope.ts). 등록 줄(입시 학년도)마다 한 줄 — 학년도 고르기는 등록 줄의 학년도(카드 '중복 정리' 2).
 //   처음 화면은 관리 중(active) 등록만, 끝낸 등록(지난 학년도)·보관한 학생은 '끝낸 학생도 보기'를 켰을 때만(57번 5절).
 //   점수·관문은 학생마다 가장 최근 진단 1건(원본 listStudents 와 같음). 학생 기본 정보·메모는 [학생] 것을 그대로 읽어 보인다(고치기는 [학생]에서만).
+//   끝나지 않은 작업(진행 중·다음 단계 대기)이 있으면 그 상태를 함께 보낸다(목록의 '진단 중'·'진단 대기' 표시, 재검수 낮음 3).
 //   올린 사람·진단한 사람은 계정 이름만 보낸다(이메일은 화면에 보내지 않음, 5-D 분석과 같게 — 검수 낮음 1). 이름이 없으면 빈 값 → 화면 '이름 없음'.
 import { defineAction } from "../../lib/registry.ts";
 import { admStudent, admWs, AREA, centerIds, scoringOf } from "../../lib/admission_scope.ts";
@@ -19,7 +20,9 @@ export default [
         select t.id::int as track_id, s.id::text as student_id, s.name, s.name_no, s.center_id::int as center_id, s.school_name,
                t.school_year, t.status as track_status, s.status as student_status,
                (select count(*)::int from admission.record_files f where f.student_id = s.id and f.status = 'active') as files,
-               d.id as diag_id, d.stage as diag_stage, d.total::float8 as diag_total, d.gate_status as diag_gate, d.created_at as diag_at, d.engine as diag_engine
+               d.id as diag_id, d.stage as diag_stage, d.total::float8 as diag_total, d.gate_status as diag_gate, d.created_at as diag_at, d.engine as diag_engine,
+               (select j.status from core.jobs j where j.workspace_id = ${ws} and j.area = ${AREA} and j.target->>'student_id' = s.id::text
+                  and j.status in ('queued', 'running') order by j.created_at desc limit 1) as job
         from people.student_tracks t join people.students s on s.id = t.student_id
         left join lateral (select x.id::int as id, x.stage, x.total, x.gate_status, x.created_at, x.engine from admission.diagnoses x
                            where x.student_id = s.id order by x.created_at desc, x.id desc limit 1) d on true
@@ -34,7 +37,7 @@ export default [
         ok: true, target: (await scoringOf(tx)).target, ai: await aiReady(tx), years,
         rows: rows.map((r) => ({
           track_id: r.track_id, student_id: r.student_id, name: r.name, name_no: r.name_no, center_id: r.center_id, school_name: r.school_name,
-          school_year: r.school_year, track_status: r.track_status, student_status: r.student_status, files: r.files,
+          school_year: r.school_year, track_status: r.track_status, student_status: r.student_status, files: r.files, job: r.job ?? null,
           last: r.diag_id ? { id: r.diag_id, stage: r.diag_stage, total: r.diag_total, gate: r.diag_gate, created_at: r.diag_at, engine: r.diag_engine } : null,
         })),
       };

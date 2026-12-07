@@ -1,9 +1,10 @@
 // 입시 › 학생 한 명 — 고른 진단의 결과 요약(진단지 1쪽의 값: 총점·남은 학기 최대·목표·구간·영역별·내신 관문). 6-3.
-// 문구는 원본 진단지(52번 4-2) 1쪽과 같게. 진단지 3종(학부모용·교사용·관리자용)·30항목·조언·실행 계획은 6-4 에서.
+// 문구는 원본 진단지(52번 4-2) 1쪽과 같게. 진단지 3종(학부모용·교사용·관리자용)·30항목·조언·실행 계획은 진단지 화면(report.ts, 6-4)에서.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { D, GATE_CLS } from "./state";
+import { reportLinks } from "./student";
 
 const AREA_KO = ["영역 1 · 학업역량", "영역 2 · 진로적합성", "영역 3 · 인성"];
 const GATE_HEAD = { fail: "위기", warn: "주의 (B 2개)", pass: "현재 통과" } as const;
@@ -18,7 +19,7 @@ function bar(name: string, cur: number, max: number, best: number | null): Templ
       <i style="width:${p}%;background:var(--brand)"></i><i style="width:${pa}%;background:var(--info-soft)"></i></div></div>`;
 }
 
-export function summaryCard(_app: App): TemplateResult {
+export function summaryCard(app: App): TemplateResult {
   if (D.diagErr) return html`<div class="card"><div class="empty">${D.diagErr}</div></div>`;
   const d = D.diagData;
   if (!d || d.id !== D.diag) return html`<div class="card"><div class="loading">결과 요약 불러오는 중…</div></div>`;
@@ -45,6 +46,7 @@ export function summaryCard(_app: App): TemplateResult {
       ${ac.map((c, i) => bar(AREA_KO[i] ?? `영역 ${i + 1}`, c, am[i] ?? 0, null))}
       ${bar("전체 합계", cur, am.reduce((a, b) => a + b, 0) || 400, best)}
       ${d.summary ? html`<h4 style="margin:14px 0 6px">종합 의견</h4><p style="margin:0;white-space:pre-wrap">${d.summary}</p>` : nothing}
-      <p class="note" style="margin:12px 0 0">${d.has_advice ? "" : "조언이 아직 없습니다. "}학부모용·교사용·관리자용 진단지(30개 항목·실행 계획·PDF)는 다음 단계에서 열립니다.</p>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px"><span class="note">${d.has_advice ? "" : "조언이 아직 없습니다. "}진단지(30개 항목·실행 계획·인쇄·PDF):</span>
+        ${D.id ? reportLinks(app, D.id, d) : nothing}</div>
     </div></div>`;
 }

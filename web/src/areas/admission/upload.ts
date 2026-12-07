@@ -99,13 +99,29 @@ export function watchJob(app: App, id: string): void {
   app.redraw();
 }
 
-/** 멈춘 작업을 같은 파일로 다시 시작할 수 있는지(진단 = 관리, 글자로 바꾸기만 = 입력) */
+/** 멈춘 작업을 다시 시작할 수 있는지(진단·조언 다시 만들기 = 관리, 글자로 바꾸기만 = 입력) */
 function restartable(app: App, j: Job): boolean {
+  if (j.kind === "record_advice") return !!Number(j.result?.diagnosis_id ?? 0) && !!D.data?.ai && can(app, "admission", "admin");
   const fid = Number(j.result?.record_file_id ?? 0);
   return !!fid && !!D.data?.ai && can(app, "admission", j.kind === "record_diag" ? "admin" : "editor");
 }
 async function restart(app: App, j: Job): Promise<void> {
   try {
+    if (j.kind === "record_advice") {
+      const r = await api<{ job_id: string }>("admAdviceRedo", { diagnosis_id: Number(j.result?.diagnosis_id) });
+      toast("다시 시작했습니다.", "ok");
+      watchJob(app, r.job_id);
+      return;
+    }
+    // 글자 바꾸기만 하던 작업: 멈춘 뒤에 글자가 이미 저장돼 있으면 할 일이 없다(재검수 낮음 2) — 새로 읽어 보고 쉬운 말로 알린다
+    if (j.kind !== "record_diag" && D.id) {
+      await loadStudent(app, D.id);
+      if (D.data?.files.find((f) => f.id === Number(j.result?.record_file_id))?.has_text) {
+        toast("이 파일은 이미 글자로 바꿔 두었습니다. 다시 시작하지 않아도 됩니다.", "ok");
+        D.job = null; app.redraw();
+        return;
+      }
+    }
     const r = await api<{ job_id: string }>("admDiagStart", { record_file_id: Number(j.result?.record_file_id), diagnose: j.kind === "record_diag" });
     toast("다시 시작했습니다.", "ok");
     watchJob(app, r.job_id);
@@ -129,6 +145,6 @@ export function jobCard(app: App): TemplateResult {
     ${end ? nothing : html`<div class="note">단계 ${Math.min(j.step + 1, j.steps)} / ${j.steps} · 창을 닫으면 진단이 지금 단계에서 쉽니다. 이 학생 화면을 다시 열면 이어집니다.</div>`}
     ${j.status === "failed" ? html`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">
       ${restartable(app, j) ? html`<button class="btn sm pri" @click=${() => restart(app, j)}>다시 시작</button>` : nothing}
-      <span class="note">이미 끝난 단계(글자로 바꾸기 등)는 다시 하지 않습니다.</span></div>` : nothing}
+      <span class="note">${j.kind === "record_advice" ? "점수는 바뀌지 않습니다. 이전 조언은 그대로 있습니다." : "이미 끝난 단계(글자로 바꾸기 등)는 다시 하지 않습니다."}</span></div>` : nothing}
   </div></div>`;
 }

@@ -1,6 +1,7 @@
 // 입시(영역 admission, 와이즈만 = 영재학교·과학고 입시) — 학생 목록 → 학생 한 명의 [생기부 진단] 탭. 6-3.
 // 왼쪽 = 입시 학년도·센터·검색·내신 관문·반영 학기 고르기 + 학생 명단, 오른쪽 = 통계 5칸 + 목록 표(원본 생기부분석 초기 화면 viewList).
-// 주소: #/<작업공간>/admission(목록) · #/<작업공간>/admission/<학생 id>(학생 한 명, 탭 하나: 생기부 진단).
+// 주소: #/<작업공간>/admission(목록) · #/<작업공간>/admission/<학생 id>(학생 한 명, 탭 하나: 생기부 진단)
+//       · #/<작업공간>/admission/<학생 id>/report/<진단 번호>/<parent|teacher|admin>(진단지 3종, 6-4).
 // 영역이 꺼져 있으면(ready=false) 메뉴에 나오지 않는다(운영 화면 변화 없음). 연세국제(외고·국제고)는 7단계에서.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { go, href } from "../../shared/core/route";
@@ -11,16 +12,21 @@ import { centersOf, myCenters } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { GATE_CLS, GATE_KO, L, label, loadList, type Row, sch, TERM_UP } from "./state";
 import { studentMain } from "./student";
+import { reportMain } from "./report";
 
 export function admissionView(app: App): View {
   if (app.ws !== "weiz") return { main: html`${head({ title: "입시" })}<div class="content"><div class="card"><div class="empty">외고·국제고 입시 화면은 준비 중입니다.</div></div></div>` };
   if (L.ws !== app.ws) Object.assign(L, { ws: app.ws, data: null, err: "", year: "", center: "", q: "", gate: "", stage: "" });
   if (!L.data && !L.loading && !L.err) void loadList(app);
   const sel = app.route.parts[0] ?? "";
-  return { side: side(app, sel), main: sel ? studentMain(app, sel) : listMain(app) };
+  const p = app.route.parts;
+  return { side: side(app, sel), main: !sel ? listMain(app) : p[1] === "report" ? reportMain(app, sel, p[2] ?? "", p[3] ?? "") : studentMain(app, sel) };
 }
 
 const cn = (app: App, id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "—";
+/** 끝나지 않은 작업 표시(재검수 낮음 3): 진단 중 / 진단 대기(창이 닫혀 다음 단계에서 쉬는 중 — 학생 화면을 열면 이어짐) */
+const jobChip = (r: Row) => (r.job === "running" ? html`<span class="chip info">진단 중</span>`
+  : r.job === "queued" ? html`<span class="chip warn" title="이 학생 화면을 열면 이어집니다">진단 대기</span>` : nothing);
 /** 학년도·센터·끝낸 학생 고르기까지(통계 5칸의 바탕).
  *  학년도를 고르지 않으면 학생마다 한 줄(가장 큰 입시 학년도 줄) — 두 학년도에 등록된 학생을 두 번 세지 않게(진단은 학생 단위, 검수 낮음 2) */
 function base(): Row[] {
@@ -63,7 +69,7 @@ function side(app: App, sel: string): TemplateResult {
     <div class="s2" aria-label="학생 명단">
       <div class="grp">학생 ${list.length}명</div>
       ${list.slice(0, 400).map((r) => html`<a class="item stu ${r.student_id === sel ? "on" : ""}" href=${href(app.ws, "admission", r.student_id)}>
-        ${label(r)}${r.track_status === "done" ? html`<span class="chip">끝냄</span>` : nothing}<small>${sch(r.school_name) || cn(app, r.center_id)}</small></a>`)}
+        ${label(r)}${r.track_status === "done" ? html`<span class="chip">끝냄</span>` : nothing}${jobChip(r)}<small>${sch(r.school_name) || cn(app, r.center_id)}</small></a>`)}
     </div>
     <div class="s3">
       <label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${L.withDone}
@@ -78,7 +84,7 @@ function listMain(app: App): TemplateResult {
   const kpi = (k: string, v: number, s = "") => html`<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div>${s ? html`<div class="s">${s}</div>` : nothing}</div>`;
   const cols: Col<Row>[] = [
     { key: "c", label: "센터", value: (r) => cn(app, r.center_id) },
-    { key: "n", label: "학생 이름", value: (r) => label(r), cell: (r) => html`<b>${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}` },
+    { key: "n", label: "학생 이름", value: (r) => label(r), cell: (r) => html`<b>${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing} ${jobChip(r)}` },
     { key: "s", label: "학교", value: (r) => sch(r.school_name) },
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
     { key: "t", label: "반영 학기", value: (r) => (r.last ? ({ A: 1, B: 2, C: 3, ALL: 4 })[r.last.stage] : null), cell: (r) => (r.last ? html`<span class="chip">${TERM_UP[r.last.stage]}</span>` : html`<span class="note">-</span>`) },
@@ -96,6 +102,7 @@ function listMain(app: App): TemplateResult {
         ${kpi("전체 학생", all.length)}${kpi("진단 완료", done.length)}${kpi("진단 전", all.length - done.length)}
         ${kpi("내신 위기", done.filter((r) => r.last!.gate === "fail").length)}${kpi("내신 주의", done.filter((r) => r.last!.gate === "warn").length)}
       </div>
+      ${all.some((r) => r.job === "queued") ? html`<div class="callout al-in" role="status">'진단 대기' 학생은 창이 닫혀 진단이 다음 단계에서 쉬고 있습니다. 그 학생 화면을 열면 이어집니다.</div>` : nothing}
       ${L.data.ai ? nothing : html`<div class="callout al-in" role="status">AI 키가 아직 없어 생기부 올리기·진단을 할 수 없습니다. 원장님이 관리 › 설정에서 넣으면 쓸 수 있습니다.</div>`}
       <div class="card" style="overflow:auto">
         ${table(list, cols, L.tbl, { redraw: app.redraw, onRow: (r) => go(app.ws, "admission", r.student_id),

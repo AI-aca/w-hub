@@ -945,6 +945,30 @@
    "from": [
     "생기부 진단 getAnalysis"
    ]
+  },
+  {
+   "action": "admReport",
+   "area": "admission",
+   "does": "생기부 진단지 3종(학부모용·교사용·관리자용 — 관리자용은 관리) 한 건, 보기마다 서버가 고른 값만",
+   "from": [
+    "생기부 진단 getAnalysis"
+   ]
+  },
+  {
+   "action": "admExemplars",
+   "area": "admission",
+   "does": "진단지 합격자 근거 창: 항목에 연결된 분류의 저장된 합격 사례(날짜 지움)",
+   "from": [
+    "생기부 진단 listExemplars"
+   ]
+  },
+  {
+   "action": "admAdviceRedo",
+   "area": "admission",
+   "does": "조언 다시 만들기(관리, 점수는 그대로) 작업 시작",
+   "from": [
+    "생기부 진단 advise"
+   ]
   }
  ],
  "legacy": [
@@ -2297,7 +2321,7 @@
    "feature": "기능:advise",
    "to": "입시(와이즈만) › 생기부 진단",
    "status": "완료",
-   "note": "진단 작업의 ③ 단계에서 만듦. [조언 다시 만들기] 버튼은 6-4 (6-3, 영역 켜기 전(ready=false))"
+   "note": "진단 작업의 ③ 단계 + 진단지 [조언 다시 만들기](admAdviceRedo, 6-4) (6-3·6-4, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
@@ -2402,8 +2426,8 @@
    "site": "생기부 진단",
    "feature": "기능:getAnalysis",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정",
-   "note": "6-3: admDiagGet 은 결과 요약(1쪽 값)만. 진단지 3종 전체는 6-4"
+   "status": "완료",
+   "note": "admReport — 진단지 3종(학부모용·교사용·관리자용), 보기마다 서버가 필요한 값만 보냄(P-1). admDiagGet 은 학생 화면 결과 요약 (6-4, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
@@ -2448,7 +2472,8 @@
    "site": "생기부 진단",
    "feature": "기능:listExemplars",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "예정",
+   "note": "6-4: 진단지 합격자 근거 창만(admExemplars, 열람 이상). 저장된 합격 사례 화면은 6-6"
   },
   {
    "site": "생기부 진단",
@@ -2500,7 +2525,8 @@
    "site": "생기부 진단",
    "feature": "기능:recordUrl",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "진단지 [원본 생기부 PDF 열기] → admRecordUrl(그 진단의 생기부, 10분 주소) (6-4, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
@@ -2579,7 +2605,8 @@
    "site": "생기부 진단",
    "feature": "버튼:PDF 다운로드",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "학부모용만, 외부 도구 없이(shared/core/pdf.ts) 원본과 같은 쪽 자르기 (6-4, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
@@ -2732,7 +2759,8 @@
    "site": "생기부 진단",
    "feature": "버튼:인쇄",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "학부모용만, 브라우저 인쇄(A4). 교사용·관리자용은 인쇄 안내만 (6-4, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
@@ -2756,7 +2784,8 @@
    "site": "생기부 진단",
    "feature": "버튼:조언 다시 만들기",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "admAdviceRedo(관리) — 조언만 새로(점수 그대로), 작업 진행은 admJobGet (6-4, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",

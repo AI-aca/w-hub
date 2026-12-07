@@ -21,8 +21,9 @@ import { gateByStage, scoreByStage, type Stage, STAGES } from "./admission_score
 import { adviceOf, advicePrep, advicePrompt, type Scores } from "./admission_advice.ts";
 import { AREA, RECORD_BUCKET, scoringOf } from "./admission_scope.ts";
 
-export type JobKind = "record_parse" | "record_diag";
-export interface JobTarget { student_id: string; record_file_id: number; stage: Stage; diagnose: boolean }
+export type JobKind = "record_parse" | "record_diag" | "record_advice";
+/** diagnosis_id = 조언만 다시 만들 진단(6-4 '조언 다시 만들기', 작업 종류 record_advice) */
+export interface JobTarget { student_id: string; record_file_id: number; stage: Stage; diagnose: boolean; diagnosis_id?: number }
 /** 한 단계가 이만큼(분) 소식이 없으면 끊긴 것으로 본다. 한 단계의 AI 기다림 한도(STEP_BUDGET_MS, 5분 30초)보다 길게 */
 export const STEP_LIMIT_MIN = 7;
 const EXTRACT_KEYS: PromptKey[] = ["common", "area1", "area2", "area3", "gate"];
@@ -85,7 +86,11 @@ export async function claimStep(tx: Tx, id: string): Promise<Claim | null> {
   if (j.status === "running") {
     if (!j.stale) return null; // 다른 실행이 이 단계를 돌리는 중
     if (Number(r.tries ?? 1) >= 2) {
-      if (step === "advice") {
+      if (step === "advice" && r.only_advice) {
+        const msg = "조언 만들기가 두 번 끊겨 멈췄습니다. 이전 조언은 그대로입니다. 잠시 뒤 [조언 다시 만들기]를 눌러 주세요.";
+        await tx`update core.jobs set status = 'failed', error = ${msg}, message = ${msg}, result = result || ${tx.json({ run: null } as never)},
+                  finished_at = now(), heartbeat_at = now() where id = ${id}`;
+      } else if (step === "advice") {
         const note = "조언 단계가 두 번 끊겨 조언은 만들지 못했습니다. 진단은 저장했습니다.";
         await tx`update core.jobs set status = 'done', step = steps, message = ${"진단을 마쳤습니다. " + note},
                   result = result || ${tx.json({ advice: "failed", advice_note: note, run: null } as never)}, finished_at = now(), heartbeat_at = now() where id = ${id}`;
@@ -129,11 +134,17 @@ async function runStep(c: Claim): Promise<void> {
     let out: Record<string, unknown> = {};
     if (step === "parse") out = await parse(ws, t, job.created_by, until);
     if (step === "extract") out = await extract(ws, t, c.id, job.created_by, until);
-    if (step === "advice") out = await advise(ws, Number(r0.diagnosis_id), job.created_by, until);
+    if (step === "advice") out = await advise(ws, Number(r0.diagnosis_id), job.created_by, until, !!r0.only_advice);
     const result: Record<string, unknown> = { ...r0, ...out, run: null, tries: 0 }, next = plan[c.step + 1];
     if (next) {
       await save((tx) => tx`update core.jobs set status = 'queued', step = ${c.step + 1}, message = ${`${STEP_SHORT[next]} 단계 대기`},
                               result = ${tx.json(result as never)}, heartbeat_at = now() where id = ${c.id}`);
+    } else if (r0.only_advice) {
+      // 조언만 다시 만들기: 만들지 못했으면 실패로 알린다(이전 조언은 그대로 — 바꾸기는 만들었을 때만)
+      const ok = result.advice === "done", msg = ok ? "조언을 새로 만들었습니다." : String(result.advice_note ?? "조언을 만들지 못했습니다.");
+      await save((tx) => ok
+        ? tx`update core.jobs set status = 'done', step = steps, message = ${msg}, result = ${tx.json(result as never)}, finished_at = now(), heartbeat_at = now() where id = ${c.id}`
+        : tx`update core.jobs set status = 'failed', error = ${msg}, message = ${msg}, result = ${tx.json(result as never)}, finished_at = now(), heartbeat_at = now() where id = ${c.id}`);
     } else {
       const msg = !t.diagnose ? "글자로 바꾸기를 마쳤습니다." : result.advice === "done" ? "진단을 마쳤습니다." : `진단을 마쳤습니다. ${String(result.advice_note ?? "")}`.trim();
       await save((tx) => tx`update core.jobs set status = 'done', step = steps, message = ${msg}, result = ${tx.json(result as never)}, finished_at = now(), heartbeat_at = now() where id = ${c.id}`);
@@ -204,8 +215,9 @@ async function extract(ws: string, t: JobTarget, jobId: string, by: string, unti
   return { diagnosis_id: id, total: scores.currentTotal, gate: scores.gate.status };
 }
 
-/** ③ 조언(원본 advise). 실패하거나 지시문이 없어도 진단은 남는다 */
-async function advise(ws: string, diagId: number, by: string, until: number): Promise<Record<string, unknown>> {
+/** ③ 조언(원본 advise). 실패하거나 지시문이 없어도 진단은 남는다. only = 조언만 다시 만들기(실패하면 이전 조언이 그대로 남음) */
+async function advise(ws: string, diagId: number, by: string, until: number, only = false): Promise<Record<string, unknown>> {
+  const kept = only ? "이전 조언은 그대로입니다." : "진단은 저장했습니다.";
   try {
     const prep = await db(async (tx) => {
       const [d] = await tx`select stage, scores_json, extracted_json from admission.diagnoses where id = ${diagId}`;
@@ -216,22 +228,39 @@ async function advise(ws: string, diagId: number, by: string, until: number): Pr
       for (const r of rows) (pool[r.category] ??= []).push(r.content);
       return { d, key, tpl: p.advice ?? "", pool };
     });
-    if (!prep.key) return { advice: "failed", advice_note: "AI 키가 없어 조언을 만들지 못했습니다. 진단은 저장했습니다." };
-    if (!prep.tpl) return { advice: "skipped", advice_note: "조언 지시문이 아직 없어 조언은 건너뛰었습니다." };
+    if (!prep.key) return { advice: "failed", advice_note: `AI 키가 없어 조언을 만들지 못했습니다. ${kept}` };
+    if (!prep.tpl) return { advice: "skipped", advice_note: only ? "조언 지시문이 아직 없어 조언을 만들지 못했습니다. 이전 조언은 그대로입니다." : "조언 지시문이 아직 없어 조언은 건너뛰었습니다." };
     const a = advicePrep(prep.d.scores_json as Scores, prep.d.stage as Stage, prep.d.extracted_json, prep.pool);
     const prompt = advicePrompt(prep.tpl, a.payload);
-    if (!prompt) return { advice: "skipped", advice_note: "조언 지시문이 새 형식({{PLAN}} 표지)이 아니어서 조언은 건너뛰었습니다." };
+    if (!prompt) return { advice: "skipped", advice_note: `조언 지시문이 새 형식({{PLAN}} 표지)이 아니어서 조언은 ${only ? "만들지 못했습니다. 이전 조언은 그대로입니다." : "건너뛰었습니다."}` };
     const { data } = await geminiJson(prep.key, prompt, until);
     const advice = adviceOf(a, data);
     await db(async (tx) => {
       await tx`update admission.diagnoses set advice_json = ${tx.json(advice as never)} where id = ${diagId}`;
-      await log(tx, by, "생기부 조언 만들기", { diagnosis_id: diagId }, ws, AREA);
+      await log(tx, by, only ? "생기부 조언 다시 만들기" : "생기부 조언 만들기", { diagnosis_id: diagId }, ws, AREA);
     });
     return { advice: "done" };
   } catch (e) {
     if (!(e instanceof Fail)) errLog("admAdvice", e);
-    return { advice: "failed", advice_note: `조언을 만들지 못했습니다${e instanceof Fail ? `(${e.message})` : ""}. 진단은 저장했습니다.` };
+    return { advice: "failed", advice_note: `조언을 만들지 못했습니다${e instanceof Fail ? `(${e.message})` : ""}. ${kept}` };
   }
+}
+
+/** 조언만 다시 만들기 작업(6-4, 원본 viewResult [조언 다시 만들기] → advise). 점수·항목·권장 학기·사례는 코드가 정하고 문장만 AI 가 새로 쓴다.
+ *  학생마다 작업 하나(진행 중이면 막음). 시작 전에 AI 키·조언 지시문(새 형식)을 확인한다. 돌려줌 = 작업 번호·잡은 단계 */
+export async function newAdviceJob(tx: Tx, ws: string, by: string, d: { id: number; student_id: string; record_file_id: number | null; stage: Stage }) {
+  await tx`select pg_advisory_xact_lock(hashtext(${`adm-job|${d.student_id}`}))`;
+  if (await runningJob(tx, ws, d.student_id)) fail("이 학생은 이미 진행 중인 작업이 있습니다. 끝난 뒤 다시 해 주세요.", 409, "job_running");
+  if (!(await aiKey(tx))) fail("AI 키가 아직 없습니다. 원장님이 관리 › 설정에서 넣은 뒤 다시 해 주세요.", 409, "ai_off");
+  const tpl = (await promptsOf(tx, ws, ["advice"])).advice ?? "";
+  if (!tpl) fail("조언 AI 지시문이 아직 없습니다. 원장님이 지시문을 넣은 뒤 다시 해 주세요.", 409, "prompt_missing");
+  if (!tpl.includes("{{PLAN}}")) fail("조언 AI 지시문이 새 형식({{PLAN}} 표지)이 아닙니다. 지시문을 고친 뒤 다시 해 주세요.", 409, "prompt_missing");
+  const t: JobTarget = { student_id: d.student_id, record_file_id: d.record_file_id ?? 0, stage: d.stage, diagnose: true, diagnosis_id: d.id };
+  const result = { plan: ["advice"], record_file_id: d.record_file_id, student_id: d.student_id, diagnosis_id: d.id, only_advice: true };
+  const [j] = await tx`insert into core.jobs (workspace_id, area, kind, target, status, steps, message, result, created_by)
+    values (${ws}, ${AREA}, ${"record_advice" satisfies JobKind}, ${tx.json(t as never)}, 'queued', 1, '시작 대기', ${tx.json(result as never)}, ${by}) returning id::text as id`;
+  const id = j.id as string;
+  return { id, claim: await claimStep(tx, id) };
 }
 
 /** 올린 파일을 생기부 목록에 넣고 작업을 만든다(브라우저가 저장소에 올린 뒤, 파일 확인을 마친 다음 — 트랜잭션 하나). 돌려줌 = 파일 번호·작업 번호 */

@@ -1,5 +1,5 @@
 // 입시 › 생기부 진단 — 한 명 진단 시작·작업 진행 보기·진단 결과 요약. 6-3.
-// 원본: 생기부분석 extract·advise(다시 진단)·jobStatus·getAnalysis. 진단지 3종(학부모용·교사용·관리자용)·조언 다시 만들기는 6-4.
+// 원본: 생기부분석 extract·advise(다시 진단)·jobStatus·getAnalysis. 진단지 3종(학부모용·교사용·관리자용)·조언 다시 만들기는 6-4(report.ts).
 // 권한: 진단 = 관리(원본 관리자), 글자로 다시 바꾸기만 = 입력(올리기와 같음), 진행 보기·결과 요약 = 열람.
 // 결과 요약은 진단지 1쪽에 보이는 값(총점·남은 학기 최대·목표·구간·영역별·내신 관문)만 돌려준다. 30항목 점수·배점은 관리자용 진단지(6-4, P-1)에서.
 // 종합 의견(AI 문장)은 교사용 규칙으로 거른다('(+N점)' 지움, lib/admission_pub.ts). 학생 화면은 열람·입력·관리가 같이 보므로 관리도 같다(그대로는 관리자용 진단지에서).
@@ -22,7 +22,8 @@ export default [
       const diagnose = b.diagnose !== false;
       if (diagnose && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("진단은 관리 권한이 있어야 합니다. 원장님께 요청하세요.", 403, "forbidden");
       const { rec } = await recordOf(tx, ws, access!, b.record_file_id);
-      if (!diagnose && rec.has_text) fail("이미 글자로 바꾼 파일입니다.");
+      // 글자 바꾸기만 하던 작업이 멈춘 뒤 [다시 시작]을 눌렀는데 글자는 이미 저장돼 있는 경우도 여기로 온다(재검수 낮음 2) — 할 일이 없다고 쉬운 말로
+      if (!diagnose && rec.has_text) fail("이 파일은 이미 글자로 바꿔 두었습니다. 다시 시작하지 않아도 됩니다.", 409, "already_text");
       if (!rec.has_text && !rec.storage_path) fail("원본 PDF도 바꾼 글자도 없는 파일입니다.");
       return await newJob(tx, ws, me.email, { student_id: rec.student_id, record_file_id: rec.id, stage: rec.stage as Stage, diagnose }, rec.has_text);
     },
@@ -33,7 +34,7 @@ export default [
   defineAction({
     // 작업 진행 보기(화면이 3초마다 부름) + 다음 단계 잡기(한 번 실행에 한 단계, 52번 4-4 D-8). 원본도 화면이 단계를 차례로 불렀다.
     //   끊긴 단계(STEP_LIMIT_MIN 넘게 소식 없음)는 한 번 더, 또 끊기면 쉬운 말로 실패(admission_job.ts claimStep).
-    //   열람도 부를 수 있다: 작업을 만든 사람(입력·관리)이 시작한 일을 이어 줄 뿐, 새 작업을 만들지는 못한다.
+    //   열람도 부를 수 있다: 작업을 만든 사람(입력·관리)이 시작한 일을 이어 줄 뿐, 새 작업을 만들지는 못한다(52번 4-4 D-8 에 적음).
     name: "admJobGet", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
       const id = String(b.job_id ?? "");
