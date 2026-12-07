@@ -216,6 +216,7 @@ Deno.test("생기부분석 → W-HUB 입시 옮기기(6-7)", async (t) => {
 
   await t.step("되돌리기: 넣은 것만 지우고 사람이 고친 것은 남김(처방을 다시 만든 진단 포함) · 원래 있던 자료는 그대로", async () => {
     // 옮긴 뒤 사람이 처방을 다시 만든 진단(PR #60 검수 낮음 1) → 지우지 않음. 그 진단이 가리키는 파일·학생도 남음
+    // 남은 것이 있는 학생은 학생·등록 줄·입시 칸·별칭을 모두 남김(PR #60 재검수 중간 — 입시 학생 목록에서 그대로 열림)
     await sql`update admission.diagnoses set advice_json = '{"summary": "사람이 다시 만든 처방"}' where legacy_key = ${REF.diag + D.a}`;
     const before2 = await legacyCounts();
     const dry = await undo(job, URL, false) as J;
@@ -225,8 +226,10 @@ Deno.test("생기부분석 → W-HUB 입시 옮기기(6-7)", async (t) => {
     eq([r.diags_removed, r.diags_kept_by_people, r.files_removed, r.files_kept_by_people], [1, 1, 2, 1]);
     eq([r.exemplars_removed, r.exemplars_kept_by_people, r.exemplar_files_removed, r.exemplar_files_kept], [3, 1, 1, 1]);
     eq((await one(`select advice_json->>'summary' as s from admission.diagnoses where legacy_key = '${REF.diag}${D.a}'`)).s, "사람이 다시 만든 처방");
-    eq([r.prompts_removed, r.prompts_kept_by_people, r.scoring_removed, r.profiles_removed, r.profiles_kept_by_people], [5, 2, 1, 2, 1]);
-    eq([r.tracks_removed, r.tracks_kept, r.students_removed, r.students_kept], [2, 1, 1, 1]);
+    eq([r.prompts_removed, r.prompts_kept_by_people, r.scoring_removed, r.profiles_removed, r.profiles_kept_by_people], [5, 2, 1, 1, 2]);
+    eq([r.tracks_removed, r.tracks_kept, r.students_removed, r.students_kept, r.students_kept_whole], [1, 2, 1, 1, 2]);
+    eq(await one(`select count(*)::int as tracks, count(p.track_id)::int as profiles from people.students s join people.student_tracks t on t.student_id = s.id and t.track = 'sci'
+      left join admission.profiles p on p.track_id = t.id where s.name = '가상새학생'`), { tracks: 1, profiles: 1 }, "남은 진단의 학생은 등록 줄·입시 칸이 그대로(입시 목록에 보임)");
     eq((await sql`select name from people.students where name like '가상%' order by name collate "C", school_name`).map((x) => x.name),
       ["가상다름", "가상동명", "가상동명", "가상새학생", "가상잇기", "가상잇기쌍"], "원래 있던 학생은 그대로 · 사람이 고친 진단이 딸린 학생은 남음");
     eq((await one(`select content from ai.prompts where key = 'gate'`)).content, "가상 W-HUB 관문 지시문");

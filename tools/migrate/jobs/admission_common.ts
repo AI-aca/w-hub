@@ -57,3 +57,33 @@ create temp table _uda0 on commit drop as select (select detail->'report'->'${re
 create temp table _ud on commit drop as select g.id, coalesce((select m->>g.legacy_key from _uda0) = ${ADV_MD_DB("g.advice_json")}, false) as clean
   from admission.diagnoses g where g.legacy_key like '${ref}%';
 delete from admission.diagnoses where id in (select id from _ud where clean);`;
+
+/**
+ * 되돌리기 원칙(PR #60 재검수 중간): 되돌린 뒤 남은 자료는 화면에서 그대로 열리는 온전한 상태여야 하고, 딸린 자료가 있는 윗줄은 지우지 않는다.
+ * 줄 단위로 지운 뒤(진단·파일 등) 부른다. 이 프로그램이 손댄 학생(그 표시의 등록 줄 또는 그 source 별칭) 가운데, 아직 그 학생이나 그 학생의
+ * 등록 줄을 가리키는 줄이 하나라도 남은 학생을 임시 표 _keep(sid) 에 담는다 — 그 학생은 학생·등록 줄·입시 칸·별칭을 모두 남긴다(입시 학생 목록에 그대로 보임).
+ *   - 별칭·등록 줄 자신은 '남은 것'으로 치지 않는다. 입시 칸(profiles)·지원 학교(targets)·링크 줄(student_access)은 이 프로그램이 만들고 아무도 고치지 않은 것이면 치지 않는다
+ *     (ours = 그 조건 SQL, x 가 그 줄).
+ *   by = 이 프로그램 표시(created_by), source = 별칭 source.
+ */
+export function KEEP_STUDENTS(o: { by: string; source: string; profileOurs: string }): string {
+  const ours: Record<string, string> = {
+    "admission.profiles": o.profileOurs,
+    "admission.targets": String.raw`x.created_by = '${o.by}'`,
+    "people.student_access": String.raw`x.created_by = '${o.by}'`,
+  };
+  const oursSql = Object.entries(ours).map(([t, c]) => `when '${t}' then '${c.replace(/'/g, "''")}'`).join(" ");
+  return String.raw`
+create temp table _kc on commit drop as select student_id as sid from people.student_tracks where created_by = '${o.by}'
+  union select student_id from people.student_aliases where source = '${o.source}';
+create temp table _keep (sid uuid) on commit drop;
+for v_rec in select c.conrelid::regclass::text as tbl, a.attname as col, c.confrelid = 'people.students'::regclass as on_student
+             from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+             where c.contype = 'f' and c.confrelid in ('people.students'::regclass, 'people.student_tracks'::regclass) and cardinality(c.conkey) = 1
+               and c.conrelid not in ('people.student_aliases'::regclass, 'people.student_tracks'::regclass) loop
+  execute format('insert into _keep select k.sid from _kc k where exists (select 1 from %s x %s where %s and not coalesce((%s), false))',
+    v_rec.tbl, case when v_rec.on_student then '' else 'join people.student_tracks t_ on t_.id = x.' || quote_ident(v_rec.col) end,
+    case when v_rec.on_student then 'x.' || quote_ident(v_rec.col) || ' = k.sid' else 't_.student_id = k.sid' end,
+    case v_rec.tbl ${oursSql} else 'false' end);
+end loop;`;
+}

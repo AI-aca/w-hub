@@ -26,7 +26,7 @@
 // 개인정보: 자료는 매개변수로만(lib.ts). 미리 보기·확인 목록·결과에는 개수와 옛 번호만 — 이름·학교·글 없음.
 import type { Job } from "../lib.ts";
 import { CAT_NAME } from "../../../supabase/functions/api/lib/admission_exwords.ts";
-import { ADV_REPORT, FP, matchSql, MD, ROWS, UNDO_DIAGS, WS } from "./admission_common.ts";
+import { ADV_REPORT, FP, KEEP_STUDENTS, matchSql, MD, ROWS, UNDO_DIAGS, WS } from "./admission_common.ts";
 
 export const BY = "migrate:record";
 /** 실서버로 보이는 곳에 넣기·되돌리기를 할 때 함께 넘겨야 하는 확인 글자(--live-ok=…). 시험 DB(localhost)에는 필요 없다 */
@@ -266,10 +266,15 @@ create temp table _us0 on commit drop as select (select detail->'report'->'scori
   and jsonb_typeof(detail->'report'->'scoring_value') = 'object' order by id desc limit 1) as v;
 select count(*) into v_n from core.settings s, _us0 u where s.key = 'admission_scoring' and u.v is not null and s.value = u.v;
 delete from core.settings s using _us0 u where s.key = 'admission_scoring' and u.v is not null and s.value = u.v;
--- 입시 칸·등록 줄: 옮기기가 만들고 아무도 고치지 않았을 때(ver 1, 고친 사람 = 옮기기)만. 등록 줄은 다른 표가 가리키지 않을 때만
-create temp table _upr on commit drop as select p.track_id, (p.ver = 1 and p.updated_by = '${BY}') as clean from admission.profiles p where p.created_by = '${BY}';
+-- 남은 것이 하나라도 있는 학생(_keep)은 학생·등록 줄·입시 칸·별칭을 모두 남긴다(되돌린 뒤에도 입시 학생 목록에서 그대로 열림 — 공통 KEEP_STUDENTS)
+${KEEP_STUDENTS({ by: BY, source: "record", profileOurs: `x.created_by = '${BY}' and x.ver = 1 and x.updated_by = '${BY}'` })}
+-- 입시 칸·등록 줄: 옮기기가 만들고 아무도 고치지 않았을 때(ver 1, 고친 사람 = 옮기기)만, 남기는 학생이 아닐 때만. 등록 줄은 다른 표가 가리키지 않을 때만
+create temp table _upr on commit drop as select p.track_id, (p.ver = 1 and p.updated_by = '${BY}'
+    and (select t.student_id from people.student_tracks t where t.id = p.track_id) not in (select sid from _keep)) as clean
+  from admission.profiles p where p.created_by = '${BY}';
 delete from admission.profiles where track_id in (select track_id from _upr where clean);
-create temp table _ut on commit drop as select t.id from people.student_tracks t where t.created_by = '${BY}' and t.ver = 1 and t.updated_by = '${BY}';
+create temp table _ut on commit drop as select t.id from people.student_tracks t where t.created_by = '${BY}' and t.ver = 1 and t.updated_by = '${BY}'
+  and t.student_id not in (select sid from _keep);
 select count(*) into v_m from people.student_tracks where created_by = '${BY}';
 for v_rec in select c.conrelid::regclass::text as tbl, a.attname as col
              from pg_constraint c join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
@@ -278,7 +283,7 @@ for v_rec in select c.conrelid::regclass::text as tbl, a.attname as col
 end loop;
 delete from people.student_tracks where id in (select id from _ut);
 -- 별칭: 남은 옮긴 줄이 없는 학생의 'record' 별칭. 학생: 옮기기가 만들고 고친 적 없고 어떤 표도 가리키지 않을 때만
-delete from people.student_aliases al where al.source = 'record'
+delete from people.student_aliases al where al.source = 'record' and al.student_id not in (select sid from _keep)
   and not exists (select 1 from admission.record_files r where r.student_id = al.student_id and r.legacy_key like '${REF.file}%')
   and not exists (select 1 from people.student_tracks t where t.student_id = al.student_id and t.created_by = '${BY}');
 create temp table _ust on commit drop as select p.id from people.students p where p.workspace_id = '${WS}' and p.created_by = '${BY}' and p.ver = 1;
@@ -297,7 +302,8 @@ insert into _undo select jsonb_build_object(
   'scoring_removed', v_n,
   'profiles_removed', (select count(*) from _upr where clean), 'profiles_kept_by_people', (select count(*) from _upr where not clean),
   'tracks_removed', (select count(*) from _ut), 'tracks_kept', v_m - (select count(*) from _ut),
-  'students_removed', (select count(*) from _ust), 'students_kept', (select count(*) from people.students where created_by = '${BY}'));`;
+  'students_removed', (select count(*) from _ust), 'students_kept', (select count(*) from people.students where created_by = '${BY}'),
+  'students_kept_whole', (select count(distinct sid) from _keep));`;
 
 const job: Job = {
   id: "record",
