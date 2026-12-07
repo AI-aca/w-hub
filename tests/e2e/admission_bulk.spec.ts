@@ -147,7 +147,7 @@ test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 
   const started: number[] = [];
   let polls = 0;
   await open(page, "bk-ad@test.kr", "/#/weiz/admission/bulk");
-  await expect(tabs(page)).toHaveText(["학생 목록", "일괄 업로드·진단", "설정", "사용 안내"]);
+  await expect(tabs(page)).toHaveText(["학생 목록", "일괄 업로드·진단", "합격 사례", "설정", "사용 안내"]);
   const card = page.getByLabel("업로드한 생기부 진단");
   await expect(card.locator("tbody tr")).toHaveCount(2);
   await expect(card.locator("tbody tr").nth(0)).toContainText("가상다");
@@ -246,8 +246,8 @@ test("사용 안내(관리): 선생님 안내 + 관리 안내(일괄·설정)", 
   await expect(page.getByRole("heading", { name: "선생님 사용 안내" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "관리 사용 안내" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "2. 생기부 일괄 업로드·진단 (여러 명)" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "5. 설정 (위쪽 설정 탭)" })).toBeVisible();
-  await expect(page.locator(".content")).not.toContainText("합격 사례 업로드");
+  await expect(page.getByRole("heading", { name: "3. 합격 사례 업로드 (위쪽 합격 사례 탭)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "6. 설정 (위쪽 설정 탭)" })).toBeVisible();
   await clean(page, "사용 안내(관리)");
   await shot(page, "08_사용안내_관리", true);
   await page.setViewportSize({ width: 390, height: 844 });
@@ -258,7 +258,7 @@ test("사용 안내(관리): 선생님 안내 + 관리 안내(일괄·설정)", 
   expect(over, "좁은 화면에서 가로로 넘치지 않음").toBeLessThanOrEqual(0);
   // 위쪽 탭은 좁은 화면에서 두 줄로 접혀 밀지 않아도 모두 보임(PR #53 검수 낮음: '사용 안내'가 잘려 보였음)
   const tabs = page.locator(".head .tabs a");
-  await expect(tabs).toHaveCount(4);
+  await expect(tabs).toHaveCount(5);
   for (const t of await tabs.all()) {
     const b = (await t.boundingBox())!;
     expect(b.x + b.width, `${await t.textContent()} 탭이 화면 안에 다 보임`).toBeLessThanOrEqual(390);
