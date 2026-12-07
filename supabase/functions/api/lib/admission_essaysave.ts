@@ -1,0 +1,180 @@
+// 영재학교·과학고 입시 — 자소서 저장·잠금 규칙 한 곳(6-9). 선생님 화면(areas/admission/essay.ts)과 학생 링크 화면(6-11)이 이 파일을 그대로 쓴다.
+//   원본(2027SCI eb11e38): savePersonalStatement·submitPersonalStatement·unlockPersonalStatement·get/setPsTeacherLock(backend_logic.js),
+//   #btn-save-ps·#btn-submit-ps-final(script.js). 대조표 52번 3-3·5-4·6-2, 일부러 다른 곳은 4-9.
+//   - 자소서는 그 해 입시 등록 줄(track_id)에 붙는다. 다른 학년도 등록 줄의 글·피드백·첨삭은 읽지도 쓰지도 않는다(두 학년도가 섞이지 않음).
+//   - 저장 = 바뀐 문항마다 새 줄(같은 시각 = 한 묶음, 고치지 않음). 빈 칸으로 바꾼 글은 저장하지 않는다(원본 '저장 불가').
+//   - 덮어쓰기 경고: 창을 연 뒤 다른 사람이 먼저 저장했으면(마지막 줄 번호가 다름) 저장하지 않고 알린다 → 확인하면 force 로 다시.
+//   - 학생 저장·최종 제출: 선생님 잠금이면 PS_TEACHER_LOCKED, 최종제출 뒤면 ESSAY_FINAL 로 서버가 거부(studentEssayBlock). 선생님은 통과.
+//   - 상태(작성전·작성중·최종제출)는 저장 뒤 서버가 DB 글로 다시 계산(essayStatus·nextEssayStatus, 6-2 계산 모듈).
+//   - 입시 칸(profiles)의 ver 는 합불·입시 정보(6-8)용이라 자소서 상태·잠금이 바뀌어도 올리지 않는다(합격·링크 표의 합불 고르기가 막히지 않게).
+import type { Tx } from "./db.ts";
+import { fail } from "./util.ts";
+import { log } from "./audit.ts";
+import { AREA } from "./admission_scope.ts";
+import { type EssayRow, essayStatus, finalSubmitCheck, findSchoolConfig, nextEssayStatus, SPLIT_MARK, studentEssayBlock } from "./admission_essay.ts";
+
+export type Who = "학생" | "선생님";
+export interface Detail { title: string; limit: number | null }
+export interface Question { label: string; content: string; limit: number | null; details: Detail[] }
+export interface Conf { id: number; name: string; admissionYear: number | null; includeSpaces: boolean; questions: Question[] }
+export interface Profile { essay_status: string; essay_teacher_lock: boolean; essay_lock_note: string; essay_locked_at: string | null; student_memo: string }
+export interface EssayCtx { track_id: number; student_id: string; workspace_id: string; school_year: number; track_status: string; student_status: string; target: string; conf: Conf | null; profile: Profile }
+
+/** 학생이 막혔을 때 보이는 말(원본 PS_TEACHER_LOCK_SAVE_MSG 등). 화면은 code 로 알아본다 */
+export const BLOCK_MSG = {
+  PS_TEACHER_LOCKED: "선생님이 자기소개서를 잠갔습니다. 지금은 수정·저장·최종제출을 할 수 없고 읽기만 할 수 있습니다.",
+  ESSAY_FINAL: "최종 제출한 자기소개서는 고칠 수 없습니다. 고쳐야 하면 선생님께 말씀해 주세요.",
+} as const;
+const NO_PROFILE: Profile = { essay_status: "작성전", essay_teacher_lock: false, essay_lock_note: "", essay_locked_at: null, student_memo: "" };
+const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
+
+/** 학교 문항 설정(원본 findSchoolConfig: 학교+학년도 → 학년도 빈 기본 세트 → 학교 이름만). 창을 열 때마다 서버가 새로 읽는다(58) */
+export async function schoolConf(tx: Tx, ws: string, name: string, year: number): Promise<Conf | null> {
+  if (!name) return null;
+  const rows = await tx`select s.id::int as id, s.school_name as name, s.school_year as "admissionYear", s.include_spaces as "includeSpaces",
+      coalesce((select json_agg(json_build_object('label', q.label, 'content', q.content, 'limit', q.limit_chars,
+                  'details', coalesce((select json_agg(json_build_object('title', d.title, 'limit', d.limit_chars) order by d.sort, d.id)
+                                       from admission.essay_question_details d where d.question_id = q.id), '[]'::json)) order by q.sort, q.id)
+                from admission.essay_questions q where q.school_id = s.id), '[]'::json) as questions
+    from admission.essay_schools s where s.workspace_id = ${ws} and s.school_name = ${name} order by s.sort, s.id`;
+  return findSchoolConfig(rows as unknown as Conf[], name, year);
+}
+
+/** 자소서 화면의 바탕(등록 줄·입시 칸·지원학교·문항 설정). 범위 확인(센터·작업공간·학생 링크)은 부르는 쪽이 먼저 한다 */
+export async function essayCtx(tx: Tx, trackId: number, lock = false): Promise<EssayCtx> {
+  if (lock) await tx`select pg_advisory_xact_lock(hashtext(${`adm-essay|${trackId}`}))`;
+  const [t] = await tx`select t.id::int as track_id, t.student_id::text as student_id, s.workspace_id, t.school_year, t.status as track_status, s.status as student_status,
+      coalesce((select x.school_name from admission.targets x where x.track_id = t.id order by x.sort, x.id limit 1), '') as target
+    from people.student_tracks t join people.students s on s.id = t.student_id where t.id = ${trackId} and t.track = 'sci'`;
+  if (!t) fail("입시 관리 학생이 아닙니다.", 404, "not_found");
+  const [p] = await tx`select essay_status, essay_teacher_lock, essay_lock_note, essay_locked_at, student_memo from admission.profiles where track_id = ${trackId}`;
+  const conf = await schoolConf(tx, t.workspace_id, t.target, t.school_year);
+  return { ...(t as unknown as Omit<EssayCtx, "conf" | "profile">), conf, profile: (p as unknown as Profile) ?? NO_PROFILE };
+}
+
+/** 그 해 자소서 줄(저장 시각 오름차순) — 상태 계산·최신 글용. 다른 등록 줄(학년도) 글은 넣지 않는다 */
+export async function essayRows(tx: Tx, trackId: number) {
+  return await tx`select e.id::int as id, e.school_name, e.question_label, e.content, e.writer, e.saved_at, coalesce(u.name, '') as by_name
+    from admission.essays e left join core.users u on u.email = e.saved_by where e.track_id = ${trackId} order by e.saved_at, e.id`;
+}
+type ERow = { id: number; school_name: string; question_label: string; content: string | null; writer: string; saved_at: string; by_name: string };
+
+/** 문항 열쇠(학교|라벨) → 최신 글. 지원학교 문항은 꼬리표 없는 옛 글을 대신 쓴다(원본 폴백) */
+export function latestOf(rows: ERow[], target: string): Map<string, ERow> {
+  const m = new Map<string, ERow>();
+  for (const r of rows) if (r.content !== null) m.set(`${r.school_name}|${r.question_label}`, r);
+  for (const [k, r] of [...m]) if (k.startsWith("|") && !m.has(`${target}|${r.question_label}`)) m.set(`${target}|${r.question_label}`, r);
+  return m;
+}
+/** 쓸 수 있는 문항 열쇠: 지원학교 문항 + 이 등록 줄에 글이 있는 다른 학교 문항(원본 '(구) [학교] 문항') */
+export function allowedKeys(ctx: EssayCtx, rows: ERow[]): Set<string> {
+  const s = new Set((ctx.conf?.questions ?? []).map((q) => `${ctx.target}|${q.label}`));
+  for (const r of rows) if (r.school_name) s.add(`${r.school_name}|${r.question_label}`);
+  return s;
+}
+
+/** 저장 뒤 상태 다시 계산(원본 3단계). 입시 칸이 없으면 만든다. 돌려줌 = 지금 상태 */
+async function restatus(tx: Tx, ctx: EssayCtx, by: string, rows: ERow[]): Promise<string> {
+  const er: EssayRow[] = rows.map((r) => ({ student: String(ctx.track_id), school: r.school_name, question: r.question_label, content: r.content, saved_at: r.saved_at }));
+  const next = nextEssayStatus(ctx.profile.essay_status, essayStatus(er, ctx.target));
+  if (!next) return ctx.profile.essay_status;
+  await setProfile(tx, ctx.track_id, by, { essay_status: next });
+  return next;
+}
+/** 입시 칸 고치기(없으면 만듦). ver 는 올리지 않는다(위 머리말) */
+export async function setProfile(tx: Tx, trackId: number, by: string, set: Record<string, unknown>): Promise<void> {
+  await tx`insert into admission.profiles ${tx({ track_id: trackId, ...set, created_by: by, updated_by: by } as never)}
+    on conflict (track_id) do update set ${tx(set as never)}, updated_at = now(), updated_by = ${by}`;
+}
+
+export interface SaveItem { school: string; label: string; content: string }
+export interface FbItem { school: string; label: string; feedback: string; ver: number }
+export type SaveResult =
+  | { ok: true; saved: number; feedback: number; status: string; last: number }
+  | { ok: false; conflict: { at: string; writer: string; by_name: string; what: "essay" | "feedback" } };
+
+/** 저장(원본 #btn-save-ps + savePersonalStatement). base = 창을 열 때 본 마지막 자소서 줄 번호. 학생은 피드백을 보내지 않는다 */
+export async function saveEssay(tx: Tx, ctx: EssayCtx, p: { who: Who; by: string; items: SaveItem[]; feedback?: FbItem[]; base: number; force: boolean }): Promise<SaveResult> {
+  if (p.who === "학생") {
+    const b = studentEssayBlock(ctx.profile);
+    if (b) fail(BLOCK_MSG[b], 423, b);
+    if (p.feedback?.length) fail("피드백은 선생님만 쓸 수 있습니다.", 403, "forbidden");
+  }
+  if (ctx.track_status !== "active" || ctx.student_status !== "active") fail("입시에서 뺀(숨긴) 학생이거나 보관한 학생입니다. 숨김을 풀어야 자소서를 고칠 수 있습니다.", 409, "track_done");
+  const rows = await essayRows(tx, ctx.track_id) as unknown as ERow[];
+  const ok = allowedKeys(ctx, rows), latest = latestOf(rows, ctx.target);
+  const items = p.items.filter((i) => {
+    if (!ok.has(`${i.school}|${i.label}`)) fail(`'${i.label}' 문항은 이 학생의 문항이 아닙니다. 새로 불러온 뒤 다시 하세요.`, 409, "conflict");
+    if (i.content.length > 100000) fail(`'${i.label}' 문항 글이 너무 깁니다(10만 자까지).`);
+    const prev = latest.get(`${i.school}|${i.label}`)?.content ?? "";
+    return i.content !== prev && i.content.split(SPLIT_MARK).join("").trim() !== ""; // 바뀌었고 빈 칸이 아닌 것만
+  });
+  const fbs: FbItem[] = [];
+  for (const f of p.feedback ?? []) {
+    if (!ok.has(`${f.school}|${f.label}`)) fail(`'${f.label}' 문항은 이 학생의 문항이 아닙니다. 새로 불러온 뒤 다시 하세요.`, 409, "conflict");
+    if (f.feedback.length > 20000) fail(`'${f.label}' 문항 피드백이 너무 깁니다(2만 자까지).`);
+    const [cur] = await tx`select f.ver, f.feedback, f.updated_at, coalesce(u.name, '') as by_name from admission.essay_feedback f left join core.users u on u.email = f.updated_by
+      where f.track_id = ${ctx.track_id} and f.school_name = ${f.school} and f.question_label = ${f.label}`;
+    if ((cur?.feedback ?? "") === f.feedback) continue;
+    if ((cur?.ver ?? 0) !== f.ver && !p.force) return { ok: false, conflict: { at: cur!.updated_at, writer: "선생님", by_name: cur!.by_name, what: "feedback" } };
+    fbs.push(f);
+  }
+  const last = rows.reduce((m, r) => Math.max(m, r.id), 0);
+  if (items.length && last > p.base && !p.force) {
+    const r = rows.find((x) => x.id === last)!;
+    return { ok: false, conflict: { at: r.saved_at, writer: r.writer || "이름 없음", by_name: r.by_name, what: "essay" } };
+  }
+  let newLast = last;
+  if (items.length) {
+    const ins = await tx`insert into admission.essays ${tx(items.map((i) => ({ track_id: ctx.track_id, school_name: i.school, question_label: i.label, content: i.content, writer: p.who, saved_by: p.by })) as never)}
+      returning id::int as id, school_name, question_label, content, writer, saved_at`;
+    newLast = Math.max(...ins.map((r) => r.id as number));
+    rows.push(...(ins as unknown as ERow[]));
+  }
+  for (const f of fbs) {
+    await tx`insert into admission.essay_feedback (track_id, school_name, question_label, feedback, updated_by) values (${ctx.track_id}, ${f.school}, ${f.label}, ${f.feedback}, ${p.by})
+      on conflict (track_id, school_name, question_label) do update set feedback = excluded.feedback, ver = admission.essay_feedback.ver + 1, updated_at = now(), updated_by = excluded.updated_by`;
+  }
+  const status = await restatus(tx, ctx, p.by, rows);
+  if (items.length || fbs.length) {
+    await log(tx, p.by, p.who === "학생" ? "자소서 저장(학생)" : "자소서 저장", { track_id: ctx.track_id, questions: items.map((i) => i.label), feedback: fbs.map((f) => f.label) }, ctx.workspace_id, AREA);
+  }
+  return { ok: true, saved: items.length, feedback: fbs.length, status, last: newLast };
+}
+
+/** 최종 제출(학생만, 6-11 이 부름 — 원본 #btn-submit-ps-final): 막힘 확인 → 지원학교 문항이 모두 써졌는지 DB 최신 글로 다시 검사 → '최종제출' */
+export async function submitFinal(tx: Tx, ctx: EssayCtx, by: string): Promise<void> {
+  const b = studentEssayBlock(ctx.profile);
+  if (b) fail(BLOCK_MSG[b], 423, b);
+  if (ctx.track_status !== "active" || ctx.student_status !== "active") fail("지금은 제출할 수 없습니다. 선생님께 말씀해 주세요.", 409, "track_done");
+  const latest = latestOf(await essayRows(tx, ctx.track_id) as unknown as ERow[], ctx.target);
+  const c = finalSubmitCheck((ctx.conf?.questions ?? []).map((q) => q.label), (l) => latest.get(`${ctx.target}|${l}`)?.content);
+  if (!c.ok) fail(c.reason === "NO_QUESTIONS" ? "지원학교 문항이 아직 정해지지 않았습니다. 선생님께 말씀해 주세요." : `'${c.label}' 문항이 비어 있습니다. 모든 문항을 쓴 뒤 제출하세요.`, 409, c.reason);
+  await setProfile(tx, ctx.track_id, by, { essay_status: "최종제출" });
+  await log(tx, by, "자소서 최종 제출", { track_id: ctx.track_id }, ctx.workspace_id, AREA);
+}
+
+/** 최종 제출 반려(원본 '최종 제출 반려 및 락 해제', 관리만): 상태를 '작성중'으로 */
+export async function unlockFinal(tx: Tx, ctx: EssayCtx, by: string): Promise<void> {
+  if (ctx.profile.essay_status !== "최종제출") fail("최종 제출 상태가 아닙니다. 새로 불러온 뒤 확인하세요.", 409, "conflict");
+  await setProfile(tx, ctx.track_id, by, { essay_status: "작성중" });
+  await log(tx, by, "자소서 최종 제출 반려", { track_id: ctx.track_id }, ctx.workspace_id, AREA);
+}
+
+/** 선생님 잠금(59, 원본 setPsTeacherLock): 잠그기(메모 300자)·풀기. 최종제출과 별개. 이미 그 상태면 그대로 알린다(창을 열 때·누를 때 DB 를 새로 읽음) */
+export async function setLock(tx: Tx, ctx: EssayCtx, by: string, lock: boolean, note: string): Promise<{ changed: boolean }> {
+  if (ctx.profile.essay_teacher_lock === lock) return { changed: false };
+  const memo = note.trim().slice(0, 300);
+  await setProfile(tx, ctx.track_id, by, lock ? { essay_teacher_lock: true, essay_lock_note: memo, essay_locked_at: new Date().toISOString() }
+    : { essay_teacher_lock: false, essay_lock_note: "", essay_locked_at: null });
+  await log(tx, by, lock ? "자소서 선생님 잠금" : "자소서 선생님 잠금 풀기", { track_id: ctx.track_id, note_chars: lock ? memo.length : 0 }, ctx.workspace_id, AREA);
+  return { changed: true };
+}
+
+/** AI 도움받기·체크리스트를 받을 만큼 썼는지(원본: 문항 제한의 60% 미만이면 거부, 제한이 없으면 도움받기 10자·체크리스트 1자) */
+export function longEnough(text: string, q: Question | undefined, includeSpaces: boolean, kind: "help" | "checklist"): boolean {
+  const raw = text.split(SPLIT_MARK).join("").trim();
+  const n = includeSpaces ? raw.length : raw.replace(/\s+/g, "").length;
+  const lim = !q ? 0 : (q.limit && q.limit > 0 ? q.limit : q.details.reduce((s, d) => s + (num(d.limit) || 0), 0));
+  return lim > 0 ? n >= lim * 0.6 : kind === "help" ? raw.length >= 10 : raw.length > 0;
+}

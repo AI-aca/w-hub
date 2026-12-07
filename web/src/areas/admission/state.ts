@@ -42,8 +42,8 @@ export interface Diag {
 export const L = {
   ws: "", data: null as ListResp | null, loading: false, err: "", withDone: false,
   year: "", center: "", q: "", gate: "", stage: "", tbl: { sort: "", desc: false } as TableState,
-  /** 6-8: 지원학교 거르기('' = 전체, '-' = 미정) · 표 보기(diag = 생기부 진단, sci = 합격·링크 — 원본 과학고 대시보드 칸) */
-  school: "", view: "diag" as "diag" | "sci",
+  /** 6-8: 지원학교 거르기('' = 전체, '-' = 미정) · 표 보기(diag = 생기부 진단, sci = 합격·링크 — 원본 과학고 대시보드 칸, essay = 자소서 6-9) */
+  school: "", view: "diag" as "diag" | "sci" | "essay",
 };
 export const D = {
   id: "", data: null as StudentResp | null, err: "", diag: 0, diagData: null as Diag | null, diagErr: "",

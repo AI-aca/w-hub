@@ -1,0 +1,235 @@
+// 6-9 화면 시험: 입시 › 학생 목록의 '자소서' 보기 · 자소서 편집창(문항·세부 문항·글자 수·과거 버전·저장·덮어쓰기 경고·피드백·첨삭·AI·잠금·반려) · 뷰어·인쇄 · 권한 · 좁은 화면.
+// 자료는 모두 지어낸 가상 자료. 실제 AI 는 부르지 않는다: AI 결과는 시험 DB 에 가상 결과 한 줄을 넣어 보이는 모양만 보고, [AI 도움받기]는 지시문이 없을 때 서버가 쉬운 말로 멈추는 것까지만
+// (AI 를 부르는 흐름·두 번 막기는 서버 시험 tests/server/admission_psedit_test.ts 에서 가짜 AI 로). 입시 영역은 이 시험 DB 에서만 켠다. 사진은 SHOTS_DIR 아래 admission_essay/.
+import { execFileSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import postgres from "postgres";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { loginAs, prepare, resetDb } from "./fixtures";
+import { audit } from "./uiux_audit";
+import { API, SIGN, WEB } from "./urls";
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(resetDb);
+const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/admission_essay`;
+const shot = async (page: Page, name: string, full = true) => { mkdirSync(OUT, { recursive: true }); await page.mouse.move(1, 1); await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: full }); };
+const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
+const db = postgres({ host: !process.env.PGHOST || process.env.PGHOST.startsWith("/") ? "localhost" : process.env.PGHOST, port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: "postgres", max: 1, onnotice: () => {} });
+test.afterAll(() => db.end());
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+const S: J = {};
+const SCH = "가상자소과고", Q1 = "가상 동기", Q2 = "가상 탐구";
+const ED_ = () => TXT + " 가상 선생님 고침." + " 가상 덧붙임 문장".repeat(5);
+const TXT = "가상 학생이 쓴 지어낸 자기소개서 첫 문장입니다. 탐구를 좋아해서 가상 실험을 했습니다. 가상 문장을 조금 더 씁니다.";
+
+const ED = ED_();
+async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
+  const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
+  return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
+}
+async function call(rq: APIRequestContext, action: string, body: J = {}, tk = S.owner): Promise<J> {
+  const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: tk, ws: "weiz", ...body } })).json();
+  if (j.ok === false) throw new Error(`${action}: ${j.error}`);
+  return j;
+}
+async function clean(page: Page, where: string) {
+  const f = (await audit(page)).findings;
+  expect(f.map((x) => `${x.rule} ${x.sig} ${x.sample}`), `${where}: 화면 기준 위반`).toEqual([]);
+}
+async function open(page: Page, email: string, path = "/#/weiz/admission") {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, email, email);
+  await page.goto(path);
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+}
+const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
+const row = (page: Page, name: string) => page.locator(".content table.t tbody tr").filter({ hasText: name });
+const essayView = async (page: Page) => { await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "자소서" }).click(); };
+const edUrl = (k = "A") => `/#/weiz/admission/${S[k]}/essay/${S["t" + k]}`;
+const okAsk = async (page: Page, title: string, btn: string) => { const d = dlg(page, title); await expect(d).toBeVisible(); await d.getByRole("button", { name: btn }).click(); };
+
+test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리)·가상 학생(송도·청라)·학교 문항(세부 문항 포함)·지원학교·가상 글", async ({ request }) => {
+  sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`);
+  S.owner = await token(request, "owner@test.kr", "원장");
+  const centers = (await call(request, "me")).centers as J[];
+  const cid = (n: string) => centers.find((c) => c.workspace_id === "weiz" && c.name === n).id;
+  const m = (role: string, ids: number[] | null = null) => ({ workspace_id: "weiz", area: "admission", role, center_ids: ids });
+  for (const [e, ms, n] of [["es-vw@test.kr", [m("viewer")], "자소열람"], ["es-ed@test.kr", [m("editor")], "자소입력"], ["es-ad@test.kr", [m("admin")], "자소관리"],
+    ["es-sed@test.kr", [m("editor", [cid("송도")])], "송도입력"]] as [string, J[], string][]) {
+    await token(request, e, n);
+    await call(request, "userSave", { email: e, status: "approved", memberships: [...ms, { workspace_id: "weiz", area: "students", role: "viewer", center_ids: null }] });
+    await token(request, e, n);
+  }
+  for (const [k, n, c] of [["A", "가상자갑", "송도"], ["B", "가상자을", "청라"]]) {
+    S[k] = (await call(request, "studentSave", { name: n, center_id: cid(c), school_name: "가상중학교" })).id;
+    await call(request, "studentTrackSave", { student_id: S[k], school_year: 2028 });
+  }
+  await call(request, "admEssaySchoolSave", { school_name: SCH, school_year: null, include_spaces: true, questions: [
+    { label: Q1, content: "가상 지원 동기와 노력을 쓰세요.", limit_chars: 100, details: [] },
+    { label: Q2, content: "가상 탐구 경험을 쓰세요.", limit_chars: "", details: [{ title: "가상 소문항 1", limit_chars: 50 }, { title: "가상 소문항 2", limit_chars: 50 }] }] });
+  const rows = (await call(request, "admList")).rows as J[];
+  for (const k of ["A", "B"]) { S["t" + k] = rows.find((r) => r.student_id === S[k]).track_id; await call(request, "admProfileSave", { track_id: S["t" + k], ver: 0, target_school: SCH }); }
+  // 학생이 쓴 글(학생 화면 6-11 대신 시험 DB 에 한 줄) + 선생님이 고친 글 + 가상 AI 결과 한 줄 + 첨삭 하나
+  await db`insert into admission.essays (track_id, school_name, question_label, content, writer, saved_at) values (${S.tA}, ${SCH}, ${Q1}, ${"가상 학생 첫 글입니다."}, '학생', now() - interval '1 day')`;
+  const g = await call(request, "admEssayGet", { track_id: S.tA });
+  await call(request, "admEssaySave", { track_id: S.tA, base: g.base, items: [{ school: SCH, label: Q1, content: TXT }] });
+  await db`insert into admission.ai_results (track_id, kind, school_name, question_label, body, model) values (${S.tA}, 'help', ${SCH}, ${Q1}, ${"### 가상 AI 결과\n- **가상 굵은 조언** 입니다\n- 가상 둘째 조언"}, 'test-model')`;
+  await call(request, "admAnnotSave", { track_id: S.tA, school: SCH, label: Q1, quote: "탐구를 좋아해서", occurrence: 0, color: "blue", memo: "가상 첨삭 메모" });
+});
+
+test("자소서 보기(입력): 원본 칸 · 상태·글자수 현황·선생님 수정 · 줄을 누르면 편집창", async ({ page }) => {
+  await open(page, "es-ed@test.kr");
+  await essayView(page);
+  await expect(page.getByRole("heading", { name: "자소서" })).toBeVisible();
+  await expect(page.locator(".content table.t thead th")).toHaveText(["센터", "학생 이름", "입시 학년도", "지원학교", "자소서 상태", "글자수 현황", "선생님 수정", "마지막 저장", "열기"]);
+  await expect(page.getByLabel("자소서 현황").locator(".kpi .k")).toHaveText(["전체 학생", "작성전", "작성중", "최종제출", "선생님 잠금"]);
+  const a = row(page, "가상자갑");
+  await expect(a).toContainText("작성중");
+  await expect(a).toContainText(`${Math.round(TXT.length / 200 * 100)}% (${TXT.length}/200)`);
+  await expect(a).toContainText("1회");
+  await expect(row(page, "가상자을")).toContainText("작성전");
+  await clean(page, "자소서 보기");
+  await shot(page, "01_자소서_목록");
+  await a.click();
+  await expect(page).toHaveURL(new RegExp(`/essay/${S.tA}$`));
+  await expect(page.getByRole("heading", { name: "가상자갑 자소서" })).toBeVisible();
+  await expect(page.locator("aside.side"), "편집창은 왼쪽 칸 없이").toHaveCount(0);
+});
+
+test("편집창(입력): 문항·세부 문항·글자 수 · 저장(확인 창) · 덮어쓰기 경고 · 과거 버전 · 피드백 · 첨삭 · AI 결과·지시문 없음 · 잠금", async ({ page }) => {
+  await open(page, "es-ed@test.kr", edUrl());
+  const ta = page.getByRole("textbox", { name: "자소서 글" });
+  await expect(ta).toHaveValue(TXT);
+  await expect(page.locator(".ps-cnt").last()).toHaveText(`전체 ${TXT.length}자 / 100자`);
+  await ta.fill(ED);
+  await expect(page.getByText("저장하지 않은 고친 글이 있습니다.")).toBeVisible();
+  await expect(page.locator(".ps-cnt.over")).toHaveCount(1); // 100자 넘으면 빨강(저장은 됨)
+  // 그사이 학생이 저장 → 덮어쓰기 경고
+  await db`insert into admission.essays (track_id, school_name, question_label, content, writer) values (${S.tA}, ${SCH}, ${Q1}, ${"가상 학생이 그사이 쓴 글"}, '학생')`;
+  await page.getByRole("button", { name: "저장하기" }).click();
+  await okAsk(page, "자소서 저장", "저장");
+  const w = dlg(page, "다른 사람이 먼저 저장했습니다");
+  await expect(w).toContainText("학생이 이 학생의 자소서를 먼저 저장했습니다");
+  await w.getByRole("button", { name: "그래도 저장" }).click();
+  await expect(page.locator(".toast").last()).toContainText("저장했습니다.");
+  await expect.poll(async () => (await db`select writer, content from admission.essays where track_id = ${S.tA} order by id desc limit 1`)[0]).toEqual({ writer: "선생님", content: ED });
+  // 과거 버전: 최신부터, 선생님 저장 표시
+  const hist = page.getByRole("combobox", { name: "과거 버전" });
+  await expect(hist.locator("option")).toHaveText([/과거 버전 4개/, /선생님\(자소입력\) 저장 \(최신\)/, /학생 저장/, /선생님\(원장\) 저장/, /학생 저장/]);
+  // 세부 문항: 칸마다 제목·글자 수
+  await page.getByRole("combobox", { name: "문항" }).selectOption(`${SCH}|${Q2}`);
+  await page.getByRole("textbox", { name: "가상 소문항 1" }).fill("가상 소문항 첫째 글");
+  await page.getByRole("textbox", { name: "가상 소문항 2" }).fill("가상 둘째");
+  await expect(page.locator(".ps-part .ps-cnt")).toHaveText(["11자 / 50자", "5자 / 50자"]);
+  await expect(page.locator(".ps-cnt").last()).toHaveText("전체 16자 / 100자");
+  // 피드백(같은 저장 단추로)
+  await page.getByRole("tab", { name: "피드백" }).click();
+  await page.getByRole("textbox", { name: "문항별 선생님 피드백" }).fill("가상 피드백 글");
+  await page.getByRole("button", { name: "저장하기" }).click();
+  await expect(dlg(page, "자소서 저장")).toContainText(`글: ${Q2} · 피드백: ${Q2}`);
+  await okAsk(page, "자소서 저장", "저장");
+  await expect(page.locator(".toast").last()).toContainText("저장했습니다.");
+  await expect.poll(async () => (await db`select content from admission.essays where track_id = ${S.tA} and question_label = ${Q2}`)[0]?.content).toBe("가상 소문항 첫째 글[상세분할]가상 둘째");
+  await expect.poll(async () => (await db`select feedback from admission.essay_feedback where track_id = ${S.tA} and question_label = ${Q2}`)[0]?.feedback).toBe("가상 피드백 글");
+  // 첨삭: 문장 고르기 → 색·메모
+  await page.getByRole("combobox", { name: "문항" }).selectOption(`${SCH}|${Q1}`);
+  await page.getByRole("tab", { name: /첨삭/ }).click();
+  await expect(page.locator(".ps-alist li")).toContainText(["가상 첨삭 메모"]);
+  await expect(page.locator("mark.ps-mk.blue")).toHaveText("1탐구를 좋아해서");
+  await page.getByRole("textbox", { name: "자소서 글" }).evaluate((el: HTMLTextAreaElement) => { const s = el.value.indexOf("가상 실험"); el.focus(); el.setSelectionRange(s, s + 5); el.dispatchEvent(new Event("mouseup", { bubbles: true })); });
+  await page.getByRole("button", { name: "색·메모 달기" }).click();
+  const ad = dlg(page, "첨삭 달기");
+  await ad.getByRole("radio", { name: /초록/ }).click();
+  await ad.getByLabel("메모(2,000자까지)").fill("가상 둘째 첨삭");
+  await ad.getByRole("button", { name: "저장" }).click();
+  await expect(page.locator(".toast").last()).toContainText("첨삭을 달았습니다.");
+  await expect(page.locator("mark.ps-mk.green")).toContainText("가상 실험");
+  await expect.poll(async () => (await db`select quote, color from admission.annotations where track_id = ${S.tA} order by id desc limit 1`)[0]).toEqual({ quote: "가상 실험", color: "green" });
+  // AI: 가상 결과는 제목·목록·굵게로 보임 · 지시문이 없으면 쉬운 말로 멈춤(AI 를 부르지 않음)
+  sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`);
+  await page.reload();
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+  await page.getByRole("tab", { name: "AI 도움받기" }).click();
+  const res = page.getByLabel("AI 도움받기 결과");
+  await expect(res.locator("h4")).toHaveText("가상 AI 결과");
+  await expect(res.locator("li b")).toHaveText("가상 굵은 조언");
+  await page.locator(".ps-side").getByRole("button", { name: "AI 도움받기" }).click();
+  await expect(page.locator(".toast").last()).toContainText("AI 지시문이 아직 없습니다(자소서 AI 도움받기)");
+  expect((await db`select count(*)::int as n from core.jobs where kind like 'essay_%'`)[0].n, "작업을 만들지 않음").toBe(0);
+  await clean(page, "편집창");
+  await shot(page, "02_편집창_AI");
+  // 선생님 잠금
+  await page.getByRole("button", { name: "선생님 잠금" }).click();
+  const ld = dlg(page, "선생님 잠금");
+  await ld.getByLabel(/학생에게 보일 메모/).fill("가상 잠금 메모");
+  await ld.getByRole("button", { name: "잠그기" }).click();
+  await expect(page.locator(".toast").last()).toContainText("잠갔습니다.");
+  await expect(page.locator(".head")).toContainText("🔒 선생님 잠금");
+  await expect(page.getByText("메모: 가상 잠금 메모")).toBeVisible();
+  await page.getByRole("tab", { name: /첨삭/ }).click();
+  await clean(page, "편집창(잠금)");
+  await shot(page, "03_편집창_잠금_첨삭");
+  sql(`update core.settings set value = '""'::jsonb where key = 'gemini_key'`);
+});
+
+test("고친 글을 두고 다른 화면에 갔다 오면 이어서 · 목록에 잠금 배지", async ({ page }) => {
+  await open(page, "es-ed@test.kr", edUrl());
+  await page.getByRole("textbox", { name: "자소서 글" }).fill("가상 저장 안 한 글");
+  await page.getByRole("link", { name: "← 학생 목록" }).click();
+  await expect(page.locator(".toast").last()).toContainText("저장하지 않은 자소서 글이 이 창에 남아 있습니다.");
+  await essayView(page);
+  await expect(row(page, "가상자갑")).toContainText("🔒 잠금");
+  await row(page, "가상자갑").getByRole("link", { name: "편집" }).click();
+  await expect(page.getByRole("textbox", { name: "자소서 글" })).toHaveValue("가상 저장 안 한 글");
+});
+
+test("뷰어·인쇄: 지원학교 문항마다 저장된 글(세부 문항은 제목) · 인쇄 때 위·왼쪽 칸 숨김", async ({ page }) => {
+  await open(page, "es-vw@test.kr", `${edUrl()}/view`);
+  await expect(page.getByRole("heading", { name: "가상자갑 학생의 자기소개서" })).toBeVisible();
+  await expect(page.locator(".ev-q h2")).toHaveText([`[${Q1}]`, `[${Q2}]`]);
+  await expect(page.locator(".ev-q").nth(0)).toContainText(ED);
+  await expect(page.locator(".ev-part b")).toHaveText(["[가상 소문항 1]", "[가상 소문항 2]"]);
+  await expect(page.getByRole("button", { name: "인쇄·PDF로 저장" })).toBeVisible();
+  await clean(page, "뷰어");
+  await shot(page, "04_뷰어");
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".top")).toBeHidden();
+  await expect(page.locator(".ev-bar")).toBeHidden();
+  await shot(page, "05_뷰어_인쇄");
+  await page.emulateMedia({ media: "screen" });
+});
+
+test("권한: 열람은 읽기만(저장·잠금·AI 단추 없음) · 맡지 않은 센터 학생은 열 수 없음 · 반려는 관리", async ({ page, browser }) => {
+  await open(page, "es-vw@test.kr", edUrl());
+  await expect(page.getByRole("textbox", { name: "자소서 글" })).toHaveAttribute("readonly", "");
+  for (const b of ["저장하기", "선생님 잠금", "잠금 풀기"]) await expect(page.getByRole("button", { name: b })).toHaveCount(0);
+  await page.getByRole("tab", { name: "AI 도움받기" }).click();
+  await expect(page.locator(".ps-side").getByRole("button", { name: "AI 도움받기" })).toHaveCount(0);
+  const p2 = await browser.newPage();
+  await open(p2, "es-sed@test.kr", edUrl("B"));
+  await expect(p2.getByText("입시 관리 학생이 아닙니다")).toBeVisible();
+  await p2.close();
+  sql(`update admission.profiles set essay_status = '최종제출' where track_id = ${S.tA}`);
+  const p3 = await browser.newPage();
+  await open(p3, "es-ed@test.kr", edUrl());
+  await expect(p3.getByRole("button", { name: /최종 제출 반려/ })).toHaveCount(0);
+  await p3.close();
+  const p4 = await browser.newPage();
+  await open(p4, "es-ad@test.kr", edUrl());
+  await p4.getByRole("button", { name: /최종 제출 반려/ }).click();
+  await okAsk(p4, "최종 제출 반려", "반려");
+  await expect(p4.locator(".head")).toContainText("작성중");
+  await p4.close();
+});
+
+test("좁은 화면(390px): 편집창 한 칸 · 옆으로 밀리지 않음", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, "es-ad@test.kr", edUrl());
+  const [a, b] = [await page.locator(".ps-main").boundingBox(), await page.locator(".ps-side").boundingBox()];
+  expect(b!.y, "오른쪽 칸이 아래로").toBeGreaterThan(a!.y + a!.height - 1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "옆으로 밀리지 않음").toBe(true);
+  await shot(page, "06_편집창_390");
+  sql(`update core.workspace_areas set ready = false where area = 'admission'`);
+});

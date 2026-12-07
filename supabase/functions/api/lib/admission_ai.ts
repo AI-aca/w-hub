@@ -13,10 +13,11 @@ import { encodeBase64 } from "./b64.ts";
 
 export const PROMPT_AREA = "admission";
 /** ex_keep = 합격 사례 추출의 두 번째 거르기(6-6). 원본은 서버 코드에 박혀 있었다 — W-HUB 는 설정에서 넣는 지시문(없으면 거르지 않음, 52번 4-7) */
-export const PROMPT_KEYS = ["pdf", "common", "area1", "area2", "area3", "gate", "advice", "ex_keep"] as const;
+export const PROMPT_KEYS = ["pdf", "common", "area1", "area2", "area3", "gate", "advice", "ex_keep", "essay_help", "essay_check"] as const;
 export type PromptKey = typeof PROMPT_KEYS[number];
 export const PROMPT_KO: Record<PromptKey, string> = {
   pdf: "PDF 글자 바꾸기", common: "공통", area1: "영역 1", area2: "영역 2", area3: "영역 3", gate: "내신 관문", advice: "조언", ex_keep: "합격 사례 거르기",
+  essay_help: "자소서 AI 도움받기", essay_check: "자소서 체크리스트",
 };
 export interface AiKey { key: string; model: string }
 
@@ -78,11 +79,11 @@ const errText = (d: Record<string, unknown>, status: number) => String(obj(d.err
 const textOf = (c: unknown) => arr(obj(obj(c).content).parts).map((p) => String(obj(p).text ?? "")).join("");
 
 /** 원본 geminiRaw: 온도 0(JSON 이면 JSON 응답), 5xx·429·빈 응답은 한 번 더 */
-export async function geminiText(k: AiKey, parts: Part[], asJson: boolean, until?: number): Promise<{ text: string; model: string }> {
+export async function geminiText(k: AiKey, parts: Part[], asJson: boolean, until?: number, temperature = 0): Promise<{ text: string; model: string }> {
   let last = "";
   for (let i = 0; i < 2; i++) {
     if (i > 0 && left(until) < 30_000) break; // 다시 하기는 남은 시간이 있을 때만
-    const { status, d } = await post(k, { contents: [{ role: "user", parts }], generationConfig: asJson ? { temperature: 0, responseMimeType: "application/json" } : { temperature: 0 } }, until);
+    const { status, d } = await post(k, { contents: [{ role: "user", parts }], generationConfig: asJson ? { temperature, responseMimeType: "application/json" } : { temperature } }, until);
     if (status < 200 || status >= 300) {
       last = `AI 오류: ${errText(d, status)}`;
       if (status >= 500 || status === 429) continue;

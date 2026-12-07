@@ -4,5 +4,5 @@
 @media (max-width:600px){
   .tabs:has(> a[href$="/admission/guide"]){flex-wrap:wrap;overflow-x:visible}
   .tabs:has(> a[href$="/admission/guide"]) > a{padding:10px 12px}
-  .kpis.k5:is([aria-label="진단 현황"],[aria-label="합격 현황"]){grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpis.k5:is([aria-label="진단 현황"],[aria-label="합격 현황"],[aria-label="자소서 현황"]){grid-template-columns:repeat(2,minmax(0,1fr))}
 }
