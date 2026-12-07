@@ -7,6 +7,7 @@
 //     보내지 않는 것: 선생님 메모, 선생님 이름·이메일, AI 도움받기 결과, 합불, 진단 점수·진단지·생기부, 참고용 표시, 연락처, 다른 학생, AI 지시문·작업, 링크 값.
 //   - 학생은 AI 를 부르지 않는다(원본: 학생은 체크리스트 만들기 단추가 숨겨지고 AI 도움받기 탭이 막힘). 그래서 AI 횟수 제한이 필요 없다.
 //   - 감사 기록은 '학생 링크'(BY)로, 글은 넣지 않는다(문항 이름·개수만 — lib 가 남김).
+import type { Tx } from "../../lib/db.ts";
 import { str, fail } from "../../lib/util.ts";
 import { log } from "../../lib/audit.ts";
 import { signView } from "../../lib/storage.ts";
@@ -17,12 +18,33 @@ import { type IqKind, type IqQuestion, questionTitle, saveAnswers } from "../../
 import { BY, defineStudentAction } from "../../lib/admission_studentlink.ts";
 
 const kindIq = (v: unknown): IqKind => (v === "ps" ? "ps" : v === "record" ? "record" : fail("연습 종류를 고르세요."));
+// 학생 저장 상한(PR #58 검수 낮음 2). 자소서는 저장할 때마다 과거 버전 줄이 쌓이므로(지우지 않음) 링크로 끝없이 쌓지 못하게 서버가 막는다.
+//   글 길이: 문항마다 2만 자(원본 문항 제한은 수백~천여 자라 넉넉함, 선생님 저장은 10만 자 그대로).
+//   간격: 같은 등록 줄의 학생 저장은 1분에 6번까지, 하루(24시간) 300줄까지. 걸리면 아무것도 저장하지 않고 쉬운 말 안내(429) —
+//   쓰던 글은 화면에 그대로 있고 마지막으로 저장한 글도 남는다. 옛 이력을 지워 자리를 만드는 방식은 쓰지 않는다.
+export const STU_MAX_CHARS = 20000, STU_SAVES_PER_MIN = 6, STU_ROWS_PER_DAY = 300;
+const KEEP = "쓰던 글은 화면에 그대로 있고, 마지막으로 저장한 글도 남아 있습니다.";
 const itemsIn = (v: unknown): SaveItem[] => {
   if (!Array.isArray(v) || v.length > 50) fail("저장할 문항의 모양이 맞지 않습니다.");
   return (v as Record<string, unknown>[]).map((x) => {
     if (!x || typeof x !== "object" || typeof x.content !== "string") fail("저장할 문항의 모양이 맞지 않습니다.");
-    return { school: str(x.school, 60), label: str(x.label, 40), content: x.content as string };
+    const label = str(x.label, 40);
+    if ((x.content as string).length > STU_MAX_CHARS) fail(`'${label}' 문항 글이 너무 깁니다(2만 자까지). 글을 줄인 뒤 다시 저장해 주세요. ${KEEP}`);
+    return { school: str(x.school, 60), label, content: x.content as string };
   });
+};
+/** 학생 저장 간격·하루 줄 수 확인(저장 전에). 학생 링크로 저장한 줄(saved_by = BY)만 센다 */
+async function saveRoom(tx: Tx, trackId: number, adding: number): Promise<void> {
+  const [r] = await tx`select count(distinct saved_at) filter (where saved_at > now() - interval '1 minute')::int as m,
+      count(*) filter (where saved_at > now() - interval '1 day')::int as d
+    from admission.essays where track_id = ${trackId} and saved_by = ${BY}`;
+  if (r.m >= STU_SAVES_PER_MIN) fail(`저장이 너무 잦습니다. 1분쯤 뒤에 다시 [저장하기]를 눌러 주세요. ${KEEP}`, 429, "too_often");
+  if (r.d + adding > STU_ROWS_PER_DAY) fail(`오늘 저장한 횟수가 너무 많아 더 저장할 수 없습니다. 내일 다시 저장하거나 선생님께 알려 주세요. ${KEEP}`, 429, "too_often");
+}
+/** 덮어쓰기 경고에서 선생님 이름(by_name)을 뺀다 — 학생에게는 쓴 사람 '학생/선생님'만(PR #58 검수 낮음 1, 52번 L-10) */
+const noName = <T extends { ok: boolean }>(r: T): T => {
+  const c = (r as { conflict?: { at: string; writer: string; what: string } }).conflict;
+  return (c ? { ...r, conflict: { at: c.at, writer: c.writer, what: c.what } } : r) as T;
 };
 
 export default [
@@ -73,8 +95,9 @@ export default [
     // 저장하기(원본 학생 저장): 바뀐·빈 칸 아닌 문항만. 선생님 잠금·최종 제출·끝냄이면 lib 가 거부. 다른 사람이 먼저 저장했으면 conflict → 화면이 묻고 force
     name: "stuEssaySave",
     run: async ({ tx, link, body: b }) => {
-      const c = await essayCtx(tx, link.track_id, true);
-      return await saveEssay(tx, c, { who: "학생", by: BY, items: itemsIn(b.items), base: Number(b.base ?? 0), force: b.force === true });
+      const c = await essayCtx(tx, link.track_id, true), items = itemsIn(b.items);
+      await saveRoom(tx, c.track_id, items.length);
+      return noName(await saveEssay(tx, c, { who: "학생", by: BY, items, base: Number(b.base ?? 0), force: b.force === true }));
     },
   }),
 
@@ -86,7 +109,8 @@ export default [
       const items = itemsIn(b.items ?? []);
       let saved = 0;
       if (items.length) {
-        const r = await saveEssay(tx, c, { who: "학생", by: BY, items, base: Number(b.base ?? 0), force: b.force === true });
+        await saveRoom(tx, c.track_id, items.length);
+        const r = noName(await saveEssay(tx, c, { who: "학생", by: BY, items, base: Number(b.base ?? 0), force: b.force === true }));
         if (!r.ok) return r;
         saved = r.saved;
       }

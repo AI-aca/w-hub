@@ -147,6 +147,10 @@ Deno.test({ name: "⑤ 저장·잠금·덮어쓰기·최종 제출: 6-9 lib 규�
   ok200(await W(T.ad, "admEssaySave", { track_id: K.A9, base: g.base, items: [{ school: SCH, label: Q1, content: "가상 선생님이 먼저 저장" }] }));
   const c = ok200(await P("stuEssaySave", L.A, { base: g.base, items: [{ school: SCH, label: Q1, content: "가상 학생 새 글" }] }));
   eq([c.ok, c.conflict?.writer], [false, "선생님"], "다른 사람이 먼저 저장했으면 덮어쓰기 경고");
+  eq(Object.keys(c.conflict).sort(), ["at", "what", "writer"], "덮어쓰기 경고에 선생님 이름(by_name) 없음(PR #58 검수 낮음 1)");
+  ok(!JSON.stringify(c).includes("학생화면관리"), "선생님 이름 글자 없음");
+  const tc = ok200(await W(T.ad, "admEssaySave", { track_id: K.A9, base: g.base, items: [{ school: SCH, label: Q1, content: "가상 선생님 둘째 글" }] }));
+  eq(tc.conflict?.by_name !== undefined, true, "선생님 화면 응답은 그대로(이름 칸 있음)");
   eq(ok200(await P("stuEssaySave", L.A, { base: g.base, force: true, items: [{ school: SCH, label: Q1, content: "가상 학생 새 글" }] })).saved, 1);
   ok200(await W(T.ad, "admEssayLock", { track_id: K.A9, lock: true, note: "가상 잠금 메모" }));
   const g2 = ok200(await P("stuEssayGet", L.A));
@@ -177,6 +181,40 @@ Deno.test({ name: "⑤ 저장·잠금·덮어쓰기·최종 제출: 6-9 lib 규�
   eq((await P("stuEssaySave", L.A, { items: "가상" })).status, 400, "칸 모양 틀림");
 }});
 
+/** 상한 시험용 가상 학생 하나(관리 중·링크 있음) */
+async function freshLink(name: string): Promise<{ link: string; track: number }> {
+  const id = ok200(await W(T.owner, "studentSave", { name, center_id: C["weiz:송도"], school_name: "가상중학교" })).id;
+  ok200(await W(T.owner, "studentTrackSave", { student_id: id, school_year: 2028 }));
+  const track = (ok200(await W(T.ad, "admEssayList")).rows as J[]).find((r) => r.name === name)!.track_id;
+  ok200(await W(T.ad, "admProfileSave", { track_id: track, target_school: SCH, ver: 0 }));
+  return { link: ok200(await W(T.ad, "admLink", { track_id: track })).token, track };
+}
+
+Deno.test({ name: "⑤-3 학생 저장 상한(PR #58 검수 낮음 2): 글 2만 자 · 1분에 6번 · 하루 300줄 — 걸려도 마지막 저장은 남고 옛 이력은 지우지 않음", ...opts, fn: async () => {
+  const a = await freshLink("가상링상");
+  const save = async (content: string) => P("stuEssaySave", a.link, { base: 0, force: true, items: [{ school: SCH, label: Q1, content }] });
+  const long = await save("가".repeat(20001));
+  eq(long.status, 400);
+  ok(String(long.json.error).includes("2만 자") && String(long.json.error).includes("남아 있습니다"), "쉬운 말 안내");
+  for (let i = 1; i <= 6; i++) ok200(await save(`가상 상한 글 ${i}`));
+  const busy = await save("가상 상한 글 7");
+  eq([busy.status, busy.json.code], [429, "too_often"], "1분에 7번째 저장은 거부");
+  const rows = (await sql`select content from admission.essays where track_id = ${a.track} order by id`).map((x) => x.content);
+  eq(rows.length, 6, "거부된 저장은 줄을 만들지 않고, 앞 이력은 그대로");
+  eq(ok200(await P("stuEssayGet", a.link)).rows.at(-1).content, "가상 상한 글 6", "마지막 저장은 남음");
+  // 하루 300줄: 2시간 전 학생 저장 299줄(1분 상한과 섞이지 않게)을 넣어 두고 → 1줄은 되고(300) 그다음은 거부
+  const b = await freshLink("가상링일");
+  await sql`insert into admission.essays (track_id, school_name, question_label, content, writer, saved_by, saved_at)
+    select ${b.track}, ${SCH}, ${Q2}, '가상 옛 이력 ' || g, '학생', ${SL.BY}, now() - interval '2 hours' - g * interval '1 second' from generate_series(1, 299) g`;
+  ok200(await P("stuEssaySave", b.link, { base: 0, force: true, items: [{ school: SCH, label: Q1, content: "가상 하루 300번째" }] }));
+  const day = await P("stuEssaySave", b.link, { base: 0, force: true, items: [{ school: SCH, label: Q1, content: "가상 하루 301번째" }] });
+  eq([day.status, day.json.code], [429, "too_often"]);
+  const sub = await P("stuEssaySubmit", b.link, { base: 0, force: true, items: [{ school: SCH, label: Q1, content: "가상 하루 제출 전 글" }] });
+  eq(sub.status, 429, "제출 전 저장도 같은 상한");
+  eq((await sql`select count(*)::int as n from admission.essays where track_id = ${b.track}`)[0].n, 300, "지운 이력 없음");
+  ok200(await W(T.ad, "admEssaySave", { track_id: b.track, base: 0, force: true, items: [{ school: SCH, label: Q1, content: "가상 선생님 저장" }] }));
+}});
+
 Deno.test({ name: "⑤-2 예상질문 답: lib saveAnswers 그대로(지금 질문만·바뀐 것만) · 다른 줄 번호를 넣어도 링크 줄에만", ...opts, fn: async () => {
   const g = ok200(await P("stuIqGet", L.A, { track_id: K.A }));
   eq([g.sets.length, g.sets[0].questions[0].title, g.sets[0].questions[0].intention], [1, QT, "가상 출제 의도"]);
@@ -201,6 +239,11 @@ Deno.test({ name: "⑥ 옛 12자 링크(D-20 B안): 새 링크 줄이 살아 있
   ok200(await W(T.ad, "admLink", { track_id: K.O }));
   eq(ok200(await P("stuHome", "gasang0old34")).student.name, "가상링옛");
   eq(await P("stuHome", "gasang0old3"), CLOSED, "한 글자 모자라면 닫힘");
+  // 원본이 만들던 모양(영문 소문자·숫자 10~12자)만 — 9자 이하 옛 값은 별칭이 있어도 받지 않음(PR #58 검수 낮음 3)
+  await sql`insert into people.student_aliases (student_id, source, source_key) values (${S.O}, 'sci', 'gasang0ol'), (${S.O}, 'sci', 'gasang0o10')`;
+  eq(await P("stuHome", "gasang0ol"), CLOSED, "9자 옛 값은 닫힘");
+  eq(ok200(await P("stuHome", "gasang0o10")).student.name, "가상링옛", "10자 옛 값은 열림");
+  for (const v of ["GASANG0OLD34", "gasang-old34", "gasang0old345"]) eq(await P("stuHome", v), CLOSED, `원본 모양이 아님: ${v.length}자`);
   ok200(await W(T.ad, "admLink", { track_id: K.O, renew: true }));
   eq(await P("stuHome", "gasang0old34"), CLOSED, "새 링크를 만들면 옛 링크도 막힘");
 }});

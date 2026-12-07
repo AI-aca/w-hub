@@ -7,11 +7,14 @@ export const PASS_KEYS = ["result_1st", "result_2nd", "result_final"] as const;
 export const PASS_KO: Record<typeof PASS_KEYS[number], string> = { result_1st: "1차 합불", result_2nd: "2차 합불", result_final: "최종 합불" };
 
 /** 학생 링크 주소(52번 D-20 B안): 옛 과학고 사이트와 같은 모양 '<사이트 주소>?student=<값>'.
- *  새 링크 값은 24자(영문·숫자·-·_), 옛 링크(12자 이하 영문 소문자·숫자)와 겹치지 않는다 — 학생용 화면(6-11)이 둘 다 받는다(옛 값은 student_aliases 'sci').
+ *  새 링크 값은 24자(영문·숫자·-·_), 옛 링크(영문 소문자·숫자 10~12자)와 겹치지 않는다 — 학생용 화면(6-11)이 둘 다 받는다(옛 값은 student_aliases 'sci').
  *  siteBase = 학생용 화면 주소(쿼리·# 없이). */
 export const LINK_PARAM = "student";
 export const NEW_LINK_RE = /^[A-Za-z0-9_-]{24}$/;
-export const OLD_LINK_RE = /^[a-z0-9]{1,12}$/;
+/** 옛 링크: 원본(2027SCI eb11e38 backend_logic.js registerStudent·PDF 올리기)이 만들던 모양만 — `Math.random().toString(36).substring(2, 14)`
+ *  = 영문 소문자·숫자. 길이는 늘 12자가 아니다(백만 번 재 보니 11자 70.4% · 10자 26.4% · 12자 2.4% · 9자 이하 0.8%). 10~12자만 받는다
+ *  (PR #58 검수 낮음 3). 9자 이하 옛 값은 6-12 에서 옮기지 않고 목록으로 낸다(새 링크를 보냄). 52번 L-5. */
+export const OLD_LINK_RE = /^[a-z0-9]{10,12}$/;
 export function essayLink(siteBase: string, token: string): string {
   const base = siteBase.replace(/[?#].*$/, "");
   return `${base}?${LINK_PARAM}=${encodeURIComponent(token)}`;
