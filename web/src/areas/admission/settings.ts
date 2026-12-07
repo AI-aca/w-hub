@@ -117,7 +117,7 @@ function promptCard(app: App): TemplateResult {
     <h2 style="font-size:16px;margin:0 0 6px">AI 지시문 편집</h2>
     <p class="note" style="margin:0 0 10px">진단 결과가 달라질 수 있습니다. 저장하면 새 버전으로 남고 직전 버전도 보관되어 "이전 버전으로 되돌리기"가 가능합니다. 지시문 안의 JSON 형식 부분은 바꾸지 마세요.
       ※ "조언" 지시문에 {{PLAN}} 표시가 없으면 조언은 건너뛰고 진단(점수)만 저장합니다.</p>
-    <select aria-label="지시문 고르기" style="max-width:360px" .value=${S.key} @change=${async (e: Event) => {
+    <select class="sel" aria-label="지시문 고르기" style="max-width:360px" .value=${S.key} @change=${async (e: Event) => {
       const k = (e.target as HTMLSelectElement).value;
       if (dirty() && !await ask("지시문 바꾸기", "저장하지 않은 글이 있습니다. 다른 지시문을 열면 고친 글은 사라집니다. 계속할까요?")) { app.redraw(); return; }
       void loadPrompt(app, k);

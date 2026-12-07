@@ -191,7 +191,7 @@ function upCard(app: App): TemplateResult {
         const note = ready ? (!it.sid ? it.hint || "학생을 고르세요" : dp ? "같은 학생에 파일이 2개 연결됨" : dn ? `이미 ${TERM_UP[s!.last as Stage]} 진단됨 → 건너뜀(아래 체크로 다시 올리기 가능)` : "") : it.msg;
         const m = ST[it.state];
         return html`<tr><td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title=${it.file.name}>${it.file.name}</td>
-          <td><select aria-label=${`${i + 1}번째 파일의 학생`} ?disabled=${!ready} .value=${it.sid} @change=${(e: Event) => { it.sid = (e.target as HTMLSelectElement).value; redraw(); }}>
+          <td><select class="sel" style="width:auto;max-width:320px" aria-label=${`${i + 1}번째 파일의 학생`} ?disabled=${!ready} .value=${it.sid} @change=${(e: Event) => { it.sid = (e.target as HTMLSelectElement).value; redraw(); }}>
             <option value="">— 고르지 않음(건너뜀) —</option>${B.students.map((x) => html`<option value=${x.id} ?selected=${x.id === it.sid}>${x.shown} (${sch(x.school) || "학교 없음"}·${x.center})</option>`)}</select></td>
           <td style="white-space:nowrap">${ready ? nothing : sb(m[0], m[1], m[2])}</td><td style="white-space:nowrap">${ready ? "" : fmtDur(elapsed(it))}</td>
           <td style=${`font-size:13px;color:${dp ? "var(--bad)" : "var(--mute)"}`}>${note}${it.state === "mis" ? html` <button class="btn sm" @click=${() => { it.state = "done"; it.msg = "진단 대기 → 아래 ② 진단에서 고르기"; G.loaded = false; redraw(); }}>맞음, 그대로 사용</button>` : nothing}</td></tr>`;
