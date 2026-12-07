@@ -13,7 +13,7 @@ import { matKindOf, matNameOf, totalOf } from "../../tools/migrate/jobs/sci_deri
 import { FAKE_KEY, serveStorage } from "../server/fake_storage.ts";
 import { questionTitle } from "../../supabase/functions/api/lib/admission_iqparse.ts";
 import { studentAccess } from "../../supabase/functions/api/lib/admission_studentlink.ts";
-import { linkToken } from "../../supabase/functions/api/lib/admission_link.ts";
+import { essayToken, linkToken } from "../../supabase/functions/api/lib/admission_link.ts";
 import { sha256 } from "../../supabase/functions/api/lib/util.ts";
 
 const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
@@ -24,10 +24,10 @@ type J = any;
 const NY = new Date().getFullYear(), FUT = NY + 1, PAST = NY - 1, OUT = NY - 2; // 날짜가 바뀌어도 같은 결과(FUT 는 늘 진행 중, PAST 는 늘 끝남)
 /** 옛 표 id(uuid) — 번호 n 을 uuid 모양으로(문자 순서 = 번호 순서) */
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const S = { neu: U(101), done: U(102), short: U(103), out: U(104), rec: U(105), dupA: U(106), dupB: U(107), noy: U(108) };
+const S = { neu: U(101), done: U(102), short: U(103), out: U(104), rec: U(105), dupA: U(106), dupB: U(107), noy: U(108), lng: U(109) };
 // 옛 링크 두 방식: 소문자·숫자(Math.random) · 대소문자·숫자 섞인 12~15자(조회 11개 — neu 가 이 모양). short 는 모양 밖
 const LINK = { neu: "AbcDefGhij12XyZ", done: "k3m9q2w8x7", short: "abc123", out: "outoutout123", rec: "recrecrec123" };
-const NAMES = ["가상과학새", "가상과학끝", "가상과학짧은", "가상과학범위밖", "가상생기부겹침", "가상과학동명", "가상과학학년없음", "가상 자소서", "가상 답", "가상 보고서", "가상 피드백"];
+const NAMES = ["가상과학새", "가상과학끝", "가상과학짧은", "가상과학범위밖", "가상생기부겹침", "가상과학동명", "가상과학학년없음", "가상과학긴칸", "가상 자소서", "가상 답", "가상 보고서", "가상 피드백"];
 const hasName = (t: string) => NAMES.find((n) => t.includes(n));
 const T = (min: number) => new Date(Date.UTC(2026, 10, 20, 1, min, 0, 123)).toISOString().replace("Z", "456+00:00");
 const Q = [{ qNum: "1", mainCategory: "가상 대분류", subCategory: "가상 중분류", subTitle: "가상 소제목", mainQuestion: "가상 질문", intention: "가상 의도", tailQuestions: ["가상 꼬리"] },
@@ -77,7 +77,8 @@ async function setSource() {
     (${S.rec}, ${LINK.rec}, '가상생기부겹침', '가상중', '송도', '', '', ${String(FUT)}, '인천과학고', '', '', false, '', '', '', '작성중', false, '', null, '', null, '250', '대기', '', '', ''),
     (${S.dupA}, 'dupdupdup001', '가상과학동명', '가상과중', '송도', '', '', ${String(FUT)}, '', '', '', false, '', '', '', '작성전', false, '', null, '', null, '', '대기', '', '', ''),
     (${S.dupB}, 'dupdupdup002', '가상과학동명', '가상다른중', '청라', '', '', ${String(FUT)}, '', '', '', false, '', '', '', '작성전', false, '', null, '', null, '', '대기', '', '', ''),
-    (${S.noy}, 'noyearnoyr1', '가상과학학년없음', '가상과중', '송도', '', '', '', '', '', '', false, '', '', '', '작성전', false, '', null, '', null, '', '대기', '', '', '')`;
+    (${S.noy}, 'noyearnoyr1', '가상과학학년없음', '가상과중', '송도', '', '', '', '', '', '', false, '', '', '', '작성전', false, '', null, '', null, '', '대기', '', '', ''),
+    (${S.lng}, 'longlong0001', '가상과학긴칸', '가상과중', '송도', '', '', ${String(FUT)}, '', ${"y".repeat(41)}, '', false, '', '', '', '작성전', false, '', null, ${"x".repeat(5001)}, null, '', '대기', '', '', '')`;
   await sql`insert into science.personal_statements (id, student_link, question_no, version_label, content, updated_at, writer) values
     (${U(1)}, ${LINK.neu}, '1', '인천과학고', '가상 자소서 1판', ${T(0)}, '학생'), (${U(2)}, ${LINK.neu}, '1', '인천과학고', '가상 자소서 2판', ${T(20)}, '학생'),
     (${U(3)}, ${LINK.neu}, '1', ' 인천과학고 ', '가상 자소서 3판', ${T(10)}, '선생님'), (${U(9)}, ${LINK.neu}, '2', '인천과학고', null, ${T(30)}, ''),
@@ -93,7 +94,7 @@ async function setSource() {
   await sql`insert into science.ps_annotations values (${U(1)}, ${LINK.neu}, '인천과학고', '1', '가상 자소서', 0, 'red', '가상 첨삭 메모', '선생님', ${T(13)}, ${T(13)}),
     (${U(2)}, ${LINK.neu}, '인천과학고', '1', '가상 자소서', 0, 'pink', '', '선생님', ${T(14)}, ${T(14)})`;
   await sql`insert into science.interview_practice (id, student_link, statement_questions_json, record_questions_json, base_version_ps, base_version_record, answers_json, created_at) values
-    (${U(1)}, ${LINK.neu}, ${"```json\n" + JSON.stringify(Q) + "\n```"}, '', '자소서 최신버전', null, ${JSON.stringify({ [T1]: "가상 답 하나", "가상 없는 제목": "가상 답 고아", [T2]: "" })}, ${T(15)}),
+    (${U(1)}, ${LINK.neu}, ${"```json\n" + JSON.stringify(Q) + "\n```"}, '', '자소서 최신버전', null, ${JSON.stringify({ [T1]: "가상 답 하나", "가상 없는 제목": "가상 답 고아", [T2]: "z".repeat(20001) })}, ${T(15)}),
     (${U(2)}, ${LINK.done}, '가상 JSON 아님', null, '', '', null, ${T(16)})`;
   // 한 학생에 생기부 글 둘: 만든 시각이 늦은 것(번호는 더 작음)을 옮김
   await sql`insert into science.parsed_records (id, student_link, parsed_content, created_at) values (${U(2)}, ${LINK.neu}, '가상 생기부 글 옛판', ${T(5)}),
@@ -144,9 +145,9 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
   const opts = { school_years: schoolYearsOpt(`${PAST}-${FUT}`), gifted: "skip" };
   const before = await counts();
 
-  await t.step("원본 대조값: 학생 8 · 자소서 13 · 피드백 2 · AI 3 · 첨삭 2 · 예상질문 2 · 생기부 글 3 · 채점 2 · 설정 10(같은 키 두 줄 2쌍) · 저장소 파일 6", () => {
+  await t.step("원본 대조값: 학생 9 · 자소서 13 · 피드백 2 · AI 3 · 첨삭 2 · 예상질문 2 · 생기부 글 3 · 채점 2 · 설정 10(같은 키 두 줄 2쌍) · 저장소 파일 6", () => {
     const n = Object.fromEntries(Object.entries(data.check).filter(([k]) => !k.startsWith("fp_")));
-    eq(n, { rows: 51, student: 8, ps: 13, fb: 2, ai: 3, ann: 2, iq: 2, parsed: 3, basis: 2, set: 10, obj: 6 });
+    eq(n, { rows: 52, student: 9, ps: 13, fb: 2, ai: 3, ann: 2, iq: 2, parsed: 3, basis: 2, set: 10, obj: 6 });
   });
 
   await t.step("명령 줄 run.ts 는 서버 연결(db.ts)을 불러오지 않음 — SUPABASE_DB_URL 없이 돌려도 표준 오류가 비어 있음(다른 시험이 출력을 JSON 으로 읽음)", async () => {
@@ -167,19 +168,24 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
   await t.step("미리 보기: 쓰지 않음 · 범위 밖·애매한 학생·학년도 없음 · 링크 모양 · 깨진 줄 목록(옛 번호·까닭만)", async () => {
     const p = await preview(job, URL, data, opts) as J;
     eq(await counts(), before, "아무것도 쓰지 않음");
-    eq(p.students, { new: 3, link: 1, review_dup: 2, review_year: 1, skip_range: 1 });
+    eq(p.students, { new: 3, link: 1, review_dup: 2, review_year: 1, review_long: 1, skip_range: 1 });
+    // 자르지 않음: W-HUB 칸 길이를 넘는 학생은 넣지 않고 칸 이름과 함께 목록 · 합불 값 바꾸기는 칸별 건수·옛 번호 · 20000자 넘는 답은 넣지 않고 목록
+    eq([p.long_fields, p.value_changed, p.broken.iq_answer_too_long], [{ math_teacher: 1, student_memo: 1 }, { result_2nd: 1 }, 1]);
+    eq(p.review.find((r: J) => r.old_id === S.lng).fields, ["math_teacher", "student_memo"]);
+    eq(p.review.find((r: J) => r.old_id === S.neu && r.reason === "value_changed").fields, ["result_2nd"]);
+    eq(p.hidden_in_student_list, 1, "옛 숨김 새 학생은 [학생] 목록에 사용 중으로 들어감(입시 등록 줄만 끝냄) — 수를 냄");
     eq(p.links, { ok: 3, bad_shape: 1, empty: 0 });
     eq([p.record_pdf.linked, p.record_pdf.not_in_old_store, p.record_pdf.bytes, p.tracks_done], [1, 0, 6, 2]);
     eq(p.rows.ps, { in: 8, bad_label: 1, orphan: 1, skip_range: 1, review_dup: 1, no_time: 1 });
     eq([p.rows.ai, p.rows.ann, p.rows.iq, p.rows.parsed], [{ in: 2, bad_type: 1 }, { in: 1, bad_color: 1 }, { in: 1, broken: 1 }, { in: 2, dup: 1 }]);
     eq([p.rows.set, p.rows.obj], [{ in: 4, not_moved: 3, dup_older: 1, dup_tie: 2 }, { in: 2, ref: 2, not_pdf: 1, kind_unknown: 1 }]);
-    eq(p.gifted.by_value, { "합": 1, "대기": 6, "-": 1 }, "영재 결과는 값 종류별 학생 수(옮기지 않음)");
+    eq(p.gifted.by_value, { "합": 1, "대기": 7, "-": 1 }, "영재 결과는 값 종류별 학생 수(옮기지 않음)");
     eq([p.score_ai, p.basis_target_differs], [{ missing_mark: 1, differs: 1, without_basis: 1 }, 1], "🚨 는 학생 점수 글에서 · 점수 글과 총점이 다른 채점 · 채점 없는 점수 글 · 지원학교가 다른 채점");
     eq([p.broken.iq_questions, p.broken.iq_answer_no_question, p.broken.basis_details, p.broken.lock_column_missing], [1, 1, 1, 0]);
     const rv = p.review.map((r: J) => `${r.kind}:${r.old_id}:${r.reason}`);
     for (const x of [`student:${S.dupA}:review_dup`, `student:${S.noy}:review_year`, `link:${S.short}:link_bad_shape`, `ps:${U(12)}:bad_label`, `ps:${U(13)}:orphan`, `ps:${U(16)}:no_time`, `ai:${U(3)}:bad_type`, `iq:${U(2)}:broken`,
       `set:sms_notice#${U(53)}:dup_older`, "set:prompt_q_jasoso:dup_tie", `set:prompt_q_jasoso#${U(57)}:dup_tie`, `basis:${U(2)}:score_ai_differs`, `basis:${U(2)}:target_differs`,
-      `student:${S.rec}:score_without_basis`]) {
+      `student:${S.rec}:score_without_basis`, `student:${S.lng}:review_long`, `student:${S.neu}:value_changed`, `iq:${U(1)}:answer_too_long`]) {
       ok(rv.includes(x), x);
     }
     ok(!hasName(JSON.stringify(p)), "미리 보기에 이름·글 없음");
@@ -217,6 +223,8 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
     eq((await one(`select parsed_text from admission.record_files f join people.student_aliases a on a.student_id = f.student_id and a.source_key = '${LINK.neu}'`)).parsed_text,
       "가상 생기부 글 새판", "생기부 글은 만든 시각이 가장 늦은 것(번호 순서가 아님)");
     ok(!hasName(JSON.stringify(r)), "결과에 이름 없음");
+    eq((await one(`select count(*)::int n from people.student_aliases where source = 'sci' and source_key = 'id:${S.lng}'`)).n, 0, "칸 길이를 넘는 학생은 넣지 않음(잘라 넣지 않음)");
+    eq((await one(`select count(*)::int n from admission.interview_answers where length(answer) >= 20000`)).n, 0, "20000자 넘는 답은 잘라 넣지 않음");
     eq((await one(`select feedback from admission.essay_feedback where track_id = ${recTrack}`)).feedback, "가상 W-HUB 피드백");
     const p = await one(`select p.teacher_name, p.essay_status, p.updated_by, (select count(*) from people.student_tracks x where x.student_id = t.student_id)::int as n
       from admission.profiles p join people.student_tracks t on t.id = p.track_id where p.track_id = ${recTrack}`);
@@ -276,9 +284,21 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
 
   await t.step("되돌리기: 넣은 것만 · 학생이 고친 답이 남은 학생은 통째로 남김 · 6-7 입시 칸은 처음 값으로 · 원래 있던 것은 그대로", async () => {
     await sql`update admission.interview_answers set answer = '가상 학생이 고친 답', updated_at = now() where question_title = ${T1}`;
+    // 선생님이 진행 중 학생(neu)에게 [새 링크 만들기] → 옮기기가 만든 줄은 만료(막힌 표시)되고 선생님 줄이 생김 → 옛 링크 닫힘
+    const neuSid = (await one(`select student_id::text as s from people.student_aliases where source = 'sci' and source_key = '${LINK.neu}'`)).s;
+    const fresh = (await essayToken(sql as never, neuSid, "가상선생님@test.kr", true))!.token;
+    const links = [LINK.neu, LINK.rec, LINK.done, LINK.short, LINK.out, fresh];
+    const was: boolean[] = [];
+    for (const l of links) was.push(await opens(l));
+    eq(was, [false, true, false, false, false, true], "새 링크를 만들면 옛 링크는 닫힘");
     const r = await undo(job, URL, true) as J;
+    const now: boolean[] = [];
+    for (const l of links) now.push(await opens(l));
+    ok(links.every((_, i) => was[i] || !now[i]), `되돌리기 뒤에 닫혀 있던 링크가 열리면 안 됨: ${JSON.stringify([was, now])}`);
+    eq([now[0], now[5]], [false, true], "선생님이 막은 옛 링크는 닫힌 채 · 선생님이 만든 새 링크는 그대로");
+    eq([r.access_rows_removed, r.access_rows_kept], [1, 1], "남기는 학생의 링크 줄(막힌 표시)은 남기고, 남기지 않는 학생의 살아 있는 줄만 지움");
     eq([r.answers_kept_by_people, r.interviews_kept, r.essays_removed, r.feedback_removed, r.ai_removed, r.annotations_removed], [1, 1, 8, 1, 2, 1]);
-    eq([r.record_files_removed, r.diags_removed, r.materials_removed, r.schools_removed, r.sms_removed, r.prompts_removed, r.access_rows_removed], [2, 2, 2, 1, 1, 2, 2]);
+    eq([r.record_files_removed, r.diags_removed, r.materials_removed, r.schools_removed, r.sms_removed, r.prompts_removed], [2, 2, 2, 1, 1, 2]);
     eq([r.profiles_removed, r.profiles_reset, r.profiles_kept, r.tracks_removed, r.tracks_kept, r.students_removed, r.students_kept, r.students_kept_whole], [2, 1, 1, 2, 1, 2, 1, 1]);
     eq(await one(`select count(*)::int as tracks, count(p.track_id)::int as profiles, count(distinct a.id)::int as aliases from people.student_aliases a
       join people.student_tracks t on t.student_id = a.student_id and t.track = 'sci' left join admission.profiles p on p.track_id = t.id where a.source_key = '${LINK.neu}'`),
@@ -293,6 +313,21 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
       { sci_aliases: 0, rec_tracks: 1 }, "6-7 학생: 과학고 별칭만 지움");
   });
 
+  await t.step("다시 넣고 6-7 학생에게 선생님이 새 링크를 만든 뒤 되돌리기: 남는 학생의 6-7 입시 칸은 처음 값으로 되돌리지 않음 · 막힌 줄 남김 · 옛 링크 닫힌 채", async () => {
+    await load(job, URL, data, { apply: true, runBy: "test", opts });
+    const p0 = await one(`select essay_status, updated_by from admission.profiles where track_id = ${recTrack}`);
+    eq([p0.essay_status, p0.updated_by, await opens(LINK.rec)], ["작성중", BY, true], "다시 넣으면 6-7 빈 입시 칸을 다시 채우고 옛 링크가 열림");
+    const recSid = (await one(`select student_id::text as s from people.student_tracks where id = ${recTrack}`)).s;
+    const fresh = (await essayToken(sql as never, recSid, "가상선생님@test.kr", true))!.token;
+    eq([await opens(LINK.rec), await opens(fresh)], [false, true]);
+    const r = await undo(job, URL, true) as J;
+    eq([await opens(LINK.rec), await opens(fresh)], [false, true], "되돌리기 뒤에도 선생님이 막은 옛 링크는 닫힌 채");
+    eq([r.profiles_reset, r.access_rows_removed], [0, 0]);
+    const p1 = await one(`select essay_status, updated_by from admission.profiles where track_id = ${recTrack}`);
+    eq([p1.essay_status, p1.updated_by], ["작성중", BY], "남는 학생(선생님 링크가 있음)의 6-7 입시 칸은 처음 값으로 되돌리지 않음");
+    eq((await one(`select count(*)::int n from people.student_access where student_id = '${recSid}' and created_by = '${BY}' and expires_at <= now()`)).n, 1, "막힌 표시 줄 남김");
+  });
+
   await t.step("실서버로 보이면 확인 글자 없이는 넣기·되돌리기 안 함 · --school-years 모양", () => {
     throws(() => assertLiveOk(job, "cli:abcdefghijklmnopqrst", ["--apply"]), /실서버로 보입니다/);
     assertLiveOk(job, "postgres://u:p@db.example.supabase.co:5432/postgres", [`--live-ok=${LIVE_OK}`]);
@@ -302,6 +337,8 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
   });
 
   // 지운 것: 이 시험이 만든 W-HUB 줄(학생·별칭·등록 줄 등)과 옛 표 흉내(science 스키마·storage.objects 의 두 저장소 줄)
+  await sql`delete from people.student_access where created_by = ${BY}`;
+  await sql`delete from people.student_access where created_by = '가상선생님@test.kr'`;
   await undo(job, URL, true);
   await sql`delete from admission.interview_answers where track_id in (select id from people.student_tracks where created_by = ${BY})`;
   await sql`delete from admission.interviews where created_by = ${BY}`;

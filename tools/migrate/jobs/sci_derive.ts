@@ -6,12 +6,20 @@
 //   - 학교별 문항 설정(settings 'schools' JSON 글) → 학교·문항·세부 항목.
 //   - 입학요강·기출 파일: 옛 저장소 파일 이름(ENC_ + base64url 또는 영문 줄임) → 보이는 이름, 종류(입학요강/기출)는 옛 화면의 거르기 낱말로, 학교는 W-HUB matSchoolOf.
 // 모양이 깨진 값은 던지지 않고 bad 표시를 단다(옮기기가 목록으로 낸다).
+// 칸을 자르지 않는다: W-HUB 칸 길이를 넘는 값은 그 줄을 넣지 않고 목록으로(학생은 '확인 필요' review_long). 합불·자소서 상태가 W-HUB 값 밖이면 바꿔 넣고 목록(value_changed).
 import { parseQuestions, questionTitle, type IqQuestion } from "../../../supabase/functions/api/lib/admission_iqparse.ts";
 import { matSchoolOf, OLD_LINK_RE } from "../../../supabase/functions/api/lib/admission_sci.ts";
 
 export const OLD_REC_BUCKET = "sci_student_records", OLD_MAT_BUCKET = "sci_school_materials";
 type Row = Record<string, unknown>;
 const str = (v: unknown) => (v === null || v === undefined ? "" : String(v));
+/** W-HUB 칸 길이(migrations 0003·0015 의 check 와 같음) — 넘으면 자르지 않고 그 줄을 넣지 않음 */
+const ANSWER_MAX = 20000, Q_CONTENT_MAX = 3000, DETAIL_TITLE_MAX = 200;
+export const STUDENT_MAX: [string, string, number][] = [["phone", "student_contact", 40], ["parent", "parent_contact", 40], ["math", "math_teacher", 40], ["sci", "science_teacher", 40],
+  ["smemo", "student_memo", 5000], ["lock_note", "ps_teacher_lock_note", 300], ["target", "target_school", 60]];
+/** 합불·자소서 상태: W-HUB 가 받는 값(밖이면 합불은 빈 값·상태는 '작성전'으로 바꿔 넣고 목록) */
+export const RESULT_OK = ["", "합", "불", "대기"], STATUS_OK = ["작성전", "작성중", "최종제출"];
+export const resultOf = (v: unknown) => (RESULT_OK.includes(str(v)) ? str(v) : ""), statusOf = (v: unknown) => (STATUS_OK.includes(str(v)) ? str(v) : "작성전");
 
 /** 질문 칸: 비었으면 none, 읽히면 질문 목록, 아니면 bad */
 export function questionsOf(raw: unknown): { qs: IqQuestion[] | null; bad: boolean } {
@@ -28,16 +36,16 @@ export function answersOf(raw: unknown): { ans: Record<string, string>; bad: boo
   for (const [k, a] of Object.entries(v as Row)) if (str(a) !== "") out[k] = typeof a === "string" ? a : JSON.stringify(a);
   return { ans: out, bad: false };
 }
-/** 예상질문 한 줄 → 종류별 질문·답 줄(제목이 1~1000자인 것만), 옮길 곳 없는 답 수 */
+/** 예상질문 한 줄 → 종류별 질문·답 줄(제목이 1~1000자인 것만), 옮길 곳 없는 답 수. 20000자를 넘는 답은 자르지 않고 넣지 않음(ans_long, 목록) */
 export function interviewOf(r: Row) {
   const ps = questionsOf(r.ps_raw), rec = questionsOf(r.rec_raw), a = answersOf(r.ans_raw);
   const answers: { kind: "ps" | "record"; title: string; answer: string }[] = [], used = new Set<string>();
   for (const [kind, q] of [["ps", ps.qs], ["record", rec.qs]] as const) {
     if (!q) continue;
-    for (const t of new Set(q.map(questionTitle))) if (t in a.ans) { answers.push({ kind, title: t, answer: a.ans[t].slice(0, 20000) }); used.add(t); }
+    for (const t of new Set(q.map(questionTitle))) if (t in a.ans) { if (a.ans[t].length <= ANSWER_MAX) answers.push({ kind, title: t, answer: a.ans[t] }); used.add(t); }
   }
   return { ps: ps.qs, rec: rec.qs, ps_bad: ps.bad, rec_bad: rec.bad, ans_bad: a.bad, answers, ans_orphan: Object.keys(a.ans).filter((k) => !used.has(k)).length,
-    ans_long: Object.values(a.ans).filter((x) => x.length > 20000).length };
+    ans_long: Object.entries(a.ans).filter(([k, x]) => used.has(k) && x.length > ANSWER_MAX).length };
 }
 
 /** 옛 총점 글 → 숫자(-100~400 밖이거나 숫자가 없으면 null) · 🚨 표시 */
@@ -58,7 +66,7 @@ export function detailsOf(raw: unknown): { details: unknown; bad: boolean } {
 
 export interface SchoolConf { name: string; year: number | null; spaces: boolean; questions: { label: string; content: string; limit: number | null; details: { title: string; limit: number | null }[] }[] }
 const lim = (v: unknown) => (v === null || v === undefined || str(v).trim() === "" || !Number.isFinite(Number(v)) ? null : Math.max(0, Math.min(100000, Math.round(Number(v)))));
-/** settings 'schools' → 학교 목록. 모양이 틀리면 bad(그 학교·문항은 옮기지 않음). 라벨 1~40자·학교 이름 1~60자 밖이면 그 학교 bad */
+/** settings 'schools' → 학교 목록. 모양이 틀리면 bad(그 학교·문항은 옮기지 않음). 라벨 1~40자·학교 이름 1~60자·문항 글 3000자·세부 제목 200자 밖이면 그 학교 bad(자르지 않음) */
 export function schoolsOf(raw: unknown): { schools: SchoolConf[]; bad: number } {
   let v: unknown = raw;
   if (typeof raw === "string") { try { v = JSON.parse(raw); } catch { return { schools: [], bad: 1 }; } }
@@ -70,10 +78,11 @@ export function schoolsOf(raw: unknown): { schools: SchoolConf[]; bad: number } 
     const qs = Array.isArray(s.questions) ? s.questions as Row[] : [];
     const y = Number(str(s.admissionYear).match(/20\d{2}/)?.[0] ?? NaN);
     const labels = qs.map((q) => str(q?.label).trim());
-    if (!name || name.length > 60 || labels.some((l) => !l || l.length > 40) || new Set(labels).size !== labels.length) { bad++; continue; }
+    if (!name || name.length > 60 || labels.some((l) => !l || l.length > 40) || new Set(labels).size !== labels.length ||
+      qs.some((q) => str(q?.content).length > Q_CONTENT_MAX || (Array.isArray(q?.details) ? q.details as Row[] : []).some((d) => str(d?.title).length > DETAIL_TITLE_MAX))) { bad++; continue; }
     out.push({ name, year: Number.isInteger(y) ? y : null, spaces: s.includeSpaces !== false,
-      questions: qs.map((q, i) => ({ label: labels[i], content: str(q.content).slice(0, 3000), limit: lim(q.limit),
-        details: (Array.isArray(q.details) ? q.details as Row[] : []).map((d) => ({ title: str(d?.title).slice(0, 200), limit: lim(d?.limit) })) })) });
+      questions: qs.map((q, i) => ({ label: labels[i], content: str(q.content), limit: lim(q.limit),
+        details: (Array.isArray(q.details) ? q.details as Row[] : []).map((d) => ({ title: str(d?.title), limit: lim(d?.limit) })) })) });
   }
   return { schools: out, bad };
 }
@@ -120,8 +129,12 @@ export function deriveSci(rows: Row[]): void {
   for (const r of rows) {
     if (r.t === "student") {
       const p = recPathOf(r.rlink), o = p ? objs.get(`${OLD_REC_BUCKET}/${p}`) : undefined;
+      const long = STUDENT_MAX.filter(([k, , n]) => str(r[k]).length > n).map(([, col]) => col);
+      if (p && p.split("/").pop()!.length > 200) long.push("record_link(파일 이름)");
+      const changed = [["r1", "result_1st"], ["r2", "result_2nd"], ["rf", "result_final"]].filter(([k]) => resultOf(r[k]) !== str(r[k])).map(([, col]) => col);
+      if (str(r.status) !== "" && statusOf(r.status) !== str(r.status)) changed.push("cover_letter_status");
       Object.assign(r, { rpath: p, rsize: o ? Number(o.size ?? 0) : 0, robj: !!o, rat: o?.at ?? null, link_ok: OLD_LINK_RE.test(str(r.link)),
-        score_no_basis: str(r.score_ai).trim() !== "" && !withBasis.has(r) });
+        score_no_basis: str(r.score_ai).trim() !== "" && !withBasis.has(r), long_fields: long, changed_fields: changed });
     } else if (r.t === "iq") Object.assign(r, interviewOf(r));
     else if (r.t === "basis") {
       const t = totalOf(r.total_raw), d = detailsOf(r.details_raw), st = stu.get(str(r.link));
@@ -133,7 +146,7 @@ export function deriveSci(rows: Row[]): void {
       Object.assign(r, { schools: s.schools, schools_bad: s.bad });
     } else if (r.t === "obj" && r.bucket === OLD_MAT_BUCKET) {
       const dname = matNameOf(str(r.name)), pdf = str(r.name).endsWith(".pdf");
-      Object.assign(r, { pdf, dname: dname.slice(0, 200), kind: pdf ? matKindOf(dname) : null, school: matSchoolOf(dname) });
+      Object.assign(r, { pdf, dname, kind: pdf ? matKindOf(dname) : null, school: matSchoolOf(dname) });
     }
   }
 }

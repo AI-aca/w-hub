@@ -26,6 +26,12 @@
 //    (column 은 칸이 생긴 뒤에 잇는다 — 지금은 멈춤), 미리 보기에 값 종류별 학생 수를 낸다.
 //  record_score_ai(학생 목록의 점수 글): 원본은 🚨(빠진 학기를 만점으로 본 점수)를 record_basis 가 아니라 이 칸에만 적었다 → 진단의 missing_terms 로.
 //    점수가 record_basis 총점과 다르면 목록(score_ai_differs), 채점 줄 없이 점수만 있으면 목록(score_without_basis).
+//  칸을 자르지 않는다: W-HUB 칸 길이를 넘는 값이 있는 줄은 넣지 않고 목록(학생은 '확인 필요' review_long + 칸 이름, 예상질문 기준판 이름·첨삭 쓴 사람은 too_long·bad_value,
+//    20000자 넘는 학생 답·문항 글 3000자/세부 제목 200자 넘는 학교·200자 넘는 파일 이름도 넣지 않고 목록). 자소서·피드백 글은 원래부터 too_long 으로 목록.
+//    합불이 '합·불·대기·빈 값' 밖이면 빈 값, 자소서 상태가 셋 밖이면 '작성전'으로 바꿔 넣고 미리 보기에 칸별 건수·옛 번호(value_changed).
+//  옛 숨김 학생: 입시 등록 줄만 끝냄(done), W-HUB 학생 자체는 사용 중(카드 중복 정리 3 — 학생 보관은 입시가 정하지 않음). 미리 보기에 수(hidden_in_student_list).
+//  되돌리기의 링크 줄: 남기는 학생(_keep)의 링크 줄은 지우지 않고, 사람이 손댄 줄(만료됨 — [새 링크 만들기]·끝냄으로 막힘)도 남긴다.
+//    막힌 표시가 사라져 닫혀 있던 옛 링크가 다시 열리는 일이 없게(옛 링크는 '막힌 줄이 없을 때만' 열림).
 //  settings: 같은 키가 두 줄이면 updated_at 이 가장 늦은 줄만 옮기고 나머지는 목록(dup_older), 가장 늦은 시각이 같으면 그 키는 옮기지 않고 모두 목록(dup_tie).
 //  다시 돌려도 같은 결과: 옛 번호 열쇠(legacy_key·별칭)나 '없을 때만'으로 넣는다. 한 트랜잭션, 대조가 어긋나면 전부 되돌림.
 // 개인정보: 자료는 매개변수로만(lib.ts). 미리 보기·확인 목록·결과에는 개수와 옛 번호만.
@@ -61,7 +67,7 @@ const extract = String.raw`
 with xr as (
   select jsonb_build_object('t', 'student', 'id', ${OS("id")}, 'link', coalesce(${OS("student_link")}, ''), 'name', btrim(coalesce(${OS("student_name")}, '')),
     'school', btrim(coalesce(${OS("school")}, '')), 'center', btrim(replace(coalesce(${OS("center_name")}, ''), '센터', '')),
-    'parent', left(coalesce(${OS("parent_contact")}, ''), 40), 'phone', left(coalesce(${OS("student_contact")}, ''), 40), 'year_raw', ${OS("admission_year")},
+    'parent', coalesce(${OS("parent_contact")}, ''), 'phone', coalesce(${OS("student_contact")}, ''), 'year_raw', ${OS("admission_year")},
     'target', btrim(coalesce(${OS("target_school")}, '')), 'math', coalesce(${OS("math_teacher")}, ''), 'sci', coalesce(${OS("science_teacher")}, ''),
     'ref', coalesce(${OS("is_reference")} = 'true', false), 'hidden', coalesce(${OS("is_hidden")} = 'true', false),
     'r1', coalesce(${OS("result_1st")}, ''), 'r2', coalesce(${OS("result_2nd")}, ''), 'rf', coalesce(${OS("result_final")}, ''), 'status', coalesce(${OS("cover_letter_status")}, ''),
@@ -114,7 +120,8 @@ select jsonb_build_object(
 const SY = String.raw`(select array(select jsonb_array_elements_text(d->'opts'->'school_years')::int) from _in where d->'opts' ? 'school_years')`;
 /** 학생 맞추기(공통) + 범위 밖(skip_range) + 이름 모양(review_name) */
 const MATCH = String.raw`select okey, x, case when yr is not null and ${SY} is not null and not (yr = any (coalesce(${SY}, array[]::int[]))) then 'skip_range'
-    when act in ${IN_ACTS} and (x->>'name' = '' or length(x->>'name') > 40) then 'review_name' else act end as act, sid, cen, yr, nc, on_
+    when act in ${IN_ACTS} and (x->>'name' = '' or length(x->>'name') > 40) then 'review_name'
+    when act in ${IN_ACTS} and jsonb_array_length(coalesce(x->'long_fields', '[]')) > 0 then 'review_long' else act end as act, sid, cen, yr, nc, on_
   from (${matchSql({ source: "sci", aliasKey: String.raw`'id:' || (x->>'id')`, year: String.raw`(substring(x->>'year_raw' from '20[0-9]{2}'))::int` })}) m0`;
 
 /** 옛 학생 링크 값(링크·번호) → 옛 학생 번호. 두 학생에 걸리면 null(목록) */
@@ -133,8 +140,8 @@ select x->>'t' as t, x->>'id' as id, k.okey,
       when x->>'at' is null then 'no_time' else 'in' end
     when x->>'t' = 'ann' then case when x->>'q' = '' or length(x->>'q') > 40 then 'bad_label' when length(x->>'v') > 60 then 'bad_school'
       when x->>'color' not in ('red', 'green', 'blue') then 'bad_color' when coalesce(x->>'quote', '') = '' or length(x->>'quote') > 5000 then 'bad_quote'
-      when length(x->>'memo') > 2000 then 'too_long' when (x->>'occ') !~ '^[0-9]{1,9}$' then 'bad_value' else 'in' end
-    when x->>'t' = 'iq' then case when x->'ps' <> 'null'::jsonb or x->'rec' <> 'null'::jsonb then 'in' when (x->>'ps_bad')::boolean or (x->>'rec_bad')::boolean then 'broken' else 'empty' end
+      when length(x->>'memo') > 2000 then 'too_long' when (x->>'occ') !~ '^[0-9]{1,9}$' or length(x->>'by') > 20 then 'bad_value' else 'in' end
+    when x->>'t' = 'iq' then case when length(x->>'ps_base') > 200 or length(x->>'rec_base') > 200 then 'too_long' when x->'ps' <> 'null'::jsonb or x->'rec' <> 'null'::jsonb then 'in' when (x->>'ps_bad')::boolean or (x->>'rec_bad')::boolean then 'broken' else 'empty' end
     when x->>'t' = 'parsed' then case when x->>'id' = (select p.x->>'id' from ${ROWS_ANY(["parsed"])} p, ${lk} k2 where k2.v = p.x->>'link' and k2.n = 1 and k2.okey = k.okey
       order by (p.x->>'at')::timestamptz desc nulls last, p.x->>'id' collate "C" desc limit 1) then 'in' else 'dup' end
     else 'in' end as oc
@@ -156,7 +163,7 @@ select x->>'t' as t, x->>'id' as id, null::text as okey,
       when x->>'key' = 'schools' then case when jsonb_array_length(coalesce(x->'schools', '[]')) > 0 then 'in' else 'broken' end
       when x->>'key' = 'sms_notice' then case when length(coalesce(x->>'value', '')) <= 1000 then 'in' else 'too_long' end
       when x->>'key' in ('${Object.keys(PROMPT_MAP).join("','")}') then case when coalesce(x->>'value', '') <> '' then 'in' else 'empty' end else 'not_moved' end
-    when x->>'bucket' = '${OLD_MAT_BUCKET}' then case when not (x->>'pdf')::boolean then 'not_pdf' when x->>'kind' is null then 'kind_unknown' else 'in' end
+    when x->>'bucket' = '${OLD_MAT_BUCKET}' then case when not (x->>'pdf')::boolean then 'not_pdf' when x->>'kind' is null then 'kind_unknown' when length(x->>'dname') > 200 then 'too_long' else 'in' end
     else 'ref' end as oc
 from ${ROWS_ANY(["set", "obj"])} r`;
 
@@ -192,11 +199,11 @@ insert into people.student_tracks (student_id, track, school_year, status, creat
   from _st where act in ${IN_ACTS} on conflict do nothing;
 update _st s set tid = t.id from people.student_tracks t where t.student_id = s.sid and t.track = 'sci' and t.school_year = s.yr and s.act in ${IN_ACTS};
 -- 입시 칸: 없을 때만. 6-7 이 만들고 아무도 고치지 않은 빈 칸(과학고 칸이 처음 값)은 채운다
-create temp table _pv on commit drop as select tid, (x->>'ref')::boolean as ref, left(x->>'math', 40) as math, left(x->>'sci', 40) as sci,
+create temp table _pv on commit drop as select tid, (x->>'ref')::boolean as ref, x->>'math' as math, x->>'sci' as sci,
   case when x->>'r1' in ('', '합', '불', '대기') then x->>'r1' else '' end as r1, case when x->>'r2' in ('', '합', '불', '대기') then x->>'r2' else '' end as r2,
   case when x->>'rf' in ('', '합', '불', '대기') then x->>'rf' else '' end as rf,
-  case when x->>'status' in ('작성전', '작성중', '최종제출') then x->>'status' else '작성전' end as st, left(x->>'smemo', 5000) as smemo,
-  (x->>'lock')::boolean as lock, left(x->>'lock_note', 300) as note, case when (x->>'lock')::boolean then (x->>'locked_at')::timestamptz end as locked_at
+  case when x->>'status' in ('작성전', '작성중', '최종제출') then x->>'status' else '작성전' end as st, x->>'smemo' as smemo,
+  (x->>'lock')::boolean as lock, x->>'lock_note' as note, case when (x->>'lock')::boolean then (x->>'locked_at')::timestamptz end as locked_at
   from _st where act in ${IN_ACTS};
 insert into admission.profiles (track_id, is_reference, math_teacher, science_teacher, result_1st, result_2nd, result_final, essay_status, student_memo,
                                 essay_teacher_lock, essay_lock_note, essay_locked_at, created_by, updated_by)
@@ -208,7 +215,7 @@ update admission.profiles p set is_reference = v.ref, math_teacher = v.math, sci
     essay_status = v.st, student_memo = v.smemo, essay_teacher_lock = v.lock, essay_lock_note = v.note, essay_locked_at = v.locked_at, updated_by = '${BY}', updated_at = now()
   from _pv v where v.tid = p.track_id and p.track_id in (select track_id from _pfill);
 insert into admission.targets (track_id, school_name, created_by)
-  select tid, left(x->>'target', 60), '${BY}' from _st where act in ${IN_ACTS} and x->>'target' <> '' on conflict do nothing;
+  select tid, x->>'target', '${BY}' from _st where act in ${IN_ACTS} and x->>'target' <> '' on conflict do nothing;
 -- 2) 자소서 저장 이력: 시각·옛 번호 순서 그대로 한 줄씩(번호가 시각 순서대로 매겨지게)
 for v_rec in select r.x, r.okey from ${INROWS("ps")} r
              order by (r.x->>'at')::timestamptz, case when r.x->>'id' ~ '^[0-9]{1,19}$' then lpad(r.x->>'id', 20, '0') else r.x->>'id' end collate "C" loop
@@ -226,12 +233,12 @@ insert into admission.ai_results (track_id, kind, school_name, question_label, b
   select ${TID("r.okey")}, r.x->>'kind', r.x->>'school', r.x->>'label', r.x->>'body', '${REF.ai}' || (r.x->>'id'), '${BY}', (r.x->>'at')::timestamptz
   from ${INROWS("ai")} r on conflict (legacy_key) do nothing;
 insert into admission.annotations (track_id, school_name, question_label, quote, occurrence, color, memo, created_by_role, created_by, created_at, updated_at, legacy_key)
-  select ${TID("r.okey")}, r.x->>'v', r.x->>'q', r.x->>'quote', (r.x->>'occ')::int, r.x->>'color', r.x->>'memo', left(r.x->>'by', 20), '${BY}',
+  select ${TID("r.okey")}, r.x->>'v', r.x->>'q', r.x->>'quote', (r.x->>'occ')::int, r.x->>'color', r.x->>'memo', r.x->>'by', '${BY}',
     coalesce((r.x->>'at')::timestamptz, now()), coalesce((r.x->>'at')::timestamptz, now()), '${REF.ann}' || (r.x->>'id')
   from ${INROWS("ann")} r on conflict (legacy_key) do nothing;
 -- 5) 예상질문·학생 답(종류마다 없을 때만, 답의 시각 = 질문을 만든 시각 = 손대지 않은 표시)
 insert into admission.interviews (track_id, kind, questions_json, base_version, created_by, created_at)
-  select ${TID("r.okey")}, k.kind, r.x->k.col, left(coalesce(nullif(r.x->>k.base, ''), k.dflt), 200), '${BY}', coalesce((r.x->>'at')::timestamptz, now())
+  select ${TID("r.okey")}, k.kind, r.x->k.col, coalesce(nullif(r.x->>k.base, ''), k.dflt), '${BY}', coalesce((r.x->>'at')::timestamptz, now())
   from ${INROWS("iq")} r, (values ('ps', 'ps', 'ps_base', '자소서 최신버전'), ('record', 'rec', 'rec_base', '생기부 분석 기준')) k(kind, col, base, dflt)
   where r.x->k.col <> 'null'::jsonb on conflict (track_id, kind) do nothing;
 insert into admission.interview_answers (track_id, kind, question_title, answer, updated_at)
@@ -241,7 +248,7 @@ insert into admission.interview_answers (track_id, kind, question_title, answer,
 -- 6) 생기부 파일(학생마다 한 줄: 옛 PDF 위치 + 가장 최근 글자) · 옛 채점 결과
 insert into admission.record_files (student_id, stage, storage_bucket, storage_path, file_name, file_size, parsed_text, parsed_at, legacy_key, uploaded_by, uploaded_at)
   select s.sid, 'ALL', 'records', case when s.x->>'rpath' is not null then s.sid::text || '/legacy-sci-' || s.okey || '.pdf' end,
-    left(coalesce(regexp_replace(s.x->>'rpath', '^.*/', ''), ''), 200), (s.x->>'rsize')::bigint, p.x->>'content', case when p.x->>'content' is not null then now() end,
+    coalesce(regexp_replace(s.x->>'rpath', '^.*/', ''), ''), (s.x->>'rsize')::bigint, p.x->>'content', case when p.x->>'content' is not null then now() end,
     '${REF.rec}' || s.okey, '${BY}', coalesce((s.x->>'rat')::timestamptz, now())
   from _st s left join ${INROWS("parsed")} p on p.okey = s.okey
   where s.act in ${IN_ACTS} and (s.x->>'rpath' is not null or p.x->>'content' is not null)
@@ -344,6 +351,9 @@ select jsonb_build_object(
   'school_years', coalesce((select d->'opts'->'school_years' from _in), '"모두(미리 보기만 — 넣기는 --school-years 가 꼭 있어야 함)"'::jsonb),
   'by_year', (select jsonb_object_agg(coalesce(yr::text, '-'), n) from (select yr, count(*) as n from st group by 1) q),
   'tracks_done', (select count(*) from st where act in ${IN_ACTS} and ((x->>'hidden')::boolean or make_timestamptz(yr, 3, 1, 0, 0, 0, 'Asia/Seoul') <= now())),
+  'hidden_in_student_list', (select count(*) from st where act = 'new' and (x->>'hidden')::boolean),
+  'value_changed', coalesce((select jsonb_object_agg(c, n) from (select c, count(*) as n from st, jsonb_array_elements_text(x->'changed_fields') c where act in ${IN_ACTS} group by 1) q), '{}'::jsonb),
+  'long_fields', coalesce((select jsonb_object_agg(c, n) from (select c, count(*) as n from st, jsonb_array_elements_text(x->'long_fields') c where act = 'review_long' group by 1) q), '{}'::jsonb),
   'rows', (select jsonb_object_agg(t, o) from (select t, jsonb_object_agg(oc, n) as o from (select t, oc, count(*) as n from res group by 1, 2) a group by 1) b),
   'already', jsonb_build_object('ps', (select count(*) from ${LEG("ps", REF.ps, "admission.essays")} l), 'ai', (select count(*) from ${LEG("ai", REF.ai, "admission.ai_results")} l),
     'basis', (select count(*) from ${LEG("basis", REF.basis, "admission.diagnoses")} l)),
@@ -355,7 +365,7 @@ select jsonb_build_object(
     'link_elsewhere', (select count(*) from st where act in ${IN_ACTS} and coalesce(x->>'rlink', '') <> '' and x->>'rpath' is null),
     'bytes', (select coalesce(sum((x->>'rsize')::bigint), 0) from st where act in ${IN_ACTS})),
   'broken', jsonb_build_object('iq_questions', (select count(*) from ${ROWS("iq")} q where (x->>'ps_bad')::boolean or (x->>'rec_bad')::boolean),
-    'iq_answers', (select count(*) from ${ROWS("iq")} q where (x->>'ans_bad')::boolean), 'iq_answer_no_question', (select coalesce(sum((x->>'ans_orphan')::int), 0) from ${ROWS("iq")} q),
+    'iq_answers', (select count(*) from ${ROWS("iq")} q where (x->>'ans_bad')::boolean), 'iq_answer_too_long', (select coalesce(sum((x->>'ans_long')::int), 0) from ${ROWS("iq")} q), 'iq_answer_no_question', (select coalesce(sum((x->>'ans_orphan')::int), 0) from ${ROWS("iq")} q),
     'basis_total', (select count(*) from ${ROWS("basis")} q where (x->>'total_bad')::boolean), 'basis_details', (select count(*) from ${ROWS("basis")} q where (x->>'details_bad')::boolean),
     'schools', (select coalesce(sum((x->>'schools_bad')::int), 0) from ${ROWS("set")} q where x->>'id' = 'schools'),
     'lock_column_missing', (select count(*) from ${ROWS("student")} q where not (x->>'lock_col')::boolean)),
@@ -366,13 +376,18 @@ select jsonb_build_object(
     'without_basis', (select count(*) from ${ROWS("student")} q where (x->>'score_no_basis')::boolean)),
   'basis_target_differs', (select count(*) from ${ROWS("basis")} q where (x->>'target_differs')::boolean),
   'review', coalesce((select jsonb_agg(v order by v->>'kind', v->>'reason', v->>'old_id') from (
-      select jsonb_build_object('kind', 'student', 'old_id', okey, 'reason', act, 'same_name', nc, 'same_name_old', on_) as v from st where act like 'review%'
+      select jsonb_strip_nulls(jsonb_build_object('kind', 'student', 'old_id', okey, 'reason', act, 'same_name', nc, 'same_name_old', on_,
+        'fields', case when act = 'review_long' then x->'long_fields' end)) as v from st where act like 'review%'
+      union all select jsonb_build_object('kind', 'student', 'old_id', okey, 'reason', 'value_changed', 'fields', x->'changed_fields') from st
+        where act in ${IN_ACTS} and jsonb_array_length(coalesce(x->'changed_fields', '[]')) > 0
+      union all select jsonb_build_object('kind', 'iq', 'old_id', x->>'id', 'reason', 'answer_too_long', 'n', (x->>'ans_long')::int) from ${ROWS("iq")} q where (x->>'ans_long')::int > 0
+      union all select jsonb_build_object('kind', 'set', 'old_id', 'schools', 'reason', 'school_bad', 'n', (x->>'schools_bad')::int) from ${ROWS("set")} q where x->>'id' = 'schools' and (x->>'schools_bad')::int > 0
       union all select jsonb_build_object('kind', 'link', 'old_id', okey, 'reason', 'link_bad_shape') from st where act in ${IN_ACTS} and x->>'link' <> '' and not (x->>'link_ok')::boolean
       union all select jsonb_build_object('kind', 'basis', 'old_id', x->>'id', 'reason', 'score_ai_differs') from ${ROWS("basis")} q where (x->>'score_differs')::boolean
       union all select jsonb_build_object('kind', 'basis', 'old_id', x->>'id', 'reason', 'target_differs') from ${ROWS("basis")} q where (x->>'target_differs')::boolean
       union all select jsonb_build_object('kind', 'student', 'old_id', x->>'id', 'reason', 'score_without_basis') from ${ROWS("student")} q where (x->>'score_no_basis')::boolean
       union all select jsonb_build_object('kind', t, 'old_id', id, 'reason', oc) from res where oc not in ('in', 'ref', 'not_moved', 'empty', 'skip_range') and oc not like 'review%') q), '[]'::jsonb),
-  'review_how', '옛 번호(old_id)만 — 학생은 원본에서 이 번호로 찾아 확인한 뒤 W-HUB [학생]에서 정리하거나 원장님께 같은 사람인지 여쭌 뒤 다시 미리 보기. link_bad_shape 학생은 새 링크를 보냄. 그 밖(자소서 등 줄)은 까닭(orphan=학생 없음·bad_*=모양·no_time=시각 없음)대로 원본을 확인. 설정 dup_older=같은 키의 오래된 줄(옮기지 않음)·dup_tie=같은 키의 가장 늦은 시각이 같아 옮기지 않음(원본에서 고를 줄을 정함). 채점 score_ai_differs·target_differs·학생 score_without_basis 는 알림(채점은 그대로 옮김)'
+  'review_how', '옛 번호(old_id)·칸 이름만 — review_long 학생은 W-HUB 칸 길이를 넘는 칸(fields)이 있어 넣지 않음(자르지 않음 — 원본을 줄이거나 총괄에 물음). value_changed 학생은 합불·자소서 상태가 W-HUB 값 밖이라 바꿔 넣음(fields). answer_too_long·school_bad·too_long 은 길이를 넘어 넣지 않은 줄. hidden_in_student_list = 옛 숨김이라 입시 등록 줄은 끝내지만 [학생] 목록에는 사용 중으로 들어가는 새 학생 수. 학생은 원본에서 이 번호로 찾아 확인한 뒤 W-HUB [학생]에서 정리하거나 원장님께 같은 사람인지 여쭌 뒤 다시 미리 보기. link_bad_shape 학생은 새 링크를 보냄. 그 밖(자소서 등 줄)은 까닭(orphan=학생 없음·bad_*=모양·no_time=시각 없음)대로 원본을 확인. 설정 dup_older=같은 키의 오래된 줄(옮기지 않음)·dup_tie=같은 키의 가장 늦은 시각이 같아 옮기지 않음(원본에서 고를 줄을 정함). 채점 score_ai_differs·target_differs·학생 score_without_basis 는 알림(채점은 그대로 옮김)'
 ) as plan`;
 
 const report = String.raw`select jsonb_build_object(
@@ -427,20 +442,23 @@ delete from core.settings s using _usm u where s.key = 'admission_sms_notice' an
 create temp table _up on commit drop as select p.id, not exists (select 1 from ai.prompts q where q.workspace_id = p.workspace_id and q.area = p.area and q.key = p.key
   and q.created_by <> '${BY}') as clean from ai.prompts p where p.created_by = '${BY}';
 delete from ai.prompts where id in (select id from _up where clean);
--- 옛 링크 줄 · 지원 학교
-create temp table _uac on commit drop as select id from people.student_access where created_by = '${BY}';
-delete from people.student_access where id in (select id from _uac);
+-- 지원 학교
 delete from admission.targets where created_by = '${BY}' and track_id not in (select track_id from admission.essays);
 -- 남은 것이 하나라도 있는 학생(_keep)은 학생·등록 줄·입시 칸·별칭을 모두 남긴다(공통 KEEP_STUDENTS — 6-7 과 같은 원칙)
 ${KEEP_STUDENTS({ by: BY, source: "sci", legacy: "sci.", profileOurs: `x.ver = 1 and x.updated_by = '${BY}' and x.created_by in ('${BY}', '${RECORD_BY}')` })}
--- 입시 칸: 만들고 아무도 고치지 않은 것은 지움(남기는 학생은 빼고), 6-7 이 만든 칸을 채운 것은 처음 값으로 되돌림(그 뒤 아무도 고치지 않았을 때)
+-- 옛 링크 줄(이 프로그램이 만든 것): 남기는 학생의 줄은 지우지 않음. 사람이 손대 만료된 줄([새 링크 만들기]·끝냄으로 막힘)도 남김 — 막힌 표시가 사라져
+--   닫혀 있던 옛 링크가 다시 열리지 않게. 지우는 것은 남기지 않는 학생의 아직 살아 있는 줄뿐(그 학생의 'sci' 별칭도 아래에서 지워져 옛 링크는 닫힘)
+create temp table _uac on commit drop as select id, (student_id not in (select sid from _keep) and expires_at > now()) as clean
+  from people.student_access where created_by = '${BY}';
+delete from people.student_access where id in (select id from _uac where clean);
+-- 입시 칸: 만들고 아무도 고치지 않은 것은 지움, 6-7 이 만든 칸을 채운 것은 처음 값으로 되돌림(그 뒤 아무도 고치지 않았을 때). 둘 다 남기는 학생은 빼고(그대로 둠)
 create temp table _upr on commit drop as select p.track_id, (p.ver = 1 and p.updated_by = '${BY}') as clean, p.created_by = '${RECORD_BY}' as filled,
     (select t.student_id from people.student_tracks t where t.id = p.track_id) in (select sid from _keep) as kept
   from admission.profiles p where p.created_by = '${BY}' or (p.created_by = '${RECORD_BY}' and p.updated_by = '${BY}');
 delete from admission.profiles where track_id in (select track_id from _upr where clean and not filled and not kept);
 update admission.profiles p set is_reference = false, math_teacher = '', science_teacher = '', result_1st = '', result_2nd = '', result_final = '', essay_status = '작성전',
     student_memo = '', essay_teacher_lock = false, essay_lock_note = '', essay_locked_at = null, updated_by = '${RECORD_BY}', updated_at = now()
-  where track_id in (select track_id from _upr where clean and filled);
+  where track_id in (select track_id from _upr where clean and filled and not kept);
 -- 등록 줄: 만들고 고친 적 없고 다른 표가 가리키지 않을 때만
 create temp table _ut on commit drop as select t.id from people.student_tracks t where t.created_by = '${BY}' and t.ver = 1 and t.updated_by = '${BY}'
   and t.student_id not in (select sid from _keep);
@@ -473,9 +491,9 @@ insert into _undo select jsonb_build_object(
   'record_files_removed', (select count(*) from _urf where clean), 'record_files_kept', (select count(*) from _urf where not clean),
   'materials_removed', (select count(*) from _umt where clean), 'materials_kept_by_people', (select count(*) from _umt where not clean),
   'schools_removed', (select count(*) from _usc where clean), 'schools_kept_by_people', (select count(*) from _usc where not clean), 'sms_removed', v_n,
-  'prompts_removed', (select count(*) from _up where clean), 'prompts_kept_by_people', (select count(*) from _up where not clean), 'access_rows_removed', (select count(*) from _uac),
-  'profiles_removed', (select count(*) from _upr where clean and not filled and not kept), 'profiles_reset', (select count(*) from _upr where clean and filled),
-  'profiles_kept', (select count(*) from _upr where not clean or (not filled and kept)), 'students_kept_whole', (select count(distinct sid) from _keep),
+  'prompts_removed', (select count(*) from _up where clean), 'prompts_kept_by_people', (select count(*) from _up where not clean), 'access_rows_removed', (select count(*) from _uac where clean), 'access_rows_kept', (select count(*) from _uac where not clean),
+  'profiles_removed', (select count(*) from _upr where clean and not filled and not kept), 'profiles_reset', (select count(*) from _upr where clean and filled and not kept),
+  'profiles_kept', (select count(*) from _upr where not clean or kept), 'students_kept_whole', (select count(distinct sid) from _keep),
   'tracks_removed', (select count(*) from _ut), 'tracks_kept', v_m - (select count(*) from _ut),
   'students_removed', (select count(*) from _ust), 'students_kept', (select count(*) from people.students where created_by = '${BY}'));`;
 

@@ -17,7 +17,7 @@ import type { ExtractResult } from "./lib.ts";
 import { assertDifferent, assertWhub, explain, extract, resolveTarget } from "./run.ts";
 import { pgOptions } from "./conn.ts";
 import job, { BY, PROMPT_MAP, REF } from "./jobs/sci.ts";
-import { interviewOf, schoolsOf } from "./jobs/sci_derive.ts";
+import { interviewOf, resultOf, schoolsOf, statusOf } from "./jobs/sci_derive.ts";
 
 // deno-lint-ignore no-explicit-any
 type J = any;
@@ -73,14 +73,15 @@ export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, da
       chk(w, "등록 줄 끝냄", t.status, done ? "done" : "active");
     } else note("이미 있던 등록 줄(6-7 등)에 이음");
     if (t.pu === BY) {
-      const r = (v: string) => (["", "합", "불", "대기"].includes(v) ? v : "");
+      // 자르지 않음(길이를 넘는 학생은 넣지 않음). 합불·상태 바꾸기는 옮기기(sci.ts _pv)와 같은 규칙(sci_derive RESULT_OK·STATUS_OK) — 바뀐 학생은 미리 보기 value_changed 목록
       chk(w, "입시 칸", [t.is_reference, t.math_teacher, t.science_teacher, t.result_1st, t.result_2nd, t.result_final, t.student_memo, t.essay_teacher_lock, t.essay_lock_note],
-        [s.ref, s.math.slice(0, 40), s.sci.slice(0, 40), r(s.r1), r(s.r2), r(s.rf), s.smemo.slice(0, 5000), s.lock, s.lock_note.slice(0, 300)]);
-      chk(w, "자소서 상태", t.essay_status, ["작성전", "작성중", "최종제출"].includes(s.status) ? s.status : "작성전");
+        [s.ref, s.math, s.sci, resultOf(s.r1), resultOf(s.r2), resultOf(s.rf), s.smemo, s.lock, s.lock_note]);
+      chk(w, "자소서 상태", t.essay_status, statusOf(s.status));
+      if (s.changed_fields?.length) note("합불·자소서 상태를 W-HUB 값으로 바꿔 넣은 학생(미리 보기 목록)");
     } else note("입시 칸은 사람이 만든·고친 것(덮지 않음)");
     if (s.target) {
       res.values++;
-      if (!(await sql`select 1 from admission.targets where track_id = ${t.id} and school_name = ${s.target.slice(0, 60)}`).length) bad(w, "지원 학교");
+      if (!(await sql`select 1 from admission.targets where track_id = ${t.id} and school_name = ${s.target}`).length) bad(w, "지원 학교");
     }
     if (s.link_ok) {
       res.values++;
