@@ -33,7 +33,7 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
       <div class="seg" role="tablist" aria-label="예상질문 종류">${(["ps", "record"] as const).map((x) => html`<button role="tab" aria-selected=${k === x ? "true" : "false"} class=${k === x ? "on" : ""}
         @click=${() => { Q.kind = x; Q.sel = ""; app.redraw(); }}>${IQ_KO[x]} 기반 <span class="note">${setOf(x) ? `${setOf(x)!.questions.length}개` : "미생성"}</span></button>`)}</div>
       <span>지원학교 <b>${d.target || "미정"}</b></span><span class="sp"></span>
-      ${s ? html`<button class="btn sm" @click=${() => printIt(`[${IQ_KO[k]}_예상질문] ${label(d.student)}(${d.target || "지원학교 미정"})`)}>인쇄·PDF</button>` : nothing}
+      ${s ? html`<button class="btn sm" @click=${() => printIt(`[${IQ_KO[k]}_예상질문] ${label(d.student)}(${sch(d.student.school_name) || "소속미상"})`)}>인쇄·PDF</button>` : nothing}
       ${adminBtns(app, k)}
     </div>
     ${callouts(app, k)}

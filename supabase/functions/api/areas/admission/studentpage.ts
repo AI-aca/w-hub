@@ -1,0 +1,164 @@
+// 입시 › 학생 링크 화면(6-11) — 로그인 없이 링크로 부르는 동작. 원본(2027SCI eb11e38) 학생 모드: 자기소개서(자기 한 줄)·예상질문 연습·입학요강·기출문제·사용안내.
+//   - 모든 동작은 lib/admission_studentlink.ts 의 defineStudentAction 으로만 만든다(허용 목록·첫 줄 링크 확인). 학생·등록 줄은 링크가 정한 것만 쓴다(body 의 번호는 읽지 않음).
+//   - 저장·잠금·끝냄 규칙은 선생님 화면과 같은 lib 한 곳(admission_essaysave.ts · admission_interview.ts)을 그대로 부른다(새 규칙을 만들지 않음).
+//   - 학생에게 보내는 것 = 원본에서 학생에게 보이던 것만(52번 4-11 표): 자기 이름·학교·센터 이름·입시 학년도·지원학교·수학/과학 담당 글자·자소서 상태·선생님 잠금과 메모·글자수 현황,
+//     문항 설정, 자기 자소서 줄(글·쓴 사람 '학생/선생님'·저장 시각), 선생님 피드백(읽기만), 첨삭(읽기만), 체크리스트 결과(문항마다 최근 것), 학생 메모,
+//     예상질문(질문·출제 의도·꼬리 질문)과 자기 답, 입학요강·기출 목록과 10분 보기 주소.
+//     보내지 않는 것: 선생님 메모, 선생님 이름·이메일, AI 도움받기 결과, 합불, 진단 점수·진단지·생기부, 참고용 표시, 연락처, 다른 학생, AI 지시문·작업, 링크 값.
+//   - 학생은 AI 를 부르지 않는다(원본: 학생은 체크리스트 만들기 단추가 숨겨지고 AI 도움받기 탭이 막힘). 그래서 AI 횟수 제한이 필요 없다.
+//   - 감사 기록은 '학생 링크'(BY)로, 글은 넣지 않는다(문항 이름·개수만 — lib 가 남김).
+import { str, fail } from "../../lib/util.ts";
+import { log } from "../../lib/audit.ts";
+import { signView } from "../../lib/storage.ts";
+import { AREA, VIEW_SECONDS } from "../../lib/admission_scope.ts";
+import { type EssayRow, essayCharMap, essayProgress, SPLIT_MARK } from "../../lib/admission_essay.ts";
+import { essayCtx, essayRows, latestOf, saveEssay, type SaveItem, setProfile, submitFinal } from "../../lib/admission_essaysave.ts";
+import { type IqKind, type IqQuestion, questionTitle, saveAnswers } from "../../lib/admission_interview.ts";
+import { BY, defineStudentAction } from "../../lib/admission_studentlink.ts";
+
+const kindIq = (v: unknown): IqKind => (v === "ps" ? "ps" : v === "record" ? "record" : fail("연습 종류를 고르세요."));
+const itemsIn = (v: unknown): SaveItem[] => {
+  if (!Array.isArray(v) || v.length > 50) fail("저장할 문항의 모양이 맞지 않습니다.");
+  return (v as Record<string, unknown>[]).map((x) => {
+    if (!x || typeof x !== "object" || typeof x.content !== "string") fail("저장할 문항의 모양이 맞지 않습니다.");
+    return { school: str(x.school, 60), label: str(x.label, 40), content: x.content as string };
+  });
+};
+
+export default [
+  defineStudentAction({
+    // 첫 화면(원본 학생의 자기소개서 표 한 줄 + 예상질문 연습 칸): 자기 것 하나만
+    name: "stuHome",
+    run: async ({ tx, link }) => {
+      const c = await essayCtx(tx, link.track_id);
+      const [s] = await tx`select s.name, s.school_name, coalesce(o.name, '') as center from people.students s left join org.centers o on o.id = s.center_id where s.id = ${link.student_id}`;
+      const rows = (await essayRows(tx, c.track_id) as unknown as { school_name: string; question_label: string; content: string | null; saved_at: string }[])
+        .map((r) => ({ student: "me", school: r.school_name, question: r.question_label, content: r.content === null ? null : r.content.split(SPLIT_MARK).join(""), saved_at: r.saved_at }));
+      const [t] = await tx`select math_teacher, science_teacher from admission.profiles where track_id = ${c.track_id}`;
+      const iq = await tx`select i.kind, jsonb_array_length(i.questions_json)::int as count from admission.interviews i where i.track_id = ${c.track_id}`;
+      return {
+        student: { name: s.name, school_name: s.school_name, center: s.center }, school_year: c.school_year, target: c.target,
+        essay_status: c.profile.essay_status, locked: c.profile.essay_teacher_lock,
+        progress: essayProgress(c.conf as never, c.target, essayCharMap(rows as EssayRow[]).me),
+        math_teacher: t?.math_teacher ?? "", science_teacher: t?.science_teacher ?? "", // 원본 학생 예상질문 표의 수학·과학 담당 칸
+        interviews: Object.fromEntries(iq.map((r) => [r.kind, r.count])),
+      };
+    },
+  }),
+
+  defineStudentAction({
+    // 자소서 쓰기 창(원본 #modal-ps-editor 학생 보기) 한 번에
+    name: "stuEssayGet",
+    run: async ({ tx, link }) => {
+      const c = await essayCtx(tx, link.track_id);
+      const [s] = await tx`select s.name, s.school_name from people.students s where s.id = ${link.student_id}`;
+      const [p] = await tx`select updated_at from admission.profiles where track_id = ${c.track_id}`;
+      const rows = (await essayRows(tx, c.track_id)).map((r) => ({ id: r.id, school_name: r.school_name, question_label: r.question_label, content: r.content, writer: r.writer, saved_at: r.saved_at }));
+      const fb = await tx`select school_name, question_label, feedback, updated_at from admission.essay_feedback where track_id = ${c.track_id} and feedback <> ''`;
+      const an = await tx`select id::int as id, school_name, question_label, quote, occurrence, color, memo, created_at from admission.annotations where track_id = ${c.track_id} order by created_at, id`;
+      const ck = await tx`select distinct on (school_name, question_label) school_name, question_label, body, created_at
+        from admission.ai_results where track_id = ${c.track_id} and kind = 'checklist' order by school_name, question_label, created_at desc, id desc`;
+      const latest = latestOf(rows as never, c.target);
+      return {
+        student: { name: s.name, school_name: s.school_name }, school_year: c.school_year, target: c.target, conf: c.conf,
+        profile: { essay_status: c.profile.essay_status, locked: c.profile.essay_teacher_lock, lock_note: c.profile.essay_teacher_lock ? c.profile.essay_lock_note : "",
+          student_memo: c.profile.student_memo, memo_at: p?.updated_at ?? null },
+        rows, feedback: fb, annotations: an, checklist: ck,
+        latest: Object.fromEntries([...latest].map(([k, r]) => [k, r.id])), base: rows.reduce((m, r) => Math.max(m, r.id as number), 0),
+      };
+    },
+  }),
+
+  defineStudentAction({
+    // 저장하기(원본 학생 저장): 바뀐·빈 칸 아닌 문항만. 선생님 잠금·최종 제출·끝냄이면 lib 가 거부. 다른 사람이 먼저 저장했으면 conflict → 화면이 묻고 force
+    name: "stuEssaySave",
+    run: async ({ tx, link, body: b }) => {
+      const c = await essayCtx(tx, link.track_id, true);
+      return await saveEssay(tx, c, { who: "학생", by: BY, items: itemsIn(b.items), base: Number(b.base ?? 0), force: b.force === true });
+    },
+  }),
+
+  defineStudentAction({
+    // 최종 제출(원본 🚀): 저장하지 않은 고친 글이 있으면 먼저 저장 → 제출(한 트랜잭션: 저장이 막히면 제출도 안 됨)
+    name: "stuEssaySubmit",
+    run: async ({ tx, link, body: b }) => {
+      const c = await essayCtx(tx, link.track_id, true);
+      const items = itemsIn(b.items ?? []);
+      let saved = 0;
+      if (items.length) {
+        const r = await saveEssay(tx, c, { who: "학생", by: BY, items, base: Number(b.base ?? 0), force: b.force === true });
+        if (!r.ok) return r;
+        saved = r.saved;
+      }
+      await submitFinal(tx, c, BY);
+      return { saved, status: "최종제출" };
+    },
+  }),
+
+  defineStudentAction({
+    // 학생 메모 저장(원본 saveStudentMemo — 학생만, 5000자). 잠금·최종 제출과 상관없이 쓸 수 있다(원본과 같음). 끝낸 학생은 링크가 막혀 여기 오지 않는다
+    name: "stuMemoSave",
+    run: async ({ tx, link, body: b }) => {
+      if (typeof b.memo !== "string") fail("메모를 써 주세요.");
+      const memo = b.memo as string;
+      if (memo.length > 5000) fail("메모가 너무 깁니다(5000자까지).");
+      const c = await essayCtx(tx, link.track_id, true);
+      if (c.profile.student_memo === memo) return { changed: false };
+      await setProfile(tx, c.track_id, BY, { student_memo: memo });
+      await log(tx, BY, "학생 메모 저장", { track_id: c.track_id, chars: memo.length }, c.workspace_id, AREA);
+      return { changed: true };
+    },
+  }),
+
+  defineStudentAction({
+    // 예상질문 연습(원본 openInterviewPractice 학생 보기): 두 종류 질문(제목·질문·출제 의도·꼬리 질문) + 지금 질문에 쓴 자기 답
+    name: "stuIqGet",
+    run: async ({ tx, link }) => {
+      const c = await essayCtx(tx, link.track_id);
+      const [s] = await tx`select s.name, s.school_name from people.students s where s.id = ${link.student_id}`;
+      const sets = (await tx`select kind, questions_json as q from admission.interviews where track_id = ${c.track_id}`).map((x) => ({
+        kind: x.kind as IqKind,
+        questions: (Array.isArray(x.q) ? x.q as IqQuestion[] : []).map((q) => ({ title: questionTitle(q), mainQuestion: q.mainQuestion ?? "", intention: q.intention ?? "", tailQuestions: q.tailQuestions ?? [] })),
+      }));
+      const ans = await tx`select kind, question_title as title, answer from admission.interview_answers where track_id = ${c.track_id}`;
+      const ok = new Set(sets.flatMap((x) => x.questions.map((q) => `${x.kind}|${q.title}`)));
+      return { student: { name: s.name, school_name: s.school_name }, target: c.target, sets, answers: ans.filter((a) => ok.has(`${a.kind}|${a.title}`)) };
+    },
+  }),
+
+  defineStudentAction({
+    // 답변 저장하기(원본 saveStudentAnswers): 규칙은 lib saveAnswers 한 곳(지금 질문만·바뀐 것만·2만 자·끝냄 거부)
+    name: "stuIqSave",
+    run: async ({ tx, link, body: b }) => {
+      const c = await essayCtx(tx, link.track_id, true);
+      return await saveAnswers(tx, c, BY, kindIq(b.kind), b.items as { title: string; answer: string }[]);
+    },
+  }),
+
+  defineStudentAction({
+    // 입학요강·기출 목록(원본 PDF 목록, 학생도 봄). 올린 사람은 보내지 않는다. 숨긴 파일은 없음
+    name: "stuMatList",
+    run: async ({ tx, link, body: b }) => {
+      const kind = b.kind === "exam" ? "exam" : b.kind === "guide" ? "guide" : fail("자료 종류를 고르세요.");
+      const rows = await tx`select id::int as id, school_name, file_name, file_size::float8 as file_size, created_at from admission.materials
+        where workspace_id = ${link.ws} and kind = ${kind} and status = 'active' order by created_at desc, id desc`;
+      return { rows };
+    },
+  }),
+
+  defineStudentAction({
+    // 보기 주소(비공개 저장소의 10분 주소, 원본처럼 화면 안에서 봄). 학생은 내려받기 주소를 받지 않는다
+    name: "stuMatUrl",
+    run: async ({ tx, link, body: b }) => {
+      const n = Number(b.id);
+      if (!Number.isSafeInteger(n) || n <= 0) fail("파일을 고르세요.");
+      const [m] = await tx`select storage_bucket, storage_path from admission.materials where id = ${n} and workspace_id = ${link.ws} and status = 'active'`;
+      if (!m) fail("없는 파일입니다.", 404, "not_found");
+      return { bucket: m.storage_bucket, path: m.storage_path };
+    },
+    after: async (prep) => {
+      const p = prep as { bucket: string; path: string };
+      return { ok: true, url: await signView(p.bucket, p.path, VIEW_SECONDS), seconds: VIEW_SECONDS };
+    },
+  }),
+];
