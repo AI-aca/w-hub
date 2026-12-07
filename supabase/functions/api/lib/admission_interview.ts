@@ -18,7 +18,7 @@ import { aiKey, type AiKey, geminiText, PROMPT_KO, promptsOf, stepDeadline } fro
 import { AREA } from "./admission_scope.ts";
 import { STEP_LIMIT_MIN } from "./admission_job.ts";
 import { SPLIT_MARK } from "./admission_essay.ts";
-import { type EssayCtx, essayRows, type Question as EssayQ } from "./admission_essaysave.ts";
+import { type EssayCtx, essayRows, mustBeOpen, type Question as EssayQ } from "./admission_essaysave.ts";
 
 export type IqKind = "ps" | "record";
 /** core.jobs 의 kind 이면서 ai.prompts 의 키 */
@@ -47,13 +47,6 @@ export function parseQuestions(text: string): IqQuestion[] {
     return { qNum: s(o.qNum, 20), mainCategory: s(o.mainCategory, 200), subCategory: s(o.subCategory, 200), subTitle: s(o.subTitle, 400),
       mainQuestion: s(o.mainQuestion, 4000), intention: s(o.intention, 4000), tailQuestions: (Array.isArray(o.tailQuestions) ? o.tailQuestions : []).slice(0, 20).map((t) => s(t, 2000)) };
   });
-}
-
-/** 끝낸·보관 학생은 읽기만 */
-export function mustBeOpen(ctx: EssayCtx, who: "학생" | "선생님" = "선생님"): void {
-  if (ctx.track_status !== "active" || ctx.student_status !== "active") {
-    fail(who === "학생" ? "지금은 답을 저장할 수 없습니다. 선생님께 말씀해 주세요." : "입시 관리를 끝낸 학생이거나 보관한 학생입니다. 예상질문은 볼 수만 있습니다(학생 목록의 [입시 정보]에서 다시 관리하면 만들거나 지울 수 있습니다).", 409, "track_done");
-  }
 }
 
 /** 자소서 기반 자료(원본 '자소서' 갈래): 지원학교(또는 꼬리표 없는 옛 글) 문항마다 가장 최근 글 하나, 최근 저장 순서.
@@ -96,7 +89,7 @@ export async function iqReady(tx: Tx, ctx: EssayCtx): Promise<Record<IqKind, str
 
 /** 시작(트랜잭션 안). 돌려줌: 이미 있는 작업(again·running) 또는 새 작업 + 뒤에서 돌릴 것(go) */
 export async function startIq(tx: Tx, ctx: EssayCtx, by: string, p: { kind: IqKind; req: string; redo: boolean }): Promise<IqStart> {
-  mustBeOpen(ctx);
+  mustBeOpen(ctx, "선생님", "iq");
   const kind = IQ_JOB[p.kind];
   await tx`select pg_advisory_xact_lock(hashtext(${`adm-iq|${ctx.track_id}`}))`;
   const mine = tx`workspace_id = ${ctx.workspace_id} and area = ${AREA} and kind = ${kind} and target->>'track_id' = ${String(ctx.track_id)}`;
@@ -184,7 +177,7 @@ export async function iqRows(tx: Tx, trackId: number) {
 
 /** 초기화(원본 resetAIQuestions, 관리만): 그 종류 질문을 지우고, 그 질문들에 쓴 학생 답도 함께 지운다(원본과 같음 — 다른 답은 그대로). 돌려줌 = 지운 개수 */
 export async function resetIq(tx: Tx, ctx: EssayCtx, by: string, kind: IqKind): Promise<{ questions: number; answers: number }> {
-  mustBeOpen(ctx);
+  mustBeOpen(ctx, "선생님", "iq");
   await tx`select pg_advisory_xact_lock(hashtext(${`adm-iq|${ctx.track_id}`}))`;
   const [set] = await tx`delete from admission.interviews where track_id = ${ctx.track_id} and kind = ${kind} returning questions_json as q`;
   if (!set) fail(`지울 ${IQ_KO[kind]} 예상질문이 없습니다. 새로 불러온 뒤 확인하세요.`, 404, "not_found");
@@ -195,16 +188,18 @@ export async function resetIq(tx: Tx, ctx: EssayCtx, by: string, kind: IqKind): 
   return n;
 }
 
-/** 학생 답 저장(원본 saveStudentAnswers, 학생 링크 화면 6-11 이 부른다 — 범위 확인(링크가 그 학생 것인지)은 부르는 쪽 몫).
+/** 학생 답 저장(원본 saveStudentAnswers, 학생 링크 화면 6-11 이 부른다 — 범위 확인(링크가 그 학생 것인지)은 부르는 쪽 몫, 칸 모양(글자인지)은 여기서도 본다).
  *  지금 질문 묶음에 있는 제목만 받는다. 바뀐 답만 저장하고(원본은 바뀐 것이 없으면 '저장할 내용이 없다'), 빈 답으로 바꾸는 것도 저장한다(원본과 같음). 돌려줌 = 저장한 개수 */
 export async function saveAnswers(tx: Tx, ctx: EssayCtx, by: string, kind: IqKind, items: { title: string; answer: string }[]): Promise<{ saved: number }> {
-  mustBeOpen(ctx, "학생");
+  mustBeOpen(ctx, "학생", "iq");
   const [set] = await tx`select questions_json as q from admission.interviews where track_id = ${ctx.track_id} and kind = ${kind}`;
   if (!set) fail(`${IQ_KO[kind]} 예상질문이 아직 없습니다.`, 409, "no_questions");
   const ok = new Set((Array.isArray(set.q) ? set.q as IqQuestion[] : []).map(questionTitle));
   const cur = new Map((await tx`select question_title, answer from admission.interview_answers where track_id = ${ctx.track_id} and kind = ${kind}`)
     .map((r) => [r.question_title as string, r.answer as string]));
+  if (!Array.isArray(items) || items.length > 200) fail("저장할 답의 모양이 맞지 않습니다.");
   const ch = items.filter((i) => {
+    if (typeof i?.title !== "string" || typeof i?.answer !== "string") fail("저장할 답의 모양이 맞지 않습니다.");
     if (!ok.has(i.title)) fail("질문이 바뀌었습니다. 새로 불러온 뒤 다시 저장하세요.", 409, "conflict");
     if (i.answer.length > 20000) fail("답이 너무 깁니다(2만 자까지).");
     return (cur.get(i.title) ?? "").trim() !== i.answer.trim();

@@ -128,6 +128,7 @@ test("만들기(관리): 이미 있으면 '되돌릴 수 없음·요금' 확인 
   await shot(page, "03_다시만들기_확인창", false);
   await d.getByRole("button", { name: "취소" }).click();
   expect((await db`select count(*)::int as n from core.jobs where kind like 'iq_%'`)[0].n, "취소하면 작업을 만들지 않음").toBe(0);
+  await expect(page.getByText("AI 지시문이 아직 없습니다"), "보는 종류(자소서 기반)와 상관없는 지시문 안내는 숨김").toHaveCount(0);
   await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /생기부 기반/ }).click();
   await expect(page.getByRole("button", { name: "만들기", exact: true })).toBeDisabled();
   await expect(page.getByText("AI 지시문이 아직 없습니다(예상질문(생기부 기반))")).toBeVisible();

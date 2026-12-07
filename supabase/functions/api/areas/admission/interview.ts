@@ -7,20 +7,27 @@ import { fail, str } from "../../lib/util.ts";
 import { admWs, AREA, centerIds } from "../../lib/admission_scope.ts";
 import { aiReady, missingPrompts, promptsOf } from "../../lib/admission_ai.ts";
 import { IQ_JOB, type IqQuestion, iqJob, iqReady, iqRows, type IqStart, kindOf, questionTitle, resetIq, runIq, startIq } from "../../lib/admission_interview.ts";
+import { STEP_LIMIT_MIN } from "../../lib/admission_job.ts";
 import { ctxOf } from "./essay.ts";
 
 export default [
   defineAction({
     // 목록의 [예상질문] 칸: 등록 줄마다 종류별 질문 수·만든 때·답한 질문 수 · 만드는 중인지
+    //   만드는 중 = 소식이 STEP_LIMIT_MIN 안에 있었던 작업만(끊긴 작업은 탭을 열 때 실패로 바뀜 — 그 전에도 목록에 '만드는 중'으로 남지 않게)
+    //   답한 질문 수 = 지금 질문에 달린 답만(탭과 같은 수 — 다시 만든 뒤 남은 옛 답은 세지 않음). 제목 글은 lib 의 questionTitle 과 같은 모양(시험이 대조)
     name: "admIqList", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
       admWs(ws);
       const ids = centerIds(access!), withDone = b.include_done === true;
       const rows = await tx`select t.id::int as track_id,
           (select json_object_agg(i.kind, json_build_object('count', jsonb_array_length(i.questions_json), 'at', i.created_at)) from admission.interviews i where i.track_id = t.id) as sets,
-          (select json_object_agg(a.kind, a.n) from (select kind, count(*)::int as n from admission.interview_answers where track_id = t.id and trim(answer) <> '' group by kind) a) as answered,
+          (select json_object_agg(a.kind, a.n) from (select x.kind, count(*)::int as n from admission.interview_answers x where x.track_id = t.id and trim(x.answer) <> ''
+             and x.question_title in (select left('📝 Q' || coalesce(nullif(q->>'qNum', ''), '?') || '. [' || coalesce(nullif(q->>'mainCategory', ''), '대분류 없음') || ' - '
+               || coalesce(nullif(q->>'subCategory', ''), '중분류 없음') || '] ' || coalesce(nullif(q->>'subTitle', ''), '소제목 없음'), 1000) from admission.interviews i, jsonb_array_elements(i.questions_json) q where i.track_id = t.id and i.kind = x.kind)
+             group by x.kind) a) as answered,
           (select json_agg(j.kind) from core.jobs j where j.workspace_id = ${ws} and j.area = ${AREA} and j.kind in ('iq_ps', 'iq_record')
-             and j.target->>'track_id' = t.id::text and j.status in ('queued', 'running')) as running
+             and j.target->>'track_id' = t.id::text and j.status in ('queued', 'running')
+             and coalesce(j.heartbeat_at, j.started_at, j.created_at) >= now() - make_interval(mins => ${STEP_LIMIT_MIN})) as running
         from people.student_tracks t join people.students s on s.id = t.student_id
         where s.workspace_id = ${ws} and t.track = 'sci' and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
           and (${withDone} or (t.status = 'active' and s.status = 'active'))`;

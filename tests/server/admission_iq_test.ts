@@ -175,6 +175,7 @@ Deno.test({ name: "AI 실패·끊김: 질문 목록이 아니면 실패(앞 질�
   AI.hold = new Promise((res) => { open = res; });
   const id = ok200(await W(T.ad, "admIqAi", { track_id: K.A, kind: "ps", req: "f2", redo: true })).job_id;
   await sql`update core.jobs set heartbeat_at = now() - interval '8 minutes', started_at = now() - interval '8 minutes', created_at = now() - interval '8 minutes' where id = ${id}`;
+  eq((ok200(await W(T.vw, "admIqList")).rows as J[]).find((x) => x.track_id === K.A)!.running, null, "끊긴 작업은 탭을 열기 전에도 목록에 만드는 중으로 안 보임");
   eq(ok200(await W(T.vw, "admIqAiJob", { track_id: K.A, job_id: id })).job.status, "failed", "진행 중으로 남지 않음");
   open(); AI.hold = null;
   await new Promise((r) => setTimeout(r, 150));
@@ -198,6 +199,15 @@ Deno.test({ name: "두 학년도 안 섞임 · 학생 답 저장 규칙(lib 한 
   const g = await get(K.A, T.vw);
   eq(g.answers.map((a: J) => [a.kind, a.title, a.answer]).sort(), [["ps", T1, "가상 학생 답 하나"], ["record", T2, "가상 생기부 답"]]);
   eq((ok200(await W(T.vw, "admIqList")).rows as J[]).find((x) => x.track_id === K.A)!.answered, { ps: 1, record: 1 });
+  // 다시 만든 뒤 남은 옛 답(지금 질문에 없는 제목)은 목록 답 수에 세지 않는다 — 탭과 같은 수(PR #57 검수)
+  await sql`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${K.A}, 'ps', '📝 Q8. [옛 - 질문] 가상', '가상 옛 답')`;
+  eq((ok200(await W(T.vw, "admIqList")).rows as J[]).find((x) => x.track_id === K.A)!.answered, { ps: 1, record: 1 }, "옛 답은 세지 않음");
+  await sql`delete from admission.interview_answers where track_id = ${K.A} and question_title = '📝 Q8. [옛 - 질문] 가상'`;
+  for (const bad of [[{ title: T1 }], [{ title: 1, answer: "가상" }], "가상"]) {
+    let e2: J = {};
+    try { await stu(K.A, "ps", bad as never); } catch (e) { e2 = e as J; }
+    eq(e2.status, 400, "칸 모양이 틀리면 거부");
+  }
 }});
 
 Deno.test({ name: "초기화: 관리만 · 그 종류 질문과 그 질문들에 쓴 답만 지움(다른 종류·지난 질문의 답은 남음) · 없으면 404", ...opts, fn: async () => {

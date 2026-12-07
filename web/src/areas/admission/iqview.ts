@@ -59,13 +59,13 @@ function adminBtns(app: App, k: IqKind): TemplateResult | typeof nothing {
 }
 
 function callouts(app: App, k: IqKind): TemplateResult {
-  const d = Q.data!, admin = can(app, "admission", "admin"), j = Q.jobs[k];
+  const d = Q.data!, admin = can(app, "admission", "admin"), j = Q.jobs[k], miss = d.missing.filter((n) => n.includes(`${IQ_KO[k]} 기반`));
   return html`
     ${!open() ? html`<div class="callout al-in noprint" role="status">입시 관리를 끝낸 학생이거나 보관한 학생입니다. 예상질문은 볼 수만 있습니다(다시 관리하면 만들거나 지울 수 있습니다).</div>` : nothing}
     ${j ? html`<div class="callout al-in noprint" role="status"><b>${j.msg}</b> 1~2분쯤 걸립니다. 다른 화면에 가도 서버에서 계속 만듭니다.</div>` : nothing}
     ${admin && open() && d.ready[k] ? html`<div class="callout al-in noprint" role="status">${d.ready[k]}</div>` : nothing}
     ${admin && !d.ai_ready ? html`<div class="callout al-in noprint" role="status">AI 키가 아직 없어 만들 수 없습니다. 원장님이 관리 › 설정에서 넣으면 쓸 수 있습니다.</div>` : nothing}
-    ${admin && d.missing.length ? html`<div class="callout al-in noprint" role="status">AI 지시문이 아직 없습니다(${d.missing.join(", ")}). 원장님이 입시 › 설정 › AI 지시문에서 넣으면 만들 수 있습니다.</div>` : nothing}`;
+    ${admin && miss.length ? html`<div class="callout al-in noprint" role="status">AI 지시문이 아직 없습니다(${miss.join(", ")}). 원장님이 입시 › 설정 › AI 지시문에서 넣으면 만들 수 있습니다.</div>` : nothing}`;
 }
 
 function detail(k: IqKind, q: IqQ): TemplateResult {
