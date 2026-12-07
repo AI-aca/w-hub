@@ -7,6 +7,9 @@ import { api } from "../../shared/core/api";
 import { ask, errMsg, openDialog, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { type AiKind, type Annot, changed, E, fbOf, fbText, type Item, load, save, startAi, SPLIT, toSave } from "./essaystate";
+import { md } from "./mdview";
+import { checklistView } from "./checklist";
+export { md };
 
 const TABS = [["fb", "피드백"], ["help", "AI 도움받기"], ["checklist", "체크리스트"], ["annot", "첨삭"]] as const;
 const COLOR_KO = { red: "빨강", green: "초록", blue: "파랑" } as const;
@@ -45,7 +48,7 @@ function aiPane(app: App, it: Item, kind: AiKind, canEdit: boolean, admin: boole
     </div>
     ${d.ai_ready ? nothing : html`<div class="note">AI 키가 아직 없어 쓸 수 없습니다. 원장님이 관리 › 설정에서 넣으면 쓸 수 있습니다.</div>`}
     ${job ? html`<div class="callout al-in" role="status">${job.msg} 이 창을 닫아도 계속 만들어집니다.</div>` : nothing}
-    ${r ? html`<div class="ps-ai" aria-label=${`${what} 결과`}>${md(r.body)}<div class="note">${ymdhm(r.created_at)} 결과</div></div>`
+    ${r ? html`<div class="ps-ai" aria-label=${`${what} 결과`}>${kind === "checklist" ? checklistView(r.body) : md(r.body)}<div class="note">${ymdhm(r.created_at)} 결과</div></div>`
       : job ? nothing : html`<div class="empty">아직 받은 결과가 없습니다.</div>`}`;
 }
 async function reset(app: App, kind: AiKind, it: Item, what: string): Promise<void> {
@@ -53,22 +56,6 @@ async function reset(app: App, kind: AiKind, it: Item, what: string): Promise<vo
   try { await api("admEssayAiReset", { track_id: E.tid, kind, school: it.school, label: it.label }); toast("삭제했습니다.", "ok"); await load(app, E.tid); } catch (e) { toast(errMsg(e), "bad"); }
 }
 
-/** AI 결과 글 → 화면 조각: '#' 제목, '-'·'*'·'1.' 목록, '**굵게**', 빈 줄 = 문단 나눔. 그 밖은 글 그대로 */
-export function md(src: string): TemplateResult {
-  const out: TemplateResult[] = [];
-  let list: TemplateResult[] = [];
-  const flush = () => { if (list.length) { out.push(html`<ul>${list}</ul>`); list = []; } };
-  for (const line of src.replace(/\r/g, "").split("\n")) {
-    const h = /^\s*#{1,6}\s+(.*)$/.exec(line), li = /^\s*(?:[-*•]|\d+[.)])\s+(.*)$/.exec(line);
-    if (li) { list.push(html`<li>${inline(li[1])}</li>`); continue; }
-    flush();
-    if (h) out.push(html`<h4>${inline(h[1])}</h4>`);
-    else if (line.trim()) out.push(html`<p>${inline(line)}</p>`);
-  }
-  flush();
-  return html`${out}`;
-}
-const inline = (s: string) => s.split(/\*\*(.+?)\*\*/g).map((p, i) => (i % 2 ? html`<b>${p}</b>` : p));
 
 /** 이 문항의 첨삭 + 저장 글에서 찾은 위치(원본 annot.js layout: 앞에서부터, 겹치면 앞 것만 칠함, 못 찾으면 '원문 수정됨') */
 const annots = (it: Item) => E.data!.annotations.filter((a) => a.school_name === it.school && a.question_label === it.label);

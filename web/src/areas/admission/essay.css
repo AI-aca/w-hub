@@ -34,6 +34,15 @@
 .ps-ai h4{margin:10px 0 4px;font-size:15px}
 .ps-ai p{margin:4px 0}
 .ps-ai ul{margin:4px 0;padding-left:20px}
+/* 체크리스트(원본 renderChecklistToHTML 짜임) — 선생님 자소서 화면과 학생 링크 화면(6-11)이 같이 씀 */
+.ck-ex{border-radius:6px;padding:10px 12px;margin-bottom:10px;font-size:14px;line-height:1.5}
+.ck-ex.bad{background:var(--bad-soft);color:var(--bad)}
+.ck-ex.ok{background:var(--ok-soft);color:var(--ok)}
+.ck-grid{display:grid;grid-template-columns:minmax(64px,1fr) max-content minmax(0,3fr);gap:0 10px;font-size:13px;line-height:1.6}
+.ck-h{font-weight:700;color:var(--mute);text-align:center;padding:6px 0;border-bottom:2px solid var(--line)}
+.ck-c{padding:8px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;justify-content:center}
+.ck-c b{text-align:center}
+.ck-st{align-items:center}
 /* 뷰어 */
 .ev{max-width:860px;margin:0 auto}
 .ev-bar{display:flex;gap:8px;align-items:center;margin-bottom:12px}

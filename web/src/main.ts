@@ -17,6 +17,7 @@ import { classView } from "./areas/class/view";
 import { scoresView } from "./areas/scores/view";
 import { analysisView } from "./areas/analysis/view";
 import { admissionView } from "./areas/admission/view";
+import { studentBoot, studentLinkInUrl } from "./areas/admission/studentpage";
 
 const root = document.getElementById("app")!;
 const VIEWS: Record<string, (app: App) => View> = { home: homeView, students: studentsView, class: classView, scores: scoresView, analysis: analysisView, admission: admissionView, admin: adminView };
@@ -108,6 +109,7 @@ async function start(): Promise<void> {
 }
 
 async function boot(): Promise<void> {
+  if (studentLinkInUrl()) { studentBoot(root); return; }
   // 만료 알림은 로그인한 화면에서 처음 401 을 받았을 때 한 번만(로그인 화면 뒤에 남은 요청의 401 은 무시)
   setExpiredHandler(() => { if (app) endSession("로그인이 만료되었습니다. 다시 로그인해 주세요."); });
   replayToasts();
