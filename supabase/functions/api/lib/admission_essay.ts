@@ -4,10 +4,11 @@
 // 원본은 tests/server/wadmission/ 에 떼어 두었고 tests/server/admission_essay_test.ts 가 무작위 자료로 비교한다(차이 0).
 // 대조표: 52_6단계_입시와이즈만_원본대조표.md 3-1·3-3·5-4 (58: 글자수 현황은 제한을 넘은 글자도 합산, 막대 100% 상한).
 
-/** 자소서 이력 한 줄(admission.essays). school = 학교 꼬리표(빈 값 = 옛 글), question = 문항 라벨 */
+/** 자소서 이력 한 줄(admission.essays). student = 묶는 열쇠 — W-HUB 는 그 해 입시 등록 줄 id(track_id, 총괄 결정 12-07: 두 학년도에 등록돼도 해마다 따로).
+ *  school = 학교 꼬리표(빈 값 = 옛 글), question = 문항 라벨 */
 export type EssayRow = { student: string; school: string | null; question: string; content: string | null; saved_at: string; writer?: string | null };
 export type CharCount = { withSpace: number; noSpace: number };
-/** 학생 → 학교 꼬리표 → 문항 → 최신 글자 수 */
+/** 등록 줄(student 열쇠) → 학교 꼬리표 → 문항 → 최신 글자 수 */
 export type CharMap = Record<string, Record<string, Record<string, CharCount>>>;
 export type SchoolConf = { name: string; admissionYear?: string | number | null; includeSpaces?: boolean; questions?: { label: string | number; limit?: unknown; details?: { limit?: unknown }[] }[] };
 export type EssayStatus = "작성전" | "작성중" | "최종제출";
@@ -29,8 +30,8 @@ export function essayCharMap(rows: EssayRow[]): CharMap {
   return map;
 }
 
-/** 선생님 수정 횟수(원본 getAllPsProgress 뒷부분): writer '선생님' 줄의 시각을 학생별로 정렬해 앞 줄과 10초 넘게 떨어질 때마다 1회.
- *  문항·학교·학년도 구분 없이 합산. 시각을 못 읽는 줄은 뺀다. 결과에는 1회 이상인 학생만 */
+/** 선생님 수정 횟수(원본 getAllPsProgress 뒷부분): writer '선생님' 줄의 시각을 등록 줄(student 열쇠)별로 정렬해 앞 줄과 10초 넘게 떨어질 때마다 1회.
+ *  문항·학교 구분 없이 합산(학년도는 등록 줄이 다르면 따로). 시각을 못 읽는 줄은 뺀다. 결과에는 1회 이상인 열쇠만 */
 export function teacherEditCounts(rows: EssayRow[]): Record<string, number> {
   const times: Record<string, number[]> = {};
   for (const r of rows) {
@@ -90,7 +91,7 @@ export function essayProgress(conf: SchoolConf | null, targetSchool: string | nu
   return { written, limit, percent, width: percent > 100 ? 100 : percent };
 }
 
-/** 자소서 상태 계산(원본 calcPsStatusForSchool): 한 학생의 rows(저장 시각 오름차순)에서 지원학교 꼬리표(또는 빈 꼬리표) 문항 최신 글 중
+/** 자소서 상태 계산(원본 calcPsStatusForSchool): 한 등록 줄(그 해)의 rows(저장 시각 오름차순 — 다른 학년도 등록 줄의 글은 넣지 않는다)에서 지원학교 꼬리표(또는 빈 꼬리표) 문항 최신 글 중
  *  공백을 뺀 1자 이상이 하나라도 있으면 '작성중', 없으면 '작성전'. 다른 학교 글은 보지 않는다 */
 export function essayStatus(rows: EssayRow[], targetSchool: string | null | undefined): "작성전" | "작성중" {
   const school = String(targetSchool || "").trim(), seen = new Set<string>();

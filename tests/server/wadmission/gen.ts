@@ -5,6 +5,14 @@ export function rng(seed: number) { // mulberry32
   let a = seed >>> 0;
   return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
+/** 같은 씨앗이면 어느 실행 환경에서나 같은 순서로 섞기(Fisher–Yates). sort(() => r() - 0.5) 는 정렬 방식에 따라 결과가 달라져 쓰지 않는다 */
+export function shuffleBy<T>(a: T[], r: () => number): T[] {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(r() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
 type J = Record<string, unknown>;
 const TERMS = ["1-1", "1-2", "2-1", "2-2", "3-1"];
 const WORDS = ["가상탐구반", "모의수학회", "빛실험", "가상과학반", "별관측", "로봇", "교과우수상", "가상 교과상", "과학발명", "수학퍼즐", "토론", "독서", "봉사", "가", "AB", "BC"];

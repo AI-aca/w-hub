@@ -12,7 +12,7 @@ import * as R0 from "./wadmission/record_original.js";
 import * as S0 from "./wadmission/sci_original.js";
 import * as W from "../../supabase/functions/api/lib/admission_score.ts";
 import * as P from "../../supabase/functions/api/lib/admission_plan.ts";
-import { makeExtract, makeScoring, rng } from "./wadmission/gen.ts";
+import { makeExtract, makeScoring, rng, shuffleBy } from "./wadmission/gen.ts";
 // deno-lint-ignore no-explicit-any
 const R: any = R0, S: any = S0; // 원본은 타입 없는 JS
 
@@ -101,7 +101,7 @@ function randomItems(r: () => number): It[] {
     if (r() < 0.15) continue;
     out.push({ no, kind: no <= 3 || no === 24 || no === 30 ? "penalty" : r() < 0.05 ? "penalty" : "add", remaining: r() < 0.3 ? 0 : Math.floor(r() * 16), title: "항목" + no, current: 0, max: 10 });
   }
-  return out.sort(() => r() - 0.5);
+  return shuffleBy(out, r);
 }
 
 Deno.test({ name: "실행 계획 buildPlan · 조언 항목 adviceItemList · AI 문장 합치기 mergePlan", ...opts, fn: () => {

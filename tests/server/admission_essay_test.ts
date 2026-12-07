@@ -10,7 +10,7 @@
 import { deepStrictEqual, ok } from "node:assert";
 import * as S0 from "./wadmission/sci_original.js";
 import * as E from "../../supabase/functions/api/lib/admission_essay.ts";
-import { rng } from "./wadmission/gen.ts";
+import { rng, shuffleBy } from "./wadmission/gen.ts";
 // deno-lint-ignore no-explicit-any
 const S: any = S0;
 
@@ -35,7 +35,7 @@ function makeRows(r: () => number, students: string[]) {
       content: r() < 0.1 ? null : pick(TEXT) + (r() < 0.5 ? "" : pick(TEXT)), saved_at: new Date(t).toISOString(), writer: pick(["선생님", "선생님", "학생", "", null]),
     });
   }
-  return rows.sort(() => r() - 0.5); // DB 에 들어간 순서는 섞여 있다
+  return shuffleBy(rows, r); // DB 에 들어간 순서는 섞여 있다
 }
 const asc = (rows: Row[]) => rows.slice().sort((a, b) => new Date(a.saved_at).getTime() - new Date(b.saved_at).getTime() || a.idx - b.idx);
 const toOld = (rows: Row[]) => rows.slice().sort((a, b) => a.idx - b.idx).map((x) => ({ student_link: x.student, question_no: x.question, content: x.content, updated_at: x.saved_at, version_label: x.school, writer: x.writer }));
@@ -51,7 +51,7 @@ function makeConfs(r: () => number): E.SchoolConf[] {
     }));
     out.push({ name: r() < 0.1 ? ` ${name}` : name, admissionYear: y, includeSpaces: pick([true, false, undefined]), questions: r() < 0.08 ? undefined : qs });
   }
-  return out.sort(() => r() - 0.5);
+  return shuffleBy(out, r);
 }
 
 const opts = { sanitizeOps: false, sanitizeResources: false };

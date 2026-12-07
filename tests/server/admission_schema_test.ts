@@ -21,13 +21,13 @@ const TABLES: Record<string, string[]> = {
   "admission.essay_schools": ["id", "workspace_id", "school_name", "school_year", "include_spaces", "sort", "ver", "updated_at", "updated_by"],
   "admission.essay_questions": ["id", "school_id", "label", "content", "limit_chars", "sort"],
   "admission.essay_question_details": ["id", "question_id", "title", "limit_chars", "sort"],
-  "admission.essays": ["id", "student_id", "school_name", "question_label", "content", "writer", "saved_by", "saved_at", "legacy_key"],
-  "admission.essay_feedback": ["id", "student_id", "school_name", "question_label", "feedback", "ver", "updated_at", "updated_by"],
-  "admission.ai_results": ["id", "student_id", "kind", "school_name", "question_label", "body", "model", "legacy_key", "created_by", "created_at"],
-  "admission.annotations": ["id", "student_id", "school_name", "question_label", "quote", "occurrence", "color", "memo", "created_by_role", "created_by", "created_at",
+  "admission.essays": ["id", "track_id", "school_name", "question_label", "content", "writer", "saved_by", "saved_at", "legacy_key"],
+  "admission.essay_feedback": ["id", "track_id", "school_name", "question_label", "feedback", "ver", "updated_at", "updated_by"],
+  "admission.ai_results": ["id", "track_id", "kind", "school_name", "question_label", "body", "model", "legacy_key", "created_by", "created_at"],
+  "admission.annotations": ["id", "track_id", "school_name", "question_label", "quote", "occurrence", "color", "memo", "created_by_role", "created_by", "created_at",
     "updated_at", "legacy_key"],
-  "admission.interviews": ["id", "student_id", "kind", "questions_json", "base_version", "model", "created_by", "created_at"],
-  "admission.interview_answers": ["id", "student_id", "kind", "question_title", "answer", "updated_at"],
+  "admission.interviews": ["id", "track_id", "kind", "questions_json", "base_version", "model", "created_by", "created_at"],
+  "admission.interview_answers": ["id", "track_id", "kind", "question_title", "answer", "updated_at"],
   "admission.exemplar_files": ["id", "workspace_id", "outcome", "display_name", "school_name", "storage_bucket", "storage_path", "file_size", "sha256", "parsed_text",
     "parse_status", "status", "legacy_key", "created_by", "created_at"],
   "admission.exemplars": ["id", "workspace_id", "file_id", "category", "kind", "outcome", "content", "ver", "legacy_key", "created_by", "created_at", "updated_at"],
@@ -51,7 +51,7 @@ Deno.test({ name: "표·칸: admission 16개 + ai.prompts, 칸 이름이 기대�
   eq(yr.map((r) => r.table_name), ["essay_schools"]);
 }});
 
-Deno.test({ name: "이미 있는 것에 잇기: 외래 키(학생·등록·작업공간·작업 장치·센터 없음)", ...opts, fn: async () => {
+Deno.test({ name: "이미 있는 것에 잇기: 외래 키(생기부는 학생, 자소서 쪽은 등록 줄 · 작업공간·작업 장치, 센터 없음)", ...opts, fn: async () => {
   const fk = await sql`select tc.table_schema || '.' || tc.table_name as t, kcu.column_name as col, ccu.table_schema || '.' || ccu.table_name as ref, rc.delete_rule as del
                        from information_schema.table_constraints tc
                        join information_schema.key_column_usage kcu on kcu.constraint_name = tc.constraint_name and kcu.table_schema = tc.table_schema
@@ -59,22 +59,23 @@ Deno.test({ name: "이미 있는 것에 잇기: 외래 키(학생·등록·작�
                        join information_schema.referential_constraints rc on rc.constraint_name = tc.constraint_name and rc.constraint_schema = tc.table_schema
                        where tc.constraint_type = 'FOREIGN KEY' and tc.table_schema in ('admission', 'ai') order by 1, 2`;
   const got = fk.map((r) => `${r.t}.${r.col} → ${r.ref} (${r.del})`);
+  // 학생에 붙는 것 = 생기부 파일·진단(학생의 생기부 자체). 그 해 등록 줄에 붙는 것 = 입시 칸·지원학교·자소서·피드백·AI 결과·첨삭·예상질문(총괄 결정 12-07)
   eq(got, [
-    "admission.ai_results.student_id → people.students (CASCADE)",
-    "admission.annotations.student_id → people.students (CASCADE)",
+    "admission.ai_results.track_id → people.student_tracks (CASCADE)",
+    "admission.annotations.track_id → people.student_tracks (CASCADE)",
     "admission.diagnoses.job_id → core.jobs (SET NULL)",
     "admission.diagnoses.record_file_id → admission.record_files (SET NULL)",
     "admission.diagnoses.student_id → people.students (CASCADE)",
-    "admission.essay_feedback.student_id → people.students (CASCADE)",
+    "admission.essay_feedback.track_id → people.student_tracks (CASCADE)",
     "admission.essay_question_details.question_id → admission.essay_questions (CASCADE)",
     "admission.essay_questions.school_id → admission.essay_schools (CASCADE)",
     "admission.essay_schools.workspace_id → core.workspaces (NO ACTION)",
-    "admission.essays.student_id → people.students (CASCADE)",
+    "admission.essays.track_id → people.student_tracks (CASCADE)",
     "admission.exemplar_files.workspace_id → core.workspaces (NO ACTION)",
     "admission.exemplars.file_id → admission.exemplar_files (SET NULL)",
     "admission.exemplars.workspace_id → core.workspaces (NO ACTION)",
-    "admission.interview_answers.student_id → people.students (CASCADE)",
-    "admission.interviews.student_id → people.students (CASCADE)",
+    "admission.interview_answers.track_id → people.student_tracks (CASCADE)",
+    "admission.interviews.track_id → people.student_tracks (CASCADE)",
     "admission.materials.workspace_id → core.workspaces (NO ACTION)",
     "admission.profiles.track_id → people.student_tracks (CASCADE)",
     "admission.record_files.student_id → people.students (CASCADE)",
@@ -105,7 +106,7 @@ Deno.test({ name: "권한: 모든 새 표 RLS 켜짐·정책 whub_app_all 하나
 }});
 
 const S: Record<string, string> = {};
-let TR = 0;
+let TR = 0, TR2 = 0;
 Deno.test({ name: "제약: 선생님 잠금 3칸·합불·자소서 상태·이력 고치기 막음·한 등록 한 줄·문항 세트 학년도 빈 값", ...opts, fn: async () => {
   const [st] = await sql`insert into people.students (workspace_id, name, school_name) values ('weiz', '가상입시', '가상중') returning id`;
   S.a = st.id;
@@ -120,10 +121,10 @@ Deno.test({ name: "제약: 선생님 잠금 3칸·합불·자소서 상태·이�
   await rejects(sql`insert into admission.profiles (track_id) values (${TR})`, /duplicate|unique/, "등록 한 줄에 입시 칸 한 줄");
   await sql`insert into admission.targets (track_id, school_name) values (${TR}, '가상과학고')`;
   await rejects(sql`insert into admission.targets (track_id, school_name) values (${TR}, '가상과학고')`, /duplicate|unique/);
-  const [e] = await sql`insert into admission.essays (student_id, school_name, question_label, content, writer) values (${S.a}, '가상과학고', '1', '가상 글', '학생') returning id`;
+  const [e] = await sql`insert into admission.essays (track_id, school_name, question_label, content, writer) values (${TR}, '가상과학고', '1', '가상 글', '학생') returning id`;
   await rejects(sql`update admission.essays set content = '바꿈' where id = ${e.id}`, /고칠 수 없습니다/, "이력은 고치지 않음(D-8)");
-  await rejects(sql`insert into admission.essays (student_id, question_label, writer) values (${S.a}, '1', '관리자')`, /check/);
-  await rejects(sql`insert into admission.annotations (student_id, question_label, quote, color) values (${S.a}, '1', '가', 'yellow')`, /check/);
+  await rejects(sql`insert into admission.essays (track_id, question_label, writer) values (${TR}, '1', '관리자')`, /check/);
+  await rejects(sql`insert into admission.annotations (track_id, question_label, quote, color) values (${TR}, '1', '가', 'yellow')`, /check/);
   await rejects(sql`insert into admission.diagnoses (student_id, stage, engine) values (${S.a}, 'D', 'record')`, /check/);
   await rejects(sql`insert into admission.record_files (student_id, stage, storage_path, sha256) values (${S.a}, 'A', 'x.pdf', 'abc')`, /check/);
   const [sc] = await sql`insert into admission.essay_schools (workspace_id, school_name) values ('weiz', '가상과학고') returning id`;
@@ -134,6 +135,37 @@ Deno.test({ name: "제약: 선생님 잠금 3칸·합불·자소서 상태·이�
   await sql`insert into ai.prompts (workspace_id, area, key, version, content) values ('weiz', 'admission', 'advice', 1, '가상 지시문')`;
   await rejects(sql`insert into ai.prompts (workspace_id, area, key, version, content) values ('weiz', 'admission', 'advice', 1, '다른 글')`, /duplicate|unique/);
   await rejects(sql`insert into admission.exemplars (workspace_id, category, kind, content) values ('weiz', 'Bad-Cat', 'text', '가')`, /check/);
+}});
+
+Deno.test({ name: "등록 줄 단위: 한 학생이 두 학년도에 등록돼도 자소서·피드백·예상질문·답이 해마다 따로, 유일 키는 등록 줄 기준", ...opts, fn: async () => {
+  const [tr2] = await sql`insert into people.student_tracks (student_id, track, school_year) values (${S.a}, 'sci', 2027) returning id`;
+  TR2 = tr2.id;
+  await sql`insert into admission.profiles (track_id) values (${TR2})`;
+  await sql`insert into admission.essays (track_id, school_name, question_label, content, writer) values (${TR2}, '가상과학고', '1', '가상 지난해 글', '학생')`;
+  // 피드백 = 등록 줄·학교·문항: 같은 학교·문항이라도 학년도가 다르면 따로, 같은 등록 줄에서는 한 줄
+  await sql`insert into admission.essay_feedback (track_id, school_name, question_label, feedback) values (${TR}, '가상과학고', '1', '가상 의견'), (${TR2}, '가상과학고', '1', '가상 지난 의견')`;
+  await rejects(sql`insert into admission.essay_feedback (track_id, school_name, question_label) values (${TR}, '가상과학고', '1')`, /duplicate|unique/);
+  // 예상질문 = 등록 줄·종류, 답 = 등록 줄·종류·질문 제목
+  await sql`insert into admission.interviews (track_id, kind) values (${TR}, 'ps'), (${TR2}, 'ps'), (${TR}, 'record')`;
+  await rejects(sql`insert into admission.interviews (track_id, kind) values (${TR}, 'ps')`, /duplicate|unique/);
+  await sql`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${TR}, 'ps', '가상 질문', '가'), (${TR2}, 'ps', '가상 질문', '나')`;
+  await rejects(sql`insert into admission.interview_answers (track_id, kind, question_title) values (${TR}, 'ps', '가상 질문')`, /duplicate|unique/);
+  await sql`insert into admission.ai_results (track_id, kind, question_label, body) values (${TR}, 'help', '1', '가상 도움'), (${TR2}, 'help', '1', '가상 도움')`;
+  await sql`insert into admission.annotations (track_id, question_label, quote, color) values (${TR2}, '1', '가상', 'red')`;
+  // 자소서 상태 계산 재료(그 해 것만): 등록 줄로 고르면 다른 학년도 글이 섞이지 않는다
+  const mine = await sql`select content from admission.essays where track_id = ${TR} order by saved_at, id`;
+  eq(mine.map((r) => r.content), ["가상 글"]);
+  await rejects(sql`insert into admission.essays (track_id, question_label) values (${-1}, '1')`, /foreign key/, "없는 등록 줄");
+}});
+
+Deno.test({ name: "생기부 파일: 파일 위치 없이 변환 글자만 있어도 됨, 파일도 글자도 없으면 막음 · 진단은 학생에 붙음", ...opts, fn: async () => {
+  await sql`insert into admission.record_files (student_id, stage, storage_path) values (${S.a}, 'C', 'gasang/a.pdf')`;
+  await sql`insert into admission.record_files (student_id, stage, parsed_text) values (${S.a}, 'ALL', '가상 변환 글'), (${S.a}, 'B', '가상 변환 글 2')`;
+  await rejects(sql`insert into admission.record_files (student_id, stage) values (${S.a}, 'A')`, /record_files_file_or_text/, "파일도 글자도 없음");
+  await rejects(sql`insert into admission.record_files (student_id, stage, storage_path, parsed_text) values (${S.a}, 'A', '', '가')`, /check/, "빈 글자 위치는 안 됨(없으면 null)");
+  await rejects(sql`insert into admission.record_files (student_id, stage, storage_path) values (${S.a}, 'A', 'gasang/a.pdf')`, /duplicate|unique/, "같은 파일 위치 두 번");
+  const [rf] = await sql`select id from admission.record_files where student_id = ${S.a} and storage_path is null order by id limit 1`;
+  await sql`insert into admission.diagnoses (student_id, record_file_id, stage) values (${S.a}, ${rf.id}, 'ALL')`;
 }});
 
 Deno.test({ name: "기존 것을 바꾸지 않음: 0015 는 admission·ai 밖을 고치지 않고, 입시 영역을 켜지 않음", ...opts, fn: async () => {
@@ -148,15 +180,28 @@ Deno.test({ name: "기존 것을 바꾸지 않음: 0015 는 admission·ai 밖을
   eq(a.map((r) => [r.workspace_id, r.ready]), [["weiz", false], ["yonsei", false]]);
 }});
 
-Deno.test({ name: "다시 실행: 0015 를 한 번 더 돌려도 자료·칸이 그대로, 등록을 지우면 입시 칸도 같이 지워짐", ...opts, fn: async () => {
+Deno.test({ name: "다시 실행: 0015 를 한 번 더 돌려도 자료·칸이 그대로, 등록을 지우면 그 해 입시 칸·자소서도 같이 지워지고 생기부는 남음", ...opts, fn: async () => {
   const count = async () => (await sql`select (select count(*) from admission.profiles)::int as p, (select count(*) from admission.essays)::int as e,
+                                              (select count(*) from admission.essay_feedback)::int as f, (select count(*) from admission.interviews)::int as i,
+                                              (select count(*) from admission.record_files)::int as r, (select count(*) from admission.diagnoses)::int as d,
                                               (select count(*) from admission.essay_schools)::int as s, (select count(*) from ai.prompts)::int as ai`)[0];
   const before = await count();
+  ok(before.e > 0 && before.f > 0 && before.i > 0 && before.r > 0 && before.d > 0, "앞 시험이 넣은 자료가 있어야 다시 실행을 확인할 수 있음");
+  const shape = async () => (await sql`select array_agg(x order by x) as a from (
+      select conrelid::regclass::text || ' ' || conname || ' ' || pg_get_constraintdef(oid) as x from pg_constraint where connamespace in ('admission'::regnamespace, 'ai'::regnamespace)
+      union all select indexdef from pg_indexes where schemaname in ('admission', 'ai')
+      union all select tgrelid::regclass::text || ' ' || tgname from pg_trigger where not tgisinternal and tgrelid::regclass::text like 'admission.%') s`)[0].a;
+  const shapeBefore = await shape();
   await sql.unsafe(await Deno.readTextFile(MIG)).simple();
   eq(await count(), before);
+  eq(await shape(), shapeBefore, "제약·색인·트리거도 그대로");
   await sql`delete from people.student_tracks where id = ${TR}`;
   eq((await sql`select count(*)::int as n from admission.profiles where track_id = ${TR}`)[0].n, 0);
-  eq((await sql`select count(*)::int as n from admission.essays where student_id = ${S.a}`)[0].n, 1, "자소서 이력은 학생에 붙어 남음");
+  eq((await sql`select count(*)::int as n from admission.essays where track_id = ${TR}`)[0].n, 0, "그 해 자소서 이력은 등록 줄과 같이 지워짐");
+  eq((await sql`select count(*)::int as n from admission.essay_feedback where track_id = ${TR}`)[0].n, 0);
+  eq((await sql`select count(*)::int as n from admission.essays where track_id = ${TR2}`)[0].n, 1, "다른 학년도 등록 줄의 자소서는 남음");
+  ok((await sql`select count(*)::int as n from admission.record_files where student_id = ${S.a}`)[0].n > 0, "생기부 파일은 학생에 붙어 남음");
+  ok((await sql`select count(*)::int as n from admission.diagnoses where student_id = ${S.a}`)[0].n > 0, "진단은 학생에 붙어 남음");
   await sql`delete from people.students where id = ${S.a}`;
   await sql`delete from admission.essay_schools`;
   await sql`delete from ai.prompts`;
