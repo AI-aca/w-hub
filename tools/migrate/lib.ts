@@ -28,6 +28,9 @@ export interface Job {
   report?: string;
   /** (선택) 되돌리기: plpgsql 문장 목록. 결과는 임시 표 _undo(r jsonb) 에 한 줄 넣는다. 자료가 없는 SQL 이다. */
   undo?: string;
+  /** (선택) 실서버로 보이는 곳(cli:<ref> 또는 localhost 가 아닌 주소)에 '넣기'(run --apply)·'되돌리기'(undo --apply)를 할 때
+   *  명령 줄에 --live-ok=<이 글자> 를 함께 넘겨야만 돈다(6-7: 시험 DB 에서만 쓰는 프로그램 — 실제 옮기기는 원장님 승인 뒤 총괄이 한다). */
+  liveConfirm?: string;
 }
 
 export interface ExtractResult {
