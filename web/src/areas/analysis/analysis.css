@@ -147,7 +147,7 @@
 .an-bar .sp{flex:1}
 .an-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
 .an-tools .sp{flex:1}
-.an-qwrap{overflow:auto;max-height:620px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.an-qwrap{overflow:auto;max-height:620px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
 table.an-q{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
 table.an-q th{position:sticky;top:0;background:var(--th-plain);color:var(--ink2);font-weight:700;font-size:12px;padding:8px 6px;border-bottom:1px solid var(--line);z-index:1;white-space:nowrap}
 table.an-q td{border-bottom:1px solid var(--line2);padding:3px 4px;vertical-align:middle}
@@ -191,7 +191,7 @@ table.an-q td.act button:hover{background:var(--neutral-soft);color:var(--ink)}
 .an-bars i{display:block;height:12px;background:var(--neutral-soft);border-radius:4px;overflow:hidden}
 .an-bars em{display:block;height:100%;background:#8b7cff;border-radius:4px}
 .an-bars b{text-align:right;font-variant-numeric:tabular-nums}
-.an-guide{max-width:760px;margin:30px auto;padding:26px 28px;border-radius:14px;background:#fff;border:1px solid var(--line);text-align:center}
+.an-guide{max-width:760px;margin:30px auto;padding:26px 28px;border-radius:14px;background:var(--panel);border:1px solid var(--line);text-align:center}
 .an-guide h3{margin:0 0 8px;font-size:19px}
 .an-guide p{color:var(--ink2);margin:0 0 16px}
 .an-guide ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
