@@ -1,0 +1,76 @@
+// 입시 › 생기부 진단 — 한 명 진단 시작·작업 진행 보기·진단 결과 요약. 6-3.
+// 원본: 생기부분석 extract·advise(다시 진단)·jobStatus·getAnalysis. 진단지 3종(학부모용·교사용·관리자용)·조언 다시 만들기는 6-4.
+// 권한: 진단 = 관리(원본 관리자), 글자로 다시 바꾸기만 = 입력(올리기와 같음), 진행 보기·결과 요약 = 열람.
+// 결과 요약은 진단지 1쪽에 보이는 값(총점·남은 학기 최대·목표·구간·영역별·내신 관문)만 돌려준다. 30항목 점수·배점은 관리자용 진단지(6-4, P-1)에서.
+// 종합 의견(AI 문장)은 교사용 규칙으로 거른다('(+N점)' 지움, lib/admission_pub.ts). 학생 화면은 열람·입력·관리가 같이 보므로 관리도 같다(그대로는 관리자용 진단지에서).
+import { log } from "../../lib/audit.ts";
+import { defineAction } from "../../lib/registry.ts";
+import { ROLE_RANK } from "../../lib/perm.ts";
+import { fail } from "../../lib/util.ts";
+import { type Stage, STAGES } from "../../lib/admission_score.ts";
+import { admStudent, AREA, recordOf } from "../../lib/admission_scope.ts";
+import { claimStep, type Claim, newJob, startStep } from "../../lib/admission_job.ts";
+import { pub } from "../../lib/admission_pub.ts";
+
+const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? v as Record<string, unknown> : {});
+
+export default [
+  defineAction({
+    // 이미 올린 생기부로 진단(원본 '다시 진단') 또는 글자로 다시 바꾸기(diagnose = false). 반영 학기는 파일의 학기.
+    name: "admDiagStart", who: { area: AREA, need: "editor" },
+    run: async ({ tx, ws, me, body: b, access }) => {
+      const diagnose = b.diagnose !== false;
+      if (diagnose && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("진단은 관리 권한이 있어야 합니다. 원장님께 요청하세요.", 403, "forbidden");
+      const { rec } = await recordOf(tx, ws, access!, b.record_file_id);
+      if (!diagnose && rec.has_text) fail("이미 글자로 바꾼 파일입니다.");
+      if (!rec.has_text && !rec.storage_path) fail("원본 PDF도 바꾼 글자도 없는 파일입니다.");
+      return await newJob(tx, ws, me.email, { student_id: rec.student_id, record_file_id: rec.id, stage: rec.stage as Stage, diagnose }, rec.has_text);
+    },
+    // 첫 단계는 트랜잭션이 끝난(작업 줄이 저장된) 뒤에 돌린다
+    after: (j) => { const { id, claim } = j as { id: string; claim: Claim | null }; void startStep(claim); return Promise.resolve({ ok: true, job_id: id }); },
+  }),
+
+  defineAction({
+    // 작업 진행 보기(화면이 3초마다 부름) + 다음 단계 잡기(한 번 실행에 한 단계, 52번 4-4 D-8). 원본도 화면이 단계를 차례로 불렀다.
+    //   끊긴 단계(STEP_LIMIT_MIN 넘게 소식 없음)는 한 번 더, 또 끊기면 쉬운 말로 실패(admission_job.ts claimStep).
+    //   열람도 부를 수 있다: 작업을 만든 사람(입력·관리)이 시작한 일을 이어 줄 뿐, 새 작업을 만들지는 못한다.
+    name: "admJobGet", who: { area: AREA, need: "viewer" },
+    run: async ({ tx, ws, body: b, access }) => {
+      const id = String(b.job_id ?? "");
+      if (!/^[0-9a-f-]{36}$/i.test(id)) fail("작업을 찾지 못했습니다.", 404, "not_found");
+      const [j0] = await tx`select id::text as id, target->>'student_id' as student_id from core.jobs where id = ${id} and workspace_id = ${ws} and area = ${AREA}`;
+      if (!j0) fail("작업을 찾지 못했습니다.", 404, "not_found");
+      await admStudent(tx, ws, access!, j0.student_id);
+      const claim = await claimStep(tx, id);
+      const [j] = await tx`select id::text as id, kind, status, step, steps, message, error, result - 'run' - 'tries' as result, created_at, started_at, finished_at, now() as now
+        from core.jobs where id = ${id}`;
+      return { job: j, claim };
+    },
+    after: (r) => { const { job, claim } = r as { job: unknown; claim: Claim | null }; void startStep(claim); return Promise.resolve({ ok: true, job }); },
+  }),
+
+  defineAction({
+    // 진단 결과 요약(진단지 1쪽 값) + 열람 기록(원본 view_analysis)
+    name: "admDiagGet", who: { area: AREA, need: "viewer" },
+    run: async ({ tx, ws, me, body: b, access }) => {
+      const n = Number(b.diagnosis_id);
+      if (!Number.isSafeInteger(n)) fail("진단을 고르세요.");
+      const [d] = await tx`select id::int as id, student_id::text as student_id, record_file_id::int as record_file_id, engine, stage, total::float8 as total,
+          gate_status, scores_json, advice_json is not null as has_advice, advice_json->>'summary' as summary, model, created_at from admission.diagnoses where id = ${n}`;
+      if (!d) fail("없는 진단입니다.", 404, "not_found");
+      await admStudent(tx, ws, access!, d.student_id);
+      const s = obj(d.scores_json), g = obj(s.gate);
+      await log(tx, me.email, "생기부 진단 보기", { student_id: d.student_id, diagnosis_id: d.id }, ws, AREA);
+      const pick = (o: Record<string, unknown>, ks: string[]) => Object.fromEntries(ks.filter((k) => k in o).map((k) => [k, o[k]]));
+      return {
+        ok: true,
+        diagnosis: {
+          id: d.id, record_file_id: d.record_file_id, engine: d.engine, stage: d.stage, stage_label: STAGES[d.stage as Stage]?.label ?? "", total: d.total,
+          created_at: d.created_at, has_advice: d.has_advice, summary: pub(d.summary, "teacher"),
+          scores: pick(s, ["currentTotal", "bestCaseTotal", "targetScore", "gapToTarget", "reachableTarget", "currentBand", "bestCaseBand", "areaCurrent", "areaMax"]),
+          gate: Object.keys(g).length ? pick(g, ["status", "message", "counted", "bCount", "cCount", "mathSciB", "belowA", "reasons"]) : null,
+        },
+      };
+    },
+  }),
+];

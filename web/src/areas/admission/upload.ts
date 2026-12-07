@@ -1,0 +1,134 @@
+// 입시 › 학생 한 명 — 생기부 올리기 칸(반영 학기 + PDF, 18MB)과 작업 진행 표시. 6-3.
+// 원본(생기부분석 viewStudent #run): 업로드 → ① PDF를 텍스트로 → ② 근거 추출·채점 → ③ 조언, '진단에는 2~5분 걸립니다. 창을 닫지 말고 기다려 주세요.'
+// W-HUB: 파일은 브라우저가 비공개 저장소에 바로 올리고(올리는 동안만 창 닫기 경고), 나머지는 서버 작업(core.jobs)이 한 번에 한 단계씩 한다.
+//   진행은 3초마다 서버에 묻고(공용 주기 장치 every), 그 물음이 다음 단계를 시작한다(원본처럼 화면이 단계를 부름, 52번 4-4 D-8).
+//   그래서 창을 닫으면 지금 단계까지만 하고 쉬며, 이 학생 화면을 다시 열면(누구든) 그 단계부터 이어진다.
+//   멈추면(실패) [다시 시작]으로 바로 다시 한다(이미 끝난 단계는 다시 하지 않음).
+import { html, nothing, type TemplateResult } from "lit-html";
+import { api, putFile } from "../../shared/core/api";
+import { filePick } from "../../shared/ui/file_pick";
+import { errMsg, every, leavingPage, toast } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import { can } from "../../shell/app";
+import { D, type FileRow, type Job, loadDiag, loadStudent, type Stage, STAGE_KO, TERM_UP } from "./state";
+
+const MAX = 18 * 1024 * 1024;
+let uploading = false;
+addEventListener("beforeunload", (e) => { if (uploading && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
+
+export function uploadCard(app: App, sid: string): TemplateResult {
+  const u = D.up, admin = can(app, "admission", "admin");
+  return html`<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)" aria-label="생기부 올리기">
+    <div class="form" style="grid-template-columns:1fr 1fr">
+      <label class="fld"><span>업데이트할 학기 (생기부가 어디까지 쓰였나요?)</span>
+        <select aria-label="반영 학기" .value=${u.stage} @change=${(e: Event) => { u.stage = (e.target as HTMLSelectElement).value as Stage; app.redraw(); }}>
+          <option value="">고르세요</option>${(["A", "B", "C"] as const).map((k) => html`<option value=${k} ?selected=${u.stage === k}>${STAGE_KO[k]} (${TERM_UP[k]})</option>`)}</select></label>
+      <div class="fld"><span>업데이트할 생기부 PDF</span>
+        <div>${filePick({ name: "생기부 PDF", accept: "application/pdf,.pdf", disabled: !!u.busy, label: u.file ? "다른 파일 고르기" : "PDF 고르기",
+          hint: u.file ? `${u.file.name} (${(u.file.size / 1024 / 1024).toFixed(1)}MB)` : "18MB까지", onFiles: (fs) => { u.file = fs[0]; u.err = ""; app.redraw(); } })}</div></div>
+    </div>
+    ${u.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${u.err}</div>` : nothing}
+    ${u.busy ? html`<div class="note" role="status" style="margin-top:8px">${u.busy}</div>` : nothing}
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+      ${admin ? html`<button class="btn pri" ?disabled=${!!u.busy} @click=${() => run(app, sid, true)}>올리고 진단하기</button>` : nothing}
+      <button class=${admin ? "btn" : "btn pri"} ?disabled=${!!u.busy} @click=${() => run(app, sid, false)}>${admin ? "올리기만(글자로 바꾸기까지)" : "올리기"}</button>
+      <button class="btn" ?disabled=${!!u.busy} @click=${() => { Object.assign(u, { open: false, stage: "", file: null, err: "" }); app.redraw(); }}>닫기</button>
+    </div>
+    <p class="note" style="margin:8px 0 0">${admin ? "진단에는 2~5분 걸립니다." : "진단은 관리 권한이 있는 선생님이 합니다. 올리면 글자로 바꾸기까지 합니다."}
+      파일을 올리는 동안에는 창을 닫지 마세요. 진단 중에 창을 닫으면 진단이 지금 단계에서 쉬고, 이 학생 화면을 다시 열면 이어집니다.</p>
+  </div>`;
+}
+
+/** 올리기: 확인 → 올릴 주소 → 저장소에 바로 올림 → 등록(서버가 작업 시작) */
+async function run(app: App, sid: string, diagnose: boolean): Promise<void> {
+  const u = D.up;
+  u.err = "";
+  if (!u.stage) { u.err = "업데이트할 학기를 고르세요."; app.redraw(); return; }
+  if (!u.file) { u.err = "PDF 파일을 고르세요."; app.redraw(); return; }
+  if (u.file.size > MAX) { u.err = "파일이 18MB를 넘습니다."; app.redraw(); return; }
+  if (!/\.pdf$/i.test(u.file.name) && u.file.type !== "application/pdf") { u.err = "PDF 파일만 올릴 수 있습니다."; app.redraw(); return; }
+  const stage = u.stage, file = u.file;
+  u.busy = "원본 올리는 중…"; uploading = true; app.redraw();
+  try {
+    const p = await api<{ path: string; url: string }>("admUploadUrl", { student_id: sid, stage, size: file.size, diagnose });
+    await putFile(p.url, file);
+    uploading = false;
+    const r = await api<{ job_id: string }>("admRecordAdd", { student_id: sid, stage, path: p.path, diagnose });
+    Object.assign(u, { open: false, stage: "", file: null, busy: "" });
+    toast(diagnose ? "올렸습니다. 진단을 시작했습니다." : "올렸습니다. 글자로 바꾸기를 시작했습니다.", "ok");
+    watchJob(app, r.job_id);
+    await loadStudent(app, sid);
+  } catch (e) { u.err = errMsg(e); u.busy = ""; }
+  uploading = false;
+  app.redraw();
+}
+
+/** 이미 올린 파일로 진단(관리) 또는 글자로 다시 바꾸기(입력) */
+export async function startDiag(app: App, f: FileRow, diagnose: boolean): Promise<void> {
+  try {
+    const r = await api<{ job_id: string }>("admDiagStart", { record_file_id: f.id, diagnose });
+    toast(diagnose ? "진단을 시작했습니다." : "글자로 바꾸기를 시작했습니다.", "ok");
+    watchJob(app, r.job_id);
+    app.redraw();
+  } catch (e) { toast(errMsg(e), "bad"); }
+}
+
+/** 작업 진행 보기 시작(3초마다). 끝나면 학생 화면을 새로 읽고 새 진단을 고른다 */
+export function watchJob(app: App, id: string): void {
+  D.jobStop?.();
+  const sid = D.id;
+  D.job = { id, kind: "", status: "queued", step: 0, steps: 1, message: "시작 대기", error: null, result: null, created_at: "", started_at: null, finished_at: null, now: "" };
+  const tick = async (): Promise<boolean> => {
+    if (D.id !== sid) return false;
+    const j = (await api<{ job: Job }>("admJobGet", { job_id: id })).job;
+    if (D.id !== sid) return false;
+    D.job = j;
+    if (j.status === "done" || j.status === "failed" || j.status === "stopped") {
+      D.jobStop = null;
+      if (j.status === "done") toast(j.message, "ok"); else toast(j.error || j.message, "bad");
+      await loadStudent(app, sid);
+      const did = Number(j.result?.diagnosis_id ?? 0);
+      if (did) await loadDiag(app, did);
+      app.redraw();
+      return false;
+    }
+    app.redraw();
+    return true;
+  };
+  void tick().then((go) => { if (go && D.id === sid && D.job?.id === id) D.jobStop = every(3000, tick); }).catch((e) => { toast(errMsg(e), "bad"); });
+  app.redraw();
+}
+
+/** 멈춘 작업을 같은 파일로 다시 시작할 수 있는지(진단 = 관리, 글자로 바꾸기만 = 입력) */
+function restartable(app: App, j: Job): boolean {
+  const fid = Number(j.result?.record_file_id ?? 0);
+  return !!fid && !!D.data?.ai && can(app, "admission", j.kind === "record_diag" ? "admin" : "editor");
+}
+async function restart(app: App, j: Job): Promise<void> {
+  try {
+    const r = await api<{ job_id: string }>("admDiagStart", { record_file_id: Number(j.result?.record_file_id), diagnose: j.kind === "record_diag" });
+    toast("다시 시작했습니다.", "ok");
+    watchJob(app, r.job_id);
+  } catch (e) { toast(errMsg(e), "bad"); }
+}
+
+export function jobCard(app: App): TemplateResult {
+  const j = D.job!, end = j.status === "done" || j.status === "failed";
+  const pct = end ? 1 : Math.min(0.95, (j.step + 0.5) / Math.max(1, j.steps));
+  const since = j.started_at && j.now ? Math.max(0, Math.round((Date.parse(j.now) - Date.parse(j.started_at)) / 1000)) : 0;
+  const head = j.status === "done" ? "끝났습니다" : j.status === "failed" ? "멈췄습니다" : "진행 중";
+  return html`<div class="card" style="margin-bottom:12px" aria-label="작업 진행" role="status"><div class="cb">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <span class=${j.status === "done" ? "chip ok" : j.status === "failed" ? "chip bad" : "chip info"}>${head}</span>
+      <b>${j.status === "failed" ? j.error || j.message : j.message}</b>
+      ${!end && since ? html`<span class="note">${Math.floor(since / 60)}분 ${since % 60}초 지남</span>` : nothing}
+      <div class="sp" style="flex:1"></div>
+      ${end ? html`<button class="btn sm" @click=${() => { D.job = null; app.redraw(); }}>닫기</button>` : nothing}
+    </div>
+    <progress aria-label="진행 정도" max="100" .value=${Math.round(pct * 100)} style="width:100%;margin-top:10px"></progress>
+    ${end ? nothing : html`<div class="note">단계 ${Math.min(j.step + 1, j.steps)} / ${j.steps} · 창을 닫으면 진단이 지금 단계에서 쉽니다. 이 학생 화면을 다시 열면 이어집니다.</div>`}
+    ${j.status === "failed" ? html`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">
+      ${restartable(app, j) ? html`<button class="btn sm pri" @click=${() => restart(app, j)}>다시 시작</button>` : nothing}
+      <span class="note">이미 끝난 단계(글자로 바꾸기 등)는 다시 하지 않습니다.</span></div>` : nothing}
+  </div></div>`;
+}

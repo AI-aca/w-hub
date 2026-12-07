@@ -1,0 +1,63 @@
+// 입시 › 생기부 진단 — 학생 목록(통계·필터 원자료)·학생 한 명. 6-3.
+// 원본: 생기부분석(7f88baf) viewList·viewStudent + 서버 listStudents·listRecordFiles·listAnalyses.
+// 대상 = '영재학교·과학고' 등록 학생만(lib/admission_scope.ts). 등록 줄(입시 학년도)마다 한 줄 — 학년도 고르기는 등록 줄의 학년도(카드 '중복 정리' 2).
+//   처음 화면은 관리 중(active) 등록만, 끝낸 등록(지난 학년도)·보관한 학생은 '끝낸 학생도 보기'를 켰을 때만(57번 5절).
+//   점수·관문은 학생마다 가장 최근 진단 1건(원본 listStudents 와 같음). 학생 기본 정보·메모는 [학생] 것을 그대로 읽어 보인다(고치기는 [학생]에서만).
+//   올린 사람·진단한 사람은 계정 이름만 보낸다(이메일은 화면에 보내지 않음, 5-D 분석과 같게 — 검수 낮음 1). 이름이 없으면 빈 값 → 화면 '이름 없음'.
+import { defineAction } from "../../lib/registry.ts";
+import { admStudent, admWs, AREA, centerIds, scoringOf } from "../../lib/admission_scope.ts";
+import { runningJob } from "../../lib/admission_job.ts";
+import { aiReady } from "../../lib/admission_ai.ts";
+
+export default [
+  defineAction({
+    name: "admList", who: { area: AREA, need: "viewer" },
+    run: async ({ tx, ws, body: b, access }) => {
+      admWs(ws);
+      const ids = centerIds(access!), withDone = b.include_done === true;
+      const rows = await tx`
+        select t.id::int as track_id, s.id::text as student_id, s.name, s.name_no, s.center_id::int as center_id, s.school_name,
+               t.school_year, t.status as track_status, s.status as student_status,
+               (select count(*)::int from admission.record_files f where f.student_id = s.id and f.status = 'active') as files,
+               d.id as diag_id, d.stage as diag_stage, d.total::float8 as diag_total, d.gate_status as diag_gate, d.created_at as diag_at, d.engine as diag_engine
+        from people.student_tracks t join people.students s on s.id = t.student_id
+        left join lateral (select x.id::int as id, x.stage, x.total, x.gate_status, x.created_at, x.engine from admission.diagnoses x
+                           where x.student_id = s.id order by x.created_at desc, x.id desc limit 1) d on true
+        where s.workspace_id = ${ws} and t.track = 'sci' and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
+          and (${withDone} or (t.status = 'active' and s.status = 'active'))
+        order by t.school_year desc, s.name, s.name_no`;
+      const years = await tx`select t.school_year, count(*) filter (where t.status = 'active' and s.status = 'active')::int as active, count(*)::int as all
+        from people.student_tracks t join people.students s on s.id = t.student_id
+        where s.workspace_id = ${ws} and t.track = 'sci' and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
+        group by t.school_year order by t.school_year desc`;
+      return {
+        ok: true, target: (await scoringOf(tx)).target, ai: await aiReady(tx), years,
+        rows: rows.map((r) => ({
+          track_id: r.track_id, student_id: r.student_id, name: r.name, name_no: r.name_no, center_id: r.center_id, school_name: r.school_name,
+          school_year: r.school_year, track_status: r.track_status, student_status: r.student_status, files: r.files,
+          last: r.diag_id ? { id: r.diag_id, stage: r.diag_stage, total: r.diag_total, gate: r.diag_gate, created_at: r.diag_at, engine: r.diag_engine } : null,
+        })),
+      };
+    },
+  }),
+
+  defineAction({
+    // 학생 한 명: [학생] 기본 정보(읽기만) · 입시 등록 · 올린 생기부 · 진단 이력 · 진행 중인 작업
+    name: "admStudent", who: { area: AREA, need: "viewer" },
+    run: async ({ tx, ws, body: b, access }) => {
+      const s = await admStudent(tx, ws, access!, b.student_id);
+      const regs = await tx`select id::int as id, school_year, status from people.student_tracks where student_id = ${s.id} and track = 'sci' order by school_year desc`;
+      const files = await tx`select f.id::int as id, f.stage, f.file_name, f.file_size::float8 as file_size, f.uploaded_at, f.storage_path is not null as has_file,
+          f.parsed_text is not null as has_text, f.parsed_at, coalesce(u.name, '') as by_name,
+          (select count(*)::int from admission.diagnoses d where d.record_file_id = f.id) as diagnosed
+        from admission.record_files f left join core.users u on u.email = f.uploaded_by
+        where f.student_id = ${s.id} and f.status = 'active' order by f.uploaded_at desc, f.id desc`;
+      const diags = await tx`select d.id::int as id, d.stage, d.total::float8 as total, d.gate_status as gate, d.created_at, d.engine, d.record_file_id::int as record_file_id,
+          d.advice_json is not null as has_advice, coalesce(u.name, '') as by_name
+        from admission.diagnoses d left join core.users u on u.email = d.created_by
+        where d.student_id = ${s.id} order by d.created_at desc, d.id desc`;
+      const jid = await runningJob(tx, ws, s.id);
+      return { ok: true, student: s, regs, files, diagnoses: diags, job_id: jid ?? null, target: (await scoringOf(tx)).target, ai: await aiReady(tx) };
+    },
+  }),
+];

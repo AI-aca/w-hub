@@ -1,0 +1,105 @@
+// 입시(영역 admission, 와이즈만 = 영재학교·과학고 입시) — 학생 목록 → 학생 한 명의 [생기부 진단] 탭. 6-3.
+// 왼쪽 = 입시 학년도·센터·검색·내신 관문·반영 학기 고르기 + 학생 명단, 오른쪽 = 통계 5칸 + 목록 표(원본 생기부분석 초기 화면 viewList).
+// 주소: #/<작업공간>/admission(목록) · #/<작업공간>/admission/<학생 id>(학생 한 명, 탭 하나: 생기부 진단).
+// 영역이 꺼져 있으면(ready=false) 메뉴에 나오지 않는다(운영 화면 변화 없음). 연세국제(외고·국제고)는 7단계에서.
+import { html, nothing, type TemplateResult } from "lit-html";
+import { go, href } from "../../shared/core/route";
+import { ymd } from "../../shared/ui/ui";
+import { type Col, table } from "../../shared/ui/table";
+import type { App, View } from "../../shell/app";
+import { centersOf, myCenters } from "../../shell/app";
+import { head } from "../../shell/layout";
+import { GATE_CLS, GATE_KO, L, label, loadList, type Row, sch, TERM_UP } from "./state";
+import { studentMain } from "./student";
+
+export function admissionView(app: App): View {
+  if (app.ws !== "weiz") return { main: html`${head({ title: "입시" })}<div class="content"><div class="card"><div class="empty">외고·국제고 입시 화면은 준비 중입니다.</div></div></div>` };
+  if (L.ws !== app.ws) Object.assign(L, { ws: app.ws, data: null, err: "", year: "", center: "", q: "", gate: "", stage: "" });
+  if (!L.data && !L.loading && !L.err) void loadList(app);
+  const sel = app.route.parts[0] ?? "";
+  return { side: side(app, sel), main: sel ? studentMain(app, sel) : listMain(app) };
+}
+
+const cn = (app: App, id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "—";
+/** 학년도·센터·끝낸 학생 고르기까지(통계 5칸의 바탕).
+ *  학년도를 고르지 않으면 학생마다 한 줄(가장 큰 입시 학년도 줄) — 두 학년도에 등록된 학생을 두 번 세지 않게(진단은 학생 단위, 검수 낮음 2) */
+function base(): Row[] {
+  const seen = new Set<string>();
+  return (L.data?.rows ?? []).filter((r) => (!L.year || String(r.school_year) === L.year) && (!L.center || String(r.center_id ?? "") === L.center))
+    .filter((r) => L.year !== "" || (!seen.has(r.student_id) && !!seen.add(r.student_id)));
+}
+/** 검색·내신 관문·반영 학기까지(원본 draw) */
+function filtered(): Row[] {
+  const q = L.q.trim();
+  return base().filter((r) => (!q || (r.name + r.school_name + sch(r.school_name)).includes(q))
+    && (!L.gate || (L.gate === "none" ? !r.last : r.last?.gate === L.gate))
+    && (!L.stage || (L.stage === "none" ? !r.last : r.last?.stage === L.stage)));
+}
+
+function side(app: App, sel: string): TemplateResult {
+  const ys = L.data?.years ?? [];
+  const cens = myCenters(app, "admission");
+  const list = filtered();
+  const set = (k: "year" | "center" | "gate" | "stage") => (e: Event) => { L[k] = (e.target as HTMLSelectElement).value; app.redraw(); };
+  return html`
+    <div class="s1">
+      <div class="lab">입시 학년도</div>
+      <select class="sel" aria-label="입시 학년도" .value=${L.year} @change=${set("year")}>
+        <option value="" ?selected=${!L.year}>${L.withDone ? "전체" : "관리 중 전체"} ${new Set((L.data?.rows ?? []).map((r) => r.student_id)).size}</option>
+        ${ys.map((y) => html`<option value=${String(y.school_year)} ?selected=${L.year === String(y.school_year)}>입시 ${y.school_year}학년도 ${L.withDone ? y.all : y.active}</option>`)}
+      </select>
+      ${centersOf(app).length > 1 ? html`<div class="lab">센터</div>
+        <select class="sel" aria-label="센터" .value=${L.center} @change=${set("center")}>
+          <option value="">${cens.length === centersOf(app).length ? "전체 센터" : "내 담당 센터 전체"}</option>
+          ${cens.map((c) => html`<option value=${String(c.id)}>${c.name}</option>`)}</select>` : nothing}
+      <input class="sel" type="search" placeholder="학생 이름·학교 검색" aria-label="학생 검색" .value=${L.q} @input=${(e: Event) => { L.q = (e.target as HTMLInputElement).value; app.redraw(); }}>
+      <div class="lab">내신 관문</div>
+      <select class="sel" aria-label="내신 관문" .value=${L.gate} @change=${set("gate")}>
+        <option value="">내신 관문 전체</option><option value="pass">통과</option><option value="warn">주의</option><option value="fail">위기</option><option value="none">진단 전</option></select>
+      <div class="lab">반영 학기</div>
+      <select class="sel" aria-label="반영 학기" .value=${L.stage} @change=${set("stage")}>
+        <option value="">반영 학기 전체</option><option value="A">1-2까지</option><option value="B">2-1까지</option><option value="C">2-2까지</option><option value="none">진단 전</option></select>
+    </div>
+    <div class="s2" aria-label="학생 명단">
+      <div class="grp">학생 ${list.length}명</div>
+      ${list.slice(0, 400).map((r) => html`<a class="item stu ${r.student_id === sel ? "on" : ""}" href=${href(app.ws, "admission", r.student_id)}>
+        ${label(r)}${r.track_status === "done" ? html`<span class="chip">끝냄</span>` : nothing}<small>${sch(r.school_name) || cn(app, r.center_id)}</small></a>`)}
+    </div>
+    <div class="s3">
+      <label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${L.withDone}
+        @change=${(e: Event) => { L.withDone = (e.target as HTMLInputElement).checked; L.data = null; void loadList(app); }}>끝낸(지난 학년도) 학생도 보기</label>
+    </div>`;
+}
+
+function listMain(app: App): TemplateResult {
+  if (L.err) return html`${head({ crumb: "입시", title: "생기부 진단" })}<div class="content"><div class="card"><div class="empty">${L.err}</div></div></div>`;
+  if (!L.data) return html`<div class="loading">불러오는 중…</div>`;
+  const all = base(), done = all.filter((r) => r.last), list = filtered(), target = L.data.target;
+  const kpi = (k: string, v: number, s = "") => html`<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div>${s ? html`<div class="s">${s}</div>` : nothing}</div>`;
+  const cols: Col<Row>[] = [
+    { key: "c", label: "센터", value: (r) => cn(app, r.center_id) },
+    { key: "n", label: "학생 이름", value: (r) => label(r), cell: (r) => html`<b>${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}` },
+    { key: "s", label: "학교", value: (r) => sch(r.school_name) },
+    { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
+    { key: "t", label: "반영 학기", value: (r) => (r.last ? ({ A: 1, B: 2, C: 3, ALL: 4 })[r.last.stage] : null), cell: (r) => (r.last ? html`<span class="chip">${TERM_UP[r.last.stage]}</span>` : html`<span class="note">-</span>`) },
+    { key: "p", label: "점수", num: true, value: (r) => r.last?.total ?? null,
+      cell: (r) => (r.last?.total != null ? html`<b style=${r.last.total >= target ? "color:var(--ok)" : ""}>${r.last.total}</b>` : html`<span class="note">-</span>`) },
+    { key: "g", label: "내신 관문", value: (r) => (r.last?.gate ? ({ fail: 0, warn: 1, pass: 2 })[r.last.gate] : null),
+      cell: (r) => (r.last?.gate ? html`<span class=${GATE_CLS[r.last.gate]}>${GATE_KO[r.last.gate]}</span>` : html`<span class="chip">진단 전</span>`) },
+    { key: "d", label: "진단일", value: (r) => r.last?.created_at ?? null, cell: (r) => (r.last ? ymd(r.last.created_at) : html`<span class="note">미진단</span>`) },
+  ];
+  const what = L.year ? `입시 ${L.year}학년도` : L.withDone ? "전체 학년도(끝낸 학생 포함)" : "관리 중 전체";
+  return html`${head({ crumb: "입시", title: "생기부 진단", chips: html`<span class="chip info">${what}</span><span class="chip">${list.length}명</span>` })}
+    <div class="content">
+      <p class="note" style="margin:0 0 4px">영재학교·과학고 입시 관리 학생(학생 › 구분에서 등록한 학생)의 생기부 진단 현황입니다. 점수가 목표(${target}점) 이상이면 초록색입니다.</p>
+      <div class="kpis k5" aria-label="진단 현황">
+        ${kpi("전체 학생", all.length)}${kpi("진단 완료", done.length)}${kpi("진단 전", all.length - done.length)}
+        ${kpi("내신 위기", done.filter((r) => r.last!.gate === "fail").length)}${kpi("내신 주의", done.filter((r) => r.last!.gate === "warn").length)}
+      </div>
+      ${L.data.ai ? nothing : html`<div class="callout al-in" role="status">AI 키가 아직 없어 생기부 올리기·진단을 할 수 없습니다. 원장님이 관리 › 설정에서 넣으면 쓸 수 있습니다.</div>`}
+      <div class="card" style="overflow:auto">
+        ${table(list, cols, L.tbl, { redraw: app.redraw, onRow: (r) => go(app.ws, "admission", r.student_id),
+          empty: all.length ? "조건에 맞는 학생이 없습니다." : "입시 관리 학생이 없습니다. 학생 › 학생 한 명 › 구분에서 '영재학교·과학고' 입시 관리 대상으로 등록하세요." })}
+      </div>
+    </div>`;
+}

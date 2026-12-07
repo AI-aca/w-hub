@@ -1,0 +1,74 @@
+// 입시(영역 admission) › 생기부 진단 — 화면 상태와 서버 응답 모양. 6-3.
+// 계산(채점·관문·구간)은 모두 서버가 하고, 화면은 받은 값만 그린다(학생 목록 통계·필터·정렬은 받은 줄을 세고 거르기만).
+import { api } from "../../shared/core/api";
+import { errMsg, toast } from "../../shared/ui/ui";
+import type { TableState } from "../../shared/ui/table";
+import type { App } from "../../shell/app";
+
+export type Stage = "A" | "B" | "C" | "ALL";
+export type Gate = "pass" | "warn" | "fail" | "";
+/** 원본 화면 말(생기부분석 index.html 의 STAGE·TERM_UP·GATE_LABEL) */
+export const STAGE_KO: Record<Stage, string> = { A: "1학년 2학기까지 완료", B: "2학년 1학기까지 완료", C: "2학년 2학기까지 완료", ALL: "생기부 전체" };
+export const TERM_UP: Record<Stage, string> = { A: "1-2까지", B: "2-1까지", C: "2-2까지", ALL: "전체" };
+export const GATE_KO: Record<Exclude<Gate, "">, string> = { pass: "통과", warn: "주의", fail: "위기" };
+export const GATE_CLS: Record<Exclude<Gate, "">, string> = { pass: "chip ok", warn: "chip warn", fail: "chip bad" };
+
+export interface Last { id: number; stage: Stage; total: number | null; gate: Gate; created_at: string; engine: string }
+export interface Row {
+  track_id: number; student_id: string; name: string; name_no: number; center_id: number | null; school_name: string;
+  school_year: number; track_status: "active" | "done"; student_status: string; files: number; last: Last | null;
+}
+export interface ListResp { rows: Row[]; years: { school_year: number; active: number; all: number }[]; target: number; ai: boolean }
+export interface FileRow { id: number; stage: Stage; file_name: string; file_size: number; uploaded_at: string; has_file: boolean; has_text: boolean; parsed_at: string | null; by_name: string; diagnosed: number }
+export interface DiagRow { id: number; stage: Stage; total: number | null; gate: Gate; created_at: string; engine: string; record_file_id: number | null; has_advice: boolean; by_name: string }
+export interface StudentResp {
+  student: { id: string; name: string; name_no: number; center_id: number | null; school_name: string; memo: string; status: string };
+  regs: { id: number; school_year: number; status: "active" | "done" }[];
+  files: FileRow[]; diagnoses: DiagRow[]; job_id: string | null; target: number; ai: boolean;
+}
+export interface Job { id: string; kind: string; status: "queued" | "running" | "done" | "failed" | "stopped"; step: number; steps: number; message: string; error: string | null; result: Record<string, unknown> | null; created_at: string; started_at: string | null; finished_at: string | null; now: string }
+export interface Diag {
+  id: number; record_file_id: number | null; engine: string; stage: Stage; stage_label: string; total: number | null; created_at: string; has_advice: boolean; summary: string;
+  scores: { currentTotal?: number; bestCaseTotal?: number; targetScore?: number; gapToTarget?: number; reachableTarget?: boolean; currentBand?: string; bestCaseBand?: string; areaCurrent?: number[]; areaMax?: number[] };
+  gate: { status: Exclude<Gate, "">; message: string; counted: number; bCount: number; cCount: number; mathSciB: string[]; belowA: string[]; reasons: string[] } | null;
+}
+
+/** 학년도 고르기 값: '' = 관리 중 전체, '2028' 같은 입시 학년도 */
+export const L = {
+  ws: "", data: null as ListResp | null, loading: false, err: "", withDone: false,
+  year: "", center: "", q: "", gate: "", stage: "", tbl: { sort: "", desc: false } as TableState,
+};
+export const D = {
+  id: "", data: null as StudentResp | null, err: "", diag: 0, diagData: null as Diag | null, diagErr: "",
+  job: null as Job | null, jobStop: null as (() => void) | null,
+  up: { open: false, stage: "" as Stage | "", file: null as File | null, busy: "", err: "" },
+};
+
+export async function loadList(app: App): Promise<void> {
+  if (L.loading) return;
+  L.loading = true;
+  try { L.data = await api<ListResp>("admList", { include_done: L.withDone }); L.err = ""; } catch (e) { L.err = errMsg(e); }
+  L.loading = false;
+  app.redraw();
+}
+
+export async function loadStudent(app: App, id: string): Promise<void> {
+  D.id = id;
+  try {
+    D.data = await api<StudentResp>("admStudent", { student_id: id }); D.err = "";
+    const first = D.data.diagnoses[0]?.id ?? 0;
+    if (!D.data.diagnoses.some((d) => d.id === D.diag)) { D.diag = first; D.diagData = null; }
+    if (D.diag && D.diagData?.id !== D.diag) void loadDiag(app, D.diag);
+  } catch (e) { D.err = errMsg(e); }
+  app.redraw();
+}
+
+export async function loadDiag(app: App, id: number): Promise<void> {
+  D.diag = id; D.diagErr = "";
+  try { D.diagData = (await api<{ diagnosis: Diag }>("admDiagGet", { diagnosis_id: id })).diagnosis; } catch (e) { D.diagErr = errMsg(e); toast(D.diagErr, "bad"); }
+  app.redraw();
+}
+
+/** 학교 표시: 끝의 '중학교' → '중'(원본 sch) */
+export const sch = (v: string): string => String(v || "").trim().replace(/\s+/g, " ").replace(/중학교$/, "중");
+export const label = (r: { name: string; name_no: number }) => r.name + (r.name_no ? ` (${r.name_no})` : "");

@@ -16,9 +16,10 @@ import { adminView } from "./areas/admin/view";
 import { classView } from "./areas/class/view";
 import { scoresView } from "./areas/scores/view";
 import { analysisView } from "./areas/analysis/view";
+import { admissionView } from "./areas/admission/view";
 
 const root = document.getElementById("app")!;
-const VIEWS: Record<string, (app: App) => View> = { home: homeView, students: studentsView, class: classView, scores: scoresView, analysis: analysisView, admin: adminView };
+const VIEWS: Record<string, (app: App) => View> = { home: homeView, students: studentsView, class: classView, scores: scoresView, analysis: analysisView, admission: admissionView, admin: adminView };
 const WS_KEY = "whub_ws";
 
 let clientId = "";

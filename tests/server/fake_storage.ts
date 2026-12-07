@@ -1,0 +1,73 @@
+// 가짜 파일 저장소(Supabase Storage 흉내, 메모리): 서버 함수 lib/storage.ts 가 부르는 주소만 흉내 낸다.
+//   저장소 보기·만들기 · 올릴 주소 만들기 · 그 주소로 올리기(PUT, 폼 또는 그대로) · 크기 보기(HEAD) · 내려받기 · 보기 주소 만들기.
+//   서비스 키가 맞아야 한다(올리기는 주소의 token 만). 보기 주소의 유효 시간(expiresIn)을 기록해 시험이 10분인지 본다.
+export const FAKE_KEY = "fake-service-key";
+export interface FakeStorage { url: string; buckets: Map<string, { public: boolean; limit: number; mime: string[] }>; files: Map<string, Uint8Array>; signs: { path: string; seconds: number }[]; close: () => Promise<void> }
+
+export function serveStorage(port: number): FakeStorage {
+  const buckets = new Map<string, { public: boolean; limit: number; mime: string[] }>(), files = new Map<string, Uint8Array>(), tokens = new Map<string, string>();
+  const signs: { path: string; seconds: number }[] = [];
+  const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json", "access-control-allow-origin": "*" } });
+  const ac = new AbortController();
+  const server = Deno.serve({ port, signal: ac.signal, onListen: () => {} }, async (req) => {
+    const u = new URL(req.url), p = decodeURIComponent(u.pathname.replace(/^\/storage\/v1/, ""));
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: { "access-control-allow-origin": "*", "access-control-allow-methods": "*", "access-control-allow-headers": "*" } });
+    // 올리기(브라우저): 주소의 token 만 본다
+    let m = p.match(/^\/object\/upload\/sign\/([^/]+)\/(.+)$/);
+    if (m && req.method === "PUT") {
+      const key = `${m[1]}/${m[2]}`;
+      if (tokens.get(u.searchParams.get("token") ?? "") !== key) return json({ error: "bad token" }, 400);
+      const ct = req.headers.get("content-type") ?? "";
+      let bytes: Uint8Array;
+      if (ct.startsWith("multipart/form-data")) {
+        const fd = await req.formData();
+        const f = [...fd.values()].find((v) => v instanceof File) as File;
+        bytes = new Uint8Array(await f.arrayBuffer());
+      } else bytes = new Uint8Array(await req.arrayBuffer());
+      const b = buckets.get(m[1]);
+      if (b && bytes.length > b.limit) return json({ error: "too big" }, 413);
+      if (files.has(key)) return json({ error: "exists" }, 409);
+      files.set(key, bytes);
+      return json({ Key: key });
+    }
+    if (req.headers.get("authorization") !== `Bearer ${FAKE_KEY}` || req.headers.get("apikey") !== FAKE_KEY) return json({ error: "unauthorized" }, 401);
+    if (m && req.method === "POST") {
+      const t = crypto.randomUUID();
+      tokens.set(t, `${m[1]}/${m[2]}`);
+      return json({ url: `/object/upload/sign/${m[1]}/${m[2].split("/").map(encodeURIComponent).join("/")}?token=${t}` });
+    }
+    m = p.match(/^\/bucket\/([^/]+)$/);
+    if (m && req.method === "GET") {
+      const b = buckets.get(m[1]);
+      return b ? json({ id: m[1], public: b.public, file_size_limit: b.limit, allowed_mime_types: b.mime }) : json({ error: "not found" }, 404);
+    }
+    if (m && req.method === "PUT") {
+      const b = buckets.get(m[1]), n = await req.json();
+      if (!b) return json({ error: "not found" }, 404);
+      buckets.set(m[1], { public: n.public === true, limit: Number(n.file_size_limit), mime: n.allowed_mime_types });
+      return json({ message: "updated" });
+    }
+    if (p === "/bucket" && req.method === "POST") {
+      const b = await req.json();
+      if (buckets.has(b.id)) return json({ error: "exists" }, 409);
+      buckets.set(b.id, { public: b.public === true, limit: Number(b.file_size_limit), mime: b.allowed_mime_types });
+      return json({ name: b.id });
+    }
+    m = p.match(/^\/object\/sign\/([^/]+)\/(.+)$/);
+    if (m && req.method === "POST") {
+      const key = `${m[1]}/${m[2]}`;
+      if (!files.has(key)) return json({ error: "not found" }, 400);
+      const { expiresIn } = await req.json();
+      signs.push({ path: key, seconds: expiresIn });
+      return json({ signedURL: `/object/sign/${m[1]}/${m[2]}?token=view-${crypto.randomUUID()}` });
+    }
+    m = p.match(/^\/object\/([^/]+)\/(.+)$/);
+    if (m && (req.method === "HEAD" || req.method === "GET")) {
+      const f = files.get(`${m[1]}/${m[2]}`);
+      if (!f) return json({ error: "not found" }, 400);
+      return new Response(req.method === "HEAD" ? null : f.slice(), { headers: { "content-length": String(f.length), "content-type": "application/pdf" } });
+    }
+    return json({ error: "no route" }, 404);
+  });
+  return { url: `http://localhost:${port}`, buckets, files, signs, close: async () => { ac.abort(); await server.finished; } };
+}

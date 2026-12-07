@@ -47,3 +47,19 @@ export async function api<T = Record<string, unknown>>(action: string, body: Rec
   }
   return data as T;
 }
+
+/** 파일을 서버가 만든 짧은 올리기 주소(비공개 저장소)로 바로 올린다(입시 생기부 PDF 18MB — 서버 함수는 1MB 까지라 거치지 않음). 느린 줄을 생각해 5분까지 기다린다 */
+export async function putFile(url: string, file: File): Promise<void> {
+  const limit = timeoutSignal(300_000);
+  let res: Response;
+  try {
+    res = await fetch(url, { method: "PUT", signal: limit.signal, headers: { "content-type": file.type || "application/pdf", "x-upsert": "false" }, body: file });
+  } catch {
+    if (limit.fired()) throw new ApiError("파일을 5분 동안 다 올리지 못했습니다. 인터넷 연결을 확인하고 다시 올려 주세요.", "timeout", 0);
+    throw new ApiError("파일을 올리지 못했습니다. 인터넷 연결을 확인해 주세요.", "network", 0);
+  } finally {
+    limit.clear();
+  }
+  await res.body?.cancel();
+  if (!res.ok) throw new ApiError(`파일을 올리지 못했습니다(${res.status}). 다시 올려 주세요.`, "upload", res.status);
+}

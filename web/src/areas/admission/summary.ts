@@ -1,0 +1,50 @@
+// 입시 › 학생 한 명 — 고른 진단의 결과 요약(진단지 1쪽의 값: 총점·남은 학기 최대·목표·구간·영역별·내신 관문). 6-3.
+// 문구는 원본 진단지(52번 4-2) 1쪽과 같게. 진단지 3종(학부모용·교사용·관리자용)·30항목·조언·실행 계획은 6-4 에서.
+import { html, nothing, type TemplateResult } from "lit-html";
+import { ymdhm } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import { D, GATE_CLS } from "./state";
+
+const AREA_KO = ["영역 1 · 학업역량", "영역 2 · 진로적합성", "영역 3 · 인성"];
+const GATE_HEAD = { fail: "위기", warn: "주의 (B 2개)", pass: "현재 통과" } as const;
+
+function bar(name: string, cur: number, max: number, best: number | null): TemplateResult {
+  const p = max ? Math.max(0, Math.min(100, (cur / max) * 100)) : 0, add = best != null ? Math.max(0, best - cur) : 0;
+  const pa = max ? Math.max(0, Math.min(100 - p, (add / max) * 100)) : 0;
+  return html`<div style="margin:8px 0" aria-label=${name}>
+    <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><b style="min-width:150px">${name}</b><span>${cur} / ${max}점</span>
+      <span class="note">달성 ${Math.round(p)}%${add ? ` · 남은 학기에 최대 +${add}점` : ""} · 만점까지 ${Math.max(0, max - cur)}점</span></div>
+    <div style="display:flex;height:10px;border-radius:6px;overflow:hidden;background:var(--neutral-soft);margin-top:4px">
+      <i style="width:${p}%;background:var(--brand)"></i><i style="width:${pa}%;background:var(--info-soft)"></i></div></div>`;
+}
+
+export function summaryCard(_app: App): TemplateResult {
+  if (D.diagErr) return html`<div class="card"><div class="empty">${D.diagErr}</div></div>`;
+  const d = D.diagData;
+  if (!d || d.id !== D.diag) return html`<div class="card"><div class="loading">결과 요약 불러오는 중…</div></div>`;
+  const s = d.scores, g = d.gate, cur = s.currentTotal ?? d.total ?? 0, best = s.bestCaseTotal ?? null, target = s.targetScore ?? null;
+  const ac = s.areaCurrent ?? [], am = s.areaMax ?? [];
+  const gap = target != null ? Math.max(0, target - cur) : null;
+  const box = (k: string, v: string | TemplateResult) => html`<div class="kpi"><div class="k">${k}</div><div class="v" style="font-size:18px">${v}</div></div>`;
+  return html`<div class="card" aria-label="결과 요약"><div class="ch"><h3>결과 요약</h3>
+      <span class="note">${ymdhm(d.created_at)} · 반영 학기 ${d.stage_label}${d.engine === "sci" ? " · 옛 과학고 채점" : ""}</span></div>
+    <div class="cb">
+      ${g ? html`<h4 style="margin:0 0 6px">① 내신(성취도) 관문 <span class="note">※ 내신 등급 산정에서 음악·미술·체육 등의 과목은 제외됩니다.</span></h4>
+        <div class="callout" style="padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:14px">
+          <span class=${GATE_CLS[g.status]}>${GATE_HEAD[g.status]}</span>
+          <div style="margin-top:6px">${g.status === "fail" ? "내신 기준에서 위기 단계입니다. 남은 학기 성취도 관리가 가장 중요합니다." : g.message}</div>
+          <div class="note" style="margin-top:4px">반영 과목 ${g.counted}개 · B 이하 과목: ${g.belowA?.length ? g.belowA.join(", ") : "없음 (전 과목 A)"}</div></div>` : nothing}
+      <h4 style="margin:0 0 6px">② 생기부 총점 <span class="note">내신 관문 통과 후 평가</span></h4>
+      <div class="kpis" style="margin:6px 0 14px">
+        ${box("현재 점수", `${cur} / 400점`)}
+        ${box(`목표 ${target ?? "-"}점까지 (3-1학기 생기부 기준)`, gap == null ? "-" : gap > 0 ? `${gap}점 부족` : "달성")}
+        ${box("남은 학기 최대 도달", best == null ? "-" : `${best}점`)}
+        ${box("최대 도달 시 지원 구간", s.bestCaseBand ?? "-")}
+      </div>
+      <h4 style="margin:0 0 6px">③ 영역별 현황</h4>
+      ${ac.map((c, i) => bar(AREA_KO[i] ?? `영역 ${i + 1}`, c, am[i] ?? 0, null))}
+      ${bar("전체 합계", cur, am.reduce((a, b) => a + b, 0) || 400, best)}
+      ${d.summary ? html`<h4 style="margin:14px 0 6px">종합 의견</h4><p style="margin:0;white-space:pre-wrap">${d.summary}</p>` : nothing}
+      <p class="note" style="margin:12px 0 0">${d.has_advice ? "" : "조언이 아직 없습니다. "}학부모용·교사용·관리자용 진단지(30개 항목·실행 계획·PDF)는 다음 단계에서 열립니다.</p>
+    </div></div>`;
+}
