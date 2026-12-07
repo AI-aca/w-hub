@@ -11,6 +11,7 @@ import { type Col, table, type TableState } from "../../shared/ui/table";
 import type { App, View } from "../../shell/app";
 import { can, centersOf, myCenters } from "../../shell/app";
 import { head } from "../../shell/layout";
+import { bulkForm } from "./bulkadd";
 import { countPicks, countYears, firstPick, firstYear, inPick, inYear, lastYear, type Pick, pickLabel, pickSelect, savedPick, savePick, thisYear, type Track, trackCard, trackChips, type TrackDetail, tracksIn, type TrackRow, yearLabel, type YearPick, yearsCard, yearSelect, yearTrackChips } from "./tracks";
 
 interface Row extends TrackRow { id: string; name: string; name_no: number; center_id: number | null; school_name: string; entry_year: number | null; status: string; updated_at: string }
@@ -167,7 +168,19 @@ function detailMain(app: App, cn: (id: number | null) => string): TemplateResult
 }
 
 function formMain(app: App, _s: Student | null): TemplateResult {
-  return html`${head({ crumb: "학생", title: "학생 등록" })}<div class="content">${formBody(app, null)}</div>`;
+  // 한 명 · 여러 명(원본 생기부분석 '학생 등록(여러 명)' — bulkadd.ts)
+  const many = app.route.parts[1] === "many";
+  const tabs = [{ key: "one", label: "한 명", href: href(app.ws, "students", "new") }, { key: "many", label: "여러 명", href: href(app.ws, "students", "new", "many") }];
+  return html`${head({ crumb: "학생", title: "학생 등록", tabs, tab: many ? "many" : "one" })}<div class="content">${many ? bulkForm(app, (_n, sci, finished) => void bulkDone(app, sci, finished)) : formBody(app, null)}</div>`;
+}
+
+/** 여러 명 등록 뒤: 명단을 새로 불러오고, 표가 다 비었으면 명단으로. 입시 등록을 하지 않은 새 학생은 자료가 없어 '연도 없음' 명단으로 넘긴다(한 명 등록과 같음) */
+async function bulkDone(app: App, sci: boolean, finished: boolean): Promise<void> {
+  await loadList(app);
+  if (!finished) return;
+  if (!sci && !S.q.trim()) { S.year = "none"; S.yearNote = ""; if (S.tracked) S.pick = "none"; }
+  else if (sci && S.tracked) S.pick = "all";
+  go(app.ws, "students");
 }
 
 function formBody(app: App, s: Student | null): TemplateResult {
