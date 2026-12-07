@@ -969,6 +969,62 @@
    "from": [
     "생기부 진단 advise"
    ]
+  },
+  {
+   "action": "admRecordCheck",
+   "area": "admission",
+   "does": "일괄 올리기: 글자로 바꾼 뒤 PDF 안 이름·학교가 등록 정보와 맞는지(맞음/아님만, 글은 보내지 않음)",
+   "from": [
+    "생기부 진단 bulk 이름 확인(화면)"
+   ]
+  },
+  {
+   "action": "admPending",
+   "area": "admission",
+   "does": "일괄 진단 대상: 글자로 바꿨고 아직 진단 안 된 생기부(관리)",
+   "from": [
+    "생기부 진단 listPendingRecords"
+   ]
+  },
+  {
+   "action": "admSettings",
+   "area": "admission",
+   "does": "설정 화면: 목표·구간 + 지시문마다 지금 버전(관리)",
+   "from": [
+    "생기부 진단 getSettings/listPrompts"
+   ]
+  },
+  {
+   "action": "admScoringSave",
+   "area": "admission",
+   "does": "목표 점수와 구간 기준 저장(관리)",
+   "from": [
+    "생기부 진단 setScoring"
+   ]
+  },
+  {
+   "action": "admPromptGet",
+   "area": "admission",
+   "does": "AI 지시문 한 개의 글과 버전 이력(관리)",
+   "from": [
+    "생기부 진단 listPrompts"
+   ]
+  },
+  {
+   "action": "admPromptSave",
+   "area": "admission",
+   "does": "AI 지시문 저장 = 새 버전(관리)",
+   "from": [
+    "생기부 진단 setPrompt"
+   ]
+  },
+  {
+   "action": "admPromptRestore",
+   "area": "admission",
+   "does": "AI 지시문 되돌리기 = 옛 버전 글로 새 버전(관리)",
+   "from": [
+    "생기부 진단 restorePrompt"
+   ]
   }
  ],
  "legacy": [
@@ -2440,7 +2496,8 @@
    "site": "생기부 진단",
    "feature": "기능:getSettings",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "admSettings (6-5, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
@@ -2479,13 +2536,15 @@
    "site": "생기부 진단",
    "feature": "기능:listPendingRecords",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "admPending — 일괄 업로드·진단 ② (6-5, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
    "feature": "기능:listPrompts",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "admSettings·admPromptGet — 설정 › AI 지시문 편집 (6-5, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
@@ -2532,7 +2591,8 @@
    "site": "생기부 진단",
    "feature": "기능:restorePrompt",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "admPromptRestore(모든 버전이 남고 어느 버전으로든 되돌림) (6-5, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
@@ -2544,19 +2604,22 @@
    "site": "생기부 진단",
    "feature": "기능:setCenters",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "센터 목록은 관리 › 센터·학교·강사(centerSave)로 — 설정에는 그곳 안내만 (6-5, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
    "feature": "기능:setPrompt",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "admPromptSave(저장할 때마다 새 버전) (6-5, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
    "feature": "기능:setScoring",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "admScoringSave — 설정 › 목표 점수와 구간 기준 (6-5, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
@@ -2599,7 +2662,8 @@
    "site": "생기부 진단",
    "feature": "버튼:+ 줄 추가",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "설정 › 구간 [+ 1줄] (6-5, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
@@ -2612,7 +2676,8 @@
    "site": "생기부 진단",
    "feature": "버튼:기준 저장",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "admScoringSave (6-5, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
@@ -2655,7 +2720,8 @@
    "site": "생기부 진단",
    "feature": "버튼:맞음, 그대로 사용",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "일괄 업로드 ① (admRecordCheck 로 이름·학교 확인 뒤) (6-5, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
@@ -2691,31 +2757,36 @@
    "site": "생기부 진단",
    "feature": "버튼:선택한 0명 진단",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "일괄 업로드·진단 ② (admDiagStart, 두 명씩·한 명 실패해도 계속) (6-5, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
    "feature": "버튼:센터 목록 저장",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "관리 › 센터·학교·강사(centerSave) (6-5, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
    "feature": "버튼:실패·중지된 것 다시 업로드",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "일괄 업로드·진단 ① (6-5, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
    "feature": "버튼:실패·중지된 것 다시 진단",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "일괄 업로드·진단 ② (6-5, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
    "feature": "버튼:업로드 시작",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "일괄 업로드·진단 ① (admUploadUrl·admRecordAdd) (6-5, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
@@ -2753,7 +2824,8 @@
    "site": "생기부 진단",
    "feature": "버튼:이전 버전으로 되돌리기",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "admPromptRestore (6-5, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
@@ -2766,13 +2838,15 @@
    "site": "생기부 진단",
    "feature": "버튼:전체 선택",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "일괄 업로드·진단 ② (6-5, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
    "feature": "버튼:전체 해제",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "일괄 업로드·진단 ② (6-5, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
@@ -2791,7 +2865,8 @@
    "site": "생기부 진단",
    "feature": "버튼:중지",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "일괄 업로드·진단 ①·② (6-5, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
@@ -2810,13 +2885,15 @@
    "site": "생기부 진단",
    "feature": "화면:AI 지시문 편집",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "설정 › AI 지시문 편집(관리만) (6-5, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
    "feature": "화면:① 생기부 업로드",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "입시 › 생기부 진단 › 일괄 업로드·진단 ①(입력 이상) (6-5, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
@@ -2828,7 +2905,8 @@
    "site": "생기부 진단",
    "feature": "화면:② 업로드한 생기부 진단",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "입시 › 생기부 진단 › 일괄 업로드·진단 ②(관리) (6-5, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
@@ -2858,7 +2936,8 @@
    "site": "생기부 진단",
    "feature": "화면:목표 점수와 구간 기준",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "설정 › 목표 점수와 구간 기준(관리만) (6-5, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
@@ -2870,7 +2949,8 @@
    "site": "생기부 진단",
    "feature": "화면:센터 목록",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "관리 › 센터·학교·강사 — 설정에는 그곳 안내만 (6-5, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
@@ -2882,7 +2962,8 @@
    "site": "생기부 진단",
    "feature": "화면:업로드 로그",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "일괄 업로드·진단 ①·② 진행 기록 (6-5, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",

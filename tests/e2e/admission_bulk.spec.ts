@@ -1,0 +1,272 @@
+// 6-5 화면 시험: 입시 › 생기부 진단 — 위쪽 탭(권한마다), 일괄 업로드(파일명으로 학생 연결·연결 못 함·확인 필요 → [맞음, 그대로 사용]),
+// 일괄 진단(두 명 중 한 명 실패해도 다른 한 명은 완료·결과 열기, 실패한 것 다시 진단 단추), 설정(목표·구간 저장, AI 지시문 저장·되돌리기·옛 버전 보기), 사용 안내(권한마다).
+// 자료는 모두 지어낸 가상 자료(가상 학생·가상 생기부 글·지어낸 짧은 지시문). 실제 AI·저장소는 부르지 않는다:
+//   올리기 주소·저장소 PUT·등록·작업 진행·이름 확인·진단 시작은 page.route 로 가짜 응답(서버 쪽 흐름은 tests/server/admission_bulk_test.ts).
+//   학생 목록(admList)·진단 대상(admPending)·설정(admSettings 등)은 시험 서버가 그대로 답한다.
+// 입시 영역은 운영에서 꺼져 있고(ready=false) 이 시험 DB 에서만 켠다. 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 admission_bulk/.
+import { execFileSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
+import { loginAs, prepare, resetDb } from "./fixtures";
+import { audit } from "./uiux_audit";
+import { API, SIGN, WEB } from "./urls";
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(resetDb);
+const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/admission_bulk`;
+const shot = async (page: Page, name: string, full = false) => { mkdirSync(OUT, { recursive: true }); await page.mouse.move(1, 1); await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: full }); };
+const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+const S: J = {};
+
+async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
+  const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
+  return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
+}
+async function call(rq: APIRequestContext, action: string, body: J = {}, tk = S.owner): Promise<J> {
+  const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: tk, ws: "weiz", ...body } })).json();
+  if (j.ok === false) throw new Error(`${action}: ${j.error}`);
+  return j;
+}
+async function clean(page: Page, where: string) {
+  const f = (await audit(page)).findings;
+  expect(f.map((x) => `${x.rule} ${x.sig} ${x.sample}`), `${where}: 화면 기준 위반`).toEqual([]);
+}
+async function open(page: Page, email: string, path: string) {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, email, email);
+  await page.goto(path);
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+}
+const tabs = (page: Page) => page.locator(".head .tabs a");
+const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
+const job = (id: string, status: string, o: J = {}) => {
+  const now = new Date().toISOString(), st = new Date(Date.now() - 65_000).toISOString();
+  return { id, kind: o.kind ?? "record_parse", status, step: o.step ?? 0, steps: o.steps ?? 1, message: o.message ?? "", error: o.error ?? null, result: o.result ?? null,
+    created_at: st, started_at: st, finished_at: status === "done" || status === "failed" ? now : null, now };
+};
+
+test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(열람·입력·관리)·가상 학생·진단할 가상 생기부·지어낸 지시문", async ({ request }) => {
+  sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`);
+  sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb)`);
+  sql(`insert into ai.prompts (workspace_id, area, key, version, content, created_by) values
+       ('weiz', 'admission', 'pdf', 1, '가상 PDF 지시', 'owner@test.kr'), ('weiz', 'admission', 'common', 1, '가상 공통 지시', 'owner@test.kr'),
+       ('weiz', 'admission', 'advice', 1, '가상 조언 지시 {{PLAN}}', 'owner@test.kr')`);
+  S.owner = await token(request, "owner@test.kr", "원장");
+  const centers = (await call(request, "me")).centers as J[];
+  S.song = centers.find((c) => c.workspace_id === "weiz" && c.name === "송도").id;
+  const m = (role: string) => ({ workspace_id: "weiz", area: "admission", role, center_ids: null });
+  for (const [e, r, n] of [["bk-vw@test.kr", "viewer", "일괄열람"], ["bk-ed@test.kr", "editor", "일괄입력"], ["bk-ad@test.kr", "admin", "일괄관리"]]) {
+    await token(request, e, n);
+    await call(request, "userSave", { email: e, status: "approved", memberships: [m(r), { workspace_id: "weiz", area: "students", role: "viewer", center_ids: null }] });
+    await token(request, e, n);
+  }
+  // 가상가·가상나(올리기 대상) · 가상다·가상라(이미 글자로 바꾼 생기부 → 진단 대상)
+  for (const [k, n, sc] of [["A", "가상가", "가상중학교"], ["B", "가상나", "나무중학교"], ["C", "가상다", "가상중학교"], ["D", "가상라", ""]]) {
+    S[k] = (await call(request, "studentSave", { name: n, center_id: S.song, school_name: sc })).id;
+    await call(request, "studentTrackSave", { student_id: S[k], school_year: 2028 });
+  }
+  sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by, uploaded_at, via_bulk)
+       values ('${S.C}', 'B', '${S.C}/1_B_cccc.pdf', '[생기부] 가상다 가상중 2학년 1학기까지.pdf', 812345, '가상 생기부 글자', now(), 'bk-ed@test.kr', now() - interval '2 hours', true),
+              ('${S.D}', 'C', '${S.D}/2_C_dddd.pdf', '[생기부] 가상라 2학년 2학기까지.pdf', 912345, '가상 생기부 글자', now(), 'bk-ed@test.kr', now() - interval '1 hours', true)`);
+  const p = (await call(request, "admPending")).items as J[];
+  S.rfC = p.find((x) => x.student_id === S.C).record_file_id; S.rfD = p.find((x) => x.student_id === S.D).record_file_id;
+});
+
+test("탭: 열람은 학생 목록·사용 안내만, 입력은 일괄 업로드 더, 관리는 설정까지", async ({ page }) => {
+  await open(page, "bk-vw@test.kr", "/#/weiz/admission");
+  await expect(tabs(page)).toHaveText(["학생 목록", "사용 안내"]);
+  await page.goto("/#/weiz/admission/settings");
+  await expect(page.locator(".content")).toContainText("설정은 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.");
+  await page.goto("/#/weiz/admission/guide");
+  await expect(page.getByRole("heading", { name: "선생님 사용 안내" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "관리 사용 안내" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "올리기 안내" })).toHaveCount(0);
+  await clean(page, "사용 안내(열람)");
+  await shot(page, "07_사용안내_열람");
+});
+
+test("일괄 업로드(입력): 파일명으로 학생 연결 → 두 명씩 올리기 → 확인 필요 → [맞음, 그대로 사용] (저장소·작업은 가짜 응답)", async ({ page }) => {
+  const seen: string[] = [];
+  await open(page, "bk-ed@test.kr", "/#/weiz/admission/bulk");
+  await expect(tabs(page)).toHaveText(["학생 목록", "일괄 업로드·진단", "사용 안내"]);
+  await expect(page.getByRole("heading", { name: "② 업로드한 생기부 진단" }), "진단은 관리만").toHaveCount(0);
+  await page.route(`${WEB}/__fake_store/**`, (r: Route) => { seen.push(`PUT ${r.request().url().split("/").pop()}`); return r.fulfill({ status: 200, body: "{}" }); });
+  await page.route(API, async (r: Route) => {
+    const b = r.request().postDataJSON() as J;
+    const who = b.student_id === S.A ? "A" : b.student_id === S.B ? "B" : "?";
+    if (b.action === "admUploadUrl") { seen.push(`url ${who} ${b.stage} ${b.diagnose}`); return r.fulfill({ json: { ok: true, path: `${b.student_id}/9_${b.stage}_x.pdf`, url: `${WEB}/__fake_store/${who}` } }); }
+    if (b.action === "admRecordAdd") { seen.push(`add ${who} bulk=${b.bulk}`); return r.fulfill({ json: { ok: true, record_file_id: who === "A" ? 901 : 902, job_id: `00000000-0000-4000-8000-00000000090${who === "A" ? 1 : 2}` } }); }
+    if (b.action === "admJobGet") return r.fulfill({ json: { ok: true, job: job(b.job_id, "done", { message: "글자로 바꾸기를 마쳤습니다." }) } });
+    if (b.action === "admRecordCheck") {
+      seen.push(`check ${b.record_file_id}`);
+      return r.fulfill({ json: { ok: true, ready: true, name_ok: b.record_file_id === 901, school_ok: true, has_school: true } });
+    }
+    return r.continue();
+  });
+  const card = page.getByLabel("생기부 일괄 업로드");
+  await expect(card).toContainText("학기가 같은 파일끼리만 한 번에 올려 주세요.");
+  const pdf = (name: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상 " + name) });
+  const files = [pdf("[생기부] 가상가 가상중.pdf"), pdf("가상나_2학년.pdf"), pdf("모르는학생.pdf")];
+  await card.getByLabel("생기부 PDF 여러 개").setInputFiles(files);
+  await expect(card.getByRole("alert")).toHaveText("먼저 어느 학기까지인지 고르세요.");
+  await card.getByLabel("반영 학기").selectOption("B");
+  await card.getByLabel("생기부 PDF 여러 개").setInputFiles(files);
+  await expect(card.getByLabel("1번째 파일의 학생")).toHaveValue(S.A);
+  await expect(card.getByLabel("2번째 파일의 학생")).toHaveValue(S.B);
+  await expect(card.getByLabel("3번째 파일의 학생")).toHaveValue("");
+  await expect(card.locator("tbody tr").nth(2)).toContainText("파일명에서 학생 이름을 찾지 못했습니다");
+  await expect(card.getByRole("status")).toHaveText("파일 3개 · 업로드 대상 2명");
+  await clean(page, "일괄 업로드 준비");
+  await shot(page, "01_일괄업로드_준비", true);
+  await card.getByRole("button", { name: "업로드 시작" }).click();
+  await expect(dlg(page, "일괄 업로드")).toContainText("2학년 1학기까지 완료 기준으로 2건을 업로드합니다. 시작할까요?");
+  await dlg(page, "일괄 업로드").getByRole("button", { name: "확인" }).click();
+  const end = dlg(page, "업로드 끝");
+  await expect(end).toContainText("업로드가 끝났습니다. 완료 1건 · 실패 0건 · 확인 필요 1건.", { timeout: 15_000 });
+  expect(seen.filter((x) => x.startsWith("url")).sort()).toEqual(["url A B false", "url B B false"]);
+  expect(seen.filter((x) => x.startsWith("add")).sort()).toEqual(["add A bulk=true", "add B bulk=true"]);
+  expect(seen.filter((x) => x.startsWith("check")).sort()).toEqual(["check 901", "check 902"]);
+  await end.getByRole("button", { name: "확인" }).click();
+  const rows = card.locator("tbody tr");
+  await expect(rows.nth(0)).toContainText("완료");
+  await expect(rows.nth(1)).toContainText("확인 필요");
+  await expect(rows.nth(1)).toContainText("이름 불일치 또는 확인 불가(등록: 가상나)");
+  await expect(rows.nth(2)).toContainText("건너뜀");
+  await expect(page.getByLabel("업로드 진행 로그")).toContainText("가상가 업로드·변환 완료");
+  await clean(page, "일괄 업로드 끝");
+  await shot(page, "02_일괄업로드_확인필요", true);
+  await rows.nth(1).getByRole("button", { name: "맞음, 그대로 사용" }).click();
+  await expect(rows.nth(1)).toContainText("진단 대기 → 아래 ② 진단에서 고르기");
+  await expect(card.getByRole("button", { name: "실패·중지된 것 다시 업로드" })).toBeDisabled();
+});
+
+test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 명은 완료 · 결과 열기 · 실패한 것 다시 진단 (작업은 가짜 응답)", async ({ page }) => {
+  const started: number[] = [];
+  let polls = 0;
+  await open(page, "bk-ad@test.kr", "/#/weiz/admission/bulk");
+  await expect(tabs(page)).toHaveText(["학생 목록", "일괄 업로드·진단", "설정", "사용 안내"]);
+  const card = page.getByLabel("업로드한 생기부 진단");
+  await expect(card.locator("tbody tr")).toHaveCount(2);
+  await expect(card.locator("tbody tr").nth(0)).toContainText("가상다");
+  await expect(card.locator("tbody tr").nth(1)).toContainText("가상라");
+  await page.route(API, async (r: Route) => {
+    const b = r.request().postDataJSON() as J;
+    if (b.action === "admDiagStart") { started.push(b.record_file_id); return r.fulfill({ json: { ok: true, job_id: `00000000-0000-4000-8000-${String(b.record_file_id).padStart(12, "0")}` } }); }
+    if (b.action === "admJobGet") {
+      polls++;
+      const first = Number(b.job_id.slice(-12)) === S.rfC; // 가상다 = 완료, 가상라 = 실패
+      if (polls <= 2) return r.fulfill({ json: { ok: true, job: job(b.job_id, "running", { kind: "record_diag", step: 0, steps: 2, result: { plan: ["extract", "advice"] }, message: "② 근거 추출·채점 중" }) } });
+      return r.fulfill({ json: { ok: true, job: first
+        ? job(b.job_id, "done", { kind: "record_diag", step: 2, steps: 2, result: { plan: ["extract", "advice"], diagnosis_id: 4321, total: 287.5, advice: "done" }, message: "진단을 마쳤습니다." })
+        : job(b.job_id, "failed", { kind: "record_diag", step: 0, steps: 2, error: "가상 오류로 멈췄습니다.", message: "가상 오류로 멈췄습니다.", result: { plan: ["extract", "advice"] } }) } });
+    }
+    return r.continue();
+  });
+  await expect(card.getByRole("button", { name: "선택한 0명 진단" })).toBeDisabled();
+  await card.getByRole("button", { name: "전체 선택" }).click();
+  await clean(page, "일괄 진단 준비");
+  await shot(page, "03_일괄진단_준비", true);
+  await card.getByRole("button", { name: "선택한 2명 진단" }).click();
+  await dlg(page, "일괄 진단").getByRole("button", { name: "확인" }).click();
+  await expect(card.locator("tbody tr").nth(0)).toContainText("진행 중");
+  const end = dlg(page, "진단 끝");
+  await expect(end).toContainText("진단이 끝났습니다. 완료 1명 · 실패 1명.", { timeout: 20_000 });
+  expect(started.sort()).toEqual([S.rfC, S.rfD].sort());
+  await end.getByRole("button", { name: "확인" }).click();
+  await expect(card.locator("tbody tr").nth(0)).toContainText("완료");
+  await expect(card.locator("tbody tr").nth(0).getByRole("link", { name: "결과 열기" })).toHaveAttribute("href", `#/weiz/admission/${S.C}/report/4321/parent`);
+  await expect(card.locator("tbody tr").nth(1)).toContainText("실패");
+  await expect(card.locator("tbody tr").nth(1)).toContainText("가상 오류로 멈췄습니다.");
+  await expect(page.getByLabel("진단 진행 로그")).toContainText("가상다 완료 (287.5점)");
+  await expect(card.getByRole("button", { name: "실패·중지된 것 다시 진단" })).toBeEnabled();
+  await clean(page, "일괄 진단 끝");
+  await shot(page, "04_일괄진단_한명실패", true);
+});
+
+test("설정(관리): 목표·구간 저장 → 지시문 저장(새 버전) → 이전 버전으로 되돌리기 → 옛 버전 보기", async ({ page, request }) => {
+  await open(page, "bk-ad@test.kr", "/#/weiz/admission/settings");
+  const sc = page.getByLabel("목표 점수와 구간 기준");
+  await expect(sc.getByLabel("목표 점수")).toHaveValue("310");
+  for (const [i, v] of [[1, "310"], [2, "290"], [3, "270"], [4, "250"]] as const) await expect(sc.getByLabel(`${i}번째 구간 점수`)).toHaveValue(v);
+  await expect(sc.getByLabel("5번째 구간 점수")).toBeDisabled();
+  await expect(sc).toContainText("(지금은 처음 값입니다.)");
+  await expect(page.getByLabel("다른 곳에 있는 설정")).toContainText("센터·학교·강사");
+  await sc.getByLabel("목표 점수").fill("300");
+  await sc.getByLabel("2번째 구간 점수").fill("320");
+  await sc.getByRole("button", { name: "기준 저장" }).click();
+  await expect(sc.getByRole("alert")).toHaveText("구간 점수는 위에서 아래로 높은 점수부터 넣으세요(같은 점수는 안 됩니다).");
+  await sc.getByLabel("2번째 구간 점수").fill("295");
+  await sc.getByRole("button", { name: "기준 저장" }).click();
+  await expect(sc.getByRole("status")).toHaveText("저장했습니다. 이후 진단부터 적용됩니다.");
+  S.ad = await token(request, "bk-ad@test.kr", "일괄관리");
+  const st = await call(request, "admSettings", {}, S.ad);
+  expect([st.scoring.target, st.scoring.cutoffs.map((c: J) => c.min)]).toEqual([300, [310, 295, 270, 250, null]]);
+  await clean(page, "설정");
+  await shot(page, "05_설정_구간", true);
+  // AI 지시문: 공통 지침 v1 → 고쳐 저장(v2) → 되돌리기(v3 = v1 글)
+  const pc = page.getByLabel("AI 지시문 편집");
+  await pc.getByLabel("지시문 고르기").selectOption("common");
+  const ta = pc.getByLabel("지시문 내용");
+  await expect(ta).toHaveValue("가상 공통 지시");
+  await expect(pc.getByRole("button", { name: "이전 버전으로 되돌리기" })).toBeDisabled();
+  await ta.fill("가상 공통 지시 둘째");
+  await pc.getByLabel("고친 까닭(선택)").fill("가상 메모");
+  await pc.getByRole("button", { name: "저장", exact: true }).click();
+  await dlg(page, "지시문 저장").getByRole("button", { name: "확인" }).click();
+  await expect(pc.getByRole("status")).toHaveText("저장했습니다(v2).");
+  await expect(pc.getByLabel("지시문 고르기").locator("option:checked")).toHaveText("공통 지침 (v2)");
+  await expect(pc.getByLabel("지시문 버전 이력").locator("tbody tr")).toHaveCount(2);
+  await expect(pc.getByLabel("지시문 버전 이력").locator("tbody tr").nth(0)).toContainText("일괄관리");
+  await pc.getByRole("button", { name: "이전 버전으로 되돌리기" }).click();
+  await expect(dlg(page, "지시문 되돌리기")).toContainText("v1 의 글로 되돌립니다(새 버전 v3 로 저장되고, 지금 글은 이력에 남습니다).");
+  await dlg(page, "지시문 되돌리기").getByRole("button", { name: "되돌리기" }).click();
+  await expect(pc.getByRole("status")).toHaveText("이전 버전으로 되돌렸습니다(v1 → v3).");
+  await expect(ta).toHaveValue("가상 공통 지시");
+  await clean(page, "AI 지시문 편집");
+  await shot(page, "06_설정_지시문_되돌리기", true);
+  // 옛 버전 보기: 읽기만, [이 버전으로 되돌리기]
+  await pc.getByLabel("지시문 버전 이력").locator("tbody tr").nth(1).getByRole("button", { name: "보기" }).click();
+  await expect(ta).toHaveValue("가상 공통 지시 둘째");
+  await expect(ta).toHaveAttribute("readonly", "");
+  await expect(pc.getByRole("status")).toContainText("v2 (옛 버전)을 보고 있습니다. 지금 쓰는 것은 v3 입니다.");
+  await expect(pc.getByRole("button", { name: "저장", exact: true })).toBeDisabled();
+  await shot(page, "06b_설정_옛버전_보기", true);
+  await pc.getByRole("button", { name: "지금 버전 보기" }).click();
+  await expect(ta).toHaveValue("가상 공통 지시");
+  // 아직 없는 지시문은 안내
+  await pc.getByLabel("지시문 고르기").selectOption("gate");
+  await expect(pc.getByRole("status")).toContainText("아직 이 지시문이 없습니다.");
+});
+
+test("사용 안내(관리): 선생님 안내 + 관리 안내(일괄·설정)", async ({ page }) => {
+  await open(page, "bk-ad@test.kr", "/#/weiz/admission/guide");
+  await expect(page.getByRole("heading", { name: "선생님 사용 안내" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "관리 사용 안내" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "2. 생기부 일괄 업로드·진단 (여러 명)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "5. 설정 (위쪽 설정 탭)" })).toBeVisible();
+  await expect(page.locator(".content")).not.toContainText("합격 사례 업로드");
+  await clean(page, "사용 안내(관리)");
+  await shot(page, "08_사용안내_관리", true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#/weiz/admission/bulk");
+  await expect(page.getByLabel("업로드한 생기부 진단")).toBeVisible();
+  // 좁은 화면의 본문 폭(공용 옆 칸)은 셸 쪽 일(52번 4-5) — 여기서는 페이지가 가로로 넘치지 않는지만 본다(표는 칸 안에서 가로 스크롤)
+  const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(over, "좁은 화면에서 가로로 넘치지 않음").toBeLessThanOrEqual(0);
+  // 위쪽 탭은 좁은 화면에서 두 줄로 접혀 밀지 않아도 모두 보임(PR #53 검수 낮음: '사용 안내'가 잘려 보였음)
+  const tabs = page.locator(".head .tabs a");
+  await expect(tabs).toHaveCount(4);
+  for (const t of await tabs.all()) {
+    const b = (await t.boundingBox())!;
+    expect(b.x + b.width, `${await t.textContent()} 탭이 화면 안에 다 보임`).toBeLessThanOrEqual(390);
+    expect(b.height, "누르는 곳 24px 이상").toBeGreaterThanOrEqual(24);
+  }
+  await shot(page, "09_좁은화면_일괄");
+});
+
+test("끝: 시험 DB 입시 영역 다시 끄기", () => {
+  sql(`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`);
+});

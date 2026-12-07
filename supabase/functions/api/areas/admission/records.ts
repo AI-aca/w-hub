@@ -23,7 +23,7 @@ const pathFor = (sid: string, stage: string) => {
   return `${sid}/${Date.now()}_${stage}_${r}.pdf`;
 };
 type Prep = { path: string };
-type AddPrep = { sid: string; stage: NewStage; path: string; name: string; diagnose: boolean };
+type AddPrep = { sid: string; stage: NewStage; path: string; name: string; diagnose: boolean; bulk: boolean; again?: { record_file_id: number; job_id: string | null; has_text: boolean } };
 
 export default [
   defineAction({
@@ -48,22 +48,32 @@ export default [
   }),
 
   defineAction({
-    // 올린 파일 등록 + 작업 시작(diagnose = true 면 글자로 바꾸기 → 진단 → 조언까지, 관리만)
+    // 올린 파일 등록 + 작업 시작(diagnose = true 면 글자로 바꾸기 → 진단 → 조언까지, 관리만). bulk = 일괄 올리기 화면에서 올림(6-5, 원본 via_bulk)
     name: "admRecordAdd", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, access }): Promise<AddPrep> => {
       const s = await admStudent(tx, ws, access!, b.student_id);
       const stage = stageIn(b.stage), path = str(b.path, 300), diagnose = b.diagnose === true;
       if (diagnose && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("진단은 관리 권한이 있어야 합니다. 원장님께 요청하세요.", 403, "forbidden");
       if (!safePath(path) || !path.startsWith(`${s.id}/`) || !path.endsWith(".pdf")) fail("파일 위치가 올바르지 않습니다. 다시 올려 주세요.");
-      if ((await tx`select 1 from admission.record_files where storage_bucket = ${RECORD_BUCKET.id} and storage_path = ${path}`).length) fail("이미 등록한 파일입니다.", 409, "conflict");
-      return { sid: s.id, stage, path, name: recordName(s.name, s.school_name, stage), diagnose };
+      const base = { sid: s.id, stage, path, name: recordName(s.name, s.school_name, stage), diagnose, bulk: b.bulk === true };
+      // 같은 위치를 다시 등록 = 앞 등록의 응답만 끊겨 화면이 다시 보낸 경우(PR #53 검수 낮음 3). 막지 않고 이미 등록된 파일·그 작업을 알려 이어 가게 한다(새 줄·새 작업은 만들지 않음)
+      const [had] = await tx`select id::int as id, student_id::text as sid, parsed_text is not null as has_text from admission.record_files
+        where storage_bucket = ${RECORD_BUCKET.id} and storage_path = ${path}`;
+      if (had) {
+        if (had.sid !== s.id) fail("이미 등록한 파일입니다.", 409, "conflict");
+        const [j] = await tx`select id::text as id from core.jobs where workspace_id = ${ws} and area = ${AREA} and target->>'record_file_id' = ${String(had.id)}
+          and status in ('queued', 'running') order by created_at desc limit 1`;
+        return { ...base, again: { record_file_id: had.id, job_id: (j?.id as string) ?? null, has_text: had.has_text } };
+      }
+      return base;
     },
     after: async (prep, { ws, me }) => {
       const p = prep as AddPrep;
+      if (p.again) return { ok: true, again: true, ...p.again };
       const size = await fileSize(RECORD_BUCKET.id, p.path);
       if (size == null) fail("올린 파일을 찾지 못했습니다. 다시 올려 주세요.", 404, "not_found");
       if (size! > RECORD_BUCKET.maxBytes) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
-      const r = await registerRecord(ws, me.email, { student_id: p.sid, stage: p.stage, diagnose: p.diagnose }, p.path, size!, p.name);
+      const r = await registerRecord(ws, me.email, { student_id: p.sid, stage: p.stage, diagnose: p.diagnose }, p.path, size!, p.name, p.bulk);
       return { ok: true, ...r };
     },
   }),

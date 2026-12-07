@@ -1,0 +1,6 @@
+/* 입시 › 생기부 진단 위쪽 탭(학생 목록·일괄 업로드·진단·설정·사용 안내). PR #53 검수 낮음: 좁은 화면(390px)에서 '사용 안내'가 잘려 보임.
+   공용 .tabs(가로 밀기)는 그대로 두고, 이 영역 탭만 좁은 화면에서 두 줄로 접는다(사용 안내 탭이 있는 탭 줄 = 입시 영역). 길이는 px 만. */
+@media (max-width:600px){
+  .tabs:has(> a[href$="/admission/guide"]){flex-wrap:wrap;overflow-x:visible}
+  .tabs:has(> a[href$="/admission/guide"]) > a{padding:10px 12px}
+}
