@@ -40,9 +40,10 @@ export default [
         from people.student_tracks t join people.students s on s.id = t.student_id
         where s.workspace_id = ${ws} and t.track = 'sci' and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
         group by t.school_year order by t.school_year desc`;
-      // 지원학교 고르기 목록(원본 SETTINGS_SCHOOLS = 설정의 학교별 문항 학교 이름) + 이미 정한 지원학교 이름
+      // 지원학교 고르기 목록(원본 SETTINGS_SCHOOLS = 설정의 학교별 문항 학교 이름) + 이미 정한 지원학교 이름(보는 사람이 맡은 센터 학생 것만, PR #55 검수 알림)
       const schools = (await tx`select name from (select school_name as name, min(sort) as o from admission.essay_schools where workspace_id = ${ws} group by school_name
-          union select x.school_name, 1000000 from admission.targets x join people.student_tracks t on t.id = x.track_id join people.students s on s.id = t.student_id where s.workspace_id = ${ws}) z
+          union select x.school_name, 1000000 from admission.targets x join people.student_tracks t on t.id = x.track_id join people.students s on s.id = t.student_id
+            where s.workspace_id = ${ws} and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))) z
         group by name order by min(o), name`).map((r) => r.name as string);
       return {
         ok: true, target: (await scoringOf(tx)).target, ai: await aiReady(tx), years, schools,

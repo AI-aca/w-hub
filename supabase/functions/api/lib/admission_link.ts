@@ -26,10 +26,13 @@ export async function linkToken(tx: Tx, accessId: number): Promise<string> {
   return t;
 }
 
-/** 링크 만료 시각(그 학생의 관리 중 입시 학년도 중 가장 늦은 해의 3월 1일 0시, 한국 시간 — 그날이 지났는데도 관리 중이면 복사한 때부터 30일). 관리 중 등록이 없으면 null */
-async function untilOf(tx: Tx, studentId: string): Promise<Date | null> {
-  const [r] = await tx`select greatest(make_timestamptz(max(t.school_year), 3, 1, 0, 0, 0, 'Asia/Seoul'), now() + interval '30 days') as at
-    from people.student_tracks t where t.student_id = ${studentId} and t.track = 'sci' and t.status = 'active'`;
+/** 링크 만료 시각(그 학생의 관리 중 입시 학년도 중 가장 늦은 해의 3월 1일 0시, 한국 시간 — 그날이 지났는데도 관리 중이면 복사한 때부터 30일). 관리 중 등록이 없으면 null.
+ *  (PR #55 검수 낮음 1: 전에는 '3월 1일'과 '지금부터 30일' 중 늦은 날을 늘 골라 2월에 복사하면 3월 1일을 넘겼고, 등록이 없어도 30일 값이 나왔다) */
+export async function untilOf(tx: Tx, studentId: string): Promise<Date | null> {
+  const [r] = await tx`select case when y is null then null
+        when make_timestamptz(y, 3, 1, 0, 0, 0, 'Asia/Seoul') > now() then make_timestamptz(y, 3, 1, 0, 0, 0, 'Asia/Seoul')
+        else now() + interval '30 days' end as at
+    from (select max(t.school_year) as y from people.student_tracks t where t.student_id = ${studentId} and t.track = 'sci' and t.status = 'active') m`;
   return r?.at ? new Date(r.at as string) : null;
 }
 

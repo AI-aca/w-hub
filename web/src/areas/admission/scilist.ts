@@ -1,8 +1,8 @@
 // 입시 › 학생 목록의 '합격·링크' 보기(6-8) — 원본 과학고 사이트(eb11e38) 대시보드 칸:
 //   학년도·센터·학생·현재 학교·지원학교·1차/2차/최종 합불·링크·문자·관리. 목록은 6-3 학생 목록 하나(view.ts)이고, 이 파일은 그 표의 칸과 [입시 정보] 창만 만든다.
 //   합불: 고르면 바로 저장(원본과 같음). 1차 '불'이면 2차·최종은 '불'로 잠기고, 2차 '불'이면 최종이 잠긴다. 앞 단계를 바꾸면 뒤 단계가 따라 바뀐다(서버 passCascade).
-//   링크·문자: 서버가 링크 값을 주면 화면이 주소(지금 사이트 주소?student=값, 52번 D-20 B안)와 원본 문구를 만들어 복사한다. 참고용 학생·숨긴 학생은 '-'(원본과 같음).
-//   [입시 정보]: 지원학교·수학/과학 담당·참고용(입력 이상), 입시 학년도·숨김·새 링크(관리). 이름·학교·센터·연락처는 [학생]에서 고친다(같은 정보를 두 곳에 두지 않음).
+//   링크·문자: 서버가 링크 값을 주면 화면이 주소(지금 사이트 주소?student=값, 52번 D-20 B안)와 원본 문구를 만들어 복사한다. 참고용 학생·끝낸 학생은 '-'(원본과 같음).
+//   [입시 정보]: 지원학교·수학/과학 담당·참고용(입력 이상), 입시 학년도·입시 관리 끝내기/다시 관리·새 링크(관리). 이름·학교·센터·연락처는 [학생]에서 고친다(같은 정보를 두 곳에 두지 않음).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { href } from "../../shared/core/route";
@@ -67,7 +67,7 @@ export function sciCols(app: App): Col<Row>[] {
     { key: "y", label: "학년도", value: (r) => r.school_year, num: true },
     { key: "c", label: "센터", value: (r) => cn(app, r.center_id) || "—" },
     { key: "n", label: "학생", value: (r) => (r.is_reference ? "1_" : "0_") + label(r),
-      cell: (r) => html`<b>${r.is_reference ? html`<span class="chip">참고</span> ` : nothing}${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">숨김</span>` : nothing}` },
+      cell: (r) => html`<b>${r.is_reference ? html`<span class="chip">참고</span> ` : nothing}${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}` },
     { key: "s", label: "현재 학교", value: (r) => sch(r.school_name) },
     { key: "t", label: "지원학교", value: (r) => r.target_school || null, cell: (r) => r.target_school || html`<span class="note">미정</span>` },
     pass("result_1st", "1차"), pass("result_2nd", "2차"), pass("result_final", "최종"),
@@ -110,12 +110,12 @@ export function editDialog(app: App, r: Row): void {
   <div class="df" style="flex-wrap:wrap">
     ${admin ? html`<button class="btn" ?disabled=${f.busy} @click=${() => run(async () => {
       const hide = r.track_status === "active";
-      const msg = hide ? "이 학생을 숨김 처리하시겠습니까?\n숨김 처리하면 학생 링크가 막히고 입시 학생 목록에서 가려집니다. 학생 정보와 입시 자료는 지우지 않습니다('끝낸 학생도 보기'로 다시 볼 수 있음)."
-        : "이 학생의 숨김을 해제하시겠습니까?\n다시 목록에 보입니다. 막힌 링크는 되살아나지 않으니 링크를 새로 복사해 보내 주세요.";
-      if (!await ask(hide ? "숨김 처리" : "숨김 해제", msg, hide ? "숨김 처리" : "숨김 해제")) return;
+      const msg = hide ? "이 학생의 입시 관리를 끝내시겠습니까?\n끝내면 학생 링크가 막히고 입시 학생 목록에서 빠집니다('끝냄'). 학생 정보와 입시 자료는 삭제하지 않습니다('끝낸 학생도 보기'로 다시 볼 수 있음)."
+        : "이 학생을 다시 관리하시겠습니까?\n다시 목록에 보입니다. 막힌 링크는 되살아나지 않으니 링크를 새로 복사해 보내 주세요.";
+      if (!await ask(hide ? "입시 관리 끝내기" : "다시 관리", msg, hide ? "끝내기" : "다시 관리")) return;
       await api("admHide", { track_id: r.track_id, hidden: hide, track_ver: r.track_ver });
       toast("처리되었습니다.", "ok"); close(); reload();
-    }, redraw)}>${r.track_status === "active" ? "숨김 처리" : "숨김 해제"}</button>
+    }, redraw)}>${r.track_status === "active" ? "입시 관리 끝내기" : "다시 관리"}</button>
     ${noLink(r) ? nothing : html`<button class="btn" ?disabled=${f.busy} @click=${() => run(async () => {
       if (!await ask("새 링크 만들기", "새 링크를 만들면 지금까지 보낸 링크는 바로 막힙니다. 새 링크는 복사되니 학생에게 다시 보내 주세요.", "새 링크 만들기")) return;
       await copy((await linkOf(r, { renew: true })).url, "새 링크를 만들어 복사했습니다. 앞 링크는 이제 열리지 않습니다.");

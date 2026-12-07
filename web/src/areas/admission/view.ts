@@ -30,7 +30,8 @@ export function admissionView(app: App): View {
   const p = app.route.parts;
   if (sel !== "bulk") bulkForget();
   const page = PAGES.has(sel) ? (sel === "bulk" ? bulkMain(app) : sel === "exemplars" ? exemplarsMain(app) : sel === "materials" ? materialsMain(app) : sel === "settings" ? settingsMain(app) : guideMain(app)) : null;
-  return { side: side(app, sel), main: page ?? (!sel ? listMain(app) : p[1] === "report" ? reportMain(app, sel, p[2] ?? "", p[3] ?? "") : studentMain(app, sel)) };
+  // 일괄·합격 사례·입학요강·기출·설정·사용 안내는 학생 거르기와 상관없어 왼쪽 칸을 두지 않는다(PR #55 검수 알림)
+  return { side: page ? undefined : side(app, sel), main: page ??(!sel ? listMain(app) : p[1] === "report" ? reportMain(app, sel, p[2] ?? "", p[3] ?? "") : studentMain(app, sel)) };
 }
 
 const cn = (app: App, id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "—";
@@ -119,10 +120,13 @@ function listMain(app: App): TemplateResult {
       <p class="note" style="margin:0 0 4px">영재학교·과학고 입시 관리 학생(학생 › 구분에서 등록한 학생)${sci ? "의 합격 결과와 학생 링크입니다. 합불은 고르면 바로 저장됩니다." : html`의 생기부 진단 현황입니다. 점수가 목표(${target}점) 이상이면 초록색입니다.`}
         새 학생은 <a href=${href(app.ws, "students")}>학생</a> › 학생 한 명 › 구분에서 '영재학교·과학고'로 등록합니다.</p>
       ${views}
-      <div class="kpis k5" aria-label="진단 현황">
+      ${sci ? html`<div class="kpis k5" aria-label="합격 현황">
+        ${kpi("전체 학생", all.length)}${kpi("1차 합격", all.filter((r) => r.result_1st === "합").length)}${kpi("2차 합격", all.filter((r) => r.result_2nd === "합").length)}
+        ${kpi("최종 합격", all.filter((r) => r.result_final === "합").length)}${kpi("지원학교 미정", all.filter((r) => !r.target_school).length)}
+      </div>` : html`<div class="kpis k5" aria-label="진단 현황">
         ${kpi("전체 학생", all.length)}${kpi("진단 완료", done.length)}${kpi("진단 전", all.length - done.length)}
         ${kpi("내신 위기", done.filter((r) => r.last!.gate === "fail").length)}${kpi("내신 주의", done.filter((r) => r.last!.gate === "warn").length)}
-      </div>
+      </div>`}
       ${all.some((r) => r.job === "queued") ? html`<div class="callout al-in" role="status">'진단 대기' 학생은 창이 닫혀 진단이 다음 단계에서 쉬고 있습니다. 그 학생 화면을 열면 이어집니다.</div>` : nothing}
       ${L.data.ai ? nothing : html`<div class="callout al-in" role="status">AI 키가 아직 없어 생기부 올리기·진단을 할 수 없습니다. 원장님이 관리 › 설정에서 넣으면 쓸 수 있습니다.</div>`}
       <div class="card" style="overflow:auto">

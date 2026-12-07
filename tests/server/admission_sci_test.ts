@@ -24,6 +24,7 @@ Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", FAKE_KEY);
 const jwks = serveJwks(JWKS_PORT);
 void jwks;
 const { handle } = await import("../../supabase/functions/api/handler.ts");
+const { essayToken, untilOf } = await import("../../supabase/functions/api/lib/admission_link.ts");
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 const real = globalThis.fetch;
 
@@ -119,9 +120,11 @@ Deno.test({ name: "입시 정보: 지원학교·담당·참고용(입력) · 입
   ok200(await W(T.ed, "admProfileSave", { track_id: K.A, ver: a.ver, target_school: " 가상과학고 ", math_teacher: "가상수학쌤", science_teacher: "가상과학쌤", is_reference: false }));
   a = (await rows())["가상과가:2028"];
   eq([a.target_school, a.math_teacher, a.science_teacher, a.is_reference], ["가상과학고", "가상수학쌤", "가상과학쌤", false]);
-  // 지원학교만 바꿈(한 곳) — 입시 칸 ver 는 그대로
+  // 지원학교만 바꿈(한 곳) — 이때도 입시 칸 ver 로 덮어쓰기를 막는다(PR #55 검수 낮음 4)
   const v0 = a.ver;
-  eq(ok200(await W(T.ed, "admProfileSave", { track_id: K.A, ver: a.ver, target_school: "가상둘째과고", math_teacher: "가상수학쌤", science_teacher: "가상과학쌤" })).ver, v0);
+  eq((await W(T.ed, "admProfileSave", { track_id: K.A, ver: v0 - 1, target_school: "가상둘째과고", math_teacher: "가상수학쌤", science_teacher: "가상과학쌤" })).status, 409, "지원학교만 바꿀 때도 옛 ver 는 막음");
+  eq(ok200(await W(T.ed, "admProfileSave", { track_id: K.A, ver: a.ver, target_school: "가상둘째과고", math_teacher: "가상수학쌤", science_teacher: "가상과학쌤" })).ver, v0 + 1);
+  a = (await rows())["가상과가:2028"];
   eq((await sql`select school_name from admission.targets where track_id = ${K.A}`).map((x) => x.school_name), ["가상둘째과고"], "지원학교는 한 곳");
   eq(ok200(await W(T.ed, "admProfileSave", { track_id: K.A, ver: a.ver, target_school: "가상둘째과고", math_teacher: "가상수학쌤", science_teacher: "가상과학쌤" })).unchanged, true);
   eq((await W(T.ed, "admProfileSave", { track_id: K.A, ver: a.ver - 1, target_school: "가상둘째과고", math_teacher: "", science_teacher: "가상과학쌤" })).status, 409, "옛 ver");
@@ -138,8 +141,10 @@ Deno.test({ name: "입시 정보: 지원학교·담당·참고용(입력) · 입
   eq([(await sql`select school_year from people.student_tracks where id = ${K.Y}`)[0].school_year, ch.track_ver], [2030, y.track_ver + 1], "같은 등록 줄의 학년도만 바뀜");
   eq((await W(T.ad, "admProfileSave", { track_id: K.Y, ver: y.ver, track_ver: ch.track_ver, school_year: 1999 })).json.error, "입시 학년도를 확인하세요(예: 2028).");
   // 이름·학교·연락처는 [학생] 것 그대로(입시 화면에서 받지 않음)
-  ok200(await W(T.ed, "admProfileSave", { track_id: K.B, ver: 0, name: "바꾼이름", school_name: "바꾼학교", target_school: "가상과학고" }));
+  ok200(await W(T.ed, "admProfileSave", { track_id: K.B, ver: 0, name: "바꾼이름", school_name: "바꾼학교", target_school: "가상청라만과고" }));
   eq((await sql`select name, school_name from people.students where id = ${S.B}`)[0], { name: "가상과나", school_name: "가상중" });
+  // 지원학교 고르기 목록: 맡은 센터 학생 것만(송도만 맡은 입력에게는 청라 학생의 지원학교 이름이 안 보임, PR #55 검수 알림)
+  eq([ok200(await W(T.ed, "admList")).schools.includes("가상청라만과고"), ok200(await W(T.sed, "admList")).schools.includes("가상청라만과고")], [true, false]);
   const logs = await sql`select detail::text as d from core.audit_log where action = '입시 정보 고치기'`;
   eq([logs.length > 0, logs.some((x) => /가상/.test(x.d))], [true, false], "기록에 학생·담당·학교 이름 없음(바뀐 칸 이름만)");
 }});
@@ -178,7 +183,7 @@ Deno.test({ name: "학생 링크·문자: 24자 링크(DB 에는 지문만)·다
   a = (await rows(T.ad, { include_done: true }))["가상과가:2028"];
   eq([a.track_status, a.result_final], ["done", "합"], "끝낸 학생 보기에서는 보이고 입시 칸은 그대로");
   eq((await sql`select count(*)::int as n from people.student_access where student_id = ${S.A} and expires_at > now()`)[0].n, 0, "링크 막힘");
-  eq((await W(T.ed, "admLink", { track_id: K.A })).json.error, "숨긴 학생은 링크가 없습니다. 숨김을 푼 뒤 복사하세요.");
+  eq((await W(T.ed, "admLink", { track_id: K.A })).json.error, "입시 관리를 끝낸 학생은 링크가 없습니다. 다시 관리한 뒤 복사하세요.");
   eq((await sql`select status from people.students where id = ${S.A}`)[0].status, "active", "학생 자체는 그대로([학생]에 보임)");
   ok200(await W(T.ad, "admHide", { track_id: K.A, hidden: false, track_ver: h.track_ver }));
   const back = ok200(await W(T.ed, "admLink", { track_id: K.A }));
@@ -188,8 +193,28 @@ Deno.test({ name: "학생 링크·문자: 24자 링크(DB 에는 지문만)·다
   const ly = ok200(await W(T.ed, "admLink", { track_id: K.Y9 }));
   eq(new Date((await sql`select expires_at from people.student_access where token_hash = ${await hex(ly.token)}`)[0].expires_at).toISOString(), "2030-02-28T15:00:00.000Z", "가장 늦은 관리 중 학년도(2030) 기준");
   eq(ok200(await W(T.ad, "admHide", { track_id: K.Y9, hidden: true, track_ver: y9.track_ver })).links_closed, 0, "다른 학년도가 관리 중이면 링크 그대로");
-  const logs = await sql`select action, detail::text as d from core.audit_log where action in ('학생 링크 복사', '학생 새 링크', '입시 숨김', '입시 숨김 풀기')`;
+  const logs = await sql`select action, detail::text as d from core.audit_log where action in ('학생 링크 복사', '학생 새 링크', '입시 관리 끝냄', '입시 다시 관리')`;
+  eq((await sql`select count(*)::int as n from core.audit_log where action in ('입시 관리 끝냄', '입시 다시 관리')`)[0].n >= 3, true, "기록 이름은 화면 말과 같게(끝냄·다시 관리)");
   eq([logs.length >= 8, logs.some((x) => x.d.includes(l1.token) || x.d.includes(back.token) || /가상/.test(x.d))], [true, false], "기록에 링크 값·이름 없음");
+}});
+
+Deno.test({ name: "링크 만료(PR #55 검수 낮음 1): 입시 학년도 3월 1일 · 그날이 지났는데 아직 관리 중이면 복사 때부터 30일 · 관리 중 등록이 없으면 만들지 않음", ...opts, fn: async () => {
+  type LTx = Parameters<typeof untilOf>[0];
+  const inTx = <X>(f: (tx: LTx) => Promise<X>) => sql.begin((tx) => f(tx as unknown as LTx)) as Promise<X>;
+  const sid = ok200(await W(T.owner, "studentSave", { name: "가상과만", center_id: C["weiz:송도"], school_name: "가상중학교" })).id as string;
+  eq(await inTx((tx) => untilOf(tx, sid)), null, "등록 없음 → 만료 값 없음");
+  eq(await inTx((tx) => essayToken(tx, sid, "kad@test.kr", false)), null, "등록 없음 → 링크를 만들지 않음");
+  eq((await sql`select count(*)::int as n from people.student_access where student_id = ${sid}`)[0].n, 0);
+  const now = Date.now(), y = new Date(now).getUTCFullYear();
+  // 지난해 학년도(그 해 3월 1일은 이미 지남)인데 아직 관리 중 → 지금부터 30일
+  ok200(await W(T.owner, "studentTrackSave", { student_id: sid, school_year: y - 1 }));
+  const past = (await inTx((tx) => untilOf(tx, sid)))!.getTime();
+  ok(Math.abs(past - (now + 30 * 86400000)) < 120000, "지난 학년도(관리 중) → 지금부터 30일");
+  // 앞으로 올 학년도 → 그 해 3월 1일 0시(한국 시간 = 전날 15시 UTC). 30일로 늘리지 않음
+  ok200(await W(T.owner, "studentTrackSave", { student_id: sid, school_year: y + 2 }));
+  eq((await inTx((tx) => untilOf(tx, sid)))!.getTime(), Date.UTC(y + 2, 2, 1) - 9 * 3600000);
+  await sql`update people.student_tracks set status = 'done' where student_id = ${sid}`;
+  eq(await inTx((tx) => untilOf(tx, sid)), null, "관리 중 등록이 모두 끝나면 다시 null");
 }});
 
 Deno.test({ name: "입학요강·기출: 올리기(비공개 저장소·서버가 만든 위치·크기 확인·학교) · 목록·보기(열람)·내려받기(입력) · 이름·학교 고치기 · 숨기기(지우지 않음)", ...opts, fn: async () => {

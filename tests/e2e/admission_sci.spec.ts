@@ -1,6 +1,6 @@
 // 6-8 화면 시험: 입시 › 학생 목록의 '합격·링크' 보기(원본 과학고 대시보드 칸) · [입시 정보] 창 · [입학요강·기출] 탭 · 설정의 자소서 문항·문자 추가 안내 · 좁은 화면.
-//   합불(고르면 바로 저장, 1차 불 → 2차·최종 잠김), 링크·문자 복사(복사한 글을 화면 안에서 받아 확인), 지원학교 거르기, 숨김·숨김 해제(관리),
-//   권한마다 보이는 것(열람 = 합불 보기만·링크 없음, 입력 = 고르기·복사·입시 정보, 관리 = 숨김·학년도·올리기·설정).
+//   합불(고르면 바로 저장, 1차 불 → 2차·최종 잠김), 링크·문자 복사(복사한 글을 화면 안에서 받아 확인), 지원학교 거르기, 입시 관리 끝내기·다시 관리(관리, 화면 말은 [학생]과 같은 '끝냄'),
+//   권한마다 보이는 것(열람 = 합불 보기만·링크 없음, 입력 = 고르기·복사·입시 정보, 관리 = 끝내기·학년도·올리기·설정).
 // 자료는 모두 지어낸 가상 자료. 실제 저장소는 부르지 않는다: 자료 올리기의 주소·저장소 PUT·등록은 page.route 로 가짜 응답(서버 쪽 흐름은 tests/server/admission_sci_test.ts).
 // 입시 영역은 운영에서 꺼져 있고(ready=false) 이 시험 DB 에서만 켠다. 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 admission_sci/.
 import { execFileSync } from "node:child_process";
@@ -81,6 +81,8 @@ test("합격·링크(입력): 원본 칸 · 합불 고르면 저장(1차 불 →
   await sciView(page);
   await expect(page.getByRole("heading", { name: "합격·링크" })).toBeVisible();
   await expect(page.locator(".content table.t thead th")).toHaveText(["학년도", "센터", "학생", "현재 학교", "지원학교", "1차", "2차", "최종", "링크", "문자", "관리"]);
+  await expect(page.getByLabel("진단 현황"), "합격·링크 보기에는 진단 숫자 대신 합격 숫자(PR #55 검수 낮음 3)").toHaveCount(0);
+  await expect(page.getByLabel("합격 현황").locator(".kpi .k")).toHaveText(["전체 학생", "1차 합격", "2차 합격", "최종 합격", "지원학교 미정"]);
   await expect(page.locator(".content table.t tbody tr").last(), "참고용 학생은 맨 뒤").toContainText("가상과참");
   const a = row(page, "가상과갑");
   await a.getByLabel("가상과갑 1차 합불").selectOption("불");
@@ -102,12 +104,12 @@ test("합격·링크(입력): 원본 칸 · 합불 고르면 저장(1차 불 →
   await expect(row(page, "가상과참").getByRole("button", { name: /링크 복사/ })).toHaveCount(0);
   await clean(page, "합격·링크");
   await shot(page, "01_합격링크_입력");
-  // 입시 정보(입력): 지원학교·담당 — 학년도·숨김·새 링크는 없음
+  // 입시 정보(입력): 지원학교·담당 — 학년도·끝내기·새 링크는 없음
   await a.getByRole("button", { name: "가상과갑 입시 정보" }).click();
   const d = dlg(page, "입시 정보");
   await expect(d).toContainText("이름·학교·센터·연락처는");
   await expect(d.getByLabel("입시 학년도")).toHaveCount(0);
-  await expect(d.getByRole("button", { name: "숨김 처리" })).toHaveCount(0);
+  await expect(d.getByRole("button", { name: "입시 관리 끝내기" })).toHaveCount(0);
   await d.getByLabel("지원학교").fill("가상과학고");
   await d.getByLabel("수학 담당 강사").fill("가상수학");
   await clean(page, "입시 정보(입력)");
@@ -135,7 +137,7 @@ test("열람: 합불은 보기만 · 링크·문자·관리 칸 없음", async (
   await expect(tabs(page)).toHaveText(["학생 목록", "입학요강·기출", "사용 안내"]);
 });
 
-test("관리: 입시 학년도·숨김 처리(확인 창 → 목록에서 빠짐·링크 막힘) → 끝낸 학생 보기 → 숨김 해제", async ({ page }) => {
+test("관리: 입시 학년도·입시 관리 끝내기(확인 창 → 목록에서 빠짐·링크 막힘) → 끝낸 학생 보기('끝냄') → 다시 관리", async ({ page }) => {
   await open(page, "sci-ad@test.kr");
   await sciView(page);
   await row(page, "가상과을").getByRole("button", { name: "가상과을 링크 복사" }).click();
@@ -145,18 +147,21 @@ test("관리: 입시 학년도·숨김 처리(확인 창 → 목록에서 빠짐
   await expect(d.getByLabel("입시 학년도")).toHaveValue("2028");
   await clean(page, "입시 정보(관리)");
   await shot(page, "03_입시정보_관리", false);
-  await d.getByRole("button", { name: "숨김 처리" }).click();
-  await expect(dlg(page, "숨김 처리")).toContainText("이 학생을 숨김 처리하시겠습니까?");
-  await dlg(page, "숨김 처리").getByRole("button", { name: "숨김 처리" }).click();
+  await d.getByRole("button", { name: "입시 관리 끝내기" }).click();
+  await expect(dlg(page, "입시 관리 끝내기")).toContainText("이 학생의 입시 관리를 끝내시겠습니까?");
+  await dlg(page, "입시 관리 끝내기").getByRole("button", { name: "끝내기" }).click();
   await expect(row(page, "가상과을")).toHaveCount(0);
   expect((await db`select count(*)::int as n from people.student_access where student_id = ${S.B} and expires_at > now()`)[0].n, "링크 막힘").toBe(0);
   await page.getByText("끝낸(지난 학년도) 학생도 보기").click();
-  await expect(row(page, "가상과을")).toContainText("숨김");
+  await expect(row(page, "가상과을")).toContainText("끝냄");
+  await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "생기부 진단" }).click();
+  await expect(row(page, "가상과을"), "보기마다 같은 말(PR #55 검수 낮음 2)").toContainText("끝냄");
+  await sciView(page);
   await expect(row(page, "가상과을").getByRole("button", { name: /링크 복사/ })).toHaveCount(0);
   await row(page, "가상과을").getByRole("button", { name: "가상과을 입시 정보" }).click();
-  await dlg(page, "입시 정보").getByRole("button", { name: "숨김 해제" }).click();
-  await dlg(page, "숨김 해제").getByRole("button", { name: "숨김 해제" }).click();
-  await expect(row(page, "가상과을")).not.toContainText("숨김");
+  await dlg(page, "입시 정보").getByRole("button", { name: "다시 관리" }).click();
+  await dlg(page, "다시 관리").getByRole("button", { name: "다시 관리" }).click();
+  await expect(row(page, "가상과을")).not.toContainText("끝냄");
   expect((await db`select status from people.student_tracks where id = ${S.tB}`)[0].status).toBe("active");
 });
 
@@ -164,6 +169,7 @@ test("입학요강·기출(관리): 올리기(학교는 파일 이름에서) →
   await open(page, "sci-ad@test.kr", "/#/weiz/admission/materials");
   await expect(page.getByRole("heading", { name: "입학요강 목록" })).toBeVisible();
   await expect(page.locator(".content")).toContainText("파일이 없습니다.");
+  await expect(page.locator("aside.side"), "학생 거르기와 상관없는 화면은 왼쪽 칸 없음(PR #55 검수 알림)").toHaveCount(0);
   await page.route(`${WEB}/__fake_store/**`, (r: Route) => r.fulfill({ status: 200, body: "{}" }));
   let n = 0;
   await page.route(API, async (r: Route) => {
@@ -262,6 +268,11 @@ test("좁은 화면(390px): 합격·링크 보기·입학요강이 가로로 넘
   await sciView(page);
   const over = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(await over(), "학생 목록").toBeLessThanOrEqual(0);
+  // 숫자 칸 글자가 세로로 한 글자씩 쌓이지 않음(PR #55 검수 낮음 3): 칸 이름이 한 줄(높이 24px 이하)
+  for (const k of await page.getByLabel("합격 현황").locator(".kpi .k").all()) expect((await k.boundingBox())!.height, (await k.textContent()) ?? "").toBeLessThanOrEqual(24);
+  await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "생기부 진단" }).click();
+  for (const k of await page.getByLabel("진단 현황").locator(".kpi .k").all()) expect((await k.boundingBox())!.height, (await k.textContent()) ?? "").toBeLessThanOrEqual(24);
+  await sciView(page);
   await shot(page, "07_좁은화면_목록");
   await page.goto("/#/weiz/admission/materials");
   await expect(page.getByLabel("입학요강 목록")).toBeVisible();

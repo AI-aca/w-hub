@@ -1,7 +1,7 @@
 // 입시 › 학생 목록 — 과학고 사이트(2027SCI eb11e38 대시보드)에서 옮긴 것: 1차·2차·최종 합불, 입시 정보 고치기(지원학교·담당·참고용·입시 학년도),
-// 숨김(입시에서 빼기 + 학생 링크 막기), 학생 링크·문자 문구 복사. 6-8. 목록 자체는 students.ts admList 하나(6-3 목록과 합침).
+// 입시 관리 끝내기(원본 '숨김' — 입시에서 빼기 + 학생 링크 막기, 화면 말은 [학생]과 같은 '끝냄', PR #55 검수 낮음 2), 학생 링크·문자 문구 복사. 6-8. 목록 자체는 students.ts admList 하나(6-3 목록과 합침).
 //   학생 기본 정보(이름·학교·학년·센터·연락처)는 [학생] 것을 그대로 쓴다 — 여기서는 고치지 않고, 새 학생도 만들지 않는다(등록은 [학생] › 구분).
-//   권한(원본과 같게): 합불·입시 정보·링크·문자 = 입력(원본 '교사') 이상, 숨김·새 링크·입시 학년도 바꾸기 = 관리. 열람은 보기만.
+//   권한(원본과 같게): 합불·입시 정보·링크·문자 = 입력(원본 '교사') 이상, 끝내기·새 링크·입시 학년도 바꾸기 = 관리. 열람은 보기만.
 //   입시 칸(admission.profiles)은 등록 줄(입시 학년도) 하나에 한 줄 — 처음 고칠 때 만든다. 동시 수정은 ver 로 막는다(처음 = 0).
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
@@ -104,7 +104,8 @@ export default [
         changed.push("입시 학년도");
       }
       if (!changed.length) return { ok: true, unchanged: true };
-      if (changed.some((c) => c !== "입시 학년도" && c !== "지원학교")) await saveProfile(tx, t.id, b.ver, me.email, { math_teacher: math, science_teacher: sci, is_reference: ref });
+      // 지원학교만 바꿀 때도 입시 칸 번호(ver)로 덮어쓰기를 막는다(PR #55 검수 낮음 4)
+      if (changed.some((c) => c !== "입시 학년도")) await saveProfile(tx, t.id, b.ver, me.email, { math_teacher: math, science_teacher: sci, is_reference: ref });
       const ver = Number((await tx`select ver from admission.profiles where track_id = ${t.id}`)[0]?.ver ?? 0);
       if (changed.includes("지원학교")) {
         // 지원학교는 한 곳(원본과 같음): 다른 이름 줄을 지우고 새 이름을 첫 줄로
@@ -117,7 +118,7 @@ export default [
   }),
 
   defineAction({
-    // 숨김(원본 toggleStudentHidden, 관리만): 입시에서만 빼기(등록 줄 '끝냄') + 학생 링크 막기. 학생 정보·자료는 그대로(지우지 않음).
+    // 입시 관리 끝내기·다시 관리(원본 숨김 toggleStudentHidden, 관리만): 입시에서만 빼기(등록 줄 '끝냄') + 학생 링크 막기. 학생 정보·자료는 그대로(지우지 않음).
     //   다시 보이기 = 등록 줄 '관리 중'. 막은 링크는 되살리지 않는다(복사하면 새 링크 — 52번 4-8 S-4)
     name: "admHide", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, access, me, body: b }) => {
@@ -130,24 +131,24 @@ export default [
       // 링크는 학생 단위 — 다른 학년도 등록이 아직 관리 중이면 막지 않는다
       const [other] = await tx`select 1 from people.student_tracks where student_id = ${t.student_id} and track = 'sci' and status = 'active'`;
       const closed = hide && !other ? await expireLinks(tx, t.student_id) : 0;
-      await log(tx, me.email, hide ? "입시 숨김" : "입시 숨김 풀기", { track_id: t.id, school_year: t.school_year, links_closed: closed }, ws, AREA);
+      await log(tx, me.email, hide ? "입시 관리 끝냄" : "입시 다시 관리", { track_id: t.id, school_year: t.school_year, links_closed: closed }, ws, AREA);
       return { ok: true, track_ver: r.ver, links_closed: closed };
     },
   }),
 
   defineAction({
     // 학생 링크·문자 문구 복사(원본 studentLink·copySmsTemplate): 링크 값 + 문자 추가 안내(설정). 주소·문구는 화면이 만든다(lib admission_sci essayLink·smsText).
-    //   renew = 새 링크(관리만): 앞 링크는 바로 막힘. 참고용 학생·숨긴 학생은 링크가 없음(원본 '-')
+    //   renew = 새 링크(관리만): 앞 링크는 바로 막힘. 참고용 학생·끝낸 학생은 링크가 없음(원본 '-')
     name: "admLink", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, access, me, body: b }) => {
       const t = await trackOf(tx, ws, access!, b.track_id);
       const renew = b.renew === true;
       if (renew && access!.role !== "admin" && access!.role !== "owner") fail("새 링크는 관리 권한이 있어야 만들 수 있습니다.", 403, "forbidden");
-      if (t.status !== "active" || t.student_status !== "active") fail("숨긴 학생은 링크가 없습니다. 숨김을 푼 뒤 복사하세요.");
+      if (t.status !== "active" || t.student_status !== "active") fail("입시 관리를 끝낸 학생은 링크가 없습니다. 다시 관리한 뒤 복사하세요.");
       const [p] = await tx`select is_reference from admission.profiles where track_id = ${t.id}`;
       if (p?.is_reference) fail("참고용 학생은 링크가 없습니다.");
       const r = await essayToken(tx, t.student_id, me.email, renew);
-      if (!r) fail("숨긴 학생은 링크가 없습니다. 숨김을 푼 뒤 복사하세요.");
+      if (!r) fail("입시 관리를 끝낸 학생은 링크가 없습니다. 다시 관리한 뒤 복사하세요.");
       const [n] = await tx`select value from core.settings where key = ${SMS_KEY}`;
       await log(tx, me.email, renew ? "학생 새 링크" : "학생 링크 복사", { track_id: t.id, created: r!.created, sms: b.sms === true }, ws, AREA);
       return { ok: true, token: r!.token, expires_at: r!.expires_at, notice: typeof n?.value === "string" ? String(n.value).slice(0, SMS_NOTICE_MAX) : "" };
