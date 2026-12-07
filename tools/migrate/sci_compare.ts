@@ -161,7 +161,9 @@ export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, da
     const sid = sidOf.get(s.id);
     if (!sid) continue;
     const [f] = await sql`select storage_path, file_size::int as size, parsed_text from admission.record_files where legacy_key = ${REF.rec + s.id}`;
-    const parsed = of("parsed").filter((p) => okOf(p.link) === s.id).sort((a, b) => (padId(a.id) < padId(b.id) ? 1 : -1))[0];
+    // 옮기기와 같이: 만든 시각이 가장 늦은 것(같으면 번호가 큰 것)
+    const parsed = of("parsed").filter((p) => okOf(p.link) === s.id)
+      .sort((a, b) => (ms(b.at) ?? -Infinity) - (ms(a.at) ?? -Infinity) || (String(a.id) < String(b.id) ? 1 : -1))[0];
     if (!f) { if (s.rpath || parsed) bad(`학생 ${String(s.id).slice(0, 8)}`, "생기부 파일 줄 없음"); continue; }
     res.record_files++;
     chk(`학생 ${String(s.id).slice(0, 8)}`, "생기부 파일", [f.storage_path, f.size], [s.rpath ? `${sid}/legacy-sci-${s.id}.pdf` : null, s.rpath ? s.rsize : 0]);
@@ -180,6 +182,7 @@ export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, da
 
   // ⑥ 설정·지시문·파일
   for (const s of of("set")) {
+    if (s.dup || s.tie) { note("같은 키의 옛 설정 줄 가운데 옮기지 않은 것(목록)"); continue; }
     if (s.key === "schools") {
       for (const c of schoolsOf(s.value).schools) {
         const [e] = await sql`select id::int as id, include_spaces, updated_by from admission.essay_schools where workspace_id = 'weiz' and school_name = ${c.name} and coalesce(school_year, 0) = ${c.year ?? 0}`;

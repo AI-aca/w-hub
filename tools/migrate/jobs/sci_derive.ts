@@ -1,7 +1,8 @@
 // 옛 과학고(2027SCI) 자료 가운데 글자 칸 안의 JSON·파일 이름을 W-HUB 의 TS 함수로 푸는 부분(6-12). 옮기기(jobs/sci.ts derive)와 전수 대조(sci_compare.ts)가 같은 함수를 쓴다.
 //   - 예상질문: 옛 interview_practice 의 질문 칸은 AI 응답 글 그대로(```json 껍데기 포함) → W-HUB parseQuestions(6-10) 로 읽고, 답의 열쇠(질문 제목)는 W-HUB questionTitle.
 //     옛 답(answers_json)은 '질문 제목 → 답' JSON 글. 자소서·생기부 질문 제목 어디에도 없는 답은 옮길 곳이 없어 개수로 알린다(버리지 않음 — 목록).
-//   - 옛 채점 결과(record_basis): 총점 글('…🚨' 가 붙을 수 있음) → 숫자 + 빠진 학기 표시, 근거 JSON 글 → JSON.
+//   - 옛 채점 결과(record_basis, 학생마다 한 줄): 총점 글 → 숫자, 근거 JSON 글 → JSON. 빠진 학기 표시(🚨)는 원본이 학생 칸 record_score_ai 에만 적었으므로
+//     그 학생의 record_score_ai 에서 읽는다(총점 글에 붙어 있어도 읽음). 점수 글과 총점이 다르거나 지원학교가 학생 지원학교와 다르면 표시(목록용).
 //   - 학교별 문항 설정(settings 'schools' JSON 글) → 학교·문항·세부 항목.
 //   - 입학요강·기출 파일: 옛 저장소 파일 이름(ENC_ + base64url 또는 영문 줄임) → 보이는 이름, 종류(입학요강/기출)는 옛 화면의 거르기 낱말로, 학교는 W-HUB matSchoolOf.
 // 모양이 깨진 값은 던지지 않고 bad 표시를 단다(옮기기가 목록으로 낸다).
@@ -112,14 +113,21 @@ export function matKindOf(dname: string): "guide" | "exam" | null {
 /** 옮기기 derive: 원본 줄에 칸을 더한다(줄 수 그대로) */
 export function deriveSci(rows: Row[]): void {
   const objs = new Map(rows.filter((r) => r.t === "obj").map((r) => [`${r.bucket}/${r.name}`, r]));
+  // 자식 줄은 학생을 student_link 로 가리킨다(링크가 빈 옛 학생은 번호로 — 원본 화면과 같음)
+  const stu = new Map<string, Row>();
+  for (const r of rows) if (r.t === "student") { stu.set(str(r.id), r); if (str(r.link)) stu.set(str(r.link), r); }
+  const withBasis = new Set(rows.filter((r) => r.t === "basis").map((r) => stu.get(str(r.link))).filter(Boolean));
   for (const r of rows) {
     if (r.t === "student") {
       const p = recPathOf(r.rlink), o = p ? objs.get(`${OLD_REC_BUCKET}/${p}`) : undefined;
-      Object.assign(r, { rpath: p, rsize: o ? Number(o.size ?? 0) : 0, robj: !!o, rat: o?.at ?? null, link_ok: OLD_LINK_RE.test(str(r.link)) });
+      Object.assign(r, { rpath: p, rsize: o ? Number(o.size ?? 0) : 0, robj: !!o, rat: o?.at ?? null, link_ok: OLD_LINK_RE.test(str(r.link)),
+        score_no_basis: str(r.score_ai).trim() !== "" && !withBasis.has(r) });
     } else if (r.t === "iq") Object.assign(r, interviewOf(r));
     else if (r.t === "basis") {
-      const t = totalOf(r.total_raw), d = detailsOf(r.details_raw);
-      Object.assign(r, { total: t.total, missing: t.missing, total_bad: t.bad, details: d.details, details_bad: d.bad });
+      const t = totalOf(r.total_raw), d = detailsOf(r.details_raw), st = stu.get(str(r.link));
+      const sa = st && str(st.score_ai).trim() !== "" ? totalOf(st.score_ai) : null;
+      Object.assign(r, { total: t.total, missing: t.missing || !!sa?.missing, total_bad: t.bad, details: d.details, details_bad: d.bad,
+        score_differs: !!sa && sa.total !== t.total, target_differs: !!st && str(st.target) !== str(r.target) });
     } else if (r.t === "set" && r.key === "schools") {
       const s = schoolsOf(r.value);
       Object.assign(r, { schools: s.schools, schools_bad: s.bad });

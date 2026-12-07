@@ -15,6 +15,8 @@
 //                   --review=<파일>           확인 목록(옛 번호·까닭만)을 파일로
 //                   --live-ok=<확인 글자>      실서버로 보이는 곳에 run --apply·undo --apply 할 때만 필요(jobs/record.ts LIVE_OK). 시험 DB 에는 필요 없음
 // 옵션(sci — 과학고, 6-12): --school-years=2026,2027|2026-2027  옮길 입시 학년도. 미리 보기는 없으면 모두, 넣기(run)는 꼭 있어야 함. 범위 밖 학생은 건너뜀(개수만)
+//                   --gifted=skip|column  옛 영재 결과(result_gifted) 처리 — W-HUB 에 칸이 없어 넣기(run)는 이 값이 꼭 있어야 함. skip = 옮기지 않음(미리 보기에 값별 수),
+//                                         column = 칸이 생긴 뒤 잇는다(지금은 멈춤)
 //                   --review=<파일> · --live-ok=<jobs/sci.ts LIVE_OK> 는 record 와 같음
 //   파일(저장소)은 record_files_copy.ts(--job=record|sci), 전수 대조는 record_compare.ts·sci_compare.ts.
 // 접속: --source=cli:<옛 DB ref> · --target=cli:<W-HUB ref> 면 로그인된 supabase CLI 를 빌려 비밀번호 없이(conn.ts — 원본은 읽기 전용 질의,
@@ -285,6 +287,12 @@ async function optsOf(args: string[], id: string): Promise<Record<string, unknow
   if (sy !== undefined) {
     if (id !== "sci") throw new Error(`작업 ${id} 에는 --school-years 옵션이 없습니다.`);
     o.school_years = schoolYearsOpt(sy);
+  }
+  const gf = val("gifted");
+  if (gf !== undefined) {
+    if (id !== "sci") throw new Error(`작업 ${id} 에는 --gifted 옵션이 없습니다.`);
+    if (gf !== "skip" && gf !== "column") throw new Error("--gifted 는 skip 또는 column 이어야 합니다.");
+    o.gifted = gf;
   }
   return o;
 }
