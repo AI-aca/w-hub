@@ -57,7 +57,7 @@ export async function startEssayAi(tx: Tx, ctx: EssayCtx, by: string, p: { kind:
     fail(`자소서 내용이 너무 짧거나 비어있습니다.${q && (q.limit || q.details.length) ? " 문항 제한 글자 수의 60% 이상 쓴 뒤 받을 수 있습니다." : ""}`, 409, "too_short");
   }
   const key = await aiKey(tx);
-  if (!key) fail("AI 키가 아직 없습니다. 원장님이 관리 › 설정에서 넣은 뒤 다시 해 주세요.", 409, "ai_off");
+  if (!key) fail("AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요.", 409, "ai_off");
   const prompt = (await promptsOf(tx, ctx.workspace_id, [kind]))[kind];
   if (!prompt) fail(`AI 지시문이 아직 없습니다(${PROMPT_KO[kind]}). 원장님이 입시 › 설정 › AI 지시문에서 넣은 뒤 다시 해 주세요.`, 409, "prompt_missing");
   const hash = await sha256(`${p.kind}|${p.school}|${p.label}|${p.text}`);

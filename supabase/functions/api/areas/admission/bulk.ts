@@ -43,7 +43,7 @@ export default [
                    where x.workspace_id = ${ws} and x.area = ${AREA} and x.status in ('queued', 'running')
                    order by x.target->>'student_id', x.created_at desc) j on j.sid = s.id::text
         where f.status = 'active' and f.parsed_text is not null and f.stage in ('A', 'B', 'C')
-          and not exists (select 1 from admission.diagnoses d where d.record_file_id = f.id)
+          and not exists (select 1 from admission.diagnoses d where d.record_file_id = f.id and d.status = 'active')
           and s.workspace_id = ${ws} and s.status = 'active'
           and exists (select 1 from people.student_tracks t where t.student_id = s.id and t.track = 'sci' and t.status = 'active')
           and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))

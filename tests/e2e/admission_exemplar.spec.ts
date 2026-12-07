@@ -83,7 +83,7 @@ test("권한: 입력은 합격 사례 탭이 없고 주소로 와도 막힘", as
   await expect(page.locator(".content")).toContainText("관리 권한이 있어야 볼 수 있습니다.");
 });
 
-test("① 올리기(관리): 파일명에서 합격자 이름 → 고치기 → 두 개씩 올리기 → 학교를 못 찾은 파일은 ④에서 넣으라는 안내 (저장소·작업은 가짜 응답)", async ({ page }) => {
+test("① 업로드(관리): 파일명에서 합격자 이름 → 고치기 → 두 개씩 업로드 → 학교를 못 찾은 파일은 ④에서 넣으라는 안내 (저장소·작업은 가짜 응답)", async ({ page }) => {
   const seen: string[] = [];
   await open(page, "ex-ad@test.kr", "/#/weiz/admission/exemplars");
   await expect(tabs(page)).toHaveText(["학생 목록", "일괄 업로드·진단", "합격 사례", "입학요강·기출", "설정", "사용 안내"]);
@@ -102,8 +102,8 @@ test("① 올리기(관리): 파일명에서 합격자 이름 → 고치기 → 
     if (b.action === "admExJobGet") return r.fulfill({ json: { ok: true, job: job(b.job_id, "done", { message: "글자로 바꾸기를 마쳤습니다." }) } });
     return r.continue();
   });
-  const card = page.getByLabel("합격자 생기부 올리기");
-  await expect(card).toContainText("합격 구분이 같은 파일끼리만 한 번에 올려 주세요.");
+  const card = page.getByLabel("합격자 생기부 업로드");
+  await expect(card).toContainText("합격 구분이 같은 파일끼리만 한 번에 업로드해 주세요.");
   await expect(card).toContainText("저장소에는 번호로만 저장되고, 합격자 이름은 이 화면의 목록에만 보입니다.");
   const pdf = (name: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상 " + name) });
   await card.getByLabel("합격자 생기부 PDF 여러 개").setInputFiles([pdf("[생기부] 가상갑 (가상중).pdf"), pdf("가상을_사본.pdf")]);
@@ -113,8 +113,8 @@ test("① 올리기(관리): 파일명에서 합격자 이름 → 고치기 → 
   await card.getByRole("button", { name: "업로드" }).click();
   await expect(card.getByRole("alert")).toHaveText("합격 구분을 먼저 고르세요.");
   await card.getByLabel("합격 구분").selectOption("gifted_doc");
-  await clean(page, "올리기 준비");
-  await shot(page, "01_올리기_준비");
+  await clean(page, "업로드 준비");
+  await shot(page, "01_업로드_준비");
   await card.getByRole("button", { name: "업로드" }).click();
   await expect(dlg(page, "합격 사례 업로드")).toContainText(`고른 2개 파일을 "영재학교 서류 합격"(으)로 업로드합니다. 시작할까요?`);
   await dlg(page, "합격 사례 업로드").getByRole("button", { name: "확인" }).click();
@@ -124,7 +124,7 @@ test("① 올리기(관리): 파일명에서 합격자 이름 → 고치기 → 
   expect(seen.filter((x) => x.startsWith("add")).sort()).toEqual(["add 가상갑 gifted_doc", "add 가상을 gifted_doc"]);
   await expect(page.getByLabel("업로드 로그")).toContainText("학교명을 찾지 못했습니다(④에서 넣기)");
   await expect(page.getByLabel("업로드 로그")).toContainText("업로드·변환 완료: 가상갑 가상중 영재학교 서류 합격");
-  await shot(page, "02_올리기_끝");
+  await shot(page, "02_업로드_끝");
   await end.getByRole("button", { name: "확인" }).click();
   await expect(card.locator("tbody tr")).toHaveCount(0);
 });

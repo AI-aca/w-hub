@@ -62,7 +62,7 @@ export async function runningJob(tx: Tx, ws: string, studentId: string) {
 
 /** 작업을 시작할 수 있는지(AI 키·필요한 지시문) — 파일을 올리기 전에도 불러 미리 알린다. 돌려줌 = 돌 단계 */
 export async function jobReady(tx: Tx, ws: string, diagnose: boolean, hasText: boolean): Promise<Step[]> {
-  if (!(await aiKey(tx))) fail("AI 키가 아직 없습니다. 원장님이 관리 › 설정에서 넣은 뒤 다시 해 주세요.", 409, "ai_off");
+  if (!(await aiKey(tx))) fail("AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요.", 409, "ai_off");
   const steps = stepsOf({ diagnose }, hasText);
   const need: PromptKey[] = [...(steps.includes("parse") ? ["pdf" as PromptKey] : []), ...(diagnose ? EXTRACT_KEYS : [])];
   const miss = missingPrompts(await promptsOf(tx, ws, need), need);
@@ -84,7 +84,7 @@ export async function newJob(tx: Tx, ws: string, by: string, t: JobTarget, hasTe
     and target->>'student_id' = ${t.student_id} and status in ('queued', 'running') order by created_at desc limit 1`;
   if (open && t.diagnose && open.kind === "record_diag" && Number(open.rf) === t.record_file_id) return { id: open.id as string, claim: null, running: true };
   if (open) fail("이 학생은 이미 진행 중인 작업이 있습니다. 끝난 뒤 다시 해 주세요.", 409, "job_running");
-  if (t.diagnose && !redo && (await tx`select 1 from admission.diagnoses where record_file_id = ${t.record_file_id} limit 1`).length) {
+  if (t.diagnose && !redo && (await tx`select 1 from admission.diagnoses where record_file_id = ${t.record_file_id} and status = 'active' limit 1`).length) {
     fail("이 생기부 파일은 이미 진단했습니다. 같은 파일을 다시 진단하면 AI 요금이 한 번 더 듭니다. 꼭 다시 하려면 학생 화면의 [다시 진단]에서 확인한 뒤 진행해 주세요.", 409, "already_diagnosed");
   }
   const plan = await jobReady(tx, ws, t.diagnose, hasText);
@@ -199,7 +199,7 @@ async function parse(ws: string, t: JobTarget, by: string, until: number) {
   });
   const buf = await download(prep.bucket, prep.path, RECORD_BUCKET.maxBytes);
   // 내용이 정말 PDF 인지(파일 첫 글자 '%PDF-') — 저장소 형식 제한은 브라우저가 보낸 표시만 보므로, AI 를 부르기 전에 서버가 확인한다(검수 낮음 5)
-  if (new TextDecoder().decode(buf.subarray(0, 1024)).indexOf("%PDF-") < 0) fail("올린 파일이 PDF가 아닙니다. 생기부 PDF 파일을 다시 올려 주세요.");
+  if (new TextDecoder().decode(buf.subarray(0, 1024)).indexOf("%PDF-") < 0) fail("업로드한 파일이 PDF가 아닙니다. 생기부 PDF 파일을 다시 업로드해 주세요.");
   const hash = await sha256Bytes(buf);
   const { text } = await geminiPdf(prep.key, buf, prep.prompt, until);
   await db(async (tx) => {
@@ -215,7 +215,7 @@ async function extract(ws: string, t: JobTarget, jobId: string, by: string, unti
     const [done] = await tx`select id::int as id, total::float8 as total, gate_status from admission.diagnoses where job_id = ${jobId} limit 1`;
     if (done) return { done };
     const [r] = await tx`select parsed_text from admission.record_files where id = ${t.record_file_id}`;
-    if (!r?.parsed_text) fail("글자로 바꾼 생기부가 없습니다. 먼저 올려 주세요.");
+    if (!r?.parsed_text) fail("글자로 바꾼 생기부가 없습니다. 먼저 업로드해 주세요.");
     const key = await aiKey(tx), p = await promptsOf(tx, ws, EXTRACT_KEYS);
     if (!key) fail("AI 키가 없습니다.");
     const miss = missingPrompts(p, EXTRACT_KEYS);
@@ -281,7 +281,7 @@ async function advise(ws: string, diagId: number, by: string, until: number, onl
 export async function newAdviceJob(tx: Tx, ws: string, by: string, d: { id: number; student_id: string; record_file_id: number | null; stage: Stage }) {
   await tx`select pg_advisory_xact_lock(hashtext(${`adm-job|${d.student_id}`}))`;
   if (await runningJob(tx, ws, d.student_id)) fail("이 학생은 이미 진행 중인 작업이 있습니다. 끝난 뒤 다시 해 주세요.", 409, "job_running");
-  if (!(await aiKey(tx))) fail("AI 키가 아직 없습니다. 원장님이 관리 › 설정에서 넣은 뒤 다시 해 주세요.", 409, "ai_off");
+  if (!(await aiKey(tx))) fail("AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요.", 409, "ai_off");
   const tpl = (await promptsOf(tx, ws, ["advice"])).advice ?? "";
   if (!tpl) fail("조언 AI 지시문이 아직 없습니다. 원장님이 지시문을 넣은 뒤 다시 해 주세요.", 409, "prompt_missing");
   if (!tpl.includes("{{PLAN}}")) fail("조언 AI 지시문이 새 형식({{PLAN}} 표지)이 아닙니다. 지시문을 고친 뒤 다시 해 주세요.", 409, "prompt_missing");
@@ -328,7 +328,7 @@ export async function newExJob(tx: Tx, ws: string, by: string, fileId: number, k
 
 /** 합격 사례 작업을 시작할 수 있는지(AI 키·필요한 지시문 — 올리기 전에도 불러 미리 알린다). 거르기 지시문(ex_keep)은 없어도 됨 */
 export async function exReady(tx: Tx, ws: string, kind: "ex_parse" | "ex_extract"): Promise<void> {
-  if (!(await aiKey(tx))) fail("AI 키가 아직 없습니다. 원장님이 관리 › 설정에서 넣은 뒤 다시 해 주세요.", 409, "ai_off");
+  if (!(await aiKey(tx))) fail("AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요.", 409, "ai_off");
   const need: PromptKey[] = kind === "ex_parse" ? ["pdf"] : EX_KEYS;
   const miss = missingPrompts(await promptsOf(tx, ws, need), need);
   if (miss.length) fail(`AI 지시문이 아직 없습니다(${miss.join(", ")}). 원장님이 지시문을 넣은 뒤 다시 해 주세요.`, 409, "prompt_missing");

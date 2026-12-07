@@ -46,7 +46,7 @@ function aiPane(app: App, it: Item, kind: AiKind, canEdit: boolean, admin: boole
       ${admin && r ? html`<button class="btn sm" ?disabled=${!!job} @click=${() => reset(app, kind, it, what)}>초기화</button>` : nothing}
       ${changed(it.key) ? html`<span class="note">저장하지 않은 고친 글로 받습니다.</span>` : nothing}
     </div>
-    ${d.ai_ready ? nothing : html`<div class="note">AI 키가 아직 없어 쓸 수 없습니다. 원장님이 관리 › 설정에서 넣으면 쓸 수 있습니다.</div>`}
+    ${d.ai_ready ? nothing : html`<div class="note">AI 키가 아직 없어 쓸 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.</div>`}
     ${job ? html`<div class="callout al-in" role="status">${job.msg} 이 창을 닫아도 계속 만들어집니다.</div>` : nothing}
     ${r ? html`<div class="ps-ai" aria-label=${`${what} 결과`}>${kind === "checklist" ? checklistView(r.body) : md(r.body)}<div class="note">${ymdhm(r.created_at)} 결과</div></div>`
       : job ? nothing : html`<div class="empty">아직 받은 결과가 없습니다.</div>`}`;

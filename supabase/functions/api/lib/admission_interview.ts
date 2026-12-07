@@ -76,7 +76,7 @@ export async function psInput(tx: Tx, ctx: EssayCtx): Promise<string> {
 export async function recordInput(tx: Tx, ctx: EssayCtx): Promise<string> {
   const [f] = await tx`select parsed_text from admission.record_files where student_id = ${ctx.student_id} and status = 'active' and coalesce(parsed_text, '') <> ''
     order by uploaded_at desc, id desc limit 1`;
-  if (!f) fail("글자로 바꾼 생기부가 없습니다. [생기부 진단] 탭에서 생기부를 올리고 글자로 바꾼 뒤 만드세요.", 409, "no_input");
+  if (!f) fail("글자로 바꾼 생기부가 없습니다. [생기부 진단] 탭에서 생기부를 업로드하고 글자로 바꾼 뒤 만드세요.", 409, "no_input");
   return `[데이터]:\n${f.parsed_text}`;
 }
 
@@ -106,7 +106,7 @@ export async function startIq(tx: Tx, ctx: EssayCtx, by: string, p: { kind: IqKi
   const [has] = await tx`select 1 from admission.interviews where track_id = ${ctx.track_id} and kind = ${p.kind}`;
   if (has && !p.redo) fail(`이미 ${IQ_KO[p.kind]} 예상질문이 있습니다. 다시 만들면 기존 질문이 새 질문으로 바뀌고 되돌릴 수 없습니다(AI 요금도 한 번 더 듭니다).`, 409, "exists");
   const key = await aiKey(tx);
-  if (!key) fail("AI 키가 아직 없습니다. 원장님이 관리 › 설정에서 넣은 뒤 다시 해 주세요.", 409, "ai_off");
+  if (!key) fail("AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요.", 409, "ai_off");
   const prompt = (await promptsOf(tx, ctx.workspace_id, [kind]))[kind];
   if (!prompt) fail(`AI 지시문이 아직 없습니다(${PROMPT_KO[kind]}). 원장님이 입시 › 설정 › AI 지시문에서 넣은 뒤 다시 해 주세요.`, 409, "prompt_missing");
   const input = p.kind === "ps" ? await psInput(tx, ctx) : await recordInput(tx, ctx);

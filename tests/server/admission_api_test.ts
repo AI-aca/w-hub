@@ -321,7 +321,7 @@ Deno.test({ name: "글자로 바꾸기만 다시(입력)·진단과 결과 요�
   const n0 = AI.calls.length;
   const { add: addX } = await upload(T.ed, S.B, {}, new TextEncoder().encode("가상 글자 파일(PDF 아님)"));
   const bad = await waitJob(T.vw, ok200(addX).job_id);
-  eq([bad.status, bad.error, AI.calls.length], ["failed", "올린 파일이 PDF가 아닙니다. 생기부 PDF 파일을 다시 올려 주세요.", n0]);
+  eq([bad.status, bad.error, AI.calls.length], ["failed", "업로드한 파일이 PDF가 아닙니다. 생기부 PDF 파일을 다시 업로드해 주세요.", n0]);
   // 관리가 올리면서 바로 진단(원본 '업로드하고 진단하기')
   const { add: add2 } = await upload(T.ad, S.E, { diagnose: true });
   const j = await waitJob(T.vw, ok200(add2).job_id);
@@ -429,6 +429,106 @@ Deno.test({ name: "조언 다시 만들기(6-4): 관리만 · 점수 그대로 �
   eq((await waitJob(T.vw, ok200(await W(T.ad, "admAdviceRedo", { diagnosis_id: d.id })).job_id)).status, "done", "바로 다시 시작");
   const logs = await sql`select action from core.audit_log where action = '생기부 조언 다시 만들기'`;
   eq(logs.length, 3, "다시 만들 때마다 기록(성공 3번)");
+}});
+
+// ── 품질 고치기 1차: 진단 숨기기·원본 PDF 숨기기(원본 deleteAnalysis·deleteOriginal·'목록에서 삭제' — 지우지 않음) ──
+Deno.test({ name: "숨기기(품질 1차): 관리만 · 지금 진단은 남은 것 중 최근(없으면 진단 전) · 숨긴 진단은 목록·이력·진단지에서 빠짐 · 다시 보이기 · 원본 PDF 숨기기", ...opts, fn: async () => {
+  const sid = ok200(await W(T.owner, "studentSave", { name: "가상바", center_id: C["weiz:송도"], school_name: "가상중학교" })).id as string;
+  ok200(await W(T.owner, "studentTrackSave", { student_id: sid, school_year: 2028 }));
+  const file = async (stage: string, ago: string) => (await sql`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text, uploaded_at)
+    values (${sid}, ${stage}, ${`${sid}/q6${stage}.pdf`}, ${`가상 ${stage}.pdf`}, '가상 바꾼 글', now() - ${ago}::interval) returning id::int as id`)[0].id as number;
+  const diag = async (s: string, f: number | null, stage: string, total: number, ago: string) => (await sql`insert into admission.diagnoses (student_id, record_file_id, engine, stage, total, scores_json, created_at)
+    values (${s}, ${f}, 'record', ${stage}, ${total}, '{}', now() - ${ago}::interval) returning id::int as id`)[0].id as number;
+  const f1 = await file("A", "3 days"), f2 = await file("B", "1 day");
+  const d1 = await diag(sid, f1, "A", 200, "2 days"), d2 = await diag(sid, f2, "B", 250, "1 hour");
+  const dB = await diag(S.B, null, "B", 100, "1 hour"); // 청라 학생
+  const row = async () => ok200(await W(T.vw, "admList")).rows.find((r: J) => r.student_id === sid);
+  /** 목록의 '지금 진단'(학생마다 가장 최근 진단) */
+  const last = async () => { const l = (await row()).last; return l ? [l.id, l.stage, l.total] : null; };
+  const stu = async () => ok200(await W(T.vw, "admStudent", { student_id: sid }));
+  eq(await last(), [d2, "B", 250], "처음: 가장 최근 진단");
+
+  // 권한·범위·입력 검사
+  eq((await W(T.ed, "admDiagHide", { diagnosis_id: d2, hidden: true })).status, 403, "입력은 못 숨김");
+  eq((await W(T.vw, "admRecordHide", { record_file_id: f2, hidden: true })).status, 403, "열람은 못 숨김");
+  eq((await W(T.ed, "admHiddenList", { student_id: sid })).status, 403, "숨긴 것 보기도 관리만");
+  eq((await W(T.sad, "admDiagHide", { diagnosis_id: dB, hidden: true })).status, 404, "송도만 맡은 관리는 청라 학생 진단 못 숨김");
+  eq((await W(T.ad, "admDiagHide", { diagnosis_id: "x", hidden: true })).status, 400);
+  eq((await W(T.ad, "admDiagHide", { diagnosis_id: 99999999, hidden: true })).status, 404);
+  eq((await W(T.ad, "admRecordHide", { record_file_id: 99999999, hidden: true })).status, 404);
+
+  // 최근 진단 숨기기 → 지금 진단은 그 전 진단으로(원본에서 줄을 지운 것과 같음)
+  ok200(await W(T.sad, "admDiagHide", { diagnosis_id: d2, hidden: true }));
+  eq(ok200(await W(T.ad, "admDiagHide", { diagnosis_id: d2, hidden: true })).unchanged, true, "이미 숨김");
+  eq(await last(), [d1, "A", 200], "남은 것 중 최근 진단");
+  let s = await stu();
+  eq([s.diagnoses.map((d: J) => d.id), s.hidden, s.files.map((f: J) => [f.id, f.diagnosed])], [[d1], 1, [[f2, 0], [f1, 1]]], "이력에서 빠지고 그 파일은 '진단 안 됨'");
+  eq((await W(T.vw, "admReport", { diagnosis_id: d2 })).status, 404, "숨긴 진단의 진단지 막음");
+  eq((await W(T.vw, "admDiagGet", { diagnosis_id: d2 })).status, 404, "숨긴 진단의 결과 요약 막음");
+  eq((await W(T.ad, "admAdviceRedo", { diagnosis_id: d2 })).status, 404, "숨긴 진단의 조언 다시 만들기 막음");
+  ok(ok200(await W(T.ad, "admPending")).items.some((r: J) => r.record_file_id === f2), "진단을 숨긴 파일은 다시 일괄 진단 대상(원본도 진단 줄이 없으면 대상)");
+  // 둘 다 숨기면 진단 전
+  ok200(await W(T.ad, "admDiagHide", { diagnosis_id: d1, hidden: true }));
+  eq(await last(), null, "남은 진단이 없으면 진단 전");
+  eq(ok200(await W(T.ad, "admHiddenList", { student_id: sid })).diagnoses.map((d: J) => [d.id, d.stage, d.total]), [[d2, "B", 250], [d1, "A", 200]]);
+  // 다시 보이기
+  ok200(await W(T.ad, "admDiagHide", { diagnosis_id: d2, hidden: false }));
+  ok200(await W(T.ad, "admDiagHide", { diagnosis_id: d1, hidden: false }));
+  eq([(await last())?.[0], (await stu()).hidden, (await stu()).diagnoses.map((d: J) => d.id)], [d2, 0, [d2, d1]], "되돌리면 처음과 같음");
+
+  // 원본 PDF 숨기기: 목록·보기·글자·다시 진단에서 빠지고, 그 파일로 만든 진단은 이력에 남음(원본과 같음)
+  ok200(await W(T.ad, "admRecordHide", { record_file_id: f2, hidden: true }));
+  s = await stu();
+  eq([s.files.map((f: J) => f.id), s.diagnoses.map((d: J) => d.id), s.hidden], [[f1], [d2, d1], 1]);
+  eq([(await row()).files, (await last())?.[0]], [1, d2], "목록의 파일 수만 줄고 지금 진단은 그대로");
+  eq((await W(T.vw, "admRecordUrl", { record_file_id: f2 })).status, 404, "숨긴 원본 보기 막음");
+  eq((await W(T.ad, "admRecordText", { record_file_id: f2 })).status, 404, "숨긴 파일 글자 보기 막음");
+  eq((await W(T.ad, "admDiagStart", { record_file_id: f2, redo: true })).status, 404, "숨긴 파일로 다시 진단 막음");
+  ok(!ok200(await W(T.ad, "admPending")).items.some((r: J) => r.record_file_id === f2), "숨긴 파일은 일괄 진단 대상 아님");
+  eq(ok200(await W(T.ad, "admHiddenList", { student_id: sid })).files.map((f: J) => [f.id, f.file_name, f.diagnosed]), [[f2, "가상 B.pdf", 1]]);
+  // 그 파일로 작업이 돌고 있으면 막음
+  const [jb] = await sql`insert into core.jobs (workspace_id, area, kind, target, status, heartbeat_at, started_at)
+    values ('weiz', 'admission', 'record_diag', ${sql.json({ student_id: sid, record_file_id: f1, stage: "A", diagnose: true })}, 'running', now(), now()) returning id`;
+  eq((await W(T.ad, "admRecordHide", { record_file_id: f1, hidden: true })).json.code, "job_running");
+  await sql`delete from core.jobs where id = ${jb.id}`;
+  ok200(await W(T.ad, "admRecordHide", { record_file_id: f2, hidden: false }));
+  eq((await stu()).files.map((f: J) => f.id), [f2, f1], "다시 보이기");
+
+  // 기록: 누가·무엇(번호만, 글자·파일 이름 없음)
+  const logs = await sql`select action, email as actor, detail::text as d from core.audit_log where action like '생기부 진단 %보이기' or action like '생기부 진단 숨기기' or action like '생기부 원본 %보이기' or action = '생기부 원본 숨기기' order by id`;
+  eq(logs.map((l) => l.action), ["생기부 진단 숨기기", "생기부 진단 숨기기", "생기부 진단 다시 보이기", "생기부 진단 다시 보이기", "생기부 원본 숨기기", "생기부 원본 다시 보이기"]);
+  eq(logs[0].actor, "jsad@test.kr");
+  ok(logs.every((l) => !l.d.includes("가상")), "기록에 파일 이름·글자 없음");
+  await sql`delete from admission.diagnoses where id = ${dB}`;
+}});
+
+// ── 품질 고치기 1차: 입시 엑셀 백업(옛 과학고 '데이터베이스 전체 백업 (CSV)') ──
+Deno.test({ name: "엑셀 백업(품질 1차): 관리만 · 연락처 없음 · 센터 범위 · 긴 글은 옆 칸으로 이어 씀 · 내려받은 기록", ...opts, fn: async () => {
+  const sid = ok200(await W(T.owner, "studentSave", { name: "가상사", center_id: C["weiz:송도"], school_name: "가상중학교", student_phone: "010-0000-1111", parent_phone: "010-0000-2222" })).id as string;
+  ok200(await W(T.owner, "studentTrackSave", { student_id: sid, school_year: 2028 }));
+  await sql`update people.students set student_phone = '010-0000-1111', parent_phone = '010-0000-2222' where id = ${sid}`;
+  const [tr] = await sql`select id from people.student_tracks where student_id = ${sid} and track = 'sci'`;
+  const long = "가".repeat(32000) + "나".repeat(32000) + "다".repeat(5);
+  await sql`insert into admission.essays (track_id, school_name, question_label, content, writer) values (${tr.id}, '가상과학고', '1번', ${long}, '학생')`;
+  eq((await W(T.ed, "admBackup")).status, 403, "입력은 못 받음");
+  eq((await W(T.vw, "admBackup")).status, 403, "열람은 못 받음");
+  const b = ok200(await W(T.ad, "admBackup"));
+  eq(b.sheets.map((x: J) => x.name), ["학생", "자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "생기부 파일", "진단", "자소서 문항 설정"]);
+  const all = JSON.stringify(b.sheets);
+  ok(!all.includes("010-0000"), "연락처 없음");
+  ok(!/연락|전화/.test(JSON.stringify(b.sheets.map((x: J) => x.rows[0]))), "연락처 칸 없음");
+  const stu = b.sheets[0].rows as unknown[][];
+  ok(stu.some((r) => r[0] === "가상사") && stu.some((r) => r[0] === "가상나"), "전체 관리는 모든 센터");
+  const es = b.sheets[1].rows as string[][];
+  eq(es[0].slice(-3), ["내용", "내용 (이어서 2)", "내용 (이어서 3)"], "긴 글은 3칸으로");
+  const mine = es.find((r) => r[0] === "가상사")!;
+  eq([mine.slice(-3).map((x) => x.length), mine.slice(-3).join("") === long], [[32000, 32000, 5], true], "자르지 않고 이어 씀");
+  const sad = ok200(await W(T.sad, "admBackup"));
+  ok(!(sad.sheets[0].rows as unknown[][]).some((r) => r[0] === "가상나"), "송도만 맡은 관리는 청라 학생 없음");
+  const logs = await sql`select email as actor, detail from core.audit_log where action = '입시 엑셀 백업' order by id`;
+  eq(logs.map((l) => l.actor), ["jad@test.kr", "jsad@test.kr"], "내려받은 사람마다 기록");
+  ok(!JSON.stringify(logs[0].detail).includes("가가가"), "기록에는 시트 이름·줄 수만(글 없음)");
+  ok((logs[0].detail as J).sheets.includes("자소서:" + (es.length - 1)));
 }});
 
 Deno.test({ name: "끝: 시험 DB 정리", ...opts, fn: async () => {

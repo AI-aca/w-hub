@@ -2,7 +2,7 @@
 // 원본: 생기부분석(7f88baf) viewList·viewStudent + 서버 listStudents·listRecordFiles·listAnalyses.
 // 대상 = '영재학교·과학고' 등록 학생만(lib/admission_scope.ts). 등록 줄(입시 학년도)마다 한 줄 — 학년도 고르기는 등록 줄의 학년도(카드 '중복 정리' 2).
 //   처음 화면은 관리 중(active) 등록만, 끝낸 등록(지난 학년도)·보관한 학생은 '끝낸 학생도 보기'를 켰을 때만(57번 5절).
-//   점수·관문은 학생마다 가장 최근 진단 1건(원본 listStudents 와 같음). 학생 기본 정보·메모는 [학생] 것을 그대로 읽어 보인다(고치기는 [학생]에서만).
+//   점수·관문은 학생마다 가장 최근 진단 1건(원본 listStudents 와 같음). 숨긴 진단·숨긴 생기부(hide.ts)는 빼고 센다 — 숨기면 앞 진단으로 돌아감(없으면 진단 전). 학생 기본 정보·메모는 [학생] 것을 그대로 읽어 보인다(고치기는 [학생]에서만).
 //   끝나지 않은 작업(진행 중·다음 단계 대기)이 있으면 그 상태를 함께 보낸다(목록의 '진단 중'·'진단 대기' 표시, 재검수 낮음 3).
 //   그 작업은 끝나지 않은 작업만 한 번 훑어 학생마다 가장 최근 것을 붙인다(6-6: 학생 줄마다 작업 표를 다시 훑던 모양을 바꿈 — 결과는 같음, 서버 시험·52번 4-6 측정).
 //   올린 사람·진단한 사람은 계정 이름만 보낸다(이메일은 화면에 보내지 않음, 5-D 분석과 같게 — 검수 낮음 1). 이름이 없으면 빈 값 → 화면 '이름 없음'.
@@ -32,7 +32,7 @@ export default [
                    where x.workspace_id = ${ws} and x.area = ${AREA} and x.status in ('queued', 'running') and x.target ? 'student_id'
                    order by x.target->>'student_id', x.created_at desc) j on j.sid = s.id::text
         left join lateral (select x.id::int as id, x.stage, x.total, x.gate_status, x.created_at, x.engine from admission.diagnoses x
-                           where x.student_id = s.id order by x.created_at desc, x.id desc limit 1) d on true
+                           where x.student_id = s.id and x.status = 'active' order by x.created_at desc, x.id desc limit 1) d on true
         where s.workspace_id = ${ws} and t.track = 'sci' and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
           and (${withDone} or (t.status = 'active' and s.status = 'active'))
         order by t.school_year desc, s.name, s.name_no`;
@@ -66,15 +66,17 @@ export default [
       const regs = await tx`select id::int as id, school_year, status from people.student_tracks where student_id = ${s.id} and track = 'sci' order by school_year desc`;
       const files = await tx`select f.id::int as id, f.stage, f.file_name, f.file_size::float8 as file_size, f.uploaded_at, f.storage_path is not null as has_file,
           f.parsed_text is not null as has_text, f.parsed_at, coalesce(u.name, '') as by_name,
-          (select count(*)::int from admission.diagnoses d where d.record_file_id = f.id) as diagnosed
+          (select count(*)::int from admission.diagnoses d where d.record_file_id = f.id and d.status = 'active') as diagnosed
         from admission.record_files f left join core.users u on u.email = f.uploaded_by
         where f.student_id = ${s.id} and f.status = 'active' order by f.uploaded_at desc, f.id desc`;
       const diags = await tx`select d.id::int as id, d.stage, d.total::float8 as total, d.gate_status as gate, d.created_at, d.engine, d.record_file_id::int as record_file_id,
           d.advice_json is not null as has_advice, coalesce(u.name, '') as by_name
         from admission.diagnoses d left join core.users u on u.email = d.created_by
-        where d.student_id = ${s.id} order by d.created_at desc, d.id desc`;
+        where d.student_id = ${s.id} and d.status = 'active' order by d.created_at desc, d.id desc`;
+      const [hid] = await tx`select (select count(*)::int from admission.record_files where student_id = ${s.id} and status = 'archived')
+          + (select count(*)::int from admission.diagnoses where student_id = ${s.id} and status = 'archived') as n`;
       const jid = await runningJob(tx, ws, s.id);
-      return { ok: true, student: s, regs, files, diagnoses: diags, job_id: jid ?? null, target: (await scoringOf(tx)).target, ai: await aiReady(tx) };
+      return { ok: true, student: s, regs, files, diagnoses: diags, hidden: hid.n as number, job_id: jid ?? null, target: (await scoringOf(tx)).target, ai: await aiReady(tx) };
     },
   }),
 ];
