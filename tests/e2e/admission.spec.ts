@@ -1,0 +1,219 @@
+// 6-3 화면 시험: 입시 › 생기부 진단 — 학생 목록(통계·필터·끝낸 학생 보기·등록 안 한 학생 안 보임) → 학생 한 명(학생 정보 읽기만·올린 생기부·진단 이력·결과 요약)
+// → 생기부 올리기와 진행 표시 · 권한(열람·입력·관리)마다 보이는 단추 · 다른 센터 학생 안 보임.
+// 자료는 모두 지어낸 가상 자료(가상 학생·가상 근거). 진단 결과는 6-2 계산 모듈(admission_score)로 만든 값을 시험 DB 에 넣는다.
+// 실제 AI·저장소는 부르지 않는다: 올리기 주소·저장소 PUT·등록·작업 진행은 page.route 로 가짜 응답을 준다(서버 쪽 흐름은 tests/server/admission_api_test.ts).
+// 입시 영역은 운영에서 꺼져 있고(ready=false) 이 시험 DB 에서만 켠다. 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 admission/.
+import { execFileSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
+import { loginAs, prepare, resetDb } from "./fixtures";
+import { audit } from "./uiux_audit";
+import { API, SIGN, WEB } from "./urls";
+import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
+import { makeExtract, rng } from "../server/wadmission/gen";
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(resetDb);
+const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/admission`;
+const shot = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: true }); await page.mouse.move(1, 1); await page.screenshot({ path: `${OUT}/${name}.png` }); };
+const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+const S: J = {};
+
+async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
+  const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
+  return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
+}
+async function call(rq: APIRequestContext, action: string, body: J = {}, tk = S.owner): Promise<J> {
+  const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: tk, ws: "weiz", ...body } })).json();
+  if (j.ok === false) throw new Error(`${action}: ${j.error}`);
+  return j;
+}
+const q = (v: unknown) => `'${JSON.stringify(v).replace(/'/g, "''")}'::jsonb`;
+
+/** 화면 기준 자동 검사(uiux_audit)에서 위반이 없어야 한다 */
+async function clean(page: Page, where: string) {
+  const f = (await audit(page)).findings;
+  expect(f.map((x) => `${x.rule} ${x.sig} ${x.sample}`), `${where}: 화면 기준 위반`).toEqual([]);
+}
+async function open(page: Page, email: string, path = "/#/weiz/admission") {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, email, email);
+  await page.goto(path);
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+}
+
+test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(열람·입력·관리·청라만 열람)·가상 학생·가상 진단", async ({ request }) => {
+  sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`);
+  sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb)`);
+  S.owner = await token(request, "owner@test.kr", "원장");
+  const centers = (await call(request, "me")).centers as J[];
+  const cid = (n: string) => centers.find((c) => c.workspace_id === "weiz" && c.name === n).id;
+  S.song = cid("송도"); S.cheong = cid("청라");
+  const m = (role: string, ids: number[] | null = null) => ({ workspace_id: "weiz", area: "admission", role, center_ids: ids });
+  for (const [e, ms] of [["adm-vw@test.kr", [m("viewer")]], ["adm-ed@test.kr", [m("editor")]], ["adm-ad@test.kr", [m("admin")]],
+    ["adm-cvw@test.kr", [m("viewer", [S.cheong])]]] as [string, J[]][]) {
+    await token(request, e);
+    await call(request, "userSave", { email: e, status: "approved", memberships: [...ms, { workspace_id: "weiz", area: "students", role: "viewer", center_ids: null }] });
+  }
+  // 가상가(송도·2028, 진단 2번) · 가상나(청라·2028, 진단 전) · 가상다(송도, 입시 등록 안 함) · 가상라(송도·2027 끝냄)
+  for (const [k, n, c] of [["A", "가상가", S.song], ["B", "가상나", S.cheong], ["C", "가상다", S.song], ["D", "가상라", S.song]] as [string, string, number][]) {
+    S[k] = (await call(request, "studentSave", { name: n, center_id: c, school_name: "가상중학교", memo: k === "A" ? "가상 메모(학생 화면에서만 고침)" : "" })).id;
+  }
+  for (const k of ["A", "B"]) await call(request, "studentTrackSave", { student_id: S[k], school_year: 2028 });
+  await call(request, "studentTrackSave", { student_id: S.D, school_year: 2027 });
+  sql(`update people.student_tracks set status = 'done' where student_id = '${S.D}'`);
+  // 가상 생기부 한 건(원본 PDF 자리 + 바꾼 글자) · 진단 두 번(1-2까지 → 2-1까지). 점수는 6-2 계산 모듈 그대로.
+  const ex = makeExtract(rng(63), true);
+  // 내신 관문이 보이게 가상 성적: 1-2까지는 B 1개(통과), 2-1까지는 B 2개(주의)
+  ex.allGrades = [["1-1", "국어", "A"], ["1-1", "수학", "A"], ["1-2", "영어", "B"], ["1-2", "과학", "A"], ["1-2", "음악", "C"], ["2-1", "사회", "B"], ["2-1", "수학", "A"]]
+    .map(([term, subject, grade]) => ({ term, subject, grade }));
+  const sc = (st: "A" | "B") => ({ ...scoreByStage(ex, st, DEFAULT_SCORING), gate: gateByStage(ex, st) });
+  const a = sc("A"), b = sc("B");
+  S.totalA = a.currentTotal; S.totalB = b.currentTotal; S.gateB = b.gate.status;
+  sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by, uploaded_at)
+       values ('${S.A}', 'A', '${S.A}/1_A_aaaa.pdf', '[생기부] 가상가 가상중 1학년 2학기까지.pdf', 812345, '가상 생기부 글자', now() - interval '40 days', 'adm-ad@test.kr', now() - interval '40 days'),
+              ('${S.A}', 'B', '${S.A}/2_B_bbbb.pdf', '[생기부] 가상가 가상중 2학년 1학기까지.pdf', 1534567, '가상 생기부 글자', now() - interval '2 days', 'adm-ad@test.kr', now() - interval '2 days')`);
+  sql(`insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, extracted_json, scores_json, advice_json, model, created_by, created_by_role, created_at)
+       select '${S.A}', f.id, f.stage, (${q({ A: a, B: b })}->f.stage->>'currentTotal')::numeric, ${q({ A: a.gate.status, B: b.gate.status })}->>f.stage,
+              '{}'::jsonb, ${q({ A: a, B: b })}->f.stage, case when f.stage = 'B' then '{"summary":"가상 종합 의견입니다."}'::jsonb end, 'test-model', 'adm-ad@test.kr', 'admin', f.uploaded_at + interval '5 minutes'
+       from admission.record_files f where f.student_id = '${S.A}'`);
+});
+
+test("학생 목록: 등록한 학생만·통계 5칸·필터·끝낸 학생 보기", async ({ page }) => {
+  await open(page, "owner@test.kr");
+  await expect(page.getByRole("heading", { name: "생기부 진단" })).toBeVisible();
+  const t = page.locator(".content table");
+  await expect(t.getByText("가상가")).toBeVisible();
+  await expect(t.getByText("가상나")).toBeVisible();
+  await expect(t.getByText("가상다"), "입시 등록 안 한 학생은 안 보임").toHaveCount(0);
+  await expect(t.getByText("가상라"), "끝낸 학생은 처음엔 안 보임").toHaveCount(0);
+  const kpis = page.getByLabel("진단 현황");
+  await expect(kpis.locator(".kpi").nth(0).locator(".v")).toHaveText("2");
+  await expect(kpis.locator(".kpi").nth(1).locator(".v")).toHaveText("1");
+  await expect(kpis.locator(".kpi").nth(2).locator(".v")).toHaveText("1");
+  await expect(kpis.locator(".kpi").nth(4).locator(".v"), "내신 주의(B 2개)").toHaveText("1");
+  await expect(t.locator("tr", { hasText: "가상가" })).toContainText(String(S.totalB));
+  await clean(page, "학생 목록");
+  await shot(page, "01_목록_원장");
+  // 필터: 진단 전만
+  await page.getByLabel("내신 관문", { exact: true }).selectOption("none");
+  await expect(t.getByText("가상가")).toHaveCount(0);
+  await expect(t.getByText("가상나")).toBeVisible();
+  await page.getByLabel("내신 관문", { exact: true }).selectOption("");
+  // 센터: 청라
+  await page.getByLabel("센터", { exact: true }).selectOption({ label: "청라" });
+  await expect(t.getByText("가상가")).toHaveCount(0);
+  await page.getByLabel("센터", { exact: true }).selectOption("");
+  // 끝낸 학생도 보기
+  await page.getByText("끝낸(지난 학년도) 학생도 보기").click();
+  await expect(t.getByText("가상라")).toBeVisible();
+  await expect(t.getByText("가상다")).toHaveCount(0);
+  await shot(page, "02_목록_끝낸학생포함");
+});
+
+test("학생 한 명: 학생 정보(읽기만)·올린 생기부·진단 이력(직전 대비)·결과 요약", async ({ page }) => {
+  await open(page, "owner@test.kr");
+  await page.locator(".content table tr", { hasText: "가상가" }).click();
+  await expect(page.getByLabel("학생 정보")).toContainText("가상 메모");
+  await expect(page.getByLabel("올린 생기부").locator("tbody tr")).toHaveCount(2);
+  const hist = page.getByLabel("진단 이력").locator("tbody tr");
+  await expect(hist).toHaveCount(2);
+  const dv = Math.round((S.totalB - S.totalA) * 10) / 10;
+  await expect(hist.first()).toContainText(`${dv >= 0 ? "+" : ""}${dv}점`);
+  const sum = page.getByLabel("결과 요약");
+  await expect(sum).toContainText(`${S.totalB} / 400점`);
+  await expect(sum).toContainText("가상 종합 의견입니다.");
+  await expect(sum).toContainText("주의 (B 2개)");
+  await expect(sum).toContainText("반영 과목 6개");
+  await expect(page.getByRole("button", { name: "다시 진단" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "바꾼 글자 보기" }).first()).toBeVisible();
+  await clean(page, "학생 한 명");
+  await shot(page, "03_학생_원장");
+  await page.getByLabel("결과 요약").scrollIntoViewIfNeeded();
+  await shot(page, "04_학생_결과요약");
+  // 이력 줄을 누르면 그 진단의 요약
+  await hist.nth(1).click();
+  await expect(sum).toContainText(`${S.totalA} / 400점`);
+});
+
+test("올리기: 학기·PDF 고르기 → 올리는 중 → 진행 표시(단계) → 끝나면 새로 읽음 (저장소·작업은 가짜 응답)", async ({ page }) => {
+  let jobCalls = 0, finish = false;
+  const seen: string[] = [];
+  await open(page, "owner@test.kr", `/#/weiz/admission/${S.A}`);
+  await page.route(`${WEB}/__fake_store/**`, (r: Route) => { seen.push(`${r.request().method()} ${r.request().headers()["content-type"]}`); return r.fulfill({ status: 200, body: "{}" }); });
+  await page.route(API, async (r: Route) => {
+    const b = r.request().postDataJSON() as J;
+    if (b.action === "admUploadUrl") { seen.push(`url ${b.stage} ${b.diagnose}`); return r.fulfill({ json: { ok: true, path: `${S.A}/9_C_test.pdf`, url: `${WEB}/__fake_store/upload` } }); }
+    if (b.action === "admRecordAdd") { seen.push(`add ${b.path}`); return r.fulfill({ json: { ok: true, job_id: "00000000-0000-4000-8000-000000000001" } }); }
+    if (b.action === "admJobGet") {
+      jobCalls++;
+      const now = new Date().toISOString(), st = new Date(Date.now() - 75_000).toISOString();
+      const job = finish
+        ? { id: b.job_id, kind: "admission_record", status: "done", step: 3, steps: 3, message: "진단을 마쳤습니다.", error: null, result: {}, created_at: st, started_at: st, finished_at: now, now }
+        : { id: b.job_id, kind: "admission_record", status: "running", step: 1, steps: 3, message: "② 근거 추출·채점 중", error: null, result: null, created_at: st, started_at: st, finished_at: null, now };
+      return r.fulfill({ json: { ok: true, job } });
+    }
+    return r.continue();
+  });
+  await page.getByRole("button", { name: "생기부 업데이트" }).click();
+  const box = page.getByLabel("생기부 올리기");
+  await box.getByRole("button", { name: "올리고 진단하기" }).click();
+  await expect(box.getByRole("alert")).toHaveText("업데이트할 학기를 고르세요.");
+  await box.getByLabel("반영 학기").selectOption("C");
+  await box.getByRole("button", { name: "올리고 진단하기" }).click();
+  await expect(box.getByRole("alert")).toHaveText("PDF 파일을 고르세요.");
+  await box.getByLabel("생기부 PDF").setInputFiles({ name: "가상.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상") });
+  await clean(page, "올리기 칸");
+  await shot(page, "05_올리기_칸");
+  await box.getByRole("button", { name: "올리고 진단하기" }).click();
+  const job = page.getByLabel("작업 진행");
+  await expect(job).toContainText("② 근거 추출·채점 중");
+  await expect(job).toContainText("진행 중");
+  await expect(job.locator("progress")).toHaveAttribute("max", "100");
+  expect(seen).toEqual(["url C true", "PUT application/pdf", `add ${S.A}/9_C_test.pdf`]);
+  await expect(page.getByRole("button", { name: "다시 진단" }).first(), "작업 중에는 다시 진단 막음").toBeDisabled();
+  await clean(page, "진행 표시");
+  await shot(page, "06_진행_표시");
+  finish = true;
+  await expect(job).toContainText("끝났습니다", { timeout: 10_000 });
+  expect(jobCalls).toBeGreaterThanOrEqual(2);
+  await shot(page, "07_진행_끝");
+});
+
+test("권한: 열람은 보기만(올리기·진단·바꾼 글자 단추 없음, 원본 보기는 있음)", async ({ page }) => {
+  await open(page, "adm-vw@test.kr", `/#/weiz/admission/${S.A}`);
+  await expect(page.getByLabel("진단 이력").locator("tbody tr")).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "생기부 업데이트" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "다시 진단" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "바꾼 글자 보기" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "원본 보기" }).first()).toBeVisible();
+  await shot(page, "08_학생_열람");
+});
+
+test("권한: 입력은 올리기만(진단·바꾼 글자 단추 없음)", async ({ page: p2 }) => {
+  await open(p2, "adm-ed@test.kr", `/#/weiz/admission/${S.A}`);
+  await p2.getByRole("button", { name: "생기부 업데이트" }).click();
+  const box = p2.getByLabel("생기부 올리기");
+  await expect(box.getByRole("button", { name: "올리기", exact: true })).toBeVisible();
+  await expect(box.getByRole("button", { name: "올리고 진단하기" })).toHaveCount(0);
+  await expect(p2.getByRole("button", { name: "다시 진단" })).toHaveCount(0);
+  await clean(p2, "입력 계정 학생 화면");
+  await shot(p2, "09_학생_입력");
+});
+
+test("권한: 청라만 맡은 열람 계정에게 송도 학생은 목록에도 없고 주소로 열어도 막힘", async ({ page: p3 }) => {
+  await open(p3, "adm-cvw@test.kr");
+  const t = p3.locator(".content table");
+  await expect(t.getByText("가상나")).toBeVisible();
+  await expect(t.getByText("가상가"), "다른 센터 학생은 안 보임").toHaveCount(0);
+  await p3.goto(`/#/weiz/admission/${S.A}`);
+  await expect(p3.locator(".content .empty")).toBeVisible();
+  await shot(p3, "10_다른센터_막힘");
+});
+
+test("마무리: 시험 DB 의 입시 영역 다시 끄기", () => {
+  sql(`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`);
+});

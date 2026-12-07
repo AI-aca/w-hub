@@ -20,13 +20,14 @@ import naesinRows from "./areas/naesin/rows.ts";
 import naesinSync from "./areas/naesin/sync.ts";
 import naesinRoster from "./areas/naesin/roster.ts";
 import analysis from "./areas/analysis/actions.ts";
+import admission from "./areas/admission/actions.ts";
 import { type Action, type Ctx, runAction } from "./lib/registry.ts";
 import { Fail } from "./lib/util.ts";
 import { config } from "./lib/config.ts";
 import { errLog } from "./lib/errlog.ts";
 
 const ACTIONS = new Map<string, Action>();
-for (const a of [...core, ...admin, ...students, ...classSetup, ...classTimetable, ...classPlan, ...classRoster, ...weekly, ...weeklyDash, ...weeklyFocus, ...weeklyReport, ...mockExams, ...mockScores, ...mockReport, ...mockImport, ...naesinExams, ...naesinRows, ...naesinSync, ...naesinRoster, ...analysis]) {
+for (const a of [...core, ...admin, ...students, ...classSetup, ...classTimetable, ...classPlan, ...classRoster, ...weekly, ...weeklyDash, ...weeklyFocus, ...weeklyReport, ...mockExams, ...mockScores, ...mockReport, ...mockImport, ...naesinExams, ...naesinRows, ...naesinSync, ...naesinRoster, ...analysis, ...admission]) {
   if (ACTIONS.has(a.name)) throw new Error(`액션 이름 중복: ${a.name}`);
   ACTIONS.set(a.name, a);
 }

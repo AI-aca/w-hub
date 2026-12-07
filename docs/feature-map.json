@@ -873,6 +873,78 @@
     "내신 spellCheck(S-16)",
     "존칭·오타 창(B-26, V-19)"
    ]
+  },
+  {
+   "action": "admList",
+   "area": "admission",
+   "does": "입시 학생 목록(영재학교·과학고 등록 학생, 입시 학년도·센터 범위, 통계 원자료)",
+   "from": [
+    "생기부 진단 listStudents"
+   ]
+  },
+  {
+   "action": "admStudent",
+   "area": "admission",
+   "does": "입시 학생 한 명(학생 정보 읽기만·입시 등록·올린 생기부·진단 이력·진행 중인 작업)",
+   "from": [
+    "생기부 진단 listRecordFiles/listAnalyses"
+   ]
+  },
+  {
+   "action": "admUploadUrl",
+   "area": "admission",
+   "does": "생기부 PDF 올릴 주소(비공개 저장소, 18MB·PDF만)",
+   "from": [
+    "생기부 진단 uploadUrl"
+   ]
+  },
+  {
+   "action": "admRecordAdd",
+   "area": "admission",
+   "does": "올린 생기부 등록 + 글자로 바꾸기(·진단) 작업 시작",
+   "from": [
+    "생기부 진단 parse"
+   ]
+  },
+  {
+   "action": "admRecordUrl",
+   "area": "admission",
+   "does": "원본 생기부 PDF 보기 주소(10분)",
+   "from": [
+    "생기부 진단 recordFileUrl"
+   ]
+  },
+  {
+   "action": "admRecordText",
+   "area": "admission",
+   "does": "바꾼 글자 보기(관리)",
+   "from": [
+    "생기부 진단 getParsed"
+   ]
+  },
+  {
+   "action": "admDiagStart",
+   "area": "admission",
+   "does": "이미 올린 생기부로 진단(관리) 또는 글자로 다시 바꾸기",
+   "from": [
+    "생기부 진단 extract/advise/parse"
+   ]
+  },
+  {
+   "action": "admJobGet",
+   "area": "admission",
+   "does": "진단·글자 바꾸기 작업 진행 보기",
+   "from": [
+    "생기부 진단 jobStatus"
+   ]
+  },
+  {
+   "action": "admDiagGet",
+   "area": "admission",
+   "does": "진단 결과 요약(총점·관문·영역별)",
+   "from": [
+    "생기부 진단 getAnalysis"
+   ]
   }
  ],
  "legacy": [
@@ -2224,7 +2296,8 @@
    "site": "생기부 진단",
    "feature": "기능:advise",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "진단 작업의 ③ 단계에서 만듦. [조언 다시 만들기] 버튼은 6-4 (6-3, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
@@ -2322,19 +2395,22 @@
    "site": "생기부 진단",
    "feature": "기능:extract",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "admDiagStart, 근거만 AI·점수는 6-2 계산 모듈 (6-3, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
    "feature": "기능:getAnalysis",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "예정",
+   "note": "6-3: admDiagGet 은 결과 요약(1쪽 값)만. 진단지 3종 전체는 6-4"
   },
   {
    "site": "생기부 진단",
    "feature": "기능:getParsed",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "admRecordText, 관리만 (6-3, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
@@ -2346,13 +2422,15 @@
    "site": "생기부 진단",
    "feature": "기능:jobStatus",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "admJobGet (6-3, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
    "feature": "기능:listAnalyses",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "admStudent 진단 이력 (6-3, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
@@ -2388,7 +2466,8 @@
    "site": "생기부 진단",
    "feature": "기능:listRecordFiles",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "admStudent 올린 생기부 (6-3, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
@@ -2407,13 +2486,15 @@
    "site": "생기부 진단",
    "feature": "기능:parse",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "admRecordAdd·admDiagStart(diagnose:false), 서버 작업(core.jobs) (6-3, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
    "feature": "기능:recordFileUrl",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "admRecordUrl, 10분 주소 (6-3, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
@@ -2473,7 +2554,8 @@
    "site": "생기부 진단",
    "feature": "기능:uploadUrl",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "admUploadUrl (6-3, 영역 켜기 전(ready=false))"
   },
   {
    "site": "생기부 진단",
@@ -2527,7 +2609,8 @@
    "site": "생기부 진단",
    "feature": "버튼:다시 진단",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "올린 생기부 [다시 진단], 관리만 (6-3)"
   },
   {
    "site": "생기부 진단",
@@ -2611,7 +2694,8 @@
    "site": "생기부 진단",
    "feature": "버튼:업로드하고 진단하기",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "[올리고 진단하기], 관리만 (6-3)"
   },
   {
    "site": "생기부 진단",
@@ -2629,7 +2713,8 @@
    "site": "생기부 진단",
    "feature": "버튼:원본 생기부 PDF 열기",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "올린 생기부 [원본 보기], 10분 주소 (6-3)"
   },
   {
    "site": "생기부 진단",
@@ -2683,7 +2768,8 @@
    "site": "생기부 진단",
    "feature": "버튼:파싱 보기",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "[바꾼 글자 보기], 관리만 (6-3)"
   },
   {
    "site": "생기부 진단",
@@ -2773,19 +2859,22 @@
    "site": "생기부 진단",
    "feature": "화면:업로드한 생기부",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "학생 화면 '올린 생기부' (6-3)"
   },
   {
    "site": "생기부 진단",
    "feature": "화면:진단 이력",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "학생 화면 '진단 이력'(직전 대비 변화) (6-3)"
   },
   {
    "site": "생기부 진단",
    "feature": "화면:진행 로그",
    "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "status": "완료",
+   "note": "작업 진행 표시(단계·지난 시간, 창을 닫아도 계속) (6-3)"
   },
   {
    "site": "생기부 진단",

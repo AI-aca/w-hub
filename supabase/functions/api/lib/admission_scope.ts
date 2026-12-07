@@ -1,0 +1,66 @@
+// 영재학교·과학고 입시 — 범위 확인(작업공간·등록·센터)과 설정 읽기. 입시 동작(areas/admission)이 모두 이것을 부른다.
+//   대상 = 와이즈만 작업공간에서 '영재학교·과학고' 구분으로 등록된 학생(people.student_tracks track 'sci', 관리 중·끝냄 모두)만(57번 2절).
+//   등록하지 않은 학생·다른 센터 학생은 '없음'으로 보인다(있는지조차 알리지 않음). 센터 범위 = 권한의 center_ids(빈 값 = 전체).
+//   외고·국제고 입시(연세국제)는 7단계에서 같은 표를 쓴다 — 지금은 막는다.
+import type { Tx } from "./db.ts";
+import type { AreaAccess } from "./perm.ts";
+import { fail } from "./util.ts";
+import { normalizeScoring, type Scoring } from "./admission_score.ts";
+
+export const AREA = "admission";
+export const ADM_WS = "weiz";
+export const RECORD_BUCKET = { id: "records", maxBytes: 18 * 1024 * 1024, mime: ["application/pdf"] };
+/** 생기부 보기 짧은 주소 유효 시간(과학고 원본 eb11e38 과 같게 10분, 52번 3-4·카드 59) */
+export const VIEW_SECONDS = 600;
+
+export function admWs(ws: string): void {
+  if (ws !== ADM_WS) fail("외고·국제고 입시는 아직 준비 중입니다.", 404, "not_found");
+}
+
+/** 센터 조건(SQL 조각용): null = 전체 */
+export const centerIds = (a: AreaAccess): number[] | null => a.center_ids;
+
+export interface AdmStudent { id: string; name: string; name_no: number; center_id: number | null; school_name: string; memo: string; status: string }
+
+/** 입시 학생 한 명(등록·센터 확인). 없으면 404 */
+export async function admStudent(tx: Tx, ws: string, access: AreaAccess, id: unknown, lock = false): Promise<AdmStudent> {
+  admWs(ws);
+  const sid = String(id ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(sid)) fail("학생을 고르세요.");
+  const ids = centerIds(access);
+  const [s] = await tx`select s.id::text as id, s.name, s.name_no, s.center_id::int as center_id, s.school_name, s.memo, s.status
+    from people.students s
+    where s.id = ${sid} and s.workspace_id = ${ws}
+      and exists (select 1 from people.student_tracks t where t.student_id = s.id and t.track = 'sci')
+      and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
+    ${lock ? tx`for update` : tx``}`;
+  if (!s) fail("입시 관리 학생이 아닙니다(등록하지 않았거나 맡은 센터가 아닙니다).", 404, "not_found");
+  return s as unknown as AdmStudent;
+}
+
+/** 생기부 파일 한 줄(학생 범위 확인 포함) */
+export async function recordOf(tx: Tx, ws: string, access: AreaAccess, id: unknown) {
+  const n = Number(id);
+  if (!Number.isSafeInteger(n)) fail("생기부 파일을 고르세요.");
+  const [r] = await tx`select id::int as id, student_id::text as student_id, stage, storage_bucket, storage_path, file_name, file_size,
+                              parsed_text is not null as has_text, uploaded_at from admission.record_files where id = ${n} and status = 'active'`;
+  if (!r) fail("없는 생기부 파일입니다.", 404, "not_found");
+  const s = await admStudent(tx, ws, access, r.student_id);
+  return { rec: r as unknown as RecordRow, student: s };
+}
+export interface RecordRow { id: number; student_id: string; stage: string; storage_bucket: string; storage_path: string | null; file_name: string; file_size: number; has_text: boolean; uploaded_at: string }
+
+/** 목표 점수·점수 구간(core.settings 'admission_scoring', 없거나 모양이 틀리면 처음 값 310·290·270·250) */
+export async function scoringOf(tx: Tx): Promise<Scoring> {
+  const [r] = await tx`select value from core.settings where key = 'admission_scoring'`;
+  return normalizeScoring(r?.value);
+}
+
+/** 진단 단계 값(A·B·C). '전체'(ALL)는 옛 과학고 결과용이라 새 진단에서는 고르지 않는다 */
+export const STAGE_IN = ["A", "B", "C"] as const;
+export type NewStage = typeof STAGE_IN[number];
+export function stageIn(v: unknown): NewStage {
+  const s = String(v ?? "");
+  if (!(STAGE_IN as readonly string[]).includes(s)) fail("생기부가 어디까지 쓰였는지(반영 학기) 고르세요.");
+  return s as NewStage;
+}
