@@ -1,0 +1,163 @@
+// 입시 › 자소서(선생님 화면) — 상태·서버 응답 모양·불러오기·저장·AI. 6-9. 화면 조각은 essayedit.ts(편집창)·essayside.ts(피드백·AI·체크리스트·첨삭)·essayview.ts(뷰어).
+//   고친 글(초안)은 이 창 메모리에 등록 줄마다 남는다 — 다른 화면에 갔다 와도 이어서 고칠 수 있고, 창을 닫으려 하면 브라우저가 묻는다.
+//   저장은 바뀐 문항만, 빈 칸으로 바꾼 문항은 빼고(원본 '저장 불가'), 다른 사람이 먼저 저장했으면 서버가 저장하지 않고 알려 준다(확인하면 다시).
+import { api } from "../../shared/core/api";
+import { ask, errMsg, every, leavingPage, toast } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import { charCount, questionLimit, SPLIT_MARK } from "./essaywords";
+
+export const SPLIT = SPLIT_MARK;
+export interface Detail { title: string; limit: number | null }
+export interface Q { label: string; content: string; limit: number | null; details: Detail[] }
+export interface Conf { id: number; name: string; admissionYear: number | null; includeSpaces: boolean; questions: Q[] }
+export interface ERow { id: number; school_name: string; question_label: string; content: string | null; writer: string; saved_at: string; by_name: string }
+export interface Fb { school_name: string; question_label: string; feedback: string; ver: number; updated_at: string; by_name: string }
+export interface Annot { id: number; school_name: string; question_label: string; quote: string; occurrence: number; color: "red" | "green" | "blue"; memo: string; created_by_role: string; created_at: string }
+export interface AiRes { id: number; kind: "help" | "checklist"; school_name: string; question_label: string; body: string; created_at: string }
+export interface Profile { essay_status: string; essay_teacher_lock: boolean; essay_lock_note: string; essay_locked_at: string | null; student_memo: string }
+export interface EssayResp {
+  student: { id: string; name: string; name_no: number; school_name: string; center_id: number | null };
+  track_id: number; school_year: number; track_status: string; student_status: string; target: string; conf: Conf | null; profile: Profile;
+  rows: ERow[]; feedback: Fb[]; annotations: Annot[]; ai: AiRes[]; jobs: { id: string; kind: string; school: string; label: string }[];
+  latest: Record<string, number>; base: number; ai_ready: boolean;
+}
+export type AiKind = "help" | "checklist";
+export interface AiJob { id: string; status: string; message: string; error: string | null; school: string; label: string; body: string | null; kind: AiKind | null }
+
+/** 문항 하나: 열쇠(학교|라벨) · 화면 이름 · 설정(지원학교 문항이면) */
+export interface Item { key: string; school: string; label: string; q: Q | null; old: boolean }
+
+export const E = {
+  tid: 0, data: null as EssayResp | null, err: "", loading: false, busy: "",
+  /** 불러온 횟수(저장·잠금 뒤 다시 불러오면 늘어남 — 목록 자소서 칸이 이것을 보고 새로 받음) */
+  loads: 0,
+  key: "", texts: {} as Record<string, string>, fbs: {} as Record<string, string>,
+  tab: "fb" as "fb" | "help" | "checklist" | "annot", hist: "",
+  /** AI 작업: 종류|문항 열쇠 → 작업 번호·멈추기 */
+  jobs: {} as Record<string, { id: string; msg: string; stop: () => void }>,
+  sel: null as { key: string; quote: string; occurrence: number } | null,
+};
+export const dirty = (): boolean => !!E.data && items().some((i) => changed(i.key) || fbChanged(i.key));
+addEventListener("beforeunload", (e) => { if (dirty() && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
+addEventListener("hashchange", () => {
+  if (dirty() && !location.hash.includes(`/essay/${E.tid}`)) toast("저장하지 않은 자소서 글이 이 창에 남아 있습니다. 다시 열면 이어서 고칠 수 있습니다.");
+});
+
+const k2 = (school: string, label: string) => `${school}|${label}`;
+/** 문항 목록: 지원학교 문항 + 이 해에 글이 있는 다른 학교 문항(원본 '(구) [학교] 문항') */
+export function items(): Item[] {
+  const d = E.data;
+  if (!d) return [];
+  const out: Item[] = (d.conf?.questions ?? []).map((q) => ({ key: k2(d.target, q.label), school: d.target, label: q.label, q, old: false }));
+  const seen = new Set(out.map((i) => i.key));
+  for (const r of d.rows) {
+    const k = k2(r.school_name, r.question_label);
+    if (r.school_name && !seen.has(k)) { seen.add(k); out.push({ key: k, school: r.school_name, label: r.question_label, q: null, old: true }); }
+  }
+  return out;
+}
+export const cur = (): Item | undefined => items().find((i) => i.key === E.key) ?? items()[0];
+/** 저장된 최신 글(지원학교 문항은 꼬리표 없는 옛 글을 대신 씀 — 서버 latest) */
+export function saved(key: string): string {
+  const id = E.data?.latest[key];
+  return (id && E.data?.rows.find((r) => r.id === id)?.content) || "";
+}
+export const text = (key: string): string => E.texts[key] ?? saved(key);
+export const changed = (key: string): boolean => E.texts[key] !== undefined && E.texts[key] !== saved(key);
+export const fbOf = (key: string): Fb | undefined => E.data?.feedback.find((f) => k2(f.school_name, f.question_label) === key);
+export const fbText = (key: string): string => E.fbs[key] ?? fbOf(key)?.feedback ?? "";
+export const fbChanged = (key: string): boolean => E.fbs[key] !== undefined && E.fbs[key] !== (fbOf(key)?.feedback ?? "");
+/** 세부 문항 글 나누기(칸 수만큼) */
+export function splitParts(t: string, n: number): string[] {
+  const a = t.includes(SPLIT) ? t.split(SPLIT) : [t];
+  return Array.from({ length: Math.max(n, a.length) }, (_, i) => a[i] ?? "");
+}
+/** 저장할 글: 세부 문항이면 칸마다 앞뒤 공백을 지우고 '[상세분할]'로 잇는다(원본과 같음 — 첨삭 위치도 이 글 기준) */
+export const toSave = (i: Item): string => (i.q?.details.length ? splitParts(text(i.key), i.q.details.length).map((p) => p.trim()).join(SPLIT) : text(i.key));
+/** 빈 칸(표지·띄어쓰기만)인지 — 원본 '빈 칸으로 수정됨 (저장 불가)' */
+export const blank = (t: string): boolean => t.split(SPLIT).join("").trim() === "";
+
+/** 글자 수(원본 getCharCount, 6-2 모듈 charCount): 띄어쓰기 제외 학교면 공백을 뺀다. 표지는 세지 않는다 */
+export const count = (t: string, includeSpaces = E.data?.conf?.includeSpaces): number => charCount(t.split(SPLIT).join(""), includeSpaces);
+/** 문항 제한(6-2 모듈 questionLimit — 목록 글자수 현황과 같은 규칙): 문항 제한, 없으면 세부 항목 제한 합. 0 = 제한 없음 */
+export const limitOf = (q: Q | null): number => (!q ? 0 : questionLimit(q));
+
+export async function load(app: App, tid: number): Promise<void> {
+  E.loading = true;
+  try {
+    const d = await api<EssayResp>("admEssayGet", { track_id: tid });
+    if (E.tid !== tid) { for (const j of Object.values(E.jobs)) j.stop(); Object.assign(E, { texts: {}, fbs: {}, jobs: {}, key: "", hist: "", sel: null, tab: "fb" }); }
+    E.tid = tid; E.data = d; E.err = ""; E.loads++;
+    if (!items().some((i) => i.key === E.key)) E.key = items()[0]?.key ?? "";
+    for (const j of d.jobs) if (!E.jobs[`${j.kind === "essay_check" ? "checklist" : "help"}|${k2(j.school, j.label)}`]) watch(app, j.kind === "essay_check" ? "checklist" : "help", k2(j.school, j.label), j.id);
+  } catch (e) {
+    // 열 수 없는 학생(다른 센터 등): 그 번호로 오류를 기억해 다시 부르지 않는다
+    if (E.tid !== tid) { for (const j of Object.values(E.jobs)) j.stop(); Object.assign(E, { tid, data: null, texts: {}, fbs: {}, jobs: {}, key: "", sel: null }); }
+    E.err = errMsg(e);
+  }
+  E.loading = false;
+  app.redraw();
+}
+
+/** 저장하기(원본 #btn-save-ps): 바뀐 글·피드백을 모아 확인 → 저장. 다른 사람이 먼저 저장했으면 묻고 다시. 저장했으면 true */
+export async function save(app: App): Promise<boolean> {
+  const d = E.data!;
+  const all = items();
+  const its = all.filter((i) => changed(i.key) && !blank(text(i.key)));
+  const empty = all.filter((i) => changed(i.key) && blank(text(i.key)));
+  const fbs = all.filter((i) => fbChanged(i.key));
+  if (!its.length && !fbs.length) { toast(empty.length ? "빈 칸으로 바꾼 문항은 저장하지 않습니다." : "바뀐 내용이 없습니다."); return false; }
+  const name = (i: Item) => (i.old ? `(구) [${i.school}] ${i.label}` : i.label);
+  const msg = [its.length ? `글: ${its.map(name).join(", ")}` : "", fbs.length ? `피드백: ${fbs.map(name).join(", ")}` : "",
+    empty.length ? `빈 칸으로 바꾼 문항(${empty.map(name).join(", ")})은 저장하지 않습니다.` : ""].filter(Boolean).join(" · ");
+  if (!(await ask("자소서 저장", `${msg} — 저장하시겠습니까?`, "저장"))) return false;
+  const body = {
+    track_id: d.track_id, base: d.base,
+    items: its.map((i) => ({ school: i.school, label: i.label, content: toSave(i) })),
+    feedback: fbs.map((i) => ({ school: i.school, label: i.label, feedback: fbText(i.key), ver: fbOf(i.key)?.ver ?? 0 })),
+  };
+  E.busy = "save"; app.redraw();
+  try {
+    let r = await api<{ ok: boolean; saved?: number; conflict?: { at: string; writer: string; by_name: string; what: string } }>("admEssaySave", body);
+    if (!r.ok && r.conflict) {
+      const who = r.conflict.by_name ? `${r.conflict.writer}(${r.conflict.by_name})` : r.conflict.writer || "다른 사람";
+      const what = r.conflict.what === "feedback" ? "피드백" : "자소서";
+      if (!(await ask("다른 사람이 먼저 저장했습니다", `이 창을 연 뒤에 ${who}이 이 학생의 ${what}를 먼저 저장했습니다. 지금 저장하면 이 화면의 글이 최신본이 됩니다(먼저 저장된 글은 과거 버전 목록에 남습니다). 그래도 저장하시겠습니까?`, "그래도 저장"))) return false;
+      r = await api("admEssaySave", { ...body, force: true });
+    }
+    for (const i of [...its, ...empty]) delete E.texts[i.key];
+    for (const i of fbs) delete E.fbs[i.key];
+    toast("저장했습니다.", "ok");
+    await load(app, d.track_id);
+    return true;
+  } catch (e) { toast(errMsg(e), "bad"); return false; } finally { E.busy = ""; app.redraw(); }
+}
+
+/** AI 도움받기·체크리스트 시작 → 진행 보기. 같은 글로 이미 받았으면 묻고 다시(redo) */
+export async function startAi(app: App, kind: AiKind, it: Item): Promise<void> {
+  const body = { track_id: E.tid, kind, school: it.school, label: it.label, text: toSave(it) };
+  E.busy = "ai"; app.redraw();
+  try {
+    let r: { job_id: string };
+    try { r = await api("admEssayAi", { ...body, req: crypto.randomUUID() }); } catch (e) {
+      if ((e as { code?: string }).code !== "same_text") throw e;
+      if (!(await ask("같은 글로 이미 받은 결과가 있습니다", `${errMsg(e)} 그래도 다시 받으시겠습니까?`, "다시 받기"))) return;
+      r = await api("admEssayAi", { ...body, req: crypto.randomUUID(), redo: true });
+    }
+    watch(app, kind, it.key, r.job_id);
+  } catch (e) { toast(errMsg(e), "bad"); } finally { E.busy = ""; app.redraw(); }
+}
+function watch(app: App, kind: AiKind, key: string, id: string): void {
+  const jk = `${kind}|${key}`, tid = E.tid;
+  E.jobs[jk]?.stop();
+  const stop = every(2000, async () => {
+    if (E.tid !== tid) return false;
+    const j = (await api<{ job: AiJob }>("admEssayAiJob", { track_id: tid, job_id: id })).job;
+    if (E.jobs[jk]) E.jobs[jk].msg = j.message;
+    if (["queued", "running"].includes(j.status)) { app.redraw(); return true; }
+    delete E.jobs[jk];
+    if (j.status === "done") { toast("AI 결과를 받았습니다.", "ok"); await load(app, tid); } else { toast(j.error || "AI 결과를 받지 못했습니다.", "bad"); app.redraw(); }
+    return false;
+  });
+  E.jobs[jk] = { id, msg: "AI 결과를 만드는 중…", stop };
+}

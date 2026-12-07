@@ -72,6 +72,24 @@ export function questionLimit(q: { limit?: unknown; details?: { limit?: unknown 
   return lim;
 }
 
+/** AI 도움받기·체크리스트 전 '충분히 썼나'의 제한 글자(원본 runAIFeedbackAction·generateChecklist): 제한 값이 있고 숫자로 읽히면 그 값, 아니면 세부 항목 제한 합.
+ *  목록 글자수 현황(questionLimit)과 '0' 다루기가 다르다(원본 그대로): 원본 설정의 제한은 글자라 "0" 은 '제한 없음'(10자 규칙)이다.
+ *  W-HUB 문항 설정의 숫자 제한은 원본 글자와 같게 본다(0 → "0"). 빈 값(null)은 세부 항목 합 */
+export function aiLimit(q: { limit?: unknown; details?: { limit?: unknown }[] }): number {
+  const v = typeof q.limit === "number" ? String(q.limit) : q.limit;
+  if (v && !isNaN(parseInt(String(v)))) return parseInt(String(v));
+  return q.details && q.details.length > 0 ? q.details.reduce((s, d) => s + (parseInt(String(d.limit)) || 0), 0) : 0;
+}
+
+/** AI 도움받기·체크리스트를 받을 만큼 썼는지(원본 같은 곳): 표지를 빼고 앞뒤 공백을 지운 글의 글자 수(charCount)가 제한의 60% 이상.
+ *  제한이 없으면 도움받기 10자·체크리스트 1자(이때는 띄어쓰기 포함 길이). q 가 없으면(지원학교 문항이 아님) 제한 없음 */
+export function aiTextEnough(text: string, q: { limit?: unknown; details?: { limit?: unknown }[] } | null | undefined, includeSpaces: boolean | undefined, kind: "help" | "checklist"): boolean {
+  const raw = String(text ?? "").replace(/\[상세분할\]/g, "").trim();
+  const lim = q ? aiLimit(q) : 0;
+  if (lim > 0) return charCount(raw, includeSpaces) >= lim * 0.6;
+  return kind === "help" ? raw.length >= 10 : raw !== "";
+}
+
 /** 목록 '글자수 현황'(원본 psProgress, 58 `7d84d7d`): 지원학교 꼬리표 최신 글(없으면 꼬리표 없는 옛 글)의 글자 수를 문항 제한으로 깎지 않고 합산.
  *  제한 합 0 이면 null('정보없음'). percent 는 반올림, width(막대)는 100 에서 멈춘다 */
 export function essayProgress(conf: SchoolConf | null, targetSchool: string | null | undefined, progress: CharMap[string] | undefined):

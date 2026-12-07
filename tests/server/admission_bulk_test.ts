@@ -146,7 +146,7 @@ Deno.test({ name: "진단 대상(admPending): 글자로 바꿨고 진단 안 된
 Deno.test({ name: "점수 구간 기준: 처음 값 → 잘못된 값 막음 → 저장 → 다음 진단부터 새 구간", ...opts, fn: async () => {
   const s0 = ok200(await W(T.ad, "admSettings"));
   eq([s0.scoring.target, s0.scoring.cutoffs.map((c: J) => c.min), s0.scoring_saved], [310, [310, 290, 270, 250, null], false]);
-  eq(s0.prompts.map((p: J) => [p.key, p.version, typeof p.content]), [["pdf", 1, "undefined"], ["common", 1, "undefined"], ["area1", 1, "undefined"], ["area2", 1, "undefined"], ["area3", 1, "undefined"], ["gate", 1, "undefined"], ["advice", 1, "undefined"], ["ex_keep", 0, "undefined"]], "글은 보내지 않음");
+  eq(s0.prompts.map((p: J) => [p.key, p.version, typeof p.content]), [["pdf", 1, "undefined"], ["common", 1, "undefined"], ["area1", 1, "undefined"], ["area2", 1, "undefined"], ["area3", 1, "undefined"], ["gate", 1, "undefined"], ["advice", 1, "undefined"], ["ex_keep", 0, "undefined"], ["essay_help", 0, "undefined"], ["essay_check", 0, "undefined"]], "글은 보내지 않음");
   const bad = async (b: J, msg: string) => { const r = await W(T.ad, "admScoringSave", b); eq([r.status, r.json.error], [400, msg]); };
   const two = [{ min: 200, label: "가상 위" }, { min: null, label: "가상 나머지" }];
   await bad({ target: "", cutoffs: two }, "목표 점수는 0~400 사이 숫자로 넣으세요.");

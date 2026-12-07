@@ -1,0 +1,165 @@
+// 입시 › 학생 한 명 › [자소서] 탭 = 자소서 편집창(원본 과학고 사이트 #modal-ps-editor 를 한 화면으로). 6-9.
+//   위: 학생·입시 학년도·지원학교·상태·잠금 + [뷰어·PDF] [선생님 잠금/풀기] [최종 제출 반려(관리)] [저장하기]
+//   왼쪽: 문항 고르기(지원학교 문항 + '(구) [학교] 문항') · 문항 내용 · 과거 버전 · 쓰는 칸(세부 문항이면 칸마다 제목·글자 수) · 글자 수
+//   오른쪽(essayside.ts): 학생 메모(읽기만) · [피드백 | AI 도움받기 | 체크리스트 | 첨삭]
+//   주소: #/<작업공간>/admission/<학생 id>/essay/<등록 줄 번호>  (뷰어 = 뒤에 /view)
+import { html, nothing, type TemplateResult } from "lit-html";
+import { api } from "../../shared/core/api";
+import { href } from "../../shared/core/route";
+import { ask, errMsg, openDialog, toast, ymdhm } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import { can } from "../../shell/app";
+import { head } from "../../shell/layout";
+import { label, sch } from "./state";
+import { blank, count, cur, dirty, E, type Item, items, limitOf, load, save, saved, SPLIT, splitParts, text } from "./essaystate";
+import { sidePane } from "./essayside";
+import "./essay.css";
+
+export const STATUS_CLS: Record<string, string> = { 작성전: "chip", 작성중: "chip info", 최종제출: "chip ok" };
+
+/** 탭 줄(학생 한 명 화면과 같음): 생기부 진단 · 채점 근거(준비 중) · 자소서 · 예상질문(준비 중) */
+export const essayTabs = (app: App, sid: string, tid: number) => [{ key: "record", label: "생기부 진단", href: href(app.ws, "admission", sid) },
+  { key: "basis", label: "채점 근거", off: true }, { key: "essay", label: "자소서", href: href(app.ws, "admission", sid, "essay", String(tid)) }, { key: "interview", label: "예상질문", off: true }];
+
+export function essayMain(app: App, sid: string, tid: number): TemplateResult {
+  if ((E.tid !== tid || (!E.data && !E.err)) && !E.loading) {
+    if (E.tid && E.tid !== tid && dirty()) return otherDirty(app, tid);
+    void load(app, tid);
+  }
+  const d = E.data;
+  if (E.err && E.tid === tid) return html`${head({ crumb: "입시 › 자소서", title: "자소서를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${E.err}
+    <div style="margin-top:12px"><a class="btn" href=${href(app.ws, "admission")}>학생 목록으로</a></div></div></div></div>`;
+  if (d && d.track_id === tid && d.student.id !== sid) return html`${head({ crumb: "입시 › 자소서", title: "자소서를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">주소의 학생과 입시 등록이 서로 맞지 않습니다. 학생 목록에서 다시 열어 주세요.
+    <div style="margin-top:12px"><a class="btn" href=${href(app.ws, "admission")}>학생 목록으로</a></div></div></div></div>`;
+  if (!d || d.track_id !== tid) return html`<div class="loading">불러오는 중…</div>`;
+  const ed = can(app, "admission", "editor"), admin = can(app, "admission", "admin"), p = d.profile, open = d.track_status === "active" && d.student_status === "active";
+  const it = cur();
+  return html`${head({
+    crumb: "입시 › 자소서", title: `${label(d.student)} 자소서`,
+    chips: html`<span class="chip info">입시 ${d.school_year}학년도</span>${d.student.school_name ? html`<span class="chip">${sch(d.student.school_name)}</span>` : nothing}
+      <span class=${STATUS_CLS[p.essay_status] ?? "chip"}>${p.essay_status}</span>${p.essay_teacher_lock ? html`<span class="chip warn">🔒 선생님 잠금</span>` : nothing}`,
+    actions: html`<a class="btn sm" href=${href(app.ws, "admission")}>← 학생 목록</a>`, tabs: essayTabs(app, sid, tid), tab: "essay",
+  })}<div class="content">
+    <div class="ps-top">
+      <span>지원학교 <b>${d.target || "미정"}</b></span><span class="sp"></span>
+      <a class="btn sm" href=${href(app.ws, "admission", sid, "essay", String(tid), "view")}>뷰어·PDF</a>
+      ${ed ? html`<button class="btn sm" ?disabled=${!!E.busy || !open} @click=${() => lockToggle(app)}>${p.essay_teacher_lock ? "잠금 풀기" : "선생님 잠금"}</button>` : nothing}
+      ${admin && p.essay_status === "최종제출" ? html`<button class="btn sm" ?disabled=${!!E.busy} @click=${() => unlockFinal(app)}>최종 제출 반려(학생이 다시 고칠 수 있게)</button>` : nothing}
+      ${ed ? html`<button class="btn sm pri" ?disabled=${!!E.busy || !open || !dirty()} @click=${() => save(app)}>${E.busy === "save" ? "저장 중…" : "저장하기"}</button>` : nothing}
+    </div>
+    ${callouts(app, open)}
+    ${it ? html`<div class="ps-grid">${editPane(app, it, ed && open)}${sidePane(app, it, ed && open, admin)}</div>`
+      : html`<div class="card"><div class="empty">${d.target ? `${d.target}의 자소서 문항이 아직 없습니다. 원장님이 입시 › 설정 › 학교별 자소서 문항에서 넣으면 쓸 수 있습니다.`
+        : "지원학교가 아직 정해지지 않았습니다. 학생 목록 › 합격·링크 표에서 지원학교를 먼저 고르세요."}</div></div>`}
+  </div>`;
+}
+
+function callouts(app: App, open: boolean): TemplateResult {
+  const d = E.data!, p = d.profile;
+  return html`
+    ${!open ? html`<div class="callout al-in" role="status">입시 관리를 끝낸 학생이거나 보관한 학생입니다. 글은 볼 수만 있습니다(다시 관리하면 고칠 수 있습니다).</div>` : nothing}
+    ${p.essay_teacher_lock ? html`<div class="callout al-in" role="status"><b>선생님 잠금 중</b> — 학생은 읽기만 할 수 있고 저장·최종 제출을 할 수 없습니다. 선생님은 고칠 수 있습니다.
+      ${p.essay_locked_at ? html`<span class="note">(${ymdhm(p.essay_locked_at)})</span>` : nothing}${p.essay_lock_note ? html`<div class="note" style="white-space:pre-wrap;margin-top:4px">메모: ${p.essay_lock_note}</div>` : nothing}</div>` : nothing}
+    ${p.essay_status === "최종제출" ? html`<div class="callout al-in" role="status">학생이 최종 제출했습니다. 학생은 더 고칠 수 없습니다${can(app, "admission", "admin") ? "(고치게 하려면 [최종 제출 반려])" : ""}. 선생님은 고칠 수 있습니다.</div>` : nothing}
+    ${dirty() ? html`<div class="callout al-in" role="status">저장하지 않은 고친 글이 있습니다. [저장하기]를 눌러야 학생에게 보입니다.</div>` : nothing}`;
+}
+
+function editPane(app: App, it: Item, canEdit: boolean): TemplateResult {
+  const all = items(), q = it.q, t = text(it.key), lim = limitOf(q), n = count(t);
+  const parts = q?.details.length ? splitParts(t, q.details.length) : null;
+  const setText = (v: string) => { E.texts[it.key] = v; app.redraw(); };
+  return html`<div class="card ps-main" aria-label="자소서 쓰는 칸"><div class="cb">
+    <div class="ps-row">
+      <select class="sel" aria-label="문항" .value=${it.key} @change=${(e: Event) => { E.key = (e.target as HTMLSelectElement).value; E.hist = ""; E.sel = null; app.redraw(); }}>
+        ${all.map((i) => html`<option value=${i.key} ?selected=${i.key === it.key}>${i.old ? `(구) [${i.school}] ${i.label}` : `${i.school} · ${i.label}`}${E.texts[i.key] !== undefined && E.texts[i.key] !== saved(i.key) ? " (고침)" : ""}</option>`)}
+      </select>
+      ${history(app, it, canEdit)}
+    </div>
+    ${q?.content ? html`<div class="ps-prompt">${q.content}</div>` : it.old ? html`<div class="ps-prompt note">지금 지원학교가 아닌 학교(${it.school})에 썼던 글입니다.</div>` : nothing}
+    ${parts ? q!.details.map((dt, i) => html`<div class="ps-part">
+        <div class="ps-ph"><b>${dt.title || `세부 항목 ${i + 1}`}</b><span class="sp"></span>${counter(count(parts[i]), Number(dt.limit) || 0)}</div>
+        <textarea class="ps-ta" rows="8" aria-label=${dt.title || `세부 항목 ${i + 1}`} ?readonly=${!canEdit} .value=${parts[i]}
+          @input=${(e: Event) => { const a = [...parts]; a[i] = (e.target as HTMLTextAreaElement).value; setText(joinParts(a)); }}
+          @select=${(e: Event) => pick(app, e, it, parts, i)} @mouseup=${(e: Event) => pick(app, e, it, parts, i)} @keyup=${(e: Event) => pick(app, e, it, parts, i)}></textarea></div>`)
+      : html`<textarea class="ps-ta" rows="16" aria-label="자소서 글" ?readonly=${!canEdit} .value=${t} @input=${(e: Event) => setText((e.target as HTMLTextAreaElement).value)}
+          @select=${(e: Event) => pick(app, e, it, null, 0)} @mouseup=${(e: Event) => pick(app, e, it, null, 0)} @keyup=${(e: Event) => pick(app, e, it, null, 0)}></textarea>`}
+    <div class="ps-row" style="margin-top:6px">
+      ${counter(n, lim, true)}<span class="note">${E.data!.conf?.includeSpaces === false ? "띄어쓰기 빼고 셉니다" : "띄어쓰기 포함"}</span><span class="sp"></span>
+      ${E.texts[it.key] !== undefined && blank(t) && !blank(saved(it.key)) ? html`<span class="chip warn">빈 칸으로 수정됨 (저장 불가)</span>` : nothing}
+    </div>
+  </div></div>`;
+}
+
+const counter = (n: number, lim: number, total = false) => html`<span class=${lim && n > lim ? "ps-cnt over" : "ps-cnt"}>${total ? "전체 " : ""}${n.toLocaleString()}자${lim ? ` / ${lim.toLocaleString()}자` : ""}</span>`;
+const joinParts = (a: string[]) => a.join(SPLIT);
+/** 첨삭할 문장 고르기: 칸 안 위치 → 저장 글(칸마다 앞뒤 공백 뺀 글) 안 위치 + 몇 번째 같은 문장인지(원본 annot.js onSelectEnd) */
+function pick(app: App, e: Event, it: Item, parts: string[] | null, i: number): void {
+  const ta = e.target as HTMLTextAreaElement;
+  const full = parts ? parts.map((p) => p.trim()).join(SPLIT) : ta.value;
+  let base = 0, lead = 0;
+  if (parts) {
+    for (let j = 0; j < i; j++) base += parts[j].trim().length + SPLIT.length;
+    lead = ta.value.length - ta.value.replace(/^\s+/, "").length;
+  }
+  let s = base + Math.max(0, ta.selectionStart - lead), t = base + Math.max(0, ta.selectionEnd - lead);
+  while (s < t && /\s/.test(full.charAt(s))) s++;
+  while (t > s && /\s/.test(full.charAt(t - 1))) t--;
+  const quote = full.slice(s, t);
+  const prev = E.sel;
+  if (!quote || quote.includes(SPLIT) || quote.length > 2000) E.sel = null;
+  else { let occ = 0, k = full.indexOf(quote); while (k >= 0 && k < s) { occ++; k = full.indexOf(quote, k + 1); } E.sel = { key: it.key, quote, occurrence: occ }; }
+  if (prev?.quote !== E.sel?.quote) app.redraw();
+}
+
+/** 과거 버전(원본 '타임머신'): 이 문항의 저장 줄을 최신부터, 글이 같은 줄은 한 번만. 고르면 그 글로 칸을 되돌린다(저장해야 최신본이 됨) */
+function history(app: App, it: Item, canEdit: boolean): TemplateResult {
+  const d = E.data!;
+  const rows = d.rows.filter((r) => r.content !== null && r.question_label === it.label && (r.school_name === it.school || (!r.school_name && it.school === d.target))).reverse();
+  const list: typeof rows = [];
+  for (const r of rows) if (r.content !== list.at(-1)?.content) list.push(r);
+  if (!list.length) return html`<span class="note">저장한 글이 아직 없습니다.</span>`;
+  return html`<select class="sel" aria-label="과거 버전" .value=${E.hist} @change=${async (e: Event) => {
+    const sel = e.target as HTMLSelectElement, r = list.find((x) => String(x.id) === sel.value);
+    sel.value = "";
+    if (!r || !canEdit) { if (r) showOld(r); return; }
+    if (await ask("과거 버전으로 되돌리기", `${ymdhm(r.saved_at)} 에 저장한 글로 칸을 되돌리시겠습니까? 저장하지 않으면 지금 저장된 글이 그대로 남습니다.`, "되돌리기")) { E.texts[it.key] = r.content ?? ""; app.redraw(); }
+  }}><option value="">과거 버전 ${list.length}개</option>
+    ${list.map((r, i) => html`<option value=${String(r.id)}>${ymdhm(r.saved_at)} · ${r.writer === "학생" ? "학생" : r.writer === "선생님" ? `선생님${r.by_name ? `(${r.by_name})` : ""}` : "옮겨 온 글"} 저장${i === 0 ? " (최신)" : ""}</option>`)}</select>`;
+}
+const showOld = (r: { saved_at: string; content: string | null }) => openDialog(`과거 버전 — ${ymdhm(r.saved_at)}`, () =>
+  html`<div class="db"><div class="ps-read">${(r.content ?? "").split(SPLIT).join("\n\n")}</div></div>`);
+
+async function lockToggle(app: App): Promise<void> {
+  const d = E.data!;
+  if (d.profile.essay_teacher_lock) {
+    if (!(await ask("잠금 풀기", "선생님 잠금을 풀까요? 학생이 다시 고치고 저장할 수 있습니다.", "잠금 풀기"))) return;
+    return lockSend(app, false, "");
+  }
+  let note = "";
+  openDialog("선생님 잠금", (close) => html`<div class="db"><p style="margin-top:0">잠그면 학생은 자소서를 읽기만 할 수 있고 저장·최종 제출을 할 수 없습니다(선생님은 고칠 수 있습니다).</p>
+    <label class="note" for="ps-lock-note">학생에게 보일 메모(선택, 300자까지)</label>
+    <textarea id="ps-lock-note" class="ps-ta" rows="3" maxlength="300" @input=${(e: Event) => { note = (e.target as HTMLTextAreaElement).value; }}></textarea></div>
+    <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" @click=${() => { close(); void lockSend(app, true, note); }}>잠그기</button></div>`);
+}
+async function lockSend(app: App, lock: boolean, note: string): Promise<void> {
+  E.busy = "lock"; app.redraw();
+  try {
+    const r = await api<{ changed: boolean }>("admEssayLock", { track_id: E.tid, lock, note });
+    toast(!r.changed ? (lock ? "이미 잠겨 있습니다." : "이미 풀려 있습니다.") : lock ? "잠갔습니다. 학생은 읽기만 할 수 있습니다." : "잠금을 풀었습니다.", "ok");
+    await load(app, E.tid);
+  } catch (e) { toast(errMsg(e), "bad"); } finally { E.busy = ""; app.redraw(); }
+}
+async function unlockFinal(app: App): Promise<void> {
+  if (!(await ask("최종 제출 반려", "학생의 최종 제출을 반려할까요? 상태가 '작성중'으로 바뀌고 학생이 다시 고칠 수 있습니다.", "반려"))) return;
+  E.busy = "unlock"; app.redraw();
+  try { await api("admEssayUnlock", { track_id: E.tid }); toast("최종 제출을 반려했습니다.", "ok"); await load(app, E.tid); } catch (e) { toast(errMsg(e), "bad"); } finally { E.busy = ""; app.redraw(); }
+}
+
+/** 다른 학생 자소서를 고치다 저장하지 않은 채 이 학생을 열 때 */
+function otherDirty(app: App, tid: number): TemplateResult {
+  const d = E.data!;
+  return html`${head({ crumb: "입시 › 자소서", title: "저장하지 않은 글이 있습니다" })}<div class="content"><div class="card"><div class="cb">
+    <p style="margin-top:0">${label(d.student)} 학생 자소서에 저장하지 않은 고친 글이 있습니다. 먼저 돌아가 저장하거나, 버리고 이 학생을 여세요.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn pri" href=${href(app.ws, "admission", d.student.id, "essay", String(d.track_id))}>${label(d.student)} 학생으로 돌아가기</a>
+      <button class="btn" @click=${() => { E.texts = {}; E.fbs = {}; void load(app, tid); }}>고친 글 버리고 열기</button></div></div></div></div>`;
+}

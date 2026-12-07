@@ -1,0 +1,303 @@
+// 6-9 서버 시험: 입시 › 자소서 선생님 화면. 권한(열람·입력·관리·다른 센터·다른 작업공간·영역 꺼짐), 두 학년도 안 섞임,
+// 저장(바뀐 것만·빈 칸 저장 안 함·덮어쓰기 경고·피드백 ver), 잠금(선생님 잠금이면 학생 저장 거부 — 6-11 이 쓸 lib 규칙)·최종 제출 반려,
+// 끝낸·보관 학생은 바꾸는 동작 모두 거부(한 곳 규칙), AI 끊김(7분 넘게 소식 없으면 실패·늦은 결과 버림),
+// 첨삭(달기·고치기·삭제), AI 도움받기(키·지시문 없으면 멈춤·너무 짧으면 막음·같은 요청 두 번 = 작업 하나·같은 글 다시 = 확인 필요·실패 기록에 글 없음·학생 이름 안 보냄).
+// 자료는 모두 지어낸 가상 자료, AI 는 가짜 응답(실제로 부르지 않음). 로컬 Postgres(db_reset 후, 앞 시험 파일이 남긴 줄이 있어도 이 파일 것만 봄).
+import { deepStrictEqual, ok } from "node:assert";
+import postgres from "postgres";
+import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
+import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
+const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
+
+const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8096), STORE_PORT = Number(Deno.env.get("WHUB_TEST_STORE_PORT") ?? 8097);
+const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
+Deno.env.set("SUPABASE_DB_URL", DB_URL);
+Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
+Deno.env.set("WHUB_GOOGLE_ISSUER", TEST_ISSUER);
+Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
+Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
+Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
+const store = serveStorage(STORE_PORT);
+Deno.env.set("SUPABASE_URL", store.url);
+Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", FAKE_KEY);
+serveJwks(JWKS_PORT);
+const { handle } = await import("../../supabase/functions/api/handler.ts");
+const { db } = await import("../../supabase/functions/api/lib/db.ts");
+const L = await import("../../supabase/functions/api/lib/admission_essaysave.ts");
+const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
+
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+async function call(body: J): Promise<{ status: number; json: J }> {
+  const res = await handle(new Request("http://x/api", {
+    method: "POST", headers: { origin: "https://ai-aca.github.io", "content-type": "application/json" }, body: JSON.stringify(body),
+  }));
+  return { status: res.status, json: await res.json() };
+}
+const login = async (email: string, name = email) => (await call({ action: "login", credential: await googleToken({ email, name }) })).json.token as string;
+const opts = { sanitizeOps: false, sanitizeResources: false };
+const W = (token: string, action: string, b: J = {}, ws = "weiz") => call({ action, token, ws, ...b });
+const ok200 = (r: { status: number; json: J }) => { eq(r.status, 200, JSON.stringify(r.json)); return r.json; };
+const T: Record<string, string> = {}, C: Record<string, number> = {}, S: Record<string, string> = {}, K: Record<string, number> = {};
+const SCH = "가상자소과고", Q1 = "가상 동기", Q2 = "가상 탐구";
+const TXT = "가상 학생이 쓴 지어낸 자기소개서 문장입니다. 탐구를 좋아합니다. 가상 문장을 조금 더 씁니다.";
+
+// 가짜 AI: 요청 글을 기억하고, hold 가 있으면 풀릴 때까지 기다린다(두 요청이 같이 오는 경우), fail 이면 오류
+const AI = { calls: [] as string[], hold: null as Promise<void> | null, fail: false };
+const real = globalThis.fetch;
+globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
+  const url = String(u);
+  if (!url.startsWith("https://generativelanguage.googleapis.com/")) return real(u, init);
+  const body = JSON.parse(String(init?.body));
+  AI.calls.push((body.contents[0].parts as J[]).map((p) => p.text ?? "").join(""));
+  if (AI.hold) await AI.hold;
+  if (AI.fail) return new Response(JSON.stringify({ error: { message: "boom" } }), { status: 500 });
+  return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "### 가상 AI 결과\n- 가상 조언" }] } }] }));
+}) as typeof fetch;
+const list = async (tk = T.ed, b: J = {}) => Object.fromEntries((ok200(await W(tk, "admEssayList", b)).rows as J[]).filter((r) => r.name.startsWith("가상자")).map((r) => [`${r.name}:${r.school_year}`, r]));
+const get = async (k = K.A, tk = T.ed) => ok200(await W(tk, "admEssayGet", { track_id: k }));
+/** AI 작업이 끝날 때까지 진행 보기 */
+async function waitJob(id: string, k = K.A): Promise<J> {
+  for (let i = 0; i < 100; i++) {
+    const j = ok200(await W(T.vw, "admEssayAiJob", { track_id: k, job_id: id })).job;
+    if (!["queued", "running"].includes(j.status)) return j;
+    await new Promise((r) => setTimeout(r, 30));
+  }
+  throw new Error("AI 작업이 끝나지 않음");
+}
+
+const WRITE = ["admEssaySave", "admEssayLock", "admAnnotSave", "admAnnotDelete", "admEssayAi"];
+const ADMIN = ["admEssayUnlock", "admEssayAiReset"];
+
+Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리·송도만 입력)·가상 학생(송도 두 학년도·청라)·학교 문항·지원학교", ...opts, fn: async () => {
+  T.owner = await login("owner@test.kr");
+  for (const c of (await call({ action: "me", token: T.owner })).json.centers) C[c.workspace_id + ":" + c.name] = c.id;
+  const m = (role: string, cids: number[] | null = null) => ({ workspace_id: "weiz", area: "admission", role, center_ids: cids });
+  for (const [u, ms] of [["vw", [m("viewer")]], ["ed", [m("editor")]], ["ad", [m("admin")]], ["sed", [m("editor", [C["weiz:송도"]])]]] as [string, J[]][]) {
+    await login(`p${u}@test.kr`, `자소${u}`);
+    ok200(await call({ action: "userSave", token: T.owner, email: `p${u}@test.kr`, status: "approved", memberships: ms }));
+    T[u] = await login(`p${u}@test.kr`, `자소${u}`);
+  }
+  for (const [k, n, c] of [["A", "가상자가", "송도"], ["B", "가상자나", "청라"]]) {
+    S[k] = ok200(await W(T.owner, "studentSave", { name: n, center_id: C["weiz:" + c], school_name: "가상중학교" })).id;
+    ok200(await W(T.owner, "studentTrackSave", { student_id: S[k], school_year: 2028 }));
+  }
+  ok200(await W(T.owner, "studentTrackSave", { student_id: S.A, school_year: 2029 }));
+  await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`;
+  await sql`delete from core.settings where key in ('gemini_key', 'gemini_model')`;
+  await sql`delete from ai.prompts where workspace_id = 'weiz' and area = 'admission' and key in ('essay_help', 'essay_check')`;
+  ok200(await W(T.ad, "admEssaySchoolSave", { school_name: SCH, school_year: "", include_spaces: true, questions: [
+    { label: Q1, content: "가상 지원 동기 문항", limit_chars: 60, details: [] },
+    { label: Q2, content: "가상 탐구 문항", limit_chars: "", details: [{ title: "가상 소문항 1", limit_chars: 30 }, { title: "가상 소문항 2", limit_chars: 30 }] }] }));
+  const r = await list(T.ad);
+  for (const [k, n] of [["A", "가상자가:2028"], ["A9", "가상자가:2029"], ["B", "가상자나:2028"]]) K[k] = r[n].track_id;
+  for (const k of ["A", "A9", "B"]) ok200(await W(T.ad, "admProfileSave", { track_id: K[k], target_school: SCH, ver: 0 }));
+  const g = await get();
+  eq([g.target, g.conf.questions.map((q: J) => q.label), g.base, g.profile.essay_status, g.ai_ready], [SCH, [Q1, Q2], 0, "작성전", false]);
+}});
+
+Deno.test({ name: "권한: 열람은 보기만 · 반려·AI 초기화는 관리 · 다른 센터·다른 작업공간·없는 줄은 404 · 영역 꺼짐 막음", ...opts, fn: async () => {
+  ok200(await W(T.vw, "admEssayList"));
+  ok200(await W(T.vw, "admEssayGet", { track_id: K.A }));
+  for (const a of [...WRITE, ...ADMIN]) eq((await W(T.vw, a, { track_id: K.A })).status, 403, `열람 ${a}`);
+  for (const a of ADMIN) eq((await W(T.ed, a, { track_id: K.A })).status, 403, `입력 ${a}`);
+  const sedRows = await list(T.sed);
+  eq([!!sedRows["가상자가:2028"], !!sedRows["가상자나:2028"]], [true, false], "송도만 맡으면 청라 학생은 목록에 없음");
+  for (const a of ["admEssayGet", ...WRITE]) eq((await W(T.sed, a, { track_id: K.B, label: Q1, kind: "help", color: "red", quote: "가상", text: TXT })).status, 404, `다른 센터 ${a}`);
+  for (const a of ["admEssayList", "admEssayGet", "admEssaySave"]) eq((await W(T.owner, a, { track_id: K.A }, "yonsei")).status, 404, `연세국제 ${a}`);
+  eq((await W(T.ed, "admEssayGet", { track_id: 999999999 })).status, 404, "없는 등록 줄");
+  await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`;
+  try {
+    for (const a of ["admEssayList", "admEssayGet", "admEssayAiJob", ...WRITE, ...ADMIN]) eq((await W(T.ad, a, { track_id: K.A })).json.code, "area_closed", `영역 꺼짐 ${a}`);
+  } finally { await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`; }
+}});
+
+Deno.test({ name: "저장: 바뀐 문항만 새 줄 · 빈 칸은 저장 안 함 · 상태 작성중 · 목록 글자수·선생님 수정 · 덮어쓰기 경고(force 로만) · 피드백 ver", ...opts, fn: async () => {
+  let g = await get();
+  let r = ok200(await W(T.ed, "admEssaySave", { track_id: K.A, base: g.base, items: [{ school: SCH, label: Q1, content: TXT }, { school: SCH, label: Q2, content: "  [상세분할]  " }] }));
+  eq([r.ok, r.saved, r.status], [true, 1, "작성중"], "빈 칸 문항은 빠짐");
+  const base1 = r.last;
+  r = ok200(await W(T.ed, "admEssaySave", { track_id: K.A, base: base1, items: [{ school: SCH, label: Q1, content: TXT }] }));
+  eq(r.saved, 0, "같은 글은 저장 안 함");
+  const row = (await list())["가상자가:2028"];
+  eq([row.essay_status, row.progress, row.teacher_edits, row.locked], ["작성중", { written: TXT.length, limit: 120, percent: Math.round(TXT.length / 120 * 100), width: Math.round(TXT.length / 120 * 100) }, 1, false]);
+  // 관리가 먼저 저장 → 입력이 옛 base 로 저장하면 경고(저장 안 됨)
+  ok200(await W(T.ad, "admEssaySave", { track_id: K.A, base: base1, items: [{ school: SCH, label: Q2, content: "가상 소문항 글 하나[상세분할]가상 소문항 글 둘" }] }));
+  r = ok200(await W(T.ed, "admEssaySave", { track_id: K.A, base: base1, items: [{ school: SCH, label: Q1, content: TXT + " 고침" }] }));
+  eq([r.ok, r.conflict.what, r.conflict.writer, r.conflict.by_name], [false, "essay", "선생님", "자소ad"]);
+  eq((await get()).rows.filter((x: J) => x.question_label === Q1).length, 1, "경고 때는 저장 안 됨");
+  r = ok200(await W(T.ed, "admEssaySave", { track_id: K.A, base: base1, force: true, items: [{ school: SCH, label: Q1, content: TXT + " 고침" }] }));
+  eq([r.ok, r.saved], [true, 1], "확인하면 저장");
+  // 피드백: ver 로 덮어쓰기 막음, 비우기는 됨
+  r = ok200(await W(T.ed, "admEssaySave", { track_id: K.A, base: r.last, feedback: [{ school: SCH, label: Q1, feedback: "가상 피드백", ver: 0 }] }));
+  eq([r.ok, r.feedback], [true, 1]);
+  r = ok200(await W(T.ad, "admEssaySave", { track_id: K.A, base: r.last, feedback: [{ school: SCH, label: Q1, feedback: "가상 다른 피드백", ver: 0 }] }));
+  eq([r.ok, r.conflict?.what], [false, "feedback"]);
+  g = await get();
+  const fb = g.feedback.find((f: J) => f.question_label === Q1);
+  r = ok200(await W(T.ad, "admEssaySave", { track_id: K.A, base: g.base, feedback: [{ school: SCH, label: Q1, feedback: "", ver: fb.ver }] }));
+  eq([r.ok, r.feedback], [true, 1], "피드백은 비울 수 있음");
+  eq((await W(T.ed, "admEssaySave", { track_id: K.A, base: g.base, items: [{ school: "가상남의학교", label: Q1, content: TXT }] })).status, 409, "이 학생 문항이 아님");
+  eq((await sql`select count(*)::int as n from admission.essays where track_id = ${K.A}`)[0].n, 3, "자소서 줄은 고치지 않고 쌓임");
+}});
+
+Deno.test({ name: "두 학년도 안 섞임: 2029 등록 줄은 따로 · 2028 글·피드백·첨삭이 보이지 않음", ...opts, fn: async () => {
+  let g9 = await get(K.A9);
+  eq([g9.rows, g9.feedback, g9.annotations, g9.base, g9.profile.essay_status], [[], [], [], 0, "작성전"]);
+  ok200(await W(T.ed, "admEssaySave", { track_id: K.A9, base: 0, items: [{ school: SCH, label: Q1, content: "가상 2029 글" }] }));
+  g9 = await get(K.A9);
+  const g8 = await get(K.A);
+  eq([g9.rows.length, g9.rows[0].content, g8.rows.some((x: J) => x.content === "가상 2029 글")], [1, "가상 2029 글", false]);
+  const l = await list();
+  eq([l["가상자가:2029"].progress.written, l["가상자가:2028"].progress.written !== l["가상자가:2029"].progress.written], ["가상 2029 글".length, true]);
+}});
+
+Deno.test({ name: "잠금: 선생님 잠금이면 학생 저장·최종 제출 거부(lib 한 곳) · 선생님은 저장 됨 · 풀면 학생 저장 · 최종 제출 뒤 학생 거부 · 반려는 관리", ...opts, fn: async () => {
+  const stu = (fn: (tx: J, c: J) => Promise<unknown>) => db(async (tx) => fn(tx, await L.essayCtx(tx, K.A, true)));
+  const stuSave = (content: string) => stu((tx, c) => L.saveEssay(tx as never, c as never, { who: "학생", by: "", items: [{ school: SCH, label: Q1, content }], base: 999999999, force: false }));
+  let r = ok200(await W(T.ed, "admEssayLock", { track_id: K.A, lock: true, note: "가상 잠금 메모".padEnd(400, "가") }));
+  eq([r.changed, r.locked], [true, true]);
+  eq((await W(T.ed, "admEssayLock", { track_id: K.A, lock: true, note: "" })).json.changed, false, "이미 잠김");
+  let g = await get();
+  eq([g.profile.essay_teacher_lock, g.profile.essay_lock_note.length], [true, 300], "메모 300자까지");
+  eq((await list())["가상자가:2028"].locked, true, "목록 잠금 배지");
+  const blocked = async (p: Promise<unknown>, code: string) => { try { await p; ok(false, "막혀야 함"); } catch (e) { eq([(e as J).status, (e as J).code], [423, code]); } };
+  await blocked(stuSave("가상 학생 글"), "PS_TEACHER_LOCKED");
+  await blocked(stu((tx, c) => L.submitFinal(tx as never, c as never, "")), "PS_TEACHER_LOCKED");
+  eq(ok200(await W(T.ed, "admEssaySave", { track_id: K.A, base: g.base, items: [{ school: SCH, label: Q1, content: TXT + " 잠긴 뒤 선생님" }] })).saved, 1, "선생님은 저장 됨");
+  ok200(await W(T.ed, "admEssayLock", { track_id: K.A, lock: false }));
+  eq(((await stuSave("가상 학생 글")) as J).saved, 1, "풀면 학생 저장");
+  await stu((tx, c) => L.submitFinal(tx as never, c as never, ""));
+  g = await get();
+  eq([g.profile.essay_status, g.rows.at(-1).writer], ["최종제출", "학생"]);
+  await blocked(stuSave("가상 학생 글 둘"), "ESSAY_FINAL");
+  eq((await W(T.ed, "admEssayUnlock", { track_id: K.A })).status, 403);
+  eq(ok200(await W(T.ad, "admEssayUnlock", { track_id: K.A })).status, "작성중");
+  eq((await W(T.ad, "admEssayUnlock", { track_id: K.A })).status, 409, "이미 반려됨");
+}});
+
+Deno.test({ name: "첨삭: 달기·색 고치기·삭제 · 다른 학생 줄 번호로는 못 고침 · 학생 글은 그대로", ...opts, fn: async () => {
+  const before = (await get()).rows.length;
+  const a = ok200(await W(T.ed, "admAnnotSave", { track_id: K.A, school: SCH, label: Q1, quote: "탐구를", occurrence: 0, color: "green", memo: "가상 메모" }));
+  eq((await W(T.ed, "admAnnotSave", { track_id: K.A, school: SCH, label: Q1, quote: "탐구를", color: "pink" })).status, 400);
+  ok200(await W(T.ed, "admAnnotSave", { track_id: K.A, id: a.id, color: "blue", memo: "가상 고친 메모" }));
+  eq((await W(T.ad, "admAnnotSave", { track_id: K.B, id: a.id, color: "red" })).status, 404, "다른 학생 줄");
+  let g = await get();
+  eq([g.annotations.map((x: J) => [x.quote, x.color, x.memo, x.created_by_role]), g.rows.length], [[["탐구를", "blue", "가상 고친 메모", "선생님"]], before]);
+  ok200(await W(T.ed, "admAnnotDelete", { track_id: K.A, id: a.id }));
+  eq((await W(T.ed, "admAnnotDelete", { track_id: K.A, id: a.id })).status, 404, "이미 삭제");
+  g = await get();
+  eq(g.annotations, []);
+}});
+
+Deno.test({ name: "AI: 키·지시문 없으면 쉬운 말로 멈춤 · 너무 짧으면 막음 · 같은 요청 두 번·같이 와도 작업 하나 · 같은 글은 확인 뒤 · 학생 이름 안 보냄 · 실패에 글 없음 · 초기화는 관리", ...opts, fn: async () => {
+  const base = { track_id: K.A, school: SCH, label: Q1, kind: "help", text: TXT };
+  let r = await W(T.ed, "admEssayAi", { ...base, req: "r0" });
+  eq([r.status, r.json.code], [409, "ai_off"]);
+  await sql`insert into core.settings (key, value) values ('gemini_key', '"test-key"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`;
+  r = await W(T.ed, "admEssayAi", { ...base, req: "r0" });
+  eq([r.status, r.json.code], [409, "prompt_missing"]);
+  ok(/입시 › 설정 › AI 지시문/.test(r.json.error));
+  for (const k of ["essay_help", "essay_check"]) await sql`insert into ai.prompts (workspace_id, area, key, version, content) values ('weiz', 'admission', ${k}, 1, ${"가상 지시문 " + k})`;
+  eq((await W(T.ed, "admEssayAi", { ...base, text: "가상 짧은 글", req: "r1" })).json.code, "too_short", "제한 60자의 60% 미만");
+  eq(AI.calls.length, 0, "막힌 요청은 AI 를 부르지 않음");
+  // 같은 요청 번호 두 번(응답이 끊겨 다시 보냄) + 다른 번호가 같이 옴 → 작업 하나, AI 한 번
+  let open!: () => void;
+  AI.hold = new Promise((res) => { open = res; });
+  const [a1, a2, a3] = await Promise.all([W(T.ed, "admEssayAi", { ...base, req: "r2" }), W(T.ed, "admEssayAi", { ...base, req: "r2" }), W(T.ad, "admEssayAi", { ...base, req: "r3" })]);
+  const ids = [a1, a2, a3].map((x) => ok200(x).job_id);
+  eq(new Set(ids).size, 1, "작업 하나");
+  open(); AI.hold = null;
+  const j = await waitJob(ids[0]);
+  eq([j.status, j.body, j.kind, j.label, AI.calls.length], ["done", "### 가상 AI 결과\n- 가상 조언", "help", Q1, 1]);
+  ok(AI.calls[0].includes("가상 지시문 essay_help") && AI.calls[0].includes(TXT) && AI.calls[0].includes("가상 지원 동기 문항"));
+  ok(!AI.calls[0].includes("가상자가"), "학생 이름은 보내지 않음");
+  eq(ok200(await W(T.ed, "admEssayAi", { ...base, req: "r2" })).job_id, ids[0], "끝난 뒤 같은 요청 번호 = 같은 작업");
+  r = await W(T.ed, "admEssayAi", { ...base, req: "r4" });
+  eq([r.status, r.json.code, AI.calls.length], [409, "same_text", 1], "같은 글은 확인 없이 다시 안 부름");
+  const j2 = await waitJob(ok200(await W(T.ed, "admEssayAi", { ...base, req: "r5", redo: true })).job_id);
+  eq([j2.status, AI.calls.length], ["done", 2]);
+  // 체크리스트: 세부 항목 제목을 요구조건으로
+  const q2 = "가상 소문항 글 하나는 이만큼 씁니다[상세분할]가상 소문항 글 둘도 이만큼 씁니다";
+  const j3 = await waitJob(ok200(await W(T.ed, "admEssayAi", { ...base, label: Q2, kind: "checklist", text: q2, req: "r6" })).job_id);
+  eq(j3.status, "done");
+  ok(AI.calls[2].includes("1. 가상 소문항 1") && AI.calls[2].includes("[가상 소문항 2]:\n가상 소문항 글 둘도 이만큼 씁니다"));
+  const g = await get();
+  eq(g.ai.map((x: J) => [x.kind, x.question_label]).sort(), [["checklist", Q2], ["help", Q1]], "문항마다 최근 결과 하나");
+  // 실패: 작업은 실패, 결과 줄 없음, 기록에 글 없음
+  AI.fail = true;
+  const jf = await waitJob(ok200(await W(T.ed, "admEssayAi", { ...base, text: TXT + " 다른 글", req: "r7" })).job_id);
+  AI.fail = false;
+  eq([jf.status, jf.body ?? null], ["failed", null]);
+  ok(!String(jf.error).includes(TXT));
+  // 초기화(관리)
+  eq((await W(T.ed, "admEssayAiReset", { ...base })).status, 403);
+  eq(ok200(await W(T.ad, "admEssayAiReset", { ...base })).deleted, 2);
+  eq((await get()).ai.map((x: J) => x.kind), ["checklist"]);
+  // 열람은 다른 학생 줄의 작업을 볼 수 없음
+  eq((await W(T.vw, "admEssayAiJob", { track_id: K.B, job_id: ids[0] })).status, 404);
+}});
+
+Deno.test({ name: "AI 끊김: 7분 넘게 소식 없는 작업은 진행 보기에서 실패로 · 늦게 온 결과는 버림 · 다시 누르면 새 작업", ...opts, fn: async () => {
+  const base = { track_id: K.A, school: SCH, label: Q1, kind: "help", text: TXT + " 끊김 시험", redo: true };
+  const before = Number((await sql`select count(*)::int as n from admission.ai_results where track_id = ${K.A}`)[0].n);
+  let open!: () => void;
+  AI.hold = new Promise((res) => { open = res; });
+  const id1 = ok200(await W(T.ed, "admEssayAi", { ...base, req: "s1" })).job_id;
+  // 서버가 멈춘 것처럼: 마지막 소식을 8분 전으로
+  await sql`update core.jobs set heartbeat_at = now() - interval '8 minutes', started_at = now() - interval '8 minutes', created_at = now() - interval '8 minutes' where id = ${id1}`;
+  const j1 = ok200(await W(T.vw, "admEssayAiJob", { track_id: K.A, job_id: id1 })).job;
+  eq([j1.status, j1.message], ["failed", "AI 응답이 끊겼습니다. 다시 눌러 주세요."], "진행 중으로 남지 않음");
+  const id2 = ok200(await W(T.ed, "admEssayAi", { ...base, req: "s2" })).job_id;
+  ok(id2 !== id1, "다시 누르면 새 작업");
+  open(); AI.hold = null;
+  eq((await waitJob(id2)).status, "done");
+  await new Promise((r) => setTimeout(r, 100)); // 첫 작업의 늦은 응답이 처리될 시간
+  const j1b = ok200(await W(T.vw, "admEssayAiJob", { track_id: K.A, job_id: id1 })).job;
+  eq([j1b.status, j1b.body ?? null], ["failed", null], "늦게 온 결과는 끊긴 작업에 붙지 않음");
+  eq(Number((await sql`select count(*)::int as n from admission.ai_results where track_id = ${K.A}`)[0].n), before + 1, "결과는 새 작업 것 하나만");
+  // 시작할 때도: 같은 문항에 끊긴 작업이 남아 있으면 실패로 바꾸고 새로 시작
+  AI.hold = new Promise((res) => { open = res; });
+  const id3 = ok200(await W(T.ed, "admEssayAi", { ...base, text: TXT + " 끊김 둘", req: "s3" })).job_id;
+  await sql`update core.jobs set heartbeat_at = now() - interval '8 minutes', started_at = now() - interval '8 minutes', created_at = now() - interval '8 minutes' where id = ${id3}`;
+  const id4 = ok200(await W(T.ed, "admEssayAi", { ...base, text: TXT + " 끊김 셋", req: "s4" })).job_id;
+  ok(id4 !== id3);
+  eq((await sql`select status from core.jobs where id = ${id3}`)[0].status, "failed");
+  open(); AI.hold = null;
+  eq((await waitJob(id4)).status, "done");
+}});
+
+Deno.test({ name: "끝낸·보관 학생: 저장·잠금·반려·첨삭·AI·AI 초기화를 서버가 모두 거부(한 곳 규칙) · 보기는 됨 · 학생 쪽 문구는 따로", ...opts, fn: async () => {
+  await sql`update people.student_tracks set status = 'done' where id = ${K.A9}`;
+  try {
+    const b = { track_id: K.A9, school: SCH, label: Q1, kind: "help", text: TXT, req: "d1", items: [{ school: SCH, label: Q1, content: TXT }], lock: true, color: "red", quote: "가상", id: 1 };
+    for (const a of [...WRITE, ...ADMIN]) {
+      const r = await W(T.ad, a, b);
+      eq([r.status, r.json.code], [409, "track_done"], `끝낸 학생 ${a}`);
+      ok(/끝낸 학생/.test(r.json.error) && !/숨/.test(r.json.error), "끝냄 말로");
+    }
+    ok200(await W(T.vw, "admEssayGet", { track_id: K.A9 }));
+    for (const f of [(tx: J, c: J) => L.saveEssay(tx as never, c as never, { who: "학생", by: "", items: [], base: 0, force: false }), (tx: J, c: J) => L.submitFinal(tx as never, c as never, "")]) {
+      let err: J = {};
+      try { await db(async (tx) => f(tx, await L.essayCtx(tx, K.A9))); } catch (e) { err = e as J; }
+      eq([err.code, /선생님께/.test(err.message), /입시 정보/.test(err.message)], ["track_done", true, false], "학생 쪽은 학생 말로");
+    }
+  } finally { await sql`update people.student_tracks set status = 'active' where id = ${K.A9}`; }
+  await sql`update people.students set status = 'archived' where id = ${S.A}`;
+  try {
+    eq((await W(T.ad, "admEssayLock", { track_id: K.A, lock: true })).json.code, "track_done", "보관한 학생");
+  } finally { await sql`update people.students set status = 'active' where id = ${S.A}`; }
+}});
+
+Deno.test({ name: "기록(감사)에 자소서 글·피드백·메모·AI 결과가 없음 · 정리", ...opts, fn: async () => {
+  const logs = await sql`select action, detail::text as d from core.audit_log where action like '자소서%'`;
+  ok(logs.length >= 8);
+  ok(!logs.some((x) => /가상 학생이 쓴|가상 피드백|가상 메모|가상 잠금 메모|가상 AI 결과|가상자가/.test(x.d)), "글 없음");
+  // 뒤 시험 파일(지원학교 목록·지시문 목록)에 남지 않게: 이 파일의 지원학교·지시문·학교 문항을 치움(시험 DB)
+  await sql`delete from admission.targets where track_id = any(${[K.A, K.A9, K.B]}::bigint[])`;
+  await sql`delete from ai.prompts where workspace_id = 'weiz' and area = 'admission' and key in ('essay_help', 'essay_check')`;
+  await sql`delete from admission.essay_schools where workspace_id = 'weiz' and school_name = ${SCH}`;
+  globalThis.fetch = real;
+  await sql`update core.workspace_areas set ready = false where area = 'admission'`;
+  await sql.end();
+}});

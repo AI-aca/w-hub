@@ -12,6 +12,7 @@ import { head } from "../../shell/layout";
 import { D, type DiagRow, type FileRow, GATE_CLS, GATE_KO, label, loadDiag, loadStudent, sch, STAGE_KO, TERM_UP } from "./state";
 import { jobCard, startDiag, uploadCard, watchJob } from "./upload";
 import { summaryCard } from "./summary";
+import { essayTabs } from "./essayedit";
 
 /** 끝나지 않은 작업이 있는지(멈춤·끝남이면 다시 진단·올리기를 할 수 있음) */
 const jobBusy = () => !!D.job && !["done", "failed", "stopped"].includes(D.job.status);
@@ -28,7 +29,9 @@ export function studentMain(app: App, id: string): TemplateResult {
   if (d.job_id && D.job?.id !== d.job_id) watchJob(app, d.job_id);
   const s = d.student, cn = centersOf(app).find((c) => c.id === s.center_id)?.name ?? "";
   const last = d.diagnoses[0];
-  const tabs = [{ key: "record", label: "생기부 진단", href: href(app.ws, "admission", id) },
+  // 자소서 탭(6-9) = 관리 중 입시 등록 줄(없으면 가장 최근 등록 줄)의 자소서 편집창. 등록이 없으면 준비 중으로
+  const reg = d.regs.find((r) => r.status === "active") ?? d.regs[0];
+  const tabs = reg ? essayTabs(app, id, reg.id) : [{ key: "record", label: "생기부 진단", href: href(app.ws, "admission", id) },
     { key: "basis", label: "채점 근거", off: true }, { key: "essay", label: "자소서", off: true }, { key: "interview", label: "예상질문", off: true }];
   return html`${head({
     crumb: "입시 › 생기부 진단", title: label(s),
