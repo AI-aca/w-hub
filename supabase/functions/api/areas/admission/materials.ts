@@ -1,0 +1,127 @@
+// 입시 › 입학요강·기출 자료 — 원본(2027SCI eb11e38) '입학요강 목록'·'기출문제 목록'. 6-8.
+//   목록·보기 = 열람 이상, 내려받기 = 입력(원본 '교사') 이상, 올리기·이름 고치기·숨기기 = 관리(원본 삭제 대신 숨기기, 52번 4-8 S-9).
+//   올리기는 6-3·6-6 과 같은 방식: ① admMatUploadUrl(위치·올릴 주소) → ② 브라우저가 비공개 저장소(materials)에 바로 올림 → ③ admMatAdd(서버가 크기 확인 → 줄).
+//   학교는 파일 이름에서 찾아 미리 채우고(lib admission_sci matSchoolOf) 올리기 전·뒤에 고칠 수 있다. 연도 거르기는 파일 이름의 20xx(원본과 같음, 화면).
+import { log } from "../../lib/audit.ts";
+import { defineAction } from "../../lib/registry.ts";
+import type { Tx } from "../../lib/db.ts";
+import { ROLE_RANK } from "../../lib/perm.ts";
+import { fail, str } from "../../lib/util.ts";
+import { ensureBucket, fileSize, safePath, signUpload, signView } from "../../lib/storage.ts";
+import { admWs, AREA, VIEW_SECONDS } from "../../lib/admission_scope.ts";
+import { MAT_KIND_KO, type MatKind } from "../../lib/admission_sci.ts";
+import { MAT_BUCKET, MAT_PATH_RE, matPath, registerMaterial } from "../../lib/admission_mat.ts";
+
+const kindIn = (v: unknown): MatKind => {
+  const k = String(v ?? "");
+  if (!(k in MAT_KIND_KO)) fail("입학요강·기출 중에서 고르세요.");
+  return k as MatKind;
+};
+/** 파일 이름(보이는 이름): 경로 글자·못 쓰는 글자 빼고 1~200자, '.pdf' 로 끝나게 */
+const nameIn = (v: unknown): string => {
+  let n = str(v, 200).replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, " ").trim();
+  if (!/\.pdf$/i.test(n)) n = (n.slice(0, 196) + ".pdf").trim();
+  if (n.length < 5) fail("파일 이름을 넣으세요.");
+  return n;
+};
+const schoolIn = (v: unknown): string => str(v, 60);
+async function matOf(tx: Tx, ws: string, id: unknown) {
+  const n = Number(id);
+  if (!Number.isSafeInteger(n) || n <= 0) fail("파일을 고르세요.");
+  const [m] = await tx`select id::int as id, kind, school_name, file_name, storage_bucket, storage_path, status from admission.materials where id = ${n} and workspace_id = ${ws}`;
+  if (!m) fail("없는 파일입니다.", 404, "not_found");
+  return m;
+}
+
+export default [
+  defineAction({
+    // 목록(최근 올린 것부터 — 원본은 저장소 이름 내림차순 = 올린 시각 순). archived = 숨긴 파일(관리만)
+    name: "admMatList", who: { area: AREA, need: "viewer" },
+    run: async ({ tx, ws, access, body: b }) => {
+      admWs(ws);
+      const kind = kindIn(b.kind), archived = b.archived === true;
+      if (archived && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("숨긴 파일은 관리 권한이 있어야 볼 수 있습니다.", 403, "forbidden");
+      const rows = await tx`select m.id::int as id, m.school_name, m.file_name, m.file_size::float8 as file_size, m.created_at, coalesce(u.name, '') as by_name
+        from admission.materials m left join core.users u on u.email = m.created_by
+        where m.workspace_id = ${ws} and m.kind = ${kind} and m.status = ${archived ? "archived" : "active"} order by m.created_at desc, m.id desc`;
+      return { ok: true, rows };
+    },
+  }),
+
+  defineAction({
+    name: "admMatUploadUrl", who: { area: AREA, need: "admin" },
+    run: ({ ws, body: b }) => {
+      admWs(ws);
+      const kind = kindIn(b.kind), size = Number(b.size);
+      if (!Number.isFinite(size) || size <= 0) fail("PDF 파일을 고르세요.");
+      if (size > MAT_BUCKET.maxBytes) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
+      return Promise.resolve({ path: matPath(kind) });
+    },
+    after: async (prep) => {
+      const p = prep as { path: string };
+      await ensureBucket(MAT_BUCKET);
+      return { ok: true, path: p.path, url: await signUpload(MAT_BUCKET.id, p.path) };
+    },
+  }),
+
+  defineAction({
+    name: "admMatAdd", who: { area: AREA, need: "admin" },
+    run: ({ ws, body: b }) => {
+      admWs(ws);
+      const kind = kindIn(b.kind), path = str(b.path, 300);
+      if (!safePath(path) || !MAT_PATH_RE.test(path) || !path.startsWith(`${kind}/`)) fail("파일 위치가 올바르지 않습니다. 다시 올려 주세요.");
+      return Promise.resolve({ kind, path, file_name: nameIn(b.file_name), school: schoolIn(b.school) });
+    },
+    after: async (prep, { ws, me }) => {
+      const p = prep as { kind: MatKind; path: string; file_name: string; school: string };
+      const size = await fileSize(MAT_BUCKET.id, p.path);
+      if (size == null) fail("올린 파일을 찾지 못했습니다. 다시 올려 주세요.", 404, "not_found");
+      if (size! > MAT_BUCKET.maxBytes) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
+      return { ok: true, ...(await registerMaterial(ws, me.email, { ...p, size: size! })) };
+    },
+  }),
+
+  defineAction({
+    // 보기·내려받기(10분 주소). 내려받기는 입력 이상(원본 교사·관리자만 내려받기 단추)
+    name: "admMatUrl", who: { area: AREA, need: "viewer" },
+    run: async ({ tx, ws, access, body: b }) => {
+      admWs(ws);
+      const m = await matOf(tx, ws, b.id);
+      const dl = b.download === true;
+      if (dl && ROLE_RANK[access!.role] < ROLE_RANK.editor) fail("내려받기는 입력 권한이 있어야 합니다.", 403, "forbidden");
+      if (m.status !== "active" && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("없는 파일입니다.", 404, "not_found");
+      return { bucket: m.storage_bucket, path: m.storage_path, name: dl ? m.file_name : "" };
+    },
+    after: async (prep) => {
+      const p = prep as { bucket: string; path: string; name: string };
+      return { ok: true, url: await signView(p.bucket, p.path, VIEW_SECONDS, p.name), seconds: VIEW_SECONDS };
+    },
+  }),
+
+  defineAction({
+    name: "admMatSave", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, me, body: b }) => {
+      admWs(ws);
+      const m = await matOf(tx, ws, b.id);
+      const file_name = nameIn(b.file_name), school = schoolIn(b.school);
+      if (file_name === m.file_name && school === m.school_name) return { ok: true, unchanged: true };
+      await tx`update admission.materials set file_name = ${file_name}, school_name = ${school} where id = ${m.id}`;
+      await log(tx, me.email, "입시 자료 고치기", { id: m.id }, ws, AREA);
+      return { ok: true };
+    },
+  }),
+
+  defineAction({
+    // 숨기기·다시 보이기(원본은 영구 삭제 — W-HUB 는 지우지 않음)
+    name: "admMatArchive", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, me, body: b }) => {
+      admWs(ws);
+      const m = await matOf(tx, ws, b.id);
+      const to = b.archived === true ? "archived" : "active";
+      if (m.status === to) return { ok: true, unchanged: true };
+      await tx`update admission.materials set status = ${to} where id = ${m.id}`;
+      await log(tx, me.email, to === "archived" ? "입시 자료 숨기기" : "입시 자료 다시 보이기", { id: m.id }, ws, AREA);
+      return { ok: true };
+    },
+  }),
+];

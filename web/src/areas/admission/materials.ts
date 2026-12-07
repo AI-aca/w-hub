@@ -1,0 +1,138 @@
+// 입시 › [입학요강·기출] 탭(6-8) — 원본 과학고 사이트(eb11e38) '입학요강 목록'·'기출문제 목록'.
+//   종류 고르기(입학요강·기출문제) → 연도·학교 거르기(원본과 같게 파일 이름의 20xx·학교 이름) → 목록(최근 올린 것부터) → [보기](새 창, 10분 주소)·[내려받기](입력 이상).
+//   관리: 올리기(PDF 여러 개, 학교는 파일 이름에서 찾아 미리 채움 — 고칠 수 있음), 이름·학교 고치기, 숨기기·숨긴 파일 보기(원본 영구 삭제 대신 — 52번 4-8 S-9).
+//   올리기는 6-3·6-6 과 같은 방식(서버가 준 주소로 비공개 저장소에 바로 → 서버가 크기 확인 후 등록).
+import { html, nothing, type TemplateResult } from "lit-html";
+import { api, putFile } from "../../shared/core/api";
+import { filePick } from "../../shared/ui/file_pick";
+import { ask, errMsg, openDialog, toast, ymd } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import { can } from "../../shell/app";
+import { head } from "../../shell/layout";
+import { areaTabs } from "./tabs";
+import { MAT_KIND_KO, MAT_SCHOOLS, type MatKind, matSchoolOf, matYearOf } from "./sciwords";
+
+const MAX = 18 * 1024 * 1024;
+interface Mat { id: number; school_name: string; file_name: string; file_size: number; created_at: string; by_name: string }
+interface Up { file: File; name: string; school: string; state: "" | "up" | "done" | "fail"; msg: string }
+const M = {
+  ws: "", kind: "guide" as MatKind, archived: false, rows: null as Mat[] | null, err: "", loading: false,
+  year: "", school: "", ups: [] as Up[], busy: false,
+};
+const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)}MB`;
+/** 학교 칸이 비면 파일 이름에서(원본은 파일 이름만 봄), 그래도 없으면 '기타' */
+const schoolOf = (m: Mat) => m.school_name || matSchoolOf(m.file_name) || "기타";
+
+async function load(app: App): Promise<void> {
+  M.loading = true; app.redraw();
+  try { M.rows = (await api<{ rows: Mat[] }>("admMatList", { kind: M.kind, archived: M.archived })).rows; M.err = ""; } catch (e) { M.err = errMsg(e); }
+  M.loading = false; app.redraw();
+}
+const reset = (app: App) => { M.rows = null; M.year = ""; M.school = ""; void load(app); };
+
+export function materialsMain(app: App): TemplateResult {
+  const title = `${MAT_KIND_KO[M.kind]} 목록`;
+  const hd = head({ crumb: "입시", title, tabs: areaTabs(app), tab: "materials" });
+  if (M.ws !== app.ws) Object.assign(M, { ws: app.ws, rows: null, err: "", ups: [], archived: false });
+  if (!M.rows && !M.loading && !M.err) void load(app);
+  const admin = can(app, "admission", "admin"), ed = can(app, "admission", "editor");
+  const kinds = html`<div class="seg" role="tablist" aria-label="자료 종류">${(Object.keys(MAT_KIND_KO) as MatKind[]).map((k) =>
+    html`<button role="tab" aria-selected=${M.kind === k ? "true" : "false"} class=${M.kind === k ? "on" : ""} @click=${() => { M.kind = k; M.ups = []; reset(app); }}>${MAT_KIND_KO[k]}</button>`)}</div>`;
+  const all = M.rows ?? [];
+  const years = [...new Set(all.map((m) => matYearOf(m.file_name)).filter(Boolean))].sort().reverse();
+  const list = all.filter((m) => (!M.year || matYearOf(m.file_name) === M.year) && (!M.school || schoolOf(m) === M.school));
+  return html`${hd}<div class="content">
+    ${kinds}
+    ${admin ? uploadCard(app) : nothing}
+    <div class="card" aria-label=${title}><div class="cb">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+        <select class="sel" aria-label="연도" style="width:auto" .value=${M.year} @change=${(e: Event) => { M.year = (e.target as HTMLSelectElement).value; app.redraw(); }}>
+          <option value="">연도 전체</option>${years.map((y) => html`<option value=${y}>${y}</option>`)}</select>
+        <select class="sel" aria-label="학교" style="width:auto" .value=${M.school} @change=${(e: Event) => { M.school = (e.target as HTMLSelectElement).value; app.redraw(); }}>
+          <option value="">학교 전체</option>${[...MAT_SCHOOLS, "기타"].map((s) => html`<option value=${s}>${s}</option>`)}</select>
+        <span class="note">${M.archived ? "숨긴 파일" : "파일"} ${list.length}개</span>
+        <div class="sp" style="flex:1"></div>
+        ${admin ? html`<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${M.archived}
+          @change=${(e: Event) => { M.archived = (e.target as HTMLInputElement).checked; reset(app); }}>숨긴 파일 보기</label>` : nothing}
+      </div>
+      ${M.err ? html`<div class="empty">${M.err}</div>` : !M.rows ? html`<div class="loading">불러오는 중…</div>` : html`<div style="overflow:auto"><table class="t">
+        <thead><tr><th>파일 이름</th><th>학교</th><th>크기</th><th>올린 날</th><th></th></tr></thead>
+        <tbody>${list.length ? list.map((m) => html`<tr>
+          <td><b>${m.file_name}</b></td><td>${schoolOf(m)}</td><td class="num">${mb(m.file_size)}</td><td>${ymd(m.created_at)}${m.by_name ? html` <span class="note">${m.by_name}</span>` : nothing}</td>
+          <td style="white-space:nowrap">
+            <button class="btn sm" aria-label=${`${m.file_name} 보기`} @click=${() => open(m, false)}>보기</button>
+            ${ed ? html`<button class="btn sm" aria-label=${`${m.file_name} 내려받기`} @click=${() => open(m, true)}>내려받기</button>` : nothing}
+            ${admin ? html`<button class="btn sm" aria-label=${`${m.file_name} 고치기`} @click=${() => editDialog(app, m)}>고치기</button>
+              <button class="btn sm" aria-label=${`${m.file_name} ${M.archived ? "다시 보이기" : "숨기기"}`} @click=${() => archive(app, m)}>${M.archived ? "다시 보이기" : "숨기기"}</button>` : nothing}
+          </td></tr>`) : html`<tr><td colspan="5" class="empty">${all.length ? "조건에 맞는 파일이 없습니다." : "파일이 없습니다."}</td></tr>`}</tbody></table></div>`}
+    </div></div>
+  </div>`;
+}
+
+/** 보기 = 새 창(10분 주소), 내려받기 = 파일 이름으로 받기 */
+async function open(m: Mat, download: boolean): Promise<void> {
+  const w = download ? null : window.open("about:blank", "_blank");
+  try {
+    const u = (await api<{ url: string }>("admMatUrl", { id: m.id, download })).url;
+    if (w) w.location.href = u; else location.assign(u);
+  } catch (e) { w?.close(); toast(errMsg(e), "bad"); }
+}
+async function archive(app: App, m: Mat): Promise<void> {
+  const to = !M.archived;
+  if (to && !await ask("파일 숨기기", `[${m.file_name}] 파일을 숨길까요? 목록에서 빠지지만 삭제하지는 않습니다(관리는 '숨긴 파일 보기'에서 다시 보이게 할 수 있음).`, "숨기기")) return;
+  try { await api("admMatArchive", { id: m.id, archived: to }); toast(to ? "숨겼습니다." : "다시 보이게 했습니다.", "ok"); } catch (e) { toast(errMsg(e), "bad"); }
+  void load(app);
+}
+function editDialog(app: App, m: Mat): void {
+  const f = { name: m.file_name, school: m.school_name, err: "" };
+  openDialog("파일 고치기", (close, redraw) => html`<div class="db" style="display:grid;gap:10px;min-width:min(420px,80vw)">
+    <label class="fld"><span>파일 이름</span><input aria-label="파일 이름" maxlength="200" .value=${f.name} @input=${(e: Event) => { f.name = (e.target as HTMLInputElement).value; }}></label>
+    <label class="fld"><span>학교(비우면 파일 이름에서 찾음)</span><select class="sel" aria-label="자료 학교" .value=${f.school} @change=${(e: Event) => { f.school = (e.target as HTMLSelectElement).value; }}>
+      <option value="">(파일 이름에서)</option>${MAT_SCHOOLS.map((s) => html`<option value=${s} ?selected=${f.school === s}>${s}</option>`)}</select></label>
+    ${f.err ? html`<div class="note" role="alert" style="color:var(--bad)">${f.err}</div>` : nothing}</div>
+    <div class="df"><button class="btn" @click=${close}>닫기</button><button class="btn pri" @click=${async () => {
+      try { await api("admMatSave", { id: m.id, file_name: f.name, school: f.school }); toast("저장했습니다.", "ok"); close(); void load(app); } catch (e) { f.err = errMsg(e); redraw(); }
+    }}>저장</button></div>`);
+}
+
+function uploadCard(app: App): TemplateResult {
+  const pick = (fs: File[]) => {
+    for (const file of fs) {
+      const bad = !/\.pdf$/i.test(file.name) ? "PDF 파일만 올릴 수 있습니다." : file.size > MAX ? "파일이 18MB를 넘습니다. 용량을 줄여 주세요." : "";
+      M.ups.push({ file, name: file.name, school: matSchoolOf(file.name), state: bad ? "fail" : "", msg: bad });
+    }
+    app.redraw();
+  };
+  const ready = M.ups.filter((u) => u.state === "");
+  return html`<div class="card" aria-label=${`${MAT_KIND_KO[M.kind]} 올리기`}><div class="cb">
+    <h2 style="font-size:16px;margin:0 0 6px">${MAT_KIND_KO[M.kind]} 올리기 <span class="note">(관리)</span></h2>
+    <p class="note" style="margin:0 0 8px">PDF 를 고르면 학교를 파일 이름에서 찾아 채웁니다. 다르면 고친 뒤 올리세요. 비공개 저장소에 저장되어 W-HUB 로그인한 선생님만 봅니다.</p>
+    ${filePick({ name: `${MAT_KIND_KO[M.kind]} PDF 고르기`, label: "PDF 고르기", accept: "application/pdf,.pdf", multiple: true, disabled: M.busy, hint: "18MB 까지", onFiles: pick })}
+    ${M.ups.length ? html`<div style="overflow:auto;margin-top:8px"><table class="t"><thead><tr><th>파일</th><th>학교</th><th>상태</th><th></th></tr></thead><tbody>
+      ${M.ups.map((u, i) => html`<tr><td>${u.name} <span class="note">${mb(u.file.size)}</span></td>
+        <td><select class="sel" aria-label=${`${i + 1}번째 파일 학교`} style="width:auto" ?disabled=${u.state !== ""} .value=${u.school}
+          @change=${(e: Event) => { u.school = (e.target as HTMLSelectElement).value; }}><option value="">기타(학교 없음)</option>
+          ${MAT_SCHOOLS.map((s) => html`<option value=${s} ?selected=${u.school === s}>${s}</option>`)}</select></td>
+        <td>${u.state === "done" ? html`<span class="chip ok">완료</span>` : u.state === "up" ? html`<span class="chip info">올리는 중</span>`
+          : u.state === "fail" ? html`<span class="chip bad" title=${u.msg}>실패</span> <span class="note">${u.msg}</span>` : html`<span class="chip">대기</span>`}</td>
+        <td>${u.state === "" || u.state === "fail" ? html`<button class="btn sm" aria-label=${`${i + 1}번째 파일 빼기`} ?disabled=${M.busy} @click=${() => { M.ups.splice(i, 1); app.redraw(); }}>빼기</button>` : nothing}</td></tr>`)}
+    </tbody></table></div>
+    <div style="margin-top:8px;display:flex;gap:8px"><button class="btn pri" ?disabled=${M.busy || !ready.length} @click=${() => upload(app)}>${ready.length}개 올리기</button>
+      ${M.ups.some((u) => u.state === "done" || u.state === "fail") && !M.busy ? html`<button class="btn" @click=${() => { M.ups = M.ups.filter((u) => u.state === ""); app.redraw(); }}>끝난 줄 빼기</button>` : nothing}</div>` : nothing}
+  </div></div>`;
+}
+async function upload(app: App): Promise<void> {
+  M.busy = true;
+  for (const u of M.ups.filter((x) => x.state === "")) {
+    u.state = "up"; app.redraw();
+    try {
+      const p = await api<{ path: string; url: string }>("admMatUploadUrl", { kind: M.kind, size: u.file.size });
+      await putFile(p.url, u.file);
+      await api("admMatAdd", { kind: M.kind, path: p.path, file_name: u.name, school: u.school });
+      u.state = "done";
+    } catch (e) { u.state = "fail"; u.msg = errMsg(e); }
+    app.redraw();
+  }
+  M.busy = false;
+  void load(app);
+}
