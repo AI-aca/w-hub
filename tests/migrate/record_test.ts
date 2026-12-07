@@ -196,7 +196,7 @@ Deno.test("생기부분석 → W-HUB 입시 옮기기(6-7)", async (t) => {
       oldS.files.set("records/gasang/old/re-upload.pdf", enc("%PDF-old")); oldS.files.set("records/loose.pdf", enc("%PDF-loose"));
       eq(await unlinkedOf(data, { url: oldS.url, key: FAKE_KEY }), { records: 2, "exemplar-pdfs": 0 });
       const pairs = await pairsOf(sql, data);
-      eq(pairs.map((p) => [p.kind, p.old_id]).sort(), [["file", F.a], ["file", F.b], ["xfile", X.a], ["xfile", X.b]]);
+      eq(pairs.map((p) => [p.kind, p.old_id]).sort(), [["사례 원본", X.a], ["사례 원본", X.b], ["생기부", F.a], ["생기부", F.b]]);
       const src = { url: oldS.url, key: FAKE_KEY }, dst = { url: newS.url, key: FAKE_KEY };
       const c = await copyFiles(pairs, src, dst, false);
       eq([c.missing, c.old_missing, c.copied, newS.files.size], [3, 1, 0, 0], "확인만 — 옛 저장소에 없는 사례 원본 1");

@@ -31,6 +31,19 @@ export interface Job {
   /** (선택) 실서버로 보이는 곳(cli:<ref> 또는 localhost 가 아닌 주소)에 '넣기'(run --apply)·'되돌리기'(undo --apply)를 할 때
    *  명령 줄에 --live-ok=<이 글자> 를 함께 넘겨야만 돈다(6-7: 시험 DB 에서만 쓰는 프로그램 — 실제 옮기기는 원장님 승인 뒤 총괄이 한다). */
   liveConfirm?: string;
+  /** (선택) 원본을 읽은 바로 뒤 줄마다 칸을 더한다(줄 수는 그대로 — 대조값 check 는 원본 칸으로 만든 그대로).
+   *  옛 글자 칸 안의 JSON 풀기·파일 이름 풀기처럼 W-HUB 의 TS 함수로 해야 같은 결과가 나는 일에 쓴다(6-12). 더한 칸은 전수 대조가 원본에서 다시 만들어 견준다 */
+  derive?: (rows: Record<string, unknown>[]) => void;
+}
+
+/** 원본 결과 풀기 + 작업의 derive(있으면) */
+export function parseFor(job: Job, raw: unknown): ExtractResult {
+  const r = parseExtract(raw);
+  if (job.derive) {
+    job.derive(r.rows as Record<string, unknown>[]);
+    if (r.rows.length !== r.check.rows) throw new Error("derive 가 줄 수를 바꿨습니다.");
+  }
+  return r;
 }
 
 export interface ExtractResult {
