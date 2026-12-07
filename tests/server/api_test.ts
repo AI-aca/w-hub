@@ -152,6 +152,72 @@ Deno.test({ name: "원장 자기 보호·차단하면 세션 끊김·로그아�
   eq((await call({ action: "me", token: t })).status, 401);
 }});
 
+// 위 시험은 검사 두 쌍이 서로를 가려 준다(승인 확인 ↔ 차단 때 세션 지우기, 자기 보호 ↔ 마지막 원장).
+// 아래는 다섯 검사를 하나씩 따로 잡는다: 하나만 꺼도 여기서 실패해야 한다.
+Deno.test({ name: "로그인 검사 다섯 가지를 하나씩: 승인 상태·만료·차단 때 세션 지우기·자기 원장 권한·마지막 원장", ...opts, fn: async () => {
+  const postgres = (await import("postgres")).default;
+  const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, onnotice: () => {} });
+  const { sha256 } = await import("../../supabase/functions/api/lib/util.ts");
+  const sessionsOf = async (email: string) => (await db`select count(*)::int as n from core.sessions where email = ${email}`)[0].n;
+  const approve = (email: string) => call({ action: "userSave", token: owner, email, name: "가상선생", status: "approved", memberships: [] });
+  try {
+    // ① 이미 로그인한 사람의 승인 상태: 세션은 그대로 두고 계정만 대기로 바꾸면 다음 요청은 401
+    eq((await login("t2@test.kr", "가상선생")).json.state, "pending");
+    eq((await approve("t2@test.kr")).json.ok, true);
+    const t2 = (await login("t2@test.kr")).json.token;
+    eq((await call({ action: "me", token: t2 })).status, 200);
+    await db`update core.users set status = 'pending' where email = 't2@test.kr'`;
+    eq(await sessionsOf("t2@test.kr"), 1, "세션은 남아 있음(승인 상태만으로 막아야 함)");
+    eq((await call({ action: "me", token: t2 })).status, 401, "승인 아닌 계정의 남은 세션");
+    await db`update core.users set status = 'approved' where email = 't2@test.kr'`;
+    eq((await call({ action: "me", token: t2 })).status, 200);
+
+    // ② 로그인 만료: 기한이 지난 세션은 401
+    await db`update core.sessions set expires_at = now() - interval '1 minute' where token_hash = ${await sha256(t2)}`;
+    eq((await call({ action: "me", token: t2 })).status, 401, "기한 지난 세션");
+
+    // ③ 차단·대기로 바꾸면 그 사람의 세션을 DB 에서 지운다(승인 확인과 별개로)
+    await login("t2@test.kr");
+    await login("t2@test.kr");
+    eq(await sessionsOf("t2@test.kr") >= 2, true);
+    eq((await call({ action: "userSave", token: owner, email: "t2@test.kr", status: "pending", memberships: [] })).json.ok, true);
+    eq(await sessionsOf("t2@test.kr"), 0, "대기로 바꾸면 세션 0");
+    eq((await approve("t2@test.kr")).json.ok, true);
+    await login("t2@test.kr");
+    eq((await call({ action: "userSave", token: owner, email: "t2@test.kr", status: "blocked", memberships: [] })).json.ok, true);
+    eq(await sessionsOf("t2@test.kr"), 0, "차단하면 세션 0");
+
+    // ④ 자기 원장 권한·승인 상태는 못 바꿈 — 다른 원장이 있어 '마지막 원장' 검사가 걸리지 않는 때에도
+    eq((await call({ action: "userSave", token: owner, email: "o2@test.kr", name: "가상원장", status: "approved", is_owner: true, memberships: [] })).json.ok, true);
+    const selfDemote = await call({ action: "userSave", token: owner, email: "owner@test.kr", status: "approved", is_owner: false });
+    eq(selfDemote.status, 400);
+    assert(String(selfDemote.json.error).includes("자기 자신"), JSON.stringify(selfDemote.json));
+    eq((await call({ action: "userSave", token: owner, email: "owner@test.kr", status: "blocked", is_owner: true })).status, 400, "자기 차단");
+    eq((await db`select is_owner, status from core.users where email = 'owner@test.kr'`)[0], { is_owner: true, status: "approved" });
+    eq((await call({ action: "me", token: owner })).status, 200, "내 세션도 그대로");
+    // 다른 원장의 권한은 뺄 수 있음(원장이 남으므로)
+    eq((await call({ action: "userSave", token: owner, email: "o2@test.kr", status: "approved", is_owner: false, memberships: [] })).json.ok, true);
+
+    // ⑤ 마지막 원장 지키기: 요청자 검사(자기 보호)를 거치지 않는 경로로 마지막 승인 원장의 권한을 빼려 하면 막힘.
+    //    화면·요청으로는 자기 보호가 먼저 막으므로, 저장 함수를 직접 불러 이 검사만 본다(되돌려지는 트랜잭션 안).
+    const admin = (await import("../../supabase/functions/api/areas/admin/actions.ts")).default;
+    const userSave = admin.find((a) => a.name === "userSave")!;
+    const { db: appDb } = await import("../../supabase/functions/api/lib/db.ts");
+    let err: unknown = null;
+    try {
+      await appDb(async (tx) => {
+        await userSave.run({ tx, body: { email: "owner@test.kr", status: "approved", is_owner: false }, ctx: { ip: "", ua: "" },
+          me: { email: "ghost@test.kr", name: "", is_owner: true }, ws: "", access: null });
+        throw new Error("막히지 않음(되돌림)"); // 검사가 꺼져도 DB 는 되돌려 다음 시험이 흔들리지 않게
+      });
+    } catch (e) { err = e; }
+    assert(err && String((err as Error).message).includes("원장 계정이 최소 1개"), "마지막 원장: " + String(err));
+    eq((await db`select is_owner from core.users where email = 'owner@test.kr'`)[0].is_owner, true, "원장 그대로");
+  } finally {
+    await db.end();
+  }
+}});
+
 Deno.test({ name: "요청 형식·출처 검사", ...opts, fn: async () => {
   eq((await call({ action: "config" }, { origin: "https://evil.example" })).status, 403);
   eq((await call({ action: "nope" })).status, 400);
