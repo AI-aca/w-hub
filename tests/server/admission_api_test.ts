@@ -154,8 +154,10 @@ Deno.test({ name: "올리기(입력): 비공개 저장소 → 크기 확인 → 
   eq([f.file_name, Number(f.file_size), f.sha256.length, f.parsed_text.startsWith("가상 생기부"), f.uploaded_by, f.stage], ["[생기부] 가상가 가상중 2학년 1학기까지.pdf", new TextEncoder().encode("%PDF-1.4 가상 생기부").length, 64, true, "jed@test.kr", "B"]);
   const st = ok200(await W(T.vw, "admStudent", { student_id: S.A }));
   eq(st.files.map((x: J) => [x.id, x.stage, x.has_file, x.has_text, x.diagnosed, x.by_name]), [[a.record_file_id, "B", true, true, 0, "입시ed"]]);
-  // 같은 파일 두 번 등록·다른 학생 폴더·없는 파일은 막음
-  eq((await W(T.ed, "admRecordAdd", { student_id: S.A, stage: "B", path: u.path })).status, 409);
+  // 같은 위치를 다시 등록(앞 등록의 응답만 끊긴 경우, PR #53 검수 낮음 3) = 새 줄·새 작업 없이 이미 등록된 파일을 알려 줌. 다른 학생 폴더·없는 파일은 막음
+  const files0 = (await sql`select count(*)::int as n from admission.record_files`)[0].n, jobs0 = (await sql`select count(*)::int as n from core.jobs`)[0].n;
+  eq(ok200(await W(T.ed, "admRecordAdd", { student_id: S.A, stage: "B", path: u.path })), { ok: true, again: true, record_file_id: a.record_file_id, job_id: null, has_text: true });
+  eq([(await sql`select count(*)::int as n from admission.record_files`)[0].n, (await sql`select count(*)::int as n from core.jobs`)[0].n], [files0, jobs0], "새 줄·새 작업 없음");
   eq((await W(T.ed, "admRecordAdd", { student_id: S.E, stage: "B", path: u.path })).status, 400, "다른 학생 폴더");
   eq((await W(T.ed, "admRecordAdd", { student_id: S.A, stage: "B", path: `${S.A}/없는파일.pdf` })).status, 400, "서버가 만든 모양이 아닌 위치");
   eq((await W(T.ed, "admRecordAdd", { student_id: S.A, stage: "B", path: `${S.A}/1_B_000000.pdf` })).status, 404, "저장소에 없는 파일");
@@ -197,7 +199,12 @@ Deno.test({ name: "진단(관리): 근거 뽑기 4번 → 6-2 채점과 같은 �
   eq([l.last.id, l.last.stage, l.last.total, l.last.gate, l.files], [d.id, "B", want.currentTotal, want.gate.status, 1], "목록은 최근 진단 1건");
   // 조언 지시문을 넣고 다시 진단 → 조언까지(원본 모양), 마지막 점검은 3개까지 채움
   await putPrompts(["advice"]);
-  const j2 = await waitJob(T.vw, ok200(await W(T.ad, "admDiagStart", { record_file_id: f.id })).job_id);
+  // 같은 파일 두 번 진단 막기(PR #53 검수 중간): 진단이 이미 있으면 redo(한 명 화면의 확인 뒤) 없이는 막음 — 작업도 AI 도 안 부름
+  const n0 = AI.calls.length, jobs0 = (await sql`select count(*)::int as n from core.jobs`)[0].n;
+  const dup = await W(T.ad, "admDiagStart", { record_file_id: f.id });
+  eq([dup.status, dup.json.code, dup.json.error], [409, "already_diagnosed", "이 생기부 파일은 이미 진단했습니다. 같은 파일을 다시 진단하면 AI 요금이 한 번 더 듭니다. 꼭 다시 하려면 학생 화면의 [다시 진단]에서 확인한 뒤 진행해 주세요."]);
+  eq([AI.calls.length, (await sql`select count(*)::int as n from core.jobs`)[0].n], [n0, jobs0], "막히면 작업·AI 없음");
+  const j2 = await waitJob(T.vw, ok200(await W(T.ad, "admDiagStart", { record_file_id: f.id, redo: true })).job_id);
   eq([j2.status, j2.steps, j2.result.advice, j2.message], ["done", 2, "done", "진단을 마쳤습니다."]);
   const adv = AI.calls.find((c) => c.kind === "advice")!;
   eq([adv.text.includes("{{PAYLOAD}}"), adv.text.includes(`"currentTotal":${want.currentTotal}`)], [false, true]);
@@ -220,8 +227,9 @@ Deno.test({ name: "작업: 학생마다 하나·AI 오류면 실패(이어서 �
   const [f] = await sql`select id::int as id from admission.record_files where student_id = ${S.A}`;
   let open!: () => void;
   AI.gate = new Promise((ok) => { open = ok; });
-  const id = ok200(await W(T.ad, "admDiagStart", { record_file_id: f.id })).job_id;
-  eq((await W(T.ad, "admDiagStart", { record_file_id: f.id })).json.code, "job_running");
+  const id = ok200(await W(T.ad, "admDiagStart", { record_file_id: f.id, redo: true })).job_id;
+  const same = ok200(await W(T.ad, "admDiagStart", { record_file_id: f.id, redo: true }));
+  eq([same.job_id, same.running], [id, true], "같은 파일 진단이 돌고 있으면 새로 만들지 않고 그 작업을 알려 줌(redo 여도)");
   eq((await W(T.ed, "admUploadUrl", { student_id: S.A, stage: "B", size: 10 })).json.code, "job_running");
   eq(ok200(await W(T.vw, "admStudent", { student_id: S.A })).job_id, id, "화면을 다시 열면 진행 중인 작업을 이어서 보여 줌");
   const run = ok200(await W(T.vw, "admJobGet", { job_id: id })).job;
@@ -231,17 +239,17 @@ Deno.test({ name: "작업: 학생마다 하나·AI 오류면 실패(이어서 �
   // AI 오류(두 번 다 500) → 실패, 진단 줄 없음
   const before = (await sql`select count(*)::int as n from admission.diagnoses`)[0].n;
   AI.mode = "err";
-  const bad = await waitJob(T.vw, ok200(await W(T.ad, "admDiagStart", { record_file_id: f.id })).job_id);
+  const bad = await waitJob(T.vw, ok200(await W(T.ad, "admDiagStart", { record_file_id: f.id, redo: true })).job_id);
   eq([bad.status, bad.error], ["failed", "AI 오류: boom"]);
   eq((await sql`select count(*)::int as n from admission.diagnoses`)[0].n, before);
   // 조언만 실패 → 진단은 남음
   AI.mode = "adviceErr";
-  const half = await waitJob(T.vw, ok200(await W(T.ad, "admDiagStart", { record_file_id: f.id })).job_id);
+  const half = await waitJob(T.vw, ok200(await W(T.ad, "admDiagStart", { record_file_id: f.id, redo: true })).job_id);
   eq([half.status, half.result.advice, half.message], ["done", "failed", "진단을 마쳤습니다. 조언을 만들지 못했습니다(AI 오류: boom). 진단은 저장했습니다."]);
   AI.mode = "ok";
   // 한 번 실행에 한 단계: ② 가 끝나면 '다음 단계 대기'로 쉬고, 진행 확인(admJobGet)이 불러야 ③ 이 돈다
   AI.calls.length = 0;
-  const one = ok200(await W(T.ad, "admDiagStart", { record_file_id: f.id })).job_id;
+  const one = ok200(await W(T.ad, "admDiagStart", { record_file_id: f.id, redo: true })).job_id;
   for (let i = 0; i < 200 && (await sql`select status from core.jobs where id = ${one}`)[0].status !== "queued"; i++) await sleep(20);
   const [q1] = await sql`select status, step, message from core.jobs where id = ${one}`;
   eq([q1.status, q1.step, q1.message, AI.calls.map((c) => c.kind).includes("advice")], ["queued", 1, "③ 조언 단계 대기", false], "② 만 돌고 멈춰 기다림");
@@ -261,7 +269,8 @@ Deno.test({ name: "작업: 학생마다 하나·AI 오류면 실패(이어서 �
   eq(both.map((r) => r.json.job.message).filter((m: string) => m.includes("(끊겨서 다시 하는 중)")).length, 2);
   await sleep(100);
   eq(AI.calls.length, 4, "② 근거 뽑기를 한 번만 다시 시작(AI 4번)");
-  eq((await W(T.ad, "admDiagStart", { record_file_id: f.id })).json.code, "job_running", "다시 하는 중에는 새 작업 막음");
+  const s1same = ok200(await W(T.ad, "admDiagStart", { record_file_id: f.id, redo: true }));
+  eq([s1same.job_id, s1same.running], [s1.id, true], "다시 하는 중에는 새 작업을 만들지 않고 그 작업을 알려 줌");
   open2(); AI.gate = null;
   const s1done = await waitJob(T.vw, s1.id);
   eq([s1done.status, (await sql`select count(*)::int as n from admission.diagnoses where job_id = ${s1.id}`)[0].n], ["done", 1]);
@@ -276,7 +285,7 @@ Deno.test({ name: "작업: 학생마다 하나·AI 오류면 실패(이어서 �
   const f3 = ok200(await W(T.vw, "admJobGet", { job_id: s3.id })).job;
   eq([f3.status, f3.error, f3.result.record_file_id, "run" in f3.result], ["failed", "② 근거 뽑기·채점 단계가 두 번 끊겨 멈췄습니다. [다시 시작]을 눌러 주세요(이미 끝난 단계는 다시 하지 않습니다).", f.id, false]);
   eq(ok200(await W(T.vw, "admStudent", { student_id: S.A })).job_id, null, "멈춘 뒤에는 바로 다시 시작할 수 있음");
-  const again = await waitJob(T.vw, ok200(await W(T.ad, "admDiagStart", { record_file_id: f.id })).job_id);
+  const again = await waitJob(T.vw, ok200(await W(T.ad, "admDiagStart", { record_file_id: f.id, redo: true })).job_id);
   eq(again.status, "done", "[다시 시작] = 같은 파일로 진단 다시");
   const [s4] = await stale(1, ["extract", "advice"], 2, { diagnosis_id: s1done.result.diagnosis_id });
   const f4 = ok200(await W(T.vw, "admJobGet", { job_id: s4.id })).job;

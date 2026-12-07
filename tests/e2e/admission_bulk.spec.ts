@@ -256,6 +256,14 @@ test("사용 안내(관리): 선생님 안내 + 관리 안내(일괄·설정)", 
   // 좁은 화면의 본문 폭(공용 옆 칸)은 셸 쪽 일(52번 4-5) — 여기서는 페이지가 가로로 넘치지 않는지만 본다(표는 칸 안에서 가로 스크롤)
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(over, "좁은 화면에서 가로로 넘치지 않음").toBeLessThanOrEqual(0);
+  // 위쪽 탭은 좁은 화면에서 두 줄로 접혀 밀지 않아도 모두 보임(PR #53 검수 낮음: '사용 안내'가 잘려 보였음)
+  const tabs = page.locator(".head .tabs a");
+  await expect(tabs).toHaveCount(4);
+  for (const t of await tabs.all()) {
+    const b = (await t.boundingBox())!;
+    expect(b.x + b.width, `${await t.textContent()} 탭이 화면 안에 다 보임`).toBeLessThanOrEqual(390);
+    expect(b.height, "누르는 곳 24px 이상").toBeGreaterThanOrEqual(24);
+  }
   await shot(page, "09_좁은화면_일괄");
 });
 

@@ -231,21 +231,20 @@ async function upOne(it: UpItem): Promise<void> {
           await putFile(p.url, it.file);
           it.path = p.path;
         }
-        return await api<{ record_file_id: number; job_id: string }>("admRecordAdd", { student_id: it.sid, stage: B.stage, path: it.path, diagnose: false, bulk: true });
+        return await api<{ record_file_id: number; job_id: string | null; again?: boolean; has_text?: boolean }>("admRecordAdd", { student_id: it.sid, stage: B.stage, path: it.path, diagnose: false, bulk: true });
       }, s.name + " 업로드", B.logs);
       it.rfId = r.record_file_id;
-      addLog(B.logs, `${s.name} 업로드 완료 → PDF 변환 시작`, "o");
+      // again = 앞 등록의 응답만 끊겨 다시 보낸 경우(서버가 이미 등록된 파일·작업을 알려 줌, PR #53 검수 낮음 3)
+      addLog(B.logs, r.again ? `${s.name} 이미 올라간 파일 → 이어서 진행` : `${s.name} 업로드 완료 → PDF 변환 시작`, "o");
       it.state = "par"; redraw();
-      const j = await waitJob(r.job_id, () => {});
-      if (j.status !== "done") throw new Error(j.error || j.message || "PDF 변환에 실패했습니다.");
+      if (r.job_id) {
+        const j = await waitJob(r.job_id, () => {});
+        if (j.status !== "done") throw new Error(j.error || j.message || "PDF 변환에 실패했습니다.");
+      } else if (!r.has_text) await parseAgain(it.rfId);
     } else {
       // 다시 하기: 파일은 이미 올렸고 글자 바꾸기가 멈춘 경우 → 바꾸기만 다시(이미 바뀌어 있으면 바로 확인)
       it.state = "par"; redraw();
-      try {
-        const r = await api<{ job_id: string }>("admDiagStart", { record_file_id: it.rfId, diagnose: false });
-        const j = await waitJob(r.job_id, () => {});
-        if (j.status !== "done") throw new Error(j.error || j.message || "PDF 변환에 실패했습니다.");
-      } catch (e) { if (!(e instanceof ApiError && e.code === "already_text")) throw e; }
+      await parseAgain(it.rfId);
     }
     const ck = await api<{ ready: boolean; name_ok: boolean; school_ok: boolean }>("admRecordCheck", { record_file_id: it.rfId });
     const bad = [...(ck.name_ok ? [] : [`이름 불일치 또는 확인 불가(등록: ${s.name})`]), ...(ck.school_ok ? [] : [`학교 불일치 또는 확인 불가(등록: ${sch(s.school)})`])];
@@ -253,6 +252,14 @@ async function upOne(it: UpItem): Promise<void> {
     if (bad.length) { it.state = "mis"; it.msg = bad.join(" / "); addLog(B.logs, `${s.name} 확인 필요(파일은 보관됨): ${it.msg}`, "w"); return; }
     it.state = "done"; it.msg = "진단 대기 → 아래 ② 진단에서 고르기"; addLog(B.logs, `${s.name} 업로드·변환 완료`, "o");
   } catch (e) { it.state = "fail"; it.msg = errMsg(e); tEnd(it); addLog(B.logs, `${s.name} 실패: ${it.msg}`, "x"); }
+}
+/** 글자 바꾸기만 다시(이미 바뀌어 있으면 할 일 없음) */
+async function parseAgain(rfId: number): Promise<void> {
+  try {
+    const r = await api<{ job_id: string }>("admDiagStart", { record_file_id: rfId, diagnose: false });
+    const j = await waitJob(r.job_id, () => {});
+    if (j.status !== "done") throw new Error(j.error || j.message || "PDF 변환에 실패했습니다.");
+  } catch (e) { if (!(e instanceof ApiError && e.code === "already_text")) throw e; }
 }
 function upSkip(it: UpItem): void { it.state = "skip"; it.stopped = true; it.msg = "중지됨 — 시작하지 않음"; tEnd(it); addLog(B.logs, `${stu(it.sid)?.shown ?? it.file.name} 건너뜀(중지됨)`, "w"); }
 
@@ -336,7 +343,15 @@ async function diagOne(i: Pend): Promise<void> {
   const S = (o: Partial<DgSt>) => { G.st[i.record_file_id] = Object.assign(G.st[i.record_file_id] ?? { state: "wait" }, o); redraw(); };
   try {
     S({ state: "run", step: "채점", msg: "", t0: Date.now(), dur: 0, stopped: false }); addLog(G.logs, `${label(i)} 채점 시작`);
-    const r = await retry(() => api<{ job_id: string }>("admDiagStart", { record_file_id: i.record_file_id, diagnose: true }), label(i) + " 채점", G.logs);
+    let r: { job_id: string; running?: boolean };
+    try { r = await retry(() => api<{ job_id: string; running?: boolean }>("admDiagStart", { record_file_id: i.record_file_id, diagnose: true }), label(i) + " 채점", G.logs); } catch (e) {
+      // 같은 파일 두 번 진단 막기(서버, PR #53 검수): 그사이 다른 화면에서 진단을 마친 파일은 건너뜀(다시 진단은 학생 화면에서 확인 뒤)
+      if (!(e instanceof ApiError && e.code === "already_diagnosed")) throw e;
+      const st = G.st[i.record_file_id]!; tEnd(st); G.sel.delete(i.record_file_id);
+      S({ state: "done", step: "", msg: "이미 진단됨(다시 하지 않음)" }); addLog(G.logs, `${label(i)} 이미 진단된 파일이라 다시 하지 않았습니다(다시 진단은 학생 화면에서)`, "w");
+      return;
+    }
+    if (r.running) addLog(G.logs, `${label(i)} 이미 다른 화면에서 진단 중 → 그 진단을 이어서 지켜봅니다`, "w");
     await follow(i, r.job_id);
   } catch (e) { const st = G.st[i.record_file_id]!; tEnd(st); S({ state: "fail", msg: errMsg(e), step: "" }); addLog(G.logs, `${label(i)} 실패: ${errMsg(e)}`, "x"); }
 }

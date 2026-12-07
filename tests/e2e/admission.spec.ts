@@ -160,7 +160,7 @@ test("올리기: 학기·PDF 고르기 → 올리는 중 → 진행 표시(단�
     const b = r.request().postDataJSON() as J;
     if (b.action === "admUploadUrl") { seen.push(`url ${b.stage} ${b.diagnose}`); return r.fulfill({ json: { ok: true, path: `${S.A}/9_C_test.pdf`, url: `${WEB}/__fake_store/upload` } }); }
     if (b.action === "admRecordAdd") { seen.push(`add ${b.path}`); return r.fulfill({ json: { ok: true, job_id: "00000000-0000-4000-8000-000000000001" } }); }
-    if (b.action === "admDiagStart") { seen.push(`restart ${b.record_file_id} ${b.diagnose}`); phase = "done"; return r.fulfill({ json: { ok: true, job_id: "00000000-0000-4000-8000-000000000002" } }); }
+    if (b.action === "admDiagStart") { seen.push(`restart ${b.record_file_id} ${b.diagnose}${b.redo ? " redo" : ""}`); phase = "done"; return r.fulfill({ json: { ok: true, job_id: "00000000-0000-4000-8000-000000000002" } }); }
     if (b.action === "admJobGet") {
       jobCalls++;
       const now = new Date().toISOString(), st = new Date(Date.now() - 75_000).toISOString();
@@ -206,6 +206,18 @@ test("올리기: 학기·PDF 고르기 → 올리는 중 → 진행 표시(단�
   expect(seen.at(-1)).toBe("restart 77 true");
   expect(jobCalls).toBeGreaterThanOrEqual(2);
   await shot(page, "07b_진행_끝");
+  // 이미 진단한 파일의 [다시 진단]은 확인 창을 거친 뒤에만 redo 로 보냄(서버도 redo 없이는 막음 — 같은 파일 두 번 진단 막기, PR #53 검수)
+  const n0 = seen.length;
+  await page.getByRole("button", { name: "다시 진단" }).first().click();
+  const dg = page.getByRole("dialog", { name: "다시 진단" });
+  await expect(dg).toContainText("AI 요금이 한 번 더");
+  await shot(page, "07c_다시진단_확인");
+  await dg.getByRole("button", { name: "취소" }).click();
+  await expect(dg).toHaveCount(0);
+  expect(seen.length, "취소하면 보내지 않음").toBe(n0);
+  await page.getByRole("button", { name: "다시 진단" }).first().click();
+  await page.getByRole("dialog", { name: "다시 진단" }).getByRole("button", { name: "다시 진단" }).click();
+  await expect.poll(() => seen.at(-1)).toMatch(/^restart [0-9]+ true redo$/);
 });
 
 test("권한: 열람은 보기만(올리기·진단·바꾼 글자 단추 없음, 원본 보기는 있음)", async ({ page }) => {

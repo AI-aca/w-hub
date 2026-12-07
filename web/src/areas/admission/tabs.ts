@@ -1,5 +1,6 @@
 // 입시 › 생기부 진단 위쪽 탭: 학생 목록 · 일괄 업로드·진단(입력 이상) · 설정(관리) · 사용 안내. 6-5.
 // 원본 생기부분석 왼쪽 메뉴(초기 화면·생기부 일괄 업로드·설정·사용 안내 — 일괄·설정은 관리자만 보임)를 W-HUB 탭 모양으로.
+import "./tabs.css";
 import { href } from "../../shared/core/route";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";

@@ -194,6 +194,36 @@ Deno.test({ name: "진단 대상에 끝나지 않은 작업이 같이 옴(창을
   eq((await waitJob(T.ad, id)).status, "done");
 }});
 
+Deno.test({ name: "같은 생기부 두 번 진단 막기(PR #53 검수): 동시에 두 요청이 와도 작업 하나·끝난 뒤에는 '이미 진단됨'·redo 로만 다시·올리기 응답이 끊겨 다시 등록해도 이어 감", ...opts, fn: async () => {
+  // 올리기: 등록 응답이 끊긴 것처럼 같은 위치로 두 번 등록 → 두 번째는 새 줄·새 작업 없이 앞 등록을 알려 줌
+  AI.pdf = "가상 생기부 일괄마 두 번째";
+  const pdf = new TextEncoder().encode("%PDF-1.4 가상 생기부 두번 " + S.E);
+  const u = ok200(await W(T.ed, "admUploadUrl", { student_id: S.E, stage: "C", size: pdf.length }));
+  eq((await real(u.url, { method: "PUT", body: pdf, headers: { "content-type": "application/pdf", "x-upsert": "false" } })).status, 200);
+  const a1 = ok200(await W(T.ed, "admRecordAdd", { student_id: S.E, stage: "C", path: u.path, bulk: true }));
+  const a2 = ok200(await W(T.ed, "admRecordAdd", { student_id: S.E, stage: "C", path: u.path, bulk: true }));
+  eq([a2.again, a2.record_file_id, a2.job_id === a1.job_id || a2.job_id === null], [true, a1.record_file_id, true], "이미 등록된 파일과 (돌고 있으면) 그 작업");
+  eq((await waitJob(T.ed, a1.job_id)).status, "done");
+  const rf = a1.record_file_id;
+  const n = async (q: "jobs" | "diag") => (q === "jobs"
+    ? await sql`select count(*)::int as n from core.jobs where kind = 'record_diag' and target->>'record_file_id' = ${String(rf)}`
+    : await sql`select count(*)::int as n from admission.diagnoses where record_file_id = ${rf}`)[0].n;
+  eq([(await sql`select count(*)::int as n from admission.record_files where storage_path = ${u.path}`)[0].n], [1]);
+  // 진단: 관리자 둘이 같은 파일을 동시에 → 작업은 하나(한쪽은 그 작업을 이어 봄)
+  const both = (await Promise.all([W(T.ad, "admDiagStart", { record_file_id: rf }), W(T.ad, "admDiagStart", { record_file_id: rf })])).map(ok200);
+  eq([both[0].job_id === both[1].job_id, both.map((x) => x.running).sort(), await n("jobs")], [true, [false, true], 1], "동시에 두 요청 → 한 번만 시작");
+  eq((await waitJob(T.ad, both[0].job_id)).status, "done");
+  eq(await n("diag"), 1);
+  // 끝난 뒤 일괄 화면에서 또 누름(목록을 열어 둔 다른 창) → 막힘, 작업 안 생김
+  const dup = await W(T.ad, "admDiagStart", { record_file_id: rf });
+  eq([dup.status, dup.json.code, await n("jobs")], [409, "already_diagnosed", 1]);
+  // 일부러 다시 진단(한 명 화면의 확인 뒤 redo): 동시에 두 번 눌러도 하나
+  const re = (await Promise.all([W(T.ad, "admDiagStart", { record_file_id: rf, redo: true }), W(T.ad, "admDiagStart", { record_file_id: rf, redo: true })])).map(ok200);
+  eq([re[0].job_id === re[1].job_id, await n("jobs")], [true, 2]);
+  eq((await waitJob(T.ad, re[0].job_id)).status, "done");
+  eq(await n("diag"), 2, "다시 진단은 이력에 한 줄 더");
+}});
+
 Deno.test({ name: "AI 지시문: 보기·저장(새 버전)·덮어쓰기 막음·바뀐 것 없으면 막음·되돌리기(이력 그대로)·기록에 글 없음", ...opts, fn: async () => {
   const g = ok200(await W(T.ad, "admPromptGet", { key: "common" }));
   eq([g.name, g.version, g.current, g.content, g.history.map((h: J) => [h.version, h.chars])], ["공통 지침", 1, 1, "가상 공통 지시", [[1, 8]]]);
@@ -207,8 +237,10 @@ Deno.test({ name: "AI 지시문: 보기·저장(새 버전)·덮어쓰기 막음
   const s2 = ok200(await save({ content: "가상 둘째 지시", note: "가상 메모", base: 1 }));
   eq([s2.version, s2.plan_ok], [2, true]);
   ok200(await save({ content: "가상 셋째 지시", base: 2 }));
-  // 조언 지시문에 {{PLAN}} 이 없으면 알림(저장은 됨)
-  eq(ok200(await W(T.ad, "admPromptSave", { key: "advice", content: "ADVICE 가상 표시 없음", base: 1 })).plan_ok, false);
+  // 조언 지시문: {{PAYLOAD}}(학생 자료 자리)가 없으면 저장을 막음(원본 setPrompt 와 같음, PR #53 검수 낮음 1). {{PLAN}} 이 없으면 알림(저장은 됨)
+  const np = await W(T.ad, "admPromptSave", { key: "advice", content: "ADVICE 가상 {{PLAN}} 자리 없음", base: 1 });
+  eq([np.status, np.json.error], [400, "조언 지시문에는 {{PAYLOAD}} 표시가 꼭 있어야 합니다(학생 점수·항목이 들어갈 자리)."]);
+  eq(ok200(await W(T.ad, "admPromptSave", { key: "advice", content: "ADVICE 가상 {{PAYLOAD}} 표시 없음", base: 1 })).plan_ok, false);
   const r = (b: J) => W(T.ad, "admPromptRestore", { key: "common", ...b });
   eq((await r({ base: 2 })).json.code, "conflict");
   eq((await r({ base: 3, version: 3 })).json.error, "되돌릴 버전을 고르세요.");

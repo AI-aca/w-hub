@@ -25,10 +25,15 @@ export default [
       // 글자 바꾸기만 하던 작업이 멈춘 뒤 [다시 시작]을 눌렀는데 글자는 이미 저장돼 있는 경우도 여기로 온다(재검수 낮음 2) — 할 일이 없다고 쉬운 말로
       if (!diagnose && rec.has_text) fail("이 파일은 이미 글자로 바꿔 두었습니다. 다시 시작하지 않아도 됩니다.", 409, "already_text");
       if (!rec.has_text && !rec.storage_path) fail("원본 PDF도 바꾼 글자도 없는 파일입니다.");
-      return await newJob(tx, ws, me.email, { student_id: rec.student_id, record_file_id: rec.id, stage: rec.stage as Stage, diagnose }, rec.has_text);
+      // 같은 파일 두 번 진단 막기(newJob): 진행 중이면 그 작업을 돌려주고(running), 진단이 이미 있으면 redo(한 명 화면의 확인 뒤) 없이는 막음
+      return await newJob(tx, ws, me.email, { student_id: rec.student_id, record_file_id: rec.id, stage: rec.stage as Stage, diagnose }, rec.has_text, b.redo === true);
     },
     // 첫 단계는 트랜잭션이 끝난(작업 줄이 저장된) 뒤에 돌린다
-    after: (j) => { const { id, claim } = j as { id: string; claim: Claim | null }; void startStep(claim); return Promise.resolve({ ok: true, job_id: id }); },
+    after: (j) => {
+      const { id, claim, running } = j as { id: string; claim: Claim | null; running?: boolean };
+      void startStep(claim);
+      return Promise.resolve({ ok: true, job_id: id, running: !!running });
+    },
   }),
 
   defineAction({

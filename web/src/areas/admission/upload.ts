@@ -5,9 +5,9 @@
 //   그래서 창을 닫으면 지금 단계까지만 하고 쉬며, 이 학생 화면을 다시 열면(누구든) 그 단계부터 이어진다.
 //   멈추면(실패) [다시 시작]으로 바로 다시 한다(이미 끝난 단계는 다시 하지 않음).
 import { html, nothing, type TemplateResult } from "lit-html";
-import { api, putFile } from "../../shared/core/api";
+import { api, ApiError, putFile } from "../../shared/core/api";
 import { filePick } from "../../shared/ui/file_pick";
-import { errMsg, every, leavingPage, toast } from "../../shared/ui/ui";
+import { ask, errMsg, every, leavingPage, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { D, type FileRow, type Job, loadDiag, loadStudent, type Stage, STAGE_KO, TERM_UP } from "./state";
@@ -65,12 +65,19 @@ async function run(app: App, sid: string, diagnose: boolean): Promise<void> {
 
 /** 이미 올린 파일로 진단(관리) 또는 글자로 다시 바꾸기(입력) */
 export async function startDiag(app: App, f: FileRow, diagnose: boolean): Promise<void> {
+  // 이미 진단한 파일을 다시 진단하기는 확인을 거친 뒤에만(서버도 redo 없이는 막음 — 같은 파일 두 번 진단 막기, PR #53 검수)
+  const redo = diagnose && f.diagnosed;
+  if (redo && !await ask("다시 진단", "이 생기부 파일은 이미 진단했습니다. 다시 진단하면 AI 요금이 한 번 더 들고, 새 진단이 이력에 하나 더 남습니다(이전 진단은 그대로). 다시 진단할까요?", "다시 진단")) return;
   try {
-    const r = await api<{ job_id: string }>("admDiagStart", { record_file_id: f.id, diagnose });
-    toast(diagnose ? "진단을 시작했습니다." : "글자로 바꾸기를 시작했습니다.", "ok");
+    const r = await api<{ job_id: string; running?: boolean }>("admDiagStart", { record_file_id: f.id, diagnose, ...(redo ? { redo: true } : {}) });
+    toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : diagnose ? "진단을 시작했습니다." : "글자로 바꾸기를 시작했습니다.", "ok");
     watchJob(app, r.job_id);
     app.redraw();
-  } catch (e) { toast(errMsg(e), "bad"); }
+  } catch (e) {
+    toast(errMsg(e), "bad");
+    // 그사이 다른 선생님이 진단한 경우: 목록을 새로 읽어 [다시 진단]으로 바뀌게
+    if (e instanceof ApiError && e.code === "already_diagnosed" && D.id) { await loadStudent(app, D.id); app.redraw(); }
+  }
 }
 
 /** 작업 진행 보기 시작(3초마다). 끝나면 학생 화면을 새로 읽고 새 진단을 고른다 */

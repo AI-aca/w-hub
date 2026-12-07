@@ -104,6 +104,8 @@ export default [
       const key = keyIn(b.key), content = String(b.content ?? ""), note = str(b.note, 200), base = Number(b.base ?? 0);
       if (!content.trim()) fail("지시문 내용을 넣으세요.");
       if (content.length > MAX_PROMPT) fail("지시문은 100,000자까지입니다.");
+      // 조언 지시문의 필수 자리: {{PAYLOAD}}(학생 점수·항목이 들어갈 곳). 없으면 AI 가 학생 자료 없이 조언을 쓰므로 저장을 막는다(원본 setPrompt 와 같음, PR #53 검수 낮음 1)
+      if (key === "advice" && !content.includes("{{PAYLOAD}}")) fail("조언 지시문에는 {{PAYLOAD}} 표시가 꼭 있어야 합니다(학생 점수·항목이 들어갈 자리).");
       await tx`select pg_advisory_xact_lock(hashtext(${`adm-prompt|${ws}|${key}`}))`;
       const [m] = await tx`select coalesce(max(version), 0)::int as v from ai.prompts where workspace_id = ${ws} and area = ${PROMPT_AREA} and key = ${key}`;
       if (m.v !== base) fail("그사이 다른 사람이 이 지시문을 고쳤습니다. 다시 열어 최신 글을 확인한 뒤 저장해 주세요.", 409, "conflict");
