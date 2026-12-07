@@ -20,7 +20,14 @@ const MAX = 18 * 1024 * 1024;
 export interface ExFile {
   id: number; outcome: string; display_name: string; school_name: string; file_size: number; parse_status: "" | "parsing" | "done" | "failed"; status: string;
   created_at: string; chars: number; by_name: string; cases: number; job_id: string | null; job_kind: string | null;
+  /** 추출을 끝까지 마친 적이 있음(저장 0건이어도 AI 요금은 들었음) */
+  extracted: boolean;
 }
+/** 이미 추출한 파일(사례가 있거나 추출을 마친 적이 있음) — 다시 하려면 요금 확인 창(PR #54 검수 낮음) */
+const didExtract = (f: ExFile) => f.cases > 0 || f.extracted;
+/** 글자로 바꾸는 중인데 돌고 있는 작업이 없음 = 서버가 끊겨 멈춘 것(PR #54 검수 중간) → 실패로 보고 [글자로 다시 바꾸기] */
+const parseStuck = (f: ExFile) => f.parse_status === "parsing" && !f.job_id;
+const parseBad = (f: ExFile) => f.parse_status === "failed" || parseStuck(f);
 interface ExRow { id: number; category: string; kind: string; outcome: string; content: string; file_id: number | null; file_name: string; school_name: string; created_at: string }
 const nameOf = (f: ExFile) => exDisplayName(f.display_name, f.school_name, f.outcome);
 const mb = (n: number) => (n >= 1048576 ? (n / 1048576).toFixed(1) + "MB" : Math.max(1, Math.round(n / 1024)) + "KB");
@@ -173,7 +180,7 @@ async function upStart(list: UpIt[]): Promise<void> {
 }
 
 // ── ② 추출 ─────────────────────────────────────────────
-const xRows = () => X.files.filter((f) => X.showAll || !(f.cases > 0));
+const xRows = () => X.files.filter((f) => X.showAll || !didExtract(f));
 const canPick = (f: ExFile) => f.parse_status === "done" && f.chars >= 200;
 function extractCard(): TemplateResult {
   if (X.loadErr) return html`<div class="card" style="margin-bottom:14px"><div class="empty">${X.loadErr}</div></div>`;
@@ -181,8 +188,8 @@ function extractCard(): TemplateResult {
   const selN = rows.filter((f) => X.sel.has(f.id)).length;
   const PS: Record<XState, [string, string, string?]> = { wait: ["wait", "대기"], ext: ["run", "진행 중", "추출"], done: ["done", "완료"], fail: ["fail", "실패"], skip: ["skip", "건너뜀"] };
   const start = async () => {
-    const list = rows.filter((f) => X.sel.has(f.id)), again = list.filter((f) => f.cases > 0).length;
-    if (!await ask("합격 사례 추출", `고른 ${list.length}건을 추출합니다.${again ? ` 이 중 ${again}건은 이미 사례가 저장된 파일이라 다시 추출합니다(AI 요금이 한 번 더 들고, 이미 있는 사례와 겹치는 문장은 저장하지 않습니다).` : ""} 시작할까요?`)) return;
+    const list = rows.filter((f) => X.sel.has(f.id)), again = list.filter(didExtract).length;
+    if (!await ask("합격 사례 추출", `고른 ${list.length}건을 추출합니다.${again ? ` 이 중 ${again}건은 이미 추출한 파일이라 다시 추출합니다(AI 요금이 한 번 더 들고, 이미 있는 사례와 겹치는 문장은 저장하지 않습니다).` : ""} 시작할까요?`)) return;
     void extractStart(list);
   };
   return html`<div class="card" style="margin-bottom:14px" aria-label="추출할 파일 고르기"><div class="cb">
@@ -195,7 +202,7 @@ function extractCard(): TemplateResult {
     <div style="margin-top:10px;overflow:auto"><table class="t" style="font-size:14px"><thead><tr><th></th><th style="text-align:left">파일명</th><th style="text-align:left">구분</th><th style="text-align:left">올린 날</th><th style="text-align:left">상태</th><th style="text-align:left">경과</th></tr></thead>
       <tbody>${rows.length ? rows.map((f) => {
         const s = X.st[f.id], m = s ? PS[s.state] : null;
-        const stc = m ? sb(m[0], m[1], s?.state === "ext" ? m[2] : s?.msg) : f.job_id ? sb("run", "진행 중", f.job_kind === "ex_parse" ? "글자 변환" : "추출") : f.cases > 0 ? sb("done", "완료", `사례 ${f.cases}건`) : sb("wait", "대기");
+        const stc = m ? sb(m[0], m[1], s?.state === "ext" ? m[2] : s?.msg) : f.job_id ? sb("run", "진행 중", f.job_kind === "ex_parse" ? "글자 변환" : "추출") : didExtract(f) ? sb("done", "완료", `사례 ${f.cases}건`) : sb("wait", "대기");
         return html`<tr><td style="width:34px"><input type="checkbox" aria-label=${`${nameOf(f)} 고르기`} .checked=${X.sel.has(f.id)} ?disabled=${run || !canPick(f) || s?.state === "ext" || !!f.job_id}
             @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) X.sel.add(f.id); else X.sel.delete(f.id); flow.redraw(); }}></td>
           <td style="font-size:13px">${nameOf(f)}${parseNote(f)}</td><td class="note">${OUT_KO[f.outcome] ?? "-"}</td><td class="note" style="white-space:nowrap">${ymd(f.created_at)}</td>
@@ -209,7 +216,8 @@ function extractCard(): TemplateResult {
     ${logBox(X.logsX, "추출 로그", "추출 로그")}
   </div></div>`;
 }
-const parseNote = (f: ExFile) => (f.parse_status === "parsing" ? html`<br><span class="note" style="color:var(--warn)">글자 변환 중…</span>`
+const parseNote = (f: ExFile) => (parseStuck(f) ? html`<br><span class="note" style="color:var(--bad)">변환이 중간에 멈췄습니다 — ④에서 [글자로 다시 바꾸기]</span>`
+  : f.parse_status === "parsing" ? html`<br><span class="note" style="color:var(--warn)">글자 변환 중…</span>`
   : f.parse_status === "failed" ? html`<br><span class="note" style="color:var(--bad)">변환 실패 — ④에서 [글자로 다시 바꾸기]</span>`
   : f.parse_status === "done" && f.chars < 200 ? html`<br><span class="note" style="color:var(--bad)">바꾼 글자가 너무 짧음(200자 미만)</span>` : nothing);
 function xInfo() {
@@ -223,7 +231,7 @@ async function exOne(f: ExFile): Promise<void> {
   try {
     addLog(X.logsX, `${tag} 예시 문장·명칭 추출 시작 (몇 분 걸릴 수 있습니다)`);
     let r: { job_id: string; running?: boolean };
-    try { r = await retry(() => api<{ job_id: string; running?: boolean }>("admExExtractStart", { file_id: f.id, ...(f.cases > 0 ? { redo: true } : {}) }), tag + " 추출", X.logsX); } catch (e) {
+    try { r = await retry(() => api<{ job_id: string; running?: boolean }>("admExExtractStart", { file_id: f.id, ...(didExtract(f) ? { redo: true } : {}) }), tag + " 추출", X.logsX); } catch (e) {
       if (!(e instanceof ApiError && e.code === "already_extracted")) throw e;
       tEnd(X.st[f.id]!); X.sel.delete(f.id); S({ state: "done", msg: "이미 추출됨" }); addLog(X.logsX, `${tag} 이미 추출한 파일이라 다시 하지 않았습니다`, "w");
       return;
@@ -332,7 +340,7 @@ function filesCard(): TemplateResult {
         <td style="text-align:right;white-space:nowrap">
           <button class="btn sm" @click=${() => openPdf(f)}>생기부 보기</button>
           ${f.status === "active" ? html`
-            ${f.parse_status === "failed" ? html`<button class="btn sm" ?disabled=${!!f.job_id} @click=${() => reparse(f)}>글자로 다시 바꾸기</button>` : nothing}
+            ${parseBad(f) ? html`<button class="btn sm" ?disabled=${!!f.job_id} @click=${() => reparse(f)}>글자로 다시 바꾸기</button>` : nothing}
             ${canPick(f) ? html`<button class="btn sm" ?disabled=${X.xPhase === "run" || !!f.job_id} @click=${() => reextract(f)}>다시 추출</button>` : nothing}
             <button class="btn sm" @click=${() => rename(f)}>이름·학교 고치기</button>
             <button class="btn sm" @click=${() => hide(f, true)}>숨기기</button>` : html`<button class="btn sm" @click=${() => hide(f, false)}>다시 보이기</button>`}
@@ -349,7 +357,7 @@ async function openPdf(f: ExFile): Promise<void> {
   } catch (e) { w?.close(); toast(errMsg(e), "bad"); }
 }
 async function reextract(f: ExFile): Promise<void> {
-  if (f.cases > 0 && !await ask("다시 추출", `이 파일에서 이미 사례 ${f.cases}건을 저장했습니다. 다시 추출하면 AI 요금이 한 번 더 들고, 이미 있는 사례와 겹치는 문장은 저장하지 않습니다. 다시 추출할까요?`, "다시 추출")) return;
+  if (didExtract(f) && !await ask("다시 추출", `이 파일은 이미 추출했습니다(저장된 사례 ${f.cases}건). 다시 추출하면 AI 요금이 한 번 더 들고, 이미 있는 사례와 겹치는 문장은 저장하지 않습니다. 다시 추출할까요?`, "다시 추출")) return;
   await extractStart([f]);
 }
 async function reparse(f: ExFile): Promise<void> {

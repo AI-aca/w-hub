@@ -235,6 +235,18 @@ test("③ 저장된 사례(관리): 분류·구분·검색 → 고치기(겹침 
   expect(n).toBe(3);
 });
 
+test("④ 글자 바꾸기가 중간에 멈춘 파일(작업 없이 '변환 중'): 멈췄다고 알리고 [글자로 다시 바꾸기]를 보여 줌(PR #54 검수)", async ({ page }) => {
+  const [r] = await db`insert into admission.exemplar_files (workspace_id, outcome, display_name, school_name, storage_bucket, storage_path, file_size, parse_status, created_by)
+    values ('weiz', 'sci_doc', '가상멈춤', '', 'exemplars', '1700000000009_cccccccccccc.pdf', 1000, 'parsing', 'ex-ad@test.kr') returning id::int as id`;
+  try {
+    await open(page, "ex-ad@test.kr", "/#/weiz/admission/exemplars");
+    const row = page.getByLabel("보관된 원본 PDF").locator("tbody tr").filter({ hasText: "가상멈춤" });
+    await expect(row).toContainText("변환이 중간에 멈췄습니다");
+    await expect(row).not.toContainText("글자 변환 중");
+    await expect(row.getByRole("button", { name: "글자로 다시 바꾸기" })).toBeEnabled();
+  } finally { await db`delete from admission.exemplar_files where id = ${r.id}`; }
+});
+
 test("좁은 화면(390px): 합격 사례 탭이 넘치지 않음", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, "ex-ad@test.kr", "/#/weiz/admission/exemplars");

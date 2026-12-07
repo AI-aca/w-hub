@@ -115,6 +115,8 @@ export default [
         select f.id::int as id, f.outcome, f.display_name, f.school_name, f.file_size::int as file_size, f.parse_status, f.status, f.created_at,
                coalesce(length(f.parsed_text), 0)::int as chars, coalesce(u.name, '') as by_name,
                (select count(*)::int from admission.exemplars e where e.file_id = f.id) as cases,
+               exists (select 1 from core.jobs d where d.workspace_id = ${ws} and d.area = ${AREA} and d.kind = 'ex_extract' and d.status = 'done'
+                       and d.target->>'exemplar_file_id' = f.id::text) as extracted,
                j.id as job_id, j.kind as job_kind
         from admission.exemplar_files f left join core.users u on u.email = f.created_by
         left join (select distinct on (x.target->>'exemplar_file_id') x.target->>'exemplar_file_id' as fid, x.id::text as id, x.kind from core.jobs x
@@ -164,8 +166,11 @@ export default [
       if (f.status !== "active") fail("숨긴 파일입니다. 다시 보이게 한 뒤 해 주세요.");
       if (f.parse_status !== "done") fail("아직 글자로 바꾸지 않은 파일입니다. 바꾸기가 끝난 뒤 다시 해 주세요.", 409, "not_ready");
       if (f.chars < EX_DOC_MIN) fail("바꾼 글자가 너무 짧아(200자 미만) 추출할 수 없습니다. 원본 PDF를 확인해 주세요.");
-      // 이미 뽑은 파일 = 이 파일에서 저장된 사례가 있음(원본 ② '이미 사례가 저장된 파일'). 잠금은 newExJob 안 — 돌고 있는 작업이면 그 작업을 돌려준다
-      if (b.redo !== true && (await tx`select 1 from admission.exemplars where file_id = ${f.id} limit 1`).length) {
+      // 이미 뽑은 파일 = 이 파일에서 저장된 사례가 있거나, 추출을 끝까지 마친 적이 있음(저장 0건 — 모두 겹쳤거나 뽑힌 것이 없음 — 이어도 AI 요금은 들었음, PR #54 검수 낮음).
+      //   잠금은 newExJob 안 — 돌고 있는 작업이면 그 작업을 돌려준다
+      if (b.redo !== true && (await tx`select 1 from admission.exemplars where file_id = ${f.id}
+            union all select 1 from core.jobs where workspace_id = ${ws} and area = ${AREA} and kind = 'ex_extract' and status = 'done' and target->>'exemplar_file_id' = ${String(f.id)}
+            limit 1`).length) {
         const [open] = await tx`select 1 from core.jobs where kind = 'ex_extract' and target->>'exemplar_file_id' = ${String(f.id)} and status in ('queued', 'running') limit 1`;
         if (!open) fail("이 파일은 이미 추출했습니다. 다시 추출하면 AI 요금이 한 번 더 듭니다(이미 있는 사례와 겹치는 문장은 저장하지 않음). 꼭 다시 하려면 확인한 뒤 진행해 주세요.", 409, "already_extracted");
       }

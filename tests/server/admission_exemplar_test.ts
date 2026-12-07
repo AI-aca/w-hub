@@ -174,11 +174,11 @@ Deno.test({ name: "같은 파일 두 번 추출 막기: 이미 사례가 있으�
   open(); AI.gate = null;
   const j = await waitJob(both[0].job_id);
   eq([j.message, j.result.added, j.result.skipped], ["추출을 마쳤습니다: 0건 저장 · 5건은 이미 있는 사례와 겹쳐 건너뜀", 0, 5]);
-  // 두 번째 거르기: 지시문 ex_keep 이 있으면 문장형(행동특성 빼고) 중 AI 가 고른 번호만 남김
+  // (사례를 지워도 추출한 기록이 있으니 다시 하려면 redo) 두 번째 거르기: 지시문 ex_keep 이 있으면 문장형(행동특성 빼고) 중 AI 가 고른 번호만 남김
   await sql`delete from admission.exemplars`;
   await sql`insert into ai.prompts (workspace_id, area, key, version, content) values ('weiz', 'admission', 'ex_keep', 1, '<<KEEP>> 가상 거르기 지시')`;
   AI.keep = [0]; AI.calls.length = 0;
-  const k = await waitJob(ok200(await W(T.ad, "admExExtractStart", { file_id: F.a })).job_id);
+  const k = await waitJob(ok200(await W(T.ad, "admExExtractStart", { file_id: F.a, redo: true })).job_id);
   eq([k.result.added, k.result.plain_dropped, k.result.keep], [3, 2, "done"]);
   const keepCall = AI.calls.find((c) => c.kind === "KEEP")!;
   ok(keepCall.text.includes(`0. 가상 탐구 문장으로 물의 끓는점을 조사함\n1. ${S2}\n2. ${S5}`) && !keepCall.text.includes(S6), "번호 목록(행동특성 빼고)");
@@ -186,11 +186,11 @@ Deno.test({ name: "같은 파일 두 번 추출 막기: 이미 사례가 있으�
   // 거르기 답이 빈 목록이고 보낸 문장이 5개 이하면 모두 뺌(원본 규칙)
   await sql`delete from admission.exemplars`;
   AI.keep = [];
-  const k2 = await waitJob(ok200(await W(T.ad, "admExExtractStart", { file_id: F.a })).job_id);
+  const k2 = await waitJob(ok200(await W(T.ad, "admExExtractStart", { file_id: F.a, redo: true })).job_id);
   eq([k2.result.added, k2.result.plain_dropped], [2, 3]);
   await sql`delete from ai.prompts where key = 'ex_keep'`;
   await sql`delete from admission.exemplars`;
-  eq((await waitJob(ok200(await W(T.ad, "admExExtractStart", { file_id: F.a })).job_id)).result.added, 5);
+  eq((await waitJob(ok200(await W(T.ad, "admExExtractStart", { file_id: F.a, redo: true })).job_id)).result.added, 5);
 }});
 
 Deno.test({ name: "저장된 사례: 보기(분류·구분·검색·개수)·고치기(2~800자·겹침 막음)·삭제 · 진단지 합격자 근거 창이 이 사례를 씀", ...opts, fn: async () => {
@@ -248,6 +248,37 @@ Deno.test({ name: "파일: 이름·학교·구분 고치기(구분은 사례에�
   eq([re.status, (await sql`select parse_status from admission.exemplar_files where id = ${add.file_id}`)[0].parse_status], ["done", "done"]);
   eq((await W(T.ad, "admExParseStart", { file_id: add.file_id })).json.code, "already_text");
   eq((await W(T.ad, "admJobGet", { job_id: add.job_id })).status, 404, "생기부 작업 진행 보기로는 합격 사례 작업을 못 봄");
+}});
+
+Deno.test({ name: "검수 고치기(PR #54): 끊긴 글자 바꾸기는 파일도 실패로 · 실패하면 후보 문장 지움 · 0건 저장도 '이미 추출' · 영역 꺼짐이면 막힘", ...opts, fn: async () => {
+  // 1) 글자 바꾸기가 두 번 끊김 → 작업 실패 + 파일 parse_status 도 failed(화면이 '변환 중'에 멈추지 않음)
+  const [pf] = await sql`insert into admission.exemplar_files (workspace_id, display_name, school_name, outcome, storage_bucket, storage_path, parse_status, created_by)
+    values ('weiz', '가상끊김', '', 'sci_doc', 'exemplars', ${`${Date.now()}_aaaaaaaaaaaa.pdf`}, 'parsing', 'xad@test.kr') returning id::int as id`;
+  const stale = async (kind: string, fid: number, step: number, steps: number, result: J) => (await sql`insert into core.jobs (workspace_id, area, kind, target, status, step, steps, message, result, created_by, started_at, heartbeat_at)
+    values ('weiz', 'admission', ${kind}, ${sql.json({ exemplar_file_id: fid })}, 'running', ${step}, ${steps}, '가상', ${sql.json(result)}, 'xad@test.kr', now() - interval '1 hour', now() - interval '1 hour') returning id::text as id`)[0].id as string;
+  const pj = await stale("ex_parse", pf.id, 0, 1, { plan: ["ex_parse"], exemplar_file_id: pf.id, tries: 2, run: "x" });
+  const pg = ok200(await W(T.ad, "admExJobGet", { job_id: pj })).job;
+  eq([pg.status, (await sql`select parse_status from admission.exemplar_files where id = ${pf.id}`)[0].parse_status], ["failed", "failed"]);
+  const fl = ok200(await W(T.ad, "admExFiles")).files.find((x: J) => x.id === pf.id);
+  eq([fl.parse_status, fl.job_id], ["failed", null], "화면은 [글자로 다시 바꾸기]를 보여 줌");
+  // 2) 추출 저장 단계가 두 번 끊김 → 실패, 후보 문장(cand)은 작업 줄에 남지 않음
+  const ej = await stale("ex_extract", F.b, 1, 2, { plan: ["ex_extract", "ex_save"], exemplar_file_id: F.b, tries: 2, run: "x", cand: { rows: ["가상 후보 문장"] } });
+  eq(ok200(await W(T.ad, "admExJobGet", { job_id: ej })).job.status, "failed");
+  eq((await sql`select (result ? 'cand') as c, result::text like '%가상 후보%' as t from core.jobs where id = ${ej}`)[0], { c: false, t: false }, "후보 문장 지움");
+  // 3) 0건 저장으로 끝난 추출도 '이미 추출' — 다시 하려면 redo(화면은 요금 확인 창)
+  const dup = await W(T.ad, "admExExtractStart", { file_id: F.b });
+  eq([dup.status, dup.json.code], [409, "already_extracted"]);
+  eq(ok200(await W(T.ad, "admExFiles")).files.find((x: J) => x.id === F.b).extracted, true);
+  eq(ok200(await W(T.ad, "admExFiles")).files.find((x: J) => x.id === pf.id).extracted, false);
+  // 4) 영역이 꺼지면 합격 사례 동작은 관리도 막힘(원장 말고)
+  await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`;
+  try {
+    for (const a of ["admExUploadUrl", "admExAdd", "admExJobGet", "admExFiles", "admExFileSave", "admExParseStart", "admExExtractStart", "admExFileUrl", "admExFileArchive", "admExList", "admExUpdate", "admExDelete", "admExemplars"]) {
+      eq((await W(T.ad, a, { file_id: F.b, id: 1, job_id: ej, no: 4, size: 10 })).json.code, "area_closed", `영역 꺼짐 ${a}`);
+    }
+  } finally { await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`; }
+  await sql`delete from core.jobs where id in (${pj}, ${ej})`;
+  await sql`delete from admission.exemplar_files where id = ${pf.id}`;
 }});
 
 Deno.test({ name: "학생 목록(admList)의 끝나지 않은 작업: 한 번 훑는 새 모양과 학생 줄마다 훑던 옛 모양의 결과가 같음(무작위 작업 20번)", ...opts, fn: async () => {

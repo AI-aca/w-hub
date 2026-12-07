@@ -42,6 +42,17 @@ export type Step = keyof typeof STEP_KO;
 const stepsOf = (t: Pick<JobTarget, "diagnose">, hasText: boolean): Step[] => [...(hasText ? [] : ["parse" as Step]), ...(t.diagnose ? ["extract", "advice"] as Step[] : [])];
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
 
+/** 작업을 실패로 끝낸다(모든 실패 길이 이것을 쓴다, PR #54 검수 중간·낮음 1).
+ *  - 뽑힌 후보 문장(cand, 실제 합격자 생기부 글)은 작업 줄에 남기지 않는다.
+ *  - 합격 사례 글자로 바꾸기(ex_parse)면 파일도 '실패'로 — 서버 함수가 통째로 끊겨 두 번 실패한 경우에도 파일이 '변환 중'에 묶이지 않게(화면에 [글자로 다시 바꾸기]). */
+async function failJob(tx: Tx, id: string, msg: string): Promise<void> {
+  const [j] = await tx`update core.jobs set status = 'failed', error = ${msg}, message = ${msg}, result = (coalesce(result, '{}'::jsonb) - 'cand') || ${tx.json({ run: null } as never)},
+      finished_at = now(), heartbeat_at = now() where id = ${id} returning kind, target->>'exemplar_file_id' as fid`;
+  if (j?.kind === "ex_parse" && /^[0-9]+$/.test(String(j.fid ?? ""))) {
+    await tx`update admission.exemplar_files set parse_status = 'failed' where id = ${Number(j.fid)} and parse_status = 'parsing'`;
+  }
+}
+
 /** 이 학생의 끝나지 않은 작업(진행 중이거나 다음 단계 대기). 화면을 열면 이 작업을 이어서 보여 주고, 진행 확인이 이어서 돌린다 */
 export async function runningJob(tx: Tx, ws: string, studentId: string) {
   const [j] = await tx`select id::text as id from core.jobs where workspace_id = ${ws} and area = ${AREA} and target->>'student_id' = ${studentId}
@@ -95,8 +106,7 @@ export async function claimStep(tx: Tx, id: string): Promise<Claim | null> {
   if (!j || !["queued", "running"].includes(j.status)) return null;
   const r = obj(j.result), plan = (Array.isArray(r.plan) ? r.plan : []) as Step[], step = plan[j.step];
   if (!step || !(step in STEP_KO)) {
-    const msg = "작업 정보가 올바르지 않아 멈췄습니다. [다시 시작]을 눌러 주세요.";
-    await tx`update core.jobs set status = 'failed', error = ${msg}, message = ${msg}, finished_at = now(), heartbeat_at = now() where id = ${id}`;
+    await failJob(tx, id, "작업 정보가 올바르지 않아 멈췄습니다. [다시 시작]을 눌러 주세요.");
     return null;
   }
   let tries = 1;
@@ -112,9 +122,7 @@ export async function claimStep(tx: Tx, id: string): Promise<Claim | null> {
         await tx`update core.jobs set status = 'done', step = steps, message = ${"진단을 마쳤습니다. " + note},
                   result = result || ${tx.json({ advice: "failed", advice_note: note, run: null } as never)}, finished_at = now(), heartbeat_at = now() where id = ${id}`;
       } else {
-        const msg = `${STEP_SHORT[step]} 단계가 두 번 끊겨 멈췄습니다. [다시 시작]을 눌러 주세요(이미 끝난 단계는 다시 하지 않습니다).`;
-        await tx`update core.jobs set status = 'failed', error = ${msg}, message = ${msg}, result = result || ${tx.json({ run: null } as never)},
-                  finished_at = now(), heartbeat_at = now() where id = ${id}`;
+        await failJob(tx, id, `${STEP_SHORT[step]} 단계가 두 번 끊겨 멈췄습니다. [다시 시작]을 눌러 주세요(이미 끝난 단계는 다시 하지 않습니다).`);
       }
       return null;
     }
@@ -175,8 +183,7 @@ async function runStep(c: Claim): Promise<void> {
   } catch (e) {
     const msg = e instanceof Fail ? e.message : "서버 오류로 멈췄습니다. 잠시 뒤 다시 해 주세요.";
     if (!(e instanceof Fail)) errLog("admJob", e);
-    await save((tx) => tx`update core.jobs set status = 'failed', error = ${msg.slice(0, 300)}, message = ${msg.slice(0, 300)}, result = result || ${tx.json({ run: null } as never)},
-                          finished_at = now(), heartbeat_at = now() where id = ${c.id}`);
+    await save((tx) => failJob(tx, c.id, msg.slice(0, 300)));
   }
 }
 
