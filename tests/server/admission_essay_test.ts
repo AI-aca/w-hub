@@ -4,15 +4,19 @@
 //         목록 '글자수 현황'(제한 초과 글자도 합산·막대 100% 상한·정보없음, 58) ↔ renderMainTable psProgress 칸 · 학교 설정 고르기 ↔ findSchoolConfig
 //         글자 수 ↔ getCharCount · 자소서 상태 ↔ calcPsStatusForSchool · 저장 뒤 상태 바꾸기 ↔ savePersonalStatement 3단계
 //         합불 연쇄 ↔ updatePassStatus · 최종 제출 빈 문항 ↔ 최종 제출 단추 검사
+//         AI 도움받기·체크리스트 전 '충분히 썼나' ↔ runAIFeedbackAction·generateChecklist 검사(wadmission/sci_more_original.js)
 //   자료: 학생 1~6명, 이력 0~2,600줄(1,000줄 넘는 페이지 나눔 포함), 같은 시각·10초 경계(9.999·10·10.001초)·빈 글(null)·공백뿐·'[상세분할]'·
 //         줄바꿈·탭, 학교 꼬리표(지원학교·다른 학교·빈 값), 문항 라벨 앞뒤 공백, 제한 글자(숫자·글자·빈칸·0·음수·세부 항목 합), 띄어쓰기 포함/제외.
 //   모든 자료는 지어낸 가상 자료. 씨앗 SEEDS, 건수 ADMISSION_ESSAY_CASES(기본 씨앗당 250).
 import { deepStrictEqual, ok } from "node:assert";
 import * as S0 from "./wadmission/sci_original.js";
+import * as M0 from "./wadmission/sci_more_original.js";
 import * as E from "../../supabase/functions/api/lib/admission_essay.ts";
 import { rng, shuffleBy } from "./wadmission/gen.ts";
 // deno-lint-ignore no-explicit-any
 const S: any = S0;
+// deno-lint-ignore no-explicit-any
+const M: any = M0;
 
 const SEEDS = [20261207, 77, 9001];
 const CASES = Number(Deno.env.get("ADMISSION_ESSAY_CASES") ?? 250);
@@ -140,6 +144,37 @@ Deno.test({ name: "학생 저장 막기(59): 선생님 잠금이 먼저, 그다�
   deepStrictEqual(E.studentEssayBlock({ essay_teacher_lock: false, essay_status: "최종제출" }), "ESSAY_FINAL");
   deepStrictEqual(E.studentEssayBlock({ essay_teacher_lock: false, essay_status: "작성중" }), null);
   deepStrictEqual(E.studentEssayBlock({}), null);
+}});
+
+Deno.test({ name: "AI 도움받기·체크리스트 '충분히 썼나' = 원본(제한 글자 '0'·빈 값·세부 합·숫자 아닌 글자·띄어쓰기 제외, W-HUB 숫자 칸 포함)", ...opts, fn: () => {
+  // W-HUB 문항 설정 칸(limit_chars, 정수 0 이상 또는 빈 값) 모양: 숫자로만 된 글자는 숫자, 빈 값은 null. 그 밖의 글자는 칸에 들어갈 수 없어 원본 모양 그대로만 비교
+  const toWhub = (v: unknown) => (v === "" || v === null || v === undefined ? null : /^\d+$/.test(String(v)) ? Number(v) : undefined);
+  let caught = 0;
+  for (const seed of SEEDS) {
+    const r = rng(seed + 7);
+    for (let i = 0; i < CASES * 4; i++) {
+      const pick = <T>(a: T[]) => a[Math.floor(r() * a.length)];
+      const q = { label: "1", limit: pick<unknown>(["", "0", "60", "120", "-1", "abc", "80자", null, undefined, "0", ""]),
+        details: r() < 0.5 ? Array.from({ length: Math.floor(r() * 3) }, () => ({ limit: pick<unknown>(["30", "", "0", "x", null, "45"]) })) : undefined };
+      const conf = { name: "가상과학고", admissionYear: "", includeSpaces: pick([true, false, undefined]), questions: [q] };
+      S.window.SCHOOL_QUESTIONS_MAP = [conf];
+      const text = pick(TEXT) + pick(TEXT) + (r() < 0.5 ? "" : "[상세분할]" + pick(TEXT)) + (r() < 0.3 ? "가상 문장을 더 씁니다. ".repeat(Math.floor(r() * 8)) : "");
+      const raw = text.replace(/\[상세분할\]/g, "").trim(), qd = r() < 0.1 ? undefined : q;
+      for (const kind of ["help", "checklist"] as const) {
+        const o = (kind === "help" ? M.aiHelpGate : M.aiChecklistGate)(qd, raw, "가상과학고", S.getCharCount) === true;
+        tally(`aiTextEnough(${kind})`, E.aiTextEnough(text, qd, conf.includeSpaces, kind) === o);
+        const wl = qd && toWhub(qd.limit), wd = qd?.details?.map((d) => toWhub(d.limit));
+        if (qd && wl !== undefined && !(wd ?? []).includes(undefined)) {
+          tally(`aiTextEnough(${kind}, W-HUB 칸)`, E.aiTextEnough(text, { limit: wl, details: (wd ?? []).map((limit) => ({ limit })) }, conf.includeSpaces, kind) === o);
+        }
+        // 시험이 잡는가: 목록 규칙(questionLimit)으로 검사하면 '0' 에서 차이가 나야 한다
+        const lim = qd ? E.questionLimit(qd) : 0, n = E.charCount(raw, conf.includeSpaces);
+        if ((lim > 0 ? n >= lim * 0.6 : kind === "help" ? raw.length >= 10 : raw !== "") !== o) caught++;
+      }
+    }
+  }
+  for (const k of ["aiTextEnough(help)", "aiTextEnough(checklist)", "aiTextEnough(help, W-HUB 칸)", "aiTextEnough(checklist, W-HUB 칸)"]) report(k);
+  ok(caught > 0, "목록 규칙과의 차이('0')를 잡지 못함");
 }});
 
 Deno.test({ name: "시험이 잡는가: 10초 묶음·제한 깎기·꼬리표 폴백을 일부러 틀리게 하면 차이가 나온다", ...opts, fn: async () => {

@@ -3,6 +3,7 @@
 //   - 저장·잠금 규칙은 lib/admission_essaysave.ts 한 곳(학생 링크 화면 6-11 도 같은 것을 씀). AI 는 lib/admission_essayai.ts.
 //   - 자소서·피드백·첨삭·AI 결과는 등록 줄(그 해 입시 학년도, track_id)에 붙는다. 다른 등록 줄 것은 읽지도 쓰지도 않는다.
 //   - 권한(원본 교사·관리자와 같게): 보기 = 열람 이상, 저장·피드백·첨삭·잠금·AI = 입력 이상, 최종 제출 반려·AI 결과 초기화 = 관리.
+//   - 끝낸·보관 학생(52번 E-12)은 읽기만: 바꾸는 동작은 모두 lib 의 mustBeOpen 한 곳에서 거부한다(보기·AI 진행 보기는 됨).
 //   - 학생 메모는 학생만 쓴다(원본과 같음, 여기서는 읽기만). 감사 기록에는 글을 넣지 않는다(문항 이름·글자 수만).
 import { defineAction } from "../../lib/registry.ts";
 import type { Tx } from "../../lib/db.ts";
@@ -12,7 +13,7 @@ import { fail, str } from "../../lib/util.ts";
 import { admWs, AREA, centerIds } from "../../lib/admission_scope.ts";
 import { aiReady } from "../../lib/admission_ai.ts";
 import { type EssayRow, essayCharMap, essayProgress, findSchoolConfig, teacherEditCounts } from "../../lib/admission_essay.ts";
-import { type Conf, type EssayCtx, essayCtx, essayRows, type FbItem, latestOf, saveEssay, type SaveItem, setLock, unlockFinal } from "../../lib/admission_essaysave.ts";
+import { type Conf, type EssayCtx, essayCtx, essayRows, type FbItem, latestOf, mustBeOpen, saveEssay, type SaveItem, setLock, unlockFinal } from "../../lib/admission_essaysave.ts";
 import { type AiKind, essayAiJob, runEssayAi, type AiStart, startEssayAi } from "../../lib/admission_essayai.ts";
 
 /** 등록 줄 확인(작업공간·맡은 센터) 뒤 자소서 바탕. lock = 저장처럼 줄마다 차례로 */
@@ -134,6 +135,7 @@ export default [
     name: "admAnnotSave", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id);
+      mustBeOpen(c);
       const color = ["red", "green", "blue"].includes(String(b.color)) ? String(b.color) : fail("색을 고르세요.");
       const memo = String(b.memo ?? "").slice(0, 2000);
       if (b.id) {
@@ -156,6 +158,7 @@ export default [
     name: "admAnnotDelete", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id);
+      mustBeOpen(c);
       const r = await tx`delete from admission.annotations where id = ${Number(b.id)} and track_id = ${c.track_id} returning id`;
       if (!r.length) fail("이미 삭제된 첨삭입니다.", 404, "not_found");
       await log(tx, me.email, "자소서 첨삭 삭제", { track_id: c.track_id, id: Number(b.id) }, ws, AREA);
@@ -192,6 +195,7 @@ export default [
     name: "admEssayAiReset", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id), k = keyIn(b), kind = kindIn(b.kind);
+      mustBeOpen(c);
       const r = await tx`delete from admission.ai_results where track_id = ${c.track_id} and kind = ${kind} and school_name = ${k.school} and question_label = ${k.label} returning id`;
       await log(tx, me.email, "자소서 AI 결과 초기화", { track_id: c.track_id, question: k.label, kind, count: r.length }, ws, AREA);
       return { ok: true, deleted: r.length };

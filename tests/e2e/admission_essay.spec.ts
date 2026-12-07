@@ -210,6 +210,9 @@ test("권한: 열람은 읽기만(저장·잠금·AI 단추 없음) · 맡지 �
   const p2 = await browser.newPage();
   await open(p2, "es-sed@test.kr", edUrl("B"));
   await expect(p2.getByText("입시 관리 학생이 아닙니다")).toBeVisible();
+  // 손으로 고친 주소(학생 번호와 등록 줄이 다름): '불러오는 중'에 멈추지 않고 알림(PR #56 검수 알림)
+  await p2.goto(`/#/weiz/admission/${S.B}/essay/${S.tA}`);
+  await expect(p2.getByText("주소의 학생과 입시 등록이 서로 맞지 않습니다")).toBeVisible();
   await p2.close();
   sql(`update admission.profiles set essay_status = '최종제출' where track_id = ${S.tA}`);
   const p3 = await browser.newPage();

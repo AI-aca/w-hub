@@ -1,5 +1,6 @@
 // 6-9 서버 시험: 입시 › 자소서 선생님 화면. 권한(열람·입력·관리·다른 센터·다른 작업공간·영역 꺼짐), 두 학년도 안 섞임,
 // 저장(바뀐 것만·빈 칸 저장 안 함·덮어쓰기 경고·피드백 ver), 잠금(선생님 잠금이면 학생 저장 거부 — 6-11 이 쓸 lib 규칙)·최종 제출 반려,
+// 끝낸·보관 학생은 바꾸는 동작 모두 거부(한 곳 규칙), AI 끊김(7분 넘게 소식 없으면 실패·늦은 결과 버림),
 // 첨삭(달기·고치기·삭제), AI 도움받기(키·지시문 없으면 멈춤·너무 짧으면 막음·같은 요청 두 번 = 작업 하나·같은 글 다시 = 확인 필요·실패 기록에 글 없음·학생 이름 안 보냄).
 // 자료는 모두 지어낸 가상 자료, AI 는 가짜 응답(실제로 부르지 않음). 로컬 Postgres(db_reset 후, 앞 시험 파일이 남긴 줄이 있어도 이 파일 것만 봄).
 import { deepStrictEqual, ok } from "node:assert";
@@ -235,6 +236,57 @@ Deno.test({ name: "AI: 키·지시문 없으면 쉬운 말로 멈춤 · 너무 �
   eq((await get()).ai.map((x: J) => x.kind), ["checklist"]);
   // 열람은 다른 학생 줄의 작업을 볼 수 없음
   eq((await W(T.vw, "admEssayAiJob", { track_id: K.B, job_id: ids[0] })).status, 404);
+}});
+
+Deno.test({ name: "AI 끊김: 7분 넘게 소식 없는 작업은 진행 보기에서 실패로 · 늦게 온 결과는 버림 · 다시 누르면 새 작업", ...opts, fn: async () => {
+  const base = { track_id: K.A, school: SCH, label: Q1, kind: "help", text: TXT + " 끊김 시험", redo: true };
+  const before = Number((await sql`select count(*)::int as n from admission.ai_results where track_id = ${K.A}`)[0].n);
+  let open!: () => void;
+  AI.hold = new Promise((res) => { open = res; });
+  const id1 = ok200(await W(T.ed, "admEssayAi", { ...base, req: "s1" })).job_id;
+  // 서버가 멈춘 것처럼: 마지막 소식을 8분 전으로
+  await sql`update core.jobs set heartbeat_at = now() - interval '8 minutes', started_at = now() - interval '8 minutes', created_at = now() - interval '8 minutes' where id = ${id1}`;
+  const j1 = ok200(await W(T.vw, "admEssayAiJob", { track_id: K.A, job_id: id1 })).job;
+  eq([j1.status, j1.message], ["failed", "AI 응답이 끊겼습니다. 다시 눌러 주세요."], "진행 중으로 남지 않음");
+  const id2 = ok200(await W(T.ed, "admEssayAi", { ...base, req: "s2" })).job_id;
+  ok(id2 !== id1, "다시 누르면 새 작업");
+  open(); AI.hold = null;
+  eq((await waitJob(id2)).status, "done");
+  await new Promise((r) => setTimeout(r, 100)); // 첫 작업의 늦은 응답이 처리될 시간
+  const j1b = ok200(await W(T.vw, "admEssayAiJob", { track_id: K.A, job_id: id1 })).job;
+  eq([j1b.status, j1b.body ?? null], ["failed", null], "늦게 온 결과는 끊긴 작업에 붙지 않음");
+  eq(Number((await sql`select count(*)::int as n from admission.ai_results where track_id = ${K.A}`)[0].n), before + 1, "결과는 새 작업 것 하나만");
+  // 시작할 때도: 같은 문항에 끊긴 작업이 남아 있으면 실패로 바꾸고 새로 시작
+  AI.hold = new Promise((res) => { open = res; });
+  const id3 = ok200(await W(T.ed, "admEssayAi", { ...base, text: TXT + " 끊김 둘", req: "s3" })).job_id;
+  await sql`update core.jobs set heartbeat_at = now() - interval '8 minutes', started_at = now() - interval '8 minutes', created_at = now() - interval '8 minutes' where id = ${id3}`;
+  const id4 = ok200(await W(T.ed, "admEssayAi", { ...base, text: TXT + " 끊김 셋", req: "s4" })).job_id;
+  ok(id4 !== id3);
+  eq((await sql`select status from core.jobs where id = ${id3}`)[0].status, "failed");
+  open(); AI.hold = null;
+  eq((await waitJob(id4)).status, "done");
+}});
+
+Deno.test({ name: "끝낸·보관 학생: 저장·잠금·반려·첨삭·AI·AI 초기화를 서버가 모두 거부(한 곳 규칙) · 보기는 됨 · 학생 쪽 문구는 따로", ...opts, fn: async () => {
+  await sql`update people.student_tracks set status = 'done' where id = ${K.A9}`;
+  try {
+    const b = { track_id: K.A9, school: SCH, label: Q1, kind: "help", text: TXT, req: "d1", items: [{ school: SCH, label: Q1, content: TXT }], lock: true, color: "red", quote: "가상", id: 1 };
+    for (const a of [...WRITE, ...ADMIN]) {
+      const r = await W(T.ad, a, b);
+      eq([r.status, r.json.code], [409, "track_done"], `끝낸 학생 ${a}`);
+      ok(/끝낸 학생/.test(r.json.error) && !/숨/.test(r.json.error), "끝냄 말로");
+    }
+    ok200(await W(T.vw, "admEssayGet", { track_id: K.A9 }));
+    for (const f of [(tx: J, c: J) => L.saveEssay(tx as never, c as never, { who: "학생", by: "", items: [], base: 0, force: false }), (tx: J, c: J) => L.submitFinal(tx as never, c as never, "")]) {
+      let err: J = {};
+      try { await db(async (tx) => f(tx, await L.essayCtx(tx, K.A9))); } catch (e) { err = e as J; }
+      eq([err.code, /선생님께/.test(err.message), /입시 정보/.test(err.message)], ["track_done", true, false], "학생 쪽은 학생 말로");
+    }
+  } finally { await sql`update people.student_tracks set status = 'active' where id = ${K.A9}`; }
+  await sql`update people.students set status = 'archived' where id = ${S.A}`;
+  try {
+    eq((await W(T.ad, "admEssayLock", { track_id: K.A, lock: true })).json.code, "track_done", "보관한 학생");
+  } finally { await sql`update people.students set status = 'active' where id = ${S.A}`; }
 }});
 
 Deno.test({ name: "기록(감사)에 자소서 글·피드백·메모·AI 결과가 없음 · 정리", ...opts, fn: async () => {

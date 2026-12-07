@@ -16,8 +16,8 @@ import { log } from "./audit.ts";
 import { aiKey, type AiKey, geminiText, PROMPT_KO, promptsOf, stepDeadline } from "./admission_ai.ts";
 import { AREA } from "./admission_scope.ts";
 import { STEP_LIMIT_MIN } from "./admission_job.ts";
-import { SPLIT_MARK } from "./admission_essay.ts";
-import { type EssayCtx, longEnough, type Question } from "./admission_essaysave.ts";
+import { aiTextEnough, SPLIT_MARK } from "./admission_essay.ts";
+import { type EssayCtx, mustBeOpen, type Question } from "./admission_essaysave.ts";
 
 export type AiKind = "help" | "checklist";
 /** core.jobs 의 kind 이면서 ai.prompts 의 키 */
@@ -40,6 +40,7 @@ export function aiInput(kind: AiKind, school: string, label: string, q: Question
 
 /** 시작(트랜잭션 안). 돌려줌: 이미 있는 작업(again·running) 또는 새 작업 + 뒤에서 돌릴 것(go) */
 export async function startEssayAi(tx: Tx, ctx: EssayCtx, by: string, p: { kind: AiKind; school: string; label: string; text: string; req: string; redo: boolean }): Promise<AiStart> {
+  mustBeOpen(ctx);
   const kind = AI_JOB[p.kind];
   await tx`select pg_advisory_xact_lock(hashtext(${`adm-essay-ai|${ctx.track_id}`}))`;
   const mine = tx`workspace_id = ${ctx.workspace_id} and area = ${AREA} and kind = ${kind} and target->>'track_id' = ${String(ctx.track_id)}`;
@@ -52,7 +53,7 @@ export async function startEssayAi(tx: Tx, ctx: EssayCtx, by: string, p: { kind:
   if (open && !open.stale) return { id: open.id as string, running: true };
   if (open) await stopStale(tx, open.id as string);
   const q = p.school === ctx.target ? ctx.conf?.questions.find((x) => x.label === p.label) : undefined;
-  if (!longEnough(p.text, q, ctx.conf?.includeSpaces !== false, p.kind)) {
+  if (!aiTextEnough(p.text, q, ctx.conf?.includeSpaces !== false, p.kind)) {
     fail(`자소서 내용이 너무 짧거나 비어있습니다.${q && (q.limit || q.details.length) ? " 문항 제한 글자 수의 60% 이상 쓴 뒤 받을 수 있습니다." : ""}`, 409, "too_short");
   }
   const key = await aiKey(tx);

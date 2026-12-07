@@ -26,7 +26,12 @@ export const BLOCK_MSG = {
   ESSAY_FINAL: "최종 제출한 자기소개서는 고칠 수 없습니다. 고쳐야 하면 선생님께 말씀해 주세요.",
 } as const;
 const NO_PROFILE: Profile = { essay_status: "작성전", essay_teacher_lock: false, essay_lock_note: "", essay_locked_at: null, student_memo: "" };
-const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
+
+/** 끝낸·보관 학생은 읽기만(52번 E-12): 자소서를 바꾸는 동작(저장·잠금·반려·첨삭·AI·AI 초기화)은 모두 이 확인을 먼저 거친다 */
+export const DONE_MSG = "입시 관리를 끝낸 학생이거나 보관한 학생입니다. 자소서는 볼 수만 있습니다(학생 목록의 [입시 정보]에서 다시 관리하면 고칠 수 있습니다).";
+export function mustBeOpen(ctx: EssayCtx, who: Who = "선생님"): void {
+  if (ctx.track_status !== "active" || ctx.student_status !== "active") fail(who === "학생" ? "지금은 고치거나 제출할 수 없습니다. 선생님께 말씀해 주세요." : DONE_MSG, 409, "track_done");
+}
 
 /** 학교 문항 설정(원본 findSchoolConfig: 학교+학년도 → 학년도 빈 기본 세트 → 학교 이름만). 창을 열 때마다 서버가 새로 읽는다(58) */
 export async function schoolConf(tx: Tx, ws: string, name: string, year: number): Promise<Conf | null> {
@@ -100,7 +105,7 @@ export async function saveEssay(tx: Tx, ctx: EssayCtx, p: { who: Who; by: string
     if (b) fail(BLOCK_MSG[b], 423, b);
     if (p.feedback?.length) fail("피드백은 선생님만 쓸 수 있습니다.", 403, "forbidden");
   }
-  if (ctx.track_status !== "active" || ctx.student_status !== "active") fail("입시에서 뺀(숨긴) 학생이거나 보관한 학생입니다. 숨김을 풀어야 자소서를 고칠 수 있습니다.", 409, "track_done");
+  mustBeOpen(ctx, p.who);
   const rows = await essayRows(tx, ctx.track_id) as unknown as ERow[];
   const ok = allowedKeys(ctx, rows), latest = latestOf(rows, ctx.target);
   const items = p.items.filter((i) => {
@@ -146,7 +151,7 @@ export async function saveEssay(tx: Tx, ctx: EssayCtx, p: { who: Who; by: string
 export async function submitFinal(tx: Tx, ctx: EssayCtx, by: string): Promise<void> {
   const b = studentEssayBlock(ctx.profile);
   if (b) fail(BLOCK_MSG[b], 423, b);
-  if (ctx.track_status !== "active" || ctx.student_status !== "active") fail("지금은 제출할 수 없습니다. 선생님께 말씀해 주세요.", 409, "track_done");
+  mustBeOpen(ctx, "학생");
   const latest = latestOf(await essayRows(tx, ctx.track_id) as unknown as ERow[], ctx.target);
   const c = finalSubmitCheck((ctx.conf?.questions ?? []).map((q) => q.label), (l) => latest.get(`${ctx.target}|${l}`)?.content);
   if (!c.ok) fail(c.reason === "NO_QUESTIONS" ? "지원학교 문항이 아직 정해지지 않았습니다. 선생님께 말씀해 주세요." : `'${c.label}' 문항이 비어 있습니다. 모든 문항을 쓴 뒤 제출하세요.`, 409, c.reason);
@@ -156,6 +161,7 @@ export async function submitFinal(tx: Tx, ctx: EssayCtx, by: string): Promise<vo
 
 /** 최종 제출 반려(원본 '최종 제출 반려 및 락 해제', 관리만): 상태를 '작성중'으로 */
 export async function unlockFinal(tx: Tx, ctx: EssayCtx, by: string): Promise<void> {
+  mustBeOpen(ctx);
   if (ctx.profile.essay_status !== "최종제출") fail("최종 제출 상태가 아닙니다. 새로 불러온 뒤 확인하세요.", 409, "conflict");
   await setProfile(tx, ctx.track_id, by, { essay_status: "작성중" });
   await log(tx, by, "자소서 최종 제출 반려", { track_id: ctx.track_id }, ctx.workspace_id, AREA);
@@ -163,18 +169,11 @@ export async function unlockFinal(tx: Tx, ctx: EssayCtx, by: string): Promise<vo
 
 /** 선생님 잠금(59, 원본 setPsTeacherLock): 잠그기(메모 300자)·풀기. 최종제출과 별개. 이미 그 상태면 그대로 알린다(창을 열 때·누를 때 DB 를 새로 읽음) */
 export async function setLock(tx: Tx, ctx: EssayCtx, by: string, lock: boolean, note: string): Promise<{ changed: boolean }> {
+  mustBeOpen(ctx);
   if (ctx.profile.essay_teacher_lock === lock) return { changed: false };
   const memo = note.trim().slice(0, 300);
   await setProfile(tx, ctx.track_id, by, lock ? { essay_teacher_lock: true, essay_lock_note: memo, essay_locked_at: new Date().toISOString() }
     : { essay_teacher_lock: false, essay_lock_note: "", essay_locked_at: null });
   await log(tx, by, lock ? "자소서 선생님 잠금" : "자소서 선생님 잠금 풀기", { track_id: ctx.track_id, note_chars: lock ? memo.length : 0 }, ctx.workspace_id, AREA);
   return { changed: true };
-}
-
-/** AI 도움받기·체크리스트를 받을 만큼 썼는지(원본: 문항 제한의 60% 미만이면 거부, 제한이 없으면 도움받기 10자·체크리스트 1자) */
-export function longEnough(text: string, q: Question | undefined, includeSpaces: boolean, kind: "help" | "checklist"): boolean {
-  const raw = text.split(SPLIT_MARK).join("").trim();
-  const n = includeSpaces ? raw.length : raw.replace(/\s+/g, "").length;
-  const lim = !q ? 0 : (q.limit && q.limit > 0 ? q.limit : q.details.reduce((s, d) => s + (num(d.limit) || 0), 0));
-  return lim > 0 ? n >= lim * 0.6 : kind === "help" ? raw.length >= 10 : raw.length > 0;
 }

@@ -4,8 +4,9 @@
 import { api } from "../../shared/core/api";
 import { ask, errMsg, every, leavingPage, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
+import { charCount, questionLimit, SPLIT_MARK } from "./essaywords";
 
-export const SPLIT = "[상세분할]";
+export const SPLIT = SPLIT_MARK;
 export interface Detail { title: string; limit: number | null }
 export interface Q { label: string; content: string; limit: number | null; details: Detail[] }
 export interface Conf { id: number; name: string; admissionYear: number | null; includeSpaces: boolean; questions: Q[] }
@@ -76,13 +77,10 @@ export const toSave = (i: Item): string => (i.q?.details.length ? splitParts(tex
 /** 빈 칸(표지·띄어쓰기만)인지 — 원본 '빈 칸으로 수정됨 (저장 불가)' */
 export const blank = (t: string): boolean => t.split(SPLIT).join("").trim() === "";
 
-/** 글자 수(원본 getCharCount): 띄어쓰기 제외 학교면 공백을 뺀다. 표지는 세지 않는다 */
-export function count(t: string, includeSpaces = E.data?.conf?.includeSpaces !== false): number {
-  const s = t.split(SPLIT).join("");
-  return includeSpaces ? s.length : s.replace(/\s+/g, "").length;
-}
-/** 문항 제한(원본 questionLimit): 문항 제한, 없으면 세부 항목 제한 합. 0 = 제한 없음 */
-export const limitOf = (q: Q | null): number => (!q ? 0 : q.limit && q.limit > 0 ? q.limit : q.details.reduce((s, d) => s + (Number(d.limit) || 0), 0));
+/** 글자 수(원본 getCharCount, 6-2 모듈 charCount): 띄어쓰기 제외 학교면 공백을 뺀다. 표지는 세지 않는다 */
+export const count = (t: string, includeSpaces = E.data?.conf?.includeSpaces): number => charCount(t.split(SPLIT).join(""), includeSpaces);
+/** 문항 제한(6-2 모듈 questionLimit — 목록 글자수 현황과 같은 규칙): 문항 제한, 없으면 세부 항목 제한 합. 0 = 제한 없음 */
+export const limitOf = (q: Q | null): number => (!q ? 0 : questionLimit(q));
 
 export async function load(app: App, tid: number): Promise<void> {
   E.loading = true;

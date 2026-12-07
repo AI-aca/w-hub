@@ -29,7 +29,9 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
   const d = E.data;
   if (E.err && E.tid === tid) return html`${head({ crumb: "입시 › 자소서", title: "자소서를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${E.err}
     <div style="margin-top:12px"><a class="btn" href=${href(app.ws, "admission")}>학생 목록으로</a></div></div></div></div>`;
-  if (!d || d.track_id !== tid || d.student.id !== sid) return html`<div class="loading">불러오는 중…</div>`;
+  if (d && d.track_id === tid && d.student.id !== sid) return html`${head({ crumb: "입시 › 자소서", title: "자소서를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">주소의 학생과 입시 등록이 서로 맞지 않습니다. 학생 목록에서 다시 열어 주세요.
+    <div style="margin-top:12px"><a class="btn" href=${href(app.ws, "admission")}>학생 목록으로</a></div></div></div></div>`;
+  if (!d || d.track_id !== tid) return html`<div class="loading">불러오는 중…</div>`;
   const ed = can(app, "admission", "editor"), admin = can(app, "admission", "admin"), p = d.profile, open = d.track_status === "active" && d.student_status === "active";
   const it = cur();
   return html`${head({
