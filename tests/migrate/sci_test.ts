@@ -247,7 +247,7 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
     const r = await undo(job, URL, true) as J;
     eq([r.answers_kept_by_people, r.interviews_kept, r.essays_removed, r.feedback_removed, r.ai_removed, r.annotations_removed], [1, 1, 8, 1, 2, 1]);
     eq([r.record_files_removed, r.diags_removed, r.materials_removed, r.schools_removed, r.sms_removed, r.prompts_removed, r.access_rows_removed], [2, 2, 2, 1, 1, 2, 2]);
-    eq([r.profiles_removed, r.profiles_reset, r.profiles_kept, r.tracks_removed, r.tracks_kept, r.students_removed, r.students_kept, r.students_kept_whole], [2, 1, 1, 2, 1, 2, 1, 2]);
+    eq([r.profiles_removed, r.profiles_reset, r.profiles_kept, r.tracks_removed, r.tracks_kept, r.students_removed, r.students_kept, r.students_kept_whole], [2, 1, 1, 2, 1, 2, 1, 1]);
     eq(await one(`select count(*)::int as tracks, count(p.track_id)::int as profiles, count(distinct a.id)::int as aliases from people.student_aliases a
       join people.student_tracks t on t.student_id = a.student_id and t.track = 'sci' left join admission.profiles p on p.track_id = t.id where a.source_key = '${LINK.neu}'`),
       { tracks: 1, profiles: 1, aliases: 1 }, "학생이 고친 답이 남은 학생은 등록 줄·입시 칸·옛 링크 별칭까지 그대로(입시 목록에서 열림)");
@@ -255,6 +255,10 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
     eq([p.teacher_name, p.essay_status, p.updated_by], ["가상쌤", "작성전", RECORD_BY]);
     eq((await one(`select count(*)::int n from admission.essay_schools where school_name = '경기북과학고'`)).n, 1, "사람이 만든 학교 설정은 그대로");
     eq((await one(`select count(*)::int n from people.student_aliases where source = 'record'`)).n, 1, "6-7 별칭은 그대로");
+    // PR #60 재검수 2: 6-7 로 먼저 들어온 학생에 남은 것은 6-7 자료뿐(과학고 입시 자료 없음) → 과학고 별칭은 지우고, 6-7 등록 줄·학생은 그대로
+    eq(await one(`select (select count(*) from people.student_aliases a where a.source = 'sci' and a.student_id = r.student_id)::int as sci_aliases,
+      (select count(*) from people.student_tracks t where t.id = ${recTrack})::int as rec_tracks from people.student_aliases r where r.source = 'record'`),
+      { sci_aliases: 0, rec_tracks: 1 }, "6-7 학생: 과학고 별칭만 지움");
   });
 
   await t.step("실서버로 보이면 확인 글자 없이는 넣기·되돌리기 안 함 · --school-years 모양", () => {

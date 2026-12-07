@@ -401,7 +401,7 @@ create temp table _uac on commit drop as select id from people.student_access wh
 delete from people.student_access where id in (select id from _uac);
 delete from admission.targets where created_by = '${BY}' and track_id not in (select track_id from admission.essays);
 -- 남은 것이 하나라도 있는 학생(_keep)은 학생·등록 줄·입시 칸·별칭을 모두 남긴다(공통 KEEP_STUDENTS — 6-7 과 같은 원칙)
-${KEEP_STUDENTS({ by: BY, source: "sci", profileOurs: `x.ver = 1 and x.updated_by = '${BY}' and x.created_by in ('${BY}', '${RECORD_BY}')` })}
+${KEEP_STUDENTS({ by: BY, source: "sci", legacy: "sci.", profileOurs: `x.ver = 1 and x.updated_by = '${BY}' and x.created_by in ('${BY}', '${RECORD_BY}')` })}
 -- 입시 칸: 만들고 아무도 고치지 않은 것은 지움(남기는 학생은 빼고), 6-7 이 만든 칸을 채운 것은 처음 값으로 되돌림(그 뒤 아무도 고치지 않았을 때)
 create temp table _upr on commit drop as select p.track_id, (p.ver = 1 and p.updated_by = '${BY}') as clean, p.created_by = '${RECORD_BY}' as filled,
     (select t.student_id from people.student_tracks t where t.id = p.track_id) in (select sid from _keep) as kept
