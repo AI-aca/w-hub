@@ -267,7 +267,7 @@ create temp table _us0 on commit drop as select (select detail->'report'->'scori
 select count(*) into v_n from core.settings s, _us0 u where s.key = 'admission_scoring' and u.v is not null and s.value = u.v;
 delete from core.settings s using _us0 u where s.key = 'admission_scoring' and u.v is not null and s.value = u.v;
 -- 남은 것이 하나라도 있는 학생(_keep)은 학생·등록 줄·입시 칸·별칭을 모두 남긴다(되돌린 뒤에도 입시 학생 목록에서 그대로 열림 — 공통 KEEP_STUDENTS)
-${KEEP_STUDENTS({ by: BY, source: "record", profileOurs: `x.created_by = '${BY}' and x.ver = 1 and x.updated_by = '${BY}'` })}
+${KEEP_STUDENTS({ by: BY, source: "record", legacy: "record.", profileOurs: `x.created_by = '${BY}' and x.ver = 1 and x.updated_by = '${BY}'` })}
 -- 입시 칸·등록 줄: 옮기기가 만들고 아무도 고치지 않았을 때(ver 1, 고친 사람 = 옮기기)만, 남기는 학생이 아닐 때만. 등록 줄은 다른 표가 가리키지 않을 때만
 create temp table _upr on commit drop as select p.track_id, (p.ver = 1 and p.updated_by = '${BY}'
     and (select t.student_id from people.student_tracks t where t.id = p.track_id) not in (select sid from _keep)) as clean

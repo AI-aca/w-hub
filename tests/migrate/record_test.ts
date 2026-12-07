@@ -236,6 +236,26 @@ Deno.test("생기부분석 → W-HUB 입시 옮기기(6-7)", async (t) => {
     eq((await one(`select count(*)::int as n from people.student_aliases where source = 'record'`)).n, 2, "사람이 고친 입시 칸·진단이 남은 학생의 별칭만 남음");
   });
 
+  await t.step("되돌리기: 이어 붙인 학생에 다른 영역 자료(성적)만 있으면 옮기기가 만든 등록 줄·입시 칸·별칭은 지우고 학생·성적은 그대로", async () => {
+    // PR #60 재검수 2: 수업·성적 같은 다른 영역 자료는 '남길 입시 자료'로 세지 않는다. 사람이 고친 입시 칸을 처음 값으로 돌려 남는 입시 자료가 없게 한 뒤 다시 되돌린다
+    const sid = (await one(`select student_id::text as s from people.student_aliases where source = 'record' and source_key = '${O.link}'`)).s;
+    await sql`update admission.profiles p set teacher_name = '가상쌤둘', ver = 1, updated_by = ${BY} from people.student_tracks t
+      where t.id = p.track_id and t.created_by = ${BY} and t.student_id = ${sid}`;
+    const [a] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round, title) values ('weiz', 'mock', 2029, 1, '가상 모의') returning id`;
+    await sql`insert into assess.attempts (assessment_id, kind, student_id, taker_name) values (${a.id}, 'mock', ${sid}, '가상잇기')`;
+    const r = await undo(job, URL, true) as J;
+    eq([r.profiles_removed, r.tracks_removed, r.students_removed, r.students_kept_whole], [1, 1, 0, 1], "가상새학생(남은 진단)만 통째로 남음");
+    eq(await one(`select (select count(*) from people.student_tracks where student_id = '${sid}')::int as tracks,
+      (select count(*) from people.student_aliases where student_id = '${sid}' and source = 'record')::int as aliases,
+      (select count(*) from assess.attempts where student_id = '${sid}')::int as attempts,
+      (select memo from people.students where id = '${sid}') as memo`), { tracks: 0, aliases: 0, attempts: 1, memo: "가상 W-HUB 메모" },
+      "이어 붙인 학생: 옮기기가 만든 등록 줄·입시 칸·별칭은 지움 · 학생과 성적은 그대로");
+    eq(await one(`select count(*)::int as tracks, count(p.track_id)::int as profiles from people.students s join people.student_tracks t on t.student_id = s.id and t.track = 'sci'
+      left join admission.profiles p on p.track_id = t.id where s.name = '가상새학생'`), { tracks: 1, profiles: 1 }, "입시 자료(진단)가 남은 학생은 그대로");
+    await sql`delete from assess.attempts where assessment_id = ${a.id}`;
+    await sql`delete from assess.assessments where id = ${a.id}`;
+  });
+
   await t.step("중간 실패면 전부 안 들어감(한 트랜잭션)", async () => {
     const c0 = await legacyCounts();
     await sql`insert into public.exemplars (id, category, outcome, content) values (${E_BAD}, 'debate', 'zzz', '가상 틀린 구분')`;
