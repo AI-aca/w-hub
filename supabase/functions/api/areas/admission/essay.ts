@@ -16,8 +16,8 @@ import { type EssayRow, essayCharMap, essayProgress, findSchoolConfig, teacherEd
 import { type Conf, type EssayCtx, essayCtx, essayRows, type FbItem, latestOf, mustBeOpen, saveEssay, type SaveItem, setLock, unlockFinal } from "../../lib/admission_essaysave.ts";
 import { type AiKind, essayAiJob, runEssayAi, type AiStart, startEssayAi } from "../../lib/admission_essayai.ts";
 
-/** 등록 줄 확인(작업공간·맡은 센터) 뒤 자소서 바탕. lock = 저장처럼 줄마다 차례로 */
-async function ctxOf(tx: Tx, ws: string, access: AreaAccess, id: unknown, lock = false): Promise<EssayCtx> {
+/** 등록 줄 확인(작업공간·맡은 센터) 뒤 자소서 바탕. lock = 저장처럼 줄마다 차례로. 예상질문(interview.ts)도 같은 확인을 쓴다 */
+export async function ctxOf(tx: Tx, ws: string, access: AreaAccess, id: unknown, lock = false): Promise<EssayCtx> {
   admWs(ws);
   const n = Number(id);
   if (!Number.isSafeInteger(n) || n <= 0) fail("학생을 고르세요.");

@@ -1,0 +1,228 @@
+// 6-10 화면 시험: 입시 › 학생 목록의 '예상질문' 보기 · 학생 한 명 › 예상질문 탭(종류 고르기·질문·학생 답 읽기만·만들기 확인 창·초기화·진행 보기·인쇄) · 채점 근거 탭(옛 과학고 채점 결과, 역할별) · 권한 · 좁은 화면.
+// 자료는 모두 지어낸 가상 자료. 실제 AI 는 부르지 않는다: 질문은 시험 DB 에 가상 묶음을 넣고, [다시 만들기]는 확인 창까지만 보고 [취소]한다.
+// (AI 를 부르는 흐름·두 번 막기는 서버 시험 tests/server/admission_iq_test.ts 에서 가짜 AI 로). 진행 보기는 시험 DB 에 '만드는 중' 작업 한 줄을 넣고 실패로 바꿔 본다.
+// 입시 영역은 이 시험 DB 에서만 켠다. 사진은 SHOTS_DIR 아래 admission_iq/.
+import { execFileSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import postgres from "postgres";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { loginAs, prepare, resetDb } from "./fixtures";
+import { audit } from "./uiux_audit";
+import { API, SIGN, WEB } from "./urls";
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(resetDb);
+const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/admission_iq`;
+const shot = async (page: Page, name: string, full = true) => { mkdirSync(OUT, { recursive: true }); await page.mouse.move(1, 1); await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: full }); };
+const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
+const db = postgres({ host: !process.env.PGHOST || process.env.PGHOST.startsWith("/") ? "localhost" : process.env.PGHOST, port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: "postgres", max: 1, onnotice: () => {} });
+test.afterAll(() => db.end());
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+const S: J = {};
+const SCH = "가상질문과고";
+const QS = [1, 2, 3].map((i) => ({ qNum: String(i), mainCategory: "가상 대분류", subCategory: `가상 중분류 ${i}`, subTitle: `가상 소제목 ${i}`,
+  mainQuestion: `가상 면접 질문 ${i} 입니다?`, intention: `가상 출제 의도 ${i}`, tailQuestions: [`가상 꼬리 질문 ${i}-1`, `가상 꼬리 질문 ${i}-2`] }));
+const T1 = "📝 Q1. [가상 대분류 - 가상 중분류 1] 가상 소제목 1";
+const ANS = "가상 학생이 쓴 지어낸 답입니다.";
+
+async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
+  const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
+  return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
+}
+async function call(rq: APIRequestContext, action: string, body: J = {}, tk = S.owner): Promise<J> {
+  const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: tk, ws: "weiz", ...body } })).json();
+  if (j.ok === false) throw new Error(`${action}: ${j.error}`);
+  return j;
+}
+async function clean(page: Page, where: string) {
+  const f = (await audit(page)).findings;
+  expect(f.map((x) => `${x.rule} ${x.sig} ${x.sample}`), `${where}: 화면 기준 위반`).toEqual([]);
+}
+async function open(page: Page, email: string, path = "/#/weiz/admission") {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, email, email);
+  await page.goto(path);
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+}
+const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
+const row = (page: Page, name: string) => page.locator(".content table.t tbody tr").filter({ hasText: name });
+const iqUrl = (k = "A") => `/#/weiz/admission/${S[k]}/interview/${S["t" + k]}`;
+
+test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·관리·송도 관리)·가상 학생·자소서 최종제출·글자 생기부·가상 예상질문·답·옛 과학고 채점", async ({ request }) => {
+  sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`);
+  S.owner = await token(request, "owner@test.kr", "원장");
+  const centers = (await call(request, "me")).centers as J[];
+  const cid = (n: string) => centers.find((c) => c.workspace_id === "weiz" && c.name === n).id;
+  const m = (role: string, ids: number[] | null = null) => ({ workspace_id: "weiz", area: "admission", role, center_ids: ids });
+  for (const [e, ms, n] of [["iq-vw@test.kr", [m("viewer")], "질문열람"], ["iq-ad@test.kr", [m("admin")], "질문관리"], ["iq-sad@test.kr", [m("admin", [cid("송도")])], "송도관리"]] as [string, J[], string][]) {
+    await token(request, e, n);
+    await call(request, "userSave", { email: e, status: "approved", memberships: [...ms, { workspace_id: "weiz", area: "students", role: "viewer", center_ids: null }] });
+    await token(request, e, n);
+  }
+  for (const [k, n, c] of [["A", "가상질갑", "송도"], ["B", "가상질을", "청라"]]) {
+    S[k] = (await call(request, "studentSave", { name: n, center_id: cid(c), school_name: "가상중학교" })).id;
+    await call(request, "studentTrackSave", { student_id: S[k], school_year: 2028 });
+  }
+  await call(request, "admEssaySchoolSave", { school_name: SCH, school_year: null, include_spaces: true, questions: [{ label: "가상 동기", content: "가상 문항", limit_chars: 100, details: [] }] });
+  const rows = (await call(request, "admList")).rows as J[];
+  for (const k of ["A", "B"]) { S["t" + k] = rows.find((r) => r.student_id === S[k]).track_id; await call(request, "admProfileSave", { track_id: S["t" + k], ver: 0, target_school: SCH }); }
+  await db`update admission.profiles set essay_status = '최종제출' where track_id = ${S.tA}`;
+  await db`insert into admission.record_files (student_id, stage, parsed_text, parsed_at, file_name) values (${S.A}, 'ALL', ${"가상 생기부 글자"}, now(), 'gasang.pdf')`;
+  await db`insert into admission.interviews (track_id, kind, questions_json, base_version, model, created_by) values (${S.tA}, 'ps', ${db.json(QS)}, '자소서 최신버전', 'test-model', 'owner@test.kr')`;
+  await db`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${S.tA}, 'ps', ${T1}, ${ANS})`;
+  // AI 키·지시문(자소서 기반만) — [다시 만들기] 단추가 켜지는지만 본다(누르면 확인 창에서 취소). 생기부 기반 지시문은 없음 → 단추 꺼짐·쉬운 말 안내
+  await db`insert into core.settings (key, value) values ('gemini_key', '"test-key"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`;
+  await db`insert into ai.prompts (workspace_id, area, key, version, content) values ('weiz', 'admission', 'iq_ps', 1, ${"가상 지시문"})`;
+  const ex = { mathGrades: ["2-1 수학 B (-25점)"], mathSeteukExtracted: { "2-1": { deepArr: ["가상 깊은 탐구"], basicArr: ["가상 기본"], negativeArr: [] } }, careerGoalsExtracted: ["가상 과학자"] };
+  await db`insert into admission.diagnoses (student_id, engine, stage, total, missing_terms, extracted_json, report_md, created_at)
+    values (${S.A}, 'sci', 'ALL', 301, true, ${db.json(ex)}, ${"# 가상 종합 평가\n**학업역량 (210점 만점)**: 999 점\n- 가상 목록 한 줄\n<!-- ADMIN_ONLY_START -->\n가상 관리자 전용\n<!-- ADMIN_ONLY_END -->\n---\n## SYSTEM_DATA\n{}"}, now() - interval '1 year')`;
+});
+
+test("예상질문 보기(열람): 원본 칸 · 미생성/답변 확인 · 줄을 누르면 예상질문 탭", async ({ page }) => {
+  await open(page, "iq-vw@test.kr");
+  await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "예상질문" }).click();
+  await expect(page.getByRole("heading", { name: "예상질문" })).toBeVisible();
+  await expect(page.locator(".content table.t thead th")).toHaveText(["입시 학년도", "센터", "학생 이름", "현재 학교", "지원학교", "수학/과학 담당", "생기부 기반 연습", "자소서 기반 연습"]);
+  await expect(page.getByLabel("예상질문 현황").locator(".kpi .k")).toHaveText(["전체 학생", "생기부 기반 있음", "자소서 기반 있음", "둘 다 미생성", "학생 답 있음"]);
+  const a = row(page, "가상질갑");
+  await expect(a.locator("td").nth(6)).toContainText("미생성");
+  await expect(a.locator("td").nth(7)).toContainText("답변 확인");
+  await expect(a.locator("td").nth(7)).toContainText("3문항 · 답 1");
+  await expect(row(page, "가상질을")).not.toContainText("답변 확인");
+  await clean(page, "예상질문 보기");
+  await shot(page, "01_예상질문_목록");
+  await a.click();
+  await expect(page).toHaveURL(new RegExp(`/interview/${S.tA}$`));
+  await expect(page.getByRole("heading", { name: "가상질갑 예상질문" })).toBeVisible();
+  await expect(page.locator("aside.side"), "예상질문 탭은 왼쪽 칸 없이").toHaveCount(0);
+});
+
+test("예상질문 탭(열람): 질문 목록 · 면접 질문·출제 의도·꼬리 질문 · 학생 답 읽기만 · 만들기·초기화 단추 없음 · 생기부 기반 미생성", async ({ page }) => {
+  await open(page, "iq-vw@test.kr", iqUrl());
+  const list = page.getByLabel("질문 목록");
+  await expect(list.locator(".iq-item")).toHaveCount(3);
+  await expect(list.locator(".iq-item").first()).toContainText(T1);
+  await expect(list.locator(".iq-item").first()).toContainText("답 있음");
+  const d = page.getByLabel("고른 질문");
+  for (const t of ["가상 면접 질문 1 입니다?", "가상 출제 의도 1", "가상 꼬리 질문 1-2", ANS]) await expect(d).toContainText(t);
+  await expect(d.locator("textarea, input")).toHaveCount(0);
+  await list.locator(".iq-item").nth(1).click();
+  await expect(d).toContainText("학생이 아직 답을 쓰지 않았습니다");
+  for (const b of [/만들기/, /전체 초기화/]) await expect(page.getByRole("button", { name: b })).toHaveCount(0);
+  await clean(page, "예상질문 탭(열람)");
+  await shot(page, "02_예상질문_탭_열람");
+  await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /생기부 기반/ }).click();
+  await expect(page.getByText("아직 만든 생기부 기반 예상질문이 없습니다")).toBeVisible();
+});
+
+test("만들기(관리): 이미 있으면 '되돌릴 수 없음·요금' 확인 창 → 취소하면 서버에 안 감 · 지시문 없는 종류는 단추 꺼짐", async ({ page }) => {
+  await open(page, "iq-ad@test.kr", iqUrl());
+  const again = page.getByRole("button", { name: "다시 만들기" });
+  await expect(again).toBeEnabled();
+  await again.click();
+  const d = dlg(page, "자소서 예상질문 다시 만들기");
+  await expect(d).toContainText("되돌릴 수 없습니다");
+  await expect(d).toContainText("AI 요금도 한 번 더 듭니다");
+  await shot(page, "03_다시만들기_확인창", false);
+  await d.getByRole("button", { name: "취소" }).click();
+  expect((await db`select count(*)::int as n from core.jobs where kind like 'iq_%'`)[0].n, "취소하면 작업을 만들지 않음").toBe(0);
+  await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /생기부 기반/ }).click();
+  await expect(page.getByRole("button", { name: "만들기", exact: true })).toBeDisabled();
+  await expect(page.getByText("AI 지시문이 아직 없습니다(예상질문(생기부 기반))")).toBeVisible();
+  await clean(page, "예상질문 탭(관리)");
+  await shot(page, "04_생기부기반_지시문없음");
+});
+
+test("진행 보기: 만드는 중 작업이 있으면 안내·단추 꺼짐 · 실패로 끝나면 쉬운 말 알림(멈춘 채 남지 않음)", async ({ page }) => {
+  await db`insert into ai.prompts (workspace_id, area, key, version, content) values ('weiz', 'admission', 'iq_record', 1, ${"가상 지시문 2"})`;
+  const [j] = await db`insert into core.jobs (workspace_id, area, kind, target, status, steps, message, result, created_by, started_at, heartbeat_at)
+    values ('weiz', 'admission', 'iq_record', ${db.json({ track_id: String(S.tA), req: "e2e" })}, 'running', 1, '생기부 예상질문 만드는 중…', ${db.json({ run: "e2e" })}, 'owner@test.kr', now(), now()) returning id::text as id`;
+  await open(page, "iq-ad@test.kr", iqUrl());
+  await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /생기부 기반/ }).click();
+  await expect(page.getByText("생기부 예상질문 만드는 중…")).toBeVisible();
+  await expect(page.getByRole("button", { name: "만드는 중…" })).toBeDisabled();
+  await shot(page, "05_만드는중");
+  await db`update core.jobs set status = 'failed', error = 'AI 응답이 끊겼습니다. 다시 눌러 주세요.', message = 'AI 응답이 끊겼습니다. 다시 눌러 주세요.', finished_at = now() where id = ${j.id}`;
+  await expect(page.locator("#toasts")).toContainText("AI 응답이 끊겼습니다", { timeout: 10_000 });
+  await expect(page.getByRole("button", { name: "만들기", exact: true })).toBeEnabled();
+});
+
+test("전체 초기화(관리): 지울 질문·답 개수를 보이는 확인 창 → 삭제 → 미생성 · 목록도 미생성", async ({ page }) => {
+  await open(page, "iq-ad@test.kr", iqUrl());
+  await page.getByRole("button", { name: "자소서 예상질문 전체 초기화" }).click();
+  const d = dlg(page, "자소서 예상질문 전체 초기화");
+  await expect(d).toContainText("예상질문 3개와, 그 질문들에 학생이 쓴 답 1개가 모두 삭제됩니다");
+  await shot(page, "06_초기화_확인창", false);
+  await d.getByRole("button", { name: "모두 삭제" }).click();
+  await expect(page.locator("#toasts")).toContainText("자소서 예상질문 3개와 학생 답 1개를 삭제했습니다");
+  await expect(page.getByText("아직 만든 자소서 기반 예상질문이 없습니다")).toBeVisible();
+  expect((await db`select count(*)::int as n from admission.interview_answers where track_id = ${S.tA}`)[0].n).toBe(0);
+  await page.getByRole("link", { name: "← 학생 목록" }).click();
+  await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "예상질문" }).click();
+  await expect(row(page, "가상질갑").locator("td").nth(7)).toContainText("미생성");
+});
+
+test("인쇄: 위·버튼 숨기고 질문·꼬리 질문 | 학생 답 표 한 장", async ({ page }) => {
+  await db`insert into admission.interviews (track_id, kind, questions_json, base_version, model, created_by) values (${S.tA}, 'ps', ${db.json(QS)}, '자소서 최신버전', 'test-model', 'owner@test.kr')`;
+  await db`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${S.tA}, 'ps', ${T1}, ${ANS})`;
+  await open(page, "iq-vw@test.kr", iqUrl());
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".iq-print")).toBeVisible();
+  await expect(page.locator(".iq-print tbody tr")).toHaveCount(3);
+  await expect(page.locator(".iq-print")).toContainText(ANS);
+  await expect(page.locator(".iq-print"), "출제 의도는 인쇄에 넣지 않음(원본 PDF 와 같음)").not.toContainText("가상 출제 의도");
+  for (const s of [".iq-grid", ".top", ".head"]) await expect(page.locator(s).first()).toBeHidden();
+  await shot(page, "07_인쇄");
+  await page.emulateMedia({ media: "screen" });
+});
+
+test("채점 근거 탭: 관리 = 점수/배점·설명 · 열람 = 근거 문장만 · 요약(🚨) · 리포트(관리자 전용·SYSTEM_DATA 지움) · 진단 이력에서 열기", async ({ page, browser }) => {
+  await open(page, "iq-ad@test.kr", `/#/weiz/admission/${S.A}`);
+  await page.getByRole("link", { name: "채점 근거" }).first().click();
+  await expect(page).toHaveURL(new RegExp(`/${S.A}/basis(/\\d+)?$`));
+  await expect(page.getByLabel("채점 요약")).toContainText("301점 🚨");
+  await expect(page.getByLabel("채점 요약")).toContainText(`지원: ${SCH}`);
+  const rep = page.getByLabel("AI 종합 평가 리포트");
+  await expect(rep).toContainText("가상 종합 평가");
+  for (const t of ["가상 관리자 전용", "SYSTEM_DATA", "999"]) await expect(rep).not.toContainText(t);
+  const cards = page.locator(".bs-card");
+  await expect(cards).toHaveCount(30);
+  await expect(cards.first().locator(".chip")).toContainText("/");
+  await expect(cards.first()).toContainText("(-25점)");
+  await clean(page, "채점 근거(관리)");
+  await shot(page, "08_채점근거_관리");
+  const p2 = await browser.newPage();
+  await open(p2, "iq-vw@test.kr", `/#/weiz/admission/${S.A}/basis`);
+  await expect(p2.locator(".bs-card")).toHaveCount(30);
+  await expect(p2.locator(".bs-card .chip")).toHaveCount(0);
+  await expect(p2.locator(".bs-desc")).toHaveCount(0);
+  await expect(p2.locator(".bs-card").first()).not.toContainText("(-25점)");
+  await clean(p2, "채점 근거(열람)");
+  await shot(p2, "09_채점근거_열람");
+  await p2.goto(`/#/weiz/admission/${S.B}/basis`);
+  await expect(p2.getByText("옛 과학고 채점 결과가 없습니다")).toBeVisible();
+  await p2.close();
+});
+
+test("권한: 맡지 않은 센터 학생은 열 수 없음 · 주소의 학생과 등록 줄이 다르면 알림", async ({ page }) => {
+  await open(page, "iq-sad@test.kr", iqUrl("B"));
+  await expect(page.getByText("입시 관리 학생이 아닙니다")).toBeVisible();
+  await page.goto(`/#/weiz/admission/${S.B}/interview/${S.tA}`);
+  await expect(page.getByText("주소의 학생과 입시 등록이 서로 맞지 않습니다")).toBeVisible();
+});
+
+test("좁은 화면(390px): 예상질문 탭 한 칸 · 옆으로 밀리지 않음", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, "iq-ad@test.kr", iqUrl());
+  const [a, b] = [await page.getByLabel("질문 목록").boundingBox(), await page.getByLabel("고른 질문").boundingBox()];
+  expect(b!.y, "고른 질문이 아래로").toBeGreaterThan(a!.y + a!.height - 1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "옆으로 밀리지 않음").toBe(true);
+  await shot(page, "10_예상질문_390");
+  await page.goto(`/#/weiz/admission/${S.A}/basis`);
+  await expect(page.locator(".bs-card")).toHaveCount(30);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "채점 근거도 옆으로 밀리지 않음").toBe(true);
+  await shot(page, "11_채점근거_390");
+  sql(`update core.workspace_areas set ready = false where area = 'admission'`);
+});

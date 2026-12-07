@@ -1,0 +1,57 @@
+// 입시 › 학생 목록 › [예상질문] 표 보기(원본 과학고 사이트 '면접 연습' 칸: 생기부 기반 연습 · 자소서 기반 연습 = '미생성' / '답변 확인'). 6-10.
+//   목록은 하나(6-8) — 같은 학생 줄에 예상질문 칸만 바꿔 보인다. 칸 값은 admIqList 를 따로 받아 등록 줄 번호로 붙인다.
+//   원본의 목록 [생성] 단추는 학생 한 명 › 예상질문 탭으로 옮겼다(덮어쓰기·요금 확인을 한 곳에서 — 52번 4-10).
+import { html, nothing, type TemplateResult } from "lit-html";
+import { api } from "../../shared/core/api";
+import { href } from "../../shared/core/route";
+import { errMsg } from "../../shared/ui/ui";
+import type { Col } from "../../shared/ui/table";
+import type { App } from "../../shell/app";
+import { centersOf } from "../../shell/app";
+import { label, type Row, sch } from "./state";
+import type { IqKind } from "./iqstate";
+
+interface IqRowL { track_id: number; sets: Partial<Record<IqKind, { count: number; at: string }>> | null; answered: Partial<Record<IqKind, number>> | null; running: string[] | null }
+export const IL = { ws: "", done: false, seen: -1, data: null as Map<number, IqRowL> | null, loading: false, err: "" };
+
+export async function loadIqList(app: App, withDone: boolean): Promise<void> {
+  if (IL.loading) return;
+  IL.loading = true;
+  try {
+    const r = await api<{ rows: IqRowL[] }>("admIqList", { include_done: withDone });
+    IL.data = new Map(r.rows.map((x) => [x.track_id, x])); IL.err = ""; IL.ws = app.ws; IL.done = withDone;
+  } catch (e) { IL.err = errMsg(e); }
+  IL.loading = false;
+  app.redraw();
+}
+const of = (r: Row) => IL.data?.get(r.track_id);
+const has = (r: Row, k: IqKind) => !!of(r)?.sets?.[k];
+
+function cell(app: App, r: Row, k: IqKind): TemplateResult {
+  const x = of(r), s = x?.sets?.[k], run = x?.running?.includes(k === "ps" ? "iq_ps" : "iq_record");
+  const go = href(app.ws, "admission", r.student_id, "interview", String(r.track_id));
+  return html`<span style="display:inline-flex;gap:4px;align-items:center;white-space:nowrap">
+    ${s ? html`<a class="btn sm" href=${go} @click=${(e: Event) => e.stopPropagation()}>답변 확인</a><span class="note">${s.count}문항 · 답 ${x?.answered?.[k] ?? 0}</span>` : html`<span class="note">미생성</span>`}
+    ${run ? html`<span class="chip info">만드는 중</span>` : nothing}</span>`;
+}
+
+export function iqCols(app: App): Col<Row>[] {
+  const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "—";
+  return [
+    { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
+    { key: "c", label: "센터", value: (r) => cn(r.center_id) },
+    { key: "n", label: "학생 이름", value: (r) => label(r), cell: (r) => html`<b>${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}` },
+    { key: "s", label: "현재 학교", value: (r) => sch(r.school_name) },
+    { key: "t", label: "지원학교", value: (r) => r.target_school || "", cell: (r) => r.target_school || html`<span class="note">미정</span>` },
+    { key: "m", label: "수학/과학 담당", value: (r) => `${r.math_teacher}/${r.science_teacher}`, cell: (r) => html`<span class="note">${r.math_teacher || "-"} / ${r.science_teacher || "-"}</span>` },
+    { key: "rec", label: "생기부 기반 연습", value: (r) => of(r)?.sets?.record?.count ?? -1, cell: (r) => cell(app, r, "record") },
+    { key: "ps", label: "자소서 기반 연습", value: (r) => of(r)?.sets?.ps?.count ?? -1, cell: (r) => cell(app, r, "ps") },
+  ];
+}
+
+/** 예상질문 보기 숫자 칸: 전체 · 생기부 기반 있음 · 자소서 기반 있음 · 둘 다 미생성 · 학생 답 있음 */
+export function iqKpis(all: Row[], kpi: (k: string, v: number) => TemplateResult): TemplateResult {
+  return html`<div class="kpis k5" aria-label="예상질문 현황">${kpi("전체 학생", all.length)}${kpi("생기부 기반 있음", all.filter((r) => has(r, "record")).length)}
+    ${kpi("자소서 기반 있음", all.filter((r) => has(r, "ps")).length)}${kpi("둘 다 미생성", all.filter((r) => !has(r, "record") && !has(r, "ps")).length)}
+    ${kpi("학생 답 있음", all.filter((r) => (of(r)?.answered?.ps ?? 0) + (of(r)?.answered?.record ?? 0) > 0).length)}</div>`;
+}

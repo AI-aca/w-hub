@@ -17,9 +17,10 @@ import "./essay.css";
 
 export const STATUS_CLS: Record<string, string> = { 작성전: "chip", 작성중: "chip info", 최종제출: "chip ok" };
 
-/** 탭 줄(학생 한 명 화면과 같음): 생기부 진단 · 채점 근거(준비 중) · 자소서 · 예상질문(준비 중) */
+/** 탭 줄(학생 한 명 화면과 같음): 생기부 진단 · 채점 근거(옛 과학고 채점, 6-10) · 자소서 · 예상질문(6-10) */
 export const essayTabs = (app: App, sid: string, tid: number) => [{ key: "record", label: "생기부 진단", href: href(app.ws, "admission", sid) },
-  { key: "basis", label: "채점 근거", off: true }, { key: "essay", label: "자소서", href: href(app.ws, "admission", sid, "essay", String(tid)) }, { key: "interview", label: "예상질문", off: true }];
+  { key: "basis", label: "채점 근거", href: href(app.ws, "admission", sid, "basis") }, { key: "essay", label: "자소서", href: href(app.ws, "admission", sid, "essay", String(tid)) },
+  { key: "interview", label: "예상질문", href: href(app.ws, "admission", sid, "interview", String(tid)) }];
 
 export function essayMain(app: App, sid: string, tid: number): TemplateResult {
   if ((E.tid !== tid || (!E.data && !E.err)) && !E.loading) {

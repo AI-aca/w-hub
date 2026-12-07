@@ -2,6 +2,7 @@
 // 왼쪽 = 입시 학년도·센터·지원학교·검색·내신 관문·반영 학기 고르기 + 학생 명단, 오른쪽 = 통계 5칸 + 목록 표(원본 생기부분석 초기 화면 viewList).
 // 6-8: 목록은 하나 — 표 위 [생기부 진단 | 합격·링크] 로 칸만 바꾼다(합격·링크 = 원본 과학고 대시보드 칸, scilist.ts). 위쪽 탭에 [입학요강·기출](materials.ts).
 // 6-9: 표 보기에 [자소서](essaylist.ts) — 학생 한 명 › 자소서 탭 = 편집창(essayedit.ts), 뷰어·PDF(essayview.ts). 주소 …/admission/<학생 id>/essay/<등록 줄 번호>[/view].
+// 6-10: 표 보기에 [예상질문](iqlist.ts) — 학생 한 명 › 예상질문 탭(iqview.ts, 주소 …/<학생 id>/interview/<등록 줄 번호>) · 채점 근거 탭(basis.ts, …/<학생 id>/basis[/<결과 번호>]).
 // 주소: #/<작업공간>/admission(목록) · #/<작업공간>/admission/<학생 id>(학생 한 명, 탭 하나: 생기부 진단)
 //       · #/<작업공간>/admission/<학생 id>/report/<진단 번호>/<parent|teacher|admin>(진단지 3종, 6-4).
 // 영역이 꺼져 있으면(ready=false) 메뉴에 나오지 않는다(운영 화면 변화 없음). 연세국제(외고·국제고)는 7단계에서.
@@ -26,6 +27,10 @@ import { essayMain } from "./essayedit";
 import { essayViewMain } from "./essayview";
 import { E } from "./essaystate";
 import { EL, essayCols, essayKpis, loadEssayList } from "./essaylist";
+import { iqMain } from "./iqview";
+import { basisMain } from "./basis";
+import { IL, iqCols, iqKpis, loadIqList } from "./iqlist";
+import { Q } from "./iqstate";
 
 export function admissionView(app: App): View {
   if (app.ws !== "weiz") return { main: html`${head({ title: "입시" })}<div class="content"><div class="card"><div class="empty">외고·국제고 입시 화면은 준비 중입니다.</div></div></div>` };
@@ -37,8 +42,9 @@ export function admissionView(app: App): View {
   const page = PAGES.has(sel) ? (sel === "bulk" ? bulkMain(app) : sel === "exemplars" ? exemplarsMain(app) : sel === "materials" ? materialsMain(app) : sel === "settings" ? settingsMain(app) : guideMain(app)) : null;
   // 일괄·합격 사례·입학요강·기출·설정·사용 안내는 학생 거르기와 상관없어 왼쪽 칸을 두지 않는다(PR #55 검수 알림)
   // 자소서 편집창·뷰어도 왼쪽 칸 없이 넓게(다른 학생을 눌러 고친 글을 두고 떠나지 않게)
-  const essay = !page && p[1] === "essay";
+  const essay = !page && (p[1] === "essay" || p[1] === "interview");
   return { side: page || essay ? undefined : side(app, sel), main: page ?? (!sel ? listMain(app) : p[1] === "report" ? reportMain(app, sel, p[2] ?? "", p[3] ?? "")
+    : p[1] === "interview" ? iqMain(app, sel, Number(p[2])) : p[1] === "basis" ? basisMain(app, sel, Number(p[2] ?? 0))
     : essay ? (p[3] === "view" ? essayViewMain(app, sel, Number(p[2])) : essayMain(app, sel, Number(p[2]))) : studentMain(app, sel)) };
 }
 
@@ -107,9 +113,10 @@ function listMain(app: App): TemplateResult {
   if (!L.data) return html`<div class="loading">불러오는 중…</div>`;
   const all = base(), done = all.filter((r) => r.last), list = filtered(), target = L.data.target;
   const kpi = (k: string, v: number, s = "") => html`<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div>${s ? html`<div class="s">${s}</div>` : nothing}</div>`;
-  const sci = L.view === "sci", es = L.view === "essay";
+  const sci = L.view === "sci", es = L.view === "essay", iq = L.view === "iq";
   if (es && (EL.ws !== app.ws || EL.done !== L.withDone || EL.seen !== E.loads || !EL.data) && !EL.loading && !EL.err) { EL.seen = E.loads; void loadEssayList(app, L.withDone); }
-  const cols: Col<Row>[] = es ? essayCols(app) : sci ? sciCols(app) : [
+  if (iq && (IL.ws !== app.ws || IL.done !== L.withDone || IL.seen !== Q.loads || !IL.data) && !IL.loading && !IL.err) { IL.seen = Q.loads; void loadIqList(app, L.withDone); }
+  const cols: Col<Row>[] = iq ? iqCols(app) : es ? essayCols(app) : sci ? sciCols(app) : [
     { key: "c", label: "센터", value: (r) => cn(app, r.center_id) },
     { key: "n", label: "학생 이름", value: (r) => label(r), cell: (r) => html`<b>${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing} ${jobChip(r)}` },
     { key: "s", label: "학교", value: (r) => sch(r.school_name) },
@@ -122,14 +129,14 @@ function listMain(app: App): TemplateResult {
     { key: "d", label: "진단일", value: (r) => r.last?.created_at ?? null, cell: (r) => (r.last ? ymd(r.last.created_at) : html`<span class="note">미진단</span>`) },
   ];
   const what = L.year ? `입시 ${L.year}학년도` : L.withDone ? "전체 학년도(끝낸 학생 포함)" : "관리 중 전체";
-  const views = html`<div class="seg" role="tablist" aria-label="표 보기">${([["diag", "생기부 진단"], ["sci", "합격·링크"], ["essay", "자소서"]] as const).map(([v, l]) =>
-    html`<button role="tab" aria-selected=${L.view === v ? "true" : "false"} class=${L.view === v ? "on" : ""} @click=${() => { L.view = v; L.tbl.sort = ""; EL.err = ""; app.redraw(); }}>${l}</button>`)}</div>`;
-  return html`${head({ crumb: "입시", title: es ? "자소서" : sci ? "합격·링크" : "생기부 진단", chips: html`<span class="chip info">${what}</span><span class="chip">${list.length}명</span>`, tabs: areaTabs(app), tab: "list" })}
+  const views = html`<div class="seg" role="tablist" aria-label="표 보기">${([["diag", "생기부 진단"], ["sci", "합격·링크"], ["essay", "자소서"], ["iq", "예상질문"]] as const).map(([v, l]) =>
+    html`<button role="tab" aria-selected=${L.view === v ? "true" : "false"} class=${L.view === v ? "on" : ""} @click=${() => { L.view = v; L.tbl.sort = ""; EL.err = ""; IL.err = ""; app.redraw(); }}>${l}</button>`)}</div>`;
+  return html`${head({ crumb: "입시", title: iq ? "예상질문" : es ? "자소서" : sci ? "합격·링크" : "생기부 진단", chips: html`<span class="chip info">${what}</span><span class="chip">${list.length}명</span>`, tabs: areaTabs(app), tab: "list" })}
     <div class="content">
-      <p class="note" style="margin:0 0 4px">영재학교·과학고 입시 관리 학생(학생 › 구분에서 등록한 학생)${es ? "의 자소서 현황입니다. 줄을 누르면 자소서 편집창이 열립니다." : sci ? "의 합격 결과와 학생 링크입니다. 합불은 고르면 바로 저장됩니다." : html`의 생기부 진단 현황입니다. 점수가 목표(${target}점) 이상이면 초록색입니다.`}
+      <p class="note" style="margin:0 0 4px">영재학교·과학고 입시 관리 학생(학생 › 구분에서 등록한 학생)${iq ? "의 AI 예상 면접 질문 현황입니다. [답변 확인]을 누르면 질문과 학생 답을 봅니다. 만들기·다시 만들기는 학생 한 명 › 예상질문 탭에서 합니다." : es ? "의 자소서 현황입니다. 줄을 누르면 자소서 편집창이 열립니다." : sci ? "의 합격 결과와 학생 링크입니다. 합불은 고르면 바로 저장됩니다." : html`의 생기부 진단 현황입니다. 점수가 목표(${target}점) 이상이면 초록색입니다.`}
         새 학생은 <a href=${href(app.ws, "students")}>학생</a> › 학생 한 명 › 구분에서 '영재학교·과학고'로 등록합니다.</p>
       ${views}
-      ${es ? essayKpis(all, kpi) : sci ? html`<div class="kpis k5" aria-label="합격 현황">
+      ${iq ? iqKpis(all, kpi) : es ? essayKpis(all, kpi) : sci ? html`<div class="kpis k5" aria-label="합격 현황">
         ${kpi("전체 학생", all.length)}${kpi("1차 합격", all.filter((r) => r.result_1st === "합").length)}${kpi("2차 합격", all.filter((r) => r.result_2nd === "합").length)}
         ${kpi("최종 합격", all.filter((r) => r.result_final === "합").length)}${kpi("지원학교 미정", all.filter((r) => !r.target_school).length)}
       </div>` : html`<div class="kpis k5" aria-label="진단 현황">
@@ -137,10 +144,11 @@ function listMain(app: App): TemplateResult {
         ${kpi("내신 위기", done.filter((r) => r.last!.gate === "fail").length)}${kpi("내신 주의", done.filter((r) => r.last!.gate === "warn").length)}
       </div>`}
       ${all.some((r) => r.job === "queued") ? html`<div class="callout al-in" role="status">'진단 대기' 학생은 창이 닫혀 진단이 다음 단계에서 쉬고 있습니다. 그 학생 화면을 열면 이어집니다.</div>` : nothing}
-      ${L.data.ai || L.view === "essay" ? nothing : html`<div class="callout al-in" role="status">AI 키가 아직 없어 생기부 올리기·진단을 할 수 없습니다. 원장님이 관리 › 설정에서 넣으면 쓸 수 있습니다.</div>`}
+      ${L.data.ai || es || iq ? nothing : html`<div class="callout al-in" role="status">AI 키가 아직 없어 생기부 올리기·진단을 할 수 없습니다. 원장님이 관리 › 설정에서 넣으면 쓸 수 있습니다.</div>`}
+      ${iq && IL.err ? html`<div class="callout al-in" role="status">${IL.err}</div>` : nothing}
       ${es && EL.err ? html`<div class="callout al-in" role="status">${EL.err}</div>` : nothing}
       <div class="card" style="overflow:auto">
-        ${table(sci || es ? [...list].sort((a, b) => Number(a.is_reference) - Number(b.is_reference)) : list, cols, L.tbl, { redraw: app.redraw, onRow: (r) => (es ? go(app.ws, "admission", r.student_id, "essay", String(r.track_id)) : go(app.ws, "admission", r.student_id)),
+        ${table(sci || es || iq ? [...list].sort((a, b) => Number(a.is_reference) - Number(b.is_reference)) : list, cols, L.tbl, { redraw: app.redraw, onRow: (r) => (iq ? go(app.ws, "admission", r.student_id, "interview", String(r.track_id)) : es ? go(app.ws, "admission", r.student_id, "essay", String(r.track_id)) : go(app.ws, "admission", r.student_id)),
           empty: all.length ? "조건에 맞는 학생이 없습니다." : "입시 관리 학생이 없습니다. 학생 › 학생 한 명 › 구분에서 '영재학교·과학고' 입시 관리 대상으로 등록하세요." })}
       </div>
     </div>`;

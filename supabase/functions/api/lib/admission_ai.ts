@@ -13,11 +13,11 @@ import { encodeBase64 } from "./b64.ts";
 
 export const PROMPT_AREA = "admission";
 /** ex_keep = 합격 사례 추출의 두 번째 거르기(6-6). 원본은 서버 코드에 박혀 있었다 — W-HUB 는 설정에서 넣는 지시문(없으면 거르지 않음, 52번 4-7) */
-export const PROMPT_KEYS = ["pdf", "common", "area1", "area2", "area3", "gate", "advice", "ex_keep", "essay_help", "essay_check"] as const;
+export const PROMPT_KEYS = ["pdf", "common", "area1", "area2", "area3", "gate", "advice", "ex_keep", "essay_help", "essay_check", "iq_ps", "iq_record"] as const;
 export type PromptKey = typeof PROMPT_KEYS[number];
 export const PROMPT_KO: Record<PromptKey, string> = {
   pdf: "PDF 글자 바꾸기", common: "공통", area1: "영역 1", area2: "영역 2", area3: "영역 3", gate: "내신 관문", advice: "조언", ex_keep: "합격 사례 거르기",
-  essay_help: "자소서 AI 도움받기", essay_check: "자소서 체크리스트",
+  essay_help: "자소서 AI 도움받기", essay_check: "자소서 체크리스트", iq_ps: "예상질문(자소서 기반)", iq_record: "예상질문(생기부 기반)",
 };
 export interface AiKey { key: string; model: string }
 

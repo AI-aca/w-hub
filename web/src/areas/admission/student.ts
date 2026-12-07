@@ -14,14 +14,25 @@ import { jobCard, startDiag, uploadCard, watchJob } from "./upload";
 import { summaryCard } from "./summary";
 import { essayTabs } from "./essayedit";
 
+/** 학생 한 명 화면을 연다(다른 학생이면 상태를 비우고 새로 받음) — 채점 근거 탭(basis.ts)도 같이 씀 */
+export function openStudent(app: App, id: string): void {
+  if (D.id === id) return;
+  D.jobStop?.(); Object.assign(D, { id, data: null, err: "", diag: 0, diagData: null, job: null, jobStop: null, up: { open: false, stage: "", file: null, busy: "", err: "" } });
+  void loadStudent(app, id);
+}
+/** 탭 줄: 자소서·예상질문 탭 = 관리 중 입시 등록 줄(없으면 가장 최근 등록 줄). 등록이 없으면(또는 아직 못 받았으면) 그 두 탭은 준비 중으로 */
+export function studentTabs(app: App, id: string) {
+  const regs = D.id === id ? D.data?.regs ?? [] : [];
+  const reg = regs.find((r) => r.status === "active") ?? regs[0];
+  return reg ? essayTabs(app, id, reg.id) : [{ key: "record", label: "생기부 진단", href: href(app.ws, "admission", id) },
+    { key: "basis", label: "채점 근거", href: href(app.ws, "admission", id, "basis") }, { key: "essay", label: "자소서", off: true }, { key: "interview", label: "예상질문", off: true }];
+}
+
 /** 끝나지 않은 작업이 있는지(멈춤·끝남이면 다시 진단·올리기를 할 수 있음) */
 const jobBusy = () => !!D.job && !["done", "failed", "stopped"].includes(D.job.status);
 
 export function studentMain(app: App, id: string): TemplateResult {
-  if (D.id !== id) {
-    D.jobStop?.(); Object.assign(D, { id, data: null, err: "", diag: 0, diagData: null, job: null, jobStop: null, up: { open: false, stage: "", file: null, busy: "", err: "" } });
-    void loadStudent(app, id);
-  }
+  openStudent(app, id);
   if (D.err) return html`${head({ crumb: "입시 › 생기부 진단", title: "학생을 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${D.err}
     <div style="margin-top:12px"><a class="btn" href=${href(app.ws, "admission")}>학생 목록으로</a></div></div></div></div>`;
   const d = D.data;
@@ -29,10 +40,7 @@ export function studentMain(app: App, id: string): TemplateResult {
   if (d.job_id && D.job?.id !== d.job_id) watchJob(app, d.job_id);
   const s = d.student, cn = centersOf(app).find((c) => c.id === s.center_id)?.name ?? "";
   const last = d.diagnoses[0];
-  // 자소서 탭(6-9) = 관리 중 입시 등록 줄(없으면 가장 최근 등록 줄)의 자소서 편집창. 등록이 없으면 준비 중으로
-  const reg = d.regs.find((r) => r.status === "active") ?? d.regs[0];
-  const tabs = reg ? essayTabs(app, id, reg.id) : [{ key: "record", label: "생기부 진단", href: href(app.ws, "admission", id) },
-    { key: "basis", label: "채점 근거", off: true }, { key: "essay", label: "자소서", off: true }, { key: "interview", label: "예상질문", off: true }];
+  const tabs = studentTabs(app, id);
   return html`${head({
     crumb: "입시 › 생기부 진단", title: label(s),
     chips: html`${s.school_name ? html`<span class="chip">${sch(s.school_name)}</span>` : nothing}${cn ? html`<span class="chip">${cn}</span>` : nothing}
@@ -86,8 +94,9 @@ function filesCard(app: App, files: FileRow[]): TemplateResult {
     </tbody></table></div>`;
 }
 
-/** 진단지 3종 열기 단추(원본 진단 이력의 학부모용·교사용·관리자용). 옛 과학고 채점 결과는 아직 진단지가 없다 */
+/** 진단지 3종 열기 단추(원본 진단 이력의 학부모용·교사용·관리자용). 옛 과학고 채점 결과는 진단지 대신 [채점 근거] 탭(6-10, 52번 P-3) */
 export function reportLinks(app: App, sid: string, a: { id: number; engine: string }): TemplateResult {
+  if (a.engine === "sci") return html`<a class="btn sm" href=${href(app.ws, "admission", sid, "basis", String(a.id))} @click=${(e: Event) => e.stopPropagation()}>채점 근거</a>`;
   if (a.engine !== "record") return html`<span class="note">-</span>`;
   const go = (m: string, t: string) => html`<a class="btn sm" href=${href(app.ws, "admission", sid, "report", String(a.id), m)} @click=${(e: Event) => e.stopPropagation()}>${t}</a>`;
   return html`<span style="display:inline-flex;gap:4px;flex-wrap:wrap">${go("parent", "학부모용")}${go("teacher", "교사용")}${can(app, "admission", "admin") ? go("admin", "관리자용") : nothing}</span>`;
