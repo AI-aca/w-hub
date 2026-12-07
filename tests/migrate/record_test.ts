@@ -227,7 +227,7 @@ Deno.test("생기부분석 → W-HUB 입시 옮기기(6-7)", async (t) => {
     eq((await one(`select advice_json->>'summary' as s from admission.diagnoses where legacy_key = '${REF.diag}${D.a}'`)).s, "사람이 다시 만든 처방");
     eq([r.prompts_removed, r.prompts_kept_by_people, r.scoring_removed, r.profiles_removed, r.profiles_kept_by_people], [5, 2, 1, 2, 1]);
     eq([r.tracks_removed, r.tracks_kept, r.students_removed, r.students_kept], [2, 1, 1, 1]);
-    eq((await sql`select name from people.students where name like '가상%' order by name, school_name`).map((x) => x.name),
+    eq((await sql`select name from people.students where name like '가상%' order by name collate "C", school_name`).map((x) => x.name),
       ["가상다름", "가상동명", "가상동명", "가상새학생", "가상잇기", "가상잇기쌍"], "원래 있던 학생은 그대로 · 사람이 고친 진단이 딸린 학생은 남음");
     eq((await one(`select content from ai.prompts where key = 'gate'`)).content, "가상 W-HUB 관문 지시문");
     eq((await one(`select count(*)::int as n from people.student_aliases where source = 'record'`)).n, 2, "사람이 고친 입시 칸·진단이 남은 학생의 별칭만 남음");
