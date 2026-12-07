@@ -1,0 +1,138 @@
+// 입시 › 생기부 진단 설정(관리만). 6-5.
+// 원본: 생기부분석(7f88baf) viewSettings + 서버 getSettings·setScoring·listPrompts·setPrompt·restorePrompt.
+//   ① 목표 점수와 구간 기준 — core.settings 'admission_scoring'(진단이 읽는 곳, lib/admission_scope.ts scoringOf). 처음 값 310·290·270·250, 목표 310.
+//      이미 만든 진단은 바뀌지 않고 새 진단·다시 진단부터 적용(진단마다 그때 점수가 남음 — 원본과 같음).
+//   ② AI 지시문 편집 — ai.prompts(키마다 버전 이력, 가장 큰 버전을 씀). 저장하면 새 버전 한 줄. 되돌리기 = 고른 옛 버전의 글로 새 버전을 한 줄 더
+//      (이력은 지우지 않음). 원본은 직전 버전 하나만 보관(prompt_backup_<키>) → W-HUB 는 모든 버전이 남는다(52번 4-6).
+//   원본 설정의 나머지: 센터 목록 = 관리 › 센터·학교·강사, 숨긴 학생·복구·완전 삭제 = 학생 화면(보관), 비밀번호 = 없음(구글 로그인) — 여기 두지 않는다.
+// 지시문 글은 관리만 읽고 고친다(키·모델은 관리 › 설정의 core.settings, 화면에 보내지 않음). 감사 기록에는 지시문 글을 넣지 않는다(키·버전·글자 수만).
+import { log } from "../../lib/audit.ts";
+import { defineAction } from "../../lib/registry.ts";
+import { fail, str } from "../../lib/util.ts";
+import { admWs, AREA, scoringOf } from "../../lib/admission_scope.ts";
+import { PROMPT_AREA, PROMPT_KEYS, type PromptKey } from "../../lib/admission_ai.ts";
+
+/** 지시문 이름(원본 viewSettings 의 PN 그대로) */
+export const PROMPT_NAME: Record<PromptKey, string> = {
+  pdf: "PDF 변환", common: "공통 지침", area1: "영역1 학업역량(1~12)", area2: "영역2 진로적합성(13~18)", area3: "영역3 인성(19~30)", gate: "내신 관문 추출", advice: "처방(조언) 생성",
+};
+const MAX_PROMPT = 100_000;
+const keyIn = (v: unknown): PromptKey => {
+  const k = String(v ?? "") as PromptKey;
+  if (!PROMPT_KEYS.includes(k)) fail("지시문을 고르세요.");
+  return k;
+};
+/** 구간(화면 모양): 마지막 줄은 '나머지 전부'(min = null) */
+type Cut = { min: number | null; label: string };
+const toScreen = (s: { target: number; cutoffs: { min: number; label: string }[] }) => ({
+  target: s.target, cutoffs: s.cutoffs.map((c) => ({ min: Number.isFinite(c.min) ? c.min : null, label: c.label })),
+});
+
+/** 저장할 구간 확인(원본 setScoring 과 같은 모양 + lib normalizeScoring 이 받는 범위): 목표 0~400, 2~10줄, 점수는 높은 순(같으면 안 됨), 문구 1~40자, 마지막 = 나머지 */
+export function checkScoring(raw: unknown): { target: number; cutoffs: { min: number; label: string }[] } {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const target = Number(r.target);
+  if (r.target === "" || r.target == null || !Number.isFinite(target) || target < 0 || target > 400) fail("목표 점수는 0~400 사이 숫자로 넣으세요.");
+  const list = Array.isArray(r.cutoffs) ? r.cutoffs as Cut[] : [];
+  if (list.length < 2 || list.length > 10) fail("구간은 2~10줄이어야 합니다.");
+  const out: { min: number; label: string }[] = [];
+  list.forEach((c0, i) => {
+    const c = (c0 && typeof c0 === "object" ? c0 : {}) as Record<string, unknown>;
+    const label = str(c.label, 100), last = i === list.length - 1;
+    if (!label) fail(`${i + 1}번째 구간의 문구를 넣으세요.`);
+    if (label.length > 40) fail(`${i + 1}번째 구간의 문구는 40자까지입니다.`);
+    if (last) { out.push({ min: -1000, label }); return; }
+    const min = Number(c.min);
+    if (c.min === "" || c.min == null || !Number.isFinite(min) || min < -999 || min > 400) fail(`${i + 1}번째 구간의 점수를 -999~400 사이 숫자로 넣으세요.`);
+    if (i > 0 && min >= out[i - 1].min) fail("구간 점수는 위에서 아래로 높은 점수부터 넣으세요(같은 점수는 안 됩니다).");
+    out.push({ min, label });
+  });
+  return { target, cutoffs: out };
+}
+
+export default [
+  defineAction({
+    // 설정 화면 한 번에: 목표·구간(지금 쓰는 값) + 지시문마다 지금 버전·고친 날·고친 사람 이름·글자 수(글은 admPromptGet 에서)
+    name: "admSettings", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws }) => {
+      admWs(ws);
+      const [raw] = await tx`select value, updated_at from core.settings where key = 'admission_scoring'`;
+      const rows = await tx`select distinct on (p.key) p.key, p.version, p.created_at, length(p.content)::int as chars, coalesce(u.name, '') as by_name
+        from ai.prompts p left join core.users u on u.email = p.created_by
+        where p.workspace_id = ${ws} and p.area = ${PROMPT_AREA} order by p.key, p.version desc`;
+      return {
+        ok: true, scoring: toScreen(await scoringOf(tx)), scoring_saved: !!raw, scoring_at: raw?.updated_at ?? null,
+        prompts: PROMPT_KEYS.map((k) => { const r = rows.find((x) => x.key === k); return { key: k, name: PROMPT_NAME[k], version: r?.version ?? 0, created_at: r?.created_at ?? null, chars: r?.chars ?? 0, by_name: r?.by_name ?? "" }; }),
+      };
+    },
+  }),
+
+  defineAction({
+    // 목표 점수와 구간 저장(원본 setScoring). 이후 진단부터 적용
+    name: "admScoringSave", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, me, body: b }) => {
+      admWs(ws);
+      const v = checkScoring(b);
+      await tx`insert into core.settings (key, value, updated_at) values ('admission_scoring', ${tx.json(v as never)}, now())
+               on conflict (key) do update set value = excluded.value, updated_at = now()`;
+      await log(tx, me.email, "생기부 점수 기준 저장", { target: v.target, cutoffs: v.cutoffs.length }, ws, AREA);
+      return { ok: true, scoring: toScreen(await scoringOf(tx)) };
+    },
+  }),
+
+  defineAction({
+    // 지시문 하나: 지금 글(또는 고른 버전의 글) + 버전 이력(글 없이)
+    name: "admPromptGet", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, body: b }) => {
+      admWs(ws);
+      const key = keyIn(b.key);
+      const hist = await tx`select p.version, p.created_at, p.note, length(p.content)::int as chars, coalesce(u.name, '') as by_name
+        from ai.prompts p left join core.users u on u.email = p.created_by
+        where p.workspace_id = ${ws} and p.area = ${PROMPT_AREA} and p.key = ${key} order by p.version desc limit 200`;
+      const want = b.version == null || b.version === "" ? (hist[0]?.version ?? 0) : Number(b.version);
+      if (want && !hist.some((h) => h.version === want)) fail("없는 버전입니다.", 404, "not_found");
+      const [c] = want ? await tx`select content from ai.prompts where workspace_id = ${ws} and area = ${PROMPT_AREA} and key = ${key} and version = ${want}` : [];
+      return { ok: true, key, name: PROMPT_NAME[key], version: want, current: hist[0]?.version ?? 0, content: c?.content ?? "", history: hist };
+    },
+  }),
+
+  defineAction({
+    // 지시문 저장(원본 setPrompt): 새 버전 한 줄. base = 화면이 읽은 버전 — 그새 다른 사람이 고쳤으면 막는다(덮어쓰지 않게)
+    name: "admPromptSave", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, me, body: b }) => {
+      admWs(ws);
+      const key = keyIn(b.key), content = String(b.content ?? ""), note = str(b.note, 200), base = Number(b.base ?? 0);
+      if (!content.trim()) fail("지시문 내용을 넣으세요.");
+      if (content.length > MAX_PROMPT) fail("지시문은 100,000자까지입니다.");
+      await tx`select pg_advisory_xact_lock(hashtext(${`adm-prompt|${ws}|${key}`}))`;
+      const [m] = await tx`select coalesce(max(version), 0)::int as v from ai.prompts where workspace_id = ${ws} and area = ${PROMPT_AREA} and key = ${key}`;
+      if (m.v !== base) fail("그사이 다른 사람이 이 지시문을 고쳤습니다. 다시 열어 최신 글을 확인한 뒤 저장해 주세요.", 409, "conflict");
+      const [same] = m.v ? await tx`select content = ${content} as same from ai.prompts where workspace_id = ${ws} and area = ${PROMPT_AREA} and key = ${key} and version = ${m.v}` : [];
+      if (same?.same) fail("바뀐 내용이 없습니다.");
+      const version = m.v + 1;
+      await tx`insert into ai.prompts (workspace_id, area, key, version, content, note, created_by) values (${ws}, ${PROMPT_AREA}, ${key}, ${version}, ${content}, ${note}, ${me.email})`;
+      await log(tx, me.email, "AI 지시문 저장", { key, version, chars: content.length }, ws, AREA);
+      return { ok: true, key, version, plan_ok: key !== "advice" || content.includes("{{PLAN}}") };
+    },
+  }),
+
+  defineAction({
+    // 되돌리기(원본 restorePrompt = 직전 버전으로): 고른 옛 버전(없으면 바로 앞 버전)의 글로 새 버전을 한 줄 더. 이력은 그대로
+    name: "admPromptRestore", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, me, body: b }) => {
+      admWs(ws);
+      const key = keyIn(b.key), base = Number(b.base ?? 0);
+      await tx`select pg_advisory_xact_lock(hashtext(${`adm-prompt|${ws}|${key}`}))`;
+      const [m] = await tx`select coalesce(max(version), 0)::int as v from ai.prompts where workspace_id = ${ws} and area = ${PROMPT_AREA} and key = ${key}`;
+      if (m.v !== base) fail("그사이 다른 사람이 이 지시문을 고쳤습니다. 다시 열어 최신 글을 확인한 뒤 되돌려 주세요.", 409, "conflict");
+      const from = b.version == null || b.version === "" ? m.v - 1 : Number(b.version);
+      if (!Number.isSafeInteger(from) || from < 1 || from >= m.v) fail(m.v <= 1 ? "되돌릴 이전 버전이 없습니다." : "되돌릴 버전을 고르세요.");
+      const [o] = await tx`select content from ai.prompts where workspace_id = ${ws} and area = ${PROMPT_AREA} and key = ${key} and version = ${from}`;
+      if (!o) fail("없는 버전입니다.", 404, "not_found");
+      const version = m.v + 1;
+      await tx`insert into ai.prompts (workspace_id, area, key, version, content, note, created_by) values (${ws}, ${PROMPT_AREA}, ${key}, ${version}, ${o.content}, ${`v${from} 으로 되돌림`}, ${me.email})`;
+      await log(tx, me.email, "AI 지시문 되돌리기", { key, from, version }, ws, AREA);
+      return { ok: true, key, version, from };
+    },
+  }),
+];

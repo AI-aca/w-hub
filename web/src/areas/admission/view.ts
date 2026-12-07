@@ -13,6 +13,10 @@ import { head } from "../../shell/layout";
 import { GATE_CLS, GATE_KO, L, label, loadList, type Row, sch, TERM_UP } from "./state";
 import { studentMain } from "./student";
 import { reportMain } from "./report";
+import { bulkForget, bulkMain } from "./bulk";
+import { settingsMain } from "./settings";
+import { guideMain } from "./guide";
+import { areaTabs, PAGES } from "./tabs";
 
 export function admissionView(app: App): View {
   if (app.ws !== "weiz") return { main: html`${head({ title: "입시" })}<div class="content"><div class="card"><div class="empty">외고·국제고 입시 화면은 준비 중입니다.</div></div></div>` };
@@ -20,7 +24,9 @@ export function admissionView(app: App): View {
   if (!L.data && !L.loading && !L.err) void loadList(app);
   const sel = app.route.parts[0] ?? "";
   const p = app.route.parts;
-  return { side: side(app, sel), main: !sel ? listMain(app) : p[1] === "report" ? reportMain(app, sel, p[2] ?? "", p[3] ?? "") : studentMain(app, sel) };
+  if (sel !== "bulk") bulkForget();
+  const page = PAGES.has(sel) ? (sel === "bulk" ? bulkMain(app) : sel === "settings" ? settingsMain(app) : guideMain(app)) : null;
+  return { side: side(app, sel), main: page ?? (!sel ? listMain(app) : p[1] === "report" ? reportMain(app, sel, p[2] ?? "", p[3] ?? "") : studentMain(app, sel)) };
 }
 
 const cn = (app: App, id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "—";
@@ -95,7 +101,7 @@ function listMain(app: App): TemplateResult {
     { key: "d", label: "진단일", value: (r) => r.last?.created_at ?? null, cell: (r) => (r.last ? ymd(r.last.created_at) : html`<span class="note">미진단</span>`) },
   ];
   const what = L.year ? `입시 ${L.year}학년도` : L.withDone ? "전체 학년도(끝낸 학생 포함)" : "관리 중 전체";
-  return html`${head({ crumb: "입시", title: "생기부 진단", chips: html`<span class="chip info">${what}</span><span class="chip">${list.length}명</span>` })}
+  return html`${head({ crumb: "입시", title: "생기부 진단", chips: html`<span class="chip info">${what}</span><span class="chip">${list.length}명</span>`, tabs: areaTabs(app), tab: "list" })}
     <div class="content">
       <p class="note" style="margin:0 0 4px">영재학교·과학고 입시 관리 학생(학생 › 구분에서 등록한 학생)의 생기부 진단 현황입니다. 점수가 목표(${target}점) 이상이면 초록색입니다.</p>
       <div class="kpis k5" aria-label="진단 현황">

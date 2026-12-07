@@ -23,7 +23,7 @@ const pathFor = (sid: string, stage: string) => {
   return `${sid}/${Date.now()}_${stage}_${r}.pdf`;
 };
 type Prep = { path: string };
-type AddPrep = { sid: string; stage: NewStage; path: string; name: string; diagnose: boolean };
+type AddPrep = { sid: string; stage: NewStage; path: string; name: string; diagnose: boolean; bulk: boolean };
 
 export default [
   defineAction({
@@ -48,7 +48,7 @@ export default [
   }),
 
   defineAction({
-    // 올린 파일 등록 + 작업 시작(diagnose = true 면 글자로 바꾸기 → 진단 → 조언까지, 관리만)
+    // 올린 파일 등록 + 작업 시작(diagnose = true 면 글자로 바꾸기 → 진단 → 조언까지, 관리만). bulk = 일괄 올리기 화면에서 올림(6-5, 원본 via_bulk)
     name: "admRecordAdd", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, access }): Promise<AddPrep> => {
       const s = await admStudent(tx, ws, access!, b.student_id);
@@ -56,14 +56,14 @@ export default [
       if (diagnose && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("진단은 관리 권한이 있어야 합니다. 원장님께 요청하세요.", 403, "forbidden");
       if (!safePath(path) || !path.startsWith(`${s.id}/`) || !path.endsWith(".pdf")) fail("파일 위치가 올바르지 않습니다. 다시 올려 주세요.");
       if ((await tx`select 1 from admission.record_files where storage_bucket = ${RECORD_BUCKET.id} and storage_path = ${path}`).length) fail("이미 등록한 파일입니다.", 409, "conflict");
-      return { sid: s.id, stage, path, name: recordName(s.name, s.school_name, stage), diagnose };
+      return { sid: s.id, stage, path, name: recordName(s.name, s.school_name, stage), diagnose, bulk: b.bulk === true };
     },
     after: async (prep, { ws, me }) => {
       const p = prep as AddPrep;
       const size = await fileSize(RECORD_BUCKET.id, p.path);
       if (size == null) fail("올린 파일을 찾지 못했습니다. 다시 올려 주세요.", 404, "not_found");
       if (size! > RECORD_BUCKET.maxBytes) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
-      const r = await registerRecord(ws, me.email, { student_id: p.sid, stage: p.stage, diagnose: p.diagnose }, p.path, size!, p.name);
+      const r = await registerRecord(ws, me.email, { student_id: p.sid, stage: p.stage, diagnose: p.diagnose }, p.path, size!, p.name, p.bulk);
       return { ok: true, ...r };
     },
   }),

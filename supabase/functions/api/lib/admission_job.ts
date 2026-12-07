@@ -263,14 +263,15 @@ export async function newAdviceJob(tx: Tx, ws: string, by: string, d: { id: numb
   return { id, claim: await claimStep(tx, id) };
 }
 
-/** 올린 파일을 생기부 목록에 넣고 작업을 만든다(브라우저가 저장소에 올린 뒤, 파일 확인을 마친 다음 — 트랜잭션 하나). 돌려줌 = 파일 번호·작업 번호 */
-export async function registerRecord(ws: string, by: string, t: Omit<JobTarget, "record_file_id">, path: string, size: number, fileName: string) {
+/** 올린 파일을 생기부 목록에 넣고 작업을 만든다(브라우저가 저장소에 올린 뒤, 파일 확인을 마친 다음 — 트랜잭션 하나). 돌려줌 = 파일 번호·작업 번호.
+ *  bulk = 일괄 올리기로 올린 파일(원본 via_bulk, 6-5) */
+export async function registerRecord(ws: string, by: string, t: Omit<JobTarget, "record_file_id">, path: string, size: number, fileName: string, bulk = false) {
   const out = await db(async (tx) => {
     await tx`select pg_advisory_xact_lock(hashtext(${`adm-job|${t.student_id}`}))`;
     if (await runningJob(tx, ws, t.student_id)) fail("이 학생은 이미 진행 중인 작업이 있습니다. 끝난 뒤 다시 해 주세요.", 409, "job_running");
-    const [f] = await tx`insert into admission.record_files (student_id, stage, storage_bucket, storage_path, file_name, file_size, uploaded_by)
-      values (${t.student_id}, ${t.stage}, ${RECORD_BUCKET.id}, ${path}, ${fileName}, ${size}, ${by}) returning id::int as id`;
-    await log(tx, by, "생기부 올리기", { student_id: t.student_id, record_file_id: f.id, stage: t.stage, size }, ws, AREA);
+    const [f] = await tx`insert into admission.record_files (student_id, stage, storage_bucket, storage_path, file_name, file_size, uploaded_by, via_bulk)
+      values (${t.student_id}, ${t.stage}, ${RECORD_BUCKET.id}, ${path}, ${fileName}, ${size}, ${by}, ${bulk}) returning id::int as id`;
+    await log(tx, by, bulk ? "생기부 일괄 올리기" : "생기부 올리기", { student_id: t.student_id, record_file_id: f.id, stage: t.stage, size }, ws, AREA);
     const job = await newJob(tx, ws, by, { ...t, record_file_id: f.id }, false);
     return { record_file_id: f.id as number, job_id: job.id, claim: job.claim };
   });
