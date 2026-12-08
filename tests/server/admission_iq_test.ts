@@ -165,6 +165,30 @@ Deno.test({ name: "만들기: 먼저 할 것(자소서 최종제출·생기부 �
   eq([lst.sets.ps.count, lst.sets.record.count, lst.running], [2, 2, null]);
 }});
 
+Deno.test({ name: "생기부 기반 만들기 ↔ 생기부 숨기기 동시(품질 2차): 숨긴 파일 글로 만들지 않고, 만드는 동안 그 파일 숨기기는 막힘 · 되풀이 어긋남 0", ...opts, fn: async () => {
+  const N = Number(Deno.env.get("ADMISSION_RACE_ROUNDS") ?? 20), bad: string[] = [];
+  let hideWon = 0, makeWon = 0;
+  for (let i = 0; i < N; i++) {
+    const [f] = await sql`insert into admission.record_files (student_id, stage, parsed_text, parsed_at, file_name) values (${S.A}, 'B', ${REC + " 경합 " + i}, now(), 'gasang-race.pdf') returning id::int as id`;
+    let open!: () => void;
+    AI.hold = new Promise<void>((r) => { open = r; }); // 만드는 작업이 도는 중인 채로 숨기기를 보게
+    const mk = () => W(T.ad, "admIqAi", { track_id: K.A, kind: "record", req: `race${i}`, redo: true });
+    const hd = () => W(T.ad, "admRecordHide", { record_file_id: f.id, hidden: true });
+    const [m, h] = i % 2 ? await Promise.all([mk(), hd()]) : (await Promise.all([hd(), mk()])).reverse();
+    const [ff] = await sql`select status from admission.record_files where id = ${f.id}`;
+    const [jb] = await sql`select (result->>'src_record_file_id')::int as src from core.jobs where id = ${m.json.job_id ?? null}::uuid`;
+    if (h.status === 200 && ff.status === "archived" && m.status === 200 && jb?.src !== f.id) hideWon++;
+    else if (m.status === 200 && jb?.src === f.id && h.json.code === "job_running" && ff.status === "active") makeWon++;
+    else bad.push(`${i}: 만들기 ${m.status} 원본 ${jb?.src} 숨기기 ${h.status}/${h.json.code ?? ""} 파일 ${ff.status}`);
+    open();
+    AI.hold = null;
+    if (m.json.job_id) await waitJob(m.json.job_id);
+    await sql`update admission.record_files set status = 'archived' where id = ${f.id}`; // 다음 판은 새 파일로
+  }
+  console.log(`생기부 기반 만들기 ↔ 숨기기 ${N}판: 숨기기가 먼저 ${hideWon} · 만들기가 먼저 ${makeWon} · 어긋남 ${bad.length}`);
+  eq(bad, [], "숨긴 파일 글로 만든 판 0");
+}});
+
 Deno.test({ name: "AI 실패·끊김: 질문 목록이 아니면 실패(앞 질문 그대로·기록에 글 없음) · 7분 넘게 소식 없으면 실패 · 늦은 결과는 버림", ...opts, fn: async () => {
   AI.reply = "가상 엉뚱한 답";
   const jf = await waitJob(ok200(await W(T.ad, "admIqAi", { track_id: K.A, kind: "ps", req: "f1", redo: true })).job_id);

@@ -82,7 +82,7 @@ export async function fileSize(bucket: string, path: string): Promise<number | n
 export async function download(bucket: string, path: string, maxBytes: number): Promise<Uint8Array<ArrayBuffer>> {
   const { url, key } = env();
   const r = await fetch(`${url}/storage/v1/object/${encodeURIComponent(bucket)}/${enc(path)}`, { headers: auth(key) });
-  if (!r.ok) { await r.body?.cancel(); fail(r.status === 404 || r.status === 400 ? "올린 파일을 찾지 못했습니다." : `파일을 읽지 못했습니다(${r.status}).`, 502, "storage_failed"); }
+  if (!r.ok) { await r.body?.cancel(); fail(r.status === 404 || r.status === 400 ? "업로드한 파일을 찾지 못했습니다." : `파일을 읽지 못했습니다(${r.status}).`, 502, "storage_failed"); }
   const buf = new Uint8Array(await r.arrayBuffer());
   if (buf.length > maxBytes) fail(`파일이 ${Math.round(maxBytes / 1024 / 1024)}MB를 넘습니다. 용량을 줄여 주세요.`);
   return buf;

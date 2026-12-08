@@ -29,7 +29,7 @@ export interface DiagRow { id: number; stage: Stage; total: number | null; gate:
 export interface StudentResp {
   student: { id: string; name: string; name_no: number; center_id: number | null; school_name: string; memo: string; status: string };
   regs: { id: number; school_year: number; status: "active" | "done" }[];
-  files: FileRow[]; diagnoses: DiagRow[]; job_id: string | null; target: number; ai: boolean;
+  files: FileRow[]; diagnoses: DiagRow[]; hidden: number; job_id: string | null; target: number; ai: boolean;
 }
 export interface Job { id: string; kind: string; status: "queued" | "running" | "done" | "failed" | "stopped"; step: number; steps: number; message: string; error: string | null; result: Record<string, unknown> | null; created_at: string; started_at: string | null; finished_at: string | null; now: string }
 export interface Diag {
@@ -76,6 +76,6 @@ export async function loadDiag(app: App, id: number): Promise<void> {
   app.redraw();
 }
 
-/** 학교 표시: 끝의 '중학교' → '중'(원본 sch) */
-export const sch = (v: string): string => String(v || "").trim().replace(/\s+/g, " ").replace(/중학교$/, "중");
+/** 학교 표시: 끝의 '중학교' → '중'(원본 sch). 화면 상태와 떨어진 순수 함수 파일에 두고 여기서 다시 내보낸다(원본 대조 시험이 Node 에서 읽게) */
+export { sch } from "./bulkmatch";
 export const label = (r: { name: string; name_no: number }) => r.name + (r.name_no ? ` (${r.name_no})` : "");

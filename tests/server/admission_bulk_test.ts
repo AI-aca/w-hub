@@ -239,7 +239,7 @@ Deno.test({ name: "AI 지시문: 보기·저장(새 버전)·덮어쓰기 막음
   ok200(await save({ content: "가상 셋째 지시", base: 2 }));
   // 조언 지시문: {{PAYLOAD}}(학생 자료 자리)가 없으면 저장을 막음(원본 setPrompt 와 같음, PR #53 검수 낮음 1). {{PLAN}} 이 없으면 알림(저장은 됨)
   const np = await W(T.ad, "admPromptSave", { key: "advice", content: "ADVICE 가상 {{PLAN}} 자리 없음", base: 1 });
-  eq([np.status, np.json.error], [400, "조언 지시문에는 {{PAYLOAD}} 표시가 꼭 있어야 합니다(학생 점수·항목이 들어갈 자리)."]);
+  eq([np.status, np.json.error], [400, "조언 지시문에는 학생 자료 자리 표시 {{PAYLOAD}}가 꼭 있어야 합니다(학생 점수·항목이 들어갈 자리)."]);
   eq(ok200(await W(T.ad, "admPromptSave", { key: "advice", content: "ADVICE 가상 {{PAYLOAD}} 표시 없음", base: 1 })).plan_ok, false);
   const r = (b: J) => W(T.ad, "admPromptRestore", { key: "common", ...b });
   eq((await r({ base: 2 })).json.code, "conflict");
@@ -251,7 +251,7 @@ Deno.test({ name: "AI 지시문: 보기·저장(새 버전)·덮어쓰기 막음
   eq([r2.version, r2.from], [5, 1], "어느 옛 버전으로든");
   const h = ok200(await W(T.ad, "admPromptGet", { key: "common" }));
   eq([h.content, h.history.map((x: J) => [x.version, x.note, x.by_name])],
-    ["가상 공통 지시", [[5, "v1 으로 되돌림", "일괄ad"], [4, "v2 으로 되돌림", "일괄ad"], [3, "", "일괄ad"], [2, "가상 메모", "일괄ad"], [1, "", ""]]]);
+    ["가상 공통 지시", [[5, "1번째 버전으로 되돌림", "일괄ad"], [4, "2번째 버전으로 되돌림", "일괄ad"], [3, "", "일괄ad"], [2, "가상 메모", "일괄ad"], [1, "", ""]]]);
   eq(ok200(await W(T.ad, "admPromptGet", { key: "common", version: 3 })).content, "가상 셋째 지시", "옛 버전 글 보기");
   const s = ok200(await W(T.ad, "admSettings"));
   eq(s.prompts.find((p: J) => p.key === "common").version, 5);

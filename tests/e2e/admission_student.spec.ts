@@ -180,7 +180,7 @@ test("입학요강·기출·사용안내: 목록(보기만) · 매뉴얼 문구"
   await nav(page, "입학요강").click();
   await expect(page.getByRole("heading", { name: "입학요강 목록" })).toBeVisible();
   await expect(page.getByRole("button", { name: "2028_가상링크과고_요강.pdf 보기" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /내려받기|올리기|숨기기/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /내려받기|업로드|숨기기/ })).toHaveCount(0);
   await clean(page, "입학요강");
   await shot(page, "09_입학요강");
   await nav(page, "기출문제").click();

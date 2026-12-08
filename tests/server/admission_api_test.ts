@@ -321,7 +321,7 @@ Deno.test({ name: "글자로 바꾸기만 다시(입력)·진단과 결과 요�
   const n0 = AI.calls.length;
   const { add: addX } = await upload(T.ed, S.B, {}, new TextEncoder().encode("가상 글자 파일(PDF 아님)"));
   const bad = await waitJob(T.vw, ok200(addX).job_id);
-  eq([bad.status, bad.error, AI.calls.length], ["failed", "올린 파일이 PDF가 아닙니다. 생기부 PDF 파일을 다시 올려 주세요.", n0]);
+  eq([bad.status, bad.error, AI.calls.length], ["failed", "업로드한 파일이 PDF가 아닙니다. 생기부 PDF 파일을 다시 업로드해 주세요.", n0]);
   // 관리가 올리면서 바로 진단(원본 '업로드하고 진단하기')
   const { add: add2 } = await upload(T.ad, S.E, { diagnose: true });
   const j = await waitJob(T.vw, ok200(add2).job_id);
@@ -430,6 +430,218 @@ Deno.test({ name: "조언 다시 만들기(6-4): 관리만 · 점수 그대로 �
   const logs = await sql`select action from core.audit_log where action = '생기부 조언 다시 만들기'`;
   eq(logs.length, 3, "다시 만들 때마다 기록(성공 3번)");
 }});
+
+// ── 품질 고치기 1차: 진단 숨기기·원본 PDF 숨기기(원본 deleteAnalysis·deleteOriginal·'목록에서 삭제' — 지우지 않음) ──
+Deno.test({ name: "숨기기(품질 1차): 관리만 · 지금 진단은 남은 것 중 최근(없으면 진단 전) · 숨긴 진단은 목록·이력·진단지에서 빠짐 · 다시 보이기 · 원본 PDF 숨기기", ...opts, fn: async () => {
+  const sid = ok200(await W(T.owner, "studentSave", { name: "가상바", center_id: C["weiz:송도"], school_name: "가상중학교" })).id as string;
+  ok200(await W(T.owner, "studentTrackSave", { student_id: sid, school_year: 2028 }));
+  const file = async (stage: string, ago: string) => (await sql`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text, uploaded_at)
+    values (${sid}, ${stage}, ${`${sid}/q6${stage}.pdf`}, ${`가상 ${stage}.pdf`}, '가상 바꾼 글', now() - ${ago}::interval) returning id::int as id`)[0].id as number;
+  const diag = async (s: string, f: number | null, stage: string, total: number, ago: string) => (await sql`insert into admission.diagnoses (student_id, record_file_id, engine, stage, total, scores_json, created_at)
+    values (${s}, ${f}, 'record', ${stage}, ${total}, '{}', now() - ${ago}::interval) returning id::int as id`)[0].id as number;
+  const f1 = await file("A", "3 days"), f2 = await file("B", "1 day");
+  const d1 = await diag(sid, f1, "A", 200, "2 days"), d2 = await diag(sid, f2, "B", 250, "1 hour");
+  const dB = await diag(S.B, null, "B", 100, "1 hour"); // 청라 학생
+  const row = async () => ok200(await W(T.vw, "admList")).rows.find((r: J) => r.student_id === sid);
+  /** 목록의 '지금 진단'(학생마다 가장 최근 진단) */
+  const last = async () => { const l = (await row()).last; return l ? [l.id, l.stage, l.total] : null; };
+  const stu = async () => ok200(await W(T.vw, "admStudent", { student_id: sid }));
+  eq(await last(), [d2, "B", 250], "처음: 가장 최근 진단");
+
+  // 권한·범위·입력 검사
+  eq((await W(T.ed, "admDiagHide", { diagnosis_id: d2, hidden: true })).status, 403, "입력은 못 숨김");
+  eq((await W(T.vw, "admRecordHide", { record_file_id: f2, hidden: true })).status, 403, "열람은 못 숨김");
+  eq((await W(T.ed, "admHiddenList", { student_id: sid })).status, 403, "숨긴 것 보기도 관리만");
+  eq((await W(T.sad, "admDiagHide", { diagnosis_id: dB, hidden: true })).status, 404, "송도만 맡은 관리는 청라 학생 진단 못 숨김");
+  eq((await W(T.ad, "admDiagHide", { diagnosis_id: "x", hidden: true })).status, 400);
+  eq((await W(T.ad, "admDiagHide", { diagnosis_id: 99999999, hidden: true })).status, 404);
+  eq((await W(T.ad, "admRecordHide", { record_file_id: 99999999, hidden: true })).status, 404);
+
+  // 최근 진단 숨기기 → 지금 진단은 그 전 진단으로(원본에서 줄을 지운 것과 같음)
+  ok200(await W(T.sad, "admDiagHide", { diagnosis_id: d2, hidden: true }));
+  eq(ok200(await W(T.ad, "admDiagHide", { diagnosis_id: d2, hidden: true })).unchanged, true, "이미 숨김");
+  eq(await last(), [d1, "A", 200], "남은 것 중 최근 진단");
+  let s = await stu();
+  eq([s.diagnoses.map((d: J) => d.id), s.hidden, s.files.map((f: J) => [f.id, f.diagnosed])], [[d1], 1, [[f2, 0], [f1, 1]]], "이력에서 빠지고 그 파일은 '진단 안 됨'");
+  eq((await W(T.vw, "admReport", { diagnosis_id: d2 })).status, 404, "숨긴 진단의 진단지 막음");
+  eq((await W(T.vw, "admDiagGet", { diagnosis_id: d2 })).status, 404, "숨긴 진단의 결과 요약 막음");
+  eq((await W(T.ad, "admAdviceRedo", { diagnosis_id: d2 })).status, 404, "숨긴 진단의 조언 다시 만들기 막음");
+  ok(ok200(await W(T.ad, "admPending")).items.some((r: J) => r.record_file_id === f2), "진단을 숨긴 파일은 다시 일괄 진단 대상(원본도 진단 줄이 없으면 대상)");
+  // 둘 다 숨기면 진단 전
+  ok200(await W(T.ad, "admDiagHide", { diagnosis_id: d1, hidden: true }));
+  eq(await last(), null, "남은 진단이 없으면 진단 전");
+  eq(ok200(await W(T.ad, "admHiddenList", { student_id: sid })).diagnoses.map((d: J) => [d.id, d.stage, d.total]), [[d2, "B", 250], [d1, "A", 200]]);
+  // 다시 보이기
+  ok200(await W(T.ad, "admDiagHide", { diagnosis_id: d2, hidden: false }));
+  ok200(await W(T.ad, "admDiagHide", { diagnosis_id: d1, hidden: false }));
+  eq([(await last())?.[0], (await stu()).hidden, (await stu()).diagnoses.map((d: J) => d.id)], [d2, 0, [d2, d1]], "되돌리면 처음과 같음");
+
+  // 원본 PDF 숨기기: 목록·보기·글자·다시 진단에서 빠지고, 그 파일로 만든 진단은 이력에 남음(원본과 같음)
+  ok200(await W(T.ad, "admRecordHide", { record_file_id: f2, hidden: true }));
+  s = await stu();
+  eq([s.files.map((f: J) => f.id), s.diagnoses.map((d: J) => d.id), s.hidden], [[f1], [d2, d1], 1]);
+  eq([(await row()).files, (await last())?.[0]], [1, d2], "목록의 파일 수만 줄고 지금 진단은 그대로");
+  eq((await W(T.vw, "admRecordUrl", { record_file_id: f2 })).status, 404, "숨긴 원본 보기 막음");
+  eq((await W(T.ad, "admRecordText", { record_file_id: f2 })).status, 404, "숨긴 파일 글자 보기 막음");
+  eq((await W(T.ad, "admDiagStart", { record_file_id: f2, redo: true })).status, 404, "숨긴 파일로 다시 진단 막음");
+  ok(!ok200(await W(T.ad, "admPending")).items.some((r: J) => r.record_file_id === f2), "숨긴 파일은 일괄 진단 대상 아님");
+  eq(ok200(await W(T.ad, "admHiddenList", { student_id: sid })).files.map((f: J) => [f.id, f.file_name, f.diagnosed]), [[f2, "가상 B.pdf", 1]]);
+  // 그 파일로 작업이 돌고 있으면 막음
+  const [jb] = await sql`insert into core.jobs (workspace_id, area, kind, target, status, heartbeat_at, started_at)
+    values ('weiz', 'admission', 'record_diag', ${sql.json({ student_id: sid, record_file_id: f1, stage: "A", diagnose: true })}, 'running', now(), now()) returning id`;
+  eq((await W(T.ad, "admRecordHide", { record_file_id: f1, hidden: true })).json.code, "job_running");
+  await sql`delete from core.jobs where id = ${jb.id}`;
+  ok200(await W(T.ad, "admRecordHide", { record_file_id: f2, hidden: false }));
+  eq((await stu()).files.map((f: J) => f.id), [f2, f1], "다시 보이기");
+
+  // 기록: 누가·무엇(번호만, 글자·파일 이름 없음)
+  const logs = await sql`select action, email as actor, detail::text as d from core.audit_log where action like '생기부 진단 %보이기' or action like '생기부 진단 숨기기' or action like '생기부 원본 %보이기' or action = '생기부 원본 숨기기' order by id`;
+  eq(logs.map((l) => l.action), ["생기부 진단 숨기기", "생기부 진단 숨기기", "생기부 진단 다시 보이기", "생기부 진단 다시 보이기", "생기부 원본 숨기기", "생기부 원본 다시 보이기"]);
+  eq(logs[0].actor, "jsad@test.kr");
+  ok(logs.every((l) => !l.d.includes("가상")), "기록에 파일 이름·글자 없음");
+  await sql`delete from admission.diagnoses where id = ${dB}`;
+}});
+
+// ── 품질 고치기 2차(검수 중간 1): 숨기기와 작업 시작을 동시에 보내도 숨긴 것으로 작업이 돌지 않음 ──
+Deno.test({ name: "숨기기 ↔ 작업 시작 동시(품질 2차): 다시 진단·조언 다시 만들기와 같이 보내도 늦은 쪽이 거부됨 · 조언 중 진단 숨기기 막음 · 되풀이 어긋남 0", ...opts, fn: async () => {
+  const sid = ok200(await W(T.owner, "studentSave", { name: "가상아", center_id: C["weiz:송도"], school_name: "가상중학교" })).id as string;
+  ok200(await W(T.owner, "studentTrackSave", { student_id: sid, school_year: 2028 }));
+  const N = Number(Deno.env.get("ADMISSION_RACE_ROUNDS") ?? 20);
+  const out = { hideWon: 0, startWon: 0, bad: [] as string[] };
+  /** 끝나지 않은 작업을 끝까지 돌림(다음 판이 '진행 중 작업'에 막히지 않게) */
+  const settle = async () => {
+    for (const j of await sql`select id::text as id from core.jobs where target->>'student_id' = ${sid} and status in ('queued', 'running')`) await waitJob(T.vw, j.id);
+  };
+  for (let i = 0; i < N; i++) {
+    const [f] = await sql`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text)
+      values (${sid}, 'B', ${`${sid}/race${i}.pdf`}, ${`가상 경합 ${i}.pdf`}, '가상 바꾼 글') returning id::int as id`;
+    // 순서를 번갈아 보낸다(어느 쪽이 먼저 잠금을 잡든)
+    const go = [() => W(T.ad, "admDiagStart", { record_file_id: f.id, redo: true }), () => W(T.ad, "admRecordHide", { record_file_id: f.id, hidden: true })];
+    const [st, hd] = i % 2 ? await Promise.all(go.map((g) => g())) : (await Promise.all([go[1](), go[0]()])).reverse();
+    const [ff] = await sql`select status from admission.record_files where id = ${f.id}`;
+    const jobs = await sql`select status from core.jobs where target->>'record_file_id' = ${String(f.id)}`;
+    if (hd.status === 200 && st.status === 404 && ff.status === "archived" && jobs.length === 0) out.hideWon++;
+    else if (st.status === 200 && hd.json.code === "job_running" && ff.status === "active" && jobs.length === 1) out.startWon++;
+    else out.bad.push(`${i}: 시작 ${st.status}/${st.json.code ?? ""} 숨기기 ${hd.status}/${hd.json.code ?? ""} 파일 ${ff.status} 작업 ${jobs.length}`);
+    await settle();
+  }
+  // 조언 다시 만들기 ↔ 진단 숨기기
+  const [fd] = await sql`select id::int as id from admission.record_files where student_id = ${sid} and status = 'active' order by id limit 1`;
+  // 진짜 진단(앞 판에서 진단이 먼저 된 것)을 본떠 만든다 — 조언 단계가 읽는 채점·근거 모양이 그대로이게
+  const [real] = await sql`select id from admission.diagnoses where student_id = ${sid} and status = 'active' and scores_json <> '{}' order by id limit 1`;
+  ok(real, "진단이 먼저 된 판이 하나는 있어야 함");
+  const adv = { hideWon: 0, startWon: 0 };
+  for (let i = 0; i < Math.ceil(N / 2); i++) {
+    const [d] = await sql`insert into admission.diagnoses (student_id, record_file_id, engine, stage, total, scores_json, extracted_json)
+      select student_id, record_file_id, engine, stage, total, scores_json, extracted_json from admission.diagnoses where id = ${real.id} returning id::int as id`;
+    const [st, hd] = await Promise.all([W(T.ad, "admAdviceRedo", { diagnosis_id: d.id }), W(T.ad, "admDiagHide", { diagnosis_id: d.id, hidden: true })]);
+    const [dd] = await sql`select status from admission.diagnoses where id = ${d.id}`;
+    const jobs = await sql`select 1 from core.jobs where target->>'diagnosis_id' = ${String(d.id)}`;
+    if (hd.status === 200 && st.status === 404 && dd.status === "archived" && jobs.length === 0) adv.hideWon++;
+    else if (st.status === 200 && hd.json.code === "job_running" && dd.status === "active" && jobs.length === 1) adv.startWon++;
+    else out.bad.push(`조언 ${i}: 시작 ${st.status}/${st.json.code ?? ""} 숨기기 ${hd.status}/${hd.json.code ?? ""} 진단 ${dd.status} 작업 ${jobs.length}`);
+    await settle();
+  }
+  console.log(`동시 보내기: 다시 진단 ${N}판(숨기기가 먼저 ${out.hideWon} · 진단이 먼저 ${out.startWon}) · 조언 ${Math.ceil(N / 2)}판(${adv.hideWon} · ${adv.startWon}) · 어긋남 ${out.bad.length}`);
+  eq(out.bad, [], "숨긴 것으로 작업이 돈 판 0");
+  // 한 번에 하나씩: 조언 작업이 도는 동안 그 진단 숨기기 막음(검수 낮음), 끝난 뒤에는 숨길 수 있음
+  const [d] = await sql`insert into admission.diagnoses (student_id, record_file_id, engine, stage, total, scores_json, extracted_json)
+    select student_id, record_file_id, engine, stage, total, scores_json, extracted_json from admission.diagnoses where id = ${real.id} returning id::int as id`;
+  const [jb] = await sql`insert into core.jobs (workspace_id, area, kind, target, status, heartbeat_at, started_at)
+    values ('weiz', 'admission', 'record_advice', ${sql.json({ student_id: sid, record_file_id: fd.id, stage: "B", diagnose: true, diagnosis_id: d.id })}, 'running', now(), now()) returning id`;
+  eq((await W(T.ad, "admDiagHide", { diagnosis_id: d.id, hidden: true })).json.code, "job_running", "조언 중 진단 숨기기 막음");
+  await sql`update core.jobs set status = 'done' where id = ${jb.id}`;
+  ok200(await W(T.ad, "admDiagHide", { diagnosis_id: d.id, hidden: true }));
+}});
+
+// ── 품질 고치기 1차: 입시 엑셀 백업(옛 과학고 '데이터베이스 전체 백업 (CSV)') ──
+Deno.test({ name: "엑셀 백업(품질 1차): 관리만 · 연락처 없음 · 센터 범위 · 긴 글은 옆 칸으로 이어 씀 · 내려받은 기록", ...opts, fn: async () => {
+  const sid = ok200(await W(T.owner, "studentSave", { name: "가상사", center_id: C["weiz:송도"], school_name: "가상중학교", student_phone: "010-0000-1111", parent_phone: "010-0000-2222" })).id as string;
+  ok200(await W(T.owner, "studentTrackSave", { student_id: sid, school_year: 2028 }));
+  await sql`update people.students set student_phone = '010-0000-1111', parent_phone = '010-0000-2222' where id = ${sid}`;
+  const [tr] = await sql`select id from people.student_tracks where student_id = ${sid} and track = 'sci'`;
+  const long = "가".repeat(32000) + "나".repeat(32000) + "다".repeat(5);
+  await sql`insert into admission.essays (track_id, school_name, question_label, content, writer) values (${tr.id}, '가상과학고', '1번', ${long}, '학생')`;
+  eq((await W(T.ed, "admBackup")).status, 403, "입력은 못 받음");
+  eq((await W(T.vw, "admBackup")).status, 403, "열람은 못 받음");
+  const b = ok200(await W(T.ad, "admBackup"));
+  eq(b.sheets.map((x: J) => x.name), ["학생", "자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "생기부 파일", "진단", "자소서 문항 설정"]);
+  const all = JSON.stringify(b.sheets);
+  ok(!all.includes("010-0000"), "연락처 없음");
+  ok(!/연락|전화/.test(JSON.stringify(b.sheets.map((x: J) => x.rows[0]))), "연락처 칸 없음");
+  const stu = b.sheets[0].rows as unknown[][];
+  ok(stu.some((r) => r[0] === "가상사") && stu.some((r) => r[0] === "가상나"), "전체 관리는 모든 센터");
+  const es = b.sheets[1].rows as string[][];
+  eq(es[0].slice(-3), ["내용", "내용 (이어서 2)", "내용 (이어서 3)"], "긴 글은 3칸으로");
+  const mine = es.find((r) => r[0] === "가상사")!;
+  eq([mine.slice(-3).map((x) => x.length), mine.slice(-3).join("") === long], [[32000, 32000, 5], true], "자르지 않고 이어 씀");
+  const sad = ok200(await W(T.sad, "admBackup"));
+  ok(!(sad.sheets[0].rows as unknown[][]).some((r) => r[0] === "가상나"), "송도만 맡은 관리는 청라 학생 없음");
+  const logs = await sql`select email as actor, detail from core.audit_log where action = '입시 엑셀 백업' order by id`;
+  eq(logs.map((l) => l.actor), ["jad@test.kr", "jsad@test.kr"], "내려받은 사람마다 기록");
+  ok(!JSON.stringify(logs[0].detail).includes("가가가"), "기록에는 시트 이름·줄 수만(글 없음)");
+  ok((logs[0].detail as J).sheets.includes("자소서:" + (es.length - 1)));
+}});
+
+// ── 품질 고치기 2차(검수 중간 2): 백업 크기 한도 — 넘으면 자르지 않고 학년도(그래도 크면 갈래)별로 나눠 받게 ──
+Deno.test({ name: "엑셀 백업 크기 한도(품질 2차): 20MB 넘으면 글 없이 학년도별 크기만 · 학년도·갈래를 골라 나눠 받음 · 글은 자르지 않음 · 기록에 크기", ...opts, fn: async () => {
+  const mk = async (name: string, year: number) => {
+    const id = ok200(await W(T.owner, "studentSave", { name, center_id: C["weiz:송도"], school_name: "가상중학교" })).id as string;
+    ok200(await W(T.owner, "studentTrackSave", { student_id: id, school_year: year }));
+    const [tr] = await sql`select id from people.student_tracks where student_id = ${id} and track = 'sci'`;
+    return { id, tid: tr.id };
+  };
+  const big = (ch: string) => ch.repeat(4_200_000); // 한글 420만 자 = UTF-8 약 12MB
+  const p = await mk("가상큰하나", 2026), q = await mk("가상큰둘", 2025);
+  await sql`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text) values (${p.id}, 'B', ${`${p.id}/big.pdf`}, '가상 큰 파일.pdf', ${big("가")})`;
+  await sql`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text) values (${q.id}, 'B', ${`${q.id}/big.pdf`}, '가상 큰 파일.pdf', ${big("나")})`;
+  // 자소서 한 줄은 10만 자까지(표 검사) → 10만 자 × 42줄 = 420만 자(이력이 길게 쌓인 학생)
+  await sql`insert into admission.essays (track_id, school_name, question_label, content, writer)
+    select ${q.tid}, '가상과학고', i || '번', repeat('다', 100000), '학생' from generate_series(1, 42) i`;
+  const t0 = performance.now();
+  const all = ok200(await W(T.ad, "admBackup"));
+  eq([all.too_big, all.sheets, all.limit_mb], [true, undefined, 20], "넘으면 시트(글)를 주지 않음");
+  const y = Object.fromEntries((all.years as J[]).map((r) => [r.school_year, r]));
+  eq([y[2026].fits, y[2025].fits, y[2025].essay_fits, y[2025].record_fits], [true, false, true, true], "2026 은 한 번에, 2025 는 갈래로 나눠야");
+  ok(y[2025].essay_mb > 11 && y[2025].record_mb > 11, "학년도·갈래별 크기(MB)");
+  // 학년도를 골라 받음: 그 학년도 학생만, 글은 자르지 않고 이어 씀
+  // 한 번에 받는 가장 큰 경우(약 12.6MB)의 메모리 — 5ms 마다 재어 가장 큰 값(보고서의 한도 근거)
+  const rss0 = Deno.memoryUsage().rss;
+  let peak = rss0;
+  const tick = setInterval(() => { peak = Math.max(peak, Deno.memoryUsage().rss); }, 5);
+  const a = ok200(await W(T.ad, "admBackup", { school_year: 2026 }));
+  clearInterval(tick);
+  console.log(`12.6MB 학년도 받기: 메모리 늘어난 최대 ${Math.round((peak - rss0) / 1048576)}MB · 응답 ${Math.round(JSON.stringify(a).length / 1048576)}M 글자`);
+  ok(!a.too_big && (a.sheets[0].rows as unknown[][]).slice(1).every((r) => r[3] === 2026), "2026 학년도 학생만");
+  const fr = (a.sheets as J[]).find((x) => x.name === "생기부 파일")!.rows as Cell[][];
+  const mine = fr.find((r) => r[0] === "가상큰하나")!;
+  eq((mine.slice(5) as string[]).join("").length, 4_200_000, "바꾼 글자 그대로(잘리지 않음)");
+  eq(ok200(await W(T.ad, "admBackup", { school_year: 2025 })).too_big, true, "2025 는 한 학년도도 큼");
+  const e = ok200(await W(T.ad, "admBackup", { school_year: 2025, part: "essay" }));
+  eq((e.sheets as J[]).map((x) => x.name), ["학생", "자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "자소서 문항 설정"], "자소서 쪽");
+  const qe = (e.sheets[1].rows as Cell[][]).filter((r) => r[0] === "가상큰둘");
+  eq([qe.length, qe.every((r) => (r.slice(6) as string[]).join("").length === 100000)], [42, true], "자소서 42줄 모두 그대로");
+  const r = ok200(await W(T.ad, "admBackup", { school_year: 2025, part: "record" }));
+  eq((r.sheets as J[]).map((x) => x.name), ["학생", "생기부 파일", "진단", "자소서 문항 설정"], "생기부 쪽");
+  console.log(`큰 백업(가상 36MB): 크기 재기·나눠 받기 5번 ${Math.round(performance.now() - t0)}ms`);
+  eq((await W(T.ad, "admBackup", { school_year: "x" })).status, 400);
+  eq((await W(T.ad, "admBackup", { part: "x" })).status, 400);
+  const logs = await sql`select detail from core.audit_log where action = '입시 엑셀 백업' order by id desc limit 3`;
+  eq(logs.map((l) => [(l.detail as J).school_year, (l.detail as J).part]).reverse(), [[2026, null], [2025, "essay"], [2025, "record"]], "받은 것만 기록(넘쳐서 못 받은 것은 기록 안 함)");
+  ok(logs.every((l) => (l.detail as J).mb > 11 && !JSON.stringify(l.detail).includes("가가")), "기록에 크기(MB)만, 글 없음");
+  // 큰 생기부 글은 비워 둔다(자소서 이력은 고칠 수 없는 표라 그대로 — 시험 DB 는 시작 때 db_reset 으로 새로 만듦)
+  await sql`update admission.record_files set parsed_text = null where student_id in (${p.id}, ${q.id})`;
+  // 검수 Tz4K 1-3 낮음: 두 학년도에 등록된 학생의 생기부 쪽은 '전체'에서 한 번만 센다(학년도별로 더하면 두 번 세져 한도를 넘지 않는데도 나눠 받으라고 했음)
+  const w = await mk("가상두해", 2027);
+  ok200(await W(T.owner, "studentTrackSave", { student_id: w.id, school_year: 2028 }));
+  await sql`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text) values (${w.id}, 'B', ${`${w.id}/big.pdf`}, '가상 큰 파일.pdf', ${big("라")})`;
+  const wr = ok200(await W(T.ad, "admBackup", { part: "record" }));
+  ok(!wr.too_big, `학년도마다 약 12MB 지만 한 학생 것이라 전체 생기부 쪽은 약 12MB — 한 번에 받음 (${wr.size_mb ?? ""})`);
+  eq(((wr.sheets as J[]).find((x) => x.name === "생기부 파일")!.rows as Cell[][]).filter((r) => r[0] === "가상두해").length, 1, "파일은 한 번만");
+  eq(ok200(await W(T.ad, "admBackup", { school_year: 2027 })).too_big, undefined, "학년도 하나도 그대로 받음");
+  await sql`update admission.record_files set parsed_text = null where student_id = ${w.id}`;
+}});
+type Cell = string | number | null;
 
 Deno.test({ name: "끝: 시험 DB 정리", ...opts, fn: async () => {
   globalThis.fetch = real;

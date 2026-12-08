@@ -386,4 +386,162 @@ Deno.test({ name: "학생 저장: 학교 이름 정리(원본 sch)·이미 저�
   eq((await W(T.owner, "studentArchive", { id: "zz" })).status, 400);
 }});
 
+// ── 여러 명 등록(studentBulkSave, 원본 생기부분석 viewNew '+ 5줄 추가') ──
+Deno.test({ name: "여러 명 등록: 줄마다 결과(저장·이름 비어 있음·같은 학생으로 보임·실패) · 한 줄 실패해도 나머지 저장 · 같은 학생은 고르게 · 입시 등록까지 · 권한·센터 범위 · 기록", ...opts, fn: async () => {
+  const B = (tk: string, b: J) => W(tk, "studentBulkSave", b);
+  const so = C["weiz:송도"], ch = C["weiz:청라"];
+  const count = async (name: string) => Number((await sql`select count(*)::int as n from people.students where workspace_id = 'weiz' and name = ${name} and status = 'active'`)[0].n);
+  // 권한: 보기는 못 함 · 입력은 학생만(입시 등록은 관리) · 연세국제는 구분 없음
+  eq((await B(T.vw, { rows: [{ key: "a", name: "벌크가", center_id: so }] })).status, 403, "보기는 못 함");
+  eq((await B(T.ed, { rows: [{ key: "a", name: "벌크가", center_id: so }], sci: true, school_year: 2028 })).json.code, "forbidden", "입력은 입시 등록 못 함");
+  eq(await count("벌크가"), 0, "거절이면 아무것도 저장 안 함");
+  eq((await B(T.adm, { rows: [] })).status, 400);
+  eq((await B(T.adm, { rows: Array.from({ length: 101 }, (_, i) => ({ key: String(i), name: "벌크" + i, center_id: so })) })).status, 400, "한 번에 100명까지");
+  eq((await B(T.adm, { rows: [{ key: "a", name: "벌크가", center_id: so }], sci: true, school_year: 1999 })).status, 400, "학년도 확인");
+
+  // 섞인 표: 저장 · 이름 없음 · 이미 있는 학생(가, 송도) · 같은 표 안의 같은 학생 · 운영하지 않는 센터 → 실패 · 학교 이름 정리
+  const r = await B(T.adm, { sci: true, school_year: 2028, rows: [
+    { key: "k1", name: "벌크가", school_name: " 가상중학교 ", center_id: so, entry_year: year - 1 },
+    { key: "k2", name: "", school_name: "가상중", center_id: so },
+    { key: "k3", name: "가", school_name: "", center_id: so },
+    { key: "k4", name: "벌크가", school_name: "가상중", center_id: so },
+    { key: "k5", name: "벌크나", school_name: "", center_id: 999999 },
+    { key: "k6", name: "벌크다", school_name: "가상중학교", center_id: ch },
+  ] });
+  eq(r.status, 200, JSON.stringify(r.json));
+  const res: Record<string, J> = Object.fromEntries((r.json.results as J[]).map((x) => [x.key, x]));
+  eq(Object.fromEntries(Object.entries(res).map(([k, v]) => [k, v.result])), { k1: "saved", k2: "no_name", k3: "same", k4: "same", k5: "failed", k6: "saved" });
+  eq([res.k1.sci, res.k6.sci], [true, true], "입시 등록까지");
+  eq([res.k3.same.id, res.k3.next_no], [S["가"], 1], "이미 있는 학생과 다음 동명 번호");
+  eq([res.k4.same.id, res.k4.same.school_name], [res.k1.id, "가상중"], "같은 표 안에서 먼저 저장된 학생(학교 이름 정리해 같은 학생으로)");
+  ok(res.k5.message.length > 0, "실패 사유");
+  eq(await count("벌크가"), 1, "같은 학생이 둘 생기지 않음");
+  const [st] = await sql`select entry_year, school_name from people.students where id = ${res.k1.id}`;
+  eq([st.entry_year, st.school_name], [year - 1, "가상중"], "한 명 만들기와 같은 정리");
+  eq((await sql`select school_year from people.student_tracks where student_id = ${res.k1.id} and track = 'sci'`).map((x) => x.school_year), [2028]);
+
+  // 같은 학생으로 보인 줄: 사람이 고름 — ① 이미 있는 학생으로(새로 만들지 않고 입시 등록만) ② 동명이인으로 새로(동명 번호)
+  const r2 = await B(T.adm, { sci: true, school_year: 2028, rows: [
+    { key: "k3", name: "가", school_name: "", center_id: so, existing_id: S["가"] },
+    { key: "k4", name: "벌크가", school_name: "가상중", center_id: so, name_no: res.k4.next_no },
+  ] });
+  const res2: Record<string, J> = Object.fromEntries((r2.json.results as J[]).map((x) => [x.key, x]));
+  eq([res2.k3.result, res2.k3.id, res2.k4.result], ["existing", S["가"], "saved"]);
+  eq([await count("가"), await count("벌크가")], [1, 2], "이미 있는 학생은 그대로, 동명이인은 새로");
+  // 이미 그 학년도에 등록된 학생을 또 고르면 그대로 둠(바꾸지 않음)
+  const r3 = await B(T.adm, { sci: true, school_year: 2028, rows: [{ key: "x", name: "가", center_id: so, existing_id: S["가"] }] });
+  eq([r3.json.results[0].result, r3.json.results[0].sci], ["existing", false]);
+
+  // 입력 권한은 학생만 · 송도만 맡은 관리는 청라 줄만 실패(나머지는 저장)
+  const r4 = await B(T.ed, { rows: [{ key: "e", name: "벌크라", center_id: so }] });
+  eq([r4.json.results[0].result, (await sql`select count(*)::int as n from people.student_tracks where student_id = ${r4.json.results[0].id}`)[0].n], ["saved", 0]);
+  const r5 = await B(T.sadm, { rows: [{ key: "s1", name: "벌크마", center_id: so }, { key: "s2", name: "벌크바", center_id: ch }] });
+  eq((r5.json.results as J[]).map((x) => x.result), ["saved", "failed"], "담당 센터 밖 줄만 실패");
+  eq((r5.json.results as J[])[1].message, "담당 센터에만 학생을 둘 수 있습니다.");
+
+  // 같은 표를 두 창에서 동시에 보내도 학생은 하나(한 명 만들기와 같은 잠금)
+  const same = { rows: [{ key: "c", name: "벌크사", school_name: "가상중", center_id: so }] };
+  const both = await Promise.all([B(T.adm, same), B(T.adm, same), B(T.adm, same)]);
+  eq(both.map((x) => x.json.results[0].result).sort(), ["same", "same", "saved"]);
+  eq(await count("벌크사"), 1);
+
+  // 한 명 만들기(studentSave)와 같은 규칙: 여러 명 등록이 '같은 학생'이라고 한 줄은 한 명 만들기도 거절
+  eq((await W(T.adm, "studentSave", { name: "벌크가", school_name: "가상중학교", center_id: so })).status, 400, "한 명 만들기도 같은 학생으로 거절");
+
+  // 기록: 줄마다 '학생 등록'·'구분 변경' + 묶음 기록은 숫자만
+  const lg = await sql`select email, detail from core.audit_log where action = '학생 여러 명 등록' order by id`;
+  eq(lg[0].detail, { rows: 6, saved: 2, existing: 0, same: 2, no_name: 1, failed: 1, sci: 2028 });
+  ok(lg.every((l) => !JSON.stringify(l.detail).includes("벌크")), "묶음 기록에 이름 없음");
+  eq(lg[0].email, "adm@test.kr");
+}});
+
+// 검수 Tz4K 2-2: 같은 이름들을 반대 순서로 두 사람이 동시에 보내면 서로 물려(교착) 한쪽이 서버 오류(500) → 잠금을 정렬한 순서로 먼저 잡기.
+// 이미 있는 학생 줄의 입시 등록도 학생마다 정렬한 순서로. 그래도 물리면 500 대신 쉬운 말(409). 낮음: 긴 이름은 자르지 않고 그 줄 실패, 안쪽 빈칸·탭은 한 칸, 줄 모양이 아니면 실패 줄.
+Deno.test({ name: "여러 명 등록: 반대 순서 동시(되풀이) · 서버 오류 0 · 같은 학생 하나 · 물리면 쉬운 말 · 이름 정리 · 줄 모양", ...opts, fn: async () => {
+  const B = (tk: string, b: J) => W(tk, "studentBulkSave", b);
+  const so = C["weiz:송도"], ch = C["weiz:청라"];
+  const ROUNDS = 15;
+  let s500 = 0;
+  for (let k = 0; k < ROUNDS; k++) {
+    const nm = ["가", "나", "다", "라", "마"].map((x) => ({ name: `역순${k}${x}`, school_name: "가상중", center_id: x === "다" ? ch : so }));
+    const a = nm.map((x, i) => ({ key: "a" + i, ...x })), b = [...nm].reverse().map((x, i) => ({ key: "b" + i, ...x }));
+    const [ra, rb] = await Promise.all([B(T.adm, { rows: a }), B(T.owner, { rows: b })]);
+    s500 += [ra, rb].filter((x) => x.status >= 500).length;
+    eq([ra.status, rb.status], [200, 200], `${k}회: ${JSON.stringify([ra.json.error ?? "", rb.json.error ?? ""])}`);
+    const res = [...ra.json.results, ...rb.json.results] as J[];
+    eq(res.filter((x) => x.result === "saved").length, 5, `${k}회: 이름마다 한 번만 저장`);
+    eq(res.filter((x) => x.result === "same").length, 5, `${k}회: 나머지는 같은 학생으로 보임`);
+    const n = await sql`select count(*)::int as n from people.students where workspace_id = 'weiz' and name like ${`역순${k}%`}`;
+    eq(n[0].n, 5, `${k}회: 같은 학생이 둘 생기지 않음`);
+  }
+  eq(s500, 0, "서버 오류 0");
+
+  // 이미 있는 학생 두 명을 반대 순서로 동시에 입시 등록: 학생마다 같은 순서로 잡아 둘 다 저장, 등록은 학생마다 하나
+  for (let k = 0; k < ROUNDS; k++) {
+    const made = (await B(T.adm, { rows: [{ key: "x", name: `엇갈림${k}가`, center_id: so }, { key: "y", name: `엇갈림${k}나`, center_id: so }] })).json.results as J[];
+    const ids = made.map((x) => x.id as string);
+    const row = (id: string, i: number) => ({ key: String(i), name: "x", center_id: so, existing_id: id });
+    const [ra, rb] = await Promise.all([
+      B(T.adm, { sci: true, school_year: 2029, rows: ids.map(row) }),
+      B(T.owner, { sci: true, school_year: 2029, rows: [...ids].reverse().map(row) }),
+    ]);
+    eq([ra.status, rb.status], [200, 200], `${k}회: ${JSON.stringify([ra.json.error ?? "", rb.json.error ?? ""])}`);
+    const t = await sql`select count(*)::int as n from people.student_tracks where student_id = any(${ids}::uuid[]) and school_year = 2029 group by student_id`;
+    eq(t.map((x) => x.n), [1, 1], `${k}회: 학생마다 등록 하나`);
+  }
+
+  // 그래도 물리면(다른 길이 같은 잠금을 거꾸로 쥠) 500 대신 쉬운 말(409), 그 묶음은 저장되지 않음.
+  // 시험 쪽 저장이 '물림나'를 쥐고, 묶음이 '물림가'를 잡은 뒤 '물림나'를 기다릴 때 시험 쪽이 '물림가'를 청함 → 먼저 기다린 묶음 쪽이 끊김(시험 쪽은 늦게 알아채게)
+  const lk = (n: string) => `student-name|weiz|${so}|${n}`;
+  const dl = await sql.begin(async (t) => {
+    await t`set local deadlock_timeout = '10s'`;
+    await t`select pg_advisory_xact_lock(hashtext(${lk("물림나")}))`;
+    const req = B(T.adm, { rows: [{ key: "1", name: "물림가", center_id: so }, { key: "2", name: "물림나", center_id: so }] });
+    await new Promise((r) => setTimeout(r, 300));
+    await t`select pg_advisory_xact_lock(hashtext(${lk("물림가")}))`;
+    return await req;
+  });
+  eq([dl.status, dl.json.error], [409, "다른 사람이 같은 학생을 저장하는 중입니다. 잠시 뒤 다시 눌러 주세요."]);
+  eq((await sql`select count(*)::int as n from people.students where name like ${"물림%"}`)[0].n, 0, "물린 묶음은 저장되지 않음");
+
+  // 낮음: 이름 정리(안쪽 탭·빈칸 → 한 칸) · 40자 넘으면 자르지 않고 그 줄 실패 · 줄 모양이 아니면 실패 줄(결과 수 = 보낸 줄 수)
+  const r = await B(T.adm, { rows: [{ key: "t", name: "탭\t 이름 ", center_id: so }, { key: "l", name: "가".repeat(41), center_id: so }, "글자", null, { key: "ok", name: "벌크정상", center_id: so }] });
+  eq(r.status, 200);
+  const rs = r.json.results as J[];
+  eq(rs.map((x) => x.result), ["saved", "failed", "failed", "failed", "saved"], "결과 수 = 보낸 줄 수");
+  eq([rs[1].message, rs[2].message], ["이름은 40자까지 입력할 수 있습니다.", "줄 모양이 올바르지 않습니다."]);
+  eq((await sql`select name from people.students where id = ${rs[0].id}`)[0].name, "탭 이름");
+  eq((await sql`select count(*)::int as n from people.students where name like ${"가".repeat(40) + "%"}`)[0].n, 0, "잘린 이름으로 저장되지 않음");
+  // 한 명 만들기도 같은 규칙
+  eq((await W(T.adm, "studentSave", { name: "가".repeat(41), center_id: so })).json.error, "이름은 40자까지 입력할 수 있습니다.");
+}});
+
+// 검수 Fp8X 중간: 옛 자료에 이름 안쪽 빈칸이 두 칸인 학생 — 같은 학생 비교는 양쪽 모두 정리한 값으로, 이름을 건드리지 않은 고치기는 저장된 이름 그대로
+Deno.test({ name: "이름 빈칸: 저장된 두 칸 이름도 같은 학생으로(한 명·여러 명) · 메모만 고치면 이름 그대로", ...opts, fn: async () => {
+  const sd = C["weiz:송도"];
+  const [o] = await sql`insert into people.students (workspace_id, name, center_id, school_name) values ('weiz', '가상  또', ${sd}, '가상중') returning id::text as id`;
+  const n = async () => (await sql`select count(*)::int as n from people.students where workspace_id = 'weiz' and status = 'active' and regexp_replace(name, '[[:space:]]+', ' ', 'g') = '가상 또'`)[0].n;
+  // (가) 한 칸·두 칸·앞뒤 빈칸 어느 쪽으로 넣어도 같은 학생
+  for (const nm of ["가상 또", "가상  또", " 가상\t또 "]) {
+    const r = await W(T.owner, "studentSave", { name: nm, center_id: sd, school_name: "가상중학교" });
+    eq([r.status, r.json.error], [400, "같은 이름·번호·센터·학교의 학생이 이미 있습니다. 동명이인이면 동명 번호를 바꾸세요."], `한 명 만들기 '${nm}'`);
+  }
+  const b = await W(T.owner, "studentBulkSave", { rows: [{ key: "a", name: "가상 또", center_id: sd, school_name: "가상중" }, { key: "b", name: "가상  또", center_id: sd, school_name: "가상중" }] });
+  eq((b.json.results as J[]).map((x) => [x.result, x.same?.id, x.next_no]), [["same", o.id, 1], ["same", o.id, 1]], "여러 명 등록도 같은 비교");
+  eq(await n(), 1, "같은 학생이 둘 생기지 않음");
+  // (나) 메모만 고친 저장: 이름은 저장된 두 칸 그대로, '이름' 변경 기록 없음. 화면이 한 칸으로 보낸 경우(정리하면 같음)도 그대로
+  for (const nm of ["가상  또", "가상 또"]) {
+    const g = (await W(T.owner, "studentGet", { id: o.id })).json.student;
+    const r = await W(T.owner, "studentSave", { ...g, name: nm, memo: `메모 ${nm.length}` });
+    eq(r.status, 200, JSON.stringify(r.json));
+    eq((await sql`select name from people.students where id = ${o.id}`)[0].name, "가상  또", `메모만 고침('${nm}') → 이름 그대로`);
+  }
+  const lg = await sql`select detail from core.audit_log where action = '학생 변경' and detail->>'id' = ${o.id}`;
+  eq([lg.length, lg.every((l) => !("이름" in (l.detail as J).changes))], [2, true], "변경 기록에 이름 없음(메모만)");
+  // 이름을 정말 바꾸면 정리해서 저장
+  const g = (await W(T.owner, "studentGet", { id: o.id })).json.student;
+  eq((await W(T.owner, "studentSave", { ...g, name: "가상  또또" })).status, 200);
+  eq((await sql`select name from people.students where id = ${o.id}`)[0].name, "가상 또또", "바꾼 이름은 정리해서");
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

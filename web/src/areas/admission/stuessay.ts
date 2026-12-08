@@ -8,6 +8,7 @@ import { ask, errMsg, leavingPage, toast, ymd } from "../../shared/ui/ui";
 import { charCount, questionLimit, SPLIT_MARK } from "./essaywords";
 import { chips, type Home, loadHome, redraw, rowCard, sapi, ST } from "./studentpage";
 import { editPage } from "./stuedit";
+import { essayFileName, printAs } from "./print";
 import "./essay.css";
 
 export const SPLIT = SPLIT_MARK;
@@ -83,7 +84,7 @@ export function essayPage(): TemplateResult {
 
 /** 뷰어·PDF(원본 openPsViewerModal): 지원학교 문항마다 저장된 최신 글. 인쇄 창에서 'PDF로 저장' */
 function viewer(d: Resp): TemplateResult {
-  const qs = d.conf?.questions ?? [], fname = `[자소서] ${d.student.name}(${d.target || "지원학교 미정"})`;
+  const qs = d.conf?.questions ?? [], fname = essayFileName(d.student.name, d.target);
   return html`<div class="ev">
     <div class="ev-bar noprint"><button class="btn sm" @click=${() => closePage()}>← 닫기</button><span class="sp"></span>
       <button class="btn pri" @click=${() => printAs(fname)}>인쇄·PDF로 저장</button></div>
@@ -97,14 +98,6 @@ function viewer(d: Resp): TemplateResult {
             : html`<div class="ev-txt">${t}</div>`}</div></section>`;
       }) : html`<div class="empty">작성된 자소서 내용이 없습니다(지원학교 문항이 아직 없습니다).</div>`}
     </div></div>`;
-}
-/** 문서 제목을 파일 이름으로 잠깐 바꿔 브라우저 인쇄 */
-export function printAs(fname: string): void {
-  const ot = document.title;
-  document.title = fname;
-  const done = () => { document.title = ot; removeEventListener("afterprint", done); };
-  addEventListener("afterprint", done);
-  window.print();
 }
 
 type SaveResp = { ok: boolean; saved?: number; status?: string; conflict?: { writer: string } };
