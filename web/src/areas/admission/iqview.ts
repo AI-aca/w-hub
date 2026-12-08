@@ -11,6 +11,7 @@ import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { label, sch } from "./state";
 import { essayTabs } from "./essayedit";
+import { iqFileName, printAs } from "./print";
 import { answered, answerOf, IQ_KO, type IqKind, type IqQ, load, open, Q, reset, setOf, start } from "./iqstate";
 import "./iq.css";
 
@@ -33,7 +34,7 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
       <div class="seg" role="tablist" aria-label="예상질문 종류">${(["ps", "record"] as const).map((x) => html`<button role="tab" aria-selected=${k === x ? "true" : "false"} class=${k === x ? "on" : ""}
         @click=${() => { Q.kind = x; Q.sel = ""; app.redraw(); }}>${IQ_KO[x]} 기반 <span class="note">${setOf(x) ? `${setOf(x)!.questions.length}개` : "미생성"}</span></button>`)}</div>
       <span>지원학교 <b>${d.target || "미정"}</b></span><span class="sp"></span>
-      ${s ? html`<button class="btn sm" @click=${() => printIt(`[${IQ_KO[k]}_예상질문] ${label(d.student)}(${sch(d.student.school_name) || "소속미상"})`)}>인쇄·PDF</button>` : nothing}
+      ${s ? html`<button class="btn sm" @click=${() => printAs(iqFileName(IQ_KO[k], label(d.student), sch(d.student.school_name)))}>인쇄·PDF</button>` : nothing}
       ${adminBtns(app, k)}
     </div>
     ${callouts(app, k)}
@@ -64,7 +65,7 @@ function callouts(app: App, k: IqKind): TemplateResult {
     ${!open() ? html`<div class="callout al-in noprint" role="status">입시 관리를 끝낸 학생이거나 보관한 학생입니다. 예상질문은 볼 수만 있습니다(다시 관리하면 만들거나 지울 수 있습니다).</div>` : nothing}
     ${j ? html`<div class="callout al-in noprint" role="status"><b>${j.msg}</b> 1~2분쯤 걸립니다. 다른 화면에 가도 서버에서 계속 만듭니다.</div>` : nothing}
     ${admin && open() && d.ready[k] ? html`<div class="callout al-in noprint" role="status">${d.ready[k]}</div>` : nothing}
-    ${admin && !d.ai_ready ? html`<div class="callout al-in noprint" role="status">AI 키가 아직 없어 만들 수 없습니다. 원장님이 관리 › 설정에서 넣으면 쓸 수 있습니다.</div>` : nothing}
+    ${admin && !d.ai_ready ? html`<div class="callout al-in noprint" role="status">AI 키가 아직 없어 만들 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.</div>` : nothing}
     ${admin && miss.length ? html`<div class="callout al-in noprint" role="status">AI 지시문이 아직 없습니다(${miss.join(", ")}). 원장님이 입시 › 설정 › AI 지시문에서 넣으면 만들 수 있습니다.</div>` : nothing}`;
 }
 
@@ -89,13 +90,4 @@ function printPage(st: { name: string; name_no: number }, target: string, k: IqK
       ${qs.map((q) => html`<tr><td><b>${q.title}</b><div>${q.mainQuestion}</div>${q.tailQuestions.length ? html`<ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul>` : nothing}</td>
         <td>${answerOf(k, q.title)?.answer || ""}</td></tr>`)}
     </tbody></table></div>`;
-}
-
-/** 문서 제목을 파일 이름으로 잠깐 바꿔 브라우저 인쇄(자소서 뷰어·진단지와 같은 방식) */
-function printIt(fname: string): void {
-  const ot = document.title;
-  document.title = fname;
-  const done = () => { document.title = ot; removeEventListener("afterprint", done); };
-  addEventListener("afterprint", done);
-  window.print();
 }

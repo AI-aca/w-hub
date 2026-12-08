@@ -6,7 +6,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { ask, errMsg, leavingPage, toast, ymd } from "../../shared/ui/ui";
 import { type Home, redraw, rowCard, sapi } from "./studentpage";
-import { printAs } from "./stuessay";
+import { iqFileName, printAs } from "./print";
 import "./iq.css";
 
 type Kind = "ps" | "record";
@@ -44,7 +44,7 @@ async function close(): Promise<void> {
 function practice(): TemplateResult {
   const k = Q.kind!;
   const top = html`<div class="ps-top noprint"><button class="btn sm" @click=${() => close()}>← 닫기</button><span class="sp"></span>
-    ${Q.data && qs().length ? html`<button class="btn sm" @click=${() => printAs(`[${KO[k]}_예상질문] ${Q.data!.student.name || "이름없음"}(${Q.data!.student.school_name || "소속미상"})`)}>인쇄·PDF</button>
+    ${Q.data && qs().length ? html`<button class="btn sm" @click=${() => printAs(iqFileName(KO[k], Q.data!.student.name || "이름없음", Q.data!.student.school_name))}>인쇄·PDF</button>
       <button class="btn sm pri" ?disabled=${Q.busy} @click=${() => save()}>${Q.busy ? "저장 중…" : "답변 저장하기"}</button>` : nothing}</div>`;
   if (Q.err) return html`${top}<div class="card"><div class="empty" role="alert">${Q.err}</div></div>`;
   if (!Q.data) return html`${top}<div class="loading">불러오는 중…</div>`;

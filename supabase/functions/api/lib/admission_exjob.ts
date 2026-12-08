@@ -32,7 +32,7 @@ export async function exParse(ws: string, fileId: number, by: string, until: num
       return { bucket: String(r.storage_bucket), path: String(r.storage_path), key: key!, prompt: p.pdf! };
     });
     const buf = await download(prep.bucket, prep.path, EXEMPLAR_BUCKET.maxBytes);
-    if (new TextDecoder().decode(buf.subarray(0, 1024)).indexOf("%PDF-") < 0) fail("올린 파일이 PDF가 아닙니다. 합격 사례 PDF 파일을 다시 올려 주세요.");
+    if (new TextDecoder().decode(buf.subarray(0, 1024)).indexOf("%PDF-") < 0) fail("업로드한 파일이 PDF가 아닙니다. 합격 사례 PDF 파일을 다시 업로드해 주세요.");
     const hash = await sha256Bytes(buf);
     const { text } = await geminiPdf(prep.key, buf, prep.prompt, until);
     const school = findSchool(text);

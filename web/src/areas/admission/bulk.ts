@@ -16,11 +16,11 @@ import { can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { type Job, label, type ListResp, type Row, sch, type Stage, STAGE_KO, TERM_UP } from "./state";
 import { areaTabs } from "./tabs";
+import { matchFile } from "./bulkmatch";
 import { addLog, elapsed, flow, fmtDur, type LogLine, logBox, notice, pool, retry, sb, stopFlow, type Timed, tEnd, waitJob, wakeStopped } from "./flow";
 
 const MAX = 18 * 1024 * 1024;
 const RANK: Record<string, number> = { A: 1, B: 2, C: 3 };
-const nm = (s: string) => String(s || "").replace(/\s+/g, "");
 
 // ── ① 올리기 ─────────────────────────────────────────────
 type UpState = "wait" | "upl" | "par" | "done" | "fail" | "mis" | "skip";
@@ -74,7 +74,7 @@ export function bulkMain(app: App): TemplateResult {
   if (admin && !G.loaded && !G.err) void loadPending().catch((e) => { G.err = errMsg(e); }).then(() => app.redraw());
   return html`${head({ crumb: "입시", title: "생기부 일괄 업로드·진단", tabs: areaTabs(app), tab: "bulk" })}
     <div class="content">
-      <p class="note" style="margin:0 0 10px">등록된 학생의 생기부 PDF를 여러 개 한꺼번에 올립니다(① 업로드는 PDF 텍스트 변환까지만). ${admin
+      <p class="note" style="margin:0 0 10px">등록된 학생의 생기부 PDF를 여러 개 한꺼번에 업로드합니다(① 업로드는 PDF 텍스트 변환까지만). ${admin
         ? "진단은 같은 화면 아래 ② 에서 학생을 골라 실행합니다." : "진단은 관리 권한이 있는 선생님이 합니다."}</p>
       <h2 style="font-size:17px;margin:4px 0 8px">① 생기부 업로드</h2>
       ${upCard(app)}
@@ -94,15 +94,8 @@ function build(files: File[]): void {
   const big = files.filter((f) => f.size > MAX);
   if (big.length) B.err = "18MB를 넘는 파일은 제외했습니다: " + big.map((f) => f.name).join(", ");
   B.phase = "ready"; B.logs = [];
-  B.items = files.filter((f) => f.size <= MAX).map((file) => {
-    const fn = nm(file.name);
-    let c = B.students.filter((s) => fn.includes(nm(s.name)));
-    const mx = Math.max(0, ...c.map((s) => nm(s.name).length));
-    c = c.filter((s) => nm(s.name).length === mx);
-    let hint = c.length ? "" : "파일명에서 학생 이름을 찾지 못했습니다";
-    if (c.length > 1) { const n = c.filter((s) => s.school && fn.includes(nm(sch(s.school)))); hint = "동명이인이 있어 직접 고르세요"; c = n.length === 1 ? n : []; }
-    return { file, sid: c.length === 1 ? c[0].id : "", hint, state: "wait" as UpState, msg: "" };
-  });
+  // 파일 이름 → 학생 연결(원본 820~824줄과 같은 식, 원본 대조 시험 있음 — bulkmatch.ts)
+  B.items = files.filter((f) => f.size <= MAX).map((file) => ({ file, ...matchFile(file.name, B.students), state: "wait" as UpState, msg: "" }));
   flow.redraw();
 }
 
@@ -116,7 +109,7 @@ function upCard(app: App): TemplateResult {
     : `업로드 완료 ${c("done")} · 실패 ${c("fail")} · 확인 필요 ${c("mis")} · 건너뜀 ${c("skip")} · 진행 중 ${c("upl") + c("par")} / 전체 ${B.items.length}`;
   const ST: Record<UpState, [string, string, string?]> = { wait: ["wait", "대기"], upl: ["run", "진행 중", "업로드"], par: ["run", "진행 중", "PDF 변환"], done: ["done", "완료"], fail: ["fail", "실패"], mis: ["warn", "확인 필요"], skip: ["skip", "건너뜀"] };
   return html`<div class="card" aria-label="생기부 일괄 업로드"><div class="cb">
-    <div class="callout al-in" role="note"><b>학기가 같은 파일끼리만 한 번에 올려 주세요.</b> 학기가 다르면 나눠서 여러 번 올립니다. 진행 중에는 이 창을 닫지 마세요.</div>
+    <div class="callout al-in" role="note"><b>학기가 같은 파일끼리만 한 번에 업로드해 주세요.</b> 학기가 다르면 나눠서 여러 번 업로드합니다. 진행 중에는 이 창을 닫지 마세요.</div>
     <div class="form" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">
       <label class="fld"><span>어느 학기까지 작성된 생기부인가요? *</span>
         <select aria-label="반영 학기" ?disabled=${run} .value=${B.stage} @change=${(e: Event) => { B.stage = (e.target as HTMLSelectElement).value as Stage; flow.redraw(); }}>
@@ -125,12 +118,12 @@ function upCard(app: App): TemplateResult {
         <div>${filePick({ name: "생기부 PDF 여러 개", accept: "application/pdf,.pdf", multiple: true, disabled: run, label: "PDF 고르기", hint: "18MB까지", onFiles: build })}</div></div>
     </div>
     <label class="note" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" .checked=${B.redo} ?disabled=${run}
-      @change=${(e: Event) => { B.redo = (e.target as HTMLInputElement).checked; flow.redraw(); }}> 이미 해당 학기까지 진단된 학생도 다시 올리기</label>
+      @change=${(e: Event) => { B.redo = (e.target as HTMLInputElement).checked; flow.redraw(); }}> 이미 해당 학기까지 진단된 학생도 다시 업로드</label>
     ${B.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${B.err}</div>` : nothing}
     ${B.items.length ? html`<div style="margin-top:14px;overflow:auto"><table class="t" style="font-size:14px"><thead><tr><th style="text-align:left">파일명</th><th style="text-align:left;min-width:220px">연결된 학생</th><th>상태</th><th>경과</th><th style="text-align:left">메모</th></tr></thead>
       <tbody>${B.items.map((it, i) => {
         const dp = dupOf(it), dn = !!it.sid && doneAlready(it), s = stu(it.sid);
-        const note = ready ? (!it.sid ? it.hint || "학생을 고르세요" : dp ? "같은 학생에 파일이 2개 연결됨" : dn ? `이미 ${TERM_UP[s!.last as Stage]} 진단됨 → 건너뜀(아래 체크로 다시 올리기 가능)` : "") : it.msg;
+        const note = ready ? (!it.sid ? it.hint || "학생을 고르세요" : dp ? "같은 학생에 파일이 2개 연결됨" : dn ? `이미 ${TERM_UP[s!.last as Stage]} 진단됨 → 건너뜀(아래 체크로 다시 업로드 가능)` : "") : it.msg;
         const m = ST[it.state];
         return html`<tr><td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title=${it.file.name}>${it.file.name}</td>
           <td><select class="sel" style="width:auto;max-width:320px" aria-label=${`${i + 1}번째 파일의 학생`} ?disabled=${!ready} .value=${it.sid} @change=${(e: Event) => { it.sid = (e.target as HTMLSelectElement).value; flow.redraw(); }}>
@@ -167,7 +160,7 @@ async function upOne(it: UpItem): Promise<void> {
       }, s.name + " 업로드", B.logs);
       it.rfId = r.record_file_id;
       // again = 앞 등록의 응답만 끊겨 다시 보낸 경우(서버가 이미 등록된 파일·작업을 알려 줌, PR #53 검수 낮음 3)
-      addLog(B.logs, r.again ? `${s.name} 이미 올라간 파일 → 이어서 진행` : `${s.name} 업로드 완료 → PDF 변환 시작`, "o");
+      addLog(B.logs, r.again ? `${s.name} 이미 업로드된 파일 → 이어서 진행` : `${s.name} 업로드 완료 → PDF 변환 시작`, "o");
       it.state = "par"; flow.redraw();
       if (r.job_id) {
         const j = await waitJob(r.job_id, () => {});
@@ -209,7 +202,7 @@ async function upStart(app: App, onlyFailed: boolean): Promise<void> {
   flow.redraw();
   if (B.stop) await notice("업로드 중지", `업로드를 중지했습니다. 완료 ${okN}건 · ${skN}건 중지됨 · 실패 ${c("fail")}건 · 확인 필요 ${c("mis")}건. 목록은 그대로 남아 있습니다. "실패·중지된 것 다시 업로드"로 이어서 진행할 수 있습니다.`);
   else if (!bad) {
-    await notice("업로드 끝", `업로드가 모두 끝났습니다. (${okN}건 완료) 확인을 누르면 목록을 비우고 처음 상태로 돌아갑니다. 올린 생기부는 ${can(app, "admission", "admin") ? "아래 ② 진단에서 골라 진단하세요." : "관리 권한이 있는 선생님이 진단합니다."}`);
+    await notice("업로드 끝", `업로드가 모두 끝났습니다. (${okN}건 완료) 확인을 누르면 목록을 비우고 처음 상태로 돌아갑니다. 업로드한 생기부는 ${can(app, "admission", "admin") ? "아래 ② 진단에서 골라 진단하세요." : "관리 권한이 있는 선생님이 진단합니다."}`);
     Object.assign(B, { items: [], logs: [], phase: "idle", stage: "", loaded: false });
   } else await notice("업로드 끝", `업로드가 끝났습니다. 완료 ${okN}건 · 실패 ${c("fail")}건 · 확인 필요 ${c("mis")}건. 실패·확인 필요 건이 목록에 남아 있습니다. "실패·중지된 것 다시 업로드" 또는 "맞음, 그대로 사용"으로 처리해 주세요.`);
   flow.redraw();
@@ -231,7 +224,7 @@ function diagCard(app: App): TemplateResult {
       <select class="sel" aria-label="학기 고르기" style="width:auto" .value=${G.stage} @change=${(e: Event) => { G.stage = (e.target as HTMLSelectElement).value; flow.redraw(); }}>
         <option value="">모든 학기</option>${(["A", "B", "C"] as const).map((k) => html`<option value=${k} ?selected=${G.stage === k}>${TERM_UP[k]}</option>`)}</select>
     </div>
-    <div style="margin-top:12px;overflow:auto"><table class="t" style="font-size:14px"><thead><tr><th></th><th style="text-align:left">학생</th><th style="text-align:left">학교</th><th style="text-align:left">학기</th><th style="text-align:left">파일명</th><th style="text-align:left">올린 날</th><th>상태</th><th>경과</th><th></th></tr></thead>
+    <div style="margin-top:12px;overflow:auto"><table class="t" style="font-size:14px"><thead><tr><th></th><th style="text-align:left">학생</th><th style="text-align:left">학교</th><th style="text-align:left">학기</th><th style="text-align:left">파일명</th><th style="text-align:left">업로드한 날</th><th>상태</th><th>경과</th><th></th></tr></thead>
       <tbody>${list.length ? list.map((i) => {
         const s = G.st[i.record_file_id], m = s ? SST[s.state] : null;
         return html`<tr><td style="width:34px"><input type="checkbox" aria-label=${`${label(i)} 고르기`} .checked=${G.sel.has(i.record_file_id)} ?disabled=${run || s?.state === "run" || s?.state === "done"}

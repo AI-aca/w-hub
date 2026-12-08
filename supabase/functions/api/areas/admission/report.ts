@@ -27,7 +27,7 @@ export default [
       if (mode === "admin" && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("관리자용 진단지는 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.", 403, "forbidden");
       const [d] = await tx`select d.id::int as id, d.student_id::text as student_id, d.record_file_id::int as record_file_id, d.engine, d.stage, d.created_at,
           d.scores_json, d.advice_json, f.storage_path is not null and f.status = 'active' as has_file
-        from admission.diagnoses d left join admission.record_files f on f.id = d.record_file_id where d.id = ${n}`;
+        from admission.diagnoses d left join admission.record_files f on f.id = d.record_file_id where d.id = ${n} and d.status = 'active'`;
       if (!d) fail("없는 진단입니다.", 404, "not_found");
       const s = await admStudent(tx, ws, access!, d.student_id);
       if (d.engine !== "record") fail("옛 과학고 채점 결과는 아직 진단지로 볼 수 없습니다.", 409, "engine");
@@ -60,7 +60,7 @@ export default [
     run: async ({ tx, ws, me, body: b, access }) => {
       const n = Number(b.diagnosis_id);
       if (!Number.isSafeInteger(n)) fail("진단을 고르세요.");
-      const [d] = await tx`select id::int as id, student_id::text as student_id, record_file_id::int as record_file_id, engine, stage from admission.diagnoses where id = ${n}`;
+      const [d] = await tx`select id::int as id, student_id::text as student_id, record_file_id::int as record_file_id, engine, stage from admission.diagnoses where id = ${n} and status = 'active'`;
       if (!d) fail("없는 진단입니다.", 404, "not_found");
       await admStudent(tx, ws, access!, d.student_id);
       if (d.engine !== "record") fail("옛 과학고 채점 결과는 조언을 다시 만들 수 없습니다.", 409, "engine");

@@ -16,7 +16,7 @@ import { Fail, fail } from "./util.ts";
 import { log } from "./audit.ts";
 import { aiKey, type AiKey, geminiText, PROMPT_KO, promptsOf, stepDeadline } from "./admission_ai.ts";
 import { AREA } from "./admission_scope.ts";
-import { STEP_LIMIT_MIN } from "./admission_job.ts";
+import { lockStudentJobs, STEP_LIMIT_MIN } from "./admission_job.ts";
 import { type IqQuestion, parseQuestions, questionTitle } from "./admission_iqparse.ts";
 export { type IqQuestion, parseQuestions, questionTitle };
 import { SPLIT_MARK } from "./admission_essay.ts";
@@ -57,10 +57,15 @@ export async function psInput(tx: Tx, ctx: EssayCtx): Promise<string> {
 
 /** 생기부 기반 자료(원본 '생기부' 갈래 = parsed_records): 이 학생이 올린 생기부 중 글자로 바꾼 가장 최근 것 */
 export async function recordInput(tx: Tx, ctx: EssayCtx): Promise<string> {
-  const [f] = await tx`select parsed_text from admission.record_files where student_id = ${ctx.student_id} and status = 'active' and coalesce(parsed_text, '') <> ''
+  return (await recordSrc(tx, ctx)).input;
+}
+
+/** recordInput 과 같고 어느 파일을 읽었는지도 돌려준다(작업 result.src_record_file_id — 이 작업이 도는 동안 그 파일 숨기기를 막음, 품질 2차) */
+async function recordSrc(tx: Tx, ctx: EssayCtx): Promise<{ id: number; input: string }> {
+  const [f] = await tx`select id::int as id, parsed_text from admission.record_files where student_id = ${ctx.student_id} and status = 'active' and coalesce(parsed_text, '') <> ''
     order by uploaded_at desc, id desc limit 1`;
-  if (!f) fail("글자로 바꾼 생기부가 없습니다. [생기부 진단] 탭에서 생기부를 올리고 글자로 바꾼 뒤 만드세요.", 409, "no_input");
-  return `[데이터]:\n${f.parsed_text}`;
+  if (!f) fail("글자로 바꾼 생기부가 없습니다. [생기부 진단] 탭에서 생기부를 업로드하고 글자로 바꾼 뒤 만드세요.", 409, "no_input");
+  return { id: f.id as number, input: `[데이터]:\n${f.parsed_text}` };
 }
 
 /** 만들 수 있는지(원본 runSingleAIQuestions 의 앞 확인): 자소서 기반은 자소서가 '최종제출', 생기부 기반은 글자로 바꾼 생기부가 있어야 */
@@ -89,14 +94,17 @@ export async function startIq(tx: Tx, ctx: EssayCtx, by: string, p: { kind: IqKi
   const [has] = await tx`select 1 from admission.interviews where track_id = ${ctx.track_id} and kind = ${p.kind}`;
   if (has && !p.redo) fail(`이미 ${IQ_KO[p.kind]} 예상질문이 있습니다. 다시 만들면 기존 질문이 새 질문으로 바뀌고 되돌릴 수 없습니다(AI 요금도 한 번 더 듭니다).`, 409, "exists");
   const key = await aiKey(tx);
-  if (!key) fail("AI 키가 아직 없습니다. 원장님이 관리 › 설정에서 넣은 뒤 다시 해 주세요.", 409, "ai_off");
+  if (!key) fail("AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요.", 409, "ai_off");
   const prompt = (await promptsOf(tx, ctx.workspace_id, [kind]))[kind];
   if (!prompt) fail(`AI 지시문이 아직 없습니다(${PROMPT_KO[kind]}). 원장님이 입시 › 설정 › AI 지시문에서 넣은 뒤 다시 해 주세요.`, 409, "prompt_missing");
-  const input = p.kind === "ps" ? await psInput(tx, ctx) : await recordInput(tx, ctx);
+  // 생기부 기반: 생기부 숨기기(admRecordHide)와 같은 학생 잠금을 잡은 뒤 읽는다 — 같이 와도 숨긴 파일 글로 만들지 않고, 도는 동안은 그 파일 숨기기가 막힌다(품질 2차)
+  if (p.kind === "record") await lockStudentJobs(tx, ctx.student_id);
+  const src = p.kind === "ps" ? { id: 0, input: await psInput(tx, ctx) } : await recordSrc(tx, ctx);
+  const input = src.input;
   const run = crypto.randomUUID();
   const [j] = await tx`insert into core.jobs (workspace_id, area, kind, target, status, steps, message, result, created_by, started_at, heartbeat_at)
     values (${ctx.workspace_id}, ${AREA}, ${kind}, ${tx.json({ track_id: String(ctx.track_id), req: p.req } as never)}, 'running', 1,
-            ${`${IQ_KO[p.kind]} 예상질문 만드는 중…`}, ${tx.json({ run } as never)}, ${by}, now(), now()) returning id::text as id`;
+            ${`${IQ_KO[p.kind]} 예상질문 만드는 중…`}, ${tx.json((src.id ? { run, src_record_file_id: src.id } : { run }) as never)}, ${by}, now(), now()) returning id::text as id`;
   return { id: j.id as string, go: { run, key: key!, prompt: prompt!, input } };
 }
 

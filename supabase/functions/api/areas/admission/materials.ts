@@ -69,13 +69,13 @@ export default [
     run: ({ ws, body: b }) => {
       admWs(ws);
       const kind = kindIn(b.kind), path = str(b.path, 300);
-      if (!safePath(path) || !MAT_PATH_RE.test(path) || !path.startsWith(`${kind}/`)) fail("파일 위치가 올바르지 않습니다. 다시 올려 주세요.");
+      if (!safePath(path) || !MAT_PATH_RE.test(path) || !path.startsWith(`${kind}/`)) fail("파일 위치가 올바르지 않습니다. 다시 업로드해 주세요.");
       return Promise.resolve({ kind, path, file_name: nameIn(b.file_name), school: schoolIn(b.school) });
     },
     after: async (prep, { ws, me }) => {
       const p = prep as { kind: MatKind; path: string; file_name: string; school: string };
       const size = await fileSize(MAT_BUCKET.id, p.path);
-      if (size == null) fail("올린 파일을 찾지 못했습니다. 다시 올려 주세요.", 404, "not_found");
+      if (size == null) fail("업로드한 파일을 찾지 못했습니다. 다시 업로드해 주세요.", 404, "not_found");
       if (size! > MAT_BUCKET.maxBytes) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
       return { ok: true, ...(await registerMaterial(ws, me.email, { ...p, size: size! })) };
     },

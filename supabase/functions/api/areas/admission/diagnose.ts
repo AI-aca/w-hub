@@ -62,7 +62,7 @@ export default [
       const n = Number(b.diagnosis_id);
       if (!Number.isSafeInteger(n)) fail("진단을 고르세요.");
       const [d] = await tx`select id::int as id, student_id::text as student_id, record_file_id::int as record_file_id, engine, stage, total::float8 as total,
-          gate_status, scores_json, advice_json is not null as has_advice, advice_json->>'summary' as summary, model, created_at from admission.diagnoses where id = ${n}`;
+          gate_status, scores_json, advice_json is not null as has_advice, advice_json->>'summary' as summary, model, created_at from admission.diagnoses where id = ${n} and status = 'active'`;
       if (!d) fail("없는 진단입니다.", 404, "not_found");
       await admStudent(tx, ws, access!, d.student_id);
       const s = obj(d.scores_json), g = obj(s.gate);

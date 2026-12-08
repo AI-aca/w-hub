@@ -5,11 +5,12 @@
 //   학생 목록(admList)·진단 대상(admPending)·설정(admSettings 등)은 시험 서버가 그대로 답한다.
 // 입시 영역은 운영에서 꺼져 있고(ready=false) 이 시험 DB 에서만 켠다. 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 admission_bulk/.
 import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
+import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -83,12 +84,12 @@ test("탭: 열람은 학생 목록·사용 안내만, 입력은 일괄 업로드
   await page.goto("/#/weiz/admission/guide");
   await expect(page.getByRole("heading", { name: "선생님 사용 안내" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "관리 사용 안내" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "올리기 안내" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "업로드 안내" })).toHaveCount(0);
   await clean(page, "사용 안내(열람)");
   await shot(page, "07_사용안내_열람");
 });
 
-test("일괄 업로드(입력): 파일명으로 학생 연결 → 두 명씩 올리기 → 확인 필요 → [맞음, 그대로 사용] (저장소·작업은 가짜 응답)", async ({ page }) => {
+test("일괄 업로드(입력): 파일명으로 학생 연결 → 두 명씩 업로드 → 확인 필요 → [맞음, 그대로 사용] (저장소·작업은 가짜 응답)", async ({ page }) => {
   const seen: string[] = [];
   await open(page, "bk-ed@test.kr", "/#/weiz/admission/bulk");
   await expect(tabs(page)).toHaveText(["학생 목록", "일괄 업로드·진단", "입학요강·기출", "사용 안내"]);
@@ -107,7 +108,7 @@ test("일괄 업로드(입력): 파일명으로 학생 연결 → 두 명씩 올
     return r.continue();
   });
   const card = page.getByLabel("생기부 일괄 업로드");
-  await expect(card).toContainText("학기가 같은 파일끼리만 한 번에 올려 주세요.");
+  await expect(card).toContainText("학기가 같은 파일끼리만 한 번에 업로드해 주세요.");
   const pdf = (name: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상 " + name) });
   const files = [pdf("[생기부] 가상가 가상중.pdf"), pdf("가상나_2학년.pdf"), pdf("모르는학생.pdf")];
   await card.getByLabel("생기부 PDF 여러 개").setInputFiles(files);
@@ -216,14 +217,14 @@ test("설정(관리): 목표·구간 저장 → 지시문 저장(새 버전) →
   await pc.getByLabel("고친 까닭(선택)").fill("가상 메모");
   await pc.getByRole("button", { name: "저장", exact: true }).click();
   await dlg(page, "지시문 저장").getByRole("button", { name: "확인" }).click();
-  await expect(pc.getByRole("status")).toHaveText("저장했습니다(v2).");
-  await expect(pc.getByLabel("지시문 고르기").locator("option:checked")).toHaveText("공통 지침 (v2)");
+  await expect(pc.getByRole("status")).toHaveText("저장했습니다(2번째 버전).");
+  await expect(pc.getByLabel("지시문 고르기").locator("option:checked")).toHaveText("공통 지침 (2번째 버전)");
   await expect(pc.getByLabel("지시문 버전 이력").locator("tbody tr")).toHaveCount(2);
   await expect(pc.getByLabel("지시문 버전 이력").locator("tbody tr").nth(0)).toContainText("일괄관리");
   await pc.getByRole("button", { name: "이전 버전으로 되돌리기" }).click();
-  await expect(dlg(page, "지시문 되돌리기")).toContainText("v1 의 글로 되돌립니다(새 버전 v3 로 저장되고, 지금 글은 이력에 남습니다).");
+  await expect(dlg(page, "지시문 되돌리기")).toContainText("1번째 버전의 글로 되돌립니다(새 3번째 버전으로 저장되고, 지금 글은 이력에 남습니다).");
   await dlg(page, "지시문 되돌리기").getByRole("button", { name: "되돌리기" }).click();
-  await expect(pc.getByRole("status")).toHaveText("이전 버전으로 되돌렸습니다(v1 → v3).");
+  await expect(pc.getByRole("status")).toHaveText("이전 버전으로 되돌렸습니다(1번째 → 3번째 버전).");
   await expect(ta).toHaveValue("가상 공통 지시");
   await clean(page, "AI 지시문 편집");
   await shot(page, "06_설정_지시문_되돌리기", true);
@@ -231,7 +232,7 @@ test("설정(관리): 목표·구간 저장 → 지시문 저장(새 버전) →
   await pc.getByLabel("지시문 버전 이력").locator("tbody tr").nth(1).getByRole("button", { name: "보기" }).click();
   await expect(ta).toHaveValue("가상 공통 지시 둘째");
   await expect(ta).toHaveAttribute("readonly", "");
-  await expect(pc.getByRole("status")).toContainText("v2 (옛 버전)을 보고 있습니다. 지금 쓰는 것은 v3 입니다.");
+  await expect(pc.getByRole("status")).toContainText("2번째 버전(옛 버전)을 보고 있습니다. 지금 쓰는 것은 3번째 버전입니다.");
   await expect(pc.getByRole("button", { name: "저장", exact: true })).toBeDisabled();
   await shot(page, "06b_설정_옛버전_보기", true);
   await pc.getByRole("button", { name: "지금 버전 보기" }).click();
@@ -265,6 +266,73 @@ test("사용 안내(관리): 선생님 안내 + 관리 안내(일괄·설정)", 
     expect(b.height, "누르는 곳 24px 이상").toBeGreaterThanOrEqual(24);
   }
   await shot(page, "09_좁은화면_일괄");
+});
+
+test("엑셀 백업(관리, 품질 1차): 설정 탭 단추 → 확인 창(연락처 빼고·기록 남김) → .xlsx 시트 10개", async ({ page }) => {
+  await open(page, "bk-ad@test.kr", "/#/weiz/admission/settings");
+  const btn = page.getByRole("button", { name: "엑셀로 내보내기 (백업)" });
+  await btn.click();
+  const d = dlg(page, "엑셀로 내보내기 (백업)");
+  await expect(d).toContainText("연락처는 넣지 않음");
+  await expect(d).toContainText("기록");
+  await clean(page, "백업 확인 창");
+  await shot(page, "q6_10_백업_확인");
+  const [dl] = await Promise.all([page.waitForEvent("download"), d.getByRole("button", { name: "내려받기" }).click()]);
+  expect(dl.suggestedFilename()).toMatch(/^입시_백업_\d{8}\.xlsx$/);
+  const sheets = await readXlsx(new Uint8Array(readFileSync(await dl.path())));
+  expect(sheets.map((s) => s.name)).toEqual(["학생", "자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "생기부 파일", "진단", "자소서 문항 설정"]);
+  expect(sheets[0].rows[0]).not.toContain("연락처");
+  expect(sheets[0].rows.length, "학생 줄").toBeGreaterThan(1);
+});
+
+test("엑셀 백업 크기 한도(품질 2차): 크면 '학년도를 골라 나눠 내려받으세요' 카드 → 학년도·갈래 단추로 나눠 받음(넓은·390px 화면)", async ({ page }) => {
+  await open(page, "bk-ad@test.kr", "/#/weiz/admission/settings");
+  // 한도를 넘는 큰 자료는 서버 시험(admission_api_test '크기 한도')이 실제로 만든다. 화면 시험은 '전체' 요청에만 서버가 주는 모양 그대로 가짜로 답하고,
+  // 학년도를 고른 요청은 시험 서버가 그대로 답한다.
+  const sent: J[] = [];
+  await page.route(API, async (r: Route) => {
+    const b = r.request().postDataJSON() as J;
+    if (b.action !== "admBackup") return r.continue();
+    sent.push({ school_year: b.school_year ?? null, part: b.part ?? null });
+    if (b.school_year == null) {
+      return r.fulfill({ json: { ok: true, too_big: true, size_mb: 36.4, limit_mb: 20, years: [
+        { school_year: 2028, mb: 12.6, essay_mb: 0.1, record_mb: 12.5, fits: true, essay_fits: true, record_fits: true },
+        { school_year: 2027, mb: 23.8, essay_mb: 11.9, record_mb: 11.9, fits: false, essay_fits: true, record_fits: true },
+        { school_year: 2026, mb: 25, essay_mb: 1, record_mb: 24, fits: false, essay_fits: true, record_fits: false }] } });
+    }
+    return r.continue();
+  });
+  await page.getByRole("button", { name: "엑셀로 내보내기 (백업)" }).click();
+  const d = dlg(page, "엑셀로 내보내기 (백업)");
+  await expect(d).toContainText("숨긴 생기부·진단도 '숨김' 표시를 달아 함께 들어갑니다");
+  await d.getByRole("button", { name: "내려받기" }).click();
+  const card = page.getByLabel("나눠 내려받기");
+  await expect(card).toContainText("자료가 많아(약 36.4MB) 한 번에 내려받을 수 없습니다. 한 번에 20MB까지 받을 수 있으니 학년도를 골라 나눠 내려받으세요.");
+  await expect(card.getByRole("button")).toHaveText(["2028학년도 내려받기", "자소서 쪽 (약 11.9MB)", "생기부 쪽 (약 11.9MB)", "자소서 쪽 (약 1MB)", "닫기"]);
+  await expect(card).toContainText("생기부 쪽도 한도보다 큽니다. 원장님께 알려 주세요.");
+  await clean(page, "나눠 내려받기 카드");
+  await shot(page, "q7_01_백업_나눠받기");
+  const [dl] = await Promise.all([page.waitForEvent("download"), card.getByRole("button", { name: "2028학년도 내려받기" }).click()]);
+  expect(dl.suggestedFilename()).toMatch(/^입시_백업_\d{8}_2028학년도\.xlsx$/);
+  const sheets = await readXlsx(new Uint8Array(readFileSync(await dl.path())));
+  expect(sheets.map((s) => s.name)).toContain("생기부 파일");
+  expect(sheets[0].rows.slice(1).every((r) => r[3] === 2028 || r[3] === "2028"), "그 학년도 학생만").toBe(true);
+  const [dl2] = await Promise.all([page.waitForEvent("download"), card.getByRole("button", { name: "자소서 쪽 (약 11.9MB)" }).click()]);
+  expect(dl2.suggestedFilename()).toMatch(/^입시_백업_\d{8}_2027학년도_자소서쪽\.xlsx$/);
+  expect((await readXlsx(new Uint8Array(readFileSync(await dl2.path())))).map((s) => s.name)).not.toContain("생기부 파일");
+  expect(sent).toEqual([{ school_year: null, part: null }, { school_year: 2028, part: null }, { school_year: 2027, part: "essay" }]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(card).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "390px 에서 옆으로 넘치지 않음").toBe(true);
+  await shot(page, "q7_02_백업_나눠받기_390", true);
+  await card.getByRole("button", { name: "닫기" }).click();
+  await expect(card).toHaveCount(0);
+});
+
+test("엑셀 백업: 입력에게는 설정 탭도 단추도 없음", async ({ page }) => {
+  await open(page, "bk-ed@test.kr", "/#/weiz/admission");
+  await expect(tabs(page)).not.toContainText(["설정"]);
+  await expect(page.getByRole("button", { name: "엑셀로 내보내기 (백업)" })).toHaveCount(0);
 });
 
 test("끝: 시험 DB 입시 영역 다시 끄기", () => {

@@ -54,6 +54,11 @@ async function failJob(tx: Tx, id: string, msg: string): Promise<void> {
 }
 
 /** 이 학생의 끝나지 않은 작업(진행 중이거나 다음 단계 대기). 화면을 열면 이 작업을 이어서 보여 주고, 진행 확인이 이어서 돌린다 */
+/** 학생마다 작업 잠금(트랜잭션 끝까지). 작업 만들기·생기부 등록·조언 다시 만들기·숨기기·생기부 기반 예상질문 만들기가 같이 쓴다(품질 2차) */
+export async function lockStudentJobs(tx: Tx, studentId: string): Promise<void> {
+  await tx`select pg_advisory_xact_lock(hashtext(${`adm-job|${studentId}`}))`;
+}
+
 export async function runningJob(tx: Tx, ws: string, studentId: string) {
   const [j] = await tx`select id::text as id from core.jobs where workspace_id = ${ws} and area = ${AREA} and target->>'student_id' = ${studentId}
     and status in ('queued', 'running') order by created_at desc limit 1`;
@@ -62,7 +67,7 @@ export async function runningJob(tx: Tx, ws: string, studentId: string) {
 
 /** 작업을 시작할 수 있는지(AI 키·필요한 지시문) — 파일을 올리기 전에도 불러 미리 알린다. 돌려줌 = 돌 단계 */
 export async function jobReady(tx: Tx, ws: string, diagnose: boolean, hasText: boolean): Promise<Step[]> {
-  if (!(await aiKey(tx))) fail("AI 키가 아직 없습니다. 원장님이 관리 › 설정에서 넣은 뒤 다시 해 주세요.", 409, "ai_off");
+  if (!(await aiKey(tx))) fail("AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요.", 409, "ai_off");
   const steps = stepsOf({ diagnose }, hasText);
   const need: PromptKey[] = [...(steps.includes("parse") ? ["pdf" as PromptKey] : []), ...(diagnose ? EXTRACT_KEYS : [])];
   const miss = missingPrompts(await promptsOf(tx, ws, need), need);
@@ -79,12 +84,14 @@ export interface Claim { id: string; step: number; run: string }
  *     학생마다 잠그고(advisory lock) 확인하므로 두 요청이 같이 와도 작업은 하나만 생긴다.
  *   - 이 파일로 만든 진단이 이미 있으면 막는다(already_diagnosed). 일부러 다시 진단하기(redo)는 한 명 화면에서 확인 창을 거친 뒤에만 보낸다. */
 export async function newJob(tx: Tx, ws: string, by: string, t: JobTarget, hasText: boolean, redo = false): Promise<{ id: string; claim: Claim | null; running?: boolean }> {
-  await tx`select pg_advisory_xact_lock(hashtext(${`adm-job|${t.student_id}`}))`;
+  await lockStudentJobs(tx, t.student_id);
+  // 품질 2차(검수 중간 1): 잠금을 잡은 뒤 파일이 아직 보이는지 다시 본다 — 숨기기(admRecordHide)도 같은 잠금을 먼저 잡으므로 둘이 같이 와도 숨긴 파일로 작업이 돌지 않는다
+  if (!(await tx`select 1 from admission.record_files where id = ${t.record_file_id} and status = 'active'`).length) fail("숨긴 생기부 파일입니다. [숨긴 생기부·진단]에서 다시 보이게 한 뒤 진단해 주세요.", 404, "not_found");
   const [open] = await tx`select id::text as id, kind, target->>'record_file_id' as rf from core.jobs where workspace_id = ${ws} and area = ${AREA}
     and target->>'student_id' = ${t.student_id} and status in ('queued', 'running') order by created_at desc limit 1`;
   if (open && t.diagnose && open.kind === "record_diag" && Number(open.rf) === t.record_file_id) return { id: open.id as string, claim: null, running: true };
   if (open) fail("이 학생은 이미 진행 중인 작업이 있습니다. 끝난 뒤 다시 해 주세요.", 409, "job_running");
-  if (t.diagnose && !redo && (await tx`select 1 from admission.diagnoses where record_file_id = ${t.record_file_id} limit 1`).length) {
+  if (t.diagnose && !redo && (await tx`select 1 from admission.diagnoses where record_file_id = ${t.record_file_id} and status = 'active' limit 1`).length) {
     fail("이 생기부 파일은 이미 진단했습니다. 같은 파일을 다시 진단하면 AI 요금이 한 번 더 듭니다. 꼭 다시 하려면 학생 화면의 [다시 진단]에서 확인한 뒤 진행해 주세요.", 409, "already_diagnosed");
   }
   const plan = await jobReady(tx, ws, t.diagnose, hasText);
@@ -199,7 +206,7 @@ async function parse(ws: string, t: JobTarget, by: string, until: number) {
   });
   const buf = await download(prep.bucket, prep.path, RECORD_BUCKET.maxBytes);
   // 내용이 정말 PDF 인지(파일 첫 글자 '%PDF-') — 저장소 형식 제한은 브라우저가 보낸 표시만 보므로, AI 를 부르기 전에 서버가 확인한다(검수 낮음 5)
-  if (new TextDecoder().decode(buf.subarray(0, 1024)).indexOf("%PDF-") < 0) fail("올린 파일이 PDF가 아닙니다. 생기부 PDF 파일을 다시 올려 주세요.");
+  if (new TextDecoder().decode(buf.subarray(0, 1024)).indexOf("%PDF-") < 0) fail("업로드한 파일이 PDF가 아닙니다. 생기부 PDF 파일을 다시 업로드해 주세요.");
   const hash = await sha256Bytes(buf);
   const { text } = await geminiPdf(prep.key, buf, prep.prompt, until);
   await db(async (tx) => {
@@ -215,7 +222,7 @@ async function extract(ws: string, t: JobTarget, jobId: string, by: string, unti
     const [done] = await tx`select id::int as id, total::float8 as total, gate_status from admission.diagnoses where job_id = ${jobId} limit 1`;
     if (done) return { done };
     const [r] = await tx`select parsed_text from admission.record_files where id = ${t.record_file_id}`;
-    if (!r?.parsed_text) fail("글자로 바꾼 생기부가 없습니다. 먼저 올려 주세요.");
+    if (!r?.parsed_text) fail("글자로 바꾼 생기부가 없습니다. 먼저 업로드해 주세요.");
     const key = await aiKey(tx), p = await promptsOf(tx, ws, EXTRACT_KEYS);
     if (!key) fail("AI 키가 없습니다.");
     const miss = missingPrompts(p, EXTRACT_KEYS);
@@ -279,9 +286,11 @@ async function advise(ws: string, diagId: number, by: string, until: number, onl
 /** 조언만 다시 만들기 작업(6-4, 원본 viewResult [조언 다시 만들기] → advise). 점수·항목·권장 학기·사례는 코드가 정하고 문장만 AI 가 새로 쓴다.
  *  학생마다 작업 하나(진행 중이면 막음). 시작 전에 AI 키·조언 지시문(새 형식)을 확인한다. 돌려줌 = 작업 번호·잡은 단계 */
 export async function newAdviceJob(tx: Tx, ws: string, by: string, d: { id: number; student_id: string; record_file_id: number | null; stage: Stage }) {
-  await tx`select pg_advisory_xact_lock(hashtext(${`adm-job|${d.student_id}`}))`;
+  await lockStudentJobs(tx, d.student_id);
+  // 품질 2차: 잠금 뒤 진단이 아직 보이는지 다시 본다(진단 숨기기와 동시에 와도 숨긴 진단에 조언을 만들지 않게)
+  if (!(await tx`select 1 from admission.diagnoses where id = ${d.id} and status = 'active'`).length) fail("없는 진단입니다.", 404, "not_found");
   if (await runningJob(tx, ws, d.student_id)) fail("이 학생은 이미 진행 중인 작업이 있습니다. 끝난 뒤 다시 해 주세요.", 409, "job_running");
-  if (!(await aiKey(tx))) fail("AI 키가 아직 없습니다. 원장님이 관리 › 설정에서 넣은 뒤 다시 해 주세요.", 409, "ai_off");
+  if (!(await aiKey(tx))) fail("AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요.", 409, "ai_off");
   const tpl = (await promptsOf(tx, ws, ["advice"])).advice ?? "";
   if (!tpl) fail("조언 AI 지시문이 아직 없습니다. 원장님이 지시문을 넣은 뒤 다시 해 주세요.", 409, "prompt_missing");
   if (!tpl.includes("{{PLAN}}")) fail("조언 AI 지시문이 새 형식({{PLAN}} 표지)이 아닙니다. 지시문을 고친 뒤 다시 해 주세요.", 409, "prompt_missing");
@@ -297,7 +306,7 @@ export async function newAdviceJob(tx: Tx, ws: string, by: string, d: { id: numb
  *  bulk = 일괄 올리기로 올린 파일(원본 via_bulk, 6-5) */
 export async function registerRecord(ws: string, by: string, t: Omit<JobTarget, "record_file_id">, path: string, size: number, fileName: string, bulk = false) {
   const out = await db(async (tx) => {
-    await tx`select pg_advisory_xact_lock(hashtext(${`adm-job|${t.student_id}`}))`;
+    await lockStudentJobs(tx, t.student_id);
     if (await runningJob(tx, ws, t.student_id)) fail("이 학생은 이미 진행 중인 작업이 있습니다. 끝난 뒤 다시 해 주세요.", 409, "job_running");
     const [f] = await tx`insert into admission.record_files (student_id, stage, storage_bucket, storage_path, file_name, file_size, uploaded_by, via_bulk)
       values (${t.student_id}, ${t.stage}, ${RECORD_BUCKET.id}, ${path}, ${fileName}, ${size}, ${by}, ${bulk}) returning id::int as id`;
@@ -328,7 +337,7 @@ export async function newExJob(tx: Tx, ws: string, by: string, fileId: number, k
 
 /** 합격 사례 작업을 시작할 수 있는지(AI 키·필요한 지시문 — 올리기 전에도 불러 미리 알린다). 거르기 지시문(ex_keep)은 없어도 됨 */
 export async function exReady(tx: Tx, ws: string, kind: "ex_parse" | "ex_extract"): Promise<void> {
-  if (!(await aiKey(tx))) fail("AI 키가 아직 없습니다. 원장님이 관리 › 설정에서 넣은 뒤 다시 해 주세요.", 409, "ai_off");
+  if (!(await aiKey(tx))) fail("AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요.", 409, "ai_off");
   const need: PromptKey[] = kind === "ex_parse" ? ["pdf"] : EX_KEYS;
   const miss = missingPrompts(await promptsOf(tx, ws, need), need);
   if (miss.length) fail(`AI 지시문이 아직 없습니다(${miss.join(", ")}). 원장님이 지시문을 넣은 뒤 다시 해 주세요.`, 409, "prompt_missing");

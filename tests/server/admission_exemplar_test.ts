@@ -240,7 +240,7 @@ Deno.test({ name: "파일: 이름·학교·구분 고치기(구분은 사례에�
   const add = ok200(await W(T.ad, "admExAdd", { path: up.path, outcome: "sci_doc", person: "가상셋" }));
   const bad = await waitJob(add.job_id);
   eq([bad.status, bad.error, (await sql`select parse_status from admission.exemplar_files where id = ${add.file_id}`)[0].parse_status],
-    ["failed", "올린 파일이 PDF가 아닙니다. 합격 사례 PDF 파일을 다시 올려 주세요.", "failed"]);
+    ["failed", "업로드한 파일이 PDF가 아닙니다. 합격 사례 PDF 파일을 다시 업로드해 주세요.", "failed"]);
   eq((await W(T.ad, "admExExtractStart", { file_id: add.file_id })).json.code, "not_ready");
   store.files.set(`exemplars/${up.path}`, new TextEncoder().encode("%PDF-1.4 가상 셋"));
   AI.pdf = DOC;

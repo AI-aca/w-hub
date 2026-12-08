@@ -69,7 +69,7 @@ export default [
     run: async ({ tx, ws, body: b }): Promise<AddPrep> => {
       admWs(ws);
       const path = str(b.path, 300), outcome = outcomeIn(b.outcome), person = personIn(b.person), school = schShort(b.school);
-      if (!safePath(path) || !PATH_RE.test(path)) fail("파일 위치가 올바르지 않습니다. 다시 올려 주세요.");
+      if (!safePath(path) || !PATH_RE.test(path)) fail("파일 위치가 올바르지 않습니다. 다시 업로드해 주세요.");
       const [had] = await tx`select id::int as id from admission.exemplar_files where storage_bucket = ${EXEMPLAR_BUCKET.id} and storage_path = ${path}`;
       if (had) {
         const [j] = await tx`select id::text as id from core.jobs where workspace_id = ${ws} and area = ${AREA} and kind = 'ex_parse'
@@ -82,7 +82,7 @@ export default [
       const p = prep as AddPrep;
       if (p.again) return { ok: true, again: true, ...p.again };
       const size = await fileSize(EXEMPLAR_BUCKET.id, p.path);
-      if (size == null) fail("올린 파일을 찾지 못했습니다. 다시 올려 주세요.", 404, "not_found");
+      if (size == null) fail("업로드한 파일을 찾지 못했습니다. 다시 업로드해 주세요.", 404, "not_found");
       if (size! > EXEMPLAR_BUCKET.maxBytes) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
       return { ok: true, ...await registerExemplar(ws, me.email, { path: p.path, outcome: p.outcome, person: p.person, school: p.school, size: size! }) };
     },
