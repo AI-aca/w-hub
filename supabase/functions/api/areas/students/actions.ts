@@ -36,11 +36,16 @@ const DUP = "같은 이름·번호·센터·학교의 학생이 이미 있습니
  *  같은 센터·이름은 차례로(내신 '명부에 새 학생'과 같은 잠금 이름) — 동시에 두 번 눌러도 하나만 들어간다. */
 const nameLock = (ws: string, center_id: number | null, name: string) => `student-name|${ws}|${center_id}|${name}`;
 /** 이름 정리: 앞뒤 빈칸을 떼고 안쪽 빈칸·탭·줄바꿈은 한 칸으로 */
-const normName = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
+/** 빈칸으로 보는 글자 묶음 — JS 의 \s 와 같은 글자를 직접 적는다(DB 의 [[:space:]] 는 지역 설정에 따라 NBSP·전각 빈칸을 빼므로, 검수 Kw3R 낮음).
+ *  탭·줄바꿈·세로탭·폼피드·CR·빈칸·NBSP(U+00A0)·U+1680·U+2000~200A·U+2028·U+2029·U+202F·U+205F·전각 빈칸(U+3000)·BOM(U+FEFF) */
+export const NAME_SPACE = "\t\n\u000b\f\r    -     　﻿";
+const SPACE_RUN = `[${NAME_SPACE}]+`;
+const SPACE_RE = new RegExp(SPACE_RUN, "g");
+const normName = (v: unknown) => String(v ?? "").replace(SPACE_RE, " ").trim();
 /** 같은 이름인지 — 저장된 이름(name 칸)과 넣는 이름을 **양쪽 모두** 정리해서 비교한다(저장된 이름은 바꾸지 않는다).
  *  한 명 만들기·고치기·여러 명 등록이 모두 이 하나를 쓴다(검수 Fp8X 중간: 옛 자료에 '가상  또'처럼 두 칸 이름이 있으면
  *  넣는 쪽만 정리되어 같은 학생을 못 찾고 둘이 생겼다). */
-const sameName = (tx: Tx, name: string) => tx`btrim(regexp_replace(name, '[[:space:]]+', ' ', 'g')) = ${normName(name)}`;
+const sameName = (tx: Tx, name: string) => tx`btrim(regexp_replace(name, ${SPACE_RUN}, ' ', 'g')) = ${normName(name)}`;
 async function sameStudent(tx: Tx, ws: string, v: Ident, except: string | null) {
   await tx`select pg_advisory_xact_lock(hashtext(${nameLock(ws, v.center_id, normName(v.name))}))`;
   const rows = await tx`select id::text as id, school_name from people.students

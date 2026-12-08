@@ -11,6 +11,13 @@ export const ROWS = (t: string) => String.raw`(select x from _in, jsonb_array_el
 export const FP = (lines: string, order: string) => String.raw`('x' || substr(md5(coalesce(string_agg(${lines}, ';' order by ${order} collate "C"), '')), 1, 12))::bit(48)::bigint`;
 export const MD = (x: string) => String.raw`coalesce(md5(${x}), '-')`;
 
+/** 이름 빈칸 글자 — 화면 areas/students/actions.ts NAME_SPACE(JS \s 와 같은 글자)와 같아야 한다(tests/migrate/admission_match_test.ts 가 견줌) */
+export const NAME_SPACE = "\t\n\u000b\f\r    -     　﻿";
+/** SQL 정규식 글자 묶음: 글자를 \uXXXX 꼴로 적는다(SQL 글에 보이지 않는 글자를 넣지 않고, DB 지역 설정에 기대지 않음). '-' 는 범위 표시 그대로 */
+export const SPACE_CLASS = "[" + [...NAME_SPACE].map((c) => (c === "-" ? "-" : "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"))).join("") + "]+";
+/** 이름 정리 식(SQL): 빈칸 글자가 이어진 곳 → 빈칸 하나, 앞뒤 뗌 — 화면 normName·sameName 과 같은 규칙 */
+export const NAME_SQL = (e: string) => `btrim(regexp_replace(${e}, '${SPACE_CLASS}', ' ', 'g'))`;
+
 /**
  * 학생 맞추기(D-18) — 미리 보기(읽기만)와 넣기가 같은 식을 쓴다. 열: okey · x · act · sid · cen · yr · nc · on_
  *   x = 원본 학생 줄(name·school·center 를 읽음), okey = x->>'id'
@@ -20,6 +27,9 @@ export const MD = (x: string) => String.raw`coalesce(md5(${x}), '-')`;
  *       옛 자료 안에 같은 이름이 둘 이상(review_dup — 둘 다 넣지 않음, PR #60 검수 중간 1) →
  *       W-HUB 에 같은 이름 없음(new) → 하나뿐이고 사용 중·학교·센터가 같음(link) → 그 밖(review_match: W-HUB 동명이인 여럿·학교/센터 다름·보관 중).
  *   옛 학생 둘이 W-HUB 학생 한 명에 이어지는 일은 이름이 같아야만 생기므로 review_dup 이 막는다. 옛 한 명이 W-HUB 여럿과 맞으면 review_match.
+ *   이름 비교(6-13 검수 뒤): 화면의 같은 학생 찾기(areas/students/actions.ts sameName)와 같은 빈칸 규칙 — 빈칸 글자(NBSP·전각 빈칸 등)가
+ *   이어진 곳을 빈칸 하나로 줄이고 앞뒤를 뗀 뒤 비교한다(NAME_SQL). 옛 자료 안 같은 이름 세기(review_dup)도 같은 규칙.
+ *   W-HUB 쪽 한 명이 동명이인 번호(name_no ≠ 0)를 달고 있으면 같은 사람인지 알 수 없으므로 잇지 않고 review_match(옛 자료엔 번호가 없음).
  */
 export function matchSql(o: { source: string; aliasKey: string; year: string }): string {
   return String.raw`
@@ -32,12 +42,12 @@ select okey, x, act, case when act in ('link', 'link_alias') then sid end as sid
       (select case when count(*) = 1 then min(c.id) end from org.centers c where c.workspace_id = '${WS}' and x->>'center' <> ''
          and (c.name = x->>'center' or c.name like (x->>'center') || '(%')) as cen,
       ${o.year} as yr,
-      (select count(*) from people.students p where p.workspace_id = '${WS}' and p.name = x->>'name') as nc,
-      (select count(*) from ${ROWS("student")} q where q.x->>'name' = s.x->>'name') as on_,
-      (select p.id from people.students p where p.workspace_id = '${WS}' and p.name = x->>'name' order by p.id limit 1) as c1
+      (select count(*) from people.students p where p.workspace_id = '${WS}' and ${NAME_SQL("p.name")} = ${NAME_SQL("x->>'name'")}) as nc,
+      (select count(*) from ${ROWS("student")} q where ${NAME_SQL("q.x->>'name'")} = ${NAME_SQL("s.x->>'name'")}) as on_,
+      (select p.id from people.students p where p.workspace_id = '${WS}' and ${NAME_SQL("p.name")} = ${NAME_SQL("x->>'name'")} order by p.id limit 1) as c1
     from ${ROWS("student")} s
   ) a, lateral (select exists (select 1 from people.students p where p.id = a.c1 and p.status = 'active' and p.school_name = a.x->>'school'
-                 and p.center_id = a.cen) as c1ok) b
+                 and p.center_id = a.cen and p.name_no = 0) as c1ok) b
 ) m`;
 }
 
