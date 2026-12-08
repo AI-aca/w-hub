@@ -61,8 +61,12 @@ export default [
             + coalesce((select sum(octet_length(coalesce(d.report_md, '')) + octet_length(coalesce(d.extracted_json::text, ''))) from admission.diagnoses d where d.student_id = b.sid), 0))::float8 as record
         from _bk b group by b.school_year order by b.school_year desc`;
       const years = size.map((r) => ({ school_year: r.school_year as number, essay: Number(r.essay), record: Number(r.record) }));
-      const chosen = years.filter((y) => year === null || y.school_year === year)
-        .reduce((n, y) => n + (part === "record" ? 0 : y.essay) + (part === "essay" ? 0 : y.record), 0);
+      // 고른 범위의 생기부 쪽은 학생마다 한 번만 센다(두 학년도에 등록된 학생을 학년도별 합으로 더하면 두 번 세져 '전체'가 실제보다 커 보였다 — 검수 Tz4K 1-3 낮음)
+      const [rec] = part === "essay" ? [{ record: 0 }] : await tx`select coalesce(sum(
+            coalesce((select sum(octet_length(coalesce(f.parsed_text, ''))) from admission.record_files f where f.student_id = b.sid), 0)
+            + coalesce((select sum(octet_length(coalesce(d.report_md, '')) + octet_length(coalesce(d.extracted_json::text, ''))) from admission.diagnoses d where d.student_id = b.sid), 0)), 0)::float8 as record
+        from (select distinct sid from _bk where ${year === null} or school_year = ${year ?? 0}) b`;
+      const chosen = years.filter((y) => year === null || y.school_year === year).reduce((n, y) => n + (part === "record" ? 0 : y.essay), 0) + Number(rec.record);
       if (chosen > BACKUP_MAX) {
         // 글을 자르지 않는다 — 나눠 받을 수 있는 묶음(학년도, 그래도 크면 학년도 × 갈래)과 크기를 알려 준다
         return { ok: true, too_big: true, size_mb: MB(chosen), limit_mb: MB(BACKUP_MAX),

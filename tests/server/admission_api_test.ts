@@ -631,6 +631,15 @@ Deno.test({ name: "엑셀 백업 크기 한도(품질 2차): 20MB 넘으면 글 
   ok(logs.every((l) => (l.detail as J).mb > 11 && !JSON.stringify(l.detail).includes("가가")), "기록에 크기(MB)만, 글 없음");
   // 큰 생기부 글은 비워 둔다(자소서 이력은 고칠 수 없는 표라 그대로 — 시험 DB 는 시작 때 db_reset 으로 새로 만듦)
   await sql`update admission.record_files set parsed_text = null where student_id in (${p.id}, ${q.id})`;
+  // 검수 Tz4K 1-3 낮음: 두 학년도에 등록된 학생의 생기부 쪽은 '전체'에서 한 번만 센다(학년도별로 더하면 두 번 세져 한도를 넘지 않는데도 나눠 받으라고 했음)
+  const w = await mk("가상두해", 2027);
+  ok200(await W(T.owner, "studentTrackSave", { student_id: w.id, school_year: 2028 }));
+  await sql`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text) values (${w.id}, 'B', ${`${w.id}/big.pdf`}, '가상 큰 파일.pdf', ${big("라")})`;
+  const wr = ok200(await W(T.ad, "admBackup", { part: "record" }));
+  ok(!wr.too_big, `학년도마다 약 12MB 지만 한 학생 것이라 전체 생기부 쪽은 약 12MB — 한 번에 받음 (${wr.size_mb ?? ""})`);
+  eq(((wr.sheets as J[]).find((x) => x.name === "생기부 파일")!.rows as Cell[][]).filter((r) => r[0] === "가상두해").length, 1, "파일은 한 번만");
+  eq(ok200(await W(T.ad, "admBackup", { school_year: 2027 })).too_big, undefined, "학년도 하나도 그대로 받음");
+  await sql`update admission.record_files set parsed_text = null where student_id = ${w.id}`;
 }});
 type Cell = string | number | null;
 
