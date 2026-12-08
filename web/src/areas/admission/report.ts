@@ -13,6 +13,7 @@ import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { centerLogo } from "./logo";
+import { printAs } from "./print";
 import { type Job, label, sch, type Stage, TERM_UP } from "./state";
 import "./report.css";
 import CSS from "./report.css?inline";
@@ -214,11 +215,7 @@ async function xShow(no: number, title: string, exHref = ""): Promise<void> {
 /** 인쇄(학부모용만): 확인 → 문서 제목을 파일 이름으로 잠깐 바꿔 브라우저 인쇄(원본과 같음) */
 async function printIt(fname: string): Promise<void> {
   if (!(await ask("인쇄", "학부모용 진단지입니다. 인쇄하시겠습니까?", "인쇄"))) return;
-  const ot = document.title;
-  document.title = fname;
-  const done = () => { document.title = ot; removeEventListener("afterprint", done); };
-  addEventListener("afterprint", done);
-  window.print();
+  printAs(fname);
 }
 
 /** PDF 다운로드(학부모용만, 원본 downloadPdf 와 같은 자르기 규칙) */

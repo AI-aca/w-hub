@@ -5,7 +5,7 @@
 //   ② AI 지시문 편집 — ai.prompts(키마다 버전 이력, 가장 큰 버전을 씀). 저장하면 새 버전 한 줄. 되돌리기 = 고른 옛 버전의 글로 새 버전을 한 줄 더
 //      (이력은 지우지 않음). 원본은 직전 버전 하나만 보관(prompt_backup_<키>) → W-HUB 는 모든 버전이 남는다(52번 4-6).
 //   원본 설정의 나머지: 센터 목록 = 관리 › 센터·학교·강사, 숨긴 학생·복구·완전 삭제 = 학생 화면(보관), 비밀번호 = 없음(구글 로그인) — 여기 두지 않는다.
-// 지시문 글은 관리만 읽고 고친다(키·모델은 관리 › 설정의 core.settings, 화면에 보내지 않음). 감사 기록에는 지시문 글을 넣지 않는다(키·버전·글자 수만).
+// 지시문 글은 관리만 읽고 고친다(키·모델은 원장님이 서버 설정에 직접 넣는 core.settings, 화면에 보내지 않음). 감사 기록에는 지시문 글을 넣지 않는다(키·버전·글자 수만).
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, str } from "../../lib/util.ts";
@@ -106,7 +106,7 @@ export default [
       if (!content.trim()) fail("지시문 내용을 넣으세요.");
       if (content.length > MAX_PROMPT) fail("지시문은 100,000자까지입니다.");
       // 조언 지시문의 필수 자리: {{PAYLOAD}}(학생 점수·항목이 들어갈 곳). 없으면 AI 가 학생 자료 없이 조언을 쓰므로 저장을 막는다(원본 setPrompt 와 같음, PR #53 검수 낮음 1)
-      if (key === "advice" && !content.includes("{{PAYLOAD}}")) fail("조언 지시문에는 {{PAYLOAD}} 표시가 꼭 있어야 합니다(학생 점수·항목이 들어갈 자리).");
+      if (key === "advice" && !content.includes("{{PAYLOAD}}")) fail("조언 지시문에는 학생 자료 자리 표시 {{PAYLOAD}}가 꼭 있어야 합니다(학생 점수·항목이 들어갈 자리).");
       await tx`select pg_advisory_xact_lock(hashtext(${`adm-prompt|${ws}|${key}`}))`;
       const [m] = await tx`select coalesce(max(version), 0)::int as v from ai.prompts where workspace_id = ${ws} and area = ${PROMPT_AREA} and key = ${key}`;
       if (m.v !== base) fail("그사이 다른 사람이 이 지시문을 고쳤습니다. 다시 열어 최신 글을 확인한 뒤 저장해 주세요.", 409, "conflict");
@@ -133,7 +133,7 @@ export default [
       const [o] = await tx`select content from ai.prompts where workspace_id = ${ws} and area = ${PROMPT_AREA} and key = ${key} and version = ${from}`;
       if (!o) fail("없는 버전입니다.", 404, "not_found");
       const version = m.v + 1;
-      await tx`insert into ai.prompts (workspace_id, area, key, version, content, note, created_by) values (${ws}, ${PROMPT_AREA}, ${key}, ${version}, ${o.content}, ${`v${from} 으로 되돌림`}, ${me.email})`;
+      await tx`insert into ai.prompts (workspace_id, area, key, version, content, note, created_by) values (${ws}, ${PROMPT_AREA}, ${key}, ${version}, ${o.content}, ${`${from}번째 버전으로 되돌림`}, ${me.email})`;
       await log(tx, me.email, "AI 지시문 되돌리기", { key, from, version }, ws, AREA);
       return { ok: true, key, version, from };
     },

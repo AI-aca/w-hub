@@ -136,7 +136,7 @@ function listMain(app: App): TemplateResult {
     actions: can(app, "students", "editor") ? html`<a class="btn" href=${href(app.ws, "students", "new", "many")}>학생 여러 명 등록</a>` : undefined })}
     <div class="content">
       <p class="note" style="margin:0 0 4px">영재학교·과학고 입시 관리 학생(학생 › 구분에서 등록한 학생)${iq ? "의 AI 예상 면접 질문 현황입니다. [답변 확인]을 누르면 질문과 학생 답을 봅니다. 만들기·다시 만들기는 학생 한 명 › 예상질문 탭에서 합니다." : es ? "의 자소서 현황입니다. 줄을 누르면 자소서 편집창이 열립니다." : sci ? "의 합격 결과와 학생 링크입니다. 합불은 고르면 바로 저장됩니다." : html`의 생기부 진단 현황입니다. 점수가 목표(${target}점) 이상이면 초록색입니다.`}
-        새 학생은 <a href=${href(app.ws, "students")}>학생</a> › 학생 한 명 › 구분에서 '영재학교·과학고'로 등록합니다.</p>
+        새 학생은 <a href=${href(app.ws, "students")}>학생</a> › 학생 한 명 › 구분에서 '영재학교·과학고'로 등록합니다(막 만든 학생이 학생 첫 목록에 없으면 학생 화면 왼쪽 검색 칸에 이름을 넣어 찾습니다).</p>
       ${views}
       ${iq ? iqKpis(all, kpi) : es ? essayKpis(all, kpi) : sci ? html`<div class="kpis k5" aria-label="합격 현황">
         ${kpi("전체 학생", all.length)}${kpi("1차 합격", all.filter((r) => r.result_1st === "합").length)}${kpi("2차 합격", all.filter((r) => r.result_2nd === "합").length)}
@@ -146,7 +146,7 @@ function listMain(app: App): TemplateResult {
         ${kpi("내신 위기", done.filter((r) => r.last!.gate === "fail").length)}${kpi("내신 주의", done.filter((r) => r.last!.gate === "warn").length)}
       </div>`}
       ${all.some((r) => r.job === "queued") ? html`<div class="callout al-in" role="status">'진단 대기' 학생은 창이 닫혀 진단이 다음 단계에서 쉬고 있습니다. 그 학생 화면을 열면 이어집니다.</div>` : nothing}
-      ${L.data.ai || es || iq ? nothing : html`<div class="callout al-in" role="status">AI 키가 아직 없어 생기부 올리기·진단을 할 수 없습니다. 원장님이 관리 › 설정에서 넣으면 쓸 수 있습니다.</div>`}
+      ${L.data.ai || es || iq ? nothing : html`<div class="callout al-in" role="status">AI 키가 아직 없어 생기부 업로드·진단을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.</div>`}
       ${iq && IL.err ? html`<div class="callout al-in" role="status">${IL.err}</div>` : nothing}
       ${es && EL.err ? html`<div class="callout al-in" role="status">${EL.err}</div>` : nothing}
       <div class="card" style="overflow:auto">

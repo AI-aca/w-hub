@@ -1,4 +1,4 @@
-// 6-2 계산 대조(생기부 채점): 원본 함수(그대로 떼어 온 wadmission/record_original.js · sci_original.js)와
+// 6-2 계산 대조(생기부 채점, 품질 고치기 1차에 합격 사례 거르기 더함): 원본 함수(그대로 떼어 온 wadmission/record_original.js · sci_original.js)와
 // W-HUB 계산 파일(lib/admission_score.ts · lib/admission_plan.ts)을 무작위 가상 자료로 비교해 차이 0 인지 본다. DB 가 필요 없다.
 //   비교: 단계 A·B·C 채점 전체 결과(30항목·남은 점수·최대 점수·구간·우선순위·감점 위험) ↔ 생기부분석 scoreByStage
 //         단계 '전체' ↔ 옛 과학고 calculateRecordScore(30항목·영역·합계) + 점수 구간(305…) + 성적 누락(🚨)
@@ -13,8 +13,11 @@ import * as S0 from "./wadmission/sci_original.js";
 import * as W from "../../supabase/functions/api/lib/admission_score.ts";
 import * as P from "../../supabase/functions/api/lib/admission_plan.ts";
 import { makeExtract, makeScoring, rng, shuffleBy } from "./wadmission/gen.ts";
+import * as E0 from "./wadmission/ex_original.js";
+import * as X from "../../supabase/functions/api/lib/admission_exemplar.ts";
+import { exNorm } from "../../supabase/functions/api/lib/admission_exwords.ts";
 // deno-lint-ignore no-explicit-any
-const R: any = R0, S: any = S0; // 원본은 타입 없는 JS
+const R: any = R0, S: any = S0, E: any = E0; // 원본은 타입 없는 JS
 
 const SEEDS = [20261207, 61, 4242];
 const CASES = Number(Deno.env.get("ADMISSION_CALC_CASES") ?? 700);
@@ -184,6 +187,110 @@ Deno.test({ name: "시험이 잡는가: 일부러 틀린 계산을 넣으면 차
   ok(compareStages(bad2, [2], 50, "bad") > 0, "남은 점수 차이를 잡지 못함");
   const bad3: typeof W.scoreByStage = (d, st, o) => { const x = W.scoreByStage(d, st, o); if (x.items[25].current === 10) x.items[25].current = 9; return x; };
   ok(compareAll(bad3, "bad") > 0, "봉사 점수 차이를 잡지 못함");
+}});
+
+// ── 품질 고치기 1차: 합격 사례 추출 뒤 거르기 = 원본 v33 exemplarExtract·addExemplars(wadmission/ex_original.js, 만든 것 make_ex_original.mjs) ──
+//   ① 근거 뽑기 결과 → 사례 후보(exItemsOf) ② 두 번째 거르기에 보낼 번호·목록 글·답 적용(keepTargets·keepList·applyKeep) ③ 저장할 줄 고르기(exRowsToAdd)
+//   자료: 23칸(글자·목록·속 칸 deepArr 등·다른 열쇠·숫자·null·참거짓)·빈칸 섞임·같은 글 두 번·생기부에 없는 글·날짜 괄호·학교 이름·1/2/800/801자·
+//         답(번호 목록·글자 번호·빈 목록·목록 아님)·이미 저장된 줄·모르는 분류·500줄 넘음. 모든 글은 지어낸 가상 글.
+const EX_FIELDS: [string, string[]][] = [
+  ["sciResearchExtracted", []], ["mathResearchExtracted", []], ["mathSeteukExtracted", ["deepArr"]], ["sciSeteukExtracted", ["deepArr"]],
+  ["mathSciBehaviorExtracted", ["giftedArr", "excellentArr"]], ["interestMentionsExtracted", []], ["groupProjectsExtracted", []], ["logicDebatesExtracted", []],
+  ["leadershipExtracted", []], ["leadershipRolesExtracted", []], ["mathRecommendExtracted", ["topRecArr"]], ["sciRecommendExtracted", ["topRecArr"]],
+  ["infoRecommendExtracted", ["topRecArr"]], ["mathSciClubsExtracted", []], ["mathSciAwardsExtracted", []], ["mathSciBooksExtracted", []], ["generalBooksExtracted", []],
+  ["careerGoalsExtracted", []], ["helpSharingExtracted", []], ["ruleComplianceExtracted", []], ["peerRelationsExtracted", ["altruisticArr"]],
+  ["studyAttitudeExtracted", ["proactiveArr"]], ["totalAwardsExtracted", []],
+];
+const EX_CATS = ["sci_research", "math_research", "seteuk_math", "seteuk_sci", "behavior_gifted", "interest_activity", "group_project", "debate", "leadership",
+  "officer_roles", "rec_math", "rec_sci", "rec_info", "clubs", "sci_awards", "books_mathsci", "books_general", "career", "help_share", "rule_comply", "peer_good",
+  "study_proactive", "all_awards", "seteuk_deep", "group_debate", "leadership_roles", "teacher_top_rec", "zzz", ""];
+const EX_WORDS = "가상 탐구 실험 보고서 발표 토론 측정 모형 설계 관찰 분석 그래프 자료 협력 역할 정리 질문 수학 과학 동아리".split(" ");
+
+function makeEx(r: () => number): { ex: Record<string, unknown>; doc: string } {
+  const pick = <T>(a: readonly T[]) => a[Math.floor(r() * a.length)];
+  const sentence = () => Array.from({ length: 2 + Math.floor(r() * 8) }, () => pick(EX_WORDS)).join(" ") + pick(["함.", "하였음.", "보임.", ""]);
+  const docS = Array.from({ length: 3 + Math.floor(r() * 10) }, sentence);
+  const doc = docS.join(pick(["\n", " ", "  "]));
+  const text = (): unknown => {
+    const x = r();
+    if (x < 0.4) { const s = pick(docS); return r() < 0.3 ? s.replace(/ /g, pick(["  ", "\n", ""])) : s; } // 생기부에 있는 글(빈칸만 다름)
+    if (x < 0.55) return sentence(); // 생기부에 없을 수 있는 글
+    if (x < 0.62) return pick(docS) + pick([" (2024.05.13.)", "(3월 4일)", " (10시간)", "（2023년）"]); // 날짜 괄호
+    if (x < 0.67) return pick(["가람중학교 ", "2024년 ", "3월 5일 ", ""]) + pick(docS); // 학교·날짜가 남음
+    if (x < 0.72) return pick(["가", "가나", " 가 ", "", "   "]);
+    if (x < 0.76) return "가".repeat(pick([799, 800, 801, 802]));
+    if (x < 0.80) return pick([1, 0, null, true, undefined]);
+    return pick(docS).slice(0, 2 + Math.floor(r() * 10));
+  };
+  const val = (keys: string[], depth = 0): unknown => {
+    const x = r();
+    if (x < 0.1) return pick([null, undefined, 3, "", true]);
+    if (x < 0.35) return text();
+    if (x < 0.7 || depth > 1) return Array.from({ length: Math.floor(r() * 5) }, () => (r() < 0.2 ? [text(), text()] : text()));
+    const o: Record<string, unknown> = {};
+    for (const k of [...keys, "otherArr", "note", "inner"]) if (r() < 0.6) o[k] = k === "inner" ? val(keys, depth + 1) : val([], depth + 1);
+    if (r() < 0.2) o[keys[0] ?? "x"] = text();
+    return o;
+  };
+  const ex: Record<string, unknown> = {};
+  for (const [f, keys] of EX_FIELDS) if (r() < 0.75) ex[f] = val(keys);
+  // 같은 글을 두 칸에(분류가 다르면 둘 다, 같은 분류 안에서는 한 번)
+  if (r() < 0.3) { const s = pick(docS); ex.sciResearchExtracted = [s, s, ` ${s} `]; ex.mathResearchExtracted = s; }
+  return { ex, doc };
+}
+
+function makeKeep(r: () => number, n: number): unknown {
+  const x = r();
+  if (x < 0.1) return pick3(r, [null, "1,2", { a: 1 }]);
+  if (x < 0.2) return [];
+  return Array.from({ length: Math.floor(r() * (n + 2)) }, () => (r() < 0.2 ? String(Math.floor(r() * (n + 2))) : Math.floor(r() * (n + 2))));
+}
+const pick3 = <T>(r: () => number, a: readonly T[]) => a[Math.floor(r() * a.length)];
+
+/** 자료가 갈래를 고루 지나는지 보는 수(후보·뺀 것·두 번째 거르기로 뺀 것·저장할 줄·건너뜀) */
+const EXC = { items: 0, dropped: 0, plain: 0, rows: 0, skipped: 0 };
+function compareEx(w: { items: typeof X.exItemsOf; add: typeof X.exRowsToAdd }, seeds = SEEDS, cases = CASES, key = "exemplar"): number {
+  let diff = 0;
+  for (const seed of seeds) {
+    const r = rng(seed + 11);
+    for (let i = 0; i < cases; i++) {
+      const { ex, doc } = makeEx(r);
+      tally(key, { n: 1 });
+      // ① 후보
+      const o = E.extractItems(structuredClone(ex), doc), x = w.items(structuredClone(ex), doc);
+      if (!same(x, o)) { diff++; continue; }
+      // ② 두 번째 거르기(원본은 후보 목록을 그 자리에서 바꾸므로 복사본)
+      const keep = makeKeep(r, x.items.length);
+      const ok2 = E.keepO(structuredClone(o.items), keep), t = X.keepTargets(x.items);
+      const k = t.length ? X.applyKeep(x.items, { keep }, t.length) : { items: x.items, plainDropped: 0 };
+      if (!same(t.map((y) => y.i), ok2.sent) || (t.length ? X.keepList(t) : "") !== ok2.list || !same(k.items, ok2.items) || k.plainDropped !== ok2.plainDropped) { diff++; continue; }
+      // ③ 저장할 줄: 후보 + 아무 분류·글 섞기, 이미 저장된 줄 일부
+      const extra = Array.from({ length: Math.floor(r() * 6) }, () => ({ category: pick3(r, EX_CATS), content: String(pick3(r, [...k.items.map((y) => y.content), " 가상  탐구 ", "가", "가".repeat(801), ""])) }));
+      let list = [...k.items.map((y) => ({ category: y.category, content: r() < 0.2 ? ` ${y.content}  ` : y.content })), ...extra];
+      if (r() < 0.03) list = Array.from({ length: 520 }, (_, j) => ({ category: pick3(r, EX_CATS), content: `가상 사례 ${j % 300}` }));
+      const haveRows = list.filter(() => r() < 0.2).map((y) => ({ category: y.category, content: `${y.content} ` }));
+      const oa = E.addO({ items: structuredClone(list) }, haveRows);
+      const xa = w.add(list, new Set(haveRows.map((h) => `${h.category}|${exNorm(h.content)}`)));
+      if (key === "exemplar") { EXC.items += x.items.length; EXC.dropped += x.dropped; EXC.plain += k.plainDropped; EXC.rows += xa.rows.length; EXC.skipped += xa.skipped; }
+      if (!same(xa.rows.map((y) => [y.category, y.kind, y.content]), oa.rows.map((y: { category: string; kind: string; content: string }) => [y.category, y.kind, y.content])) || xa.skipped !== oa.skipped) diff++;
+    }
+  }
+  return diff;
+}
+
+Deno.test({ name: "합격 사례 추출 뒤 거르기 = 원본 v33 exemplarExtract(후보·두 번째 거르기)·addExemplars(저장할 줄)", ...opts, fn: () => {
+  eq0(compareEx({ items: X.exItemsOf, add: X.exRowsToAdd }), "exemplar");
+  ok(COUNT.exemplar.n >= SEEDS.length * CASES, "비교 건수");
+  console.log(`  갈래: 후보 ${EXC.items} · 뺀 것 ${EXC.dropped} · 두 번째 거르기로 뺀 것 ${EXC.plain} · 저장할 줄 ${EXC.rows} · 건너뜀 ${EXC.skipped}`);
+  ok(EXC.items > 0 && EXC.dropped > 0 && EXC.plain > 0 && EXC.rows > 0 && EXC.skipped > 0, "자료가 모든 갈래를 지나지 않음");
+}});
+
+Deno.test({ name: "시험이 잡는가: 합격 사례 거르기를 일부러 틀리게 하면 차이가 나온다", ...opts, fn: () => {
+  // 801자까지 받게(길이 상한 1 늘림) · 생기부에 없는 문장도 받게
+  const long: typeof X.exRowsToAdd = (items, have) => X.exRowsToAdd(items.map((it) => ({ ...it, content: it.content.length === 801 ? it.content.slice(0, 800) : it.content })), have);
+  ok(compareEx({ items: X.exItemsOf, add: long }, [1], 300, "bad") > 0, "길이 상한 차이를 잡지 못함");
+  const loose: typeof X.exItemsOf = (e, d) => X.exItemsOf(e, d + " " + JSON.stringify(e));
+  ok(compareEx({ items: loose, add: X.exRowsToAdd }, [2], 300, "bad") > 0, "생기부에 없는 문장 거르기 차이를 잡지 못함");
 }});
 
 function eq0(diff: number, what: string) {

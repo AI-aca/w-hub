@@ -18,7 +18,7 @@ addEventListener("beforeunload", (e) => { if (uploading && !leavingPage()) { e.p
 
 export function uploadCard(app: App, sid: string): TemplateResult {
   const u = D.up, admin = can(app, "admission", "admin");
-  return html`<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)" aria-label="생기부 올리기">
+  return html`<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)" aria-label="생기부 업로드">
     <div class="form" style="grid-template-columns:1fr 1fr">
       <label class="fld"><span>업데이트할 학기 (생기부가 어디까지 쓰였나요?)</span>
         <select aria-label="반영 학기" .value=${u.stage} @change=${(e: Event) => { u.stage = (e.target as HTMLSelectElement).value as Stage; app.redraw(); }}>
@@ -30,12 +30,12 @@ export function uploadCard(app: App, sid: string): TemplateResult {
     ${u.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${u.err}</div>` : nothing}
     ${u.busy ? html`<div class="note" role="status" style="margin-top:8px">${u.busy}</div>` : nothing}
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
-      ${admin ? html`<button class="btn pri" ?disabled=${!!u.busy} @click=${() => run(app, sid, true)}>올리고 진단하기</button>` : nothing}
-      <button class=${admin ? "btn" : "btn pri"} ?disabled=${!!u.busy} @click=${() => run(app, sid, false)}>${admin ? "올리기만(글자로 바꾸기까지)" : "올리기"}</button>
+      ${admin ? html`<button class="btn pri" ?disabled=${!!u.busy} @click=${() => run(app, sid, true)}>업로드하고 진단하기</button>` : nothing}
+      <button class=${admin ? "btn" : "btn pri"} ?disabled=${!!u.busy} @click=${() => run(app, sid, false)}>${admin ? "업로드만(글자로 바꾸기까지)" : "업로드"}</button>
       <button class="btn" ?disabled=${!!u.busy} @click=${() => { Object.assign(u, { open: false, stage: "", file: null, err: "" }); app.redraw(); }}>닫기</button>
     </div>
-    <p class="note" style="margin:8px 0 0">${admin ? "진단에는 2~5분 걸립니다." : "진단은 관리 권한이 있는 선생님이 합니다. 올리면 글자로 바꾸기까지 합니다."}
-      파일을 올리는 동안에는 창을 닫지 마세요. 진단 중에 창을 닫으면 진단이 지금 단계에서 쉬고, 이 학생 화면을 다시 열면 이어집니다.</p>
+    <p class="note" style="margin:8px 0 0">${admin ? "진단에는 2~5분 걸립니다." : "진단은 관리 권한이 있는 선생님이 합니다. 업로드하면 글자로 바꾸기까지 합니다."}
+      파일을 업로드하는 동안에는 창을 닫지 마세요. 진단 중에 창을 닫으면 진단이 지금 단계에서 쉬고, 이 학생 화면을 다시 열면 이어집니다.</p>
   </div>`;
 }
 
@@ -48,7 +48,7 @@ async function run(app: App, sid: string, diagnose: boolean): Promise<void> {
   if (u.file.size > MAX) { u.err = "파일이 18MB를 넘습니다."; app.redraw(); return; }
   if (!/\.pdf$/i.test(u.file.name) && u.file.type !== "application/pdf") { u.err = "PDF 파일만 올릴 수 있습니다."; app.redraw(); return; }
   const stage = u.stage, file = u.file;
-  u.busy = "원본 올리는 중…"; uploading = true; app.redraw();
+  u.busy = "원본 업로드 중…"; uploading = true; app.redraw();
   try {
     const p = await api<{ path: string; url: string }>("admUploadUrl", { student_id: sid, stage, size: file.size, diagnose });
     await putFile(p.url, file);

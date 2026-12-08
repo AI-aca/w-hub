@@ -16,7 +16,9 @@ import { Fail, fail } from "./util.ts";
 import { log } from "./audit.ts";
 import { aiKey, type AiKey, geminiText, PROMPT_KO, promptsOf, stepDeadline } from "./admission_ai.ts";
 import { AREA } from "./admission_scope.ts";
-import { STEP_LIMIT_MIN } from "./admission_job.ts";
+import { lockStudentJobs, STEP_LIMIT_MIN } from "./admission_job.ts";
+import { type IqQuestion, parseQuestions, questionTitle } from "./admission_iqparse.ts";
+export { type IqQuestion, parseQuestions, questionTitle };
 import { SPLIT_MARK } from "./admission_essay.ts";
 import { type EssayCtx, essayRows, mustBeOpen, type Question as EssayQ } from "./admission_essaysave.ts";
 
@@ -26,28 +28,9 @@ export const IQ_JOB = { ps: "iq_ps", record: "iq_record" } as const;
 export const IQ_KO: Record<IqKind, string> = { ps: "자소서", record: "생기부" };
 /** 원본 interview_practice.base_version_ps/record 에 넣던 글 그대로 */
 const BASE: Record<IqKind, string> = { ps: "자소서 최신버전", record: "생기부 분석 기준" };
-export interface IqQuestion { qNum: string; mainCategory: string; subCategory: string; subTitle: string; mainQuestion: string; intention: string; tailQuestions: string[] }
 export interface IqStart { id: string; again?: boolean; running?: boolean; go?: { run: string; key: AiKey; prompt: string; input: string } }
 
 export const kindOf = (v: unknown): IqKind => (v === "ps" || v === "record" ? v : fail("예상질문 종류(자소서·생기부)를 고르세요."));
-
-/** 답의 열쇠(원본 parseQuestionSets 의 titleText): 비어 있으면 원본처럼 '?'·'대분류 없음'·'중분류 없음'·'소제목 없음' */
-export function questionTitle(q: Partial<IqQuestion>): string {
-  return `📝 Q${q.qNum || "?"}. [${q.mainCategory || "대분류 없음"} - ${q.subCategory || "중분류 없음"}] ${q.subTitle || "소제목 없음"}`.slice(0, 1000);
-}
-
-/** AI 응답 → 질문 목록. 원본처럼 ```json 껍데기를 벗기고 JSON 배열로 읽는다. 배열이 아니거나 비면 실패(저장하지 않음 — 원본은 빈 화면이 됐음) */
-export function parseQuestions(text: string): IqQuestion[] {
-  let v: unknown;
-  try { v = JSON.parse(String(text).trim().replace(/^```(json)?\n?/i, "").replace(/```$/i, "").trim()); } catch { v = null; }
-  if (!Array.isArray(v) || !v.length) fail("AI 응답을 질문 목록으로 읽지 못했습니다. 지시문의 출력 서식(JSON 배열)을 확인한 뒤 다시 해 주세요.", 502, "ai_failed");
-  const s = (x: unknown, n: number) => (x === null || x === undefined ? "" : String(x)).slice(0, n);
-  return (v as unknown[]).slice(0, 200).map((o0) => {
-    const o = (o0 && typeof o0 === "object" ? o0 : {}) as Record<string, unknown>;
-    return { qNum: s(o.qNum, 20), mainCategory: s(o.mainCategory, 200), subCategory: s(o.subCategory, 200), subTitle: s(o.subTitle, 400),
-      mainQuestion: s(o.mainQuestion, 4000), intention: s(o.intention, 4000), tailQuestions: (Array.isArray(o.tailQuestions) ? o.tailQuestions : []).slice(0, 20).map((t) => s(t, 2000)) };
-  });
-}
 
 /** 자소서 기반 자료(원본 '자소서' 갈래): 지원학교(또는 꼬리표 없는 옛 글) 문항마다 가장 최근 글 하나, 최근 저장 순서.
  *  세부 문항 글은 제목을 붙여 나누고, 끝에 지원학교 문항 정보(라벨·내용·제한). 원본은 문항 정보를 지시문 뒤에 붙였다 — W-HUB 는 자료 쪽에(지시문은 설정 글 그대로) */
@@ -74,10 +57,15 @@ export async function psInput(tx: Tx, ctx: EssayCtx): Promise<string> {
 
 /** 생기부 기반 자료(원본 '생기부' 갈래 = parsed_records): 이 학생이 올린 생기부 중 글자로 바꾼 가장 최근 것 */
 export async function recordInput(tx: Tx, ctx: EssayCtx): Promise<string> {
-  const [f] = await tx`select parsed_text from admission.record_files where student_id = ${ctx.student_id} and status = 'active' and coalesce(parsed_text, '') <> ''
+  return (await recordSrc(tx, ctx)).input;
+}
+
+/** recordInput 과 같고 어느 파일을 읽었는지도 돌려준다(작업 result.src_record_file_id — 이 작업이 도는 동안 그 파일 숨기기를 막음, 품질 2차) */
+async function recordSrc(tx: Tx, ctx: EssayCtx): Promise<{ id: number; input: string }> {
+  const [f] = await tx`select id::int as id, parsed_text from admission.record_files where student_id = ${ctx.student_id} and status = 'active' and coalesce(parsed_text, '') <> ''
     order by uploaded_at desc, id desc limit 1`;
-  if (!f) fail("글자로 바꾼 생기부가 없습니다. [생기부 진단] 탭에서 생기부를 올리고 글자로 바꾼 뒤 만드세요.", 409, "no_input");
-  return `[데이터]:\n${f.parsed_text}`;
+  if (!f) fail("글자로 바꾼 생기부가 없습니다. [생기부 진단] 탭에서 생기부를 업로드하고 글자로 바꾼 뒤 만드세요.", 409, "no_input");
+  return { id: f.id as number, input: `[데이터]:\n${f.parsed_text}` };
 }
 
 /** 만들 수 있는지(원본 runSingleAIQuestions 의 앞 확인): 자소서 기반은 자소서가 '최종제출', 생기부 기반은 글자로 바꾼 생기부가 있어야 */
@@ -106,14 +94,17 @@ export async function startIq(tx: Tx, ctx: EssayCtx, by: string, p: { kind: IqKi
   const [has] = await tx`select 1 from admission.interviews where track_id = ${ctx.track_id} and kind = ${p.kind}`;
   if (has && !p.redo) fail(`이미 ${IQ_KO[p.kind]} 예상질문이 있습니다. 다시 만들면 기존 질문이 새 질문으로 바뀌고 되돌릴 수 없습니다(AI 요금도 한 번 더 듭니다).`, 409, "exists");
   const key = await aiKey(tx);
-  if (!key) fail("AI 키가 아직 없습니다. 원장님이 관리 › 설정에서 넣은 뒤 다시 해 주세요.", 409, "ai_off");
+  if (!key) fail("AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요.", 409, "ai_off");
   const prompt = (await promptsOf(tx, ctx.workspace_id, [kind]))[kind];
   if (!prompt) fail(`AI 지시문이 아직 없습니다(${PROMPT_KO[kind]}). 원장님이 입시 › 설정 › AI 지시문에서 넣은 뒤 다시 해 주세요.`, 409, "prompt_missing");
-  const input = p.kind === "ps" ? await psInput(tx, ctx) : await recordInput(tx, ctx);
+  // 생기부 기반: 생기부 숨기기(admRecordHide)와 같은 학생 잠금을 잡은 뒤 읽는다 — 같이 와도 숨긴 파일 글로 만들지 않고, 도는 동안은 그 파일 숨기기가 막힌다(품질 2차)
+  if (p.kind === "record") await lockStudentJobs(tx, ctx.student_id);
+  const src = p.kind === "ps" ? { id: 0, input: await psInput(tx, ctx) } : await recordSrc(tx, ctx);
+  const input = src.input;
   const run = crypto.randomUUID();
   const [j] = await tx`insert into core.jobs (workspace_id, area, kind, target, status, steps, message, result, created_by, started_at, heartbeat_at)
     values (${ctx.workspace_id}, ${AREA}, ${kind}, ${tx.json({ track_id: String(ctx.track_id), req: p.req } as never)}, 'running', 1,
-            ${`${IQ_KO[p.kind]} 예상질문 만드는 중…`}, ${tx.json({ run } as never)}, ${by}, now(), now()) returning id::text as id`;
+            ${`${IQ_KO[p.kind]} 예상질문 만드는 중…`}, ${tx.json((src.id ? { run, src_record_file_id: src.id } : { run }) as never)}, ${by}, now(), now()) returning id::text as id`;
   return { id: j.id as string, go: { run, key: key!, prompt: prompt!, input } };
 }
 

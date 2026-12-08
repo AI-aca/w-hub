@@ -8,6 +8,7 @@ const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 const opts = { sanitizeOps: false, sanitizeResources: false };
 const MIG = new URL("../../supabase/migrations/0015_admission.sql", import.meta.url);
+const MIG16 = new URL("../../supabase/migrations/0016_admission_hide.sql", import.meta.url);
 
 /** 기대하는 표와 칸(이 목록과 DB 가 한 칸이라도 다르면 실패) */
 const TABLES: Record<string, string[]> = {
@@ -17,7 +18,7 @@ const TABLES: Record<string, string[]> = {
   "admission.record_files": ["id", "student_id", "stage", "storage_bucket", "storage_path", "file_name", "file_size", "sha256", "parsed_text", "parsed_at", "via_bulk",
     "status", "legacy_key", "uploaded_by", "uploaded_at"],
   "admission.diagnoses": ["id", "student_id", "record_file_id", "engine", "stage", "total", "gate_status", "missing_terms", "extracted_json", "scores_json", "advice_json",
-    "report_md", "model", "job_id", "legacy_key", "created_by", "created_by_role", "created_at"],
+    "report_md", "model", "job_id", "legacy_key", "created_by", "created_by_role", "created_at", "status"],
   "admission.essay_schools": ["id", "workspace_id", "school_name", "school_year", "include_spaces", "sort", "ver", "updated_at", "updated_by"],
   "admission.essay_questions": ["id", "school_id", "label", "content", "limit_chars", "sort"],
   "admission.essay_question_details": ["id", "question_id", "title", "limit_chars", "sort"],
@@ -167,6 +168,20 @@ Deno.test({ name: "생기부 파일: 파일 위치 없이 변환 글자만 있�
   await rejects(sql`insert into admission.record_files (student_id, stage, storage_path) values (${S.a}, 'A', 'gasang/a.pdf')`, /duplicate|unique/, "같은 파일 위치 두 번");
   const [rf] = await sql`select id from admission.record_files where student_id = ${S.a} and storage_path is null order by id limit 1`;
   await sql`insert into admission.diagnoses (student_id, record_file_id, stage) values (${S.a}, ${rf.id}, 'ALL')`;
+}});
+
+Deno.test({ name: "0016 진단 숨김 칸(품질 고치기 1차): 칸 추가 한 문장뿐 · 기본 active · active/archived 만 · 다시 실행해도 그대로", ...opts, fn: async () => {
+  const body = (await Deno.readTextFile(MIG16)).split(/\r?\n/).filter((l) => l.trim() && !l.trimStart().startsWith("--"));
+  eq(body.length, 1, "문장 하나");
+  ok(/^alter table admission\.diagnoses add column if not exists status text not null default 'active'/.test(body[0]), "칸 추가만");
+  const [d] = await sql`insert into admission.diagnoses (student_id, stage) values (${S.a}, 'B') returning id, status`;
+  eq(d.status, "active", "새 줄은 active");
+  eq((await sql`select count(*)::int as n from admission.diagnoses where status <> 'active'`)[0].n, 0, "지금 있는 줄도 active");
+  await rejects(sql`update admission.diagnoses set status = 'deleted' where id = ${d.id}`, /check/);
+  await sql`update admission.diagnoses set status = 'archived' where id = ${d.id}`;
+  await sql.unsafe(await Deno.readTextFile(MIG16)).simple();
+  eq((await sql`select status from admission.diagnoses where id = ${d.id}`)[0].status, "archived", "다시 실행해도 그대로");
+  await sql`delete from admission.diagnoses where id = ${d.id}`;
 }});
 
 Deno.test({ name: "기존 것을 바꾸지 않음: 0015 는 admission·ai 밖을 고치지 않고, 입시 영역을 켜지 않음", ...opts, fn: async () => {

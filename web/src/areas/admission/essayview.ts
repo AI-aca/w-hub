@@ -8,6 +8,7 @@ import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { label } from "./state";
 import { dirty, E, load, saved, SPLIT, splitParts } from "./essaystate";
+import { essayFileName, printAs } from "./print";
 import "./essay.css";
 
 export function essayViewMain(app: App, sid: string, tid: number): TemplateResult {
@@ -16,10 +17,10 @@ export function essayViewMain(app: App, sid: string, tid: number): TemplateResul
   if (E.err && E.tid === tid) return html`${head({ crumb: "입시 › 자소서", title: "자소서를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${E.err}</div></div></div>`;
   if (!d || d.track_id !== tid) return html`<div class="loading">불러오는 중…</div>`;
   const name = label(d.student), qs = d.conf?.questions ?? [];
-  const fname = `[자소서] ${name}(${d.target || "지원학교 미정"})`;
+  const fname = essayFileName(name, d.target);
   return html`<div class="content ev">
     <div class="ev-bar noprint"><a href=${href(app.ws, "admission", sid, "essay", String(tid))}>← 편집으로</a><span class="sp"></span>
-      <button class="btn pri" @click=${() => printIt(fname)}>인쇄·PDF로 저장</button></div>
+      <button class="btn pri" @click=${() => printAs(fname)}>인쇄·PDF로 저장</button></div>
     ${dirty() ? html`<div class="callout al-in noprint" role="status">저장하지 않은 고친 글은 뷰어에 나오지 않습니다. 편집으로 돌아가 저장하세요.</div>` : nothing}
     <div class="ev-page">
       <h1 class="ev-title">${name} 학생의 자기소개서</h1>
@@ -33,13 +34,4 @@ export function essayViewMain(app: App, sid: string, tid: number): TemplateResul
       }) : html`<div class="empty">작성된 자소서 내용이 없습니다(지원학교 문항이 아직 없습니다).</div>`}
     </div>
   </div>`;
-}
-
-/** 문서 제목을 파일 이름으로 잠깐 바꿔 브라우저 인쇄(진단지 인쇄와 같은 방식) */
-function printIt(fname: string): void {
-  const ot = document.title;
-  document.title = fname;
-  const done = () => { document.title = ot; removeEventListener("afterprint", done); };
-  addEventListener("afterprint", done);
-  window.print();
 }
