@@ -10,6 +10,7 @@ import { makeExtract, rng } from "./wadmission/gen.ts";
 import { DEFAULT_SCORING, gateByStage, scoreByStage, type Stage } from "../../supabase/functions/api/lib/admission_score.ts";
 import { adviceOf, advicePrep, type Scores } from "../../supabase/functions/api/lib/admission_advice.ts";
 import { exList, type Mode, MODES, pub, reportOf, xClean } from "../../supabase/functions/api/lib/admission_report.ts";
+import "./admission_cutover_compare_test.ts"; // 6-13 전환 준비: 옛·새 진단지 나란히 대조(CI 가 이 파일을 부르므로 함께 돈다)
 // deno-lint-ignore no-explicit-any
 const O: any = O0;
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
