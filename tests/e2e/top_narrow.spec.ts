@@ -72,6 +72,17 @@ test("위쪽 띠: 영역 5개 × 1360·390 — 한 줄 · 띠 밖으로 넘치�
       }
     }
   }
+  // 390 에서 메뉴를 처음·가운데·끝까지 밀며 흐림(검수 12-08): 처음엔 오른쪽만, 가운데는 양쪽, 끝에선 왼쪽만
+  const menu = page.locator(".top .menu");
+  const fades: Record<string, string[]> = {};
+  for (const [at, x] of [["처음", 0], ["가운데", 0.5], ["끝", 1]] as [string, number][]) {
+    await menu.evaluate((el, x) => { el.scrollLeft = (el.scrollWidth - el.clientWidth) * x; }, x);
+    await page.waitForTimeout(200);
+    fades[at] = await menu.evaluate((el) => ["--mfl", "--mfr"].map((p) => getComputedStyle(el).getPropertyValue(p).trim()));
+    await page.screenshot({ path: `${OUT}/${TAG}_menu_${at}_390.png`, clip: { x: 0, y: 0, width: 390, height: 56 } });
+  }
+  rows.push({ menu_fade_left_right: fades });
+  expect.soft(fades, "390 메뉴 흐림: 처음 오른쪽만 · 가운데 양쪽 · 끝 왼쪽만").toEqual({ 처음: ["0px", "26px"], 가운데: ["26px", "26px"], 끝: ["26px", "0px"] });
   writeFileSync(`${OUT}/${TAG}_measure.json`, JSON.stringify(rows, null, 1));
 });
 
