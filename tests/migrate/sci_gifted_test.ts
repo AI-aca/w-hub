@@ -90,18 +90,25 @@ Deno.test({ name: "과학고 옮기기: 사람이 만든 입시 칸의 영재학
       eq([r2.report.gifted_filled_existing, (await prof("ga")).ver, (await stu("ra")).ver], [{}, before.ga.ver + 1, before.ra.ver + 1], "다시 넣어도 같음(ver 그대로)");
     });
 
-    await t.step("되돌리기: 채운 영재 결과·학교만 처음 값으로(ver 다시 +1) · 사람 값은 그대로 · 사람이 비운 칸은 다시 채우지 않음", async () => {
+    await t.step("되돌리기: 채운 영재 결과·학교만 처음 값으로(ver 다시 +1) · 사람 값은 그대로 · 다시 넣으면 처음과 같음 · 사람이 비운 칸은 다시 채우지 않음", async () => {
       const u = await undo(job, URL, true) as J;
       eq(u.gifted_reset_people_profile, 1);
       eq(await prof("ga"), { result_gifted: "", ver: before.ga.ver + 2, updated_by: OWNER });
       eq([await prof("na"), await prof("da")], [before.na, before.da]);
       eq(await stu("ra"), { school_name: "", ver: before.ra.ver + 2, updated_by: BY });
-      // 다시 넣은 뒤 사람이 영재 결과를 비우면, 또 넣어도 다시 채우지 않음(예전에 채운 칸) · 되돌리기도 손대지 않음
-      await load(job, URL, data, { apply: true, runBy: "test", opts });
-      eq((await prof("ga")).result_gifted, "", "예전 넣기가 채웠던 칸은 다시 채우지 않음(사람이 비웠을 수 있음)");
-      await sql`delete from core.migration_runs where detail->>'job' = 'sci' and run_by = 'test'`;
+      // 넣기 → 되돌리기 → 다시 넣기: 되돌리기가 비운 칸은 다시 채워 처음 넣었을 때와 같음(값·사람 칸·학교·결과 기록)
+      const again = await load(job, URL, data, { apply: true, runBy: "test", opts }) as J;
+      eq([(await prof("ga")).result_gifted, await prof("na"), await prof("da"), (await stu("ra")).school_name], ["합", before.na, before.da, "가상중"], "다시 넣으면 처음 넣었을 때와 같음");
+      eq([again.report.gifted_filled_existing, again.report.gifted_kept_people], [{ [String(W.ga.tid)]: "합" }, 1]);
+      eq((await compareSci(sql, data)).diffs, {}, "다시 넣은 뒤 대조 차이 0");
+      eq((await preview(job, URL, data, opts) as J).gifted_people_profile, { fill: 0, kept: 1 }, "이미 채운 칸은 미리 보기에서 다시 세지 않음");
+      // 되돌리기를 두 번 해도 같음 · 그 뒤 다시 넣어도 채움
+      await undo(job, URL, true);
+      eq((await undo(job, URL, true) as J).gifted_reset_people_profile, 0);
+      eq((await preview(job, URL, data, opts) as J).gifted_people_profile, { fill: 1, kept: 1 }, "되돌린 칸은 미리 보기에서 다시 채울 수로");
       await load(job, URL, data, { apply: true, runBy: "test", opts });
       eq((await prof("ga")).result_gifted, "합");
+      // 다시 넣은 뒤 사람이 비운 칸은 또 넣어도 다시 채우지 않음 · 되돌리기도 손대지 않음
       await sql`update admission.profiles set result_gifted = '', ver = ver + 1 where track_id = ${W.ga.tid}`;
       await load(job, URL, data, { apply: true, runBy: "test", opts });
       eq((await prof("ga")).result_gifted, "", "사람이 비운 칸은 다시 채우지 않음");
@@ -118,7 +125,7 @@ Deno.test({ name: "과학고 옮기기: 사람이 만든 입시 칸의 영재학
       await sql`delete from people.student_tracks where student_id = any(${sids}::uuid[])`;
       await sql`delete from people.students where id = any(${sids}::uuid[])`;
     }
-    await sql`delete from core.migration_runs where detail->>'job' = 'sci' and run_by = 'test'`;
+    await sql`delete from core.migration_runs where detail->>'job' = 'sci' and (run_by = 'test' or detail->>'undo' = 'true')`;
     if (!hadKey) await sql`delete from core.settings where key = 'admission_link_key'`;
     await sql.unsafe(`drop schema if exists science cascade`);
     await sql.end();

@@ -58,9 +58,15 @@ const PFILL_COND = (p: string) => String.raw`${p}.created_by = '${RECORD_BY}' an
     and ${p}.student_memo = '' and not ${p}.essay_teacher_lock`;
 /** 옛 영재학교 결과를 W-HUB 값으로(합·불·대기·빈 값 밖은 빈 값). x = 옛 학생 줄 */
 const RG = String.raw`case when x->>'gifted' in ('', '합', '불', '대기') then x->>'gifted' else '' end`;
-/** 지난 넣기들이 사람이 만든 입시 칸에 채운 영재학교 결과(등록 줄 번호 → 넣은 값) */
-const GFILLED = String.raw`(select distinct f.key::bigint as tid, f.value as v from core.migration_runs r, jsonb_each_text(case when jsonb_typeof(r.detail->'report'->'gifted_filled_existing') = 'object'
-    then r.detail->'report'->'gifted_filled_existing' else '{}' end) f where r.detail->>'job' = 'sci' and r.result = 'ok')`;
+/**
+ * 지난 넣기가 사람이 만든 입시 칸에 채우고 아직 되돌리지 않은 영재학교 결과(등록 줄 번호 → 넣은 값). 넣기는 이 칸을 다시 채우지 않고(사람이 비웠을 수 있음), 되돌리기는 이 칸만 비운다.
+ * 되돌리기가 비운 칸은 실행 기록에 되돌리기 줄(result 빈 값, detail.undo, report.gifted_undone)로 남기고, 그 뒤 넣기가 없으면 여기서 뺀다 — 그래서 넣기 → 되돌리기 → 다시 넣기면 다시 채운다(검수 중간 12-08).
+ */
+const GFILLED = String.raw`(select g.tid, g.v from (select distinct on (f.key) f.key::bigint as tid, f.value as v, r.id as rid
+    from core.migration_runs r, jsonb_each_text(case when jsonb_typeof(r.detail->'report'->'gifted_filled_existing') = 'object' then r.detail->'report'->'gifted_filled_existing' else '{}' end) f
+    where r.detail->>'job' = 'sci' and r.result = 'ok' order by f.key, r.id desc) g
+  where g.rid > coalesce((select max(u.id) from core.migration_runs u where u.detail->>'job' = 'sci' and u.detail->>'undo' = 'true'
+    and u.detail->'report'->'gifted_undone'->>(g.tid::text) is not null), 0))`;
 /** 학생 줄 x 의 바뀐 칸 목록. 영재학교 결과는 옮길 때만 */
 const CHANGED = String.raw`(select coalesce(jsonb_agg(c), '[]'::jsonb) from jsonb_array_elements_text(coalesce(x->'changed_fields', '[]')) c where c <> 'result_gifted' or ${GIFTED_COL})`;
 
@@ -448,6 +454,10 @@ ${UNDO_FILL("sci", BY)}
 -- 사람이 만든 입시 칸에 채운 영재학교 결과: 넣은 값 그대로면 빈 값으로(ver 올림)
 create temp table _ugf on commit drop as select p.track_id from admission.profiles p join ${GFILLED} g on g.tid = p.track_id where p.result_gifted = g.v;
 update admission.profiles p set result_gifted = '', ver = p.ver + 1, updated_at = now() where p.track_id in (select track_id from _ugf);
+insert into core.migration_runs (source, target, result, detail, run_by)
+  select '되돌리기(sci) — 사람이 만든 입시 칸에서 비운 영재학교 결과', 'admission.profiles.result_gifted', '',
+    jsonb_build_object('job', 'sci', 'undo', true, 'report', jsonb_build_object('gifted_undone', (select jsonb_object_agg(track_id::text, true) from _ugf))), '${BY} undo'
+  where exists (select 1 from _ugf);
 -- 학생 답: 손대지 않은 것(시각 = 질문을 만든 시각)만. 예상질문: 남은 답이 없고 다시 만들지 않았을 때(created_by 그대로)
 create temp table _ua on commit drop as select a.id, (a.updated_at = i.created_at) as clean from admission.interview_answers a
   join admission.interviews i on i.track_id = a.track_id and i.kind = a.kind and i.created_by = '${BY}';
