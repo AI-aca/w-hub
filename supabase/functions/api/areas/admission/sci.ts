@@ -54,7 +54,7 @@ const passIn = (v: unknown): PassValue => {
 };
 const keyIn = (v: unknown): PassKey => {
   const s = String(v ?? "");
-  if (!(PASS_KEYS as readonly string[]).includes(s)) fail("1차·2차·최종 중에서 고르세요.");
+  if (!(PASS_KEYS as readonly string[]).includes(s)) fail("영재학교·1차·2차·최종 중에서 고르세요.");
   return s as PassKey;
 };
 
@@ -66,12 +66,12 @@ export default [
       const t = await trackOf(tx, ws, access!, b.track_id);
       const key = keyIn(b.key), value = passIn(b.value);
       const [cur] = await tx`select result_1st, result_2nd from admission.profiles where track_id = ${t.id}`;
-      if (key !== "result_1st" && cur?.result_1st === "불") fail("1차가 '불'이면 2차·최종은 '불'로 고정됩니다. 1차를 먼저 바꾸세요.");
+      if ((key === "result_2nd" || key === "result_final") && cur?.result_1st === "불") fail("1차가 '불'이면 2차·최종은 '불'로 고정됩니다. 1차를 먼저 바꾸세요.");
       if (key === "result_final" && cur?.result_2nd === "불") fail("2차가 '불'이면 최종은 '불'로 고정됩니다. 2차를 먼저 바꾸세요.");
       const up = passCascade(key, value);
       const ver = await saveProfile(tx, t.id, b.ver, me.email, up);
       await log(tx, me.email, "합불 고치기", { track_id: t.id, [PASS_KO[key]]: value }, ws, AREA);
-      const [p] = await tx`select result_1st, result_2nd, result_final from admission.profiles where track_id = ${t.id}`;
+      const [p] = await tx`select result_1st, result_2nd, result_final, result_gifted from admission.profiles where track_id = ${t.id}`;
       return { ok: true, ver, ...p };
     },
   }),

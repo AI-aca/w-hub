@@ -98,10 +98,14 @@ Deno.test({ name: "합불: 원본 연쇄(1차 불 → 2·최종 불, 1차 합·�
   eq([ver, pass((await rows())["가상과가:2028"])], [1, ["", "", "대기"]], "앞 시험의 최종 대기");
   let r = ok200(await W(T.ed, "admPassSave", { track_id: K.A, key: "result_1st", value: "불", ver }));
   eq(pass(r), ["불", "불", "불"]);
+  // 영재학교 결과(0017): 과학고 1차·2차·최종과 따로 — 1차 '불'이어도 고칠 수 있고, 서로 바꾸지 않음
+  r = ok200(await W(T.ed, "admPassSave", { track_id: K.A, key: "result_gifted", value: "합", ver: r.ver }));
+  eq([...pass(r), r.result_gifted], ["불", "불", "불", "합"], "영재학교 합 — 과학고 칸은 그대로");
+  eq((await W(T.ed, "admPassSave", { track_id: K.A, key: "result_gifted", value: "합격", ver: r.ver })).json.error, "합불은 대기·합·불 중에서 고르세요.");
   eq((await W(T.ed, "admPassSave", { track_id: K.A, key: "result_2nd", value: "합", ver: r.ver })).json.error, "1차가 '불'이면 2차·최종은 '불'로 고정됩니다. 1차를 먼저 바꾸세요.");
   eq((await W(T.ed, "admPassSave", { track_id: K.A, key: "result_1st", value: "합", ver })).status, 409, "옛 ver");
   r = ok200(await W(T.ed, "admPassSave", { track_id: K.A, key: "result_1st", value: "합", ver: r.ver }));
-  eq(pass(r), ["합", "대기", "대기"]);
+  eq([...pass(r), r.result_gifted], ["합", "대기", "대기", "합"], "1차를 바꿔도 영재학교 결과는 그대로");
   r = ok200(await W(T.ed, "admPassSave", { track_id: K.A, key: "result_2nd", value: "불", ver: r.ver }));
   eq(pass(r), ["합", "불", "불"]);
   eq((await W(T.ed, "admPassSave", { track_id: K.A, key: "result_final", value: "합", ver: r.ver })).json.error, "2차가 '불'이면 최종은 '불'로 고정됩니다. 2차를 먼저 바꾸세요.");
@@ -110,8 +114,9 @@ Deno.test({ name: "합불: 원본 연쇄(1차 불 → 2·최종 불, 1차 합·�
   eq(pass(r), ["합", "합", "합"]);
   ver = r.ver;
   eq((await W(T.ed, "admPassSave", { track_id: K.A, key: "result_1st", value: "", ver })).json.error, "합불은 대기·합·불 중에서 고르세요.");
-  eq((await W(T.ed, "admPassSave", { track_id: K.A, key: "nope", value: "합", ver })).json.error, "1차·2차·최종 중에서 고르세요.");
-  eq(pass((await rows(T.vw))["가상과가:2028"]), ["합", "합", "합"], "목록에 보임");
+  eq((await W(T.ed, "admPassSave", { track_id: K.A, key: "nope", value: "합", ver })).json.error, "영재학교·1차·2차·최종 중에서 고르세요.");
+  const lr = (await rows(T.vw))["가상과가:2028"];
+  eq([...pass(lr), lr.result_gifted], ["합", "합", "합", "합"], "목록에 보임(영재학교 포함)");
   eq((await rows(T.vw))["가상과해:2029"].result_1st, "", "학년도마다 따로");
 }});
 

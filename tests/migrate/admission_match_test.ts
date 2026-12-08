@@ -92,6 +92,18 @@ Deno.test({ name: "옮기기 학생 맞추기 vs 화면 같은 학생(가상 10�
     const risky = cases.filter((k) => (got[k.id].act === "new" && screen[k.id] === "same") || (got[k.id].act === "link" && screen[k.id] !== "same"));
     eq(risky.map((k) => k.id), [], "같은 사람이 둘 생기거나 다른 사람에게 잇는 일 없음");
 
+    // --same-center=link(총괄 결정 12-08): 학교 글자만 다른 k4 만 잇기로 바뀌고(화면도 같은 학생), 나머지 결정은 그대로 — 다른 사람에게 잇는 일 0
+    const gotL: Record<string, { act: string; sid: string | null }> = {};
+    for (const k of cases) {
+      await sql`delete from _in`;
+      await sql`insert into _in values (${sql.json({ rows: [{ t: "student", id: k.id, name: bt(k.name), school: bt(k.school), center: bt(k.center.replace("센터", "")) }], opts: { same_center: "link" } } as never)})`;
+      const [m] = await sql.unsafe(matchSql({ source: "zz_match", aliasKey: "x->>'id'", year: "2028" }));
+      gotL[k.id] = { act: m.act, sid: m.sid };
+    }
+    eq(Object.fromEntries(cases.map((k) => [k.id, gotL[k.id].act])), Object.fromEntries(cases.map((k) => [k.id, k.id === "k4" ? "link" : k.move])), "link 일 때 옮기기 결정");
+    eq(gotL.k4.sid, ddo);
+    eq(cases.filter((k) => gotL[k.id].act === "link" && screen[k.id] !== "same").map((k) => k.id), [], "link 여도 화면이 다른 학생으로 보는 학생에게 잇는 일 없음");
+
     // 옛 자료 안에서 빈칸만 다른 같은 이름 둘 → 둘 다 넣지 않음
     await sql`delete from _in`;
     await sql`insert into _in values (${sql.json({ rows: [{ t: "student", id: "d1", name: "가상 하", school: "가상중", center: "송도" }, { t: "student", id: "d2", name: "가상 하", school: "가상중", center: "송도" }], opts: {} } as never)})`;

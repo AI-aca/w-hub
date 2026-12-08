@@ -12,6 +12,7 @@ import { copyFiles, pairsOf, unlinkedOf } from "../../tools/migrate/record_files
 import { FAKE_KEY, serveStorage } from "../server/fake_storage.ts";
 import { gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score.ts";
 import "./admission_match_test.ts"; // 6-13 뒤: 학생 맞추기 vs 화면 같은 학생(CI 가 이 파일을 부르므로 함께 돈다. 먼저 돌고 자기 학생을 지운다)
+import "./admission_link_test.ts"; // 6단계 잇기 옵션(--same-center=link · --fill-school) — 위와 같이 먼저 돌고 자기 것을 지운다
 
 const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 const sql = postgres(URL, { prepare: false, max: 1, onnotice: () => {} });

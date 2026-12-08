@@ -3,8 +3,8 @@
 
 /** 합불 값(원본 '합'·'불'·'대기', 빈 값 = 아직 안 정함) */
 export const PASS_VALUES = ["", "대기", "합", "불"] as const;
-export const PASS_KEYS = ["result_1st", "result_2nd", "result_final"] as const;
-export const PASS_KO: Record<typeof PASS_KEYS[number], string> = { result_1st: "1차 합불", result_2nd: "2차 합불", result_final: "최종 합불" };
+export const PASS_KEYS = ["result_1st", "result_2nd", "result_final", "result_gifted"] as const;
+export const PASS_KO: Record<typeof PASS_KEYS[number], string> = { result_1st: "1차 합불", result_2nd: "2차 합불", result_final: "최종 합불", result_gifted: "영재학교 합불" };
 
 /** 학생 링크 주소(52번 D-20 B안): 옛 과학고 사이트와 같은 모양 '<사이트 주소>?student=<값>'.
  *  새 링크 값은 24자(영문·숫자·-·_), 옛 링크(영문 대소문자·숫자 10~15자)와 겹치지 않는다 — 학생용 화면(6-11)이 둘 다 받는다(옛 값은 student_aliases 'sci').

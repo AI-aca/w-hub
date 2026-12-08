@@ -142,7 +142,7 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
   const hadKey = (await sql`select 1 from core.settings where key = 'admission_link_key'`).length > 0;
   const recTrack = await setWhub();
   const data = await extract(job, URL);
-  const opts = { school_years: schoolYearsOpt(`${PAST}-${FUT}`), gifted: "skip" };
+  const opts = { school_years: schoolYearsOpt(`${PAST}-${FUT}`), gifted: "column" };
   const before = await counts();
 
   await t.step("원본 대조값: 학생 9 · 자소서 13 · 피드백 2 · AI 3 · 첨삭 2 · 예상질문 2 · 생기부 글 3 · 채점 2 · 설정 10(같은 키 두 줄 2쌍) · 저장소 파일 6", () => {
@@ -170,7 +170,11 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
     eq(await counts(), before, "아무것도 쓰지 않음");
     eq(p.students, { new: 3, link: 1, review_dup: 2, review_year: 1, review_long: 1, skip_range: 1 });
     // 자르지 않음: W-HUB 칸 길이를 넘는 학생은 넣지 않고 칸 이름과 함께 목록 · 합불 값 바꾸기는 칸별 건수·옛 번호 · 20000자 넘는 답은 넣지 않고 목록
-    eq([p.long_fields, p.value_changed, p.broken.iq_answer_too_long], [{ math_teacher: 1, student_memo: 1 }, { result_2nd: 1 }, 1]);
+    eq([p.long_fields, p.value_changed, p.broken.iq_answer_too_long], [{ math_teacher: 1, student_memo: 1 }, { result_2nd: 1, result_gifted: 1 }, 1]);
+    eq(p.review.find((r: J) => r.old_id === S.short && r.reason === "value_changed").fields, ["result_gifted"], "영재학교 결과 '-' 는 빈 값으로 바꿔 넣고 목록");
+    const sk = await preview(job, URL, data, { ...opts, gifted: "skip" }) as J;
+    eq([sk.value_changed, sk.review.some((r: J) => r.old_id === S.short && r.reason === "value_changed")], [{ result_2nd: 1 }, false], "skip 이면 영재학교 결과는 목록에서 뺌(옮기지 않음)");
+    eq([p.match.same_center, p.match.linked_by, p.match.review_match_by], ["stop", { school: 1 }, {}], "잇기 옵션 기본 = 멈춤 · 까닭별 개수");
     eq(p.review.find((r: J) => r.old_id === S.lng).fields, ["math_teacher", "student_memo"]);
     eq(p.review.find((r: J) => r.old_id === S.neu && r.reason === "value_changed").fields, ["result_2nd"]);
     eq(p.hidden_in_student_list, 1, "옛 숨김 새 학생은 [학생] 목록에 사용 중으로 들어감(입시 등록 줄만 끝냄) — 수를 냄");
@@ -179,7 +183,7 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
     eq(p.rows.ps, { in: 8, bad_label: 1, orphan: 1, skip_range: 1, review_dup: 1, no_time: 1 });
     eq([p.rows.ai, p.rows.ann, p.rows.iq, p.rows.parsed], [{ in: 2, bad_type: 1 }, { in: 1, bad_color: 1 }, { in: 1, broken: 1 }, { in: 2, dup: 1 }]);
     eq([p.rows.set, p.rows.obj], [{ in: 4, not_moved: 3, dup_older: 1, dup_tie: 2 }, { in: 2, ref: 2, not_pdf: 1, kind_unknown: 1 }]);
-    eq(p.gifted.by_value, { "합": 1, "대기": 7, "-": 1 }, "영재 결과는 값 종류별 학생 수(옮기지 않음)");
+    eq([p.gifted.by_value, p.gifted.mode], [{ "합": 1, "대기": 7, "-": 1 }, "column"], "영재학교 결과는 값 종류별 학생 수");
     eq([p.score_ai, p.basis_target_differs], [{ missing_mark: 1, differs: 1, without_basis: 1 }, 1], "🚨 는 학생 점수 글에서 · 점수 글과 총점이 다른 채점 · 채점 없는 점수 글 · 지원학교가 다른 채점");
     eq([p.broken.iq_questions, p.broken.iq_answer_no_question, p.broken.basis_details, p.broken.lock_column_missing], [1, 1, 1, 0]);
     const rv = p.review.map((r: J) => `${r.kind}:${r.old_id}:${r.reason}`);
@@ -196,7 +200,10 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
   await t.step("넣기는 옮길 학년도(--school-years)와 영재 결과 처리(--gifted)가 꼭 있어야 함 · 시험 실행은 되돌림", async () => {
     await rejects(load(job, URL, data, { apply: true, runBy: "test", opts: {} }), /school-years/);
     await rejects(load(job, URL, data, { apply: true, runBy: "test", opts: { school_years: opts.school_years } }), /--gifted=skip/);
-    await rejects(load(job, URL, data, { apply: true, runBy: "test", opts: { ...opts, gifted: "column" } }), /칸이 아직 없습니다/);
+    await rejects(load(job, URL, data, { apply: true, runBy: "test", opts: { ...opts, gifted: "가상" } }), /--gifted=column/);
+    eq(await counts(), before);
+    const sk = await load(job, URL, data, { apply: false, runBy: "test", opts: { ...opts, gifted: "skip" } }) as J;
+    eq([sk.report.gifted, sk.report.gifted_moved, sk.report.gifted_not_moved], ["skip", 0, 4], "skip 이면 옮기지 않은 학생 수를 결과에");
     eq(await counts(), before);
     await load(job, URL, data, { apply: false, runBy: "test", opts });
     eq(await counts(), before);
@@ -215,7 +222,10 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
       [3, 3, 2, 1, 8, 2, 2]);
     eq([r.report.interviews, r.report.answers, r.report.schools, r.report.materials, r.report.access_rows], [1, 1, 1, 2, 2]);
     eq([r.report.rows.fb, r.report.rows.set], [{ in: 1, exists: 1 }, { in: 4, not_moved: 3, dup_older: 1, dup_tie: 2 }]);
-    eq([r.report.gifted, r.report.gifted_not_moved], ["skip", 4], "영재 결과는 옮기지 않은 학생 수를 결과에");
+    eq([r.report.gifted, r.report.gifted_moved, r.report.gifted_not_moved], ["column", 3, 0], "영재학교 결과를 옮김('-' 는 빈 값)");
+    eq((await sql`select a.source_key, p.result_gifted from people.student_aliases a join people.student_tracks t on t.student_id = a.student_id and t.track = 'sci'
+      join admission.profiles p on p.track_id = t.id where a.source = 'sci' and a.source_key like 'id:%' order by a.source_key`).map((x) => x.result_gifted), ["합", "대기", "", "대기"],
+      "새·끝·짧은(옛 '-')·6-7 학생 순서: 합·대기·빈 값·대기");
     eq((await one(`select value from core.settings where key = 'admission_sms_notice'`)).value, "가상 안내 문구", "같은 키 두 줄이면 고친 시각이 늦은 줄");
     eq((await one(`select count(*)::int n from ai.prompts where created_by = '${BY}' and key = 'iq_ps'`)).n, 0, "가장 늦은 시각이 같은 키는 옮기지 않음");
     eq((await one(`select missing_terms, total::float8 as total from admission.diagnoses where legacy_key = '${REF.basis}${U(1)}'`)), { missing_terms: true, total: 312.5 },
@@ -305,6 +315,7 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
       { tracks: 1, profiles: 1, aliases: 1 }, "학생이 고친 답이 남은 학생은 등록 줄·입시 칸·옛 링크 별칭까지 그대로(입시 목록에서 열림)");
     const p = await one(`select teacher_name, essay_status, updated_by from admission.profiles where track_id = ${recTrack}`);
     eq([p.teacher_name, p.essay_status, p.updated_by], ["가상쌤", "작성전", RECORD_BY]);
+    eq((await one(`select result_gifted from admission.profiles where track_id = ${recTrack}`)).result_gifted, "", "채운 영재학교 결과도 처음 값(빈 값)으로");
     eq((await one(`select count(*)::int n from admission.essay_schools where school_name = '경기북과학고'`)).n, 1, "사람이 만든 학교 설정은 그대로");
     eq((await one(`select count(*)::int n from people.student_aliases where source = 'record'`)).n, 1, "6-7 별칭은 그대로");
     // PR #60 재검수 2: 6-7 로 먼저 들어온 학생에 남은 것은 6-7 자료뿐(과학고 입시 자료 없음) → 과학고 별칭은 지우고, 6-7 등록 줄·학생은 그대로

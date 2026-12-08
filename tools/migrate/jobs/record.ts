@@ -10,6 +10,8 @@
 //     이미 옮긴 학생(people.student_aliases 'record' 옛 번호) → 그 학생(link_alias).
 //     W-HUB [학생] 목록(와이즈만)에 같은 이름이 없으면 새 학생(new, 옛 숨김이면 보관). 하나뿐이고 학교·센터가 같고 사용 중이면 잇기(link).
 //     그 밖(동명이인 여럿·학교/센터 다름·보관 중) → '확인 필요'(review_match). 새로 만들기 전에 늘 목록에서 먼저 찾는다(같은 사람이 둘 생기지 않게).
+//     --same-center=link: 이름·센터가 같고 W-HUB 에 그 이름이 한 명뿐(사용 중·동명 번호 0)이면 학교가 달라도 잇는다(W-HUB 학교는 바꾸지 않음).
+//     --fill-school: 그렇게 이은 학생의 W-HUB 학교가 빈칸이면 옛 학교로 채운다(되돌리기에서 빈칸으로). 공통 규칙 admission_common.ts.
 //     넣는 학생마다 영재학교·과학고 등록 줄(student_tracks 'sci', 그 학년도)과 입시 칸(profiles, 담당 교사 글자)을 없을 때만 만든다.
 //     옛 선생님 메모는 새 학생에만(이미 있던 학생의 메모는 덮지 않고 '메모 다름' 개수로 알림).
 //  2) 생기부 파일(record_files) → admission.record_files(legacy_key 'record.record_files:<옛 번호>'). 파일 위치는 '<학생>/legacy-<옛 번호>.pdf'
@@ -26,7 +28,7 @@
 // 개인정보: 자료는 매개변수로만(lib.ts). 미리 보기·확인 목록·결과에는 개수와 옛 번호만 — 이름·학교·글 없음.
 import type { Job } from "../lib.ts";
 import { CAT_NAME } from "../../../supabase/functions/api/lib/admission_exwords.ts";
-import { ADV_REPORT, FP, KEEP_STUDENTS, matchSql, MD, ROWS, UNDO_DIAGS, WS } from "./admission_common.ts";
+import { ADV_REPORT, FILL_REPORT, FILL_SCHOOL, FP, KEEP_STUDENTS, MATCH_PLAN, matchSql, MD, ROWS, UNDO_DIAGS, UNDO_FILL, WS } from "./admission_common.ts";
 
 export const BY = "migrate:record";
 /** 실서버로 보이는 곳에 넣기·되돌리기를 할 때 함께 넘겨야 하는 확인 글자(--live-ok=…). 시험 DB(localhost)에는 필요 없다 */
@@ -98,6 +100,7 @@ const IN_STUDENT = (sidCol: string) => String.raw`(select st_.sid from _st st_ w
 
 const load = String.raw`
 create temp table _st on commit drop as ${MATCH};
+${FILL_SCHOOL("_st")}
 -- 1) 새 학생 → 번호를 _st 에 적음
 for v_rec in select okey, x, cen from _st where act = 'new' order by okey loop
   with ins as (
@@ -225,6 +228,7 @@ select jsonb_build_object(
       when exists (select 1 from ai.prompts p where p.workspace_id = '${WS}' and p.area = 'admission' and p.key = pk.key) then 'done' else 'new' end) from pk),
   'scoring', (select case when exists (select 1 from core.settings where key = 'admission_scoring') then 'exists' when x is null then 'none' else 'new' end
               from (select (select x from ${ROWS("scoring")} q limit 1) as x) s),
+  'match', ${MATCH_PLAN("st")},
   'memo_differs', (select count(*) from st join people.students p on p.id = st.sid where st.act in ('link', 'link_alias') and st.x->>'memo' <> '' and p.memo <> st.x->>'memo'),
   'review', coalesce((select jsonb_agg(jsonb_build_object('old_id', okey, 'reason', act, 'same_name', nc, 'same_name_old', on_) order by act, okey) from st where act like 'review%'), '[]'::jsonb),
   'review_how', '옛 번호(old_id)만 — 이름은 원본에서 이 번호로 찾아 확인한 뒤, review_year 는 --years 파일에 학년도를 넣고 review_match·review_center 는 W-HUB [학생]에서 정리한 뒤, review_dup(옛 자료 안 같은 이름 same_name_old 명)은 원장님께 같은 사람인지 여쭌 뒤 다시 미리 보기'
@@ -242,10 +246,13 @@ const report = String.raw`select jsonb_build_object(
   'scoring', (select coalesce(min(act), 'none') from _sc),
   'scoring_value', (select v from _sc where act = 'new'),
   'diag_advice_md5', ${ADV_REPORT(REF.diag, "diag")},
+  'school_filled', ${FILL_REPORT},
   'review', (select count(*) from _st where act like 'review%'))`;
 
 /** 되돌리기: 이 프로그램이 넣은 줄만(옛 번호 열쇠·'${BY}' 표시). 그 뒤 사람이 고친 줄·사람이 이어 쓴 줄은 남기고 '사람이 고쳐서 남김' 개수로 알린다. */
 export const UNDO = String.raw`
+-- 학교 채우기(--fill-school)로 채운 학교: 그대로면 빈칸으로
+${UNDO_FILL("record")}
 -- 진단: 처방을 넣을 때 그대로인 것만(사람이 처방을 다시 만들었으면 남김 — 공통 UNDO_DIAGS). 파일: 숨기지 않았고, 남은 진단이 가리키지 않을 때만
 ${UNDO_DIAGS("record", REF.diag, "diag_advice_md5")}
 create temp table _uf on commit drop as select r.id, (r.status = 'active' and not exists (select 1 from admission.diagnoses g where g.record_file_id = r.id)) as clean

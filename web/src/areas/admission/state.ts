@@ -21,7 +21,7 @@ export interface Row {
   job: "queued" | "running" | null;
   /** 과학고 쪽 입시 칸(6-8): ver = 입시 칸 번호(처음 = 0), track_ver = 등록 줄 번호. 합불 '' = 아직 안 정함(화면은 '대기') */
   track_ver: number; ver: number; is_reference: boolean; math_teacher: string; science_teacher: string; target_school: string;
-  result_1st: string; result_2nd: string; result_final: string;
+  result_1st: string; result_2nd: string; result_final: string; result_gifted: string;
 }
 export interface ListResp { rows: Row[]; years: { school_year: number; active: number; all: number }[]; target: number; ai: boolean; schools: string[] }
 export interface FileRow { id: number; stage: Stage; file_name: string; file_size: number; uploaded_at: string; has_file: boolean; has_text: boolean; parsed_at: string | null; by_name: string; diagnosed: number }

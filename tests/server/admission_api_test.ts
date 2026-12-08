@@ -570,6 +570,7 @@ Deno.test({ name: "엑셀 백업(품질 1차): 관리만 · 연락처 없음 · 
   ok(!all.includes("010-0000"), "연락처 없음");
   ok(!/연락|전화/.test(JSON.stringify(b.sheets.map((x: J) => x.rows[0]))), "연락처 칸 없음");
   const stu = b.sheets[0].rows as unknown[][];
+  eq(stu[0].slice(11, 15), ["영재학교", "1차", "2차", "최종"], "영재학교 결과 칸(0017)은 과학고 1차 앞");
   ok(stu.some((r) => r[0] === "가상사") && stu.some((r) => r[0] === "가상나"), "전체 관리는 모든 센터");
   const es = b.sheets[1].rows as string[][];
   eq(es[0].slice(-3), ["내용", "내용 (이어서 2)", "내용 (이어서 3)"], "긴 글은 3칸으로");

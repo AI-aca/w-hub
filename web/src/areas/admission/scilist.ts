@@ -1,5 +1,5 @@
 // 입시 › 학생 목록의 '합격·링크' 보기(6-8) — 원본 과학고 사이트(eb11e38) 대시보드 칸:
-//   학년도·센터·학생·현재 학교·지원학교·1차/2차/최종 합불·링크·문자·관리. 목록은 6-3 학생 목록 하나(view.ts)이고, 이 파일은 그 표의 칸과 [입시 정보] 창만 만든다.
+//   학년도·센터·학생·현재 학교·지원학교·(W-HUB 더함: 영재학교 합불)·1차/2차/최종 합불·링크·문자·관리. 목록은 6-3 학생 목록 하나(view.ts)이고, 이 파일은 그 표의 칸과 [입시 정보] 창만 만든다.
 //   합불: 고르면 바로 저장(원본과 같음). 1차 '불'이면 2차·최종은 '불'로 잠기고, 2차 '불'이면 최종이 잠긴다. 앞 단계를 바꾸면 뒤 단계가 따라 바뀐다(서버 passCascade).
 //   링크·문자: 서버가 링크 값을 주면 화면이 주소(지금 사이트 주소?student=값, 52번 D-20 B안)와 원본 문구를 만들어 복사한다. 참고용 학생·끝낸 학생은 '-'(원본과 같음).
 //   [입시 정보]: 지원학교·수학/과학 담당·참고용(입력 이상), 입시 학년도·입시 관리 끝내기/다시 관리·새 링크(관리). 이름·학교·센터·연락처는 [학생]에서 고친다(같은 정보를 두 곳에 두지 않음).
@@ -18,14 +18,14 @@ const cn = (app: App, id: number | null) => centersOf(app).find((c) => c.id === 
 const stop = (e: Event) => e.stopPropagation();
 const PASS_CLS: Record<string, string> = { 합: "chip ok", 불: "chip bad" };
 const shown = (v: string) => v || "대기";
-/** 앞 단계가 '불'이라 잠긴 칸(원본: 1차 불 → 2차·최종, 2차 불 → 최종) */
-const locked = (r: Row, k: PassKey) => (k !== "result_1st" && r.result_1st === "불") || (k === "result_final" && r.result_2nd === "불");
+/** 앞 단계가 '불'이라 잠긴 칸(원본: 1차 불 → 2차·최종, 2차 불 → 최종). 영재학교 결과는 과학고 단계와 따로라 잠기지 않는다 */
+const locked = (r: Row, k: PassKey) => ((k === "result_2nd" || k === "result_final") && r.result_1st === "불") || (k === "result_final" && r.result_2nd === "불");
 /** 링크·문자가 없는 학생(원본 '-') */
 const noLink = (r: Row) => r.is_reference || r.track_status !== "active" || r.student_status !== "active";
 
 async function savePass(app: App, r: Row, k: PassKey, v: string): Promise<void> {
   try {
-    const p = await api<{ ver: number; result_1st: string; result_2nd: string; result_final: string }>("admPassSave", { track_id: r.track_id, key: k, value: v, ver: r.ver });
+    const p = await api<{ ver: number; result_1st: string; result_2nd: string; result_final: string; result_gifted: string }>("admPassSave", { track_id: r.track_id, key: k, value: v, ver: r.ver });
     Object.assign(r, p);
   } catch (e) {
     toast(`합불 상태 저장 실패: ${errMsg(e)}`, "bad");
@@ -70,7 +70,7 @@ export function sciCols(app: App): Col<Row>[] {
       cell: (r) => html`<b>${r.is_reference ? html`<span class="chip">참고</span> ` : nothing}${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}` },
     { key: "s", label: "현재 학교", value: (r) => sch(r.school_name) },
     { key: "t", label: "지원학교", value: (r) => r.target_school || null, cell: (r) => r.target_school || html`<span class="note">미정</span>` },
-    pass("result_1st", "1차"), pass("result_2nd", "2차"), pass("result_final", "최종"),
+    pass("result_gifted", "영재학교"), pass("result_1st", "1차"), pass("result_2nd", "2차"), pass("result_final", "최종"),
     ...(ed ? [
       { key: "lk", label: "링크", value: () => null, cell: (r: Row) => (noLink(r) ? html`<span class="note">-</span>`
         : html`<button class="btn sm" aria-label=${`${label(r)} 링크 복사`} @click=${(e: Event) => { stop(e); void copyLink(r); }}>링크</button>`) },

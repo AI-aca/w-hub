@@ -138,8 +138,8 @@ function listMain(app: App): TemplateResult {
       <p class="note" style="margin:0 0 4px">영재학교·과학고 입시 관리 학생(학생 › 구분에서 등록한 학생)${iq ? "의 AI 예상 면접 질문 현황입니다. [답변 확인]을 누르면 질문과 학생 답을 봅니다. 만들기·다시 만들기는 학생 한 명 › 예상질문 탭에서 합니다." : es ? "의 자소서 현황입니다. 줄을 누르면 자소서 편집창이 열립니다." : sci ? "의 합격 결과와 학생 링크입니다. 합불은 고르면 바로 저장됩니다." : html`의 생기부 진단 현황입니다. 점수가 목표(${target}점) 이상이면 초록색입니다.`}
         새 학생은 <a href=${href(app.ws, "students")}>학생</a> › 학생 한 명 › 구분에서 '영재학교·과학고'로 등록합니다(막 만든 학생이 학생 첫 목록에 없으면 학생 화면 왼쪽 검색 칸에 이름을 넣어 찾습니다).</p>
       ${views}
-      ${iq ? iqKpis(all, kpi) : es ? essayKpis(all, kpi) : sci ? html`<div class="kpis k5" aria-label="합격 현황">
-        ${kpi("전체 학생", all.length)}${kpi("1차 합격", all.filter((r) => r.result_1st === "합").length)}${kpi("2차 합격", all.filter((r) => r.result_2nd === "합").length)}
+      ${iq ? iqKpis(all, kpi) : es ? essayKpis(all, kpi) : sci ? html`<div class="kpis k6" aria-label="합격 현황">
+        ${kpi("전체 학생", all.length)}${kpi("영재학교 합격", all.filter((r) => r.result_gifted === "합").length)}${kpi("1차 합격", all.filter((r) => r.result_1st === "합").length)}${kpi("2차 합격", all.filter((r) => r.result_2nd === "합").length)}
         ${kpi("최종 합격", all.filter((r) => r.result_final === "합").length)}${kpi("지원학교 미정", all.filter((r) => !r.target_school).length)}
       </div>` : html`<div class="kpis k5" aria-label="진단 현황">
         ${kpi("전체 학생", all.length)}${kpi("진단 완료", done.length)}${kpi("진단 전", all.length - done.length)}

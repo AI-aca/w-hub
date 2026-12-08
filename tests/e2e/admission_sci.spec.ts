@@ -80,18 +80,25 @@ test("합격·링크(입력): 원본 칸 · 합불 고르면 저장(1차 불 →
   await open(page, "sci-ed@test.kr");
   await sciView(page);
   await expect(page.getByRole("heading", { name: "합격·링크" })).toBeVisible();
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학년도", "센터", "학생", "현재 학교", "지원학교", "1차", "2차", "최종", "링크", "문자", "관리"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학년도", "센터", "학생", "현재 학교", "지원학교", "영재학교", "1차", "2차", "최종", "링크", "문자", "관리"]);
   await expect(page.getByLabel("진단 현황"), "합격·링크 보기에는 진단 숫자 대신 합격 숫자(PR #55 검수 낮음 3)").toHaveCount(0);
-  await expect(page.getByLabel("합격 현황").locator(".kpi .k")).toHaveText(["전체 학생", "1차 합격", "2차 합격", "최종 합격", "지원학교 미정"]);
+  await expect(page.getByLabel("합격 현황").locator(".kpi .k")).toHaveText(["전체 학생", "영재학교 합격", "1차 합격", "2차 합격", "최종 합격", "지원학교 미정"]);
   await expect(page.locator(".content table.t tbody tr").last(), "참고용 학생은 맨 뒤").toContainText("가상과참");
   const a = row(page, "가상과갑");
   await a.getByLabel("가상과갑 1차 합불").selectOption("불");
   await expect(a.getByLabel("가상과갑 2차 합불")).toBeDisabled();
   await expect(a.getByLabel("가상과갑 최종 합불")).toHaveValue("불");
+  // 영재학교 결과(0017): 과학고 1차·2차·최종과 따로 — 1차 '불'이어도 고를 수 있고, 고르면 바로 저장·합격 숫자에 셈
+  await expect(a.getByLabel("가상과갑 영재학교 합불")).toBeEnabled();
+  await a.getByLabel("가상과갑 영재학교 합불").selectOption("합");
+  await expect.poll(async () => (await db`select result_gifted, result_1st from admission.profiles where track_id = ${S.tA}`)[0]).toEqual({ result_gifted: "합", result_1st: "불" });
+  await expect(a.getByLabel("가상과갑 2차 합불")).toBeDisabled();
+  await expect(page.getByLabel("합격 현황").locator(".kpi").filter({ hasText: "영재학교 합격" }).locator(".v")).toHaveText("1");
   await expect(page).toHaveURL(/#\/weiz\/admission$/); // 고르기는 학생 화면으로 넘어가지 않음
   await a.getByLabel("가상과갑 1차 합불").selectOption("합");
   await expect(a.getByLabel("가상과갑 2차 합불")).toBeEnabled();
   await expect(a.getByLabel("가상과갑 2차 합불")).toHaveValue("대기");
+  await expect(a.getByLabel("가상과갑 영재학교 합불"), "1차를 바꿔도 영재학교 결과는 그대로").toHaveValue("합");
   await expect.poll(async () => (await db`select result_1st, result_2nd, result_final from admission.profiles where track_id = ${S.tA}`)[0]).toEqual({ result_1st: "합", result_2nd: "대기", result_final: "대기" });
   // 링크·문자
   await a.getByRole("button", { name: "가상과갑 링크 복사" }).click();
@@ -131,7 +138,7 @@ test("합격·링크(입력): 원본 칸 · 합불 고르면 저장(1차 불 →
 test("열람: 합불은 보기만 · 링크·문자·관리 칸 없음", async ({ page }) => {
   await open(page, "sci-vw@test.kr");
   await sciView(page);
-  await expect(page.locator(".content table.t thead th")).toHaveText(["학년도", "센터", "학생", "현재 학교", "지원학교", "1차", "2차", "최종"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["학년도", "센터", "학생", "현재 학교", "지원학교", "영재학교", "1차", "2차", "최종"]);
   await expect(row(page, "가상과갑").locator("select")).toHaveCount(0);
   await expect(row(page, "가상과갑")).toContainText("합");
   await expect(tabs(page)).toHaveText(["학생 목록", "입학요강·기출", "사용 안내"]);

@@ -144,9 +144,9 @@ export function finalSubmitCheck(labels: (string | number)[], textOf: (label: st
   return { ok: true };
 }
 
-export type PassKey = "result_1st" | "result_2nd" | "result_final";
+export type PassKey = "result_1st" | "result_2nd" | "result_final" | "result_gifted";
 export type PassValue = "" | "합" | "불" | "대기";
-/** 합불 연쇄(원본 updatePassStatus): 1차 불 → 2차·최종 불, 1차 합·대기 → 2차·최종 대기, 2차 불 → 최종 불, 2차 합·대기 → 최종 대기, 최종은 혼자 */
+/** 합불 연쇄(원본 updatePassStatus): 1차 불 → 2차·최종 불, 1차 합·대기 → 2차·최종 대기, 2차 불 → 최종 불, 2차 합·대기 → 최종 대기, 최종은 혼자. 영재학교 결과(result_gifted, 0017)는 과학고 1차·2차·최종과 따로(혼자) */
 export function passCascade(key: PassKey, value: PassValue): Partial<Record<PassKey, PassValue>> {
   const up: Partial<Record<PassKey, PassValue>> = { [key]: value };
   const rest: PassKey[] = key === "result_1st" ? ["result_2nd", "result_final"] : key === "result_2nd" ? ["result_final"] : [];
