@@ -35,17 +35,23 @@ const DUP = "같은 이름·번호·센터·학교의 학생이 이미 있습니
  *  이미 저장된 학교 이름이 정리 전 글자('가상 중학교')여도 정리해서 비교해 같은 학교가 둘로 갈라지지 않게 한다.
  *  같은 센터·이름은 차례로(내신 '명부에 새 학생'과 같은 잠금 이름) — 동시에 두 번 눌러도 하나만 들어간다. */
 const nameLock = (ws: string, center_id: number | null, name: string) => `student-name|${ws}|${center_id}|${name}`;
+/** 이름 정리: 앞뒤 빈칸을 떼고 안쪽 빈칸·탭·줄바꿈은 한 칸으로 */
+const normName = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
+/** 같은 이름인지 — 저장된 이름(name 칸)과 넣는 이름을 **양쪽 모두** 정리해서 비교한다(저장된 이름은 바꾸지 않는다).
+ *  한 명 만들기·고치기·여러 명 등록이 모두 이 하나를 쓴다(검수 Fp8X 중간: 옛 자료에 '가상  또'처럼 두 칸 이름이 있으면
+ *  넣는 쪽만 정리되어 같은 학생을 못 찾고 둘이 생겼다). */
+const sameName = (tx: Tx, name: string) => tx`btrim(regexp_replace(name, '[[:space:]]+', ' ', 'g')) = ${normName(name)}`;
 async function sameStudent(tx: Tx, ws: string, v: Ident, except: string | null) {
-  await tx`select pg_advisory_xact_lock(hashtext(${nameLock(ws, v.center_id, v.name)}))`;
+  await tx`select pg_advisory_xact_lock(hashtext(${nameLock(ws, v.center_id, normName(v.name))}))`;
   const rows = await tx`select id::text as id, school_name from people.students
-                        where workspace_id = ${ws} and status = 'active' and name = ${v.name} and name_no = ${v.name_no}
+                        where workspace_id = ${ws} and status = 'active' and ${sameName(tx, v.name)} and name_no = ${v.name_no}
                           and coalesce(center_id, 0) = ${v.center_id ?? 0} and id::text <> ${except ?? ""}`;
   return rows.find((r) => schoolName(r.school_name) === schoolName(v.school_name)) ?? null;
 }
 
 /** 이름: 안쪽 빈칸·탭·줄바꿈은 한 칸으로. 40자를 넘으면 말없이 자르지 않고 거절(검수 Tz4K 2-8 낮음) */
 function nameOf(v: unknown): string {
-  const s = str(String(v ?? "").replace(/\s+/g, " "), 1000);
+  const s = str(normName(v), 1000);
   if (s.length > 40) fail("이름은 40자까지 입력할 수 있습니다.");
   return s;
 }
@@ -53,8 +59,10 @@ const centerOf = (v: unknown) => (v == null || v === "" ? null : Number(v));
 
 /** before: 고치는 학생의 저장된 값(연락처는 바뀐 칸만 정리하려고) */
 function clean(b: Record<string, unknown>, before: Record<string, unknown> | null) {
-  const name = nameOf(b.name);
-  if (!name) fail("이름을 입력하세요.");
+  const nm = nameOf(b.name);
+  if (!nm) fail("이름을 입력하세요.");
+  // 이름 칸을 건드리지 않은 고치기(정리한 값이 같음)는 저장된 이름을 그대로 둔다 — 메모만 고쳐도 옛 두 칸 이름이 바뀌어 '이름 변경'이 남지 않게(학교와 같은 방식)
+  const name = before != null && normName(before.name) === nm ? String(before.name) : nm;
   const no = Number(b.name_no ?? 0);
   if (!Number.isInteger(no) || no < 0 || no > 99) fail("동명 번호는 0~99 입니다.");
   const ey = b.entry_year == null || b.entry_year === "" ? null : Number(b.entry_year);
@@ -267,7 +275,7 @@ export default [
             const v = clean(r, null);
             const hit = await sameStudent(tx, ws, v, null);
             const [s] = hit ? await tx`select id::text as id, name, name_no, school_name, center_id::int as center_id from people.students where id = ${hit.id}` : [];
-            const used = new Set((await tx`select name_no, school_name from people.students where workspace_id = ${ws} and status = 'active' and name = ${v.name}
+            const used = new Set((await tx`select name_no, school_name from people.students where workspace_id = ${ws} and status = 'active' and ${sameName(tx, v.name)}
                 and coalesce(center_id, 0) = ${v.center_id ?? 0}`).filter((x) => schoolName(x.school_name) === schoolName(v.school_name)).map((x) => Number(x.name_no)));
             let next = 1;
             while (used.has(next) && next < 99) next++;

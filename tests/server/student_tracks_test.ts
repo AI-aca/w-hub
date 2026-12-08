@@ -516,4 +516,32 @@ Deno.test({ name: "여러 명 등록: 반대 순서 동시(되풀이) · 서버 
   eq((await W(T.adm, "studentSave", { name: "가".repeat(41), center_id: so })).json.error, "이름은 40자까지 입력할 수 있습니다.");
 }});
 
+// 검수 Fp8X 중간: 옛 자료에 이름 안쪽 빈칸이 두 칸인 학생 — 같은 학생 비교는 양쪽 모두 정리한 값으로, 이름을 건드리지 않은 고치기는 저장된 이름 그대로
+Deno.test({ name: "이름 빈칸: 저장된 두 칸 이름도 같은 학생으로(한 명·여러 명) · 메모만 고치면 이름 그대로", ...opts, fn: async () => {
+  const sd = C["weiz:송도"];
+  const [o] = await sql`insert into people.students (workspace_id, name, center_id, school_name) values ('weiz', '가상  또', ${sd}, '가상중') returning id::text as id`;
+  const n = async () => (await sql`select count(*)::int as n from people.students where workspace_id = 'weiz' and status = 'active' and regexp_replace(name, '[[:space:]]+', ' ', 'g') = '가상 또'`)[0].n;
+  // (가) 한 칸·두 칸·앞뒤 빈칸 어느 쪽으로 넣어도 같은 학생
+  for (const nm of ["가상 또", "가상  또", " 가상\t또 "]) {
+    const r = await W(T.owner, "studentSave", { name: nm, center_id: sd, school_name: "가상중학교" });
+    eq([r.status, r.json.error], [400, "같은 이름·번호·센터·학교의 학생이 이미 있습니다. 동명이인이면 동명 번호를 바꾸세요."], `한 명 만들기 '${nm}'`);
+  }
+  const b = await W(T.owner, "studentBulkSave", { rows: [{ key: "a", name: "가상 또", center_id: sd, school_name: "가상중" }, { key: "b", name: "가상  또", center_id: sd, school_name: "가상중" }] });
+  eq((b.json.results as J[]).map((x) => [x.result, x.same?.id, x.next_no]), [["same", o.id, 1], ["same", o.id, 1]], "여러 명 등록도 같은 비교");
+  eq(await n(), 1, "같은 학생이 둘 생기지 않음");
+  // (나) 메모만 고친 저장: 이름은 저장된 두 칸 그대로, '이름' 변경 기록 없음. 화면이 한 칸으로 보낸 경우(정리하면 같음)도 그대로
+  for (const nm of ["가상  또", "가상 또"]) {
+    const g = (await W(T.owner, "studentGet", { id: o.id })).json.student;
+    const r = await W(T.owner, "studentSave", { ...g, name: nm, memo: `메모 ${nm.length}` });
+    eq(r.status, 200, JSON.stringify(r.json));
+    eq((await sql`select name from people.students where id = ${o.id}`)[0].name, "가상  또", `메모만 고침('${nm}') → 이름 그대로`);
+  }
+  const lg = await sql`select detail from core.audit_log where action = '학생 변경' and detail->>'id' = ${o.id}`;
+  eq([lg.length, lg.every((l) => !("이름" in (l.detail as J).changes))], [2, true], "변경 기록에 이름 없음(메모만)");
+  // 이름을 정말 바꾸면 정리해서 저장
+  const g = (await W(T.owner, "studentGet", { id: o.id })).json.student;
+  eq((await W(T.owner, "studentSave", { ...g, name: "가상  또또" })).status, 200);
+  eq((await sql`select name from people.students where id = ${o.id}`)[0].name, "가상 또또", "바꾼 이름은 정리해서");
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });
