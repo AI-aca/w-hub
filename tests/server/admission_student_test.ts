@@ -227,7 +227,7 @@ Deno.test({ name: "⑤-2 예상질문 답: lib saveAnswers 그대로(지금 질�
   eq(ok200(await W(T.ad, "admIqGet", { track_id: K.A9 })).answers.map((a: J) => a.answer), ["가상 학생 답"], "선생님 화면에서 읽힘");
 }});
 
-Deno.test({ name: "⑥ 옛 12자 링크(D-20 B안): 새 링크 줄이 살아 있고 막힌 적이 없을 때만 · [새 링크 만들기] 뒤에는 옛 링크도 막힘", ...opts, fn: async () => {
+Deno.test({ name: "⑥ 옛 링크(D-20 B안, 대소문자·숫자 10~15자): 새 링크 줄이 살아 있고 막힌 적이 없을 때만 · [새 링크 만들기] 뒤에는 옛 링크도 막힘", ...opts, fn: async () => {
   // B 는 ②에서 끝냄으로 링크가 한 번 막혔다 → 옛 링크도 막힌 채
   eq(await P("stuHome", OLD), CLOSED, "막힌 적이 있으면 옛 링크도 막힘");
   ok200(await W(T.owner, "studentSave", { name: "가상링옛", center_id: C["weiz:송도"], school_name: "가상중학교" }).then((r) => { S.O = r.json.id; return r; }));
@@ -239,11 +239,16 @@ Deno.test({ name: "⑥ 옛 12자 링크(D-20 B안): 새 링크 줄이 살아 있
   ok200(await W(T.ad, "admLink", { track_id: K.O }));
   eq(ok200(await P("stuHome", "gasang0old34")).student.name, "가상링옛");
   eq(await P("stuHome", "gasang0old3"), CLOSED, "한 글자 모자라면 닫힘");
-  // 원본이 만들던 모양(영문 소문자·숫자 10~12자)만 — 9자 이하 옛 값은 별칭이 있어도 받지 않음(PR #58 검수 낮음 3)
-  await sql`insert into people.student_aliases (student_id, source, source_key) values (${S.O}, 'sci', 'gasang0ol'), (${S.O}, 'sci', 'gasang0o10')`;
-  eq(await P("stuHome", "gasang0ol"), CLOSED, "9자 옛 값은 닫힘");
-  eq(ok200(await P("stuHome", "gasang0o10")).student.name, "가상링옛", "10자 옛 값은 열림");
-  for (const v of ["GASANG0OLD34", "gasang-old34", "gasang0old345"]) eq(await P("stuHome", v), CLOSED, `원본 모양이 아님: ${v.length}자`);
+  // 받는 모양 = 영문 대소문자·숫자 10~15자(옛 DB 실제 값 모양, 52번 L-5). 모양 밖이면 별칭이 있어도 닫힘
+  await sql`insert into people.student_aliases (student_id, source, source_key) values (${S.O}, 'sci', 'gasang0ol'), (${S.O}, 'sci', 'gasang0o10'),
+    (${S.O}, 'sci', 'GaSang0Old34Xy9'), (${S.O}, 'sci', 'GaSang0Old34Xy9Z'), (${S.O}, 'sci', 'gasang-old34')`;
+  for (const v of ["gasang0ol", "GaSang0Old34Xy9Z", "gasang-old34"]) eq(await P("stuHome", v), CLOSED, `모양 밖은 별칭이 있어도 닫힘: ${v.length}자`);
+  eq(ok200(await P("stuHome", "gasang0o10")).student.name, "가상링옛", "소문자·숫자 10자 옛 값은 열림");
+  eq(ok200(await P("stuHome", "GaSang0Old34Xy9")).student.name, "가상링옛", "대소문자·숫자 15자 옛 값은 열림");
+  // 모양은 미리 거르기일 뿐 — 옮겨진 값과 글자 그대로 같아야 열림(권한이 넓어지지 않음)
+  for (const v of ["GASANG0OLD34", "gasang0old345", "Zz9Yy8Xx7Ww6V", "gasang0old34xy9", "GASANG0OLD34XY9"]) {
+    eq(await P("stuHome", v), CLOSED, `모양은 맞지만 옮겨진 값이 아님(대소문자만 다른 값 포함): ${v.length}자`);
+  }
   ok200(await W(T.ad, "admLink", { track_id: K.O, renew: true }));
   eq(await P("stuHome", "gasang0old34"), CLOSED, "새 링크를 만들면 옛 링크도 막힘");
 }});
