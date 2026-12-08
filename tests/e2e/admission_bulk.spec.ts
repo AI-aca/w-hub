@@ -309,7 +309,8 @@ test("엑셀 백업 크기 한도(품질 2차): 크면 '학년도를 골라 나�
   const card = page.getByLabel("나눠 내려받기");
   await expect(card).toContainText("자료가 많아(약 36.4MB) 한 번에 내려받을 수 없습니다. 한 번에 20MB까지 받을 수 있으니 학년도를 골라 나눠 내려받으세요.");
   await expect(card.getByRole("button")).toHaveText(["2028학년도 내려받기", "자소서 쪽 (약 11.9MB)", "생기부 쪽 (약 11.9MB)", "자소서 쪽 (약 1MB)", "닫기"]);
-  await expect(card).toContainText("생기부 쪽도 한도보다 큽니다. 원장님께 알려 주세요.");
+  await expect(card).toContainText("생기부 쪽은 약 24MB로, 한 번에 받을 수 있는 20MB보다 커서 여기서는 받을 수 없습니다. 다른 단추는 그대로 받으세요. 이 쪽은 사이트 관리 담당에게 \"2026학년도 생기부 쪽 백업이 커서 못 받는다\"고 알려 주세요.");
+  await expect(card).not.toContainText("원장님께 알려");
   await clean(page, "나눠 내려받기 카드");
   await shot(page, "q7_01_백업_나눠받기");
   const [dl] = await Promise.all([page.waitForEvent("download"), card.getByRole("button", { name: "2028학년도 내려받기" }).click()]);

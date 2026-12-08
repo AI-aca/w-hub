@@ -87,6 +87,8 @@ function splitCard(app: App): TemplateResult | typeof nothing {
     const key = `${pick.school_year}${pick.part ?? ""}`;
     return html`<button class="btn sm" ?disabled=${!!B.busy} @click=${() => void backup(app, pick)}>${B.busy === key ? "만드는 중…" : label}</button>`;
   };
+  // 학년도 한 쪽도 한도보다 크면 이 화면에서는 더 나눌 수 없다 — 누가 봐도 할 일을 알게(다른 단추는 받고, 이 쪽은 관리 담당에게 알림)
+  const tooBig = (part: Part, mb: number, sy: number, limit: number) => html`<span class="note">${PART_KO[part]}은 약 ${mb}MB로, 한 번에 받을 수 있는 ${limit}MB보다 커서 여기서는 받을 수 없습니다. 다른 단추는 그대로 받으세요. 이 쪽은 사이트 관리 담당에게 "${sy}학년도 ${PART_KO[part]} 백업이 커서 못 받는다"고 알려 주세요.</span>`;
   return html`<div class="card" aria-label="나눠 내려받기"><div class="cb">
     <h2 style="font-size:16px;margin:0 0 6px">나눠 내려받기</h2>
     <p class="note" style="margin:0 0 10px">자료가 많아(약 ${d.size_mb}MB) 한 번에 내려받을 수 없습니다. 한 번에 ${d.limit_mb}MB까지 받을 수 있으니 <b>학년도를 골라 나눠 내려받으세요.</b>
@@ -95,8 +97,8 @@ function splitCard(app: App): TemplateResult | typeof nothing {
       ${d.years.map((y) => html`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
         <span style="min-width:150px">${y.school_year}학년도 (약 ${y.mb}MB)</span>
         ${y.fits ? btn(`${y.school_year}학년도 내려받기`, { school_year: y.school_year }) : html`
-          ${y.essay_fits ? btn(`${PART_KO.essay} (약 ${y.essay_mb}MB)`, { school_year: y.school_year, part: "essay" }) : html`<span class="note">${PART_KO.essay}도 한도보다 큽니다. 원장님께 알려 주세요.</span>`}
-          ${y.record_fits ? btn(`${PART_KO.record} (약 ${y.record_mb}MB)`, { school_year: y.school_year, part: "record" }) : html`<span class="note">${PART_KO.record}도 한도보다 큽니다. 원장님께 알려 주세요.</span>`}`}
+          ${y.essay_fits ? btn(`${PART_KO.essay} (약 ${y.essay_mb}MB)`, { school_year: y.school_year, part: "essay" }) : tooBig("essay", y.essay_mb, y.school_year, d.limit_mb)}
+          ${y.record_fits ? btn(`${PART_KO.record} (약 ${y.record_mb}MB)`, { school_year: y.school_year, part: "record" }) : tooBig("record", y.record_mb, y.school_year, d.limit_mb)}`}
       </div>`)}
     </div>
     <div style="margin-top:10px"><button class="btn sm" @click=${() => { B.split = null; app.redraw(); }}>닫기</button></div>
