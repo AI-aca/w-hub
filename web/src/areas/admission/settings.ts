@@ -88,7 +88,7 @@ function splitCard(app: App): TemplateResult | typeof nothing {
     return html`<button class="btn sm" ?disabled=${!!B.busy} @click=${() => void backup(app, pick)}>${B.busy === key ? "만드는 중…" : label}</button>`;
   };
   // 학년도 한 쪽도 한도보다 크면 이 화면에서는 더 나눌 수 없다 — 누가 봐도 할 일을 알게(다른 단추는 받고, 이 쪽은 관리 담당에게 알림)
-  const tooBig = (part: Part, mb: number, sy: number, limit: number) => html`<span class="note">${PART_KO[part]}은 약 ${mb}MB로, 한 번에 받을 수 있는 ${limit}MB보다 커서 여기서는 받을 수 없습니다. 다른 단추는 그대로 받으세요. 이 쪽은 사이트 관리 담당에게 "${sy}학년도 ${PART_KO[part]} 백업이 커서 못 받는다"고 알려 주세요.</span>`;
+  const tooBig = (part: Part, mb: number | undefined, sy: number, limit: number | undefined) => html`<span class="note">${PART_KO[part]}은 약 ${mb}MB로, 한 번에 받을 수 있는 ${limit}MB보다 커서 여기서는 받을 수 없습니다. 다른 단추는 그대로 받으세요. 이 쪽은 사이트 관리 담당에게 "${sy}학년도 ${PART_KO[part]} 백업이 커서 못 받는다"고 알려 주세요.</span>`;
   return html`<div class="card" aria-label="나눠 내려받기"><div class="cb">
     <h2 style="font-size:16px;margin:0 0 6px">나눠 내려받기</h2>
     <p class="note" style="margin:0 0 10px">자료가 많아(약 ${d.size_mb}MB) 한 번에 내려받을 수 없습니다. 한 번에 ${d.limit_mb}MB까지 받을 수 있으니 <b>학년도를 골라 나눠 내려받으세요.</b>
