@@ -38,6 +38,22 @@ input,select{font:inherit}
 .jobs b{background:var(--brand);color:#fff;border-radius:10px;padding:0 6px;font-size:11px;margin-left:4px}
 .me{display:flex;align-items:center;gap:8px;margin-left:6px;font-weight:600}
 .me i{width:30px;height:30px;border-radius:50%;background:#e5e7eb;display:grid;place-items:center;font-style:normal;color:var(--ink2);font-size:12px}
+/* 좁은 화면(600px 아래, 품질 3차): 위쪽 띠가 한 줄에 들어가게 — 로고는 'W' 표시만, 작업 공간 단추·메뉴는 줄바꿈 없이,
+   사용자는 동그라미만(누르면 이름·로그아웃). 메뉴는 남은 자리에서 옆으로 밀고, 오른쪽 끝을 흐리게 해 더 있다는 것을 보인다. 넓은 화면은 그대로 */
+@media (max-width:600px){
+  .top{gap:4px;padding:0 10px}
+  .top .logo{flex:none;font-size:0;gap:0;margin-right:2px}
+  .top .logo i{font-size:13px}
+  .top .ws,.top>.chip{flex:none;margin-right:2px}
+  .top .ws button{white-space:nowrap;padding:6px 8px}
+  .top .menu{flex:1 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none;padding-right:22px;
+    -webkit-mask-image:linear-gradient(90deg,var(--ink) calc(100% - 26px),transparent);mask-image:linear-gradient(90deg,var(--ink) calc(100% - 26px),transparent)}
+  .top .menu::-webkit-scrollbar{display:none}
+  .top .menu a{flex:none;white-space:nowrap;padding:0 9px}
+  .top .sp{display:none}
+  .top .me{flex:none;margin-left:2px}
+  .top .me button{font-size:0;gap:0;padding:0}
+}
 /* 몸통 */
 .body{position:fixed;inset:56px 0 0 0;display:flex}
 .side{width:252px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;flex:none}
@@ -93,6 +109,8 @@ input,select{font:inherit}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
 .card h3{margin:0;font-size:14px;font-weight:700}
 .ch{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--line2)}
+/* 좁은 화면: 카드 제목이 한 글자씩 세로로 쌓이지 않게 — 제목은 한 줄, 옆 글·단추는 자리가 모자라면 다음 줄로(품질 3차) */
+@media (max-width:600px){.ch{flex-wrap:wrap;row-gap:6px}.ch>:is(h2,h3){white-space:nowrap}}
 .cb{padding:14px 16px}
 .bar{display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap}
 .note{font-size:12px;color:var(--mute)}

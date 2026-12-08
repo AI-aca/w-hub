@@ -3,6 +3,7 @@
 //   같은 학생은 사람이 고름(이미 있는 학생으로 / 동명이인으로 새로 / 빼기) · '영재학교·과학고 입시 등록까지 함께'(관리만) · 입력 권한 · 입시 화면에서 가는 길 · 390px.
 // 자료는 모두 지어낸 가상 자료(가상 이름·가상 학교). 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 students_bulk/.
 import { execFileSync } from "node:child_process";
+import postgres from "postgres";
 import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
@@ -136,6 +137,37 @@ test("좁은 화면(390px): 한 줄의 칸이 아래로 접히고 옆으로 넘�
   await row(page, 1, "학교").fill("가상중학교");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "옆으로 넘치지 않음").toBe(true);
   await shot(page, "04_여러명_390", true);
+});
+
+// 검수 Tz4K 2-2 뒤: 그래도 물리면(다른 저장이 같은 학생 잠금을 거꾸로 쥠) 서버 오류 대신 쉬운 말이 화면에 보이고, 표의 줄은 그대로 남아 다시 누를 수 있음.
+//   시험 쪽 연결이 둘째 이름 잠금을 쥐고, 화면의 등록이 첫째 이름을 잡은 뒤 둘째를 기다릴 때 시험 쪽이 첫째를 청함 → 먼저 기다린 등록 쪽이 끊김(시험 쪽은 늦게 알아채게).
+test("물림(409): '다른 사람이 같은 학생을 저장하는 중입니다'가 화면에 보이고 줄이 남음 · 다시 누르면 등록", async ({ page, request }) => {
+  const db = postgres({ host: !process.env.PGHOST || process.env.PGHOST.startsWith("/") ? "localhost" : process.env.PGHOST, port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: "postgres", max: 1, onnotice: () => {} });
+  try {
+    await open(page, "owner@test.kr", "/#/weiz/students/new/many");
+    await form(page).getByLabel("기본 센터").selectOption({ label: "송도" });
+    await row(page, 1, "이름").fill("물림가");
+    await row(page, 2, "이름").fill("물림나");
+    const so = (P.centers as J[]).find((c) => c.name === "송도")!.id;
+    const lk = (n: string) => `student-name|weiz|${so}|${n}`;
+    await db.begin(async (t) => {
+      await t`set local deadlock_timeout = '10s'`;
+      await t`select pg_advisory_xact_lock(hashtext(${lk("물림나")}))`;
+      const done = page.waitForResponse((r) => r.request().postData()?.includes("studentBulkSave") ?? false);
+      await form(page).getByRole("button", { name: "등록", exact: true }).click();
+      await page.waitForTimeout(500);
+      await t`select pg_advisory_xact_lock(hashtext(${lk("물림가")}))`;
+      expect((await done).status()).toBe(409);
+    });
+    await expect(form(page)).toContainText("다른 사람이 같은 학생을 저장하는 중입니다. 잠시 뒤 다시 눌러 주세요.");
+    await expect(form(page).getByRole("row")).toHaveCount(3);
+    await expect(row(page, 1, "이름")).toHaveValue("물림가");
+    expect(await count(request, "물림가")).toBe(0);
+    await shot(page, "05_물림_409");
+    await form(page).getByRole("button", { name: "등록", exact: true }).click();
+    await expect(page.locator("#toasts")).toContainText("2명을 등록했습니다.");
+    expect([await count(request, "물림가"), await count(request, "물림나")]).toEqual([1, 1]);
+  } finally { await db.end(); }
 });
 
 test("끝: 시험 DB 입시 영역 다시 끄기", () => {

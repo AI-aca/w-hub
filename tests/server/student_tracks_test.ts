@@ -544,4 +544,24 @@ Deno.test({ name: "이름 빈칸: 저장된 두 칸 이름도 같은 학생으�
   eq((await sql`select name from people.students where id = ${o.id}`)[0].name, "가상 또또", "바꾼 이름은 정리해서");
 }});
 
+// 검수 Kw3R 낮음: DB 쪽 비교도 JS \s 와 같은 빈칸 글자(NBSP·전각 빈칸 등)를 지역 설정에 기대지 않고 직접 — 저장된 이름에 그런 빈칸이 있어도 같은 학생
+Deno.test({ name: "이름 빈칸 글자: NBSP·전각 빈칸·BOM 등이 든 저장된 이름도 같은 학생 · 빈칸 글자 묶음 = JS \\s", ...opts, fn: async () => {
+  const { NAME_SPACE } = await import("../../supabase/functions/api/areas/students/actions.ts");
+  const set = new RegExp(`^[${NAME_SPACE}]$`);
+  const diff: string[] = [];
+  for (let c = 0; c <= 0xffff; c++) { const ch = String.fromCharCode(c); if (/^\s$/.test(ch) !== set.test(ch)) diff.push(c.toString(16)); }
+  eq(diff, [], "JS \\s 와 같은 글자 묶음");
+  const sd = C["weiz:송도"];
+  for (const [k, sp] of [["nbsp", " "], ["ideo", "　"], ["bom", "﻿"], ["thin", " "], ["mix", "  　"]]) {
+    const stored = `빈칸${k}${sp}또`;
+    await sql`insert into people.students (workspace_id, name, center_id, school_name) values ('weiz', ${stored}, ${sd}, '가상중')`;
+    for (const nm of [stored, `빈칸${k} 또`, ` 빈칸${k}${sp}${sp}또${sp}`]) {
+      const r = await W(T.owner, "studentSave", { name: nm, center_id: sd, school_name: "가상중" });
+      eq(r.status, 400, `${k}: '${JSON.stringify(nm)}' 는 같은 학생 → ${JSON.stringify(r.json)}`);
+    }
+    const b = await W(T.owner, "studentBulkSave", { rows: [{ key: "a", name: stored, center_id: sd, school_name: "가상중" }] });
+    eq(b.json.results[0].result, "same", `${k}: 여러 명 등록도 같은 학생`);
+  }
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });
