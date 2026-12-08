@@ -34,17 +34,26 @@ const DUP = "같은 이름·번호·센터·학교의 학생이 이미 있습니
 /** 같은 학생 찾기: 원본 생기부 진단의 '이름 | sch(학교) | 센터' + W-HUB 동명 번호. 보관하지 않은 학생만.
  *  이미 저장된 학교 이름이 정리 전 글자('가상 중학교')여도 정리해서 비교해 같은 학교가 둘로 갈라지지 않게 한다.
  *  같은 센터·이름은 차례로(내신 '명부에 새 학생'과 같은 잠금 이름) — 동시에 두 번 눌러도 하나만 들어간다. */
+const nameLock = (ws: string, center_id: number | null, name: string) => `student-name|${ws}|${center_id}|${name}`;
 async function sameStudent(tx: Tx, ws: string, v: Ident, except: string | null) {
-  await tx`select pg_advisory_xact_lock(hashtext(${`student-name|${ws}|${v.center_id}|${v.name}`}))`;
+  await tx`select pg_advisory_xact_lock(hashtext(${nameLock(ws, v.center_id, v.name)}))`;
   const rows = await tx`select id::text as id, school_name from people.students
                         where workspace_id = ${ws} and status = 'active' and name = ${v.name} and name_no = ${v.name_no}
                           and coalesce(center_id, 0) = ${v.center_id ?? 0} and id::text <> ${except ?? ""}`;
   return rows.find((r) => schoolName(r.school_name) === schoolName(v.school_name)) ?? null;
 }
 
+/** 이름: 안쪽 빈칸·탭·줄바꿈은 한 칸으로. 40자를 넘으면 말없이 자르지 않고 거절(검수 Tz4K 2-8 낮음) */
+function nameOf(v: unknown): string {
+  const s = str(String(v ?? "").replace(/\s+/g, " "), 1000);
+  if (s.length > 40) fail("이름은 40자까지 입력할 수 있습니다.");
+  return s;
+}
+const centerOf = (v: unknown) => (v == null || v === "" ? null : Number(v));
+
 /** before: 고치는 학생의 저장된 값(연락처는 바뀐 칸만 정리하려고) */
 function clean(b: Record<string, unknown>, before: Record<string, unknown> | null) {
-  const name = str(b.name, 40);
+  const name = nameOf(b.name);
   if (!name) fail("이름을 입력하세요.");
   const no = Number(b.name_no ?? 0);
   if (!Number.isInteger(no) || no < 0 || no > 99) fail("동명 번호는 0~99 입니다.");
@@ -56,7 +65,7 @@ function clean(b: Record<string, unknown>, before: Record<string, unknown> | nul
   const school = before != null && schoolName(before.school_name) === sch ? String(before.school_name ?? "") : sch;
   return {
     name, name_no: no,
-    center_id: b.center_id == null || b.center_id === "" ? null : Number(b.center_id),
+    center_id: centerOf(b.center_id),
     school_name: school, entry_year: ey,
     student_phone: phoneIn(str(b.student_phone, 30), before?.student_phone as string | undefined),
     parent_phone: phoneIn(str(b.parent_phone, 30), before?.parent_phone as string | undefined), memo: str(b.memo, 2000),
@@ -205,7 +214,8 @@ export default [
   defineAction({
     name: "studentBulkSave", who: { area: "students", need: "editor" },
     run: async ({ tx, ws, access, body, me }) => {
-      const rows = Array.isArray(body.rows) ? (body.rows as Record<string, unknown>[]).filter((r) => r && typeof r === "object") : [];
+      // 줄 모양이 아닌 것(글자·null)도 빼지 않고 '실패' 줄로 돌려준다 — 결과 개수 = 보낸 줄 수(검수 Tz4K 2-8 낮음)
+      const rows = Array.isArray(body.rows) ? (body.rows as unknown[]) : [];
       if (!rows.length) fail("등록할 줄이 없습니다. 이름을 한 명 이상 입력하세요.");
       if (rows.length > BULK_MAX) fail(`한 번에 ${BULK_MAX}명까지 등록할 수 있습니다. 나눠서 등록하세요.`);
       const sci = body.sci === true;
@@ -216,37 +226,59 @@ export default [
         const y = Number(body.school_year);
         if (!Number.isInteger(y) || y < 2000 || y > 2100) fail("입시 학년도를 확인하세요(예: 2028).");
       }
+      const isRow = (r: unknown): r is Record<string, unknown> => !!r && typeof r === "object" && !Array.isArray(r);
+      // 같은 이름 잠금(sameStudent 와 같은 열쇠)을 줄을 돌기 전에 '정렬한 순서'로 모두 잡는다.
+      // 줄 순서대로 잡으면 두 사람이 같은 이름들을 반대 순서로 동시에 보낼 때 서로 물려(교착) 한쪽이 서버 오류가 났다(검수 Tz4K 2-2).
+      // 잡은 뒤 sameStudent 가 같은 잠금을 다시 잡아도 바로 통과한다.
+      const keys = new Set<string>();
+      for (const r of rows) {
+        if (!isRow(r)) continue;
+        // '이미 있는 학생으로' 줄의 입시 등록도 학생마다 같은 순서로(두 사람이 같은 학생들을 반대 순서로 등록해도 물리지 않게)
+        if (str(r.existing_id, 40)) { if (sci) keys.add(`student-sci|${str(r.existing_id, 40)}`); continue; }
+        let nm = "";
+        try { nm = nameOf(r.name); } catch { continue; } // 40자 넘는 이름은 그 줄이 실패(같은 학생 찾기를 하지 않음)
+        if (nm) keys.add(nameLock(ws, centerOf(r.center_id), nm));
+      }
       const out: BulkResult[] = [];
-      for (const [i, r] of rows.entries()) {
-        const key = str(r.key, 40) || String(i);
-        if (!str(r.name, 40)) { out.push({ key, result: "no_name" }); continue; }
-        try {
-          out.push(await tx.savepoint(async (sp) => {
-            const c: Ctx = { tx: sp as unknown as Tx, ws, access: access!, me };
-            const existing = str(r.existing_id, 40);
-            const id = existing ? String((await loadOne(c.tx, ws, existing, access!)).id) : (await newStudent(c, r)).id;
-            let reg = false;
-            if (sci) {
-              // 이미 그 학년도 등록 줄이 있으면(관리 중·끝냄) 그대로 둔다 — 끝낸 등록을 다시 관리하려면 학생 화면에서
-              const [cur] = await c.tx`select 1 from people.student_tracks where student_id = ${id} and track = 'sci' and school_year = ${Number(body.school_year)}`;
-              if (!cur) { await saveSciTrack(c, id, { school_year: body.school_year }); reg = true; }
-            }
-            return { key, result: existing ? "existing" : "saved", id, sci: reg } as BulkResult;
-          }));
-        } catch (e) {
-          if (!(e instanceof Fail)) throw e;
-          if (e.message !== DUP) { out.push({ key, result: "failed", message: e.message }); continue; }
-          // 같은 학생: 한 명 만들기와 같은 규칙(sameStudent)으로 그 학생과, 동명이인으로 새로 만들 때 쓸 수 있는 가장 작은 동명 번호
-          const v = clean(r, null);
-          const hit = await sameStudent(tx, ws, v, null);
-          const [s] = hit ? await tx`select id::text as id, name, name_no, school_name, center_id::int as center_id from people.students where id = ${hit.id}` : [];
-          const used = new Set((await tx`select name_no, school_name from people.students where workspace_id = ${ws} and status = 'active' and name = ${v.name}
-              and coalesce(center_id, 0) = ${v.center_id ?? 0}`).filter((x) => schoolName(x.school_name) === schoolName(v.school_name)).map((x) => Number(x.name_no)));
-          let next = 1;
-          while (used.has(next) && next < 99) next++;
-          if (!s) { out.push({ key, result: "failed", message: DUP }); continue; }
-          out.push({ key, result: "same", same: { id: s.id, name: s.name, name_no: s.name_no, school_name: s.school_name, center_id: s.center_id }, next_no: next });
+      try {
+        for (const k of [...keys].sort()) await tx`select pg_advisory_xact_lock(hashtext(${k}))`;
+        for (const [i, r0] of rows.entries()) {
+          if (!isRow(r0)) { out.push({ key: String(i), result: "failed", message: "줄 모양이 올바르지 않습니다." }); continue; }
+          const r = r0;
+          const key = str(r.key, 40) || String(i);
+          if (!str(r.name, 1000)) { out.push({ key, result: "no_name" }); continue; }
+          try {
+            out.push(await tx.savepoint(async (sp) => {
+              const c: Ctx = { tx: sp as unknown as Tx, ws, access: access!, me };
+              const existing = str(r.existing_id, 40);
+              const id = existing ? String((await loadOne(c.tx, ws, existing, access!)).id) : (await newStudent(c, r)).id;
+              let reg = false;
+              if (sci) {
+                // 이미 그 학년도 등록 줄이 있으면(관리 중·끝냄) 그대로 둔다 — 끝낸 등록을 다시 관리하려면 학생 화면에서
+                const [cur] = await c.tx`select 1 from people.student_tracks where student_id = ${id} and track = 'sci' and school_year = ${Number(body.school_year)}`;
+                if (!cur) { await saveSciTrack(c, id, { school_year: body.school_year }); reg = true; }
+              }
+              return { key, result: existing ? "existing" : "saved", id, sci: reg } as BulkResult;
+            }));
+          } catch (e) {
+            if (!(e instanceof Fail)) throw e;
+            if (e.message !== DUP) { out.push({ key, result: "failed", message: e.message }); continue; }
+            // 같은 학생: 한 명 만들기와 같은 규칙(sameStudent)으로 그 학생과, 동명이인으로 새로 만들 때 쓸 수 있는 가장 작은 동명 번호
+            const v = clean(r, null);
+            const hit = await sameStudent(tx, ws, v, null);
+            const [s] = hit ? await tx`select id::text as id, name, name_no, school_name, center_id::int as center_id from people.students where id = ${hit.id}` : [];
+            const used = new Set((await tx`select name_no, school_name from people.students where workspace_id = ${ws} and status = 'active' and name = ${v.name}
+                and coalesce(center_id, 0) = ${v.center_id ?? 0}`).filter((x) => schoolName(x.school_name) === schoolName(v.school_name)).map((x) => Number(x.name_no)));
+            let next = 1;
+            while (used.has(next) && next < 99) next++;
+            if (!s) { out.push({ key, result: "failed", message: DUP }); continue; }
+            out.push({ key, result: "same", same: { id: s.id, name: s.name, name_no: s.name_no, school_name: s.school_name, center_id: s.center_id }, next_no: next });
+          }
         }
+      } catch (e) {
+        // 그래도 물리면(이미 있는 학생 줄의 입시 등록이 엇갈릴 때 등) 서버 오류 대신 쉬운 말. 이 묶음은 저장되지 않는다.
+        if ((e as { code?: string }).code === "40P01") fail("다른 사람이 같은 학생을 저장하는 중입니다. 잠시 뒤 다시 눌러 주세요.", 409, "busy");
+        throw e;
       }
       const n = (k: string) => out.filter((x) => x.result === k).length;
       // 기록: 숫자만(이름은 줄마다 '학생 등록'·'구분 변경' 기록에 이미 남음)

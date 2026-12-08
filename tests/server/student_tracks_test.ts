@@ -455,4 +455,65 @@ Deno.test({ name: "여러 명 등록: 줄마다 결과(저장·이름 비어 있
   eq(lg[0].email, "adm@test.kr");
 }});
 
+// 검수 Tz4K 2-2: 같은 이름들을 반대 순서로 두 사람이 동시에 보내면 서로 물려(교착) 한쪽이 서버 오류(500) → 잠금을 정렬한 순서로 먼저 잡기.
+// 이미 있는 학생 줄의 입시 등록도 학생마다 정렬한 순서로. 그래도 물리면 500 대신 쉬운 말(409). 낮음: 긴 이름은 자르지 않고 그 줄 실패, 안쪽 빈칸·탭은 한 칸, 줄 모양이 아니면 실패 줄.
+Deno.test({ name: "여러 명 등록: 반대 순서 동시(되풀이) · 서버 오류 0 · 같은 학생 하나 · 물리면 쉬운 말 · 이름 정리 · 줄 모양", ...opts, fn: async () => {
+  const B = (tk: string, b: J) => W(tk, "studentBulkSave", b);
+  const so = C["weiz:송도"], ch = C["weiz:청라"];
+  const ROUNDS = 15;
+  let s500 = 0;
+  for (let k = 0; k < ROUNDS; k++) {
+    const nm = ["가", "나", "다", "라", "마"].map((x) => ({ name: `역순${k}${x}`, school_name: "가상중", center_id: x === "다" ? ch : so }));
+    const a = nm.map((x, i) => ({ key: "a" + i, ...x })), b = [...nm].reverse().map((x, i) => ({ key: "b" + i, ...x }));
+    const [ra, rb] = await Promise.all([B(T.adm, { rows: a }), B(T.owner, { rows: b })]);
+    s500 += [ra, rb].filter((x) => x.status >= 500).length;
+    eq([ra.status, rb.status], [200, 200], `${k}회: ${JSON.stringify([ra.json.error ?? "", rb.json.error ?? ""])}`);
+    const res = [...ra.json.results, ...rb.json.results] as J[];
+    eq(res.filter((x) => x.result === "saved").length, 5, `${k}회: 이름마다 한 번만 저장`);
+    eq(res.filter((x) => x.result === "same").length, 5, `${k}회: 나머지는 같은 학생으로 보임`);
+    const n = await sql`select count(*)::int as n from people.students where workspace_id = 'weiz' and name like ${`역순${k}%`}`;
+    eq(n[0].n, 5, `${k}회: 같은 학생이 둘 생기지 않음`);
+  }
+  eq(s500, 0, "서버 오류 0");
+
+  // 이미 있는 학생 두 명을 반대 순서로 동시에 입시 등록: 학생마다 같은 순서로 잡아 둘 다 저장, 등록은 학생마다 하나
+  for (let k = 0; k < ROUNDS; k++) {
+    const made = (await B(T.adm, { rows: [{ key: "x", name: `엇갈림${k}가`, center_id: so }, { key: "y", name: `엇갈림${k}나`, center_id: so }] })).json.results as J[];
+    const ids = made.map((x) => x.id as string);
+    const row = (id: string, i: number) => ({ key: String(i), name: "x", center_id: so, existing_id: id });
+    const [ra, rb] = await Promise.all([
+      B(T.adm, { sci: true, school_year: 2029, rows: ids.map(row) }),
+      B(T.owner, { sci: true, school_year: 2029, rows: [...ids].reverse().map(row) }),
+    ]);
+    eq([ra.status, rb.status], [200, 200], `${k}회: ${JSON.stringify([ra.json.error ?? "", rb.json.error ?? ""])}`);
+    const t = await sql`select count(*)::int as n from people.student_tracks where student_id = any(${ids}::uuid[]) and school_year = 2029 group by student_id`;
+    eq(t.map((x) => x.n), [1, 1], `${k}회: 학생마다 등록 하나`);
+  }
+
+  // 그래도 물리면(다른 길이 같은 잠금을 거꾸로 쥠) 500 대신 쉬운 말(409), 그 묶음은 저장되지 않음.
+  // 시험 쪽 저장이 '물림나'를 쥐고, 묶음이 '물림가'를 잡은 뒤 '물림나'를 기다릴 때 시험 쪽이 '물림가'를 청함 → 먼저 기다린 묶음 쪽이 끊김(시험 쪽은 늦게 알아채게)
+  const lk = (n: string) => `student-name|weiz|${so}|${n}`;
+  const dl = await sql.begin(async (t) => {
+    await t`set local deadlock_timeout = '10s'`;
+    await t`select pg_advisory_xact_lock(hashtext(${lk("물림나")}))`;
+    const req = B(T.adm, { rows: [{ key: "1", name: "물림가", center_id: so }, { key: "2", name: "물림나", center_id: so }] });
+    await new Promise((r) => setTimeout(r, 300));
+    await t`select pg_advisory_xact_lock(hashtext(${lk("물림가")}))`;
+    return await req;
+  });
+  eq([dl.status, dl.json.error], [409, "다른 사람이 같은 학생을 저장하는 중입니다. 잠시 뒤 다시 눌러 주세요."]);
+  eq((await sql`select count(*)::int as n from people.students where name like ${"물림%"}`)[0].n, 0, "물린 묶음은 저장되지 않음");
+
+  // 낮음: 이름 정리(안쪽 탭·빈칸 → 한 칸) · 40자 넘으면 자르지 않고 그 줄 실패 · 줄 모양이 아니면 실패 줄(결과 수 = 보낸 줄 수)
+  const r = await B(T.adm, { rows: [{ key: "t", name: "탭\t 이름 ", center_id: so }, { key: "l", name: "가".repeat(41), center_id: so }, "글자", null, { key: "ok", name: "벌크정상", center_id: so }] });
+  eq(r.status, 200);
+  const rs = r.json.results as J[];
+  eq(rs.map((x) => x.result), ["saved", "failed", "failed", "failed", "saved"], "결과 수 = 보낸 줄 수");
+  eq([rs[1].message, rs[2].message], ["이름은 40자까지 입력할 수 있습니다.", "줄 모양이 올바르지 않습니다."]);
+  eq((await sql`select name from people.students where id = ${rs[0].id}`)[0].name, "탭 이름");
+  eq((await sql`select count(*)::int as n from people.students where name like ${"가".repeat(40) + "%"}`)[0].n, 0, "잘린 이름으로 저장되지 않음");
+  // 한 명 만들기도 같은 규칙
+  eq((await W(T.adm, "studentSave", { name: "가".repeat(41), center_id: so })).json.error, "이름은 40자까지 입력할 수 있습니다.");
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });
