@@ -14,13 +14,17 @@
 // 옵션(record — 생기부분석, 6-7): --years=<파일>  옛 학생 번호 → 입시 학년도 표({"years": {"<번호>": 2028}}). 표에 없는 학생은 넣지 않고 확인 목록
 //                   --review=<파일>           확인 목록(옛 번호·까닭만)을 파일로
 //                   --live-ok=<확인 글자>      실서버로 보이는 곳에 run --apply·undo --apply 할 때만 필요(jobs/record.ts LIVE_OK). 시험 DB 에는 필요 없음
-//   파일(저장소)은 record_files_copy.ts, 전수 대조는 record_compare.ts.
+// 옵션(sci — 과학고, 6-12): --school-years=2026,2027|2026-2027  옮길 입시 학년도. 미리 보기는 없으면 모두, 넣기(run)는 꼭 있어야 함. 범위 밖 학생은 건너뜀(개수만)
+//                   --gifted=skip|column  옛 영재 결과(result_gifted) 처리 — W-HUB 에 칸이 없어 넣기(run)는 이 값이 꼭 있어야 함. skip = 옮기지 않음(미리 보기에 값별 수),
+//                                         column = 칸이 생긴 뒤 잇는다(지금은 멈춤)
+//                   --review=<파일> · --live-ok=<jobs/sci.ts LIVE_OK> 는 record 와 같음
+//   파일(저장소)은 record_files_copy.ts(--job=record|sci), 전수 대조는 record_compare.ts·sci_compare.ts.
 // 접속: --source=cli:<옛 DB ref> · --target=cli:<W-HUB ref> 면 로그인된 supabase CLI 를 빌려 비밀번호 없이(conn.ts — 원본은 읽기 전용 질의,
 //   W-HUB 는 5분짜리 임시 로그인 역할). 아니면 환경 변수 SOURCE_DB_URL·TARGET_DB_URL(없으면 실행할 때 묻는다 — 화면·셸 기록에 안 남음).
 // 개인정보: 옛 자료는 SQL 글자에 넣지 않고 매개변수로만 보낸다(lib.ts 머리말). 출력·파일에는 개수·번호만.
 import postgres from "postgres";
 import { assertTargetRef, cliLogin, cliReadOnlyQuery, mask, type PgTarget, pgOptions, rememberSecret } from "./conn.ts";
-import { ExtractResult, IN_DDL, IN_INSERT, type Job, parseExtract, plBlock, sha256, undoScript } from "./lib.ts";
+import { ExtractResult, IN_DDL, IN_INSERT, type Job, parseFor, plBlock, sha256, undoScript } from "./lib.ts";
 import { JOBS } from "./jobs/index.ts";
 
 export type OnQuery = (query: string, params: unknown[]) => void;
@@ -59,13 +63,13 @@ const find = (id: string): Job => {
 
 /** 원본에서 extract 를 읽기 전용으로 실행한다. 'cli:<ref>' 면 supabase CLI 의 읽기 전용 질의로(옛 DB 에 역할·비밀번호를 만들지 않음). */
 export async function extract(job: Job, sourceUrl: string) {
-  if (sourceUrl.startsWith("cli:")) return parseExtract((await cliReadOnlyQuery(sourceUrl.slice(4), job.extract)).data);
+  if (sourceUrl.startsWith("cli:")) return parseFor(job, (await cliReadOnlyQuery(sourceUrl.slice(4), job.extract)).data);
   const src = client(sourceUrl);
   try {
     return await src.begin(async (tx) => {
       await tx`set transaction read only`;
       const [r] = await tx.unsafe(job.extract);
-      return parseExtract(r?.data);
+      return parseFor(job, r?.data);
     });
   } finally {
     await close(src);
@@ -249,6 +253,14 @@ export function looksLive(target: string): boolean {
   if (target.startsWith("cli:")) return true;
   try { return !["localhost", "127.0.0.1", "[::1]", "::1"].includes(new globalThis.URL(target).hostname); } catch { return true; }
 }
+/** --school-years(sci): 옮길 입시 학년도(지난 학년도 범위). "2026,2027" 또는 "2026-2027". 프로그램이 정하지 않는다 — 넣기는 이것이 꼭 있어야 함 */
+export function schoolYearsOpt(v: string): number[] {
+  const m = v.match(/^(20\d{2})-(20\d{2})$/);
+  const ys = m ? Array.from({ length: Math.max(0, Number(m[2]) - Number(m[1]) + 1) }, (_, i) => Number(m[1]) + i) : v.split(",").map((x) => Number(x.trim()));
+  if (!ys.length || ys.length > 20 || ys.some((y) => !Number.isInteger(y) || y < 2000 || y > 2100)) throw new Error("--school-years 는 2026,2027 또는 2026-2027 모양이어야 합니다(학년도 2000~2100, 20개까지).");
+  return [...new Set(ys)].sort();
+}
+
 /** 확인 글자가 있는 작업(job.liveConfirm)은 실서버로 보이는 곳에 넣기·되돌리기를 할 때 --live-ok=<글자> 가 같아야 한다. 접속하기 전에 본다 */
 export function assertLiveOk(job: Job, target: string, args: string[]): void {
   if (!job.liveConfirm || !looksLive(target)) return;
@@ -270,6 +282,17 @@ async function optsOf(args: string[], id: string): Promise<Record<string, unknow
   if (y !== undefined) {
     if (id !== "record") throw new Error(`작업 ${id} 에는 --years 옵션이 없습니다.`);
     o.years = yearsOpt(JSON.parse(await Deno.readTextFile(y)));
+  }
+  const sy = val("school-years");
+  if (sy !== undefined) {
+    if (id !== "sci") throw new Error(`작업 ${id} 에는 --school-years 옵션이 없습니다.`);
+    o.school_years = schoolYearsOpt(sy);
+  }
+  const gf = val("gifted");
+  if (gf !== undefined) {
+    if (id !== "sci") throw new Error(`작업 ${id} 에는 --gifted 옵션이 없습니다.`);
+    if (gf !== "skip" && gf !== "column") throw new Error("--gifted 는 skip 또는 column 이어야 합니다.");
+    o.gifted = gf;
   }
   return o;
 }
