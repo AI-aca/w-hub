@@ -11,7 +11,7 @@ import { go, href } from "../../shared/core/route";
 import { ymd } from "../../shared/ui/ui";
 import { type Col, table } from "../../shared/ui/table";
 import type { App, View } from "../../shell/app";
-import { centersOf, myCenters } from "../../shell/app";
+import { can, centersOf, myCenters } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { GATE_CLS, GATE_KO, L, label, loadList, type Row, sch, TERM_UP } from "./state";
 import { studentMain } from "./student";
@@ -131,7 +131,9 @@ function listMain(app: App): TemplateResult {
   const what = L.year ? `입시 ${L.year}학년도` : L.withDone ? "전체 학년도(끝낸 학생 포함)" : "관리 중 전체";
   const views = html`<div class="seg" role="tablist" aria-label="표 보기">${([["diag", "생기부 진단"], ["sci", "합격·링크"], ["essay", "자소서"], ["iq", "예상질문"]] as const).map(([v, l]) =>
     html`<button role="tab" aria-selected=${L.view === v ? "true" : "false"} class=${L.view === v ? "on" : ""} @click=${() => { L.view = v; L.tbl.sort = ""; EL.err = ""; IL.err = ""; app.redraw(); }}>${l}</button>`)}</div>`;
-  return html`${head({ crumb: "입시", title: iq ? "예상질문" : es ? "자소서" : sci ? "합격·링크" : "생기부 진단", chips: html`<span class="chip info">${what}</span><span class="chip">${list.length}명</span>`, tabs: areaTabs(app), tab: "list" })}
+  return html`${head({ crumb: "입시", title: iq ? "예상질문" : es ? "자소서" : sci ? "합격·링크" : "생기부 진단", chips: html`<span class="chip info">${what}</span><span class="chip">${list.length}명</span>`, tabs: areaTabs(app), tab: "list",
+    // 새 학생 여러 명을 한 번에(학생 › 학생 등록 › 여러 명, 입시 등록까지 함께 — 원본 생기부분석 '학생 등록(여러 명)')
+    actions: can(app, "students", "editor") ? html`<a class="btn" href=${href(app.ws, "students", "new", "many")}>학생 여러 명 등록</a>` : undefined })}
     <div class="content">
       <p class="note" style="margin:0 0 4px">영재학교·과학고 입시 관리 학생(학생 › 구분에서 등록한 학생)${iq ? "의 AI 예상 면접 질문 현황입니다. [답변 확인]을 누르면 질문과 학생 답을 봅니다. 만들기·다시 만들기는 학생 한 명 › 예상질문 탭에서 합니다." : es ? "의 자소서 현황입니다. 줄을 누르면 자소서 편집창이 열립니다." : sci ? "의 합격 결과와 학생 링크입니다. 합불은 고르면 바로 저장됩니다." : html`의 생기부 진단 현황입니다. 점수가 목표(${target}점) 이상이면 초록색입니다.`}
         새 학생은 <a href=${href(app.ws, "students")}>학생</a> › 학생 한 명 › 구분에서 '영재학교·과학고'로 등록합니다(막 만든 학생이 학생 첫 목록에 없으면 학생 화면 왼쪽 검색 칸에 이름을 넣어 찾습니다).</p>

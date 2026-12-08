@@ -136,6 +136,14 @@
    ]
   },
   {
+   "action": "studentBulkSave",
+   "area": "students",
+   "does": "학생 여러 명 등록(줄마다 결과, 입시 등록까지 함께)",
+   "from": [
+    "생기부 진단 viewNew 학생 등록(여러 명)"
+   ]
+  },
+  {
    "action": "studentArchive",
    "area": "students",
    "does": "학생 보관·복원",
@@ -3117,8 +3125,9 @@
   {
    "site": "생기부 진단",
    "feature": "버튼:+ 5줄 추가",
-   "to": "입시(와이즈만) › 생기부 진단",
-   "status": "예정"
+   "to": "학생 › 학생 등록 › 여러 명(입시 화면에서 가는 길 있음)",
+   "status": "완료",
+   "note": "studentBulkSave — 줄마다 한 명 만들기와 같은 길, 영재학교·과학고 입시 등록까지 함께(52번 4-8a)"
   },
   {
    "site": "생기부 진단",
