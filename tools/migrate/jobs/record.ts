@@ -100,7 +100,7 @@ const IN_STUDENT = (sidCol: string) => String.raw`(select st_.sid from _st st_ w
 
 const load = String.raw`
 create temp table _st on commit drop as ${MATCH};
-${FILL_SCHOOL("_st")}
+${FILL_SCHOOL("_st", BY)}
 -- 1) 새 학생 → 번호를 _st 에 적음
 for v_rec in select okey, x, cen from _st where act = 'new' order by okey loop
   with ins as (
@@ -252,7 +252,7 @@ const report = String.raw`select jsonb_build_object(
 /** 되돌리기: 이 프로그램이 넣은 줄만(옛 번호 열쇠·'${BY}' 표시). 그 뒤 사람이 고친 줄·사람이 이어 쓴 줄은 남기고 '사람이 고쳐서 남김' 개수로 알린다. */
 export const UNDO = String.raw`
 -- 학교 채우기(--fill-school)로 채운 학교: 그대로면 빈칸으로
-${UNDO_FILL("record")}
+${UNDO_FILL("record", BY)}
 -- 진단: 처방을 넣을 때 그대로인 것만(사람이 처방을 다시 만들었으면 남김 — 공통 UNDO_DIAGS). 파일: 숨기지 않았고, 남은 진단이 가리키지 않을 때만
 ${UNDO_DIAGS("record", REF.diag, "diag_advice_md5")}
 create temp table _uf on commit drop as select r.id, (r.status = 'active' and not exists (select 1 from admission.diagnoses g where g.record_file_id = r.id)) as clean

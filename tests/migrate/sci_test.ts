@@ -15,6 +15,7 @@ import { questionTitle } from "../../supabase/functions/api/lib/admission_iqpars
 import { studentAccess } from "../../supabase/functions/api/lib/admission_studentlink.ts";
 import { essayToken, linkToken } from "../../supabase/functions/api/lib/admission_link.ts";
 import { sha256 } from "../../supabase/functions/api/lib/util.ts";
+import "./sci_gifted_test.ts"; // 검수 낮음 고치기(12-08): 사람이 만든 입시 칸의 영재학교 결과 · 학교 채우기 ver — 먼저 돌고 자기 것을 지운다
 
 const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 const sql = postgres(URL, { prepare: false, max: 1, onnotice: () => {} });

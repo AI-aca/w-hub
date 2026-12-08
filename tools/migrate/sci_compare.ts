@@ -82,7 +82,15 @@ export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, da
       chk(w, "영재학교 결과", t.result_gifted, giftedMoved ? resultOf(s.gifted) : "");
       chk(w, "자소서 상태", t.essay_status, statusOf(s.status));
       if (s.changed_fields?.length) note("합불·자소서 상태를 W-HUB 값으로 바꿔 넣은 학생(미리 보기 목록)");
-    } else note("입시 칸은 사람이 만든·고친 것(덮지 않음)");
+    } else {
+      note("입시 칸은 사람이 만든·고친 것(덮지 않음)");
+      // 영재학교 결과는 그 칸이 빈 값일 때만 채움(sci.ts _gfill). 사람이 넣은 다른 값은 덮지 않고 목록(gifted_kept)
+      if (giftedMoved && resultOf(s.gifted) !== "") {
+        if (t.result_gifted === "") bad(w, "영재학교 결과(사람이 만든 칸에 못 넣음)");
+        else if (t.result_gifted !== resultOf(s.gifted)) note("영재학교 결과: 사람이 넣은 다른 값(덮지 않음)");
+        else res.values++;
+      }
+    }
     if (s.target) {
       res.values++;
       if (!(await sql`select 1 from admission.targets where track_id = ${t.id} and school_name = ${s.target}`).length) bad(w, "지원 학교");

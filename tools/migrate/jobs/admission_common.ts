@@ -65,13 +65,15 @@ from (
  * 학교 채우기(opts.fill_school, 명령 --fill-school): 이름·센터로 이은 학생(how = 'same_center') 가운데 W-HUB 학교가 빈칸이고 옛 학교가 있으면 옛 학교로 채운다.
  * 학교가 이미 있는 학생은 바꾸지 않는다. 채운 학생은 임시 표 _fill(sid, school) → 실행 기록 report 'school_filled'(학생 번호 → 채운 학교의 md5, 학교 글자는 남기지 않음)에
  *   남기고 되돌리기(UNDO_FILL)가 원래대로(빈칸) 돌린다.
- * st = 학생 맞추기 표(_st)
+ * 채우기·되돌리기 모두 학생 줄의 ver 를 올리고 고친 사람을 옮기기 표시(by)로 남긴다 — 그 사이 학생 화면을 열어 둔 사람이 옛 ver 로 저장하면 서버가 막는다(검수 낮음 12-08).
+ *   이미 있던 학생만 채우므로 '옮기기가 만들고 고친 적 없는(ver 1) 새 학생 지우기'에는 걸리지 않는다.
+ * st = 학생 맞추기 표(_st), by = 옮기기 표시(예: 'migrate:sci')
  */
-export const FILL_SCHOOL = (st: string) => String.raw`
+export const FILL_SCHOOL = (st: string, by: string) => String.raw`
 create temp table _fill on commit drop as select distinct s.sid, s.x->>'school' as school from ${st} s join people.students p on p.id = s.sid
   where coalesce((select (d->'opts'->>'fill_school')::boolean from _in), false) and s.act = 'link' and s.how = 'same_center'
     and p.school_name = '' and s.x->>'school' <> '';
-update people.students p set school_name = f.school, updated_at = now() from _fill f where p.id = f.sid and p.school_name = '';`;
+update people.students p set school_name = f.school, ver = p.ver + 1, updated_by = '${by}', updated_at = now() from _fill f where p.id = f.sid and p.school_name = '';`;
 /**
  * 미리 보기 칸(이름 없이 개수만): 이름·센터 잇기 옵션, 이은 까닭별 수, 확인 필요(review_match)의 까닭별 수, 학교 채우기 수.
  * st = 학생 맞추기 결과(미리 보기의 st)
@@ -87,8 +89,8 @@ export const MATCH_PLAN = (st: string) => String.raw`jsonb_build_object(
 /** report 칸: 채운 학생 번호 → 채운 학교의 md5 */
 export const FILL_REPORT = String.raw`(select coalesce(jsonb_object_agg(sid::text, md5(school)), '{}') from _fill)`;
 /** 되돌리기: 이 작업(jobId)이 지금까지 채운 학교를, 그 뒤 아무도 바꾸지 않았으면(md5 가 그대로) 빈칸으로 */
-export const UNDO_FILL = (jobId: string) => String.raw`
-update people.students p set school_name = '', updated_at = now() from (
+export const UNDO_FILL = (jobId: string, by: string) => String.raw`
+update people.students p set school_name = '', ver = p.ver + 1, updated_by = '${by}', updated_at = now() from (
   select distinct f.key::uuid as sid, f.value as fp from core.migration_runs r, jsonb_each_text(case when jsonb_typeof(r.detail->'report'->'school_filled') = 'object'
     then r.detail->'report'->'school_filled' else '{}' end) f where r.detail->>'job' = '${jobId}' and r.result = 'ok') u
   where p.id = u.sid and p.school_name <> '' and md5(p.school_name) = u.fp;`;
