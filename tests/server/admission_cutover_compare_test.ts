@@ -4,12 +4,13 @@
 //   W-HUB 서버가 보내는 값(lib/admission_report reportOf)이 '옛 계산 + 옛 화면'(wadmission/report_original.js viewResult)이 그린 글자에 그대로 있는지 센다.
 //   AI 가 만드는 글 칸(요약·항목 조언·할 일 문장·마지막 점검·감점 주의)은 두 쪽에 같은 가상 문장을 넣으므로 비교하지 않고 '실서버 시험 때 확인'으로 둔다.
 //   옛 서버의 조언 조립(값 묶기) 코드는 사본에 없어, 옛 쪽 조언은 옛 함수(adviceItemList·buildPlan·mergePlan·selectExamples)로 W-HUB 와 같은 모양으로 묶는다.
+//   옛 쪽 점수는 옛 사본 자기 기준(목표 310·CUTOFFS)으로 계산한다. 등급 경계는 경계마다 바로 아래·경계·바로 위 점수와 -40~420점(0.5점씩)을 옛 bandFor ↔ 새 bandFor 로 견준다.
 //   CUTOVER_TABLE=<파일> 을 주면 나란히 표(마크다운)를 그 파일에 쓴다. 차이는 '일부러 다른 곳(결정 번호)'과 '설명 안 되는 차이'로 나눈다.
 import { deepStrictEqual, ok } from "node:assert";
 import * as R0 from "./wadmission/record_original.js";
 import * as O0 from "./wadmission/report_original.js";
 import { makeExtract, rng } from "./wadmission/gen.ts";
-import { DEFAULT_SCORING, gateByStage, gateMessage, scoreByStage, type Stage } from "../../supabase/functions/api/lib/admission_score.ts";
+import { bandFor, DEFAULT_SCORING, gateByStage, gateMessage, scoreByStage, type Stage } from "../../supabase/functions/api/lib/admission_score.ts";
 import { adviceOf, advicePrep, FINAL_CHECKS_FILL, type Scores } from "../../supabase/functions/api/lib/admission_advice.ts";
 import { MODES, reportOf } from "../../supabase/functions/api/lib/admission_report.ts";
 // deno-lint-ignore no-explicit-any
@@ -46,7 +47,8 @@ Deno.test("옛·새 진단지 나란히 대조(가상 생기부 6벌 × 계산 �
     const ex = makeExtract(r, true);
     const c = `가상${k + 1}(${stage})`;
     // ── 계산 칸: 점수 ──
-    const os = R.scoreByStage(ex, stage, DEFAULT_SCORING), ns = scoreByStage(ex, stage, DEFAULT_SCORING);
+    // 옛 쪽은 옛 사본 자기 기준(목표·등급 기준 점수 기본값), 새 쪽은 W-HUB 처음 값 — 기준이 서로 달라지면 여기서 잡힌다
+    const os = R.scoreByStage(ex, stage), ns = scoreByStage(ex, stage, DEFAULT_SCORING);
     for (const f of ["currentTotal", "bestCaseTotal", "targetScore", "gapToTarget", "bestCaseBand", "currentBand", "areaCurrent", "areaMax", "stageLabel"]) add(c, `점수 ${f}`, os[f], (ns as J)[f]);
     const oi = (os.items as J[]), ni = ns.items as J[];
     const cellDiff = ni.filter((x) => js(x) !== js(oi.find((y) => y.no === x.no))).map((x) => x.no);
@@ -87,6 +89,14 @@ Deno.test("옛·새 진단지 나란히 대조(가상 생기부 6벌 × 계산 �
     }
     rows.push({ c, field: "AI 글 칸(요약·항목 조언 문장·할 일 문장·마지막 점검·감점 주의)", old: "실서버 시험 때 확인", neu: "실서버 시험 때 확인", same: true });
   }
+  // ── 등급 경계: 옛 사본 기준(R.CUTOFFS·목표 310) vs W-HUB 처음 값. 경계마다 바로 아래·경계·바로 위 점수 하나씩(생기부 없이 점수만) ──
+  add("기준", "목표 점수", 310, DEFAULT_SCORING.target);
+  add("기준", "등급 경계 점수·이름", (R.CUTOFFS as J[]).map((x) => [x.min, x.label]), DEFAULT_SCORING.cutoffs.map((x) => [x.min, x.label]));
+  const edges = [...new Set([...(R.CUTOFFS as J[]), ...DEFAULT_SCORING.cutoffs].map((x) => x.min as number).filter(Number.isFinite))].sort((a, b) => a - b);
+  for (const b of edges) for (const [what, s] of [["바로 아래", b - 0.5], ["경계", b], ["바로 위", b + 0.5]] as [string, number][]) add(`경계 ${b}`, `${what} ${s}점 등급`, R.bandFor(s), bandFor(s, DEFAULT_SCORING.cutoffs));
+  const sweep: number[] = [];
+  for (let s = -40; s <= 420; s += 0.5) if (R.bandFor(s) !== bandFor(s, DEFAULT_SCORING.cutoffs)) sweep.push(s);
+  add("경계 전체", "-40~420점(0.5점씩) 등급이 다른 점수", "옛 사본 기준", sweep.length ? sweep.slice(0, 10).join("·") : "없음", sweep.length === 0);
   const diff = rows.filter((x) => !x.same);
   const out = Deno.env.get("CUTOVER_TABLE");
   if (out) {
