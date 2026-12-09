@@ -30,6 +30,12 @@ export function serveStorage(port: number): FakeStorage {
       files.set(key, bytes);
       return json({ Key: key });
     }
+    // 보기 주소(signView 가 준 /object/sign/…?token=view-…)로 받기 — 실제 보관함처럼 파일을 돌려줌(점검 프로그램 시험)
+    const v = p.match(/^\/object\/sign\/([^/]+)\/(.+)$/);
+    if (v && req.method === "GET" && (u.searchParams.get("token") ?? "").startsWith("view-")) {
+      const f = files.get(`${v[1]}/${v[2]}`);
+      return f ? new Response(f.slice(), { headers: { "content-type": "application/pdf" } }) : json({ error: "not found" }, 400);
+    }
     if (req.headers.get("authorization") !== `Bearer ${FAKE_KEY}` || req.headers.get("apikey") !== FAKE_KEY) return json({ error: "unauthorized" }, 401);
     if (m && req.method === "POST") {
       const t = crypto.randomUUID();
