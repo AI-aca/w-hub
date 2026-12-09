@@ -7,7 +7,8 @@
 //   - 입학요강·기출 파일: 옛 저장소 파일 이름(ENC_ + base64url 또는 영문 줄임) → 보이는 이름, 종류(입학요강/기출)는 옛 화면의 거르기 낱말로, 학교는 W-HUB matSchoolOf.
 // 모양이 깨진 값은 던지지 않고 bad 표시를 단다(옮기기가 목록으로 낸다).
 // 칸을 자르지 않는다: W-HUB 칸 길이를 넘는 값은 그 줄을 넣지 않고 목록으로(학생은 '확인 필요' review_long). 합불·자소서 상태가 W-HUB 값 밖이면 바꿔 넣고 목록(value_changed).
-//   영재학교 결과(gifted → result_gifted)도 같은 규칙으로 changed_fields 에 들어가며, --gifted=column 일 때만 옮기기·목록에 쓴다(skip 이면 옮기지 않으므로 목록에서 뺌).
+//   옛 영재학교 결과(result_gifted)는 따로(giftedOf): '합'·'불' → W-HUB 영재학교 최종(gifted_final, 0017), '대기'·'-'·빈 값 → 빈 값(원장님 12-08 — '대기'는 옛 칸 기본값),
+//   그 밖의 값은 넣지 않고 목록(gifted_bad). --gifted=column 일 때만 옮기기·목록에 쓴다.
 import { parseQuestions, questionTitle, type IqQuestion } from "../../../supabase/functions/api/lib/admission_iqparse.ts";
 import { matSchoolOf, OLD_LINK_RE } from "../../../supabase/functions/api/lib/admission_sci.ts";
 
@@ -21,6 +22,9 @@ export const STUDENT_MAX: [string, string, number][] = [["phone", "student_conta
 /** 합불·자소서 상태: W-HUB 가 받는 값(밖이면 합불은 빈 값·상태는 '작성전'으로 바꿔 넣고 목록) */
 export const RESULT_OK = ["", "합", "불", "대기"], STATUS_OK = ["작성전", "작성중", "최종제출"];
 export const resultOf = (v: unknown) => (RESULT_OK.includes(str(v)) ? str(v) : ""), statusOf = (v: unknown) => (STATUS_OK.includes(str(v)) ? str(v) : "작성전");
+/** 옛 영재학교 결과 → W-HUB 영재학교 최종(gifted_final). 옛 칸은 한 칸(최종 결과)뿐이라 1차·2차·지원학교는 빈 값. GIFTED_EMPTY 는 빈 값으로 정한 값, 그 밖은 giftedBad(넣지 않고 목록) */
+export const GIFTED_FINAL = ["합", "불"], GIFTED_EMPTY = ["", "-", "대기"];
+export const giftedOf = (v: unknown) => (GIFTED_FINAL.includes(str(v)) ? str(v) : ""), giftedBad = (v: unknown) => ![...GIFTED_FINAL, ...GIFTED_EMPTY].includes(str(v));
 
 /** 질문 칸: 비었으면 none, 읽히면 질문 목록, 아니면 bad */
 export function questionsOf(raw: unknown): { qs: IqQuestion[] | null; bad: boolean } {
@@ -132,10 +136,10 @@ export function deriveSci(rows: Row[]): void {
       const p = recPathOf(r.rlink), o = p ? objs.get(`${OLD_REC_BUCKET}/${p}`) : undefined;
       const long = STUDENT_MAX.filter(([k, , n]) => str(r[k]).length > n).map(([, col]) => col);
       if (p && p.split("/").pop()!.length > 200) long.push("record_link(파일 이름)");
-      const changed = [["r1", "result_1st"], ["r2", "result_2nd"], ["rf", "result_final"], ["gifted", "result_gifted"]].filter(([k]) => resultOf(r[k]) !== str(r[k])).map(([, col]) => col);
+      const changed = [["r1", "result_1st"], ["r2", "result_2nd"], ["rf", "result_final"]].filter(([k]) => resultOf(r[k]) !== str(r[k])).map(([, col]) => col);
       if (str(r.status) !== "" && statusOf(r.status) !== str(r.status)) changed.push("cover_letter_status");
       Object.assign(r, { rpath: p, rsize: o ? Number(o.size ?? 0) : 0, robj: !!o, rat: o?.at ?? null, link_ok: OLD_LINK_RE.test(str(r.link)),
-        score_no_basis: str(r.score_ai).trim() !== "" && !withBasis.has(r), long_fields: long, changed_fields: changed });
+        score_no_basis: str(r.score_ai).trim() !== "" && !withBasis.has(r), long_fields: long, changed_fields: changed, gifted_bad: giftedBad(r.gifted) });
     } else if (r.t === "iq") Object.assign(r, interviewOf(r));
     else if (r.t === "basis") {
       const t = totalOf(r.total_raw), d = detailsOf(r.details_raw), st = stu.get(str(r.link));

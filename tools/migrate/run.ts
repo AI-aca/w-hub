@@ -15,8 +15,8 @@
 //                   --review=<파일>           확인 목록(옛 번호·까닭만)을 파일로
 //                   --live-ok=<확인 글자>      실서버로 보이는 곳에 run --apply·undo --apply 할 때만 필요(jobs/record.ts LIVE_OK). 시험 DB 에는 필요 없음
 // 옵션(sci — 과학고, 6-12): --school-years=2026,2027|2026-2027  옮길 입시 학년도. 미리 보기는 없으면 모두, 넣기(run)는 꼭 있어야 함. 범위 밖 학생은 건너뜀(개수만)
-//                   --gifted=column|skip  옛 영재학교 결과(result_gifted) 처리 — 넣기(run)는 이 값이 꼭 있어야 함. column = 입시 칸 result_gifted 로 옮김
-//                                         ('-' 등 합·불·대기 밖 값은 빈 값으로, 미리 보기 value_changed), skip = 옮기지 않음(미리 보기에 값별 수)
+//                   --gifted=column|skip  옛 영재학교 결과(result_gifted) 처리 — 넣기(run)는 이 값이 꼭 있어야 함. column = 영재학교 칸(0017)으로:
+//                                         합·불 → 영재학교 최종, 대기·'-'·빈 값 → 빈 값, 그 밖은 넣지 않고 목록(gifted_bad). skip = 옮기지 않음(미리 보기에 값별 수)
 // 옵션(record·sci 학생 잇기): --same-center=link|stop  link = 이름·센터가 같고 W-HUB 에 그 이름이 한 명뿐(사용 중·동명 번호 0)이면 학교가 달라도 같은 학생으로 잇는다
 //                                         (W-HUB 학교는 바꾸지 않음). stop(기본) = 학교까지 같을 때만 잇고 나머지는 확인 필요
 //                   --fill-school         --same-center=link 로 이은 학생의 W-HUB 학교가 빈칸이면 옛 학교로 채운다(되돌리기에서 빈칸으로)

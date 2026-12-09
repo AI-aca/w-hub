@@ -13,7 +13,7 @@ const MIG17 = new URL("../../supabase/migrations/0017_admission_gifted.sql", imp
 
 /** 기대하는 표와 칸(이 목록과 DB 가 한 칸이라도 다르면 실패) */
 const TABLES: Record<string, string[]> = {
-  "admission.profiles": ["track_id", "is_reference", "math_teacher", "science_teacher", "teacher_name", "result_1st", "result_2nd", "result_final", "result_gifted", "essay_status",
+  "admission.profiles": ["track_id", "is_reference", "math_teacher", "science_teacher", "teacher_name", "result_1st", "result_2nd", "result_final", "gifted_school", "gifted_1st", "gifted_2nd", "gifted_final", "essay_status",
     "student_memo", "essay_teacher_lock", "essay_lock_note", "essay_locked_at", "ver", "created_at", "created_by", "updated_at", "updated_by"],
   "admission.targets": ["id", "track_id", "school_name", "sort", "created_at", "created_by"],
   "admission.record_files": ["id", "student_id", "stage", "storage_bucket", "storage_path", "file_name", "file_size", "sha256", "parsed_text", "parsed_at", "via_bulk",
@@ -185,19 +185,24 @@ Deno.test({ name: "0016 진단 숨김 칸(품질 고치기 1차): 칸 추가 한
   await sql`delete from admission.diagnoses where id = ${d.id}`;
 }});
 
-Deno.test({ name: "0017 영재학교 결과 칸: 칸 추가 한 문장뿐 · 기본 빈 값 · 1차·2차·최종과 같은 값 묶음 · 다시 실행해도 그대로", ...opts, fn: async () => {
-  const body = (await Deno.readTextFile(MIG17)).split(/\r?\n/).filter((l) => l.trim() && !l.trimStart().startsWith("--"));
-  eq(body.length, 1, "문장 하나");
-  ok(/^alter table admission\.profiles add column if not exists result_gifted text not null default ''/.test(body[0]), "칸 추가만");
+Deno.test({ name: "0017 영재학교 지원 칸 4개: 칸 추가 한 문장뿐 · 기본 빈 값 · 과학고 칸과 같은 값 묶음 · 다시 실행해도 그대로", ...opts, fn: async () => {
+  const body = (await Deno.readTextFile(MIG17)).split(/\r?\n/).filter((l) => l.trim() && !l.trimStart().startsWith("--")).join(" ").replace(/\s+/g, " ").trim();
+  eq(body.split(";").filter((s) => s.trim()).length, 1, "문장 하나");
+  ok(/^alter table admission\.profiles add column if not exists gifted_school /.test(body), "등록 줄 입시 칸에 추가");
+  eq([...body.matchAll(/add column if not exists (\w+) text not null default ''/g)].map((m) => m[1]), ["gifted_school", "gifted_1st", "gifted_2nd", "gifted_final"], "칸 추가만 4개");
+  ok(!/\b(drop|delete|update|insert|rename)\b/i.test(body), "지우기·바꾸기 없음");
   const cons = async (c: string) => (await sql`select pg_get_constraintdef(o.oid) as d from pg_constraint o where o.conrelid = 'admission.profiles'::regclass
-    and o.contype = 'c' and pg_get_constraintdef(o.oid) like ${"%" + c + "%"}`)[0].d.replace(c, "X");
-  eq(await cons("result_gifted"), await cons("result_final"), "값 묶음이 최종 결과 칸과 같음");
-  eq((await sql`select result_gifted from admission.profiles where track_id = ${TR}`)[0].result_gifted, "", "지금 있는 줄은 빈 값");
-  await rejects(sql`update admission.profiles set result_gifted = '합격' where track_id = ${TR}`, /check/);
-  await sql`update admission.profiles set result_gifted = '합' where track_id = ${TR}`;
+    and o.contype = 'c' and pg_get_constraintdef(o.oid) like ${"%(" + c + " %"}`)[0].d.replace(c, "X");
+  for (const [g, r] of [["gifted_1st", "result_1st"], ["gifted_2nd", "result_2nd"], ["gifted_final", "result_final"]]) eq(await cons(g), await cons(r), `${g} 값 묶음이 ${r} 와 같음`);
+  const g0 = (await sql`select gifted_school, gifted_1st, gifted_2nd, gifted_final from admission.profiles where track_id = ${TR}`)[0];
+  eq([g0.gifted_school, g0.gifted_1st, g0.gifted_2nd, g0.gifted_final], ["", "", "", ""], "지금 있는 줄은 빈 값");
+  await rejects(sql`update admission.profiles set gifted_final = '합격' where track_id = ${TR}`, /check/);
+  await rejects(sql`update admission.profiles set gifted_school = ${"가".repeat(61)} where track_id = ${TR}`, /check/);
+  await sql`update admission.profiles set gifted_final = '합', gifted_school = '가상영재학교' where track_id = ${TR}`;
   await sql.unsafe(await Deno.readTextFile(MIG17)).simple();
-  eq((await sql`select result_gifted from admission.profiles where track_id = ${TR}`)[0].result_gifted, "합", "다시 실행해도 그대로");
-  await sql`update admission.profiles set result_gifted = '' where track_id = ${TR}`;
+  const g1 = (await sql`select gifted_school, gifted_final from admission.profiles where track_id = ${TR}`)[0];
+  eq([g1.gifted_school, g1.gifted_final], ["가상영재학교", "합"], "다시 실행해도 그대로");
+  await sql`update admission.profiles set gifted_final = '', gifted_school = '' where track_id = ${TR}`;
 }});
 
 Deno.test({ name: "기존 것을 바꾸지 않음: 0015 는 admission·ai 밖을 고치지 않고, 입시 영역을 켜지 않음", ...opts, fn: async () => {

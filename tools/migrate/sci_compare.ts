@@ -17,7 +17,7 @@ import type { ExtractResult } from "./lib.ts";
 import { assertDifferent, assertWhub, explain, extract, resolveTarget } from "./run.ts";
 import { pgOptions } from "./conn.ts";
 import job, { BY, PROMPT_MAP, REF } from "./jobs/sci.ts";
-import { interviewOf, resultOf, schoolsOf, statusOf } from "./jobs/sci_derive.ts";
+import { giftedBad, giftedOf, interviewOf, resultOf, schoolsOf, statusOf } from "./jobs/sci_derive.ts";
 
 // deno-lint-ignore no-explicit-any
 type J = any;
@@ -52,7 +52,7 @@ export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, da
   // ① 학생
   const al = new Map((await sql`select source_key, student_id::text as sid from people.student_aliases where source = 'sci'`).map((r) => [r.source_key as string, r.sid as string]));
   const sidOf = new Map<string, string>(), tidOf = new Map<string, number>();
-  // 영재학교 결과는 마지막 옮기기가 --gifted=column 이었을 때만 옮겨져 있다(skip 이면 빈 값)
+  // 옛 영재학교 결과는 마지막 옮기기가 --gifted=column 이었을 때만 영재학교 최종으로 옮겨져 있다(skip 이면 빈 값). 합·불만 넣고 나머지는 빈 값(sci_derive giftedOf)
   const [gr] = await sql`select detail->'report'->>'gifted' as g from core.migration_runs where detail->>'job' = 'sci' and result = 'ok' order by id desc limit 1`;
   const giftedMoved = gr?.g === "column";
   for (const s of of("student")) {
@@ -67,7 +67,7 @@ export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, da
       res.values++; if (!(p.center === s.center || String(p.center ?? "").startsWith(s.center + "("))) bad(w, "새 학생 센터");
     }
     const [t] = await sql`select t.id::int as id, t.status, t.created_by, p.created_by as pc, p.updated_by as pu, p.is_reference, p.math_teacher, p.science_teacher,
-        p.result_1st, p.result_2nd, p.result_final, p.result_gifted, p.essay_status, p.student_memo, p.essay_teacher_lock, p.essay_lock_note
+        p.result_1st, p.result_2nd, p.result_final, p.gifted_school, p.gifted_1st, p.gifted_2nd, p.gifted_final, p.essay_status, p.student_memo, p.essay_teacher_lock, p.essay_lock_note
       from people.student_tracks t left join admission.profiles p on p.track_id = t.id where t.student_id = ${sid} and t.track = 'sci' and t.school_year = ${y}`;
     if (!t) { bad(w, "등록 줄 없음"); continue; }
     tidOf.set(s.id, t.id);
@@ -79,15 +79,16 @@ export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, da
       // 자르지 않음(길이를 넘는 학생은 넣지 않음). 합불·상태 바꾸기는 옮기기(sci.ts _pv)와 같은 규칙(sci_derive RESULT_OK·STATUS_OK) — 바뀐 학생은 미리 보기 value_changed 목록
       chk(w, "입시 칸", [t.is_reference, t.math_teacher, t.science_teacher, t.result_1st, t.result_2nd, t.result_final, t.student_memo, t.essay_teacher_lock, t.essay_lock_note],
         [s.ref, s.math, s.sci, resultOf(s.r1), resultOf(s.r2), resultOf(s.rf), s.smemo, s.lock, s.lock_note]);
-      chk(w, "영재학교 결과", t.result_gifted, giftedMoved ? resultOf(s.gifted) : "");
+      chk(w, "영재학교 칸(지원학교·1차·2차·최종)", [t.gifted_school, t.gifted_1st, t.gifted_2nd, t.gifted_final], ["", "", "", giftedMoved ? giftedOf(s.gifted) : ""]);
+      if (giftedMoved && giftedBad(s.gifted)) note("옛 영재학교 결과가 정한 값 밖이라 넣지 않음(미리 보기 목록 gifted_bad)");
       chk(w, "자소서 상태", t.essay_status, statusOf(s.status));
       if (s.changed_fields?.length) note("합불·자소서 상태를 W-HUB 값으로 바꿔 넣은 학생(미리 보기 목록)");
     } else {
       note("입시 칸은 사람이 만든·고친 것(덮지 않음)");
-      // 영재학교 결과는 그 칸이 빈 값일 때만 채움(sci.ts _gfill). 사람이 넣은 다른 값은 덮지 않고 목록(gifted_kept)
-      if (giftedMoved && resultOf(s.gifted) !== "") {
-        if (t.result_gifted === "") bad(w, "영재학교 결과(사람이 만든 칸에 못 넣음)");
-        else if (t.result_gifted !== resultOf(s.gifted)) note("영재학교 결과: 사람이 넣은 다른 값(덮지 않음)");
+      // 영재학교 최종은 그 칸이 빈 값일 때만 채움(sci.ts _gfill). 사람이 넣은 다른 값은 덮지 않고 목록(gifted_kept)
+      if (giftedMoved && giftedOf(s.gifted) !== "") {
+        if (t.gifted_final === "") bad(w, "영재학교 최종(사람이 만든 칸에 못 넣음)");
+        else if (t.gifted_final !== giftedOf(s.gifted)) note("영재학교 최종: 사람이 넣은 다른 값(덮지 않음)");
         else res.values++;
       }
     }

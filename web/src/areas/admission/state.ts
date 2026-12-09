@@ -19,9 +19,11 @@ export interface Row {
   school_year: number; track_status: "active" | "done"; student_status: string; files: number; last: Last | null;
   /** 끝나지 않은 작업: running = 진단 중, queued = 다음 단계 대기(창이 닫혀 쉬는 중 — 학생 화면을 열면 이어짐) */
   job: "queued" | "running" | null;
-  /** 과학고 쪽 입시 칸(6-8): ver = 입시 칸 번호(처음 = 0), track_ver = 등록 줄 번호. 합불 '' = 아직 안 정함(화면은 '대기') */
+  /** 과학고 쪽 입시 칸(6-8): ver = 입시 칸 번호(처음 = 0), track_ver = 등록 줄 번호. 합불 '' = 아직 안 정함(화면은 '대기')
+   *  target_school·result_* = 과학고, gifted_* = 영재학교(0017, 원장님 12-08 — 같은 해에 둘 다 볼 수 있음) */
   track_ver: number; ver: number; is_reference: boolean; math_teacher: string; science_teacher: string; target_school: string;
-  result_1st: string; result_2nd: string; result_final: string; result_gifted: string;
+  result_1st: string; result_2nd: string; result_final: string;
+  gifted_school: string; gifted_1st: string; gifted_2nd: string; gifted_final: string;
 }
 export interface ListResp { rows: Row[]; years: { school_year: number; active: number; all: number }[]; target: number; ai: boolean; schools: string[] }
 export interface FileRow { id: number; stage: Stage; file_name: string; file_size: number; uploaded_at: string; has_file: boolean; has_text: boolean; parsed_at: string | null; by_name: string; diagnosed: number }
@@ -44,6 +46,8 @@ export const L = {
   year: "", center: "", q: "", gate: "", stage: "", tbl: { sort: "", desc: false } as TableState,
   /** 6-8: 지원학교 거르기('' = 전체, '-' = 미정) · 표 보기(diag = 생기부 진단, sci = 합격·링크 — 원본 과학고 대시보드 칸, essay = 자소서 6-9, iq = 예상질문 6-10) */
   school: "", view: "diag" as "diag" | "sci" | "essay" | "iq",
+  /** 합격·링크 보기의 학교 구분(영재학교 | 과학고): 같은 자리의 지원학교·1차·2차·최종이 이 구분의 것으로 바뀐다(칸을 여섯 개 늘어놓지 않음, 원장님 12-08) */
+  kind: "sci" as "gifted" | "sci",
 };
 export const D = {
   id: "", data: null as StudentResp | null, err: "", diag: 0, diagData: null as Diag | null, diagErr: "",

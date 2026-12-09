@@ -11,7 +11,7 @@ import { sameVer } from "../../lib/scope.ts";
 import { fail, str } from "../../lib/util.ts";
 import { admWs, AREA, centerIds } from "../../lib/admission_scope.ts";
 import { type PassKey, passCascade, type PassValue } from "../../lib/admission_essay.ts";
-import { PASS_KEYS, PASS_KO, SMS_NOTICE_MAX } from "../../lib/admission_sci.ts";
+import { KIND_KO, kindOf, PASS_KEYS, PASS_KO, SCI_SKIPPED, SMS_NOTICE_MAX } from "../../lib/admission_sci.ts";
 import { essayToken, expireLinks } from "../../lib/admission_link.ts";
 
 export const SMS_KEY = "admission_sms_notice";
@@ -54,39 +54,45 @@ const passIn = (v: unknown): PassValue => {
 };
 const keyIn = (v: unknown): PassKey => {
   const s = String(v ?? "");
-  if (!(PASS_KEYS as readonly string[]).includes(s)) fail("영재학교·1차·2차·최종 중에서 고르세요.");
+  if (!(PASS_KEYS as readonly string[]).includes(s)) fail("영재학교·과학고의 1차·2차·최종 중에서 고르세요.");
   return s as PassKey;
 };
 
 export default [
   defineAction({
     // 합불 고르기(원본 updatePassStatus): 앞 단계를 바꾸면 뒤 단계가 따라 바뀜(lib passCascade). 1차 불이면 2차·최종은 고칠 수 없음(원본 화면 잠금을 서버도)
+    //   영재학교(gifted_*)·과학고(result_*) 각각 같은 규칙. 영재학교 최종 합격이면 과학고 합불은 고칠 수 없음(과학고 지원 안 함, 원장님 12-08)
     name: "admPassSave", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, access, me, body: b }) => {
       const t = await trackOf(tx, ws, access!, b.track_id);
       const key = keyIn(b.key), value = passIn(b.value);
-      const [cur] = await tx`select result_1st, result_2nd from admission.profiles where track_id = ${t.id}`;
-      if ((key === "result_2nd" || key === "result_final") && cur?.result_1st === "불") fail("1차가 '불'이면 2차·최종은 '불'로 고정됩니다. 1차를 먼저 바꾸세요.");
-      if (key === "result_final" && cur?.result_2nd === "불") fail("2차가 '불'이면 최종은 '불'로 고정됩니다. 2차를 먼저 바꾸세요.");
+      const [cur] = await tx`select result_1st, result_2nd, gifted_1st, gifted_2nd, gifted_final from admission.profiles where track_id = ${t.id}`;
+      const kind = kindOf(key), pre = kind === "gifted" ? "gifted" : "result", ko = KIND_KO[kind];
+      if (kind === "sci" && cur?.gifted_final === "합") fail(`${SCI_SKIPPED}. 과학고 합불을 고치려면 영재학교 최종을 먼저 바꾸세요.`);
+      if ((key === `${pre}_2nd` || key === `${pre}_final`) && cur?.[`${pre}_1st`] === "불") fail(`${ko} 1차가 '불'이면 2차·최종은 '불'로 고정됩니다. 1차를 먼저 바꾸세요.`);
+      if (key === `${pre}_final` && cur?.[`${pre}_2nd`] === "불") fail(`${ko} 2차가 '불'이면 최종은 '불'로 고정됩니다. 2차를 먼저 바꾸세요.`);
       const up = passCascade(key, value);
       const ver = await saveProfile(tx, t.id, b.ver, me.email, up);
       await log(tx, me.email, "합불 고치기", { track_id: t.id, [PASS_KO[key]]: value }, ws, AREA);
-      const [p] = await tx`select result_1st, result_2nd, result_final, result_gifted from admission.profiles where track_id = ${t.id}`;
+      const [p] = await tx`select result_1st, result_2nd, result_final, gifted_1st, gifted_2nd, gifted_final from admission.profiles where track_id = ${t.id}`;
       return { ok: true, ver, ...p };
     },
   }),
 
   defineAction({
     // 입시 정보 고치기(원본 '학생 정보 수정' 중 입시 칸): 지원학교·수학/과학 담당(글자)·참고용 학생. 입시 학년도 바꾸기는 관리만(등록 줄의 학년도를 그 자리에서 바꿈)
+    //   지원학교는 과학고(target_school → admission.targets)·영재학교(gifted_school → 입시 칸, 0017) 따로. 보내지 않은 쪽은 그대로 둔다
     //   이름·학교·센터·연락처는 [학생]에서 고친다(같은 정보를 두 곳에 두지 않음, 카드 '중복 정리' 1)
     name: "admProfileSave", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, access, me, body: b }) => {
       const t = await trackOf(tx, ws, access!, b.track_id);
       const target = str(b.target_school, 60), math = str(b.math_teacher, 40), sci = str(b.science_teacher, 40), ref = b.is_reference === true;
-      const [old] = await tx`select p.math_teacher, p.science_teacher, p.is_reference,
+      const [old] = await tx`select p.math_teacher, p.science_teacher, p.is_reference, p.gifted_school,
           (select x.school_name from admission.targets x where x.track_id = ${t.id} order by x.sort, x.id limit 1) as target
         from (select 1) one left join admission.profiles p on p.track_id = ${t.id}`;
       const changed: string[] = [];
+      const gifted = b.gifted_school === undefined ? String(old?.gifted_school ?? "") : str(b.gifted_school, 60);
+      if ((old?.gifted_school ?? "") !== gifted) changed.push("영재학교 지원학교");
       if ((old?.target ?? "") !== target) changed.push("지원학교");
       if ((old?.math_teacher ?? "") !== math) changed.push("수학 담당");
       if ((old?.science_teacher ?? "") !== sci) changed.push("과학 담당");
@@ -105,7 +111,7 @@ export default [
       }
       if (!changed.length) return { ok: true, unchanged: true };
       // 지원학교만 바꿀 때도 입시 칸 번호(ver)로 덮어쓰기를 막는다(PR #55 검수 낮음 4)
-      if (changed.some((c) => c !== "입시 학년도")) await saveProfile(tx, t.id, b.ver, me.email, { math_teacher: math, science_teacher: sci, is_reference: ref });
+      if (changed.some((c) => c !== "입시 학년도")) await saveProfile(tx, t.id, b.ver, me.email, { math_teacher: math, science_teacher: sci, is_reference: ref, gifted_school: gifted });
       const ver = Number((await tx`select ver from admission.profiles where track_id = ${t.id}`)[0]?.ver ?? 0);
       if (changed.includes("지원학교")) {
         // 지원학교는 한 곳(원본과 같음): 다른 이름 줄을 지우고 새 이름을 첫 줄로

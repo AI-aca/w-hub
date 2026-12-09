@@ -485,6 +485,11 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--brand);outline-offset
 input[type=checkbox]:disabled{opacity:.5;cursor:default}
 button.chip{min-height:24px}
 .chip{white-space:nowrap}
+.chip.mini{font-size:11px;padding:1px 6px}
+.chip.wrap{white-space:normal}
+.kindbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 0}
+.kindbar .seg{flex:none}
+.kindbar .seg button{flex:none;padding:6px 14px}
 .star{min-width:24px;min-height:24px}
 table.g.st .stc{min-height:24px}
 .note small{font-size:11px}
