@@ -56,7 +56,9 @@ function passCell(app: App, r: Row, k: PassKey): TemplateResult {
     const kept = kindKeys(kind).filter((x) => r[x] === "합" || r[x] === "불");
     const what = kept.map((x) => `${PASS_KO[x].replace(/^과학고 | 합불$/g, "")} ${r[x]}`).join(" · ");
     return html`<div style="${PASS_W};white-space:nowrap;display:grid;gap:4px;justify-items:start"><span class="chip info">${SCI_SKIPPED}</span>${kept.length
-      ? html`<span class="chip warn" title=${`남아 있는 값: ${what}. 지우지 않았습니다.`} aria-label=${`${label(r)} 과학고 칸에 값이 남아 있습니다: ${what}`}>과학고 칸에 값이 남아 있습니다</span>`
+      // 남은 값은 글로 바로 보인다(마우스를 올리지 않아도 — 휴대폰·키보드, 검수 낮음 12-09)
+      ? html`<span class="chip warn" aria-label=${`${label(r)} 과학고 칸에 값이 남아 있습니다: ${what}`}>과학고 칸에 값이 남아 있습니다</span>
+        <span class="note" aria-hidden="true">남은 값: ${what}</span>`
       : nothing}</div>`;
   }
   // 최종 칸 아래: 다른 구분의 최종(합·불만) — 한 줄에서 두 구분의 최종을 한눈에. 영재학교 합격 학생은 과학고에 지원하지 않으므로 과학고 쪽은 보이지 않음

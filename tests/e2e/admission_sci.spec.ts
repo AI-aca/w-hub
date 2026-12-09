@@ -123,6 +123,7 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   // 사람이 넣어 둔 과학고 값은 한 번만, 쉬운 말로(표시 여러 개 붙이지 않음) · 영재학교 합격 글도 줄마다 한 번
   await expect(a.locator(".chip.warn")).toHaveText(["과학고 칸에 값이 남아 있습니다"]);
   await expect(a.getByLabel("가상과갑 과학고 칸에 값이 남아 있습니다: 1차 불 · 2차 불 · 최종 불")).toBeVisible();
+  await expect(a.getByText("남은 값: 1차 불 · 2차 불 · 최종 불"), "마우스 없이도 남은 값이 글로 보임").toBeVisible();
   await expect(a.getByText("영재학교 합격 — 과학고 지원 안 함")).toHaveCount(1);
   await expect(a.locator(".chip.mini"), "과학고 지원 안 함이라 최종 아래 작은 표시 없음").toHaveCount(0);
   await expect(kv(page, "과학고 최종 합격")).toHaveText("0");
