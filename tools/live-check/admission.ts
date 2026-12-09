@@ -7,6 +7,8 @@
 //            시험용 세션 글자를 <폴더>/live-check-session.txt 에 쓰고, 실서버에 넣을 SQL(지문만, 글자 자체는 없음)을 화면에 낸다(session.sql 참고).
 //   지우기: npx deno run -A tools/live-check/admission.ts --cleanup --run=<점검 번호> [--out=<폴더>]
 //            그 점검이 만든 학생 번호로 지우기 SQL(<폴더>/cleanup_<번호>.sql, cleanup.sql 규칙 그대로)을 만든다. 서버에는 학생 지우기 동작이 없어 SQL 로 지운다.
+//            실서버(원장님 승인 뒤): `supabase db query --linked --yes -f <폴더>/cleanup_<번호>.sql` 로 한 번에(총괄 12-09 확인) 또는 SQL 편집기에 붙여 돌림.
+//            보관함 PDF 는 <폴더>/cleanup_<번호>_storage.txt 의 명령(그 점검의 가상 학생 폴더 경로만)으로 지운다 — 대시보드를 쓰지 않아도 됨.
 //            --db=<시험 DB 주소>(localhost 만)를 주면 그 SQL 을 바로 돌린다 — 로컬 시험용. 실서버 DB 에는 붙지 않는다.
 //
 // 지키는 것: 학생 이름은 '가상시험'으로 시작. 학년도는 기본 2099(실제 학생이 없는 학년도 — 엑셀 백업도 이 학년도만 받아 가상 학생만 들어감).
@@ -21,13 +23,19 @@ export interface Opts {
   pollTries?: number; pollMs?: number; runId?: string; quiet?: boolean;
 }
 export type Result = "통과" | "실패" | "건너뜀";
-export interface StepRow { no: number; name: string; result: Result; ms: number; status?: number; code?: string; note?: string }
-export interface Report { run_id: string; api_host: string; area_ready: boolean | null; ai: boolean | null; steps: StepRow[]; students: string[]; files: string[] } // files = 보관함(records) 안 경로
+/** ai_unchecked = AI 를 점검하지 못하고 건너뛴 단계(AI 꺼짐·--no-ai·지시문 없음) — 통과처럼 보이지 않게 요약에 따로 센다 */
+export interface StepRow { no: number; name: string; result: Result; ms: number; status?: number; code?: string; note?: string; ai_unchecked?: true }
+export interface Report {
+  run_id: string; api_host: string; area_ready: boolean | null; ai: boolean | null; steps: StepRow[]; students: string[]; files: string[]; // files = 보관함(records) 안 경로
+  ai_unchecked: number;
+}
 
 class StepErr extends Error {
   constructor(msg: string, public status?: number, public code?: string) { super(msg); }
 }
-class Skip extends Error {}
+class Skip extends Error {
+  constructor(msg: string, public ai = false) { super(msg); }
+}
 
 /** 지어낸 한 쪽 PDF(영어 글 한 줄). 실제 학생 글 없음 */
 export function fakePdf(line: string): Uint8Array {
@@ -49,6 +57,9 @@ export function fakePdf(line: string): Uint8Array {
   return new TextEncoder().encode(out);
 }
 
+/** 지시문이 없어 서버가 막은 응답인가(정확히 409 + code prompt_missing 일 때만 — 다른 409 는 실패) */
+export const isPromptMissing = (status?: number, code?: string) => status === 409 && code === "prompt_missing";
+
 const nowId = () => { const d = new Date(), p = (n: number) => String(n).padStart(2, "0"); return `${String(d.getFullYear()).slice(2)}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}`; };
 const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
@@ -56,8 +67,9 @@ export async function run(o: Opts): Promise<Report> {
   const ws = o.ws ?? "weiz", year = o.year ?? 2099, out = o.out ?? Deno.makeTempDirSync({ prefix: "live-check-" });
   const tries = o.pollTries ?? 300, gap = o.pollMs ?? 2000, runId = o.runId ?? nowId(), bulkN = o.bulk ?? 100;
   const say = (s: string) => { if (!o.quiet) console.log(s); };
-  const rep: Report = { run_id: runId, api_host: new URL(o.api).host, area_ready: null, ai: null, steps: [], students: [], files: [] };
-  const saveIds = () => Deno.writeTextFileSync(`${out}/live-check-${runId}.json`, JSON.stringify({ run_id: runId, students: rep.students }, null, 1));
+  const rep: Report = { run_id: runId, api_host: new URL(o.api).host, area_ready: null, ai: null, steps: [], students: [], files: [], ai_unchecked: 0 };
+  // 학생 번호·보관함 경로는 만들 때마다 바로 적는다(중간에 끊겨도 지우기가 찾게)
+  const saveIds = () => Deno.writeTextFileSync(`${out}/live-check-${runId}.json`, JSON.stringify({ run_id: runId, students: rep.students, files: rep.files }, null, 1));
 
   async function call(action: string, body: J = {}): Promise<J> {
     let res: Response;
@@ -76,15 +88,18 @@ export async function run(o: Opts): Promise<Report> {
       const note = await fn();
       row = { no, name, result: "통과", ms: Date.now() - t0, ...(note ? { note } : {}) };
     } catch (e) {
-      if (e instanceof Skip) row = { no, name, result: "건너뜀", ms: 0, note: e.message };
-      else if (e instanceof StepErr) row = { no, name, result: "실패", ms: Date.now() - t0, status: e.status, ...(e.code ? { code: e.code } : {}), note: e.message };
+      if (e instanceof Skip) row = { no, name, result: "건너뜀", ms: 0, note: e.message, ...(e.ai ? { ai_unchecked: true as const } : {}) };
+      // 지시문이 없어 서버가 막은 것(409 prompt_missing)은 고장이 아니라 '건너뜀(지시문 없음)'. 다른 409 는 그대로 실패(검수 #72 의견)
+      else if (e instanceof StepErr && isPromptMissing(e.status, e.code)) {
+        row = { no, name, result: "건너뜀", ms: Date.now() - t0, status: 409, code: e.code, note: "지시문 없음 — AI 는 점검하지 못함", ai_unchecked: true };
+      } else if (e instanceof StepErr) row = { no, name, result: "실패", ms: Date.now() - t0, status: e.status, ...(e.code ? { code: e.code } : {}), note: e.message };
       else row = { no, name, result: "실패", ms: Date.now() - t0, note: "프로그램 오류: " + String((e as Error).message ?? e).slice(0, 120) };
     }
     rep.steps.push(row);
     say(`${String(no).padStart(2)} ${row.result} ${name} (${(row.ms / 1000).toFixed(1)}초${row.status != null ? `, 응답 ${row.status}` : ""}${row.code ? ` ${row.code}` : ""})${row.note ? ` — ${row.note}` : ""}`);
     return row.result === "통과";
   }
-  function need(v: unknown, why: string): asserts v { if (!v) throw new Skip(why); }
+  function need(v: unknown, why: string, ai = false): asserts v { if (!v) throw new Skip(why, ai); }
   async function waitJob(get: () => Promise<J | null>): Promise<J> {
     for (let i = 0; i < tries; i++) {
       const j = await get();
@@ -103,7 +118,7 @@ export async function run(o: Opts): Promise<Report> {
     const put = await fetch(u.url, { method: "PUT", body: pdf.buffer as ArrayBuffer, headers: { "content-type": "application/pdf", "x-upsert": "false" } });
     await put.body?.cancel();
     if (put.status !== 200) throw new StepErr(`보관함 올리기 응답 ${put.status}`, put.status, "storage");
-    rep.files.push(String(u.path));
+    rep.files.push(String(u.path)); saveIds();
     const a = await call("admRecordAdd", { student_id: sid, stage: "B", path: u.path, ...(bulk ? { bulk: true } : {}) });
     return { record_file_id: Number(a.record_file_id), job_id: String(a.job_id ?? "") };
   }
@@ -147,7 +162,7 @@ export async function run(o: Opts): Promise<Report> {
   });
   const aiWhy = o.noAi ? "--no-ai" : "AI 꺼짐(올리기도 서버가 막으므로 건너뜀)";
   await step("생기부 PDF 올리기(작은 것)", async () => {
-    need(S.track, "입시 등록이 없음"); need(S.ai, aiWhy);
+    need(S.track, "입시 등록이 없음"); need(S.ai, aiWhy, true);
     const r = await upload(S.sid, false);
     S.file = r.record_file_id; S.parseJob = r.job_id;
   });
@@ -160,11 +175,11 @@ export async function run(o: Opts): Promise<Report> {
     return `주소 유효 ${r.seconds}초`;
   });
   await step("글자 바꾸기(AI)", async () => {
-    need(S.parseJob, "작업이 없음");
+    need(S.parseJob, "작업이 없음", true);
     await waitJob(async () => (await call("admJobGet", { job_id: S.parseJob })).job);
   });
   await step("진단·조언(AI)", async () => {
-    need(S.file && S.ai, S.file ? aiWhy : "올린 파일이 없음");
+    need(S.file && S.ai, S.file ? aiWhy : "올린 파일이 없음", true);
     const r = await call("admDiagStart", { record_file_id: S.file });
     const j = await waitJob(async () => (await call("admJobGet", { job_id: r.job_id })).job);
     S.diag = j.result?.diagnosis_id;
@@ -200,7 +215,7 @@ export async function run(o: Opts): Promise<Report> {
   });
   for (const [kind, name] of [["help", "자소서 AI 도움받기"], ["checklist", "자소서 체크리스트"]] as const) {
     await step(`${name}(AI)`, async () => {
-      need(S.essay, "자소서가 없음"); need(S.ai, aiWhy);
+      need(S.essay, "자소서가 없음"); need(S.ai, aiWhy, true);
       const r = await call("admEssayAi", { track_id: S.track, school: S.essay.school, label: S.essay.label, kind, text: S.essay.text, req: `${runId}-${kind}` });
       await waitJob(async () => (await call("admEssayAiJob", { track_id: S.track, job_id: r.job_id })).job);
     });
@@ -221,8 +236,8 @@ export async function run(o: Opts): Promise<Report> {
   });
   for (const [kind, name] of [["ps", "예상질문(자소서)"], ["record", "예상질문(생기부)"]] as const) {
     await step(`${name}(AI)`, async () => {
-      need(S.track, "입시 등록이 없음"); need(S.ai, aiWhy);
-      if (kind === "ps") need(S.submitted, "자소서가 최종제출이 아님(학생이 링크로 제출해야 함 — 영역이 꺼져 있으면 학생 링크가 닫힘)");
+      need(S.track, "입시 등록이 없음"); need(S.ai, aiWhy, true);
+      if (kind === "ps") need(S.submitted, "자소서가 최종제출이 아님(학생이 링크로 제출해야 함 — 영역이 꺼져 있으면 학생 링크가 닫힘)", true);
       if (kind === "record") need(S.file, "생기부 글이 없음");
       const r = await call("admIqAi", { track_id: S.track, kind, req: `${runId}-iq-${kind}` });
       await waitJob(async () => (await call("admIqAiJob", { track_id: S.track, job_id: r.job_id })).job);
@@ -254,7 +269,7 @@ export async function run(o: Opts): Promise<Report> {
     return `시트 ${(r.sheets ?? []).length}개 · 파일 ${f}`;
   });
   await step("일괄 진단(AI, 가상 학생 2명)", async () => {
-    need(S.ai, aiWhy); need(S.bulk?.length >= 2, "여러 명 등록 학생이 없음");
+    need(S.ai, aiWhy, true); need(S.bulk?.length >= 2, "여러 명 등록 학생이 없음");
     for (const sid of S.bulk.slice(0, 2)) {
       const u = await upload(sid, true);
       await waitJob(async () => (await call("admJobGet", { job_id: u.job_id })).job);
@@ -265,20 +280,34 @@ export async function run(o: Opts): Promise<Report> {
   });
 
   saveIds();
-  Deno.writeTextFileSync(`${out}/live-check-${runId}-report.json`, JSON.stringify(rep, null, 1));
   const n = (r: Result) => rep.steps.filter((s) => s.result === r).length;
+  rep.ai_unchecked = rep.steps.filter((s) => s.ai_unchecked).length;
+  Deno.writeTextFileSync(`${out}/live-check-${runId}-report.json`, JSON.stringify(rep, null, 1));
   say(`\n요약: 통과 ${n("통과")} · 실패 ${n("실패")} · 건너뜀 ${n("건너뜀")} · 만든 가상 학생 ${rep.students.length}명`);
+  say(`AI 는 점검하지 못함 ${rep.ai_unchecked}단계${rep.ai_unchecked ? " — AI 키·지시문을 넣은 뒤 다시 돌려 0 이어야 AI 까지 통과" : ""}`);
   say(`기록: ${out}/live-check-${runId}-report.json`);
   say(`지우기: npx deno run -A tools/live-check/admission.ts --cleanup --run=${runId} --out=${out}`);
   return rep;
 }
 
-/** 지우기 SQL: cleanup.sql(함수) + 이 점검이 만든 학생 번호. 학생 번호 모양이 아니면 넣지 않는다 */
-export function cleanupSql(ids: string[]): string {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const RUN_ID = /^[0-9A-Za-z]{1,20}$/;
+/** 지우기 SQL: cleanup.sql(함수) + 이 점검이 만든 학생 번호 + 점검 번호(이름이 '가상시험<점검 번호>-' 로 시작하는 학생만). 모양이 아니면 넣지 않는다 */
+export function cleanupSql(ids: string[], runId: string): string {
   const tpl = Deno.readTextFileSync(new URL("./cleanup.sql", import.meta.url));
-  const ok = ids.filter((x) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x));
+  const ok = ids.filter((x) => UUID.test(x));
   if (!ok.length) throw new Error("지울 학생 번호가 없습니다.");
-  return tpl.replace("'{}'::uuid[] -- ← 학생 번호들", `array[${ok.map((x) => `'${x}'`).join(", ")}]::uuid[]`);
+  if (!RUN_ID.test(runId)) throw new Error("점검 번호 모양이 다릅니다(영문·숫자 20자 이하).");
+  return tpl.replace("'{}'::uuid[] -- ← 학생 번호들", `array[${ok.map((x) => `'${x}'`).join(", ")}]::uuid[]`).replace("'' -- ← 점검 번호", `'${runId}'`);
+}
+/**
+ * 보관함 PDF 지우기 명령(Supabase CLI). 그 점검의 가상 학생 폴더('<학생 번호>/…pdf')인 경로만 — 다른 경로는 넣지 않는다.
+ * 명령 모양은 Supabase CLI 안내(storage rm, ss:/// 주소, --experimental) 기준이며 이 PC 에는 CLI 가 없어 돌려 보지 못했다(미확인 — 먼저 ls 로 확인).
+ */
+export function storageCmds(ids: string[], files: string[]): string[] {
+  const mine = new Set(ids.filter((x) => UUID.test(x)));
+  return files.filter((p) => /^[0-9a-f-]{36}\/[A-Za-z0-9._-]+\.pdf$/.test(p) && mine.has(p.slice(0, 36)))
+    .map((p) => `supabase storage rm --linked --experimental "ss:///records/${p}"`);
 }
 
 async function sha256(s: string): Promise<string> {
@@ -299,11 +328,18 @@ if (import.meta.main) {
   } else if (flag("cleanup")) {
     const id = arg("run");
     if (!id || !out) throw new Error("--run=<점검 번호> 와 --out=<점검 때 쓴 폴더> 가 필요합니다.");
-    const ids = JSON.parse(Deno.readTextFileSync(`${out}/live-check-${id}.json`)).students as string[];
-    const text = cleanupSql(ids);
-    const f = `${out}/cleanup_${id}.sql`;
+    const saved = JSON.parse(Deno.readTextFileSync(`${out}/live-check-${id}.json`));
+    const ids = saved.students as string[];
+    const text = cleanupSql(ids, id);
+    const f = `${out}/cleanup_${id}.sql`, fs = `${out}/cleanup_${id}_storage.txt`;
     Deno.writeTextFileSync(f, text);
-    console.log(`지우기 SQL: ${f} (학생 ${ids.length}명). 실서버는 원장님 승인 뒤 SQL 편집기에서 돌리고, 결과의 보관함 경로는 대시보드 Storage 에서 지웁니다.`);
+    const cmds = storageCmds(ids, (saved.files ?? []) as string[]);
+    Deno.writeTextFileSync(fs, [
+      "# 보관함 PDF 지우기(이 점검의 가상 학생 폴더만). 먼저 ls 로 경로를 확인한 뒤 한 줄씩. 실서버는 원장님 승인 뒤.",
+      "# 예: supabase storage ls --linked --experimental \"ss:///records/<학생 번호>/\"", ...cmds, ""].join("\n"));
+    console.log(`지우기 SQL: ${f} (학생 ${ids.length}명). 실서버는 원장님 승인 뒤 \`supabase db query --linked --yes -f ${f}\` 로 한 번에 돌리거나 SQL 편집기에 붙여 돌립니다.`);
+    console.log(`보관함 PDF: ${fs} (${cmds.length}줄, 가상 학생 폴더만). 결과의 unlisted_fake_students 가 0 이 아니면 목록에 없는 가상 학생이 남은 것(지우지 않음 — 확인).`);
+    console.log("점검 계정 지우기: 마지막 점검을 지운 뒤 SQL 맨 끝의 안내(session.sql 2번)대로.");
     const db = arg("db");
     if (db) {
       if (!/^postgres(ql)?:\/\/[^@]*@(localhost|127\.0\.0\.1)[:/]/.test(db)) throw new Error("--db 는 내 PC 시험 DB(localhost)만 됩니다.");
