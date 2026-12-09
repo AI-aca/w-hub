@@ -303,11 +303,11 @@ test("숨기기(관리): 진단 숨기기 → 확인 창이 '지금 진단'이 �
   await showHidden(page);
   await page.getByLabel("숨긴 생기부·진단").getByRole("button", { name: /다시 보이기$/ }).click();
   await expect(files.locator("tbody tr")).toHaveCount(nF);
-  // 좁은 화면(390px): 위 메뉴가 한 줄, 옆 넘침 없음
+  // 좁은 화면(390px): 위 띠가 정한 높이(위 줄 + 메뉴 줄 = 92px, 남은 화면 일)를 넘지 않음, 옆 넘침 없음
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   await expect(hist.locator("tbody tr").first()).toBeVisible();
-  expect((await page.locator(".top").boundingBox())!.height, "머리띠 높이 한 줄(56px)").toBeLessThanOrEqual(57);
+  expect((await page.locator(".top").boundingBox())!.height, "머리띠 높이(두 줄 92px)").toBeLessThanOrEqual(93);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "옆 넘침").toBeLessThanOrEqual(0);
   await shot(page, "q6_04_학생화면_390");
 });
