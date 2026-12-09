@@ -304,6 +304,55 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
     }
   });
 
+  await t.step("저장소 파일: 못 올리는 파일(한도 넘음·PDF 아님)은 건너뛰어 따로 세고, 한 파일이 실패해도 나머지를 끝까지 올림(실서버 400 멈춤)", async () => {
+    const port = () => { const l = Deno.listen({ port: 0 }); const p = (l.addr as Deno.NetAddr).port; l.close(); return p; };
+    const enc = (s: string) => new TextEncoder().encode(s), rules = FILE_JOBS.sci.rules, pairs = await pairsOf(sql, data, rules);
+    const fill = (s: ReturnType<typeof serveStorage>, recPdf: string, matA: string) => {
+      s.files.set("sci_student_records/gasang/s1.pdf", enc(recPdf)); s.files.set(`sci_school_materials/${ENC}`, enc(matA));
+      s.files.set("sci_school_materials/incheon_jinsan_exam_2026.pdf", enc("%PDF-1.7 가상 기출"));
+    };
+    // ① 생기부 올리기를 보관함이 400 으로 거절(오류 글에 경로가 섞여 옴) · 입학요강 하나는 PDF 아님 → 나머지 하나는 끝까지 올라감
+    const oldA = serveStorage(port()), newA = serveStorage(port());
+    const ac = new AbortController(), pport = port();
+    Deno.serve({ port: pport, signal: ac.signal, onListen: () => {} }, async (req) => {
+      const u = new globalThis.URL(req.url), p = decodeURIComponent(u.pathname); // URL 은 이 파일에서 DB 주소
+      if (req.method === "PUT" && p.includes("/object/upload/sign/records/")) {
+        await req.body?.cancel();
+        return new Response(JSON.stringify({ statusCode: "400", error: "Payload too large", message: `The object exceeded the maximum allowed size: ${p.split("/sign/")[1]}` }), { status: 400 });
+      }
+      return fetch(newA.url + u.pathname + u.search, { method: req.method, headers: req.headers, body: req.body });
+    });
+    try {
+      fill(oldA, "%PDF-1 가상 생기부", "가상 PDF 아님");
+      const src = { url: oldA.url, key: FAKE_KEY }, dst = { url: `http://localhost:${pport}`, key: FAKE_KEY };
+      const c = await copyFiles(pairs, src, dst, true);
+      eq([c.failed, c.not_pdf, c.too_big, c.copied, c.verified], [1, 1, 0, 1, 1], JSON.stringify(c));
+      eq(c.errors.length, 1);
+      ok(c.errors[0].includes("400") && c.errors[0].includes("Payload too large"), c.errors[0]);
+      const recTo = pairs.find((p) => p.kind === "생기부")!.to[1];
+      ok(!c.errors[0].includes(recTo) && !c.errors[0].includes(FAKE_KEY), "오류 글에 경로·키 없음 " + c.errors[0]);
+      ok(c.examples.some((x) => /PDF 가 아님 · 크기 \d+바이트/.test(x)) && c.examples.every((x) => !x.includes("gasang") && !x.includes("incheon")), "예시는 옛 번호·크기만 " + JSON.stringify(c.examples));
+      eq([...newA.files.keys()].filter((k) => k.startsWith("materials/")).length, 1, "실패 뒤에도 다음 파일을 올림");
+    } finally {
+      ac.abort(); await oldA.close(); await newA.close();
+    }
+    // ② W-HUB 저장소 한도보다 큰 생기부: 올려 보지 않고 too_big · check 와 copy 가 같은 수
+    const oldB = serveStorage(port()), newB = serveStorage(port());
+    try {
+      fill(oldB, "%PDF-1 가상 생기부(한도 넘음)", "%PDF-1 가상 요강");
+      newB.buckets.set("records", { public: false, limit: 10, mime: ["application/pdf"] });
+      const src = { url: oldB.url, key: FAKE_KEY }, dst = { url: newB.url, key: FAKE_KEY };
+      const k = await copyFiles(pairs, src, dst, false);
+      eq([k.too_big, k.missing, k.failed], [1, 2, 0]);
+      const c = await copyFiles(pairs, src, dst, true);
+      eq([c.too_big, c.not_pdf, c.failed, c.copied, c.verified], [1, 0, 0, 2, 2], JSON.stringify(c));
+      ok(c.examples.some((x) => /크기 \d+바이트 > 한도 10바이트/.test(x)), JSON.stringify(c.examples));
+      ok(![...newB.files.keys()].some((k) => k.startsWith("records/")), "한도 넘는 파일은 올리지 않음");
+    } finally {
+      await oldB.close(); await newB.close();
+    }
+  });
+
   await t.step("되돌리기: 넣은 것만 · 학생이 고친 답이 남은 학생은 통째로 남김 · 6-7 입시 칸은 처음 값으로 · 원래 있던 것은 그대로", async () => {
     await sql`update admission.interview_answers set answer = '가상 학생이 고친 답', updated_at = now() where question_title = ${T1}`;
     // 선생님이 진행 중 학생(neu)에게 [새 링크 만들기] → 옮기기가 만든 줄은 만료(막힌 표시)되고 선생님 줄이 생김 → 옛 링크 닫힘
