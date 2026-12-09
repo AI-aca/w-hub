@@ -17,7 +17,7 @@ const CLS: Record<Track, string> = { sci: "chip info", special: "chip ok", naesi
  * 서버가 함께 주는 tracks(지금 구분)는 모의고사 응시자 고르기 등과 같은 기준이며 이 화면은 years 로 덮어 쓴다.
  */
 export interface TrackRow { tracks?: Track[]; status: string; years?: Record<string, Track[]> }
-export interface SciReg { id: number; school_year: number; status: "active" | "done"; memo: string; ver: number; updated_at: string; updated_by: string }
+export interface SciReg { id: number; school_year: number; status: "active" | "done"; memo: string; ver: number; updated_at: string; updated_by: string; updated_by_name?: string }
 /** 반 등록 한 줄: now = 쓰는 중인 과정에 수강 중, years = 그 등록이 들어가는 해(수업 기록·지금 수강 중·등록 줄을 바꾼 해) */
 export interface SpecialReg { name: string; class_name: string; status: "active" | "left"; now: boolean; years: number[] }
 export interface TrackDetail { list: Track[]; sci_regs: SciReg[]; special_courses: SpecialReg[]; naesin: boolean; years?: Record<string, Track[]> }
@@ -111,7 +111,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
       <tr><th style="width:150px;text-align:left">${TRACK_KO.sci}</th><td>
         ${d.sci_regs.length ? d.sci_regs.map((g) => html`<div style="display:flex;gap:8px;align-items:center;margin:2px 0">
             <b>입시 ${g.school_year}학년도</b><span class=${g.status === "active" ? "chip info" : "chip"}>${g.status === "active" ? "관리 중" : "끝냄"}</span>
-            <span class="note">${yrs([g.school_year - 2, g.school_year - 1])} 학생 · ${ymd(g.updated_at)} · ${g.updated_by}</span>
+            <span class="note">${yrs([g.school_year - 2, g.school_year - 1])} 학생 · ${ymd(g.updated_at)} · ${g.updated_by_name || g.updated_by}</span>
             ${o.admin ? html`<button class="btn sm" ?disabled=${o.busy} @click=${() => save(g.school_year, g.status === "active" ? "done" : "active", g.ver)}>
               ${g.status === "active" ? "끝냄" : "다시 관리"}</button>` : nothing}</div>`)
           : html`<span class="note">입시 관리 대상으로 등록되지 않았습니다.</span>`}

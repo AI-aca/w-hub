@@ -7,7 +7,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { loadSheet, M, type Sheet } from "./state";
 
-interface Row { id: number; field: string; before: number | string | null; after: number | string | null; at: string; email: string; who: string; no: string; subject: string }
+interface Row { id: number; field: string; before: number | string | null; after: number | string | null; at: string; email: string; by_name?: string; who: string; no: string; subject: string }
 const L = { id: 0, rows: null as Row[] | null, err: "" };
 const FIELD: Record<string, string> = { score: "입력", paste: "붙여넣기", revert: "되돌리기", grade: "학년", taker_delete: "응시자 빼기" };
 const v = (x: unknown) => (x == null || x === "" ? "빈칸" : String(x));
@@ -26,7 +26,7 @@ export function logMain(app: App, s: Sheet): TemplateResult {
       <button class="btn sm" @click=${() => load(app, s.exam.id)}>새로 고침</button></div>
     ${L.err ? html`<div class="card"><div class="empty">${L.err}</div></div>` : !L.rows ? html`<div class="loading">불러오는 중…</div>` : html`<div class="card">
       <table class="t"><thead><tr><th>언제</th><th>누가</th><th>학생</th><th>칸</th><th>무엇</th><th>이전 → 이후</th>${adm ? html`<th></th>` : nothing}</tr></thead><tbody>
-      ${L.rows.length ? L.rows.map((r) => html`<tr><td>${ymdhm(r.at)}</td><td>${r.email.split("@")[0]}</td><td>${r.who}</td><td>${r.subject} ${r.no}${r.no ? "번" : ""}</td>
+      ${L.rows.length ? L.rows.map((r) => html`<tr><td>${ymdhm(r.at)}</td><td>${r.by_name || r.email.split("@")[0]}</td><td>${r.who}</td><td>${r.subject} ${r.no}${r.no ? "번" : ""}</td>
         <td>${FIELD[r.field] ?? r.field}</td><td class="num">${v(r.before)} → ${v(r.after)}</td>
         ${adm ? html`<td>${["score", "paste", "revert"].includes(r.field) ? html`<button class="btn sm" @click=${async () => {
           if (!(await ask("칸 되돌리기", `${r.who} ${r.subject} ${r.no}번을 ${v(r.after)} → ${v(r.before)}(으)로 되돌릴까요?`, "되돌리기"))) return;
