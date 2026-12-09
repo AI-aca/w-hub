@@ -32,6 +32,8 @@ export interface SciCompare {
   examples: string[];
 }
 const same = (a: unknown, b: unknown) => { try { deepStrictEqual(a, b); return true; } catch { return false; } };
+/** 글자 수를 DB(length, UTF-8 코드 포인트)와 같게 센다. JS .length 는 이모지 같은 글자를 2로 세어 옮기기와 다른 줄을 고름(PR #76 검수 1번) */
+const clen = (t: unknown) => [...String(t ?? "")].length;
 const fp = async (t: string | null | undefined) => (t == null ? null : [await sha256(t), t.length]);
 /** 시각 글(JSON ISO 'T…+09:00' 또는 PG 글 ' …+09') → UTC 마이크로초(두 DB 의 시간대와 상관없이 같게). 모양이 다르면 글 그대로 */
 export function ms(v: unknown): number | null {
@@ -125,7 +127,7 @@ export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, da
   const byTrack = new Map<number, { src: J[]; w: J[] }>();
   for (const e of of("ps")) {
     const k = okOf(e.link), sid = k && sidOf.get(k), w = `자소서 ${String(e.id).slice(0, 8)}`, x = ess.get(REF.ps + e.id);
-    const valid = e.q && e.q.length <= 40 && e.v.length <= 60 && e.at && ["", "학생", "선생님"].includes(e.writer) && (e.content ?? "").length <= 100000;
+    const valid = e.q && clen(e.q) <= 40 && clen(e.v) <= 60 && e.at && ["", "학생", "선생님"].includes(e.writer) && clen(e.content) <= 100000;
     if (!x) { if (sid && valid) bad(w, "넣을 수 있는 자소서 줄이 없음"); else note("넣지 않은 자소서 줄(목록)"); continue; }
     // 부딪힘 줄도 어느 학생·등록 줄에 붙었는지는 견주고 값만 건너뜀(검수 #73 7번)
     chk(w, "자소서 줄 등록", x.tid, tidOf.get(k!));
@@ -143,7 +145,7 @@ export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, da
 
   // ③ 피드백·AI 결과·첨삭(같은 등록 줄·학교·문항으로 모이는 옛 피드백은 가장 늦은 한 줄만 — 나머지는 '겹침')
   // 옮기기(RES)와 같이 넣을 수 있는 줄(라벨 1~40자·학교 60자 이하·시각 있음·글 20000자 이하)만 먼저 거른 뒤 고른다(재검수 낮음 1)
-  const fbOk = (f: J) => !!f.q && f.q.length <= 40 && String(f.v ?? "").length <= 60 && f.at != null && String(f.feedback ?? "").length <= 20000;
+  const fbOk = (f: J) => !!f.q && clen(f.q) <= 40 && clen(f.v) <= 60 && f.at != null && clen(f.feedback) <= 20000;
   const fbIn = latestBy(of("fb").filter(fbOk), (f) => { const k = okOf(f.link), tid = k && tidOf.get(k); return tid ? JSON.stringify([tid, f.v, f.q]) : null; });
   for (const f of of("fb")) {
     const k = okOf(f.link), tid = k && tidOf.get(k), w = `피드백 ${String(f.id).slice(0, 8)}`;
@@ -178,7 +180,7 @@ export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, da
 
   // ④ 예상질문·학생 답(원본 글을 다시 풀어 견줌). 한 등록 줄에 옛 예상질문이 여럿이면 질문이 있는 줄 가운데 가장 늦은 한 줄만(나머지는 '겹침')
   // 옮기기(RES)와 같이 넣을 수 있는 줄(기준판 이름 200자 이하·질문이 있음)만 먼저 거른 뒤 고른다(재검수 낮음 1)
-  const iqOk = (q: J) => { const d = interviewOf(q); return String(q.ps_base ?? "").length <= 200 && String(q.rec_base ?? "").length <= 200 && !!(d.ps || d.rec); };
+  const iqOk = (q: J) => { const d = interviewOf(q); return clen(q.ps_base) <= 200 && clen(q.rec_base) <= 200 && !!(d.ps || d.rec); };
   const iqTid = (q: J) => { const k = okOf(q.link), tid = k && tidOf.get(k); return tid ? String(tid) : null; };
   const iqIn = latestBy(of("iq").filter(iqOk), iqTid);
   // 겹침에서 진 옛 줄의 답 제목(등록 줄·종류마다) — W-HUB 에 남은 '옛 줄에 없는 답'이 이것으로 설명되는지 본다(재검수 낮음 2, 미리 보기 iq_dup_answers 와 맞춰 봄)

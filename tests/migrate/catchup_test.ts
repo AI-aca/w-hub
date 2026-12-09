@@ -313,6 +313,21 @@ Deno.test({ name: "다시 옮기기 따라잡기(12-09): 사람이 고친 것이
       eq(cmp.notes["어느 옛 줄에도 없는 학생 답(지우지 않음 — 확인)"], 1, "사람이 더한 답은 따로 셈");
     });
 
+    await t.step("이모지가 든 긴 글(DB 글자 수로는 한도 안 · JS length 로는 넘음): 옮기기가 넣은 줄을 대조도 이긴 줄로 고름(PR #76 검수 1번)", async () => {
+      const fbText = "😀".repeat(15000), base = "🧪".repeat(150); // DB length 15000·150, JS length 30000·300
+      await sql`insert into science.teacher_feedbacks (id, student_link, question_no, version_label, feedback, updated_at) values
+        (${U(35)}, ${LINK.a}, '1', '인천과학고', ${fbText}, ${T(60 * 24 * 5)})`;
+      await sql`insert into science.interview_practice (id, student_link, statement_questions_json, record_questions_json, base_version_ps, base_version_record, answers_json, created_at)
+        values (${U(64)}, ${LINK.a}, ${JSON.stringify(Q.slice(0, 1))}, '', ${base}, null, '{}', ${T(43)})`;
+      data = await extract(sciJob, URL);
+      const r = await load(sciJob, URL, data, { apply: true, runBy: "test", opts }) as J;
+      ok(r.run_id);
+      eq((await one(`select feedback = '${fbText}' as same from admission.essay_feedback where track_id = ${ta}`)).same, true, "옮기기는 이모지 피드백(늦은 줄)을 넣음");
+      eq((await one(`select base_version = '${base}' as same from admission.interviews where track_id = ${ta} and kind = 'ps'`)).same, true, "옮기기는 이모지 기준판(늦은 줄)을 넣음");
+      const cmp = await compareSci(sql, data);
+      eq(cmp.diffs, {}, "대조 차이 0 " + JSON.stringify(cmp.examples));
+    });
+
     // ── 생기부분석 ──
     await recSource();
     let rdata = await extract(recJob, URL);
