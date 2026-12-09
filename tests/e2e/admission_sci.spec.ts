@@ -113,15 +113,19 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   await expect(kv(page, "영재학교 최종 합격")).toHaveText("1");
   await expect(kv(page, "합격 합계")).toHaveText("1");
   await expect(kv(page, "과학고 지원")).toHaveText("2");
-  await expect(page.getByLabel("합격 현황")).toContainText("영재학교 합격 1명 빼고");
+  await expect(page.getByLabel("합격 현황")).toContainText("영재 합격 1명 뺌");
   await clean(page, "합격·링크(영재학교)");
   await shot(page, "01a_영재학교_보기");
   // 과학고로 돌아가면: 영재학교 합격 — 과학고 지원 안 함(고를 수 없음) · 이미 있던 과학고 값(불)은 지우지 않고 '확인' 표시
   await kind(page, "과학고");
   await expect(a).toContainText("영재학교 합격 — 과학고 지원 안 함");
   await expect(a.locator("select")).toHaveCount(0);
-  await expect(a.getByLabel("가상과갑 과학고 1차 합불 불 확인 필요")).toBeVisible();
-  await expect(a.locator(".chip.mini")).toHaveText("영재학교 합");
+  // 사람이 넣어 둔 과학고 값은 한 번만, 쉬운 말로(표시 여러 개 붙이지 않음) · 영재학교 합격 글도 줄마다 한 번
+  await expect(a.locator(".chip.warn")).toHaveText(["과학고 칸에 값이 남아 있습니다"]);
+  await expect(a.getByLabel("가상과갑 과학고 칸에 값이 남아 있습니다: 1차 불 · 2차 불 · 최종 불")).toBeVisible();
+  await expect(a.getByText("남은 값: 1차 불 · 2차 불 · 최종 불"), "마우스 없이도 남은 값이 글로 보임").toBeVisible();
+  await expect(a.getByText("영재학교 합격 — 과학고 지원 안 함")).toHaveCount(1);
+  await expect(a.locator(".chip.mini"), "과학고 지원 안 함이라 최종 아래 작은 표시 없음").toHaveCount(0);
   await expect(kv(page, "과학고 최종 합격")).toHaveText("0");
   await expect.poll(async () => (await db`select result_1st, result_2nd, result_final from admission.profiles where track_id = ${S.tA}`)[0]).toEqual({ result_1st: "불", result_2nd: "불", result_final: "불" });
   await clean(page, "합격·링크(과학고, 영재학교 합격)");
@@ -176,6 +180,44 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   // 생기부 진단 보기로 돌아가면 원래 칸
   await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "생기부 진단" }).click();
   await expect(page.getByRole("heading", { name: "생기부 진단" })).toBeVisible();
+});
+
+test("넓은 화면·좁은 화면: 구분을 바꿔도 칸 너비가 같음 · 센터·학생 이름이 꺾이지 않음 · 연쇄로 들어간 '대기'만 있으면 알림 없음", async ({ page }) => {
+  // 가상과을: 과학고 1차·2차·최종이 모두 '대기'(아직 정하지 않음)인 채 영재학교 최종 합 — 알릴 값이 없음
+  await db`insert into admission.profiles (track_id, result_1st, result_2nd, result_final, gifted_1st, gifted_2nd, gifted_final, created_by, updated_by)
+    values (${S.tB}, '대기', '대기', '대기', '합', '합', '합', 'e2e', 'e2e')
+    on conflict (track_id) do update set result_1st = '대기', result_2nd = '대기', result_final = '대기', gifted_1st = '합', gifted_2nd = '합', gifted_final = '합', ver = admission.profiles.ver + 1`;
+  try {
+    await page.setViewportSize({ width: 1360, height: 860 });
+    await open(page, "sci-ed@test.kr");
+    await sciView(page);
+    const b = row(page, "가상과을");
+    await expect(b.getByText("영재학교 합격 — 과학고 지원 안 함")).toHaveCount(1);
+    await expect(b.locator(".chip.warn"), "'대기'는 알리지 않음").toHaveCount(0);
+    const widths = () => page.locator(".content table.t thead th").evaluateAll((ths) => ths.slice(0, 8).map((t) => Math.round(t.getBoundingClientRect().width)));
+    const oneLine = () => page.locator(".content table.t tbody tr").evaluateAll((trs) => trs.every((tr) => [0, 1, 2].every((i) => {
+      const w = tr.children[i].querySelector("span"); return !!w && w.getClientRects().length === 1; // 꺾이면 줄마다 상자가 생김
+    })));
+    const sci = await widths();
+    expect(await oneLine(), "학년도·센터·학생 한 줄").toBe(true);
+    await shot(page, "09_넓은화면_과학고");
+    await kind(page, "영재학교");
+    expect(await widths(), "구분을 바꿔도 칸 너비 같음").toEqual(sci);
+    expect(await oneLine()).toBe(true);
+    await expect(b.locator(".chip.mini"), "영재학교 합격 학생은 과학고 최종 표시 없음").toHaveCount(0);
+    await shot(page, "10_넓은화면_영재학교");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator(".content table.t").scrollIntoViewIfNeeded();
+    await page.locator(".content table.t").evaluate((t) => { t.closest(".card")!.scrollLeft = 330; }); // 표는 카드 안에서 옆으로 밀림 — 합불 칸이 보이게
+    await shot(page, "11_좁은화면_영재학교_표");
+    await kind(page, "과학고");
+    await page.locator(".content table.t").scrollIntoViewIfNeeded();
+    await page.locator(".content table.t").evaluate((t) => { t.closest(".card")!.scrollLeft = 330; }); // 표는 카드 안에서 옆으로 밀림 — 합불 칸이 보이게
+    await shot(page, "12_좁은화면_과학고_표");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "가로로 넘치지 않음").toBeLessThanOrEqual(0);
+  } finally {
+    await db`update admission.profiles set result_1st = '', result_2nd = '', result_final = '', gifted_1st = '', gifted_2nd = '', gifted_final = '', ver = ver + 1 where track_id = ${S.tB}`;
+  }
 });
 
 test("열람: 합불은 보기만 · 링크·문자·관리 칸 없음", async ({ page }) => {
@@ -358,6 +400,8 @@ test("좁은 화면(390px): 합격·링크 보기·입학요강이 가로로 넘
   await kind(page, "영재학교");
   expect(await over(), "학생 목록(영재학교)").toBeLessThanOrEqual(0);
   for (const k of await page.getByLabel("합격 현황").locator(".kpi .k").all()) expect((await k.boundingBox())!.height, (await k.textContent()) ?? "").toBeLessThanOrEqual(24);
+  // 숫자 칸 보조 글이 칸 끝에서 잘리지 않음(검수 낮음 12-09)
+  expect(await page.getByLabel("합격 현황").locator(".kpi .s").evaluateAll((ss) => ss.filter((x) => x.scrollWidth > x.clientWidth || x.getBoundingClientRect().right > x.closest(".kpi")!.getBoundingClientRect().right).length), "보조 글 잘림 없음").toBe(0);
   await shot(page, "07b_좁은화면_영재학교");
   await page.goto("/#/weiz/admission/materials");
   await expect(page.getByLabel("입학요강 목록")).toBeVisible();
