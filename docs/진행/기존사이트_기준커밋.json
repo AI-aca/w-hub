@@ -1,5 +1,5 @@
 {
-  "about": "[기존 운영 사이트] 7개 저장소의 '마지막으로 W-HUB 문서에 반영한 커밋'. tools/live-sites-watch.mjs 가 GitHub 최신과 비교해 바뀐 것만 알린다. 변경을 기능 지도·대조표에 반영한 사람이 base·base_date·applied_in 을 함께 고친다. 저장소 목록 출처: docs/계획서.md INV-01(블로그는 운영 사이트가 아니라 뺌)·docs/기능목록_버튼단위.md C절.",
+  "about": "[기존 운영 사이트] 7개 저장소의 '마지막으로 W-HUB 문서에 반영한 커밋'. tools/live-sites-watch.mjs 가 GitHub 최신과 비교해 바뀐 것만 알린다. 변경을 기능 지도·대조표에 반영한 사람이 base·base_date·applied_in 을 함께 고친다. 저장소 목록 출처: docs/계획서.md INV-01(블로그는 운영 사이트가 아니고 W-HUB 범위도 아니라 뺌(홍보 홈페이지에서 함, 원장님 결정 2026-12-04·12-09))·docs/기능목록_버튼단위.md C절.",
   "sites": [
     {
       "site": "과학고",
