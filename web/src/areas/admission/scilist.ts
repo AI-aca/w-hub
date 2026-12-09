@@ -43,21 +43,31 @@ async function savePass(app: App, r: Row, k: PassKey, v: string): Promise<void> 
   }
   app.redraw();
 }
+/** 합불 칸 너비(두 구분에서 같게 — 구분을 바꿔도 표가 출렁이지 않게). 칸 이름 '영재학교 1차'보다 넓다 */
+const PASS_W = "width:88px";
+/** 꺾이지 않는 글(학년도·센터·학생·현재 학교) */
+const one = (t: TemplateResult | string) => html`<span style="white-space:nowrap">${t}</span>`;
 function passCell(app: App, r: Row, k: PassKey): TemplateResult {
-  const [first, , fin] = kindKeys(kindOf(k));
-  // 최종 칸 옆: 다른 구분의 최종(합·불만) — 한 줄에서 두 구분의 최종을 한눈에
-  const o = other(kindOf(k)), of = r[kindKeys(o)[2]];
-  const side = k === fin && (of === "합" || of === "불") ? html` <span class=${`chip mini ${PASS_CLS[of]}`} title=${`${KIND_KO[o]} 최종`}>${KIND_KO[o]} ${of}</span>` : nothing;
+  const kind = kindOf(k), [first, , fin] = kindKeys(kind);
   if (skipped(r, k)) {
-    // 지우지 않은 과학고 값은 눈에 띄게(사람이 넣은 값은 프로그램이 지우지 않는다)
-    const left = r[k] ? html`<span class="chip warn" title="영재학교 합격 뒤에도 남아 있는 과학고 값입니다. 확인해 주세요." aria-label=${`${label(r)} ${PASS_KO[k]} ${r[k]} 확인 필요`}>${r[k]} 확인</span>` : nothing;
-    return html`${k === first ? html`<span class="chip info wrap">${SCI_SKIPPED}</span> ` : !r[k] ? html`<span class="note">-</span>` : nothing}${left}${side}`;
+    // 영재학교 최종 합격 → 과학고 지원 안 함: 1차 자리에 줄마다 한 번만, 2차·최종 자리까지 이어 한 줄로(칸을 넓히지 않음 — 글은 칸 밖으로 넘쳐 보임).
+    //   사람이 넣어 둔 과학고 값(합·불)이 있으면 지우지 않고 한 번만 알린다('대기'는 아직 정하지 않은 값이라 알리지 않음)
+    if (k !== first) return html`<div style=${PASS_W}></div>`;
+    const kept = kindKeys(kind).filter((x) => r[x] === "합" || r[x] === "불");
+    const what = kept.map((x) => `${PASS_KO[x].replace(/^과학고 | 합불$/g, "")} ${r[x]}`).join(" · ");
+    return html`<div style="${PASS_W};white-space:nowrap;display:grid;gap:4px;justify-items:start"><span class="chip info">${SCI_SKIPPED}</span>${kept.length
+      ? html`<span class="chip warn" title=${`남아 있는 값: ${what}. 지우지 않았습니다.`} aria-label=${`${label(r)} 과학고 칸에 값이 남아 있습니다: ${what}`}>과학고 칸에 값이 남아 있습니다</span>`
+      : nothing}</div>`;
   }
+  // 최종 칸 아래: 다른 구분의 최종(합·불만) — 한 줄에서 두 구분의 최종을 한눈에. 영재학교 합격 학생은 과학고에 지원하지 않으므로 과학고 쪽은 보이지 않음
+  const o = other(kind), of = r[kindKeys(o)[2]];
+  const side = k === fin && (of === "합" || of === "불") && !(o === "sci" && giftedPassed(r))
+    ? html`<span class=${`chip mini ${PASS_CLS[of]}`} title=${`${KIND_KO[o]} 최종`}>${KIND_KO[o]} ${of}</span>` : nothing;
   const v = locked(r, k) ? "불" : shown(r[k]);
-  if (!can(app, "admission", "editor")) return html`<span class=${PASS_CLS[v] ?? "chip"}>${v}</span>${side}`;
-  return html`<select class="sel pass" aria-label=${`${label(r)} ${PASS_KO[k]}`} ?disabled=${locked(r, k)} @click=${stop}
+  if (!can(app, "admission", "editor")) return html`<div style=${PASS_W}><span class=${PASS_CLS[v] ?? "chip"}>${v}</span> ${side}</div>`;
+  return html`<div style=${PASS_W}><select class="sel pass" aria-label=${`${label(r)} ${PASS_KO[k]}`} ?disabled=${locked(r, k)} @click=${stop}
     @change=${(e: Event) => savePass(app, r, k, (e.target as HTMLSelectElement).value)}>
-    ${["대기", "합", "불"].map((o) => html`<option value=${o} ?selected=${v === o}>${o}</option>`)}</select>${side}`;
+    ${["대기", "합", "불"].map((o) => html`<option value=${o} ?selected=${v === o}>${o}</option>`)}</select>${side}</div>`;
 }
 
 /** 서버에서 링크 값 → 주소(지금 사이트 주소 + ?student=값) */
@@ -84,12 +94,13 @@ export function sciCols(app: App): Col<Row>[] {
   const pass = (k: PassKey, lab: string): Col<Row> => ({ key: k, label: lab, value: (r) => (skipped(r, k) ? r[k] || "-" : locked(r, k) ? "불" : shown(r[k])), cell: (r) => passCell(app, r, k) });
   const [k1, k2, kf] = kindKeys(L.kind), ko = KIND_KO[L.kind];
   return [
-    { key: "y", label: "학년도", value: (r) => r.school_year, num: true },
-    { key: "c", label: "센터", value: (r) => cn(app, r.center_id) || "—" },
+    { key: "y", label: "학년도", value: (r) => r.school_year, num: true, cell: (r) => one(String(r.school_year)) },
+    { key: "c", label: "센터", value: (r) => cn(app, r.center_id) || "—", cell: (r) => one(cn(app, r.center_id) || "—") },
     { key: "n", label: "학생", value: (r) => (r.is_reference ? "1_" : "0_") + label(r),
-      cell: (r) => html`<b>${r.is_reference ? html`<span class="chip">참고</span> ` : nothing}${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}` },
-    { key: "s", label: "현재 학교", value: (r) => sch(r.school_name) },
-    { key: `t_${L.kind}`, label: `${ko} 지원학교`, value: (r) => schoolOf(r) || null, cell: (r) => schoolOf(r) || html`<span class="note">미정</span>` },
+      cell: (r) => one(html`<b>${r.is_reference ? html`<span class="chip">참고</span> ` : nothing}${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}`) },
+    { key: "s", label: "현재 학교", value: (r) => sch(r.school_name), cell: (r) => one(sch(r.school_name)) },
+    // 지원학교 칸도 너비 고정(칸 이름 '영재학교 지원학교'·'과학고 지원학교'가 달라도 같은 너비, 긴 이름은 칸 안에서 줄바꿈)
+    { key: `t_${L.kind}`, label: `${ko} 지원학교`, value: (r) => schoolOf(r) || null, cell: (r) => html`<div style="width:120px">${schoolOf(r) || html`<span class="note">미정</span>`}</div>` },
     pass(k1, `${ko} 1차`), pass(k2, "2차"), pass(kf, "최종"),
     ...(ed ? [
       { key: "lk", label: "링크", value: () => null, cell: (r: Row) => (noLink(r) ? html`<span class="note">-</span>`

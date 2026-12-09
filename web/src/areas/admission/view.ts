@@ -130,7 +130,7 @@ function sciKpis(all: Row[], kpi: Kpi): TemplateResult {
     ${kpi("영재학교 최종 합격", n((r) => r.gifted_final === "합"), `1차 합 ${n((r) => r.gifted_1st === "합")} · 2차 합 ${n((r) => r.gifted_2nd === "합")}`)}
     ${kpi("과학고 최종 합격", n((r) => r.result_final === "합", sciRows), `1차 합 ${n((r) => r.result_1st === "합", sciRows)} · 2차 합 ${n((r) => r.result_2nd === "합", sciRows)}`)}
     ${kpi("합격 합계", n((r) => r.gifted_final === "합" || r.result_final === "합"), "둘 다 합격해도 한 명")}
-    ${kpi("과학고 지원", sciRows.length, skipped ? `영재학교 합격 ${skipped}명 빼고` : "")}
+    ${kpi("과학고 지원", sciRows.length, skipped ? `영재 합격 ${skipped}명 뺌` : "")}
     ${kpi("지원학교 미정", mine.length, KIND_KO[L.kind])}
   </div>`;
 }
