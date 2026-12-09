@@ -225,11 +225,12 @@ export default [
     name: "mockLog", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body }) => {
       const e = await examOf(tx, ws, body.id);
-      const rows = await tx`select l.id::int as id, l.attempt_id::int as attempt_id, l.item_id::int as item_id, l.field, l.before, l.after, l.at, l.email,
+      const rows = await tx`select l.id::int as id, l.attempt_id::int as attempt_id, l.item_id::int as item_id, l.field, l.before, l.after, l.at, l.email, coalesce(u.name, '') as by_name,
                                    coalesce(s.name || case when s.name_no > 0 then s.name_no::text else '' end, case when a.id is null then '(뺀 응시자)' else '보존용 기록' end) as who,
                                    coalesce(i.no, '') as no, coalesce(sec.name, '') as subject
                             from assess.attempt_log l left join assess.attempts a on a.id = l.attempt_id left join people.students s on s.id = a.student_id
                             left join assess.items i on i.id = l.item_id left join assess.sections sec on sec.id = i.section_id
+                            left join core.users u on u.email = l.email
                             where l.assessment_id = ${e.id} order by l.at desc, l.id desc limit 200`;
       return { ok: true, rows };
     },

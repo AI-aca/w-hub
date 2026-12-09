@@ -122,11 +122,12 @@ export async function bump(tx: Tx, examId: number, s: Subj, by: string): Promise
 /** 화면에 보내는 시험 한 장. 보존용 기록의 옛 이름(개인정보)은 입력·관리 권한에게만(seeKeep), 열람에게는 빈칸. */
 export async function sheetOut(tx: Tx, e: Exam, seeKeep: boolean) {
   const sh = await loadSheet(tx, e.id);
+  const [who] = await tx`select coalesce(name, '') as name from core.users where email = ${e.updated_by}`; // 고친 사람 이름(남은 화면 일)
   return {
     ok: true,
     exam: {
       id: e.id, school_year: e.school_year, round: e.round, title: e.title, date: e.date ?? "", conv: convOf(e), memo: String(e.config?.memo ?? ""),
-      areas: { math: areasOf(e, "math"), sci: areasOf(e, "sci") }, in_mock_total: e.in_mock_total, ver: e.ver, revs: { math: sh.sec.math.rev, sci: sh.sec.sci.rev }, updated_at: e.updated_at, updated_by: e.updated_by,
+      areas: { math: areasOf(e, "math"), sci: areasOf(e, "sci") }, in_mock_total: e.in_mock_total, ver: e.ver, revs: { math: sh.sec.math.rev, sci: sh.sec.sci.rev }, updated_at: e.updated_at, updated_by: e.updated_by, updated_by_name: who?.name ?? "",
     },
     items: sh.items,
     cutoffs: sh.cutoffs,

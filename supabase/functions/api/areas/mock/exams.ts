@@ -88,8 +88,9 @@ export default [
     name: "mockList", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws }) => {
       const rows = await tx`select a.id::int as id, a.school_year, a.round, a.title, a.date::text as date, a.in_mock_total, a.updated_at, a.updated_by,
+                                   coalesce(u.name, '') as updated_by_name,
                                    (select count(*)::int from assess.attempts t where t.assessment_id = a.id) as takers
-                            from assess.assessments a where a.workspace_id = ${ws} and a.kind = 'mock' and a.status = 'active'
+                            from assess.assessments a left join core.users u on u.email = a.updated_by where a.workspace_id = ${ws} and a.kind = 'mock' and a.status = 'active'
                             order by a.school_year desc, a.round`;
       return { ok: true, rows };
     },

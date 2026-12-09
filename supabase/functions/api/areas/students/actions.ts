@@ -177,11 +177,13 @@ export default [
     run: async ({ tx, ws, access, body }) => {
       const s = await loadOne(tx, ws, str(body.id, 40), access!);
       const aliases = await tx`select source, source_key from people.student_aliases where student_id = ${s.id} order by source`;
-      const history = await tx`select at, email, action, detail from core.audit_log
-                               where workspace_id = ${ws} and area = 'students' and detail->>'id' = ${s.id} order by at desc limit 50`;
+      // 고친 사람은 이메일 대신 이름으로 보이게 이름 칸을 더한다(남은 화면 일, 화면 기준 3절). 담당 센터 학생일 때만(loadOne 이 먼저 거름)
+      const history = await tx`select l.at, l.email, coalesce(u.name, '') as name, l.action, l.detail from core.audit_log l left join core.users u on u.email = l.email
+                               where l.workspace_id = ${ws} and l.area = 'students' and l.detail->>'id' = ${s.id} order by l.at desc limit 50`;
+      const [who] = await tx`select coalesce(name, '') as name from core.users where email = ${s.updated_by}`;
       // years = 연도별 구분(두 작업공간 같음, 연세국제는 구분 없이 해만 — 검수 L-5). 학생 화면은 목록과 같은 이 값으로 상세를 보인다(M-3)
       const years = (await yearsOf(tx, ws, [String(s.id)])).get(String(s.id)) ?? {};
-      return { ok: true, student: s, aliases, history, years, tracks: await trackDetailOf(tx, ws, String(s.id)) };
+      return { ok: true, student: { ...s, updated_by_name: who?.name ?? "" }, aliases, history, years, tracks: await trackDetailOf(tx, ws, String(s.id)) };
     },
   }),
 
