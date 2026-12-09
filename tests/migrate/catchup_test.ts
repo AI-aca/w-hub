@@ -283,9 +283,18 @@ Deno.test({ name: "다시 옮기기 따라잡기(12-09): 사람이 고친 것이
         (${U(33)}, ${LINK.a}, '1', '인천과학고', '가상 피드백 A 새 줄', ${T(60 * 24 * 3)})`; // 옛 A 피드백(하루 뒤로 고침)보다 늦음
       await sql`insert into science.interview_practice (id, student_link, statement_questions_json, record_questions_json, base_version_ps, base_version_record, answers_json, created_at)
         values (${U(62)}, ${LINK.a}, ${JSON.stringify(Q.slice(0, 1))}, '', '자소서 새 판', null, '{}', ${T(41)})`;
+      // 재검수 낮음 1: 더 늦지만 길이를 넘어 옮기기가 넣지 않는 줄(피드백 글 20000자 넘음·기준판 이름 200자 넘음) — 대조도 이 줄을 이긴 줄로 고르지 않아야 함
+      await sql`insert into science.teacher_feedbacks (id, student_link, question_no, version_label, feedback, updated_at) values
+        (${U(34)}, ${LINK.a}, '1', '인천과학고', ${"가".repeat(20001)}, ${T(60 * 24 * 4)})`;
+      await sql`insert into science.interview_practice (id, student_link, statement_questions_json, record_questions_json, base_version_ps, base_version_record, answers_json, created_at)
+        values (${U(63)}, ${LINK.a}, ${JSON.stringify(Q)}, '', ${"판".repeat(201)}, null, '{}', ${T(42)})`;
+      // 재검수 낮음 2: 어느 옛 줄에도 없는 W-HUB 학생 답(사람이 더함) — 겹침에서 진 답과 따로 셈
+      await sql`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${ta}, 'ps', '가상 사람이 더한 질문', '가상 사람 답')`;
       data = await extract(sciJob, URL);
       const p = await preview(sciJob, URL, data, opts) as J;
       eq([p.rows.fb.dup, p.rows.iq.dup], [1, 1]);
+      eq([p.rows.fb.too_long, p.rows.iq.too_long], [1, 1], "길이를 넘는 늦은 줄은 겹침이 아니라 넣지 않음");
+      eq(p.iq_dup_answers, 2, "겹침에서 진 옛 예상질문의 답 제목(이긴 줄에 없음) = T1·T2");
       eq(p.review.filter((x: J) => x.reason === "dup").map((x: J) => [x.kind, x.old_id]).sort(), [["fb", U(31)], ["iq", U(61)]], "겹침은 옛 번호만 " + JSON.stringify(p.review.filter((x: J) => x.reason === "dup")));
       const fps: string[] = [];
       for (let i = 0; i < 3; i++) {
@@ -297,7 +306,11 @@ Deno.test({ name: "다시 옮기기 따라잡기(12-09): 사람이 고친 것이
       eq([fps[1], fps[2]], [fps[0], fps[0]], "지문이 오가지 않음");
       eq((await one(`select feedback from admission.essay_feedback where track_id = ${ta}`)).feedback, "가상 피드백 A 새 줄");
       eq((await one(`select base_version from admission.interviews where track_id = ${ta} and kind = 'ps'`)).base_version, "자소서 새 판");
-      eq((await compareSci(sql, data)).diffs, {});
+      const cmp = await compareSci(sql, data);
+      eq(cmp.diffs, {}, JSON.stringify(cmp.examples));
+      eq(cmp.notes["같은 칸으로 모이는 옛 줄 가운데 늦은 줄만 넣음(겹침 — 목록)"], p.rows.fb.dup + p.rows.iq.dup, "대조의 겹침 = 미리 보기의 겹침(길이 넘는 늦은 줄을 이긴 줄로 고르지 않음)");
+      eq(cmp.notes["겹침에서 진 옛 줄의 학생 답(지우지 않음)"], p.iq_dup_answers, "남은 옛 답 수 = 미리 보기 iq_dup_answers " + JSON.stringify(cmp.notes));
+      eq(cmp.notes["어느 옛 줄에도 없는 학생 답(지우지 않음 — 확인)"], 1, "사람이 더한 답은 따로 셈");
     });
 
     // ── 생기부분석 ──
@@ -395,6 +408,25 @@ Deno.test({ name: "다시 옮기기 따라잡기(12-09): 사람이 고친 것이
       ok(r.report.profiles_filled >= 1);
       const p1 = await one(`select math_teacher, updated_by from admission.profiles where track_id = ${tr}`);
       eq([p1.math_teacher, p1.updated_by], ["가상수쌤C", SCI_BY]);
+    });
+
+    await t.step("생기부분석 되돌리기가 과학고가 채운 영재학교 최종(고친 사람은 그대로)을 지우지 않음(재검수 낮음 3)", async () => {
+      const D = U(14);
+      await sql`insert into public.students (id, name, school, center_name, teacher_name, memo) values (${D}, '가상따라생D', '가상생중', '송도', '가상담당D', '')`;
+      rdata = await extract(recJob, URL);
+      await load(recJob, URL, rdata, { apply: true, runBy: "test", opts: { years: { [D]: FUT } } });
+      const sidOf = async () => (await sql`select student_id from people.student_aliases where source = 'record' and source_key = ${D}`)[0]?.student_id;
+      const sid = await sidOf();
+      const td = Number((await one(`select id from people.student_tracks where student_id = '${sid}' and track = 'sci'`)).id);
+      const p0 = await one(`select created_by, updated_by, gifted_final from admission.profiles where track_id = ${td}`);
+      eq([p0.created_by, p0.updated_by, p0.gifted_final], ["migrate:record", "migrate:record", ""]);
+      // 과학고 _gfill 과 같은 문장: 영재학교 최종만 채우고 고친 사람(updated_by)은 그대로·ver +1
+      await sql`update admission.profiles set gifted_final = '합', ver = ver + 1, updated_at = now() where track_id = ${td} and gifted_final = ''`;
+      await undo(recJob, URL, true);
+      const p1 = await one(`select gifted_final, updated_by from admission.profiles where track_id = ${td}`);
+      eq([p1?.gifted_final, p1?.updated_by], ["합", "migrate:record"], "영재학교 최종이 남음");
+      eq(await sidOf(), sid, "그 학생·별칭도 남음(입시 학생 목록에서 그대로 열림)");
+      eq((await one(`select count(*)::int n from people.student_tracks where id = ${td}`)).n, 1, "등록 줄도 남음");
     });
   } finally {
     await undo(recJob, URL, true).catch(() => {});

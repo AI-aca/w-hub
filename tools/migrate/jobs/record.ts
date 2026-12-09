@@ -33,7 +33,7 @@
 import type { Job } from "../lib.ts";
 import { CAT_NAME } from "../../../supabase/functions/api/lib/admission_exwords.ts";
 import { ADV_MD_DB, ADV_REPORT, CLS, CU_SUMMARY, FILL_REPORT, FILL_SCHOOL, FP, KEEP_STUDENTS, MATCH_PLAN, matchSql, MD, ROWS, SAVE_STATE, STATE, UNDO_DIAGS, UNDO_FILL, UNDO_STATE,
-  UNDO_STATE_PRE, UNDO_STATE_REPORT, WS }
+  UNDO_STATE_PRE, UNDO_STATE_REPORT, SCI_EMPTY, WS }
   from "./admission_common.ts";
 
 export const BY = "migrate:record";
@@ -377,9 +377,10 @@ create temp table _us0 on commit drop as select (select detail->'report'->'scori
 select count(*) into v_n from core.settings s, _us0 u where s.key = 'admission_scoring' and u.v is not null and s.value = u.v;
 delete from core.settings s using _us0 u where s.key = 'admission_scoring' and u.v is not null and s.value = u.v;
 -- 남은 것이 하나라도 있는 학생(_keep)은 학생·등록 줄·입시 칸·별칭을 모두 남긴다(되돌린 뒤에도 입시 학생 목록에서 그대로 열림 — 공통 KEEP_STUDENTS)
-${KEEP_STUDENTS({ by: BY, source: "record", legacy: "record.", profileOurs: `x.created_by = '${BY}' and x.updated_by = '${BY}'` })}
--- 입시 칸·등록 줄: 옮기기가 만들고 아무도 고치지 않았을 때(ver 1, 고친 사람 = 옮기기)만, 남기는 학생이 아닐 때만. 등록 줄은 다른 표가 가리키지 않을 때만
-create temp table _upr on commit drop as select p.track_id, (p.updated_by = '${BY}'
+${KEEP_STUDENTS({ by: BY, source: "record", legacy: "record.", profileOurs: `x.created_by = '${BY}' and x.updated_by = '${BY}' and ${SCI_EMPTY("x")}` })}
+-- 입시 칸·등록 줄: 옮기기가 만들고 아무도 고치지 않았을 때(고친 사람 = 옮기기)만, 남기는 학생이 아닐 때만. 등록 줄은 다른 표가 가리키지 않을 때만
+--   과학고 칸이 하나라도 채워져 있으면 남긴다 — 과학고 옮기기가 고친 사람은 그대로 두고 채운 영재학교 최종·따라잡기 값을 지우지 않게(재검수 낮음 3)
+create temp table _upr on commit drop as select p.track_id, (p.updated_by = '${BY}' and ${SCI_EMPTY("p")}
     and (select t.student_id from people.student_tracks t where t.id = p.track_id) not in (select sid from _keep)) as clean
   from admission.profiles p where p.created_by = '${BY}';
 delete from admission.profiles where track_id in (select track_id from _upr where clean);

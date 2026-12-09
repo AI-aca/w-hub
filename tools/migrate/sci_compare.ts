@@ -142,11 +142,14 @@ export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, da
   }
 
   // ③ 피드백·AI 결과·첨삭(같은 등록 줄·학교·문항으로 모이는 옛 피드백은 가장 늦은 한 줄만 — 나머지는 '겹침')
-  const fbIn = latestBy(of("fb").filter((f) => f.q && f.at), (f) => { const k = okOf(f.link), tid = k && tidOf.get(k); return tid ? JSON.stringify([tid, f.v, f.q]) : null; });
+  // 옮기기(RES)와 같이 넣을 수 있는 줄(라벨 1~40자·학교 60자 이하·시각 있음·글 20000자 이하)만 먼저 거른 뒤 고른다(재검수 낮음 1)
+  const fbOk = (f: J) => !!f.q && f.q.length <= 40 && String(f.v ?? "").length <= 60 && f.at != null && String(f.feedback ?? "").length <= 20000;
+  const fbIn = latestBy(of("fb").filter(fbOk), (f) => { const k = okOf(f.link), tid = k && tidOf.get(k); return tid ? JSON.stringify([tid, f.v, f.q]) : null; });
   for (const f of of("fb")) {
     const k = okOf(f.link), tid = k && tidOf.get(k), w = `피드백 ${String(f.id).slice(0, 8)}`;
     if (!tid) { note("넣지 않은 피드백"); continue; }
-    if (f.q && f.at && !fbIn.has(f)) { note("같은 칸으로 모이는 옛 줄 가운데 늦은 줄만 넣음(겹침 — 목록)"); continue; }
+    if (!fbOk(f)) { note("넣지 않은 피드백"); continue; } // 옮기기도 넣지 않은 줄(모양·길이 — 목록). 같은 칸의 이긴 줄과 견주지 않음
+    if (!fbIn.has(f)) { note("같은 칸으로 모이는 옛 줄 가운데 늦은 줄만 넣음(겹침 — 목록)"); continue; }
     const [x] = await sql`select feedback, updated_at::text as at, updated_by from admission.essay_feedback where track_id = ${tid} and school_name = ${f.v} and question_label = ${f.q}`;
     if (!x) { note("넣지 않은 피드백"); continue; }
     if (isHeld("fb:" + f.id)) continue;
@@ -174,12 +177,22 @@ export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, da
   }
 
   // ④ 예상질문·학생 답(원본 글을 다시 풀어 견줌). 한 등록 줄에 옛 예상질문이 여럿이면 질문이 있는 줄 가운데 가장 늦은 한 줄만(나머지는 '겹침')
-  const iqIn = latestBy(of("iq").filter((q) => { const d = interviewOf(q); return d.ps || d.rec; }), (q) => { const k = okOf(q.link), tid = k && tidOf.get(k); return tid ? String(tid) : null; });
+  // 옮기기(RES)와 같이 넣을 수 있는 줄(기준판 이름 200자 이하·질문이 있음)만 먼저 거른 뒤 고른다(재검수 낮음 1)
+  const iqOk = (q: J) => { const d = interviewOf(q); return String(q.ps_base ?? "").length <= 200 && String(q.rec_base ?? "").length <= 200 && !!(d.ps || d.rec); };
+  const iqTid = (q: J) => { const k = okOf(q.link), tid = k && tidOf.get(k); return tid ? String(tid) : null; };
+  const iqIn = latestBy(of("iq").filter(iqOk), iqTid);
+  // 겹침에서 진 옛 줄의 답 제목(등록 줄·종류마다) — W-HUB 에 남은 '옛 줄에 없는 답'이 이것으로 설명되는지 본다(재검수 낮음 2, 미리 보기 iq_dup_answers 와 맞춰 봄)
+  const dupT = new Map<string, Set<string>>();
+  for (const q of of("iq").filter((q) => iqOk(q) && !iqIn.has(q))) {
+    const t = iqTid(q);
+    if (t) for (const a of interviewOf(q).answers) dupT.set(t, (dupT.get(t) ?? new Set()).add(a.kind + "\u0000" + a.title));
+  }
   for (const q of of("iq")) {
     const k = okOf(q.link), tid = k && tidOf.get(k), w = `예상질문 ${String(q.id).slice(0, 8)}`;
     if (!tid) { note("넣지 않은 예상질문"); continue; }
     const d = interviewOf(q);
-    if ((d.ps || d.rec) && !iqIn.has(q)) { note("같은 칸으로 모이는 옛 줄 가운데 늦은 줄만 넣음(겹침 — 목록)"); continue; }
+    if ((d.ps || d.rec) && !iqOk(q)) { note("넣지 않은 예상질문"); continue; } // 기준판 이름이 길어 옮기기도 넣지 않은 줄(목록). 이긴 줄과 견주지 않음
+    if (iqOk(q) && !iqIn.has(q)) { note("같은 칸으로 모이는 옛 줄 가운데 늦은 줄만 넣음(겹침 — 목록)"); continue; }
     for (const [kind, qs] of [["ps", d.ps], ["record", d.rec]] as const) {
       if (!qs) continue;
       const [x] = await sql`select questions_json, created_by from admission.interviews where track_id = ${tid} and kind = ${kind}`;
@@ -191,10 +204,12 @@ export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, da
         where ${"ia:" + k + ":" + kind + ":"} || md5(t) = any(${[...held]}::text[])`).map((r) => r.t as string));
       heldT.forEach(() => note("부딪힘(사람이 고친 줄·칸 — 덮지 않음)"));
       const want = d.answers.filter((a) => a.kind === kind && !heldT.has(a.title)).map((a) => [a.title, a.answer]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
-      // 옛 줄에 없는 W-HUB 답(예전 옛 줄에서 옮긴 답 — 옮기기는 지우지 않음)은 견주지 않고 개수만
+      // 옛 줄에 없는 W-HUB 답(옮기기는 지우지 않음)은 견주지 않고 개수만. 겹침에서 진 옛 줄의 답이면 그 까닭으로, 아니면 따로 센다(확인할 것)
       const wantT = new Set(want.map((a) => a[0]));
       const all = await sql`select question_title, answer from admission.interview_answers where track_id = ${tid} and kind = ${kind} order by question_title`;
-      all.filter((r) => !wantT.has(r.question_title) && !heldT.has(r.question_title)).forEach(() => note("옛 줄에 없는 학생 답(지우지 않음)"));
+      for (const r of all.filter((r) => !wantT.has(r.question_title) && !heldT.has(r.question_title))) {
+        note(dupT.get(String(tid))?.has(kind + "\u0000" + r.question_title) ? "겹침에서 진 옛 줄의 학생 답(지우지 않음)" : "어느 옛 줄에도 없는 학생 답(지우지 않음 — 확인)");
+      }
       const got = all.filter((r) => wantT.has(r.question_title)).map((r) => [r.question_title, r.answer]);
       res.answers += want.length; chk(w, "학생 답", got.slice().sort((a, b) => (a[0] < b[0] ? -1 : 1)), want);
     }

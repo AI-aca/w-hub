@@ -213,3 +213,7 @@ update core.migration_rows m set fp = r.n, updated_at = now() from _urs r where 
 export const UNDO_STATE_REPORT = String.raw`'row_state_removed', (select count(*) from _urs where c is not null and n is null),
   'row_state_reset', (select count(*) from _urs where c is not null and n is not null and n <> c),
   'row_state_kept', (select count(*) from _urs where c is null or (n is not null and n = c))`;
+/** 입시 칸 p 의 과학고 칸(6-7 이 만들 때 빈 값)이 모두 처음 값인가 — 생기부분석 되돌리기가 과학고 옮기기 값이 든 칸을 지우지 않게(재검수 낮음 3) */
+export const SCI_EMPTY = (p: string) => String.raw`(not ${p}.is_reference and ${p}.math_teacher = '' and ${p}.science_teacher = '' and ${p}.result_1st = '' and ${p}.result_2nd = ''
+  and ${p}.result_final = '' and ${p}.gifted_school = '' and ${p}.gifted_1st = '' and ${p}.gifted_2nd = '' and ${p}.gifted_final = '' and ${p}.essay_status = '작성전'
+  and ${p}.student_memo = '' and not ${p}.essay_teacher_lock)`;
