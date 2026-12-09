@@ -573,6 +573,11 @@ select jsonb_build_object(
     'not_in_old_store', (select count(*) from st where act in ${IN_ACTS} and x->>'rpath' is not null and not (x->>'robj')::boolean),
     'link_elsewhere', (select count(*) from st where act in ${IN_ACTS} and coalesce(x->>'rlink', '') <> '' and x->>'rpath' is null),
     'bytes', (select coalesce(sum((x->>'rsize')::bigint), 0) from st where act in ${IN_ACTS})),
+  -- 겹침(dup)에서 진 옛 예상질문의 학생 답 가운데 이긴 줄에 없는 제목 수(학생·종류·제목마다). 예전에 옮겼으면 W-HUB 에 남아 있다(지우지 않음) —
+  --   sci_compare notes '겹침에서 진 옛 줄의 학생 답' 수는 이 수와 같거나 작아야 한다(재검수 낮음 2)
+  'iq_dup_answers', (select count(*) from (
+      select r.okey, a->>'kind', a->>'title' from res r join ${ROWS_ANY(["iq"])} q on q.x->>'id' = r.id, jsonb_array_elements(coalesce(q.x->'answers', '[]')) a where r.t = 'iq' and r.oc = 'dup'
+      except select r.okey, a->>'kind', a->>'title' from res r join ${ROWS_ANY(["iq"])} q on q.x->>'id' = r.id, jsonb_array_elements(coalesce(q.x->'answers', '[]')) a where r.t = 'iq' and r.oc = 'in') z),
   'broken', jsonb_build_object('iq_questions', (select count(*) from ${ROWS("iq")} q where (x->>'ps_bad')::boolean or (x->>'rec_bad')::boolean),
     'iq_answers', (select count(*) from ${ROWS("iq")} q where (x->>'ans_bad')::boolean), 'iq_answer_too_long', (select coalesce(sum((x->>'ans_long')::int), 0) from ${ROWS("iq")} q), 'iq_answer_no_question', (select coalesce(sum((x->>'ans_orphan')::int), 0) from ${ROWS("iq")} q),
     'basis_total', (select count(*) from ${ROWS("basis")} q where (x->>'total_bad')::boolean), 'basis_details', (select count(*) from ${ROWS("basis")} q where (x->>'details_bad')::boolean),
