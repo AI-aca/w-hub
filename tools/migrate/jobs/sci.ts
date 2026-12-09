@@ -198,7 +198,7 @@ function qualify(q: string) {
   return q.replace(/(?<![.w])x->/g, "r.x->");
 }
 function ROWS_ANY(ts: string[]) {
-  return String.raw`(select y as x from _in, jsonb_array_elements(d->'rows') as e(y) where y->>'t' in ('${ts.join("','")}'))`;
+  return String.raw`(select x from _rows where t in ('${ts.join("','")}'))`;
 }
 /** 학생 없는 줄(설정·저장소 파일)의 결과 */
 const RES_FREE = String.raw`
@@ -329,6 +329,8 @@ const OLD_GONE = String.raw`jsonb_build_object(
 
 const TID = (okey: string) => String.raw`(select st_.tid from _st st_ where st_.okey = ${okey})`;
 const SID = (okey: string) => String.raw`(select st_.sid from _st st_ where st_.okey = ${okey})`;
+/** 새 줄 번호(id)를 옛 사이트에서 보이던 순서로 매기는 정렬: 옛 시각, 그다음 옛 번호(숫자는 자리 맞춤). 시각이 같은 줄끼리도 되풀이해 같은 순서(PR #74 검수 L-1) */
+const OLD_ORDER = (j: string) => String.raw`(${j}->>'at')::timestamptz, case when ${j}->>'id' ~ '^[0-9]{1,19}$' then lpad(${j}->>'id', 20, '0') else ${j}->>'id' end collate "C"`;
 const INROWS = (t: string) => String.raw`(select r.x, s.okey from ${ROWS(t)} r join _res s on s.t = '${t}' and s.id = r.x->>'id' and s.oc = 'in')`;
 
 const load = String.raw`
@@ -343,6 +345,7 @@ ${FILL_SCHOOL("_st", BY)}
 alter table _st add column tid bigint;
 create temp table _lk on commit drop as ${LK};
 create temp table _res on commit drop as ${RES("_st", "_lk")} union all ${RES_FREE};
+analyze _st; analyze _res; -- 임시 표는 통계가 없어 줄마다 도는 조인을 고름(실제 크기에서 느림, 12-09). 결과는 그대로
 -- 1) 학생: 새 학생 → 번호를 _st 에
 for v_rec in select okey, x, cen from _st where act = 'new' order by okey loop
   with ins as (
@@ -360,6 +363,7 @@ update _st s set tid = t.id from people.student_tracks t where t.student_id = s.
 create temp table _pv on commit drop as ${PV("_st")};
 -- 따라잡기 판단(넣기 전에 — 미리 보기와 같은 결과). 부딪힘·W-HUB 에서 지움 줄은 넣지도 고치지도 않고, 대조는 원본 값으로 센다
 create temp table _cu on commit drop as ${CU("_st", "_res", "_pv")};
+analyze _cu; analyze _pv;
 update _res s set oc = c.cls from _cu c where c.t = s.t and c.id = s.id and c.t in ('ps', 'fb', 'ai', 'ann', 'parsed', 'basis') and c.cls in ('conflict', 'gone_whub');
 insert into admission.profiles (track_id, is_reference, math_teacher, science_teacher, result_1st, result_2nd, result_final, gifted_final, essay_status, student_memo,
                                 essay_teacher_lock, essay_lock_note, essay_locked_at, created_by, updated_by)
@@ -393,7 +397,7 @@ update admission.profiles p set is_reference = case when 'is_reference' = any (x
 -- 지원학교(한 곳, 서버와 같음): 넣음·고침이면 옮기기가 넣은 줄을 옛 값으로 바꾼다. 사람이 넣은 줄이 있으면 부딪힘(손대지 않음)
 delete from admission.targets t using _cu c, _pv v where v.okey = c.okey and c.t = 'pf' and c.f = 'target' and c.cls in ('add', 'fix') and t.track_id = v.tid and t.created_by = '${BY}';
 insert into admission.targets (track_id, school_name, created_by)
-  select v.tid, v.target, '${BY}' from _cu c join _pv v on v.okey = c.okey where c.t = 'pf' and c.f = 'target' and c.cls in ('add', 'fix') and v.target <> '' on conflict do nothing;
+  select v.tid, v.target, '${BY}' from _cu c join _pv v on v.okey = c.okey where c.t = 'pf' and c.f = 'target' and c.cls in ('add', 'fix') and v.target <> '' order by v.okey collate "C" on conflict do nothing;
 -- 2) 자소서 저장 이력: 시각·옛 번호 순서 그대로 한 줄씩(번호가 시각 순서대로 매겨지게)
 --   고침 = 고칠 수 없는 표라 새 이력 줄(열쇠 '<옛 번호>@<차례>', 그 옛 줄의 마지막 판 = 번호가 가장 큰 줄)
 for v_rec in select r.x, r.okey, c.cls from ${INROWS("ps")} r join _cu c on c.t = 'ps' and c.id = r.x->>'id' and c.cls in ('add', 'fix')
@@ -406,18 +410,18 @@ for v_rec in select r.x, r.okey, c.cls from ${INROWS("ps")} r join _cu c on c.t 
 end loop;
 -- 3) 피드백(없을 때만 — 사람이 쓴 것이 있으면 '이미 있음')
 insert into admission.essay_feedback (track_id, school_name, question_label, feedback, updated_at, updated_by)
-  select ${TID("r.okey")}, r.x->>'v', r.x->>'q', r.x->>'feedback', (r.x->>'at')::timestamptz, '${BY}' from ${INROWS("fb")} r on conflict do nothing;
+  select ${TID("r.okey")}, r.x->>'v', r.x->>'q', r.x->>'feedback', (r.x->>'at')::timestamptz, '${BY}' from ${INROWS("fb")} r order by ${OLD_ORDER("r.x")} on conflict do nothing;
 update admission.essay_feedback e set feedback = r.x->>'feedback', updated_at = (r.x->>'at')::timestamptz, ver = e.ver + 1
   from ${INROWS("fb")} r join _cu c on c.t = 'fb' and c.id = r.x->>'id' and c.cls = 'fix'
   where e.track_id = ${TID("r.okey")} and e.school_name = r.x->>'v' and e.question_label = r.x->>'q' and e.updated_by = '${BY}';
 -- 4) AI 결과 · 첨삭
 insert into admission.ai_results (track_id, kind, school_name, question_label, body, legacy_key, created_by, created_at)
   select ${TID("r.okey")}, r.x->>'kind', r.x->>'school', r.x->>'label', r.x->>'body', '${REF.ai}' || (r.x->>'id'), '${BY}', (r.x->>'at')::timestamptz
-  from ${INROWS("ai")} r on conflict (legacy_key) do nothing;
+  from ${INROWS("ai")} r order by ${OLD_ORDER("r.x")} on conflict (legacy_key) do nothing;
 insert into admission.annotations (track_id, school_name, question_label, quote, occurrence, color, memo, created_by_role, created_by, created_at, updated_at, legacy_key)
   select ${TID("r.okey")}, r.x->>'v', r.x->>'q', r.x->>'quote', (r.x->>'occ')::int, r.x->>'color', r.x->>'memo', r.x->>'by', '${BY}',
     coalesce((r.x->>'at')::timestamptz, now()), coalesce((r.x->>'at')::timestamptz, now()), '${REF.ann}' || (r.x->>'id')
-  from ${INROWS("ann")} r on conflict (legacy_key) do nothing;
+  from ${INROWS("ann")} r order by ${OLD_ORDER("r.x")} on conflict (legacy_key) do nothing;
 update admission.ai_results e set kind = r.x->>'kind', school_name = r.x->>'school', question_label = r.x->>'label', body = r.x->>'body', created_at = (r.x->>'at')::timestamptz
   from ${INROWS("ai")} r join _cu c on c.t = 'ai' and c.id = r.x->>'id' and c.cls = 'fix' where e.legacy_key = '${REF.ai}' || (r.x->>'id');
 update admission.annotations e set school_name = r.x->>'v', question_label = r.x->>'q', quote = r.x->>'quote', occurrence = (r.x->>'occ')::int, color = r.x->>'color',
@@ -427,11 +431,11 @@ update admission.annotations e set school_name = r.x->>'v', question_label = r.x
 insert into admission.interviews (track_id, kind, questions_json, base_version, created_by, created_at)
   select ${TID("r.okey")}, k.kind, r.x->k.col, coalesce(nullif(r.x->>k.base, ''), k.dflt), '${BY}', coalesce((r.x->>'at')::timestamptz, now())
   from ${INROWS("iq")} r, (values ('ps', 'ps', 'ps_base', '자소서 최신버전'), ('record', 'rec', 'rec_base', '생기부 분석 기준')) k(kind, col, base, dflt)
-  where r.x->k.col <> 'null'::jsonb on conflict (track_id, kind) do nothing;
+  where r.x->k.col <> 'null'::jsonb order by ${OLD_ORDER("r.x")}, k.kind on conflict (track_id, kind) do nothing;
 insert into admission.interview_answers (track_id, kind, question_title, answer, updated_at)
   select i.track_id, a->>'kind', a->>'title', a->>'answer', i.created_at
-  from ${INROWS("iq")} r, jsonb_array_elements(r.x->'answers') a, admission.interviews i
-  where i.track_id = ${TID("r.okey")} and i.kind = a->>'kind' and i.created_by = '${BY}' on conflict do nothing;
+  from ${INROWS("iq")} r, jsonb_array_elements(r.x->'answers') with ordinality aa(a, an), admission.interviews i
+  where i.track_id = ${TID("r.okey")} and i.kind = a->>'kind' and i.created_by = '${BY}' order by ${OLD_ORDER("r.x")}, aa.an on conflict do nothing;
 -- 따라잡기: 옮기기가 만든 예상질문(사람이 다시 만들지 않음)·손대지 않은 학생 답만 옛 새 값으로(답의 시각 = 질문을 만든 시각 그대로)
 update admission.interviews i set questions_json = r.x->k.col, base_version = coalesce(nullif(r.x->>k.base, ''), k.dflt)
   from ${INROWS("iq")} r cross join ${IQ_KINDS}, _cu c
@@ -447,12 +451,12 @@ insert into admission.record_files (student_id, stage, storage_bucket, storage_p
     '${REF.rec}' || s.okey, '${BY}', coalesce((s.x->>'rat')::timestamptz, now())
   from _st s left join ${INROWS("parsed")} p on p.okey = s.okey
   where s.act in ${IN_ACTS} and (s.x->>'rpath' is not null or p.x->>'content' is not null)
-  on conflict (legacy_key) do nothing;
+  order by (s.x->>'rat')::timestamptz, s.okey collate "C" on conflict (legacy_key) do nothing;
 insert into admission.diagnoses (student_id, record_file_id, engine, stage, total, missing_terms, extracted_json, report_md, legacy_key, created_by, created_at)
   select ${SID("r.okey")}, (select f.id from admission.record_files f where f.legacy_key = '${REF.rec}' || r.okey), 'sci', 'ALL',
     case when jsonb_typeof(r.x->'total') = 'number' then (r.x->>'total')::numeric end, coalesce((r.x->>'missing')::boolean, false), coalesce(r.x->'details', '{}'),
     r.x->>'report', '${REF.basis}' || (r.x->>'id'), '${BY}', coalesce((r.x->>'at')::timestamptz, now())
-  from ${INROWS("basis")} r on conflict (legacy_key) do nothing;
+  from ${INROWS("basis")} r order by ${OLD_ORDER("r.x")} on conflict (legacy_key) do nothing;
 update admission.record_files e set parsed_text = r.x->>'content', parsed_at = case when r.x->>'content' is not null then now() end
   from ${INROWS("parsed")} r join _cu c on c.t = 'parsed' and c.id = r.x->>'id' and c.cls = 'fix' where e.legacy_key = '${REF.rec}' || r.okey and e.sha256 = '';
 update admission.diagnoses e set total = case when jsonb_typeof(r.x->'total') = 'number' then (r.x->>'total')::numeric end, missing_terms = coalesce((r.x->>'missing')::boolean, false),
@@ -478,7 +482,7 @@ insert into core.settings (key, value, updated_at) select 'admission_sms_notice'
 insert into ai.prompts (workspace_id, area, key, version, content, note, created_by)
   select '${WS}', 'admission', m.k, 1, r.x->>'value', '옛 과학고 지시문', '${BY}'
   from ${INROWS("set")} r join (values ${Object.entries(PROMPT_MAP).map(([o, n]) => `('${o}', '${n}')`).join(", ")}) m(o, k) on m.o = r.x->>'key'
-  where not exists (select 1 from ai.prompts p where p.workspace_id = '${WS}' and p.area = 'admission' and p.key = m.k);
+  where not exists (select 1 from ai.prompts p where p.workspace_id = '${WS}' and p.area = 'admission' and p.key = m.k) order by m.k;
 update _res s set oc = 'exists' from ${ROWS("set")} q(x) where s.t = 'set' and s.oc = 'in' and s.id = q.x->>'id' and (
   (q.x->>'key' = 'sms_notice' and (select value from core.settings where key = 'admission_sms_notice') <> to_jsonb(q.x->>'value'))
   or (q.x->>'key' like 'prompt%' and not exists (select 1 from ai.prompts p where p.created_by = '${BY}' and p.content = q.x->>'value')));
@@ -486,7 +490,7 @@ update _res s set oc = 'exists' from ${ROWS("set")} q(x) where s.t = 'set' and s
 insert into admission.materials (workspace_id, kind, school_name, file_name, storage_bucket, storage_path, file_size, legacy_key, created_by, created_at)
   select '${WS}', r.x->>'kind', r.x->>'school', r.x->>'dname', 'materials', 'legacy-sci-' || (r.x->>'id') || '.pdf', (r.x->>'size')::bigint,
     '${REF.mat}' || (r.x->>'id'), '${BY}', coalesce((r.x->>'at')::timestamptz, now())
-  from ${INROWS("obj")} r on conflict (legacy_key) do nothing;
+  from ${INROWS("obj")} r order by ${OLD_ORDER("r.x")} on conflict (legacy_key) do nothing;
 -- 9) 옛 링크가 열리도록 essay 줄(관리 중·참고용 아님·essay 줄이 하나도 없는 학생만). 링크 값 = W-HUB admission_link.ts 와 같은 HMAC(열쇠는 core.settings)
 insert into core.settings (key, value) values ('admission_link_key', to_jsonb(encode(sha256(convert_to(gen_random_uuid()::text || gen_random_uuid()::text || clock_timestamp()::text, 'UTF8')), 'hex')))
   on conflict (key) do nothing;

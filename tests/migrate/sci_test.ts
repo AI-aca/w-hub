@@ -17,6 +17,7 @@ import { essayToken, linkToken } from "../../supabase/functions/api/lib/admissio
 import { sha256 } from "../../supabase/functions/api/lib/util.ts";
 import "./sci_gifted_test.ts"; // 검수 낮음 고치기(12-08): 사람이 만든 입시 칸의 영재학교 결과 · 학교 채우기 ver — 먼저 돌고 자기 것을 지운다
 import "./catchup_test.ts"; // 다시 옮기기 따라잡기(12-09): 과학고·생기부분석 — 먼저 돌고 자기 것을 모두 지운다
+import "./sci_size_test.ts"; // 넣기 크기(12-09): 큰 자료도 시간 한도 안에 · 멈추면 단계 이름 — 시험 실행만(남는 것 없음)
 
 const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 const sql = postgres(URL, { prepare: false, max: 1, onnotice: () => {} });

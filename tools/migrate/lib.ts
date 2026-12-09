@@ -71,6 +71,11 @@ export function parseExtract(raw: unknown): ExtractResult {
 /** 임시 표 _in 만들기(DDL — 자료 없음)와 자료 넣기(매개변수)는 반드시 따로 보낸다. */
 export const IN_DDL = "create temp table _in(d jsonb) on commit drop";
 export const IN_INSERT = "insert into _in values ($1::jsonb)";
+/** _in 의 rows 를 한 번만 풀어 둔 임시 표 _rows(t = 줄 종류, x = 줄). 입시 작업(ROWS)이 줄을 고를 때마다 큰 자료(수십 MB)를 다시 풀지 않게 —
+ *  줄마다 도는 하위 조회에서 다시 풀면 실제 크기에서 시간 한도로 멈췄다(12-09). 옛 번호(x->>'id')로 찾는 하위 조회가 색인을 타게 색인·통계를 둔다.
+ *  자료(DDL 에 자료 없음)·결과는 _in 과 같다. run.ts 가 자료를 넣은 뒤(미리 보기는 읽기 전용으로 바꾸기 전에) 만든다. */
+export const IN_ROWS = "create temp table _rows on commit drop as select x->>'t' as t, x from _in, jsonb_array_elements(d->'rows') as e(x); " +
+  "create index on _rows (t, (x->>'id')); analyze _rows";
 
 /** plpgsql 문장 목록을 DO 한 덩어리로 감싼다. 오류는 값 없이(상태 코드·표·제약 이름만) 다시 낸다. 직접 낸 오류(P0001)는 글자 그대로(개수만 담는다). */
 export function plBlock(body: string): string {
