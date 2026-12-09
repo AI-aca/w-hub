@@ -5,8 +5,8 @@
 //     진단 줄에는 고친 표시(ver)가 없으므로, 넣을 때 원본 처방의 지문을 실행 기록(core.migration_runs detail.report)에 남기고 되돌릴 때 견준다.
 
 export const WS = "weiz";
-/** 임시 표 _in 의 rows 가운데 t 가 같은 줄(열 x) */
-export const ROWS = (t: string) => String.raw`(select x from _in, jsonb_array_elements(d->'rows') as e(x) where x->>'t' = '${t}')`;
+/** 임시 표 _in 의 rows 가운데 t 가 같은 줄(열 x). 한 번 풀어 둔 _rows(lib.ts IN_ROWS)에서 읽는다 */
+export const ROWS = (t: string) => String.raw`(select x from _rows where t = '${t}')`;
 /** 한 줄 지문 묶음: 줄 글자들 → md5 앞 12자리를 숫자로 */
 export const FP = (lines: string, order: string) => String.raw`('x' || substr(md5(coalesce(string_agg(${lines}, ';' order by ${order} collate "C"), '')), 1, 12))::bit(48)::bigint`;
 export const MD = (x: string) => String.raw`coalesce(md5(${x}), '-')`;

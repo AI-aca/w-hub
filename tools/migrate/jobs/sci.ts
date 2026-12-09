@@ -198,7 +198,7 @@ function qualify(q: string) {
   return q.replace(/(?<![.w])x->/g, "r.x->");
 }
 function ROWS_ANY(ts: string[]) {
-  return String.raw`(select y as x from _in, jsonb_array_elements(d->'rows') as e(y) where y->>'t' in ('${ts.join("','")}'))`;
+  return String.raw`(select x from _rows where t in ('${ts.join("','")}'))`;
 }
 /** 학생 없는 줄(설정·저장소 파일)의 결과 */
 const RES_FREE = String.raw`
@@ -343,6 +343,7 @@ ${FILL_SCHOOL("_st", BY)}
 alter table _st add column tid bigint;
 create temp table _lk on commit drop as ${LK};
 create temp table _res on commit drop as ${RES("_st", "_lk")} union all ${RES_FREE};
+analyze _st; analyze _res; -- 임시 표는 통계가 없어 줄마다 도는 조인을 고름(실제 크기에서 느림, 12-09). 결과는 그대로
 -- 1) 학생: 새 학생 → 번호를 _st 에
 for v_rec in select okey, x, cen from _st where act = 'new' order by okey loop
   with ins as (
@@ -360,6 +361,7 @@ update _st s set tid = t.id from people.student_tracks t where t.student_id = s.
 create temp table _pv on commit drop as ${PV("_st")};
 -- 따라잡기 판단(넣기 전에 — 미리 보기와 같은 결과). 부딪힘·W-HUB 에서 지움 줄은 넣지도 고치지도 않고, 대조는 원본 값으로 센다
 create temp table _cu on commit drop as ${CU("_st", "_res", "_pv")};
+analyze _cu; analyze _pv;
 update _res s set oc = c.cls from _cu c where c.t = s.t and c.id = s.id and c.t in ('ps', 'fb', 'ai', 'ann', 'parsed', 'basis') and c.cls in ('conflict', 'gone_whub');
 insert into admission.profiles (track_id, is_reference, math_teacher, science_teacher, result_1st, result_2nd, result_final, gifted_final, essay_status, student_memo,
                                 essay_teacher_lock, essay_lock_note, essay_locked_at, created_by, updated_by)

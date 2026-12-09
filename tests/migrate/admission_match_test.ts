@@ -73,6 +73,7 @@ Deno.test({ name: "옮기기 학생 맞추기 vs 화면 같은 학생(가상 10�
       { id: "k10", name: "가상새", school: "가상중", center: "송도", move: "new", screen: "saved" },
     ];
     await sql`create temp table _in (d jsonb)`;
+    await sql`create temp view _rows as select x->>'t' as t, x from _in, jsonb_array_elements(d->'rows') as e(x)`; // run.ts 의 IN_ROWS 와 같은 열(여기는 _in 을 바꿔 가며 쓰므로 보기)
     const got: Record<string, { act: string; sid: string | null }> = {};
     for (const k of cases) { // 한 줄씩(옛 자료 안 같은 이름 규칙에 걸리지 않게)
       await sql`delete from _in`;
@@ -108,6 +109,7 @@ Deno.test({ name: "옮기기 학생 맞추기 vs 화면 같은 학생(가상 10�
     await sql`delete from _in`;
     await sql`insert into _in values (${sql.json({ rows: [{ t: "student", id: "d1", name: "가상 하", school: "가상중", center: "송도" }, { t: "student", id: "d2", name: "가상 하", school: "가상중", center: "송도" }], opts: {} } as never)})`;
     eq((await sql.unsafe(matchSql({ source: "zz_match", aliasKey: "x->>'id'", year: "2028" }))).map((m) => m.act), ["review_dup", "review_dup"], "옛 자료 안 같은 이름(빈칸만 다름)");
+    await sql`drop view _rows`;
     await sql`drop table _in`;
     eq((await sql`select count(*)::int as n from people.students where workspace_id = 'weiz'`)[0].n, before, "화면 시험으로 만든 학생은 지웠다");
   } finally {
