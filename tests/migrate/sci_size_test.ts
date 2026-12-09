@@ -6,8 +6,8 @@
 // sci_test.ts 가 이 파일을 불러 먼저 돈다.
 import { deepStrictEqual, ok, rejects, throws } from "node:assert";
 import postgres from "postgres";
-import { extract, load, preview, schoolYearsOpt, STATEMENT_TIMEOUT_MIN, timeoutOpt } from "../../tools/migrate/run.ts";
-import sciJob from "../../tools/migrate/jobs/sci.ts";
+import { extract, load, preview, schoolYearsOpt, STATEMENT_TIMEOUT_MIN, timeoutOpt, undo } from "../../tools/migrate/run.ts";
+import sciJob, { REF } from "../../tools/migrate/jobs/sci.ts";
 import { questionTitle } from "../../supabase/functions/api/lib/admission_iqparse.ts";
 
 const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
@@ -81,11 +81,31 @@ Deno.test({ name: "과학고 넣기 크기(12-09): 큰 자료도 시간 한도 �
       eq((await sql`select count(*)::int n from core.migration_runs`)[0].n, runs0);
     });
 
+    await t.step("시각이 같은 옛 줄 둘: 새 번호가 옛 번호 순서 · 원본 읽는 순서가 거꾸로여도·되돌린 뒤 다시 넣어도 같은 순서(PR #74 검수 L-1)", async () => {
+      // 옛 번호가 큰 줄을 먼저 넣어 원본 읽는 순서와 옛 번호 순서가 다르게
+      const at = T(5000), aiId = [uid(4, 901), uid(4, 900)], annId = [uid(5, 901), uid(5, 900)];
+      for (const id of aiId) await sql`insert into science.ai_feedback_history (id, student_link, type, feedback, created_at) values (${id}, ${link(0)}, '문항[인천과학고|1]_체크리스트', '가상 같은 시각', ${at})`;
+      for (const id of annId) await sql`insert into science.ps_annotations values (${id}, ${link(0)}, '인천과학고', '1', '가상 글', 0, 'red', '가상 같은 시각', '선생님', ${at}, ${at})`;
+      const d2 = await extract(sciJob, URL);
+      const order = async () => [
+        ...(await sql`select legacy_key from admission.ai_results where legacy_key = any(${aiId.map((x) => REF.ai + x)}) order by id`).map((r) => r.legacy_key),
+        ...(await sql`select legacy_key from admission.annotations where legacy_key = any(${annId.map((x) => REF.ann + x)}) order by id`).map((r) => r.legacy_key)];
+      const want = [REF.ai + uid(4, 900), REF.ai + uid(4, 901), REF.ann + uid(5, 900), REF.ann + uid(5, 901)];
+      for (let i = 0; i < 2; i++) { // 두 번째는 원본 줄을 거꾸로 읽은 것처럼(실행 계획·읽는 순서가 달라져도 번호 순서는 그대로여야 함)
+        await load(sciJob, URL, i ? { ...d2, rows: [...d2.rows].reverse() } : d2, { apply: true, runBy: "test", opts });
+        eq(await order(), want, `${i + 1}번째 넣기`);
+        await undo(sciJob, URL, true);
+      }
+      eq((await sql`select count(*)::int n from people.students where name like '가상크기%'`)[0].n, 0, "되돌림");
+    });
+
     await t.step("--statement-timeout 값: 기본 60분 · 1~240 정수만", () => {
       eq([timeoutOpt([]), timeoutOpt(["--statement-timeout=90"]), STATEMENT_TIMEOUT_MIN], [60, 90, 60]);
       for (const v of ["0", "241", "1.5", "abc", ""]) throws(() => timeoutOpt([`--statement-timeout=${v}`]), /1~240/);
     });
   } finally {
+    await undo(sciJob, URL, true).catch(() => {});
+    await sql`delete from core.migration_rows where job = 'sci'`;
     await sql.unsafe(`drop schema if exists science cascade`);
     await sql.end();
   }
