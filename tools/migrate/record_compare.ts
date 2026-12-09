@@ -95,8 +95,9 @@ export async function compareRecord(sql: postgres.Sql | postgres.TransactionSql,
     const where = `옛 파일 ${String(f.id).slice(0, 8)}`, w = wf.get(REF.file + f.id);
     if (!w) { bad(where, "생기부 파일 없음"); continue; }
     fileIdOf.set(f.id, w.id);
-    if (isHeld("file:" + f.id)) continue;
+    // 부딪힘 줄도 어느 학생에 붙었는지는 견주고 값만 건너뜀(검수 #73 7번)
     chk(where, "파일 학생", w.sid, al.get(f.sid));
+    if (isHeld("file:" + f.id)) continue;
     chk(where, "단계", w.stage, f.stage);
     chk(where, "파일 이름", w.file_name, String(f.name).slice(0, 200));
     chk(where, "파일 크기", w.size, Number(f.size));
@@ -115,8 +116,8 @@ export async function compareRecord(sql: postgres.Sql | postgres.TransactionSql,
     res.diags++;
     const where = `옛 진단 ${String(g.id).slice(0, 8)}`, w = wd.get(REF.diag + g.id);
     if (!w) { bad(where, "진단 없음"); continue; }
-    if (isHeld("diag:" + g.id)) continue;
     chk(where, "진단 학생", w.sid, al.get(g.sid));
+    if (isHeld("diag:" + g.id)) continue;
     chk(where, "파일 연결", w.fid ?? null, g.fid ? fileIdOf.get(g.fid) ?? null : null);
     chk(where, "단계·엔진", [w.stage, w.engine], [g.stage, "record"]);
     chk(where, "모델·만든 역할", [w.model, w.created_by_role], [String(g.model).slice(0, 80), String(g.role).slice(0, 20)]);

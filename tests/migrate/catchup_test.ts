@@ -248,10 +248,20 @@ Deno.test({ name: "다시 옮기기 따라잡기(12-09): 사람이 고친 것이
       eq(delta(before, await snap()), {});
     });
 
-    await t.step("과학고 되돌리기: 옮기기 값이면 지움(따라잡기로 고친 줄 포함) · 사람이 고친 것은 남김 · 지문 지움 · 다시 넣기 됨", async () => {
+    await t.step("사람이 지원학교를 비움(서버와 같이 입시 칸 고친 사람도 바뀜) → 다시 넣기: 부딪힘(채우지 않음)", async () => {
+      await sql`delete from admission.targets where track_id = ${ta}`;
+      await sql`update admission.profiles set ver = ver + 1, updated_at = now(), updated_by = ${HUMAN} where track_id = ${ta}`;
+      const r = await load(sciJob, URL, data, { apply: true, runBy: "test", opts }) as J;
+      ok(r.report.catchup.conflicts.includes(`pf:${S.a}:target`), JSON.stringify(r.report.catchup.conflicts));
+      eq((await one(`select count(*)::int n from admission.targets where track_id = ${ta}`)).n, 0);
+    });
+
+    await t.step("과학고 되돌리기: 옮기기 값이면 지움(따라잡기로 고친 줄 포함) · 사람이 고친 것은 남김 · 지운 줄의 지문만 지움 · 다시 넣어도 사람이 지운·비운 것은 되살아나지 않음(검수 #73 1번)", async () => {
       const u = await undo(sciJob, URL, true) as J;
       ok(u.row_state_removed > 0);
-      eq((await one(`select count(*)::int n from core.migration_rows where job = 'sci'`)).n, 0);
+      const keys = new Set((await sql`select key from core.migration_rows where job = 'sci'`).map((x) => x.key as string));
+      ok(keys.has("ai:" + U(42)) && keys.has(`pf:${S.a}:target`) && keys.has("fb:" + U(32)), "사람이 지운 AI·비운 지원학교·사람이 고친 피드백의 지문은 남김");
+      ok(!keys.has("ai:" + U(41)) && !keys.has("ps:" + U(21)) && !keys.has("fb:" + U(31)), "되돌리기가 지운 줄의 지문은 지움");
       eq((await one(`select count(*)::int n from admission.essays where legacy_key like '${SCI_REF.ps + U(21)}%'`)).n, 0, "A 자소서(고친 새 이력 줄 포함) 지움");
       eq((await sql`select feedback from admission.essay_feedback where track_id in (${ta}, ${tb})`).map((x) => x.feedback), ["가상 사람 피드백"]);
       eq((await sql`select memo from admission.annotations where legacy_key like ${SCI_REF.ann + "%"}`).map((x) => x.memo), ["가상 사람 첨삭"]);
@@ -260,6 +270,33 @@ Deno.test({ name: "다시 옮기기 따라잡기(12-09): 사람이 고친 것이
       eq((await one(`select count(*)::int n from admission.essays where track_id = ${ct.id}`)).n, 1, "다른 학생 자소서 그대로");
       const r = await load(sciJob, URL, data, { apply: true, runBy: "test", opts }) as J;
       ok(r.run_id, "되돌린 뒤 다시 넣기(대조 통과)");
+      eq((await one(`select count(*)::int n from admission.targets where track_id = ${ta}`)).n, 0, "사람이 비운 지원학교 그대로");
+      eq((await one(`select count(*)::int n from admission.ai_results where legacy_key = '${SCI_REF.ai + U(42)}'`)).n, 0, "사람이 지운 AI 결과 그대로");
+      eq([r.report.catchup.by_type.ai.gone_whub, r.report.catchup.conflicts.includes(`pf:${S.a}:target`)], [1, true]);
+      eq((await sql`select legacy_key from admission.ai_results where track_id = ${ta} order by 1`).map((x) => x.legacy_key), [SCI_REF.ai + U(41)],
+        "되돌리기가 지운 AI 결과는 다시 들어옴(옛 쪽에서 지워진 셋째는 들어오지 않음)");
+      eq((await compareSci(sql, data)).diffs, {});
+    });
+
+    await t.step("같은 W-HUB 줄로 모이는 옛 줄(검수 #73 2·3번): 가장 늦은 한 줄만 넣고 나머지는 겹침(번호만) · 넣기가 멈추지 않음 · 다시 넣어도 값이 오가지 않음", async () => {
+      await sql`insert into science.teacher_feedbacks (id, student_link, question_no, version_label, feedback, updated_at) values
+        (${U(33)}, ${LINK.a}, '1', '인천과학고', '가상 피드백 A 새 줄', ${T(60 * 24 * 3)})`; // 옛 A 피드백(하루 뒤로 고침)보다 늦음
+      await sql`insert into science.interview_practice (id, student_link, statement_questions_json, record_questions_json, base_version_ps, base_version_record, answers_json, created_at)
+        values (${U(62)}, ${LINK.a}, ${JSON.stringify(Q.slice(0, 1))}, '', '자소서 새 판', null, '{}', ${T(41)})`;
+      data = await extract(sciJob, URL);
+      const p = await preview(sciJob, URL, data, opts) as J;
+      eq([p.rows.fb.dup, p.rows.iq.dup], [1, 1]);
+      eq(p.review.filter((x: J) => x.reason === "dup").map((x: J) => [x.kind, x.old_id]).sort(), [["fb", U(31)], ["iq", U(61)]], "겹침은 옛 번호만 " + JSON.stringify(p.review.filter((x: J) => x.reason === "dup")));
+      const fps: string[] = [];
+      for (let i = 0; i < 3; i++) {
+        const r = await load(sciJob, URL, data, { apply: true, runBy: "test", opts }) as J;
+        ok(r.run_id);
+        fps.push((await sql`select string_agg(key || '=' || fp, ',' order by key) as s from core.migration_rows where job = 'sci'`)[0].s);
+        if (i > 0) eq([r.report.catchup.total.fix ?? 0, r.report.catchup.total.add ?? 0], [0, 0], "두 번째부터 고침·넣음 0");
+      }
+      eq([fps[1], fps[2]], [fps[0], fps[0]], "지문이 오가지 않음");
+      eq((await one(`select feedback from admission.essay_feedback where track_id = ${ta}`)).feedback, "가상 피드백 A 새 줄");
+      eq((await one(`select base_version from admission.interviews where track_id = ${ta} and kind = 'ps'`)).base_version, "자소서 새 판");
       eq((await compareSci(sql, data)).diffs, {});
     });
 
@@ -279,6 +316,7 @@ Deno.test({ name: "다시 옮기기 따라잡기(12-09): 사람이 고친 것이
       await sql`update admission.profiles set teacher_name = '가상 사람 담당', ver = ver + 1, updated_by = ${HUMAN} where track_id = ${tbR}`;
       // 옛 쪽
       await sql`update public.record_files set parsed_text = parsed_text || ' 고침'`;
+      await sql`update public.record_files set file_size = 7 where id = ${U(86)}`; // 옛 쪽에서 PDF 가 바뀜(크기)
       await sql`update public.analyses set model = 'gasang-model-2', scores_json = '{"currentTotal": 120}'::jsonb`;
       await sql`update public.exemplar_files set name = '가상 사례 원본 고침'`;
       await sql`update public.exemplars set content = content || ' 고침' where id in (${U(91)}, ${U(92)})`;
@@ -294,9 +332,11 @@ Deno.test({ name: "다시 옮기기 따라잡기(12-09): 사람이 고친 것이
       eq(p.catchup.by_type, { file: { fix: 1, conflict: 1 }, diag: { fix: 1, conflict: 1 }, xfile: { fix: 1 }, ex: { fix: 1, conflict: 1, add: 1 }, pf: { fix: 1, conflict: 1 } });
       eq(p.catchup.conflicts, ["diag:" + U(89), "ex:" + U(92), "file:" + U(87), `pf:${R.b}:teacher_name`].sort());
       eq(p.old_gone.exemplars, 1);
+      eq(p.pdf_changed, 1, "옛 쪽에서 PDF 크기가 바뀐 파일(보관함 PDF 는 복사 도구가 덮지 않음 — 검수 #73 6번)");
       ok(!hasName(JSON.stringify(p)));
       const r2 = await load(recJob, URL, rdata, { apply: true, runBy: "test", opts: {} }) as J;
       eq(r2.report.catchup.by_type, p.catchup.by_type, "넣기 결과 = 미리 보기");
+      eq(r2.report.pdf_changed, 1);
       eq(delta(before, await snap()), {
         "admission.record_files": { changed: 1 }, "admission.diagnoses": { changed: 1 }, "admission.exemplar_files": { changed: 1 }, "admission.exemplars": { changed: 1, added: 1 },
         "admission.profiles": { changed: 1 },
@@ -319,12 +359,42 @@ Deno.test({ name: "다시 옮기기 따라잡기(12-09): 사람이 고친 것이
     await t.step("생기부 되돌리기: 고친 줄도 옮기기 값이면 지움 · 사람이 고친 것은 남김 · 지문 지움 · 다시 넣기 됨", async () => {
       const u = await undo(recJob, URL, true) as J;
       ok(u.row_state_removed > 0);
-      eq((await one(`select count(*)::int n from core.migration_rows where job = 'record'`)).n, 0);
+      eq((await sql`select key from core.migration_rows where job = 'record' order by key`).map((x) => x.key),
+        ["diag:" + U(89), "ex:" + U(92), "file:" + U(87), `pf:${R.b}:teacher_name`, "xfile:" + U(90)].sort(), "남긴 줄(사람이 고친 줄·그 줄이 가리키는 원본)의 지문만 남음");
       eq((await sql`select legacy_key from admission.exemplars where legacy_key like ${REC_REF.ex + PFX + "%"} order by 1`).map((x) => x.legacy_key),
         [REC_REF.ex + U(92)], "사람이 고친 사례만 남음(따라잡기로 고친 사례·새 사례·옛 쪽에서 지워진 사례는 옮기기 값이라 지움)");
       eq((await sql`select parsed_text from admission.record_files where legacy_key like ${REC_REF.file + PFX + "%"}`).map((x) => x.parsed_text), ["가상 사람 다시 바꿈"]);
       const r = await load(recJob, URL, rdata, { apply: true, runBy: "test", opts: ropts }) as J;
       ok(r.run_id, "되돌린 뒤 다시 넣기(대조 통과)");
+      eq(r.report.catchup.conflicts, ["diag:" + U(89), "ex:" + U(92), "file:" + U(87), `pf:${R.b}:teacher_name`].sort(), "사람이 고친 줄은 되돌린 뒤에도 부딪힘");
+    });
+
+    await t.step("숨긴 진단은 사람이 고친 것으로 봄(검수 #73 8번): 옛 쪽이 바뀌어도 부딪힘", async () => {
+      await sql`update admission.diagnoses set status = 'archived' where legacy_key = ${REC_REF.diag + U(88)}`;
+      await sql`update public.analyses set model = 'gasang-model-3' where id = ${U(88)}`;
+      rdata = await extract(recJob, URL);
+      const r = await load(recJob, URL, rdata, { apply: true, runBy: "test", opts: {} }) as J;
+      ok(r.report.catchup.conflicts.includes("diag:" + U(88)), JSON.stringify(r.report.catchup.conflicts));
+      eq((await one(`select model from admission.diagnoses where legacy_key = '${REC_REF.diag + U(88)}'`)).model, "gasang-model-2");
+    });
+
+    await t.step("생기부분석 따라잡기가 담당 교사를 고친(ver 2) 6-7 입시 칸도 과학고 첫 넣기가 채움(검수 #73 4번)", async () => {
+      await sql`update public.students set teacher_name = '가상담당A새' where id = ${R.a}`;
+      rdata = await extract(recJob, URL);
+      await load(recJob, URL, rdata, { apply: true, runBy: "test", opts: {} });
+      const tr = Number((await one(`select t.id from people.student_tracks t join people.student_aliases a on a.student_id = t.student_id
+        where a.source = 'record' and a.source_key = '${R.a}' and t.track = 'sci'`)).id);
+      const p0 = await one(`select ver, updated_by, math_teacher from admission.profiles where track_id = ${tr}`);
+      eq([p0.ver > 1, p0.updated_by, p0.math_teacher], [true, "migrate:record", ""]);
+      await sql`insert into science.students (id, student_link, student_name, school, center_name, admission_year, target_school, math_teacher, science_teacher, result_1st,
+          result_2nd, result_final, cover_letter_status, student_memo, result_gifted, record_score_ai)
+        values (${U(3)}, 'CatchUpCcc03', '가상따라생A', '가상생중', '송도', ${String(FUT)}, '', '가상수쌤C', '', '', '', '', '작성전', '', '대기', '')`;
+      data = await extract(sciJob, URL);
+      const r = await load(sciJob, URL, data, { apply: true, runBy: "test", opts }) as J;
+      eq(r.report.students.link, 1, JSON.stringify(r.report.students));
+      ok(r.report.profiles_filled >= 1);
+      const p1 = await one(`select math_teacher, updated_by from admission.profiles where track_id = ${tr}`);
+      eq([p1.math_teacher, p1.updated_by], ["가상수쌤C", SCI_BY]);
     });
   } finally {
     await undo(recJob, URL, true).catch(() => {});

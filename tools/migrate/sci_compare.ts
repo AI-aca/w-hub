@@ -42,6 +42,17 @@ export function ms(v: unknown): number | null {
   return (Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) - off * 60000) * 1000 + Number((m[7] ?? "").padEnd(6, "0"));
 }
 const padId = (id: string) => (/^\d{1,19}$/.test(id) ? id.padStart(20, "0") : id);
+/** 같은 W-HUB 줄로 모이는 옛 줄 가운데 옮기기가 넣는 한 줄(옮기기 RES 와 같음: 시각이 가장 늦은 줄, 같으면 옛 번호가 큰 줄 — 검수 #73 2·3번) */
+function latestBy(list: J[], key: (r: J) => string | null): Set<J> {
+  const m = new Map<string, J>();
+  for (const r of list) {
+    const k = key(r);
+    if (k == null) continue;
+    const c = m.get(k), a = ms(r.at) ?? -Infinity, b = c ? ms(c.at) ?? -Infinity : 0;
+    if (!c || a > b || (a === b && padId(String(r.id)) > padId(String(c.id)))) m.set(k, r);
+  }
+  return new Set(m.values());
+}
 
 export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, data: ExtractResult): Promise<SciCompare> {
   const rows = data.rows as J[], of = (t: string) => rows.filter((r) => r.t === t);
@@ -116,9 +127,11 @@ export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, da
     const k = okOf(e.link), sid = k && sidOf.get(k), w = `자소서 ${String(e.id).slice(0, 8)}`, x = ess.get(REF.ps + e.id);
     const valid = e.q && e.q.length <= 40 && e.v.length <= 60 && e.at && ["", "학생", "선생님"].includes(e.writer) && (e.content ?? "").length <= 100000;
     if (!x) { if (sid && valid) bad(w, "넣을 수 있는 자소서 줄이 없음"); else note("넣지 않은 자소서 줄(목록)"); continue; }
+    // 부딪힘 줄도 어느 학생·등록 줄에 붙었는지는 견주고 값만 건너뜀(검수 #73 7번)
+    chk(w, "자소서 줄 등록", x.tid, tidOf.get(k!));
     if (isHeld("ps:" + e.id)) continue;
     res.essays++;
-    chk(w, "자소서 줄 등록", x.tid, tidOf.get(k!)); chk(w, "자소서 학교·라벨·쓴 사람", [x.school_name, x.question_label, x.writer], [e.v, e.q, e.writer]);
+    chk(w, "자소서 학교·라벨·쓴 사람", [x.school_name, x.question_label, x.writer], [e.v, e.q, e.writer]);
     chk(w, "자소서 글", await fp(x.content), await fp(e.content)); chk(w, "자소서 시각", ms(x.at), ms(e.at));
     const b = byTrack.get(x.tid) ?? { src: [], w: [] }; b.src.push(e); b.w.push(x); byTrack.set(x.tid, b);
   }
@@ -128,39 +141,45 @@ export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, da
     chk(`등록 ${tid}`, "자소서 저장 순서", w, src);
   }
 
-  // ③ 피드백·AI 결과·첨삭
+  // ③ 피드백·AI 결과·첨삭(같은 등록 줄·학교·문항으로 모이는 옛 피드백은 가장 늦은 한 줄만 — 나머지는 '겹침')
+  const fbIn = latestBy(of("fb").filter((f) => f.q && f.at), (f) => { const k = okOf(f.link), tid = k && tidOf.get(k); return tid ? JSON.stringify([tid, f.v, f.q]) : null; });
   for (const f of of("fb")) {
     const k = okOf(f.link), tid = k && tidOf.get(k), w = `피드백 ${String(f.id).slice(0, 8)}`;
     if (!tid) { note("넣지 않은 피드백"); continue; }
+    if (f.q && f.at && !fbIn.has(f)) { note("같은 칸으로 모이는 옛 줄 가운데 늦은 줄만 넣음(겹침 — 목록)"); continue; }
     const [x] = await sql`select feedback, updated_at::text as at, updated_by from admission.essay_feedback where track_id = ${tid} and school_name = ${f.v} and question_label = ${f.q}`;
     if (!x) { note("넣지 않은 피드백"); continue; }
     if (isHeld("fb:" + f.id)) continue;
     res.feedback++; chk(w, "피드백 글", await fp(x.feedback), await fp(f.feedback)); chk(w, "피드백 시각", ms(x.at), ms(f.at));
   }
-  const ais = new Map((await sql`select legacy_key, kind, school_name, question_label, body, created_at::text as at from admission.ai_results where legacy_key like ${REF.ai + "%"}`)
+  const ais = new Map((await sql`select legacy_key, track_id::int as tid, kind, school_name, question_label, body, created_at::text as at from admission.ai_results where legacy_key like ${REF.ai + "%"}`)
     .map((r) => [r.legacy_key as string, r]));
   for (const a of of("ai")) {
     const x = ais.get(REF.ai + a.id), w = `AI ${String(a.id).slice(0, 8)}`;
+    if (x) chk(w, "AI 결과 등록 줄", x.tid, tidOf.get(okOf(a.link) ?? ""));
     if (isHeld("ai:" + a.id)) continue;
     if (!x) { note("넣지 않은 AI 결과"); continue; }
     res.ai++; chk(w, "AI 결과 칸", [x.kind, x.school_name, x.question_label], [a.kind, a.school, a.label]);
     chk(w, "AI 결과 글", await fp(x.body), await fp(a.body)); chk(w, "AI 결과 시각", ms(x.at), ms(a.at));
   }
-  const anns = new Map((await sql`select legacy_key, school_name, question_label, quote, occurrence, color, memo from admission.annotations where legacy_key like ${REF.ann + "%"}`)
+  const anns = new Map((await sql`select legacy_key, track_id::int as tid, school_name, question_label, quote, occurrence, color, memo from admission.annotations where legacy_key like ${REF.ann + "%"}`)
     .map((r) => [r.legacy_key as string, r]));
   for (const a of of("ann")) {
     const x = anns.get(REF.ann + a.id), w = `첨삭 ${String(a.id).slice(0, 8)}`;
+    if (x) chk(w, "첨삭 등록 줄", x.tid, tidOf.get(okOf(a.link) ?? ""));
     if (isHeld("ann:" + a.id)) continue;
     if (!x) { note("넣지 않은 첨삭"); continue; }
     res.annotations++; chk(w, "첨삭 칸", [x.school_name, x.question_label, x.occurrence, x.color], [a.v, a.q, Number(a.occ), a.color]);
     chk(w, "첨삭 글", [await fp(x.quote), await fp(x.memo)], [await fp(a.quote), await fp(a.memo)]);
   }
 
-  // ④ 예상질문·학생 답(원본 글을 다시 풀어 견줌)
+  // ④ 예상질문·학생 답(원본 글을 다시 풀어 견줌). 한 등록 줄에 옛 예상질문이 여럿이면 질문이 있는 줄 가운데 가장 늦은 한 줄만(나머지는 '겹침')
+  const iqIn = latestBy(of("iq").filter((q) => { const d = interviewOf(q); return d.ps || d.rec; }), (q) => { const k = okOf(q.link), tid = k && tidOf.get(k); return tid ? String(tid) : null; });
   for (const q of of("iq")) {
     const k = okOf(q.link), tid = k && tidOf.get(k), w = `예상질문 ${String(q.id).slice(0, 8)}`;
     if (!tid) { note("넣지 않은 예상질문"); continue; }
     const d = interviewOf(q);
+    if ((d.ps || d.rec) && !iqIn.has(q)) { note("같은 칸으로 모이는 옛 줄 가운데 늦은 줄만 넣음(겹침 — 목록)"); continue; }
     for (const [kind, qs] of [["ps", d.ps], ["record", d.rec]] as const) {
       if (!qs) continue;
       const [x] = await sql`select questions_json, created_by from admission.interviews where track_id = ${tid} and kind = ${kind}`;
@@ -171,9 +190,12 @@ export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, da
       const heldT = new Set((await sql`select t from unnest(${d.answers.filter((a) => a.kind === kind).map((a) => a.title)}::text[]) t
         where ${"ia:" + k + ":" + kind + ":"} || md5(t) = any(${[...held]}::text[])`).map((r) => r.t as string));
       heldT.forEach(() => note("부딪힘(사람이 고친 줄·칸 — 덮지 않음)"));
-      const got = (await sql`select question_title, answer from admission.interview_answers where track_id = ${tid} and kind = ${kind} order by question_title`)
-        .filter((r) => !heldT.has(r.question_title)).map((r) => [r.question_title, r.answer]);
       const want = d.answers.filter((a) => a.kind === kind && !heldT.has(a.title)).map((a) => [a.title, a.answer]).sort((a, b) => (a[0] < b[0] ? -1 : 1));
+      // 옛 줄에 없는 W-HUB 답(예전 옛 줄에서 옮긴 답 — 옮기기는 지우지 않음)은 견주지 않고 개수만
+      const wantT = new Set(want.map((a) => a[0]));
+      const all = await sql`select question_title, answer from admission.interview_answers where track_id = ${tid} and kind = ${kind} order by question_title`;
+      all.filter((r) => !wantT.has(r.question_title) && !heldT.has(r.question_title)).forEach(() => note("옛 줄에 없는 학생 답(지우지 않음)"));
+      const got = all.filter((r) => wantT.has(r.question_title)).map((r) => [r.question_title, r.answer]);
       res.answers += want.length; chk(w, "학생 답", got.slice().sort((a, b) => (a[0] < b[0] ? -1 : 1)), want);
     }
     if (d.ans_orphan) note("질문 제목이 없는 옛 답(옮길 곳 없음)");
@@ -183,19 +205,21 @@ export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, da
   for (const s of of("student")) {
     const sid = sidOf.get(s.id);
     if (!sid) continue;
-    const [f] = await sql`select storage_path, file_size::int as size, parsed_text from admission.record_files where legacy_key = ${REF.rec + s.id}`;
+    const [f] = await sql`select student_id::text as sid, storage_path, file_size::int as size, parsed_text from admission.record_files where legacy_key = ${REF.rec + s.id}`;
     // 옮기기와 같이: 만든 시각이 가장 늦은 것(같으면 번호가 큰 것)
     const parsed = of("parsed").filter((p) => okOf(p.link) === s.id)
       .sort((a, b) => (ms(b.at) ?? -Infinity) - (ms(a.at) ?? -Infinity) || (String(a.id) < String(b.id) ? 1 : -1))[0];
     if (!f) { if (s.rpath || parsed) bad(`학생 ${String(s.id).slice(0, 8)}`, "생기부 파일 줄 없음"); continue; }
     res.record_files++;
+    chk(`학생 ${String(s.id).slice(0, 8)}`, "생기부 파일 학생", f.sid, sid);
     chk(`학생 ${String(s.id).slice(0, 8)}`, "생기부 파일", [f.storage_path, f.size], [s.rpath ? `${sid}/legacy-sci-${s.id}.pdf` : null, s.rpath ? s.rsize : 0]);
     if (!isHeld("parsed:" + s.id)) chk(`학생 ${String(s.id).slice(0, 8)}`, "생기부 글자", await fp(f.parsed_text), await fp(parsed?.content ?? null));
   }
   for (const b of of("basis")) {
-    const [x] = await sql`select total::float8 as total, missing_terms, extracted_json, report_md from admission.diagnoses where legacy_key = ${REF.basis + b.id} and engine = 'sci'`;
+    const [x] = await sql`select student_id::text as sid, total::float8 as total, missing_terms, extracted_json, report_md from admission.diagnoses where legacy_key = ${REF.basis + b.id} and engine = 'sci'`;
     const w = `채점 ${String(b.id).slice(0, 8)}`;
     if (!x) { note("넣지 않은 채점 결과"); continue; }
+    chk(w, "채점 학생", x.sid, sidOf.get(okOf(b.link) ?? ""));
     if (isHeld("basis:" + b.id)) continue;
     res.diags++; chk(w, "채점 총점·🚨", [x.total, x.missing_terms], [b.total, b.missing]);
     chk(w, "채점 근거 JSON", x.extracted_json, b.details); chk(w, "채점 보고서", await fp(x.report_md), await fp(b.report));

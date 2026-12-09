@@ -99,7 +99,7 @@ export async function copyFiles(pairs: Pair[], src: Store, dst: Store, apply: bo
     const fp = await sha256Bytes(old), now = await getFile(dst, ...p.to);
     if (now) {
       if (now.length === old.length && await sha256Bytes(now) === fp) res.same++;
-      else { res.differs++; ex(p, "W-HUB 에 다른 파일이 있음(덮지 않음)"); }
+      else { res.differs++; ex(p, "W-HUB 에 다른 파일이 있음(덮지 않음 — 옛 쪽에서 PDF 가 바뀌었으면 옮기기 결과 pdf_changed 와 맞춰 봄)"); }
       continue;
     }
     res.missing++;

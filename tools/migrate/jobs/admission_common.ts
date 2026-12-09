@@ -176,10 +176,18 @@ export const CLS = (o: { has: string; sfp: string; cfp: string; pfp: string; unt
     when not (${o.has}) then case when ${o.pfp} is null then 'add' else 'gone_whub' end
     when ${o.cfp} = ${o.sfp} then 'same'
     when (${o.unt ?? "true"}) and (${o.pfp} = ${o.cfp} or (${o.pfp} is null and (${o.base ?? "true"}))) then 'fix' else 'conflict' end`;
-/** 따라잡기 결과 표(cu: t·id·k·cls·sfp)에서 넣음·고침·그대로 줄의 지문을 적는다(값이 바뀐 줄만 고침) */
+/**
+ * 따라잡기 결과 표(cu: t·id·k·cls·sfp·w)에서 넣음·고침·그대로 줄의 지문을 적는다(값이 바뀐 줄만 고침). w = 그 지문이 가리키는 W-HUB 줄 번호(0018 wid — 되돌리기용).
+ * 같은 열쇠가 두 줄이면 어느 값을 적을지 정해지지 않아(다시 넣을 때마다 값이 오감) 멈춘다(검수 #73 2번) — 옛 줄 고르기(dup)가 먼저 하나로 줄여야 한다.
+ */
 export const SAVE_STATE = (job: string, cu: string) => String.raw`
-insert into core.migration_rows (job, key, fp) select distinct on (k) '${job}', k, sfp from ${cu} where cls in ('add', 'fix', 'same') order by k
-  on conflict (job, key) do update set fp = excluded.fp, updated_at = now() where core.migration_rows.fp <> excluded.fp;`;
+if exists (select 1 from ${cu} where cls in ('add', 'fix', 'same') group by k having count(*) > 1) then
+  raise exception '따라잡기 지문 열쇠가 겹칩니다(%). 같은 W-HUB 줄로 모이는 옛 줄이 둘 이상입니다. 아무것도 넣지 않았습니다.',
+    (select string_agg(k, ', ' order by k) from (select k from ${cu} where cls in ('add', 'fix', 'same') group by k having count(*) > 1 limit 10) d);
+end if;
+insert into core.migration_rows (job, key, fp, wid) select '${job}', k, sfp, w from ${cu} where cls in ('add', 'fix', 'same')
+  on conflict (job, key) do update set fp = excluded.fp, wid = excluded.wid, updated_at = now()
+  where core.migration_rows.fp <> excluded.fp or core.migration_rows.wid is distinct from excluded.wid;`;
 /** 미리 보기·결과 칸: 종류(t)마다 결과별 수 + 부딪힘·W-HUB 에서 지움 목록(옛 번호·칸 이름만) */
 export const CU_SUMMARY = (cu: string) => String.raw`jsonb_build_object(
     'by_type', coalesce((select jsonb_object_agg(t, o) from (select t, jsonb_object_agg(cls, n) as o from (select t, cls, count(*) as n from ${cu} group by 1, 2) a group by 1) b), '{}'),
@@ -187,5 +195,21 @@ export const CU_SUMMARY = (cu: string) => String.raw`jsonb_build_object(
     'conflicts', coalesce((select jsonb_agg(k order by k) from ${cu} where cls = 'conflict'), '[]'),
     'gone_whub', coalesce((select jsonb_agg(k order by k) from ${cu} where cls = 'gone_whub'), '[]'),
     'words', 'add = 넣음, fix = 고침(사람이 손대지 않은 줄을 옛 새 값으로), conflict = 부딪힘(사람이 고친 줄 — 덮지 않음, conflicts 의 열쇠는 종류:옛 번호[:칸]), same = 그대로, gone_whub = W-HUB 에서 사람이 지움(다시 넣지 않음)')`;
-/** 되돌리기: 이 작업의 지문을 모두 지운다(다시 넣으면 처음 넣기와 같게). 남긴 줄은 다음에 '손대지 않은 표시'로 판단 */
-export const UNDO_STATE = (job: string) => String.raw`delete from core.migration_rows where job = '${job}';`;
+/**
+ * 되돌리기와 지문(검수 #73 1번): 되돌리기가 실제로 지운 줄의 지문만 지운다.
+ *   cur = 지문 줄 m(core.migration_rows)이 가리키는 W-HUB 값의 지금 지문(줄이 없으면 null) — 입시 칸은 따라잡기 cfp 와 같은 식.
+ *   UNDO_STATE_PRE 를 되돌리기 맨 앞에, UNDO_STATE 를 맨 끝에 둔다.
+ *     앞에 있었고 뒤에 없음 = 되돌리기가 지움 → 지문 지움(다시 넣으면 '넣음')
+ *     앞뒤 모두 있고 값이 바뀜 = 되돌리기가 옮기기 값으로 되돌림(입시 칸 비움·지원학교 지움) → 지문을 지금 값으로(다시 넣으면 '고침')
+ *     그 밖(사람이 지운 줄 = 앞에도 없음, 사람이 고쳐 남긴 줄 = 그대로) → 지문을 남김(다시 넣어도 되살아나지 않음·덮지 않음)
+ */
+export const UNDO_STATE_PRE = (job: string, cur: string) =>
+  String.raw`create temp table _urs0 on commit drop as select m.key, ${cur} as c from core.migration_rows m where m.job = '${job}';`;
+export const UNDO_STATE = (job: string, cur: string) => String.raw`
+create temp table _urs on commit drop as select r.key, r.c, ${cur} as n from _urs0 r join core.migration_rows m on m.job = '${job}' and m.key = r.key;
+delete from core.migration_rows m using _urs r where m.job = '${job}' and m.key = r.key and r.c is not null and r.n is null;
+update core.migration_rows m set fp = r.n, updated_at = now() from _urs r where m.job = '${job}' and m.key = r.key and r.c is not null and r.n is not null and r.n <> r.c;`;
+/** 되돌리기 결과 칸: 지운 지문·지금 값으로 바꾼 지문·남긴 지문 수 */
+export const UNDO_STATE_REPORT = String.raw`'row_state_removed', (select count(*) from _urs where c is not null and n is null),
+  'row_state_reset', (select count(*) from _urs where c is not null and n is not null and n <> c),
+  'row_state_kept', (select count(*) from _urs where c is null or (n is not null and n = c))`;

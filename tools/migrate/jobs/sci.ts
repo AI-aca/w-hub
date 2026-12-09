@@ -42,9 +42,11 @@
 //    자소서 이력·피드백·AI 결과·첨삭·생기부 글자·채점 결과·예상질문(+학생 답)·입시 칸(칸마다)·지원학교를 줄마다 넣음·고침·부딪힘·그대로·W-HUB 에서 지움으로 나눈다.
 //    사람이 손대지 않은 줄만 옛 새 값으로 고치고(자소서는 새 이력 줄 '<옛 번호>@<차례>'), 사람이 고친 줄은 덮지 않고 대조는 원본 값으로 센다(되돌려지지 않음).
 //    옛 쪽에서 지워진 줄은 지우지 않고 개수만(old_gone). 학생 기본 칸·설정·지시문·문항 설정·입학요강 파일은 처음 넣을 때만.
+//    같은 W-HUB 줄로 모이는 옛 피드백·예상질문은 가장 늦은 한 줄만(나머지 dup). 되돌리기는 자기가 지운 줄의 지문만 지운다(사람이 지운·비운 것은 되살아나지 않음 — 검수 #73 1~3번).
 // 개인정보: 자료는 매개변수로만(lib.ts). 미리 보기·확인 목록·결과에는 개수와 옛 번호만.
 import type { Job } from "../lib.ts";
-import { ADV_REPORT, CLS, CU_SUMMARY, FILL_REPORT, FILL_SCHOOL, FP, KEEP_STUDENTS, MATCH_PLAN, matchSql, MD, ROWS, SAVE_STATE, STATE, UNDO_DIAGS, UNDO_FILL, UNDO_STATE, WS }
+import { ADV_REPORT, CLS, CU_SUMMARY, FILL_REPORT, FILL_SCHOOL, FP, KEEP_STUDENTS, MATCH_PLAN, matchSql, MD, ROWS, SAVE_STATE, STATE, UNDO_DIAGS, UNDO_FILL, UNDO_STATE, UNDO_STATE_PRE,
+  UNDO_STATE_REPORT, WS }
   from "./admission_common.ts";
 import { deriveSci, OLD_MAT_BUCKET, OLD_REC_BUCKET } from "./sci_derive.ts";
 import { BY as RECORD_BY } from "./record.ts";
@@ -58,8 +60,11 @@ export const PROMPT_MAP: Record<string, string> = { prompt_checklist: "essay_che
 const IN_ACTS = "('new', 'link', 'link_alias')";
 /** 옛 영재학교 결과를 옮기는가(--gifted=column) */
 const GIFTED_COL = String.raw`coalesce((select d->'opts'->>'gifted' from _in) = 'column', false)`;
-/** 6-7 이 만들고 아무도 고치지 않은 빈 입시 칸(p) — 과학고 칸을 통째로 채우는 대상(_pfill) */
-const PFILL_COND = (p: string) => String.raw`${p}.created_by = '${RECORD_BY}' and ${p}.updated_by = '${RECORD_BY}' and ${p}.ver = 1 and not ${p}.is_reference and ${p}.math_teacher = ''
+/**
+ * 6-7 이 만들고 옮기기만 손댄 빈 입시 칸(p) — 과학고 칸을 통째로 채우는 대상(_pfill). 사람이 고치면 고친 사람(updated_by)이 사람으로 바뀐다(서버 입시 칸 저장 두 곳).
+ * ver 는 보지 않는다: 6-7 따라잡기가 담당 교사 칸을 고치면 ver 만 오르고 고친 사람은 그대로(검수 #73 4번 — 그 뒤 과학고 첫 넣기도 채움)
+ */
+const PFILL_COND = (p: string) => String.raw`${p}.created_by = '${RECORD_BY}' and ${p}.updated_by = '${RECORD_BY}' and not ${p}.is_reference and ${p}.math_teacher = ''
     and ${p}.science_teacher = '' and ${p}.result_1st = '' and ${p}.result_2nd = '' and ${p}.result_final = '' and ${p}.gifted_school = '' and ${p}.gifted_1st = '' and ${p}.gifted_2nd = ''
     and ${p}.gifted_final = '' and ${p}.essay_status = '작성전'
     and ${p}.student_memo = '' and not ${p}.essay_teacher_lock`;
@@ -159,9 +164,18 @@ const MATCH = String.raw`select okey, x, case when yr is not null and ${SY} is n
 const LK = String.raw`select v, min(okey) as okey, count(distinct okey) as n from (
   select x->>'link' as v, x->>'id' as okey from ${ROWS("student")} s where x->>'link' <> '' union all select x->>'id', x->>'id' from ${ROWS("student")} s2) q group by v`;
 
-/** 줄마다 결과(t·id·okey·oc): in = 넣음, 그 밖 = 넣지 않은 까닭. st = 학생 맞추기 표, lk = 링크 표 */
-const RES = (st: string, lk: string) => qualify(String.raw`
+/**
+ * 줄마다 결과(t·id·okey·oc): in = 넣음, 그 밖 = 넣지 않은 까닭. st = 학생 맞추기 표, lk = 링크 표
+ * 같은 W-HUB 줄로 모이는 옛 줄(검수 #73 2·3번): 피드백은 (학생·학년도·학교·문항), 예상질문은 (학생·학년도)마다 W-HUB 에 한 줄뿐이라
+ *   넣을 수 있는 줄 가운데 가장 늦은 한 줄(시각, 같으면 옛 번호가 큰 줄)만 in, 나머지는 'dup'(넣지 않고 목록 — 옛 번호만, 대조는 원본 값으로 셈).
+ */
+const RES = (st: string, lk: string) => String.raw`select t, id, okey, case when oc = 'in' and g is not null and rn > 1 then 'dup' else oc end as oc
+  from (select z.*, row_number() over (partition by t, oc = 'in', g order by at desc nulls last, pid desc) as rn from (${RES0(st, lk)}) z) z2`;
+const RES0 = (st: string, lk: string) => qualify(String.raw`
 select x->>'t' as t, x->>'id' as id, k.okey,
+  case when x->>'t' = 'fb' then jsonb_build_array(coalesce(s.sid::text, k.okey), s.yr, x->>'v', x->>'q')::text
+    when x->>'t' = 'iq' then jsonb_build_array(coalesce(s.sid::text, k.okey), s.yr)::text end as g,
+  (x->>'at')::timestamptz as at, case when x->>'id' ~ '^[0-9]{1,19}$' then lpad(x->>'id', 20, '0') else x->>'id' end collate "C" as pid,
   case when k.okey is null then 'orphan' when s.act not in ${IN_ACTS} then s.act
     when x->>'t' = 'ps' then case when x->>'q' = '' or length(x->>'q') > 40 then 'bad_label' when length(x->>'v') > 60 then 'bad_school' when x->>'at' is null then 'no_time'
       when x->>'writer' not in ('', '학생', '선생님') then 'bad_writer' when length(x->>'content') > 100000 then 'too_long' else 'in' end
@@ -223,6 +237,12 @@ const PF_FIELDS: [string, string, string][] = [
   ["target", "v.target", "coalesce((select tg.school_name from admission.targets tg where tg.track_id = v.tid order by tg.sort, tg.id limit 1), '')"],
 ];
 /**
+ * 지원학교의 '손대지 않은 표시'(지문이 없을 때만 — 0018 이전에 넣은 줄): 옮기기가 넣은 지원학교 줄이 아직 있음, 또는 지원학교 줄이 하나도 없고 입시 칸을 옮기기만 고쳤음.
+ *   사람이 화면에서 지원학교를 비우거나 바꾸면 입시 칸의 고친 사람도 사람으로 바뀐다(서버 admSciSave) → 부딪힘(검수 #73 1번 — 늘 참이던 조건을 바꿈)
+ */
+const TARGET_BASE = (tid: string, p: string) => String.raw`(exists (select 1 from admission.targets tg where tg.track_id = ${tid} and tg.created_by = '${BY}')
+  or (not exists (select 1 from admission.targets tg where tg.track_id = ${tid}) and ${p}.updated_by in ('${BY}', '${RECORD_BY}')))`;
+/**
  * 따라잡기 판단(쓰지 않는 SELECT — 넣기와 미리 보기가 같이 씀). 열: t·id(옛 번호)·okey(옛 학생)·k(지문 열쇠)·f(입시 칸 이름)·sfp(옛 값 지문)·cls(공통 CLS)
  *   st = 학생 맞추기 표(tid 칸 있음), res = 줄 결과 표(oc = 'in' 인 줄만 판단), pv = 입시 칸에 넣을 값(PV)
  *   손대지 않은 표시(지문이 없을 때, base) · 꼭 맞아야 하는 조건(unt):
@@ -230,14 +250,16 @@ const PF_FIELDS: [string, string, string][] = [
  *     피드백 = 고친 사람이 옮기기(unt) · AI 결과 = 사람이 고칠 수 없음(지우기만) · 첨삭 = 고친 시각 = 만든 시각(unt — 화면에서 고치면 바뀜)
  *     생기부 글자 = 다시 글자로 바꾸지 않음(sha256 빈 값, unt) · 채점 결과 = 처방이 없음(unt)
  *     입시 칸 = 칸마다 지문. 지문이 없으면 옮기기가 만들고 아무도 고치지 않음(updated_by·ver 1) 또는 6-7 이 만든 빈 칸(PFILL_COND).
- *       영재학교 최종은 사람이 만든 칸이라도 빈 값이면 채움(_gfill 과 같은 조건). 지원학교는 사람이 넣은 줄이 있으면 부딪힘(unt)
+ *       영재학교 최종은 사람이 만든 칸이라도 빈 값이면 채움(_gfill 과 같은 조건). 지원학교는 사람이 넣은 줄이 있으면 부딪힘(unt), 지문이 없을 때는 TARGET_BASE
+ *     생기부 글자·채점 결과를 사람이 숨겼으면(status) 사람이 고친 것(unt — 검수 #73 8번)
+ *   w = 지문이 가리키는 W-HUB 줄 번호(0018 wid — 입시 칸·예상질문·답은 등록 줄, 피드백은 피드백 줄. 되돌리기 CUR 가 씀)
  */
 const CU = (st: string, res: string, pv: string) => {
   const src = (t: string) => String.raw`(select r.x, s.okey from ${ROWS(t)} r join ${res} s on s.t = '${t}' and s.id = r.x->>'id' and s.oc = 'in')`;
   const tid = (okey: string) => String.raw`(select st_.tid from ${st} st_ where st_.okey = ${okey})`;
-  const row = (t: string, idCol: string, okeyCol: string, key: string, sfp: string, cls: { has: string; cfp: string; unt?: string; base?: string }, from: string) =>
+  const row = (t: string, idCol: string, okeyCol: string, key: string, sfp: string, cls: { has: string; cfp: string; unt?: string; base?: string }, from: string, w = "null::bigint") =>
     String.raw`select '${t}'::text as t, ${idCol} as id, ${okeyCol} as okey, ${key} as k, null::text as f, ${sfp} as sfp,
-    ${CLS({ ...cls, sfp, pfp: STATE("sci", key) })} as cls from ${from}`;
+    ${CLS({ ...cls, sfp, pfp: STATE("sci", key) })} as cls, ${w} as w from ${from}`;
   const id = "q.x->>'id'";
   const ps = row("ps", id, "q.okey", `'${CU_KEY.ps}' || (${id})`, `md5(${L_PS("q.x")})`, {
     has: "e.id is not null", cfp: `md5(${L_PS("(e.j || jsonb_build_object('id', q.x->'id', 'link', q.x->'link'))")})`,
@@ -249,7 +271,7 @@ const CU = (st: string, res: string, pv: string) => {
   const fb = row("fb", id, "q.okey", `'${CU_KEY.fb}' || (${id})`, `md5(${L_FB("q.x")})`, {
     has: "e.id is not null", unt: `e.updated_by = '${BY}'`,
     cfp: `md5(${L_FB("jsonb_build_object('id', q.x->'id', 'q', e.question_label, 'v', e.school_name, 'feedback', e.feedback, 'at', to_jsonb(e.updated_at))")})`,
-  }, `${src("fb")} q left join admission.essay_feedback e on e.track_id = ${tid("q.okey")} and e.school_name = q.x->>'v' and e.question_label = q.x->>'q'`);
+  }, `${src("fb")} q left join admission.essay_feedback e on e.track_id = ${tid("q.okey")} and e.school_name = q.x->>'v' and e.question_label = q.x->>'q'`, "e.id");
   const ai = row("ai", id, "q.okey", `'${CU_KEY.ai}' || (${id})`, `md5(${L_AI("q.x")})`, {
     has: "e.id is not null",
     cfp: `md5(${L_AI("jsonb_build_object('id', q.x->'id', 'kind', e.kind, 'school', e.school_name, 'label', e.question_label, 'body', e.body, 'at', to_jsonb(e.created_at))")})`,
@@ -259,11 +281,11 @@ const CU = (st: string, res: string, pv: string) => {
     cfp: `md5(${L_ANN("jsonb_build_object('id', q.x->'id', 'q', e.question_label, 'v', e.school_name, 'quote', e.quote, 'occ', e.occurrence::text, 'color', e.color, 'memo', e.memo)")})`,
   }, `${src("ann")} q left join admission.annotations e on e.legacy_key = '${REF.ann}' || (q.x->>'id')`);
   const parsed = row("parsed", id, "q.okey", `'${CU_KEY.parsed}' || q.okey`, `md5(${MD("q.x->>'content'")})`, {
-    has: "e.id is not null", unt: "e.sha256 = '' and (q.x->>'content' is not null or e.storage_path is not null)", cfp: `md5(${MD("e.parsed_text")})`,
+    has: "e.id is not null", unt: "e.sha256 = '' and e.status = 'active' and (q.x->>'content' is not null or e.storage_path is not null)", cfp: `md5(${MD("e.parsed_text")})`,
   }, `${src("parsed")} q left join admission.record_files e on e.legacy_key = '${REF.rec}' || q.okey`);
   const basis = row("basis", id, "q.okey", `'${CU_KEY.basis}' || (${id})`,
     `md5(${V_BASIS("jsonb_build_object('id', q.x->'id', 'report', q.x->'report', 'total', case when jsonb_typeof(q.x->'total') = 'number' then q.x->'total' end, 'details', coalesce(q.x->'details', '{}'), 'missing', coalesce((q.x->>'missing')::boolean, false))")})`, {
-    has: "e.id is not null", unt: "e.advice_json is null",
+    has: "e.id is not null", unt: "e.advice_json is null and e.status = 'active'",
     cfp: `md5(${V_BASIS("jsonb_build_object('id', q.x->'id', 'report', e.report_md, 'total', e.total, 'details', e.extracted_json, 'missing', e.missing_terms)")})`,
   }, `${src("basis")} q left join admission.diagnoses e on e.legacy_key = '${REF.basis}' || (q.x->>'id')`);
   const ts = (c: string) => String.raw`coalesce(to_char(${c} at time zone 'UTC', 'YYYYMMDDHH24MISSUS'), '-')`;
@@ -272,9 +294,10 @@ const CU = (st: string, res: string, pv: string) => {
   const pf = String.raw`select 'pf'::text as t, v.okey as id, v.okey, ${pkey} as k, f.n as f, md5(f.s) as sfp, ${CLS({
     has: "p.track_id is not null", sfp: "md5(f.s)", cfp: "md5(f.c)", pfp: STATE("sci", pkey),
     unt: `f.n <> 'target' or not exists (select 1 from admission.targets tg where tg.track_id = v.tid and tg.created_by <> '${BY}')`,
-    base: String.raw`(f.n = 'target') or (${PFILL_COND("p")}) or (p.updated_by = '${BY}' and p.ver = 1)
-      or (f.n = 'gifted_final' and f.c = '' and p.created_by <> '${BY}' and p.updated_by <> '${BY}' and v.tid not in (select tid from ${GFILLED} g))`,
-  })} as cls
+    base: String.raw`case when f.n = 'target' then ${TARGET_BASE("v.tid", "p")} when f.n = 'gifted_final' and f.c = '' and p.created_by <> '${BY}' and p.updated_by <> '${BY}'
+        then v.tid not in (select tid from ${GFILLED} g)
+      else (${PFILL_COND("p")}) or (p.updated_by = '${BY}' and p.ver = 1) end`,
+  })} as cls, v.tid as w
     from ${pv} v left join admission.profiles p on p.track_id = v.tid,
     lateral (values ${vals}) f(n, s, c)
     where f.n <> 'gifted_final' or ${GIFTED_COL}`;
@@ -282,13 +305,13 @@ const CU = (st: string, res: string, pv: string) => {
   const ikey = `'${CU_KEY.iq}' || q.okey || ':' || k.kind`;
   const iq = String.raw`select 'iq'::text as t, q.x->>'id' as id, q.okey, ${ikey} as k, k.kind as f, md5((q.x->k.col)::text || ':' || coalesce(nullif(q.x->>k.base, ''), k.dflt)) as sfp,
     ${CLS({ has: "i.id is not null", sfp: "md5((q.x->k.col)::text || ':' || coalesce(nullif(q.x->>k.base, ''), k.dflt))", cfp: "md5(i.questions_json::text || ':' || i.base_version)",
-      pfp: STATE("sci", ikey), unt: `i.created_by = '${BY}'` })} as cls
+      pfp: STATE("sci", ikey), unt: `i.created_by = '${BY}'` })} as cls, ${tid("q.okey")} as w
     from ${src("iq")} q cross join ${IQ_KINDS} left join admission.interviews i on i.track_id = ${tid("q.okey")} and i.kind = k.kind
     where q.x->k.col <> 'null'::jsonb`;
   const akey = `'${CU_KEY.ia}' || q.okey || ':' || (a->>'kind') || ':' || md5(a->>'title')`;
   const ia = String.raw`select 'ia'::text as t, q.x->>'id' as id, q.okey, ${akey} as k, a->>'kind' as f, md5(a->>'answer') as sfp,
     case when i.id is not null and i.created_by <> '${BY}' then 'conflict' else ${CLS({ has: "w.id is not null", sfp: "md5(a->>'answer')", cfp: "md5(w.answer)",
-      pfp: STATE("sci", akey), unt: `w.updated_at = i.created_at and i.created_by = '${BY}'` })} end as cls
+      pfp: STATE("sci", akey), unt: `w.updated_at = i.created_at and i.created_by = '${BY}'` })} end as cls, ${tid("q.okey")} as w
     from ${src("iq")} q cross join jsonb_array_elements(coalesce(q.x->'answers', '[]')) a
       left join admission.interviews i on i.track_id = ${tid("q.okey")} and i.kind = a->>'kind'
       left join admission.interview_answers w on w.track_id = i.track_id and w.kind = i.kind and w.question_title = a->>'title'`;
@@ -347,9 +370,10 @@ update admission.profiles p set is_reference = v.ref, math_teacher = v.math, sci
     essay_status = v.st, student_memo = v.smemo, essay_teacher_lock = v.lock, essay_lock_note = v.note, essay_locked_at = v.locked_at, updated_by = '${BY}', updated_at = now()
   from _pv v where v.tid = p.track_id and p.track_id in (select track_id from _pfill);
 -- 사람이 만든·고친 입시 칸(위에서 덮지 않은 칸): 영재학교 최종이 빈 값이면 그 칸만 옛 값으로(검수 낮음 12-08). 이미 사람이 값을 넣었으면 덮지 않고 목록(_gkept).
---   예전 넣기가 채운 칸은 다시 채우지 않는다(사람이 그 뒤 비웠을 수 있음). ver 를 올려 열어 둔 화면의 옛 ver 저장을 막는다. 고친 사람(updated_by)은 그대로(되돌리기 판단이 바뀌지 않게).
+--   예전 넣기가 채운 칸은 다시 채우지 않는다(사람이 그 뒤 비웠을 수 있음). 지문이 있으면 지문도 빈 값일 때만(사람이 비운 칸은 지문이 옛 값 — 되돌린 뒤에도 채우지 않음). ver 를 올려 열어 둔 화면의 옛 ver 저장을 막는다. 고친 사람(updated_by)은 그대로(되돌리기 판단이 바뀌지 않게).
 create temp table _gfill on commit drop as select p.track_id, v.rg from admission.profiles p join _pv v on v.tid = p.track_id
-  where v.rg <> '' and p.gifted_final = '' and p.created_by <> '${BY}' and p.updated_by <> '${BY}' and p.track_id not in (select tid from ${GFILLED} g);
+  where v.rg <> '' and p.gifted_final = '' and p.created_by <> '${BY}' and p.updated_by <> '${BY}' and p.track_id not in (select tid from ${GFILLED} g)
+    and coalesce(${STATE("sci", `'${CU_KEY.pf}' || v.okey || ':gifted_final'`)}, md5('')) = md5('');
 update admission.profiles p set gifted_final = g.rg, ver = p.ver + 1, updated_at = now() from _gfill g where p.track_id = g.track_id and p.gifted_final = '';
 create temp table _gkept on commit drop as select s.okey, p.track_id from _st s join _pv v on v.tid = s.tid join admission.profiles p on p.track_id = s.tid
   where s.act in ${IN_ACTS} and v.rg <> '' and p.gifted_final <> '' and p.gifted_final <> v.rg;
@@ -485,7 +509,9 @@ for v_rec in select distinct s.sid from _st s join people.student_aliases a on a
     update people.student_access set token_hash = encode(sha256(convert_to(tok, 'UTF8')), 'hex') where id = aid;
   end;
 end loop;
--- 따라잡기: 넣음·고침·그대로 줄의 지문을 적는다(다음 옮기기에서 사람이 고쳤는지 견줄 값)
+-- 따라잡기: 넣음·고침·그대로 줄의 지문을 적는다(다음 옮기기에서 사람이 고쳤는지 견줄 값). 새로 넣은 피드백은 넣은 뒤 줄 번호를 적는다(되돌리기용 wid)
+update _cu c set w = e.id from ${INROWS("fb")} r join admission.essay_feedback e on e.track_id = ${TID("r.okey")} and e.school_name = r.x->>'v' and e.question_label = r.x->>'q'
+  where c.t = 'fb' and c.id = r.x->>'id' and c.w is null;
 ${SAVE_STATE("sci", "_cu")}`;
 
 /** W-HUB 쪽 대조값: 넣은 줄(열쇠로 찾음) + 넣지 않은 줄(_res 가 in 이 아닌 원본 줄) */
@@ -608,8 +634,29 @@ const report = String.raw`select jsonb_build_object(
   'diag_advice_md5', ${ADV_REPORT(REF.basis, "basis")},
   'catchup', ${CU_SUMMARY("_cu")}, 'old_gone', ${OLD_GONE})`;
 
+/**
+ * 지문 줄 m 이 가리키는 W-HUB 값의 지금 지문(없으면 null) — 되돌리기가 자기가 지운 줄의 지문만 지우게(공통 UNDO_STATE, 검수 #73 1번).
+ *   입시 칸(pf)은 따라잡기 cfp 와 같은 식(되돌리기가 비운 칸은 지문을 그 값으로 → 다시 넣으면 '고침'). 그 밖은 줄이 있는지만(값은 되돌리기가 바꾸지 않음).
+ */
+const PF_CUR = String.raw`(select md5(case split_part(m.key, ':', 3) ${PF_FIELDS.map(([n, , c]) => `when '${n}' then ${c.replace("TS_P", String.raw`coalesce(to_char(p.essay_locked_at at time zone 'UTC', 'YYYYMMDDHH24MISSUS'), '-')`).replace(/v\.tid/g, "p.track_id")}`).join(" ")} end)
+  from admission.profiles p where p.track_id = m.wid)`;
+const ROW_CUR = (q: string) => String.raw`case when exists (${q}) then md5('1') end`;
+const CUR = String.raw`case split_part(m.key, ':', 1)
+  when 'ps' then ${ROW_CUR(String.raw`select 1 from admission.essays e where e.legacy_key = '${REF.ps}' || substr(m.key, 4) or e.legacy_key like '${REF.ps}' || substr(m.key, 4) || '@%'`)}
+  when 'fb' then ${ROW_CUR("select 1 from admission.essay_feedback e where e.id = m.wid")}
+  when 'ai' then ${ROW_CUR(String.raw`select 1 from admission.ai_results e where e.legacy_key = '${REF.ai}' || substr(m.key, 4)`)}
+  when 'ann' then ${ROW_CUR(String.raw`select 1 from admission.annotations e where e.legacy_key = '${REF.ann}' || substr(m.key, 5)`)}
+  when 'parsed' then ${ROW_CUR(String.raw`select 1 from admission.record_files e where e.legacy_key = '${REF.rec}' || substr(m.key, 8)`)}
+  when 'basis' then ${ROW_CUR(String.raw`select 1 from admission.diagnoses e where e.legacy_key = '${REF.basis}' || substr(m.key, 7)`)}
+  when 'pf' then ${PF_CUR}
+  when 'iq' then ${ROW_CUR("select 1 from admission.interviews i where i.track_id = m.wid and i.kind = split_part(m.key, ':', 3)")}
+  when 'ia' then ${ROW_CUR(String.raw`select 1 from admission.interview_answers a where a.track_id = m.wid and a.kind = split_part(m.key, ':', 3)
+    and md5(a.question_title) = split_part(m.key, ':', 4)`)} end`;
+
 /** 되돌리기: 이 프로그램이 넣은 줄만. 사람이 고친 줄·사람이 이어 쓴 줄은 남기고 '사람이 고쳐서 남김'으로 */
 export const UNDO = String.raw`
+-- 따라잡기 지문: 되돌리기 전 W-HUB 값(끝에서 견주어 자기가 지운 줄의 지문만 지움)
+${UNDO_STATE_PRE("sci", CUR)}
 ${UNDO_DIAGS("sci", REF.basis, "diag_advice_md5")}
 -- 학교 채우기(--fill-school)로 채운 학교: 그대로면 빈칸으로
 ${UNDO_FILL("sci", BY)}
@@ -693,11 +740,10 @@ for v_rec in select c.conrelid::regclass::text as tbl, a.attname as col
   execute format('delete from _ust u where exists (select 1 from %s x where x.%I = u.id)', v_rec.tbl, v_rec.col);
 end loop;
 delete from people.students where id in (select id from _ust);
--- 따라잡기 지문: 모두 지움(다시 넣으면 처음 넣기와 같게. 남긴 줄은 다음 옮기기에서 '손대지 않은 표시'로 판단)
-create temp table _urs on commit drop as select count(*) as n from core.migration_rows where job = 'sci';
-${UNDO_STATE("sci")}
+-- 따라잡기 지문: 되돌리기가 지운 줄의 지문만 지우고, 비운 입시 칸은 지문을 지금 값으로. 사람이 지운 줄·남긴 줄의 지문은 그대로(다시 넣어도 되살아나지 않음)
+${UNDO_STATE("sci", CUR)}
 insert into _undo select jsonb_build_object(
-  'diags_removed', (select count(*) from _ud where clean), 'diags_kept_by_people', (select count(*) from _ud where not clean), 'row_state_removed', (select n from _urs),
+  'diags_removed', (select count(*) from _ud where clean), 'diags_kept_by_people', (select count(*) from _ud where not clean), ${UNDO_STATE_REPORT},
   'answers_removed', (select count(*) from _ua where clean), 'answers_kept_by_people', (select count(*) from _ua where not clean),
   'interviews_removed', (select count(*) from _ui where clean), 'interviews_kept', (select count(*) from _ui where not clean),
   'essays_removed', (select count(*) from _ues where clean), 'essays_kept_people_continued', (select count(*) from _ues where not clean),

@@ -26,12 +26,14 @@
 //  다시 돌려도 같은 결과: 모든 줄은 옛 번호 열쇠(legacy_key·별칭)로 '없을 때만' 넣는다. 사람이 고친 줄은 덮지 않는다.
 //  다시 옮기기 '따라잡기'(원장님 결정 12-09, 공통 admission_common.ts CLS · 지문 표 core.migration_rows 0018): 생기부 파일·진단·합격 사례 원본·사례·담당 교사 칸은
 //    사람이 손대지 않았으면 옛 새 값으로 고치고, 사람이 고쳤으면 덮지 않고 '부딪힘'(대조는 원본 값으로 셈). 옛 쪽에서 지워진 줄은 지우지 않고 개수만.
-//    학년도: 이미 이어진 학생은 W-HUB 등록 줄 학년도(--years 에는 새 학생만).
+//    학년도: 이미 이어진 학생은 W-HUB 등록 줄 학년도(--years 에는 새 학생만). 숨긴 파일·진단·사례 원본은 사람이 고친 것(부딪힘).
+//    옛 쪽에서 PDF 크기가 바뀐 파일은 수(pdf_changed)만 — 보관함 PDF 는 복사 도구가 덮지 않음. 되돌리기는 자기가 지운 줄의 지문만 지운다(검수 #73).
 //  옮기지 않는 것: app_access(비밀번호 해시) · jobs(끝난 작업) · audit_log · app_settings.centers(W-HUB 센터 표가 기준) · 연결 안 된 저장소 파일.
 // 개인정보: 자료는 매개변수로만(lib.ts). 미리 보기·확인 목록·결과에는 개수와 옛 번호만 — 이름·학교·글 없음.
 import type { Job } from "../lib.ts";
 import { CAT_NAME } from "../../../supabase/functions/api/lib/admission_exwords.ts";
-import { ADV_MD_DB, ADV_REPORT, CLS, CU_SUMMARY, FILL_REPORT, FILL_SCHOOL, FP, KEEP_STUDENTS, MATCH_PLAN, matchSql, MD, ROWS, SAVE_STATE, STATE, UNDO_DIAGS, UNDO_FILL, UNDO_STATE, WS }
+import { ADV_MD_DB, ADV_REPORT, CLS, CU_SUMMARY, FILL_REPORT, FILL_SCHOOL, FP, KEEP_STUDENTS, MATCH_PLAN, matchSql, MD, ROWS, SAVE_STATE, STATE, UNDO_DIAGS, UNDO_FILL, UNDO_STATE,
+  UNDO_STATE_PRE, UNDO_STATE_REPORT, WS }
   from "./admission_common.ts";
 
 export const BY = "migrate:record";
@@ -127,6 +129,7 @@ const ADV_LAST = String.raw`(select detail->'report'->'diag_advice_md5' from cor
 /**
  * 따라잡기 판단(쓰지 않는 SELECT — 넣기와 미리 보기가 같이 씀, 공통 CLS). 열: t·id(옛 번호)·k(지문 열쇠)·f·sfp·cls. st = 학생 맞추기 표
  *   생기부 파일: 다시 글자로 바꾸지 않음(sha256 빈 값, unt) · 진단: 지문이 없으면 처방이 넣을 때 그대로(base)
+ *   숨긴 파일·진단·사례 원본(status 가 active 아님)은 사람이 고친 것으로 본다(unt — 검수 #73 8번, 부딪힘)
  *   합격 사례 원본: 다시 글자로 바꾸지 않음(unt). 보관 이름·학교를 사람이 고쳤는지 알 수 없어 지문이 없으면 부딪힘(base 없음)
  *   사례: 고친 적 없음(ver 1, 고친 시각 = 만든 시각 — 화면에서 원본 종류를 바꾸면 고친 시각이 바뀜, unt)
  *   입시 칸 담당 교사: 지문이 없으면 아무도 고치지 않은 칸(ver 1, 고친 사람 = 옮기기)
@@ -134,14 +137,15 @@ const ADV_LAST = String.raw`(select detail->'report'->'diag_advice_md5' from cor
 const CU = (st: string) => {
   const inSt = (c: string) => String.raw`${c} in (select okey from ${st} where act in ('new', 'link', 'link_alias'))`;
   const row = (t: string, key: string, sfp: string, o: { has: string; cfp: string; unt?: string; base?: string }, from: string) =>
-    String.raw`select '${t}'::text as t, q.x->>'id' as id, ${key} as k, null::text as f, ${sfp} as sfp, ${CLS({ ...o, sfp, pfp: STATE("record", key) })} as cls from ${from}`;
+    String.raw`select '${t}'::text as t, q.x->>'id' as id, ${key} as k, null::text as f, ${sfp} as sfp, ${CLS({ ...o, sfp, pfp: STATE("record", key) })} as cls,
+      null::bigint as w from ${from}`;
   const k = (t: keyof typeof CU_KEY) => `'${CU_KEY[t]}' || (q.x->>'id')`;
-  const file = row("file", k("file"), `md5(${L_FILE("q.x")})`, { has: "r.id is not null", cfp: `md5(${L_FILE(WJ.file)})`, unt: "r.sha256 = ''" },
+  const file = row("file", k("file"), `md5(${L_FILE("q.x")})`, { has: "r.id is not null", cfp: `md5(${L_FILE(WJ.file)})`, unt: "r.sha256 = '' and r.status = 'active'" },
     `${ROWS("file")} q left join admission.record_files r on r.legacy_key = '${REF.file}' || (q.x->>'id') where ${inSt("q.x->>'sid'")}`);
   const diag = row("diag", k("diag"), `md5(${L_DIAG("q.x")})`, {
-    has: "g.id is not null", cfp: `md5(${L_DIAG(WJ.diag)})`, base: `coalesce((${ADV_LAST})->>g.legacy_key = ${ADV_MD_DB("g.advice_json")}, false)`,
+    has: "g.id is not null", cfp: `md5(${L_DIAG(WJ.diag)})`, unt: "g.status = 'active'", base: `coalesce((${ADV_LAST})->>g.legacy_key = ${ADV_MD_DB("g.advice_json")}, false)`,
   }, `${ROWS("diag")} q left join admission.diagnoses g on g.legacy_key = '${REF.diag}' || (q.x->>'id') where ${inSt("q.x->>'sid'")}`);
-  const xfile = row("xfile", k("xfile"), `md5(${L_XFILE("q.x")})`, { has: "f.id is not null", cfp: `md5(${L_XFILE(WJ.xfile)})`, unt: "f.sha256 = ''", base: "false" },
+  const xfile = row("xfile", k("xfile"), `md5(${L_XFILE("q.x")})`, { has: "f.id is not null", cfp: `md5(${L_XFILE(WJ.xfile)})`, unt: "f.sha256 = '' and f.status = 'active'", base: "false" },
     `${ROWS("xfile")} q left join admission.exemplar_files f on f.legacy_key = '${REF.xfile}' || (q.x->>'id')`);
   const ex = row("ex", k("ex"), `md5(${L_EX("q.x")})`, { has: "e.id is not null", cfp: `md5(${L_EX(WJ.ex)})`, unt: "e.ver = 1 and e.updated_at = e.created_at" },
     `${ROWS("ex")} q left join admission.exemplars e on e.legacy_key = '${REF.ex}' || (q.x->>'id')`);
@@ -149,7 +153,7 @@ const CU = (st: string) => {
   const pf = String.raw`select 'pf'::text as t, s.okey as id, ${pkey} as k, 'teacher_name'::text as f, md5(left(s.x->>'teacher', 40)) as sfp, ${CLS({
     has: "p.track_id is not null", sfp: "md5(left(s.x->>'teacher', 40))", cfp: "md5(p.teacher_name)", pfp: STATE("record", pkey),
     base: `p.ver = 1 and p.updated_by in ('${BY}', 'migrate:sci')`,
-  })} as cls
+  })} as cls, t.id as w
     from ${st} s left join people.student_tracks t on t.student_id = s.sid and t.track = 'sci' and t.school_year = s.yr left join admission.profiles p on p.track_id = t.id
     where s.act in ('new', 'link', 'link_alias')`;
   return [file, diag, xfile, ex, pf].join("\nunion all\n");
@@ -161,6 +165,21 @@ const OLD_GONE = String.raw`jsonb_build_object(
     'xfiles', (select count(*) from admission.exemplar_files where legacy_key like '${REF.xfile}%' and substr(legacy_key, ${REF.xfile.length + 1}) not in (select x->>'id' from ${ROWS("xfile")} q)),
     'exemplars', (select count(*) from admission.exemplars where legacy_key like '${REF.ex}%' and substr(legacy_key, ${REF.ex.length + 1}) not in (select x->>'id' from ${ROWS("ex")} q)),
     'students', (select count(*) from people.student_aliases where source = 'record' and source_key not in (select x->>'id' from ${ROWS("student")} q)))`;
+/** 지문 줄 m 이 가리키는 W-HUB 값의 지금 지문(없으면 null) — 되돌리기가 자기가 지운 줄의 지문만 지우게(공통 UNDO_STATE, 검수 #73 1번). 담당 교사는 따라잡기 cfp 와 같은 식 */
+const ROW_CUR = (q: string) => String.raw`case when exists (${q}) then md5('1') end`;
+const CUR = String.raw`case split_part(m.key, ':', 1)
+  when 'file' then ${ROW_CUR(String.raw`select 1 from admission.record_files e where e.legacy_key = '${REF.file}' || substr(m.key, 6)`)}
+  when 'diag' then ${ROW_CUR(String.raw`select 1 from admission.diagnoses e where e.legacy_key = '${REF.diag}' || substr(m.key, 6)`)}
+  when 'xfile' then ${ROW_CUR(String.raw`select 1 from admission.exemplar_files e where e.legacy_key = '${REF.xfile}' || substr(m.key, 7)`)}
+  when 'ex' then ${ROW_CUR(String.raw`select 1 from admission.exemplars e where e.legacy_key = '${REF.ex}' || substr(m.key, 4)`)}
+  when 'pf' then (select md5(p.teacher_name) from admission.profiles p where p.track_id = m.wid) end`;
+/**
+ * 옛 쪽에서 PDF 크기가 바뀐 생기부 파일(따라잡기 '고침' — 검수 #73 6번). DB 의 크기·글자는 고치지만 보관함 PDF 는 record_files_copy 가 덮지 않고 'differs' 로만 센다.
+ *   그래서 미리 보기·결과에 수(pdf_changed)를 내고, 복사 도구의 differs 와 맞춰 보게 한다(덮을지는 원장님이 정함 — 63번 1-1절).
+ */
+const PDF_CHANGED = (cu: string) => String.raw`select c.id from ${cu} c join ${ROWS("file")} q on q.x->>'id' = c.id join admission.record_files r on r.legacy_key = '${REF.file}' || c.id
+  where c.t = 'file' and c.cls = 'fix' and q.x->>'path' is not null and r.file_size is distinct from (q.x->>'size')::bigint`;
+const PDF_WORDS = "pdf_changed = 옛 쪽에서 PDF 크기가 바뀐 생기부 파일 수. DB 의 크기·글자는 새 값으로 고쳤지만 보관함 PDF 는 그대로 — record_files_copy check 의 differs(W-HUB 에 다른 파일이 있음, 덮지 않음)와 맞춰 보고, 덮을지는 원장님이 정함";
 /** 부딪힘·W-HUB 에서 지움 줄(넣지도 고치지도 않음, 대조는 원본 값) */
 const CU_OUT = (t: string) => String.raw`(select id from _cu where t = '${t}' and cls in ('conflict', 'gone_whub'))`;
 
@@ -186,7 +205,8 @@ insert into admission.profiles (track_id, teacher_name, created_by, updated_by)
 update admission.profiles p set teacher_name = left(s.x->>'teacher', 40), ver = p.ver + 1, updated_at = now()
   from _st s join people.student_tracks t on t.student_id = s.sid and t.track = 'sci' and t.school_year = s.yr, _cu c
   where p.track_id = t.id and c.t = 'pf' and c.id = s.okey and c.cls = 'fix';
--- 2) 생기부 파일
+-- 2) 생기부 파일(옛 쪽에서 PDF 크기가 바뀐 줄은 고치기 전에 세어 둠 — 결과 pdf_changed)
+create temp table _fsz on commit drop as ${PDF_CHANGED("_cu")};
 insert into admission.record_files (student_id, stage, storage_bucket, storage_path, file_name, file_size, parsed_text, parsed_at, via_bulk, legacy_key, uploaded_by, uploaded_at)
   select ${IN_STUDENT("f.x->>'sid'")}, f.x->>'stage', 'records',
     case when f.x->>'path' is not null then ${IN_STUDENT("f.x->>'sid'")}::text || '/legacy-' || (f.x->>'id') || '.pdf' end,
@@ -284,7 +304,7 @@ ok as (select okey from st where act in ('new', 'link', 'link_alias')),
 f as (select x from ${ROWS("file")} q), g as (select x from ${ROWS("diag")} q), xf as (select x from ${ROWS("xfile")} q), ex as (select x from ${ROWS("ex")} q),
 pk as (select distinct x->>'key' as key from _in, jsonb_array_elements(d->'rows') as e(x) where x->>'t' in ('prompt', 'backup'))
 select jsonb_build_object(
-  'catchup', ${CU_SUMMARY("cu")}, 'old_gone', ${OLD_GONE},
+  'catchup', ${CU_SUMMARY("cu")}, 'old_gone', ${OLD_GONE}, 'pdf_changed', (select count(*) from (${PDF_CHANGED("cu")}) z), 'pdf_changed_words', ${"'" + PDF_WORDS + "'"},
   'students', (select jsonb_object_agg(act, n) from (select act, count(*) as n from st group by 1) q),
   'years_from_whub', (select count(*) from st s where (select ${YEAR_WHUB.replace(/x->>'id'/g, "s.x->>'id'")}) is not null),
   'years_given', (select count(*) from jsonb_object_keys(coalesce((select d->'opts'->'years' from _in), '{}'))),
@@ -328,10 +348,12 @@ const report = String.raw`select jsonb_build_object(
   'diag_advice_md5', ${ADV_REPORT(REF.diag, "diag")},
   'school_filled', ${FILL_REPORT},
   'review', (select count(*) from _st where act like 'review%'),
-  'catchup', ${CU_SUMMARY("_cu")}, 'old_gone', ${OLD_GONE})`;
+  'catchup', ${CU_SUMMARY("_cu")}, 'old_gone', ${OLD_GONE}, 'pdf_changed', (select count(*) from _fsz), 'pdf_changed_words', ${"'" + PDF_WORDS + "'"})`;
 
 /** 되돌리기: 이 프로그램이 넣은 줄만(옛 번호 열쇠·'${BY}' 표시). 그 뒤 사람이 고친 줄·사람이 이어 쓴 줄은 남기고 '사람이 고쳐서 남김' 개수로 알린다. */
 export const UNDO = String.raw`
+-- 따라잡기 지문: 되돌리기 전 W-HUB 값(끝에서 견주어 자기가 지운 줄의 지문만 지움)
+${UNDO_STATE_PRE("record", CUR)}
 -- 학교 채우기(--fill-school)로 채운 학교: 그대로면 빈칸으로
 ${UNDO_FILL("record", BY)}
 -- 진단: 처방을 넣을 때 그대로인 것만(사람이 처방을 다시 만들었으면 남김 — 공통 UNDO_DIAGS). 파일: 숨기지 않았고, 다시 글자로 바꾸지 않았고(sha256 빈 값), 남은 진단이 가리키지 않을 때만
@@ -381,10 +403,9 @@ for v_rec in select c.conrelid::regclass::text as tbl, a.attname as col
   execute format('delete from _ust u where exists (select 1 from %s x where x.%I = u.id)', v_rec.tbl, v_rec.col);
 end loop;
 delete from people.students where id in (select id from _ust);
--- 따라잡기 지문: 모두 지움(다시 넣으면 처음 넣기와 같게. 남긴 줄은 다음 옮기기에서 '손대지 않은 표시'로 판단)
-create temp table _urs on commit drop as select count(*) as n from core.migration_rows where job = 'record';
-${UNDO_STATE("record")}
-insert into _undo select jsonb_build_object('row_state_removed', (select n from _urs),
+-- 따라잡기 지문: 되돌리기가 지운 줄의 지문만 지움. 사람이 지운 줄·남긴 줄의 지문은 그대로(다시 넣어도 되살아나지 않음·덮지 않음)
+${UNDO_STATE("record", CUR)}
+insert into _undo select jsonb_build_object(${UNDO_STATE_REPORT},
   'diags_removed', (select count(*) from _ud where clean), 'diags_kept_by_people', (select count(*) from _ud where not clean),
   'files_removed', (select count(*) from _uf where clean), 'files_kept_by_people', (select count(*) from _uf where not clean),
   'exemplars_removed', (select count(*) from _ue where clean), 'exemplars_kept_by_people', (select count(*) from _ue where not clean),

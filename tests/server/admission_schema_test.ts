@@ -10,6 +10,7 @@ const opts = { sanitizeOps: false, sanitizeResources: false };
 const MIG = new URL("../../supabase/migrations/0015_admission.sql", import.meta.url);
 const MIG16 = new URL("../../supabase/migrations/0016_admission_hide.sql", import.meta.url);
 const MIG17 = new URL("../../supabase/migrations/0017_admission_gifted.sql", import.meta.url);
+const MIG18 = new URL("../../supabase/migrations/0018_migrate_row_state.sql", import.meta.url);
 
 /** 기대하는 표와 칸(이 목록과 DB 가 한 칸이라도 다르면 실패) */
 const TABLES: Record<string, string[]> = {
@@ -106,6 +107,21 @@ Deno.test({ name: "권한: 모든 새 표 RLS 켜짐·정책 whub_app_all 하나
                         from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind = 'S' and n.nspname in ('admission', 'ai')`;
   ok(seq.length >= 15);
   for (const r of seq) eq([r.relname, r.anon, r.auth, r.app], [r.relname, false, false, true]);
+}});
+
+Deno.test({ name: "0018 따라잡기 지문 표 core.migration_rows: RLS 켜짐·정책 whub_app_all 하나·공개 키 권한 0·whub_app 읽기·쓰기 · 다시 실행해도 그대로(검수 #73 9번)", ...opts, fn: async () => {
+  const perm = async () => (await sql`select c.relrowsecurity as rls,
+      has_table_privilege('anon', c.oid, 'select,insert,update,delete,truncate,references,trigger') as anon,
+      has_table_privilege('authenticated', c.oid, 'select,insert,update,delete,truncate,references,trigger') as auth,
+      has_table_privilege('whub_app', c.oid, 'select') and has_table_privilege('whub_app', c.oid, 'insert')
+        and has_table_privilege('whub_app', c.oid, 'update') and has_table_privilege('whub_app', c.oid, 'delete') as app,
+      (select array_agg(policyname::text || ':' || array_to_string(roles, ',')) from pg_policies p where p.schemaname = 'core' and p.tablename = 'migration_rows') as pol,
+      (select array_agg(attname::text order by attnum) from pg_attribute where attrelid = c.oid and attnum > 0 and not attisdropped) as cols
+    from pg_class c where c.oid = 'core.migration_rows'::regclass`)[0];
+  const want = { rls: true, anon: false, auth: false, app: true, pol: ["whub_app_all:whub_app"], cols: ["job", "key", "fp", "wid", "updated_at"] };
+  eq({ ...await perm() }, want);
+  await sql.unsafe(await Deno.readTextFile(MIG18)).simple();
+  eq({ ...await perm() }, want, "다시 실행해도 그대로");
 }});
 
 const S: Record<string, string> = {};
