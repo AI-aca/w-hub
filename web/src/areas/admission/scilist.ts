@@ -1,6 +1,8 @@
 // 입시 › 학생 목록의 '합격·링크' 보기(6-8) — 원본 과학고 사이트(eb11e38) 대시보드 칸:
 //   학년도·센터·학생·현재 학교·지원학교·1차/2차/최종 합불·링크·문자·관리. 목록은 6-3 학생 목록 하나(view.ts)이고, 이 파일은 그 표의 칸과 [입시 정보] 창만 만든다.
-//   합불: 고르면 바로 저장(원본과 같음). 1차 '불'이면 2차·최종은 '불'로 잠기고, 2차 '불'이면 최종이 잠긴다. 앞 단계를 바꾸면 뒤 단계가 따라 바뀐다(서버 passCascade).
+//   학교 구분(W-HUB 더함, 원장님 12-08): [영재학교 | 과학고] 를 고르면 같은 자리의 지원학교·1차·2차·최종이 그 구분의 것으로 바뀐다(L.kind). 최종 칸 옆에 다른 구분의 최종(합·불)을 작게 보인다.
+//     영재학교 최종 합격이면 과학고 쪽은 '영재학교 합격 — 과학고 지원 안 함'(고를 수 없음). 이미 있던 과학고 값은 지우지 않고 눈에 띄게(확인) 보인다.
+//   합불: 고르면 바로 저장(원본과 같음). 1차 '불'이면 2차·최종은 '불'로 잠기고, 2차 '불'이면 최종이 잠긴다. 앞 단계를 바꾸면 뒤 단계가 따라 바뀐다(서버 passCascade). 영재학교도 같은 규칙.
 //   링크·문자: 서버가 링크 값을 주면 화면이 주소(지금 사이트 주소?student=값, 52번 D-20 B안)와 원본 문구를 만들어 복사한다. 참고용 학생·끝낸 학생은 '-'(원본과 같음).
 //   [입시 정보]: 지원학교·수학/과학 담당·참고용(입력 이상), 입시 학년도·입시 관리 끝내기/다시 관리·새 링크(관리). 이름·학교·센터·연락처는 [학생]에서 고친다(같은 정보를 두 곳에 두지 않음).
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -11,21 +13,29 @@ import type { Col } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { L, label, loadList, type Row, sch } from "./state";
-import { essayLink, PASS_KEYS, PASS_KO, smsText } from "./sciwords";
+import { essayLink, giftedPassed, KIND_KO, kindKeys, kindOf, PASS_KEYS, PASS_KO, SCI_SKIPPED, type SciKind, smsText } from "./sciwords";
 
 type PassKey = typeof PASS_KEYS[number];
 const cn = (app: App, id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "";
 const stop = (e: Event) => e.stopPropagation();
 const PASS_CLS: Record<string, string> = { 합: "chip ok", 불: "chip bad" };
 const shown = (v: string) => v || "대기";
-/** 앞 단계가 '불'이라 잠긴 칸(원본: 1차 불 → 2차·최종, 2차 불 → 최종) */
-const locked = (r: Row, k: PassKey) => (k !== "result_1st" && r.result_1st === "불") || (k === "result_final" && r.result_2nd === "불");
+/** 앞 단계가 '불'이라 잠긴 칸(원본: 1차 불 → 2차·최종, 2차 불 → 최종). 영재학교·과학고 각각 자기 단계 안에서만 */
+const locked = (r: Row, k: PassKey) => {
+  const [a, b, c] = kindKeys(kindOf(k));
+  return ((k === b || k === c) && r[a] === "불") || (k === c && r[b] === "불");
+};
+/** 영재학교 최종 합격 → 과학고 지원 안 함(과학고 칸은 고를 수 없음) */
+const skipped = (r: Row, k: PassKey) => kindOf(k) === "sci" && giftedPassed(r);
+const other = (k: SciKind): SciKind => (k === "gifted" ? "sci" : "gifted");
+/** 지금 고른 구분의 지원학교 */
+export const schoolOf = (r: Row, k: SciKind = L.kind) => (k === "gifted" ? r.gifted_school : r.target_school);
 /** 링크·문자가 없는 학생(원본 '-') */
 const noLink = (r: Row) => r.is_reference || r.track_status !== "active" || r.student_status !== "active";
 
 async function savePass(app: App, r: Row, k: PassKey, v: string): Promise<void> {
   try {
-    const p = await api<{ ver: number; result_1st: string; result_2nd: string; result_final: string }>("admPassSave", { track_id: r.track_id, key: k, value: v, ver: r.ver });
+    const p = await api<Pick<Row, "ver" | PassKey>>("admPassSave", { track_id: r.track_id, key: k, value: v, ver: r.ver });
     Object.assign(r, p);
   } catch (e) {
     toast(`합불 상태 저장 실패: ${errMsg(e)}`, "bad");
@@ -34,11 +44,20 @@ async function savePass(app: App, r: Row, k: PassKey, v: string): Promise<void> 
   app.redraw();
 }
 function passCell(app: App, r: Row, k: PassKey): TemplateResult {
+  const [first, , fin] = kindKeys(kindOf(k));
+  // 최종 칸 옆: 다른 구분의 최종(합·불만) — 한 줄에서 두 구분의 최종을 한눈에
+  const o = other(kindOf(k)), of = r[kindKeys(o)[2]];
+  const side = k === fin && (of === "합" || of === "불") ? html` <span class=${`chip mini ${PASS_CLS[of]}`} title=${`${KIND_KO[o]} 최종`}>${KIND_KO[o]} ${of}</span>` : nothing;
+  if (skipped(r, k)) {
+    // 지우지 않은 과학고 값은 눈에 띄게(사람이 넣은 값은 프로그램이 지우지 않는다)
+    const left = r[k] ? html`<span class="chip warn" title="영재학교 합격 뒤에도 남아 있는 과학고 값입니다. 확인해 주세요." aria-label=${`${label(r)} ${PASS_KO[k]} ${r[k]} 확인 필요`}>${r[k]} 확인</span>` : nothing;
+    return html`${k === first ? html`<span class="chip info wrap">${SCI_SKIPPED}</span> ` : !r[k] ? html`<span class="note">-</span>` : nothing}${left}${side}`;
+  }
   const v = locked(r, k) ? "불" : shown(r[k]);
-  if (!can(app, "admission", "editor")) return html`<span class=${PASS_CLS[v] ?? "chip"}>${v}</span>`;
+  if (!can(app, "admission", "editor")) return html`<span class=${PASS_CLS[v] ?? "chip"}>${v}</span>${side}`;
   return html`<select class="sel pass" aria-label=${`${label(r)} ${PASS_KO[k]}`} ?disabled=${locked(r, k)} @click=${stop}
     @change=${(e: Event) => savePass(app, r, k, (e.target as HTMLSelectElement).value)}>
-    ${["대기", "합", "불"].map((o) => html`<option value=${o} ?selected=${v === o}>${o}</option>`)}</select>`;
+    ${["대기", "합", "불"].map((o) => html`<option value=${o} ?selected=${v === o}>${o}</option>`)}</select>${side}`;
 }
 
 /** 서버에서 링크 값 → 주소(지금 사이트 주소 + ?student=값) */
@@ -62,15 +81,16 @@ async function copySms(app: App, r: Row): Promise<void> {
 /** '합격·링크' 보기의 표 칸 */
 export function sciCols(app: App): Col<Row>[] {
   const ed = can(app, "admission", "editor");
-  const pass = (k: PassKey, lab: string): Col<Row> => ({ key: k, label: lab, value: (r) => (locked(r, k) ? "불" : shown(r[k])), cell: (r) => passCell(app, r, k) });
+  const pass = (k: PassKey, lab: string): Col<Row> => ({ key: k, label: lab, value: (r) => (skipped(r, k) ? r[k] || "-" : locked(r, k) ? "불" : shown(r[k])), cell: (r) => passCell(app, r, k) });
+  const [k1, k2, kf] = kindKeys(L.kind), ko = KIND_KO[L.kind];
   return [
     { key: "y", label: "학년도", value: (r) => r.school_year, num: true },
     { key: "c", label: "센터", value: (r) => cn(app, r.center_id) || "—" },
     { key: "n", label: "학생", value: (r) => (r.is_reference ? "1_" : "0_") + label(r),
       cell: (r) => html`<b>${r.is_reference ? html`<span class="chip">참고</span> ` : nothing}${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}` },
     { key: "s", label: "현재 학교", value: (r) => sch(r.school_name) },
-    { key: "t", label: "지원학교", value: (r) => r.target_school || null, cell: (r) => r.target_school || html`<span class="note">미정</span>` },
-    pass("result_1st", "1차"), pass("result_2nd", "2차"), pass("result_final", "최종"),
+    { key: `t_${L.kind}`, label: `${ko} 지원학교`, value: (r) => schoolOf(r) || null, cell: (r) => schoolOf(r) || html`<span class="note">미정</span>` },
+    pass(k1, `${ko} 1차`), pass(k2, "2차"), pass(kf, "최종"),
     ...(ed ? [
       { key: "lk", label: "링크", value: () => null, cell: (r: Row) => (noLink(r) ? html`<span class="note">-</span>`
         : html`<button class="btn sm" aria-label=${`${label(r)} 링크 복사`} @click=${(e: Event) => { stop(e); void copyLink(r); }}>링크</button>`) },
@@ -84,8 +104,8 @@ export function sciCols(app: App): Col<Row>[] {
 /** [입시 정보] 창 */
 export function editDialog(app: App, r: Row): void {
   const admin = can(app, "admission", "admin");
-  const f = { target: r.target_school, math: r.math_teacher, sci: r.science_teacher, ref: r.is_reference, year: String(r.school_year), busy: false, err: "" };
-  const schools = [...new Set([...(L.data?.schools ?? []), ...(r.target_school ? [r.target_school] : [])])];
+  const f = { gifted: r.gifted_school, target: r.target_school, math: r.math_teacher, sci: r.science_teacher, ref: r.is_reference, year: String(r.school_year), busy: false, err: "" };
+  const schools = [...new Set([...(L.data?.schools ?? []), ...[r.gifted_school, r.target_school].filter(Boolean)])];
   const reload = () => { L.data = null; void loadList(app); };
   const run = async (fn: () => Promise<void>, redraw: () => void) => {
     f.busy = true; f.err = ""; redraw();
@@ -97,7 +117,9 @@ export function editDialog(app: App, r: Row): void {
   openDialog("입시 정보", (close, redraw) => html`<div class="db" style="display:grid;gap:10px;min-width:min(420px,80vw)">
     <div class="note">${label(r)} · ${sch(r.school_name) || "학교 없음"} · ${cn(app, r.center_id) || "센터 없음"} — 이름·학교·센터·연락처는
       <a href=${href(app.ws, "students", r.student_id)}>학생</a> 화면에서 고칩니다.</div>
-    ${inp("지원학교", f.target, (x) => { f.target = x; }, { max: 60, list: "adm-schools" })}
+    ${inp("영재학교 지원학교", f.gifted, (x) => { f.gifted = x; }, { max: 60, list: "adm-schools" })}
+    ${inp("과학고 지원학교", f.target, (x) => { f.target = x; }, { max: 60, list: "adm-schools" })}
+    <div class="note">영재학교와 과학고는 시험 기간이 달라 둘 다 지원할 수 있습니다. 영재학교 최종 합격이면 과학고에는 지원하지 않습니다.</div>
     <datalist id="adm-schools">${schools.map((s) => html`<option value=${s}></option>`)}</datalist>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
       ${inp("수학 담당 강사", f.math, (x) => { f.math = x; })}${inp("과학 담당 강사", f.sci, (x) => { f.sci = x; })}</div>
@@ -123,7 +145,7 @@ export function editDialog(app: App, r: Row): void {
     <div class="sp"></div>
     <button class="btn" @click=${close}>닫기</button>
     <button class="btn pri" ?disabled=${f.busy} @click=${() => run(async () => {
-      const res = await api<{ unchanged?: boolean }>("admProfileSave", { track_id: r.track_id, ver: r.ver, track_ver: r.track_ver, target_school: f.target, math_teacher: f.math,
+      const res = await api<{ unchanged?: boolean }>("admProfileSave", { track_id: r.track_id, ver: r.ver, track_ver: r.track_ver, gifted_school: f.gifted, target_school: f.target, math_teacher: f.math,
         science_teacher: f.sci, is_reference: f.ref, ...(admin ? { school_year: f.year === "" ? r.school_year : Number(f.year) } : {}) });
       toast(res.unchanged ? "바뀐 것이 없습니다." : "저장했습니다.", "ok"); close(); reload();
     }, redraw)}>저장</button>

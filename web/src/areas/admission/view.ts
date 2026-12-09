@@ -21,7 +21,8 @@ import { settingsMain } from "./settings";
 import { guideMain } from "./guide";
 import { exemplarsMain } from "./exemplars";
 import { materialsMain } from "./materials";
-import { sciCols } from "./scilist";
+import { schoolOf, sciCols } from "./scilist";
+import { giftedPassed, KIND_KO } from "./sciwords";
 import { areaTabs, PAGES } from "./tabs";
 import { essayMain } from "./essayedit";
 import { essayViewMain } from "./essayview";
@@ -59,10 +60,12 @@ function base(): Row[] {
   return (L.data?.rows ?? []).filter((r) => (!L.year || String(r.school_year) === L.year) && (!L.center || String(r.center_id ?? "") === L.center))
     .filter((r) => L.year !== "" || (!seen.has(r.student_id) && !!seen.add(r.student_id)));
 }
+/** 거르기에 쓰는 지원학교: 합격·링크 보기에서는 고른 학교 구분(영재학교|과학고)의 것, 다른 보기는 과학고 것(자소서·예상질문이 과학고 지원학교 기준) */
+const schoolFor = (r: Row) => (L.view === "sci" ? schoolOf(r) : r.target_school);
 /** 지원학교·검색·내신 관문·반영 학기까지(원본 draw · 과학고 대시보드의 지원학교 거르기) */
 function filtered(): Row[] {
   const q = L.q.trim();
-  return base().filter((r) => (!L.school || (L.school === "-" ? !r.target_school : r.target_school === L.school))
+  return base().filter((r) => (!L.school || (L.school === "-" ? !schoolFor(r) : schoolFor(r) === L.school))
     && (!q || (r.name + r.school_name + sch(r.school_name)).includes(q))
     && (!L.gate || (L.gate === "none" ? !r.last : r.last?.gate === L.gate))
     && (!L.stage || (L.stage === "none" ? !r.last : r.last?.stage === L.stage)));
@@ -84,10 +87,10 @@ function side(app: App, sel: string): TemplateResult {
         <select class="sel" aria-label="센터" .value=${L.center} @change=${set("center")}>
           <option value="">${cens.length === centersOf(app).length ? "전체 센터" : "내 담당 센터 전체"}</option>
           ${cens.map((c) => html`<option value=${String(c.id)}>${c.name}</option>`)}</select>` : nothing}
-      <div class="lab">지원학교</div>
+      <div class="lab">지원학교${L.view === "sci" ? ` (${KIND_KO[L.kind]})` : ""}</div>
       <select class="sel" aria-label="지원학교" .value=${L.school} @change=${set("school")}>
         <option value="">지원학교 전체</option>
-        ${[...new Set([...(L.data?.schools ?? []), ...(L.data?.rows ?? []).map((r) => r.target_school).filter(Boolean)])].map((s) => html`<option value=${s}>${s}</option>`)}
+        ${[...new Set([...(L.data?.schools ?? []), ...(L.data?.rows ?? []).map(schoolFor).filter(Boolean)])].map((s) => html`<option value=${s}>${s}</option>`)}
         <option value="-">미정</option></select>
       <input class="sel" type="search" placeholder="학생 이름·학교 검색" aria-label="학생 검색" .value=${L.q} @input=${(e: Event) => { L.q = (e.target as HTMLInputElement).value; app.redraw(); }}>
       <div class="lab">내신 관문</div>
@@ -106,6 +109,30 @@ function side(app: App, sel: string): TemplateResult {
       <label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${L.withDone}
         @change=${(e: Event) => { L.withDone = (e.target as HTMLInputElement).checked; L.data = null; void loadList(app); }}>끝낸(지난 학년도) 학생도 보기</label>
     </div>`;
+}
+
+type Kpi = (k: string, v: number, s?: string) => TemplateResult;
+/** 학교 구분 고르기(합격·링크 보기). 영재학교가 먼저(시험이 먼저 — 떨어지면 과학고에 지원, 원장님 12-08). 지금 보는 구분이 늘 보인다 */
+function kindSeg(app: App): TemplateResult {
+  return html`<div class="kindbar"><span class="note">학교 구분</span><div class="seg" role="tablist" aria-label="학교 구분">${(["gifted", "sci"] as const).map((k) =>
+    html`<button role="tab" aria-selected=${L.kind === k ? "true" : "false"} class=${L.kind === k ? "on" : ""}
+      @click=${() => { L.kind = k; L.school = ""; L.tbl.sort = ""; app.redraw(); }}>${KIND_KO[k]}</button>`)}</div>
+    <span class="chip info" aria-live="polite">지금 보는 것: ${KIND_KO[L.kind]}</span></div>`;
+}
+/** 합격 현황 숫자. 영재학교·과학고 최종 합격은 따로, 합계는 둘 다 합격한 학생을 한 번만 센다.
+ *  영재학교 최종 합격 학생은 과학고에 지원하지 않으므로 과학고 지원·1차·2차 숫자에 넣지 않는다(원장님 12-08) */
+function sciKpis(all: Row[], kpi: Kpi): TemplateResult {
+  const n = (f: (r: Row) => boolean, rows = all) => rows.filter(f).length;
+  const sciRows = all.filter((r) => !giftedPassed(r)), skipped = all.length - sciRows.length;
+  const mine = L.kind === "gifted" ? all.filter((r) => !r.gifted_school) : sciRows.filter((r) => !r.target_school);
+  return html`<div class="kpis k6" aria-label="합격 현황">
+    ${kpi("전체 학생", all.length)}
+    ${kpi("영재학교 최종 합격", n((r) => r.gifted_final === "합"), `1차 합 ${n((r) => r.gifted_1st === "합")} · 2차 합 ${n((r) => r.gifted_2nd === "합")}`)}
+    ${kpi("과학고 최종 합격", n((r) => r.result_final === "합", sciRows), `1차 합 ${n((r) => r.result_1st === "합", sciRows)} · 2차 합 ${n((r) => r.result_2nd === "합", sciRows)}`)}
+    ${kpi("합격 합계", n((r) => r.gifted_final === "합" || r.result_final === "합"), "둘 다 합격해도 한 명")}
+    ${kpi("과학고 지원", sciRows.length, skipped ? `영재학교 합격 ${skipped}명 빼고` : "")}
+    ${kpi("지원학교 미정", mine.length, KIND_KO[L.kind])}
+  </div>`;
 }
 
 function listMain(app: App): TemplateResult {
@@ -135,13 +162,11 @@ function listMain(app: App): TemplateResult {
     // 새 학생 여러 명을 한 번에(학생 › 학생 등록 › 여러 명, 입시 등록까지 함께 — 원본 생기부분석 '학생 등록(여러 명)')
     actions: can(app, "students", "editor") ? html`<a class="btn" href=${href(app.ws, "students", "new", "many")}>학생 여러 명 등록</a>` : undefined })}
     <div class="content">
-      <p class="note" style="margin:0 0 4px">영재학교·과학고 입시 관리 학생(학생 › 구분에서 등록한 학생)${iq ? "의 AI 예상 면접 질문 현황입니다. [답변 확인]을 누르면 질문과 학생 답을 봅니다. 만들기·다시 만들기는 학생 한 명 › 예상질문 탭에서 합니다." : es ? "의 자소서 현황입니다. 줄을 누르면 자소서 편집창이 열립니다." : sci ? "의 합격 결과와 학생 링크입니다. 합불은 고르면 바로 저장됩니다." : html`의 생기부 진단 현황입니다. 점수가 목표(${target}점) 이상이면 초록색입니다.`}
+      <p class="note" style="margin:0 0 4px">영재학교·과학고 입시 관리 학생(학생 › 구분에서 등록한 학생)${iq ? "의 AI 예상 면접 질문 현황입니다. [답변 확인]을 누르면 질문과 학생 답을 봅니다. 만들기·다시 만들기는 학생 한 명 › 예상질문 탭에서 합니다." : es ? "의 자소서 현황입니다. 줄을 누르면 자소서 편집창이 열립니다." : sci ? "의 합격 결과와 학생 링크입니다. 영재학교·과학고 중 고른 쪽의 지원학교와 합불이 보입니다. 합불은 고르면 바로 저장됩니다." : html`의 생기부 진단 현황입니다. 점수가 목표(${target}점) 이상이면 초록색입니다.`}
         새 학생은 <a href=${href(app.ws, "students")}>학생</a> › 학생 한 명 › 구분에서 '영재학교·과학고'로 등록합니다(막 만든 학생이 학생 첫 목록에 없으면 학생 화면 왼쪽 검색 칸에 이름을 넣어 찾습니다).</p>
       ${views}
-      ${iq ? iqKpis(all, kpi) : es ? essayKpis(all, kpi) : sci ? html`<div class="kpis k5" aria-label="합격 현황">
-        ${kpi("전체 학생", all.length)}${kpi("1차 합격", all.filter((r) => r.result_1st === "합").length)}${kpi("2차 합격", all.filter((r) => r.result_2nd === "합").length)}
-        ${kpi("최종 합격", all.filter((r) => r.result_final === "합").length)}${kpi("지원학교 미정", all.filter((r) => !r.target_school).length)}
-      </div>` : html`<div class="kpis k5" aria-label="진단 현황">
+      ${sci ? kindSeg(app) : nothing}
+      ${iq ? iqKpis(all, kpi) : es ? essayKpis(all, kpi) : sci ? sciKpis(all, kpi) : html`<div class="kpis k5" aria-label="진단 현황">
         ${kpi("전체 학생", all.length)}${kpi("진단 완료", done.length)}${kpi("진단 전", all.length - done.length)}
         ${kpi("내신 위기", done.filter((r) => r.last!.gate === "fail").length)}${kpi("내신 주의", done.filter((r) => r.last!.gate === "warn").length)}
       </div>`}

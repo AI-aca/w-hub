@@ -15,6 +15,7 @@ import { questionTitle } from "../../supabase/functions/api/lib/admission_iqpars
 import { studentAccess } from "../../supabase/functions/api/lib/admission_studentlink.ts";
 import { essayToken, linkToken } from "../../supabase/functions/api/lib/admission_link.ts";
 import { sha256 } from "../../supabase/functions/api/lib/util.ts";
+import "./sci_gifted_test.ts"; // 검수 낮음 고치기(12-08): 사람이 만든 입시 칸의 영재학교 결과 · 학교 채우기 ver — 먼저 돌고 자기 것을 지운다
 
 const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 const sql = postgres(URL, { prepare: false, max: 1, onnotice: () => {} });
@@ -65,16 +66,16 @@ async function setSource() {
     delete from storage.objects where bucket_id in ('sci_student_records', 'sci_school_materials');`);
   await sql`insert into science.app_secrets values ('gasang_key', '가상 비밀값', now())`;
   const rl = (p: string) => `https://old.example/storage/v1/object/public/sci_student_records/${p}`;
-  // 점수 글(record_score_ai): 원본은 🚨 를 여기에만 적음(record_basis 총점 글에는 없음). 영재 결과(result_gifted): W-HUB 에 칸 없음
+  // 점수 글(record_score_ai): 원본은 🚨 를 여기에만 적음(record_basis 총점 글에는 없음). 옛 영재 결과(result_gifted): 합·불 → 영재학교 최종, 대기·'-' → 빈 값, 그 밖(가상 '보류')은 넣지 않고 목록
   await sql`insert into science.students (id, student_link, student_name, school, center_name, parent_contact, student_contact, admission_year, target_school, math_teacher,
       science_teacher, is_hidden, result_1st, result_2nd, result_final, cover_letter_status, ps_teacher_lock, ps_teacher_lock_note, ps_teacher_locked_at, student_memo, record_link,
       record_score_ai, result_gifted, cover_letter_feedback_ai, expected_questions_ai_ps, expected_questions_ai_record) values
     (${S.neu}, ${LINK.neu}, '가상과학새', '가상과중', '송도센터', '010-0000-0001', '010-0000-0002', ${FUT + "학년도"}, '인천과학고', '가상수쌤', '가상과쌤', false, '합', '이상값', '', '작성중',
       true, '가상 잠금', '2026-11-21 10:00+09', '가상 학생 메모', ${rl("gasang/s1.pdf")}, '312.5 🚨', '합', '2026. 11. 20. 오전 10:00:00', '자소서2026. 11. 20.', ''),
-    (${S.done}, ${LINK.done}, '가상과학끝', '가상과중', '청라', '', '', ${String(PAST)}, '', '', '', false, '불', '', '', '최종제출', false, '', null, '', null, '100', '대기', '', '', ''),
+    (${S.done}, ${LINK.done}, '가상과학끝', '가상과중', '청라', '', '', ${String(PAST)}, '', '', '', false, '불', '', '', '최종제출', false, '', null, '', null, '100', '보류', '', '', ''),
     (${S.short}, ${LINK.short}, '가상과학짧은', '가상과중', '송도', '', '', ${String(FUT)}, '', '', '', true, '', '', '', '작성전', false, '', null, '', null, '', '-', '', '', ''),
     (${S.out}, ${LINK.out}, '가상과학범위밖', '가상과중', '송도', '', '', ${String(OUT)}, '', '', '', false, '', '', '', '작성전', false, '', null, '', null, '', '대기', '', '', ''),
-    (${S.rec}, ${LINK.rec}, '가상생기부겹침', '가상중', '송도', '', '', ${String(FUT)}, '인천과학고', '', '', false, '', '', '', '작성중', false, '', null, '', null, '250', '대기', '', '', ''),
+    (${S.rec}, ${LINK.rec}, '가상생기부겹침', '가상중', '송도', '', '', ${String(FUT)}, '인천과학고', '', '', false, '', '', '', '작성중', false, '', null, '', null, '250', '불', '', '', ''),
     (${S.dupA}, 'dupdupdup001', '가상과학동명', '가상과중', '송도', '', '', ${String(FUT)}, '', '', '', false, '', '', '', '작성전', false, '', null, '', null, '', '대기', '', '', ''),
     (${S.dupB}, 'dupdupdup002', '가상과학동명', '가상다른중', '청라', '', '', ${String(FUT)}, '', '', '', false, '', '', '', '작성전', false, '', null, '', null, '', '대기', '', '', ''),
     (${S.noy}, 'noyearnoyr1', '가상과학학년없음', '가상과중', '송도', '', '', '', '', '', '', false, '', '', '', '작성전', false, '', null, '', null, '', '대기', '', '', ''),
@@ -142,7 +143,7 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
   const hadKey = (await sql`select 1 from core.settings where key = 'admission_link_key'`).length > 0;
   const recTrack = await setWhub();
   const data = await extract(job, URL);
-  const opts = { school_years: schoolYearsOpt(`${PAST}-${FUT}`), gifted: "skip" };
+  const opts = { school_years: schoolYearsOpt(`${PAST}-${FUT}`), gifted: "column" };
   const before = await counts();
 
   await t.step("원본 대조값: 학생 9 · 자소서 13 · 피드백 2 · AI 3 · 첨삭 2 · 예상질문 2 · 생기부 글 3 · 채점 2 · 설정 10(같은 키 두 줄 2쌍) · 저장소 파일 6", () => {
@@ -171,6 +172,11 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
     eq(p.students, { new: 3, link: 1, review_dup: 2, review_year: 1, review_long: 1, skip_range: 1 });
     // 자르지 않음: W-HUB 칸 길이를 넘는 학생은 넣지 않고 칸 이름과 함께 목록 · 합불 값 바꾸기는 칸별 건수·옛 번호 · 20000자 넘는 답은 넣지 않고 목록
     eq([p.long_fields, p.value_changed, p.broken.iq_answer_too_long], [{ math_teacher: 1, student_memo: 1 }, { result_2nd: 1 }, 1]);
+    ok(!p.review.some((r: J) => r.old_id === S.short && r.reason === "value_changed"), "옛 영재학교 결과 '-' 는 정한 규칙대로 빈 값(목록 아님)");
+    ok(p.review.some((r: J) => r.old_id === S.done && r.reason === "gifted_bad"), "정한 값 밖('보류')은 넣지 않고 목록");
+    const sk = await preview(job, URL, data, { ...opts, gifted: "skip" }) as J;
+    eq([sk.value_changed, sk.review.some((r: J) => r.reason === "gifted_bad")], [{ result_2nd: 1 }, false], "skip 이면 영재학교 결과는 목록에서 뺌(옮기지 않음)");
+    eq([p.match.same_center, p.match.linked_by, p.match.review_match_by], ["stop", { school: 1 }, {}], "잇기 옵션 기본 = 멈춤 · 까닭별 개수");
     eq(p.review.find((r: J) => r.old_id === S.lng).fields, ["math_teacher", "student_memo"]);
     eq(p.review.find((r: J) => r.old_id === S.neu && r.reason === "value_changed").fields, ["result_2nd"]);
     eq(p.hidden_in_student_list, 1, "옛 숨김 새 학생은 [학생] 목록에 사용 중으로 들어감(입시 등록 줄만 끝냄) — 수를 냄");
@@ -179,7 +185,8 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
     eq(p.rows.ps, { in: 8, bad_label: 1, orphan: 1, skip_range: 1, review_dup: 1, no_time: 1 });
     eq([p.rows.ai, p.rows.ann, p.rows.iq, p.rows.parsed], [{ in: 2, bad_type: 1 }, { in: 1, bad_color: 1 }, { in: 1, broken: 1 }, { in: 2, dup: 1 }]);
     eq([p.rows.set, p.rows.obj], [{ in: 4, not_moved: 3, dup_older: 1, dup_tie: 2 }, { in: 2, ref: 2, not_pdf: 1, kind_unknown: 1 }]);
-    eq(p.gifted.by_value, { "합": 1, "대기": 7, "-": 1 }, "영재 결과는 값 종류별 학생 수(옮기지 않음)");
+    eq([p.gifted.by_value, p.gifted.to_final, p.gifted.to_empty, p.gifted.bad, p.gifted.mode], [{ "합": 1, "불": 1, "보류": 1, "대기": 5, "-": 1 }, { "합": 1, "불": 1 }, 6, 1, "column"],
+      "옛 영재학교 결과: 값별 학생 수 · 영재학교 최종으로 넣을 값별 수 · 빈 값으로 둘 수 · 넣지 않을 수");
     eq([p.score_ai, p.basis_target_differs], [{ missing_mark: 1, differs: 1, without_basis: 1 }, 1], "🚨 는 학생 점수 글에서 · 점수 글과 총점이 다른 채점 · 채점 없는 점수 글 · 지원학교가 다른 채점");
     eq([p.broken.iq_questions, p.broken.iq_answer_no_question, p.broken.basis_details, p.broken.lock_column_missing], [1, 1, 1, 0]);
     const rv = p.review.map((r: J) => `${r.kind}:${r.old_id}:${r.reason}`);
@@ -196,7 +203,10 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
   await t.step("넣기는 옮길 학년도(--school-years)와 영재 결과 처리(--gifted)가 꼭 있어야 함 · 시험 실행은 되돌림", async () => {
     await rejects(load(job, URL, data, { apply: true, runBy: "test", opts: {} }), /school-years/);
     await rejects(load(job, URL, data, { apply: true, runBy: "test", opts: { school_years: opts.school_years } }), /--gifted=skip/);
-    await rejects(load(job, URL, data, { apply: true, runBy: "test", opts: { ...opts, gifted: "column" } }), /칸이 아직 없습니다/);
+    await rejects(load(job, URL, data, { apply: true, runBy: "test", opts: { ...opts, gifted: "가상" } }), /--gifted=column/);
+    eq(await counts(), before);
+    const sk = await load(job, URL, data, { apply: false, runBy: "test", opts: { ...opts, gifted: "skip" } }) as J;
+    eq([sk.report.gifted, sk.report.gifted_moved, sk.report.gifted_not_moved, sk.report.gifted_bad], ["skip", 0, 2, 0], "skip 이면 옮기지 않은 학생 수(합·불)를 결과에");
     eq(await counts(), before);
     await load(job, URL, data, { apply: false, runBy: "test", opts });
     eq(await counts(), before);
@@ -215,7 +225,12 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
       [3, 3, 2, 1, 8, 2, 2]);
     eq([r.report.interviews, r.report.answers, r.report.schools, r.report.materials, r.report.access_rows], [1, 1, 1, 2, 2]);
     eq([r.report.rows.fb, r.report.rows.set], [{ in: 1, exists: 1 }, { in: 4, not_moved: 3, dup_older: 1, dup_tie: 2 }]);
-    eq([r.report.gifted, r.report.gifted_not_moved], ["skip", 4], "영재 결과는 옮기지 않은 학생 수를 결과에");
+    eq([r.report.gifted, r.report.gifted_moved, r.report.gifted_not_moved, r.report.gifted_bad], ["column", 2, 0, 1], "옛 영재학교 결과를 영재학교 최종으로(대기·'-' 는 빈 값, '보류'는 넣지 않음)");
+    eq((await sql`select a.source_key, p.gifted_school, p.gifted_1st, p.gifted_2nd, p.gifted_final, p.result_1st from people.student_aliases a
+      join people.student_tracks t on t.student_id = a.student_id and t.track = 'sci'
+      join admission.profiles p on p.track_id = t.id where a.source = 'sci' and a.source_key like 'id:%' order by a.source_key`).map((x) => [x.gifted_school, x.gifted_1st, x.gifted_2nd, x.gifted_final, x.result_1st]),
+      [["", "", "", "합", "합"], ["", "", "", "", "불"], ["", "", "", "", ""], ["", "", "", "불", ""]],
+      "새(합)·끝(보류 → 넣지 않음)·짧은('-')·6-7(불) 학생 순서: 영재학교 최종만 채우고 지원학교·1차·2차는 빈 값, 과학고 칸은 지금 규칙 그대로");
     eq((await one(`select value from core.settings where key = 'admission_sms_notice'`)).value, "가상 안내 문구", "같은 키 두 줄이면 고친 시각이 늦은 줄");
     eq((await one(`select count(*)::int n from ai.prompts where created_by = '${BY}' and key = 'iq_ps'`)).n, 0, "가장 늦은 시각이 같은 키는 옮기지 않음");
     eq((await one(`select missing_terms, total::float8 as total from admission.diagnoses where legacy_key = '${REF.basis}${U(1)}'`)), { missing_terms: true, total: 312.5 },
@@ -305,6 +320,7 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
       { tracks: 1, profiles: 1, aliases: 1 }, "학생이 고친 답이 남은 학생은 등록 줄·입시 칸·옛 링크 별칭까지 그대로(입시 목록에서 열림)");
     const p = await one(`select teacher_name, essay_status, updated_by from admission.profiles where track_id = ${recTrack}`);
     eq([p.teacher_name, p.essay_status, p.updated_by], ["가상쌤", "작성전", RECORD_BY]);
+    eq((await one(`select gifted_final from admission.profiles where track_id = ${recTrack}`)).gifted_final, "", "채운 영재학교 최종도 처음 값(빈 값)으로");
     eq((await one(`select count(*)::int n from admission.essay_schools where school_name = '경기북과학고'`)).n, 1, "사람이 만든 학교 설정은 그대로");
     eq((await one(`select count(*)::int n from people.student_aliases where source = 'record'`)).n, 1, "6-7 별칭은 그대로");
     // PR #60 재검수 2: 6-7 로 먼저 들어온 학생에 남은 것은 6-7 자료뿐(과학고 입시 자료 없음) → 과학고 별칭은 지우고, 6-7 등록 줄·학생은 그대로

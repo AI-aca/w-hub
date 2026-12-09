@@ -144,12 +144,14 @@ export function finalSubmitCheck(labels: (string | number)[], textOf: (label: st
   return { ok: true };
 }
 
-export type PassKey = "result_1st" | "result_2nd" | "result_final";
+export type PassKey = "result_1st" | "result_2nd" | "result_final" | "gifted_1st" | "gifted_2nd" | "gifted_final";
 export type PassValue = "" | "합" | "불" | "대기";
-/** 합불 연쇄(원본 updatePassStatus): 1차 불 → 2차·최종 불, 1차 합·대기 → 2차·최종 대기, 2차 불 → 최종 불, 2차 합·대기 → 최종 대기, 최종은 혼자 */
+/** 합불 연쇄(원본 updatePassStatus): 1차 불 → 2차·최종 불, 1차 합·대기 → 2차·최종 대기, 2차 불 → 최종 불, 2차 합·대기 → 최종 대기, 최종은 혼자.
+ *  영재학교 1차·2차·최종(gifted_*, 0017)도 같은 규칙으로 영재학교 안에서만 따라 바뀐다(과학고 칸과 서로 건드리지 않음) */
 export function passCascade(key: PassKey, value: PassValue): Partial<Record<PassKey, PassValue>> {
   const up: Partial<Record<PassKey, PassValue>> = { [key]: value };
-  const rest: PassKey[] = key === "result_1st" ? ["result_2nd", "result_final"] : key === "result_2nd" ? ["result_final"] : [];
+  const p = key.startsWith("gifted_") ? "gifted" : "result";
+  const rest = (key.endsWith("_1st") ? [`${p}_2nd`, `${p}_final`] : key.endsWith("_2nd") ? [`${p}_final`] : []) as PassKey[];
   for (const k of rest) {
     if (value === "불") up[k] = "불"; else if (value === "합" || value === "대기") up[k] = "대기";
   }

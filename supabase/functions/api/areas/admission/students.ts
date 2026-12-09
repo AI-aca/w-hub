@@ -22,6 +22,7 @@ export default [
                t.school_year, t.status as track_status, s.status as student_status, t.ver as track_ver,
                coalesce(p.ver, 0) as ver, coalesce(p.is_reference, false) as is_reference, coalesce(p.math_teacher, '') as math_teacher, coalesce(p.science_teacher, '') as science_teacher,
                coalesce(p.result_1st, '') as result_1st, coalesce(p.result_2nd, '') as result_2nd, coalesce(p.result_final, '') as result_final,
+               coalesce(p.gifted_school, '') as gifted_school, coalesce(p.gifted_1st, '') as gifted_1st, coalesce(p.gifted_2nd, '') as gifted_2nd, coalesce(p.gifted_final, '') as gifted_final,
                coalesce((select x.school_name from admission.targets x where x.track_id = t.id order by x.sort, x.id limit 1), '') as target,
                (select count(*)::int from admission.record_files f where f.student_id = s.id and f.status = 'active') as files,
                d.id as diag_id, d.stage as diag_stage, d.total::float8 as diag_total, d.gate_status as diag_gate, d.created_at as diag_at, d.engine as diag_engine,
@@ -52,6 +53,7 @@ export default [
           school_year: r.school_year, track_status: r.track_status, student_status: r.student_status, files: r.files, job: r.job ?? null,
           track_ver: r.track_ver, ver: r.ver, is_reference: r.is_reference, math_teacher: r.math_teacher, science_teacher: r.science_teacher, target_school: r.target,
           result_1st: r.result_1st, result_2nd: r.result_2nd, result_final: r.result_final,
+          gifted_school: r.gifted_school, gifted_1st: r.gifted_1st, gifted_2nd: r.gifted_2nd, gifted_final: r.gifted_final,
           last: r.diag_id ? { id: r.diag_id, stage: r.diag_stage, total: r.diag_total, gate: r.diag_gate, created_at: r.diag_at, engine: r.diag_engine } : null,
         })),
       };

@@ -342,6 +342,8 @@ tr.fu-form td{background:var(--brand-soft)}
 .al-p{color:var(--ink2)}
 /* 커트라인·1지망 판단(3-2 C) */
 .kpis.k5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.kpis.k6{grid-template-columns:repeat(6,minmax(0,1fr))}
+@media (max-width:600px){.kpis.k6{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .hope{display:flex;gap:14px;flex-wrap:wrap;align-items:stretch;margin:6px 0 12px}
 .hope label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--ink2);min-width:200px}
 .rec{display:flex;flex-direction:column;gap:3px;border:1px solid var(--line2);border-radius:9px;padding:9px 12px;background:#fafbfc;flex:1;min-width:260px}
@@ -427,7 +429,7 @@ html[data-accent="b"] .kpi{--ki:var(--brand);--ki-soft:var(--brand-soft)}
 html[data-accent="b"] .kpi:nth-child(2n){--ki:var(--point);--ki-soft:var(--point-soft)}
 html[data-accent="b"] .kpi .k::before{content:"";flex:none;width:16px;height:16px;border-radius:5px;background:radial-gradient(circle,var(--ki) 0 3px,var(--ki-soft) 3.5px)}
 /* 숫자 칸 5개짜리·좁은 화면에서는 표식을 빼 제목이 줄바뀌지 않게 */
-html[data-accent="b"] .kpis.k5 .kpi .k::before{display:none}
+html[data-accent="b"] :is(.kpis.k5,.kpis.k6) .kpi .k::before{display:none}
 @media (max-width:1100px){html[data-accent="b"] .kpi .k::before{display:none}}
 /* 과목 칩: 줄 높이를 늘리지 않게 inline + 좌우 여백만, 글자마다 줄바뀌지 않게 nowrap */
 html[data-accent="b"] .sj{display:inline;padding:1px 6px;border-radius:5px;white-space:nowrap;background:var(--sj-bg,var(--neutral-soft));color:var(--sj-fg,var(--ink))}
@@ -483,6 +485,11 @@ input[type=checkbox]:focus-visible{outline:2px solid var(--brand);outline-offset
 input[type=checkbox]:disabled{opacity:.5;cursor:default}
 button.chip{min-height:24px}
 .chip{white-space:nowrap}
+.chip.mini{font-size:11px;padding:1px 6px}
+.chip.wrap{white-space:normal}
+.kindbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 0}
+.kindbar .seg{flex:none}
+.kindbar .seg button{flex:none;padding:6px 14px}
 .star{min-width:24px;min-height:24px}
 table.g.st .stc{min-height:24px}
 .note small{font-size:11px}

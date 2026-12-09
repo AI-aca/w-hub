@@ -30,13 +30,23 @@ export const NAME_SQL = (e: string) => `btrim(regexp_replace(${e}, '${SPACE_CLAS
  *   이름 비교(6-13 검수 뒤): 화면의 같은 학생 찾기(areas/students/actions.ts sameName)와 같은 빈칸 규칙 — 빈칸 글자(NBSP·전각 빈칸 등)가
  *   이어진 곳을 빈칸 하나로 줄이고 앞뒤를 뗀 뒤 비교한다(NAME_SQL). 옛 자료 안 같은 이름 세기(review_dup)도 같은 규칙.
  *   W-HUB 쪽 한 명이 동명이인 번호(name_no ≠ 0)를 달고 있으면 같은 사람인지 알 수 없으므로 잇지 않고 review_match(옛 자료엔 번호가 없음).
+ * 이름·센터가 같은 학생 잇기(총괄 결정 12-08, 옵션 opts.same_center = 'link' — 명령 --same-center=link, 기본은 멈춤):
+ *   W-HUB 에 같은 이름이 한 명뿐 · 사용 중 · 센터 같음 · 동명 번호 0 이면 학교 글자가 다르거나 W-HUB 학교가 비어 있어도 잇는다(how = 'same_center').
+ *   옛 자료 안 같은 이름 둘(review_dup)·W-HUB 같은 이름 여럿·보관·센터 다름·동명 번호는 어느 옵션에서도 잇지 않는다.
+ *   열 how: link 는 'school'(학교까지 같음)·'same_center', review_match 는 까닭 'school_differs'(학교 글자 다름)·'school_empty'(W-HUB 학교 빈칸)·'other'.
+ *   W-HUB 학교가 비어 있으면 옛 학교로 채울지는 FILL_SCHOOL(opts.fill_school)이 따로 정한다.
  */
+export const SAME_CENTER_ON = String.raw`coalesce((select d->'opts'->>'same_center' from _in) = 'link', false)`;
 export function matchSql(o: { source: string; aliasKey: string; year: string }): string {
   return String.raw`
-select okey, x, act, case when act in ('link', 'link_alias') then sid end as sid, cen, yr, nc, on_ from (
-  select x->>'id' as okey, x, cen, yr, nc, on_, coalesce(aid, c1) as sid,
+select okey, x, act, case when act in ('link', 'link_alias') then sid end as sid, cen, yr, nc, on_,
+  case when act = 'link' then case when c1ok then 'school' else 'same_center' end
+       when act = 'review_match' then case when nc = 1 and c1same then case when c1school = '' then 'school_empty' else 'school_differs' end else 'other' end end as how
+from (
+  select x->>'id' as okey, x, cen, yr, nc, on_, coalesce(aid, c1) as sid, c1ok, c1same, c1school,
     case when yr is null then 'review_year' when cen is null then 'review_center' when aid is not null then 'link_alias'
-         when on_ > 1 then 'review_dup' when nc = 0 then 'new' when nc = 1 and c1ok then 'link' else 'review_match' end as act
+         when on_ > 1 then 'review_dup' when nc = 0 then 'new' when nc = 1 and c1ok then 'link'
+         when nc = 1 and c1same and ${SAME_CENTER_ON} then 'link' else 'review_match' end as act
   from (
     select x, (select a.student_id from people.student_aliases a where a.source = '${o.source}' and a.source_key = ${o.aliasKey}) as aid,
       (select case when count(*) = 1 then min(c.id) end from org.centers c where c.workspace_id = '${WS}' and x->>'center' <> ''
@@ -46,10 +56,44 @@ select okey, x, act, case when act in ('link', 'link_alias') then sid end as sid
       (select count(*) from ${ROWS("student")} q where ${NAME_SQL("q.x->>'name'")} = ${NAME_SQL("s.x->>'name'")}) as on_,
       (select p.id from people.students p where p.workspace_id = '${WS}' and ${NAME_SQL("p.name")} = ${NAME_SQL("x->>'name'")} order by p.id limit 1) as c1
     from ${ROWS("student")} s
-  ) a, lateral (select exists (select 1 from people.students p where p.id = a.c1 and p.status = 'active' and p.school_name = a.x->>'school'
-                 and p.center_id = a.cen and p.name_no = 0) as c1ok) b
+  ) a, lateral (select coalesce(bool_or(p.school_name = a.x->>'school'), false) as c1ok, count(*) > 0 as c1same, coalesce(min(p.school_name), '') as c1school
+                from people.students p where p.id = a.c1 and p.status = 'active' and p.center_id = a.cen and p.name_no = 0) b
 ) m`;
 }
+
+/**
+ * 학교 채우기(opts.fill_school, 명령 --fill-school): 이름·센터로 이은 학생(how = 'same_center') 가운데 W-HUB 학교가 빈칸이고 옛 학교가 있으면 옛 학교로 채운다.
+ * 학교가 이미 있는 학생은 바꾸지 않는다. 채운 학생은 임시 표 _fill(sid, school) → 실행 기록 report 'school_filled'(학생 번호 → 채운 학교의 md5, 학교 글자는 남기지 않음)에
+ *   남기고 되돌리기(UNDO_FILL)가 원래대로(빈칸) 돌린다.
+ * 채우기·되돌리기 모두 학생 줄의 ver 를 올리고 고친 사람을 옮기기 표시(by)로 남긴다 — 그 사이 학생 화면을 열어 둔 사람이 옛 ver 로 저장하면 서버가 막는다(검수 낮음 12-08).
+ *   이미 있던 학생만 채우므로 '옮기기가 만들고 고친 적 없는(ver 1) 새 학생 지우기'에는 걸리지 않는다.
+ * st = 학생 맞추기 표(_st), by = 옮기기 표시(예: 'migrate:sci')
+ */
+export const FILL_SCHOOL = (st: string, by: string) => String.raw`
+create temp table _fill on commit drop as select distinct s.sid, s.x->>'school' as school from ${st} s join people.students p on p.id = s.sid
+  where coalesce((select (d->'opts'->>'fill_school')::boolean from _in), false) and s.act = 'link' and s.how = 'same_center'
+    and p.school_name = '' and s.x->>'school' <> '';
+update people.students p set school_name = f.school, ver = p.ver + 1, updated_by = '${by}', updated_at = now() from _fill f where p.id = f.sid and p.school_name = '';`;
+/**
+ * 미리 보기 칸(이름 없이 개수만): 이름·센터 잇기 옵션, 이은 까닭별 수, 확인 필요(review_match)의 까닭별 수, 학교 채우기 수.
+ * st = 학생 맞추기 결과(미리 보기의 st)
+ */
+export const MATCH_PLAN = (st: string) => String.raw`jsonb_build_object(
+    'same_center', coalesce((select d->'opts'->>'same_center' from _in), 'stop'),
+    'fill_school', coalesce((select (d->'opts'->>'fill_school')::boolean from _in), false),
+    'linked_by', (select coalesce(jsonb_object_agg(how, n), '{}') from (select how, count(*) as n from ${st} where act = 'link' group by 1) q),
+    'review_match_by', (select coalesce(jsonb_object_agg(how, n), '{}') from (select how, count(*) as n from ${st} where act = 'review_match' group by 1) q),
+    'school_fill', (select count(distinct s.sid) from ${st} s join people.students p on p.id = s.sid where s.act = 'link' and s.how = 'same_center'
+      and p.school_name = '' and s.x->>'school' <> '' and coalesce((select (d->'opts'->>'fill_school')::boolean from _in), false)),
+    'how_words', 'linked_by: school = 학교까지 같음, same_center = 이름·센터로 이음(--same-center=link). review_match_by: school_differs = 학교 글자 다름, school_empty = W-HUB 학교 빈칸, other = 그 밖(같은 이름 여럿·보관·센터 다름·동명 번호). school_fill = --fill-school 로 학교를 채울 학생 수')`;
+/** report 칸: 채운 학생 번호 → 채운 학교의 md5 */
+export const FILL_REPORT = String.raw`(select coalesce(jsonb_object_agg(sid::text, md5(school)), '{}') from _fill)`;
+/** 되돌리기: 이 작업(jobId)이 지금까지 채운 학교를, 그 뒤 아무도 바꾸지 않았으면(md5 가 그대로) 빈칸으로 */
+export const UNDO_FILL = (jobId: string, by: string) => String.raw`
+update people.students p set school_name = '', ver = p.ver + 1, updated_by = '${by}', updated_at = now() from (
+  select distinct f.key::uuid as sid, f.value as fp from core.migration_runs r, jsonb_each_text(case when jsonb_typeof(r.detail->'report'->'school_filled') = 'object'
+    then r.detail->'report'->'school_filled' else '{}' end) f where r.detail->>'job' = '${jobId}' and r.result = 'ok') u
+  where p.id = u.sid and p.school_name <> '' and md5(p.school_name) = u.fp;`;
 
 /** 진단 처방 지문(원본 줄 j 의 처방 칸 adv / W-HUB advice_json 이 같은 값을 내는 식) */
 export const ADV_MD_SRC = (j: string) => String.raw`md5(coalesce(nullif(${j}->'adv', 'null'::jsonb), 'null'::jsonb)::text)`;

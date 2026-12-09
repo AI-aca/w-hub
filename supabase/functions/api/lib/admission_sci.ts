@@ -3,8 +3,21 @@
 
 /** 합불 값(원본 '합'·'불'·'대기', 빈 값 = 아직 안 정함) */
 export const PASS_VALUES = ["", "대기", "합", "불"] as const;
-export const PASS_KEYS = ["result_1st", "result_2nd", "result_final"] as const;
-export const PASS_KO: Record<typeof PASS_KEYS[number], string> = { result_1st: "1차 합불", result_2nd: "2차 합불", result_final: "최종 합불" };
+/** 합불 칸: 영재학교 1차·2차·최종(0017) · 과학고 1차·2차·최종(0015). 영재학교가 먼저(시험이 먼저, 떨어지면 과학고에 지원 — 원장님 12-08) */
+export const PASS_KEYS = ["gifted_1st", "gifted_2nd", "gifted_final", "result_1st", "result_2nd", "result_final"] as const;
+export const PASS_KO: Record<typeof PASS_KEYS[number], string> = {
+  gifted_1st: "영재학교 1차 합불", gifted_2nd: "영재학교 2차 합불", gifted_final: "영재학교 최종 합불",
+  result_1st: "과학고 1차 합불", result_2nd: "과학고 2차 합불", result_final: "과학고 최종 합불",
+};
+/** 학교 구분(화면에서 고르는 것). 칸 이름 앞부분: 영재학교 = gifted_, 과학고 = result_ */
+export type SciKind = "gifted" | "sci";
+export const KIND_KO: Record<SciKind, string> = { gifted: "영재학교", sci: "과학고" };
+export const kindKeys = (k: SciKind) => (k === "gifted" ? ["gifted_1st", "gifted_2nd", "gifted_final"] as const : ["result_1st", "result_2nd", "result_final"] as const);
+export const kindOf = (key: typeof PASS_KEYS[number]): SciKind => (key.startsWith("gifted_") ? "gifted" : "sci");
+/** 영재학교 최종 합격이면 과학고에는 지원하지 않는다(원장님 12-08). 과학고 합불은 고칠 수 없고, 통계에서 과학고 지원·불합격에 넣지 않는다.
+ *  이미 들어 있는 과학고 값은 지우지 않는다(사람이 넣은 값) — 화면이 눈에 띄게 표시한다. 영재학교 최종을 다른 값으로 바꾸면 다시 고칠 수 있다. */
+export const giftedPassed = (r: { gifted_final?: string | null }) => r.gifted_final === "합";
+export const SCI_SKIPPED = "영재학교 합격 — 과학고 지원 안 함";
 
 /** 학생 링크 주소(52번 D-20 B안): 옛 과학고 사이트와 같은 모양 '<사이트 주소>?student=<값>'.
  *  새 링크 값은 24자(영문·숫자·-·_), 옛 링크(영문 대소문자·숫자 10~15자)와 겹치지 않는다 — 학생용 화면(6-11)이 둘 다 받는다(옛 값은 student_aliases 'sci').
