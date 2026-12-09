@@ -184,7 +184,8 @@ Deno.test("생기부분석 → W-HUB 입시 옮기기(6-7)", async (t) => {
     eq((await one(`select content from admission.exemplars where legacy_key = '${REF.ex}${E[1]}'`)).content, "사람이 고친 사례");
     const r = await compareRecord(sql, data, YEARS);
     eq(r.diffs, {});
-    ok(r.notes["사람이 고친 사례(대조하지 않음)"] === 1 && r.notes["사람이 고친 입시 칸(담당 교사 글자)"] === 1 && r.notes["사람이 그 뒤 새 판을 넣은 지시문"] === 1);
+    // 따라잡기(12-09): 사람이 고친 사례·담당 교사 칸은 넣을 때 '부딪힘'(덮지 않음) — 대조는 notes 로
+    eq([r.notes["부딪힘(사람이 고친 줄 — 덮지 않음)"], r.notes["사람이 그 뒤 새 판을 넣은 지시문"]], [2, 1], JSON.stringify(r.notes));
   });
 
   await t.step("저장소 파일 옮기기: 짝 4(글자만 줄 빼고) · 확인은 쓰지 않음 · 옮기기 · 다시 해도 같음 · 다른 파일은 덮지 않음", async () => {

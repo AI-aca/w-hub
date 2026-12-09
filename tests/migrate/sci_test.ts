@@ -16,6 +16,7 @@ import { studentAccess } from "../../supabase/functions/api/lib/admission_studen
 import { essayToken, linkToken } from "../../supabase/functions/api/lib/admission_link.ts";
 import { sha256 } from "../../supabase/functions/api/lib/util.ts";
 import "./sci_gifted_test.ts"; // 검수 낮음 고치기(12-08): 사람이 만든 입시 칸의 영재학교 결과 · 학교 채우기 ver — 먼저 돌고 자기 것을 지운다
+import "./catchup_test.ts"; // 다시 옮기기 따라잡기(12-09): 과학고·생기부분석 — 먼저 돌고 자기 것을 모두 지운다
 
 const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 const sql = postgres(URL, { prepare: false, max: 1, onnotice: () => {} });
@@ -213,9 +214,14 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
   });
 
   await t.step("중간 실패면 전부 안 들어감(대조가 어긋나면 한 트랜잭션 되돌림)", async () => {
-    await sql`insert into admission.essays (track_id, question_label, content, legacy_key) values (${recTrack}, '1', '가상 다른 글', ${REF.ps + U(1)})`;
-    await rejects(load(job, URL, data, { apply: true, runBy: "test", opts }), (e: Error) => !hasName(e.message) && /대조 불일치/.test(e.message) && /"fp_ps"/.test(e.message));
-    await sql`delete from admission.essays where legacy_key = ${REF.ps + U(1)}`;
+    // 넣는 도중 값이 바뀌는 잘못을 흉내(시험 표 트리거) — 사람이 고친 줄은 이제 '부딪힘'으로 원본 값으로 세므로 대조를 어긋나게 하지 않는다(따라잡기 시험 catchup_test.ts)
+    await sql.unsafe(`create or replace function pg_temp.gasang_bug() returns trigger language plpgsql as $f$ begin new.content := new.content || '!'; return new; end $f$;
+      create trigger gasang_bug before insert on admission.essays for each row when (new.legacy_key = '${REF.ps + U(1)}') execute function pg_temp.gasang_bug();`);
+    try {
+      await rejects(load(job, URL, data, { apply: true, runBy: "test", opts }), (e: Error) => !hasName(e.message) && /대조 불일치/.test(e.message) && /"fp_ps"/.test(e.message));
+    } finally {
+      await sql`drop trigger gasang_bug on admission.essays`;
+    }
     eq(await counts(), before, "학생·이력·링크 줄 하나도 남지 않음");
   });
 
@@ -224,7 +230,7 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
     eq([r.report.students_new, r.report.tracks_new, r.report.tracks_done, r.report.profiles_filled, r.report.essays, r.report.record_files, r.report.diags],
       [3, 3, 2, 1, 8, 2, 2]);
     eq([r.report.interviews, r.report.answers, r.report.schools, r.report.materials, r.report.access_rows], [1, 1, 1, 2, 2]);
-    eq([r.report.rows.fb, r.report.rows.set], [{ in: 1, exists: 1 }, { in: 4, not_moved: 3, dup_older: 1, dup_tie: 2 }]);
+    eq([r.report.rows.fb, r.report.rows.set], [{ in: 1, conflict: 1 }, { in: 4, not_moved: 3, dup_older: 1, dup_tie: 2 }]);
     eq([r.report.gifted, r.report.gifted_moved, r.report.gifted_not_moved, r.report.gifted_bad], ["column", 2, 0, 1], "옛 영재학교 결과를 영재학교 최종으로(대기·'-' 는 빈 값, '보류'는 넣지 않음)");
     eq((await sql`select a.source_key, p.gifted_school, p.gifted_1st, p.gifted_2nd, p.gifted_final, p.result_1st from people.student_aliases a
       join people.student_tracks t on t.student_id = a.student_id and t.track = 'sci'
