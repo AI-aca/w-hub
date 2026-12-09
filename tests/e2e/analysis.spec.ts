@@ -159,6 +159,41 @@ test("저장 실패(품질 5-D): 창으로 알리고 입력은 그대로·임시
   await page.unroute("**/api");
 });
 
+test("저장 뒤 다시 받기(남은 화면 일): 표를 지우지 않고 받는다 · 받는 동안 고친 칸은 지우지 않고 '저장 안 됨'으로 남김 → 다시 저장은 경고 없이", async ({ page }) => {
+  await open(page, "an-ed@test.kr");
+  const main = page.locator(".main");
+  await expect(main.getByLabel("2번째 줄 문항 내용")).toHaveValue("키를 넣은 뒤 문항");
+  // 저장 뒤 다시 받기(anaGet)를 1.5초 늦춘다 — 그동안 표가 '불러오는 중'으로 바뀌지 않고, 칸을 고칠 수 있어야 함
+  let slow = false;
+  await page.route("**/api", async (r) => {
+    if (!slow || !String(r.request().postData() ?? "").includes("\"anaGet\"")) return r.fallback();
+    slow = false;
+    await new Promise((ok) => setTimeout(ok, 1500));
+    await r.fallback();
+  });
+  await main.getByLabel("2번째 줄 문항 내용").fill("다시 받기 전 문항");
+  slow = true;
+  const got = page.waitForResponse((r) => String(r.request().postData() ?? "").includes("\"anaGet\""));
+  await main.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(page.getByText(/저장했습니다\. \(2문항/)).toBeVisible();
+  await expect(page.locator(".main .loading")).toHaveCount(0);
+  await main.getByLabel("2번째 줄 비고").fill("받는 동안 고친 비고");
+  await got;
+  await expect(main.getByRole("button", { name: "저장", exact: true })).toBeEnabled();
+  await expect(main.getByLabel("2번째 줄 비고")).toHaveValue("받는 동안 고친 비고");
+  await expect(main.getByLabel("2번째 줄 문항 내용")).toHaveValue("다시 받기 전 문항");
+  await expect(main.getByText("저장하지 않은 변경이 있습니다")).toBeVisible();
+  await page.unroute("**/api");
+  // 저장 표시는 새것으로 바뀌었으므로 다시 저장해도 '다른 분이 먼저 저장' 경고가 뜨지 않음(서버도 충돌 없이 받음)
+  const saved = page.waitForResponse((r) => String(r.request().postData() ?? "").includes("\"anaSave\""));
+  await main.getByRole("button", { name: "저장", exact: true }).click();
+  const j = await (await saved).json();
+  expect([j.ok, !!j.conflict, j.n]).toEqual([true, false, 2]);
+  await expect(page.getByRole("dialog", { name: "다른 분이 먼저 저장했습니다" })).toHaveCount(0);
+  await expect(main.getByText("저장하지 않은 변경이 있습니다")).toHaveCount(0);
+  await expect(main.getByLabel("2번째 줄 비고")).toHaveValue("받는 동안 고친 비고");
+});
+
 test("엑셀(CSV) 업로드: 지금 시험 행만 미리보기 → 적용 → 업로드 전으로 되돌리기", async ({ page }) => {
   await open(page, "an-ed@test.kr");
   const main = page.locator(".main");

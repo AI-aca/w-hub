@@ -71,8 +71,8 @@ export async function reloadCodes(app: App): Promise<void> {
   try { const c = await api<{ codes: Code[]; ai: boolean }>("anaCodes", {}); A.codes = c.codes; A.ai = c.ai; } catch { /* 다음에 */ }
   app.redraw();
 }
-/** 센터·학년도·과목의 시험 목록(원본 examList + schoolSummary) */
-export async function loadList(app: App, force = false): Promise<void> {
+/** 센터·학년도·과목의 시험 목록(원본 examList + schoolSummary). draw = false 면 받기만 하고 그리지 않는다(저장 뒤 다시 받기는 끝에 한 번만 그림) */
+export async function loadList(app: App, force = false, draw = true): Promise<void> {
   const key = `${A.center}|${A.year}|${A.subject}`;
   if (!force && A.listKey === key) return;
   A.listKey = key; if (!force) A.list = null;
@@ -80,7 +80,7 @@ export async function loadList(app: App, force = false): Promise<void> {
     const r = await api<{ papers: PaperItem[] }>("anaList", { center_id: A.center, school_year: A.year, subject: A.subject });
     if (A.listKey === key) A.list = r.papers;
   } catch (e) { if (A.listKey === key) A.err = errMsg(e); }
-  app.redraw();
+  if (draw) app.redraw();
 }
 export const paperIn = (school: number, grade: number, sem: number, period: string): PaperItem | undefined =>
   (A.list ?? []).find((p) => p.school_id === school && p.grade === grade && p.semester === sem && p.period === period);

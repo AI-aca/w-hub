@@ -50,21 +50,30 @@ async function offerDraft(app: App): Promise<void> {
   app.redraw();
 }
 
-/** 고른 시험 열기(원본 openEditor). 다른 시험으로 바뀌었으면 늦게 온 응답은 버린다 */
-export async function openEditor(app: App): Promise<void> {
+/** 고른 시험 열기(원본 openEditor). 다른 시험으로 바뀌었으면 늦게 온 응답은 버린다.
+ *  refresh = 같은 시험을 저장·되돌리기·삭제한 뒤 다시 받기: 표를 '불러오는 중'으로 지우지 않고 그대로 둔 채 받아서 값만 바꾼다
+ *  (남은 화면 일 — 200문항이면 표 전체를 새로 만드느라 저장이 늦고, 화면이 맨 위로 튀었다). 받는 동안 칸을 고쳤으면 고친 내용을 지우지 않는다. */
+export async function openEditor(app: App, refresh = false): Promise<void> {
   const key = keyStr();
   E.stop?.(); E.stop = null;
-  Object.assign(E, { key, loading: true, err: "", paper: null, rows: [], author: "", comment: "", memo: "", ver: 0, backup: null, dirty: false, upUndo: null, stampMsg: "" });
-  app.redraw();
+  const keep = refresh && E.key === key && !E.loading && !E.err;
+  // 다시 받기는 저장·되돌리기·삭제(run) 안에서만 부르고, run 이 끝날 때 한 번 그린다 — 표 200줄을 한 번 그리는 데 60~100ms 라 받기 전·뒤에 따로 그리지 않는다
+  if (keep) Object.assign(E, { upUndo: null, stampMsg: "" });
+  else {
+    Object.assign(E, { key, loading: true, err: "", paper: null, rows: [], author: "", comment: "", memo: "", ver: 0, backup: null, dirty: false, upUndo: null, stampMsg: "" });
+    app.redraw();
+  }
   try {
     const r = await api<{ layout: string; level: string; paper: PaperRow | null; questions: Question[]; backup: Backup | null; ver: number }>("anaGet", keyArgs());
     if (E.key !== key) return;
-    Object.assign(E, { paper: r.paper, rows: r.questions.map((q) => ({ ...q })), author: r.paper?.author ?? "", comment: r.paper?.comment ?? "", memo: r.paper?.memo ?? "",
-      ver: r.ver, backup: r.backup, layout: r.layout, level: r.level, loading: false });
+    const typed = keep && E.dirty; // 받는 동안 고친 것: 내용은 화면 것을 두고(임시 저장본에도 있음) 저장 표시·직전 저장본만 새로
+    Object.assign(E, typed ? { paper: r.paper, ver: r.ver, backup: r.backup, layout: r.layout, level: r.level, loading: false }
+      : { paper: r.paper, rows: r.questions.map((q) => ({ ...q })), author: r.paper?.author ?? "", comment: r.paper?.comment ?? "", memo: r.paper?.memo ?? "",
+        ver: r.ver, backup: r.backup, layout: r.layout, level: r.level, loading: false });
     if (!E.rows.length) addRows(E.rows, 5);
     watchStamp(app, key);
-    app.redraw();
-    await offerDraft(app);
+    if (!keep) app.redraw();
+    if (!keep) await offerDraft(app); // 다시 받기는 방금 저장한 뒤라 물을 임시 저장본이 없다(받는 동안 고친 것은 화면에 그대로)
   } catch (e) { if (E.key === key) { E.loading = false; E.err = errMsg(e); app.redraw(); } }
 }
 /** 화면에 들어올 때마다: 30초 확인이 멈춰 있으면(다른 메뉴·로그아웃) 다시 켠다 */
@@ -140,7 +149,7 @@ async function doSave(app: App, fixed: number, force: boolean, spellSkipped = fa
     if (r.conflict) { showConflict(app, r, "저장", () => void doSave(app, fixed, true, spellSkipped)); return; }
     dropDraft(); E.dirty = false;
     toast(r.unchanged ? "바뀐 내용이 없습니다." : `저장했습니다. (${r.n}문항${fixed ? ` · 존칭·오타 ${fixed}곳 정정` : ""})${spellSkipped ? " · AI 키가 없어 존칭·오타 분석은 건너뜀" : ""}`, "ok");
-    await Promise.all([loadList(app, true), openEditor(app)]);
+    await Promise.all([loadList(app, true, false), openEditor(app, true)]);
   });
 }
 
@@ -165,7 +174,7 @@ export async function restoreClick(app: App): Promise<void> {
     const r = await api<Stamp & { n: number }>("anaRestore", { ...keyArgs(), base: E.ver });
     if (r.conflict) { showConflict(app, r, "되돌리기"); return; }
     dropDraft(); E.dirty = false; toast(`직전 저장본으로 되돌렸습니다. (${r.n}문항)`, "ok");
-    await Promise.all([loadList(app, true), openEditor(app)]);
+    await Promise.all([loadList(app, true, false), openEditor(app, true)]);
   });
 }
 
@@ -177,7 +186,7 @@ export async function deleteClick(app: App): Promise<void> {
     const r = await api<Stamp>("anaDelete", { ...keyArgs(), base: E.ver });
     if (r.conflict) { showConflict(app, r, "삭제"); return; }
     dropDraft(); E.dirty = false; toast("삭제했습니다.", "ok");
-    await Promise.all([loadList(app, true), openEditor(app)]);
+    await Promise.all([loadList(app, true, false), openEditor(app, true)]);
   });
 }
 

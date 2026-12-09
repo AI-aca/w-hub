@@ -41,9 +41,10 @@ input,select{font:inherit}
 @property --mfl{syntax:"<length>";inherits:false;initial-value:0px}
 @property --mfr{syntax:"<length>";inherits:false;initial-value:26px}
 @keyframes menu-fade{0%{--mfl:0px;--mfr:26px}6%{--mfl:26px}94%{--mfr:26px}100%{--mfl:26px;--mfr:0px}}
-/* 좁은 화면(600px 아래, 품질 3차): 위쪽 띠가 한 줄에 들어가게 — 로고는 'W' 표시만, 작업 공간 단추·메뉴는 줄바꿈 없이,
-   사용자는 동그라미만(누르면 이름·로그아웃). 메뉴는 남은 자리에서 옆으로 밀고, 오른쪽 끝을 흐리게 해 더 있다는 것을 보인다. 넓은 화면은 그대로 */
-@media (max-width:600px){
+/* 좁은 화면(767px 아래, 품질 3차 → 남은 화면 일에서 600 → 767): 위쪽 띠가 한 줄에 들어가게 — 로고는 'W' 표시만, 작업 공간 단추·메뉴는 줄바꿈 없이,
+   사용자는 동그라미만(누르면 이름·로그아웃). 메뉴는 남은 자리에서 옆으로 밀고, 오른쪽 끝을 흐리게 해 더 있다는 것을 보인다. 넓은 화면은 그대로.
+   601~700px 에서 '관리'가 흐림 표시도 없이 잘리던 것을 이 규칙으로 막는다 */
+@media (max-width:767px){
   .top{gap:4px;padding:0 10px}
   .top .logo{flex:none;font-size:0;gap:0;margin-right:2px}
   .top .logo i{font-size:13px}
@@ -65,8 +66,18 @@ input,select{font:inherit}
   .top .me{flex:none;margin-left:2px}
   .top .me button{font-size:0;gap:0;padding:0}
 }
+/* 휴대폰(560px 아래): 한 줄에 다 넣으면 메뉴 칸이 130~250px 뿐이라 '입시·관리'가 화면 밖에 숨었다(밀어야 보임).
+   위 줄 = 로고·작업 공간·사용자, 아래 줄 = 메뉴(화면 넓이 전체)로 나눠 메뉴가 밀지 않고 한눈에 보이게 한다.
+   메뉴가 더 많아 넘치면 위의 옆으로 밀기·끝 흐림이 그대로 쓰인다. 띠 높이는 --top-h 하나로 몸통(.body)과 맞춘다 */
+@media (max-width:560px){
+  :root{--top-h:92px}
+  .top{height:var(--top-h);flex-wrap:wrap;align-content:space-between;padding:8px 10px 0;row-gap:0}
+  .top .sp{display:block}
+  .top .menu{order:9;flex:0 0 calc(100% + 20px);height:40px;margin:0 -10px;padding:0 22px 0 4px;border-top:1px solid var(--line2)}
+  .top .menu a{padding:0 10px}
+}
 /* 몸통 */
-.body{position:fixed;inset:56px 0 0 0;display:flex}
+.body{position:fixed;inset:var(--top-h,56px) 0 0 0;display:flex}
 .side{width:252px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;flex:none}
 .side .s1{padding:14px 14px 10px;border-bottom:1px solid var(--line2);display:flex;flex-direction:column;gap:8px}
 .side .s2{flex:1;overflow:auto;padding:8px}
