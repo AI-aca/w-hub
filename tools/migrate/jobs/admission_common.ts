@@ -157,3 +157,35 @@ for v_rec in select c.conrelid::regclass::text as tbl, a.attname as col, c.confr
     case v_rec.tbl ${oursSql} else 'false' end);
 end loop;`;
 }
+
+/**
+ * 다시 옮기기 '따라잡기'(원장님 결정 12-09: 옛 사이트를 닫지 않으므로 여러 번 다시 옮긴다). 규칙 = W-HUB 에서 사람이 고친 것이 이긴다.
+ *   줄(또는 입시 칸 하나)마다 '마지막으로 넣은 값의 지문'을 core.migration_rows(0018)에 적어 두고, 다시 옮길 때 견준다.
+ *     add       W-HUB 에 줄이 없고 적어 둔 지문도 없음 → 넣는다(넣음)
+ *     gone_whub W-HUB 에 줄이 없는데 지문은 있음 → 사람이 지운 것, 다시 넣지 않는다(W-HUB 에서 지움)
+ *     same      W-HUB 값 = 옛 값 → 그대로(지문만 적음)
+ *     fix       W-HUB 값 = 적어 둔 지문(사람이 손대지 않음)이고 옛 값이 바뀜 → 옛 새 값으로 고친다(고침)
+ *               지문이 아직 없으면(이 규칙 전에 넣은 줄) 표마다 '손대지 않은 표시'(base)로 대신 판단한다
+ *     conflict  그 밖(사람이 고침) → 덮지 않고 '부딪힘' 목록(옛 번호만)
+ *   unt = 지문과 상관없이 꼭 맞아야 하는 조건(예: 자소서 이력 뒤에 사람이 이어 쓴 글이 없음).
+ *   옛 쪽에서 지워진 줄은 W-HUB 에서 지우지 않고 '옛 쪽에서 지워짐 N건'(old_gone)으로만 낸다.
+ *   대조(checkTarget)는 부딪힘·W-HUB 에서 지움 줄을 원본 값으로 센다(넣지 않은 줄과 같은 방식) — 그래서 사람이 고친 줄 때문에 넣기가 되돌려지지 않는다.
+ */
+export const STATE = (job: string, key: string) => String.raw`(select m_.fp from core.migration_rows m_ where m_.job = '${job}' and m_.key = ${key})`;
+export const CLS = (o: { has: string; sfp: string; cfp: string; pfp: string; unt?: string; base?: string }) => String.raw`case
+    when not (${o.has}) then case when ${o.pfp} is null then 'add' else 'gone_whub' end
+    when ${o.cfp} = ${o.sfp} then 'same'
+    when (${o.unt ?? "true"}) and (${o.pfp} = ${o.cfp} or (${o.pfp} is null and (${o.base ?? "true"}))) then 'fix' else 'conflict' end`;
+/** 따라잡기 결과 표(cu: t·id·k·cls·sfp)에서 넣음·고침·그대로 줄의 지문을 적는다(값이 바뀐 줄만 고침) */
+export const SAVE_STATE = (job: string, cu: string) => String.raw`
+insert into core.migration_rows (job, key, fp) select distinct on (k) '${job}', k, sfp from ${cu} where cls in ('add', 'fix', 'same') order by k
+  on conflict (job, key) do update set fp = excluded.fp, updated_at = now() where core.migration_rows.fp <> excluded.fp;`;
+/** 미리 보기·결과 칸: 종류(t)마다 결과별 수 + 부딪힘·W-HUB 에서 지움 목록(옛 번호·칸 이름만) */
+export const CU_SUMMARY = (cu: string) => String.raw`jsonb_build_object(
+    'by_type', coalesce((select jsonb_object_agg(t, o) from (select t, jsonb_object_agg(cls, n) as o from (select t, cls, count(*) as n from ${cu} group by 1, 2) a group by 1) b), '{}'),
+    'total', coalesce((select jsonb_object_agg(cls, n) from (select cls, count(*) as n from ${cu} group by 1) a), '{}'),
+    'conflicts', coalesce((select jsonb_agg(k order by k) from ${cu} where cls = 'conflict'), '[]'),
+    'gone_whub', coalesce((select jsonb_agg(k order by k) from ${cu} where cls = 'gone_whub'), '[]'),
+    'words', 'add = 넣음, fix = 고침(사람이 손대지 않은 줄을 옛 새 값으로), conflict = 부딪힘(사람이 고친 줄 — 덮지 않음, conflicts 의 열쇠는 종류:옛 번호[:칸]), same = 그대로, gone_whub = W-HUB 에서 사람이 지움(다시 넣지 않음)')`;
+/** 되돌리기: 이 작업의 지문을 모두 지운다(다시 넣으면 처음 넣기와 같게). 남긴 줄은 다음에 '손대지 않은 표시'로 판단 */
+export const UNDO_STATE = (job: string) => String.raw`delete from core.migration_rows where job = '${job}';`;
