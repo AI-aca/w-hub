@@ -148,7 +148,9 @@ async function conflict(q: Q, here: boolean): Promise<void> {
     document.querySelector("[data-testid=weekly-conflict]")?.closest("dialog")?.addEventListener("close", () => ok("theirs"));
   }))) as string;
   if (pick === "mine") { await enqueue(q.app, q.sid, q.cid, q.st, q.f, q.raw, q.label, theirs); return; }
-  UI.failed = false; W.saved = `다른 분 값을 그대로 두었습니다 ${hm()}`; q.app.redraw();
+  // 다른 칸이 아직 저장 안 됐으면 그 안내를 지우지 않는다(PR #80 고침 확인 검수 F-3)
+  if (RQ.size) status(); else { UI.failed = false; W.saved = `다른 분 값을 그대로 두었습니다 ${hm()}`; }
+  q.app.redraw();
 }
 
 /** 보내기 전에 화면에서 거르는 틀린 값(서버와 같은 규칙: areas/weekly/actions.ts clean·putRecord). 맞으면 "" */
@@ -189,10 +191,12 @@ async function enqueue(app: App, sid: number, cid: number, st: string, f: Field,
   const pk = qKey(sid, cid, st, f);
   const q: Q = { key: pk, app, sid, cid, st, f, before, label, raw, ...RQ.stamp(), exam: sid, fails: 0 };
   if (!RQ.has(pk)) D.sending(pk); // 보관 중인 칸을 다시 고치면 보관 값만 바꿔 보낸다(보관은 저장 끝까지 유지)
+  const first = RQ.size === 0; // 알림은 처음 못 보낸 칸에서 한 번만(칸마다 띄우면 알림이 쌓여 표를 가린다. 그 뒤는 저장 상태 글자가 개수를 알림)
+  // 먼저 줄에 세운 뒤 그린다: 고르기·체크 칸은 '보내는 중인 값'(RQ.current)을 보이므로, 그리기 전에 세워야 고른 값이 옛 값으로 튀지 않는다
+  const sent = RQ.send(q);
   UI.pend++; app.redraw();
   try {
-    const first = RQ.size === 0; // 알림은 처음 못 보낸 칸에서 한 번만(칸마다 띄우면 알림이 쌓여 표를 가린다. 그 뒤는 저장 상태 글자가 개수를 알림)
-    const s = await track(RQ.send(q));
+    const s = await track(sent);
     if (s === "ok") { W.saved = `저장됨 ${hm()}`; UI.failed = false; }
     if (s === "offline") { if (first) toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 화면에 남겨 두고, 연결되면 다시 보냅니다.", "bad"); RQ.arm(() => { status(); app.redraw(); }); }
   } finally { UI.pend--; status(); app.redraw(); }
@@ -245,7 +249,10 @@ function grid(app: App, sh: Sheet, sid: number, cid: number, ed: boolean): Templ
   const heldTip = "저장 안 됨 — 연결되면 다시 보냅니다(서버 오류가 이어지면 [지금 다시 보내기])";
   const held = (st: string, f: Field) => RQ.has(qKey(sid, cid, st, f));
   const mark = (st: string, f: Field) => (held(st, f) ? "outline:2px solid var(--bad);outline-offset:-2px" : "");
-  const shown = (st: string, f: Field, v: unknown) => RQ.get(qKey(sid, cid, st, f))?.raw ?? (v == null ? "" : String(v));
+  // 보내는 중·보관 중인 값이 있으면 그 값, 없으면 서버 값
+  const shown = (st: string, f: Field, v: unknown) => RQ.current(qKey(sid, cid, st, f))?.raw ?? RQ.get(qKey(sid, cid, st, f))?.raw ?? (v == null ? "" : String(v));
+  // 고르기·체크 칸은 .value/.checked 를 live() 로 묶는다: 충돌 때 revert 가 칸을 직접 바꾼 뒤에도 다시 그리면 지금 값으로 맞춘다
+  // (option 의 selected 만으로는 한 번 바뀐 고르기 칸이 따라오지 않음 — PR #80 고침 확인 검수 F-1). 처음 그릴 때는 ?selected 가 맞춘다.
   const num = (st: string, f: Field, v: number | null, max: number, step = "1", ph = "", tip = "") => {
     const k = qKey(sid, cid, st, f), saved = v == null ? "" : String(v), h = held(st, f);
     return html`<td class="inp"><input type="number" min="0" max=${String(max)} step=${step} inputmode="decimal" style=${mark(st, f)}
@@ -267,10 +274,10 @@ function grid(app: App, sh: Sheet, sid: number, cid: number, ed: boolean): Templ
       const id = st.student_id;
       return html`<tr class=${r?.att === "결석" ? "abs" : ""}>
         <td class="fx" style="left:0"><b>${st.name}</b>${st.name_no > 1 ? html`<small class="note"> (${st.name_no})</small>` : nothing}</td>
-        <td class="inp sel3"><select ?disabled=${!ed} style=${mark(id, "att")} title=${held(id, "att") ? heldTip : ""} @change=${sv(id, "att")} aria-label="출결" aria-invalid=${held(id, "att") ? "true" : "false"} data-k=${qKey(sid, cid, id, "att")}>${[["", "출석"], ["지각", "지각"], ["결석", "결석"]].map(([v, l]) => html`<option value=${v} ?selected=${shown(id, "att", r?.att === "출석" ? "" : r?.att) === v}>${l}</option>`)}</select></td>
-        <td class="c"><input type="checkbox" .checked=${shown(id, "book", r?.book === true) === "true"} style=${mark(id, "book")} title=${held(id, "book") ? heldTip : ""} ?disabled=${!ed} @change=${sv(id, "book")} aria-label="교재 미지참" aria-invalid=${held(id, "book") ? "true" : "false"} data-k=${qKey(sid, cid, id, "book")}></td>
+        <td class="inp sel3"><select .value=${live(shown(id, "att", r?.att === "출석" ? "" : r?.att))} ?disabled=${!ed} style=${mark(id, "att")} title=${held(id, "att") ? heldTip : ""} @change=${sv(id, "att")} aria-label="출결" aria-invalid=${held(id, "att") ? "true" : "false"} data-k=${qKey(sid, cid, id, "att")}>${[["", "출석"], ["지각", "지각"], ["결석", "결석"]].map(([v, l]) => html`<option value=${v} ?selected=${shown(id, "att", r?.att === "출석" ? "" : r?.att) === v}>${l}</option>`)}</select></td>
+        <td class="c"><input type="checkbox" .checked=${live(shown(id, "book", r?.book === true) === "true")} style=${mark(id, "book")} title=${held(id, "book") ? heldTip : ""} ?disabled=${!ed} @change=${sv(id, "book")} aria-label="교재 미지참" aria-invalid=${held(id, "book") ? "true" : "false"} data-k=${qKey(sid, cid, id, "book")}></td>
         ${num(id, "beh", r?.beh ?? null, 50)}${num(id, "nt", r?.nt ?? null, 50)}
-        <td class="inp sel3"><select ?disabled=${!ed} style=${mark(id, "hw")} title=${held(id, "hw") ? heldTip : ""} @change=${sv(id, "hw")} aria-label="과제" aria-invalid=${held(id, "hw") ? "true" : "false"} data-k=${qKey(sid, cid, id, "hw")}>${["", "A", "B", "C", "D"].map((o) => html`<option value=${o} ?selected=${shown(id, "hw", r?.hw) === o}>${o || "—"}</option>`)}</select></td>
+        <td class="inp sel3"><select .value=${live(shown(id, "hw", r?.hw))} ?disabled=${!ed} style=${mark(id, "hw")} title=${held(id, "hw") ? heldTip : ""} @change=${sv(id, "hw")} aria-label="과제" aria-invalid=${held(id, "hw") ? "true" : "false"} data-k=${qKey(sid, cid, id, "hw")}>${["", "A", "B", "C", "D"].map((o) => html`<option value=${o} ?selected=${shown(id, "hw", r?.hw) === o}>${o || "—"}</option>`)}</select></td>
         ${num(id, "act", r?.act ?? null, 50)}${num(id, "test", r?.test ?? null, 100, "0.1")}
         ${inf.mock ? num(id, "mock", r?.mock ?? null, inf.mock_max ?? 1000, "0.1", r?.att === "결석" ? "안 봄" : "",
           r?.att === "결석" ? "결석 — 이 과목은 '안 봄'으로 보고 본 과목만으로 합계·등수를 냅니다(점수를 넣으면 점수가 우선)" : "") : nothing}

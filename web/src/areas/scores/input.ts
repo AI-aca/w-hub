@@ -87,7 +87,7 @@ const RQ = cellQueue<Q>({
 /** 보관을 모두 비운다(작업공간을 바꿀 때. 로그인이 바뀌면 cell_queue 가 스스로 비운다). 남은 칸이 있었으면 알린다. */
 export const clearQueue = (why: string): void => RQ.clear(why);
 function status(): void {
-  if (RQ.size) { UI.failed = true; UI.saved = RQ.stuck ? `⚠ 저장 못 한 칸 ${RQ.size}개 · 서버 오류 — [다시 시도]를 눌러 주세요` : `⚠ 저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다`; }
+  if (RQ.size) { UI.failed = true; UI.saved = RQ.stuck ? `⚠ 저장 못 한 칸 ${RQ.size}개 · 서버 오류 — [다시 시도]를 눌러 주세요` : `⚠ 저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다(이 탭을 닫거나 새로 고치면 사라집니다)`; }
   else if (UI.failed) {
     // 보관이 비었어도 마지막 저장이 성공일 때만 '저장됨'(버렸거나 충돌로 끝났으면 실패로 남긴다 — PR #80 검수 R-3)
     if (RQ.last === "ok") { UI.failed = false; UI.saved = `✓ 자동 저장됨 ${hm()}`; } else UI.saved = "⚠ 저장하지 못한 칸이 있습니다 · 알림을 확인해 주세요";

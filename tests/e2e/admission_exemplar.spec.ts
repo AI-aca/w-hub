@@ -177,6 +177,29 @@ test("② 추출(관리): 고르기 → 확인 → 바로 저장 → ③에 신�
   await expect(card).toContainText("추출 대기 중인 파일이 없습니다.");
 });
 
+test("저장된 사례 목록: 앞서 보낸 '거르기 풀기' 응답이 뒤에 보낸 검색 응답보다 늦게 와도 검색 결과를 덮지 않음(흔들림 원인, PR #80 고침 확인 검수 5절)", async ({ page }) => {
+  await open(page, "ex-ad@test.kr", "/#/weiz/admission/exemplars");
+  const saved = page.getByLabel("저장된 합격 사례");
+  await expect(saved.getByRole("status")).toContainText("조건에 맞는 4건");
+  await saved.getByLabel("합격 구분 거르기").selectOption("none");
+  await expect(saved.locator("tbody tr")).toHaveCount(1);
+  // 거르기를 풀고(검색어 없음) 바로 검색: 앞 요청의 응답만 1.5초 늦춘다
+  await page.route((u) => u.href === API, async (route: Route) => {
+    const b = route.request().postDataJSON() as Record<string, unknown> | null;
+    if (b?.action === "admExList" && !b.q) await new Promise((ok) => setTimeout(ok, 1500));
+    await route.fallback();
+  });
+  await saved.getByLabel("합격 구분 거르기").selectOption("");
+  await saved.getByLabel("내용 검색").fill("빛의 굴절");
+  await saved.getByLabel("내용 검색").press("Enter");
+  await expect(saved.locator("tbody tr")).toHaveCount(1);
+  await expect(saved.locator("tbody tr")).toContainText("빛의 굴절");
+  await page.waitForTimeout(2000); // 늦은 응답이 도착한 뒤에도
+  await expect(saved.locator("tbody tr")).toHaveCount(1);
+  await expect(saved.locator("tbody tr")).toContainText("빛의 굴절");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 test("③ 저장된 사례(관리): 분류·구분·검색 → 고치기(겹침 막음) → 삭제 · ④ 이름·학교 고치기 → 숨기기 → 숨긴 파일 보기 → 다시 보이기", async ({ page }) => {
   await open(page, "ex-ad@test.kr", "/#/weiz/admission/exemplars");
   const saved = page.getByLabel("저장된 합격 사례");
@@ -185,9 +208,11 @@ test("③ 저장된 사례(관리): 분류·구분·검색 → 고치기(겹침 
   await expect(saved.locator("tbody tr")).toHaveCount(1);
   await expect(saved.locator("tbody tr")).toContainText("기존 요약");
   await saved.getByLabel("합격 구분 거르기").selectOption("");
+  await expect(saved.locator("tbody tr")).toHaveCount(4); // 거르기를 푼 목록을 받은 뒤 검색(기다리지 않으면 앞 상태 1줄을 보고 지나가 '수정'이 4개 잡히던 흔들림)
   await saved.getByLabel("내용 검색").fill("빛의 굴절");
   await saved.getByLabel("내용 검색").press("Enter");
   await expect(saved.locator("tbody tr")).toHaveCount(1);
+  await expect(saved.locator("tbody tr")).toContainText("빛의 굴절");
   await saved.locator("tbody tr").getByRole("button", { name: "수정" }).click();
   await saved.getByLabel("고칠 내용").fill("가상 기존 요약 문장으로 자석을 탐구함");
   await saved.getByRole("button", { name: "저장" }).click();

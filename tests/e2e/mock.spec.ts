@@ -291,6 +291,7 @@ test("확인 검수 1·2: 보관 칸은 다른 시험으로 옮겨도 마저 보
   await page.getByLabel("모의다 과학 2번").fill("4");
   await page.getByLabel("모의다 과학 2번").blur();
   await expect(page.locator(".mk-st")).toContainText("저장 실패 1칸");
+  await expect(page.locator(".mk-st")).toContainText("이 탭을 닫거나 새로 고치면 사라집니다"); // 보관은 메모리뿐이라 탭을 닫으면 사라짐을 알림(PR #80 고침 확인 검수 F-4)
   const other = (await call(request, S.owner, "mockCreate", { school_year: 2028, round: 9, title: "옮겨 갈 시험" })).id;
   await page.goto(`/#/weiz/scores/${other}/input`);
   await expect(page.locator(".main")).toContainText("옮겨 갈 시험");
