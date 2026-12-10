@@ -19,6 +19,7 @@ import { saving, track } from "./busy";
 import { inputAlerts } from "./alerts";
 import { EV } from "../../shared/core/class_words";
 import { grow } from "../../shared/ui/textbox";
+import { saveState } from "../../shared/ui/save_state";
 
 interface Info { on_date: string; start_t: string; end_t: string; week_label: string; mock: boolean; mock_max: number | null; subject: string | null; category: string | null; staff: string | null; staff_email: string | null; class_name: string }
 interface Rec { student_id: string; att: string | null; book: boolean | null; beh: number | null; nt: number | null; hw: string | null; act: number | null; test: number | null; mock: number | null; ver: number; updated_by: string }
@@ -124,7 +125,7 @@ export const clearQueue = (why: string): void => RQ.clear(why);
 function status(): void {
   if (RQ.size) {
     UI.failed = true;
-    W.saved = RQ.stuck ? `⚠ 저장 못 한 칸 ${RQ.size}개 · 서버 오류 — [지금 다시 보내기]를 눌러 주세요`
+    W.saved = RQ.stuck ? `⚠ 저장 못 한 칸 ${RQ.size}개 · 서버 오류 — 머리 오른쪽 [저장 안 됨]을 눌러 다시 보내 주세요`
       : `⚠ 저장 안 된 칸 ${RQ.size}개 · 연결되면 다시 보냅니다(이 탭을 닫거나 새로 고치면 사라집니다)`;
   } else if (UI.failed) {
     // 보관이 비었어도 마지막 저장이 성공일 때만 '저장됨'(버렸거나 충돌로 끝났으면 실패로 남긴다 — PR #80 검수 R-3)
@@ -151,7 +152,8 @@ async function conflict(q: Q, here: boolean): Promise<void> {
   }))) as string;
   if (pick === "mine") { await enqueue(q.app, q.sid, q.cid, q.st, q.f, q.raw, q.label, theirs); return; }
   // 다른 칸이 아직 저장 안 됐으면 그 안내를 지우지 않는다(PR #80 고침 확인 검수 F-3)
-  if (RQ.size) status(); else { UI.failed = false; W.saved = `다른 분 값을 그대로 두었습니다 ${hm()}`; }
+  // 내 값은 저장되지 않았으므로 저장 표시는 '저장됨'이 아니라 비우고(서버가 확인한 내 저장이 없음), 고른 결과는 알림으로
+  if (RQ.size) status(); else { UI.failed = false; W.saved = ""; toast(`다른 분 값을 그대로 두었습니다 ${hm()}`); }
   q.app.redraw();
 }
 
@@ -227,13 +229,14 @@ export function inputMain(app: App, sidPart?: string, cidPart?: string): Templat
   </div>`;
   const sh = W.sheet;
   const inf = sh?.info;
-  // 저장 상태·다시 보내기: 표가 없어도(다른 반 불러오기 실패) 저장 안 된 칸이 있으면 보인다(PR #80 검수 R-8)
-  const saveBar = html`<span class="note mk-st ${UI.failed ? "bad" : ""}" aria-live="polite" data-testid="weekly-save">${UI.pend ? "저장 중…" : W.saved}</span>
-      ${RQ.size ? html`<button class="btn sm" @click=${() => retryNow(app)}>지금 다시 보내기</button>` : nothing}`;
+  // 저장 상태·다시 보내기: 공용 저장 표시(머리 오른쪽). 표가 없어도(다른 반 불러오기 실패) 저장 안 된 칸이 있으면 보인다(PR #80 검수 R-8).
+  // 서버가 답한 뒤에만 '저장됨'. 자세한 말(몇 칸 보관 중·다른 분 값을 둠 등)은 마우스를 올리면 보인다.
+  const save = saveState(UI.pend ? "saving" : UI.failed || RQ.size ? "failed" : W.saved ? "saved" : "",
+    { detail: W.saved.replace(/^[✓⚠] /, ""), retry: RQ.size ? () => void retryNow(app) : undefined });
   return html`${head({ cond: classCond(app), crumb: "실전특강 › 평가", title: "성적 입력",
     chips: inf ? html`<span class="chip">${dlabel(inf.on_date)} ${inf.start_t}~${inf.end_t}</span><span class="chip info">${inf.class_name}</span>
       ${inf.subject ? html`<span class="chip">${inf.subject}</span>` : nothing}${inf.staff ? html`<span class="chip">${inf.staff}</span>` : nothing}
-      ${inf.mock ? html`<span class="chip warn">${EV} 회차</span>` : nothing}${saveBar}` : saveBar,
+      ${inf.mock ? html`<span class="chip warn">${EV} 회차</span>` : nothing}` : undefined, save,
     actions: ed && sh ? html`<button class="btn" @click=${() => { W.paste = !W.paste; app.redraw(); }}>엑셀에서 붙여넣기</button>` : undefined })}
   <div class="content">${bar}${inputAlerts(app, sid, cid, weeklyDirty.n)}${W.paste && ed && sh ? pastePanel(app, sh, sid, cid) : nothing}${W.err ? html`<div class="card"><div class="empty">${W.err}<br><button class="btn" style="margin-top:10px" @click=${() => load(app, sid, cid)}>다시 불러오기</button></div></div>`
     : !sh ? html`<div class="loading">불러오는 중…</div>` : grid(app, sh, sid, cid, ed)}</div>`;
@@ -248,7 +251,7 @@ function grid(app: App, sh: Sheet, sid: number, cid: number, ed: boolean): Templ
     void save(app, sid, cid, st, f, v, el);
   };
   // 저장 안 된 칸(보관 중): 쓴 값을 그대로 보이고 빨간 테두리·설명을 단다. 숫자 칸의 쓰던 글은 drafts 가 다시 그려도 지킨다.
-  const heldTip = "저장 안 됨 — 연결되면 다시 보냅니다(서버 오류가 이어지면 [지금 다시 보내기])";
+  const heldTip = "저장 안 됨 — 연결되면 다시 보냅니다(서버 오류가 이어지면 머리 오른쪽 [저장 안 됨])";
   const held = (st: string, f: Field) => RQ.has(qKey(sid, cid, st, f));
   const mark = (st: string, f: Field) => (held(st, f) ? "outline:2px solid var(--bad);outline-offset:-2px" : "");
   // 보내는 중·보관 중인 값이 있으면 그 값, 없으면 서버 값

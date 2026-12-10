@@ -84,7 +84,7 @@ test("성적 입력: 그사이 다른 분이 같은 칸을 바꿨으면 거절�
   const row = page.locator("table.wk tbody tr", { hasText: "가상수강" });
   const test1 = row.getByLabel("test");
   await test1.fill("70"); await test1.blur();
-  await expect(page.locator(".chip, .note").filter({ hasText: "저장됨" }).first()).toBeVisible();
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
   // 다른 분(서버로 직접)이 70 을 보고 85 로 바꿈
   await call(request, "recordSave", { session_id: S.sat, class_id: S.cls, student_id: S.stu, field: "test", value: 85, from: 70 });
   await test1.fill("90"); await test1.blur();
@@ -116,7 +116,7 @@ test("성적 입력: 같은 칸을 응답 전에 또 고쳐도(서버가 반올�
   await expect(test1).toHaveValue("85");
   for (const v of ["87.25", "88", "88.04"]) { await test1.fill(v); await test1.blur(); }
   await expect.poll(() => sent.length, { timeout: 10_000 }).toBe(2);
-  await expect(page.locator(".chip, .note").filter({ hasText: "저장됨" }).first()).toBeVisible();
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
   await expect(page.locator(".toast").filter({ hasText: "다른 분" })).toHaveCount(0);
   // 같은 칸은 차례로 보내고, 앞 저장이 끝나기 전에 더 새 값이 들어오면 사이 값(88)은 보내지 않는다(PR #80 검수 R-5: 늦게 실패한 옛 값이 새 값을 덮지 않게).
   // from 은 서버가 돌려준 마지막 값(87.25 → 87.3)

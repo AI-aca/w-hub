@@ -37,7 +37,8 @@ async function as(page: Page, email: string, name = "") {
   await loginAs(page, email, name);
 }
 const cell = (page: Page, who: string, label: string) => page.locator("table.wk tbody tr", { hasText: who }).getByLabel(label);
-const status = (page: Page) => page.getByTestId("weekly-save");
+// 저장 상태 = 머리 오른쪽 공용 저장 표시(보이는 말 + 마우스를 올리면 보이는 자세한 말)
+const status = async (page: Page) => { const el = page.locator(".hsave .savest"); return (await el.count()) ? `${await el.textContent()} ${await el.getAttribute("title") ?? ""}` : ""; };
 
 test("준비: 과정·학기·반·회차·수강생 2명, 수업 보기만 선생님·관리 없는 선생님", async ({ request }) => {
   S.owner = await token(request, "owner@test.kr");
@@ -82,14 +83,14 @@ test("1-1 성적 입력: 연결이 끊겨도 표와 쓴 값이 남고(빨간 테
   await expect(cell(page, "가상두리", "test")).toHaveValue("64.5");
   await expect(cell(page, "가상하나", "test")).toHaveAttribute("aria-invalid", "true");
   await expect(cell(page, "가상하나", "출결")).toHaveValue("지각");
-  await expect(status(page)).toContainText("저장 안 된 칸 3개");
-  await expect(page.getByRole("button", { name: "지금 다시 보내기" })).toBeVisible();
+  await expect.poll(() => status(page)).toContain("저장 안 된 칸 3개");
+  await expect(page.getByRole("button", { name: "저장 안 됨, 눌러서 다시 시도" })).toBeVisible();
   await shot2(page, "Q97_1-1_끊김_보관");
   // 다시 이어짐 → [지금 다시 보내기]
   down = false;
-  await page.getByRole("button", { name: "지금 다시 보내기" }).click();
-  await expect(status(page)).toContainText("저장됨");
-  await expect(page.getByRole("button", { name: "지금 다시 보내기" })).toHaveCount(0);
+  await page.getByRole("button", { name: "저장 안 됨, 눌러서 다시 시도" }).click();
+  await expect.poll(() => status(page)).toContain("저장됨");
+  await expect(page.getByRole("button", { name: "저장 안 됨, 눌러서 다시 시도" })).toHaveCount(0);
   await expect(cell(page, "가상하나", "test")).toHaveAttribute("aria-invalid", "false");
   const sh = await call(request, "weeklySheet", { session_id: S.sess, class_id: S.cls });
   const rec = (n: string) => sh.records.find((r: J) => r.student_id === S.stu[n]);
@@ -111,10 +112,10 @@ test("1-1 성적 입력: 서버 오류(500)가 나도 값이 되돌아가지 않
     return route.fallback();
   });
   await cell(page, "가상하나", "test").fill("81"); await cell(page, "가상하나", "test").blur();
-  await expect(status(page)).toContainText("저장 안 된 칸 1개");
+  await expect.poll(() => status(page)).toContain("저장 안 된 칸 1개");
   await expect(cell(page, "가상하나", "test")).toHaveValue("81"); // 옛 값으로 돌아가지 않음
   // 5초마다 저절로 다시 보냄
-  await expect(status(page)).toContainText("저장됨", { timeout: 15_000 });
+  await expect.poll(() => status(page), { timeout: 15_000 }).toContain("저장됨");
   await expect(cell(page, "가상하나", "test")).toHaveValue("81");
   const sh = await call(request, "weeklySheet", { session_id: S.sess, class_id: S.cls });
   expect(sh.records.find((r: J) => r.student_id === S.stu["가상하나"]).test).toBe(81);
