@@ -39,11 +39,26 @@ input,select{font:inherit}
 .me{display:flex;align-items:center;gap:8px;margin-left:6px;font-weight:600}
 .me i{width:30px;height:30px;border-radius:50%;background:#e5e7eb;display:grid;place-items:center;font-style:normal;color:var(--ink2);font-size:12px}
 @property --mfl{syntax:"<length>";inherits:false;initial-value:0px}
-@property --mfr{syntax:"<length>";inherits:false;initial-value:26px}
+@property --mfr{syntax:"<length>";inherits:false;initial-value:0px}
 @keyframes menu-fade{0%{--mfl:0px;--mfr:26px}6%{--mfl:26px}94%{--mfr:26px}100%{--mfl:26px;--mfr:0px}}
-/* 좁은 화면(600px 아래, 품질 3차): 위쪽 띠가 한 줄에 들어가게 — 로고는 'W' 표시만, 작업 공간 단추·메뉴는 줄바꿈 없이,
-   사용자는 동그라미만(누르면 이름·로그아웃). 메뉴는 남은 자리에서 옆으로 밀고, 오른쪽 끝을 흐리게 해 더 있다는 것을 보인다. 넓은 화면은 그대로 */
-@media (max-width:600px){
+/* 위쪽 띠의 로고·작업 공간·사용자는 어느 넓이에서도 줄지 않고 한 줄(자리가 모자라면 메뉴 칸만 줄고 옆으로 민다).
+   검수 F9O3(중간 3): 메뉴 8개일 때 768~950px 에서 'W-HUB'·작업 공간·'원장'이 두 줄로 꺾이고 '일정·관리'가 흐림 없이 잘렸다 */
+.top .logo,.top .ws,.top>.chip,.top .me{flex:none}
+.top .logo,.top .ws button,.top .me>button{white-space:nowrap}
+/* 메뉴를 밀어야 다 보일 때만 끝을 흐린다(어느 넓이든 — 넓은 화면도 사용자 이름이 길면 메뉴가 넘칠 수 있다).
+   밀기 위치에 따라(검수 12-08): 오른쪽으로 밀면 왼쪽 끝도 흐려지고, 끝까지 밀면 오른쪽 흐림이 없어진다.
+   메뉴가 넘치지 않으면 밀기 그림(scroll-timeline)이 멈춰 --mfl·--mfr 이 처음값 0 → 흐림 없음(지금 메뉴가 끝에 있어도 흐리지 않게).
+   밀기 그림을 못 쓰는 브라우저는 아래 좁은 화면 규칙의 오른쪽 흐림만 */
+@supports (animation-timeline:scroll()){
+  .top .menu{-webkit-mask-image:linear-gradient(90deg,transparent,var(--ink) var(--mfl),var(--ink) calc(100% - var(--mfr)),transparent);
+    mask-image:linear-gradient(90deg,transparent,var(--ink) var(--mfl),var(--ink) calc(100% - var(--mfr)),transparent);
+    animation:menu-fade linear both;animation-timeline:scroll(self inline)}
+}
+/* 좁은 화면(1099px 아래, 품질 3차 600 → 남은 화면 일 767 → 검수 F9O3 1099): 위쪽 띠가 한 줄에 들어가게 — 로고는 'W' 표시만, 작업 공간 단추·메뉴는 줄바꿈 없이,
+   사용자는 동그라미만(누르면 이름·로그아웃). 메뉴는 남은 자리에서 옆으로 밀고, 오른쪽 끝을 흐리게 해 더 있다는 것을 보인다. 넓은 화면은 그대로.
+   기준 1099: 모든 영역을 켜 메뉴가 8개면 줄이지 않은 띠는 약 950px(이름 '원장')~1050px(이메일 같은 긴 이름)이 있어야 다 들어간다.
+   왼쪽 메뉴가 접히는 넓이(shell/layout.ts 의 1099px)와 같게 맞췄다. 601~700px 에서 '관리'가 흐림 표시도 없이 잘리던 것도 이 규칙으로 막는다 */
+@media (max-width:1099px){
   .top{gap:4px;padding:0 10px}
   .top .logo{flex:none;font-size:0;gap:0;margin-right:2px}
   .top .logo i{font-size:13px}
@@ -52,21 +67,34 @@ input,select{font:inherit}
   .top .menu{flex:1 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none;padding-right:22px;
     -webkit-mask-image:linear-gradient(90deg,var(--ink) calc(100% - 26px),transparent);mask-image:linear-gradient(90deg,var(--ink) calc(100% - 26px),transparent)}
   .top .menu{scroll-padding-inline:26px}
-  /* 밀기 위치에 따라 흐림(검수 12-08): 오른쪽으로 밀면 왼쪽 끝도 흐려지고, 끝까지 밀면 오른쪽 흐림이 없어진다(지금 메뉴가 끝에 있어도 흐리지 않게).
-     밀기 따라 바뀌는 그림(scroll-timeline)을 못 쓰는 브라우저는 위의 오른쪽 흐림만 그대로 */
+  /* 밀기 위치에 따른 흐림은 위의 @supports 규칙(어느 넓이든). 그 규칙을 못 쓰는 브라우저는 여기 오른쪽 흐림만 */
   @supports (animation-timeline:scroll()){
     .top .menu{-webkit-mask-image:linear-gradient(90deg,transparent,var(--ink) var(--mfl),var(--ink) calc(100% - var(--mfr)),transparent);
-      mask-image:linear-gradient(90deg,transparent,var(--ink) var(--mfl),var(--ink) calc(100% - var(--mfr)),transparent);
-      animation:menu-fade linear both;animation-timeline:scroll(self inline)}
+      mask-image:linear-gradient(90deg,transparent,var(--ink) var(--mfl),var(--ink) calc(100% - var(--mfr)),transparent)}
   }
   .top .menu::-webkit-scrollbar{display:none}
   .top .menu a{flex:none;white-space:nowrap;padding:0 9px}
   .top .sp{display:none}
   .top .me{flex:none;margin-left:2px}
-  .top .me button{font-size:0;gap:0;padding:0}
+  /* 사용자 동그라미만: 띠의 단추(.me>button)만 — 내 계정 창(.pop) 안의 [로그아웃]까지 글자 0·높이 0 이 되던 것(검수 J6n9 높음 1) */
+  .top .me>button{font-size:0;gap:0;padding:0}
 }
+/* 휴대폰·작은 태블릿(767px 아래, 남은 화면 일 560 → 검수 J6n9 767): 한 줄에 다 넣으면 메뉴 칸이 130~450px 뿐이라 '입시·관리'가 화면 밖에 숨었다(밀어야 보임).
+   560 기준일 때 메뉴 8개는 560 에서 다 보이는데 더 넓은 600 에서 2개가 숨는 역전이 있었다(한 줄 띠의 메뉴 칸이 더 좁음). 768(태블릿 세로) 이상만 한 줄.
+   위 줄 = 로고·작업 공간·사용자, 아래 줄 = 메뉴(화면 넓이 전체)로 나눠 메뉴가 밀지 않고 한눈에 보이게 한다.
+   메뉴가 더 많아 넘치면 위의 옆으로 밀기·끝 흐림이 그대로 쓰인다. 띠 높이는 --top-h 하나로 몸통(.body)과 맞춘다 */
+@media (max-width:767px){
+  :root{--top-h:92px}
+  .top{height:var(--top-h);flex-wrap:wrap;align-content:space-between;padding:8px 10px 0;row-gap:0}
+  .top .sp{display:block}
+  .top .menu{order:9;flex:0 0 calc(100% + 20px);height:40px;margin:0 -10px;padding:0 22px 0 4px;border-top:1px solid var(--line2)}
+  .top .menu a{padding:0 10px}
+}
+/* 메뉴 끝 여백(22px)은 흐림이 늘 오른쪽에 있는 옛 브라우저에서만 — 마지막 메뉴를 흐림 밖으로 밀어 볼 자리. 밀기 따라 흐리는 브라우저는 끝까지 밀면
+   흐림이 없어지므로 여백이 필요 없고, 여백이 있으면 다 들어가는데도 '밀 수 있음'이 되어 끝이 흐렸다(검수 J6n9 중간 6, 680px). 위 두 규칙 뒤에 둔다 */
+@supports (animation-timeline:scroll()){.top .menu{padding-right:0}}
 /* 몸통 */
-.body{position:fixed;inset:56px 0 0 0;display:flex}
+.body{position:fixed;inset:var(--top-h,56px) 0 0 0;display:flex}
 .side{width:252px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;flex:none}
 .side .s1{padding:14px 14px 10px;border-bottom:1px solid var(--line2);display:flex;flex-direction:column;gap:8px}
 .side .s2{flex:1;overflow:auto;padding:8px}
@@ -219,7 +247,7 @@ a{color:inherit}
 .gatebox .gbtn{display:flex;justify-content:center;min-height:44px}
 .gatebox .mark{width:48px;height:48px;border-radius:12px;background:var(--brand-grad);color:#fff;display:inline-grid;place-items:center;font-weight:800;font-size:20px}
 /* 알림 */
-#toasts{position:fixed;left:50%;top:68px;transform:translateX(-50%);z-index:90;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
+#toasts{position:fixed;left:50%;top:calc(var(--top-h,56px) + 12px);transform:translateX(-50%);z-index:90;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
 .toast{background:#111827;color:#fff;padding:9px 14px;border-radius:9px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.15)}
 .toast.bad{background:var(--bad)} .toast.ok{background:var(--ok)}
 /* 대화상자 */

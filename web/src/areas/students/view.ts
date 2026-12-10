@@ -149,7 +149,7 @@ function detailMain(app: App, cn: (id: number | null) => string): TemplateResult
   const yr = S.year || thisYear(), years = d.years ?? {};
   const tracks = d.tracks
     ? trackCard(d.tracks, years, yr, {
-      studentId: s.id, admin: can(app, "students", "admin"), busy: S.trackBusy,
+      studentId: s.id, admin: can(app, "students", "admin"), busy: S.trackBusy, me: app.me.user,
       setBusy: (b) => { S.trackBusy = b; app.redraw(); },
       done: (t) => { d.tracks = t; void loadList(app); void loadDetail(app, s.id); },
     })

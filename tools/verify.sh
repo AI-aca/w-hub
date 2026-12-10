@@ -45,6 +45,8 @@ bash tests/local/db_reset.sh
 bash tests/local/db_reset.sh
 (cd tests/server && npx deno test -A -q student_tracks_test.ts)
 bash tests/local/db_reset.sh
+(cd tests/server && npx deno test -A -q names_test.ts)
+bash tests/local/db_reset.sh
 (cd tests/server && npx deno test -A -q mock_calc_test.ts mock_test.ts mock_import_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && npx deno test -A -q naesin_calc_test.ts naesin_test.ts)

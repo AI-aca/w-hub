@@ -25,8 +25,10 @@ function clean(f: Field, v: unknown): string | number | boolean | null {
 
 const DEF = { mock_default: {} as Record<string, number>, cat_weights: { 수학: 60, 과학: 40 }, weights: { att: 5, book: 5, beh: 5, act: 5, hw: 10, test: 20, mock: 50 }, hw_scale: { A: 100, B: 60, C: 20, D: 0 }, note_penalty: 2, alert: { drop: 15, gap: 20, rep: 2, days: 7 } };
 export async function rules(tx: Tx, courseId: number) {
-  const [r] = await tx`select weights, hw_scale, note_penalty::float as note_penalty, alert, mock_default, cat_weights, updated_at, updated_by from class.rules where course_id = ${courseId}`;
-  return r ?? { ...DEF, updated_at: null, updated_by: "" };
+  const [r] = await tx`select r.weights, r.hw_scale, r.note_penalty::float as note_penalty, r.alert, r.mock_default, r.cat_weights, r.updated_at, r.updated_by,
+                              coalesce(u.name, '') as updated_by_name
+                       from class.rules r left join core.users u on u.email = r.updated_by where r.course_id = ${courseId}`;
+  return r ?? { ...DEF, updated_at: null, updated_by: "", updated_by_name: "" };
 }
 
 /** 과목별 기본 만점 검사: 이 과정 과목만, 0 < 값 ≤ 1000, 빈 값은 뺀다 */

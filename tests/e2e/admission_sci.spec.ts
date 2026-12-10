@@ -387,8 +387,8 @@ test("좁은 화면(390px): 합격·링크 보기·입학요강이 가로로 넘
   await sciView(page);
   const over = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(await over(), "학생 목록").toBeLessThanOrEqual(0);
-  // 위 메뉴가 세로로 깨지지 않음(품질 1차 점수표 E6): 머리띠는 한 줄(56px), 메뉴 글자도 한 줄(줄바꿈 없음)
-  expect((await page.locator(".top").boundingBox())!.height, "머리띠 높이").toBeLessThanOrEqual(57);
+  // 위 메뉴가 세로로 깨지지 않음(품질 1차 점수표 E6): 머리띠는 정한 높이(560px 아래는 위 줄 + 메뉴 줄 = 92px, 남은 화면 일), 메뉴 글자도 한 줄(줄바꿈 없음)
+  expect((await page.locator(".top").boundingBox())!.height, "머리띠 높이").toBeLessThanOrEqual(93);
   for (const a of await page.getByRole("navigation", { name: "메뉴" }).locator("a").all()) expect((await a.boundingBox())!.height, (await a.textContent()) ?? "").toBeLessThanOrEqual(57);
   expect(await page.getByRole("navigation", { name: "메뉴" }).evaluate((n) => [...n.querySelectorAll("a")].every((a) => { const r = document.createRange(); r.selectNodeContents(a); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size === 1; })), "메뉴 글자 한 줄").toBe(true);
   // 숫자 칸 글자가 세로로 한 글자씩 쌓이지 않음(PR #55 검수 낮음 3): 칸 이름이 한 줄(높이 24px 이하)
