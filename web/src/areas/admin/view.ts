@@ -1,6 +1,6 @@
 // 관리(원장): 계정·권한 / 센터·학교·강사 / 변경 기록
 import { html, nothing, type TemplateResult } from "lit-html";
-import { api } from "../../shared/core/api";
+import { api, ApiError } from "../../shared/core/api";
 import { href } from "../../shared/core/route";
 import type { AreaDef, Center, Role, Workspace } from "../../shared/core/types";
 import { ROLE_KO } from "../../shared/core/types";
@@ -12,7 +12,7 @@ import { head } from "../../shell/layout";
 import { logDetail, logDetailText, logSearchTerms } from "./log_text";
 
 interface Mem { workspace_id: string; area: string; role: Exclude<Role, "owner">; center_ids: number[] | null }
-interface User { email: string; name: string; is_owner: boolean; status: "approved" | "pending" | "blocked"; created_at: string; last_login: string | null; last_seen: string | null; memberships: Mem[] }
+interface User { email: string; name: string; is_owner: boolean; status: "approved" | "pending" | "blocked"; created_at: string; last_login: string | null; last_seen: string | null; memberships: Mem[]; stamp: string }
 interface Users { users: User[]; areas: AreaDef[]; workspaces: Workspace[]; centers: (Center & { active: boolean })[] }
 interface Org { centers: { id: number; name: string; sort: number; active: boolean; kind?: string }[]; schools: { id: number; center_id: number | null; name: string; level: string; sort: number; active: boolean }[]; staff: { id: string; name: string; email: string | null; phone: string; subjects: string[]; memo: string; active: boolean; center_id: number | null }[] }
 interface Log { id: number; at: string; email: string; name: string; workspace_id: string | null; area: string | null; action: string; detail: Record<string, unknown> }
@@ -91,7 +91,9 @@ function editUser(app: App, u: User | null): void {
     is_owner: u?.is_owner ?? false,
     mem: new Map<string, Mem>((u?.memberships ?? []).map((m) => [m.workspace_id + "/" + m.area, { ...m }])),
   };
-  let busy = false;
+  // 편집 창을 연 때의 계정 지문: 저장할 때 같이 보내, 그사이 다른 창·다른 분이 바꿨으면 서버가 덮지 않고 거절한다(품질 97 재검수 6-1)
+  const stamp = u?.stamp ?? "";
+  let busy = false, changed = "";
   const row = (a: AreaDef, redraw: () => void) => {
     const k = a.workspace_id + "/" + a.area;
     const m = f.mem.get(k);
@@ -121,18 +123,35 @@ function editUser(app: App, u: User | null): void {
   const save = async (close: () => void, redraw: () => void) => {
     busy = true; redraw();
     try {
-      await api("userSave", { email: f.email, name: f.name, status: f.status, is_owner: f.is_owner, memberships: [...f.mem.values()] });
+      await api("userSave", { email: f.email, name: f.name, status: f.status, is_owner: f.is_owner, memberships: [...f.mem.values()], stamp });
       toast("저장했습니다. 다음 접속부터 바뀐 권한이 적용됩니다.", "ok");
       close();
       await loadUsers(app);
       if (f.email === app.me.user.email) await app.reloadMe();
-    } catch (e) { toast(errMsg(e), "bad"); busy = false; redraw(); }
+    } catch (e) {
+      toast(errMsg(e), "bad");
+      busy = false;
+      if (e instanceof ApiError && e.code === "user_changed") {
+        // 알림은 곧 사라지므로 창 맨 위에도 남기고, 아래로 내려 고치던 중이어도 보이게 그곳으로 올린다
+        changed = errMsg(e); redraw();
+        document.querySelector("[data-testid=user-changed]")?.scrollIntoView({ block: "nearest" });
+      } else redraw();
+    }
+  };
+  /** 다른 창에서 바뀐 계정: 목록을 새로 받고 그 계정의 지금 값으로 편집 창을 다시 연다 */
+  const reopen = async (close: () => void) => {
+    close();
+    await loadUsers(app);
+    const fresh = S.users?.users.find((x) => x.email === (u?.email ?? f.email.trim().toLowerCase()));
+    editUser(app, fresh ?? null);
   };
   const del = async (close: () => void) => {
     if (!u || !(await ask("계정 삭제", `${u.email} 계정을 삭제할까요? 이 사람이 입력한 자료는 남습니다.`, "삭제"))) return;
     try { await api("userDelete", { email: u.email }); toast("삭제했습니다.", "ok"); close(); await loadUsers(app); } catch (e) { toast(errMsg(e), "bad"); }
   };
   openDialog(u ? "계정 편집" : "계정 추가", (close, redraw) => html`<div class="db">
+      ${changed ? html`<div class="card" role="alert" data-testid="user-changed" style="margin-bottom:12px;border-color:var(--bad);background:var(--bad-soft)"><div class="cb">
+        <b>${changed}</b><div style="margin-top:8px"><button class="btn pri" @click=${() => reopen(close)}>새로 불러오기</button></div></div></div>` : nothing}
       <div class="form">
         <label class="fld"><span>이메일(구글 계정)</span><input .value=${f.email} ?disabled=${!!u} @input=${(e: Event) => { f.email = (e.target as HTMLInputElement).value; }}></label>
         <label class="fld"><span>이름</span><input .value=${f.name} @input=${(e: Event) => { f.name = (e.target as HTMLInputElement).value; }}></label>

@@ -14,6 +14,14 @@ export function str(v: unknown, max: number): string {
   return String(v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").trim().slice(0, max);
 }
 
+/** str 처럼 정리하되, 한도를 넘으면 자르지 않고 쉬운 말로 거절한다(알림 없이 잘려 저장되지 않게 — 품질 97 재검수 6-6).
+ *  what 은 조사까지 붙여 준다(예: "이름은", "센터 이름은"). */
+export function strIn(v: unknown, max: number, what: string): string {
+  const s = str(v, Infinity);
+  if (s.length > max) fail(`${what} ${max.toLocaleString()}자까지입니다(지금 ${s.length.toLocaleString()}자). 줄여서 다시 저장해 주세요.`);
+  return s;
+}
+
 export function email(v: unknown): string {
   const e = str(v, 200).toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) fail("이메일 형식이 올바르지 않습니다.");

@@ -272,4 +272,58 @@ Deno.test({ name: "500 서버 기록: DB 밖 오류(TypeError)는 위치 줄이 
   eq(JSON.stringify(errInfo("config", "문자열 오류 값")).includes("문자열"), false);
 }});
 
+Deno.test({ name: "품질 97 재검수 6-1: 두 창에서 같은 계정을 저장하면 뒤 것은 덮지 않고 409(다른 창이 먼저 바꿈), 새 계정 중복 등록도 거절", ...opts, fn: async () => {
+  const email = "twowin@test.kr";
+  const stampOf = async () => (await call({ action: "userList", token: owner })).json.users.find((u: { email: string }) => u.email === email)?.stamp as string | undefined;
+  const mem = (role: string) => [{ workspace_id: "weiz", area: "students", role }];
+  // 새 계정(stamp "")
+  eq((await call({ action: "userSave", token: owner, email, name: "두창선생", status: "approved", memberships: mem("viewer"), stamp: "" })).json.ok, true);
+  const again = await call({ action: "userSave", token: owner, email, name: "두창선생", status: "approved", memberships: mem("admin"), stamp: "" });
+  eq([again.status, again.json.code], [409, "user_changed"], "같은 이메일 새 계정 두 번 → 뒤는 거절");
+  // 창 A·B 가 같은 지문으로 연다
+  const s0 = await stampOf();
+  assert(s0 && s0.length >= 16, "목록에 지문");
+  const a = await call({ action: "userSave", token: owner, email, name: "두창선생", status: "approved", memberships: mem("editor"), stamp: s0 });
+  eq(a.json.ok, true, "창 A 저장");
+  const b = await call({ action: "userSave", token: owner, email, name: "두창선생", status: "approved", memberships: mem("admin"), stamp: s0 });
+  eq([b.status, b.json.code], [409, "user_changed"], "창 B(옛 지문) → 거절");
+  assert(String(b.json.error).includes("먼저 바꿨습니다"), b.json.error);
+  const list = (await call({ action: "userList", token: owner })).json.users.find((u: { email: string }) => u.email === email);
+  eq(list.memberships.map((m: { role: string }) => m.role), ["editor"], "창 A 값이 남음(B 가 덮지 않음)");
+  // 새로 불러온 지문이면 저장됨
+  eq((await call({ action: "userSave", token: owner, email, name: "두창선생", status: "approved", memberships: mem("admin"), stamp: list.stamp })).json.ok, true);
+  // 동시에 두 창: 하나만 저장
+  const s1 = await stampOf();
+  const both = await Promise.all(["viewer", "editor"].map((r) => call({ action: "userSave", token: owner, email, name: "두창선생", status: "approved", memberships: mem(r), stamp: s1 })));
+  eq(both.map((x) => x.status).sort(), [200, 409], "동시 저장 → 하나는 거절");
+  // 지운 계정을 옛 지문으로 저장 → 다시 만들지 않고 거절
+  const s2 = await stampOf();
+  eq((await call({ action: "userDelete", token: owner, email })).json.ok, true);
+  eq((await call({ action: "userSave", token: owner, email, name: "두창선생", status: "approved", memberships: [], stamp: s2 })).status, 409);
+  eq(await stampOf(), undefined, "지운 계정이 되살아나지 않음");
+  // stamp 를 보내지 않는 옛 화면은 예전처럼 저장(서버를 먼저 배포하는 동안)
+  eq((await call({ action: "userSave", token: owner, email, name: "두창선생", status: "approved", memberships: [] })).json.ok, true);
+  eq((await call({ action: "userDelete", token: owner, email })).json.ok, true);
+}});
+
+Deno.test({ name: "품질 97 재검수 6-6: 긴 이름·메모는 자르지 않고 몇 자까지인지 알려 거절", ...opts, fn: async () => {
+  const long = (n: number) => "가".repeat(n);
+  const u = await call({ action: "userSave", token: owner, email: "longname@test.kr", name: long(200), status: "approved", memberships: [] });
+  eq(u.status, 400);
+  eq(u.json.error, "이름은 60자까지입니다(지금 200자). 줄여서 다시 저장해 주세요.");
+  eq((await call({ action: "userList", token: owner })).json.users.some((x: { email: string }) => x.email === "longname@test.kr"), false, "잘린 이름으로 만들어지지 않음");
+  eq((await call({ action: "userSave", token: owner, email: "longname@test.kr", name: long(60), status: "approved", memberships: [] })).json.ok, true, "60자는 그대로");
+  eq((await call({ action: "userList", token: owner })).json.users.find((x: { email: string }) => x.email === "longname@test.kr").name, long(60));
+  eq((await call({ action: "userDelete", token: owner, email: "longname@test.kr" })).json.ok, true);
+  const c = await call({ action: "centerSave", token: owner, ws: "weiz", name: long(41) });
+  eq([c.status, c.json.error], [400, "센터 이름은 40자까지입니다(지금 41자). 줄여서 다시 저장해 주세요."]);
+  eq((await call({ action: "schoolSave", token: owner, ws: "weiz", name: long(41), level: "고" })).json.error, "학교 이름은 40자까지입니다(지금 41자). 줄여서 다시 저장해 주세요.");
+  eq((await call({ action: "staffSave", token: owner, ws: "weiz", name: long(41) })).status, 400);
+  eq((await call({ action: "staffSave", token: owner, ws: "weiz", name: "긴메모", memo: long(501) })).json.error, "메모는 500자까지입니다(지금 501자). 줄여서 다시 저장해 주세요.");
+  eq((await call({ action: "staffSave", token: owner, ws: "weiz", name: "과목많음", subjects: Array.from({ length: 11 }, (_, i) => `과목${i}`) })).json.error, "과목은 10개까지입니다(지금 11개). 줄여서 다시 저장해 주세요.");
+  const o = (await call({ action: "orgList", token: owner, ws: "weiz" })).json;
+  eq(o.centers.some((x: { name: string }) => x.name.length >= 40), false, "잘린 센터가 생기지 않음");
+  eq(o.staff.some((x: { name: string }) => x.name === "긴메모" || x.name === "과목많음"), false, "거절한 강사는 만들지 않음");
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await jwks.shutdown(); } });
