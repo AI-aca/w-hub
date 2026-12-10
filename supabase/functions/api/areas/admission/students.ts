@@ -7,7 +7,7 @@
 //   그 작업은 끝나지 않은 작업만 한 번 훑어 학생마다 가장 최근 것을 붙인다(6-6: 학생 줄마다 작업 표를 다시 훑던 모양을 바꿈 — 결과는 같음, 서버 시험·52번 4-6 측정).
 //   올린 사람·진단한 사람은 계정 이름만 보낸다(이메일은 화면에 보내지 않음, 5-D 분석과 같게 — 검수 낮음 1). 이름이 없으면 빈 값 → 화면 '이름 없음'.
 import { defineAction } from "../../lib/registry.ts";
-import { admStudent, admWs, AREA, centerIds, scoringOf } from "../../lib/admission_scope.ts";
+import { admStudent, admWs, AREA, centerIds, onlyStudent, scoringOf } from "../../lib/admission_scope.ts";
 import { runningJob } from "../../lib/admission_job.ts";
 import { aiReady } from "../../lib/admission_ai.ts";
 
@@ -16,7 +16,7 @@ export default [
     name: "admList", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
       admWs(ws);
-      const ids = centerIds(access!), withDone = b.include_done === true;
+      const ids = centerIds(access!), withDone = b.include_done === true, only = onlyStudent(b);
       const rows = await tx`
         select t.id::int as track_id, s.id::text as student_id, s.name, s.name_no, s.center_id::int as center_id, s.school_name,
                t.school_year, t.status as track_status, s.status as student_status, t.ver as track_ver,
@@ -35,7 +35,7 @@ export default [
         left join lateral (select x.id::int as id, x.stage, x.total, x.gate_status, x.created_at, x.engine from admission.diagnoses x
                            where x.student_id = s.id and x.status = 'active' order by x.created_at desc, x.id desc limit 1) d on true
         where s.workspace_id = ${ws} and t.track = 'sci' and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
-          and (${withDone} or (t.status = 'active' and s.status = 'active'))
+          and (${withDone} or (t.status = 'active' and s.status = 'active')) and (${only === null} or s.id::text = ${only ?? ""})
         order by t.school_year desc, s.name, s.name_no`;
       const years = await tx`select t.school_year, count(*) filter (where t.status = 'active' and s.status = 'active')::int as active, count(*)::int as all
         from people.student_tracks t join people.students s on s.id = t.student_id

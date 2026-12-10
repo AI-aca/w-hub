@@ -25,6 +25,21 @@ export async function assignOf(tx: Tx, termId: number) {
                   from class.session_cells c join class.sessions s on s.id = c.session_id
                   where s.term_id = ${termId} and s.kind = 'class' and c.subject_id is not null and c.staff_id is not null`;
 }
+/** 집중관리 차수(리포트 구간): k 를 주면 그 차수, 아니면 성적이 들어온 가장 최근 리포트(원본 latestK). 학생 한 명 화면 [실전특강] 탭도 이것을 쓴다 */
+export async function focusWin(tx: Tx, termId: number, k: unknown) {
+  const [term] = await tx`select ends_on::text as ends_on from class.terms where id = ${termId}`;
+  const sessions = await sessionsOf(tx, termId);
+  const { weeks, weekOf } = weeksOf(sessions);
+  const wins = windowsOf(weeks, term?.ends_on ?? null);
+  const used = new Set((await tx`select distinct r.session_id::int as id from class.records r join class.sessions s on s.id = r.session_id
+                                 where s.term_id = ${termId}`).map((x) => weekOf.get(x.id as number)));
+  let w = wins.find((x) => x.k === Number(k));
+  if (!w) w = [...wins].reverse().find((x) => used.has(x.upto)) ?? wins[0];
+  return { wins, w };
+}
+/** 집중관리 = 그 반에서 최종 점수가 가장 낮은 5명(평가가 있는 학생 중) */
+export const focusTop = <T extends { final: number | null }>(list: T[]): T[] => [...list].sort((a, b) => a.final! - b.final!).slice(0, 5);
+
 export async function followsOf(tx: Tx, termId: number) {
   return await tx`select f.id::int as id, f.student_id, f.class_id::int as class_id, f.subject_id::int as subject_id, f.staff_id,
                          coalesce(st.name, '') as staff_name, f.on_date::text as on_date, f.kind, f.body, f.alert_key, f.created_by
@@ -40,21 +55,13 @@ export default [
     name: "focusData", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const [term] = await tx`select ends_on::text as ends_on from class.terms where id = ${t.id}`;
-      const sessions = await sessionsOf(tx, t.id);
-      const { weeks, weekOf } = weeksOf(sessions);
-      const wins = windowsOf(weeks, term?.ends_on ?? null);
-      // 기본: 성적이 들어온 가장 최근 리포트(원본 latestK)
-      const used = new Set((await tx`select distinct r.session_id::int as id from class.records r join class.sessions s on s.id = r.session_id
-                                     where s.term_id = ${t.id}`).map((x) => weekOf.get(x.id as number)));
-      let w = wins.find((x) => x.k === Number(body.k));
-      if (!w) w = [...wins].reverse().find((x) => used.has(x.upto)) ?? wins[0];
+      const { wins, w } = await focusWin(tx, t.id, body.k);
       const assign = await assignOf(tx, t.id);
       const classes = await tx`select id::int as id, name, homeroom_staff_id from class.classes where course_id = ${t.course_id} and active order by sort, id`;
       const out = [];
       for (const c of classes) {
         const d = await evalData(tx, t.id, t.course_id, c.id as number, w.upto);
-        const focus = [...d.list].sort((a, b) => a.final! - b.final!).slice(0, 5)
+        const focus = focusTop(d.list)
           .map((r) => {
             const h1 = r.h1; // 1지망 판단 칸(원본 r.h1)
             return { student_id: r.student_id, name: r.name, score: r.final, avg: d.st.final, weak: r.weak, weakScore: r.weak != null ? r.sub[r.weak] : null,

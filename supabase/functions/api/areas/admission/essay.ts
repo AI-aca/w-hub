@@ -10,7 +10,7 @@ import type { Tx } from "../../lib/db.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { log } from "../../lib/audit.ts";
 import { fail, str } from "../../lib/util.ts";
-import { admWs, AREA, centerIds } from "../../lib/admission_scope.ts";
+import { admWs, AREA, centerIds, onlyStudent } from "../../lib/admission_scope.ts";
 import { aiReady } from "../../lib/admission_ai.ts";
 import { type EssayRow, essayCharMap, essayProgress, findSchoolConfig, teacherEditCounts } from "../../lib/admission_essay.ts";
 import { type Conf, type EssayCtx, essayCtx, essayRows, type FbItem, latestOf, mustBeOpen, saveEssay, type SaveItem, setLock, unlockFinal } from "../../lib/admission_essaysave.ts";
@@ -40,14 +40,14 @@ export default [
     name: "admEssayList", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
       admWs(ws);
-      const ids = centerIds(access!), withDone = b.include_done === true;
+      const ids = centerIds(access!), withDone = b.include_done === true, only = onlyStudent(b);
       const tracks = await tx`select t.id::int as track_id, s.id::text as student_id, s.name, s.name_no, s.center_id::int as center_id, s.school_name,
           t.school_year, t.status as track_status, s.status as student_status, coalesce(p.is_reference, false) as is_reference,
           coalesce(p.essay_status, '작성전') as essay_status, coalesce(p.essay_teacher_lock, false) as locked, coalesce(p.essay_lock_note, '') as lock_note,
           coalesce((select x.school_name from admission.targets x where x.track_id = t.id order by x.sort, x.id limit 1), '') as target
         from people.student_tracks t join people.students s on s.id = t.student_id left join admission.profiles p on p.track_id = t.id
         where s.workspace_id = ${ws} and t.track = 'sci' and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
-          and (${withDone} or (t.status = 'active' and s.status = 'active'))
+          and (${withDone} or (t.status = 'active' and s.status = 'active')) and (${only === null} or s.id::text = ${only ?? ""})
         order by t.school_year desc, s.name, s.name_no`;
       const tids = tracks.map((t) => t.track_id as number);
       // 글자 수만 필요하므로 글 대신 길이를 읽는다(원본 getAllPsProgress 와 같은 계산: 표지 빼고 띄어쓰기 포함·제외)

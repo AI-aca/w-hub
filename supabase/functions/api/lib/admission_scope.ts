@@ -20,6 +20,15 @@ export function admWs(ws: string): void {
 /** 센터 조건(SQL 조각용): null = 전체 */
 export const centerIds = (a: AreaAccess): number[] | null => a.center_ids;
 
+/** 목록 동작(admList·admEssayList·admIqList)의 학생 한 명 거르기(body.student_id, 빼면 null = 전체).
+ *  학생 한 명 화면 [입시] 탭이 같은 목록 계산을 그 학생 줄만 받으려고 쓴다. 권한·센터 범위·등록 조건은 목록과 같다. */
+export function onlyStudent(b: Record<string, unknown>): string | null {
+  if (b.student_id == null || b.student_id === "") return null;
+  const sid = String(b.student_id);
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sid)) fail("학생을 고르세요.");
+  return sid;
+}
+
 export interface AdmStudent { id: string; name: string; name_no: number; center_id: number | null; school_name: string; memo: string; status: string }
 
 /** 입시 학생 한 명(등록·센터 확인). 없으면 404 */

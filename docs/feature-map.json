@@ -122,7 +122,31 @@
   {
    "action": "studentGet",
    "area": "students",
-   "does": "학생 한 명·변경 기록",
+   "does": "학생 한 명·변경 기록(실전특강 수강 추가·반 이동·수강 빼기 포함, 수업 화면 권한이 있을 때)",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "studentScores",
+   "area": "students",
+   "does": "학생 한 명 화면 [성적] 탭: 모의고사 결과(mockScoresOf 와 같은 계산) + 내신 줄(naesinQuery 와 같은 칸). 영역 권한 없으면 그 묶음 없음",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "studentClass",
+   "area": "students",
+   "does": "학생 한 명 화면 [실전특강] 탭: 과정·반·평가 요약(evalData)·집중관리 여부(focusData 와 같은 규칙)·리포트 목록",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "studentAdmission",
+   "area": "students",
+   "does": "학생 한 명 화면 [입시] 탭: 등록 학년도마다 합격 단계·지원학교·최근 진단·자소서·예상질문 요약(admList·admEssayList·admIqList 를 그 학생만)",
    "from": [
     "새 기능"
    ]
@@ -280,6 +304,14 @@
    "does": "수강생 목록",
    "from": [
     "2028win load(학생)"
+   ]
+  },
+  {
+   "action": "rosterHistory",
+   "area": "class",
+   "does": "과정 하나의 수강 바뀐 내역(수강 추가·반 이동 W2반 → W3반·수강 빼기·다시 수강, 누가·언제)",
+   "from": [
+    "새 기능"
    ]
   },
   {
