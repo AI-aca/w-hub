@@ -71,12 +71,15 @@ export default [
       const access = await accessMap(tx, me);
       const wsIds = Object.keys(access);
       const workspaces = await tx`select id, name, sort from core.workspaces where id = any(${wsIds}) order by sort, id`;
-      const areas = (await tx`select workspace_id, area, name, sort, ready, uses_centers
-                              from core.workspace_areas where workspace_id = any(${wsIds}) order by sort, area`)
-        .filter((a) => access[a.workspace_id]?.[a.area]);
+      const all = await tx`select workspace_id, area, name, sort, ready, uses_centers
+                            from core.workspace_areas where workspace_id = any(${wsIds}) order by sort, area`;
+      const areas = all.filter((a) => access[a.workspace_id]?.[a.area]);
+      // 내 작업공간에 있는 영역 이름(권한과 무관, 이름만): 권한 없는 화면 안내가 '권한 없음'과 '이 작업공간에 없는 화면'을 가르고
+      // 어느 영역 권한이 필요한지 말하게(PR #80 검수 R-11)
+      const ws_areas = all.map((a) => ({ workspace_id: a.workspace_id, area: a.area, name: a.name }));
       const centers = await tx`select id::int as id, workspace_id, name, sort from org.centers
                                where active and kind = 'current' and workspace_id = any(${wsIds}) order by sort, name`;
-      return { ok: true, user: me, access, workspaces, areas, centers };
+      return { ok: true, user: me, access, workspaces, areas, centers, ws_areas };
     },
   }),
 ];

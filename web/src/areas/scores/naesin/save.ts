@@ -33,24 +33,33 @@ const before = (r: Row, f: Field): string | number | null => (f === "score" ? r.
 // ---- 칸 저장(보관·다시 보내기) ----
 interface Q extends Held { app: App; aid: number; field: Field; before: string | number | null }
 interface CellRes { row: Row; rev: number; conflict?: boolean; deleted?: boolean }
+/** 그사이 다른 분이 바꾼 칸: 저장되지 않았으므로 '저장됨'이 아니라 실패로 끝내고(검수 R-3) 충돌 창을 띄운다 */
+class Conflict extends ApiError { constructor(public res: CellRes) { super("그사이 다른 분이 이 칸을 바꿔 저장하지 않았습니다.", "cell_conflict", 409); } }
 const RQ = cellQueue<Q>({
   what: "내신 성적",
   put: async (q) => {
     const r = await saving(q.app, () => api<CellRes>("naesinCell", { ws: q.ws, id: q.exam, attempt_id: q.aid, field: q.field, value: q.raw, from: q.before }));
-    if (r.conflict) { D.drop(q.key); if (examId() === q.exam) void conflict(q, r); return; }
+    if (r.conflict) throw new Conflict(r);
     D.saved(q.key, q.raw);
     if (examId() === q.exam) { putRow(r.row); myRev(r.rev); }
+    return before(r.row, q.field);
   },
   dropped: (q) => D.drop(q.key),
-  failed: async (q, e) => { if (e instanceof ApiError && (e.code === "dup_row" || e.code === "row_deleted") && examId() === q.exam) await loadSheet(q.app, true); },
+  skipped: (q) => D.saved(q.key, q.raw),
+  failed: async (q, e) => {
+    if (e instanceof Conflict) { if (examId() === q.exam) void conflict(q, e.res); return; }
+    if (e instanceof ApiError && (e.code === "dup_row" || e.code === "row_deleted") && examId() === q.exam) await loadSheet(q.app, true); },
   busy,
   cleared: () => { UI.failed = false; UI.saved = ""; },
 });
 export const held = () => RQ.size;
 export const clearQueue = (why: string) => RQ.clear(why);
 function status(): void {
-  if (RQ.size) { UI.failed = true; UI.saved = `⚠ 저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다`; }
-  else if (UI.failed) { UI.failed = false; UI.saved = `✓ 자동 저장됨 ${hm()}`; }
+  if (RQ.size) { UI.failed = true; UI.saved = RQ.stuck ? `⚠ 저장 못 한 칸 ${RQ.size}개 · 서버 오류 — [다시 시도]를 눌러 주세요` : `⚠ 저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다`; }
+  else if (UI.failed) {
+    // 보관이 비었어도 마지막 저장이 성공일 때만 '저장됨'(버렸거나 충돌로 끝났으면 실패로 남긴다 — PR #80 검수 R-3)
+    if (RQ.last === "ok") { UI.failed = false; UI.saved = `✓ 자동 저장됨 ${hm()}`; } else UI.saved = "⚠ 저장하지 못한 칸이 있습니다 · 알림을 확인해 주세요";
+  }
 }
 export async function retryNow(app: App): Promise<void> { await RQ.retryNow(); status(); app.redraw(); }
 
@@ -60,7 +69,7 @@ export async function saveCell(app: App, aid: number, f: Field, raw: string): Pr
   if (!r) return;
   const key = cellKey(aid, f), v = f === "teacher_name" ? raw.replace(/\s+/g, "") : raw.trim();
   if (v === shown(r, f) && !RQ.has(key)) { D.drop(key); app.redraw(); return; }
-  const q: Q = { key, app, aid, field: f, label: `${label(r)} ${FIELD_KO[f]}`, raw: v, before: RQ.get(key)?.before ?? before(r, f), ...RQ.stamp(), exam: examId(), fails: 0 };
+  const q: Q = { key, app, aid, field: f, label: `${label(r)} ${FIELD_KO[f]}`, raw: v, before: (RQ.current(key)?.before as string | number | null | undefined) ?? before(r, f), ...RQ.stamp(), exam: examId(), fails: 0 };
   if (!RQ.has(key)) D.sending(key);
   UI.pend++; app.redraw();
   try {

@@ -6,13 +6,14 @@ import { go, href } from "../../shared/core/route";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
+import { areaName, deniedMain } from "../../shell/denied";
 import { loadMeta, loadRoster, loadTerm, reset, S, type Term, terms, today } from "./state";
 import { overviewMain, tasksMain } from "./overview";
 import { detailMain, summaryMain } from "./timetable";
 import { planMain } from "./plan";
 import { rosterMain } from "./roster";
 import { setupMain } from "./setup";
-import { inputMain } from "./weekly";
+import { clearQueue, inputMain } from "./weekly";
 import { statusMain } from "./status";
 import { rulesMain } from "./rules";
 import { dashMain } from "./dash";
@@ -43,6 +44,7 @@ const SCREENS: { key: string; label: string; group: string; icon: string; area: 
   { key: "setup", label: "설정", group: "설정", icon: "gear", area: "class", need: "admin" },
 ];
 const screensFor = (app: App) => SCREENS.filter((s) => can(app, s.area, s.need));
+const NEED_KO: Record<Need, string> = { viewer: "보기", editor: "입력", admin: "관리" };
 
 /** 기본 학기: 오늘이 들어 있는 학기 → 이미 시작한 학기 중 가장 늦은 것 → 마지막 학기 */
 function pickTerm(ts: Term[]): Term | undefined {
@@ -53,19 +55,22 @@ function pickTerm(ts: Term[]): Term | undefined {
 }
 
 export function classView(app: App): View {
-  if (S.ws !== app.ws) reset(app.ws);
+  if (S.ws !== app.ws) { if (S.ws) clearQueue("작업공간을 바꿔"); reset(app.ws); }
   if (!S.meta && !S.metaErr) { void loadMeta(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
   if (S.metaErr) return { main: html`${head({ title: "수업" })}<div class="content"><div class="empty">${S.metaErr}</div></div>` };
   const m = S.meta!;
   const mine = screensFor(app);
   const [termPart, want, p1, p2] = app.route.parts;
   const screen = mine.some((s) => s.key === want) ? want : mine[0]?.key ?? "overview";
+  // 권한 없는 화면·없는 화면 주소를 직접 열면 말없이 첫 화면으로 보내지 않고 안내한다(품질 97 재검수 1-5·X-2)
+  const known = SCREENS.find((s) => s.key === want);
+  const deny = want && !mine.some((s) => s.key === want) ? (known ? "perm" : "missing") : null;
   const wantTerm = Number(termPart) || 0;
   const term = m.terms.find((t) => t.id === wantTerm) ?? null;
   if (!term) {
     const first = m.courses.find((c) => c.active) ?? m.courses[0];
     const t = first ? pickTerm(m.terms.filter((x) => x.course_id === first.id)) : undefined;
-    if (t) { go(app.ws, "class", String(t.id), screen); return { main: html`<div class="loading">불러오는 중…</div>` }; }
+    if (t) { location.replace(href(app.ws, "class", String(t.id), deny ? want : screen)); return { main: html`<div class="loading">불러오는 중…</div>` }; }
     S.courseId = first?.id ?? 0; S.termId = 0;
     return { side: sideNav(app, "setup"), main: can(app, "class", "admin") ? setupMain(app) : html`${head({ title: "수업" })}<div class="content"><div class="empty">아직 과정·학기가 없습니다. 원장님께 요청하세요.</div></div>` };
   }
@@ -74,6 +79,14 @@ export function classView(app: App): View {
   if (screen === "roster" && S.rosterCourse !== S.courseId) { S.roster = null; void loadRoster(app, S.courseId); }
 
   let main: TemplateResult;
+  if (deny) {
+    const first = mine[0];
+    const back = first ? { href: href(app.ws, "class", String(term.id), first.key), label: `‘${first.label}’ 화면으로 가기` } : { href: href(app.ws, "home"), label: "홈으로 가기" };
+    main = deniedMain(deny === "perm" && known
+      ? { kind: "perm", msg: `‘${known.label}’ 화면은 ‘${areaName(app, known.area) ?? (known.area === "class" ? "수업" : "성적·실전특강")}’ ${NEED_KO[known.need]} 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.`, go: back }
+      : { kind: "missing", msg: "수업에 그런 화면이 없습니다. 주소가 잘못되었거나 없어진 화면입니다. 왼쪽 목록에서 골라 주세요.", go: back });
+    return { side: sideNav(app, ""), main };
+  }
   if (screen === "setup") main = setupMain(app);
   else if (screen === "roster") main = rosterMain(app);
   else if (!S.term) main = html`<div class="loading">불러오는 중…</div>`;
