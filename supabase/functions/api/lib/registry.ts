@@ -7,6 +7,7 @@ import type { Tx } from "./db.ts";
 import { db } from "./db.ts";
 import { type Me, requireOwner, requireUser } from "./auth.ts";
 import { type AreaAccess, type Need, requireArea } from "./perm.ts";
+import { areaOpen } from "./area_open.ts";
 import { fail, str } from "./util.ts";
 
 export interface Ctx { ip: string; ua: string }
@@ -59,13 +60,14 @@ export async function runAction(a: Action, body: Body, ctx: Ctx): Promise<unknow
     }
     const ws = str(body.ws, 20);
     if (!ws) fail("작업공간이 없습니다.");
-    const access = await requireArea(tx, me, ws, a.who.area, a.who.need);
-    // 아직 켜지 않은 영역(core.workspace_areas.ready = false)은 화면 메뉴뿐 아니라 서버도 원장만 쓰게 한다(영역 켜기 전 운영 변화 0).
-    // 영역을 여럿 주면 그중 하나라도 켜져 있으면 통과. 켜져 있는 영역의 동작은 그대로.
-    if (!me.is_owner) {
-      const areas = Array.isArray(a.who.area) ? a.who.area : [a.who.area];
-      const [r] = await tx`select exists (select 1 from core.workspace_areas where workspace_id = ${ws} and area = any(${areas}) and ready) as ok`;
-      if (!r.ok) fail("아직 열지 않은 영역입니다. 원장님이 영역을 켠 뒤에 쓸 수 있습니다.", 403, "area_closed");
+    // 권한(need 이상)과 열림(core.workspace_areas.ready, 원장은 안 봄)을 **같은 영역에서** 함께 확인한다(lib/area_open.ts 한 곳).
+    // 영역을 여럿 주면 두 조건을 모두 만족하는 영역이 하나라도 있어야 통과하고, 그 영역의 권한(센터 범위)을 쓴다 —
+    // 권한은 A 에만 있고 열린 것은 B 뿐이면 통과하지 않는다(PR #81 검수 R8kP 높음-1 과 같은 문제). 영역 하나인 액션의 동작은 그대로.
+    // 아직 켜지 않은 영역은 화면 메뉴뿐 아니라 서버도 원장만 쓰게 한다(영역 켜기 전 운영 변화 0).
+    const access = await areaOpen(tx, me, ws, a.who.area, a.who.need);
+    if (!access) {
+      await requireArea(tx, me, ws, a.who.area, a.who.need); // 권한이 없으면 전과 같은 '권한 없음' 오류
+      fail("아직 열지 않은 영역입니다. 원장님이 영역을 켠 뒤에 쓸 수 있습니다.", 403, "area_closed");
     }
     return await a.run({ tx, body, ctx, me, ws, access });
   });
