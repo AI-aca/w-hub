@@ -1,11 +1,18 @@
 // 수업: 수강생(과정 × 학생) — 반 배정, 반편성 점수(대수·기하·조합 → 총점 자동)
+// 수강 추가·반 이동·수강 빼기는 바뀐 내역을 남긴다(lib/class_log.ts — 학생 화면 '바뀐 내역'과 rosterHistory 가 읽음).
 import type { Tx } from "../../lib/db.ts";
-import { log } from "../../lib/audit.ts";
+import { classNameOf, enrollHistory, enrollLog, STATUS_KO } from "../../lib/class_log.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { courseOf, refsOf, sameVer } from "../../lib/scope.ts";
 import { fail, str } from "../../lib/util.ts";
 
 export const SCORE_KEYS = ["alg", "geo", "com"] as const;
+const SCORE_KO: Record<typeof SCORE_KEYS[number], string> = { alg: "대수", geo: "기하", com: "조합" };
+
+async function courseName(tx: Tx, id: number): Promise<string> {
+  const [c] = await tx`select name from class.courses where id = ${id}`;
+  return c ? String(c.name) : "";
+}
 
 async function roster(tx: Tx, courseId: number) {
   const rows = await tx`
@@ -36,6 +43,12 @@ export default [
     run: async ({ tx, ws, body }) => await roster(tx, await courseOf(tx, ws, body.course_id)),
   }),
 
+  /** 과정 하나의 수강 바뀐 내역(학생·반편성 화면용): 수강 추가·반 이동·수강 빼기·다시 수강·점수·메모. 최근 200줄. 사람 = 계정 이름(이메일 안 보냄) */
+  defineAction({
+    name: "rosterHistory", who: { area: "class", need: "viewer" },
+    run: async ({ tx, ws, body }) => ({ ok: true, rows: await enrollHistory(tx, ws, { course_id: await courseOf(tx, ws, body.course_id) }) }),
+  }),
+
   /** 아직 이 과정에 없는 학생(명부에서 골라 넣기) */
   defineAction({
     name: "rosterCandidates", who: { area: "class", need: "editor" },
@@ -58,9 +71,13 @@ export default [
       if (!ids.length) fail("학생을 고르세요.");
       const ok = await tx`select id from people.students where id = any(${ids}) and workspace_id = ${ws}`;
       if (ok.length !== ids.length) fail("이 작업공간의 학생이 아닌 것이 있습니다.");
-      await tx`insert into class.enrollments (course_id, student_id, updated_by)
-               select ${cid}, unnest(${ids}::uuid[]), ${me.email} on conflict do nothing`;
-      await log(tx, me.email, "수강생 추가", { course_id: cid, count: ids.length }, ws, "class");
+      const added = await tx`insert into class.enrollments (course_id, student_id, updated_by)
+               select ${cid}, unnest(${ids}::uuid[]), ${me.email} on conflict do nothing returning student_id::text as sid`;
+      // 바뀐 내역: 실제로 들어간 학생마다 한 줄(이미 있던 학생은 남기지 않음). 과정 이름은 그때 이름
+      const course = await courseName(tx, cid);
+      for (const a of added) {
+        await enrollLog(tx, me.email, ws, { what: "수강 추가", course_id: cid, course, student_id: a.sid as string, changes: { 과정: ["", course] } });
+      }
       return await roster(tx, cid);
     },
   }),
@@ -71,7 +88,9 @@ export default [
     run: async ({ tx, ws, body, me }) => {
       const cid = await courseOf(tx, ws, body.course_id);
       const sid = str(body.student_id, 40);
-      const [e] = await tx`select ver, class_id::int as class_id, status from class.enrollments where course_id = ${cid} and student_id = ${sid}`;
+      // 줄을 잠그고 읽는다(for update): 두 사람이 같은 ver 로 동시에 저장하면 뒤 사람은 앞 사람이 끝날 때까지 기다렸다가 바뀐 ver 를 읽어 409.
+      // 잠금이 없으면 둘 다 옛 ver 를 읽고 통과해 뒤 저장이 앞 저장을 몰래 덮고, 바뀐 내역도 옛 값 기준으로 틀리게 남았다(검수 R8kP 높음-3, 덮어쓰기는 이 PR 전부터 있던 문제).
+      const [e] = await tx`select ver, class_id::int as class_id, status, scores, note from class.enrollments where course_id = ${cid} and student_id = ${sid} for update`;
       if (!e) fail("이 과정의 수강생이 아닙니다.", 404, "not_found");
       sameVer(e.ver, body.ver);
       const r = await refsOf(tx, ws, cid, { class_id: body.class_id });
@@ -83,8 +102,17 @@ export default [
       }
       const [x] = await tx`update class.enrollments set class_id = ${v.class_id}, scores = ${tx.json(v.scores)}, note = ${v.note}, status = ${v.status},
                                   ver = ver + 1, updated_at = now(), updated_by = ${me.email}
-                           where course_id = ${cid} and student_id = ${sid} returning ver`;
-      await log(tx, me.email, "수강생 저장", { course_id: cid, student_id: sid }, ws, "class");
+                           where course_id = ${cid} and student_id = ${sid} and ver = ${e.ver} returning ver`;
+      if (!x) fail("다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 하세요.", 409, "conflict"); // 잠금과 함께 두 번째 지킴
+      // 바뀐 내역: 누가·언제·어느 과정에서·무엇을 무엇에서 무엇으로(반은 그때 이름). 바뀐 것이 없어도 한 줄 남긴다(전과 같음 — 실전특강 '처음 알려진 해'가 읽음)
+      const changes: Record<string, [unknown, unknown]> = {};
+      if (v.class_id !== e.class_id) changes["반"] = [await classNameOf(tx, e.class_id), await classNameOf(tx, v.class_id)];
+      if (v.status !== e.status) changes["수강 상태"] = [STATUS_KO[e.status] ?? e.status, STATUS_KO[v.status]];
+      const old = (e.scores ?? {}) as Record<string, unknown>;
+      for (const k of SCORE_KEYS) if ((old[k] ?? null) !== v.scores[k]) changes[`반편성 ${SCORE_KO[k]}`] = [old[k] ?? null, v.scores[k]];
+      if (String(e.note ?? "") !== v.note) changes["메모"] = [e.note ?? "", v.note];
+      const what = v.status !== e.status ? (v.status === "left" ? "수강 빼기" : "다시 수강") : v.class_id !== e.class_id ? "반 이동" : "수강생 저장";
+      await enrollLog(tx, me.email, ws, { what, course_id: cid, course: await courseName(tx, cid), student_id: sid, changes });
       return { ok: true, ver: x.ver, scores: v.scores };
     },
   }),
