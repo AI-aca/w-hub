@@ -8,6 +8,8 @@ import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
 import { makeExtract, rng } from "./wadmission/gen.ts";
 import { cleanupSql, fakePdf, isPromptMissing, run, storageCmds } from "../../tools/live-check/admission.ts";
 import { BY as STUDENT } from "../../supabase/functions/api/lib/admission_studentlink.ts";
+// 화면 점검 도구(ui.mjs)의 순수 부분 시험 — CI 가 이 파일만 돌리므로 여기서 함께 불러 돌린다
+import "./live_check_ui_test.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
