@@ -7,7 +7,9 @@
 //   unit  (엄격) CSS 길이는 px(+ %, vh·vw, fr, 인쇄용 mm). rem·em·pt 등 글자 기준 단위는 쓰지 않는다(전역 규칙 5).
 //   color (늘리지 않기) 색은 app.css 의 :root·body.yonsei 토큰(var(--…))으로만. 그 밖의 색 글자(#hex·rgb()·hsl())는 파일별 개수가 기준보다 늘면 실패.
 //   word  (늘리지 않기) 화면 글자에서 같은 뜻의 다른 말을 하나로: 표(WORDS)의 '안 쓰는 말'이 파일별 개수보다 늘면 실패. 주석은 보지 않는다.
-// 지금 있는 위반은 tools/ui-baseline.json 에 적혀 있다(고칠 목록: docs/화면_기준.md 7절). 기준 파일은 줄이기만 한다.
+//   ban   (엄격, 예외 0) 화면_기준 6-2 1·4: 글 칸(textarea)은 공용 부품 grow() 하나로(손잡이 없이 글 길이만큼) · CSS resize 는 none 만 ·
+//         아직 안 된 것을 드러내는 말('N단계'·'옮기는 중'·'준비 중')을 화면에 쓰지 않는다(인쇄 성적표처럼 원본 글자 그대로인 곳만 keep).
+// 지금 있는 위반은 tools/ui-baseline.json 에 적혀 있다(고칠 차례: docs/계획서.md 14장 '화면 다시 만들기'). 기준 파일은 줄이기만 한다.
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,7 +21,7 @@ const rel = (p) => relative(ROOT, p).split(sep).join("/");
 
 const BAD_UNIT = /(?<![\w.-])-?\d*\.?\d+(rem|em|pt|ex|ch|cm|in|pc|vmin|vmax)\b/g;
 const COLOR = /#[0-9a-fA-F]{8}\b|#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3,4}\b|\b(?:rgba?|hsla?)\(\s*\d[^)]*\)/g;
-/** 같은 뜻의 다른 말: bad(정규식) → good(쓸 말). 근거는 docs/화면_기준.md 3절 */
+/** 같은 뜻의 다른 말: bad(정규식) → good(쓸 말). 근거는 docs/화면_기준.md 2장 */
 const WORDS = [
   { bad: /선택하세요|선택해 ?주세요|선택하십시오/g, good: "고르세요", why: "화면 안내는 '고르세요'(쉬운 말). 지금 코드의 다수(66곳)가 '고르'" },
   { bad: /주말반/g, good: "실전특강", why: "57번 6절 이름: 주말반 → 실전특강" },
@@ -47,6 +49,15 @@ const WORDS = [
   { bad: /<button\b(?:(?!<\/button>)[\s\S])*?(?![◀▶])\p{Extended_Pictographic}/gu, good: "글자 단추(그림 문자 없이)", why: "단추에 그림 문자(📋·🗑 등)를 넣지 않음 — 글자만(✕·★·↑·◀·▶ 같은 기호 단추는 aria-label 과 함께 허용)" },
 ];
 
+/** 엄격 규칙(예외 0, 기준 파일 없음) */
+const BANS = [
+  { bad: /<textarea\b(?![^>]*\$\{grow\(\)\})/g, ts: true, why: "글 칸은 <textarea ${grow()} …> — 손잡이 없이 글 길이만큼 늘고 줄어드는 공용 부품(shared/ui/textbox.ts)" },
+  { bad: /resize\s*:\s*(?!none)[a-z-]+/g, css: true, ts: true, why: "글 칸 크기 손잡이는 두지 않는다(resize:none 만, 높이는 grow() 가 맞춤)" },
+  { bad: /\d+\s?단계/g, ts: true, why: "'N단계'는 만드는 차례 말 — 화면에 쓰지 않는다",
+    keep: { "web/src/areas/scores/report_view.ts": "학생에게 주는 모의고사 성적표(인쇄)는 원본과 글자까지 같게 맞춘 화면 — '2단계 지필'은 입시 전형 이름" } },
+  { bad: /옮기는 중|준비 중/g, ts: true, why: "아직 안 된 것은 숨긴다(화면_기준 1-6) — '옮기는 중'·'준비 중'을 화면에 쓰지 않는다" },
+];
+
 /** 주석 지우기: CSS 는 블록 주석, TS 는 블록 주석과 줄 주석(주소의 // 는 남김) */
 const strip = (src, css) => {
   let s = src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "));
@@ -61,7 +72,7 @@ const styleParts = (s) => [...s.matchAll(/style=\$?\{?\s*[`"']([^`"']*)[`"']/g)]
 function scan(file, src) {
   const css = file.endsWith(".css");
   const s = strip(src, css);
-  const hits = { unit: {}, color: {}, word: {} };
+  const hits = { unit: {}, color: {}, word: {}, ban: {} };
   const inc = (r, k) => { hits[r][k] = (hits[r][k] ?? 0) + 1; };
   for (const m of (css ? s : styleParts(s)).matchAll(BAD_UNIT)) inc("unit", m[0].trim());
   for (const m of (css ? dropTokens(s) : s).matchAll(COLOR)) {
@@ -69,13 +80,14 @@ function scan(file, src) {
     inc("color", m[0].toLowerCase().replace(/\s+/g, ""));
   }
   // keep: 일부러 남긴 파일(원본 글자 대조 대상 등)은 그 규칙에서 뺀다 — 이유는 규칙의 keep 에 적는다
+  for (const b of BANS) { if ((css ? !b.css : !b.ts) || b.keep?.[file]) continue; for (const m of s.matchAll(b.bad)) inc("ban", `${m[0]} → ${b.why}`); }
   if (!css) for (const w of WORDS) { if (w.keep?.[file]) continue; for (const m of s.matchAll(w.bad)) { void m; inc("word", `${w.bad.source} → ${w.good}`); } }
   return hits;
 }
 
 function collect() {
   const files = walk(join(ROOT, "web/src")).map(rel).filter((f) => /\.(ts|css)$/.test(f));
-  const all = { unit: {}, color: {}, word: {} };
+  const all = { unit: {}, color: {}, word: {}, ban: {} };
   for (const f of files) {
     const h = scan(f, readFileSync(join(ROOT, f), "utf8"));
     for (const r of Object.keys(all)) if (Object.keys(h[r]).length) all[r][f] = h[r];
@@ -104,6 +116,10 @@ if (process.argv.includes("--self")) {
     ["web/src/areas/scores/report_view.ts", 'html`<th>수학 계</th>`', "word", 0], ["web/src/areas/analysis/paper_view.ts", 'html`<th class="no">No.</th>`', "word", 0],
     ["a.ts", 'html`<button aria-label="앞">◀</button><button>🗑 삭제</button>`', "word", 1],
     ["a.ts", 'html`<button title="삭제" aria-label="삭제">✕</button><button aria-label="중요">★</button><button>↑</button><button aria-label="앞 학생">◀</button><button aria-label="다음 학생">▶</button><th>번호</th><th>순서</th><button>엑셀로 내보내기</button><b>수학 계열</b> ${n.toLocaleString()}`', "word", 0],
+    ["a.ts", 'html`<textarea rows="3"></textarea>`', "ban", 1], ["a.css", ".x{resize:vertical}", "ban", 1], ["a.ts", 'html`<p>5단계 자료</p>`', "ban", 1],
+    ["a.ts", 'html`<span>옮기는 중</span>`', "ban", 1], ["a.ts", 'html`<p>준비 중입니다</p>`', "ban", 1],
+    ["a.ts", 'html`<textarea ${grow()} .value=${v}></textarea>` // 5단계 준비 중', "ban", 0], ["a.css", "textarea{resize:none}", "ban", 0],
+    ["web/src/areas/scores/report_view.ts", 'html`<p>2단계 지필</p>`', "ban", 0],
     ["a.ts", 'html`<b>고등학교 · 수학 합계 · 총평 작성자 · 태도 점수 · 평가 대시보드 · 수업 현황 · 실전특강 · ${ymd(d)} · ${n.toLocaleString()}</b>`', "word", 0],
   ];
   let bad = 0;
@@ -123,6 +139,7 @@ if (process.argv.includes("--write")) {
 }
 const base = JSON.parse(readFileSync(BASE, "utf8"));
 const errs = [], fewer = [];
+for (const [f, h] of Object.entries(now.ban)) for (const [k, n] of Object.entries(h)) errs.push(`[ban] ${f}: ${k} (${n}곳, 예외 없음)`);
 for (const [f, h] of Object.entries(now.unit)) for (const [k, n] of Object.entries(h)) errs.push(`[unit] ${f}: ${k} ${n}곳 → px 로(rem·em·pt 등 글자 기준 단위 금지, 전역 규칙 5)`);
 for (const r of ["color", "word"]) {
   for (const [f, h] of Object.entries(now[r])) for (const [k, n] of Object.entries(h)) {

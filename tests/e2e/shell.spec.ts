@@ -24,16 +24,18 @@ test("원장: 홈 · 작업공간 전환", async ({ page }) => {
   await expect(menu(page)).toContainText("학생");
   await expect(menu(page)).toContainText("관리");
   await expect(page.locator(".kpi", { hasText: "승인 대기 계정" })).toContainText("1개");
-  // 영역 표시 이름(migration 0011): 주말반 → 실전특강, 입시 → 작업공간별 이름
+  // 영역 표시 이름(migration 0011): 주말반 → 실전특강. 홈 표는 위쪽 메뉴에 나오는(켜진) 영역만 — 꺼진 입시는 보이지 않는다(화면_기준 1-6)
   await expect(page.locator(".main")).toContainText("성적·실전특강");
-  await expect(page.locator(".main")).toContainText("영재학교·과학고 입시");
+  await expect(page.locator(".main")).not.toContainText("영재학교·과학고 입시");
+  await expect(page.locator(".main")).not.toContainText("옮기는 중");
   await expect(page.locator(".main")).not.toContainText("주말반");
   await shot(page, "02_원장_홈");
   await page.locator(".ws-switch").getByRole("tab", { name: "연세국제" }).click();
   await expect(page).toHaveURL(/#\/yonsei\/home$/);
-  await expect(page.locator(".main")).toContainText("문제은행");
+  // 연세국제도 같은 메뉴 표에서 켜진 메뉴만(문제은행·일정 메뉴는 없앰, 꺼진 입시는 숨김)
+  await expect(page.locator(".main")).not.toContainText("문제은행");
   await expect(page.locator(".main")).not.toContainText("실전특강");
-  await expect(page.locator(".main")).toContainText("외고·국제고 입시");
+  await expect(menu(page)).not.toContainText("입시");
   await shot(page, "03_원장_연세국제_홈");
   await page.reload();
   await expect(page.locator(".ws-switch .on")).toHaveText("연세국제");
@@ -66,7 +68,9 @@ test("선생님: 와이즈만만 보이고, 담당 센터 학생만 등록", asy
   await expect(page.locator(".ws-switch")).toHaveCount(0);
   await expect(menu(page)).toContainText("학생");
   await expect(menu(page)).not.toContainText("관리");
-  await expect(page.locator(".main")).toContainText("성적·내신");
+  // 홈 표는 위쪽 메뉴에 나오는(켜진) 영역만 — 시험 DB 에서 꺼져 있는 성적·내신은 보이지 않는다
+  await expect(page.locator(".main")).toContainText("성적·실전특강");
+  await expect(page.locator(".main")).not.toContainText("성적·내신");
   await shot(page, "06_선생님_홈");
   await menu(page).getByRole("link", { name: "학생" }).click();
   await page.getByRole("link", { name: "+ 학생 등록" }).click();
@@ -90,6 +94,37 @@ test("선생님: 와이즈만만 보이고, 담당 센터 학생만 등록", asy
   await shot(page, "08_학생_기본정보");
 });
 
+test("옛 주소(즐겨찾기·옛 링크)는 새 자리로 바로 옮긴다 — 세부 주소까지(docs/계획서.md 3-4)", async ({ page }) => {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr");
+  const cases: [string, RegExp][] = [
+    ["/#/weiz/scores", /#\/weiz\/mock$/],
+    ["/#/weiz/scores/12/report", /#\/weiz\/mock\/12\/report$/],
+    ["/#/weiz/scores/naesin", /#\/weiz\/naesin$/],
+    ["/#/weiz/scores/naesin/stats", /#\/weiz\/naesin\/stats$/],
+    ["/#/weiz/analysis", /#\/weiz\/naesin\/qinput$/],
+    ["/#/weiz/analysis/report", /#\/weiz\/naesin\/qreport$/],
+    ["/#/weiz/analysis/list", /#\/weiz\/naesin\/qlist$/],
+    ["/#/weiz/analysis/settings", /#\/weiz\/naesin\/qsettings$/],
+    ["/#/weiz/calendar", /#\/weiz\/home$/],
+    ["/#/weiz/bank", /#\/weiz\/home$/],
+    ["/#/weiz/class/7/tasks", /#\/weiz\/class\/7\/overview$/],
+    ["/#/yonsei/analysis/stats", /#\/yonsei\/naesin\/qstats$/],
+  ];
+  for (const [from, to] of cases) {
+    await page.goto("about:blank");
+    await page.goto(from);
+    await expect(page, `${from} → 새 주소`).toHaveURL(to);
+  }
+  // 뒤로 가기가 옛 주소로 돌아가 다시 옮겨지는 고리를 만들지 않는다(바꿔 넣기)
+  await page.goto("/#/weiz/home");
+  await page.goto("/#/weiz/analysis/report");
+  await expect(page).toHaveURL(/#\/weiz\/naesin\/qreport$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/#\/weiz\/home$/);
+});
+
 test("원장: 연세국제 학생 명단은 따로", async ({ page }) => {
   await prepare(page);
   await page.goto("/");
@@ -97,12 +132,15 @@ test("원장: 연세국제 학생 명단은 따로", async ({ page }) => {
   await page.goto("/#/weiz/students");
   // 4-A 구분: 처음 화면은 고른 구분의 지금 학생만. 구분이 없는 학생(홍길동)은 '구분 없음'을 고를 때 보인다(57번 5절)
   await expect(page.getByRole("combobox", { name: "구분" })).toHaveValue("sci");
-  await expect(page.getByLabel("학생 명단")).not.toContainText("홍길동");
+  // 학생 목록은 화면 하나라 왼쪽 칸이 없고, 연도·구분·센터·검색은 머리의 조건 줄(화면_기준 3-0)
+  await expect(page.locator(".side")).toHaveCount(0);
+  await expect(page.locator(".content")).not.toContainText("홍길동");
   await page.getByRole("combobox", { name: "구분" }).selectOption("none");
-  await expect(page.getByLabel("학생 명단")).toContainText("홍길동");
+  await expect(page.locator(".content")).toContainText("홍길동");
+  await expect(page).toHaveURL(/[?&]k=none/); // 고른 조건은 주소에 남는다
   await shot(page, "09_와이즈만_학생목록");
   await page.goto("/#/yonsei/students");
-  await expect(page.getByLabel("학생 명단")).toContainText("학생 0명");
+  await expect(page.getByTestId("stu-what")).toContainText("학생 0명");
   await shot(page, "10_연세국제_학생목록");
 });
 

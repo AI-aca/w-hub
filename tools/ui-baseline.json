@@ -156,17 +156,13 @@
    "#fff": 2
   },
   "web/src/shared/styles/app.css": {
-   "#fff": 17,
+   "#fff": 16,
    "rgba(0,0,0,.08)": 3,
-   "#e5e7eb": 1,
-   "#f6f7f9": 5,
-   "#cfd3da": 3,
-   "#c3c7ce": 1,
    "#fff7ed": 2,
    "#fffbea": 6,
    "#f59e0b": 3,
    "#fafbfc": 4,
-   "#f9fafb": 3,
+   "#f9fafb": 2,
    "#bfe5cd": 2,
    "#f6d9a6": 4,
    "#f3c4c6": 2,
@@ -180,15 +176,14 @@
    "#fff5f5": 1,
    "#fff7e6": 1,
    "#fdf2f2": 1,
+   "#cfd3da": 1,
    "#fdf6f6": 1,
+   "#f6f7f9": 4,
    "#f1f2f4": 1
   },
   "web/src/shared/ui/image_save.ts": {
    "#ffffff": 1,
    "#0b0f1a": 1
-  },
-  "web/src/shell/layout.ts": {
-   "#e5e7eb": 1
   }
  },
  "word": {}

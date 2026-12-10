@@ -1,12 +1,17 @@
 // 화면 한 장의 접근성·화면 기준 자동 검사(새 도구 없이 브라우저 안에서 직접 잰다). uiux.spec.ts 가 쓴다. 기준: docs/화면_기준.md 6절.
 // 위반(findings)은 '규칙 + 요소 모양(sig)'으로 적는다. sig 에는 학생 이름 같은 자료 글자를 넣지 않는다(자료가 바뀌어도 같은 위반은 같은 sig).
 // 글자 모음(texts)은 보고서용(단추·탭·표 머리·빈 화면 안내·영어 낱말)이고 시험을 빨강으로 만들지 않는다.
+// 화면_기준 6-2 보강(2026-12-10): ① 글칸_손잡이 ② 왼쪽_조건칸·왼쪽본문_중복 ③ 규격_높이·규격_글자 ④ 금지_문구·영어_낱말 — ① 과 ④ 금지_문구는 기준 파일 예외 없이 늘 빨강(STRICT).
+export const STRICT = new Set(["글칸_손잡이", "금지_문구"]);
+// 영어_낱말은 기준 파일로 센다(관리 › 변경 기록의 계정 글자·입시 설정의 AI 지시문 자리 표시처럼 자료에서 오는 낱말이 남아 있어서 — 줄이는 것만 허용)
 import type { Page } from "@playwright/test";
 
 export type Finding = { rule: string; sig: string; n: number; sample: string };
 
-export async function audit(page: Page): Promise<{ findings: Finding[]; texts: Record<string, string[]> }> {
-  return await page.evaluate(() => {
+/** wide=true(uiux.spec 전체 점검)일 때만 규격_높이·규격_글자·영어_낱말을 본다 — 아직 다시 만들지 않은 화면이 많아 기준 파일로 세고 줄여 간다.
+ *  화면마다의 시험(clean)은 늘 0건이어야 하는 규칙만 본다. */
+export async function audit(page: Page, wide = false): Promise<{ findings: Finding[]; texts: Record<string, string[]> }> {
+  return await page.evaluate((wide) => {
     const out = new Map<string, { rule: string; sig: string; n: number; sample: string }>();
     const vis = (el: Element) => {
       const r = el.getBoundingClientRect();
@@ -94,9 +99,68 @@ export async function audit(page: Page): Promise<{ findings: Finding[]; texts: R
     if (document.documentElement.scrollWidth > innerWidth + 1) add("가로_넘침", document.body, "페이지");
     for (const el of document.querySelectorAll(".top *")) if (vis(el) && el.getBoundingClientRect().right > innerWidth + 1) { add("가로_넘침", el, "위쪽 띠"); break; }
     const main = document.querySelector(".main");
-    if (main && main.getBoundingClientRect().width < 420) add("본문_좁음", main, "420px 미만");
+    // 본문이 왼쪽 칸에 밀려 좁아진 것만(휴대폰 390px 는 화면 자체가 좁으므로 뺀다)
+    if (main && innerWidth >= 600 && main.getBoundingClientRect().width < 420) add("본문_좁음", main, "420px 미만");
     // 9. 표 머리 없는 표
     for (const el of document.querySelectorAll("table")) if (vis(el) && !el.querySelector("th")) add("표_머리없음", el);
+
+    // 10. (6-2 ①) 글 칸 손잡이: 잡아 늘리는 손잡이가 있는 글 칸
+    for (const el of document.querySelectorAll("textarea")) if (vis(el) && getComputedStyle(el).resize !== "none") add("글칸_손잡이", el, getComputedStyle(el).resize);
+    // 11. (6-2 ②) 왼쪽에는 화면 목록·옆 건 명단만: 조건 칸(select·input)이 있으면 위반(한 건을 연 화면의 명단 찾기 칸 [data-find] 만 예외)
+    for (const el of document.querySelectorAll(".side select, .side input:not([type=hidden])")) if (vis(el) && !el.hasAttribute("data-find")) add("왼쪽_조건칸", el, nameOf(el));
+    // 12. (6-2 ②) 왼쪽과 본문에 같은 항목(목록 표의 첫 칸 글)이 셋 넘게 겹치면 같은 명단을 두 번 보인 것
+    {
+      const sideT = new Set([...document.querySelectorAll(".side a.item .tx")].filter(vis).map(text).filter((t) => t.length > 1));
+      const mainT = [...document.querySelectorAll(".main table tbody tr > :first-child")].filter(vis).map(text);
+      const dup = mainT.filter((t) => sideT.has(t)).length;
+      if (dup > 3) add("왼쪽본문_중복", document.querySelector(".side") ?? document.body, `${dup}건`);
+    }
+    // 13. (6-2 ③) 칸·단추 규격(4-2·4-4): 단추 34px(작은 단추 .sm 28px), 일반 칸 34px — 표 안 칸(30px)·인쇄 본은 뺀다. 글자 크기는 6단계(+단추 13px)
+    const SIZES = new Set([11, 12, 13, 13.5, 14, 19, 22]);
+    if (wide) {
+    const inPrint = (el: Element) => !!el.closest(".rp-page, .mrp, .print, svg, .gatebox, .top");
+    for (const el of document.querySelectorAll(".btn")) {
+      if (!vis(el) || inPrint(el)) continue;
+      const h = Math.round(el.getBoundingClientRect().height), want = el.classList.contains("sm") ? 28 : 34;
+      if (Math.abs(h - want) > 1) add("규격_높이", el, `${h}px`, nameOf(el));
+    }
+    for (const el of document.querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]):not([type=color]),select")) {
+      if (!vis(el) || inPrint(el) || el.closest("table")) continue;
+      const h = Math.round(el.getBoundingClientRect().height);
+      if (Math.abs(h - 34) > 1) add("규격_높이", el, `${h}px`, nameOf(el));
+    }
+    for (const el of textEls) {
+      if (!vis(el) || inPrint(el)) continue;
+      const px = Math.round(parseFloat(getComputedStyle(el).fontSize) * 2) / 2;
+      if (!SIZES.has(px)) add("규격_글자", el, `${px}px`, text(el));
+    }
+    }
+    // 14. (6-2 ④) 금지 문구: 숫자+단계 · 옮기는 중 · 준비 중 · ver(인쇄 성적표 안은 원본 글자 대조라 뺀다)
+    {
+      const FORBID = /\d+\s?단계|옮기는 중|준비 중|\bver\b/;
+      const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+        const p = n.parentElement, t = (n.textContent ?? "").trim();
+        if (!p || !t || !vis(p) || p.closest(".rp-page, .mrp, script, style")) continue;
+        const m = t.match(FORBID);
+        if (m) add("금지_문구", p, m[0], t);
+      }
+      for (const el of document.querySelectorAll("[placeholder],[title],[aria-label]")) {
+        if (!vis(el)) continue;
+        for (const a of ["placeholder", "title", "aria-label"]) { const m = (el.getAttribute(a) ?? "").match(FORBID); if (m) add("금지_문구", el, `${a} ${m[0]}`, el.getAttribute(a) ?? ""); }
+      }
+    }
+    // 15. (6-2 ④) 화면이 쓰는 글(단추·탭·제목·표 머리·안내·칸 이름)에 허용 밖 영어 낱말. 사람이 넣은 자료(표 본문·칸 값)는 보지 않는다.
+    if (wide) {
+      // 허용: 화면_기준 2-3 예외 + 반 약어(W1…) · 키 이름(Enter·Tab) · 파일·단위 이름(Excel·xlsx·MB) · AI
+      const OK = /^(W\d*|W-HUB|Google|PDF|PNG|JPG|ZIP|CSV|KSA|S-Core|OK|PC|A|B|C|D|S|T|AI|Enter|Tab|Esc|Shift|Excel|Microsoft|xlsx|MB|KB)$/;
+      const ui = [...document.querySelectorAll("button, a.btn, a.item, [role=tab], h1, h2, h3, th, label, .lab, .note, .empty, .crumb, .chip, .cf-l, option")].filter((e) => vis(e) || e.tagName === "OPTION");
+      for (const el of ui) {
+        if (el.closest(".rp-page, .mrp, svg")) continue;
+        const words = (text(el).match(/[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]|[A-Za-z]/g) ?? []).filter((w) => !OK.test(w));
+        for (const w of words) add("영어_낱말", el, w, text(el));
+      }
+    }
 
     // 보고서용 글자 모음
     const uniq = (a: string[]) => [...new Set(a.filter(Boolean))];
@@ -110,5 +174,5 @@ export async function audit(page: Page): Promise<{ findings: Finding[]; texts: R
       english: uniq((body.match(/[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]|[A-Za-z]/g) ?? []).filter((w) => !ALLOW.test(w))),
     };
     return { findings: [...out.values()], texts };
-  });
+  }, wide);
 }

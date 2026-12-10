@@ -1,8 +1,8 @@
 // 화면 구성(UI)·쓰기 편함(UX) 반복 점검: 같은 가짜 자료로 지금 있는 화면 전부를 원장·관리자·선생님 계정으로 띄워
-//   (1) 화면 사진(넓은 1360px 전부 + 원장은 좁은 768px 도), (2) 접근성·화면 기준 자동 검사(uiux_audit.ts), (3) 권한 없는 화면이 열리지 않는지를 본다.
+//   (1) 화면 사진(넓은 1440px 전부 + 원장은 좁은 768px·휴대폰 390px 도 — 화면_기준 6-2 ⑤), (2) 접근성·화면 기준 자동 검사(uiux_audit.ts), (3) 권한 없는 화면이 열리지 않는지를 본다.
 // 기준 문서: docs/화면_기준.md. 지금 있는 위반은 tests/e2e/uiux_baseline.json 에 적혀 있고, 거기 없는 '새' 위반이 생기면 빨강이다(줄이는 것만 허용).
 //   위반을 고쳤으면: UIUX_WRITE_BASELINE=1 로 이 시험만 돌려 기준 파일을 새로 쓴다(늘어난 줄이 없는지 git diff 로 확인).
-//   단, CI(Linux) 글꼴에서만 나는 24px 미만 2줄(17_수업_status)은 Windows 에서 다시 쓰면 지워지므로 되살린다(docs/화면_기준.md 4절).
+//   단, CI(Linux) 글꼴에서만 나는 24px 미만 2줄(17_수업_status)은 Windows 에서 다시 쓰면 지워지므로 되살린다(docs/화면_기준.md 6-2).
 // 사진·결과 JSON 은 SHOTS_DIR(없으면 test-results/shots) 아래 uiux/ 에 둔다. 자료는 모두 지어낸 가짜(실제 학생 아님). 화면 사진 비교(픽셀)는 하지 않는다
 //   — CI(Linux)와 PC(Windows)의 글꼴 그리기가 달라 흔들리므로, 대신 위 (2)·(3) 의 글자·구조 검사로 막는다.
 // 넓게 점검(첫 전체 점검용, CI 에서는 끔): UIUX_FULL=1 이면 선생님·관리자도 좁은 화면, 원장은 390px(휴대폰)·1360px 150% 확대(큰 글씨)까지 찍는다.
@@ -11,7 +11,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
-import { audit, type Finding } from "./uiux_audit";
+import { audit, STRICT, type Finding } from "./uiux_audit";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -51,7 +51,7 @@ const TEACHER: Record<string, string> = { students: "viewer", class: "viewer", s
 
 test("준비: 영역 켜기(시험에서만)·계정 3종·수업·모의고사·내신·문항 분석 가짜 자료", async ({ request }) => {
   test.setTimeout(180_000);
-  sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('scores_mock', 'scores_naesin', 'analysis')`);
+  sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('scores_mock', 'scores_naesin', 'analysis', 'admission')`);
   S.owner = await token(request, "owner@test.kr", "원장");
   const centers = (await call(request, "me")).centers as J[];
   const cid = (ws: string, n: string) => centers.find((c) => c.workspace_id === ws && c.name === n).id;
@@ -160,9 +160,11 @@ test("준비: 영역 켜기(시험에서만)·계정 3종·수업·모의고사�
 /** 점검할 화면 전부. pick = 그 영역에 처음 들어갈 때 왼쪽에서 고르기(같은 창에서는 기억됨). act = 화면을 연 뒤 사진 전에 할 일(고르기·굴리기) */
 type Screen = { key: string; path: () => string; area?: "naesin" | "analysis"; act?: (page: Page) => Promise<void> };
 const T = () => `/#/weiz/class/${S.term}`;
-const MK = () => `/#/weiz/scores/${S.mock}`;
-/** 학생 › 왼쪽 연도 고르기(PR #32). 같은 창에서는 고른 연도가 남으므로 02 는 늘 올해로 되돌린 뒤 찍는다 */
-const pickYear = (v: string) => async (page: Page) => { await page.locator(".side").getByLabel("연도", { exact: true }).selectOption(v, { force: true }); await settle(page); }; // 좁은 화면은 왼쪽이 접혀 있어 force
+const MK = () => `/#/weiz/mock/${S.mock}`;
+/** 좁은 화면은 조건 줄이 요약 한 줄로 접혀 있다: 펼친다 */
+const openCond = async (page: Page) => { const b = page.locator(".cond-sum"); if (await b.isVisible() && (await b.getAttribute("aria-expanded")) === "false") await b.click(); };
+/** 학생 › 조건 줄 연도 고르기(PR #32). 같은 창에서는 고른 연도가 남으므로 02 는 늘 올해로 되돌린 뒤 찍는다 */
+const pickYear = (v: string) => async (page: Page) => { await openCond(page); await page.locator(".cond").getByLabel("연도", { exact: true }).selectOption(v); await settle(page); };
 /** 평가 대시보드 학생 상세·학생 리포트 아래의 '와이즈만 모의고사' 칸(문서 61, 읽기만)을 화면 안으로 굴림 */
 const toMockRead = async (page: Page) => {
   const box = page.locator(".mr").first();
@@ -187,16 +189,21 @@ const SCREENS: Screen[] = [
   { key: "05_학생_연도없음", path: () => "/#/weiz/students", act: pickYear("none") },
   { key: "06_학생_연도전체", path: () => "/#/weiz/students", act: pickYear("all") },
   ...["overview", "tasks", "summary", "detail", "math", "science", "input", "status", "dash", "mock", "report", "focus", "alerts", "rules", "roster", "setup"]
-    .map((k, i) => ({ key: `${10 + i}_수업_${k}`, path: () => `${T()}/${k}` })),
+    .map((k, i) => ({ key: `${10 + i}_수업_${k}`, path: () => `${T()}/${k}` })).filter((x) => !x.key.endsWith("_tasks")), // 업무 일정은 없앰(원장님 2026-12-10) — 번호는 그대로
   { key: "18b_수업_dash_모의고사칸", path: () => `${T()}/dash`, act: toMockRead },
   { key: "20b_수업_report_모의고사칸", path: () => `${T()}/report`, act: toMockRead },
   { key: "20c_수업_report_성적표머리", path: () => `${T()}/report`, act: toRepMock },
   ...["input", "total", "rank", "report", "trend", "manage", "settings", "log"].map((k, i) => ({ key: `3${i}_모의_${k}`, path: () => `${MK()}/${k}` })),
-  ...["input", "stats", "school", "student", "honor", "log"].map((k, i) => ({ key: `4${i}_내신_${k}`, path: () => `/#/weiz/scores/naesin/${k}`, area: "naesin" as const })),
-  ...["input", "report", "stats", "list", "settings"].map((k, i) => ({ key: `5${i}_분석_${k}`, path: () => `/#/weiz/analysis/${k}`, area: "analysis" as const })),
+  ...["input", "stats", "school", "student", "honor", "log"].map((k, i) => ({ key: `4${i}_내신_${k}`, path: () => `/#/weiz/naesin/${k}`, area: "naesin" as const })),
+  ...["input", "report", "stats", "list", "settings"].map((k, i) => ({ key: `5${i}_분석_${k}`, path: () => `/#/weiz/naesin/q${k}`, area: "analysis" as const })),
   ...["users", "org", "logs"].map((k, i) => ({ key: `6${i}_관리_${k}`, path: () => `/#/weiz/admin/${k}` })),
+  // 입시(영재학교·과학고, 운영에서는 숨김 — 이 시험 DB 에서만 켬): 왼쪽 화면 목록 6개(6-2 ⑤)
+  ...["", "bulk", "exemplars", "materials", "settings", "guide"].map((k, i) => ({ key: `8${i}_입시_${k || "list"}`, path: () => `/#/weiz/admission${k ? "/" + k : ""}` })),
   { key: "70_연세_홈", path: () => "/#/yonsei/home" },
   { key: "71_연세_학생", path: () => "/#/yonsei/students" },
+  { key: "72_연세_내신", path: () => "/#/yonsei/naesin/input" },
+  { key: "73_연세_기출", path: () => "/#/yonsei/naesin/qinput" },
+  { key: "74_연세_관리", path: () => "/#/yonsei/admin/users" },
 ];
 
 /** 화면이 다 그려질 때까지: 불러오는 중 없음 + 서버 요청이 잠잠함 */
@@ -205,32 +212,98 @@ async function settle(page: Page): Promise<void> {
   await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
 }
+/** 내신 조건 줄(성적·기출 분석이 같이 씀)에서 송도 · 올해 · 가상중 · 2학년 · 1학기 중간 */
 async function pick(page: Page, area: "naesin" | "analysis"): Promise<void> {
-  const side = page.locator(".side");
-  const center = side.getByLabel("센터", { exact: true });
+  await openCond(page);
+  const cond = page.locator(".cond");
+  const center = cond.getByLabel("센터", { exact: true });
   if (await center.count()) await center.selectOption({ label: "송도" });
   await settle(page);
   if (area === "analysis") {
-    await side.getByLabel("학년도", { exact: true }).selectOption(String(year));
+    await cond.getByLabel("학년도", { exact: true }).selectOption(String(year));
     await settle(page);
-    const sc = side.getByLabel("학교", { exact: true });
+    const sc = cond.getByLabel("학교", { exact: true });
     await sc.selectOption((await sc.locator("option", { hasText: "가상중" }).getAttribute("value"))!);
-    await side.getByRole("tablist", { name: "학년" }).getByRole("tab", { name: "2학년" }).click();
-    await side.locator(".s2 a.item", { hasText: "1학기 중간" }).click();
-  } else await side.locator(".s2 a.item", { hasText: "1학기 중간" }).click();
+    await cond.getByRole("group", { name: "학년", exact: true }).getByRole("button", { name: "2학년" }).click();
+  }
+  await cond.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: /^1학기 중간/ }).click();
   await settle(page);
 }
 /** 지금 보이는 화면의 이름표: 제목 + 고른 탭 + 왼쪽에서 고른 항목(권한이 없어 다른 화면으로 넘어갔는지 보려고) */
 const ident = (page: Page) => page.evaluate(() => [".head .title", ".tabs a.on", ".side .item.on .tx, .side a.item.on"]
   .map((s) => (document.querySelector(s)?.textContent ?? "").replace(/\s+/g, " ").trim()).join(" | "));
 
+/** 총괄 확정(2026-12-10) 화면 자리 검사: ① 1366×768 에서 내신·실전특강 왼쪽 화면 목록이 굴리지 않고 다 보임
+ *  ② 조건 줄이 1440px 에서 한 줄, 1280px 에서 두 줄 이하 ③ 390px 에서 위쪽 띠·왼쪽 화면 목록·조건 줄이 잘리거나 가려져 못 누르는 것이 없음 */
+async function layoutChecks(page: Page): Promise<void> {
+  const lines = () => page.evaluate(() => {
+    // 칸 윗변이 앞 줄보다 16px 넘게 내려가면 새 줄(높이가 다른 칸이 세로 가운데 맞춤으로 몇 px 내려온 것은 같은 줄)
+    const tops = [...document.querySelectorAll(".cond-f > *")].filter((e) => e.getBoundingClientRect().width > 0).map((e) => e.getBoundingClientRect().top).sort((a, b) => a - b);
+    let n = tops.length ? 1 : 0, base = tops[0] ?? 0;
+    for (const t of tops) if (t - base > 16) { n++; base = t; }
+    return n;
+  });
+  const lastCut = () => page.evaluate(() => {
+    const side = document.querySelector("aside.side");
+    const last = [...(side?.querySelectorAll("nav a.item") ?? [])].at(-1);
+    if (!side || !last) return "목록 없음";
+    const lb = Math.round(last.getBoundingClientRect().bottom), sb = Math.round(Math.min(side.getBoundingClientRect().bottom, innerHeight));
+    return lb > sb + 1 || side.scrollHeight > side.clientHeight + 1 ? `${(last.textContent ?? "").trim()} (아래 끝 ${lb}px > 왼쪽 칸 ${sb}px, 높이 ${side.scrollHeight}/${side.clientHeight}, ${side.className})` : "";
+  });
+  const targets = [["실전특강", `${T()}/overview`], ["내신", "/#/weiz/naesin/input"], ["모의고사", `${MK()}/input`]] as const;
+  await page.setViewportSize({ width: 1366, height: 768 });
+  for (const [n, p] of targets) {
+    await page.goto(p); await settle(page);
+    await page.screenshot({ path: `${OUT}/90_왼쪽목록_1366x768_${n}.png` });
+    await expect.poll(lastCut, { message: `1366×768 ${n}: 왼쪽 화면 목록이 굴려야 다 보임` }).toBe("");
+  }
+  for (const [w, max] of [[1440, 1], [1280, 2]] as const) {
+    await page.setViewportSize({ width: w, height: 900 });
+    for (const [n, p] of targets) {
+      await page.goto(p); await settle(page);
+      await expect.poll(lines, { message: `${w}px ${n}: 조건 줄 줄 수` }).toBeLessThanOrEqual(max);
+    }
+    await page.goto("/#/weiz/students"); await settle(page);
+    await expect.poll(lines, { message: `${w}px 학생: 조건 줄 줄 수` }).toBeLessThanOrEqual(max);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [n, p] of [...targets, ["학생", "/#/weiz/students"], ["입시", "/#/weiz/admission"]] as const) {
+    await page.goto(p); await settle(page);
+    // 위쪽 띠: 메뉴 하나하나가 화면 안(가로로 굴려 닿는 것은 됨 — 잘린 채 못 누르는 것만 안 됨)
+    const top = await page.evaluate(() => [...document.querySelectorAll(".top a, .top button")].filter((e) => {
+      const r = e.getBoundingClientRect(); if (!r.width) return false;
+      const sc = e.closest(".menu, nav") as HTMLElement | null;
+      return sc && sc.scrollWidth > sc.clientWidth ? false : r.right > innerWidth + 1 || r.left < -1;
+    }).map((e) => (e.textContent ?? "").trim()));
+    expect(top, `390px ${n}: 위쪽 띠 잘림`).toEqual([]);
+    // 조건 줄: 요약 한 줄 → 펼치면 칸마다 화면 안
+    await openCond(page);
+    const cond = await page.evaluate(() => [...document.querySelectorAll(".cond-f select, .cond-f input, .cond-f button")].filter((e) => {
+      const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > innerWidth + 1 || r.left < -1);
+    }).map((e) => e.getAttribute("aria-label") || (e.textContent ?? "").trim()));
+    expect(cond, `390px ${n}: 조건 줄 칸이 화면 밖`).toEqual([]);
+    await page.screenshot({ path: `${OUT}/91_390_조건줄_${n}.png` });
+    // 왼쪽 화면 목록: [화면 목록] 단추로 펼치면 항목마다 화면 안·24px 이상
+    const btn = page.getByRole("button", { name: "화면 목록", exact: true });
+    if (await btn.count()) {
+      await btn.click();
+      const bad = await page.evaluate(() => [...document.querySelectorAll("aside.side nav a.item")].filter((e) => {
+        const r = e.getBoundingClientRect(); return r.right > innerWidth + 1 || r.height < 24;
+      }).map((e) => (e.textContent ?? "").trim()));
+      expect(bad, `390px ${n}: 왼쪽 화면 목록 항목이 잘림`).toEqual([]);
+      await page.screenshot({ path: `${OUT}/92_390_화면목록_${n}.png` });
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+}
+
 type Row = { screen: string; role: string; width: number; ident: string; findings: Finding[]; texts: J };
 const results: Row[] = [];
-const VIEWS: Record<string, { w: number; h: number }> = { wide: { w: 1360, h: 860 }, narrow: { w: 768, h: 1000 }, phone: { w: 390, h: 844 }, zoom150: { w: 907, h: 573 } };
+const VIEWS: Record<string, { w: number; h: number }> = { wide: { w: 1440, h: 900 }, narrow: { w: 768, h: 1000 }, phone: { w: 390, h: 844 }, zoom150: { w: 960, h: 600 } };
 
 for (const role of ROLES) {
   test(`화면 점검: ${role.key}`, async ({ page }) => {
-    test.setTimeout(FULL ? 900_000 : 300_000);
+    test.setTimeout(FULL ? 1_200_000 : 600_000);
     mkdirSync(OUT, { recursive: true });
     const errs: string[] = [];
     page.on("pageerror", (e) => errs.push(String(e)));
@@ -242,12 +315,12 @@ for (const role of ROLES) {
       for (const v of ["wide", "narrow"]) {
         await page.setViewportSize({ width: VIEWS[v].w, height: VIEWS[v].h });
         await page.screenshot({ path: `${OUT}/00_로그인_${v}.png` });
-        results.push({ screen: "00_로그인", role: role.key, width: VIEWS[v].w, ident: "로그인", ...(await audit(page)) });
+        results.push({ screen: "00_로그인", role: role.key, width: VIEWS[v].w, ident: "로그인", ...(await audit(page, true)) });
       }
-      await page.setViewportSize({ width: 1360, height: 860 });
+      await page.setViewportSize({ width: 1440, height: 900 });
     }
     await loginAs(page, role.email, role.name);
-    const views = role.key === "원장" ? (FULL ? ["wide", "narrow", "phone", "zoom150"] : ["wide", "narrow"]) : FULL ? ["wide", "narrow"] : ["wide"];
+    const views = role.key === "원장" ? (FULL ? ["wide", "narrow", "phone", "zoom150"] : ["wide", "narrow", "phone"]) : FULL ? ["wide", "narrow", "phone"] : ["wide"];
     const picked = new Set<string>();
     for (const v of views) {
       const vp = VIEWS[v];
@@ -255,24 +328,16 @@ for (const role of ROLES) {
       for (const s of SCREENS) {
         await page.goto(s.path());
         await settle(page);
-        if (s.area && !picked.has(s.area) && (await page.locator(".side").count())) { await pick(page, s.area); picked.add(s.area); }
-        if (s.act && (await page.locator(".side").count())) await s.act(page);
+        if (s.area && !picked.has(s.area) && (await page.locator(".cond").count())) { await pick(page, s.area); picked.add(s.area); }
+        if (s.act) await s.act(page);
         await page.mouse.move(1, 1); // 마우스가 얹힌 줄의 hover 색이 검사·사진에 섞이지 않게(위쪽 띠 빈 곳)
         const id = await ident(page);
-        // 큰 글씨(zoom150): CSS 가 px 이라 브라우저 글자 크기 설정은 듣지 않고 확대만 듣는다 → 150% 확대 = 1360px 화면이 907px 로 줄어든 배치와 같다.
+        // 큰 글씨(zoom150): CSS 가 px 이라 브라우저 글자 크기 설정은 듣지 않고 확대만 듣는다 → 150% 확대 = 1440px 화면이 960px 로 줄어든 배치와 같다.
         await page.screenshot({ path: `${OUT}/${s.key}_${role.key}_${v}.png` });
-        // 왼쪽 목록이 860px 높이에서 굴리지 않고 끝까지 보이는지(수업 16개, 내신·분석 시험 4개 — 화면 고치기 1차 F2·F3)
-        if (role.key === "원장" && v === "wide" && ["10_수업_overview", "40_내신_input", "50_분석_input"].includes(s.key)) {
-          const cut = await page.evaluate(() => {
-            const box = document.querySelector(".side .s2");
-            const last = [...(box?.querySelectorAll("a.item") ?? [])].at(-1);
-            return !box || !last ? "목록 없음" : last.getBoundingClientRect().bottom > box.getBoundingClientRect().bottom + 1 ? (last.textContent ?? "").trim() : "";
-          });
-          expect(cut, `${s.key}: 왼쪽 목록 마지막 항목이 가려짐`).toBe("");
-        }
-        results.push({ screen: s.key, role: role.key, width: vp.w, ident: id, ...(await audit(page)) });
+        results.push({ screen: s.key, role: role.key, width: vp.w, ident: id, ...(await audit(page, true)) });
       }
     }
+    if (role.key === "원장") await layoutChecks(page);
     writeFileSync(`${OUT}/결과_${role.key}.json`, JSON.stringify(results.filter((r) => r.role === role.key), null, 1));
     expect(errs, "화면 오류(pageerror)가 없어야 함").toEqual([]);
   });
@@ -280,7 +345,7 @@ for (const role of ROLES) {
 
 test("권한: 선생님에게 관리 화면이 열리지 않음(원장과 다른 화면으로 넘어감)", () => {
   expect(new Set(results.map((r) => r.role)).size, "앞의 화면 점검 세 개가 먼저 돌아야 함").toBe(3);
-  const at = (role: string, screen: string) => results.find((r) => r.role === role && r.screen === screen && r.width === 1360)?.ident;
+  const at = (role: string, screen: string) => results.find((r) => r.role === role && r.screen === screen && r.width === 1440)?.ident;
   // 선생님 = 수업 열람·평가 입력 → 평가 설정·수업 설정·모의 시험 설정·분석 설정·관리 메뉴는 원장 화면과 달라야 한다
   for (const s of ["23_수업_rules", "25_수업_setup", "36_모의_settings", "54_분석_settings", "60_관리_users", "61_관리_org", "62_관리_logs"]) {
     expect(at("선생님", s), `${s}: 선생님에게 원장과 같은 화면이 열림`).not.toBe(at("원장", s));
@@ -297,8 +362,11 @@ test("기준 대조: 기준 파일(uiux_baseline.json)에 없는 새 위반이 �
     if (!now.has(r.screen)) now.set(r.screen, new Set());
     now.get(r.screen)!.add(`${f.rule}|${f.sig}`);
   }
-  const cur: Record<string, string[]> = Object.fromEntries([...now].sort().map(([k, v]) => [k, [...v].sort()]));
+  // 글칸_손잡이·금지_문구·영어_낱말(6-2 ①④)은 기준 파일 예외 없이 0건이어야 한다
+  const strict = [...now].flatMap(([k, v]) => [...v].filter((x) => STRICT.has(x.split("|")[0])).map((x) => `${k} :: ${x}`));
+  const cur: Record<string, string[]> = Object.fromEntries([...now].sort().map(([k, v]) => [k, [...v].filter((x) => !STRICT.has(x.split("|")[0])).sort()]).filter(([, v]) => v.length));
   writeFileSync(`${OUT}/위반_지금.json`, JSON.stringify(cur, null, 1));
+  expect(strict, "예외 없이 0건이어야 하는 위반(글 칸 손잡이·금지 문구)").toEqual([]);
   if (FULL) return; // 넓게 점검(휴대폰·확대 포함)은 보고서용: 기준 파일은 CI 와 같은 화면 묶음으로만 만들고 대조한다
   if (process.env.UIUX_WRITE_BASELINE) { writeFileSync(BASELINE, JSON.stringify(cur, null, 1) + "\n"); return; }
   const base: Record<string, string[]> = JSON.parse(readFileSync(BASELINE, "utf8"));

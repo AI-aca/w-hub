@@ -3,7 +3,7 @@ import "./shared/styles/app.css";
 import { render } from "lit-html";
 import { api, ApiError, setExpiredHandler, token } from "./shared/core/api";
 import { googleSignOut } from "./shared/core/google";
-import { href, parseRoute } from "./shared/core/route";
+import { href, legacyRoute, parseRoute, routeHash } from "./shared/core/route";
 import { setCurrentWs } from "./shared/core/ws";
 import type { MeResp } from "./shared/core/types";
 import { errMsg, holdToasts, reloadPage, replayToasts, stopLoops, toast } from "./shared/ui/ui";
@@ -15,13 +15,14 @@ import { homeView, resetHome } from "./areas/home/view";
 import { studentsView } from "./areas/students/view";
 import { adminView } from "./areas/admin/view";
 import { classView } from "./areas/class/view";
-import { scoresView } from "./areas/scores/view";
-import { analysisView } from "./areas/analysis/view";
+import { mockView } from "./areas/scores/view";
+import { naesinMenu } from "./shell/naesin";
 import { admissionView } from "./areas/admission/view";
 import { studentBoot, studentLinkInUrl } from "./areas/admission/studentpage";
 
 const root = document.getElementById("app")!;
-const VIEWS: Record<string, (app: App) => View> = { home: homeView, students: studentsView, class: classView, scores: scoresView, analysis: analysisView, admission: admissionView, admin: adminView };
+// 위쪽 띠 메뉴 키 → 화면(shared/core/menu.ts 와 같은 키). 옛 메뉴 키(scores·analysis·calendar·bank)는 legacyRoute 가 새 자리로 옮긴다.
+const VIEWS: Record<string, (app: App) => View> = { home: homeView, students: studentsView, mock: mockView, naesin: naesinMenu, class: classView, admission: admissionView, admin: adminView };
 const WS_KEY = "whub_ws";
 
 let clientId = "";
@@ -82,6 +83,8 @@ function drawNow(): void {
   if (!app) return;
   const r = parseRoute();
   const wsIds = app.me.workspaces.map((w) => w.id);
+  const old = legacyRoute(r);
+  if (old) { location.replace(routeHash(old)); return; } // 옛 주소(즐겨찾기·옛 링크) → 새 자리, 세부 주소까지(docs/계획서.md 3-4)
   if (!wsIds.includes(r.ws)) {
     let saved = "";
     try { saved = localStorage.getItem(WS_KEY) ?? ""; } catch { /* 무시 */ }
