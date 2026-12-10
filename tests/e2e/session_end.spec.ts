@@ -58,7 +58,7 @@ test("로그아웃: 모의고사 입력 화면의 5초 확인이 멈추고 로�
   const rec = record(page);
   await page.goto("/");
   await loginAs(page, "se-ed@test.kr", "세션선생");
-  await page.goto(`/#/weiz/scores/${S.mock}/input`);
+  await page.goto(`/#/weiz/mock/${S.mock}/input`);
   await expect(page.locator(".main")).toContainText("세션 시험");
   await expect.poll(() => rec.list.filter(([a]) => a === "mockRev").length, { timeout: 12_000 }).toBeGreaterThan(0); // 5초 확인이 도는 중
   await page.evaluate(() => { (window as unknown as { __before: number }).__before = 1; }); // 앞 사람 화면의 메모리 표시
@@ -75,7 +75,7 @@ test("로그아웃: 모의고사 입력 화면의 5초 확인이 멈추고 로�
   await expect(page.locator("#toasts")).not.toContainText("로그인이 만료");
   // 다시 로그인 → 내신 입력 → 다른 분 입력이 5초 안팎에 반영(멈춘 확인이 다시 켜짐)
   await loginAs(page, "se-ed@test.kr", "세션선생");
-  await page.goto("/#/weiz/scores/naesin");
+  await page.goto("/#/weiz/naesin");
   await expect(page.getByLabel("세션중 중2 세션가 점수")).toHaveValue("50");
   const r = (await call(request, S.owner, "naesinExamGet", { id: S.naesin })).rows[0];
   await call(request, S.owner, "naesinCell", { id: S.naesin, attempt_id: r.id, field: "score", value: "60", from: 50 });
@@ -88,7 +88,7 @@ test("로그인 만료: 내신 입력 화면에서 세션이 끊기면 만료 �
   const rec = record(page);
   await page.goto("/");
   await loginAs(page, "se-ed@test.kr", "세션선생");
-  await page.goto("/#/weiz/scores/naesin");
+  await page.goto("/#/weiz/naesin");
   await expect(page.getByLabel("세션중 중2 세션가 점수")).toBeVisible();
   sql(`delete from core.sessions where email = 'se-ed@test.kr'`);
   await expect(page.locator("#toasts")).toContainText("로그인이 만료", { timeout: 12_000 }); // 다음 5초 확인이 401
@@ -107,7 +107,7 @@ test("확인 검수 L-1′: 모의고사 추이 화면에서 로그아웃 → �
   const rec = record(page);
   await page.goto("/");
   await loginAs(page, "se-ed@test.kr", "세션선생");
-  await page.goto(`/#/weiz/scores/${S.mock}/trend`);
+  await page.goto(`/#/weiz/mock/${S.mock}/trend`);
   await expect(page.locator(".main")).toContainText("세션 시험");
   await page.getByRole("button", { name: "내 계정" }).click();
   await page.getByRole("button", { name: "로그아웃" }).click();

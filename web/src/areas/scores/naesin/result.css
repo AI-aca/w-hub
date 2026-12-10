@@ -1,4 +1,4 @@
-/* 성적 › 내신 결과 화면(통계·추이·우수자). 이름은 모두 nr- 로 시작한다 — 짧은 공용 이름(.up/.dn)을 쓰면 다른 상자와 겹쳐
+/* 내신 › 성적 결과 화면(통계·추이·우수자). 이름은 모두 nr- 로 시작한다 — 짧은 공용 이름(.up/.dn)을 쓰면 다른 상자와 겹쳐
    글자색이 물든다(원본 오류, 문서 59 2-8). ↑·↓·점수 칸 색은 표 칸(td)에만 건다. px 만 쓴다. */
 .nr-ptitle{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 .nr-ptitle h2{margin:0;font-size:17px;font-weight:800}

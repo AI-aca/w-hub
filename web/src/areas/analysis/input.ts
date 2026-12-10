@@ -9,6 +9,7 @@ import { can, type App } from "../../shell/app";
 import { A, codesOf, schoolOf } from "./state";
 import { deleteClick, E, openAgain, refetchAgain, reloadLatest, restoreClick, saveClick, touched } from "./editor";
 import { undoUpload, uploadBox, uploadButton } from "./upload";
+import { grow } from "../../shared/ui/textbox";
 
 const CODE: Partial<Record<QField, CodeKind>> = { form: "form", source: "source", qtype: "qtype", unit: "unit", difficulty: "difficulty", variant: "variant" };
 const CLS: Record<QField, string> = { no: "w-no", form: "w-sel", source: "w-sel", qtype: "w-sel", unit: "w-unit", difficulty: "w-sel", variant: "w-sel", content: "w-wide", note: "w-wide" };
@@ -64,6 +65,6 @@ export function inputMain(app: App): TemplateResult {
     <div class="card an-text">
       <label>총평 작성자<input aria-label="총평 작성자" ?disabled=${ro} maxlength="40" .value=${live(E.author)} @input=${(e: Event) => { E.author = (e.target as HTMLInputElement).value; touched(app); }} @change=${() => app.redraw()}></label>
       <label>비고 (내부 메모)<input aria-label="비고 (내부 메모)" ?disabled=${ro} .value=${live(E.memo)} @input=${(e: Event) => { E.memo = (e.target as HTMLInputElement).value; touched(app); }} @change=${() => app.redraw()}></label>
-      <label class="full">문항 분석 총평<textarea aria-label="문항 분석 총평" rows="8" ?disabled=${ro} .value=${live(E.comment)} @input=${(e: Event) => { E.comment = (e.target as HTMLTextAreaElement).value; touched(app); }} @change=${() => app.redraw()}></textarea></label>
+      <label class="full">문항 분석 총평<textarea ${grow()} aria-label="문항 분석 총평" ?disabled=${ro} .value=${live(E.comment)} @input=${(e: Event) => { E.comment = (e.target as HTMLTextAreaElement).value; touched(app); }} @change=${() => app.redraw()}></textarea></label>
     </div>`;
 }

@@ -9,6 +9,7 @@ import type { App } from "../../shell/app";
 import { type AiKind, type Annot, changed, E, fbOf, fbText, type Item, load, save, startAi, SPLIT, toSave } from "./essaystate";
 import { md } from "./mdview";
 import { checklistView } from "./checklist";
+import { grow } from "../../shared/ui/textbox";
 export { md };
 
 const TABS = [["fb", "피드백"], ["help", "AI 도움받기"], ["checklist", "체크리스트"], ["annot", "첨삭"]] as const;
@@ -30,7 +31,7 @@ export function sidePane(app: App, it: Item, canEdit: boolean, admin: boolean): 
 function fbPane(app: App, it: Item, canEdit: boolean): TemplateResult {
   const f = fbOf(it.key);
   return html`<p class="note" style="margin:8px 0">이 문항에 대한 선생님 피드백입니다. 학생 화면에 보입니다. [저장하기]를 눌러야 저장됩니다(비우기도 됩니다).</p>
-    <textarea class="ps-ta" rows="10" aria-label="문항별 선생님 피드백" ?readonly=${!canEdit} .value=${fbText(it.key)}
+    <textarea ${grow()} class="ps-ta" aria-label="문항별 선생님 피드백" ?readonly=${!canEdit} .value=${fbText(it.key)}
       @input=${(e: Event) => { E.fbs[it.key] = (e.target as HTMLTextAreaElement).value; app.redraw(); }}></textarea>
     ${f ? html`<div class="note">마지막 저장 ${ymdhm(f.updated_at)}${f.by_name ? ` · ${f.by_name}` : ""}</div>` : nothing}`;
 }
@@ -110,7 +111,7 @@ async function edit(app: App, it: Item, a: Annot | null): Promise<void> {
     <div class="seg" role="radiogroup" aria-label="색">${(["red", "green", "blue"] as const).map((c) => html`<button role="radio" aria-checked=${color === c ? "true" : "false"}
       class=${color === c ? "on" : ""} @click=${() => { color = c; redraw(); }}><span class=${`ps-no ${c}`}></span> ${COLOR_KO[c]}</button>`)}</div>
     <label class="note" for="ps-annot-memo">메모(2,000자까지)</label>
-    <textarea id="ps-annot-memo" class="ps-ta" rows="4" maxlength="2000" .value=${memo} @input=${(e: Event) => { memo = (e.target as HTMLTextAreaElement).value; }}></textarea></div>
+    <textarea ${grow()} id="ps-annot-memo" class="ps-ta" maxlength="2000" .value=${memo} @input=${(e: Event) => { memo = (e.target as HTMLTextAreaElement).value; }}></textarea></div>
     <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" @click=${async () => {
       try {
         await api("admAnnotSave", a ? { track_id: E.tid, id: a.id, color, memo } : { track_id: E.tid, school: it.school, label: it.label, quote, occurrence: sel!.occurrence, color, memo });

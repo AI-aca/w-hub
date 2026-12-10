@@ -7,6 +7,8 @@ import { ask, errMsg, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { classes, type Klass, type Meta, S, setMeta, subjects, terms } from "./state";
+import { classCond } from "./cond";
+import { innerTabs } from "./inner";
 
 /** students = 수강 중(있으면 숨기기도 서버가 막음), left = 그만둔 학생 */
 interface Usage { id: number; students: number; left: number; slots: number; sessions: number; curriculum: number; records: number; followups: number }
@@ -121,7 +123,7 @@ export function setupMain(app: App): TemplateResult {
   const m = S.meta!;
   if (S.courseId && U.course !== S.courseId) void loadUsage(app);
   const course = m.courses.find((c) => c.id === S.courseId);
-  return html`${head({ crumb: "수업", title: "설정", chips: course ? html`<span class="chip">${course.name}</span>` : undefined })}
+  return html`${head({ cond: classCond(app), crumb: "실전특강 › 설정", title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "setup", chips: course ? html`<span class="chip">${course.name}</span>` : undefined })}
   <div class="content">
     <div class="kpis" style="grid-template-columns:repeat(2,minmax(0,1fr))">
       ${list(app, "course", m.courses as unknown as Record<string, unknown>[], (x) => (x.id === S.courseId ? "지금 보는 과정" : ""))}

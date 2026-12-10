@@ -9,6 +9,7 @@ import { head } from "../../shell/layout";
 import { f1, partTag, pvClass, sg } from "./evaltext";
 import { type Fu, fuDirty, fuForm, logLines, md } from "./followup";
 import { mdText, S, staffName, subjName } from "./state";
+import { classCond } from "./cond";
 import { weeklyDirty } from "./weekly";
 import { EV } from "../../shared/core/class_words";
 const ver = () => `${weeklyDirty.n}:${fuDirty.n}`;
@@ -34,13 +35,13 @@ export function focusMain(app: App): TemplateResult {
   if (F.key !== key || F.dirty !== ver()) void load(app, key);
   const d = F.data;
   const mode = (m: "class" | "teacher") => { F.mode = m; F.open = ""; app.redraw(); };
-  return html`${head({ crumb: "수업 › 평가", title: "집중관리",
+  return html`${head({ cond: classCond(app), crumb: "실전특강 › 평가", title: "집중관리",
     chips: html`<div class="seg" role="tablist" aria-label="보기"><button role="tab" class=${F.mode === "class" ? "on" : ""} @click=${() => mode("class")}>반별 (담임)</button>
       <button role="tab" class=${F.mode === "teacher" ? "on" : ""} @click=${() => mode("teacher")}>교사별</button></div>` })}
   <div class="content">${F.err ? html`<div class="card"><div class="empty">${F.err}</div></div>` : !d ? html`<div class="loading">계산 중…</div>` : html`
     <div class="pickbar"><div class="seg" role="tablist" aria-label="리포트">${d.wins.map((w) => html`<button role="tab" class=${w.k === d.k ? "on" : ""}
       @click=${() => { F.k = w.k; F.open = ""; app.redraw(); }}>${w.k ? `${w.k}차 리포트 후 · ${mdText(w.label)}` : "지금까지"}</button>`)}</div></div>
-    ${d.win.k === 0 ? html`<p class="note">${EV} 회차가 3회 이상 정해지면(시간표 상세의 '${EV} 회차' 표시) 리포트 기간(${EV} 3회마다)으로 나뉩니다. 지금은 학기 전체 성적·전체 기록으로 봅니다.</p>` : nothing}
+    ${d.win.k === 0 ? html`<p class="note">${EV} 회차가 3회 이상 정해지면(시간표 › 날짜별 회차의 '${EV} 회차' 표시) 리포트 기간(${EV} 3회마다)으로 나뉩니다. 지금은 학기 전체 성적·전체 기록으로 봅니다.</p>` : nothing}
     ${F.mode === "class" ? byClass(app, d) : byTeacher(app, d)}`}</div>`;
 }
 
@@ -88,7 +89,7 @@ function teachers(d: Resp): T[] {
 
 function byTeacher(app: App, d: Resp): TemplateResult {
   const TS = teachers(d), w = d.win;
-  if (!TS.length) return html`<div class="card"><div class="empty">시간표 상세 칸에 담당 강사가 정해지면 교사별 대상이 나옵니다.</div></div>`;
+  if (!TS.length) return html`<div class="card"><div class="empty">시간표 › 날짜별 회차 칸에 담당 강사가 정해지면 교사별 대상이 나옵니다.</div></div>`;
   const logsOf = (sid: string, sub: number) => d.follows.filter((f) => f.student_id === sid && f.subject_id === sub);
   const stat = (t: T) => {
     let n = 0, done = 0, logs = 0, last = "";

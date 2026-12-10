@@ -1,4 +1,4 @@
-// 성적 › 모의고사 › 시험 목록·가져오기(원본 L1858~L1961): 시험 목록(열기·내보내기·삭제) + 엑셀 가져오기(관리 전용, 서버도 막음 D-05).
+// 모의고사 › 시험 목록·가져오기(원본 L1858~L1961): 시험 목록(열기·내보내기·삭제) + 엑셀 가져오기(관리 전용, 서버도 막음 D-05).
 // 가져오기: 기존 구글 시트 '성적입력 툴' 엑셀(.xlsx, 여러 개)을 읽어(tool.ts — 원본 parseTool 과 같은 결과) 서버 미리보기(mockImportCheck)를 받고,
 //   [가져오기 실행]은 오류 없는 줄만 하나씩 mockImport 로 넣는다. 한 파일 = 전부 넣거나 전부 안 넣기. 5,000칸이 넘으면 과목·센터로 나눠 넣는다.
 // 내보내기: 시험 한 장을 같은 양식 엑셀로(다시 가져오면 같은 시험). 원본에는 없던 기능.
@@ -120,7 +120,7 @@ export function manageMain(app: App): TemplateResult {
         ${ys.map((y) => list.filter((e) => e.school_year === y).sort((a, b) => a.round - b.round).map((e, i) => html`<tr>
           <td>${i === 0 ? html`<b>${y}</b>` : html`<span class="note">${y}</span>`}</td><td><b>${e.round}차</b></td><td>${e.title}</td><td class="num">${e.takers}명</td>
           <td class="note">${ymdhm(e.updated_at)}</td><td class="note">${personName(e.updated_by, e.updated_by_name, app.me.user)}</td>
-          <td style="white-space:nowrap"><button class="btn sm" @click=${() => { M.year = e.school_year; go(app.ws, "scores", String(e.id), "input"); }}>열기</button>
+          <td style="white-space:nowrap"><button class="btn sm" @click=${() => { M.year = e.school_year; go(app.ws, "mock", String(e.id), "input"); }}>열기</button>
             <button class="btn sm" title="가져오기 양식(성적입력 툴) 엑셀로 내려받기" @click=${() => exportExam(e)}>엑셀로 내보내기</button>
             ${adm ? html`<button class="btn sm bad" @click=${() => del(app, e)}>삭제</button>` : nothing}</td></tr>`))}
       </tbody></table>` : html`<div class="empty">아직 시험이 없습니다.</div>`}

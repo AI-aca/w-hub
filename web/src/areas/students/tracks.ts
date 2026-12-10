@@ -58,8 +58,7 @@ export function countPicks(rows: TrackRow[], withArchived = false): Record<Pick,
 export const pickLabel = (p: Pick): string => (p === "all" ? "전체" : p === "none" ? "구분 없음" : TRACK_KO[p]);
 
 export function pickSelect(p: Pick, counts: Record<Pick, number>, onPick: (p: Pick) => void): TemplateResult {
-  return html`<div class="lab">구분</div>
-    <select class="sel" aria-label="구분" .value=${p} @change=${(e: Event) => onPick((e.target as HTMLSelectElement).value as Pick)}>
+  return html`<select class="sel" aria-label="구분" title="구분" .value=${p} @change=${(e: Event) => onPick((e.target as HTMLSelectElement).value as Pick)}>
       ${TRACKS.map((t) => html`<option value=${t} ?selected=${p === t}>${TRACK_KO[t]} ${counts[t]}</option>`)}
       <optgroup label="찾을 때만">
         <option value="none" ?selected=${p === "none"}>구분 없음 ${counts.none}</option>
@@ -128,7 +127,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
           : html`<span class="note">등록된 실전특강 반이 없습니다.</span>`}
         <span class="note">수업 반 등록에서 자동으로 붙습니다. 해는 수업 기록이 있는 해, 지금 수강 중이면 반에 들어온 해부터 올해까지입니다.</span></td></tr>
       <tr><th style="text-align:left">${TRACK_KO.naesin}</th><td>
-        ${nsYears.length ? html`${yrs(nsYears)} 내신 성적이 있습니다.` : html`<span class="note">5단계(내신) 자료가 들어오면 보입니다.</span>`}
+        ${nsYears.length ? html`${yrs(nsYears)} 내신 성적이 있습니다.` : html`<span class="note">내신 성적 자료가 들어오면 보입니다.</span>`}
         <span class="note"> — 내신 성적에서 자동으로 붙습니다.</span></td></tr>
       <tr><th style="text-align:left">연도</th><td>${yearsLine(years)}</td></tr>
     </tbody></table></div></div>`;
@@ -191,9 +190,8 @@ export function firstYear(c: ReturnType<typeof countYears>): { year: YearPick; n
 export function yearSelect(y: YearPick, c: ReturnType<typeof countYears>, onPick: (y: YearPick) => void): TemplateResult {
   const now = thisYear();
   const ys = [...new Set([...Object.keys(c.by), now])].sort().reverse();
-  // 글자색은 --ink2(대비 4.5:1 이상, docs/화면_기준.md 10). 흐린 --mute 는 기준 미달이라 새 글자에는 쓰지 않는다
-  return html`<div class="lab" style="color:var(--ink2)">연도 <span style="font-weight:400">(그 해 수업·성적·입시 관리 자료가 있는 학생)</span></div>
-    <select class="sel" aria-label="연도" .value=${y} @change=${(e: Event) => onPick((e.target as HTMLSelectElement).value)}>
+  // 연도 = 그 해 수업·성적·입시 관리 자료가 있는 학생(설명은 마우스를 올리면 보임 — 조건 줄은 이름 없이 한 줄)
+  return html`<select class="sel" aria-label="연도" title="연도: 그 해 수업·성적·입시 관리 자료가 있는 학생" .value=${y} @change=${(e: Event) => onPick((e.target as HTMLSelectElement).value)}>
       ${ys.map((k) => html`<option value=${k} ?selected=${y === k}>${k}년${k === now ? "(올해)" : ""} ${c.by[k] ?? 0}</option>`)}
       <optgroup label="찾을 때만">
         <option value="none" ?selected=${y === "none"}>연도 없음 ${c.none}</option>

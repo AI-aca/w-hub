@@ -106,7 +106,7 @@ test("성적표: 2쪽 글자·표가 원본과 같음(기본 평균·직접 고�
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
-  await page.goto(`/#/weiz/scores/${S.e1}/report`);
+  await page.goto(`/#/weiz/mock/${S.e1}/report`);
   await expect(page.locator(".mrp")).toHaveCount(2);
   const g = await call(request, S.owner, "mockGet", { id: S.e1 });
   const ex = origExam(g), k = O.calc(ex);
@@ -151,7 +151,7 @@ test("성적표: PDF로 저장(A4 2쪽) · 일괄 PDF ZIP(고른 센터 전원, 
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
-  await page.goto(`/#/weiz/scores/${S.e1}/report`);
+  await page.goto(`/#/weiz/mock/${S.e1}/report`);
   await expect(page.locator(".mrp")).toHaveCount(2);
   await expect(page.getByLabel("학생", { exact: true }).locator("option", { hasText: "옛응시가" })).toHaveCount(0);
   await page.getByLabel("학생", { exact: true }).selectOption({ label: `${NAMES[1]} (송도)` });
@@ -198,7 +198,7 @@ test("검수 L-4: 문항이 아주 많아(과목당 80) 2쪽이 넘쳐도 잘리
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
-  await page.goto(`/#/weiz/scores/${id}/report`);
+  await page.goto(`/#/weiz/mock/${id}/report`);
   await expect(page.locator(".mrp")).toHaveCount(2);
   await expect(page.locator(".mrp").nth(1)).toHaveClass(/fz/);
   const fit = await page.locator(".mrp").nth(1).evaluate((e) => [e.scrollHeight, e.clientHeight]);
@@ -222,7 +222,7 @@ test("성적 추이: 학생 표가 원본과 같음 + 반·센터 평균 + 다�
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "rp-vw@test.kr", "열람선생");
-  await page.goto(`/#/weiz/scores/${S.e1}/trend`);
+  await page.goto(`/#/weiz/mock/${S.e1}/trend`);
   await expect(page.locator(".mtrend table.v")).toBeVisible();
   const tr = await call(request, S.owner, "mockTrend", { school_year: 2028 });
   const data = tr.exams.map((g: J) => { const ex = origExam(g); return { round: g.exam.round, ex, k: O.calc(ex) }; });
@@ -262,7 +262,7 @@ test("시험 목록·가져오기: 내보낸 엑셀로 새 차수 가져오기 �
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
-  await page.goto(`/#/weiz/scores/${S.e1}/manage`);
+  await page.goto(`/#/weiz/mock/${S.e1}/manage`);
   const row = page.locator("tr", { hasText: "와이즈만 11.07 모의고사" });
   const [dl] = await Promise.all([page.waitForEvent("download"), row.getByRole("button", { name: "엑셀로 내보내기" }).click()]);
   expect(dl.suggestedFilename()).toBe("2028학년도 1차 와이즈만 11.07 모의고사.xlsx");
@@ -319,7 +319,7 @@ test("입력 계정: 시험 목록·내보내기는 보이고 가져오기·삭�
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "rp-ed@test.kr", "입력선생");
-  await page.goto(`/#/weiz/scores/${S.e1}/manage`);
+  await page.goto(`/#/weiz/mock/${S.e1}/manage`);
   await expect(page.locator(".main")).toContainText("시험 목록");
   await expect(page.getByRole("button", { name: "엑셀로 내보내기" }).first()).toBeVisible();
   await expect(page.getByLabel("가져올 엑셀 파일")).toHaveCount(0);

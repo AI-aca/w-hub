@@ -1,4 +1,4 @@
-// 성적 › 내신 사용법 안내. 원본 내신 사이트에는 사용법 창이 없어(53번 D-15) W-HUB 화면 기준으로 새로 썼다.
+// 내신 › 성적 사용법 안내. 원본 내신 사이트에는 사용법 창이 없어(53번 D-15) W-HUB 화면 기준으로 새로 썼다.
 import { html } from "lit-html";
 import { openDialog } from "../../../shared/ui/ui";
 

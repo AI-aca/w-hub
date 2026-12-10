@@ -9,6 +9,7 @@ import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { type Fu, fuDirty, fuForm, logLines, md } from "./followup";
 import { classes, className, S, staffName, subjName, subjects } from "./state";
+import { classCond } from "./cond";
 import { weeklyDirty } from "./weekly";
 import { EV } from "../../shared/core/class_words";
 const ver = () => `${weeklyDirty.n}:${fuDirty.n}`;
@@ -95,14 +96,14 @@ export function alertsMain(app: App): TemplateResult {
   if (A.mode === "a" && !adm) A.mode = "t";
   const modes: [typeof A.mode, string][] = [["t", "교사별"], ["c", "반별 (담임)"], ...(adm ? [["a", "전체 현황"] as [typeof A.mode, string]] : [])];
   const setMode = (m: typeof A.mode) => { A.mode = m; A.open = ""; app.redraw(); };
-  const hd = head({ crumb: "수업 › 평가", title: "과목 경보",
+  const hd = head({ cond: classCond(app), crumb: "실전특강 › 평가", title: "과목 경보",
     chips: html`<div class="seg" role="tablist" aria-label="보기">${modes.map(([v, l]) => html`<button role="tab" class=${A.mode === v ? "on" : ""} @click=${() => setMode(v)}>${l}</button>`)}</div>` });
   if (A.err) return html`${hd}<div class="content"><div class="card"><div class="empty">${A.err}</div></div></div>`;
   if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;
   const c = d.cfg;
   const rule = html`<p class="lead note">점수를 저장할 때마다 회차별로 자동 계산합니다. 경보 조건: ${EV} 반 평균 대비 위치가 직전 ${EV}보다 ${c.drop}점 이상 내려가거나 반 평균보다 ${c.gap}점 이상 낮음(100점 환산, 시험 난이도 영향 제외)
     · 테스트 ${c.rep}회 연속 하락 · 과제 C·D ${c.rep}회 연속 · 노트 미흡 ${c.rep}회 연속 · 결석·지각 최근 3회 중 ${c.rep}회. 수업일부터 ${c.days}일 안에 조치 기록이 없으면 기한 경과로 바뀝니다.
-    ${adm ? "경보 기준은 평가 설정에서 바꿉니다." : ""}</p>`;
+    ${adm ? "경보 기준은 실전특강 설정 › 평가·경보 기준에서 바꿉니다." : ""}</p>`;
   let L = d.alerts, title = "", bar: TemplateResult = html``;
   if (A.mode === "t") {
     const staffIds = [...new Set(d.assign.map((x) => x.staff_id))].sort((a, b) => staffName(a).localeCompare(staffName(b), "ko"));

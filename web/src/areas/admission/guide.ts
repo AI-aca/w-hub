@@ -7,7 +7,6 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { areaTabs } from "./tabs";
 
 type Item = TemplateResult | string;
 const sec = (t: string, items: Item[], warn?: string) => html`<div class="card" style="margin-bottom:12px"><div class="cb">
@@ -116,6 +115,6 @@ export function guideMain(app: App): TemplateResult {
         html`<b>끝내기:</b> ${c("입시 정보")}의 ${c("입시 관리 끝내기")}는 그 학생을 입시 목록에서 빼고('끝냄') 학생 링크를 막습니다. 학생 › 구분의 '끝냄'과 같은 것입니다. 학생 정보와 입시 자료는 삭제하지 않으며, '끝낸 학생도 보기'로 다시 찾아 ${c("다시 관리")}할 수 있습니다. 다시 관리하면 링크를 새로 복사해 보내야 합니다.`,
         html`<b>새 링크:</b> 링크가 다른 사람에게 퍼졌으면 ${c("새 링크 만들기")}를 누릅니다. 앞 링크는 바로 막힙니다.`,
         html`<b>입학요강·기출 업로드:</b> PDF를 여러 개 고르면 학교를 파일 이름에서 찾아 채웁니다. 다르면 고친 뒤 업로드하세요. ${c("숨기기")}는 파일을 삭제하지 않고 목록에서만 뺍니다.`])}` : nothing}`;
-  return html`${head({ crumb: "입시", title: "사용 안내", chips: html`<span class="chip">${admin ? "선생님 안내와 관리 안내" : editor ? "선생님 안내와 업로드 안내" : "선생님 안내"}</span>`, tabs: areaTabs(app), tab: "guide" })}
+  return html`${head({ crumb: "입시", title: "사용 안내", chips: html`<span class="chip">${admin ? "선생님 안내와 관리 안내" : editor ? "선생님 안내와 업로드 안내" : "선생님 안내"}</span>` })}
     <div class="content" style="max-width:980px">${teacher}${editor ? upload : nothing}</div>`;
 }

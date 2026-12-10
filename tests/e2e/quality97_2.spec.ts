@@ -320,9 +320,9 @@ test("R-11·R-16: 이 작업공간에 없는 화면·관리의 없는 하위 주
   await page.goto("/#/yonsei/class");
   await expect(card).toHaveAttribute("data-kind", "missing");
   await expect(card).toContainText("연세국제에는 이 화면이 없습니다");
-  await page.goto("/#/weiz/bank");
+  await page.goto("/#/weiz/nothing");
   await expect(card).toHaveAttribute("data-kind", "missing");
-  await expect(card).toContainText("와이즈만에는 이 화면이 없습니다");
+  await expect(card).toContainText("주소가 잘못되었거나 없어진 화면입니다");
   await shot2(page, "R-11_없는화면");
   await page.goto("/#/weiz/admin/log");
   await expect(card).toHaveAttribute("data-kind", "missing");

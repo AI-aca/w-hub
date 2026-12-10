@@ -49,7 +49,8 @@ async function open(page: Page, email: string, path = "/#/weiz/admission") {
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
 }
 const copied = (page: Page) => page.evaluate(() => (window as unknown as { __copied: string[] }).__copied);
-const tabs = (page: Page) => page.locator(".head .tabs a");
+// 입시 화면 목록 = 왼쪽(화면 다시 만들기 1): 예전 머리 탭 자리
+const tabs = (page: Page) => page.locator("nav[aria-label='입시 화면'] a");
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
 const row = (page: Page, name: string) => page.locator(".content table.t tbody tr").filter({ hasText: name });
 const sciView = async (page: Page) => { await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "합격·링크" }).click(); };
@@ -226,7 +227,7 @@ test("열람: 합불은 보기만 · 링크·문자·관리 칸 없음", async (
   await expect(page.locator(".content table.t thead th")).toHaveText(["학년도", "센터", "학생", "현재 학교", "과학고 지원학교", "과학고 1차", "2차", "최종"]);
   await expect(row(page, "가상과갑").locator("select")).toHaveCount(0);
   await expect(row(page, "가상과갑")).toContainText("합");
-  await expect(tabs(page)).toHaveText(["학생 목록", "입학요강·기출", "사용 안내"]);
+  await expect(tabs(page)).toHaveText(["학생 현황", "입학요강·기출", "사용 안내"]);
 });
 
 test("관리: 입시 학년도·입시 관리 끝내기(확인 창 → 목록에서 빠짐·링크 막힘) → 끝낸 학생 보기('끝냄') → 다시 관리", async ({ page }) => {
@@ -261,7 +262,7 @@ test("입학요강·기출(관리): 업로드(학교는 파일 이름에서) →
   await open(page, "sci-ad@test.kr", "/#/weiz/admission/materials");
   await expect(page.getByRole("heading", { name: "입학요강 목록" })).toBeVisible();
   await expect(page.locator(".content")).toContainText("파일이 없습니다.");
-  await expect(page.locator("aside.side"), "학생 거르기와 상관없는 화면은 왼쪽 칸 없음(PR #55 검수 알림)").toHaveCount(0);
+  await expect(page.locator("aside.side select, aside.side input"), "학생 거르기와 상관없는 화면은 왼쪽에 거르기 칸 없음(PR #55 검수 알림) — 왼쪽은 화면 목록").toHaveCount(0);
   await page.route(`${WEB}/__fake_store/**`, (r: Route) => r.fulfill({ status: 200, body: "{}" }));
   let n = 0;
   await page.route(API, async (r: Route) => {

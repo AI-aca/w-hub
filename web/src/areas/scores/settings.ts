@@ -1,4 +1,4 @@
-// 성적 › 모의고사 › 시험 설정(관리 권한, Q-03. 원본 L1091~L1206): 기본 정보·시행일(Q-08)·환산 비율·'모의 종합 반영 안 함'(Q-09)·
+// 모의고사 › 시험 설정(관리 권한, Q-03. 원본 L1091~L1206): 기본 정보·시행일(Q-08)·환산 비율·'모의 종합 반영 안 함'(Q-09)·
 // 영역 이름·문항(번호·영역·배점)·학교별 합격 커트라인 줄. 실전특강 회차 연결(Q-01)·커트라인 그룹 번호(Q-10)는 없앴다(문서 61: 실전특강 평가는 다른 시험).
 // [시험 설정 저장]을 눌러야 반영된다(성적 입력은 칸마다 자동 저장). 문항을 바꾼 과목에 그사이 다른 분이 점수를 넣었으면 서버가 거절한다.
 // 배점을 줄여 이미 넣은 점수가 만점을 넘으면 깎지 않고 거절 + 목록(원본은 깎음 — 일부러 다름, D-04).
@@ -9,6 +9,7 @@ import { go } from "../../shared/core/route";
 import { ask, errMsg, personName, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { type Cutoff, type Item, loadList, loadSheet, M, type Sheet, type Subj, SUBJ_KO } from "./state";
+import { grow } from "../../shared/ui/textbox";
 
 interface Form {
   key: string; year: string; round: string; title: string; date: string; conv: { math: string; sci: string }; memo: string; inTotal: boolean;
@@ -75,7 +76,7 @@ export function settingsMain(app: App, s: Sheet): TemplateResult {
     <div class="pickbar"><span class="note">바꾼 뒤 <b>시험 설정 저장</b>을 눌러야 반영됩니다. 마지막 저장: ${personName(s.exam.updated_by, s.exam.updated_by_name, app.me.user) || "-"}</span><div class="sp"></div>
       <button class="btn bad" @click=${async () => {
         if (!(await ask("시험 삭제", `${s.exam.school_year}학년도 ${s.exam.round}차 시험을 목록에서 삭제합니다. 응시자·점수는 DB 에 '삭제' 표시로 남아 원장님 요청으로 되살릴 수 있습니다. 삭제할까요?`, "삭제"))) return;
-        try { await api("mockDelete", { id: s.exam.id, ver: s.exam.ver }); toast("시험을 삭제했습니다.", "ok"); F = null; M.id = 0; M.sheet = null; await loadList(app); go(app.ws, "scores"); } catch (e) { toast(errMsg(e), "bad"); }
+        try { await api("mockDelete", { id: s.exam.id, ver: s.exam.ver }); toast("시험을 삭제했습니다.", "ok"); F = null; M.id = 0; M.sheet = null; await loadList(app); go(app.ws, "mock"); } catch (e) { toast(errMsg(e), "bad"); }
       }}>시험 삭제</button>
       <button class="btn pri" ?disabled=${f.busy} @click=${() => save(app, s, f)}>${f.busy ? "저장 중…" : "시험 설정 저장"}</button></div>
     ${f.err ? html`<div class="card" style="margin-bottom:12px;border-color:var(--bad)"><div class="cb" style="color:var(--bad)"><b>${f.err}</b>
@@ -84,13 +85,13 @@ export function settingsMain(app: App, s: Sheet): TemplateResult {
       <div class="card"><div class="ch"><h3>기본 정보</h3></div><div class="cb frm">
         ${inp("학년도", f.year, (x) => { f.year = x; }, "number")}${inp("차수", f.round, (x) => { f.round = x; }, "number")}${inp("시험 이름", f.title, (x) => { f.title = x; })}
         ${inp("시행일", f.date, (x) => { f.date = x; }, "date")}${inp("수학 환산 비율", f.conv.math, (x) => { f.conv.math = x; })}${inp("과학 환산 비율", f.conv.sci, (x) => { f.conv.sci = x; })}
-        <label>메모<textarea class="cellta" aria-label="메모" .value=${f.memo} @input=${(e: Event) => { f.memo = (e.target as HTMLTextAreaElement).value; }}></textarea></label>
+        <label>메모<textarea ${grow()} class="cellta" aria-label="메모" .value=${f.memo} @input=${(e: Event) => { f.memo = (e.target as HTMLTextAreaElement).value; }}></textarea></label>
         <div class="note">성적표 제목: [ ${f.year}학년도 영재학교 대비 ] ${f.title} [${f.round}차] 결과표</div>
         <div class="note">환산 만점: 수학 ${fmax(mt * km)} + 과학 ${fmax(st * ks)} = <b>${fmax(mt * km + st * ks)}</b>${mt + st ? nothing : html` <span class="chip warn">배점 없음</span>`}</div>
       </div></div>
       <div class="card"><div class="ch"><h3>모의 종합 반영</h3></div><div class="cb frm">
         <label style="flex-direction:row;gap:6px;align-items:center"><input type="checkbox" .checked=${f.inTotal} @change=${(e: Event) => { f.inTotal = (e.target as HTMLInputElement).checked; app.redraw(); }}> 모의 종합에 반영(형성평가 등은 끄세요)</label>
-        <div class="note">모의고사 점수는 여기(성적 › 모의고사)에서만 넣습니다. 수업 화면(평가 대시보드 학생 상세·학생 리포트)은 이 점수를 읽기만 합니다.
+        <div class="note">모의고사 점수는 여기(모의고사)에서만 넣습니다. 수업 화면(평가 대시보드 학생 상세·학생 리포트)은 이 점수를 읽기만 합니다.
           수업의 '실전특강 평가'는 다른 시험이라 따로 넣습니다.</div>
       </div></div>
     </div>

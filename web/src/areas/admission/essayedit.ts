@@ -14,6 +14,7 @@ import { label, sch } from "./state";
 import { blank, count, cur, dirty, E, type Item, items, limitOf, load, save, saved, SPLIT, splitParts, text } from "./essaystate";
 import { sidePane } from "./essayside";
 import "./essay.css";
+import { grow } from "../../shared/ui/textbox";
 
 export const STATUS_CLS: Record<string, string> = { 작성전: "chip", 작성중: "chip info", 최종제출: "chip ok" };
 
@@ -79,10 +80,10 @@ function editPane(app: App, it: Item, canEdit: boolean): TemplateResult {
     ${q?.content ? html`<div class="ps-prompt">${q.content}</div>` : it.old ? html`<div class="ps-prompt note">지금 지원학교가 아닌 학교(${it.school})에 썼던 글입니다.</div>` : nothing}
     ${parts ? q!.details.map((dt, i) => html`<div class="ps-part">
         <div class="ps-ph"><b>${dt.title || `세부 항목 ${i + 1}`}</b><span class="sp"></span>${counter(count(parts[i]), Number(dt.limit) || 0)}</div>
-        <textarea class="ps-ta" rows="8" aria-label=${dt.title || `세부 항목 ${i + 1}`} ?readonly=${!canEdit} .value=${parts[i]}
+        <textarea ${grow()} class="ps-ta" aria-label=${dt.title || `세부 항목 ${i + 1}`} ?readonly=${!canEdit} .value=${parts[i]}
           @input=${(e: Event) => { const a = [...parts]; a[i] = (e.target as HTMLTextAreaElement).value; setText(joinParts(a)); }}
           @select=${(e: Event) => pick(app, e, it, parts, i)} @mouseup=${(e: Event) => pick(app, e, it, parts, i)} @keyup=${(e: Event) => pick(app, e, it, parts, i)}></textarea></div>`)
-      : html`<textarea class="ps-ta" rows="16" aria-label="자소서 글" ?readonly=${!canEdit} .value=${t} @input=${(e: Event) => setText((e.target as HTMLTextAreaElement).value)}
+      : html`<textarea ${grow()} class="ps-ta" aria-label="자소서 글" ?readonly=${!canEdit} .value=${t} @input=${(e: Event) => setText((e.target as HTMLTextAreaElement).value)}
           @select=${(e: Event) => pick(app, e, it, null, 0)} @mouseup=${(e: Event) => pick(app, e, it, null, 0)} @keyup=${(e: Event) => pick(app, e, it, null, 0)}></textarea>`}
     <div class="ps-row" style="margin-top:6px">
       ${counter(n, lim, true)}<span class="note">${E.data!.conf?.includeSpaces === false ? "띄어쓰기 빼고 셉니다" : "띄어쓰기 포함"}</span><span class="sp"></span>
@@ -139,7 +140,7 @@ async function lockToggle(app: App): Promise<void> {
   let note = "";
   openDialog("선생님 잠금", (close) => html`<div class="db"><p style="margin-top:0">잠그면 학생은 자소서를 읽기만 할 수 있고 저장·최종 제출을 할 수 없습니다(선생님은 고칠 수 있습니다).</p>
     <label class="note" for="ps-lock-note">학생에게 보일 메모(선택, 300자까지)</label>
-    <textarea id="ps-lock-note" class="ps-ta" rows="3" maxlength="300" @input=${(e: Event) => { note = (e.target as HTMLTextAreaElement).value; }}></textarea></div>
+    <textarea ${grow()} id="ps-lock-note" class="ps-ta" maxlength="300" @input=${(e: Event) => { note = (e.target as HTMLTextAreaElement).value; }}></textarea></div>
     <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" @click=${() => { close(); void lockSend(app, true, note); }}>잠그기</button></div>`);
 }
 async function lockSend(app: App, lock: boolean, note: string): Promise<void> {

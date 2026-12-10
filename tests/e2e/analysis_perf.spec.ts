@@ -33,13 +33,13 @@ test(`문항 분석 ${N}문항 저장: [저장] → 알림·표 다시 그림까
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
-  await page.goto("/#/weiz/analysis/input");
+  await page.goto("/#/weiz/naesin/qinput");
   await page.getByLabel("센터", { exact: true }).selectOption({ label: "송도" });
   await page.getByLabel("학년도", { exact: true }).selectOption(String(year));
   const sc = page.getByLabel("학교", { exact: true });
   await sc.selectOption((await sc.locator("option", { hasText: "속도00중" }).getAttribute("value"))!);
-  await page.getByRole("tablist", { name: "학년" }).getByRole("tab", { name: "2학년" }).click();
-  await page.locator(".s2 a.item", { hasText: "1학기 중간" }).click();
+  await page.getByRole("group", { name: "학년", exact: true }).getByRole("button", { name: "2학년" }).click();
+  await page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 중간" }).click();
   const rows = page.getByRole("table", { name: "문항 입력 표" }).locator("tbody tr");
   await expect(rows).toHaveCount(N, { timeout: 30_000 });
 

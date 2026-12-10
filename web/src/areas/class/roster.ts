@@ -9,6 +9,7 @@ import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { classes, className, classShort, type Enr, loadRoster, S } from "./state";
+import { classCond } from "./cond";
 import { inOrder } from "./busy";
 
 const SC = [["alg", "대수"], ["geo", "기하"], ["com", "조합"]] as const;
@@ -82,7 +83,7 @@ export function rosterMain(app: App): TemplateResult {
   const th = (k: string, label: string) => html`<th class="click" @click=${() => { V.desc = V.sort === k ? !V.desc : k !== "name" && k !== "center" && k !== "class"; V.sort = k; app.redraw(); }}>${label}${V.sort === k ? (V.desc ? " ▼" : " ▲") : ""}</th>`;
   const num = (r: Enr, k: string, d = keep(r, k, r.scores[k] == null ? "" : String(r.scores[k]))) => html`<td class="inp"><input type="number" step="0.5" min="0" aria-label=${k} ?readonly=${!ed} .value=${d.v} @input=${d.input} @blur=${d.blur}
     @change=${(e: Event) => { const v = (e.target as HTMLInputElement).value; saveText(app, r, k, v, { scores: { ...r.scores, [k]: v === "" ? null : Number(v) } }); }}></td>`;
-  return html`${head({ crumb: "수업", title: "학생·반편성", chips: html`<span class="chip">${all.length}명</span>`,
+  return html`${head({ cond: classCond(app), crumb: "실전특강 › 수업", title: "학생·반편성", chips: html`<span class="chip">${all.length}명</span>`,
     actions: ed ? html`<button class="btn pri" @click=${() => addDialog(app)}>+ 학생 추가</button>` : undefined })}
   <div class="content">
     <div class="bar sumbar"><select class="sel" style="width:auto" aria-label="요약 종류" @change=${(e: Event) => { V.summary = (e.target as HTMLSelectElement).value as typeof V.summary; app.redraw(); }}>

@@ -12,9 +12,9 @@ import { ask, errMsg, every, leavingPage, loopAlive, openDialog, toast, ymd } fr
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { areaTabs } from "./tabs";
 import { addLog, elapsed, flow, fmtDur, type LogLine, logBox, notice, pool, retry, sb, stopFlow, type Timed, tEnd, waitJob, wakeStopped } from "./flow";
 import { CAT_KO, CAT_NAME, CAT_TEXT, exDisplayName, exPerson, kindOf, OUT_KO, OUTCOMES } from "./exwords";
+import { grow } from "../../shared/ui/textbox";
 
 const MAX = 18 * 1024 * 1024;
 export interface ExFile {
@@ -76,7 +76,7 @@ export function exemplarsMain(app: App): TemplateResult {
   flow.redraw = app.redraw;
   wakeStopped();
   if (busy()) ticker();
-  const tabs = head({ crumb: "입시", title: "합격 사례", tabs: areaTabs(app), tab: "exemplars" });
+  const tabs = head({ crumb: "입시", title: "합격 사례" });
   if (!can(app, "admission", "admin")) return html`${tabs}<div class="content"><div class="card"><div class="empty">관리 권한이 있어야 볼 수 있습니다.</div></div></div>`;
   if (!X.loaded && !X.loadErr) void loadFiles().catch((e) => { X.loadErr = errMsg(e); flow.redraw(); });
   if (!X.sLoaded && !X.sErr) void loadSaved().catch((e) => { X.sErr = errMsg(e); flow.redraw(); });
@@ -321,7 +321,7 @@ function editBox(x: ExRow): TemplateResult {
   };
   return html`<select class="sel" aria-label="고칠 분류" style="margin-bottom:6px;max-width:220px" .value=${X.editCat} @change=${(e: Event) => { X.editCat = (e.target as HTMLSelectElement).value; }}>
       ${[...CAT_TEXT, ...CAT_NAME].map((c) => html`<option value=${c} ?selected=${X.editCat === c}>${CAT_KO[c]}</option>`)}</select>
-    <textarea aria-label="고칠 내용" rows="3" style="width:100%;font:inherit;border:1px solid var(--line);border-radius:8px;padding:6px 8px" .value=${X.editText} @input=${(e: Event) => { X.editText = (e.target as HTMLTextAreaElement).value; }}></textarea>
+    <textarea ${grow()} aria-label="고칠 내용" style="width:100%;font:inherit;border:1px solid var(--line);border-radius:8px;padding:6px 8px" .value=${X.editText} @input=${(e: Event) => { X.editText = (e.target as HTMLTextAreaElement).value; }}></textarea>
     <div style="margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="btn sm pri" @click=${save}>저장</button>
       <button class="btn sm" @click=${() => { X.edit = 0; flow.redraw(); }}>취소</button>${X.editErr ? html`<span class="note" role="alert" style="color:var(--bad)">${X.editErr}</span>` : nothing}</div>`;
 }

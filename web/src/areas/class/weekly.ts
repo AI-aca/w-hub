@@ -1,4 +1,4 @@
-// 수업 › 평가 › 성적 입력: 시간표 상세의 칸 하나(회차 × 반) = 입력표 한 장.
+// 수업 › 평가 › 성적 입력: 시간표 › 날짜별 회차의 칸 하나(회차 × 반) = 입력표 한 장.
 // 칸을 바꾸면 그 칸만 바로 저장한다(다른 선생님이 같은 반을 동시에 넣어도 서로 덮지 않음).
 // 연결이 끊기거나 서버 오류가 나도 쓴 값을 버리지 않는다: 칸은 화면에 그대로 두고 보관했다가 다시 보낸다
 // (shared/ui/cell_queue — 모의고사·내신 입력표와 같은 장치. 품질 97 재검수 1-1).
@@ -14,9 +14,11 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { className, dlabel, S, type Session, staffName, subjName, today } from "./state";
+import { classCond } from "./cond";
 import { saving, track } from "./busy";
 import { inputAlerts } from "./alerts";
 import { EV } from "../../shared/core/class_words";
+import { grow } from "../../shared/ui/textbox";
 
 interface Info { on_date: string; start_t: string; end_t: string; week_label: string; mock: boolean; mock_max: number | null; subject: string | null; category: string | null; staff: string | null; staff_email: string | null; class_name: string }
 interface Rec { student_id: string; att: string | null; book: boolean | null; beh: number | null; nt: number | null; hw: string | null; act: number | null; test: number | null; mock: number | null; ver: number; updated_by: string }
@@ -209,7 +211,7 @@ export function inputMain(app: App, sidPart?: string, cidPart?: string): Templat
   if (!sess || !sess.cells.some((c) => c.class_id === cid)) {
     const d = defaultCell(app);
     if (d) { location.replace(href(app.ws, "class", String(S.termId), "input", String(d[0]), String(d[1]))); return html`<div class="loading">불러오는 중…</div>`; }
-    return html`${head({ crumb: "수업 › 평가", title: "성적 입력" })}<div class="content"><div class="card"><div class="empty">이 학기에 수업 회차가 없습니다. 시간표 상세에 회차를 먼저 만드세요.</div></div></div>`;
+    return html`${head({ cond: classCond(app), crumb: "실전특강 › 평가", title: "성적 입력" })}<div class="content"><div class="card"><div class="empty">이 학기에 수업 회차가 없습니다. 시간표 › 날짜별 회차에 회차를 먼저 만드세요.</div></div></div>`;
   }
   if (W.key !== cellKey(sid, cid)) void load(app, sid, cid);
   const ed = can(app, "scores_weekly", "editor");
@@ -228,7 +230,7 @@ export function inputMain(app: App, sidPart?: string, cidPart?: string): Templat
   // 저장 상태·다시 보내기: 표가 없어도(다른 반 불러오기 실패) 저장 안 된 칸이 있으면 보인다(PR #80 검수 R-8)
   const saveBar = html`<span class="note mk-st ${UI.failed ? "bad" : ""}" aria-live="polite" data-testid="weekly-save">${UI.pend ? "저장 중…" : W.saved}</span>
       ${RQ.size ? html`<button class="btn sm" @click=${() => retryNow(app)}>지금 다시 보내기</button>` : nothing}`;
-  return html`${head({ crumb: "수업 › 평가", title: "성적 입력",
+  return html`${head({ cond: classCond(app), crumb: "실전특강 › 평가", title: "성적 입력",
     chips: inf ? html`<span class="chip">${dlabel(inf.on_date)} ${inf.start_t}~${inf.end_t}</span><span class="chip info">${inf.class_name}</span>
       ${inf.subject ? html`<span class="chip">${inf.subject}</span>` : nothing}${inf.staff ? html`<span class="chip">${inf.staff}</span>` : nothing}
       ${inf.mock ? html`<span class="chip warn">${EV} 회차</span>` : nothing}${saveBar}` : saveBar,
@@ -263,9 +265,9 @@ function grid(app: App, sh: Sheet, sid: number, cid: number, ed: boolean): Templ
   const done = sh.records.filter((r) => FIELDS.some((f) => r[f] != null)).length;
   return html`
   ${inf.mock ? html`<div class="note" style="margin:0 0 8px">${inf.mock_max != null
-    ? html`${EV} 만점 <b>${inf.mock_max}</b>점 (평가 설정에서 정함). 원점수만 넣으면 평가 때 (원점수 ÷ 만점 × 100)으로 바꿉니다.`
-    : html`<span class="chip warn">만점 미정</span> 원점수는 지금 넣어도 됩니다. 만점은 원장님이 평가 설정에서 회차·과목별로 정합니다.`}
-    와이즈만 모의고사 점수는 여기가 아니라 성적 › 모의고사에서 넣습니다.<br>시험을 안 본 학생은 출결을 <b>‘결석’</b>으로 고르면 원점수 칸이 <b>‘안 봄’</b>이 되고, 그 학생은 본 과목만으로 합계·등수를 냅니다. 결석이 아닌데 비워 두면 ‘입력 전’으로 보고 그 학생 합계·등수를 채울 때까지 미룹니다.</div>` : nothing}
+    ? html`${EV} 만점 <b>${inf.mock_max}</b>점 (실전특강 설정 › 평가·경보 기준에서 정함). 원점수만 넣으면 평가 때 (원점수 ÷ 만점 × 100)으로 바꿉니다.`
+    : html`<span class="chip warn">만점 미정</span> 원점수는 지금 넣어도 됩니다. 만점은 원장님이 실전특강 설정 › 평가·경보 기준에서 회차·과목별로 정합니다.`}
+    와이즈만 모의고사 점수는 여기가 아니라 모의고사에서 넣습니다.<br>시험을 안 본 학생은 출결을 <b>‘결석’</b>으로 고르면 원점수 칸이 <b>‘안 봄’</b>이 되고, 그 학생은 본 과목만으로 합계·등수를 냅니다. 결석이 아닌데 비워 두면 ‘입력 전’으로 보고 그 학생 합계·등수를 채울 때까지 미룹니다.</div>` : nothing}
   ${sh.students.length ? html`<div class="gridwrap"><table class="g wk">
     <thead><tr><th class="fx" style="left:0;min-width:110px">학생</th><th>출결</th><th>교재<br>미지참</th><th>태도<br>지적</th><th title=${noteLab}>${noteLab.split(" ")[0]}<br>미흡</th>
       <th>과제</th><th>발표</th><th>위클리<br>테스트</th>${inf.mock ? html`<th>${EV}<br>원점수</th>` : nothing}</tr></thead>
@@ -323,7 +325,7 @@ function pastePanel(app: App, sh: Sheet, sid: number, cid: number): TemplateResu
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start">
       <select class="sel" style="width:auto" aria-label="붙여넣을 항목" @change=${(e: Event) => { W.pf = (e.target as HTMLSelectElement).value as Field; }}>
         ${fields.map(([f, l]) => html`<option value=${f} ?selected=${f === W.pf}>${l}</option>`)}</select>
-      <textarea class="cellta" style="flex:1;min-width:260px;height:110px" aria-label="붙여넣을 내용" placeholder="엑셀에서 복사한 내용을 붙여넣으세요"
+      <textarea ${grow()} class="cellta" style="flex:1;min-width:260px" aria-label="붙여넣을 내용" placeholder="엑셀에서 복사한 내용을 붙여넣으세요"
         .value=${W.pt} @input=${(e: Event) => { W.pt = (e.target as HTMLTextAreaElement).value; }}></textarea>
       <button class="btn pri" @click=${apply}>넣기</button>
     </div>

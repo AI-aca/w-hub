@@ -13,8 +13,8 @@ import { downloadXlsx, type Sheet } from "../../shared/core/xlsx";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { areaTabs } from "./tabs";
 import { sciSetCards } from "./sciset";
+import { grow } from "../../shared/ui/textbox";
 
 interface Cut { min: number | null; label: string }
 interface PromptRow { key: string; name: string; version: number; created_at: string | null; chars: number; by_name: string }
@@ -107,7 +107,7 @@ function splitCard(app: App): TemplateResult | typeof nothing {
 
 export function settingsMain(app: App): TemplateResult {
   const admin = can(app, "admission", "admin");
-  const hd = head({ crumb: "입시", title: "설정", chips: html`<span class="chip">관리자 전용 설정</span>`, tabs: areaTabs(app), tab: "settings",
+  const hd = head({ crumb: "입시", title: "설정", chips: html`<span class="chip">관리자 전용 설정</span>`,
     actions: admin ? html`<button class="btn" ?disabled=${!!B.busy} @click=${() => void backup(app)}>${B.busy === "all" ? "만드는 중…" : "엑셀로 내보내기 (백업)"}</button>` : undefined });
   if (!admin) return html`${hd}<div class="content"><div class="card"><div class="empty">설정은 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.</div></div></div>`;
   if (S.ws !== app.ws) { Object.assign(S, { ws: app.ws, data: null, err: "", p: null }); B.split = null; }
@@ -189,7 +189,7 @@ function promptCard(app: App): TemplateResult {
         <button class="btn sm" @click=${() => loadPrompt(app, S.key)}>지금 버전 보기</button>
         <button class="btn sm pri" ?disabled=${S.pBusy} @click=${() => restore(app, p.version)}>이 버전으로 되돌리기</button></div>` : nothing}
       ${!p.current ? html`<div class="callout al-in" role="status" style="margin-top:10px">아직 이 지시문이 없습니다. 없으면 ${p.key === "advice" ? "조언은 건너뜁니다." : "생기부 업로드·진단을 시작할 수 없습니다."} 내용을 넣고 저장하면 1번째 버전이 됩니다.</div>` : nothing}
-      <textarea aria-label="지시문 내용" rows="18" style="width:100%;margin-top:8px;font-size:12px;font-family:inherit" ?readonly=${old} .value=${S.text}
+      <textarea ${grow()} aria-label="지시문 내용" style="width:100%;margin-top:8px;font-size:12px;font-family:inherit" ?readonly=${old} .value=${S.text}
         @input=${(e: Event) => { S.text = (e.target as HTMLTextAreaElement).value; }}></textarea>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
         <input aria-label="고친 까닭(선택)" placeholder="고친 까닭(선택, 200자)" maxlength="200" style="flex:1;min-width:200px" ?disabled=${old} .value=${S.note} @input=${(e: Event) => { S.note = (e.target as HTMLInputElement).value; }}>

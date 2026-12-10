@@ -21,12 +21,12 @@ export function openStudent(app: App, id: string): void {
   D.jobStop?.(); Object.assign(D, { id, data: null, err: "", diag: 0, diagData: null, job: null, jobStop: null, up: { open: false, stage: "", file: null, busy: "", err: "" } });
   void loadStudent(app, id);
 }
-/** 탭 줄: 자소서·예상질문 탭 = 관리 중 입시 등록 줄(없으면 가장 최근 등록 줄). 등록이 없으면(또는 아직 못 받았으면) 그 두 탭은 준비 중으로 */
+/** 탭 줄: 자소서·예상질문 탭 = 관리 중 입시 등록 줄(없으면 가장 최근 등록 줄). 등록이 없으면(또는 아직 못 받았으면) 그 두 탭은 그리지 않는다 */
 export function studentTabs(app: App, id: string) {
   const regs = D.id === id ? D.data?.regs ?? [] : [];
   const reg = regs.find((r) => r.status === "active") ?? regs[0];
   return reg ? essayTabs(app, id, reg.id) : [{ key: "record", label: "생기부 진단", href: href(app.ws, "admission", id) },
-    { key: "basis", label: "채점 근거", href: href(app.ws, "admission", id, "basis") }, { key: "essay", label: "자소서", off: true }, { key: "interview", label: "예상질문", off: true }];
+    { key: "basis", label: "채점 근거", href: href(app.ws, "admission", id, "basis") }];
 }
 
 /** 끝나지 않은 작업이 있는지(멈춤·끝남이면 다시 진단·올리기를 할 수 있음) */

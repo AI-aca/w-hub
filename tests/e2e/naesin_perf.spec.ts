@@ -58,7 +58,7 @@ test(`내신 ${ROWS}줄 입력표: 처음 그리기·칸 저장·다른 분 반�
   // 처음 그리기
   await watchLong(page);
   let t0 = Date.now();
-  await page.goto("/#/weiz/scores/naesin");
+  await page.goto("/#/weiz/naesin");
   await expect(page.getByLabel("학년도")).toBeVisible();
   const c = page.getByLabel("센터");
   if (await c.count()) await c.selectOption({ label: "송도" });
@@ -96,7 +96,7 @@ test(`내신 ${ROWS}줄 입력표: 처음 그리기·칸 저장·다른 분 반�
     await page.waitForTimeout(wait);
     await watchLong(page);
     t0 = Date.now();
-    await page.goto("/#/weiz/scores/naesin");
+    await page.goto("/#/weiz/naesin");
     await expect.poll(() => scoreCount(page), { timeout: 120_000 }).toBe(ROWS);
     await settle(page);
     await page.waitForTimeout(300); await settle(page); // 돌아온 뒤 이어지는 그리기까지
@@ -107,7 +107,7 @@ test(`내신 ${ROWS}줄 입력표: 처음 그리기·칸 저장·다른 분 반�
   await page.keyboard.type("55");
   await page.goto("/#/weiz/home");
   await expect.poll(() => scoreCount(page)).toBe(0);
-  await page.goto("/#/weiz/scores/naesin");
+  await page.goto("/#/weiz/naesin");
   await expect.poll(() => scoreCount(page), { timeout: 120_000 }).toBe(ROWS);
   await settle(page);
   out.page_errors = errors.length;

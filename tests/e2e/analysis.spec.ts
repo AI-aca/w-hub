@@ -35,8 +35,8 @@ async function open(page: Page, email: string, tab = "input", exam = true) {
   await page.getByLabel("학년도", { exact: true }).selectOption(String(year));
   const sc = page.getByLabel("학교", { exact: true });
   await sc.selectOption((await sc.locator("option", { hasText: "문항중" }).getAttribute("value"))!);
-  await page.getByRole("tablist", { name: "학년" }).getByRole("tab", { name: "2학년" }).click();
-  if (exam) await page.locator(".s2 a.item", { hasText: "1학기 중간" }).click();
+  await page.getByRole("group", { name: "학년", exact: true }).getByRole("button", { name: "2학년" }).click();
+  if (exam) await page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 중간" }).click();
 }
 const key = () => ({ school_id: S.school, school_year: year, subject: "수학", grade: 2, semester: 1, period: "중간" });
 
@@ -79,7 +79,7 @@ test("문항 입력(입력 권한): 새 시험 5줄 → 한 줄 채우면 '저�
   await expect(page.getByText("저장했습니다. (1문항)")).toBeVisible();
   await expect(main.getByRole("table", { name: "문항 입력 표" }).locator("tbody tr")).toHaveCount(1);
   await expect(main.getByText("저장하지 않은 변경이 있습니다")).toHaveCount(0);
-  await expect(page.locator(".s2 a.item", { hasText: "1학기 중간" })).toContainText("1문항 · 총평");
+  await expect(page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 중간" })).toHaveAttribute("title", "1문항 · 총평") // 기록 있는 시험 표시(조건 줄);
   await shot(page, "91_분석_문항입력_저장후");
 });
 
@@ -383,7 +383,7 @@ test("저장 연타(검수 J6n9 중간 4): 저장 표시 확인이 느려도 두
 test("새 시험 저장 뒤 다시 받기 틈에 다른 분이 지우고 새로 만듦(검수 J6n9 중간 5): 저장 표시 번호가 같아도 알리고, 다시 저장하면 경고 → 다른 분 내용 그대로", async ({ page, request }) => {
   const kk = { ...key(), period: "기말" };
   await open(page, "an-ed@test.kr", "input", false);
-  await page.locator(".s2 a.item", { hasText: "1학기 기말" }).click();
+  await page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 기말" }).click();
   const main = page.locator(".main");
   await expect(main.getByText("새 시험")).toBeVisible();
   const adm = await token(request, "an-adm@test.kr");
@@ -508,7 +508,7 @@ test("시험 목록: 줄을 누르면 그 시험의 문항 리포트로", async 
   await expect(t.locator("tbody tr").first()).toContainText("1학기 중간");
   await shot(page, "99_분석_시험목록");
   await t.locator("tbody tr").first().click();
-  await expect(page).toHaveURL(/#\/weiz\/analysis\/report$/);
+  await expect(page).toHaveURL(/#\/weiz\/naesin\/qreport(\?|$)/);
   await expect(page.locator(".main .rs .rs-head h2")).toContainText("문항중 2학년 1학기 중간고사");
 });
 
@@ -519,13 +519,13 @@ test("열람 권한: 표는 보기만(저장·업로드·삭제 단추 없음), 
   await expect(main.getByRole("button", { name: "저장", exact: true })).toHaveCount(0);
   await expect(main.getByLabel("엑셀(시트) 파일 고르기")).toHaveCount(0);
   await expect(main.getByLabel("1번째 줄 문항 내용")).toBeDisabled();
-  await expect(page.getByRole("tablist").getByText("설정")).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "내신 설정" })).toHaveCount(0);
 });
 
 test("설정(관리 권한): 과목·학교 목록(기록 수)·선택 목록·가져오기·표시 이름, 시험 삭제 단추", async ({ page }) => {
   await open(page, "an-adm@test.kr");
   await expect(page.locator(".main").getByRole("button", { name: "시험 삭제" })).toBeVisible();
-  await page.goto("/#/weiz/analysis/settings");
+  await page.goto("/#/weiz/naesin/qsettings");
   const main = page.locator(".main");
   await expect(main.getByRole("table", { name: "과목 목록" })).toContainText("수학");
   await expect(main.getByRole("table", { name: "학교 목록" })).toContainText("1건");

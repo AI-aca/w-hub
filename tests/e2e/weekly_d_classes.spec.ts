@@ -99,13 +99,13 @@ for (const n of [3, 5]) {
     const heading = (t: string) => expect(page.getByRole("heading", { name: t, exact: true })).toBeVisible();
     const tabs = () => page.locator(".seg[aria-label='반'] button");
 
-    await ownerAt(page, T, "summary"); await heading("시간표 요약");
+    await ownerAt(page, T, "summary"); await heading("시간표");
     await expect(page.locator("table.tt thead th")).toHaveCount(n + 1);
     await expect(page.locator("table.tt thead")).toContainText(`W${n}반`);
     await shot(page, `60_반${n}개_시간표요약`);
-    await ownerAt(page, T, "detail"); await heading("시간표 상세");
+    await ownerAt(page, T, "detail"); await heading("시간표");
     await expect(page.locator("table.tt thead th")).toHaveCount(n + 3);
-    await ownerAt(page, T, "math"); await heading("진도 수학");
+    await ownerAt(page, T, "math"); await heading("진도");
     await expect(page.getByLabel(`1주차 W${n}반`)).toHaveValue(`진도 ${S[n].cls[n - 1]}`);
     await shot(page, `61_반${n}개_진도`);
     await ownerAt(page, T, "input"); await heading("성적 입력");
@@ -119,7 +119,7 @@ for (const n of [3, 5]) {
     await expect(tabs()).toHaveCount(n);
     await expect(page.locator("table.ev tbody tr")).toHaveCount(2);
     await shot(page, `63_반${n}개_평가대시보드`);
-    await ownerAt(page, T, "mock"); await heading("실전특강 평가 성적표");
+    await ownerAt(page, T, "mock"); await heading("실전특강 성적표");
     await expect(tabs()).toHaveCount(n + 1); // 전체 + 반마다
     await shot(page, `64_반${n}개_모의성적표`);
     await ownerAt(page, T, `report/${S[n].cls[n - 1]}`); await heading("학생 리포트");

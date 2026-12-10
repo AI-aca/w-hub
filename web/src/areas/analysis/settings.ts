@@ -11,6 +11,7 @@ import { accessOf, type App } from "../../shell/app";
 import { A, centerOf, codesOf, reloadCodes, schoolsOf, type Subject, subjectsOf } from "./state";
 import { confirmP } from "./dlg";
 import { importBox } from "./import";
+import { grow } from "../../shared/ui/textbox";
 
 const SG = { counts: null as null | { schools: Map<number, number>; subjects: Map<string, number> }, countKey: 0,
   newName: "", newLayout: "basic", cSubj: "", cLevel: "중", cKind: "form" as CodeKind, cText: null as string | null, center: null as string | null, busy: false };
@@ -93,7 +94,7 @@ function codesCard(app: App): TemplateResult {
       <label>종류<select @change=${(e: Event) => void change({ cKind: (e.target as HTMLSelectElement).value as CodeKind })}>${CODE_KINDS.map((k) => html`<option value=${k} ?selected=${k === SG.cKind}>${KIND_LABEL[k]}</option>`)}</select></label>
     </div>
     ${wide ? nothing : html`<div class="note">선택 목록은 모든 센터가 같이 씁니다. 바꾸려면 원장님이나 모든 센터를 맡은 관리 권한이 필요합니다(보기만).</div>`}
-    <textarea aria-label="선택 목록" rows="10" ?disabled=${!wide} style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px" .value=${live(text)}
+    <textarea ${grow()} aria-label="선택 목록" ?disabled=${!wide} style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px" .value=${live(text)}
       @input=${(e: Event) => { SG.cText = (e.target as HTMLTextAreaElement).value; }}></textarea>
     ${SG.cKind === "unit" ? html`<div class="note">단원은 <b>[중2] 단원명 (22개정)</b> 형식으로 적습니다(학년·개정으로 문항 입력의 단원 목록을 거름).</div>` : nothing}
     <div class="an-tools" style="margin-top:8px"><span class="sp"></span><button class="btn pri" ?disabled=${SG.busy || !wide} @click=${() => void run(app, async () => {

@@ -10,6 +10,8 @@ import type { App } from "../../shell/app";
 import { keyArgs, keyStr, loadList } from "./state";
 import { spellThenSave } from "./spell";
 import { confirmP } from "./dlg";
+import { parseRoute } from "../../shared/core/route";
+const onPaperInput = (): boolean => { const r = parseRoute(); return r.menu === "naesin" && (r.parts[0] ?? "qinput") === "qinput"; }; // 내신 › 기출 분석 › 문항 입력 화면에 있는지(주소 뒤 조건 ?… 은 상관없음)
 
 interface PaperRow { id: number; author: string; comment: string; memo: string; ver: number; updated_at: string; by_name: string }
 interface Backup { saved_at: string; saved_by: string; n: number }
@@ -118,7 +120,7 @@ const base = () => ({ base: E.ver, base_id: E.pid });
 function watchStamp(app: App, key: string): void {
   E.stop?.();
   E.stop = every(30000, async () => {
-    if (E.key !== key || keyStr() !== key || !/\/analysis(\/input)?$/.test(location.hash)) return false;
+    if (E.key !== key || keyStr() !== key || !onPaperInput()) return false;
     if (E.busy || document.hidden) return true;
     const r = await api<Stamp>("anaStamp", keyArgs());
     if (E.key !== key || same(r)) return true;

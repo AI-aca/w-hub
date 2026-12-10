@@ -5,12 +5,12 @@ import { href } from "../../shared/core/route";
 import type { AreaDef, Center, Role, Workspace } from "../../shared/core/types";
 import { ROLE_KO } from "../../shared/core/types";
 import { ask, errMsg, openDialog, toast, ymdhm } from "../../shared/ui/ui";
-import { navItem } from "../../shared/ui/icons";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import type { App, View } from "../../shell/app";
 import { deniedMain } from "../../shell/denied";
-import { head } from "../../shell/layout";
+import { head, screenNav } from "../../shell/layout";
 import { logDetail, logDetailText, logSearchTerms } from "./log_text";
+import { grow } from "../../shared/ui/textbox";
 
 interface Mem { workspace_id: string; area: string; role: Exclude<Role, "owner">; center_ids: number[] | null }
 interface User { email: string; name: string; is_owner: boolean; status: "approved" | "pending" | "blocked"; created_at: string; last_login: string | null; last_seen: string | null; memberships: Mem[]; stamp: string }
@@ -76,8 +76,8 @@ export function adminView(app: App): View {
   const sub = app.route.parts[0] ?? "users";
   const items = [["users", "계정·권한", "shield"], ["org", "센터·학교·강사", "building"], ["logs", "변경 기록", "history"]];
   const pending = S.users?.users.filter((u) => u.status === "pending").length || "";
-  const side = html`<div class="s1"><div class="lab">관리</div><div class="note">원장 계정만 보입니다.</div></div>
-    <div class="s2">${items.map(([k, n, ic]) => navItem({ href: href(app.ws, "admin", k), label: n, icon: ic, on: k === sub, badge: k === "users" ? pending : "" }))}</div>`;
+  // 왼쪽 = 화면 목록 3개(원장 계정만 이 메뉴가 보임)
+  const side = screenNav([{ items: items.map(([k, n, ic]) => ({ href: href(app.ws, "admin", k), label: n, icon: ic, on: k === sub, badge: k === "users" ? pending : "" })) }], { label: "관리 화면" });
   let main: TemplateResult;
   if (sub === "org") {
     if (S.orgWs !== app.ws) { S.org = null; void loadOrg(app); }
@@ -147,7 +147,7 @@ function editUser(app: App, u: User | null): void {
       redraw();
     };
     return html`<div class="perm-row" data-area=${a.area}>
-      <div><b>${a.name}</b>${a.ready ? nothing : html`<span class="soon">옮기는 중</span>`}</div>
+      <div><b>${a.name}</b>${a.ready ? nothing : html`<span class="chip" title="아직 위쪽 메뉴에 나오지 않는 영역입니다. 권한은 미리 줄 수 있습니다.">메뉴에 안 보임</span>`}</div>
       <div class="seg" role="group" aria-label=${a.name + " 권한"}>${(["", "viewer", "editor", "admin"] as const).map((r) => html`
         <button type="button" class=${(m?.role ?? "") === r ? "on" : ""} @click=${() => setRole(r)}>${r ? ROLE_KO[r] : "없음"}</button>`)}</div>
       <div class="cens">${a.uses_centers && m ? html`<button type="button" class=${m.center_ids ? "" : "on"} @click=${() => togC(null)}>전체 센터</button>
@@ -256,7 +256,7 @@ function editOrg(app: App, kind: OrgKind, cur: Record<string, unknown> | null): 
         ${inp("email", "연결할 계정 이메일(선택)")}${inp("phone", "연락처 (30자까지)")}
         <label class="fld"><span>과목(쉼표로 구분, 한 과목 20자·10개까지)</span><input data-f="subjects" aria-invalid=${bad("subjects").inv} style=${bad("subjects").st}
           .value=${Array.isArray(f.subjects) ? f.subjects.join(", ") : String(f.subjects ?? "")} @input=${(e: Event) => { f.subjects = (e.target as HTMLInputElement).value; }}>${fieldMsg(err, "subjects")}</label>
-        <label class="fld full"><span>메모 (500자까지)</span><textarea data-f="memo" aria-invalid=${bad("memo").inv} style=${bad("memo").st}
+        <label class="fld full"><span>메모 (500자까지)</span><textarea ${grow()} data-f="memo" aria-invalid=${bad("memo").inv} style=${bad("memo").st}
           .value=${String(f.memo ?? "")} @input=${(e: Event) => { f.memo = (e.target as HTMLTextAreaElement).value; }}></textarea>${fieldMsg(err, "memo")}</label>` : nothing}
       ${kind !== "staff" ? inp("sort", "순서", "number") : nothing}
       <label class="fld"><span>사용</span><span style="display:flex;gap:6px;align-items:center;height:34px"><input type="checkbox" .checked=${f.active !== false}

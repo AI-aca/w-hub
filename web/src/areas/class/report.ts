@@ -1,6 +1,6 @@
 // 수업 › 평가 › 학생 리포트: 차수(실전특강 평가 3회마다)별 3쪽 리포트. 총평(고칠 수 있음)·평가 흐름·강점/보완·실전특강 평가 성적표·지원 가능 학교·과목별 성취·학습 태도·사후관리 한 줄·실행 계획.
 // 참고사이트 '학생 리포트'와 같은 구성·문안(서버 lib/weekly_report.ts 가 계산, '모의고사' 말만 EV 로 — 문서 61). 인쇄(PDF 로 저장)는 브라우저 인쇄 창을 쓴다.
-// 리포트 아래(인쇄 안 됨)에 그 학생의 와이즈만 모의고사 성적(성적 › 모의고사에서 입력)을 읽기만 해서 보인다(mockread.ts).
+// 리포트 아래(인쇄 안 됨)에 그 학생의 와이즈만 모의고사 성적(모의고사에서 입력)을 읽기만 해서 보인다(mockread.ts).
 // 주소: #/weiz/class/<학기>/report/<반 id>/<차수>
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
@@ -13,9 +13,11 @@ import { barsChart, trendFromSeries } from "./charts";
 import { type Adm, f1, partTag, pvClass, schoolLabel, sg } from "./evaltext";
 import { track } from "./busy";
 import { classes, mdText, S } from "./state";
+import { classCond } from "./cond";
 import { weeklyDirty } from "./weekly";
 import { mockFromScores } from "./mockread";
 import { EV } from "../../shared/core/class_words";
+import { grow } from "../../shared/ui/textbox";
 
 interface MockCell { v: number | null; max: number | null; avg: number | null; pct: number | null }
 interface MockTable { round: number; date: string; rows: { label: string; sum: boolean; c: MockCell }[]; conv: MockCell; miss?: string[] | null }
@@ -55,7 +57,7 @@ function print(app: App, all: boolean): void {
 export function reportMain(app: App, cPart?: string, kPart?: string): TemplateResult {
   const cls = classes();
   const c = cls.find((x) => x.id === Number(cPart)) ?? cls[0];
-  if (!c) return html`${head({ crumb: "수업 › 평가", title: "학생 리포트" })}<div class="content"><div class="empty">반이 없습니다.</div></div>`;
+  if (!c) return html`${head({ cond: classCond(app), crumb: "실전특강 › 평가", title: "학생 리포트" })}<div class="content"><div class="empty">반이 없습니다.</div></div>`;
   const kq = Number(kPart) || 0;
   const key = `${S.termId}:${c.id}:${kq}`;
   if (R.key !== key || R.dirty !== weeklyDirty.n) void load(app, key, c.id, kq);
@@ -64,14 +66,14 @@ export function reportMain(app: App, cPart?: string, kPart?: string): TemplateRe
   // 모의 성적 없는 학생을 골라도 선택을 풀지 않는다(안내 문구를 보여 줌). 반이 바뀌어 없는 학생일 때만 첫 학생으로.
   if (d && !d.students.some((s) => s.student_id === R.sid)) R.sid = d.reports[0]?.student_id ?? d.students[0]?.student_id ?? "";
   const sel = d?.reports.find((r) => r.student_id === R.sid);
-  return html`${head({ crumb: "수업 › 평가", title: "학생 리포트",
+  return html`${head({ cond: classCond(app), crumb: "실전특강 › 평가", title: "학생 리포트",
     chips: html`<div class="seg" role="tablist" aria-label="반">${cls.map((x) => html`<button role="tab" class=${x.id === c.id ? "on" : ""} @click=${() => to(x.id, kq)}>${x.name}</button>`)}</div>`,
     actions: d?.reports.length ? html`<button class="btn" @click=${() => print(app, false)}>인쇄·PDF (이 학생)</button><button class="btn" @click=${() => print(app, true)}>반 전체 인쇄·PDF</button>` : undefined })}
   <div class="content">${R.err ? html`<div class="card"><div class="empty">${R.err}</div></div>` : !d ? html`<div class="loading">계산 중…</div>` : body(app, d, c.id, c.name, sel, to)}</div>`;
 }
 
 function body(app: App, d: Resp, classId: number, cname: string, sel: Rep | undefined, to: (cid: number, k?: number) => void): TemplateResult {
-  if (!d.wins.length) return html`<div class="card"><div class="empty">리포트는 ${EV} 회차가 3회 이상 정해지면(시간표 상세의 ‘${EV} 회차’ 표시) 3회마다 한 차수씩 만들어집니다. 지금 ${EV} 회차는 ${d.mockCount}개입니다.</div></div>`;
+  if (!d.wins.length) return html`<div class="card"><div class="empty">리포트는 ${EV} 회차가 3회 이상 정해지면(시간표 › 날짜별 회차의 ‘${EV} 회차’ 표시) 3회마다 한 차수씩 만들어집니다. 지금 ${EV} 회차는 ${d.mockCount}개입니다.</div></div>`;
   const w = d.win!, k = d.k;
   const ed = can(app, "scores_weekly", "editor");
   const who = d.students.find((s) => s.student_id === R.sid);
@@ -108,7 +110,7 @@ function sheet(r: Rep, cname: string, k: number, editable: boolean, redraw: () =
     <div class="rp-id"><span class="namebox">${r.name}</span><span class="pill t">${cname}</span>
       <span class="pill">${term} · ${k}차 (${EV} ${a}~${b}회)</span>${r.hope1 ? html`<span class="pill">1지망 ${r.hope1}</span>` : nothing}${r.hope2 ? html`<span class="pill">2지망 ${r.hope2}</span>` : nothing}</div>
     <div class="rp-sum">${editable
-      ? html`<textarea rows="5" aria-label="총평" .value=${r.summary.text} @change=${(e: Event) => void save((e.target as HTMLTextAreaElement).value)}></textarea>
+      ? html`<textarea ${grow()} aria-label="총평" .value=${r.summary.text} @change=${(e: Event) => void save((e.target as HTMLTextAreaElement).value)}></textarea>
         <div class="rp-tools no-print"><span class="note">${r.summary.saved ? "저장된 총평 · 고치면 바로 저장" : "자동 문안 · 고치면 바로 저장"}</span>
           <button class="btn sm" @click=${() => void save("", true)}>자동 문안 다시 넣기</button></div>`
       : html`<p>${r.summary.text}</p>`}

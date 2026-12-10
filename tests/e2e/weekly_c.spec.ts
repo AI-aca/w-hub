@@ -208,7 +208,7 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
 
 test("실전특강 평가 성적표: 회차·반, 평균·상위 %·환산·석차", async ({ page }) => {
   await ownerAt(page, "mock");
-  await expect(page.getByRole("heading", { name: "실전특강 평가 성적표" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "실전특강 성적표" })).toBeVisible();
   const rows = page.locator("table.mk tbody tr:not(.sub-h)");
   await expect(rows).toHaveCount(6);
   await expect(rows.first()).toContainText("강나래"); // 마지막 회차 환산 1등

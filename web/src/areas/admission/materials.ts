@@ -9,7 +9,6 @@ import { ask, errMsg, openDialog, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { areaTabs } from "./tabs";
 import { MAT_KIND_KO, MAT_SCHOOLS, type MatKind, matSchoolOf, matYearOf } from "./sciwords";
 
 const MAX = 18 * 1024 * 1024;
@@ -32,7 +31,7 @@ const reset = (app: App) => { M.rows = null; M.year = ""; M.school = ""; void lo
 
 export function materialsMain(app: App): TemplateResult {
   const title = `${MAT_KIND_KO[M.kind]} 목록`;
-  const hd = head({ crumb: "입시", title, tabs: areaTabs(app), tab: "materials" });
+  const hd = head({ crumb: "입시", title });
   if (M.ws !== app.ws) Object.assign(M, { ws: app.ws, rows: null, err: "", ups: [], archived: false });
   if (!M.rows && !M.loading && !M.err) void load(app);
   const admin = can(app, "admission", "admin"), ed = can(app, "admission", "editor");

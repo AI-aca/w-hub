@@ -149,8 +149,8 @@ test("X-2: 권한 없는 메뉴·없는 주소·관리 메뉴를 직접 열면 �
   await expect(card).toContainText("‘관리’ 화면은 원장님 계정만 볼 수 있습니다.");
   await expect(page).toHaveURL(/#\/weiz\/admin\/users$/);
   await shot2(page, "Q97_X-2_관리_권한없음");
-  await page.goto("/#/weiz/analysis");
-  await expect(card).toContainText("이 계정에는 ‘분석’ 화면을 쓸 권한이 없습니다");
+  await page.goto("/#/weiz/naesin/qinput");
+  await expect(card).toContainText("이 계정에는 ‘내신’ 화면을 쓸 권한이 없습니다");
   await page.goto("/#/weiz/nothing/here");
   await expect(card).toHaveAttribute("data-kind", "missing");
   await expect(page.getByRole("heading", { name: "찾는 화면이 없습니다" })).toBeVisible();
@@ -169,7 +169,7 @@ test("1-5: 수업의 관리 화면(평가 설정)을 보기만 선생님이 직�
   await as(page, "viewer97@test.kr", "가상보기");
   await page.goto(`/#/weiz/class/${S.term}/rules`);
   const card = page.getByTestId("denied");
-  await expect(card).toContainText("‘평가 설정’ 화면은 ‘성적·실전특강’ 관리 권한이 있는 분만 볼 수 있습니다."); // 어느 영역 권한인지(PR #80 검수 R-11)
+  await expect(card).toContainText("‘평가·경보 기준’ 화면은 ‘성적·실전특강’ 관리 권한이 있는 분만 볼 수 있습니다."); // 어느 영역 권한인지(PR #80 검수 R-11)
   await expect(page).toHaveURL(new RegExp(`#/weiz/class/${S.term}/rules$`));
   await shot2(page, "Q97_1-5_수업_평가설정_권한없음");
   await page.goto(`/#/weiz/class/${S.term}/nothing`);
@@ -179,7 +179,7 @@ test("1-5: 수업의 관리 화면(평가 설정)을 보기만 선생님이 직�
   await expect(page.getByTestId("denied")).toHaveCount(0);
   // 학기 없이 들어와도(학기 번호를 고르는 사이에) 안내가 사라지지 않음
   await page.goto("/#/weiz/class/0/setup");
-  await expect(page.getByTestId("denied")).toContainText("‘설정’ 화면은 ‘수업’ 관리 권한이 있는 분만 볼 수 있습니다.");
+  await expect(page.getByTestId("denied")).toContainText("‘과정·반’ 화면은 ‘수업’ 관리 권한이 있는 분만 볼 수 있습니다.");
   // 학기 번호를 고친 주소는 기록을 바꿔 넣어(replace) [이전 화면으로]가 같은 안내로 되돌아오지 않는다(PR #80 검수 R-7)
   await expect(page).toHaveURL(new RegExp(`#/weiz/class/${S.term}/setup$`));
   await page.getByTestId("denied").getByRole("button", { name: "이전 화면으로" }).click();

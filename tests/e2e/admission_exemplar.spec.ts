@@ -45,7 +45,8 @@ async function open(page: Page, email: string, path: string) {
   await page.goto(path);
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
 }
-const tabs = (page: Page) => page.locator(".head .tabs a");
+// 입시 화면 목록 = 왼쪽(화면 다시 만들기 1): 예전 머리 탭 자리
+const tabs = (page: Page) => page.locator("nav[aria-label='입시 화면'] a");
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
 const job = (id: string, status: string, o: J = {}) => {
   const now = new Date().toISOString(), st = new Date(Date.now() - 65_000).toISOString();
@@ -79,14 +80,14 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(입�
 
 test("권한: 입력은 합격 사례 탭이 없고 주소로 와도 막힘", async ({ page }) => {
   await open(page, "ex-ed@test.kr", "/#/weiz/admission/exemplars");
-  await expect(tabs(page)).toHaveText(["학생 목록", "일괄 업로드·진단", "입학요강·기출", "사용 안내"]);
+  await expect(tabs(page)).toHaveText(["학생 현황", "일괄 업로드·진단", "입학요강·기출", "사용 안내"]);
   await expect(page.locator(".content")).toContainText("관리 권한이 있어야 볼 수 있습니다.");
 });
 
 test("① 업로드(관리): 파일명에서 합격자 이름 → 고치기 → 두 개씩 업로드 → 학교를 못 찾은 파일은 ④에서 넣으라는 안내 (저장소·작업은 가짜 응답)", async ({ page }) => {
   const seen: string[] = [];
   await open(page, "ex-ad@test.kr", "/#/weiz/admission/exemplars");
-  await expect(tabs(page)).toHaveText(["학생 목록", "일괄 업로드·진단", "합격 사례", "입학요강·기출", "설정", "사용 안내"]);
+  await expect(tabs(page)).toHaveText(["학생 현황", "일괄 업로드·진단", "합격 사례", "입학요강·기출", "입시 설정", "사용 안내"]);
   await expect(tabs(page).filter({ hasText: "합격 사례" })).toHaveClass(/on/);
   await page.route(`${WEB}/__fake_store/**`, (r: Route) => { seen.push("PUT"); return r.fulfill({ status: 200, body: "{}" }); });
   let n = 0;
@@ -279,6 +280,7 @@ test("좁은 화면(390px): 합격 사례 탭이 넘치지 않음", async ({ pag
   // 좁은 화면의 본문 폭(공용 옆 칸)은 셸 쪽 일(52번 4-5) — 일괄 화면 시험과 같이 페이지가 가로로 넘치지 않는지만 본다(표는 칸 안에서 가로 스크롤)
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(over, "좁은 화면에서 가로로 넘치지 않음").toBeLessThanOrEqual(0);
+  await page.getByRole("button", { name: "화면 목록" }).click();
   for (const t of await tabs(page).all()) expect((await t.boundingBox())!.x + (await t.boundingBox())!.width, `${await t.textContent()} 탭이 화면 안에 다 보임`).toBeLessThanOrEqual(390);
   await shot(page, "08_좁은화면");
 });

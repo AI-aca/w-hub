@@ -1,8 +1,5 @@
-/* 입시 › 생기부 진단 위쪽 탭(학생 목록·일괄 업로드·진단·설정·사용 안내). PR #53 검수 낮음: 좁은 화면(390px)에서 '사용 안내'가 잘려 보임.
-   공용 .tabs(가로 밀기)는 그대로 두고, 이 영역 탭만 좁은 화면에서 두 줄로 접는다(사용 안내 탭이 있는 탭 줄 = 입시 영역). 길이는 px 만.
-   PR #55 검수 낮음 3: 학생 목록 위 숫자 5칸(진단 현황·합격 현황)이 좁은 화면에서 한 줄 5칸이라 글자가 세로로 쌓였다 → 이 영역 숫자 칸만 두 칸씩. */
+/* 입시 영역 좁은 화면. PR #55 검수 낮음 3: 학생 목록 위 숫자 5칸(진단 현황·합격 현황)이 좁은 화면에서 한 줄 5칸이라 글자가 세로로 쌓였다 → 이 영역 숫자 칸만 두 칸씩. 길이는 px 만.
+   (옛 위쪽 탭 접기 규칙은 화면 목록이 왼쪽으로 옮겨 가 없앴다, docs/화면_기준.md 3-0) */
 @media (max-width:600px){
-  .tabs:has(> a[href$="/admission/guide"]){flex-wrap:wrap;overflow-x:visible}
-  .tabs:has(> a[href$="/admission/guide"]) > a{padding:10px 12px}
   .kpis.k5:is([aria-label="진단 현황"],[aria-label="합격 현황"],[aria-label="자소서 현황"]){grid-template-columns:repeat(2,minmax(0,1fr))}
 }

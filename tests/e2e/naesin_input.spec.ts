@@ -32,7 +32,7 @@ const scoreOf = async (rq: APIRequestContext, name: string) => (await rowOf(rq, 
 async function open(page: Page, email: string, name: string) {
   await page.goto("/");
   await loginAs(page, email, name);
-  await page.goto("/#/weiz/scores/naesin");
+  await page.goto("/#/weiz/naesin");
   await expect(page.getByLabel("학년도")).toBeVisible(); // 처음 목록을 받은 뒤(센터가 둘 이상이면 고르기가 생김)
   const c = page.getByLabel("센터");
   if (await c.count()) await c.selectOption({ label: "송도" });
@@ -76,7 +76,7 @@ test("입력: 빈 시험에 새 줄 → 학교·학년·명부 학생 고르면 
   S.exam = (await call(request, S.owner, "naesinExamList", { center_id: S.c["weiz:송도"], school_year: year })).exams[0].id;
   await page.getByLabel("송도중 중2 입력가 점수").fill("95");
   await page.getByLabel("송도중 중2 입력가 점수").blur();
-  await expect(page.getByTestId("naesin-save")).toContainText("자동 저장됨");
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
   await expect.poll(() => scoreOf(request, "입력가")).toBe(95);
   await expect(page.getByRole("table", { name: "내신 성적" })).toContainText("90점대");
   // 틀린 점수는 저장하지 않고 알림(칸은 저장된 값으로)
@@ -113,7 +113,7 @@ test("다른 분 입력이 5초 안팎에 반영·함께 보는 중, 충돌 창(
   await call(request, S.ed2, "naesinPing", { id: S.exam });
   await call(request, S.ed2, "naesinCell", { id: S.exam, attempt_id: na.id, field: "score", value: "77", from: 88 });
   await expect(page.getByLabel("송도중 중2 입력나 점수")).toHaveValue("77", { timeout: 10_000 });
-  await expect(page.getByTestId("naesin-save")).toContainText("다른 분이 입력한 내용을 반영했습니다");
+  await expect(page.getByTestId("naesin-fresh")).toContainText("다른 분이 입력한 내용을 반영했습니다");
   await expect(page.locator(".main .chip.info")).toContainText("입력선생2", { timeout: 20_000 });
   // 충돌: 화면이 옛 값을 보는 동안 다른 분이 같은 칸을 바꿈
   quiet = true;
@@ -141,7 +141,7 @@ test("검수 D: 다른 메뉴에 갔다 돌아와도 5초 새로 받기가 다�
   await open(page, "ni-ed1@test.kr", "입력선생1");
   await page.goto("/#/weiz/home");
   await page.waitForTimeout(6500); // 5초 확인이 화면을 떠나 멈출 시간
-  await page.goto("/#/weiz/scores/naesin");
+  await page.goto("/#/weiz/naesin");
   await expect(page.getByLabel("송도중 중2 입력나 점수")).toBeVisible();
   const na = await rowOf(request, "입력나");
   await call(request, S.ed2, "naesinCell", { id: S.exam, attempt_id: na.id, field: "score", value: "66", from: na.score });
@@ -168,7 +168,7 @@ test("검수 E: 늦게 온 '바뀐 줄' 응답이 방금 저장한 값을 옛 �
   await page.waitForTimeout(300);
   await page.getByLabel("송도중 중2 입력가 점수").fill("70");
   await page.getByLabel("송도중 중2 입력가 점수").blur();
-  await expect(page.getByTestId("naesin-save")).toContainText("자동 저장됨");
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
   const seen = new Set<string>();
   for (let i = 0; i < 45; i++) { seen.add(await page.getByLabel("송도중 중2 입력가 점수").inputValue()); await page.waitForTimeout(200); }
   expect([...seen]).toEqual(["70"]);
@@ -186,17 +186,17 @@ test("검수 F·확인 검수 1: 연결이 끊겨도 보관했다가 다시 보�
   await page.getByLabel("송도중 중2 입력가 점수").fill("71");
   await page.getByLabel("송도중 중2 입력가 점수").blur();
   await expect(page.locator("#toasts")).toContainText("보관했다가");
-  await expect(page.getByTestId("naesin-save")).toContainText("저장 실패 1칸");
-  await expect(page.getByTestId("naesin-save")).toContainText("이 탭을 닫거나 새로 고치면 사라집니다"); // 보관은 메모리뿐이라 탭을 닫으면 사라짐을 알림(PR #80 고침 확인 검수 F-4)
+  await expect(page.locator(".hsave .savest")).toHaveAttribute("title", /저장 실패 1칸/);
+  await expect(page.locator(".hsave .savest")).toHaveAttribute("title", /이 탭을 닫거나 새로 고치면 사라집니다/); // 보관은 메모리뿐이라 탭을 닫으면 사라짐을 알림(PR #80 고침 확인 검수 F-4)
   await expect(page.getByLabel("송도중 중2 입력가 점수")).toHaveValue("71");
   await shot(page, "69_내신입력_연결끊김_보관");
   down = false;
-  await expect(page.getByTestId("naesin-save")).toContainText("자동 저장됨", { timeout: 15_000 });
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨", { timeout: 15_000 });
   expect(await scoreOf(request, "입력가")).toBe(71);
   down = true;
   await page.getByLabel("송도중 중2 입력가 점수").fill("72");
   await page.getByLabel("송도중 중2 입력가 점수").blur();
-  await expect(page.getByTestId("naesin-save")).toContainText("저장 실패 1칸");
+  await expect(page.locator(".hsave .savest")).toHaveAttribute("title", /저장 실패 1칸/);
   await page.getByRole("button", { name: "내 계정" }).click();
   await page.getByRole("button", { name: "로그아웃" }).click();
   await expect(page.locator("#toasts")).toContainText("로그인이 바뀌어 보내지 못한 내신 성적 칸 1개를 버렸습니다");
@@ -230,14 +230,14 @@ test("줄 삭제 → 변경 기록에서 되살리기, 명부에 없는 학생�
   await page.getByRole("button", { name: "송도중 중2 입력나 줄 삭제" }).click();
   await page.getByRole("dialog", { name: "줄 삭제" }).getByRole("button", { name: "삭제" }).click();
   await expect(page.getByLabel("송도중 중2 입력나 점수")).toHaveCount(0);
-  await page.getByRole("tab", { name: "변경 기록" }).click();
+  await page.locator(".head").getByRole("link", { name: "바뀐 내역" }).click(); // 성적 입력 머리 오른쪽 단추(옛 탭 '변경 기록')
   const t = page.getByRole("table", { name: "변경 기록" });
   await expect(t.locator("tbody tr").first()).toContainText("삭제");
   await shot(page, "70_내신_변경기록");
   await t.locator("tbody tr").first().getByRole("button", { name: "되살리기" }).click();
   await page.getByRole("dialog", { name: "되살리기" }).getByRole("button", { name: "되살리기" }).click();
   await expect(page.locator("#toasts")).toContainText("되살렸습니다");
-  await page.getByRole("tab", { name: "성적 입력" }).click();
+  await page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "성적 입력", exact: true }).click();
   await expect(page.getByLabel("송도중 중2 입력나 점수")).toHaveValue("82");
   // 새 학생
   await page.getByRole("button", { name: "+ 1줄" }).click();

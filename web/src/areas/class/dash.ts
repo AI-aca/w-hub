@@ -8,6 +8,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { classes, S, today } from "./state";
+import { classCond } from "./cond";
 import { type EvResp, type EvRow, f1, partTag, pvClass, schoolLabel, sg, strengths } from "./evaltext";
 import { subjectBars, trendChart } from "./charts";
 import { weeklyDirty } from "./weekly";
@@ -29,13 +30,13 @@ async function load(app: App, key: string, classId: number): Promise<void> {
 export function dashMain(app: App, cPart?: string, sPart?: string): TemplateResult {
   const cls = classes();
   const k = cls.find((c) => c.id === Number(cPart)) ?? cls[0];
-  if (!k) return html`${head({ crumb: "수업 › 평가", title: "평가 대시보드" })}<div class="content"><div class="empty">반이 없습니다.</div></div>`;
+  if (!k) return html`${head({ cond: classCond(app), crumb: "실전특강 › 평가", title: "평가 대시보드" })}<div class="content"><div class="empty">반이 없습니다.</div></div>`;
   const key = `${S.termId}:${k.id}`;
   if (D.key !== key || D.dirty !== weeklyDirty.n) void load(app, key, k.id);
   const to = (c: number, s = "") => go(app.ws, "class", String(S.termId), "dash", String(c), ...(s ? [s] : []));
   const d = D.key === key ? D.data : null;
   const subj = (id: number | null) => d?.subjects.find((s) => s.id === id)?.name ?? "";
-  return html`${head({ crumb: "수업 › 평가", title: "평가 대시보드",
+  return html`${head({ cond: classCond(app), crumb: "실전특강 › 평가", title: "평가 대시보드",
     chips: html`<div class="seg" role="tablist" aria-label="반">${cls.map((c) => html`<button role="tab" class=${c.id === k.id ? "on" : ""} @click=${() => to(c.id)}>${c.name}</button>`)}</div>` })}
   <div class="content">${D.err ? html`<div class="card"><div class="empty">${D.err}</div></div>` : !d ? html`<div class="loading">계산 중…</div>` : body(app, d, k.name, sPart, (s) => to(k.id, s), subj, () => app.redraw())}</div>`;
 }
@@ -67,7 +68,7 @@ function cutCard(app: App, d: EvResp): TemplateResult {
       @change=${(e: Event) => { const el = e.target as HTMLInputElement; void saveCut(app, el, d.cut[w.round!]?.[gi] == null ? "" : String(d.cut[w.round!][gi]), w.round!, gi, el.value.trim()); }}></td>`)}</tr>`)}
     <tr class="avgrow"><td><b>이 반 평균</b></td>${rounds.map((w) => html`<td class="c">${d.st.round[w.round!] ? f1(d.st.round[w.round!].comp) : "-"}</td>`)}</tr></tbody></table>
     <p class="cb note cutwarn" style="margin:0">커트라인은 ‘${EV} 회차’로 표시한 순서(1회, 2회…)에 붙습니다. 평가 회차를 모두 정한 뒤 입력하세요. 나중에 시간표에서 그 표시를 더하거나 빼면 입력한 값이 다른 회차로 밀립니다.</p>`
-    : html`<div class="cb note">이 학기에는 ${EV} 회차가 없습니다. 시간표 상세에서 회차를 열고 ‘${EV} 회차’에 표시하면 여기에 나옵니다.</div>`}</div>`;
+    : html`<div class="cb note">이 학기에는 ${EV} 회차가 없습니다. 시간표 › 날짜별 회차에서 회차를 열고 ‘${EV} 회차’에 표시하면 여기에 나옵니다.</div>`}</div>`;
 }
 
 function body(app: App, d: EvResp, cname: string, pick: string | undefined, choose: (s: string) => void, subj: (id: number | null) => string, redraw: () => void): TemplateResult {
@@ -98,7 +99,7 @@ function body(app: App, d: EvResp, cname: string, pick: string | undefined, choo
   const pass = list.filter((r) => r.h1 && r.h1.m != null && r.h1.m >= 0).length;
   const near = list.filter((r) => r.h1 && r.h1.m != null && r.h1.m < 0 && r.h1.m >= -10).length;
   return html`${cutCard(app, d)}
-  ${d.missingMax ? html`<div class="note" style="margin-bottom:8px"><span class="chip warn">만점 미정 ${d.missingMax}건</span> 만점이 없는 ${EV} 원점수는 평가에서 빠져 있습니다. 평가 설정에서 회차·과목 만점을 정하세요.</div>` : nothing}
+  ${d.missingMax ? html`<div class="note" style="margin-bottom:8px"><span class="chip warn">만점 미정 ${d.missingMax}건</span> 만점이 없는 ${EV} 원점수는 평가에서 빠져 있습니다. 실전특강 설정 › 평가·경보 기준에서 회차·과목 만점을 정하세요.</div>` : nothing}
   <div class="kpis k5">
     <div class="kpi"><div class="k">${cname} 인원</div><div class="v">${d.rows.length}<small>명</small></div><div class="s">성적 기록 ${list.length}명</div></div>
     <div class="kpi"><div class="k">최종 종합 평균</div><div class="v">${f1(st.final)}</div><div class="s">수학 ${cw["수학"] ?? 60} · 과학 ${cw["과학"] ?? 40}</div></div>

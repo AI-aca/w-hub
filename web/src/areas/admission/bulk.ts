@@ -15,7 +15,6 @@ import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { type Job, label, type ListResp, type Row, sch, type Stage, STAGE_KO, TERM_UP } from "./state";
-import { areaTabs } from "./tabs";
 import { matchFile } from "./bulkmatch";
 import { addLog, elapsed, flow, fmtDur, type LogLine, logBox, notice, pool, retry, sb, stopFlow, type Timed, tEnd, waitJob, wakeStopped } from "./flow";
 
@@ -72,7 +71,7 @@ export function bulkMain(app: App): TemplateResult {
   const admin = can(app, "admission", "admin");
   if (!B.loaded && !B.loadErr) void loadStudents().catch((e) => { B.loadErr = errMsg(e); }).then(() => app.redraw());
   if (admin && !G.loaded && !G.err) void loadPending().catch((e) => { G.err = errMsg(e); }).then(() => app.redraw());
-  return html`${head({ crumb: "입시", title: "생기부 일괄 업로드·진단", tabs: areaTabs(app), tab: "bulk" })}
+  return html`${head({ crumb: "입시", title: "생기부 일괄 업로드·진단" })}
     <div class="content">
       <p class="note" style="margin:0 0 10px">등록된 학생의 생기부 PDF를 여러 개 한꺼번에 업로드합니다(① 업로드는 PDF 텍스트 변환까지만). ${admin
         ? "진단은 같은 화면 아래 ② 에서 학생을 골라 실행합니다." : "진단은 관리 권한이 있는 선생님이 합니다."}</p>
