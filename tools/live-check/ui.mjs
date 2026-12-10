@@ -445,19 +445,36 @@ export async function run(o) {
       return `파일 ${f}`;
     });
 
-    // 이미 열린 영역: 보기만(실제 자료). 본문은 가리고 찍는다
-    const view = (k, name, path, check) => step(k, name, async () => {
-      await goto(...path);
+    // 이미 열린 영역: 보기만(실제 자료). 본문은 가리고 찍는다. 화면 주소를 짐작하지 않고 영역 첫 화면·왼쪽 메뉴로 들어가
+    // 머리 제목으로 그 화면이 맞는지 본다(맞지 않으면 실패 — 예전에는 없는 주소가 다른 화면으로 넘어가도 통과했음). 영역이 꺼져 있으면 건너뜀
+    const areaReady = (a) => !!S.me?.areas?.find((x) => x.workspace_id === ws && x.area === a && x.ready);
+    const headText = async () => (await page.locator("main .head").first().innerText({ timeout: 30_000 }).catch(() => "")).replace(/\s+/g, " ");
+    const view = (k, name, area, open, title) => step(k, name, async () => {
+      need(areaReady(area), `${area} 영역이 꺼져 있음(메뉴에 없음 — 보기 건너뜀)`);
+      await open();
       if (await page.getByRole("heading", { name: "로그인", exact: true }).count()) throw new Error("로그인 화면으로 돌아감");
-      if (check) await check();
+      const h = await headText();
+      if (!h.includes(title)) throw new Error(`다른 화면이 열림(머리 제목에 '${title}' 없음)`);
       await shoot(name.replace(/[ ›·]+/g, "_"), "strict");
+      return `머리 제목 '${title}' 확인`;
     });
-    await view("v_students", "학생 목록", ["students"]);
-    await view("v_class", "수업 현황", ["class", "overview"]);
-    await view("v_weekly", "실전특강 평가 대시보드", ["class", "dash"]);
-    await view("v_mock", "모의고사 성적 입력", ["scores"]);
-    await view("v_naesin", "내신", ["scores", "naesin"]);
-    await view("v_analysis", "분석 문항 리포트", ["analysis", "report"]);
+    /** 수업: 영역 첫 화면(화면이 학기를 골라 수업 현황으로 감). 과정·학기가 없으면 설정 화면이 나오므로 건너뜀 */
+    const openClass = async () => {
+      await goto("class");
+      await page.waitForURL(/#\/[^/]+\/class\/\d+\//, { timeout: 15_000 }).catch(() => {});
+      await settle();
+      need(/#\/[^/]+\/class\/\d+\//.test(page.url()), "수업 과정·학기가 없음(설정 화면 — 보기 건너뜀)");
+    };
+    await view("v_students", "학생 목록", "students", () => goto("students"), "학생");
+    await view("v_class", "수업 현황", "class", openClass, "수업 현황");
+    await view("v_weekly", "실전특강 평가 대시보드", "scores_weekly", async () => {
+      await openClass();
+      await page.locator("aside").getByRole("link", { name: "평가 대시보드" }).first().click();
+      await settle();
+    }, "평가 대시보드");
+    await view("v_mock", "모의고사", "scores_mock", () => goto("scores"), "모의고사");
+    await view("v_naesin", "내신", "scores_naesin", () => goto("scores", "naesin"), "내신");
+    await view("v_analysis", "분석", "analysis", () => goto("analysis"), "분석");
   } finally {
     saveIds();
     rep.ai_unchecked = rep.steps.filter((s) => s.ai_unchecked).length;
