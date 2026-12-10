@@ -10,6 +10,8 @@ export interface MeResp {
   workspaces: Workspace[];
   areas: AreaDef[];
   centers: Center[];
+  /** 내 작업공간에 있는 영역 이름(권한과 무관). 옛 서버는 없음 */
+  ws_areas?: { workspace_id: string; area: string; name: string }[];
 }
 export const ROLE_KO: Record<Role, string> = { owner: "원장", admin: "관리", editor: "입력", viewer: "열람" };
 export const ROLE_RANK: Record<Role, number> = { viewer: 1, editor: 2, admin: 3, owner: 4 };

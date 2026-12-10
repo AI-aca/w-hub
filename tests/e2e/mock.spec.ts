@@ -271,14 +271,21 @@ test("확인 검수 1·2: 보관 칸은 다른 시험으로 옮겨도 마저 보
   await expect(page.locator("table.mk tbody td[title='청라']").first()).toBeVisible();
   await expect(page.locator("table.mk tbody td[title='모의마']")).toHaveCount(1);
   const val = async (n: string, sb: "m" | "s", i: number, id = S.exam) => (await call(request, S.owner, "mockGet", { id })).takers.find((x: J) => x.name === n)[sb][i];
-  // ① 서버 오류(500)는 3번까지만 다시 보내고 멈춰 알림
+  // ① 서버 오류(500)는 3번까지만 저절로 다시 보내고 멈춰 알림. 값은 버리지 않고 화면·보관에 남겨 [다시 시도]를 기다린다
+  //    (PR #80 검수 R-3: 예전엔 버리고 '저장됨'으로 보였다)
   mode = "500";
   await page.getByLabel("모의다 과학 1번").fill("3");
   await page.getByLabel("모의다 과학 1번").blur();
   await expect(page.locator(".mk-st")).toContainText("저장 실패 1칸");
-  await expect(page.locator("#toasts")).toContainText("서버 오류로 3번 실패해 저장하지 못했습니다", { timeout: 20_000 });
-  await expect(page.getByRole("button", { name: "다시 시도" })).toHaveCount(0);
+  await expect(page.locator("#toasts")).toContainText("서버 오류로 3번 실패해 아직 저장하지 못했습니다", { timeout: 20_000 });
+  await expect(page.locator(".mk-st")).toContainText("저장 못 한 칸 1개 · 서버 오류");
+  await expect(page.locator(".mk-st")).not.toContainText("저장됨");
+  await expect(page.getByLabel("모의다 과학 1번")).toHaveValue("3");
   expect(await val("모의다", "s", 0)).toBe(null);
+  mode = "";
+  await page.getByRole("button", { name: "다시 시도" }).click();
+  await expect.poll(() => val("모의다", "s", 0)).toBe(3);
+  await expect(page.getByRole("button", { name: "다시 시도" })).toHaveCount(0);
   // ② 연결이 끊긴 채 다른 시험으로 옮겨도 보관한 시험 번호로 마저 보냄
   mode = "down";
   await page.getByLabel("모의다 과학 2번").fill("4");

@@ -76,8 +76,10 @@ const RQ = cellQueue<Q>({
     const r = await saving(q.app, () => api<{ value: number | null; revs: Record<Subj, number> }>("mockCell", { ws: q.ws, id: q.exam, attempt_id: q.aid, item_id: q.iid, value: q.raw, from: q.before }));
     if (M.id === q.exam) { setVal(q.aid, q.iid, r.value); if (M.sheet) myRevs(M.sheet, r.revs); }
     D.saved(q.key, q.raw); touch(q.aid);
+    return r.value;
   },
   dropped: (q) => { D.drop(q.key); touch(q.aid); },
+  skipped: (q) => { D.saved(q.key, q.raw); touch(q.aid); },
   failed: async (q, e) => { if (e instanceof ApiError && e.code === "cell_conflict" && M.id === q.exam) await loadSheet(q.app, M.id, true); },
   busy,
   cleared: () => { UI.failed = false; UI.saved = ""; },
@@ -85,8 +87,11 @@ const RQ = cellQueue<Q>({
 /** 보관을 모두 비운다(작업공간을 바꿀 때. 로그인이 바뀌면 cell_queue 가 스스로 비운다). 남은 칸이 있었으면 알린다. */
 export const clearQueue = (why: string): void => RQ.clear(why);
 function status(): void {
-  if (RQ.size) { UI.failed = true; UI.saved = `⚠ 저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다`; }
-  else if (UI.failed) { UI.failed = false; UI.saved = `✓ 자동 저장됨 ${hm()}`; }
+  if (RQ.size) { UI.failed = true; UI.saved = RQ.stuck ? `⚠ 저장 못 한 칸 ${RQ.size}개 · 서버 오류 — [다시 시도]를 눌러 주세요` : `⚠ 저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다`; }
+  else if (UI.failed) {
+    // 보관이 비었어도 마지막 저장이 성공일 때만 '저장됨'(버렸거나 충돌로 끝났으면 실패로 남긴다 — PR #80 검수 R-3)
+    if (RQ.last === "ok") { UI.failed = false; UI.saved = `✓ 자동 저장됨 ${hm()}`; } else UI.saved = "⚠ 저장하지 못한 칸이 있습니다 · 알림을 확인해 주세요";
+  }
 }
 export async function retryNow(app: App): Promise<void> {
   await RQ.retryNow();
@@ -115,7 +120,7 @@ async function saveCell(app: App, aid: number, subj: Subj, idx: number, el: HTML
   const c = checkScore(raw, it.max);
   if (!c.ok) { D.drop(key); toast(`${labelOf(t)} ${SUBJ_KO[subj]} ${it.no}번: ${c.err}이라 저장하지 않았습니다.`, "bad"); app.redraw(); return; }
   if (c.v === before && !RQ.has(key)) { D.drop(key); app.redraw(); return; }
-  const q: Q = { key, app, aid: t.id, iid: it.id!, label: `${labelOf(t)} ${SUBJ_KO[subj]} ${it.no}번`, raw, before: RQ.get(key)?.before ?? before, ...RQ.stamp(), exam: M.id, fails: 0 };
+  const q: Q = { key, app, aid: t.id, iid: it.id!, label: `${labelOf(t)} ${SUBJ_KO[subj]} ${it.no}번`, raw, before: (RQ.current(key)?.before as number | null | undefined) ?? before, ...RQ.stamp(), exam: M.id, fails: 0 };
   if (!RQ.has(key)) D.sending(key); // 보관 중인 칸을 다시 고치면 보관 글만 바꿔 보낸다(보관은 저장 끝까지 유지)
   UI.pend++; app.redraw();
   try {
