@@ -44,7 +44,7 @@ input,select{font:inherit}
 /* 위쪽 띠의 로고·작업 공간·사용자는 어느 넓이에서도 줄지 않고 한 줄(자리가 모자라면 메뉴 칸만 줄고 옆으로 민다).
    검수 F9O3(중간 3): 메뉴 8개일 때 768~950px 에서 'W-HUB'·작업 공간·'원장'이 두 줄로 꺾이고 '일정·관리'가 흐림 없이 잘렸다 */
 .top .logo,.top .ws,.top>.chip,.top .me{flex:none}
-.top .logo,.top .ws button,.top .me button{white-space:nowrap}
+.top .logo,.top .ws button,.top .me>button{white-space:nowrap}
 /* 메뉴를 밀어야 다 보일 때만 끝을 흐린다(어느 넓이든 — 넓은 화면도 사용자 이름이 길면 메뉴가 넘칠 수 있다).
    밀기 위치에 따라(검수 12-08): 오른쪽으로 밀면 왼쪽 끝도 흐려지고, 끝까지 밀면 오른쪽 흐림이 없어진다.
    메뉴가 넘치지 않으면 밀기 그림(scroll-timeline)이 멈춰 --mfl·--mfr 이 처음값 0 → 흐림 없음(지금 메뉴가 끝에 있어도 흐리지 않게).
@@ -76,18 +76,23 @@ input,select{font:inherit}
   .top .menu a{flex:none;white-space:nowrap;padding:0 9px}
   .top .sp{display:none}
   .top .me{flex:none;margin-left:2px}
-  .top .me button{font-size:0;gap:0;padding:0}
+  /* 사용자 동그라미만: 띠의 단추(.me>button)만 — 내 계정 창(.pop) 안의 [로그아웃]까지 글자 0·높이 0 이 되던 것(검수 J6n9 높음 1) */
+  .top .me>button{font-size:0;gap:0;padding:0}
 }
-/* 휴대폰(560px 아래): 한 줄에 다 넣으면 메뉴 칸이 130~250px 뿐이라 '입시·관리'가 화면 밖에 숨었다(밀어야 보임).
+/* 휴대폰·작은 태블릿(767px 아래, 남은 화면 일 560 → 검수 J6n9 767): 한 줄에 다 넣으면 메뉴 칸이 130~450px 뿐이라 '입시·관리'가 화면 밖에 숨었다(밀어야 보임).
+   560 기준일 때 메뉴 8개는 560 에서 다 보이는데 더 넓은 600 에서 2개가 숨는 역전이 있었다(한 줄 띠의 메뉴 칸이 더 좁음). 768(태블릿 세로) 이상만 한 줄.
    위 줄 = 로고·작업 공간·사용자, 아래 줄 = 메뉴(화면 넓이 전체)로 나눠 메뉴가 밀지 않고 한눈에 보이게 한다.
    메뉴가 더 많아 넘치면 위의 옆으로 밀기·끝 흐림이 그대로 쓰인다. 띠 높이는 --top-h 하나로 몸통(.body)과 맞춘다 */
-@media (max-width:560px){
+@media (max-width:767px){
   :root{--top-h:92px}
   .top{height:var(--top-h);flex-wrap:wrap;align-content:space-between;padding:8px 10px 0;row-gap:0}
   .top .sp{display:block}
   .top .menu{order:9;flex:0 0 calc(100% + 20px);height:40px;margin:0 -10px;padding:0 22px 0 4px;border-top:1px solid var(--line2)}
   .top .menu a{padding:0 10px}
 }
+/* 메뉴 끝 여백(22px)은 흐림이 늘 오른쪽에 있는 옛 브라우저에서만 — 마지막 메뉴를 흐림 밖으로 밀어 볼 자리. 밀기 따라 흐리는 브라우저는 끝까지 밀면
+   흐림이 없어지므로 여백이 필요 없고, 여백이 있으면 다 들어가는데도 '밀 수 있음'이 되어 끝이 흐렸다(검수 J6n9 중간 6, 680px). 위 두 규칙 뒤에 둔다 */
+@supports (animation-timeline:scroll()){.top .menu{padding-right:0}}
 /* 몸통 */
 .body{position:fixed;inset:var(--top-h,56px) 0 0 0;display:flex}
 .side{width:252px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;flex:none}
@@ -242,7 +247,7 @@ a{color:inherit}
 .gatebox .gbtn{display:flex;justify-content:center;min-height:44px}
 .gatebox .mark{width:48px;height:48px;border-radius:12px;background:var(--brand-grad);color:#fff;display:inline-grid;place-items:center;font-weight:800;font-size:20px}
 /* 알림 */
-#toasts{position:fixed;left:50%;top:68px;transform:translateX(-50%);z-index:90;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
+#toasts{position:fixed;left:50%;top:calc(var(--top-h,56px) + 12px);transform:translateX(-50%);z-index:90;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none}
 .toast{background:#111827;color:#fff;padding:9px 14px;border-radius:9px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,.15)}
 .toast.bad{background:var(--bad)} .toast.ok{background:var(--ok)}
 /* 대화상자 */

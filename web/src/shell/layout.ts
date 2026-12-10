@@ -59,7 +59,7 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
     <div class="sp"></div>
     <div class="me">
       <button @click=${() => { popOpen = !popOpen; app.redraw(); }} aria-label="내 계정"><i style="width:30px;height:30px;border-radius:50%;background:#e5e7eb;display:grid;place-items:center;font-style:normal;color:var(--ink2);font-size:12px">${(u.name || u.email)[0]}</i>${u.name || u.email}</button>
-      ${popOpen ? html`<div class="pop"><div class="em">${u.email}${u.is_owner ? html`<br><span class="chip info" style="margin-top:6px">원장</span>` : nothing}</div>
+      ${popOpen ? html`<div class="pop"><div class="em">${u.name ? html`<b class="nm">${u.name}</b><br>` : nothing}${u.email}${u.is_owner ? html`<br><span class="chip info" style="margin-top:6px">원장</span>` : nothing}</div>
         <button class="btn wide" @click=${() => { popOpen = false; onLogout(); }}>로그아웃</button></div>` : nothing}
     </div>
   </header>

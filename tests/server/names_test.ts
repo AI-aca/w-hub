@@ -97,6 +97,7 @@ Deno.test({ name: "모의고사: 시험 목록·시험 하나·칸 기록에 고
   g = ok200(await W(T.adm, "mockConfigSave", { id: I.exam, ver: g.exam.ver, revs: g.exam.revs, school_year: 2028, round: 1, title: "가상 모의", date: g.exam.date,
     conv: g.exam.conv, memo: "", areas: g.exam.areas, in_mock_total: g.exam.in_mock_total, cutoffs: g.cutoffs, items: { math: [{ no: "1", area: "대수", max: 10 }], sci: [] } }));
   g = ok200(await W(T.ed, "mockTakerAdd", { id: I.exam, student_ids: [I.st] }));
+  eq(g.exam.updated_by_name, ED, "응시자 넣기 응답 = 방금 넣은 사람(바꾸기 전 시험을 보내던 것, 검수 J6n9 낮음 9)");
   ok200(await W(T.ed, "mockCell", { id: I.exam, attempt_id: g.takers[0].id, item_id: g.items.math[0].id, value: 7, from: null }));
   const log = ok200(await W(T.adm, "mockLog", { id: I.exam })).rows;
   eq(log.map((r: J) => [r.field, r.by_name]), [["score", ED]]);

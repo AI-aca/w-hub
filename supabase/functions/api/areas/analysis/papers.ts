@@ -2,6 +2,7 @@
 // 원본 naesin 서버 examList(S-17)·schoolSummary(S-08)·examGet(S-18)·examStamp(S-20)·examSave(S-19)·examRestore(S-21)·examDelete(S-22).
 // 권한(Q-03): 보기 = 열람, 저장·되돌리기 = 입력, 시험 삭제 = 관리(Q-13). 센터 범위는 학교의 센터로(lib/paper_scope.ts).
 // 저장 표시 = papers.ver(원본은 수정 시각). 화면이 연 시점의 ver(base, 새 시험이면 0)와 다르면 덮어쓰지 않고 conflict 를 돌려준다(force = 덮어쓰기).
+// 시험을 지우고 새로 만들면 ver 가 다시 1 부터라, 화면이 연 시험 번호(base_id, 새 시험 0)도 같이 본다(검수 J6n9 중간 5). base_id 를 안 보내는 옛 화면은 ver 만 본다.
 // 직전 저장본은 내용이 실제로 바뀐 저장·되돌리기·삭제 때만, 시험 열쇠당 1개(원본 §3-1).
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
@@ -17,8 +18,11 @@ import type { Tx } from "../../lib/db.ts";
 const AREA = "analysis";
 
 const baseIn = (v: unknown): number | null => (v == null || v === "" ? null : Number.isSafeInteger(Number(v)) && Number(v) >= 0 ? Number(v) : fail("저장 표시가 올바르지 않습니다."));
+/** 화면이 연 것과 지금 시험이 다른가: 저장 표시(ver) 또는 시험 번호(base_id 를 보냈을 때) */
+const moved = (p: PaperRow | null, base: number | null, baseId: number | null) =>
+  base !== null && ((p?.ver ?? 0) !== base || (baseId !== null && (p?.id ?? 0) !== baseId));
 const stampOf = async (tx: Tx, p: PaperRow | null) =>
-  p ? { exists: true, ver: p.ver, at: p.updated_at, by: p.by_name, n: (await questionsOf(tx, p.id)).length } : { exists: false, ver: 0, at: null, by: "", n: 0 };
+  p ? { exists: true, id: p.id, ver: p.ver, at: p.updated_at, by: p.by_name, n: (await questionsOf(tx, p.id)).length } : { exists: false, id: 0, ver: 0, at: null, by: "", n: 0 };
 const backupInfo = (b: Awaited<ReturnType<typeof backupOf>>) =>
   b ? { saved_at: b.data.saved_at, saved_by: b.data.saved_by || "", n: (b.data.questions || []).length, backup_at: b.backup_at } : null;
 const dataOf = async (tx: Tx, p: PaperRow): Promise<BackupData> =>
@@ -97,17 +101,18 @@ export default [
         author: textIn(b.author, PAPER_LIMIT.author, "작성자"), comment: textIn(b.comment, PAPER_LIMIT.comment, "총평"),
         memo: textIn(b.memo, PAPER_LIMIT.memo, "비고"), questions: questionsIn(b.questions, k.year, k.grade),
       };
-      const base = baseIn(b.base);
+      const base = baseIn(b.base), baseId = baseIn(b.base_id);
       await lockKey(tx, k);
       const p = await paperOf(tx, ws, k, true);
-      if (base !== null && b.force !== true && (p?.ver ?? 0) !== base) return { ok: true, conflict: true, ...(await stampOf(tx, p)) };
+      if (b.force !== true && moved(p, base, baseId)) return { ok: true, conflict: true, ...(await stampOf(tx, p)) };
       if (!p) await subjectIn(tx, k.center_id, k.subject, true); // 새 시험은 사용 중 과목만
       const old = p ? await dataOf(tx, p) : null;
-      if (old && sameContent(old, c)) return { ok: true, n: c.questions.length, ver: p!.ver, unchanged: true };
+      if (old && sameContent(old, c)) return { ok: true, n: c.questions.length, id: p!.id, ver: p!.ver, unchanged: true };
       if (old) await putBackup(tx, ws, k, old, me.email);
       const ver = await writePaper(tx, ws, k, p, c, me.email);
+      const id = p?.id ?? (await paperOf(tx, ws, k))!.id; // 화면이 다음 저장에 base_id 로 보낼 시험 번호
       await log(tx, me.email, "문항 분석 저장", { key: keyText(k), n: c.questions.length, force: b.force === true }, ws, AREA);
-      return { ok: true, n: c.questions.length, ver };
+      return { ok: true, n: c.questions.length, id, ver };
     },
   }),
 
@@ -116,10 +121,10 @@ export default [
     name: "anaRestore", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const k = await paperKey(tx, ws, access!, b);
-      const base = baseIn(b.base);
+      const base = baseIn(b.base), baseId = baseIn(b.base_id);
       await lockKey(tx, k);
       const p = await paperOf(tx, ws, k, true);
-      if (base !== null && (p?.ver ?? 0) !== base) return { ok: true, conflict: true, ...(await stampOf(tx, p)) };
+      if (moved(p, base, baseId)) return { ok: true, conflict: true, ...(await stampOf(tx, p)) };
       const bk = await backupOf(tx, ws, k);
       if (!bk) fail("직전 저장본이 없습니다.", 404, "not_found");
       const d = bk!.data;
@@ -153,11 +158,11 @@ export default [
     name: "anaDelete", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const k = await paperKey(tx, ws, access!, b);
-      const base = baseIn(b.base);
+      const base = baseIn(b.base), baseId = baseIn(b.base_id);
       await lockKey(tx, k);
       const p = await paperOf(tx, ws, k, true);
       if (!p) fail("없는 시험입니다.", 404, "not_found");
-      if (base !== null && p!.ver !== base) return { ok: true, conflict: true, ...(await stampOf(tx, p)) };
+      if (moved(p, base, baseId)) return { ok: true, conflict: true, ...(await stampOf(tx, p)) };
       const d = await dataOf(tx, p!);
       await putBackup(tx, ws, k, d, me.email);
       await tx`delete from exam_analysis.papers where id = ${p!.id}`;

@@ -2,7 +2,7 @@
 //   기준: docs/인수인계/57_구분_기준.md 2·5절. 처음 열면 올해(고른 연도) 학생의 고른 구분, '구분 없음'·'전체'는 고를 때만(설계 60번).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { errMsg, toast, ymd } from "../../shared/ui/ui";
+import { errMsg, personName, toast, ymd } from "../../shared/ui/ui";
 
 export type Track = "sci" | "special" | "naesin";
 /** 고르기 값: 세 구분 + 찾을 때만 쓰는 '구분 없음'·'전체' */
@@ -85,7 +85,7 @@ const yrs = (ys: number[]): string => ys.map((y) => `${y}년`).join("·");
  * 학생 상세의 '구분' 카드: 머리는 고른 연도의 구분(명단과 같음), 줄마다 근거.
  * '학년도'는 입시 학년도에만 쓰고(예: 입시 2028학년도), 학원에 다닌 해는 'N년'으로 쓴다(검수 M-2).
  */
-export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: YearPick, o: { studentId: string; admin: boolean; busy: boolean; setBusy: (b: boolean) => void; done: (d: TrackDetail) => void }): TemplateResult {
+export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: YearPick, o: { studentId: string; admin: boolean; busy: boolean; me?: { email: string; name: string }; setBusy: (b: boolean) => void; done: (d: TrackDetail) => void }): TemplateResult {
   const save = async (school_year: number, status: "active" | "done", ver?: number) => {
     if (o.busy) return;
     o.setBusy(true);
@@ -111,7 +111,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
       <tr><th style="width:150px;text-align:left">${TRACK_KO.sci}</th><td>
         ${d.sci_regs.length ? d.sci_regs.map((g) => html`<div style="display:flex;gap:8px;align-items:center;margin:2px 0">
             <b>입시 ${g.school_year}학년도</b><span class=${g.status === "active" ? "chip info" : "chip"}>${g.status === "active" ? "관리 중" : "끝냄"}</span>
-            <span class="note">${yrs([g.school_year - 2, g.school_year - 1])} 학생 · ${ymd(g.updated_at)} · ${g.updated_by_name || g.updated_by}</span>
+            <span class="note">${yrs([g.school_year - 2, g.school_year - 1])} 학생 · ${ymd(g.updated_at)} · ${personName(g.updated_by, g.updated_by_name, o.me)}</span>
             ${o.admin ? html`<button class="btn sm" ?disabled=${o.busy} @click=${() => save(g.school_year, g.status === "active" ? "done" : "active", g.ver)}>
               ${g.status === "active" ? "끝냄" : "다시 관리"}</button>` : nothing}</div>`)
           : html`<span class="note">입시 관리 대상으로 등록되지 않았습니다.</span>`}

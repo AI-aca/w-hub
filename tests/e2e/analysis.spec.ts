@@ -264,6 +264,9 @@ test("저장과 다시 받기 사이에 다른 분이 저장 · 받는 동안 �
   await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("다른 분 문항");
   await expect(main.getByLabel("문항 분석 총평")).toHaveValue("또 다른 분 총평");
   await expect(main.getByText("저장하지 않은 변경이 있습니다")).toHaveCount(0);
+  // 이미 최신 내용을 불러왔으니 띠에는 [닫기]만(검수 J6n9 낮음 8)
+  await expect(main.locator(".an-bar.stamp").getByRole("button", { name: "최신 내용 불러오기" })).toHaveCount(0);
+  await expect(main.locator(".an-bar.stamp").getByRole("button", { name: "닫기" })).toBeVisible();
   await page.unroute("**/api");
 });
 
@@ -289,7 +292,10 @@ test("저장은 됐는데 다시 받기가 끊김(검수 중간 2): 표는 그�
   await expect(main.getByText("저장하지 않은 변경이 있습니다")).toBeVisible();
   await shot(page, "98_분석_다시받기끊김_다시시도");
   await page.unroute("**/api");
+  // [다시 시도]는 왼쪽 시험 목록(문항 수)도 다시 받는다(검수 J6n9 낮음 7)
+  const listAgain = page.waitForRequest((r) => String(r.postData() ?? "").includes("\"anaList\""));
   await bar.getByRole("button", { name: "다시 시도" }).click();
+  await listAgain;
   await expect(bar).toHaveCount(0);
   await expect(main.getByLabel("2번째 줄 비고")).toHaveValue("끊기는 동안 고친 비고");
   // 다른 분 저장이 없었으니 다시 저장은 경고 없이
@@ -312,6 +318,106 @@ test("시험 열기가 끊김: 오류 안내와 [다시 시도] → 다시 시�
   await page.unroute("**/api");
   // 뒤 시험(업로드)이 보는 1번째 줄 '다른 분 문항'·2문항 상태로 맞춰 둔다
   await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("다른 분 문항");
+});
+
+test("저장 응답을 기다리는 동안 고친 칸(검수 J6n9 높음 2): 사라지지 않고 '저장 안 됨'·임시 저장본으로 남음 → 다시 저장하면 경고 없이 저장", async ({ page }) => {
+  await open(page, "an-ed@test.kr");
+  const main = page.locator(".main");
+  await expect(main.getByLabel("2번째 줄 문항 내용")).toHaveValue("끊김 시험 문항");
+  let go: () => void = () => {}, reached: () => void = () => {};
+  const typed = new Promise<void>((ok) => { go = ok; });
+  const inFlight = new Promise<void>((ok) => { reached = ok; });
+  let armed = true;
+  await page.route("**/api", async (r) => {
+    if (!armed || !String(r.request().postData() ?? "").includes("\"anaSave\"")) return r.fallback();
+    armed = false;
+    reached(); // 저장 요청이 이미 나감(서버에는 고치기 전 내용이 감)
+    await typed; // 그 응답이 오기 전에 칸을 고친다
+    await r.fallback();
+  });
+  await main.getByLabel("2번째 줄 비고").fill("저장 전 비고");
+  await main.getByRole("button", { name: "저장", exact: true }).click();
+  await inFlight;
+  await expect(main.getByRole("button", { name: "저장 중…" })).toBeVisible();
+  await main.getByLabel("2번째 줄 비고").fill("저장 응답 기다리는 동안 고친 비고");
+  go();
+  await expect(page.getByText(/저장했습니다\. \(2문항/)).toBeVisible();
+  await expect(main.getByRole("button", { name: "저장", exact: true })).toBeEnabled();
+  await expect(main.getByLabel("2번째 줄 비고")).toHaveValue("저장 응답 기다리는 동안 고친 비고");
+  await expect(main.getByText("저장하지 않은 변경이 있습니다")).toBeVisible();
+  expect(await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith("whub.analysis.draft.") && localStorage.getItem(k)!.includes("저장 응답 기다리는 동안 고친 비고")))).toBe(true);
+  await page.unroute("**/api");
+  const saved = page.waitForResponse((r) => String(r.request().postData() ?? "").includes("\"anaSave\""));
+  await main.getByRole("button", { name: "저장", exact: true }).click();
+  const j = await (await saved).json();
+  expect([j.ok, !!j.conflict]).toEqual([true, false]);
+  await expect(main.getByText("저장하지 않은 변경이 있습니다")).toHaveCount(0);
+  await expect(main.getByLabel("2번째 줄 비고")).toHaveValue("저장 응답 기다리는 동안 고친 비고");
+});
+
+test("저장 연타(검수 J6n9 중간 4): 저장 표시 확인이 느려도 두 번 누르면 한 번만 저장", async ({ page }) => {
+  await open(page, "an-ed@test.kr");
+  const main = page.locator(".main");
+  await expect(main.getByLabel("2번째 줄 비고")).toHaveValue("저장 응답 기다리는 동안 고친 비고");
+  const sent: string[] = [];
+  await page.route("**/api", async (r) => {
+    const body = String(r.request().postData() ?? "");
+    const a = /"action":"(ana\w+)"/.exec(body)?.[1];
+    if (a) sent.push(a);
+    if (a === "anaStamp") await new Promise((ok) => setTimeout(ok, 500));
+    await r.fallback();
+  });
+  await main.getByLabel("2번째 줄 비고").fill("연타 시험 비고");
+  const btn = main.getByRole("button", { name: "저장", exact: true });
+  await btn.evaluate((b: HTMLButtonElement) => b.click());
+  await page.waitForTimeout(100);
+  await main.locator(".an-tools .btn.pri").evaluate((b: HTMLButtonElement) => b.click()); // 같은 단추를 한 번 더(막혔으면 아무 일 없음)
+  await expect(page.getByText(/저장했습니다\. \(2문항/)).toBeVisible();
+  await expect(main.getByRole("button", { name: "저장", exact: true })).toBeEnabled();
+  await page.waitForTimeout(800);
+  expect(sent.filter((a) => a === "anaSave").length, `한 번만 저장(${sent.join(",")})`).toBe(1);
+  expect(sent.filter((a) => a === "anaStamp").length, "저장 표시 확인도 한 번").toBe(1);
+  await page.unroute("**/api");
+});
+
+test("새 시험 저장 뒤 다시 받기 틈에 다른 분이 지우고 새로 만듦(검수 J6n9 중간 5): 저장 표시 번호가 같아도 알리고, 다시 저장하면 경고 → 다른 분 내용 그대로", async ({ page, request }) => {
+  const kk = { ...key(), period: "기말" };
+  await open(page, "an-ed@test.kr", "input", false);
+  await page.locator(".s2 a.item", { hasText: "1학기 기말" }).click();
+  const main = page.locator(".main");
+  await expect(main.getByText("새 시험")).toBeVisible();
+  const adm = await token(request, "an-adm@test.kr");
+  let go: () => void = () => {};
+  const typed = new Promise<void>((ok) => { go = ok; });
+  await holdRefetch(page, async () => {
+    const st = await call(request, adm, "anaStamp", kk);
+    expect(st.ver, "내 첫 저장 = 1번").toBe(1);
+    await call(request, adm, "anaDelete", { ...kk, base: st.ver });
+    const j = await call(request, adm, "anaSave", { ...kk, base: 0, comment: "지우고 새로 만든 총평", questions: [{ no: "1", content: "새로 만든 문항" }] });
+    expect(j.ver, "새로 만들어도 1번").toBe(1);
+    await typed;
+  });
+  await main.getByLabel("1번째 줄 문항 내용").fill("내 새 시험 문항");
+  const mine = page.waitForResponse((r) => String(r.request().postData() ?? "").includes("\"anaSave\""));
+  await main.getByRole("button", { name: "저장", exact: true }).click();
+  const myId = (await (await mine).json()).id ?? 999999;
+  await expect(page.getByText(/저장했습니다\. \(1문항/)).toBeVisible();
+  await main.getByLabel("1번째 줄 비고").fill("틈에 고친 비고");
+  go();
+  await expect(main.locator(".an-bar.stamp")).toContainText("내가 저장한 바로 뒤에 다른 분(an-adm@test.kr)이 이 시험을 저장했습니다");
+  await page.unroute("**/api");
+  await main.getByRole("button", { name: "저장", exact: true }).click();
+  const dlg = page.getByRole("dialog", { name: "다른 분이 먼저 저장했습니다" });
+  await expect(dlg).toBeVisible();
+  await dlg.getByRole("button", { name: "취소" }).click();
+  const now = await call(request, adm, "anaGet", kk);
+  expect([now.paper.comment, now.questions.map((q: J) => q.content)]).toEqual(["지우고 새로 만든 총평", ["새로 만든 문항"]]);
+  // 서버도 막는다: 옛 시험 번호(base_id)로 보내면 저장 표시 번호가 같아도 충돌
+  const ed = await token(request, "an-ed@test.kr");
+  const late = await call(request, ed, "anaSave", { ...kk, base: 1, base_id: myId, comment: "덮어쓰기 시도", questions: [] });
+  expect(!!late.conflict, "다른 시험 번호면 서버도 충돌").toBe(true);
+  // 뒤 시험(출제 통계 '1시험 수')을 위해 이 기말 시험을 지운다
+  await call(request, adm, "anaDelete", { ...kk, base: now.ver });
 });
 
 test("엑셀(CSV) 업로드: 지금 시험 행만 미리보기 → 적용 → 업로드 전으로 되돌리기", async ({ page }) => {

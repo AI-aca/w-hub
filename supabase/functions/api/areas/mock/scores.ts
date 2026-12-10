@@ -139,7 +139,7 @@ export default [
       }
       for (const s of new Set(todo.map((x) => x.key))) await bump(tx, e.id, s, me.email);
       await log(tx, me.email, "모의 성적 붙여넣기", { id: e.id, cells: cells.length, changed: todo.length }, ws, AREA);
-      return { ...(await sheetOut(tx, e, true)), changed: todo.length };
+      return { ...(await sheetOut(tx, await examOf(tx, ws, e.id), true)), changed: todo.length }; // 바꾼 뒤 시험(고친 사람·시각)을 다시 읽어 보냄(검수 J6n9 낮음 9)
     },
   }),
 
@@ -162,7 +162,7 @@ export default [
         added += r.length;
       }
       if (added) { await bump(tx, e.id, "math", me.email); await log(tx, me.email, "모의 응시자 넣기", { id: e.id, added }, ws, AREA); }
-      return await sheetOut(tx, e, true);
+      return await sheetOut(tx, await examOf(tx, ws, e.id), true); // 바꾼 뒤 시험을 다시 읽어 보냄(고친 사람 이름)
     },
   }),
 
@@ -197,7 +197,7 @@ export default [
       await tx`delete from assess.attempts where id = ${t.id}`;
       await bump(tx, e.id, "math", me.email); await bump(tx, e.id, "sci", me.email);
       await log(tx, me.email, "모의 응시자 빼기", { id: e.id, attempt_id: t.id, student_id: t.student_id, scores: sc.length }, ws, AREA);
-      return await sheetOut(tx, e, true);
+      return await sheetOut(tx, await examOf(tx, ws, e.id), true); // 바꾼 뒤 시험을 다시 읽어 보냄(고친 사람 이름)
     },
   }),
 

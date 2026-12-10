@@ -105,8 +105,9 @@ test("위쪽 띠: 영역 5개 × 1360·700·390 — 메뉴가 밀지 않아도 �
 
 // 검수 F9O3(중간 3): 영역을 모두 켜 메뉴가 8개면 768~950px 에서 로고·작업 공간·'원장'이 두 줄로 꺾이고 '일정·관리'가 흐림 없이 잘렸다(메뉴 5개만 보는 위 시험은 못 잡음).
 // 넓이마다: 로고·작업 공간·사용자 한 줄 · 띠 밖으로 넘침 없음 · 화면 옆 밀림 없음 · 본문이 띠 바로 아래 · 메뉴가 숨으면 반드시 끝 흐림 ·
-// 768px 이상(태블릿·노트북)은 8개 모두 밀지 않아도 보임 · 1100 이상은 로고 글자·사용자 이름까지 그대로(56px).
-test("위쪽 띠: 메뉴 8개(모든 영역 켬) × 360~1360 — 한 줄·넘침 없음, 숨은 메뉴는 끝 흐림, 768 이상은 8개 다 보임", async ({ page }) => {
+// 561px 이상(둘째 줄 메뉴 561~767 · 한 줄 768 이상)은 8개 모두 밀지 않아도 보임 · 1100 이상은 로고 글자·사용자 이름까지 그대로(56px).
+// 검수 J6n9: 560 은 다 보이는데 600 은 2개가 숨던 역전(중간 6) · 680 에서 다 보이는데 끝이 흐리던 것(중간 6) — 둘째 줄 기준을 767 로.
+test("위쪽 띠: 메뉴 8개(모든 영역 켬) × 360~1360 — 한 줄·넘침 없음, 숨은 메뉴는 끝 흐림, 561 이상은 8개 다 보임", async ({ page }) => {
   test.setTimeout(120_000);
   mkdirSync(OUT, { recursive: true });
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz'`); // 시험 DB 만. 끝에 처음 상태로 되돌림
@@ -117,7 +118,7 @@ test("위쪽 띠: 메뉴 8개(모든 영역 켬) × 360~1360 — 한 줄·넘침
   await page.goto("/#/weiz/students");
   await expect(page.locator(".top .menu a")).toHaveCount(8, { timeout: 15_000 });
   const rows: Record<string, unknown>[] = [];
-  for (const w of [1360, 1100, 1099, 1024, 950, 900, 800, 768, 700, 680, 600, 560, 390, 360]) {
+  for (const w of [1360, 1100, 1099, 1024, 950, 900, 800, 768, 767, 700, 680, 600, 561, 560, 390, 360]) {
     await page.setViewportSize({ width: w, height: 800 });
     await page.waitForTimeout(250);
     await page.mouse.move(1, 1);
@@ -128,14 +129,52 @@ test("위쪽 띠: 메뉴 8개(모든 영역 켬) × 360~1360 — 한 줄·넘침
     expect.soft([m.out, m.page_wide, m.body_gap], `메뉴 8개 ${w}: 띠 밖 넘침·화면 옆 밀림 없음, 본문이 띠 바로 아래`).toEqual([0, false, 0]);
     if (m.menu_hidden.length || m.menu_scroll) expect.soft(m.menu_fade, `메뉴 8개 ${w}: 숨은 메뉴(${m.menu_hidden})가 있거나 밀 수 있으면 끝이 흐림`).toBe(true);
     else expect.soft(m.menu_fade, `메뉴 8개 ${w}: 밀 것이 없으면 흐림 없음`).toBe(false);
-    // 모두 보임은 768 이상(태블릿·노트북)만 본다: 680~767 은 글꼴 따라 다르다(Windows 크롬은 다 보이고, CI 리눅스 글꼴은 메뉴 1개가 밀어야 보임 — 끝 흐림은 위에서 봄)
-    if (w >= 768) expect.soft(m.menu_hidden, `메뉴 8개 ${w}: 밀지 않아도 모두 보임`).toEqual([]);
+    if (w >= 561) expect.soft([m.menu_hidden, m.menu_scroll], `메뉴 8개 ${w}: 밀지 않아도 모두 보임 · 밀 것이 없음(끝 흐림 없음)`).toEqual([[], false]);
     if (w >= 1100) {
       const full = await page.evaluate(() => [".top .logo", ".top .me button"].map((s) => getComputedStyle(document.querySelector(s)!).fontSize !== "0px"));
       expect.soft([m.top_h, ...full], `메뉴 8개 ${w}: 줄이지 않은 띠(56px, 로고 글자·사용자 이름 보임)`).toEqual([56, true, true]);
     }
   }
   writeFileSync(`${OUT}/${TAG}_menu8_measure.json`, JSON.stringify(rows, null, 1));
+});
+
+// 검수 J6n9 높음 1: 줄인 띠(1099 이하)에서 '사용자 동그라미만' 규칙이 내 계정 창 안의 [로그아웃]까지 글자 0·높이 0 으로 만들었다.
+// 중간 3: 둘째 줄 띠(92px)에서 알림(토스트)이 68px 에 떠 메뉴 줄을 덮었다. 넓이마다 내 계정 창을 열어 [로그아웃]을 실제로 누를 수 있는지·이름이 보이는지,
+// 알림이 띠 아래에 뜨는지 본다.
+test("내 계정 창 [로그아웃]·알림 위치: 360~1360 모든 넓이에서 로그아웃을 누를 수 있고, 알림은 띠(메뉴 줄)를 덮지 않음", async ({ page }) => {
+  test.setTimeout(120_000);
+  await prepare(page);
+  await page.setViewportSize({ width: 1360, height: 860 });
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await page.goto("/#/weiz/students");
+  for (const w of [1360, 1280, 1100, 1099, 1024, 768, 767, 600, 560, 390, 360]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    await page.waitForTimeout(200);
+    await page.getByRole("button", { name: "내 계정" }).click();
+    const out = page.locator(".top .me .pop").getByRole("button", { name: "로그아웃" });
+    await expect(out, `${w}: 로그아웃 보임`).toBeVisible();
+    const box = (await out.boundingBox())!;
+    expect.soft([box.height >= 32, box.width >= 120, box.x >= 0, box.x + box.width <= w], `${w}: 로그아웃 단추 크기·화면 안(${JSON.stringify(box)})`).toEqual([true, true, true, true]);
+    await expect.soft(page.locator(".top .me .pop"), `${w}: 내 계정 창에 이름`).toContainText("원장");
+    if (w === 390) await page.screenshot({ path: `${OUT}/${TAG}_mepop_${w}.png` });
+    await page.getByRole("button", { name: "내 계정" }).click(); // 닫기
+    await expect(page.locator(".top .me .pop")).toHaveCount(0);
+    // 알림: 띠 바로 아래에 뜬다(띠·메뉴 줄을 덮지 않음)
+    const t = await page.evaluate(() => {
+      const box = document.getElementById("toasts")!, el = document.createElement("div");
+      el.className = "toast ok"; el.textContent = "저장했습니다."; box.appendChild(el);
+      const r = [el.getBoundingClientRect().top, document.querySelector(".top")!.getBoundingClientRect().bottom];
+      el.remove();
+      return r;
+    });
+    expect.soft(t[0], `${w}: 알림(${t[0]})이 띠 아래(${t[1]})`).toBeGreaterThanOrEqual(t[1]);
+  }
+  // 실제로 눌러 로그아웃까지(1024: 고치기 전에는 단추 높이가 0 이라 못 누름)
+  await page.setViewportSize({ width: 1024, height: 800 });
+  await page.getByRole("button", { name: "내 계정" }).click();
+  await page.locator(".top .me .pop").getByRole("button", { name: "로그아웃" }).click();
+  await expect(page.getByRole("button", { name: "Google 계정으로 로그인" })).toBeVisible();
 });
 
 test("끝: 시험 DB 영역 다시 처음 상태로", () => {
