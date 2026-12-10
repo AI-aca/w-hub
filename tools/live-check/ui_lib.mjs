@@ -6,7 +6,6 @@
 //        이 점검이 만든 것 = 이 브라우저가 보낸 새 학생 만들기의 응답에서 받은 번호, 그 학생의 화면 응답에서 받은 번호(learn).
 //   2) 가리기(maskInPage): 사진 찍기 전 가상 학생 글이 없는 칸을 불투명하게 덮는다(글자 종류와 관계없이 · 입력 칸 · 계정 이름).
 //   3) 기록: 학생 번호 기록 파일은 덮어쓰지 않고 합친다(mergeIds), 기록·사진 이름은 실행마다 다르게, 기록에 내 PC 경로를 남기지 않는다.
-import { basename } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Buffer } from "node:buffer";
 
@@ -281,7 +280,7 @@ export const stampOf = (d = new Date()) => {
 };
 
 /** 기록에 남길 파일 이름(내 PC 폴더 경로는 남기지 않음) */
-export const fileLabel = (f) => basename(String(f));
+export const fileLabel = (f) => String(f).split(/[\\/]/).pop() ?? ""; // 윈도·리눅스 경로 모두(어느 PC 에서 돌려도)
 
 /** 직접 실행인지(파일 주소로 정확히 비교 — 같은 이름의 다른 파일과 헷갈리지 않게) */
 export const isMain = (metaUrl, argv1) => !!argv1 && metaUrl === pathToFileURL(argv1).href;
