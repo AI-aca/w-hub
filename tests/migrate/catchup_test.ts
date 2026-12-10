@@ -314,11 +314,14 @@ Deno.test({ name: "다시 옮기기 따라잡기(12-09): 사람이 고친 것이
     });
 
     await t.step("이모지가 든 긴 글(DB 글자 수로는 한도 안 · JS length 로는 넘음): 옮기기가 넣은 줄을 대조도 이긴 줄로 고름(PR #76 검수 1번)", async () => {
-      const fbText = "😀".repeat(15000), base = "🧪".repeat(150); // DB length 15000·150, JS length 30000·300
+      // 한도 바로 그 값(검수 K7 낮음 3): DB length 20000·200(옮기기 넣음), JS length 40000·400 · 자소서 50001(DB 한도 100000 안, JS 100002)
+      const fbText = "😀".repeat(20000), base = "🧪".repeat(200), psText = "✍️".repeat(1) + "📝".repeat(50000);
       await sql`insert into science.teacher_feedbacks (id, student_link, question_no, version_label, feedback, updated_at) values
         (${U(35)}, ${LINK.a}, '1', '인천과학고', ${fbText}, ${T(60 * 24 * 5)})`;
       await sql`insert into science.interview_practice (id, student_link, statement_questions_json, record_questions_json, base_version_ps, base_version_record, answers_json, created_at)
         values (${U(64)}, ${LINK.a}, ${JSON.stringify(Q.slice(0, 1))}, '', ${base}, null, '{}', ${T(43)})`;
+      await sql`insert into science.personal_statements (id, student_link, question_no, version_label, content, updated_at, writer) values
+        (${U(29)}, ${LINK.a}, '7', '인천과학고', ${psText}, ${T(44)}, '학생')`;
       data = await extract(sciJob, URL);
       const r = await load(sciJob, URL, data, { apply: true, runBy: "test", opts }) as J;
       ok(r.run_id);
@@ -326,6 +329,15 @@ Deno.test({ name: "다시 옮기기 따라잡기(12-09): 사람이 고친 것이
       eq((await one(`select base_version = '${base}' as same from admission.interviews where track_id = ${ta} and kind = 'ps'`)).same, true, "옮기기는 이모지 기준판(늦은 줄)을 넣음");
       const cmp = await compareSci(sql, data);
       eq(cmp.diffs, {}, "대조 차이 0 " + JSON.stringify(cmp.examples));
+      eq((await one(`select length(content) as n from admission.essays where legacy_key = '${SCI_REF.ps + U(29)}'`)).n, 2 + 50000, "옮기기는 이모지 자소서를 넣음(DB 글자 수 50002)");
+      // 그 자소서 줄이 W-HUB 에서 빠졌다면 대조가 잡아야 함(자소서 valid 도 DB 글자 수로) — 되돌리는 트랜잭션 안에서만 지워 봄
+      const lost = await sql.begin(async (tx) => {
+        await tx`delete from admission.essays where legacy_key = ${SCI_REF.ps + U(29)}`;
+        const c = await compareSci(tx, data);
+        throw Object.assign(new Error("되돌림"), { c });
+      }).catch((e) => (e as { c?: { diffs: Record<string, number> } }).c);
+      eq(lost?.diffs["넣을 수 있는 자소서 줄이 없음"], 1, "빠진 이모지 자소서를 대조가 잡음 " + JSON.stringify(lost?.diffs));
+      eq((await one(`select count(*)::int as n from admission.essays where legacy_key = '${SCI_REF.ps + U(29)}'`)).n, 1, "트랜잭션 밖은 그대로");
     });
 
     // ── 생기부분석 ──

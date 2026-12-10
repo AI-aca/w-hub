@@ -3,6 +3,7 @@
 //   어느 파일을 어디로: 옮기기 작업(jobs/record.ts·sci.ts)이 원본에서 뽑은 줄(옛 저장 위치)과 W-HUB 에 넣은 줄(legacy_key 로 찾은 새 저장 위치)을 짝짓는다.
 //   check(기본): 아무것도 쓰지 않는다. 짝마다 옛 파일을 내려받아 크기·sha256 을 재고, W-HUB 쪽에 같은 파일이 있는지(same) · 없는지(missing) · 다른지(differs) 센다.
 //   copy: 없는 것만 올린다(있는 파일은 덮지 않음 — 다르면 differs 로 알리고 멈추지 않음). 올린 뒤 다시 내려받아 크기·sha256 이 옛 파일과 같은지 본다.
+//   결과 칸은 겹치지 않는다: same+differs+old_missing+too_big+not_pdf+failed + (check 면 missing, copy 면 copied) = pairs. verified 는 copied 와 같다(맞춰 본 것만 copied).
 //   올리기 전에 W-HUB 저장소의 한도(크기·종류 — 저장소 설정, 없으면 서버 규칙 18MB·PDF)를 먼저 보고, 못 올리는 파일은 건너뛰어 too_big·not_pdf 로 센다
 //   (check 에서도 같은 수). 한 파일이 실패해도 멈추지 않고 끝까지 간 뒤 failed 와 서버가 준 오류 글(경로·키 없이)을 errors 에 적고 exit 1.
 //   옮기기·대조는 옛 표의 줄 기준이다. 옛 저장소에 있지만 어느 줄에도 이어지지 않은 파일은 옮기지 않고 저장소마다 건수만 낸다(old_unlinked, 목록 읽기만).
@@ -66,12 +67,24 @@ async function ensurePrivate(s: Store, b: { id: string; maxBytes: number; mime: 
   await made.body?.cancel();
   if (!made.ok && made.status !== 409) throw new Error(`W-HUB 저장소 ${b.id} 를 만들지 못했습니다(${made.status}).`);
 }
-/** 저장소가 준 오류 글: error·message 칸만, 경로·키·주소는 지우고 120자까지(결과에 남김) */
+/** 결과에 남길 오류 글에서 비밀값·주소·파일 경로를 지운다(검수 K7 PR #78 중간 2).
+ *  경로는 통째·조각(2글자 이상 — 3글자 이름 포함)마다 날것·인코딩(경로식·encodeURIComponent) 모두, 주소(http…)·token= 은 모양으로 지운다 */
+export function redact(text: string, secrets: string[], paths: string[], max = 160): string {
+  const cut = new Set<string>();
+  for (const s of secrets) if (s) cut.add(s);
+  for (const p of paths) {
+    if (!p) continue;
+    for (const v of [p, enc(p), encodeURIComponent(p)]) cut.add(v);
+    for (const seg of p.split("/")) if (seg.length >= 2) { cut.add(seg); cut.add(encodeURIComponent(seg)); }
+  }
+  let t = String(text ?? "");
+  for (const c of [...cut].sort((a, b) => b.length - a.length)) t = t.split(c).join("…");
+  return t.replace(/https?:\/\/[^\s"'()<>]+/gi, "…").replace(/token=[^\s&"']+/gi, "token=…").slice(0, max);
+}
+/** 저장소가 준 오류 글: error·message 칸만(지우기는 redact) */
 async function errText(r: Response, s: Store, path: string): Promise<string> {
   const b = await r.json().catch(() => ({})) as { error?: unknown; message?: unknown };
-  let t = [b.error, b.message].filter((x) => typeof x === "string" && x).join(" — ");
-  for (const secret of [s.key, s.url, path, ...path.split("/").filter((x) => x.length > 3)]) if (secret) t = t.split(secret).join("…");
-  return t.replace(/token=[^\s&"]+/g, "token=…").slice(0, 120);
+  return redact([b.error, b.message].filter((x) => typeof x === "string" && x).join(" — "), [s.key, s.url], [path], 120);
 }
 async function putFile(s: Store, bucket: string, path: string, bytes: Uint8Array): Promise<void> {
   const r = await fetch(`${s.url}/storage/v1/object/upload/sign/${encodeURIComponent(bucket)}/${enc(path)}`, { method: "POST", headers: head(s) });
@@ -82,15 +95,23 @@ async function putFile(s: Store, bucket: string, path: string, bytes: Uint8Array
   if (!up.ok) throw new Error(`파일을 올리지 못했습니다(${up.status}${await errText(up, s, path).then((t) => (t ? " " + t : ""))}).`);
   await up.body?.cancel();
 }
-/** W-HUB 저장소의 한도(저장소 설정이 있으면 그것, 없으면 서버 규칙). 읽기만 */
+/** W-HUB 저장소의 한도. 저장소 설정과 서버 규칙(18MB·PDF) 가운데 더 좁은 쪽(서버가 파일을 받을 때도 서버 규칙을 씀).
+ *  저장소가 아직 없음(400·404)이면 서버 규칙, 그 밖의 오류(401·500 등)는 조용히 넘기지 않고 멈춘다(검수 K7 PR #78 낮음 2). 읽기만 */
 async function limitOf(s: Store, b: { id: string; maxBytes: number; mime: string[] }): Promise<{ max: number; pdfOnly: boolean }> {
   const r = await fetch(`${s.url}/storage/v1/bucket/${encodeURIComponent(b.id)}`, { headers: head(s) });
-  const info = r.ok ? await r.json().catch(() => ({})) as { file_size_limit?: number | null; allowed_mime_types?: string[] | null } : (await r.body?.cancel(), {});
-  const max = Number(info.file_size_limit) > 0 ? Number(info.file_size_limit) : b.maxBytes, mime = info.allowed_mime_types?.length ? info.allowed_mime_types : b.mime;
-  return { max, pdfOnly: mime.length > 0 && mime.every((m) => m === "application/pdf") };
+  if (!r.ok) {
+    await r.body?.cancel();
+    if (r.status !== 400 && r.status !== 404) throw new Error(`W-HUB 저장소 ${b.id} 의 한도를 읽지 못했습니다(${r.status}). 아무것도 올리지 않았습니다.`);
+    return { max: b.maxBytes, pdfOnly: b.mime.every((m) => m === "application/pdf") };
+  }
+  const info = await r.json().catch(() => ({})) as { file_size_limit?: number | null; allowed_mime_types?: string[] | null };
+  const set = Number(info.file_size_limit), max = set > 0 ? Math.min(set, b.maxBytes) : b.maxBytes;
+  const mime = info.allowed_mime_types?.length ? info.allowed_mime_types : b.mime;
+  return { max, pdfOnly: b.mime.every((m) => m === "application/pdf") || (mime.length > 0 && mime.every((m) => m === "application/pdf")) };
 }
-/** PDF 인지: 앞 1024바이트 안에 '%PDF' 가 있는지(PDF 규칙이 허용하는 앞 군더더기까지) */
-export const isPdf = (b: Uint8Array) => new TextDecoder("latin1").decode(b.subarray(0, 1024)).includes("%PDF");
+/** PDF 인지: 서버(lib/admission_job.ts — 진단 전에 확인)와 똑같이, 앞 1024바이트 안에 '%PDF-' 가 통째로 있는지(검수 K7 PR #78 낮음 1).
+ *  서버가 PDF 로 보지 않는 파일은 올려도 진단할 수 없으므로 같은 기준으로 거른다 */
+export const isPdf = (b: Uint8Array) => new TextDecoder().decode(b.subarray(0, 1024)).indexOf("%PDF-") >= 0;
 
 /** 짝 만들기: 원본 줄(옛 위치) + W-HUB 줄(legacy_key → 새 위치). W-HUB 에 줄이 없는 것(확인 필요 학생 등)은 짝이 없다 */
 export async function pairsOf(sql: postgres.Sql | postgres.TransactionSql, data: ExtractResult, rules = FILE_JOBS.record.rules): Promise<Pair[]> {
@@ -121,7 +142,7 @@ export async function copyFiles(pairs: Pair[], src: Store, dst: Store, apply: bo
     // 한 파일이 실패해도 멈추지 않는다: 실패 수·오류 글을 남기고 다음 파일로
     try { await one(p); } catch (e) {
       res.failed++;
-      const m = String((e as Error)?.message ?? e).split(dst.key).join("…").split(src.key).join("…").slice(0, 160);
+      const m = redact(String((e as Error)?.message ?? e), [dst.key, src.key, dst.url, src.url], [p.from[1], p.to[1]]);
       if (!res.errors.includes(m) && res.errors.length < 10) res.errors.push(m);
       ex(p, `실패: ${m}`);
     }
@@ -142,13 +163,13 @@ export async function copyFiles(pairs: Pair[], src: Store, dst: Store, apply: bo
     const lim = limits.get(p.to[0]);
     if (lim && old.length > lim.max) { res.too_big++; ex(p, `크기 ${old.length}바이트 > 한도 ${lim.max}바이트(건너뜀)`); return; }
     if (lim?.pdfOnly && !isPdf(old)) { res.not_pdf++; ex(p, `PDF 가 아님 · 크기 ${old.length}바이트(건너뜀)`); return; }
-    res.missing++;
-    if (!apply) return;
+    // 결과 칸은 겹치지 않는다(검수 K7 PR #78 중간 1): check 는 missing(올릴 것), copy 는 올리고 다시 받아 맞으면 copied·verified,
+    // 올리기·다시 받기·맞추기 가운데 하나라도 실패하면 failed 하나로만 센다 → same+differs+old_missing+too_big+not_pdf+failed+(missing|copied) = pairs
+    if (!apply) { res.missing++; return; }
     await putFile(dst, ...p.to, old);
-    res.copied++;
     const back = await getFile(dst, ...p.to);
-    if (back && back.length === old.length && await sha256Bytes(back) === fp) res.verified++;
-    else ex(p, "올린 뒤 크기·지문이 다름");
+    if (!back || back.length !== old.length || await sha256Bytes(back) !== fp) throw new Error("올린 뒤 다시 받은 파일의 크기·지문이 옛 파일과 다릅니다.");
+    res.copied++; res.verified++;
   }
 }
 

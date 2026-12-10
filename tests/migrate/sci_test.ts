@@ -8,7 +8,7 @@ import { assertLiveOk, extract, load, preview, schoolYearsOpt, undo } from "../.
 import job, { BY, LIVE_OK, REF } from "../../tools/migrate/jobs/sci.ts";
 import { BY as RECORD_BY } from "../../tools/migrate/jobs/record.ts";
 import { compareSci } from "../../tools/migrate/sci_compare.ts";
-import { copyFiles, FILE_JOBS, pairsOf, unlinkedOf } from "../../tools/migrate/record_files_copy.ts";
+import { copyFiles, FILE_JOBS, isPdf, pairsOf, redact, unlinkedOf } from "../../tools/migrate/record_files_copy.ts";
 import { matKindOf, matNameOf, totalOf } from "../../tools/migrate/jobs/sci_derive.ts";
 import { FAKE_KEY, serveStorage } from "../server/fake_storage.ts";
 import { questionTitle } from "../../supabase/functions/api/lib/admission_iqparse.ts";
@@ -114,7 +114,7 @@ async function setSource() {
     (${U(57)}, 'prompt_q_jasoso', '가상 질문 지시문 가', ${T(3)}), (${U(58)}, 'prompt_q_jasoso', '가상 질문 지시문 나', ${T(3)}),
     (${U(59)}, 'prompt_pdf', '가상 PDF 지시문', ${T(1)}), (${U(60)}, 'centers', '["송도"]', ${T(1)})`;
   await sql`insert into storage.objects (bucket_id, name, metadata) values ('sci_student_records', 'gasang/s1.pdf', '{"size": 6}'), ('sci_student_records', 'gasang/orphan.pdf', '{"size": 3}'),
-    ('sci_school_materials', ${ENC}, '{"size": 5}'), ('sci_school_materials', 'incheon_jinsan_exam_2026.pdf', '{"size": 4}'),
+    ('sci_school_materials', ${ENC}, '{"size": 6}'), ('sci_school_materials', 'incheon_jinsan_exam_2026.pdf', '{"size": 5}'),
     ('sci_school_materials', 'readme.txt', '{"size": 1}'), ('sci_school_materials', 'misc_file.pdf', '{"size": 2}')`;
 }
 /** W-HUB: 6-7 이 먼저 넣은 같은 학생(등록 줄·빈 입시 칸·별칭) · 사람이 쓴 피드백 · 사람이 만든 학교 설정 */
@@ -288,7 +288,7 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
     try {
       const enc = (s: string) => new TextEncoder().encode(s);
       oldS.files.set("sci_student_records/gasang/s1.pdf", enc("%PDF-1")); oldS.files.set("sci_student_records/gasang/orphan.pdf", enc("%PD"));
-      oldS.files.set(`sci_school_materials/${ENC}`, enc("%PDF5")); oldS.files.set("sci_school_materials/incheon_jinsan_exam_2026.pdf", enc("%PDF"));
+      oldS.files.set(`sci_school_materials/${ENC}`, enc("%PDF-5")); oldS.files.set("sci_school_materials/incheon_jinsan_exam_2026.pdf", enc("%PDF-"));
       oldS.files.set("sci_school_materials/readme.txt", enc("x")); oldS.files.set("sci_school_materials/misc_file.pdf", enc("%P"));
       const rules = FILE_JOBS.sci.rules, src = { url: oldS.url, key: FAKE_KEY }, dst = { url: newS.url, key: FAKE_KEY };
       eq(await unlinkedOf(data, src, rules), { sci_student_records: 1, sci_school_materials: 0 });
@@ -351,6 +351,64 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
     } finally {
       await oldB.close(); await newB.close();
     }
+  });
+
+  await t.step("저장소 파일(검수 K7 PR #78 중간 1·2): 결과 칸이 겹치지 않음(합 = 짝 수) · 오류 글에 경로(인코딩 포함)·주소·키가 남지 않음", async () => {
+    const port = () => { const l = Deno.listen({ port: 0 }); const p = (l.addr as Deno.NetAddr).port; l.close(); return p; };
+    const enc = (s: string) => new TextEncoder().encode(s), rules = FILE_JOBS.sci.rules, pairs = await pairsOf(sql, data, rules);
+    const kinds = (c: Record<string, unknown>, apply: boolean) => ["same", "differs", "old_missing", "too_big", "not_pdf", "failed", apply ? "copied" : "missing"]
+      .reduce((n, k) => n + Number(c[k] ?? 0), 0);
+    const oldC = serveStorage(port()), newC = serveStorage(port());
+    oldC.files.set("sci_student_records/gasang/s1.pdf", enc("%PDF-1 가상 생기부")); oldC.files.set(`sci_school_materials/${ENC}`, enc("%PDF-1 가상 요강"));
+    oldC.files.set("sci_school_materials/incheon_jinsan_exam_2026.pdf", enc("%PDF-1.7 가상 기출"));
+    // 대리 서버: 생기부 올리기 = 400(오류 글에 경로를 날것·인코딩 둘 다 섞음) · 기출은 올린 뒤 다시 받기(확인)에서 500
+    const ac = new AbortController(), pport = port(), gets = new Map<string, number>();
+    let failGet: string | undefined;
+    Deno.serve({ port: pport, signal: ac.signal, onListen: () => {} }, async (req) => {
+      const u = new globalThis.URL(req.url), p = decodeURIComponent(u.pathname);
+      if (req.method === "PUT" && p.includes("/object/upload/sign/records/")) {
+        await req.body?.cancel();
+        const path = p.split("/sign/records/")[1];
+        return new Response(JSON.stringify({ statusCode: "400", error: "Bad", message: `rejected ${encodeURIComponent(path)} at ${req.url}` }), { status: 400 });
+      }
+      if (req.method === "GET" && p.includes("/object/materials/")) { // 처음 올린 기출 하나만: 올린 뒤 다시 받기에서 500
+        const n = (gets.get(p) ?? 0) + 1; gets.set(p, n);
+        if (n >= 2 && (failGet ??= p) === p) return new Response(JSON.stringify({ error: "boom" }), { status: 500 });
+      }
+      return fetch(newC.url + u.pathname + u.search, { method: req.method, headers: req.headers, body: req.body });
+    });
+    try {
+      const src = { url: oldC.url, key: FAKE_KEY }, dst = { url: `http://localhost:${pport}`, key: FAKE_KEY };
+      const c = await copyFiles(pairs, src, dst, true) as unknown as Record<string, unknown> & { errors: string[] };
+      eq(kinds(c, true), pairs.length, "copy: 칸 합 = 짝 수(실패가 missing 에 겹쳐 세지지 않음) " + JSON.stringify(c));
+      eq([c.failed, c.copied], [2, 1], JSON.stringify(c));
+      const recTo = pairs.find((p) => p.kind === "생기부")!.to[1];
+      for (const e of c.errors) {
+        ok(!e.includes(recTo) && !e.includes(encodeURIComponent(recTo)) && !e.includes(String(pport)) && !e.includes(FAKE_KEY), "오류 글에 경로·인코딩 경로·주소·키 없음 " + e);
+      }
+      // 옛 저장소에 닿지 못함(주소가 오류 글에 섞이는 길): 파일마다 실패로 세고 멈추지 않음, 주소는 지움
+      const deadPort = port(), dead = { url: `http://localhost:${deadPort}`, key: FAKE_KEY };
+      const d = await copyFiles(pairs, dead, { url: newC.url, key: FAKE_KEY }, false) as unknown as Record<string, unknown> & { errors: string[] };
+      eq([d.failed, kinds(d, false)], [pairs.length, pairs.length], JSON.stringify(d));
+      ok(d.errors.length > 0 && d.errors.every((e) => !e.includes(String(deadPort))), "닿지 못한 주소가 오류 글에 없음 " + JSON.stringify(d.errors));
+      // 저장소 한도 읽기가 500 이면 조용히 18MB 로 넘기지 않고 멈춤 · 저장소 한도가 서버 규칙보다 넓어도 서버 규칙(18MB)으로 거름(검수 K7 낮음 2)
+      const bad = port(), ac2 = new AbortController();
+      Deno.serve({ port: bad, signal: ac2.signal, onListen: () => {} }, () => new Response("{}", { status: 500 }));
+      await rejects(() => copyFiles(pairs, src, { url: `http://localhost:${bad}`, key: FAKE_KEY }, false), /한도를 읽지 못했습니다\(500\)/);
+      ac2.abort();
+      newC.buckets.set("records", { public: false, limit: 50 * 1024 * 1024, mime: ["application/pdf"] });
+      oldC.files.set("sci_student_records/gasang/s1.pdf", new Uint8Array(19 * 1024 * 1024).fill(32).map((x, i) => (i < 5 ? "%PDF-".charCodeAt(i) : x)));
+      eq((await copyFiles(pairs, src, { url: newC.url, key: FAKE_KEY }, false)).too_big, 1, "50MB 저장소여도 19MB 생기부는 서버 규칙(18MB)으로 too_big");
+    } finally {
+      ac.abort(); await oldC.close(); await newC.close();
+    }
+    // 가림 함수: 2~3글자 조각(학생 이름)·인코딩·주소·token 을 모두 지움
+    const path = "가상/김철수/ab/가상 파일.pdf", msg = `no 김철수 ${encodeURIComponent("김철수")} ${encodeURIComponent(path)} ${path} ab https://x.example/a?token=zz key1`;
+    const r = redact(msg, ["key1"], [path]);
+    for (const bad of ["김철수", encodeURIComponent("김철수"), encodeURIComponent(path), "x.example", "zz", "key1", " ab "]) ok(!r.includes(bad), `${bad} 가 남음: ${r}`);
+    // PDF 판정 = 서버(앞 1024바이트 안에 '%PDF-' 통째로): 하이픈 없는 '%PDF' 는 아님 · 1019 번째에서 시작하면 PDF · 1020 에서 시작하면 서버처럼 아님
+    const at = (n: number) => { const b = new Uint8Array(n + 8).fill(32); b.set(new TextEncoder().encode("%PDF-1.4"), n); return b; };
+    eq([isPdf(new TextEncoder().encode("<html>%PDF</html>")), isPdf(at(0)), isPdf(at(1019)), isPdf(at(1020))], [false, true, true, false]);
   });
 
   await t.step("되돌리기: 넣은 것만 · 학생이 고친 답이 남은 학생은 통째로 남김 · 6-7 입시 칸은 처음 값으로 · 원래 있던 것은 그대로", async () => {
