@@ -5,16 +5,16 @@
 // 주소: #/weiz/class/<학기>/input/<회차 id>/<반 id>
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
-import { api } from "../../shared/core/api";
-import { go } from "../../shared/core/route";
+import { api, ApiError } from "../../shared/core/api";
+import { go, href } from "../../shared/core/route";
 import { cellQueue, type Held } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
-import { errMsg, toast } from "../../shared/ui/ui";
+import { errMsg, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { className, dlabel, S, type Session, staffName, subjName, today } from "./state";
-import { inOrder, saving, track } from "./busy";
+import { saving, track } from "./busy";
 import { inputAlerts } from "./alerts";
 import { EV } from "../../shared/core/class_words";
 
@@ -25,8 +25,6 @@ type Field = "att" | "book" | "beh" | "nt" | "hw" | "act" | "test" | "mock";
 const FIELDS: Field[] = ["att", "book", "beh", "nt", "hw", "act", "test", "mock"];
 
 const W = { key: "", sheet: null as Sheet | null, err: "", saved: "", paste: false, pf: "test" as Field, pt: "", pmsg: "" };
-/** 칸(회차:반:학생:항목)마다 저장이 거절된 횟수 — 거절 전에 줄 서 있던 같은 칸 저장을 버리려고 */
-const FAILS = new Map<string, number>();
 /** 입력 현황 화면이 다시 불러오도록 알리는 표시(저장할 때마다 바뀜) */
 export const weeklyDirty = { n: 0 };
 
@@ -46,16 +44,17 @@ function defaultCell(app: App): [number, number] | null {
 }
 
 /** keep: 표를 비우지 않고 다시 받는다(저장 실패 뒤). 비우면 다른 칸에 쓰던 글까지 사라진다.
- *  다시 받기가 실패해도(연결 끊김) 표는 그대로 두고 알리기만 한다 — 표를 오류 글로 바꾸면 입력한 값이 사라진다(품질 97 재검수 1-1). */
+ *  다시 받기가 실패해도(연결 끊김) 표는 그대로 두고 알리기만 한다 — 표를 오류 글로 바꾸면 입력한 값이 사라진다(품질 97 재검수 1-1).
+ *  다른 표로 옮겨도 저장 안 된 칸이 남아 있으면 그 안내는 지우지 않는다(PR #80 검수 R-8). */
 async function load(app: App, sid: number, cid: number, keep = false): Promise<void> {
   const k = cellKey(sid, cid);
   W.key = k; W.err = "";
-  if (!keep) { W.sheet = null; W.saved = ""; }
+  if (!keep) { W.sheet = null; if (!RQ.size && !UI.failed) W.saved = ""; }
   try {
     const d = await api<Sheet>("weeklySheet", { session_id: sid, class_id: cid });
     if (W.key === k) W.sheet = d;
   } catch (e) {
-    if (W.key !== k) return;
+    if (W.key !== k || (e instanceof ApiError && e.status === 401)) return; // 로그인 만료는 로그인 화면이 알린다(검수 R-9)
     if (W.sheet) toast(`표를 새로 받지 못했습니다(${errMsg(e)}). 보이는 표는 그대로 둡니다.`, "bad");
     else W.err = errMsg(e);
   }
@@ -69,52 +68,88 @@ const hm = () => new Date().toTimeString().slice(0, 5);
 const FIELD_KO: Record<Field, string> = { att: "출결", book: "교재 미지참", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act: "발표", test: "위클리테스트", mock: `${EV} 원점수` };
 /** 칸 열쇠: 회차:반:학생:항목(회차 번호는 학기를 건너 겹치지 않음) */
 const qKey = (sid: number, cid: number, st: string, f: Field) => `${sid}:${cid}:${st}:${f}`;
-/** sid·cid = 이 칸의 회차·반(보관한 뒤 다른 표로 옮겨 가도 이 번호로 마저 보낸다). el = 실패해 되돌릴 칸 */
-interface Q extends Held { app: App; sid: number; cid: number; st: string; f: Field; value: unknown; el: HTMLInputElement | HTMLSelectElement }
+/** sid·cid = 이 칸의 회차·반(보관한 뒤 다른 표로 옮겨 가도 이 번호로 마저 보낸다).
+ *  raw = 보낼 값의 글자(교재는 "true"/"false", 빈칸은 ""). before = 이 칸을 처음 고칠 때 본 값 — 다시 보낼 때도 늘 이것을 '고치기 전 값'으로 보내
+ *  그사이 다른 분이 바꿨으면 서버가 거절하게 한다(다시 보낼 때의 표 값을 쓰면 남의 값을 내 값으로 덮는다 — PR #80 검수 R-1). */
+interface Q extends Held { app: App; sid: number; cid: number; st: string; f: Field; before: unknown }
+const valueOf = (f: Field, raw: string): unknown => (f === "book" ? raw === "true" : raw === "" ? null : raw);
+/** 칸 값을 사람이 읽는 글로(충돌 창) */
+const showVal = (f: Field, v: unknown): string => (f === "book" ? (v === true || v === "true" ? "미지참" : "지참") : f === "att" && (v == null || v === "" || v === "출석") ? "출석" : v == null || v === "" ? "빈칸" : String(v));
+const recOf = (sh: Sheet | null, st: string) => sh?.records.find((x) => x.student_id === st);
 
 /** 보낸 값을 지금 표에 얹는다(그 표가 아직 열려 있을 때만) */
 function setRec(q: Q, v: unknown, ver: number): void {
   if (W.key !== cellKey(q.sid, q.cid) || !W.sheet) return;
   const sh = W.sheet;
-  let rec = sh.records.find((x) => x.student_id === q.st);
+  let rec = recOf(sh, q.st);
   if (!rec) { rec = { student_id: q.st, att: null, book: null, beh: null, nt: null, hw: null, act: null, test: null, mock: null, ver: 0, updated_by: "" }; sh.records.push(rec); }
   Object.assign(rec, { [q.f]: v, ver });
+}
+/** 칸을 서버 값으로 되돌린다(그 칸은 직전에 그린 값과 서버 값이 같아 다시 그려도 바뀌지 않을 수 있으므로 직접 — 지금 화면의 칸을 열쇠로 찾음) */
+function revert(q: Q): void {
+  const el = document.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-k="${q.key}"]`);
+  if (!el) return;
+  const v = recOf(W.sheet, q.st)?.[q.f] ?? null;
+  if (el instanceof HTMLInputElement && el.type === "checkbox") el.checked = v === true;
+  else el.value = q.f === "att" && v === "출석" ? "" : v == null ? "" : String(v);
 }
 
 const RQ = cellQueue<Q>({
   what: "성적",
   put: async (q) => {
-    // 고치기 전 값(from)은 보낼 때의 표 값 = 서버가 돌려준 마지막 값(반올림된 값 포함)이다. 그사이 다른 분이 바꿨으면 서버가 거절(409)한다.
-    // 다른 칸(회차·반)으로 옮겨 간 뒤 보내는 저장이면 그 표가 없어 고치기 전 값을 모른다 → from 없이(옛 방식) 보낸다
-    const here = W.key === cellKey(q.sid, q.cid) && W.sheet != null;
-    const from = here ? W.sheet!.records.find((x) => x.student_id === q.st)?.[q.f] ?? null : undefined;
-    const r = await api<{ ver: number; value: unknown }>("recordSave", { session_id: q.sid, class_id: q.cid, student_id: q.st, field: q.f, value: q.value, ...(here ? { from } : {}) });
+    const r = await api<{ ver: number; value: unknown }>("recordSave", { session_id: q.sid, class_id: q.cid, student_id: q.st, field: q.f, value: valueOf(q.f, q.raw), from: q.before });
     setRec(q, r.value, r.ver);
     D.saved(q.key, q.raw);
     weeklyDirty.n++;
+    return r.value;
   },
   dropped: (q) => D.drop(q.key),
-  // 다시 보내지 않고 버린 칸(그사이 다른 분이 바꿈·틀린 값·서버 오류 3번): 표를 새로 받아 그 칸을 서버 값으로 되돌린다
-  failed: async (q) => {
-    FAILS.set(q.key, (FAILS.get(q.key) ?? 0) + 1);
-    if (W.key !== cellKey(q.sid, q.cid)) return;
-    await load(q.app, q.sid, q.cid, true);
-    // 그 칸은 직전에 그린 값과 서버 값이 같아 다시 그려도 바뀌지 않을 수 있으므로 직접
-    const v = W.sheet?.records.find((x) => x.student_id === q.st)?.[q.f] ?? null;
-    const el = q.el;
-    if (el instanceof HTMLInputElement && el.type === "checkbox") el.checked = v === true;
-    else el.value = q.f === "att" && v === "출석" ? "" : v == null ? "" : String(v);
+  skipped: (q) => D.saved(q.key, q.raw),
+  // 다시 보내지 않고 버린 칸: 그사이 다른 분이 바꿨으면 두 값을 보여 고르게 하고, 틀린 값 등은 표를 새로 받아 서버 값으로 되돌린다
+  failed: async (q, e) => {
+    UI.failed = true;
+    const here = W.key === cellKey(q.sid, q.cid);
+    if (here) { await load(q.app, q.sid, q.cid, true); revert(q); }
+    if (e instanceof ApiError && e.code === "cell_conflict") void conflict(q, here); // 기다리지 않는다(창이 열린 동안 이 칸 저장 줄이 막히지 않게)
   },
+  // 충돌은 두 값을 고르는 창이 알린다(알림의 '다시 넣어 주세요'와 창의 고르기가 엇갈리지 않게)
+  quiet: (e) => e instanceof ApiError && e.code === "cell_conflict",
   busy: saving,
   cleared: () => { UI.failed = false; W.saved = ""; },
 });
 /** 보관을 모두 비운다(작업공간을 바꿀 때. 로그인이 바뀌면 cell_queue 가 스스로 비운다). 남은 칸이 있었으면 알린다. */
 export const clearQueue = (why: string): void => RQ.clear(why);
 function status(): void {
-  if (RQ.size) { UI.failed = true; W.saved = `⚠ 저장 안 된 칸 ${RQ.size}개 · 연결되면 다시 보냅니다`; }
-  else if (UI.failed) { UI.failed = false; W.saved = `저장됨 ${hm()}`; }
+  if (RQ.size) {
+    UI.failed = true;
+    W.saved = RQ.stuck ? `⚠ 저장 못 한 칸 ${RQ.size}개 · 서버 오류 — [지금 다시 보내기]를 눌러 주세요`
+      : `⚠ 저장 안 된 칸 ${RQ.size}개 · 연결되면 다시 보냅니다(이 탭을 닫거나 새로 고치면 사라집니다)`;
+  } else if (UI.failed) {
+    // 보관이 비었어도 마지막 저장이 성공일 때만 '저장됨'(버렸거나 충돌로 끝났으면 실패로 남긴다 — PR #80 검수 R-3)
+    if (RQ.last === "ok") { UI.failed = false; W.saved = `저장됨 ${hm()}`; } else W.saved = "⚠ 저장하지 못한 칸이 있습니다 · 알림을 확인해 주세요";
+  }
 }
 async function retryNow(app: App): Promise<void> { await RQ.retryNow(); status(); app.redraw(); }
+
+/** 충돌 창: 내가 처음 본 뒤 다른 분이 이 칸을 바꿨다 → 덮지 않고 두 값을 보여 고르게 한다(PR #80 검수 R-1) */
+let chain: Promise<unknown> = Promise.resolve();
+async function conflict(q: Q, here: boolean): Promise<void> {
+  const sh = here ? W.sheet : await api<Sheet>("weeklySheet", { session_id: q.sid, class_id: q.cid }).catch(() => null);
+  if (!sh) { toast(`${q.label}: 다른 분이 먼저 바꿔 내 값(${showVal(q.f, q.raw)})을 저장하지 않았습니다. 표를 다시 열어 확인해 주세요.`, "bad"); return; }
+  const theirs = recOf(sh, q.st)?.[q.f] ?? null;
+  const mine = showVal(q.f, q.raw), t = showVal(q.f, theirs);
+  const pick = await (chain = chain.catch(() => {}).then(() => new Promise<string>((ok) => {
+    openDialog("다른 분이 먼저 바꿨습니다", (close) => html`<div class="db" data-testid="weekly-conflict">
+      <p style="margin:0 0 8px"><b>${q.label}</b> 칸을 내가 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
+      <p style="margin:0">다른 분이 넣은 값: <b>${t}</b><br>내가 넣은 값: <b>${mine}</b></p></div>
+      <div class="df"><button class="btn" @click=${() => { ok("theirs"); close(); }}>다른 분 값(${t}) 그대로 두기</button>
+        <button class="btn pri" @click=${() => { ok("mine"); close(); }}>내 값(${mine})으로 바꾸기</button></div>`);
+    // 닫기(✕·Esc)로 닫으면 '그대로 두기'(덮지 않는 쪽)
+    document.querySelector("[data-testid=weekly-conflict]")?.closest("dialog")?.addEventListener("close", () => ok("theirs"));
+  }))) as string;
+  if (pick === "mine") { await enqueue(q.app, q.sid, q.cid, q.st, q.f, q.raw, q.label, theirs); return; }
+  UI.failed = false; W.saved = `다른 분 값을 그대로 두었습니다 ${hm()}`; q.app.redraw();
+}
 
 /** 보내기 전에 화면에서 거르는 틀린 값(서버와 같은 규칙: areas/weekly/actions.ts clean·putRecord). 맞으면 "" */
 function badValue(f: Field, v: unknown, mockMax: number | null): string {
@@ -137,26 +172,29 @@ async function save(app: App, sid: number, cid: number, st: string, f: Field, ra
   if (bad) {
     // 틀린 값은 보내지 않고, 칸을 저장된 값으로 되돌린 뒤 누구의 어느 칸인지 알린다
     D.drop(pk);
-    const v = sh?.records.find((x) => x.student_id === st)?.[f] ?? null;
+    const v = recOf(sh, st)?.[f] ?? null;
     if (el instanceof HTMLInputElement) el.value = v == null ? "" : String(v);
     toast(`${who} ${FIELD_KO[f]}: ${bad}(넣은 값 ${String(raw)}). 저장하지 않았습니다.`, "bad");
     app.redraw();
     return;
   }
-  // 같은 칸의 저장은 차례로 보낸다(inOrder): 앞 저장의 응답을 받은 뒤 다음 저장을 보낸다.
-  // 앞 저장이 거절돼 칸을 서버 값으로 되돌렸으면, 그 전에 줄 서 있던 같은 칸 저장은 보내지 않는다(다른 분 값을 모르고 덮지 않게).
-  const fails = FAILS.get(pk) ?? 0;
-  const q: Q = { key: pk, app, sid, cid, st, f, value, el, label: `${who} ${FIELD_KO[f]}`, raw: value == null ? "" : String(value), ...RQ.stamp(), exam: sid, fails: 0 };
+  // 고치기 전 값: 이 칸에 보내는 중·보관 중인 값이 있으면 그 값의 before 를 이어받고(내 앞 저장이 성공하면 cell_queue 가 새 값으로 넘겨 줌),
+  // 없으면 지금 표의 값(서버가 돌려준 마지막 값, 반올림 포함)
+  const before = RQ.current(pk)?.before ?? recOf(sh, st)?.[f] ?? null;
+  await enqueue(app, sid, cid, st, f, f === "book" ? String(value === true) : value == null ? "" : String(value), `${who} ${FIELD_KO[f]}`, before);
+}
+
+/** 한 칸을 줄에 세워 보낸다(같은 칸은 차례로, 더 새 값이 있으면 옛 값은 건너뜀 — shared/ui/cell_queue) */
+async function enqueue(app: App, sid: number, cid: number, st: string, f: Field, raw: string, label: string, before: unknown): Promise<void> {
+  const pk = qKey(sid, cid, st, f);
+  const q: Q = { key: pk, app, sid, cid, st, f, before, label, raw, ...RQ.stamp(), exam: sid, fails: 0 };
   if (!RQ.has(pk)) D.sending(pk); // 보관 중인 칸을 다시 고치면 보관 값만 바꿔 보낸다(보관은 저장 끝까지 유지)
   UI.pend++; app.redraw();
   try {
-    await inOrder(`wk:${pk}`, async () => {
-      if ((FAILS.get(pk) ?? 0) !== fails) { D.drop(pk); return; }
-      const first = RQ.size === 0; // 알림은 처음 못 보낸 칸에서 한 번만(칸마다 띄우면 알림이 쌓여 표를 가린다. 그 뒤는 저장 상태 글자가 개수를 알림)
-      const s = await RQ.send(q);
-      if (s === "ok") { W.saved = `저장됨 ${hm()}`; UI.failed = false; }
-      if (s === "offline") { if (first) toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 화면에 남겨 두고, 연결되면 다시 보냅니다.", "bad"); RQ.arm(() => { status(); app.redraw(); }); }
-    });
+    const first = RQ.size === 0; // 알림은 처음 못 보낸 칸에서 한 번만(칸마다 띄우면 알림이 쌓여 표를 가린다. 그 뒤는 저장 상태 글자가 개수를 알림)
+    const s = await track(RQ.send(q));
+    if (s === "ok") { W.saved = `저장됨 ${hm()}`; UI.failed = false; }
+    if (s === "offline") { if (first) toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 화면에 남겨 두고, 연결되면 다시 보냅니다.", "bad"); RQ.arm(() => { status(); app.redraw(); }); }
   } finally { UI.pend--; status(); app.redraw(); }
 }
 
@@ -166,7 +204,7 @@ export function inputMain(app: App, sidPart?: string, cidPart?: string): Templat
   const sess = ss.find((s) => s.id === sid);
   if (!sess || !sess.cells.some((c) => c.class_id === cid)) {
     const d = defaultCell(app);
-    if (d) { go(app.ws, "class", String(S.termId), "input", String(d[0]), String(d[1])); return html`<div class="loading">불러오는 중…</div>`; }
+    if (d) { location.replace(href(app.ws, "class", String(S.termId), "input", String(d[0]), String(d[1]))); return html`<div class="loading">불러오는 중…</div>`; }
     return html`${head({ crumb: "수업 › 평가", title: "성적 입력" })}<div class="content"><div class="card"><div class="empty">이 학기에 수업 회차가 없습니다. 시간표 상세에 회차를 먼저 만드세요.</div></div></div>`;
   }
   if (W.key !== cellKey(sid, cid)) void load(app, sid, cid);
@@ -183,12 +221,13 @@ export function inputMain(app: App, sidPart?: string, cidPart?: string): Templat
   </div>`;
   const sh = W.sheet;
   const inf = sh?.info;
+  // 저장 상태·다시 보내기: 표가 없어도(다른 반 불러오기 실패) 저장 안 된 칸이 있으면 보인다(PR #80 검수 R-8)
+  const saveBar = html`<span class="note mk-st ${UI.failed ? "bad" : ""}" aria-live="polite" data-testid="weekly-save">${UI.pend ? "저장 중…" : W.saved}</span>
+      ${RQ.size ? html`<button class="btn sm" @click=${() => retryNow(app)}>지금 다시 보내기</button>` : nothing}`;
   return html`${head({ crumb: "수업 › 평가", title: "성적 입력",
     chips: inf ? html`<span class="chip">${dlabel(inf.on_date)} ${inf.start_t}~${inf.end_t}</span><span class="chip info">${inf.class_name}</span>
       ${inf.subject ? html`<span class="chip">${inf.subject}</span>` : nothing}${inf.staff ? html`<span class="chip">${inf.staff}</span>` : nothing}
-      ${inf.mock ? html`<span class="chip warn">${EV} 회차</span>` : nothing}
-      <span class="note mk-st ${UI.failed ? "bad" : ""}" aria-live="polite" data-testid="weekly-save">${UI.pend ? "저장 중…" : W.saved}</span>
-      ${RQ.size ? html`<button class="btn sm" @click=${() => retryNow(app)}>지금 다시 보내기</button>` : nothing}` : undefined,
+      ${inf.mock ? html`<span class="chip warn">${EV} 회차</span>` : nothing}${saveBar}` : saveBar,
     actions: ed && sh ? html`<button class="btn" @click=${() => { W.paste = !W.paste; app.redraw(); }}>엑셀에서 붙여넣기</button>` : undefined })}
   <div class="content">${bar}${inputAlerts(app, sid, cid, weeklyDirty.n)}${W.paste && ed && sh ? pastePanel(app, sh, sid, cid) : nothing}${W.err ? html`<div class="card"><div class="empty">${W.err}<br><button class="btn" style="margin-top:10px" @click=${() => load(app, sid, cid)}>다시 불러오기</button></div></div>`
     : !sh ? html`<div class="loading">불러오는 중…</div>` : grid(app, sh, sid, cid, ed)}</div>`;
@@ -203,7 +242,7 @@ function grid(app: App, sh: Sheet, sid: number, cid: number, ed: boolean): Templ
     void save(app, sid, cid, st, f, v, el);
   };
   // 저장 안 된 칸(보관 중): 쓴 값을 그대로 보이고 빨간 테두리·설명을 단다. 숫자 칸의 쓰던 글은 drafts 가 다시 그려도 지킨다.
-  const heldTip = "저장 안 됨 — 연결되면 다시 보냅니다";
+  const heldTip = "저장 안 됨 — 연결되면 다시 보냅니다(서버 오류가 이어지면 [지금 다시 보내기])";
   const held = (st: string, f: Field) => RQ.has(qKey(sid, cid, st, f));
   const mark = (st: string, f: Field) => (held(st, f) ? "outline:2px solid var(--bad);outline-offset:-2px" : "");
   const shown = (st: string, f: Field, v: unknown) => RQ.get(qKey(sid, cid, st, f))?.raw ?? (v == null ? "" : String(v));
@@ -211,7 +250,7 @@ function grid(app: App, sh: Sheet, sid: number, cid: number, ed: boolean): Templ
     const k = qKey(sid, cid, st, f), saved = v == null ? "" : String(v), h = held(st, f);
     return html`<td class="inp"><input type="number" min="0" max=${String(max)} step=${step} inputmode="decimal" style=${mark(st, f)}
       .value=${live(h ? RQ.get(k)!.raw : D.value(k, saved))} @input=${D.input(k)} @blur=${D.blur(k, saved)} placeholder=${ph} title=${h ? heldTip : tip}
-      ?disabled=${!ed} @change=${sv(st, f)} aria-label=${f} aria-invalid=${h ? "true" : "false"}></td>`;
+      ?disabled=${!ed} @change=${sv(st, f)} aria-label=${f} aria-invalid=${h ? "true" : "false"} data-k=${k}></td>`;
   };
   const noteLab = inf.category === "과학" ? "이론노트 미흡" : "오답노트 미흡";
   const done = sh.records.filter((r) => FIELDS.some((f) => r[f] != null)).length;
@@ -228,10 +267,10 @@ function grid(app: App, sh: Sheet, sid: number, cid: number, ed: boolean): Templ
       const id = st.student_id;
       return html`<tr class=${r?.att === "결석" ? "abs" : ""}>
         <td class="fx" style="left:0"><b>${st.name}</b>${st.name_no > 1 ? html`<small class="note"> (${st.name_no})</small>` : nothing}</td>
-        <td class="inp sel3"><select ?disabled=${!ed} style=${mark(id, "att")} title=${held(id, "att") ? heldTip : ""} @change=${sv(id, "att")} aria-label="출결">${[["", "출석"], ["지각", "지각"], ["결석", "결석"]].map(([v, l]) => html`<option value=${v} ?selected=${shown(id, "att", r?.att === "출석" ? "" : r?.att) === v}>${l}</option>`)}</select></td>
-        <td class="c"><input type="checkbox" .checked=${shown(id, "book", r?.book === true) === "true"} style=${mark(id, "book")} title=${held(id, "book") ? heldTip : ""} ?disabled=${!ed} @change=${sv(id, "book")} aria-label="교재 미지참"></td>
+        <td class="inp sel3"><select ?disabled=${!ed} style=${mark(id, "att")} title=${held(id, "att") ? heldTip : ""} @change=${sv(id, "att")} aria-label="출결" aria-invalid=${held(id, "att") ? "true" : "false"} data-k=${qKey(sid, cid, id, "att")}>${[["", "출석"], ["지각", "지각"], ["결석", "결석"]].map(([v, l]) => html`<option value=${v} ?selected=${shown(id, "att", r?.att === "출석" ? "" : r?.att) === v}>${l}</option>`)}</select></td>
+        <td class="c"><input type="checkbox" .checked=${shown(id, "book", r?.book === true) === "true"} style=${mark(id, "book")} title=${held(id, "book") ? heldTip : ""} ?disabled=${!ed} @change=${sv(id, "book")} aria-label="교재 미지참" aria-invalid=${held(id, "book") ? "true" : "false"} data-k=${qKey(sid, cid, id, "book")}></td>
         ${num(id, "beh", r?.beh ?? null, 50)}${num(id, "nt", r?.nt ?? null, 50)}
-        <td class="inp sel3"><select ?disabled=${!ed} style=${mark(id, "hw")} title=${held(id, "hw") ? heldTip : ""} @change=${sv(id, "hw")} aria-label="과제">${["", "A", "B", "C", "D"].map((o) => html`<option value=${o} ?selected=${shown(id, "hw", r?.hw) === o}>${o || "—"}</option>`)}</select></td>
+        <td class="inp sel3"><select ?disabled=${!ed} style=${mark(id, "hw")} title=${held(id, "hw") ? heldTip : ""} @change=${sv(id, "hw")} aria-label="과제" aria-invalid=${held(id, "hw") ? "true" : "false"} data-k=${qKey(sid, cid, id, "hw")}>${["", "A", "B", "C", "D"].map((o) => html`<option value=${o} ?selected=${shown(id, "hw", r?.hw) === o}>${o || "—"}</option>`)}</select></td>
         ${num(id, "act", r?.act ?? null, 50)}${num(id, "test", r?.test ?? null, 100, "0.1")}
         ${inf.mock ? num(id, "mock", r?.mock ?? null, inf.mock_max ?? 1000, "0.1", r?.att === "결석" ? "안 봄" : "",
           r?.att === "결석" ? "결석 — 이 과목은 '안 봄'으로 보고 본 과목만으로 합계·등수를 냅니다(점수를 넣으면 점수가 우선)" : "") : nothing}

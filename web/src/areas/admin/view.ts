@@ -8,6 +8,7 @@ import { ask, errMsg, openDialog, toast, ymdhm } from "../../shared/ui/ui";
 import { navItem } from "../../shared/ui/icons";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import type { App, View } from "../../shell/app";
+import { deniedMain } from "../../shell/denied";
 import { head } from "../../shell/layout";
 import { logDetail, logDetailText, logSearchTerms } from "./log_text";
 
@@ -23,7 +24,36 @@ const S = {
   q: "", act: "", tU: { sort: "status", desc: false } as TableState, tL: { sort: "at", desc: true } as TableState,
 };
 
-const loadUsers = async (app: App) => { try { S.users = await api<Users>("userList"); } catch (e) { toast(errMsg(e), "bad"); } app.redraw(); };
+/** 목록을 새로 받음. 받았으면 true(실패면 알림 뒤 false — 부른 쪽이 창을 닫을지 가른다, 검수 R-6) */
+const loadUsers = async (app: App): Promise<boolean> => {
+  let ok = false;
+  try { S.users = await api<Users>("userList"); ok = true; } catch (e) { toast(errMsg(e), "bad"); }
+  app.redraw();
+  return ok;
+};
+
+// 편집 창의 저장 거절은 창 안에 보인다(검수 R-2): 알림(toast)은 열린 창(<dialog>) 뒤에 가려 안 보인다.
+// 서버 문구의 앞머리로 어느 칸인지 가려 그 칸을 빨갛게 하고 바로 아래에 까닭을 적는다. 칸을 모르면 창 맨 위에 적는다.
+interface FormErr { msg: string; field: string }
+const FIELD_OF: [RegExp, string][] = [
+  [/^((센터|학교|강사) )?이름(은|을)/, "name"], [/^메모는/, "memo"], [/^과목/, "subjects"], [/^연락처/, "phone"],
+  [/^(이메일|등록된 계정의 이메일)/, "email"],
+];
+const formErr = (e: unknown): FormErr => { const msg = errMsg(e); return { msg, field: FIELD_OF.find(([re]) => re.test(msg))?.[1] ?? "" }; };
+const BAD = "border-color:var(--bad);outline:2px solid var(--bad);outline-offset:-1px";
+/** 칸 아래 까닭(그 칸이 틀렸을 때만) */
+const fieldMsg = (err: FormErr | null, k: string) => err && err.field === k
+  ? html`<small role="alert" data-testid="form-error" data-field=${k} style="color:var(--bad);font-weight:600">${err.msg}</small>` : nothing;
+/** 창 맨 위 까닭(어느 칸인지 모를 때) */
+const topMsg = (err: FormErr | null) => err && !err.field
+  ? html`<div class="card" role="alert" data-testid="form-error" style="margin-bottom:12px;border-color:var(--bad);background:var(--bad-soft)"><div class="cb"><b>${err.msg}</b></div></div>` : nothing;
+/** 그려진 뒤 틀린 칸(또는 맨 위 안내)으로 내려 보이게 하고 그 칸에 커서를 둔다 */
+const showErr = (dlg: string, err: FormErr) => requestAnimationFrame(() => {
+  const d = document.querySelector(`dialog[aria-label="${dlg}"]`);
+  const box = d?.querySelector<HTMLElement>("[data-testid=form-error]");
+  box?.scrollIntoView({ block: "nearest" });
+  if (err.field) d?.querySelector<HTMLElement>(`[data-f="${err.field}"]`)?.focus();
+});
 const loadOrg = async (app: App) => { S.orgWs = app.ws; try { S.org = await api<Org>("orgList"); } catch (e) { toast(errMsg(e), "bad"); } app.redraw(); };
 // 검색은 서버가 기록 원문(영어 칸 이름 등)에서 찾는다. 화면에 보이는 한국어(예: '문항 수'·'수학'·'송도')로도 찾히게
 // 그 말에 해당하는 원래 이름들로도 함께 묻고(서버는 그대로), 모은 줄 중 원문이나 화면 글자에 검색어가 있는 줄만 남긴다.
@@ -55,6 +85,9 @@ export function adminView(app: App): View {
   } else if (sub === "logs") {
     if (!S.logs) void loadLogs(app);
     main = logsMain(app);
+  } else if (sub !== "users") {
+    // 없는 하위 주소(#/…/admin/xyz)를 말없이 계정 화면으로 보이지 않는다(검수 R-16)
+    main = deniedMain({ kind: "missing", msg: "관리 메뉴에 없는 주소입니다. 왼쪽에서 골라 주세요.", go: { href: href(app.ws, "admin", "users"), label: "계정·권한으로 가기" } });
   } else {
     if (!S.users) void loadUsers(app);
     main = usersMain(app);
@@ -93,7 +126,8 @@ function editUser(app: App, u: User | null): void {
   };
   // 편집 창을 연 때의 계정 지문: 저장할 때 같이 보내, 그사이 다른 창·다른 분이 바꿨으면 서버가 덮지 않고 거절한다(품질 97 재검수 6-1)
   const stamp = u?.stamp ?? "";
-  let busy = false, changed = "";
+  let busy = false, changed = "", err: FormErr | null = null;
+  const dlg = u ? "계정 편집" : "계정 추가";
   const row = (a: AreaDef, redraw: () => void) => {
     const k = a.workspace_id + "/" + a.area;
     const m = f.mem.get(k);
@@ -121,7 +155,7 @@ function editUser(app: App, u: User | null): void {
     </div>`;
   };
   const save = async (close: () => void, redraw: () => void) => {
-    busy = true; redraw();
+    busy = true; err = null; redraw();
     try {
       await api("userSave", { email: f.email, name: f.name, status: f.status, is_owner: f.is_owner, memberships: [...f.mem.values()], stamp });
       toast("저장했습니다. 다음 접속부터 바뀐 권한이 적용됩니다.", "ok");
@@ -129,32 +163,40 @@ function editUser(app: App, u: User | null): void {
       await loadUsers(app);
       if (f.email === app.me.user.email) await app.reloadMe();
     } catch (e) {
-      toast(errMsg(e), "bad");
       busy = false;
-      if (e instanceof ApiError && e.code === "user_changed") {
-        // 알림은 곧 사라지므로 창 맨 위에도 남기고, 아래로 내려 고치던 중이어도 보이게 그곳으로 올린다
-        changed = errMsg(e); redraw();
-        document.querySelector("[data-testid=user-changed]")?.scrollIntoView({ block: "nearest" });
-      } else redraw();
+      fail(e, redraw);
     }
   };
-  /** 다른 창에서 바뀐 계정: 목록을 새로 받고 그 계정의 지금 값으로 편집 창을 다시 연다 */
-  const reopen = async (close: () => void) => {
-    close();
-    await loadUsers(app);
+  /** 거절 까닭을 창 안에 남김. 다른 창이 먼저 바꾼 것이면 [새로 불러오기] 안내(창 맨 위) */
+  const fail = (e: unknown, redraw: () => void) => {
+    if (e instanceof ApiError && e.code === "user_changed") {
+      changed = errMsg(e); err = null; redraw();
+      requestAnimationFrame(() => document.querySelector("[data-testid=user-changed]")?.scrollIntoView({ block: "nearest" }));
+    } else { err = formErr(e); redraw(); showErr(dlg, err); }
+  };
+  /** 다른 창에서 바뀐 계정: 목록을 새로 받고 그 계정의 지금 값으로 편집 창을 다시 연다.
+   *  못 받았으면 창을 닫지 않고(고치던 값이 남게) 안내, 그사이 지워졌으면 창을 닫고 알린다(검수 R-6) */
+  const reopen = async (close: () => void, redraw: () => void) => {
+    if (!(await loadUsers(app))) { err = { msg: "목록을 새로 불러오지 못했습니다. 연결을 확인한 뒤 [새로 불러오기]를 다시 눌러 주세요.", field: "" }; redraw(); return; }
     const fresh = S.users?.users.find((x) => x.email === (u?.email ?? f.email.trim().toLowerCase()));
+    close();
+    if (u && !fresh) { toast("이 계정은 그사이 삭제되었습니다. 목록을 새로 불러왔습니다.", "bad"); return; }
     editUser(app, fresh ?? null);
   };
-  const del = async (close: () => void) => {
+  const del = async (close: () => void, redraw: () => void) => {
     if (!u || !(await ask("계정 삭제", `${u.email} 계정을 삭제할까요? 이 사람이 입력한 자료는 남습니다.`, "삭제"))) return;
-    try { await api("userDelete", { email: u.email }); toast("삭제했습니다.", "ok"); close(); await loadUsers(app); } catch (e) { toast(errMsg(e), "bad"); }
+    // 창을 연 뒤 다른 창이 이 계정을 바꿨으면 서버가 지우지 않고 알린다(검수 R-13)
+    try { await api("userDelete", { email: u.email, stamp }); toast("삭제했습니다.", "ok"); close(); await loadUsers(app); } catch (e) { fail(e, redraw); }
   };
-  openDialog(u ? "계정 편집" : "계정 추가", (close, redraw) => html`<div class="db">
+  openDialog(dlg, (close, redraw) => html`<div class="db">
       ${changed ? html`<div class="card" role="alert" data-testid="user-changed" style="margin-bottom:12px;border-color:var(--bad);background:var(--bad-soft)"><div class="cb">
-        <b>${changed}</b><div style="margin-top:8px"><button class="btn pri" @click=${() => reopen(close)}>새로 불러오기</button></div></div></div>` : nothing}
+        <b>${changed}</b><div style="margin-top:8px"><button class="btn pri" @click=${() => reopen(close, redraw)}>새로 불러오기</button></div></div></div>` : nothing}
+      ${topMsg(err)}
       <div class="form">
-        <label class="fld"><span>이메일(구글 계정)</span><input .value=${f.email} ?disabled=${!!u} @input=${(e: Event) => { f.email = (e.target as HTMLInputElement).value; }}></label>
-        <label class="fld"><span>이름</span><input .value=${f.name} @input=${(e: Event) => { f.name = (e.target as HTMLInputElement).value; }}></label>
+        <label class="fld"><span>이메일(구글 계정)</span><input data-f="email" aria-invalid=${err?.field === "email" ? "true" : "false"} style=${err?.field === "email" ? BAD : ""}
+          .value=${f.email} ?disabled=${!!u} @input=${(e: Event) => { f.email = (e.target as HTMLInputElement).value; }}>${fieldMsg(err, "email")}</label>
+        <label class="fld"><span>이름 (60자까지)</span><input data-f="name" aria-invalid=${err?.field === "name" ? "true" : "false"} style=${err?.field === "name" ? BAD : ""}
+          .value=${f.name} @input=${(e: Event) => { f.name = (e.target as HTMLInputElement).value; }}>${fieldMsg(err, "name")}</label>
         <label class="fld"><span>상태</span><select aria-label="상태" @change=${(e: Event) => { f.status = (e.target as HTMLSelectElement).value as User["status"]; }}>
           ${(["approved", "pending", "blocked"] as const).map((s) => html`<option value=${s} ?selected=${f.status === s}>${STATUS_KO[s]}</option>`)}</select></label>
         <label class="fld"><span>원장 권한</span><span style="display:flex;gap:6px;align-items:center;height:34px"><input type="checkbox" .checked=${f.is_owner}
@@ -164,7 +206,7 @@ function editUser(app: App, u: User | null): void {
         ${d.areas.filter((a) => a.workspace_id === w.id).map((a) => row(a, redraw))}</div>`)}
       <p class="note" style="margin-bottom:0">열람 = 보기만 · 입력 = 입력·수정 · 관리 = 보관·설정까지. 센터를 고르면 그 센터 학생만 보입니다.</p>
     </div>
-    <div class="df">${u ? html`<button class="btn bad" style="margin-right:auto" @click=${() => del(close)}>삭제</button>` : nothing}
+    <div class="df">${u ? html`<button class="btn bad" style="margin-right:auto" @click=${() => del(close, redraw)}>삭제</button>` : nothing}
       <button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${busy} @click=${() => save(close, redraw)}>저장</button></div>`);
 }
 
@@ -191,29 +233,36 @@ function editOrg(app: App, kind: OrgKind, cur: Record<string, unknown> | null): 
   const o = S.org!;
   const f: Record<string, unknown> = cur ? { ...cur } : { active: true, level: "고", subjects: [] };
   const title = { center: "센터", school: "학교", staff: "강사" }[kind] + (cur ? " 편집" : " 추가");
-  const inp = (k: string, label: string, type = "text") => html`<label class="fld"><span>${label}</span><input type=${type} .value=${String(f[k] ?? "")}
-    @input=${(e: Event) => { f[k] = (e.target as HTMLInputElement).value; }}></label>`;
-  const save = async (close: () => void) => {
+  let err: FormErr | null = null;
+  const bad = (k: string) => ({ inv: err?.field === k ? "true" : "false", st: err?.field === k ? BAD : "" });
+  const inp = (k: string, label: string, type = "text") => html`<label class="fld"><span>${label}</span><input type=${type} data-f=${k}
+    aria-invalid=${bad(k).inv} style=${bad(k).st} .value=${String(f[k] ?? "")}
+    @input=${(e: Event) => { f[k] = (e.target as HTMLInputElement).value; }}>${fieldMsg(err, k)}</label>`;
+  const save = async (close: () => void, redraw: () => void) => {
     const action = { center: "centerSave", school: "schoolSave", staff: "staffSave" }[kind];
     const body = kind === "staff" ? { ...f, subjects: String(Array.isArray(f.subjects) ? f.subjects.join(",") : f.subjects ?? "").split(/[,·\s]+/).filter(Boolean) } : f;
-    try { await api(action, body); toast("저장했습니다.", "ok"); close(); await loadOrg(app); if (kind === "center") await app.reloadMe(); } catch (e) { toast(errMsg(e), "bad"); }
+    err = null; redraw();
+    try { await api(action, body); toast("저장했습니다.", "ok"); close(); await loadOrg(app); if (kind === "center") await app.reloadMe(); }
+    catch (e) { err = formErr(e); redraw(); showErr(title, err); } // 창 뒤에 가리는 알림 대신 창 안에(검수 R-2)
   };
-  openDialog(title, (close) => html`<div class="db"><div class="form">
-      ${inp("name", "이름")}
+  openDialog(title, (close, redraw) => html`<div class="db">${topMsg(err)}<div class="form">
+      ${inp("name", "이름 (40자까지)")}
       ${kind === "school" ? html`<label class="fld"><span>학교급</span><select @change=${(e: Event) => { f.level = (e.target as HTMLSelectElement).value; }}>
           ${["초", "중", "고"].map((l) => html`<option ?selected=${f.level === l}>${l}</option>`)}</select></label>
         <label class="fld"><span>센터</span><select @change=${(e: Event) => { f.center_id = (e.target as HTMLSelectElement).value || null; }}>
           <option value="">(없음)</option>${o.centers.filter((c) => c.kind !== "past" || c.id === f.center_id).map((c) => html`<option value=${String(c.id)} ?selected=${f.center_id === c.id}>${c.name}</option>`)}</select></label>` : nothing}
       ${kind === "staff" ? html`<label class="fld"><span>소속 센터</span><select aria-label="소속 센터" @change=${(e: Event) => { f.center_id = (e.target as HTMLSelectElement).value || null; }}>
           <option value="">(없음)</option>${o.centers.filter((c) => (c.active && c.kind !== "past") || c.id === f.center_id).map((c) => html`<option value=${String(c.id)} ?selected=${Number(f.center_id) === c.id}>${c.name}</option>`)}</select></label>
-        ${inp("email", "연결할 계정 이메일(선택)")}${inp("phone", "연락처")}
-        <label class="fld"><span>과목(쉼표로 구분)</span><input .value=${Array.isArray(f.subjects) ? f.subjects.join(", ") : String(f.subjects ?? "")} @input=${(e: Event) => { f.subjects = (e.target as HTMLInputElement).value; }}></label>
-        <label class="fld full"><span>메모</span><textarea .value=${String(f.memo ?? "")} @input=${(e: Event) => { f.memo = (e.target as HTMLTextAreaElement).value; }}></textarea></label>` : nothing}
+        ${inp("email", "연결할 계정 이메일(선택)")}${inp("phone", "연락처 (30자까지)")}
+        <label class="fld"><span>과목(쉼표로 구분, 한 과목 20자·10개까지)</span><input data-f="subjects" aria-invalid=${bad("subjects").inv} style=${bad("subjects").st}
+          .value=${Array.isArray(f.subjects) ? f.subjects.join(", ") : String(f.subjects ?? "")} @input=${(e: Event) => { f.subjects = (e.target as HTMLInputElement).value; }}>${fieldMsg(err, "subjects")}</label>
+        <label class="fld full"><span>메모 (500자까지)</span><textarea data-f="memo" aria-invalid=${bad("memo").inv} style=${bad("memo").st}
+          .value=${String(f.memo ?? "")} @input=${(e: Event) => { f.memo = (e.target as HTMLTextAreaElement).value; }}></textarea>${fieldMsg(err, "memo")}</label>` : nothing}
       ${kind !== "staff" ? inp("sort", "순서", "number") : nothing}
       <label class="fld"><span>사용</span><span style="display:flex;gap:6px;align-items:center;height:34px"><input type="checkbox" .checked=${f.active !== false}
         @change=${(e: Event) => { f.active = (e.target as HTMLInputElement).checked; }}>사용 중</span></label>
     </div></div>
-    <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" @click=${() => save(close)}>저장</button></div>`);
+    <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" @click=${() => save(close, redraw)}>저장</button></div>`);
 }
 
 // 변경 기록 ---------------------------------------------------------------

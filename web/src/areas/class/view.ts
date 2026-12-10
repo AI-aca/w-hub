@@ -6,7 +6,7 @@ import { go, href } from "../../shared/core/route";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { deniedMain } from "../../shell/denied";
+import { areaName, deniedMain } from "../../shell/denied";
 import { loadMeta, loadRoster, loadTerm, reset, S, type Term, terms, today } from "./state";
 import { overviewMain, tasksMain } from "./overview";
 import { detailMain, summaryMain } from "./timetable";
@@ -70,7 +70,7 @@ export function classView(app: App): View {
   if (!term) {
     const first = m.courses.find((c) => c.active) ?? m.courses[0];
     const t = first ? pickTerm(m.terms.filter((x) => x.course_id === first.id)) : undefined;
-    if (t) { go(app.ws, "class", String(t.id), deny ? want : screen); return { main: html`<div class="loading">불러오는 중…</div>` }; }
+    if (t) { location.replace(href(app.ws, "class", String(t.id), deny ? want : screen)); return { main: html`<div class="loading">불러오는 중…</div>` }; }
     S.courseId = first?.id ?? 0; S.termId = 0;
     return { side: sideNav(app, "setup"), main: can(app, "class", "admin") ? setupMain(app) : html`${head({ title: "수업" })}<div class="content"><div class="empty">아직 과정·학기가 없습니다. 원장님께 요청하세요.</div></div>` };
   }
@@ -83,7 +83,7 @@ export function classView(app: App): View {
     const first = mine[0];
     const back = first ? { href: href(app.ws, "class", String(term.id), first.key), label: `‘${first.label}’ 화면으로 가기` } : { href: href(app.ws, "home"), label: "홈으로 가기" };
     main = deniedMain(deny === "perm" && known
-      ? { kind: "perm", msg: `‘${known.label}’ 화면은 ${NEED_KO[known.need]} 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.`, go: back }
+      ? { kind: "perm", msg: `‘${known.label}’ 화면은 ‘${areaName(app, known.area) ?? (known.area === "class" ? "수업" : "성적·실전특강")}’ ${NEED_KO[known.need]} 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.`, go: back }
       : { kind: "missing", msg: "수업에 그런 화면이 없습니다. 주소가 잘못되었거나 없어진 화면입니다. 왼쪽 목록에서 골라 주세요.", go: back });
     return { side: sideNav(app, ""), main };
   }

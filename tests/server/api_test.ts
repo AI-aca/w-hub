@@ -326,4 +326,65 @@ Deno.test({ name: "품질 97 재검수 6-6: 긴 이름·메모는 자르지 않�
   eq(o.staff.some((x: { name: string }) => x.name === "긴메모" || x.name === "과목많음"), false, "거절한 강사는 만들지 않음");
 }});
 
+Deno.test({ name: "PR #80 검수 R-4·R-10·R-13: 이미 있는 긴 값은 다른 칸 고치기를 막지 않음 · 글자는 사람 눈대로 셈 · 이메일은 자르지 않음 · 바뀐 계정은 지우지 않음", ...opts, fn: async () => {
+  const postgres = (await import("postgres")).default;
+  const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, onnotice: () => {} });
+  const long = (n: number) => "가".repeat(n);
+  const userOf = async (email: string) => (await call({ action: "userList", token: owner })).json.users.find((u: { email: string }) => u.email === email);
+  try {
+    // R-4 ① 예전에 들어간 70자 이름 계정: 이름은 그대로 두고 '차단'만 → 저장됨. 이름을 바꾸려면 한도 안으로
+    const email = "oldlong@test.kr";
+    eq((await call({ action: "userSave", token: owner, email, name: "옛긴이름", status: "approved", memberships: [] })).json.ok, true);
+    await db`update core.users set name = ${long(70)} where email = ${email}`;
+    const u0 = await userOf(email);
+    const blk = await call({ action: "userSave", token: owner, email, name: long(70), status: "blocked", memberships: [], stamp: u0.stamp });
+    eq(blk.json.ok, true, `긴 이름 그대로 차단: ${blk.json.error}`);
+    eq((await userOf(email)).status, "blocked");
+    const u1 = await userOf(email);
+    eq((await call({ action: "userSave", token: owner, email, name: long(71), status: "blocked", memberships: [], stamp: u1.stamp })).json.error,
+      "이름은 60자까지입니다(지금 71자). 줄여서 다시 저장해 주세요.", "바꾼 긴 이름은 거절");
+    // R-13 창을 연 뒤 다른 창이 바꾼 계정은 옛 지문으로 지우지 않음 → 새 지문이면 지움
+    const del = await call({ action: "userDelete", token: owner, email, stamp: u0.stamp });
+    eq([del.status, del.json.code], [409, "user_changed"], "옛 지문 삭제 거절");
+    assert(String(del.json.error).includes("지우지 않았습니다"), del.json.error);
+    ok(await userOf(email), "계정이 남음");
+    eq((await call({ action: "userDelete", token: owner, email, stamp: (await userOf(email)).stamp })).json.ok, true, "지금 지문이면 지움");
+    eq(await userOf(email), undefined);
+
+    // R-4 ② 메모 600자·과목 11개가 이미 있는 강사: 그대로 둔 채 '사용 안 함'으로 → 저장됨. 과목을 하나 더 넣으면 거절
+    const subs = Array.from({ length: 11 }, (_, i) => `옛과목${i}`);
+    const st = await call({ action: "staffSave", token: owner, ws: "weiz", name: "옛강사", memo: "", subjects: [] });
+    eq(st.json.ok, true);
+    const sid = (await call({ action: "orgList", token: owner, ws: "weiz" })).json.staff.find((x: { name: string }) => x.name === "옛강사").id;
+    await db`update org.staff set memo = ${long(600)}, subjects = ${subs} where id = ${sid}`;
+    const off = await call({ action: "staffSave", token: owner, ws: "weiz", id: sid, name: "옛강사", memo: long(600), subjects: subs, active: false });
+    eq(off.json.ok, true, `긴 메모·과목 11개 그대로 끄기: ${off.json.error}`);
+    eq((await call({ action: "orgList", token: owner, ws: "weiz" })).json.staff.find((x: { id: string }) => x.id === sid).active, false);
+    eq((await call({ action: "staffSave", token: owner, ws: "weiz", id: sid, name: "옛강사", memo: long(600), subjects: [...subs, "새과목"], active: false })).json.error,
+      "과목은 10개까지입니다(지금 12개). 줄여서 다시 저장해 주세요.", "과목을 늘리면 거절");
+    eq((await call({ action: "staffSave", token: owner, ws: "weiz", id: sid, name: "옛강사", memo: long(601), subjects: subs, active: false })).status, 400, "메모를 늘리면 거절");
+
+    // R-10 이모지·조합 한글은 사람 눈(=DB length)대로 센다
+    const smile = "😀".repeat(21);
+    const c = await call({ action: "centerSave", token: owner, ws: "weiz", name: smile });
+    eq(c.json.ok, true, `이모지 21자 센터: ${c.json.error}`);
+    const cen = (await call({ action: "orgList", token: owner, ws: "weiz" })).json.centers.find((x: { name: string }) => x.name === smile);
+    ok(cen, "이모지 이름 그대로 저장");
+    // R-4 ③ 이모지 40자(DB 로는 40자) 센터를 그대로 두고 끄기
+    await db`update org.centers set name = ${"😀".repeat(40)} where id = ${cen.id}`;
+    const coff = await call({ action: "centerSave", token: owner, ws: "weiz", id: cen.id, name: "😀".repeat(40), active: false });
+    eq(coff.json.ok, true, `이모지 40자 센터 끄기: ${coff.json.error}`);
+    eq((await call({ action: "centerSave", token: owner, ws: "weiz", name: "😀".repeat(41) })).json.error, "센터 이름은 40자까지입니다(지금 41자). 줄여서 다시 저장해 주세요.");
+    const nfd = "가".normalize("NFD").repeat(31); // 맥에서 붙여넣은 한글(자모로 나뉨) 31자
+    const s = await call({ action: "schoolSave", token: owner, ws: "weiz", name: nfd, level: "고" });
+    eq(s.json.ok, true, `NFD 한글 31자 학교: ${s.json.error}`);
+    ok((await call({ action: "orgList", token: owner, ws: "weiz" })).json.schools.some((x: { name: string }) => x.name === long(31)), "NFC 로 저장");
+    // R-10 200자를 넘는 이메일은 잘라 다른 주소로 만들지 않고 거절
+    const em = "a".repeat(190) + "@test.example.com";
+    const e = await call({ action: "userSave", token: owner, email: em, name: "긴메일", status: "approved", memberships: [] });
+    eq([e.status, e.json.error], [400, "이메일은 200자까지입니다(지금 207자). 줄여서 다시 저장해 주세요."]);
+    eq((await call({ action: "userList", token: owner })).json.users.some((u: { email: string }) => u.email.startsWith("aaaa")), false, "잘린 주소로 만들지 않음");
+  } finally { await db.end(); }
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await jwks.shutdown(); } });

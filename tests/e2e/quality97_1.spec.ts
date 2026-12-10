@@ -169,7 +169,7 @@ test("1-5: 수업의 관리 화면(평가 설정)을 보기만 선생님이 직�
   await as(page, "viewer97@test.kr", "가상보기");
   await page.goto(`/#/weiz/class/${S.term}/rules`);
   const card = page.getByTestId("denied");
-  await expect(card).toContainText("‘평가 설정’ 화면은 관리 권한이 있는 분만 볼 수 있습니다.");
+  await expect(card).toContainText("‘평가 설정’ 화면은 ‘성적·실전특강’ 관리 권한이 있는 분만 볼 수 있습니다."); // 어느 영역 권한인지(PR #80 검수 R-11)
   await expect(page).toHaveURL(new RegExp(`#/weiz/class/${S.term}/rules$`));
   await shot2(page, "Q97_1-5_수업_평가설정_권한없음");
   await page.goto(`/#/weiz/class/${S.term}/nothing`);
@@ -179,7 +179,12 @@ test("1-5: 수업의 관리 화면(평가 설정)을 보기만 선생님이 직�
   await expect(page.getByTestId("denied")).toHaveCount(0);
   // 학기 없이 들어와도(학기 번호를 고르는 사이에) 안내가 사라지지 않음
   await page.goto("/#/weiz/class/0/setup");
-  await expect(page.getByTestId("denied")).toContainText("‘설정’ 화면은 관리 권한이 있는 분만 볼 수 있습니다.");
+  await expect(page.getByTestId("denied")).toContainText("‘설정’ 화면은 ‘수업’ 관리 권한이 있는 분만 볼 수 있습니다.");
+  // 학기 번호를 고친 주소는 기록을 바꿔 넣어(replace) [이전 화면으로]가 같은 안내로 되돌아오지 않는다(PR #80 검수 R-7)
+  await expect(page).toHaveURL(new RegExp(`#/weiz/class/${S.term}/setup$`));
+  await page.getByTestId("denied").getByRole("button", { name: "이전 화면으로" }).click();
+  await expect(page).toHaveURL(new RegExp(`#/weiz/class/${S.term}/overview$`));
+  await expect(page.getByTestId("denied")).toHaveCount(0);
 });
 
 test("6-1: 두 창에서 같은 계정 권한을 저장하면 뒤 창은 덮지 않고 알림 → [새로 불러오기]로 지금 값을 다시 연다", async ({ page, request }) => {
@@ -220,10 +225,17 @@ test("6-6: 긴 이름은 잘라 저장하지 않고 몇 자까지인지 알린�
   await page.goto("/#/weiz/admin/users");
   await page.getByRole("row", { name: /target97@test.kr/ }).click();
   const d = page.getByRole("dialog", { name: "계정 편집" });
+  await expect(d.getByText("이름 (60자까지)")).toBeVisible(); // 한도를 미리 알림(PR #80 검수 R-14)
   await d.getByLabel("이름").fill("가".repeat(70));
   await d.getByRole("button", { name: "저장" }).click();
-  await expect(page.locator(".toast").last()).toHaveText("이름은 60자까지입니다(지금 70자). 줄여서 다시 저장해 주세요.");
+  // 알림(toast)은 열린 창 뒤에 가려지므로 창 안, 그 칸 바로 아래에 까닭을 보이고 칸을 빨갛게(PR #80 검수 R-2)
+  const err = d.getByTestId("form-error");
+  await expect(err).toHaveText("이름은 60자까지입니다(지금 70자). 줄여서 다시 저장해 주세요.");
+  await expect(err).toBeInViewport();
+  await expect(err).toHaveAttribute("data-field", "name");
+  await expect(d.getByLabel("이름")).toHaveAttribute("aria-invalid", "true");
   await expect(d).toBeVisible();
+  await shot2(page, "Q97_R-2_긴이름_창안");
   const u = (await call(request, "userList")).users.find((x: J) => x.email === "target97@test.kr");
   expect(u.name).toBe("가상대상");
 });

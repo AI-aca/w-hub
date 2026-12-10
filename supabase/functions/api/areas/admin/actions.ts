@@ -62,7 +62,6 @@ export default [
     name: "userSave", who: "owner",
     run: async ({ tx, body: b, me }) => {
       const email = cleanEmail(b.email);
-      const name = strIn(b.name, 60, "이름은");
       const status = (STATUS as readonly string[]).includes(String(b.status)) ? String(b.status) : "approved";
       const isOwner = b.is_owner === true;
       if (email === me.email && (!isOwner || status !== "approved")) fail("자기 자신의 원장 권한·승인 상태는 바꿀 수 없습니다.");
@@ -93,6 +92,7 @@ export default [
 
       // 계정 줄을 잠그고 읽는다: 두 창이 동시에 저장해도 차례로 처리돼, 뒤 저장은 앞 저장으로 바뀐 지문을 보고 거절된다
       const [before] = await tx`select name, status, is_owner from core.users where email = ${email} for update`;
+      const name = strIn(b.name, 60, "이름은", before?.name);
       if (typeof b.stamp === "string") {
         if (!b.stamp && before) fail(ALREADY, 409, USER_CHANGED);
         if (b.stamp && !before) fail("그사이 이 계정이 삭제되었습니다. 목록을 새로 불러와 주세요.", 409, USER_CHANGED);
@@ -136,6 +136,16 @@ export default [
     run: async ({ tx, body, me }) => {
       const email = cleanEmail(body.email);
       if (email === me.email) fail("자기 자신은 삭제할 수 없습니다.");
+      // 편집 창을 연 뒤 다른 창이 이 계정을 바꿨으면(승인·권한 주기 등) 모르고 지우지 않는다(검수 R-13). stamp 없는 옛 화면은 예전처럼
+      if (typeof body.stamp === "string" && body.stamp) {
+        const [cur] = await tx`select name, status, is_owner from core.users where email = ${email} for update`;
+        if (cur) {
+          const mems = await tx`select workspace_id, area, role, center_ids from core.memberships where email = ${email}`;
+          if ((await userStamp(cur as never, mems as unknown as MemRow[])) !== body.stamp) {
+            fail("다른 창(또는 다른 분)이 이 계정을 먼저 바꿨습니다. 지우지 않았습니다. [새로 불러오기]를 누른 뒤 다시 확인해 주세요.", 409, USER_CHANGED);
+          }
+        }
+      }
       const [u] = await tx`delete from core.users where email = ${email} returning name`;
       if (!u) fail("없는 계정입니다.", 404, "not_found");
       await log(tx, me.email, "사용자 삭제", { email, name: u.name });
@@ -160,7 +170,8 @@ export default [
     name: "centerSave", who: "owner",
     run: async ({ tx, body: b, me, ws }) => {
       await needWs(tx, ws);
-      const name = strIn(b.name, 40, "센터 이름은");
+      const [oldC] = b.id != null ? await tx`select name from org.centers where id = ${int(b.id)} and workspace_id = ${ws}` : [];
+      const name = strIn(b.name, 40, "센터 이름은", oldC?.name);
       if (!name) fail("센터 이름을 입력하세요.");
       const sort = int(b.sort), active = b.active !== false;
       try {
@@ -181,13 +192,13 @@ export default [
     name: "schoolSave", who: "owner",
     run: async ({ tx, body: b, me, ws }) => {
       await needWs(tx, ws);
-      const name = strIn(b.name, 40, "학교 이름은");
       const level = String(b.level);
-      if (!name) fail("학교 이름을 입력하세요.");
       if (!["초", "중", "고"].includes(level)) fail("학교급은 초·중·고 중 하나입니다.");
       const centerId = b.center_id == null || b.center_id === "" ? null : int(b.center_id);
       // 학교 줄을 먼저 잠근다(for update): 내신 줄 넣기·학교 바꾸기(학교 줄 for share)와 겹치면 차례로 처리돼, 아래 '내신 줄 수' 검사가 그사이 들어온 줄을 놓치지 않는다(검수 L-2)
-      const [old] = b.id != null ? await tx`select center_id::int as center_id, level from org.schools where id = ${int(b.id)} and workspace_id = ${ws} for update` : [];
+      const [old] = b.id != null ? await tx`select center_id::int as center_id, level, name from org.schools where id = ${int(b.id)} and workspace_id = ${ws} for update` : [];
+      const name = strIn(b.name, 40, "학교 이름은", old?.name);
+      if (!name) fail("학교 이름을 입력하세요.");
       await usableCenter(tx, ws, centerId, old?.center_id ?? null);
       // 내신 줄이 있는 학교는 센터·학교급을 바꾸지 못한다(내신 줄의 센터·학년과 어긋남, 작업 카드 5-B). 0014 전 DB 에서는 내신 줄이 없으므로 묻지 않는다.
       if (old && (old.center_id !== centerId || old.level !== level) && (await naesinReady(tx))) {
@@ -214,19 +225,21 @@ export default [
     name: "staffSave", who: "owner",
     run: async ({ tx, body: b, me, ws }) => {
       await needWs(tx, ws);
-      const name = strIn(b.name, 40, "강사 이름은");
+      const [old] = b.id ? await tx`select center_id::int as center_id, phone, name, memo, subjects from org.staff where id = ${str(b.id, 40)} and workspace_id = ${ws}` : [];
+      const name = strIn(b.name, 40, "강사 이름은", old?.name);
       if (!name) fail("이름을 입력하세요.");
       const em = str(b.email, 200) ? cleanEmail(b.email) : null;
       if (em) {
         const [u] = await tx`select email from core.users where email = ${em}`;
         if (!u) fail("등록된 계정의 이메일만 연결할 수 있습니다. 먼저 사용자에 등록하세요.");
       }
-      const subjects = Array.isArray(b.subjects) ? (b.subjects as unknown[]).map((s) => strIn(s, 20, "과목 이름은")).filter(Boolean) : [];
-      if (subjects.length > 10) fail(`과목은 10개까지입니다(지금 ${subjects.length}개). 줄여서 다시 저장해 주세요.`);
-      const memo = strIn(b.memo, 500, "메모는"), active = b.active !== false;
+      // 예전에 들어간 긴 과목·과목 수·메모는 그대로 두면 받아 준다(검수 R-4)
+      const oldSubs: string[] = Array.isArray(old?.subjects) ? old.subjects : [];
+      const subjects = Array.isArray(b.subjects) ? (b.subjects as unknown[]).map((s) => strIn(s, 20, "과목 이름은", oldSubs.includes(String(s ?? "").trim()) ? String(s).trim() : null)).filter(Boolean) : [];
+      if (subjects.length > 10 && subjects.length > oldSubs.length) fail(`과목은 10개까지입니다(지금 ${subjects.length}개). 줄여서 다시 저장해 주세요.`);
+      const memo = strIn(b.memo, 500, "메모는", old?.memo), active = b.active !== false;
       const centerId = b.center_id == null || b.center_id === "" ? null : int(b.center_id);
-      const [old] = b.id ? await tx`select center_id::int as center_id, phone from org.staff where id = ${str(b.id, 40)} and workspace_id = ${ws}` : [];
-      const phone = phoneIn(str(b.phone, 30), old?.phone); // 원본 formatPhone(바뀐 때만, lib/contact.ts)
+      const phone = phoneIn(strIn(b.phone, 30, "연락처는", old?.phone), old?.phone); // 원본 formatPhone(바뀐 때만, lib/contact.ts). 30자를 넘으면 자르지 않고 거절(검수 R-10)
       await usableCenter(tx, ws, centerId, old?.center_id ?? null);
       try {
         if (b.id) {

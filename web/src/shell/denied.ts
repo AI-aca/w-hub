@@ -25,13 +25,25 @@ export function deniedMain(o: { kind: DenyKind; msg: string; go: { href: string;
   </div></div></div>`;
 }
 
+/** 이 작업공간의 영역 표시 이름(권한과 무관, 서버 me.ws_areas — 옛 서버면 내 권한 영역에서) */
+export function areaName(app: App, area: string, ws = app.ws): string | undefined {
+  return (app.me.ws_areas ?? app.me.areas).find((a) => a.workspace_id === ws && a.area === area)?.name;
+}
+
 /** 위 메뉴 단위(#/작업공간/메뉴): 이 사람이 못 여는 메뉴 주소 */
 export function menuDenied(app: App, key: string): TemplateResult {
   const home = { href: href(app.ws, "home"), label: "홈으로 가기" };
   if (key === ADMIN_MENU.key) return deniedMain({ kind: "perm", msg: "‘관리’ 화면은 원장님 계정만 볼 수 있습니다.", go: home });
   const def = MENUS.find((m) => m.key === key);
-  if (!def) return deniedMain({ kind: "missing", msg: "주소가 잘못되었거나 없어진 화면입니다. 위 메뉴에서 골라 주세요.", go: home });
-  const name = (def.nameFromArea && app.me.areas.find((a) => a.workspace_id === app.ws && a.area === def.nameFromArea)?.name) || def.name;
+  const missing = deniedMain({ kind: "missing", msg: "주소가 잘못되었거나 없어진 화면입니다. 위 메뉴에서 골라 주세요.", go: home });
+  if (!def) return missing;
+  const wsName = app.me.workspaces.find((w) => w.id === app.ws)?.name ?? "";
+  // 이 작업공간에 그 메뉴의 영역이 하나도 없음(예: 연세국제의 수업) — 권한 문제가 아니다(검수 R-11). 옛 서버(ws_areas 없음)는 원장만 가를 수 있음
+  const known = app.me.ws_areas ?? (app.me.user.is_owner ? app.me.areas : null);
+  if (known && !def.areas.some((a) => known.some((x) => x.workspace_id === app.ws && x.area === a))) {
+    return deniedMain({ kind: "missing", msg: `${wsName ? `${wsName}에는` : "이 작업공간에는"} 이 화면이 없습니다. 위 메뉴에서 골라 주세요.`, go: home });
+  }
+  const name = (def.nameFromArea && areaName(app, def.nameFromArea)) || def.name;
   const acc = app.me.access[app.ws] ?? {};
   if (app.me.user.is_owner || def.areas.some((a) => acc[a])) {
     return deniedMain({ kind: "soon", msg: `‘${name}’ 화면은 아직 옮기는 중입니다. 준비되면 위 메뉴에 나타납니다.`, go: home });
