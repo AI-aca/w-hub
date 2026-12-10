@@ -39,12 +39,26 @@ input,select{font:inherit}
 .me{display:flex;align-items:center;gap:8px;margin-left:6px;font-weight:600}
 .me i{width:30px;height:30px;border-radius:50%;background:#e5e7eb;display:grid;place-items:center;font-style:normal;color:var(--ink2);font-size:12px}
 @property --mfl{syntax:"<length>";inherits:false;initial-value:0px}
-@property --mfr{syntax:"<length>";inherits:false;initial-value:26px}
+@property --mfr{syntax:"<length>";inherits:false;initial-value:0px}
 @keyframes menu-fade{0%{--mfl:0px;--mfr:26px}6%{--mfl:26px}94%{--mfr:26px}100%{--mfl:26px;--mfr:0px}}
-/* 좁은 화면(767px 아래, 품질 3차 → 남은 화면 일에서 600 → 767): 위쪽 띠가 한 줄에 들어가게 — 로고는 'W' 표시만, 작업 공간 단추·메뉴는 줄바꿈 없이,
+/* 위쪽 띠의 로고·작업 공간·사용자는 어느 넓이에서도 줄지 않고 한 줄(자리가 모자라면 메뉴 칸만 줄고 옆으로 민다).
+   검수 F9O3(중간 3): 메뉴 8개일 때 768~950px 에서 'W-HUB'·작업 공간·'원장'이 두 줄로 꺾이고 '일정·관리'가 흐림 없이 잘렸다 */
+.top .logo,.top .ws,.top>.chip,.top .me{flex:none}
+.top .logo,.top .ws button,.top .me button{white-space:nowrap}
+/* 메뉴를 밀어야 다 보일 때만 끝을 흐린다(어느 넓이든 — 넓은 화면도 사용자 이름이 길면 메뉴가 넘칠 수 있다).
+   밀기 위치에 따라(검수 12-08): 오른쪽으로 밀면 왼쪽 끝도 흐려지고, 끝까지 밀면 오른쪽 흐림이 없어진다.
+   메뉴가 넘치지 않으면 밀기 그림(scroll-timeline)이 멈춰 --mfl·--mfr 이 처음값 0 → 흐림 없음(지금 메뉴가 끝에 있어도 흐리지 않게).
+   밀기 그림을 못 쓰는 브라우저는 아래 좁은 화면 규칙의 오른쪽 흐림만 */
+@supports (animation-timeline:scroll()){
+  .top .menu{-webkit-mask-image:linear-gradient(90deg,transparent,var(--ink) var(--mfl),var(--ink) calc(100% - var(--mfr)),transparent);
+    mask-image:linear-gradient(90deg,transparent,var(--ink) var(--mfl),var(--ink) calc(100% - var(--mfr)),transparent);
+    animation:menu-fade linear both;animation-timeline:scroll(self inline)}
+}
+/* 좁은 화면(1099px 아래, 품질 3차 600 → 남은 화면 일 767 → 검수 F9O3 1099): 위쪽 띠가 한 줄에 들어가게 — 로고는 'W' 표시만, 작업 공간 단추·메뉴는 줄바꿈 없이,
    사용자는 동그라미만(누르면 이름·로그아웃). 메뉴는 남은 자리에서 옆으로 밀고, 오른쪽 끝을 흐리게 해 더 있다는 것을 보인다. 넓은 화면은 그대로.
-   601~700px 에서 '관리'가 흐림 표시도 없이 잘리던 것을 이 규칙으로 막는다 */
-@media (max-width:767px){
+   기준 1099: 모든 영역을 켜 메뉴가 8개면 줄이지 않은 띠는 약 950px(이름 '원장')~1050px(이메일 같은 긴 이름)이 있어야 다 들어간다.
+   왼쪽 메뉴가 접히는 넓이(shell/layout.ts 의 1099px)와 같게 맞췄다. 601~700px 에서 '관리'가 흐림 표시도 없이 잘리던 것도 이 규칙으로 막는다 */
+@media (max-width:1099px){
   .top{gap:4px;padding:0 10px}
   .top .logo{flex:none;font-size:0;gap:0;margin-right:2px}
   .top .logo i{font-size:13px}
@@ -53,12 +67,10 @@ input,select{font:inherit}
   .top .menu{flex:1 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none;padding-right:22px;
     -webkit-mask-image:linear-gradient(90deg,var(--ink) calc(100% - 26px),transparent);mask-image:linear-gradient(90deg,var(--ink) calc(100% - 26px),transparent)}
   .top .menu{scroll-padding-inline:26px}
-  /* 밀기 위치에 따라 흐림(검수 12-08): 오른쪽으로 밀면 왼쪽 끝도 흐려지고, 끝까지 밀면 오른쪽 흐림이 없어진다(지금 메뉴가 끝에 있어도 흐리지 않게).
-     밀기 따라 바뀌는 그림(scroll-timeline)을 못 쓰는 브라우저는 위의 오른쪽 흐림만 그대로 */
+  /* 밀기 위치에 따른 흐림은 위의 @supports 규칙(어느 넓이든). 그 규칙을 못 쓰는 브라우저는 여기 오른쪽 흐림만 */
   @supports (animation-timeline:scroll()){
     .top .menu{-webkit-mask-image:linear-gradient(90deg,transparent,var(--ink) var(--mfl),var(--ink) calc(100% - var(--mfr)),transparent);
-      mask-image:linear-gradient(90deg,transparent,var(--ink) var(--mfl),var(--ink) calc(100% - var(--mfr)),transparent);
-      animation:menu-fade linear both;animation-timeline:scroll(self inline)}
+      mask-image:linear-gradient(90deg,transparent,var(--ink) var(--mfl),var(--ink) calc(100% - var(--mfr)),transparent)}
   }
   .top .menu::-webkit-scrollbar{display:none}
   .top .menu a{flex:none;white-space:nowrap;padding:0 9px}

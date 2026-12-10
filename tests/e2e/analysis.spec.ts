@@ -194,6 +194,126 @@ test("저장 뒤 다시 받기(남은 화면 일): 표를 지우지 않고 받�
   await expect(main.getByLabel("2번째 줄 비고")).toHaveValue("받는 동안 고친 비고");
 });
 
+/** 저장 뒤 다시 받기(anaGet)를 붙잡아 두고, 그 사이에 hold() 를 한 뒤 놓아 준다(한 번만). 받기를 끊으려면 abort = true */
+async function holdRefetch(page: Page, hold: () => Promise<void>, abort = false): Promise<void> {
+  let armed = true;
+  await page.route("**/api", async (r) => {
+    if (!armed || !String(r.request().postData() ?? "").includes("\"anaGet\"")) return r.fallback();
+    armed = false;
+    await hold();
+    if (abort) await r.abort("internetdisconnected"); else await r.fallback();
+  });
+}
+
+test("저장과 다시 받기 사이에 다른 분이 저장(검수 높음 1): 받는 동안 고쳤으면 내 화면은 그대로 두되 알리고, 다시 저장하면 '다른 분이 먼저 저장' 경고 → 다른 분 내용은 덮어쓰지 않음", async ({ page, request }) => {
+  await open(page, "an-ed@test.kr");
+  const main = page.locator(".main");
+  await expect(main.getByLabel("2번째 줄 비고")).toHaveValue("받는 동안 고친 비고");
+  const other = await token(request, "an-ed2@test.kr");
+  let typedNow: () => void = () => {};
+  const typed = new Promise<void>((ok) => { typedNow = ok; });
+  // 내 저장이 끝난 뒤, 다시 받기 응답이 오기 전에: 다른 분이 저장 → 나는 칸을 고침
+  await holdRefetch(page, async () => {
+    const st = await call(request, other, "anaStamp", key());
+    const j = await call(request, other, "anaSave", { ...key(), base: st.ver, comment: "틈에 저장한 다른 분 총평", questions: [{ no: "1", content: "틈에 저장한 다른 분 문항" }] });
+    expect(!!j.conflict, "다른 분 저장은 충돌 없이 됨(내 저장 뒤에 열었으므로)").toBe(false);
+    await typed;
+  });
+  await main.getByLabel("1번째 줄 문항 내용").fill("내가 저장한 문항");
+  const got = page.waitForResponse((r) => String(r.request().postData() ?? "").includes("\"anaGet\""));
+  await main.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(page.getByText(/저장했습니다\. \(2문항/)).toBeVisible();
+  await main.getByLabel("2번째 줄 비고").fill("틈에 내가 고친 비고");
+  typedNow();
+  await got;
+  await expect(main.getByRole("button", { name: "저장", exact: true })).toBeEnabled();
+  // 내 화면은 그대로(고친 칸 유지) · 다른 분이 저장했다고 알림
+  await expect(main.getByLabel("2번째 줄 비고")).toHaveValue("틈에 내가 고친 비고");
+  await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("내가 저장한 문항");
+  await expect(main.locator(".an-bar.stamp")).toContainText("내가 저장한 바로 뒤에 다른 분(an-ed2@test.kr)이 이 시험을 저장했습니다");
+  await expect(main.getByText("저장하지 않은 변경이 있습니다")).toBeVisible();
+  await page.unroute("**/api");
+  await shot(page, "97_분석_다시받기틈_다른분저장");
+  // 다시 저장 → 경고 창. 취소하면 서버는 다른 분 내용 그대로
+  await main.getByRole("button", { name: "저장", exact: true }).click();
+  const dlg = page.getByRole("dialog", { name: "다른 분이 먼저 저장했습니다" });
+  await expect(dlg).toContainText("다른 분(an-ed2@test.kr)이 먼저 저장했습니다(1문항)");
+  await dlg.getByRole("button", { name: "취소" }).click();
+  const ed = await token(request, "an-ed@test.kr");
+  const now = await call(request, ed, "anaGet", key());
+  expect([now.paper.comment, now.questions.map((q: J) => q.content)]).toEqual(["틈에 저장한 다른 분 총평", ["틈에 저장한 다른 분 문항"]]);
+  // [최신 내용 불러오기] → 다른 분 내용이 보이고, 내가 고친 것은 임시 저장본으로
+  await main.locator(".an-bar.stamp").getByRole("button", { name: "최신 내용 불러오기" }).click();
+  await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("틈에 저장한 다른 분 문항");
+  await expect(main.getByLabel("문항 분석 총평")).toHaveValue("틈에 저장한 다른 분 총평");
+  expect(await page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith("whub.analysis.draft.") && localStorage.getItem(k)!.includes("틈에 내가 고친 비고")))).toBe(true);
+});
+
+test("저장과 다시 받기 사이에 다른 분이 저장 · 받는 동안 고친 것 없음: 다른 분 최신 내용을 보이고 알림", async ({ page, request }) => {
+  await open(page, "an-ed@test.kr");
+  const main = page.locator(".main");
+  await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("틈에 저장한 다른 분 문항");
+  const other = await token(request, "an-ed2@test.kr");
+  await holdRefetch(page, async () => {
+    const st = await call(request, other, "anaStamp", key());
+    await call(request, other, "anaSave", { ...key(), base: st.ver, comment: "또 다른 분 총평", questions: [{ no: "1", content: "다른 분 문항" }, { no: "2", content: "둘째" }] });
+  });
+  await main.getByLabel("1번째 줄 문항 내용").fill("내 문항(곧 다른 분이 이어서 저장)");
+  await main.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(main.locator(".an-bar.stamp")).toContainText("내가 저장한 바로 뒤에 다른 분(an-ed2@test.kr)이 이 시험을 저장해, 그 최신 내용을 불러왔습니다");
+  await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("다른 분 문항");
+  await expect(main.getByLabel("문항 분석 총평")).toHaveValue("또 다른 분 총평");
+  await expect(main.getByText("저장하지 않은 변경이 있습니다")).toHaveCount(0);
+  await page.unroute("**/api");
+});
+
+test("저장은 됐는데 다시 받기가 끊김(검수 중간 2): 표는 그대로·쉬운 안내와 [다시 시도] → 다시 시도하면 최신을 받고 안내가 사라짐", async ({ page }) => {
+  await open(page, "an-ed@test.kr");
+  const main = page.locator(".main");
+  await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("다른 분 문항");
+  let typedNow: () => void = () => {};
+  const typed = new Promise<void>((ok) => { typedNow = ok; });
+  await holdRefetch(page, () => typed, true);
+  await main.getByLabel("2번째 줄 문항 내용").fill("끊김 시험 문항");
+  await main.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(page.getByText(/저장했습니다\. \(2문항/)).toBeVisible();
+  await main.getByLabel("2번째 줄 비고").fill("끊기는 동안 고친 비고");
+  typedNow();
+  const bar = main.locator(".an-bar", { hasText: "저장은 됐습니다" });
+  await expect(bar).toContainText("최신 내용을 다시 받지 못했습니다");
+  await expect(bar).toContainText("화면의 입력은 그대로 있습니다");
+  // 표는 오류 한 줄로 바뀌지 않고 입력이 그대로
+  await expect(main.getByRole("table", { name: "문항 입력 표" })).toBeVisible();
+  await expect(main.getByLabel("2번째 줄 문항 내용")).toHaveValue("끊김 시험 문항");
+  await expect(main.getByLabel("2번째 줄 비고")).toHaveValue("끊기는 동안 고친 비고");
+  await expect(main.getByText("저장하지 않은 변경이 있습니다")).toBeVisible();
+  await shot(page, "98_분석_다시받기끊김_다시시도");
+  await page.unroute("**/api");
+  await bar.getByRole("button", { name: "다시 시도" }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(main.getByLabel("2번째 줄 비고")).toHaveValue("끊기는 동안 고친 비고");
+  // 다른 분 저장이 없었으니 다시 저장은 경고 없이
+  const saved = page.waitForResponse((r) => String(r.request().postData() ?? "").includes("\"anaSave\""));
+  await main.getByRole("button", { name: "저장", exact: true }).click();
+  const j = await (await saved).json();
+  expect([j.ok, !!j.conflict]).toEqual([true, false]);
+  await expect(main.getByText("저장하지 않은 변경이 있습니다")).toHaveCount(0);
+});
+
+test("시험 열기가 끊김: 오류 안내와 [다시 시도] → 다시 시도하면 표가 열림", async ({ page }) => {
+  let broken = true;
+  await page.route("**/api", (r) => (broken && String(r.request().postData() ?? "").includes("\"anaGet\"") ? r.abort("internetdisconnected") : r.fallback()));
+  await open(page, "an-ed@test.kr");
+  const main = page.locator(".main");
+  await expect(main.getByRole("alert")).toContainText("이 시험을 불러오지 못했습니다");
+  broken = false;
+  await main.getByRole("button", { name: "다시 시도" }).click();
+  await expect(main.getByLabel("2번째 줄 문항 내용")).toHaveValue("끊김 시험 문항");
+  await page.unroute("**/api");
+  // 뒤 시험(업로드)이 보는 1번째 줄 '다른 분 문항'·2문항 상태로 맞춰 둔다
+  await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("다른 분 문항");
+});
+
 test("엑셀(CSV) 업로드: 지금 시험 행만 미리보기 → 적용 → 업로드 전으로 되돌리기", async ({ page }) => {
   await open(page, "an-ed@test.kr");
   const main = page.locator(".main");

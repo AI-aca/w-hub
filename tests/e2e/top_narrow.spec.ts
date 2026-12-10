@@ -1,6 +1,6 @@
 // 위쪽 띠(.top)·카드 머리(.ch) — 좁은 화면(390px)에서 로고·작업 공간 단추·사용자 이름이 한 줄에 들어가고 띠 밖으로 넘치지 않는지,
 // 메뉴를 옆으로 밀 수 있다는 표시(끝 흐림)가 보이는지, 넓은 화면(1360px)은 그대로인지(품질 3차). 560px 아래는 메뉴가 둘째 줄로 내려가 밀지 않아도 다 보이는지(남은 화면 일).
-// 영역 5개(메뉴 순서대로) × 1360·700·390 사진과 측정값. 자료는 시험 DB 의 지어낸 자료. 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 top_narrow/.
+// 영역 5개(메뉴 순서대로) × 1360·700·390 사진과 측정값, 모든 영역을 켠 메뉴 8개 × 360~1360(검수 F9O3). 자료는 시험 DB 의 지어낸 자료. 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 top_narrow/.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
@@ -27,7 +27,13 @@ async function measure(page: Page) {
       // 띠 밖으로 넘친 것: 띠 아래로 내려가거나 화면 오른쪽 밖
       out: kids.filter((k) => k.bottom > r(top)!.bottom + 1 || k.right > innerWidth + 1).length,
       menu_scroll: menu.scrollWidth > menu.clientWidth + 1,
-      menu_fade: getComputedStyle(menu).maskImage !== "none" || getComputedStyle(menu).webkitMaskImage !== "none",
+      // 끝 흐림이 실제로 보이는지: 밀기 그림을 쓰는 브라우저는 흐림 넓이(--mfl·--mfr)가 0 이 아닐 때만(넘치지 않으면 0 — 검수 F9O3), 못 쓰면 흐림 그림이 있으면
+      menu_fade: (() => {
+        const s = getComputedStyle(menu);
+        if (s.maskImage === "none" && s.webkitMaskImage === "none") return false;
+        if (!CSS.supports("animation-timeline", "scroll()")) return true;
+        return ["--mfl", "--mfr"].some((p) => s.getPropertyValue(p).trim() !== "0px");
+      })(),
       // 밀지 않으면 안 보이는 메뉴(메뉴 칸 밖으로 나간 것) — 남은 화면 일: 390 에서 '입시·관리'가 숨어 있던 것
       menu_hidden: [...menu.querySelectorAll("a")].filter((a) => { const b = r(a)!, m = r(menu)!; return b.right > m.right + 1 || b.left < m.left - 1; }).map((a) => a.textContent),
       // 몸통이 띠 바로 아래에서 시작(띠가 두 줄이 되어도 본문을 가리지 않음)
@@ -97,6 +103,40 @@ test("위쪽 띠: 영역 5개 × 1360·700·390 — 메뉴가 밀지 않아도 �
   writeFileSync(`${OUT}/${TAG}_measure.json`, JSON.stringify(rows, null, 1));
 });
 
-test("끝: 시험 DB 입시 영역 다시 끄기", () => {
-  sql(`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`);
+// 검수 F9O3(중간 3): 영역을 모두 켜 메뉴가 8개면 768~950px 에서 로고·작업 공간·'원장'이 두 줄로 꺾이고 '일정·관리'가 흐림 없이 잘렸다(메뉴 5개만 보는 위 시험은 못 잡음).
+// 넓이마다: 로고·작업 공간·사용자 한 줄 · 띠 밖으로 넘침 없음 · 화면 옆 밀림 없음 · 본문이 띠 바로 아래 · 메뉴가 숨으면 반드시 끝 흐림 ·
+// 680px 이상(휴대폰 가로·태블릿·노트북)은 8개 모두 밀지 않아도 보임 · 1100 이상은 로고 글자·사용자 이름까지 그대로(56px).
+test("위쪽 띠: 메뉴 8개(모든 영역 켬) × 360~1360 — 한 줄·넘침 없음, 숨은 메뉴는 끝 흐림, 680 이상은 8개 다 보임", async ({ page }) => {
+  test.setTimeout(120_000);
+  mkdirSync(OUT, { recursive: true });
+  sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz'`); // 시험 DB 만. 끝에 처음 상태로 되돌림
+  await prepare(page);
+  await page.setViewportSize({ width: 1360, height: 860 });
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await page.goto("/#/weiz/students");
+  await expect(page.locator(".top .menu a")).toHaveCount(8, { timeout: 15_000 });
+  const rows: Record<string, unknown>[] = [];
+  for (const w of [1360, 1100, 1099, 1024, 950, 900, 800, 768, 700, 680, 600, 560, 390, 360]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    await page.waitForTimeout(250);
+    await page.mouse.move(1, 1);
+    const m = await measure(page);
+    rows.push({ menus: 8, w, ...m });
+    if ([1360, 1024, 900, 768, 360].includes(w)) await page.screenshot({ path: `${OUT}/${TAG}_menu8_${w}.png` });
+    expect.soft([m.logo_h, m.ws_h, m.me_h].every((h) => h <= 40), `메뉴 8개 ${w}: 로고·작업 공간·사용자가 한 줄(${JSON.stringify(m)})`).toBe(true);
+    expect.soft([m.out, m.page_wide, m.body_gap], `메뉴 8개 ${w}: 띠 밖 넘침·화면 옆 밀림 없음, 본문이 띠 바로 아래`).toEqual([0, false, 0]);
+    if (m.menu_hidden.length || m.menu_scroll) expect.soft(m.menu_fade, `메뉴 8개 ${w}: 숨은 메뉴(${m.menu_hidden})가 있거나 밀 수 있으면 끝이 흐림`).toBe(true);
+    else expect.soft(m.menu_fade, `메뉴 8개 ${w}: 밀 것이 없으면 흐림 없음`).toBe(false);
+    if (w >= 680) expect.soft(m.menu_hidden, `메뉴 8개 ${w}: 밀지 않아도 모두 보임`).toEqual([]);
+    if (w >= 1100) {
+      const full = await page.evaluate(() => [".top .logo", ".top .me button"].map((s) => getComputedStyle(document.querySelector(s)!).fontSize !== "0px"));
+      expect.soft([m.top_h, ...full], `메뉴 8개 ${w}: 줄이지 않은 띠(56px, 로고 글자·사용자 이름 보임)`).toEqual([56, true, true]);
+    }
+  }
+  writeFileSync(`${OUT}/${TAG}_menu8_measure.json`, JSON.stringify(rows, null, 1));
+});
+
+test("끝: 시험 DB 영역 다시 처음 상태로", () => {
+  resetDb();
 });
