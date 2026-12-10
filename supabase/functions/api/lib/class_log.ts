@@ -26,19 +26,28 @@ export async function classNameOf(tx: Tx, id: number | null): Promise<string> {
   return k ? String(k.name) : "";
 }
 
-/** 수강 바뀐 내역. student_id 또는 course_id 로 거른다(둘 다 주면 둘 다). 최근 것부터 */
-export async function enrollHistory(tx: Tx, ws: string, f: { student_id?: string; course_id?: number }, limit = 200) {
+/** 수강 바뀐 내역. student_id 또는 course_id 로 거른다(둘 다 주면 둘 다). 최근 것부터.
+ *  names = 학생 지금 이름·동명 번호를 붙임(과정 단위 rosterHistory). 학생 한 명 화면은 이미 아는 학생이라 붙이지 않는다.
+ *  학생 표는 학생 번호(uuid)로 바로 찾는다(id::text 로 견주면 줄마다 학생 표 전체를 읽음 — 검수 R8kP 중간-2). */
+export async function enrollHistory(tx: Tx, ws: string, f: { student_id?: string; course_id?: number }, limit = 200, names = true) {
   const sid = f.student_id ?? null, cid = f.course_id == null ? null : String(f.course_id);
+  const who = names
+    ? tx`left join lateral (select x.name, x.name_no from people.students x
+           where x.id = case when l.detail->>'student_id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then (l.detail->>'student_id')::uuid end
+             and x.workspace_id = ${ws}) s on true`
+    : tx`left join lateral (select null::text as name, null::int as name_no) s on true`;
+  // 기록 표에서 먼저 최근 limit 줄만 고른 뒤 사람·학생 이름을 붙인다(이름 찾기를 limit 줄에만)
   return await tx`
     select l.id::int as id, l.at, coalesce(u.name, '') as by_name, coalesce(l.detail->>'what', l.action) as what,
            (l.detail->>'course_id')::int as course_id, coalesce(l.detail->>'course', '') as course,
            l.detail->>'student_id' as student_id, coalesce(s.name, '') as name, coalesce(s.name_no, 0)::int as name_no,
            l.detail->'changes' as changes
-    from core.audit_log l left join core.users u on u.email = l.email
-         left join people.students s on s.id::text = l.detail->>'student_id' and s.workspace_id = ${ws}
-    where l.workspace_id = ${ws} and l.area = 'class' and l.action = any(${ENROLL_ACTIONS})
-      and jsonb_typeof(l.detail->'changes') = 'object' and l.detail->'changes' <> '{}'::jsonb
-      and (${sid === null} or l.detail->>'student_id' = ${sid ?? ""})
-      and (${cid === null} or l.detail->>'course_id' = ${cid ?? ""})
-    order by l.at desc, l.id desc limit ${limit}`;
+    from (select a.id, a.at, a.email, a.action, a.detail from core.audit_log a
+          where a.workspace_id = ${ws} and a.area = 'class' and a.action = any(${ENROLL_ACTIONS})
+            and jsonb_typeof(a.detail->'changes') = 'object' and a.detail->'changes' <> '{}'::jsonb
+            and (${sid === null} or a.detail->>'student_id' = ${sid ?? ""})
+            and (${cid === null} or a.detail->>'course_id' = ${cid ?? ""})
+          order by a.at desc, a.id desc limit ${limit}) l
+         left join core.users u on u.email = l.email ${who}
+    order by l.at desc, l.id desc`;
 }

@@ -35,7 +35,7 @@ export default [
         left join lateral (select x.id::int as id, x.stage, x.total, x.gate_status, x.created_at, x.engine from admission.diagnoses x
                            where x.student_id = s.id and x.status = 'active' order by x.created_at desc, x.id desc limit 1) d on true
         where s.workspace_id = ${ws} and t.track = 'sci' and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
-          and (${withDone} or (t.status = 'active' and s.status = 'active')) and (${only === null} or s.id::text = ${only ?? ""})
+          and (${withDone} or (t.status = 'active' and s.status = 'active')) and (${only === null} or s.id = ${only}::uuid)
         order by t.school_year desc, s.name, s.name_no`;
       const years = await tx`select t.school_year, count(*) filter (where t.status = 'active' and s.status = 'active')::int as active, count(*)::int as all
         from people.student_tracks t join people.students s on s.id = t.student_id

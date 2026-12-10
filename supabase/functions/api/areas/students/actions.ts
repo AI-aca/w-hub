@@ -172,10 +172,10 @@ export default [
       // 고친 사람은 이메일 대신 이름으로 보이게 이름 칸을 더한다(남은 화면 일, 화면 기준 3절). 담당 센터 학생일 때만(loadOne 이 먼저 거름)
       const own = await tx`select l.at, l.email, coalesce(u.name, '') as name, l.action, l.detail, 'students' as area from core.audit_log l left join core.users u on u.email = l.email
                            where l.workspace_id = ${ws} and l.area = 'students' and l.detail->>'id' = ${s.id} order by l.at desc limit 50`;
-      // 실전특강 수강 바뀐 내역(수강 추가·반 이동 W2반 → W3반·수강 빼기, lib/class_log.ts)도 같은 목록에 — 수업(또는 성적·주말반) 화면을 볼 수 있는 사람에게만.
+      // 실전특강 수강 바뀐 내역(수강 추가·반 이동 W2반 → W3반·수강 빼기, lib/class_log.ts)도 같은 목록에 — 수업 화면(rosterHistory 와 같은 수업 영역 열람)을 볼 수 있는 사람에게만 — 성적·주말반 화면에는 반편성 점수·메모·반 이동이 없다(검수 R8kP 높음-2).
       // 같은 모양(action·detail.changes)으로 넣고 detail.course 에 과정 이름(그때 이름). 이 줄은 이메일 없이 이름만.
-      const cls = (await areaOpen(tx, me, ws, ["class", "scores_weekly"]))
-        ? (await enrollHistory(tx, ws, { student_id: String(s.id) }, 50)).map((r) => ({
+      const cls = (await areaOpen(tx, me, ws, "class"))
+        ? (await enrollHistory(tx, ws, { student_id: String(s.id) }, 50, false)).map((r) => ({
           at: r.at, email: "", name: r.by_name, action: r.what, detail: { course_id: r.course_id, course: r.course, changes: r.changes }, area: "class" }))
         : [];
       const history = [...own, ...cls].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime()).slice(0, 50);

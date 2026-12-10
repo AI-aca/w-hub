@@ -47,7 +47,7 @@ export default [
           coalesce((select x.school_name from admission.targets x where x.track_id = t.id order by x.sort, x.id limit 1), '') as target
         from people.student_tracks t join people.students s on s.id = t.student_id left join admission.profiles p on p.track_id = t.id
         where s.workspace_id = ${ws} and t.track = 'sci' and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
-          and (${withDone} or (t.status = 'active' and s.status = 'active')) and (${only === null} or s.id::text = ${only ?? ""})
+          and (${withDone} or (t.status = 'active' and s.status = 'active')) and (${only === null} or s.id = ${only}::uuid)
         order by t.school_year desc, s.name, s.name_no`;
       const tids = tracks.map((t) => t.track_id as number);
       // 글자 수만 필요하므로 글 대신 길이를 읽는다(원본 getAllPsProgress 와 같은 계산: 표지 빼고 띄어쓰기 포함·제외)

@@ -88,7 +88,9 @@ export default [
     run: async ({ tx, ws, body, me }) => {
       const cid = await courseOf(tx, ws, body.course_id);
       const sid = str(body.student_id, 40);
-      const [e] = await tx`select ver, class_id::int as class_id, status, scores, note from class.enrollments where course_id = ${cid} and student_id = ${sid}`;
+      // 줄을 잠그고 읽는다(for update): 두 사람이 같은 ver 로 동시에 저장하면 뒤 사람은 앞 사람이 끝날 때까지 기다렸다가 바뀐 ver 를 읽어 409.
+      // 잠금이 없으면 둘 다 옛 ver 를 읽고 통과해 뒤 저장이 앞 저장을 몰래 덮고, 바뀐 내역도 옛 값 기준으로 틀리게 남았다(검수 R8kP 높음-3, 덮어쓰기는 이 PR 전부터 있던 문제).
+      const [e] = await tx`select ver, class_id::int as class_id, status, scores, note from class.enrollments where course_id = ${cid} and student_id = ${sid} for update`;
       if (!e) fail("이 과정의 수강생이 아닙니다.", 404, "not_found");
       sameVer(e.ver, body.ver);
       const r = await refsOf(tx, ws, cid, { class_id: body.class_id });
@@ -100,7 +102,8 @@ export default [
       }
       const [x] = await tx`update class.enrollments set class_id = ${v.class_id}, scores = ${tx.json(v.scores)}, note = ${v.note}, status = ${v.status},
                                   ver = ver + 1, updated_at = now(), updated_by = ${me.email}
-                           where course_id = ${cid} and student_id = ${sid} returning ver`;
+                           where course_id = ${cid} and student_id = ${sid} and ver = ${e.ver} returning ver`;
+      if (!x) fail("다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 하세요.", 409, "conflict"); // 잠금과 함께 두 번째 지킴
       // 바뀐 내역: 누가·언제·어느 과정에서·무엇을 무엇에서 무엇으로(반은 그때 이름). 바뀐 것이 없어도 한 줄 남긴다(전과 같음 — 실전특강 '처음 알려진 해'가 읽음)
       const changes: Record<string, [unknown, unknown]> = {};
       if (v.class_id !== e.class_id) changes["반"] = [await classNameOf(tx, e.class_id), await classNameOf(tx, v.class_id)];

@@ -13,6 +13,7 @@ import type { Tx } from "../../lib/db.ts";
 import type { Run } from "../../lib/registry.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { areaOpen } from "../../lib/area_open.ts";
+import { inCenters } from "../../lib/perm.ts";
 import { loadOne } from "../../lib/student_one.ts";
 import { ADM_WS, AREA as ADM_AREA } from "../../lib/admission_scope.ts";
 import { str } from "../../lib/util.ts";
@@ -26,8 +27,9 @@ import admIq from "../admission/interview.ts";
 
 type J = Record<string, unknown>;
 
-async function student(r: Run): Promise<string> {
-  return String((await loadOne(r.tx, r.ws, str(r.body.id, 40), r.access!)).id);
+async function student(r: Run): Promise<{ id: string; center_id: number | null }> {
+  const s = await loadOne(r.tx, r.ws, str(r.body.id, 40), r.access!);
+  return { id: String(s.id), center_id: (s.center_id ?? null) as number | null };
 }
 
 /** 입시 목록 동작을 그 학생 줄만 받도록 부른다(권한은 이미 확인한 입시 권한으로). 목록과 같은 코드·같은 조건 */
@@ -47,7 +49,7 @@ export default [
   defineAction({
     name: "studentScores", who: { area: "students", need: "viewer" },
     run: async (r) => {
-      const sid = await student(r);
+      const sid = (await student(r)).id;
       const ma = await areaOpen(r.tx, r.me, r.ws, "scores_mock");
       const na = await areaOpen(r.tx, r.me, r.ws, "scores_naesin");
       return {
@@ -58,15 +60,19 @@ export default [
     },
   }),
 
-  /** [실전특강] 탭: 듣는(들었던) 과정·반 + 지금 수강 반의 평가 요약·집중관리 여부·저장된 리포트 */
+  /** [실전특강] 탭: 듣는(들었던) 과정·반 + 지금 수강 반의 평가 요약·집중관리 여부·저장된 리포트.
+   *  영역마다 그 화면이 보여 주는 것만(검수 R8kP 높음-2):
+   *    수업 화면(수업 열람) = 수강 줄 전부(빠짐·닫은 과정 포함, rosterList 와 같이 과정·반·상태. 1·2지망 없음)
+   *    성적·주말반 화면(성적·주말반 열람) = 반에 수강 중인 줄만(evalClass·reportData 가 보는 학생) + 그 줄의 1·2지망·평가·집중관리·리포트
+   *    둘 다 있으면 합친 것. 둘 다 없으면 courses = null */
   defineAction({
     name: "studentClass", who: { area: "students", need: "viewer" },
     run: async (r) => {
       const { tx, ws, me } = r;
-      const sid = await student(r);
-      // 수강 줄(과정·반)은 수업 또는 성적·주말반 화면을 볼 수 있는 사람(classMeta 와 같은 두 영역)
-      if (!(await areaOpen(tx, me, ws, ["class", "scores_weekly"]))) return { ok: true, student_id: sid, courses: null };
+      const sid = (await student(r)).id;
+      const seeClass = !!(await areaOpen(tx, me, ws, "class"));
       const seeEval = !!(await areaOpen(tx, me, ws, "scores_weekly"));
+      if (!seeClass && !seeEval) return { ok: true, student_id: sid, courses: null, see_eval: false };
       const rows = await tx`
         select e.course_id::int as course_id, c.name as course, c.active as course_active, e.class_id::int as class_id, coalesce(k.name, '') as class_name,
                e.status, e.hope1, e.hope2, ${termPick(tx)}::int as term_id
@@ -75,16 +81,20 @@ export default [
         order by (e.status = 'active' and c.active) desc, c.sort, c.name`;
       const courses: J[] = [];
       for (const e of rows) {
+        const evalRow = seeEval && e.status === "active" && e.class_id != null; // 성적·주말반 화면에 이 학생이 보이는 줄
+        if (!seeClass && !evalRow) continue;
         const term = e.term_id as number | null;
         const [t] = term ? await tx`select name from class.terms where id = ${term}` : [];
         const now = e.status === "active" && e.course_active === true;
-        let weekly: J | null = null;
-        if (seeEval) {
+        const c: J = { course_id: e.course_id, course: e.course, course_active: e.course_active, class_id: e.class_id, class_name: e.class_name,
+          status: e.status, now, term_id: term, term: t?.name ?? "", weekly: null };
+        if (evalRow) {
+          c.hope1 = e.hope1 ?? ""; c.hope2 = e.hope2 ?? "";
           const reports = await tx`select r.term_id::int as term_id, t.name as term, r.k, r.updated_at from class.reports r join class.terms t on t.id = r.term_id
                                    where r.student_id = ${sid} and t.course_id = ${e.course_id} order by t.starts_on desc nulls last, t.id desc, r.k`;
           let ev: J | null = null, focus: J | null = null, report_ks: J[] = [];
-          // 평가는 지금 수강 중인 반만(evalClass 와 같이 그 반 수강 중 학생 기준 계산). 빠진 학생·반 없음은 null
-          if (now && term && e.class_id) {
+          // 평가는 쓰는 과정의 학기가 있을 때(evalClass 와 같이 그 반 수강 중 학생 기준 계산)
+          if (now && term) {
             const d = await evalData(tx, term, e.course_id as number, e.class_id as number);
             const me1 = d.rows.find((x) => x.student_id === sid);
             if (me1 && me1.final != null) {
@@ -92,14 +102,15 @@ export default [
                 weak: me1.weak, weak_name: me1.weak != null ? (d.subjects.find((x) => x.id === me1.weak)?.name ?? "") : "" };
             }
             const { wins, w } = await focusWin(tx, term, undefined);
-            const d2 = await evalData(tx, term, e.course_id as number, e.class_id as number, w.upto);
+            // 집중관리 차수가 마지막 주까지 덮으면 같은 계산 → 다시 하지 않음(검수 R8kP 중간-2)
+            const last = d.weeks.length ? d.weeks[d.weeks.length - 1].no : 0;
+            const d2 = w.upto >= last ? d : await evalData(tx, term, e.course_id as number, e.class_id as number, w.upto);
             focus = { k: w.k, label: w.label, in_focus: focusTop(d2.list).some((x) => x.student_id === sid) };
             report_ks = wins.filter((x) => x.k >= 1).map((x) => ({ k: x.k, label: x.label }));
           }
-          weekly = { eval: ev, focus, report_ks, reports };
+          c.weekly = { eval: ev, focus, report_ks, reports };
         }
-        courses.push({ course_id: e.course_id, course: e.course, course_active: e.course_active, class_id: e.class_id, class_name: e.class_name,
-          status: e.status, now, hope1: e.hope1 ?? "", hope2: e.hope2 ?? "", term_id: term, term: t?.name ?? "", weekly });
+        courses.push(c);
       }
       return { ok: true, student_id: sid, courses, see_eval: seeEval };
     },
@@ -110,14 +121,14 @@ export default [
     name: "studentAdmission", who: { area: "students", need: "viewer" },
     run: async (r) => {
       const { tx, ws, me } = r;
-      const sid = await student(r);
+      const s = await student(r), sid = s.id;
       const aa = ws === ADM_WS ? await areaOpen(tx, me, ws, ADM_AREA) : null;
-      if (!aa) return { ok: true, student_id: sid, admission: null };
+      // 입시 권한의 센터 범위 밖이면 등록 여부와 상관없이 '없음' — 입시 화면(admStudent)처럼 등록했는지조차 알리지 않는다(검수 R8kP 중간-1)
+      if (!aa || !inCenters(aa, s.center_id)) return { ok: true, student_id: sid, admission: null };
       const ra: Run = { ...r, access: aa };
       const [reg] = await tx`select exists (select 1 from people.student_tracks where student_id = ${sid} and track = 'sci') as ok`;
       if (!reg.ok) return { ok: true, student_id: sid, admission: { registered: false, target: null, tracks: [] } };
       const list = await admRows(admStudents, "admList", ra, sid);
-      // 등록은 있는데 입시 목록에 안 나오면 = 입시 권한의 센터 범위 밖 → 입시 화면과 같이 '없음'
       if (!list.rows.length) return { ok: true, student_id: sid, admission: null };
       const essay = new Map((await admRows(admEssay, "admEssayList", ra, sid)).rows.map((x) => [x.track_id, x]));
       const iq = new Map((await admRows(admIq, "admIqList", ra, sid)).rows.map((x) => [x.track_id, x]));

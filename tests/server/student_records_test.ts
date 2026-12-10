@@ -207,7 +207,7 @@ Deno.test({ name: "탭 조회 [실전특강]: 과정·반·평가 요약(evalCla
   eq([arch.now, arch.class_name, arch.weekly.eval, arch.weekly.focus.in_focus], [true, "W2반(옛)", null, false], "보관 학생: 수강 줄 그대로(지금 이름), 평가 기록이 없어 요약 없음");
   ok200(await save(T.owner, S.기록보, await enr(S.기록보), { status: "left" }));
   const left = ok200(await W(T.owner, "studentClass", { id: S.기록보 })).courses[0];
-  eq([left.weekly.eval, left.weekly.focus, left.now, left.status], [null, null, false, "left"], "빠진 학생: 평가 요약·집중관리 없음, 수강 줄은 보임");
+  eq([left.weekly, left.now, left.status, "hope1" in left], [null, false, "left", false], "빠진 학생: 성적·주말반 화면에 안 보이는 줄이라 평가 묶음·지망 없음, 수강 줄은 보임(수업 화면)");
   await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area in ('class', 'scores_weekly')`;
   eq(ok200(await W(T.cls, "studentClass", { id: S.기록가 })).courses, null, "두 영역 다 꺼짐: 없음");
   await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('class', 'scores_weekly')`;
@@ -231,6 +231,89 @@ Deno.test({ name: "탭 조회 [입시]: 안 열린 영역은 없음, 등록 안 
   eq((await W(T.adx, "admList", { student_id: S.기록가, include_done: true })).json.rows.length, 0);
   eq((await W(T.owner, "admList", { student_id: "x" })).status, 400);
   await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`;
+}});
+
+// ── PR #81 검수(R8kP3mN6vQ2wX9z) 고침 시험 ──
+
+Deno.test({ name: "검수 높음-1·2: 수업·성적주말반 두 영역 — 권한(한쪽만·둘 다) × 열림(한쪽만·둘 다·둘 다 닫힘) 표 전부가 각 영역 자기 화면과 같음", ...opts, fn: async () => {
+  // 기록가: 쓰는 과정 W3반 수강 중 + 닫은 과정에서 빠짐(줄 두 개). 1·2지망은 성적·주말반 화면(evalClass)에만 있는 칸
+  ok200(await W(T.owner, "classSetup", { kind: "course", name: "닫은 가상과정" }));
+  const closed = ((await W(T.owner, "classMeta")).json.courses as J[]).find((c) => c.name === "닫은 가상과정")!.id;
+  ok200(await W(T.owner, "rosterAdd", { course_id: closed, student_ids: [S.기록가] }));
+  const ce = ((await W(T.owner, "rosterList", { course_id: closed })).json.rows as J[])[0];
+  ok200(await W(T.owner, "rosterSave", { course_id: closed, student_id: S.기록가, ver: ce.ver, class_id: null, scores: {}, note: "닫은 과정 메모", status: "left" }));
+  ok200(await W(T.owner, "classSetup", { kind: "course", id: closed, name: "닫은 가상과정", active: false }));
+  await sql`update class.enrollments set hope1 = '가상과학고', hope2 = '가상영재고' where student_id = ${S.기록가}`;
+  const accts: [string, string[]][] = [["mC", ["class"]], ["mW", ["scores_weekly"]], ["mB", ["class", "scores_weekly"]]];
+  for (const [u, areas] of accts) {
+    await login(`${u}@test.kr`, u);
+    ok200(await call({ action: "userSave", token: T.owner, email: `${u}@test.kr`, status: "approved", memberships: [m("students", "viewer"), ...areas.map((a) => m(a, "viewer"))] }));
+    T[u] = await login(`${u}@test.kr`, u);
+  }
+  const rows: string[] = [];
+  for (const [cr, wr] of [[true, true], [true, false], [false, true], [false, false]]) {
+    await sql`update core.workspace_areas set ready = ${cr} where workspace_id = 'weiz' and area = 'class'`;
+    await sql`update core.workspace_areas set ready = ${wr} where workspace_id = 'weiz' and area = 'scores_weekly'`;
+    for (const [u, areas] of accts) {
+      const seeC = areas.includes("class") && cr, seeW = areas.includes("scores_weekly") && wr;
+      const tag = `${u} 수업${cr ? "열림" : "닫힘"} 주말반${wr ? "열림" : "닫힘"}`;
+      // 영역 자기 화면
+      eq((await W(T[u], "rosterHistory", { course_id: I.course })).status, seeC ? 200 : 403, `${tag}: rosterHistory`);
+      eq((await W(T[u], "evalClass", { term_id: I.term, class_id: I.W3 })).status, seeW ? 200 : 403, `${tag}: evalClass`);
+      // 학생 화면
+      const hist = (ok200(await W(T[u], "studentGet", { id: S.기록가 })).history as J[]).filter((x) => x.area === "class");
+      eq(hist.length > 0, seeC, `${tag}: 바뀐 내역의 수강 줄은 수업 화면을 볼 때만`);
+      const sc = ok200(await W(T[u], "studentClass", { id: S.기록가 }));
+      if (!seeC && !seeW) { eq(sc.courses, null, `${tag}: 없음`); rows.push(`${tag}: 없음`); continue; }
+      eq(sc.see_eval, seeW, `${tag}: see_eval`);
+      // 수업 화면은 모든 수강 줄(빠짐·닫은 과정 포함), 주말반 화면만이면 쓰는 반에 수강 중인 줄만
+      eq(sc.courses.map((c: J) => c.course).sort(), seeC ? ["2028 영재학교반", "닫은 가상과정"] : ["2028 영재학교반"], `${tag}: 수강 줄`);
+      for (const c of sc.courses as J[]) {
+        const wv = seeW && c.status === "active" && c.class_id != null;
+        eq(["hope1" in c, "hope2" in c], [wv, wv], `${tag} ${c.course}: 1·2지망은 주말반 화면에서 보이는 줄만`);
+        eq(c.weekly != null, wv, `${tag} ${c.course}: 평가 묶음`);
+      }
+      rows.push(`${tag}: 줄 ${sc.courses.length}, 지망 ${sc.courses.some((c: J) => "hope1" in c)}, 수강 내역 ${hist.length}`);
+    }
+  }
+  await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('class', 'scores_weekly')`;
+  console.log(rows.join("\n"));
+}});
+
+Deno.test({ name: "검수 높음-3: rosterSave 를 같은 ver 로 동시에 저장하면 하나만 저장(다른 하나 409), 기록은 저장된 것과 맞음 — 10번", ...opts, fn: async () => {
+  for (let i = 0; i < 10; i++) {
+    await Promise.all([1, 2, 3].map(() => W(T.owner, "studentGet", { id: S.기록가 }))); // 연결 3개를 미리 엶(동시에 돌게)
+    const e = await enr(S.기록가);
+    const to = e.class_id === I.W3 ? I.W2 : I.W3;
+    const [a, b] = await Promise.all([save(T.cls, S.기록가, e, { class_id: to }), save(T.cls2, S.기록가, e, { note: `동시메모${i}` })]);
+    eq([a.status, b.status].sort(), [200, 409], `${i}회: 하나만 저장`);
+    const after = await enr(S.기록가);
+    eq(after.ver, e.ver + 1, `${i}회: ver 하나만 오름`);
+    const [last] = ok200(await W(T.owner, "rosterHistory", { course_id: I.course })).rows as J[];
+    if (a.status === 200) eq([after.class_id, after.note, last.what], [to, e.note, "반 이동"], `${i}회: 반 이동만 저장·기록`);
+    else eq([after.class_id, after.note, last.changes.메모], [e.class_id, `동시메모${i}`, [e.note, `동시메모${i}`]], `${i}회: 메모만 저장·기록`);
+  }
+  // 기록가를 W3반 수강 중으로 되돌림
+  const e = await enr(S.기록가);
+  ok200(await save(T.owner, S.기록가, e, { class_id: I.W3, status: "active" }));
+}});
+
+Deno.test({ name: "검수 중간-1: 입시 권한 센터 밖 학생은 등록했든 안 했든 '없음'(입시 화면 admStudent 와 같이 등록 여부를 알리지 않음)", ...opts, fn: async () => {
+  await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`;
+  eq((await W(T.adx, "admStudent", { student_id: S.기록영 })).status, 404, "입시 화면: 미등록 송도 학생 없음");
+  eq((await W(T.adx, "admStudent", { student_id: S.기록가 })).status, 404, "입시 화면: 등록 송도 학생 없음");
+  eq(ok200(await W(T.adx, "studentAdmission", { id: S.기록영 })).admission, null, "학생 화면: 미등록 송도 학생도 없음");
+  eq(ok200(await W(T.adx, "studentAdmission", { id: S.기록가 })).admission, null, "학생 화면: 등록 송도 학생 없음");
+  eq(ok200(await W(T.cadm, "studentAdmission", { id: S.기록영 })).admission, { registered: false, target: null, tracks: [] }, "센터 안이면 미등록 안내");
+  await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`;
+}});
+
+Deno.test({ name: "검수 낮음-1: 입시 목록의 학생 거르기는 대문자 학생 번호도 같은 줄", ...opts, fn: async () => {
+  for (const a of ["admList", "admEssayList", "admIqList"]) {
+    const lo = ok200(await W(T.owner, a, { include_done: true, student_id: S.기록가 })).rows.length;
+    const up = ok200(await W(T.owner, a, { include_done: true, student_id: S.기록가.toUpperCase() })).rows.length;
+    eq([lo, up], [1, 1], a);
+  }
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => {

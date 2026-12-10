@@ -30,7 +30,7 @@ export default [
              and coalesce(j.heartbeat_at, j.started_at, j.created_at) >= now() - make_interval(mins => ${STEP_LIMIT_MIN})) as running
         from people.student_tracks t join people.students s on s.id = t.student_id
         where s.workspace_id = ${ws} and t.track = 'sci' and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
-          and (${withDone} or (t.status = 'active' and s.status = 'active')) and (${only === null} or s.id::text = ${only ?? ""})`;
+          and (${withDone} or (t.status = 'active' and s.status = 'active')) and (${only === null} or s.id = ${only}::uuid)`;
       return { ok: true, rows };
     },
   }),

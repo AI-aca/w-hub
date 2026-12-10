@@ -26,7 +26,7 @@ export function onlyStudent(b: Record<string, unknown>): string | null {
   if (b.student_id == null || b.student_id === "") return null;
   const sid = String(b.student_id);
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sid)) fail("학생을 고르세요.");
-  return sid;
+  return sid.toLowerCase(); // 학생 번호는 소문자로(대문자로 받아도 같은 학생 — 검수 R8kP 낮음-1)
 }
 
 export interface AdmStudent { id: string; name: string; name_no: number; center_id: number | null; school_name: string; memo: string; status: string }

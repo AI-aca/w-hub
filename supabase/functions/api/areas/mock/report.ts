@@ -60,9 +60,9 @@ export async function mockScoresFor(tx: Tx, ws: string, ids: string[]) {
                         order by a.school_year desc, a.round desc, a.id desc limit ${MAX_EXAMS}`;
   const want = new Set(ids);
   const exams: Record<string, unknown>[] = [], rows: Record<string, unknown>[] = [];
-  for (const x of list) {
-    const e = await examOf(tx, ws, x.id);
-    const sh = await loadSheet(tx, e.id);
+  // 시험들을 한꺼번에 읽는다(한 연결에 질의를 이어 보내 왕복을 줄임 — 검수 R8kP 중간-2). 계산·결과 순서는 시험 순서 그대로
+  const loaded = await Promise.all(list.map(async (x) => { const e = await examOf(tx, ws, x.id); return { e, sh: await loadSheet(tx, e.id) }; }));
+  for (const { e, sh } of loaded) {
     const k = calc(toCalc(e, sh)); // toCalc 는 응시 줄마다 이름 칸을 채우므로 k.rows 순서 = sh.takers 순서
     const conv = k.cols.conv;
     exams.push({ id: e.id, school_year: e.school_year, round: e.round, title: e.title, date: e.date ?? "", in_mock_total: e.in_mock_total,
