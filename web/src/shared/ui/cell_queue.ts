@@ -105,8 +105,21 @@ export function cellQueue<Q extends Held>(o: {
   const auto = async () => {
     for (const q of [...m.values()]) { if (q.stuck) continue; if ((await queue(q, false)) === "offline") break; }
   };
+  let after: (() => void) | null = null; // 5초 다시 보내기 뒤 부를 화면 다시 그리기(마지막으로 켠 화면 것)
+  const arm = (fn: () => void) => {
+    after = fn;
+    if (loopAlive(stop)) return; // stopLoops 로 멈춘 손잡이면 다시 켬
+    stop = every(5000, async () => {
+      await auto(); after?.();
+      if ([...m.values()].some((q) => !q.stuck)) return true;
+      stop = null; return false;
+    });
+  };
   const retryNow = async () => {
     for (const q of [...m.values()]) { q.stuck = false; q.fails = 0; if ((await queue(q, false)) === "offline") break; }
+    // 멈춘 칸을 손으로 풀어 보냈는데 또 못 보냈으면(연결 끊김 등) 5초 다시 보내기를 다시 켠다.
+    // 모든 칸이 멈춰 타이머가 꺼진 뒤라면 켜 주지 않으면 '연결되면 다시 보냅니다'라고 하고는 보내지 않는다(PR #80 고침 확인 검수 F-2)
+    if (after && [...m.values()].some((q) => !q.stuck)) arm(after);
   };
   return {
     get size() { return m.size; },
@@ -117,15 +130,7 @@ export function cellQueue<Q extends Held>(o: {
     current: (k) => latest.get(k),
     stamp: () => ({ tok: token.get(), ws: currentWs() }),
     send: (q) => queue(q, true),
-    retryNow, clear,
-    arm(after) {
-      if (loopAlive(stop)) return; // stopLoops 로 멈춘 손잡이면 다시 켬
-      stop = every(5000, async () => {
-        await auto(); after();
-        if ([...m.values()].some((q) => !q.stuck)) return true;
-        stop = null; return false;
-      });
-    },
+    retryNow, clear, arm,
   };
 }
 

@@ -60,9 +60,13 @@ async function loadFiles(): Promise<void> {
   for (const f of X.files) if (f.job_id && !X.watching.has(f.id) && !X.st[f.id] && !X.up.some((u) => u.fileId === f.id && (u.state === "par" || u.state === "upl"))) void resume(f);
   flow.redraw();
 }
+/** 저장된 사례 목록 받기 순번: 거르기·검색을 빠르게 바꾸면 앞 요청의 응답이 늦게 와 새 결과를 덮을 수 있어 가장 나중 요청의 응답만 쓴다 */
+let savedSeq = 0;
 async function loadSaved(append = false): Promise<void> {
+  const my = ++savedSeq;
   const r = await api<{ rows: ExRow[]; more: boolean; total: number; counts: Record<string, number> }>("admExList",
     { category: X.f.cat, outcome: X.f.out, q: X.f.q, offset: append ? X.rows.length : 0 });
+  if (my !== savedSeq) return; // 뒤에 보낸 요청이 있음 → 이 응답은 옛 조건의 것(PR #80 고침 확인 검수 5절 흔들림 원인)
   X.rows = append ? [...X.rows, ...r.rows] : r.rows; X.more = r.more; X.total = r.total; X.counts = r.counts; X.sLoaded = true; X.sErr = "";
   flow.redraw();
 }
