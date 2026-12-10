@@ -167,3 +167,26 @@ test("F-3: 다른 칸이 아직 저장 안 됐는데 충돌 창에서 [다른 �
   expect(await dbTest(request, S.a, "가상두리")).toBe(40);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
+
+test("G-1: 두 칸이 모두 서버 오류 3번으로 멈춘 뒤 끊긴 채 [지금 다시 보내기]를 누르면 두 칸 모두 풀려, 연결되면 둘 다 저절로 저장된다", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  await other(request, S.a, "가상하나", 55);
+  await other(request, S.a, "가상두리", 45);
+  await as(page, "owner@test.kr", "원장");
+  const g = await gate(page);
+  await page.goto(`/#/weiz/class/${S.term}/input/${S.sess}/${S.a}`);
+  await expect(cell(page, "가상두리", "test")).toHaveValue("45");
+  g.mode = "500";
+  await cell(page, "가상하나", "test").fill("66"); await cell(page, "가상하나", "test").blur();
+  await cell(page, "가상두리", "test").fill("56"); await cell(page, "가상두리", "test").blur();
+  await expect(status(page)).toContainText("저장 못 한 칸 2개 · 서버 오류", { timeout: 40_000 });
+  await expect.poll(() => g.sent.length).toBe(6);
+  g.mode = "down";
+  await retryBtn(page).click();
+  await expect(status(page)).toContainText("저장 안 된 칸 2개"); // 둘 다 멈춤이 풀림(예전엔 첫 칸만)
+  g.mode = "pass";
+  await expect.poll(() => dbTest(request, S.a, "가상하나"), { timeout: 15_000 }).toBe(66);
+  await expect.poll(() => dbTest(request, S.a, "가상두리"), { timeout: 15_000 }).toBe(56);
+  await expect(status(page)).toContainText("저장됨");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});

@@ -116,7 +116,10 @@ export function cellQueue<Q extends Held>(o: {
     });
   };
   const retryNow = async () => {
-    for (const q of [...m.values()]) { q.stuck = false; q.fails = 0; if ((await queue(q, false)) === "offline") break; }
+    // 먼저 모든 칸의 멈춤을 푼 뒤 차례로 보낸다: 보내다가 연결이 끊겨 멈춰도 뒤 칸이 '멈춤'에 남지 않고 5초 다시 보내기를 탄다(PR #82 검수 G-1)
+    const all = [...m.values()];
+    for (const q of all) { q.stuck = false; q.fails = 0; }
+    for (const q of all) { if ((await queue(q, false)) === "offline") break; }
     // 멈춘 칸을 손으로 풀어 보냈는데 또 못 보냈으면(연결 끊김 등) 5초 다시 보내기를 다시 켠다.
     // 모든 칸이 멈춰 타이머가 꺼진 뒤라면 켜 주지 않으면 '연결되면 다시 보냅니다'라고 하고는 보내지 않는다(PR #80 고침 확인 검수 F-2)
     if (after && [...m.values()].some((q) => !q.stuck)) arm(after);
