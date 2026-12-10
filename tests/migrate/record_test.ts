@@ -193,7 +193,7 @@ Deno.test("생기부분석 → W-HUB 입시 옮기기(6-7)", async (t) => {
     const oldS = serveStorage(port()), newS = serveStorage(port());
     try {
       const enc = (s: string) => new TextEncoder().encode(s);
-      oldS.files.set("records/gasang/new1.pdf", enc("%PDF1")); oldS.files.set("records/gasang/link.pdf", enc("%PDF-22"));
+      oldS.files.set("records/gasang/new1.pdf", enc("%PDF-")); oldS.files.set("records/gasang/link.pdf", enc("%PDF-22"));
       oldS.files.set("records/gasang/skip.pdf", enc("%PD")); oldS.files.set("exemplar-pdfs/gasang/x1.pdf", enc("%PDF-x1-9"));
       // 줄에 이어지지 않은 옛 파일(옮기지 않고 건수만): records 2개(폴더 안 1개 포함)
       oldS.files.set("records/gasang/old/re-upload.pdf", enc("%PDF-old")); oldS.files.set("records/loose.pdf", enc("%PDF-loose"));
