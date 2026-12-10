@@ -131,3 +131,51 @@ Deno.test("화면 점검 기록: 합치기·학년도·PC 경로 없음·직접 
     eq(new TextDecoder().decode(L.fakePdf("a (b) c").subarray(0, 5)), "%PDF-");
   });
 });
+
+Deno.test("화면 점검 되풀이·접속 표시(검수 M4 높음·중간): 남의 작업 숨김 · 폭주 멈추개 · 접속 표시는 안에서 답함", async (t) => {
+  await t.step("남의 끝나지 않은 작업 번호만 지운다 · 내 작업은 그대로 · 다른 동작은 건드리지 않음", () => {
+    const own = ownWith();
+    const ex = { ok: true, files: [{ id: 1, job_id: "job-real", job_kind: "ex_parse" }, { id: 2, job_id: "job-mine", job_kind: "ex_parse" }, { id: 3, job_id: null }] };
+    eq(L.hideForeignJobs("admExFiles", ex, own), 1);
+    eq(ex.files.map((f) => f.job_id), [null, "job-mine", null]);
+    eq(ex.files[0].job_kind, null);
+    const pend = { ok: true, items: [{ student_id: OTHER, job_id: "job-real2", job_kind: "record_diag" }] };
+    eq(L.hideForeignJobs("admPending", pend, own), 1);
+    eq(pend.items[0], { student_id: OTHER, job_id: null, job_kind: null });
+    const other = { ok: true, files: [{ job_id: "job-real" }] };
+    eq(L.hideForeignJobs("admList", other, own), 0);
+    eq(other.files[0].job_id, "job-real");
+    eq(L.hideForeignJobs("admExFiles", { ok: true }, own), 0, "목록이 없는 답");
+  });
+  await t.step("폭주 멈추개: 같은 동작이 한도를 넘는 순간·모두 합한 수가 넘는 순간 멈춤 · 시간이 지나면 다시 셈", () => {
+    const lim = L.makeLimiter({ windowMs: 1000, perAction: 3, total: 5 });
+    eq([lim("a", 0), lim("a", 10), lim("a", 20)], ["", "", ""]);
+    ok(lim("a", 30).includes("'a'"), "같은 동작 4번째에 멈춤");
+    const lim2 = L.makeLimiter({ windowMs: 1000, perAction: 3, total: 5 });
+    eq(["a", "b", "c", "d", "e"].map((k, i) => lim2(k, i)), ["", "", "", "", ""]);
+    ok(lim2("f", 5).includes("요청 6번"), "모두 합해 6번째에 멈춤");
+    const lim3 = L.makeLimiter({ windowMs: 1000, perAction: 3, total: 5 });
+    for (let i = 0; i < 20; i++) eq(lim3("a", i * 400), "", "3~5초 간격 확인처럼 띄엄띄엄이면 멈추지 않음");
+    const d = L.makeLimiter();
+    for (let i = 0; i < 30; i++) eq(d("x", i), "");
+    ok(d("x", 30) !== "", "기본: 10초 안 같은 요청 31번째에 멈춤");
+  });
+  await t.step("접속 표시: naesinPing 은 보내지 않고 빈 답 · mockRev ping 은 끄고 보냄 · 백업은 점검 학년도", () => {
+    const c = cfg();
+    eq(L.stubOf("naesinPing", { action: "naesinPing", id: 1 }, c)?.reply, { ok: true, viewers: [] });
+    eq(L.stubOf("mockRev", { action: "mockRev", id: 3, ping: true }, c)?.body, { action: "mockRev", id: 3, ping: false });
+    eq(L.stubOf("mockRev", { action: "mockRev", id: 3 }, c), null);
+    eq(L.stubOf("admBackup", { action: "admBackup" }, c)?.body, { action: "admBackup", school_year: YEAR });
+    eq(L.stubOf("admBackup", { action: "admBackup", school_year: YEAR }, c), null);
+    eq(L.stubOf("admList", { action: "admList" }, c), null);
+    ok(!allowed("mockRev", { id: 3, ping: true }), "ping 이 살아 있으면 막음(쓰기)");
+    ok(allowed("mockRev", { id: 3, ping: false }) && allowed("mockRev", { id: 3 }), "ping 없는 읽기는 보냄");
+    ok(allowed("naesinRev", { id: 1 }), "naesinRev 는 읽기");
+    ok(!allowed("naesinPing", { id: 1 }), "naesinPing 이 서버로 가려 하면 막음");
+  });
+  await t.step("이름 머리 뒤에 빈칸만 있으면 이번 점검 학생으로 보지 않음(검수 M4 낮음)", () => {
+    ok(!allowed("studentSave", { name: `${PFX} ` }));
+    ok(!allowed("studentSave", { name: PFX }));
+    ok(allowed("studentSave", { name: `${PFX}1` }));
+  });
+});

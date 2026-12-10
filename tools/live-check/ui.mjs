@@ -52,7 +52,7 @@ export async function run(o) {
   if (o.reuse && (!UUID.test(o.reuse) || !(prev?.students ?? []).includes(o.reuse))) throw new Error("--reuse 는 같은 --run·--out 의 기록 파일에 있는 가상 학생 번호만 됩니다.");
   const web = o.web.endsWith("/") ? o.web : o.web + "/";
   const say = (s) => { if (!o.quiet) console.log(scrub(s, o.session)); };
-  const rep = { run_id: runId, stamp, web: new URL(web).host, year, area_ready: null, area_opened_in_browser: false, ai: null, steps: [], students: [], files: [], blocked_outside: [], ai_unchecked: 0 };
+  const rep = { run_id: runId, stamp, web: new URL(web).host, year, area_ready: null, area_opened_in_browser: false, ai: null, steps: [], students: [], files: [], blocked_outside: [], halted: "", ai_unchecked: 0 };
   const saveIds = () => writeFileSync(idFile, JSON.stringify(mergeIds(readIds(), runId, rep.students, rep.files), null, 1));
   const S = { center: null, sid: o.reuse ?? null, track: null, diag: null, school: null, me: null, essay: false };
   saveIds();
@@ -63,11 +63,17 @@ export async function run(o) {
   const ctx = await browser.newContext({ viewport: WIDE, locale: "ko-KR", acceptDownloads: true, serviceWorkers: "block" });
   let cur = null;
   const blockedNote = (x) => { const t = scrub(`${x.a}: ${x.why}${x.layer ? ` (${x.layer})` : ""}`, o.session).slice(0, 160); const to = cur ? cur.blocked : rep.blocked_outside; if (to.length < 20) to.push(t); };
-  await installGuard(ctx, { cfg, own, ws, open: o.openClosed, onBlocked: blockedNote });
+  const noteOf = (x) => { if (!cur) return; const t = scrub(`${x.a}: ${x.what}`, o.session).slice(0, 160); if (!cur.notes.includes(t) && cur.notes.length < 20) cur.notes.push(t); };
+  // 폭주 멈추개가 걸리면(같은 요청 되풀이 등): 그 뒤 모든 요청은 installGuard 가 막고, 여기서 화면을 바로 닫고 남은 단계를 돌리지 않는다
+  let trip = null;
+  const tripped = new Promise((ok) => { trip = ok; });
+  const onTrip = (why) => { rep.halted = scrub(why, o.session); trip(why); void page?.close().catch(() => {}); };
+  await installGuard(ctx, { cfg, own, ws, open: o.openClosed, onBlocked: blockedNote, onNote: noteOf, onTrip, limits: o.limits });
   // 세션 글자: 화면이 읽는 자리에 처음 한 번만(화면이 로그아웃·만료로 지우면 다시 넣지 않음 — 그 상황이 그대로 보이게)
   await ctx.addInitScript(([k, t]) => { try { if (!sessionStorage.getItem("__lc")) { localStorage.setItem(k, t); sessionStorage.setItem("__lc", "1"); } } catch { /* 저장 불가 */ } },
     ["whub_token", o.session]);
-  const page = await ctx.newPage();
+  let page = null;
+  page = await ctx.newPage();
   page.setDefaultTimeout(60_000); // 느린 PC·바쁜 서버에서도 한 동작에 60초까지
 
   // 단계마다 모으는 것: 콘솔 오류 · 화면 오류 · 서버 오류 응답(동작 이름·코드) · 오류 알림
@@ -132,22 +138,24 @@ export async function run(o) {
   const first = (m, ms) => Promise.race(Object.entries(m).map(([k, l]) => l.waitFor({ timeout: ms }).then(() => k, () => "timeout")));
   const only = o.only ? new Set(o.only) : null, skip = new Set(o.skip ?? []);
   async function step(key, name, fn) {
-    if ((only && !only.has(key)) || skip.has(key)) return;
+    if ((only && !only.has(key)) || skip.has(key) || rep.halted) return;
     const t0 = Date.now();
-    cur = { no: rep.steps.length + 1, key, name, result: "통과", ms: 0, note: "", shots: [], console: [], pageerror: [], api: [], toasts: [], blocked: [] };
+    cur = { no: rep.steps.length + 1, key, name, result: "통과", ms: 0, note: "", shots: [], console: [], pageerror: [], api: [], toasts: [], blocked: [], notes: [] };
     try {
-      cur.note = (await fn()) ?? "";
+      const run1 = fn();
+      run1.catch(() => {}); // 멈춘 뒤 닫힌 화면에서 나는 실패는 버린다(이미 '멈춤'으로 적음)
+      cur.note = (await Promise.race([run1, tripped.then((why) => { throw new Error(`도구가 스스로 멈춤(${why})`); })])) ?? "";
     } catch (e) {
       if (e instanceof Skip) { cur.result = "건너뜀"; cur.note = e.message; if (e.ai) cur.ai_unchecked = true; } else {
         cur.result = "실패"; cur.note = String(e?.message ?? e).split("\n")[0].slice(0, 200);
         // 화면이 서버에 닿지 못한 경우(연결 오류 화면)는 화면 고장이 아니라 연결 문제로 따로 적는다
-        if (await page.getByRole("heading", { name: "연결 오류" }).count().catch(() => 0)) cur.note = "서버 연결 오류 화면(네트워크·서버 문제) — " + cur.note;
-        try { await shoot("실패", "strict"); } catch { /* 사진 실패 */ }
+        if (!rep.halted && await page.getByRole("heading", { name: "연결 오류" }).count().catch(() => 0)) cur.note = "서버 연결 오류 화면(네트워크·서버 문제) — " + cur.note;
+        if (!rep.halted) try { await shoot("실패", "strict"); } catch { /* 사진 실패 */ }
       }
     }
-    await sleep(300); // 화면을 떠나기 전 늦게 오는 요청도 막은 요청 칸에 들어가게
+    if (!rep.halted) await sleep(300); // 화면을 떠나기 전 늦게 오는 요청도 막은 요청 칸에 들어가게
     if (cur.blocked.length && cur.result === "통과") cur.result = "막음";
-    cur.toasts = await toastBad();
+    cur.toasts = rep.halted ? [] : await toastBad().catch(() => []);
     cur.ms = Date.now() - t0;
     cur.note = scrub(cur.note, o.session);
     rep.steps.push(cur);
@@ -162,12 +170,13 @@ export async function run(o) {
     saveIds();
     rep.ai_unchecked = rep.steps.filter((s) => s.ai_unchecked).length;
     const n = (r) => rep.steps.filter((s) => s.result === r).length;
-    rep.summary = { 통과: n("통과"), 실패: n("실패"), 막음: n("막음") + (rep.blocked_outside.length ? 1 : 0), 건너뜀: n("건너뜀"), AI_미점검: rep.ai_unchecked };
+    rep.summary = { 통과: n("통과"), 실패: n("실패"), 막음: n("막음") + (rep.blocked_outside.length ? 1 : 0), 건너뜀: n("건너뜀"), AI_미점검: rep.ai_unchecked, 멈춤: rep.halted ? 1 : 0 };
     const base = join(out, `live-check-ui-${runId}-${stamp}-report`);
     writeFileSync(`${base}.json`, scrub(JSON.stringify(rep, null, 1), o.session));
     writeFileSync(`${base}.md`, scrub(mdReport(rep), o.session));
     await browser.close();
     say(`\n통과 ${rep.summary.통과} · 실패 ${rep.summary.실패} · 막음 ${rep.summary.막음} · 건너뜀 ${rep.summary.건너뜀}(AI 미점검 ${rep.ai_unchecked}) · 사진 ${shotDir}`);
+    if (rep.halted) say(`도구가 스스로 멈춤: ${rep.halted}`);
     say(`기록: ${base}.md`);
     if (rep.students.length || prev?.students?.length) say(`지우기: npx deno run -A tools/live-check/admission.ts --cleanup --run=${runId} --out=${out}`);
   }
@@ -187,6 +196,6 @@ if (isMain(import.meta.url, process.argv[1])) {
   try {
     const rep = await run({ web, session, runId: arg("run"), year, out: arg("out"), ai: flag("ai"), openClosed: flag("open-closed"),
       only: list("only"), skip: list("skip"), reuse: arg("reuse"), headed: flag("headed"), browser: arg("browser") });
-    if (rep.steps.some((s) => s.result === "실패" || s.result === "막음") || rep.blocked_outside.length) process.exitCode = 1;
+    if (rep.steps.some((s) => s.result === "실패" || s.result === "막음") || rep.blocked_outside.length || rep.halted) process.exitCode = 1;
   } catch (e) { console.error(scrub(String(e?.message ?? e), session)); process.exit(2); }
 }

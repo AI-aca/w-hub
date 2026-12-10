@@ -18,11 +18,14 @@ async function fakeServer(ctx: BrowserContext, hits: string[]) {
     if (r.method() === "PUT") { hits.push(`PUT ${new URL(r.url()).search}`); return route.fulfill({ status: 200, body: "" }); }
     let b: Record<string, unknown> = {};
     try { b = JSON.parse(r.postData() ?? "{}"); } catch { b = { action: `글자:${r.postData()}` }; }
-    hits.push(`${b.action}${b.school_year ? `:${b.school_year}` : ""}`);
+    hits.push(`${b.action}${b.school_year ? `:${b.school_year}` : ""}${b.ping !== undefined ? `:ping=${b.ping}` : ""}`);
     const reply: Record<string, unknown> = {
       studentSave: { ok: true, id: MINE },
       admStudent: { ok: true, student: { id: b.student_id }, regs: [{ id: 7, school_year: YEAR }], files: [], diagnoses: [], job_id: null },
       admUploadUrl: { ok: true, path: `${MINE}/B_1.pdf`, url: `${ORIGIN}/put?t=mine` },
+      // 실제 자료의 끝나지 않은 작업(남의 것) — 화면은 이 번호로 작업을 이어 가려 한다(exemplars.ts:60 · bulk.ts:64)
+      admExFiles: { ok: true, files: [{ id: 1, name: "합격사례 원본(가짜)", job_id: "job-real", job_kind: "ex_parse" }, { id: 2, name: "끝난 것", job_id: null }] },
+      admPending: { ok: true, items: [{ student_id: OTHER, job_id: "job-real2", job_kind: "record_diag" }] },
     };
     return route.fulfill({ contentType: "application/json", body: JSON.stringify(reply[String(b.action)] ?? { ok: true }) });
   });
@@ -42,7 +45,7 @@ test("화면 점검 요청 막기: 이 점검이 만들지 않은 대상으로 �
   await page.goto(`${ORIGIN}/`);
 
   // 실제 학생의 끝나지 않은 작업 이어 가기·접속 표시 쓰기·실제 이름 학생 만들기·남의 학생 입시 등록 — 모두 막힘, 서버가 받은 요청 0
-  for (const b of [{ action: "admJobGet", job_id: "job-real" }, { action: "admExJobGet", job_id: "job-real" }, { action: "naesinPing", id: 1 },
+  for (const b of [{ action: "admJobGet", job_id: "job-real" }, { action: "admExJobGet", job_id: "job-real" },
     { action: "studentSave", name: "Kim Minsu" }, { action: "studentTrackSave", student_id: OTHER, school_year: YEAR }, { action: "admPromptSave", kind: "x" }]) {
     expect(await call(page, b), String(b.action)).toBe("403 live_check_blocked");
   }
@@ -122,5 +125,83 @@ test("화면 점검 가리기: 글자 종류와 관계없이 불투명하게 · 
   await check({ "header.top .me": true, "#a-real": true, "#a-mine": true, "#chip": true, "#r-mine": true, "#my-ta": true, "#prompt": true, "h1": false, ".crumb": false });
   // 덮은 칸은 흐림이 아니라 불투명한 한 색(글자를 되살릴 수 없게)
   expect(await page.locator("#r-en").evaluate((el) => getComputedStyle(el).filter)).toBe("none");
+  await ctx.close();
+});
+
+/** 합격 사례 화면처럼 움직이는 가짜 화면: 목록을 읽고, 끝나지 않은 작업을 이어 가려다 실패하면 목록을 다시 부른다(exemplars.ts:60 의 되풀이) */
+const exemplarsLike = (page: Page, max: number) => page.evaluate(async (max) => {
+  const post = (b: Record<string, unknown>) => fetch("/api", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) });
+  for (let n = 0; n < max; n++) {
+    let again = false;
+    try {
+      const j = await (await post({ action: "admExFiles" })).json();
+      for (const f of j.files ?? []) if (f.job_id) { const g = await post({ action: "admExJobGet", job_id: f.job_id }); if (!g.ok) again = true; }
+    } catch { again = true; }
+    if (!again) return `멈춤 ${n + 1}번`;
+  }
+  return "끝없이 되풀이";
+}, max);
+
+test("화면 점검 되풀이 막기(검수 M4 높음): 남의 끝나지 않은 작업은 화면에서 숨겨 이어 가지 않는다 · 한도를 넘으면 도구가 멈춘다", async ({ browser }) => {
+  // ① 숨김: 화면이 목록을 한 번만 부르고 멈춤 — 막힌 작업 조회 때문에 목록을 다시 부르지 않음
+  {
+    const ctx = await browser.newContext();
+    const hits: string[] = [], notes: { a: string; what: string }[] = [];
+    await fakeServer(ctx, hits);
+    await installGuard(ctx, { cfg, own: emptyOwn(), ws: "weiz", open: false, onBlocked: () => {}, onNote: (x: { a: string; what: string }) => notes.push(x) });
+    const page = await ctx.newPage();
+    await page.goto(`${ORIGIN}/`);
+    expect(await exemplarsLike(page, 50)).toBe("멈춤 1번");
+    const pending = await page.evaluate(async () => (await (await fetch("/api", { method: "POST", body: JSON.stringify({ action: "admPending" }) })).json()).items);
+    expect(pending).toEqual([{ student_id: "22222222-2222-4222-8222-222222222222", job_id: null, job_kind: null }]);
+    expect(hits).toEqual(["admExFiles", "admPending"]);
+    await expect.poll(() => notes.map((x) => x.a)).toEqual(["admExFiles", "admPending"]);
+    await ctx.close();
+  }
+  // ② 숨김을 빠져나간 되풀이(어떤 까닭이든): 같은 요청이 한도를 넘으면 도구가 멈추고 그 뒤 요청은 서버에 닿지 않는다
+  {
+    const ctx = await browser.newContext();
+    const hits: string[] = [], trips: string[] = [];
+    await fakeServer(ctx, hits);
+    await installGuard(ctx, { cfg, own: emptyOwn(), ws: "weiz", open: false, onBlocked: () => {}, onTrip: (w: string) => trips.push(w), limits: { windowMs: 10_000, perAction: 5, total: 20 } });
+    const page = await ctx.newPage();
+    await page.goto(`${ORIGIN}/`);
+    const codes = await page.evaluate(async () => {
+      const out: number[] = [];
+      for (let i = 0; i < 40; i++) out.push((await fetch("/api", { method: "POST", body: JSON.stringify({ action: "admList" }) })).status);
+      return out;
+    });
+    expect(codes.filter((c) => c === 200).length).toBe(5);
+    expect(hits).toEqual(Array(5).fill("admList"));
+    expect(trips.length).toBe(1);
+    expect(trips[0]).toContain("admList");
+    expect(await page.goto(`${ORIGIN}/again`).then(() => "열림", () => "막힘")).toBe("막힘");
+    expect(hits.length).toBe(5);
+    await ctx.close();
+  }
+});
+
+test("화면 점검 접속 표시(검수 M4 중간): naesinPing 은 서버에 보내지 않고 빈 답 · mockRev 는 ping 을 끄고 읽기만", async ({ browser }) => {
+  const ctx = await browser.newContext();
+  const hits: string[] = [], notes: { a: string; what: string }[] = [], blocked: unknown[] = [];
+  await fakeServer(ctx, hits);
+  await installGuard(ctx, { cfg, own: emptyOwn(), ws: "weiz", open: false, onBlocked: (x: unknown) => blocked.push(x), onNote: (x: { a: string; what: string }) => notes.push(x) });
+  const page = await ctx.newPage();
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(`${ORIGIN}/`);
+  // 화면의 접속 표시처럼 잡지 않은 채 부름(state.ts:116 'void ping(id)') — 막았다면 처리 안 된 오류가 남
+  const viewers = await page.evaluate(async () => {
+    const j = await (await fetch("/api", { method: "POST", body: JSON.stringify({ action: "naesinPing", id: 1 }) })).json();
+    if (!j.ok) throw new Error("ping 실패");
+    return j.viewers;
+  });
+  expect(viewers).toEqual([]);
+  expect(await call(page, { action: "mockRev", id: 3, ping: true })).toBe("200");
+  expect(await call(page, { action: "mockRev", id: 3 })).toBe("200");
+  expect(hits).toEqual(["mockRev:ping=false", "mockRev"]);
+  expect(blocked).toEqual([]);
+  expect(errors).toEqual([]);
+  await expect.poll(() => notes.map((x) => x.a)).toEqual(["naesinPing", "mockRev"]);
   await ctx.close();
 });
