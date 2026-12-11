@@ -180,14 +180,14 @@ test("G-1: 두 칸이 모두 서버 오류 3번으로 멈춘 뒤 끊긴 채 [지
   g.mode = "500";
   await cell(page, "가상하나", "test").fill("66"); await cell(page, "가상하나", "test").blur();
   await cell(page, "가상두리", "test").fill("56"); await cell(page, "가상두리", "test").blur();
-  await expect(status(page)).toContainText("저장 못 한 칸 2개 · 서버 오류", { timeout: 40_000 });
+  await expect.poll(() => status(page), { timeout: 40_000 }).toContain("저장 못 한 칸 2개 · 서버 오류");
   await expect.poll(() => g.sent.length).toBe(6);
   g.mode = "down";
   await retryBtn(page).click();
-  await expect(status(page)).toContainText("저장 안 된 칸 2개"); // 둘 다 멈춤이 풀림(예전엔 첫 칸만)
+  await expect.poll(() => status(page)).toContain("저장 안 된 칸 2개"); // 둘 다 멈춤이 풀림(예전엔 첫 칸만)
   g.mode = "pass";
   await expect.poll(() => dbTest(request, S.a, "가상하나"), { timeout: 15_000 }).toBe(66);
   await expect.poll(() => dbTest(request, S.a, "가상두리"), { timeout: 15_000 }).toBe(56);
-  await expect(status(page)).toContainText("저장됨");
+  await expect.poll(() => status(page)).toContain("저장됨");
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
