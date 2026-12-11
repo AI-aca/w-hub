@@ -12,6 +12,7 @@ import type { AreaAccess } from "./perm.ts";
 import { inCenters } from "./perm.ts";
 import { EV } from "./class_words.ts";
 import { paperLogReady } from "./paper_cells.ts";
+import { changeLogReady } from "./class_change.ts";
 
 export interface Go { menu: string; screen?: string; params?: Record<string, string | number> }
 export interface Recent { what: string; did: string; at: string; go: Go }
@@ -46,7 +47,7 @@ export const ALLOW = new Map<string, Rule>([
   ...R("scores_weekly", "term", "term", ["조치 기록", "리포트 총평 저장", "커트라인 저장", "지망 학교 저장"]),
   ...R("class", "term", "term_id", ["진도 주차 저장", "진도 저장", "업무 일정 저장", "시간표 요약 저장", "휴강 저장", "시간표 상세 저장", "주차 일괄 생성"]),
 ]);
-/** 모의고사·내신 칸 하나하나 고친 기록(assess.attempt_log)은 동작 이름 없이 시험 번호로: '성적 입력' */
+/** 모의고사·내신 칸 하나하나 고친 기록(assess.attempt_log), 실전특강 성적 칸 기록(class.change_log, 0020)은 동작 이름 없이 대상 번호로: '성적 입력' */
 export const CELL_DID = "성적 입력";
 /** 문항 입력 칸·줄 자동 저장 기록(exam_analysis.paper_log, 0019)은 시험 번호로 묶어 '문항 입력' */
 export const PAPER_CELL_DID = "문항 입력";
@@ -99,6 +100,14 @@ export async function recent(tx: Tx, ws: string, email: string, S: Scope, max: n
         and l.kind not in ('save', 'restore', 'import')
       group by l.paper_id order by 1 desc limit ${READ_CELLS}`;
     for (const p of ps) cand.push({ at: iso(p.at), did: PAPER_CELL_DID, area: "analysis", kind: "paper", a: p.id });
+  }
+  // 실전특강 성적 칸 하나 입력(recordSave)은 core.audit_log 에 남지 않으므로 0020 class.change_log 의 성적 칸 기록을 회차×반으로 묶어 30칸((email, at desc) 색인).
+  //   0020 전 서버면 건너뜀. 대상(회차×반)의 존재·권한·열림·담당은 아래 resolve 가 '성적 붙여넣기' 와 같은 규칙으로 본다(같은 칸은 한 번만)
+  if (A.scores_weekly && (await changeLogReady(tx))) {
+    const cs = await tx`select max(at) as at, session_id::int as s, class_id::int as k from class.change_log
+      where email = ${email} and workspace_id = ${ws} and target = 'record' and at > now() - interval '30 days' and session_id is not null and class_id is not null
+      group by session_id, class_id order by 1 desc limit ${READ_CELLS}`;
+    for (const c of cs) cand.push({ at: iso(c.at), did: CELL_DID, area: "scores_weekly", kind: "cell", a: c.s, b: c.k });
   }
   const hit = new Map<string, Hit>(), looked = new Set<string>();
   let out: Recent[] = [], before: { at: string; id: number } | null = null;
