@@ -42,11 +42,11 @@ export function homeView(app: App): View {
       <div class="kpis">
         ${c?.students != null ? html`<a class="kpi link" href=${href(app.ws, "students")}><div class="k">학생</div><div class="v num">${c.students}명</div><div class="s">${cname(acc.students?.center_ids ?? null)}</div></a>` : nothing}
         ${c?.pending != null ? html`<a class="kpi link" href=${href(app.ws, "admin", "users")}><div class="k">승인 대기 계정</div><div class="v num ${c.pending ? "bad" : ""}">${c.pending}개</div><div class="s">눌러서 승인</div></a>` : nothing}
-        ${!c ? html`<div class="kpi"><div class="k">불러오는 중…</div><div class="v">&nbsp;</div></div>` : nothing}
+        ${!c ? html`<div class="kpi"><div class="k">불러오는 중…</div><div class="v" style="visibility:hidden">0</div></div>` : nothing}
       </div>
       <div class="card">
         <div class="ch"><h3>내 업무</h3><span class="note">지금 쓸 수 있는 메뉴와 내 권한입니다.</span></div>
-        <div class="cb flush">
+        <div class="cb flush tbox">
           <table class="t"><thead><tr><th>메뉴</th><th>영역</th><th>권한</th><th>범위</th></tr></thead><tbody>
           ${byMenu.map(([m, as]) => html`<tr>
             <td><a href=${href(app.ws, m.key)}><b>${m.name}</b></a></td>

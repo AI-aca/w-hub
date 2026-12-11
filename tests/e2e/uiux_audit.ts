@@ -2,7 +2,7 @@
 // 위반(findings)은 '규칙 + 요소 모양(sig)'으로 적는다. sig 에는 학생 이름 같은 자료 글자를 넣지 않는다(자료가 바뀌어도 같은 위반은 같은 sig).
 // 글자 모음(texts)은 보고서용(단추·탭·표 머리·빈 화면 안내·영어 낱말)이고 시험을 빨강으로 만들지 않는다.
 // 화면_기준 6-2 보강(2026-12-10): ① 글칸_손잡이 ② 왼쪽_조건칸·왼쪽본문_중복 ③ 규격_높이·규격_글자 ④ 금지_문구·영어_낱말 — ① 과 ④ 금지_문구는 기준 파일 예외 없이 늘 빨강(STRICT).
-export const STRICT = new Set(["글칸_손잡이", "금지_문구", "머리_제목", "머리_경로", "주_단추_하나", "표_꺾임", "가로_넘침"]);
+export const STRICT = new Set(["글칸_손잡이", "금지_문구", "머리_제목", "머리_경로", "주_단추_하나", "표_꺾임", "가로_넘침", "표_카드밖", "표_겹침"]);
 // 영어_낱말은 기준 파일로 센다(관리 › 변경 기록의 계정 글자·입시 설정의 AI 지시문 자리 표시처럼 자료에서 오는 낱말이 남아 있어서 — 줄이는 것만 허용)
 import type { Page } from "@playwright/test";
 
@@ -97,6 +97,21 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
     }
     // 8. 가로 넘침: 페이지 전체가 옆으로 밀리거나, 위쪽 띠(메뉴)가 화면 밖으로 나감
     if (document.documentElement.scrollWidth > innerWidth + 1) add("가로_넘침", document.body, "페이지");
+    // 19 ①·②(4장 3번, 12-11 표 상자): 본문(.content)도 옆으로 밀리면 안 되고, 표는 자기를 감싼 카드 오른쪽 밖으로 보이면 안 된다(표 상자 안에서만 밀림).
+    //   표를 오른쪽 끝까지 민 상태에서도 다시 잰다(아래 19 ③). 예외 0건(STRICT).
+    const boxChecks = (when: string) => {
+      for (const c of document.querySelectorAll(".content")) if (vis(c) && c.scrollWidth > c.clientWidth + 1) add("가로_넘침", c, `본문 ${when}`);
+      for (const t of document.querySelectorAll(".main table")) {
+        if (!vis(t)) continue;
+        const card = t.closest(".card");
+        if (!card) continue;
+        let right = t.getBoundingClientRect().right; // 보이는 오른쪽 끝 = 표와 카드 사이 잘라 보이는 상자들로 자른 값
+        for (let el = t.parentElement; el && el !== card; el = el.parentElement) if (getComputedStyle(el).overflowX !== "visible") right = Math.min(right, el.getBoundingClientRect().right);
+        if (getComputedStyle(card).overflowX !== "visible") right = Math.min(right, card.getBoundingClientRect().right);
+        if (right > card.getBoundingClientRect().right + 1) add("표_카드밖", t, when, `${Math.round(right - card.getBoundingClientRect().right)}px`);
+      }
+    };
+    boxChecks("처음");
     for (const el of document.querySelectorAll(".top *")) if (vis(el) && el.getBoundingClientRect().right > innerWidth + 1) { add("가로_넘침", el, "위쪽 띠"); break; }
     const main = document.querySelector(".main");
     // 본문이 왼쪽 칸에 밀려 좁아진 것만(휴대폰 390px 는 화면 자체가 좁으므로 뺀다)
@@ -200,6 +215,46 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
           }
         }
       }
+    }
+    // 18-2. (12-11 다시 검수) 화면 어디서든(표 밖 숫자 카드·안내 줄 포함, 모든 너비) 날짜 2026-12-12·12-12 가 가운데서 꺾이면 실패.
+    //       날짜 뒤·요일 앞에서 줄이 나뉘는 것은 괜찮다. 전화번호 같은 숫자 줄은 앞뒤 숫자·하이픈으로 뺀다.
+    {
+      const lines = (r: Range) => new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size;
+      const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = tw.nextNode() as Text | null; n; n = tw.nextNode() as Text | null) {
+        const p = n.parentElement;
+        if (!p || !/\d{2}-\d{2}/.test(n.data) || !vis(p) || p.closest("script, style, option")) continue;
+        for (const m of n.data.matchAll(/(?<![\d-])(?:\d{4}-\d{2}-\d{2}|\d{2}-\d{2})(?![\d-])/g)) {
+          const r = document.createRange();
+          r.setStart(n, m.index!); r.setEnd(n, m.index! + m[0].length);
+          if (lines(r) >= 2) add("표_꺾임", p, "날짜 가운데 꺾임", m[0]);
+        }
+      }
+    }
+    // 19 ③. 표 상자를 오른쪽 끝까지 민 상태: 고정 첫 칸은 바탕이 불투명하고, 자기 상자 안에 있고, 자기 글자가 칸 밖으로 안 나가고, 그 위에 다른 칸이 그려지지 않아야 한다.
+    //        그 상태로 ①·② 도 다시 잰 뒤 처음 자리로 돌린다. 예외 0건(STRICT).
+    {
+      const boxes = [...document.querySelectorAll(".main div")].filter((el) => el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX) && el.querySelector("table"));
+      const was = boxes.map((b) => b.scrollLeft);
+      for (const b of boxes) b.scrollLeft = b.scrollWidth;
+      boxChecks("민 상태");
+      for (const cell of document.querySelectorAll(".main table :is(td, th)")) {
+        const cs = getComputedStyle(cell);
+        if (cs.position !== "sticky" || cs.left === "auto" || !vis(cell)) continue;
+        const c = cell.getBoundingClientRect();
+        const bg = cs.backgroundColor;
+        if (bg === "transparent" || /rgba\([^)]*,\s*0\)$/.test(bg)) add("표_겹침", cell, "고정 칸 바탕 투명");
+        let box: Element | null = cell.parentElement;
+        while (box && !/auto|scroll|hidden/.test(getComputedStyle(box).overflowX)) box = box.parentElement;
+        const b = box?.getBoundingClientRect();
+        if (b && (c.left < b.left - 1 || c.right > b.right + 1)) add("표_겹침", cell, "고정 칸이 상자 밖");
+        if (cell.scrollWidth > cell.clientWidth + 1) add("표_겹침", cell, "고정 칸 글자가 칸 밖");
+        if (c.bottom > 0 && c.top < innerHeight && c.width > 4 && c.height > 4) {
+          const top = document.elementFromPoint(Math.min(c.left + c.width / 2, innerWidth - 1), Math.min(c.top + c.height / 2, innerHeight - 1));
+          if (top && !cell.contains(top) && !top.contains(cell) && !top.closest("dialog, #toasts, .top, thead")) add("표_겹침", cell, "고정 칸 위에 다른 칸");
+        }
+      }
+      boxes.forEach((b, i) => { b.scrollLeft = was[i]; });
     }
 
     // 보고서용 글자 모음

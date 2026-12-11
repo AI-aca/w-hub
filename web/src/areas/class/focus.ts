@@ -71,7 +71,7 @@ function byClass(app: App, d: Resp): TemplateResult {
     const done = c.focus.filter((r) => d.follows.some((f) => f.student_id === r.student_id)).length;
     return html`<div class="card" style="margin-bottom:12px"><div class="ch"><b>${c.name} 집중관리 대상</b>
       <span class="note">담임 ${staffName(c.homeroom_staff_id) || "미정(설정에서 정함)"} · 조치 ${done} / ${c.focus.length}명</span></div>
-      ${c.focus.length ? html`<div style="overflow:auto"><table class="t fu"><thead><tr><th>학생</th><th class="num">최종 (반 평균 대비)</th><th>취약 과목</th><th>1지망 판단</th><th class="c">상태</th><th>사후관리 기록 (모든 교사)</th><th></th></tr></thead>
+      ${c.focus.length ? html`<div class="tbox" style="overflow:auto"><table class="t fu"><thead><tr><th>학생</th><th class="num">최종 (반 평균 대비)</th><th>취약 과목</th><th>1지망 판단</th><th class="c">상태</th><th>사후관리 기록 (모든 교사)</th><th></th></tr></thead>
         <tbody>${rows(app, d, c.focus, (r) => html`<td>${subjName(r.weak ?? null)} <span class="note">${f1(r.weakScore ?? null)}</span></td>
           <td style="white-space:nowrap">${r.h1pv ? html`<span class="chip ${pvClass(r.h1pv)}">${r.h1pv}</span> <span class="note">${r.hope1}</span>${partTag(r.h1part)}` : html`<span class="note">-</span>`}</td>`, null, c.homeroom_staff_id, 7)}</tbody></table></div>`
         : html`<div class="cb note">${c.n ? "" : "성적 기록이 있는 학생이 없습니다."}</div>`}</div>`;
@@ -102,17 +102,17 @@ function byTeacher(app: App, d: Resp): TemplateResult {
   const pick = (id: string) => { F.t = id; F.open = ""; app.redraw(); };
   return html`<p class="lead note">교사마다 맡은 반·과목에서 그 과목 종합점수 하위 3명이 집중관리 대상입니다. ${w.k ? `${w.k}차 리포트 뒤 ${mdText(w.label)} 사이에` : "학기 중"} 보충수업·상담 기록이 없으면 미조치로 표시됩니다.</p>
   <div class="card" style="margin-bottom:12px;overflow:auto"><div class="ch"><b>교사별 사후관리 현황</b><span class="note">줄을 누르면 그 교사의 대상 학생</span></div>
-    <table class="t"><thead><tr><th>교사</th><th>담당</th><th class="num">대상</th><th class="num">조치 완료</th><th class="num">미조치</th><th class="num">기록 건수</th><th>마지막 기록</th><th>상태</th></tr></thead>
+    <div class="tbox"><table class="t"><thead><tr><th>교사</th><th>담당</th><th class="num">대상</th><th class="num">조치 완료</th><th class="num">미조치</th><th class="num">기록 건수</th><th>마지막 기록</th><th>상태</th></tr></thead>
     <tbody>${TS.map((t) => { const s = stat(t); return html`<tr class="click ${t.staff_id === cur.staff_id ? "pick" : ""}" @click=${() => pick(t.staff_id)}>
       <td><b>${staffName(t.staff_id)}</b></td><td>${t.lists.map((l) => `${l.cls.name} ${subjName(l.subject_id)}`).join(" · ")}</td><td class="num">${s.n}</td><td class="num">${s.done}</td>
       <td class="num" style=${s.pend ? "color:var(--bad);font-weight:800" : ""}>${s.pend}</td><td class="num">${s.logs}</td><td>${s.last ? md(s.last) : "-"}</td>
-      <td>${s.pend ? html`<span class="chip bad">미조치 ${s.pend}명</span>` : html`<span class="chip ok">모두 조치</span>`}</td></tr>`; })}</tbody></table></div>
+      <td>${s.pend ? html`<span class="chip bad">미조치 ${s.pend}명</span>` : html`<span class="chip ok">모두 조치</span>`}</td></tr>`; })}</tbody></table></div></div>
   <div class="seg" role="tablist" aria-label="교사" style="margin-bottom:10px;flex-wrap:wrap">${TS.map((t) => html`<button role="tab" class=${t.staff_id === cur.staff_id ? "on" : ""} @click=${() => pick(t.staff_id)}>${staffName(t.staff_id)}</button>`)}</div>
   ${cur.lists.map((l) => {
     const done = l.items.filter((r) => logsOf(r.student_id, l.subject_id).length).length;
     return html`<div class="card" style="margin-bottom:12px"><div class="ch"><b>${l.cls.name} ${subjName(l.subject_id)}</b>
       <span class="note">${staffName(cur.staff_id)} · 과목 종합 하위 3명 · 조치 ${done} / ${l.items.length}명</span></div>
-      ${l.items.length ? html`<div style="overflow:auto"><table class="t fu"><thead><tr><th>학생</th><th class="num">${subjName(l.subject_id)} 종합 (반 평균 대비)</th><th>낮은 항목</th><th class="c">상태</th><th>사후관리 기록</th><th></th></tr></thead>
+      ${l.items.length ? html`<div class="tbox" style="overflow:auto"><table class="t fu"><thead><tr><th>학생</th><th class="num">${subjName(l.subject_id)} 종합 (반 평균 대비)</th><th>낮은 항목</th><th class="c">상태</th><th>사후관리 기록</th><th></th></tr></thead>
         <tbody>${rows(app, d, l.items, (r) => html`<td>${r.cause}</td>`, l.subject_id, cur.staff_id, 6)}</tbody></table></div>` : html`<div class="cb note">이 과목 성적이 아직 없습니다.</div>`}</div>`;
   })}`;
 }

@@ -205,7 +205,7 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
     </div>
     ${noItems ? html`<div class="card"><div class="empty">문항이 아직 없습니다. ${adm ? "[시험 설정] 탭에서 문항·배점을 먼저 입력하세요." : "관리 권한이 있는 분이 시험 설정에서 문항을 넣으면 입력할 수 있습니다."}</div></div>` : html`
     ${shortened.length ? html`<p class="note" style="margin:0 0 6px">문항 아래 영역 줄임: ${shortened.map((a) => `${areaShort(a)} = ${a}`).join(" · ")} (칸에 마우스를 올리면 전체 이름)</p>` : nothing}
-    <div class="gridwrap"><table class="g mk fixed" style=${`width:${colW.reduce((a, b) => a + b, 0)}px`}>
+    <div class="gridwrap tbox"><table class="g mk fixed" style=${`width:${colW.reduce((a, b) => a + b, 0)}px`}>
       <colgroup>${colW.map((w) => html`<col style=${`width:${w}px`}>`)}</colgroup>
       <thead>
         <tr><th class="fx" rowspan="4" style="left:0">번호</th><th class="fx" rowspan="4" style="left:40px;min-width:96px">이름</th><th rowspan="4">센터</th><th rowspan="4">학년</th>

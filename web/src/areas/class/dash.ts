@@ -62,11 +62,11 @@ function cutCard(app: App, d: EvResp): TemplateResult {
   const rounds = d.weeks.filter((w) => w.mock && w.round != null);
   return html`<div class="card" style="margin-bottom:12px;overflow:auto"><div class="ch"><b>회차별 ${EV} 커트라인</b>
     <span class="note">200점 만점 · 합격 안전선 = 합격률 80% 이상 · ${ad ? "칸에 입력하면 바로 저장" : "보기 전용(관리 권한이 입력)"}</span></div>
-    ${rounds.length ? html`<table class="t cutt"><thead><tr><th>커트라인 그룹</th>${rounds.map((w) => html`<th class="c">${w.round}회<br><span class="note">${md(w.from)}</span></th>`)}</tr></thead>
+    ${rounds.length ? html`<div class="tbox"><table class="t cutt"><thead><tr><th>커트라인 그룹</th>${rounds.map((w) => html`<th class="c">${w.round}회<br><span class="note">${md(w.from)}</span></th>`)}</tr></thead>
     <tbody>${d.groups.map((g, gi) => html`<tr><td style="white-space:nowrap"><b>${g}</b></td>${rounds.map((w) => html`<td class="c"><input class="sel cin" type="number" step="0.5" min="0" max="200"
       aria-label=${`${w.round}회 ${g} 커트라인`} .value=${d.cut[w.round!]?.[gi] == null ? "" : String(d.cut[w.round!][gi])} ?disabled=${!ad}
       @change=${(e: Event) => { const el = e.target as HTMLInputElement; void saveCut(app, el, d.cut[w.round!]?.[gi] == null ? "" : String(d.cut[w.round!][gi]), w.round!, gi, el.value.trim()); }}></td>`)}</tr>`)}
-    <tr class="avgrow"><td><b>이 반 평균</b></td>${rounds.map((w) => html`<td class="c">${d.st.round[w.round!] ? f1(d.st.round[w.round!].comp) : "-"}</td>`)}</tr></tbody></table>
+    <tr class="avgrow"><td><b>이 반 평균</b></td>${rounds.map((w) => html`<td class="c">${d.st.round[w.round!] ? f1(d.st.round[w.round!].comp) : "-"}</td>`)}</tr></tbody></table></div>
     <p class="cb note cutwarn" style="margin:0">커트라인은 ‘${EV} 회차’로 표시한 순서(1회, 2회…)에 붙습니다. 평가 회차를 모두 정한 뒤 입력하세요. 나중에 시간표에서 그 표시를 더하거나 빼면 입력한 값이 다른 회차로 밀립니다.</p>`
     : html`<div class="cb note">이 학기에는 ${EV} 회차가 없습니다. 시간표 › 날짜별 회차에서 회차를 열고 ‘${EV} 회차’에 표시하면 여기에 나옵니다.</div>`}</div>`;
 }
@@ -111,7 +111,7 @@ function body(app: App, d: EvResp, cname: string, pick: string | undefined, choo
     <div class="cb fcs">${focus.map((r) => html`<button class="fc ${r.student_id === sel.student_id ? "on" : ""}" @click=${() => choose(r.student_id)}>
       <b>${r.name}</b> <span class="note">${r.rank}위</span><div class="sc">${f1(r.final)}</div><div class="note">취약 ${subj(r.weak)}${r.note ? ` · 노트 미흡 ${r.note}회` : ""}</div></button>`)}</div></div>
   <div class="card" style="margin-bottom:12px;overflow:auto"><div class="ch"><b>반 명단</b><span class="note">머리글을 누르면 정렬 · 줄을 누르면 상세</span></div>
-    <table class="t ev"><thead><tr>${cols.map((c) => html`<th class=${c.num ? "num" : ""} @click=${() => sortBy(c.k)} style="cursor:pointer">${c.l}${D.sort === c.k ? html` <span class="sort-ar">${D.desc ? "▼" : "▲"}</span>` : nothing}</th>`)}</tr></thead>
+    <div class="tbox"><table class="t ev"><thead><tr>${cols.map((c) => html`<th class=${c.num ? "num" : ""} @click=${() => sortBy(c.k)} style="cursor:pointer">${c.l}${D.sort === c.k ? html` <span class="sort-ar">${D.desc ? "▼" : "▲"}</span>` : nothing}</th>`)}</tr></thead>
     <tbody>${rows.map((r) => html`<tr class="click ${r.student_id === sel.student_id ? "pick" : ""}" @click=${() => choose(r.student_id)}>${cols.map((c) => {
       const v = c.v(r);
       if (c.k === "name") return html`<td><b>${r.name}</b>${fset.has(r.student_id) ? html` <span class="chip warn">집중</span>` : nothing}</td>`;
@@ -120,7 +120,7 @@ function body(app: App, d: EvResp, cname: string, pick: string | undefined, choo
       if (c.k === "mock") return html`<td class="num" style="white-space:nowrap">${f1(v as number | null)}${partTag(r.mockPart, r.trend)}</td>`;
       if (c.k === "ntM" || c.k === "ntS") return html`<td class="num">${v ? html`<b style="color:var(--warn)">${v}</b>` : html`<span class="note">0</span>`}</td>`;
       return html`<td class="num">${c.k === "final" ? html`<b>${f1(v as number | null)}</b>` : f1(v as number | null)}</td>`;
-    })}</tr>`)}</tbody></table></div>
+    })}</tr>`)}</tbody></table></div></div>
   ${detail(app, d, sel, cname, subj)}`;
 }
 
@@ -134,8 +134,8 @@ function schoolSel(app: App, d: EvResp, r: EvRow, f: "hope1" | "hope2", ed: bool
 
 function admTable(d: EvResp, r: EvRow): TemplateResult {
   const g1 = d.schools.find((s) => s[0] === r.hope1)?.[1], g2 = d.schools.find((s) => s[0] === r.hope2)?.[1];
-  return html`<div style="overflow:auto"><table class="t"><thead><tr><th>커트라인 그룹 (영재학교)</th><th class="num">안전선 평균</th><th class="num">학생 평균</th><th class="num">차이</th><th>판단</th><th>지망</th></tr></thead>
-    <tbody>${r.adm.map((a) => html`<tr><td><b>${a.gname}</b> <span class="note">${d.schools.filter((s) => s[1] === a.gi).map((s) => schoolLabel(s[0])).join(" · ")}</span></td>
+  return html`<div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>커트라인 그룹 (영재학교)</th><th class="num">안전선 평균</th><th class="num">학생 평균</th><th class="num">차이</th><th>판단</th><th>지망</th></tr></thead>
+    <tbody>${r.adm.map((a) => html`<tr><td data-wrap><b>${a.gname}</b> <span class="note">${d.schools.filter((s) => s[1] === a.gi).map((s) => schoolLabel(s[0])).join(" · ")}</span></td>
       <td class="num">${f1(a.cut)}</td><td class="num" style="white-space:nowrap">${f1(a.stu)}${partTag(a.part, r.trend)}</td><td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--ok);font-weight:800" : "color:var(--warn);font-weight:800"}>${a.m == null ? "-" : sg(a.m)}</td>
       <td>${a.pv ? html`<span class="chip ${pvClass(a.pv)}">${a.pv}</span>` : html`<span class="note">-</span>`}</td>
       <td style="white-space:nowrap">${g1 === a.gi ? html`<span class="chip info">1지망</span>` : nothing} ${g2 === a.gi ? html`<span class="chip">2지망</span>` : nothing}</td></tr>`)}</tbody></table></div>`;
@@ -174,12 +174,12 @@ function detail(app: App, d: EvResp, r: EvRow, cname: string, subj: (id: number 
       <div><h4>과목별 종합 점수</h4>${subjectBars(r, st, d.subjects)}</div>
     </div>
     <h4>항목별 점수 <span class="note" style="font-weight:400">100점으로 바꾼 점수 · 태도 점수 = 100 − 태도 지적×3 · 발표 점수 = 발표 횟수×5(100까지)</span></h4>
-    <div style="overflow:auto"><table class="t"><thead><tr><th>과목</th>${items.map(([, l, k]) => html`<th class="num" title=${HOW[k]}>${l} ${Math.round(Number(W[k] ?? 0) / wsum * 100)}%</th>`)}<th class="num">노트 미흡</th><th class="num">과목 종합</th><th class="num">반 평균 대비</th></tr></thead>
+    <div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>과목</th>${items.map(([, l, k]) => html`<th class="num" title=${HOW[k]}>${l} ${Math.round(Number(W[k] ?? 0) / wsum * 100)}%</th>`)}<th class="num">노트 미흡</th><th class="num">과목 종합</th><th class="num">반 평균 대비</th></tr></thead>
       <tbody>${subs.map((s) => { const c = r.comp[s.id], a = st.sub[s.id]; return html`<tr><td>${s.name}</td>
         ${items.map(([f]) => { const v = c[f] as number | null; return html`<td class="num" style=${v != null && v < 60 ? "color:var(--bad)" : ""}>${f1(v)}</td>`; })}
         <td class="num">${c.nt ? html`<b style="color:var(--warn)">${c.nt}회 (−${f1(c.ded)})</b>` : "0"}</td><td class="num"><b>${f1(c.total)}</b></td><td class="num">${a != null ? sg(c.total - a) : ""}</td></tr>`; })}</tbody></table></div>
     <h4>노트정리 미흡 (주차별)</h4>
-    <div style="overflow:auto"><table class="t"><thead><tr><th>구분</th>${weeks.map((w) => html`<th class="c">${w.label}</th>`)}<th class="c">합계</th></tr></thead>
+    <div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>구분</th>${weeks.map((w) => html`<th class="c">${w.label}</th>`)}<th class="c">합계</th></tr></thead>
       <tbody>${([["수학 오답노트", r.ntBy.m, r.ntM], ["과학 이론노트", r.ntBy.s, r.ntS]] as [string, Record<string, number>, number][]).map(([l, o, t]) => html`<tr><td><b>${l}</b></td>
         ${weeks.map((w) => html`<td class="c">${o[w.no] ? html`<b style="color:var(--warn)">${o[w.no]}</b>` : html`<span class="note">·</span>`}</td>`)}<td class="c"><b>${t}</b></td></tr>`)}</tbody></table></div>
     <p class="note" style="margin-top:10px">과목 종합 = 넣은 항목만 가중 평균 − 노트 미흡 감점 · 최종 = 수학 ${d.cat_weights?.["수학"] ?? 60} : 과학 ${d.cat_weights?.["과학"] ?? 40} ${subj(r.weak) ? `취약 과목: ${subj(r.weak)}` : ""}</p>

@@ -271,7 +271,7 @@ function grid(app: App, sh: Sheet, sid: number, cid: number, ed: boolean): Templ
     ? html`${EV} 만점 <b>${inf.mock_max}</b>점 (실전특강 설정 › 평가·경보 기준에서 정함). 원점수만 넣으면 평가 때 (원점수 ÷ 만점 × 100)으로 바꿉니다.`
     : html`<span class="chip warn">만점 미정</span> 원점수는 지금 넣어도 됩니다. 만점은 원장님이 실전특강 설정 › 평가·경보 기준에서 회차·과목별로 정합니다.`}
     와이즈만 모의고사 점수는 여기가 아니라 모의고사에서 넣습니다.<br>시험을 안 본 학생은 출결을 <b>‘결석’</b>으로 고르면 원점수 칸이 <b>‘안 봄’</b>이 되고, 그 학생은 본 과목만으로 합계·등수를 냅니다. 결석이 아닌데 비워 두면 ‘입력 전’으로 보고 그 학생 합계·등수를 채울 때까지 미룹니다.</div>` : nothing}
-  ${sh.students.length ? html`<div class="gridwrap"><table class="g wk">
+  ${sh.students.length ? html`<div class="gridwrap tbox"><table class="g wk">
     <thead><tr><th class="fx" style="left:0;min-width:110px">학생</th><th>출결</th><th>교재<br>미지참</th><th>태도<br>지적</th><th title=${noteLab}>${noteLab.split(" ")[0]}<br>미흡</th>
       <th>과제</th><th>발표</th><th>위클리<br>테스트</th>${inf.mock ? html`<th>${EV}<br>원점수</th>` : nothing}</tr></thead>
     <tbody>${sh.students.map((st) => {

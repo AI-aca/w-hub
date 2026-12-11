@@ -133,7 +133,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
       <div class="sp"></div>
       ${ed ? bar(app) : html`<span class="note">보기 전용 — 입력 권한이 없습니다.</span>`}
     </div>
-    <div class="gridwrap"><table class="g mk fixed" aria-label="내신 성적" style=${`width:${w.reduce((a, x) => a + x, 0)}px`}>
+    <div class="gridwrap tbox"><table class="g mk fixed" aria-label="내신 성적" style=${`width:${w.reduce((a, x) => a + x, 0)}px`}>
       <colgroup>${w.map((x) => html`<col style=${`width:${x}px`}>`)}</colgroup>
       <thead><tr><th>번호</th><th>학교</th><th>학년</th><th>이름</th><th>점수</th><th>점수 범위</th>${hi ? html`<th>상세 과목</th><th>성취도</th><th>등급</th>` : nothing}<th>상태</th><th>담당자</th><th>비고</th><th>입력자</th><th></th></tr></thead>
       <tbody>${body}</tbody></table></div>

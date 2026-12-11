@@ -55,7 +55,7 @@ function itemTable(app: App, f: Form, sb: Subj): TemplateResult {
   const total = its.reduce((a, x) => a + (Number(x.max) || 0), 0);
   return html`<div class="card"><div class="ch"><h3>${SUBJ_KO[sb]} 문항</h3><span class="note">${its.length}문항 · 만점 ${fmax(total)}</span><div class="sp"></div>
       ${[1, 5, 10].map((n) => html`<button class="btn sm" @click=${() => add(n)}>+ ${n}문항</button>`)}</div>
-    <div class="cb" style="max-height:420px;overflow:auto"><table class="t mk-items"><thead><tr><th>번호</th><th>영역</th><th>배점</th><th></th></tr></thead><tbody>
+    <div class="cb tbox" style="max-height:420px;overflow:auto"><table class="t mk-items"><thead><tr><th>번호</th><th>영역</th><th>배점</th><th></th></tr></thead><tbody>
       ${its.map((x, i) => html`<tr>
         <td><input class="sel" aria-label=${`${SUBJ_KO[sb]} ${i + 1}번째 문항번호`} .value=${x.no} @input=${(e: Event) => { x.no = (e.target as HTMLInputElement).value.trim(); }}></td>
         <td><select class="sel" aria-label=${`${SUBJ_KO[sb]} ${x.no} 영역`} @change=${(e: Event) => { x.area = (e.target as HTMLSelectElement).value; app.redraw(); }}>
@@ -100,7 +100,7 @@ export function settingsMain(app: App, s: Sheet): TemplateResult {
     <div class="mk-cols" style="margin-top:12px">${itemTable(app, f, "math")}${itemTable(app, f, "sci")}</div>
     <div class="card" style="margin-top:12px"><div class="ch"><h3>학교별 합격 커트라인(환산 점수)</h3><span class="note">최대 20줄, 이름이 빈 줄은 저장하지 않음</span><div class="sp"></div>
       <button class="btn sm" ?disabled=${f.cutoffs.length >= 20} @click=${() => { f.cutoffs.push({ name: "", math: null, sci: null }); app.redraw(); }}>+ 줄</button></div>
-      <div class="cb"><table class="t mk-cut"><thead><tr><th>구분(학교)</th><th>수학 환산</th><th>과학 환산</th><th>총점</th><th></th></tr></thead><tbody>
+      <div class="cb tbox"><table class="t mk-cut"><thead><tr><th>구분(학교)</th><th>수학 환산</th><th>과학 환산</th><th>총점</th><th></th></tr></thead><tbody>
         ${f.cutoffs.map((c, i) => html`<tr>
           <td><input class="sel" aria-label=${`커트라인 ${i + 1} 이름`} .value=${c.name} @input=${(e: Event) => { c.name = (e.target as HTMLInputElement).value; }}></td>
           <td><input class="sel" type="number" aria-label=${`커트라인 ${i + 1} 수학`} .value=${c.math == null ? "" : String(c.math)} @change=${(e: Event) => { c.math = num((e.target as HTMLInputElement).value); app.redraw(); }}></td>

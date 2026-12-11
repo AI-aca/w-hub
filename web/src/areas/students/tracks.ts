@@ -2,7 +2,7 @@
 //   기준: docs/인수인계/57_구분_기준.md 2·5절. 처음 열면 올해(고른 연도) 학생의 고른 구분, '구분 없음'·'전체'는 고를 때만(설계 60번).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { errMsg, personName, toast, ymd } from "../../shared/ui/ui";
+import { errMsg, nw, personName, toast, ymd } from "../../shared/ui/ui";
 
 export type Track = "sci" | "special" | "naesin";
 /** 고르기 값: 세 구분 + 찾을 때만 쓰는 '구분 없음'·'전체' */
@@ -106,30 +106,30 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
   const nsYears = Object.keys(years).filter((k) => years[k].includes("naesin")).map(Number).sort((a, b) => b - a);
   return html`<div class="card" style="max-width:820px;margin-bottom:12px" aria-label="학생 구분"><div class="ch"><h3>구분</h3>
       <div class="sp"></div>${yearTrackChips(years, y)}</div>
-    <div class="cb" style="overflow:auto"><table class="t"><tbody>
-      <tr><th style="width:150px;text-align:left">${TRACK_KO.sci}</th><td>
-        ${d.sci_regs.length ? d.sci_regs.map((g) => html`<div style="display:flex;gap:8px;align-items:center;margin:2px 0">
+    <div class="cb tbox" style="overflow:auto"><table class="t"><tbody>
+      <tr><th style="width:150px;text-align:left">${TRACK_KO.sci}</th><td data-wrap>
+        ${d.sci_regs.length ? d.sci_regs.map((g) => html`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:2px 0">
             <b>입시 ${g.school_year}학년도</b><span class=${g.status === "active" ? "chip info" : "chip"}>${g.status === "active" ? "관리 중" : "끝냄"}</span>
-            <span class="note">${yrs([g.school_year - 2, g.school_year - 1])} 학생 · ${ymd(g.updated_at)} · ${personName(g.updated_by, g.updated_by_name, o.me)}</span>
+            <span class="note">${yrs([g.school_year - 2, g.school_year - 1])} 학생 · ${nw(ymd(g.updated_at))} · ${personName(g.updated_by, g.updated_by_name, o.me)}</span>
             ${o.admin ? html`<button class="btn sm" ?disabled=${o.busy} @click=${() => save(g.school_year, g.status === "active" ? "done" : "active", g.ver)}>
               ${g.status === "active" ? "끝냄" : "다시 관리"}</button>` : nothing}</div>`)
           : html`<span class="note">입시 관리 대상으로 등록되지 않았습니다.</span>`}
-        ${o.admin ? html`<form style="display:flex;gap:6px;align-items:center;margin-top:6px" @submit=${add}>
+        ${o.admin ? html`<form style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px" @submit=${add}>
             <input name="school_year" type="number" min="2000" max="2100" placeholder="입시 학년도 예: 2028" aria-label="영재학교·과학고 입시 학년도" style="width:170px">
             <button class="btn sm" type="submit" ?disabled=${o.busy}>입시 관리 대상으로 등록</button>
             <span class="note">끝내도 삭제하지 않고 '끝냄'으로 남습니다.</span></form>` : nothing}
       </td></tr>
-      <tr><th style="text-align:left">${TRACK_KO.special}</th><td>
-        ${sp.length ? sp.map((c) => html`<div style="display:flex;gap:8px;align-items:center;margin:2px 0">
+      <tr><th style="text-align:left">${TRACK_KO.special}</th><td data-wrap>
+        ${sp.length ? sp.map((c) => html`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:2px 0">
             <span>반 등록: ${c.name}${c.class_name ? ` · ${c.class_name}` : ""}</span>
             <span class=${c.now ? "chip ok" : "chip"}>${c.now ? "수강 중" : c.status === "left" ? "빠짐" : "닫은 과정"}</span>
             <span class="note">${yrs(c.years)} 학생</span></div>`)
           : html`<span class="note">등록된 실전특강 반이 없습니다.</span>`}
         <span class="note">수업 반 등록에서 자동으로 붙습니다. 해는 수업 기록이 있는 해, 지금 수강 중이면 반에 들어온 해부터 올해까지입니다.</span></td></tr>
-      <tr><th style="text-align:left">${TRACK_KO.naesin}</th><td>
+      <tr><th style="text-align:left">${TRACK_KO.naesin}</th><td data-wrap>
         ${nsYears.length ? html`${yrs(nsYears)} 내신 성적이 있습니다.` : html`<span class="note">내신 성적 자료가 들어오면 보입니다.</span>`}
         <span class="note"> — 내신 성적에서 자동으로 붙습니다.</span></td></tr>
-      <tr><th style="text-align:left">연도</th><td>${yearsLine(years)}</td></tr>
+      <tr><th style="text-align:left">연도</th><td data-wrap>${yearsLine(years)}</td></tr>
     </tbody></table></div></div>`;
 }
 

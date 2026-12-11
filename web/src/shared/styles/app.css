@@ -294,12 +294,19 @@ table.t{border-collapse:collapse;width:100%;font-size:13.5px}
 table.t th{background:var(--th-plain);color:var(--ink2);font-weight:700;font-size:12px;text-align:left;height:34px;padding:0 12px;border-bottom:1px solid var(--line);white-space:nowrap;position:sticky;top:0;cursor:pointer;user-select:none}
 table.t td{height:34px;padding:6px 12px;border-bottom:1px solid var(--line2);vertical-align:middle;line-height:1.5}
 /* 화면_기준 4-3: 모든 표 칸의 낱말은 가운데서 꺾지 않는다(송/도·이학생/12 막기). 긴 글 칸만 띄어쓰기에서 줄바꿈.
-   좁은 화면에서 표가 넓어지면 표 상자(overflow:auto) 안에서만 옆으로 밀고, 첫 칸(이름 칸)은 왼쪽에 붙여 둔다. */
+   표 상자 .tbox: 모든 표는 .tbox 바로 안에 둔다(ui-check 가 막음). 넓은 화면에서는 모양 없는 상자(머리 줄 고정이 .content 기준 그대로),
+   화면 1100px 이하에서만 이 상자 안에서 옆으로 밀어 본문(.content)·페이지·카드 밖으로 나가지 않게 한다. 첫 칸 고정은 이 상자 안에서만. */
 table :is(th,td){word-break:keep-all;overflow-wrap:normal}
 .nw{white-space:nowrap}
-@media (max-width:600px){
-  table.t tbody td:where(:first-child){position:sticky;left:0;z-index:1;background:var(--panel)}
-  table.t thead th:first-child{left:0;z-index:2}
+@media screen and (max-width:1100px){
+  .tbox{overflow-x:auto;max-width:100%}
+}
+@media screen and (max-width:600px){
+  /* 짧은 칸은 한 줄, 긴 글 칸(목록 표 열 정의 wrap · 손으로 쓴 표 data-wrap)만 띄어쓰기에서 줄바꿈(최소 200px). 인쇄 리포트 표(rp-t)는 빼고. */
+  .tbox>:is(table.t:not(.rp-t),table.tbl,table.v) td:not([data-wrap]){white-space:nowrap}
+  .tbox>:is(table.t,table.tbl,table.v) td[data-wrap]{white-space:normal !important;min-width:200px} /* 칸에 직접 쓴 nowrap 보다 앞섬(좁은 화면만) */
+  .tbox>table.t:not(.rp-t) tbody td:where(:first-child:not([colspan])){position:sticky;left:0;z-index:1;background:var(--panel)}
+  .tbox>table.t:not(.rp-t) thead th:first-child:not([colspan]){position:sticky;left:0;z-index:2}
 }
 table.t tbody tr.click{cursor:pointer}
 table.t tbody tr.click:hover td{background:var(--th-plain)}
@@ -374,7 +381,7 @@ table.t tr.pick td{background:var(--brand-soft)}
 .mini4 span{font-size:12px;color:var(--mute);font-weight:600}
 .mini4 b{font-size:20px;font-variant-numeric:tabular-nums}
 .mini4 em{font-style:normal;font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums}
-.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:16px;margin-bottom:6px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr));gap:16px;margin-bottom:6px} /* 390 에서 칸 최소 360px 가 본문을 밀지 않게 */
 .card h4{margin:14px 0 8px;font-size:13px}
 ul.sw{margin:0;padding-left:18px;line-height:1.8}
 .lg{display:flex;gap:14px;font-size:12px;color:var(--ink2);margin-bottom:4px}

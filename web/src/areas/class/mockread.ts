@@ -38,7 +38,7 @@ export function mockFromScores(app: App, sid: string, name: string): TemplateRes
   return html`<div class="mr no-print">${title}
     ${g?.err ? html`<p class="note">${g.err}</p>` : !d ? html`<div class="loading">불러오는 중…</div>`
       : !d.exams.length ? html`<p class="note">${name} 학생이 본 모의고사가 아직 없습니다. 점수는 모의고사 › 성적 입력에서 넣습니다.</p>`
-      : html`<div style="overflow:auto"><table class="t"><thead><tr><th>시험</th><th class="num">수학 합계</th><th class="num">과학 합계</th><th class="num">총점</th><th class="num">환산 점수</th><th class="num">환산 석차</th><th class="num">상위 %</th><th></th></tr></thead>
+      : html`<div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>시험</th><th class="num">수학 합계</th><th class="num">과학 합계</th><th class="num">총점</th><th class="num">환산 점수</th><th class="num">환산 석차</th><th class="num">상위 %</th><th></th></tr></thead>
         <tbody>${d.exams.map((e) => {
           const r = d.rows.find((x) => x.exam_id === e.id && x.student_id === sid);
           const cell = (v: number | null | undefined, mx: number) => html`<td class="num">${f1(v)}<small class="note">/${fmax(mx)}</small></td>`;

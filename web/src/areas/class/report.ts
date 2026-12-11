@@ -132,10 +132,10 @@ function sheet(r: Rep, cname: string, k: number, editable: boolean, redraw: () =
     ${ft(2)}</div>
   <div class="rp-page">${hd}
     <h3 class="rp-h"><span class="dot">5</span>학습 태도 · 과제</h3>
-    <table class="t rp-t"><thead><tr><th>출결 점수</th><th>과제 평균</th><th>발표</th><th>위클리테스트</th><th>오답노트 미흡</th><th>이론노트 미흡</th></tr></thead>
+    <div class="tbox"><table class="t rp-t"><thead><tr><th>출결 점수</th><th>과제 평균</th><th>발표</th><th>위클리테스트</th><th>오답노트 미흡</th><th>이론노트 미흡</th></tr></thead>
       <tbody><tr><td>${f1(h.att)} <span class="note">반 ${f1(h.attAvg)}</span></td><td>${h.hwL} <span class="note">${f1(h.hw)}점 · 반 ${f1(h.hwAvg)}</span></td>
         <td>${h.act}회 <span class="note">반 ${f1(h.actAvg)}회</span></td><td>${f1(h.test)} <span class="note">반 ${f1(h.testAvg)}</span></td>
-        <td>${h.ntM}회 <span class="note">반 ${f1(h.ntMAvg)}회</span></td><td>${h.ntS}회 <span class="note">반 ${f1(h.ntSAvg)}회</span></td></tr></tbody></table>
+        <td>${h.ntM}회 <span class="note">반 ${f1(h.ntMAvg)}회</span></td><td>${h.ntS}회 <span class="note">반 ${f1(h.ntSAvg)}회</span></td></tr></tbody></table></div>
     ${r.care ? html`<div class="rp-care"><b>학원 사후관리</b><span>${mdText(r.care)}</span></div>` : nothing}
     <h3 class="rp-h"><span class="dot">6</span>다음 리포트까지 실행 계획 <small>학원에서 할 일 · 가정에서 함께해 주실 일</small></h3>
     <div class="rp-plan">${r.plan.map((x, i) => html`<div class="pl"><span class="pn">${i + 1}</span><div class="pt"><b>${x.t}</b><span class="pill ${x.tag === "학원" ? "t" : ""}">${x.tag}</span></div>
@@ -150,16 +150,16 @@ function mockCell(c: MockCell, sum: boolean, conv = false): TemplateResult {
 function mockTable(ms: MockTable[]): TemplateResult {
   if (!ms.length) return html`<p class="note">이 기간에는 원점수가 입력된 ${EV}가 없습니다.</p>`;
   const rows = ms[0].rows;
-  return html`<table class="t rp-t rk"><thead><tr><th rowspan="2">과목</th>${ms.map((m) => html`<th colspan="3" class="c">${m.round}회 · ${mdText(m.date)}${m.miss ? html` <span class="chip warn" title=${`안 본 과목: ${m.miss.join("·")} — 본 과목만으로 계산`}>일부 과목</span>` : nothing}</th>`)}</tr>
+  return html`<div class="tbox"><table class="t rp-t rk"><thead><tr><th rowspan="2">과목</th>${ms.map((m) => html`<th colspan="3" class="c">${m.round}회 · ${mdText(m.date)}${m.miss ? html` <span class="chip warn" title=${`안 본 과목: ${m.miss.join("·")} — 본 과목만으로 계산`}>일부 과목</span>` : nothing}</th>`)}</tr>
     <tr>${ms.map(() => html`<th class="num">원점수</th><th class="num">평균</th><th class="num">상위 %</th>`)}</tr></thead>
     <tbody>${rows.map((row, i) => html`<tr class=${row.sum ? "sumr" : ""}><td>${row.sum ? html`<b>${row.label}</b>` : row.label}</td>${ms.map((m) => mockCell(m.rows[i].c, row.sum))}</tr>`)}
-      <tr class="sumr cv"><td><b>환산 총점</b></td>${ms.map((m) => mockCell(m.conv, true, true))}</tr></tbody></table>
+      <tr class="sumr cv"><td><b>환산 총점</b></td>${ms.map((m) => mockCell(m.conv, true, true))}</tr></tbody></table></div>
     <p class="note">환산 총점 = 수학 100환산 × 비율 + 과학 100환산 × 비율 (200점 만점, 기본 수학 60 : 과학 40) · 평균·상위 %는 그 회차를 본 학생 모두 기준(상위 % = 석차 ÷ 본 학생 수, 작을수록 잘함) · 합계·만점은 그 학생의 반이 그 회차에 본 과목만(반마다 과목이 다르면 상위 %는 만점 대비 백분율로)${ms.some((m) => m.miss) ? html` · <b>일부 과목</b>: 그 회차에 안 본 과목(${ms.filter((m) => m.miss).map((m) => `${m.round}회 ${m.miss!.join("·")}`).join(", ")})은 빼고 본 과목만으로 합계·환산 총점을 냈습니다` : nothing}</p>`;
 }
 function admTable(r: Rep, schools: [string, number][]): TemplateResult {
-  return html`<table class="t rp-t"><thead><tr><th>커트라인 그룹 (영재학교)</th><th class="num">안전선 평균</th><th class="num">학생 평균</th><th class="num">차이</th><th>판단</th><th>지망</th></tr></thead>
+  return html`<div class="tbox"><table class="t rp-t"><thead><tr><th>커트라인 그룹 (영재학교)</th><th class="num">안전선 평균</th><th class="num">학생 평균</th><th class="num">차이</th><th>판단</th><th>지망</th></tr></thead>
     <tbody>${r.adm.map((a) => html`<tr><td><b>${a.gname}</b> <span class="note">${schools.filter((x) => x[1] === a.gi).map((x) => schoolLabel(x[0])).join(" · ")}</span></td><td class="num">${f1(a.cut)}</td><td class="num" style="white-space:nowrap">${f1(a.stu)}${partTag(a.part)}</td>
       <td class="num" style=${a.m == null ? "" : a.m >= 0 ? "color:var(--ok);font-weight:800" : "color:var(--warn);font-weight:800"}>${a.m == null ? "-" : sg(a.m)}</td>
       <td>${a.pv ? html`<span class="chip ${pvClass(a.pv)}">${a.pv}</span>` : html`<span class="note">-</span>`}</td>
-      <td style="white-space:nowrap">${r.hopeG[0] === a.gi ? html`<span class="chip info">1지망</span>` : nothing} ${r.hopeG[1] === a.gi ? html`<span class="chip">2지망</span>` : nothing}</td></tr>`)}</tbody></table>`;
+      <td style="white-space:nowrap">${r.hopeG[0] === a.gi ? html`<span class="chip info">1지망</span>` : nothing} ${r.hopeG[1] === a.gi ? html`<span class="chip">2지망</span>` : nothing}</td></tr>`)}</tbody></table></div>`;
 }

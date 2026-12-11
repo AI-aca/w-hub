@@ -43,9 +43,9 @@ function essayCard(app: App): TemplateResult {
   const tab = (v: string, l: string) => html`<button role="tab" aria-selected=${Q.year === v ? "true" : "false"} class=${Q.year === v ? "on" : ""} @click=${() => { Q.year = v; app.redraw(); }}>${l}</button>`;
   return html`<div class="card" aria-label="과학고별 자소서 문항 및 글자수"><div class="cb">
     <h2 style="font-size:16px;margin:0 0 6px">과학고별 자소서 문항 및 글자수</h2>
-    <p class="note" style="margin:0 0 8px">학교마다 자소서 문항을 정합니다. 적용 학년도를 비우면 모든 학년도에 쓰는 기본 문항입니다. 학교 이름은 학생 목록의 지원학교 고르기에도 쓰입니다.</p>
+    <p class="note" style="margin:0 0 8px">학교마다 자소서 문항을 정합니다. 적용 학년도를 비우면 모든 학년도에 쓰는 기본 문항입니다. 학교 이름은 학생 현황의 지원학교 고르기에도 쓰입니다.</p>
     <div class="seg" role="tablist" aria-label="적용 학년도 거르기" style="margin-bottom:8px">${tab("all", "전체")}${tab("base", "기본(모든 학년도)")}${years.map((y) => tab(String(y), `${y}학년도`))}</div>
-    <div style="overflow:auto"><table class="t"><thead><tr><th>과학고명</th><th>적용 학년도</th><th>공백</th><th>문항</th><th>고친 때</th><th></th></tr></thead>
+    <div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>과학고명</th><th>적용 학년도</th><th>공백</th><th>문항</th><th>고친 때</th><th></th></tr></thead>
       <tbody>${list.length ? list.map((s) => html`<tr><td><b>${s.school_name}</b></td><td>${s.school_year ?? "기본"}</td><td>${s.include_spaces ? "포함" : "제외"}</td>
         <td>${s.questions.length}개</td><td>${dtcell(s.updated_at)}${s.by_name ? html` <span class="note">${s.by_name}</span>` : nothing}</td>
         <td style="white-space:nowrap"><button class="btn sm" aria-label=${`${s.school_name} ${s.school_year ?? "기본"} 고치기`} ?disabled=${Q.busy} @click=${() => openEdit(app, s)}>고치기</button>
@@ -118,7 +118,7 @@ function smsCard(app: App): TemplateResult {
   const max = Q.data!.sms_max;
   return html`<div class="card" aria-label="문자 추가 안내"><div class="cb" style="display:grid;gap:8px">
     <h2 style="font-size:16px;margin:0">문자 추가 안내</h2>
-    <p class="note" style="margin:0">학생 목록의 [문자] 단추로 복사하는 배포용 문자 가운데에 들어가는 글입니다. 비우면 그 줄은 빠집니다.</p>
+    <p class="note" style="margin:0">학생 현황의 [문자] 단추로 복사하는 배포용 문자 가운데에 들어가는 글입니다. 비우면 그 줄은 빠집니다.</p>
     <textarea ${grow()} aria-label="문자 추가 안내" maxlength=${max} .value=${Q.notice} @input=${(e: Event) => { Q.notice = (e.target as HTMLTextAreaElement).value; app.redraw(); }}></textarea>
     <div class="note">${Q.notice.length} / ${max}자</div>
     <details><summary class="note">문자 미리 보기(가상 이름·주소)</summary><pre style="white-space:pre-wrap;font:inherit;margin:6px 0 0">${smsText("센터", "학생", "https://…?student=…", Q.notice)}</pre></details>

@@ -54,7 +54,7 @@ export function inputMain(app: App): TemplateResult {
     ${b ? html`<div class="an-bar bk"><span>🗂 직전 저장본 보관 중 · <b>${ymdhm(b.saved_at)}</b> 저장 · ${b.n}문항${b.saved_by ? ` · ${b.saved_by}` : ""}</span><span class="sp"></span>
       ${ed ? html`<button class="btn sm" ?disabled=${E.busy} @click=${() => void restoreClick(app)}>이 저장본으로 되돌리기</button>` : nothing}</div>` : nothing}
     ${uploadBox(app)}
-    <div class="an-qwrap"><table class="an-q" aria-label="문항 입력 표">
+    <div class="an-qwrap tbox"><table class="an-q" aria-label="문항 입력 표">
       <thead><tr><th title="줄 순서(↑ 로 바꿈)">순서</th>${cols.map((c) => html`<th class=${CLS[c]}>${FIELD_LABEL[c]}</th>`)}<th class="w-act"></th></tr></thead>
       <tbody>${E.rows.map((_, i) => html`<tr><td class="idx">${i + 1}</td>${cols.map((c) => html`<td>${cell(app, i, c, ro)}</td>`)}
         <td class="act">${ro ? nothing : html`<button title="위로" aria-label=${`${i + 1}번째 줄 위로`} @click=${() => mv(i)}>↑</button><button title="삭제" aria-label=${`${i + 1}번째 줄 삭제`} @click=${() => { E.rows.splice(i, 1); touched(); app.redraw(); }}>✕</button>`}</td></tr>`)}</tbody>

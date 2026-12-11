@@ -72,7 +72,7 @@ function infoCard(app: App, s: { id: string; name: string; school_name: string; 
   return html`<div class="card" style="margin-bottom:12px" aria-label="학생 정보"><div class="ch"><h3>학생 정보</h3>
       <span class="note">학생 화면의 정보를 그대로 보여 줍니다. 고치기는 학생 화면에서 합니다.</span><div class="sp"></div>
       ${can(app, "students", "viewer") ? html`<a class="btn sm" href=${href(app.ws, "students", s.id)}>학생 화면에서 보기·고치기</a>` : nothing}</div>
-    <div class="cb"><table class="t"><tbody>
+    <div class="cb tbox"><table class="t"><tbody>
       <tr><th style="width:120px;text-align:left">학교</th><td>${s.school_name || html`<span class="note">학교 미입력</span>`}</td></tr>
       <tr><th style="text-align:left">메모</th><td style="white-space:pre-wrap">${s.memo || html`<span class="note">없음</span>`}</td></tr>
     </tbody></table></div></div>`;
@@ -83,7 +83,7 @@ const mb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB
 function filesCard(app: App, files: FileRow[]): TemplateResult {
   const admin = can(app, "admission", "admin"), editor = can(app, "admission", "editor"), busy = jobBusy();
   return html`<div class="card" style="margin-bottom:12px;overflow:auto" aria-label="업로드한 생기부"><div class="ch"><h3>업로드한 생기부</h3><span class="note">원본은 비공개 저장소에 있고, 보기 주소는 10분 동안만 열립니다.</span></div>
-    <table class="t"><thead><tr><th>업로드한 날</th><th>반영 학기</th><th>파일</th><th>업로드한 사람</th><th>글자로 바꾸기</th><th></th></tr></thead><tbody>
+    <div class="tbox"><table class="t"><thead><tr><th>업로드한 날</th><th>반영 학기</th><th>파일</th><th>업로드한 사람</th><th>글자로 바꾸기</th><th></th></tr></thead><tbody>
     ${files.length ? files.map((f) => html`<tr>
       <td>${dtcell(f.uploaded_at)}</td><td><span class="chip">${STAGE_KO[f.stage]}</span></td>
       <td>${f.file_name}${f.file_size ? html` <span class="note">${mb(f.file_size)}</span>` : nothing}</td><td>${f.by_name || html`<span class="note">이름 없음</span>`}</td>
@@ -95,7 +95,7 @@ function filesCard(app: App, files: FileRow[]): TemplateResult {
         ${admin && f.has_text ? html`<button class="btn sm" @click=${() => showText(f)}>바꾼 글자 보기</button>` : nothing}
         ${admin ? html`<button class="btn sm" ?disabled=${busy} aria-label=${`${f.file_name} 숨기기`} @click=${() => hideFile(app, f)}>숨기기</button>` : nothing}
       </td></tr>`) : html`<tr><td colspan="6" class="empty">업로드한 생기부가 없습니다.</td></tr>`}
-    </tbody></table></div>`;
+    </tbody></table></div></div>`;
 }
 
 /** 진단지 3종 열기 단추(원본 진단 이력의 학부모용·교사용·관리자용). 옛 과학고 채점 결과는 진단지 대신 [채점 근거] 탭(6-10, 52번 P-3) */
@@ -108,7 +108,7 @@ export function reportLinks(app: App, sid: string, a: { id: number; engine: stri
 
 function historyCard(app: App, sid: string, list: DiagRow[]): TemplateResult {
   return html`<div class="card" style="margin-bottom:12px;overflow:auto" aria-label="진단 이력"><div class="ch"><h3>진단 이력</h3><span class="note">줄을 누르면 아래에 결과 요약이 나옵니다. 진단지는 오른쪽 단추로 엽니다.</span></div>
-    <table class="t"><thead><tr><th>진단 일시</th><th>반영 학기</th><th style="text-align:right">점수</th><th>변화</th><th>내신 관문</th><th>조언</th><th>진단한 사람</th><th>진단지</th>${can(app, "admission", "admin") ? html`<th></th>` : nothing}</tr></thead><tbody>
+    <div class="tbox"><table class="t"><thead><tr><th>진단 일시</th><th>반영 학기</th><th style="text-align:right">점수</th><th>변화</th><th>내신 관문</th><th>조언</th><th>진단한 사람</th><th>진단지</th>${can(app, "admission", "admin") ? html`<th></th>` : nothing}</tr></thead><tbody>
     ${list.length ? list.map((a, i) => {
       const prev = list[i + 1];
       const dv = prev && a.total != null && prev.total != null ? Math.round((a.total - prev.total) * 10) / 10 : null;
@@ -121,7 +121,7 @@ function historyCard(app: App, sid: string, list: DiagRow[]): TemplateResult {
         <td style="white-space:nowrap">${reportLinks(app, sid, a)}</td>
         ${can(app, "admission", "admin") ? html`<td><button class="btn sm" ?disabled=${jobBusy()} title=${jobBusy() ? "작업이 끝난 뒤 숨길 수 있습니다" : ""} aria-label=${`${ymdhm(a.created_at)} 진단 숨기기`} @click=${(e: Event) => { e.stopPropagation(); void hideDiag(app, a); }}>숨기기</button></td>` : nothing}</tr>`;
     }) : html`<tr><td colspan="9" class="empty">이력이 없습니다.</td></tr>`}
-    </tbody></table></div>`;
+    </tbody></table></div></div>`;
 }
 
 // ── 숨기기(원본 삭제 대신, 관리만). 숨긴 것은 '숨긴 생기부·진단' 카드에서 다시 보이게 할 수 있다 ──
@@ -160,14 +160,14 @@ function hiddenCard(app: App, sid: string, n: number): TemplateResult {
   return html`<div class="card" style="margin-bottom:12px;overflow:auto" aria-label="숨긴 생기부·진단"><div class="ch"><h3>숨긴 생기부·진단</h3>
       <span class="note">관리 권한만 보입니다. 숨긴 것은 지우지 않고 남아 있습니다.</span><div class="sp"></div>
       <button class="btn sm" aria-expanded=${H.open} @click=${toggle}>${H.open ? "접기" : `숨긴 것 보기 (${n})`}</button></div>
-    ${!H.open ? nothing : H.err ? html`<div class="cb"><div class="empty">${H.err}</div></div>` : !H.data ? html`<div class="loading">불러오는 중…</div>` : html`<table class="t">
+    ${!H.open ? nothing : H.err ? html`<div class="cb"><div class="empty">${H.err}</div></div>` : !H.data ? html`<div class="loading">불러오는 중…</div>` : html`<div class="tbox"><table class="t">
       <thead><tr><th>종류</th><th>날짜</th><th>반영 학기</th><th>내용</th><th></th></tr></thead><tbody>
       ${H.data.files.map((f) => html`<tr><td>생기부</td><td>${dtcell(f.uploaded_at)}</td><td><span class="chip">${STAGE_KO[f.stage as keyof typeof STAGE_KO] ?? f.stage}</span></td><td>${f.file_name}</td>
         <td style="text-align:right"><button class="btn sm" aria-label=${`${f.file_name} 다시 보이기`} @click=${() => setHidden(app, "admRecordHide", { record_file_id: f.id }, false)}>다시 보이기</button></td></tr>`)}
       ${H.data.diagnoses.map((a) => html`<tr><td>${a.engine === "sci" ? "옛 과학고 채점" : "진단"}</td><td>${dtcell(a.created_at)}</td><td><span class="chip">${TERM_UP[a.stage as keyof typeof TERM_UP] ?? a.stage}</span></td><td>${a.total ?? ""}점</td>
         <td style="text-align:right"><button class="btn sm" aria-label=${`${ymdhm(a.created_at)} 진단 다시 보이기`} @click=${() => setHidden(app, "admDiagHide", { diagnosis_id: a.id }, false)}>다시 보이기</button></td></tr>`)}
       ${H.data.files.length + H.data.diagnoses.length ? nothing : html`<tr><td colspan="5" class="empty">숨긴 것이 없습니다.</td></tr>`}
-    </tbody></table>`}</div>`;
+    </tbody></table></div>`}</div>`;
 }
 
 /** 원본 PDF: 서버가 10분짜리 주소를 만들면 새 창으로 연다(창은 누르는 순간 먼저 열어 막힘을 피한다) */

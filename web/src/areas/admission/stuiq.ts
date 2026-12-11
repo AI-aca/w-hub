@@ -94,8 +94,8 @@ function printPage(d: Resp, k: Kind, list: IqQ[]): TemplateResult {
   return html`<div class="iq-print" aria-hidden="true">
     <h1>${d.student.name} 학생 ${KO[k]} 기반 예상 면접 질문</h1>
     <div class="iq-pm">지원학교 ${d.target || "미정"} · ${ymd(new Date().toISOString())} 기준</div>
-    <table><thead><tr><th>질문</th><th>학생 답</th></tr></thead><tbody>
+    <div class="tbox"><table><thead><tr><th>질문</th><th>학생 답</th></tr></thead><tbody>
       ${list.map((q) => html`<tr><td><b>${q.title}</b><div>${q.mainQuestion}</div>${q.tailQuestions.length ? html`<ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul>` : nothing}</td>
         <td>${draft(q.title)}</td></tr>`)}
-    </tbody></table></div>`;
+    </tbody></table></div></div>`;
 }

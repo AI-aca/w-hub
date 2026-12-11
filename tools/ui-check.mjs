@@ -57,6 +57,8 @@ const BANS = [
     keep: { "web/src/areas/scores/report_view.ts": "학생에게 주는 모의고사 성적표(인쇄)는 원본과 글자까지 같게 맞춘 화면 — '2단계 지필'은 입시 전형 이름" } },
   { bad: /옮기는 중|준비 중/g, ts: true, why: "아직 안 된 것은 숨긴다(화면_기준 1-6) — '옮기는 중'·'준비 중'을 화면에 쓰지 않는다" },
   { bad: /(?<![A-Za-z_])DB(?![A-Za-z_])/g, ts: true, why: "개발 약어 'DB'를 화면에 쓰지 않는다(화면_기준 2-3) — '저장된 자료'처럼 쉬운 말로(확인 창 글은 화면 시험이 열지 않아 여기서 막는다)" },
+  { bad: /(?<!<div class="[^"]*\btbox\b[^"]*"(?: style="[^"]*")?>\s*)<table\b/g, ts: true, why: "표는 공용 표 상자 <div class=\"tbox\"> 바로 안에 둔다(화면_기준 4-3) — 좁은 화면에서 표가 그 상자 안에서만 옆으로 밀리고 본문·카드 밖으로 나가지 않게" },
+  { bad: /\\u00a0|&nbsp;|\u00a0/g, ts: true, css: true, why: "줄이 안 나뉘는 띄어쓰기 글자(U+00A0)를 값에 넣지 않는다 — 복사·내려받기·검색에 섞임. 줄바꿈 막기는 그릴 때 nw·dt·dtcell 로" },
 ];
 
 /** 주석 지우기: CSS 는 블록 주석, TS 는 블록 주석과 줄 주석(주소의 // 는 남김) */
@@ -122,6 +124,9 @@ if (process.argv.includes("--self")) {
     ["a.ts", 'html`<textarea ${grow()} .value=${v}></textarea>` // 5단계 준비 중', "ban", 0], ["a.css", "textarea{resize:none}", "ban", 0],
     ["web/src/areas/scores/report_view.ts", 'html`<p>2단계 지필</p>`', "ban", 0],
     ["a.ts", 'ask("시험 삭제", "점수는 DB 에 남습니다")', "ban", 1], ["a.ts", 'const DBX = 1; // DB 에 남김', "ban", 0],
+    ["a.ts", 'html`<div class="card"><table class="t"></table></div>`', "ban", 1], ["a.ts", 'html`<div class="card" style="overflow:auto">\n  <table class="g"></table></div>`', "ban", 1],
+    ["a.ts", 'html`<div class="tbox"><table class="t"></table></div><div class="gridwrap tbox" style="x">\n <table class="g"></table></div>`', "ban", 0],
+    ["a.ts", 'const s = `12-05\\u00a0(토)`;', "ban", 1], ["a.ts", 'html`<b>&nbsp;</b>`', "ban", 1], ["a.ts", 'const s = "12-05\u00a0(토)";', "ban", 1], ["a.ts", 'const s = `12-05 (토)`;', "ban", 0],
     ["a.ts", 'html`<b>고등학교 · 수학 합계 · 총평 작성자 · 태도 점수 · 평가 대시보드 · 수업 현황 · 실전특강 · ${ymd(d)} · ${n.toLocaleString()}</b>`', "word", 0],
   ];
   let bad = 0;

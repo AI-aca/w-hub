@@ -50,7 +50,7 @@ export function reportExport(v: ReportView, qs: Question[], h: PaperHead): Templ
         <div class="rp-tags"><span class="on">${h.subject}</span>${v.curTxt ? html`<span>${v.curTxt}</span>` : nothing}</div></div>
       <div class="rp-brand"><b>${h.center}</b><i>Exam Analysis Report</i></div>
     </div>
-    ${v.n ? html`${kpis}<div class="rp-panels">${v.panels.map((p) => html`<div class="rp-panel">${donutT(p, d)}</div>`)}</div><div class="rp-body"><h4 class="rp-sec">문항별 분석</h4><table class="rp-q">${rows}</table></div>`
+    ${v.n ? html`${kpis}<div class="rp-panels">${v.panels.map((p) => html`<div class="rp-panel">${donutT(p, d)}</div>`)}</div><div class="rp-body"><h4 class="rp-sec">문항별 분석</h4><div class="tbox"><table class="rp-q">${rows}</table></div></div>`
       : html`<p class="rp-empty">이 시험은 아직 입력된 문항이 없습니다.</p>`}
     ${comment ? html`<div class="rp-comment"><h4 class="rp-sec">총평</h4><p>${comment}</p>${h.author ? html`<div class="by">작성 <b>${h.author}</b></div>` : nothing}</div>` : nothing}
     <div class="rp-foot"><span>${h.center}</span><span>학교 내신분석 기록관리</span></div>`;
@@ -80,7 +80,7 @@ export function reportScreen(v: ReportView, qs: Question[], h: PaperHead): Templ
         ${comment ? html`<div class="rs-card rs-comment"><h3>총평</h3><p>${comment}</p>${h.author ? html`<div class="by">작성 ${h.author}</div>` : nothing}</div>` : nothing}
       </aside>
       <section class="rs-right">
-        <div class="rs-card"><h3>문항별 분석 <small>${v.n}문항</small></h3><div class="rs-qwrap"><table class="rs-q">${srows}</table></div></div>
+        <div class="rs-card"><h3>문항별 분석 <small>${v.n}문항</small></h3><div class="rs-qwrap tbox"><table class="rs-q">${srows}</table></div></div>
       </section>
     </div>` : html`<div class="rs-card" style="text-align:center;padding:40px;color:var(--muted)">이 시험은 아직 입력된 문항이 없습니다.</div>`}
   </div>`;

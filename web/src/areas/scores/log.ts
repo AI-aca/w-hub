@@ -24,7 +24,7 @@ export function logMain(app: App, s: Sheet): TemplateResult {
   return html`<div class="content">
     <div class="pickbar"><span class="note">최근 200개. ${adm ? "되돌리기는 그 칸이 그 뒤에 또 바뀌지 않았을 때만 됩니다." : "되돌리기는 관리 권한만 할 수 있습니다."}</span><div class="sp"></div>
       <button class="btn sm" @click=${() => load(app, s.exam.id)}>새로 고침</button></div>
-    ${L.err ? html`<div class="card"><div class="empty">${L.err}</div></div>` : !L.rows ? html`<div class="loading">불러오는 중…</div>` : html`<div class="card">
+    ${L.err ? html`<div class="card"><div class="empty">${L.err}</div></div>` : !L.rows ? html`<div class="loading">불러오는 중…</div>` : html`<div class="card tbox">
       <table class="t"><thead><tr><th>언제</th><th>누가</th><th>학생</th><th>칸</th><th>무엇</th><th>이전 → 이후</th>${adm ? html`<th></th>` : nothing}</tr></thead><tbody>
       ${L.rows.length ? L.rows.map((r) => html`<tr><td>${dtcell(r.at)}</td><td>${personName(r.email, r.by_name, app.me.user)}</td><td>${r.who}</td><td>${r.subject} ${r.no}${r.no ? "번" : ""}</td>
         <td>${FIELD[r.field] ?? r.field}</td><td class="num">${v(r.before)} → ${v(r.after)}</td>

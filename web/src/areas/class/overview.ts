@@ -4,7 +4,7 @@ import { html, type TemplateResult } from "lit-html";
 import { href } from "../../shared/core/route";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { nw } from "../../shared/ui/ui";
+import { dt, nw } from "../../shared/ui/ui";
 import { classes, className, dlabel, S, sjKey, staffName, subjName, today } from "./state";
 import { classCond } from "./cond";
 
@@ -19,16 +19,16 @@ export function overviewMain(app: App): TemplateResult {
   return html`${head({ cond: classCond(app), title: "수업 현황" })}
   <div class="content">
     <div class="kpis">
-      <div class="kpi"><div class="k">다음 수업</div><div class="v">${next[0] ? dlabel(next[0].on_date) : "—"}</div><div class="s">${next[0] ? `${next[0].start_t}~${next[0].end_t} · ${next[0].week_label}` : "예정된 수업 없음"}</div></div>
+      <div class="kpi"><div class="k">다음 수업</div><div class="v">${next[0] ? dt(dlabel(next[0].on_date)) : "—"}</div><div class="s">${next[0] ? `${next[0].start_t}~${next[0].end_t} · ${next[0].week_label}` : "예정된 수업 없음"}</div></div>
       <div class="kpi"><div class="k">진행한 회차</div><div class="v">${done} / ${total}</div><div class="s">시간표 › 날짜별 회차 기준</div></div>
-      <div class="kpi"><div class="k">남은 휴강</div><div class="v">${holidays.length}일</div><div class="s">${holidays[0] ? `${dlabel(holidays[0].on_date)} ${holidays[0].note}` : ""}</div></div>
+      <div class="kpi"><div class="k">남은 휴강</div><div class="v">${holidays.length}일</div><div class="s">${holidays[0] ? dt(`${dlabel(holidays[0].on_date)} ${holidays[0].note}`) : ""}</div></div>
       <div class="kpi"><div class="k">반</div><div class="v">${classes().length}개</div><div class="s">${classes().map((c) => className(c.id)).join(" · ") || "없음"}</div></div>
     </div>
     <div class="card"><div class="ch"><h3>다가오는 수업</h3><div class="sp"></div><a class="btn sm" href=${link("detail")}>날짜별 회차</a></div>
-      ${next.length ? html`<table class="t"><thead><tr><th>날짜</th><th>시간</th>${classes().map((c) => html`<th>${c.name}</th>`)}</tr></thead><tbody>
+      ${next.length ? html`<div class="tbox"><table class="t"><thead><tr><th>날짜</th><th>시간</th>${classes().map((c) => html`<th>${c.name}</th>`)}</tr></thead><tbody>
         ${next.map((s) => html`<tr><td>${nw(dlabel(s.on_date))}<div class="note">${s.week_label}</div></td><td>${s.start_t}~${s.end_t}</td>
           ${classes().map((c) => { const x = s.cells.find((y) => y.class_id === c.id); return html`<td>${x ? html`<b class="sj" data-sj=${sjKey(x.subject_id)}>${subjName(x.subject_id)}</b><div class="note">${staffName(x.staff_id)}</div>` : ""}</td>`; })}</tr>`)}
-      </tbody></table>` : html`<div class="empty">예정된 수업이 없습니다.</div>`}
+      </tbody></table></div>` : html`<div class="empty">예정된 수업이 없습니다.</div>`}
     </div>
   </div>`;
 }

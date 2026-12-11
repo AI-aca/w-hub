@@ -58,7 +58,7 @@ export function reportPages(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w:
   const cutRows = k.cuts.map((x) => html`<tr><th class="rh" rowspan="2">${x.name}</th><th class="rh">점수</th><td>${f1(x.math)}</td><td>${f1(x.sci)}</td><td>${f1(x.tot)}</td></tr>
      <tr><th class="rh">백분위</th><td>${fp(x.pm)}</td><td>${fp(x.ps)}</td><td>${fp(x.pt)}</td></tr>`);
   const kpi = (label: string, v: string, unit: string, cls = "") => html`<div class="kp ${cls}"><div class="k">${label}</div><div class="v">${v}${unit ? html`<small>${unit}</small>` : nothing}</div></div>`;
-  const foot = (n: number) => html`<div class="foot"><span><b>WEIZMANN</b>&nbsp; 와이즈만 영재교육 · ${w.title} ${w.round}차</span><span>${w.center} · ${w.name} · ${n}/2</span></div>`;
+  const foot = (n: number) => html`<div class="foot"><span><b style="margin-right:3px">WEIZMANN</b> 와이즈만 영재교육 · ${w.title} ${w.round}차</span><span>${w.center} · ${w.name} · ${n}/2</span></div>`;
   return html`<div class="mrp">
    <div class="hd"><img src=${WZ_LOGO} alt="와이즈만">
      <div class="tt"><div class="t1">${w.year}학년도 영재학교 대비</div><div class="t2">${w.title} <b>${w.round}차</b> 결과표</div></div></div>
@@ -69,18 +69,18 @@ export function reportPages(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w:
      ${kpi("종합 점수", f1(val("tot")), "/ " + fmax(k.max.tot))}
    </div>
    <div class="sec">성취도 점수 <span>영역별 원점수</span></div>
-   <table><thead>${head}</thead><tbody>${line("만점", maxes)}${AVS.map((a) => line(a.label, [...a.A.m, a.A.mt, ...a.A.s, a.A.st, a.A.tot].map(f1)))}${line("개인 점수", mine, "me")}${line("백분위", pcts)}</tbody></table>
+   <div class="tbox"><table><thead>${head}</thead><tbody>${line("만점", maxes)}${AVS.map((a) => line(a.label, [...a.A.m, a.A.mt, ...a.A.s, a.A.st, a.A.tot].map(f1)))}${line("개인 점수", mine, "me")}${line("백분위", pcts)}</tbody></table></div>
    <div class="note">▷ 수학 점수는 ${mA.join(", ")}, 과학 점수는 ${sA.join(", ")} 각 영역 점수를 합한 점수입니다. 종합 점수는 수학·과학 점수의 합이며, 1개 과목만 응시한 경우 응시 과목 점수만 나타납니다.</div>
    <div class="two">
      <div><div class="sec">환산 점수</div>
-       <table><thead><tr><th>구분</th><th>수학 환산</th><th>과학 환산</th><th>환산 총점</th></tr></thead><tbody>
+       <div class="tbox"><table><thead><tr><th>구분</th><th>수학 환산</th><th>과학 환산</th><th>환산 총점</th></tr></thead><tbody>
        ${line("만점", [fmax(k.max.cm), fmax(k.max.cs), fmax(k.max.ct)])}
        ${AVS.map((a) => line(a.label, [f1(a.A.cm), f1(a.A.cs), f1(a.A.ct)]))}
        ${line("개인 점수", [f1(r.cm), f1(r.cs), f1(val("conv"))], "me")}
-       ${line("백분위", [pct("mt"), pct("st"), pct("conv")])}</tbody></table>
+       ${line("백분위", [pct("mt"), pct("st"), pct("conv")])}</tbody></table></div>
        <div class="note">▷ 환산 점수는 수학과 과학의 비율을 조정한 점수입니다.</div></div>
      <div><div class="sec">학교별 합격 커트라인 <span>예상 · 환산 점수 기준</span></div>
-       <table><thead><tr><th colspan="2">구분</th><th>수학 환산</th><th>과학 환산</th><th>환산 총점</th></tr></thead><tbody>${cutRows.length ? cutRows : html`<tr><td colspan="5">-</td></tr>`}</tbody></table>
+       <div class="tbox"><table><thead><tr><th colspan="2">구분</th><th>수학 환산</th><th>과학 환산</th><th>환산 총점</th></tr></thead><tbody>${cutRows.length ? cutRows : html`<tr><td colspan="5">-</td></tr>`}</tbody></table></div>
        <div class="note">▷ 최근 5개년 2단계 지필 통과 실적 기준의 '합격 안전선'입니다. 환산 총점과 수학 환산 점수를 함께 넘으면 안전권이며, 다소 못 미쳐도 합격 가능합니다. 서류·캠프·면접은 반영하지 않아 최종 합격을 보장하지 않습니다.</div></div>
    </div>
    <div class="sec">성취도 그래프 <span>환산 점수 기준</span></div>
@@ -101,11 +101,11 @@ function page2(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w: Who): Templa
     for (let b = 0; b < nb; b++) {
       const ids = items.map((_, j) => j).slice(b * per, b * per + per);
       const pad = (row: boolean) => Array.from({ length: per - ids.length }, () => (row ? html`<td class="pad"></td>` : html`<th class="pad"></th>`));
-      tbls.push(html`<table class="qt"><thead><tr><th class="rh" style="background:#1e293b;color:#fff">문항</th>${ids.map((j) => html`<th>${items[j].no}</th>`)}${pad(false)}</tr></thead><tbody>
+      tbls.push(html`<div class="tbox"><table class="qt"><thead><tr><th class="rh" style="background:#1e293b;color:#fff">문항</th>${ids.map((j) => html`<th>${items[j].no}</th>`)}${pad(false)}</tr></thead><tbody>
         <tr><th class="rh">영역</th>${ids.map((j) => html`<td class="ar">${PER > 13 ? items[j].area.replace(/^(생명|지구)과학$/, "$1") : items[j].area}</td>`)}${pad(true)}</tr>
         <tr><th class="rh">만점</th>${ids.map((j) => html`<td>${fmax(items[j].max)}</td>`)}${pad(true)}</tr>
         ${avL.map((a) => html`<tr><th class="rh">${a.label}</th>${ids.map((j) => html`<td>${f1(a.v[j])}</td>`)}${pad(true)}</tr>`)}
-        <tr class="me"><th class="rh">개인 점수</th>${ids.map((j) => { const x = my[j]; return html`<td>${isNum(x) ? fmax(x) : took ? "-" : "미응시"}</td>`; })}${pad(true)}</tr></tbody></table>`);
+        <tr class="me"><th class="rh">개인 점수</th>${ids.map((j) => { const x = my[j]; return html`<td>${isNum(x) ? fmax(x) : took ? "-" : "미응시"}</td>`; })}${pad(true)}</tr></tbody></table></div>`);
     }
     const sum = key === "math" ? r.mt : r.st, mx = key === "math" ? k.max.mt : k.max.st, aa = AVS.map((a) => `${a.label} ${f1(key === "math" ? a.A.mt : a.A.st)}`).join(" · ");
     return html`<div class="sec p2sec">${label} 문항별 점수 <span>${items.length}문항 · 개인 ${isNum(sum) ? fmax(sum) : "미응시"} / 만점 ${fmax(mx)} · ${aa}</span></div>${tbls}`;
@@ -117,7 +117,7 @@ function page2(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w: Who): Templa
    ${block("math", "수학")}
    ${block("sci", "과학")}
    <div class="note">▷ ${AVS.map((a) => a.key === "all" ? `전체 평균은 이 시험 응시자 전체(${a.N}명)` : `${a.label}은 이 시험 ${a.key} 응시자(${a.N}명)`).join(", ")}의 문항별 평균입니다. '-'는 해당 문항 점수가 입력되지 않은 경우입니다.</div>
-   <div class="foot"><span><b>WEIZMANN</b>&nbsp; 와이즈만 영재교육 · ${w.title} ${w.round}차</span><span>${w.center} · ${w.name} · 2/2</span></div>
+   <div class="foot"><span><b style="margin-right:3px">WEIZMANN</b> 와이즈만 영재교육 · ${w.title} ${w.round}차</span><span>${w.center} · ${w.name} · 2/2</span></div>
   </div>`;
 }
 

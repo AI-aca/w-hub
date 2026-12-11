@@ -397,3 +397,30 @@ test("기준 대조: 기준 파일(uiux_baseline.json)에 없는 새 위반이 �
   if (gone.length) console.log(`[화면 기준] 고쳐져서 사라진 위반 ${gone.length}건 — UIUX_WRITE_BASELINE=1 로 기준 파일을 줄여 주세요.\n  ${gone.join("\n  ")}`);
   expect(added, "새 화면 기준 위반(docs/화면_기준.md 를 보고 고치세요)").toEqual([]);
 });
+
+// 표 상자 검사(uiux_audit 19 ①②③ · 18-2)가 일부러 어긋난 표본을 잡고 바른 표본은 그냥 두는지(12-11 다시 검수 중간-1·2). 앱 없이 표본 글만 띄운다.
+test("검사 표본: 본문 밀림 · 카드 밖 표 · 고정 칸 겹침 · 날짜 가운데 꺾임", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const row = (i: number) => `<tr><td class="f">가상${i}</td><td>송도</td><td>서울과학고 2학년 1반</td><td>합격</td><td>진단 완료</td><td>2026학년도</td></tr>`;
+  const tbl = (cls: string) => `<table class="${cls}" style="width:700px;border-collapse:collapse"><thead><tr><th>이름</th><th>센터</th><th>학교</th><th>결과</th><th>상태</th><th>학년도</th></tr></thead><tbody>${[1, 2, 3].map(row).join("")}</tbody></table>`;
+  const shell = (body: string, css: string) => `<html lang="ko"><style>body{margin:0;font-size:14px} .main{width:390px} .content{overflow:auto;padding:10px;height:800px} .card{border:1px solid #ccc;margin-bottom:10px} td,th{padding:6px 10px;white-space:nowrap} ${css}</style><body><div class="main"><div class="content">${body}</div></div></body></html>`;
+  const rules = async () => (await audit(page, true)).findings.filter((f) => ["가로_넘침", "표_카드밖", "표_겹침", "표_꺾임"].includes(f.rule)).map((f) => `${f.rule} ${f.sig.replace(/^\S+ /, "")}`.trim());
+  // 어긋난 표본 1: 카드에 상자가 없어 표가 카드 밖으로 나가 본문이 밀리고, 첫 칸 고정은 본문 기준·바탕 투명
+  await page.setContent(shell(`<div class="card">${tbl("t bad1")}</div>`, `.bad1 td.f{position:sticky;left:0;background:transparent}`));
+  const r1 = await rules();
+  expect(r1.some((x) => x.startsWith("가로_넘침") && x.includes("본문 처음")), `본문 밀림 ${r1}`).toBe(true);
+  expect(r1.some((x) => x.startsWith("표_카드밖")), `카드 밖 표 ${r1}`).toBe(true);
+  expect(r1.some((x) => x.includes("고정 칸 바탕 투명")), `바탕 투명 ${r1}`).toBe(true);
+  // 어긋난 표본 2: 상자는 있으나 다음 칸이 고정 칸 위에 그려짐(민 상태에서 겹침)
+  await page.setContent(shell(`<div class="card"><div class="tbox" style="overflow-x:auto">${tbl("t bad2")}</div></div>`, `.bad2 td.f{position:sticky;left:0;background:#fff;z-index:1} .bad2 td:not(.f){position:relative;z-index:5;background:#fee}`));
+  const r2 = await rules();
+  expect(r2.some((x) => x.includes("고정 칸 위에 다른 칸")), `겹침 ${r2}`).toBe(true);
+  // 어긋난 표본 3: 좁은 숫자 카드에서 날짜가 가운데서 꺾임(2026-12- / 12 (토))
+  await page.setContent(shell(`<div class="card" style="width:96px;font-size:19px">2026-12-12 (토)</div>`, ""));
+  const r3 = await rules();
+  expect(r3.some((x) => x.includes("날짜 가운데 꺾임")), `날짜 꺾임 ${r3}`).toBe(true);
+  // 바른 표본: 표 상자 안에서만 밀리고, 첫 칸은 상자 안 고정·불투명, 날짜는 날짜 뒤에서만 줄바꿈
+  await page.setContent(shell(`<div class="card"><div class="tbox" style="overflow-x:auto">${tbl("t ok")}</div></div><div class="card" style="width:96px;font-size:19px"><span style="white-space:nowrap">2026-12-12</span> (토)</div>`,
+    `.ok td.f{position:sticky;left:0;background:#fff;z-index:1}`));
+  expect(await rules(), "바른 표본은 0건").toEqual([]);
+});

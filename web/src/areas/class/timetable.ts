@@ -73,7 +73,7 @@ export function summaryMain(app: App): TemplateResult {
   const slots = S.term!.slots;
   return html`${head({ cond: classCond(app), title: "시간표", tabs: innerTabs(app, "timetable"), tab: "summary",
     actions: ed ? html`<button class="btn" @click=${() => batchCreate(app)}>주차 일괄 생성</button><button class="btn pri" @click=${() => editSlot(app, null)}>+ 시간대 추가</button>` : undefined })}
-  <div class="content">${slots.length ? html`<div class="gridwrap"><table class="g tt">
+  <div class="content">${slots.length ? html`<div class="gridwrap tbox"><table class="g tt">
     <thead><tr><th class="fx" style="left:0;min-width:110px">요일·시간</th>${cls.map((c) => html`<th style="min-width:130px">${c.name}</th>`)}</tr></thead>
     <tbody>${slots.map((s) => html`<tr>
       <td class="fx ${ed ? "click" : ""}" style="left:0" @click=${() => ed && editSlot(app, s)}><b class=${`wd${s.weekday}`}>${WD[s.weekday]}요일</b><div class="note">${s.start_t}~${s.end_t}</div></td>
@@ -146,7 +146,7 @@ export function detailMain(app: App): TemplateResult {
     actions: html`<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${hidePast} @change=${(e: Event) => { hidePast = (e.target as HTMLInputElement).checked; app.redraw(); }}>지난 회차 숨기기</label>
       ${ed ? html`<button class="btn" @click=${() => batchCreate(app)}>주차 일괄 생성</button><button class="btn" @click=${() => editSession(app, null, "holiday")}>+ 휴강 추가</button>
       <button class="btn pri" @click=${() => editSession(app, null, "class")}>+ 회차 추가</button>` : nothing}` })}
-  <div class="content">${rows.length ? html`<div class="gridwrap"><table class="g tt">
+  <div class="content">${rows.length ? html`<div class="gridwrap tbox"><table class="g tt">
     <thead><tr><th class="fx" style="left:0;min-width:70px">주차</th><th style="min-width:110px">날짜</th><th>시간</th>${cls.map((c) => html`<th style="min-width:130px">${c.name}</th>`)}</tr></thead>
     <tbody>${rows.map((s) => {
       const wk = s.week_label !== lastWeek ? (lastWeek = s.week_label) : "";

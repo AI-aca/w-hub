@@ -81,7 +81,7 @@ export function listMain(app: App, open: (p: PaperItem) => void): TemplateResult
   const rows = all.filter((p) => LS.scope === "all" || (p.school_id === A.school && (LS.scope === "school_all" || p.grade === A.grade)));
   return html`<div class="an-filters"><label>범위<select aria-label="범위" @change=${(e: Event) => { LS.scope = (e.target as HTMLSelectElement).value as typeof LS.scope; app.redraw(); }}>
       ${([["school", "선택한 학교·학년"], ["school_all", "선택한 학교 전체 학년"], ["all", "센터 전체 학교"]] as const).map(([v, l]) => html`<option value=${v} ?selected=${LS.scope === v}>${l}</option>`)}</select></label></div>
-    <div class="card" style="padding:8px 14px"><table class="tbl" style="width:100%" aria-label="시험 목록">
+    <div class="card tbox" style="padding:8px 14px"><table class="tbl" style="width:100%" aria-label="시험 목록">
       <thead><tr><th>학교</th><th>학년</th><th>시험</th><th>문항</th><th>총평</th><th>작성자</th><th>마지막 저장</th></tr></thead>
       <tbody>${rows.length ? rows.map((p) => html`<tr style="cursor:pointer" tabindex="0" @click=${() => open(p)} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") open(p); }}>
           <td>${p.school}</td><td>${p.grade}</td><td>${p.semester}학기 ${p.period}</td><td>${p.n}</td><td>${p.has_comment ? "있음" : "-"}</td><td>${p.author}</td>

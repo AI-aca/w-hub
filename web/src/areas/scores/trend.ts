@@ -106,7 +106,7 @@ function groupView(app: App, data: TExam[]): TemplateResult {
         ${TG.map(([g, l]) => html`<option value=${g} ?selected=${g === T.metric}>${l} 평균</option>`)}</select>
       <span class="note">${byClass ? "반 = 지금 실전특강 반 배정(쓰는 중인 과정에서 수강 중)." : "센터 = 그 시험을 볼 때 센터(지금 운영 센터만)."} 평균은 그 ${byClass ? "반" : "센터"} 학생만으로 다시 계산한 평균입니다(성적표 학년 평균과 같은 방법).</span></div>
     ${!groups.length ? html`<div class="card"><div class="empty">${byClass ? "실전특강 반에 배정된 응시 학생이 없습니다." : "지금 운영 센터의 응시 학생이 없습니다."}</div></div>` : html`
-    <div class="tw" style="margin-bottom:16px;overflow:auto"><table class="v"><thead>
+    <div class="tw tbox" style="margin-bottom:16px;overflow:auto"><table class="v"><thead>
       <tr><th rowspan="2">차수</th><th colspan="2" class="b0">전체</th>${groups.map((g) => html`<th colspan="2" class="b0">${g.label}</th>`)}</tr>
       <tr class="subrow"><th class="b0">${metric[1]} 평균</th><th>인원</th>${groups.map(() => html`<th class="b0">${metric[1]} 평균</th><th>인원</th>`)}</tr></thead>
       <tbody>${cells.map((c) => html`<tr><td><b>${c.d.round}차</b></td>${show(c.all)}${c.g.map(show)}</tr>`)}</tbody></table></div>

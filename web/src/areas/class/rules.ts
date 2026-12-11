@@ -75,12 +75,12 @@ function mockMaxCard(app: App, ad: boolean): TemplateResult {
   const rows = R.maxes;
   return html`<div class="card" style="margin-top:12px"><div class="ch"><b>${EV} 회차별 만점</b>
     <span class="note">${S.meta?.terms.find((t) => t.id === S.termId)?.name ?? ""} · 시간표 › 날짜별 회차에서 ‘${EV} 회차’로 표시한 수업만 나옵니다</span></div>
-    <div class="cb">${!rows ? html`<div class="loading">불러오는 중…</div>` : rows.length ? html`<table class="g" style="width:auto">
+    <div class="cb">${!rows ? html`<div class="loading">불러오는 중…</div>` : rows.length ? html`<div class="tbox"><table class="g" style="width:auto">
       <thead><tr><th>주차</th><th>날짜</th><th>과목</th><th>만점</th></tr></thead>
       <tbody>${rows.map((r) => html`<tr><td>${r.week_label}</td><td>${nw(dlabel(r.on_date))} ${r.start_t}</td><td>${r.subject}</td>
         <td class="inp" style="width:90px"><input type="number" min="1" max="1000" step="0.5" .value=${r.max_score == null ? "" : String(r.max_score)} ?disabled=${!ad}
           placeholder=${r.default_max == null ? "미정" : `기본 ${r.default_max}`} aria-label=${`${r.on_date} ${r.subject} 만점`}
-          @change=${(e: Event) => void saveMax(app, r, (e.target as HTMLInputElement).value.trim())}></td></tr>`)}</tbody></table>`
+          @change=${(e: Event) => void saveMax(app, r, (e.target as HTMLInputElement).value.trim())}></td></tr>`)}</tbody></table></div>`
       : html`<div class="empty">이 학기에는 ${EV} 회차가 없습니다.</div>`}
     <div class="note" style="margin-top:8px">빈 칸이면 위의 과목별 기본 만점을 씁니다. 둘 다 없으면 그 회차 ${EV} 점수는 평가에서 빠집니다. 선생님 입력표에는 만점이 보이기만 합니다.
       와이즈만 모의고사 만점은 여기가 아니라 모의고사 › 시험 설정(문항 배점)에서 정합니다.</div></div></div>`;

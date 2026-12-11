@@ -116,14 +116,14 @@ export function manageMain(app: App): TemplateResult {
   const ys = [...new Set(list.map((e) => e.school_year))].sort((a, b) => b - a);
   return html`<div class="content">
     <div class="card" style="margin-bottom:14px"><div class="ch"><h3>시험 목록</h3></div><div class="cb">
-      ${list.length ? html`<table class="t"><thead><tr><th>학년도</th><th>차수</th><th>시험 이름</th><th>응시</th><th>수정</th><th>수정자</th><th></th></tr></thead><tbody>
+      ${list.length ? html`<div class="tbox"><table class="t"><thead><tr><th>학년도</th><th>차수</th><th>시험 이름</th><th>응시</th><th>수정</th><th>수정자</th><th></th></tr></thead><tbody>
         ${ys.map((y) => list.filter((e) => e.school_year === y).sort((a, b) => a.round - b.round).map((e, i) => html`<tr>
           <td>${i === 0 ? html`<b>${y}</b>` : html`<span class="note">${y}</span>`}</td><td><b>${e.round}차</b></td><td>${e.title}</td><td class="num">${e.takers}명</td>
           <td class="note">${dtcell(e.updated_at)}</td><td class="note">${personName(e.updated_by, e.updated_by_name, app.me.user)}</td>
           <td style="white-space:nowrap"><button class="btn sm" @click=${() => { M.year = e.school_year; go(app.ws, "mock", String(e.id), "input"); }}>열기</button>
             <button class="btn sm" title="가져오기 양식(성적입력 툴) 엑셀로 내려받기" @click=${() => exportExam(e)}>엑셀로 내보내기</button>
             ${adm ? html`<button class="btn sm bad" @click=${() => del(app, e)}>삭제</button>` : nothing}</td></tr>`))}
-      </tbody></table>` : html`<div class="empty">아직 시험이 없습니다.</div>`}
+      </tbody></table></div>` : html`<div class="empty">아직 시험이 없습니다.</div>`}
       <p class="note">엑셀로 내보내기 = 그 시험을 기존 성적입력 툴 양식 엑셀로 내려받기(다시 가져오면 같은 시험). 보존용 기록은 '과거 자료용 센터 보기'를 켰을 때만 들어갑니다.</p>
     </div></div>
     ${adm ? html`<div class="card mk-imp"><div class="ch"><h3>엑셀 가져오기 <span class="note" style="font-weight:400">관리 전용</span></h3></div><div class="cb">
@@ -132,7 +132,7 @@ export function manageMain(app: App): TemplateResult {
         한 번에 ${(5000).toLocaleString()}칸(학생 줄 × 문항)까지 넣습니다. 넘으면 과목이나 센터를 골라 나눠 넣으세요.</p>
       <div style="margin:8px 0 12px">${filePick({ label: "엑셀 파일 고르기", name: "가져올 엑셀 파일", accept: ".xlsx", multiple: true,
         hint: "여러 개를 한꺼번에 고를 수 있습니다(.xlsx)", onFiles: (fs) => addFiles(app, fs) })}</div>
-      ${P.list.length ? html`<table class="t"><thead><tr><th>파일</th><th>학년도</th><th>차수</th><th>수학</th><th>과학</th><th>학생</th><th>커트라인</th><th>나눠 넣기</th><th>미리보기</th></tr></thead><tbody>
+      ${P.list.length ? html`<div class="tbox"><table class="t"><thead><tr><th>파일</th><th>학년도</th><th>차수</th><th>수학</th><th>과학</th><th>학생</th><th>커트라인</th><th>나눠 넣기</th><th>미리보기</th></tr></thead><tbody>
         ${P.list.map((x) => x.p ? html`<tr>
           <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis" title=${x.file}>${x.file}</td><td>${x.p.year}</td><td>${x.p.round}차</td>
           <td>${x.p.config.math.items.length}문항</td><td>${x.p.config.sci.items.length}문항</td><td>${x.p.students.length}명</td><td>${x.p.config.cutoffs.length}줄</td>
@@ -142,7 +142,7 @@ export function manageMain(app: App): TemplateResult {
             <select class="sel" style="width:auto" aria-label="센터" ?disabled=${!!x.done || P.running} @change=${(e: Event) => { x.center = (e.target as HTMLSelectElement).value; void check(app, x); }}>
               <option value="">전체 센터</option>${[...new Set(x.p.students.map((s) => normCenter(s.center)))].sort((a, b) => a.localeCompare(b, "ko")).map((c) => html`<option ?selected=${x.center === c}>${c}</option>`)}</select></td>
           <td>${statusOf(x)}</td></tr>` : html`<tr><td>${x.file}</td><td colspan="8">${statusOf(x)}</td></tr>`)}
-      </tbody></table>
+      </tbody></table></div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">
         <button class="btn" ?disabled=${P.running} @click=${() => { P.list = []; app.redraw(); }}>목록 비우기</button>
         <button class="btn pri" ?disabled=${P.running || !P.list.some(ready)} @click=${() => run(app)}>${P.running ? "가져오는 중…" : "가져오기 실행"}</button></div>` : nothing}

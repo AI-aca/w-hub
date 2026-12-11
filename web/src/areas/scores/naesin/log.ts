@@ -37,7 +37,7 @@ export function logMain(app: App): TemplateResult {
   };
   return html`<div class="content">
     ${L.err ? html`<div class="card"><div class="empty">${L.err}</div></div>` : nothing}
-    <div class="gridwrap"><table class="g" aria-label="변경 기록" style="width:100%">
+    <div class="gridwrap tbox"><table class="g" aria-label="변경 기록" style="width:100%">
       <thead><tr><th>시각</th><th>입력자</th><th>동작</th><th>학생</th><th>칸</th><th>이전 → 이후</th><th></th></tr></thead>
       <tbody>${L.rows.length ? L.rows.map((l) => {
         const deleted = l.action === "delete" || (l.field === "" && (l.after as { deleted?: boolean } | null)?.deleted);

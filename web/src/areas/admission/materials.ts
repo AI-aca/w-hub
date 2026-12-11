@@ -53,7 +53,7 @@ export function materialsMain(app: App): TemplateResult {
         ${admin ? html`<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${M.archived}
           @change=${(e: Event) => { M.archived = (e.target as HTMLInputElement).checked; reset(app); }}>숨긴 파일 보기</label>` : nothing}
       </div>
-      ${M.err ? html`<div class="empty">${M.err}</div>` : !M.rows ? html`<div class="loading">불러오는 중…</div>` : html`<div style="overflow:auto"><table class="t">
+      ${M.err ? html`<div class="empty">${M.err}</div>` : !M.rows ? html`<div class="loading">불러오는 중…</div>` : html`<div class="tbox" style="overflow:auto"><table class="t">
         <thead><tr><th>파일 이름</th><th>학교</th><th>크기</th><th>업로드한 날</th><th></th></tr></thead>
         <tbody>${list.length ? list.map((m) => html`<tr>
           <td><b>${m.file_name}</b></td><td>${schoolOf(m)}</td><td class="num">${mb(m.file_size)}</td><td>${nw(ymd(m.created_at))}${m.by_name ? html` <span class="note">${m.by_name}</span>` : nothing}</td>
@@ -106,7 +106,7 @@ function uploadCard(app: App): TemplateResult {
     <h2 style="font-size:16px;margin:0 0 6px">${MAT_KIND_KO[M.kind]} 업로드 <span class="note">(관리)</span></h2>
     <p class="note" style="margin:0 0 8px">PDF 를 고르면 학교를 파일 이름에서 찾아 채웁니다. 다르면 고친 뒤 업로드하세요. 비공개 저장소에 저장되어 W-HUB 로그인한 선생님만 봅니다.</p>
     ${filePick({ name: `${MAT_KIND_KO[M.kind]} PDF 고르기`, label: "PDF 고르기", accept: "application/pdf,.pdf", multiple: true, disabled: M.busy, hint: "18MB 까지", onFiles: pick })}
-    ${M.ups.length ? html`<div style="overflow:auto;margin-top:8px"><table class="t"><thead><tr><th>파일</th><th>학교</th><th>상태</th><th></th></tr></thead><tbody>
+    ${M.ups.length ? html`<div class="tbox" style="overflow:auto;margin-top:8px"><table class="t"><thead><tr><th>파일</th><th>학교</th><th>상태</th><th></th></tr></thead><tbody>
       ${M.ups.map((u, i) => html`<tr><td>${u.name} <span class="note">${mb(u.file.size)}</span></td>
         <td><select class="sel" aria-label=${`${i + 1}번째 파일 학교`} style="width:auto" ?disabled=${u.state !== ""} .value=${u.school}
           @change=${(e: Event) => { u.school = (e.target as HTMLSelectElement).value; }}><option value="">기타(학교 없음)</option>

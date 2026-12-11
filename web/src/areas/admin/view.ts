@@ -107,7 +107,7 @@ function usersMain(app: App): TemplateResult {
       cell: (u) => html`<span class="chip ${u.status === "pending" ? "warn" : u.status === "blocked" ? "bad" : "ok"}">${STATUS_KO[u.status]}</span>` },
     { key: "name", label: "이름", value: (u) => u.name, cell: (u) => html`<b>${u.name || "(이름 없음)"}</b>${u.is_owner ? html` <span class="chip info">원장</span>` : nothing}` },
     { key: "email", label: "이메일", value: (u) => u.email },
-    { key: "perm", label: "권한", value: (u) => u.memberships.length,
+    { key: "perm", label: "권한", wrap: true, value: (u) => u.memberships.length,
       cell: (u) => u.is_owner ? "전체" : u.memberships.length ? html`${u.memberships.map((m) => html`<span class="chip" style="margin:1px">${wname(m.workspace_id)} ${aname(m)} ${ROLE_KO[m.role]}</span>`)}` : html`<span class="note">없음</span>` },
     { key: "seen", label: "최근 접속", value: (u) => u.last_seen ?? "", cell: (u) => dtcell(u.last_seen) },
   ];
@@ -274,7 +274,7 @@ function logsMain(app: App): TemplateResult {
     { key: "at", label: "시각", value: (r) => r.at, cell: (r) => dtcell(r.at) },
     { key: "who", label: "누가", value: (r) => r.name || r.email, cell: (r) => html`${r.name || r.email}<div class="note">${r.name ? r.email : ""}</div>` },
     { key: "action", label: "무엇을", value: (r) => r.action, cell: (r) => html`<b>${r.action}</b>` },
-    { key: "detail", label: "내용", value: (r) => JSON.stringify(r.detail), cell: (r) => html`<span class="note">${logDetail(r.detail, r.area, r.action, app.me)}</span>` },
+    { key: "detail", label: "내용", wrap: true, value: (r) => JSON.stringify(r.detail), cell: (r) => html`<span class="note">${logDetail(r.detail, r.area, r.action, app.me)}</span>` },
   ];
   const pick = () => { markQ("adminLogs", { q: S.q.trim(), k: S.act }); void loadLogs(app); };
   const cond = condBar(app, { summary: [S.q.trim() ? `검색: ${S.q.trim()}` : "", S.act || "전체 종류"].filter(Boolean).join(" · "), body: html`

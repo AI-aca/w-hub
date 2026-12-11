@@ -81,7 +81,7 @@ export function planMain(app: App, cat: Cat): TemplateResult {
     <div class="sp"></div>${saving.size ? html`<span class="chip warn">저장 중…</span>` : html`<span class="chip ok">✓ 저장됨</span>`}</div>`;
   const grid = !weeks.length || !cols.length || !v.pick
     ? html`<div class="card"><div class="empty">${!cols.length || !opts.length ? `${cat} 과목이나 반이 없습니다. 설정에서 먼저 넣으세요.` : `주차가 없습니다. ${ed ? "‘+ 주차 추가’를 누르세요." : ""}`}</div></div>`
-    : html`<div class="gridwrap"><table class="g plan"><thead><tr><th class="fx" style="left:0;min-width:90px">주차</th>${cols.map((c) => html`<th style="min-width:170px">${c.name}</th>`)}</tr></thead>
+    : html`<div class="gridwrap tbox"><table class="g plan"><thead><tr><th class="fx" style="left:0;min-width:90px">주차</th>${cols.map((c) => html`<th style="min-width:170px">${c.name}</th>`)}</tr></thead>
       <tbody>${weeks.map((w) => html`<tr><td class="fx ${ed ? "click" : ""}" style="left:0" @click=${() => ed && editWeek(app, cat, w)}><b>${w.label}</b></td>
         ${cols.map((c) => {
           const [s, k] = sc(c.id);
