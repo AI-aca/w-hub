@@ -8,45 +8,16 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { sameVer, ymdDate } from "../../lib/scope.ts";
-import { fail, str } from "../../lib/util.ts";
-import { ITEM_NO, parseRatio, R9 } from "../../lib/mock_calc.ts";
+import { fail, numIn, str } from "../../lib/util.ts";
+import { ITEM_NO, R9 } from "../../lib/mock_calc.ts";
 import { clearOldLink, DEF_AREAS, DEF_CUTS, examOf, type Item, loadSheet, sheetOut, SUBJ, type Subj, SUBJ_KO } from "../../lib/mock_data.ts";
+import { areasIn, convIn, dupRound, ensureSections, lockRound, MAX_CUTS, MAX_ITEMS, numOrNull, roundOf, setLog, yearOf } from "../../lib/mock_setup.ts";
+import setupActions from "./setup.ts";
+import cutActions from "./setup_cut.ts";
 
 const AREA = "scores_mock";
-const MAX_ITEMS = 200, MAX_CUTS = 20, MAX_AREAS = 10;
-export const yearOf = (v: unknown) => { const n = Number(v); if (!Number.isInteger(n) || n < 2000 || n > 2100) fail("학년도는 2000~2100 입니다."); return n; };
-export const roundOf = (v: unknown) => { const n = Number(v); if (!Number.isInteger(n) || n < 1 || n > 99) fail("차수는 1~99 입니다."); return n; };
-export const numOrNull = (v: unknown, what: string) => {
-  if (v == null || v === "") return null;
-  const n = Number(v);
-  if (!Number.isFinite(n) || n < 0 || n > 10000) fail(`${what} 값이 올바르지 않습니다.`);
-  return n;
-};
-/** 환산 비율(C-05): 숫자·'.'·'/' 만, 0 보다 커야 함. 저장은 글자 그대로 */
-function convIn(v: unknown, what: string): string {
-  const s = str(v, 20);
-  if (!/^\d+(\.\d+)?(\s*\/\s*\d+(\.\d+)?)?$/.test(s) || !(parseRatio(s) > 0)) fail(`${what} 환산 비율은 1.2 나 2/3 처럼 0 보다 큰 수로 입력하세요.`);
-  return s;
-}
-
-/** 같은 (작업공간·학년도·차수)를 만드는 쓰기(시험 만들기·설정에서 학년도·차수 바꾸기·엑셀 가져오기)를 차례로 처리한다.
- *  셋이 겹쳐도 뒤 요청은 앞 요청이 만든 시험을 보고 409 로 끝난다(유일 색인 오류 500 이 나지 않게, 4-C 검수 L-1·4-D). 트랜잭션이 끝나면 풀린다. */
-export async function lockRound(tx: Tx, ws: string, year: number, round: number): Promise<void> {
-  await tx`select pg_advisory_xact_lock(hashtext(${`mock-round|${ws}|${year}|${round}`}))`;
-}
-
-export async function dupRound(tx: Tx, ws: string, year: number, round: number, except = 0): Promise<void> {
-  const [d] = await tx`select id from assess.assessments where workspace_id = ${ws} and kind = 'mock' and status = 'active'
-                       and school_year = ${year} and round = ${round} and id <> ${except}`;
-  if (d) fail(`${year}학년도 ${round}차 시험이 이미 있습니다.`, 409, "conflict");
-}
-
-export async function ensureSections(tx: Tx, examId: number): Promise<void> {
-  for (const [i, s] of SUBJ.entries()) {
-    await tx`insert into assess.sections (assessment_id, key, name, sort) values (${examId}, ${s}, ${SUBJ_KO[s]}, ${i})
-             on conflict (assessment_id, key) do nothing`;
-  }
-}
+// 검사·잠금 도구는 lib/mock_setup.ts 로 옮겼다(칸 단위 저장 setup.ts·setup_cut.ts 와 같이 씀). 가져오기·성적 추이가 이 파일에서 가져가던 이름은 그대로 내보낸다.
+export { dupRound, ensureSections, lockRound, numOrNull, roundOf, yearOf };
 
 export interface ItemIn { id: number | null; no: string; area: string; max: number }
 export function itemsIn(raw: unknown, areas: string[], s: Subj): ItemIn[] {
@@ -59,15 +30,8 @@ export function itemsIn(raw: unknown, areas: string[], s: Subj): ItemIn[] {
     if (area && !areas.includes(area)) fail(`${SUBJ_KO[s]} 문항 ${no} 의 영역 '${area}' 이 영역 목록에 없습니다.`);
     const max = Number(x?.max ?? 0);
     if (!Number.isFinite(max) || max < 0 || max > 999) fail(`${SUBJ_KO[s]} 문항 ${no} 의 배점이 올바르지 않습니다.`);
-    return { id: x?.id == null || x?.id === "" ? null : Number(x.id), no, area, max: Math.round(max * 10) / 10 };
+    return { id: x?.id == null || x?.id === "" ? null : numIn(x.id, "문항 번호"), no, area, max: Math.round(max * 10) / 10 };
   });
-}
-function areasIn(raw: unknown, s: Subj): string[] {
-  const a = (Array.isArray(raw) ? raw : []).map((x) => str(x, 30)).filter(Boolean);
-  if (!a.length) fail(`${SUBJ_KO[s]} 영역을 하나 이상 입력하세요.`);
-  if (a.length > MAX_AREAS) fail(`${SUBJ_KO[s]} 영역은 ${MAX_AREAS}개까지입니다.`);
-  if (new Set(a).size !== a.length) fail(`${SUBJ_KO[s]} 영역 이름이 겹칩니다.`);
-  return a;
 }
 export const sameItems = (a: Item[], b: ItemIn[]) => a.length === b.length && a.every((x, i) => x.id === b[i].id && x.no === b[i].no && x.area === b[i].area && R9(x.max) === R9(b[i].max));
 
@@ -150,6 +114,7 @@ export default [
         }
       }
       for (const [i, c] of cuts.entries()) await tx`insert into assess.cutoffs (assessment_id, name, sort) values (${e.id}, ${c.name}, ${i})`;
+      await setLog(tx, e.id, "exam_create", null, { school_year: year, round, title, copy_from: src ? Number(body.copy_from) : null }, me.email);
       await log(tx, me.email, "모의 시험 만들기", { id: e.id, school_year: year, round, copy_from: body.copy_from ?? null }, ws, AREA);
       return { ok: true, id: e.id };
     },
@@ -198,6 +163,16 @@ export default [
         }
       }
       if (over.length) fail(`줄인 배점보다 큰 점수가 이미 있어 저장하지 않았습니다: ${over.join(", ")}. 점수를 먼저 고치거나 배점을 다시 확인하세요.`, 400, "over_max");
+      // 바뀐 내역(서버 바탕 4): 통째 저장도 한 줄 — 지워지는 문항은 번호·영역·배점과 함께 지워지는 점수까지 남긴다(문항 줄이 없어지면 item_id 가 비워짐)
+      const gone: Record<string, unknown>[] = [];
+      for (const s of changed) {
+        const keep = new Set(items[s].map((x) => x.id));
+        for (const o of sh.items[s].filter((x) => !keep.has(x.id))) {
+          const sc = await tx`select attempt_id::int as a, score::float as v from assess.item_scores where item_id = ${o.id} and score is not null order by attempt_id`;
+          gone.push({ s, no: o.no, area: o.area, max: o.max, scores: sc.map((r) => ({ a: r.a, v: r.v })) });
+        }
+      }
+      await setLog(tx, e.id, "config_save", null, { changed, items: { math: items.math.length, sci: items.sci.length }, cutoffs: cuts.length, deleted_items: gone }, me.email);
       for (const s of changed) { await saveItems(tx, e.id, sh.sec[s].id, sh.items[s], items[s]); await tx`update assess.sections set rev = rev + 1 where id = ${sh.sec[s].id}`; }
       await tx`delete from assess.cutoffs where assessment_id = ${e.id}`;
       for (const [i, c] of cuts.entries()) {
@@ -221,8 +196,13 @@ export default [
       sameVer(e.ver, body.ver);
       await clearOldLink(tx, e.id);
       await tx`update assess.assessments set status = 'deleted', ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${e.id}`;
+      await setLog(tx, e.id, "exam_delete", { school_year: e.school_year, round: e.round, title: e.title }, null, me.email);
       await log(tx, me.email, "모의 시험 삭제", { id: e.id, school_year: e.school_year, round: e.round, title: e.title }, ws, AREA);
       return { ok: true };
     },
   }),
+
+  // 시험 설정 칸 단위 저장(서버 바탕 4 — S1): 기본 정보·문항 setup.ts, 커트라인 setup_cut.ts. handler.ts 를 고치지 않으려고 이 파일에 붙여 내보낸다.
+  ...setupActions,
+  ...cutActions,
 ];

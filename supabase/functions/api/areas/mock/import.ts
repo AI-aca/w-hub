@@ -13,6 +13,7 @@ import { Fail, fail, str } from "../../lib/util.ts";
 import { checkScore, type Num, R9 } from "../../lib/mock_calc.ts";
 import { areasOf, bump, DEF_AREAS, examOf, type Item, loadSheet, SUBJ, type Subj, SUBJ_KO } from "../../lib/mock_data.ts";
 import { dupRound, ensureSections, type ItemIn, itemsIn, lockRound, numOrNull, roundOf, saveItems, sameItems, yearOf } from "./exams.ts";
+import { setLog } from "../../lib/mock_setup.ts";
 
 const AREA = "scores_mock";
 /** 한 번에 넣는 칸 = 고른 학생 줄 × 고른 과목 문항 수. 붙여넣기와 같은 한도 */
@@ -251,6 +252,9 @@ export default [
       const touched = new Set<Subj>(todo.map((x) => x.key));
       if (p.newTakers) touched.add("math");
       for (const s of touched) await bump(tx, examId, s, me.email);
+      // 바뀐 내역(서버 바탕 4 — S2): 가져오기 한 번 = 그 시험 기록 한 줄(칸마다의 'import' 기록은 위에 그대로)
+      await setLog(tx, examId, "exam_import", null, { new_exam: !p.exists, file: str(body.file, 120), subj: p.subj, center: p.center, rows: p.targets.length,
+        new_takers: p.newTakers, cells: p.cells, changed: todo.length }, me.email);
       await log(tx, me.email, "모의 가져오기", { id: examId, school_year: p.year, round: p.round, new_exam: !p.exists, file: str(body.file, 120), subj: p.subj, center: p.center,
         rows: p.targets.length, keep: p.keepN, new_takers: p.newTakers, cells: p.cells, changed: todo.length }, ws, AREA);
       return { ...summary(p), exam_id: examId, changed: todo.length };
