@@ -415,12 +415,12 @@ test("검사 표본: 본문 밀림 · 카드 밖 표 · 고정 칸 겹침 · 날
   await page.setContent(shell(`<div class="card"><div class="tbox" style="overflow-x:auto">${tbl("t bad2")}</div></div>`, `.bad2 td.f{position:sticky;left:0;background:#fff;z-index:1} .bad2 td:not(.f){position:relative;z-index:5;background:#fee}`));
   const r2 = await rules();
   expect(r2.some((x) => x.includes("고정 칸 위에 다른 칸")), `겹침 ${r2}`).toBe(true);
-  // 어긋난 표본 3: 좁은 숫자 카드에서 날짜가 가운데서 꺾임(2026-12- / 12 (토))
-  await page.setContent(shell(`<div class="card" style="width:96px;font-size:19px">2026-12-12 (토)</div>`, ""));
+  // 어긋난 표본 3: 좁은 숫자 카드에서 날짜가 가운데서 꺾임(2026-12- / 12 (토), 리눅스·윈도우 글꼴 모두 꺾이도록 65px)
+  await page.setContent(shell(`<div class="card" style="width:65px;font-size:19px">2026-12-12 (토)</div>`, ""));
   const r3 = await rules();
   expect(r3.some((x) => x.includes("날짜 가운데 꺾임")), `날짜 꺾임 ${r3}`).toBe(true);
   // 바른 표본: 표 상자 안에서만 밀리고, 첫 칸은 상자 안 고정·불투명, 날짜는 날짜 뒤에서만 줄바꿈
-  await page.setContent(shell(`<div class="card"><div class="tbox" style="overflow-x:auto">${tbl("t ok")}</div></div><div class="card" style="width:96px;font-size:19px"><span style="white-space:nowrap">2026-12-12</span> (토)</div>`,
+  await page.setContent(shell(`<div class="card"><div class="tbox" style="overflow-x:auto">${tbl("t ok")}</div></div><div class="card" style="width:120px;font-size:19px"><span style="white-space:nowrap">2026-12-12</span> (토)</div>`,
     `.ok td.f{position:sticky;left:0;background:#fff;z-index:1}`));
   expect(await rules(), "바른 표본은 0건").toEqual([]);
 });
