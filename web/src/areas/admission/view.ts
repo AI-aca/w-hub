@@ -9,11 +9,12 @@
 // 영역이 꺼져 있으면(ready=false) 메뉴에 나오지 않는다(운영 화면 변화 없음). 연세국제(외고·국제고) 입시는 통합 구조 안에 넣을 때(계획서 14장).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { go, href, markQ, qChanged, withQ } from "../../shared/core/route";
-import { ymd } from "../../shared/ui/ui";
+import { nw, ymd } from "../../shared/ui/ui";
 import { type Col, table } from "../../shared/ui/table";
 import type { App, View } from "../../shell/app";
 import { can, centersOf, myCenters } from "../../shell/app";
 import { cf, condBar, head } from "../../shell/layout";
+import { unknownScreen } from "../../shell/denied";
 import { GATE_CLS, GATE_KO, L, label, loadList, type Row, sch, TERM_UP } from "./state";
 import { studentMain } from "./student";
 import { reportMain } from "./report";
@@ -46,6 +47,9 @@ export function admissionView(app: App): View {
   // 자소서 편집창·뷰어도 왼쪽 칸 없이 넓게(다른 학생을 눌러 고친 글을 두고 떠나지 않게)
   const essay = !page && (p[1] === "essay" || p[1] === "interview");
   if (L.data) { applyQ(app, app.route.q); markQ("admission", qOf()); }
+  // 자소서·예상질문 주소의 등록 번호가 없거나 숫자가 아니면 서버를 부르지 않고 없는 화면 안내(NaN 이면 400 요청이 끝없이 되풀이됨 — 마지막 검수 낮음-3)
+  const tid = Number(p[2]);
+  if (essay && !(Number.isInteger(tid) && tid > 0)) return { main: unknownScreen("입시", p.slice(1).join("/"), [], { href: href(app.ws, "admission", sel), label: "학생 화면으로" })! };
   return { side: page ? admNav(app, sel) : essay ? undefined : sel ? side(app, sel) : admNav(app, "list"), main: page ?? (!sel ? listMain(app) : p[1] === "report" ? reportMain(app, sel, p[2] ?? "", p[3] ?? "")
     : p[1] === "interview" ? iqMain(app, sel, Number(p[2])) : p[1] === "basis" ? basisMain(app, sel, Number(p[2] ?? 0))
     : essay ? (p[3] === "view" ? essayViewMain(app, sel, Number(p[2])) : essayMain(app, sel, Number(p[2]))) : studentMain(app, sel)) };
@@ -167,7 +171,7 @@ function listMain(app: App): TemplateResult {
       cell: (r) => (r.last?.total != null ? html`<b style=${r.last.total >= target ? "color:var(--ok)" : ""}>${r.last.total}</b>` : html`<span class="note">-</span>`) },
     { key: "g", label: "내신 관문", value: (r) => (r.last?.gate ? ({ fail: 0, warn: 1, pass: 2 })[r.last.gate] : null),
       cell: (r) => (r.last?.gate ? html`<span class=${GATE_CLS[r.last.gate]}>${GATE_KO[r.last.gate]}</span>` : html`<span class="chip">진단 전</span>`) },
-    { key: "d", label: "진단일", value: (r) => r.last?.created_at ?? null, cell: (r) => (r.last ? ymd(r.last.created_at) : html`<span class="note">미진단</span>`) },
+    { key: "d", label: "진단일", value: (r) => r.last?.created_at ?? null, cell: (r) => (r.last ? nw(ymd(r.last.created_at)) : html`<span class="note">미진단</span>`) },
   ];
   const what = L.year ? `입시 ${L.year}학년도` : L.withDone ? "전체 학년도(끝낸 학생 포함)" : "관리 중 전체";
   const views = html`<div class="seg" role="tablist" aria-label="표 보기">${([["diag", "생기부 진단"], ["sci", "합격·링크"], ["essay", "자소서"], ["iq", "예상질문"]] as const).map(([v, l]) =>

@@ -7,7 +7,7 @@ import { api } from "../../shared/core/api";
 import { go } from "../../shared/core/route";
 import { downloadXlsx } from "../../shared/core/xlsx";
 import { readXlsx } from "../../shared/core/xlsx_read";
-import { ask, errMsg, personName, toast, ymdhm } from "../../shared/ui/ui";
+import { ask, dtcell, errMsg, personName, toast } from "../../shared/ui/ui";
 import { filePick } from "../../shared/ui/file_pick";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -119,7 +119,7 @@ export function manageMain(app: App): TemplateResult {
       ${list.length ? html`<table class="t"><thead><tr><th>학년도</th><th>차수</th><th>시험 이름</th><th>응시</th><th>수정</th><th>수정자</th><th></th></tr></thead><tbody>
         ${ys.map((y) => list.filter((e) => e.school_year === y).sort((a, b) => a.round - b.round).map((e, i) => html`<tr>
           <td>${i === 0 ? html`<b>${y}</b>` : html`<span class="note">${y}</span>`}</td><td><b>${e.round}차</b></td><td>${e.title}</td><td class="num">${e.takers}명</td>
-          <td class="note">${ymdhm(e.updated_at)}</td><td class="note">${personName(e.updated_by, e.updated_by_name, app.me.user)}</td>
+          <td class="note">${dtcell(e.updated_at)}</td><td class="note">${personName(e.updated_by, e.updated_by_name, app.me.user)}</td>
           <td style="white-space:nowrap"><button class="btn sm" @click=${() => { M.year = e.school_year; go(app.ws, "mock", String(e.id), "input"); }}>열기</button>
             <button class="btn sm" title="가져오기 양식(성적입력 툴) 엑셀로 내려받기" @click=${() => exportExam(e)}>엑셀로 내보내기</button>
             ${adm ? html`<button class="btn sm bad" @click=${() => del(app, e)}>삭제</button>` : nothing}</td></tr>`))}

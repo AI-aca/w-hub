@@ -4,7 +4,7 @@ import { api } from "../../shared/core/api";
 import { go } from "../../shared/core/route";
 import { EV } from "../../shared/core/class_words";
 import { downloadXlsx, type Sheet } from "../../shared/core/xlsx";
-import { errMsg, toast } from "../../shared/ui/ui";
+import { errMsg, nw, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -50,7 +50,7 @@ export function statusMain(app: App): TemplateResult {
   <div class="content">${!T.rows ? html`<div class="loading">불러오는 중…</div>` : ss.length ? html`<div class="gridwrap"><table class="g tt st">
     <thead><tr><th class="fx" style="left:0;min-width:70px">주차</th><th style="min-width:110px">날짜</th>${cls.map((c) => html`<th style="min-width:90px" title=${c.name}>${classShort(c)}</th>`)}</tr></thead>
     <tbody>${ss.map((s) => html`<tr class=${s.on_date > now ? "past" : ""}>
-      <td class="fx" style="left:0"><b>${s.week_label}</b></td><td>${dlabel(s.on_date)}${s.mock ? html` <span class="chip warn">${EV}</span>` : nothing}</td>
+      <td class="fx" style="left:0"><b>${s.week_label}</b></td><td>${nw(dlabel(s.on_date))}${s.mock ? html` <span class="chip warn">${EV}</span>` : nothing}</td>
       ${cls.map((c) => {
         if (!s.cells.some((x) => x.class_id === c.id)) return html`<td class="c note">—</td>`;
         const r = at.get(`${s.id}:${c.id}`);

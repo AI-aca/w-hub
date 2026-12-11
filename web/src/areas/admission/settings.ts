@@ -8,7 +8,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { href } from "../../shared/core/route";
-import { ask, errMsg, leavingPage, toast, ymdhm } from "../../shared/ui/ui";
+import { ask, dtcell, errMsg, leavingPage, toast } from "../../shared/ui/ui";
 import { downloadXlsx, type Sheet } from "../../shared/core/xlsx";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -165,7 +165,7 @@ function elsewhereCard(app: App): TemplateResult {
     <h2 style="font-size:16px;margin:0 0 6px">다른 곳에 있는 설정</h2>
     <ul class="note" style="margin:0;padding-left:18px;line-height:1.9">
       <li><b>센터 목록</b>: 관리 › <a href=${href(app.ws, "admin")}>센터·학교·강사</a>에서 고칩니다(학생 등록의 센터 고르기 목록).</li>
-      <li><b>숨긴 학생·복구</b>: <a href=${href(app.ws, "students")}>학생</a> › 학생 한 명의 [보관]·[보관 해제]로 합니다(완전 삭제 대신 보관). 입시 관리를 끝낸 학생은 학생 목록의 '끝낸(지난 학년도) 학생도 보기'로 봅니다.</li>
+      <li><b>숨긴 학생·복구</b>: <a href=${href(app.ws, "students")}>학생</a> › 학생 한 명의 [보관]·[보관 해제]로 합니다(완전 삭제 대신 보관). 입시 관리를 끝낸 학생은 학생 현황의 '끝낸(지난 학년도) 학생도 보기'로 봅니다.</li>
       <li><b>비밀번호 변경</b>: 없습니다. 구글 계정으로 로그인합니다.</li>
       <li><b>AI 키·모델</b>: 원장님이 서버 설정에 직접 넣습니다(화면에서 받지도 보이지도 않습니다).</li>
     </ul>
@@ -199,7 +199,7 @@ function promptCard(app: App): TemplateResult {
       ${S.pMsg ? html`<div class="note" role=${S.pOk ? "status" : "alert"} style=${`margin-top:8px;color:var(${S.pOk ? "--ok" : "--bad"})`}>${S.pMsg}</div>` : nothing}
       ${p.history.length ? html`<h3 style="font-size:14px;margin:16px 0 6px">버전 이력</h3>
         <div style="overflow:auto"><table class="t" aria-label="지시문 버전 이력"><thead><tr><th>버전</th><th>저장한 때</th><th>저장한 사람</th><th style="text-align:right">글자 수</th><th>메모</th><th></th></tr></thead><tbody>
-          ${p.history.map((h) => html`<tr><td>${h.version}번째${h.version === p.current ? html` <span class="chip ok">지금 씀</span>` : nothing}</td><td>${ymdhm(h.created_at)}</td><td>${h.by_name || "이름 없음"}</td>
+          ${p.history.map((h) => html`<tr><td>${h.version}번째${h.version === p.current ? html` <span class="chip ok">지금 씀</span>` : nothing}</td><td>${dtcell(h.created_at)}</td><td>${h.by_name || "이름 없음"}</td>
             <td style="text-align:right">${h.chars.toLocaleString()}</td><td class="note">${h.note}</td>
             <td style="white-space:nowrap">${h.version !== p.version ? html`<button class="btn sm" @click=${async () => { if (!dirty() || await ask("옛 버전 보기", "저장하지 않은 글이 있습니다. 옛 버전을 열면 고친 글은 사라집니다. 계속할까요?")) void loadPrompt(app, S.key, h.version); }}>보기</button>` : html`<span class="note">보는 중</span>`}</td></tr>`)}
         </tbody></table></div>` : nothing}` : html`<div class="note" style="margin-top:8px">불러오는 중…</div>`}

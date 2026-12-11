@@ -12,7 +12,7 @@ table.nr-tbl td.c{text-align:center}
 table.nr-tbl td.l{text-align:left}
 table.nr-tbl td.nr-s100{background:#fce7f3;color:#be185d;font-weight:700}
 table.nr-tbl td.nr-s90{background:#ede9fe;color:#5b21b6;font-weight:600}
-table.nr-tbl td.nr-up{color:#0d9488;font-weight:700}
+table.nr-tbl td.nr-up{color:var(--accent);font-weight:700}
 table.nr-tbl td.nr-dn{color:#e11d48;font-weight:700}
 table.nr-tbl a{color:#2563eb;text-decoration:none;cursor:pointer}
 .nr-donut{display:flex;align-items:center;gap:22px;flex-wrap:wrap}

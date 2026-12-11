@@ -49,12 +49,13 @@ const keyName = (k: string, c: Ctx): string | TemplateResult => KEY_BY_ACTION[c.
   ?? (/[A-Za-z]/.test(k) ? html`<span title=${k} style="text-decoration:underline dotted">기타 항목</span>` : k);
 
 /** 권한 한 줄 'weiz/students:열람@송도+청라' → '와이즈만 학생: 열람(송도·청라)' */
-function membership(s: string, c: Ctx): string {
+function membership(s: string, c: Ctx): TemplateResult | string {
   const m = s.match(/^([^/]+)\/([^:]+):([^@]*)(?:@(.*))?$/);
   if (!m) return s;
   const ws = c.me.workspaces.find((w) => w.id === m[1])?.name ?? m[1];
   const area = c.me.areas.find((a) => a.workspace_id === m[1] && a.area === m[2])?.name ?? m[2];
-  return `${ws} ${area}: ${m[3]}${m[4] ? `(${m[4].split("+").join("·")})` : ""}`;
+  // 영역 이름('성적·실전특강')은 표 칸에서 '·' 뒤로 꺾이지 않게 한 줄로(화면_기준 4-3). 글자는 그대로.
+  return html`${ws} <span class="nw">${area}:</span> ${m[3]}${m[4] ? `(${m[4].split("+").join("·")})` : ""}`;
 }
 
 /** 값 하나를 읽는 말로. 긴 내부 번호는 줄이고 전체는 마우스를 올리면 보인다. */

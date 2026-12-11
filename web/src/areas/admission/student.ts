@@ -6,7 +6,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { href } from "../../shared/core/route";
-import { ask, errMsg, openDialog, toast, ymdhm } from "../../shared/ui/ui";
+import { ask, dtcell, errMsg, openDialog, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -85,7 +85,7 @@ function filesCard(app: App, files: FileRow[]): TemplateResult {
   return html`<div class="card" style="margin-bottom:12px;overflow:auto" aria-label="업로드한 생기부"><div class="ch"><h3>업로드한 생기부</h3><span class="note">원본은 비공개 저장소에 있고, 보기 주소는 10분 동안만 열립니다.</span></div>
     <table class="t"><thead><tr><th>업로드한 날</th><th>반영 학기</th><th>파일</th><th>업로드한 사람</th><th>글자로 바꾸기</th><th></th></tr></thead><tbody>
     ${files.length ? files.map((f) => html`<tr>
-      <td>${ymdhm(f.uploaded_at)}</td><td><span class="chip">${STAGE_KO[f.stage]}</span></td>
+      <td>${dtcell(f.uploaded_at)}</td><td><span class="chip">${STAGE_KO[f.stage]}</span></td>
       <td>${f.file_name}${f.file_size ? html` <span class="note">${mb(f.file_size)}</span>` : nothing}</td><td>${f.by_name || html`<span class="note">이름 없음</span>`}</td>
       <td>${f.has_text ? html`<span class="chip ok">마침</span>` : html`<span class="chip warn">안 됨</span>`}</td>
       <td style="text-align:right;white-space:nowrap">
@@ -113,7 +113,7 @@ function historyCard(app: App, sid: string, list: DiagRow[]): TemplateResult {
       const prev = list[i + 1];
       const dv = prev && a.total != null && prev.total != null ? Math.round((a.total - prev.total) * 10) / 10 : null;
       return html`<tr class="click ${a.id === D.diag ? "on" : ""}" aria-selected=${a.id === D.diag} @click=${() => loadDiag(app, a.id)}>
-        <td>${ymdhm(a.created_at)}</td><td><span class="chip">${TERM_UP[a.stage]}</span>${a.engine === "sci" ? html` <span class="chip">옛 과학고 채점</span>` : nothing}</td>
+        <td>${dtcell(a.created_at)}</td><td><span class="chip">${TERM_UP[a.stage]}</span>${a.engine === "sci" ? html` <span class="chip">옛 과학고 채점</span>` : nothing}</td>
         <td style="text-align:right"><b>${a.total ?? ""}점</b></td>
         <td>${dv === null ? html`<span class="note">-</span>` : html`<b style=${dv >= 0 ? "color:var(--ok)" : "color:var(--bad)"}>${dv >= 0 ? "+" : ""}${dv}점</b> <span class="note">(직전 대비)</span>`}</td>
         <td>${a.gate ? html`<span class=${GATE_CLS[a.gate]}>${GATE_KO[a.gate]}</span>` : html`<span class="note">-</span>`}</td>
@@ -162,9 +162,9 @@ function hiddenCard(app: App, sid: string, n: number): TemplateResult {
       <button class="btn sm" aria-expanded=${H.open} @click=${toggle}>${H.open ? "접기" : `숨긴 것 보기 (${n})`}</button></div>
     ${!H.open ? nothing : H.err ? html`<div class="cb"><div class="empty">${H.err}</div></div>` : !H.data ? html`<div class="loading">불러오는 중…</div>` : html`<table class="t">
       <thead><tr><th>종류</th><th>날짜</th><th>반영 학기</th><th>내용</th><th></th></tr></thead><tbody>
-      ${H.data.files.map((f) => html`<tr><td>생기부</td><td>${ymdhm(f.uploaded_at)}</td><td><span class="chip">${STAGE_KO[f.stage as keyof typeof STAGE_KO] ?? f.stage}</span></td><td>${f.file_name}</td>
+      ${H.data.files.map((f) => html`<tr><td>생기부</td><td>${dtcell(f.uploaded_at)}</td><td><span class="chip">${STAGE_KO[f.stage as keyof typeof STAGE_KO] ?? f.stage}</span></td><td>${f.file_name}</td>
         <td style="text-align:right"><button class="btn sm" aria-label=${`${f.file_name} 다시 보이기`} @click=${() => setHidden(app, "admRecordHide", { record_file_id: f.id }, false)}>다시 보이기</button></td></tr>`)}
-      ${H.data.diagnoses.map((a) => html`<tr><td>${a.engine === "sci" ? "옛 과학고 채점" : "진단"}</td><td>${ymdhm(a.created_at)}</td><td><span class="chip">${TERM_UP[a.stage as keyof typeof TERM_UP] ?? a.stage}</span></td><td>${a.total ?? ""}점</td>
+      ${H.data.diagnoses.map((a) => html`<tr><td>${a.engine === "sci" ? "옛 과학고 채점" : "진단"}</td><td>${dtcell(a.created_at)}</td><td><span class="chip">${TERM_UP[a.stage as keyof typeof TERM_UP] ?? a.stage}</span></td><td>${a.total ?? ""}점</td>
         <td style="text-align:right"><button class="btn sm" aria-label=${`${ymdhm(a.created_at)} 진단 다시 보이기`} @click=${() => setHidden(app, "admDiagHide", { diagnosis_id: a.id }, false)}>다시 보이기</button></td></tr>`)}
       ${H.data.files.length + H.data.diagnoses.length ? nothing : html`<tr><td colspan="5" class="empty">숨긴 것이 없습니다.</td></tr>`}
     </tbody></table>`}</div>`;

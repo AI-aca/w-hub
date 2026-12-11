@@ -4,7 +4,7 @@ import { api, ApiError } from "../../shared/core/api";
 import { href, markQ, qChanged } from "../../shared/core/route";
 import type { AreaDef, Center, Role, Workspace } from "../../shared/core/types";
 import { ROLE_KO } from "../../shared/core/types";
-import { ask, errMsg, openDialog, toast, ymdhm } from "../../shared/ui/ui";
+import { ask, dtcell, errMsg, openDialog, toast } from "../../shared/ui/ui";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import type { App, View } from "../../shell/app";
 import { unknownScreen } from "../../shell/denied";
@@ -109,7 +109,7 @@ function usersMain(app: App): TemplateResult {
     { key: "email", label: "이메일", value: (u) => u.email },
     { key: "perm", label: "권한", value: (u) => u.memberships.length,
       cell: (u) => u.is_owner ? "전체" : u.memberships.length ? html`${u.memberships.map((m) => html`<span class="chip" style="margin:1px">${wname(m.workspace_id)} ${aname(m)} ${ROLE_KO[m.role]}</span>`)}` : html`<span class="note">없음</span>` },
-    { key: "seen", label: "최근 접속", value: (u) => u.last_seen ?? "", cell: (u) => ymdhm(u.last_seen) },
+    { key: "seen", label: "최근 접속", value: (u) => u.last_seen ?? "", cell: (u) => dtcell(u.last_seen) },
   ];
   return html`${head({ title: "계정·권한", actions: html`<button class="btn pri" @click=${() => editUser(app, null)}>+ 계정 추가</button>` })}
     <div class="content">
@@ -271,10 +271,10 @@ function editOrg(app: App, kind: OrgKind, cur: Record<string, unknown> | null): 
 function logsMain(app: App): TemplateResult {
   const l = S.logs;
   const cols: Col<Log>[] = [
-    { key: "at", label: "시각", value: (r) => r.at, cell: (r) => ymdhm(r.at) },
+    { key: "at", label: "시각", value: (r) => r.at, cell: (r) => dtcell(r.at) },
     { key: "who", label: "누가", value: (r) => r.name || r.email, cell: (r) => html`${r.name || r.email}<div class="note">${r.name ? r.email : ""}</div>` },
     { key: "action", label: "무엇을", value: (r) => r.action, cell: (r) => html`<b>${r.action}</b>` },
-    { key: "detail", label: "내용", value: (r) => JSON.stringify(r.detail), cell: (r) => html`<span class="note" style="word-break:break-word">${logDetail(r.detail, r.area, r.action, app.me)}</span>` },
+    { key: "detail", label: "내용", value: (r) => JSON.stringify(r.detail), cell: (r) => html`<span class="note">${logDetail(r.detail, r.area, r.action, app.me)}</span>` },
   ];
   const pick = () => { markQ("adminLogs", { q: S.q.trim(), k: S.act }); void loadLogs(app); };
   const cond = condBar(app, { summary: [S.q.trim() ? `검색: ${S.q.trim()}` : "", S.act || "전체 종류"].filter(Boolean).join(" · "), body: html`

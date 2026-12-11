@@ -5,7 +5,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { CODE_KINDS, type CodeKind, KIND_LABEL } from "../../shared/core/paper_calc";
-import { errMsg, toast } from "../../shared/ui/ui";
+import { errMsg, nw, toast } from "../../shared/ui/ui";
 import { card } from "../../shared/ui/card";
 import { accessOf, type App } from "../../shell/app";
 import { A, centerOf, codesOf, reloadCodes, schoolsOf, type Subject, subjectsOf } from "./state";
@@ -65,7 +65,7 @@ function subjectsCard(app: App): TemplateResult {
   const cnt = (n: string) => SG.counts?.subjects.get(n) ?? 0;
   return card("과목", html`
     <table class="t" aria-label="과목 목록"><thead><tr><th>과목명</th><th>입력 형식</th><th>순서</th><th>사용</th><th>기록</th><th>삭제</th></tr></thead>
-      <tbody>${subjectsOf().map((s) => html`<tr><td><b>${s.name}</b></td><td>${s.layout === "english" ? "출처·유형형" : "단원·난이도형"}</td>
+      <tbody>${subjectsOf().map((s) => html`<tr><td><b>${s.name}</b></td><td>${nw(s.layout === "english" ? "출처·유형형" : "단원·난이도형")}</td>
         <td><input type="number" style="width:76px" aria-label=${`${s.name} 순서`} .value=${live(String(s.sort))} @change=${(e: Event) => void saveSubject(app, s, { sort: Number((e.target as HTMLInputElement).value) || 0 })}></td>
         <td><label><input type="checkbox" .checked=${live(s.active)} aria-label=${`${s.name} 사용`} @change=${(e: Event) => void saveSubject(app, s, { active: (e.target as HTMLInputElement).checked })}> ${s.active ? "사용" : "사용 안 함"}</label></td>
         <td class="note">${cnt(s.name)}건</td>

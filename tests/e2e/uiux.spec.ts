@@ -341,7 +341,7 @@ for (const role of ROLES) {
       await page.setViewportSize({ width: 1440, height: 900 });
     }
     await loginAs(page, role.email, role.name);
-    const views = role.key === "원장" ? (FULL ? ["wide", "narrow", "phone", "zoom150"] : ["wide", "narrow", "phone"]) : FULL ? ["wide", "narrow", "phone"] : ["wide"];
+    const views = role.key === "원장" ? (FULL ? ["wide", "narrow", "phone", "zoom150"] : ["wide", "narrow", "phone"]) : FULL ? ["wide", "narrow", "phone"] : ["wide", "phone"]; // 좁은 화면 표 꺾임(표_꺾임)은 세 계정 모두 390 에서 본다
     const picked = new Set<string>();
     for (const v of views) {
       const vp = VIEWS[v];

@@ -8,7 +8,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { go, href, markQ, qChanged, withQ } from "../../shared/core/route";
-import { ask, errMsg, personName, toast, ymd, ymdhm } from "../../shared/ui/ui";
+import { ask, errMsg, nw, personName, toast, ymd, ymdhm } from "../../shared/ui/ui";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import type { App, View } from "../../shell/app";
 import { can, centersOf, myCenters } from "../../shell/app";
@@ -146,7 +146,7 @@ function listMain(app: App, list: Row[], cn: (id: number | null) => string, cond
     { key: "center", label: "센터", value: (r) => cn(r.center_id) },
     { key: "school", label: "학교", value: (r) => r.school_name },
     { key: "entry", label: "중1 입학", value: (r) => r.entry_year, num: true },
-    { key: "upd", label: "마지막 수정", value: (r) => r.updated_at, cell: (r) => ymd(r.updated_at) },
+    { key: "upd", label: "마지막 수정", value: (r) => r.updated_at, cell: (r) => nw(ymd(r.updated_at)) },
   ];
   return html`${head({ title: "학생", chips: html`<span class="chip info" data-testid="stu-what">${what}</span>`, cond,
     primary: can(app, "students", "editor") ? html`<a class="btn pri" href=${toOne(app, "new")}>+ 학생 등록</a>` : undefined })}

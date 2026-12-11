@@ -6,7 +6,7 @@
 //   ② 문자 추가 안내(원본 설정 탭 1의 '문자 추가 안내' + [설정 저장]): 배포용 문자 가운데 들어가는 글(1000자). 미리 보기는 가상 이름·주소로.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { ask, errMsg, toast, ymdhm } from "../../shared/ui/ui";
+import { ask, dtcell, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { smsText } from "./sciwords";
 import { grow } from "../../shared/ui/textbox";
@@ -47,7 +47,7 @@ function essayCard(app: App): TemplateResult {
     <div class="seg" role="tablist" aria-label="적용 학년도 거르기" style="margin-bottom:8px">${tab("all", "전체")}${tab("base", "기본(모든 학년도)")}${years.map((y) => tab(String(y), `${y}학년도`))}</div>
     <div style="overflow:auto"><table class="t"><thead><tr><th>과학고명</th><th>적용 학년도</th><th>공백</th><th>문항</th><th>고친 때</th><th></th></tr></thead>
       <tbody>${list.length ? list.map((s) => html`<tr><td><b>${s.school_name}</b></td><td>${s.school_year ?? "기본"}</td><td>${s.include_spaces ? "포함" : "제외"}</td>
-        <td>${s.questions.length}개</td><td>${ymdhm(s.updated_at)}${s.by_name ? html` <span class="note">${s.by_name}</span>` : nothing}</td>
+        <td>${s.questions.length}개</td><td>${dtcell(s.updated_at)}${s.by_name ? html` <span class="note">${s.by_name}</span>` : nothing}</td>
         <td style="white-space:nowrap"><button class="btn sm" aria-label=${`${s.school_name} ${s.school_year ?? "기본"} 고치기`} ?disabled=${Q.busy} @click=${() => openEdit(app, s)}>고치기</button>
           <button class="btn sm" aria-label=${`${s.school_name} ${s.school_year ?? "기본"} 삭제`} ?disabled=${Q.busy} @click=${() => remove(app, s)}>삭제</button></td></tr>`)
         : html`<tr><td colspan="6" class="empty">문항을 정한 학교가 없습니다.</td></tr>`}</tbody></table></div>

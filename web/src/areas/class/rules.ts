@@ -1,7 +1,7 @@
 // 수업 › 평가 › 평가 설정: 가중치·과제 환산·노트 감점·경보 기준·실전특강 평가 기본 만점(과정별), 평가 회차×과목 만점(학기별). 칸 이름 mock = 실전특강 평가(문서 61)
 import { html, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { errMsg, personName, toast, ymdhm } from "../../shared/ui/ui";
+import { errMsg, nw, personName, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -77,7 +77,7 @@ function mockMaxCard(app: App, ad: boolean): TemplateResult {
     <span class="note">${S.meta?.terms.find((t) => t.id === S.termId)?.name ?? ""} · 시간표 › 날짜별 회차에서 ‘${EV} 회차’로 표시한 수업만 나옵니다</span></div>
     <div class="cb">${!rows ? html`<div class="loading">불러오는 중…</div>` : rows.length ? html`<table class="g" style="width:auto">
       <thead><tr><th>주차</th><th>날짜</th><th>과목</th><th>만점</th></tr></thead>
-      <tbody>${rows.map((r) => html`<tr><td>${r.week_label}</td><td>${dlabel(r.on_date)} ${r.start_t}</td><td>${r.subject}</td>
+      <tbody>${rows.map((r) => html`<tr><td>${r.week_label}</td><td>${nw(dlabel(r.on_date))} ${r.start_t}</td><td>${r.subject}</td>
         <td class="inp" style="width:90px"><input type="number" min="1" max="1000" step="0.5" .value=${r.max_score == null ? "" : String(r.max_score)} ?disabled=${!ad}
           placeholder=${r.default_max == null ? "미정" : `기본 ${r.default_max}`} aria-label=${`${r.on_date} ${r.subject} 만점`}
           @change=${(e: Event) => void saveMax(app, r, (e.target as HTMLInputElement).value.trim())}></td></tr>`)}</tbody></table>`

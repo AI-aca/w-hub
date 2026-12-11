@@ -234,6 +234,9 @@ test("줄 삭제 → 변경 기록에서 되살리기, 명부에 없는 학생�
   await page.locator(".head").getByRole("link", { name: "바뀐 내역" }).click(); // 성적 입력 머리 오른쪽 단추(옛 탭 '변경 기록')
   const t = page.getByRole("table", { name: "변경 기록" });
   await expect(t.locator("tbody tr").first()).toContainText("삭제");
+  // 갈래 화면이라 제목은 '성적 입력' 그대로, 지금 어디인지는 제목 옆 칩(마지막 검수 낮음-1)
+  await expect(page.locator(".head h1")).toHaveText("성적 입력");
+  await expect(page.locator(".head").getByTestId("branch")).toHaveText("바뀐 내역");
   await shot(page, "70_내신_변경기록");
   await t.locator("tbody tr").first().getByRole("button", { name: "되살리기" }).click();
   await page.getByRole("dialog", { name: "되살리기" }).getByRole("button", { name: "되살리기" }).click();

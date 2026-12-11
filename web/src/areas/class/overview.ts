@@ -4,6 +4,7 @@ import { html, type TemplateResult } from "lit-html";
 import { href } from "../../shared/core/route";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
+import { nw } from "../../shared/ui/ui";
 import { classes, className, dlabel, S, sjKey, staffName, subjName, today } from "./state";
 import { classCond } from "./cond";
 
@@ -25,7 +26,7 @@ export function overviewMain(app: App): TemplateResult {
     </div>
     <div class="card"><div class="ch"><h3>다가오는 수업</h3><div class="sp"></div><a class="btn sm" href=${link("detail")}>날짜별 회차</a></div>
       ${next.length ? html`<table class="t"><thead><tr><th>날짜</th><th>시간</th>${classes().map((c) => html`<th>${c.name}</th>`)}</tr></thead><tbody>
-        ${next.map((s) => html`<tr><td>${dlabel(s.on_date)}<div class="note">${s.week_label}</div></td><td>${s.start_t}~${s.end_t}</td>
+        ${next.map((s) => html`<tr><td>${nw(dlabel(s.on_date))}<div class="note">${s.week_label}</div></td><td>${s.start_t}~${s.end_t}</td>
           ${classes().map((c) => { const x = s.cells.find((y) => y.class_id === c.id); return html`<td>${x ? html`<b class="sj" data-sj=${sjKey(x.subject_id)}>${subjName(x.subject_id)}</b><div class="note">${staffName(x.staff_id)}</div>` : ""}</td>`; })}</tr>`)}
       </tbody></table>` : html`<div class="empty">예정된 수업이 없습니다.</div>`}
     </div>

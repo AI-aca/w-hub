@@ -215,6 +215,16 @@ test("권한: 열람은 읽기만(저장·잠금·AI 단추 없음) · 맡지 �
   // 손으로 고친 주소(학생 번호와 등록 줄이 다름): '불러오는 중'에 멈추지 않고 알림(PR #56 검수 알림)
   await p2.goto(`/#/weiz/admission/${S.B}/essay/${S.tA}`);
   await expect(p2.getByText("주소의 학생과 입시 등록이 서로 맞지 않습니다")).toBeVisible();
+  // 등록 번호가 없거나 숫자가 아닌 주소: 서버를 부르지 않고 '없는 화면' 안내(마지막 검수 낮음-3 — 전에는 400 요청이 끝없이 되풀이)
+  let bad400 = 0;
+  p2.on("response", (r) => { if (r.status() === 400) bad400++; });
+  for (const tail of ["essay", "essay/abc", "interview", "interview/0"]) {
+    await p2.goto(`/#/weiz/admission/${S.B}/${tail}`);
+    await expect(p2.getByTestId("denied"), tail).toHaveAttribute("data-kind", "missing");
+    await expect(p2.getByTestId("denied")).toContainText("‘입시’에 그런 화면이 없습니다");
+  }
+  await p2.waitForTimeout(500);
+  expect(bad400, "400 응답 없음").toBe(0);
   await p2.close();
   sql(`update admission.profiles set essay_status = '최종제출' where track_id = ${S.tA}`);
   const p3 = await browser.newPage();

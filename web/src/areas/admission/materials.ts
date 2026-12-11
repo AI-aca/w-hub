@@ -5,7 +5,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, putFile } from "../../shared/core/api";
 import { filePick } from "../../shared/ui/file_pick";
-import { ask, errMsg, openDialog, toast, ymd } from "../../shared/ui/ui";
+import { ask, errMsg, nw, openDialog, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -56,7 +56,7 @@ export function materialsMain(app: App): TemplateResult {
       ${M.err ? html`<div class="empty">${M.err}</div>` : !M.rows ? html`<div class="loading">불러오는 중…</div>` : html`<div style="overflow:auto"><table class="t">
         <thead><tr><th>파일 이름</th><th>학교</th><th>크기</th><th>업로드한 날</th><th></th></tr></thead>
         <tbody>${list.length ? list.map((m) => html`<tr>
-          <td><b>${m.file_name}</b></td><td>${schoolOf(m)}</td><td class="num">${mb(m.file_size)}</td><td>${ymd(m.created_at)}${m.by_name ? html` <span class="note">${m.by_name}</span>` : nothing}</td>
+          <td><b>${m.file_name}</b></td><td>${schoolOf(m)}</td><td class="num">${mb(m.file_size)}</td><td>${nw(ymd(m.created_at))}${m.by_name ? html` <span class="note">${m.by_name}</span>` : nothing}</td>
           <td style="white-space:nowrap">
             <button class="btn sm" aria-label=${`${m.file_name} 보기`} @click=${() => open(m, false)}>보기</button>
             ${ed ? html`<button class="btn sm" aria-label=${`${m.file_name} 내려받기`} @click=${() => open(m, true)}>내려받기</button>` : nothing}

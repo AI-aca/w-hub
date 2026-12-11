@@ -52,7 +52,7 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
     ${callouts(app, open)}
     ${it ? html`<div class="ps-grid">${editPane(app, it, ed && open)}${sidePane(app, it, ed && open, admin)}</div>`
       : html`<div class="card"><div class="empty">${d.target ? `${d.target}의 자소서 문항이 아직 없습니다. 원장님이 입시 › 설정 › 학교별 자소서 문항에서 넣으면 쓸 수 있습니다.`
-        : "지원학교가 아직 정해지지 않았습니다. 학생 목록 › 합격·링크 표에서 지원학교를 먼저 고르세요."}</div></div>`}
+        : "지원학교가 아직 정해지지 않았습니다. 학생 현황 › 합격·링크 표에서 지원학교를 먼저 고르세요."}</div></div>`}
   </div>`;
 }
 

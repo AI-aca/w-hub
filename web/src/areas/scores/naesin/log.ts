@@ -2,7 +2,7 @@
 // 보기 = 열람, 되돌리기 = 입력(Q-03). 되돌리기는 그 줄(칸)의 가장 최근 기록부터만(서버가 막음, C-13).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../../shared/core/api";
-import { ask, errMsg, toast, ymdhm } from "../../../shared/ui/ui";
+import { ask, dtcell, errMsg, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { examId, loadSheet } from "./state";
@@ -42,7 +42,7 @@ export function logMain(app: App): TemplateResult {
       <tbody>${L.rows.length ? L.rows.map((l) => {
         const deleted = l.action === "delete" || (l.field === "" && (l.after as { deleted?: boolean } | null)?.deleted);
         return html`<tr>
-        <td class="c">${ymdhm(l.at)}</td><td>${l.legacy_by || l.by_name || l.email.split("@")[0]}</td><td class="c">${ACT[l.action] ?? l.action}</td>
+        <td class="c">${dtcell(l.at)}</td><td>${l.legacy_by || l.by_name || l.email.split("@")[0]}</td><td class="c">${ACT[l.action] ?? l.action}</td>
         <td>${l.school_name} ${l.grade_at} ${l.name}${l.name_no || ""}${l.deleted ? html` <small class="note">(삭제됨)</small>` : nothing}</td>
         <td class="c">${FIELD_KO[l.field as Field] ?? ""}</td>
         <td>${l.field ? `${val(l.before) || "빈칸"} → ${val(l.after) || "빈칸"}` : ""}</td>

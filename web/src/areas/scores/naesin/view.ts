@@ -45,7 +45,8 @@ function main(app: App, want: string, cond: TemplateResult): TemplateResult {
     ? html`<a class="btn" href=${href(app.ws, "naesin", tab === LOG.key ? "input" : LOG.key)}>${tab === LOG.key ? "성적 입력으로" : LOG.label}</a>` : nothing;
   const hd = head({
     title: scr, cond, // 제목 = 화면 이름(무엇을 보는지는 조건 줄 — 화면_기준 3장 3번)
-    chips: N.viewers.length ? html`<span class="chip info" title="같은 시험을 보고 있는 분">함께 보는 중: ${N.viewers.join(", ")}</span>` : undefined,
+    // 바뀐 내역은 왼쪽 목록에 없는 갈래 화면이라 제목이 '성적 입력'으로 남는다 — 지금 어디인지 칩으로(마지막 검수 낮음-1)
+    chips: tab === LOG.key || N.viewers.length ? html`${tab === LOG.key ? html`<span class="chip" data-testid="branch">${LOG.label}</span>` : nothing}${N.viewers.length ? html`<span class="chip info" title="같은 시험을 보고 있는 분">함께 보는 중: ${N.viewers.join(", ")}</span>` : nothing}` : undefined,
     actions: html`${logBtn}<button class="btn" @click=${naesinHelp}>사용법 안내</button>`,
     save: tab === "input" && N.subject ? naesinSave(app) : undefined,
   });

@@ -75,7 +75,7 @@ export function settingsMain(app: App, s: Sheet): TemplateResult {
   return html`<div class="content mk-set">
     <div class="pickbar"><span class="note">바꾼 뒤 <b>시험 설정 저장</b>을 눌러야 반영됩니다. 마지막 저장: ${personName(s.exam.updated_by, s.exam.updated_by_name, app.me.user) || "-"}</span><div class="sp"></div>
       <button class="btn bad" @click=${async () => {
-        if (!(await ask("시험 삭제", `${s.exam.school_year}학년도 ${s.exam.round}차 시험을 목록에서 삭제합니다. 응시자·점수는 DB 에 '삭제' 표시로 남아 원장님 요청으로 되살릴 수 있습니다. 삭제할까요?`, "삭제"))) return;
+        if (!(await ask("시험 삭제", `${s.exam.school_year}학년도 ${s.exam.round}차 시험을 목록에서 삭제합니다. 응시자·점수는 지우지 않고 '삭제' 표시만 해 두므로, 원장님께 말씀하시면 되살릴 수 있습니다. 삭제할까요?`, "삭제"))) return;
         try { await api("mockDelete", { id: s.exam.id, ver: s.exam.ver }); toast("시험을 삭제했습니다.", "ok"); F = null; M.id = 0; M.sheet = null; await loadList(app); go(app.ws, "mock"); } catch (e) { toast(errMsg(e), "bad"); }
       }}>시험 삭제</button>
       <button class="btn pri" ?disabled=${f.busy} @click=${() => save(app, s, f)}>${f.busy ? "저장 중…" : "시험 설정 저장"}</button></div>
