@@ -102,11 +102,14 @@ export async function recent(tx: Tx, ws: string, email: string, S: Scope, max: n
     for (const p of ps) cand.push({ at: iso(p.at), did: PAPER_CELL_DID, area: "analysis", kind: "paper", a: p.id });
   }
   // 실전특강 성적 칸 하나 입력(recordSave)은 core.audit_log 에 남지 않으므로 0020 class.change_log 의 성적 칸 기록을 회차×반으로 묶어 30칸((email, at desc) 색인).
-  //   0020 전 서버면 건너뜀. 대상(회차×반)의 존재·권한·열림·담당은 아래 resolve 가 '성적 붙여넣기' 와 같은 규칙으로 본다(같은 칸은 한 번만)
+  //   0020 전 서버면 건너뜀. 붙여넣기(paste)는 core.audit_log 의 '성적 붙여넣기'로 이미 나오므로 빼고, 지금 있는 칸(session_cells)만 먼저 걸러
+  //   지운 칸 기록이 30건 한도를 먹어 살아 있는 칸을 밀어내지 않게 한다(검수 PR #90 낮음-1). 권한·열림은 아래 resolve 가 같은 규칙으로 본다(같은 칸은 한 번만)
   if (A.scores_weekly && (await changeLogReady(tx))) {
-    const cs = await tx`select max(at) as at, session_id::int as s, class_id::int as k from class.change_log
-      where email = ${email} and workspace_id = ${ws} and target = 'record' and at > now() - interval '30 days' and session_id is not null and class_id is not null
-      group by session_id, class_id order by 1 desc limit ${READ_CELLS}`;
+    const cs = await tx`select max(l.at) as at, l.session_id::int as s, l.class_id::int as k from class.change_log l
+      join class.session_cells sc on sc.session_id = l.session_id and sc.class_id = l.class_id
+      where l.email = ${email} and l.workspace_id = ${ws} and l.target = 'record' and l.kind <> 'paste'
+        and l.at > now() - interval '30 days' and l.session_id is not null and l.class_id is not null
+      group by l.session_id, l.class_id order by 1 desc limit ${READ_CELLS}`;
     for (const c of cs) cand.push({ at: iso(c.at), did: CELL_DID, area: "scores_weekly", kind: "cell", a: c.s, b: c.k });
   }
   const hit = new Map<string, Hit>(), looked = new Set<string>();
