@@ -11,6 +11,7 @@ import type { Tx } from "./db.ts";
 import type { AreaAccess } from "./perm.ts";
 import { inCenters } from "./perm.ts";
 import { EV } from "./class_words.ts";
+import { paperLogReady } from "./paper_cells.ts";
 
 export interface Go { menu: string; screen?: string; params?: Record<string, string | number> }
 export interface Recent { what: string; did: string; at: string; go: Go }
@@ -47,7 +48,7 @@ export const ALLOW = new Map<string, Rule>([
 ]);
 /** 모의고사·내신 칸 하나하나 고친 기록(assess.attempt_log)은 동작 이름 없이 시험 번호로: '성적 입력' */
 export const CELL_DID = "성적 입력";
-/** 문항 입력 칸·줄 자동 저장 기록(core.audit_log 동작 이름, lib/paper_cells.ts CELL_ACTION 과 같은 글자) — 시험 번호로 묶어 '문항 입력' */
+/** 문항 입력 칸·줄 자동 저장 기록(exam_analysis.paper_log, 0019)은 시험 번호로 묶어 '문항 입력' */
 export const PAPER_CELL_DID = "문항 입력";
 
 /** 정수 번호만(참·거짓·배열·빈 글자·소수·너무 큰 수는 아님 — 검수 낮음-2) */
@@ -87,12 +88,13 @@ export async function recent(tx: Tx, ws: string, email: string, S: Scope, max: n
       and ((${mockOk} and x.kind = 'mock') or (${naeOk} and x.kind = 'naesin' and x.center_id = any(${S.naesin}::bigint[])))
     group by x.id, x.kind order by 1 desc limit ${READ_CELLS}` : [];
   const cand: Cand[] = cells.map((c) => ({ at: iso(c.at), did: CELL_DID, area: c.kind === "mock" ? "scores_mock" : "scores_naesin", kind: c.kind === "mock" ? "mock" : "naesin", a: c.id }));
-  // 문항 입력 자동 저장(동작 '문항 입력', lib/paper_cells.ts)은 칸마다 기록이 남으므로 허용 목록의 쪽 읽기에 넣지 않고 시험 번호로 묶어 30시험(칸 기록과 같은 방식)
-  if (A.analysis && S.analysis.length) {
-    const ps = await tx`select max(at) as at, detail->>'paper_id' as id from core.audit_log
-      where email = ${email} and workspace_id = ${ws} and area = 'analysis' and action = ${PAPER_CELL_DID} and at > now() - interval '30 days' and detail->>'paper_id' ~ '^[0-9]{1,15}$'
-      group by 2 order by 1 desc limit ${READ_CELLS}`;
-    for (const p of ps) cand.push({ at: iso(p.at), did: PAPER_CELL_DID, area: "analysis", kind: "paper", a: Number(p.id) });
+  // 문항 입력 자동 저장(exam_analysis.paper_log, lib/paper_cells.ts)은 칸마다 기록이 남으므로 시험 번호로 묶어 30시험(칸 기록과 같은 방식, (email, at desc) 색인).
+  //   core.audit_log 의 '문항 입력' 묶음 한 줄은 허용 목록에 넣지 않는다(같은 시험이 두 번 후보가 되지 않게 — 대상 확인은 아래 resolve 그대로)
+  if (A.analysis && S.analysis.length && (await paperLogReady(tx))) { // 0019 전 서버면 건너뜀(첫 화면이 멈추지 않게)
+    const ps = await tx`select max(at) as at, paper_id::int as id from exam_analysis.paper_log
+      where email = ${email} and workspace_id = ${ws} and at > now() - interval '30 days'
+      group by paper_id order by 1 desc limit ${READ_CELLS}`;
+    for (const p of ps) cand.push({ at: iso(p.at), did: PAPER_CELL_DID, area: "analysis", kind: "paper", a: p.id });
   }
   const hit = new Map<string, Hit>(), looked = new Set<string>();
   let out: Recent[] = [], before: { at: unknown; id: unknown } | null = null;

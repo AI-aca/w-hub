@@ -78,6 +78,14 @@ Deno.test({ name: "준비: 계정(영역·단계·센터 범위 조합)·과목�
   ok200(await W("owner", "anaSave", { ...key("가상청라중"), base: 0, questions: [{ no: "1", form: "서술형" }, { no: "2", form: "객관식" }] }));
 }});
 
+Deno.test({ name: "배포 순서: 0019(바뀐 내역 표) 전에 서버 함수가 나가도 첫 화면(이어서 하기)은 멈추지 않음", ...opts, fn: async () => {
+  await sql`alter table exam_analysis.paper_log rename to paper_log_before0019`; // 0019 를 아직 안 넣은 실서버와 같은 상태
+  try {
+    const h = await call({ action: "homeData", token: T.ae, ws: "weiz" });
+    eq(h.status, 200, JSON.stringify(h.json));
+  } finally { await sql`alter table exam_analysis.paper_log_before0019 rename to paper_log`; }
+}});
+
 Deno.test({ name: "naesinPick: 목록은 naesinBoot 와 같고, 기록 표시는 성적·문항 따로 — 그 영역 권한·열림·센터 범위가 있을 때만(없으면 null)", ...opts, fn: async () => {
   for (const [u, area] of [["owner", "scores_naesin"], ["bv", "analysis"], ["x", "scores_naesin"], ["x", "analysis"]]) {
     const boot = ok200(await W(u, "naesinBoot", { area }));
@@ -335,6 +343,12 @@ Deno.test({ name: "엑셀로 올리기 · 바뀐 내역 · 한 건 되돌리기(
   ok200(await W("aa", "anaDelete", { ...k, base: old.ver, base_id: pid }));
   eq(code(await W("ae", "anaCell", { id: pid, field: "memo", value: "x", from: "" })), [404, "not_found"]);
   eq(code(await W("av", "anaLog", { id: pid })), [404, "not_found"]);
+  // 바뀐 내역은 따로 된 표(0019)에 — 시험이 지워져도 딸려 지워지지 않음, 관리 › 변경 기록에는 사람·시험·날짜마다 한 줄
+  const [{ n: kept }] = await sql`select count(*)::int as n from exam_analysis.paper_log where paper_id = ${pid}`;
+  ok(kept > 20, `시험을 지워도 기록이 남음(${kept}줄)`);
+  const audit = await sql`select email, detail from core.audit_log where action = '문항 입력' and detail->>'paper_id' = ${String(pid)} order by id`;
+  eq(audit.map((a) => a.email).sort(), ["s3ae2@test.kr", "s3ae@test.kr"], "칸을 수십 번 고쳐도 사람마다 한 줄");
+  eq(audit[0].detail.key, "2026학년도 가상송도중 2학년 1학기 중간 수학", "어느 시험인지 글자로");
 }});
 
 Deno.test({ name: "설정 자동 저장: 선택 목록·학원 표시 이름에 from(보던 값) — 그사이 바뀌면 conflict, 이미 그 값이면 성공, from 없으면 전과 같음", ...opts, fn: async () => {
@@ -372,6 +386,41 @@ Deno.test({ name: "첫 화면 '이어서 하기': 문항 입력 자동 저장도
   await ready("analysis", false);
   eq((await home()).filter((x) => x.did === "문항 입력").length, 0, "닫힌 영역은 빠짐");
   await ready("analysis", true);
+}});
+
+Deno.test({ name: "0019 바뀐 내역 표: RLS·정책 whub_app_all 하나·공개 키 권한 0·시험에 외래 키 없음(딸려 지워지지 않음)·이어서 하기 색인", ...opts, fn: async () => {
+  eq((await sql`select relrowsecurity as on from pg_class where oid = 'exam_analysis.paper_log'::regclass`)[0].on, true);
+  eq((await sql`select policyname, roles from pg_policies where schemaname = 'exam_analysis' and tablename = 'paper_log'`).map((r) => [r.policyname, r.roles]), [["whub_app_all", ["whub_app"]]]);
+  eq((await sql`select grantee from information_schema.role_table_grants where table_schema = 'exam_analysis' and table_name = 'paper_log' and grantee in ('anon', 'authenticated')`).length, 0);
+  eq((await sql`select confrelid::regclass::text as t from pg_constraint where conrelid = 'exam_analysis.paper_log'::regclass and contype = 'f'`).map((r) => r.t), ["core.workspaces"], "외래 키는 작업공간 하나뿐");
+  eq((await sql`select indexname from pg_indexes where indexname in ('paper_log_paper_idx', 'paper_log_email_idx', 'audit_log_email_idx', 'attempt_log_email_idx') order by 1`).map((r) => r.indexname),
+    ["attempt_log_email_idx", "audit_log_email_idx", "paper_log_email_idx", "paper_log_paper_idx"]);
+}});
+
+Deno.test({ name: "기록 2만 줄: 바뀐 내역 조회·되돌리기 시간(같은 시험 2만 줄 + 다른 시험 2만 줄)", ...opts, fn: async () => {
+  const k = key("가상송도고", { grade: 2 });
+  const e = ok200(await W("ae", "anaEnsure", k));
+  const r = ok200(await W("ae", "anaRowAdd", { id: e.id, values: { no: "1", form: "객관식" } })).row;
+  for (const pid of [e.id, 999999]) {
+    await sql`insert into exam_analysis.paper_log (workspace_id, paper_id, q_id, field, kind, before, after, label, email, at)
+             select 'weiz', ${pid}, ${r.id}, 'note', 'edit', to_jsonb('옛' || g), to_jsonb('옛' || (g + 1)), '1번째 줄', 's3ae@test.kr', now() - interval '1 day' + g * interval '1 ms'
+             from generate_series(1, 20000) g`;
+  }
+  await sql`analyze exam_analysis.paper_log`;
+  ok200(await W("ae", "anaCell", { id: e.id, q_id: r.id, field: "note", value: "새 메모", from: "" }));
+  let t = performance.now();
+  const lg = ok200(await W("av", "anaLog", { id: e.id })).rows as J[];
+  const tLog = performance.now() - t;
+  eq([lg.length, lg[0].after], [300, "새 메모"]);
+  t = performance.now();
+  const un = ok200(await W("ae", "anaUndo", { id: e.id, log_id: lg[0].id }));
+  const tUndo = performance.now() - t;
+  eq(un.questions[0].note, "");
+  t = performance.now();
+  eq(code(await W("ae", "anaUndo", { id: e.id, log_id: lg[5].id })), [409, "not_latest"]);
+  const tLater = performance.now() - t;
+  console.log(`  2만 줄: 바뀐 내역 ${tLog.toFixed(0)}ms · 되돌리기 ${tUndo.toFixed(0)}ms · 최근 아님 거절 ${tLater.toFixed(0)}ms`);
+  ok(tLog < 3000 && tUndo < 3000 && tLater < 3000, "3초 안(넉넉한 상한 — 시험 PC 차이)");
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

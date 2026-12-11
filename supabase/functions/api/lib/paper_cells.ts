@@ -1,9 +1,10 @@
-// 문항 입력 자동 저장(칸·줄 단위) 공통 — areas/analysis/cells.ts 가 쓴다. 표는 그대로(0014): DB 변경 없음.
+// 문항 입력 자동 저장(칸·줄 단위) 공통 — areas/analysis/cells.ts 가 쓴다. 표: 0014(시험·문항) + 0019(바뀐 내역 exam_analysis.paper_log).
 //   시험 = exam_analysis.papers(번호 id·저장 표시 ver), 문항 줄 = exam_analysis.paper_questions(번호 id·순서 seq).
 //   줄 번호(id)는 칸 저장·줄 옮기기·되돌리기 동안 그대로 둔다(순서를 바꿀 때도 같은 번호로 다시 넣음, overriding system value).
 //   옛 통째 저장(anaSave)·직전 저장본 되돌리기(anaRestore)·일괄 가져오기(anaImport)는 줄을 새로 만들어 번호가 바뀐다 —
 //   그 뒤 옛 번호로 온 칸 저장은 '줄 없음'(deleted)으로 돌려주고 화면이 새로 받는다.
-//   바뀐 내역 = core.audit_log(영역 analysis, 동작 '문항 입력'), detail 에 시험 번호·줄 번호·칸·이전·이후(수업 수강생 변경 기록 lib/class_log.ts 와 같은 방식).
+//   바뀐 내역 = exam_analysis.paper_log(0019, 칸·줄마다 한 줄 — 성적 입력의 assess.attempt_log 처럼 따로 된 표).
+//   core.audit_log(원장님 관리 › 변경 기록)에는 사람·시험·날짜(한국 시각)마다 '문항 입력' 한 줄만 남긴다 — 칸마다 쓰면 최근 500줄이 밀려서.
 // 잠금 순서(옛 저장과 같음, lib/paper_scope.ts): 시험 열쇠(advisory) → 시험 줄(for update) → 문항 줄.
 import type { Tx } from "./db.ts";
 import { type AreaAccess, inCenters } from "./perm.ts";
@@ -12,7 +13,7 @@ import { subjectIn } from "./naesin_scope.ts";
 import { PAPER_LIMIT, QF, type QField, type Question, tagUnit } from "./paper_calc.ts";
 import { lockKey, type PaperKey, textIn } from "./paper_scope.ts";
 
-/** 바뀐 내역의 동작 이름(core.audit_log.action). 첫 화면 '이어서 하기'도 이 이름으로 찾는다(lib/home_recent.ts) */
+/** core.audit_log 에 남기는 묶음 한 줄의 동작 이름(사람·시험·날짜마다 한 줄). 첫 화면 '이어서 하기'는 paper_log 에서 읽는다(lib/home_recent.ts) */
 export const CELL_ACTION = "문항 입력";
 /** 시험 칸(줄 밖): 작성자·총평·비고 */
 export const PAPER_FIELDS = ["author", "comment", "memo"] as const;
@@ -123,11 +124,35 @@ export async function writeOrder(tx: Tx, paperId: number, list: { id?: number; q
   return out;
 }
 
+/** 0019 표(exam_analysis.paper_log)가 있는지. 서버 함수가 0019 보다 먼저 나가도 첫 화면(이어서 하기)이 멈추지 않게 확인한다(lib/naesin_rows.ts naesinReady 와 같은 방식).
+ *  있다는 답만 기억한다(0019 를 나중에 실행하면 다음 요청부터 바로 씀) */
+let has0019 = false;
+export async function paperLogReady(tx: Tx): Promise<boolean> {
+  if (has0019) return true;
+  const [r] = await tx`select to_regclass('exam_analysis.paper_log') is not null as ok`;
+  has0019 = r.ok === true;
+  return has0019;
+}
+
 /** 바뀐 내역 한 줄. field: 문항 칸 이름 · 시험 칸(author·comment·memo) · '' 줄 생김/없어짐 · '#order' 자리 · '*' 엑셀로 올리기(통째) */
 export interface CellLog { paper_id: number; q_id: number | null; field: string; kind: string; before: unknown; after: unknown; label: string; client_key?: string }
 export async function logCell(tx: Tx, ws: string, by: string, d: CellLog): Promise<void> {
-  await tx`insert into core.audit_log (email, workspace_id, area, action, detail) values (${by}, ${ws}, 'analysis', ${CELL_ACTION}, ${tx.json(d as never)})`;
+  await tx`insert into exam_analysis.paper_log (workspace_id, paper_id, q_id, field, kind, before, after, label, client_key, email)
+           values (${ws}, ${d.paper_id}, ${d.q_id}, ${d.field}, ${d.kind}, ${tx.json((d.before ?? null) as never)}, ${tx.json((d.after ?? null) as never)},
+                   ${d.label.slice(0, 100)}, ${d.client_key ?? ""}, ${by})`;
+  // 관리 › 변경 기록에는 묶음 한 줄: 이 사람이 이 시험을 오늘(한국 시각) 처음 고쳤을 때만. (email, at desc) 색인(0019)으로 찾는다
+  const [had] = await tx`select 1 from core.audit_log where email = ${by} and at >= date_trunc('day', now() at time zone 'Asia/Seoul') at time zone 'Asia/Seoul'
+                           and workspace_id = ${ws} and area = 'analysis' and action = ${CELL_ACTION} and detail->>'paper_id' = ${String(d.paper_id)} limit 1`;
+  if (had) return;
+  const [k] = await tx`select p.school_year || '학년도 ' || s.name || ' ' || p.grade || '학년 ' || p.semester || '학기 ' || p.period || ' ' || p.subject as key
+                       from exam_analysis.papers p join org.schools s on s.id = p.school_id where p.id = ${d.paper_id}`;
+  await tx`insert into core.audit_log (email, workspace_id, area, action, detail)
+           values (${by}, ${ws}, 'analysis', ${CELL_ACTION}, ${tx.json({ paper_id: d.paper_id, key: k?.key ?? "" } as never)})`;
 }
+
+/** 바뀐 내역 한 줄(paper_log)을 읽은 모양 */
+export interface LogRow extends CellLog { id: number; at: string; email: string }
+export const logSel = (tx: Tx) => tx`id::int as id, paper_id::int as paper_id, q_id::int as q_id, field, kind, before, after, label, client_key, email, at`;
 
 /** 줄 하나의 모양(바뀐 내역에 남기는 것): 내용 + 바로 위 줄 번호(0 = 맨 위) + 그때 자리 */
 export interface RowSnap { q: Question; after_id: number; seq: number }

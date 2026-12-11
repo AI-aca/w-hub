@@ -4,7 +4,7 @@
 //   여러 칸·엑셀로 올리기는 하나라도 틀리거나 남이 바꾼 칸이 있으면 아무것도 넣지 않는다(400 bad_value · 409 cell_conflict · 409 conflict).
 // 옛 동작(anaGet·anaSave·anaRestore·anaDelete …)과 응답은 그대로 — 지금 화면은 그대로 돈다. 모든 쓰기는 시험 저장 표시(ver)를 올려 옛 화면의 30초 확인도 알아챈다.
 // 권한: 보기(anaSheet·anaLog) = 열람, 쓰기 = 입력. 센터 범위는 학교의 센터(lib/paper_cells.ts paperById·lib/paper_scope.ts paperKey).
-// DB 변경 없음: 바뀐 내역은 core.audit_log(동작 '문항 입력')에 남긴다(lib/paper_cells.ts).
+// 바뀐 내역은 exam_analysis.paper_log(0019)에, 원장님 관리 › 변경 기록(core.audit_log)에는 사람·시험·날짜마다 한 줄만(lib/paper_cells.ts logCell).
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, Fail, str } from "../../lib/util.ts";
@@ -12,7 +12,7 @@ import { PAPER_LIMIT, QF, type QField, type Question } from "../../lib/paper_cal
 import { paperKey, questionsIn, textIn } from "../../lib/paper_scope.ts";
 import type { Tx } from "../../lib/db.ts";
 import {
-  blankRow, bumpPaper, CELL_ACTION, type CellLog, ensurePaper, idIn, isPaperField, isQField, logCell, PAPER_FIELD_KO, type PaperField, paperById, paperNow,
+  blankRow, bumpPaper, type CellLog, ensurePaper, idIn, isPaperField, isQField, logCell, PAPER_FIELD_KO, type PaperField, logSel, paperById, paperNow,
   paperValue, pickQ, qIdIn, qRows, Q_KO, qValue, rowLabel, type RowSnap, snapOf, writeOrder,
 } from "../../lib/paper_cells.ts";
 
@@ -38,15 +38,15 @@ async function sheetOf(tx: Tx, id: number) {
   return { paper: await paperNow(tx, id), questions: await qRows(tx, id) };
 }
 
-/** 줄 이후 같은 줄·같은 칸에 더 나중 기록이 있는가(되돌리기는 최근 기록부터, 성적 입력 naesinUndo 와 같은 규칙). 통째 올리기('*')는 모든 줄의 뒤 */
-async function laterOf(tx: Tx, ws: string, pid: number, logId: number, d: CellLog): Promise<boolean> {
-  const q = d.q_id == null ? "" : String(d.q_id);
-  const [r] = await tx`select 1 from core.audit_log where workspace_id = ${ws} and area = ${AREA} and id > ${logId}
-    and ((action = ${CELL_ACTION} and detail->>'paper_id' = ${String(pid)}
-          and (${d.field === "*"} or detail->>'field' = '*' or (coalesce(detail->>'q_id', '') = ${q} and detail->>'field' = ${d.field})))
-      or (action = any(${OLD_ACTIONS}) and detail->>'paper_id' = ${String(pid)}))
-    limit 1`;
-  return !!r;
+/** 그 기록 뒤 같은 줄·같은 칸에 더 나중 기록이 있는가(되돌리기는 최근 기록부터, 성적 입력 naesinUndo 와 같은 규칙). 통째 올리기('*')는 모든 줄의 뒤.
+ *  옛 통째 저장·직전 저장본 되돌리기(core.audit_log, 같은 시험 번호)가 그 기록보다 뒤에 있어도 '더 나중'(줄 번호가 바뀌었으므로) */
+async function laterOf(tx: Tx, ws: string, pid: number, l: { id: number; at: string; field: string; q_id: number | null }): Promise<boolean> {
+  const [r] = await tx`select 1 from exam_analysis.paper_log where paper_id = ${pid} and id > ${l.id}
+    and (${l.field === "*"} or field = '*' or (q_id is not distinct from ${l.q_id} and field = ${l.field})) limit 1`;
+  if (r) return true;
+  const [o] = await tx`select 1 from core.audit_log where workspace_id = ${ws} and area = ${AREA} and action = any(${OLD_ACTIONS})
+    and detail->>'paper_id' = ${String(pid)} and at > ${l.at} limit 1`;
+  return !!o;
 }
 
 export default [
@@ -179,8 +179,8 @@ export default [
       const ck = str(b.client_key, 40);
       const rows = await qRows(tx, p.id);
       if (ck) {
-        const [dup] = await tx`select (detail->>'q_id')::bigint::int as id from core.audit_log where workspace_id = ${ws} and area = ${AREA} and action = ${CELL_ACTION}
-          and email = ${me.email} and detail->>'paper_id' = ${String(p.id)} and detail->>'kind' = 'add' and detail->>'client_key' = ${ck} and at > now() - interval '1 day' limit 1`;
+        const [dup] = await tx`select q_id::int as id from exam_analysis.paper_log where paper_id = ${p.id} and email = ${me.email} and kind = 'add' and client_key = ${ck}
+          and at > now() - interval '1 day' order by id desc limit 1`;
         const had = dup ? rows.find((r) => r.id === dup.id) : undefined;
         if (had) return { ok: true, exists: true, row: had, order: rows.map((r) => r.id), ver: p.ver };
       }
@@ -282,13 +282,16 @@ export default [
     name: "anaLog", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
       const { paper: p } = await paperById(tx, ws, access!, b.id);
-      const rows = await tx`
-        select l.id::int as id, l.at, l.email, coalesce(u.name, '') as by_name, l.action, l.detail
-        from (select id, at, email, action, detail from core.audit_log
-              where workspace_id = ${ws} and area = ${AREA} and detail->>'paper_id' = ${String(p.id)}
-                and (action = ${CELL_ACTION} or action = any(${OLD_ACTIONS}))
-              order by at desc, id desc limit ${LOG_MAX}) l left join core.users u on u.email = l.email
-        order by l.at desc, l.id desc`;
+      // 새 기록(paper_log, 시험·시각 색인) 300건 + 옛 통째 저장 기록(audit_log) 300건을 시각으로 합쳐 300건
+      const news = await tx`select l.*, coalesce(u.name, '') as by_name from (select ${logSel(tx)} from exam_analysis.paper_log where paper_id = ${p.id}
+                             order by at desc, id desc limit ${LOG_MAX}) l left join core.users u on u.email = l.email`;
+      const olds = await tx`select l.id::int as id, l.at, l.email, coalesce(u.name, '') as by_name, l.action from (select id, at, email, action from core.audit_log
+                             where workspace_id = ${ws} and area = ${AREA} and action = any(${OLD_ACTIONS}) and detail->>'paper_id' = ${String(p.id)}
+                             order by at desc, id desc limit ${LOG_MAX}) l left join core.users u on u.email = l.email`;
+      const t = (v: unknown) => new Date(v as string).getTime();
+      type R = { id: number; at: string; email: string; by_name: string; action: string; [k: string]: unknown };
+      const rows = [...news.map((r) => ({ ...r, action: "" }) as unknown as R), ...(olds as unknown as R[])]
+        .sort((x, y) => t(y.at) - t(x.at) || (x.action === "" ? 1 : 0) - (y.action === "" ? 1 : 0) || y.id - x.id).slice(0, LOG_MAX);
       const sum = (v: unknown) => {
         const o = (v ?? {}) as { questions?: unknown[]; comment?: string; author?: string };
         return { n: (o.questions ?? []).length, comment_chars: String(o.comment ?? "").length, author: String(o.author ?? "") };
@@ -296,9 +299,9 @@ export default [
       return {
         ok: true,
         rows: rows.map((r) => {
-          const d = (r.detail ?? {}) as Record<string, unknown>;
-          if (r.action !== CELL_ACTION) {
-            return { id: r.id, at: r.at, email: r.email, by_name: r.by_name, kind: r.action === OLD_ACTIONS[0] ? "save" : "restore", q_id: null, field: "", label: "통째 저장(옛 방식)", before: null, after: null, undoable: false };
+          const d = r as Record<string, unknown>;
+          if (r.action !== "") { // 옛 통째 저장: 번호는 음수(새 기록 번호와 겹치지 않게, 되돌리기 없음)
+            return { id: -r.id, at: r.at, email: r.email, by_name: r.by_name, kind: r.action === OLD_ACTIONS[0] ? "save" : "restore", q_id: null, field: "", label: "통째 저장(옛 방식)", before: null, after: null, undoable: false };
           }
           const whole = d.field === "*";
           return { id: r.id, at: r.at, email: r.email, by_name: r.by_name, kind: d.kind, q_id: d.q_id ?? null, field: d.field, label: d.label ?? "",
@@ -317,11 +320,10 @@ export default [
     run: async ({ tx, ws, me, body: b, access }) => {
       const lid = idIn(b.log_id, "기록 번호");
       const { paper: p } = await paperById(tx, ws, access!, b.id, true);
-      const [l] = await tx`select id::int as id, detail from core.audit_log where id = ${lid} and workspace_id = ${ws} and area = ${AREA} and action = ${CELL_ACTION}
-                             and detail->>'paper_id' = ${String(p.id)}`;
+      const [l] = await tx`select ${logSel(tx)} from exam_analysis.paper_log where id = ${lid} and paper_id = ${p.id} and workspace_id = ${ws}`;
       if (!l) fail("되돌릴 수 있는 기록이 아닙니다.", 404, "not_found");
-      const d = l.detail as CellLog;
-      if (await laterOf(tx, ws, p.id, lid, d)) fail("이 줄(칸)에 더 나중 기록이 있습니다. 최근 기록부터 되돌려 주세요.", 409, "not_latest");
+      const d = l as unknown as CellLog & { id: number; at: string };
+      if (await laterOf(tx, ws, p.id, d)) fail("이 줄(칸)에 더 나중 기록이 있습니다. 최근 기록부터 되돌려 주세요.", 409, "not_latest");
       const rows = await qRows(tx, p.id);
       const undo = (x: Omit<CellLog, "paper_id" | "kind">) => logCell(tx, ws, me.email, { paper_id: p.id, kind: "undo", ...x });
       const same = (a: unknown, c: unknown) => JSON.stringify(a ?? "") === JSON.stringify(c ?? "");
