@@ -149,3 +149,74 @@ export async function yearsOf(tx: Tx, ws: string, ids: string[] | null): Promise
   }
   return out;
 }
+
+/** 홈 학생 카드용 경량 SQL 집계(보관 제외 · 센터 범위 · 연도별 distinct 학생 수).
+ *  studentRows + yearsOf + studentsCard 와 100% 동일한 숫자를 DB 집계 한 번으로 계산한다. */
+export async function studentYearCounts(tx: Tx, ws: string, cids: number[] | null): Promise<{ all: number; by: Record<string, number> }> {
+  const live = (await naesinReady(tx)) ? tx`and (a.kind <> 'naesin' or a.deleted_at is null)` : tx``;
+  const rows = await tx`
+    with act as (
+      select id from people.students
+      where workspace_id = ${ws} and status = 'active'
+        and (${cids === null} or center_id = any(${cids ?? []}::bigint[]))
+    ),
+    enr as (
+      select e.student_id as sid, e.course_id, e.status, e.updated_at, c.active as course_active
+      from class.enrollments e
+      join class.courses c on c.id = e.course_id and c.workspace_id = ${ws}
+      join act s on s.id = e.student_id
+    ),
+    rec_ys as (
+      select r.student_id as sid, t.course_id, array_agg(distinct extract(year from x.on_date)::int) as ys
+      from class.records r
+      join class.sessions x on x.id = r.session_id
+      join class.terms t on t.id = x.term_id
+      join enr e on e.sid = r.student_id and e.course_id = t.course_id
+      group by r.student_id, t.course_id
+    ),
+    au as (
+      select a.detail->>'course_id' as cid, a.detail->>'student_id' as sid, min(a.at) as at
+      from core.audit_log a
+      where a.workspace_id = ${ws} and a.area = 'class' and a.action = '수강생 저장'
+      group by 1, 2
+    ),
+    src as (
+      select t.student_id as sid, g.y
+      from people.student_tracks t join act s on s.id = t.student_id
+      cross join lateral generate_series(t.school_year - 2, t.school_year - 1) as g(y)
+      where t.track = 'sci'
+      union all
+      select e.sid, sy.y
+      from enr e
+      left join au on au.cid = e.course_id::text and au.sid = e.sid::text
+      left join rec_ys ry on ry.sid = e.sid and ry.course_id = e.course_id
+      cross join lateral (
+        select coalesce(ry.ys, '{}'::int[]) as ys,
+               extract(year from least(e.updated_at, au.at) at time zone 'Asia/Seoul')::int as y0,
+               extract(year from now() at time zone 'Asia/Seoul')::int as yn
+      ) rc
+      cross join lateral unnest(
+        case when (e.status = 'active' and e.course_active) then rc.ys || array(select generate_series(least(rc.y0, rc.yn), rc.yn))
+             when cardinality(rc.ys) > 0 then rc.ys
+             else array[rc.y0] end
+      ) as sy(y)
+      union all
+      select a.student_id as sid, g.y
+      from assess.attempts a join assess.assessments x on x.id = a.assessment_id join act s on s.id = a.student_id
+      cross join lateral generate_series(
+        case when x.date is not null then extract(year from x.date)::int when x.kind = 'mock' then x.school_year - 2 else x.school_year end,
+        case when x.date is not null then extract(year from x.date)::int when x.kind = 'mock' then x.school_year - 1 else x.school_year end
+      ) as g(y)
+      where x.status = 'active' and x.workspace_id = ${ws} ${live}
+    )
+    select null::int as y, count(*)::int as n from act
+    union all
+    select y, count(distinct sid)::int as n from src where y is not null group by y`;
+  let all = 0;
+  const by: Record<string, number> = {};
+  for (const r of rows) {
+    if (r.y == null) all = Number(r.n);
+    else by[String(r.y)] = Number(r.n);
+  }
+  return { all, by };
+}
