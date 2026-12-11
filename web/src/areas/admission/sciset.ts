@@ -6,9 +6,10 @@
 //   ② 문자 추가 안내(원본 설정 탭 1의 '문자 추가 안내' + [설정 저장]): 배포용 문자 가운데 들어가는 글(1000자). 미리 보기는 가상 이름·주소로.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { ask, errMsg, toast, ymdhm } from "../../shared/ui/ui";
+import { ask, dtcell, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { smsText } from "./sciwords";
+import { grow } from "../../shared/ui/textbox";
 
 interface Detail { title: string; limit_chars: number | null }
 interface Question { label: string; content: string; limit_chars: number | null; details: Detail[] }
@@ -42,11 +43,11 @@ function essayCard(app: App): TemplateResult {
   const tab = (v: string, l: string) => html`<button role="tab" aria-selected=${Q.year === v ? "true" : "false"} class=${Q.year === v ? "on" : ""} @click=${() => { Q.year = v; app.redraw(); }}>${l}</button>`;
   return html`<div class="card" aria-label="과학고별 자소서 문항 및 글자수"><div class="cb">
     <h2 style="font-size:16px;margin:0 0 6px">과학고별 자소서 문항 및 글자수</h2>
-    <p class="note" style="margin:0 0 8px">학교마다 자소서 문항을 정합니다. 적용 학년도를 비우면 모든 학년도에 쓰는 기본 문항입니다. 학교 이름은 학생 목록의 지원학교 고르기에도 쓰입니다.</p>
+    <p class="note" style="margin:0 0 8px">학교마다 자소서 문항을 정합니다. 적용 학년도를 비우면 모든 학년도에 쓰는 기본 문항입니다. 학교 이름은 학생 현황의 지원학교 고르기에도 쓰입니다.</p>
     <div class="seg" role="tablist" aria-label="적용 학년도 거르기" style="margin-bottom:8px">${tab("all", "전체")}${tab("base", "기본(모든 학년도)")}${years.map((y) => tab(String(y), `${y}학년도`))}</div>
-    <div style="overflow:auto"><table class="t"><thead><tr><th>과학고명</th><th>적용 학년도</th><th>공백</th><th>문항</th><th>고친 때</th><th></th></tr></thead>
+    <div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>과학고명</th><th>적용 학년도</th><th>공백</th><th>문항</th><th>고친 때</th><th></th></tr></thead>
       <tbody>${list.length ? list.map((s) => html`<tr><td><b>${s.school_name}</b></td><td>${s.school_year ?? "기본"}</td><td>${s.include_spaces ? "포함" : "제외"}</td>
-        <td>${s.questions.length}개</td><td>${ymdhm(s.updated_at)}${s.by_name ? html` <span class="note">${s.by_name}</span>` : nothing}</td>
+        <td>${s.questions.length}개</td><td>${dtcell(s.updated_at)}${s.by_name ? html` <span class="note">${s.by_name}</span>` : nothing}</td>
         <td style="white-space:nowrap"><button class="btn sm" aria-label=${`${s.school_name} ${s.school_year ?? "기본"} 고치기`} ?disabled=${Q.busy} @click=${() => openEdit(app, s)}>고치기</button>
           <button class="btn sm" aria-label=${`${s.school_name} ${s.school_year ?? "기본"} 삭제`} ?disabled=${Q.busy} @click=${() => remove(app, s)}>삭제</button></td></tr>`)
         : html`<tr><td colspan="6" class="empty">문항을 정한 학교가 없습니다.</td></tr>`}</tbody></table></div>
@@ -77,7 +78,7 @@ function editor(app: App): TemplateResult {
         ${txt(`${i + 1}번 항목명`, q.label, (x) => { q.label = x; })}
         ${txt(`${i + 1}번 글자수`, q.limit, (x) => { q.limit = x; }, { w: "110px", type: "number" })}
         <button class="btn sm" aria-label=${`${i + 1}번 문항 빼기`} ?disabled=${e.qs.length < 2} @click=${() => { e.qs.splice(i, 1); app.redraw(); }}>빼기</button></div>
-      <textarea aria-label=${`${i + 1}번 문항 내용`} placeholder="문항 내용" rows="2" maxlength="3000" .value=${q.content} @input=${(ev: Event) => { q.content = (ev.target as HTMLTextAreaElement).value; }}></textarea>
+      <textarea ${grow()} aria-label=${`${i + 1}번 문항 내용`} placeholder="문항 내용" maxlength="3000" .value=${q.content} @input=${(ev: Event) => { q.content = (ev.target as HTMLTextAreaElement).value; }}></textarea>
       ${q.details.map((d, j) => html`<div style="display:flex;gap:6px;align-items:center;padding-left:18px">└
         ${txt(`${i + 1}번 소문항 ${j + 1} 제목`, d.title, (x) => { d.title = x; }, { max: 200 })}
         ${txt(`${i + 1}번 소문항 ${j + 1} 글자수`, d.limit, (x) => { d.limit = x; }, { w: "110px", type: "number" })}
@@ -87,7 +88,7 @@ function editor(app: App): TemplateResult {
     </div>`)}
     <div><button class="btn sm" ?disabled=${e.qs.length >= 20} @click=${() => { e.qs.push({ label: "", content: "", limit: "", details: [] }); app.redraw(); }}>+ 문항 추가</button></div>
     ${Q.msg ? html`<div class="note" role="alert" style="color:var(--bad)">${Q.msg}</div>` : nothing}
-    <div style="display:flex;gap:8px"><button class="btn pri" ?disabled=${Q.busy} @click=${() => save(app)}>자소서 문항 저장</button>
+    <div style="display:flex;gap:8px"><button class="btn" ?disabled=${Q.busy} @click=${() => save(app)}>자소서 문항 저장</button>
       <button class="btn" ?disabled=${Q.busy} @click=${() => { Q.edit = null; Q.msg = ""; app.redraw(); }}>닫기</button></div>
   </div></div>`;
 }
@@ -117,12 +118,12 @@ function smsCard(app: App): TemplateResult {
   const max = Q.data!.sms_max;
   return html`<div class="card" aria-label="문자 추가 안내"><div class="cb" style="display:grid;gap:8px">
     <h2 style="font-size:16px;margin:0">문자 추가 안내</h2>
-    <p class="note" style="margin:0">학생 목록의 [문자] 단추로 복사하는 배포용 문자 가운데에 들어가는 글입니다. 비우면 그 줄은 빠집니다.</p>
-    <textarea aria-label="문자 추가 안내" rows="3" maxlength=${max} .value=${Q.notice} @input=${(e: Event) => { Q.notice = (e.target as HTMLTextAreaElement).value; app.redraw(); }}></textarea>
+    <p class="note" style="margin:0">학생 현황의 [문자] 단추로 복사하는 배포용 문자 가운데에 들어가는 글입니다. 비우면 그 줄은 빠집니다.</p>
+    <textarea ${grow()} aria-label="문자 추가 안내" maxlength=${max} .value=${Q.notice} @input=${(e: Event) => { Q.notice = (e.target as HTMLTextAreaElement).value; app.redraw(); }}></textarea>
     <div class="note">${Q.notice.length} / ${max}자</div>
     <details><summary class="note">문자 미리 보기(가상 이름·주소)</summary><pre style="white-space:pre-wrap;font:inherit;margin:6px 0 0">${smsText("센터", "학생", "https://…?student=…", Q.notice)}</pre></details>
     ${Q.nMsg ? html`<div class="note" role="status">${Q.nMsg}</div>` : nothing}
-    <div><button class="btn pri" ?disabled=${Q.nBusy} @click=${async () => {
+    <div><button class="btn" ?disabled=${Q.nBusy} @click=${async () => {
       Q.nBusy = true; Q.nMsg = ""; app.redraw();
       try { Q.notice = (await api<{ notice: string }>("admSmsNoticeSave", { notice: Q.notice })).notice; Q.data!.sms_notice = Q.notice; Q.nMsg = "저장했습니다."; } catch (e) { Q.nMsg = errMsg(e); }
       Q.nBusy = false; app.redraw();

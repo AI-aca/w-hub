@@ -1,4 +1,4 @@
-// 성적 › 내신 화면 상태: 처음 목록(센터·과목·학교·학년도) · 고른 센터·학년도·과목·시험·학교급·학교·학년 · 그 시험의 줄.
+// 내신 › 성적 화면 상태: 처음 목록(센터·과목·학교·학년도) · 고른 센터·학년도·과목·시험·학교급·학교·학년 · 그 시험의 줄.
 // 5-B: 다른 분 입력 반영(5초마다 변경 번호 → 바뀐 줄만, 원본 C-12) · 함께 보는 중(15초) · 늦은 응답 막기(shared/ui/cell_queue syncGuard, 모의고사와 같은 장치).
 // 계산은 하지 않는다 — 요약·점수 범위는 shared/core/naesin_calc(서버와 같은 파일)로 그때그때 낸다.
 // 이 폴더는 영역 격리 규칙 때문에 scores 의 다른 파일을 가져오지 않는다(shared·shell 만).
@@ -6,6 +6,8 @@ import { api, token } from "../../../shared/core/api";
 import { errMsg, every } from "../../../shared/ui/ui";
 import { syncGuard } from "../../../shared/ui/cell_queue";
 import type { App } from "../../../shell/app";
+import { parseRoute } from "../../../shared/core/route";
+const onInput = (): boolean => { const r = parseRoute(); return r.menu === "naesin" && (r.parts[0] ?? "input") === "input"; }; // 내신 › 성적 입력 화면에 있는지(주소 뒤 조건 ?… 은 상관없음)
 
 export interface Center { id: number; name: string; display_name: string }
 export interface Subject { id: number; center_id: number; name: string; layout: string; sort: number; active: boolean }
@@ -119,7 +121,7 @@ function watch(app: App, key: string): void {
   const id0 = examId();
   void ping(id0);
   N.stop = every(5000, async () => {
-    if (keyOf() !== key || examId() !== id0 || !/\/scores(\/naesin)?(\/input)?$/.test(location.hash)) { if (N.watchKey === key) N.watchKey = ""; return false; }
+    if (keyOf() !== key || examId() !== id0 || !onInput()) { if (N.watchKey === key) N.watchKey = ""; return false; }
     if (++tick % 3 === 0) await ping(id0);
     const r = await api<{ rev: number }>("naesinRev", { id: id0 });
     if (r.rev === N.rev) return true;

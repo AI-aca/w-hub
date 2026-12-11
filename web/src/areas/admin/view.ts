@@ -1,16 +1,16 @@
 // 관리(원장): 계정·권한 / 센터·학교·강사 / 변경 기록
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
-import { href } from "../../shared/core/route";
+import { href, markQ, qChanged } from "../../shared/core/route";
 import type { AreaDef, Center, Role, Workspace } from "../../shared/core/types";
 import { ROLE_KO } from "../../shared/core/types";
-import { ask, errMsg, openDialog, toast, ymdhm } from "../../shared/ui/ui";
-import { navItem } from "../../shared/ui/icons";
+import { ask, dtcell, errMsg, openDialog, toast } from "../../shared/ui/ui";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import type { App, View } from "../../shell/app";
-import { deniedMain } from "../../shell/denied";
-import { head } from "../../shell/layout";
+import { unknownScreen } from "../../shell/denied";
+import { cf, condBar, head, screenNav } from "../../shell/layout";
 import { logDetail, logDetailText, logSearchTerms } from "./log_text";
+import { grow } from "../../shared/ui/textbox";
 
 interface Mem { workspace_id: string; area: string; role: Exclude<Role, "owner">; center_ids: number[] | null }
 interface User { email: string; name: string; is_owner: boolean; status: "approved" | "pending" | "blocked"; created_at: string; last_login: string | null; last_seen: string | null; memberships: Mem[]; stamp: string }
@@ -76,18 +76,20 @@ export function adminView(app: App): View {
   const sub = app.route.parts[0] ?? "users";
   const items = [["users", "계정·권한", "shield"], ["org", "센터·학교·강사", "building"], ["logs", "변경 기록", "history"]];
   const pending = S.users?.users.filter((u) => u.status === "pending").length || "";
-  const side = html`<div class="s1"><div class="lab">관리</div><div class="note">원장 계정만 보입니다.</div></div>
-    <div class="s2">${items.map(([k, n, ic]) => navItem({ href: href(app.ws, "admin", k), label: n, icon: ic, on: k === sub, badge: k === "users" ? pending : "" }))}</div>`;
+  // 왼쪽 = 화면 목록 3개(원장 계정만 이 메뉴가 보임)
+  const side = screenNav([{ items: items.map(([k, n, ic]) => ({ href: href(app.ws, "admin", k), label: n, icon: ic, on: k === sub, badge: k === "users" ? pending : "" })) }], { label: "관리 화면" });
+  // 없는 하위 주소(#/…/admin/xyz)를 말없이 계정 화면으로 보이지 않는다(검수 R-16) — 판정은 shell/denied.ts unknownScreen 하나로
+  const missing = unknownScreen("관리", sub, items.map(([k]) => k), { href: href(app.ws, "admin", "users"), label: "계정·권한으로 가기" });
+  if (missing) return { side, main: missing };
   let main: TemplateResult;
   if (sub === "org") {
     if (S.orgWs !== app.ws) { S.org = null; void loadOrg(app); }
     main = orgMain(app);
   } else if (sub === "logs") {
+    // 검색·종류는 조건 줄에서 고르고 주소(?q=&k=)에 남는다(새로 열어도 그대로, 미리 훑기 ⑨)
+    if (qChanged("adminLogs", app.route.q) && ((app.route.q.q ?? "") !== S.q || (app.route.q.k ?? "") !== S.act)) { S.q = app.route.q.q ?? ""; S.act = app.route.q.k ?? ""; S.logs = null; }
     if (!S.logs) void loadLogs(app);
     main = logsMain(app);
-  } else if (sub !== "users") {
-    // 없는 하위 주소(#/…/admin/xyz)를 말없이 계정 화면으로 보이지 않는다(검수 R-16)
-    main = deniedMain({ kind: "missing", msg: "관리 메뉴에 없는 주소입니다. 왼쪽에서 골라 주세요.", go: { href: href(app.ws, "admin", "users"), label: "계정·권한으로 가기" } });
   } else {
     if (!S.users) void loadUsers(app);
     main = usersMain(app);
@@ -105,11 +107,11 @@ function usersMain(app: App): TemplateResult {
       cell: (u) => html`<span class="chip ${u.status === "pending" ? "warn" : u.status === "blocked" ? "bad" : "ok"}">${STATUS_KO[u.status]}</span>` },
     { key: "name", label: "이름", value: (u) => u.name, cell: (u) => html`<b>${u.name || "(이름 없음)"}</b>${u.is_owner ? html` <span class="chip info">원장</span>` : nothing}` },
     { key: "email", label: "이메일", value: (u) => u.email },
-    { key: "perm", label: "권한", value: (u) => u.memberships.length,
+    { key: "perm", label: "권한", wrap: true, value: (u) => u.memberships.length,
       cell: (u) => u.is_owner ? "전체" : u.memberships.length ? html`${u.memberships.map((m) => html`<span class="chip" style="margin:1px">${wname(m.workspace_id)} ${aname(m)} ${ROLE_KO[m.role]}</span>`)}` : html`<span class="note">없음</span>` },
-    { key: "seen", label: "최근 접속", value: (u) => u.last_seen ?? "", cell: (u) => ymdhm(u.last_seen) },
+    { key: "seen", label: "최근 접속", value: (u) => u.last_seen ?? "", cell: (u) => dtcell(u.last_seen) },
   ];
-  return html`${head({ crumb: "관리", title: "계정·권한", actions: html`<button class="btn pri" @click=${() => editUser(app, null)}>+ 계정 추가</button>` })}
+  return html`${head({ title: "계정·권한", actions: html`<button class="btn pri" @click=${() => editUser(app, null)}>+ 계정 추가</button>` })}
     <div class="content">
       <p class="note" style="margin-top:0">처음 로그인한 선생님은 '승인 대기'로 들어옵니다. 눌러서 승인하고, 쓸 영역(학생·성적·수업…)과 권한 단계를 정하세요. 한 사람이 여러 영역을 가질 수 있습니다.</p>
       <div class="card" style="overflow:auto">${d ? table(d.users, cols, S.tU, { redraw: app.redraw, onRow: (u) => editUser(app, u) }) : html`<div class="loading">불러오는 중…</div>`}</div>
@@ -147,7 +149,7 @@ function editUser(app: App, u: User | null): void {
       redraw();
     };
     return html`<div class="perm-row" data-area=${a.area}>
-      <div><b>${a.name}</b>${a.ready ? nothing : html`<span class="soon">옮기는 중</span>`}</div>
+      <div><b>${a.name}</b>${a.ready ? nothing : html`<span class="chip" title="아직 위쪽 메뉴에 나오지 않는 영역입니다. 권한은 미리 줄 수 있습니다.">메뉴에 안 보임</span>`}</div>
       <div class="seg" role="group" aria-label=${a.name + " 권한"}>${(["", "viewer", "editor", "admin"] as const).map((r) => html`
         <button type="button" class=${(m?.role ?? "") === r ? "on" : ""} @click=${() => setRole(r)}>${r ? ROLE_KO[r] : "없음"}</button>`)}</div>
       <div class="cens">${a.uses_centers && m ? html`<button type="button" class=${m.center_ids ? "" : "on"} @click=${() => togC(null)}>전체 센터</button>
@@ -214,10 +216,10 @@ function editUser(app: App, u: User | null): void {
 function orgMain(app: App): TemplateResult {
   const o = S.org;
   const ws = app.me.workspaces.find((w) => w.id === app.ws)?.name ?? "";
-  if (!o) return html`${head({ crumb: "관리", title: "센터·학교·강사" })}<div class="loading">불러오는 중…</div>`;
+  if (!o) return html`${head({ title: "센터·학교·강사" })}<div class="loading">불러오는 중…</div>`;
   const cn = (id: number | null) => o.centers.find((c) => c.id === id)?.name ?? "—";
   const off = (a: boolean) => a ? nothing : html` <span class="chip">사용 안 함</span>`;
-  return html`${head({ crumb: "관리 · " + ws, title: "센터·학교·강사", chips: html`<span class="chip">${ws} 것만 보입니다</span>` })}
+  return html`${head({ title: "센터·학교·강사", chips: html`<span class="chip">${ws} 것만 보입니다</span>` })}
   <div class="content" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start">
     <div class="card"><div class="ch"><h3>센터</h3><div class="sp"></div><button class="btn sm" @click=${() => editOrg(app, "center", null)}>+ 추가</button></div>
       <div class="cb" style="padding:4px 8px">${o.centers.map((c) => html`<a class="item" @click=${() => editOrg(app, "center", c)}>${c.name}${off(c.active)}${c.kind === "past" ? html` <span class="chip">과거 자료용</span>` : nothing}</a>`)}</div></div>
@@ -256,7 +258,7 @@ function editOrg(app: App, kind: OrgKind, cur: Record<string, unknown> | null): 
         ${inp("email", "연결할 계정 이메일(선택)")}${inp("phone", "연락처 (30자까지)")}
         <label class="fld"><span>과목(쉼표로 구분, 한 과목 20자·10개까지)</span><input data-f="subjects" aria-invalid=${bad("subjects").inv} style=${bad("subjects").st}
           .value=${Array.isArray(f.subjects) ? f.subjects.join(", ") : String(f.subjects ?? "")} @input=${(e: Event) => { f.subjects = (e.target as HTMLInputElement).value; }}>${fieldMsg(err, "subjects")}</label>
-        <label class="fld full"><span>메모 (500자까지)</span><textarea data-f="memo" aria-invalid=${bad("memo").inv} style=${bad("memo").st}
+        <label class="fld full"><span>메모 (500자까지)</span><textarea ${grow()} data-f="memo" aria-invalid=${bad("memo").inv} style=${bad("memo").st}
           .value=${String(f.memo ?? "")} @input=${(e: Event) => { f.memo = (e.target as HTMLTextAreaElement).value; }}></textarea>${fieldMsg(err, "memo")}</label>` : nothing}
       ${kind !== "staff" ? inp("sort", "순서", "number") : nothing}
       <label class="fld"><span>사용</span><span style="display:flex;gap:6px;align-items:center;height:34px"><input type="checkbox" .checked=${f.active !== false}
@@ -269,16 +271,16 @@ function editOrg(app: App, kind: OrgKind, cur: Record<string, unknown> | null): 
 function logsMain(app: App): TemplateResult {
   const l = S.logs;
   const cols: Col<Log>[] = [
-    { key: "at", label: "시각", value: (r) => r.at, cell: (r) => ymdhm(r.at) },
+    { key: "at", label: "시각", value: (r) => r.at, cell: (r) => dtcell(r.at) },
     { key: "who", label: "누가", value: (r) => r.name || r.email, cell: (r) => html`${r.name || r.email}<div class="note">${r.name ? r.email : ""}</div>` },
     { key: "action", label: "무엇을", value: (r) => r.action, cell: (r) => html`<b>${r.action}</b>` },
-    { key: "detail", label: "내용", value: (r) => JSON.stringify(r.detail), cell: (r) => html`<span class="note" style="word-break:break-word">${logDetail(r.detail, r.area, r.action, app.me)}</span>` },
+    { key: "detail", label: "내용", wrap: true, value: (r) => JSON.stringify(r.detail), cell: (r) => html`<span class="note">${logDetail(r.detail, r.area, r.action, app.me)}</span>` },
   ];
-  return html`${head({ crumb: "관리", title: "변경 기록" })}<div class="content">
-    <div class="bar">
-      <input class="sel" style="width:240px" aria-label="검색" placeholder="이름·이메일·내용 검색" .value=${S.q} @change=${(e: Event) => { S.q = (e.target as HTMLInputElement).value; void loadLogs(app); }}>
-      <select class="sel" style="width:160px" aria-label="종류" @change=${(e: Event) => { S.act = (e.target as HTMLSelectElement).value; void loadLogs(app); }}>
-        <option value="">전체 종류</option>${(l?.actions ?? []).map((a) => html`<option ?selected=${a === S.act}>${a}</option>`)}</select>
-      <span class="note">최근 500건</span></div>
+  const pick = () => { markQ("adminLogs", { q: S.q.trim(), k: S.act }); void loadLogs(app); };
+  const cond = condBar(app, { summary: [S.q.trim() ? `검색: ${S.q.trim()}` : "", S.act || "전체 종류"].filter(Boolean).join(" · "), body: html`
+    ${cf(html`<input class="sel" type="search" aria-label="검색" placeholder="이름·이메일·내용 검색" .value=${S.q} @change=${(e: Event) => { S.q = (e.target as HTMLInputElement).value; pick(); }}>`)}
+    ${cf(html`<select class="sel" aria-label="종류" @change=${(e: Event) => { S.act = (e.target as HTMLSelectElement).value; pick(); }}>
+      <option value="">전체 종류</option>${(l?.actions ?? []).map((a) => html`<option ?selected=${a === S.act}>${a}</option>`)}</select>`)}` });
+  return html`${head({ title: "변경 기록", cond, chips: html`<span class="chip">최근 500건</span>` })}<div class="content">
     <div class="card" style="overflow:auto">${l ? table(l.rows, cols, S.tL, { redraw: app.redraw }) : html`<div class="loading">불러오는 중…</div>`}</div></div>`;
 }

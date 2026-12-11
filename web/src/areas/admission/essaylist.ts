@@ -40,7 +40,7 @@ export function essayCols(app: App): Col<Row>[] {
     { key: "la", label: "마지막 저장", value: (r) => of(r)?.last_at ?? "", cell: (r) => (of(r)?.last_at ? html`<span class="note" style="white-space:nowrap">${ymdhm(of(r)!.last_at)}</span>` : html`<span class="note">-</span>`) },
     { key: "go", label: "열기", value: () => "", cell: (r) => html`<span style="display:inline-flex;gap:4px;white-space:nowrap">
       <a class="btn sm" href=${href(app.ws, "admission", r.student_id, "essay", String(r.track_id), "view")} @click=${(e: Event) => e.stopPropagation()}>뷰어</a>
-      <a class="btn sm pri" href=${href(app.ws, "admission", r.student_id, "essay", String(r.track_id))} @click=${(e: Event) => e.stopPropagation()}>편집</a></span>` },
+      <a class="btn sm" href=${href(app.ws, "admission", r.student_id, "essay", String(r.track_id))} @click=${(e: Event) => e.stopPropagation()}>편집</a></span>` },
   ];
 }
 

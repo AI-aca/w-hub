@@ -74,6 +74,7 @@ export function openDialog(title: string, body: (close: () => void, redraw: () =
 }
 
 // 날짜 모양은 하나: '2026-12-05 (토)'. 좁은 칸(표 머리 등)만 '12-05 (토)'. 시각이 붙으면 '2026-12-05 (토) 14:30'.
+// 날짜 함수는 보통 띄어쓰기만 돌려준다(복사·내려받기·주소·검색에 특수 글자가 섞이지 않게). 줄바꿈 막기는 화면에 그릴 때만 nw·dt·dtcell 로.
 const WDAY = ["일", "월", "화", "수", "목", "금", "토"];
 const pad2 = (n: number) => String(n).padStart(2, "0");
 /** 날짜만 있는 글('2026-12-05')은 그 날 그대로(시간대 때문에 하루 밀리지 않게) */
@@ -101,6 +102,19 @@ export function ymdhm(v: unknown): string {
 export function hm(v: unknown): string {
   const d = toDate(v);
   return d ? `${pad2(d.getHours())}:${pad2(d.getMinutes())}` : "";
+}
+/** 표 칸(화면_기준 4-3): 짧은 글(날짜(요일)·이름표 등)을 한 줄로 묶는다. 크롬은 '2026-'·'단원·' 뒤에서도 줄을 나누므로 글자 규칙만으로는 못 막는다. */
+export const nw = (s: string): TemplateResult | string => (s ? html`<span class="nw">${s}</span>` : s);
+/** 표 칸의 날짜+시각: 날짜(요일) 한 줄 + 시각 한 줄까지만. 글자는 ymdhm 과 같다. */
+export function dtcell(v: unknown): TemplateResult | string {
+  const s = ymd(v);
+  return s ? html`<span class="nw">${s}</span> <span class="nw">${hm(v)}</span>` : "";
+}
+/** 표 밖(숫자 카드·안내 줄 등): 글 속 날짜(2026-12-12·12-12)만 한 줄로 묶는다 — 날짜 뒤·요일 앞에서만 줄이 나뉠 수 있다. 글자는 그대로. */
+export function dt(s: string): TemplateResult | string {
+  if (!s) return s;
+  const parts = s.split(/(\d{4}-\d{2}-\d{2}|\d{2}-\d{2})/);
+  return parts.length < 2 ? s : html`${parts.map((p, i) => (i % 2 ? html`<span class="nw">${p}</span>` : p))}`;
 }
 
 /** 누가 고쳤는지 보이기: 이름이 있으면 이름, 없으면 이메일 전체(앞부분만 잘라 'owner' 처럼 보이지 않게). 서버가 이름을 주지 않아도 내 이메일이면 내 이름. */

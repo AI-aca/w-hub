@@ -11,7 +11,7 @@ export interface App {
   redraw(): void;
   reloadMe(): Promise<void>;
 }
-/** 왼쪽(범위·목록·하단 버튼) + 오른쪽 작업 영역 */
+/** 왼쪽(이 메뉴의 화면 목록, 또는 한 건을 열었을 때 옆 건 명단) + 오른쪽 작업 영역(머리 안에 조건 줄). docs/화면_기준.md 3-0 */
 export interface View { side?: TemplateResult; main: TemplateResult }
 
 export const centersOf = (app: App, ws = app.ws): Center[] => app.me.centers.filter((c) => c.workspace_id === ws);

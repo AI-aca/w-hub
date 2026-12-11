@@ -1,9 +1,9 @@
-/* 성적 › 내신 결과 화면(통계·추이·우수자). 이름은 모두 nr- 로 시작한다 — 짧은 공용 이름(.up/.dn)을 쓰면 다른 상자와 겹쳐
+/* 내신 › 성적 결과 화면(통계·추이·우수자). 이름은 모두 nr- 로 시작한다 — 짧은 공용 이름(.up/.dn)을 쓰면 다른 상자와 겹쳐
    글자색이 물든다(원본 오류, 문서 59 2-8). ↑·↓·점수 칸 색은 표 칸(td)에만 건다. px 만 쓴다. */
 .nr-ptitle{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 .nr-ptitle h2{margin:0;font-size:17px;font-weight:800}
 .nr-grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
-@media (max-width:1100px){.nr-grid2{grid-template-columns:1fr}}
+@media (max-width:1100px){.nr-grid2{grid-template-columns:minmax(0,1fr)}}
 .nr-mt{margin-top:14px}
 .nr-scroll{max-height:340px;overflow:auto}
 table.nr-tbl th{text-align:center}
@@ -12,7 +12,7 @@ table.nr-tbl td.c{text-align:center}
 table.nr-tbl td.l{text-align:left}
 table.nr-tbl td.nr-s100{background:#fce7f3;color:#be185d;font-weight:700}
 table.nr-tbl td.nr-s90{background:#ede9fe;color:#5b21b6;font-weight:600}
-table.nr-tbl td.nr-up{color:#0d9488;font-weight:700}
+table.nr-tbl td.nr-up{color:var(--accent);font-weight:700}
 table.nr-tbl td.nr-dn{color:#e11d48;font-weight:700}
 table.nr-tbl a{color:#2563eb;text-decoration:none;cursor:pointer}
 .nr-donut{display:flex;align-items:center;gap:22px;flex-wrap:wrap}

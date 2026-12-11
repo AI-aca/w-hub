@@ -1,27 +1,29 @@
-// 뼈대: 상단(로고·작업공간 전환·메뉴·내 계정) + 왼쪽 3구역 + 오른쪽 작업 영역
+// 뼈대: 사이트 전체가 같은 네 자리(docs/화면_기준.md 3-0)
+//   위쪽 띠 = 어느 일인가(메뉴) · 왼쪽 = 이 메뉴의 화면 목록(screenNav) · 조건 줄 = 무엇을 볼지(condBar, 머리 안) · 본문 = 일하는 곳.
+//   화면이 하나뿐인 메뉴(홈·학생 목록)는 왼쪽이 없다. 한 건(학생 한 명)을 열었을 때만 왼쪽에 옆 건 명단(맨 위에 목록으로 가는 길).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { Directive, directive } from "lit-html/directive.js";
 import { ADMIN_MENU, MENUS, type MenuDef } from "../shared/core/menu";
 import { href } from "../shared/core/route";
-import { icon } from "../shared/ui/icons";
+import { icon, navItem } from "../shared/ui/icons";
 import type { App, View } from "./app";
 
-/** 이 사람이 이 작업공간에서 볼 수 있는 메뉴 */
+/** 이 사람이 이 작업공간에서 볼 수 있는 메뉴: 권한이 있고 완성된(ready) 영역이 하나라도 있는 메뉴만(만들지 않은 것은 섞어 보이지 않는다) */
 export function visibleMenus(app: App): MenuDef[] {
   const acc = app.me.access[app.ws] ?? {};
   const ready = new Set(app.me.areas.filter((a) => a.workspace_id === app.ws && a.ready).map((a) => a.area));
-  const areaName = (a: string) => app.me.areas.find((x) => x.workspace_id === app.ws && x.area === a)?.name;
-  const out = MENUS.filter((m) => m.key === "home" || m.areas.some((a) => acc[a] && ready.has(a)))
-    .map((m) => (m.nameFromArea ? { ...m, name: areaName(m.nameFromArea) ?? m.name } : m));
+  const out = MENUS.filter((m) => m.key === "home" || m.areas.some((a) => acc[a] && ready.has(a)));
   if (app.me.user.is_owner) out.push(ADMIN_MENU);
   return out;
 }
 
 let popOpen = false;
-// 왼쪽 메뉴 접기: 접으면 아이콘만 남는다. 브라우저에 기억(다음에 열어도 그대로).
+// 왼쪽 접기: 접으면 아이콘만 남는다. 브라우저에 기억(다음에 열어도 그대로).
 const MINI_KEY = "whub.sideMini";
 let mini = (() => { try { return localStorage.getItem(MINI_KEY) === "1"; } catch { return false; } })();
 // 좁은 화면(1100px 아래, 큰 글씨로 확대한 화면 포함)에서는 왼쪽을 저절로 접는다. 그때 펼치면 본문 위에 겹쳐 보이고(본문이 좁아지지 않게),
-// 다른 화면으로 옮기면 다시 접힌다. 넓은 화면의 접기 선택(mini)은 따로 기억한다.
+// 다른 화면으로 옮기면 다시 접힌다. 넓은 화면의 접기 선택(mini)은 따로 기억한다. 휴대폰(767px 아래)은 접으면 왼쪽을 아예 숨기고
+// 본문 위 [화면 목록] 단추 하나로 연다(본문을 아이콘 줄만큼도 좁히지 않게).
 const narrowMq = typeof matchMedia === "function" ? matchMedia("(max-width:1099px)") : null;
 let narrowOpen = "", lastApp: App | null = null; // narrowOpen = 펼친 때의 주소(주소가 바뀌면 접음)
 narrowMq?.addEventListener("change", () => { narrowOpen = ""; lastApp?.redraw(); });
@@ -31,7 +33,7 @@ function toggleMini(app: App): void {
   try { localStorage.setItem(MINI_KEY, mini ? "1" : "0"); } catch { /* 저장 불가 브라우저 */ }
   app.redraw();
 }
-// 좁은 화면에서 펼친 왼쪽의 시험·항목(a.item)을 고르면 저절로 닫는다(주소가 안 바뀌는 고르기도 본문을 가리지 않게). 넓은 화면은 그대로.
+// 좁은 화면에서 펼친 왼쪽의 항목(a.item)을 고르면 저절로 닫는다(주소가 안 바뀌는 고르기도 본문을 가리지 않게). 넓은 화면은 그대로.
 function closeOnPick(app: App, ev: Event): void {
   if (!narrowMq?.matches || !narrowOpen) return;
   if (!(ev.target as Element | null)?.closest?.("a.item")) return;
@@ -39,8 +41,26 @@ function closeOnPick(app: App, ev: Event): void {
   app.redraw();
 }
 
+/* 머리의 경로·제목은 화면마다 손으로 쓰지 않고 왼쪽 화면 목록 정의 한 곳에서 나온다(화면_기준 3장 3번, 12-11 총괄 결정):
+   제목(h1) = 왼쪽에서 켜진 화면 이름 · 경로 = 위 메뉴 이름(묶음이 있으면 '위 메뉴 › 묶음').
+   screenNav 가 켜진 줄을 적어 두고(navOn), layout 이 이번에 그릴 값(shown)으로 넘긴다. 머리(head)는 그 값을 그릴 때 읽는다(directive) —
+   영역 코드가 head 를 screenNav 보다 먼저 불러도 같은 값이 나오게. 한 건을 연 화면(왼쪽 = 옆 건 명단)은 영역이 준 경로·제목을 그대로 쓴다. */
+let navOn: { group?: string; label: string } | null = null;
+let shown: { crumb: string; title: string } | null = null;
+class FromNav extends Directive {
+  render(part: "crumb" | "title", given: unknown): unknown {
+    const v = shown ? shown[part] : given;
+    if (part === "title") return v;
+    return v ? html`<div class="crumb">${v}</div>` : nothing;
+  }
+}
+const fromNav = directive(FromNav);
+
 export function layout(app: App, view: View, onLogout: () => void): TemplateResult {
   const menus = visibleMenus(app);
+  const menuName = [...MENUS, ADMIN_MENU].find((m) => m.key === app.route.menu)?.name ?? "";
+  shown = view.side && navOn ? { crumb: navOn.group ? `${menuName} › ${navOn.group}` : menuName, title: navOn.label } : null;
+  navOn = null;
   const wss = app.me.workspaces;
   const u = app.me.user;
   lastApp = app;
@@ -49,36 +69,64 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
   const folded = narrow ? !narrowOpen : mini;
   return html`
   <header class="top">
-    <a class="logo" href=${href(app.ws, "home")} style="text-decoration:none;color:inherit"><i>W</i>W-HUB</a>
+    <a class="logo" href=${href(app.ws, "home")}><i>W</i>W-HUB</a>
     ${wss.length > 1 ? html`<div class="ws ws-switch" role="tablist">${wss.map((w) => html`
       <button role="tab" class=${w.id === app.ws ? "on" : ""} aria-selected=${w.id === app.ws}
         @click=${() => { location.hash = href(w.id, "home"); }}>${w.name}</button>`)}</div>`
-      : html`<span class="chip" style="margin-right:12px">${wss[0]?.name}</span>`}
+      : html`<span class="chip wsname">${wss[0]?.name}</span>`}
     <nav class="menu" aria-label="메뉴">${menus.map((m) => html`
-      <a href=${href(app.ws, m.key)} class=${m.key === app.route.menu ? "on" : ""}>${m.name}</a>`)}</nav>
+      <a href=${href(app.ws, m.key)} class=${m.key === app.route.menu ? "on" : ""} aria-current=${m.key === app.route.menu ? "page" : "false"}>${m.name}</a>`)}</nav>
     <div class="sp"></div>
     <div class="me">
-      <button @click=${() => { popOpen = !popOpen; app.redraw(); }} aria-label="내 계정"><i style="width:30px;height:30px;border-radius:50%;background:#e5e7eb;display:grid;place-items:center;font-style:normal;color:var(--ink2);font-size:12px">${(u.name || u.email)[0]}</i>${u.name || u.email}</button>
-      ${popOpen ? html`<div class="pop"><div class="em">${u.name ? html`<b class="nm">${u.name}</b><br>` : nothing}${u.email}${u.is_owner ? html`<br><span class="chip info" style="margin-top:6px">원장</span>` : nothing}</div>
+      <button @click=${() => { popOpen = !popOpen; app.redraw(); }} aria-label="내 계정"><i>${(u.name || u.email)[0]}</i>${u.name || u.email}</button>
+      ${popOpen ? html`<div class="pop"><div class="em">${u.name ? html`<b class="nm">${u.name}</b><br>` : nothing}${u.email}${u.is_owner ? html`<br><span class="chip info owner">원장</span>` : nothing}</div>
         <button class="btn wide" @click=${() => { popOpen = false; onLogout(); }}>로그아웃</button></div>` : nothing}
     </div>
   </header>
   <div class="body">
     ${view.side ? html`<aside class="side ${folded ? "mini" : narrow ? "over" : ""}" @click=${(ev: Event) => closeOnPick(app, ev)}>
-      <div class="s0"><button class="tog" @click=${() => toggleMini(app)} title=${folded ? "메뉴 펼치기" : "메뉴 접기"}
-        aria-label=${folded ? "메뉴 펼치기" : "메뉴 접기"} aria-expanded=${!folded}>${icon("panel")}</button></div>
+      <div class="s0"><button class="tog" @click=${() => toggleMini(app)} title=${folded ? "화면 목록 펼치기" : "화면 목록 접기"}
+        aria-label=${folded ? "화면 목록 펼치기" : "화면 목록 접기"} aria-expanded=${!folded}>${icon("panel")}</button></div>
       ${view.side}</aside>` : nothing}
-    <main class="main">${view.main}</main>
+    <main class="main">${view.side && narrow && folded ? html`<button class="sidebtn" @click=${() => toggleMini(app)} aria-expanded="false">${icon("panel")}<span>화면 목록</span></button>` : nothing}${view.main}</main>
   </div>`;
 }
 
-/** 작업 영역 머리(경로·제목·칩·버튼) + 탭 */
-export function head(o: { crumb?: string; title: string | TemplateResult; chips?: TemplateResult; actions?: TemplateResult; tabs?: { key: string; label: string; href?: string; off?: boolean }[]; tab?: string }): TemplateResult {
-  return html`<div class="head" style=${o.tabs ? "" : "padding-bottom:14px"}>
-    ${o.crumb ? html`<div class="crumb">${o.crumb}</div>` : nothing}
-    <div class="hrow"><h1 class="title" style="margin:0">${o.title}</h1>${o.chips ?? nothing}<div class="sp"></div>${o.actions ?? nothing}</div>
-    ${o.tabs ? html`<div class="tabs" role="tablist">${o.tabs.map((t) => t.off
-      ? html`<a class="off" title="준비 중">${t.label}<span class="soon">준비 중</span></a>`
-      : html`<a role="tab" href=${t.href ?? "#"} class=${t.key === o.tab ? "on" : ""}>${t.label}</a>`)}</div>` : nothing}
+/** 왼쪽 화면 목록 부품 하나: 이 메뉴의 화면을 모두 펼쳐 보인다(묶음 제목은 7개를 넘을 때만 넘김). 권한 없는 화면은 부르는 쪽이 빼고 넘긴다.
+ *  top = 목록 위 한 줄(한 건을 연 화면에서 '목록으로' 같은 길). 켜진 줄(on)의 이름·묶음이 머리의 제목·경로가 된다(위 navOn).
+ *  한 건을 연 화면(top 이 있음)의 옆 건 명단은 화면 목록이 아니므로 머리를 정하지 않는다. */
+export interface NavLink { href: string; label: string; icon: string; on: boolean; badge?: string | number }
+export function screenNav(groups: { title?: string; items: NavLink[] }[], o: { top?: TemplateResult; label?: string } = {}): TemplateResult {
+  const gs = groups.filter((g) => g.items.length);
+  const titled = gs.reduce((n, g) => n + g.items.length, 0) > 7;
+  if (!o.top) for (const g of gs) for (const i of g.items) if (i.on) navOn = { group: titled ? g.title : undefined, label: i.label };
+  return html`<nav class="s2 tight" aria-label=${o.label ?? "화면 목록"}>${o.top ?? nothing}${gs.map((g) => html`
+    ${titled && g.title ? html`<div class="grp">${g.title}</div>` : nothing}${g.items.map((i) => navItem(i))}`)}</nav>`;
+}
+
+/** 조건 줄 부품 하나(머리 3줄째): 칸들이 한 줄로 놓이고 좁으면 줄이 바뀐다. 휴대폰(600px 아래)에서는 고른 값 요약 한 줄 → 누르면 펼친다.
+ *  summary = 지금 고른 값을 짧게(예: '2026학년도 · 송도 · 수학 · 1학기 중간') */
+let condOpen = false, condMenu = "";
+export function condBar(app: App, o: { summary: string; body: TemplateResult }): TemplateResult {
+  if (condMenu !== app.route.menu) { condMenu = app.route.menu; condOpen = false; }
+  return html`<div class="cond ${condOpen ? "open" : ""}" role="group" aria-label="조건">
+    <button class="cond-sum" aria-expanded=${condOpen ? "true" : "false"} @click=${() => { condOpen = !condOpen; app.redraw(); }}>
+      <span class="cond-v">${o.summary || "조건"}</span><b>${condOpen ? "접기" : "바꾸기"}</b></button>
+    <div class="cond-f">${o.body}</div></div>`;
+}
+/** 조건 줄 칸 하나(보이는 이름이 필요할 때만 label) */
+export const cf = (ctl: TemplateResult, label = ""): TemplateResult => html`<div class="cf">${label ? html`<span class="cf-l">${label}</span>` : nothing}${ctl}</div>`;
+
+/** 화면 머리 하나(docs/화면_기준.md 3-3): 1줄 경로(위 메뉴 › 화면 이름) · 2줄 제목(h1 하나) + 건수·상태 칩 + 오른쪽 끝에 저장 표시(save) · 주 단추 하나(primary, .btn.pri) ·
+ *  보조 단추(actions, 사용법 포함) · 3줄 조건 줄(cond, 있을 때만) · 4줄 한 화면 안의 갈래 탭(있을 때만). 아직 만들지 않은 탭(off)은 그리지 않는다(1-6). */
+export interface Tab { key: string; label: string; href?: string; off?: boolean }
+export function head(o: { crumb?: string | TemplateResult; title: string | TemplateResult; chips?: TemplateResult; actions?: TemplateResult; primary?: TemplateResult;
+  save?: TemplateResult | typeof nothing; cond?: TemplateResult; tabs?: Tab[]; tab?: string }): TemplateResult {
+  const tabs = (o.tabs ?? []).filter((t) => !t.off);
+  return html`<div class="head ${tabs.length ? "" : "notabs"}">
+    ${fromNav("crumb", o.crumb)}
+    <div class="hrow"><h1 class="title">${fromNav("title", o.title)}</h1>${o.chips ?? nothing}<div class="sp"></div>${o.save && o.save !== nothing ? html`<span class="hsave">${o.save}</span>` : nothing}${o.primary ?? nothing}${o.actions ?? nothing}</div>
+    ${o.cond ?? nothing}
+    ${tabs.length ? html`<div class="tabs" role="tablist">${tabs.map((t) => html`<a role="tab" href=${t.href ?? "#"} class=${t.key === o.tab ? "on" : ""} aria-selected=${t.key === o.tab}>${t.label}</a>`)}</div>` : nothing}
   </div>`;
 }

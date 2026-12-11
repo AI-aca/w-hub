@@ -6,7 +6,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { href } from "../../shared/core/route";
-import { ask, errMsg, openDialog, toast, ymdhm } from "../../shared/ui/ui";
+import { ask, dtcell, errMsg, openDialog, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -21,12 +21,12 @@ export function openStudent(app: App, id: string): void {
   D.jobStop?.(); Object.assign(D, { id, data: null, err: "", diag: 0, diagData: null, job: null, jobStop: null, up: { open: false, stage: "", file: null, busy: "", err: "" } });
   void loadStudent(app, id);
 }
-/** 탭 줄: 자소서·예상질문 탭 = 관리 중 입시 등록 줄(없으면 가장 최근 등록 줄). 등록이 없으면(또는 아직 못 받았으면) 그 두 탭은 준비 중으로 */
+/** 탭 줄: 자소서·예상질문 탭 = 관리 중 입시 등록 줄(없으면 가장 최근 등록 줄). 등록이 없으면(또는 아직 못 받았으면) 그 두 탭은 그리지 않는다 */
 export function studentTabs(app: App, id: string) {
   const regs = D.id === id ? D.data?.regs ?? [] : [];
   const reg = regs.find((r) => r.status === "active") ?? regs[0];
   return reg ? essayTabs(app, id, reg.id) : [{ key: "record", label: "생기부 진단", href: href(app.ws, "admission", id) },
-    { key: "basis", label: "채점 근거", href: href(app.ws, "admission", id, "basis") }, { key: "essay", label: "자소서", off: true }, { key: "interview", label: "예상질문", off: true }];
+    { key: "basis", label: "채점 근거", href: href(app.ws, "admission", id, "basis") }];
 }
 
 /** 끝나지 않은 작업이 있는지(멈춤·끝남이면 다시 진단·올리기를 할 수 있음) */
@@ -34,7 +34,7 @@ const jobBusy = () => !!D.job && !["done", "failed", "stopped"].includes(D.job.s
 
 export function studentMain(app: App, id: string): TemplateResult {
   openStudent(app, id);
-  if (D.err) return html`${head({ crumb: "입시 › 생기부 진단", title: "학생을 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${D.err}
+  if (D.err) return html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: "학생을 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${D.err}
     <div style="margin-top:12px"><a class="btn" href=${href(app.ws, "admission")}>학생 목록으로</a></div></div></div></div>`;
   const d = D.data;
   if (!d || d.student.id !== id) return html`<div class="loading">불러오는 중…</div>`;
@@ -43,10 +43,11 @@ export function studentMain(app: App, id: string): TemplateResult {
   const last = d.diagnoses[0];
   const tabs = studentTabs(app, id);
   return html`${head({
-    crumb: "입시 › 생기부 진단", title: label(s),
+    crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: label(s),
     chips: html`${s.school_name ? html`<span class="chip">${sch(s.school_name)}</span>` : nothing}${cn ? html`<span class="chip">${cn}</span>` : nothing}
       ${d.regs.map((r) => html`<span class=${r.status === "active" ? "chip info" : "chip"}>입시 ${r.school_year}학년도${r.status === "done" ? " · 끝냄" : ""}</span>`)}`,
-    actions: html`<a class="btn sm" href=${href(app.ws, "admission")}>← 학생 목록</a>`, tabs, tab: "record",
+    // 목록으로 가는 길은 왼쪽 [← 목록으로]와 경로 둘(머리 오른쪽 단추는 두지 않음, 미리 훑기 ⑤)
+    tabs, tab: "record",
   })}<div class="content">
     ${infoCard(app, d.student)}
     <div class="card" style="margin-bottom:12px"><div class="cb">
@@ -71,7 +72,7 @@ function infoCard(app: App, s: { id: string; name: string; school_name: string; 
   return html`<div class="card" style="margin-bottom:12px" aria-label="학생 정보"><div class="ch"><h3>학생 정보</h3>
       <span class="note">학생 화면의 정보를 그대로 보여 줍니다. 고치기는 학생 화면에서 합니다.</span><div class="sp"></div>
       ${can(app, "students", "viewer") ? html`<a class="btn sm" href=${href(app.ws, "students", s.id)}>학생 화면에서 보기·고치기</a>` : nothing}</div>
-    <div class="cb"><table class="t"><tbody>
+    <div class="cb tbox"><table class="t"><tbody>
       <tr><th style="width:120px;text-align:left">학교</th><td>${s.school_name || html`<span class="note">학교 미입력</span>`}</td></tr>
       <tr><th style="text-align:left">메모</th><td style="white-space:pre-wrap">${s.memo || html`<span class="note">없음</span>`}</td></tr>
     </tbody></table></div></div>`;
@@ -82,19 +83,19 @@ const mb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB
 function filesCard(app: App, files: FileRow[]): TemplateResult {
   const admin = can(app, "admission", "admin"), editor = can(app, "admission", "editor"), busy = jobBusy();
   return html`<div class="card" style="margin-bottom:12px;overflow:auto" aria-label="업로드한 생기부"><div class="ch"><h3>업로드한 생기부</h3><span class="note">원본은 비공개 저장소에 있고, 보기 주소는 10분 동안만 열립니다.</span></div>
-    <table class="t"><thead><tr><th>업로드한 날</th><th>반영 학기</th><th>파일</th><th>업로드한 사람</th><th>글자로 바꾸기</th><th></th></tr></thead><tbody>
+    <div class="tbox"><table class="t"><thead><tr><th>업로드한 날</th><th>반영 학기</th><th>파일</th><th>업로드한 사람</th><th>글자로 바꾸기</th><th></th></tr></thead><tbody>
     ${files.length ? files.map((f) => html`<tr>
-      <td>${ymdhm(f.uploaded_at)}</td><td><span class="chip">${STAGE_KO[f.stage]}</span></td>
+      <td>${dtcell(f.uploaded_at)}</td><td><span class="chip">${STAGE_KO[f.stage]}</span></td>
       <td>${f.file_name}${f.file_size ? html` <span class="note">${mb(f.file_size)}</span>` : nothing}</td><td>${f.by_name || html`<span class="note">이름 없음</span>`}</td>
       <td>${f.has_text ? html`<span class="chip ok">마침</span>` : html`<span class="chip warn">안 됨</span>`}</td>
       <td style="text-align:right;white-space:nowrap">
-        ${admin && f.has_text ? html`<button class="btn sm pri" ?disabled=${busy || !D.data?.ai} @click=${() => startDiag(app, f, true)}>${f.diagnosed ? "다시 진단" : "진단"}</button>` : nothing}
+        ${admin && f.has_text ? html`<button class="btn sm" ?disabled=${busy || !D.data?.ai} @click=${() => startDiag(app, f, true)}>${f.diagnosed ? "다시 진단" : "진단"}</button>` : nothing}
         ${editor && !f.has_text && f.has_file ? html`<button class="btn sm" ?disabled=${busy || !D.data?.ai} @click=${() => startDiag(app, f, false)}>글자로 다시 바꾸기</button>` : nothing}
         ${f.has_file ? html`<button class="btn sm" @click=${() => openOriginal(f)}>원본 보기</button>` : html`<span class="note">원본 PDF 없음</span>`}
         ${admin && f.has_text ? html`<button class="btn sm" @click=${() => showText(f)}>바꾼 글자 보기</button>` : nothing}
         ${admin ? html`<button class="btn sm" ?disabled=${busy} aria-label=${`${f.file_name} 숨기기`} @click=${() => hideFile(app, f)}>숨기기</button>` : nothing}
       </td></tr>`) : html`<tr><td colspan="6" class="empty">업로드한 생기부가 없습니다.</td></tr>`}
-    </tbody></table></div>`;
+    </tbody></table></div></div>`;
 }
 
 /** 진단지 3종 열기 단추(원본 진단 이력의 학부모용·교사용·관리자용). 옛 과학고 채점 결과는 진단지 대신 [채점 근거] 탭(6-10, 52번 P-3) */
@@ -107,12 +108,12 @@ export function reportLinks(app: App, sid: string, a: { id: number; engine: stri
 
 function historyCard(app: App, sid: string, list: DiagRow[]): TemplateResult {
   return html`<div class="card" style="margin-bottom:12px;overflow:auto" aria-label="진단 이력"><div class="ch"><h3>진단 이력</h3><span class="note">줄을 누르면 아래에 결과 요약이 나옵니다. 진단지는 오른쪽 단추로 엽니다.</span></div>
-    <table class="t"><thead><tr><th>진단 일시</th><th>반영 학기</th><th style="text-align:right">점수</th><th>변화</th><th>내신 관문</th><th>조언</th><th>진단한 사람</th><th>진단지</th>${can(app, "admission", "admin") ? html`<th></th>` : nothing}</tr></thead><tbody>
+    <div class="tbox"><table class="t"><thead><tr><th>진단 일시</th><th>반영 학기</th><th style="text-align:right">점수</th><th>변화</th><th>내신 관문</th><th>조언</th><th>진단한 사람</th><th>진단지</th>${can(app, "admission", "admin") ? html`<th></th>` : nothing}</tr></thead><tbody>
     ${list.length ? list.map((a, i) => {
       const prev = list[i + 1];
       const dv = prev && a.total != null && prev.total != null ? Math.round((a.total - prev.total) * 10) / 10 : null;
       return html`<tr class="click ${a.id === D.diag ? "on" : ""}" aria-selected=${a.id === D.diag} @click=${() => loadDiag(app, a.id)}>
-        <td>${ymdhm(a.created_at)}</td><td><span class="chip">${TERM_UP[a.stage]}</span>${a.engine === "sci" ? html` <span class="chip">옛 과학고 채점</span>` : nothing}</td>
+        <td>${dtcell(a.created_at)}</td><td><span class="chip">${TERM_UP[a.stage]}</span>${a.engine === "sci" ? html` <span class="chip">옛 과학고 채점</span>` : nothing}</td>
         <td style="text-align:right"><b>${a.total ?? ""}점</b></td>
         <td>${dv === null ? html`<span class="note">-</span>` : html`<b style=${dv >= 0 ? "color:var(--ok)" : "color:var(--bad)"}>${dv >= 0 ? "+" : ""}${dv}점</b> <span class="note">(직전 대비)</span>`}</td>
         <td>${a.gate ? html`<span class=${GATE_CLS[a.gate]}>${GATE_KO[a.gate]}</span>` : html`<span class="note">-</span>`}</td>
@@ -120,7 +121,7 @@ function historyCard(app: App, sid: string, list: DiagRow[]): TemplateResult {
         <td style="white-space:nowrap">${reportLinks(app, sid, a)}</td>
         ${can(app, "admission", "admin") ? html`<td><button class="btn sm" ?disabled=${jobBusy()} title=${jobBusy() ? "작업이 끝난 뒤 숨길 수 있습니다" : ""} aria-label=${`${ymdhm(a.created_at)} 진단 숨기기`} @click=${(e: Event) => { e.stopPropagation(); void hideDiag(app, a); }}>숨기기</button></td>` : nothing}</tr>`;
     }) : html`<tr><td colspan="9" class="empty">이력이 없습니다.</td></tr>`}
-    </tbody></table></div>`;
+    </tbody></table></div></div>`;
 }
 
 // ── 숨기기(원본 삭제 대신, 관리만). 숨긴 것은 '숨긴 생기부·진단' 카드에서 다시 보이게 할 수 있다 ──
@@ -159,14 +160,14 @@ function hiddenCard(app: App, sid: string, n: number): TemplateResult {
   return html`<div class="card" style="margin-bottom:12px;overflow:auto" aria-label="숨긴 생기부·진단"><div class="ch"><h3>숨긴 생기부·진단</h3>
       <span class="note">관리 권한만 보입니다. 숨긴 것은 지우지 않고 남아 있습니다.</span><div class="sp"></div>
       <button class="btn sm" aria-expanded=${H.open} @click=${toggle}>${H.open ? "접기" : `숨긴 것 보기 (${n})`}</button></div>
-    ${!H.open ? nothing : H.err ? html`<div class="cb"><div class="empty">${H.err}</div></div>` : !H.data ? html`<div class="loading">불러오는 중…</div>` : html`<table class="t">
+    ${!H.open ? nothing : H.err ? html`<div class="cb"><div class="empty">${H.err}</div></div>` : !H.data ? html`<div class="loading">불러오는 중…</div>` : html`<div class="tbox"><table class="t">
       <thead><tr><th>종류</th><th>날짜</th><th>반영 학기</th><th>내용</th><th></th></tr></thead><tbody>
-      ${H.data.files.map((f) => html`<tr><td>생기부</td><td>${ymdhm(f.uploaded_at)}</td><td><span class="chip">${STAGE_KO[f.stage as keyof typeof STAGE_KO] ?? f.stage}</span></td><td>${f.file_name}</td>
+      ${H.data.files.map((f) => html`<tr><td>생기부</td><td>${dtcell(f.uploaded_at)}</td><td><span class="chip">${STAGE_KO[f.stage as keyof typeof STAGE_KO] ?? f.stage}</span></td><td>${f.file_name}</td>
         <td style="text-align:right"><button class="btn sm" aria-label=${`${f.file_name} 다시 보이기`} @click=${() => setHidden(app, "admRecordHide", { record_file_id: f.id }, false)}>다시 보이기</button></td></tr>`)}
-      ${H.data.diagnoses.map((a) => html`<tr><td>${a.engine === "sci" ? "옛 과학고 채점" : "진단"}</td><td>${ymdhm(a.created_at)}</td><td><span class="chip">${TERM_UP[a.stage as keyof typeof TERM_UP] ?? a.stage}</span></td><td>${a.total ?? ""}점</td>
+      ${H.data.diagnoses.map((a) => html`<tr><td>${a.engine === "sci" ? "옛 과학고 채점" : "진단"}</td><td>${dtcell(a.created_at)}</td><td><span class="chip">${TERM_UP[a.stage as keyof typeof TERM_UP] ?? a.stage}</span></td><td>${a.total ?? ""}점</td>
         <td style="text-align:right"><button class="btn sm" aria-label=${`${ymdhm(a.created_at)} 진단 다시 보이기`} @click=${() => setHidden(app, "admDiagHide", { diagnosis_id: a.id }, false)}>다시 보이기</button></td></tr>`)}
       ${H.data.files.length + H.data.diagnoses.length ? nothing : html`<tr><td colspan="5" class="empty">숨긴 것이 없습니다.</td></tr>`}
-    </tbody></table>`}</div>`;
+    </tbody></table></div>`}</div>`;
 }
 
 /** 원본 PDF: 서버가 10분짜리 주소를 만들면 새 창으로 연다(창은 누르는 순간 먼저 열어 막힘을 피한다) */

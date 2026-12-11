@@ -10,7 +10,7 @@
 .ps-prompt{background:var(--neutral-soft);border-left:3px solid var(--accent);border-radius:6px;padding:8px 12px;margin-bottom:10px;font-size:14px;line-height:1.5;white-space:pre-wrap}
 .ps-part{margin-bottom:10px}
 .ps-ph{display:flex;align-items:center;gap:8px;margin-bottom:4px;font-size:14px}
-.ps-ta{width:100%;box-sizing:border-box;font:inherit;font-size:15px;line-height:1.6;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);resize:vertical}
+.ps-ta{width:100%;box-sizing:border-box;font:inherit;font-size:15px;line-height:1.6;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink)}
 .ps-ta[readonly]{background:var(--neutral-soft)}
 .ps-cnt{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
 .ps-cnt.over{color:var(--bad);font-weight:700}

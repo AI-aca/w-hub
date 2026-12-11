@@ -30,7 +30,7 @@ async function open(page: Page, email: string, tab: string) {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, email, email);
-  await page.goto(`/#/weiz/scores/naesin/${tab}`);
+  await page.goto(`/#/weiz/naesin/${tab}`);
   await page.getByLabel("센터").selectOption({ label: "송도" });
 }
 /** PNG 의 너비·높이·왼쪽 아래 점 색·가운데 세로줄의 서로 다른 색 수(빈 그림이면 1)(RGBA 8비트, 캔버스가 내는 형식). 검은 배경 종이는 왼쪽 위·오른쪽 아래에 원본의 은은한 빛이 있어 왼쪽 아래를 본다 */
@@ -84,7 +84,7 @@ test("준비: 영역 켜기·계정(관리·열람)·과목·학교·학생·두
 
 test("통계: 요약·점수 범위(개수)·학교·학년별, 담당자별 표는 관리 권한만", async ({ page }) => {
   await open(page, "nr-vw@test.kr", "stats");
-  await expect(page.getByRole("tablist").getByText("통계")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "통계", exact: true })).toBeVisible();
   const main = page.locator(".main");
   await expect(main.locator("h2")).toHaveText("수학 성적 통계");
   await expect(main.locator(".kpis")).toContainText("응시 인원 (입력 4명)");
@@ -189,7 +189,7 @@ test("우수자 이미지(검수 L-2·L-3): 학생 600명이면 캔버스 한도
     select ${ex}, '많은' || i, 0, ${cid}, (select id from org.schools where name = case when i <= 30 then '아주긴이름과학예술영재학교' when i > 560 then '결과중' else '결과고' end), case when i > 560 then '중2' else '고1' end, 90 + (i % 11), '정상', 'legacy'
     from generate_series(1, 600) i`);
   await open(page, "nr-adm@test.kr", "honor");
-  await page.getByLabel("시험 목록").getByText("1학기 기말").click();
+  await page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 기말" }).click();
   const main = page.locator(".main"), paper = main.locator(".hof");
   await expect(main.locator(".nr-ptitle .note")).toContainText("600명");
   const long = paper.locator(".gr span:first-child", { hasText: "아주긴이름" }).first();
@@ -246,15 +246,15 @@ test("서버 오류 때(품질 5-C D2): 알림과 [다시 불러오기]만 — '
   // 다른 탭(학교별·학생별 추이)도 같은 모양. 탭을 옮기면 원자료를 다시 받으므로 그 응답(실패)을 기다린 뒤 본다
   const queried = () => page.waitForResponse((r) => String(r.request().postData() ?? "").includes("\"naesinQuery\""));
   let q = queried();
-  await page.getByRole("tablist").getByText("학교별 추이").click();
+  await page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "학교별 추이", exact: true }).click();
   await q;
   await expect(main.getByRole("alert")).toContainText("결과를 불러오지 못했습니다.");
   await expect(main).not.toContainText("기록이 없습니다");
-  await page.getByRole("tablist").getByText("학생별 추이").click();
+  await page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "학생별 추이", exact: true }).click();
   await expect(main.getByRole("alert")).toContainText("결과를 불러오지 못했습니다.");
   await expect(main.getByLabel("학생 이름 검색")).toHaveCount(0);
   q = queried();
-  await page.getByRole("tablist").getByText("통계").click(); // 고른 학년도로 다시 받음 → 또 실패
+  await page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "통계", exact: true }).click(); // 고른 학년도로 다시 받음 → 또 실패
   await q;
   await expect(main.getByRole("alert")).toContainText("결과를 불러오지 못했습니다.");
   await expect(main.locator(".kpis")).toHaveCount(0);
@@ -265,7 +265,7 @@ test("서버 오류 때(품질 5-C D2): 알림과 [다시 불러오기]만 — '
   await page.unroute("**/api");
 });
 
-test("사용법 안내: 사이드바 단추로 창이 열림", async ({ page }) => {
+test("사용법 안내: 머리 오른쪽 단추로 창이 열림", async ({ page }) => {
   await open(page, "nr-vw@test.kr", "stats");
   await page.getByRole("button", { name: "사용법 안내" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();

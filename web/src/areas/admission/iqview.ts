@@ -18,7 +18,7 @@ import "./iq.css";
 export function iqMain(app: App, sid: string, tid: number): TemplateResult {
   if ((Q.tid !== tid || (!Q.data && !Q.err)) && !Q.loading) void load(app, tid);
   const d = Q.data;
-  const bad = (msg: string) => html`${head({ crumb: "입시 › 예상질문", title: "예상질문을 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${msg}
+  const bad = (msg: string) => html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: "예상질문을 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${msg}
     <div style="margin-top:12px"><a class="btn" href=${href(app.ws, "admission")}>학생 목록으로</a></div></div></div></div>`;
   if (Q.err && Q.tid === tid) return bad(Q.err);
   if (!d || d.track_id !== tid) return html`<div class="loading">불러오는 중…</div>`;
@@ -26,9 +26,9 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
   const k = Q.kind, s = setOf(k), qs = s?.questions ?? [];
   const sel = qs.find((q) => q.title === Q.sel) ?? qs[0];
   return html`${head({
-    crumb: "입시 › 예상질문", title: `${label(d.student)} 예상질문`,
+    crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: label(d.student),
     chips: html`<span class="chip info">입시 ${d.school_year}학년도</span>${d.student.school_name ? html`<span class="chip">${sch(d.student.school_name)}</span>` : nothing}`,
-    actions: html`<a class="btn sm" href=${href(app.ws, "admission")}>← 학생 목록</a>`, tabs: essayTabs(app, sid, tid), tab: "interview",
+    tabs: essayTabs(app, sid, tid), tab: "interview",
   })}<div class="content">
     <div class="ps-top noprint">
       <div class="seg" role="tablist" aria-label="예상질문 종류">${(["ps", "record"] as const).map((x) => html`<button role="tab" aria-selected=${k === x ? "true" : "false"} class=${k === x ? "on" : ""}
@@ -86,8 +86,8 @@ function printPage(st: { name: string; name_no: number }, target: string, k: IqK
   return html`<div class="iq-print" aria-hidden="true">
     <h1>${label(st)} 학생 ${IQ_KO[k]} 기반 예상 면접 질문</h1>
     <div class="iq-pm">지원학교 ${target || "미정"} · ${ymd(new Date().toISOString())} 기준</div>
-    <table><thead><tr><th>질문</th><th>학생 답</th></tr></thead><tbody>
+    <div class="tbox"><table><thead><tr><th>질문</th><th>학생 답</th></tr></thead><tbody>
       ${qs.map((q) => html`<tr><td><b>${q.title}</b><div>${q.mainQuestion}</div>${q.tailQuestions.length ? html`<ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul>` : nothing}</td>
         <td>${answerOf(k, q.title)?.answer || ""}</td></tr>`)}
-    </tbody></table></div>`;
+    </tbody></table></div></div>`;
 }

@@ -1,4 +1,4 @@
-// 성적 › 모의고사 › 성적 추이(원본 학생별 성적 추이 탭 L1481~L1549 + 반·센터 추이): 고른 학년도의 모든 시험을 함께 본다(시험 하나를 고르지 않음).
+// 모의고사 › 성적 추이(원본 학생별 성적 추이 탭 L1481~L1549 + 반·센터 추이): 고른 학년도의 모든 시험을 함께 본다(시험 하나를 고르지 않음).
 //   학생: 명부 학생 번호로 묶은 시험별 점수·석차·백분위 표 + 그래프 12개(원본과 같은 값, trend_view.ts). 보존용 기록은 학생 목록에 없다.
 //   반·센터(원본에 없음): 그 반(지금 실전특강 반 배정)·센터(그 시험 응시 때 센터, 지금 운영 센터만) 학생만으로 다시 계산한 평균의 시험별 흐름.
 // 다른 분이 새로 입력하면 '다른 분이 새로 입력한 점수가 있습니다 [새로 고침]'(원본 B-46, 자동으로 다시 그리지 않음 — 10초마다 시험 목록만 가볍게 확인).
@@ -10,6 +10,7 @@ import type { App } from "../../shell/app";
 import { type ExamRow, M, type Sheet, toCalc } from "./state";
 import { avgPick, groupAvg, lineColor, lineSvg, type TExam, TG, trendChart, trendRows, trendTable } from "./trend_view";
 import "./report.css";
+import { parseRoute } from "../../shared/core/route";
 
 interface Stu { id: string; name: string; name_no: number; center_id: number | null; center: string; center_kind: string; classes: string[] }
 const T = {
@@ -43,7 +44,7 @@ async function load(app: App, year: number, keep = false): Promise<void> {
 function watch(app: App, year: number): void { // 로그아웃 때 멈춤은 shared/ui/ui.ts stopLoops — 멈춘 손잡이는 loopAlive 가 false 라 화면에 들어오면 다시 켬(확인 검수 L-1′)
   T.stop?.();
   T.stop = every(10000, async () => {
-    if (T.year !== year || !/\/scores\/[^/]*\/trend/.test(location.hash)) { T.stop = null; return false; }
+    if (T.year !== year || !(parseRoute().menu === "mock" && parseRoute().parts[1] === "trend")) { T.stop = null; return false; }
     const s = stampOf((await api<{ rows: ExamRow[] }>("mockList")).rows, year);
     if (s !== T.stamp && !T.fresh) { T.fresh = true; app.redraw(); }
     return true;
@@ -105,7 +106,7 @@ function groupView(app: App, data: TExam[]): TemplateResult {
         ${TG.map(([g, l]) => html`<option value=${g} ?selected=${g === T.metric}>${l} 평균</option>`)}</select>
       <span class="note">${byClass ? "반 = 지금 실전특강 반 배정(쓰는 중인 과정에서 수강 중)." : "센터 = 그 시험을 볼 때 센터(지금 운영 센터만)."} 평균은 그 ${byClass ? "반" : "센터"} 학생만으로 다시 계산한 평균입니다(성적표 학년 평균과 같은 방법).</span></div>
     ${!groups.length ? html`<div class="card"><div class="empty">${byClass ? "실전특강 반에 배정된 응시 학생이 없습니다." : "지금 운영 센터의 응시 학생이 없습니다."}</div></div>` : html`
-    <div class="tw" style="margin-bottom:16px;overflow:auto"><table class="v"><thead>
+    <div class="tw tbox" style="margin-bottom:16px;overflow:auto"><table class="v"><thead>
       <tr><th rowspan="2">차수</th><th colspan="2" class="b0">전체</th>${groups.map((g) => html`<th colspan="2" class="b0">${g.label}</th>`)}</tr>
       <tr class="subrow"><th class="b0">${metric[1]} 평균</th><th>인원</th>${groups.map(() => html`<th class="b0">${metric[1]} 평균</th><th>인원</th>`)}</tr></thead>
       <tbody>${cells.map((c) => html`<tr><td><b>${c.d.round}차</b></td>${show(c.all)}${c.g.map(show)}</tr>`)}</tbody></table></div>
@@ -123,9 +124,9 @@ export function trendMain(app: App): TemplateResult {
     : !T.data.length ? html`<div class="card"><div class="empty">${year}학년도에 학생이 입력된 시험이 없습니다.</div></div>`
     : T.mode === "stu" ? stuView(app, T.data) : groupView(app, T.data);
   return html`<div class="content mtrend">
-    <div class="pickbar"><span class="note"><b>${year}학년도</b> 전체 차수를 함께 봅니다(왼쪽 학년도를 바꾸면 바뀝니다).</span><div class="sp"></div>
+    <div class="pickbar"><span class="note"><b>${year}학년도</b> 전체 차수를 함께 봅니다(위 조건 줄의 학년도를 바꾸면 바뀝니다).</span><div class="sp"></div>
       <div class="seg" role="group" aria-label="추이 단위">${tabs.map(([k, l]) => html`<button class="btn sm ${T.mode === k ? "pri" : ""}" aria-pressed=${T.mode === k ? "true" : "false"} @click=${() => { T.mode = k; app.redraw(); }}>${l}</button>`)}</div></div>
     ${body}
-    ${T.fresh ? html`<div class="mk-fresh" role="status">다른 분이 새로 입력한 점수가 있습니다 <button class="btn sm pri" @click=${() => load(app, year, true)}>새로 고침</button></div>` : nothing}
+    ${T.fresh ? html`<div class="mk-fresh" role="status">다른 분이 새로 입력한 점수가 있습니다 <button class="btn sm" @click=${() => load(app, year, true)}>새로 고침</button></div>` : nothing}
   </div>`;
 }

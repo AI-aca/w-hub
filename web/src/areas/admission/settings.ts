@@ -8,13 +8,13 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { href } from "../../shared/core/route";
-import { ask, errMsg, leavingPage, toast, ymdhm } from "../../shared/ui/ui";
+import { ask, dtcell, errMsg, leavingPage, toast } from "../../shared/ui/ui";
 import { downloadXlsx, type Sheet } from "../../shared/core/xlsx";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { areaTabs } from "./tabs";
 import { sciSetCards } from "./sciset";
+import { grow } from "../../shared/ui/textbox";
 
 interface Cut { min: number | null; label: string }
 interface PromptRow { key: string; name: string; version: number; created_at: string | null; chars: number; by_name: string }
@@ -107,7 +107,7 @@ function splitCard(app: App): TemplateResult | typeof nothing {
 
 export function settingsMain(app: App): TemplateResult {
   const admin = can(app, "admission", "admin");
-  const hd = head({ crumb: "입시", title: "설정", chips: html`<span class="chip">관리자 전용 설정</span>`, tabs: areaTabs(app), tab: "settings",
+  const hd = head({ title: "설정", chips: html`<span class="chip">관리자 전용 설정</span>`,
     actions: admin ? html`<button class="btn" ?disabled=${!!B.busy} @click=${() => void backup(app)}>${B.busy === "all" ? "만드는 중…" : "엑셀로 내보내기 (백업)"}</button>` : undefined });
   if (!admin) return html`${hd}<div class="content"><div class="card"><div class="empty">설정은 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.</div></div></div>`;
   if (S.ws !== app.ws) { Object.assign(S, { ws: app.ws, data: null, err: "", p: null }); B.split = null; }
@@ -165,7 +165,7 @@ function elsewhereCard(app: App): TemplateResult {
     <h2 style="font-size:16px;margin:0 0 6px">다른 곳에 있는 설정</h2>
     <ul class="note" style="margin:0;padding-left:18px;line-height:1.9">
       <li><b>센터 목록</b>: 관리 › <a href=${href(app.ws, "admin")}>센터·학교·강사</a>에서 고칩니다(학생 등록의 센터 고르기 목록).</li>
-      <li><b>숨긴 학생·복구</b>: <a href=${href(app.ws, "students")}>학생</a> › 학생 한 명의 [보관]·[보관 해제]로 합니다(완전 삭제 대신 보관). 입시 관리를 끝낸 학생은 학생 목록의 '끝낸(지난 학년도) 학생도 보기'로 봅니다.</li>
+      <li><b>숨긴 학생·복구</b>: <a href=${href(app.ws, "students")}>학생</a> › 학생 한 명의 [보관]·[보관 해제]로 합니다(완전 삭제 대신 보관). 입시 관리를 끝낸 학생은 학생 현황의 '끝낸(지난 학년도) 학생도 보기'로 봅니다.</li>
       <li><b>비밀번호 변경</b>: 없습니다. 구글 계정으로 로그인합니다.</li>
       <li><b>AI 키·모델</b>: 원장님이 서버 설정에 직접 넣습니다(화면에서 받지도 보이지도 않습니다).</li>
     </ul>
@@ -187,19 +187,19 @@ function promptCard(app: App): TemplateResult {
     ${p ? html`
       ${old ? html`<div class="callout al-in" role="status" style="margin-top:10px">${p.version}번째 버전(옛 버전)을 보고 있습니다. 지금 쓰는 것은 ${p.current}번째 버전입니다.
         <button class="btn sm" @click=${() => loadPrompt(app, S.key)}>지금 버전 보기</button>
-        <button class="btn sm pri" ?disabled=${S.pBusy} @click=${() => restore(app, p.version)}>이 버전으로 되돌리기</button></div>` : nothing}
+        <button class="btn sm" ?disabled=${S.pBusy} @click=${() => restore(app, p.version)}>이 버전으로 되돌리기</button></div>` : nothing}
       ${!p.current ? html`<div class="callout al-in" role="status" style="margin-top:10px">아직 이 지시문이 없습니다. 없으면 ${p.key === "advice" ? "조언은 건너뜁니다." : "생기부 업로드·진단을 시작할 수 없습니다."} 내용을 넣고 저장하면 1번째 버전이 됩니다.</div>` : nothing}
-      <textarea aria-label="지시문 내용" rows="18" style="width:100%;margin-top:8px;font-size:12px;font-family:inherit" ?readonly=${old} .value=${S.text}
+      <textarea ${grow()} aria-label="지시문 내용" style="width:100%;margin-top:8px;font-size:12px;font-family:inherit" ?readonly=${old} .value=${S.text}
         @input=${(e: Event) => { S.text = (e.target as HTMLTextAreaElement).value; }}></textarea>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
         <input aria-label="고친 까닭(선택)" placeholder="고친 까닭(선택, 200자)" maxlength="200" style="flex:1;min-width:200px" ?disabled=${old} .value=${S.note} @input=${(e: Event) => { S.note = (e.target as HTMLInputElement).value; }}>
-        <button class="btn pri" ?disabled=${S.pBusy || old} @click=${() => save(app)}>저장</button>
+        <button class="btn" ?disabled=${S.pBusy || old} @click=${() => save(app)}>저장</button>
         <button class="btn" ?disabled=${S.pBusy || old || p.current < 2} @click=${() => restore(app)}>이전 버전으로 되돌리기</button>
       </div>
       ${S.pMsg ? html`<div class="note" role=${S.pOk ? "status" : "alert"} style=${`margin-top:8px;color:var(${S.pOk ? "--ok" : "--bad"})`}>${S.pMsg}</div>` : nothing}
       ${p.history.length ? html`<h3 style="font-size:14px;margin:16px 0 6px">버전 이력</h3>
-        <div style="overflow:auto"><table class="t" aria-label="지시문 버전 이력"><thead><tr><th>버전</th><th>저장한 때</th><th>저장한 사람</th><th style="text-align:right">글자 수</th><th>메모</th><th></th></tr></thead><tbody>
-          ${p.history.map((h) => html`<tr><td>${h.version}번째${h.version === p.current ? html` <span class="chip ok">지금 씀</span>` : nothing}</td><td>${ymdhm(h.created_at)}</td><td>${h.by_name || "이름 없음"}</td>
+        <div class="tbox" style="overflow:auto"><table class="t" aria-label="지시문 버전 이력"><thead><tr><th>버전</th><th>저장한 때</th><th>저장한 사람</th><th style="text-align:right">글자 수</th><th>메모</th><th></th></tr></thead><tbody>
+          ${p.history.map((h) => html`<tr><td>${h.version}번째${h.version === p.current ? html` <span class="chip ok">지금 씀</span>` : nothing}</td><td>${dtcell(h.created_at)}</td><td>${h.by_name || "이름 없음"}</td>
             <td style="text-align:right">${h.chars.toLocaleString()}</td><td class="note">${h.note}</td>
             <td style="white-space:nowrap">${h.version !== p.version ? html`<button class="btn sm" @click=${async () => { if (!dirty() || await ask("옛 버전 보기", "저장하지 않은 글이 있습니다. 옛 버전을 열면 고친 글은 사라집니다. 계속할까요?")) void loadPrompt(app, S.key, h.version); }}>보기</button>` : html`<span class="note">보는 중</span>`}</td></tr>`)}
         </tbody></table></div>` : nothing}` : html`<div class="note" style="margin-top:8px">불러오는 중…</div>`}

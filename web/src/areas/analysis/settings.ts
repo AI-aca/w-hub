@@ -5,12 +5,13 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { CODE_KINDS, type CodeKind, KIND_LABEL } from "../../shared/core/paper_calc";
-import { errMsg, toast } from "../../shared/ui/ui";
+import { errMsg, nw, toast } from "../../shared/ui/ui";
 import { card } from "../../shared/ui/card";
 import { accessOf, type App } from "../../shell/app";
 import { A, centerOf, codesOf, reloadCodes, schoolsOf, type Subject, subjectsOf } from "./state";
 import { confirmP } from "./dlg";
 import { importBox } from "./import";
+import { grow } from "../../shared/ui/textbox";
 
 const SG = { counts: null as null | { schools: Map<number, number>; subjects: Map<string, number> }, countKey: 0,
   newName: "", newLayout: "basic", cSubj: "", cLevel: "중", cKind: "form" as CodeKind, cText: null as string | null, center: null as string | null, busy: false };
@@ -63,12 +64,12 @@ async function addSubject(app: App): Promise<void> {
 function subjectsCard(app: App): TemplateResult {
   const cnt = (n: string) => SG.counts?.subjects.get(n) ?? 0;
   return card("과목", html`
-    <table class="t" aria-label="과목 목록"><thead><tr><th>과목명</th><th>입력 형식</th><th>순서</th><th>사용</th><th>기록</th><th>삭제</th></tr></thead>
-      <tbody>${subjectsOf().map((s) => html`<tr><td><b>${s.name}</b></td><td>${s.layout === "english" ? "출처·유형형" : "단원·난이도형"}</td>
+    <div class="tbox"><table class="t" aria-label="과목 목록"><thead><tr><th>과목명</th><th>입력 형식</th><th>순서</th><th>사용</th><th>기록</th><th>삭제</th></tr></thead>
+      <tbody>${subjectsOf().map((s) => html`<tr><td><b>${s.name}</b></td><td>${nw(s.layout === "english" ? "출처·유형형" : "단원·난이도형")}</td>
         <td><input type="number" style="width:76px" aria-label=${`${s.name} 순서`} .value=${live(String(s.sort))} @change=${(e: Event) => void saveSubject(app, s, { sort: Number((e.target as HTMLInputElement).value) || 0 })}></td>
         <td><label><input type="checkbox" .checked=${live(s.active)} aria-label=${`${s.name} 사용`} @change=${(e: Event) => void saveSubject(app, s, { active: (e.target as HTMLInputElement).checked })}> ${s.active ? "사용" : "사용 안 함"}</label></td>
         <td class="note">${cnt(s.name)}건</td>
-        <td><button class="btn sm" ?disabled=${SG.busy || cnt(s.name) > 0} title=${cnt(s.name) ? `입력된 기록 ${cnt(s.name)}건이 있어 삭제할 수 없습니다. 사용을 끄세요.` : "삭제"} @click=${() => void saveSubject(app, s, { delete: true })}>✕</button></td></tr>`)}</tbody></table>
+        <td><button class="btn sm" ?disabled=${SG.busy || cnt(s.name) > 0} title=${cnt(s.name) ? `입력된 기록 ${cnt(s.name)}건이 있어 삭제할 수 없습니다. 사용을 끄세요.` : "삭제"} @click=${() => void saveSubject(app, s, { delete: true })}>✕</button></td></tr>`)}</tbody></table></div>
     <div class="an-tools" style="margin-top:10px"><input class="sel" style="width:220px" placeholder="새 과목 이름(예: 국어)" aria-label="새 과목 이름" maxlength="20" .value=${live(SG.newName)} @input=${(e: Event) => { SG.newName = (e.target as HTMLInputElement).value; }}>
       <select class="sel" style="width:auto" aria-label="새 과목 입력 형식" @change=${(e: Event) => { SG.newLayout = (e.target as HTMLSelectElement).value; }}>
         <option value="basic" ?selected=${SG.newLayout === "basic"}>단원·난이도형</option><option value="english" ?selected=${SG.newLayout === "english"}>출처·유형형</option></select>
@@ -93,7 +94,7 @@ function codesCard(app: App): TemplateResult {
       <label>종류<select @change=${(e: Event) => void change({ cKind: (e.target as HTMLSelectElement).value as CodeKind })}>${CODE_KINDS.map((k) => html`<option value=${k} ?selected=${k === SG.cKind}>${KIND_LABEL[k]}</option>`)}</select></label>
     </div>
     ${wide ? nothing : html`<div class="note">선택 목록은 모든 센터가 같이 씁니다. 바꾸려면 원장님이나 모든 센터를 맡은 관리 권한이 필요합니다(보기만).</div>`}
-    <textarea aria-label="선택 목록" rows="10" ?disabled=${!wide} style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px" .value=${live(text)}
+    <textarea ${grow()} aria-label="선택 목록" ?disabled=${!wide} style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px" .value=${live(text)}
       @input=${(e: Event) => { SG.cText = (e.target as HTMLTextAreaElement).value; }}></textarea>
     ${SG.cKind === "unit" ? html`<div class="note">단원은 <b>[중2] 단원명 (22개정)</b> 형식으로 적습니다(학년·개정으로 문항 입력의 단원 목록을 거름).</div>` : nothing}
     <div class="an-tools" style="margin-top:8px"><span class="sp"></span><button class="btn pri" ?disabled=${SG.busy || !wide} @click=${() => void run(app, async () => {
@@ -108,7 +109,7 @@ function centerCard(app: App): TemplateResult {
   const v = SG.center ?? c?.display_name ?? "";
   return card("학원(센터) 표시 이름", html`
     <div class="an-tools" style="margin:0"><input class="sel" style="min-width:260px" maxlength="60" aria-label="학원 표시 이름" placeholder=${c?.name ?? ""} .value=${live(v)} @input=${(e: Event) => { SG.center = (e.target as HTMLInputElement).value; }}>
-      <button class="btn pri" ?disabled=${SG.busy} @click=${() => void run(app, async () => {
+      <button class="btn" ?disabled=${SG.busy} @click=${() => void run(app, async () => {
         const r = await api<{ display_name: string }>("anaCenterSave", { center_id: A.center, display_name: v });
         if (c) c.display_name = r.display_name; SG.center = null; toast("저장했습니다.", "ok");
       })}>저장</button>
@@ -121,8 +122,8 @@ export function settingsMain(app: App): TemplateResult {
   return html`<div class="set-stack">
     ${subjectsCard(app)}
     ${card("학교 목록", html`
-      <table class="t" aria-label="학교 목록"><thead><tr><th>학교</th><th>학교급</th><th>사용</th><th>문항 분석 기록</th></tr></thead>
-        <tbody>${scs.map((s) => html`<tr><td>${s.name}</td><td>${s.level}</td><td>${s.active ? "사용" : "사용 안 함"}</td><td class="note">${SG.counts?.schools.get(s.id) ?? 0}건</td></tr>`)}</tbody></table>`,
+      <div class="tbox"><table class="t" aria-label="학교 목록"><thead><tr><th>학교</th><th>학교급</th><th>사용</th><th>문항 분석 기록</th></tr></thead>
+        <tbody>${scs.map((s) => html`<tr><td>${s.name}</td><td>${s.level}</td><td>${s.active ? "사용" : "사용 안 함"}</td><td class="note">${SG.counts?.schools.get(s.id) ?? 0}건</td></tr>`)}</tbody></table></div>`,
       "학교 추가·이름 바꾸기는 관리 › 센터·학교에서(학교는 성적·명부와 같이 씀)")}
     ${codesCard(app)}
     ${importBox(app)}

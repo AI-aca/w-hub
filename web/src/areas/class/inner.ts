@@ -1,0 +1,18 @@
+// 실전특강 왼쪽 화면 하나 안의 안쪽 탭(docs/화면_기준.md 1-2): 시간표 [요일 틀 | 날짜별 회차] · 진도 [수학 | 과학] · 실전특강 설정 [과정·반 | 평가·경보 기준].
+// 안쪽 탭마다 주소 키(옛 화면 키 그대로 — 옛 주소가 깨지지 않게)와 권한이 있다. 권한이 있는 탭만 보인다.
+import { href } from "../../shared/core/route";
+import type { App } from "../../shell/app";
+import { can } from "../../shell/app";
+import type { Tab } from "../../shell/layout";
+import { S } from "./state";
+
+type Need = "viewer" | "editor" | "admin";
+export interface Inner { key: string; label: string; area: string; need: Need }
+export const INNER: Record<"timetable" | "plan" | "settings", Inner[]> = {
+  timetable: [{ key: "summary", label: "요일 틀", area: "class", need: "viewer" }, { key: "detail", label: "날짜별 회차", area: "class", need: "viewer" }],
+  plan: [{ key: "math", label: "수학", area: "class", need: "viewer" }, { key: "science", label: "과학", area: "class", need: "viewer" }],
+  settings: [{ key: "setup", label: "과정·반", area: "class", need: "admin" }, { key: "rules", label: "평가·경보 기준", area: "scores_weekly", need: "admin" }],
+};
+/** 이 사람이 볼 수 있는 안쪽 탭(화면 머리 3줄째) */
+export const innerTabs = (app: App, g: keyof typeof INNER): Tab[] =>
+  INNER[g].filter((t) => can(app, t.area, t.need)).map((t) => ({ key: t.key, label: t.label, href: href(app.ws, "class", String(S.termId), t.key) }));

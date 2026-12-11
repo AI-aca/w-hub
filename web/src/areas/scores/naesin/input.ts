@@ -1,4 +1,4 @@
-// 성적 › 내신 › 성적 입력(원본 V-09, 화면 L2290~L2467): 센터 한 표에 모든 학교·학년(학교를 안 고르면 학교별로 묶어 보임, Q-20·D-14).
+// 내신 › 성적 입력(원본 V-09, 화면 L2290~L2467): 센터 한 표에 모든 학교·학년(학교를 안 고르면 학교별로 묶어 보임, Q-20·D-14).
 // 열: 학교·학년·이름·점수·점수 범위(읽기)·(고등이 있으면 상세 과목·성취도·등급)·상태·담당자·비고·입력자. 칸을 벗어나면 그 칸만 저장(save.ts).
 // 입력 권한이 없으면 같은 표를 읽기만. 새 줄은 학교·학년·이름(명부)을 다 고르면 서버에 만든다. 요약은 계산 파일(stat·f1, Q-07).
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -9,7 +9,7 @@ import { can } from "../../../shell/app";
 import { mdw, ymdhm } from "../../../shared/ui/ui";
 import { examId, N, type Row, schoolsOf } from "./state";
 import { nameCell } from "./pick";
-import { addRows, cellKey, commitNew, D, type Field, held, label, newRows, type NewRow, paste, removeRow, retryNow, saveCell, shown, bar } from "./save";
+import { addRows, cellKey, commitNew, D, type Field, label, newRows, type NewRow, paste, removeRow, saveCell, shown, bar } from "./save";
 
 const AREA = "scores_naesin";
 const lvName = (l: string) => (l === "고" ? "고등학교" : l === "중" ? "중학교" : "");
@@ -131,9 +131,9 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     <div class="pickbar">
       <span class="note">${scope} — 점수 입력 <b>${rows.length - blank}명</b>${blank ? html` · 점수 빈칸·미응시 등 ${blank}명` : nothing}</span>
       <div class="sp"></div>
-      ${ed ? bar(app, held() ? html`<button class="btn sm" @click=${() => retryNow(app)}>다시 시도</button>` : "") : html`<span class="note">보기 전용 — 입력 권한이 없습니다.</span>`}
+      ${ed ? bar(app) : html`<span class="note">보기 전용 — 입력 권한이 없습니다.</span>`}
     </div>
-    <div class="gridwrap"><table class="g mk fixed" aria-label="내신 성적" style=${`width:${w.reduce((a, x) => a + x, 0)}px`}>
+    <div class="gridwrap tbox"><table class="g mk fixed" aria-label="내신 성적" style=${`width:${w.reduce((a, x) => a + x, 0)}px`}>
       <colgroup>${w.map((x) => html`<col style=${`width:${x}px`}>`)}</colgroup>
       <thead><tr><th>번호</th><th>학교</th><th>학년</th><th>이름</th><th>점수</th><th>점수 범위</th>${hi ? html`<th>상세 과목</th><th>성취도</th><th>등급</th>` : nothing}<th>상태</th><th>담당자</th><th>비고</th><th>입력자</th><th></th></tr></thead>
       <tbody>${body}</tbody></table></div>

@@ -38,8 +38,9 @@ async function as(page: Page, email: string, name = "") {
   await loginAs(page, email, name);
 }
 const cell = (page: Page, who: string, label: string) => page.locator("table.wk tbody tr", { hasText: who }).getByLabel(label);
-const status = (page: Page) => page.getByTestId("weekly-save");
-const retryBtn = (page: Page) => page.getByRole("button", { name: "지금 다시 보내기" });
+// 저장 상태 = 머리 오른쪽 공용 저장 표시(보이는 말 + 마우스를 올리면 보이는 자세한 말)
+const status = async (page: Page) => { const el = page.locator(".hsave .savest"); return (await el.count()) ? `${await el.textContent()} ${await el.getAttribute("title") ?? ""}` : ""; };
+const retryBtn = (page: Page) => page.getByRole("button", { name: "저장 안 됨, 눌러서 다시 시도" });
 /** [지금 다시 보내기] — 5초 저절로 다시 보내기가 먼저 보냈으면 단추가 없어질 수 있어 못 눌러도 넘어간다(어느 쪽이든 같은 길로 보냄) */
 const retry = (page: Page) => retryBtn(page).click({ timeout: 3000 }).catch(() => {});
 /** 다른 분(다른 창)이 이 칸을 바꿔 저장(고치기 전 값 확인 없이) */
@@ -94,11 +95,11 @@ test("R-1 ①·R-8: 보관한 뒤 다른 반으로 옮기고, 그사이 다른 �
   await expect(cell(page, "가상하나", "test")).toHaveValue("50");
   g.mode = "down";
   await cell(page, "가상하나", "test").fill("70"); await cell(page, "가상하나", "test").blur();
-  await expect(status(page)).toContainText("저장 안 된 칸 1개");
+  await expect.poll(() => status(page)).toContain("저장 안 된 칸 1개");
   // 다른 반으로 옮겨도 저장 안 된 칸 안내와 [지금 다시 보내기]가 남는다(R-8)
   await page.getByRole("tab", { name: "가상나반" }).click();
   await expect(cell(page, "가상세찌", "test")).toBeVisible();
-  await expect(status(page)).toContainText("저장 안 된 칸 1개");
+  await expect.poll(() => status(page)).toContain("저장 안 된 칸 1개");
   await expect(retryBtn(page)).toBeVisible();
   // 그사이 다른 분이 90 으로 저장
   await other(request, S.a, "가상하나", 90);
@@ -112,7 +113,8 @@ test("R-1 ①·R-8: 보관한 뒤 다른 반으로 옮기고, 그사이 다른 �
   await shot2(page, "R-1_1_다른반_충돌창");
   await page.getByRole("button", { name: "다른 분 값(90) 그대로 두기" }).click();
   await expect(box).toHaveCount(0);
-  await expect(status(page)).toContainText("다른 분 값을 그대로 두었습니다");
+  await expect(page.locator("#toasts")).toContainText("다른 분 값을 그대로 두었습니다"); // 내 값은 저장되지 않았으므로 저장 표시는 '저장됨'이 아님
+  await expect.poll(() => status(page)).not.toContain("저장됨");
   expect(await dbTest(request, S.a, "가상하나")).toBe(90);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
@@ -125,7 +127,7 @@ test("R-1 ②: 보관한 뒤 다른 반에 갔다 돌아와 표를 새로 받아
   await expect(cell(page, "가상두리", "test")).toHaveValue("51");
   g.mode = "down";
   await cell(page, "가상두리", "test").fill("71"); await cell(page, "가상두리", "test").blur();
-  await expect(status(page)).toContainText("저장 안 된 칸 1개");
+  await expect.poll(() => status(page)).toContain("저장 안 된 칸 1개");
   await other(request, S.a, "가상두리", 91);
   await page.getByRole("tab", { name: "가상나반" }).click();
   await expect(cell(page, "가상세찌", "test")).toBeVisible();
@@ -141,7 +143,7 @@ test("R-1 ②: 보관한 뒤 다른 반에 갔다 돌아와 표를 새로 받아
   await page.getByRole("button", { name: "내 값(71)으로 바꾸기" }).click();
   await expect(box).toHaveCount(0);
   await expect.poll(() => dbTest(request, S.a, "가상두리")).toBe(71);
-  await expect(status(page)).toContainText("저장됨");
+  await expect.poll(() => status(page)).toContain("저장됨");
   await expect(cell(page, "가상두리", "test")).toHaveValue("71");
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
@@ -156,7 +158,7 @@ test("R-1 ③: 한 표의 두 칸을 보관했는데 둘 다 다른 분이 바�
   g.mode = "down";
   await cell(page, "가상하나", "test").fill("72"); await cell(page, "가상하나", "test").blur();
   await cell(page, "가상두리", "test").fill("62"); await cell(page, "가상두리", "test").blur();
-  await expect(status(page)).toContainText("저장 안 된 칸 2개");
+  await expect.poll(() => status(page)).toContain("저장 안 된 칸 2개");
   await other(request, S.a, "가상하나", 92);
   await other(request, S.a, "가상두리", 82);
   g.mode = "pass";
@@ -174,7 +176,7 @@ test("R-1 ③: 한 표의 두 칸을 보관했는데 둘 다 다른 분이 바�
   await expect(box).toHaveCount(0);
   await expect(cell(page, "가상하나", "test")).toHaveValue("92");
   await expect(cell(page, "가상두리", "test")).toHaveValue("82");
-  await expect(status(page)).not.toContainText("저장됨");
+  await expect.poll(() => status(page)).not.toContain("저장됨");
   expect([await dbTest(request, S.a, "가상하나"), await dbTest(request, S.a, "가상두리")]).toEqual([92, 82]);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
@@ -187,14 +189,14 @@ test("R-3: 서버 오류가 3번 이어져도 값을 버리거나 '저장됨'으
   await expect(cell(page, "가상하나", "test")).toHaveValue("92");
   g.mode = "500";
   await cell(page, "가상하나", "test").fill("83"); await cell(page, "가상하나", "test").blur();
-  await expect(status(page)).toContainText("저장 안 된 칸 1개");
+  await expect.poll(() => status(page)).toContain("저장 안 된 칸 1개");
   // 5초마다 저절로 두 번 더 → 3번째 실패에서 멈춤
-  await expect(status(page)).toContainText("저장 못 한 칸 1개 · 서버 오류", { timeout: 20_000 });
+  await expect.poll(() => status(page), { timeout: 20_000 }).toContain("저장 못 한 칸 1개 · 서버 오류");
   expect(g.sent.filter((x) => x.mode === "500").length).toBe(3);
   await expect(page.locator(".toast").filter({ hasText: "서버 오류로 3번 실패해 아직 저장하지 못했습니다" })).toBeVisible();
   await expect(cell(page, "가상하나", "test")).toHaveValue("83"); // 되돌리지 않음
   await expect(cell(page, "가상하나", "test")).toHaveAttribute("aria-invalid", "true");
-  await expect(status(page)).not.toContainText("저장됨");
+  await expect.poll(() => status(page)).not.toContain("저장됨");
   await expect(retryBtn(page)).toBeVisible();
   await shot2(page, "R-3_500_3번_멈춤");
   // 멈춘 칸은 저절로 보내지 않는다(서버를 계속 두드리지 않음)
@@ -205,7 +207,7 @@ test("R-3: 서버 오류가 3번 이어져도 값을 버리거나 '저장됨'으
   await retryBtn(page).click();
   await expect.poll(() => g.sent.length, { message: "[지금 다시 보내기]가 다시 보냄" }).toBe(4);
   await expect.poll(() => dbTest(request, S.a, "가상하나")).toBe(83);
-  await expect(status(page)).toContainText("저장됨", { timeout: 10_000 });
+  await expect.poll(() => status(page), { timeout: 10_000 }).toContain("저장됨");
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
@@ -228,7 +230,7 @@ test("R-5: 다시 보내는 옛 값(77)이 늦게 실패해도, 그사이 저장
   await expect(cell(page, "가상두리", "test")).toHaveValue("40");
   mode = "down";
   await cell(page, "가상두리", "test").fill("77"); await cell(page, "가상두리", "test").blur();
-  await expect(status(page)).toContainText("저장 안 된 칸 1개");
+  await expect.poll(() => status(page)).toContain("저장 안 된 칸 1개");
   mode = "hold";
   await retry(page);
   await expect.poll(() => holding).toBe(true); // 77 을 다시 보내는 중(응답이 늦음)
@@ -237,12 +239,12 @@ test("R-5: 다시 보내는 옛 값(77)이 늦게 실패해도, 그사이 저장
   // 고친 코드는 같은 칸을 차례로 보내므로 88 은 77 이 끝날 때까지 기다린다.
   await page.waitForTimeout(1500);
   release(); // 늦게 온 77 의 응답은 서버 오류
-  await expect(status(page)).toContainText("저장됨");
+  await expect.poll(() => status(page)).toContain("저장됨");
   await expect.poll(() => dbTest(request, S.a, "가상두리")).toBe(88);
   await page.waitForTimeout(6000); // 5초 다시 보내기가 옛 77 을 되살려 보내지 않는지
   // 늦게 실패한 77 이 다시 보관되지 않음(보관되면 다음 [다시 보내기]나 5초 보내기 때 88 을 77 로 덮는다 — 검수가 되살린 길)
   await expect(retryBtn(page)).toHaveCount(0);
-  await expect(status(page)).not.toContainText("저장 안 된");
+  await expect.poll(() => status(page)).not.toContain("저장 안 된");
   expect(await dbTest(request, S.a, "가상두리")).toBe(88);
   expect(sent.slice(sent.indexOf("88"))).toEqual(["88"]);
   await expect(cell(page, "가상두리", "test")).toHaveValue("88");
@@ -320,13 +322,17 @@ test("R-11·R-16: 이 작업공간에 없는 화면·관리의 없는 하위 주
   await page.goto("/#/yonsei/class");
   await expect(card).toHaveAttribute("data-kind", "missing");
   await expect(card).toContainText("연세국제에는 이 화면이 없습니다");
-  await page.goto("/#/weiz/bank");
+  await page.goto("/#/weiz/nothing");
   await expect(card).toHaveAttribute("data-kind", "missing");
-  await expect(card).toContainText("와이즈만에는 이 화면이 없습니다");
+  await expect(card).toContainText("주소가 잘못되었거나 없어진 화면입니다");
   await shot2(page, "R-11_없는화면");
   await page.goto("/#/weiz/admin/log");
   await expect(card).toHaveAttribute("data-kind", "missing");
-  await expect(card).toContainText("관리 메뉴에 없는 주소입니다");
+  await expect(card).toContainText("‘관리’에 그런 화면이 없습니다");
+  // 실전특강도 같은 판정·같은 안내(shell/denied.ts unknownScreen, 미리 훑기 ②. 내신은 naesin.spec)
+  await page.goto(`/#/weiz/class/${S.term}/nonexistent`);
+  await expect(card).toContainText("‘실전특강’에 그런 화면이 없습니다");
+  await page.goto("/#/weiz/admin/log");
   await card.getByRole("link", { name: "계정·권한으로 가기" }).click();
   await expect(page).toHaveURL(/#\/weiz\/admin\/users$/);
   await expect(page.getByTestId("denied")).toHaveCount(0);

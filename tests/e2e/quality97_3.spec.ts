@@ -35,8 +35,9 @@ async function as(page: Page, email: string, name = "") {
   await loginAs(page, email, name);
 }
 const cell = (page: Page, who: string, label: string) => page.locator("table.wk tbody tr", { hasText: who }).getByLabel(label);
-const status = (page: Page) => page.getByTestId("weekly-save");
-const retryBtn = (page: Page) => page.getByRole("button", { name: "지금 다시 보내기" });
+// 저장 상태 = 머리 오른쪽 공용 저장 표시(보이는 말 + 마우스를 올리면 보이는 자세한 말)
+const status = async (page: Page) => { const el = page.locator(".hsave .savest"); return (await el.count()) ? `${await el.textContent()} ${await el.getAttribute("title") ?? ""}` : ""; };
+const retryBtn = (page: Page) => page.getByRole("button", { name: "저장 안 됨, 눌러서 다시 시도" });
 /** [지금 다시 보내기] — 5초 저절로 다시 보내기가 먼저 보냈으면 단추가 없어질 수 있어 못 눌러도 넘어간다(어느 쪽이든 같은 길로 보냄) */
 const retry = (page: Page) => retryBtn(page).click({ timeout: 3000 }).catch(() => {});
 /** 다른 분(다른 창)이 이 칸을 바꿔 저장(고치기 전 값 확인 없이) */
@@ -96,7 +97,7 @@ for (const [field, label, mine, theirs, start] of [["hw", "과제", "B", "C", "A
     await expect(sel).toHaveValue(start);
     g.mode = "down";
     await sel.selectOption(mine);
-    await expect(status(page)).toContainText("저장 안 된 칸 1개");
+    await expect.poll(() => status(page)).toContain("저장 안 된 칸 1개");
     await otherF(request, "가상하나", field, theirs);
     g.mode = "pass";
     await retry(page);
@@ -106,7 +107,7 @@ for (const [field, label, mine, theirs, start] of [["hw", "과제", "B", "C", "A
     await page.getByRole("button", { name: `내 값(${mine})으로 바꾸기` }).click();
     await expect(box).toHaveCount(0);
     await expect.poll(() => dbF(request, "가상하나", field)).toBe(mine);
-    await expect(status(page)).toContainText("저장됨");
+    await expect.poll(() => status(page)).toContain("저장됨");
     await expect(sel).toHaveValue(mine); // 화면도 내 값(예전엔 남의 값이 남음)
     await page.unrouteAll({ behavior: "ignoreErrors" });
   });
@@ -120,16 +121,16 @@ test("F-2: 서버 오류 3번으로 멈춘 뒤 [지금 다시 보내기]가 연�
   await expect(cell(page, "가상하나", "test")).toHaveValue("50");
   g.mode = "500";
   await cell(page, "가상하나", "test").fill("61"); await cell(page, "가상하나", "test").blur();
-  await expect(status(page)).toContainText("저장 못 한 칸 1개 · 서버 오류", { timeout: 20_000 });
+  await expect.poll(() => status(page), { timeout: 20_000 }).toContain("저장 못 한 칸 1개 · 서버 오류");
   g.mode = "down";
   await retryBtn(page).click();
-  await expect(status(page)).toContainText("저장 안 된 칸 1개");
+  await expect.poll(() => status(page)).toContain("저장 안 된 칸 1개");
   const n = g.sent.length;
   g.mode = "pass";
   // 손대지 않아도 5초 안팎에 다시 보냄
   await expect.poll(() => dbTest(request, S.a, "가상하나"), { timeout: 12_000 }).toBe(61);
   expect(g.sent.length).toBeGreaterThan(n);
-  await expect(status(page)).toContainText("저장됨");
+  await expect.poll(() => status(page)).toContain("저장됨");
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
@@ -151,7 +152,7 @@ test("F-3: 다른 칸이 아직 저장 안 됐는데 충돌 창에서 [다른 �
   downAll = true;
   await cell(page, "가상하나", "test").fill("72"); await cell(page, "가상하나", "test").blur();
   await cell(page, "가상두리", "test").fill("62"); await cell(page, "가상두리", "test").blur();
-  await expect(status(page)).toContainText("저장 안 된 칸 2개");
+  await expect.poll(() => status(page)).toContain("저장 안 된 칸 2개");
   await other(request, S.a, "가상하나", 92);
   downAll = false;
   await retry(page);
@@ -159,7 +160,7 @@ test("F-3: 다른 칸이 아직 저장 안 됐는데 충돌 창에서 [다른 �
   await expect(box).toContainText("다른 분이 넣은 값: 92");
   await page.getByRole("button", { name: "다른 분 값(92) 그대로 두기" }).click();
   // 바로 읽는다: 5초 다시 보내기가 돌면 안내를 다시 그려 가려지므로(멈춘 칸만 남으면 그 타이머도 없어 안내가 아주 사라짐)
-  const now = await status(page).textContent();
+  const now = await status(page);
   expect(now).toContain("저장 안 된 칸 1개");
   expect(now).not.toContain("그대로 두었습니다");
   await expect(box).toHaveCount(0);
@@ -179,14 +180,15 @@ test("G-1: 두 칸이 모두 서버 오류 3번으로 멈춘 뒤 끊긴 채 [지
   g.mode = "500";
   await cell(page, "가상하나", "test").fill("66"); await cell(page, "가상하나", "test").blur();
   await cell(page, "가상두리", "test").fill("56"); await cell(page, "가상두리", "test").blur();
-  await expect(status(page)).toContainText("저장 못 한 칸 2개 · 서버 오류", { timeout: 40_000 });
-  await expect.poll(() => g.sent.length).toBe(6);
+  await expect.poll(() => status(page), { timeout: 40_000 }).toContain("저장 못 한 칸 2개 · 서버 오류");
+  // 한 칸이 먼저 멈춰도 '저장 못 한 칸 2개'가 보인다 — 다른 칸의 3번째 보내기는 다음 5초 다시 보내기에 나간다
+  await expect.poll(() => g.sent.length, { timeout: 15_000 }).toBe(6);
   g.mode = "down";
   await retryBtn(page).click();
-  await expect(status(page)).toContainText("저장 안 된 칸 2개"); // 둘 다 멈춤이 풀림(예전엔 첫 칸만)
+  await expect.poll(() => status(page)).toContain("저장 안 된 칸 2개"); // 둘 다 멈춤이 풀림(예전엔 첫 칸만)
   g.mode = "pass";
   await expect.poll(() => dbTest(request, S.a, "가상하나"), { timeout: 15_000 }).toBe(66);
   await expect.poll(() => dbTest(request, S.a, "가상두리"), { timeout: 15_000 }).toBe(56);
-  await expect(status(page)).toContainText("저장됨");
+  await expect.poll(() => status(page)).toContain("저장됨");
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });

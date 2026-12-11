@@ -1,14 +1,17 @@
-// 수업(주말반): 왼쪽 = 과정·학기·화면 목록, 오른쪽 = 고른 화면.
-// 주소: #/weiz/class/<학기 id>/<화면>  화면 = overview · tasks · summary · detail · math · science · roster · input · status · dash · mock · report · focus · alerts · rules · setup
-// 시간표·진도·학생은 '수업' 권한, 평가(성적 입력·입력 현황·평가 설정)는 '성적·주말반' 권한. 둘은 따로 줄 수 있다.
-import { html, nothing, type TemplateResult } from "lit-html";
-import { go, href } from "../../shared/core/route";
+// 실전특강(위 메뉴): 왼쪽 = 화면 12개를 묶음 셋 [수업]·[평가]·[설정](관리)으로(docs/화면_기준.md 1-2), 조건 줄 = 과정·학기(cond.ts), 본문 = 고른 화면.
+// 주소: #/weiz/class/<학기 id>/<화면>  화면 = overview · summary·detail(시간표 안쪽 탭) · math·science(진도 안쪽 탭) · roster · input · status · dash · mock ·
+//       report · focus · alerts · setup·rules(실전특강 설정 안쪽 탭). 안쪽 탭은 inner.ts. [업무 일정](tasks)은 원장님 결정(2026-12-10)으로 없앰 — 그 주소는 수업 현황으로.
+// 시간표·진도·학생은 '수업' 권한, 평가(성적 입력·입력 현황·평가 설정)는 '실전특강 평가' 권한(scores_weekly). 둘은 따로 줄 수 있다.
+import { html, type TemplateResult } from "lit-html";
+import { href } from "../../shared/core/route";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
-import { head } from "../../shell/layout";
-import { areaName, deniedMain } from "../../shell/denied";
-import { loadMeta, loadRoster, loadTerm, reset, S, type Term, terms, today } from "./state";
-import { overviewMain, tasksMain } from "./overview";
+import { head, screenNav } from "../../shell/layout";
+import { areaName, deniedMain, unknownScreen } from "../../shell/denied";
+import { loadMeta, loadRoster, loadTerm, reset, S } from "./state";
+import { classCond, EVC, pickTerm } from "./cond";
+import { overviewMain } from "./overview";
+import { INNER } from "./inner";
 import { detailMain, summaryMain } from "./timetable";
 import { planMain } from "./plan";
 import { rosterMain } from "./roster";
@@ -21,50 +24,52 @@ import { focusMain } from "./focus";
 import { reportMain } from "./report";
 import { mockSheetMain } from "./mocksheet";
 import { alertBadge, alertsMain } from "./alerts";
-import { navItem } from "../../shared/ui/icons";
-import { EV } from "../../shared/core/class_words";
 
 type Need = "viewer" | "editor" | "admin";
-const SCREENS: { key: string; label: string; group: string; icon: string; area: string; need: Need }[] = [
-  { key: "overview", label: "수업 현황", group: "운영", icon: "dashboard", area: "class", need: "viewer" },
-  { key: "tasks", label: "업무 일정", group: "운영", icon: "tasks", area: "class", need: "viewer" },
-  { key: "summary", label: "시간표 요약", group: "시간표", icon: "grid", area: "class", need: "viewer" },
-  { key: "detail", label: "시간표 상세", group: "시간표", icon: "calendar", area: "class", need: "viewer" },
-  { key: "math", label: "진도 수학", group: "진도", icon: "sigma", area: "class", need: "viewer" },
-  { key: "science", label: "진도 과학", group: "진도", icon: "flask", area: "class", need: "viewer" },
+/** 왼쪽 화면 목록(12개). inner = 안쪽 탭 묶음(inner.ts) — 그 묶음의 탭 하나라도 볼 수 있으면 보이고, 누르면 볼 수 있는 첫 탭으로 */
+const SCREENS: { key: string; label: string; group: string; icon: string; area: string; need: Need; inner?: keyof typeof INNER }[] = [
+  { key: "overview", label: "수업 현황", group: "수업", icon: "dashboard", area: "class", need: "viewer" },
+  { key: "summary", label: "시간표", group: "수업", icon: "calendar", area: "class", need: "viewer", inner: "timetable" },
+  { key: "math", label: "진도", group: "수업", icon: "sigma", area: "class", need: "viewer", inner: "plan" },
+  { key: "roster", label: "학생·반편성", group: "수업", icon: "users", area: "class", need: "viewer" },
   { key: "input", label: "성적 입력", group: "평가", icon: "pencil", area: "scores_weekly", need: "viewer" },
   { key: "status", label: "입력 현황", group: "평가", icon: "bars", area: "scores_weekly", need: "viewer" },
   { key: "dash", label: "평가 대시보드", group: "평가", icon: "trend", area: "scores_weekly", need: "viewer" },
-  { key: "mock", label: `${EV} 성적표`, group: "평가", icon: "list", area: "scores_weekly", need: "viewer" },
+  { key: "mock", label: "실전특강 성적표", group: "평가", icon: "list", area: "scores_weekly", need: "viewer" },
   { key: "report", label: "학생 리포트", group: "평가", icon: "doc", area: "scores_weekly", need: "viewer" },
   { key: "focus", label: "집중관리", group: "평가", icon: "target", area: "scores_weekly", need: "viewer" },
   { key: "alerts", label: "과목 경보", group: "평가", icon: "bell", area: "scores_weekly", need: "viewer" },
-  { key: "rules", label: "평가 설정", group: "평가", icon: "sliders", area: "scores_weekly", need: "admin" },
-  { key: "roster", label: "학생·반편성", group: "학생", icon: "users", area: "class", need: "viewer" },
-  { key: "setup", label: "설정", group: "설정", icon: "gear", area: "class", need: "admin" },
+  { key: "setup", label: "실전특강 설정", group: "설정", icon: "gear", area: "class", need: "admin", inner: "settings" },
 ];
-const screensFor = (app: App) => SCREENS.filter((s) => can(app, s.area, s.need));
 const NEED_KO: Record<Need, string> = { viewer: "보기", editor: "입력", admin: "관리" };
-
-/** 기본 학기: 오늘이 들어 있는 학기 → 이미 시작한 학기 중 가장 늦은 것 → 마지막 학기 */
-function pickTerm(ts: Term[]): Term | undefined {
-  const now = today();
-  return ts.find((t) => t.starts_on && t.ends_on && t.starts_on <= now && now <= t.ends_on)
-    ?? ts.filter((t) => t.starts_on && t.starts_on <= now).at(-1)
-    ?? ts.at(-1);
-}
+const innerOk = (app: App, g: keyof typeof INNER) => INNER[g].filter((t) => can(app, t.area, t.need));
+/** 볼 수 있는 화면 목록(안쪽 탭 묶음은 볼 수 있는 첫 탭을 주소 키로) */
+const screensFor = (app: App) => SCREENS.flatMap((s) => {
+  if (!s.inner) return can(app, s.area, s.need) ? [s] : [];
+  const ok = innerOk(app, s.inner);
+  return ok.length ? [{ ...s, key: ok[0].key }] : [];
+});
+/** 주소 키 → 왼쪽에서 켜 둘 화면(안쪽 탭이면 그 묶음 화면) */
+const navKey = (app: App, screen: string): string => {
+  for (const s of SCREENS) if (s.inner && INNER[s.inner].some((t) => t.key === screen)) return innerOk(app, s.inner)[0]?.key ?? screen;
+  return screen;
+};
+/** 이 사람이 열 수 있는 주소 키(왼쪽 화면 + 안쪽 탭 전부) */
+const openable = (app: App): string[] => [...SCREENS.filter((s) => !s.inner && can(app, s.area, s.need)).map((s) => s.key),
+  ...(Object.keys(INNER) as (keyof typeof INNER)[]).flatMap((g) => innerOk(app, g).map((t) => t.key))];
 
 export function classView(app: App): View {
   if (S.ws !== app.ws) { if (S.ws) clearQueue("작업공간을 바꿔"); reset(app.ws); }
   if (!S.meta && !S.metaErr) { void loadMeta(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
-  if (S.metaErr) return { main: html`${head({ title: "수업" })}<div class="content"><div class="empty">${S.metaErr}</div></div>` };
+  if (S.metaErr) return { main: html`${head({ title: "실전특강" })}<div class="content"><div class="empty">${S.metaErr}</div></div>` };
   const m = S.meta!;
   const mine = screensFor(app);
   const [termPart, want, p1, p2] = app.route.parts;
-  const screen = mine.some((s) => s.key === want) ? want : mine[0]?.key ?? "overview";
-  // 권한 없는 화면·없는 화면 주소를 직접 열면 말없이 첫 화면으로 보내지 않고 안내한다(품질 97 재검수 1-5·X-2)
-  const known = SCREENS.find((s) => s.key === want);
-  const deny = want && !mine.some((s) => s.key === want) ? (known ? "perm" : "missing") : null;
+  const screen = openable(app).includes(want) ? want : mine[0]?.key ?? "overview";
+  // 권한 없는 화면·없는 화면 주소를 직접 열면 말없이 첫 화면으로 보내지 않고 안내한다(품질 97 재검수 1-5·X-2). 안쪽 탭 주소도 화면으로 친다
+  const known: { label: string; area: string; need: Need } | undefined = SCREENS.find((s) => !s.inner && s.key === want)
+    ?? (Object.values(INNER) as { key: string; label: string; area: string; need: Need }[][]).flat().find((t) => t.key === want);
+  const deny = want && !openable(app).includes(want) ? (known ? "perm" : "missing") : null;
   const wantTerm = Number(termPart) || 0;
   const term = m.terms.find((t) => t.id === wantTerm) ?? null;
   if (!term) {
@@ -72,9 +77,9 @@ export function classView(app: App): View {
     const t = first ? pickTerm(m.terms.filter((x) => x.course_id === first.id)) : undefined;
     if (t) { location.replace(href(app.ws, "class", String(t.id), deny ? want : screen)); return { main: html`<div class="loading">불러오는 중…</div>` }; }
     S.courseId = first?.id ?? 0; S.termId = 0;
-    return { side: sideNav(app, "setup"), main: can(app, "class", "admin") ? setupMain(app) : html`${head({ title: "수업" })}<div class="content"><div class="empty">아직 과정·학기가 없습니다. 원장님께 요청하세요.</div></div>` };
+    return { side: sideNav(app, "setup"), main: can(app, "class", "admin") ? setupMain(app) : html`${head({ title: "실전특강", cond: classCond(app) })}<div class="content"><div class="empty">아직 과정·학기가 없습니다. 원장님께 요청하세요.</div></div>` };
   }
-  if (S.termId !== term.id) { S.termId = term.id; S.courseId = term.course_id; S.term = null; }
+  if (S.termId !== term.id) { if (S.courseId !== term.course_id) EVC.cls = 0; S.termId = term.id; S.courseId = term.course_id; S.term = null; } // 반은 과정마다 달라 과정이 바뀌면 고른 반을 비움
   if (!S.term && S.termLoading !== term.id) void loadTerm(app, term.id);
   if (screen === "roster" && S.rosterCourse !== S.courseId) { S.roster = null; void loadRoster(app, S.courseId); }
 
@@ -82,15 +87,16 @@ export function classView(app: App): View {
   if (deny) {
     const first = mine[0];
     const back = first ? { href: href(app.ws, "class", String(term.id), first.key), label: `‘${first.label}’ 화면으로 가기` } : { href: href(app.ws, "home"), label: "홈으로 가기" };
-    main = deniedMain(deny === "perm" && known
-      ? { kind: "perm", msg: `‘${known.label}’ 화면은 ‘${areaName(app, known.area) ?? (known.area === "class" ? "수업" : "성적·실전특강")}’ ${NEED_KO[known.need]} 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.`, go: back }
-      : { kind: "missing", msg: "수업에 그런 화면이 없습니다. 주소가 잘못되었거나 없어진 화면입니다. 왼쪽 목록에서 골라 주세요.", go: back });
+    // 없는 화면 판정·안내는 모든 메뉴가 shell/denied.ts unknownScreen 하나로(미리 훑기 ②)
+    const allKeys = [...SCREENS.filter((s) => !s.inner).map((s) => s.key), ...Object.values(INNER).flat().map((t) => t.key)];
+    main = deny === "perm" && known
+      ? deniedMain({ kind: "perm", msg: `‘${known.label}’ 화면은 ‘${areaName(app, known.area) ?? (known.area === "class" ? "수업" : "성적·실전특강")}’ ${NEED_KO[known.need]} 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.`, go: back })
+      : unknownScreen("실전특강", want, allKeys, back) ?? html``;
     return { side: sideNav(app, ""), main };
   }
   if (screen === "setup") main = setupMain(app);
   else if (screen === "roster") main = rosterMain(app);
   else if (!S.term) main = html`<div class="loading">불러오는 중…</div>`;
-  else if (screen === "tasks") main = tasksMain(app);
   else if (screen === "summary") main = summaryMain(app);
   else if (screen === "detail") main = detailMain(app);
   else if (screen === "math" || screen === "science") main = planMain(app, screen === "math" ? "수학" : "과학");
@@ -100,36 +106,20 @@ export function classView(app: App): View {
   else if (screen === "dash") main = dashMain(app, p1, p2);
   else if (screen === "mock") main = mockSheetMain(app, p1, p2);
   else if (screen === "report") main = reportMain(app, p1, p2);
-  else if (screen === "focus") main = focusMain(app);
-  else if (screen === "alerts") main = alertsMain(app);
+  else if (screen === "focus") main = focusMain(app, p1);
+  else if (screen === "alerts") main = alertsMain(app, p1);
   else main = overviewMain(app);
   return { side: sideNav(app, screen), main };
 }
 
+/** 평가 화면 주소에 고른 반을 붙인다(화면을 옮겨도 반이 이어지고 주소에 남음, 미리 훑기 ⑥). 성적표는 <회차>/<반>(0 = 마지막 회차) */
+const evPart = (key: string): string[] => !EVC.cls ? [] : key === "dash" || key === "report" ? [String(EVC.cls)] : key === "mock" ? ["0", String(EVC.cls)] : [];
+
+/** 왼쪽 = 화면 목록(묶음 [수업]·[평가]·[설정]) — 과정·학기는 조건 줄(cond.ts) */
 function sideNav(app: App, screen: string): TemplateResult {
-  const m = S.meta!;
-  const courses = m.courses.filter((c) => c.active || c.id === S.courseId);
-  const ts = terms();
-  const pick = (courseId: number) => {
-    const t = pickTerm(m.terms.filter((x) => x.course_id === courseId));
-    if (t) go(app.ws, "class", String(t.id), screen);
-  };
-  let grp = "";
-  return html`
-    <div class="s1">
-      <div class="lab">과정</div>
-      <select class="sel" aria-label="과정" @change=${(e: Event) => pick(Number((e.target as HTMLSelectElement).value))}>
-        ${courses.map((c) => html`<option value=${String(c.id)} ?selected=${c.id === S.courseId}>${c.name}</option>`)}
-      </select>
-      ${ts.length ? html`<div class="seg" role="tablist" aria-label="학기">${ts.map((t) => html`
-        <button role="tab" class=${t.id === S.termId ? "on" : ""} title=${t.name}
-          @click=${() => go(app.ws, "class", String(t.id), screen)}>${t.name.match(/^\[[^\]]+\]/)?.[0] ?? t.name}</button>`)}</div>` : nothing}
-    </div>
-    <div class="s2 tight" aria-label="수업 화면">
-      ${screensFor(app).map((s) => {
-        const g = s.group !== grp ? html`<div class="grp">${(grp = s.group)}</div>` : nothing;
-        return html`${g}${navItem({ href: S.termId ? href(app.ws, "class", String(S.termId), s.key) : "#", label: s.label, icon: s.icon, on: s.key === screen, badge: s.key === "alerts" && S.term ? alertBadge(app) : "" })}`;
-      })}
-    </div>
-    <div class="s3"><span class="note">${ts.find((t) => t.id === S.termId)?.name ?? ""}</span></div>`;
+  const mine = screensFor(app);
+  const groups = [...new Set(mine.map((s) => s.group))].map((g) => ({ title: g, items: mine.filter((s) => s.group === g).map((s) => ({
+    href: S.termId ? href(app.ws, "class", String(S.termId), s.key, ...evPart(s.key)) : "#", label: s.label, icon: s.icon, on: s.key === navKey(app, screen),
+    badge: s.key === "alerts" && S.term ? alertBadge(app) : "" })) }));
+  return screenNav(groups, { label: "실전특강 화면" });
 }

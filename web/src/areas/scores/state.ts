@@ -1,10 +1,11 @@
-// 성적 › 모의고사 화면 상태: 시험 목록·열어 둔 시험·함께 보는 중·5초마다 새 입력 확인(원본 examRev·ping, B-61·B-62).
+// 모의고사 화면 상태: 시험 목록·열어 둔 시험·함께 보는 중·5초마다 새 입력 확인(원본 examRev·ping, B-61·B-62).
 // 계산은 하지 않는다 — 결과는 shared/core/mock_calc(서버와 같은 파일)로 그때그때 낸다.
 import { api, token } from "../../shared/core/api";
 import { calc, type Calc, type MockExam, type Num } from "../../shared/core/mock_calc";
 import { errMsg, every } from "../../shared/ui/ui";
 import { syncGuard } from "../../shared/ui/cell_queue";
 import type { App } from "../../shell/app";
+import { parseRoute } from "../../shared/core/route";
 
 export type Subj = "math" | "sci";
 export const SUBJ_KO: Record<Subj, string> = { math: "수학", sci: "과학" };
@@ -80,7 +81,7 @@ function watch(app: App, id: number): void {
   M.stop?.();
   M.watchId = id;
   M.stop = every(5000, async () => {
-    if (M.id !== id || !location.hash.includes("/scores/")) { if (M.watchId === id) M.watchId = 0; return false; }
+    if (M.id !== id || parseRoute().menu !== "mock") { if (M.watchId === id) M.watchId = 0; return false; }
     const r = await api<{ ver: number; revs: Record<Subj, number>; viewers: string[] }>("mockRev", { id, ping: true });
     const s = M.sheet;
     const changed = !!s && (r.ver !== s.exam.ver || r.revs.math !== s.exam.revs.math || r.revs.sci !== s.exam.revs.sci);

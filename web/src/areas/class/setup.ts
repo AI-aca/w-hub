@@ -3,10 +3,12 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { go, href } from "../../shared/core/route";
-import { ask, errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { ask, dt, errMsg, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { classes, type Klass, type Meta, S, setMeta, subjects, terms } from "./state";
+import { classCond } from "./cond";
+import { innerTabs } from "./inner";
 
 /** students = 수강 중(있으면 숨기기도 서버가 막음), left = 그만둔 학생 */
 interface Usage { id: number; students: number; left: number; slots: number; sessions: number; curriculum: number; records: number; followups: number }
@@ -93,7 +95,7 @@ const list = (app: App, kind: Kind, items: Record<string, unknown>[], sub: (x: R
   <div class="card"><div class="ch"><h3>${KO[kind]}</h3><span class="chip">${items.length}</span><div class="sp"></div>
     ${kind !== "course" && !S.courseId ? nothing : html`<button class="btn sm" @click=${() => edit(app, kind, null)}>+ 추가</button>`}</div>
     <div class="cb" style="padding:4px 8px">${items.length ? items.map((x) => html`<a class="item" @click=${() => edit(app, kind, x)}>
-      ${String(x.name)}${x.active === false ? html`<span class="chip">숨김</span>` : nothing}<small>${sub(x)}</small></a>`) : html`<div class="note" style="padding:8px">없습니다.</div>`}</div></div>`;
+      ${String(x.name)}${x.active === false ? html`<span class="chip">숨김</span>` : nothing}<small>${dt(sub(x))}</small></a>`) : html`<div class="note" style="padding:8px">없습니다.</div>`}</div></div>`;
 
 async function move(app: App, id: number, d: -1 | 1): Promise<void> {
   const ids = classes(true).map((c) => c.id), i = ids.indexOf(id), j = i + d;
@@ -121,7 +123,7 @@ export function setupMain(app: App): TemplateResult {
   const m = S.meta!;
   if (S.courseId && U.course !== S.courseId) void loadUsage(app);
   const course = m.courses.find((c) => c.id === S.courseId);
-  return html`${head({ crumb: "수업", title: "설정", chips: course ? html`<span class="chip">${course.name}</span>` : undefined })}
+  return html`${head({ cond: classCond(app), title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "setup", chips: course ? html`<span class="chip">${course.name}</span>` : undefined })}
   <div class="content">
     <div class="kpis" style="grid-template-columns:repeat(2,minmax(0,1fr))">
       ${list(app, "course", m.courses as unknown as Record<string, unknown>[], (x) => (x.id === S.courseId ? "지금 보는 과정" : ""))}

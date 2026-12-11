@@ -53,7 +53,7 @@ async function open(page: Page): Promise<void> {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
-  await page.goto(`/#/weiz/scores/${ex}/input`);
+  await page.goto(`/#/weiz/mock/${ex}/input`);
   await allDrawn(page); // 처음 열 때는 한 번에 그림(수학만)
 }
 
@@ -86,7 +86,7 @@ test("그리는 도중 위쪽 칸 입력·붙여넣기: 그 칸만 저장되고 
     dt.setData("text", "4\t4\n4\t4");
     el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
   });
-  await expect(page.locator(".mk-st")).toContainText("4칸 붙여넣음", { timeout: 10_000 });
+  await expect(page.locator("#toasts")).toContainText("4칸을 붙여넣어", { timeout: 10_000 });
   await allDrawn(page);
   // 다시 불러와 서버 값 확인
   await page.reload();

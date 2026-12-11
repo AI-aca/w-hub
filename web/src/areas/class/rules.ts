@@ -1,12 +1,14 @@
 // 수업 › 평가 › 평가 설정: 가중치·과제 환산·노트 감점·경보 기준·실전특강 평가 기본 만점(과정별), 평가 회차×과목 만점(학기별). 칸 이름 mock = 실전특강 평가(문서 61)
 import { html, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { errMsg, personName, toast, ymdhm } from "../../shared/ui/ui";
+import { errMsg, nw, personName, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { dlabel, S, subjects } from "./state";
+import { classCond } from "./cond";
 import { EV } from "../../shared/core/class_words";
+import { innerTabs } from "./inner";
 
 interface Rules { weights: Record<string, number>; hw_scale: Record<string, number>; note_penalty: number; alert: Record<string, number>; mock_default: Record<string, number | string>; cat_weights: Record<string, number>; updated_at: string | null; updated_by: string; updated_by_name?: string }
 interface MaxRow { session_id: number; on_date: string; start_t: string; week_label: string; subject_id: number; subject: string; category: string; max_score: number | null; default_max: number | null }
@@ -36,7 +38,7 @@ export function rulesMain(app: App): TemplateResult {
   if (R.term !== S.termId) void loadMaxes(app);
   const f = R.form;
   const ad = can(app, "scores_weekly", "admin");
-  if (!f) return html`${head({ crumb: "수업 › 평가", title: "평가 설정" })}<div class="loading">불러오는 중…</div>`;
+  if (!f) return html`${head({ cond: classCond(app), title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "rules" })}<div class="loading">불러오는 중…</div>`;
   const n = (o: Record<string, number>, k: string, max: number, step = "1") => html`<input class="sel" style="width:80px" type="number" min="0" max=${String(max)} step=${step}
     .value=${String(o[k] ?? 0)} ?disabled=${!ad} @input=${(e: Event) => { o[k] = Number((e.target as HTMLInputElement).value); app.redraw(); }}>`;
   const sum = Object.values(f.weights).reduce((a, b) => a + (Number(b) || 0), 0);
@@ -44,7 +46,7 @@ export function rulesMain(app: App): TemplateResult {
     try { R.rules = (await api<{ rules: Rules }>("rulesSave", { course_id: S.courseId, ...f })).rules; R.form = structuredClone(R.rules); toast("저장했습니다.", "ok"); } catch (e) { toast(errMsg(e), "bad"); }
     app.redraw();
   };
-  return html`${head({ crumb: "수업 › 평가", title: "평가 설정", chips: html`<span class="chip">${S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? ""}</span>`,
+  return html`${head({ cond: classCond(app), title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "rules", chips: html`<span class="chip">${S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? ""}</span>`,
     actions: ad ? html`<button class="btn" @click=${() => { R.form = structuredClone(R.rules); app.redraw(); }}>되돌리기</button><button class="btn pri" @click=${save}>저장</button>` : undefined })}
   <div class="content"><div class="rules">
     <div class="card"><div class="ch"><b>항목 가중치</b><span class="note">합 ${sum} (비율로 씀)</span></div><div class="cb rl">
@@ -72,14 +74,14 @@ export function rulesMain(app: App): TemplateResult {
 function mockMaxCard(app: App, ad: boolean): TemplateResult {
   const rows = R.maxes;
   return html`<div class="card" style="margin-top:12px"><div class="ch"><b>${EV} 회차별 만점</b>
-    <span class="note">${S.meta?.terms.find((t) => t.id === S.termId)?.name ?? ""} · 시간표 상세에서 ‘${EV} 회차’로 표시한 수업만 나옵니다</span></div>
-    <div class="cb">${!rows ? html`<div class="loading">불러오는 중…</div>` : rows.length ? html`<table class="g" style="width:auto">
+    <span class="note">${S.meta?.terms.find((t) => t.id === S.termId)?.name ?? ""} · 시간표 › 날짜별 회차에서 ‘${EV} 회차’로 표시한 수업만 나옵니다</span></div>
+    <div class="cb">${!rows ? html`<div class="loading">불러오는 중…</div>` : rows.length ? html`<div class="tbox"><table class="g" style="width:auto">
       <thead><tr><th>주차</th><th>날짜</th><th>과목</th><th>만점</th></tr></thead>
-      <tbody>${rows.map((r) => html`<tr><td>${r.week_label}</td><td>${dlabel(r.on_date)} ${r.start_t}</td><td>${r.subject}</td>
+      <tbody>${rows.map((r) => html`<tr><td>${r.week_label}</td><td>${nw(dlabel(r.on_date))} ${r.start_t}</td><td>${r.subject}</td>
         <td class="inp" style="width:90px"><input type="number" min="1" max="1000" step="0.5" .value=${r.max_score == null ? "" : String(r.max_score)} ?disabled=${!ad}
           placeholder=${r.default_max == null ? "미정" : `기본 ${r.default_max}`} aria-label=${`${r.on_date} ${r.subject} 만점`}
-          @change=${(e: Event) => void saveMax(app, r, (e.target as HTMLInputElement).value.trim())}></td></tr>`)}</tbody></table>`
+          @change=${(e: Event) => void saveMax(app, r, (e.target as HTMLInputElement).value.trim())}></td></tr>`)}</tbody></table></div>`
       : html`<div class="empty">이 학기에는 ${EV} 회차가 없습니다.</div>`}
     <div class="note" style="margin-top:8px">빈 칸이면 위의 과목별 기본 만점을 씁니다. 둘 다 없으면 그 회차 ${EV} 점수는 평가에서 빠집니다. 선생님 입력표에는 만점이 보이기만 합니다.
-      와이즈만 모의고사 만점은 여기가 아니라 성적 › 모의고사 › 시험 설정(문항 배점)에서 정합니다.</div></div></div>`;
+      와이즈만 모의고사 만점은 여기가 아니라 모의고사 › 시험 설정(문항 배점)에서 정합니다.</div></div></div>`;
 }

@@ -6,7 +6,7 @@ test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
 const shots = process.env.SHOTS_DIR;
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };
-const side = (page: Page) => page.getByLabel("수업 화면");
+const side = (page: Page) => page.getByLabel("실전특강 화면");
 const dlg = (page: Page) => page.locator("dialog[open]");
 const isAction = (r: Request, action: string) => (r.postDataJSON() as { action?: string } | null)?.action === action;
 
@@ -14,7 +14,7 @@ async function owner(page: Page) {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
-  await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "수업" }).click();
+  await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "실전특강" }).click();
 }
 async function add(page: Page, card: string, fill: Record<string, string>, select?: string) {
   await page.locator(".card", { has: page.getByRole("heading", { name: card, exact: true }) }).getByRole("button", { name: "+ 추가" }).click();
@@ -29,11 +29,11 @@ async function add(page: Page, card: string, fill: Record<string, string>, selec
 
 test("원장: 수업 설정 — 과정·학기·과목·반", async ({ page }) => {
   await owner(page);
-  await expect(page.getByRole("heading", { name: "설정" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "실전특강 설정" })).toBeVisible();
   await add(page, "과정", { "이름": "2028 영재학교반" });
   await add(page, "학기", { "이름": "[1차] 26년 8~12월" });
   await expect(page.getByRole("heading", { name: "수업 현황" })).toBeVisible();
-  await side(page).getByRole("link", { name: "설정", exact: true }).click();
+  await side(page).getByRole("link", { name: "실전특강 설정", exact: true }).click();
   await add(page, "과목", { "이름": "대수", "이모지(선택)": "🧮" }, "수학");
   await add(page, "과목", { "이름": "물리", "이모지(선택)": "🍎" }, "과학");
   await add(page, "반", { "이름": "P반(Photon)" });
@@ -43,7 +43,7 @@ test("원장: 수업 설정 — 과정·학기·과목·반", async ({ page }) =
 
 test("시간표 요약 → 주차 일괄 생성 → 상세", async ({ page }) => {
   await owner(page);
-  await side(page).getByRole("link", { name: "시간표 요약" }).click();
+  await side(page).getByRole("link", { name: "시간표" }).click();
   await page.getByRole("button", { name: "+ 시간대 추가" }).click();
   await dlg(page).getByLabel("요일").selectOption({ label: "토요일" });
   await dlg(page).getByLabel("시작").fill("18:30");
@@ -57,7 +57,7 @@ test("시간표 요약 → 주차 일괄 생성 → 상세", async ({ page }) =>
   await page.getByRole("button", { name: "주차 일괄 생성" }).click();
   await dlg(page).getByLabel("토요일 날짜").fill("2026-08-22");
   await dlg(page).getByRole("button", { name: "복사 생성하기" }).click();
-  await expect(page.getByRole("heading", { name: "시간표 상세" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "시간표" })).toBeVisible();
   await expect(page.locator("table.tt tbody tr")).toHaveCount(1);
   await expect(page.locator("table.tt tbody")).toContainText("2026-08-22 (토)");
   await page.getByRole("button", { name: "+ 휴강 추가" }).click();
@@ -89,9 +89,9 @@ async function planAligned(page: Page, what: string): Promise<void> {
   expect(Math.abs(r.gap), `${what}: 머리와 본문 사이 틈`).toBeLessThan(1.5);
 }
 
-test("진도 수학: 주차 추가·칸 자동 저장 / 업무 일정 상태", async ({ page }) => {
+test("진도 수학: 주차 추가·칸 자동 저장 / 업무 일정은 없앰", async ({ page }) => {
   await owner(page);
-  await side(page).getByRole("link", { name: "진도 수학" }).click();
+  await side(page).getByRole("link", { name: "진도" }).click();
   await page.getByRole("button", { name: "+ 주차 추가" }).click();
   await dlg(page).getByRole("button", { name: "저장" }).click();
   const cell = page.getByLabel("1주차 P반(Photon)");
@@ -145,21 +145,18 @@ test("진도 수학: 주차 추가·칸 자동 저장 / 업무 일정 상태", a
   await planAligned(page, "진도 수학 과목별 보기");
   await page.getByRole("button", { name: "학급별 보기" }).click();
   await planAligned(page, "진도 수학 학급별 보기");
-  await side(page).getByRole("link", { name: "진도 과학" }).click();
+  await side(page).getByRole("link", { name: "진도" }).click();
+  await page.getByRole("tab", { name: "과학" }).click();
   await page.getByRole("button", { name: "+ 주차 추가" }).click();
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await planAligned(page, "진도 과학 과목별 보기");
   await page.getByRole("button", { name: "학급별 보기" }).click();
   await planAligned(page, "진도 과학 학급별 보기");
-  await side(page).getByRole("link", { name: "업무 일정" }).click();
-  await page.getByRole("button", { name: "+ 내용 추가" }).click();
-  // 느린 서버 흉내(응답 0.7초): 내용을 고치고 바로 상태를 눌러도 저장이 차례로 되는지(GitHub 시험에서 실패했던 경우)
-  await page.route("**/api", async (r) => { await new Promise((x) => setTimeout(x, 700)); await r.continue(); });
-  await page.locator("textarea.cellta").fill("수학팀 대면회의");
-  await page.locator("textarea.cellta").blur();
-  await page.getByRole("button", { name: "상태 바꾸기" }).click();
-  await expect(page.getByRole("button", { name: "상태 바꾸기" })).toHaveText("완료");
-  await shot(page, "15_업무_일정");
+  // 업무 일정은 원장님 결정(2026-12-10)으로 없앰: 왼쪽에 없고, 옛 주소는 수업 현황으로 간다
+  await expect(side(page).getByRole("link", { name: "업무 일정" })).toHaveCount(0);
+  await page.evaluate(() => { location.hash = location.hash.replace(/\/[^/]+$/, "/tasks"); });
+  await expect(page.getByRole("heading", { name: "수업 현황" })).toBeVisible();
+  await expect(page).toHaveURL(/\/overview$/);
 });
 
 /** 화면 뒤에서 서버를 바로 부른다(준비용: 학생 등록·반 배정·권한). 토큰은 로그인한 브라우저 것. */
@@ -181,14 +178,16 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
     await apiCall(page, "rosterAdd", { course_id: course, student_ids: [s.id] });
     await apiCall(page, "rosterSave", { course_id: course, student_id: s.id, ver: 1, class_id: pClass });
   }
-  await side(page).getByRole("link", { name: "시간표 상세" }).click();
+  await side(page).getByRole("link", { name: "시간표" }).click();
+  await page.getByRole("tab", { name: "날짜별 회차" }).click();
   await page.locator("table.tt tbody tr").first().locator("td").nth(1).click();
   await dlg(page).getByLabel(/실전특강 평가 회차/).check();
   await dlg(page).getByRole("button", { name: "저장" }).click();
   await expect(page.locator("table.tt tbody tr").first()).toContainText("실전특강 평가");
 
   // 만점은 평가 설정에서(원장), 회차 × 과목
-  await side(page).getByRole("link", { name: "평가 설정" }).click();
+  await side(page).getByRole("link", { name: "실전특강 설정" }).click();
+  await page.getByRole("tab", { name: "평가·경보 기준" }).click();
   const mx = page.getByLabel("2026-08-22 대수 만점");
   await expect(mx).toHaveAttribute("placeholder", "미정");
   await mx.fill("50");
@@ -203,7 +202,7 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   await expect(row.getByLabel("출결")).toHaveValue("");
   await expect(row.getByLabel("출결").locator("option:checked")).toHaveText("출석");
   await row.getByLabel("출결").selectOption("지각");
-  await expect(page.locator(".note", { hasText: "저장됨" })).toBeVisible();
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
   // 칸마다 저장 응답을 기다린다(안 기다리면 느린 서버에서 아래 새로 고침이 저장 요청을 끊는다)
   const savedField = (f: string) => page.waitForResponse((r) => isAction(r.request(), "recordSave") && (r.request().postDataJSON() as { field?: string }).field === f);
   let saving = savedField("hw");
@@ -241,7 +240,8 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   await page.locator("button.stc.ok").click();
   await expect(page.getByRole("heading", { name: "성적 입력" })).toBeVisible();
 
-  await side(page).getByRole("link", { name: "평가 설정" }).click();
+  await side(page).getByRole("link", { name: "실전특강 설정" }).click();
+  await page.getByRole("tab", { name: "평가·경보 기준" }).click();
   const w = page.locator("label", { hasText: "위클리테스트" }).locator("input");
   await expect(w).toHaveValue("20");
   await w.fill("30");
@@ -262,26 +262,27 @@ test("성적 권한만 있는 선생님: 평가 화면만, 시간표는 못 봄"
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "t2@test.kr", "선생님");
-  await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "수업" }).click();
+  await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "실전특강" }).click();
   await expect(page.getByRole("heading", { name: "성적 입력" })).toBeVisible();
-  await expect(side(page).getByRole("link")).toHaveText(["성적 입력", "입력 현황", "평가 대시보드", "실전특강 평가 성적표", "학생 리포트", "집중관리", "과목 경보"]);
+  await expect(side(page).getByRole("link")).toHaveText(["성적 입력", "입력 현황", "평가 대시보드", "실전특강 성적표", "학생 리포트", "집중관리", "과목 경보"]);
   await expect(page.locator("table.wk tbody tr")).toHaveCount(2);
 });
 
-test("왼쪽 메뉴 접기·펼치기(기억됨)", async ({ page }) => {
+test("왼쪽 화면 목록 접기·펼치기(기억됨)", async ({ page }) => {
   await owner(page);
   await expect(side(page).getByRole("link", { name: "수업 현황", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "메뉴 접기" }).click();
+  await page.getByRole("button", { name: "화면 목록 접기" }).click();
   await expect(page.locator("aside.side.mini")).toHaveCount(1);
   await expect(side(page).getByRole("link", { name: "수업 현황", exact: true }).locator(".tx")).toBeHidden();
-  await expect(page.getByLabel("과정")).toBeHidden();
+  await expect(page.getByLabel("과정")).toBeVisible(); // 과정은 조건 줄이라 접어도 보임
   await page.reload();
   await expect(page.locator("aside.side.mini")).toHaveCount(1);
   await expect.poll(async () => (await page.locator("aside.side").boundingBox())?.width).toBeLessThan(70);
   await shot(page, "19_메뉴_접힘");
-  await side(page).getByRole("link", { name: "시간표 상세" }).click();
-  await expect(page.getByRole("heading", { name: "시간표 상세" })).toBeVisible();
-  await page.getByRole("button", { name: "메뉴 펼치기" }).click();
+  await side(page).getByRole("link", { name: "시간표" }).click();
+  await page.getByRole("tab", { name: "날짜별 회차" }).click();
+  await expect(page.getByRole("heading", { name: "시간표" })).toBeVisible();
+  await page.getByRole("button", { name: "화면 목록 펼치기" }).click();
   await expect(page.locator("aside.side.mini")).toHaveCount(0);
   await expect(page.getByLabel("과정")).toBeVisible();
 });
@@ -290,14 +291,15 @@ test("좁은 화면(1100px 아래): 왼쪽이 저절로 접히고, 펼치면 본
   await owner(page);
   await page.setViewportSize({ width: 900, height: 860 });
   await expect(page.locator("aside.side.mini")).toHaveCount(1);
-  await expect(page.getByLabel("과정")).toBeHidden();
+  await expect(page.getByLabel("과정")).toBeVisible();
   const mainW = await page.locator("main.main").evaluate((m) => m.getBoundingClientRect().width);
-  await page.getByRole("button", { name: "메뉴 펼치기" }).click();
+  await page.getByRole("button", { name: "화면 목록 펼치기" }).click();
   await expect(page.locator("aside.side.over")).toHaveCount(1);
   await expect(page.getByLabel("과정")).toBeVisible();
   expect(await page.locator("main.main").evaluate((m) => m.getBoundingClientRect().width), "펼쳐도 본문 넓이는 줄지 않음").toBeGreaterThanOrEqual(mainW);
-  await side(page).getByRole("link", { name: "시간표 상세" }).click();
-  await expect(page.getByRole("heading", { name: "시간표 상세" })).toBeVisible();
+  await side(page).getByRole("link", { name: "시간표" }).click();
+  await page.getByRole("tab", { name: "날짜별 회차" }).click();
+  await expect(page.getByRole("heading", { name: "시간표" })).toBeVisible();
   await expect(page.locator("aside.side.mini")).toHaveCount(1);
   // 넓은 화면으로 돌아오면 사용자가 고른 넓은 화면 상태(펼침)로
   await page.setViewportSize({ width: 1360, height: 860 });
@@ -351,7 +353,7 @@ test("평가 대시보드: 반 명단·석차·학생 상세·그래프", async 
 
 test("집중관리·과목 경보: 담임 지정, 사후관리 기록, 경보 조치, 성적 입력 경보", async ({ page }) => {
   await owner(page);
-  await side(page).getByRole("link", { name: "설정", exact: true }).click();
+  await side(page).getByRole("link", { name: "실전특강 설정", exact: true }).click();
   await page.locator(".item", { hasText: "P반(Photon)" }).click();
   await dlg(page).getByLabel("담임 강사").selectOption({ label: "소속선생" });
   await dlg(page).getByRole("button", { name: "저장" }).click();
@@ -428,28 +430,6 @@ async function holdFirst(page: Page, action: string) {
   return { release, off: () => page.unroute("**/api") };
 }
 
-test("업무 일정: 앞 줄 저장 응답이 쓰는 도중에 와도 다른 줄에 쓰던 비고가 남아 저장됨", async ({ page }) => {
-  await owner(page);
-  await side(page).getByRole("link", { name: "업무 일정" }).click();
-  await page.getByRole("button", { name: "+ 내용 추가" }).click();
-  const rows = page.locator("table.t tbody tr");
-  await expect(rows).toHaveCount(2);
-  const a = rows.nth(0), b = rows.nth(1);
-  const bNote = b.locator("td:nth-child(4) input");
-  const was = await a.getByRole("button", { name: "상태 바꾸기" }).textContent();
-  const h = await holdFirst(page, "eventSave");
-  await a.getByRole("button", { name: "상태 바꾸기" }).click(); // 앞 줄 저장(응답 붙잡음)
-  await bNote.fill("다른 줄 비고");                           // 그동안 다른 줄에 쓰는 중
-  h.release();
-  await expect(a.getByRole("button", { name: "상태 바꾸기" })).not.toHaveText(was ?? ""); // 앞 줄 응답으로 화면이 다시 그려짐
-  const saved = page.waitForResponse((r) => isAction(r.request(), "eventSave"));
-  await bNote.blur();
-  await saved;
-  await h.off();
-  await page.reload();
-  await expect(page.locator("table.t tbody tr").nth(1).locator("td:nth-child(4) input")).toHaveValue("다른 줄 비고");
-});
-
 test("반편성: 앞 칸 저장 응답이 쓰는 도중에 와도 다음 학생 점수가 남아 저장됨", async ({ page }) => {
   await owner(page);
   await side(page).getByRole("link", { name: "학생·반편성" }).click();
@@ -498,39 +478,3 @@ test("성적 입력: 한 칸 저장이 실패하면 그 칸만 서버 값으로,
   await expect(page.locator("table.wk tbody tr", { hasText: "김하나" }).getByLabel("test")).toHaveValue(before);
 });
 
-test("업무 일정: 서버가 다듬어 저장한 글(끝 공백)이 남아 다른 사람이 고친 값을 가리지 않음", async ({ page }) => {
-  await owner(page);
-  await side(page).getByRole("link", { name: "업무 일정" }).click();
-  const rows = page.locator("table.t tbody tr");
-  const title = rows.nth(0).locator("textarea.cellta");
-  await expect(title).toBeVisible();
-  const saved = page.waitForResponse((r) => isAction(r.request(), "eventSave"));
-  await title.fill("내 메모 ");          // 서버는 끝 공백을 잘라 '내 메모' 로 저장
-  await title.blur();
-  await saved;
-  await expect(title).toHaveValue("내 메모");
-  // 다른 사람이 같은 줄을 고침(서버 직접 호출)
-  const term = Number(page.url().match(/class\/(\d+)\//)?.[1]);
-  const t = await apiCall(page, "classTerm", { term_id: term });
-  const ev = t.events.find((x: { title: string }) => x.title === "내 메모");
-  expect((await apiCall(page, "eventSave", { ...ev, term_id: term, title: "남이 고침" })).events).toBeTruthy();
-  // 내 화면에서 다른 줄 상태를 눌러 학기 자료를 새로 받으면 다른 사람 값이 보여야 함
-  const again = page.waitForResponse((r) => isAction(r.request(), "eventSave"));
-  await rows.nth(1).getByRole("button", { name: "상태 바꾸기" }).click();
-  await again;
-  await expect(title).toHaveValue("남이 고침");
-});
-
-test("업무 일정: 커서를 둔 채 다른 화면으로 갔다 오면 저장 안 된 글이 '저장됨'처럼 남지 않음", async ({ page }) => {
-  await owner(page);
-  await side(page).getByRole("link", { name: "업무 일정" }).click();
-  const note = page.locator("table.t tbody tr").nth(0).locator("td:nth-child(4) input");
-  await note.fill("쓰다 만 비고");       // 칸을 벗어나지 않은 채(커서를 둔 채) 주소만 바뀜
-  await page.evaluate(() => { location.hash = location.hash.replace(/\/tasks$/, "/overview"); });
-  await expect(page.getByRole("heading", { name: "수업 현황" })).toBeVisible();
-  await page.goBack();
-  await expect(page.getByRole("heading", { name: "업무 일정" })).toBeVisible();
-  const shown = await page.locator("table.t tbody tr").nth(0).locator("td:nth-child(4) input").inputValue();
-  await page.reload();
-  await expect(page.locator("table.t tbody tr").nth(0).locator("td:nth-child(4) input")).toHaveValue(shown); // 화면에 보인 값 = 서버에 있는 값
-});

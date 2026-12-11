@@ -1,4 +1,4 @@
-// 수업 › 평가 › 성적 입력: 시간표 상세의 칸 하나(회차 × 반) = 입력표 한 장.
+// 수업 › 평가 › 성적 입력: 시간표 › 날짜별 회차의 칸 하나(회차 × 반) = 입력표 한 장.
 // 칸을 바꾸면 그 칸만 바로 저장한다(다른 선생님이 같은 반을 동시에 넣어도 서로 덮지 않음).
 // 연결이 끊기거나 서버 오류가 나도 쓴 값을 버리지 않는다: 칸은 화면에 그대로 두고 보관했다가 다시 보낸다
 // (shared/ui/cell_queue — 모의고사·내신 입력표와 같은 장치. 품질 97 재검수 1-1).
@@ -14,9 +14,12 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { className, dlabel, S, type Session, staffName, subjName, today } from "./state";
+import { classCond } from "./cond";
 import { saving, track } from "./busy";
 import { inputAlerts } from "./alerts";
 import { EV } from "../../shared/core/class_words";
+import { grow } from "../../shared/ui/textbox";
+import { saveState } from "../../shared/ui/save_state";
 
 interface Info { on_date: string; start_t: string; end_t: string; week_label: string; mock: boolean; mock_max: number | null; subject: string | null; category: string | null; staff: string | null; staff_email: string | null; class_name: string }
 interface Rec { student_id: string; att: string | null; book: boolean | null; beh: number | null; nt: number | null; hw: string | null; act: number | null; test: number | null; mock: number | null; ver: number; updated_by: string }
@@ -122,7 +125,7 @@ export const clearQueue = (why: string): void => RQ.clear(why);
 function status(): void {
   if (RQ.size) {
     UI.failed = true;
-    W.saved = RQ.stuck ? `⚠ 저장 못 한 칸 ${RQ.size}개 · 서버 오류 — [지금 다시 보내기]를 눌러 주세요`
+    W.saved = RQ.stuck ? `⚠ 저장 못 한 칸 ${RQ.size}개 · 서버 오류 — 머리 오른쪽 [저장 안 됨]을 눌러 다시 보내 주세요`
       : `⚠ 저장 안 된 칸 ${RQ.size}개 · 연결되면 다시 보냅니다(이 탭을 닫거나 새로 고치면 사라집니다)`;
   } else if (UI.failed) {
     // 보관이 비었어도 마지막 저장이 성공일 때만 '저장됨'(버렸거나 충돌로 끝났으면 실패로 남긴다 — PR #80 검수 R-3)
@@ -149,7 +152,8 @@ async function conflict(q: Q, here: boolean): Promise<void> {
   }))) as string;
   if (pick === "mine") { await enqueue(q.app, q.sid, q.cid, q.st, q.f, q.raw, q.label, theirs); return; }
   // 다른 칸이 아직 저장 안 됐으면 그 안내를 지우지 않는다(PR #80 고침 확인 검수 F-3)
-  if (RQ.size) status(); else { UI.failed = false; W.saved = `다른 분 값을 그대로 두었습니다 ${hm()}`; }
+  // 내 값은 저장되지 않았으므로 저장 표시는 '저장됨'이 아니라 비우고(서버가 확인한 내 저장이 없음), 고른 결과는 알림으로
+  if (RQ.size) status(); else { UI.failed = false; W.saved = ""; toast(`다른 분 값을 그대로 두었습니다 ${hm()}`); }
   q.app.redraw();
 }
 
@@ -209,7 +213,7 @@ export function inputMain(app: App, sidPart?: string, cidPart?: string): Templat
   if (!sess || !sess.cells.some((c) => c.class_id === cid)) {
     const d = defaultCell(app);
     if (d) { location.replace(href(app.ws, "class", String(S.termId), "input", String(d[0]), String(d[1]))); return html`<div class="loading">불러오는 중…</div>`; }
-    return html`${head({ crumb: "수업 › 평가", title: "성적 입력" })}<div class="content"><div class="card"><div class="empty">이 학기에 수업 회차가 없습니다. 시간표 상세에 회차를 먼저 만드세요.</div></div></div>`;
+    return html`${head({ cond: classCond(app), title: "성적 입력" })}<div class="content"><div class="card"><div class="empty">이 학기에 수업 회차가 없습니다. 시간표 › 날짜별 회차에 회차를 먼저 만드세요.</div></div></div>`;
   }
   if (W.key !== cellKey(sid, cid)) void load(app, sid, cid);
   const ed = can(app, "scores_weekly", "editor");
@@ -225,13 +229,14 @@ export function inputMain(app: App, sidPart?: string, cidPart?: string): Templat
   </div>`;
   const sh = W.sheet;
   const inf = sh?.info;
-  // 저장 상태·다시 보내기: 표가 없어도(다른 반 불러오기 실패) 저장 안 된 칸이 있으면 보인다(PR #80 검수 R-8)
-  const saveBar = html`<span class="note mk-st ${UI.failed ? "bad" : ""}" aria-live="polite" data-testid="weekly-save">${UI.pend ? "저장 중…" : W.saved}</span>
-      ${RQ.size ? html`<button class="btn sm" @click=${() => retryNow(app)}>지금 다시 보내기</button>` : nothing}`;
-  return html`${head({ crumb: "수업 › 평가", title: "성적 입력",
+  // 저장 상태·다시 보내기: 공용 저장 표시(머리 오른쪽). 표가 없어도(다른 반 불러오기 실패) 저장 안 된 칸이 있으면 보인다(PR #80 검수 R-8).
+  // 서버가 답한 뒤에만 '저장됨'. 자세한 말(몇 칸 보관 중·다른 분 값을 둠 등)은 마우스를 올리면 보인다.
+  const save = saveState(UI.pend ? "saving" : UI.failed || RQ.size ? "failed" : W.saved ? "saved" : "",
+    { detail: UI.pend ? "" : W.saved.replace(/^[✓⚠] /, ""), retry: RQ.size ? () => void retryNow(app) : undefined });
+  return html`${head({ cond: classCond(app), title: "성적 입력",
     chips: inf ? html`<span class="chip">${dlabel(inf.on_date)} ${inf.start_t}~${inf.end_t}</span><span class="chip info">${inf.class_name}</span>
       ${inf.subject ? html`<span class="chip">${inf.subject}</span>` : nothing}${inf.staff ? html`<span class="chip">${inf.staff}</span>` : nothing}
-      ${inf.mock ? html`<span class="chip warn">${EV} 회차</span>` : nothing}${saveBar}` : saveBar,
+      ${inf.mock ? html`<span class="chip warn">${EV} 회차</span>` : nothing}` : undefined, save,
     actions: ed && sh ? html`<button class="btn" @click=${() => { W.paste = !W.paste; app.redraw(); }}>엑셀에서 붙여넣기</button>` : undefined })}
   <div class="content">${bar}${inputAlerts(app, sid, cid, weeklyDirty.n)}${W.paste && ed && sh ? pastePanel(app, sh, sid, cid) : nothing}${W.err ? html`<div class="card"><div class="empty">${W.err}<br><button class="btn" style="margin-top:10px" @click=${() => load(app, sid, cid)}>다시 불러오기</button></div></div>`
     : !sh ? html`<div class="loading">불러오는 중…</div>` : grid(app, sh, sid, cid, ed)}</div>`;
@@ -246,7 +251,7 @@ function grid(app: App, sh: Sheet, sid: number, cid: number, ed: boolean): Templ
     void save(app, sid, cid, st, f, v, el);
   };
   // 저장 안 된 칸(보관 중): 쓴 값을 그대로 보이고 빨간 테두리·설명을 단다. 숫자 칸의 쓰던 글은 drafts 가 다시 그려도 지킨다.
-  const heldTip = "저장 안 됨 — 연결되면 다시 보냅니다(서버 오류가 이어지면 [지금 다시 보내기])";
+  const heldTip = "저장 안 됨 — 연결되면 다시 보냅니다(서버 오류가 이어지면 머리 오른쪽 [저장 안 됨])";
   const held = (st: string, f: Field) => RQ.has(qKey(sid, cid, st, f));
   const mark = (st: string, f: Field) => (held(st, f) ? "outline:2px solid var(--bad);outline-offset:-2px" : "");
   // 보내는 중·보관 중인 값이 있으면 그 값, 없으면 서버 값
@@ -263,10 +268,10 @@ function grid(app: App, sh: Sheet, sid: number, cid: number, ed: boolean): Templ
   const done = sh.records.filter((r) => FIELDS.some((f) => r[f] != null)).length;
   return html`
   ${inf.mock ? html`<div class="note" style="margin:0 0 8px">${inf.mock_max != null
-    ? html`${EV} 만점 <b>${inf.mock_max}</b>점 (평가 설정에서 정함). 원점수만 넣으면 평가 때 (원점수 ÷ 만점 × 100)으로 바꿉니다.`
-    : html`<span class="chip warn">만점 미정</span> 원점수는 지금 넣어도 됩니다. 만점은 원장님이 평가 설정에서 회차·과목별로 정합니다.`}
-    와이즈만 모의고사 점수는 여기가 아니라 성적 › 모의고사에서 넣습니다.<br>시험을 안 본 학생은 출결을 <b>‘결석’</b>으로 고르면 원점수 칸이 <b>‘안 봄’</b>이 되고, 그 학생은 본 과목만으로 합계·등수를 냅니다. 결석이 아닌데 비워 두면 ‘입력 전’으로 보고 그 학생 합계·등수를 채울 때까지 미룹니다.</div>` : nothing}
-  ${sh.students.length ? html`<div class="gridwrap"><table class="g wk">
+    ? html`${EV} 만점 <b>${inf.mock_max}</b>점 (실전특강 설정 › 평가·경보 기준에서 정함). 원점수만 넣으면 평가 때 (원점수 ÷ 만점 × 100)으로 바꿉니다.`
+    : html`<span class="chip warn">만점 미정</span> 원점수는 지금 넣어도 됩니다. 만점은 원장님이 실전특강 설정 › 평가·경보 기준에서 회차·과목별로 정합니다.`}
+    와이즈만 모의고사 점수는 여기가 아니라 모의고사에서 넣습니다.<br>시험을 안 본 학생은 출결을 <b>‘결석’</b>으로 고르면 원점수 칸이 <b>‘안 봄’</b>이 되고, 그 학생은 본 과목만으로 합계·등수를 냅니다. 결석이 아닌데 비워 두면 ‘입력 전’으로 보고 그 학생 합계·등수를 채울 때까지 미룹니다.</div>` : nothing}
+  ${sh.students.length ? html`<div class="gridwrap tbox"><table class="g wk">
     <thead><tr><th class="fx" style="left:0;min-width:110px">학생</th><th>출결</th><th>교재<br>미지참</th><th>태도<br>지적</th><th title=${noteLab}>${noteLab.split(" ")[0]}<br>미흡</th>
       <th>과제</th><th>발표</th><th>위클리<br>테스트</th>${inf.mock ? html`<th>${EV}<br>원점수</th>` : nothing}</tr></thead>
     <tbody>${sh.students.map((st) => {
@@ -323,7 +328,7 @@ function pastePanel(app: App, sh: Sheet, sid: number, cid: number): TemplateResu
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start">
       <select class="sel" style="width:auto" aria-label="붙여넣을 항목" @change=${(e: Event) => { W.pf = (e.target as HTMLSelectElement).value as Field; }}>
         ${fields.map(([f, l]) => html`<option value=${f} ?selected=${f === W.pf}>${l}</option>`)}</select>
-      <textarea class="cellta" style="flex:1;min-width:260px;height:110px" aria-label="붙여넣을 내용" placeholder="엑셀에서 복사한 내용을 붙여넣으세요"
+      <textarea ${grow()} class="cellta" style="flex:1;min-width:260px" aria-label="붙여넣을 내용" placeholder="엑셀에서 복사한 내용을 붙여넣으세요"
         .value=${W.pt} @input=${(e: Event) => { W.pt = (e.target as HTMLTextAreaElement).value; }}></textarea>
       <button class="btn pri" @click=${apply}>넣기</button>
     </div>

@@ -7,8 +7,11 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { classes, type Curr, loadTerm, S, subjects, termCall, type Week } from "./state";
+import { classCond } from "./cond";
 import { inOrder } from "./busy";
 import { drafts } from "../../shared/ui/drafts";
+import { grow } from "../../shared/ui/textbox";
+import { innerTabs } from "./inner";
 
 type Cat = "수학" | "과학";
 const V: Record<Cat, { mode: "subject" | "class"; pick: number }> = { 수학: { mode: "subject", pick: 0 }, 과학: { mode: "subject", pick: 0 } };
@@ -78,20 +81,20 @@ export function planMain(app: App, cat: Cat): TemplateResult {
     <div class="sp"></div>${saving.size ? html`<span class="chip warn">저장 중…</span>` : html`<span class="chip ok">✓ 저장됨</span>`}</div>`;
   const grid = !weeks.length || !cols.length || !v.pick
     ? html`<div class="card"><div class="empty">${!cols.length || !opts.length ? `${cat} 과목이나 반이 없습니다. 설정에서 먼저 넣으세요.` : `주차가 없습니다. ${ed ? "‘+ 주차 추가’를 누르세요." : ""}`}</div></div>`
-    : html`<div class="gridwrap"><table class="g plan"><thead><tr><th class="fx" style="left:0;min-width:90px">주차</th>${cols.map((c) => html`<th style="min-width:170px">${c.name}</th>`)}</tr></thead>
+    : html`<div class="gridwrap tbox"><table class="g plan"><thead><tr><th class="fx" style="left:0;min-width:90px">주차</th>${cols.map((c) => html`<th style="min-width:170px">${c.name}</th>`)}</tr></thead>
       <tbody>${weeks.map((w) => html`<tr><td class="fx ${ed ? "click" : ""}" style="left:0" @click=${() => ed && editWeek(app, cat, w)}><b>${w.label}</b></td>
         ${cols.map((c) => {
           const [s, k] = sc(c.id);
           const cur = find(w.id, s, k);
           const busy = saving.has(key(w.id, s, k));
           return html`<td class="txt ${cur?.important ? "imp" : ""} ${busy ? "saving" : ""}">
-            <textarea aria-label=${`${w.label} ${c.name}`} ?readonly=${!ed} .value=${live(D.value(key(w.id, s, k), cur?.content ?? ""))}
+            <textarea ${grow()} aria-label=${`${w.label} ${c.name}`} ?readonly=${!ed} .value=${live(D.value(key(w.id, s, k), cur?.content ?? ""))}
               @input=${D.input(key(w.id, s, k))} @blur=${D.blur(key(w.id, s, k), cur?.content ?? "")}
               @change=${(e: Event) => saveText(app, w, s, k, e.target as HTMLTextAreaElement)}></textarea>
             ${ed ? html`<button class="star ${cur?.important ? "on" : ""}" title="중요 표시" aria-label="중요 표시" aria-pressed=${cur?.important ? "true" : "false"}
               @click=${() => saveCell(app, w, s, k, { toggleStar: true })}>${cur?.important ? "★" : "☆"}</button>` : nothing}</td>`;
         })}</tr>`)}</tbody></table></div>`;
-  return html`${head({ crumb: "수업 › 진도", title: `진도 ${cat}`, chips: html`<span class="chip">${weeks.length}주</span>`,
+  return html`${head({ cond: classCond(app), title: "진도", tabs: innerTabs(app, "plan"), tab: cat === "수학" ? "math" : "science", chips: html`<span class="chip">${weeks.length}주</span>`,
     actions: ed ? html`<button class="btn pri" @click=${() => editWeek(app, cat, null)}>+ 주차 추가</button>` : undefined })}
   <div class="content">${controls}${grid}<div class="note" style="margin-top:8px">칸에 쓰고 다른 곳을 누르면 그 칸만 저장됩니다. 주차 이름을 누르면 바꾸거나 삭제할 수 있습니다.</div></div>`;
 }

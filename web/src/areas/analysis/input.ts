@@ -9,6 +9,7 @@ import { can, type App } from "../../shell/app";
 import { A, codesOf, schoolOf } from "./state";
 import { deleteClick, E, openAgain, refetchAgain, reloadLatest, restoreClick, saveClick, touched } from "./editor";
 import { undoUpload, uploadBox, uploadButton } from "./upload";
+import { grow } from "../../shared/ui/textbox";
 
 const CODE: Partial<Record<QField, CodeKind>> = { form: "form", source: "source", qtype: "qtype", unit: "unit", difficulty: "difficulty", variant: "variant" };
 const CLS: Record<QField, string> = { no: "w-no", form: "w-sel", source: "w-sel", qtype: "w-sel", unit: "w-unit", difficulty: "w-sel", variant: "w-sel", content: "w-wide", note: "w-wide" };
@@ -53,7 +54,7 @@ export function inputMain(app: App): TemplateResult {
     ${b ? html`<div class="an-bar bk"><span>🗂 직전 저장본 보관 중 · <b>${ymdhm(b.saved_at)}</b> 저장 · ${b.n}문항${b.saved_by ? ` · ${b.saved_by}` : ""}</span><span class="sp"></span>
       ${ed ? html`<button class="btn sm" ?disabled=${E.busy} @click=${() => void restoreClick(app)}>이 저장본으로 되돌리기</button>` : nothing}</div>` : nothing}
     ${uploadBox(app)}
-    <div class="an-qwrap"><table class="an-q" aria-label="문항 입력 표">
+    <div class="an-qwrap tbox"><table class="an-q" aria-label="문항 입력 표">
       <thead><tr><th title="줄 순서(↑ 로 바꿈)">순서</th>${cols.map((c) => html`<th class=${CLS[c]}>${FIELD_LABEL[c]}</th>`)}<th class="w-act"></th></tr></thead>
       <tbody>${E.rows.map((_, i) => html`<tr><td class="idx">${i + 1}</td>${cols.map((c) => html`<td>${cell(app, i, c, ro)}</td>`)}
         <td class="act">${ro ? nothing : html`<button title="위로" aria-label=${`${i + 1}번째 줄 위로`} @click=${() => mv(i)}>↑</button><button title="삭제" aria-label=${`${i + 1}번째 줄 삭제`} @click=${() => { E.rows.splice(i, 1); touched(); app.redraw(); }}>✕</button>`}</td></tr>`)}</tbody>
@@ -64,6 +65,6 @@ export function inputMain(app: App): TemplateResult {
     <div class="card an-text">
       <label>총평 작성자<input aria-label="총평 작성자" ?disabled=${ro} maxlength="40" .value=${live(E.author)} @input=${(e: Event) => { E.author = (e.target as HTMLInputElement).value; touched(app); }} @change=${() => app.redraw()}></label>
       <label>비고 (내부 메모)<input aria-label="비고 (내부 메모)" ?disabled=${ro} .value=${live(E.memo)} @input=${(e: Event) => { E.memo = (e.target as HTMLInputElement).value; touched(app); }} @change=${() => app.redraw()}></label>
-      <label class="full">문항 분석 총평<textarea aria-label="문항 분석 총평" rows="8" ?disabled=${ro} .value=${live(E.comment)} @input=${(e: Event) => { E.comment = (e.target as HTMLTextAreaElement).value; touched(app); }} @change=${() => app.redraw()}></textarea></label>
+      <label class="full">문항 분석 총평<textarea ${grow()} aria-label="문항 분석 총평" ?disabled=${ro} .value=${live(E.comment)} @input=${(e: Event) => { E.comment = (e.target as HTMLTextAreaElement).value; touched(app); }} @change=${() => app.redraw()}></textarea></label>
     </div>`;
 }

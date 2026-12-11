@@ -1,4 +1,4 @@
-// 들어갈 수 없는 주소 안내(품질 97 재검수 X-2·1-5): 권한이 없는 화면·없는 주소·준비 중인 메뉴로 들어오면
+// 들어갈 수 없는 주소 안내(품질 97 재검수 X-2·1-5): 권한이 없는 화면·없는 주소·아직 열지 않은(꺼진) 메뉴로 들어오면
 // 말없이 다른 화면으로 보내지 않고, 왜 못 여는지와 갈 곳(단추)을 보인다. 주소는 그대로 둔다(무엇을 열려 했는지 보이게).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { ADMIN_MENU, MENUS } from "../shared/core/menu";
@@ -10,7 +10,7 @@ export type DenyKind = "perm" | "missing" | "soon";
 const TITLE: Record<DenyKind, string> = {
   perm: "이 화면을 볼 권한이 없습니다",
   missing: "찾는 화면이 없습니다",
-  soon: "아직 준비 중인 화면입니다",
+  soon: "아직 열지 않은 화면입니다",
 };
 
 /** 안내 카드. msg = 쉬운 말 한두 문장, go = 갈 곳(첫 단추) */
@@ -23,6 +23,13 @@ export function deniedMain(o: { kind: DenyKind; msg: string; go: { href: string;
       ${history.length > 1 ? html`<button class="btn" @click=${() => history.back()}>이전 화면으로</button>` : nothing}
     </div>
   </div></div></div>`;
+}
+
+/** 메뉴 안 세부 주소(화면 키) 판정 — 왼쪽 목록이 있는 메뉴는 모두 이것 하나로 정한다(화면_기준 5-4).
+ *  keys = 그 메뉴의 화면 목록 정의에 있는 키 전부(권한과 무관). 비었거나 목록에 있으면 null, 없으면 '찾는 화면이 없습니다' 안내 */
+export function unknownScreen(menu: string, want: string | undefined, keys: readonly string[], go: { href: string; label: string }): TemplateResult | null {
+  if (!want || keys.includes(want)) return null;
+  return deniedMain({ kind: "missing", msg: `‘${menu}’에 그런 화면이 없습니다. 주소가 잘못되었거나 없어진 화면입니다. 왼쪽 목록에서 골라 주세요.`, go });
 }
 
 /** 이 작업공간의 영역 표시 이름(권한과 무관, 서버 me.ws_areas — 옛 서버면 내 권한 영역에서) */
@@ -43,10 +50,10 @@ export function menuDenied(app: App, key: string): TemplateResult {
   if (known && !def.areas.some((a) => known.some((x) => x.workspace_id === app.ws && x.area === a))) {
     return deniedMain({ kind: "missing", msg: `${wsName ? `${wsName}에는` : "이 작업공간에는"} 이 화면이 없습니다. 위 메뉴에서 골라 주세요.`, go: home });
   }
-  const name = (def.nameFromArea && areaName(app, def.nameFromArea)) || def.name;
+  const name = def.name; // 위 메뉴 이름은 작업공간과 상관없이 하나(docs/화면_기준.md 1-2)
   const acc = app.me.access[app.ws] ?? {};
   if (app.me.user.is_owner || def.areas.some((a) => acc[a])) {
-    return deniedMain({ kind: "soon", msg: `‘${name}’ 화면은 아직 옮기는 중입니다. 준비되면 위 메뉴에 나타납니다.`, go: home });
+    return deniedMain({ kind: "soon", msg: `‘${name}’ 화면은 아직 열지 않았습니다. 열리면 위 메뉴에 나타납니다.`, go: home });
   }
   return deniedMain({ kind: "perm", msg: `이 계정에는 ‘${name}’ 화면을 쓸 권한이 없습니다. 필요하면 원장님께 권한을 요청해 주세요.`, go: home });
 }

@@ -8,6 +8,7 @@ import { ask, errMsg, leavingPage, toast, ymd } from "../../shared/ui/ui";
 import { type Home, redraw, rowCard, sapi } from "./studentpage";
 import { iqFileName, printAs } from "./print";
 import "./iq.css";
+import { grow } from "../../shared/ui/textbox";
 
 type Kind = "ps" | "record";
 const KO: Record<Kind, string> = { ps: "자소서", record: "생기부" };
@@ -24,7 +25,7 @@ addEventListener("beforeunload", (e) => { if (iqDirty() && !leavingPage()) { e.p
 
 export function iqHome(h: Home): TemplateResult {
   if (Q.kind) return practice();
-  const cell = (k: Kind) => (h.interviews[k] ? html`<button class="btn sm pri" @click=${() => open(k)}>연습하기</button> <span class="note">${h.interviews[k]}문항</span>` : html`<span class="note">미생성</span>`);
+  const cell = (k: Kind) => (h.interviews[k] ? html`<button class="btn sm" @click=${() => open(k)}>연습하기</button> <span class="note">${h.interviews[k]}문항</span>` : html`<span class="note">미생성</span>`);
   return html`<h1 class="stu-h">예상질문 연습</h1>${rowCard([
     ["학년도", String(h.school_year)], ["센터명", h.student.center], ["학생명", h.student.name], ["현재 학교", h.student.school_name], ["지원학교", h.target || "미정"],
     ["수학 담당", h.math_teacher], ["과학 담당", h.science_teacher], ["생기부 기반 연습", cell("record")], ["자소서 기반 연습", cell("ps")],
@@ -66,7 +67,7 @@ function practice(): TemplateResult {
         <div class="iq-sec"><b>🎯 출제 의도</b><div class="iq-txt">${q.intention || "내용 없음"}</div></div>
         ${q.tailQuestions.length ? html`<div class="iq-sec"><b>🔗 꼬리 질문</b><ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul></div>` : nothing}
         <div class="iq-sec iq-ans"><b>✍️ 내 답</b>
-          <textarea class="ps-ta" rows="10" maxlength="20000" aria-label="내 답" .value=${draft(q.title)}
+          <textarea ${grow()} class="ps-ta" maxlength="20000" aria-label="내 답" .value=${draft(q.title)}
             placeholder="해당 질문에 대한 면접 답변을 작성하십시오… (질문 탭을 이동해도 내용은 임시 유지되지만, 반드시 [답변 저장하기]를 눌러야 최종 서버에 저장됩니다.)"
             @input=${(e: Event) => { Q.drafts[q.title] = (e.target as HTMLTextAreaElement).value; redraw(); }}></textarea></div>
       </div></div>
@@ -93,8 +94,8 @@ function printPage(d: Resp, k: Kind, list: IqQ[]): TemplateResult {
   return html`<div class="iq-print" aria-hidden="true">
     <h1>${d.student.name} 학생 ${KO[k]} 기반 예상 면접 질문</h1>
     <div class="iq-pm">지원학교 ${d.target || "미정"} · ${ymd(new Date().toISOString())} 기준</div>
-    <table><thead><tr><th>질문</th><th>학생 답</th></tr></thead><tbody>
+    <div class="tbox"><table><thead><tr><th>질문</th><th>학생 답</th></tr></thead><tbody>
       ${list.map((q) => html`<tr><td><b>${q.title}</b><div>${q.mainQuestion}</div>${q.tailQuestions.length ? html`<ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul>` : nothing}</td>
         <td>${draft(q.title)}</td></tr>`)}
-    </tbody></table></div>`;
+    </tbody></table></div></div>`;
 }
