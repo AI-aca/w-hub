@@ -114,7 +114,8 @@ export default [
       if (old) await putBackup(tx, ws, k, old, me.email);
       const ver = await writePaper(tx, ws, k, p, c, me.email);
       const id = p?.id ?? (await paperOf(tx, ws, k))!.id; // 화면이 다음 저장에 base_id 로 보낼 시험 번호
-      await log(tx, me.email, "문항 분석 저장", { key: keyText(k), n: c.questions.length, force: b.force === true }, ws, AREA);
+      // paper_id: 첫 화면 '이어서 하기'가 그 시험이 지금도 있고 내 범위인지 찾는 번호(lib/home_recent.ts). 화면 응답은 그대로
+      await log(tx, me.email, "문항 분석 저장", { key: keyText(k), n: c.questions.length, force: b.force === true, paper_id: id }, ws, AREA);
       return { ok: true, n: c.questions.length, id, ver };
     },
   }),
@@ -135,7 +136,8 @@ export default [
       if (p) await putBackup(tx, ws, k, await dataOf(tx, p), me.email);
       else await tx`delete from exam_analysis.paper_backups where id = ${bk!.id}`;
       const ver = await writePaper(tx, ws, k, p, c, me.email);
-      await log(tx, me.email, "문항 분석 직전 저장본 되돌리기", { key: keyText(k), n: c.questions.length }, ws, AREA);
+      const pid = p?.id ?? (await paperOf(tx, ws, k))?.id ?? null; // 첫 화면 '이어서 하기'용 번호(응답은 그대로)
+      await log(tx, me.email, "문항 분석 직전 저장본 되돌리기", { key: keyText(k), n: c.questions.length, paper_id: pid }, ws, AREA);
       return { ok: true, n: c.questions.length, ver };
     },
   }),

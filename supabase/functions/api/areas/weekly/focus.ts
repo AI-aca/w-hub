@@ -10,7 +10,7 @@ import { type ACell, type AFollow, type ARec, computeAlerts } from "../../lib/we
 import { type Session, weeksOf } from "../../lib/weekly_eval.ts";
 import { cause, inWin, windowsOf } from "../../lib/weekly_focus.ts";
 import { rules } from "./actions.ts";
-import { evalData, mockWorld } from "./dashboard.ts";
+import { evalData, mockWorld, type TermPre } from "./dashboard.ts";
 
 export const KINDS = ["보충수업", "학생 상담", "학부모 상담", "과제 재제출", "기타"];
 const todayKST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
@@ -25,14 +25,16 @@ export async function assignOf(tx: Tx, termId: number) {
                   from class.session_cells c join class.sessions s on s.id = c.session_id
                   where s.term_id = ${termId} and s.kind = 'class' and c.subject_id is not null and c.staff_id is not null`;
 }
-/** 집중관리 차수(리포트 구간): k 를 주면 그 차수, 아니면 성적이 들어온 가장 최근 리포트(원본 latestK). 학생 한 명 화면 [실전특강] 탭도 이것을 쓴다 */
-export async function focusWin(tx: Tx, termId: number, k: unknown) {
+/** 집중관리 차수(리포트 구간): k 를 주면 그 차수, 아니면 성적이 들어온 가장 최근 리포트(원본 latestK). 학생 한 명 화면 [실전특강] 탭도 이것을 쓴다.
+ *  pre(첫 화면만): 같은 학기 자료를 이미 읽었으면 회차·기록을 다시 읽지 않는다(같은 표·같은 조건). */
+export async function focusWin(tx: Tx, termId: number, k: unknown, pre?: TermPre) {
   const [term] = await tx`select ends_on::text as ends_on from class.terms where id = ${termId}`;
-  const sessions = await sessionsOf(tx, termId);
+  const sessions = pre ? pre.sessions : await sessionsOf(tx, termId);
   const { weeks, weekOf } = weeksOf(sessions);
   const wins = windowsOf(weeks, term?.ends_on ?? null);
-  const used = new Set((await tx`select distinct r.session_id::int as id from class.records r join class.sessions s on s.id = r.session_id
-                                 where s.term_id = ${termId}`).map((x) => weekOf.get(x.id as number)));
+  const ids = pre ? pre.records.map((x) => x.session_id as number)
+    : (await tx`select distinct r.session_id::int as id from class.records r join class.sessions s on s.id = r.session_id where s.term_id = ${termId}`).map((x) => x.id as number);
+  const used = new Set(ids.map((id) => weekOf.get(id)));
   let w = wins.find((x) => x.k === Number(k));
   if (!w) w = [...wins].reverse().find((x) => used.has(x.upto)) ?? wins[0];
   return { wins, w };
@@ -54,15 +56,16 @@ export async function meStaff(tx: Tx, ws: string, email: string) {
 export const mineOf = (assign: readonly Record<string, unknown>[], me: string | null): string | null =>
   me && assign.some((x) => x.staff_id === me) ? me : null;
 
-/** 집중관리 계산(focusData 화면과 첫 화면이 같이 쓴다): 차수 구간·반마다 최종 하위 5명·맡은 반·과목마다 과목 하위 3명·그 구간 조치 기록 */
-export async function focusCalc(tx: Tx, t: { id: number; course_id: number }, k: unknown) {
-  const { wins, w } = await focusWin(tx, t.id, k);
+/** 집중관리 계산(focusData 화면과 첫 화면이 같이 쓴다): 차수 구간·반마다 최종 하위 5명·맡은 반·과목마다 과목 하위 3명·그 구간 조치 기록.
+ *  pre 는 첫 화면만 넘긴다(dashboard.ts termPre — 반마다 같은 표를 다시 읽지 않게, 계산은 같음). */
+export async function focusCalc(tx: Tx, t: { id: number; course_id: number }, k: unknown, pre?: TermPre) {
+  const { wins, w } = await focusWin(tx, t.id, k, pre);
   const assign = await assignOf(tx, t.id);
   const classes = await tx`select id::int as id, name, homeroom_staff_id from class.classes where course_id = ${t.course_id} and active order by sort, id`;
   const world = await mockWorld(tx, t); // 반마다 같은 학기 계산을 다시 하지 않게 한 번만(결과 같음)
   const out = [];
   for (const c of classes) {
-    const d = await evalData(tx, t.id, t.course_id, c.id as number, w.upto, world);
+    const d = await evalData(tx, t.id, t.course_id, c.id as number, w.upto, world, pre);
     const focus = focusTop(d.list)
       .map((r) => {
         const h1 = r.h1; // 1지망 판단 칸(원본 r.h1)
@@ -80,21 +83,22 @@ export async function focusCalc(tx: Tx, t: { id: number; course_id: number }, k:
   return { wins, w, assign, classes: out, follows };
 }
 
-/** 과목 경보 계산(alertsTerm 화면과 첫 화면이 같이 쓴다): 학기 전체 경보(상태 포함)·경보 기준·회차 칸 */
-export async function alertsCalc(tx: Tx, t: { id: number; course_id: number }) {
-  const r = await rules(tx, t.course_id);
+/** 과목 경보 계산(alertsTerm 화면과 첫 화면이 같이 쓴다): 학기 전체 경보(상태 포함)·경보 기준·회차 칸.
+ *  pre 는 첫 화면만 넘긴다(기준·과목·회차·기록·만점을 다시 읽지 않음, 같은 표·같은 조건). */
+export async function alertsCalc(tx: Tx, t: { id: number; course_id: number }, pre?: TermPre) {
+  const r = pre ? pre.r : await rules(tx, t.course_id);
   const a0 = (r.alert ?? {}) as Record<string, number>;
   const cfg = { drop: Number(a0.drop ?? 15), gap: Number(a0.gap ?? 20), rep: Number(a0.rep ?? 2), days: Number(a0.days ?? 7) };
-  const subjects = await tx`select id::int as id, name, category from class.subjects where course_id = ${t.course_id}`;
-  const sessions = await sessionsOf(tx, t.id);
+  const subjects = pre ? pre.subjects : await tx`select id::int as id, name, category from class.subjects where course_id = ${t.course_id}`;
+  const sessions = pre ? pre.sessions : await sessionsOf(tx, t.id);
   const cells = await tx`select c.session_id::int as session_id, c.class_id::int as class_id, c.subject_id::int as subject_id, c.staff_id
                          from class.session_cells c join class.sessions s on s.id = c.session_id where s.term_id = ${t.id} and s.kind = 'class'`;
   const students = await tx`select e.student_id, s.name, e.class_id::int as class_id from class.enrollments e join people.students s on s.id = e.student_id
                             where e.course_id = ${t.course_id} and e.status = 'active'`;
-  const records = await tx`select r.session_id::int as session_id, r.class_id::int as class_id, r.student_id, r.att, r.hw, r.nt, r.test::float as test,
+  const records = pre ? pre.records : await tx`select r.session_id::int as session_id, r.class_id::int as class_id, r.student_id, r.att, r.hw, r.nt, r.test::float as test,
                                   r.mock::float as mock, r.book, r.beh, r.act
                            from class.records r join class.sessions s on s.id = r.session_id where s.term_id = ${t.id}`;
-  const maxes = await tx`select m.session_id::int as session_id, m.subject_id::int as subject_id, m.max_score::float as m from class.mock_max m
+  const maxes = pre ? pre.maxes : await tx`select m.session_id::int as session_id, m.subject_id::int as subject_id, m.max_score::float as m from class.mock_max m
                          join class.sessions s on s.id = m.session_id where s.term_id = ${t.id}`;
   const mm = new Map(maxes.map((x) => [`${x.session_id}:${x.subject_id}`, x.m as number]));
   const def = (r.mock_default ?? {}) as Record<string, number>;
