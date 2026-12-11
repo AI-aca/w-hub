@@ -15,6 +15,7 @@ import * as W from "../../supabase/functions/api/lib/naesin_calc.ts";
 import { parseExtract, sha256 } from "./lib.ts";
 import { assertDifferent, assertWhub, explain, extract, resolveTarget } from "./run.ts";
 import { pgOptions } from "./conn.ts";
+import { type CenterHit, matchCenters, oneCenter } from "./centers.ts";
 import papersJob, { BY, YONSEI_REGIONS } from "./jobs/naesin_papers.ts";
 import resultsJob from "./jobs/naesin_results.ts";
 
@@ -44,13 +45,10 @@ export async function compareAll(sql: postgres.Sql | postgres.TransactionSql, pa
   };
   const chk = (where: string, type: string, a: unknown, b: unknown) => { res.values++; if (!same(a, b)) bad(where, type); };
 
-  // 센터: 옛 글자 → W-HUB 센터(옮기기와 같은 규칙: 같은 이름, 없으면 옛 이름 목록(aliases)에 있는 센터 하나, 지금 운영)
-  const centers = await sql`select id::int as id, workspace_id as ws, name, display_name, kind, aliases from org.centers where kind = 'current'` as unknown as J[];
-  const centerOf = (region: string): J | null => {
-    const ws = wsOf(region), list = centers.filter((c) => c.ws === ws);
-    const al = list.filter((c) => (c.aliases as string[]).includes(region));
-    return list.find((c) => c.name === region) ?? (al.length === 1 ? al[0] : null);
-  };
+  // 센터: 옛 글자 → W-HUB 센터(옮기기와 같은 DB 함수 org.center_match(0021), 지금 운영 센터 한 곳일 때만 — 과거 자료용만 맞거나 둘 이상이면 없음)
+  const regions = [...(P.rows as J[]), ...(R.rows as J[])].map((x) => x.region).filter((x): x is string => typeof x === "string");
+  const centers = await matchCenters(sql, regions.map((r): [string, string] => [wsOf(r), r]));
+  const centerOf = (region: string): CenterHit | null => oneCenter(centers.get(`${wsOf(region)}|${region}`), true);
   const regionOfCenter = new Map<number, string>();
   const rows = P.rows as J[];
   for (const r of rows.filter((x) => x.t === "region")) {

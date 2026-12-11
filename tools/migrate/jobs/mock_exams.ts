@@ -3,7 +3,8 @@
 // 기준: docs/인수인계/57_구분_기준.md, 작업 카드 docs/tasks/4_모의고사.md 2-2·2-4·4-D, 대조표 51번 7절·17절.
 //
 // 무엇을 하나
-//  1) 센터: 옛 센터 글자마다 작업공간 A 센터 명부에서 찾는다(이름이 같은 센터, 없으면 옛 이름 목록 aliases(0021)에 그 글자가 든 센터 — 이름의 꼴은 보지 않음). 없으면 과거 자료용(kind 'past')으로 만든다.
+//  1) 센터: 옛 센터 글자마다 작업공간 A 센터 명부에서 찾는다(DB 함수 org.center_match(0021) — 이름이나 옛 이름 목록 aliases 에 그 글자가 든 센터,
+//     지금 운영 센터가 먼저, 이름의 꼴은 보지 않음. 둘 이상이면 막음). 없으면 과거 자료용(kind 'past')으로 만든다.
 //     작업공간 B은 보지 않는다(옛 '별빛' 은 작업공간 A 과거 자료용으로 따로 만든다, 57번 F-3).
 //  2) 시험: 옛 시험 한 줄 = W-HUB 시험 하나(legacy_ref 'mock.exams:<id>'). 문항·커트라인(이름 있는 줄)·응시 줄(옛 순서 = NO)·점수(값 있는 칸만).
 //     형성평가(제목에 '형성평가')는 '모의 종합 반영 안 함'(Q-09). 시행일은 옛 값 그대로(9개 모두 빈칸 → 빈칸, Q-08).
@@ -98,9 +99,7 @@ cm as (
   select ct.text, ct.n, h.id as center_id, h.name as center_name, coalesce(h.kind, 'past') as kind, h.id is null as fresh, coalesce(h.hits, 0) as hits
   from ct left join lateral (
     select c.id, c.name, c.kind, count(*) over () as hits
-    from org.centers c
-    where c.workspace_id = 'weiz' and (c.name = ct.text or (ct.text = any(c.aliases)
-          and not exists (select 1 from org.centers e2 where e2.workspace_id = 'weiz' and e2.name = ct.text)))
+    from org.center_match('weiz', ct.text) c
   ) h on true
 ),
 dc as (
@@ -399,7 +398,7 @@ k as (${SRC_CHECK("kept")})
 select jsonb_build_object(
   'rows', (select count(*) from _xe),
   'centers', (select count(*) from (select distinct s->>'center' as t from _xe, jsonb_array_elements(j->'students') s) q
-              where exists (select 1 from org.centers c where c.workspace_id = 'weiz' and (c.name = q.t or q.t = any(c.aliases)))),
+              where exists (select 1 from org.center_match('weiz', q.t))),
   'takers', (select count(*) from att) + ((select * from k)->>'takers')::int,
   'scores', (select count(*) from sc) + ((select * from k)->>'scores')::int,
   'score_sum10', (select coalesce((sum(score) * 10)::bigint, 0) from sc) + ((select * from k)->>'score_sum10')::bigint,

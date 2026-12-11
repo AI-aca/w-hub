@@ -332,4 +332,41 @@ Deno.test({ name: "센터 표기 바꿈: 옛 꼴·새 꼴 어느 상태에서도
   await sql`update org.centers set aliases = '{달빛}' where id = ${id}`;
 }});
 
+// 센터 겹침(0021 검수 높음 1): 한 글자가 두 센터를 가리키는 상태는 DB 가 막고(관리 화면은 알아듣기 쉬운 말로), 그래도 겹친 자료가 있으면
+// 가져오기가 지금 운영 센터를 먼저 고르고(과거 자료용은 지금 운영 센터에 없을 때만), 지금 운영 센터 둘이면 고르지 않고 막는다.
+// 겹친 자료는 트리거를 잠시 끄고 만든다(0021 앞에 생긴 자료 흉내, 시험 DB 에서만). 도구 넷의 같은 경우는 tests/migrate/center_match_test.ts.
+Deno.test({ name: "센터 겹침: 관리 화면이 막고, 겹친 자료가 있어도 지금 운영 센터 먼저 · 둘이면 막음", ...opts, fn: async () => {
+  const san = C["산본"];
+  const force = (q: string) => sql.unsafe(`set session_replication_role = replica; ${q}; set session_replication_role = origin`).simple();
+  const ctr = ok200(await W(T.owner, "orgList")).centers.find((x: J) => x.id === san);
+  const r = await W(T.owner, "centerSave", { id: san, name: "달빛", sort: ctr.sort, active: true, stamp: ctr.stamp });
+  eq(r.status, 400, JSON.stringify(r.json));
+  ok(String(r.json.error).includes("달빛(지역)") && String(r.json.error).includes("한 글자는 한 센터만"), r.json.error);
+  eq((await sql`select name from org.centers where id = ${san}`)[0].name, "산본", "바뀌지 않음");
+  const b = base([{ name: "마루", center: "달빛", m: [1, 1], s: [1] }], { round: 31 });
+  try {
+    await force(`insert into org.centers (workspace_id, name, kind) values ('weiz', '달빛', 'past')`);
+    const c = ok200(await W(T["imp-adm"], "mockImportCheck", b));
+    eq([c.errors, c.reg, c.keep], [[], 1, 0], "과거 자료용 '달빛' 이 아니라 지금 운영 센터"); // 고치기 전: 과거 자료용에 붙어 보존용 기록
+    eq(c.centers.map((x: J) => [x.text, x.name, x.kind]), [["달빛", "달빛(지역)", "current"]]);
+    await force(`delete from org.centers where workspace_id = 'weiz' and name = '달빛' and kind = 'past'; update org.centers set aliases = '{달빛}' where id = ${san}`);
+    const c2 = ok200(await W(T["imp-adm"], "mockImportCheck", b));
+    eq(c2.errors.length, 1);
+    ok(c2.errors[0].includes("어느 것인지 정할 수 없습니다"), c2.errors[0]);
+  } finally {
+    await force(`delete from org.centers where workspace_id = 'weiz' and name = '달빛' and kind = 'past'; update org.centers set aliases = '{}' where id = ${san}`);
+  }
+  // 옛 이름 30개 한도(검수 낮음 3): 이름을 31번째로 바꾸면 500 이 아니라 알아듣는 말로 거절, 아무것도 안 바뀜
+  try {
+    await sql`update org.centers set aliases = ${Array.from({ length: 30 }, (_, i) => `가상옛이름${i}`)} where id = ${san}`;
+    const c3 = ok200(await W(T.owner, "orgList")).centers.find((x: J) => x.id === san);
+    const r3 = await W(T.owner, "centerSave", { id: san, name: "가상새이름", sort: c3.sort, active: true, stamp: c3.stamp });
+    eq(r3.status, 400, JSON.stringify(r3.json));
+    ok(String(r3.json.error).includes("30개까지"), r3.json.error);
+    eq((await sql`select name, cardinality(aliases) as n from org.centers where id = ${san}`)[0], { name: "산본", n: 30 });
+  } finally {
+    await sql`update org.centers set aliases = '{}' where id = ${san}`;
+  }
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });
