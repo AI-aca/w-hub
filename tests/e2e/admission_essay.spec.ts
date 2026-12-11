@@ -57,7 +57,7 @@ test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리
   const cid = (n: string) => centers.find((c) => c.workspace_id === "weiz" && c.name === n).id;
   const m = (role: string, ids: number[] | null = null) => ({ workspace_id: "weiz", area: "admission", role, center_ids: ids });
   for (const [e, ms, n] of [["es-vw@test.kr", [m("viewer")], "자소열람"], ["es-ed@test.kr", [m("editor")], "자소입력"], ["es-ad@test.kr", [m("admin")], "자소관리"],
-    ["es-sed@test.kr", [m("editor", [cid("송도")])], "송도입력"]] as [string, J[], string][]) {
+    ["es-sed@test.kr", [m("editor", [cid("송도")])], "소라입력"]] as [string, J[], string][]) {
     await token(request, e, n);
     await call(request, "userSave", { email: e, status: "approved", memberships: [...ms, { workspace_id: "weiz", area: "students", role: "viewer", center_ids: null }] });
     await token(request, e, n);

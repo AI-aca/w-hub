@@ -1,7 +1,7 @@
 // 2028 영재학교반(2028win) → 수업(주말반)
 // 원본: School Record 프로젝트 weiz2028 스키마(읽기만). 대상: class.* · calendar.events · people.students · org.staff
 // - 반·과목·강사 이름 → id. 글 속 HTML(굵게·색)은 지우고 '중요' 표시로 바꾼다. 셀 색칠·열 너비는 옮기지 않는다.
-// - 학생: 센터 "소라센터" → 소라(앞부분 일치), 학년(중2 등) → 중1 입학 연도 = 2026 - 학년 + 1. 같은 학생은 옛 id(student_aliases)로 다시 찾는다.
+// - 학생: 센터 "소라센터" → 소라(이름이 같은 센터 → 옛 이름 목록 aliases(0021) → 앞부분 일치 차례), 학년(중2 등) → 중1 입학 연도 = 2026 - 학년 + 1. 같은 학생은 옛 id(student_aliases)로 다시 찾는다.
 // - 시간표·진도·업무 일정은 그 학기에 아직 자료가 없을 때만 넣는다(W-HUB 에서 고친 것을 덮지 않음).
 import type { Job } from "../lib.ts";
 
@@ -102,7 +102,10 @@ begin
   for x in select r from _in, jsonb_array_elements(d->'rows') r where r->>'t' = 'student' loop
     select student_id into sid from people.student_aliases where source = 'weiz2028' and source_key = x->>'key';
     if sid is null then
-      select id into cen from org.centers where workspace_id = ws and x->>'center' <> '' and name like (x->>'center') || '%' order by sort limit 1;
+      -- 이름이 같은 센터 → 옛 이름 목록(aliases, 0021)에 있는 센터 → 이름이 그 글자로 시작하는 센터(옛 규칙) 차례, 같으면 sort 순
+      select id into cen from org.centers where workspace_id = ws and x->>'center' <> ''
+        and (name = x->>'center' or (x->>'center') = any(aliases) or name like (x->>'center') || '%')
+        order by (name = x->>'center') desc, ((x->>'center') = any(aliases)) desc, sort limit 1;
       select id into sid from people.students where workspace_id = ws and status = 'active' and name = x->>'name' and name_no = 0
         and coalesce(center_id, 0) = coalesce(cen, 0) and school_name = x->>'school';
       if sid is null then

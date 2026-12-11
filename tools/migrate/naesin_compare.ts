@@ -44,11 +44,12 @@ export async function compareAll(sql: postgres.Sql | postgres.TransactionSql, pa
   };
   const chk = (where: string, type: string, a: unknown, b: unknown) => { res.values++; if (!same(a, b)) bad(where, type); };
 
-  // 센터: 옛 글자 → W-HUB 센터(옮기기와 같은 규칙: 같은 이름 또는 '글자(…)' 하나, 지금 운영)
-  const centers = await sql`select id::int as id, workspace_id as ws, name, display_name, kind from org.centers where kind = 'current'` as unknown as J[];
+  // 센터: 옛 글자 → W-HUB 센터(옮기기와 같은 규칙: 같은 이름, 없으면 옛 이름 목록(aliases)에 있는 센터 하나, 지금 운영)
+  const centers = await sql`select id::int as id, workspace_id as ws, name, display_name, kind, aliases from org.centers where kind = 'current'` as unknown as J[];
   const centerOf = (region: string): J | null => {
     const ws = wsOf(region), list = centers.filter((c) => c.ws === ws);
-    return list.find((c) => c.name === region) ?? (list.filter((c) => c.name.startsWith(region + "(")).length === 1 ? list.find((c) => c.name.startsWith(region + "(")) : null);
+    const al = list.filter((c) => (c.aliases as string[]).includes(region));
+    return list.find((c) => c.name === region) ?? (al.length === 1 ? al[0] : null);
   };
   const regionOfCenter = new Map<number, string>();
   const rows = P.rows as J[];

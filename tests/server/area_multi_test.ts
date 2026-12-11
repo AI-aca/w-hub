@@ -98,18 +98,18 @@ Deno.test({ name: "naesinBoot·naesinSubjectSave(성적내신·분석): 권한 �
   }
   // 센터 범위: 성적내신(소라)이 닫히고 분석(다래)만 열리면, 쓰는 권한은 분석 것 → 소라 과목은 못 고치고 다래는 됨
   await ready("scores_naesin", false); await ready("analysis", true);
-  eq((await W(T.nX, "naesinSubjectSave", { center_id: C["송도"], name: "가상과목송도", layout: "basic" })).status, 403, "닫힌 영역(성적내신)의 센터 범위로 통과하지 않음");
-  ok200(await W(T.nX, "naesinSubjectSave", { center_id: C["청라"], name: "가상과목청라", layout: "basic" }));
+  eq((await W(T.nX, "naesinSubjectSave", { center_id: C["송도"], name: "가상과목소라", layout: "basic" })).status, 403, "닫힌 영역(성적내신)의 센터 범위로 통과하지 않음");
+  ok200(await W(T.nX, "naesinSubjectSave", { center_id: C["청라"], name: "가상과목다래", layout: "basic" }));
   await ready("scores_naesin", true); await ready("analysis", false);
-  ok200(await W(T.nX, "naesinSubjectSave", { center_id: C["송도"], name: "가상과목송도2", layout: "basic" }));
-  eq((await W(T.nX, "naesinSubjectSave", { center_id: C["청라"], name: "가상과목청라2", layout: "basic" })).status, 403, "닫힌 영역(분석)의 센터 범위로 통과하지 않음");
+  ok200(await W(T.nX, "naesinSubjectSave", { center_id: C["송도"], name: "가상과목소라2", layout: "basic" }));
+  eq((await W(T.nX, "naesinSubjectSave", { center_id: C["청라"], name: "가상과목다래2", layout: "basic" })).status, 403, "닫힌 영역(분석)의 센터 범위로 통과하지 않음");
   await ready("analysis", false);
 }});
 
 // 검수 K4mN [중간-1]: 두 영역을 서로 다른 센터 범위로 관리하고 둘 다 열려 있으면, 앞 영역(성적내신) 범위만 보고 뒤 영역(분석) 담당 센터를 막던 문제.
 // 기대: 요청한 센터를 허용하는 '관리 권한 있고 열린' 영역이 하나라도 있으면 통과. 아니면 전처럼 막는다(권한 단계 부족·닫힌 영역의 범위로는 통과 안 함).
 Deno.test({ name: "naesinSubjectSave 센터 범위: 열린 관리 영역 중 하나라도 그 센터를 허용하면 통과, 넓어져 새는 길 없음", ...opts, fn: async () => {
-  const S = C["송도"], CH = C["청라"], HG = C["한강(김포)"];
+  const S = C["송도"], CH = C["청라"], HG = C["달빛(지역)"];
   type R = [string, number[] | null]; // [단계, 센터 범위(null = 전체)]
   const acc: [string, { scores_naesin?: R; analysis?: R }][] = [
     ["zNs", { scores_naesin: ["admin", [S]] }],                                   // 성적만
@@ -148,9 +148,9 @@ Deno.test({ name: "naesinSubjectSave 센터 범위: 열린 관리 영역 중 하
   // 고치기·지우기(id 가 있는 저장)도 같은 규칙: 문제의 계정이 둘 다 열린 상태에서 다래 과목을 끄고 켠다, 달빛 과목은 못 건드린다
   await ready("scores_naesin", true); await ready("analysis", true);
   const sub = async (cid: number, name: string) => (await sql`select id::int as id from exam_analysis.subjects where center_id = ${cid} and name = ${name}`)[0].id as number;
-  ok200(await W(T.owner, "naesinSubjectSave", { center_id: HG, name: "가상한강", layout: "basic" }));
-  ok200(await W(T.zNsAc, "naesinSubjectSave", { center_id: CH, name: "가상청라고침", layout: "basic" }));
-  const chId = await sub(CH, "가상청라고침"), hgId = await sub(HG, "가상한강");
+  ok200(await W(T.owner, "naesinSubjectSave", { center_id: HG, name: "가상달빛", layout: "basic" }));
+  ok200(await W(T.zNsAc, "naesinSubjectSave", { center_id: CH, name: "가상다래고침", layout: "basic" }));
+  const chId = await sub(CH, "가상다래고침"), hgId = await sub(HG, "가상달빛");
   ok200(await W(T.zNsAc, "naesinSubjectSave", { center_id: CH, id: chId, sort: 3, active: false }));
   ok200(await W(T.zNsAc, "naesinSubjectSave", { center_id: CH, id: chId, delete: true }));
   eq((await W(T.zNsAc, "naesinSubjectSave", { center_id: HG, id: hgId, sort: 1, active: false })).json.code, "forbidden", "범위 밖 센터 과목 고치기");

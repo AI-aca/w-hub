@@ -52,7 +52,7 @@ function makeExam(r: () => number) {
     const m = math.items.map((it) => (only < 0.1 ? null : score(it.max)));
     const s = sci.items.map((it) => (only > 0.9 ? null : score(it.max)));
     const g = r() < 0.4 ? bigGrade : pick(["", "초6", "중1", "중2", "중3"]);
-    return { name: r() < 0.04 ? "" : `학생${i}`, center: pick(["송도", "청라", "한강", "세종", "대치"]), grade: g, m, s };
+    return { name: r() < 0.04 ? "" : `학생${i}`, center: pick(["송도", "청라", "달빛", "세종", "대치"]), grade: g, m, s };
   });
   const cut = () => (r() < 0.3 ? null : Math.round(r() * 1200) / 10);
   const cutoffs = Array.from({ length: int(0, 5) }, (_, i) => ({ name: `줄${i}`, math: cut(), sci: cut() }));

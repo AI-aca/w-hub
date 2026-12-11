@@ -28,9 +28,9 @@ export interface CompareResult {
 
 const same = (a: unknown, b: unknown) => { try { deepStrictEqual(a, b); return true; } catch { return false; } };
 
-/** 옛 센터 글자 → W-HUB 센터 이름: 이름이 같거나 '글자(…)' 하나(옮기기 작업과 같은 규칙) */
-const centerFor = (centers: { name: string }[], text: string) => centers.find((c) => c.name === text)?.name ??
-  (centers.filter((c) => c.name.startsWith(text + "(")).length === 1 ? centers.find((c) => c.name.startsWith(text + "("))!.name : null);
+/** 옛 센터 글자 → W-HUB 센터 이름: 이름이 같은 센터, 없으면 옛 이름 목록(aliases)에 그 글자가 있는 센터 하나(옮기기 작업과 같은 규칙) */
+const centerFor = (centers: { name: string; aliases: string[] }[], text: string) => centers.find((c) => c.name === text)?.name ??
+  (centers.filter((c) => c.aliases.includes(text)).length === 1 ? centers.find((c) => c.aliases.includes(text))!.name : null);
 
 export async function compareAll(sql: postgres.Sql, raw: unknown): Promise<CompareResult> {
   const data = parseExtract(raw);
@@ -39,7 +39,7 @@ export async function compareAll(sql: postgres.Sql, raw: unknown): Promise<Compa
     res.diffs[type] = (res.diffs[type] ?? 0) + 1;
     if (res.examples.length < 30) res.examples.push(`${where} ${type}`);
   };
-  const centers = await sql`select name from org.centers where workspace_id = 'weiz'` as unknown as { name: string }[];
+  const centers = await sql`select name, aliases from org.centers where workspace_id = 'weiz'` as unknown as { name: string; aliases: string[] }[];
   // 학생이 정해진 응시자 = 별칭(source 'mock', '이름⏐센터글자')이 있는 사람. 나머지는 보존용 기록이어야 한다(옵션·확인 결과에 따라 달라짐)
   const alias = new Map((await sql`select source_key, student_id::text as sid from people.student_aliases where source = 'mock'`).map((a) => [a.source_key as string, a.sid as string]));
   for (const x of data.rows as J[]) {
