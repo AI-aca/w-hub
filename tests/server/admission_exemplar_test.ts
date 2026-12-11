@@ -308,6 +308,28 @@ Deno.test({ name: "학생 목록(admList)의 끝나지 않은 작업: 한 번 �
   await sql`delete from core.jobs where target->>'student_id' = any(${sids}) or target->>'exemplar_file_id' = '999999'`;
 }});
 
+Deno.test({ name: "입시 SV2: admExList ver 반환 · admExUpdate ver 일치 200 · 불일치 409(재조회 최신 확인) · 생략 호환 200 · 잘못된 타입 400", ...opts, fn: async () => {
+  const list0 = ok200(await W(T.ad, "admExList", { category: "math_research" }));
+  const row0 = list0.rows[0] as J;
+  eq(typeof row0.ver, "number", "admExList 각 항목에 ver 포함");
+  // ver 잘못된 타입 → 400
+  for (const bad of [null, true, false, "abc", -1, 1.5, [], {}]) {
+    const r = await W(T.ad, "admExUpdate", { id: row0.id, category: row0.category, content: row0.content, ver: bad });
+    eq(r.status, 400, `잘못된 ver=${JSON.stringify(bad)}`);
+  }
+  // ver 일치 → 200 + 새 ver 반환
+  const u1 = ok200(await W(T.ad, "admExUpdate", { id: row0.id, category: row0.category, content: "가상 버전 일치 수정", ver: row0.ver }));
+  eq(u1.ver, row0.ver + 1, "새 ver 반환");
+  // 옛 ver → 409 conflict, 재조회 시 최신 내용·ver 확인
+  const clash = await W(T.ad, "admExUpdate", { id: row0.id, category: row0.category, content: "가상 옛 버전 덮어쓰기", ver: row0.ver });
+  eq([clash.status, clash.json.code], [409, "conflict"], "옛 ver 409 conflict");
+  const latest = (ok200(await W(T.ad, "admExList", { category: row0.category })).rows as J[]).find((x) => x.id === row0.id)!;
+  eq([latest.content, latest.ver], ["가상 버전 일치 수정", u1.ver], "재조회 시 최신 행·ver 확인");
+  // ver 생략 → 기존 호환 200
+  const u2 = ok200(await W(T.ad, "admExUpdate", { id: row0.id, category: row0.category, content: "가상 생략 호환 수정" }));
+  eq(u2.ver, u1.ver + 1, "ver 생략 호환 200");
+}});
+
 Deno.test({ name: "끝: 시험 DB 영역 다시 끄기·연결 닫기", ...opts, fn: async () => {
   globalThis.fetch = real;
   await sql`update core.workspace_areas set ready = false where area = 'admission'`;

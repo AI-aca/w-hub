@@ -564,4 +564,45 @@ Deno.test({ name: "이름 빈칸 글자: NBSP·전각 빈칸·BOM 등이 든 저
   }
 }});
 
+Deno.test({ name: "학생 SV3: studentGet 수강 중 반(active_classes) · studentArchive 선택 빠짐(leave_classes) · 호환·타입 400", ...opts, fn: async () => {
+  const sd = C["weiz:송도"];
+  const s1 = (await W(T.owner, "studentSave", { name: "가상보관유지", center_id: sd })).json.id as string;
+  const s2 = (await W(T.owner, "studentSave", { name: "가상보관정리", center_id: sd })).json.id as string;
+  const courses = (await W(T.owner, "classMeta")).json.courses as J[];
+  const open = courses.find((c) => c.name === "2028 영재학교반")!.id as number;
+  eq((await W(T.owner, "classSetup", { kind: "class", course_id: open, name: "SV3반" })).status, 200);
+  const clsId = ((await W(T.owner, "classMeta")).json.classes as J[]).find((k) => k.name === "SV3반")!.id as number;
+  eq((await W(T.owner, "rosterAdd", { course_id: open, student_ids: [s1, s2] })).status, 200);
+  for (const sid of [s1, s2]) {
+    const r0 = ((await W(T.owner, "rosterList", { course_id: open })).json.rows as J[]).find((x) => x.student_id === sid)!;
+    eq((await W(T.owner, "rosterSave", { course_id: open, student_id: sid, class_id: clsId, status: "active", ver: r0.ver })).status, 200);
+  }
+  // studentGet: 관리 권한(보관 창 안내용)과 원장은 active_classes 반환, 수업 권한 없는 일반 열람(vw)은 빈 배열
+  const gAdm = (await W(T.adm, "studentGet", { id: s2 })).json;
+  eq(gAdm.active_classes, [{ course_id: open, course: "2028 영재학교반", course_active: true, class_id: clsId, class_name: "SV3반" }]);
+  eq((await W(T.vw, "studentGet", { id: s2 })).json.active_classes, [], "수업 권한 없는 일반 열람은 빈 목록");
+  // leave_classes 잘못된 타입 400
+  for (const bad of ["true", 1, 0, null, [], {}]) {
+    const r = await W(T.adm, "studentArchive", { id: s1, archived: true, leave_classes: bad });
+    eq(r.status, 400, `잘못된 leave_classes=${JSON.stringify(bad)}`);
+  }
+  // leave_classes 생략 · false 시 기존대로 반 등록 유지(하위 호환 100%)
+  eq((await W(T.adm, "studentArchive", { id: s1, archived: true })).json, { ok: true });
+  eq((await sql`select status from class.enrollments where course_id = ${open} and student_id = ${s1}`)[0].status, "active", "생략 시 수강 유지");
+  eq((await W(T.adm, "studentArchive", { id: s1, archived: false })).status, 200);
+  eq((await W(T.adm, "studentArchive", { id: s1, archived: true, leave_classes: false })).json, { ok: true });
+  eq((await sql`select status from class.enrollments where course_id = ${open} and student_id = ${s1}`)[0].status, "active", "false 시 수강 유지");
+  // leave_classes: true 시 left 전환 + ver 증가 + 수강 빼기/학생 보관 감사 로그 기록
+  const verBefore = (await sql`select ver from class.enrollments where course_id = ${open} and student_id = ${s2}`)[0].ver as number;
+  const ar = await W(T.adm, "studentArchive", { id: s2, archived: true, leave_classes: true });
+  eq([ar.status, ar.json.ok, ar.json.left_classes], [200, true, 1]);
+  const [enAfter] = await sql`select status, ver from class.enrollments where course_id = ${open} and student_id = ${s2}`;
+  eq([enAfter.status, enAfter.ver], ["left", verBefore + 1], "left 전환 및 ver 증가");
+  eq((await W(T.adm, "studentGet", { id: s2 })).json.active_classes, [], "정리 후 active_classes 비어 있음");
+  const hist = (await W(T.owner, "studentGet", { id: s2 })).json.history as J[];
+  ok(hist.some((h) => h.area === "class" && h.action === "수강 빼기" && h.detail?.course === "2028 영재학교반"), "수강 빼기 변경 기록 남음");
+  const [arLog] = await sql`select detail from core.audit_log where workspace_id = 'weiz' and area = 'students' and action = '학생 보관' and detail->>'id' = ${s2} order by id desc limit 1`;
+  eq(arLog.detail.left_classes, 1, "학생 보관 감사 로그에 left_classes 기록");
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });
