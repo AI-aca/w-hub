@@ -23,7 +23,7 @@ export const A = {
   center: 0, year: 0, subject: "", level: "", school: 0, grade: 1, sem: 0, period: "",
   list: null as PaperItem[] | null, listKey: "",
   marks: null as NaesinMarks | null, marksKey: "",
-  listScope: "school" as "school" | "school_all" | "all",
+  listScope: "all" as "school" | "school_all" | "all",
 };
 
 const PICK = (ws: string) => `whub.analysis.pick.${ws}`;
