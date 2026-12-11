@@ -160,10 +160,10 @@ Deno.test({ name: "입시 정보: 지원학교·담당·참고용(입력) · 입
   eq([(await sql`select school_year from people.student_tracks where id = ${K.Y}`)[0].school_year, ch.track_ver], [2030, y.track_ver + 1], "같은 등록 줄의 학년도만 바뀜");
   eq((await W(T.ad, "admProfileSave", { track_id: K.Y, ver: y.ver, track_ver: ch.track_ver, school_year: 1999 })).json.error, "입시 학년도를 확인하세요(예: 2028).");
   // 이름·학교·연락처는 [학생] 것 그대로(입시 화면에서 받지 않음)
-  ok200(await W(T.ed, "admProfileSave", { track_id: K.B, ver: 0, name: "바꾼이름", school_name: "바꾼학교", target_school: "가상청라만과고" }));
+  ok200(await W(T.ed, "admProfileSave", { track_id: K.B, ver: 0, name: "바꾼이름", school_name: "바꾼학교", target_school: "가상다래만과고" }));
   eq((await sql`select name, school_name from people.students where id = ${S.B}`)[0], { name: "가상과나", school_name: "가상중" });
   // 지원학교 고르기 목록: 맡은 센터 학생 것만(소라만 맡은 입력에게는 다래 학생의 지원학교 이름이 안 보임, PR #55 검수 알림)
-  eq([ok200(await W(T.ed, "admList")).schools.includes("가상청라만과고"), ok200(await W(T.sed, "admList")).schools.includes("가상청라만과고")], [true, false]);
+  eq([ok200(await W(T.ed, "admList")).schools.includes("가상다래만과고"), ok200(await W(T.sed, "admList")).schools.includes("가상다래만과고")], [true, false]);
   const logs = await sql`select detail::text as d from core.audit_log where action = '입시 정보 고치기'`;
   eq([logs.length > 0, logs.some((x) => /가상/.test(x.d))], [true, false], "기록에 학생·담당·학교 이름 없음(바뀐 칸 이름만)");
 }});
@@ -182,9 +182,9 @@ Deno.test({ name: "학생 링크·문자: 24자 링크(DB 에는 지문만)·다
   ok200(await W(T.ad, "admSmsNoticeSave", { notice: "  가상 안내 문장입니다.\r\n둘째 줄  " }));
   const l3 = ok200(await W(T.ed, "admLink", { track_id: K.A, sms: true }));
   eq(l3.notice, "가상 안내 문장입니다.\n둘째 줄");
-  const t = smsText("송도", "가상과가", "https://x/?student=abc", l3.notice);
-  ok(t.startsWith("[와이즈만 송도]\n\n과학고 합격을 위한 개별 관리 링크를 보내드립니다.") && t.includes("작성해 주세요.\n가상 안내 문장입니다.\n둘째 줄\n* 모바일이 아닌") && t.endsWith("링크를 외부 유출하지 말아주세요."), "원본 문구 모양");
-  ok(!smsText("송도", "가", "u", "").includes("\n\n*") && smsText("송도", "가", "u", "").includes("작성해 주세요.\n* 모바일"), "안내가 없으면 그 줄을 뺌");
+  const t = smsText("소라", "가상과가", "https://x/?student=abc", l3.notice);
+  ok(t.startsWith("[와이즈만 소라]\n\n과학고 합격을 위한 개별 관리 링크를 보내드립니다.") && t.includes("작성해 주세요.\n가상 안내 문장입니다.\n둘째 줄\n* 모바일이 아닌") && t.endsWith("링크를 외부 유출하지 말아주세요."), "원본 문구 모양");
+  ok(!smsText("소라", "가", "u", "").includes("\n\n*") && smsText("소라", "가", "u", "").includes("작성해 주세요.\n* 모바일"), "안내가 없으면 그 줄을 뺌");
   eq((await W(T.ad, "admSmsNoticeSave", { notice: "가".repeat(1001) })).json.error, "문자 추가 안내는 1000자까지입니다.");
   // 새 링크(관리): 앞 링크는 바로 막힘
   const n1 = ok200(await W(T.ad, "admLink", { track_id: K.A, renew: true }));

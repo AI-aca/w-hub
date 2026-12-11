@@ -769,7 +769,7 @@ insert into _undo select jsonb_build_object(
 
 const job: Job = {
   id: "sci",
-  source: "YONSEIIE science · 과학고(students·personal_statements·teacher_feedbacks·ai_feedback_history·ps_annotations·interview_practice·parsed_records·record_basis·settings·저장소 목록)",
+  source: "옛 DB(과학고·외고) science · 과학고(students·personal_statements·teacher_feedbacks·ai_feedback_history·ps_annotations·interview_practice·parsed_records·record_basis·settings·저장소 목록)",
   target: "people.students/aliases/tracks/access · admission.profiles/targets/essays/essay_feedback/ai_results/annotations/interviews/answers/record_files/diagnoses/materials/essay_schools · ai.prompts · core.settings",
   extract,
   load,
