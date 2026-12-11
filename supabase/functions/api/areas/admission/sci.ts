@@ -12,7 +12,7 @@ import { fail, str } from "../../lib/util.ts";
 import { admWs, AREA, centerIds } from "../../lib/admission_scope.ts";
 import { type PassKey, passCascade, type PassValue } from "../../lib/admission_essay.ts";
 import { KIND_KO, kindOf, PASS_KEYS, PASS_KO, SCI_SKIPPED, SMS_NOTICE_MAX } from "../../lib/admission_sci.ts";
-import { essayToken, expireLinks } from "../../lib/admission_link.ts";
+import { essayToken, expireLinks, lockLink } from "../../lib/admission_link.ts";
 
 export const SMS_KEY = "admission_sms_notice";
 
@@ -135,7 +135,8 @@ export default [
       if (!hide && t.student_status !== "active") fail("[학생]에서 보관한 학생입니다. 학생 화면에서 먼저 되살려 주세요.");
       if (t.status === status) return { ok: true, track_ver: t.ver, links_closed: 0 };
       const [r] = await tx`update people.student_tracks set status = ${status}, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${t.id} returning ver`;
-      // 링크는 학생 단위 — 다른 학년도 등록이 아직 관리 중이면 막지 않는다
+      // 링크는 학생 단위 — 학생 잠금을 잡은 뒤 다른 active 학년도를 확인해 복수 트랙 동시 끝냄 Write Skew 를 막는다
+      if (hide) await lockLink(tx, t.student_id);
       const [other] = await tx`select 1 from people.student_tracks where student_id = ${t.student_id} and track = 'sci' and status = 'active'`;
       const closed = hide && !other ? await expireLinks(tx, t.student_id) : 0;
       await log(tx, me.email, hide ? "입시 관리 끝냄" : "입시 다시 관리", { track_id: t.id, school_year: t.school_year, links_closed: closed }, ws, AREA);
