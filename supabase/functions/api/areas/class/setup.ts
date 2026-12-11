@@ -3,7 +3,10 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { courseOf, refsOf, ymdDate } from "../../lib/scope.ts";
-import { fail, str } from "../../lib/util.ts";
+import { fail, numIn, numMsg, numOpt, str } from "../../lib/util.ts";
+import { type Change, diffs, logChanges } from "../../lib/class_change.ts";
+import { noActiveStudents, SETUP_FIELDS, type SetupKind, setupSnap } from "../../lib/class_tt.ts";
+import logActions from "./log.ts";
 
 const CATS = ["수학", "과학", "기타"];
 
@@ -34,11 +37,6 @@ async function classUsage(tx: Tx, courseId: number) {
     from class.classes k where k.course_id = ${courseId} order by k.sort, k.id`;
 }
 
-/** 수강 중 학생이 있는 반은 숨기지도 지우지도 않는다(학생이 보이지 않는 반에 남지 않게). 먼저 반편성에서 옮긴다. */
-async function noActiveStudents(tx: Tx, id: number): Promise<void> {
-  const [r] = await tx`select count(*)::int as n from class.enrollments where class_id = ${id} and status = 'active'`;
-  if (r.n > 0) fail(`이 반에 수강 중인 학생 ${r.n}명이 있습니다. 학생·반편성에서 먼저 다른 반으로 옮기세요.`, 400, "class_has_students");
-}
 
 /** 지우기: 쓰인 곳이 있으면 숨기기(active=false), 없으면 삭제. 확인과 삭제 사이에 다른 저장이 끼지 않게 그 줄을 잠근다(for update). */
 async function removeOrHide(tx: Tx, kind: "subject" | "class", id: number): Promise<"hidden" | "deleted"> {
@@ -71,17 +69,22 @@ export default [
     name: "classSetup", who: { area: "class", need: "admin" },
     run: async ({ tx, ws, body, me }) => {
       const kind = str(body.kind, 10);
-      const id = body.id == null || body.id === "" ? null : Number(body.id);
+      const id = numOpt(body.id, "항목");
       const remove = body.remove === true;
       const name = str(body.name, 60);
-      const sort = Number(body.sort ?? 0) || 0;
+      const sort = body.sort == null || body.sort === "" ? 0 : numMsg(body.sort, "순서가 올바르지 않습니다.", -1000000);
+      if (sort > 1000000) fail("순서가 올바르지 않습니다."); // int 칸 넘침(500) 대신 400 — setupCell 과 같은 범위(검수 PR #90 중간-1)
       const active = body.active !== false;
       if (!remove && !name) fail("이름을 입력하세요.");
+      // 바뀐 내역(0020): 고치기 전 사진(이 작업공간 것인지는 아래 각 갈래가 확인 — 아니면 fail 로 끝나 기록도 남지 않음)
+      const sk = (["course", "term", "subject", "class"].includes(kind) ? kind : "course") as SetupKind;
+      const was = id ? await setupSnap(tx, sk, id) : null;
+      let made = 0;
       try {
         if (kind === "course") {
           if (remove) fail("과정은 지우지 않습니다. 숨기기를 쓰세요.");
           if (id) await tx`update class.courses set name = ${name}, sort = ${sort}, active = ${active} where id = ${await courseOf(tx, ws, id)}`;
-          else await tx`insert into class.courses (workspace_id, name, sort) values (${ws}, ${name}, ${sort})`;
+          else made = (await tx`insert into class.courses (workspace_id, name, sort) values (${ws}, ${name}, ${sort}) returning id::int as id`)[0].id as number;
         } else if (kind === "term") {
           const cid = await courseOf(tx, ws, body.course_id);
           const s = body.starts_on ? ymdDate(body.starts_on) : null, e = body.ends_on ? ymdDate(body.ends_on) : null;
@@ -89,9 +92,10 @@ export default [
             if (!id) fail("학기를 고르세요.");
             const [n] = await tx`select (select count(*) from class.sessions where term_id = ${id}) + (select count(*) from class.weeks where term_id = ${id}) as n`;
             if (Number(n.n) > 0) fail("시간표·진도가 있는 학기는 지울 수 없습니다.");
-            await tx`delete from class.terms where id = ${id} and course_id = ${cid}`;
+            const [gone] = await tx`delete from class.terms where id = ${id} and course_id = ${cid} returning id`;
+            if (gone) await logChanges(tx, ws, me.email, [{ course_id: cid, target: "term", kind: "delete", ref_id: id, before: was, after: null, label: String(was?.name ?? "") }]);
           } else if (id) await tx`update class.terms set name = ${name}, starts_on = ${s}, ends_on = ${e}, sort = ${sort} where id = ${id} and course_id = ${cid}`;
-          else await tx`insert into class.terms (course_id, name, starts_on, ends_on, sort) values (${cid}, ${name}, ${s}, ${e}, ${sort})`;
+          else made = (await tx`insert into class.terms (course_id, name, starts_on, ends_on, sort) values (${cid}, ${name}, ${s}, ${e}, ${sort}) returning id::int as id`)[0].id as number;
         } else if (kind === "subject" || kind === "class") {
           const cid = await courseOf(tx, ws, body.course_id);
           const own = kind === "subject"
@@ -101,6 +105,9 @@ export default [
           if (remove) {
             const r = await removeOrHide(tx, kind, id!);
             await log(tx, me.email, kind === "subject" ? "과목 지움" : "반 지움", { id, result: r }, ws, "class");
+            await logChanges(tx, ws, me.email, [r === "deleted"
+              ? { course_id: cid, target: kind, kind: "delete", ref_id: id, before: was, after: null, label: String(was?.name ?? "") }
+              : { course_id: cid, target: kind, kind: "edit", field: "active", ref_id: id, before: was?.active ?? true, after: false, label: String(was?.name ?? "") }]);
             return { ...(await meta(tx, ws)), result: r };
           }
           if (kind === "subject") {
@@ -108,7 +115,7 @@ export default [
             if (!CATS.includes(cat)) fail("과목 구분은 수학·과학·기타 중 하나입니다.");
             const emoji = str(body.emoji, 4);
             if (id) await tx`update class.subjects set name = ${name}, category = ${cat}, emoji = ${emoji}, sort = ${sort}, active = ${active} where id = ${id}`;
-            else await tx`insert into class.subjects (course_id, name, category, emoji, sort) values (${cid}, ${name}, ${cat}, ${emoji}, ${sort})`;
+            else made = (await tx`insert into class.subjects (course_id, name, category, emoji, sort) values (${cid}, ${name}, ${cat}, ${emoji}, ${sort}) returning id::int as id`)[0].id as number;
           } else {
             // 담임(집중관리 반별): 보낸 경우만 바꾼다. 같은 작업공간 강사만.
             const hr = "homeroom_staff_id" in body ? (await refsOf(tx, ws, cid, { staff_id: body.homeroom_staff_id })).staff_id : undefined;
@@ -125,7 +132,7 @@ export default [
                 await log(tx, me.email, "반 이름 바꿈", { id, course_id: cid, from: { name: old.name, short: old.short }, to: now }, ws, "class");
               }
             } else {
-              cls = (await tx`insert into class.classes (course_id, name, short, sort) values (${cid}, ${name}, ${short ?? ""}, ${sort}) returning id::int as id`)[0].id as number;
+              cls = made = (await tx`insert into class.classes (course_id, name, short, sort) values (${cid}, ${name}, ${short ?? ""}, ${sort}) returning id::int as id`)[0].id as number;
             }
             if (hr !== undefined) await tx`update class.classes set homeroom_staff_id = ${hr} where id = ${cls}`;
           }
@@ -135,6 +142,13 @@ export default [
         throw e;
       }
       await log(tx, me.email, "수업 설정", { kind, id, name, remove }, ws, "class");
+      if (!remove && (id || made)) {
+        const ref = (id || made) as number, now = await setupSnap(tx, sk, ref);
+        const course = Number(now?.course_id ?? ref);
+        await logChanges(tx, ws, me.email, id && was && now
+          ? diffs({ course_id: course, target: sk, kind: "edit", ref_id: ref, label: String(was.name ?? "") }, was, now, SETUP_FIELDS[sk])
+          : [{ course_id: course, target: sk, kind: "add", field: "", ref_id: ref, before: null, after: now, label: String(now?.name ?? "") } as Change]);
+      }
       return await meta(tx, ws);
     },
   }),
@@ -150,13 +164,16 @@ export default [
     name: "classOrder", who: { area: "class", need: "admin" },
     run: async ({ tx, ws, body, me }) => {
       const cid = await courseOf(tx, ws, body.course_id);
-      const ids = Array.isArray(body.ids) ? body.ids.map(Number) : [];
+      const ids = Array.isArray(body.ids) ? body.ids.map((x) => numIn(x, "반")) : [];
       const have = (await tx`select id::int as id from class.classes where course_id = ${cid}`).map((r) => r.id as number);
       if (ids.length !== have.length || new Set(ids).size !== ids.length || !ids.every((x) => have.includes(x))) fail("이 과정의 반 전부를 한 번씩 보내야 합니다.");
+      const old = (await tx`select id::int as id from class.classes where course_id = ${cid} order by sort, id`).map((r) => r.id as number);
       for (const [i, x] of ids.entries()) await tx`update class.classes set sort = ${i + 1} where id = ${x}`;
+      if (old.join() !== ids.join()) await logChanges(tx, ws, me.email, [{ course_id: cid, target: "class", kind: "order", field: "sort", before: old, after: ids }]);
       await log(tx, me.email, "반 순서 바꿈", { course_id: cid, ids }, ws, "class");
       return await meta(tx, ws);
     },
   }),
 
+  ...logActions, // 바뀐 내역 읽기·되돌리기(서버 바탕 5): classLog · classUndo — handler.ts 를 고치지 않으려고 여기서 같이 내보낸다
 ];
