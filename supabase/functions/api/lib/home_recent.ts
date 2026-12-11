@@ -39,7 +39,7 @@ export const ALLOW = new Map<string, Rule>([
     "생기부 원본 숨기기", "생기부 원본 다시 보이기"]),
   ...R("scores_mock", "mock", "id", ["모의 시험 만들기", "모의 시험 설정", "모의 가져오기", "모의 성적 붙여넣기", "모의 응시자 넣기", "모의 응시자 빼기", "모의 칸 되돌리기"]),
   ...R("scores_naesin", "naesin", "id", ["내신 시험 만들기", "내신 성적 붙여넣기", "내신 되돌리기"]),
-  ...R("analysis", "paper", "paper_id", ["문항 분석 저장", "문항 분석 직전 저장본 되돌리기"]),
+  ...R("analysis", "paper", "paper_id", ["문항 분석 저장", "문항 분석 직전 저장본 되돌리기", "문항 분석 시험 만들기"]),
   ...R("scores_weekly", "cell", "session_id", ["성적 붙여넣기"], "class_id"),
   ...R("scores_weekly", "session", "session_id", [`${EV} 만점`]),
   ...R("scores_weekly", "term", "term", ["조치 기록", "리포트 총평 저장", "커트라인 저장", "지망 학교 저장"]),
@@ -47,6 +47,8 @@ export const ALLOW = new Map<string, Rule>([
 ]);
 /** 모의고사·내신 칸 하나하나 고친 기록(assess.attempt_log)은 동작 이름 없이 시험 번호로: '성적 입력' */
 export const CELL_DID = "성적 입력";
+/** 문항 입력 칸·줄 자동 저장 기록(core.audit_log 동작 이름, lib/paper_cells.ts CELL_ACTION 과 같은 글자) — 시험 번호로 묶어 '문항 입력' */
+export const PAPER_CELL_DID = "문항 입력";
 
 /** 정수 번호만(참·거짓·배열·빈 글자·소수·너무 큰 수는 아님 — 검수 낮음-2) */
 export const num = (v: unknown): number | null =>
@@ -85,6 +87,13 @@ export async function recent(tx: Tx, ws: string, email: string, S: Scope, max: n
       and ((${mockOk} and x.kind = 'mock') or (${naeOk} and x.kind = 'naesin' and x.center_id = any(${S.naesin}::bigint[])))
     group by x.id, x.kind order by 1 desc limit ${READ_CELLS}` : [];
   const cand: Cand[] = cells.map((c) => ({ at: iso(c.at), did: CELL_DID, area: c.kind === "mock" ? "scores_mock" : "scores_naesin", kind: c.kind === "mock" ? "mock" : "naesin", a: c.id }));
+  // 문항 입력 자동 저장(동작 '문항 입력', lib/paper_cells.ts)은 칸마다 기록이 남으므로 허용 목록의 쪽 읽기에 넣지 않고 시험 번호로 묶어 30시험(칸 기록과 같은 방식)
+  if (A.analysis && S.analysis.length) {
+    const ps = await tx`select max(at) as at, detail->>'paper_id' as id from core.audit_log
+      where email = ${email} and workspace_id = ${ws} and area = 'analysis' and action = ${PAPER_CELL_DID} and at > now() - interval '30 days' and detail->>'paper_id' ~ '^[0-9]{1,15}$'
+      group by 2 order by 1 desc limit ${READ_CELLS}`;
+    for (const p of ps) cand.push({ at: iso(p.at), did: PAPER_CELL_DID, area: "analysis", kind: "paper", a: Number(p.id) });
+  }
   const hit = new Map<string, Hit>(), looked = new Set<string>();
   let out: Recent[] = [], before: { at: unknown; id: unknown } | null = null;
   for (let p = 0; p < PAGES; p++) {
