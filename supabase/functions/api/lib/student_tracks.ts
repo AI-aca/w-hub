@@ -151,34 +151,42 @@ export async function yearsOf(tx: Tx, ws: string, ids: string[] | null): Promise
 }
 
 /** 홈 학생 카드용 경량 SQL 집계(보관 제외 · 센터 범위 · 연도별 distinct 학생 수).
- *  studentRows + yearsOf + studentsCard 와 100% 동일한 숫자를 DB 집계 한 번으로 계산한다. */
+ *  studentRows + yearsOf + studentsCard 와 100% 동일한 숫자를 DB 집계 한 번으로 계산한다.
+ *  통계(ANALYZE)가 비어 있어도 중첩 루프(O(N²))가 생기지 않게 반 등록·수업 기록·변경 기록을 UNION ALL + GROUP BY 로 한 번에 묶는다. */
 export async function studentYearCounts(tx: Tx, ws: string, cids: number[] | null): Promise<{ all: number; by: Record<string, number> }> {
   const live = (await naesinReady(tx)) ? tx`and (a.kind <> 'naesin' or a.deleted_at is null)` : tx``;
   const rows = await tx`
-    with act as (
+    with act as materialized (
       select id from people.students
       where workspace_id = ${ws} and status = 'active'
         and (${cids === null} or center_id = any(${cids ?? []}::bigint[]))
     ),
-    enr as (
-      select e.student_id as sid, e.course_id, e.status, e.updated_at, c.active as course_active
-      from class.enrollments e
-      join class.courses c on c.id = e.course_id and c.workspace_id = ${ws}
-      join act s on s.id = e.student_id
-    ),
-    rec_ys as (
-      select r.student_id as sid, t.course_id, array_agg(distinct extract(year from x.on_date)::int) as ys
-      from class.records r
-      join class.sessions x on x.id = r.session_id
-      join class.terms t on t.id = x.term_id
-      join enr e on e.sid = r.student_id and e.course_id = t.course_id
-      group by r.student_id, t.course_id
-    ),
-    au as (
-      select a.detail->>'course_id' as cid, a.detail->>'student_id' as sid, min(a.at) as at
-      from core.audit_log a
-      where a.workspace_id = ${ws} and a.area = 'class' and a.action = '수강생 저장'
-      group by 1, 2
+    enr_summary as (
+      select sid, course_id,
+             bool_or(is_now) as is_now,
+             min(at) as min_at,
+             array_agg(distinct y) filter (where y is not null) as ys
+      from (
+        select e.student_id as sid, e.course_id, true as is_enr, (e.status = 'active' and c.active) as is_now,
+               e.updated_at as at, null::int as y
+        from class.enrollments e
+        join class.courses c on c.id = e.course_id and c.workspace_id = ${ws}
+        join act s on s.id = e.student_id
+        union all
+        select (a.detail->>'student_id')::uuid, (a.detail->>'course_id')::bigint, false, false, a.at, null::int
+        from core.audit_log a
+        where a.workspace_id = ${ws} and a.area = 'class' and a.action = '수강생 저장'
+          and a.detail->>'student_id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          and a.detail->>'course_id' ~ '^\d+$'
+        union all
+        select r.student_id, t.course_id, false, false, null::timestamptz, extract(year from x.on_date)::int
+        from class.records r
+        join class.sessions x on x.id = r.session_id
+        join class.terms t on t.id = x.term_id
+        join class.courses c on c.id = t.course_id and c.workspace_id = ${ws}
+      ) u
+      group by sid, course_id
+      having bool_or(is_enr)
     ),
     src as (
       select t.student_id as sid, g.y
@@ -186,17 +194,15 @@ export async function studentYearCounts(tx: Tx, ws: string, cids: number[] | nul
       cross join lateral generate_series(t.school_year - 2, t.school_year - 1) as g(y)
       where t.track = 'sci'
       union all
-      select e.sid, sy.y
-      from enr e
-      left join au on au.cid = e.course_id::text and au.sid = e.sid::text
-      left join rec_ys ry on ry.sid = e.sid and ry.course_id = e.course_id
+      select es.sid, sy.y
+      from enr_summary es
       cross join lateral (
-        select coalesce(ry.ys, '{}'::int[]) as ys,
-               extract(year from least(e.updated_at, au.at) at time zone 'Asia/Seoul')::int as y0,
+        select coalesce(es.ys, '{}'::int[]) as ys,
+               extract(year from es.min_at at time zone 'Asia/Seoul')::int as y0,
                extract(year from now() at time zone 'Asia/Seoul')::int as yn
       ) rc
       cross join lateral unnest(
-        case when (e.status = 'active' and e.course_active) then rc.ys || array(select generate_series(least(rc.y0, rc.yn), rc.yn))
+        case when es.is_now then rc.ys || array(select generate_series(least(rc.y0, rc.yn), rc.yn))
              when cardinality(rc.ys) > 0 then rc.ys
              else array[rc.y0] end
       ) as sy(y)
