@@ -46,13 +46,13 @@ export function essayText(prefix, limit) {
 
 /** 읽기만 하는 동작(서버 코드 확인: 쓰기·감사 기록·작업 진행 없음). 여기 없는 동작은 아래 decide 의 규칙이 없으면 막는다 */
 export const READ = [
-  "me", "config", "studentList", "studentGet", "userList", "orgList",
+  "me", "config", "homeData", "studentList", "studentGet", "studentScores", "studentClass", "studentAdmission", "userList", "orgList",
   "admList", "admSettings", "admSciSettings", "admSciBasis", "admPending", "admHiddenList", "admEssayList", "admIqList", "admExemplars", "admExFiles", "admExList", "admMatList",
   "admPromptGet", "admStudent", "admEssayGet", "admIqGet",
-  "classTerm", "classMeta", "classUsage", "evalClass", "focusData", "rosterList", "rulesGet", "alertsTerm",
-  "mockList", "mockGet", "mockStudents", "mockTrend", "mockScoresOf", "mockMaxList", "mockLog",
-  "naesinBoot", "naesinStudents", "naesinExamList", "naesinExamGet", "naesinQuery", "naesinChanged", "naesinRev", "naesinLog",
-  "anaList", "anaCounts", "anaStats", "anaCodes", "anaScores", "anaGet", "logList",
+  "classTerm", "classMeta", "classUsage", "classLog", "evalClass", "focusData", "rosterList", "rosterHistory", "rulesGet", "alertsTerm",
+  "mockList", "mockGet", "mockStudents", "mockTrend", "mockScoresOf", "mockMaxList", "mockLog", "mockChanged",
+  "naesinBoot", "naesinPick", "naesinStudents", "naesinExamList", "naesinExamGet", "naesinQuery", "naesinChanged", "naesinRev", "naesinLog",
+  "anaList", "anaCounts", "anaStats", "anaCodes", "anaScores", "anaGet", "anaSheet", "anaLog", "logList",
 ];
 
 /** 한 요청을 보낼지: "" = 보냄, 아니면 막는 까닭. own = 이 점검이 만든 번호들, cfg = { prefix, year, read }.
@@ -305,7 +305,7 @@ export function maskInPage([prefix, mode]) {
     for (const m of document.querySelectorAll("main")) walk(m);
     for (const el of document.querySelectorAll("aside.side > *:not(.s0), [role=dialog], .pop")) hide(el);
   } else {
-    const rows = "main tbody tr, main li, main .item, main svg text, main .head .chip, aside.side .item, aside.side li, aside.side a, [role=dialog] tbody tr, [role=dialog] li, .pop";
+    const rows = "main tbody tr, main li, main .item, main svg text, main .head .chip, main .head .cond .cond-sum, aside.side .item, aside.side li, aside.side a, [role=dialog] tbody tr, [role=dialog] li, .pop";
     for (const el of document.querySelectorAll(rows)) if (!has(el) && letters.test(text(el))) hide(el);
     const inputs = "main input, main textarea, main select, main [contenteditable], aside.side input, aside.side select, [role=dialog] input, [role=dialog] textarea, [role=dialog] select, [role=dialog] [contenteditable]";
     for (const el of document.querySelectorAll(inputs)) {

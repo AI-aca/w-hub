@@ -19,7 +19,7 @@ export async function runSteps(h) {
     await sleep(300);
   }
   const listView = async (name) => { await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name }).click(); await sleep(300); };
-  const myRow = () => page.locator(".content table.t tbody tr").filter({ hasText: `${prefix}1` }).first();
+  const myRow = () => page.locator(".content .tbox table.t tbody tr").filter({ hasText: `${prefix}1` }).first();
   const addFile = (p) => { if (typeof p === "string" && p && !rep.files.includes(p)) rep.files.push(p); saveIds(); };
   async function loadStudent() {
     const j = await act("admStudent", () => fresh("admission", S.sid));
@@ -214,20 +214,20 @@ export async function runSteps(h) {
       return "저장 3";
     });
 
-    await step("lists", `입시 목록 네 보기(${year}학년도 · 점검 번호 검색)`, async () => {
+    await step("lists", `입시 학생 현황 네 보기(${year}학년도 · 점검 번호 검색)`, async () => {
       needAdm();
       await narrowList();
       for (const v of ["생기부 진단", "합격·링크", "자소서", "예상질문"]) { await listView(v); await shoot(`목록_${v}`); }
     });
 
-    await step("tabs", "입시 위쪽 탭(일괄·합격 사례·입학요강·설정·사용 안내)", async () => {
+    await step("tabs", "입시 왼쪽 화면(일괄·합격 사례·입학요강·입시 설정·사용 안내)", async () => {
       needAdm();
       const seen = [];
       // 일괄·합격 사례는 열릴 때 끝나지 않은 작업을 이어 가려 한다 — 남의 작업이면 요청 막기가 막고 '막음'으로 적힌다
-      for (const [p, t] of [["bulk", "일괄"], ["exemplars", "합격사례"], ["materials", "입학요강"], ["settings", "설정"], ["guide", "사용안내"]]) {
+      for (const [p, t] of [["bulk", "일괄"], ["exemplars", "합격사례"], ["materials", "입학요강"], ["settings", "입시설정"], ["guide", "사용안내"]]) {
         await goto("admission", p);
         await sleep(1500);
-        await shoot(`탭_${t}`, p === "guide" ? "virtual" : "strict");
+        await shoot(`화면_${t}`, p === "guide" ? "virtual" : "strict");
         seen.push(t);
       }
       return seen.join(" · ");
@@ -269,13 +269,13 @@ export async function runSteps(h) {
       need(/#\/[^/]+\/class\/\d+\//.test(page.url()), "수업 과정·학기가 없음(설정 화면 — 보기 건너뜀)");
     };
     await view("v_students", "학생 목록", "students", () => goto("students"), "학생");
-    await view("v_class", "수업 현황", "class", openClass, "수업 현황");
-    await view("v_weekly", "실전특강 평가 대시보드", "scores_weekly", async () => {
+    await view("v_class", "실전특강 › 수업 현황", "class", openClass, "수업 현황");
+    await view("v_weekly", "실전특강 › 평가 대시보드", "scores_weekly", async () => {
       await openClass();
       await page.locator("aside").getByRole("link", { name: "평가 대시보드" }).first().click();
       await settle();
     }, "평가 대시보드");
-    await view("v_mock", "모의고사", "scores_mock", () => goto("scores"), "모의고사");
-    await view("v_naesin", "내신", "scores_naesin", () => goto("scores", "naesin"), "내신");
-    await view("v_analysis", "분석", "analysis", () => goto("analysis"), "분석");
+    await view("v_mock", "모의고사", "scores_mock", () => goto("mock"), "모의고사");
+    await view("v_naesin", "내신 › 성적", "scores_naesin", () => goto("naesin"), "내신");
+    await view("v_analysis", "내신 › 기출 분석", "analysis", () => goto("naesin", "qinput"), "문항 입력");
 }
