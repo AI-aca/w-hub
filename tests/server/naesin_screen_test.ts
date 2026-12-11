@@ -613,8 +613,8 @@ Deno.test({ name: "동시 저장(틀): 시험 만들기·줄 더하기(같은 �
   // 여러 칸(붙여넣기·정정): 같은 칸을 같은 from 으로 둘 → 하나 200, 하나 409(전부 아니면 없음)
   const [q1, q2] = await qs();
   await race(["anaCells"], { rounds: 3, statuses: [200, 409],
-    setup: async () => { const q = await qs(); return [q.find((x) => x.id === q1.id)!.note ?? "", q.find((x) => x.id === q2.id)!.note ?? ""]; },
-    calls: ["ae", "ae2"].map((u) => ([a, b]: string[]) => W(u, "anaCells", { id: pid, cells: [{ q_id: q1.id, field: "note", value: `${a.slice(0, 3)}${u}`, from: a }, { q_id: q2.id, field: "note", value: `${b.slice(0, 3)}${u}`, from: b }] })) });
+    setup: async (i) => { const q = await qs(); return { i, a: q.find((x) => x.id === q1.id)!.note ?? "", b: q.find((x) => x.id === q2.id)!.note ?? "" }; },
+    calls: ["ae", "ae2"].map((u) => ({ i, a, b }: { i: number; a: string; b: string }) => W(u, "anaCells", { id: pid, cells: [{ q_id: q1.id, field: "note", value: `가${i}${u}`, from: a }, { q_id: q2.id, field: "note", value: `나${i}${u}`, from: b }] })) }); // 값은 회차마다 새로(지금 값과 같으면 "바뀐 것 없음" 200 이 되어 시험이 흔들림)
   // 줄 옮기기: 같은 두 줄을 서로 반대로 → 줄이 겹치거나 빠지지 않음
   const all = (await qs()).map((x) => x.id as number);
   await race(["anaRowMove"], { rounds: 4, ok: [1, 2],
