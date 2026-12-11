@@ -9,7 +9,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { inCenters, requireArea } from "../../lib/perm.ts";
 import { areaOpen } from "../../lib/area_open.ts";
-import { fail } from "../../lib/util.ts";
+import { fail, numIn, numOpt } from "../../lib/util.ts";
 import { naesinAdminScope, naesinCenter, naesinCenters, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
 import { naesinReady } from "../../lib/naesin_rows.ts";
 import { naesinYears } from "./exams.ts";
@@ -41,6 +41,7 @@ export default [
       const out = { ok: true, centers, subjects, schools, years: await naesinYears(tx, ws, ids), marks: null as null | { scores: unknown; papers: unknown } };
       const none = (v: unknown) => v == null || v === "";
       if (none(b.center_id) || none(b.school_year) || none(b.subject)) return out;
+      numIn(b.center_id, "센터 번호"); numIn(b.school_year, "학년도"); // 번호 칸(검수 낮음-3) — 범위 검사는 아래 naesinCenter·yearIn
       const cid = await naesinCenter(tx, ws, acc!, b.center_id), year = yearIn(b.school_year), subj = await subjectIn(tx, cid, b.subject);
       // 다른 영역은 그 영역 화면의 조회와 같은 두 검사(권한 + 열림, lib/area_open.ts) + 센터 범위
       const see = async (a: string) => { const x = a === area ? acc : await areaOpen(tx, me, ws, a, "viewer"); return !!x && inCenters(x, cid); };
@@ -68,17 +69,16 @@ export default [
     //   맨 위·맨 아래면 그대로. over 를 보냈는데 이미 옮겨진 상태면(다시 보내기) 그대로 성공, 그사이 순서가 바뀌었으면 409 order_changed.
     name: "naesinSubjectMove", who: { area: BOTH, need: "admin" },
     run: async ({ tx, ws, body: b, me, access }) => {
+      const sid = numIn(b.id, "과목 번호"), over = numOpt(b.over, "옆 과목 번호"); // 번호 칸(검수 낮음-3)
+      numIn(b.center_id, "센터 번호");
       const scope = await naesinAdminScope(tx, me, ws, access!);
       const cid = await naesinCenter(tx, ws, scope, b.center_id);
       if (b.dir !== "up" && b.dir !== "down") fail("옮길 쪽은 up 또는 down 입니다.");
-      const sid = Number(b.id);
-      if (typeof b.id === "boolean" || Array.isArray(b.id) || !Number.isSafeInteger(sid) || sid < 1) fail("과목 번호가 올바르지 않습니다.");
       await tx`select pg_advisory_xact_lock(hashtext(${`naesin-subjects|${cid}`}))`; // 과목 저장과 같은 잠금
       const list = (await tx`select id::int as id from exam_analysis.subjects where center_id = ${cid} order by sort, name`).map((r) => r.id as number);
       const i = list.indexOf(sid);
       if (i < 0) fail("없는 과목입니다.", 404, "not_found");
       const up = b.dir === "up", j = up ? i - 1 : i + 1;
-      const over = b.over == null || b.over === "" ? null : Number(b.over);
       let changed = false;
       if (over !== null) {
         const k = list.indexOf(over);

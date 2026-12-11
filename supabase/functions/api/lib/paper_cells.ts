@@ -2,13 +2,14 @@
 //   시험 = exam_analysis.papers(번호 id·저장 표시 ver), 문항 줄 = exam_analysis.paper_questions(번호 id·순서 seq).
 //   줄 번호(id)는 칸 저장·줄 옮기기·되돌리기 동안 그대로 둔다(순서를 바꿀 때도 같은 번호로 다시 넣음, overriding system value).
 //   옛 통째 저장(anaSave)·직전 저장본 되돌리기(anaRestore)·일괄 가져오기(anaImport)는 줄을 새로 만들어 번호가 바뀐다 —
-//   그 뒤 옛 번호로 온 칸 저장은 '줄 없음'(deleted)으로 돌려주고 화면이 새로 받는다.
+//   그 뒤 옛 번호로 온 칸 저장은 '줄 없음'(deleted)으로 돌려주고 화면이 새로 받는다. 셋 다 바뀐 내역에 '통째 바뀜'(logWhole)을 남겨
+//   그 앞 기록의 되돌리기를 막는다(시험 내용을 통째로 바꾸는 서버 안 길은 이 셋과 엑셀로 올리기뿐 — writePaper·writeOrder 를 쓰는 곳 전체를 훑음).
 //   바뀐 내역 = exam_analysis.paper_log(0019, 칸·줄마다 한 줄 — 성적 입력의 assess.attempt_log 처럼 따로 된 표).
 //   core.audit_log(원장님 관리 › 변경 기록)에는 사람·시험·날짜(한국 시각)마다 '문항 입력' 한 줄만 남긴다 — 칸마다 쓰면 최근 500줄이 밀려서.
 // 잠금 순서(옛 저장과 같음, lib/paper_scope.ts): 시험 열쇠(advisory) → 시험 줄(for update) → 문항 줄.
 import type { Tx } from "./db.ts";
 import { type AreaAccess, inCenters } from "./perm.ts";
-import { fail } from "./util.ts";
+import { chars, fail, numIn } from "./util.ts";
 import { subjectIn } from "./naesin_scope.ts";
 import { PAPER_LIMIT, QF, type QField, type Question, tagUnit } from "./paper_calc.ts";
 import { lockKey, type PaperKey, textIn } from "./paper_scope.ts";
@@ -30,12 +31,8 @@ export interface Opened { key: PaperKey; paper: SheetPaper }
 export const isQField = (v: unknown): v is QField => (QF as readonly string[]).includes(String(v));
 export const isPaperField = (v: unknown): v is PaperField => (PAPER_FIELDS as readonly string[]).includes(String(v));
 
-/** 번호 하나(정수 ≥ 1). 참·거짓·배열·빈 글자·소수는 아님 */
-export function idIn(v: unknown, what: string): number {
-  const n = Number(v);
-  if (typeof v === "boolean" || Array.isArray(v) || v === "" || v == null || !Number.isSafeInteger(n) || n < 1) fail(`${what}이(가) 올바르지 않습니다.`);
-  return n;
-}
+/** 번호 하나(정수 ≥ 1). 참·거짓·배열·빈 글자·소수·숫자 아닌 글자는 아님(lib/util.ts numIn) */
+export const idIn = (v: unknown, what: string): number => numIn(v, what);
 /** 줄 번호(없으면 null = 시험 칸) */
 export const qIdIn = (v: unknown): number | null => (v == null || v === "" || v === 0 ? null : idIn(v, "줄 번호"));
 
@@ -148,6 +145,22 @@ export async function logCell(tx: Tx, ws: string, by: string, d: CellLog): Promi
                        from exam_analysis.papers p join org.schools s on s.id = p.school_id where p.id = ${d.paper_id}`;
   await tx`insert into core.audit_log (email, workspace_id, area, action, detail)
            values (${by}, ${ws}, 'analysis', ${CELL_ACTION}, ${tx.json({ paper_id: d.paper_id, key: k?.key ?? "" } as never)})`;
+}
+
+/** 시험 내용을 통째로 바꾸는 길(줄 번호가 모두 바뀜): 옛 통째 저장(anaSave)·직전 저장본 되돌리기(anaRestore)·일괄 가져오기(anaImport).
+ *  셋 다 areas/analysis/papers.ts writePaper 를 거치고, writePaper 가 이 '통째 바뀜' 기록(field '*')을 남긴다 — 검수 Z7mK 중간-1.
+ *  바뀐 내역에 보이고(되돌리기 없음: 직전 저장본 되돌리기가 대신), 그 앞의 모든 기록은 '최근 기록부터'에 걸려 못 되돌린다.
+ *  엑셀로 올리기(anaUpload, kind upload)도 field '*' 이지만 이것은 되돌릴 수 있다(올리기 전 내용 전체를 남김). */
+export const WHOLE_KINDS = ["save", "restore", "import"] as const;
+export type WholeKind = typeof WHOLE_KINDS[number];
+const WHOLE_KO: Record<WholeKind, string> = { save: "통째 저장", restore: "직전 저장본 되돌리기", import: "일괄 가져오기" };
+export interface WholeSum { n: number; comment_chars: number; author: string }
+export const wholeSum = (n: number, comment: string, author: string): WholeSum => ({ n, comment_chars: chars(comment), author });
+/** 통째 바뀜 기록. 0019 전이면 남기지 않는다(옛 화면의 저장은 그대로 돌게 — 그때는 core.audit_log 의 옛 기록이 막이 노릇) */
+export async function logWhole(tx: Tx, ws: string, by: string, paperId: number, kind: WholeKind, before: WholeSum | null, after: WholeSum): Promise<void> {
+  if (!(await paperLogReady(tx))) return;
+  await tx`insert into exam_analysis.paper_log (workspace_id, paper_id, q_id, field, kind, before, after, label, email)
+           values (${ws}, ${paperId}, null, '*', ${kind}, ${tx.json((before ?? null) as never)}, ${tx.json(after as never)}, ${WHOLE_KO[kind]}, ${by})`;
 }
 
 /** 바뀐 내역 한 줄(paper_log)을 읽은 모양 */

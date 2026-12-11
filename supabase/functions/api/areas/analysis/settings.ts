@@ -155,7 +155,7 @@ export default [
           if (old.author === c.author && old.comment === c.comment && sameQs(old.questions, qs)) { exams++; questions += qs.length; continue; }
           await putBackup(tx, ws, k, old, me.email);
         }
-        await writePaper(tx, ws, k, p, c, me.email);
+        await writePaper(tx, ws, k, p, c, me.email, "import");
         for (const kind of CODE_KINDS) {
           const vals = [...new Set(qs.map((q) => q[kind]).filter((v) => v && v.length <= 60))]; // 목록 한 줄은 60자까지(표 한도)
           if (!vals.length) continue;
