@@ -2,8 +2,64 @@
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { refsOf, sameVer, termOf, ymdDate } from "../../lib/scope.ts";
-import { fail, str } from "../../lib/util.ts";
+import { fail, numIn, str, strIn } from "../../lib/util.ts";
+import type { Tx } from "../../lib/db.ts";
+import type { Me } from "../../lib/auth.ts";
+import type { AreaAccess } from "../../lib/perm.ts";
+import { type Change, logChanges, mustOwn, same, teacherScope } from "../../lib/class_change.ts";
 import { termData } from "./timetable.ts";
+
+/** currSave 의 본체(되돌리기 areas/class/log.ts 도 같은 길 — kind "undo"). access = 수업 영역 권한 */
+export async function currWrite(tx: Tx, ws: string, me: Me, access: AreaAccess | null, body: Record<string, unknown>, kind: "edit" | "undo" = "edit") {
+  const [w] = await tx`select w.id::int as id, w.term_id::int as term_id, w.label from class.weeks w where w.id = ${numIn(body.week_id, "주차")}`;
+  if (!w) fail("없는 주차입니다.", 404, "not_found");
+  const t = await termOf(tx, ws, w.term_id);
+  const r = await refsOf(tx, ws, t.course_id, body);
+  if (r.class_id == null || r.subject_id == null) fail("반과 과목이 필요합니다.");
+  // 같은 칸 저장은 차례로(칸 줄이 아직 없을 때도). 지금 값 = 비교·바뀐 내역의 이전 값
+  await tx`select pg_advisory_xact_lock(hashtext(${`class-curr|${w.id}|${r.subject_id}|${r.class_id}`}))`;
+  const [cur] = await tx`select content, important, ver from class.curriculum where week_id = ${w.id} and subject_id = ${r.subject_id} and class_id = ${r.class_id}`;
+  const was = { content: cur ? String(cur.content) : "", important: cur ? cur.important === true : false };
+  const cellMode = "field" in body;
+  let content: string, important: boolean, f = "";
+  if (cellMode) {
+    f = String(body.field ?? "");
+    if (f !== "content" && f !== "important") fail("진도·중요 칸만 고칠 수 있습니다.");
+    const sc = await teacherScope(tx, ws, me, access, { term_id: t.id });
+    if (sc) mustOwn(sc.cells.has(`${r.class_id}:${r.subject_id}`));
+    const val = f === "content" ? strIn(body.value, 1000, "진도는", was.content) : body.value === true ? true : body.value === false ? false : fail("중요 표시는 참·거짓입니다.");
+    const now = was[f as "content" | "important"];
+    if (same(now, val)) return { ok: true, ver: (cur?.ver as number | undefined) ?? 0, value: now };
+    if ("from" in body && !same(now, body.from)) return { ok: true, conflict: true, value: now, ver: (cur?.ver as number | undefined) ?? 0 };
+    content = f === "content" ? val as string : was.content;
+    important = f === "important" ? val as boolean : was.important;
+  } else {
+    content = str(body.content, 1000);
+    important = body.important === true;
+  }
+  let ver: number;
+  if (cur) {
+    if (!cellMode) sameVer(cur.ver, body.ver);
+    const [x] = await tx`update class.curriculum set content = ${content}, important = ${important}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
+                         where week_id = ${w.id} and subject_id = ${r.subject_id} and class_id = ${r.class_id} returning ver`;
+    ver = x.ver as number;
+  } else {
+    if (!cellMode && Number(body.ver ?? 0) !== 0) fail("다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 하세요.", 409, "conflict");
+    await tx`insert into class.curriculum (week_id, subject_id, class_id, content, important, updated_by)
+             values (${w.id}, ${r.subject_id}, ${r.class_id}, ${content}, ${important}, ${me.email})`;
+    ver = 1;
+  }
+  await log(tx, me.email, "진도 저장", { term_id: t.id, week_id: w.id, subject_id: r.subject_id, class_id: r.class_id }, ws, "class");
+  // 바뀐 내역(0020): 바뀐 칸마다(진도·중요). 칸 줄을 처음 만들었으면 row_new — 되돌려 빈 칸이 되면 줄을 지워 저장 전과 같게
+  const [nm] = await tx`select (select name from class.classes where id = ${r.class_id}) as cls, (select name from class.subjects where id = ${r.subject_id}) as sub`;
+  const base = { course_id: t.course_id, term_id: t.id, target: "curr" as const, kind, ref_id: w.id, subject_id: r.subject_id, class_id: r.class_id,
+    row_new: !cur, label: `${w.label} ${nm?.cls ?? ""} ${nm?.sub ?? ""}`.trim() };
+  const list: Change[] = (["content", "important"] as const).filter((k) => !same(was[k], k === "content" ? content : important))
+    .map((k) => ({ ...base, field: k, before: was[k], after: k === "content" ? content : important }));
+  if (!list.length && !cur) list.push({ ...base, field: "content", before: "", after: content }); // 빈 칸 줄을 처음 만든 것도 남김(되돌리면 지움)
+  await logChanges(tx, ws, me.email, list);
+  return cellMode ? { ok: true, ver, value: f === "content" ? content : important } : { ok: true, ver };
+}
 
 export default [
   /** 주차 추가·이름 바꾸기·삭제(삭제하면 그 주 진도도 지움) */
@@ -14,21 +70,26 @@ export default [
       const cat = str(body.category, 4);
       if (!["수학", "과학"].includes(cat)) fail("수학·과학 중 하나를 고르세요.");
       if (body.remove === true) {
-        const [r] = await tx`delete from class.weeks where id = ${Number(body.id)} and term_id = ${t.id} returning no`;
+        const [r] = await tx`delete from class.weeks where id = ${Number(body.id)} and term_id = ${t.id} returning id::int as id, category, no, label`;
         if (!r) fail("없는 주차입니다.", 404, "not_found");
+        // 바뀐 내역: 주차 삭제(그 주 진도 칸도 함께 지워짐) — 이 줄이 그 주 진도 칸 기록의 되돌리기를 막는다(not_latest)
+        await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "week", kind: "delete", ref_id: r.id, before: { category: r.category, no: r.no, label: r.label }, after: null, label: String(r.label) }]);
         await log(tx, me.email, "진도 주차 삭제", { term_id: t.id, category: cat, no: r.no }, ws, "class");
         return await termData(tx, t.id);
       }
       const label = str(body.label, 30);
       try {
         if (body.id) {
-          const [r] = await tx`update class.weeks set label = ${label} where id = ${Number(body.id)} and term_id = ${t.id} returning id`;
+          const [o] = await tx`select label from class.weeks where id = ${Number(body.id)} and term_id = ${t.id} for update`;
+          const [r] = await tx`update class.weeks set label = ${label} where id = ${Number(body.id)} and term_id = ${t.id} returning id::int as id`;
           if (!r) fail("없는 주차입니다.", 404, "not_found");
+          if (o && o.label !== label) await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "week", kind: "edit", field: "label", ref_id: r.id, before: o.label, after: label, label: String(o.label) }]);
         } else {
           const [m] = await tx`select coalesce(max(no), 0) + 1 as n from class.weeks where term_id = ${t.id} and category = ${cat}`;
           const no = body.no ? Number(body.no) : Number(m.n);
           if (!Number.isInteger(no) || no < 0 || no > 200) fail("주차 번호가 올바르지 않습니다.");
-          await tx`insert into class.weeks (term_id, category, no, label) values (${t.id}, ${cat}, ${no}, ${label || no + "주차"})`;
+          const [x] = await tx`insert into class.weeks (term_id, category, no, label) values (${t.id}, ${cat}, ${no}, ${label || no + "주차"}) returning id::int as id, label`;
+          await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "week", kind: "add", field: "", ref_id: x.id, before: null, after: { category: cat, no, label: x.label }, label: String(x.label) }]);
         }
       } catch (e) {
         if ((e as { code?: string }).code === "23505") fail("같은 주차가 이미 있습니다.");
@@ -39,31 +100,13 @@ export default [
     },
   }),
 
-  /** 진도 칸 하나 저장(칸을 벗어나면 자동 저장). 새 칸은 ver 0. */
+  /** 진도 칸 하나 저장(칸을 벗어나면 자동 저장). 두 가지 길:
+   *   (옛 화면) content·important + ver(새 칸은 0) — 그대로(응답 { ok, ver }, 409 conflict).
+   *   (새 화면, 서버 바탕 5) field(content·important) + value + from — 그 칸만 비교. 응답 { ok, ver, value } · 그사이 바뀜 → 200 { ok, conflict: true, value, ver }.
+   *     담당 강사(편집까지 + 강사 연결 + 맡은 칸)는 맡은 반·과목 칸만(403 not_mine). */
   defineAction({
     name: "currSave", who: { area: "class", need: "editor" },
-    run: async ({ tx, ws, body, me }) => {
-      const [w] = await tx`select w.id::int as id, w.term_id::int as term_id from class.weeks w where w.id = ${Number(body.week_id)}`;
-      if (!w) fail("없는 주차입니다.", 404, "not_found");
-      const t = await termOf(tx, ws, w.term_id);
-      const r = await refsOf(tx, ws, t.course_id, body);
-      if (r.class_id == null || r.subject_id == null) fail("반과 과목이 필요합니다.");
-      const content = str(body.content, 1000);
-      const important = body.important === true;
-      const [cur] = await tx`select ver from class.curriculum where week_id = ${w.id} and subject_id = ${r.subject_id} and class_id = ${r.class_id}`;
-      if (cur) {
-        sameVer(cur.ver, body.ver);
-        const [x] = await tx`update class.curriculum set content = ${content}, important = ${important}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
-                             where week_id = ${w.id} and subject_id = ${r.subject_id} and class_id = ${r.class_id} returning ver`;
-        await log(tx, me.email, "진도 저장", { term_id: t.id, week_id: w.id, subject_id: r.subject_id, class_id: r.class_id }, ws, "class");
-        return { ok: true, ver: x.ver };
-      }
-      if (Number(body.ver ?? 0) !== 0) fail("다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 하세요.", 409, "conflict");
-      await tx`insert into class.curriculum (week_id, subject_id, class_id, content, important, updated_by)
-               values (${w.id}, ${r.subject_id}, ${r.class_id}, ${content}, ${important}, ${me.email})`;
-      await log(tx, me.email, "진도 저장", { term_id: t.id, week_id: w.id, subject_id: r.subject_id, class_id: r.class_id }, ws, "class");
-      return { ok: true, ver: 1 };
-    },
+    run: async ({ tx, ws, body, me, access }) => await currWrite(tx, ws, me, access, body),
   }),
 
   /** 업무 일정 한 줄 저장·삭제(상태 진행 중/완료 포함) */

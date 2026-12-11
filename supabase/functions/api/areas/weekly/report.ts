@@ -3,7 +3,7 @@
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { termOf } from "../../lib/scope.ts";
-import { fail, str } from "../../lib/util.ts";
+import { fail, numIn, str } from "../../lib/util.ts";
 import { type Adm, GROUPS, grpOf, isSchool, recommend, SCHOOLS } from "../../lib/weekly_admit.ts";
 import { weeksOf } from "../../lib/weekly_eval.ts";
 import { windowsOf } from "../../lib/weekly_focus.ts";
@@ -12,6 +12,7 @@ import { mean } from "../../lib/weekly_eval.ts";
 import { cutOf, evalData, md, mockWorld } from "./dashboard.ts";
 import { followsOf, sessionsOf } from "./focus.ts";
 import { EV } from "../../lib/class_words.ts";
+import { logChanges, mustOwn, same, teacherScope } from "../../lib/class_change.ts";
 
 
 const hopeIn = (v: unknown, what: string): string => {
@@ -91,19 +92,32 @@ export default [
   /** 리포트 총평 저장(고친 문안). 빈 문안이면 저장본을 지워 자동 문안으로 돌아간다. */
   defineAction({
     name: "reportTextSave", who: { area: "scores_weekly", need: "editor" },
-    run: async ({ tx, ws, body, me }) => {
+    // from(새 화면, 칸 자동 저장 — 없어도 됨): 화면이 보던 저장된 총평(저장본이 없으면 ""). 그사이 바뀌었으면 쓰지 않고 200 { conflict, body, saved }.
+    //   from 을 보내는 길에서는 담당 강사(편집까지 + 강사 연결)가 맡은 반 학생만 고친다(403 not_mine). from 이 없으면 전과 같다.
+    run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const sid = str(body.student_id, 40), k = Number(body.k);
+      const sid = str(body.student_id, 40), k = numIn(body.k, "차수");
       if (!Number.isInteger(k) || k < 1 || k > 9) fail("차수가 올바르지 않습니다.");
-      if (!(await tx`select 1 from class.enrollments where course_id = ${t.course_id} and student_id = ${sid}`).length) fail("이 과정의 학생이 아닙니다.");
+      const [en] = await tx`select class_id::int as class_id from class.enrollments where course_id = ${t.course_id} and student_id = ${sid}`;
+      if (!en) fail("이 과정의 학생이 아닙니다.");
+      const cell = "from" in body;
+      if (cell) { const sc = await teacherScope(tx, ws, me, access, { term_id: t.id }); if (sc) mustOwn(en.class_id != null && sc.classes.has(en.class_id)); }
+      await tx`select pg_advisory_xact_lock(hashtext(${`weekly-report|${t.id}|${sid}|${k}`}))`;
+      const [had] = await tx`select body from class.reports where term_id = ${t.id} and student_id = ${sid} and k = ${k}`;
+      const cur = had ? String(had.body) : "";
       // 3000자(DB 칸 한도)를 넘으면 몰래 자르지 않고 거절(검수 L-2, 원본은 제한 없음 — 문서 50 일부러 다름)
       const text = str(body.body, 100000);
       if (text.length > 3000) fail(`총평은 3000자까지 쓸 수 있습니다. 지금 ${text.length}자입니다.`);
+      if (cell) {
+        if (cur === text) return { ok: true, saved: !!text, body: cur };
+        if (cur !== str(body.from, 100000)) return { ok: true, conflict: true, body: cur, saved: !!had };
+      }
       if (!text) await tx`delete from class.reports where term_id = ${t.id} and student_id = ${sid} and k = ${k}`;
       else await tx`insert into class.reports (term_id, student_id, k, body, updated_by) values (${t.id}, ${sid}, ${k}, ${text}, ${me.email})
                     on conflict (term_id, student_id, k) do update set body = excluded.body, updated_by = excluded.updated_by, updated_at = now()`;
       await log(tx, me.email, "리포트 총평 저장", { term: t.id, k, reset: !text }, ws, "scores_weekly");
-      return { ok: true, saved: !!text };
+      if (cur !== text) await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "report", kind: "edit", field: "body", student_id: sid, ref_id: k, before: cur, after: text, label: `${k}차` }]);
+      return { ok: true, saved: !!text, ...(cell ? { body: text } : {}) };
     },
   }),
 
@@ -112,7 +126,7 @@ export default [
     name: "cutSave", who: { area: "scores_weekly", need: "admin" },
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const round = Number(body.round), grp = Number(body.grp);
+      const round = numIn(body.round, "회차"), grp = numIn(body.grp, "커트라인 그룹", 0);
       const sessions = await sessionsOf(tx, t.id);
       const { weeks } = weeksOf(sessions);
       const n = weeks.filter((x) => x.mock).length;
@@ -121,26 +135,47 @@ export default [
       const v = body.value == null || body.value === "" ? null : Number(body.value);
       if (v != null && (!Number.isFinite(v) || v < 0 || v > 200)) fail("커트라인은 0~200점 사이로 입력하세요.");
       const val = v == null ? null : Math.round(v * 10) / 10;
+      // 같은 칸 저장은 차례로. from(새 화면 — 없어도 됨): 그사이 바뀌었으면 200 { conflict, value(지금 값), cut }. 커트라인 회차 번호는 평가 회차 순서(시간표 줄)에 묶여 있다
+      await tx`select pg_advisory_xact_lock(hashtext(${`weekly-cut|${t.id}|${round}|${grp}`}))`;
+      const [had] = await tx`select value::float as v from class.cutlines where term_id = ${t.id} and round = ${round} and grp = ${grp}`;
+      const cur = (had?.v as number | undefined) ?? null;
+      if ("from" in body) {
+        if (had && same(cur, val)) return { ok: true, cut: await cutOf(tx, t.id), value: cur };
+        if (!same(cur, body.from)) return { ok: true, conflict: true, value: cur, cut: await cutOf(tx, t.id) };
+      }
       await tx`insert into class.cutlines (term_id, round, grp, value, updated_by) values (${t.id}, ${round}, ${grp}, ${val}, ${me.email})
                on conflict (term_id, round, grp) do update set value = excluded.value, updated_by = excluded.updated_by, updated_at = now()`;
       await log(tx, me.email, "커트라인 저장", { term: t.id, round, grp, value: val }, ws, "scores_weekly");
-      return { ok: true, cut: await cutOf(tx, t.id) };
+      if (!had || !same(cur, val)) await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "cut", kind: "edit", field: `g${grp}`, ref_id: round, before: cur, after: val, label: `${round}회` }]);
+      return { ok: true, cut: await cutOf(tx, t.id), ...("from" in body ? { value: val } : {}) };
     },
   }),
 
   /** 1·2지망 저장(입력 권한). 목록에 있는 학교이거나 빈 값. */
   defineAction({
     name: "hopeSave", who: { area: "scores_weekly", need: "editor" },
-    run: async ({ tx, ws, body, me }) => {
+    // from(새 화면 — 없어도 됨): 보던 값과 지금 값이 다르면 쓰지 않고 200 { conflict, value(지금 값) }. from 길에서는 담당 강사가 맡은 반 학생만(403 not_mine)
+    run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
       const sid = str(body.student_id, 40), f = str(body.field, 6);
       if (f !== "hope1" && f !== "hope2") fail("1지망·2지망만 고칠 수 있습니다.");
       const v = hopeIn(body.value, f === "hope1" ? "1지망" : "2지망");
+      // 줄을 잠그고 지금 값을 읽는다(동시 저장은 차례로 · 바뀐 내역의 이전 값)
+      const [en] = await tx`select hope1, hope2, class_id::int as class_id from class.enrollments where course_id = ${t.course_id} and student_id = ${sid} for update`;
+      if (!en) fail("이 과정의 학생이 아닙니다.");
+      const cur = String(en[f] ?? "");
+      if ("from" in body) {
+        const sc = await teacherScope(tx, ws, me, access, { term_id: t.id });
+        if (sc) mustOwn(en.class_id != null && sc.classes.has(en.class_id));
+        if (cur === v) return { ok: true, value: cur };
+        if (cur !== str(body.from, 40)) return { ok: true, conflict: true, value: cur };
+      }
       const [e] = f === "hope1"
         ? await tx`update class.enrollments set hope1 = ${v}, updated_by = ${me.email}, updated_at = now() where course_id = ${t.course_id} and student_id = ${sid} returning student_id`
         : await tx`update class.enrollments set hope2 = ${v}, updated_by = ${me.email}, updated_at = now() where course_id = ${t.course_id} and student_id = ${sid} returning student_id`;
       if (!e) fail("이 과정의 학생이 아닙니다.");
       await log(tx, me.email, "지망 학교 저장", { term: t.id, field: f, value: v }, ws, "scores_weekly");
+      if (cur !== v) await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "hope", kind: "edit", field: f, student_id: sid, before: cur, after: v }]);
       return { ok: true, value: v };
     },
   }),
