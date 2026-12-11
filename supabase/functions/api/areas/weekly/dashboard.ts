@@ -93,8 +93,10 @@ export async function mockWorld(tx: Tx, t: { id: number; course_id: number }) {
 }
 export const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
 
-/** upto: 이 주(회차 번호)까지의 기록만으로 계산(집중관리 n차 리포트 기준). 없으면 전체. */
-export async function evalData(tx: Tx, termId: number, courseId: number, classId: number, upto?: number) {
+export type World = Awaited<ReturnType<typeof mockWorld>>;
+/** upto: 이 주(회차 번호)까지의 기록만으로 계산(집중관리 n차 리포트 기준). 없으면 전체.
+ *  world: 같은 학기의 mockWorld 를 이미 만들었으면 넘긴다(반마다 다시 만들지 않게 — 집중관리처럼 반을 차례로 계산할 때). 학기만으로 정해지는 값이라 결과는 같다. */
+export async function evalData(tx: Tx, termId: number, courseId: number, classId: number, upto?: number, world?: World) {
   const [k] = await tx`select id from class.classes where id = ${classId} and course_id = ${courseId}`;
   if (!k) fail("이 과정의 반이 아닙니다.");
   const r = await rules(tx, courseId);
@@ -114,7 +116,7 @@ export async function evalData(tx: Tx, termId: number, courseId: number, classId
   const def = (r.mock_default ?? {}) as Record<string, number>;
   const cut = await cutOf(tx, termId);
   const hopes = new Map(students.map((s) => [s.student_id as string, { hope1: String(s.hope1 ?? ""), hope2: String(s.hope2 ?? "") }]));
-  const W = await mockWorld(tx, { id: termId, course_id: courseId });
+  const W = world ?? await mockWorld(tx, { id: termId, course_id: courseId });
   const out = evaluate({
     rules: { weights: r.weights, hw_scale: r.hw_scale, note_penalty: Number(r.note_penalty), cat_weights: r.cat_weights ?? { 수학: 60, 과학: 40 } },
     subjects: subjects as unknown as { id: number; name: string; category: string; sort: number }[],

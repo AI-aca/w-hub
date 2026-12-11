@@ -10,7 +10,7 @@ import { type ACell, type AFollow, type ARec, computeAlerts } from "../../lib/we
 import { type Session, weeksOf } from "../../lib/weekly_eval.ts";
 import { cause, inWin, windowsOf } from "../../lib/weekly_focus.ts";
 import { rules } from "./actions.ts";
-import { evalData } from "./dashboard.ts";
+import { evalData, mockWorld } from "./dashboard.ts";
 
 export const KINDS = ["보충수업", "학생 상담", "학부모 상담", "과제 재제출", "기타"];
 const todayKST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
@@ -59,9 +59,10 @@ export async function focusCalc(tx: Tx, t: { id: number; course_id: number }, k:
   const { wins, w } = await focusWin(tx, t.id, k);
   const assign = await assignOf(tx, t.id);
   const classes = await tx`select id::int as id, name, homeroom_staff_id from class.classes where course_id = ${t.course_id} and active order by sort, id`;
+  const world = await mockWorld(tx, t); // 반마다 같은 학기 계산을 다시 하지 않게 한 번만(결과 같음)
   const out = [];
   for (const c of classes) {
-    const d = await evalData(tx, t.id, t.course_id, c.id as number, w.upto);
+    const d = await evalData(tx, t.id, t.course_id, c.id as number, w.upto, world);
     const focus = focusTop(d.list)
       .map((r) => {
         const h1 = r.h1; // 1지망 판단 칸(원본 r.h1)
