@@ -1,5 +1,5 @@
 // 옛 과학고 원본에서 대조 시험용으로 더 떼어 오는 것(make_originals.mjs 는 생기부분석 서버 함수 사본이 있어야 돌아가므로 따로 둔다).
-//   sci_more_original.js ← GitHub AI-aca/2027SCI master eb11e38 에서 줄 번호로 떼어 옴(손대지 않고 그대로, 끼운 것은 감싸는 함수 머리·꼬리·export 뿐).
+//   sci_more_original.js ← GitHub 옛 과학고 저장소 master eb11e38 에서 줄 번호로 떼어 옴(손대지 않고 그대로, 끼운 것은 감싸는 함수 머리·꼬리·export 뿐).
 //   script.js
 //     · L2367~L2373 + L2376~L2387: AI 도움받기 전 '충분히 썼나' 검사(runAIFeedbackAction) — 문항 제한 고르기 + 60%·10자 검사
 //     · L4704~L4710 + L4713~L4724: 항목별 체크리스트 전 같은 검사(generateChecklist) — 제한이 없으면 1자
@@ -9,7 +9,7 @@
 //   backend_logic.js
 //     · L1108~L1243: generateScoreCardsData(30항목 카드: 제목·배점·점수·설명·근거 문장) — 52번 P-3
 // 쓰는 법(저장소 맨 위에서): node tests/server/wadmission/make_sci_more.mjs <script.js> <backend_logic.js>
-//   두 파일은: gh api "repos/AI-aca/2027SCI/contents/<파일>?ref=eb11e38919ce1eda57b9dd6239eecf8ac737fb60" -H "Accept: application/vnd.github.raw"
+//   두 파일은: gh api "repos/<옛 과학고 저장소>/contents/<파일>?ref=eb11e38919ce1eda57b9dd6239eecf8ac737fb60" -H "Accept: application/vnd.github.raw"
 // 파일 sha256 이 아래와 다르면 멈춘다(make_originals.mjs 와 같은 판).
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -38,7 +38,7 @@ ${take(c, d)}
   return true;
 }`;
 
-writeFileSync(new URL("sci_more_original.js", import.meta.url), `// 옛 과학고 원본 — GitHub AI-aca/2027SCI master eb11e38 에서 손대지 않고 그대로 떼어 온 것(대조 시험 전용, 서버·화면 코드가 가져다 쓰지 않는다).
+writeFileSync(new URL("sci_more_original.js", import.meta.url), `// 옛 과학고 원본 — GitHub 옛 과학고 저장소 master eb11e38 에서 손대지 않고 그대로 떼어 온 것(대조 시험 전용, 서버·화면 코드가 가져다 쓰지 않는다).
 //   script.js(sha256 ${SHA_SC}): L2367~L2373 + L2376~L2387 AI 도움받기 전 검사 · L4704~L4710 + L4713~L4724 체크리스트 전 검사(막히면 undefined, 통과하면 true)
 //     · L3779~L3795 점수 근거 보고서 다듬기(reportOf) · L3836~L3842 역할별 근거 문장 거르기(quoteOf)
 //   backend_logic.js(sha256 ${SHA_BE}): L1108~L1243 generateScoreCardsData

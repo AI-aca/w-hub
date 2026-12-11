@@ -1,6 +1,6 @@
 :root{
   --bg:#f4f5f7; --panel:#fff; --line:#e4e6eb; --line2:#eef0f3; --ink:#1d2129; --ink2:#4b5563; --mute:#646b76;
-  /* 와이즈만: 청남(주 색) + 녹색(강조). 빨강은 오류·휴강·결석 같은 경고에만 쓴다 */
+  /* 작업공간 A: 청남(주 색) + 녹색(강조). 빨강은 오류·휴강·결석 같은 경고에만 쓴다 */
   --brand:#1e3a5f; --brand-soft:#e7eef6; --accent:#0f7a5f; --accent-soft:#e3f4ee;
   --brand-grad:linear-gradient(135deg,#1e3a5f 0%,#1e3a5f 45%,#0f7a5f 100%);
   --ok:#15803d; --ok-soft:#e8f6ee; --warn:#b45309; --warn-soft:#fff4e0; --bad:#c0262d; --bad-soft:#fdeaea; --info:#1d4ed8; --info-soft:#eaf0ff;
@@ -302,7 +302,7 @@ dialog.drawer .db{flex:1;max-height:none}
 table.t{border-collapse:collapse;width:100%;font-size:13.5px}
 table.t th{background:var(--th-plain);color:var(--ink2);font-weight:700;font-size:12px;text-align:left;height:34px;padding:0 12px;border-bottom:1px solid var(--line);white-space:nowrap;position:sticky;top:0;cursor:pointer;user-select:none}
 table.t td{height:34px;padding:6px 12px;border-bottom:1px solid var(--line2);vertical-align:middle;line-height:1.5}
-/* 화면_기준 4-3: 모든 표 칸의 낱말은 가운데서 꺾지 않는다(송/도·이학생/12 막기). 긴 글 칸만 띄어쓰기에서 줄바꿈.
+/* 화면_기준 4-3: 모든 표 칸의 낱말은 가운데서 꺾지 않는다(소/라·이학생/12 막기). 긴 글 칸만 띄어쓰기에서 줄바꿈.
    표 상자 .tbox: 모든 표는 .tbox 바로 안에 둔다(ui-check 가 막음). 넓은 화면에서는 모양 없는 상자(머리 줄 고정이 .content 기준 그대로),
    화면 1100px 이하에서만 이 상자 안에서 옆으로 밀어 본문(.content)·페이지·카드 밖으로 나가지 않게 한다. 첫 칸 고정은 이 상자 안에서만. */
 table :is(th,td){word-break:keep-all;overflow-wrap:normal}

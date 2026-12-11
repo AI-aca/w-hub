@@ -51,7 +51,7 @@ const SETUP_ACTIONS: [string, () => J][] = [
   ["mockSetupPaste", () => ({ id: I.e, cells: [{ table: "item", row_id: I.m[0], field: "max", value: 10, from: 10 }] })],
 ];
 
-Deno.test({ name: "준비: 계정(열람·입력·입력2·관리·관리2·송도만 관리·송도만 입력·다른 영역·연세)·학생·시험(관리가 칸 단위로 문항 넣기)", ...opts, fn: async () => {
+Deno.test({ name: "준비: 계정(열람·입력·입력2·관리·관리2·소라만 관리·소라만 입력·다른 영역·작업공간 B)·학생·시험(관리가 칸 단위로 문항 넣기)", ...opts, fn: async () => {
   T.owner = await login("owner@test.kr");
   for (const c of (await call({ action: "me", token: T.owner })).json.centers) C[c.name] = c.id;
   const m = (role: string) => [{ workspace_id: "weiz", area: "scores_mock", role }];
@@ -81,9 +81,9 @@ Deno.test({ name: "권한: 설정 칸 동작은 관리만(열람·입력·다른
   const before = JSON.stringify(await get());
   for (const [a, body] of SETUP_ACTIONS) {
     for (const u of ["vw", "ed", "sed", "wk"]) eq(code(await W(T[u], a, body())), [403, "forbidden"], `${a} ${u}`);
-    eq((await call({ action: a, token: T.ys, ws: "yonsei", ...body() })).status, 403, `${a} 연세 계정`);
+    eq((await call({ action: a, token: T.ys, ws: "yonsei", ...body() })).status, 403, `${a} 작업공간 B 계정`);
     eq((await call({ action: a, token: T.adm, ws: "yonsei", ...body() })).status, 403, `${a} 다른 작업공간 권한 없음`);
-    eq(code(await call({ action: a, token: T.owner, ws: "yonsei", ...body() })), [403, "forbidden"], `${a} 원장도 연세 작업공간에는 모의고사 영역이 없어 거절`);
+    eq(code(await call({ action: a, token: T.owner, ws: "yonsei", ...body() })), [403, "forbidden"], `${a} 원장도 작업공간 B에는 모의고사 영역이 없어 거절`);
   }
   eq(JSON.stringify(await get()), before, "거절된 요청은 아무것도 바꾸지 않음");
   ok200(await W(T.vw, "mockChanged", { id: I.e }), "열람은 바뀐 줄 받기 가능");
@@ -304,7 +304,7 @@ Deno.test({ name: "S2 바뀐 내역: 응시자 넣기(학생마다 한 줄)·삭
   const rm = l1.find((l: J) => l.field === "taker_remove")!;
   eq([rm.attempt_id, rm.before.id, rm.before.student_id, rm.before.keep, rm.before.n], [null, I.다, S.다, false, filled], "응시 줄 번호는 비워지고 기록 안에 남음");
   eq(l1.filter((l: J) => l.field === "taker_delete").length, filled, "점수 칸마다(지금처럼)");
-  eq(code(await W(T.sed, "mockTakerDelete", { id: I.e, attempt_id: I.라 })), [403, "forbidden"], "송도만 입력은 청라 줄 삭제 못 함");
+  eq(code(await W(T.sed, "mockTakerDelete", { id: I.e, attempt_id: I.라 })), [403, "forbidden"], "소라만 입력은 다래 줄 삭제 못 함");
   ok200(await W(T.adm, "mockDelete", { id: I.e2, ver: (await get("adm", I.e2)).exam.ver }));
   const [d] = await sql`select before from assess.attempt_log where assessment_id = ${I.e2} and field = 'exam_delete'`;
   eq([d.before.round, d.before.title], [2, "2차"]);
@@ -353,7 +353,7 @@ Deno.test({ name: "S3 mockLog: 인자 없으면 지금 응답 그대로(옛 기�
   const g = await get(), xi = g.items.math.findIndex((it: J, i: number) => it.max >= 3 && taker(g, "라").m[i] == null), x = g.items.math[xi].id;
   ok200(await W(T.ed, "mockCell", { id: I.e, attempt_id: I.라, item_id: x, value: 2, from: null }));
   const one = async (u: string) => ok200(await W(T[u], "mockLog", { id: I.e, attempt_id: I.라, limit: 1 })).rows[0];
-  eq([(await one("adm")).can_undo, (await one("ed")).can_undo, (await one("sadm")).can_undo], [true, false, false], "관리만, 담당 센터(청라 아님)만");
+  eq([(await one("adm")).can_undo, (await one("ed")).can_undo, (await one("sadm")).can_undo], [true, false, false], "관리만, 담당 센터(다래 아님)만");
   ok200(await W(T.ed, "mockCell", { id: I.e, attempt_id: I.라, item_id: x, value: 3, from: 2 }));
   const two = ok200(await W(T.adm, "mockLog", { id: I.e, attempt_id: I.라, limit: 2 })).rows;
   eq(two.map((r: J) => r.can_undo), [true, false], "그 뒤 또 바뀐 칸은 되돌릴 수 없음");

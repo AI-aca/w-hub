@@ -41,7 +41,7 @@ const ymd = (d: Date) => d.toISOString().slice(0, 10);
 const card = (h: J, key: string): J => (h.cards as J[]).find((c) => c.key === key) ?? { value: "(카드 없음)", note: "", go: null, key: "" };
 const todoOf = (h: J, key: string): J => (h.todos as J[]).find((x) => x.key === key) ?? { total: -1, items: [] };
 
-Deno.test({ name: "준비: 영역·계정(원장·센터 관리자·담당 강사·내신만·모의만·연세국제·권한 없음·승인 대기)·가상 자료 수천 줄", ...opts, fn: async () => {
+Deno.test({ name: "준비: 영역·계정(원장·센터 관리자·담당 강사·내신만·모의만·작업공간 B·권한 없음·승인 대기)·가상 자료 수천 줄", ...opts, fn: async () => {
   T.owner = await login("owner@test.kr", "원장");
   for (const c of (await call({ action: "me", token: T.owner })).json.centers) C[`${c.workspace_id}:${c.name}`] = c.id;
   const SD = C["weiz:송도"], CN = C["weiz:청라"];
@@ -50,11 +50,11 @@ Deno.test({ name: "준비: 영역·계정(원장·센터 관리자·담당 강�
   await ready("admission", false);
   for (const a of ["students", "scores_naesin", "analysis"]) await ready(a, true, "yonsei");
   const users: [string, string, J[]][] = [
-    ["cadm", "송도관리", [m("students", "admin", [SD]), m("scores_naesin", "admin", [SD]), m("analysis", "admin", [SD]), m("scores_weekly", "admin"), m("class", "editor"), m("scores_mock", "viewer"), m("admission", "admin", [SD])]],
+    ["cadm", "소라관리", [m("students", "admin", [SD]), m("scores_naesin", "admin", [SD]), m("analysis", "admin", [SD]), m("scores_weekly", "admin"), m("class", "editor"), m("scores_mock", "viewer"), m("admission", "admin", [SD])]],
     ["tw", "담당강사", [m("scores_weekly", "editor"), m("class", "viewer"), m("students", "viewer")]],
     ["nae", "내신만", [m("scores_naesin", "editor", [SD])]],
     ["mk", "모의만", [m("scores_mock", "viewer")]],
-    ["ys", "연세선생", [m("students", "editor", null, "yonsei"), m("scores_naesin", "editor", null, "yonsei"), m("analysis", "editor", null, "yonsei")]],
+    ["ys", "B선생", [m("students", "editor", null, "yonsei"), m("scores_naesin", "editor", null, "yonsei"), m("analysis", "editor", null, "yonsei")]],
     ["none", "권한없음", []],
   ];
   for (const [u, name, ms] of users) {
@@ -64,9 +64,9 @@ Deno.test({ name: "준비: 영역·계정(원장·센터 관리자·담당 강�
   }
   for (const u of ["wait1", "wait2"]) await login(`${u}@test.kr`, `대기${u}`); // 승인 대기 2개
 
-  // 학생 2,000명(송도 1,500 · 청라 500) + 연세국제 30명
+  // 학생 2,000명(소라 1,500 · 다래 500) + 작업공간 B 30명
   await sql`insert into people.students (workspace_id, name, center_id) select 'weiz', '가상' || lpad(g::text, 4, '0'), case when g <= 1500 then ${SD}::bigint else ${CN}::bigint end from generate_series(1, 2000) g`;
-  await sql`insert into people.students (workspace_id, name, center_id) select 'yonsei', '연세가상' || g, ${YS}::bigint from generate_series(1, 30) g`;
+  await sql`insert into people.students (workspace_id, name, center_id) select 'yonsei', 'B가상' || g, ${YS}::bigint from generate_series(1, 30) g`;
   const sids = (await sql`select id::text as id from people.students where workspace_id = 'weiz' and center_id = ${SD} order by name`).map((r) => r.id as string);
 
   // 실전특강: 과정·이번 학기·반 6·과목 3·강사 2(하나는 tw 계정과 연결)·지난 12회 + 앞으로 2회·수강생 300·기록 수천
@@ -106,11 +106,11 @@ Deno.test({ name: "준비: 영역·계정(원장·센터 관리자·담당 강�
   ok200(await W(T.owner, "mockTakerAdd", { id: I.m1, student_ids: sids.slice(0, 120) }));
   ok200(await W(T.owner, "mockTakerAdd", { id: I.m2, student_ids: sids.slice(0, 80) }));
 
-  // 내신: 송도·청라 시험과 줄(송도 400 + 지운 줄 5, 청라 100), 기출 분석(송도 3, 청라 2, 지난해 1)
+  // 내신: 소라·다래 시험과 줄(소라 400 + 지운 줄 5, 다래 100), 기출 분석(소라 3, 다래 2, 지난해 1)
   for (const c of [SD, CN]) ok200(await W(T.owner, "naesinSubjectSave", { center_id: c, name: "수학", layout: "basic" }));
   ok200(await W(T.owner, "naesinSubjectSave", { center_id: SD, name: "과학", layout: "basic" }));
   const [sc] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('weiz', ${SD}, '가상중', '중', 1) returning id::int as id`;
-  const [sc2] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('weiz', ${CN}, '청라가상중', '중', 1) returning id::int as id`;
+  const [sc2] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('weiz', ${CN}, '다래가상중', '중', 1) returning id::int as id`;
   const ex = async (c: number, sem: number, per: string, subject = "수학") => ok200(await W(T.owner, "naesinExamEnsure", { center_id: c, school_year: Y, semester: sem, period: per, subject })).id as number;
   const n1 = await ex(SD, 1, "중간"), n2 = await ex(SD, 2, "기말", "과학"), n3 = await ex(CN, 1, "중간");
   const all = (await sql`select id::text as id, center_id::int as c from people.students where workspace_id = 'weiz' order by name`) as unknown as { id: string; c: number }[];
@@ -125,13 +125,13 @@ Deno.test({ name: "준비: 영역·계정(원장·센터 관리자·담당 강�
   await paper(sc.id, Y, "수학", 1, 1, "중간"); await paper(sc.id, Y, "수학", 2, 1, "중간"); await paper(sc.id, Y, "과학", 1, 2, "기말");
   await paper(sc2.id, Y, "수학", 1, 1, "중간"); await paper(sc2.id, Y, "수학", 3, 1, "기말"); await paper(sc.id, Y - 1, "수학", 1, 1, "중간");
 
-  // 입시(영재학교·과학고): 송도 20명 등록(그중 6명 진단 완료) + 청라 5명
+  // 입시(영재학교·과학고): 소라 20명 등록(그중 6명 진단 완료) + 다래 5명
   for (const s of [...sdS.slice(1000, 1020), ...cnS.slice(200, 205)]) await sql`insert into people.student_tracks (student_id, track, school_year) values (${s.id}::uuid, 'sci', ${Y + 2})`;
   for (const s of sdS.slice(1000, 1006)) await sql`insert into admission.diagnoses (student_id, stage) values (${s.id}::uuid, 'A')`;
 
-  // 연세국제: 내신 과목·시험 줄 10, 기출 1
+  // 작업공간 B: 내신 과목·시험 줄 10, 기출 1
   ok200(await W(T.owner, "naesinSubjectSave", { center_id: YS, name: "영어", layout: "basic" }, "yonsei"));
-  const [ysc] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('yonsei', ${YS}, '연세가상중', '중', 1) returning id::int as id`;
+  const [ysc] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('yonsei', ${YS}, 'B가상중', '중', 1) returning id::int as id`;
   const ye = ok200(await W(T.owner, "naesinExamEnsure", { center_id: YS, school_year: Y, semester: 1, period: "중간", subject: "영어" }, "yonsei")).id;
   const yst = (await sql`select id::text as id from people.students where workspace_id = 'yonsei' limit 10`).map((r) => r.id as string);
   await sql`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, score, status) select ${ye}, x::uuid, ${YS}, ${ysc.id}, '중2', 90, '정상' from unnest(${yst}::text[]) x`;
@@ -203,15 +203,15 @@ async function screenAdmission(u: string) { // admission/view.ts: 관리 중 전
   return base.filter((r) => !r.last).length;
 }
 
-Deno.test({ name: "사람마다 카드 4개(정해진 차례에서 볼 수 있는 앞 4개) — 원장·센터 관리자·담당 강사·내신만·모의만·연세국제·권한 없음", ...opts, fn: async () => {
+Deno.test({ name: "사람마다 카드 4개(정해진 차례에서 볼 수 있는 앞 4개) — 원장·센터 관리자·담당 강사·내신만·모의만·작업공간 B·권한 없음", ...opts, fn: async () => {
   const keys = async (u: string, ws = "weiz") => ((await home(u, ws)).cards as J[]).map((c) => c.key);
   eq(await keys("owner"), ["pending", "weekly_missing", "weekly_alerts", "weekly_focus"], "원장");
   eq(await keys("cadm"), ["weekly_missing", "weekly_alerts", "weekly_focus", "mock"], "센터 관리자(입시 닫힘)");
   eq(await keys("tw"), ["weekly_missing", "weekly_alerts", "weekly_focus", "students"], "담당 강사");
   eq(await keys("nae"), ["naesin"], "내신만");
   eq(await keys("mk"), ["mock"], "모의고사만");
-  eq(await keys("ys", "yonsei"), ["naesin", "analysis", "students"], "연세국제 선생님(센터 고르기 없음)");
-  eq(await keys("owner", "yonsei"), ["pending", "naesin", "analysis", "students"], "연세국제 원장");
+  eq(await keys("ys", "yonsei"), ["naesin", "analysis", "students"], "작업공간 B 선생님(센터 고르기 없음)");
+  eq(await keys("owner", "yonsei"), ["pending", "naesin", "analysis", "students"], "작업공간 B 원장");
   const n = await home("none");
   eq([n.cards, n.todos, n.recent], [[], [], []], "권한 하나도 없는 승인 계정: 모두 빈 목록");
   eq((await call({ action: "homeData", token: T.none, ws: "nope" })).status, 404, "없는 작업공간");
@@ -235,10 +235,10 @@ Deno.test({ name: "숫자마다 그 화면 조회가 주는 값과 같음(실전
   const mk = await screenMock("mk"), hm = card(await home("mk"), "mock");
   eq([hm.value, hm.go.params.id], [mk.takers, mk.id], "모의고사: 처음 열리는 시험(가장 큰 차수)·응시 인원"); eq(mk.takers, 80);
   eq(card(await home("nae"), "naesin").value, await screenNaesin("nae"), "내신만 계정 내신");
-  eq(card(await home("nae"), "naesin").value, 400, "송도만: 송도 줄 400(지운 줄·청라 줄 빼고)");
-  eq(card(await home("ys", "yonsei"), "naesin").value, await screenNaesin("ys", "yonsei"), "연세국제 내신");
-  eq(card(await home("ys", "yonsei"), "analysis").value, await screenAnalysis("ys", "yonsei"), "연세국제 기출");
-  eq(card(await home("ys", "yonsei"), "students").value, await screenStudents("ys", "yonsei"), "연세국제 학생");
+  eq(card(await home("nae"), "naesin").value, 400, "소라만: 소라 줄 400(지운 줄·다래 줄 빼고)");
+  eq(card(await home("ys", "yonsei"), "naesin").value, await screenNaesin("ys", "yonsei"), "작업공간 B 내신");
+  eq(card(await home("ys", "yonsei"), "analysis").value, await screenAnalysis("ys", "yonsei"), "작업공간 B 기출");
+  eq(card(await home("ys", "yonsei"), "students").value, await screenStudents("ys", "yonsei"), "작업공간 B 학생");
   eq(card(await home("tw"), "students").value, await screenStudents("tw"), "학생(올해·전체 센터)");
   const users = ok200(await call({ action: "userList", token: T.owner })).users as J[];
   eq(card(await home("owner"), "pending").value, users.filter((x) => x.status === "pending").length, "승인 대기 = 계정 화면");
@@ -253,9 +253,9 @@ Deno.test({ name: "센터 관리자: 기출·학생·입시(열리면)는 담당
   const h = await home("cadm");
   eq((h.cards as J[]).map((c) => c.key), ["naesin", "analysis", "students", "admission"], "닫힌 실전특강·모의고사 카드 없음, 입시가 열리면 입시 카드");
   eq(card(h, "naesin").value, await screenNaesin("cadm"));
-  eq(card(h, "analysis").value, await screenAnalysis("cadm")); eq(card(h, "analysis").value, 3, "송도 올해 3건(청라·지난해 빼고)");
+  eq(card(h, "analysis").value, await screenAnalysis("cadm")); eq(card(h, "analysis").value, 3, "소라 올해 3건(다래·지난해 빼고)");
   eq(card(h, "students").value, await screenStudents("cadm"));
-  eq(card(h, "admission").value, await screenAdmission("cadm")); eq(card(h, "admission").value, 14, "송도 20명 중 진단 전 14(청라 5명 빼고)");
+  eq(card(h, "admission").value, await screenAdmission("cadm")); eq(card(h, "admission").value, 14, "소라 20명 중 진단 전 14(다래 5명 빼고)");
   const at = todoOf(h, "admission");
   eq([at.total, at.items.length], [14, 5], "진단 전 할 일: 최대 5줄 + 모두 보기");
   eq(card(await home("owner"), "pending").key, "pending");
@@ -332,16 +332,16 @@ Deno.test({ name: "높음-2: 기출 분석 — 센터 범위가 줄면 다른 �
   await addUser("ana", "기출관리", [m("analysis", "admin", [I.SD, I.CN])]);
   const q = [{ no: "1", content: "가상 문항" }];
   const key = (school: number, grade: number, sem: number, period: string) => ({ school_id: school, school_year: Y, grade, semester: sem, period, subject: "수학" });
-  ok200(await W(T.ana, "anaSave", { ...key(I.sc2, 2, 2, "중간"), questions: q })); // ① 청라 학교 기출 저장
-  ok200(await W(T.ana, "anaSave", { ...key(I.sc, 3, 1, "중간"), questions: q })); // ② 송도 저장 후 삭제
+  ok200(await W(T.ana, "anaSave", { ...key(I.sc2, 2, 2, "중간"), questions: q })); // ① 다래 학교 기출 저장
+  ok200(await W(T.ana, "anaSave", { ...key(I.sc, 3, 1, "중간"), questions: q })); // ② 소라 저장 후 삭제
   ok200(await W(T.ana, "anaDelete", key(I.sc, 3, 1, "중간")));
   ok200(await W(T.ana, "anaCenterSave", { center_id: I.CN, display_name: "가상 학원" })); // ③ 대상 없는 설정
   await logAs("ana", "analysis", "문항 분석 선택 목록 저장", { kind: "unit", subject: "수학", level: "중", n: 1 }); // 대상 없는 설정(원장·전체 관리만 저장 가능해 기록만)
   await logAs("ana", "analysis", "존칭·오타 분석", { items: 1, chars: 10 }); // 고치지 않은 기록
   let r = await recentOf("ana");
-  eq(r.map((x) => [x.did, x.what]), [["문항 분석 저장", `${Y}학년도 청라가상중 2학년 2학기 중간 수학`]], "지운 시험·대상 없는 기록은 건너뛰고, 있는 시험만");
-  await setMs("ana", [m("analysis", "admin", [I.SD])]); // 원장이 범위를 송도만으로 줄임
-  eq(await recentOf("ana"), [], "범위 밖 청라 시험은 안 나옴(학교 이름도)");
+  eq(r.map((x) => [x.did, x.what]), [["문항 분석 저장", `${Y}학년도 다래가상중 2학년 2학기 중간 수학`]], "지운 시험·대상 없는 기록은 건너뛰고, 있는 시험만");
+  await setMs("ana", [m("analysis", "admin", [I.SD])]); // 원장이 범위를 소라만으로 줄임
+  eq(await recentOf("ana"), [], "범위 밖 다래 시험은 안 나옴(학교 이름도)");
   // 번호(paper_id)가 없는 옛 기록: 그때 적은 글자로 지금 있는 시험을 찾고, 못 찾으면 건너뜀
   await logAs("ana", "analysis", "문항 분석 저장", { key: `${Y}학년도 가상중 1학년 1학기 중간 수학`, n: 1 }, "1 minute");
   await logAs("ana", "analysis", "문항 분석 저장", { key: `${Y}학년도 가상중 3학년 1학기 중간 수학`, n: 1 }); // 지운 시험
@@ -355,8 +355,8 @@ Deno.test({ name: "중간-1: 볼 수 없는 시험 칸 기록·변경 기록이 
   for (let i = 0; i < 11; i++) cn.push(ok200(await W(T.owner, "naesinExamEnsure", { center_id: I.CN, school_year: Y - (i >> 1), semester: 1 + (i % 2), period: "기말", subject: "수학" })).id);
   await sql`insert into assess.attempt_log (assessment_id, field, at, email) values (${I.n1}, 'score', now() - interval '2 hours', 'cadm@test.kr')`;
   for (const [i, id] of cn.entries()) await sql`insert into assess.attempt_log (assessment_id, field, at, email) values (${id}, 'score', now() - ${`${i + 1} minutes`}::interval, 'cadm@test.kr')`;
-  eq((await recentOf("cadm")).map((x) => x.go), [{ menu: "naesin", screen: "input", params: { exam_id: I.n1 } }], "청라 11개에 밀리지 않고 송도 시험이 나옴");
-  // 변경 기록(core.audit_log)도: 목록에 없는 기록 200줄 + 범위 밖 학생 30명 기록이 더 최근이어도 송도 학생이 나옴
+  eq((await recentOf("cadm")).map((x) => x.go), [{ menu: "naesin", screen: "input", params: { exam_id: I.n1 } }], "다래 11개에 밀리지 않고 소라 시험이 나옴");
+  // 변경 기록(core.audit_log)도: 목록에 없는 기록 200줄 + 범위 밖 학생 30명 기록이 더 최근이어도 소라 학생이 나옴
   const sd = (I.sdS as J[])[5].id, cnS = I.cnS as J[];
   await logAs("cadm", "students", "학생 변경", { id: sd, name: "가상" }, "3 hours");
   await sql`insert into core.audit_log (at, email, workspace_id, area, action, detail) select now() - g * interval '1 second', 'cadm@test.kr', 'weiz', 'scores_weekly', '엑셀 백업', '{}'::jsonb from generate_series(1, 200) g`;
@@ -371,7 +371,7 @@ Deno.test({ name: "중간-2: 내신·기출 카드는 사용 중인 과목만(�
   try {
     const h = await home("cadm");
     eq([card(h, "naesin").value, card(h, "analysis").value], [await screenNaesin("cadm"), await screenAnalysis("cadm")], "화면 합과 같음");
-    eq([card(h, "naesin").value, card(h, "analysis").value], [300, 2], "송도 과학(사용 안 함) 시험 100줄·기출 1건 빠짐");
+    eq([card(h, "naesin").value, card(h, "analysis").value], [300, 2], "소라 과학(사용 안 함) 시험 100줄·기출 1건 빠짐");
     eq(card(await home("nae"), "naesin").value, 300, "내신만 계정도 같음");
   } finally {
     await sql`update exam_analysis.subjects set active = true where center_id = ${I.SD} and name = '과학'`;
@@ -469,27 +469,27 @@ Deno.test({ name: "이어서 하기: 영역마다 권한이 줄면·영역이 �
 
 // ---- 다시 검수 V3nP 되살린 방법 ----
 Deno.test({ name: "V3nP 낮음-1: 옛 기출 기록(번호 없음)은 내 기출 센터 안에서만 찾고, 같은 글자의 시험이 둘 이상이면 건너뜀", ...opts, fn: async () => {
-  // 청라·송도에 같은 이름 학교·같은 시험(청라 것을 먼저 넣어 순서 없는 'limit 1' 이 청라를 먼저 집던 경우를 되살림)
+  // 다래·소라에 같은 이름 학교·같은 시험(다래 것을 먼저 넣어 순서 없는 'limit 1' 이 다래를 먼저 집던 경우를 되살림)
   const [cn] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('weiz', ${I.CN}, '동명가상중', '중', 9) returning id::int as id`;
   const [sd] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('weiz', ${I.SD}, '동명가상중', '중', 9) returning id::int as id`;
   for (const s of [cn.id, sd.id]) await sql`insert into exam_analysis.papers (workspace_id, school_id, school_year, subject, grade, semester, period) values ('weiz', ${s}, ${Y}, '수학', 1, 1, '중간')`;
   const key = `${Y}학년도 동명가상중 1학년 1학기 중간 수학`;
-  await addUser("ana2", "기출송도", [m("analysis", "admin", [I.SD])]);
+  await addUser("ana2", "기출소라", [m("analysis", "admin", [I.SD])]);
   await logAs("ana2", "analysis", "문항 분석 저장", { key, n: 1 });
   const r = await recentOf("ana2");
-  eq(r.map((x) => x.what), [key], "송도만 맡은 계정: 송도 시험으로 찾음(청라 것에 걸려 빠지지 않음)");
+  eq(r.map((x) => x.what), [key], "소라만 맡은 계정: 소라 시험으로 찾음(다래 것에 걸려 빠지지 않음)");
   await setMs("ana2", [m("analysis", "admin", [I.SD, I.CN])]);
   eq(await recentOf("ana2"), [], "두 센터 모두 맡으면 같은 글자의 시험이 둘 = 어느 것인지 몰라 건너뜀");
 }});
 
 Deno.test({ name: "V3nP 낮음-2: 볼 수 없는 변경 기록이 많아도 볼 수 있는 것이 밀려나지 않음(대상 확인 수 상한에 걸리지 않음)", ...opts, fn: async () => {
   await addUser("lk", "밀림", [m("students", "admin", [I.SD]), m("scores_naesin", "admin", [I.SD])]);
-  // 검수 되살린 방법: 2시간 전 송도 내신 칸 입력 1건 + 최근 1시간 안 청라 학생 45명 기록
+  // 검수 되살린 방법: 2시간 전 소라 내신 칸 입력 1건 + 최근 1시간 안 다래 학생 45명 기록
   await sql`insert into assess.attempt_log (assessment_id, field, at, email) values (${I.n1}, 'score', now() - interval '2 hours', 'lk@test.kr')`;
   const cnS = I.cnS as J[];
   for (const [i, s] of cnS.slice(0, 45).entries()) await logAs("lk", "students", "학생 변경", { id: s.id, name: "가상" }, `${i + 1} seconds`);
-  eq((await recentOf("lk")).map((x) => x.go), [{ menu: "naesin", screen: "input", params: { exam_id: I.n1 } }], "송도 내신 시험이 나옴");
-  // 더 많이(청라 학생 400명 기록이 더 최근) — 한 쪽(250줄)을 넘어도 다음 쪽에서 송도 학생을 찾음
+  eq((await recentOf("lk")).map((x) => x.go), [{ menu: "naesin", screen: "input", params: { exam_id: I.n1 } }], "소라 내신 시험이 나옴");
+  // 더 많이(다래 학생 400명 기록이 더 최근) — 한 쪽(250줄)을 넘어도 다음 쪽에서 소라 학생을 찾음
   const sd = (I.sdS as J[])[7].id;
   await logAs("lk", "students", "학생 변경", { id: sd, name: "가상" }, "3 hours");
   for (const [i, s] of cnS.slice(45, 445).entries()) await logAs("lk", "students", "학생 변경", { id: s.id, name: "가상" }, `${i + 100} seconds`);
@@ -563,7 +563,7 @@ Deno.test({ name: "홈 SV5: studentsCard SQL 경량 집계 정합성(전체 조�
     select 'weiz', '가상삼천' || lpad(g::text, 4, '0'), case when g % 2 = 0 then ${I.SD}::bigint else ${I.CN}::bigint end,
            case when g > 950 then 'archived' else 'active' end
     from generate_series(1, 1000) g`;
-  // 송도·청라 학생 다중 구분(입시 S-2/S-1) 추가
+  // 소라·다래 학생 다중 구분(입시 S-2/S-1) 추가
   const multi = (await sql`select id::text as id from people.students where workspace_id = 'weiz' and name like '가상삼천%' and status = 'active' order by name limit 120`).map((r) => r.id as string);
   await sql`insert into people.student_tracks (student_id, track, school_year, status)
     select x::uuid, 'sci', ${Y + 2}, 'active' from unnest(${multi.slice(0, 60)}::text[]) x`;
@@ -583,11 +583,11 @@ Deno.test({ name: "홈 SV5: studentsCard SQL 경량 집계 정합성(전체 조�
     ('weiz', 'class', 'owner@test.kr', '수강생 저장', ${sql.json({ course_id: String(auCo.id), student_id: sAu2.id })}, ${`${Y - 2}-12-31T14:59:59Z`}),
     ('weiz', 'class', 'owner@test.kr', '수강생 저장', ${sql.json({ course_id: String(auCo.id), student_id: sAu3.id })}, ${`${Y - 2}-12-31T15:00:00Z`})`;
 
-  // 모든 조합 정합성 대조 (와이즈만 전체·송도·청라·과거해만·연도없음만·빈센터, 연세국제 전체)
+  // 모든 조합 정합성 대조 (작업공간 A 전체·소라·다래·과거해만·연도없음만·빈센터, 작업공간 B 전체)
   const cases: [string, string, number[] | null][] = [
     ["weiz 전체(3000+)", "weiz", null],
-    ["weiz 송도만", "weiz", [I.SD]],
-    ["weiz 청라만", "weiz", [I.CN]],
+    ["weiz 소라만", "weiz", [I.SD]],
+    ["weiz 다래만", "weiz", [I.CN]],
     ["weiz 과거 해만", "weiz", [cPast.id]],
     ["weiz 연도 없음만", "weiz", [cNone.id]],
     ["weiz 빈 센터", "weiz", []],
@@ -598,12 +598,12 @@ Deno.test({ name: "홈 SV5: studentsCard SQL 경량 집계 정합성(전체 조�
     const n = await newCalc(ws, cids);
     eq(n, o, `studentsCard 정합성: ${label}`);
   }
-  // 실제 homeData 의 students 카드와도 일치(학생 전용 계정: 과거 해 / 연도 없음 / 연세국제)
+  // 실제 homeData 의 students 카드와도 일치(학생 전용 계정: 과거 해 / 연도 없음 / 작업공간 B)
   await addUser("stu_past", "과거학생", [m("students", "viewer", [cPast.id])]);
   await addUser("stu_none", "무연도학생", [m("students", "viewer", [cNone.id])]);
   eq(card(await home("stu_past"), "students"), (await oldCalc("weiz", [cPast.id])).card, "homeData 과거 해 카드");
   eq(card(await home("stu_none"), "students"), (await oldCalc("weiz", [cNone.id])).card, "homeData 연도 없음 카드");
-  eq(card(await home("ys", "yonsei"), "students"), (await oldCalc("yonsei", null)).card, "homeData 연세국제 카드");
+  eq(card(await home("ys", "yonsei"), "students"), (await oldCalc("yonsei", null)).card, "homeData 작업공간 B 카드");
 
   // 3,000명 규모 5회 중앙값 < 100ms
   const totalWeiz = (await sql`select count(*)::int as n from people.students where workspace_id = 'weiz'`)[0].n as number;

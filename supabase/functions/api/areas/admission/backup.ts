@@ -1,5 +1,5 @@
 // 입시 › 설정 — 엑셀 백업(옛 과학고 '데이터베이스 전체 백업 (CSV)' 표 9종). 품질 고치기 1차(점수표 6절 높음, 작업 카드 6 '중복 정리' 17).
-// 원본(2027SCI eb11e38): 관리자 화면의 [백업] → 표 9종(students·personal_statements·teacher_feedbacks·ai_feedback_history·ps_annotations·
+// 원본(옛 과학고 저장소 eb11e38): 관리자 화면의 [백업] → 표 9종(students·personal_statements·teacher_feedbacks·ai_feedback_history·ps_annotations·
 //   interview_practice·parsed_records·record_basis·settings)을 CSV 로 내려받음(연락처 포함·누구나).
 // W-HUB: 다른 영역의 엑셀 백업(수업 weeklyBackup)과 같은 장치 — 서버는 시트 자료만 주고 파일(.xlsx)은 화면이 공용 web/src/shared/core/xlsx.ts 로 만든다.
 //   관리 권한만, 연락처는 넣지 않는다(56번 2-1 4 와 같음). 맡은 센터가 정해진 계정은 그 센터 학생만.

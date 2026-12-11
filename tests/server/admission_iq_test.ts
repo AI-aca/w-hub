@@ -71,7 +71,7 @@ async function waitJob(id: string, k = K.A): Promise<J> {
 }
 const ACTIONS = ["admIqList", "admIqGet", "admIqAi", "admIqAiJob", "admIqReset", "admSciBasis"];
 
-Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리·송도만 입력)·가상 학생(송도 두 학년도·청라)·문항·자소서·생기부 글자·옛 과학고 채점 결과", ...opts, fn: async () => {
+Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리·소라만 입력)·가상 학생(소라 두 학년도·다래)·문항·자소서·생기부 글자·옛 과학고 채점 결과", ...opts, fn: async () => {
   T.owner = await login("owner@test.kr");
   for (const c of (await call({ action: "me", token: T.owner })).json.centers) C[c.workspace_id + ":" + c.name] = c.id;
   const m = (role: string, cids: number[] | null = null) => ({ workspace_id: "weiz", area: "admission", role, center_ids: cids });
@@ -105,10 +105,10 @@ Deno.test({ name: "권한: 열람은 보기만 · 만들기·초기화는 관리
   ok200(await W(T.vw, "admIqGet", { track_id: K.A }));
   for (const tk of [T.vw, T.ed]) for (const a of ["admIqAi", "admIqReset"]) eq((await W(tk, a, { track_id: K.A, kind: "ps" })).status, 403, a);
   const sedRows = (ok200(await W(T.sed, "admIqList")).rows as J[]).map((r) => r.track_id);
-  eq([sedRows.includes(K.A), sedRows.includes(K.B)], [true, false], "송도만 맡으면 청라 학생은 목록에 없음");
+  eq([sedRows.includes(K.A), sedRows.includes(K.B)], [true, false], "소라만 맡으면 다래 학생은 목록에 없음");
   for (const a of ["admIqGet", "admIqAiJob"]) eq((await W(T.sed, a, { track_id: K.B, job_id: "x" })).status, 404, `다른 센터 ${a}`);
   eq((await W(T.sed, "admSciBasis", { student_id: S.B })).status, 404, "다른 센터 채점 근거");
-  for (const a of ["admIqList", "admIqGet", "admSciBasis"]) eq((await W(T.owner, a, { track_id: K.A, student_id: S.A }, "yonsei")).status, 404, `연세국제 ${a}`);
+  for (const a of ["admIqList", "admIqGet", "admSciBasis"]) eq((await W(T.owner, a, { track_id: K.A, student_id: S.A }, "yonsei")).status, 404, `작업공간 B ${a}`);
   eq((await W(T.ad, "admIqGet", { track_id: 999999999 })).status, 404, "없는 등록 줄");
   eq((await W(T.ad, "admIqAi", { track_id: K.A, kind: "x" })).status, 400, "종류");
   await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`;

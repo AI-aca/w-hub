@@ -42,7 +42,7 @@ const rowsNow = async (id = E) => ok200(await W(T.owner, "naesinExamGet", { id }
 const rowOf = async (aid: number) => (await rowsNow()).find((r) => r.id === aid)!;
 const revOf = async (id = E) => ok200(await W(T.vw, "naesinRev", { id })).rev as number;
 
-Deno.test({ name: "준비: 영역 켜기·계정(열람·입력 둘·송도만 입력·입력+명부 입력·연세 입력)·과목·학교·학생·시험", ...opts, fn: async () => {
+Deno.test({ name: "준비: 영역 켜기·계정(열람·입력 둘·소라만 입력·입력+명부 입력·작업공간 B 입력)·과목·학교·학생·시험", ...opts, fn: async () => {
   T.owner = await login("owner@test.kr");
   for (const c of (await call({ action: "me", token: T.owner })).json.centers) C[c.workspace_id + ":" + c.name] = c.id;
   await sql`update core.workspace_areas set ready = true where area in ('scores_naesin', 'analysis')`;
@@ -59,37 +59,37 @@ Deno.test({ name: "준비: 영역 켜기·계정(열람·입력 둘·송도만 �
     T[u] = await login(`${u}@test.kr`, `선생${u}`);
   }
   for (const c of ["송도", "청라"]) ok200(await W(T.owner, "naesinSubjectSave", { center_id: C["weiz:" + c], name: "수학", layout: "basic" }));
-  for (const [c, n, l] of [["송도", "송도중", "중"], ["송도", "송도고", "고"], ["청라", "청라중", "중"]]) {
+  for (const [c, n, l] of [["송도", "소라중", "중"], ["송도", "소라고", "고"], ["청라", "다래중", "중"]]) {
     const [s] = await sql`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${C["weiz:" + c]}, ${n}, ${l}) returning id::int as id`;
     SC[n] = s.id;
   }
-  for (const [n, c, sc] of [["가", "송도", "송도중"], ["나", "송도", "송도중"], ["다", "송도", "송도고"], ["라", "청라", "청라중"]]) {
+  for (const [n, c, sc] of [["가", "송도", "소라중"], ["나", "송도", "소라중"], ["다", "송도", "소라고"], ["라", "청라", "다래중"]]) {
     S[n] = ok200(await W(T.owner, "studentSave", { name: n, center_id: C["weiz:" + c], school_name: sc })).id;
   }
   E = ok200(await W(T.ed, "naesinExamEnsure", { center_id: C["weiz:송도"], school_year: year, semester: 1, period: "중간", subject: "수학" })).id;
   E2 = ok200(await W(T.ed, "naesinExamEnsure", { center_id: C["weiz:청라"], school_year: year, semester: 1, period: "중간", subject: "수학" })).id;
 }});
 
-const add = (t: string, x: J = {}) => W(t, "naesinRowAdd", { id: E, school_id: SC.송도중, grade_at: "중2", student_id: S.가, ...x });
+const add = (t: string, x: J = {}) => W(t, "naesinRowAdd", { id: E, school_id: SC.소라중, grade_at: "중2", student_id: S.가, ...x });
 
 Deno.test({ name: "줄 추가: 입력만, 학교·학년·학생 검사, 센터 범위, 같은 학생이면 그 줄(합치기), 점수 검사", ...opts, fn: async () => {
   eq((await add(T.vw)).status, 403, "열람은 추가 못 함");
-  eq((await add(T.yed)).status, 403, "연세 계정이 와이즈만");
+  eq((await add(T.yed)).status, 403, "작업공간 B 계정이 작업공간 A");
   eq((await add(T.ed, { student_id: "" })).status, 400, "학생 없음");
-  eq((await add(T.ed, { school_id: SC.청라중 })).status, 400, "시험 센터가 아닌 학교");
-  eq((await add(T.ed, { school_id: SC.송도고 })).status, 400, "고등학교에 중2");
+  eq((await add(T.ed, { school_id: SC.다래중 })).status, 400, "시험 센터가 아닌 학교");
+  eq((await add(T.ed, { school_id: SC.소라고 })).status, 400, "고등학교에 중2");
   eq((await add(T.ed, { grade_at: "초6" })).status, 400, "학년 글자");
   eq((await add(T.ed, { score: "100.1" })).status, 400, "점수 100 초과");
-  eq((await add(T.sed, { student_id: S.라 })).status, 403, "송도만 계정이 청라 학생");
-  eq((await W(T.sed, "naesinRowAdd", { id: E2, school_id: SC.청라중, grade_at: "중1", student_id: S.라 })).status, 403, "송도만 계정이 청라 시험");
+  eq((await add(T.sed, { student_id: S.라 })).status, 403, "소라만 계정이 다래 학생");
+  eq((await W(T.sed, "naesinRowAdd", { id: E2, school_id: SC.다래중, grade_at: "중1", student_id: S.라 })).status, 403, "소라만 계정이 다래 시험");
   const rev0 = await revOf();
   const a = ok200(await add(T.ed, { score: " 87 ", teacher_name: "김 선생" }));
   eq([a.row.name, a.row.score, a.row.teacher_name, a.row.status, a.row.by_name, a.rev], ["가", 87, "김선생", "정상", "선생ed", rev0 + 1], "점수 앞뒤 공백 지움·담당자 공백 지움·입력자 = 계정");
   const b = ok200(await add(T.ed2, { score: "50" }));
   eq([b.exists, b.row.id, b.row.score], [true, a.row.id, 87], "같은 학생·학교·학년이면 만들지 않고 그 줄(합치기 안내)");
   ok200(await add(T.ed, { student_id: S.나, score: "92.5" }));
-  ok200(await add(T.ed, { student_id: S.다, school_id: SC.송도고, grade_at: "고1", detail_subject: "수학Ⅰ", achievement: "A" }));
-  eq((await rowsNow()).map((r) => [r.school_name, r.grade_at, r.name, r.score]), [["송도고", "고1", "다", null], ["송도중", "중2", "가", 87], ["송도중", "중2", "나", 92.5]]);
+  ok200(await add(T.ed, { student_id: S.다, school_id: SC.소라고, grade_at: "고1", detail_subject: "수학Ⅰ", achievement: "A" }));
+  eq((await rowsNow()).map((r) => [r.school_name, r.grade_at, r.name, r.score]), [["소라고", "고1", "다", null], ["소라중", "중2", "가", 87], ["소라중", "중2", "나", 92.5]]);
 }});
 
 Deno.test({ name: "칸 저장: from 충돌이면 쓰지 않고 지금 값, 같은 값은 그대로, 검사, 학교 바꾸면 학년 학교급도, 같은 학생 줄 거절", ...opts, fn: async () => {
@@ -109,9 +109,9 @@ Deno.test({ name: "칸 저장: from 충돌이면 쓰지 않고 지금 값, 같�
   eq((await cell(T.ed, "status", "결석", "정상")).status, 400, "상태 목록 밖");
   eq(ok200(await cell(T.ed, "status", "미응시", "")).row.status, "미응시", "빈 from 은 정상으로 봄");
   eq((await cell(T.ed, "field_x", "1", "")).status, 400, "없는 칸 이름");
-  const sch = ok200(await cell(T.ed, "school_id", SC.송도고, SC.송도중));
-  eq([sch.row.school_name, sch.row.grade_at], ["송도고", "고2"], "학교급이 바뀌면 학년 학교급도 따라감");
-  eq((await cell(T.ed, "school_id", SC.청라중, SC.송도고)).status, 400, "다른 센터 학교");
+  const sch = ok200(await cell(T.ed, "school_id", SC.소라고, SC.소라중));
+  eq([sch.row.school_name, sch.row.grade_at], ["소라고", "고2"], "학교급이 바뀌면 학년 학교급도 따라감");
+  eq((await cell(T.ed, "school_id", SC.다래중, SC.소라고)).status, 400, "다른 센터 학교");
   eq((await cell(T.ed, "grade_at", "중2", "고2")).status, 400, "고등학교에 중2");
   ok200(await cell(T.ed, "grade_at", "고1", "고2"));
   ok200(await cell(T.ed, "detail_subject", "수학Ⅰ", ""));
@@ -119,13 +119,13 @@ Deno.test({ name: "칸 저장: from 충돌이면 쓰지 않고 지금 값, 같�
   eq([dup.status, dup.json.code], [409, "dup_row"], "같은 학교·학년·상세 과목에 같은 학생 줄이 생기면 거절");
   ok200(await cell(T.ed, "detail_subject", "수학Ⅱ", "수학Ⅰ"));
   eq(ok200(await cell(T.ed, "student_id", S.다, S.가)).row.name, "다", "상세 과목이 다르면 같은 학생 줄 둘 가능(원본 유일 키)");
-  eq((await cell(T.ed, "student_id", S.라, S.다)).status, 200, "청라 학생도 전체 범위 계정은 고를 수 있음");
+  eq((await cell(T.ed, "student_id", S.라, S.다)).status, 200, "다래 학생도 전체 범위 계정은 고를 수 있음");
   eq((await W(T.sed, "naesinCell", { id: E, attempt_id: ga.id, field: "student_id", value: S.라, from: S.라 })).status, 200, "이미 그 값이면 범위 밖이어도 쓰지 않으므로 성공");
   eq((await W(T.sed, "naesinCell", { id: E, attempt_id: ga.id, field: "student_id", value: S.가, from: S.라 })).status, 200);
-  eq((await W(T.sed, "naesinCell", { id: E2, attempt_id: ga.id, field: "memo", value: "x", from: "" })).status, 403, "송도만 계정이 청라 시험");
+  eq((await W(T.sed, "naesinCell", { id: E2, attempt_id: ga.id, field: "memo", value: "x", from: "" })).status, 403, "소라만 계정이 다래 시험");
   eq((await W(T.ed, "naesinCell", { id: E2, attempt_id: ga.id, field: "memo", value: "x", from: "" })).status, 404, "다른 시험의 줄 번호");
   const inj = ["1", "'", " or ", "1=1"].join("");
-  eq((await cell(T.ed, "school_id", inj, SC.송도고)).status, 400, "숫자 아닌 학교 번호");
+  eq((await cell(T.ed, "school_id", inj, SC.소라고)).status, 400, "숫자 아닌 학교 번호");
   eq((await cell(T.ed, "student_id", inj, S.가)).status, 400, "학생 번호 모양 아님");
 }});
 
@@ -175,7 +175,7 @@ Deno.test({ name: "붙여넣기: 전부 아니면 없음 — 틀린 칸·남이 
   const big = Array.from({ length: 5001 }, () => ({ attempt_id: rows[0].id, field: "memo", value: "x", from: "" }));
   const tm = await W(T.ed, "naesinPaste", { id: E, cells: big });
   eq([tm.status, tm.json.code], [400, "too_many"]);
-  eq((await W(T.ed, "naesinPaste", { id: E, cells: [{ attempt_id: rows[0].id, field: "school_id", value: SC.송도중, from: rows[0].school_id }] })).status, 400, "학교 칸");
+  eq((await W(T.ed, "naesinPaste", { id: E, cells: [{ attempt_id: rows[0].id, field: "school_id", value: SC.소라중, from: rows[0].school_id }] })).status, 400, "학교 칸");
   eq([await snap(), await revOf()], [s0, r0], "아무것도 안 바뀜");
   const okp = ok200(await W(T.ed, "naesinPaste", { id: E, cells: [...cells((_, i) => String(70 + i)), ...cells(() => "기타", "status", (r) => r.status)] }));
   eq([okp.changed, okp.rev], [rows.length * 2, r0 + 1], "바뀐 칸 수·변경 번호 한 번");
@@ -233,17 +233,17 @@ Deno.test({ name: "삭제·되살리기·변경 기록·되돌리기(최근부�
 Deno.test({ name: "명부 찾기·새 학생: 범위·같은 센터 먼저, 새 학생은 명부 입력 권한, 같은 이름은 빈 번호 권함, 중학생 입학연도", ...opts, fn: async () => {
   eq((await W(T.vw, "naesinStudents", { id: E, q: "가" })).status, 403, "열람은 이름 칸 못 씀");
   eq(ok200(await W(T.ed, "naesinStudents", { id: E, q: "라" })).rows.map((r: J) => r.center), ["청라"], "전체 범위");
-  eq(ok200(await W(T.sed, "naesinStudents", { id: E, q: "라" })).rows, [], "송도만 계정에는 청라 학생 안 보임");
-  const g = ok200(await W(T.ed, "naesinStudents", { id: E, q: "가", school_id: SC.송도중 })).rows;
+  eq(ok200(await W(T.sed, "naesinStudents", { id: E, q: "라" })).rows, [], "소라만 계정에는 다래 학생 안 보임");
+  const g = ok200(await W(T.ed, "naesinStudents", { id: E, q: "가", school_id: SC.소라중 })).rows;
   eq([g[0].name, g[0].center, !!g[0].in_exam], ["가", "송도", true], "이 시험에 이미 있으면 표시");
-  const nb = { id: E, name: "마", school_id: SC.송도중, grade_at: "중2" };
+  const nb = { id: E, name: "마", school_id: SC.소라중, grade_at: "중2" };
   const f1 = await W(T.ed, "naesinStudentAdd", nb);
   eq([f1.status, f1.json.code], [403, "forbidden"], "성적 입력만 있고 명부 입력 권한 없음");
-  eq((await W(T.edst, "naesinStudentAdd", { ...nb, id: E2, school_id: SC.청라중 })).status, 403, "명부 권한이 송도만인데 청라 시험");
+  eq((await W(T.edst, "naesinStudentAdd", { ...nb, id: E2, school_id: SC.다래중 })).status, 403, "명부 권한이 소라만인데 다래 시험");
   const s = ok200(await W(T.edst, "naesinStudentAdd", nb)).student;
   eq([s.name, s.name_no], ["마", 0]);
   const [st] = await sql`select center_id::int as c, school_name, entry_year from people.students where id = ${s.id}`;
-  eq([st.c, st.school_name, st.entry_year], [C["weiz:송도"], "송도중", year - 1], "중2 → 중1 입학 학년도");
+  eq([st.c, st.school_name, st.entry_year], [C["weiz:송도"], "소라중", year - 1], "중2 → 중1 입학 학년도");
   // 감사 기록 '학생 등록'에는 학생 번호만 — 이름은 남기지 않음(품질 고치기 2차, 5-B C3)
   const [lg] = await sql`select detail from core.audit_log where action = '학생 등록' and detail->>'id' = ${s.id}`;
   eq(lg.detail, { id: s.id, from: "내신 성적 입력" }, "감사 기록에 이름 없음");
@@ -252,7 +252,7 @@ Deno.test({ name: "명부 찾기·새 학생: 범위·같은 센터 먼저, 새 
   eq([d.status, d.json.code], [409, "same_name"]);
   ok(String(d.json.error).includes("번호 2"), "빈 번호 2 를 권함");
   eq(ok200(await W(T.edst, "naesinStudentAdd", { ...nb, name: "마2" })).student.name_no, 2, "이름 뒤 숫자 = 번호(원본 C-10)");
-  const hi = ok200(await W(T.edst, "naesinStudentAdd", { ...nb, name: "바", school_id: SC.송도고, grade_at: "고1" })).student;
+  const hi = ok200(await W(T.edst, "naesinStudentAdd", { ...nb, name: "바", school_id: SC.소라고, grade_at: "고1" })).student;
   eq((await sql`select entry_year from people.students where id = ${hi.id}`)[0].entry_year, null, "고등학생 입학연도는 비움(Q-08 ④)");
 }});
 
@@ -265,12 +265,12 @@ Deno.test({ name: "학생 탭 '내신' 구분은 삭제 줄을 뺌, 내신 줄 �
   eq((await counts()).includes("나"), false, "삭제 줄만 있는 학생은 내신 구분에서 빠짐");
   ok200(await W(T.ed, "naesinRowRestore", { id: E, attempt_id: na.id }));
   eq((await counts()).includes("나"), true);
-  const save = (x: J) => W(T.owner, "schoolSave", { id: SC.송도중, name: "송도중", level: "중", center_id: C["weiz:송도"], sort: 0, active: true, ...x });
+  const save = (x: J) => W(T.owner, "schoolSave", { id: SC.소라중, name: "소라중", level: "중", center_id: C["weiz:송도"], sort: 0, active: true, ...x });
   const r = await save({ center_id: C["weiz:청라"] });
   eq([r.status, r.json.code], [409, "conflict"], "센터 바꾸기");
   eq((await save({ level: "고" })).status, 409, "학교급 바꾸기");
-  ok200(await save({ name: "송도중학교" }));
-  eq((await rowsNow()).some((x) => x.school_name === "송도중학교"), true, "이름은 바뀌고 줄은 학교 번호로 이어짐(F-06)");
+  ok200(await save({ name: "소라중학교" }));
+  eq((await rowsNow()).some((x) => x.school_name === "소라중학교"), true, "이름은 바뀌고 줄은 학교 번호로 이어짐(F-06)");
   const [nc] = await sql`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${C["weiz:송도"]}, '빈학교', '중') returning id::int as id`;
   ok200(await W(T.owner, "schoolSave", { id: nc.id, name: "빈학교", level: "중", center_id: C["weiz:청라"], sort: 0, active: true }));
 }});
@@ -305,14 +305,14 @@ Deno.test({ name: "검수 L-2: 학교 저장과 줄 넣기가 겹쳐도 센터�
 }});
 
 Deno.test({ name: "검수 L-3: 같은 이름 새 학생을 동시에 만들면 하나만 성공·나머지 409(500 없음)", ...opts, fn: async () => {
-  const nb = { id: E, name: "동시학생", school_id: SC.송도중, grade_at: "중2" };
+  const nb = { id: E, name: "동시학생", school_id: SC.소라중, grade_at: "중2" };
   const res = await Promise.all(Array.from({ length: 10 }, () => W(T.edst, "naesinStudentAdd", nb)));
   eq(res.map((r) => r.status).sort(), [200, ...Array(9).fill(409)], JSON.stringify(res.map((r) => [r.status, r.json.code])));
   ok(res.filter((r) => r.status === 409).every((r) => r.json.code === "same_name"));
   // 다른 길(학생 탭)로 같은 학생이 그사이 생겨 명부 유일 색인에 걸려도 500 대신 409
   let pending: Promise<{ status: number; json: J }> | null = null;
   await sql.begin(async (t) => {
-    await t`insert into people.students (workspace_id, name, name_no, center_id, school_name) values ('weiz', '그사이', 0, ${C["weiz:송도"]}, (select name from org.schools where id = ${SC.송도중}))`;
+    await t`insert into people.students (workspace_id, name, name_no, center_id, school_name) values ('weiz', '그사이', 0, ${C["weiz:송도"]}, (select name from org.schools where id = ${SC.소라중}))`;
     pending = W(T.edst, "naesinStudentAdd", { ...nb, name: "그사이" });
     await new Promise((ok) => setTimeout(ok, 500)); // 같은 줄을 넣으려다 유일 색인에서 기다림
   });

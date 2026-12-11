@@ -15,7 +15,7 @@
 | 파일 | 원본(claude.ai 프로젝트 문서) |
 |---|---|
 | ../계획서.md | 31 최종 계획서 (저장소 판이 더 최신) |
-| 38_남은작업_계획.md | 38 남은 작업 계획 재확인 (연세 GAS 포함. 블로그 부분은 기록만 — W-HUB 범위 아님(홍보 홈페이지에서 함, 원장님 결정 2026-12-04·12-09)) |
+| 38_남은작업_계획.md | 38 남은 작업 계획 재확인 (작업공간 B GAS 포함. 블로그 부분은 기록만 — W-HUB 범위 아님(홍보 홈페이지에서 함, 원장님 결정 2026-12-04·12-09)) |
 | 41_중간정리.md | 41 W-HUB 중간정리 (11-24 오후 기준, 아래 '지금 상태'가 더 최신) |
 | 45_원장님결정.md | 45 원장님 결정 (2028win 보류 기능, 권한) |
 | 46_3-2A_원본대조표.md | 46 3단계 2차 A 참고사이트 원본 대조표 |
@@ -58,18 +58,18 @@
 | 5-D | 분석 › 문항: 사이드바 고르기·문항 입력(엑셀/CSV 업로드·업로드 전으로·직전 저장본·저장 표시 충돌·임시 저장본)·문항 리포트(이미지·PDF)·출제 통계·시험 목록·설정(과목·선택 목록·표시 이름·가져오기)·존칭·오타 분석(키는 원장님)·우리 학생 점수(X-11). 서버 액션 14개, migration 없음 | 개발 완료·PR(브랜치 feat/stage5-d, main 837c6c8 위). **analysis 영역은 꺼진 채(운영 화면 변화 없음).** 서버 함수 → 화면 순서, 원장님 승인 뒤. 53번 18절 |
 | 5-E | 옛 내신 자료 옮기기 프로그램(문항 분석·학생 성적: 미리 보기·넣기·되돌리기)·전수 대조 도구 | 개발 완료·PR(브랜치 feat/stage5-e). **실서버에는 넣지 않음**(스크래치 DB 에서 실제 옛 자료로 대조 차이 0). 옮길 개수·A-7·A-8 옵션·넣기 절차는 53번 19절. 넣기는 원장님 승인 뒤 |
 | 고치기 | 모의고사는 성적 › 모의고사 한 곳에서만 입력(실전특강 연결 Q-01 없앰, 수업 평가 대시보드 학생 상세·학생 리포트는 읽기만 `mockScoresOf`), 수업의 '모의'를 '실전특강 평가'로 이름 바로잡기(이름 한 파일), '정수'처럼 없는 회차가 있는 과목도 합계·환산·석차가 나오게 | 개발 완료·PR(브랜치 feat/mock-one). migration 없음(연결 칸·트리거 지우기 SQL 은 61번 3절, 서버 함수 배포 뒤 별도). 서버 함수 → 화면, 원장님 승인 뒤. 61번 |
-| 4~11 | 모의고사 → 내신·분석 → 입시(와이즈만) → 입시(연세) → 연세 온라인 진단(GAS→Supabase) → 학생 화면·홈 → ~~블로그~~(W-HUB 범위 아님(홍보 홈페이지에서 함, 원장님 결정 2026-12-04·12-09)) → 옛 사이트 정리 | 예정(38번 문서) |
+| 4~11 | 모의고사 → 내신·분석 → 입시(작업공간 A) → 입시(작업공간 B) → 작업공간 B 온라인 진단(GAS→Supabase) → 학생 화면·홈 → ~~블로그~~(W-HUB 범위 아님(홍보 홈페이지에서 함, 원장님 결정 2026-12-04·12-09)) → 옛 사이트 정리 | 예정(38번 문서) |
 
 ## 원장님 답을 기다리는 것
 - ~~**(2026-12-03, 문서 59)** 외고 사이트 12-03 커밋 `cafcc6b` 가 같은 날 넣은 예상질문 덮어쓰기 경고·생기부 PDF 서명 주소·파싱 로그인 내려받기·표 줄바꿈을 되돌림 → 의도 확인(56번 1절 ③ E-20 ②).~~ → **답 받음(12-03 오후)**: 일부러 뺀 것이 아니고, 외고 `1ea112c`·`0097748` 로 복구됨(59번 10절). 56번 1절에서 빠짐(31줄).
 - **(2026-12-01, 문서 58)** 아래 TRUNCATE 항목은 11-29 원장님 승인으로 4개 표에서 제거됨(56번 0절 R-9). 그 뒤 생긴 외고 모의면접 표 3개(`mock_interview_days`·`_slots`·`_schools`)에 같은 TRUNCATE 가 있음 → 56번 1절 ③ E-19 로 여쭘. **승인 전에는 하지 않는다.**
-- (11-28 기록) YONSEIIE TRUNCATE 권한(2026-11-28 pg 시스템 표 aclexplode 로 재확인, 문서 49): `ps_annotations`(public·science 둘 다)에 anon·authenticated 의 TRUNCATE 가 **아직 남아 있음**. public 의 `interview_common_question_schools`·`interview_common_questions` 에도 있음. RLS 는 두 `ps_annotations` 모두 켜짐. (11-26 "0건" 조회는 information_schema 를 쓴 것으로 보이며, 그 뷰는 TRUNCATE 를 보여주지 않음 — 미확인, W-HUB 총괄 확인 필요.) 맞추려면 `revoke truncate on public.ps_annotations, science.ps_annotations from anon, authenticated;` — **승인 전에는 하지 않는다**(기존 운영 DB).
+- (11-28 기록) 옛 DB(과학고·외고) TRUNCATE 권한(2026-11-28 pg 시스템 표 aclexplode 로 재확인, 문서 49): `ps_annotations`(public·science 둘 다)에 anon·authenticated 의 TRUNCATE 가 **아직 남아 있음**. public 의 `interview_common_question_schools`·`interview_common_questions` 에도 있음. RLS 는 두 `ps_annotations` 모두 켜짐. (11-26 "0건" 조회는 information_schema 를 쓴 것으로 보이며, 그 뷰는 TRUNCATE 를 보여주지 않음 — 미확인, W-HUB 총괄 확인 필요.) 맞추려면 `revoke truncate on public.ps_annotations, science.ps_annotations from anon, authenticated;` — **승인 전에는 하지 않는다**(기존 운영 DB).
 
 ## 실서버 정보 (비밀 아님)
 - 화면: https://ai-aca.github.io/w-hub/ (저장소 AI-aca/w-hub, main → GitHub Actions: test → build-pages → deploy)
 - DB·서버: Supabase 프로젝트 w-hub (ref bwohwhsrwasaykydjhkh), 서버 함수 `api` 하나
 - 마지막 서버 함수 번들 sha256 앞 16자: 4ae1ef544f7791a4 (87c09ce 기준, esbuild 명령은 AGENTS.md)
-- 과학고·외고 운영 DB: Supabase YONSEIIE (public = 외고, science = 과학고) — 읽기만, 고칠 때는 원장님 승인
+- 과학고·외고 운영 DB: Supabase 옛 DB(과학고·외고) (public = 외고, science = 과학고) — 읽기만, 고칠 때는 원장님 승인
 
 ## 지금까지의 배포 방식 (claude.ai Cowork 에서 일할 때)
 - DB: Supabase 대시보드 SQL 편집기에서 실행 → 표·권한·행 수 확인 쿼리로 검증. 추가(새 칸·새 표)를 먼저, 옛 칸 지우기는 서버 함수 배포 뒤.

@@ -19,7 +19,7 @@ const N = 200, RUNS = Number(process.env.ANA_PERF_RUNS ?? 5), LIMIT_MS = 1000;
 
 test(`문항 분석 ${N}문항 저장: 총평 자동 저장 → '저장됨'·표 유지까지 ${LIMIT_MS}ms 안`, async ({ page }) => {
   test.setTimeout(240_000);
-  // 송도 센터: 과목 '수학', 학교 '속도중' + 다른 학교 39곳(시험 하나씩 20문항), 속도중 2학년 1학기 중간 = 200문항 시험
+  // 소라 센터: 과목 '수학', 학교 '속도중' + 다른 학교 39곳(시험 하나씩 20문항), 속도중 2학년 1학기 중간 = 200문항 시험
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'analysis';
     insert into exam_analysis.subjects (workspace_id, center_id, name, layout) select 'weiz', id, '수학', 'basic' from org.centers where workspace_id = 'weiz' and name = '송도';
     insert into org.schools (workspace_id, center_id, name, level) select 'weiz', c.id, '속도' || lpad(g::text, 2, '0') || '중', '중'

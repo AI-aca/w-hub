@@ -26,6 +26,7 @@ async function call(rq: APIRequestContext, tk: string, action: string, body: J =
   if (j.ok === false) throw new Error(`${action}: ${j.error}`);
   return j;
 }
+/** 분석 화면 열고 소라 · 학년도 · 문항중 · 2학년 · 1학기 중간 고르기 */
 async function open(page: Page, email: string, tab = "input", exam = true) {
   await prepare(page);
   await page.goto("/");
@@ -279,7 +280,7 @@ test("내신 설정(관리 권한): 과목 순서 ↑↓ · 선택 목록 자동
   await main.getByLabel("선택 목록").blur();
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
   // 학원 표시 이름 자동 저장
-  await main.getByLabel("학원 표시 이름").fill("송도 와이즈만");
+  await main.getByLabel("학원 표시 이름").fill("소라 학원");
   await main.getByLabel("학원 표시 이름").blur();
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
   // 주 단추 1개 이하

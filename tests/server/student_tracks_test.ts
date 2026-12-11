@@ -35,7 +35,7 @@ const C: Record<string, number> = {};   // 센터 id
 const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
 const names = (rows: J[]) => rows.map((r) => r.name).sort();
 
-Deno.test({ name: "준비: 계정(보기·입력·관리·송도만 관리·연세 관리)과 학생", ...opts, fn: async () => {
+Deno.test({ name: "준비: 계정(보기·입력·관리·소라만 관리·작업공간 B 관리)과 학생", ...opts, fn: async () => {
   T.owner = await login("owner@test.kr");
   for (const c of (await call({ action: "me", token: T.owner })).json.centers) C[c.workspace_id + ":" + c.name] = c.id;
   const users: [string, string, string, number[] | null][] = [
@@ -49,7 +49,7 @@ Deno.test({ name: "준비: 계정(보기·입력·관리·송도만 관리·연�
     eq(r.status, 200, JSON.stringify(r.json));
     T[u] = await login(`${u}@test.kr`);
   }
-  // 가: 영재·과학고 / 나: 실전특강 / 다: 둘 다(청라) / 라: 구분 없음 / 마: 실전특강에서 빠짐(청라) / 바: 닫은 과정 / 사: 2027 끝냄
+  // 가: 영재·과학고 / 나: 실전특강 / 다: 둘 다(다래) / 라: 구분 없음 / 마: 실전특강에서 빠짐(다래) / 바: 닫은 과정 / 사: 2027 끝냄
   for (const [n, c] of [["가", "송도"], ["나", "송도"], ["다", "청라"], ["라", "송도"], ["마", "청라"], ["바", "송도"], ["사", "송도"]]) {
     const r = await W(T.owner, "studentSave", { name: n, center_id: C["weiz:" + c] });
     eq(r.status, 200, JSON.stringify(r.json));
@@ -97,8 +97,8 @@ Deno.test({ name: "구분 계산: 겹침·반에서 빠진 학생·닫은 과정
 
 Deno.test({ name: "구분 계산: 내신은 올해(1월 기준) 내신 성적, 보존용 응시 기록은 어떤 구분에도 없음", ...opts, fn: async () => {
   // 5단계(0014) 모양: 내신 시험 = 센터·학년도·학기·중간/기말·과목, 응시 줄 = 학교·학년(중1~고3)
-  const [ss] = await sql`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${C["weiz:송도"]}, '송도중', '중') returning id`;
-  const [cs] = await sql`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${C["weiz:청라"]}, '청라중', '중') returning id`;
+  const [ss] = await sql`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${C["weiz:송도"]}, '소라중', '중') returning id`;
+  const [cs] = await sql`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${C["weiz:청라"]}, '다래중', '중') returning id`;
   const [n1] = await sql`insert into assess.assessments (workspace_id, kind, school_year, title, center_id, semester, period, subject) values ('weiz', 'naesin', ${year}, '올해', ${C["weiz:송도"]}, 1, '중간', '수학') returning id`;
   const [n0] = await sql`insert into assess.assessments (workspace_id, kind, school_year, title, center_id, semester, period, subject) values ('weiz', 'naesin', ${year - 1}, '작년', ${C["weiz:청라"]}, 1, '중간', '수학') returning id`;
   await sql`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at) values (${n1.id}, ${S.라}, ${C["weiz:송도"]}, ${ss.id}, '중2'), (${n0.id}, ${S.마}, ${C["weiz:청라"]}, ${cs.id}, '중1')`;
@@ -117,8 +117,8 @@ Deno.test({ name: "구분 계산: 내신은 올해(1월 기준) 내신 성적, �
 Deno.test({ name: "assess.attempts: 모의 전용 규칙은 모의에만 — 5단계(한 시험에 과목별 여러 줄)·8단계(명부 밖 같은 이름 재응시·자유 학년 글자)는 들어감", ...opts, fn: async () => {
   const [m] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round) values ('weiz', 'mock', 2028, 1) returning id`;
   const [n] = await sql`insert into assess.assessments (workspace_id, kind, school_year, title, center_id, semester, period, subject) values ('weiz', 'naesin', 2028, '1학기 기말 수학', ${C["weiz:송도"]}, 1, '기말', '수학') returning id`;
-  const [hs] = await sql`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${C["weiz:송도"]}, '송도고', '고') returning id`;
-  const [ms] = await sql`select id from org.schools where name = '송도중'`;
+  const [hs] = await sql`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${C["weiz:송도"]}, '소라고', '고') returning id`;
+  const [ms] = await sql`select id from org.schools where name = '소라중'`;
   const [d] = await sql`insert into assess.assessments (workspace_id, kind, school_year, title) values ('yonsei', 'diag', 2028, '진단 A') returning id`;
   // 모의: 한 시험에 학생 한 줄, 보존용 기록은 (센터, 이름) 하나, 이름 없는 보존용 기록 거절, 학년은 초6·중1·중2·중3
   await sql`insert into assess.attempts (assessment_id, student_id, grade_at) values (${m.id}, ${S.가}, '중2')`;
@@ -142,18 +142,18 @@ Deno.test({ name: "assess.attempts: 모의 전용 규칙은 모의에만 — 5�
   await sql`delete from assess.assessments`;
 }});
 
-Deno.test({ name: "권한: 보기·입력은 등록 못 함, 관리만. 담당 센터 밖·연세국제·다른 작업공간은 거절", ...opts, fn: async () => {
+Deno.test({ name: "권한: 보기·입력은 등록 못 함, 관리만. 담당 센터 밖·작업공간 B·다른 작업공간은 거절", ...opts, fn: async () => {
   const body = { student_id: S.라, school_year: 2028 };
   eq((await W(T.vw, "studentTrackSave", body)).status, 403, "보기");
   eq((await W(T.ed, "studentTrackSave", body)).status, 403, "입력");
-  eq((await W(T.sadm, "studentTrackSave", { student_id: S.다, school_year: 2029 })).status, 403, "송도 관리가 청라 학생");
-  eq((await call({ action: "studentTrackSave", token: T.owner, ws: "yonsei", student_id: S.Y, school_year: 2028 })).status, 400, "연세국제는 구분 없음");
-  eq((await W(T.owner, "studentTrackSave", { student_id: S.Y, school_year: 2028 })).status, 404, "와이즈만으로 연세 학생");
-  eq((await call({ action: "studentTrackSave", token: T.yadm, ws: "weiz", ...body })).status, 403, "연세 관리는 와이즈만 못 함");
+  eq((await W(T.sadm, "studentTrackSave", { student_id: S.다, school_year: 2029 })).status, 403, "소라 관리가 다래 학생");
+  eq((await call({ action: "studentTrackSave", token: T.owner, ws: "yonsei", student_id: S.Y, school_year: 2028 })).status, 400, "작업공간 B는 구분 없음");
+  eq((await W(T.owner, "studentTrackSave", { student_id: S.Y, school_year: 2028 })).status, 404, "작업공간 A로 작업공간 B 학생");
+  eq((await call({ action: "studentTrackSave", token: T.yadm, ws: "weiz", ...body })).status, 403, "작업공간 B 관리는 작업공간 A 못 함");
   eq((await W(T.adm, "studentTrackSave", { ...body, school_year: 1999 })).status, 400, "학년도 범위");
   eq((await W(T.adm, "studentTrackSave", { ...body, status: "done" })).status, 400, "등록 안 된 학년도 끝냄");
   // 관리: 등록 → 변경 기록 → 옛 ver 로 끝냄 거절 → 끝냄 → 다시 관리
-  eq((await W(T.sadm, "studentTrackSave", body)).status, 200, "송도 관리가 송도 학생");
+  eq((await W(T.sadm, "studentTrackSave", body)).status, 200, "소라 관리가 소라 학생");
   let d = (await W(T.vw, "studentGet", { id: S.라 })).json;
   eq(d.tracks.list, ["sci"]);
   eq(d.history[0].action, "구분 변경");
@@ -166,13 +166,13 @@ Deno.test({ name: "권한: 보기·입력은 등록 못 함, 관리만. 담당 �
   eq(d.history[0].detail.changes["영재학교·과학고"], ["입시 2028학년도 관리 중", "입시 2028학년도 끝냄"]);
   eq((await W(T.adm, "studentTrackSave", { ...body, status: "active", ver: reg.ver + 1 })).status, 200, "다시 관리");
   eq((await W(T.vw, "studentList", { track: "sci" })).json.rows.length, 3);
-  // 연세국제 목록은 지금처럼(구분 없음)
+  // 작업공간 B 목록은 지금처럼(구분 없음)
   const y = (await call({ action: "studentList", token: T.yadm, ws: "yonsei" })).json;
   eq(y.counts, null);
   eq(y.rows.length, 1);
   eq(y.rows[0].tracks, undefined);
-  eq((await call({ action: "studentList", token: T.yadm, ws: "weiz" })).status, 403, "연세 계정은 와이즈만 학생 안 보임");
-  // 센터 범위: 송도 관리는 송도 학생만, 건수도 송도만
+  eq((await call({ action: "studentList", token: T.yadm, ws: "weiz" })).status, 403, "작업공간 B 계정은 작업공간 A 학생 안 보임");
+  // 센터 범위: 소라 관리는 소라 학생만, 건수도 소라만
   const s = (await W(T.sadm, "studentList")).json;
   eq(names(s.rows), ["가", "나", "라", "바", "사"]);
   eq(s.counts.all, 5);
@@ -219,7 +219,7 @@ Deno.test({ name: "연도(설계 60번): 입시 관리 등록 S → S−2·S−1
   await sql`insert into class.sessions (term_id, on_date) values (${tm.id}, '2031-01-10')`;
   await sql`insert into class.session_cells (session_id, class_id) values (${ss.id}, ${kl.id})`;
   await sql`insert into class.records (session_id, class_id, student_id, att) values (${ss.id}, ${kl.id}, ${S.마}, '출석')`;
-  const [ms] = await sql`select id from org.schools where name = '송도중'`;
+  const [ms] = await sql`select id from org.schools where name = '소라중'`;
   const sd = C["weiz:송도"];
   const [mk] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round) values ('weiz', 'mock', 2033, 1) returning id`;
   const [md] = await sql`insert into assess.assessments (workspace_id, kind, school_year, round, date) values ('weiz', 'mock', 2040, 2, '2029-05-01') returning id`;
@@ -242,12 +242,12 @@ Deno.test({ name: "연도(설계 60번): 입시 관리 등록 S → S−2·S−1
   eq(g.tracks.list, ["sci"], "지금 구분(모의고사 응시자 고르기 등)은 전과 같음");
   const gm = (await W(T.vw, "studentGet", { id: S.마 })).json.tracks.special_courses;
   eq(gm, [{ name: "2028 영재학교반", class_name: "", status: "left", now: false, years: [2030] }], "상세 실전특강 칸: 반 등록 줄마다 지금 여부·해(목록과 같은 조건)");
-  // 연세국제: 해만, 구분은 붙지 않음(검수 L-5). 반 등록이 있어도 '실전특강'이 아님
+  // 작업공간 B: 해만, 구분은 붙지 않음(검수 L-5). 반 등록이 있어도 '실전특강'이 아님
   const [yc] = await sql`insert into class.courses (workspace_id, name) values ('yonsei', '연도 시험 과정') returning id`;
   await sql`insert into class.enrollments (course_id, student_id) values (${yc.id}, ${S.Y})`;
   const y = (await call({ action: "studentList", token: T.yadm, ws: "yonsei" })).json;
-  eq([y.counts, y.rows[0].years], [null, ym([y0, ""])], "연세국제도 연도 칸, 구분 없이");
-  eq((await call({ action: "studentGet", token: T.yadm, ws: "yonsei", id: S.Y })).json.years, ym([y0, ""]), "연세국제 상세에도 연도");
+  eq([y.counts, y.rows[0].years], [null, ym([y0, ""])], "작업공간 B도 연도 칸, 구분 없이");
+  eq((await call({ action: "studentGet", token: T.yadm, ws: "yonsei", id: S.Y })).json.years, ym([y0, ""]), "작업공간 B 상세에도 연도");
   await sql`delete from class.courses where id = ${yc.id}`;
   await sql`delete from assess.assessments where id in (${mk.id}, ${md.id}, ${nx.id})`;
   await sql`delete from class.terms where course_id = ${open}`;
@@ -391,7 +391,7 @@ Deno.test({ name: "여러 명 등록: 줄마다 결과(저장·이름 비어 있
   const B = (tk: string, b: J) => W(tk, "studentBulkSave", b);
   const so = C["weiz:송도"], ch = C["weiz:청라"];
   const count = async (name: string) => Number((await sql`select count(*)::int as n from people.students where workspace_id = 'weiz' and name = ${name} and status = 'active'`)[0].n);
-  // 권한: 보기는 못 함 · 입력은 학생만(입시 등록은 관리) · 연세국제는 구분 없음
+  // 권한: 보기는 못 함 · 입력은 학생만(입시 등록은 관리) · 작업공간 B는 구분 없음
   eq((await B(T.vw, { rows: [{ key: "a", name: "벌크가", center_id: so }] })).status, 403, "보기는 못 함");
   eq((await B(T.ed, { rows: [{ key: "a", name: "벌크가", center_id: so }], sci: true, school_year: 2028 })).json.code, "forbidden", "입력은 입시 등록 못 함");
   eq(await count("벌크가"), 0, "거절이면 아무것도 저장 안 함");
@@ -399,7 +399,7 @@ Deno.test({ name: "여러 명 등록: 줄마다 결과(저장·이름 비어 있
   eq((await B(T.adm, { rows: Array.from({ length: 101 }, (_, i) => ({ key: String(i), name: "벌크" + i, center_id: so })) })).status, 400, "한 번에 100명까지");
   eq((await B(T.adm, { rows: [{ key: "a", name: "벌크가", center_id: so }], sci: true, school_year: 1999 })).status, 400, "학년도 확인");
 
-  // 섞인 표: 저장 · 이름 없음 · 이미 있는 학생(가, 송도) · 같은 표 안의 같은 학생 · 운영하지 않는 센터 → 실패 · 학교 이름 정리
+  // 섞인 표: 저장 · 이름 없음 · 이미 있는 학생(가, 소라) · 같은 표 안의 같은 학생 · 운영하지 않는 센터 → 실패 · 학교 이름 정리
   const r = await B(T.adm, { sci: true, school_year: 2028, rows: [
     { key: "k1", name: "벌크가", school_name: " 가상중학교 ", center_id: so, entry_year: year - 1 },
     { key: "k2", name: "", school_name: "가상중", center_id: so },
@@ -432,7 +432,7 @@ Deno.test({ name: "여러 명 등록: 줄마다 결과(저장·이름 비어 있
   const r3 = await B(T.adm, { sci: true, school_year: 2028, rows: [{ key: "x", name: "가", center_id: so, existing_id: S["가"] }] });
   eq([r3.json.results[0].result, r3.json.results[0].sci], ["existing", false]);
 
-  // 입력 권한은 학생만 · 송도만 맡은 관리는 청라 줄만 실패(나머지는 저장)
+  // 입력 권한은 학생만 · 소라만 맡은 관리는 다래 줄만 실패(나머지는 저장)
   const r4 = await B(T.ed, { rows: [{ key: "e", name: "벌크라", center_id: so }] });
   eq([r4.json.results[0].result, (await sql`select count(*)::int as n from people.student_tracks where student_id = ${r4.json.results[0].id}`)[0].n], ["saved", 0]);
   const r5 = await B(T.sadm, { rows: [{ key: "s1", name: "벌크마", center_id: so }, { key: "s2", name: "벌크바", center_id: ch }] });

@@ -1,6 +1,6 @@
 // 주말반 평가(성적·주말반 권한): 회차 칸 입력표, 입력 현황, 평가 규칙
 // 입력표 한 장 = 시간표 상세의 칸 하나(회차 × 반). 칸을 고치면 그 칸만 저장(다른 선생님 칸을 덮지 않음).
-// 칸 이름 'mock'·표 class.mock_max 는 실전특강 평가(EV, lib/class_words.ts) 원점수·만점이다. 와이즈만 모의고사와는 다른 시험이라 성적 › 모의고사와 잇지 않는다(문서 61).
+// 칸 이름 'mock'·표 class.mock_max 는 실전특강 평가(EV, lib/class_words.ts) 원점수·만점이다. 작업공간 A 모의고사와는 다른 시험이라 성적 › 모의고사와 잇지 않는다(문서 61).
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
