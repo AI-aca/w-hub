@@ -4,7 +4,8 @@
 // 기준: docs/인수인계/57_구분_기준.md, 작업 카드 docs/tasks/5_내신분석.md(5-E), 대조표 53번 7절·12절·19절.
 //
 // 무엇을 하나
-//  1) 센터: 옛 센터 글자마다 W-HUB 의 '지금 운영' 센터를 찾는다(이름이 같거나 '글자(…)' 하나 — 달빛 → 달빛(지역), 물빛 → 물빛(지역)).
+//  1) 센터: 옛 센터 글자마다 W-HUB 의 '지금 운영' 센터를 찾는다(DB 함수 org.center_match(0021) — 이름이나 옛 이름 목록 aliases 에 그 글자가 든 센터,
+//     지금 운영 센터가 먼저 — 과거 자료용만 맞으면 못 찾음, 이름의 꼴은 보지 않음. 둘 이상이면 막음).
 //     작업공간은 별빛 = 작업공간 B, 나머지 = 작업공간 A(작업 카드 5-E). 센터를 새로 만들지 않는다(없으면 막음).
 //     학원 표시 이름(옛 center_name)은 W-HUB 표시 이름이 비어 있을 때만 넣는다(W-HUB 에서 고친 이름은 덮지 않음).
 //  2) 학교 140: 같은 센터에 같은 이름 학교가 있으면 그 학교(Q-16 합침), 없으면 만든다(비활성은 비활성 그대로, 옛 순서). 학교급이 다르면 막음.
@@ -29,10 +30,8 @@ export const CENTER_MAP = (rg: string) => String.raw`
   select rg.*, h.id as center_id, h.name as center_name, h.display_name as dn_now, coalesce(h.hits, 0) as hits
   from (select r.*, case when r.region = any(array[${YONSEI}]::text[]) then 'yonsei' else 'weiz' end as ws from ${rg} r) rg
   left join lateral (
-    select c.id, c.name, c.display_name, count(*) over () as hits from org.centers c
-    where c.workspace_id = rg.ws and c.kind = 'current'
-      and (c.name = rg.region or (left(c.name, length(rg.region) + 1) = rg.region || '('
-           and not exists (select 1 from org.centers e2 where e2.workspace_id = rg.ws and e2.name = rg.region)))
+    select c.id, c.name, c.display_name, count(*) over () as hits from org.center_match(rg.ws, rg.region) c
+    where c.kind = 'current'
   ) h on true`;
 
 /** 시험 한 줄의 대조 지문(원본 rows 의 j 와 W-HUB 에서 다시 만든 j 가 같은 식) */

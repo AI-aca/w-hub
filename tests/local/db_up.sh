@@ -10,4 +10,5 @@ su postgres -c "$PG/initdb -D $DIR -U postgres --auth=trust -E UTF8 --locale=C.U
 su postgres -c "$PG/pg_ctl -D $DIR -o '-p 5433 -k /tmp' -l $DIR/log start -w" >/dev/null
 psql -h /tmp -p 5433 -U postgres -q -v ON_ERROR_STOP=1 -c "create role anon nologin; create role authenticated nologin;"
 for f in "$ROOT"/supabase/migrations/*.sql; do psql -h /tmp -p 5433 -U postgres -q -v ON_ERROR_STOP=1 -f "$f"; done
+psql -h /tmp -p 5433 -U postgres -q -v ON_ERROR_STOP=1 -f "$ROOT/tests/local/test_centers.sql"
 echo "db ready :5433"

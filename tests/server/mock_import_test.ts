@@ -63,7 +63,7 @@ Deno.test({ name: "준비: 계정(관리·입력·열람·다래만 관리·수�
   await sql`update core.memberships set center_ids = ${[C["청라"]]} where email = 'imp-cadm@test.kr' and area = 'scores_mock'`;
   await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'scores_mock'`;
   for (const [k, name, no, c, school] of [["가온", "가온", 0, "송도", ""], ["나래", "나래", 0, "송도", ""], ["나래1", "나래", 1, "송도", ""], ["다솜", "다솜", 0, "청라", ""],
-    ["라온a", "라온", 0, "송도", "가중"], ["라온b", "라온", 0, "송도", "나중"], ["마루", "마루", 0, "한강(김포)", ""]] as const) {
+    ["라온a", "라온", 0, "송도", "가중"], ["라온b", "라온", 0, "송도", "나중"], ["마루", "마루", 0, "달빛(지역)", ""]] as const) {
     S[k] = ok200(await W(T.owner, "studentSave", { name, name_no: no, center_id: C[c], school_name: school }), k).id;
   }
   await sql`insert into org.centers (workspace_id, name, kind) values ('weiz', '대치', 'past') on conflict (workspace_id, name) do nothing`;
@@ -83,13 +83,13 @@ Deno.test({ name: "권한: 가져오기는 관리만(입력·열람·다른 작�
 Deno.test({ name: "미리보기 → 실행: 새 시험(문항·커트라인), 우리 센터 = 명부 학생(이름 끝 번호·'센터' 글자·'달빛' → 달빛(지역)), 과거 자료용 센터 = 보존용 기록, 칸 기록", ...opts, fn: async () => {
   const rows = [
     { name: "가온", center: "송도", m: [10, 0], s: [7.5] }, { name: "나래1", center: "송도센터", m: [3, null], s: [null] },
-    { name: "다솜", center: "청라", m: [null, null], s: [9] }, { name: "마루", center: "한강", m: [4, 5], s: [1] },
+    { name: "다솜", center: "청라", m: [null, null], s: [9] }, { name: "마루", center: "달빛", m: [4, 5], s: [1] },
     { name: "옛 학 생", center: "대치", m: [6, 1], s: [2] }, { name: "", center: "송도", m: [1, 1], s: [1] }];
   const before = await count();
   const c = ok200(await W(T["imp-adm"], "mockImportCheck", base(rows)));
   eq([c.exists, c.reg, c.keep, c.rows, c.cells, c.changes, c.errors], [false, 4, 1, 5, 15, 11, []]);
   ok(c.notes.some((n: string) => n.includes("새 시험")) && c.notes.some((n: string) => n.includes("보존용 기록")), JSON.stringify(c.notes));
-  eq(c.centers.map((x: J) => [x.text, x.name, x.kind]).sort(), [["대치", "대치", "past"], ["송도", "송도", "current"], ["청라", "청라", "current"], ["한강", "한강(김포)", "current"]]);
+  eq(c.centers.map((x: J) => [x.text, x.name, x.kind]).sort(), [["달빛", "달빛(지역)", "current"], ["대치", "대치", "past"], ["송도", "송도", "current"], ["청라", "청라", "current"]]);
   eq(await count(), before, "미리보기는 아무것도 쓰지 않음");
   eq((await W(T["imp-adm"], "mockImport", { ...base(rows), expect: { exists: true, exam_id: 1, ver: 1, revs: { math: 0, sci: 0 } } })).status, 409, "미리보기와 다르면 충돌");
   const r = ok200(await W(T["imp-adm"], "mockImport", { ...base(rows), expect: expectOf(c) }));
@@ -100,7 +100,7 @@ Deno.test({ name: "미리보기 → 실행: 새 시험(문항·커트라인), �
   const tk = (n: string) => g.takers.find((t: J) => t.name === n);
   eq([tk("가온").student_id, tk("가온").m, tk("가온").s], [S.가온, [10, 0], [7.5]], "0점은 0, 빈칸은 빈칸");
   eq([tk("나래").student_id, tk("나래").name_no, tk("나래").m], [S.나래1, 1, [3, null]], "이름 끝 숫자 = 동명이인 번호");
-  eq([tk("마루").center, tk("옛학생").keep, tk("옛학생").student_id, tk("옛학생").center_kind], ["한강(김포)", true, null, "past"]);
+  eq([tk("마루").center, tk("옛학생").keep, tk("옛학생").student_id, tk("옛학생").center_kind], ["달빛(지역)", true, null, "past"]);
   const [lg] = await sql`select count(*)::int as n, min(field) as f, max(email) as by from assess.attempt_log where assessment_id = ${I.e} and field = 'import'`;
   eq([lg.n, lg.f, lg.by], [11, "import", "imp-adm@test.kr"], "바뀐 칸마다 칸 기록");
   // 서버 바탕 4 — S2: 가져오기 한 번 = 그 시험의 바뀐 내역 한 줄(exam_import) 더
@@ -152,7 +152,7 @@ Deno.test({ name: "전부 아니면 없음: 만점 초과(깎지 않음 Q-05)·�
   ok((await errs("imp-adm", [{ name: "가온", center: "송도", m: [1, 1], s: [1] }, { name: "가온", center: "송도센터", m: [2, 1], s: [1] }])).includes("같은 이름·센터 줄"));
   ok((await errs("imp-adm", [{ name: "가온", center: "송도", m: [1], s: [1] }], { items: { math: [{ no: "1", area: "대수", max: 10 }], sci: [{ no: "1-1", area: "물리", max: 10 }] } })).includes("수학 문항 구성"));
   // 검수 M-1: 같은 학생이 센터 표기만 다르게 두 줄('달빛'·'달빛(지역)') → 미리보기에서 걸러 알림, 실행도 400(500 아님)
-  ok((await errs("imp-adm", [{ name: "마루", center: "한강", m: [1, 1], s: [1] }, { name: "마루", center: "한강(김포)", m: [2, 1], s: [1] }])).includes("같은 학생이 두 줄 넘게"), "센터 표기만 다른 같은 학생");
+  ok((await errs("imp-adm", [{ name: "마루", center: "달빛", m: [1, 1], s: [1] }, { name: "마루", center: "달빛(지역)", m: [2, 1], s: [1] }])).includes("같은 학생이 두 줄 넘게"), "센터 표기만 다른 같은 학생");
   eq(await count(), n0, "어떤 경우도 칸·응시 줄·기록이 바뀌지 않음");
   eq((await W(T["imp-adm"], "mockImportCheck", base([{ name: "가온", center: "송도", m: [1, 1, 1], s: [1] }]))).json.errors[0].includes("문항 수(2)보다 많습니다"), true, "칸 수가 문항보다 많으면 거절");
 }});
@@ -269,7 +269,7 @@ Deno.test({ name: "성적 추이 자료(mockTrend): 학년도 시험 전부·차
   eq(vw.exams.map((x: J) => x.exam.round), [1, 2, 10, 11, 12, 13, 14]);
   ok(vw.exams[1].takers.every((t: J) => t.keep && t.name === "" && t.taker_name === ""), "열람: 보존용 이름 없음(점수는 석차 계산용으로 옴)");
   const st = (id: string) => vw.students.find((s: J) => s.id === id);
-  eq([st(S.가온).center, st(S.가온).classes, st(S.마루).center, st(S.마루).classes], ["송도", [I.cls], "한강(김포)", []]);
+  eq([st(S.가온).center, st(S.가온).classes, st(S.마루).center, st(S.마루).classes], ["송도", [I.cls], "달빛(지역)", []]);
   ok(!vw.students.some((s: J) => s.name.startsWith("옛")), "보존용 기록은 학생 목록에 없음");
   const ed = ok200(await W(T["imp-ed"], "mockTrend", { school_year: Y }));
   eq(ed.exams[1].takers.find((t: J) => t.taker_name === "옛0").name, "옛0", "입력·관리는 보존용 이름이 보임");
@@ -298,6 +298,84 @@ Deno.test({ name: "4-D 확인 검수 L-A: 옛 자료 옮기기(학년도·차수
   await mig.end();
   eq(r.status, 200, JSON.stringify(r.json));
   eq((await sql`select round from assess.assessments where id = ${mk.id}`)[0].round, 61);
+}});
+
+// 센터 이름 표기 바꿈(0021): 옛 꼴('가명(지역)') → 새 꼴('지역가명', 괄호 없음)으로 관리 화면에서 바꿔도 가져오기 결과가 같고, 두 번 넣어도 늘지 않는다.
+// 센터 글자는 이름이 같은 센터 → 옛 이름 목록(aliases) 차례로만 찾는다(이름의 꼴은 보지 않음). 과거 자료용 센터는 그대로 보존용 기록.
+Deno.test({ name: "센터 표기 바꿈: 옛 꼴·새 꼴 어느 상태에서도 같은 센터·같은 학생, 다시 넣어도 응시 줄·칸이 늘지 않음, 과거 자료용은 그대로", ...opts, fn: async () => {
+  const id = C["달빛(지역)"];
+  const rows = (t: string) => [{ name: "마루", center: t, m: [2, 3], s: [4] }, { name: "옛 비교", center: "대치", m: [1, 1], s: [1] }];
+  const b = (t: string) => base(rows(t), { round: 30 });
+  const state = async () => (await sql`select name, aliases from org.centers where id = ${id}`)[0];
+  eq(await state(), { name: "달빛(지역)", aliases: ["달빛"] }, "시작: 옛 꼴");
+  // 옛 꼴 상태: 옛 글자·옛 이름 둘 다 그 센터
+  const c1 = ok200(await W(T["imp-adm"], "mockImportCheck", b("달빛")));
+  eq([c1.errors, c1.reg, c1.keep], [[], 1, 1]);
+  const old = c1.centers.find((x: J) => x.text === "달빛");
+  eq([old.name, old.kind], ["달빛(지역)", "current"]);
+  const r1 = ok200(await W(T["imp-adm"], "mockImport", { ...b("달빛"), expect: expectOf(c1) }));
+  // 시험·응시 줄·칸 수 + 칸마다의 'import' 기록 수(가져오기 요약 한 줄 exam_import 는 가져올 때마다 하나씩 남는 것이 원래 동작)
+  const rowsNow = async () => ({ ...(await count()), l: undefined, cellLog: (await sql`select count(*)::int as n from assess.attempt_log where assessment_id = ${r1.exam_id} and field = 'import'`)[0].n });
+  const n1 = await rowsNow();
+  const g1 = ok200(await W(T["imp-adm"], "mockGet", { id: r1.exam_id }));
+  const who = (g: J) => g.takers.map((t: J) => [t.name, t.student_id, t.keep, t.center_kind, t.m, t.s]).sort();
+  // 관리 화면(centerSave)으로 새 꼴로 바꿈 → 0021 트리거가 옛 이름을 목록에 더함
+  const ctr = ok200(await W(T.owner, "orgList")).centers.find((x: J) => x.id === id);
+  ok200(await W(T.owner, "centerSave", { id, name: "지역달빛", sort: ctr.sort, active: true, stamp: ctr.stamp }));
+  eq(await state(), { name: "지역달빛", aliases: ["달빛", "달빛(지역)"] }, "옛 이름이 목록에 더해짐");
+  // 새 꼴 상태: 옛 글자·옛 이름·새 이름 모두 같은 센터, 같은 학생. 같은 파일을 다시 넣으면 바뀐 칸 0, 줄·칸·기록이 늘지 않음
+  for (const t of ["달빛", "달빛(지역)", "지역달빛"]) {
+    const c = ok200(await W(T["imp-adm"], "mockImportCheck", b(t)));
+    eq([c.exists, c.exam_id, c.errors, c.reg, c.keep, c.changes], [true, r1.exam_id, [], 1, 1, 0], t);
+    const m = c.centers.find((x: J) => x.text === t);
+    eq([m.name, m.kind], ["지역달빛", "current"], t);
+    eq(c.centers.find((x: J) => x.text === "대치").kind, "past", "과거 자료용은 그대로");
+    ok200(await W(T["imp-adm"], "mockImport", { ...b(t), expect: expectOf(c) }));
+    eq(await rowsNow(), n1, `${t}: 다시 넣어도 늘지 않음`);
+  }
+  eq(who(ok200(await W(T["imp-adm"], "mockGet", { id: r1.exam_id }))), who(g1), "응시자·학생·점수 같음");
+  // 되돌리기(새 꼴 → 옛 꼴)도 같다. 다음 시험을 위해 목록도 처음대로
+  const ctr2 = ok200(await W(T.owner, "orgList")).centers.find((x: J) => x.id === id);
+  ok200(await W(T.owner, "centerSave", { id, name: "달빛(지역)", sort: ctr2.sort, active: true, stamp: ctr2.stamp }));
+  eq(ok200(await W(T["imp-adm"], "mockImportCheck", b("지역달빛"))).centers.find((x: J) => x.text === "지역달빛").name, "달빛(지역)", "되돌린 뒤 새 이름 글자도 이어짐");
+  await sql`update org.centers set aliases = '{달빛}' where id = ${id}`;
+}});
+
+// 센터 겹침(0021 검수 높음 1): 한 글자가 두 센터를 가리키는 상태는 DB 가 막고(관리 화면은 알아듣기 쉬운 말로), 그래도 겹친 자료가 있으면
+// 가져오기가 지금 운영 센터를 먼저 고르고(과거 자료용은 지금 운영 센터에 없을 때만), 지금 운영 센터 둘이면 고르지 않고 막는다.
+// 겹친 자료는 트리거를 잠시 끄고 만든다(0021 앞에 생긴 자료 흉내, 시험 DB 에서만). 도구 넷의 같은 경우는 tests/migrate/center_match_test.ts.
+Deno.test({ name: "센터 겹침: 관리 화면이 막고, 겹친 자료가 있어도 지금 운영 센터 먼저 · 둘이면 막음", ...opts, fn: async () => {
+  const san = C["산본"];
+  const force = (q: string) => sql.unsafe(`set session_replication_role = replica; ${q}; set session_replication_role = origin`).simple();
+  const ctr = ok200(await W(T.owner, "orgList")).centers.find((x: J) => x.id === san);
+  const r = await W(T.owner, "centerSave", { id: san, name: "달빛", sort: ctr.sort, active: true, stamp: ctr.stamp });
+  eq(r.status, 400, JSON.stringify(r.json));
+  ok(String(r.json.error).includes("달빛(지역)") && String(r.json.error).includes("한 글자는 한 센터만"), r.json.error);
+  eq((await sql`select name from org.centers where id = ${san}`)[0].name, "산본", "바뀌지 않음");
+  const b = base([{ name: "마루", center: "달빛", m: [1, 1], s: [1] }], { round: 31 });
+  try {
+    await force(`insert into org.centers (workspace_id, name, kind) values ('weiz', '달빛', 'past')`);
+    const c = ok200(await W(T["imp-adm"], "mockImportCheck", b));
+    eq([c.errors, c.reg, c.keep], [[], 1, 0], "과거 자료용 '달빛' 이 아니라 지금 운영 센터"); // 고치기 전: 과거 자료용에 붙어 보존용 기록
+    eq(c.centers.map((x: J) => [x.text, x.name, x.kind]), [["달빛", "달빛(지역)", "current"]]);
+    await force(`delete from org.centers where workspace_id = 'weiz' and name = '달빛' and kind = 'past'; update org.centers set aliases = '{달빛}' where id = ${san}`);
+    const c2 = ok200(await W(T["imp-adm"], "mockImportCheck", b));
+    eq(c2.errors.length, 1);
+    ok(c2.errors[0].includes("어느 것인지 정할 수 없습니다"), c2.errors[0]);
+  } finally {
+    await force(`delete from org.centers where workspace_id = 'weiz' and name = '달빛' and kind = 'past'; update org.centers set aliases = '{}' where id = ${san}`);
+  }
+  // 옛 이름 30개 한도(검수 낮음 3): 이름을 31번째로 바꾸면 500 이 아니라 알아듣는 말로 거절, 아무것도 안 바뀜
+  try {
+    await sql`update org.centers set aliases = ${Array.from({ length: 30 }, (_, i) => `가상옛이름${i}`)} where id = ${san}`;
+    const c3 = ok200(await W(T.owner, "orgList")).centers.find((x: J) => x.id === san);
+    const r3 = await W(T.owner, "centerSave", { id: san, name: "가상새이름", sort: c3.sort, active: true, stamp: c3.stamp });
+    eq(r3.status, 400, JSON.stringify(r3.json));
+    ok(String(r3.json.error).includes("30개까지"), r3.json.error);
+    eq((await sql`select name, cardinality(aliases) as n from org.centers where id = ${san}`)[0], { name: "산본", n: 30 });
+  } finally {
+    await sql`update org.centers set aliases = '{}' where id = ${san}`;
+  }
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

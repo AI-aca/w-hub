@@ -48,12 +48,12 @@ Deno.test({ name: "준비: 영역 켜기(입시는 꺼 둠)·계정 권한 조�
   await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`;
   const songdo = [C["송도"]], cheongna = [C["청라"]];
   const users: [string, string, J[]][] = [
-    ["cadm", "송도관리", [m("students", "admin", songdo), m("scores_naesin", "admin", songdo), m("scores_mock", "viewer"), m("class", "editor"), m("scores_weekly", "viewer"), m("admission", "viewer", songdo)]],
+    ["cadm", "소라관리", [m("students", "admin", songdo), m("scores_naesin", "admin", songdo), m("scores_mock", "viewer"), m("class", "editor"), m("scores_weekly", "viewer"), m("admission", "viewer", songdo)]],
     ["cls", "실전강사", [m("students", "viewer"), m("class", "editor"), m("scores_weekly", "viewer")]],
     ["cls2", "실전강사둘", [m("students", "viewer"), m("class", "editor")]],
     ["nae", "내신강사", [m("students", "viewer"), m("scores_naesin", "viewer")]],
-    ["oth", "청라관리", [m("students", "viewer", cheongna), m("scores_naesin", "viewer", cheongna), m("scores_mock", "viewer"), m("class", "viewer"), m("scores_weekly", "viewer"), m("admission", "viewer", cheongna)]],
-    ["adx", "입시청라", [m("students", "viewer"), m("admission", "viewer", cheongna)]],
+    ["oth", "다래관리", [m("students", "viewer", cheongna), m("scores_naesin", "viewer", cheongna), m("scores_mock", "viewer"), m("class", "viewer"), m("scores_weekly", "viewer"), m("admission", "viewer", cheongna)]],
+    ["adx", "입시다래", [m("students", "viewer"), m("admission", "viewer", cheongna)]],
     ["clsv", "수업열람", [m("class", "viewer")]],
   ];
   for (const [u, name, ms] of users) {
@@ -84,7 +84,7 @@ Deno.test({ name: "준비: 영역 켜기(입시는 꺼 둠)·계정 권한 조�
   // 내신: 소라·다래 과목과 시험, 기록가는 두 센터 시험에 줄이 있음(다래 줄은 소라만 보는 계정에게 안 보여야 함), 지운 줄은 안 보임
   for (const c of ["송도", "청라"]) ok200(await W(T.owner, "naesinSubjectSave", { center_id: C[c], name: "수학", layout: "basic" }));
   const [sc] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('weiz', ${C["송도"]}, '기록중', '중', 1) returning id::int as id`;
-  const [sc2] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('weiz', ${C["청라"]}, '청라기록중', '중', 1) returning id::int as id`;
+  const [sc2] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('weiz', ${C["청라"]}, '다래기록중', '중', 1) returning id::int as id`;
   const ex = async (c: string, sem: number, per: string) => ok200(await W(T.owner, "naesinExamEnsure", { center_id: C[c], school_year: y, semester: sem, period: per, subject: "수학" })).id as number;
   I.n1 = await ex("송도", 1, "중간"); I.n2 = await ex("송도", 1, "기말"); I.n3 = await ex("청라", 1, "중간");
   await sql`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, score, status) values
@@ -109,7 +109,7 @@ Deno.test({ name: "반 이동: 추가 → 이동 → 다시 이동 → 빼기 �
   eq(mine.map((r) => [r.what, r.by_name, r.course, r.changes]), [
     ["수강 추가", "실전강사", "2028 영재학교반", { 과정: ["", "2028 영재학교반"] }],
     ["반 이동", "실전강사", "2028 영재학교반", { 반: ["", "W2반"] }],
-    ["반 이동", "송도관리", "2028 영재학교반", { 반: ["W2반", "W3반"] }],
+    ["반 이동", "소라관리", "2028 영재학교반", { 반: ["W2반", "W3반"] }],
     ["수강 빼기", "실전강사", "2028 영재학교반", { "수강 상태": ["수강 중", "빠짐"] }],
     ["다시 수강", "실전강사", "2028 영재학교반", { "수강 상태": ["빠짐", "수강 중"], 메모: ["", "다시 옴"] }],
   ]);
@@ -119,7 +119,7 @@ Deno.test({ name: "반 이동: 추가 → 이동 → 다시 이동 → 빼기 �
   const g = ok200(await W(T.cls, "studentGet", { id: S.기록가 })).history as J[];
   const moves = g.filter((x) => x.area === "class");
   eq(moves.length, 5);
-  eq([moves[2].action, moves[2].name, moves[2].email, moves[2].detail.course, moves[2].detail.changes], ["반 이동", "송도관리", "", "2028 영재학교반", { 반: ["W2반", "W3반"] }]);
+  eq([moves[2].action, moves[2].name, moves[2].email, moves[2].detail.course, moves[2].detail.changes], ["반 이동", "소라관리", "", "2028 영재학교반", { 반: ["W2반", "W3반"] }]);
   ok(g.some((x) => x.area === "students" && x.action === "학생 등록"), "기본 정보 기록도 그대로");
   eq((ok200(await W(T.nae, "studentGet", { id: S.기록가 })).history as J[]).filter((x) => x.area === "class").length, 0, "수업·성적 주말반 권한 없으면 반 이동 안 보임");
 }});

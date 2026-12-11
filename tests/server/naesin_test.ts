@@ -102,7 +102,7 @@ Deno.test({ name: "과목 저장: 관리만(분석 관리도 됨), 이름·형�
 
 Deno.test({ name: "처음 화면 목록(naesinBoot): 센터 범위만, 다른 작업공간 권한 없으면 거절", ...opts, fn: async () => {
   const a = ok200(await W(T.adm, "naesinBoot"));
-  eq(a.centers.map((c: J) => c.name).sort(), ["배곧(시흥)", "산본", "송도", "청라", "한강(김포)"].sort(), "지금 운영 센터만(과거 자료용 빠짐)");
+  eq(a.centers.map((c: J) => c.name).sort(), ["물빛(지역)", "산본", "송도", "청라", "달빛(지역)"].sort(), "지금 운영 센터만(과거 자료용 빠짐)");
   const s = ok200(await W(T.sadm, "naesinBoot"));
   eq(s.centers.map((c: J) => c.name), ["송도"]);
   eq(s.schools.map((x: J) => x.name).sort(), ["소라고", "소라중"]);
@@ -191,11 +191,11 @@ Deno.test({ name: "검수 L-1·L-2·L-6: 처음 목록은 요청한 영역의 �
   for (const id of ["abc", [1], true]) eq((await W(T.vw, "naesinExamGet", { id })).status, 400, `시험 번호 ${JSON.stringify(id)}`);
   eq((await W(T.adm, "naesinExamList", { center_id: [C["weiz:송도"]], school_year: year })).status, 400, "센터 번호 배열");
   // L-6: 쓰지 않는(active=false) 센터는 목록에서도, 하나 검사에서도 빠진다
-  const hg = C["weiz:한강(김포)"];
+  const hg = C["weiz:달빛(지역)"];
   ok200(await W(T.adm, "naesinSubjectSave", { center_id: hg, name: "수학", layout: "basic" }));
   await sql`update org.centers set active = false where id = ${hg}`;
   eq(ok200(await W(T.adm, "naesinBoot")).centers.some((c: J) => c.id === hg), false);
-  eq((await W(T.ed, "naesinExamEnsure", unit("weiz:한강(김포)"))).status, 400, "쓰지 않는 센터에 시험 만들기");
+  eq((await W(T.ed, "naesinExamEnsure", unit("weiz:달빛(지역)"))).status, 400, "쓰지 않는 센터에 시험 만들기");
   eq((await W(T.vw, "naesinExamList", { center_id: hg, school_year: year })).status, 400);
   await sql`update org.centers set active = true where id = ${hg}`;
 }});
