@@ -24,7 +24,7 @@ insert into weiz2028.ui_settings values
 insert into weiz2028.instructors values ('i1', '정찬일', '수학', '대수|조합', '010-1', 'ed@test.kr', ''), ('i2', '문요섭', '수학', '기하|', '', '', '');
 insert into weiz2028.students values
   ('s1', '김학생', '송도센터', '소라중', '2', '010-9', '010-8', '', 'Q반(Quantum)', '43.5', '42', '<b><font color="#10b981">128.5</font></b>', '43'),
-  ('s2', '이학생', '한강센터', '김포중', '2', '', '', '메모', 'P반(Photon),Q반(Quantum)', '', '', '', '');
+  ('s2', '이학생', '달빛센터', '물결중', '2', '', '', '메모', 'P반(Photon),Q반(Quantum)', '', '', '', '');
 insert into weiz2028.timetables values
   ('t1', '토요일', '요약|g-s', '18:30', '21:30', 'P반(Photon)', '대수', '정찬일', null, null, 1),
   ('t2', '토요일', '요약|g-s', '18:30', '21:30', 'Q반(Quantum)', '기하', '문요섭', null, null, 1),
@@ -67,7 +67,7 @@ Deno.test("2028win → 수업 옮겨 오기", async (t) => {
       join class.enrollments e on e.student_id = s.id left join class.classes k on k.id = e.class_id where s.name = '김학생'`);
     deepStrictEqual(st, { name: "김학생", center: "송도", entry_year: 2025, scores: { alg: 43.5, geo: 42, com: 43, total: 128.5 }, klass: "Q반(Quantum)" });
     deepStrictEqual(await one(`select c.name center, e.note from people.students s join org.centers c on c.id = s.center_id join class.enrollments e on e.student_id = s.id where s.name = '이학생'`),
-      { center: "한강(김포)", note: "옛 반: P반(Photon), Q반(Quantum)" });
+      { center: "달빛(지역)", note: "옛 반: P반(Photon), Q반(Quantum)" });
     deepStrictEqual(await one(`select email, subjects from org.staff where name = '정찬일'`), { email: "ed@test.kr", subjects: ["대수", "조합"] });
     deepStrictEqual((await sql.unsafe(`select title, status, important from calendar.events order by on_date`)).map((x) => [x.title, x.status, x.important]),
       [["- 수학팀 대면회의", "done", false], ["- 첫 수업", "todo", true]]);
@@ -78,6 +78,17 @@ Deno.test("2028win → 수업 옮겨 오기", async (t) => {
     await load(job, URL, data, { apply: true, runBy: "test" });
     deepStrictEqual(await one(`select (select count(*) from people.students)::int s, (select count(*) from class.sessions)::int n, (select count(*) from org.staff)::int f`), { s: 2, n: 2, f: 2 });
     deepStrictEqual(await one(`select k.name from class.enrollments e join class.classes k on k.id = e.class_id join people.students s on s.id = e.student_id where s.name = '김학생'`), { name: "P반(Photon)" });
+  });
+
+  await t.step("센터 표기 바꿈(0021): 센터 이름을 새 꼴(괄호 없음)로 바꾸고 옛 id 연결 없이 다시 돌려도 같은 센터의 같은 학생을 찾음(새로 만들지 않음)", async () => {
+    const id0 = await one(`select s.id::text id, s.center_id::int c from people.students s where s.name = '이학생'`);
+    await sql.unsafe(`update org.centers set name = '지역달빛' where workspace_id = 'weiz' and name = '달빛(지역)'`);
+    await sql.unsafe(`delete from people.student_aliases where source = 'weiz2028'`); // 센터 글자로 다시 찾게(시험 DB 의 가상 자료)
+    await load(job, URL, data, { apply: true, runBy: "test" });
+    deepStrictEqual(await one(`select s.id::text id, s.center_id::int c from people.students s where s.name = '이학생'`), id0, "같은 학생·같은 센터");
+    deepStrictEqual(await one(`select (select count(*) from people.students)::int s, (select count(*) from people.student_aliases where source = 'weiz2028')::int a`), { s: 2, a: 2 });
+    await sql.unsafe(`update org.centers set name = '달빛(지역)' where workspace_id = 'weiz' and name = '지역달빛'`);
+    await sql.unsafe(`update org.centers set aliases = '{달빛}' where workspace_id = 'weiz' and name = '달빛(지역)'`);
   });
 
   await sql.unsafe("drop schema weiz2028 cascade;");

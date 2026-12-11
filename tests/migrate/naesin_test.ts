@@ -44,11 +44,11 @@ async function setSource() {
       created_at timestamptz not null default now(), created_by text not null default '', updated_at timestamptz not null default now(), updated_by text not null default '');
     create table naesin.results_log (id bigint generated always as identity primary key, result_id uuid not null, region text not null, exam_key text not null, action text not null,
       field text not null default '', before text, after text, by_name text not null default '', at timestamptz not null default now());`);
-  await sql.unsafe(`insert into naesin.regions values ('송도', 10, '가상학원 송도'), ('한강', 20, ''), ('청라', 30, '가상학원 청라'), ('산본', 40, '가상학원 산본'),
-    ('세종', 50, ''), ('배곧', 60, '');
+  await sql.unsafe(`insert into naesin.regions values ('송도', 10, '가상학원 송도'), ('달빛', 20, ''), ('청라', 30, '가상학원 청라'), ('산본', 40, '가상학원 산본'),
+    ('세종', 50, ''), ('물빛', 60, '');
     insert into naesin.schools values (1, '다래중', '중', 10, true, '청라'), (2, '해솔중', '중', 20, true, '청라'), (3, '다래고', '고', 30, true, '청라'), (4, '옛중', '중', 40, false, '청라'),
-      (5, '별빛중', '중', 10, true, '세종'), (6, '별빛고', '고', 20, true, '세종'), (7, '솔빛중', '중', 10, true, '산본'), (8, '물빛중', '중', 10, false, '배곧'),
-      (9, '소라중', '중', 10, true, '송도'), (10, '달빛중', '중', 10, true, '한강');
+      (5, '별빛중', '중', 10, true, '세종'), (6, '별빛고', '고', 20, true, '세종'), (7, '솔빛중', '중', 10, true, '산본'), (8, '물빛중', '중', 10, false, '물빛'),
+      (9, '소라중', '중', 10, true, '송도'), (10, '달빛중', '중', 10, true, '달빛');
     insert into naesin.subjects select r.name, s.n, s.l, s.o, s.a from naesin.regions r, (values ('수학', 'basic', 10, true), ('과학', 'basic', 20, true), ('영어', 'english', 30, false)) s(n, l, o, a);
     insert into naesin.codes select row_number() over (), c.k, c.s, c.l, c.n, c.o, r.name from naesin.regions r,
       (values ('form', '수학', '중', '객관식', 10), ('form', '수학', '중', '서술형', 20), ('difficulty', '수학', '중', '상', 10), ('unit', '수학', '중', '[중2] 함수 (22개정)', 10),
@@ -155,7 +155,7 @@ Deno.test("옛 내신 문항 분석·학생 성적 옮겨 오기(5-E)", async (t
     rec.check("문항 미리 보기", false);
     eq(await C(), base);
     const cen = Object.fromEntries(pp.centers.map((c: J) => [c.old, c]));
-    eq([cen["한강"].to, cen["배곧"].to, cen["세종"].workspace, cen["세종"].to], ["한강(김포)", "배곧(시흥)", "yonsei", "세종"]);
+    eq([cen["달빛"].to, cen["물빛"].to, cen["세종"].workspace, cen["세종"].to], ["달빛(지역)", "물빛(지역)", "yonsei", "세종"]);
     eq([cen["송도"].display_name, cen["청라"].display_name, cen["세종"].display_name], ["kept_whub", "set", "none"]);
     eq(cen["청라"].schools, { old: 4, inactive: 1, existing: 1, new: 3 });
     eq(pp.exam_actions, { new: 4 });
@@ -235,6 +235,24 @@ Deno.test("옛 내신 문항 분석·학생 성적 옮겨 오기(5-E)", async (t
     const r2 = await load(results, URL, rd, { apply: true, runBy: "test", opts: KEEP }) as J;
     eq(r2.report.unit_actions, { same: 4 });
     eq(await C(), c);
+  });
+
+  await t.step("센터 표기 바꿈(0021): 두 센터 이름을 새 꼴(괄호 없음)로 바꿔도 같은 센터로 잇고, 문항 분석·성적을 다시 넣어도 모두 same · 늘지 않음 · 대조 차이 0", async () => {
+    const before = await C();
+    const ren = async (a: string, b: string) => { await sql`update org.centers set name = ${b} where workspace_id = 'weiz' and name = ${a}`; };
+    await ren("달빛(지역)", "지역달빛"); await ren("물빛(지역)", "지역물빛");
+    eq((await sql`select name, aliases from org.centers where workspace_id = 'weiz' and name like '지역%' order by sort`).map((x) => [x.name, x.aliases]),
+      [["지역달빛", ["달빛", "달빛(지역)"]], ["지역물빛", ["물빛", "물빛(지역)"]]], "옛 이름이 목록에 더해짐");
+    const p = await preview(papers, URL, pd, {}) as J;
+    const cen = Object.fromEntries(p.centers.map((c: J) => [c.old, c]));
+    eq([cen["달빛"].to, cen["물빛"].to, cen["세종"].workspace, cen["세종"].to], ["지역달빛", "지역물빛", "yonsei", "세종"]);
+    eq(((await load(papers, URL, pd, { apply: true, runBy: "test" })) as J).report.exam_actions, { same: 4 });
+    eq(((await load(results, URL, rd, { apply: true, runBy: "test", opts: KEEP })) as J).report.unit_actions, { same: 4 });
+    eq(await C(), before, "학교·과목·시험·성적·학생이 늘지 않음");
+    eq((await compareAll(sql, pd, rd)).diffs, {});
+    // 처음대로(이름 먼저 — 트리거가 목록에 더함, 목록은 그 뒤에)
+    await ren("지역달빛", "달빛(지역)"); await ren("지역물빛", "물빛(지역)");
+    await sql`update org.centers set aliases = array[split_part(name, '(', 1)] where workspace_id = 'weiz' and name in ('달빛(지역)', '물빛(지역)')`;
   });
 
   await t.step("기본(= --new-students=weiz,yonsei, A-7·A-8): 보존용 줄이 새 학생에 이어짐 · 고등 입학연도 거꾸로(A-4) · 같은 이름 다른 센터는 확인 목록", async () => {

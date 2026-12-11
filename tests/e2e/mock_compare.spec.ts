@@ -26,7 +26,7 @@ function rng(seed: number) { // mulberry32
   return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 const MA = ["기하", "조합", "대수", "정수", "확률"], SA = ["물리", "화학", "생명과학", "지구과학", "융합"];
-const CENTERS = ["송도", "청라", "한강(김포)", "세종", "대치"];
+const CENTERS = ["송도", "청라", "달빛(지역)", "세종", "대치"];
 /** 무작위 시험: 영역 1~5·문항 0~40(많으면 2쪽 표가 여러 개)·배점 0/0.5/소수 · 미응시·0점·동점·한 과목만 · 학년 섞임(10명 넘는 학년 포함) · 커트라인 0~5줄 */
 function makeExam(r: () => number, people: { name: string; center: string }[], round: number) {
   const pick = <T>(a: T[]) => a[Math.floor(r() * a.length)];
@@ -121,7 +121,7 @@ for (const seed of SEEDS) {
       const nStu = Math.floor(r() * 15);
       for (let s = 0; s < nStu; s++) {
         const row = blank();
-        row[0] = s + 1; row[1] = pick([`학생${s}`, ` 학생${s} `, "", `홍 길동${s}`]); row[2] = pick(["송도", "청라센터", " 한강 ", "", "센터"]);
+        row[0] = s + 1; row[1] = pick([`학생${s}`, ` 학생${s} `, "", `홍 길동${s}`]); row[2] = pick(["송도", "청라센터", " 달빛 ", "", "센터"]);
         for (let c = 0; c < w; c++) if (c >= cM) row[c] = c === cEndM ? row[1] : pick<string | number>([1, 0, 2.5, "3", "1,000", "", "abc", 7]);
         A.push(row);
       }
