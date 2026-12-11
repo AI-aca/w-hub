@@ -73,3 +73,16 @@ export function stageIn(v: unknown): NewStage {
   if (!(STAGE_IN as readonly string[]).includes(s)) fail("생기부가 어디까지 쓰였는지(반영 학기) 고르세요.");
   return s as NewStage;
 }
+
+/** 선택 기준 시각(base_at): 생략(undefined)이면 검사 안 함, 문자열 외 타입은 400 거절. 빈 문자열("")은 미저장(null)과 일치 */
+export function baseAtOpt(v: unknown): string | undefined {
+  if (v === undefined) return undefined;
+  if (typeof v !== "string") return fail("수정 확인 시각(base_at) 형식이 올바르지 않습니다.");
+  return v.trim();
+}
+
+/** DB updated_at(UTC ISO 문자열 또는 null)과 보낸 base_at 비교. 다르면 409 conflict */
+export function sameAt(dbAt: string | null, baseAt: string | undefined): void {
+  if (baseAt === undefined) return;
+  if ((dbAt ?? "") !== baseAt) fail("다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 하세요.", 409, "conflict");
+}

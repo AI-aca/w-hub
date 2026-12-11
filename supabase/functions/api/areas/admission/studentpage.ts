@@ -14,7 +14,7 @@ import { signView } from "../../lib/storage.ts";
 import { AREA, VIEW_SECONDS } from "../../lib/admission_scope.ts";
 import { type EssayRow, essayCharMap, essayProgress, SPLIT_MARK } from "../../lib/admission_essay.ts";
 import { essayCtx, essayRows, latestOf, saveEssay, type SaveItem, setProfile, submitFinal } from "../../lib/admission_essaysave.ts";
-import { type IqKind, type IqQuestion, questionTitle, saveAnswers } from "../../lib/admission_interview.ts";
+import { iqAnswersAt, type IqKind, type IqQuestion, questionTitle, saveAnswers } from "../../lib/admission_interview.ts";
 import { BY, defineStudentAction } from "../../lib/admission_studentlink.ts";
 
 const kindIq = (v: unknown): IqKind => (v === "ps" ? "ps" : v === "record" ? "record" : fail("연습 종류를 고르세요."));
@@ -144,18 +144,30 @@ export default [
         kind: x.kind as IqKind,
         questions: (Array.isArray(x.q) ? x.q as IqQuestion[] : []).map((q) => ({ title: questionTitle(q), mainQuestion: q.mainQuestion ?? "", intention: q.intention ?? "", tailQuestions: q.tailQuestions ?? [] })),
       }));
-      const ans = await tx`select kind, question_title as title, answer from admission.interview_answers where track_id = ${c.track_id}`;
+      const ans = await tx`select kind, question_title as title, answer,
+          to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at
+        from admission.interview_answers where track_id = ${c.track_id}`;
       const ok = new Set(sets.flatMap((x) => x.questions.map((q) => `${x.kind}|${q.title}`)));
-      return { student: { name: s.name, school_name: s.school_name }, target: c.target, sets, answers: ans.filter((a) => ok.has(`${a.kind}|${a.title}`)) };
+      const filtered = ans.filter((a) => ok.has(`${a.kind}|${a.title}`));
+      const maxAt = (k: IqKind) => filtered.filter((a) => a.kind === k).map((a) => String(a.updated_at)).sort().at(-1) ?? null;
+      const answers_updated_at: Record<IqKind, string | null> = { ps: maxAt("ps"), record: maxAt("record") };
+      return {
+        student: { name: s.name, school_name: s.school_name }, target: c.target,
+        sets: sets.map((x) => ({ ...x, answers_updated_at: answers_updated_at[x.kind] })),
+        answers: filtered,
+        answers_updated_at,
+      };
     },
   }),
 
   defineStudentAction({
-    // 답변 저장하기(원본 saveStudentAnswers): 규칙은 lib saveAnswers 한 곳(지금 질문만·바뀐 것만·2만 자·끝냄 거부)
+    // 답변 저장하기(원본 saveStudentAnswers): 규칙은 lib saveAnswers 한 곳(지금 질문만·바뀐 것만·2만 자·끝냄 거부·base_at 동시 수정 보호)
     name: "stuIqSave",
     run: async ({ tx, link, body: b }) => {
       const c = await essayCtx(tx, link.track_id, true);
-      return await saveAnswers(tx, c, BY, kindIq(b.kind), b.items as { title: string; answer: string }[]);
+      const kind = kindIq(b.kind);
+      const r = await saveAnswers(tx, c, BY, kind, b.items as { title: string; answer: string }[], b.base_at);
+      return { ...r, answers_updated_at: await iqAnswersAt(tx, c.track_id, kind) };
     },
   }),
 

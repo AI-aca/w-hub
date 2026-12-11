@@ -265,6 +265,31 @@ Deno.test({ name: "AI 지시문: 보기·저장(새 버전)·덮어쓰기 막음
   eq(cur.content, "가상 공통 지시");
 }});
 
+Deno.test({ name: "입시 SV4: admSettings updated_at · admScoringSave base_at 일치 200 · 불일치 409(재조회 최신) · 생략 호환 200 · 잘못된 타입 400", ...opts, fn: async () => {
+  await sql`delete from core.settings where key = 'admission_scoring'`;
+  const s0 = ok200(await W(T.ad, "admSettings"));
+  eq([s0.updated_at, s0.scoring_at], [null, null], "미저장 시 updated_at=null");
+  const cuts = (t: number) => [{ min: t, label: "가상 목표 위" }, { min: null, label: "가상 나머지" }];
+  for (const bad of [123, true, false, null, [], {}]) {
+    eq((await W(T.ad, "admScoringSave", { target: 300, cutoffs: cuts(300), base_at: bad })).status, 400, `잘못된 base_at=${JSON.stringify(bad)}`);
+  }
+  const sv1 = ok200(await W(T.ad, "admScoringSave", { target: 305, cutoffs: cuts(305), base_at: "" }));
+  ok(typeof sv1.updated_at === "string" && sv1.updated_at.length > 0, "저장 후 updated_at 반환");
+  const s1 = ok200(await W(T.ad, "admSettings"));
+  eq([s1.scoring.target, s1.updated_at], [305, sv1.updated_at]);
+  // base_at 일치 → 200
+  const sv2 = ok200(await W(T.ad, "admScoringSave", { target: 315, cutoffs: cuts(315), base_at: s1.updated_at }));
+  ok(sv2.updated_at !== s1.updated_at);
+  // 옛 base_at → 409 conflict + 재조회 시 최신 값·updated_at 확인
+  const sc = await W(T.ad, "admScoringSave", { target: 299, cutoffs: cuts(299), base_at: s1.updated_at });
+  eq([sc.status, sc.json.code], [409, "conflict"]);
+  const s2 = ok200(await W(T.ad, "admSettings"));
+  eq([s2.scoring.target, s2.updated_at], [315, sv2.updated_at], "재조회 시 최신 점수 기준·updated_at");
+  // base_at 생략 → 기존 호환 200
+  const sv3 = ok200(await W(T.ad, "admScoringSave", { target: 320, cutoffs: cuts(320) }));
+  eq(sv3.scoring.target, 320);
+}});
+
 Deno.test({ name: "끝: 시험 DB 영역 다시 끄기·연결 닫기", ...opts, fn: async () => {
   globalThis.fetch = real;
   await sql`update core.workspace_areas set ready = false where area = 'admission'`;

@@ -304,6 +304,48 @@ Deno.test({ name: "설정: 학교별 자소서 문항(학교 하나씩·세부 �
   eq([logs.length, logs.some((x) => /문항 내용|소문항|안내 문장/.test(x.d))], [5, false], "기록에 문항 글·안내 글 없음");
 }});
 
+Deno.test({ name: "입시 SV2·SV4: admPassSave/admProfileSave 409 충돌 후 재조회 최신 확인 · admSmsNoticeSave base_at 보호", ...opts, fn: async () => {
+  // 1) admPassSave: 다른 사람이 영재학교 최종 '합'으로 바꾼 뒤 옛 ver 로 과학고 합불 저장 시 400 이 아닌 409 conflict + admList 재조회로 최신 값·ver 확인
+  const a0 = (await rows())["가상과가:2028"];
+  const p1 = ok200(await W(T.ed, "admPassSave", { track_id: K.A, key: "gifted_final", value: "합", ver: a0.ver }));
+  const pc = await W(T.ed, "admPassSave", { track_id: K.A, key: "result_1st", value: "합", ver: a0.ver });
+  eq([pc.status, pc.json.code], [409, "conflict"], "옛 ver 는 상태 잠금보다 먼저 409 conflict");
+  const a1 = (await rows())["가상과가:2028"];
+  eq([a1.ver, a1.gifted_final], [p1.ver, "합"], "admList 재조회 시 최신 합불·ver");
+  // 2) admProfileSave: 옛 ver / 옛 track_ver 충돌 409 conflict + 재조회 최신 값 확인
+  const pr1 = ok200(await W(T.ed, "admProfileSave", { track_id: K.A, ver: a1.ver, target_school: "가상최신과고", math_teacher: "가상최신수학", science_teacher: "가상과학쌤" }));
+  const prc = await W(T.ed, "admProfileSave", { track_id: K.A, ver: a1.ver, target_school: "가상옛과고", math_teacher: "가상옛수학", science_teacher: "가상과학쌤" });
+  eq([prc.status, prc.json.code], [409, "conflict"], "admProfileSave 옛 ver 409");
+  const a2 = (await rows())["가상과가:2028"];
+  eq([a2.ver, a2.target_school, a2.math_teacher], [pr1.ver, "가상최신과고", "가상최신수학"], "admList 재조회 최신 입시 정보");
+  const y0 = (await rows())["가상과해:2030"];
+  const trc = await W(T.ad, "admProfileSave", { track_id: K.Y, ver: y0.ver, track_ver: y0.track_ver - 1, school_year: 2031 });
+  eq([trc.status, trc.json.code], [409, "conflict"], "admProfileSave 옛 track_ver 409");
+
+  // 3) admSciSettings updated_at + admSmsNoticeSave base_at (미저장 null → 일치 200 · 불일치 409 + 재조회 · 생략 호환 200 · 잘못된 타입 400)
+  await sql`delete from core.settings where key = 'admission_sms_notice'`;
+  const s0 = ok200(await W(T.ad, "admSciSettings"));
+  eq(s0.updated_at, null, "미저장 시 updated_at=null");
+  for (const bad of [123, true, false, null, [], {}]) {
+    eq((await W(T.ad, "admSmsNoticeSave", { notice: "가상", base_at: bad })).status, 400, `잘못된 base_at=${JSON.stringify(bad)}`);
+  }
+  const sv1 = ok200(await W(T.ad, "admSmsNoticeSave", { notice: "가상 첫 문자 안내", base_at: "" }));
+  ok(typeof sv1.updated_at === "string" && sv1.updated_at.length > 0, "저장 후 updated_at 반환");
+  const s1 = ok200(await W(T.ad, "admSciSettings"));
+  eq([s1.sms_notice, s1.updated_at], ["가상 첫 문자 안내", sv1.updated_at]);
+  // 일치 → 200
+  const sv2 = ok200(await W(T.ad, "admSmsNoticeSave", { notice: "가상 둘째 문자 안내", base_at: s1.updated_at }));
+  ok(sv2.updated_at !== s1.updated_at, "저장마다 updated_at 갱신");
+  // 불일치 → 409 conflict + 재조회 시 최신 값·updated_at 확인
+  const sc = await W(T.ad, "admSmsNoticeSave", { notice: "가상 덮어쓰기", base_at: s1.updated_at });
+  eq([sc.status, sc.json.code], [409, "conflict"]);
+  const s2 = ok200(await W(T.ad, "admSciSettings"));
+  eq([s2.sms_notice, s2.updated_at], ["가상 둘째 문자 안내", sv2.updated_at], "재조회 시 최신 안내·updated_at");
+  // base_at 생략 → 기존 호환 200
+  const sv3 = ok200(await W(T.ad, "admSmsNoticeSave", { notice: "가상 생략 호환 안내" }));
+  eq(sv3.notice, "가상 생략 호환 안내");
+}});
+
 Deno.test({ name: "끝: 시험 DB 영역 다시 끄기·연결 닫기", ...opts, fn: async () => {
   await sql`update core.workspace_areas set ready = false where area = 'admission'`;
   await sql.end();
