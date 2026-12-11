@@ -1,24 +1,24 @@
-// 내신 › [성적](영역 scores_naesin): 왼쪽 = 내신 화면 목록, 머리 조건 줄 = 센터·학년도·과목·학교(학교급 포함)·학년·시험 4개 — [기출 분석]과 같이 씀(둘 다 shell/naesin.ts),
-// 본문 = 고른 화면 [성적 입력(바뀐 내역은 머리 단추) | 통계 | 학교별 추이 | 학생별 추이 | 우수자 이미지].
-// 원본 학생 성적 모드의 사이드바(B-44)·성적 입력(V-09)·통계(V-10)·학교별 추이(V-11)·학생별 추이(V-12)·우수자 이미지(V-13)·변경 기록(V-14). 탭 순서는 원본과 같음.
-// 주소: #/<작업공간>/naesin/<화면>(옛 #/…/scores/naesin/<탭> 은 route.ts 가 옮김). 연세국제는 센터가 하나라 센터 고르기를 두지 않는다(57번 4절).
+// 내신 › [성적](영역 scores_naesin): 왼쪽 = 내신 화면 목록, 머리 조건 줄 = 센터·학년도·과목·학교급·학교·학년·시험 4개 — [기출 분석]과 같이 씀(shell/naesin.ts),
+// 본문 = 고른 화면 [성적 입력(바뀐 내역은 머리 단추 → 옆 창) | 통계 | 학교별 추이 | 학생별 추이 | 우수자 이미지].
 import { html, nothing, type TemplateResult } from "lit-html";
 import { thisSchoolYear } from "../../../shared/core/naesin_calc";
-import { href } from "../../../shared/core/route";
+import { paperMark } from "../../../shared/core/naesin_pick";
+import { href, withQ } from "../../../shared/core/route";
 import type { App, View } from "../../../shell/app";
 import { head } from "../../../shell/layout";
-import { ensureWatch, keyOf, loadBoot, loadList, loadSheet, N, resetN, schoolsOf, subjectsOf } from "./state";
+import { ensureWatch, keyOf, loadBoot, loadList, loadMarks, loadSheet, N, resetN, schoolsOf, subjectsOf } from "./state";
 import { clearQueue, naesinSave } from "./save";
-import { inputMain } from "./input";
-import { logMain } from "./log";
+import { inputMain, visibleRows } from "./input";
+import { openNaesinLog } from "./log";
 import { markStale, resetResults, schoolMain, statsMain, studentMain } from "./results";
 import { honorMain } from "./honor";
 import { naesinHelp } from "./help";
 
-/** 화면 이름(왼쪽 [성적] 묶음과 같은 순서). log = 바뀐 내역(성적 입력 머리 단추로 엶) */
+/** 화면 이름(왼쪽 [성적] 묶음과 같은 순서) */
 export const NAESIN_SCREENS = [{ key: "input", label: "성적 입력" }, { key: "stats", label: "통계" }, { key: "school", label: "학교별 추이" }, { key: "student", label: "학생별 추이" },
   { key: "honor", label: "우수자 이미지" }];
-const LOG = { key: "log", label: "바뀐 내역" };
+
+let openedLogHash = "";
 
 /** tab = 주소의 화면 키, cond = 조건 줄(둘 다 shell/naesin.ts 가 정해 넘김) */
 export function naesinView(app: App, tab: string, cond: () => TemplateResult): View {
@@ -33,21 +33,38 @@ export function naesinView(app: App, tab: string, cond: () => TemplateResult): V
   if (!subs.some((s) => s.name === N.subject)) N.subject = subs[0]?.name ?? "";
   if (N.school && !schoolsOf(N.center).some((s) => s.id === N.school)) N.school = 0;
   if (N.listKey !== `${N.center}|${N.year}`) void loadList(app);
+  if (N.subject && N.marksKey !== `${N.center}|${N.year}|${N.subject}`) void loadMarks(app);
   if (N.subject && N.sheetKey !== keyOf()) void loadSheet(app);
-  else ensureWatch(app); // 다른 메뉴에 다녀오면 멈춘 5초 확인·함께 보는 중을 다시 켬(4-B 검수 D)
+  else ensureWatch(app);
   return { main: main(app, tab, cond()) };
 }
 
 function main(app: App, want: string, cond: TemplateResult): TemplateResult {
-  const tab = want === LOG.key || NAESIN_SCREENS.some((t) => t.key === want) ? want : "input";
-  const scr = tab === LOG.key ? `성적 입력 › ${LOG.label}` : NAESIN_SCREENS.find((t) => t.key === tab)!.label;
-  const logBtn = N.subject && (tab === "input" || tab === LOG.key)
-    ? html`<a class="btn" href=${href(app.ws, "naesin", tab === LOG.key ? "input" : LOG.key)}>${tab === LOG.key ? "성적 입력으로" : LOG.label}</a>` : nothing;
+  // 옛 주소 #/…/naesin/log 는 성적 입력으로 열고 바뀐 내역 옆 창을 띄운다
+  const fromLog = want === "log";
+  const tab = NAESIN_SCREENS.some((t) => t.key === want) ? want : "input";
+  const scr = NAESIN_SCREENS.find((t) => t.key === tab)!.label;
+  if (fromLog && N.sheet && !N.loading && openedLogHash !== location.hash) {
+    openedLogHash = location.hash;
+    queueMicrotask(() => openNaesinLog(app));
+  } else if (!fromLog) openedLogHash = "";
+
+  const visCount = tab === "input" && N.sheet ? visibleRows(N.sheet.rows).length : null;
+  const logBtn = N.subject && tab === "input"
+    ? html`<button class="btn" @click=${() => openNaesinLog(app)}>바뀐 내역</button>` : nothing;
+  // 성적 통계 → 이 시험의 문항 리포트 보기 (marks.papers 가 null 이 아니고 해당 시험에 문항 기록이 있을 때만)
+  const pm = tab === "stats" ? paperMark(N.marks, { sem: N.sem, period: N.period, school: N.school || undefined, grade: N.grade || undefined }) : null;
+  const toReport = pm ? html`<a class="btn" href=${withQ(href(app.ws, "naesin", "qreport"), {
+    c: N.center, y: N.year, s: N.subject, sc: N.school || pm.school_id, g: N.grade || pm.grade, e: `${N.sem}-${N.period}`,
+  })}>이 시험의 문항 리포트 보기</a>` : nothing;
+
+  const chips = tab === "input" && (visCount !== null || N.viewers.length)
+    ? html`${visCount !== null ? html`<span class="chip" data-testid="naesin-count">입력 ${visCount}명</span>` : nothing}
+      ${N.viewers.length ? html`<span class="chip info" title="같은 시험을 보고 있는 분">함께 보는 중: ${N.viewers.join(", ")}</span>` : nothing}`
+    : undefined;
   const hd = head({
-    title: scr, cond, // 제목 = 화면 이름(무엇을 보는지는 조건 줄 — 화면_기준 3장 3번)
-    // 바뀐 내역은 왼쪽 목록에 없는 갈래 화면이라 제목이 '성적 입력'으로 남는다 — 지금 어디인지 칩으로(마지막 검수 낮음-1)
-    chips: tab === LOG.key || N.viewers.length ? html`${tab === LOG.key ? html`<span class="chip" data-testid="branch">${LOG.label}</span>` : nothing}${N.viewers.length ? html`<span class="chip info" title="같은 시험을 보고 있는 분">함께 보는 중: ${N.viewers.join(", ")}</span>` : nothing}` : undefined,
-    actions: html`${logBtn}<button class="btn" @click=${naesinHelp}>사용법 안내</button>`,
+    title: scr, cond, chips,
+    actions: html`${toReport}${logBtn}<button class="btn" @click=${naesinHelp}>사용법 안내</button>`,
     save: tab === "input" && N.subject ? naesinSave(app) : undefined,
   });
   if (!N.subject) return html`${hd}<div class="content"><div class="card"><div class="empty">과목이 없습니다. 관리 권한이 있는 분이 과목을 만들면 보입니다.</div></div></div>`;
@@ -55,8 +72,8 @@ function main(app: App, want: string, cond: TemplateResult): TemplateResult {
   if (tab === "school") return html`${hd}${schoolMain(app)}`;
   if (tab === "student") return html`${hd}${studentMain(app)}`;
   if (tab === "honor") return html`${hd}${honorMain(app)}`;
-  markStale(); // 입력·기록 탭에 있으면 결과 탭을 다시 열 때 새로 받음
+  markStale();
   const s = N.sheet;
   if (!s || N.loading) return html`${hd}<div class="loading">불러오는 중…</div>`;
-  return html`${hd}${tab === "log" ? logMain(app) : inputMain(app, s.rows)}`;
+  return html`${hd}${inputMain(app, s.rows)}`;
 }

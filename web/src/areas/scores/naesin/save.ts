@@ -9,7 +9,7 @@ import { drafts } from "../../../shared/ui/drafts";
 import { saveState } from "../../../shared/ui/save_state";
 import { ask, errMsg, openDialog, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
-import { busy, dropRow, examId, keyOf, loadList, loadSheet, myRev, N, putRow, type Row, saving } from "./state";
+import { busy, dropRow, examId, keyOf, loadList, loadMarks, loadSheet, myRev, N, putRow, type Row, saving } from "./state";
 
 export const D = drafts();
 export const UI = { pend: 0, saved: "", failed: false };
@@ -98,7 +98,7 @@ function theirs(r: Row, f: Field): string {
 }
 /** 충돌 창(원본 rConflict, B-53): 다른 분이 그 칸을 먼저 바꿈 → [내 값으로 바꾸기][그대로 두기]. 삭제된 줄은 알리고 지움 */
 async function conflict(q: Q, r: CellRes): Promise<void> {
-  if (r.deleted) { toast(`다른 분이 ${label(r.row)} 학생 줄을 삭제했습니다. [변경 기록]에서 되살릴 수 있습니다.`, "bad"); dropRow(q.aid); q.app.redraw(); return; }
+  if (r.deleted) { toast(`다른 분이 ${label(r.row)} 학생 줄을 삭제했습니다. [바뀐 내역]에서 되살릴 수 있습니다.`, "bad"); dropRow(q.aid); q.app.redraw(); return; }
   putRow(r.row); q.app.redraw();
   const t = theirs(r.row, q.field), mine = q.field === "school_id" || q.field === "student_id" ? "내가 고른 값" : q.raw || "빈칸";
   const a = await choose("다른 분이 먼저 바꿨습니다", `${r.row.by_name || r.row.updated_by || "다른 분"}이(가) ${label(r.row)} 학생의 ${FIELD_KO[q.field]}을(를) "${t || "빈칸"}"(으)로 바꿨습니다.\n내가 입력한 값: "${mine}"`,
@@ -142,6 +142,7 @@ export async function commitNew(app: App, nr: NewRow): Promise<void> {
       putRow(r.row);
       if (r.exists) { void merge(app, nr, r.row); return; }
       myRev(r.rev); UI.saved = `✓ 자동 저장됨 ${hm()}`;
+      void loadMarks(app, true);
     });
   } catch (e) { nr.err = errMsg(e); toast(errMsg(e), "bad"); } finally { nr.busy = false; app.redraw(); }
   if (examId() && !N.stop) void loadSheet(app, true); // 처음 만든 시험이면 다시 받아 5초 확인을 켬
@@ -154,12 +155,12 @@ async function merge(app: App, nr: NewRow, ex: Row): Promise<void> {
   if (nr.f.score !== "" && nr.f.score !== shown(ex, "score")) await saveCell(app, ex.id, "score", nr.f.score); // 합칠 때 내가 적은 점수가 다르면 점수만 다시 저장(원본)
 }
 
-/** 줄 삭제(B-48): 저장된 줄은 확인 → 삭제 표시(변경 기록에서 되살림), 새 줄은 바로 지움 */
+/** 줄 삭제(B-48): 저장된 줄은 확인 → 삭제 표시(바뀐 내역에서 되살림), 새 줄은 바로 지움 */
 export async function removeRow(app: App, r: Row): Promise<void> {
-  if (!(await ask("줄 삭제", `${label(r)} 학생 줄을 삭제할까요? 삭제한 줄은 [변경 기록] 탭에서 되살릴 수 있습니다.`, "삭제"))) return;
+  if (!(await ask("줄 삭제", `${label(r)} 학생 줄을 삭제할까요? 삭제한 줄은 [바뀐 내역]에서 되살릴 수 있습니다.`, "삭제"))) return;
   try {
     const x = await saving(app, () => api<{ rev: number }>("naesinRowDelete", { id: examId(), attempt_id: r.id }));
-    dropRow(r.id); myRev(x.rev); toast("삭제했습니다. [변경 기록]에서 되살릴 수 있습니다.", "ok");
+    dropRow(r.id); myRev(x.rev); void loadMarks(app, true); toast("삭제했습니다. [바뀐 내역]에서 되살릴 수 있습니다.", "ok");
   } catch (e) { toast(errMsg(e), "bad"); }
   app.redraw();
 }

@@ -78,35 +78,6 @@
    "#ddd8ff": 1,
    "rgba(128,128,128,.18)": 1
   },
-  "web/src/areas/scores/naesin/pick.ts": {
-   "#fff": 1,
-   "rgba(0,0,0,.15)": 1
-  },
-  "web/src/areas/scores/naesin/result.css": {
-   "#fce7f3": 1,
-   "#be185d": 1,
-   "#ede9fe": 1,
-   "#5b21b6": 1,
-   "#e11d48": 1,
-   "#2563eb": 1
-  },
-  "web/src/areas/scores/naesin/result_view.ts": {
-   "#8b7cff": 3,
-   "#45d4c8": 2,
-   "#f472b6": 2,
-   "#60a5fa": 2,
-   "#e6c27a": 1,
-   "#a3e635": 1,
-   "#fb923c": 1,
-   "#c084fc": 1,
-   "#2dd4bf": 1,
-   "#f87171": 1,
-   "#8b93a8": 1,
-   "#475569": 1,
-   "#eef0f3": 1,
-   "#8a919c": 1,
-   "#4b5563": 1
-  },
   "web/src/areas/scores/report.css": {
    "#047857": 1,
    "#0891b2": 1,
