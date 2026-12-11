@@ -29,7 +29,9 @@ export function openHistoryDrawer(o: {
   document.body.appendChild(d);
 
   const st = { loading: true, busy: false, err: "", rows: [] as HistoryRow[] };
-  const close = () => { d.close(); d.remove(); };
+  const close = () => { removeEventListener("hashchange", onHash); if (d.open) d.close(); d.remove(); };
+  const onHash = () => close();
+  addEventListener("hashchange", onHash);
   const body = (): TemplateResult => {
     if (st.loading) return html`<div class="loading">불러오는 중…</div>`;
     if (st.err) return html`<div class="empty" role="alert">${st.err}<div style="margin-top:10px"><button class="btn sm" @click=${() => void reload()}>다시 시도</button></div></div>`;

@@ -279,7 +279,7 @@ a{color:inherit}
 dialog{border:0;border-radius:14px;padding:0;box-shadow:0 20px 60px rgba(0,0,0,.25);width:min(760px,94vw);max-height:90vh}
 dialog::backdrop{background:rgba(17,24,39,.4)}
 dialog .dh{display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid var(--line2)}
-dialog .dh h2{font-size:16px;margin:0}
+dialog .dh h2{font-size:14px;margin:0}
 dialog .db{padding:16px 20px;overflow:auto;max-height:calc(90vh - 130px)}
 dialog .df{display:flex;gap:8px;justify-content:flex-end;padding:12px 20px;border-top:1px solid var(--line2)}
 /* 옆 창(바뀐 내역 등 공용): 오른쪽 끝에 붙어 열림 */

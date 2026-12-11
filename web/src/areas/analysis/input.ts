@@ -30,7 +30,7 @@ function cell(app: App, rIdx: number, cIdx: number, f: QField, cols: QField[], r
   const code = CODE[f];
   if (code) {
     const opts = code === "unit"
-      ? unitOptions(codesOf("unit"), E.level, A.grade, A.year, val)
+      ? unitOptions(codesOf("unit", A.subject, E.level), E.level, A.grade, A.year, val)
       : (() => { const o = codesOf(code, A.subject, E.level); if (val && !o.includes(val)) o.push(val); return o; })();
     return html`<td class="inp sel3 l"><select aria-label=${lab} ?disabled=${ro || E.busy} data-gr=${rIdx} data-gc=${cIdx}
       @keydown=${move} @input=${k ? D.input(k) : null} @change=${(e: Event) => commit((e.target as HTMLSelectElement).value)}>
