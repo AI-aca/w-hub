@@ -31,22 +31,22 @@ const qOf = (paper: boolean): Q => paper
   ? { c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: A.sem ? `${A.sem}-${A.period}` : "" }
   : { c: N.center, y: N.year, s: N.subject, l: N.level, sc: N.school, g: N.grade, e: `${N.sem}-${N.period}` };
 
-/** 주소 조건을 두 묶음 상태에 넣는다(각 묶음 상태가 이 작업공간 것이고 처음 목록을 받은 뒤에만) */
-function applyQ(app: App, q: Record<string, string>): void {
+/** 주소 조건을 한 묶음 상태에 넣는다(그 묶음 상태가 이 작업공간 것이고 처음 목록을 받은 뒤에만 — 부르는 쪽이 확인) */
+function applyQ(q: Record<string, string>, paper: boolean): void {
   if (!Object.keys(q).length) return;
   const num = (k: string) => Number(q[k] ?? "") || 0;
   const [es, ep] = (q.e ?? "").split("-");
   const sem = Number(es) || 0, period = ep === "중간" || ep === "기말" ? ep : "";
-  if (N.ws === app.ws && N.boot) {
-    if (num("c") && N.boot.centers.some((c) => c.id === num("c"))) N.center = num("c");
+  if (!paper) {
+    if (num("c") && N.boot?.centers.some((c) => c.id === num("c"))) N.center = num("c");
     if (num("y")) N.year = num("y");
     if (q.s) N.subject = q.s;
     N.level = q.l === "중" || q.l === "고" ? q.l : "";
     N.school = num("sc"); N.grade = [1, 2, 3].includes(num("g")) ? num("g") : 0;
     if (sem && period) { N.sem = sem; N.period = period; }
   }
-  if (A.ws === app.ws && A.boot) {
-    if (num("c") && A.boot.centers.some((c) => c.id === num("c"))) A.center = num("c");
+  else {
+    if (num("c") && A.boot?.centers.some((c) => c.id === num("c"))) A.center = num("c");
     if (num("y")) A.year = num("y");
     if (q.s) A.subject = q.s;
     const sc = aSchools().find((s) => s.id === num("sc"));
@@ -57,13 +57,19 @@ function applyQ(app: App, q: Record<string, string>): void {
   }
 }
 
+const pend = { n: true, a: true, ws: "", paper: null as boolean | null };
 export function naesinMenu(app: App): View {
   const scoreOn = areaOn(app, "scores_naesin"), paperOn = areaOn(app, "analysis");
   const want = app.route.parts[0] ?? "";
   const paperKey = PAPER_KEYS[want];
   const paper = paperOn && (!!paperKey || !scoreOn);
   if (!scoreOn && !paperOn) return { main: html`${head({ title: "내신" })}<div class="content"><div class="empty">내신을 볼 권한이 없습니다. 원장님께 요청하세요.</div></div>` };
-  if ((N.boot && N.ws === app.ws) || (A.boot && A.ws === app.ws)) { if (qChanged("naesin", app.route.q)) applyQ(app, app.route.q); }
+  // 주소 조건은 묶음마다 그 묶음이 처음 목록을 받은 뒤 넣는다: 성적 입력(송도)에서 [문항 입력]을 누르면 기출 분석이 아직 목록을 받기 전이라
+  // 한 번에 넣으면 기출 분석이 기본 센터(청라)로 열렸다(12-11 사진 점검). 주소가 바뀌었거나 묶음을 옮겼거나 작업공간이 바뀌면 그 묶음에 넣을 일이 생긴다.
+  if (qChanged("naesin", app.route.q) || pend.ws !== app.ws) { pend.n = pend.a = true; pend.ws = app.ws; }
+  if (pend.paper !== paper) { if (paper) pend.a = true; else pend.n = true; pend.paper = paper; }
+  if (pend.n && N.boot && N.ws === app.ws) { applyQ(app.route.q, false); pend.n = false; }
+  if (pend.a && A.boot && A.ws === app.ws) { applyQ(app.route.q, true); pend.a = false; }
   const v = paper ? analysisView(app, paperKey ?? "input", (tab) => cond(app, true, tab)) : naesinView(app, want, () => cond(app, false, want));
   const ready = paper ? !!A.boot && A.ws === app.ws : !!N.boot && N.ws === app.ws;
   if (ready) markQ("naesin", qOf(paper));
