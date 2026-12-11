@@ -4,7 +4,9 @@
 //     (지우기, 대상 없는 설정 저장, 보기·복사·백업, 존칭·오타 분석 같은 고치지 않은 기록, 번호가 다른 표의 것인 '내신 과목 저장' 등).
 //   - 대상마다 지금 다시 확인: 대상이 지금도 있음 · 그 종류의 영역 권한·열림(menuAreas 결과 A) · 센터 범위 · 보여 줄 글자(학생 이름·학교 이름)가 지금 내게 보이는 것.
 //     예외 없음(모의고사 포함 — 모의 시험은 센터가 없는 전 센터 공통이라 화면처럼 권한·열림으로 보고, 센터가 적힌 시험이면 센터 범위도 본다).
-//   - 권한·센터로 거를 수 있는 것은 SQL 에서 먼저 거른 뒤 자른다(중간-1). 읽는 줄은 변경 기록 300줄·칸 기록 30시험, 대상 확인은 40개까지(많이 건너뛰어도 상한 안에서 3건을 채움).
+//   - 권한·센터로 거를 수 있는 것은 SQL 에서 먼저 거른 뒤 자른다(중간-1). 읽는 줄은 변경 기록 250줄씩 4쪽(1,000줄)·칸 기록 30시험.
+//     대상 확인은 쪽마다 종류별로 한 번에 해서(검수 V3nP 낮음-2), 볼 수 없는 기록이 많아도 상한 안에서 볼 수 있는 3건을 채운다.
+//   - 옛 기출 기록(번호 없음)은 글자로 찾되 내 기출 센터 안에서만, 같은 글자의 시험이 둘 이상이면 건너뛴다(검수 V3nP 낮음-1).
 import type { Tx } from "./db.ts";
 import type { AreaAccess } from "./perm.ts";
 import { inCenters } from "./perm.ts";
@@ -51,116 +53,151 @@ export const num = (v: unknown): number | null =>
   (typeof v === "number" || (typeof v === "string" && /^\d+$/.test(v))) && Number.isSafeInteger(Number(v)) && Number(v) > 0 ? Number(v) : null;
 const uuid = (v: unknown) => (typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) ? v.toLowerCase() : null);
 const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v));
-const READ_LOGS = 300, READ_CELLS = 30, MAX_LOOK = 40;
+// 읽는 양의 상한: 변경 기록은 250줄씩 4쪽(1,000줄)까지, 칸 기록은 30시험. 대상 확인은 쪽마다 종류별로 한 번에(검수 V3nP 낮음-2 —
+// 볼 수 없는 기록이 많아도 대상 확인 수 때문에 볼 수 있는 것이 밀려나지 않게). 3건이 확정되면 더 읽지 않는다.
+const PAGE = 250, PAGES = 4, READ_CELLS = 30;
 
 export interface Scope {
   A: Record<string, AreaAccess>; // menuAreas 결과(권한 + 열림). 입시는 와이즈만에서만 들어 있음
   naesin: number[]; analysis: number[]; // 그 영역 화면이 보여 주는 센터(naesinCenters: 지금 운영·사용 중 + 범위 안)
 }
 interface Cand { at: string; did: string; area: string; kind: Kind; a: unknown; b?: unknown; key?: unknown }
+interface Hit { key: string; what: string; go: Go }
+
+const keyOf = (c: Cand) => (typeof c.key === "string" && c.key.length > 0 && c.key.length <= 200 ? c.key : null);
+/** 후보의 대상 열쇠(같은 대상은 한 번만 확인). 번호가 아니면 null = 건너뜀 */
+function pkOf(c: Cand): string | null {
+  switch (c.kind) {
+    case "student": case "adm_student": { const u = uuid(c.a); return u ? `${c.kind}:${u}` : null; }
+    case "cell": { const s = num(c.a), k = num(c.b); return s != null && k != null ? `cell:${s}:${k}` : null; }
+    case "paper": { const id = num(c.a), k = keyOf(c); return id != null ? `paper:${id}` : k ? `paperkey:${k}` : null; }
+    default: { const id = num(c.a); return id != null ? `${c.kind}:${id}` : null; }
+  }
+}
 
 export async function recent(tx: Tx, ws: string, email: string, S: Scope, max: number): Promise<Recent[]> {
   const A = S.A;
   const rules = [...ALLOW].filter(([, r]) => A[r.area] && (r.area !== "admission" || ws === "weiz"));
   const names = [...new Set(rules.map(([k]) => k.split("|")[1]))], areas = [...new Set(rules.map(([, r]) => r.area))];
-  const logs = names.length ? await tx`select at, area, action, detail from core.audit_log
-    where email = ${email} and workspace_id = ${ws} and at > now() - interval '30 days' and action = any(${names}) and area = any(${areas})
-    order by at desc, id desc limit ${READ_LOGS}` : [];
   const mockOk = !!A.scores_mock, naeOk = !!A.scores_naesin && S.naesin.length > 0;
   const cells = mockOk || naeOk ? await tx`select max(l.at) as at, x.id::int as id, x.kind from assess.attempt_log l join assess.assessments x on x.id = l.assessment_id
     where l.email = ${email} and x.workspace_id = ${ws} and x.status = 'active' and l.at > now() - interval '30 days'
       and ((${mockOk} and x.kind = 'mock') or (${naeOk} and x.kind = 'naesin' and x.center_id = any(${S.naesin}::bigint[])))
     group by x.id, x.kind order by 1 desc limit ${READ_CELLS}` : [];
-  const cand: Cand[] = [];
-  for (const l of logs) {
-    const r = ALLOW.get(`${l.area}|${l.action}`), d = (l.detail ?? {}) as Record<string, unknown>;
-    if (!r || typeof d !== "object" || Array.isArray(d)) continue;
-    cand.push({ at: iso(l.at), did: String(l.action), area: r.area, kind: r.kind, a: d[r.key], b: r.key2 ? d[r.key2] : undefined, key: r.kind === "paper" ? d.key : undefined });
-  }
-  for (const c of cells) cand.push({ at: iso(c.at), did: CELL_DID, area: c.kind === "mock" ? "scores_mock" : "scores_naesin", kind: c.kind === "mock" ? "mock" : "naesin", a: c.id });
-  cand.sort((x, y) => y.at.localeCompare(x.at));
-  const out: Recent[] = [], seen = new Set<string>(), tried = new Map<string, Hit | null>();
-  for (const c of cand) {
-    if (out.length >= max) break;
-    const pk = `${c.kind}:${String(c.a)}:${String(c.b ?? "")}:${c.a == null ? String(c.key ?? "") : ""}`; // 같은 대상은 한 번만 확인
-    if (!tried.has(pk)) {
-      if (tried.size >= MAX_LOOK) break;
-      tried.set(pk, await target(tx, ws, S, c));
+  const cand: Cand[] = cells.map((c) => ({ at: iso(c.at), did: CELL_DID, area: c.kind === "mock" ? "scores_mock" : "scores_naesin", kind: c.kind === "mock" ? "mock" : "naesin", a: c.id }));
+  const hit = new Map<string, Hit>(), looked = new Set<string>();
+  let out: Recent[] = [], before: { at: unknown; id: unknown } | null = null;
+  for (let p = 0; p < PAGES; p++) {
+    // 허용 동작·열린 영역만 SQL 에서 거른 뒤 한 쪽씩(검수 K9pR 중간-1)
+    const logs: Record<string, unknown>[] = names.length ? await tx`select id, at, area, action, detail from core.audit_log
+      where email = ${email} and workspace_id = ${ws} and at > now() - interval '30 days' and action = any(${names}) and area = any(${areas})
+        ${before ? tx`and (at, id) < (${before.at as Date}, ${before.id as number})` : tx``}
+      order by at desc, id desc limit ${PAGE}` : [];
+    for (const l of logs) {
+      const r = ALLOW.get(`${l.area}|${l.action}`), d = (l.detail ?? {}) as Record<string, unknown>;
+      if (!r || typeof d !== "object" || Array.isArray(d)) continue;
+      cand.push({ at: iso(l.at), did: String(l.action), area: r.area, kind: r.kind, a: d[r.key], b: r.key2 ? d[r.key2] : undefined, key: r.kind === "paper" ? d.key : undefined });
     }
-    const h = tried.get(pk);
-    if (!h || seen.has(h.key)) continue;
+    const fresh = cand.filter((c) => { const k = pkOf(c); return k != null && !looked.has(k) && !!looked.add(k); });
+    for (const [k, h] of await resolve(tx, ws, S, fresh)) hit.set(k, h);
+    out = pickOut(cand, hit, A, max);
+    const last = logs.at(-1), end = logs.length < PAGE || !last;
+    if (end) break;
+    before = { at: last.at, id: last.id };
+    const edge = iso(last.at); // 이 시각보다 새 것은 다 읽었음. 그보다 새로운 3건이 정해졌으면 끝
+    if (out.filter((o) => o.at > edge).length >= max) break;
+  }
+  return out;
+}
+
+/** 최근 것부터, 지금 보이는 대상만, 같은 대상은 한 번 */
+function pickOut(cand: Cand[], hit: Map<string, Hit>, A: Record<string, AreaAccess>, max: number): Recent[] {
+  const out: Recent[] = [], seen = new Set<string>();
+  for (const c of [...cand].sort((x, y) => y.at.localeCompare(x.at))) {
+    if (out.length >= max) break;
+    const k = pkOf(c), h = k ? hit.get(k) : undefined;
+    if (!h || !A[c.area] || seen.has(h.key)) continue; // 그 기록 영역의 권한·열림(지금)
     seen.add(h.key);
     out.push({ what: h.what, did: c.did, at: c.at, go: h.go });
   }
   return out;
 }
 
-interface Hit { key: string; what: string; go: Go }
-/** 대상 하나를 지금 다시 확인. 없거나 범위 밖이면 null */
-async function target(tx: Tx, ws: string, S: Scope, c: Cand): Promise<Hit | null> {
-  const A = S.A;
-  if (!A[c.area]) return null; // 그 기록 영역의 권한·열림(지금)
-  switch (c.kind) {
-    case "student": {
-      const id = uuid(c.a);
-      if (!id || !A.students) return null;
-      const [s] = await tx`select id::text as id, name, name_no, center_id::int as center_id from people.students where id = ${id}::uuid and workspace_id = ${ws}`;
-      return s && inCenters(A.students, s.center_id) ? { key: `student:${s.id}`, what: label(s.name, s.name_no), go: { menu: "students", params: { id: s.id } } } : null;
-    }
-    case "adm_track": case "adm_student": {
-      if (!A.admission || ws !== "weiz") return null;
-      const tid = c.kind === "adm_track" ? num(c.a) : null;
-      const sid = tid != null ? ((await tx`select student_id::text as s from people.student_tracks where id = ${tid} and track = 'sci'`)[0]?.s as string | undefined) ?? null : uuid(c.a);
-      if (!sid) return null;
-      // 입시 화면과 같은 조건(lib/admission_scope.ts admStudent): 이 작업공간 학생 · 'sci' 등록 있음 · 센터 범위 안
-      const [s] = await tx`select s.id::text as id, s.name, s.name_no, s.center_id::int as center_id from people.students s
-        where s.id = ${sid}::uuid and s.workspace_id = ${ws} and exists (select 1 from people.student_tracks t where t.student_id = s.id and t.track = 'sci')`;
-      return s && inCenters(A.admission, s.center_id)
-        ? { key: `admission:${s.id}`, what: label(s.name, s.name_no), go: { menu: "admission", screen: "student", params: { student_id: s.id } } } : null;
-    }
-    case "mock": case "naesin": {
-      const id = num(c.a), acc = A[c.kind === "mock" ? "scores_mock" : "scores_naesin"];
-      if (id == null || !acc) return null;
-      const [x] = await tx`select id::int as id, school_year, round, title, center_id::int as center_id from assess.assessments
-                           where id = ${id} and workspace_id = ${ws} and kind = ${c.kind} and status = 'active'`;
-      if (!x) return null;
-      if (c.kind === "naesin" && !S.naesin.includes(x.center_id)) return null; // 내신 화면 센터(운영·사용 중 + 범위 안)
-      if (c.kind === "mock" && x.center_id != null && !inCenters(acc, x.center_id)) return null; // 센터가 적힌 시험이면 그 범위도
-      return c.kind === "mock"
-        ? { key: `mock:${x.id}`, what: `${x.school_year}학년도 ${x.round}차 모의고사`, go: { menu: "mock", screen: "input", params: { id: x.id } } }
-        : { key: `naesin:${x.id}`, what: String(x.title), go: { menu: "naesin", screen: "input", params: { exam_id: x.id } } };
-    }
-    case "paper": {
-      if (!A.analysis || !S.analysis.length) return null;
-      const id = num(c.a), key = typeof c.key === "string" && c.key.length <= 200 ? c.key : null;
-      if (id == null && !key) return null;
-      // 번호가 있으면 번호로, 번호가 없는 옛 기록은 그때 적은 글자(lib/paper_scope.ts keyText 와 같은 모양)로 지금 있는 시험을 찾는다. 못 찾으면 건너뜀
-      const [p] = await tx`select p.id::int as id, s.center_id::int as center_id,
-          p.school_year || '학년도 ' || s.name || ' ' || p.grade || '학년 ' || p.semester || '학기 ' || p.period || ' ' || p.subject as what
-        from exam_analysis.papers p join org.schools s on s.id = p.school_id
-        where p.workspace_id = ${ws} and ${id !== null ? tx`p.id = ${id ?? 0}` : tx`p.school_year || '학년도 ' || s.name || ' ' || p.grade || '학년 ' || p.semester || '학기 ' || p.period || ' ' || p.subject = ${key ?? ""}`}
-        limit 1`;
-      return p && S.analysis.includes(p.center_id) ? { key: `paper:${p.id}`, what: String(p.what), go: { menu: "naesin", screen: "papers" } } : null;
-    }
-    case "cell": {
-      const sid = num(c.a), cid = num(c.b);
-      if (sid == null || cid == null || !A.scores_weekly) return null;
-      // 시간표에 그 칸(session_cells)이 지금도 있어야 함(검수 낮음-2)
-      const [k] = await tx`select s.term_id::int as term_id, s.on_date::text as on_date, k.name from class.session_cells c
-        join class.sessions s on s.id = c.session_id join class.classes k on k.id = c.class_id
-        join class.terms t on t.id = s.term_id join class.courses co on co.id = t.course_id
-        where c.session_id = ${sid} and c.class_id = ${cid} and co.workspace_id = ${ws}`;
-      return k ? { key: `cell:${sid}:${cid}`, what: `${k.name} ${k.on_date} 수업`, go: { menu: "class", screen: "input", params: { term_id: k.term_id, session_id: sid, class_id: cid } } } : null;
-    }
-    case "session": case "term": {
-      const id = num(c.a);
-      if (id == null || !(A.scores_weekly || A.class)) return null;
-      const [t] = c.kind === "term"
-        ? await tx`select t.id::int as id, t.name, co.name as course from class.terms t join class.courses co on co.id = t.course_id where t.id = ${id} and co.workspace_id = ${ws}`
-        : await tx`select t.id::int as id, t.name, co.name as course from class.sessions s join class.terms t on t.id = s.term_id join class.courses co on co.id = t.course_id
-                   where s.id = ${id} and co.workspace_id = ${ws}`;
-      // 같은 학기는 영역(수업·실전특강)과 상관없이 한 칸(검수 낮음-2)
-      return t ? { key: `term:${t.id}`, what: `${t.course} ${t.name}`, go: { menu: "class", params: { term_id: t.id } } } : null;
+/** 후보 대상들을 종류마다 한 번에 지금 다시 확인(질의 수 = 종류 수, 대상 수와 상관없음). 돌려줌: 대상 열쇠 → 지금 보이는 대상. 없거나 범위 밖이면 빠짐 */
+async function resolve(tx: Tx, ws: string, S: Scope, cands: Cand[]): Promise<Map<string, Hit>> {
+  const A = S.A, hit = new Map<string, Hit>();
+  const pick = <T>(kinds: Kind[], f: (c: Cand) => T | null): T[] =>
+    [...new Set(cands.filter((c) => kinds.includes(c.kind)).map(f).filter((x): x is T => x != null))];
+  // 학생(학생 화면): 이 작업공간 · 학생 센터 범위
+  const stu = A.students ? pick(["student"], (c) => uuid(c.a)) : [];
+  if (stu.length) {
+    for (const s of await tx`select id::text as id, name, name_no, center_id::int as center_id from people.students where id = any(${stu}::uuid[]) and workspace_id = ${ws}`)
+      if (inCenters(A.students, s.center_id)) hit.set(`student:${s.id}`, { key: `student:${s.id}`, what: label(s.name, s.name_no), go: { menu: "students", params: { id: s.id } } });
+  }
+  // 입시(lib/admission_scope.ts admStudent 와 같은 조건): 이 작업공간 학생 · 'sci' 등록 있음 · 입시 센터 범위
+  if (A.admission && ws === "weiz") {
+    const tids = pick(["adm_track"], (c) => num(c.a)), sids = pick(["adm_student"], (c) => uuid(c.a));
+    if (tids.length || sids.length) {
+      const rows = await tx`select s.id::text as id, s.name, s.name_no, s.center_id::int as center_id, t.id::int as tid
+        from people.students s left join people.student_tracks t on t.student_id = s.id and t.track = 'sci' and t.id = any(${tids}::bigint[])
+        where s.workspace_id = ${ws} and exists (select 1 from people.student_tracks x where x.student_id = s.id and x.track = 'sci')
+          and (s.id = any(${sids}::uuid[]) or t.id is not null)`;
+      for (const s of rows) {
+        if (!inCenters(A.admission, s.center_id)) continue;
+        const h = { key: `admission:${s.id}`, what: label(s.name, s.name_no), go: { menu: "admission", screen: "student", params: { student_id: s.id } } };
+        if (s.tid != null) hit.set(`adm_track:${s.tid}`, h);
+        if (sids.includes(s.id)) hit.set(`adm_student:${s.id}`, h);
+      }
     }
   }
+  // 모의·내신 시험: 그 종류(kind)만 · 사용 중. 내신은 내신 화면 센터, 모의는 센터가 적힌 시험이면 그 범위
+  for (const k of ["mock", "naesin"] as const) {
+    const acc = A[k === "mock" ? "scores_mock" : "scores_naesin"], xs = acc ? pick([k], (c) => num(c.a)) : [];
+    if (!xs.length) continue;
+    for (const x of await tx`select id::int as id, school_year, round, title, center_id::int as center_id from assess.assessments
+                             where id = any(${xs}::bigint[]) and workspace_id = ${ws} and kind = ${k} and status = 'active'`) {
+      if (k === "naesin" ? !S.naesin.includes(x.center_id) : x.center_id != null && !inCenters(acc, x.center_id)) continue;
+      hit.set(`${k}:${x.id}`, k === "mock"
+        ? { key: `mock:${x.id}`, what: `${x.school_year}학년도 ${x.round}차 모의고사`, go: { menu: "mock", screen: "input", params: { id: x.id } } }
+        : { key: `naesin:${x.id}`, what: String(x.title), go: { menu: "naesin", screen: "input", params: { exam_id: x.id } } });
+    }
+  }
+  // 기출: 번호(paper_id)로, 번호가 없는 옛 기록은 그때 적은 글자(lib/paper_scope.ts keyText 와 같은 모양)로. 찾을 때부터 내 기출 센터 안에서만(검수 V3nP 낮음-1)
+  if (A.analysis && S.analysis.length) {
+    const pids = pick(["paper"], (c) => num(c.a)), keys = pick(["paper"], (c) => (num(c.a) == null ? keyOf(c) : null));
+    if (pids.length || keys.length) {
+      const W = () => tx`p.school_year || '학년도 ' || s.name || ' ' || p.grade || '학년 ' || p.semester || '학기 ' || p.period || ' ' || p.subject`;
+      const rows = await tx`select p.id::int as id, ${W()} as what from exam_analysis.papers p join org.schools s on s.id = p.school_id
+        where p.workspace_id = ${ws} and s.center_id = any(${S.analysis}::bigint[]) and (p.id = any(${pids}::bigint[]) or ${W()} = any(${keys}::text[]))`;
+      const h = (r: Record<string, unknown>): Hit => ({ key: `paper:${r.id}`, what: String(r.what), go: { menu: "naesin", screen: "papers" } });
+      for (const r of rows) if (pids.includes(r.id as number)) hit.set(`paper:${r.id}`, h(r));
+      // 같은 글자의 시험이 내 범위에 둘 이상이면(센터마다 같은 이름 학교) 어느 것인지 알 수 없으므로 건너뜀
+      for (const k of keys) { const m = rows.filter((r) => r.what === k); if (m.length === 1) hit.set(`paperkey:${k}`, h(m[0])); }
+    }
+  }
+  // 실전특강 칸: 시간표에 그 칸(session_cells)이 지금도 있고 이 작업공간 과정
+  const pairs = A.scores_weekly ? pick(["cell"], (c) => { const s = num(c.a), k = num(c.b); return s != null && k != null ? `${s}:${k}` : null; }) : [];
+  if (pairs.length) {
+    const ss = pairs.map((x) => Number(x.split(":")[0])), cs = pairs.map((x) => Number(x.split(":")[1]));
+    for (const k of await tx`select c.session_id::int as sid, c.class_id::int as cid, s.term_id::int as term_id, s.on_date::text as on_date, k.name
+        from class.session_cells c join unnest(${ss}::bigint[], ${cs}::bigint[]) as u(s, k) on c.session_id = u.s and c.class_id = u.k
+        join class.sessions s on s.id = c.session_id join class.classes k on k.id = c.class_id
+        join class.terms t on t.id = s.term_id join class.courses co on co.id = t.course_id where co.workspace_id = ${ws}`)
+      hit.set(`cell:${k.sid}:${k.cid}`, { key: `cell:${k.sid}:${k.cid}`, what: `${k.name} ${k.on_date} 수업`,
+        go: { menu: "class", screen: "input", params: { term_id: k.term_id, session_id: k.sid, class_id: k.cid } } });
+  }
+  // 학기(회차 → 그 학기): 이 작업공간 과정. 같은 학기는 영역(수업·실전특강)과 상관없이 한 칸
+  if (A.scores_weekly || A.class) {
+    const tids = pick(["term"], (c) => num(c.a)), sids = pick(["session"], (c) => num(c.a));
+    const term = (t: Record<string, unknown>): Hit => ({ key: `term:${t.id}`, what: `${t.course} ${t.name}`, go: { menu: "class", params: { term_id: t.id as number } } });
+    if (tids.length) {
+      for (const t of await tx`select t.id::int as id, t.name, co.name as course from class.terms t join class.courses co on co.id = t.course_id
+                               where t.id = any(${tids}::bigint[]) and co.workspace_id = ${ws}`) hit.set(`term:${t.id}`, term(t));
+    }
+    if (sids.length) {
+      for (const t of await tx`select s.id::int as sid, t.id::int as id, t.name, co.name as course from class.sessions s join class.terms t on t.id = s.term_id
+                               join class.courses co on co.id = t.course_id where s.id = any(${sids}::bigint[]) and co.workspace_id = ${ws}`) hit.set(`session:${t.sid}`, term(t));
+    }
+  }
+  return hit;
 }
