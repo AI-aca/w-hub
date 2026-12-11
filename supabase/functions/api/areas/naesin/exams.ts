@@ -2,6 +2,7 @@
 // 권한(결정 등록부 Q-03 확정): 보기 = 열람, 성적 입력 = 입력(5-B), 과목·학교·선택 목록·가져오기·시험 삭제 = 관리. 서버가 막는다.
 // 센터 범위는 lib/naesin_scope.ts 한 곳에서 확인한다(원본은 센터 비밀번호, 53번 C-24·F-03).
 // 원본 naesin 서버 bootstrap(S-07)·resultList(S-25)·resultRev(S-26)·saveSubjects(S-10)에 해당한다. 시험 한 단위 = 센터×학년도×학기×중간/기말×과목(Q-01).
+import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { type AreaAccess, requireArea } from "../../lib/perm.ts";
@@ -14,6 +15,25 @@ import results from "./results.ts"; // 성적 결과 원자료(5-C) — handler.
 
 const AREA = "scores_naesin";
 const BOTH = ["scores_naesin", "analysis"];
+
+/** 그 센터들에 자료(내신 시험·기출 분석)가 있는 학년도(큰 것부터). 처음 화면(naesinBoot)과 첫 화면(areas/core/home.ts)이 같이 쓴다. */
+export async function naesinYears(tx: Tx, ws: string, ids: number[]): Promise<number[]> {
+  const years = await tx`select distinct school_year from (
+                           select school_year from assess.assessments where workspace_id = ${ws} and kind = 'naesin' and status = 'active' and center_id = any(${ids})
+                           union select p.school_year from exam_analysis.papers p join org.schools s on s.id = p.school_id where p.workspace_id = ${ws} and s.center_id = any(${ids})
+                         ) y order by 1 desc`;
+  return years.map((y) => y.school_year as number);
+}
+/** 한 센터·학년도의 내신 시험 목록(rows = 응시 줄, scored = 점수 넣은 줄). 시험 목록(naesinExamList)과 첫 화면이 같이 쓴다. */
+export async function naesinExams(tx: Tx, ws: string, cid: number, year: number) {
+  return await tx`
+    select x.id::int as id, x.semester, x.period, x.subject, x.rev, x.updated_at,
+           (select count(*)::int from assess.attempts a where a.assessment_id = x.id and a.deleted_at is null) as rows,
+           (select count(*)::int from assess.attempts a where a.assessment_id = x.id and a.deleted_at is null and a.score is not null) as scored
+    from assess.assessments x
+    where x.workspace_id = ${ws} and x.kind = 'naesin' and x.status = 'active' and x.center_id = ${cid} and x.school_year = ${year}
+    order by x.subject, x.semester, x.period desc`;
+}
 
 export default [
   defineAction({
@@ -34,11 +54,7 @@ export default [
                                 from exam_analysis.subjects where center_id = any(${ids}) order by center_id, sort, name`;
       const schools = await tx`select id::int as id, center_id::int as center_id, name, level, sort, active
                                from org.schools where workspace_id = ${ws} and center_id = any(${ids}) and level in ('중', '고') order by center_id, level, sort, name`;
-      const years = await tx`select distinct school_year from (
-                               select school_year from assess.assessments where workspace_id = ${ws} and kind = 'naesin' and status = 'active' and center_id = any(${ids})
-                               union select p.school_year from exam_analysis.papers p join org.schools s on s.id = p.school_id where p.workspace_id = ${ws} and s.center_id = any(${ids})
-                             ) y order by 1 desc`;
-      return { ok: true, centers, subjects, schools, years: years.map((y) => y.school_year as number) };
+      return { ok: true, centers, subjects, schools, years: await naesinYears(tx, ws, ids) };
     },
   }),
 
@@ -47,15 +63,7 @@ export default [
     name: "naesinExamList", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
       const cid = await naesinCenter(tx, ws, access!, b.center_id);
-      const year = yearIn(b.school_year);
-      const exams = await tx`
-        select x.id::int as id, x.semester, x.period, x.subject, x.rev, x.updated_at,
-               (select count(*)::int from assess.attempts a where a.assessment_id = x.id and a.deleted_at is null) as rows,
-               (select count(*)::int from assess.attempts a where a.assessment_id = x.id and a.deleted_at is null and a.score is not null) as scored
-        from assess.assessments x
-        where x.workspace_id = ${ws} and x.kind = 'naesin' and x.status = 'active' and x.center_id = ${cid} and x.school_year = ${year}
-        order by x.subject, x.semester, x.period desc`;
-      return { ok: true, exams };
+      return { ok: true, exams: await naesinExams(tx, ws, cid, yearIn(b.school_year)) };
     },
   }),
 

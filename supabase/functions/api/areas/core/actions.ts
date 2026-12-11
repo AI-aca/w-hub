@@ -5,6 +5,7 @@ import { accessMap } from "../../lib/perm.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, sha256, str } from "../../lib/util.ts";
+import home from "./home.ts"; // 첫 화면 조회(homeData) — handler.ts 를 고치지 않으려고 이 파일이 같이 내보낸다
 
 export default [
   defineAction({
@@ -82,4 +83,5 @@ export default [
       return { ok: true, user: me, access, workspaces, areas, centers, ws_areas };
     },
   }),
+  ...home,
 ];

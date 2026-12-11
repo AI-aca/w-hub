@@ -93,28 +93,53 @@ export async function mockWorld(tx: Tx, t: { id: number; course_id: number }) {
 }
 export const md = (s: string) => `${+s.slice(5, 7)}/${+s.slice(8, 10)}`;
 
-/** upto: 이 주(회차 번호)까지의 기록만으로 계산(집중관리 n차 리포트 기준). 없으면 전체. */
-export async function evalData(tx: Tx, termId: number, courseId: number, classId: number, upto?: number) {
+export type World = Awaited<ReturnType<typeof mockWorld>>;
+
+/** 한 학기의 평가 바탕 자료를 한 번에 읽어 둔 것(첫 화면 areas/core/home.ts 가 과목 경보·집중관리를 한 요청에서 같이 셀 때,
+ *  반마다·계산마다 같은 표를 다시 읽지 않게). 질의마다 evalData·alertsCalc 가 따로 읽던 것과 같은 표·같은 조건이고, 거르기만 여기서 JS 로 한다.
+ *  records 는 학기의 모든 기록 + 그 칸(session_cells)이 있는지(hc)·칸의 과목. evalData 는 칸이 있는 기록만(원래의 join), alertsCalc 는 모두. 화면 동작은 이것을 넘기지 않는다. */
+export async function termPre(tx: Tx, t: { id: number; course_id: number }) {
+  const r = await rules(tx, t.course_id);
+  const subjects = await tx`select id::int as id, name, category, sort from class.subjects where course_id = ${t.course_id}`;
+  const sessions = await tx`select id::int as id, on_date::text as on_date, start_t, week_label, mock from class.sessions where term_id = ${t.id} and kind = 'class'` as unknown as Session[];
+  const students = await tx`select e.student_id, s.name, s.name_no, e.hope1, e.hope2, e.class_id::int as class_id from class.enrollments e join people.students s on s.id = e.student_id
+                            where e.course_id = ${t.course_id} and e.status = 'active' order by s.name, s.name_no`;
+  const records = await tx`select r.session_id::int as session_id, r.class_id::int as class_id, r.student_id, c.subject_id::int as subject_id, c.session_id is not null as hc,
+                                  r.att, r.book, r.beh, r.nt, r.hw, r.act, r.test::float as test, r.mock::float as mock
+                           from class.records r join class.sessions s on s.id = r.session_id
+                           left join class.session_cells c on c.session_id = r.session_id and c.class_id = r.class_id where s.term_id = ${t.id}`;
+  const maxes = await tx`select session_id::int as session_id, subject_id::int as subject_id, max_score::float as m from class.mock_max m
+                         join class.sessions s on s.id = m.session_id where s.term_id = ${t.id}`;
+  return { r, subjects, sessions, students, records, maxes, cut: await cutOf(tx, t.id) };
+}
+export type TermPre = Awaited<ReturnType<typeof termPre>>;
+
+/** upto: 이 주(회차 번호)까지의 기록만으로 계산(집중관리 n차 리포트 기준). 없으면 전체.
+ *  world: 같은 학기의 mockWorld 를 이미 만들었으면 넘긴다(반마다 다시 만들지 않게 — 집중관리처럼 반을 차례로 계산할 때). 학기만으로 정해지는 값이라 결과는 같다.
+ *  pre: 같은 학기의 termPre(첫 화면만). 주면 표를 다시 읽지 않고 그 반·그 학생 것만 골라 같은 계산을 한다. */
+export async function evalData(tx: Tx, termId: number, courseId: number, classId: number, upto?: number, world?: World, pre?: TermPre) {
   const [k] = await tx`select id from class.classes where id = ${classId} and course_id = ${courseId}`;
   if (!k) fail("이 과정의 반이 아닙니다.");
-  const r = await rules(tx, courseId);
-  const subjects = await tx`select id::int as id, name, category, sort from class.subjects where course_id = ${courseId}`;
-  let sessions = await tx`select id::int as id, on_date::text as on_date, start_t, week_label, mock from class.sessions where term_id = ${termId} and kind = 'class'` as unknown as Session[];
+  const r = pre ? pre.r : await rules(tx, courseId);
+  const subjects = pre ? pre.subjects : await tx`select id::int as id, name, category, sort from class.subjects where course_id = ${courseId}`;
+  let sessions = pre ? pre.sessions : await tx`select id::int as id, on_date::text as on_date, start_t, week_label, mock from class.sessions where term_id = ${termId} and kind = 'class'` as unknown as Session[];
   if (upto != null) { const { weekOf } = weeksOf(sessions); sessions = sessions.filter((s) => (weekOf.get(s.id) ?? 0) <= upto); }
-  const students = await tx`select e.student_id, s.name, s.name_no, e.hope1, e.hope2 from class.enrollments e join people.students s on s.id = e.student_id
-                            where e.course_id = ${courseId} and e.class_id = ${classId} and e.status = 'active' order by s.name, s.name_no`;
-  const ids = students.map((s) => s.student_id as string);
-  const records = await tx`select r.session_id::int as session_id, r.student_id, c.subject_id::int as subject_id, r.att, r.book, r.beh, r.nt, r.hw, r.act,
-                                  r.test::float as test, r.mock::float as mock
-                           from class.records r join class.session_cells c on c.session_id = r.session_id and c.class_id = r.class_id
-                           join class.sessions s on s.id = r.session_id where s.term_id = ${termId} and r.student_id = any(${ids})`;
-  const maxes = await tx`select session_id::int as session_id, subject_id::int as subject_id, max_score::float as m from class.mock_max m
+  const students = pre ? pre.students.filter((s) => s.class_id === classId)
+    : await tx`select e.student_id, s.name, s.name_no, e.hope1, e.hope2 from class.enrollments e join people.students s on s.id = e.student_id
+               where e.course_id = ${courseId} and e.class_id = ${classId} and e.status = 'active' order by s.name, s.name_no`;
+  const ids = students.map((s) => s.student_id as string), idSet = new Set(ids);
+  const records = pre ? pre.records.filter((x) => x.hc && idSet.has(x.student_id as string))
+    : await tx`select r.session_id::int as session_id, r.student_id, c.subject_id::int as subject_id, r.att, r.book, r.beh, r.nt, r.hw, r.act,
+                      r.test::float as test, r.mock::float as mock
+               from class.records r join class.session_cells c on c.session_id = r.session_id and c.class_id = r.class_id
+               join class.sessions s on s.id = r.session_id where s.term_id = ${termId} and r.student_id = any(${ids})`;
+  const maxes = pre ? pre.maxes : await tx`select session_id::int as session_id, subject_id::int as subject_id, max_score::float as m from class.mock_max m
                          join class.sessions s on s.id = m.session_id where s.term_id = ${termId}`;
   const mm = new Map(maxes.map((x) => [`${x.session_id}:${x.subject_id}`, x.m as number]));
   const def = (r.mock_default ?? {}) as Record<string, number>;
-  const cut = await cutOf(tx, termId);
+  const cut = pre ? pre.cut : await cutOf(tx, termId);
   const hopes = new Map(students.map((s) => [s.student_id as string, { hope1: String(s.hope1 ?? ""), hope2: String(s.hope2 ?? "") }]));
-  const W = await mockWorld(tx, { id: termId, course_id: courseId });
+  const W = world ?? await mockWorld(tx, { id: termId, course_id: courseId });
   const out = evaluate({
     rules: { weights: r.weights, hw_scale: r.hw_scale, note_penalty: Number(r.note_penalty), cat_weights: r.cat_weights ?? { 수학: 60, 과학: 40 } },
     subjects: subjects as unknown as { id: number; name: string; category: string; sort: number }[],

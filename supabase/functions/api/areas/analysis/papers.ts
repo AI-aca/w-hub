@@ -17,6 +17,17 @@ import type { Tx } from "../../lib/db.ts";
 
 const AREA = "analysis";
 
+/** 한 센터·학년도의 기출 시험 목록. subject 를 주면 그 과목만(화면 anaList), null 이면 모든 과목(첫 화면 areas/core/home.ts 의 건수). */
+export async function paperList(tx: Tx, ws: string, cid: number, year: number, subject: string | null) {
+  return await tx`
+    select p.id::int as id, p.school_id::int as school_id, s.name as school, s.level, p.grade, p.semester, p.period, p.author,
+           length(p.comment) > 0 as has_comment, p.updated_at, coalesce(nullif(u.name, ''), p.legacy_by, '') as by_name,
+           (select count(*)::int from exam_analysis.paper_questions q where q.paper_id = p.id) as n
+    from exam_analysis.papers p join org.schools s on s.id = p.school_id left join core.users u on u.email = p.updated_by
+    where p.workspace_id = ${ws} and s.center_id = ${cid} and p.school_year = ${year} and (${subject === null} or p.subject = ${subject ?? ""})
+    order by s.level, s.sort, s.name, p.grade, p.semester, p.period desc`;
+}
+
 const baseIn = (v: unknown): number | null => (v == null || v === "" ? null : Number.isSafeInteger(Number(v)) && Number(v) >= 0 ? Number(v) : fail("저장 표시가 올바르지 않습니다."));
 /** 화면이 연 것과 지금 시험이 다른가: 저장 표시(ver) 또는 시험 번호(base_id 를 보냈을 때) */
 const moved = (p: PaperRow | null, base: number | null, baseId: number | null) =>
@@ -61,15 +72,7 @@ export default [
     run: async ({ tx, ws, body: b, access }) => {
       const cid = await naesinCenter(tx, ws, access!, b.center_id);
       const subj = await subjectIn(tx, cid, b.subject);
-      const year = yearIn(b.school_year);
-      const papers = await tx`
-        select p.id::int as id, p.school_id::int as school_id, s.name as school, s.level, p.grade, p.semester, p.period, p.author,
-               length(p.comment) > 0 as has_comment, p.updated_at, coalesce(nullif(u.name, ''), p.legacy_by, '') as by_name,
-               (select count(*)::int from exam_analysis.paper_questions q where q.paper_id = p.id) as n
-        from exam_analysis.papers p join org.schools s on s.id = p.school_id left join core.users u on u.email = p.updated_by
-        where p.workspace_id = ${ws} and s.center_id = ${cid} and p.school_year = ${year} and p.subject = ${subj.name}
-        order by s.level, s.sort, s.name, p.grade, p.semester, p.period desc`;
-      return { ok: true, papers };
+      return { ok: true, papers: await paperList(tx, ws, cid, yearIn(b.school_year), subj.name) };
     },
   }),
 
@@ -111,7 +114,8 @@ export default [
       if (old) await putBackup(tx, ws, k, old, me.email);
       const ver = await writePaper(tx, ws, k, p, c, me.email);
       const id = p?.id ?? (await paperOf(tx, ws, k))!.id; // 화면이 다음 저장에 base_id 로 보낼 시험 번호
-      await log(tx, me.email, "문항 분석 저장", { key: keyText(k), n: c.questions.length, force: b.force === true }, ws, AREA);
+      // paper_id: 첫 화면 '이어서 하기'가 그 시험이 지금도 있고 내 범위인지 찾는 번호(lib/home_recent.ts). 화면 응답은 그대로
+      await log(tx, me.email, "문항 분석 저장", { key: keyText(k), n: c.questions.length, force: b.force === true, paper_id: id }, ws, AREA);
       return { ok: true, n: c.questions.length, id, ver };
     },
   }),
@@ -132,7 +136,8 @@ export default [
       if (p) await putBackup(tx, ws, k, await dataOf(tx, p), me.email);
       else await tx`delete from exam_analysis.paper_backups where id = ${bk!.id}`;
       const ver = await writePaper(tx, ws, k, p, c, me.email);
-      await log(tx, me.email, "문항 분석 직전 저장본 되돌리기", { key: keyText(k), n: c.questions.length }, ws, AREA);
+      const pid = p?.id ?? (await paperOf(tx, ws, k))?.id ?? null; // 첫 화면 '이어서 하기'용 번호(응답은 그대로)
+      await log(tx, me.email, "문항 분석 직전 저장본 되돌리기", { key: keyText(k), n: c.questions.length, paper_id: pid }, ws, AREA);
       return { ok: true, n: c.questions.length, ver };
     },
   }),
