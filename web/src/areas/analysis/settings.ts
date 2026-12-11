@@ -17,8 +17,9 @@ const SG = {
   counts: null as null | { schools: Map<number, number>; subjects: Map<string, number> },
   countKey: 0, newName: "", newLayout: "basic",
   cSubj: "", cLevel: "중", cKind: "form" as CodeKind, cText: null as string | null,
-  center: null as string | null, busy: false, st: "" as SaveSt, stMsg: "",
+  center: null as string | null, busy: false, st: "" as SaveSt, stMsg: "", stale: true,
 };
+export const staleSettings = (): void => { SG.stale = true; };
 const nowHm = () => new Date().toTimeString().slice(0, 5);
 export const settingsSave = (_app: App) => saveState(SG.st, { detail: SG.stMsg });
 
@@ -196,7 +197,12 @@ function centerCard(app: App): TemplateResult {
 }
 
 export function settingsMain(app: App): TemplateResult {
-  if (SG.countKey !== A.center) { SG.countKey = A.center; SG.counts = null; SG.cText = null; SG.center = null; SG.st = ""; void loadCounts(app); }
+  if (SG.countKey !== A.center || SG.stale) {
+    const switched = SG.countKey !== A.center;
+    SG.countKey = A.center; SG.stale = false;
+    if (switched) { SG.counts = null; SG.cText = null; SG.center = null; SG.st = ""; }
+    void loadCounts(app);
+  }
   const scs = schoolsOf();
   return html`<div class="set-stack">
     ${subjectsCard(app)}

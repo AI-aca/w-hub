@@ -18,6 +18,7 @@ import { honorPaper } from "./result_view";
 import "./hof.css";
 import HOF_CSS from "./hof.css?inline";
 
+const GROUP_LABEL: Record<HonorGroup, string> = { 중1: "중1", 중2: "중2", 중3: "중3", 고등: "고등학교" };
 const H = { cut: 90, groups: { 중1: true, 중2: true, 중3: true, 고등: true } as Record<HonorGroup, boolean>, t1: "", t2a: "", t2b: "", t3: "", show: false, theme: lastTheme(), save: "both", busy: false };
 let fontAsked = false, WREATH = "";
 const frame = () =>new Promise<void>((res) => requestAnimationFrame(() => res()));
@@ -50,8 +51,8 @@ export function honorMain(app: App): TemplateResult {
       <div class="nr-set">
         <label class="fld"><span>대상</span><select aria-label="대상" @change=${(e: Event) => { H.cut = Number((e.target as HTMLSelectElement).value) || 90; app.redraw(); }}>
           <option value="90" ?selected=${H.cut < 100}>90점 이상</option><option value="100" ?selected=${H.cut >= 100}>만점만</option></select></label>
-        <div class="fld"><span>넣을 묶음</span><div class="nr-chk">${HONOR_GROUPS.map((k) => html`<label><input type="checkbox" .checked=${H.groups[k]} aria-label=${`묶음 ${k}`}
-          @change=${(e: Event) => { H.groups[k] = (e.target as HTMLInputElement).checked; app.redraw(); }}>${k}</label>`)}</div></div>
+        <div class="fld"><span>넣을 묶음</span><div class="nr-chk">${HONOR_GROUPS.map((k) => html`<label><input type="checkbox" .checked=${H.groups[k]} aria-label=${`묶음 ${GROUP_LABEL[k]}`}
+          @change=${(e: Event) => { H.groups[k] = (e.target as HTMLInputElement).checked; app.redraw(); }}>${GROUP_LABEL[k]}</label>`)}</div></div>
         ${fld("맨 위 문구", "t1", `${nm} 명예의 전당`, true)}${fld("가운데 큰 글씨 1줄", "t2a", nm)}${fld("가운데 큰 글씨 2줄", "t2b", "내신우수")}${fld("리본 문구", "t3", `${N.year}학년도 ${N.sem}학기 ${N.period}고사`)}
       </div>
       <div class="nr-bar" style="margin-top:12px">

@@ -14,8 +14,8 @@ import { inputMain } from "./input";
 import { uploadButton } from "./upload";
 import { spellCheck } from "./spell";
 import { reportMain, staleReport } from "./report";
-import { listMain, statsMain } from "./stats";
-import { settingsMain, settingsSave } from "./settings";
+import { listMain, statsMain, statsPrimary } from "./stats";
+import { settingsMain, settingsSave, staleSettings } from "./settings";
 import { analysisHelp } from "./help";
 import "./analysis.css";
 
@@ -73,11 +73,13 @@ function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
     <button class="btn" ?disabled=${E.busy} @click=${() => openPaperLog(app)}>바뀐 내역</button>
     ${adm && E.paper ? html`<button class="btn bad" ?disabled=${E.busy} @click=${() => void deletePaper(app)}>시험 삭제</button>` : nothing}` : nothing;
 
+  if (tab !== "settings") staleSettings();
   const hd = head({
     title: PAPER_SCREENS.find((t) => t.key === tab)?.label ?? "기출 분석",
     cond,
     chips: tab === "input" && isPicked && !E.loading && !E.err ? html`<span class="chip">${savedCount}문항</span>` : undefined,
     save: tab === "input" && isPicked ? paperSave(app) : tab === "settings" && adm ? settingsSave(app) : undefined,
+    primary: tab === "stats" ? statsPrimary(app) : undefined,
     actions: html`${toStats}${inputActions}<button class="btn" @click=${analysisHelp}>사용법 안내</button>`,
   });
   const body = (t: TemplateResult) => html`${hd}<div class="content ana">${t}</div>`;

@@ -73,7 +73,12 @@ export function naesinMenu(app: App): View {
   // 주소 조건은 묶음마다 그 묶음이 처음 목록을 받은 뒤 넣는다: 성적 입력(송도)에서 [문항 입력]을 누르면 기출 분석이 아직 목록을 받기 전이라
   // 한 번에 넣으면 기출 분석이 기본 센터(청라)로 열렸다(12-11 사진 점검). 주소가 바뀌었거나 묶음을 옮겼거나 작업공간이 바뀌면 그 묶음에 넣을 일이 생긴다.
   if (qChanged("naesin", app.route.q) || pend.ws !== app.ws) { pend.n = pend.a = true; pend.ws = app.ws; }
-  if (pend.paper !== paper) { if (paper) pend.a = true; else pend.n = true; pend.paper = paper; }
+  if (pend.paper !== paper) {
+    // 묶음(성적 ↔ 기출)을 옮길 때 상대 쪽 기록 점·목록 캐시를 비워 방금 저장한 내용이 바로 반영되게 한다
+    if (paper) { pend.a = true; A.marksKey = ""; A.listKey = ""; }
+    else { pend.n = true; N.marksKey = ""; }
+    pend.paper = paper;
+  }
   if (pend.n && N.boot && N.ws === app.ws) { applyQ(app.route.q, false); pend.n = false; }
   if (pend.a && A.boot && A.ws === app.ws) { applyQ(app.route.q, true); pend.a = false; }
   const v = paper ? analysisView(app, paperKey ?? "input", (tab) => cond(app, true, tab)) : naesinView(app, want, () => cond(app, false, want));
@@ -127,34 +132,39 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
   if (!paper && N.subject && N.marksKey !== `${N.center}|${N.year}|${N.subject}`) void loadNMarks(app);
   const rows = N.sheet?.rows ?? [];
   const cnt = (id: number) => paper ? (A.marks?.papers ?? A.list ?? []).filter((p) => p.school_id === id).length : rows.filter((r) => r.school_id === id).length;
+  const allowAll = !paper || tab === "stats";
   const lvlSel = lvls.length > 1 ? cf(sel("학교급", (v) => pick(app, paper, both((s) => {
     s.level = v;
     if (v && s.school && allSchools.find((x) => x.id === s.school)?.level !== v) s.school = 0;
-  })), html`<option value="" ?selected=${!curLvl}>전체 학교급</option>${lvls.map((l) => html`<option value=${l} ?selected=${curLvl === l}>${LEVEL[l]}</option>`)}`)) : nothing;
+  })), html`${paper && tab === "stats" ? nothing : html`<option value="" ?selected=${!curLvl}>전체 학교급</option>`}${lvls.map((l) => html`<option value=${l} ?selected=${(paper && tab === "stats" ? (curLvl || lvls[0]) : curLvl) === l}>${LEVEL[l]}</option>`)}`)) : nothing;
   const schoolVal = S.school ? String(S.school) : "0";
   const schoolSel = sel("학교", (v) => pick(app, paper, () => {
     const id = Number(v), sc = allSchools.find((s) => s.id === id);
     N.school = id; A.school = id;
     if (sc) { A.level = sc.level; N.level = sc.level; }
   }), html`
-    <option value="0" ?selected=${schoolVal === "0"}>${paper ? "학교를 고르세요" : `전체 학교 · ${rows.length}건`}</option>
+    <option value="0" ?selected=${schoolVal === "0"}>${!paper ? `전체 학교 · ${rows.length}건` : tab === "stats" ? "전체 학교" : "학교를 고르세요"}</option>
     ${(curLvl ? [curLvl] : lvls).map((l) => html`<optgroup label=${LEVEL[l]}>${schools.filter((s) => s.level === l && (paper || s.active || cnt(s.id))).map((s) =>
       html`<option value=${String(s.id)} ?selected=${schoolVal === String(s.id)}>${s.name}${s.active ? "" : " (사용 안 함)"}${cnt(s.id) ? ` · ${cnt(s.id)}건` : ""}</option>`)}</optgroup>`)}`);
-  const grades: [string, string][] = paper ? [["1", "1학년"], ["2", "2학년"], ["3", "3학년"]] : [["0", "전체"], ["1", "1학년"], ["2", "2학년"], ["3", "3학년"]];
+  const grades: [string, string][] = allowAll ? [["0", "전체"], ["1", "1학년"], ["2", "2학년"], ["3", "3학년"]] : [["1", "1학년"], ["2", "2학년"], ["3", "3학년"]];
   const mark = (sem: number, period: string): string | undefined => {
     if (paper) {
-      const p = paperMark(A.marks, { sem, period, school: A.school, grade: A.grade, exact: true });
+      const p = paperMark(A.marks, { sem, period, school: A.school || undefined, grade: A.grade || undefined, exact: tab !== "stats" });
       return p ? `${p.n}문항${p.has_comment ? " · 총평" : ""}` : undefined;
     }
     const n = scoreMark(N.marks, { sem, period, school: N.school, grade: N.grade, level: curLvl });
     return n && n > 0 ? `${n}명` : undefined;
   };
   const curE = S.sem ? `${S.sem}-${S.period}` : "";
+  const examOpts: [string, string, string?][] = [
+    ...(paper && tab === "stats" ? [["", "전체"] as [string, string]] : []),
+    ...SLOTS.map(([s, p]) => [`${s}-${p}`, `${s}학기 ${p}`, mark(s, p)] as [string, string, string?]),
+  ];
   const scopeSel = paper && tab === "list" ? cf(sel("범위", (v) => { A.listScope = v as typeof A.listScope; app.redraw(); }, html`
     ${([["school", "고른 학교·학년"], ["school_all", "고른 학교 전체 학년"], ["all", "센터 전체 학교"]] as const).map(([v, l]) => html`<option value=${v} ?selected=${A.listScope === v}>${l}</option>`)}`)) : nothing;
   const center = boot.centers.find((c) => c.id === S.center)?.name;
-  const scName = S.school ? allSchools.find((s) => s.id === S.school)?.name : curLvl ? `${LEVEL[curLvl]} 전체` : paper ? "" : "전체 학교";
-  const summary = [showCenter ? center : "", `${S.year}학년도`, S.subject, scName, S.grade ? `${S.grade}학년` : paper ? "" : "전체 학년", S.sem ? `${S.sem}학기 ${S.period}` : ""].filter(Boolean).join(" · ");
+  const scName = S.school ? allSchools.find((s) => s.id === S.school)?.name : curLvl ? `${LEVEL[curLvl]} 전체` : allowAll ? "전체 학교" : "";
+  const summary = [showCenter ? center : "", `${S.year}학년도`, S.subject, scName, S.grade ? `${S.grade}학년` : allowAll ? "전체 학년" : "", S.sem ? `${S.sem}학기 ${S.period}` : paper && tab === "stats" ? "전체 시험" : ""].filter(Boolean).join(" · ");
   return condBar(app, { summary, body: html`
     ${centerSel}
     ${cf(sel("학년도", (v) => pick(app, paper, both((s) => { s.year = Number(v); })), html`${years.map((y) => html`<option value=${String(y)} ?selected=${y === S.year}>${y}학년도</option>`)}`))}
@@ -163,7 +173,8 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
     ${lvlSel}
     ${allSchools.length ? cf(schoolSel) : html`<span class="note">등록된 학교가 없습니다</span>`}
     ${cf(segBtns("학년", grades, String(S.grade), (v) => pick(app, paper, both((s) => { s.grade = Number(v); }))))}
-    ${cf(segBtns("시험", SLOTS.map(([s, p]) => [`${s}-${p}`, `${s}학기 ${p}`, mark(s, p)]), curE, (v) => {
+    ${cf(segBtns("시험", examOpts, curE, (v) => {
+      if (!v) { pick(app, paper, () => { A.sem = 0; A.period = ""; }); return; }
       const [s, p] = v.split("-"); pick(app, paper, both((x) => { x.sem = Number(s); x.period = p; }));
     }))}
     ${scopeSel}` });

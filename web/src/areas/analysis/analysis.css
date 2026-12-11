@@ -86,8 +86,8 @@
   --s0:#d6336c;--s1:#5b4be0;--s2:#3b82f6;--s3:#14b8a6;--s4:#b4bac8;
   --p0b:#1d1650;--p0f:#fff;--p1b:#4b3fd6;--p1f:#fff;--p2b:#dcd9fb;--p2f:#2c2380;--p3b:#eef0f6;--p3f:#4a5170;--p4b:#f5f6f9;--p4f:var(--mute);color:var(--ink)}
 .rs-head{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;margin:4px 0 20px}
-.rs-head h2{font-size:22px;font-weight:800;letter-spacing:-0.6px;margin:0}
-.rs-head h2 small{font-size:14px;color:var(--muted);font-weight:600;margin-left:6px}
+.rs-head h2{font-size:22px;font-weight:800;letter-spacing:-0.6px;margin:0;word-break:keep-all}
+.rs-head h2 small{font-size:14px;color:var(--muted);font-weight:600;margin-left:6px;white-space:nowrap;display:inline-block}
 .rs-meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .rs-meta .tag{padding:4px 11px;border-radius:999px;font-size:12px;font-weight:700;background:var(--neutral-soft);border:1px solid var(--line);color:var(--ink2)}
 .rs-meta .tag.on{background:var(--brand);color:var(--panel);border-color:transparent}
@@ -136,8 +136,8 @@
 .rs .d0{background:var(--p0b);color:var(--p0f)}.rs .d1{background:var(--p1b);color:var(--p1f)}.rs .d2{background:var(--p2b);color:var(--p2f)}
 .rs .d3{background:var(--p3b);color:var(--p3f)}.rs .d4{background:var(--p4b);color:var(--p4f)}
 .rs-qwrap{overflow-x:auto;margin:0 -20px -18px;border-top:1px solid var(--line)}
-.rs-qwrap .rs-q{min-width:620px}
-@media (max-width:1250px){.rs-grid{grid-template-columns:1fr}}
+.rs-qwrap .rs-q{min-width:520px}
+@media (max-width:1360px){.rs-grid{grid-template-columns:1fr}.rs-qwrap .rs-q{min-width:0}}
 
 /* ---------- 3) 입력·통계·목록 화면 ---------- */
 .an-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}

@@ -90,10 +90,10 @@ export function studentMain(app: App): TemplateResult {
   const bar = html`<div class="card" style="margin-bottom:14px"><div class="cb nr-bar">
       <input class="sel" style="width:220px" placeholder="학생 이름 검색 (센터 전체)" aria-label="학생 이름 검색" list="nr-names" @change=${search}>
       <datalist id="nr-names">${people.map((p) => html`<option value=${`${p.name} · ${p.school} ${gradeTxt(p)}`}></option>`)}</datalist>
-      <select class="sel" style="width:auto;min-width:240px" aria-label="학생" @change=${(e: Event) => go((e.target as HTMLSelectElement).value)}>
+      <select class="sel" style="width:auto;min-width:180px;max-width:100%" aria-label="학생" @change=${(e: Event) => go((e.target as HTMLSelectElement).value)}>
         <option value="" ?selected=${!me}>학생 선택 (${list.length}명)</option>
         ${list.map((p) => html`<option value=${p.key} ?selected=${!!me && p.key === me.key}>${p.name} (${p.school} ${gradeTxt(p)})</option>`)}</select>
-      <button class="btn sm" aria-label="앞 학생" @click=${() => step(-1)}>◀</button><button class="btn sm" aria-label="다음 학생" @click=${() => step(1)}>▶</button>
+      <span class="nr-step"><button class="btn sm" aria-label="앞 학생" @click=${() => step(-1)}>◀</button><button class="btn sm" aria-label="다음 학생" @click=${() => step(1)}>▶</button></span>
       <span class="note">위 조건 줄에서 학교·학년을 고르면 목록이 좁혀집니다</span></div></div>`;
   if (!me) {
     if (!N.school) return wrap(html`${bar}<div class="card"><div class="empty">위 조건 줄에서 <b>학교</b>를 고르면 그 학교 학생들의 회차별 점수 표가 나옵니다. 또는 바로 위 학생 고르기에서 학생을 고르세요.</div></div>`);

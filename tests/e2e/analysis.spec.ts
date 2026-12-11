@@ -65,6 +65,8 @@ test("문항 입력(자동 저장): 새 시험 5빈줄 → 값 넣으면 자동 
   await open(page, "an-ed@test.kr");
   const main = page.locator(".main");
   await expect(main.locator("h1")).toHaveText("문항 입력");
+  await expect(main.getByRole("button", { name: "+ 1문항" })).toBeVisible();
+  await expect(main.getByRole("button", { name: "+ 5문항" })).toBeVisible();
   await expect(main.getByRole("table", { name: "문항 입력 표" }).locator("tbody tr")).toHaveCount(5);
   await expect(main.getByLabel("1번째 줄 단원").locator("option")).toHaveText(["", "[중2] 수와 식 (22개정)", "[중2] 일차함수 (22개정)"]);
   await main.getByLabel("1번째 줄 형태").selectOption("객관식");
@@ -79,6 +81,9 @@ test("문항 입력(자동 저장): 새 시험 5빈줄 → 값 넣으면 자동 
   await main.getByLabel("문항 분석 총평").blur();
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
   await expect(page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 중간" })).toHaveAttribute("title", "1문항 · 총평");
+  // 캐시 즉시 반영 확인(검수 중간-4): 총평 저장 직후 기출 시험 목록·내신 설정에서 바로 반영됨
+  await page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "기출 시험 목록", exact: true }).click();
+  await expect(page.locator(".main table.t tbody tr").first()).toContainText("있음");
   await shot(page, "91_분석_문항입력_자동저장");
 });
 
@@ -189,6 +194,21 @@ test("문항 리포트: 새로 고침 유지·범례 색·이미지(흰 배경)�
   // 새로 고쳐도 고른 시험 유지
   await page.reload();
   await expect(rs.locator(".rs-head h2")).toContainText("문항중 2학년 1학기 중간고사");
+  // 1280px 표 오른쪽 잘림 0(검수 중간-1) · 360px 학년도 두 줄 꺾임 0(검수 중간-2)
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const clip1280 = await page.evaluate(() => {
+    const t = document.querySelector(".rs-q")!, c = t.closest(".rs-card")!;
+    return t.getBoundingClientRect().right - c.getBoundingClientRect().right;
+  });
+  expect(clip1280).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 360, height: 800 });
+  const yrLines = await page.evaluate(() => {
+    const el = document.querySelector(".rs-head h2 small")!;
+    const r = document.createRange(); r.selectNodeContents(el);
+    return new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size;
+  });
+  expect(yrLines).toBe(1);
+  await page.setViewportSize({ width: 1360, height: 860 });
   const legend = rs.locator(".dn .lg em").first();
   await expect(legend).toBeVisible();
   const [lc, base] = await legend.evaluate((e) => [getComputedStyle(e).color, getComputedStyle(e.closest(".rs")!).color]);
@@ -208,15 +228,16 @@ test("문항 리포트: 새로 고침 유지·범례 색·이미지(흰 배경)�
   expect(readFileSync((await got[1].path())!).subarray(0, 5).toString("latin1")).toBe("%PDF-");
 });
 
-test("출제 통계: 시험 수·문항 수·그래프 6개, 이미지 파일 이름", async ({ page }) => {
+test("출제 통계: 본문 조건 중복 없음(높음-1) · 머리 [이미지로 저장] · 그래프 6개", async ({ page }) => {
   await open(page, "an-vw@test.kr", "stats");
   const main = page.locator(".main");
+  await expect(main.locator(".content select")).toHaveCount(0);
   await expect(main.locator(".kpis")).toContainText("시험 수1");
   await expect(main.locator(".kpis")).toContainText("총 문항 수3");
   await expect(main.locator(".an-chart")).toHaveCount(6);
   const got: Download[] = [];
   page.on("download", (d) => got.push(d));
-  await main.getByRole("button", { name: "이미지로 저장" }).click();
+  await page.locator(".head").getByRole("button", { name: "이미지로 저장" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "흰 배경" }).click();
   await expect.poll(() => got.length, { timeout: 20_000 }).toBe(1);
   expect(got[0].suggestedFilename()).toBe(`${year}학년도_문항중_2학년_1학기_중간_수학_출제통계_흰배경.png`);

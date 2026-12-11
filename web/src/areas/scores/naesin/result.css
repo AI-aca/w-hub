@@ -20,6 +20,7 @@ table.nr-tbl a{color:var(--brand);text-decoration:none;cursor:pointer}
 .nr-legend i.dash{height:3px;border-radius:0;vertical-align:3px}
 .nr-legend b{font-weight:700;margin-left:2px}
 .nr-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.nr-step{display:inline-flex;gap:6px;flex:none;align-items:center}
 .nr-set{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
 .nr-set .fld{min-width:130px}
 .nr-set .fld.grow{flex:1;min-width:180px}

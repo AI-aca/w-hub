@@ -69,7 +69,7 @@ export function inputMain(app: App): TemplateResult {
     ${inputGrid({
       label: "문항 입력 표", cls: "full", style: "min-width:960px",
       cols: colgroup, head, body,
-      add: ed ? { on1: () => { addBlankRows(1); app.redraw(); }, on5: () => { addBlankRows(5); app.redraw(); }, disabled: E.busy } : null,
+      add: ed ? { on1: () => { addBlankRows(1); app.redraw(); }, on5: () => { addBlankRows(5); app.redraw(); }, disabled: E.busy, unit: "문항" } : null,
       note,
     })}
     <div class="card" style="margin-top:14px"><div class="cb an-text">

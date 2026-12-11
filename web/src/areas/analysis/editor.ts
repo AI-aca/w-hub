@@ -225,7 +225,7 @@ export async function saveQCell(app: App, qid: number, f: QField, raw: string): 
   E.pend++; app.redraw();
   try {
     const s = await PQ.send(q);
-    if (s === "ok") { E.saved = `자동 저장됨 ${nowHm()}`; E.failed = false; }
+    if (s === "ok") { E.saved = `자동 저장됨 ${nowHm()}`; E.failed = false; void loadList(app, true, false); }
     if (s === "offline") { toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 보관했다가 다시 보냅니다.", "bad"); PQ.arm(() => { syncStatus(); app.redraw(); }); }
   } finally { E.pend--; syncStatus(); app.redraw(); }
 }
@@ -241,7 +241,7 @@ export async function savePaperField(app: App, f: PaperField, raw: string): Prom
     const q: Q = { key: k, app, qid: 0, field: f, label: fieldLabel(f), raw: v, before: PQ.current(k)?.before ?? cur, ...PQ.stamp(), exam: id, fails: 0 };
     if (!PQ.has(k)) D.sending(k);
     const s = await PQ.send(q);
-    if (s === "ok") { E.saved = `자동 저장됨 ${nowHm()}`; E.failed = false; void loadMarks(app, true); }
+    if (s === "ok") { E.saved = `자동 저장됨 ${nowHm()}`; E.failed = false; void loadMarks(app, true); void loadList(app, true, false); }
     if (s === "offline") { toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 보관했다가 다시 보냅니다.", "bad"); PQ.arm(() => { syncStatus(); app.redraw(); }); }
   } catch (e) { toast(errMsg(e), "bad"); E.failed = true; } finally { E.pend--; syncStatus(); app.redraw(); }
 }

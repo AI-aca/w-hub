@@ -129,6 +129,14 @@ test("학생별 추이: 학교를 고르면 학생 표 → 이름을 누르면 �
   await expect(main.locator(".card table tbody tr").nth(1)).toContainText("100");
   await page.getByRole("button", { name: "다음 학생" }).click();
   await expect(main.locator(".ch h3")).toHaveText("결과나");
+  // 360px 에서 ◀·▶ 단추가 같은 줄에 붙음(검수 낮음-2)
+  await page.setViewportSize({ width: 360, height: 800 });
+  const [y1, y2] = await Promise.all([
+    page.getByRole("button", { name: "앞 학생" }).boundingBox().then((b) => Math.round(b!.y)),
+    page.getByRole("button", { name: "다음 학생" }).boundingBox().then((b) => Math.round(b!.y)),
+  ]);
+  expect(Math.abs(y1 - y2)).toBeLessThanOrEqual(2);
+  await page.setViewportSize({ width: 1360, height: 860 });
   await shot(page, "78_내신_학생별추이_한학생");
 });
 
@@ -136,6 +144,7 @@ test("우수자 이미지(열람): 이름은 가림, 특강신청 빠짐, 실제
   await open(page, "nr-vw@test.kr", "honor");
   const main = page.locator(".main");
   await expect(main.locator("h1")).toHaveText("우수자 이미지");
+  await expect(main.getByLabel("묶음 고등학교")).toBeVisible();
   const paper = main.locator(".hof");
   await expect(paper).toContainText("결O가");
   await expect(paper).toContainText("결O다");
