@@ -87,7 +87,8 @@ export default [
         sameVer(cur.ver, b.ver);
         if (dup && dup.id !== cur.id) fail(`${name}${year ? ` ${year}학년도` : " 기본"} 문항이 이미 있습니다.`, 409, "conflict");
         const [r] = await tx`update admission.essay_schools set school_name = ${name}, school_year = ${year}, include_spaces = ${spaces}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
-          where id = ${cur.id} returning ver`;
+          where id = ${cur.id} returning ver`
+          .catch((e) => { if ((e as { code?: string }).code === "23505") fail(`${name}${year ? ` ${year}학년도` : " 기본"} 문항이 이미 있습니다.`, 409, "conflict"); throw e; });
         id = cur.id; ver = r.ver;
         await tx`delete from admission.essay_questions where school_id = ${id}`;
       } else {
