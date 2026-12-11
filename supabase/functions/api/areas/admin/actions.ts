@@ -123,7 +123,7 @@ export default [
           }
         }
       }
-      if (before?.is_owner && !isOwner) {
+      if (before?.is_owner && (!isOwner || status !== "approved")) {
         const [{ n }] = await tx`select count(*)::int as n from core.users where is_owner and status = 'approved' and email <> ${email}`;
         if (n === 0) fail("원장 계정이 최소 1개는 있어야 합니다.");
       }
@@ -159,14 +159,16 @@ export default [
       const stamp = stampOpt(body.stamp);
       if (email === me.email) fail("자기 자신은 삭제할 수 없습니다.");
       // 편집 창을 연 뒤 다른 창이 이 계정을 바꿨으면(승인·권한 주기 등) 모르고 지우지 않는다(검수 R-13). stamp 없는 옛 화면은 예전처럼
-      if (stamp) {
-        const [cur] = await tx`select name, status, is_owner from core.users where email = ${email} for update`;
-        if (cur) {
-          const mems = await tx`select workspace_id, area, role, center_ids from core.memberships where email = ${email}`;
-          if ((await userStamp(cur as never, mems as unknown as MemRow[])) !== stamp) {
-            fail("다른 창(또는 다른 분)이 이 계정을 먼저 바꿨습니다. 지우지 않았습니다. [새로 불러오기]를 누른 뒤 다시 확인해 주세요.", 409, USER_CHANGED);
-          }
+      const [cur] = await tx`select name, status, is_owner from core.users where email = ${email} for update`;
+      if (stamp && cur) {
+        const mems = await tx`select workspace_id, area, role, center_ids from core.memberships where email = ${email}`;
+        if ((await userStamp(cur as never, mems as unknown as MemRow[])) !== stamp) {
+          fail("다른 창(또는 다른 분)이 이 계정을 먼저 바꿨습니다. 지우지 않았습니다. [새로 불러오기]를 누른 뒤 다시 확인해 주세요.", 409, USER_CHANGED);
         }
+      }
+      if (cur?.is_owner && cur.status === "approved") {
+        const [{ n }] = await tx`select count(*)::int as n from core.users where is_owner and status = 'approved' and email <> ${email}`;
+        if (n === 0) fail("원장 계정이 최소 1개는 있어야 합니다.");
       }
       const [u] = await tx`delete from core.users where email = ${email} returning name`;
       if (!u) fail("없는 계정입니다.", 404, "not_found");
@@ -287,15 +289,22 @@ export default [
       }
       const rawSubs = Array.isArray(b.subjects) ? b.subjects : [];
       for (const s of rawSubs) if (typeof s !== "string") fail("과목 이름 형식이 올바르지 않습니다.");
+      const em = rawEm && rawEm.trim() ? cleanEmail(rawEm) : null;
+      if (em) {
+        // core.users → org.staff 순으로 잠가(userDelete 와 동일 순서) 동시 중복 연결을 직렬화한다
+        const [u] = await tx`select email from core.users where email = ${em} for update`;
+        if (!u) fail("등록된 계정의 이메일만 연결할 수 있습니다. 먼저 사용자에 등록하세요.");
+      }
       const [old] = id != null
         ? await tx`select id, name, email, phone, subjects, memo, active, center_id::int as center_id from org.staff where id = ${id} and workspace_id = ${ws} for update`
         : [];
       const name = strIn(rawName, 40, "강사 이름은", old?.name);
       if (!name) fail("이름을 입력하세요.");
-      const em = rawEm && rawEm.trim() ? cleanEmail(rawEm) : null;
       if (em) {
-        const [u] = await tx`select email from core.users where email = ${em}`;
-        if (!u) fail("등록된 계정의 이메일만 연결할 수 있습니다. 먼저 사용자에 등록하세요.");
+        const [taken] = id != null
+          ? await tx`select name from org.staff where workspace_id = ${ws} and email = ${em} and id <> ${id} limit 1`
+          : await tx`select name from org.staff where workspace_id = ${ws} and email = ${em} limit 1`;
+        if (taken) fail(`이미 ${taken.name} 강사에 연결된 계정입니다.`);
       }
       // 예전에 들어간 긴 과목·과목 수·메모는 그대로 두면 받아 준다(검수 R-4)
       const oldSubs: string[] = Array.isArray(old?.subjects) ? old.subjects : [];
