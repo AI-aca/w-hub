@@ -13,8 +13,10 @@ const allowed = (a: string, b: Record<string, unknown>, own = ownWith(), c = cfg
 
 Deno.test("화면 점검 요청 막기: 읽기는 보내고 모르는 동작·남의 대상은 막는다(검수 K7 높음 4)", async (t) => {
   await t.step("읽기 목록은 누구 것이든 보냄 · 목록 밖 동작은 이름이 '읽기'처럼 보여도 막음", () => {
-    for (const a of ["me", "studentList", "admList", "admStudent", "admEssayGet", "admSciSettings", "naesinExamGet"]) ok(allowed(a, { student_id: OTHER }), a);
-    for (const a of ["naesinPing", "anaStamp", "admExJobGet", "admRecordUrl", "admRecordText", "logout", "userSave", "admPromptSave", "admEssayLock", "admIqReset", "mockCreate", "없는동작"]) {
+    for (const a of ["me", "homeData", "studentList", "studentScores", "studentClass", "studentAdmission", "admList", "admStudent", "admEssayGet", "admSciSettings",
+      "classLog", "rosterHistory", "mockChanged", "naesinPick", "naesinExamGet", "anaSheet", "anaLog"]) ok(allowed(a, { student_id: OTHER }), a);
+    for (const a of ["naesinPing", "naesinSubjectMove", "anaStamp", "anaCell", "anaEnsure", "anaUndo", "mockExamCell", "slotCellSave", "classUndo",
+      "admExJobGet", "admRecordUrl", "admRecordText", "logout", "userSave", "admPromptSave", "admEssayLock", "admIqReset", "mockCreate", "없는동작"]) {
       ok(!allowed(a, { student_id: MINE, track_id: "7" }), `${a} 는 막아야 함`);
     }
     ok(!allowed("", {}), "이름 없음");

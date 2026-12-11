@@ -95,9 +95,12 @@ test("화면 점검 요청 막기: 이 점검이 만들지 않은 대상으로 �
 
 const MASK_HTML = `
 <header class="top"><div class="me"><button>Kim Teacher</button></div></header>
-<aside class="side"><div class="s0"><button>메뉴</button></div><div class="item" id="a-real">Park Jisoo</div><div class="item" id="a-mine">${PFX}1</div></aside>
-<main class="main"><div class="head"><div class="crumb">입시</div><div class="hrow"><h1 class="title">입시 학생</h1><span class="chip" id="chip">함께 보는 중 Lee Teacher</span></div></div>
-<div class="content"><table class="t"><tbody><tr id="r-en"><td>Kim Minsu</td></tr><tr id="r-ko"><td>홍길동</td></tr><tr id="r-mine"><td>${PFX}1</td></tr><tr id="r-num"><td>2099</td></tr></tbody></table>
+<aside class="side"><div class="s0"><button>화면 목록 접기</button></div><nav class="s2"><div class="item" id="a-real">Park Jisoo</div><div class="item" id="a-mine">${PFX}1</div></nav></aside>
+<main class="main"><div class="head"><div class="crumb">입시</div><div class="hrow"><h1 class="title">학생 현황</h1><span class="chip" id="chip">함께 보는 중 Lee Teacher</span></div>
+<div class="cond" role="group" aria-label="조건"><button class="cond-sum" id="csum-real"><span class="cond-v">2099학년도 · 실제학교</span><b>바꾸기</b></button>
+<button class="cond-sum" id="csum-mine"><span class="cond-v">2099학년도 · 검색: ${PFX}</span><b>바꾸기</b></button>
+<div class="cond-f"><select id="cond-sel"><option selected>실제학교</option></select></div></div></div>
+<div class="content"><div class="tbox"><table class="t"><tbody><tr id="r-en"><td>Kim Minsu</td></tr><tr id="r-ko"><td>홍길동</td></tr><tr id="r-mine"><td>${PFX}1</td></tr><tr id="r-num"><td>2099</td></tr></tbody></table></div>
 <textarea id="prompt">AI 지시문 원문(가짜): 다음 생기부를 읽고 ...</textarea><textarea id="my-ta">${PFX} 가상 시험 글입니다.</textarea>
 <input id="search" value="${PFX}"><input id="year" value="2099"><div contenteditable="true" id="ce">Real memo</div></div></main>`;
 
@@ -113,16 +116,18 @@ test("화면 점검 가리기: 글자 종류와 관계없이 불투명하게 · 
   });
   const check = async (want: Record<string, boolean>) => { for (const [id, v] of Object.entries(want)) expect(await hidden(id), id).toBe(v); };
 
-  // 가상 학생만 보이게 좁힌 화면: 이번 점검 머리가 없는 줄·칸만(영문·한글 모두), 글자가 든 입력 칸, 계정 이름
+  // 가상 학생만 보이게 좁힌 화면: 이번 점검 머리가 없는 줄·칸·조건 요약만(영문·한글 모두), 글자가 든 입력 칸, 계정 이름
   expect(await page.evaluate(maskInPage, [PFX, "virtual"])).toBeGreaterThan(0);
   await check({ "header.top .me": true, "#a-real": true, "#a-mine": false, "#r-en": true, "#r-ko": true, "#r-mine": false, "#r-num": false,
+    "#csum-real": true, "#csum-mine": false, "#cond-sel": true,
     "#prompt": true, "#my-ta": false, "#search": false, "#year": false, "#ce": true, "#chip": true, "h1": false });
   await page.evaluate(unmaskPage);
   expect(await page.locator(".__lcm").count()).toBe(0);
 
-  // 실제 자료 화면: 제목·경로만 남기고 본문·왼쪽 목록 전부(가상 학생 줄도 예외 없음)·머리 칩(함께 보는 중 이름)·계정 이름
+  // 실제 자료 화면: 제목·경로만 남기고 본문·조건 줄·왼쪽 목록 전부(가상 학생 줄도 예외 없음)·머리 칩(함께 보는 중 이름)·계정 이름
   await page.evaluate(maskInPage, [PFX, "strict"]);
-  await check({ "header.top .me": true, "#a-real": true, "#a-mine": true, "#chip": true, "#r-mine": true, "#my-ta": true, "#prompt": true, "h1": false, ".crumb": false });
+  await check({ "header.top .me": true, "#a-real": true, "#a-mine": true, "#chip": true, "#csum-real": true, "#csum-mine": true, "#cond-sel": true,
+    "#r-mine": true, "#my-ta": true, "#prompt": true, "h1": false, ".crumb": false });
   // 덮은 칸은 흐림이 아니라 불투명한 한 색(글자를 되살릴 수 없게)
   expect(await page.locator("#r-en").evaluate((el) => getComputedStyle(el).filter)).toBe("none");
   await ctx.close();

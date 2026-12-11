@@ -43,7 +43,7 @@ const calls: string[] = [];
 const real = globalThis.fetch;
 globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
   const url = String(u);
-  if (!url.startsWith("https://generativelanguage.googleapis.com/")) return real(u, init);
+  if (!url.startsWith("https://generativelanguage.googleapis.com/")) return await real(u, init);
   const body = JSON.parse(String(init?.body)), parts = body.contents[0].parts as J[];
   const text = parts.map((p) => p.text ?? "").join("");
   const kind = parts.some((p) => p.inline_data) ? "pdf" : (text.match(/<<(A1|A2|A3|GATE|HELP|CHECK|IQ)>>/)?.[1] ?? (text.includes("ADVICE") ? "advice" : "?"));
