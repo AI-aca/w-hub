@@ -12,6 +12,9 @@ import { fail, str } from "../../lib/util.ts";
 import { checkScore, R9 } from "../../lib/mock_calc.ts";
 import { bump, type Exam, examOf, MOCK_GRADES, sheetOut, type Subj } from "../../lib/mock_data.ts";
 import { trackList, tracksOf } from "../../lib/student_tracks.ts";
+import { setLog } from "../../lib/mock_setup.ts";
+import { logOpts, logPage, OLD_FIELDS } from "../../lib/mock_log.ts";
+import syncActions from "./sync.ts";
 
 const AREA = "scores_mock";
 const isAdmin = (a: AreaAccess) => ROLE_RANK[a.role] >= ROLE_RANK.admin;
@@ -74,6 +77,13 @@ export default [
       const from = body.from == null || body.from === "" ? null : Number(body.from);
       const v = (c as { v: number | null }).v;
       if (same(before, v)) return { ok: true, value: v, revs: await revsOf(tx, e.id) }; // 이미 그 값(다시 보내기·같은 값 동시 저장)
+      // 서버 바탕 4 — S4: soft = true 면 충돌을 오류 대신 HTTP 200 { conflict: true, value(지금 값), by·by_name·at(누가·언제) } 로(내신 칸 저장과 같은 모양, 충돌 창용).
+      //   soft 를 안 보내면 지금 화면 그대로 409 cell_conflict.
+      if (!same(before, from) && body.soft === true) {
+        const [w] = await tx`select l.email, l.at, coalesce(u.name, '') as name from assess.attempt_log l left join core.users u on u.email = l.email
+                             where l.attempt_id = ${t.id} and l.item_id = ${it.id} order by l.at desc, l.id desc limit 1`;
+        return { ok: true, conflict: true, value: before, by: w?.email ?? "", by_name: w?.name ?? "", at: w?.at ?? null, revs: await revsOf(tx, e.id) };
+      }
       if (!same(before, from)) fail(`${t.label} ${it.no}번 칸을 그사이 다른 분이 ${before ?? "빈칸"}(으)로 바꿨습니다. 새 값을 확인한 뒤 다시 넣어 주세요.`, 409, "cell_conflict");
       await put(tx, e, t.id, it.id, before, v, me.email); await bump(tx, e.id, it.key, me.email);
       return { ok: true, value: v, revs: await revsOf(tx, e.id) };
@@ -150,16 +160,18 @@ export default [
       const e = await examOf(tx, ws, body.id, true);
       const ids = (Array.isArray(body.student_ids) ? body.student_ids : []).map((x) => str(x, 40)).filter(Boolean).slice(0, 500);
       if (!ids.length) fail("넣을 학생을 고르세요.");
-      const studs = await tx`select id::text as id, center_id::int as center_id from people.students
-                             where id::text = any(${ids}) and workspace_id = ${ws} and status = 'active'`;
+      const studs = await tx`select s.id::text as id, s.center_id::int as center_id, coalesce(c.name, '') as center from people.students s left join org.centers c on c.id = s.center_id
+                             where s.id::text = any(${ids}) and s.workspace_id = ${ws} and s.status = 'active'`;
       if (studs.length !== new Set(ids).size) fail("작업공간 명부에 없는 학생이 있습니다.");
       let added = 0;
       for (const s of studs) {
         if (!inCenters(access!, s.center_id as number | null)) fail("담당 센터의 학생이 아닙니다.", 403, "forbidden");
         const r = await tx`insert into assess.attempts (assessment_id, center_id, student_id, created_by, updated_by)
                            values (${e.id}, ${s.center_id}, ${s.id}, ${me.email}, ${me.email})
-                           on conflict (assessment_id, student_id) where kind = 'mock' and student_id is not null do nothing returning id`;
+                           on conflict (assessment_id, student_id) where kind = 'mock' and student_id is not null do nothing returning id::int as id`;
         added += r.length;
+        // 바뀐 내역(서버 바탕 4 — S2): 학생마다 한 줄
+        if (r.length) await setLog(tx, e.id, "taker_add", null, { student_id: s.id, center: s.center }, me.email, { attempt_id: r[0].id as number });
       }
       if (added) { await bump(tx, e.id, "math", me.email); await log(tx, me.email, "모의 응시자 넣기", { id: e.id, added }, ws, AREA); }
       return await sheetOut(tx, await examOf(tx, ws, e.id), true); // 바꾼 뒤 시험을 다시 읽어 보냄(고친 사람 이름)
@@ -190,6 +202,9 @@ export default [
       const e = await examOf(tx, ws, body.id, true);
       const t = await attemptOf(tx, e, body.attempt_id, access!);
       const sc = await tx`select item_id::int as item_id, score::float as score from assess.item_scores where attempt_id = ${t.id} and score is not null`;
+      // 바뀐 내역(서버 바탕 4 — S2): 응시 줄 한 줄(지우면 응시 줄 번호가 비워지므로 번호·학생·센터·학년을 기록 안에) + 지금처럼 점수 칸마다 한 줄
+      const [info] = await tx`select coalesce(c.name, '') as center, coalesce(a.grade_at, '') as grade from assess.attempts a left join org.centers c on c.id = a.center_id where a.id = ${t.id}`;
+      await setLog(tx, e.id, "taker_remove", { id: t.id, student_id: t.student_id, keep: !t.student_id, center: info.center, grade: info.grade, n: sc.length }, null, me.email, { attempt_id: t.id });
       for (const x of sc) {
         await tx`insert into assess.attempt_log (assessment_id, attempt_id, item_id, field, before, email)
                  values (${e.id}, ${t.id}, ${x.item_id}, 'taker_delete', ${tx.json(x.score as never)}, ${me.email})`;
@@ -220,18 +235,23 @@ export default [
     },
   }),
 
-  /** 칸 기록(최근 200개): 누가·언제·칸·이전→이후(Q-06) */
+  /** 칸 기록(최근 200개): 누가·언제·칸·이전→이후(Q-06).
+   *  서버 바탕 4 — S3: v: 2 나 거르기·넘기기 인자(before_id·attempt_id·student_id·kind·limit)를 주면 새 모양(lib/mock_log.ts: 점수·응시자·시험 설정 기록 모두,
+   *  한국어 종류·칸 이름·can_undo, next_before_id). 인자가 없으면 지금 화면이 받는 응답 그대로(옛 화면이 아는 기록만). */
   defineAction({
     name: "mockLog", who: { area: AREA, need: "editor" },
-    run: async ({ tx, ws, body }) => {
+    run: async ({ tx, ws, body, access }) => {
       const e = await examOf(tx, ws, body.id);
+      if (body.v === 2 || ["before_id", "attempt_id", "student_id", "kind", "limit"].some((k) => body[k] != null && body[k] !== "")) {
+        return { ok: true, ...(await logPage(tx, e.id, access!, logOpts(body))) };
+      }
       const rows = await tx`select l.id::int as id, l.attempt_id::int as attempt_id, l.item_id::int as item_id, l.field, l.before, l.after, l.at, l.email, coalesce(u.name, '') as by_name,
                                    coalesce(s.name || case when s.name_no > 0 then s.name_no::text else '' end, case when a.id is null then '(뺀 응시자)' else '보존용 기록' end) as who,
                                    coalesce(i.no, '') as no, coalesce(sec.name, '') as subject
                             from assess.attempt_log l left join assess.attempts a on a.id = l.attempt_id left join people.students s on s.id = a.student_id
                             left join assess.items i on i.id = l.item_id left join assess.sections sec on sec.id = i.section_id
                             left join core.users u on u.email = l.email
-                            where l.assessment_id = ${e.id} order by l.at desc, l.id desc limit 200`;
+                            where l.assessment_id = ${e.id} and l.field = any(${OLD_FIELDS}) order by l.at desc, l.id desc limit 200`;
       return { ok: true, rows };
     },
   }),
@@ -256,4 +276,7 @@ export default [
       return { ok: true, value: before, revs: await revsOf(tx, e.id) };
     },
   }),
+
+  // 바뀐 줄만 받기(서버 바탕 4 — 속도 1): sync.ts. handler.ts 를 고치지 않으려고 이 파일에 붙여 내보낸다.
+  ...syncActions,
 ];

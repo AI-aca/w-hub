@@ -64,7 +64,9 @@ export const areasOf = (e: Pick<Exam, "config">, s: Subj): string[] => {
 };
 export const convOf = (e: Pick<Exam, "config">) => ({ math: String(e.config?.conv?.math ?? "1.2"), sci: String(e.config?.conv?.sci ?? "2/3") });
 
-export async function loadSheet(tx: Tx, examId: number): Promise<Sheet> {
+/** only = 이 응시 줄만 읽기(바뀐 줄만 받기 mockChanged). 빼면 시험 전체(계산·화면 시험 한 장) — 빼면 전과 같은 결과 */
+export async function loadSheet(tx: Tx, examId: number, only?: number[]): Promise<Sheet> {
+  const all = only === undefined, ids = only ?? [];
   const secs = await tx`select id::int as id, key, rev from assess.sections where assessment_id = ${examId}`;
   const sec = {} as Sheet["sec"];
   for (const s of SUBJ) {
@@ -82,7 +84,7 @@ export async function loadSheet(tx: Tx, examId: number): Promise<Sheet> {
     select a.id::int as id, a.student_id::text as student_id, a.taker_name, coalesce(s.name, '') as s_name, coalesce(s.name_no, 0) as name_no,
            a.center_id::int as center_id, coalesce(c.name, '') as center, coalesce(c.kind, '') as center_kind, coalesce(a.grade_at, '') as grade, a.ver
     from assess.attempts a left join people.students s on s.id = a.student_id left join org.centers c on c.id = a.center_id
-    where a.assessment_id = ${examId} order by a.id`).map((r) => ({
+    where a.assessment_id = ${examId} and (${all} or a.id = any(${ids}::bigint[])) order by a.id`).map((r) => ({
       id: r.id as number, student_id: r.student_id as string | null, taker_name: r.taker_name as string,
       name: (r.student_id ? r.s_name : r.taker_name) as string, name_no: r.name_no as number,
       center_id: r.center_id as number | null, center: r.center as string, center_kind: r.center_kind as string,
@@ -93,7 +95,8 @@ export async function loadSheet(tx: Tx, examId: number): Promise<Sheet> {
   const scores = new Map<number, Record<Subj, Num[]>>();
   for (const t of takers) scores.set(t.id, { math: items.math.map(() => null), sci: items.sci.map(() => null) });
   for (const r of await tx`select sc.attempt_id::int as a, sc.item_id::int as i, sc.score::float as v from assess.item_scores sc
-                            join assess.attempts a on a.id = sc.attempt_id where a.assessment_id = ${examId} and sc.score is not null`) {
+                            join assess.attempts a on a.id = sc.attempt_id where a.assessment_id = ${examId} and sc.score is not null
+                              and (${all} or a.id = any(${ids}::bigint[]))`) {
     const p = pos.get(r.i as number), row = scores.get(r.a as number);
     if (p && row) row[p[0]][p[1]] = r.v as number;
   }
