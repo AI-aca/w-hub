@@ -85,7 +85,7 @@ async function bulkUpload(token: string, sid: string, pdfText: string, stage = "
   return a;
 }
 
-Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리·송도만 관리)·가상 학생·AI 키·지어낸 지시문", ...opts, fn: async () => {
+Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리·소라만 관리)·가상 학생·AI 키·지어낸 지시문", ...opts, fn: async () => {
   T.owner = await login("owner@test.kr");
   for (const c of (await call({ action: "me", token: T.owner })).json.centers) C[c.workspace_id + ":" + c.name] = c.id;
   const m = (role: string, cids: number[] | null = null) => ({ workspace_id: "weiz", area: "admission", role, center_ids: cids });
@@ -112,7 +112,7 @@ Deno.test({ name: "권한: 설정·진단 대상은 관리만, 이름 확인은 
     for (const u of ["vw", "ed"]) eq((await W(T[u], a, { key: "common" })).status, 403, `${u} ${a}`);
   }
   eq((await W(T.vw, "admRecordCheck", { record_file_id: 1 })).status, 403);
-  eq((await W(T.ad, "admSettings", {}, "yonsei")).status, 403, "연세국제는 입시 영역 없음");
+  eq((await W(T.ad, "admSettings", {}, "yonsei")).status, 403, "작업공간 B는 입시 영역 없음");
 }});
 
 Deno.test({ name: "일괄 올리기: via_bulk·'일괄 올리기' 기록, 이름·학교 확인은 있음/없음만(글자 안 보냄)·센터 범위", ...opts, fn: async () => {
@@ -124,7 +124,7 @@ Deno.test({ name: "일괄 올리기: via_bulk·'일괄 올리기' 기록, 이름
   eq(ca, { ok: true, ready: true, name_ok: true, school_ok: true, has_school: true }, "빈칸 빼고 비교(원본 nm), 학교는 '중학교' → '중'");
   eq(ok200(await W(T.ed, "admRecordCheck", { record_file_id: F.E })), { ok: true, ready: true, name_ok: false, school_ok: true, has_school: false }, "학교 없는 학생은 학교 확인 통과");
   eq(ok200(await W(T.ad, "admRecordCheck", { record_file_id: F.B })), { ok: true, ready: true, name_ok: true, school_ok: false, has_school: true }, "다른 학교");
-  eq((await W(T.sad, "admRecordCheck", { record_file_id: F.B })).status, 404, "송도만 맡은 관리는 청라 학생 파일 못 봄");
+  eq((await W(T.sad, "admRecordCheck", { record_file_id: F.B })).status, 404, "소라만 맡은 관리는 다래 학생 파일 못 봄");
   const rows = await sql`select id::int as id, via_bulk from admission.record_files where student_id = any(${Object.values(S)}::uuid[]) order by id`;
   eq(rows.map((r) => r.via_bulk), [true, true, true]);
   const logs = await sql`select action, detail::text as d from core.audit_log where area = 'admission' and action like '생기부%올리기' and email like 'b%@test.kr' order by id`;
@@ -136,7 +136,7 @@ Deno.test({ name: "진단 대상(admPending): 글자로 바꿨고 진단 안 된
   const p = (await pending(T.ad));
   eq(p.map((x: J) => [x.record_file_id, x.name, x.stage, x.via_bulk, x.job_id]), [[F.A, "일괄가", "B", true, null], [F.E, "일괄마", "B", true, null], [F.B, "일괄나", "B", true, null]]);
   eq(Object.keys(p[0]).includes("parsed_text"), false, "글자는 보내지 않음");
-  eq((await pending(T.sad)).map((x: J) => x.name), ["일괄가", "일괄마"], "송도만");
+  eq((await pending(T.sad)).map((x: J) => x.name), ["일괄가", "일괄마"], "소라만");
   // 등록을 끝낸 학생·보관한 학생은 빠짐
   await sql`update people.student_tracks set status = 'done' where student_id = ${S.B}`;
   eq((await pending(T.ad)).map((x: J) => x.name), ["일괄가", "일괄마"]);

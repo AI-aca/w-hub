@@ -52,7 +52,7 @@ async function setSource() {
     (${O.new1}, '가상새학생', '가상새중', '송도센터', '가상쌤', '가상 선생님 메모', false), (${O.link}, '가상잇기', '가상중', '송도', '가상쌤둘', '가상 옛메모', false),
     (${O.dup}, '가상동명', '가상중', '송도', '', '', false), (${O.diff}, '가상다름', '가상중', '송도', '', '', false),
     (${O.noyear}, '가상학년없음', '가상중', '청라', '', '', false), (${O.nocenter}, '가상센터모름', '가상중', '부산', '', '', false),
-    (${O.hidden}, '가상숨김', '가상한강중', '한강센터', '가상쌤셋', '', true),
+    (${O.hidden}, '가상숨김', '가상달빛중', '한강센터', '가상쌤셋', '', true),
     (${O.odA}, '가상옛동명', '가상중', '송도', '', '', false), (${O.odB}, '가상옛동명', '가상다른중', '청라', '', '', false),
     (${O.olA}, '가상잇기쌍', '가상중', '송도', '', '', false), (${O.olB}, '가상잇기쌍', '가상중', '송도', '', '', false)`;
   await sql`insert into public.record_files (id, student_id, stage, storage_path, file_name, file_size, parsed_text, via_bulk, uploaded_at) values
@@ -132,7 +132,7 @@ Deno.test("생기부분석 → W-HUB 입시 옮기기(6-7)", async (t) => {
     ok(!hasName(JSON.stringify(r)), "결과에 이름 없음");
     const n = await one(`select s.name, c.name as center, s.school_name, s.memo, s.status from people.students s join org.centers c on c.id = s.center_id
       join people.student_aliases a on a.student_id = s.id where a.source = 'record' and a.source_key = '${O.hidden}'`);
-    eq(n, { name: "가상숨김", center: "한강(김포)", school_name: "가상한강중", memo: "", status: "archived" }, "옛 숨김 → 보관, 센터 '한강' → 한강(김포)");
+    eq(n, { name: "가상숨김", center: "한강(김포)", school_name: "가상달빛중", memo: "", status: "archived" }, "옛 숨김 → 보관, 센터 '달빛' → 달빛(지역)");
     eq(await one(`select s.memo, (select count(*) from people.students where name = '가상잇기')::int as n from people.students s join people.student_aliases a on a.student_id = s.id
       where a.source_key = '${O.link}'`), { memo: "가상 W-HUB 메모", n: 1 }, "목록의 학생에 잇기 — 새로 만들지 않고 메모도 덮지 않음");
     eq((await sql`select t.school_year, p.teacher_name from people.student_tracks t join admission.profiles p on p.track_id = t.id where t.created_by = ${BY} order by t.school_year`)

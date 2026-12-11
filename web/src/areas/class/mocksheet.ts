@@ -1,5 +1,5 @@
 // 수업 › 평가 › 실전특강 평가 성적표(EV, 옛 이름 '모의고사 성적표'): 평가 회차(차수 안의 1·2·3회…)별 과목 원점수·평균·상위 %·환산·석차. 참고사이트 '모의고사 성적표'.
-// 와이즈만 모의고사와는 다른 시험이다(문서 61). 평균·상위 %(석차 ÷ 인원, 작을수록 잘함 — 참고사이트 백분위와 일부러 다름, 문서 61 1-5)·석차는 그 회차를 본 학생 모두 기준 — 반을 골라도 같음(원본 '3학년 전체'). 만점은 평가 설정에서 정한다(관리 권한).
+// 작업공간 A 모의고사와는 다른 시험이다(문서 61). 평균·상위 %(석차 ÷ 인원, 작을수록 잘함 — 참고사이트 백분위와 일부러 다름, 문서 61 1-5)·석차는 그 회차를 본 학생 모두 기준 — 반을 골라도 같음(원본 '3학년 전체'). 만점은 평가 설정에서 정한다(관리 권한).
 // 열 = 그 회차에 점수가 있는 과목('정수'처럼 없는 회차가 있는 과목은 그 회차에서 빠짐, 서버 mockSheet).
 // 주소: #/weiz/class/<학기>/mock/<회차>/<반 id>
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -8,6 +8,7 @@ import { EV } from "../../shared/core/class_words";
 import { go, href } from "../../shared/core/route";
 import { errMsg, mdw } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
+import { wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { f1 } from "./evaltext";
 import { classes, mdText, S } from "./state";
@@ -117,5 +118,5 @@ function body(app: App, d: Resp): TemplateResult {
       : html`<tr><td colspan="19" class="empty">${d.round}회 ${EV} 원점수가 아직 없습니다. 성적 입력에서 그 회차를 골라 ‘${EV} 원점수’ 칸에 넣어 주세요.</td></tr>`}
   </tbody></table></div></div>
   <details class="note" style="margin-top:8px"><summary style="cursor:pointer"><b>계산 방법 보기</b> · 상위 %는 작을수록 잘한 것 · 환산 총점 200점(수학 ${mxs(d.convMax.m)} + 과학 ${mxs(d.convMax.s)})</summary><p class="note" style="margin:6px 0 0">평균·상위 %는 그 칸 점수가 있는 학생끼리 냅니다. 석차는 이 회차를 본 학생 모두(반을 골라도 같음) 중 환산 총점(200점)이 있는 학생 기준입니다. 만점 줄의 ‘반마다’는 반마다 본 과목이 달라 만점이 다르다는 뜻이고, 학생 칸의 ‘/숫자’가 그 학생의 만점입니다. 상위 % = 석차 ÷ 그 칸 점수가 있는 학생 수 × 100 — 작을수록 잘한 것입니다(모의고사와 같은 뜻, 상위 10% = 10명 중 1등). 수학·과학 합계는 그 학생의 반이 이 회차에 본 과목만 더합니다(어느 반도 안 본 과목은 열에서 빠지고, 반마다 과목이 다르면 위에 한 줄로 알림). 학생이 결석(성적 입력의 출결 ‘결석’)으로 안 본 과목은 칸에 ‘안 봄’으로 보이고, 그 과목을 빼고 본 과목만으로 합계·환산 총점을 내며 총점 옆에 ‘일부 과목’이 붙습니다. 수학이나 과학을 통째로 안 봤으면 환산 총점은 본 쪽의 만점 대비 점수 × 2로 200점에 맞추고 칸에 ‘과학만 ×2’처럼 적습니다. 결석이 아닌데 점수가 비어 있으면 ‘입력 전’ — 그 학생의 합계·등수는 채울 때까지 내지 않습니다. 환산 = 수학 100환산 × 비율 + 과학 100환산 × 비율(기본 60 : 40 → 120 + 80 = 200점). 커트라인(합격 안전선)은 환산 총점 200점 기준으로 비교합니다.</p></details>
-  <p class="note">와이즈만 모의고사 성적은 이 표가 아니라 <a href=${href(app.ws, "mock")}>모의고사</a> 메뉴에서 넣고 봅니다.</p>`;
+  <p class="note">${wsName(app)} 모의고사 성적은 이 표가 아니라 <a href=${href(app.ws, "mock")}>모의고사</a> 메뉴에서 넣고 봅니다.</p>`;
 }

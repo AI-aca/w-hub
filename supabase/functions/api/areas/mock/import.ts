@@ -77,7 +77,7 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
   const sel = rows.filter((r) => !center || r.center === center);
   if (center && !sel.length) errors.push(`센터 '${center}' 줄이 파일에 없습니다.`);
 
-  // 센터 글자 → 센터 명부(이름이 같거나 '이름(…)' — 예: 옛 '한강' → '한강(김포)'). 명부에 없으면 넣지 않는다(과거 자료용 센터는 옛 자료 옮기기가 만든다)
+  // 센터 글자 → 센터 명부(이름이 같거나 '이름(…)' — 예: 옛 '달빛' → '달빛(지역)'). 명부에 없으면 넣지 않는다(과거 자료용 센터는 옛 자료 옮기기가 만든다)
   const centers: CenterHit[] = [];
   for (const text of [...new Set(sel.map((r) => r.center))]) {
     const n = sel.filter((r) => r.center === text).length;
@@ -104,7 +104,7 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
     if (ids.length === 1) targets.push({ row: r, center_id: c.id, student_id: ids[0], taker: "" });
     else (ids.length ? many : none).push(`${r.name}(${c.name})`);
   }
-  // 같은 학생·같은 보존용 기록이 두 줄(예: '한강'·'한강(김포)'처럼 센터 글자만 다름) — 실행에서 같은 칸을 두 번 쓰지 않게 미리보기에서 거른다(검수 M-1)
+  // 같은 학생·같은 보존용 기록이 두 줄(예: '달빛'·'달빛(지역)'처럼 센터 글자만 다름) — 실행에서 같은 칸을 두 번 쓰지 않게 미리보기에서 거른다(검수 M-1)
   const tk = (t: Target) => t.student_id ?? `${t.center_id}|${t.taker}`;
   const seenT = new Map<string, Target[]>();
   for (const t of targets) seenT.set(tk(t), [...(seenT.get(tk(t)) ?? []), t]);

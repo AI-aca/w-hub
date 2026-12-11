@@ -1,6 +1,6 @@
-// 4-A 화면 시험: 학생 탭 '구분' 고르기(와이즈만). 기준 57번 5절 — 처음 열면 고른 구분의 지금 학생만, 나머지는 찾을 때만.
+// 4-A 화면 시험: 학생 탭 '구분' 고르기(작업공간 A). 기준 57번 5절 — 처음 열면 고른 구분의 지금 학생만, 나머지는 찾을 때만.
 //   실서버와 같은 모양(54명 모두 실전특강 수강)에서 처음 화면이 '실전특강 54'로 열리는지, 겹치는 학생·구분 없는 학생·지난 학생,
-//   영재학교·과학고 등록/끝냄(관리), 400명 넘는 경우의 처음 화면, 연세국제(구분·센터 고르기 없음)를 본다.
+//   영재학교·과학고 등록/끝냄(관리), 400명 넘는 경우의 처음 화면, 작업공간 B(구분·센터 고르기 없음)를 본다.
 //   연도 고르기(설계 60번): 처음에는 올해, 지난 해·연도 없음·전체, 새해 첫날처럼 올해가 비면 최근 해 + 알림.
 //   화면 말(검수 M-2): 다닌 해는 'N년', 입시 학년도는 '입시 N학년도'. 구분은 명단·표·상세 머리·카드 머리 모두 고른 연도 기준(M-3).
 import { execFileSync } from "node:child_process";
@@ -239,7 +239,7 @@ test("해가 바뀐 직후: 올해 학생이 0명이면 자료가 있는 가장 
   await expect(page.getByRole("status").filter({ hasText: "자료가 아직 없어" })).toHaveCount(0);
 });
 
-test("연세국제: 구분 고르기·센터 고르기 없음(센터 하나), 등록 화면도 센터 고정", async ({ page }) => {
+test("작업공간 B: 구분 고르기·센터 고르기 없음(센터 하나), 등록 화면도 센터 고정", async ({ page }) => {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr");
@@ -247,13 +247,13 @@ test("연세국제: 구분 고르기·센터 고르기 없음(센터 하나), �
   await expect(what(page)).toContainText("학생 0명");
   await expect(pick(page)).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "센터" })).toHaveCount(0);
-  await shot(page, "47_연세국제_학생_고르기없음");
+  await shot(page, "47_작업공간 B_학생_고르기없음");
   await page.getByRole("link", { name: "+ 학생 등록" }).click();
   await expect(page.locator('select[name="center_id"]')).toHaveCount(0);
   await expect(page.getByLabel("센터")).toHaveValue("세종");
-  await page.locator('input[name="name"]').fill("연세학생");
+  await page.locator('input[name="name"]').fill("B학생");
   await page.getByRole("button", { name: "저장" }).click();
-  await expect(page.getByRole("heading", { name: "연세학생" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "B학생" })).toBeVisible();
   await expect(page.locator(".head .chip").first()).toContainText("세종"); // 센터는 제목 옆 칩, 경로는 목록으로 가는 "학생"
   await expect(page.getByLabel("학생 구분")).toHaveCount(0);
   // 구분이 없는 작업공간도 학생 상세에 연도 한 줄(검수 L-5)

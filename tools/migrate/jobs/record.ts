@@ -1,4 +1,4 @@
-// 옛 생기부분석 사이트(School Record public) → W-HUB 입시(와이즈만) — 6단계 6-7
+// 옛 생기부분석 사이트(School Record public) → W-HUB 입시(작업공간 A) — 6단계 6-7
 // 원본(읽기만): students · record_files · analyses · exemplar_files · exemplars · prompt_templates · app_settings(scoring·prompt_backup_*).
 // 대상: people.students/student_aliases('record')/student_tracks('sci') · admission.profiles/record_files/diagnoses/exemplar_files/exemplars · ai.prompts · core.settings.
 // 기준: 52번 8-2·9-2·D-18·D-19, 작업 카드 6-7·6-D, 57번. 4·5단계 옮기기(미리 보기·넣기·되돌리기·대조)와 같은 틀(lib.ts·run.ts).
@@ -6,9 +6,9 @@
 // 무엇을 하나
 //  1) 학생(D-18 — 애매하면 넣지 않고 '확인 필요'로 낸다):
 //     학년도 = 사람이 주는 '옛 학생 번호 → 입시 학년도' 표(--years=<파일>, opts.years). 표에 없으면 '학년도 확인 필요'(review_year) — 그 학생과 자료 모두 넣지 않음.
-//     센터 = 옛 센터 글자('센터' 뗌)와 이름이 같거나 '글자(…)' 인 와이즈만 센터 하나. 없거나 여럿이면 '센터 확인 필요'(review_center).
+//     센터 = 옛 센터 글자('센터' 뗌)와 이름이 같거나 '글자(…)' 인 작업공간 A 센터 하나. 없거나 여럿이면 '센터 확인 필요'(review_center).
 //     이미 옮긴 학생(people.student_aliases 'record' 옛 번호) → 그 학생(link_alias).
-//     W-HUB [학생] 목록(와이즈만)에 같은 이름이 없으면 새 학생(new, 옛 숨김이면 보관). 하나뿐이고 학교·센터가 같고 사용 중이면 잇기(link).
+//     W-HUB [학생] 목록(작업공간 A)에 같은 이름이 없으면 새 학생(new, 옛 숨김이면 보관). 하나뿐이고 학교·센터가 같고 사용 중이면 잇기(link).
 //     그 밖(동명이인 여럿·학교/센터 다름·보관 중) → '확인 필요'(review_match). 새로 만들기 전에 늘 목록에서 먼저 찾는다(같은 사람이 둘 생기지 않게).
 //     --same-center=link: 이름·센터가 같고 W-HUB 에 그 이름이 한 명뿐(사용 중·동명 번호 0)이면 학교가 달라도 잇는다(W-HUB 학교는 바꾸지 않음).
 //     --fill-school: 그렇게 이은 학생의 W-HUB 학교가 빈칸이면 옛 학교로 채운다(되돌리기에서 빈칸으로). 공통 규칙 admission_common.ts.
@@ -18,9 +18,9 @@
 //     (records 저장소 — 파일 자체는 record_files_copy.ts 가 옮기고 크기·지문을 대조). 변환 글자·일괄 올림 표시·올린 시각 그대로.
 //  3) 진단(analyses) → admission.diagnoses(engine 'record', legacy_key 'record.analyses:<옛 번호>'). 점수는 다시 계산하지 않고 그대로(scores_json·extracted_json·
 //     advice_json 보존, 총점 = scores_json.currentTotal, 관문 = scores_json.gate.status). 새 계산과 다른 진단은 record_compare.ts 가 목록으로만 낸다.
-//  4) 합격 사례 원본(exemplar_files) → admission.exemplar_files(와이즈만, exemplars 저장소 'legacy-<옛 번호>.pdf'), 사례(exemplars) → admission.exemplars.
+//  4) 합격 사례 원본(exemplar_files) → admission.exemplar_files(작업공간 A, exemplars 저장소 'legacy-<옛 번호>.pdf'), 사례(exemplars) → admission.exemplars.
 //     이름형/문장형은 분류로 정한다(W-HUB kindOf 와 같은 목록 CAT_NAME — 원본 서버 EX_NAME 6종, 나머지는 문장형).
-//  5) AI 지시문(prompt_templates 7개 + app_settings.prompt_backup_<키>) → ai.prompts(와이즈만·admission): 직전 판(백업)이 있으면 버전 1, 지금 판이 그다음 버전.
+//  5) AI 지시문(prompt_templates 7개 + app_settings.prompt_backup_<키>) → ai.prompts(작업공간 A·admission): 직전 판(백업)이 있으면 버전 1, 지금 판이 그다음 버전.
 //     W-HUB 에 그 지시문이 이미 있으면(사람이 넣음) 넣지 않고 '이미 있음'으로 알림. 옛 서버 코드에 박힌 '합격 사례 문장 거르기'(ex_keep)는 DB 에 없어 옮기지 않음.
 //  6) 목표 점수·구간(app_settings.scoring) → core.settings 'admission_scoring'(W-HUB 에 없을 때만, 모양이 맞을 때만).
 //  다시 돌려도 같은 결과: 모든 줄은 옛 번호 열쇠(legacy_key·별칭)로 '없을 때만' 넣는다. 사람이 고친 줄은 덮지 않는다.

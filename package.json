@@ -1,7 +1,7 @@
 {
   "name": "w-hub",
   "version": "1.0.0",
-  "description": "W-HUB 와이즈만·연세국제 선생님용 통합 사이트",
+  "description": "W-HUB 선생님용 통합 사이트",
   "scripts": {
     "dev": "vite --config web/vite.config.ts",
     "build": "vite build --config web/vite.config.ts",

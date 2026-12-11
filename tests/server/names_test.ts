@@ -40,17 +40,17 @@ const denied = (r: { status: number; text: string }, what: string) => {
 const ED = "가상입력쌤", ADM = "가상관리쌤";
 const T: Record<string, string> = {}, C: Record<string, number> = {}, I: J = {};
 
-Deno.test({ name: "준비: 이름 있는 계정(입력·관리), 볼 수 없는 계정(송도만·영역 없음·열람·연세), 청라 학생·과정·모의 시험", ...opts, fn: async () => {
+Deno.test({ name: "준비: 이름 있는 계정(입력·관리), 볼 수 없는 계정(소라만·영역 없음·열람·작업공간 B), 다래 학생·과정·모의 시험", ...opts, fn: async () => {
   T.owner = await login("owner@test.kr");
   for (const c of (await call({ action: "me", token: T.owner })).json.centers) C[c.workspace_id + ":" + c.name] = c.id;
   await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('scores_mock', 'scores_weekly')`;
   const all = (role: string, cids: number[] | null = null) => ["students", "scores_mock", "scores_weekly"].map((area) => ({ workspace_id: "weiz", area, role, center_ids: cids }));
   const users: [string, string, J[]][] = [
     ["ed", ED, all("editor")], ["adm", ADM, all("admin")],
-    ["song", "송도만쌤", all("admin", [C["weiz:송도"]])],              // 담당 센터 밖(청라)
+    ["song", "소라만쌤", all("admin", [C["weiz:송도"]])],              // 담당 센터 밖(다래)
     ["stu", "학생만쌤", [{ workspace_id: "weiz", area: "students", role: "admin", center_ids: null }]], // 모의·평가 영역 권한 없음
     ["vw", "열람쌤", all("viewer")],                                      // 칸 기록은 입력부터
-    ["ys", "연세쌤", [{ workspace_id: "yonsei", area: "students", role: "admin", center_ids: null }]], // 다른 작업공간
+    ["ys", "B쌤", [{ workspace_id: "yonsei", area: "students", role: "admin", center_ids: null }]], // 다른 작업공간
   ];
   for (const [u, name, memberships] of users) {
     await login(`${u}@test.kr`);
@@ -70,15 +70,15 @@ Deno.test({ name: "학생 상세: 마지막 수정·변경 기록에 고친 사�
   g = ok200(await W(T.ed, "studentGet", { id: I.st }));
   eq([g.student.updated_by_name, g.history.map((h: J) => h.name)], [ADM, [ADM, ED]], "새로 고친 사람이 앞");
   ok(!("updated_by_email" in g.student), "이메일 칸은 늘리지 않음");
-  denied(await W(T.song, "studentGet", { id: I.st }), "송도만 관리가 청라 학생");
-  denied(await call({ action: "studentGet", token: T.ys, ws: "weiz", id: I.st }), "연세 계정이 와이즈만 학생");
+  denied(await W(T.song, "studentGet", { id: I.st }), "소라만 관리가 다래 학생");
+  denied(await call({ action: "studentGet", token: T.ys, ws: "weiz", id: I.st }), "작업공간 B 계정이 작업공간 A 학생");
 }});
 
 Deno.test({ name: "영재학교·과학고 등록 줄: 등록한 관리 이름", ...opts, fn: async () => {
   ok200(await W(T.adm, "studentTrackSave", { student_id: I.st, school_year: 2028, status: "active" }));
   const g = ok200(await W(T.ed, "studentGet", { id: I.st }));
   eq(g.tracks.sci_regs.map((r: J) => [r.school_year, r.updated_by_name]), [[2028, ADM]]);
-  denied(await W(T.song, "studentGet", { id: I.st }), "송도만 관리(등록 줄 포함)");
+  denied(await W(T.song, "studentGet", { id: I.st }), "소라만 관리(등록 줄 포함)");
 }});
 
 Deno.test({ name: "실전특강 평가 설정: 마지막 저장한 관리 이름(저장 전은 빈 이름) — 평가 영역 권한 없음은 거절", ...opts, fn: async () => {
@@ -104,7 +104,7 @@ Deno.test({ name: "모의고사: 시험 목록·시험 하나·칸 기록에 고
   eq(ok200(await W(T.vw, "mockGet", { id: I.exam })).exam.updated_by_name, ED, "칸 저장도 시험의 마지막 고친 사람을 바꿈");
   denied(await W(T.vw, "mockLog", { id: I.exam }), "열람 계정의 칸 기록");
   for (const a of ["mockList", "mockGet", "mockLog"]) denied(await W(T.stu, a, { id: I.exam }), `모의 영역 권한 없음 ${a}`);
-  denied(await call({ action: "mockGet", token: T.ys, ws: "yonsei", id: I.exam }), "연세 작업공간에서 와이즈만 시험");
+  denied(await call({ action: "mockGet", token: T.ys, ws: "yonsei", id: I.exam }), "작업공간 B에서 작업공간 A 시험");
 }});
 
 Deno.test({ name: "끝: DB 연결 닫기", ...opts, fn: async () => {

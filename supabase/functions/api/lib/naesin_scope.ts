@@ -1,6 +1,6 @@
 // 내신(성적 › 내신 · 분석) 공통 범위 검사. 센터 범위·작업공간은 여기 한 곳에서 확인한다(53번 F-03·C-24).
 //   센터 = 같은 작업공간의 지금 운영 센터(과거 자료용 센터는 옛 모의고사 전용, 57번 4절) + 계정의 센터 범위(memberships.center_ids).
-//   원본의 '센터 비밀번호 + access:산본=청라' 는 옮기지 않는다 — 누가 어느 센터를 보는지는 계정마다 원장님이 정한다(Q-02).
+//   원본의 '센터 비밀번호 + access:솔빛=다래' 는 옮기지 않는다 — 누가 어느 센터를 보는지는 계정마다 원장님이 정한다(Q-02).
 import type { Tx } from "./db.ts";
 import { type AreaAccess, inCenters } from "./perm.ts";
 import { fail, str } from "./util.ts";

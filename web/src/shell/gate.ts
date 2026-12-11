@@ -9,7 +9,7 @@ export function renderGate(root: HTMLElement, st: GateState, clientId: string, o
   const box = (h: string, p: unknown, extra: unknown = "") => html`<div class="gatepage"><div class="gatebox">
     <div class="mark">W</div><h1>${h}</h1><p>${p}</p>${extra}</div></div>`;
   if (st.kind === "login") {
-    render(box("로그인", html`와이즈만·연세국제 선생님용 통합 사이트입니다.<br>학원 구글 계정으로 로그인하세요.`, html`<div class="gbtn" id="gbtn"></div>`), root);
+    render(box("로그인", html`선생님용 통합 사이트입니다.<br>학원 구글 계정으로 로그인하세요.`, html`<div class="gbtn" id="gbtn"></div>`), root);
     const el = root.querySelector<HTMLElement>("#gbtn")!;
     renderGoogleButton(el, clientId, onCredential).catch((e) => { el.textContent = errMsg(e); });
   } else if (st.kind === "pending") {

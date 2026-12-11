@@ -1,7 +1,7 @@
 // 영재학교·과학고 입시 — 남은 학기 실행 계획·조언 항목·합격 사례 뽑기. 순수 계산(DB·AI 없음).
 // 생기부분석 서버 함수 api(배포본 v33)의 buildPlan·mergePlan·adviceItemList·selectExamples·cleanCase 를 W-HUB 타입으로 옮긴 것.
 // 원본은 tests/server/wadmission/ 에 떼어 두었고 tests/server/admission_calc_test.ts 가 비교한다(차이 0, 사례 뽑기는 같은 난수로).
-// 대조표: 52_6단계_입시와이즈만_원본대조표.md 5-3·4-3.
+// 대조표: 52_6단계_입시과학고_원본대조표.md 5-3·4-3.
 import { type Stage, type StageScore, STAGES } from "./admission_score.ts";
 
 const ALL_TERMS = ["1-1", "1-2", "2-1", "2-2", "3-1"], SETEUK_TERMS = ["1-1", "1-2", "2-1", "2-2"];

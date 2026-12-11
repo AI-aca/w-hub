@@ -50,7 +50,7 @@ const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
 const row = (page: Page, name: string) => page.locator(".content table.t tbody tr").filter({ hasText: name });
 const iqUrl = (k = "A") => `/#/weiz/admission/${S[k]}/interview/${S["t" + k]}`;
 
-test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·관리·송도 관리)·가상 학생·자소서 최종제출·글자 생기부·가상 예상질문·답·옛 과학고 채점", async ({ request }) => {
+test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·관리·소라 관리)·가상 학생·자소서 최종제출·글자 생기부·가상 예상질문·답·옛 과학고 채점", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`);
   S.owner = await token(request, "owner@test.kr", "원장");
   const centers = (await call(request, "me")).centers as J[];

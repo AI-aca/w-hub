@@ -23,7 +23,7 @@ insert into weiz2028.ui_settings values
   ('u3', 'tt_week_g-a', '<font color="#fbbf24">1</font>');
 insert into weiz2028.instructors values ('i1', '정찬일', '수학', '대수|조합', '010-1', 'ed@test.kr', ''), ('i2', '문요섭', '수학', '기하|', '', '', '');
 insert into weiz2028.students values
-  ('s1', '김학생', '송도센터', '송도중', '2', '010-9', '010-8', '', 'Q반(Quantum)', '43.5', '42', '<b><font color="#10b981">128.5</font></b>', '43'),
+  ('s1', '김학생', '송도센터', '소라중', '2', '010-9', '010-8', '', 'Q반(Quantum)', '43.5', '42', '<b><font color="#10b981">128.5</font></b>', '43'),
   ('s2', '이학생', '한강센터', '김포중', '2', '', '', '메모', 'P반(Photon),Q반(Quantum)', '', '', '', '');
 insert into weiz2028.timetables values
   ('t1', '토요일', '요약|g-s', '18:30', '21:30', 'P반(Photon)', '대수', '정찬일', null, null, 1),

@@ -25,7 +25,7 @@ async function call(rq: APIRequestContext, tk: string, action: string, body: J =
   if (j.ok === false) throw new Error(`${action}: ${j.error}`);
   return j;
 }
-/** 분석 화면 열고 송도 · 학년도 · 문항중 · 2학년 · 1학기 중간 고르기 */
+/** 분석 화면 열고 소라 · 학년도 · 문항중 · 2학년 · 1학기 중간 고르기 */
 async function open(page: Page, email: string, tab = "input", exam = true) {
   await prepare(page);
   await page.goto("/");

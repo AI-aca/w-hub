@@ -35,7 +35,7 @@ const T: Record<string, string> = {}, C: Record<string, number> = {}, SC: Record
 const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
 const Q = (t: string, b: J) => W(t, "naesinQuery", b);
 
-Deno.test({ name: "준비: 영역 켜기·계정(열람·송도만 열람·영역 없음)·과목·학교·학생·시험 여럿·줄(삭제 줄·명부 밖 줄 포함)", ...opts, fn: async () => {
+Deno.test({ name: "준비: 영역 켜기·계정(열람·소라만 열람·영역 없음)·과목·학교·학생·시험 여럿·줄(삭제 줄·명부 밖 줄 포함)", ...opts, fn: async () => {
   T.owner = await login("owner@test.kr");
   for (const c of (await call({ action: "me", token: T.owner })).json.centers) C[c.workspace_id + ":" + c.name] = c.id;
   await sql`update core.workspace_areas set ready = true where area in ('scores_naesin', 'analysis')`;
@@ -48,7 +48,7 @@ Deno.test({ name: "준비: 영역 켜기·계정(열람·송도만 열람·영�
   }
   for (const [c, n] of [["송도", "수학"], ["송도", "과학"], ["청라", "수학"]]) ok200(await W(T.owner, "naesinSubjectSave", { center_id: C["weiz:" + c], name: n, layout: "basic" }));
   ok200(await W(T.owner, "naesinSubjectSave", { center_id: C["yonsei:세종"], name: "영어", layout: "english" }, "yonsei"));
-  for (const [c, n, l] of [["송도", "송도중", "중"], ["송도", "가람중", "중"], ["송도", "송도고", "고"], ["청라", "청라중", "중"]]) {
+  for (const [c, n, l] of [["송도", "소라중", "중"], ["송도", "가람중", "중"], ["송도", "소라고", "고"], ["청라", "다래중", "중"]]) {
     const [s] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('weiz', ${C["weiz:" + c]}, ${n}, ${l}, ${n === "가람중" ? 2 : 1}) returning id::int as id`;
     SC[n] = s.id;
   }
@@ -57,27 +57,27 @@ Deno.test({ name: "준비: 영역 켜기·계정(열람·송도만 열람·영�
     ok200(await W(T.owner, "naesinExamEnsure", { center_id: C["weiz:" + c], school_year: y, semester: sem, period: per, subject: subj })).id as number;
   const e1 = await ex("송도", year - 1, 2, "기말"), e2 = await ex("송도", year, 1, "기말"), e3 = await ex("송도", year, 1, "중간"), e4 = await ex("송도", year, 1, "중간", "과학"), e5 = await ex("청라", year, 1, "중간");
   const cid = C["weiz:송도"];
-  // 결과가: 작년 중2 → 올해 중3(같은 학교) · 결과나: 올해 중3, 기말 줄은 지움 · 결과다: 송도고 고1 · 명부 밖 보존용 줄(옛 이름 글자·번호)
+  // 결과가: 작년 중2 → 올해 중3(같은 학교) · 결과나: 올해 중3, 기말 줄은 지움 · 결과다: 소라고 고1 · 명부 밖 보존용 줄(옛 이름 글자·번호)
   await sql`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, score, status, teacher_name) values
-    (${e1}, ${S.결과가}, ${cid}, ${SC.송도중}, '중2', 80, '정상', '담당A'),
-    (${e3}, ${S.결과가}, ${cid}, ${SC.송도중}, '중3', 90, '정상', '담당A'),
-    (${e2}, ${S.결과가}, ${cid}, ${SC.송도중}, '중3', 100, '', '담당A'),
-    (${e3}, ${S.결과나}, ${cid}, ${SC.송도중}, '중3', 70, '정상', ''),
-    (${e2}, ${S.결과나}, ${cid}, ${SC.송도중}, '중3', 99, '정상', ''),
-    (${e3}, ${S.결과다}, ${cid}, ${SC.송도고}, '고1', 95.5, '특강신청', '담당B'),
-    (${e4}, ${S.결과가}, ${cid}, ${SC.송도중}, '중3', 10, '정상', '')`;
+    (${e1}, ${S.결과가}, ${cid}, ${SC.소라중}, '중2', 80, '정상', '담당A'),
+    (${e3}, ${S.결과가}, ${cid}, ${SC.소라중}, '중3', 90, '정상', '담당A'),
+    (${e2}, ${S.결과가}, ${cid}, ${SC.소라중}, '중3', 100, '', '담당A'),
+    (${e3}, ${S.결과나}, ${cid}, ${SC.소라중}, '중3', 70, '정상', ''),
+    (${e2}, ${S.결과나}, ${cid}, ${SC.소라중}, '중3', 99, '정상', ''),
+    (${e3}, ${S.결과다}, ${cid}, ${SC.소라고}, '고1', 95.5, '특강신청', '담당B'),
+    (${e4}, ${S.결과가}, ${cid}, ${SC.소라중}, '중3', 10, '정상', '')`;
   await sql`insert into assess.attempts (assessment_id, taker_name, taker_no, school_name_at, center_id, school_id, grade_at, score, status, source) values
     (${e3}, '보존', 2, '옛가람중', ${cid}, ${SC.가람중}, '중1', 60, '정상', 'legacy')`;
   await sql`update assess.attempts set deleted_at = now(), deleted_by = 'owner@test.kr' where assessment_id = ${e2} and student_id = ${S.결과나}`;
-  await sql`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, score, status) values (${e5}, ${S.결과가}, ${C["weiz:청라"]}, ${SC.청라중}, '중3', 50, '정상')`;
+  await sql`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, score, status) values (${e5}, ${S.결과가}, ${C["weiz:청라"]}, ${SC.다래중}, '중3', 50, '정상')`;
 }});
 
 Deno.test({ name: "원자료: 그 센터·과목의 삭제 안 된 줄만, 회차 순서(학년도 → 학기 → 중간 → 기말) → 학교 순서(sort → 이름), 명부 밖 줄은 옛 이름 글자·번호, 학년도를 주면 그 해만", ...opts, fn: async () => {
   const all = ok200(await Q(T.vw, { center_id: C["weiz:송도"], subject: "수학" })).rows as QRow[];
   eq(all.map((r) => [r.school_year, r.semester, r.period, r.school_name, r.grade, r.name, r.name_no, r.score]), [
-    [year - 1, 2, "기말", "송도중", 2, "결과가", 0, 80],
-    [year, 1, "중간", "송도고", 1, "결과다", 0, 95.5], [year, 1, "중간", "송도중", 3, "결과가", 0, 90], [year, 1, "중간", "송도중", 3, "결과나", 0, 70], [year, 1, "중간", "가람중", 1, "보존", 2, 60],
-    [year, 1, "기말", "송도중", 3, "결과가", 0, 100],
+    [year - 1, 2, "기말", "소라중", 2, "결과가", 0, 80],
+    [year, 1, "중간", "소라고", 1, "결과다", 0, 95.5], [year, 1, "중간", "소라중", 3, "결과가", 0, 90], [year, 1, "중간", "소라중", 3, "결과나", 0, 70], [year, 1, "중간", "가람중", 1, "보존", 2, 60],
+    [year, 1, "기말", "소라중", 3, "결과가", 0, 100],
   ]);
   eq(Object.keys(all[0]).sort(), ["achievement", "grade", "level", "memo", "name", "name_no", "period", "rank_grade", "school_id", "school_name", "school_year", "score", "semester", "status", "student_id", "teacher_name"].sort());
   const keep = all.find((r) => r.name === "보존")!;
@@ -91,7 +91,7 @@ Deno.test({ name: "원자료: 그 센터·과목의 삭제 안 된 줄만, 회�
   eq(v.kpi[0], ["3", "응시 인원 (입력 4명)"]);
   eq(v.kpi[1], ["73.3", "평균"]);
   eq(v.byTeacher, [["(미입력)", "2", "65", "0", "0 (0%)"], ["담당A", "1", "90", "0", "1 (100%)"], ["담당B", "0", "-", "0", "0 (-)"]]);
-  const t = schoolTrend(all, { school: SC.송도중, schoolName: "송도중", grade: 0, level: "" });
+  const t = schoolTrend(all, { school: SC.소라중, schoolName: "소라중", grade: 0, level: "" });
   eq(t.table.map((r) => r.slice(0, 3)), [[`${year - 1}학년도 2학기 기말고사`, "1", "80"], [`${year}학년도 1학기 중간고사`, "2", "80"], [`${year}학년도 1학기 기말고사`, "1", "100"]]);
   const pv = personView(all, personKey(all[0]));
   eq(pv.score, [80, 90, 100]);
@@ -102,7 +102,7 @@ Deno.test({ name: "권한: 열람 이상·영역 켜짐·센터 범위·같은 �
   eq((await Q(T.svw, { center_id: C["weiz:청라"], subject: "수학" })).json.code, "forbidden");
   eq((await Q(T.no, { center_id: C["weiz:송도"], subject: "수학" })).status, 403);
   eq((await Q(T.vw, { center_id: C["yonsei:세종"], subject: "영어" })).status, 404, "다른 작업공간 센터");
-  eq((await W(T.yvw, "naesinQuery", { center_id: C["yonsei:세종"], subject: "영어" }, "yonsei")).status, 200, "연세국제는 연세국제 작업공간에서");
+  eq((await W(T.yvw, "naesinQuery", { center_id: C["yonsei:세종"], subject: "영어" }, "yonsei")).status, 200, "작업공간 B는 작업공간 B에서");
   eq((await W(T.yvw, "naesinQuery", { center_id: C["weiz:송도"], subject: "수학" }, "yonsei")).status, 404);
   eq((await Q(T.vw, { center_id: C["weiz:송도"], subject: "영어" })).status, 400, "이 센터의 과목이 아님");
   for (const bad of ["1 or 1=1", [C["weiz:송도"]], true, 1.5]) eq((await Q(T.vw, { center_id: bad, subject: "수학" })).status, 400, `센터 ${JSON.stringify(bad)}`);

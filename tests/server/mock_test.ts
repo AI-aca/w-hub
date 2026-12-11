@@ -35,7 +35,7 @@ const T: J = {}, S: J = {}, C: J = {}, I: J = {};
 const ok200 = (r: { status: number; json: J }, m = "") => { eq(r.status, 200, `${m} ${JSON.stringify(r.json)}`); return r.json; };
 const taker = (sh: J, n: string) => sh.takers.find((t: J) => t.name === n);
 
-Deno.test({ name: "준비: 계정(열람·입력·관리·송도만 입력·수업만·연세)과 학생, 시험 하나", ...opts, fn: async () => {
+Deno.test({ name: "준비: 계정(열람·입력·관리·소라만 입력·수업만·작업공간 B)과 학생, 시험 하나", ...opts, fn: async () => {
   T.owner = await login("owner@test.kr");
   for (const c of (await call({ action: "me", token: T.owner })).json.centers) C[c.name] = c.id;
   const users: [string, J[]][] = [
@@ -77,12 +77,12 @@ Deno.test({ name: "확인 검수 4: 영역이 꺼져 있으면(ready=false) 서�
 Deno.test({ name: "권한: 만들기·설정·삭제는 관리만, 보기는 열람부터, 다른 작업공간·권한 없는 계정은 거절", ...opts, fn: async () => {
   for (const u of ["vw", "ed"]) eq((await W(T[u], "mockCreate", { school_year: 2028, round: 1 })).status, 403, `${u} 만들기`);
   eq((await W(T.wk, "mockList")).status, 403, "실전특강 권한만으로는 모의고사 못 봄");
-  eq((await call({ action: "mockList", token: T.adm, ws: "yonsei" })).status, 403, "연세국제 작업공간에는 영역 권한 없음");
+  eq((await call({ action: "mockList", token: T.adm, ws: "yonsei" })).status, 403, "작업공간 B에는 영역 권한 없음");
   eq((await call({ action: "mockList", token: T.ys, ws: "yonsei" })).status, 403);
-  I.e = ok200(await W(T.adm, "mockCreate", { school_year: 2028, round: 1, title: "와이즈만 11.07 모의고사" })).id;
+  I.e = ok200(await W(T.adm, "mockCreate", { school_year: 2028, round: 1, title: "가상 11.07 모의고사" })).id;
   eq((await W(T.adm, "mockCreate", { school_year: 2028, round: 1 })).status, 409, "같은 학년도·차수 거절");
   const l = ok200(await W(T.vw, "mockList")).rows;
-  eq(l.map((x: J) => [x.round, x.title, x.takers]), [[1, "와이즈만 11.07 모의고사", 0]]);
+  eq(l.map((x: J) => [x.round, x.title, x.takers]), [[1, "가상 11.07 모의고사", 0]]);
   const g = ok200(await W(T.vw, "mockGet", { id: I.e }));
   eq(g.cutoffs.map((c: J) => c.name), ["서울, 경기, KSA", "인천, 대구, 대전", "광주, 세종"], "새 시험 기본 커트라인 3줄(원본)");
   eq([g.exam.conv, g.exam.areas.math, g.items.math.length], [{ math: "1.2", sci: "2/3" }, ["기하", "조합", "대수"], 0]);
@@ -124,9 +124,9 @@ Deno.test({ name: "응시자: 명부 학생 넣기(기본 목록 = 영재학교�
   await sql`insert into people.student_tracks (student_id, track, school_year) values (${S.가}, 'sci', 2028)`;
   eq(ok200(await W(T.ed, "mockStudents", { id: I.e })).rows.map((r: J) => r.name), ["가"], "기본 목록은 지금 구분(영재학교·과학고·실전특강) 학생만");
   eq(ok200(await W(T.ed, "mockStudents", { id: I.e, q: "다" })).rows.map((r: J) => r.name), ["다"], "찾으면 명부 전체");
-  eq((await W(T.ed, "mockTakerAdd", { id: I.e, student_ids: [S.Y] })).status, 400, "연세국제 학생 거절");
+  eq((await W(T.ed, "mockTakerAdd", { id: I.e, student_ids: [S.Y] })).status, 400, "작업공간 B 학생 거절");
   eq((await W(T.vw, "mockTakerAdd", { id: I.e, student_ids: [S.가] })).status, 403);
-  eq((await W(T.sed, "mockTakerAdd", { id: I.e, student_ids: [S.다] })).status, 403, "송도만 입력 계정은 청라 학생 못 넣음");
+  eq((await W(T.sed, "mockTakerAdd", { id: I.e, student_ids: [S.다] })).status, 403, "소라만 입력 계정은 다래 학생 못 넣음");
   let sh = ok200(await W(T.ed, "mockTakerAdd", { id: I.e, student_ids: [S.가, S.나, S.다, S.라] }));
   sh = ok200(await W(T.ed, "mockTakerAdd", { id: I.e, student_ids: [S.가] }));
   eq(sh.takers.length, 4, "이미 있는 학생은 건너뜀");
@@ -163,7 +163,7 @@ Deno.test({ name: "칸 저장: 만점 초과·음수·글자 거절, 0·소수, 
   const g = ok200(await W(T.ed, "mockGet", { id: I.e }));
   eq(taker(g, "다").m, [1, 2, 3], "동시에 넣은 수학 칸 셋 모두 남음");
   eq(taker(g, "가").m, [10, 7.6, 0]);
-  // 센터 범위: 송도만 입력 계정은 청라 줄을 못 고침, 보존용 기록은 관리만
+  // 센터 범위: 소라만 입력 계정은 다래 줄을 못 고침, 보존용 기록은 관리만
   eq((await cell("sed", 다, it("math", 0), 1, 1)).status, 403);
   eq((await cell("ed", I.keep, it("math", 0), 1)).status, 403, "보존용 기록은 입력 권한으로 못 고침");
   eq(ok200(await cell("adm", I.keep, it("math", 0), 9)).value, 9);
