@@ -182,7 +182,7 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   await page.getByLabel("지원학교", { exact: true }).selectOption("");
   // 생기부 진단 보기로 돌아가면 원래 칸
   await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "생기부 진단" }).click();
-  await expect(page.getByRole("heading", { name: "생기부 진단" })).toBeVisible();
+  await expect(page.locator(".head .chip.info").first()).toHaveText("생기부 진단");
 });
 
 test("넓은 화면·좁은 화면: 구분을 바꿔도 칸 너비가 같음 · 센터·학생 이름이 꺾이지 않음 · 연쇄로 들어간 '대기'만 있으면 알림 없음", async ({ page }) => {
@@ -262,7 +262,8 @@ test("관리: 입시 학년도·입시 관리 끝내기(확인 창 → 목록에
 
 test("입학요강·기출(관리): 업로드(학교는 파일 이름에서) → 목록·연도·학교 거르기 → 고치기 → 숨기기 → 숨긴 파일 보기 (저장소는 가짜 응답)", async ({ page }) => {
   await open(page, "sci-ad@test.kr", "/#/weiz/admission/materials");
-  await expect(page.getByRole("heading", { name: "입학요강 목록" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "입학요강·기출" })).toBeVisible();
+  await expect(page.getByRole("tablist", { name: "자료 종류" }).getByRole("tab", { name: "입학요강" })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".content")).toContainText("파일이 없습니다.");
   await expect(page.locator("aside.side select, aside.side input"), "학생 거르기와 상관없는 화면은 왼쪽에 거르기 칸 없음(PR #55 검수 알림) — 왼쪽은 화면 목록").toHaveCount(0);
   await page.route(`${WEB}/__fake_store/**`, (r: Route) => r.fulfill({ status: 200, body: "{}" }));
@@ -312,7 +313,7 @@ test("입학요강·기출(관리): 업로드(학교는 파일 이름에서) →
   await expect(list.locator("tbody tr")).toHaveText(["파일이 없습니다."]);
   // 기출문제는 따로
   await page.getByRole("tablist", { name: "자료 종류" }).getByRole("tab", { name: "기출문제" }).click();
-  await expect(page.getByRole("heading", { name: "기출문제 목록" })).toBeVisible();
+  await expect(page.getByRole("tablist", { name: "자료 종류" }).getByRole("tab", { name: "기출문제" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByLabel("기출문제 목록").locator("tbody tr")).toHaveText(["파일이 없습니다."]);
 });
 

@@ -30,8 +30,7 @@ async function load(app: App): Promise<void> {
 const reset = (app: App) => { M.rows = null; M.year = ""; M.school = ""; void load(app); };
 
 export function materialsMain(app: App): TemplateResult {
-  const title = `${MAT_KIND_KO[M.kind]} 목록`;
-  const hd = head({ title });
+  const hd = head({ title: "입학요강·기출" }); // 제목 = 화면 이름. 고른 자료 종류는 아래 탭이 보인다(화면_기준 3장 3번)
   if (M.ws !== app.ws) Object.assign(M, { ws: app.ws, rows: null, err: "", ups: [], archived: false });
   if (!M.rows && !M.loading && !M.err) void load(app);
   const admin = can(app, "admission", "admin"), ed = can(app, "admission", "editor");
@@ -43,7 +42,7 @@ export function materialsMain(app: App): TemplateResult {
   return html`${hd}<div class="content">
     ${kinds}
     ${admin ? uploadCard(app) : nothing}
-    <div class="card" aria-label=${title}><div class="cb">
+    <div class="card" aria-label=${`${MAT_KIND_KO[M.kind]} 목록`}><div class="cb">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
         <select class="sel" aria-label="연도" style="width:auto" .value=${M.year} @change=${(e: Event) => { M.year = (e.target as HTMLSelectElement).value; app.redraw(); }}>
           <option value="">연도 전체</option>${years.map((y) => html`<option value=${y}>${y}</option>`)}</select>
