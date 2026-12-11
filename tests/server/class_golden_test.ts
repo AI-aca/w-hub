@@ -36,11 +36,20 @@ const W = (u: string, action: string, b: J = {}) => call({ action, token: T[u], 
 const GOLD = new URL("./class_golden.json", import.meta.url);
 const WRITE = Deno.env.get("CLASS_GOLDEN") === "write";
 
-/** 시각(만든·고친 때·오늘)은 비교에서 뺀다. 나머지는 글자 그대로 */
+/** 시각(만든·고친 때·오늘)은 비교에서 뺀다. 나머지는 글자 그대로.
+ *  alertsTerm 의 alert.left 는 (due - today) 로 날짜가 지나면 하루씩 바뀌므로, 기준값(class_golden.json)을 만든 2026-12-11 기준으로 보정한다(계산 자체는 그대로 검증). */
 const DROP = new Set(["at", "updated_at", "today", "created_at"]);
-function norm(v: unknown): unknown {
-  if (Array.isArray(v)) return v.map(norm);
-  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v as J).filter(([k]) => !DROP.has(k)).map(([k, x]) => [k, norm(x)]));
+const GOLD_DAY = Date.parse("2026-12-11T00:00:00Z");
+function norm(v: unknown, dayShift = 0): unknown {
+  if (Array.isArray(v)) return v.map((x) => norm(x, dayShift));
+  if (v && typeof v === "object") {
+    const o = v as J;
+    const shift = typeof o.today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(o.today)
+      ? Math.round((Date.parse(o.today + "T00:00:00Z") - GOLD_DAY) / 864e5) : dayShift;
+    return Object.fromEntries(Object.entries(o).filter(([k]) => !DROP.has(k)).map(([k, x]) => [
+      k, k === "left" && typeof x === "number" && shift ? x + shift : norm(x, shift),
+    ]));
+  }
   return v;
 }
 async function sha(v: unknown): Promise<string> {

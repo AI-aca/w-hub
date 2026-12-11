@@ -13,10 +13,11 @@ import type { Tx } from "../../lib/db.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { areaOpen } from "../../lib/area_open.ts";
 import { courseOf, cellOf, termOf } from "../../lib/scope.ts";
-import { fail, numIn, numOpt, str } from "../../lib/util.ts";
+import { fail, numIn, numOpt, str, uuidOpt } from "../../lib/util.ts";
 import { label } from "../../lib/home_recent.ts";
 import { ENROLL_ACTIONS } from "../../lib/class_log.ts";
-import { changeLogReady, FIELD_KO, kindKo, mustOwn, same, type Target, TARGET_KO, teacherScope, type TeacherScope, valueKo } from "../../lib/class_change.ts";
+import { changeLogReady, FIELD_KO, kindKo, type Target, TARGET_KO, valueKo } from "../../lib/class_change.ts";
+import { LATER, type ULog, undoWhy } from "../../lib/class_undo.ts";
 import { type Field, lockCell, lockStudents, logRecords, mockInfo, putRecord, recVal } from "../weekly/actions.ts";
 import { rosterWrite } from "./roster.ts";
 import { currWrite } from "./plan.ts";
@@ -28,36 +29,26 @@ const SCREEN: Record<string, Target[]> = {
   student: ["record", "roster", "hope", "report"],
 };
 const ALL = Object.keys(TARGET_KO) as Target[];
-const UNDO: Target[] = ["record", "roster", "curr"];
-const UNDO_KINDS = ["edit", "paste", "undo"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-/** 같은 칸의 더 나중 기록(m 이 l 보다 나중이고 같은 칸). 진도 칸은 그 주차 삭제도 */
-const LATER = (tx: Tx) => tx`(exists (select 1 from class.change_log m where m.id > l.id and m.target = l.target and m.field = l.field and m.course_id = l.course_id
-    and case l.target when 'record' then m.session_id = l.session_id and m.class_id = l.class_id and m.student_id = l.student_id
-                      when 'roster' then m.student_id = l.student_id
-                      when 'curr' then m.ref_id = l.ref_id and m.subject_id = l.subject_id and m.class_id = l.class_id else false end)
-  or (l.target = 'curr' and exists (select 1 from class.change_log m where m.id > l.id and m.target = 'week' and m.kind = 'delete' and m.ref_id = l.ref_id)))`;
-
-/** 이 계정이 그 기록을 되돌릴 수 있는가(권한 단계 + 담당 강사 범위). 열람이면 false */
-async function writable(tx: Tx, rows: Record<string, unknown>[], can: { sw: boolean; cls: boolean }, sc: { sw: TeacherScope | null; cls: TeacherScope | null }) {
-  const own = new Set<string>();
-  if (sc.sw) {
-    const ss = [...new Set(rows.filter((r) => r.target === "record").map((r) => Number(r.session_id)))];
-    for (const c of await tx`select session_id::int as s, class_id::int as k from class.session_cells where staff_id = ${sc.sw.staff} and session_id = any(${ss}::bigint[])`) own.add(`${c.s}:${c.k}`);
+/** 넘김 기준 시각: 이 동작이 next 로 준 DB 시각 글자 모양 + 실제 있는 날짜·시각만(아니면 400 — 검수 중간-1, 2026-02-30·99월 등 DB 500 차단) */
+const AT = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?(?:Z|([+-])(\d{2})(?::?(\d{2}))?)?$/;
+function validAt(s: string): boolean {
+  const m = AT.exec(s);
+  if (!m) return false;
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]), h = Number(m[4]), mi = Number(m[5]), sc = Number(m[6]);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || sc > 59) return false;
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return false;
+  if (m[7]) {
+    const th = Number(m[8]), tm = m[9] ? Number(m[9]) : 0;
+    if (th > 14 || tm > 59 || (th === 14 && tm > 0)) return false;
   }
-  const home = new Map<string, number | null>();
-  if (sc.cls) {
-    const st = [...new Set(rows.filter((r) => r.target === "roster").map((r) => String(r.student_id)))];
-    for (const e of await tx`select student_id::text as s, course_id::int as c, class_id::int as k from class.enrollments where student_id = any(${st}::uuid[])`) home.set(`${e.c}:${e.s}`, e.k as number | null);
-  }
-  return (r: Record<string, unknown>) => {
-    if (!UNDO.includes(r.target as Target) || !UNDO_KINDS.includes(String(r.kind)) || r.later) return false;
-    if (r.target === "record") return can.sw && (!sc.sw || own.has(`${r.session_id}:${r.class_id}`));
-    if (!can.cls) return false;
-    if (r.target === "roster") { const k = home.get(`${r.course_id}:${r.student_id}`); return !sc.cls || (k != null && sc.cls.classes.has(k)); }
-    return !sc.cls || sc.cls.cells.has(`${r.class_id}:${r.subject_id}`);
-  };
+  return true;
 }
+/** 기록 줄 모양(ULog) — 목록·되돌리기가 같이 읽는 칸 */
+const COLS = (tx: Tx) => tx`l.id::int as id, l.course_id::int as course_id, l.term_id::int as term_id, l.target, l.kind, l.field,
+  l.session_id::int as session_id, l.class_id::int as class_id, l.subject_id::int as subject_id, l.student_id::text as student_id, l.ref_id::int as ref_id,
+  l.before, l.after, l.row_new, ${LATER(tx)} as later`;
 
 export default [
   /** 바뀐 내역. 보냄: { course_id | term_id, screen?, session_id?, class_id?, student_id?, before?: { at, id }, limit?(1~100, 기본 50) }
@@ -72,22 +63,20 @@ export default [
       const screen = body.screen == null || body.screen === "" ? null : String(body.screen);
       if (screen != null && !SCREEN[screen]) fail("알 수 없는 화면입니다.");
       const S = numOpt(body.session_id, "회차"), K = numOpt(body.class_id, "반");
-      const st = body.student_id == null || body.student_id === "" ? null : str(body.student_id, 40);
-      if (st != null && !UUID.test(st)) fail("학생이 올바르지 않습니다.");
+      const st = uuidOpt(body.student_id, "학생");
       const limit = body.limit == null ? 50 : numIn(body.limit, "개수");
       if (limit > 100) fail("한 번에 100개까지입니다.");
-      const cur = body.before && typeof body.before === "object" ? body.before as Record<string, unknown> : null;
+      if (body.before != null && (typeof body.before !== "object" || Array.isArray(body.before))) fail("넘김 기준이 올바르지 않습니다.");
+      const cur = body.before ? body.before as Record<string, unknown> : null;
       const curAt = cur ? str(cur.at, 40) : null, curId = cur ? numIn(cur.id, "넘김 기준", -Number.MAX_SAFE_INTEGER) : 0;
-      if (cur && !curAt) fail("넘김 기준이 올바르지 않습니다.");
+      if (cur && (!curAt || !validAt(curAt))) fail("넘김 기준이 올바르지 않습니다.");
       // 영역마다 권한 + 열림
       const sw = await areaOpen(tx, me, ws, "scores_weekly"), cls = await areaOpen(tx, me, ws, "class");
       const targets = (screen ? SCREEN[screen] : ALL).filter((x) => (SW.includes(x) ? !!sw : !!cls));
       if (!targets.length) fail("이 기록을 볼 권한이 없습니다.", 403, "forbidden");
       const ready = await changeLogReady(tx);
       const rows: Record<string, unknown>[] = ready ? await tx`
-        select l.id::int as id, l.at, l.at::text as at_raw, l.course_id::int as course_id, l.term_id::int as term_id, l.target, l.kind, l.field,
-               l.session_id::int as session_id, l.class_id::int as class_id, l.subject_id::int as subject_id, l.student_id::text as student_id, l.ref_id::int as ref_id,
-               l.before, l.after, l.label, coalesce(u.name, '') as by_name, s.name as sname, s.name_no, ${LATER(tx)} as later
+        select ${COLS(tx)}, l.at, l.at::text as at_raw, to_char(l.at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at_ord, l.label, coalesce(u.name, '') as by_name, s.name as sname, s.name_no
         from class.change_log l left join core.users u on u.email = l.email left join people.students s on s.id = l.student_id and s.workspace_id = ${ws}
         where l.workspace_id = ${ws} and l.course_id = ${cid} and l.target = any(${targets})
           and (${termId}::bigint is null or l.term_id = ${termId} or l.term_id is null)
@@ -96,7 +85,7 @@ export default [
         order by l.at desc, l.id desc limit ${limit + 1}` : [];
       // 반 이동 내역(core.audit_log): 반편성 기록을 보는 경우만(회차·반을 고른 조회에는 없음)
       const audits: Record<string, unknown>[] = targets.includes("roster") && S == null && K == null ? await tx`
-        select a.id::int as id, a.at, a.at::text as at_raw, coalesce(u.name, '') as by_name, coalesce(a.detail->>'what', a.action) as what,
+        select a.id::int as id, a.at, a.at::text as at_raw, to_char(a.at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at_ord, coalesce(u.name, '') as by_name, coalesce(a.detail->>'what', a.action) as what,
                a.detail->>'student_id' as student_id, a.detail->'changes' as changes, s.name as sname, s.name_no
         from core.audit_log a left join core.users u on u.email = a.email
              left join people.students s on s.id = case when a.detail->>'student_id' ~* ${UUID.source} then (a.detail->>'student_id')::uuid end and s.workspace_id = ${ws}
@@ -105,13 +94,13 @@ export default [
           and (${st}::text is null or a.detail->>'student_id' = ${st}::text)
           ${ready ? tx`and not exists (select 1 from class.change_log c where c.target = 'roster' and c.course_id = ${cid} and c.student_id::text = a.detail->>'student_id' and c.at = a.at)` : tx``}
           ${curAt ? tx`and (a.at, -a.id) < (${curAt}::timestamptz, ${curId}::bigint)` : tx``}
-        order by a.at desc, a.id desc limit ${limit + 1}` : [];
+        order by a.at desc, a.id asc limit ${limit + 1}` : []; // JS 정렬(번호 -a.id 큰 것 먼저)·넘김 기준 (a.at, -a.id) 와 같은 방향(검수 중간-4)
       const events: Record<string, unknown>[] = [...rows.map((r): Record<string, unknown> => ({ ...r, src: "c" })), ...audits.map((a): Record<string, unknown> => ({ ...a, id: -Number(a.id), src: "a" }))]
-        .sort((x, y) => String(y.at_raw).localeCompare(String(x.at_raw)) || Number(y.id) - Number(x.id));
+        .sort((x, y) => (String(y.at_ord) > String(x.at_ord) ? 1 : String(y.at_ord) < String(x.at_ord) ? -1 : Number(y.id) - Number(x.id)));
       const page = events.slice(0, limit);
       const more = events.length > limit;
-      const sc = { sw: sw ? await teacherScope(tx, ws, me, sw, { course_id: cid }) : null, cls: cls ? await teacherScope(tx, ws, me, cls, { course_id: cid }) : null };
-      const canUndo = await writable(tx, page.filter((r) => r.src === "c"), { sw: !!sw && sw.role !== "viewer", cls: !!cls && cls.role !== "viewer" }, sc);
+      // can_undo = 되돌리기(classUndo)와 같은 판정 하나(lib/class_undo.ts undoWhy — 검수 중간-2). 열람이면 영역 편집 권한이 없어 모두 false
+      const why = await undoWhy(tx, ws, me, page.filter((r) => r.src === "c") as unknown as ULog[]);
       const out: Record<string, unknown>[] = [];
       for (const r of page) {
         const name = r.sname != null ? label(r.sname, r.name_no) : "";
@@ -129,45 +118,44 @@ export default [
         const tg = r.target as Target, f = String(r.field);
         out.push({ key: `c${r.id}`, id: r.id, at: r.at, by_name: r.by_name, target: tg, target_ko: TARGET_KO[tg], kind: r.kind, kind_ko: kindKo(tg, String(r.kind), f, r.after),
           field: f, field_ko: FIELD_KO[tg]?.[f] ?? f, label: r.label, student_id: r.student_id, name, session_id: r.session_id, class_id: r.class_id,
-          subject_id: r.subject_id, ref_id: r.ref_id, before: r.before, after: r.after, before_ko: valueKo(tg, f, r.before), after_ko: valueKo(tg, f, r.after), can_undo: canUndo(r) });
+          subject_id: r.subject_id, ref_id: r.ref_id, before: r.before, after: r.after, before_ko: valueKo(tg, f, r.before), after_ko: valueKo(tg, f, r.after), can_undo: why.get(Number(r.id)) === null });
       }
       const last = page.at(-1);
       return { ok: true, ready, rows: out, next: more && last ? { at: String(last.at_raw), id: Number(last.id) } : null };
     },
   }),
 
-  /** 한 건 되돌리기(성적 칸 · 반편성 칸 · 진도 칸). 보냄: { log_id }. 받음: { ok, target, field, value, ver, log_id(되돌림 기록) } */
+  /** 한 건 되돌리기(성적 칸 · 반편성 칸 · 진도 칸). 보냄: { log_id }. 받음: { ok, target, field, value, ver, log_id(되돌림 기록) }
+   *  거절은 목록의 can_undo 와 같은 판정(undoWhy) — 잠그기 전에 한 번(권한·대상), 잠근 뒤 다시 한 번(그사이 바뀐 것). */
   defineAction({
     name: "classUndo", who: { area: ["class", "scores_weekly"], need: "editor" },
     run: async ({ tx, ws, body, me }) => {
       const id = numIn(body.log_id, "기록 번호");
       if (!(await changeLogReady(tx))) fail("바뀐 내역 표(0020)가 아직 없어 되돌릴 수 없습니다.", 503, "not_ready");
-      const [L] = await tx`select id::int as id, course_id::int as course_id, term_id::int as term_id, target, kind, field, session_id::int as session_id,
-                                  class_id::int as class_id, subject_id::int as subject_id, student_id::text as student_id, ref_id::int as ref_id, before, after, row_new
-                           from class.change_log where id = ${id} and workspace_id = ${ws}`;
-      if (!L) fail("없는 기록입니다.", 404, "not_found");
-      if (!UNDO.includes(L.target as Target) || !UNDO_KINDS.includes(String(L.kind))) fail("이 기록은 보기만 합니다(되돌리기는 성적·반편성·진도 칸만).", 400, "not_undoable");
-      const area = L.target === "record" ? "scores_weekly" : "class";
-      const acc = await areaOpen(tx, me, ws, area, "editor");
-      if (!acc) fail("이 기록을 되돌릴 권한이 없습니다.", 403, "forbidden");
-      const f = String(L.field);
-      const latest = async () => {
-        const [x] = await tx`select ${LATER(tx)} as later from class.change_log l where l.id = ${id}`;
-        if (x.later) fail("이 칸을 그 뒤에 고친 기록이 있어 되돌릴 수 없습니다. 가장 최근 기록부터 되돌려 주세요.", 409, "not_latest");
-      };
-      const conflict = () => fail("지금 값이 그 기록의 '이후' 값과 달라 되돌릴 수 없습니다. 새로 불러와 확인해 주세요.", 409, "cell_conflict");
+      const read = async () => (await tx`select ${COLS(tx)} from class.change_log l where l.id = ${id} and l.workspace_id = ${ws}`)[0] as unknown as (ULog & { row_new: boolean }) | undefined;
+      const judge = async (l: ULog) => { const w = (await undoWhy(tx, ws, me, [l])).get(l.id); if (w) fail(w.msg, w.status, w.code); };
+      const L0 = await read();
+      if (!L0) fail("없는 기록입니다.", 404, "not_found");
+      await judge(L0!);
+      const f = String(L0!.field);
+      // 같은 칸 저장과 같은 잠금(성적: 회차 줄 → 학생 / 반편성: 수강 줄 / 진도: 칸 열쇠) 뒤 다시 읽어 판정
+      if (L0!.target === "record") {
+        const c = await cellOf(tx, ws, L0!.session_id, L0!.class_id);
+        await lockCell(tx, c);
+        await lockStudents(tx, c, [String(L0!.student_id)]);
+      } else if (L0!.target === "roster") {
+        await tx`select 1 from class.enrollments where course_id = ${L0!.course_id} and student_id = ${L0!.student_id} for update`;
+      } else {
+        await tx`select pg_advisory_xact_lock(hashtext(${`class-curr|${L0!.ref_id}|${L0!.subject_id}|${L0!.class_id}`}))`;
+      }
+      const L = (await read())!;
+      await judge(L);
       if (L.target === "record") {
         const c = await cellOf(tx, ws, L.session_id, L.class_id);
-        const sc = await teacherScope(tx, ws, me, acc, { term_id: c.term_id });
-        if (sc) mustOwn((await tx`select 1 from class.session_cells where session_id = ${c.session_id} and class_id = ${c.class_id} and staff_id = ${sc.staff}`).length > 0);
-        await lockCell(tx, c);
-        await lockStudents(tx, c, [String(L.student_id)]);
-        await latest();
         const [row] = await tx`select att, book, beh, nt, hw, act, test, mock from class.records where session_id = ${c.session_id} and class_id = ${c.class_id} and student_id = ${L.student_id}`;
         const now = recVal(f as Field, row?.[f]);
-        if (!same(now, L.after)) conflict();
         const put = await putRecord(tx, c, String(L.student_id), f as Field, L.before, me.email, await mockInfo(tx, c));
-        if (L.row_new) { // 이 기록이 만든 줄: 되돌려 모든 칸이 비면 줄을 지운다(저장 전과 같게)
+        if (L.row_new) { // 이 기록이 만든 줄: 되돌려 모든 칸이 비면 줄을 지운다(저장 전과 같게). 남이 다른 칸에 쓴 값이 있으면 줄은 남음
           await tx`delete from class.records where session_id = ${c.session_id} and class_id = ${c.class_id} and student_id = ${L.student_id}
                    and att is null and book is null and beh is null and nt is null and hw is null and act is null and test is null and mock is null`;
         }
@@ -175,27 +163,15 @@ export default [
         return { ok: true, target: "record", field: f, value: put.value, ver: put.ver, log_id: lid ?? null };
       }
       if (L.target === "roster") {
-        const [e] = await tx`select class_id::int as class_id, status, scores, note from class.enrollments where course_id = ${L.course_id} and student_id = ${L.student_id} for update`;
-        if (!e) fail("이 과정의 수강생이 아닙니다.", 404, "not_found");
-        await latest();
-        const sc0 = (e.scores ?? {}) as Record<string, unknown>;
-        const cur: Record<string, unknown> = { class_id: e.class_id, status: e.status, note: e.note ?? "", alg: sc0.alg ?? null, geo: sc0.geo ?? null, com: sc0.com ?? null };
-        if (!same(cur[f], L.after)) conflict();
+        const acc = await areaOpen(tx, me, ws, "class", "editor");
         const val = f === "class_id" ? ((L.before as { id?: unknown } | null)?.id ?? null) : L.before;
-        const r = await rosterWrite(tx, ws, me, acc, { course_id: L.course_id, student_id: L.student_id, field: f, value: val, from: cur[f] }, "undo") as Record<string, unknown>;
-        if (r.conflict) conflict();
+        const r = await rosterWrite(tx, ws, me, acc, { course_id: L.course_id, student_id: L.student_id, field: f, value: val }, "undo") as Record<string, unknown>;
         const [lid] = await tx`select max(id)::int as id from class.change_log where course_id = ${L.course_id} and student_id = ${L.student_id} and target = 'roster' and kind = 'undo'`;
         return { ok: true, target: "roster", field: f, value: r.value ?? null, ver: r.ver, scores: r.scores, log_id: lid?.id ?? null };
       }
       // 진도 칸
-      await tx`select pg_advisory_xact_lock(hashtext(${`class-curr|${L.ref_id}|${L.subject_id}|${L.class_id}`}))`;
-      await latest();
-      const [c] = await tx`select content, important from class.curriculum where week_id = ${L.ref_id} and subject_id = ${L.subject_id} and class_id = ${L.class_id}`;
-      if (!c && !(await tx`select 1 from class.weeks where id = ${L.ref_id}`).length) fail("주차가 지워져 되돌릴 수 없습니다.", 409, "not_latest");
-      const cur: Record<string, unknown> = { content: c ? String(c.content) : "", important: c ? c.important === true : false };
-      if (!same(cur[f], L.after)) conflict();
-      const r = await currWrite(tx, ws, me, acc, { week_id: L.ref_id, subject_id: L.subject_id, class_id: L.class_id, field: f, value: L.before ?? (f === "important" ? false : ""), from: cur[f] }, "undo") as Record<string, unknown>;
-      if (r.conflict) conflict();
+      const acc = await areaOpen(tx, me, ws, "class", "editor");
+      const r = await currWrite(tx, ws, me, acc, { week_id: L.ref_id, subject_id: L.subject_id, class_id: L.class_id, field: f, value: L.before ?? (f === "important" ? false : "") }, "undo") as Record<string, unknown>;
       if (L.row_new) {
         await tx`delete from class.curriculum where week_id = ${L.ref_id} and subject_id = ${L.subject_id} and class_id = ${L.class_id} and content = '' and important = false`;
       }

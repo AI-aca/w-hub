@@ -125,7 +125,7 @@ export default [
       else if (field === "short") val = strIn(body.value, 10, "약어는", String(row.short ?? ""));
       else if (field === "emoji") val = strIn(body.value, 4, "이모지는", String(row.emoji ?? ""));
       else if (field === "category") { val = String(body.value ?? ""); if (!CATS.includes(val as string)) fail("과목 구분은 수학·과학·기타 중 하나입니다."); }
-      else if (field === "sort") val = numIn(body.value, "순서", -1000000);
+      else if (field === "sort") { val = numIn(body.value, "순서", -1000000); if ((val as number) > 1000000) fail("순서이(가) 올바르지 않습니다."); } // int 칸 넘침 500 대신 400(검수 중간-1)
       else if (field === "active") { if (typeof body.value !== "boolean") fail("목록에 보이기는 참·거짓입니다."); val = body.value; }
       else if (field === "starts_on" || field === "ends_on") val = body.value == null || body.value === "" ? null : ymdDate(body.value);
       else val = (await refsOf(tx, ws, cid, { staff_id: body.value })).staff_id; // 담임

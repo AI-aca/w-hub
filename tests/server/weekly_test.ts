@@ -165,7 +165,8 @@ Deno.test({ name: "담임·집중관리·조치 기록", ...opts, fn: async () =
 Deno.test({ name: "과목 경보: 과제 C·D 2회 연속, 성적 입력 칸별, 조치하면 완료", ...opts, fn: async () => {
   const d = (await W(owner, "sessionSave", { term_id: I.term, on_date: "2026-09-12", start_t: "18:30", end_t: "21:30", cells: [{ class_id: I.A, subject_id: I.sub, staff_id: I.staff }] })).json;
   const s2 = d.sessions.find((x: J) => x.on_date === "2026-09-12");
-  await W(tch, "recordSave", { session_id: I.sess.id, class_id: I.A, student_id: I.가학생, field: "hw", value: "C" });
+  // I.sess 는 강사 미지정 칸(담당 강사 tch 는 자기 칸만 저장 — PR #90 높음-1)이므로 원장이 입력, s2 는 tch 담당 칸
+  await W(owner, "recordSave", { session_id: I.sess.id, class_id: I.A, student_id: I.가학생, field: "hw", value: "C" });
   await W(tch, "recordSave", { session_id: s2.id, class_id: I.A, student_id: I.가학생, field: "hw", value: "D" });
   let r = (await W(tch, "alertsTerm", { term_id: I.term })).json;
   const a = r.alerts.find((x: J) => x.rs.some((y: J) => y.t === "hw"));
@@ -184,7 +185,7 @@ Deno.test({ name: "같이 쓰기: 성적 칸 저장과 회차 삭제가 겹쳐�
   const out: string[] = [];
   for (let i = 0; i < 20; i++) {
     const on = `2027-02-${String(i + 1).padStart(2, "0")}`;
-    const d = (await W(owner, "sessionSave", { term_id: I.term, on_date: on, start_t: "10:00", end_t: "12:00", cells: [{ class_id: I.A, subject_id: I.sub }] })).json;
+    const d = (await W(owner, "sessionSave", { term_id: I.term, on_date: on, start_t: "10:00", end_t: "12:00", cells: [{ class_id: I.A, subject_id: I.sub, staff_id: I.staff }] })).json;
     const s = d.sessions.find((x: J) => x.on_date === on);
     const [sv, del] = await Promise.all([
       W(tch, "recordSave", { session_id: s.id, class_id: I.A, student_id: I.가학생, field: "test", value: 77, from: null }),
@@ -201,7 +202,7 @@ Deno.test({ name: "같이 쓰기: 성적 칸 저장과 회차 삭제가 겹쳐�
 
 Deno.test({ name: "같이 쓰기: 고치기 전 값(from)이 지금 값과 다르면 거절, 같은 값 다시 보내기는 통과", ...opts, fn: async () => {
   const on = "2027-03-06";
-  const d = (await W(owner, "sessionSave", { term_id: I.term, on_date: on, start_t: "10:00", end_t: "12:00", cells: [{ class_id: I.A, subject_id: I.sub }] })).json;
+  const d = (await W(owner, "sessionSave", { term_id: I.term, on_date: on, start_t: "10:00", end_t: "12:00", cells: [{ class_id: I.A, subject_id: I.sub, staff_id: I.staff }] })).json;
   const cell = { session_id: d.sessions.find((x: J) => x.on_date === on).id, class_id: I.A, student_id: I.나학생 };
   eq((await W(tch, "recordSave", { ...cell, field: "test", value: 70, from: null })).status, 200);
   const late = await W(owner, "recordSave", { ...cell, field: "test", value: 90, from: null }); // 둘 다 빈 칸을 보고 씀
@@ -222,7 +223,7 @@ Deno.test({ name: "붙여넣기: 다른 반 학생 줄이 섞이면 아무것도
   const r = (await W(owner, "rosterList", { course_id: I.course })).json.rows.find((x: J) => x.student_id === s.id);
   await W(owner, "rosterSave", { course_id: I.course, student_id: s.id, ver: r.ver, class_id: I.B });
   const on = "2027-03-13";
-  const d = (await W(owner, "sessionSave", { term_id: I.term, on_date: on, start_t: "10:00", end_t: "12:00", cells: [{ class_id: I.A, subject_id: I.sub }, { class_id: I.B, subject_id: I.sub }] })).json;
+  const d = (await W(owner, "sessionSave", { term_id: I.term, on_date: on, start_t: "10:00", end_t: "12:00", cells: [{ class_id: I.A, subject_id: I.sub, staff_id: I.staff }, { class_id: I.B, subject_id: I.sub }] })).json;
   const cell = { session_id: d.sessions.find((x: J) => x.on_date === on).id, class_id: I.A };
   const bad = await W(tch, "recordsPaste", { ...cell, field: "test", rows: [{ student_id: I.가학생, value: 60 }, { student_id: s.id, value: 70 }] });
   eq(bad.status, 400, "B반 학생이 섞임");

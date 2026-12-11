@@ -28,6 +28,20 @@ export function uuidIn(v: unknown, what: string): string {
 }
 export const uuidOpt = (v: unknown, what: string): string | null => (v == null || v === "" ? null : uuidIn(v, what));
 
+/** 숫자 값(점수·만점·커트라인) 모양 검사: 숫자 또는 글자만 Number 로 읽는다. 참·거짓·배열·객체는 msg 로 400(Number(true) = 1 · Number([]) = 0 처럼
+ *  숫자로 잘못 읽히지 않게 — PR #90 검수 낮음-3). 범위는 부르는 쪽이 본다(읽은 값이 NaN 이면 그쪽 범위 검사가 거절). */
+export function numVal(v: unknown, msg: string): number {
+  if (typeof v === "number") return v;
+  if (typeof v !== "string" || !v.trim()) fail(msg);
+  return Number(v);
+}
+/** 번호 인자 검사의 오류 글을 옛 글 그대로 두고 싶을 때: numIn 과 같은 규칙(min 이상 정수), 틀리면 msg 로 400 */
+export function numMsg(v: unknown, msg: string, min = 1): number {
+  const n = typeof v === "number" ? v : typeof v === "string" && /^\s*-?\d+\s*$/.test(v) ? Number(v) : NaN;
+  if (!Number.isSafeInteger(n) || n < min) fail(msg);
+  return n;
+}
+
 export function str(v: unknown, max: number): string {
   if (v == null) return "";
   // deno-lint-ignore no-control-regex

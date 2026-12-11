@@ -3,7 +3,9 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { hhmm, refsOf, sameVer, termOf, ymdDate } from "../../lib/scope.ts";
-import { fail, str } from "../../lib/util.ts";
+import { fail, numIn, numMsg, str } from "../../lib/util.ts";
+/** 고칠 줄 번호(없으면 새 줄): 빈 값·0 은 새 줄(옛 화면 그대로), 그 밖은 1 이상 정수만(검수 PR #90 중간-1) */
+const rowId = (v: unknown, what: string) => (v == null || v === "" || v === 0 ? 0 : numIn(v, what));
 import { type Change, diffs, logChanges } from "../../lib/class_change.ts";
 import { cellChanges, cellsSnap, SESSION_FIELDS, sessionLabel, sessionRow, SLOT_FIELDS, slotLabel, slotRow } from "../../lib/class_tt.ts";
 import cells from "./cells.ts";
@@ -14,6 +16,7 @@ async function cellsOf(tx: Tx, ws: string, courseId: number, raw: unknown): Prom
   if (!Array.isArray(raw)) return [];
   const out: Cell[] = [];
   for (const c of raw.slice(0, 40) as Record<string, unknown>[]) {
+    if (!c || typeof c !== "object" || Array.isArray(c)) fail("칸 모양이 올바르지 않습니다.");
     const r = await refsOf(tx, ws, courseId, c);
     if (r.class_id == null) fail("반이 없는 칸이 있습니다.");
     if (out.some((x) => x.class_id === r.class_id)) fail("같은 반이 두 번 들어갔습니다.");
@@ -55,11 +58,11 @@ export default [
     name: "slotSave", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const wd = Number(body.weekday);
+      const wd = numMsg(body.weekday, "요일을 고르세요.", 0);
       if (!Number.isInteger(wd) || wd < 0 || wd > 6) fail("요일을 고르세요.");
       const v = { weekday: wd, start_t: hhmm(body.start_t), end_t: hhmm(body.end_t) };
       const cells = await cellsOf(tx, ws, t.course_id, body.cells);
-      let id = body.id ? Number(body.id) : 0;
+      let id = rowId(body.id, "시간대");
       let was: Record<string, unknown> | null = null, wasCells = new Map();
       if (id) {
         const [s] = await tx`select ver from class.slots where id = ${id} and term_id = ${t.id} for update`;
@@ -88,8 +91,9 @@ export default [
     name: "slotDelete", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const was = await slotRow(tx, Number(body.id) || 0);
-      const [r] = await tx`delete from class.slots where id = ${Number(body.id)} and term_id = ${t.id} returning id::int as id`;
+      const sid = numIn(body.id, "시간대");
+      const was = await slotRow(tx, sid);
+      const [r] = await tx`delete from class.slots where id = ${sid} and term_id = ${t.id} returning id::int as id`;
       if (!r) fail("없는 시간대입니다.", 404, "not_found");
       await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "slot", kind: "delete", ref_id: r.id, before: was, after: null, label: slotLabel(was) }]);
       await log(tx, me.email, "시간표 요약 삭제", { term_id: t.id, slot_id: r.id }, ws, "class");
@@ -109,7 +113,7 @@ export default [
         updated_by: me.email,
       };
       const cells = kind === "holiday" ? [] : await cellsOf(tx, ws, t.course_id, body.cells);
-      let id = body.id ? Number(body.id) : 0;
+      let id = rowId(body.id, "회차");
       let renamed = 0, was: Record<string, unknown> | null = null, wasCells = new Map(), others: number[] = [];
       if (id) {
         // '같이 바꾸기'면 이 회차와 같은 주차 이름 회차를 회차 번호 순서로 먼저 모두 잠근다. 두 분이 같은 주의 다른 회차를 동시에
@@ -163,7 +167,7 @@ export default [
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
       // 회차 줄을 먼저 잠근다: 성적 칸 저장(recordSave·recordsPaste)도 이 줄을 잠그므로, 성적 확인과 지우기 사이에 성적이 들어와 함께 지워지지 않는다(D1).
-      const [s] = await tx`select id from class.sessions where id = ${Number(body.id)} and term_id = ${t.id} for update`;
+      const [s] = await tx`select id from class.sessions where id = ${numIn(body.id, "회차")} and term_id = ${t.id} for update`;
       if (!s) fail("없는 회차입니다.", 404, "not_found");
       if ((await tx`select 1 from class.records where session_id = ${s.id} limit 1`).length) fail("성적이 입력된 회차는 지울 수 없습니다. 성적을 먼저 지우세요.");
       const was = await sessionRow(tx, s.id as number);

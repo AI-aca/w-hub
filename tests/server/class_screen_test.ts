@@ -46,7 +46,7 @@ Deno.test({ name: "준비: 계정(원장·실전특강 관리·담당 강사 둘
   await sql`drop table if exists class.change_log`;
   const mig = await Deno.readTextFile(MIG);
   await sql.unsafe(mig); await sql.unsafe(mig);
-  eq((await sql`select count(*)::int as n from pg_indexes where schemaname = 'class' and tablename = 'change_log'`)[0].n, 6, "빈 DB 두 번: 색인 다섯 + 기본 키");
+  eq((await sql`select count(*)::int as n from pg_indexes where schemaname = 'class' and tablename = 'change_log'`)[0].n, 9, "빈 DB 두 번: 색인 여덟 + 기본 키");
   await sql`drop table class.change_log`;
   T.owner = await login("owner@test.kr", "가상원장");
   await ready("class", true); await ready("scores_weekly", true);
@@ -118,14 +118,14 @@ Deno.test({ name: "배포 순서: 0020 이 없는 DB(표를 지운 상태)에서
   eq((await sql`select count(*)::int as n from class.change_log`)[0].n, 0, "새 표는 비어 있음(옛 기록을 옮기지 않음)");
 }});
 
-Deno.test({ name: "0020 표: RLS·정책 whub_app_all 하나·공개 키 권한 0·번호표 권한·외래 키는 작업공간 하나뿐(딸려 지워지지 않음)·색인 다섯", ...opts, fn: async () => {
+Deno.test({ name: "0020 표: RLS·정책 whub_app_all 하나·공개 키 권한 0·번호표 권한·외래 키는 작업공간 하나뿐(딸려 지워지지 않음)·색인 여덟", ...opts, fn: async () => {
   eq((await sql`select relrowsecurity from pg_class where oid = 'class.change_log'::regclass`)[0].relrowsecurity, true);
   eq((await sql`select policyname from pg_policies where schemaname = 'class' and tablename = 'change_log'`).map((r) => r.policyname), ["whub_app_all"]);
   eq((await sql`select count(*)::int as n from information_schema.role_table_grants where table_schema = 'class' and table_name = 'change_log' and grantee in ('anon', 'authenticated')`)[0].n, 0);
   eq((await sql`select has_sequence_privilege('whub_app', 'class.change_log_id_seq', 'usage') as u`)[0].u, true);
   eq((await sql`select confrelid::regclass::text as t from pg_constraint where conrelid = 'class.change_log'::regclass and contype = 'f'`).map((r) => r.t), ["core.workspaces"]);
   eq((await sql`select indexname from pg_indexes where schemaname = 'class' and tablename = 'change_log' and indexname <> 'change_log_pkey' order by 1`).map((r) => r.indexname),
-    ["change_log_cell_idx", "change_log_course_idx", "change_log_email_idx", "change_log_student_idx", "change_log_term_idx"]);
+    ["change_log_cell_idx", "change_log_course_idx", "change_log_email_idx", "change_log_rec_later_idx", "change_log_ref_idx", "change_log_ros_later_idx", "change_log_student_idx", "change_log_term_idx"]);
 }});
 
 Deno.test({ name: "S1 반편성 칸 저장: 칸 이름 + from · 이미 그 값 · 충돌(200 conflict) · 같은 학생 다른 칸은 서로 안 막음 · 옛 ver 길 그대로 · 담당 강사는 맡은 반만 · 권한", ...opts, fn: async () => {
@@ -490,15 +490,362 @@ Deno.test({ name: "0020 뒤 지금 화면의 응답 모양 그대로: recordSave
   ok("sessions" in d && "renamed" in d);
 }});
 
-Deno.test({ name: "첫 화면 '이어서 하기': 실전특강 성적 칸 하나 입력(recordSave)도 '성적 입력'으로 잡힘 · 성적 영역을 닫으면 빠짐 · 0020 전 서버도 멈추지 않음", ...opts, fn: async () => {
+Deno.test({ name: "첫 화면 '이어서 하기': 실전특강 성적 칸 하나 입력(recordSave)도 '성적 입력'으로 잡힘 · 성적 영역을 닫으면 빠짐 · 0020 전 서버도 멈추지 않음 · 낮음-1(붙여넣기 표시·지운 칸 31건)", ...opts, fn: async () => {
   ok200(await W("t2", "recordSave", { session_id: I.s1, class_id: I.B, student_id: I.가상다, field: "hw", value: "B" }));
   const home = async (u: string) => ok200(await call({ action: "homeData", token: T[u], ws: "weiz" })).recent as J[];
   const r = (await home("t2"))[0];
   eq([r.did, r.go.menu, r.go.params?.session_id, r.go.params?.class_id], ["성적 입력", "class", I.s1, I.B], JSON.stringify(r));
   ok(r.what.includes("B반"));
+  // 낮음-1a: 붙여넣기 직후 표시가 '성적 붙여넣기' 그대로(paste 기록이 '성적 입력' 후보로 덮지 않음)
+  ok200(await W("t2", "recordsPaste", { session_id: I.s1, class_id: I.B, field: "test", rows: [{ student_id: I.가상다, value: 88 }] }));
+  const rp = (await home("t2"))[0];
+  eq([rp.did, rp.go.params?.session_id, rp.go.params?.class_id], ["성적 붙여넣기", I.s1, I.B], JSON.stringify(rp));
+  // 낮음-1b: 지운(없는) 칸의 기록 31건이 있어도 30건 한도를 먹어 살아 있는 칸을 밀어내지 않음
+  await sql`insert into class.change_log (workspace_id, course_id, term_id, target, session_id, class_id, student_id, field, kind, before, after, label, email, at)
+            select 'weiz', ${I.course}, ${I.term}, 'record', 990000 + g, ${I.B}, ${I.가상다}, 'test', 'edit', 'null'::jsonb, '50'::jsonb, '지운칸', 'b5t2@test.kr', now() + (g * interval '1 second')
+            from generate_series(1, 31) as g`;
+  const r2 = await home("t2");
+  ok(r2.some((x) => x.go.params?.session_id === I.s1 && x.go.params?.class_id === I.B), "지운 칸 31건 뒤의 살아 있는 칸이 보임");
+  await sql`delete from class.change_log where session_id >= 990000`;
   await ready("scores_weekly", false);
   ok((await home("t2")).every((x) => x.did !== "성적 입력"), "닫힌 영역은 빠짐");
   await ready("scores_weekly", true);
+}});
+
+Deno.test({ name: "검수 높음-1: recordSave(from 있음/없음)·recordsPaste 담당 강사 범위(자기 칸 200 · 남의 칸·강사 미지정 칸 403 not_mine · 강사 미연결 편집·관리·원장 200)", ...opts, fn: async () => {
+  // 강사가 정해지지 않은 칸이 있는 회차 하나 추가
+  const d = ok200(await W("owner", "sessionSave", { term_id: I.term, on_date: "2025-03-22", start_t: "18:30", end_t: "21:30", week_label: "3주차",
+    cells: [{ class_id: I.A, subject_id: I.alg, staff_id: null }, { class_id: I.B, subject_id: I.phy, staff_id: I.S2 }] }));
+  const s3 = d.sessions.find((s: J) => s.on_date === "2025-03-22");
+  // 남의 칸(t1 → B반): recordSave(from 없음/있음) · recordsPaste 모두 403 not_mine
+  const r1 = await W("t1", "recordSave", { session_id: I.s1, class_id: I.B, student_id: I.가상다, field: "test", value: 77 });
+  eq(code(r1), [403, "not_mine"]);
+  ok(String(r1.json.error).includes("담당"), "쉬운 말 안내 글");
+  eq(code(await W("t1", "recordSave", { session_id: I.s1, class_id: I.B, student_id: I.가상다, field: "test", value: 77, from: null })), [403, "not_mine"]);
+  eq(code(await W("t1", "recordsPaste", { session_id: I.s1, class_id: I.B, field: "hw", rows: [{ student_id: I.가상다, value: "A" }] })), [403, "not_mine"]);
+  // 강사가 정해지지 않은 칸(s3 A반): 담당 강사 t1 은 sessionCellSave 와 똑같이 403 not_mine
+  eq(code(await W("t1", "recordSave", { session_id: s3.id, class_id: I.A, student_id: I.가상가, field: "test", value: 55 })), [403, "not_mine"]);
+  eq(code(await W("t1", "recordsPaste", { session_id: s3.id, class_id: I.A, field: "hw", rows: [{ student_id: I.가상가, value: "A" }] })), [403, "not_mine"]);
+  // 강사 연결 없는 편집(ed) · 관리(adm) · 원장(owner)은 남의 칸·강사 미지정 칸 모두 200
+  ok200(await W("ed", "recordSave", { session_id: s3.id, class_id: I.A, student_id: I.가상가, field: "test", value: 55, from: null }));
+  ok200(await W("adm", "recordSave", { session_id: I.s1, class_id: I.B, student_id: I.가상다, field: "act", value: 1 }));
+  ok200(await W("owner", "recordsPaste", { session_id: I.s1, class_id: I.B, field: "act", rows: [{ student_id: I.가상다, value: 2 }] }));
+  // 자기 칸(t1 → s1 A반): recordSave(from 없음/있음) · recordsPaste 모두 200
+  ok200(await W("t1", "recordSave", { session_id: I.s1, class_id: I.A, student_id: I.가상가, field: "act", value: 1 }));
+  ok200(await W("t1", "recordSave", { session_id: I.s1, class_id: I.A, student_id: I.가상가, field: "act", value: 2, from: 1 }));
+  ok200(await W("t1", "recordsPaste", { session_id: I.s1, class_id: I.A, field: "act", rows: [{ student_id: I.가상가, value: 3 }] }));
+}});
+
+Deno.test({ name: "검수 중간-2: can_undo 와 classUndo 일치(6가지 경로 — 만점 줄임 · 평가 회차 해제 · 회차 칸 삭제 뒤 · 담당 강사 타 반 복귀 · 숨긴 반 복귀 · 다학기 강사 범위)", ...opts, fn: async () => {
+  const canOf = async (u: string, logId: number, q: J = { course_id: I.course, limit: 100 }) => {
+    const r = ok200(await W(u, "classLog", q)).rows.find((x: J) => x.id === logId);
+    ok(r, `log ${logId} 가 목록에 있어야 함`);
+    return r.can_undo as boolean;
+  };
+  // 1) 만점 줄임(record.mock): 90 -> 40 저장 뒤 만점 100 -> 60 축소 → can_undo false, classUndo 400
+  const sM = ok200(await W("owner", "sessionSave", { term_id: I.term, on_date: "2025-03-29", start_t: "18:30", end_t: "21:30", week_label: "4주차", mock: true,
+    cells: [{ class_id: I.A, subject_id: I.alg, staff_id: I.S1 }] })).sessions.find((s: J) => s.on_date === "2025-03-29");
+  ok200(await W("adm", "mockMaxSave", { term_id: I.term, session_id: sM.id, subject_id: I.alg, max_score: 100 }));
+  ok200(await W("t1", "recordSave", { session_id: sM.id, class_id: I.A, student_id: I.가상가, field: "mock", value: 90 }));
+  ok200(await W("t1", "recordSave", { session_id: sM.id, class_id: I.A, student_id: I.가상가, field: "mock", value: 40 }));
+  const lm1 = (await lastLog("record", "mock")).id;
+  eq(await canOf("t1", lm1, { term_id: I.term, screen: "input", session_id: sM.id, class_id: I.A }), true);
+  ok200(await W("adm", "mockMaxSave", { term_id: I.term, session_id: sM.id, subject_id: I.alg, max_score: 60 }));
+  eq(await canOf("t1", lm1, { term_id: I.term, screen: "input", session_id: sM.id, class_id: I.A }), false, "만점 축소 뒤 can_undo false");
+  eq(code(await W("t1", "classUndo", { log_id: lm1 }))[0], 400);
+
+  // 2) 평가 회차 해제(record.mock): 40 -> null 뒤 sessionSave(mock: false) → can_undo false, classUndo 400
+  ok200(await W("t1", "recordSave", { session_id: sM.id, class_id: I.A, student_id: I.가상가, field: "mock", value: null }));
+  const lm2 = (await lastLog("record", "mock")).id;
+  const sMnow = await sess(sM.id);
+  ok200(await W("owner", "sessionSave", { term_id: I.term, id: sM.id, ver: sMnow.ver, on_date: sMnow.on_date, start_t: sMnow.start_t, end_t: sMnow.end_t, week_label: sMnow.week_label, mock: false, cells: sMnow.cells }));
+  eq(await canOf("t1", lm2, { term_id: I.term, screen: "input", session_id: sM.id, class_id: I.A }), false, "평가 회차 해제 뒤 can_undo false");
+  eq(code(await W("t1", "classUndo", { log_id: lm2 }))[0], 400);
+
+  // 3) 회차 칸 삭제 뒤(record row_new undo 후 sessionCellSave remove: true) → can_undo false, classUndo 404
+  const sD = ok200(await W("owner", "sessionSave", { term_id: I.term, on_date: "2025-04-05", start_t: "18:30", end_t: "21:30", week_label: "5주차",
+    cells: [{ class_id: I.A, subject_id: I.alg, staff_id: I.S1 }] })).sessions.find((s: J) => s.on_date === "2025-04-05");
+  ok200(await W("t1", "recordSave", { session_id: sD.id, class_id: I.A, student_id: I.가상가, field: "att", value: "결석" }));
+  const ld1 = (await lastLog("record", "att")).id;
+  const u1 = ok200(await W("t1", "classUndo", { log_id: ld1 }));
+  ok200(await W("ed", "sessionCellSave", { term_id: I.term, session_id: sD.id, class_id: I.A, remove: true }));
+  eq(await canOf("t1", u1.log_id, { term_id: I.term, screen: "input", session_id: sD.id, class_id: I.A }), false, "회차 칸 삭제 뒤 can_undo false");
+  eq(code(await W("t1", "classUndo", { log_id: u1.log_id })), [404, "not_found"]);
+
+  // 4) 담당 강사의 타 반 복귀(roster.class_id) + 5) 숨긴 반 복귀(roster.class_id)
+  ok200(await W("owner", "classSetup", { kind: "class", course_id: I.course, name: "C반" }));
+  const C = ok200(await W("owner", "classMeta")).classes.find((c: J) => c.name === "C반").id;
+  const sC = ok200(await W("owner", "studentSave", { name: "가상씨" })).id;
+  ok200(await W("owner", "rosterAdd", { course_id: I.course, student_ids: [sC] }));
+  ok200(await W("adm", "rosterSave", { course_id: I.course, student_id: sC, field: "class_id", value: C, from: null }));
+  ok200(await W("adm", "rosterSave", { course_id: I.course, student_id: sC, field: "class_id", value: I.A, from: C }));
+  const lr1 = (await lastLog("roster", "class_id")).id;
+  eq(await canOf("t1", lr1, { course_id: I.course, screen: "roster" }), false, "t1 미담당 C반 복귀 → can_undo false");
+  eq(code(await W("t1", "classUndo", { log_id: lr1 })), [403, "not_mine"]);
+  eq(await canOf("adm", lr1, { course_id: I.course, screen: "roster" }), true, "관리자는 복귀 가능");
+  // C반 숨기기 → 관리자도 can_undo false, classUndo 400 class_hidden
+  ok200(await W("adm", "setupCell", { kind: "class", id: C, field: "active", value: false, from: true }));
+  eq(await canOf("adm", lr1, { course_id: I.course, screen: "roster" }), false, "숨긴 반 복귀 → can_undo false");
+  eq(code(await W("adm", "classUndo", { log_id: lr1 })), [400, "class_hidden"]);
+
+  // 6) 다학기 과정의 강사 범위 불일치(curr): 1학기는 t1=A반:대수, 2학기는 t1=B반:물리만
+  ok200(await W("owner", "classSetup", { kind: "term", course_id: I.course, name: "2차", starts_on: "2025-09-01", ends_on: "2025-12-31" }));
+  const t2id = ok200(await W("owner", "classMeta")).terms.find((t: J) => t.name === "2차").id;
+  ok200(await W("owner", "sessionSave", { term_id: t2id, on_date: "2025-09-06", start_t: "18:30", end_t: "21:30", week_label: "1주차",
+    cells: [{ class_id: I.B, subject_id: I.phy, staff_id: I.S1 }] }));
+  const wkT2 = ok200(await W("owner", "weekSave", { term_id: t2id, category: "수학" })).weeks[0];
+  ok200(await W("adm", "currSave", { week_id: wkT2.id, subject_id: I.alg, class_id: I.A, field: "content", value: "2차 대수", from: "" }));
+  const lc2 = (await lastLog("curr", "content")).id;
+  eq(await canOf("t1", lc2, { course_id: I.course, screen: "plan" }), false, "2차 학기 A반:대수는 t1 미담당 → can_undo false");
+  eq(code(await W("t1", "classUndo", { log_id: lc2 })), [403, "not_mine"]);
+  eq(await canOf("adm", lc2, { course_id: I.course, screen: "plan" }), true);
+  ok200(await W("adm", "classUndo", { log_id: lc2 }));
+}});
+
+Deno.test({ name: "검수 중간-4: 옛 반 이동 내역(core.audit_log) 같은 시각 5건을 2건씩 끝까지 넘겨 5건 모두 · 겹침 0 · 0020 기록과 섞였을 때도", ...opts, fn: async () => {
+  const ts = "2025-01-01T00:00:00Z";
+  for (let i = 0; i < 5; i++) {
+    await sql`insert into core.audit_log (workspace_id, email, area, action, detail, at)
+              values ('weiz', 'owner@test.kr', 'class', '수강생 추가', ${sql.json({ what: "수강 추가", course_id: I.course, student_id: I.가상가, changes: { 과정: ["", `옛과정${i}`] } })}, ${ts}::timestamptz)`;
+  }
+  // 같은 시각 0020 기록 3건도 섞음
+  for (let i = 0; i < 3; i++) {
+    await sql`insert into class.change_log (workspace_id, course_id, target, kind, field, student_id, before, after, label, email, at)
+              values ('weiz', ${I.course}, 'roster', 'edit', 'note', ${I.가상나}, ${sql.json(`m${i}`)}, ${sql.json(`m${i + 1}`)}, '', 'owner@test.kr', ${ts}::timestamptz)`;
+  }
+  const all = ok200(await W("owner", "classLog", { course_id: I.course, screen: "roster", limit: 100 })).rows as J[];
+  const sameAtAll = all.filter((r) => new Date(r.at).getTime() === Date.parse(ts));
+  eq(sameAtAll.length, 8, "같은 시각 audit 5건 + 0020 3건 = 8건");
+  const paged: J[] = [];
+  let next: J | null = null;
+  do {
+    const p: J = ok200(await W("owner", "classLog", { course_id: I.course, screen: "roster", limit: 2, ...(next ? { before: next } : {}) }));
+    paged.push(...p.rows);
+    next = p.next;
+  } while (next);
+  const sameAtPaged = paged.filter((r) => new Date(r.at).getTime() === Date.parse(ts));
+  eq(sameAtPaged.map((x) => x.key), sameAtAll.map((x) => x.key), "2건씩 끝까지 넘겨도 8건 모두 일치");
+  eq(new Set(paged.map((x) => x.key)).size, paged.length, "겹침 0건");
+  // 정리(다른 시험에 영향 없게)
+  await sql`delete from core.audit_log where at = ${ts}::timestamptz`;
+  await sql`delete from class.change_log where at = ${ts}::timestamptz`;
+}});
+
+Deno.test({ name: "검수 낮음-2: 빈 진도 줄 처음 만든 저장은 기록 안 남김 · 이미 있는 줄을 비운 뒤 되돌려도 줄 보존", ...opts, fn: async () => {
+  const wk = ok200(await W("owner", "weekSave", { term_id: I.term, category: "수학" })).weeks.at(-1);
+  const n0 = (await logs()).length;
+  ok200(await W("owner", "currSave", { week_id: wk.id, subject_id: I.alg, class_id: I.A, content: "", important: false, ver: 0 }));
+  eq((await logs()).length, n0, "빈 진도 줄 처음 만든 저장은 바뀐 내역 0건");
+  // 이미 있는 줄에 값 넣고 비운 뒤 되돌리기 → 줄 유지·값 복원
+  ok200(await W("t1", "currSave", { week_id: wk.id, subject_id: I.alg, class_id: I.A, field: "content", value: "유지단원", from: "" }));
+  ok200(await W("t1", "currSave", { week_id: wk.id, subject_id: I.alg, class_id: I.A, field: "content", value: "", from: "유지단원" }));
+  const le = (await lastLog("curr", "content")).id;
+  ok200(await W("t1", "classUndo", { log_id: le }));
+  const cu = await sql`select content from class.curriculum where week_id = ${wk.id} and subject_id = ${I.alg} and class_id = ${I.A}`;
+  eq([cu.length, cu[0].content], [1, "유지단원"]);
+}});
+
+Deno.test({ name: "검수 낮음-3 + 동시성 잠금: 점수·만점·커트라인·기준에 boolean/배열/객체/공백 400 · mockMaxSave from 전 값 검사 · mockMaxSave↔recordSave 동시성(만점 초과 0건)", ...opts, fn: async () => {
+  const BAD_VALS: unknown[] = [true, false, [], [1], {}, "   ", "abc"];
+  for (const v of BAD_VALS) {
+    eq(code(await W("adm", "rosterSave", { course_id: I.course, student_id: I.가상가, field: "alg", value: v }))[0], 400, `roster alg=${JSON.stringify(v)}`);
+    eq(code(await W("t1", "recordSave", { session_id: I.s1, class_id: I.A, student_id: I.가상가, field: "test", value: v }))[0], 400, `record test=${JSON.stringify(v)}`);
+    eq(code(await W("adm", "cutSave", { term_id: I.term, round: 1, grp: 0, value: v }))[0], 400, `cut=${JSON.stringify(v)}`);
+    eq(code(await W("adm", "mockMaxSave", { term_id: I.term, session_id: I.s2, subject_id: I.alg, max_score: v, from: 999 }))[0], 400, `mockMax(wrong from)=${JSON.stringify(v)}`);
+  }
+  const cur = ok200(await W("adm", "rulesGet", { course_id: I.course })).rules;
+  for (const v of [true, false, [], [1], {}, ""]) {
+    eq(code(await W("adm", "rulesSave", { course_id: I.course, weights: { ...cur.weights, test: v }, hw_scale: cur.hw_scale, note_penalty: cur.note_penalty, alert: cur.alert, mock_default: cur.mock_default, cat_weights: cur.cat_weights }))[0], 400, `rules=${JSON.stringify(v)}`);
+  }
+  // 동시성 잠금: mockMaxSave(100 -> 60 축소) vs recordSave(mock: 80 입력) 10회 반복 → 만점 넘는 점수 남음 0건
+  const sC = ok200(await W("owner", "sessionSave", { term_id: I.term, on_date: "2025-04-12", start_t: "18:30", end_t: "21:30", week_label: "6주차", mock: true,
+    cells: [{ class_id: I.A, subject_id: I.alg, staff_id: I.S1 }] })).sessions.find((s: J) => s.on_date === "2025-04-12");
+  for (let i = 0; i < 10; i++) {
+    ok200(await W("t1", "recordSave", { session_id: sC.id, class_id: I.A, student_id: I.가상가, field: "mock", value: null }));
+    ok200(await W("adm", "mockMaxSave", { term_id: I.term, session_id: sC.id, subject_id: I.alg, max_score: 100 }));
+    const [rMax, rRec] = await Promise.all([
+      W("adm", "mockMaxSave", { term_id: I.term, session_id: sC.id, subject_id: I.alg, max_score: 60 }),
+      W("t1", "recordSave", { session_id: sC.id, class_id: I.A, student_id: I.가상가, field: "mock", value: 80 }),
+    ]);
+    eq([rMax.status, rRec.status].sort(), [200, 400], `round ${i}: [${rMax.status}, ${rRec.status}]`);
+    const [over] = await sql`select 1 from class.records r join class.mock_max m on m.session_id = r.session_id and m.subject_id = ${I.alg}
+                             where r.session_id = ${sC.id} and r.class_id = ${I.A} and r.mock > m.max_score`;
+    eq(over, undefined, `round ${i}: 만점 넘는 원점수 0건`);
+  }
+}});
+
+Deno.test({ name: "검수 중간-1 퍼징: 실전특강 전 동작(areas/class · areas/weekly 41개)에 비정상 번호·UUID·날짜·sort 상한 주입 → 모두 400, 500 0건", ...opts, fn: async () => {
+  const FUZZ_NUM: unknown[] = [true, false, [], [1], {}, 1.5, "abc", -1, 0, 1e20];
+  const FUZZ_OPT_ZERO: unknown[] = [true, false, [], [1], {}, 1.5, "abc", -1, 1e20];
+  const BAD_UUID: unknown[] = ["not-uuid", "123", true, [], {}];
+  const wk = (await term()).weeks[0].id;
+  const evs = ok200(await W("owner", "eventSave", { term_id: I.term, on_date: "2025-03-10", title: "일정" })).events;
+  const evId = evs[0].id;
+  const fuId = ok200(await W("owner", "followupSave", { term_id: I.term, student_id: I.가상가, on_date: "2025-03-10", kind: "기타", body: "메모" })).id;
+  const cases: [string, J, string, unknown[]][] = [
+    // areas/class (22 동작 — classMeta 는 인자 없음)
+    ["classSetup", { kind: "term", course_id: I.course, name: "x" }, "course_id", FUZZ_NUM],
+    ["classSetup", { kind: "class", course_id: I.course, name: "x" }, "id", FUZZ_NUM],
+    ["classSetup", { kind: "class", course_id: I.course, name: "x" }, "sort", [true, false, [], [1], {}, 1.5, "abc", 3000000000, -3000000000, 1e20]],
+    ["classSetup", { kind: "class", course_id: I.course, name: "x" }, "homeroom_staff_id", BAD_UUID],
+    ["classUsage", {}, "course_id", FUZZ_NUM],
+    ["classOrder", { ids: [I.A, I.B] }, "course_id", FUZZ_NUM],
+    ["classOrder", { course_id: I.course }, "ids", FUZZ_NUM.map((x) => [x])],
+    ["classTerm", {}, "term_id", FUZZ_NUM],
+    ["slotSave", { weekday: 1, start_t: "10:00", end_t: "12:00", cells: [] }, "term_id", FUZZ_NUM],
+    ["slotSave", { term_id: I.term, weekday: 1, start_t: "10:00", end_t: "12:00", cells: [] }, "id", FUZZ_OPT_ZERO],
+    ["slotSave", { term_id: I.term, start_t: "10:00", end_t: "12:00", cells: [] }, "weekday", [true, false, [], [1], {}, 1.5, "abc", -1, 7, 1e20]],
+    ["slotSave", { term_id: I.term, weekday: 1, start_t: "10:00", end_t: "12:00" }, "cells", [[{ class_id: I.A, subject_id: "abc" }], [{ class_id: I.A, staff_id: "not-uuid" }], [null]]],
+    ["slotDelete", { term_id: I.term }, "id", FUZZ_NUM],
+    ["sessionSave", { on_date: "2025-05-01", start_t: "10:00", end_t: "12:00", cells: [] }, "term_id", FUZZ_NUM],
+    ["sessionSave", { term_id: I.term, on_date: "2025-05-01", start_t: "10:00", end_t: "12:00", cells: [] }, "id", FUZZ_OPT_ZERO],
+    ["sessionDelete", { term_id: I.term }, "id", FUZZ_NUM],
+    ["sessionsFromSlots", { dates: {} }, "term_id", FUZZ_NUM],
+    ["slotCellSave", { slot_id: I.slot, class_id: I.A, field: "note", value: "a" }, "term_id", FUZZ_NUM],
+    ["slotCellSave", { term_id: I.term, class_id: I.A, field: "note", value: "a" }, "slot_id", FUZZ_NUM],
+    ["slotCellSave", { term_id: I.term, slot_id: I.slot, class_id: I.A, field: "subject_id" }, "value", FUZZ_NUM],
+    ["slotCellSave", { term_id: I.term, slot_id: I.slot, class_id: I.A, field: "staff_id" }, "value", BAD_UUID],
+    ["sessionCellSave", { session_id: I.s1, class_id: I.A, field: "note", value: "a" }, "term_id", FUZZ_NUM],
+    ["sessionCellSave", { term_id: I.term, class_id: I.A, field: "note", value: "a" }, "session_id", FUZZ_NUM],
+    ["sessionCellSave", { term_id: I.term, session_id: I.s1, class_id: I.A, field: "subject_id" }, "value", FUZZ_NUM],
+    ["sessionCellSave", { term_id: I.term, session_id: I.s1, class_id: I.A, field: "staff_id" }, "value", BAD_UUID],
+    ["setupCell", { kind: "class", field: "short", value: "a" }, "id", FUZZ_NUM],
+    ["setupCell", { kind: "class", id: I.A, field: "sort" }, "value", [true, false, [], [1], {}, 1.5, "abc", 3000000000, -3000000000, 1e20]],
+    ["setupCell", { kind: "class", id: I.A, field: "homeroom_staff_id" }, "value", BAD_UUID],
+    ["weekSave", { category: "수학", label: "x" }, "term_id", FUZZ_NUM],
+    ["weekSave", { term_id: I.term, category: "수학", remove: true }, "id", FUZZ_NUM],
+    ["weekSave", { term_id: I.term, category: "수학", label: "x" }, "no", [true, false, [], [1], {}, 1.5, "abc", -1, 201, 1e20]],
+    ["currSave", { subject_id: I.alg, class_id: I.A, field: "content", value: "x" }, "week_id", FUZZ_NUM],
+    ["currSave", { week_id: wk, class_id: I.A, field: "content", value: "x" }, "subject_id", FUZZ_NUM],
+    ["currSave", { week_id: wk, subject_id: I.alg, field: "content", value: "x" }, "class_id", FUZZ_NUM],
+    ["eventSave", { on_date: "2025-03-10", title: "x" }, "term_id", FUZZ_NUM],
+    ["eventSave", { term_id: I.term, remove: true }, "id", FUZZ_NUM],
+    ["rosterList", {}, "course_id", FUZZ_NUM],
+    ["rosterHistory", {}, "course_id", FUZZ_NUM],
+    ["rosterCandidates", {}, "course_id", FUZZ_NUM],
+    ["rosterAdd", { student_ids: [I.가상가] }, "course_id", FUZZ_NUM],
+    ["rosterAdd", { course_id: I.course }, "student_ids", BAD_UUID.map((x) => [x])],
+    ["rosterSave", { student_id: I.가상가, field: "note", value: "x" }, "course_id", FUZZ_NUM],
+    ["rosterSave", { course_id: I.course, field: "note", value: "x" }, "student_id", BAD_UUID],
+    ["rosterSave", { course_id: I.course, student_id: I.가상가, field: "class_id" }, "value", FUZZ_NUM],
+    ["classLog", {}, "course_id", FUZZ_NUM],
+    ["classLog", { course_id: I.course }, "term_id", FUZZ_NUM],
+    ["classLog", { course_id: I.course }, "session_id", FUZZ_NUM],
+    ["classLog", { course_id: I.course }, "class_id", FUZZ_NUM],
+    ["classLog", { course_id: I.course }, "student_id", BAD_UUID],
+    ["classLog", { course_id: I.course }, "before", [true, [], "abc", { at: "not-a-date", id: 1 }, { at: "2026-99-99 00:00:00Z", id: 1 }, { at: "2026-02-30 12:00:00Z", id: 1 }, { at: "2025-03-01 00:00:00Z", id: "abc" }]],
+    ["classUndo", {}, "log_id", FUZZ_NUM],
+    // areas/weekly (19 동작)
+    ["weeklySheet", { class_id: I.A }, "session_id", FUZZ_NUM],
+    ["weeklySheet", { session_id: I.s1 }, "class_id", FUZZ_NUM],
+    ["recordSave", { class_id: I.A, student_id: I.가상가, field: "test", value: 10 }, "session_id", FUZZ_NUM],
+    ["recordSave", { session_id: I.s1, student_id: I.가상가, field: "test", value: 10 }, "class_id", FUZZ_NUM],
+    ["recordSave", { session_id: I.s1, class_id: I.A, field: "test", value: 10 }, "student_id", BAD_UUID],
+    ["recordsPaste", { class_id: I.A, field: "test", rows: [{ student_id: I.가상가, value: 10 }] }, "session_id", FUZZ_NUM],
+    ["recordsPaste", { session_id: I.s1, class_id: I.A, field: "test" }, "rows", [...BAD_UUID.map((x) => [{ student_id: x, value: 10 }]), [null], [123]]],
+    ["mockMaxList", {}, "term_id", FUZZ_NUM],
+    ["mockMaxSave", { session_id: I.s2, subject_id: I.alg, max_score: 50 }, "term_id", FUZZ_NUM],
+    ["mockMaxSave", { term_id: I.term, subject_id: I.alg, max_score: 50 }, "session_id", FUZZ_NUM],
+    ["mockMaxSave", { term_id: I.term, session_id: I.s2, max_score: 50 }, "subject_id", FUZZ_NUM],
+    ["weeklyStatus", {}, "term_id", FUZZ_NUM],
+    ["rulesGet", {}, "course_id", FUZZ_NUM],
+    ["rulesSave", {}, "course_id", FUZZ_NUM],
+    ["evalClass", { class_id: I.A }, "term_id", FUZZ_NUM],
+    ["evalClass", { term_id: I.term }, "class_id", FUZZ_NUM],
+    ["focusData", {}, "term_id", FUZZ_NUM],
+    ["focusData", { term_id: I.term }, "k", FUZZ_OPT_ZERO],
+    ["alertsTerm", {}, "term_id", FUZZ_NUM],
+    ["alertsTerm", { term_id: I.term }, "session_id", FUZZ_NUM],
+    ["alertsTerm", { term_id: I.term, session_id: I.s1 }, "class_id", FUZZ_NUM],
+    ["followupSave", { student_id: I.가상가, on_date: "2025-03-10", kind: "기타", body: "x" }, "term_id", FUZZ_NUM],
+    ["followupSave", { term_id: I.term, on_date: "2025-03-10", kind: "기타", body: "x" }, "student_id", BAD_UUID],
+    ["followupSave", { term_id: I.term, student_id: I.가상가, on_date: "2025-03-10", kind: "기타", body: "x" }, "staff_id", BAD_UUID],
+    ["followupDelete", {}, "id", FUZZ_NUM],
+    ["reportData", { class_id: I.A }, "term_id", FUZZ_NUM],
+    ["reportData", { term_id: I.term }, "class_id", FUZZ_NUM],
+    ["reportData", { term_id: I.term, class_id: I.A }, "k", FUZZ_OPT_ZERO],
+    ["reportTextSave", { student_id: I.가상가, k: 1, body: "x" }, "term_id", FUZZ_NUM],
+    ["reportTextSave", { term_id: I.term, k: 1, body: "x" }, "student_id", BAD_UUID],
+    ["reportTextSave", { term_id: I.term, student_id: I.가상가, body: "x" }, "k", FUZZ_NUM],
+    ["cutSave", { round: 1, grp: 0, value: 100 }, "term_id", FUZZ_NUM],
+    ["cutSave", { term_id: I.term, grp: 0, value: 100 }, "round", FUZZ_NUM],
+    ["cutSave", { term_id: I.term, round: 1, value: 100 }, "grp", FUZZ_OPT_ZERO],
+    ["hopeSave", { student_id: I.가상가, field: "hope1", value: "" }, "term_id", FUZZ_NUM],
+    ["hopeSave", { term_id: I.term, field: "hope1", value: "" }, "student_id", BAD_UUID],
+    ["mockSheet", {}, "term_id", FUZZ_NUM],
+    ["mockSheet", { term_id: I.term }, "round", FUZZ_OPT_ZERO],
+    ["mockSheet", { term_id: I.term }, "class_id", FUZZ_NUM],
+    ["weeklyBackup", {}, "term_id", FUZZ_NUM],
+  ];
+  const actions = new Set(cases.map((c) => c[0]));
+  eq(actions.size, 41, "실전특강 인자 있는 동작 41개 전부 포함");
+  let total = 0, err500 = 0;
+  for (const [act, base, key, vals] of cases) {
+    for (const v of vals) {
+      total++;
+      const r = await W("owner", act, { ...base, [key]: v });
+      if (r.status >= 500) err500++;
+      eq(r.status, 400, `${act}.${key}=${JSON.stringify(v)} -> ${r.status} ${JSON.stringify(r.json)}`);
+    }
+  }
+  eq(err500, 0);
+  console.log(`퍼징 통과: 동작 ${actions.size}개 · 요청 ${total}건 모두 400(500 0건)`);
+  // 정리
+  ok200(await W("owner", "eventSave", { term_id: I.term, id: evId, remove: true }));
+  ok200(await W("owner", "followupDelete", { id: fuId }));
+}});
+
+Deno.test({ name: "검수 중간-3: classLog 속도(3만 줄 < 100ms · 10만 줄 < 200ms, 4가지 조회 5회 중앙값, 모두 50줄 반환 + LATER 색인 사용)", ...opts, fn: async () => {
+  const sids = [I.s1, I.s2];
+  const kids = [I.A, I.B];
+  const stus = [I.가상가, I.가상나, I.가상다, I.가상라];
+  const seedTo = async (target: number) => {
+    const [{ n }] = await sql`select count(*)::int as n from class.change_log`;
+    if (target <= n) return;
+    await sql`
+      insert into class.change_log (workspace_id, course_id, term_id, target, session_id, class_id, student_id, ref_id, field, kind, before, after, label, email, at)
+      select 'weiz', ${I.course}, ${I.term},
+        case when g % 20 = 0 then 'roster' when g % 20 = 1 then 'curr' else 'record' end,
+        case when g % 20 in (0, 1) then null else (${sids}::bigint[])[1 + (g % 2)] end,
+        (${kids}::bigint[])[1 + ((g / 3) % 2)],
+        case when g % 20 = 1 then null else (${stus}::uuid[])[1 + ((g / 5) % 4)] end,
+        case when g % 20 = 1 then 1 + (g % 5) else null end,
+        case when g % 20 = 0 then 'note' when g % 20 = 1 then 'content' else (array['test','hw','att','mock'])[1 + (g % 4)] end,
+        'edit', 'null'::jsonb, to_jsonb(g % 100), '속도', 'owner@test.kr',
+        timestamp with time zone '2025-03-01 00:00:00+00' + (g * interval '1 second')
+      from generate_series(${n + 1}::int, ${target}::int) as g`;
+    await sql`analyze class.change_log`;
+  };
+  const qs: [string, J][] = [
+    ["회차×반", { term_id: I.term, screen: "input", session_id: I.s1, class_id: I.A, limit: 50 }],
+    ["학기", { term_id: I.term, limit: 50 }],
+    ["과정", { course_id: I.course, limit: 50 }],
+    ["학생", { course_id: I.course, screen: "student", student_id: I.가상가, limit: 50 }],
+  ];
+  const measure = async (label: string, cap: number) => {
+    for (const [, q] of qs) eq(ok200(await W("owner", "classLog", q)).rows.length, 50); // 예열 + 실제 50줄 반환 확인
+    const out: string[] = [];
+    for (const [name, q] of qs) {
+      const ms: number[] = [];
+      for (let i = 0; i < 5; i++) { const a = performance.now(); eq(ok200(await W("owner", "classLog", q)).rows.length, 50); ms.push(performance.now() - a); }
+      const mid = ms.sort((a, b) => a - b)[2];
+      out.push(`${name} ${mid.toFixed(1)}ms`);
+      ok(mid < cap, `${label} ${name} ${mid.toFixed(1)}ms >= ${cap}ms`);
+    }
+    console.log(`classLog 속도(${label}, 5회 중앙값): ${out.join(" · ")}`);
+  };
+  await seedTo(30000);
+  await measure("3만 줄", 100);
+  await seedTo(100000);
+  await measure("10만 줄", 200);
+  // 실행 계획에 LATER 색인 스캔이 쓰이는지 확인
+  const plan = (await sql`explain select l.id,
+    ((l.target = 'record' and exists (select 1 from class.change_log m where m.session_id = l.session_id and m.class_id = l.class_id and m.student_id = l.student_id and m.target = 'record' and m.field = l.field and m.id > l.id))
+     or (l.target = 'roster' and exists (select 1 from class.change_log m where m.student_id = l.student_id and m.course_id = l.course_id and m.target = 'roster' and m.field = l.field and m.id > l.id))
+     or (l.target = 'curr' and exists (select 1 from class.change_log m where m.ref_id = l.ref_id and m.target = 'curr' and m.subject_id = l.subject_id and m.class_id = l.class_id and m.field = l.field and m.id > l.id))
+     or (l.target = 'curr' and exists (select 1 from class.change_log m where m.ref_id = l.ref_id and m.target = 'week' and m.kind = 'delete' and m.id > l.id))) as later
+    from class.change_log l where l.workspace_id = 'weiz' and l.course_id = ${I.course} order by l.at desc, l.id desc limit 51`).map((r) => String(r["QUERY PLAN"])).join("\n");
+  ok(plan.includes("change_log_rec_later_idx") && plan.includes("change_log_ros_later_idx") && plan.includes("change_log_ref_idx"), plan);
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

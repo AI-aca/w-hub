@@ -3,7 +3,7 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { courseOf, refsOf, ymdDate } from "../../lib/scope.ts";
-import { fail, str } from "../../lib/util.ts";
+import { fail, numIn, numMsg, numOpt, str } from "../../lib/util.ts";
 import { type Change, diffs, logChanges } from "../../lib/class_change.ts";
 import { noActiveStudents, SETUP_FIELDS, type SetupKind, setupSnap } from "../../lib/class_tt.ts";
 import logActions from "./log.ts";
@@ -69,10 +69,11 @@ export default [
     name: "classSetup", who: { area: "class", need: "admin" },
     run: async ({ tx, ws, body, me }) => {
       const kind = str(body.kind, 10);
-      const id = body.id == null || body.id === "" ? null : Number(body.id);
+      const id = numOpt(body.id, "항목");
       const remove = body.remove === true;
       const name = str(body.name, 60);
-      const sort = Number(body.sort ?? 0) || 0;
+      const sort = body.sort == null || body.sort === "" ? 0 : numMsg(body.sort, "순서가 올바르지 않습니다.", -1000000);
+      if (sort > 1000000) fail("순서가 올바르지 않습니다."); // int 칸 넘침(500) 대신 400 — setupCell 과 같은 범위(검수 PR #90 중간-1)
       const active = body.active !== false;
       if (!remove && !name) fail("이름을 입력하세요.");
       // 바뀐 내역(0020): 고치기 전 사진(이 작업공간 것인지는 아래 각 갈래가 확인 — 아니면 fail 로 끝나 기록도 남지 않음)
@@ -163,7 +164,7 @@ export default [
     name: "classOrder", who: { area: "class", need: "admin" },
     run: async ({ tx, ws, body, me }) => {
       const cid = await courseOf(tx, ws, body.course_id);
-      const ids = Array.isArray(body.ids) ? body.ids.map(Number) : [];
+      const ids = Array.isArray(body.ids) ? body.ids.map((x) => numIn(x, "반")) : [];
       const have = (await tx`select id::int as id from class.classes where course_id = ${cid}`).map((r) => r.id as number);
       if (ids.length !== have.length || new Set(ids).size !== ids.length || !ids.every((x) => have.includes(x))) fail("이 과정의 반 전부를 한 번씩 보내야 합니다.");
       const old = (await tx`select id::int as id from class.classes where course_id = ${cid} order by sort, id`).map((r) => r.id as number);

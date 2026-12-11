@@ -3,7 +3,7 @@
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { termOf } from "../../lib/scope.ts";
-import { fail, numIn, str } from "../../lib/util.ts";
+import { fail, numIn, numMsg, numOpt, numVal, str, uuidIn } from "../../lib/util.ts";
 import { type Adm, GROUPS, grpOf, isSchool, recommend, SCHOOLS } from "../../lib/weekly_admit.ts";
 import { weeksOf } from "../../lib/weekly_eval.ts";
 import { windowsOf } from "../../lib/weekly_focus.ts";
@@ -28,13 +28,13 @@ export default [
     run: async ({ tx, ws, body }) => {
       const t = await termOf(tx, ws, body.term_id);
       const [term] = await tx`select ends_on::text as ends_on from class.terms where id = ${t.id}`;
-      const classId = Number(body.class_id);
-      if (!Number.isInteger(classId) || classId <= 0) fail("반을 골라 주세요."); // 반 번호 없이 부르면 DB 오류(500) 대신 쉬운 말(400) — evalClass 와 같음
+      const classId = numMsg(body.class_id, "반을 골라 주세요."); // 반 번호 없이 부르면 DB 오류(500) 대신 쉬운 말(400) — evalClass 와 같음
+      const kIn = numOpt(body.k, "차수", 0); // 없거나 0 이면 첫 차수(전과 같음). 참·거짓·배열·글자는 400(차수 없어도 먼저 검사)
       const W = await mockWorld(tx, t);
       const wins = windowsOf(W.weeks, term?.ends_on ?? null);
       const kwins = wins.filter((w) => w.k >= 1);
       if (!kwins.length) return { ok: true, wins: [], k: 0, win: null, students: [], reports: [], mockCount: W.mockWeeks.length };
-      const w = kwins.find((x) => x.k === Number(body.k)) ?? kwins[0];
+      const w = kwins.find((x) => x.k === kIn) ?? kwins[0];
       const k = w.k, a = 3 * k - 2, b = 3 * k;
       const d = await evalData(tx, t.id, t.course_id, classId, w.upto);
       const follows = await followsOf(tx, t.id) as unknown as { student_id: string; on_date: string; kind: string }[];
@@ -96,7 +96,7 @@ export default [
     //   from 을 보내는 길에서는 담당 강사(편집까지 + 강사 연결)가 맡은 반 학생만 고친다(403 not_mine). from 이 없으면 전과 같다.
     run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const sid = str(body.student_id, 40), k = numIn(body.k, "차수");
+      const sid = uuidIn(body.student_id, "학생"), k = numIn(body.k, "차수");
       if (!Number.isInteger(k) || k < 1 || k > 9) fail("차수가 올바르지 않습니다.");
       const [en] = await tx`select class_id::int as class_id from class.enrollments where course_id = ${t.course_id} and student_id = ${sid}`;
       if (!en) fail("이 과정의 학생이 아닙니다.");
@@ -132,7 +132,7 @@ export default [
       const n = weeks.filter((x) => x.mock).length;
       if (!Number.isInteger(round) || round < 1 || round > n) fail(`이 학기의 ${EV} 회차가 아닙니다.`);
       if (!Number.isInteger(grp) || grp < 0 || grp >= GROUPS.length) fail("커트라인 그룹이 올바르지 않습니다.");
-      const v = body.value == null || body.value === "" ? null : Number(body.value);
+      const v = body.value == null || body.value === "" ? null : numVal(body.value, "커트라인은 0~200점 사이로 입력하세요.");
       if (v != null && (!Number.isFinite(v) || v < 0 || v > 200)) fail("커트라인은 0~200점 사이로 입력하세요.");
       const val = v == null ? null : Math.round(v * 10) / 10;
       // 같은 칸 저장은 차례로. from(새 화면 — 없어도 됨): 그사이 바뀌었으면 200 { conflict, value(지금 값), cut }. 커트라인 회차 번호는 평가 회차 순서(시간표 줄)에 묶여 있다
@@ -157,7 +157,7 @@ export default [
     // from(새 화면 — 없어도 됨): 보던 값과 지금 값이 다르면 쓰지 않고 200 { conflict, value(지금 값) }. from 길에서는 담당 강사가 맡은 반 학생만(403 not_mine)
     run: async ({ tx, ws, body, me, access }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const sid = str(body.student_id, 40), f = str(body.field, 6);
+      const sid = uuidIn(body.student_id, "학생"), f = str(body.field, 6);
       if (f !== "hope1" && f !== "hope2") fail("1지망·2지망만 고칠 수 있습니다.");
       const v = hopeIn(body.value, f === "hope1" ? "1지망" : "2지망");
       // 줄을 잠그고 지금 값을 읽는다(동시 저장은 차례로 · 바뀐 내역의 이전 값)
@@ -185,12 +185,12 @@ export default [
     name: "mockSheet", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body }) => {
       const t = await termOf(tx, ws, body.term_id);
+      const rIn = numOpt(body.round, "회차", 0), cls = numOpt(body.class_id, "반");
       const W = await mockWorld(tx, t);
       const have = W.rounds.filter((x) => x.has);
-      const round = W.rounds.find((x) => x.round === Number(body.round))?.round ?? have.at(-1)?.round ?? W.rounds[0]?.round ?? 0;
+      const round = W.rounds.find((x) => x.round === rIn)?.round ?? have.at(-1)?.round ?? W.rounds[0]?.round ?? 0;
       if (!round) return { ok: true, rounds: [], round: 0, subjects: [], rows: [] };
       const S = W.statsOf(round);
-      const cls = body.class_id == null || body.class_id === "" ? null : Number(body.class_id);
       const names = (ids: number[]) => ids.map((id) => W.subjects.find((s) => s.id === id)?.name ?? "");
       // '입력 전'(결석이 아닌데 반이 본 과목 점수가 빔, 검수 M-1): 등수·인원에서 잠시 빠진 학생. 점수가 하나도 없는 학생도(표에 줄은 없음)
       const waiting = W.enr.filter((e) => cls == null || e.class_id === cls).map((e) => ({ e, x: S.wait.find((w) => w.student_id === e.student_id) })).filter(({ x }) => x) // 반·이름 순

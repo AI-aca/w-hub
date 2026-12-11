@@ -77,6 +77,12 @@ export async function teacherScope(tx: Tx, ws: string, me: Me, acc: AreaAccess |
   if (!rows.length) return null;
   return { staff, classes: new Set(rows.map((r) => r.class_id as number)), cells: new Set(rows.filter((r) => r.subject_id != null).map((r) => `${r.class_id}:${r.subject_id}`)) };
 }
+/** 성적 칸(회차 × 반)을 이 계정이 고칠 수 있는가: 담당 강사(teacherScope 가 범위를 주는 계정)는 그 칸의 강사가 자기일 때만(강사를 정하지 않은 칸도 아님).
+ *  원장·관리·강사 연결 없는 편집 계정·그 학기에 맡은 칸이 없는 계정은 teacherScope 가 null → 모두. 되돌리기(lib/class_undo.ts)와 같은 규칙. */
+export async function mustOwnCell(tx: Tx, ws: string, me: Me, acc: AreaAccess | null, c: { session_id: number; class_id: number; term_id: number }): Promise<void> {
+  const sc = await teacherScope(tx, ws, me, acc, { term_id: c.term_id });
+  if (sc) mustOwn((await tx`select 1 from class.session_cells where session_id = ${c.session_id} and class_id = ${c.class_id} and staff_id = ${sc.staff}`).length > 0);
+}
 export const NOT_MINE = "담당하신 반·과목의 칸만 고칠 수 있습니다.";
 export function mustOwn(ok: boolean): void {
   if (!ok) fail(NOT_MINE, 403, "not_mine");

@@ -5,7 +5,7 @@ import { log } from "../../lib/audit.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { refsOf, termOf, ymdDate } from "../../lib/scope.ts";
-import { fail, str } from "../../lib/util.ts";
+import { fail, numIn, numOpt, str, uuidIn } from "../../lib/util.ts";
 import { type ACell, type AFollow, type ARec, computeAlerts } from "../../lib/weekly_alerts.ts";
 import { type Session, weeksOf } from "../../lib/weekly_eval.ts";
 import { cause, inWin, windowsOf } from "../../lib/weekly_focus.ts";
@@ -118,7 +118,7 @@ export default [
     name: "focusData", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const { wins, w, classes, follows } = await focusCalc(tx, t, body.k);
+      const { wins, w, classes, follows } = await focusCalc(tx, t, numOpt(body.k, "차수", 0));
       return { ok: true, wins, k: w.k, win: w, classes, follows, me_staff: await meStaff(tx, ws, me.email), kinds: KINDS, today: todayKST() };
     },
   }),
@@ -130,9 +130,10 @@ export default [
       const calc = await alertsCalc(tx, t);
       const { cfg, today, sessions, cells } = calc;
       let alerts = calc.alerts;
-      if (body.session_id != null) { // 성적 입력 화면: 그 칸(회차 × 반)의 이번 주 그 과목 경보만
-        const c = cells.find((x) => x.session_id === Number(body.session_id) && x.class_id === Number(body.class_id));
-        const wk = weeksOf(sessions).weekOf.get(Number(body.session_id));
+      const qs = numOpt(body.session_id, "회차"), qc = numOpt(body.class_id, "반");
+      if (qs != null) { // 성적 입력 화면: 그 칸(회차 × 반)의 이번 주 그 과목 경보만
+        const c = cells.find((x) => x.session_id === qs && x.class_id === qc);
+        const wk = weeksOf(sessions).weekOf.get(qs);
         alerts = c ? alerts.filter((a) => a.class_id === c.class_id && a.subject_id === c.subject_id && a.week === wk) : [];
       }
       return { ok: true, alerts, cfg, today, assign: await assignOf(tx, t.id), me_staff: await meStaff(tx, ws, me.email), kinds: KINDS };
@@ -143,7 +144,7 @@ export default [
     name: "followupSave", who: { area: "scores_weekly", need: "editor" },
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const sid = str(body.student_id, 40);
+      const sid = uuidIn(body.student_id, "학생");
       const [e] = await tx`select class_id::int as class_id from class.enrollments where course_id = ${t.course_id} and student_id = ${sid}`;
       if (!e) fail("이 과정의 학생이 아닙니다.");
       const ref = await refsOf(tx, ws, t.course_id, { subject_id: body.subject_id, staff_id: body.staff_id });
@@ -164,7 +165,7 @@ export default [
   defineAction({
     name: "followupDelete", who: { area: "scores_weekly", need: "editor" },
     run: async ({ tx, ws, body, me, access }) => {
-      const id = Number(body.id);
+      const id = numIn(body.id, "기록 번호");
       const [f] = await tx`select f.id, f.created_by from class.followups f join class.courses c on c.id = f.course_id where f.id = ${id} and c.workspace_id = ${ws}`;
       if (!f) fail("없는 기록입니다.", 404, "not_found");
       if (f.created_by !== me.email && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("직접 쓴 기록만 지울 수 있습니다.", 403, "forbidden");

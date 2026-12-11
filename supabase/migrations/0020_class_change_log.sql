@@ -35,11 +35,15 @@ create table if not exists class.change_log (
   at           timestamptz not null default now()
 );
 -- 찾는 길(대상·사람): 과정(설정·반편성·학생) · 학기(화면별) · 회차×반(성적 입력) · 학생 · 사람(첫 화면 이어서 하기)
+-- + 더 나중 기록 확인(LATER, 검수 PR #90 중간-3): 성적 칸 · 반편성 칸 · 진도/주차(ref_id)
 create index if not exists change_log_course_idx on class.change_log (course_id, at desc, id desc);
 create index if not exists change_log_term_idx on class.change_log (term_id, at desc, id desc) where term_id is not null;
 create index if not exists change_log_cell_idx on class.change_log (session_id, class_id, at desc, id desc) where session_id is not null;
 create index if not exists change_log_student_idx on class.change_log (student_id, at desc, id desc) where student_id is not null;
 create index if not exists change_log_email_idx on class.change_log (email, at desc);
+create index if not exists change_log_rec_later_idx on class.change_log (session_id, class_id, student_id, field, id) where target = 'record';
+create index if not exists change_log_ros_later_idx on class.change_log (course_id, student_id, field, id) where target = 'roster';
+create index if not exists change_log_ref_idx on class.change_log (ref_id, target, id) where ref_id is not null;
 
 -- 권한(class 다른 표와 같게): RLS 켬, 서버 함수 역할(whub_app)만, 공개 키(anon·authenticated)는 없음
 alter table class.change_log enable row level security;

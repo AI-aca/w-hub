@@ -4,7 +4,7 @@ import type { Tx } from "../../lib/db.ts";
 import { classNameOf, enrollHistory, enrollLog, STATUS_KO } from "../../lib/class_log.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { courseOf, refsOf, sameVer } from "../../lib/scope.ts";
-import { fail, str } from "../../lib/util.ts";
+import { fail, numVal, str, uuidIn } from "../../lib/util.ts";
 import { type Change, logChanges, mustOwn, rosterLog, same, teacherScope } from "../../lib/class_change.ts";
 import type { Me } from "../../lib/auth.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
@@ -32,7 +32,7 @@ function scores(raw: unknown): Record<string, number | null> {
   const out: Record<string, number | null> = {};
   let sum = 0, any = false;
   for (const k of SCORE_KEYS) {
-    const v = src[k] == null || src[k] === "" ? null : Number(src[k]);
+    const v = src[k] == null || src[k] === "" ? null : numVal(src[k], "점수가 올바르지 않습니다."); // 참·거짓·배열은 400(검수 낮음-3)
     if (v != null && (!Number.isFinite(v) || v < 0 || v > 1000)) fail("점수가 올바르지 않습니다.");
     out[k] = v;
     if (v != null) { sum += v; any = true; }
@@ -44,7 +44,7 @@ function scores(raw: unknown): Record<string, number | null> {
 /** rosterSave 의 본체(되돌리기 areas/class/log.ts 도 같은 길로 쓴다 — kind "undo"). access = 수업 영역 권한 */
 export async function rosterWrite(tx: Tx, ws: string, me: Me, access: AreaAccess | null, body: Record<string, unknown>, kind: "edit" | "undo" = "edit") {
     const cid = await courseOf(tx, ws, body.course_id);
-    const sid = str(body.student_id, 40);
+    const sid = uuidIn(body.student_id, "학생");
     const cellMode = "field" in body;
     // 줄을 잠그고 읽는다(for update): 두 사람이 같은 ver 로 동시에 저장하면 뒤 사람은 앞 사람이 끝날 때까지 기다렸다가 바뀐 ver 를 읽어 409.
     // 잠금이 없으면 둘 다 옛 ver 를 읽고 통과해 뒤 저장이 앞 저장을 몰래 덮고, 바뀐 내역도 옛 값 기준으로 틀리게 남았다(검수 R8kP 높음-3, 덮어쓰기는 이 PR 전부터 있던 문제).
@@ -124,7 +124,7 @@ export default [
     name: "rosterAdd", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me }) => {
       const cid = await courseOf(tx, ws, body.course_id);
-      const ids = (Array.isArray(body.student_ids) ? body.student_ids : []).map((x) => str(x, 40)).slice(0, 200);
+      const ids = (Array.isArray(body.student_ids) ? body.student_ids : []).slice(0, 200).map((x) => uuidIn(x, "학생"));
       if (!ids.length) fail("학생을 고르세요.");
       const ok = await tx`select id from people.students where id = any(${ids}) and workspace_id = ${ws}`;
       if (ok.length !== ids.length) fail("이 작업공간의 학생이 아닌 것이 있습니다.");

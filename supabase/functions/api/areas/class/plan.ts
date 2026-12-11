@@ -2,7 +2,9 @@
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { refsOf, sameVer, termOf, ymdDate } from "../../lib/scope.ts";
-import { fail, numIn, str, strIn } from "../../lib/util.ts";
+import { fail, numIn, numMsg, str, strIn } from "../../lib/util.ts";
+/** 고칠 줄 번호(없으면 새 줄): 빈 값·0 은 새 줄(옛 화면 그대로), 그 밖은 1 이상 정수만(검수 PR #90 중간-1) */
+const rowId = (v: unknown, what: string) => (v == null || v === "" || v === 0 ? null : numIn(v, what));
 import type { Tx } from "../../lib/db.ts";
 import type { Me } from "../../lib/auth.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
@@ -56,7 +58,7 @@ export async function currWrite(tx: Tx, ws: string, me: Me, access: AreaAccess |
     row_new: !cur, label: `${w.label} ${nm?.cls ?? ""} ${nm?.sub ?? ""}`.trim() };
   const list: Change[] = (["content", "important"] as const).filter((k) => !same(was[k], k === "content" ? content : important))
     .map((k) => ({ ...base, field: k, before: was[k], after: k === "content" ? content : important }));
-  if (!list.length && !cur) list.push({ ...base, field: "content", before: "", after: content }); // 빈 칸 줄을 처음 만든 것도 남김(되돌리면 지움)
+  // 빈 칸 줄을 처음 만든 저장(이전·이후가 같은 빈 값)은 남기지 않는다 — 바뀐 것이 없으면 바뀐 내역도 없다(검수 낮음-2)
   await logChanges(tx, ws, me.email, list);
   return cellMode ? { ok: true, ver, value: f === "content" ? content : important } : { ok: true, ver };
 }
@@ -70,23 +72,24 @@ export default [
       const cat = str(body.category, 4);
       if (!["수학", "과학"].includes(cat)) fail("수학·과학 중 하나를 고르세요.");
       if (body.remove === true) {
-        const [r] = await tx`delete from class.weeks where id = ${Number(body.id)} and term_id = ${t.id} returning id::int as id, category, no, label`;
+        const [r] = await tx`delete from class.weeks where id = ${numIn(body.id, "주차")} and term_id = ${t.id} returning id::int as id, category, no, label`;
         if (!r) fail("없는 주차입니다.", 404, "not_found");
         // 바뀐 내역: 주차 삭제(그 주 진도 칸도 함께 지워짐) — 이 줄이 그 주 진도 칸 기록의 되돌리기를 막는다(not_latest)
         await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "week", kind: "delete", ref_id: r.id, before: { category: r.category, no: r.no, label: r.label }, after: null, label: String(r.label) }]);
         await log(tx, me.email, "진도 주차 삭제", { term_id: t.id, category: cat, no: r.no }, ws, "class");
         return await termData(tx, t.id);
       }
+      const wid = rowId(body.id, "주차");
       const label = str(body.label, 30);
       try {
-        if (body.id) {
-          const [o] = await tx`select label from class.weeks where id = ${Number(body.id)} and term_id = ${t.id} for update`;
-          const [r] = await tx`update class.weeks set label = ${label} where id = ${Number(body.id)} and term_id = ${t.id} returning id::int as id`;
+        if (wid != null) {
+          const [o] = await tx`select label from class.weeks where id = ${wid} and term_id = ${t.id} for update`;
+          const [r] = await tx`update class.weeks set label = ${label} where id = ${wid} and term_id = ${t.id} returning id::int as id`;
           if (!r) fail("없는 주차입니다.", 404, "not_found");
           if (o && o.label !== label) await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "week", kind: "edit", field: "label", ref_id: r.id, before: o.label, after: label, label: String(o.label) }]);
         } else {
           const [m] = await tx`select coalesce(max(no), 0) + 1 as n from class.weeks where term_id = ${t.id} and category = ${cat}`;
-          const no = body.no ? Number(body.no) : Number(m.n);
+          const no = body.no == null || body.no === "" || body.no === 0 ? Number(m.n) : numMsg(body.no, "주차 번호가 올바르지 않습니다.", 0);
           if (!Number.isInteger(no) || no < 0 || no > 200) fail("주차 번호가 올바르지 않습니다.");
           const [x] = await tx`insert into class.weeks (term_id, category, no, label) values (${t.id}, ${cat}, ${no}, ${label || no + "주차"}) returning id::int as id, label`;
           await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "week", kind: "add", field: "", ref_id: x.id, before: null, after: { category: cat, no, label: x.label }, label: String(x.label) }]);
@@ -115,20 +118,21 @@ export default [
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
       if (body.remove === true) {
-        const [r] = await tx`delete from calendar.events where id = ${Number(body.id)} and term_id = ${t.id} returning id`;
+        const [r] = await tx`delete from calendar.events where id = ${numIn(body.id, "일정")} and term_id = ${t.id} returning id`;
         if (!r) fail("없는 일정입니다.", 404, "not_found");
         await log(tx, me.email, "업무 일정 삭제", { term_id: t.id, id: r.id }, ws, "class");
         return await termData(tx, t.id);
       }
+      const eid = rowId(body.id, "일정");
       const v = {
         on_date: ymdDate(body.on_date), title: str(body.title, 500), status: body.status === "done" ? "done" : "todo",
         note: str(body.note, 500), important: body.important === true, updated_by: me.email,
       };
-      if (body.id) {
-        const [e] = await tx`select ver from calendar.events where id = ${Number(body.id)} and term_id = ${t.id}`;
+      if (eid != null) {
+        const [e] = await tx`select ver from calendar.events where id = ${eid} and term_id = ${t.id}`;
         if (!e) fail("없는 일정입니다.", 404, "not_found");
         sameVer(e.ver, body.ver);
-        await tx`update calendar.events set ${tx(v)}, ver = ver + 1, updated_at = now() where id = ${Number(body.id)}`;
+        await tx`update calendar.events set ${tx(v)}, ver = ver + 1, updated_at = now() where id = ${eid}`;
       } else {
         await tx`insert into calendar.events ${tx({ ...v, workspace_id: ws, course_id: t.course_id, term_id: t.id, created_by: me.email })}`;
       }
