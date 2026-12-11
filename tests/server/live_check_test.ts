@@ -8,6 +8,8 @@ import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
 import { makeExtract, rng } from "./wadmission/gen.ts";
 import { cleanupSql, fakePdf, isPromptMissing, run, storageCmds } from "../../tools/live-check/admission.ts";
 import { BY as STUDENT } from "../../supabase/functions/api/lib/admission_studentlink.ts";
+// 화면 점검 도구(ui.mjs)의 순수 부분 시험 — CI 가 이 파일만 돌리므로 여기서 함께 불러 돌린다
+import "./live_check_ui_test.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
@@ -41,7 +43,7 @@ const calls: string[] = [];
 const real = globalThis.fetch;
 globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
   const url = String(u);
-  if (!url.startsWith("https://generativelanguage.googleapis.com/")) return real(u, init);
+  if (!url.startsWith("https://generativelanguage.googleapis.com/")) return await real(u, init);
   const body = JSON.parse(String(init?.body)), parts = body.contents[0].parts as J[];
   const text = parts.map((p) => p.text ?? "").join("");
   const kind = parts.some((p) => p.inline_data) ? "pdf" : (text.match(/<<(A1|A2|A3|GATE|HELP|CHECK|IQ)>>/)?.[1] ?? (text.includes("ADVICE") ? "advice" : "?"));
