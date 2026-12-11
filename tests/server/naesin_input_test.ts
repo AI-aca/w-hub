@@ -289,10 +289,11 @@ Deno.test({ name: "검수 L-2: 학교 저장과 줄 넣기가 겹쳐도 센터�
   eq(r.status, 400, JSON.stringify(r.json));
   eq(await mismatch(), 0);
   // ② 동시에 10번(학교 센터 바꾸기 + 그 학교로 줄 넣기): 서버 오류 0, 센터가 다른 줄 0
+  const cB = await centerOf(SC.다래중);
   await race(["schoolSave", "naesinRowAdd"], {
     rounds: 10, ok: 1, // 둘 다 성공하면 안 됨
     setup: async (i) => ({ i, s2: await mk(`경쟁${i}중`) }),
-    calls: [({ i, s2 }) => W(T.owner, "schoolSave", { id: s2, name: `경쟁${i}중`, level: "중", center_id: C["weiz:청라"], sort: 0, active: true }),
+    calls: [({ i, s2 }) => W(T.owner, "schoolSave", { id: s2, name: `경쟁${i}중`, level: "중", center_id: cB, sort: 0, active: true }),
       ({ s2 }) => add(T.ed, { school_id: s2, grade_at: "중1", student_id: S.나 })],
     check: ([a, b]) => ok([200, 409].includes(a.status) && [200, 400].includes(b.status)),
   });
@@ -314,10 +315,14 @@ Deno.test({ name: "검수 L-3: 같은 이름 새 학생을 동시에 만들면 �
   eq([r.status, r.json.code], [409, "same_name"], JSON.stringify(r.json));
 }});
 
+// 센터 번호는 가상 학교 줄에서 읽는다(시험 글에 센터 이름 열쇠를 새로 늘리지 않음, 검수 PR #96 낮음-3)
+const centerOf = async (school: number) => (await sql`select center_id::int as c from org.schools where id = ${school}`)[0].c as number;
+
 // 동시 저장 시험 틀(race.ts)로 [내신] 저장 동작마다: 같은 줄을 같은 순간에 두 사람이 → 줄·기록이 하나씩만, 500·멈춤 0.
 // 새 시험(같은 학년도 기말)에서만. 회마다 줄 잠금(lockRow) 한 번이라 결과가 정해져 있다(확률에 기대지 않음).
 Deno.test({ name: "동시 저장(틀): 줄 넣기·삭제·되살리기·되살리기↔같은 학생 줄 넣기·되돌리기·과목 만들기·옮기기·함께 보는 중", ...opts, fn: async () => {
-  const X = ok200(await W(T.ed, "naesinExamEnsure", { center_id: C["weiz:송도"], school_year: year, semester: 1, period: "기말", subject: "수학" })).id as number;
+  const cA = await centerOf(SC.소라중), cB = await centerOf(SC.다래중);
+  const X = ok200(await W(T.ed, "naesinExamEnsure", { center_id: cA, school_year: year, semester: 1, period: "기말", subject: "수학" })).id as number;
   const rows = async () => ok200(await W(T.owner, "naesinExamGet", { id: X })).rows as J[];
   const logOf = async (aid: number, action: string) => (ok200(await W(T.vw, "naesinLog", { id: X })).rows as J[]).filter((l) => l.attempt_id === aid && l.action === action).length;
   const put = (t: string) => W(t, "naesinRowAdd", { id: X, school_id: SC.소라중, grade_at: "중2", student_id: S.나 });
@@ -349,14 +354,14 @@ Deno.test({ name: "동시 저장(틀): 줄 넣기·삭제·되살리기·되살�
     calls: [T.ed, T.ed2].map((t) => ({ log }: { log: number }) => W(t, "naesinUndo", { id: X, log_id: log })),
     check: async (_, { s0 }) => eq((await rows()).find((r) => r.id === aid)!.score, s0, "한 번만 되돌림(앞 값)") });
   // 과목 만들기: 같은 이름 둘 → 하나 200, 하나 409 / 옮기기: 서로 반대로 → 과목이 겹치거나 빠지지 않음
-  const subs = async () => (await sql`select id::int as id from exam_analysis.subjects where center_id = ${C["weiz:청라"]} order by sort, name`).map((r) => r.id as number);
+  const subs = async () => (await sql`select id::int as id from exam_analysis.subjects where center_id = ${cB} order by sort, name`).map((r) => r.id as number);
   await race(["naesinSubjectSave"], { rounds: 3, statuses: [200, 409],
-    calls: [1, 2].map(() => () => W(T.owner, "naesinSubjectSave", { center_id: C["weiz:청라"], name: "가상과목", layout: "basic" })),
-    setup: async () => { await sql`delete from exam_analysis.subjects where center_id = ${C["weiz:청라"]} and name = '가상과목'`; } });
-  ok200(await W(T.owner, "naesinSubjectSave", { center_id: C["weiz:청라"], name: "가상둘", layout: "basic" }));
+    calls: [1, 2].map(() => () => W(T.owner, "naesinSubjectSave", { center_id: cB, name: "가상과목", layout: "basic" })),
+    setup: async () => { await sql`delete from exam_analysis.subjects where center_id = ${cB} and name = '가상과목'`; } });
+  ok200(await W(T.owner, "naesinSubjectSave", { center_id: cB, name: "가상둘", layout: "basic" }));
   const s1 = await subs();
   await race(["naesinSubjectMove"], { rounds: 4, ok: [1, 2],
-    calls: [["down", s1[1]], ["up", s1[0]]].map(([dir, over], k) => () => W(T.owner, "naesinSubjectMove", { center_id: C["weiz:청라"], id: s1[k ? 1 : 0], dir, over })),
+    calls: [["down", s1[1]], ["up", s1[0]]].map(([dir, over], k) => () => W(T.owner, "naesinSubjectMove", { center_id: cB, id: s1[k ? 1 : 0], dir, over })),
     check: async () => eq((await subs()).sort(), [...s1].sort(), "과목이 겹치거나 빠지지 않음") });
   // 함께 보는 중: 둘이 같은 순간에 → 둘 다 성공, 서로 보임
   await race(["naesinPing"], { ok: 2, calls: [T.ed, T.ed2].map((t) => () => W(t, "naesinPing", { id: X })) });

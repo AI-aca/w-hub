@@ -960,4 +960,52 @@ Deno.test({ name: "동시 저장(틀): 성적 붙여넣기↔칸 저장 · 사�
     check: async (_, id) => eq((await sql`select count(*)::int as n from class.followups where id = ${id}`)[0].n, 0) });
 }});
 
+Deno.test({ name: "동시 저장(틀): 반 순서 ↔ 회차 저장(반 25개, 칸은 반 번호 거꾸로) 교착 없음 · 같은 이름 반 만들기·같은 반 지우기 · 시간표 틀 한 줄 고치기", ...opts, fn: async () => {
+  // 반 순서(classOrder)는 반 줄을 번호 순서로 잠그고, 회차 저장(sessionSave)은 칸을 넣을 때마다 그 반 줄을 외래 키로 잠근다(KEY SHARE).
+  // 반 순서의 잠금이 KEY SHARE 와 부딪히는 종류(FOR UPDATE)면 칸을 거꾸로 넣는 회차 저장과 서로 기다려 교착이 된다(검수 PR #96 높음-1).
+  ok200(await W("owner", "classSetup", { kind: "course", name: "가상교착과정" }));
+  const cid = (ok200(await W("owner", "classMeta")).courses as J[]).find((c) => c.name === "가상교착과정")!.id as number;
+  ok200(await W("owner", "classSetup", { kind: "term", course_id: cid, name: "교착차", starts_on: "2025-03-01", ends_on: "2025-07-31" }));
+  for (let k = 0; k < 25; k++) ok200(await W("owner", "classSetup", { kind: "class", course_id: cid, name: `교착${k}반` }));
+  const m = ok200(await W("owner", "classMeta"));
+  const tid = (m.terms as J[]).find((t) => t.course_id === cid)!.id as number;
+  const ids = (m.classes as J[]).filter((c) => c.course_id === cid).map((c) => c.id as number).sort((a, b) => a - b);
+  eq(ids.length, 25);
+  const back = [...ids].reverse();
+  // 회차 저장은 칸을 넣기 전 확인 일이 많아 반 순서가 먼저 끝나기 쉽다 → 반 순서 출발을 회마다 4ms 씩 늦춰(0~76ms) 겹치는 순간을 훑는다.
+  await race(["classOrder", "sessionSave"], { rounds: 20, ok: 2, flip: false,
+    setup: (i) => ({ i, d: new Date(Date.UTC(2025, 2, 3 + i)).toISOString().slice(0, 10) }),
+    calls: [async ({ i }: { i: number; d: string }) => { await new Promise((r) => setTimeout(r, 4 * i)); return await W("adm", "classOrder", { course_id: cid, ids: back }); },
+      ({ d }: { i: number; d: string }) => W("ed", "sessionSave", { term_id: tid, on_date: d, start_t: "18:30", end_t: "21:30", week_label: "교착주", cells: back.map((class_id) => ({ class_id })) })],
+    check: async (_, { d }) => eq((await sql`select count(*)::int as n from class.session_cells c join class.sessions s on s.id = c.session_id where s.term_id = ${tid} and s.on_date = ${d}::date`)[0].n, 25, "칸 25개 모두") });
+  // 수업 설정: 같은 이름 반을 두 창에서 같은 순간 만들기 → 하나 200, 다른 쪽 400 '같은 이름'(500 아님), 반은 하나
+  const named = async (n: string) => (await sql`select count(*)::int as n from class.classes where course_id = ${cid} and name = ${n}`)[0].n as number;
+  await race(["classSetup"], { rounds: 3, statuses: [200, 400],
+    setup: (i) => `동시반${i}`,
+    calls: ["adm", "owner"].map((u) => (n: string) => W(u, "classSetup", { kind: "class", course_id: cid, name: n })),
+    check: async (rs, n) => { eq(await named(n), 1, "반 하나"); eq(rs.find((r) => r.status === 400)!.json.error, "같은 이름이 이미 있습니다."); } });
+  // 같은 반을 두 창에서 지우기(자료 없는 반 → 지워짐) → 하나는 지우고 다른 쪽은 없음(404) 또는 그대로 성공, 반은 남지 않음
+  await race(["classSetup"], { rounds: 3, ok: [1, 2],
+    setup: async (i) => (ok200(await W("owner", "classSetup", { kind: "class", course_id: cid, name: `지울반${i}` })).classes as J[]).find((c) => c.name === `지울반${i}`)!.id as number,
+    calls: ["adm", "owner"].map((u) => (id: number) => W(u, "classSetup", { kind: "class", course_id: cid, id, remove: true })),
+    check: async (rs, id) => {
+      for (const r of rs) ok(r.status === 200 || r.status === 404, `지우기 ${r.status} ${r.json.code}`);
+      eq((await sql`select count(*)::int as n from class.classes where id = ${id} and active`)[0].n, 0, "반이 남지 않음");
+    } });
+  // 시간표 틀 한 줄을 같은 판(ver)으로 두 창에서 고치기 → 하나 200, 다른 쪽 409 · 남은 칸은 이긴 쪽 칸 그대로(섞이지 않음)
+  const pick = [ids.slice(0, 3), ids.slice(3, 6)];
+  await race(["slotSave"], { rounds: 4, statuses: [200, 409],
+    setup: async (i) => {
+      const s = (ok200(await W("ed", "slotSave", { term_id: tid, weekday: 2, start_t: `1${i}:00`, end_t: `1${i}:50`, cells: [{ class_id: ids[10] }] })).slots as J[])
+        .find((x) => x.weekday === 2 && String(x.start_t).startsWith(`1${i}`))!;
+      return { id: s.id as number, ver: s.ver as number, i };
+    },
+    calls: [0, 1].map((k) => ({ id, ver, i }: { id: number; ver: number; i: number }) =>
+      W(k ? "owner" : "ed", "slotSave", { term_id: tid, id, ver, weekday: 2, start_t: `1${i}:00`, end_t: `1${i}:5${k}`, cells: pick[k].map((class_id) => ({ class_id })) })),
+    check: async (rs, { id }) => {
+      const k = rs.findIndex((r) => r.status === 200);
+      eq((await sql`select class_id::int as c from class.slot_cells where slot_id = ${id} order by class_id`).map((r) => r.c), [...pick[k]].sort((a, b) => a - b), "이긴 쪽 칸만");
+    } });
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

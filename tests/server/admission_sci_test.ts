@@ -37,7 +37,12 @@ async function call(body: J): Promise<{ status: number; json: J }> {
   }));
   return { status: res.status, json: await res.json() };
 }
-const login = async (email: string, name = email) => (await call({ action: "login", credential: await googleToken({ email, name }) })).json.token as string;
+// 로그인 실패(JWKS 미응답 등)를 다음 줄의 엉뚱한 401 이 아니라 여기서 바로 알린다(검수 PR #96 낮음-1)
+const login = async (email: string, name = email) => {
+  const r = await call({ action: "login", credential: await googleToken({ email, name }) });
+  eq(r.status, 200, `로그인 ${email}: ${JSON.stringify(r.json)}`);
+  return r.json.token as string;
+};
 const opts = { sanitizeOps: false, sanitizeResources: false };
 const W = (token: string, action: string, b: J = {}, ws = "weiz") => call({ action, token, ws, ...b });
 const ok200 = (r: { status: number; json: J }) => { eq(r.status, 200, JSON.stringify(r.json)); return r.json; };
@@ -368,10 +373,24 @@ Deno.test({ name: "동시 저장(틀): 합불 두 창 · 문자 안내 두 창 �
     setup: async (i) => ok200(await W(T.ad, "admEssaySchoolSave", { school_name: `가상지울과고${i}`, school_year: 2031, questions: q })) as { id: number; ver: number },
     calls: [T.ad, T.owner].map((t) => ({ id, ver }: { id: number; ver: number }) => W(t, "admEssaySchoolDelete", { id, ver })),
     check: async (_, { id }) => eq((await sql`select count(*)::int as n from admission.essay_questions where school_id = ${id}`)[0].n, 0, "문항 0") });
+  // 이미 있는 학교 설정 두 개를 두 창에서 같은 순간 같은 (학교·학년도)로 고치기 → 하나 200, 다른 쪽 409 '이미 있습니다'(500 아님, 검수 PR #96 중간-1)
+  await race(["admEssaySchoolSave"], { rounds: 5, statuses: [200, 409],
+    setup: async (i) => {
+      const a = ok200(await W(T.ad, "admEssaySchoolSave", { school_name: `가상고칠갑${i}`, school_year: 2032, questions: q }));
+      const b = ok200(await W(T.ad, "admEssaySchoolSave", { school_name: `가상고칠을${i}`, school_year: 2032, questions: q }));
+      return { i, rows: [a, b] as { id: number; ver: number }[] };
+    },
+    calls: [T.ad, T.owner].map((t, k) => ({ i, rows }: { i: number; rows: { id: number; ver: number }[] }) =>
+      W(t, "admEssaySchoolSave", { id: rows[k].id, ver: rows[k].ver, school_name: `가상같은이름${i}`, school_year: 2032, questions: q })),
+    check: async (rs, { i }) => {
+      eq((await sql`select count(*)::int as n from admission.essay_schools where school_name = ${`가상같은이름${i}`}`)[0].n, 1, "같은 이름 하나");
+      eq(rs.find((r) => r.status === 409)!.json.code, "conflict");
+    } });
 }});
 
 Deno.test({ name: "끝: 시험 DB 영역 다시 끄기·연결 닫기", ...opts, fn: async () => {
   await sql`update core.workspace_areas set ready = false where area = 'admission'`;
   await sql.end();
+  await jwks.shutdown(); // 같은 JWKS 포트를 다음 시험 파일이 다시 연다: 앞 서버를 닫아 남은 연결과 부딪히지 않게(검수 PR #96 낮음-1)
   await store.close();
 }});

@@ -15,9 +15,10 @@
 // 같은 동작 N 개는 calls: same(3, () => call(...)).
 //
 // 틀이 늘 막는 것(시험마다 다시 쓰지 않는다):
-//   · 응답 500(서버 오류·교착 40P01 이 500 으로 나옴) — 한 번이라도 나오면 불합격
+//   · 응답 5xx(500~599 — 서버 오류·교착 40P01 이 500 으로 나옴) — 한 번이라도 나오면 불합격
 //   · 멈춤 — timeoutMs(기본 25초, DB statement_timeout 20초보다 길게) 안에 끝나지 않는 부름
 //   · 선언한 동작이 실제로 불리지 않음(watch 가 본 action 이름과 대조) — 목록만 적고 다른 것을 시험하는 일을 막는다
+//   · 동작을 하나만 적었는데 그 동작이 한 회에 2번 미만 불림(같은 동작끼리 겹쳐야 동시 시험이다)
 //   · watch 를 붙이지 않은 시험 파일
 // 동시 출발: 모든 부름을 한 번의 동기 반복문에서 시작한다(같은 이벤트 차례). 서버 DB 연결은 3개(lib/db.ts max: 3)라
 //   넷 이상이면 넷째부터는 연결을 기다린다. 처음 여는 연결 때문에 출발이 어긋나지 않게 warm 을 주면 매 회 전에 3번 동시에 불러 연결을 미리 연다.
@@ -31,15 +32,17 @@ export interface Res { status: number; json: J }
 type Handle = (req: Request) => Promise<Response>;
 
 let watched = false;
-let seen: Set<string> | null = null;
+let seen: Map<string, number> | null = null;
 
-/** 시험 파일의 handle 을 감싼다: 동시 시험 중 실제로 불린 action 이름을 모은다(그 밖에는 그대로 넘김). */
+/** 시험 파일의 handle 을 감싼다: 동시 시험 중 실제로 불린 action 이름과 횟수를 센다(그 밖에는 그대로 넘김). */
 export function watch(h: Handle): Handle {
   watched = true;
   return async (req: Request) => {
     if (seen) {
       const s = seen;
-      try { s.add(String((await req.clone().json()).action ?? "")); } catch (_) { s.add("(형식 오류)"); }
+      let a = "(형식 오류)";
+      try { a = String((await req.clone().json()).action ?? ""); } catch (_) { /* 형식 오류 그대로 센다 */ }
+      s.set(a, (s.get(a) ?? 0) + 1);
     }
     return await h(req);
   };
@@ -60,7 +63,7 @@ export interface RaceOpts<S> {
   warm?: () => Promise<unknown>;
   /** 매 회 응답 상태 모음(순서 무관), 예: [200, 409] */
   statuses?: number[];
-  /** 매 회 성공(200) 수. 숫자면 정확히, [최소, 최대] 면 범위 */
+  /** 매 회 HTTP 200 수(200 { conflict: true } 포함 — 충돌 여부는 check 에서 본다). 숫자면 정확히, [최소, 최대] 면 범위 */
   ok?: number | [number, number];
   /** 매 회 끝난 뒤 불변 조건 검사 */
   check?: (rs: Res[], s: S, round: number) => Promise<void> | void;
@@ -74,7 +77,7 @@ export interface RaceReport {
   rounds: Res[][];
   /** 마지막 회 응답(calls 순서) — 한 번만 돌릴 때 const [a, b] = (await race(...)).last */
   last: Res[];
-  /** 모든 회 합계: 200 · 409 · 그 밖의 4xx */
+  /** 모든 회 합계. ok = 200 이면서 conflict 아님 · conflict = 409 또는 200 { conflict: true }(다른 창이 먼저 바꿔 쓰지 않음) · refused = 409 밖의 4xx. 셋은 겹치지 않는다. */
   count: { ok: number; conflict: number; refused: number };
 }
 
@@ -98,7 +101,7 @@ export async function race<S = undefined>(actions: string[], o: RaceOpts<S>): Pr
     if (o.warm) await Promise.all([o.warm(), o.warm(), o.warm()]);
     const order = o.calls.map((_, k) => k);
     if ((o.flip ?? true) && i % 2) order.reverse();
-    const mine = new Set<string>();
+    const mine = new Map<string, number>();
     seen = mine;
     let rs: Res[];
     try {
@@ -107,8 +110,11 @@ export async function race<S = undefined>(actions: string[], o: RaceOpts<S>): Pr
       rs = await Promise.all(ps);
     } finally { seen = null; }
     const where = `동시 시험 ${name} ${i + 1}/${n}회 [${show(rs)}]`;
-    for (const r of rs) assert(r.status !== 500, `${where}: 서버 오류 500(교착 40P01 포함) — ${JSON.stringify(r.json)}`);
-    for (const a of actions) assert(mine.has(a), `${where}: '${a}' 를 선언했지만 이번 회에 불리지 않았습니다(본 것: ${[...mine].join(", ") || "없음"})`);
+    for (const r of rs) assert(r.status < 500, `${where}: 서버 오류 ${r.status}(5xx · 교착 40P01 포함) — ${JSON.stringify(r.json)}`);
+    const saw = [...mine].map(([a, c]) => `${a}×${c}`).join(", ") || "없음";
+    for (const a of actions) assert(mine.has(a), `${where}: '${a}' 를 선언했지만 이번 회에 불리지 않았습니다(본 것: ${saw})`);
+    // 동작 하나만 적었으면 그 동작끼리 겹쳐야 한다: 같은 회에 2번 이상 불려야 한다(race(["foo"], [foo, 읽기]) 로 '있음'을 채우는 일을 막음)
+    if (actions.length === 1) assert((mine.get(actions[0]) ?? 0) >= 2, `${where}: '${actions[0]}' 하나만 적었는데 이번 회에 ${mine.get(actions[0]) ?? 0}번만 불렸습니다(같은 동작끼리 2번 이상 겹쳐야 함, 본 것: ${saw})`);
     if (o.statuses) assert(JSON.stringify(rs.map((r) => r.status).sort()) === JSON.stringify([...o.statuses].sort()), `${where}: 상태 기대 [${[...o.statuses].sort()}]`);
     const okN = rs.filter((r) => r.status === 200).length;
     if (o.ok !== undefined) {
@@ -120,8 +126,9 @@ export async function race<S = undefined>(actions: string[], o: RaceOpts<S>): Pr
     }
     out.rounds.push(rs);
     out.last = rs;
-    out.count.ok += okN;
-    out.count.conflict += rs.filter((r) => r.status === 409).length;
+    const clash = (r: Res) => r.status === 409 || (r.status === 200 && r.json?.conflict === true);
+    out.count.ok += rs.filter((r) => r.status === 200 && !clash(r)).length;
+    out.count.conflict += rs.filter(clash).length;
     out.count.refused += rs.filter((r) => r.status >= 400 && r.status < 500 && r.status !== 409).length;
   }
   return out;

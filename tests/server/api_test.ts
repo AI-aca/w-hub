@@ -414,4 +414,20 @@ Deno.test({ name: "동시 저장(틀): 처음 로그인 겹침 · 로그아웃 �
   } finally { await db.end(); }
 }});
 
+// 틀(race.ts) 자체 검사: 가짜 서버로 일부러 어겨 본다. 동작 이름을 변수로 넘겨 구조 검사(write-race)가 있음 시험으로 셈하지 않게 한다.
+Deno.test({ name: "동시 시험 틀 자체 검사: 5xx 는 모두 불합격 · 동작 하나면 같은 회에 2번 이상 · 200 conflict 는 충돌로 셈(검수 PR #96 중간-2·4)", ...opts, fn: async () => {
+  const fake = watch(async (req: Request) => {
+    const b = await req.json();
+    const body = b.conflict ? { ok: true, conflict: true } : b.status >= 400 ? { ok: false, code: "x" } : { ok: true };
+    return new Response(JSON.stringify(body), { status: b.status ?? 200, headers: { "content-type": "application/json" } });
+  });
+  const F = async (b: Record<string, unknown>) => { const r = await fake(new Request("http://localhost/", { method: "POST", body: JSON.stringify(b) })); return { status: r.status, json: await r.json() }; };
+  const A = "fakeSave", B = "fakeOther";
+  const fails = async (p: Promise<unknown>, re: RegExp, m: string) => { let e: unknown = null; try { await p; } catch (x) { e = x; } assert(e instanceof Error && re.test(e.message), `${m}: ${e}`); };
+  for (const st of [500, 502, 503, 599]) await fails(race([A], { calls: [() => F({ action: A }), () => F({ action: A, status: st })] }), new RegExp(`서버 오류 ${st}`), `${st} 막음`);
+  await fails(race([A], { calls: [() => F({ action: A }), () => F({ action: B })] }), /2번 이상/, "동작 하나 + 다른 부름 막음");
+  eq((await race([A], { rounds: 2, calls: [() => F({ action: A }), () => F({ action: A, conflict: true })] })).count, { ok: 2, conflict: 2, refused: 0 }, "200 conflict 는 충돌");
+  eq((await race([A, B], { calls: [() => F({ action: A, status: 409 }), () => F({ action: B, status: 400 })] })).count, { ok: 0, conflict: 1, refused: 1 }, "409 충돌·400 거절");
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await jwks.shutdown(); } });

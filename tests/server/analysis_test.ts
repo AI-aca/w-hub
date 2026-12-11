@@ -359,7 +359,8 @@ Deno.test({ name: "동시 저장(틀): 직전 저장본 되돌리기·시험 삭
       const now = (await sql`select name from exam_analysis.codes where workspace_id = 'weiz' and kind = 'difficulty' and subject = '수학' and level = '중' order by sort`).map((r) => r.name);
       ok(names.some((n) => JSON.stringify(n) === JSON.stringify(now)), `섞임: ${now}`);
     } });
-  await race(["anaCenterSave"], { rounds: 3, ok: 2, calls: ["가상 하나", "가상 둘"].map((d) => () => W(T.ad, "anaCenterSave", { center_id: C["weiz:송도"], display_name: d })) });
+  const c0 = (await sql`select center_id::int as c from exam_analysis.subjects where name = '옛과목'`)[0].c as number; // 센터 이름 열쇠 대신 가상 과목 줄에서(검수 PR #96 낮음-3)
+  await race(["anaCenterSave"], { rounds: 3, ok: 2, calls: ["가상 하나", "가상 둘"].map((d) => () => W(T.ad, "anaCenterSave", { center_id: c0, display_name: d })) });
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

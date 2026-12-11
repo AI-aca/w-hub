@@ -21,7 +21,7 @@ Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
 const store = serveStorage(STORE_PORT);
 Deno.env.set("SUPABASE_URL", store.url);
 Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", FAKE_KEY);
-serveJwks(JWKS_PORT);
+const jwks = serveJwks(JWKS_PORT);
 const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 const { db } = await import("../../supabase/functions/api/lib/db.ts");
 const L = await import("../../supabase/functions/api/lib/admission_essaysave.ts");
@@ -35,7 +35,12 @@ async function call(body: J): Promise<{ status: number; json: J }> {
   }));
   return { status: res.status, json: await res.json() };
 }
-const login = async (email: string, name = email) => (await call({ action: "login", credential: await googleToken({ email, name }) })).json.token as string;
+// 로그인 실패(JWKS 미응답 등)를 다음 줄의 엉뚱한 401 이 아니라 여기서 바로 알린다(검수 PR #96 낮음-1)
+const login = async (email: string, name = email) => {
+  const r = await call({ action: "login", credential: await googleToken({ email, name }) });
+  eq(r.status, 200, `로그인 ${email}: ${JSON.stringify(r.json)}`);
+  return r.json.token as string;
+};
 const opts = { sanitizeOps: false, sanitizeResources: false };
 const W = (token: string, action: string, b: J = {}, ws = "weiz") => call({ action, token, ws, ...b });
 const ok200 = (r: { status: number; json: J }) => { eq(r.status, 200, JSON.stringify(r.json)); return r.json; };
@@ -300,4 +305,5 @@ Deno.test({ name: "기록(감사)에 자소서 글·피드백·메모·AI 결과
   globalThis.fetch = real;
   await sql`update core.workspace_areas set ready = false where area = 'admission'`;
   await sql.end();
+  await jwks.shutdown(); // 같은 JWKS 포트를 다음 시험 파일이 다시 연다: 앞 서버를 닫아 남은 연결과 부딪히지 않게(검수 PR #96 낮음-1)
 }});

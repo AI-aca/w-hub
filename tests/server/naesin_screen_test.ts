@@ -629,6 +629,25 @@ Deno.test({ name: "동시 저장(틀): 시험 만들기·줄 더하기(같은 �
     },
     calls: ["ae", "ae2"].map((u) => ({ log }: { from: string; log: number }) => W(u, "anaUndo", { id: pid, log_id: log })),
     check: async (_, { from }) => eq((await qs()).find((x) => x.id === q1.id)!.content ?? "", from, "한 번만 되돌림") });
+  // 엑셀로 올리기 두 창(같은 base) → 하나 200, 다른 쪽 409 · 남은 문항은 이긴 쪽 묶음 그대로(섞이지 않음)
+  const nos = async () => (await qs()).map((x) => String(x.no));
+  await race(["anaUpload"], { rounds: 3, statuses: [200, 409],
+    setup: async (i) => ({ i, base: ok200(await W("av", "anaSheet", k)).ver as number }),
+    calls: ["가", "나"].map((v, j) => ({ i, base }: { i: number; base: number }) => W(j ? "ae2" : "ae", "anaUpload", { id: pid, base, comment: `올린 총평 ${i}${v}`,
+      questions: [{ no: `${v}${i}1`, form: "객관식" }, { no: `${v}${i}2`, form: "서술형" }] })),
+    check: async (rs, { i }) => {
+      const v = rs[0].status === 200 ? "가" : "나";
+      eq(await nos(), [`${v}${i}1`, `${v}${i}2`], "이긴 쪽 문항만");
+    } });
+  // 일괄 가져오기 두 창(같은 시험, 다른 문항 묶음) → 시험 열쇠 잠금으로 차례로: 둘 다 200, 남은 문항은 둘 중 하나의 묶음 그대로
+  const [{ center }] = await sql`select center_id::int as center from org.schools where id = ${SC["가상소라중"]}`;
+  await race(["anaImport"], { rounds: 3, ok: 2,
+    calls: ["가", "나"].map((v) => (_s: undefined, k2: number) => W("aa", "anaImport", { center_id: center, subject: "수학",
+      groups: [{ school: "가상소라중", year: Y, grade: 3, semester: 2, term: "기말", questions: [{ no: `가져${v}1`, form: "객관식" }, { no: `가져${v}2`, form: "객관식" }, { no: `가져${v}${k2}3`, form: "서술형" }] }] })),
+    check: async () => {
+      const n = await nos();
+      ok(["가", "나"].some((v) => JSON.stringify(n.slice(0, 2)) === JSON.stringify([`가져${v}1`, `가져${v}2`]) && n.length === 3 && n[2].startsWith(`가져${v}`)), `섞이지 않음: ${n}`);
+    } });
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });
