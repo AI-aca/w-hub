@@ -10,7 +10,7 @@ import { countTracks, isTrack, TRACK_KO, trackDetailOf, trackList, tracksOf, use
 import { Fail, fail, str } from "../../lib/util.ts";
 import { phoneIn, schoolName } from "../../lib/contact.ts";
 import { areaOpen } from "../../lib/area_open.ts";
-import { enrollHistory } from "../../lib/class_log.ts";
+import { enrollHistory, enrollLog, STATUS_KO } from "../../lib/class_log.ts";
 import { expireLinks } from "../../lib/admission_link.ts";
 import { loadOne } from "../../lib/student_one.ts";
 import records from "./records.ts";
@@ -185,15 +185,24 @@ export default [
                            where l.workspace_id = ${ws} and l.area = 'students' and l.detail->>'id' = ${s.id} order by l.at desc limit 50`;
       // 실전특강 수강 바뀐 내역(수강 추가·반 이동 W2반 → W3반·수강 빼기, lib/class_log.ts)도 같은 목록에 — 수업 화면(rosterHistory 와 같은 수업 영역 열람)을 볼 수 있는 사람에게만 — 성적·주말반 화면에는 반편성 점수·메모·반 이동이 없다(검수 R8kP 높음-2).
       // 같은 모양(action·detail.changes)으로 넣고 detail.course 에 과정 이름(그때 이름). 이 줄은 이메일 없이 이름만.
-      const cls = (await areaOpen(tx, me, ws, "class"))
+      const seeClass = !!(await areaOpen(tx, me, ws, "class"));
+      const cls = seeClass
         ? (await enrollHistory(tx, ws, { student_id: String(s.id) }, 50, false)).map((r) => ({
           at: r.at, email: "", name: r.by_name, action: r.what, detail: { course_id: r.course_id, course: r.course, changes: r.changes }, area: "class" }))
+        : [];
+      const active_classes = seeClass || ROLE_RANK[access!.role] >= ROLE_RANK.admin
+        ? await tx`select e.course_id::int as course_id, c.name as course, c.active as course_active,
+                          e.class_id::int as class_id, coalesce(k.name, '') as class_name
+                   from class.enrollments e join class.courses c on c.id = e.course_id and c.workspace_id = ${ws}
+                   left join class.classes k on k.id = e.class_id
+                   where e.student_id = ${s.id} and e.status = 'active'
+                   order by c.active desc, c.sort, c.name`
         : [];
       const history = [...own, ...cls].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime()).slice(0, 50);
       const [who] = await tx`select coalesce(name, '') as name from core.users where email = ${s.updated_by}`;
       // years = 연도별 구분(두 작업공간 같음, 연세국제는 구분 없이 해만 — 검수 L-5). 학생 화면은 목록과 같은 이 값으로 상세를 보인다(M-3)
       const years = (await yearsOf(tx, ws, [String(s.id)])).get(String(s.id)) ?? {};
-      return { ok: true, student: { ...s, updated_by_name: who?.name ?? "" }, aliases, history, years, tracks: await trackDetailOf(tx, ws, String(s.id)) };
+      return { ok: true, student: { ...s, updated_by_name: who?.name ?? "" }, aliases, history, years, tracks: await trackDetailOf(tx, ws, String(s.id)), active_classes };
     },
   }),
 
@@ -320,6 +329,10 @@ export default [
     run: async ({ tx, ws, access, body, me }) => {
       const s = await loadOne(tx, ws, str(body.id, 40), access!);
       const archived = body.archived !== false;
+      if (body.leave_classes !== undefined && typeof body.leave_classes !== "boolean") {
+        fail("실전특강 반 정리 여부는 참·거짓으로 보내 주세요.");
+      }
+      const leaveClasses = body.leave_classes === true;
       const RESTORE_DUP = "같은 학생(이름·동명 번호·센터·학교가 같음)이 이미 명단에 있어 보관을 풀 수 없습니다. 명단에 있는 학생을 먼저 보관하거나, 이 학생의 동명 번호를 바꾼 뒤 다시 하세요.";
       if (!archived && s.status !== "active"
           && await sameStudent(tx, ws, { name: s.name, name_no: s.name_no, center_id: s.center_id, school_name: s.school_name }, String(s.id))) fail(RESTORE_DUP, 409, "same_student");
@@ -331,9 +344,31 @@ export default [
         throw e;
       }
       const linksClosed = archived ? await expireLinks(tx, String(s.id)) : 0;
+      let leftClasses = 0;
+      if (archived && leaveClasses) {
+        const activeEnrolls = await tx`
+          select e.course_id::int as course_id, c.name as course
+          from class.enrollments e join class.courses c on c.id = e.course_id and c.workspace_id = ${ws}
+          where e.student_id = ${s.id} and e.status = 'active'
+          order by e.course_id
+          for update of e`;
+        if (activeEnrolls.length) {
+          await tx`
+            update class.enrollments set status = 'left', ver = ver + 1, updated_at = now(), updated_by = ${me.email}
+            where student_id = ${s.id} and status = 'active'
+              and course_id = any(${activeEnrolls.map((e) => e.course_id)}::bigint[])`;
+          for (const e of activeEnrolls) {
+            await enrollLog(tx, me.email, ws, {
+              what: "수강 빼기", course_id: e.course_id as number, course: String(e.course), student_id: String(s.id),
+              changes: { "수강 상태": [STATUS_KO.active, STATUS_KO.left] },
+            });
+          }
+          leftClasses = activeEnrolls.length;
+        }
+      }
       await log(tx, me.email, archived ? "학생 보관" : "학생 복원",
-        { id: s.id, name: s.name, ...(linksClosed ? { links_closed: linksClosed } : {}) }, ws, "students");
-      return { ok: true };
+        { id: s.id, name: s.name, ...(linksClosed ? { links_closed: linksClosed } : {}), ...(leftClasses ? { left_classes: leftClasses } : {}) }, ws, "students");
+      return { ok: true, ...(archived && leaveClasses ? { left_classes: leftClasses } : {}) };
     },
   }),
   // 학생 한 명 화면의 [성적]·[실전특강]·[입시] 탭 조회(records.ts). handler.ts 를 고치지 않으려고 여기서 같이 내보낸다(내신 results.ts 와 같은 방식)
