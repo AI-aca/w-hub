@@ -1,25 +1,25 @@
-// 엑셀(시트) 업로드(원본 L1388~L1485, C-25·B-14~B-16): 지금 시험의 문항·총평·작성자를 파일에서 찾아 미리보기 → 적용(화면 문항 통째로 바꿈) → 업로드 전으로 되돌리기.
-// 읽기: .xlsx = shared/core/xlsx_read(4-C, 외부 도구 없음), CSV·TSV = paper_calc.parseDelimited(원본과 대조). 찾기 = paper_calc.extractExam(원본과 대조).
-// 일부러 다름: 옛 .xls(바이너리)는 읽지 못한다(원본은 CDN SheetJS) — xlsx 나 CSV 로 다시 저장해 올리도록 알린다.
+// 기출 분석 › 엑셀로 올리기(docs/내신화면_서버.md anaUpload):
+//   파일 읽기(.xlsx·CSV·TSV) → 미리보기(extractExam) → [적용] 시 anaUpload 로 바로 저장(되돌리기는 [바뀐 내역]).
+//   올리기가 도는 동안 E.busy 로 삭제·되돌리기·올리기·검사 단추를 잠근다.
 import { html, nothing, type TemplateResult } from "lit-html";
+import { api, ApiError } from "../../shared/core/api";
 import { readXlsx } from "../../shared/core/xlsx_read";
 import { type Extracted, extractExam, FIELD_LABEL, parseDelimited, type Sheet, toQuestions, uploadRequired } from "../../shared/core/paper_calc";
-import { errMsg, toast } from "../../shared/ui/ui";
 import { filePick } from "../../shared/ui/file_pick";
+import { errMsg, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { A, schoolOf } from "./state";
-import { dropDraft, E, touched } from "./editor";
+import { A, loadList, loadMarks, schoolOf } from "./state";
+import { applySheetRes, E, ensurePaper, openEditor, type PaperRow, type SheetQ } from "./editor";
 
-export const UP = { open: false, name: "", info: "", err: "", plan: null as Extracted | null, undoDirty: false };
+export const UP = { open: false, name: "", info: "", err: "", plan: null as Extracted | null };
 
-/** 파일 → 시트 목록(원본 readSheets) */
 export async function readSheets(f: File): Promise<Sheet[]> {
   if (/\.xls$/i.test(f.name)) throw new Error("옛 엑셀(.xls)은 열 수 없습니다. 엑셀에서 .xlsx 또는 CSV 로 다시 저장해 올려 주세요.");
   if (/\.xlsx$/i.test(f.name)) {
     const sheets = await readXlsx(new Uint8Array(await f.arrayBuffer()));
     return sheets.map((s) => ({ name: s.name, grid: s.rows.map((r) => r.map((c) => String(c ?? ""))) }));
   }
-  const text = (await f.text()).replace(/^﻿/, "");
+  const text = (await f.text()).replace(/^\uFEFF/, "");
   return [{ name: f.name, grid: parseDelimited(text, /\.tsv$/i.test(f.name) ? "\t" : ",") }];
 }
 
@@ -39,48 +39,57 @@ async function pick(app: App, files: File[]): Promise<void> {
   app.redraw();
 }
 
-function apply(app: App): void {
+async function apply(app: App, force = false): Promise<void> {
   const p = UP.plan;
-  if (!p) return;
-  E.upUndo = { rows: E.rows.map((r) => ({ ...r })), comment: E.comment, author: E.author, memo: E.memo };
-  UP.undoDirty = E.dirty;
-  if (p.qs.length) E.rows = toQuestions(E.layout, p.qs);
-  if (p.comment) E.comment = p.comment;
-  if (p.author) E.author = p.author;
-  touched(); UP.open = false; UP.plan = null;
-  toast(`${p.qs.length ? p.qs.length + "문항" : ""}${p.comment ? (p.qs.length ? "과 " : "") + "총평" : ""}을 넣었습니다. 확인 후 저장하세요.`);
-  app.redraw();
-}
-
-/** ↶ 업로드 전으로 되돌리기(B-16) */
-export function undoUpload(app: App): void {
-  const u = E.upUndo;
-  if (!u) return;
-  Object.assign(E, { rows: u.rows, comment: u.comment, author: u.author, memo: u.memo, upUndo: null, dirty: UP.undoDirty });
-  if (!E.dirty) dropDraft(); else touched();
-  toast("업로드 전 내용으로 되돌렸습니다.");
-  app.redraw();
+  if (!p || E.busy) return;
+  E.busy = true; app.redraw();
+  try {
+    const id = await ensurePaper(app);
+    const body: Record<string, unknown> = { id, base: E.ver, force };
+    if (p.qs.length) body.questions = toQuestions(E.layout, p.qs);
+    if (p.comment) body.comment = p.comment;
+    if (p.author) body.author = p.author;
+    const r = await api<{ paper: PaperRow | null; questions: SheetQ[]; ver: number }>("anaUpload", body);
+    applySheetRes(r);
+    UP.open = false; UP.plan = null;
+    E.saved = `자동 저장됨 ${new Date().toTimeString().slice(0, 5)}`; E.failed = false;
+    void loadMarks(app, true); void loadList(app, true, false);
+    toast(`${p.qs.length ? p.qs.length + "문항" : ""}${p.comment ? (p.qs.length ? "과 " : "") + "총평" : ""}을 올렸습니다. 되돌리려면 [바뀐 내역]을 쓰세요.`, "ok");
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 409 && e.code === "conflict") {
+      E.busy = false; app.redraw();
+      openDialog("다른 분이 먼저 수정했습니다", (close) => html`
+        <div class="db">이 시험을 연 뒤에 다른 분이 수정했습니다. 최신 내용을 불러오거나, 그래도 올릴 수 있습니다(올리기 전 내용은 [바뀐 내역]에서 되돌릴 수 있습니다).</div>
+        <div class="df">
+          <button class="btn" @click=${close}>취소</button>
+          <button class="btn" @click=${() => { close(); void apply(app, true); }}>그래도 올리기</button>
+          <button class="btn pri" @click=${() => { close(); UP.open = false; UP.plan = null; void openEditor(app, true); }}>최신 불러오기</button>
+        </div>`);
+      return;
+    }
+    toast(errMsg(e), "bad");
+  } finally { E.busy = false; app.redraw(); }
 }
 
 /** 파일 고르기 단추(공용 filePick) */
 export function uploadButton(app: App, label: string, disabled: boolean): TemplateResult {
-  return filePick({ label, name: "엑셀(시트) 파일 고르기", accept: ".xlsx,.xls,.csv,.tsv", disabled, onFiles: (fs) => pick(app, fs) });
+  return filePick({ label, name: "엑셀 파일 고르기", accept: ".xlsx,.xls,.csv,.tsv", disabled, onFiles: (fs) => pick(app, fs) });
 }
 
-/** 업로드 상자(B-15): 안내·미리보기·[다른 파일 선택][닫기][적용] */
+/** 업로드 상자: 안내·미리보기·[다른 파일 고르기][닫기][적용] */
 export function uploadBox(app: App): TemplateResult | typeof nothing {
   if (!UP.open) return nothing;
   const sc = schoolOf()?.name ?? "", p = UP.plan;
-  return html`<div class="an-up" aria-label="엑셀 업로드">
-    <div><b>엑셀(.xlsx) 또는 CSV 파일</b>로 지금 시험(${sc} ${A.grade}학년 ${A.sem}학기 ${A.period})의 문항을 한꺼번에 넣습니다.<br>
+  return html`<div class="an-up" aria-label="엑셀로 올리기">
+    <div><b>엑셀(.xlsx) 또는 CSV 파일</b>로 지금 시험(${sc} ${A.grade}학년 ${A.sem}학기 ${A.period})의 문항을 한꺼번에 올립니다.<br>
       반드시 <b>${reqNames().join(" · ")}</b> 열이 있어야 합니다.${E.layout === "english" ? " 문항 내용·비고 열은 있으면 함께 들어갑니다(없어도 됨)." : " 비고 열은 있으면 함께 들어갑니다."}
-      총평(코멘트)·작성자는 열로 있거나 표 아래 '총평'·'작성자' 행으로 있으면 함께 들어갑니다.<br>
-      <span class="note">학교·학기·중간/기말·학년 열이 있으면 지금 시험에 해당하는 행만 골라 넣습니다. 적용하면 지금 문항이 바뀌며, <b>저장</b>을 눌러야 최종 저장됩니다.</span></div>
+      총평·작성자는 열로 있거나 표 아래 '총평'·'작성자' 행으로 있으면 함께 들어갑니다.<br>
+      <span class="note">적용하면 바로 저장되며, 올리기 전 내용은 [바뀐 내역]에서 되돌릴 수 있습니다.</span></div>
     <div style="margin-top:8px;white-space:pre-line">${UP.info}${UP.err ? html`<span class="err">${UP.err}</span>` : nothing}
       ${p ? html`<b>미리보기</b> · ${UP.name}<br>문항 <b>${p.qs.length}개</b>${p.qs.length ? "" : " (문항은 그대로 둡니다)"} · 총평 <b>${p.comment ? "있음" : "없음"}</b> · 작성자 <b>${p.author || "없음"}</b>
         <br><span class="note">읽은 시트: ${p.used.join(", ")}</span>${p.errors.length ? html`<br><span style="color:var(--warn)">${p.errors.join("\n")}</span>` : nothing}` : nothing}</div>
-    <div class="an-tools" style="margin:10px 0 0">${uploadButton(app, "다른 파일 선택", false)}<span class="sp"></span>
-      <button class="btn" @click=${() => { UP.open = false; UP.plan = null; app.redraw(); }}>닫기</button>
-      <button class="btn pri" ?disabled=${!p} @click=${() => apply(app)}>적용</button></div>
+    <div class="an-tools" style="margin:10px 0 0">${uploadButton(app, "다른 파일 고르기", E.busy)}<span class="sp"></span>
+      <button class="btn" ?disabled=${E.busy} @click=${() => { UP.open = false; UP.plan = null; app.redraw(); }}>닫기</button>
+      <button class="btn pri" ?disabled=${!p || E.busy} @click=${() => void apply(app)}>적용</button></div>
   </div>`;
 }

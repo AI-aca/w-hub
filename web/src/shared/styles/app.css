@@ -10,6 +10,10 @@
   --brand-deep:#17304f; --brand-tint:#eff3f8; --brand-line:#c8d5e4; --neutral-soft:#f1f2f4; --th-plain:#f8f9fb;
   --point:var(--accent); --point-soft:var(--accent-soft);
   --weekly-soft:#f1ebfd; --naesin-soft:#e2f3f1; --cyan:#0e7490; --cyan-soft:#e2f1f7;
+  /* 그래프·점수 강조 공용 토큰(화면_기준 4-1) */
+  --ch1:#8b7cff; --ch2:#45d4c8; --ch3:#f472b6; --ch4:#60a5fa; --ch5:#e6c27a;
+  --ch6:#a3e635; --ch7:#fb923c; --ch8:#c084fc; --ch9:#2dd4bf; --ch10:#f87171;
+  --ch-mute:#8b93a8; --ch-center:#475569; --s100-bg:#fce7f3; --s100-fg:#be185d; --s90-bg:#ede9fe; --s90-fg:#5b21b6;
 }
 body.yonsei{ --brand:#1e3a8a; --brand-soft:#e9eefb; --accent:#1e3a8a; --accent-soft:#e9eefb; --brand-grad:#1e3a8a;
   --brand-deep:#172e6e; --brand-tint:#f4f6fc; --brand-line:#c9d3ee; --point:var(--accent); --point-soft:var(--accent-soft); }
@@ -125,7 +129,7 @@ textarea.ta{min-height:34px;max-height:50vh;overflow-y:hidden;line-height:1.6}
 .side.mini .item.nav:not(:has(.ic)){display:none} /* 아이콘 없는 항목(내신·분석 시험 4개)은 접으면 빈 칸이 되므로 숨긴다 */
 .lab{font-size:12px;color:var(--mute);font-weight:600;margin:2px 2px 0}
 .seg{display:flex;background:var(--neutral-soft);border-radius:9px;padding:3px;gap:2px}
-.seg button{flex:1;border:0;background:transparent;border-radius:7px;padding:6px 4px;font-size:12px;font-weight:600;color:var(--ink2)}
+.seg button{flex:1;border:0;background:transparent;border-radius:7px;height:28px;padding:0 10px;font-size:12px;font-weight:600;color:var(--ink2);display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
 .seg button.on{background:var(--panel);color:var(--accent);box-shadow:0 1px 2px rgba(0,0,0,.08)}
 /* 한 줄 칸(양식·고르기) 규격 하나: 높이 34px · 테두리 1px · 둥글기 8px · 글자 13.5px · 좌우 10px(화면_기준 4-2) */
 .sel{height:34px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--panel);width:100%;font-size:13.5px}
@@ -275,9 +279,14 @@ a{color:inherit}
 dialog{border:0;border-radius:14px;padding:0;box-shadow:0 20px 60px rgba(0,0,0,.25);width:min(760px,94vw);max-height:90vh}
 dialog::backdrop{background:rgba(17,24,39,.4)}
 dialog .dh{display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid var(--line2)}
-dialog .dh h2{font-size:16px;margin:0}
+dialog .dh h2{font-size:14px;margin:0}
 dialog .db{padding:16px 20px;overflow:auto;max-height:calc(90vh - 130px)}
 dialog .df{display:flex;gap:8px;justify-content:flex-end;padding:12px 20px;border-top:1px solid var(--line2)}
+/* 옆 창(바뀐 내역 등 공용): 오른쪽 끝에 붙어 열림 */
+dialog.drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(780px,100vw);height:100vh;max-height:100vh;border-radius:14px 0 0 14px;display:flex;flex-direction:column}
+dialog.drawer:not([open]){display:none}
+dialog.drawer .db{flex:1;max-height:none}
+@media (max-width:600px){dialog.drawer{border-radius:0}}
 /* 입력 양식 */
 .form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
 .form .full{grid-column:1/-1}
@@ -546,6 +555,13 @@ table.g.res td.sum{background:var(--brand-tint)}
 table.t.mk-band td,table.t.mk-band th{text-align:center}
 table.g.mk.fixed{table-layout:fixed}
 table.g.mk.fixed th,table.g.mk.fixed td{overflow:hidden;text-overflow:ellipsis}
+table.g.full{width:100%}
+table.g td.inp.l input,table.g td.inp.l select{text-align:left;padding:0 6px}
+table.g td.act{white-space:nowrap;text-align:center;padding:0 4px}
+.name-wrap{display:flex;align-items:center;gap:2px;width:100%}
+.name-wrap>div{flex:1;min-width:0}
+.stu-go{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:6px;color:var(--brand);text-decoration:none;font-size:12px}
+.stu-go:hover{background:var(--brand-soft)}
 /* 화면 고치기 1차(docs/화면_기준.md 4-1·4-4): 누르는 곳 24px 이상, 글자 11px 이상, 칩 글자 줄바뀜 막기 */
 /* 체크 칸: 보이는 네모는 18px, 누르는 곳은 24px(둘레 3px 은 투명). 모양은 브라우저마다 같게 직접 그린다 */
 input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:24px;height:24px;margin:0;padding:0;vertical-align:middle;cursor:pointer;

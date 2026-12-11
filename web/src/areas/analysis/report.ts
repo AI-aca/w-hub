@@ -6,7 +6,7 @@ import { type Question, reportFileBase, reportView } from "../../shared/core/pap
 import { askTheme } from "../../shared/ui/image_save";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { type Band, f1, pc, type Stat } from "../../shared/core/naesin_calc";
-import { href } from "../../shared/core/route";
+import { href, withQ } from "../../shared/core/route";
 import { can, type App } from "../../shell/app";
 import { A, centerName, codesOf, keyArgs, keyStr, schoolOf } from "./state";
 import { type PaperHead, reportExport, reportScreen } from "./paper_view";
@@ -66,5 +66,5 @@ function scoresCard(app: App): TemplateResult | typeof nothing {
   return html`<div class="card an-scores" aria-label="우리 학생 점수"><h3>우리 학생 점수 <small class="note">내신 › 성적 · 같은 학교·학년·시험 · 상태 정상만</small></h3>
     <div class="kpis"><div class="kpi"><div class="k">응시(입력 ${s.all}명)</div><div class="v num">${s.n}</div></div><div class="kpi"><div class="k">평균</div><div class="v num">${f1(s.avg)}</div></div><div class="kpi"><div class="k">90점 이상 (${pc(s.p90, s.n)})</div><div class="v num">${s.p90}</div></div><div class="kpi"><div class="k">최고 / 최저</div><div class="v num">${f1(s.max)} / ${f1(s.min)}</div></div></div>
     <div class="note">${c.bands.map(([b, n]) => `${b} ${n}명`).join(" · ")}</div>
-    ${can(app, "scores_naesin", "viewer") ? html`<a class="btn sm" href=${href(app.ws, "naesin", "stats")}>내신 › 통계에서 보기</a>` : nothing}</div>`;
+    ${can(app, "scores_naesin", "viewer") ? html`<a class="btn sm" href=${withQ(href(app.ws, "naesin", "stats"), { c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: `${A.sem}-${A.period}` })}>이 시험의 성적 통계 보기</a>` : nothing}</div>`;
 }
