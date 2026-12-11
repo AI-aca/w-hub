@@ -231,17 +231,16 @@ test("줄 삭제 → 변경 기록에서 되살리기, 명부에 없는 학생�
   await page.getByRole("button", { name: "소라중 중2 입력나 줄 삭제" }).click();
   await page.getByRole("dialog", { name: "줄 삭제" }).getByRole("button", { name: "삭제" }).click();
   await expect(page.getByLabel("소라중 중2 입력나 점수")).toHaveCount(0);
-  await page.locator(".head").getByRole("link", { name: "바뀐 내역" }).click(); // 성적 입력 머리 오른쪽 단추(옛 탭 '변경 기록')
-  const t = page.getByRole("table", { name: "변경 기록" });
+  await page.locator(".head").getByRole("button", { name: "바뀐 내역" }).click(); // 성적 입력 머리 오른쪽 단추 → 옆 창
+  const drawer = page.getByRole("dialog", { name: "바뀐 내역" });
+  const t = drawer.getByRole("table", { name: "바뀐 내역" });
   await expect(t.locator("tbody tr").first()).toContainText("삭제");
-  // 갈래 화면이라 제목은 '성적 입력' 그대로, 지금 어디인지는 제목 옆 칩(마지막 검수 낮음-1)
   await expect(page.locator(".head h1")).toHaveText("성적 입력");
-  await expect(page.locator(".head").getByTestId("branch")).toHaveText("바뀐 내역");
   await shot(page, "70_내신_변경기록");
   await t.locator("tbody tr").first().getByRole("button", { name: "되살리기" }).click();
   await page.getByRole("dialog", { name: "되살리기" }).getByRole("button", { name: "되살리기" }).click();
   await expect(page.locator("#toasts")).toContainText("되살렸습니다");
-  await page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "성적 입력", exact: true }).click();
+  await drawer.getByRole("button", { name: "닫기" }).click();
   await expect(page.getByLabel("소라중 중2 입력나 점수")).toHaveValue("82");
   // 새 학생
   await page.getByRole("button", { name: "+ 1줄" }).click();

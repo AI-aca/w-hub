@@ -17,7 +17,7 @@ const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year
 const OUT = process.env.ANA_PERF_OUT ?? `${import.meta.dirname}/../../test-results/analysis_perf.json`;
 const N = 200, RUNS = Number(process.env.ANA_PERF_RUNS ?? 5), LIMIT_MS = 1000;
 
-test(`문항 분석 ${N}문항 저장: [저장] → 알림·표 다시 그림까지 ${LIMIT_MS}ms 안`, async ({ page }) => {
+test(`문항 분석 ${N}문항 저장: 총평 자동 저장 → '저장됨'·표 유지까지 ${LIMIT_MS}ms 안`, async ({ page }) => {
   test.setTimeout(240_000);
   // 소라 센터: 과목 '수학', 학교 '속도중' + 다른 학교 39곳(시험 하나씩 20문항), 속도중 2학년 1학기 중간 = 200문항 시험
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'analysis';
@@ -64,38 +64,40 @@ test(`문항 분석 ${N}문항 저장: [저장] → 알림·표 다시 그림까
   });
   const results: Record<string, unknown>[] = [];
   for (let i = 1; i <= RUNS; i++) {
-    await page.getByLabel("문항 분석 총평").fill(`가상 총평 ${i}회째 저장입니다.`);
-    await expect(page.getByText("저장하지 않은 변경이 있습니다")).toBeVisible();
+    const taLoc = page.getByLabel("문항 분석 총평");
+    await taLoc.scrollIntoViewIfNeeded();
     calls.length = 0;
-    const done = page.evaluate(({ n }) => new Promise<{ ms: number; top0: number; top1: number; y0: number; y1: number; long: { at: number; ms: number }[] }>((ok) => {
+    const saved = page.waitForResponse((r) => String(r.request().postData() ?? "").includes("\"anaCell\""));
+    const done = page.evaluate(({ n, val }) => new Promise<{ ms: number; top0: number; top1: number; y0: number; y1: number; long: { at: number; ms: number }[] }>((ok) => {
       const w = window as unknown as { __lt: { at: number; ms: number }[] };
-      const btn = [...document.querySelectorAll(".main button.pri")].find((b) => b.textContent === "저장") as HTMLButtonElement;
-      // 총평 칸을 품은 스크롤 상자(저장 뒤 화면이 맨 위로 튀지 않는지 보려고)
-      const ta = document.querySelector('textarea[aria-label="문항 분석 총평"]') as HTMLElement;
+      const ta = document.querySelector('textarea[aria-label="문항 분석 총평"]') as HTMLTextAreaElement;
       let sc: Element | null = ta.parentElement;
       while (sc && !(sc.scrollHeight > sc.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+      ta.value = val;
+      ta.dispatchEvent(new Event("input", { bubbles: true }));
       const box = sc ?? document.scrollingElement!, top0 = Math.round(box.scrollTop), y0 = Math.round(ta.getBoundingClientRect().top);
       const s = performance.now();
       w.__lt = [];
+      let sawSaving = false;
       const tick = () => {
-        const ok1 = (document.querySelector("#toasts")?.textContent ?? "").includes(`저장했습니다. (${n}문항`);
-        const clean = !document.body.innerText.includes("저장하지 않은 변경이 있습니다");
+        const st = document.querySelector(".hsave .savest")?.textContent?.trim() ?? "";
+        if (st === "저장 중…") sawSaving = true;
         const nrows = document.querySelectorAll('table[aria-label="문항 입력 표"] tbody tr').length;
-        const b = [...document.querySelectorAll(".main button.pri")].find((x) => x.textContent === "저장") as HTMLButtonElement | undefined;
-        if (ok1 && clean && nrows === n && b && !b.disabled) ok({ ms: Math.round(performance.now() - s), top0, top1: Math.round(box.scrollTop), y0, y1: Math.round((document.querySelector('textarea[aria-label="문항 분석 총평"]') as HTMLElement).getBoundingClientRect().top), long: w.__lt.map((x) => ({ at: Math.round(x.at - s), ms: x.ms })) });
-        else requestAnimationFrame(tick);
+        if ((sawSaving || performance.now() - s > 20) && st === "저장됨" && nrows === n) {
+          ok({ ms: Math.round(performance.now() - s), top0, top1: Math.round(box.scrollTop), y0, y1: Math.round(ta.getBoundingClientRect().top), long: w.__lt.map((x) => ({ at: Math.round(x.at - s), ms: x.ms })) });
+        } else requestAnimationFrame(tick);
       };
-      btn.click();
+      ta.dispatchEvent(new Event("change", { bubbles: true }));
+      ta.blur();
       requestAnimationFrame(tick);
-    }), { n: N });
+    }), { n: N, val: `가상 총평 ${i}회째 저장입니다.` });
     t0 = Date.now();
+    await saved;
     const r = await done;
     t0 = 0;
-    // 총평 칸이 화면에서 있던 자리 근처에 그대로(위의 '저장 안 됨' 띠가 없어지는 만큼만 움직임). 전에는 맨 위로 튀어 수백 px 벗어남
     expect.soft(Math.abs(r.y1 - r.y0), `${i}회: 저장 뒤 화면 위치 그대로(스크롤 ${r.top0} → ${r.top1}, 총평 칸 ${r.y0} → ${r.y1})`).toBeLessThanOrEqual(60);
     expect(r.top0, "총평 칸까지 내려가 있음(위치 시험이 뜻이 있게)").toBeGreaterThan(100);
     results.push({ run: i, total_ms: r.ms, scroll: [r.top0, r.top1], y: [r.y0, r.y1], longtasks: r.long, calls: calls.map((c) => ({ ...c })) });
-    await page.locator("#toasts").getByText(`저장했습니다. (${N}문항`).waitFor({ state: "detached", timeout: 15_000 }).catch(() => {});
   }
   const totals = results.map((r) => r.total_ms as number);
   const out = { n: N, runs: RUNS, totals, max_ms: Math.max(...totals), min_ms: Math.min(...totals), results };
