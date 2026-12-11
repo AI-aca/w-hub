@@ -569,6 +569,19 @@ Deno.test({ name: "홈 SV5: studentsCard SQL 경량 집계 정합성(전체 조�
     select x::uuid, 'sci', ${Y + 2}, 'active' from unnest(${multi.slice(0, 60)}::text[]) x`;
   await sql`insert into people.student_tracks (student_id, track, school_year, status)
     select x::uuid, 'sci', ${Y + 1}, 'done' from unnest(${multi.slice(60, 120)}::text[]) x`;
+  // 검수 V8rK 높음-1 회귀: enrollments.updated_at(올해) 보다 이른 해의 '수강생 저장' 감사 로그(수강 중·빠짐 + KST/UTC 경계)
+  const [auCo] = await sql`insert into class.courses (workspace_id, name, active) values ('weiz', '가상감사과정', true) returning id::int as id`;
+  const [sAu1] = await sql`insert into people.students (workspace_id, name, center_id) values ('weiz', '가상감사수강', ${I.SD}) returning id::text as id`;
+  const [sAu2] = await sql`insert into people.students (workspace_id, name, center_id) values ('weiz', '가상감사빠짐', ${I.SD}) returning id::text as id`;
+  const [sAu3] = await sql`insert into people.students (workspace_id, name, center_id) values ('weiz', '가상감사경계', ${I.SD}) returning id::text as id`;
+  await sql`insert into class.enrollments (course_id, student_id, status, updated_at) values
+    (${auCo.id}, ${sAu1.id}::uuid, 'active', now()),
+    (${auCo.id}, ${sAu2.id}::uuid, 'left', now()),
+    (${auCo.id}, ${sAu3.id}::uuid, 'left', now())`;
+  await sql`insert into core.audit_log (workspace_id, area, email, action, detail, at) values
+    ('weiz', 'class', 'owner@test.kr', '수강생 저장', ${sql.json({ course_id: String(auCo.id), student_id: sAu1.id })}, ${`${Y - 2}-05-01T00:00:00Z`}),
+    ('weiz', 'class', 'owner@test.kr', '수강생 저장', ${sql.json({ course_id: String(auCo.id), student_id: sAu2.id })}, ${`${Y - 2}-12-31T14:59:59Z`}),
+    ('weiz', 'class', 'owner@test.kr', '수강생 저장', ${sql.json({ course_id: String(auCo.id), student_id: sAu3.id })}, ${`${Y - 2}-12-31T15:00:00Z`})`;
 
   // 모든 조합 정합성 대조 (와이즈만 전체·송도·청라·과거해만·연도없음만·빈센터, 연세국제 전체)
   const cases: [string, string, number[] | null][] = [

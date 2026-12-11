@@ -577,10 +577,11 @@ Deno.test({ name: "학생 SV3: studentGet 수강 중 반(active_classes) · stud
     const r0 = ((await W(T.owner, "rosterList", { course_id: open })).json.rows as J[]).find((x) => x.student_id === sid)!;
     eq((await W(T.owner, "rosterSave", { course_id: open, student_id: sid, class_id: clsId, status: "active", ver: r0.ver })).status, 200);
   }
-  // studentGet: 관리 권한(보관 창 안내용)과 원장은 active_classes 반환, 수업 권한 없는 일반 열람(vw)은 빈 배열
+  // studentGet: 관리 권한(보관 창 안내용)과 원장은 active_classes 반환, 수업 권한 없는 일반 열람(vw)·입력(ed)은 빈 배열
   const gAdm = (await W(T.adm, "studentGet", { id: s2 })).json;
   eq(gAdm.active_classes, [{ course_id: open, course: "2028 영재학교반", course_active: true, class_id: clsId, class_name: "SV3반" }]);
   eq((await W(T.vw, "studentGet", { id: s2 })).json.active_classes, [], "수업 권한 없는 일반 열람은 빈 목록");
+  eq((await W(T.ed, "studentGet", { id: s2 })).json.active_classes, [], "수업 권한 없는 입력 권한도 빈 목록");
   // leave_classes 잘못된 타입 400
   for (const bad of ["true", 1, 0, null, [], {}]) {
     const r = await W(T.adm, "studentArchive", { id: s1, archived: true, leave_classes: bad });
