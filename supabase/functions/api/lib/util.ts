@@ -8,6 +8,16 @@ export const fail = (msg: string, status = 400, code = "bad_request"): never => 
   throw new Fail(msg, status, code);
 };
 
+/** 번호 인자 하나 검사(새 [내신] 메뉴 동작이 모두 이것으로 — 검수 Z7mK 낮음-3): 정수(숫자 또는 숫자만 있는 글자)이고 min 이상.
+ *  참·거짓·배열·객체·소수·숫자 아닌 글자는 400(Number(false) = 0 · Number([5]) = 5 처럼 번호로 잘못 읽히지 않게).
+ *  없어도 되는 인자는 numOpt(null·undefined·'' 이면 null). */
+export function numIn(v: unknown, what: string, min = 1): number {
+  const n = typeof v === "number" ? v : typeof v === "string" && /^\s*-?\d+\s*$/.test(v) ? Number(v) : NaN;
+  if (!Number.isSafeInteger(n) || n < min) fail(`${what}이(가) 올바르지 않습니다.`);
+  return n;
+}
+export const numOpt = (v: unknown, what: string, min = 1): number | null => (v == null || v === "" ? null : numIn(v, what, min));
+
 export function str(v: unknown, max: number): string {
   if (v == null) return "";
   // deno-lint-ignore no-control-regex

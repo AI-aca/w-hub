@@ -11,6 +11,7 @@ import type { Tx } from "./db.ts";
 import type { AreaAccess } from "./perm.ts";
 import { inCenters } from "./perm.ts";
 import { EV } from "./class_words.ts";
+import { paperLogReady } from "./paper_cells.ts";
 
 export interface Go { menu: string; screen?: string; params?: Record<string, string | number> }
 export interface Recent { what: string; did: string; at: string; go: Go }
@@ -39,7 +40,7 @@ export const ALLOW = new Map<string, Rule>([
     "생기부 원본 숨기기", "생기부 원본 다시 보이기"]),
   ...R("scores_mock", "mock", "id", ["모의 시험 만들기", "모의 시험 설정", "모의 가져오기", "모의 성적 붙여넣기", "모의 응시자 넣기", "모의 응시자 빼기", "모의 칸 되돌리기"]),
   ...R("scores_naesin", "naesin", "id", ["내신 시험 만들기", "내신 성적 붙여넣기", "내신 되돌리기"]),
-  ...R("analysis", "paper", "paper_id", ["문항 분석 저장", "문항 분석 직전 저장본 되돌리기"]),
+  ...R("analysis", "paper", "paper_id", ["문항 분석 저장", "문항 분석 직전 저장본 되돌리기", "문항 분석 시험 만들기"]),
   ...R("scores_weekly", "cell", "session_id", ["성적 붙여넣기"], "class_id"),
   ...R("scores_weekly", "session", "session_id", [`${EV} 만점`]),
   ...R("scores_weekly", "term", "term", ["조치 기록", "리포트 총평 저장", "커트라인 저장", "지망 학교 저장"]),
@@ -47,6 +48,8 @@ export const ALLOW = new Map<string, Rule>([
 ]);
 /** 모의고사·내신 칸 하나하나 고친 기록(assess.attempt_log)은 동작 이름 없이 시험 번호로: '성적 입력' */
 export const CELL_DID = "성적 입력";
+/** 문항 입력 칸·줄 자동 저장 기록(exam_analysis.paper_log, 0019)은 시험 번호로 묶어 '문항 입력' */
+export const PAPER_CELL_DID = "문항 입력";
 
 /** 정수 번호만(참·거짓·배열·빈 글자·소수·너무 큰 수는 아님 — 검수 낮음-2) */
 export const num = (v: unknown): number | null =>
@@ -85,13 +88,26 @@ export async function recent(tx: Tx, ws: string, email: string, S: Scope, max: n
       and ((${mockOk} and x.kind = 'mock') or (${naeOk} and x.kind = 'naesin' and x.center_id = any(${S.naesin}::bigint[])))
     group by x.id, x.kind order by 1 desc limit ${READ_CELLS}` : [];
   const cand: Cand[] = cells.map((c) => ({ at: iso(c.at), did: CELL_DID, area: c.kind === "mock" ? "scores_mock" : "scores_naesin", kind: c.kind === "mock" ? "mock" : "naesin", a: c.id }));
+  // 문항 입력 자동 저장(exam_analysis.paper_log, lib/paper_cells.ts)은 칸마다 기록이 남으므로 시험 번호로 묶어 30시험(칸 기록과 같은 방식, (email, at desc) 색인).
+  //   core.audit_log 의 '문항 입력' 묶음 한 줄은 허용 목록에 넣지 않는다(같은 시험이 두 번 후보가 되지 않게 — 대상 확인은 아래 resolve 그대로)
+  if (A.analysis && S.analysis.length && (await paperLogReady(tx))) { // 0019 전 서버면 건너뜀(첫 화면이 멈추지 않게)
+    //   지금 있는 시험·내 기출 센터(S.analysis)로 먼저 거른 뒤 자른다(지운 시험·범위 밖 시험 기록이 30개를 차지해 볼 수 있는 시험이 밀리지 않게 — 검수 Z7mK 낮음-1).
+    //   권한·열림·존재는 아래 resolve 에서 한 번 더 본다(그대로). 통째 바뀜(save·restore·import)은 칸 입력이 아니다 — 옛 저장·되돌리기는 변경 기록 줄로 이미 나온다
+    const ps = await tx`select max(l.at) as at, l.paper_id::int as id from exam_analysis.paper_log l
+      join exam_analysis.papers p on p.id = l.paper_id and p.workspace_id = ${ws} join org.schools s on s.id = p.school_id
+      where l.email = ${email} and l.workspace_id = ${ws} and l.at > now() - interval '30 days' and s.center_id = any(${S.analysis}::bigint[])
+        and l.kind not in ('save', 'restore', 'import')
+      group by l.paper_id order by 1 desc limit ${READ_CELLS}`;
+    for (const p of ps) cand.push({ at: iso(p.at), did: PAPER_CELL_DID, area: "analysis", kind: "paper", a: p.id });
+  }
   const hit = new Map<string, Hit>(), looked = new Set<string>();
-  let out: Recent[] = [], before: { at: unknown; id: unknown } | null = null;
+  let out: Recent[] = [], before: { at: string; id: number } | null = null;
   for (let p = 0; p < PAGES; p++) {
     // 허용 동작·열린 영역만 SQL 에서 거른 뒤 한 쪽씩(검수 K9pR 중간-1)
-    const logs: Record<string, unknown>[] = names.length ? await tx`select id, at, area, action, detail from core.audit_log
+    // 쪽 넘김 기준 시각은 DB 글자(at_raw, 1/1000000초)로 넘겨 DB 안에서 비교한다 — JS 시각(1/1000초)으로 넘기면 250번째 줄과 같은 1/1000초 안의 다음 줄을 건너뜀(검수 M6tK 낮음-1)
+    const logs: Record<string, unknown>[] = names.length ? await tx`select id, at, at::text as at_raw, area, action, detail from core.audit_log
       where email = ${email} and workspace_id = ${ws} and at > now() - interval '30 days' and action = any(${names}) and area = any(${areas})
-        ${before ? tx`and (at, id) < (${before.at as Date}, ${before.id as number})` : tx``}
+        ${before ? tx`and (at, id) < (${before.at}::text::timestamptz, ${before.id}::bigint)` : tx``}
       order by at desc, id desc limit ${PAGE}` : [];
     for (const l of logs) {
       const r = ALLOW.get(`${l.area}|${l.action}`), d = (l.detail ?? {}) as Record<string, unknown>;
@@ -103,7 +119,7 @@ export async function recent(tx: Tx, ws: string, email: string, S: Scope, max: n
     out = pickOut(cand, hit, A, max);
     const last = logs.at(-1), end = logs.length < PAGE || !last;
     if (end) break;
-    before = { at: last.at, id: last.id };
+    before = { at: String(last.at_raw), id: Number(last.id) };
     const edge = iso(last.at); // 이 시각보다 새 것은 다 읽었음. 그보다 새로운 3건이 정해졌으면 끝
     if (out.filter((o) => o.at > edge).length >= max) break;
   }
