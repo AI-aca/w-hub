@@ -18,6 +18,16 @@ export function numIn(v: unknown, what: string, min = 1): number {
 }
 export const numOpt = (v: unknown, what: string, min = 1): number | null => (v == null || v === "" ? null : numIn(v, what, min));
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** UUID 인자 하나 검사(학생·강사 번호): 글자이고 UUID 모양. 아니면 400(DB 가 22P02 로 500 을 내지 않게 — PR #90 검수 중간-1). 소문자로 돌려준다.
+ *  없어도 되는 인자는 uuidOpt(null·undefined·'' 이면 null). */
+export function uuidIn(v: unknown, what: string): string {
+  const s = typeof v === "string" ? v.trim() : "";
+  if (!UUID_RE.test(s)) fail(`${what}이(가) 올바르지 않습니다.`);
+  return s.toLowerCase();
+}
+export const uuidOpt = (v: unknown, what: string): string | null => (v == null || v === "" ? null : uuidIn(v, what));
+
 export function str(v: unknown, max: number): string {
   if (v == null) return "";
   // deno-lint-ignore no-control-regex
