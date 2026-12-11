@@ -22,7 +22,7 @@ import { termPre } from "../weekly/dashboard.ts";
 import { mockRows } from "../mock/exams.ts";
 import { naesinExams, naesinYears } from "../naesin/exams.ts";
 import { paperList } from "../analysis/papers.ts";
-import { studentRows } from "../students/actions.ts";
+import { studentYearCounts } from "../../lib/student_tracks.ts";
 import { admRows } from "../admission/students.ts";
 
 export type { Go };
@@ -135,14 +135,8 @@ async function analysisCard(tx: Tx, ws: string, ids: number[]): Promise<Card> {
 
 /** 학생: 화면이 처음 보이는 연도 — web students/tracks.ts firstYear 와 같은 규칙(올해 학생이 있으면 올해, 없으면 자료가 있는 가장 최근 해, 연도가 정해진 학생이 없으면 전체). 보관한 학생 빼고 */
 async function studentsCard(tx: Tx, ws: string, acc: AreaAccess): Promise<Card> {
-  const { rows, ym } = await studentRows(tx, ws, acc.center_ids, false);
-  const now = String(thisSchoolYear()), by: Record<string, number> = {};
-  let all = 0;
-  for (const r of rows) {
-    if (r.status !== "active") continue;
-    all++;
-    for (const k of Object.keys(ym.get(String(r.id)) ?? {})) by[k] = (by[k] ?? 0) + 1;
-  }
+  const { all, by } = await studentYearCounts(tx, ws, acc.center_ids);
+  const now = String(thisSchoolYear());
   const ys = Object.keys(by).filter((y) => by[y] > 0).sort();
   const year = (by[now] ?? 0) > 0 || !all ? now : ys.filter((y) => y <= now).at(-1) ?? ys.at(-1) ?? "all";
   return { key: "students", label: "학생", value: year === "all" ? all : by[year] ?? 0, unit: "명",

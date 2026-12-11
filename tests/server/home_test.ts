@@ -523,4 +523,101 @@ Deno.test({ name: "속도: 가상 자료 수천 줄에서 0.5초 안(원장·센
   for (const [u, v] of Object.entries(ms)) ok(v < 500, `${u} ${v}ms`);
 }});
 
+Deno.test({ name: "홈 SV5: studentsCard SQL 경량 집계 정합성(전체 조합) · 3,000명 5회 중앙값 < 100ms", ...opts, fn: async () => {
+  const { studentRows } = await import("../../supabase/functions/api/areas/students/actions.ts");
+  const { studentYearCounts } = await import("../../supabase/functions/api/lib/student_tracks.ts");
+  const { thisSchoolYear } = await import("../../supabase/functions/api/lib/naesin_calc.ts");
+  const tx = sql as unknown as Parameters<typeof studentYearCounts>[0];
+  const nowStr = String(thisSchoolYear());
+  const makeCard = (all: number, by: Record<string, number>) => {
+    const ys = Object.keys(by).filter((y) => by[y] > 0).sort();
+    const year = (by[nowStr] ?? 0) > 0 || !all ? nowStr : ys.filter((y) => y <= nowStr).at(-1) ?? ys.at(-1) ?? "all";
+    return { key: "students", label: "학생", value: year === "all" ? all : by[year] ?? 0, unit: "명",
+      note: year === "all" ? "전체(연도가 정해진 학생 없음)" : year === nowStr ? `${nowStr}년(올해)` : `${year}년(올해 자료 없음)`,
+      go: { menu: "students", params: { year } } };
+  };
+  const oldCalc = async (ws: string, cids: number[] | null) => {
+    const { rows, ym } = await studentRows(tx, ws, cids, false);
+    const by: Record<string, number> = {};
+    let all = 0;
+    for (const r of rows) {
+      if (r.status !== "active") continue;
+      all++;
+      for (const k of Object.keys(ym.get(String(r.id)) ?? {})) by[k] = (by[k] ?? 0) + 1;
+    }
+    return { all, by, card: makeCard(all, by) };
+  };
+  const newCalc = async (ws: string, cids: number[] | null) => {
+    const { all, by } = await studentYearCounts(tx, ws, cids);
+    return { all, by, card: makeCard(all, by) };
+  };
+
+  // 추가 가상 학생을 넣어 3,000명 규모 구성 + 과거 해·연도 없음·보관·다중 구분(S-2/S-1, 실전특강, 내신)·별도 센터 조합
+  const [cPast] = await sql`insert into org.centers (workspace_id, name, sort, active) values ('weiz', '가상과거센터', 91, true) returning id::int as id`;
+  const [cNone] = await sql`insert into org.centers (workspace_id, name, sort, active) values ('weiz', '가상무연도센터', 92, true) returning id::int as id`;
+  const [sPast] = await sql`insert into people.students (workspace_id, name, center_id) values ('weiz', '가상과거해', ${cPast.id}) returning id::text as id`;
+  await sql`insert into people.student_tracks (student_id, track, school_year, status) values (${sPast.id}::uuid, 'sci', ${Y - 1}, 'done')`;
+  await sql`insert into people.students (workspace_id, name, center_id) values ('weiz', '가상무연도1', ${cNone.id}), ('weiz', '가상무연도2', ${cNone.id})`;
+  await sql`insert into people.students (workspace_id, name, center_id, status) values ('weiz', '가상보관제외', ${cNone.id}, 'archived')`;
+  await sql`insert into people.students (workspace_id, name, center_id, status)
+    select 'weiz', '가상삼천' || lpad(g::text, 4, '0'), case when g % 2 = 0 then ${I.SD}::bigint else ${I.CN}::bigint end,
+           case when g > 950 then 'archived' else 'active' end
+    from generate_series(1, 1000) g`;
+  // 송도·청라 학생 다중 구분(입시 S-2/S-1) 추가
+  const multi = (await sql`select id::text as id from people.students where workspace_id = 'weiz' and name like '가상삼천%' and status = 'active' order by name limit 120`).map((r) => r.id as string);
+  await sql`insert into people.student_tracks (student_id, track, school_year, status)
+    select x::uuid, 'sci', ${Y + 2}, 'active' from unnest(${multi.slice(0, 60)}::text[]) x`;
+  await sql`insert into people.student_tracks (student_id, track, school_year, status)
+    select x::uuid, 'sci', ${Y + 1}, 'done' from unnest(${multi.slice(60, 120)}::text[]) x`;
+  // 검수 V8rK 높음-1 회귀: enrollments.updated_at(올해) 보다 이른 해의 '수강생 저장' 감사 로그(수강 중·빠짐 + KST/UTC 경계)
+  const [auCo] = await sql`insert into class.courses (workspace_id, name, active) values ('weiz', '가상감사과정', true) returning id::int as id`;
+  const [sAu1] = await sql`insert into people.students (workspace_id, name, center_id) values ('weiz', '가상감사수강', ${I.SD}) returning id::text as id`;
+  const [sAu2] = await sql`insert into people.students (workspace_id, name, center_id) values ('weiz', '가상감사빠짐', ${I.SD}) returning id::text as id`;
+  const [sAu3] = await sql`insert into people.students (workspace_id, name, center_id) values ('weiz', '가상감사경계', ${I.SD}) returning id::text as id`;
+  await sql`insert into class.enrollments (course_id, student_id, status, updated_at) values
+    (${auCo.id}, ${sAu1.id}::uuid, 'active', now()),
+    (${auCo.id}, ${sAu2.id}::uuid, 'left', now()),
+    (${auCo.id}, ${sAu3.id}::uuid, 'left', now())`;
+  await sql`insert into core.audit_log (workspace_id, area, email, action, detail, at) values
+    ('weiz', 'class', 'owner@test.kr', '수강생 저장', ${sql.json({ course_id: String(auCo.id), student_id: sAu1.id })}, ${`${Y - 2}-05-01T00:00:00Z`}),
+    ('weiz', 'class', 'owner@test.kr', '수강생 저장', ${sql.json({ course_id: String(auCo.id), student_id: sAu2.id })}, ${`${Y - 2}-12-31T14:59:59Z`}),
+    ('weiz', 'class', 'owner@test.kr', '수강생 저장', ${sql.json({ course_id: String(auCo.id), student_id: sAu3.id })}, ${`${Y - 2}-12-31T15:00:00Z`})`;
+
+  // 모든 조합 정합성 대조 (와이즈만 전체·송도·청라·과거해만·연도없음만·빈센터, 연세국제 전체)
+  const cases: [string, string, number[] | null][] = [
+    ["weiz 전체(3000+)", "weiz", null],
+    ["weiz 송도만", "weiz", [I.SD]],
+    ["weiz 청라만", "weiz", [I.CN]],
+    ["weiz 과거 해만", "weiz", [cPast.id]],
+    ["weiz 연도 없음만", "weiz", [cNone.id]],
+    ["weiz 빈 센터", "weiz", []],
+    ["yonsei 전체", "yonsei", null],
+  ];
+  for (const [label, ws, cids] of cases) {
+    const o = await oldCalc(ws, cids);
+    const n = await newCalc(ws, cids);
+    eq(n, o, `studentsCard 정합성: ${label}`);
+  }
+  // 실제 homeData 의 students 카드와도 일치(학생 전용 계정: 과거 해 / 연도 없음 / 연세국제)
+  await addUser("stu_past", "과거학생", [m("students", "viewer", [cPast.id])]);
+  await addUser("stu_none", "무연도학생", [m("students", "viewer", [cNone.id])]);
+  eq(card(await home("stu_past"), "students"), (await oldCalc("weiz", [cPast.id])).card, "homeData 과거 해 카드");
+  eq(card(await home("stu_none"), "students"), (await oldCalc("weiz", [cNone.id])).card, "homeData 연도 없음 카드");
+  eq(card(await home("ys", "yonsei"), "students"), (await oldCalc("yonsei", null)).card, "homeData 연세국제 카드");
+
+  // 3,000명 규모 5회 중앙값 < 100ms
+  const totalWeiz = (await sql`select count(*)::int as n from people.students where workspace_id = 'weiz'`)[0].n as number;
+  ok(totalWeiz >= 3000, `학생 수 ${totalWeiz} >= 3000`);
+  await studentYearCounts(tx, "weiz", null); // warmup
+  const times: number[] = [];
+  for (let i = 0; i < 5; i++) {
+    const t0 = performance.now();
+    await studentYearCounts(tx, "weiz", null);
+    times.push(Math.round((performance.now() - t0) * 10) / 10);
+  }
+  const med = [...times].sort((a, b) => a - b)[2];
+  console.log(`studentsCard(3000+) ms=${JSON.stringify(times)} median=${med}ms`);
+  ok(med < 100, `studentsCard 3,000명 중앙값 ${med}ms (< 100ms 필요)`);
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });
