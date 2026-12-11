@@ -73,6 +73,8 @@ test(`문항 분석 ${N}문항 저장: 총평 자동 저장 → '저장됨'·표
       const ta = document.querySelector('textarea[aria-label="문항 분석 총평"]') as HTMLTextAreaElement;
       let sc: Element | null = ta.parentElement;
       while (sc && !(sc.scrollHeight > sc.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+      ta.value = val;
+      ta.dispatchEvent(new Event("input", { bubbles: true }));
       const box = sc ?? document.scrollingElement!, top0 = Math.round(box.scrollTop), y0 = Math.round(ta.getBoundingClientRect().top);
       const s = performance.now();
       w.__lt = [];
@@ -85,8 +87,6 @@ test(`문항 분석 ${N}문항 저장: 총평 자동 저장 → '저장됨'·표
           ok({ ms: Math.round(performance.now() - s), top0, top1: Math.round(box.scrollTop), y0, y1: Math.round(ta.getBoundingClientRect().top), long: w.__lt.map((x) => ({ at: Math.round(x.at - s), ms: x.ms })) });
         } else requestAnimationFrame(tick);
       };
-      ta.value = val;
-      ta.dispatchEvent(new Event("input", { bubbles: true }));
       ta.dispatchEvent(new Event("change", { bubbles: true }));
       ta.blur();
       requestAnimationFrame(tick);
