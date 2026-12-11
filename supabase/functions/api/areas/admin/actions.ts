@@ -5,7 +5,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { usableCenter } from "../../lib/centers.ts";
 import { naesinReady } from "../../lib/naesin_rows.ts";
 import { email as cleanEmail, fail, sha256, str, strIn } from "../../lib/util.ts";
-import { boolOpt, optPosInt, posInt, sortInt, stampOpt, strOpt, uuidIn } from "../../lib/admin_check.ts";
+import { boolOpt, centerStamp, optPosInt, posInt, schoolStamp, sortInt, staffStamp, stampOpt, strOpt, uuidIn } from "../../lib/admin_check.ts";
 import { phoneIn } from "../../lib/contact.ts";
 
 type B = Record<string, unknown>;
@@ -184,6 +184,9 @@ export default [
       const schools = await tx`select id::int as id, center_id::int as center_id, name, level, sort, active
                                from org.schools where workspace_id = ${ws} order by level, sort, name`;
       const staff = await tx`select id, name, email, phone, subjects, memo, active, center_id::int as center_id from org.staff where workspace_id = ${ws} order by active desc, name`;
+      for (const c of centers) c.stamp = await centerStamp(c as never);
+      for (const s of schools) s.stamp = await schoolStamp(s as never);
+      for (const st of staff) st.stamp = await staffStamp(st as never);
       return { ok: true, centers, schools, staff };
     },
   }),
@@ -196,10 +199,18 @@ export default [
       const rawName = strOpt(b.name, "센터 이름");
       const sort = sortInt(b.sort);
       const active = boolOpt(b.active, true, "사용 여부");
-      stampOpt(b.stamp);
-      const [oldC] = id != null ? await tx`select name from org.centers where id = ${id} and workspace_id = ${ws}` : [];
+      const stamp = stampOpt(b.stamp);
+      const [oldC] = id != null
+        ? await tx`select id::int as id, name, sort, active, kind from org.centers where id = ${id} and workspace_id = ${ws} for update`
+        : [];
       const name = strIn(rawName, 40, "센터 이름은", oldC?.name);
       if (!name) fail("센터 이름을 입력하세요.");
+      if (id != null && stamp !== undefined) {
+        if (!oldC) fail("그사이 이 센터가 삭제되었습니다. 목록을 새로 불러와 주세요.", 409, "conflict");
+        if ((await centerStamp(oldC as never)) !== stamp) {
+          fail("다른 창(또는 다른 분)이 이 센터를 먼저 바꿨습니다. 내 변경은 저장하지 않았습니다. 새로 불러온 뒤 다시 고쳐 주세요.", 409, "conflict");
+        }
+      }
       try {
         if (id != null) {
           const [r] = await tx`update org.centers set name = ${name}, sort = ${sort}, active = ${active}
@@ -225,12 +236,20 @@ export default [
       const rawName = strOpt(b.name, "학교 이름");
       const sort = sortInt(b.sort);
       const active = boolOpt(b.active, true, "사용 여부");
-      stampOpt(b.stamp);
+      const stamp = stampOpt(b.stamp);
       // 학교 줄을 먼저 잠근다(for update): 내신 줄 넣기·학교 바꾸기(학교 줄 for share)와 겹치면 차례로 처리돼, 아래 '내신 줄 수' 검사가 그사이 들어온 줄을 놓치지 않는다(검수 L-2)
-      const [old] = id != null ? await tx`select center_id::int as center_id, level, name from org.schools where id = ${id} and workspace_id = ${ws} for update` : [];
+      const [old] = id != null
+        ? await tx`select id::int as id, center_id::int as center_id, name, level, sort, active from org.schools where id = ${id} and workspace_id = ${ws} for update`
+        : [];
       const name = strIn(rawName, 40, "학교 이름은", old?.name);
       if (!name) fail("학교 이름을 입력하세요.");
       await usableCenter(tx, ws, centerId, old?.center_id ?? null);
+      if (id != null && stamp !== undefined) {
+        if (!old) fail("그사이 이 학교가 삭제되었습니다. 목록을 새로 불러와 주세요.", 409, "conflict");
+        if ((await schoolStamp(old as never)) !== stamp) {
+          fail("다른 창(또는 다른 분)이 이 학교를 먼저 바꿨습니다. 내 변경은 저장하지 않았습니다. 새로 불러온 뒤 다시 고쳐 주세요.", 409, "conflict");
+        }
+      }
       // 내신 줄이 있는 학교는 센터·학교급을 바꾸지 못한다(내신 줄의 센터·학년과 어긋남, 작업 카드 5-B). 0014 전 DB 에서는 내신 줄이 없으므로 묻지 않는다.
       if (old && (old.center_id !== centerId || old.level !== level) && (await naesinReady(tx))) {
         const [n] = await tx`select count(*)::int as n from assess.attempts where school_id = ${id} and kind = 'naesin'`;
@@ -262,13 +281,15 @@ export default [
       const rawMemo = strOpt(b.memo, "메모");
       const active = boolOpt(b.active, true, "사용 여부");
       const centerId = optPosInt(b.center_id, "센터 번호");
-      stampOpt(b.stamp);
+      const stamp = stampOpt(b.stamp);
       if (b.subjects !== undefined && b.subjects !== null && !Array.isArray(b.subjects)) {
         fail("과목 목록 형식이 올바르지 않습니다.");
       }
       const rawSubs = Array.isArray(b.subjects) ? b.subjects : [];
       for (const s of rawSubs) if (typeof s !== "string") fail("과목 이름 형식이 올바르지 않습니다.");
-      const [old] = id != null ? await tx`select center_id::int as center_id, phone, name, memo, subjects from org.staff where id = ${id} and workspace_id = ${ws}` : [];
+      const [old] = id != null
+        ? await tx`select id, name, email, phone, subjects, memo, active, center_id::int as center_id from org.staff where id = ${id} and workspace_id = ${ws} for update`
+        : [];
       const name = strIn(rawName, 40, "강사 이름은", old?.name);
       if (!name) fail("이름을 입력하세요.");
       const em = rawEm && rawEm.trim() ? cleanEmail(rawEm) : null;
@@ -283,6 +304,12 @@ export default [
       const memo = strIn(rawMemo, 500, "메모는", old?.memo);
       const phone = phoneIn(strIn(rawPhone, 30, "연락처는", old?.phone), old?.phone); // 원본 formatPhone(바뀐 때만, lib/contact.ts). 30자를 넘으면 자르지 않고 거절(검수 R-10)
       await usableCenter(tx, ws, centerId, old?.center_id ?? null);
+      if (id != null && stamp !== undefined) {
+        if (!old) fail("그사이 이 강사가 삭제되었습니다. 목록을 새로 불러와 주세요.", 409, "conflict");
+        if ((await staffStamp(old as never)) !== stamp) {
+          fail("다른 창(또는 다른 분)이 이 강사를 먼저 바꿨습니다. 내 변경은 저장하지 않았습니다. 새로 불러온 뒤 다시 고쳐 주세요.", 409, "conflict");
+        }
+      }
       try {
         if (id != null) {
           const [r] = await tx`update org.staff set name = ${name}, email = ${em}, phone = ${phone}, subjects = ${subjects},

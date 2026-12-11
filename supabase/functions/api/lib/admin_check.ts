@@ -1,5 +1,5 @@
 // 관리(admin) 액션 입력 검사 및 동시 수정 지문 도구
-import { fail } from "./util.ts";
+import { fail, sha256 } from "./util.ts";
 
 export const INT32_MAX = 2_147_483_647;
 export const SORT_MIN = -10_000;
@@ -77,4 +77,24 @@ export function stampOpt(v: unknown): string | undefined {
   if (v === undefined) return undefined;
   if (typeof v !== "string") return fail("수정 확인 값(stamp) 형식이 올바르지 않습니다.");
   return v;
+}
+
+/** 센터 내용 지문(동시 수정 보호, DB 컬럼 추가 없이 userStamp 와 동일 방식) */
+export async function centerStamp(c: { name: string; sort: number; active: boolean; kind?: string }): Promise<string> {
+  return (await sha256(JSON.stringify([c.name, Number(c.sort), c.active === true, c.kind ?? "current"]))).slice(0, 24);
+}
+
+/** 학교 내용 지문(동시 수정 보호) */
+export async function schoolStamp(s: { center_id: number | null; name: string; level: string; sort: number; active: boolean }): Promise<string> {
+  return (await sha256(JSON.stringify([s.center_id == null ? null : Number(s.center_id), s.name, s.level, Number(s.sort), s.active === true]))).slice(0, 24);
+}
+
+/** 강사 내용 지문(동시 수정 보호) */
+export async function staffStamp(s: {
+  name: string; email: string | null; phone: string; subjects: unknown; memo: string; active: boolean; center_id: number | null;
+}): Promise<string> {
+  const subs = Array.isArray(s.subjects) ? s.subjects.map(String) : [];
+  return (await sha256(JSON.stringify([
+    s.name, s.email ?? null, s.phone ?? "", subs, s.memo ?? "", s.active === true, s.center_id == null ? null : Number(s.center_id),
+  ]))).slice(0, 24);
 }
