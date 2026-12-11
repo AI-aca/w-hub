@@ -110,6 +110,10 @@ export default [
         rows.push({ workspace_id: ws, area: ar, role, center_ids: centerIds });
       }
 
+      // 승인 원장 감소 가능 경로는 행 잠금(for update) 이전에 직렬화해 Write Skew·교착을 함께 차단
+      if (!isOwner || status !== "approved") {
+        await tx`select pg_advisory_xact_lock(hashtext('whub_owner_guard'))`;
+      }
       // 계정 줄을 잠그고 읽는다: 두 창이 동시에 저장해도 차례로 처리돼, 뒤 저장은 앞 저장으로 바뀐 지문을 보고 거절된다
       const [before] = await tx`select name, status, is_owner from core.users where email = ${email} for update`;
       const name = strIn(rawName, 60, "이름은", before?.name);
@@ -123,7 +127,7 @@ export default [
           }
         }
       }
-      if (before?.is_owner && (!isOwner || status !== "approved")) {
+      if (before?.is_owner && before.status === "approved" && (!isOwner || status !== "approved")) {
         const [{ n }] = await tx`select count(*)::int as n from core.users where is_owner and status = 'approved' and email <> ${email}`;
         if (n === 0) fail("원장 계정이 최소 1개는 있어야 합니다.");
       }
@@ -158,6 +162,8 @@ export default [
       const email = cleanEmail(body.email);
       const stamp = stampOpt(body.stamp);
       if (email === me.email) fail("자기 자신은 삭제할 수 없습니다.");
+      // 승인 원장 삭제 경로는 행 잠금(for update) 이전에 직렬화해 Write Skew·교착을 함께 차단
+      await tx`select pg_advisory_xact_lock(hashtext('whub_owner_guard'))`;
       // 편집 창을 연 뒤 다른 창이 이 계정을 바꿨으면(승인·권한 주기 등) 모르고 지우지 않는다(검수 R-13). stamp 없는 옛 화면은 예전처럼
       const [cur] = await tx`select name, status, is_owner from core.users where email = ${email} for update`;
       if (stamp && cur) {
@@ -245,13 +251,13 @@ export default [
         : [];
       const name = strIn(rawName, 40, "학교 이름은", old?.name);
       if (!name) fail("학교 이름을 입력하세요.");
-      await usableCenter(tx, ws, centerId, old?.center_id ?? null);
       if (id != null && stamp !== undefined) {
         if (!old) fail("그사이 이 학교가 삭제되었습니다. 목록을 새로 불러와 주세요.", 409, "conflict");
         if ((await schoolStamp(old as never)) !== stamp) {
           fail("다른 창(또는 다른 분)이 이 학교를 먼저 바꿨습니다. 내 변경은 저장하지 않았습니다. 새로 불러온 뒤 다시 고쳐 주세요.", 409, "conflict");
         }
       }
+      await usableCenter(tx, ws, centerId, old?.center_id ?? null);
       // 내신 줄이 있는 학교는 센터·학교급을 바꾸지 못한다(내신 줄의 센터·학년과 어긋남, 작업 카드 5-B). 0014 전 DB 에서는 내신 줄이 없으므로 묻지 않는다.
       if (old && (old.center_id !== centerId || old.level !== level) && (await naesinReady(tx))) {
         const [n] = await tx`select count(*)::int as n from assess.attempts where school_id = ${id} and kind = 'naesin'`;
@@ -290,35 +296,33 @@ export default [
       const rawSubs = Array.isArray(b.subjects) ? b.subjects : [];
       for (const s of rawSubs) if (typeof s !== "string") fail("과목 이름 형식이 올바르지 않습니다.");
       const em = rawEm && rawEm.trim() ? cleanEmail(rawEm) : null;
-      if (em) {
-        // core.users → org.staff 순으로 잠가(userDelete 와 동일 순서) 동시 중복 연결을 직렬화한다
-        const [u] = await tx`select email from core.users where email = ${em} for update`;
-        if (!u) fail("등록된 계정의 이메일만 연결할 수 있습니다. 먼저 사용자에 등록하세요.");
-      }
+      // core.users → org.staff 순으로 잠가(userDelete 와 동일 순서) 동시 중복 연결 직렬화·교착 방지
+      const [userRow] = em ? await tx`select email from core.users where email = ${em} for update` : [];
       const [old] = id != null
         ? await tx`select id, name, email, phone, subjects, memo, active, center_id::int as center_id from org.staff where id = ${id} and workspace_id = ${ws} for update`
         : [];
       const name = strIn(rawName, 40, "강사 이름은", old?.name);
       if (!name) fail("이름을 입력하세요.");
-      if (em) {
-        const [taken] = id != null
-          ? await tx`select name from org.staff where workspace_id = ${ws} and email = ${em} and id <> ${id} limit 1`
-          : await tx`select name from org.staff where workspace_id = ${ws} and email = ${em} limit 1`;
-        if (taken) fail(`이미 ${taken.name} 강사에 연결된 계정입니다.`);
-      }
       // 예전에 들어간 긴 과목·과목 수·메모는 그대로 두면 받아 준다(검수 R-4)
       const oldSubs: string[] = Array.isArray(old?.subjects) ? old.subjects : [];
       const subjects = (rawSubs as string[]).map((s) => strIn(s, 20, "과목 이름은", oldSubs.includes(s.trim()) ? s.trim() : null)).filter(Boolean);
       if (subjects.length > 10 && subjects.length > oldSubs.length) fail(`과목은 10개까지입니다(지금 ${subjects.length}개). 줄여서 다시 저장해 주세요.`);
       const memo = strIn(rawMemo, 500, "메모는", old?.memo);
       const phone = phoneIn(strIn(rawPhone, 30, "연락처는", old?.phone), old?.phone); // 원본 formatPhone(바뀐 때만, lib/contact.ts). 30자를 넘으면 자르지 않고 거절(검수 R-10)
-      await usableCenter(tx, ws, centerId, old?.center_id ?? null);
       if (id != null && stamp !== undefined) {
         if (!old) fail("그사이 이 강사가 삭제되었습니다. 목록을 새로 불러와 주세요.", 409, "conflict");
         if ((await staffStamp(old as never)) !== stamp) {
           fail("다른 창(또는 다른 분)이 이 강사를 먼저 바꿨습니다. 내 변경은 저장하지 않았습니다. 새로 불러온 뒤 다시 고쳐 주세요.", 409, "conflict");
         }
       }
+      if (em) {
+        if (!userRow) fail("등록된 계정의 이메일만 연결할 수 있습니다. 먼저 사용자에 등록하세요.");
+        const [taken] = id != null
+          ? await tx`select name from org.staff where workspace_id = ${ws} and email = ${em} and id <> ${id} limit 1`
+          : await tx`select name from org.staff where workspace_id = ${ws} and email = ${em} limit 1`;
+        if (taken) fail(`이미 ${taken.name} 강사에 연결된 계정입니다.`);
+      }
+      await usableCenter(tx, ws, centerId, old?.center_id ?? null);
       try {
         if (id != null) {
           const [r] = await tx`update org.staff set name = ${name}, email = ${em}, phone = ${phone}, subjects = ${subjects},

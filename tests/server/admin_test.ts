@@ -201,6 +201,9 @@ Deno.test({ name: "SV2: orgList stamp 및 centerSave·schoolSave·staffSave 동�
   eq((await call({ action: "schoolSave", token: owner, ws: "weiz", id: s0.id, name: "스탬프고", level: "고", center_id: C["weiz:송도"], sort: 7, active: true })).status, 200, "stamp 생략 호환");
   eq((await call({ action: "schoolSave", token: owner, ws: "weiz", id: 999999, name: "없는학교", level: "고", stamp: s1.stamp })).status, 409);
   eq((await call({ action: "schoolSave", token: owner, ws: "weiz", id: 999999, name: "없는학교", level: "고" })).status, 404);
+  // 낮음-1: 옛 stamp 는 상태 의존 검사(다른 작업공간 센터 400)보다 먼저 409 conflict 반환
+  const sStaleCenter = await call({ action: "schoolSave", token: owner, ws: "weiz", id: s0.id, name: "스탬프고", level: "고", center_id: C["yonsei:세종"], sort: 2, active: true, stamp: s0.stamp });
+  eq([sStaleCenter.status, sStaleCenter.json.code], [409, "conflict"], "schoolSave 옛 stamp > usableCenter 400");
 
   // 3) 강사: 일치 200 → 옛 stamp 409 → 동시 저장 [200, 409] → stamp 생략 200
   eq((await call({ action: "staffSave", token: owner, ws: "weiz", id: st0.id, name: "스탬프강사", subjects: ["수학"], memo: "변경1", stamp: st0.stamp })).status, 200);
@@ -214,6 +217,11 @@ Deno.test({ name: "SV2: orgList stamp 및 centerSave·schoolSave·staffSave 동�
   eq((await call({ action: "staffSave", token: owner, ws: "weiz", id: st0.id, name: "스탬프강사", subjects: ["수학"], memo: "생략호환" })).status, 200, "stamp 생략 호환");
   eq((await call({ action: "staffSave", token: owner, ws: "weiz", id: "00000000-0000-0000-0000-000000000000", name: "없는강사", stamp: st1.stamp })).status, 409);
   eq((await call({ action: "staffSave", token: owner, ws: "weiz", id: "00000000-0000-0000-0000-000000000000", name: "없는강사" })).status, 404);
+  // 낮음-1: 옛 stamp 는 상태 의존 검사(미등록 이메일·타 작업공간 센터 400)보다 먼저 409 conflict 반환
+  const stStaleUnreg = await call({ action: "staffSave", token: owner, ws: "weiz", id: st0.id, name: "스탬프강사", email: "nobody@test.kr", stamp: st0.stamp });
+  eq([stStaleUnreg.status, stStaleUnreg.json.code], [409, "conflict"], "staffSave 옛 stamp > 미등록 이메일 400");
+  const stStaleCenter = await call({ action: "staffSave", token: owner, ws: "weiz", id: st0.id, name: "스탬프강사", center_id: C["yonsei:세종"], stamp: st0.stamp });
+  eq([stStaleCenter.status, stStaleCenter.json.code], [409, "conflict"], "staffSave 옛 stamp > usableCenter 400");
 }});
 
 Deno.test({ name: "SV3: logList 같은 시각 커서 넘기기(누락·중복 0)·필터 조합·terms 1회 검색·with_actions", ...opts, fn: async () => {
@@ -344,6 +352,26 @@ Deno.test({ name: "SV5: org.staff 같은 작업공간 이메일 중복 연결 �
   const race = await Promise.all(["경합강사1", "경합강사2"].map((name) =>
     call({ action: "staffSave", token: owner, ws: "weiz", name, email: "t2@test.kr" })));
   eq(race.map((x) => x.status).sort(), [200, 400], "동시 중복 이메일 연결 → 하나만 허용");
+
+  // 낮음-1: 옛 stamp + SV5 중복 이메일 → 400 대신 409 conflict 우선
+  const stBNow = ((await call({ action: "orgList", token: owner, ws: "weiz" })).json.staff as J[]).find((x) => x.id === stB.id)!;
+  const stStaleDup = await call({ action: "staffSave", token: owner, ws: "weiz", id: stB.id, name: "중복강사B", email: "t2@test.kr", stamp: stB.stamp });
+  assert(stBNow.stamp !== stB.stamp);
+  eq([stStaleDup.status, stStaleDup.json.code], [409, "conflict"], "staffSave 옛 stamp > SV5 중복 이메일 400");
+
+  // staffSave × userDelete 동시 경합 10회: 교착·500 오류 0건
+  eq((await call({ action: "staffSave", token: owner, ws: "weiz", name: "교착확인강사" })).status, 200);
+  const dlStaff = ((await call({ action: "orgList", token: owner, ws: "weiz" })).json.staff as J[]).find((x) => x.name === "교착확인강사")!;
+  for (let i = 0; i < 10; i++) {
+    const em = `race-del-${i}@test.kr`;
+    eq((await call({ action: "userSave", token: owner, email: em, name: `경합계정${i}`, status: "approved", memberships: [] })).status, 200);
+    const [rSave, rDel] = await Promise.all([
+      call({ action: "staffSave", token: owner, ws: "weiz", id: dlStaff.id, name: "교착확인강사", email: em }),
+      call({ action: "userDelete", token: owner, email: em }),
+    ]);
+    assert(rSave.status !== 500 && rDel.status !== 500, `round ${i} 500/교착 금지: save=${rSave.status}, del=${rDel.status}`);
+    assert([200, 400].includes(rSave.status) && rDel.status === 200, `round ${i}: save=${rSave.status}, del=${rDel.status}`);
+  }
 }});
 
 Deno.test({ name: "SV6: 마지막 승인 원장은 어떤 경로로도 0명이 되지 않음(해제·차단·대기·삭제 모두 차단)", ...opts, fn: async () => {
@@ -408,6 +436,43 @@ Deno.test({ name: "SV6: 마지막 승인 원장은 어떤 경로로도 0명이 �
     eq((await call({ action: "userSave", token: owner, email: "o2@test.kr", name: "둘째원장", status: "blocked", is_owner: true, memberships: [] })).status, 200);
     eq((await call({ action: "userDelete", token: owner, email: "o2@test.kr" })).status, 200);
     eq((await call({ action: "userDelete", token: owner, email: "blkowner@test.kr" })).status, 200);
+  } finally {
+    await db.end();
+  }
+}});
+
+Deno.test({ name: "SV6 동시 경합: 승인 원장 2명 상호 해제·차단·대기·삭제 각 5회 Write Skew·교착 0건", ...opts, fn: async () => {
+  const postgres = (await import("postgres")).default;
+  const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, onnotice: () => {} });
+  const ensureTwoOwners = async () => {
+    await db`insert into core.users (email, name, is_owner, status) values ('owner@test.kr', '원장', true, 'approved'), ('o2@test.kr', '둘째원장', true, 'approved')
+             on conflict (email) do update set is_owner = true, status = 'approved'`;
+    const t1 = (await login("owner@test.kr", "원장")).json.token as string;
+    const t2 = (await login("o2@test.kr", "둘째원장")).json.token as string;
+    assert(t1 && t2, "두 원장 로그인");
+    return [t1, t2] as const;
+  };
+  const scenarios: [string, (tok: string, target: string) => Promise<{ status: number; json: J }>][] = [
+    ["상호 원장 해제", (tok, target) => call({ action: "userSave", token: tok, email: target, status: "approved", is_owner: false, memberships: [] })],
+    ["상호 차단", (tok, target) => call({ action: "userSave", token: tok, email: target, status: "blocked", is_owner: true, memberships: [] })],
+    ["상호 승인 대기", (tok, target) => call({ action: "userSave", token: tok, email: target, status: "pending", is_owner: true, memberships: [] })],
+    ["상호 삭제", (tok, target) => call({ action: "userDelete", token: tok, email: target })],
+  ];
+  try {
+    for (const [label, op] of scenarios) {
+      for (let round = 0; round < 5; round++) {
+        const [t1, t2] = await ensureTwoOwners();
+        const res = await Promise.all([op(t1, "o2@test.kr"), op(t2, "owner@test.kr")]);
+        eq(res.map((r) => r.status).sort(), [200, 400], `${label} #${round}: ${JSON.stringify(res)}`);
+        const [{ n }] = await db`select count(*)::int as n from core.users where is_owner and status = 'approved'`;
+        assert(n >= 1, `${label} #${round}: 남은 승인 원장 ${n}명`);
+      }
+    }
+    // 정리: owner@test.kr 복원 및 o2@test.kr 삭제
+    await db`insert into core.users (email, name, is_owner, status) values ('owner@test.kr', '원장', true, 'approved')
+             on conflict (email) do update set is_owner = true, status = 'approved'`;
+    await db`delete from core.users where email = 'o2@test.kr'`;
+    owner = (await login("owner@test.kr", "원장")).json.token as string;
   } finally {
     await db.end();
   }
