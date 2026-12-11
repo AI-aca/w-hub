@@ -1,5 +1,5 @@
 // 관리(admin) 액션 입력 검사 및 동시 수정 지문 도구
-import { fail, sha256 } from "./util.ts";
+import { fail, sha256, str } from "./util.ts";
 
 export const INT32_MAX = 2_147_483_647;
 export const SORT_MIN = -10_000;
@@ -78,6 +78,38 @@ export function stampOpt(v: unknown): string | undefined {
   if (typeof v !== "string") return fail("수정 확인 값(stamp) 형식이 올바르지 않습니다.");
   return v;
 }
+
+/** 선택 날짜(YYYY-MM-DD): 미전달·null·빈 문자열이면 null, 형식·달력 오류는 400 거절 */
+export function ymdOpt(v: unknown, label: string): string | null {
+  if (v === undefined || v === null || v === "") return null;
+  if (typeof v !== "string") return fail(`${label} 형식이 올바르지 않습니다.`);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+  if (!m) return fail(`${label}은 YYYY-MM-DD 형식이어야 합니다.`);
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() + 1 !== mo || dt.getUTCDate() !== d) {
+    return fail(`${label}이 올바른 날짜가 아닙니다.`);
+  }
+  return v;
+}
+
+/** 선택 검색어 목록(최대 12개, 문자열 배열만 허용) */
+export function termsOpt(v: unknown): string[] {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v)) return fail("검색어 목록 형식이 올바르지 않습니다.");
+  if (v.length > 12) return fail("검색어는 최대 12개까지 지정할 수 있습니다.");
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of v) {
+    if (typeof item !== "string") return fail("검색어 형식이 올바르지 않습니다.");
+    const s = str(item, 60);
+    if (s && !seen.has(s)) { seen.add(s); out.push(s); }
+  }
+  return out;
+}
+
+/** ILIKE 패턴 이스케이프 */
+export const escLike = (s: string): string => "%" + s.replace(/[\\%_]/g, (m) => "\\" + m) + "%";
 
 /** 센터 내용 지문(동시 수정 보호, DB 컬럼 추가 없이 userStamp 와 동일 방식) */
 export async function centerStamp(c: { name: string; sort: number; active: boolean; kind?: string }): Promise<string> {

@@ -5,7 +5,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { usableCenter } from "../../lib/centers.ts";
 import { naesinReady } from "../../lib/naesin_rows.ts";
 import { email as cleanEmail, fail, sha256, str, strIn } from "../../lib/util.ts";
-import { boolOpt, centerStamp, optPosInt, posInt, schoolStamp, sortInt, staffStamp, stampOpt, strOpt, uuidIn } from "../../lib/admin_check.ts";
+import { boolOpt, centerStamp, escLike, optPosInt, posInt, schoolStamp, sortInt, staffStamp, stampOpt, strOpt, termsOpt, uuidIn, ymdOpt } from "../../lib/admin_check.ts";
 import { phoneIn } from "../../lib/contact.ts";
 
 type B = Record<string, unknown>;
@@ -331,15 +331,34 @@ export default [
     run: async ({ tx, body: b }) => {
       const q = str(strOpt(b.q, "검색어"), 60);
       const act = str(strOpt(b.filter_action, "기록 종류"), 30);
-      const like = "%" + q.replace(/[\\%_]/g, (m) => "\\" + m) + "%";
-      const rows = await tx`
+      const beforeId = b.before_id === undefined || b.before_id === null ? null : posInt(b.before_id, "이전 기록 번호");
+      const limit = b.limit === undefined || b.limit === null ? (beforeId != null ? 100 : 500) : posInt(b.limit, "조회 개수", 500);
+      const wsFilter = b.workspace_id === undefined || b.workspace_id === null || b.workspace_id === ""
+        ? ""
+        : await needWs(tx, b.workspace_id);
+      const fromDate = ymdOpt(b.from_date, "시작 날짜");
+      const toDate = ymdOpt(b.to_date, "끝 날짜");
+      const terms = termsOpt(b.terms);
+      const withActions = boolOpt(b.with_actions, true, "종류 목록 여부");
+      const rawTerms = [...new Set([...(q ? [q] : []), ...terms])];
+      const likes = rawTerms.map(escLike);
+      const fetched = await tx`
         select l.id::int as id, l.at, l.email, coalesce(u.name, '') as name, l.workspace_id, l.area, l.action, l.detail
-        from core.audit_log l left join core.users u on u.email = l.email
+        from core.audit_log l
+        left join core.users u on u.email = l.email
+        ${beforeId != null ? tx`left join (select at, id from core.audit_log where id = ${beforeId}) cur on true` : tx``}
         where (${act} = '' or l.action = ${act})
-          and (${q} = '' or l.email ilike ${like} or u.name ilike ${like} or l.detail::text ilike ${like})
-        order by l.at desc limit 500`;
-      const actions = await tx`select distinct action from core.audit_log order by 1`;
-      return { ok: true, rows, actions: actions.map((a) => a.action) };
+          and (${wsFilter} = '' or l.workspace_id = ${wsFilter})
+          ${fromDate != null ? tx`and l.at >= (${fromDate}::date::timestamp at time zone 'Asia/Seoul')` : tx``}
+          ${toDate != null ? tx`and l.at < ((${toDate}::date + 1)::timestamp at time zone 'Asia/Seoul')` : tx``}
+          ${likes.length > 0 ? tx`and (l.email ilike any (${likes}) or u.name ilike any (${likes}) or l.detail::text ilike any (${likes}))` : tx``}
+          ${beforeId != null ? tx`and ((cur.id is not null and (l.at, l.id) < (cur.at, cur.id)) or (cur.id is null and l.id < ${beforeId}))` : tx``}
+        order by l.at desc, l.id desc
+        limit ${limit + 1}`;
+      const has_more = fetched.length > limit;
+      const rows = has_more ? fetched.slice(0, limit) : fetched;
+      const actions = withActions ? (await tx`select distinct action from core.audit_log order by 1`).map((a) => a.action) : [];
+      return { ok: true, rows, actions, has_more };
     },
   }),
 ];
