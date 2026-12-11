@@ -8,6 +8,7 @@
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import type { Tx } from "../../lib/db.ts";
+import { sameVer } from "../../lib/scope.ts";
 import { fail, str } from "../../lib/util.ts";
 import { ensureBucket, fileSize, safePath, signUpload, signView } from "../../lib/storage.ts";
 import { admWs, AREA, VIEW_SECONDS } from "../../lib/admission_scope.ts";
@@ -220,7 +221,7 @@ export default [
       const where = tx`e.workspace_id = ${ws} and (${!cat} or e.category = ${cat}) and (${!out} or e.outcome = ${outV})
         and (${!q} or strpos(e.content, ${q}) > 0) and (${fileId === null} or e.file_id = ${fileId ?? 0})`;
       const rows = await tx`select e.id::int as id, e.category, e.kind, e.outcome, e.content, e.file_id::int as file_id, coalesce(f.display_name, '') as file_name,
-          coalesce(f.school_name, '') as school_name, e.created_at, e.updated_at
+          coalesce(f.school_name, '') as school_name, e.ver::int as ver, e.created_at, e.updated_at
         from admission.exemplars e left join admission.exemplar_files f on f.id = e.file_id
         where ${where} order by e.created_at desc, e.id desc limit ${PAGE + 1} offset ${offset}`;
       const counts = await tx`select e.category, count(*)::int as n from admission.exemplars e where e.workspace_id = ${ws} group by e.category`;
@@ -237,14 +238,20 @@ export default [
       const id = idIn(b.id, "사례"), cat = String(b.category ?? ""), content = exNorm(b.content), kind = kindOf(cat);
       if (!kind) fail("분류를 고르세요.");
       if (content.length < EX_MIN || content.length > EX_MAX) fail("내용은 2~800자로 넣으세요.");
+      const rawVer = b.ver;
+      if (rawVer !== undefined) {
+        const v = typeof rawVer === "number" ? rawVer : typeof rawVer === "string" && /^\s*\d+\s*$/.test(rawVer) ? Number(rawVer) : NaN;
+        if (!Number.isSafeInteger(v) || v < 0) fail("수정 확인 값(ver) 형식이 올바르지 않습니다.");
+      }
       await tx`select pg_advisory_xact_lock(hashtext(${`adm-exadd|${ws}`}))`;
-      const [e] = await tx`select id from admission.exemplars where id = ${id} and workspace_id = ${ws}`;
+      const [e] = await tx`select id, ver::int as ver from admission.exemplars where id = ${id} and workspace_id = ${ws} for update`;
       if (!e) fail("없는 사례입니다.", 404, "not_found");
+      if (b.ver !== undefined) sameVer(e.ver, b.ver);
       const same = await tx`select content from admission.exemplars where workspace_id = ${ws} and category = ${cat} and id <> ${id}`;
       if (same.some((r) => exNorm(r.content) === content)) fail("같은 내용이 이미 있습니다.", 409, "conflict");
-      await tx`update admission.exemplars set category = ${cat}, kind = ${kind}, content = ${content}, ver = ver + 1, updated_at = now() where id = ${id}`;
+      const [r] = await tx`update admission.exemplars set category = ${cat}, kind = ${kind}, content = ${content}, ver = ver + 1, updated_at = now() where id = ${id} returning ver::int as ver`;
       await log(tx, me.email, "합격 사례 고치기", { id, category: cat }, ws, AREA);
-      return { ok: true };
+      return { ok: true, ver: r.ver };
     },
   }),
 

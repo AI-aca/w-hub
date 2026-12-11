@@ -9,7 +9,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { sameVer } from "../../lib/scope.ts";
 import { fail, str } from "../../lib/util.ts";
-import { admWs, AREA } from "../../lib/admission_scope.ts";
+import { admWs, AREA, baseAtOpt, sameAt } from "../../lib/admission_scope.ts";
 import { SMS_NOTICE_MAX } from "../../lib/admission_sci.ts";
 import { SMS_KEY } from "./sci.ts";
 
@@ -63,8 +63,8 @@ export default [
                     from admission.essay_questions q where q.school_id = s.id), '[]'::json) as questions
         from admission.essay_schools s left join core.users u on u.email = s.updated_by
         where s.workspace_id = ${ws} order by s.sort, s.school_name, s.school_year nulls first`;
-      const [n] = await tx`select value from core.settings where key = ${SMS_KEY}`;
-      return { ok: true, schools, sms_notice: typeof n?.value === "string" ? n.value : "", sms_max: SMS_NOTICE_MAX };
+      const [n] = await tx`select value, to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at from core.settings where key = ${SMS_KEY}`;
+      return { ok: true, schools, sms_notice: typeof n?.value === "string" ? n.value : "", updated_at: n?.updated_at ?? null, sms_max: SMS_NOTICE_MAX };
     },
   }),
 
@@ -127,12 +127,17 @@ export default [
     name: "admSmsNoticeSave", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b }) => {
       admWs(ws);
+      const baseAt = baseAtOpt(b.base_at);
       const v = String(b.notice ?? "").replace(/\r\n/g, "\n").trim();
       if (v.length > SMS_NOTICE_MAX) fail(`문자 추가 안내는 ${SMS_NOTICE_MAX}자까지입니다.`);
-      await tx`insert into core.settings (key, value, updated_at) values (${SMS_KEY}, ${tx.json(v as never)}, now())
-               on conflict (key) do update set value = excluded.value, updated_at = now()`;
+      await tx`select pg_advisory_xact_lock(hashtext(${`adm-setting|${SMS_KEY}`}))`;
+      const [cur] = await tx`select to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at from core.settings where key = ${SMS_KEY}`;
+      sameAt(cur?.updated_at ?? null, baseAt);
+      const [saved] = await tx`insert into core.settings (key, value, updated_at) values (${SMS_KEY}, ${tx.json(v as never)}, now())
+               on conflict (key) do update set value = excluded.value, updated_at = greatest(now(), core.settings.updated_at + interval '1 microsecond')
+               returning to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at`;
       await log(tx, me.email, "문자 안내 저장", { chars: v.length }, ws, AREA);
-      return { ok: true, notice: v };
+      return { ok: true, notice: v, updated_at: saved.updated_at };
     },
   }),
 ];
