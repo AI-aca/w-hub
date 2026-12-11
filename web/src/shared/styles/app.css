@@ -96,7 +96,7 @@ textarea.ta{min-height:34px;max-height:50vh;overflow-y:hidden;line-height:1.6}
   .top{height:var(--top-h);flex-wrap:wrap;align-content:space-between;padding:8px 10px 0;row-gap:0}
   .top .sp{display:block}
   .top .menu{order:9;flex:0 0 calc(100% + 20px);height:40px;margin:0 -10px;padding:0 22px 0 4px;border-top:1px solid var(--line2)}
-  .top .menu a{padding:0 10px}
+  .top .menu a{padding:0 6px} /* 메뉴 7개(입시 포함)가 390px 에 밀지 않고 다 들어가게(리눅스 글꼴은 더 넓다 — CI 에서 관리가 25px 잘림) */
 }
 /* 메뉴 끝 여백(22px)은 흐림이 늘 오른쪽에 있는 옛 브라우저에서만 — 마지막 메뉴를 흐림 밖으로 밀어 볼 자리. 밀기 따라 흐리는 브라우저는 끝까지 밀면
    흐림이 없어지므로 여백이 필요 없고, 여백이 있으면 다 들어가는데도 '밀 수 있음'이 되어 끝이 흐렸다(검수 J6n9 중간 6, 680px). 위 두 규칙 뒤에 둔다 */

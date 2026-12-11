@@ -232,7 +232,7 @@ export function inputMain(app: App, sidPart?: string, cidPart?: string): Templat
   // 저장 상태·다시 보내기: 공용 저장 표시(머리 오른쪽). 표가 없어도(다른 반 불러오기 실패) 저장 안 된 칸이 있으면 보인다(PR #80 검수 R-8).
   // 서버가 답한 뒤에만 '저장됨'. 자세한 말(몇 칸 보관 중·다른 분 값을 둠 등)은 마우스를 올리면 보인다.
   const save = saveState(UI.pend ? "saving" : UI.failed || RQ.size ? "failed" : W.saved ? "saved" : "",
-    { detail: W.saved.replace(/^[✓⚠] /, ""), retry: RQ.size ? () => void retryNow(app) : undefined });
+    { detail: UI.pend ? "" : W.saved.replace(/^[✓⚠] /, ""), retry: RQ.size ? () => void retryNow(app) : undefined });
   return html`${head({ cond: classCond(app), crumb: "실전특강 › 평가", title: "성적 입력",
     chips: inf ? html`<span class="chip">${dlabel(inf.on_date)} ${inf.start_t}~${inf.end_t}</span><span class="chip info">${inf.class_name}</span>
       ${inf.subject ? html`<span class="chip">${inf.subject}</span>` : nothing}${inf.staff ? html`<span class="chip">${inf.staff}</span>` : nothing}

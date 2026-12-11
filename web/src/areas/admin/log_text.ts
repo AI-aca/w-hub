@@ -12,7 +12,7 @@ const KEY: Record<string, string> = {
   center_id: "센터", center: "센터", key: "시험", n: "문항 수", force: "다른 사람 저장을 덮어씀", kind: "종류", subject: "과목", subject_id: "과목 번호",
   chars: "글자 수", items: "항목 수", term_id: "학기 번호", term: "학기 번호", category: "분류", no: "주차", label: "주차 이름", week_id: "진도 주차 번호",
   class_id: "반 번호", id: "번호", on_date: "날짜", course_id: "과정 번호", count: "개수", student_id: "학생", result: "결과", to: "바꾼 뒤",
-  remove: "삭제", ids: "순서(번호)", slot_id: "시간표 칸 번호", session_id: "수업 회차 번호", week_label: "주차 이름", school_year: "학년도",
+  what: "한 일", course: "과정", remove: "삭제", ids: "순서(번호)", slot_id: "시간표 칸 번호", session_id: "수업 회차 번호", week_label: "주차 이름", school_year: "학년도",
   copy_from: "복사해 온 시험 번호", link: "연결한 수업 회차 번호", title: "제목", linked_session: "연결돼 있던 수업 회차 번호", new_exam: "새 시험",
   file: "파일", subj: "과목", rows: "줄 수", keep: "보존용 기록", new_takers: "새 응시 줄", cells: "칸 수", added: "넣은 학생 수",
   attempt_id: "응시 번호", scores: "점수 칸 수", log_id: "되돌린 기록 번호", delete: "삭제", changes: "바뀐 내용", field: "항목",
