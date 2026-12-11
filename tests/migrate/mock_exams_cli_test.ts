@@ -27,7 +27,7 @@ const NAMES = ["가온", "나린", "다올", "보람", "새봄"];
 const exam = (id: number, year: number, round: number, who: [string, string, string][]) => ({
   id, year, round, students: who.map(([name, center, grade], i) => ({ id: `00000000-0000-4000-8000-${String(id * 100 + i).padStart(12, "0")}`, name, center, grade,
     m: [i % 3, null, 2], s: [1.5, i % 2] })),
-  config: { title: "와이즈만 전국 모의고사", date: "", memo: "", conv: { math: "1.2", sci: "2/3" },
+  config: { title: "가상 전국 모의고사", date: "", memo: "", conv: { math: "1.2", sci: "2/3" },
     math: { areas: ["기하", "조합", "대수"], items: [{ no: "1", area: "기하", max: 3 }, { no: "2", area: "조합", max: 3 }, { no: "3", area: "대수", max: 3 }] },
     sci: { areas: ["물리", "화학"], items: [{ no: "1", area: "물리", max: 2 }, { no: "2", area: "화학", max: 2 }] }, cutoffs: [{ name: "서울", math: 3, sci: 2 }] },
 });

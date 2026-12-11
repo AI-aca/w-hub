@@ -1,7 +1,7 @@
 // 영재학교·과학고 입시 — 범위 확인(작업공간·등록·센터)과 설정 읽기. 입시 동작(areas/admission)이 모두 이것을 부른다.
-//   대상 = 와이즈만 작업공간에서 '영재학교·과학고' 구분으로 등록된 학생(people.student_tracks track 'sci', 관리 중·끝냄 모두)만(57번 2절).
+//   대상 = 작업공간 A에서 '영재학교·과학고' 구분으로 등록된 학생(people.student_tracks track 'sci', 관리 중·끝냄 모두)만(57번 2절).
 //   등록하지 않은 학생·다른 센터 학생은 '없음'으로 보인다(있는지조차 알리지 않음). 센터 범위 = 권한의 center_ids(빈 값 = 전체).
-//   외고·국제고 입시(연세국제)는 7단계에서 같은 표를 쓴다 — 지금은 막는다.
+//   외고·국제고 입시(작업공간 B)는 7단계에서 같은 표를 쓴다 — 지금은 막는다.
 import type { Tx } from "./db.ts";
 import type { AreaAccess } from "./perm.ts";
 import { fail } from "./util.ts";

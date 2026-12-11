@@ -46,10 +46,10 @@ Deno.test({ name: "준비: 계정(영역·단계·센터 범위 조합)·과목�
   const m = (area: string, role: string, cids: number[] | null = null) => ({ workspace_id: "weiz", area, role, center_ids: cids });
   const users: [string, J[]][] = [
     ["av", [m("analysis", "viewer")]], ["ae", [m("analysis", "editor")]], ["ae2", [m("analysis", "editor")]], ["aa", [m("analysis", "admin")]],
-    ["as", [m("analysis", "editor", [C["송도"]])]], // 분석 입력, 송도만
+    ["as", [m("analysis", "editor", [C["송도"]])]], // 분석 입력, 소라만
     ["nv", [m("scores_naesin", "viewer")]], ["na", [m("scores_naesin", "admin")]],
     ["bv", [m("scores_naesin", "viewer"), m("analysis", "viewer")]], // 둘 다 열람
-    // 두 영역 센터 범위가 다름: 성적내신 = 송도(관리), 분석 = 청라(관리)
+    // 두 영역 센터 범위가 다름: 성적내신 = 소라(관리), 분석 = 다래(관리)
     ["x", [m("scores_naesin", "admin", [C["송도"]]), m("analysis", "admin", [C["청라"]])]],
     ["none", [m("students", "viewer")]],
   ];
@@ -61,31 +61,31 @@ Deno.test({ name: "준비: 계정(영역·단계·센터 범위 조합)·과목�
   for (const [c, n, l] of [["송도", "수학", "basic"], ["송도", "영어", "english"], ["송도", "과학", "basic"], ["청라", "수학", "basic"]]) {
     ok200(await W("owner", "naesinSubjectSave", { center_id: C[c], name: n, layout: l }));
   }
-  for (const [c, n, l] of [["송도", "가상송도중", "중"], ["송도", "가상송도고", "고"], ["청라", "가상청라중", "중"]]) {
+  for (const [c, n, l] of [["송도", "가상소라중", "중"], ["송도", "가상소라고", "고"], ["청라", "가상다래중", "중"]]) {
     const [s] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('weiz', ${C[c]}, ${n}, ${l}, 1) returning id::int as id`;
     SC[n] = s.id;
   }
-  // 성적 기록: 송도 수학 1학기 중간(가상송도중 중2 두 명, 한 명은 점수 없음)
+  // 성적 기록: 소라 수학 1학기 중간(가상소라중 중2 두 명, 한 명은 점수 없음)
   const st: string[] = [];
   for (const n of ["가상하나", "가상두리"]) {
-    st.push(ok200(await W("owner", "naesinStudentAdd", { center_id: C["송도"], school_year: Y, school_id: SC.가상송도중, grade_at: "중2", name: n })).student.id);
+    st.push(ok200(await W("owner", "naesinStudentAdd", { center_id: C["송도"], school_year: Y, school_id: SC.가상소라중, grade_at: "중2", name: n })).student.id);
   }
   const e = ok200(await W("owner", "naesinExamEnsure", { center_id: C["송도"], school_year: Y, semester: 1, period: "중간", subject: "수학" }));
   I.exam = e.id;
-  ok200(await W("owner", "naesinRowAdd", { id: e.id, school_id: SC.가상송도중, grade_at: "중2", student_id: st[0], score: "88" }));
-  ok200(await W("owner", "naesinRowAdd", { id: e.id, school_id: SC.가상송도중, grade_at: "중2", student_id: st[1] }));
+  ok200(await W("owner", "naesinRowAdd", { id: e.id, school_id: SC.가상소라중, grade_at: "중2", student_id: st[0], score: "88" }));
+  ok200(await W("owner", "naesinRowAdd", { id: e.id, school_id: SC.가상소라중, grade_at: "중2", student_id: st[1] }));
   // 배포 순서: 0019(바뀐 내역 표) 전에 서버 함수가 나가도 첫 화면(이어서 하기)·옛 화면의 저장은 멈추지 않음.
   //   서버는 '0019 있음'만 기억하므로 이 시험 파일에서 바뀐 내역 표를 처음 쓰기 전에 본다
   await sql`alter table exam_analysis.paper_log rename to paper_log_before0019`; // 0019 를 아직 안 넣은 실서버와 같은 상태
   try {
     const h = await call({ action: "homeData", token: T.ae, ws: "weiz" });
     eq(h.status, 200, JSON.stringify(h.json));
-    const sv = await W("owner", "anaSave", { ...key("가상청라중", { school_year: 2025 }), base: 0, questions: [{ no: "1", form: "객관식" }] });
+    const sv = await W("owner", "anaSave", { ...key("가상다래중", { school_year: 2025 }), base: 0, questions: [{ no: "1", form: "객관식" }] });
     eq(sv.status, 200, `0019 전에도 옛 저장(통째 바뀜 기록은 건너뜀): ${JSON.stringify(sv.json)}`);
   } finally { await sql`alter table exam_analysis.paper_log_before0019 rename to paper_log`; }
-  // 문항 기록: 송도 가상송도중 2학년 1학기 기말(옛 통째 저장), 청라 가상청라중 2학년 1학기 중간
-  ok200(await W("owner", "anaSave", { ...key("가상송도중", { period: "기말" }), base: 0, comment: "가상 총평", questions: [{ no: "1", form: "객관식", unit: "가상 단원" }] }));
-  ok200(await W("owner", "anaSave", { ...key("가상청라중"), base: 0, questions: [{ no: "1", form: "서술형" }, { no: "2", form: "객관식" }] }));
+  // 문항 기록: 소라 가상소라중 2학년 1학기 기말(옛 통째 저장), 다래 가상다래중 2학년 1학기 중간
+  ok200(await W("owner", "anaSave", { ...key("가상소라중", { period: "기말" }), base: 0, comment: "가상 총평", questions: [{ no: "1", form: "객관식", unit: "가상 단원" }] }));
+  ok200(await W("owner", "anaSave", { ...key("가상다래중"), base: 0, questions: [{ no: "1", form: "서술형" }, { no: "2", form: "객관식" }] }));
 }});
 
 Deno.test({ name: "naesinPick: 목록은 naesinBoot 와 같고, 기록 표시는 성적·문항 따로 — 그 영역 권한·열림·센터 범위가 있을 때만(없으면 null)", ...opts, fn: async () => {
@@ -97,20 +97,20 @@ Deno.test({ name: "naesinPick: 목록은 naesinBoot 와 같고, 기록 표시는
   }
   const at = (center: string, o: J = {}) => ({ center_id: C[center], school_year: Y, subject: "수학", ...o });
   const own = ok200(await W("owner", "naesinPick", at("송도"))).marks;
-  eq(own.scores, [{ semester: 1, period: "중간", school_id: SC.가상송도중, grade_at: "중2", rows: 2, scored: 1 }], "성적 기록: 학교·학년별 줄 수·점수 넣은 수");
-  eq(own.papers.map((p: J) => [p.semester, p.period, p.school_id, p.grade, p.n, p.has_comment]), [[1, "기말", SC.가상송도중, 2, 1, true]], "문항 기록: 학교·학년별 문항 수·총평");
+  eq(own.scores, [{ semester: 1, period: "중간", school_id: SC.가상소라중, grade_at: "중2", rows: 2, scored: 1 }], "성적 기록: 학교·학년별 줄 수·점수 넣은 수");
+  eq(own.papers.map((p: J) => [p.semester, p.period, p.school_id, p.grade, p.n, p.has_comment]), [[1, "기말", SC.가상소라중, 2, 1, true]], "문항 기록: 학교·학년별 문항 수·총평");
   // 성적만 / 분석만 / 둘 다
   eq(ok200(await W("nv", "naesinPick", at("송도"))).marks.papers, null, "성적 권한만: 문항 기록은 null");
   eq(ok200(await W("av", "naesinPick", { area: "analysis", ...at("송도") })).marks.scores, null, "분석 권한만: 성적 기록은 null");
   eq(code(await W("av", "naesinPick", at("송도"))), [403, "forbidden"], "분석 권한만인데 성적 영역으로 물으면 권한 없음");
   const both = ok200(await W("bv", "naesinPick", at("송도"))).marks;
   eq([both.scores.length, both.papers.length], [1, 1], "둘 다 열람: 둘 다");
-  // 센터 범위가 영역마다 다른 계정(성적 = 송도, 분석 = 청라)
+  // 센터 범위가 영역마다 다른 계정(성적 = 소라, 분석 = 다래)
   const xs = ok200(await W("x", "naesinPick", at("송도"))).marks;
-  eq([xs.scores.length, xs.papers], [1, null], "x 송도: 성적은 보이고 문항은 null(분석 범위는 청라)");
-  eq(code(await W("x", "naesinPick", at("청라"))), [403, "forbidden"], "x 성적 화면에서 청라: 담당 센터 아님");
+  eq([xs.scores.length, xs.papers], [1, null], "x 소라: 성적은 보이고 문항은 null(분석 범위는 다래)");
+  eq(code(await W("x", "naesinPick", at("청라"))), [403, "forbidden"], "x 성적 화면에서 다래: 담당 센터 아님");
   const xc = ok200(await W("x", "naesinPick", { area: "analysis", ...at("청라") })).marks;
-  eq([xc.scores, xc.papers.length], [null, 1], "x 기출 화면에서 청라: 문항은 보이고 성적은 null(성적 범위는 송도)");
+  eq([xc.scores, xc.papers.length], [null, 1], "x 기출 화면에서 다래: 문항은 보이고 성적은 null(성적 범위는 소라)");
   // 닫힌 영역: 그 영역 화면이 못 열리면 다른 화면에서도 표시 없음
   await ready("analysis", false);
   eq(ok200(await W("bv", "naesinPick", at("송도"))).marks.papers, null, "분석이 닫히면 성적 화면에서도 문항 기록 null");
@@ -149,10 +149,10 @@ Deno.test({ name: "naesinSubjectMove: ↑·↓ 맞바꾸고 10·20·30 으로 �
   eq(code(await W("nv", "naesinSubjectMove", { center_id: C["송도"], id: me, dir: "up" })), [403, "forbidden"], "열람은 못 함");
   eq(code(await W("ae", "naesinSubjectMove", { center_id: C["송도"], id: me, dir: "up" })), [403, "forbidden"], "입력도 못 함");
   const cl = (ok200(await W("owner", "naesinBoot", {}))).subjects.find((s: J) => s.center_id === C["청라"]);
-  ok200(await W("x", "naesinSubjectMove", { center_id: C["청라"], id: cl.id, dir: "up" })); // x: 분석 관리 범위(청라)로
-  ok200(await W("x", "naesinSubjectMove", { center_id: C["송도"], id: me, dir: "up" })); // x: 성적 관리 범위(송도)로
+  ok200(await W("x", "naesinSubjectMove", { center_id: C["청라"], id: cl.id, dir: "up" })); // x: 분석 관리 범위(다래)로
+  ok200(await W("x", "naesinSubjectMove", { center_id: C["송도"], id: me, dir: "up" })); // x: 성적 관리 범위(소라)로
   await ready("analysis", false);
-  eq(code(await W("x", "naesinSubjectMove", { center_id: C["청라"], id: cl.id, dir: "up" })), [403, "forbidden"], "분석이 닫히면 x 의 청라 범위는 빠짐");
+  eq(code(await W("x", "naesinSubjectMove", { center_id: C["청라"], id: cl.id, dir: "up" })), [403, "forbidden"], "분석이 닫히면 x 의 다래 범위는 빠짐");
   await ready("analysis", true);
   // 잘못된 입력
   eq((await W("na", "naesinSubjectMove", { center_id: C["송도"], id: me, dir: "left" })).status, 400, "방향");
@@ -161,7 +161,7 @@ Deno.test({ name: "naesinSubjectMove: ↑·↓ 맞바꾸고 10·20·30 으로 �
 }});
 
 Deno.test({ name: "문항 입력 자동 저장: 시험 만들기 · 줄 더하기 · 칸 하나(충돌·이미 그 값·빈 줄 지움·시험 칸) · 권한·센터·닫힌 영역", ...opts, fn: async () => {
-  const k = key("가상송도중");
+  const k = key("가상소라중");
   const empty = ok200(await W("av", "anaSheet", k));
   eq([empty.paper, empty.questions, empty.ver, empty.layout, empty.level], [null, [], 0, "basic", "중"], "아직 없는 시험(0건)");
   eq(code(await W("av", "anaEnsure", k)), [403, "forbidden"], "열람은 만들지 못함");
@@ -213,11 +213,11 @@ Deno.test({ name: "문항 입력 자동 저장: 시험 만들기 · 줄 더하�
   // 권한 · 센터 범위 · 닫힌 영역
   eq(code(await W("av", "anaCell", { id: e.id, q_id: a1.row.id, field: "content", value: "1", from: "가상 내용" })), [403, "forbidden"], "열람은 못 고침");
   eq(code(await W("nv", "anaSheet", k)), [403, "forbidden"], "성적 권한만: 문항 못 봄");
-  const cp = ok200(await W("owner", "anaSheet", key("가상청라중")));
-  eq(code(await W("as", "anaCell", { id: cp.paper.id, q_id: cp.questions[0].id, field: "content", value: "1", from: "" })), [403, "forbidden"], "송도만 입력: 청라 시험");
-  eq(code(await W("as", "anaSheet", key("가상청라중"))), [403, "forbidden"], "송도만: 청라 열기");
-  eq(code(await W("x", "anaCell", { id: e.id, q_id: a1.row.id, field: "content", value: "1", from: "가상 내용" })), [403, "forbidden"], "x: 분석 범위(청라) 밖의 송도 시험");
-  ok200(await W("x", "anaCell", { id: cp.paper.id, q_id: cp.questions[0].id, field: "content", value: "x 가 씀", from: "" })); // x: 청라는 됨
+  const cp = ok200(await W("owner", "anaSheet", key("가상다래중")));
+  eq(code(await W("as", "anaCell", { id: cp.paper.id, q_id: cp.questions[0].id, field: "content", value: "1", from: "" })), [403, "forbidden"], "소라만 입력: 다래 시험");
+  eq(code(await W("as", "anaSheet", key("가상다래중"))), [403, "forbidden"], "소라만: 다래 열기");
+  eq(code(await W("x", "anaCell", { id: e.id, q_id: a1.row.id, field: "content", value: "1", from: "가상 내용" })), [403, "forbidden"], "x: 분석 범위(다래) 밖의 소라 시험");
+  ok200(await W("x", "anaCell", { id: cp.paper.id, q_id: cp.questions[0].id, field: "content", value: "x 가 씀", from: "" })); // x: 다래는 됨
   await ready("analysis", false);
   eq(code(await W("ae", "anaCell", { id: e.id, q_id: a1.row.id, field: "content", value: "1", from: "가상 내용" })), [403, "area_closed"], "닫힌 영역");
   eq(code(await W("av", "anaLog", { id: e.id })), [403, "area_closed"], "닫힌 영역(바뀐 내역)");
@@ -230,7 +230,7 @@ Deno.test({ name: "문항 입력 자동 저장: 시험 만들기 · 줄 더하�
 
 Deno.test({ name: "문항 입력: 같은 칸 동시 저장은 하나만 · 여러 칸(붙여넣기·정정)은 전부 아니면 없음 · 줄 옮기기 · 줄 삭제", ...opts, fn: async () => {
   const pid = I.p as number;
-  const s = ok200(await W("av", "anaSheet", key("가상송도중")));
+  const s = ok200(await W("av", "anaSheet", key("가상소라중")));
   const [q1, q2] = s.questions;
   const rs = (await race(["anaCell"], { ok: 2, calls: [["ae", "가"], ["ae2", "나"]].map(([u, v]) => () => W(u, "anaCell", { id: pid, q_id: q2.id, field: "note", value: v, from: "" })),
     check: (rs) => {
@@ -239,11 +239,11 @@ Deno.test({ name: "문항 입력: 같은 칸 동시 저장은 하나만 · 여�
     } })).last;
   const win = rs.find((r) => !r.json.conflict)!.json.row.note;
   // 여러 칸: 틀린 칸 → 아무것도 안 넣음
-  const ver0 = ok200(await W("av", "anaSheet", key("가상송도중"))).ver;
+  const ver0 = ok200(await W("av", "anaSheet", key("가상소라중"))).ver;
   eq(code(await W("ae", "anaCells", { id: pid, cells: [{ q_id: q1.id, field: "qtype", value: "계산", from: "" }, { q_id: q2.id, field: "no", value: "1".repeat(21), from: "2" }] })), [400, "bad_value"]);
   eq(code(await W("ae", "anaCells", { id: pid, cells: [{ q_id: q1.id, field: "qtype", value: "계산", from: "" }, { q_id: q2.id, field: "note", value: "x", from: "다른 값" }] })), [409, "cell_conflict"]);
   eq(code(await W("ae", "anaCells", { id: pid, cells: [{ q_id: 999999999, field: "qtype", value: "계산", from: "" }] })), [409, "cell_conflict"], "없어진 줄");
-  eq(ok200(await W("av", "anaSheet", key("가상송도중"))).ver, ver0, "실패하면 저장 표시도 그대로");
+  eq(ok200(await W("av", "anaSheet", key("가상소라중"))).ver, ver0, "실패하면 저장 표시도 그대로");
   eq(code(await W("ae", "anaCells", { id: pid, cells: [] })), [400, "bad_request"], "빈 목록");
   eq(code(await W("ae", "anaCells", { id: pid, cells: Array.from({ length: 2001 }, () => ({ q_id: q1.id, field: "qtype", value: "", from: "" })) })), [400, "too_many"]);
   const ok1 = ok200(await W("ae", "anaCells", { id: pid, why: "spell", cells: [
@@ -262,7 +262,7 @@ Deno.test({ name: "문항 입력: 같은 칸 동시 저장은 하나만 · 여�
   eq(ok200(await W("ae", "anaRowMove", { id: pid, q_id: q1.id, dir: "down", over: c.id })).order, [c.id, q1.id, b.id], "↓");
   eq((await W("ae", "anaRowMove", { id: pid, q_id: q1.id, dir: "left", over: c.id })).status, 400, "방향");
   eq(code(await W("ae", "anaRowMove", { id: pid, q_id: 999999999, dir: "up", over: c.id })), [409, "order_changed"], "없는 줄");
-  const s2 = ok200(await W("av", "anaSheet", key("가상송도중")));
+  const s2 = ok200(await W("av", "anaSheet", key("가상소라중")));
   eq([ids(s2.questions), s2.questions.map((q: J) => q.seq)], [[c.id, q1.id, b.id], [1, 2, 3]], "줄 번호(id)는 그대로, 순서(seq)만 1·2·3");
   eq(s2.questions[1].content, "가상 내용", "옮겨도 내용 그대로");
   // 줄 삭제(이미 없으면 그대로 성공)
@@ -271,13 +271,13 @@ Deno.test({ name: "문항 입력: 같은 칸 동시 저장은 하나만 · 여�
   eq(code(await W("av", "anaRowDelete", { id: pid, q_id: c.id })), [403, "forbidden"], "열람은 못 지움");
   // 200줄 한도
   const full = Array.from({ length: 198 }, (_, i) => ({ no: String(i + 10), form: "객관식" }));
-  const base = ok200(await W("av", "anaSheet", key("가상송도중"))).ver;
+  const base = ok200(await W("av", "anaSheet", key("가상소라중"))).ver;
   ok200(await W("ae", "anaUpload", { id: pid, base, questions: [{ no: "C", form: "객관식" }, { no: "1", form: "객관식", content: "가상 내용" }, ...full] }));
   eq(code(await W("ae", "anaRowAdd", { id: pid, values: { no: "x", form: "x" } })), [400, "too_many"], "200줄이면 더 못 넣음");
 }});
 
 Deno.test({ name: "엑셀로 올리기 · 바뀐 내역 · 한 건 되돌리기(최근 기록부터 · 되돌림도 되돌림) · 옛 통째 저장과 함께", ...opts, fn: async () => {
-  const pid = I.p as number, k = key("가상송도중");
+  const pid = I.p as number, k = key("가상소라중");
   const s0 = ok200(await W("av", "anaSheet", k));
   eq(code(await W("ae", "anaUpload", { id: pid, base: s0.ver - 1, questions: [{ no: "1", form: "객관식" }] })), [409, "conflict"], "그사이 바뀌었으면 409");
   eq(code(await W("ae", "anaUpload", { id: pid, base: s0.ver })), [400, "bad_request"], "올릴 내용 없음");
@@ -329,7 +329,7 @@ Deno.test({ name: "엑셀로 올리기 · 바뀐 내역 · 한 건 되돌리기(
   eq(code(await W("ae", "anaUndo", { id: pid, log_id: 999999999 })), [404, "not_found"]);
   eq((await W("ae", "anaUndo", { id: pid, log_id: "x" })).status, 400);
   eq(code(await W("av", "anaUndo", { id: pid, log_id: lu.id })), [403, "forbidden"], "열람은 못 되돌림");
-  const other = ok200(await W("owner", "anaSheet", key("가상청라중"))).paper.id;
+  const other = ok200(await W("owner", "anaSheet", key("가상다래중"))).paper.id;
   eq(code(await W("owner", "anaUndo", { id: other, log_id: lu.id })), [404, "not_found"], "다른 시험의 기록 번호");
   // 옛 통째 저장(anaSave)과 함께: 줄 번호가 바뀌므로 옛 번호 칸 저장은 '없어진 줄', 바뀐 내역에는 되돌리기 없이 보임
   const s3 = ok200(await W("av", "anaSheet", k));
@@ -348,7 +348,7 @@ Deno.test({ name: "엑셀로 올리기 · 바뀐 내역 · 한 건 되돌리기(
   ok(kept > 20, `시험을 지워도 기록이 남음(${kept}줄)`);
   const audit = await sql`select email, detail from core.audit_log where action = '문항 입력' and detail->>'paper_id' = ${String(pid)} order by id`;
   eq(audit.map((a) => a.email).sort(), ["s3ae2@test.kr", "s3ae@test.kr"], "칸을 수십 번 고쳐도 사람마다 한 줄");
-  eq(audit[0].detail.key, "2026학년도 가상송도중 2학년 1학기 중간 수학", "어느 시험인지 글자로");
+  eq(audit[0].detail.key, "2026학년도 가상소라중 2학년 1학기 중간 수학", "어느 시험인지 글자로");
 }});
 
 Deno.test({ name: "설정 자동 저장: 선택 목록·학원 표시 이름에 from(보던 값) — 그사이 바뀌면 conflict, 이미 그 값이면 성공, from 없으면 전과 같음", ...opts, fn: async () => {
@@ -369,11 +369,11 @@ Deno.test({ name: "설정 자동 저장: 선택 목록·학원 표시 이름에 
   eq(ok200(await W("aa", "anaCenterSave", { center_id: C["송도"], display_name: "딴 이름", from: d0 })), { ok: true, conflict: true, display_name: "가상학원" });
   eq(ok200(await W("aa", "anaCenterSave", { center_id: C["송도"], display_name: "가상학원", from: d0 })), { ok: true, display_name: "가상학원" }, "이미 그 값");
   eq(await cn(), "가상학원");
-  eq(code(await W("x", "anaCenterSave", { center_id: C["송도"], display_name: "x", from: "가상학원" })), [403, "forbidden"], "x 의 분석 관리 범위는 청라");
+  eq(code(await W("x", "anaCenterSave", { center_id: C["송도"], display_name: "x", from: "가상학원" })), [403, "forbidden"], "x 의 분석 관리 범위는 다래");
 }});
 
 Deno.test({ name: "첫 화면 '이어서 하기': 문항 입력 자동 저장도 시험 하나로 나옴(칸이 많아도 한 줄) · 분석이 닫히면 빠짐", ...opts, fn: async () => {
-  const k = key("가상송도고", { grade: 1 });
+  const k = key("가상소라고", { grade: 1 });
   const e = ok200(await W("ae2", "anaEnsure", k));
   const r = ok200(await W("ae2", "anaRowAdd", { id: e.id, values: { no: "1", form: "객관식" } })).row;
   let from = "";
@@ -393,14 +393,14 @@ const logOf = async (pid: number) => ok200(await W("av", "anaLog", { id: pid }))
 const contents = async (k: J) => (ok200(await W("av", "anaSheet", k)).questions as J[]).map((q) => q.content);
 
 Deno.test({ name: "검수 중간-1: 통째 바꾸기(일괄 가져오기·옛 저장·직전 저장본 되돌리기)는 바뀐 내역에 남고, 그 앞 기록은 못 되돌림", ...opts, fn: async () => {
-  const k = key("가상송도중", { semester: 2 });
+  const k = key("가상소라중", { semester: 2 });
   const e = ok200(await W("ae", "anaEnsure", k));
   const r = ok200(await W("ae", "anaRowAdd", { id: e.id, values: { no: "1", content: "가져오기전삭제된문항" } })).row;
   ok200(await W("ae", "anaRowDelete", { id: e.id, q_id: r.id }));
   const del = (await logOf(e.id))[0];
   eq([del.kind, del.q_id], ["delete", r.id]);
   // 일괄 가져오기(관리)로 같은 시험을 덮어씀
-  ok200(await W("aa", "anaImport", { center_id: C["송도"], subject: "수학", groups: [{ school: "가상송도중", year: Y, grade: 2, semester: 2, term: "중간", questions: [{ no: "1", form: "서술형", content: "가져온새문항" }] }] }));
+  ok200(await W("aa", "anaImport", { center_id: C["송도"], subject: "수학", groups: [{ school: "가상소라중", year: Y, grade: 2, semester: 2, term: "중간", questions: [{ no: "1", form: "서술형", content: "가져온새문항" }] }] }));
   const lg = await logOf(e.id);
   eq([lg[0].kind, lg[0].field, lg[0].undoable, lg[0].label], ["import", "*", false, "일괄 가져오기"], "바뀐 내역에 일괄 가져오기가 보임");
   eq([lg[0].before, lg[0].after], [{ n: 0, comment_chars: 0, author: "" }, { n: 1, comment_chars: 0, author: "" }], "이전·이후는 수만");
@@ -428,7 +428,7 @@ Deno.test({ name: "검수 중간-1: 통째 바꾸기(일괄 가져오기·옛 �
 }});
 
 Deno.test({ name: "검수 중간-2: 줄이 생긴(되살아난) 기록은 그 줄에 더 나중 기록(칸·자리, 누가 했든)이 있으면 못 되돌림 — 기록 종류 × 뒤 기록 표", ...opts, fn: async () => {
-  const k = key("가상송도중", { semester: 2, period: "기말" });
+  const k = key("가상소라중", { semester: 2, period: "기말" });
   const e = ok200(await W("ae", "anaEnsure", k)), pid = e.id;
   const last = async () => (await logOf(pid))[0];
   // 줄 더하기 → 다른 분이 칸 고침 → 줄 더하기 되돌리기
@@ -477,7 +477,7 @@ Deno.test({ name: "검수 중간-2: 줄이 생긴(되살아난) 기록은 그 �
 Deno.test({ name: "검수 낮음-1: 이어서 하기의 문항 입력은 지금 있는 시험·내 센터로 거른 뒤 자름", ...opts, fn: async () => {
   const em = "s3as@test.kr";
   const home = async () => (ok200(await call({ action: "homeData", token: T.as, ws: "weiz" })).recent as J[]).map((x) => [x.did, x.what]);
-  const k = key("가상송도중", { semester: 2, period: "중간" }), pid = ok200(await W("av", "anaSheet", k)).paper.id;
+  const k = key("가상소라중", { semester: 2, period: "중간" }), pid = ok200(await W("av", "anaSheet", k)).paper.id;
   const q = ok200(await W("av", "anaSheet", k)).questions[0];
   await sql`delete from core.audit_log where email = ${em}`;
   ok200(await W("as", "anaCell", { id: pid, q_id: q.id, field: "variant", value: "변형", from: "" }));
@@ -493,17 +493,17 @@ Deno.test({ name: "검수 낮음-1: 이어서 하기의 문항 입력은 지금 
 Deno.test({ name: "검수 낮음-2(PR #87 M6tK 낮음-1): 이어서 하기 250줄 경계 — 같은 1/1000초 안의 다음 쪽 줄을 건너뛰지 않음", ...opts, fn: async () => {
   const em = "s3as@test.kr";
   const home = async () => (ok200(await call({ action: "homeData", token: T.as, ws: "weiz" })).recent as J[]).map((x) => [x.did, x.what]);
-  const k = key("가상송도중", { semester: 2, period: "중간" }), pid = ok200(await W("av", "anaSheet", k)).paper.id;
+  const k = key("가상소라중", { semester: 2, period: "중간" }), pid = ok200(await W("av", "anaSheet", k)).paper.id;
   // 250줄 경계: 같은 1/1000초 안(마이크로초만 다름)의 다음 쪽 줄을 건너뛰지 않음(PR #87 검수 M6tK 낮음-1)
-  const cp = ok200(await W("owner", "anaSheet", key("가상청라중"))).paper.id; // as 는 청라를 못 봄
+  const cp = ok200(await W("owner", "anaSheet", key("가상다래중"))).paper.id; // as 는 다래를 못 봄
   await sql`insert into core.audit_log (email, workspace_id, area, action, detail, at) values (${em}, 'weiz', 'analysis', '문항 분석 저장', ${sql.json({ paper_id: pid })}, date_trunc('second', now()) - interval '1 hour' + interval '0.123200 second')`;
   await sql`insert into core.audit_log (email, workspace_id, area, action, detail, at) select ${em}, 'weiz', 'analysis', '문항 분석 저장', ${sql.json({ paper_id: cp })}, date_trunc('second', now()) - interval '1 hour' + interval '0.123456 second' from generate_series(1, 259)`;
-  eq((await home()).map((x) => x[0]), ["문항 분석 저장"], "251번째 이후의 송도 시험이 보임");
+  eq((await home()).map((x) => x[0]), ["문항 분석 저장"], "251번째 이후의 소라 시험이 보임");
   await sql`delete from core.audit_log where email = ${em}`;
 }});
 
 Deno.test({ name: "검수 낮음-2: 되돌리기의 시각 비교는 DB 안의 값끼리(같은 1/1000초 안에서 먼저 끝난 옛 저장을 '더 나중'으로 보지 않음)", ...opts, fn: async () => {
-  const k = key("가상송도중", { semester: 2, period: "중간" }), pid = ok200(await W("av", "anaSheet", k)).paper.id;
+  const k = key("가상소라중", { semester: 2, period: "중간" }), pid = ok200(await W("av", "anaSheet", k)).paper.id;
   // 되돌리기: 같은 1/1000초 안에서 칸 저장보다 먼저 끝난 옛 저장이 '더 나중'으로 잘못 걸리지 않음
   const s = ok200(await W("av", "anaSheet", k));
   ok200(await W("ae", "anaSave", { ...k, base: s.ver, base_id: pid, questions: [{ no: "1", form: "객관식", content: "같은 1/1000초" }] }));
@@ -517,7 +517,7 @@ Deno.test({ name: "검수 낮음-2: 되돌리기의 시각 비교는 DB 안의 �
 }});
 
 Deno.test({ name: "검수 낮음-3: 번호를 받는 인자(없어도 되는 것 포함)는 참·거짓·배열·소수·글자를 400 으로", ...opts, fn: async () => {
-  const k = key("가상송도중", { semester: 2 }), s = ok200(await W("av", "anaSheet", k)), pid = s.paper.id, q = s.questions[0];
+  const k = key("가상소라중", { semester: 2 }), s = ok200(await W("av", "anaSheet", k)), pid = s.paper.id, q = s.questions[0];
   const sub = (ok200(await W("owner", "naesinBoot", {}))).subjects.filter((x: J) => x.center_id === C["송도"]);
   const lid = (await logOf(pid))[0].id;
   const BAD = [true, false, [1], 1.5, "abc"];
@@ -566,7 +566,7 @@ Deno.test({ name: "0019 바뀐 내역 표: RLS·정책 whub_app_all 하나·공�
 }});
 
 Deno.test({ name: "기록 2만 줄: 바뀐 내역 조회·되돌리기 시간(같은 시험 2만 줄 + 다른 시험 2만 줄)", ...opts, fn: async () => {
-  const k = key("가상송도고", { grade: 2 });
+  const k = key("가상소라고", { grade: 2 });
   const e = ok200(await W("ae", "anaEnsure", k));
   const r = ok200(await W("ae", "anaRowAdd", { id: e.id, values: { no: "1", form: "객관식" } })).row;
   for (const pid of [e.id, 999999]) {
@@ -594,7 +594,7 @@ Deno.test({ name: "기록 2만 줄: 바뀐 내역 조회·되돌리기 시간(�
 // 동시 저장 시험 틀(race.ts)로 [기출 분석] 문항 입력 저장 동작마다: 같은 시험·같은 줄을 같은 순간에 → 시험·줄이 하나씩만, 순서 번호 겹침 없음, 500·멈춤 0.
 // 새 시험(기말)에서만. 시험 줄 잠금 한 번이라 결과가 정해져 있다(확률에 기대지 않음).
 Deno.test({ name: "동시 저장(틀): 시험 만들기·줄 더하기(같은 열쇠·다른 줄)·줄 지우기↔칸·여러 칸·줄 옮기기·되돌리기", ...opts, fn: async () => {
-  const k = key("가상송도중", { grade: 3, semester: 2, period: "기말" });
+  const k = key("가상소라중", { grade: 3, semester: 2, period: "기말" });
   const [e] = (await race(["anaEnsure"], { ok: 2, calls: ["ae", "ae2"].map((u) => () => W(u, "anaEnsure", k)),
     check: (rs) => { eq(rs[0].json.id, rs[1].json.id, "같은 시험"); eq(rs.filter((r) => r.json.created).length, 1, "만든 것은 하나"); } })).last.map((r) => r.json);
   const pid = e.id as number;

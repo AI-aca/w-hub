@@ -1,7 +1,7 @@
 // 옮겨 오기 시험: 옛 내신(문항 분석·학생 성적) → W-HUB(5-E). 로컬 Postgres(db_reset 후, 기본 :5433 — SUPABASE_DB_URL 로 바꿈).
 // 옛 자료 모양(naesin 스키마 표 그대로)을 가짜 자료로 흉내 낸다(실제 학생 없음).
 //   개인정보(4-D 검수 H-1): DB 로 보내는 SQL 글자에 이름이 없고(자료는 임시 표 넣기 매개변수로만), 미리 보기·확인 목록·오류에 이름 없음
-//   문항 분석: 센터 잇기(한강 → 한강(김포)·세종 → 연세국제)·표시 이름(빈 것만)·학교 합치기·과목·선택 목록(작업공간 하나)·시험·문항(번호 겹침)·직전 저장본
+//   문항 분석: 센터 잇기(달빛 → 달빛(지역)·별빛 → 작업공간 B)·표시 이름(빈 것만)·학교 합치기·과목·선택 목록(작업공간 하나)·시험·문항(번호 겹침)·직전 저장본
 //   학생 성적: 명부 잇기 · A-1(학교 둘)·A-2(한 시험 두 줄)·A-3(중→고 3 차이만 잇기, 나머지 확인 목록) · A-4(고등 입학연도 거꾸로) · A-6(담당자 글자·명부 맞음 셈) ·
 //     A-7·A-8(--new-students=weiz,yonsei, 기본은 보존용 줄) · 변경 기록 · 삭제 표시 줄
 //   미리 보기는 쓰지 않음 · 시험 실행은 되돌림 · 넣기 · 원본 함수와 전수 대조 차이 0 · 다시 돌려 같은 결과 · 옵션 바꿔 다시(새로 채움) ·
@@ -44,11 +44,11 @@ async function setSource() {
       created_at timestamptz not null default now(), created_by text not null default '', updated_at timestamptz not null default now(), updated_by text not null default '');
     create table naesin.results_log (id bigint generated always as identity primary key, result_id uuid not null, region text not null, exam_key text not null, action text not null,
       field text not null default '', before text, after text, by_name text not null default '', at timestamptz not null default now());`);
-  await sql.unsafe(`insert into naesin.regions values ('송도', 10, '와이즈만 송도'), ('한강', 20, ''), ('청라', 30, '와이즈만 청라'), ('산본', 40, '와이즈만 산본'),
+  await sql.unsafe(`insert into naesin.regions values ('송도', 10, '가상학원 송도'), ('한강', 20, ''), ('청라', 30, '가상학원 청라'), ('산본', 40, '가상학원 산본'),
     ('세종', 50, ''), ('배곧', 60, '');
-    insert into naesin.schools values (1, '청라중', '중', 10, true, '청라'), (2, '해솔중', '중', 20, true, '청라'), (3, '청라고', '고', 30, true, '청라'), (4, '옛중', '중', 40, false, '청라'),
-      (5, '세종중', '중', 10, true, '세종'), (6, '세종고', '고', 20, true, '세종'), (7, '산본중', '중', 10, true, '산본'), (8, '배곧중', '중', 10, false, '배곧'),
-      (9, '송도중', '중', 10, true, '송도'), (10, '한강중', '중', 10, true, '한강');
+    insert into naesin.schools values (1, '다래중', '중', 10, true, '청라'), (2, '해솔중', '중', 20, true, '청라'), (3, '다래고', '고', 30, true, '청라'), (4, '옛중', '중', 40, false, '청라'),
+      (5, '별빛중', '중', 10, true, '세종'), (6, '별빛고', '고', 20, true, '세종'), (7, '솔빛중', '중', 10, true, '산본'), (8, '물빛중', '중', 10, false, '배곧'),
+      (9, '소라중', '중', 10, true, '송도'), (10, '달빛중', '중', 10, true, '한강');
     insert into naesin.subjects select r.name, s.n, s.l, s.o, s.a from naesin.regions r, (values ('수학', 'basic', 10, true), ('과학', 'basic', 20, true), ('영어', 'english', 30, false)) s(n, l, o, a);
     insert into naesin.codes select row_number() over (), c.k, c.s, c.l, c.n, c.o, r.name from naesin.regions r,
       (values ('form', '수학', '중', '객관식', 10), ('form', '수학', '중', '서술형', 20), ('difficulty', '수학', '중', '상', 10), ('unit', '수학', '중', '[중2] 함수 (22개정)', 10),
@@ -67,23 +67,23 @@ async function setSource() {
       '2026-10-30 09:00+09', '가져오기', '2026-11-01 10:00+09');`);
   // 학생 성적: [이름, 번호, 센터, 학교 id·이름, 급, 학년, 학년도, 학기, 시험, 과목, 점수, 상태, 담당자, 상세 과목, 삭제]
   const R: [string, number, string, number, string, string, number, number, number, string, string, number | null, string, string, string, boolean][] = [
-    ["가온", 0, "청라", 1, "청라중", "중", 2, 2025, 1, "중간", "수학", 95, "정상", "김T", "", false], // 명부와 맞음(입학 2024)
-    ["가온", 0, "청라", 1, "청라중", "중", 2, 2025, 1, "기말", "수학", 100, "정상", "김T", "", false],
-    ["나린", 0, "청라", 1, "청라중", "중", 3, 2025, 1, "중간", "수학", 88.5, "정상", "이T", "", false], // 중3 → 고1(입학기준연도 3 차이) = 한 사람
-    ["나린", 0, "청라", 3, "청라고", "고", 1, 2026, 1, "중간", "과학", 92, "정상", "이T", "물리", false],
-    ["다올", 0, "청라", 1, "청라중", "중", 2, 2025, 1, "중간", "수학", 77, "정상", "", "", false], // A-1 같은 해 학교 둘
+    ["가온", 0, "청라", 1, "다래중", "중", 2, 2025, 1, "중간", "수학", 95, "정상", "김T", "", false], // 명부와 맞음(입학 2024)
+    ["가온", 0, "청라", 1, "다래중", "중", 2, 2025, 1, "기말", "수학", 100, "정상", "김T", "", false],
+    ["나린", 0, "청라", 1, "다래중", "중", 3, 2025, 1, "중간", "수학", 88.5, "정상", "이T", "", false], // 중3 → 고1(입학기준연도 3 차이) = 한 사람
+    ["나린", 0, "청라", 3, "다래고", "고", 1, 2026, 1, "중간", "과학", 92, "정상", "이T", "물리", false],
+    ["다올", 0, "청라", 1, "다래중", "중", 2, 2025, 1, "중간", "수학", 77, "정상", "", "", false], // A-1 같은 해 학교 둘
     ["다올", 0, "청라", 2, "해솔중", "중", 2, 2025, 1, "기말", "수학", 81, "정상", "", "", false],
-    ["라희", 0, "청라", 1, "청라중", "중", 1, 2025, 1, "중간", "수학", 90, "정상", "", "", false], // A-2 한 시험에 두 줄(학교만 다름)
+    ["라희", 0, "청라", 1, "다래중", "중", 1, 2025, 1, "중간", "수학", 90, "정상", "", "", false], // A-2 한 시험에 두 줄(학교만 다름)
     ["라희", 0, "청라", 2, "해솔중", "중", 1, 2025, 1, "중간", "수학", 60, "정상", "", "", false],
-    ["마루", 0, "청라", 1, "청라중", "중", 3, 2025, 1, "기말", "수학", 99.9, "정상", "", "", false], // A-3 3 차이 아님
-    ["마루", 0, "청라", 3, "청라고", "고", 2, 2026, 1, "중간", "과학", 85, "정상", "", "", false],
-    ["바다", 2, "청라", 1, "청라중", "중", 1, 2025, 1, "기말", "수학", null, "정상", "박", "", false], // 번호 2·점수 빈칸
+    ["마루", 0, "청라", 1, "다래중", "중", 3, 2025, 1, "기말", "수학", 99.9, "정상", "", "", false], // A-3 3 차이 아님
+    ["마루", 0, "청라", 3, "다래고", "고", 2, 2026, 1, "중간", "과학", 85, "정상", "", "", false],
+    ["바다", 2, "청라", 1, "다래중", "중", 1, 2025, 1, "기말", "수학", null, "정상", "박", "", false], // 번호 2·점수 빈칸
     ["사랑", 0, "청라", 2, "해솔중", "중", 1, 2025, 1, "기말", "수학", 70, "정상", "", "", false], // 명부에 같은 이름(입학연도 다름)
-    ["아라", 0, "세종", 5, "세종중", "중", 2, 2025, 2, "중간", "영어", 100, "정상", "Kim", "", false], // 연세국제(A-8)
-    ["자람", 0, "세종", 6, "세종고", "고", 1, 2025, 2, "중간", "영어", 93.3, "정상", "Kim", "영어Ⅰ", false],
+    ["아라", 0, "세종", 5, "별빛중", "중", 2, 2025, 2, "중간", "영어", 100, "정상", "Kim", "", false], // 작업공간 B(A-8)
+    ["자람", 0, "세종", 6, "별빛고", "고", 1, 2025, 2, "중간", "영어", 93.3, "정상", "Kim", "영어Ⅰ", false],
     ["차오", 0, "청라", 2, "해솔중", "중", 2, 2025, 1, "기말", "수학", 50, "정상", "", "", true], // 옛 삭제 표시
     ["카이", 0, "청라", 2, "해솔중", "중", 3, 2025, 1, "기말", "수학", 95, "특강신청", "김T", "", false], // 상태 특강신청(통계 제외)
-    ["타니", 0, "청라", 1, "청라중", "중", 2, 2025, 1, "기말", "수학", 90, "정상", "", "", false], // 같은 이름이 다른 센터 명부에
+    ["타니", 0, "청라", 1, "다래중", "중", 2, 2025, 1, "기말", "수학", 90, "정상", "", "", false], // 같은 이름이 다른 센터 명부에
   ];
   for (const [i, x] of R.entries()) {
     const id = `00000000-0000-4000-8000-${String(i + 1).padStart(12, "0")}`;
@@ -125,8 +125,8 @@ const centerId = async (name: string, ws = "weiz") => (await sql`select id from 
 
 Deno.test("옛 내신 문항 분석·학생 성적 옮겨 오기(5-E)", async (t) => {
   await setSource();
-  // 지금 W-HUB(실서버와 같은 모양): 청라 센터에 같은 이름 학교 하나(합쳐짐), 송도 표시 이름은 W-HUB 에서 이미 고침, 명부 학생 셋, 강사 하나
-  await sql`insert into org.schools (workspace_id, center_id, name, level, active, sort) values ('weiz', ${await centerId("청라")}, '청라중', '중', true, 5)`;
+  // 지금 W-HUB(실서버와 같은 모양): 다래 센터에 같은 이름 학교 하나(합쳐짐), 소라 표시 이름은 W-HUB 에서 이미 고침, 명부 학생 셋, 강사 하나
+  await sql`insert into org.schools (workspace_id, center_id, name, level, active, sort) values ('weiz', ${await centerId("청라")}, '다래중', '중', true, 5)`;
   await sql`update org.centers set display_name = 'W-HUB 송도' where workspace_id = 'weiz' and name = '송도'`;
   for (const [name, center, entry] of [["가온", "청라", 2024], ["사랑", "청라", 2020], ["타니", "송도", 2024]] as const) {
     await sql`insert into people.students (workspace_id, name, center_id, entry_year, created_by) values ('weiz', ${name}, ${await centerId(center)}, ${entry}, 'test')`;
@@ -175,7 +175,7 @@ Deno.test("옛 내신 문항 분석·학생 성적 옮겨 오기(5-E)", async (t
     eq([r1.report.new_school_ids.length, r1.report.new_subject_ids.length, r1.report.new_code_ids.length, r1.report.display_names.length], [9, 18, 12, 2]);
     const c1 = await C();
     eq([c1.schools, c1.subjects, c1.codes, c1.papers, c1.q, c1.bk], [10, 18, 12, 4, 7, 1]);
-    ok(String(c1.dn).includes("W-HUB 송도") && String(c1.dn).includes("와이즈만 청라"));
+    ok(String(c1.dn).includes("W-HUB 송도") && String(c1.dn).includes("가상학원 청라"));
     eq((await sql`select active from org.schools where name = '옛중'`)[0].active, false, "비활성 그대로");
     const r2 = await load(papers, URL, pd, { apply: true, runBy: "test" }) as J;
     eq([r2.report.exam_actions, r2.report.new_school_ids, r2.report.backup_actions], [{ same: 4 }, [], { same: 1 }]);
@@ -291,7 +291,7 @@ Deno.test("옛 내신 문항 분석·학생 성적 옮겨 오기(5-E)", async (t
     const X: [string, number, number, number][] = [["하람", 0, 2, 80], ["파랑", 1, 2, 81], ["파랑", 0, 1, 82]];
     for (const [i, [n, no, grade, score]] of X.entries()) {
       await sql`insert into naesin.results (id, student_name, name_no, region, school_id, school_name, level, grade, year, semester, term, subject, score, status, deleted, source, created_by, updated_by)
-                values (${"00000000-0000-4000-8000-0000000001" + String(i).padStart(2, "0")}, ${n}, ${no}, '청라', 1, '청라중', '중', ${grade}, 2025, 1, '중간', '수학', ${score}, '정상', false, '시트이관', '가', '가')`;
+                values (${"00000000-0000-4000-8000-0000000001" + String(i).padStart(2, "0")}, ${n}, ${no}, '청라', 1, '다래중', '중', ${grade}, 2025, 1, '중간', '수학', ${score}, '정상', false, '시트이관', '가', '가')`;
     }
     const rd2 = await extract(results, URL);
     await load(papers, URL, pd, { apply: true, runBy: "test" });

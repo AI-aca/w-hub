@@ -41,7 +41,7 @@ const year = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year
 const ok200 = (r: { status: number; json: J }) => { eq(r.status, 200, JSON.stringify(r.json)); return r.json; };
 const unit = (center: string, x: J = {}) => ({ center_id: C[center], school_year: year, semester: 1, period: "중간", subject: "수학", ...x });
 
-Deno.test({ name: "준비: 계정(열람·입력·관리·송도만 관리·분석만 열람·학생만·연세 관리), 과목·학교·학생", ...opts, fn: async () => {
+Deno.test({ name: "준비: 계정(열람·입력·관리·소라만 관리·분석만 열람·학생만·작업공간 B 관리), 과목·학교·학생", ...opts, fn: async () => {
   T.owner = await login("owner@test.kr");
   for (const c of (await call({ action: "me", token: T.owner })).json.centers) C[c.workspace_id + ":" + c.name] = c.id;
   const [p] = await sql`insert into org.centers (workspace_id, name, kind) values ('weiz', '옛센터', 'past') returning id::int as id`;
@@ -60,12 +60,12 @@ Deno.test({ name: "준비: 계정(열람·입력·관리·송도만 관리·분�
     ok200(await call({ action: "userSave", token: T.owner, email: `${u}@test.kr`, status: "approved", memberships: ms }));
     T[u] = await login(`${u}@test.kr`);
   }
-  for (const [c, n, l] of [["송도", "송도중", "중"], ["송도", "송도고", "고"], ["청라", "청라중", "중"]]) {
+  for (const [c, n, l] of [["송도", "소라중", "중"], ["송도", "소라고", "고"], ["청라", "다래중", "중"]]) {
     const [s] = await sql`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${C["weiz:" + c]}, ${n}, ${l}) returning id::int as id`;
     SC[n] = s.id;
   }
-  const [ys] = await sql`insert into org.schools (workspace_id, center_id, name, level) values ('yonsei', ${C["yonsei:세종"]}, '세종중', '중') returning id::int as id`;
-  SC.세종중 = ys.id;
+  const [ys] = await sql`insert into org.schools (workspace_id, center_id, name, level) values ('yonsei', ${C["yonsei:세종"]}, '별빛중', '중') returning id::int as id`;
+  SC.별빛중 = ys.id;
   for (const n of ["가", "나"]) S[n] = ok200(await W(T.owner, "studentSave", { name: n, center_id: C["weiz:송도"] })).id;
 }});
 
@@ -83,7 +83,7 @@ Deno.test({ name: "과목 저장: 관리만(분석 관리도 됨), 이름·형�
   eq((await W(T.vw, "naesinSubjectSave", add)).status, 403, "열람");
   eq((await W(T.ed, "naesinSubjectSave", add)).status, 403, "입력");
   eq((await W(T.stu, "naesinSubjectSave", add)).status, 403, "학생 영역만");
-  eq((await W(T.sadm, "naesinSubjectSave", { ...add, center_id: C["weiz:청라"] })).status, 403, "송도 관리가 청라");
+  eq((await W(T.sadm, "naesinSubjectSave", { ...add, center_id: C["weiz:청라"] })).status, 403, "소라 관리가 다래");
   const s = ok200(await W(T.sadm, "naesinSubjectSave", add)).subjects;
   eq(s.map((x: J) => [x.name, x.layout, x.active]), [["수학", "basic", true]]);
   eq((await W(T.adm, "naesinSubjectSave", add)).status, 409, "같은 이름");
@@ -105,15 +105,15 @@ Deno.test({ name: "처음 화면 목록(naesinBoot): 센터 범위만, 다른 �
   eq(a.centers.map((c: J) => c.name).sort(), ["배곧(시흥)", "산본", "송도", "청라", "한강(김포)"].sort(), "지금 운영 센터만(과거 자료용 빠짐)");
   const s = ok200(await W(T.sadm, "naesinBoot"));
   eq(s.centers.map((c: J) => c.name), ["송도"]);
-  eq(s.schools.map((x: J) => x.name).sort(), ["송도고", "송도중"]);
+  eq(s.schools.map((x: J) => x.name).sort(), ["소라고", "소라중"]);
   ok(s.subjects.every((x: J) => x.center_id === C["weiz:송도"]));
-  eq((await W(T.yadm, "naesinBoot")).status, 403, "연세 관리가 와이즈만");
-  eq((await Y(T.adm, "naesinBoot")).status, 403, "와이즈만 관리가 연세");
+  eq((await W(T.yadm, "naesinBoot")).status, 403, "작업공간 B 관리가 작업공간 A");
+  eq((await Y(T.adm, "naesinBoot")).status, 403, "작업공간 A 관리가 작업공간 B");
   eq((await W(T.stu, "naesinBoot")).status, 403, "학생 영역만");
   eq(ok200(await W(T.ana, "naesinBoot", { area: "analysis" })).centers.length, 5, "분석 영역으로도 목록은 봄(분석 화면은 area: analysis)");
   eq((await W(T.ana, "naesinBoot")).status, 403, "분석만 있는 계정이 성적 범위(기본)를 부르면 거절");
   const y = ok200(await Y(T.yadm, "naesinBoot"));
-  eq([y.centers.length, y.subjects.map((x: J) => x.name)], [1, ["영어"]], "연세국제는 센터 하나");
+  eq([y.centers.length, y.subjects.map((x: J) => x.name)], [1, ["영어"]], "작업공간 B는 센터 하나");
 }});
 
 Deno.test({ name: "시험 만들기·열기·목록: 입력부터 만들기, 같은 단위는 하나, 센터 범위·다른 작업공간·과거 센터·꺼진 과목 거절", ...opts, fn: async () => {
@@ -131,7 +131,7 @@ Deno.test({ name: "시험 만들기·열기·목록: 입력부터 만들기, 같
   eq((await W(T.ed, "naesinExamEnsure", unit("weiz:송도", { period: "기타" }))).status, 400);
   eq((await W(T.ed, "naesinExamEnsure", unit("weiz:옛센터"))).status, 400, "과거 자료용 센터");
   eq((await W(T.ed, "naesinExamEnsure", unit("yonsei:세종", { subject: "영어" }))).status, 404, "다른 작업공간 센터");
-  eq((await W(T.sadm, "naesinExamEnsure", unit("weiz:청라"))).status, 403, "송도 관리가 청라");
+  eq((await W(T.sadm, "naesinExamEnsure", unit("weiz:청라"))).status, 403, "소라 관리가 다래");
   const c = ok200(await W(T.adm, "naesinExamEnsure", unit("weiz:청라")));
   // 열기
   const g = ok200(await W(T.vw, "naesinExamGet", { id: a.id }));
@@ -143,11 +143,11 @@ Deno.test({ name: "시험 만들기·열기·목록: 입력부터 만들기, 같
   eq((await W(T.stu, "naesinExamGet", { id: a.id })).status, 403);
   // 목록(응시 줄 수)
   await sql`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, score, status) values
-    (${a.id}, ${S.가}, ${C["weiz:송도"]}, ${SC.송도중}, '중2', 95.5, '정상'), (${a.id}, ${S.나}, ${C["weiz:송도"]}, ${SC.송도고}, '고1', null, '미응시')`;
+    (${a.id}, ${S.가}, ${C["weiz:송도"]}, ${SC.소라중}, '중2', 95.5, '정상'), (${a.id}, ${S.나}, ${C["weiz:송도"]}, ${SC.소라고}, '고1', null, '미응시')`;
   const l = ok200(await W(T.vw, "naesinExamList", { center_id: C["weiz:송도"], school_year: year })).exams;
   eq(l.map((e: J) => [e.semester, e.period, e.subject, e.rows, e.scored]), [[1, "중간", "수학", 2, 1], [1, "기말", "수학", 0, 0]]);
   const rows = ok200(await W(T.vw, "naesinExamGet", { id: a.id })).rows;
-  eq(rows.map((r: J) => [r.school_name, r.grade_at, r.name, r.score, r.status]), [["송도고", "고1", "나", null, "미응시"], ["송도중", "중2", "가", 95.5, "정상"]]);
+  eq(rows.map((r: J) => [r.school_name, r.grade_at, r.name, r.score, r.status]), [["소라고", "고1", "나", null, "미응시"], ["소라중", "중2", "가", 95.5, "정상"]]);
   eq((await W(T.sadm, "naesinExamList", { center_id: C["weiz:청라"], school_year: year })).status, 403);
   eq(ok200(await W(T.vw, "naesinBoot")).years, [year]);
 }});
@@ -155,18 +155,18 @@ Deno.test({ name: "시험 만들기·열기·목록: 입력부터 만들기, 같
 Deno.test({ name: "DB 규칙(0014): 점수·상태·학교·학년·센터, 기록 있는 학교는 못 지움, 내신 구분", ...opts, fn: async () => {
   const [e] = await sql`select id from assess.assessments where kind = 'naesin' and center_id = ${C["weiz:송도"]} and period = '중간'`;
   const ins = (x: J) => sql`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, score, status, detail_subject)
-    values (${e.id}, ${x.student ?? S.가}, ${x.center ?? C["weiz:송도"]}, ${x.school ?? SC.송도중}, ${x.grade ?? "중3"}, ${x.score ?? null}, ${x.status ?? "정상"}, ${x.detail ?? "a"})`;
+    values (${e.id}, ${x.student ?? S.가}, ${x.center ?? C["weiz:송도"]}, ${x.school ?? SC.소라중}, ${x.grade ?? "중3"}, ${x.score ?? null}, ${x.status ?? "정상"}, ${x.detail ?? "a"})`;
   await rejects(ins({ score: 100.1 }), "100 초과");
   await rejects(ins({ score: 99.95 }), "소수 두 자리");
   await rejects(ins({ score: -1 }), "음수");
   await rejects(ins({ status: "결석" }), "상태 목록 밖");
-  await rejects(ins({ school: SC.청라중 }), "다른 센터 학교");
+  await rejects(ins({ school: SC.다래중 }), "다른 센터 학교");
   await rejects(ins({ center: C["weiz:청라"] }), "시험 센터와 다른 센터");
   await rejects(ins({ grade: "고2" }), "중학교에 고등 학년");
   await rejects(ins({ grade: "초6" }), "내신 학년 글자");
   await ins({ score: 100, detail: "b" });
   await rejects(ins({ score: 90, detail: "b" }), "같은 학교·학년·상세 과목·학생 두 줄");
-  await rejects(sql`delete from org.schools where id = ${SC.송도중}`, "기록 있는 학교 삭제");
+  await rejects(sql`delete from org.schools where id = ${SC.소라중}`, "기록 있는 학교 삭제");
   await rejects(sql`insert into assess.assessments (workspace_id, kind, school_year, center_id, semester, period, subject) values ('weiz', 'naesin', 2026, ${C["weiz:옛센터"]}, 1, '중간', '수학')`, "과거 자료용 센터 시험");
   await rejects(sql`insert into assess.assessments (workspace_id, kind, school_year, center_id, semester, period, subject) values ('weiz', 'naesin', 2026, ${C["yonsei:세종"]}, 1, '중간', '영어')`, "다른 작업공간 센터 시험");
   await rejects(sql`insert into assess.assessments (workspace_id, kind, school_year, center_id, semester, period, subject) values ('weiz', 'naesin', ${year}, ${C["weiz:송도"]}, 1, '중간', '수학')`, "같은 단위 두 시험");
@@ -178,10 +178,10 @@ Deno.test({ name: "DB 규칙(0014): 점수·상태·학교·학년·센터, 기�
 
 Deno.test({ name: "검수 L-1·L-2·L-6: 처음 목록은 요청한 영역의 센터 범위, 숫자 아닌 과목 번호 400, 쓰지 않는 센터 거절", ...opts, fn: async () => {
   const names = (r: J) => r.centers.map((c: J) => c.name).sort();
-  eq(names(ok200(await W(T.mix1, "naesinBoot", { area: "scores_naesin" }))), ["송도"], "성적[송도] + 분석(전체) → 성적 화면은 송도");
+  eq(names(ok200(await W(T.mix1, "naesinBoot", { area: "scores_naesin" }))), ["송도"], "성적[소라] + 분석(전체) → 성적 화면은 소라");
   eq(names(ok200(await W(T.mix1, "naesinBoot", { area: "analysis" }))).length, 5, "같은 계정 분석 화면은 다섯 곳");
   eq(names(ok200(await W(T.mix1, "naesinBoot"))), ["송도"], "영역을 안 보내면 성적(scores_naesin)");
-  eq(names(ok200(await W(T.mix2, "naesinBoot", { area: "analysis" }))), ["송도"], "성적(전체) + 분석[송도] → 분석 화면은 송도");
+  eq(names(ok200(await W(T.mix2, "naesinBoot", { area: "analysis" }))), ["송도"], "성적(전체) + 분석[소라] → 분석 화면은 소라");
   eq(names(ok200(await W(T.mix2, "naesinBoot", { area: "scores_naesin" }))).length, 5);
   eq((await W(T.mix1, "naesinBoot", { area: "students" })).status, 400, "다른 영역 이름");
   eq((await W(T.ed, "naesinBoot", { area: "analysis" })).status, 403, "분석 권한 없는 계정이 분석 범위");
@@ -205,15 +205,15 @@ Deno.test({ name: "검수 L-4·L-5: 문항 분석 표의 작업공간 맞춤(DB)
   await rejects(sql`insert into exam_analysis.subjects (workspace_id, center_id, name, layout) values ('weiz', ${C["yonsei:세종"]}, '영어', 'english')`, /다른 작업공간의 센터/);
   const paper = (ws: string, school: number) => sql`insert into exam_analysis.papers (workspace_id, school_id, school_year, subject, grade, semester, period)
     values (${ws}, ${school}, 2026, '수학', 2, 1, '중간') returning id`;
-  await rejects(paper("weiz", SC.세종중), /다른 작업공간의 학교/);
-  await rejects(paper("yonsei", SC.송도중), /다른 작업공간의 학교/);
-  const [p] = await paper("weiz", SC.송도중);
+  await rejects(paper("weiz", SC.별빛중), /다른 작업공간의 학교/);
+  await rejects(paper("yonsei", SC.소라중), /다른 작업공간의 학교/);
+  const [p] = await paper("weiz", SC.소라중);
   await rejects(sql`update exam_analysis.papers set workspace_id = 'yonsei' where id = ${p.id}`, /다른 작업공간의 학교/);
   await rejects(sql`insert into exam_analysis.paper_backups (workspace_id, school_id, school_year, subject, grade, semester, period, data)
-    values ('yonsei', ${SC.송도중}, 2026, '수학', 2, 1, '중간', '{}')`, /다른 작업공간의 학교/);
+    values ('yonsei', ${SC.소라중}, 2026, '수학', 2, 1, '중간', '{}')`, /다른 작업공간의 학교/);
   await sql`insert into exam_analysis.paper_backups (workspace_id, school_id, school_year, subject, grade, semester, period, data)
-    values ('weiz', ${SC.송도중}, 2026, '수학', 2, 1, '중간', '{}')`;
-  await rejects(sql`update org.schools set workspace_id = 'yonsei', center_id = null where id = ${SC.송도중}`, /작업공간을 바꿀 수 없습니다/);
+    values ('weiz', ${SC.소라중}, 2026, '수학', 2, 1, '중간', '{}')`;
+  await rejects(sql`update org.schools set workspace_id = 'yonsei', center_id = null where id = ${SC.소라중}`, /작업공간을 바꿀 수 없습니다/);
   const [ns] = await sql`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${C["weiz:청라"]}, '기록없는중', '중') returning id`;
   await sql`update org.schools set workspace_id = 'yonsei', center_id = null where id = ${ns.id}`; // 기록 없는 학교는 그대로 바꿀 수 있음
   await sql`delete from exam_analysis.paper_backups`; await sql`delete from exam_analysis.papers`;

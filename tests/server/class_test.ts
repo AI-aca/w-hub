@@ -45,7 +45,7 @@ Deno.test({ name: "수업: 설정(과정·학기·과목·반)은 관리 권한"
   ids.term = m.terms[0].id; ids.alg = m.subjects[0].id; ids.phy = m.subjects[2].id; ids.P = m.classes[0].id; ids.Q = m.classes[1].id;
   eq((await W(ed, "classSetup", { kind: "class", course_id: ids.course, name: "R반" })).status, 403, "입력 권한은 설정 못 함");
   eq((await W(owner, "classSetup", { kind: "class", course_id: ids.course, name: "P반" })).status, 400, "이름 중복");
-  eq((await call({ action: "classMeta", token: owner, ws: "yonsei" })).status, 403, "연세에는 수업 영역 없음");
+  eq((await call({ action: "classMeta", token: owner, ws: "yonsei" })).status, 403, "작업공간 B에는 수업 영역 없음");
 }});
 
 Deno.test({ name: "수업: 시간표 요약 → 주차 일괄 생성 → 상세 수정·휴강", ...opts, fn: async () => {
@@ -129,7 +129,7 @@ Deno.test({ name: "수업: 진도 주차·칸 저장(동시 수정 막기)·업�
 Deno.test({ name: "수업: 수강생 추가·반 배정·총점 자동", ...opts, fn: async () => {
   await call({ action: "userSave", token: owner, email: "ed@test.kr", status: "approved", memberships: [
     { workspace_id: "weiz", area: "class", role: "editor" }, { workspace_id: "weiz", area: "students", role: "editor" }] });
-  const st = (await W(ed, "studentSave", { name: "홍길동", school_name: "송도중" })).json;
+  const st = (await W(ed, "studentSave", { name: "홍길동", school_name: "소라중" })).json;
   ok(st.id);
   eq((await W(ed, "rosterCandidates", { course_id: ids.course, q: "홍" })).json.rows.length, 1);
   let d = (await W(ed, "rosterAdd", { course_id: ids.course, student_ids: [st.id] })).json;
@@ -203,7 +203,7 @@ Deno.test({ name: "수업: 반 이름·약어 바꾸기(감사 기록)·묶인 �
   eq((await W(vw, "classOrder", { course_id: ids.course, ids: [ids.P, ids.Q] })).status, 403, "보기 권한은 순서 못 바꿈");
   eq((await W(vw, "classSetup", { kind: "class", course_id: ids.course, id: ids.P, name: "X반" })).status, 403, "보기 권한은 이름 못 바꿈");
   for (const a of ["classUsage", "classOrder", "classSetup"]) {
-    eq((await call({ action: a, token: owner, ws: "yonsei", course_id: ids.course, kind: "class", id: ids.P, name: "X반", ids: [ids.P] })).status, 403, `다른 작업공간(연세)에서 ${a} 거절`);
+    eq((await call({ action: a, token: owner, ws: "yonsei", course_id: ids.course, kind: "class", id: ids.P, name: "X반", ids: [ids.P] })).status, 403, `다른 작업공간(작업공간 B)에서 ${a} 거절`);
   }
   // 순서 바꾸기: 이 과정의 반 전부를 한 번씩
   const all = (await meta()).classes.filter((c: J) => c.course_id === ids.course).map((c: J) => c.id as number);

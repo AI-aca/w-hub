@@ -1,4 +1,4 @@
-// 영재학교·과학고 입시 — 예상질문(6-10). 원본(2027SCI eb11e38): generateAIQuestions·resetAIQuestions·getAIQuestions·saveStudentAnswers(backend_logic.js),
+// 영재학교·과학고 입시 — 예상질문(6-10). 원본(옛 과학고 저장소 eb11e38): generateAIQuestions·resetAIQuestions·getAIQuestions·saveStudentAnswers(backend_logic.js),
 //   runSingleAIQuestions·openInterviewPractice(script.js). 대조표 52번 3-5, 일부러 다른 곳은 4-10.
 //   - 예상질문은 그 해 입시 등록 줄(track_id) × 종류(ps = 자소서 기반, record = 생기부 기반)에 한 묶음(admission.interviews). 다시 만들면 바뀐다.
 //     학생 답은 질문 제목마다 한 줄(admission.interview_answers). 다른 학년도 등록 줄 것은 읽지도 쓰지도 않는다(두 학년도가 섞이지 않음).

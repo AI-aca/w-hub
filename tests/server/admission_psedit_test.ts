@@ -70,7 +70,7 @@ async function waitJob(id: string, k = K.A): Promise<J> {
 const WRITE = ["admEssaySave", "admEssayLock", "admAnnotSave", "admAnnotDelete", "admEssayAi"];
 const ADMIN = ["admEssayUnlock", "admEssayAiReset"];
 
-Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리·송도만 입력)·가상 학생(송도 두 학년도·청라)·학교 문항·지원학교", ...opts, fn: async () => {
+Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리·소라만 입력)·가상 학생(소라 두 학년도·다래)·학교 문항·지원학교", ...opts, fn: async () => {
   T.owner = await login("owner@test.kr");
   for (const c of (await call({ action: "me", token: T.owner })).json.centers) C[c.workspace_id + ":" + c.name] = c.id;
   const m = (role: string, cids: number[] | null = null) => ({ workspace_id: "weiz", area: "admission", role, center_ids: cids });
@@ -103,9 +103,9 @@ Deno.test({ name: "권한: 열람은 보기만 · 반려·AI 초기화는 관리
   for (const a of [...WRITE, ...ADMIN]) eq((await W(T.vw, a, { track_id: K.A })).status, 403, `열람 ${a}`);
   for (const a of ADMIN) eq((await W(T.ed, a, { track_id: K.A })).status, 403, `입력 ${a}`);
   const sedRows = await list(T.sed);
-  eq([!!sedRows["가상자가:2028"], !!sedRows["가상자나:2028"]], [true, false], "송도만 맡으면 청라 학생은 목록에 없음");
+  eq([!!sedRows["가상자가:2028"], !!sedRows["가상자나:2028"]], [true, false], "소라만 맡으면 다래 학생은 목록에 없음");
   for (const a of ["admEssayGet", ...WRITE]) eq((await W(T.sed, a, { track_id: K.B, label: Q1, kind: "help", color: "red", quote: "가상", text: TXT })).status, 404, `다른 센터 ${a}`);
-  for (const a of ["admEssayList", "admEssayGet", "admEssaySave"]) eq((await W(T.owner, a, { track_id: K.A }, "yonsei")).status, 404, `연세국제 ${a}`);
+  for (const a of ["admEssayList", "admEssayGet", "admEssaySave"]) eq((await W(T.owner, a, { track_id: K.A }, "yonsei")).status, 404, `작업공간 B ${a}`);
   eq((await W(T.ed, "admEssayGet", { track_id: 999999999 })).status, 404, "없는 등록 줄");
   await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`;
   try {

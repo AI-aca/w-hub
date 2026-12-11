@@ -1,7 +1,7 @@
 // 내신 › [성적](영역 scores_naesin): 왼쪽 = 내신 화면 목록, 머리 조건 줄 = 센터·학년도·과목·학교(학교급 포함)·학년·시험 4개 — [기출 분석]과 같이 씀(둘 다 shell/naesin.ts),
 // 본문 = 고른 화면 [성적 입력(바뀐 내역은 머리 단추) | 통계 | 학교별 추이 | 학생별 추이 | 우수자 이미지].
 // 원본 학생 성적 모드의 사이드바(B-44)·성적 입력(V-09)·통계(V-10)·학교별 추이(V-11)·학생별 추이(V-12)·우수자 이미지(V-13)·변경 기록(V-14). 탭 순서는 원본과 같음.
-// 주소: #/<작업공간>/naesin/<화면>(옛 #/…/scores/naesin/<탭> 은 route.ts 가 옮김). 연세국제는 센터가 하나라 센터 고르기를 두지 않는다(57번 4절).
+// 주소: #/<작업공간>/naesin/<화면>(옛 #/…/scores/naesin/<탭> 은 route.ts 가 옮김). 작업공간 B는 센터가 하나라 센터 고르기를 두지 않는다(57번 4절).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { thisSchoolYear } from "../../../shared/core/naesin_calc";
 import { href } from "../../../shared/core/route";

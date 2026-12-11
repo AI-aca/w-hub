@@ -3,7 +3,7 @@ import { html, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { errMsg, nw, personName, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { can } from "../../shell/app";
+import { can, wsName } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { dlabel, S, subjects } from "./state";
 import { classCond } from "./cond";
@@ -83,5 +83,5 @@ function mockMaxCard(app: App, ad: boolean): TemplateResult {
           @change=${(e: Event) => void saveMax(app, r, (e.target as HTMLInputElement).value.trim())}></td></tr>`)}</tbody></table></div>`
       : html`<div class="empty">이 학기에는 ${EV} 회차가 없습니다.</div>`}
     <div class="note" style="margin-top:8px">빈 칸이면 위의 과목별 기본 만점을 씁니다. 둘 다 없으면 그 회차 ${EV} 점수는 평가에서 빠집니다. 선생님 입력표에는 만점이 보이기만 합니다.
-      와이즈만 모의고사 만점은 여기가 아니라 모의고사 › 시험 설정(문항 배점)에서 정합니다.</div></div></div>`;
+      ${wsName(app)} 모의고사 만점은 여기가 아니라 모의고사 › 시험 설정(문항 배점)에서 정합니다.</div></div></div>`;
 }

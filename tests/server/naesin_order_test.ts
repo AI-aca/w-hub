@@ -1,5 +1,5 @@
 // 5-A 검수 M-1·5-B: 배포 순서가 어긋나도(0014 가 없는 DB + 새 서버 함수) 지금 쓰는 화면이 그대로 도는지.
-//   DB 를 0001~0013 만으로 다시 만들고(0014 칸·표 없음), 새 서버 코드로 와이즈만 학생 탭(목록·구분 건수·상세·영재학교·과학고 등록),
+//   DB 를 0001~0013 만으로 다시 만들고(0014 칸·표 없음), 새 서버 코드로 작업공간 A 학생 탭(목록·구분 건수·상세·영재학교·과학고 등록),
 //   실전특강 수강, 모의고사(시험 만들기·열기·응시자 고르기 mockStudents·응시자 넣기), 관리 › 학교 저장(5-B 내신 줄 검사), 로그인 뒤 me 를 부른다. 모두 200 이어야 한다.
 //   5-B: 서버가 0014 칸(삭제 표시)을 읽는 곳은 칸이 있을 때만 읽는다 — 같은 서버가 돌던 중 0014 를 실행하면 다음 요청부터 삭제 줄을 뺀다.
 //   내신 액션은 0014 가 없으면 동작하지 않지만 영역이 꺼져 있어(ready=false) 원장 말고는 부를 수 없고 화면에도 없다 — 그것도 확인.
@@ -72,7 +72,7 @@ Deno.test({ name: "새 서버 + 0014 없는 DB: 학생 탭·실전특강·모의
   ok200(await W("schoolSave", { name: "순서중", level: "중", center_id: C["weiz:송도"], sort: 0, active: true }), "schoolSave 새 학교");
   const sch = (ok200(await W("orgList"), "orgList").schools as J[]).find((x) => x.name === "순서중")!;
   ok200(await W("schoolSave", { id: sch.id, name: "순서중", level: "중", center_id: C["weiz:청라"], sort: 0, active: true }), "schoolSave 센터 바꾸기");
-  // 연세국제 학생 탭도 그대로
+  // 작업공간 B 학생 탭도 그대로
   ok200(await call({ action: "studentList", token: tk, ws: "yonsei" }), "yonsei studentList");
 }});
 

@@ -1,6 +1,6 @@
 // 6-3 서버 시험: 입시 › 생기부 진단 — admList·admStudent·admUploadUrl·admRecordAdd·admRecordUrl·admRecordText·admDiagStart·admJobGet·admDiagGet.
 // 6-4: 진단지 3종 admReport(보기마다 서버가 고른 값)·합격자 근거 admExemplars·조언 다시 만들기 admAdviceRedo, 목록의 진행 표시(job).
-// 권한(열람·입력·관리·영역 없음·영역 꺼짐·연세국제), 센터 범위(다른 센터 학생 못 봄), 등록 안 된 학생 안 보임·끝낸 등록은 찾을 때만,
+// 권한(열람·입력·관리·영역 없음·영역 꺼짐·작업공간 B), 센터 범위(다른 센터 학생 못 봄), 등록 안 된 학생 안 보임·끝낸 등록은 찾을 때만,
 // 올리기(저장소에 바로 → 크기 확인 → 목록·작업), 작업(글자 바꾸기 → 근거 뽑기·채점 → 조언, 한 번 실행에 한 단계 · 다음 단계는 진행 확인 admJobGet 이 시작 · 창 두 개여도 한 번만),
 // 채점은 6-2 계산과 같은 값, AI 키·지시문 없으면 미리 멈춤, 조언 지시문만 없으면 진단 저장·조언 건너뜀, AI 오류면 실패·조언 실패여도 진단 남음,
 // 학생마다 작업 하나, 7분 소식 없는 단계는 한 번 더·또 끊기면 실패(다시 시작 가능), PDF 가 아니면 AI 전에 멈춤, 저장소 제한 맞춤, 보기 주소 10분, 바꾼 글자는 관리만, 기록(감사)에 생기부 글이 남지 않음.
@@ -85,7 +85,7 @@ async function upload(token: string, sid: string, o: J = {}, pdf = new TextEncod
   return { u, add: await W(token, "admRecordAdd", { student_id: sid, stage: "B", path: u.path, ...o }) };
 }
 
-Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리·송도만 관리·영역 없음)·가상 학생(등록·미등록·끝냄·다른 센터)", ...opts, fn: async () => {
+Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리·소라만 관리·영역 없음)·가상 학생(등록·미등록·끝냄·다른 센터)", ...opts, fn: async () => {
   T.owner = await login("owner@test.kr");
   for (const c of (await call({ action: "me", token: T.owner })).json.centers) C[c.workspace_id + ":" + c.name] = c.id;
   const m = (role: string, cids: number[] | null = null, area = "admission", ws = "weiz") => ({ workspace_id: ws, area, role, center_ids: cids });
@@ -107,15 +107,15 @@ Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정(열람·�
   await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`;
 }});
 
-Deno.test({ name: "목록: 등록한 학생만·끝낸 등록은 찾을 때만·센터 범위·권한·연세국제 막음", ...opts, fn: async () => {
+Deno.test({ name: "목록: 등록한 학생만·끝낸 등록은 찾을 때만·센터 범위·권한·작업공간 B 막음", ...opts, fn: async () => {
   const l = ok200(await W(T.vw, "admList"));
   eq(l.rows.map((r: J) => r.name).sort(), ["가상가", "가상나", "가상마"], "미등록(다)·끝냄(라) 안 보임");
   eq([l.target, l.ai, l.years], [310, false, [{ school_year: 2028, active: 3, all: 3 }, { school_year: 2027, active: 0, all: 1 }]]);
   eq(ok200(await W(T.vw, "admList", { include_done: true })).rows.map((r: J) => [r.name, r.school_year, r.track_status]).sort(),
     [["가상가", 2028, "active"], ["가상나", 2028, "active"], ["가상라", 2027, "done"], ["가상마", 2028, "active"]]);
-  eq(ok200(await W(T.sad, "admList")).rows.map((r: J) => r.name).sort(), ["가상가", "가상마"], "송도만 맡은 관리는 청라 학생 못 봄");
+  eq(ok200(await W(T.sad, "admList")).rows.map((r: J) => r.name).sort(), ["가상가", "가상마"], "소라만 맡은 관리는 다래 학생 못 봄");
   eq((await W(T.no, "admList")).status, 403, "입시 영역 권한 없음");
-  eq((await W(T.yvw, "admList", {}, "yonsei")).status, 403, "연세국제 입시 영역은 꺼져 있음");
+  eq((await W(T.yvw, "admList", {}, "yonsei")).status, 403, "작업공간 B 입시 영역은 꺼져 있음");
   await sql`update core.workspace_areas set ready = true where workspace_id = 'yonsei' and area = 'admission'`;
   eq((await W(T.yvw, "admList", {}, "yonsei")).status, 404, "켜도 외고·국제고는 아직(7단계)");
   await sql`update core.workspace_areas set ready = false where workspace_id = 'yonsei' and area = 'admission'`;
@@ -298,7 +298,7 @@ Deno.test({ name: "작업: 학생마다 하나·AI 오류면 실패(이어서 �
   const st = ok200(await W(T.vw, "admJobGet", { job_id: old.id })).job;
   eq([st.status, st.error], ["failed", "작업 정보가 올바르지 않아 멈췄습니다. [다시 시작]을 눌러 주세요."]);
   eq(ok200(await W(T.vw, "admStudent", { student_id: S.E })).job_id, null);
-  eq((await W(T.sad, "admJobGet", { job_id: old.id })).status, 200, "송도 학생 작업");
+  eq((await W(T.sad, "admJobGet", { job_id: old.id })).status, 200, "소라 학생 작업");
   await sql`update people.students set center_id = ${C["weiz:청라"]} where id = ${S.E}`;
   eq((await W(T.sad, "admJobGet", { job_id: old.id })).status, 404, "다른 센터 학생 작업은 못 봄");
   eq((await W(T.vw, "admJobGet", { job_id: "00000000-0000-0000-0000-000000000000" })).status, 404);
@@ -443,7 +443,7 @@ Deno.test({ name: "숨기기(품질 1차): 관리만 · 지금 진단은 남은 
     values (${s}, ${f}, 'record', ${stage}, ${total}, '{}', now() - ${ago}::interval) returning id::int as id`)[0].id as number;
   const f1 = await file("A", "3 days"), f2 = await file("B", "1 day");
   const d1 = await diag(sid, f1, "A", 200, "2 days"), d2 = await diag(sid, f2, "B", 250, "1 hour");
-  const dB = await diag(S.B, null, "B", 100, "1 hour"); // 청라 학생
+  const dB = await diag(S.B, null, "B", 100, "1 hour"); // 다래 학생
   const row = async () => ok200(await W(T.vw, "admList")).rows.find((r: J) => r.student_id === sid);
   /** 목록의 '지금 진단'(학생마다 가장 최근 진단) */
   const last = async () => { const l = (await row()).last; return l ? [l.id, l.stage, l.total] : null; };
@@ -454,7 +454,7 @@ Deno.test({ name: "숨기기(품질 1차): 관리만 · 지금 진단은 남은 
   eq((await W(T.ed, "admDiagHide", { diagnosis_id: d2, hidden: true })).status, 403, "입력은 못 숨김");
   eq((await W(T.vw, "admRecordHide", { record_file_id: f2, hidden: true })).status, 403, "열람은 못 숨김");
   eq((await W(T.ed, "admHiddenList", { student_id: sid })).status, 403, "숨긴 것 보기도 관리만");
-  eq((await W(T.sad, "admDiagHide", { diagnosis_id: dB, hidden: true })).status, 404, "송도만 맡은 관리는 청라 학생 진단 못 숨김");
+  eq((await W(T.sad, "admDiagHide", { diagnosis_id: dB, hidden: true })).status, 404, "소라만 맡은 관리는 다래 학생 진단 못 숨김");
   eq((await W(T.ad, "admDiagHide", { diagnosis_id: "x", hidden: true })).status, 400);
   eq((await W(T.ad, "admDiagHide", { diagnosis_id: 99999999, hidden: true })).status, 404);
   eq((await W(T.ad, "admRecordHide", { record_file_id: 99999999, hidden: true })).status, 404);
@@ -585,7 +585,7 @@ Deno.test({ name: "엑셀 백업(품질 1차): 관리만 · 연락처 없음 · 
   const mine = es.find((r) => r[0] === "가상사")!;
   eq([mine.slice(-3).map((x) => x.length), mine.slice(-3).join("") === long], [[32000, 32000, 5], true], "자르지 않고 이어 씀");
   const sad = ok200(await W(T.sad, "admBackup"));
-  ok(!(sad.sheets[0].rows as unknown[][]).some((r) => r[0] === "가상나"), "송도만 맡은 관리는 청라 학생 없음");
+  ok(!(sad.sheets[0].rows as unknown[][]).some((r) => r[0] === "가상나"), "소라만 맡은 관리는 다래 학생 없음");
   const logs = await sql`select email as actor, detail from core.audit_log where action = '입시 엑셀 백업' order by id`;
   eq(logs.map((l) => l.actor), ["jad@test.kr", "jsad@test.kr"], "내려받은 사람마다 기록");
   ok(!JSON.stringify(logs[0].detail).includes("가가가"), "기록에는 시트 이름·줄 수만(글 없음)");

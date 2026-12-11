@@ -144,7 +144,7 @@ async function studentsCard(tx: Tx, ws: string, acc: AreaAccess): Promise<Card> 
     go: { menu: "students", params: { year } } };
 }
 
-/** 입시(영재학교·과학고, 와이즈만만): 학생 목록 화면 처음(관리 중 전체, 학생마다 한 줄)의 '진단 전' 칸과 같은 조건 */
+/** 입시(영재학교·과학고, 작업공간 A만): 학생 목록 화면 처음(관리 중 전체, 학생마다 한 줄)의 '진단 전' 칸과 같은 조건 */
 async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   const seen = new Set<string>();
   const rows = (await admRows(tx, ws, acc.center_ids, false, null)).filter((r) => !seen.has(r.student_id) && !!seen.add(r.student_id));
@@ -170,7 +170,7 @@ export default [
       const pending = me.is_owner ? await tx`select name, created_at from core.users where status = 'pending' order by created_at, name` : [];
       const wk = (key: string, lab: string, v: number, note: string, screen: string, mine: boolean): Card =>
         ({ key, label: lab, value: v, unit: "건", note: W ? `${W.t.course} ${W.t.name}${mine ? " · 내 담당" : ""}${note}` : "학기 없음", go: W ? W.go(screen) : { menu: "class" } });
-      // 카드 차례(와이즈만). 연세국제는 영역이 없는 것이 빠져 원장 1 · 내신 · 기출 · 학생 차례가 된다.
+      // 카드 차례(작업공간 A). 작업공간 B는 영역이 없는 것이 빠져 원장 1 · 내신 · 기출 · 학생 차례가 된다.
       const CARDS: { show: boolean; make: () => Promise<Card> | Card }[] = [
         { show: me.is_owner, make: () => ({ key: "pending", label: "승인 대기 계정", value: pending.length, unit: "개", note: "눌러서 승인", go: { menu: "admin", screen: "users" } }) },
         { show: !!A.scores_weekly, make: () => wk("weekly_missing", "실전특강 성적 미입력", W?.missing.n ?? 0, W ? ` · 일부만 ${W.missing.part}` : "", "status", !!W?.mine) },

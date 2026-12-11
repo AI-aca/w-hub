@@ -23,7 +23,7 @@ function rng(seed: number) { // mulberry32
   return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 const SUBJECTS = [{ name: "수학", layout: "basic" }, { name: "과학", layout: "basic" }, { name: "영어", layout: "english" }];
-const SCHOOLS = ["청라중", "가람중", "해송중학교", "청라고", "푸른고등학교", "A&B중"];
+const SCHOOLS = ["다래중", "가람중", "해송중학교", "다래고", "푸른고등학교", "A&B중"];
 const WORDS = ["함수", "다항식", "방정식", "확률과 통계", "빈칸 추론", "어법", "<b>굵게</b>", "\"따옴표\"", "a & b", "긴 단원 이름이 아주 길게 이어지는 경우 (부록)", "ㄱ·ㄴ"];
 const svgs = (h: string) => [...h.matchAll(/<svg\b[\s\S]*?<\/svg>/g)].map((m) => m[0].replace(/\s+/g, " ").replace(/\s*\/>/g, "/>").trim());
 const cols = (h: string) => [...h.matchAll(/<col(?: style="width:(\d+)px")?>/g)].map((m) => m[1] ?? "");
@@ -51,7 +51,7 @@ function world(r: () => number) {
     variant: val("variant"), content: r() < 0.2 ? "" : Array.from({ length: int(1, 6) }, () => pick(WORDS)).join(" "), note: r() < 0.7 ? "" : pick(WORDS),
   });
   const qs = Array.from({ length: r() < 0.08 ? 0 : int(1, r() < 0.2 ? 80 : 30) }, (_, i) => q(i));
-  const center = r() < 0.5 ? "" : pick(["청라 와이즈만 수학·과학", "A&B 학원"]);
+  const center = r() < 0.5 ? "" : pick(["다래 가상학원 수학·과학", "A&B 학원"]);
   const schools = SCHOOLS.map((name, i) => ({ id: i + 1, region: "청라", name, level: /고(등학교)?$/.test(name) ? "고" : "중", active: r() < 0.9, sort: i }));
   const school = pick(schools.filter((s) => s.level === level).length ? schools.filter((s) => s.level === level) : schools);
   Object.assign(O.S, { region: "청라", subject: subj.name, level, schoolId: school.id, grade, sem, term, year, statYear: year, rows: [], codes,

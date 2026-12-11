@@ -1,4 +1,4 @@
-// 옛 과학고 원본 함수 — GitHub AI-aca/2027SCI master eb11e38 에서 손대지 않고 그대로 떼어 온 것(대조 시험 전용, 서버·화면 코드가 가져다 쓰지 않는다).
+// 옛 과학고 원본 함수 — GitHub 옛 과학고 저장소 master eb11e38 에서 손대지 않고 그대로 떼어 온 것(대조 시험 전용, 서버·화면 코드가 가져다 쓰지 않는다).
 //   backend_logic.js(sha256 05376f4957ba912b72efe53cbff69d5fa57d0809a261ac0a1702086a8b6fcd49): L907~L1106 calculateRecordScore · L629~L633 점수 구간 · L638~L645 성적 누락(🚨)
 //     · L1423~L1453 updatePassStatus · L1893~L1911 calcPsStatusForSchool · L1704~L1720 저장 뒤 상태 바꾸기(savePersonalStatement 3단계) · L2225~L2286 getAllPsProgress
 //   script.js(sha256 49d173674a40de357d4ebee19713fb89761c9a267cd1379541e02326d4131f95): L451~L460 findSchoolConfig · L1589~L1596 getCharCount · L826~L888 목록 '글자수 현황' 칸 · L3321~L3335 최종 제출 빈 문항 검사

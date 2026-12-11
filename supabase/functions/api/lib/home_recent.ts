@@ -64,7 +64,7 @@ const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v));
 const PAGE = 250, PAGES = 4, READ_CELLS = 30;
 
 export interface Scope {
-  A: Record<string, AreaAccess>; // menuAreas 결과(권한 + 열림). 입시는 와이즈만에서만 들어 있음
+  A: Record<string, AreaAccess>; // menuAreas 결과(권한 + 열림). 입시는 작업공간 A에서만 들어 있음
   naesin: number[]; analysis: number[]; // 그 영역 화면이 보여 주는 센터(naesinCenters: 지금 운영·사용 중 + 범위 안)
 }
 interface Cand { at: string; did: string; area: string; kind: Kind; a: unknown; b?: unknown; key?: unknown }
