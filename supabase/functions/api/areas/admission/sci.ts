@@ -66,7 +66,8 @@ export default [
     run: async ({ tx, ws, access, me, body: b }) => {
       const t = await trackOf(tx, ws, access!, b.track_id);
       const key = keyIn(b.key), value = passIn(b.value);
-      const [cur] = await tx`select result_1st, result_2nd, gifted_1st, gifted_2nd, gifted_final from admission.profiles where track_id = ${t.id}`;
+      const [cur] = await tx`select ver, result_1st, result_2nd, gifted_1st, gifted_2nd, gifted_final from admission.profiles where track_id = ${t.id} for update`;
+      sameVer(cur?.ver ?? 0, b.ver);
       const kind = kindOf(key), pre = kind === "gifted" ? "gifted" : "result", ko = KIND_KO[kind];
       if (kind === "sci" && cur?.gifted_final === "합") fail(`${SCI_SKIPPED}. 과학고 합불을 고치려면 영재학교 최종을 먼저 바꾸세요.`);
       if ((key === `${pre}_2nd` || key === `${pre}_final`) && cur?.[`${pre}_1st`] === "불") fail(`${ko} 1차가 '불'이면 2차·최종은 '불'로 고정됩니다. 1차를 먼저 바꾸세요.`);
