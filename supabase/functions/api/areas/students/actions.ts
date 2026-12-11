@@ -133,22 +133,23 @@ type BulkResult =
   | { key: string; result: "failed"; message: string };
 export const BULK_MAX = 100;
 
+/** 명단(센터 범위)과 학생마다 { 연도: 그 해 구분 }. 학생 화면 명단(studentList)과 첫 화면(areas/core/home.ts)이 같이 쓴다.
+ *  연도(두 작업공간 같음): 화면이 '연도' 고르기로 거르고, 명단·표·건수·상세 구분을 모두 이 값으로 보인다(설계 60번). 자료가 없으면 빈 객체 = 연도 없음 */
+export async function studentRows(tx: Tx, ws: string, cids: number[] | null, all: boolean) {
+  const rows = await tx`
+    select id, name, name_no, center_id::int as center_id, school_name, entry_year, status, updated_at
+    from people.students
+    where workspace_id = ${ws} and (${all} or status = 'active')
+      and (${cids === null} or center_id = any(${cids ?? []}))
+    order by name, name_no limit 5000`;
+  return { rows, ym: await yearsOf(tx, ws, rows.map((r) => String(r.id))) };
+}
+
 export default [
   defineAction({
     name: "studentList", who: { area: "students", need: "viewer" },
     run: async ({ tx, ws, access, body }) => {
-      const all = body.include_archived === true;
-      const cids = access!.center_ids;
-      const rows = await tx`
-        select id, name, name_no, center_id::int as center_id, school_name, entry_year, status, updated_at
-        from people.students
-        where workspace_id = ${ws} and (${all} or status = 'active')
-          and (${cids === null} or center_id = any(${cids ?? []}))
-        order by name, name_no limit 5000`;
-      // 연도(두 작업공간 같음): 학생마다 { 연도: 그 해 구분 } — 화면이 '연도' 고르기로 거르고, 명단·표·건수·상세 구분을 모두 이 값으로 보인다(설계 60번).
-      // 아래 tracks·counts·track 은 '지금 구분'(모의고사 응시자 고르기와 같은 기준, API 호환용) — 학생 화면은 구분이 있는 작업공간인지(counts 가 null 아님)만 쓴다.
-      // 자료가 없으면 빈 객체 = 연도 없음
-      const ym = await yearsOf(tx, ws, rows.map((r) => String(r.id)));
+      const { rows, ym } = await studentRows(tx, ws, access!.center_ids, body.include_archived === true);
       if (!usesTracks(ws)) return { ok: true, rows: rows.map((r) => ({ ...r, years: ym.get(String(r.id)) ?? {} })), counts: null };
       // 구분: 학생마다 지금 구분 목록(tracks)과 끝낸 영재학교·과학고 학년도(past_years). 건수는 보관하지 않은 학생만 센다.
       const map = await tracksOf(tx, ws, rows.map((r) => String(r.id)));

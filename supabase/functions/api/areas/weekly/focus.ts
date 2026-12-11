@@ -45,9 +45,67 @@ export async function followsOf(tx: Tx, termId: number) {
                          coalesce(st.name, '') as staff_name, f.on_date::text as on_date, f.kind, f.body, f.alert_key, f.created_by
                   from class.followups f left join org.staff st on st.id = f.staff_id where f.term_id = ${termId} order by f.on_date, f.id`;
 }
-async function meStaff(tx: Tx, ws: string, email: string) {
+export async function meStaff(tx: Tx, ws: string, email: string) {
   const [s] = await tx`select id from org.staff where workspace_id = ${ws} and email = ${email} limit 1`;
   return (s?.id as string | undefined) ?? null;
+}
+/** '내 담당만' 보는 강사: 로그인한 계정이 강사로 연결되어 있고 그 학기에 맡은 칸이 있으면 그 강사 id, 아니면 null(= 전체).
+ *  화면 과목 경보 왼쪽 메뉴 숫자(web class/alerts.ts mine)와 같은 규칙. 첫 화면(areas/core/home.ts)도 이것을 쓴다. */
+export const mineOf = (assign: readonly Record<string, unknown>[], me: string | null): string | null =>
+  me && assign.some((x) => x.staff_id === me) ? me : null;
+
+/** 집중관리 계산(focusData 화면과 첫 화면이 같이 쓴다): 차수 구간·반마다 최종 하위 5명·맡은 반·과목마다 과목 하위 3명·그 구간 조치 기록 */
+export async function focusCalc(tx: Tx, t: { id: number; course_id: number }, k: unknown) {
+  const { wins, w } = await focusWin(tx, t.id, k);
+  const assign = await assignOf(tx, t.id);
+  const classes = await tx`select id::int as id, name, homeroom_staff_id from class.classes where course_id = ${t.course_id} and active order by sort, id`;
+  const out = [];
+  for (const c of classes) {
+    const d = await evalData(tx, t.id, t.course_id, c.id as number, w.upto);
+    const focus = focusTop(d.list)
+      .map((r) => {
+        const h1 = r.h1; // 1지망 판단 칸(원본 r.h1)
+        return { student_id: r.student_id, name: r.name, score: r.final, avg: d.st.final, weak: r.weak, weakScore: r.weak != null ? r.sub[r.weak] : null,
+          hope1: r.hope1, h1pv: h1?.pv ?? null, h1m: h1?.m ?? null, h1part: h1?.part ?? null };
+      });
+    const subjects = assign.filter((a) => a.class_id === c.id).map((a) => ({
+      subject_id: a.subject_id as number, staff_id: a.staff_id as string,
+      items: d.list.filter((r) => r.sub[a.subject_id] != null).sort((x, y) => x.sub[a.subject_id] - y.sub[a.subject_id]).slice(0, 3)
+        .map((r) => ({ student_id: r.student_id, name: r.name, score: r.sub[a.subject_id], avg: d.st.sub[a.subject_id] ?? null, cause: cause(r.comp[a.subject_id]) })),
+    }));
+    out.push({ id: c.id, name: c.name, homeroom_staff_id: c.homeroom_staff_id, n: d.list.length, focus, subjects });
+  }
+  const follows = (await followsOf(tx, t.id)).filter((f) => inWin(f.on_date as string, w!));
+  return { wins, w, assign, classes: out, follows };
+}
+
+/** 과목 경보 계산(alertsTerm 화면과 첫 화면이 같이 쓴다): 학기 전체 경보(상태 포함)·경보 기준·회차 칸 */
+export async function alertsCalc(tx: Tx, t: { id: number; course_id: number }) {
+  const r = await rules(tx, t.course_id);
+  const a0 = (r.alert ?? {}) as Record<string, number>;
+  const cfg = { drop: Number(a0.drop ?? 15), gap: Number(a0.gap ?? 20), rep: Number(a0.rep ?? 2), days: Number(a0.days ?? 7) };
+  const subjects = await tx`select id::int as id, name, category from class.subjects where course_id = ${t.course_id}`;
+  const sessions = await sessionsOf(tx, t.id);
+  const cells = await tx`select c.session_id::int as session_id, c.class_id::int as class_id, c.subject_id::int as subject_id, c.staff_id
+                         from class.session_cells c join class.sessions s on s.id = c.session_id where s.term_id = ${t.id} and s.kind = 'class'`;
+  const students = await tx`select e.student_id, s.name, e.class_id::int as class_id from class.enrollments e join people.students s on s.id = e.student_id
+                            where e.course_id = ${t.course_id} and e.status = 'active'`;
+  const records = await tx`select r.session_id::int as session_id, r.class_id::int as class_id, r.student_id, r.att, r.hw, r.nt, r.test::float as test,
+                                  r.mock::float as mock, r.book, r.beh, r.act
+                           from class.records r join class.sessions s on s.id = r.session_id where s.term_id = ${t.id}`;
+  const maxes = await tx`select m.session_id::int as session_id, m.subject_id::int as subject_id, m.max_score::float as m from class.mock_max m
+                         join class.sessions s on s.id = m.session_id where s.term_id = ${t.id}`;
+  const mm = new Map(maxes.map((x) => [`${x.session_id}:${x.subject_id}`, x.m as number]));
+  const def = (r.mock_default ?? {}) as Record<string, number>;
+  const follows = await followsOf(tx, t.id);
+  const today = todayKST();
+  const alerts = computeAlerts({
+    cfg, subjects: subjects as unknown as { id: number; name: string; category: string }[], sessions, cells: cells as unknown as ACell[],
+    students: students as unknown as { student_id: string; name: string; class_id: number | null }[], records: records as unknown as ARec[],
+    maxOf: (sid, sub) => mm.get(`${sid}:${sub}`) ?? (def[String(sub)] != null ? Number(def[String(sub)]) : null),
+    follows: follows as unknown as AFollow[], today,
+  });
+  return { alerts, cfg, today, sessions, cells: cells as unknown as ACell[] };
 }
 
 export default [
@@ -55,27 +113,8 @@ export default [
     name: "focusData", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const { wins, w } = await focusWin(tx, t.id, body.k);
-      const assign = await assignOf(tx, t.id);
-      const classes = await tx`select id::int as id, name, homeroom_staff_id from class.classes where course_id = ${t.course_id} and active order by sort, id`;
-      const out = [];
-      for (const c of classes) {
-        const d = await evalData(tx, t.id, t.course_id, c.id as number, w.upto);
-        const focus = focusTop(d.list)
-          .map((r) => {
-            const h1 = r.h1; // 1지망 판단 칸(원본 r.h1)
-            return { student_id: r.student_id, name: r.name, score: r.final, avg: d.st.final, weak: r.weak, weakScore: r.weak != null ? r.sub[r.weak] : null,
-              hope1: r.hope1, h1pv: h1?.pv ?? null, h1m: h1?.m ?? null, h1part: h1?.part ?? null };
-          });
-        const subjects = assign.filter((a) => a.class_id === c.id).map((a) => ({
-          subject_id: a.subject_id as number, staff_id: a.staff_id as string,
-          items: d.list.filter((r) => r.sub[a.subject_id] != null).sort((x, y) => x.sub[a.subject_id] - y.sub[a.subject_id]).slice(0, 3)
-            .map((r) => ({ student_id: r.student_id, name: r.name, score: r.sub[a.subject_id], avg: d.st.sub[a.subject_id] ?? null, cause: cause(r.comp[a.subject_id]) })),
-        }));
-        out.push({ id: c.id, name: c.name, homeroom_staff_id: c.homeroom_staff_id, n: d.list.length, focus, subjects });
-      }
-      const follows = (await followsOf(tx, t.id)).filter((f) => inWin(f.on_date as string, w!));
-      return { ok: true, wins, k: w.k, win: w, classes: out, follows, me_staff: await meStaff(tx, ws, me.email), kinds: KINDS, today: todayKST() };
+      const { wins, w, classes, follows } = await focusCalc(tx, t, body.k);
+      return { ok: true, wins, k: w.k, win: w, classes, follows, me_staff: await meStaff(tx, ws, me.email), kinds: KINDS, today: todayKST() };
     },
   }),
 
@@ -83,32 +122,11 @@ export default [
     name: "alertsTerm", who: { area: "scores_weekly", need: "viewer" },
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const r = await rules(tx, t.course_id);
-      const a0 = (r.alert ?? {}) as Record<string, number>;
-      const cfg = { drop: Number(a0.drop ?? 15), gap: Number(a0.gap ?? 20), rep: Number(a0.rep ?? 2), days: Number(a0.days ?? 7) };
-      const subjects = await tx`select id::int as id, name, category from class.subjects where course_id = ${t.course_id}`;
-      const sessions = await sessionsOf(tx, t.id);
-      const cells = await tx`select c.session_id::int as session_id, c.class_id::int as class_id, c.subject_id::int as subject_id, c.staff_id
-                             from class.session_cells c join class.sessions s on s.id = c.session_id where s.term_id = ${t.id} and s.kind = 'class'`;
-      const students = await tx`select e.student_id, s.name, e.class_id::int as class_id from class.enrollments e join people.students s on s.id = e.student_id
-                                where e.course_id = ${t.course_id} and e.status = 'active'`;
-      const records = await tx`select r.session_id::int as session_id, r.class_id::int as class_id, r.student_id, r.att, r.hw, r.nt, r.test::float as test,
-                                      r.mock::float as mock, r.book, r.beh, r.act
-                               from class.records r join class.sessions s on s.id = r.session_id where s.term_id = ${t.id}`;
-      const maxes = await tx`select m.session_id::int as session_id, m.subject_id::int as subject_id, m.max_score::float as m from class.mock_max m
-                             join class.sessions s on s.id = m.session_id where s.term_id = ${t.id}`;
-      const mm = new Map(maxes.map((x) => [`${x.session_id}:${x.subject_id}`, x.m as number]));
-      const def = (r.mock_default ?? {}) as Record<string, number>;
-      const follows = await followsOf(tx, t.id);
-      const today = todayKST();
-      let alerts = computeAlerts({
-        cfg, subjects: subjects as unknown as { id: number; name: string; category: string }[], sessions, cells: cells as unknown as ACell[],
-        students: students as unknown as { student_id: string; name: string; class_id: number | null }[], records: records as unknown as ARec[],
-        maxOf: (sid, sub) => mm.get(`${sid}:${sub}`) ?? (def[String(sub)] != null ? Number(def[String(sub)]) : null),
-        follows: follows as unknown as AFollow[], today,
-      });
+      const calc = await alertsCalc(tx, t);
+      const { cfg, today, sessions, cells } = calc;
+      let alerts = calc.alerts;
       if (body.session_id != null) { // 성적 입력 화면: 그 칸(회차 × 반)의 이번 주 그 과목 경보만
-        const c = (cells as unknown as ACell[]).find((x) => x.session_id === Number(body.session_id) && x.class_id === Number(body.class_id));
+        const c = cells.find((x) => x.session_id === Number(body.session_id) && x.class_id === Number(body.class_id));
         const wk = weeksOf(sessions).weekOf.get(Number(body.session_id));
         alerts = c ? alerts.filter((a) => a.class_id === c.class_id && a.subject_id === c.subject_id && a.week === wk) : [];
       }

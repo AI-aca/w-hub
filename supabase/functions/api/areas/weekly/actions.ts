@@ -122,6 +122,20 @@ async function mockInfo(tx: Tx, c: { session_id: number; class_id: number; cours
   return { mock: m.mock as boolean, max: m.mock ? await maxOf(tx, c.session_id, m.subject_id, c.course_id) : null };
 }
 
+/** 입력 현황 칸(회차 × 반)마다 수강생 수·입력한 학생 수. 입력 현황 화면(weeklyStatus)과 첫 화면(areas/core/home.ts)이 같이 쓴다.
+ *  칸의 날짜·과목·담당 강사도 함께 준다(화면은 쓰지 않는 칸 — 첫 화면의 '미입력 반·과목' 줄과 '내 담당' 거르기용). */
+export async function statusRows(tx: Tx, t: { id: number; course_id: number }) {
+  return await tx`
+    select sc.session_id::int as session_id, sc.class_id::int as class_id,
+           (select count(*)::int from class.enrollments e where e.course_id = ${t.course_id} and e.class_id = sc.class_id and e.status = 'active') as total,
+           (select count(*)::int from class.records r where r.session_id = sc.session_id and r.class_id = sc.class_id
+              and (r.att is not null or r.book is not null or r.beh is not null or r.nt is not null or r.hw is not null
+                   or r.act is not null or r.test is not null or r.mock is not null)) as filled,
+           s.on_date::text as on_date, s.start_t, s.week_label, sc.subject_id::int as subject_id, sc.staff_id
+    from class.session_cells sc join class.sessions s on s.id = sc.session_id
+    where s.term_id = ${t.id} and s.kind = 'class'`;
+}
+
 export default [
   defineAction({
     name: "weeklySheet", who: { area: "scores_weekly", need: "viewer" },
@@ -213,18 +227,10 @@ export default [
   /** 입력 현황: 학기의 수업 칸마다 수강생 수 · 입력한 학생 수 */
   defineAction({
     name: "weeklyStatus", who: { area: "scores_weekly", need: "viewer" },
-    run: async ({ tx, ws, body }) => {
-      const t = await termOf(tx, ws, body.term_id);
-      const rows = await tx`
-        select sc.session_id::int as session_id, sc.class_id::int as class_id,
-               (select count(*)::int from class.enrollments e where e.course_id = ${t.course_id} and e.class_id = sc.class_id and e.status = 'active') as total,
-               (select count(*)::int from class.records r where r.session_id = sc.session_id and r.class_id = sc.class_id
-                  and (r.att is not null or r.book is not null or r.beh is not null or r.nt is not null or r.hw is not null
-                       or r.act is not null or r.test is not null or r.mock is not null)) as filled
-        from class.session_cells sc join class.sessions s on s.id = sc.session_id
-        where s.term_id = ${t.id} and s.kind = 'class'`;
-      return { ok: true, rows };
-    },
+    run: async ({ tx, ws, body }) => ({
+      ok: true,
+      rows: (await statusRows(tx, await termOf(tx, ws, body.term_id))).map((r) => ({ session_id: r.session_id, class_id: r.class_id, total: r.total, filled: r.filled })),
+    }),
   }),
 
   defineAction({

@@ -17,6 +17,17 @@ import type { Tx } from "../../lib/db.ts";
 
 const AREA = "analysis";
 
+/** 한 센터·학년도의 기출 시험 목록. subject 를 주면 그 과목만(화면 anaList), null 이면 모든 과목(첫 화면 areas/core/home.ts 의 건수). */
+export async function paperList(tx: Tx, ws: string, cid: number, year: number, subject: string | null) {
+  return await tx`
+    select p.id::int as id, p.school_id::int as school_id, s.name as school, s.level, p.grade, p.semester, p.period, p.author,
+           length(p.comment) > 0 as has_comment, p.updated_at, coalesce(nullif(u.name, ''), p.legacy_by, '') as by_name,
+           (select count(*)::int from exam_analysis.paper_questions q where q.paper_id = p.id) as n
+    from exam_analysis.papers p join org.schools s on s.id = p.school_id left join core.users u on u.email = p.updated_by
+    where p.workspace_id = ${ws} and s.center_id = ${cid} and p.school_year = ${year} and (${subject === null} or p.subject = ${subject ?? ""})
+    order by s.level, s.sort, s.name, p.grade, p.semester, p.period desc`;
+}
+
 const baseIn = (v: unknown): number | null => (v == null || v === "" ? null : Number.isSafeInteger(Number(v)) && Number(v) >= 0 ? Number(v) : fail("저장 표시가 올바르지 않습니다."));
 /** 화면이 연 것과 지금 시험이 다른가: 저장 표시(ver) 또는 시험 번호(base_id 를 보냈을 때) */
 const moved = (p: PaperRow | null, base: number | null, baseId: number | null) =>
@@ -61,15 +72,7 @@ export default [
     run: async ({ tx, ws, body: b, access }) => {
       const cid = await naesinCenter(tx, ws, access!, b.center_id);
       const subj = await subjectIn(tx, cid, b.subject);
-      const year = yearIn(b.school_year);
-      const papers = await tx`
-        select p.id::int as id, p.school_id::int as school_id, s.name as school, s.level, p.grade, p.semester, p.period, p.author,
-               length(p.comment) > 0 as has_comment, p.updated_at, coalesce(nullif(u.name, ''), p.legacy_by, '') as by_name,
-               (select count(*)::int from exam_analysis.paper_questions q where q.paper_id = p.id) as n
-        from exam_analysis.papers p join org.schools s on s.id = p.school_id left join core.users u on u.email = p.updated_by
-        where p.workspace_id = ${ws} and s.center_id = ${cid} and p.school_year = ${year} and p.subject = ${subj.name}
-        order by s.level, s.sort, s.name, p.grade, p.semester, p.period desc`;
-      return { ok: true, papers };
+      return { ok: true, papers: await paperList(tx, ws, cid, yearIn(b.school_year), subj.name) };
     },
   }),
 
