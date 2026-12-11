@@ -25,7 +25,7 @@ addEventListener("beforeunload", (e) => { if (iqDirty() && !leavingPage()) { e.p
 
 export function iqHome(h: Home): TemplateResult {
   if (Q.kind) return practice();
-  const cell = (k: Kind) => (h.interviews[k] ? html`<button class="btn sm pri" @click=${() => open(k)}>연습하기</button> <span class="note">${h.interviews[k]}문항</span>` : html`<span class="note">미생성</span>`);
+  const cell = (k: Kind) => (h.interviews[k] ? html`<button class="btn sm" @click=${() => open(k)}>연습하기</button> <span class="note">${h.interviews[k]}문항</span>` : html`<span class="note">미생성</span>`);
   return html`<h1 class="stu-h">예상질문 연습</h1>${rowCard([
     ["학년도", String(h.school_year)], ["센터명", h.student.center], ["학생명", h.student.name], ["현재 학교", h.student.school_name], ["지원학교", h.target || "미정"],
     ["수학 담당", h.math_teacher], ["과학 담당", h.science_teacher], ["생기부 기반 연습", cell("record")], ["자소서 기반 연습", cell("ps")],

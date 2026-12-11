@@ -86,7 +86,10 @@ test("연도·구분: 처음에는 올해, 지난 해·연도 없음·전체는 
   await expect(page.locator(".head")).toContainText("영재학교·과학고");
   await expect(page.locator(".head")).toContainText("실전특강");
   await cleanShot(page, "42_학생상세_구분_겹침");
+  // 한 명 화면에는 목록용 조건 줄이 없다(미리 훑기 ③): 목록으로 돌아가 구분을 고른 뒤 다시 연다
+  await page.locator(".side").getByRole("link", { name: "← 목록으로" }).click();
   await pick(page).selectOption("sci");
+  await row(page, "실전001").click();
   await expect(side(page)).toContainText("영재학교·과학고 2명");
   await expect(side(page).locator(".item")).toHaveCount(2);
   const both = side(page).getByRole("link", { name: /실전001/ });
@@ -130,9 +133,11 @@ test("연도·구분: 처음에는 올해, 지난 해·연도 없음·전체는 
   await expect(card).toContainText("끝냄");
   await expect(page.locator(".head")).toContainText(new RegExp(`${Y}년\\s*영재학교·과학고\\s*실전특강`));
   await expect(side(page).getByRole("link", { name: /실전001/ }).getByLabel("영재학교·과학고")).toBeVisible();
-  await yearSel(page).selectOption(String(Y - 2));
-  await expect(page.locator(".head")).toContainText(new RegExp(`${Y - 2}년\\s*구분 없음`)); // 다른 해를 고르면 머리도 그 해 기준
-  await yearSel(page).selectOption(String(Y));
+  // 한 명 화면에는 연도 고르기가 없고(미리 훑기 ③) 목록에서 고른 연도가 주소(?y=)로 와 머리를 정한다 — 다른 해 주소면 머리도 그 해 기준
+  const one = page.url();
+  await page.goto(one.replace(/([?&]y=)[^&]*/, `$1${Y - 2}`));
+  await expect(page.locator(".head")).toContainText(new RegExp(`${Y - 2}년\\s*구분 없음`));
+  await page.goto(one);
   await page.getByRole("tab", { name: "변경 기록" }).click();
   await expect(page.locator(".tl")).toContainText(`영재학교·과학고: 입시 ${Y + 2}학년도 관리 중 → 입시 ${Y + 2}학년도 끝냄`);
   await shot(page, "45_학생_구분_변경기록");
@@ -195,8 +200,9 @@ test("새로 등록한 학생은 바로 보임: 명단이 이번만 '연도 없�
   await page.getByRole("button", { name: "저장" }).click();
   await expect(page.getByRole("heading", { name: "새로온" })).toBeVisible();
   await expect(page.locator(".toast").first()).toContainText("'연도 없음'으로 바꿨습니다");
-  await expect(yearSel(page)).toHaveValue("none");
-  await expect(pick(page)).toHaveValue("none");
+  // 한 명 화면에는 조건 줄이 없어(미리 훑기 ③) 넘어간 명단은 주소 조건(?y=&k=)과 왼쪽 명단으로 본다
+  await expect(page).toHaveURL(/[?&]y=none/);
+  await expect(page).toHaveURL(/[?&]k=none/);
   await expect(side(page)).toContainText("새로온");
   await shot(page, "48_새학생_등록직후_연도없음");
   await page.goto("about:blank"); await page.goto("/#/weiz/students"); // 이번만 넘어간 명단: 메뉴로 새로 열면 기억한 구분·올해로
@@ -212,8 +218,8 @@ test("새로 등록한 학생은 바로 보임: 명단이 이번만 '연도 없�
   await expect(page.getByRole("heading", { name: "또새로" })).toBeVisible();
   await expect(page.locator(".toast").last()).toContainText("구분이 없어 명단을 '구분 없음'으로 바꿨습니다");
   await expect(page.locator("#toasts")).not.toContainText("수강");
-  await expect(yearSel(page)).toHaveValue("all");
-  await expect(pick(page)).toHaveValue("none");
+  await expect(page).toHaveURL(/[?&]y=all/);
+  await expect(page).toHaveURL(/[?&]k=none/);
 });
 
 test("해가 바뀐 직후: 올해 학생이 0명이면 자료가 있는 가장 최근 해를 보이고 한 줄로 알림", async ({ page }) => {

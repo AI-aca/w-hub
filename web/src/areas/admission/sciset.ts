@@ -88,7 +88,7 @@ function editor(app: App): TemplateResult {
     </div>`)}
     <div><button class="btn sm" ?disabled=${e.qs.length >= 20} @click=${() => { e.qs.push({ label: "", content: "", limit: "", details: [] }); app.redraw(); }}>+ 문항 추가</button></div>
     ${Q.msg ? html`<div class="note" role="alert" style="color:var(--bad)">${Q.msg}</div>` : nothing}
-    <div style="display:flex;gap:8px"><button class="btn pri" ?disabled=${Q.busy} @click=${() => save(app)}>자소서 문항 저장</button>
+    <div style="display:flex;gap:8px"><button class="btn" ?disabled=${Q.busy} @click=${() => save(app)}>자소서 문항 저장</button>
       <button class="btn" ?disabled=${Q.busy} @click=${() => { Q.edit = null; Q.msg = ""; app.redraw(); }}>닫기</button></div>
   </div></div>`;
 }

@@ -329,11 +329,7 @@ test("R-11·R-16: 이 작업공간에 없는 화면·관리의 없는 하위 주
   await page.goto("/#/weiz/admin/log");
   await expect(card).toHaveAttribute("data-kind", "missing");
   await expect(card).toContainText("‘관리’에 그런 화면이 없습니다");
-  // 내신·실전특강도 같은 판정·같은 안내(shell/denied.ts unknownScreen, 미리 훑기 ②)
-  await page.goto("/#/weiz/naesin/nonexistent");
-  await expect(card).toHaveAttribute("data-kind", "missing");
-  await expect(card).toContainText("‘내신’에 그런 화면이 없습니다");
-  await expect(page).toHaveURL(/#\/weiz\/naesin\/nonexistent$/);
+  // 실전특강도 같은 판정·같은 안내(shell/denied.ts unknownScreen, 미리 훑기 ②. 내신은 naesin.spec)
   await page.goto(`/#/weiz/class/${S.term}/nonexistent`);
   await expect(card).toContainText("‘실전특강’에 그런 화면이 없습니다");
   await page.goto("/#/weiz/admin/log");

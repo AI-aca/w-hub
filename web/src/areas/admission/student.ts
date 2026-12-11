@@ -89,7 +89,7 @@ function filesCard(app: App, files: FileRow[]): TemplateResult {
       <td>${f.file_name}${f.file_size ? html` <span class="note">${mb(f.file_size)}</span>` : nothing}</td><td>${f.by_name || html`<span class="note">이름 없음</span>`}</td>
       <td>${f.has_text ? html`<span class="chip ok">마침</span>` : html`<span class="chip warn">안 됨</span>`}</td>
       <td style="text-align:right;white-space:nowrap">
-        ${admin && f.has_text ? html`<button class="btn sm pri" ?disabled=${busy || !D.data?.ai} @click=${() => startDiag(app, f, true)}>${f.diagnosed ? "다시 진단" : "진단"}</button>` : nothing}
+        ${admin && f.has_text ? html`<button class="btn sm" ?disabled=${busy || !D.data?.ai} @click=${() => startDiag(app, f, true)}>${f.diagnosed ? "다시 진단" : "진단"}</button>` : nothing}
         ${editor && !f.has_text && f.has_file ? html`<button class="btn sm" ?disabled=${busy || !D.data?.ai} @click=${() => startDiag(app, f, false)}>글자로 다시 바꾸기</button>` : nothing}
         ${f.has_file ? html`<button class="btn sm" @click=${() => openOriginal(f)}>원본 보기</button>` : html`<span class="note">원본 PDF 없음</span>`}
         ${admin && f.has_text ? html`<button class="btn sm" @click=${() => showText(f)}>바꾼 글자 보기</button>` : nothing}

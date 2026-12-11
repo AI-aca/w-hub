@@ -43,7 +43,7 @@ function aiPane(app: App, it: Item, kind: AiKind, canEdit: boolean, admin: boole
   return html`<p class="note" style="margin:8px 0">${kind === "help" ? "지금 칸의 글을 AI 가 읽고 고칠 점을 알려 줍니다. 학생에게는 보이지 않습니다."
       : "지금 칸의 글이 문항의 세부 요구조건을 지켰는지 AI 가 확인합니다."} 문항 제한 글자 수의 60% 이상 써야 받을 수 있습니다. 학생 이름은 AI 에 보내지 않습니다.</p>
     <div class="ps-row">
-      ${canEdit ? html`<button class="btn sm pri" ?disabled=${!!job || !!E.busy || !d.ai_ready} @click=${() => startAi(app, kind, it)}>${kind === "help" ? "AI 도움받기" : "체크리스트 확인"}</button>` : nothing}
+      ${canEdit ? html`<button class="btn sm" ?disabled=${!!job || !!E.busy || !d.ai_ready} @click=${() => startAi(app, kind, it)}>${kind === "help" ? "AI 도움받기" : "체크리스트 확인"}</button>` : nothing}
       ${admin && r ? html`<button class="btn sm" ?disabled=${!!job} @click=${() => reset(app, kind, it, what)}>초기화</button>` : nothing}
       ${changed(it.key) ? html`<span class="note">저장하지 않은 고친 글로 받습니다.</span>` : nothing}
     </div>
@@ -86,7 +86,7 @@ function annotPane(app: App, it: Item, canEdit: boolean): TemplateResult {
   const view = parts.map((p) => (typeof p === "string" ? p.split(SPLIT).join("\n\n") : p));
   return html`<p class="note" style="margin:8px 0">${canEdit ? "왼쪽 쓰는 칸에서 문장을 끌어 고른 뒤 [색·메모 달기]를 누르세요. 학생 글은 바뀌지 않습니다." : "선생님이 단 색과 메모입니다."}</p>
     ${canEdit ? html`<div class="ps-row">${sel ? html`<span class="ps-q">“${sel.quote.length > 30 ? sel.quote.slice(0, 30) + "…" : sel.quote}”</span>
-      <button class="btn sm pri" @click=${() => edit(app, it, null)}>색·메모 달기</button>` : html`<span class="note">고른 문장이 없습니다.</span>`}</div>` : nothing}
+      <button class="btn sm" @click=${() => edit(app, it, null)}>색·메모 달기</button>` : html`<span class="note">고른 문장이 없습니다.</span>`}</div>` : nothing}
     <div class="ps-read ps-prev" aria-label="첨삭 미리 보기">${full.trim() ? view : html`<span class="note">글이 없습니다.</span>`}</div>
     ${L.ordered.length ? html`<ol class="ps-alist">${L.ordered.map((x) => html`<li>
       <span class=${`ps-no ${x.a.color}`}>${x.no}</span><span class="ps-q">${x.a.quote.length > 120 ? x.a.quote.slice(0, 120) + "…" : x.a.quote}</span>

@@ -25,7 +25,7 @@ export function editPage(d: Resp): TemplateResult {
       ${p.lock_note ? html`<div style="white-space:pre-wrap;margin-top:4px">선생님 메모: ${p.lock_note}</div>` : nothing}</div>` : nothing}
     ${p.essay_status === "최종제출" ? html`<div class="callout al-in" role="alert"><b>[최종 제출 완료]</b> 본 자기소개서는 최종 제출되었습니다. 더 이상 수정할 수 없으며 저장하기 버튼이 숨김 처리되었습니다. 수정하려면 담당 선생님께 반려(잠금 해제)를 요청하십시오.</div>` : nothing}
     ${it ? html`<div class="ps-grid">${writePane(d, it, w)}${side(d, it)}</div>
-      ${w ? html`<div class="stu-submit"><button class="btn pri" ?disabled=${!!P.busy} @click=${() => submit()}>${P.busy === "submit" ? "제출 중…" : "모든 문항을 최종본으로 제출하기"}</button>
+      ${w ? html`<div class="stu-submit"><button class="btn" ?disabled=${!!P.busy} @click=${() => submit()}>${P.busy === "submit" ? "제출 중…" : "모든 문항을 최종본으로 제출하기"}</button>
         <span class="note">제출하면 더 이상 고칠 수 없습니다.</span></div>` : nothing}`
       : html`<div class="card"><div class="empty">${d.target ? "지원학교의 자소서 문항이 아직 없습니다. 선생님께 말씀해 주세요." : "지원학교가 아직 정해지지 않았습니다. 선생님께 말씀해 주세요."}</div></div>`}
   </div>`;

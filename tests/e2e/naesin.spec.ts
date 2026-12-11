@@ -76,7 +76,12 @@ test("내신 영역이 꺼져 있으면(운영 지금 상태) 위쪽 메뉴에 �
 
 test("영역을 켜면: 내신 첫 화면(조건 줄 = 센터·학년도·과목·학교·학년·시험 4개, 요약·줄), 고른 조건은 주소에", async ({ page }) => {
   sql(`update core.workspace_areas set ready = true where area in ('scores_naesin')`);
-  await open(page, "owner@test.kr", "/#/weiz/naesin");
+  await open(page, "owner@test.kr", "/#/weiz/naesin/nonexistent");
+  // 없는 세부 주소는 모의고사·실전특강·관리와 같은 안내(shell/denied.ts unknownScreen, 미리 훑기 ②), 주소는 그대로
+  await expect(page.getByTestId("denied")).toHaveAttribute("data-kind", "missing");
+  await expect(page.getByTestId("denied")).toContainText("‘내신’에 그런 화면이 없습니다");
+  await expect(page).toHaveURL(/#\/weiz\/naesin\/nonexistent$/);
+  await page.goto("/#/weiz/naesin");
   await expect(page.locator("nav.menu")).toContainText("내신");
   await expect(nav(page).getByRole("link", { name: "성적 입력", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.locator(".side select, .side input")).toHaveCount(0); // 왼쪽에는 고르는 칸이 없다
