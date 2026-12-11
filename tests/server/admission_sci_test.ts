@@ -48,7 +48,7 @@ const rows = async (tk = T.ed, b: J = {}) => Object.fromEntries((ok200(await W(t
 const ALL = ["admPassSave", "admProfileSave", "admHide", "admLink", "admMatList", "admMatUploadUrl", "admMatAdd", "admMatUrl", "admMatSave", "admMatArchive",
   "admSciSettings", "admEssaySchoolSave", "admEssaySchoolDelete", "admSmsNoticeSave"];
 
-Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리·송도만 입력)·가상 학생(송도·청라·참고용·두 학년도)", ...opts, fn: async () => {
+Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리·소라만 입력)·가상 학생(소라·다래·참고용·두 학년도)", ...opts, fn: async () => {
   T.owner = await login("owner@test.kr");
   for (const c of (await call({ action: "me", token: T.owner })).json.centers) C[c.workspace_id + ":" + c.name] = c.id;
   const m = (role: string, cids: number[] | null = null) => ({ workspace_id: "weiz", area: "admission", role, center_ids: cids });
@@ -79,11 +79,11 @@ Deno.test({ name: "권한: 열람은 보기만 · 입력은 합불·입시 정�
   eq((await W(T.ed, "admLink", { track_id: K.A, renew: true })).status, 403, "새 링크는 관리");
   eq(ok200(await W(T.vw, "admMatList", { kind: "guide" })).rows, [], "열람도 자료 목록은 봄");
   eq((await W(T.vw, "admMatList", { kind: "guide", archived: true })).status, 403, "숨긴 자료는 관리");
-  // 다른 센터(송도만 맡은 입력 → 청라 학생): 없음으로 보임
+  // 다른 센터(소라만 맡은 입력 → 다래 학생): 없음으로 보임
   for (const a of ["admPassSave", "admProfileSave", "admLink"]) eq((await W(T.sed, a, { track_id: K.B, key: "result_1st", value: "합", ver: 0 })).status, 404, `다른 센터 ${a}`);
   ok200(await W(T.sed, "admPassSave", { track_id: K.A, key: "result_final", value: "대기", ver: 0 }));
-  // 다른 작업공간(연세국제): 원장도 '준비 중'(404)
-  for (const a of ["admPassSave", "admMatList", "admSciSettings"]) eq((await W(T.owner, a, { track_id: K.A, kind: "guide" }, "yonsei")).status, 404, `연세국제 ${a}`);
+  // 다른 작업공간(작업공간 B): 원장도 '준비 중'(404)
+  for (const a of ["admPassSave", "admMatList", "admSciSettings"]) eq((await W(T.owner, a, { track_id: K.A, kind: "guide" }, "yonsei")).status, 404, `작업공간 B ${a}`);
   eq((await W(T.owner, "admPassSave", { track_id: 999999999, key: "result_1st", value: "합", ver: 0 })).status, 404, "없는 등록 줄");
   // 영역 꺼짐: 원장 말고는 모두 막힘(공통 장치)
   await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`;
@@ -162,7 +162,7 @@ Deno.test({ name: "입시 정보: 지원학교·담당·참고용(입력) · 입
   // 이름·학교·연락처는 [학생] 것 그대로(입시 화면에서 받지 않음)
   ok200(await W(T.ed, "admProfileSave", { track_id: K.B, ver: 0, name: "바꾼이름", school_name: "바꾼학교", target_school: "가상청라만과고" }));
   eq((await sql`select name, school_name from people.students where id = ${S.B}`)[0], { name: "가상과나", school_name: "가상중" });
-  // 지원학교 고르기 목록: 맡은 센터 학생 것만(송도만 맡은 입력에게는 청라 학생의 지원학교 이름이 안 보임, PR #55 검수 알림)
+  // 지원학교 고르기 목록: 맡은 센터 학생 것만(소라만 맡은 입력에게는 다래 학생의 지원학교 이름이 안 보임, PR #55 검수 알림)
   eq([ok200(await W(T.ed, "admList")).schools.includes("가상청라만과고"), ok200(await W(T.sed, "admList")).schools.includes("가상청라만과고")], [true, false]);
   const logs = await sql`select detail::text as d from core.audit_log where action = '입시 정보 고치기'`;
   eq([logs.length > 0, logs.some((x) => /가상/.test(x.d))], [true, false], "기록에 학생·담당·학교 이름 없음(바뀐 칸 이름만)");

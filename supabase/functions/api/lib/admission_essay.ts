@@ -1,8 +1,8 @@
 // 영재학교·과학고 입시 — 자소서 글자 수·글자수 현황·자소서 상태·선생님 수정 횟수·합불 연쇄·학생 저장 막기. 순수 계산(DB 없음).
-// 옛 과학고(2027SCI eb11e38)의 getAllPsProgress·calcPsStatusForSchool·savePersonalStatement 3단계·updatePassStatus(backend_logic.js),
+// 옛 과학고(옛 과학고 저장소 eb11e38)의 getAllPsProgress·calcPsStatusForSchool·savePersonalStatement 3단계·updatePassStatus(backend_logic.js),
 // renderMainTable 의 psProgress·getCharCount·findSchoolConfig(script.js)를 W-HUB 칸 이름으로 옮긴 것.
 // 원본은 tests/server/wadmission/ 에 떼어 두었고 tests/server/admission_essay_test.ts 가 무작위 자료로 비교한다(차이 0).
-// 대조표: 52_6단계_입시와이즈만_원본대조표.md 3-1·3-3·5-4 (58: 글자수 현황은 제한을 넘은 글자도 합산, 막대 100% 상한).
+// 대조표: 52_6단계_입시과학고_원본대조표.md 3-1·3-3·5-4 (58: 글자수 현황은 제한을 넘은 글자도 합산, 막대 100% 상한).
 
 /** 자소서 이력 한 줄(admission.essays). student = 묶는 열쇠 — W-HUB 는 그 해 입시 등록 줄 id(track_id, 총괄 결정 12-07: 두 학년도에 등록돼도 해마다 따로).
  *  school = 학교 꼬리표(빈 값 = 옛 글), question = 문항 라벨 */

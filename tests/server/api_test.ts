@@ -55,7 +55,7 @@ Deno.test({ name: "처음 보는 계정은 승인 대기, 원장은 바로 로�
   eq(me.user.is_owner, true);
   eq(me.workspaces.map((w: { id: string }) => w.id), ["weiz", "yonsei"]);
   assert(me.areas.some((a: { workspace_id: string; area: string }) => a.workspace_id === "yonsei" && a.area === "bank"));
-  assert(!me.areas.some((a: { workspace_id: string; area: string }) => a.workspace_id === "yonsei" && a.area === "class"), "연세에는 수업 없음");
+  assert(!me.areas.some((a: { workspace_id: string; area: string }) => a.workspace_id === "yonsei" && a.area === "class"), "작업공간 B에는 수업 없음");
   for (const c of me.centers) C[c.workspace_id + ":" + c.name] = c.id;
 }});
 
@@ -71,7 +71,7 @@ Deno.test({ name: "한 선생님에게 여러 영역 권한(학생+내신+실전
   eq(bad.status, 400, "다른 작업공간 센터는 거부");
   teacher = (await login("t1@test.kr")).json.token;
   const me = (await call({ action: "me", token: teacher })).json;
-  eq(me.workspaces.map((w: { id: string }) => w.id), ["weiz"], "연세는 안 보임");
+  eq(me.workspaces.map((w: { id: string }) => w.id), ["weiz"], "작업공간 B는 안 보임");
   eq(me.areas.map((a: { area: string }) => a.area).sort(), ["scores_naesin", "scores_weekly", "students"]);
 }});
 
@@ -83,8 +83,8 @@ Deno.test({ name: "원장 전용 작업은 선생님이 못 함", ...opts, fn: a
 }});
 
 Deno.test({ name: "명부: 학교·강사 저장, 강사는 등록된 계정만 연결", ...opts, fn: async () => {
-  eq((await call({ action: "schoolSave", token: owner, ws: "weiz", name: "송도고", level: "고", center_id: C["weiz:송도"] })).json.ok, true);
-  eq((await call({ action: "schoolSave", token: owner, ws: "weiz", name: "송도고", level: "고", center_id: C["weiz:송도"] })).status, 400);
+  eq((await call({ action: "schoolSave", token: owner, ws: "weiz", name: "소라고", level: "고", center_id: C["weiz:송도"] })).json.ok, true);
+  eq((await call({ action: "schoolSave", token: owner, ws: "weiz", name: "소라고", level: "고", center_id: C["weiz:송도"] })).status, 400);
   eq((await call({ action: "schoolSave", token: owner, ws: "weiz", name: "X", level: "대" })).status, 400);
   eq((await call({ action: "staffSave", token: owner, ws: "weiz", name: "김선생", email: "t1@test.kr", subjects: ["물리"] })).json.ok, true);
   eq((await call({ action: "staffSave", token: owner, ws: "weiz", name: "남선생", email: "nobody@test.kr" })).status, 400);
@@ -106,19 +106,19 @@ Deno.test({ name: "명부: 학교·강사 저장, 강사는 등록된 계정만 
 }});
 
 Deno.test({ name: "학생: 담당 센터 안에서만 등록·조회, 작업공간 분리", ...opts, fn: async () => {
-  let r = await call({ action: "studentSave", token: teacher, ws: "weiz", name: "홍길동", center_id: C["weiz:송도"], school_name: "송도고", entry_year: 2026 });
+  let r = await call({ action: "studentSave", token: teacher, ws: "weiz", name: "홍길동", center_id: C["weiz:송도"], school_name: "소라고", entry_year: 2026 });
   eq(r.json.ok, true, JSON.stringify(r.json));
   studentId = r.json.id;
   r = await call({ action: "studentSave", token: teacher, ws: "weiz", name: "이몽룡", center_id: C["weiz:청라"] });
   eq(r.status, 403, "담당 센터 아님");
   r = await call({ action: "studentSave", token: owner, ws: "weiz", name: "이몽룡", center_id: C["weiz:청라"] });
   eq(r.json.ok, true);
-  r = await call({ action: "studentSave", token: owner, ws: "weiz", name: "홍길동", center_id: C["weiz:송도"], school_name: "송도고" });
+  r = await call({ action: "studentSave", token: owner, ws: "weiz", name: "홍길동", center_id: C["weiz:송도"], school_name: "소라고" });
   eq(r.status, 400, "동명이인은 번호로 구분");
-  r = await call({ action: "studentSave", token: owner, ws: "weiz", name: "홍길동", name_no: 2, center_id: C["weiz:송도"], school_name: "송도고" });
+  r = await call({ action: "studentSave", token: owner, ws: "weiz", name: "홍길동", name_no: 2, center_id: C["weiz:송도"], school_name: "소라고" });
   eq(r.json.ok, true);
   r = await call({ action: "studentSave", token: owner, ws: "yonsei", name: "홍길동", center_id: C["weiz:송도"] });
-  eq(r.status, 400, "연세 학생에 와이즈만 센터 불가");
+  eq(r.status, 400, "작업공간 B 학생에 작업공간 A 센터 불가");
   const list = (await call({ action: "studentList", token: teacher, ws: "weiz" })).json.rows;
   eq(list.map((s: { name: string }) => s.name).sort(), ["홍길동", "홍길동"]);
   eq((await call({ action: "studentList", token: owner, ws: "weiz" })).json.rows.length, 3);
@@ -128,7 +128,7 @@ Deno.test({ name: "학생: 담당 센터 안에서만 등록·조회, 작업공�
 
 Deno.test({ name: "학생: 동시 수정 막기·변경 이력·보관은 관리 권한", ...opts, fn: async () => {
   const g = (await call({ action: "studentGet", token: teacher, ws: "weiz", id: studentId })).json.student;
-  let r = await call({ action: "studentSave", token: teacher, ws: "weiz", ...g, school_name: "송도고", memo: "물리 강함" });
+  let r = await call({ action: "studentSave", token: teacher, ws: "weiz", ...g, school_name: "소라고", memo: "물리 강함" });
   eq(r.json.ok, true);
   r = await call({ action: "studentSave", token: owner, ws: "weiz", ...g, memo: "옛 화면에서 저장" });
   eq(r.status, 409, "옛 ver 로 저장하면 거부");

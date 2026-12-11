@@ -80,7 +80,7 @@ Deno.test({ name: "준비: 영역 켜기(입시는 꺼 둠)·계정 권한 조�
   // 모의고사 하나에 기록가·기록보 응시
   I.mock = ok200(await W(T.owner, "mockCreate", { school_year: y + 2, round: 1, title: "가상 모의" })).id;
   ok200(await W(T.owner, "mockTakerAdd", { id: I.mock, student_ids: [S.기록가, S.기록보] }));
-  // 내신: 송도·청라 과목과 시험, 기록가는 두 센터 시험에 줄이 있음(청라 줄은 송도만 보는 계정에게 안 보여야 함), 지운 줄은 안 보임
+  // 내신: 소라·다래 과목과 시험, 기록가는 두 센터 시험에 줄이 있음(다래 줄은 소라만 보는 계정에게 안 보여야 함), 지운 줄은 안 보임
   for (const c of ["송도", "청라"]) ok200(await W(T.owner, "naesinSubjectSave", { center_id: C[c], name: "수학", layout: "basic" }));
   const [sc] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('weiz', ${C["송도"]}, '기록중', '중', 1) returning id::int as id`;
   const [sc2] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('weiz', ${C["청라"]}, '청라기록중', '중', 1) returning id::int as id`;
@@ -159,7 +159,7 @@ Deno.test({ name: "탭 조회 [성적]: 권한 조합마다 모의고사·내신
   eq(nq.map((r) => [r.period, r.score, r.school_name, r.grade]).sort(), own.naesin.rows.filter((r: J) => r.center === "송도").map((r: J) => [r.period, r.score, r.school_name, r.grade]).sort());
   ok(own.naesin.rows.every((r: J) => r.exam_id && r.center_id && r.subject === "수학" && r.school_year === y), "건너갈 값(시험·센터·과목·학년도)");
   const cadm = ok200(await sc("cadm"));
-  eq([cadm.mock != null, cadm.naesin.rows.map((r: J) => r.center).sort()], [true, ["송도", "송도"]], "센터 관리자(송도): 청라 내신 줄 빠짐");
+  eq([cadm.mock != null, cadm.naesin.rows.map((r: J) => r.center).sort()], [true, ["송도", "송도"]], "센터 관리자(소라): 다래 내신 줄 빠짐");
   const cls = ok200(await sc("cls"));
   eq([cls.mock, cls.naesin], [null, null], "실전특강만: 성적 묶음 없음");
   const nae = ok200(await sc("nae"));
@@ -222,8 +222,8 @@ Deno.test({ name: "탭 조회 [입시]: 안 열린 영역은 없음, 등록 안 
   const t0 = own.admission.tracks[0];
   eq([t0.track_id, t0.results.result_final, t0.last_diag, t0.files, t0.essay.status, t0.interview.sets], [al.track_id, al.result_final, al.last, al.files, "작성전", null], "admList·자소서·예상질문 요약과 같음");
   await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`;
-  eq(ok200(await W(T.cadm, "studentAdmission", { id: S.기록가 })).admission.tracks.length, 1, "영역 열림: 송도 입시 권한은 봄");
-  eq(ok200(await W(T.adx, "studentAdmission", { id: S.기록가 })).admission, null, "입시 권한이 청라만: 송도 학생 입시 없음");
+  eq(ok200(await W(T.cadm, "studentAdmission", { id: S.기록가 })).admission.tracks.length, 1, "영역 열림: 소라 입시 권한은 봄");
+  eq(ok200(await W(T.adx, "studentAdmission", { id: S.기록가 })).admission, null, "입시 권한이 다래만: 소라 학생 입시 없음");
   eq(ok200(await W(T.cls, "studentAdmission", { id: S.기록가 })).admission, null, "입시 권한 없음");
   eq(ok200(await W(T.owner, "studentAdmission", { id: S.기록영 })).admission, { registered: false, target: null, tracks: [] }, "등록 안 한 학생");
   eq((await call({ action: "studentAdmission", token: T.owner, ws: "yonsei", id: S.기록가 })).status, 404, "다른 작업공간의 학생 번호");
@@ -300,10 +300,10 @@ Deno.test({ name: "검수 높음-3: rosterSave 를 같은 ver 로 동시에 저�
 
 Deno.test({ name: "검수 중간-1: 입시 권한 센터 밖 학생은 등록했든 안 했든 '없음'(입시 화면 admStudent 와 같이 등록 여부를 알리지 않음)", ...opts, fn: async () => {
   await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`;
-  eq((await W(T.adx, "admStudent", { student_id: S.기록영 })).status, 404, "입시 화면: 미등록 송도 학생 없음");
-  eq((await W(T.adx, "admStudent", { student_id: S.기록가 })).status, 404, "입시 화면: 등록 송도 학생 없음");
-  eq(ok200(await W(T.adx, "studentAdmission", { id: S.기록영 })).admission, null, "학생 화면: 미등록 송도 학생도 없음");
-  eq(ok200(await W(T.adx, "studentAdmission", { id: S.기록가 })).admission, null, "학생 화면: 등록 송도 학생 없음");
+  eq((await W(T.adx, "admStudent", { student_id: S.기록영 })).status, 404, "입시 화면: 미등록 소라 학생 없음");
+  eq((await W(T.adx, "admStudent", { student_id: S.기록가 })).status, 404, "입시 화면: 등록 소라 학생 없음");
+  eq(ok200(await W(T.adx, "studentAdmission", { id: S.기록영 })).admission, null, "학생 화면: 미등록 소라 학생도 없음");
+  eq(ok200(await W(T.adx, "studentAdmission", { id: S.기록가 })).admission, null, "학생 화면: 등록 소라 학생 없음");
   eq(ok200(await W(T.cadm, "studentAdmission", { id: S.기록영 })).admission, { registered: false, target: null, tracks: [] }, "센터 안이면 미등록 안내");
   await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`;
 }});

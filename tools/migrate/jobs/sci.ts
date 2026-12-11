@@ -1,4 +1,4 @@
-// 옛 과학고 사이트(2027SCI · YONSEIIE `science`) → W-HUB 입시(와이즈만) — 6단계 6-12. 시험 DB 에서만 돌린다(실제 옮기기는 원장님 승인 뒤 총괄이).
+// 옛 과학고 사이트(옛 과학고 저장소 · 옛 DB(과학고·외고) `science`) → W-HUB 입시(작업공간 A) — 6단계 6-12. 시험 DB 에서만 돌린다(실제 옮기기는 원장님 승인 뒤 총괄이).
 // 원본(읽기만): science.students · personal_statements · teacher_feedbacks · ai_feedback_history · ps_annotations · interview_practice · parsed_records · record_basis · settings,
 //   storage.objects(옛 저장소 sci_student_records·sci_school_materials 의 파일 목록 — 이름·크기만). 옛 칸이 없으면 빈 값으로 읽는다(to_jsonb, 잠금 칸 3개는 59번 뒤에 생김).
 // 대상: people.students/student_aliases('sci')/student_tracks('sci')/student_access('essay') · admission.profiles/targets/essays/essay_feedback/ai_results/annotations/

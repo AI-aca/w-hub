@@ -1,4 +1,4 @@
-// 입시 › 자소서(선생님 화면) — 6-9. 원본(2027SCI eb11e38): 대시보드 자소서 칸(psProgress·선생님 수정·🔒)·자소서 편집창(#modal-ps-editor)·뷰어/PDF·첨삭(annot.js)·
+// 입시 › 자소서(선생님 화면) — 6-9. 원본(옛 과학고 저장소 eb11e38): 대시보드 자소서 칸(psProgress·선생님 수정·🔒)·자소서 편집창(#modal-ps-editor)·뷰어/PDF·첨삭(annot.js)·
 //   AI 도움받기/체크리스트·락 해제·선생님 잠금. 대조표 52번 3-3, 일부러 다른 곳은 4-9.
 //   - 저장·잠금 규칙은 lib/admission_essaysave.ts 한 곳(학생 링크 화면 6-11 도 같은 것을 씀). AI 는 lib/admission_essayai.ts.
 //   - 자소서·피드백·첨삭·AI 결과는 등록 줄(그 해 입시 학년도, track_id)에 붙는다. 다른 등록 줄 것은 읽지도 쓰지도 않는다.

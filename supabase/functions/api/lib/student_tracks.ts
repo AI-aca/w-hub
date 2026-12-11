@@ -1,4 +1,4 @@
-// 학생 구분(와이즈만) 계산 — 이 파일 한 곳에서만 한다(57번 2절, 작업 카드 4 2-1).
+// 학생 구분(작업공간 A) 계산 — 이 파일 한 곳에서만 한다(57번 2절, 작업 카드 4 2-1).
 // 학생 탭·(4-B) 모의고사 학생 고르기·(6단계) 입시 목록이 모두 이것을 부른다. 화면은 계산하지 않고 결과만 받는다.
 //   영재학교·과학고 = people.student_tracks 등록(track 'sci', status 'active') — 저장하는 구분은 이것 하나
 //   실전특강      = 수업 반 등록(class.enrollments). '지금' 구분은 쓰는 중인 과정에 수강 중, 연도별 구분은 그 해에 다닌 반 등록
@@ -10,7 +10,7 @@
 import type { Tx } from "./db.ts";
 import { naesinReady } from "./naesin_rows.ts";
 
-/** 학생 구분을 쓰는 작업공간(와이즈만). 연세국제는 7·8단계에서 정한다. */
+/** 학생 구분을 쓰는 작업공간(작업공간 A). 작업공간 B는 7·8단계에서 정한다. */
 export const TRACK_WS = "weiz";
 export const TRACKS = ["sci", "special", "naesin"] as const;
 export type Track = typeof TRACKS[number];
@@ -119,7 +119,7 @@ export async function trackDetailOf(tx: Tx, ws: string, id: string) {
  *   내신 성적(삭제 표시 줄 빼고) → 그 학년도(내신 학년도는 1월 기준 달력 연도), 구분 naesin
  *   모의고사 등 다른 시험 → 시행일이 있으면 그 해, 없으면 모의고사는 입시 학년도 S 의 S−2·S−1 년, 그 밖은 학년도 그대로. 구분은 붙지 않음(57번 3절)
  * 결과: 학생 id → { "2026": ["special", "naesin"], "2025": [] } (빈 목록 = 그 해 자료는 있으나 구분 없음). 자료가 하나도 없으면 빈 객체(= '연도 없음').
- * 구분을 쓰지 않는 작업공간(연세국제)은 해만 주고 구분은 늘 빈 목록(검수 L-5).
+ * 구분을 쓰지 않는 작업공간(작업공간 B)은 해만 주고 구분은 늘 빈 목록(검수 L-5).
  */
 export async function yearsOf(tx: Tx, ws: string, ids: string[] | null): Promise<Map<string, Record<string, Track[]>>> {
   const live = (await naesinReady(tx)) ? tx`and (a.kind <> 'naesin' or a.deleted_at is null)` : tx``;

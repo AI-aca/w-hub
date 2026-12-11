@@ -1,6 +1,6 @@
 // 4-C 화면 시험: 성적 › 모의고사 — 성적표(2쪽 글자·표가 원본과 같음, 평균 칩, 인쇄, PDF, ZIP) · 성적 추이(학생 표가 원본과 같음, 반·센터, 새 입력 안내) ·
 // 시험 목록·가져오기(내보낸 엑셀로 새 차수 가져오기 → 덮어쓰기 → 만점 초과 파일은 막힘, 입력 계정은 가져오기 없음).
-// 학생 24명(송도 12·청라 8·한강(김포) 4, 중1 12명 = 학년 평균이 나오는 10명 이상) + 과거 자료용 센터 보존용 기록 2줄. 점수는 씨앗 있는 무작위.
+// 학생 24명(소라 12·다래 8·달빛(지역) 4, 중1 12명 = 학년 평균이 나오는 10명 이상) + 과거 자료용 센터 보존용 기록 2줄. 점수는 씨앗 있는 무작위.
 // 원본과의 비교는 같은 자료로 원본 함수(tests/server/wmock/report_original.js)를 Node 에서 돌린 결과와 화면 HTML 을 같은 규칙(mock_tokens.ts)으로 잘라 본다.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -71,7 +71,7 @@ test("준비: 영역 켜기(시험에서만)·학생 24명·실전특강 반·�
   }
   const r = rng(20261130);
   for (const round of [1, 2]) {
-    const id = (await call(request, S.owner, "mockCreate", { school_year: 2028, round, title: round === 1 ? "와이즈만 11.07 모의고사" : "와이즈만 11.21 모의고사" })).id;
+    const id = (await call(request, S.owner, "mockCreate", { school_year: 2028, round, title: round === 1 ? "가상 11.07 모의고사" : "가상 11.21 모의고사" })).id;
     S[`e${round}`] = id;
     let g = await call(request, S.owner, "mockGet", { id });
     const items = { math: [["1", "대수", 10], ["2", "대수", 10], ["3", "기하", 5], ["4", "조합", 7.5], ["5", "기하", 5], ["6", "조합", 2.5]], sci: [["1", "물리", 10], ["2", "화학", 10], ["3", "생명과학", 5], ["1-1", "지구과학", 5], ["5", "물리", 4.5], ["6", "화학", 3]] };
@@ -156,14 +156,14 @@ test("성적표: PDF로 저장(A4 2쪽) · 일괄 PDF ZIP(고른 센터 전원, 
   await expect(page.getByLabel("학생", { exact: true }).locator("option", { hasText: "옛응시가" })).toHaveCount(0);
   await page.getByLabel("학생", { exact: true }).selectOption({ label: `${NAMES[1]} (송도)` });
   const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "PDF로 저장" }).click()]);
-  expect(dl.suggestedFilename()).toBe(`와이즈만 11.07 모의고사 [1차] 결과표 [송도] ${NAMES[1]}.pdf`);
+  expect(dl.suggestedFilename()).toBe(`가상 11.07 모의고사 [1차] 결과표 [송도] ${NAMES[1]}.pdf`);
   const pdf = readFileSync((await dl.path())!);
   expect(pdf.subarray(0, 8).toString("latin1")).toBe("%PDF-1.4");
   expect(pdf.toString("latin1")).toContain("/Count 2");
   const at = pdf.indexOf("stream\n", pdf.indexOf("/Subtype /Image")) + 7, end = pdf.indexOf("\nendstream", at);
   expect(pdf[at] === 0xff && pdf[at + 1] === 0xd8, "1쪽 그림이 JPEG").toBeTruthy();
   if (shots) writeFileSync(`${shots}/56_모의_성적표_PDF_1쪽.jpg`, pdf.subarray(at, end));
-  // 일괄 PDF: 청라 8명 → ZIP 안 PDF 8개
+  // 일괄 PDF: 다래 8명 → ZIP 안 PDF 8개
   await page.getByLabel("센터", { exact: true }).selectOption("청라");
   await page.getByRole("button", { name: "일괄 PDF (ZIP)" }).click();
   await expect(page.locator("dialog")).toContainText("청라 학생 8명의 성적표 PDF");
@@ -173,7 +173,7 @@ test("성적표: PDF로 저장(A4 2쪽) · 일괄 PDF ZIP(고른 센터 전원, 
   const names: string[] = [];
   for (let p = z.indexOf(Buffer.from([0x50, 0x4b, 1, 2])); p >= 0; p = z.indexOf(Buffer.from([0x50, 0x4b, 1, 2]), p + 4)) names.push(z.subarray(p + 46, p + 46 + z.readUInt16LE(p + 28)).toString("utf8"));
   expect(names.length).toBe(8);
-  expect(names.every((n) => n.startsWith("와이즈만 11.07 모의고사 [1차] 결과표 [청라] ") && n.endsWith(".pdf"))).toBeTruthy();
+  expect(names.every((n) => n.startsWith("가상 11.07 모의고사 [1차] 결과표 [청라] ") && n.endsWith(".pdf"))).toBeTruthy();
   await expect(page.locator("#toasts")).toContainText("8명 성적표를 내려받았습니다");
   // 과거 자료용 센터 보기를 켜면 보존용 기록도 고를 수 있음
   await page.getByLabel("센터", { exact: true }).selectOption("");
@@ -263,9 +263,9 @@ test("시험 목록·가져오기: 내보낸 엑셀로 새 차수 가져오기 �
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto(`/#/weiz/mock/${S.e1}/manage`);
-  const row = page.locator("tr", { hasText: "와이즈만 11.07 모의고사" });
+  const row = page.locator("tr", { hasText: "가상 11.07 모의고사" });
   const [dl] = await Promise.all([page.waitForEvent("download"), row.getByRole("button", { name: "엑셀로 내보내기" }).click()]);
-  expect(dl.suggestedFilename()).toBe("2028학년도 1차 와이즈만 11.07 모의고사.xlsx");
+  expect(dl.suggestedFilename()).toBe("2028학년도 1차 가상 11.07 모의고사.xlsx");
   const p = parseTool(await readXlsx(new Uint8Array(readFileSync((await dl.path())!))), dl.suggestedFilename());
   const g1 = await call(request, S.owner, "mockGet", { id: S.e1 });
   expect(p.students.length, "보존용 기록은 '과거 자료용 센터 보기'를 켰을 때만 들어감").toBe(24);
@@ -276,7 +276,7 @@ test("시험 목록·가져오기: 내보낸 엑셀로 새 차수 가져오기 �
     const rows = p.students.map((s) => ({ ...s, m: [...s.m], s: [...s.s] }));
     edit?.(rows);
     const f = join(dir, name);
-    writeFileSync(f, xlsxBytes(toolSheets({ year: 2028, round, title: "와이즈만 12.05 모의고사", items: { math: p.config.math.items, sci: p.config.sci.items }, cutoffs: p.config.cutoffs, rows })));
+    writeFileSync(f, xlsxBytes(toolSheets({ year: 2028, round, title: "가상 12.05 모의고사", items: { math: p.config.math.items, sci: p.config.sci.items }, cutoffs: p.config.cutoffs, rows })));
     return f;
   };
   const input = page.getByLabel("가져올 엑셀 파일");
@@ -291,7 +291,7 @@ test("시험 목록·가져오기: 내보낸 엑셀로 새 차수 가져오기 �
   await expect(imp).toContainText("넣음");
   const e3 = (await call(request, S.owner, "mockList")).rows.find((e: J) => e.round === 3);
   const g3 = await call(request, S.owner, "mockGet", { id: e3.id });
-  expect([e3.title, g3.takers.length, g3.items.math.length]).toEqual(["와이즈만 12.05 모의고사", 24, 6]);
+  expect([e3.title, g3.takers.length, g3.items.math.length]).toEqual(["가상 12.05 모의고사", 24, 6]);
   expect(g3.takers.find((t: J) => labelOf(t) === NAMES[7]).s).toEqual(g1.takers.find((t: J) => labelOf(t) === NAMES[7]).s);
   // 덮어쓰기: 한 칸만 바꾼 파일 → 바뀌는 칸 1
   await page.getByRole("button", { name: "목록 비우기" }).click();

@@ -4,7 +4,7 @@ import { go } from "../../shared/core/route";
 import { EV } from "../../shared/core/class_words";
 import { ask, nw, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { can } from "../../shell/app";
+import { can, wsName } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { type Cell, classes, dlabel, S, type Session, type Slot, sjKey, staffName, subjects, subjOf, termCall, WD } from "./state";
 import { classCond } from "./cond";
@@ -93,7 +93,7 @@ function editSession(app: App, s: Session | null, kind: "class" | "holiday"): vo
       <label class="fld"><span>끝</span><input type="time" .value=${f.end_t} @input=${(e: Event) => { f.end_t = (e.target as HTMLInputElement).value; }}></label>` : nothing}
     <label class="fld full"><span>${f.kind === "holiday" ? "휴강 사유" : "메모"}</span><input maxlength="300" .value=${f.note} @input=${(e: Event) => { f.note = (e.target as HTMLInputElement).value; }}></label>
     <label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.important} @change=${(e: Event) => { f.important = (e.target as HTMLInputElement).checked; }}>중요 표시</label>
-    ${f.kind === "class" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.mock} @change=${(e: Event) => { f.mock = (e.target as HTMLInputElement).checked; }}>${EV} 회차(성적 입력에 ‘${EV} 원점수’ 칸이 생깁니다. 와이즈만 모의고사는 모의고사에서 넣습니다)</label>` : nothing}
+    ${f.kind === "class" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.mock} @change=${(e: Event) => { f.mock = (e.target as HTMLInputElement).checked; }}>${EV} 회차(성적 입력에 ‘${EV} 원점수’ 칸이 생깁니다. ${wsName(app)} 모의고사는 모의고사에서 넣습니다)</label>` : nothing}
   </div></div><div class="df">
     ${s ? html`<button class="btn bad" @click=${async () => { if (await ask("회차 삭제", `${dlabel(s.on_date)} ${s.start_t} 줄을 삭제할까요?`, "삭제") && await termCall(app, "sessionDelete", { id: s.id }, "삭제했습니다.")) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>

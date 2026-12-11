@@ -340,7 +340,7 @@ Deno.test({ name: "SV5: org.staff 같은 작업공간 이메일 중복 연결 �
   eq((await call({ action: "staffSave", token: owner, ws: "weiz", id: stA.id, name: "중복강사A", email: "t1@test.kr", memo: "본인수정" })).status, 200);
 
   // 다른 작업공간(yonsei)에서는 같은 이메일 연결 허용 → 200
-  eq((await call({ action: "staffSave", token: owner, ws: "yonsei", name: "연세중복강사", email: "t1@test.kr" })).status, 200);
+  eq((await call({ action: "staffSave", token: owner, ws: "yonsei", name: "B중복강사", email: "t1@test.kr" })).status, 200);
 
   // 이메일 비우기 → 200, 비운 뒤 다른 강사에 연결 → 200
   eq((await call({ action: "staffSave", token: owner, ws: "weiz", id: stA.id, name: "중복강사A", email: "" })).status, 200);

@@ -55,7 +55,7 @@ Deno.test({ name: "준비: 계정·과정·학기·센터", ...opts, fn: async (
   await users([
     ["cC", [m("class", "viewer")]], ["cW", [m("scores_weekly", "viewer")]], ["cB", [m("class", "viewer"), m("scores_weekly", "viewer")]],
     ["nN", [m("scores_naesin", "admin")]], ["nA", [m("analysis", "admin")]], ["nB", [m("scores_naesin", "admin"), m("analysis", "admin")]],
-    // 두 영역 센터 범위가 다름: 성적내신은 송도, 분석은 청라
+    // 두 영역 센터 범위가 다름: 성적내신은 소라, 분석은 다래
     ["nX", [m("scores_naesin", "admin", [C["송도"]]), m("analysis", "admin", [C["청라"]])]],
   ]);
 }});
@@ -96,7 +96,7 @@ Deno.test({ name: "naesinBoot·naesinSubjectSave(성적내신·분석): 권한 �
     }
     eq((await W(T.owner, "naesinSubjectSave", { center_id: C["송도"], name: `가상과목${k++}`, layout: "basic" })).status, 200, `원장 내신${ko(n)} 분석${ko(an)}`);
   }
-  // 센터 범위: 성적내신(송도)이 닫히고 분석(청라)만 열리면, 쓰는 권한은 분석 것 → 송도 과목은 못 고치고 청라는 됨
+  // 센터 범위: 성적내신(소라)이 닫히고 분석(다래)만 열리면, 쓰는 권한은 분석 것 → 소라 과목은 못 고치고 다래는 됨
   await ready("scores_naesin", false); await ready("analysis", true);
   eq((await W(T.nX, "naesinSubjectSave", { center_id: C["송도"], name: "가상과목송도", layout: "basic" })).status, 403, "닫힌 영역(성적내신)의 센터 범위로 통과하지 않음");
   ok200(await W(T.nX, "naesinSubjectSave", { center_id: C["청라"], name: "가상과목청라", layout: "basic" }));
@@ -145,7 +145,7 @@ Deno.test({ name: "naesinSubjectSave 센터 범위: 열린 관리 영역 중 하
       }
     }
   }
-  // 고치기·지우기(id 가 있는 저장)도 같은 규칙: 문제의 계정이 둘 다 열린 상태에서 청라 과목을 끄고 켠다, 한강 과목은 못 건드린다
+  // 고치기·지우기(id 가 있는 저장)도 같은 규칙: 문제의 계정이 둘 다 열린 상태에서 다래 과목을 끄고 켠다, 달빛 과목은 못 건드린다
   await ready("scores_naesin", true); await ready("analysis", true);
   const sub = async (cid: number, name: string) => (await sql`select id::int as id from exam_analysis.subjects where center_id = ${cid} and name = ${name}`)[0].id as number;
   ok200(await W(T.owner, "naesinSubjectSave", { center_id: HG, name: "가상한강", layout: "basic" }));
@@ -154,7 +154,7 @@ Deno.test({ name: "naesinSubjectSave 센터 범위: 열린 관리 영역 중 하
   ok200(await W(T.zNsAc, "naesinSubjectSave", { center_id: CH, id: chId, sort: 3, active: false }));
   ok200(await W(T.zNsAc, "naesinSubjectSave", { center_id: CH, id: chId, delete: true }));
   eq((await W(T.zNsAc, "naesinSubjectSave", { center_id: HG, id: hgId, sort: 1, active: false })).json.code, "forbidden", "범위 밖 센터 과목 고치기");
-  eq((await W(T.zNsAc, "naesinSubjectSave", { center_id: CH, id: hgId, sort: 1 })).json.code, "not_found", "다른 센터 과목 번호를 청라로 보내도 못 고침");
+  eq((await W(T.zNsAc, "naesinSubjectSave", { center_id: CH, id: hgId, sort: 1 })).json.code, "not_found", "다른 센터 과목 번호를 다래로 보내도 못 고침");
   await ready("scores_naesin", true); await ready("analysis", false);
 }});
 

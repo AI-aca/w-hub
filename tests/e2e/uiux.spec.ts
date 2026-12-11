@@ -78,7 +78,7 @@ test("준비: 영역 켜기(시험에서만)·계정 3종·수업·모의고사�
   await call(request, "slotSave", { term_id: term, weekday: 6, start_t: "18:30", end_t: "21:30", cells: satCells });
   await call(request, "slotSave", { term_id: term, weekday: 0, start_t: "10:00", end_t: "13:00", cells: sunCells });
   const past: J[] = [];
-  // 평가 회차는 지난 3주(학생 리포트는 평가 3회마다 한 차수라 3회가 있어야 리포트와 그 아래 '와이즈만 모의고사' 칸이 보임)
+  // 평가 회차는 지난 3주(학생 리포트는 평가 3회마다 한 차수라 3회가 있어야 리포트와 그 아래 '작업공간 A 모의고사' 칸이 보임)
   for (let w = -3; w <= 2; w++) {
     const d = sat(w), label = `${w + 4}주`;
     if (w === 2) { await call(request, "sessionSave", { term_id: term, kind: "holiday", on_date: ymd(d), note: "학교 시험 휴강" }); continue; }
@@ -127,7 +127,7 @@ test("준비: 영역 켜기(시험에서만)·계정 3종·수업·모의고사�
   g.takers.forEach((t: J, i: number) => { for (const s of ["math", "sci"]) g.items[s].forEach((x: J, j: number) => cells.push({ attempt_id: t.id, item_id: x.id, value: Math.max(0, x.max - ((i + j) % 4) * 2.5), from: null })); });
   await call(request, "mockPaste", { id: mid, cells });
   S.mock = mid;
-  // 내신: 송도 수학, 가상중(중)·가상고(고), 지난 학년도·이번 학년도. 입력자는 4글자 이름(관리선생·수업선생)도 넣어 '입력자' 칸 너비를 본다(검수 낮음)
+  // 내신: 소라 수학, 가상중(중)·가상고(고), 지난 학년도·이번 학년도. 입력자는 4글자 이름(관리선생·수업선생)도 넣어 '입력자' 칸 너비를 본다(검수 낮음)
   await call(request, "naesinSubjectSave", { center_id: song, name: "수학", layout: "basic" });
   sql(`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${song}, '가상중', '중'), ('weiz', ${song}, '가상고', '고')`);
   const ex = async (y: number, sem: number, per: string) => (await call(request, "naesinExamEnsure", { center_id: song, school_year: y, semester: sem, period: per, subject: "수학" })).id;
@@ -151,9 +151,9 @@ test("준비: 영역 켜기(시험에서만)·계정 3종·수업·모의고사�
     { no: "1", form: "객관식", qtype: "계산", unit: "[중2] 수와 식", difficulty: "중", content: "지수법칙" },
     { no: "2", form: "서술형", qtype: "추론", unit: "[중2] 일차함수", difficulty: "상", content: "그래프 해석" },
     { no: "3", form: "객관식", qtype: "개념", unit: "[중2] 일차함수", difficulty: "하", content: "기울기" }] });
-  // 연세국제: 학생 1명
-  await call(request, "studentSave", { name: "연세학생01", center_id: cid("yonsei", "세종") }, "yonsei");
-  // 와이즈만: 수업·성적 자료가 없는 새 학생 1명(학생 › 연도 '연도 없음' 명단 점검용)
+  // 작업공간 B: 학생 1명
+  await call(request, "studentSave", { name: "B학생01", center_id: cid("yonsei", "세종") }, "yonsei");
+  // 작업공간 A: 수업·성적 자료가 없는 새 학생 1명(학생 › 연도 '연도 없음' 명단 점검용)
   await call(request, "studentSave", { name: "새학생01", center_id: song, school_name: "가상중학교", entry_year: year });
 });
 
@@ -165,7 +165,7 @@ const MK = () => `/#/weiz/mock/${S.mock}`;
 const openCond = async (page: Page) => { const b = page.locator(".cond-sum"); if (await b.isVisible() && (await b.getAttribute("aria-expanded")) === "false") await b.click(); };
 /** 학생 › 조건 줄 연도 고르기(PR #32). 같은 창에서는 고른 연도가 남으므로 02 는 늘 올해로 되돌린 뒤 찍는다 */
 const pickYear = (v: string) => async (page: Page) => { await openCond(page); await page.locator(".cond").getByLabel("연도", { exact: true }).selectOption(v); await settle(page); };
-/** 평가 대시보드 학생 상세·학생 리포트 아래의 '와이즈만 모의고사' 칸(문서 61, 읽기만)을 화면 안으로 굴림 */
+/** 평가 대시보드 학생 상세·학생 리포트 아래의 '작업공간 A 모의고사' 칸(문서 61, 읽기만)을 화면 안으로 굴림 */
 const toMockRead = async (page: Page) => {
   const box = page.locator(".mr").first();
   if (!(await box.count())) return; // 모의고사 열람 권한이 없는 계정은 칸이 없다
@@ -199,11 +199,11 @@ const SCREENS: Screen[] = [
   ...["users", "org", "logs"].map((k, i) => ({ key: `6${i}_관리_${k}`, path: () => `/#/weiz/admin/${k}` })),
   // 입시(영재학교·과학고, 운영에서는 숨김 — 이 시험 DB 에서만 켬): 왼쪽 화면 목록 6개(6-2 ⑤)
   ...["", "bulk", "exemplars", "materials", "settings", "guide"].map((k, i) => ({ key: `8${i}_입시_${k || "list"}`, path: () => `/#/weiz/admission${k ? "/" + k : ""}` })),
-  { key: "70_연세_홈", path: () => "/#/yonsei/home" },
-  { key: "71_연세_학생", path: () => "/#/yonsei/students" },
-  { key: "72_연세_내신", path: () => "/#/yonsei/naesin/input" },
-  { key: "73_연세_기출", path: () => "/#/yonsei/naesin/qinput" },
-  { key: "74_연세_관리", path: () => "/#/yonsei/admin/users" },
+  { key: "70_작업공간 B_홈", path: () => "/#/yonsei/home" },
+  { key: "71_작업공간 B_학생", path: () => "/#/yonsei/students" },
+  { key: "72_작업공간 B_내신", path: () => "/#/yonsei/naesin/input" },
+  { key: "73_작업공간 B_기출", path: () => "/#/yonsei/naesin/qinput" },
+  { key: "74_작업공간 B_관리", path: () => "/#/yonsei/admin/users" },
 ];
 
 /** 화면이 다 그려질 때까지: 불러오는 중 없음 + 서버 요청이 잠잠함 */
@@ -212,7 +212,7 @@ async function settle(page: Page): Promise<void> {
   await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
 }
-/** 내신 조건 줄(성적·기출 분석이 같이 씀)에서 송도 · 올해 · 가상중 · 2학년 · 1학기 중간 */
+/** 내신 조건 줄(성적·기출 분석이 같이 씀)에서 소라 · 올해 · 가상중 · 2학년 · 1학기 중간 */
 async function pick(page: Page, area: "naesin" | "analysis"): Promise<void> {
   await openCond(page);
   const cond = page.locator(".cond");

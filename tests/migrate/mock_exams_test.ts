@@ -48,9 +48,9 @@ function exam(id: number, year: number, round: number, title: string, who: numbe
   return { id, year, round, config, students };
 }
 const EXAMS = [
-  exam(1, 2027, 1, "와이즈만 전국 모의고사", [0, 1, 2, 5, 6, 7, 8, 9, 10, 11]),
-  exam(2, 2027, 2, "와이즈만 전국 모의고사", [0, 1, 3, 5, 6, 8, 9, 10]),
-  exam(3, 2028, 1, "와이즈만 11.07 모의고사", [0, 1, 2, 3, 4]),
+  exam(1, 2027, 1, "가상 전국 모의고사", [0, 1, 2, 5, 6, 7, 8, 9, 10, 11]),
+  exam(2, 2027, 2, "가상 전국 모의고사", [0, 1, 3, 5, 6, 8, 9, 10]),
+  exam(3, 2028, 1, "가상 11.07 모의고사", [0, 1, 2, 3, 4]),
   exam(4, 2028, 3, "1학년 11.21 형성평가", [1, 4]),
 ];
 
@@ -87,8 +87,8 @@ function recorder() {
 
 Deno.test("옛 모의고사 시험·응시·점수 옮겨 오기(4-D)", async (t) => {
   await setSource(EXAMS);
-  // 지금 명부(실서버와 같은 모양): 가람(송도·중2 → 입학 2025)·나래(한강(김포), 학교명 있음, 입학 연도 없음) + 명부에만 있는 다숨(청라)·바름(청라)
-  for (const [name, center, school, entry] of [["가람", "송도", "송도중", 2025], ["나래", "한강(김포)", "김포중", null], ["다숨", "청라", "", 2025], ["바름", "청라", "", 2025]] as const) {
+  // 지금 명부(실서버와 같은 모양): 가람(소라·중2 → 입학 2025)·나래(달빛(지역), 학교명 있음, 입학 연도 없음) + 명부에만 있는 다숨(다래)·바름(다래)
+  for (const [name, center, school, entry] of [["가람", "송도", "소라중", 2025], ["나래", "한강(김포)", "김포중", null], ["다숨", "청라", "", 2025], ["바름", "청라", "", 2025]] as const) {
     await sql`insert into people.students (workspace_id, name, center_id, school_name, entry_year, created_by) values ('weiz', ${name}, ${await centerId(center)}, ${school}, ${entry}, 'test')`;
   }
   const base = await C();
@@ -109,7 +109,7 @@ Deno.test("옛 모의고사 시험·응시·점수 옮겨 오기(4-D)", async (t
     eq(plan0.exam_actions, { new: 4 });
     eq([plan0.centers.texts, plan0.centers.current, plan0.centers.past_new], [7, 3, 4]);
     eq(plan0.centers.map.find((m: J) => m.text === "한강").to, "한강(김포)");
-    eq(plan0.centers.map.find((m: J) => m.text === "세종").kind, "past", "옛 '세종'은 와이즈만 과거 자료용(연세국제 세종 아님)");
+    eq(plan0.centers.map.find((m: J) => m.text === "세종").kind, "past", "옛 '별빛'은 작업공간 A 과거 자료용(작업공간 B 별빛 아님)");
     eq(plan0.takers.by_action, { link: 2, keep_our: 4, keep: 6 });
     eq(plan0.takers.unmatched_our_by_last_year, { 2027: 1, 2028: 3 });
     eq([plan0.takers.new_students, plan0.takers.roster_linked, plan0.takers.roster_same_name_any_center], [0, 2, 2]);
@@ -137,7 +137,7 @@ Deno.test("옛 모의고사 시험·응시·점수 옮겨 오기(4-D)", async (t
     const n = await C();
     eq([n.centers - base.centers, n.students - base.students, n.aliases, n.exams, n.attempts], [4, 0, 2, 4, 25]);
     eq(n.keep, 25 - 7, "잇는 2명(가람 3줄·나래 4줄) 밖은 보존용 기록");
-    eq((await sql`select count(*)::int as n from org.centers where workspace_id = 'yonsei'`)[0].n, 1, "연세국제 센터는 그대로");
+    eq((await sql`select count(*)::int as n from org.centers where workspace_id = 'yonsei'`)[0].n, 1, "작업공간 B 센터는 그대로");
     eq((await sql`select count(*)::int as n from assess.attempts a join org.centers c on c.id = a.center_id where c.kind = 'current' and a.student_id is null`)[0].n, 7, "우리 센터 보존용(기본 옵션): 다솜 2·라온 2·마루 2·하람 1");
     eq((await sql`select title, in_mock_total from assess.assessments where round = 3`)[0], { title: "1학년 11.21 형성평가", in_mock_total: false });
     eq((await sql`select count(*)::int as n from people.student_tracks`)[0].n, 0, "어떤 학생 구분에도 넣지 않음");
@@ -256,11 +256,11 @@ Deno.test("옛 모의고사 시험·응시·점수 옮겨 오기(4-D)", async (t
   });
 
   await t.step("M-2: 같은 이름 명부 학생이 다른 우리 센터에 있으면 새 학생을 만들지 않고 막음 → 확인 결과로 그 학생에 잇기", async () => {
-    const extra = [...structuredClone(EXAMS), exam(5, 2028, 2, "와이즈만 11.21 모의고사", [12, 13])];
+    const extra = [...structuredClone(EXAMS), exam(5, 2028, 2, "가상 11.21 모의고사", [12, 13])];
     await setSource(extra);
     const d3 = await extract(job, URL);
     const p = await preview(job, URL, d3, { new_students: [2028] }) as J;
-    eq(p.blockers.ambiguous_takers, 1, "바름(옛 송도) — 명부 바름은 청라");
+    eq(p.blockers.ambiguous_takers, 1, "바름(옛 소라) — 명부 바름은 다래");
     eq(p.review.filter((x: J) => x.kind === "ambiguous").map((x: J) => x.takes[0]), [{ year: 2028, round: 2, no: 1, center: "송도" }]);
     ok(p.warnings.length === 1 && p.warnings[0].includes("잇지 못한 우리 센터 응시자 1명"), JSON.stringify(p.warnings));
     const before = await C();

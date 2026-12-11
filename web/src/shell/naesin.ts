@@ -69,8 +69,8 @@ export function naesinMenu(app: App): View {
   const missing = unknownScreen("내신", want, [...NAESIN_SCREENS.map((s) => s.key), "log", ...Object.keys(PAPER_KEYS)],
     { href: href(app.ws, "naesin"), label: scoreOn ? "‘성적 입력’ 화면으로 가기" : "‘문항 입력’ 화면으로 가기" });
   if (missing) return { side: nav(app, scoreOn, paperOn, "", app.route.q), main: missing };
-  // 주소 조건은 묶음마다 그 묶음이 처음 목록을 받은 뒤 넣는다: 성적 입력(송도)에서 [문항 입력]을 누르면 기출 분석이 아직 목록을 받기 전이라
-  // 한 번에 넣으면 기출 분석이 기본 센터(청라)로 열렸다(12-11 사진 점검). 주소가 바뀌었거나 묶음을 옮겼거나 작업공간이 바뀌면 그 묶음에 넣을 일이 생긴다.
+  // 주소 조건은 묶음마다 그 묶음이 처음 목록을 받은 뒤 넣는다: 성적 입력(소라)에서 [문항 입력]을 누르면 기출 분석이 아직 목록을 받기 전이라
+  // 한 번에 넣으면 기출 분석이 기본 센터(다래)로 열렸다(12-11 사진 점검). 주소가 바뀌었거나 묶음을 옮겼거나 작업공간이 바뀌면 그 묶음에 넣을 일이 생긴다.
   if (qChanged("naesin", app.route.q) || pend.ws !== app.ws) { pend.n = pend.a = true; pend.ws = app.ws; }
   if (pend.paper !== paper) { if (paper) pend.a = true; else pend.n = true; pend.paper = paper; }
   if (pend.n && N.boot && N.ws === app.ws) { applyQ(app.route.q, false); pend.n = false; }
