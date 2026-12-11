@@ -214,8 +214,14 @@ export async function saveAnswers(
     return (cur.get(i.title) ?? "").trim() !== i.answer.trim();
   });
   if (!ch.length) return { saved: 0 };
-  const [ts] = await tx`select greatest(now(), coalesce(${curMaxAt}::timestamptz + interval '1 microsecond', now())) as at`;
-  await tx`insert into admission.interview_answers ${tx(ch.map((i) => ({ track_id: ctx.track_id, kind, question_title: i.title, answer: i.answer, updated_at: ts.at })) as never)}
+  await tx`with mx as (
+      select greatest(now(), coalesce(max(updated_at) + interval '1 microsecond', now())) as at
+      from admission.interview_answers
+      where track_id = ${ctx.track_id} and kind = ${kind} and question_title = any(${[...ok]}::text[])
+    )
+    insert into admission.interview_answers (track_id, kind, question_title, answer, updated_at)
+    select ${ctx.track_id}, ${kind}, v.title, v.answer, mx.at
+    from unnest(${ch.map((i) => i.title)}::text[], ${ch.map((i) => i.answer)}::text[]) as v(title, answer), mx
     on conflict (track_id, kind, question_title) do update set answer = excluded.answer, updated_at = excluded.updated_at`;
   await log(tx, by, `예상질문 답 저장(${IQ_KO[kind]})`, { track_id: ctx.track_id, count: ch.length }, ctx.workspace_id, AREA);
   return { saved: ch.length };
