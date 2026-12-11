@@ -5,6 +5,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { usableCenter } from "../../lib/centers.ts";
 import { naesinReady } from "../../lib/naesin_rows.ts";
 import { email as cleanEmail, fail, sha256, str, strIn } from "../../lib/util.ts";
+import { boolOpt, optPosInt, posInt, sortInt, stampOpt, strOpt, uuidIn } from "../../lib/admin_check.ts";
 import { phoneIn } from "../../lib/contact.ts";
 
 type B = Record<string, unknown>;
@@ -13,11 +14,13 @@ const ROLES = ["admin", "editor", "viewer"] as const;
 const STATUS_KO: Record<string, string> = { approved: "승인", pending: "승인 대기", blocked: "차단" };
 const ROLE_KO: Record<string, string> = { admin: "관리", editor: "입력", viewer: "열람" };
 
-async function needWs(tx: Tx, ws: string): Promise<void> {
+async function needWs(tx: Tx, raw: unknown): Promise<string> {
+  if (typeof raw !== "string") fail("작업공간 형식이 올바르지 않습니다.");
+  const ws = str(raw, 20);
   const [w] = await tx`select id from core.workspaces where id = ${ws}`;
   if (!w) fail("없는 작업공간입니다.");
+  return ws;
 }
-const int = (v: unknown, d = 0) => (Number.isFinite(Number(v)) ? Math.trunc(Number(v)) : d);
 /** 계정의 지금 상태 지문(판): 이름·상태·원장·영역 권한을 정해진 순서로 묶어 해시한 것.
  *  목록을 받을 때 같이 주고, 저장할 때 돌려받아 그사이 다른 창·다른 분이 같은 계정을 바꿨는지 알아본다(품질 97 재검수 6-1).
  *  DB 에 판 칸을 새로 만들지 않으려고 내용으로 만든다(같은 내용으로 되돌린 경우는 '안 바뀜'으로 본다 — 덮어써도 잃는 것이 없음). */
@@ -61,26 +64,43 @@ export default [
   defineAction({
     name: "userSave", who: "owner",
     run: async ({ tx, body: b, me }) => {
+      if (typeof b.email !== "string") fail("이메일 형식이 올바르지 않습니다.");
       const email = cleanEmail(b.email);
-      const status = (STATUS as readonly string[]).includes(String(b.status)) ? String(b.status) : "approved";
-      const isOwner = b.is_owner === true;
+      if (typeof b.status !== "string" || !(STATUS as readonly string[]).includes(b.status)) {
+        return fail("계정 상태가 올바르지 않습니다.");
+      }
+      const status: string = b.status;
+      const isOwner = boolOpt(b.is_owner, false, "원장 권한");
+      const rawName = strOpt(b.name, "이름");
+      const stamp = stampOpt(b.stamp);
       if (email === me.email && (!isOwner || status !== "approved")) fail("자기 자신의 원장 권한·승인 상태는 바꿀 수 없습니다.");
 
       const areas = await tx`select workspace_id, area, uses_centers from core.workspace_areas`;
       const cens = await tx`select id::int as id, workspace_id, name, kind from org.centers`;
+      if (b.memberships !== undefined && b.memberships !== null && !Array.isArray(b.memberships)) {
+        fail("권한 목록 형식이 올바르지 않습니다.");
+      }
       const list = Array.isArray(b.memberships) ? b.memberships.slice(0, 100) : [];
       const rows: { workspace_id: string; area: string; role: string; center_ids: number[] | null }[] = [];
       const seen = new Set<string>();
-      for (const raw of list as B[]) {
-        const ws = str(raw.workspace_id, 20), ar = str(raw.area, 30), role = String(raw.role);
+      for (const raw of list) {
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) fail("권한 항목 형식이 올바르지 않습니다.");
+        const item = raw as B;
+        if (typeof item.workspace_id !== "string" || typeof item.area !== "string" || typeof item.role !== "string") {
+          return fail("권한 항목 형식이 올바르지 않습니다.");
+        }
+        const ws = str(item.workspace_id, 20), ar = str(item.area, 30), role: string = item.role;
         const def = areas.find((a) => a.workspace_id === ws && a.area === ar);
         if (!def) fail(`없는 영역입니다: ${ws}/${ar}`);
         if (!(ROLES as readonly string[]).includes(role)) fail("권한 단계가 올바르지 않습니다.");
         if (seen.has(ws + "/" + ar)) continue;
         seen.add(ws + "/" + ar);
         let centerIds: number[] | null = null;
-        if (def!.uses_centers && Array.isArray(raw.center_ids)) {
-          centerIds = [...new Set((raw.center_ids as unknown[]).map(Number))];
+        if (item.center_ids !== undefined && item.center_ids !== null && !Array.isArray(item.center_ids)) {
+          fail("센터 목록 형식이 올바르지 않습니다.");
+        }
+        if (def!.uses_centers && Array.isArray(item.center_ids)) {
+          centerIds = [...new Set((item.center_ids as unknown[]).map((x) => posInt(x, "센터 번호")))];
           for (const id of centerIds) {
             if (!cens.some((c) => c.id === id && c.workspace_id === ws)) fail("작업공간에 없는 센터입니다.");
             if (cens.some((c) => c.id === id && c.kind !== "current")) fail("과거 자료용 센터는 권한 범위로 고를 수 없습니다.");
@@ -92,13 +112,13 @@ export default [
 
       // 계정 줄을 잠그고 읽는다: 두 창이 동시에 저장해도 차례로 처리돼, 뒤 저장은 앞 저장으로 바뀐 지문을 보고 거절된다
       const [before] = await tx`select name, status, is_owner from core.users where email = ${email} for update`;
-      const name = strIn(b.name, 60, "이름은", before?.name);
-      if (typeof b.stamp === "string") {
-        if (!b.stamp && before) fail(ALREADY, 409, USER_CHANGED);
-        if (b.stamp && !before) fail("그사이 이 계정이 삭제되었습니다. 목록을 새로 불러와 주세요.", 409, USER_CHANGED);
-        if (b.stamp && before) {
+      const name = strIn(rawName, 60, "이름은", before?.name);
+      if (stamp !== undefined) {
+        if (!stamp && before) fail(ALREADY, 409, USER_CHANGED);
+        if (stamp && !before) fail("그사이 이 계정이 삭제되었습니다. 목록을 새로 불러와 주세요.", 409, USER_CHANGED);
+        if (stamp && before) {
           const mems = await tx`select workspace_id, area, role, center_ids from core.memberships where email = ${email}`;
-          if ((await userStamp(before as never, mems as unknown as MemRow[])) !== b.stamp) {
+          if ((await userStamp(before as never, mems as unknown as MemRow[])) !== stamp) {
             fail("다른 창(또는 다른 분)이 이 계정을 먼저 바꿨습니다. 내 변경은 저장하지 않았습니다. [새로 불러오기]를 누른 뒤 다시 고쳐 주세요.", 409, USER_CHANGED);
           }
         }
@@ -107,7 +127,7 @@ export default [
         const [{ n }] = await tx`select count(*)::int as n from core.users where is_owner and status = 'approved' and email <> ${email}`;
         if (n === 0) fail("원장 계정이 최소 1개는 있어야 합니다.");
       }
-      if (b.stamp === "") {
+      if (stamp === "") {
         // 새 계정: 두 창에서 같은 이메일을 동시에 등록하면 먼저 들어간 것만 남기고 뒤는 거절(잠글 줄이 아직 없으므로 넣기로 가림)
         const [ins] = await tx`insert into core.users (email, name, is_owner, status) values (${email}, ${name}, ${isOwner}, ${status})
                                on conflict (email) do nothing returning email`;
@@ -134,14 +154,16 @@ export default [
   defineAction({
     name: "userDelete", who: "owner",
     run: async ({ tx, body, me }) => {
+      if (typeof body.email !== "string") fail("이메일 형식이 올바르지 않습니다.");
       const email = cleanEmail(body.email);
+      const stamp = stampOpt(body.stamp);
       if (email === me.email) fail("자기 자신은 삭제할 수 없습니다.");
       // 편집 창을 연 뒤 다른 창이 이 계정을 바꿨으면(승인·권한 주기 등) 모르고 지우지 않는다(검수 R-13). stamp 없는 옛 화면은 예전처럼
-      if (typeof body.stamp === "string" && body.stamp) {
+      if (stamp) {
         const [cur] = await tx`select name, status, is_owner from core.users where email = ${email} for update`;
         if (cur) {
           const mems = await tx`select workspace_id, area, role, center_ids from core.memberships where email = ${email}`;
-          if ((await userStamp(cur as never, mems as unknown as MemRow[])) !== body.stamp) {
+          if ((await userStamp(cur as never, mems as unknown as MemRow[])) !== stamp) {
             fail("다른 창(또는 다른 분)이 이 계정을 먼저 바꿨습니다. 지우지 않았습니다. [새로 불러오기]를 누른 뒤 다시 확인해 주세요.", 409, USER_CHANGED);
           }
         }
@@ -156,8 +178,8 @@ export default [
   // 명부: 센터·학교·강사 -------------------------------------------------
   defineAction({
     name: "orgList", who: "owner",
-    run: async ({ tx, ws }) => {
-      await needWs(tx, ws);
+    run: async ({ tx, body: b }) => {
+      const ws = await needWs(tx, b.ws);
       const centers = await tx`select id::int as id, name, sort, active, kind from org.centers where workspace_id = ${ws} order by kind, sort, name`;
       const schools = await tx`select id::int as id, center_id::int as center_id, name, level, sort, active
                                from org.schools where workspace_id = ${ws} order by level, sort, name`;
@@ -168,16 +190,20 @@ export default [
 
   defineAction({
     name: "centerSave", who: "owner",
-    run: async ({ tx, body: b, me, ws }) => {
-      await needWs(tx, ws);
-      const [oldC] = b.id != null ? await tx`select name from org.centers where id = ${int(b.id)} and workspace_id = ${ws}` : [];
-      const name = strIn(b.name, 40, "센터 이름은", oldC?.name);
+    run: async ({ tx, body: b, me }) => {
+      const ws = await needWs(tx, b.ws);
+      const id = b.id === undefined || b.id === null ? null : posInt(b.id, "센터 번호");
+      const rawName = strOpt(b.name, "센터 이름");
+      const sort = sortInt(b.sort);
+      const active = boolOpt(b.active, true, "사용 여부");
+      stampOpt(b.stamp);
+      const [oldC] = id != null ? await tx`select name from org.centers where id = ${id} and workspace_id = ${ws}` : [];
+      const name = strIn(rawName, 40, "센터 이름은", oldC?.name);
       if (!name) fail("센터 이름을 입력하세요.");
-      const sort = int(b.sort), active = b.active !== false;
       try {
-        if (b.id != null) {
+        if (id != null) {
           const [r] = await tx`update org.centers set name = ${name}, sort = ${sort}, active = ${active}
-                               where id = ${int(b.id)} and workspace_id = ${ws} returning id`;
+                               where id = ${id} and workspace_id = ${ws} returning id`;
           if (!r) fail("없는 센터입니다.", 404, "not_found");
         } else {
           await tx`insert into org.centers (workspace_id, name, sort, active) values (${ws}, ${name}, ${sort}, ${active})`;
@@ -190,26 +216,30 @@ export default [
 
   defineAction({
     name: "schoolSave", who: "owner",
-    run: async ({ tx, body: b, me, ws }) => {
-      await needWs(tx, ws);
-      const level = String(b.level);
-      if (!["초", "중", "고"].includes(level)) fail("학교급은 초·중·고 중 하나입니다.");
-      const centerId = b.center_id == null || b.center_id === "" ? null : int(b.center_id);
+    run: async ({ tx, body: b, me }) => {
+      const ws = await needWs(tx, b.ws);
+      const id = b.id === undefined || b.id === null ? null : posInt(b.id, "학교 번호");
+      if (typeof b.level !== "string" || !["초", "중", "고"].includes(b.level)) return fail("학교급은 초·중·고 중 하나입니다.");
+      const level: string = b.level;
+      const centerId = optPosInt(b.center_id, "센터 번호");
+      const rawName = strOpt(b.name, "학교 이름");
+      const sort = sortInt(b.sort);
+      const active = boolOpt(b.active, true, "사용 여부");
+      stampOpt(b.stamp);
       // 학교 줄을 먼저 잠근다(for update): 내신 줄 넣기·학교 바꾸기(학교 줄 for share)와 겹치면 차례로 처리돼, 아래 '내신 줄 수' 검사가 그사이 들어온 줄을 놓치지 않는다(검수 L-2)
-      const [old] = b.id != null ? await tx`select center_id::int as center_id, level, name from org.schools where id = ${int(b.id)} and workspace_id = ${ws} for update` : [];
-      const name = strIn(b.name, 40, "학교 이름은", old?.name);
+      const [old] = id != null ? await tx`select center_id::int as center_id, level, name from org.schools where id = ${id} and workspace_id = ${ws} for update` : [];
+      const name = strIn(rawName, 40, "학교 이름은", old?.name);
       if (!name) fail("학교 이름을 입력하세요.");
       await usableCenter(tx, ws, centerId, old?.center_id ?? null);
       // 내신 줄이 있는 학교는 센터·학교급을 바꾸지 못한다(내신 줄의 센터·학년과 어긋남, 작업 카드 5-B). 0014 전 DB 에서는 내신 줄이 없으므로 묻지 않는다.
       if (old && (old.center_id !== centerId || old.level !== level) && (await naesinReady(tx))) {
-        const [n] = await tx`select count(*)::int as n from assess.attempts where school_id = ${int(b.id)} and kind = 'naesin'`;
+        const [n] = await tx`select count(*)::int as n from assess.attempts where school_id = ${id} and kind = 'naesin'`;
         if (n.n > 0) fail(`이 학교에 내신 성적 ${n.n}줄이 있어 센터·학교급을 바꿀 수 없습니다. 이름·순서·사용 여부만 바꿀 수 있습니다.`, 409, "conflict");
       }
-      const sort = int(b.sort), active = b.active !== false;
       try {
-        if (b.id != null) {
+        if (id != null) {
           const [r] = await tx`update org.schools set name = ${name}, level = ${level}, center_id = ${centerId}, sort = ${sort}, active = ${active}
-                               where id = ${int(b.id)} and workspace_id = ${ws} returning id`;
+                               where id = ${id} and workspace_id = ${ws} returning id`;
           if (!r) fail("없는 학교입니다.", 404, "not_found");
         } else {
           await tx`insert into org.schools (workspace_id, center_id, name, level, sort, active)
@@ -223,29 +253,41 @@ export default [
 
   defineAction({
     name: "staffSave", who: "owner",
-    run: async ({ tx, body: b, me, ws }) => {
-      await needWs(tx, ws);
-      const [old] = b.id ? await tx`select center_id::int as center_id, phone, name, memo, subjects from org.staff where id = ${str(b.id, 40)} and workspace_id = ${ws}` : [];
-      const name = strIn(b.name, 40, "강사 이름은", old?.name);
+    run: async ({ tx, body: b, me }) => {
+      const ws = await needWs(tx, b.ws);
+      const id = b.id === undefined || b.id === null ? null : uuidIn(b.id, "강사 번호");
+      const rawName = strOpt(b.name, "강사 이름");
+      const rawEm = strOpt(b.email, "이메일");
+      const rawPhone = strOpt(b.phone, "연락처");
+      const rawMemo = strOpt(b.memo, "메모");
+      const active = boolOpt(b.active, true, "사용 여부");
+      const centerId = optPosInt(b.center_id, "센터 번호");
+      stampOpt(b.stamp);
+      if (b.subjects !== undefined && b.subjects !== null && !Array.isArray(b.subjects)) {
+        fail("과목 목록 형식이 올바르지 않습니다.");
+      }
+      const rawSubs = Array.isArray(b.subjects) ? b.subjects : [];
+      for (const s of rawSubs) if (typeof s !== "string") fail("과목 이름 형식이 올바르지 않습니다.");
+      const [old] = id != null ? await tx`select center_id::int as center_id, phone, name, memo, subjects from org.staff where id = ${id} and workspace_id = ${ws}` : [];
+      const name = strIn(rawName, 40, "강사 이름은", old?.name);
       if (!name) fail("이름을 입력하세요.");
-      const em = str(b.email, 200) ? cleanEmail(b.email) : null;
+      const em = rawEm && rawEm.trim() ? cleanEmail(rawEm) : null;
       if (em) {
         const [u] = await tx`select email from core.users where email = ${em}`;
         if (!u) fail("등록된 계정의 이메일만 연결할 수 있습니다. 먼저 사용자에 등록하세요.");
       }
       // 예전에 들어간 긴 과목·과목 수·메모는 그대로 두면 받아 준다(검수 R-4)
       const oldSubs: string[] = Array.isArray(old?.subjects) ? old.subjects : [];
-      const subjects = Array.isArray(b.subjects) ? (b.subjects as unknown[]).map((s) => strIn(s, 20, "과목 이름은", oldSubs.includes(String(s ?? "").trim()) ? String(s).trim() : null)).filter(Boolean) : [];
+      const subjects = (rawSubs as string[]).map((s) => strIn(s, 20, "과목 이름은", oldSubs.includes(s.trim()) ? s.trim() : null)).filter(Boolean);
       if (subjects.length > 10 && subjects.length > oldSubs.length) fail(`과목은 10개까지입니다(지금 ${subjects.length}개). 줄여서 다시 저장해 주세요.`);
-      const memo = strIn(b.memo, 500, "메모는", old?.memo), active = b.active !== false;
-      const centerId = b.center_id == null || b.center_id === "" ? null : int(b.center_id);
-      const phone = phoneIn(strIn(b.phone, 30, "연락처는", old?.phone), old?.phone); // 원본 formatPhone(바뀐 때만, lib/contact.ts). 30자를 넘으면 자르지 않고 거절(검수 R-10)
+      const memo = strIn(rawMemo, 500, "메모는", old?.memo);
+      const phone = phoneIn(strIn(rawPhone, 30, "연락처는", old?.phone), old?.phone); // 원본 formatPhone(바뀐 때만, lib/contact.ts). 30자를 넘으면 자르지 않고 거절(검수 R-10)
       await usableCenter(tx, ws, centerId, old?.center_id ?? null);
       try {
-        if (b.id) {
+        if (id != null) {
           const [r] = await tx`update org.staff set name = ${name}, email = ${em}, phone = ${phone}, subjects = ${subjects},
                                  memo = ${memo}, active = ${active}, center_id = ${centerId}, updated_at = now()
-                               where id = ${str(b.id, 40)} and workspace_id = ${ws} returning id`;
+                               where id = ${id} and workspace_id = ${ws} returning id`;
           if (!r) fail("없는 강사입니다.", 404, "not_found");
         } else {
           await tx`insert into org.staff (workspace_id, name, email, phone, subjects, memo, active, center_id)
@@ -260,8 +302,8 @@ export default [
   defineAction({
     name: "logList", who: "owner",
     run: async ({ tx, body: b }) => {
-      const q = str(b.q, 60);
-      const act = str(b.filter_action, 30);
+      const q = str(strOpt(b.q, "검색어"), 60);
+      const act = str(strOpt(b.filter_action, "기록 종류"), 30);
       const like = "%" + q.replace(/[\\%_]/g, (m) => "\\" + m) + "%";
       const rows = await tx`
         select l.id::int as id, l.at, l.email, coalesce(u.name, '') as name, l.workspace_id, l.area, l.action, l.detail
