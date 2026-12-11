@@ -57,7 +57,7 @@ test("준비: 영역 켜기(시험에서만)·학생 24명·실전특강 반·�
   const centers = (await call(request, S.owner, "me")).centers as J[];
   const cid = (n: string) => centers.find((c) => c.name === n).id;
   S.ids = [];
-  for (const [i, n] of NAMES.entries()) S.ids.push((await call(request, S.owner, "studentSave", { name: n, center_id: cid(i < 12 ? "송도" : i < 20 ? "청라" : "한강(김포)") })).id);
+  for (const [i, n] of NAMES.entries()) S.ids.push((await call(request, S.owner, "studentSave", { name: n, center_id: cid(i < 12 ? "송도" : i < 20 ? "청라" : "달빛(지역)") })).id);
   // 실전특강 반 두 개(W1반 = 앞 10명, W2반 = 다음 8명)
   await call(request, S.owner, "classSetup", { kind: "course", name: "2028 영재학교반" });
   const course = (await call(request, S.owner, "classMeta")).courses[0].id;
@@ -245,7 +245,7 @@ test("성적 추이: 학생 표가 원본과 같음 + 반·센터 평균 + 다�
   await expect(row1.locator("td").nth(4)).toHaveText(`${sub.N}명`);
   await shot(page, "58_모의_성적추이_반");
   await page.getByRole("button", { name: "센터", exact: true }).click();
-  await expect(page.locator(".mtrend thead")).toContainText("한강(김포)");
+  await expect(page.locator(".mtrend thead")).toContainText("달빛(지역)");
   await expect(page.locator(".mtrend thead")).not.toContainText("대치"); // 과거 자료용 센터는 센터 추이에 없음
   await shot(page, "59_모의_성적추이_센터");
   // 다른 분이 점수를 넣으면 안내만(자동으로 다시 그리지 않음) → [새로 고침]

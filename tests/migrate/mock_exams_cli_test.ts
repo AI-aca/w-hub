@@ -48,7 +48,7 @@ Deno.test("접속 주소 없이 supabase CLI 로: 미리 보기 → 시험 실�
   await sql.unsafe(`create role cli_login_postgres login password '${PASS}' valid until '${new Date(Date.now() + 10 * 60_000).toISOString()}'; grant postgres to cli_login_postgres;`);
   await sql.unsafe(`drop schema if exists mock cascade; create schema mock;
     create table mock.exams (id bigint primary key, year int not null, round int not null, config jsonb not null, students jsonb not null)`);
-  for (const e of [exam(1, 2027, 1, [["가온", "송도", ""], ["나린", "대치", ""], ["다올", "청라", ""]]), exam(2, 2028, 1, [["가온", "송도", "중2"], ["보람", "한강", "중1"], ["새봄", "송도", "초6"]])]) {
+  for (const e of [exam(1, 2027, 1, [["가온", "송도", ""], ["나린", "대치", ""], ["다올", "청라", ""]]), exam(2, 2028, 1, [["가온", "송도", "중2"], ["보람", "달빛", "중1"], ["새봄", "송도", "초6"]])]) {
     await sql`insert into mock.exams values (${e.id}, ${e.year}, ${e.round}, ${sql.json(e.config)}, ${sql.json(e.students)})`;
   }
   await sql`insert into people.students (workspace_id, name, center_id, entry_year, created_by) values ('weiz', '가온', (select id from org.centers where name = '송도'), 2025, 'test')`;

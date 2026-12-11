@@ -227,7 +227,13 @@ export default [
         } else {
           await tx`insert into org.centers (workspace_id, name, sort, active) values (${ws}, ${name}, ${sort}, ${active})`;
         }
-      } catch (e) { dup(e, "같은 이름의 센터가 이미 있습니다."); }
+      } catch (e) {
+        // 0021: 이름·옛 이름(aliases)이 다른 센터와 겹치면 centers_alias_clash, 옛 이름이 30개를 넘으면 centers_aliases_check
+        const c = (e as { constraint_name?: string; detail?: string }).constraint_name;
+        if (c === "centers_alias_clash") fail(`'${name}' 은(는) 다른 센터(${(e as { detail?: string }).detail ?? ""})의 이름이나 옛 이름으로 쓰이고 있습니다. 한 글자는 한 센터만 가리켜야 합니다.`);
+        if (c === "centers_aliases_check") fail("이 센터의 옛 이름이 너무 많습니다(30개까지). 관리자에게 옛 이름 정리를 요청해 주세요.");
+        dup(e, "같은 이름의 센터가 이미 있습니다.");
+      }
       await log(tx, me.email, "센터 변경", { name, active }, ws);
       return { ok: true };
     },

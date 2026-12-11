@@ -83,6 +83,8 @@ bash tests/local/db_reset.sh
 bash tests/local/db_reset.sh
 (cd tests/migrate && npx deno test -A -q weiz2028_test.ts)
 bash tests/local/db_reset.sh
+(cd tests/migrate && npx deno test -A -q center_match_test.ts)
+bash tests/local/db_reset.sh
 (cd tests/migrate && npx deno test -A -q mock_exams_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/migrate && npx deno test -A -q mock_exams_cli_test.ts)
