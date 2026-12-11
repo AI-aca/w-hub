@@ -56,7 +56,7 @@ function preview(app: App): void {
 async function runImport(app: App): Promise<void> {
   const all = IM.plan?.groups ?? [];
   if (!all.length || IM.busy) return;
-  if (!(await confirmP("가져오기 실행", `${centerName()}(으)로 시험 ${all.length}개를 가져옵니다. 같은 시험의 기존 문항은 교체됩니다(바뀌기 전 내용은 직전 저장본으로 남습니다). 진행할까요?`, "가져오기"))) return;
+  if (!(await confirmP("가져오기 실행", `${centerName()}(으)로 시험 ${all.length}개를 가져옵니다. 같은 시험의 기존 문항은 교체됩니다. 진행할까요?`, "가져오기"))) return;
   IM.busy = true; app.redraw();
   let done = 0, qs = 0;
   try {
@@ -80,7 +80,7 @@ export function importBox(app: App): TemplateResult {
   return card("기록 가져오기", html`
     <div class="an-tools">${filePick({ name: "가져올 파일 고르기", accept: ".xlsx,.csv,.tsv", multiple: true, onFiles: (fs) => pick(app, fs) })}
       <button class="btn" ?disabled=${!IM.files.length || IM.busy} @click=${() => preview(app)}>미리보기</button>
-      <button class="btn" ?disabled=${!IM.plan?.groups.length || !!IM.plan?.newSchools.length || IM.busy} @click=${() => void runImport(app)}>가져오기 실행</button></div>
+      <button class="btn pri" ?disabled=${!IM.plan?.groups.length || !!IM.plan?.newSchools.length || IM.busy} @click=${() => void runImport(app)}>가져오기 실행</button></div>
     ${IM.files.map((f, i) => !f.kind ? html`<div class="note">－ ${f.name} · 학교·학기·중간/기말·학년 제목 줄이 없어 건너뜀 (분석 보고서 탭 등)</div>`
       : html`<div>✔ ${f.name} · ${f.kind === "question" ? "문항" : "총평"} ${f.grid.length - 1}행 · 과목
         <select class="sel" style="width:auto" aria-label=${`${f.name} 과목`} @change=${(e: Event) => { IM.files[i].subject = (e.target as HTMLSelectElement).value; IM.files[i].guessed = true; IM.plan = null; IM.info = ""; app.redraw(); }}>
