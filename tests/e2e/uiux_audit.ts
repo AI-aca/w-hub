@@ -1,12 +1,17 @@
 // 화면 한 장의 접근성·화면 기준 자동 검사(새 도구 없이 브라우저 안에서 직접 잰다). uiux.spec.ts 가 쓴다. 기준: docs/화면_기준.md 6절.
 // 위반(findings)은 '규칙 + 요소 모양(sig)'으로 적는다. sig 에는 학생 이름 같은 자료 글자를 넣지 않는다(자료가 바뀌어도 같은 위반은 같은 sig).
 // 글자 모음(texts)은 보고서용(단추·탭·표 머리·빈 화면 안내·영어 낱말)이고 시험을 빨강으로 만들지 않는다.
+// 화면_기준 6-2 보강(2026-12-10): ① 글칸_손잡이 ② 왼쪽_조건칸·왼쪽본문_중복 ③ 규격_높이·규격_글자 ④ 금지_문구·영어_낱말 — ① 과 ④ 금지_문구는 기준 파일 예외 없이 늘 빨강(STRICT).
+export const STRICT = new Set(["글칸_손잡이", "금지_문구", "머리_제목", "머리_경로", "주_단추_하나", "표_꺾임", "가로_넘침", "표_카드밖", "표_겹침"]);
+// 영어_낱말은 기준 파일로 센다(관리 › 변경 기록의 계정 글자·입시 설정의 AI 지시문 자리 표시처럼 자료에서 오는 낱말이 남아 있어서 — 줄이는 것만 허용)
 import type { Page } from "@playwright/test";
 
 export type Finding = { rule: string; sig: string; n: number; sample: string };
 
-export async function audit(page: Page): Promise<{ findings: Finding[]; texts: Record<string, string[]> }> {
-  return await page.evaluate(() => {
+/** wide=true(uiux.spec 전체 점검)일 때만 규격_높이·규격_글자·영어_낱말을 본다 — 아직 다시 만들지 않은 화면이 많아 기준 파일로 세고 줄여 간다.
+ *  화면마다의 시험(clean)은 늘 0건이어야 하는 규칙만 본다. */
+export async function audit(page: Page, wide = false): Promise<{ findings: Finding[]; texts: Record<string, string[]> }> {
+  return await page.evaluate((wide) => {
     const out = new Map<string, { rule: string; sig: string; n: number; sample: string }>();
     const vis = (el: Element) => {
       const r = el.getBoundingClientRect();
@@ -92,11 +97,165 @@ export async function audit(page: Page): Promise<{ findings: Finding[]; texts: R
     }
     // 8. 가로 넘침: 페이지 전체가 옆으로 밀리거나, 위쪽 띠(메뉴)가 화면 밖으로 나감
     if (document.documentElement.scrollWidth > innerWidth + 1) add("가로_넘침", document.body, "페이지");
+    // 19 ①·②(4장 3번, 12-11 표 상자): 본문(.content)도 옆으로 밀리면 안 되고, 표는 자기를 감싼 카드 오른쪽 밖으로 보이면 안 된다(표 상자 안에서만 밀림).
+    //   표를 오른쪽 끝까지 민 상태에서도 다시 잰다(아래 19 ③). 예외 0건(STRICT).
+    const boxChecks = (when: string) => {
+      for (const c of document.querySelectorAll(".content")) if (vis(c) && c.scrollWidth > c.clientWidth + 1) add("가로_넘침", c, `본문 ${when}`);
+      for (const t of document.querySelectorAll(".main table")) {
+        if (!vis(t)) continue;
+        const card = t.closest(".card");
+        if (!card) continue;
+        let right = t.getBoundingClientRect().right; // 보이는 오른쪽 끝 = 표와 카드 사이 잘라 보이는 상자들로 자른 값
+        for (let el = t.parentElement; el && el !== card; el = el.parentElement) if (getComputedStyle(el).overflowX !== "visible") right = Math.min(right, el.getBoundingClientRect().right);
+        if (getComputedStyle(card).overflowX !== "visible") right = Math.min(right, card.getBoundingClientRect().right);
+        if (right > card.getBoundingClientRect().right + 1) add("표_카드밖", t, when, `${Math.round(right - card.getBoundingClientRect().right)}px`);
+      }
+    };
+    boxChecks("처음");
     for (const el of document.querySelectorAll(".top *")) if (vis(el) && el.getBoundingClientRect().right > innerWidth + 1) { add("가로_넘침", el, "위쪽 띠"); break; }
     const main = document.querySelector(".main");
-    if (main && main.getBoundingClientRect().width < 420) add("본문_좁음", main, "420px 미만");
+    // 본문이 왼쪽 칸에 밀려 좁아진 것만(휴대폰 390px 는 화면 자체가 좁으므로 뺀다)
+    if (main && innerWidth >= 600 && main.getBoundingClientRect().width < 420) add("본문_좁음", main, "420px 미만");
     // 9. 표 머리 없는 표
     for (const el of document.querySelectorAll("table")) if (vis(el) && !el.querySelector("th")) add("표_머리없음", el);
+
+    // 10. (6-2 ①) 글 칸 손잡이: 잡아 늘리는 손잡이가 있는 글 칸
+    for (const el of document.querySelectorAll("textarea")) if (vis(el) && getComputedStyle(el).resize !== "none") add("글칸_손잡이", el, getComputedStyle(el).resize);
+    // 11. (6-2 ②) 왼쪽에는 화면 목록·옆 건 명단만: 조건 칸(select·input)이 있으면 위반(한 건을 연 화면의 명단 찾기 칸 [data-find] 만 예외)
+    for (const el of document.querySelectorAll(".side select, .side input:not([type=hidden])")) if (vis(el) && !el.hasAttribute("data-find")) add("왼쪽_조건칸", el, nameOf(el));
+    // 12. (6-2 ②) 왼쪽과 본문에 같은 항목(목록 표의 첫 칸 글)이 셋 넘게 겹치면 같은 명단을 두 번 보인 것
+    {
+      const sideT = new Set([...document.querySelectorAll(".side a.item .tx")].filter(vis).map(text).filter((t) => t.length > 1));
+      const mainT = [...document.querySelectorAll(".main table tbody tr > :first-child")].filter(vis).map(text);
+      const dup = mainT.filter((t) => sideT.has(t)).length;
+      if (dup > 3) add("왼쪽본문_중복", document.querySelector(".side") ?? document.body, `${dup}건`);
+    }
+    // 13. (6-2 ③) 칸·단추 규격(4-2·4-4): 단추 34px(작은 단추 .sm 28px), 일반 칸 34px — 표 안 칸(30px)·인쇄 본은 뺀다. 글자 크기는 6단계(+단추 13px)
+    const SIZES = new Set([11, 12, 13, 13.5, 14, 19, 22]);
+    if (wide) {
+    const inPrint = (el: Element) => !!el.closest(".rp-page, .mrp, .print, svg, .gatebox, .top");
+    for (const el of document.querySelectorAll(".btn")) {
+      if (!vis(el) || inPrint(el)) continue;
+      const h = Math.round(el.getBoundingClientRect().height), want = el.classList.contains("sm") ? 28 : 34;
+      if (Math.abs(h - want) > 1) add("규격_높이", el, `${h}px`, nameOf(el));
+    }
+    for (const el of document.querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]):not([type=color]),select")) {
+      if (!vis(el) || inPrint(el) || el.closest("table")) continue;
+      const h = Math.round(el.getBoundingClientRect().height);
+      if (Math.abs(h - 34) > 1) add("규격_높이", el, `${h}px`, nameOf(el));
+    }
+    for (const el of textEls) {
+      if (!vis(el) || inPrint(el)) continue;
+      const px = Math.round(parseFloat(getComputedStyle(el).fontSize) * 2) / 2;
+      if (!SIZES.has(px)) add("규격_글자", el, `${px}px`, text(el));
+    }
+    }
+    // 14. (6-2 ④) 금지 문구: 숫자+단계 · 옮기는 중 · 준비 중 · ver · DB(인쇄 성적표 안은 원본 글자 대조라 뺀다)
+    {
+      const FORBID = /\d+\s?단계|옮기는 중|준비 중|\bver\b|\bDB\b/;
+      const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+        const p = n.parentElement, t = (n.textContent ?? "").trim();
+        if (!p || !t || !vis(p) || p.closest(".rp-page, .mrp, script, style")) continue;
+        const m = t.match(FORBID);
+        if (m) add("금지_문구", p, m[0], t);
+      }
+      for (const el of document.querySelectorAll("[placeholder],[title],[aria-label]")) {
+        if (!vis(el)) continue;
+        for (const a of ["placeholder", "title", "aria-label"]) { const m = (el.getAttribute(a) ?? "").match(FORBID); if (m) add("금지_문구", el, `${a} ${m[0]}`, el.getAttribute(a) ?? ""); }
+      }
+    }
+    // 15. (6-2 ④) 화면이 쓰는 글(단추·탭·제목·표 머리·안내·칸 이름)에 허용 밖 영어 낱말. 사람이 넣은 자료(표 본문·칸 값)는 보지 않는다.
+    if (wide) {
+      // 허용: 화면_기준 2-3 예외 + 반 약어(W1…) · 키 이름(Enter·Tab) · 파일·단위 이름(Excel·xlsx·MB) · AI
+      const OK = /^(W\d*|W-HUB|Google|PDF|PNG|JPG|ZIP|CSV|KSA|S-Core|OK|PC|A|B|C|D|S|T|AI|Enter|Tab|Esc|Shift|xlsx|MB|KB)$/; // Excel·Microsoft 는 '엑셀'로(미리 훑기 ⑩)
+      const ui = [...document.querySelectorAll("button, a.btn, a.item, [role=tab], h1, h2, h3, th, label, .lab, .note, .empty, .crumb, .chip, .cf-l, option")].filter((e) => vis(e) || e.tagName === "OPTION");
+      for (const el of ui) {
+        if (el.closest(".rp-page, .mrp, svg")) continue;
+        const words = (text(el).match(/[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]|[A-Za-z]/g) ?? []).filter((w) => !OK.test(w));
+        for (const w of words) add("영어_낱말", el, w, text(el));
+      }
+    }
+    // 16. (3장 3번, 12-11) 머리 규칙: 왼쪽 화면 목록이 있는 화면은 제목(h1) = 켜진 화면 이름, 경로 = 위 메뉴 이름(묶음이 있으면 '위 메뉴 › 묶음').
+    //     한 건을 연 화면(왼쪽 맨 위 '목록으로' 줄 .s1)은 빼고 본다. 예외 없이 0건(STRICT).
+    {
+      const on = document.querySelector(".side a.item.nav.on .tx");
+      const h1 = document.querySelector(".head h1");
+      if (on && h1 && !document.querySelector(".side .s1")) {
+        if (text(h1) !== text(on)) add("머리_제목", h1, "h1 ≠ 켜진 화면", `${text(h1)} / ${text(on)}`);
+        const menu = text(document.querySelector(".top .menu a.on") ?? document.body).trim();
+        const crumb = text(document.querySelector(".head .crumb") ?? document.body);
+        if (!document.querySelector(".head .crumb") || !(crumb === menu || crumb.startsWith(`${menu} › `)) || crumb.includes(text(on))) add("머리_경로", h1, "경로 ≠ 위 메뉴(› 묶음)", crumb);
+      }
+    }
+    // 17. (3장 3번·4장 4번, 미리 훑기 ⑦) 주 단추(.btn.pri)는 한 화면에 하나까지 — 열린 창(dialog) 안은 따로 본다. 예외 없이 0건(STRICT).
+    {
+      const pri = [...document.querySelectorAll(".btn.pri")].filter((b) => vis(b) && !b.closest("dialog"));
+      if (pri.length > 1) add("주_단추_하나", pri[1], `${pri.length}개`, pri.map(text).join(" / "));
+    }
+    // 18. (4장 3번, 12-11 좁은 화면 표) 좁은 화면(500px 이하)에서 표 칸의 낱말이 가운데서 꺾이면 실패(송/도·가/상/중·이학생/12 등).
+    //     표 칸 글자의 띄어쓰기 없는 낱말(8자 이하)이 두 줄 이상 · 날짜(2026-12-11…)가 든 글이 세 줄 이상. 예외 0건(STRICT).
+    if (innerWidth <= 500) {
+      const lines = (r: Range) => new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size;
+      for (const td of document.querySelectorAll(".main table td, .main table th")) {
+        if (!vis(td)) continue;
+        const walk = document.createTreeWalker(td, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) {
+          const s = n.data;
+          if (!s.trim() || !n.parentElement || !vis(n.parentElement)) continue;
+          const r = document.createRange();
+          if (/\d{4}-\d{2}-\d{2}|\d{2}-\d{2} \(/.test(s)) {
+            r.selectNodeContents(n);
+            if (lines(r) >= 3) { add("표_꺾임", td, "날짜 세 줄", s.trim()); continue; }
+          }
+          for (const m of s.matchAll(/\S+/g)) {
+            if (m[0].length < 2 || m[0].length > 8) continue;
+            r.setStart(n, m.index!); r.setEnd(n, m.index! + m[0].length);
+            if (lines(r) >= 2) add("표_꺾임", td, "낱말 꺾임", m[0]);
+          }
+        }
+      }
+    }
+    // 18-2. (12-11 다시 검수) 화면 어디서든(표 밖 숫자 카드·안내 줄 포함, 모든 너비) 날짜 2026-12-12·12-12 가 가운데서 꺾이면 실패.
+    //       날짜 뒤·요일 앞에서 줄이 나뉘는 것은 괜찮다. 전화번호 같은 숫자 줄은 앞뒤 숫자·하이픈으로 뺀다.
+    {
+      const lines = (r: Range) => new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size;
+      const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = tw.nextNode() as Text | null; n; n = tw.nextNode() as Text | null) {
+        const p = n.parentElement;
+        if (!p || !/\d{2}-\d{2}/.test(n.data) || !vis(p) || p.closest("script, style, option")) continue;
+        for (const m of n.data.matchAll(/(?<![\d-])(?:\d{4}-\d{2}-\d{2}|\d{2}-\d{2})(?![\d-])/g)) {
+          const r = document.createRange();
+          r.setStart(n, m.index!); r.setEnd(n, m.index! + m[0].length);
+          if (lines(r) >= 2) add("표_꺾임", p, "날짜 가운데 꺾임", m[0]);
+        }
+      }
+    }
+    // 19 ③. 표 상자를 오른쪽 끝까지 민 상태: 고정 첫 칸은 바탕이 불투명하고, 자기 상자 안에 있고, 자기 글자가 칸 밖으로 안 나가고, 그 위에 다른 칸이 그려지지 않아야 한다.
+    //        그 상태로 ①·② 도 다시 잰 뒤 처음 자리로 돌린다. 예외 0건(STRICT).
+    {
+      const boxes = [...document.querySelectorAll(".main div")].filter((el) => el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(el).overflowX) && el.querySelector("table"));
+      const was = boxes.map((b) => b.scrollLeft);
+      for (const b of boxes) b.scrollLeft = b.scrollWidth;
+      boxChecks("민 상태");
+      for (const cell of document.querySelectorAll(".main table :is(td, th)")) {
+        const cs = getComputedStyle(cell);
+        if (cs.position !== "sticky" || cs.left === "auto" || !vis(cell)) continue;
+        const c = cell.getBoundingClientRect();
+        const bg = cs.backgroundColor;
+        if (bg === "transparent" || /rgba\([^)]*,\s*0\)$/.test(bg)) add("표_겹침", cell, "고정 칸 바탕 투명");
+        let box: Element | null = cell.parentElement;
+        while (box && !/auto|scroll|hidden/.test(getComputedStyle(box).overflowX)) box = box.parentElement;
+        const b = box?.getBoundingClientRect();
+        if (b && (c.left < b.left - 1 || c.right > b.right + 1)) add("표_겹침", cell, "고정 칸이 상자 밖");
+        if (cell.scrollWidth > cell.clientWidth + 1) add("표_겹침", cell, "고정 칸 글자가 칸 밖");
+        if (c.bottom > 0 && c.top < innerHeight && c.width > 4 && c.height > 4) {
+          const top = document.elementFromPoint(Math.min(c.left + c.width / 2, innerWidth - 1), Math.min(c.top + c.height / 2, innerHeight - 1));
+          if (top && !cell.contains(top) && !top.contains(cell) && !top.closest("dialog, #toasts, .top, thead")) add("표_겹침", cell, "고정 칸 위에 다른 칸");
+        }
+      }
+      boxes.forEach((b, i) => { b.scrollLeft = was[i]; });
+    }
 
     // 보고서용 글자 모음
     const uniq = (a: string[]) => [...new Set(a.filter(Boolean))];
@@ -110,5 +269,5 @@ export async function audit(page: Page): Promise<{ findings: Finding[]; texts: R
       english: uniq((body.match(/[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]|[A-Za-z]/g) ?? []).filter((w) => !ALLOW.test(w))),
     };
     return { findings: [...out.values()], texts };
-  });
+  }, wide);
 }

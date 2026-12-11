@@ -2,11 +2,13 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { go } from "../../shared/core/route";
 import { EV } from "../../shared/core/class_words";
-import { ask, openDialog, toast } from "../../shared/ui/ui";
+import { ask, nw, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { type Cell, classes, dlabel, S, type Session, type Slot, sjKey, staffName, subjects, subjOf, termCall, WD } from "./state";
+import { classCond } from "./cond";
+import { innerTabs } from "./inner";
 
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
 let hidePast = false;
@@ -51,11 +53,11 @@ function editSlot(app: App, s: Slot | null): void {
 
 function batchCreate(app: App): void {
   const days = [...new Set(S.term!.slots.map((s) => s.weekday))].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
-  if (!days.length) { toast("먼저 시간표 요약에 시간대를 하나 이상 넣으세요.", "bad"); return; }
+  if (!days.length) { toast("먼저 시간표 › 요일 틀에 시간대를 하나 이상 넣으세요.", "bad"); return; }
   const labels = S.term!.sessions.map((s) => Number(s.week_label.replace(/\D/g, ""))).filter((n) => n > 0);
   const f = { week_label: `${(labels.length ? Math.max(...labels) : 0) + 1}주차`, dates: {} as Record<string, string> };
   openDialog("주차 일괄 생성", (close) => html`<div class="db">
-    <p class="note" style="margin-top:0">시간표 요약의 요일 틀을 고른 날짜에 그대로 복사해 시간표 상세에 회차를 만듭니다.</p>
+    <p class="note" style="margin-top:0">시간표 › 요일 틀을 고른 날짜에 그대로 복사해 날짜별 회차에 회차를 만듭니다.</p>
     <div class="form"><label class="fld full"><span>주차 이름</span><input .value=${f.week_label} @input=${(e: Event) => { f.week_label = (e.target as HTMLInputElement).value; }}></label>
     ${days.map((d) => html`<label class="fld"><span>${WD[d]}요일 날짜</span><input type="date" @input=${(e: Event) => { f.dates[String(d)] = (e.target as HTMLInputElement).value; }}></label>`)}
   </div></div><div class="df"><button class="btn" @click=${close}>취소</button>
@@ -69,9 +71,9 @@ export function summaryMain(app: App): TemplateResult {
   const ed = can(app, "class", "editor");
   const cls = classes();
   const slots = S.term!.slots;
-  return html`${head({ crumb: "수업 › 시간표", title: "시간표 요약", chips: html`<span class="chip">요일 틀</span>`,
+  return html`${head({ cond: classCond(app), title: "시간표", tabs: innerTabs(app, "timetable"), tab: "summary",
     actions: ed ? html`<button class="btn" @click=${() => batchCreate(app)}>주차 일괄 생성</button><button class="btn pri" @click=${() => editSlot(app, null)}>+ 시간대 추가</button>` : undefined })}
-  <div class="content">${slots.length ? html`<div class="gridwrap"><table class="g tt">
+  <div class="content">${slots.length ? html`<div class="gridwrap tbox"><table class="g tt">
     <thead><tr><th class="fx" style="left:0;min-width:110px">요일·시간</th>${cls.map((c) => html`<th style="min-width:130px">${c.name}</th>`)}</tr></thead>
     <tbody>${slots.map((s) => html`<tr>
       <td class="fx ${ed ? "click" : ""}" style="left:0" @click=${() => ed && editSlot(app, s)}><b class=${`wd${s.weekday}`}>${WD[s.weekday]}요일</b><div class="note">${s.start_t}~${s.end_t}</div></td>
@@ -91,7 +93,7 @@ function editSession(app: App, s: Session | null, kind: "class" | "holiday"): vo
       <label class="fld"><span>끝</span><input type="time" .value=${f.end_t} @input=${(e: Event) => { f.end_t = (e.target as HTMLInputElement).value; }}></label>` : nothing}
     <label class="fld full"><span>${f.kind === "holiday" ? "휴강 사유" : "메모"}</span><input maxlength="300" .value=${f.note} @input=${(e: Event) => { f.note = (e.target as HTMLInputElement).value; }}></label>
     <label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.important} @change=${(e: Event) => { f.important = (e.target as HTMLInputElement).checked; }}>중요 표시</label>
-    ${f.kind === "class" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.mock} @change=${(e: Event) => { f.mock = (e.target as HTMLInputElement).checked; }}>${EV} 회차(성적 입력에 ‘${EV} 원점수’ 칸이 생깁니다. 와이즈만 모의고사는 성적 › 모의고사에서 넣습니다)</label>` : nothing}
+    ${f.kind === "class" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.mock} @change=${(e: Event) => { f.mock = (e.target as HTMLInputElement).checked; }}>${EV} 회차(성적 입력에 ‘${EV} 원점수’ 칸이 생깁니다. 와이즈만 모의고사는 모의고사에서 넣습니다)</label>` : nothing}
   </div></div><div class="df">
     ${s ? html`<button class="btn bad" @click=${async () => { if (await ask("회차 삭제", `${dlabel(s.on_date)} ${s.start_t} 줄을 삭제할까요?`, "삭제") && await termCall(app, "sessionDelete", { id: s.id }, "삭제했습니다.")) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
@@ -140,18 +142,18 @@ export function detailMain(app: App): TemplateResult {
     const k = `${c.class_id}:${c.subject_id}`;
     nth.set(`${s.id}:${c.class_id}`, (cnt[k] = (cnt[k] ?? 0) + 1));
   }
-  return html`${head({ crumb: "수업 › 시간표", title: "시간표 상세", chips: html`<span class="chip">${S.term!.sessions.filter((s) => s.kind === "class").length}회차</span>`,
+  return html`${head({ cond: classCond(app), title: "시간표", tabs: innerTabs(app, "timetable"), tab: "detail", chips: html`<span class="chip">${S.term!.sessions.filter((s) => s.kind === "class").length}회차</span>`,
     actions: html`<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${hidePast} @change=${(e: Event) => { hidePast = (e.target as HTMLInputElement).checked; app.redraw(); }}>지난 회차 숨기기</label>
       ${ed ? html`<button class="btn" @click=${() => batchCreate(app)}>주차 일괄 생성</button><button class="btn" @click=${() => editSession(app, null, "holiday")}>+ 휴강 추가</button>
       <button class="btn pri" @click=${() => editSession(app, null, "class")}>+ 회차 추가</button>` : nothing}` })}
-  <div class="content">${rows.length ? html`<div class="gridwrap"><table class="g tt">
+  <div class="content">${rows.length ? html`<div class="gridwrap tbox"><table class="g tt">
     <thead><tr><th class="fx" style="left:0;min-width:70px">주차</th><th style="min-width:110px">날짜</th><th>시간</th>${cls.map((c) => html`<th style="min-width:130px">${c.name}</th>`)}</tr></thead>
     <tbody>${rows.map((s) => {
       const wk = s.week_label !== lastWeek ? (lastWeek = s.week_label) : "";
       const rowEdit = () => ed && editSession(app, s, s.kind);
       return html`<tr class=${s.kind === "holiday" ? "hol" : s.on_date < today ? "past" : ""}>
         <td class="fx" style="left:0"><b>${wk}</b></td>
-        <td class=${ed ? "click" : ""} @click=${rowEdit}>${s.important ? html`<span class="star on" title="중요 표시">★</span>` : nothing}${dlabel(s.on_date)}${s.mock ? html` <span class="chip warn">${EV}</span>` : nothing}</td>
+        <td class=${ed ? "click" : ""} @click=${rowEdit}>${s.important ? html`<span class="star on" title="중요 표시">★</span>` : nothing}${nw(dlabel(s.on_date))}${s.mock ? html` <span class="chip warn">${EV}</span>` : nothing}</td>
         <td class=${ed ? "click" : ""} @click=${rowEdit}>${s.kind === "holiday" ? "" : `${s.start_t}~${s.end_t}`}</td>
         ${s.kind === "holiday" ? html`<td colspan=${cls.length} class="holnote ${ed ? "click" : ""}" @click=${rowEdit}>${s.note || "휴강"}</td>`
           : cls.map((c) => { const cur = s.cells.find((x) => x.class_id === c.id); return html`<td class=${ed || (cur && score) ? "click" : ""}

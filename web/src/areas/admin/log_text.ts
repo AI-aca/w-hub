@@ -1,8 +1,8 @@
 // 관리 › 변경 기록의 '내용'을 누구나 읽는 말로 보인다(화면 고치기 1차 F5). 기록(DB core.audit_log.detail)은 그대로 두고 보여 주는 말만 바꾼다.
-// - 칸 이름 → 한국어(KEY). 표에 없는 칸은 숨기지 않고 원래 이름 그대로 보인다(정보가 빠지지 않게).
+// - 칸 이름 → 한국어(KEY). 표에 없는 칸도 숨기지 않되 영어 이름은 내보내지 않고 '기타 항목'(마우스를 올리면 원래 이름)으로 보인다(미리 훑기 ⑨).
 // - 예/아니요(true/false) · 없음(null) · 긴 내부 번호(UUID)는 '내부 번호'로 줄이고 마우스를 올리면 전체가 보인다.
 // - 센터 번호는 센터 이름으로, 권한 줄(weiz/students:열람@송도)은 '와이즈만 학생: 열람(송도)'로.
-// 칸 이름 목록은 서버 log(…) 호출(supabase/functions/api/areas/**)에서 모았다. 새 칸이 생기면 여기에 한 줄 더한다.
+// 칸 이름 목록은 서버 log(…) 호출(supabase/functions/api/**)의 detail 최상위 키를 모두 훑어 채웠다(2026-12-11). 새 칸이 생기면 여기에 한 줄 더한다.
 import { html, render, type TemplateResult } from "lit-html";
 import { KIND_LABEL } from "../../shared/core/paper_calc";
 import type { MeResp } from "../../shared/core/types";
@@ -12,12 +12,17 @@ const KEY: Record<string, string> = {
   center_id: "센터", center: "센터", key: "시험", n: "문항 수", force: "다른 사람 저장을 덮어씀", kind: "종류", subject: "과목", subject_id: "과목 번호",
   chars: "글자 수", items: "항목 수", term_id: "학기 번호", term: "학기 번호", category: "분류", no: "주차", label: "주차 이름", week_id: "진도 주차 번호",
   class_id: "반 번호", id: "번호", on_date: "날짜", course_id: "과정 번호", count: "개수", student_id: "학생", result: "결과", to: "바꾼 뒤",
-  remove: "삭제", ids: "순서(번호)", slot_id: "시간표 칸 번호", session_id: "수업 회차 번호", week_label: "주차 이름", school_year: "학년도",
+  what: "한 일", course: "과정", paper_id: "기출 시험 번호", remove: "삭제", ids: "순서(번호)", slot_id: "시간표 칸 번호", session_id: "수업 회차 번호", week_label: "주차 이름", school_year: "학년도",
   copy_from: "복사해 온 시험 번호", link: "연결한 수업 회차 번호", title: "제목", linked_session: "연결돼 있던 수업 회차 번호", new_exam: "새 시험",
   file: "파일", subj: "과목", rows: "줄 수", keep: "보존용 기록", new_takers: "새 응시 줄", cells: "칸 수", added: "넣은 학생 수",
   attempt_id: "응시 번호", scores: "점수 칸 수", log_id: "되돌린 기록 번호", delete: "삭제", changes: "바뀐 내용", field: "항목",
   max_score: "만점", weights: "반영 비율", alert: "경보", k: "리포트 번호", reset: "총평 삭제", grp: "그룹", value: "값", sheets: "시트",
   exams: "시험 수", questions: "문항 수", short: "줄인 이름",
+  track_id: "입시 등록 번호", school: "학교", created: "새로 만듦", cutoffs: "구간 수", diagnosis_id: "진단 번호", dropped: "빠진 문장 수",
+  existing: "이미 있던 학생", failed: "실패", feedback: "첨삭 항목", file_id: "파일 번호", found: "찾은 문장 수", links_closed: "닫은 링크 수",
+  mb: "크기(MB)", mode: "보기", no_name: "이름 없음", note_chars: "메모 글자 수", outcome: "결과", part: "고른 부분", plain_dropped: "일반 문장 빠짐",
+  question: "문항", record_file_id: "생기부 파일 번호", same: "같은 학생", saved: "저장", school_found: "학교 찾음", size: "크기", skipped: "건너뜀",
+  sms: "문자", stage: "반영 학기", target: "대상", version: "버전", memo: "메모",
 };
 /** 같은 칸 이름이 영역마다 뜻이 다른 것 */
 const KEY_BY_AREA: Record<string, Record<string, string>> = {
@@ -26,7 +31,7 @@ const KEY_BY_AREA: Record<string, Record<string, string>> = {
 const KEY_ANY: Record<string, string> = { round: "차수", changed: "바뀐 칸 수" };
 /** 같은 칸 이름이 동작마다 뜻이 다른 것(동작 이름 = 기록의 '무엇을') */
 const KEY_BY_ACTION: Record<string, Record<string, string>> = {
-  "문항 분석 선택 목록 저장": { n: "항목 수" }, "진도 주차 삭제": { no: "주차 번호" }, "모의 응시자 넣기": { added: "넣은 학생 수" },
+  "문항 분석 선택 목록 저장": { n: "항목 수" }, "AI 지시문 저장": { key: "지시문" }, "AI 지시문 되돌리기": { key: "지시문", from: "되돌리기 전 버전" }, "진도 주차 삭제": { no: "주차 번호" }, "모의 응시자 넣기": { added: "넣은 학생 수" },
 };
 /** 값 이름(영어 코드 → 한국어) */
 const VAL: Record<string, string> = {
@@ -39,15 +44,18 @@ const VAL: Record<string, string> = {
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i; // 글자 안 어디에 있어도(예: 경보 열쇠 '<학생>_1_2')
 
 type Ctx = { me: MeResp; area: string | null; action: string };
-const keyName = (k: string, c: Ctx): string => KEY_BY_ACTION[c.action]?.[k] ?? KEY_BY_AREA[c.area ?? ""]?.[k] ?? KEY[k] ?? KEY_ANY[k] ?? k;
+/** 칸 이름. 표에 없으면 영어 이름 대신 '기타 항목'(원래 이름은 마우스를 올리면) */
+const keyName = (k: string, c: Ctx): string | TemplateResult => KEY_BY_ACTION[c.action]?.[k] ?? KEY_BY_AREA[c.area ?? ""]?.[k] ?? KEY[k] ?? KEY_ANY[k]
+  ?? (/[A-Za-z]/.test(k) ? html`<span title=${k} style="text-decoration:underline dotted">기타 항목</span>` : k);
 
 /** 권한 한 줄 'weiz/students:열람@송도+청라' → '와이즈만 학생: 열람(송도·청라)' */
-function membership(s: string, c: Ctx): string {
+function membership(s: string, c: Ctx): TemplateResult | string {
   const m = s.match(/^([^/]+)\/([^:]+):([^@]*)(?:@(.*))?$/);
   if (!m) return s;
   const ws = c.me.workspaces.find((w) => w.id === m[1])?.name ?? m[1];
   const area = c.me.areas.find((a) => a.workspace_id === m[1] && a.area === m[2])?.name ?? m[2];
-  return `${ws} ${area}: ${m[3]}${m[4] ? `(${m[4].split("+").join("·")})` : ""}`;
+  // 영역 이름('성적·실전특강')은 표 칸에서 '·' 뒤로 꺾이지 않게 한 줄로(화면_기준 4-3). 글자는 그대로.
+  return html`${ws} <span class="nw">${area}:</span> ${m[3]}${m[4] ? `(${m[4].split("+").join("·")})` : ""}`;
 }
 
 /** 값 하나를 읽는 말로. 긴 내부 번호는 줄이고 전체는 마우스를 올리면 보인다. */
@@ -74,7 +82,7 @@ function val(v: unknown, k: string, c: Ctx): TemplateResult | string {
     const ent = Object.entries(v as Record<string, unknown>);
     if (!ent.length) return "없음";
     // changes = { 칸 이름: [이전, 이후] } (학생 변경·구분 변경)
-    if (k === "changes") return html`${ent.map(([kk, x], i) => html`${i ? " · " : ""}${kk} ${Array.isArray(x) ? val(x, "", c) : val(x, kk, c)}`)}`;
+    if (k === "changes") return html`${ent.map(([kk, x], i) => html`${i ? " · " : ""}${/[A-Za-z]/.test(kk) ? keyName(kk, c) : kk} ${Array.isArray(x) ? val(x, "", c) : val(x, kk, c)}`)}`;
     return html`${ent.map(([kk, x], i) => html`${i ? " · " : ""}${VAL[kk] ?? keyName(kk, c)} ${val(x, kk, c)}`)}`;
   }
   return String(v);
@@ -111,6 +119,6 @@ export function logDetailText(detail: Record<string, unknown>, area: string | nu
 export function logDetail(detail: Record<string, unknown>, area: string | null, action: string, me: MeResp): TemplateResult {
   const c: Ctx = { me, area, action };
   // '반 이름 바꿈'의 from 은 바꾸기 전 이름, '학생 등록'의 from 은 등록한 곳
-  const name = (k: string, v: unknown) => k === "subject" && typeof v === "number" ? "과목 번호" : k === "changed" && Array.isArray(v) ? "바뀐 과목" : k === "from" ? (v && typeof v === "object" ? "바꾸기 전" : "등록한 곳") : keyName(k, c);
+  const name = (k: string, v: unknown) => KEY_BY_ACTION[action]?.[k] ?? (k === "subject" && typeof v === "number" ? "과목 번호" : k === "changed" && Array.isArray(v) ? "바뀐 과목" : k === "from" ? (v && typeof v === "object" ? "바꾸기 전" : "등록한 곳") : keyName(k, c));
   return html`${Object.entries(detail ?? {}).map(([k, v], i) => html`${i ? html`<br>` : ""}<span>${name(k, v)}: ${val(v, k, c)}</span>`)}`;
 }

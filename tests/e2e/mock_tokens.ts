@@ -1,7 +1,8 @@
 // 원본 HTML 글자와 W-HUB 화면을 같은 규칙으로 잘라 비교하는 도구(대조 시험 전용).
 //   ser(템플릿): lit-html 템플릿을 HTML 글자로 펼친다(글자는 원본 esc 와 같게 바꿈, @이벤트·.속성 묶기는 뺌, ?불리언 속성은 참이면 이름만).
 //   tokens(HTML): 주석·그래프(canvas·svg)를 빼고, 여는 태그마다 '<태그.class…[cs=][rs=][checked][disabled]', 닫는 태그마다 '</태그',
-//                 글자 조각마다 공백을 한 칸으로 줄인 글자. 성적표 바깥 상자 class(원본 rp, W-HUB mrp)는 같은 것으로 본다.
+//                 글자 조각마다 공백을 한 칸으로 줄인 글자. 성적표 바깥 상자 class(원본 rp, W-HUB mrp)는 같은 것으로 보고,
+//                 W-HUB 표 상자(.tbox — 좁은 화면 옆 밀림 전용 껍질)는 원본에 없으므로 대조에서 뺀다.
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 type TR = { strings: readonly string[]; values: readonly unknown[] };
 const isTR = (v: unknown): v is TR => !!v && typeof v === "object" && "strings" in v && "values" in v;
@@ -27,13 +28,23 @@ const dec = (s: string) => s.replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, n: stri
 export function tokens(src: string, orig = false): string[] {
   const h = src.replace(/<!--[\s\S]*?-->/g, "").replace(/<canvas\b[\s\S]*?<\/canvas>/g, "").replace(/<svg\b[\s\S]*?<\/svg>/g, "");
   const out: string[] = [];
+  const skipDiv: boolean[] = []; // 순수 표 상자 래퍼 <div class="tbox"> 의 짝 </div> 건너뛰기
   for (const m of h.matchAll(/<(\/?)([a-zA-Z0-9]+)((?:[^>"']|"[^"]*"|'[^']*')*)>|([^<]+)/g)) {
     if (m[4] != null) { const t = dec(m[4]).replace(/\s+/g, " ").trim(); if (t) out.push(t); continue; }
-    if (m[1]) { out.push(`</${m[2].toLowerCase()}`); continue; }
+    const tag = m[2].toLowerCase();
+    if (m[1]) {
+      if (tag === "div" && skipDiv.pop()) continue;
+      out.push(`</${tag}`);
+      continue;
+    }
     const attrs = new Map<string, string>();
     for (const a of m[3].matchAll(/([\w-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)) attrs.set(a[1].toLowerCase(), dec(a[2] ?? a[3] ?? a[4] ?? ""));
-    const cls = (attrs.get("class") ?? "").split(/\s+/).filter(Boolean).map((c) => (orig && c === "rp" ? "mrp" : c));
-    let t = `<${m[2].toLowerCase()}${cls.map((c) => "." + c).join("")}`;
+    const rawCls = (attrs.get("class") ?? "").split(/\s+/).filter(Boolean);
+    const isTboxWrap = !orig && tag === "div" && rawCls.length === 1 && rawCls[0] === "tbox";
+    if (tag === "div") skipDiv.push(isTboxWrap);
+    if (isTboxWrap) continue;
+    const cls = rawCls.filter((c) => orig || c !== "tbox").map((c) => (orig && c === "rp" ? "mrp" : c));
+    let t = `<${tag}${cls.map((c) => "." + c).join("")}`;
     if (attrs.has("colspan")) t += `[cs=${attrs.get("colspan")}]`;
     if (attrs.has("rowspan")) t += `[rs=${attrs.get("rowspan")}]`;
     if (attrs.has("checked")) t += "[checked]";

@@ -5,7 +5,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { LEVEL_NAME, type StatsArgs, statsCharts, statsFileBase, statsImageView, type StatsResult } from "../../shared/core/paper_calc";
 import { askTheme } from "../../shared/ui/image_save";
-import { errMsg, toast, ymd } from "../../shared/ui/ui";
+import { errMsg, nw, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { A, centerName, codesOf, layoutOf, type PaperItem, schoolsOf, yearOptions } from "./state";
 import { statsChart, statsImage } from "./paper_view";
@@ -69,8 +69,7 @@ export function statsMain(app: App): TemplateResult {
       <button class="btn pri" ?disabled=${ST.busy || !r?.total} @click=${() => void saveImg(app)}>이미지로 저장</button>
     </div>
     ${ST.err ? html`<div class="card"><div class="empty">${ST.err}</div></div>` : !r ? html`<div class="loading">불러오는 중…</div>` : html`
-      <div class="an-kpis"><div><b>${r.exams}</b><span>시험 수</span></div><div><b>${r.total}</b><span>총 문항 수</span></div>
-        <div><b>${A.subject}</b><span>${centerName()} · ${f.year}학년도 · ${LEVEL_NAME(f.level)}</span></div></div>
+      <div class="kpis"><div class="kpi"><div class="k">시험 수</div><div class="v num">${r.exams}</div></div><div class="kpi"><div class="k">총 문항 수</div><div class="v num">${r.total}</div></div><div class="kpi"><div class="k">${centerName()} · ${f.year}학년도 · ${LEVEL_NAME(f.level)}</div><div class="v num">${A.subject}</div></div></div>
       <div class="an-charts">${charts.map((c) => html`<div class="an-chart"><h4>${c.title}</h4>${r.total ? statsChart(c.t, c.data, r.total) : html`<div class="empty">기록이 없습니다</div>`}</div>`)}</div>`}`;
 }
 
@@ -82,10 +81,10 @@ export function listMain(app: App, open: (p: PaperItem) => void): TemplateResult
   const rows = all.filter((p) => LS.scope === "all" || (p.school_id === A.school && (LS.scope === "school_all" || p.grade === A.grade)));
   return html`<div class="an-filters"><label>범위<select aria-label="범위" @change=${(e: Event) => { LS.scope = (e.target as HTMLSelectElement).value as typeof LS.scope; app.redraw(); }}>
       ${([["school", "선택한 학교·학년"], ["school_all", "선택한 학교 전체 학년"], ["all", "센터 전체 학교"]] as const).map(([v, l]) => html`<option value=${v} ?selected=${LS.scope === v}>${l}</option>`)}</select></label></div>
-    <div class="card" style="padding:8px 14px"><table class="tbl" style="width:100%" aria-label="시험 목록">
+    <div class="card tbox" style="padding:8px 14px"><table class="tbl" style="width:100%" aria-label="시험 목록">
       <thead><tr><th>학교</th><th>학년</th><th>시험</th><th>문항</th><th>총평</th><th>작성자</th><th>마지막 저장</th></tr></thead>
       <tbody>${rows.length ? rows.map((p) => html`<tr style="cursor:pointer" tabindex="0" @click=${() => open(p)} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") open(p); }}>
           <td>${p.school}</td><td>${p.grade}</td><td>${p.semester}학기 ${p.period}</td><td>${p.n}</td><td>${p.has_comment ? "있음" : "-"}</td><td>${p.author}</td>
-          <td>${ymd(p.updated_at)}${p.by_name ? ` (${p.by_name})` : nothing}</td></tr>`)
+          <td>${nw(ymd(p.updated_at))}${p.by_name ? ` (${p.by_name})` : nothing}</td></tr>`)
         : html`<tr><td colspan="7" class="note">${A.year}학년도 ${centerName()} ${A.subject} 기록이 없습니다.</td></tr>`}</tbody></table></div>`;
 }

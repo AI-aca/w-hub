@@ -9,6 +9,7 @@ import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { type Fu, fuDirty, fuForm, logLines, md } from "./followup";
 import { classes, className, S, staffName, subjName, subjects } from "./state";
+import { classCond } from "./cond";
 import { weeklyDirty } from "./weekly";
 import { EV } from "../../shared/core/class_words";
 const ver = () => `${weeklyDirty.n}:${fuDirty.n}`;
@@ -78,7 +79,7 @@ function table(app: App, L: Alert[], showT: boolean): TemplateResult {
   if (!L.length) return html`<div class="card"><div class="empty">해당하는 경보가 없습니다.</div></div>`;
   const ed = can(app, "scores_weekly", "editor");
   const after = () => { A.dirty = ""; A.open = ""; app.redraw(); };
-  return html`<div class="card" style="overflow:auto"><table class="t fu"><thead><tr><th>회차</th><th>학생</th><th>과목</th><th>경보 사유</th><th class="c">상태</th><th>조치 기록</th><th></th></tr></thead>
+  return html`<div class="card tbox" style="overflow:auto"><table class="t fu"><thead><tr><th>회차</th><th>학생</th><th>과목</th><th>경보 사유</th><th class="c">상태</th><th>조치 기록</th><th></th></tr></thead>
     <tbody>${L.map((a) => html`<tr class=${a.st === "over" ? "warnrow" : ""}>
       <td style="white-space:nowrap"><b>${md(a.date)}</b> <span class="note">${a.week_label === a.date ? `${a.week}회` : a.week_label}</span></td>
       <td style="white-space:nowrap"><b>${a.name}</b> <span class="note">${className(a.class_id)}</span></td>
@@ -89,20 +90,25 @@ function table(app: App, L: Alert[], showT: boolean): TemplateResult {
         () => { A.open = ""; app.redraw(); }, after) : nothing}`)}</tbody></table></div>`;
 }
 
-export function alertsMain(app: App): TemplateResult {
+/** 주소의 보기 칸 ↔ 보기(한 화면 안의 갈래라 머리 탭 줄, 미리 훑기 ⑥) */
+const MODE_KEY = { t: "teacher", c: "class", a: "all" } as const;
+const MODE_OF: Record<string, typeof A.mode> = { teacher: "t", class: "c", all: "a" };
+
+export function alertsMain(app: App, mPart?: string): TemplateResult {
   const d = ensure(app);
   const adm = can(app, "scores_weekly", "admin");
+  const want = MODE_OF[mPart ?? ""];
+  if (want && A.mode !== want) { A.mode = want; A.open = ""; }
   if (A.mode === "a" && !adm) A.mode = "t";
   const modes: [typeof A.mode, string][] = [["t", "교사별"], ["c", "반별 (담임)"], ...(adm ? [["a", "전체 현황"] as [typeof A.mode, string]] : [])];
-  const setMode = (m: typeof A.mode) => { A.mode = m; A.open = ""; app.redraw(); };
-  const hd = head({ crumb: "수업 › 평가", title: "과목 경보",
-    chips: html`<div class="seg" role="tablist" aria-label="보기">${modes.map(([v, l]) => html`<button role="tab" class=${A.mode === v ? "on" : ""} @click=${() => setMode(v)}>${l}</button>`)}</div>` });
+  const hd = head({ cond: classCond(app), title: "과목 경보",
+    tabs: modes.map(([v, l]) => ({ key: v, label: l, href: href(app.ws, "class", String(S.termId), "alerts", MODE_KEY[v]) })), tab: A.mode });
   if (A.err) return html`${hd}<div class="content"><div class="card"><div class="empty">${A.err}</div></div></div>`;
   if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;
   const c = d.cfg;
   const rule = html`<p class="lead note">점수를 저장할 때마다 회차별로 자동 계산합니다. 경보 조건: ${EV} 반 평균 대비 위치가 직전 ${EV}보다 ${c.drop}점 이상 내려가거나 반 평균보다 ${c.gap}점 이상 낮음(100점 환산, 시험 난이도 영향 제외)
     · 테스트 ${c.rep}회 연속 하락 · 과제 C·D ${c.rep}회 연속 · 노트 미흡 ${c.rep}회 연속 · 결석·지각 최근 3회 중 ${c.rep}회. 수업일부터 ${c.days}일 안에 조치 기록이 없으면 기한 경과로 바뀝니다.
-    ${adm ? "경보 기준은 평가 설정에서 바꿉니다." : ""}</p>`;
+    ${adm ? "경보 기준은 실전특강 설정 › 평가·경보 기준에서 바꿉니다." : ""}</p>`;
   let L = d.alerts, title = "", bar: TemplateResult = html``;
   if (A.mode === "t") {
     const staffIds = [...new Set(d.assign.map((x) => x.staff_id))].sort((a, b) => staffName(a).localeCompare(staffName(b), "ko"));
@@ -141,16 +147,16 @@ function overall(app: App, d: Resp, rule: TemplateResult): TemplateResult {
   return html`<div class="pickbar"><span style="flex:1"></span><button class="btn" ?disabled=${!open.length} @click=${() => copy(summary(all, "전체", d.today))}>전체 요약 복사</button></div>
   ${rule}${tiles(s, d.cfg)}
   <div class="card" style="margin-bottom:12px;overflow:auto"><div class="ch"><b>교사별 대응 현황</b><span class="note">줄을 누르면 그 교사의 경보 목록</span></div>
-    <table class="t"><thead><tr><th>교사</th><th>담당</th><th class="num">경보</th><th class="num">대응 대기</th><th class="num">기한 경과</th><th class="num">조치 완료</th><th class="num">기한 내 대응률</th><th class="num">평균 대응</th></tr></thead>
-    <tbody>${staffIds.map((id) => { const t = stats(all.filter((a) => a.staff_id === id)); return html`<tr class="click ${t.over ? "warnrow" : ""}" @click=${() => { A.t = id; A.mode = "t"; A.f = "open"; app.redraw(); }}>
+    <div class="tbox"><table class="t"><thead><tr><th>교사</th><th>담당</th><th class="num">경보</th><th class="num">대응 대기</th><th class="num">기한 경과</th><th class="num">조치 완료</th><th class="num">기한 내 대응률</th><th class="num">평균 대응</th></tr></thead>
+    <tbody>${staffIds.map((id) => { const t = stats(all.filter((a) => a.staff_id === id)); return html`<tr class="click ${t.over ? "warnrow" : ""}" @click=${() => { A.t = id; A.f = "open"; location.hash = href(app.ws, "class", String(S.termId), "alerts", "teacher"); }}>
       <td><b>${staffName(id)}</b></td><td>${d.assign.filter((x) => x.staff_id === id).map((x) => `${className(x.class_id)} ${subjName(x.subject_id)}`).join(" · ")}</td>
       <td class="num">${t.n}</td><td class="num">${t.wait}</td><td class="num" style=${t.over ? "color:var(--bad);font-weight:800" : ""}>${t.over}</td><td class="num">${t.done}</td>
-      <td class="num">${t.rate == null ? "-" : t.rate.toFixed(0) + "%"}</td><td class="num">${t.avg == null ? "-" : t.avg.toFixed(1) + "일"}</td></tr>`; })}</tbody></table></div>
+      <td class="num">${t.rate == null ? "-" : t.rate.toFixed(0) + "%"}</td><td class="num">${t.avg == null ? "-" : t.avg.toFixed(1) + "일"}</td></tr>`; })}</tbody></table></div></div>
   <div class="card" style="margin-bottom:12px;overflow:auto"><div class="ch"><b>과목·반별 경보 수</b><span class="note">학기 전체 · 괄호는 지금 처리할 경보</span></div>
-    <table class="t"><thead><tr><th>반</th>${subs.map((x) => html`<th class="c">${x.name}</th>`)}<th class="c">합계</th></tr></thead>
+    <div class="tbox"><table class="t"><thead><tr><th>반</th>${subs.map((x) => html`<th class="c">${x.name}</th>`)}<th class="c">합계</th></tr></thead>
     <tbody>${classes().map((k) => { const r = all.filter((a) => a.class_id === k.id); return html`<tr><td><b>${k.name}</b></td>${subs.map((x) => {
       const q = r.filter((a) => a.subject_id === x.id), o = q.filter(isOpen).length;
-      return html`<td class="c">${q.length}${o ? html` <b style="color:var(--bad)">(${o})</b>` : nothing}</td>`; })}<td class="c"><b>${r.length}</b></td></tr>`; })}</tbody></table></div>
+      return html`<td class="c">${q.length}${o ? html` <b style="color:var(--bad)">(${o})</b>` : nothing}</td>`; })}<td class="c"><b>${r.length}</b></td></tr>`; })}</tbody></table></div></div>
   <h3 style="margin:16px 0 8px">지금 처리할 경보 <span class="note">기한 경과 먼저</span></h3>${table(app, open, true)}`;
 }
 

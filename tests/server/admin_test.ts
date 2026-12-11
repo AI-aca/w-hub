@@ -1,0 +1,481 @@
+// 관리(admin) 서버 보안·동시수정·로그 성능 시험 (SV1·SV2·SV3·SV5·SV6)
+import { deepStrictEqual, ok } from "node:assert";
+const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
+const assert = (v: unknown, m?: string) => ok(v, m);
+import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
+
+const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8097);
+Deno.env.set("SUPABASE_DB_URL", Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres");
+Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
+Deno.env.set("WHUB_GOOGLE_ISSUER", TEST_ISSUER);
+Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
+Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
+Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io,http://localhost:5173");
+
+const jwks = serveJwks(JWKS_PORT);
+const { handle } = await import("../../supabase/functions/api/handler.ts");
+
+const ORIGIN = "https://ai-aca.github.io";
+type J = Record<string, unknown>;
+async function call(body: Record<string, unknown>) {
+  const res = await handle(new Request("http://x/api", {
+    method: "POST",
+    headers: { origin: ORIGIN, "x-forwarded-for": "1.1.1.1", "content-type": "application/json" },
+    body: JSON.stringify(body),
+  }));
+  const text = await res.text();
+  return { status: res.status, json: text ? JSON.parse(text) : null };
+}
+const login = async (email: string, name?: string) =>
+  await call({ action: "login", credential: await googleToken({ email, name }) });
+
+const opts = { sanitizeOps: false, sanitizeResources: false };
+let owner = "";
+const C: Record<string, number> = {};
+
+Deno.test({ name: "준비: 원장 로그인 및 기본 센터·사용자 생성", ...opts, fn: async () => {
+  const r = await login("owner@test.kr", "원장");
+  assert(r.json.ok && r.json.token);
+  owner = r.json.token;
+  const me = (await call({ action: "me", token: owner })).json;
+  for (const c of me.centers) C[c.workspace_id + ":" + c.name] = c.id;
+  eq((await call({ action: "userSave", token: owner, email: "t1@test.kr", name: "일선생", status: "approved", memberships: [] })).status, 200);
+  eq((await call({ action: "userSave", token: owner, email: "t2@test.kr", name: "이선생", status: "approved", memberships: [] })).status, 200);
+}});
+
+Deno.test({ name: "SV1: userSave 잘못된 status 는 무음 approved 폴백 없이 400 거절", ...opts, fn: async () => {
+  const badStatuses: unknown[] = [undefined, null, "", "   ", "admin", "active", "APPROVED", "abc", true, false, 0, 1, 1.5, [], {}];
+  for (const st of badStatuses) {
+    const body: J = { action: "userSave", token: owner, email: "nostatus@test.kr", name: "무상태", memberships: [] };
+    if (st !== undefined) body.status = st;
+    const r = await call(body);
+    eq(r.status, 400, `status=${JSON.stringify(st)} → ${r.status} ${JSON.stringify(r.json)}`);
+  }
+  const list = (await call({ action: "userList", token: owner })).json.users as J[];
+  eq(list.some((u) => u.email === "nostatus@test.kr"), false, "거절된 계정이 approved 로 생성되지 않음");
+
+  // 허용 3값만 정상 저장
+  for (const st of ["pending", "blocked", "approved"] as const) {
+    const r = await call({ action: "userSave", token: owner, email: "okstatus@test.kr", name: "정상상태", status: st, memberships: [] });
+    eq(r.status, 200, st);
+    const u = ((await call({ action: "userList", token: owner })).json.users as J[]).find((x) => x.email === "okstatus@test.kr")!;
+    eq(u.status, st);
+  }
+  eq((await call({ action: "userDelete", token: owner, email: "okstatus@test.kr" })).status, 200);
+}});
+
+Deno.test({ name: "SV1: 모든 관리 액션 경계·비정상 인자 → 400 이고 500 은 0", ...opts, fn: async () => {
+  const badTypes: unknown[] = [true, false, [], {}, 1.5, "abc", 1e20, -1, 0, 2147483648, -2147483649, "1.5", ""];
+  const badIds: unknown[] = [...badTypes, "not-a-uuid", "12345678-1234-1234-1234-12345678901z"];
+  const checks: [string, J][] = [];
+
+  // staffSave 비정상 UUID id → 400 (PG 22P02 500 차단)
+  for (const id of badIds) checks.push([`staffSave.id=${JSON.stringify(id)}`, { action: "staffSave", token: owner, ws: "weiz", id, name: "강사" }]);
+  // centerSave / schoolSave 비정상 id → 400
+  for (const id of badIds) {
+    checks.push([`centerSave.id=${JSON.stringify(id)}`, { action: "centerSave", token: owner, ws: "weiz", id, name: "센터경계" }]);
+    checks.push([`schoolSave.id=${JSON.stringify(id)}`, { action: "schoolSave", token: owner, ws: "weiz", id, name: "학교경계", level: "고" }]);
+  }
+  // centerSave / schoolSave 비정상 sort → 400 (PG 22003 500 차단)
+  for (const sort of [true, false, [], {}, 1.5, "abc", 1e20, 2147483648, -2147483649, 100001, -10001, "1.5", "1e5"]) {
+    checks.push([`centerSave.sort=${JSON.stringify(sort)}`, { action: "centerSave", token: owner, ws: "weiz", name: "순서센터", sort }]);
+    checks.push([`schoolSave.sort=${JSON.stringify(sort)}`, { action: "schoolSave", token: owner, ws: "weiz", name: "순서학교", level: "고", sort }]);
+  }
+  // center_id 비정상 값 → 400
+  for (const cid of [true, false, [], {}, 1.5, "abc", 1e20, 0, -1, 2147483648]) {
+    checks.push([`schoolSave.center_id=${JSON.stringify(cid)}`, { action: "schoolSave", token: owner, ws: "weiz", name: "센터학교", level: "중", center_id: cid }]);
+    checks.push([`staffSave.center_id=${JSON.stringify(cid)}`, { action: "staffSave", token: owner, ws: "weiz", name: "센터강사", center_id: cid }]);
+  }
+  // 기타 비정상 타입: name·active·level·stamp·subjects·phone·memo·email
+  for (const v of [true, false, [], {}, 123]) {
+    checks.push([`centerSave.name=${JSON.stringify(v)}`, { action: "centerSave", token: owner, ws: "weiz", name: v }]);
+    checks.push([`schoolSave.name=${JSON.stringify(v)}`, { action: "schoolSave", token: owner, ws: "weiz", name: v, level: "고" }]);
+    checks.push([`staffSave.name=${JSON.stringify(v)}`, { action: "staffSave", token: owner, ws: "weiz", name: v }]);
+    checks.push([`schoolSave.level=${JSON.stringify(v)}`, { action: "schoolSave", token: owner, ws: "weiz", name: "레벨학교", level: v }]);
+    checks.push([`centerSave.stamp=${JSON.stringify(v)}`, { action: "centerSave", token: owner, ws: "weiz", name: "스탬프센터", stamp: v }]);
+    checks.push([`staffSave.email=${JSON.stringify(v)}`, { action: "staffSave", token: owner, ws: "weiz", name: "메일강사", email: v }]);
+    checks.push([`staffSave.phone=${JSON.stringify(v)}`, { action: "staffSave", token: owner, ws: "weiz", name: "폰강사", phone: v }]);
+    checks.push([`staffSave.memo=${JSON.stringify(v)}`, { action: "staffSave", token: owner, ws: "weiz", name: "메모강사", memo: v }]);
+    checks.push([`userSave.email=${JSON.stringify(v)}`, { action: "userSave", token: owner, email: v, status: "approved" }]);
+    checks.push([`userSave.name=${JSON.stringify(v)}`, { action: "userSave", token: owner, email: "t1@test.kr", name: v, status: "approved" }]);
+    checks.push([`userSave.stamp=${JSON.stringify(v)}`, { action: "userSave", token: owner, email: "t1@test.kr", status: "approved", stamp: v }]);
+    checks.push([`userDelete.email=${JSON.stringify(v)}`, { action: "userDelete", token: owner, email: v }]);
+    checks.push([`userDelete.stamp=${JSON.stringify(v)}`, { action: "userDelete", token: owner, email: "t1@test.kr", stamp: v }]);
+  }
+  for (const v of [1, "true", [], {}]) {
+    checks.push([`centerSave.active=${JSON.stringify(v)}`, { action: "centerSave", token: owner, ws: "weiz", name: "활성센터", active: v }]);
+    checks.push([`schoolSave.active=${JSON.stringify(v)}`, { action: "schoolSave", token: owner, ws: "weiz", name: "활성학교", level: "고", active: v }]);
+    checks.push([`staffSave.active=${JSON.stringify(v)}`, { action: "staffSave", token: owner, ws: "weiz", name: "활성강사", active: v }]);
+    checks.push([`userSave.is_owner=${JSON.stringify(v)}`, { action: "userSave", token: owner, email: "t1@test.kr", status: "approved", is_owner: v }]);
+  }
+  for (const s of [true, false, {}, "수학", 123, [123], [null], [true]]) {
+    checks.push([`staffSave.subjects=${JSON.stringify(s)}`, { action: "staffSave", token: owner, ws: "weiz", name: "과목강사", subjects: s }]);
+  }
+  for (const ws of [true, false, [], ["weiz"], {}, 123, "unknown", ""]) {
+    checks.push([`orgList.ws=${JSON.stringify(ws)}`, { action: "orgList", token: owner, ws }]);
+  }
+  // userSave memberships & center_ids 비정상 타입 (null 요소 TypeError 500·boolean 1 변환 방지)
+  for (const m of [true, false, {}, "abc", 123, [null], [true], [[]], [{ workspace_id: 1, area: "students", role: "viewer" }],
+    [{ workspace_id: "weiz", area: "students", role: "viewer", center_ids: true }],
+    [{ workspace_id: "weiz", area: "students", role: "viewer", center_ids: [true] }],
+    [{ workspace_id: "weiz", area: "students", role: "viewer", center_ids: [1.5] }],
+    [{ workspace_id: "weiz", area: "students", role: "viewer", center_ids: ["abc"] }],
+    [{ workspace_id: "weiz", area: "students", role: "viewer", center_ids: [1e20] }],
+    [{ workspace_id: "weiz", area: "students", role: "viewer", center_ids: [0] }]]) {
+    checks.push([`userSave.memberships=${JSON.stringify(m)}`, { action: "userSave", token: owner, email: "t1@test.kr", status: "approved", memberships: m }]);
+  }
+  // logList 비정상 인자
+  for (const v of [true, false, [], {}, 1.5, "abc", 1e20, 0, -1, 2147483648, ""]) {
+    checks.push([`logList.before_id=${JSON.stringify(v)}`, { action: "logList", token: owner, before_id: v }]);
+    checks.push([`logList.limit=${JSON.stringify(v)}`, { action: "logList", token: owner, limit: v }]);
+  }
+  checks.push(["logList.limit=501", { action: "logList", token: owner, limit: 501 }]);
+  for (const v of [true, false, [], ["weiz"], {}, 123, "badws"]) {
+    checks.push([`logList.workspace_id=${JSON.stringify(v)}`, { action: "logList", token: owner, workspace_id: v }]);
+  }
+  for (const v of [true, false, [], {}, 123, "2026-13-01", "2026-02-29", "2026-00-10", "2026-1-5", "2026/12/01", "abc"]) {
+    checks.push([`logList.from_date=${JSON.stringify(v)}`, { action: "logList", token: owner, from_date: v }]);
+    checks.push([`logList.to_date=${JSON.stringify(v)}`, { action: "logList", token: owner, to_date: v }]);
+  }
+  for (const v of [true, false, {}, "abc", 123, [123], [null], Array.from({ length: 13 }, (_, i) => `t${i}`)]) {
+    checks.push([`logList.terms=${JSON.stringify(v)}`, { action: "logList", token: owner, terms: v }]);
+  }
+  for (const v of [1, "false", [], {}]) {
+    checks.push([`logList.with_actions=${JSON.stringify(v)}`, { action: "logList", token: owner, with_actions: v }]);
+  }
+  for (const v of [true, false, 1, [], {}]) {
+    checks.push([`logList.q=${JSON.stringify(v)}`, { action: "logList", token: owner, q: v }]);
+    checks.push([`logList.filter_action=${JSON.stringify(v)}`, { action: "logList", token: owner, filter_action: v }]);
+  }
+
+  for (const [label, body] of checks) {
+    const r = await call(body);
+    assert(r.status !== 500, `500 발생: ${label} → ${JSON.stringify(r.json)}`);
+    eq(r.status, 400, `400 기대: ${label} → ${r.status} ${JSON.stringify(r.json)}`);
+  }
+
+  // 유효한 sort 경계값(-10000, 100000, "", 문자열 숫자) 정상 통과 확인
+  eq((await call({ action: "centerSave", token: owner, ws: "weiz", name: "경계센터A", sort: -10000 })).status, 200);
+  eq((await call({ action: "centerSave", token: owner, ws: "weiz", name: "경계센터B", sort: 100000 })).status, 200);
+  eq((await call({ action: "centerSave", token: owner, ws: "weiz", name: "경계센터C", sort: "" })).status, 200);
+  eq((await call({ action: "centerSave", token: owner, ws: "weiz", name: "경계센터D", sort: "42" })).status, 200);
+}});
+
+Deno.test({ name: "SV2: orgList stamp 및 centerSave·schoolSave·staffSave 동시 수정 보호(409) + 생략 호환(200)", ...opts, fn: async () => {
+  eq((await call({ action: "centerSave", token: owner, ws: "weiz", name: "스탬프센터", sort: 1 })).status, 200);
+  eq((await call({ action: "schoolSave", token: owner, ws: "weiz", name: "스탬프고", level: "고", center_id: C["weiz:송도"], sort: 1 })).status, 200);
+  eq((await call({ action: "staffSave", token: owner, ws: "weiz", name: "스탬프강사", subjects: ["수학"], memo: "초기" })).status, 200);
+
+  const getOrg = async () => (await call({ action: "orgList", token: owner, ws: "weiz" })).json as { centers: J[]; schools: J[]; staff: J[] };
+  const o0 = await getOrg();
+  const c0 = o0.centers.find((x) => x.name === "스탬프센터")!;
+  const s0 = o0.schools.find((x) => x.name === "스탬프고")!;
+  const st0 = o0.staff.find((x) => x.name === "스탬프강사")!;
+  for (const row of [c0, s0, st0]) {
+    assert(typeof row.stamp === "string" && row.stamp.length === 24, "24자 hex stamp 포함");
+  }
+
+  // 1) 센터: 일치 200 → 옛 stamp 409 → 동시 저장 [200, 409] → stamp 생략 200 → 없는 id + stamp 409 / 생략 404
+  eq((await call({ action: "centerSave", token: owner, ws: "weiz", id: c0.id, name: "스탬프센터", sort: 2, active: true, stamp: c0.stamp })).status, 200);
+  const cOld = await call({ action: "centerSave", token: owner, ws: "weiz", id: c0.id, name: "덮어쓰기센터", sort: 3, active: true, stamp: c0.stamp });
+  eq([cOld.status, cOld.json.code], [409, "conflict"]);
+  const c1 = (await getOrg()).centers.find((x) => x.id === c0.id)!;
+  eq(c1.sort, 2, "옛 stamp 저장이 덮지 않음");
+  assert(c1.stamp !== c0.stamp, "내용 변경 후 stamp 변경");
+  const cBoth = await Promise.all([10, 20].map((sort) =>
+    call({ action: "centerSave", token: owner, ws: "weiz", id: c0.id, name: "스탬프센터", sort, active: true, stamp: c1.stamp })));
+  eq(cBoth.map((x) => x.status).sort(), [200, 409], "센터 동시 수정 → 하나만 통과");
+  eq((await call({ action: "centerSave", token: owner, ws: "weiz", id: c0.id, name: "스탬프센터", sort: 5, active: true })).status, 200, "stamp 생략 호환");
+  eq((await call({ action: "centerSave", token: owner, ws: "weiz", id: 999999, name: "없는센터", stamp: c1.stamp })).status, 409);
+  eq((await call({ action: "centerSave", token: owner, ws: "weiz", id: 999999, name: "없는센터" })).status, 404);
+
+  // 2) 학교: 일치 200 → 옛 stamp 409 → 동시 저장 [200, 409] → stamp 생략 200
+  eq((await call({ action: "schoolSave", token: owner, ws: "weiz", id: s0.id, name: "스탬프고", level: "고", center_id: C["weiz:송도"], sort: 2, active: true, stamp: s0.stamp })).status, 200);
+  const sOld = await call({ action: "schoolSave", token: owner, ws: "weiz", id: s0.id, name: "덮어쓰기고", level: "고", center_id: C["weiz:송도"], sort: 3, active: true, stamp: s0.stamp });
+  eq([sOld.status, sOld.json.code], [409, "conflict"]);
+  const s1 = (await getOrg()).schools.find((x) => x.id === s0.id)!;
+  eq(s1.sort, 2);
+  const sBoth = await Promise.all([11, 22].map((sort) =>
+    call({ action: "schoolSave", token: owner, ws: "weiz", id: s0.id, name: "스탬프고", level: "고", center_id: C["weiz:송도"], sort, active: true, stamp: s1.stamp })));
+  eq(sBoth.map((x) => x.status).sort(), [200, 409], "학교 동시 수정 → 하나만 통과");
+  eq((await call({ action: "schoolSave", token: owner, ws: "weiz", id: s0.id, name: "스탬프고", level: "고", center_id: C["weiz:송도"], sort: 7, active: true })).status, 200, "stamp 생략 호환");
+  eq((await call({ action: "schoolSave", token: owner, ws: "weiz", id: 999999, name: "없는학교", level: "고", stamp: s1.stamp })).status, 409);
+  eq((await call({ action: "schoolSave", token: owner, ws: "weiz", id: 999999, name: "없는학교", level: "고" })).status, 404);
+  // 낮음-1: 옛 stamp 는 상태 의존 검사(다른 작업공간 센터 400)보다 먼저 409 conflict 반환
+  const sStaleCenter = await call({ action: "schoolSave", token: owner, ws: "weiz", id: s0.id, name: "스탬프고", level: "고", center_id: C["yonsei:세종"], sort: 2, active: true, stamp: s0.stamp });
+  eq([sStaleCenter.status, sStaleCenter.json.code], [409, "conflict"], "schoolSave 옛 stamp > usableCenter 400");
+
+  // 3) 강사: 일치 200 → 옛 stamp 409 → 동시 저장 [200, 409] → stamp 생략 200
+  eq((await call({ action: "staffSave", token: owner, ws: "weiz", id: st0.id, name: "스탬프강사", subjects: ["수학"], memo: "변경1", stamp: st0.stamp })).status, 200);
+  const stOld = await call({ action: "staffSave", token: owner, ws: "weiz", id: st0.id, name: "스탬프강사", subjects: ["수학"], memo: "덮어쓰기", stamp: st0.stamp });
+  eq([stOld.status, stOld.json.code], [409, "conflict"]);
+  const st1 = (await getOrg()).staff.find((x) => x.id === st0.id)!;
+  eq(st1.memo, "변경1");
+  const stBoth = await Promise.all(["동시A", "동시B"].map((memo) =>
+    call({ action: "staffSave", token: owner, ws: "weiz", id: st0.id, name: "스탬프강사", subjects: ["수학"], memo, stamp: st1.stamp })));
+  eq(stBoth.map((x) => x.status).sort(), [200, 409], "강사 동시 수정 → 하나만 통과");
+  eq((await call({ action: "staffSave", token: owner, ws: "weiz", id: st0.id, name: "스탬프강사", subjects: ["수학"], memo: "생략호환" })).status, 200, "stamp 생략 호환");
+  eq((await call({ action: "staffSave", token: owner, ws: "weiz", id: "00000000-0000-0000-0000-000000000000", name: "없는강사", stamp: st1.stamp })).status, 409);
+  eq((await call({ action: "staffSave", token: owner, ws: "weiz", id: "00000000-0000-0000-0000-000000000000", name: "없는강사" })).status, 404);
+  // 낮음-1: 옛 stamp 는 상태 의존 검사(미등록 이메일·타 작업공간 센터 400)보다 먼저 409 conflict 반환
+  const stStaleUnreg = await call({ action: "staffSave", token: owner, ws: "weiz", id: st0.id, name: "스탬프강사", email: "nobody@test.kr", stamp: st0.stamp });
+  eq([stStaleUnreg.status, stStaleUnreg.json.code], [409, "conflict"], "staffSave 옛 stamp > 미등록 이메일 400");
+  const stStaleCenter = await call({ action: "staffSave", token: owner, ws: "weiz", id: st0.id, name: "스탬프강사", center_id: C["yonsei:세종"], stamp: st0.stamp });
+  eq([stStaleCenter.status, stStaleCenter.json.code], [409, "conflict"], "staffSave 옛 stamp > usableCenter 400");
+}});
+
+Deno.test({ name: "SV3: logList 같은 시각 커서 넘기기(누락·중복 0)·필터 조합·terms 1회 검색·with_actions", ...opts, fn: async () => {
+  const postgres = (await import("postgres")).default;
+  const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, onnotice: () => {} });
+  try {
+    // 격리된 테스트 날짜(2025-03-10 KST)에 같은 시각 7건 + 경계 앞뒤 2건 + 역순 시각 1건 삽입
+    const inserted: number[] = [];
+    const ins = async (at: string, ws: string | null, action: string, detail: J, email = "owner@test.kr") => {
+      const [r] = await db`insert into core.audit_log (at, email, workspace_id, action, detail)
+                           values (${at}::timestamptz, ${email}, ${ws}, ${action}, ${db.json(detail as never)}) returning id::int as id`;
+      inserted.push(r.id);
+      return r.id as number;
+    };
+    const idBeforeDay = await ins("2025-03-09 23:59:59+09", "weiz", "시험기록", { tag: "전날" });
+    const sameIds: number[] = [];
+    for (let i = 1; i <= 7; i++) {
+      sameIds.push(await ins("2025-03-10 12:00:00.123456+09", i % 2 === 0 ? "yonsei" : "weiz", "시험기록",
+        i === 2 ? { questions: 25, seq: i } : i === 5 ? { n: 10, center_id: C["weiz:송도"], seq: i } : { note: `동일시각${i}`, seq: i }));
+    }
+    // id 는 더 크지만 시각은 1초 이른 행(동시 트랜잭션 역순 커밋 상황)
+    const idOutOfOrder = await ins("2025-03-10 11:59:59+09", "weiz", "시험기록", { note: "역순시각" });
+    const idAfterDay = await ins("2025-03-11 00:00:00+09", "weiz", "시험기록", { tag: "다음날" });
+
+    // 1) 같은 시각 7건 + 역순 1건 = 총 8건을 limit=3 으로 커서 넘기기 → 누락 0, 중복 0, (at desc, id desc) 순서 완벽 일치
+    const expectedOrder = [...sameIds.slice().reverse(), idOutOfOrder];
+    const collected: number[] = [];
+    let beforeId: number | undefined = undefined;
+    let pages = 0;
+    while (true) {
+      pages++;
+      const body: J = { action: "logList", token: owner, filter_action: "시험기록", from_date: "2025-03-10", to_date: "2025-03-10", limit: 3, with_actions: false };
+      if (beforeId !== undefined) body.before_id = beforeId;
+      const r = await call(body);
+      eq(r.status, 200);
+      eq(r.json.actions, [], "with_actions: false 면 actions 빈 배열");
+      const rows = r.json.rows as { id: number }[];
+      for (const row of rows) collected.push(row.id);
+      if (!r.json.has_more) break;
+      assert(rows.length === 3, "has_more=true 이면 요청 개수만큼 반환");
+      beforeId = rows[rows.length - 1].id;
+      assert(pages < 10, "무한 루프 방지");
+    }
+    eq(collected, expectedOrder, "같은 시각·역순 시각 모두 누락 0·중복 0");
+    eq(pages, 3, "8건을 3개씩 → 3페이지");
+    assert(!collected.includes(idBeforeDay) && !collected.includes(idAfterDay), "KST 날짜 경계 정확");
+
+    // 2) workspace_id 필터 조합
+    const wOnly = await call({ action: "logList", token: owner, filter_action: "시험기록", workspace_id: "weiz", from_date: "2025-03-10", to_date: "2025-03-10" });
+    eq(wOnly.status, 200);
+    eq((wOnly.json.rows as J[]).length, 5, "weiz 5건(홀수 4 + 역순 1)");
+    assert((wOnly.json.rows as J[]).every((x) => x.workspace_id === "weiz"));
+    const yOnly = await call({ action: "logList", token: owner, filter_action: "시험기록", workspace_id: "yonsei", from_date: "2025-03-10", to_date: "2025-03-10" });
+    eq((yOnly.json.rows as J[]).length, 3, "yonsei 3건(짝수 3)");
+
+    // 3) terms 1회 OR 검색 (한국어 매핑 시나리오: "문항 수" → '"questions":' OR '"n":' OR '역순시각')
+    const tRes = await call({
+      action: "logList", token: owner, filter_action: "시험기록", from_date: "2025-03-10", to_date: "2025-03-10",
+      terms: ['"questions":', `"center_id": ${C["weiz:송도"]}`, "역순시각"],
+      with_actions: false,
+    });
+    eq(tRes.status, 200);
+    const tIds = (tRes.json.rows as { id: number }[]).map((x) => x.id).sort((a, b) => a - b);
+    eq(tIds, [sameIds[1], sameIds[4], idOutOfOrder].sort((a, b) => a - b), "terms 3개 OR 1회 검색 일치");
+
+    // terms 최대 12개 허용 확인
+    const t12 = await call({ action: "logList", token: owner, terms: Array.from({ length: 12 }, (_, i) => `없는검색어${i}`), with_actions: false });
+    eq(t12.status, 200);
+    eq(t12.json.rows.length, 0);
+
+    // 4) 기본 호출 하위 호환 ({} / { q, filter_action }) + with_actions 기본 true
+    const def = await call({ action: "logList", token: owner });
+    eq(def.status, 200);
+    assert(Array.isArray(def.json.rows) && Array.isArray(def.json.actions) && def.json.actions.includes("시험기록"));
+    eq(typeof def.json.has_more, "boolean");
+
+    // before_id 만 주면 기본 limit 100 적용 확인(105건 삽입해 확인)
+    const manyIds: number[] = [];
+    for (let i = 0; i < 105; i++) {
+      manyIds.push(await ins("2025-02-01 10:00:00+09", "weiz", "대량기록", { idx: i }));
+    }
+    const p100 = await call({ action: "logList", token: owner, filter_action: "대량기록", before_id: manyIds[manyIds.length - 1] + 1, with_actions: false });
+    eq(p100.status, 200);
+    eq(p100.json.rows.length, 100, "before_id 전달·limit 미전달 시 기본 100건");
+    eq(p100.json.has_more, true);
+
+    // limit·before_id 모두 미전달 시 105건 모두(최대 500) 반환 — 기존 화면 호환
+    const pAll = await call({ action: "logList", token: owner, filter_action: "대량기록", with_actions: false });
+    eq(pAll.status, 200);
+    eq(pAll.json.rows.length, 105, "기존 호출 호환: 500까지 유지");
+    eq(pAll.json.has_more, false);
+  } finally {
+    await db.end();
+  }
+}});
+
+Deno.test({ name: "SV5: org.staff 같은 작업공간 이메일 중복 연결 방지 · 자기 수정·비우기·타 작업공간 허용", ...opts, fn: async () => {
+  // weiz 강사 A 에 t1@test.kr 연결
+  eq((await call({ action: "staffSave", token: owner, ws: "weiz", name: "중복강사A", email: "t1@test.kr" })).status, 200);
+
+  // 같은 작업공간 새 강사에 같은 이메일 → 400 + 연결된 강사 이름 안내
+  const dupNew = await call({ action: "staffSave", token: owner, ws: "weiz", name: "중복강사B", email: "t1@test.kr" });
+  eq(dupNew.status, 400);
+  assert(String(dupNew.json.error).includes("중복강사A"), JSON.stringify(dupNew.json));
+
+  // 같은 작업공간 다른 기존 강사에 같은 이메일 수정 → 400
+  eq((await call({ action: "staffSave", token: owner, ws: "weiz", name: "중복강사B" })).status, 200);
+  const wStaff = (await call({ action: "orgList", token: owner, ws: "weiz" })).json.staff as J[];
+  const stA = wStaff.find((x) => x.name === "중복강사A")!;
+  const stB = wStaff.find((x) => x.name === "중복강사B")!;
+  const dupEdit = await call({ action: "staffSave", token: owner, ws: "weiz", id: stB.id, name: "중복강사B", email: "t1@test.kr" });
+  eq(dupEdit.status, 400);
+  assert(String(dupEdit.json.error).includes("중복강사A"), JSON.stringify(dupEdit.json));
+
+  // 자기 자신 수정(같은 이메일 유지) → 200
+  eq((await call({ action: "staffSave", token: owner, ws: "weiz", id: stA.id, name: "중복강사A", email: "t1@test.kr", memo: "본인수정" })).status, 200);
+
+  // 다른 작업공간(yonsei)에서는 같은 이메일 연결 허용 → 200
+  eq((await call({ action: "staffSave", token: owner, ws: "yonsei", name: "연세중복강사", email: "t1@test.kr" })).status, 200);
+
+  // 이메일 비우기 → 200, 비운 뒤 다른 강사에 연결 → 200
+  eq((await call({ action: "staffSave", token: owner, ws: "weiz", id: stA.id, name: "중복강사A", email: "" })).status, 200);
+  const stAAfter = ((await call({ action: "orgList", token: owner, ws: "weiz" })).json.staff as J[]).find((x) => x.id === stA.id)!;
+  eq(stAAfter.email, null, "이메일 비우기 반영");
+  eq((await call({ action: "staffSave", token: owner, ws: "weiz", id: stB.id, name: "중복강사B", email: "t1@test.kr" })).status, 200, "해제 후 다른 강사 연결 허용");
+
+  // 동시 중복 연결 경합 → 하나만 200, 하나는 400
+  const race = await Promise.all(["경합강사1", "경합강사2"].map((name) =>
+    call({ action: "staffSave", token: owner, ws: "weiz", name, email: "t2@test.kr" })));
+  eq(race.map((x) => x.status).sort(), [200, 400], "동시 중복 이메일 연결 → 하나만 허용");
+
+  // 낮음-1: 옛 stamp + SV5 중복 이메일 → 400 대신 409 conflict 우선
+  const stBNow = ((await call({ action: "orgList", token: owner, ws: "weiz" })).json.staff as J[]).find((x) => x.id === stB.id)!;
+  const stStaleDup = await call({ action: "staffSave", token: owner, ws: "weiz", id: stB.id, name: "중복강사B", email: "t2@test.kr", stamp: stB.stamp });
+  assert(stBNow.stamp !== stB.stamp);
+  eq([stStaleDup.status, stStaleDup.json.code], [409, "conflict"], "staffSave 옛 stamp > SV5 중복 이메일 400");
+
+  // staffSave × userDelete 동시 경합 10회: 교착·500 오류 0건
+  eq((await call({ action: "staffSave", token: owner, ws: "weiz", name: "교착확인강사" })).status, 200);
+  const dlStaff = ((await call({ action: "orgList", token: owner, ws: "weiz" })).json.staff as J[]).find((x) => x.name === "교착확인강사")!;
+  for (let i = 0; i < 10; i++) {
+    const em = `race-del-${i}@test.kr`;
+    eq((await call({ action: "userSave", token: owner, email: em, name: `경합계정${i}`, status: "approved", memberships: [] })).status, 200);
+    const [rSave, rDel] = await Promise.all([
+      call({ action: "staffSave", token: owner, ws: "weiz", id: dlStaff.id, name: "교착확인강사", email: em }),
+      call({ action: "userDelete", token: owner, email: em }),
+    ]);
+    assert(rSave.status !== 500 && rDel.status !== 500, `round ${i} 500/교착 금지: save=${rSave.status}, del=${rDel.status}`);
+    assert([200, 400].includes(rSave.status) && rDel.status === 200, `round ${i}: save=${rSave.status}, del=${rDel.status}`);
+  }
+}});
+
+Deno.test({ name: "SV6: 마지막 승인 원장은 어떤 경로로도 0명이 되지 않음(해제·차단·대기·삭제 모두 차단)", ...opts, fn: async () => {
+  const postgres = (await import("postgres")).default;
+  const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, onnotice: () => {} });
+  const admin = (await import("../../supabase/functions/api/areas/admin/actions.ts")).default;
+  const userSave = admin.find((a) => a.name === "userSave")!;
+  const userDelete = admin.find((a) => a.name === "userDelete")!;
+  const { db: appDb } = await import("../../supabase/functions/api/lib/db.ts");
+  try {
+    // 승인되지 않은 원장(차단 상태)이 있어도 '승인된 원장'은 owner@test.kr 1명뿐이어야 함
+    eq((await call({ action: "userSave", token: owner, email: "blkowner@test.kr", name: "차단원장", status: "blocked", is_owner: true, memberships: [] })).status, 200);
+
+    // 1) HTTP 경로(자기 자신 보호)
+    for (const patch of [
+      { status: "approved", is_owner: false },
+      { status: "blocked", is_owner: true },
+      { status: "pending", is_owner: true },
+    ]) {
+      eq((await call({ action: "userSave", token: owner, email: "owner@test.kr", ...patch })).status, 400);
+    }
+    eq((await call({ action: "userDelete", token: owner, email: "owner@test.kr" })).status, 400);
+
+    // 2) 자기 보호 우회 경로(직접 run 호출): 원장 해제 · 차단 · 대기 · 삭제 모두 마지막 승인 원장 조건에 막혀야 함
+    const ghost = { email: "ghost@test.kr", name: "", is_owner: true };
+    const cases: [string, () => Promise<void>][] = [
+      ["원장 해제", async () => {
+        await appDb(async (tx) => {
+          await userSave.run({ tx, body: { email: "owner@test.kr", status: "approved", is_owner: false }, ctx: { ip: "", ua: "" }, me: ghost, ws: "", access: null });
+          throw new Error("막히지 않음");
+        });
+      }],
+      ["원장 차단", async () => {
+        await appDb(async (tx) => {
+          await userSave.run({ tx, body: { email: "owner@test.kr", status: "blocked", is_owner: true }, ctx: { ip: "", ua: "" }, me: ghost, ws: "", access: null });
+          throw new Error("막히지 않음");
+        });
+      }],
+      ["원장 대기 전환", async () => {
+        await appDb(async (tx) => {
+          await userSave.run({ tx, body: { email: "owner@test.kr", status: "pending", is_owner: true }, ctx: { ip: "", ua: "" }, me: ghost, ws: "", access: null });
+          throw new Error("막히지 않음");
+        });
+      }],
+      ["마지막 원장 삭제", async () => {
+        await appDb(async (tx) => {
+          await userDelete.run({ tx, body: { email: "owner@test.kr" }, ctx: { ip: "", ua: "" }, me: ghost, ws: "", access: null });
+          throw new Error("막히지 않음");
+        });
+      }],
+    ];
+    for (const [label, fn] of cases) {
+      let err: unknown = null;
+      try { await fn(); } catch (e) { err = e; }
+      assert(err && String((err as Error).message).includes("원장 계정이 최소 1개"), `${label}: ${String(err)}`);
+    }
+    const [cur] = await db`select is_owner, status from core.users where email = 'owner@test.kr'`;
+    eq(cur, { is_owner: true, status: "approved" });
+
+    // 3) 승인 원장이 2명일 때는 다른 승인 원장을 차단/대기/해제/삭제 가능 → 남은 1명은 다시 차단 불가
+    eq((await call({ action: "userSave", token: owner, email: "o2@test.kr", name: "둘째원장", status: "approved", is_owner: true, memberships: [] })).status, 200);
+    eq((await call({ action: "userSave", token: owner, email: "o2@test.kr", name: "둘째원장", status: "blocked", is_owner: true, memberships: [] })).status, 200);
+    eq((await call({ action: "userDelete", token: owner, email: "o2@test.kr" })).status, 200);
+    eq((await call({ action: "userDelete", token: owner, email: "blkowner@test.kr" })).status, 200);
+  } finally {
+    await db.end();
+  }
+}});
+
+Deno.test({ name: "SV6 동시 경합: 승인 원장 2명 상호 해제·차단·대기·삭제 각 5회 Write Skew·교착 0건", ...opts, fn: async () => {
+  const postgres = (await import("postgres")).default;
+  const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, onnotice: () => {} });
+  const ensureTwoOwners = async () => {
+    await db`insert into core.users (email, name, is_owner, status) values ('owner@test.kr', '원장', true, 'approved'), ('o2@test.kr', '둘째원장', true, 'approved')
+             on conflict (email) do update set is_owner = true, status = 'approved'`;
+    const t1 = (await login("owner@test.kr", "원장")).json.token as string;
+    const t2 = (await login("o2@test.kr", "둘째원장")).json.token as string;
+    assert(t1 && t2, "두 원장 로그인");
+    return [t1, t2] as const;
+  };
+  const scenarios: [string, (tok: string, target: string) => Promise<{ status: number; json: J }>][] = [
+    ["상호 원장 해제", (tok, target) => call({ action: "userSave", token: tok, email: target, status: "approved", is_owner: false, memberships: [] })],
+    ["상호 차단", (tok, target) => call({ action: "userSave", token: tok, email: target, status: "blocked", is_owner: true, memberships: [] })],
+    ["상호 승인 대기", (tok, target) => call({ action: "userSave", token: tok, email: target, status: "pending", is_owner: true, memberships: [] })],
+    ["상호 삭제", (tok, target) => call({ action: "userDelete", token: tok, email: target })],
+  ];
+  try {
+    for (const [label, op] of scenarios) {
+      for (let round = 0; round < 5; round++) {
+        const [t1, t2] = await ensureTwoOwners();
+        const res = await Promise.all([op(t1, "o2@test.kr"), op(t2, "owner@test.kr")]);
+        eq(res.map((r) => r.status).sort(), [200, 400], `${label} #${round}: ${JSON.stringify(res)}`);
+        const [{ n }] = await db`select count(*)::int as n from core.users where is_owner and status = 'approved'`;
+        assert(n >= 1, `${label} #${round}: 남은 승인 원장 ${n}명`);
+      }
+    }
+    // 정리: owner@test.kr 복원 및 o2@test.kr 삭제
+    await db`insert into core.users (email, name, is_owner, status) values ('owner@test.kr', '원장', true, 'approved')
+             on conflict (email) do update set is_owner = true, status = 'approved'`;
+    await db`delete from core.users where email = 'o2@test.kr'`;
+    owner = (await login("owner@test.kr", "원장")).json.token as string;
+  } finally {
+    await db.end();
+  }
+}});
+
+Deno.test({ name: "정리", ...opts, fn: async () => { await jwks.shutdown(); } });

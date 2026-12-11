@@ -63,6 +63,17 @@ export default [
       const names = [...new Set((b.names as unknown[]).map((n) => textIn(n, 60, "목록 한 줄")).filter(Boolean))];
       if (names.length > 300) fail("목록은 300줄까지입니다.");
       await tx`select pg_advisory_xact_lock(hashtext(${`paper-codes|${ws}`}))`;
+      // from(없어도 됨, 새 [내신] 설정 화면의 자동 저장): 화면이 보던 목록. 그사이 다른 분이 바꿨으면 쓰지 않고 지금 목록을 돌려준다(성적 입력 칸 저장과 같은 약속)
+      if (b.from != null) {
+        if (!Array.isArray(b.from)) fail("보던 목록이 올바르지 않습니다.");
+        const now = (await tx`select name from exam_analysis.codes where workspace_id = ${ws} and kind = ${kind} and subject = ${subject} and level = ${level} order by sort, id`)
+          .map((r) => r.name as string);
+        const seen = [...new Set((b.from as unknown[]).map((n) => String(n ?? "").trim()).filter(Boolean))];
+        if (JSON.stringify(seen) !== JSON.stringify(now)) {
+          if (JSON.stringify(names) === JSON.stringify(now)) return { ok: true, codes: await codesAll(tx, ws) }; // 이미 그 목록(다시 보내기)
+          return { ok: true, conflict: true, names: now, codes: await codesAll(tx, ws) };
+        }
+      }
       await tx`delete from exam_analysis.codes where workspace_id = ${ws} and kind = ${kind} and subject = ${subject} and level = ${level}`;
       if (names.length) {
         await tx`insert into exam_analysis.codes ${tx(names.map((name, i) => ({ workspace_id: ws, kind, subject, level, name, sort: (i + 1) * 10 })), "workspace_id", "kind", "subject", "level", "name", "sort")}`;
@@ -92,6 +103,13 @@ export default [
     run: async ({ tx, ws, me, body: b, access }) => {
       const cid = await naesinCenter(tx, ws, access!, b.center_id);
       const name = textIn(b.display_name, 60, "학원 이름");
+      // from(없어도 됨, 자동 저장): 화면이 보던 이름. 그사이 다른 분이 바꿨으면 쓰지 않고 지금 이름을 돌려준다. 이미 그 이름이면 그대로 성공
+      if (b.from != null) {
+        const [c] = await tx`select display_name from org.centers where id = ${cid} for update`;
+        const now = String(c?.display_name ?? "");
+        if (now === name) return { ok: true, display_name: name };
+        if (String(b.from).trim() !== now) return { ok: true, conflict: true, display_name: now };
+      }
       await tx`update org.centers set display_name = ${name} where id = ${cid}`;
       await log(tx, me.email, "학원 표시 이름 저장", { center_id: cid }, ws, AREA);
       return { ok: true, display_name: name };
@@ -137,7 +155,7 @@ export default [
           if (old.author === c.author && old.comment === c.comment && sameQs(old.questions, qs)) { exams++; questions += qs.length; continue; }
           await putBackup(tx, ws, k, old, me.email);
         }
-        await writePaper(tx, ws, k, p, c, me.email);
+        await writePaper(tx, ws, k, p, c, me.email, "import");
         for (const kind of CODE_KINDS) {
           const vals = [...new Set(qs.map((q) => q[kind]).filter((v) => v && v.length <= 60))]; // 목록 한 줄은 60자까지(표 한도)
           if (!vals.length) continue;

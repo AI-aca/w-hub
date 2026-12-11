@@ -151,7 +151,7 @@ export function jobCard(app: App): TemplateResult {
     <progress aria-label="진행 정도" max="100" .value=${Math.round(pct * 100)} style="width:100%;margin-top:10px"></progress>
     ${end ? nothing : html`<div class="note">단계 ${Math.min(j.step + 1, j.steps)} / ${j.steps} · 창을 닫으면 진단이 지금 단계에서 쉽니다. 이 학생 화면을 다시 열면 이어집니다.</div>`}
     ${j.status === "failed" ? html`<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">
-      ${restartable(app, j) ? html`<button class="btn sm pri" @click=${() => restart(app, j)}>다시 시작</button>` : nothing}
+      ${restartable(app, j) ? html`<button class="btn sm" @click=${() => restart(app, j)}>다시 시작</button>` : nothing}
       <span class="note">${j.kind === "record_advice" ? "점수는 바뀌지 않습니다. 이전 조언은 그대로 있습니다." : "이미 끝난 단계(글자로 바꾸기 등)는 다시 하지 않습니다."}</span></div>` : nothing}
   </div></div>`;
 }

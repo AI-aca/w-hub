@@ -1,4 +1,4 @@
-/* 성적 › 모의고사 성적표(2쪽 A4)·성적 추이. 성적표 모양은 원본 성적표(.rp, L205~L254)를 그대로 옮겼다(흰 종이·녹색 계열, D-12).
+/* 모의고사 성적표(2쪽 A4)·성적 추이. 성적표 모양은 원본 성적표(.rp, L205~L254)를 그대로 옮겼다(흰 종이·녹색 계열, D-12).
    PDF 로 저장할 때도 이 파일 글자를 그림 안에 그대로 넣는다(shared/core/pdf.ts) — 성적표 칸은 이 파일만으로 모양이 나와야 한다.
    길이는 px 만 쓴다(원본의 em 글자 간격은 그 글자 크기로 px 로 바꿈). */
 .mrp-wrap{display:flex;flex-direction:column;align-items:center;gap:24px;padding:10px 0 40px;overflow:auto}

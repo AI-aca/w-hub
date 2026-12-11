@@ -8,6 +8,7 @@ import { ask, openDialog, ymdhm } from "../../shared/ui/ui";
 import { checklistView } from "./checklist";
 import { redraw } from "./studentpage";
 import { blank, canWrite, changed, closePage, count, cur, type Item, items, limitOf, name, P, type Resp, save, saved, saveMemo, SPLIT, splitParts, submit, text, toSave } from "./stuessay";
+import { grow } from "../../shared/ui/textbox";
 
 const COLOR_KO = { red: "빨강", green: "초록", blue: "파랑" } as const;
 const k2 = (s: string, l: string) => `${s}|${l}`;
@@ -24,7 +25,7 @@ export function editPage(d: Resp): TemplateResult {
       ${p.lock_note ? html`<div style="white-space:pre-wrap;margin-top:4px">선생님 메모: ${p.lock_note}</div>` : nothing}</div>` : nothing}
     ${p.essay_status === "최종제출" ? html`<div class="callout al-in" role="alert"><b>[최종 제출 완료]</b> 본 자기소개서는 최종 제출되었습니다. 더 이상 수정할 수 없으며 저장하기 버튼이 숨김 처리되었습니다. 수정하려면 담당 선생님께 반려(잠금 해제)를 요청하십시오.</div>` : nothing}
     ${it ? html`<div class="ps-grid">${writePane(d, it, w)}${side(d, it)}</div>
-      ${w ? html`<div class="stu-submit"><button class="btn pri" ?disabled=${!!P.busy} @click=${() => submit()}>${P.busy === "submit" ? "제출 중…" : "모든 문항을 최종본으로 제출하기"}</button>
+      ${w ? html`<div class="stu-submit"><button class="btn" ?disabled=${!!P.busy} @click=${() => submit()}>${P.busy === "submit" ? "제출 중…" : "모든 문항을 최종본으로 제출하기"}</button>
         <span class="note">제출하면 더 이상 고칠 수 없습니다.</span></div>` : nothing}`
       : html`<div class="card"><div class="empty">${d.target ? "지원학교의 자소서 문항이 아직 없습니다. 선생님께 말씀해 주세요." : "지원학교가 아직 정해지지 않았습니다. 선생님께 말씀해 주세요."}</div></div>`}
   </div>`;
@@ -41,9 +42,9 @@ function writePane(d: Resp, it: Item, w: boolean): TemplateResult {
     </div>
     ${q?.content ? html`<div class="ps-prompt">${q.content}</div>` : it.old ? html`<div class="ps-prompt note">지금 지원학교가 아닌 학교(${it.school})에 썼던 글입니다.</div>` : nothing}
     ${parts ? q!.details.map((dt, i) => html`<div class="ps-part"><div class="ps-ph"><b>${dt.title || `세부 항목 ${i + 1}`}</b><span class="sp"></span>${counter(count(parts[i]), Number(dt.limit) || 0)}</div>
-        <textarea class="ps-ta" rows="8" aria-label=${dt.title || `세부 항목 ${i + 1}`} ?readonly=${!w} .value=${parts[i]}
+        <textarea ${grow()} class="ps-ta" aria-label=${dt.title || `세부 항목 ${i + 1}`} ?readonly=${!w} .value=${parts[i]}
           @input=${(e: Event) => { const a = [...parts]; a[i] = (e.target as HTMLTextAreaElement).value; set(a.join(SPLIT)); }}></textarea></div>`)
-      : html`<textarea class="ps-ta" rows="14" aria-label="자소서 글" ?readonly=${!w} .value=${t} @input=${(e: Event) => set((e.target as HTMLTextAreaElement).value)}></textarea>`}
+      : html`<textarea ${grow()} class="ps-ta" aria-label="자소서 글" ?readonly=${!w} .value=${t} @input=${(e: Event) => set((e.target as HTMLTextAreaElement).value)}></textarea>`}
     <div class="ps-row" style="margin-top:6px">${counter(count(t), lim, true)}<span class="note">${d.conf?.includeSpaces === false ? "띄어쓰기 빼고 셉니다" : "띄어쓰기 포함"}</span><span class="sp"></span>
       ${changed(it.key) && blank(t) && !blank(saved(it.key)) ? html`<span class="chip warn">빈 칸으로 수정됨 (저장 불가)</span>` : changed(it.key) ? html`<span class="chip info">저장 안 됨</span>` : nothing}</div>
   </div></div>`;
@@ -71,7 +72,7 @@ function side(d: Resp, it: Item): TemplateResult {
   const tabs = [["fb", "선생님 피드백"], ["check", "체크리스트"], ["annot", `첨삭 메모${an.length ? ` ${an.length}` : ""}`]] as const;
   return html`<div class="ps-side">
     <div class="card" aria-label="학생 메모"><div class="ch"><h3>학생 메모 <span class="note">(기준일: ${d.profile.memo_at ? yymmdd(d.profile.memo_at) : "-"})</span></h3></div>
-      <div class="cb"><textarea class="ps-ta" rows="5" maxlength="5000" aria-label="학생 메모 글" placeholder="메모를 입력하세요…" .value=${memo}
+      <div class="cb"><textarea ${grow()} class="ps-ta" maxlength="5000" aria-label="학생 메모 글" placeholder="메모를 입력하세요…" .value=${memo}
         @input=${(e: Event) => { P.memo = (e.target as HTMLTextAreaElement).value; redraw(); }}></textarea>
         <div class="ps-row" style="margin:6px 0 0"><span class="sp"></span><button class="btn sm" ?disabled=${!!P.busy || P.memo === null || P.memo === d.profile.student_memo} @click=${() => saveMemo()}>${P.busy === "memo" ? "저장 중…" : "메모 저장"}</button></div></div></div>
     <div class="card"><div class="cb">

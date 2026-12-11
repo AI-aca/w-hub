@@ -3,8 +3,30 @@
 // 권한: 열람(scores_naesin). 센터 범위는 lib/naesin_scope.ts. 담당자별 통계·우수자 실명 보기(관리)는 화면이 권한으로 가린다 —
 //   이름·담당자 글자는 열람 권한자가 성적 입력 표(naesinExamGet)에서 이미 보는 값이라 서버가 따로 빼지 않는다(원본도 같은 자료를 누구에게나 줌).
 // 이 파일은 areas/naesin/exams.ts 가 같이 내보낸다(handler.ts 를 고치지 않으려고).
+import type { Tx } from "../../lib/db.ts";
+import type { AreaAccess } from "../../lib/perm.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { naesinCenter, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
+import { naesinCenter, naesinCenters, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
+import { naesinReady } from "../../lib/naesin_rows.ts";
+
+/** 학생 한 명의 내신 줄(학생 한 명 화면 [성적] 탭, areas/students/records.ts). naesinQuery 와 같은 칸·같은 조건(삭제 안 된 줄, 쓰는 시험)에
+ *  센터 범위만 naesinCenters(그 계정이 내신 화면에서 고를 수 있는 센터)로. 내신 화면으로 건너갈 값(exam_id·center_id·subject·school_year)을 같이 준다.
+ *  계산(통계·추이)은 하지 않는다 — 화면이 lib/naesin_calc.ts 로(내신 화면과 같은 계산). 0014 전 서버면 빈 목록. */
+export async function naesinRowsOfStudent(tx: Tx, ws: string, access: AreaAccess, studentId: string) {
+  if (!(await naesinReady(tx))) return [];
+  const cids = await naesinCenters(tx, ws, access);
+  if (!cids.length) return [];
+  return await tx`
+    select x.id::int as exam_id, x.center_id::int as center_id, coalesce(c.name, '') as center, x.subject,
+           x.school_year, x.semester, x.period, a.school_id::int as school_id, coalesce(sc.name, a.school_name_at) as school_name,
+           coalesce(sc.level, left(a.grade_at, 1)) as level, right(a.grade_at, 1)::int as grade,
+           a.score::float8 as score, a.status, a.teacher_name, a.achievement, a.rank_grade, a.memo
+    from assess.assessments x join assess.attempts a on a.assessment_id = x.id and a.kind = 'naesin' and a.deleted_at is null
+         left join org.schools sc on sc.id = a.school_id left join org.centers c on c.id = x.center_id
+    where x.workspace_id = ${ws} and x.kind = 'naesin' and x.status = 'active' and a.student_id = ${studentId}
+      and x.center_id = any(${cids}::bigint[])
+    order by x.school_year desc, x.semester desc, (x.period = '기말') desc, x.subject, a.id`;
+}
 
 export default [
   defineAction({

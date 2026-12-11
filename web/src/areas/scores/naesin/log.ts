@@ -1,8 +1,8 @@
-// 성적 › 내신 › 변경 기록(원본 V-14, 화면 L2828~L2842): 그 시험의 최근 300건 — 시각·입력자(계정)·동작·학생·칸·이전→이후 + 되돌리기/되살리기(B-66).
+// 내신 › 변경 기록(원본 V-14, 화면 L2828~L2842): 그 시험의 최근 300건 — 시각·입력자(계정)·동작·학생·칸·이전→이후 + 되돌리기/되살리기(B-66).
 // 보기 = 열람, 되돌리기 = 입력(Q-03). 되돌리기는 그 줄(칸)의 가장 최근 기록부터만(서버가 막음, C-13).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../../shared/core/api";
-import { ask, errMsg, toast, ymdhm } from "../../../shared/ui/ui";
+import { ask, dtcell, errMsg, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { examId, loadSheet } from "./state";
@@ -37,12 +37,12 @@ export function logMain(app: App): TemplateResult {
   };
   return html`<div class="content">
     ${L.err ? html`<div class="card"><div class="empty">${L.err}</div></div>` : nothing}
-    <div class="gridwrap"><table class="g" aria-label="변경 기록" style="width:100%">
+    <div class="gridwrap tbox"><table class="g" aria-label="변경 기록" style="width:100%">
       <thead><tr><th>시각</th><th>입력자</th><th>동작</th><th>학생</th><th>칸</th><th>이전 → 이후</th><th></th></tr></thead>
       <tbody>${L.rows.length ? L.rows.map((l) => {
         const deleted = l.action === "delete" || (l.field === "" && (l.after as { deleted?: boolean } | null)?.deleted);
         return html`<tr>
-        <td class="c">${ymdhm(l.at)}</td><td>${l.legacy_by || l.by_name || l.email.split("@")[0]}</td><td class="c">${ACT[l.action] ?? l.action}</td>
+        <td class="c">${dtcell(l.at)}</td><td>${l.legacy_by || l.by_name || l.email.split("@")[0]}</td><td class="c">${ACT[l.action] ?? l.action}</td>
         <td>${l.school_name} ${l.grade_at} ${l.name}${l.name_no || ""}${l.deleted ? html` <small class="note">(삭제됨)</small>` : nothing}</td>
         <td class="c">${FIELD_KO[l.field as Field] ?? ""}</td>
         <td>${l.field ? `${val(l.before) || "빈칸"} → ${val(l.after) || "빈칸"}` : ""}</td>

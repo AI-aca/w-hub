@@ -1,45 +1,63 @@
-// 칸 저장 보관(연결 끊김·서버 오류 때 쓴 값을 버리지 않고 다시 보냄) — 모의고사·내신 입력표가 같이 쓴다(4-B 검수 F·확인 검수 1).
+// 칸 저장 보관(연결 끊김·서버 오류 때 쓴 값을 버리지 않고 다시 보냄) — 모의고사·내신·수업 성적 입력표가 같이 쓴다(4-B 검수 F·확인 검수 1).
 //   보관 칸에는 누가(로그인 토큰)·어느 작업공간·어느 시험인지를 묶는다: 로그인이 바뀌면(로그아웃·다른 분 로그인·만료) 또는 작업공간을 바꾸면
 //   보내지 않고 비우고 몇 칸을 버렸는지 알린다(앞 사람 값이 뒷사람 이름으로 저장되지 않게). 다른 시험으로 옮겨도 보관한 시험 번호로 마저 보낸다.
-//   연결 끊김은 연결될 때까지 5초마다, 서버 오류(5xx)는 3번까지만 다시 보내고 멈춰 알린다. 보관 중이거나 보내는 중이면 창 닫기 경고.
+//   연결 끊김은 연결될 때까지 5초마다, 서버 오류(5xx)는 3번까지 저절로 다시 보내고, 그래도 안 되면 값을 화면·보관에 그대로 둔 채 멈추고
+//   [다시 보내기]를 기다린다(버리지 않고, '저장됨'으로 보이지도 않게 — PR #80 검수 R-3). 보관 중이거나 보내는 중이면 창 닫기 경고.
+//   같은 칸은 한 번에 하나씩 보낸다: 앞 저장이 끝난 뒤 다음 저장(5초 다시 보내기 포함). 그사이 더 새 값을 넣었으면 옛 값은 보내지 않고,
+//   늦게 실패한 옛 값이 새 값 대신 다시 보관되지 않는다(검수 R-5). 앞 저장이 성공하면 그 값을 새 값의 '고치기 전 값(before)'으로 넘긴다.
 import { ApiError, token } from "../core/api";
 import { currentWs } from "../core/ws";
 import { errMsg, every, leavingPage, loopAlive, toast } from "./ui";
 
-export interface Held { key: string; label: string; raw: string; tok: string; ws: string; exam: number; fails: number }
-export type Sent = "ok" | "offline" | "fail";
+/** before = 이 칸을 처음 고칠 때 본 값(서버가 그사이 남이 바꿨는지 보는 '고치기 전 값'). stuck = 서버 오류로 저절로 다시 보내기를 멈춘 칸 */
+export interface Held { key: string; label: string; raw: string; tok: string; ws: string; exam: number; fails: number; before?: unknown; stuck?: boolean }
+/** ok 저장됨 · offline 보관(저절로 다시 보냄) · stuck 보관(서버 오류 3번, [다시 보내기]를 기다림) · fail 버림 · skip 더 새 값이 있어 이 값은 안 보냄 */
+export type Sent = "ok" | "offline" | "stuck" | "fail" | "skip";
 export const netDown = (e: unknown) => e instanceof ApiError && (e.code === "network" || e.code === "timeout" || e.status === 0);
 export const serverErr = (e: unknown) => e instanceof ApiError && e.status >= 500;
 const MAX_5XX = 3;
 
 export interface CellQueue<Q extends Held> {
+  /** 보관 중인 칸 수(멈춘 칸 포함) */
   readonly size: number;
+  /** 서버 오류로 다시 보내기를 멈춘 칸 수 */
+  readonly stuck: number;
+  /** 마지막으로 끝난 저장의 결과(ok 일 때만 '저장됨'을 보이게) */
+  readonly last: Sent | null;
   has(key: string): boolean;
   get(key: string): Q | undefined;
+  /** 이 칸의 가장 새 값(보내는 중·기다리는 중·보관 중). 새로 고친 값의 before 를 이어받는 데 쓴다 */
+  current(key: string): Q | undefined;
   /** 지금 로그인·작업공간(보관 칸에 묶을 값) */
   stamp(): { tok: string; ws: string };
-  /** 한 칸 보내기: 성공 ok · 보관(다시 보냄) offline · 버림 fail */
+  /** 한 칸 보내기(같은 칸은 차례로) */
   send(q: Q): Promise<Sent>;
-  /** 보관한 칸을 차례로 다시 보냄(연결이 아직 안 되면 거기서 멈춤) */
+  /** 사람이 누른 [다시 보내기]: 멈춘 칸까지 모두 차례로 다시 보냄(연결이 아직 안 되면 거기서 멈춤) */
   retryNow(): Promise<void>;
-  /** 5초마다 다시 보내기를 켬(이미 켜져 있으면 그대로) */
+  /** 5초마다 다시 보내기를 켬(이미 켜져 있으면 그대로). 멈춘 칸은 저절로 보내지 않는다 */
   arm(after: () => void): void;
   /** 보관을 모두 비움(로그인·작업공간이 바뀔 때). 남은 칸이 있었으면 알림 */
   clear(why: string): void;
 }
 
-/** what = 알림에 쓸 이름(예: '모의고사', '내신 성적'). put = 실제 저장(실패하면 던짐). dropped = 보관을 버릴 때(쓰던 글 지우기 등).
- *  failed = 다시 보내지 않고 버린 칸의 오류(충돌이면 새로 받기 등). busy = 보관 말고도 창 닫기 경고가 필요한지(보내는 중). cleared = 보관을 비운 뒤. */
+/** what = 알림에 쓸 이름(예: '모의고사', '내신 성적'). put = 실제 저장(실패하면 던짐, 성공하면 서버가 저장한 값을 돌려주면 다음 저장의 before 로 씀).
+ *  dropped = 보관을 버릴 때(쓰던 글 지우기 등). skipped = 더 새 값이 있어 보내지 않은 옛 값(쓰던 글 보관 정리).
+ *  failed = 다시 보내지 않고 버린 칸의 오류(충돌이면 새로 받기 등). quiet = 그 오류는 failed 가 창으로 알리니 알림(toast)을 띄우지 않을지.
+ *  busy = 보관 말고도 창 닫기 경고가 필요한지(보내는 중). cleared = 보관을 비운 뒤. */
 export function cellQueue<Q extends Held>(o: {
-  what: string; put: (q: Q) => Promise<void>; dropped: (q: Q) => void; failed?: (q: Q, e: unknown) => Promise<void> | void; busy?: () => boolean;
+  what: string; put: (q: Q) => Promise<unknown>; dropped: (q: Q) => void; skipped?: (q: Q) => void;
+  failed?: (q: Q, e: unknown) => Promise<void> | void; quiet?: (e: unknown) => boolean; busy?: () => boolean;
   /** 보관을 비운 뒤(남은 칸이 있었을 때) — 저장 상태 글자 지우기 등 */
   cleared?: () => void;
 }): CellQueue<Q> {
-  const m = new Map<string, Q>();
-  let stop: null | (() => void) = null;
-  addEventListener("beforeunload", (e) => { if (!leavingPage() && (m.size || o.busy?.())) { e.preventDefault(); e.returnValue = ""; } });
+  const m = new Map<string, Q>(); // 보관(못 보낸 칸)
+  const latest = new Map<string, Q>(); // 칸마다 가장 새로 넣은 값(보내는 중·기다리는 중 포함)
+  const lines = new Map<string, Promise<unknown>>(); // 칸마다 저장 줄
+  let stop: null | (() => void) = null, last: Sent | null = null;
+  addEventListener("beforeunload", (e) => { if (!leavingPage() && (m.size || latest.size || o.busy?.())) { e.preventDefault(); e.returnValue = ""; } });
   const clear = (why: string) => {
     stop?.(); stop = null;
+    latest.clear();
     if (!m.size) return;
     const n = m.size;
     for (const q of m.values()) o.dropped(q);
@@ -48,31 +66,74 @@ export function cellQueue<Q extends Held>(o: {
     toast(`${why} 보내지 못한 ${o.what} 칸 ${n}개를 버렸습니다(저장되지 않음).`, "bad");
   };
   token.onChange(() => clear("로그인이 바뀌어"));
-  const send = async (q: Q): Promise<Sent> => {
+  const done = (q: Q) => { if (latest.get(q.key) === q) { latest.delete(q.key); m.delete(q.key); } };
+  const once = async (q: Q): Promise<Sent> => {
+    if (latest.get(q.key) !== q) { o.skipped?.(q); return "skip"; }
     if (q.tok !== token.get() || q.ws !== currentWs()) { clear("로그인·작업공간이 바뀌어"); return "fail"; }
     try {
-      await o.put(q);
-      m.delete(q.key);
-      return "ok";
+      const v = await o.put(q);
+      const newer = latest.get(q.key);
+      if (newer && newer !== q && v !== undefined) newer.before = v; // 내가 방금 저장한 값이 다음 값의 '고치기 전 값'
+      done(q);
+      return (last = "ok");
     } catch (e) {
-      if (netDown(e) || (serverErr(e) && ++q.fails < MAX_5XX)) { m.set(q.key, q); return "offline"; }
-      m.delete(q.key); o.dropped(q);
-      toast(serverErr(e) ? `서버 오류로 ${MAX_5XX}번 실패해 저장하지 못했습니다: ${q.label} ${q.raw || "빈칸"} — ${errMsg(e)}` : errMsg(e), "bad");
+      // 로그인 만료: 보관은 로그인이 바뀔 때(token.onChange) 이미 비우고 알렸다 — 알림을 겹치지 않는다(검수 R-9)
+      if (e instanceof ApiError && e.status === 401) { done(q); return (last = "fail"); }
+      if (latest.get(q.key) !== q) { o.skipped?.(q); return "skip"; } // 더 새 값이 줄 서 있음 → 옛 값은 다시 보관하지 않는다(검수 R-5)
+      if (netDown(e) || (serverErr(e) && ++q.fails < MAX_5XX)) { m.set(q.key, q); return (last = "offline"); }
+      if (serverErr(e)) {
+        q.stuck = true; m.set(q.key, q);
+        toast(`서버 오류로 ${MAX_5XX}번 실패해 아직 저장하지 못했습니다: ${q.label} ${q.raw || "빈칸"}. 값은 화면에 남겨 두었습니다. 잠시 뒤 다시 보내기 단추를 눌러 주세요.`, "bad");
+        return (last = "stuck");
+      }
+      done(q); o.dropped(q);
+      if (!o.quiet?.(e)) toast(errMsg(e), "bad");
+      last = "fail";
       await o.failed?.(q, e);
       return "fail";
     }
   };
-  const retryNow = async () => { for (const q of [...m.values()]) { if ((await send(q)) === "offline") break; } };
+  /** 같은 칸 줄에 세운다. fresh = 새로 넣은 값(가장 새 값으로 표시). 다시 보내기는 가장 새 값일 때만 */
+  const queue = (q: Q, fresh: boolean): Promise<Sent> => {
+    if (fresh) latest.set(q.key, q);
+    else if (latest.get(q.key) !== q) { if (!latest.has(q.key)) latest.set(q.key, q); else return Promise.resolve("skip"); }
+    const p = (lines.get(q.key) ?? Promise.resolve()).then(() => once(q), () => once(q));
+    lines.set(q.key, p);
+    void p.finally(() => { if (lines.get(q.key) === p) lines.delete(q.key); });
+    return p;
+  };
+  const auto = async () => {
+    for (const q of [...m.values()]) { if (q.stuck) continue; if ((await queue(q, false)) === "offline") break; }
+  };
+  let after: (() => void) | null = null; // 5초 다시 보내기 뒤 부를 화면 다시 그리기(마지막으로 켠 화면 것)
+  const arm = (fn: () => void) => {
+    after = fn;
+    if (loopAlive(stop)) return; // stopLoops 로 멈춘 손잡이면 다시 켬
+    stop = every(5000, async () => {
+      await auto(); after?.();
+      if ([...m.values()].some((q) => !q.stuck)) return true;
+      stop = null; return false;
+    });
+  };
+  const retryNow = async () => {
+    // 먼저 모든 칸의 멈춤을 푼 뒤 차례로 보낸다: 보내다가 연결이 끊겨 멈춰도 뒤 칸이 '멈춤'에 남지 않고 5초 다시 보내기를 탄다(PR #82 검수 G-1)
+    const all = [...m.values()];
+    for (const q of all) { q.stuck = false; q.fails = 0; }
+    for (const q of all) { if ((await queue(q, false)) === "offline") break; }
+    // 멈춘 칸을 손으로 풀어 보냈는데 또 못 보냈으면(연결 끊김 등) 5초 다시 보내기를 다시 켠다.
+    // 모든 칸이 멈춰 타이머가 꺼진 뒤라면 켜 주지 않으면 '연결되면 다시 보냅니다'라고 하고는 보내지 않는다(PR #80 고침 확인 검수 F-2)
+    if (after && [...m.values()].some((q) => !q.stuck)) arm(after);
+  };
   return {
     get size() { return m.size; },
+    get stuck() { return [...m.values()].filter((q) => q.stuck).length; },
+    get last() { return last; },
     has: (k) => m.has(k),
     get: (k) => m.get(k),
+    current: (k) => latest.get(k),
     stamp: () => ({ tok: token.get(), ws: currentWs() }),
-    send, retryNow, clear,
-    arm(after) {
-      if (loopAlive(stop)) return; // stopLoops 로 멈춘 손잡이면 다시 켬
-      stop = every(5000, async () => { await retryNow(); after(); if (m.size) return true; stop = null; return false; });
-    },
+    send: (q) => queue(q, true),
+    retryNow, clear, arm,
   };
 }
 

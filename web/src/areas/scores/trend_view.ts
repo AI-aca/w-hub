@@ -16,7 +16,7 @@ export const trendRows = (data: TExam[], sid: string): TRow[] =>
 const cell = (r: TRow, g: string) => { const c = r.k.cols[g]; return c.v[r.i] == null ? html`<td class="b0 muted">미응시</td><td class="muted">-</td><td class="muted">-</td>` : html`<td class="b0 big">${f1(c.v[r.i])}</td><td>${c.rk[r.i]} <span class="muted">/ ${r.k.N}</span></td><td>${fp(c.pct[r.i])}</td>`; };
 /** 추이 표(원본 L1521~L1524) */
 export function trendTable(rows: TRow[]): TemplateResult {
-  return html`<div class="tw" style="margin-bottom:16px"><table class="v"><thead>
+  return html`<div class="tw tbox" style="margin-bottom:16px"><table class="v"><thead>
       <tr><th rowspan="2">차수</th>${TG.map(([, l]) => html`<th colspan="3" class="b0">${l}</th>`)}</tr>
       <tr class="subrow">${TG.map(() => html`<th class="b0">점수</th><th>석차</th><th>백분위</th>`)}</tr></thead>
       <tbody>${rows.length ? rows.map((r) => html`<tr><td><b>${r.round}차</b></td>${TG.map(([g]) => cell(r, g))}</tr>`) : html`<tr><td colspan="13" class="muted">응시 기록이 없습니다.</td></tr>`}</tbody></table></div>`;

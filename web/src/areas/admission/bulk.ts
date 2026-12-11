@@ -15,7 +15,6 @@ import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { type Job, label, type ListResp, type Row, sch, type Stage, STAGE_KO, TERM_UP } from "./state";
-import { areaTabs } from "./tabs";
 import { matchFile } from "./bulkmatch";
 import { addLog, elapsed, flow, fmtDur, type LogLine, logBox, notice, pool, retry, sb, stopFlow, type Timed, tEnd, waitJob, wakeStopped } from "./flow";
 
@@ -72,7 +71,7 @@ export function bulkMain(app: App): TemplateResult {
   const admin = can(app, "admission", "admin");
   if (!B.loaded && !B.loadErr) void loadStudents().catch((e) => { B.loadErr = errMsg(e); }).then(() => app.redraw());
   if (admin && !G.loaded && !G.err) void loadPending().catch((e) => { G.err = errMsg(e); }).then(() => app.redraw());
-  return html`${head({ crumb: "입시", title: "생기부 일괄 업로드·진단", tabs: areaTabs(app), tab: "bulk" })}
+  return html`${head({ title: "생기부 일괄 업로드·진단" })}
     <div class="content">
       <p class="note" style="margin:0 0 10px">등록된 학생의 생기부 PDF를 여러 개 한꺼번에 업로드합니다(① 업로드는 PDF 텍스트 변환까지만). ${admin
         ? "진단은 같은 화면 아래 ② 에서 학생을 골라 실행합니다." : "진단은 관리 권한이 있는 선생님이 합니다."}</p>
@@ -120,7 +119,7 @@ function upCard(app: App): TemplateResult {
     <label class="note" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" .checked=${B.redo} ?disabled=${run}
       @change=${(e: Event) => { B.redo = (e.target as HTMLInputElement).checked; flow.redraw(); }}> 이미 해당 학기까지 진단된 학생도 다시 업로드</label>
     ${B.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${B.err}</div>` : nothing}
-    ${B.items.length ? html`<div style="margin-top:14px;overflow:auto"><table class="t" style="font-size:14px"><thead><tr><th style="text-align:left">파일명</th><th style="text-align:left;min-width:220px">연결된 학생</th><th>상태</th><th>경과</th><th style="text-align:left">메모</th></tr></thead>
+    ${B.items.length ? html`<div class="tbox" style="margin-top:14px;overflow:auto"><table class="t" style="font-size:14px"><thead><tr><th style="text-align:left">파일명</th><th style="text-align:left;min-width:220px">연결된 학생</th><th>상태</th><th>경과</th><th style="text-align:left">메모</th></tr></thead>
       <tbody>${B.items.map((it, i) => {
         const dp = dupOf(it), dn = !!it.sid && doneAlready(it), s = stu(it.sid);
         const note = ready ? (!it.sid ? it.hint || "학생을 고르세요" : dp ? "같은 학생에 파일이 2개 연결됨" : dn ? `이미 ${TERM_UP[s!.last as Stage]} 진단됨 → 건너뜀(아래 체크로 다시 업로드 가능)` : "") : it.msg;
@@ -224,7 +223,7 @@ function diagCard(app: App): TemplateResult {
       <select class="sel" aria-label="학기 고르기" style="width:auto" .value=${G.stage} @change=${(e: Event) => { G.stage = (e.target as HTMLSelectElement).value; flow.redraw(); }}>
         <option value="">모든 학기</option>${(["A", "B", "C"] as const).map((k) => html`<option value=${k} ?selected=${G.stage === k}>${TERM_UP[k]}</option>`)}</select>
     </div>
-    <div style="margin-top:12px;overflow:auto"><table class="t" style="font-size:14px"><thead><tr><th></th><th style="text-align:left">학생</th><th style="text-align:left">학교</th><th style="text-align:left">학기</th><th style="text-align:left">파일명</th><th style="text-align:left">업로드한 날</th><th>상태</th><th>경과</th><th></th></tr></thead>
+    <div class="tbox" style="margin-top:12px;overflow:auto"><table class="t" style="font-size:14px"><thead><tr><th></th><th style="text-align:left">학생</th><th style="text-align:left">학교</th><th style="text-align:left">학기</th><th style="text-align:left">파일명</th><th style="text-align:left">업로드한 날</th><th>상태</th><th>경과</th><th></th></tr></thead>
       <tbody>${list.length ? list.map((i) => {
         const s = G.st[i.record_file_id], m = s ? SST[s.state] : null;
         return html`<tr><td style="width:34px"><input type="checkbox" aria-label=${`${label(i)} 고르기`} .checked=${G.sel.has(i.record_file_id)} ?disabled=${run || s?.state === "run" || s?.state === "done"}

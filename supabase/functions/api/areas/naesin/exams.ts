@@ -2,17 +2,38 @@
 // 권한(결정 등록부 Q-03 확정): 보기 = 열람, 성적 입력 = 입력(5-B), 과목·학교·선택 목록·가져오기·시험 삭제 = 관리. 서버가 막는다.
 // 센터 범위는 lib/naesin_scope.ts 한 곳에서 확인한다(원본은 센터 비밀번호, 53번 C-24·F-03).
 // 원본 naesin 서버 bootstrap(S-07)·resultList(S-25)·resultRev(S-26)·saveSubjects(S-10)에 해당한다. 시험 한 단위 = 센터×학년도×학기×중간/기말×과목(Q-01).
+import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { requireArea } from "../../lib/perm.ts";
 import { fail, str } from "../../lib/util.ts";
 import { examName } from "../../lib/naesin_calc.ts";
-import { naesinCenter, naesinCenters, naesinExamOf, periodIn, semIn, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
+import { naesinAdminScope, naesinCenter, naesinCenters, naesinExamOf, periodIn, semIn, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
 import { rowsOf } from "../../lib/naesin_rows.ts"; // 한 시험의 응시 줄(삭제 안 된 것) — 입력(5-B)과 같은 모양
 import results from "./results.ts"; // 성적 결과 원자료(5-C) — handler.ts 를 고치지 않으려고 이 파일이 같이 내보낸다
+import pick from "./pick.ts"; // 조건 줄 한 번 조회·과목 순서(새 [내신] 메뉴 화면용, 서버 바탕 3) — 같은 까닭으로 이 파일이 같이 내보낸다
 
 const AREA = "scores_naesin";
 const BOTH = ["scores_naesin", "analysis"];
+
+/** 그 센터들에 자료(내신 시험·기출 분석)가 있는 학년도(큰 것부터). 처음 화면(naesinBoot)과 첫 화면(areas/core/home.ts)이 같이 쓴다. */
+export async function naesinYears(tx: Tx, ws: string, ids: number[]): Promise<number[]> {
+  const years = await tx`select distinct school_year from (
+                           select school_year from assess.assessments where workspace_id = ${ws} and kind = 'naesin' and status = 'active' and center_id = any(${ids})
+                           union select p.school_year from exam_analysis.papers p join org.schools s on s.id = p.school_id where p.workspace_id = ${ws} and s.center_id = any(${ids})
+                         ) y order by 1 desc`;
+  return years.map((y) => y.school_year as number);
+}
+/** 한 센터·학년도의 내신 시험 목록(rows = 응시 줄, scored = 점수 넣은 줄). 시험 목록(naesinExamList)과 첫 화면이 같이 쓴다. */
+export async function naesinExams(tx: Tx, ws: string, cid: number, year: number) {
+  return await tx`
+    select x.id::int as id, x.semester, x.period, x.subject, x.rev, x.updated_at,
+           (select count(*)::int from assess.attempts a where a.assessment_id = x.id and a.deleted_at is null) as rows,
+           (select count(*)::int from assess.attempts a where a.assessment_id = x.id and a.deleted_at is null and a.score is not null) as scored
+    from assess.assessments x
+    where x.workspace_id = ${ws} and x.kind = 'naesin' and x.status = 'active' and x.center_id = ${cid} and x.school_year = ${year}
+    order by x.subject, x.semester, x.period desc`;
+}
 
 export default [
   defineAction({
@@ -33,11 +54,7 @@ export default [
                                 from exam_analysis.subjects where center_id = any(${ids}) order by center_id, sort, name`;
       const schools = await tx`select id::int as id, center_id::int as center_id, name, level, sort, active
                                from org.schools where workspace_id = ${ws} and center_id = any(${ids}) and level in ('중', '고') order by center_id, level, sort, name`;
-      const years = await tx`select distinct school_year from (
-                               select school_year from assess.assessments where workspace_id = ${ws} and kind = 'naesin' and status = 'active' and center_id = any(${ids})
-                               union select p.school_year from exam_analysis.papers p join org.schools s on s.id = p.school_id where p.workspace_id = ${ws} and s.center_id = any(${ids})
-                             ) y order by 1 desc`;
-      return { ok: true, centers, subjects, schools, years: years.map((y) => y.school_year as number) };
+      return { ok: true, centers, subjects, schools, years: await naesinYears(tx, ws, ids) };
     },
   }),
 
@@ -46,15 +63,7 @@ export default [
     name: "naesinExamList", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
       const cid = await naesinCenter(tx, ws, access!, b.center_id);
-      const year = yearIn(b.school_year);
-      const exams = await tx`
-        select x.id::int as id, x.semester, x.period, x.subject, x.rev, x.updated_at,
-               (select count(*)::int from assess.attempts a where a.assessment_id = x.id and a.deleted_at is null) as rows,
-               (select count(*)::int from assess.attempts a where a.assessment_id = x.id and a.deleted_at is null and a.score is not null) as scored
-        from assess.assessments x
-        where x.workspace_id = ${ws} and x.kind = 'naesin' and x.status = 'active' and x.center_id = ${cid} and x.school_year = ${year}
-        order by x.subject, x.semester, x.period desc`;
-      return { ok: true, exams };
+      return { ok: true, exams: await naesinExams(tx, ws, cid, yearIn(b.school_year)) };
     },
   }),
 
@@ -100,9 +109,13 @@ export default [
   defineAction({
     // 과목 저장(관리, 원본 saveSubjects S-10·B-37): 새 과목(이름·형식) · 순서·사용 켜고 끄기 · 기록 없는 과목 지우기.
     //   이름·형식은 만든 뒤 바꾸지 않는다. 기록(내신 시험·문항 분석 시험)이 있으면 지우지 못하고 끄기만. 사용 중 과목은 1개 이상.
+    //   센터 범위(검수 K4mN 중간-1): 성적 화면·분석 화면이 같이 부르고 두 영역의 센터 범위가 다를 수 있으므로,
+    //   '관리 권한 있고 열린' 영역마다 따로 확인해 그중 하나라도 이 센터를 맡으면 통과(registry 가 넘긴 access 는 앞 영역 하나뿐).
+    //   단계가 모자라거나 닫힌 영역의 범위는 넣지 않는다 — 넓어져 새는 길 없음.
     name: "naesinSubjectSave", who: { area: BOTH, need: "admin" },
     run: async ({ tx, ws, body: b, me, access }) => {
-      const cid = await naesinCenter(tx, ws, access!, b.center_id);
+      const scope = await naesinAdminScope(tx, me, ws, access!); // 과목 순서(naesinSubjectMove)와 같은 범위 계산(lib/naesin_scope.ts)
+      const cid = await naesinCenter(tx, ws, scope, b.center_id);
       await tx`select pg_advisory_xact_lock(hashtext(${`naesin-subjects|${cid}`}))`;
       const sort = Number.isInteger(Number(b.sort)) ? Number(b.sort) : 0, active = b.active !== false;
       let id: number;
@@ -140,4 +153,5 @@ export default [
     },
   }),
   ...results,
+  ...pick,
 ];

@@ -1,4 +1,4 @@
-// 성적 › 모의고사 › 성적 입력(원본 L904~L1087): 학생 한 줄 × 문항 한 칸. 칸을 바꾸면 그 칸만 바로 저장한다.
+// 모의고사 › 성적 입력(원본 L904~L1087): 학생 한 줄 × 문항 한 칸. 칸을 바꾸면 그 칸만 바로 저장한다.
 // 여러 분이 같은 시험을 동시에 넣어도 다른 칸은 서로 지우지 않는다. 같은 칸을 그사이 다른 분이 바꿨으면 서버가 거절하고 알린다.
 // 만점 초과·음수·숫자 아님은 저장하지 않고 알린다(D-04, Q-05). 쓰던 글은 shared/ui/drafts.ts 가 저장이 끝날 때까지 지킨다.
 // 0점은 0, 미응시는 빈칸(빈칸은 평균·순위에서 빠짐). 자동 계산 열(영역 점수·과목 계·총계)은 계산 파일(서버와 같은 파일)로 낸다.
@@ -9,6 +9,7 @@ import { api, ApiError } from "../../shared/core/api";
 import { cellQueue, type Held } from "../../shared/ui/cell_queue";
 import { checkScore, f1, fmax } from "../../shared/core/mock_calc";
 import { drafts } from "../../shared/ui/drafts";
+import { saveState } from "../../shared/ui/save_state";
 import { ask, errMsg, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -76,8 +77,10 @@ const RQ = cellQueue<Q>({
     const r = await saving(q.app, () => api<{ value: number | null; revs: Record<Subj, number> }>("mockCell", { ws: q.ws, id: q.exam, attempt_id: q.aid, item_id: q.iid, value: q.raw, from: q.before }));
     if (M.id === q.exam) { setVal(q.aid, q.iid, r.value); if (M.sheet) myRevs(M.sheet, r.revs); }
     D.saved(q.key, q.raw); touch(q.aid);
+    return r.value;
   },
   dropped: (q) => { D.drop(q.key); touch(q.aid); },
+  skipped: (q) => { D.saved(q.key, q.raw); touch(q.aid); },
   failed: async (q, e) => { if (e instanceof ApiError && e.code === "cell_conflict" && M.id === q.exam) await loadSheet(q.app, M.id, true); },
   busy,
   cleared: () => { UI.failed = false; UI.saved = ""; },
@@ -85,9 +88,15 @@ const RQ = cellQueue<Q>({
 /** 보관을 모두 비운다(작업공간을 바꿀 때. 로그인이 바뀌면 cell_queue 가 스스로 비운다). 남은 칸이 있었으면 알린다. */
 export const clearQueue = (why: string): void => RQ.clear(why);
 function status(): void {
-  if (RQ.size) { UI.failed = true; UI.saved = `⚠ 저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다`; }
-  else if (UI.failed) { UI.failed = false; UI.saved = `✓ 자동 저장됨 ${hm()}`; }
+  if (RQ.size) { UI.failed = true; UI.saved = RQ.stuck ? `⚠ 저장 못 한 칸 ${RQ.size}개 · 서버 오류 — 머리 오른쪽 [저장 안 됨]을 눌러 다시 보내 주세요` : `⚠ 저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다(이 탭을 닫거나 새로 고치면 사라집니다)`; }
+  else if (UI.failed) {
+    // 보관이 비었어도 마지막 저장이 성공일 때만 '저장됨'(버렸거나 충돌로 끝났으면 실패로 남긴다 — PR #80 검수 R-3)
+    if (RQ.last === "ok") { UI.failed = false; UI.saved = `✓ 자동 저장됨 ${hm()}`; } else UI.saved = "⚠ 저장하지 못한 칸이 있습니다 · 알림을 확인해 주세요";
+  }
 }
+/** 화면 머리 오른쪽 저장 표시(공용 부품 하나). 서버가 답한 뒤에만 '저장됨' */
+export const mockSave = (app: App) => saveState(UI.pend ? "saving" : UI.failed || RQ.size ? "failed" : UI.saved ? "saved" : "",
+  { detail: UI.saved.replace(/^[✓⚠] /, ""), retry: RQ.size ? () => void retryNow(app) : undefined });
 export async function retryNow(app: App): Promise<void> {
   await RQ.retryNow();
   status(); app.redraw();
@@ -115,7 +124,7 @@ async function saveCell(app: App, aid: number, subj: Subj, idx: number, el: HTML
   const c = checkScore(raw, it.max);
   if (!c.ok) { D.drop(key); toast(`${labelOf(t)} ${SUBJ_KO[subj]} ${it.no}번: ${c.err}이라 저장하지 않았습니다.`, "bad"); app.redraw(); return; }
   if (c.v === before && !RQ.has(key)) { D.drop(key); app.redraw(); return; }
-  const q: Q = { key, app, aid: t.id, iid: it.id!, label: `${labelOf(t)} ${SUBJ_KO[subj]} ${it.no}번`, raw, before: RQ.get(key)?.before ?? before, ...RQ.stamp(), exam: M.id, fails: 0 };
+  const q: Q = { key, app, aid: t.id, iid: it.id!, label: `${labelOf(t)} ${SUBJ_KO[subj]} ${it.no}번`, raw, before: (RQ.current(key)?.before as number | null | undefined) ?? before, ...RQ.stamp(), exam: M.id, fails: 0 };
   if (!RQ.has(key)) D.sending(key); // 보관 중인 칸을 다시 고치면 보관 글만 바꿔 보낸다(보관은 저장 끝까지 유지)
   UI.pend++; app.redraw();
   try {
@@ -149,6 +158,7 @@ async function paste(app: App, r0: number, c0: number, e: ClipboardEvent): Promi
     const r = await saving(app, () => api<Sheet & { changed: number }>("mockPaste", { id: M.id, cells }));
     M.sheet = r;
     UI.saved = `✓ ${cells.length}칸 붙여넣음(바뀐 칸 ${r.changed}) ${hm()}`;
+    toast(`${cells.length}칸을 붙여넣어 저장했습니다(바뀐 칸 ${r.changed}).`, "ok"); // 저장 표시는 세 가지 말뿐이라 붙여넣은 칸 수는 알림으로
     if (skipped) toast(`표 밖으로 넘친 ${skipped}칸은 넣지 않았습니다.`);
   } catch (err) {
     toast(errMsg(err), "bad");
@@ -191,12 +201,11 @@ export function inputMain(app: App, s: Sheet): TemplateResult {
       ${ed ? html`<button class="btn sm" @click=${() => addDialog(app)}>+ 학생 넣기</button>` : nothing}
       ${hidden || M.showPast ? html`<label class="note" style="display:flex;gap:4px;align-items:center"><input type="checkbox" .checked=${M.showPast} @change=${(e: Event) => { M.showPast = (e.target as HTMLInputElement).checked; app.redraw(); }}> 과거 자료용 센터 보기(${hidden || s.takers.filter((t) => t.keep || t.center_kind === "past").length}줄)</label>` : nothing}
       <div class="sp"></div>
-      <span class="note mk-st ${UI.failed ? "bad" : ""}" aria-live="polite">${UI.pend ? "저장 중…" : UI.saved}${M.fresh ? html` · ${M.fresh}` : nothing}</span>
-      ${RQ.size ? html`<button class="btn sm" @click=${() => retryNow(app)}>다시 시도</button>` : nothing}
+      ${M.fresh ? html`<span class="note" aria-live="polite">${M.fresh}</span>` : nothing}
     </div>
     ${noItems ? html`<div class="card"><div class="empty">문항이 아직 없습니다. ${adm ? "[시험 설정] 탭에서 문항·배점을 먼저 입력하세요." : "관리 권한이 있는 분이 시험 설정에서 문항을 넣으면 입력할 수 있습니다."}</div></div>` : html`
     ${shortened.length ? html`<p class="note" style="margin:0 0 6px">문항 아래 영역 줄임: ${shortened.map((a) => `${areaShort(a)} = ${a}`).join(" · ")} (칸에 마우스를 올리면 전체 이름)</p>` : nothing}
-    <div class="gridwrap"><table class="g mk fixed" style=${`width:${colW.reduce((a, b) => a + b, 0)}px`}>
+    <div class="gridwrap tbox"><table class="g mk fixed" style=${`width:${colW.reduce((a, b) => a + b, 0)}px`}>
       <colgroup>${colW.map((w) => html`<col style=${`width:${w}px`}>`)}</colgroup>
       <thead>
         <tr><th class="fx" rowspan="4" style="left:0">번호</th><th class="fx" rowspan="4" style="left:40px;min-width:96px">이름</th><th rowspan="4">센터</th><th rowspan="4">학년</th>

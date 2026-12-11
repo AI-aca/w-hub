@@ -100,8 +100,11 @@ Deno.test({ name: "미리보기 → 실행: 새 시험(문항·커트라인), �
   eq([tk("가온").student_id, tk("가온").m, tk("가온").s], [S.가온, [10, 0], [7.5]], "0점은 0, 빈칸은 빈칸");
   eq([tk("나래").student_id, tk("나래").name_no, tk("나래").m], [S.나래1, 1, [3, null]], "이름 끝 숫자 = 동명이인 번호");
   eq([tk("마루").center, tk("옛학생").keep, tk("옛학생").student_id, tk("옛학생").center_kind], ["한강(김포)", true, null, "past"]);
-  const [lg] = await sql`select count(*)::int as n, min(field) as f, max(email) as by from assess.attempt_log where assessment_id = ${I.e}`;
+  const [lg] = await sql`select count(*)::int as n, min(field) as f, max(email) as by from assess.attempt_log where assessment_id = ${I.e} and field = 'import'`;
   eq([lg.n, lg.f, lg.by], [11, "import", "imp-adm@test.kr"], "바뀐 칸마다 칸 기록");
+  // 서버 바탕 4 — S2: 가져오기 한 번 = 그 시험의 바뀐 내역 한 줄(exam_import) 더
+  const imp = await sql`select after from assess.attempt_log where assessment_id = ${I.e} and field = 'exam_import'`;
+  eq([imp.length, imp[0].after.new_exam, imp[0].after.changed], [1, true, 11], "가져오기 요약 한 줄");
   const vw = ok200(await W(T["imp-vw"], "mockGet", { id: I.e }));
   eq(vw.takers.find((t: J) => t.keep).name, "", "보존용 기록 이름은 열람에게 안 보임");
 }});

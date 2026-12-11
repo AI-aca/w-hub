@@ -14,7 +14,7 @@ import "./essay.css";
 export function essayViewMain(app: App, sid: string, tid: number): TemplateResult {
   if ((E.tid !== tid || (!E.data && !E.err)) && !E.loading && !(E.tid && dirty())) void load(app, tid);
   const d = E.data;
-  if (E.err && E.tid === tid) return html`${head({ crumb: "입시 › 자소서", title: "자소서를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${E.err}</div></div></div>`;
+  if (E.err && E.tid === tid) return html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: "자소서를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${E.err}</div></div></div>`;
   if (!d || d.track_id !== tid) return html`<div class="loading">불러오는 중…</div>`;
   const name = label(d.student), qs = d.conf?.questions ?? [];
   const fname = essayFileName(name, d.target);

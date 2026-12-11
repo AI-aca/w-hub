@@ -59,26 +59,35 @@ test("준비: 모의고사 영역만 켜짐(운영과 같음)·계정·과목·�
   void ch;
 });
 
-test("내신 영역이 꺼져 있으면(운영 지금 상태) 성적 화면은 지금 그대로 — 모의고사/내신 고르기 없음", async ({ page }) => {
-  await open(page, "owner@test.kr", "/#/weiz/scores");
-  await expect(page.locator("nav.menu")).toContainText("성적");
+// 위쪽 메뉴 [내신] 하나(옛 [성적 › 내신] + 옛 [분석], docs/화면_기준.md 1-2). 왼쪽 = 화면 목록, 센터·학년도·과목·학교·학년·시험 4개는 머리의 조건 줄(3-0).
+const cond = (page: Page, name: string) => page.getByRole("group", { name: "조건" }).getByRole("group", { name });
+const nav = (page: Page) => page.getByRole("navigation", { name: "내신 화면" });
+
+test("내신 영역이 꺼져 있으면(운영 지금 상태) 위쪽 메뉴에 내신이 없고, 모의고사 화면은 그대로", async ({ page }) => {
+  await open(page, "owner@test.kr", "/#/weiz/mock");
+  await expect(page.locator("nav.menu")).toContainText("모의고사");
+  await expect(page.locator("nav.menu")).not.toContainText("내신");
   await expect(page.locator(".main")).toContainText("학년도 시험이 없습니다");
-  await expect(page.getByRole("tablist", { name: "성적 종류" })).toHaveCount(0);
-  await page.goto("/#/weiz/scores/naesin");
-  await expect(page.getByRole("tablist", { name: "성적 종류" })).toHaveCount(0);
-  await expect(page.locator(".main")).not.toContainText("내신");
+  await page.goto("/#/weiz/naesin");
+  await expect(page.getByTestId("denied")).toBeVisible(); // 꺼진 메뉴 주소는 안내만(성적 입력 화면을 그리지 않음)
+  await expect(page.locator(".main")).not.toContainText("성적 입력");
   await shot(page, "62_내신_영역꺼짐_성적화면그대로");
 });
 
-test("영역을 켜면: 모의고사/내신 고르기 → 내신 첫 화면(센터·학년도·과목·시험 4개, 요약·줄)", async ({ page }) => {
+test("영역을 켜면: 내신 첫 화면(조건 줄 = 센터·학년도·과목·학교·학년·시험 4개, 요약·줄), 고른 조건은 주소에", async ({ page }) => {
   sql(`update core.workspace_areas set ready = true where area in ('scores_naesin')`);
-  await open(page, "owner@test.kr", "/#/weiz/scores");
-  const sw = page.getByRole("tablist", { name: "성적 종류" });
-  await expect(sw).toBeVisible();
-  await sw.getByRole("tab", { name: "내신" }).click();
-  await expect(page).toHaveURL(/#\/weiz\/scores\/naesin/);
+  await open(page, "owner@test.kr", "/#/weiz/naesin/nonexistent");
+  // 없는 세부 주소는 모의고사·실전특강·관리와 같은 안내(shell/denied.ts unknownScreen, 미리 훑기 ②), 주소는 그대로
+  await expect(page.getByTestId("denied")).toHaveAttribute("data-kind", "missing");
+  await expect(page.getByTestId("denied")).toContainText("‘내신’에 그런 화면이 없습니다");
+  await expect(page).toHaveURL(/#\/weiz\/naesin\/nonexistent$/);
+  await page.goto("/#/weiz/naesin");
+  await expect(page.locator("nav.menu")).toContainText("내신");
+  await expect(nav(page).getByRole("link", { name: "성적 입력", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.locator(".side select, .side input")).toHaveCount(0); // 왼쪽에는 고르는 칸이 없다
   await page.getByLabel("센터").selectOption({ label: "송도" });
-  await expect(page.locator(".main h1")).toHaveText(`${year}학년도 1학기 중간고사 수학`);
+  await expect(page.locator(".main h1")).toHaveText("성적 입력"); // 제목 = 화면 이름(시험·과목은 조건 줄 — 화면_기준 3장 3번)
+  await expect.poll(() => decodeURIComponent(page.url())).toMatch(/[?&]s=수학/);
   const kpis = page.locator(".kpis");
   await expect(kpis).toContainText("응시3명");
   await expect(kpis).toContainText("입력 4명");
@@ -91,23 +100,34 @@ test("영역을 켜면: 모의고사/내신 고르기 → 내신 첫 화면(센�
   await expect(t).toContainText("90점대");
   await expect(t).toContainText("특강신청");
   await expect(t.locator("thead")).toContainText("상세 과목");
-  await expect(page.locator(".s2 .item.on")).toContainText("1학기 중간");
-  await expect(page.locator(".s2 .item.on small")).toHaveText("4명");
+  const ex = cond(page, "시험");
+  await expect(ex.getByRole("button", { name: "1학기 중간" })).toHaveAttribute("aria-pressed", "true");
+  await expect(ex.getByRole("button", { name: "1학기 중간" })).toHaveAttribute("title", "4명"); // 기록이 있는 시험 표시
   await shot(page, "63_내신_첫화면_요약과줄");
-  await page.locator(".s2 .item", { hasText: "2학기 기말" }).click();
+  await ex.getByRole("button", { name: "2학기 기말" }).click();
   await expect(page.locator(".main")).toContainText("이 시험에 입력된 성적이 없습니다");
-  await page.getByRole("tab", { name: "과학" }).click();
-  await expect(page.locator(".main h1")).toHaveText(`${year}학년도 2학기 기말고사 과학`);
-  await sw.getByRole("tab", { name: "모의고사" }).click();
+  await cond(page, "과목").getByRole("button", { name: "과학" }).click();
+  await expect(page.locator(".main h1")).toHaveText("성적 입력");
+  await expect.poll(() => decodeURIComponent(page.url())).toMatch(/[?&]e=2-기말/);
+  await expect.poll(() => decodeURIComponent(page.url())).toMatch(/[?&]s=과학/);
+  // 같은 메뉴 안에서 화면을 옮겨도 고른 조건이 이어진다
+  await nav(page).getByRole("link", { name: "통계", exact: true }).click();
+  await expect(cond(page, "시험").getByRole("button", { name: "2학기 기말" })).toHaveAttribute("aria-pressed", "true");
+  await expect(cond(page, "과목").getByRole("button", { name: "과학" })).toHaveAttribute("aria-pressed", "true");
+  // 새로 열어도(주소 그대로) 풀리지 않는다
+  await page.reload();
+  await expect(page.locator(".cond-v")).toContainText(`${year}학년도 · 과학`); // 무엇을 보는지는 조건 줄 요약(제목은 화면 이름)
+  await expect(page.locator(".cond-v")).toContainText("2학기 기말");
+  await page.locator("nav.menu").getByRole("link", { name: "모의고사" }).click();
   await expect(page.locator(".main")).toContainText("학년도 시험이 없습니다");
 });
 
 test("센터 범위(송도만)·내신만 있는 계정·학생 탭 '내신' 구분", async ({ page }) => {
-  await open(page, "ns-sadm@test.kr", "/#/weiz/scores");
-  await expect(page.getByRole("tablist", { name: "성적 종류" })).toHaveCount(0); // 모의고사 권한이 없으면 고르기 없이 바로 내신
-  await expect(page.locator(".main h1")).toContainText("중간고사 수학");
+  await open(page, "ns-sadm@test.kr", "/#/weiz/naesin");
+  await expect(page.locator("nav.menu")).not.toContainText("모의고사"); // 모의고사 권한이 없으면 메뉴 없음
+  await expect(page.locator(".cond-v")).toContainText("수학");
+  await expect(page.locator(".cond-v")).toContainText("중간");
   await expect(page.getByLabel("센터")).toHaveCount(0); // 볼 수 있는 센터가 하나면 고르기 없음
-  await expect(page.locator(".main .crumb")).toContainText("송도");
   await expect(page.getByRole("table", { name: "내신 성적" }).locator("tbody tr[data-row]")).toHaveCount(4);
   await shot(page, "64_내신_송도만계정");
   await page.goto("/#/weiz/students");
@@ -119,34 +139,34 @@ test("센터 범위(송도만)·내신만 있는 계정·학생 탭 '내신' 구
 });
 
 test("연세국제: 센터 고르기 없이 영어 과목", async ({ page }) => {
-  await open(page, "owner@test.kr", "/#/yonsei/scores/naesin");
+  await open(page, "owner@test.kr", "/#/yonsei/naesin");
   await expect(page.getByLabel("센터")).toHaveCount(0);
-  await expect(page.getByRole("tab", { name: "영어" })).toBeVisible();
-  await expect(page.locator(".main h1")).toContainText("영어");
+  await expect(cond(page, "과목").getByRole("button", { name: "영어" })).toBeVisible();
+  await expect(page.locator(".cond-v")).toContainText("영어");
   await expect(page.locator(".main")).toContainText("이 시험에 입력된 성적이 없습니다");
   await shot(page, "66_내신_연세국제_센터고르기없음");
 });
 
-test("좁은 화면(1100px 아래): 펼친 왼쪽에서 시험을 고르면(주소는 그대로) 왼쪽이 저절로 닫혀 본문을 가리지 않음", async ({ page }) => {
-  await open(page, "owner@test.kr", "/#/weiz/scores/naesin");
+test("좁은 화면(1100px 아래): 펼친 왼쪽에서 화면을 고르면 왼쪽이 저절로 닫히고, 시험은 조건 줄에서 바로 고름", async ({ page }) => {
+  await open(page, "owner@test.kr", "/#/weiz/naesin");
   await page.setViewportSize({ width: 900, height: 860 });
   await expect(page.locator("aside.side.mini")).toHaveCount(1);
-  await page.getByRole("button", { name: "메뉴 펼치기" }).click();
+  await page.getByRole("button", { name: "화면 목록 펼치기" }).click();
   await expect(page.locator("aside.side.over")).toHaveCount(1);
-  const url = page.url();
-  await page.locator(".s2 .item", { hasText: "1학기 기말" }).click();
-  await expect(page.locator(".main h1")).toContainText("1학기 기말고사");
-  expect(page.url(), "주소가 안 바뀌는 고르기").toBe(url);
+  await nav(page).getByRole("link", { name: "통계", exact: true }).click();
+  await expect(page.locator(".main h1")).toHaveText("통계");
+  await expect(page.locator(".main .crumb")).toHaveText("내신"); // 기출 분석이 꺼져 있어 묶음이 하나 → 경로 = 위 메뉴 이름
   await expect(page.locator("aside.side.mini")).toHaveCount(1);
-  await shot(page, "67_내신_좁은화면_시험고르면_왼쪽닫힘");
-  // 펼친 채 학년·과목 같은 고르기 단추는 닫지 않음(여러 개를 이어 고를 수 있게)
-  await page.getByRole("button", { name: "메뉴 펼치기" }).click();
-  await page.getByRole("tablist", { name: "학년" }).getByRole("tab", { name: "1학년" }).click();
-  await expect(page.locator("aside.side.over")).toHaveCount(1);
-  // 넓은 화면에서는 시험을 골라도 왼쪽이 그대로
+  await shot(page, "67_내신_좁은화면_화면고르면_왼쪽닫힘");
+  await nav(page).getByRole("link", { name: "성적 입력", exact: true }).click();
+  await cond(page, "시험").getByRole("button", { name: "1학기 기말" }).click();
+  await expect(page.locator(".cond-v")).toContainText("1학기 기말");
+  await cond(page, "학년").getByRole("button", { name: "1학년" }).click();
+  await expect(cond(page, "학년").getByRole("button", { name: "1학년" })).toHaveAttribute("aria-pressed", "true");
+  // 넓은 화면에서는 왼쪽이 펼쳐진 채
   await page.setViewportSize({ width: 1360, height: 860 });
-  await page.locator(".s2 .item", { hasText: "2학기 중간" }).click();
-  await expect(page.locator(".main h1")).toContainText("2학기 중간고사");
+  await cond(page, "시험").getByRole("button", { name: "2학기 중간" }).click();
+  await expect(page.locator(".cond-v")).toContainText("2학기 중간");
   await expect(page.locator("aside.side.mini")).toHaveCount(0);
 });
 
@@ -172,5 +192,21 @@ test("관리 › 변경 기록: 화면에 보이는 한국어 칸 이름·값·�
   await expect(t).toContainText("가상C");
   await search("가상과목B"); // 원문 그대로의 값도 전처럼 찾아짐
   await expect(t).toContainText("가상과목B");
+  // 미리 훑기 ⑨: 검색·종류는 머리 조건 줄에 있고 주소에 남는다(새로 열어도 그대로)
+  await expect(page.locator(".head .cond").getByLabel("검색", { exact: true })).toHaveValue("가상과목B");
+  await expect(page).toHaveURL(/admin\/logs\?q=/);
+  await page.reload();
+  await expect(page.getByLabel("검색", { exact: true })).toHaveValue("가상과목B");
+  await expect(t).toContainText("가상과목B");
+  await expect(t).not.toContainText("가상고A");
+  // 입시 기록의 track_id·school 은 한국어로, 표에 없는 칸 이름은 영어 그대로 내보내지 않음
+  sql(`insert into core.audit_log(email, workspace_id, area, action, detail) values
+    ('owner@test.kr','weiz','admission','자소서 문항 저장','{"track_id": 7, "school": "가상학교D", "zz_new_key": 1}')`);
+  await search("가상학교D");
+  await expect(t).toContainText("입시 등록 번호: 7");
+  await expect(t).toContainText("학교: 가상학교D");
+  await expect(t).toContainText("기타 항목: 1");
+  await expect(t).not.toContainText("track_id");
+  await expect(t).not.toContainText("zz_new_key");
   await shot(page, "68_관리_변경기록_한국어검색");
 });

@@ -37,7 +37,7 @@ export function unzip(b: Uint8Array): { names: string[]; get: (name: string) => 
   if (b.length > XLSX_LIMIT.fileBytes) throw tooBig(`파일 ${Math.round(XLSX_LIMIT.fileBytes / 1048576)}MB 넘음`);
   let end = -1;
   for (let i = b.length - 22; i >= Math.max(0, b.length - 66000); i--) if (u32(b, i) === 0x06054b50) { end = i; break; }
-  if (end < 0) throw new Error("엑셀(.xlsx) 파일이 아닙니다. 구글 시트에서 [파일 → 다운로드 → Microsoft Excel(.xlsx)]로 받은 파일을 고르세요.");
+  if (end < 0) throw new Error("엑셀(.xlsx) 파일이 아닙니다. 구글 시트에서 [파일 → 다운로드 → 엑셀(.xlsx)]로 받은 파일을 고르세요.");
   const n = u16(b, end + 10);
   let p = u32(b, end + 16);
   const map = new Map<string, Entry>();

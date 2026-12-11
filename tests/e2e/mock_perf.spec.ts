@@ -40,7 +40,7 @@ test("150명 × 200문항(수학·과학) 입력표 속도", async ({ page, requ
   await loginAs(page, "owner@test.kr", "원장");
   // 입력표 처음 그리기(수학만, 30,000칸)
   let t0 = Date.now();
-  await page.goto(`/#/weiz/scores/${ex}/input`);
+  await page.goto(`/#/weiz/mock/${ex}/input`);
   await expect(page.locator("table.mk tbody tr")).toHaveCount(N, { timeout: 120_000 });
   await expect(page.getByLabel(`속도${String(N).padStart(3, "0")} 수학 ${Q}번`)).toBeVisible({ timeout: 120_000 });
   out.open_math_ms = Date.now() - t0;
@@ -52,7 +52,7 @@ test("150명 × 200문항(수학·과학) 입력표 속도", async ({ page, requ
   await page.waitForTimeout(300);
   await page.evaluate(() => { const w = window as unknown as { __lt: number[] }; w.__lt = []; new PerformanceObserver((l) => l.getEntries().forEach((e) => w.__lt.push(Math.round(e.duration)))).observe({ type: "longtask", buffered: false }); });
   t0 = Date.now();
-  await page.goto(`/#/weiz/scores/${ex}/input`);
+  await page.goto(`/#/weiz/mock/${ex}/input`);
   await expect(page.getByLabel(`속도${String(N).padStart(3, "0")} 수학 ${Q}번`)).toBeVisible({ timeout: 120_000 });
   await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
   out.back_quick_ms = Date.now() - t0;
@@ -121,7 +121,7 @@ test("150명 × 200문항(수학·과학) 입력표 속도", async ({ page, requ
   out.keypress_ms = Date.now() - t0;
   // 종합성적 탭
   t0 = Date.now();
-  await page.getByRole("tab", { name: "종합성적" }).click();
+  await page.getByRole("navigation", { name: "모의고사 화면" }).getByRole("link", { name: "종합성적", exact: true }).click();
   await expect(page.locator("table.res tbody tr")).toHaveCount(N, { timeout: 120_000 });
   out.total_tab_ms = Date.now() - t0;
   out.heap_mb = await page.evaluate(() => Math.round(((performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0) / 1048576));

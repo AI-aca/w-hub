@@ -2,6 +2,7 @@
 // 원본 naesin 서버 examList(S-17)·schoolSummary(S-08)·examGet(S-18)·examStamp(S-20)·examSave(S-19)·examRestore(S-21)·examDelete(S-22).
 // 권한(Q-03): 보기 = 열람, 저장·되돌리기 = 입력, 시험 삭제 = 관리(Q-13). 센터 범위는 학교의 센터로(lib/paper_scope.ts).
 // 저장 표시 = papers.ver(원본은 수정 시각). 화면이 연 시점의 ver(base, 새 시험이면 0)와 다르면 덮어쓰지 않고 conflict 를 돌려준다(force = 덮어쓰기).
+// 시험을 지우고 새로 만들면 ver 가 다시 1 부터라, 화면이 연 시험 번호(base_id, 새 시험 0)도 같이 본다(검수 J6n9 중간 5). base_id 를 안 보내는 옛 화면은 ver 만 본다.
 // 직전 저장본은 내용이 실제로 바뀐 저장·되돌리기·삭제 때만, 시험 열쇠당 1개(원본 §3-1).
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
@@ -13,12 +14,27 @@ import {
   backupOf, type BackupData, keyText, lockKey, type PaperKey, paperKey, paperOf, type PaperRow, putBackup, questionsIn, questionsOf, sameQs, textIn,
 } from "../../lib/paper_scope.ts";
 import type { Tx } from "../../lib/db.ts";
+import { logWhole, type WholeKind, wholeSum } from "../../lib/paper_cells.ts";
 
 const AREA = "analysis";
 
+/** 한 센터·학년도의 기출 시험 목록. subject 를 주면 그 과목만(화면 anaList), null 이면 모든 과목(첫 화면 areas/core/home.ts 의 건수). */
+export async function paperList(tx: Tx, ws: string, cid: number, year: number, subject: string | null) {
+  return await tx`
+    select p.id::int as id, p.school_id::int as school_id, s.name as school, s.level, p.grade, p.semester, p.period, p.author,
+           length(p.comment) > 0 as has_comment, p.updated_at, coalesce(nullif(u.name, ''), p.legacy_by, '') as by_name,
+           (select count(*)::int from exam_analysis.paper_questions q where q.paper_id = p.id) as n
+    from exam_analysis.papers p join org.schools s on s.id = p.school_id left join core.users u on u.email = p.updated_by
+    where p.workspace_id = ${ws} and s.center_id = ${cid} and p.school_year = ${year} and (${subject === null} or p.subject = ${subject ?? ""})
+    order by s.level, s.sort, s.name, p.grade, p.semester, p.period desc`;
+}
+
 const baseIn = (v: unknown): number | null => (v == null || v === "" ? null : Number.isSafeInteger(Number(v)) && Number(v) >= 0 ? Number(v) : fail("저장 표시가 올바르지 않습니다."));
+/** 화면이 연 것과 지금 시험이 다른가: 저장 표시(ver) 또는 시험 번호(base_id 를 보냈을 때) */
+const moved = (p: PaperRow | null, base: number | null, baseId: number | null) =>
+  base !== null && ((p?.ver ?? 0) !== base || (baseId !== null && (p?.id ?? 0) !== baseId));
 const stampOf = async (tx: Tx, p: PaperRow | null) =>
-  p ? { exists: true, ver: p.ver, at: p.updated_at, by: p.by_name, n: (await questionsOf(tx, p.id)).length } : { exists: false, ver: 0, at: null, by: "", n: 0 };
+  p ? { exists: true, id: p.id, ver: p.ver, at: p.updated_at, by: p.by_name, n: (await questionsOf(tx, p.id)).length } : { exists: false, id: 0, ver: 0, at: null, by: "", n: 0 };
 const backupInfo = (b: Awaited<ReturnType<typeof backupOf>>) =>
   b ? { saved_at: b.data.saved_at, saved_by: b.data.saved_by || "", n: (b.data.questions || []).length, backup_at: b.backup_at } : null;
 const dataOf = async (tx: Tx, p: PaperRow): Promise<BackupData> =>
@@ -31,18 +47,24 @@ async function writeQs(tx: Tx, id: number, qs: Question[]) {
   await tx`insert into exam_analysis.paper_questions ${tx(rows, "paper_id", "seq", "no", "form", "source", "qtype", "unit", "difficulty", "variant", "content", "note")}`;
 }
 
-/** 내용 쓰기(새 시험이면 만들고). 돌려줌 = 새 ver */
-export async function writePaper(tx: Tx, ws: string, k: PaperKey, p: PaperRow | null, c: { author: string; comment: string; memo: string; questions: Question[] }, by: string, legacyBy = ""): Promise<number> {
+/** 내용 쓰기(새 시험이면 만들고). 돌려줌 = 새 ver.
+ *  시험 내용을 통째로 바꾸는 길(why: 옛 저장·직전 저장본 되돌리기·일괄 가져오기)은 모두 여기를 거치고, 바뀐 내역에 '통째 바뀜'을 남긴다
+ *  (lib/paper_cells.ts logWhole — 그 앞의 칸·줄 기록을 되돌려 지운 줄이 새 내용 위에 되살아나지 않게, 검수 Z7mK 중간-1) */
+export async function writePaper(tx: Tx, ws: string, k: PaperKey, p: PaperRow | null, c: { author: string; comment: string; memo: string; questions: Question[] }, by: string, why: WholeKind, legacyBy = ""): Promise<number> {
+  const after = wholeSum(c.questions.length, c.comment, c.author);
   if (p) {
+    const [{ n }] = await tx`select count(*)::int as n from exam_analysis.paper_questions where paper_id = ${p.id}`;
     const [r] = await tx`update exam_analysis.papers set author = ${c.author}, comment = ${c.comment}, memo = ${c.memo}, legacy_by = ${legacyBy},
                          ver = ver + 1, updated_at = now(), updated_by = ${by} where id = ${p.id} returning ver`;
     await writeQs(tx, p.id, c.questions);
+    await logWhole(tx, ws, by, p.id, why, wholeSum(n as number, p.comment, p.author), after);
     return r.ver as number;
   }
   const [n] = await tx`insert into exam_analysis.papers (workspace_id, school_id, school_year, subject, grade, semester, period, author, comment, memo, legacy_by, created_by, updated_by)
                        values (${ws}, ${k.school_id}, ${k.year}, ${k.subject}, ${k.grade}, ${k.semester}, ${k.period}, ${c.author}, ${c.comment}, ${c.memo}, ${legacyBy}, ${by}, ${by})
                        returning id::int as id, ver`;
   await writeQs(tx, n.id, c.questions);
+  await logWhole(tx, ws, by, n.id, why, null, after);
   return n.ver as number;
 }
 
@@ -57,15 +79,7 @@ export default [
     run: async ({ tx, ws, body: b, access }) => {
       const cid = await naesinCenter(tx, ws, access!, b.center_id);
       const subj = await subjectIn(tx, cid, b.subject);
-      const year = yearIn(b.school_year);
-      const papers = await tx`
-        select p.id::int as id, p.school_id::int as school_id, s.name as school, s.level, p.grade, p.semester, p.period, p.author,
-               length(p.comment) > 0 as has_comment, p.updated_at, coalesce(nullif(u.name, ''), p.legacy_by, '') as by_name,
-               (select count(*)::int from exam_analysis.paper_questions q where q.paper_id = p.id) as n
-        from exam_analysis.papers p join org.schools s on s.id = p.school_id left join core.users u on u.email = p.updated_by
-        where p.workspace_id = ${ws} and s.center_id = ${cid} and p.school_year = ${year} and p.subject = ${subj.name}
-        order by s.level, s.sort, s.name, p.grade, p.semester, p.period desc`;
-      return { ok: true, papers };
+      return { ok: true, papers: await paperList(tx, ws, cid, yearIn(b.school_year), subj.name) };
     },
   }),
 
@@ -97,17 +111,19 @@ export default [
         author: textIn(b.author, PAPER_LIMIT.author, "작성자"), comment: textIn(b.comment, PAPER_LIMIT.comment, "총평"),
         memo: textIn(b.memo, PAPER_LIMIT.memo, "비고"), questions: questionsIn(b.questions, k.year, k.grade),
       };
-      const base = baseIn(b.base);
+      const base = baseIn(b.base), baseId = baseIn(b.base_id);
       await lockKey(tx, k);
       const p = await paperOf(tx, ws, k, true);
-      if (base !== null && b.force !== true && (p?.ver ?? 0) !== base) return { ok: true, conflict: true, ...(await stampOf(tx, p)) };
+      if (b.force !== true && moved(p, base, baseId)) return { ok: true, conflict: true, ...(await stampOf(tx, p)) };
       if (!p) await subjectIn(tx, k.center_id, k.subject, true); // 새 시험은 사용 중 과목만
       const old = p ? await dataOf(tx, p) : null;
-      if (old && sameContent(old, c)) return { ok: true, n: c.questions.length, ver: p!.ver, unchanged: true };
+      if (old && sameContent(old, c)) return { ok: true, n: c.questions.length, id: p!.id, ver: p!.ver, unchanged: true };
       if (old) await putBackup(tx, ws, k, old, me.email);
-      const ver = await writePaper(tx, ws, k, p, c, me.email);
-      await log(tx, me.email, "문항 분석 저장", { key: keyText(k), n: c.questions.length, force: b.force === true }, ws, AREA);
-      return { ok: true, n: c.questions.length, ver };
+      const ver = await writePaper(tx, ws, k, p, c, me.email, "save");
+      const id = p?.id ?? (await paperOf(tx, ws, k))!.id; // 화면이 다음 저장에 base_id 로 보낼 시험 번호
+      // paper_id: 첫 화면 '이어서 하기'가 그 시험이 지금도 있고 내 범위인지 찾는 번호(lib/home_recent.ts). 화면 응답은 그대로
+      await log(tx, me.email, "문항 분석 저장", { key: keyText(k), n: c.questions.length, force: b.force === true, paper_id: id }, ws, AREA);
+      return { ok: true, n: c.questions.length, id, ver };
     },
   }),
 
@@ -116,18 +132,19 @@ export default [
     name: "anaRestore", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const k = await paperKey(tx, ws, access!, b);
-      const base = baseIn(b.base);
+      const base = baseIn(b.base), baseId = baseIn(b.base_id);
       await lockKey(tx, k);
       const p = await paperOf(tx, ws, k, true);
-      if (base !== null && (p?.ver ?? 0) !== base) return { ok: true, conflict: true, ...(await stampOf(tx, p)) };
+      if (moved(p, base, baseId)) return { ok: true, conflict: true, ...(await stampOf(tx, p)) };
       const bk = await backupOf(tx, ws, k);
       if (!bk) fail("직전 저장본이 없습니다.", 404, "not_found");
       const d = bk!.data;
       const c = { author: String(d.author ?? ""), comment: String(d.comment ?? ""), memo: String(d.memo ?? ""), questions: (d.questions || []) as Question[] };
       if (p) await putBackup(tx, ws, k, await dataOf(tx, p), me.email);
       else await tx`delete from exam_analysis.paper_backups where id = ${bk!.id}`;
-      const ver = await writePaper(tx, ws, k, p, c, me.email);
-      await log(tx, me.email, "문항 분석 직전 저장본 되돌리기", { key: keyText(k), n: c.questions.length }, ws, AREA);
+      const ver = await writePaper(tx, ws, k, p, c, me.email, "restore");
+      const pid = p?.id ?? (await paperOf(tx, ws, k))?.id ?? null; // 첫 화면 '이어서 하기'용 번호(응답은 그대로)
+      await log(tx, me.email, "문항 분석 직전 저장본 되돌리기", { key: keyText(k), n: c.questions.length, paper_id: pid }, ws, AREA);
       return { ok: true, n: c.questions.length, ver };
     },
   }),
@@ -153,11 +170,11 @@ export default [
     name: "anaDelete", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const k = await paperKey(tx, ws, access!, b);
-      const base = baseIn(b.base);
+      const base = baseIn(b.base), baseId = baseIn(b.base_id);
       await lockKey(tx, k);
       const p = await paperOf(tx, ws, k, true);
       if (!p) fail("없는 시험입니다.", 404, "not_found");
-      if (base !== null && p!.ver !== base) return { ok: true, conflict: true, ...(await stampOf(tx, p)) };
+      if (moved(p, base, baseId)) return { ok: true, conflict: true, ...(await stampOf(tx, p)) };
       const d = await dataOf(tx, p!);
       await putBackup(tx, ws, k, d, me.email);
       await tx`delete from exam_analysis.papers where id = ${p!.id}`;

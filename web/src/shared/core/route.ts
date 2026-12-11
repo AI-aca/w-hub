@@ -1,10 +1,60 @@
-// 주소: #/<작업공간>/<메뉴>/<세부...>   예) #/weiz/students/<id>, #/weiz/admin/users
-export interface Route { ws: string; menu: string; parts: string[] }
+// 주소: #/<작업공간>/<메뉴>/<세부...>[?조건=값&…]   예) #/weiz/students/<id>, #/weiz/naesin/input?y=2026&sc=12
+// 조건(?…)은 그 메뉴의 조건 줄에서 고른 값이다(docs/화면_기준.md 3-0): 같은 메뉴 안에서 화면을 옮겨도 이어지고, 새로 열어도 풀리지 않는다.
+export interface Route { ws: string; menu: string; parts: string[]; q: Record<string, string> }
 
 export function parseRoute(hash = location.hash): Route {
-  const p = hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
-  return { ws: p[0] ?? "", menu: p[1] ?? "home", parts: p.slice(2) };
+  const raw = hash.replace(/^#\/?/, "");
+  const at = raw.indexOf("?");
+  const path = at < 0 ? raw : raw.slice(0, at);
+  const p = path.split("/").filter(Boolean).map(decodeURIComponent);
+  const q = Object.fromEntries(new URLSearchParams(at < 0 ? "" : raw.slice(at + 1)));
+  return { ws: p[0] ?? "", menu: p[1] ?? "home", parts: p.slice(2), q };
 }
 export const href = (ws: string, menu: string, ...parts: string[]) =>
   "#/" + [ws, menu, ...parts].map(encodeURIComponent).join("/");
 export const go = (ws: string, menu: string, ...parts: string[]) => { location.hash = href(ws, menu, ...parts); };
+
+/** 조건 글(빈 값은 뺀다). 주소에 적는 모양과 같다 */
+export const qStr = (q: Record<string, string | number>): string =>
+  new URLSearchParams(Object.entries(q).filter(([, v]) => v !== "" && v !== 0).map(([k, v]) => [k, String(v)])).toString();
+/** 조건을 붙인 주소(빈 값은 뺀다) */
+export function withQ(h: string, q: Record<string, string | number>): string {
+  const s = qStr(q);
+  return s ? `${h}?${s}` : h;
+}
+/** 주소의 조건이 지난번에 읽거나 적은 것과 달라졌을 때만 true(그리고 기억). 화면 안에서 값을 바꾼 뒤 다시 그릴 때
+ *  아직 옛 조건이 남은 주소를 다시 읽어 방금 고른 값을 되돌리지 않게 한다. key = 메뉴마다 따로 */
+const seenQ: Record<string, string> = {};
+export function qChanged(key: string, q: Record<string, string>): boolean {
+  const s = new URLSearchParams(q).toString();
+  if (seenQ[key] === s) return false;
+  seenQ[key] = s;
+  return true;
+}
+/** 지금 상태를 주소 조건으로 적고(keepQ) 읽은 것으로 기억 */
+export function markQ(key: string, q: Record<string, string | number>): void { seenQ[key] = qStr(q); keepQ(q); }
+/** 지금 주소의 조건만 바꿔 적는다(화면을 다시 그리지 않고, 뒤로 가기 기록도 늘리지 않음) */
+export function keepQ(q: Record<string, string | number>): void {
+  const raw = location.hash || "#";
+  const at = raw.indexOf("?");
+  const next = withQ(at < 0 ? raw : raw.slice(0, at), q);
+  if (next !== raw) history.replaceState(history.state, "", next);
+}
+
+/** 내신 › [기출 분석] 화면의 주소 키 ↔ 옛 분석 메뉴의 탭 키 */
+export const PAPER_KEYS: Record<string, string> = { qinput: "input", qreport: "report", qstats: "stats", qlist: "list", qsettings: "settings" };
+const PAPER_FROM_OLD = Object.fromEntries(Object.entries(PAPER_KEYS).map(([k, v]) => [v, k]));
+
+/** 옛 주소 → 새 주소(즐겨찾기·옛 링크가 깨지지 않게 세부 주소까지 살림, docs/계획서.md 3-4). 옮길 것이 없으면 null.
+ *  scores/naesin/<탭> → naesin/<탭> · scores/<시험>/<탭> → mock/<시험>/<탭> · analysis/<탭> → naesin/q<탭> · calendar·bank → home
+ *  · class/<학기>/tasks(없앤 업무 일정) → class/<학기>/overview */
+export function legacyRoute(r: Route): Route | null {
+  const [a, ...rest] = r.parts;
+  if (r.menu === "scores") return a === "naesin" ? { ...r, menu: "naesin", parts: rest } : { ...r, menu: "mock" };
+  if (r.menu === "analysis") return { ...r, menu: "naesin", parts: [PAPER_FROM_OLD[a ?? ""] ?? "qinput"] };
+  if (r.menu === "calendar" || r.menu === "bank") return { ...r, menu: "home", parts: [], q: {} };
+  if (r.menu === "class" && r.parts[1] === "tasks") return { ...r, parts: [r.parts[0], "overview"] };
+  return null;
+}
+/** 경로 + 조건을 주소 글로 */
+export const routeHash = (r: Route): string => withQ(href(r.ws, r.menu, ...r.parts), r.q);

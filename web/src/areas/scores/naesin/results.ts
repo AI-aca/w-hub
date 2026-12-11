@@ -1,4 +1,4 @@
-// 성적 › 내신 결과 탭(5-C): 통계(원본 V-10) · 학교별 추이(V-11) · 학생별 추이(V-12). 우수자 이미지(V-13)는 honor.ts.
+// 내신 › 성적 결과 탭(5-C): 통계(원본 V-10) · 학교별 추이(V-11) · 학생별 추이(V-12). 우수자 이미지(V-13)는 honor.ts.
 // 원자료는 서버 naesinQuery(원본 resultQuery S-35): 통계·우수자는 고른 학년도, 추이는 전 학년도. 계산·글자는 계산 파일(naesin_calc)이 내고
 // 여기서는 그리기만 한다(result_view.ts). 사이드바의 학교·학년·학교급·시험을 그대로 쓴다(원본과 같음).
 // 다른 탭(성적 입력)에 다녀오면 새로 받는다(원본은 탭을 옮길 때 다시 계산). 담당자별 통계는 관리 권한만(원본 '관리자만', Q-03).
@@ -92,9 +92,9 @@ export function studentMain(app: App): TemplateResult {
         <option value="" ?selected=${!me}>학생 선택 (${list.length}명)</option>
         ${list.map((p) => html`<option value=${p.key} ?selected=${!!me && p.key === me.key}>${p.name} (${p.school} ${gradeTxt(p)})</option>`)}</select>
       <button class="btn sm" aria-label="앞 학생" @click=${() => step(-1)}>◀</button><button class="btn sm" aria-label="다음 학생" @click=${() => step(1)}>▶</button>
-      <span class="note">왼쪽 메뉴에서 학교·학년을 고르면 목록이 좁혀집니다</span></div></div>`;
+      <span class="note">위 조건 줄에서 학교·학년을 고르면 목록이 좁혀집니다</span></div></div>`;
   if (!me) {
-    if (!N.school) return wrap(html`${bar}<div class="card"><div class="empty">왼쪽에서 <b>학교</b>를 고르면 그 학교 학생들의 회차별 점수 표가 나옵니다. 또는 위에서 학생을 고르세요.</div></div>`);
+    if (!N.school) return wrap(html`${bar}<div class="card"><div class="empty">위 조건 줄에서 <b>학교</b>를 고르면 그 학교 학생들의 회차별 점수 표가 나옵니다. 또는 바로 위 학생 고르기에서 학생을 고르세요.</div></div>`);
     const t = schoolTable(all, inSchool, N.school);
     return wrap(html`${bar}<div class="card"><div class="ch"><h3>${schoolName()} ${N.grade ? `${N.grade}학년(올해 기준)` : "전체"} 학생별 점수</h3>
       <span class="note">${inSchool.length}명 · 이름을 누르면 개인 추이</span></div><div class="cb" style="overflow:auto">${studentTable(t.labels, t.lines, go)}</div></div>`);

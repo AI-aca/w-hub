@@ -3,7 +3,7 @@
 //       attempts(응시 줄: 명부 학생 = student_id, 보존용 기록 = student_id 없이 taker_name) · item_scores(값 있는 칸만 행)
 import type { Tx } from "./db.ts";
 import type { MockExam, Num } from "./mock_calc.ts";
-import { fail } from "./util.ts";
+import { fail, numIn } from "./util.ts";
 
 export const SUBJ = ["math", "sci"] as const;
 export type Subj = typeof SUBJ[number];
@@ -37,8 +37,9 @@ export interface Sheet {
  *  lock = 쓰기 액션: 시험 줄을 먼저 잠근다(for no key update). 모든 쓰기의 잠금 순서를 '시험 → 응시 줄 → 점수 → 과목 변경 번호' 하나로 맞춰,
  *  시험 설정 저장(문항 삭제)과 두 과목 붙여넣기가 겹쳐도 서로 기다리다 막히지(교착) 않고 차례로 처리된다. 읽기(mockGet 등)는 잠그지 않는다. */
 export async function examOf(tx: Tx, ws: string, id: unknown, lock = false): Promise<Exam> {
-  const n = Number(id);
-  if (!Number.isInteger(n)) fail("시험을 고르세요.");
+  // 정수(숫자 또는 숫자만 있는 글자)만: 참·거짓·배열은 1번 시험으로, 1e20 은 DB 범위 밖(500)으로 새지 않게 400(검수 K5wP 중간-1)
+  if (id == null || id === "") fail("시험을 고르세요.");
+  const n = numIn(id, "시험 번호");
   const [e] = lock
     ? await tx`select id::int as id, workspace_id, school_year, round, title, date::text as date, config, in_mock_total,
                       status, ver, updated_at, updated_by
@@ -64,7 +65,9 @@ export const areasOf = (e: Pick<Exam, "config">, s: Subj): string[] => {
 };
 export const convOf = (e: Pick<Exam, "config">) => ({ math: String(e.config?.conv?.math ?? "1.2"), sci: String(e.config?.conv?.sci ?? "2/3") });
 
-export async function loadSheet(tx: Tx, examId: number): Promise<Sheet> {
+/** only = 이 응시 줄만 읽기(바뀐 줄만 받기 mockChanged). 빼면 시험 전체(계산·화면 시험 한 장) — 빼면 전과 같은 결과 */
+export async function loadSheet(tx: Tx, examId: number, only?: number[]): Promise<Sheet> {
+  const all = only === undefined, ids = only ?? [];
   const secs = await tx`select id::int as id, key, rev from assess.sections where assessment_id = ${examId}`;
   const sec = {} as Sheet["sec"];
   for (const s of SUBJ) {
@@ -82,7 +85,7 @@ export async function loadSheet(tx: Tx, examId: number): Promise<Sheet> {
     select a.id::int as id, a.student_id::text as student_id, a.taker_name, coalesce(s.name, '') as s_name, coalesce(s.name_no, 0) as name_no,
            a.center_id::int as center_id, coalesce(c.name, '') as center, coalesce(c.kind, '') as center_kind, coalesce(a.grade_at, '') as grade, a.ver
     from assess.attempts a left join people.students s on s.id = a.student_id left join org.centers c on c.id = a.center_id
-    where a.assessment_id = ${examId} order by a.id`).map((r) => ({
+    where a.assessment_id = ${examId} and (${all} or a.id = any(${ids}::bigint[])) order by a.id`).map((r) => ({
       id: r.id as number, student_id: r.student_id as string | null, taker_name: r.taker_name as string,
       name: (r.student_id ? r.s_name : r.taker_name) as string, name_no: r.name_no as number,
       center_id: r.center_id as number | null, center: r.center as string, center_kind: r.center_kind as string,
@@ -93,7 +96,8 @@ export async function loadSheet(tx: Tx, examId: number): Promise<Sheet> {
   const scores = new Map<number, Record<Subj, Num[]>>();
   for (const t of takers) scores.set(t.id, { math: items.math.map(() => null), sci: items.sci.map(() => null) });
   for (const r of await tx`select sc.attempt_id::int as a, sc.item_id::int as i, sc.score::float as v from assess.item_scores sc
-                            join assess.attempts a on a.id = sc.attempt_id where a.assessment_id = ${examId} and sc.score is not null`) {
+                            join assess.attempts a on a.id = sc.attempt_id where a.assessment_id = ${examId} and sc.score is not null
+                              and (${all} or a.id = any(${ids}::bigint[]))`) {
     const p = pos.get(r.i as number), row = scores.get(r.a as number);
     if (p && row) row[p[0]][p[1]] = r.v as number;
   }
@@ -122,11 +126,12 @@ export async function bump(tx: Tx, examId: number, s: Subj, by: string): Promise
 /** 화면에 보내는 시험 한 장. 보존용 기록의 옛 이름(개인정보)은 입력·관리 권한에게만(seeKeep), 열람에게는 빈칸. */
 export async function sheetOut(tx: Tx, e: Exam, seeKeep: boolean) {
   const sh = await loadSheet(tx, e.id);
+  const [who] = await tx`select coalesce(name, '') as name from core.users where email = ${e.updated_by}`; // 고친 사람 이름(남은 화면 일)
   return {
     ok: true,
     exam: {
       id: e.id, school_year: e.school_year, round: e.round, title: e.title, date: e.date ?? "", conv: convOf(e), memo: String(e.config?.memo ?? ""),
-      areas: { math: areasOf(e, "math"), sci: areasOf(e, "sci") }, in_mock_total: e.in_mock_total, ver: e.ver, revs: { math: sh.sec.math.rev, sci: sh.sec.sci.rev }, updated_at: e.updated_at, updated_by: e.updated_by,
+      areas: { math: areasOf(e, "math"), sci: areasOf(e, "sci") }, in_mock_total: e.in_mock_total, ver: e.ver, revs: { math: sh.sec.math.rev, sci: sh.sec.sci.rev }, updated_at: e.updated_at, updated_by: e.updated_by, updated_by_name: who?.name ?? "",
     },
     items: sh.items,
     cutoffs: sh.cutoffs,

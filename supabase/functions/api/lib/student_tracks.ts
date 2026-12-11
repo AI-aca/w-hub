@@ -97,8 +97,9 @@ export function countTracks(ids: string[], map: Map<string, Tracks>): Record<Tra
 export async function trackDetailOf(tx: Tx, ws: string, id: string) {
   if (!usesTracks(ws)) return null;
   const t = (await tracksOf(tx, ws, [id])).get(id);
-  const sci_regs = await tx`select id::int as id, school_year, status, memo, ver, updated_at, updated_by
-                            from people.student_tracks where student_id = ${id} and track = 'sci' order by school_year desc`;
+  const sci_regs = await tx`select t.id::int as id, t.school_year, t.status, t.memo, t.ver, t.updated_at, t.updated_by, coalesce(u.name, '') as updated_by_name
+                            from people.student_tracks t left join core.users u on u.email = t.updated_by
+                            where t.student_id = ${id} and t.track = 'sci' order by t.school_year desc`;
   const special_courses = await tx`select c.name, coalesce(k.name, '') as class_name, e.status, ${specialNow(tx)} as now,
                                           array_agg(distinct sy.y order by sy.y) as years
                                    from ${specialFrom(tx, ws)} left join class.classes k on k.id = e.class_id ${specialYear(tx, ws)}

@@ -9,24 +9,16 @@ import { sameVer } from "../../lib/scope.ts";
 import { countTracks, isTrack, TRACK_KO, trackDetailOf, trackList, tracksOf, usesTracks, yearsOf } from "../../lib/student_tracks.ts";
 import { Fail, fail, str } from "../../lib/util.ts";
 import { phoneIn, schoolName } from "../../lib/contact.ts";
+import { areaOpen } from "../../lib/area_open.ts";
+import { enrollHistory } from "../../lib/class_log.ts";
+import { loadOne } from "../../lib/student_one.ts";
+import records from "./records.ts";
 
 const COLS = ["name", "name_no", "center_id", "school_name", "entry_year", "student_phone", "parent_phone", "memo"] as const;
 const KO: Record<string, string> = {
   name: "이름", name_no: "동명 번호", center_id: "센터", school_name: "학교", entry_year: "입학년도",
   student_phone: "학생 연락처", parent_phone: "학부모 연락처", memo: "메모",
 };
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-async function loadOne(tx: Tx, ws: string, id: string, a: AreaAccess) {
-  if (!UUID.test(id)) fail("학생 번호가 올바르지 않습니다. 학생 목록을 새로 불러온 뒤 다시 하세요.", 400, "bad_id");
-  const [s] = await tx`select id, name, name_no, center_id::int as center_id, school_name, entry_year, student_phone, parent_phone,
-                              memo, status, ver, created_at, created_by, updated_at, updated_by
-                       from people.students where id = ${id} and workspace_id = ${ws}`;
-  if (!s) fail("없는 학생입니다.", 404, "not_found");
-  if (!inCenters(a, s.center_id)) fail("담당 센터의 학생이 아닙니다.", 403, "forbidden");
-  return s;
-}
 
 type Ident = { name: string; name_no: number; center_id: number | null; school_name: string };
 const DUP = "같은 이름·번호·센터·학교의 학생이 이미 있습니다. 동명이인이면 동명 번호를 바꾸세요.";
@@ -141,22 +133,23 @@ type BulkResult =
   | { key: string; result: "failed"; message: string };
 export const BULK_MAX = 100;
 
+/** 명단(센터 범위)과 학생마다 { 연도: 그 해 구분 }. 학생 화면 명단(studentList)과 첫 화면(areas/core/home.ts)이 같이 쓴다.
+ *  연도(두 작업공간 같음): 화면이 '연도' 고르기로 거르고, 명단·표·건수·상세 구분을 모두 이 값으로 보인다(설계 60번). 자료가 없으면 빈 객체 = 연도 없음 */
+export async function studentRows(tx: Tx, ws: string, cids: number[] | null, all: boolean) {
+  const rows = await tx`
+    select id, name, name_no, center_id::int as center_id, school_name, entry_year, status, updated_at
+    from people.students
+    where workspace_id = ${ws} and (${all} or status = 'active')
+      and (${cids === null} or center_id = any(${cids ?? []}))
+    order by name, name_no limit 5000`;
+  return { rows, ym: await yearsOf(tx, ws, rows.map((r) => String(r.id))) };
+}
+
 export default [
   defineAction({
     name: "studentList", who: { area: "students", need: "viewer" },
     run: async ({ tx, ws, access, body }) => {
-      const all = body.include_archived === true;
-      const cids = access!.center_ids;
-      const rows = await tx`
-        select id, name, name_no, center_id::int as center_id, school_name, entry_year, status, updated_at
-        from people.students
-        where workspace_id = ${ws} and (${all} or status = 'active')
-          and (${cids === null} or center_id = any(${cids ?? []}))
-        order by name, name_no limit 5000`;
-      // 연도(두 작업공간 같음): 학생마다 { 연도: 그 해 구분 } — 화면이 '연도' 고르기로 거르고, 명단·표·건수·상세 구분을 모두 이 값으로 보인다(설계 60번).
-      // 아래 tracks·counts·track 은 '지금 구분'(모의고사 응시자 고르기와 같은 기준, API 호환용) — 학생 화면은 구분이 있는 작업공간인지(counts 가 null 아님)만 쓴다.
-      // 자료가 없으면 빈 객체 = 연도 없음
-      const ym = await yearsOf(tx, ws, rows.map((r) => String(r.id)));
+      const { rows, ym } = await studentRows(tx, ws, access!.center_ids, body.include_archived === true);
       if (!usesTracks(ws)) return { ok: true, rows: rows.map((r) => ({ ...r, years: ym.get(String(r.id)) ?? {} })), counts: null };
       // 구분: 학생마다 지금 구분 목록(tracks)과 끝낸 영재학교·과학고 학년도(past_years). 건수는 보관하지 않은 학생만 센다.
       const map = await tracksOf(tx, ws, rows.map((r) => String(r.id)));
@@ -174,14 +167,23 @@ export default [
 
   defineAction({
     name: "studentGet", who: { area: "students", need: "viewer" },
-    run: async ({ tx, ws, access, body }) => {
+    run: async ({ tx, ws, access, body, me }) => {
       const s = await loadOne(tx, ws, str(body.id, 40), access!);
       const aliases = await tx`select source, source_key from people.student_aliases where student_id = ${s.id} order by source`;
-      const history = await tx`select at, email, action, detail from core.audit_log
-                               where workspace_id = ${ws} and area = 'students' and detail->>'id' = ${s.id} order by at desc limit 50`;
+      // 고친 사람은 이메일 대신 이름으로 보이게 이름 칸을 더한다(남은 화면 일, 화면 기준 3절). 담당 센터 학생일 때만(loadOne 이 먼저 거름)
+      const own = await tx`select l.at, l.email, coalesce(u.name, '') as name, l.action, l.detail, 'students' as area from core.audit_log l left join core.users u on u.email = l.email
+                           where l.workspace_id = ${ws} and l.area = 'students' and l.detail->>'id' = ${s.id} order by l.at desc limit 50`;
+      // 실전특강 수강 바뀐 내역(수강 추가·반 이동 W2반 → W3반·수강 빼기, lib/class_log.ts)도 같은 목록에 — 수업 화면(rosterHistory 와 같은 수업 영역 열람)을 볼 수 있는 사람에게만 — 성적·주말반 화면에는 반편성 점수·메모·반 이동이 없다(검수 R8kP 높음-2).
+      // 같은 모양(action·detail.changes)으로 넣고 detail.course 에 과정 이름(그때 이름). 이 줄은 이메일 없이 이름만.
+      const cls = (await areaOpen(tx, me, ws, "class"))
+        ? (await enrollHistory(tx, ws, { student_id: String(s.id) }, 50, false)).map((r) => ({
+          at: r.at, email: "", name: r.by_name, action: r.what, detail: { course_id: r.course_id, course: r.course, changes: r.changes }, area: "class" }))
+        : [];
+      const history = [...own, ...cls].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime()).slice(0, 50);
+      const [who] = await tx`select coalesce(name, '') as name from core.users where email = ${s.updated_by}`;
       // years = 연도별 구분(두 작업공간 같음, 연세국제는 구분 없이 해만 — 검수 L-5). 학생 화면은 목록과 같은 이 값으로 상세를 보인다(M-3)
       const years = (await yearsOf(tx, ws, [String(s.id)])).get(String(s.id)) ?? {};
-      return { ok: true, student: s, aliases, history, years, tracks: await trackDetailOf(tx, ws, String(s.id)) };
+      return { ok: true, student: { ...s, updated_by_name: who?.name ?? "" }, aliases, history, years, tracks: await trackDetailOf(tx, ws, String(s.id)) };
     },
   }),
 
@@ -322,4 +324,6 @@ export default [
       return { ok: true };
     },
   }),
+  // 학생 한 명 화면의 [성적]·[실전특강]·[입시] 탭 조회(records.ts). handler.ts 를 고치지 않으려고 여기서 같이 내보낸다(내신 results.ts 와 같은 방식)
+  ...records,
 ];

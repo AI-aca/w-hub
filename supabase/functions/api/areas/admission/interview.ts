@@ -4,7 +4,7 @@
 //   - 예상질문·답은 그 해 입시 등록 줄(track_id)에 붙는다. 다른 등록 줄(학년도) 것은 읽지도 쓰지도 않는다.
 import { defineAction } from "../../lib/registry.ts";
 import { fail, str } from "../../lib/util.ts";
-import { admWs, AREA, centerIds } from "../../lib/admission_scope.ts";
+import { admWs, AREA, centerIds, onlyStudent } from "../../lib/admission_scope.ts";
 import { aiReady, missingPrompts, promptsOf } from "../../lib/admission_ai.ts";
 import { IQ_JOB, type IqQuestion, iqJob, iqReady, iqRows, type IqStart, kindOf, questionTitle, resetIq, runIq, startIq } from "../../lib/admission_interview.ts";
 import { STEP_LIMIT_MIN } from "../../lib/admission_job.ts";
@@ -18,7 +18,7 @@ export default [
     name: "admIqList", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
       admWs(ws);
-      const ids = centerIds(access!), withDone = b.include_done === true;
+      const ids = centerIds(access!), withDone = b.include_done === true, only = onlyStudent(b);
       const rows = await tx`select t.id::int as track_id,
           (select json_object_agg(i.kind, json_build_object('count', jsonb_array_length(i.questions_json), 'at', i.created_at)) from admission.interviews i where i.track_id = t.id) as sets,
           (select json_object_agg(a.kind, a.n) from (select x.kind, count(*)::int as n from admission.interview_answers x where x.track_id = t.id and trim(x.answer) <> ''
@@ -30,7 +30,7 @@ export default [
              and coalesce(j.heartbeat_at, j.started_at, j.created_at) >= now() - make_interval(mins => ${STEP_LIMIT_MIN})) as running
         from people.student_tracks t join people.students s on s.id = t.student_id
         where s.workspace_id = ${ws} and t.track = 'sci' and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
-          and (${withDone} or (t.status = 'active' and s.status = 'active'))`;
+          and (${withDone} or (t.status = 'active' and s.status = 'active')) and (${only === null} or s.id = ${only}::uuid)`;
       return { ok: true, rows };
     },
   }),

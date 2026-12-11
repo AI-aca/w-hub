@@ -1,4 +1,4 @@
-// 성적 › 내신 결과 화면의 그리기(글자·표·그래프). 숫자·글자는 모두 계산 파일(shared/core/naesin_calc)의 결과를 그대로 쓴다 —
+// 내신 › 성적 결과 화면의 그리기(글자·표·그래프). 숫자·글자는 모두 계산 파일(shared/core/naesin_calc)의 결과를 그대로 쓴다 —
 // 여기서 새로 계산하지 않는다. 그래프는 SVG(외부 그래프 도구 없이, 4-C 와 같음). 원본(Chart.js)의 값·선 이름·색 순서를 따른다.
 // 색: ↑·↓ 와 점수 칸 색은 그 표 칸(td)에만 'nr-' 로 시작하는 이름으로 건다 — 원본은 짧은 공용 이름(.up/.dn)이 원형 그래프 상자와 겹쳐
 //     범례 글자가 물들었다(문서 59 2-8). 그래프 범례 글자는 기본 글자색.
@@ -56,24 +56,24 @@ export function statsBody(v: StatsView, subject: string, sub: string, admin: boo
 
 /** 표 하나(첫 칸 왼쪽 맞춤). 줄이 없으면 empty 글(빈 글이면 빈 표) */
 export function table(head: string[], rows: string[][], empty: string): TemplateResult {
-  return html`<table class="t nr-tbl"><thead><tr>${head.map((h) => html`<th>${h}</th>`)}</tr></thead>
-    <tbody>${rows.length ? rows.map((r) => html`<tr>${r.map((c, i) => html`<td class=${i ? "c" : "l"}>${c}</td>`)}</tr>`) : empty ? html`<tr><td colspan=${head.length} class="note c">${empty}</td></tr>` : nothing}</tbody></table>`;
+  return html`<div class="tbox"><table class="t nr-tbl"><thead><tr>${head.map((h) => html`<th>${h}</th>`)}</tr></thead>
+    <tbody>${rows.length ? rows.map((r) => html`<tr>${r.map((c, i) => html`<td class=${i ? "c" : "l"}>${c}</td>`)}</tr>`) : empty ? html`<tr><td colspan=${head.length} class="note c">${empty}</td></tr>` : nothing}</tbody></table></div>`;
 }
 
 /** 학생 × 회차 표(원본 L2694~L2703). 이름을 누르면 개인 추이 */
 export function studentTable(labels: string[], ls: TableLine[], pick: (key: string) => void): TemplateResult {
-  return html`<table class="t nr-tbl nr-st"><thead><tr><th>이름</th><th>학년</th>${labels.map((l) => html`<th>${l}</th>`)}<th>추이</th><th>직전 대비</th></tr></thead>
+  return html`<div class="tbox"><table class="t nr-tbl nr-st"><thead><tr><th>이름</th><th>학년</th>${labels.map((l) => html`<th>${l}</th>`)}<th>추이</th><th>직전 대비</th></tr></thead>
     <tbody>${ls.map((p) => html`<tr><td class="l"><a href="#" @click=${(e: Event) => { e.preventDefault(); pick(p.key); }}>${p.name}</a></td><td class="c">${p.grade}</td>
       ${p.cells.map((c) => html`<td class="c ${tone(c.tone)}">${c.text}</td>`)}
       <td class="c">${p.spark ? html`<svg width="70" height="20" aria-hidden="true"><polyline fill="none" stroke="#8b7cff" stroke-width="1.6" points=${p.spark}/></svg>` : nothing}</td>
-      <td class="c ${p.diff.dir > 0 ? "nr-up" : p.diff.dir < 0 ? "nr-dn" : ""}">${p.diff.text}</td></tr>`)}</tbody></table>`;
+      <td class="c ${p.diff.dir > 0 ? "nr-up" : p.diff.dir < 0 ? "nr-dn" : ""}">${p.diff.text}</td></tr>`)}</tbody></table></div>`;
 }
 
 /** 한 학생 회차표(원본 L2709~L2710) */
 export function personTable(cells: string[][], tones: string[]): TemplateResult {
   const head = ["회차", "학년", "점수", "점수 범위", "같은 학교·학년 평균", "성취도", "등급", "상태", "담당자", "비고"];
-  return html`<table class="t nr-tbl"><thead><tr>${head.map((h) => html`<th>${h}</th>`)}</tr></thead>
-    <tbody>${cells.map((r, i) => html`<tr>${r.map((c, j) => html`<td class="${j === 9 ? "l" : "c"} ${j === 2 ? tone(tones[i]) : ""}">${c}</td>`)}</tr>`)}</tbody></table>`;
+  return html`<div class="tbox"><table class="t nr-tbl"><thead><tr>${head.map((h) => html`<th>${h}</th>`)}</tr></thead>
+    <tbody>${cells.map((r, i) => html`<tr>${r.map((c, j) => html`<td class="${j === 9 ? "l" : "c"} ${j === 2 ? tone(tones[i]) : ""}">${c}</td>`)}</tr>`)}</tbody></table></div>`;
 }
 
 /** 명예의 전당 그림(원본 rHonorHtml 과 같은 구조·문구). wreath = 장식 그림 주소(data:), theme = light|dark */

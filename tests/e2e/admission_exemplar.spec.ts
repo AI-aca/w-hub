@@ -45,7 +45,8 @@ async function open(page: Page, email: string, path: string) {
   await page.goto(path);
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
 }
-const tabs = (page: Page) => page.locator(".head .tabs a");
+// 입시 화면 목록 = 왼쪽(화면 다시 만들기 1): 예전 머리 탭 자리
+const tabs = (page: Page) => page.locator("nav[aria-label='입시 화면'] a");
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
 const job = (id: string, status: string, o: J = {}) => {
   const now = new Date().toISOString(), st = new Date(Date.now() - 65_000).toISOString();
@@ -79,14 +80,14 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(입�
 
 test("권한: 입력은 합격 사례 탭이 없고 주소로 와도 막힘", async ({ page }) => {
   await open(page, "ex-ed@test.kr", "/#/weiz/admission/exemplars");
-  await expect(tabs(page)).toHaveText(["학생 목록", "일괄 업로드·진단", "입학요강·기출", "사용 안내"]);
+  await expect(tabs(page)).toHaveText(["학생 현황", "일괄 업로드·진단", "입학요강·기출", "사용 안내"]);
   await expect(page.locator(".content")).toContainText("관리 권한이 있어야 볼 수 있습니다.");
 });
 
 test("① 업로드(관리): 파일명에서 합격자 이름 → 고치기 → 두 개씩 업로드 → 학교를 못 찾은 파일은 ④에서 넣으라는 안내 (저장소·작업은 가짜 응답)", async ({ page }) => {
   const seen: string[] = [];
   await open(page, "ex-ad@test.kr", "/#/weiz/admission/exemplars");
-  await expect(tabs(page)).toHaveText(["학생 목록", "일괄 업로드·진단", "합격 사례", "입학요강·기출", "설정", "사용 안내"]);
+  await expect(tabs(page)).toHaveText(["학생 현황", "일괄 업로드·진단", "합격 사례", "입학요강·기출", "입시 설정", "사용 안내"]);
   await expect(tabs(page).filter({ hasText: "합격 사례" })).toHaveClass(/on/);
   await page.route(`${WEB}/__fake_store/**`, (r: Route) => { seen.push("PUT"); return r.fulfill({ status: 200, body: "{}" }); });
   let n = 0;
@@ -177,6 +178,29 @@ test("② 추출(관리): 고르기 → 확인 → 바로 저장 → ③에 신�
   await expect(card).toContainText("추출 대기 중인 파일이 없습니다.");
 });
 
+test("저장된 사례 목록: 앞서 보낸 '거르기 풀기' 응답이 뒤에 보낸 검색 응답보다 늦게 와도 검색 결과를 덮지 않음(흔들림 원인, PR #80 고침 확인 검수 5절)", async ({ page }) => {
+  await open(page, "ex-ad@test.kr", "/#/weiz/admission/exemplars");
+  const saved = page.getByLabel("저장된 합격 사례");
+  await expect(saved.getByRole("status")).toContainText("조건에 맞는 4건");
+  await saved.getByLabel("합격 구분 거르기").selectOption("none");
+  await expect(saved.locator("tbody tr")).toHaveCount(1);
+  // 거르기를 풀고(검색어 없음) 바로 검색: 앞 요청의 응답만 1.5초 늦춘다
+  await page.route((u) => u.href === API, async (route: Route) => {
+    const b = route.request().postDataJSON() as Record<string, unknown> | null;
+    if (b?.action === "admExList" && !b.q) await new Promise((ok) => setTimeout(ok, 1500));
+    await route.fallback();
+  });
+  await saved.getByLabel("합격 구분 거르기").selectOption("");
+  await saved.getByLabel("내용 검색").fill("빛의 굴절");
+  await saved.getByLabel("내용 검색").press("Enter");
+  await expect(saved.locator("tbody tr")).toHaveCount(1);
+  await expect(saved.locator("tbody tr")).toContainText("빛의 굴절");
+  await page.waitForTimeout(2000); // 늦은 응답이 도착한 뒤에도
+  await expect(saved.locator("tbody tr")).toHaveCount(1);
+  await expect(saved.locator("tbody tr")).toContainText("빛의 굴절");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 test("③ 저장된 사례(관리): 분류·구분·검색 → 고치기(겹침 막음) → 삭제 · ④ 이름·학교 고치기 → 숨기기 → 숨긴 파일 보기 → 다시 보이기", async ({ page }) => {
   await open(page, "ex-ad@test.kr", "/#/weiz/admission/exemplars");
   const saved = page.getByLabel("저장된 합격 사례");
@@ -185,9 +209,11 @@ test("③ 저장된 사례(관리): 분류·구분·검색 → 고치기(겹침 
   await expect(saved.locator("tbody tr")).toHaveCount(1);
   await expect(saved.locator("tbody tr")).toContainText("기존 요약");
   await saved.getByLabel("합격 구분 거르기").selectOption("");
+  await expect(saved.locator("tbody tr")).toHaveCount(4); // 거르기를 푼 목록을 받은 뒤 검색(기다리지 않으면 앞 상태 1줄을 보고 지나가 '수정'이 4개 잡히던 흔들림)
   await saved.getByLabel("내용 검색").fill("빛의 굴절");
   await saved.getByLabel("내용 검색").press("Enter");
   await expect(saved.locator("tbody tr")).toHaveCount(1);
+  await expect(saved.locator("tbody tr")).toContainText("빛의 굴절");
   await saved.locator("tbody tr").getByRole("button", { name: "수정" }).click();
   await saved.getByLabel("고칠 내용").fill("가상 기존 요약 문장으로 자석을 탐구함");
   await saved.getByRole("button", { name: "저장" }).click();
@@ -254,6 +280,7 @@ test("좁은 화면(390px): 합격 사례 탭이 넘치지 않음", async ({ pag
   // 좁은 화면의 본문 폭(공용 옆 칸)은 셸 쪽 일(52번 4-5) — 일괄 화면 시험과 같이 페이지가 가로로 넘치지 않는지만 본다(표는 칸 안에서 가로 스크롤)
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(over, "좁은 화면에서 가로로 넘치지 않음").toBeLessThanOrEqual(0);
+  await page.getByRole("button", { name: "화면 목록" }).click();
   for (const t of await tabs(page).all()) expect((await t.boundingBox())!.x + (await t.boundingBox())!.width, `${await t.textContent()} 탭이 화면 안에 다 보임`).toBeLessThanOrEqual(390);
   await shot(page, "08_좁은화면");
 });

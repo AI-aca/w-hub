@@ -89,7 +89,7 @@ test("여러 명(관리): 3줄 → + 5줄 → 한 번에 등록 · 이름 비어
   await row(page, 1, "이름").fill("벌크다");
   await form(page).getByRole("button", { name: "등록", exact: true }).click();
   await expect(page.locator("#toasts")).toContainText(`1명을 등록했습니다. (입시 ${Y + 2}학년도 등록까지)`);
-  await expect(page).toHaveURL(/#\/weiz\/students$/);
+  await expect(page).toHaveURL(/#\/weiz\/students(\?|$)/); // 고른 조건(?…)은 주소에 남는다
   expect(await count(request, "벌크다")).toBe(1);
 });
 

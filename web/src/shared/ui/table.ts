@@ -7,6 +7,8 @@ export interface Col<T> {
   value: (r: T) => string | number | null;
   cell?: (r: T) => TemplateResult | string;
   num?: boolean;
+  /** 긴 글 칸(내용·메모·비고·안내·칩 목록). 좁은 화면에서 이 칸만 띄어쓰기에서 줄바꿈(최소 200px), 나머지 칸은 한 줄(화면_기준 4-3). */
+  wrap?: boolean;
 }
 export interface TableState { sort: string; desc: boolean }
 
@@ -20,10 +22,11 @@ export function table<T>(rows: T[], cols: Col<T>[], st: TableState, opt: { onRow
     })
     : rows;
   const click = (k: string) => { st.desc = st.sort === k ? !st.desc : false; st.sort = k; opt.redraw(); };
-  return html`<table class="t">
+  // 표 상자(.tbox): 좁은 화면에서 이 상자 안에서만 옆으로 밀린다(화면_기준 4-3)
+  return html`<div class="tbox"><table class="t">
     <thead><tr>${cols.map((c) => html`<th @click=${() => click(c.key)} style=${c.num ? "text-align:right" : ""}>${c.label}${st.sort === c.key ? html` <span class="sort-ar">${st.desc ? "▼" : "▲"}</span>` : ""}</th>`)}</tr></thead>
     <tbody>${sorted.length ? sorted.map((r) => html`<tr class=${opt.onRow ? "click" : ""} tabindex=${opt.onRow ? "0" : nothing} @click=${() => opt.onRow?.(r)} @keydown=${(e: KeyboardEvent) => { if (opt.onRow && e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); opt.onRow(r); } }}>
-        ${cols.map((c) => html`<td class=${c.num ? "num" : ""} style=${c.num ? "text-align:right" : ""}>${c.cell ? c.cell(r) : c.value(r) ?? ""}</td>`)}</tr>`)
+        ${cols.map((c) => html`<td class=${c.num ? "num" : ""} data-wrap=${c.wrap ? "" : nothing} style=${c.num ? "text-align:right" : ""}>${c.cell ? c.cell(r) : c.value(r) ?? ""}</td>`)}</tr>`)
       : html`<tr><td colspan=${cols.length} class="empty">${opt.empty ?? "자료가 없습니다."}</td></tr>`}</tbody>
-  </table>`;
+  </table></div>`;
 }

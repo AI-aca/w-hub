@@ -1,0 +1,197 @@
+// 성적 › 모의고사 › 시험 설정 칸 단위 자동 저장(서버 바탕 4 — S1, 관리): 기본 정보 칸 하나 · 문항 칸 하나 · 문항 줄 더하기·삭제·옮기기. 커트라인·표 붙여넣기는 setup_cut.ts.
+// 약속(내신 anaCell·anaRowAdd·anaRowDelete·anaRowMove 와 같음): 칸마다 from(고치기 전 값)으로 충돌을 본다. 그사이 다른 분이 바꿨으면 쓰지 않고 HTTP 200 { conflict: true, 지금 값 }.
+//   과목 전체 변경 번호(revs)로는 거절하지 않는다(그사이 점수가 들어와도 설정 칸은 저장). 저장할 때마다 시험 ver 를 올린다(다른 화면 5초 확인 mockRev 가 알아챔).
+// 지금처럼 거절하는 세 가지(총괄 결정 3): 배점을 줄여 넘치는 점수가 생김(400 over_max, 그 칸만) · 학년도·차수가 다른 시험과 겹침(409 conflict) ·
+//   점수가 있는 문항 삭제(409 has_scores → 화면이 확인 창으로 물은 뒤 confirm: true 로 다시 보내면 삭제, 지워지는 점수는 바뀐 내역에 남김).
+// 바뀐 내역은 assess.attempt_log 에 한 줄씩(lib/mock_log.ts 가 한국어 이름으로 보여 줌). 원장님 관리 › 변경 기록(core.audit_log)은 칸마다 남기지 않는다(밀리지 않게).
+import { defineAction } from "../../lib/registry.ts";
+import { ymdDate } from "../../lib/scope.ts";
+import { fail, numIn, numOpt, str, strIn } from "../../lib/util.ts";
+import { areasOf, clearOldLink, convOf, examOf, type Subj, SUBJ_KO } from "../../lib/mock_data.ts";
+import {
+  areasIn, bumpExam, convIn, dupRound, examPart, itemAreaIn, itemMaxIn, itemNoIn, itemRows, lockRound, MAX_ITEMS, roundOf, sectionId, setLog, subjIn, writeSort, yearOf,
+} from "../../lib/mock_setup.ts";
+import { addAt, fromOf, isItemField, itemOut, itemWant, moveOrder, overMax, putItem, sameVal } from "../../lib/mock_setcell.ts";
+
+const AREA = "scores_mock";
+const EXAM_FIELDS = ["title", "date", "school_year", "round", "memo", "in_mock_total", "conv.math", "conv.sci", "areas.math", "areas.sci"] as const;
+type ExamField = typeof EXAM_FIELDS[number];
+type EV = string | number | boolean | string[];
+const sameEV = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+export default [
+  defineAction({
+    // 기본 정보 칸 하나: body id · field(EXAM_FIELDS) · value · from. 영역(areas.math·areas.sci)은 목록 통째(value = 새 목록, from = 보던 목록):
+    //   같은 자리의 이름이 바뀌면 이름 바꾸기로 보고 그 영역 문항도 같이 바꾼다. 목록에서 빠진 영역을 쓰는 문항이 있으면 400 area_in_use.
+    //   돌려줌: { value, exam(mockGet 의 exam 모양), ver } · 그사이 바뀜 { conflict: true, value(지금 값), exam, ver }.
+    name: "mockExamCell", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, body: b, me }) => {
+      if (!EXAM_FIELDS.includes(b.field as ExamField)) fail("고칠 수 없는 칸입니다.");
+      const f = b.field as ExamField;
+      const pre = await examOf(tx, ws, b.id);
+      // 학년도·차수: 잠금 순서는 통째 저장과 같게(학년도·차수 잠금 → 시험 줄)
+      const want0 = f === "school_year" ? yearOf(b.value) : f === "round" ? roundOf(b.value) : null;
+      if (want0 !== null) await lockRound(tx, ws, f === "school_year" ? want0 : pre.school_year, f === "round" ? want0 : pre.round);
+      const e = await examOf(tx, ws, b.id, true);
+      const conv = convOf(e);
+      const now: EV = f === "title" ? e.title : f === "date" ? e.date ?? "" : f === "school_year" ? e.school_year : f === "round" ? e.round
+        : f === "memo" ? String(e.config?.memo ?? "") : f === "in_mock_total" ? e.in_mock_total
+        : f === "conv.math" ? conv.math : f === "conv.sci" ? conv.sci : areasOf(e, f === "areas.math" ? "math" : "sci");
+      let want: EV;
+      if (f === "title") { want = strIn(b.value, 100, "시험 이름은", e.title); if (!want) fail("시험 이름을 입력하세요."); }
+      else if (f === "date") want = b.value == null || b.value === "" ? "" : ymdDate(b.value);
+      else if (f === "school_year" || f === "round") want = want0!;
+      else if (f === "memo") want = strIn(b.value, 2000, "메모는", String(e.config?.memo ?? ""));
+      else if (f === "in_mock_total") { if (typeof b.value !== "boolean") fail("모의 종합 반영은 켬·끔(true·false)입니다."); want = b.value as boolean; }
+      else if (f === "conv.math" || f === "conv.sci") want = convIn(b.value, f === "conv.math" ? "수학" : "과학");
+      else want = areasIn(b.value, f === "areas.math" ? "math" : "sci");
+      const out = async (x: Record<string, unknown>) => ({ ok: true, ...x, exam: await examPart(tx, await examOf(tx, ws, e.id)) });
+      if (sameEV(want, now)) return await out({ value: now, ver: e.ver });
+      const from = typeof now === "number" ? Number(b.from) : Array.isArray(now) ? (Array.isArray(b.from) ? b.from.map((x) => str(x, 30)) : null)
+        : typeof now === "boolean" ? b.from : b.from == null ? "" : String(b.from);
+      if (!sameEV(from, now)) return await out({ conflict: true, value: now, ver: e.ver });
+      const subj: Subj[] = [];
+      if (f === "school_year" || f === "round") {
+        const y = f === "school_year" ? want as number : e.school_year, r = f === "round" ? want as number : e.round;
+        if (y !== pre.school_year || r !== pre.round) await lockRound(tx, ws, y, r); // 잠근 뒤 다른 분이 다른 칸을 바꿨으면 그 차수로 한 번 더(같은 잠금은 겹쳐도 됨)
+        await dupRound(tx, ws, y, r, e.id);
+        await tx`update assess.assessments set school_year = ${y}, round = ${r} where id = ${e.id}`;
+      } else if (f === "title") await tx`update assess.assessments set title = ${want as string} where id = ${e.id}`;
+      else if (f === "date") await tx`update assess.assessments set date = ${(want as string) || null} where id = ${e.id}`;
+      else if (f === "in_mock_total") { await clearOldLink(tx, e.id); await tx`update assess.assessments set in_mock_total = ${want as boolean} where id = ${e.id}`; }
+      else {
+        const config: Record<string, unknown> = { ...e.config, conv: { ...conv }, areas: { math: areasOf(e, "math"), sci: areasOf(e, "sci") } };
+        if (f === "memo") config.memo = want;
+        else if (f === "conv.math" || f === "conv.sci") (config.conv as Record<string, string>)[f.slice(5)] = want as string;
+        else {
+          const s: Subj = f === "areas.math" ? "math" : "sci", old = now as string[], next = want as string[];
+          // 같은 자리의 이름이 바뀌고(옛 이름은 새 목록에 없음, 새 이름은 옛 목록에 없음) → 그 영역 문항도 새 이름으로
+          for (let i = 0; i < Math.min(old.length, next.length); i++) {
+            if (old[i] !== next[i] && !next.includes(old[i]) && !old.includes(next[i])) {
+              const r = await tx`update assess.items x set area = ${next[i]} from assess.sections sec
+                                 where sec.id = x.section_id and x.assessment_id = ${e.id} and sec.key = ${s} and x.area = ${old[i]} returning x.id`;
+              if (r.length) subj.push(s);
+            }
+          }
+          const used = await tx`select x.area, count(*)::int as n from assess.items x join assess.sections sec on sec.id = x.section_id
+                                where x.assessment_id = ${e.id} and sec.key = ${s} and x.area <> '' and not (x.area = any(${next})) group by x.area order by x.area`;
+          if (used.length) fail(`${SUBJ_KO[s]} 영역 ${used.map((u) => `'${u.area}'(문항 ${u.n}개)`).join(", ")} 을(를) 쓰는 문항이 있어 목록에서 뺄 수 없습니다. 그 문항의 영역을 먼저 바꿔 주세요.`, 400, "area_in_use");
+          (config.areas as Record<string, string[]>)[s] = next;
+        }
+        await tx`update assess.assessments set config = ${tx.json(config as never)} where id = ${e.id}`;
+      }
+      await setLog(tx, e.id, `exam.${f}`, now, want, me.email);
+      const ver = await bumpExam(tx, e.id, me.email, subj);
+      return await out({ value: want, ver });
+    },
+  }),
+
+  defineAction({
+    // 문항 칸 하나: body id · item_id · field(no·area·max) · value · from. 돌려줌: { value, item, ver } · { conflict: true, value, item, ver } ·
+    //   문항이 없어짐 { conflict: true, deleted: true, item: null, ver }. 배점을 줄여 넘치는 점수가 생기면 400 over_max(그 칸만, 깎지 않음).
+    name: "mockItemCell", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, body: b, me }) => {
+      const iid = numIn(b.item_id, "문항 번호");
+      if (!isItemField(b.field)) fail("문항 칸은 no·area·max 입니다.");
+      const f = b.field as "no" | "area" | "max";
+      const e = await examOf(tx, ws, b.id, true);
+      const [row] = await tx`select sec.key from assess.items x join assess.sections sec on sec.id = x.section_id where x.id = ${iid} and x.assessment_id = ${e.id}`;
+      if (!row) return { ok: true, conflict: true, deleted: true, item: null, ver: e.ver };
+      const s = row.key as Subj;
+      const it = (await itemRows(tx, e.id, s)).find((x) => x.id === iid)!;
+      const want = itemWant(f, b.value, s, areasOf(e, s), it);
+      if (sameVal(f, want, it[f])) return { ok: true, value: it[f], item: itemOut(it), ver: e.ver };
+      if (!sameVal(f, fromOf(f, b.from), it[f])) return { ok: true, conflict: true, value: it[f], item: itemOut(it), ver: e.ver };
+      if (f === "max") await overMax(tx, it, s, want as number);
+      const next = await putItem(tx, e.id, it, s, f, want, me.email);
+      return { ok: true, value: want, item: itemOut(next), ver: await bumpExam(tx, e.id, me.email, [s]) };
+    },
+  }),
+
+  defineAction({
+    // 문항 줄 더하기(한 줄 · + 10문항 · 표 밖으로 넘친 붙여넣기 줄): body id · subject(math·sci) · items[{ no, area?, max? }] · after_id(바로 위 문항 번호, 0 = 맨 위, 빼면 맨 끝) ·
+    //   client_key(화면이 정한 글자, 다시 보내도 한 번만). 위 문항이 그사이 지워졌으면 맨 끝에 넣고 moved = true. 돌려줌: { items(새 문항), order(그 과목 문항 번호 순서), moved, ver }.
+    name: "mockItemAdd", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, body: b, me }) => {
+      const s = subjIn(b.subject);
+      const raw = (Array.isArray(b.items) ? b.items : []) as Record<string, unknown>[];
+      if (!raw.length) fail("더할 문항이 없습니다.");
+      if (raw.length > MAX_ITEMS) fail(`${SUBJ_KO[s]} 문항은 ${MAX_ITEMS}개까지입니다.`, 400, "too_many");
+      const aid = numOpt(b.after_id, "위 문항 번호", 0);
+      const ck = str(b.client_key, 40);
+      const e = await examOf(tx, ws, b.id, true);
+      const secId = await sectionId(tx, e.id, s);
+      const rows = await itemRows(tx, e.id, s), ids = rows.map((x) => x.id);
+      if (ck) {
+        const had = await tx`select item_id::int as id from assess.attempt_log where assessment_id = ${e.id} and field = 'item_add' and email = ${me.email}
+                             and after ->> 'k' = ${ck} and at > now() - interval '1 day'`;
+        const got = rows.filter((x) => had.some((h) => h.id === x.id));
+        if (had.length) return { ok: true, exists: true, items: got.map(itemOut), order: ids, moved: false, ver: e.ver };
+      }
+      const areas = areasOf(e, s);
+      const list = raw.map((x) => {
+        const no = itemNoIn(x?.no, s);
+        return { no, area: itemAreaIn(x?.area, areas, s, no), max: itemMaxIn(x?.max ?? 0, s, no) };
+      });
+      if (rows.length + list.length > MAX_ITEMS) fail(`${SUBJ_KO[s]} 문항은 ${MAX_ITEMS}개까지입니다(지금 ${rows.length}개).`, 400, "too_many");
+      const { at, moved } = addAt(ids, aid);
+      const made: { id: number; no: string; area: string; max: number }[] = [];
+      for (const x of list) {
+        const [r] = await tx`insert into assess.items (assessment_id, section_id, no, area, max, sort) values (${e.id}, ${secId}, ${x.no}, ${x.area}, ${x.max}, 0) returning id::int as id`;
+        made.push({ id: r.id as number, ...x });
+      }
+      const order = [...ids.slice(0, at), ...made.map((x) => x.id), ...ids.slice(at)];
+      await writeSort(tx, "items", order);
+      const prevNo = at > 0 ? rows[at - 1].no : "";
+      for (const [i, x] of made.entries()) {
+        await setLog(tx, e.id, "item_add", null, { s, no: x.no, area: x.area, max: x.max, after_no: i ? made[i - 1].no : prevNo, ...(ck ? { k: ck } : {}) }, me.email, { item_id: x.id });
+      }
+      return { ok: true, items: made, order, moved, ver: await bumpExam(tx, e.id, me.email, [s]) };
+    },
+  }),
+
+  defineAction({
+    // 문항 줄 삭제: body id · item_id · confirm. 점수가 있는 문항은 confirm: true 가 아니면 409 has_scores(지워질 점수 수를 글에 — 화면이 확인 창으로 묻고 다시 보냄).
+    //   지우기 전에 바뀐 내역에 번호·영역·배점·자리와 지워지는 점수(응시 줄 번호·점수)를 남긴다. 이미 없으면 그대로 성공. 돌려줌: { order, deleted_scores, ver }.
+    name: "mockItemDelete", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, body: b, me }) => {
+      const iid = numIn(b.item_id, "문항 번호");
+      const e = await examOf(tx, ws, b.id, true);
+      const [row] = await tx`select sec.key from assess.items x join assess.sections sec on sec.id = x.section_id where x.id = ${iid} and x.assessment_id = ${e.id}`;
+      if (!row) return { ok: true, order: null, deleted_scores: 0, ver: e.ver };
+      const s = row.key as Subj;
+      const rows = await itemRows(tx, e.id, s), i = rows.findIndex((x) => x.id === iid), it = rows[i];
+      const sc = await tx`select attempt_id::int as a, score::float as v from assess.item_scores where item_id = ${iid} and score is not null order by attempt_id`;
+      if (sc.length && b.confirm !== true) {
+        fail(`${SUBJ_KO[s]} ${it.no}번 문항에 이미 넣은 점수가 ${sc.length}개 있습니다. 삭제하면 이 점수도 함께 지워집니다(바뀐 내역에 남습니다).`, 409, "has_scores");
+      }
+      await setLog(tx, e.id, "item_delete", { s, no: it.no, area: it.area, max: it.max, after_no: i > 0 ? rows[i - 1].no : "", scores: sc.map((r) => ({ a: r.a, v: r.v })) }, null, me.email, { item_id: iid });
+      await tx`delete from assess.items where id = ${iid}`;
+      const order = rows.filter((x) => x.id !== iid).map((x) => x.id);
+      await writeSort(tx, "items", order);
+      return { ok: true, order, deleted_scores: sc.length, ver: await bumpExam(tx, e.id, me.email, [s]) };
+    },
+  }),
+
+  defineAction({
+    // 문항 줄 옮기기(↑·↓): body id · item_id · dir(up·down) · over(화면에서 바로 위·아래에 보이던 문항 번호, 필수). 이미 옮겨진 상태면 그대로 성공.
+    //   그사이 순서가 바뀌었으면 409 order_changed. 점수는 문항 번호에 붙어 있어 같이 옮겨진다. 돌려줌: { order, ver }.
+    name: "mockItemMove", who: { area: AREA, need: "admin" },
+    run: async ({ tx, ws, body: b, me }) => {
+      const iid = numIn(b.item_id, "문항 번호"), over = numIn(b.over, "옆 문항 번호");
+      if (b.dir !== "up" && b.dir !== "down") fail("옮길 쪽은 up 또는 down 입니다.");
+      const e = await examOf(tx, ws, b.id, true);
+      const [row] = await tx`select sec.key from assess.items x join assess.sections sec on sec.id = x.section_id where x.id = ${iid} and x.assessment_id = ${e.id}`;
+      if (!row) fail("그사이 문항이 지워졌습니다. 새로 불러온 뒤 다시 해 주세요.", 409, "order_changed");
+      const s = row.key as Subj;
+      const rows = await itemRows(tx, e.id, s), ids = rows.map((x) => x.id);
+      const next = moveOrder(ids, iid, over, b.dir === "up");
+      if (next === "done") return { ok: true, order: ids, ver: e.ver };
+      await writeSort(tx, "items", next);
+      const noOf = (list: number[]) => { const k = list.indexOf(iid); return k > 0 ? rows.find((x) => x.id === list[k - 1])!.no : ""; };
+      const it = rows.find((x) => x.id === iid)!;
+      await setLog(tx, e.id, "item_move", { s, no: it.no, after_no: noOf(ids) }, { s, no: it.no, after_no: noOf(next) }, me.email, { item_id: iid });
+      return { ok: true, order: next, ver: await bumpExam(tx, e.id, me.email, [s]) };
+    },
+  }),
+];
