@@ -9,7 +9,7 @@
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, str } from "../../lib/util.ts";
-import { admWs, AREA, scoringOf } from "../../lib/admission_scope.ts";
+import { admWs, AREA, baseAtOpt, sameAt, scoringOf } from "../../lib/admission_scope.ts";
 import { PROMPT_AREA, PROMPT_KEYS, type PromptKey } from "../../lib/admission_ai.ts";
 
 /** 지시문 이름(원본 viewSettings 의 PN 그대로) */
@@ -57,12 +57,12 @@ export default [
     name: "admSettings", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws }) => {
       admWs(ws);
-      const [raw] = await tx`select value, updated_at from core.settings where key = 'admission_scoring'`;
+      const [raw] = await tx`select value, to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at from core.settings where key = 'admission_scoring'`;
       const rows = await tx`select distinct on (p.key) p.key, p.version, p.created_at, length(p.content)::int as chars, coalesce(u.name, '') as by_name
         from ai.prompts p left join core.users u on u.email = p.created_by
         where p.workspace_id = ${ws} and p.area = ${PROMPT_AREA} order by p.key, p.version desc`;
       return {
-        ok: true, scoring: toScreen(await scoringOf(tx)), scoring_saved: !!raw, scoring_at: raw?.updated_at ?? null,
+        ok: true, scoring: toScreen(await scoringOf(tx)), scoring_saved: !!raw, scoring_at: raw?.updated_at ?? null, updated_at: raw?.updated_at ?? null,
         prompts: PROMPT_KEYS.map((k) => { const r = rows.find((x) => x.key === k); return { key: k, name: PROMPT_NAME[k], version: r?.version ?? 0, created_at: r?.created_at ?? null, chars: r?.chars ?? 0, by_name: r?.by_name ?? "" }; }),
       };
     },
@@ -73,11 +73,16 @@ export default [
     name: "admScoringSave", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b }) => {
       admWs(ws);
+      const baseAt = baseAtOpt(b.base_at);
       const v = checkScoring(b);
-      await tx`insert into core.settings (key, value, updated_at) values ('admission_scoring', ${tx.json(v as never)}, now())
-               on conflict (key) do update set value = excluded.value, updated_at = now()`;
+      await tx`select pg_advisory_xact_lock(hashtext('adm-setting|admission_scoring'))`;
+      const [cur] = await tx`select to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at from core.settings where key = 'admission_scoring'`;
+      sameAt(cur?.updated_at ?? null, baseAt);
+      const [saved] = await tx`insert into core.settings (key, value, updated_at) values ('admission_scoring', ${tx.json(v as never)}, now())
+               on conflict (key) do update set value = excluded.value, updated_at = greatest(now(), core.settings.updated_at + interval '1 microsecond')
+               returning to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at`;
       await log(tx, me.email, "생기부 점수 기준 저장", { target: v.target, cutoffs: v.cutoffs.length }, ws, AREA);
-      return { ok: true, scoring: toScreen(await scoringOf(tx)) };
+      return { ok: true, scoring: toScreen(await scoringOf(tx)), updated_at: saved.updated_at };
     },
   }),
 

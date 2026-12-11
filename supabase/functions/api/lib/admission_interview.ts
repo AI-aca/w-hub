@@ -15,7 +15,7 @@ import { errLog } from "./errlog.ts";
 import { Fail, fail } from "./util.ts";
 import { log } from "./audit.ts";
 import { aiKey, type AiKey, geminiText, PROMPT_KO, promptsOf, stepDeadline } from "./admission_ai.ts";
-import { AREA } from "./admission_scope.ts";
+import { AREA, baseAtOpt, sameAt } from "./admission_scope.ts";
 import { lockStudentJobs, STEP_LIMIT_MIN } from "./admission_job.ts";
 import { type IqQuestion, parseQuestions, questionTitle } from "./admission_iqparse.ts";
 export { type IqQuestion, parseQuestions, questionTitle };
@@ -179,15 +179,33 @@ export async function resetIq(tx: Tx, ctx: EssayCtx, by: string, kind: IqKind): 
   return n;
 }
 
+/** 이 등록 줄 × 종류의 현재 질문들에 저장된 학생 답 마지막 시각(UTC ISO 문자열, 없으면 null) */
+export async function iqAnswersAt(tx: Tx, trackId: number, kind: IqKind): Promise<string | null> {
+  const [set] = await tx`select questions_json as q from admission.interviews where track_id = ${trackId} and kind = ${kind}`;
+  const titles = (Array.isArray(set?.q) ? set.q as IqQuestion[] : []).map(questionTitle);
+  if (!titles.length) return null;
+  const [r] = await tx`select to_char(max(updated_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at
+    from admission.interview_answers where track_id = ${trackId} and kind = ${kind} and question_title = any(${titles}::text[])`;
+  return (r?.at as string) ?? null;
+}
+
 /** 학생 답 저장(원본 saveStudentAnswers, 학생 링크 화면 6-11 이 부른다 — 범위 확인(링크가 그 학생 것인지)은 부르는 쪽 몫, 칸 모양(글자인지)은 여기서도 본다).
  *  지금 질문 묶음에 있는 제목만 받는다. 바뀐 답만 저장하고(원본은 바뀐 것이 없으면 '저장할 내용이 없다'), 빈 답으로 바꾸는 것도 저장한다(원본과 같음). 돌려줌 = 저장한 개수 */
-export async function saveAnswers(tx: Tx, ctx: EssayCtx, by: string, kind: IqKind, items: { title: string; answer: string }[]): Promise<{ saved: number }> {
+export async function saveAnswers(
+  tx: Tx, ctx: EssayCtx, by: string, kind: IqKind, items: { title: string; answer: string }[], baseAtRaw?: unknown,
+): Promise<{ saved: number }> {
+  const baseAt = baseAtOpt(baseAtRaw);
   mustBeOpen(ctx, "학생", "iq");
+  await tx`select pg_advisory_xact_lock(hashtext(${`adm-iq-ans|${ctx.track_id}|${kind}`}))`;
   const [set] = await tx`select questions_json as q from admission.interviews where track_id = ${ctx.track_id} and kind = ${kind}`;
   if (!set) fail(`${IQ_KO[kind]} 예상질문이 아직 없습니다.`, 409, "no_questions");
   const ok = new Set((Array.isArray(set.q) ? set.q as IqQuestion[] : []).map(questionTitle));
-  const cur = new Map((await tx`select question_title, answer from admission.interview_answers where track_id = ${ctx.track_id} and kind = ${kind}`)
-    .map((r) => [r.question_title as string, r.answer as string]));
+  const curRows = await tx`select question_title, answer,
+      to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at
+    from admission.interview_answers where track_id = ${ctx.track_id} and kind = ${kind}`;
+  const cur = new Map(curRows.map((r) => [r.question_title as string, r.answer as string]));
+  const curMaxAt = curRows.filter((r) => ok.has(r.question_title as string)).map((r) => String(r.updated_at)).sort().at(-1) ?? null;
+  sameAt(curMaxAt, baseAt);
   if (!Array.isArray(items) || items.length > 200) fail("저장할 답의 모양이 맞지 않습니다.");
   const ch = items.filter((i) => {
     if (typeof i?.title !== "string" || typeof i?.answer !== "string") fail("저장할 답의 모양이 맞지 않습니다.");
@@ -196,8 +214,9 @@ export async function saveAnswers(tx: Tx, ctx: EssayCtx, by: string, kind: IqKin
     return (cur.get(i.title) ?? "").trim() !== i.answer.trim();
   });
   if (!ch.length) return { saved: 0 };
-  await tx`insert into admission.interview_answers ${tx(ch.map((i) => ({ track_id: ctx.track_id, kind, question_title: i.title, answer: i.answer })) as never)}
-    on conflict (track_id, kind, question_title) do update set answer = excluded.answer, updated_at = now()`;
+  const [ts] = await tx`select greatest(now(), coalesce(${curMaxAt}::timestamptz + interval '1 microsecond', now())) as at`;
+  await tx`insert into admission.interview_answers ${tx(ch.map((i) => ({ track_id: ctx.track_id, kind, question_title: i.title, answer: i.answer, updated_at: ts.at })) as never)}
+    on conflict (track_id, kind, question_title) do update set answer = excluded.answer, updated_at = excluded.updated_at`;
   await log(tx, by, `예상질문 답 저장(${IQ_KO[kind]})`, { track_id: ctx.track_id, count: ch.length }, ctx.workspace_id, AREA);
   return { saved: ch.length };
 }
