@@ -8,10 +8,10 @@ import { EV } from "../../shared/core/class_words";
 import { go, href } from "../../shared/core/route";
 import { errMsg, mdw } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { head } from "../../shell/layout";
+import { cf, head } from "../../shell/layout";
 import { f1 } from "./evaltext";
 import { classes, mdText, S } from "./state";
-import { classCond } from "./cond";
+import { classCond, classPicker, EVC } from "./cond";
 import { weeklyDirty } from "./weekly";
 
 interface Row {
@@ -47,16 +47,19 @@ async function load(app: App, key: string, round: number, cls: number | null): P
 const mxs = (v: number | null | undefined) => (v != null && Number.isInteger(v) ? String(v) : f1(v));
 
 export function mockSheetMain(app: App, rPart?: string, cPart?: string): TemplateResult {
-  const round = Number(rPart) || 0, cls = Number(cPart) || null;
+  // 반 칸이 없는 주소(다른 화면에서 왼쪽 목록으로 옴)면 평가 화면들이 같이 쓰는 고른 반
+  const round = Number(rPart) || 0, cls = (cPart === undefined ? EVC.cls : Number(cPart)) || null;
+  EVC.cls = cls ?? 0;
   const key = `${S.termId}:${round}:${cls ?? 0}`;
   if (M.key !== key || M.dirty !== weeklyDirty.n) void load(app, key, round, cls);
   const d = M.key === key ? M.data : null;
   const to = (r: number, c: number | null) => go(app.ws, "class", String(S.termId), "mock", String(r || 0), String(c ?? 0));
-  return html`${head({ cond: classCond(app), title: "실전특강 성적표",
-    chips: d?.rounds.length ? html`<div class="seg" role="tablist" aria-label="회차">${d.rounds.map((x) => html`<button role="tab" class=${x.round === d.round ? "on" : ""}
-      title=${x.has ? "" : "원점수 없음"} @click=${() => to(x.round, cls)}>${x.round}회${x.has ? "" : "·"}</button>`)}</div>` : undefined,
-    actions: html`<div class="seg" role="tablist" aria-label="반"><button role="tab" class=${!cls ? "on" : ""} @click=${() => to(round, null)}>전체</button>
-      ${classes().map((c) => html`<button role="tab" class=${c.id === cls ? "on" : ""} @click=${() => to(round, c.id)}>${c.name}</button>`)}</div>` })}
+  // 회차·반 = 무엇을 볼지 → 조건 줄(제목 줄에는 두지 않음, 미리 훑기 ⑥)
+  const rounds = d?.rounds.length ? cf(html`<div class="seg" role="tablist" aria-label="회차">${d.rounds.map((x) => html`<button role="tab" class=${x.round === d.round ? "on" : ""}
+      aria-selected=${x.round === d.round ? "true" : "false"} title=${x.has ? "" : "원점수 없음"} @click=${() => to(x.round, cls)}>${x.round}회${x.has ? "" : "·"}</button>`)}</div>`) : nothing;
+  const cname = cls ? classes().find((c) => c.id === cls)?.name ?? "" : "전체";
+  return html`${head({ title: "실전특강 성적표", cond: classCond(app, { summary: [d?.round ? `${d.round}회` : "", cname].filter(Boolean).join(" · "),
+    body: html`${rounds}${classPicker(cls ?? 0, true, (c) => to(round, c || null))}` }) })}
   <div class="content">${M.err ? html`<div class="card"><div class="empty">${M.err}</div></div>` : !d ? html`<div class="loading">계산 중…</div>` : body(app, d)}</div>`;
 }
 

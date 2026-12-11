@@ -1,14 +1,14 @@
 // 관리(원장): 계정·권한 / 센터·학교·강사 / 변경 기록
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
-import { href } from "../../shared/core/route";
+import { href, markQ, qChanged } from "../../shared/core/route";
 import type { AreaDef, Center, Role, Workspace } from "../../shared/core/types";
 import { ROLE_KO } from "../../shared/core/types";
 import { ask, errMsg, openDialog, toast, ymdhm } from "../../shared/ui/ui";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import type { App, View } from "../../shell/app";
-import { deniedMain } from "../../shell/denied";
-import { head, screenNav } from "../../shell/layout";
+import { unknownScreen } from "../../shell/denied";
+import { cf, condBar, head, screenNav } from "../../shell/layout";
 import { logDetail, logDetailText, logSearchTerms } from "./log_text";
 import { grow } from "../../shared/ui/textbox";
 
@@ -78,16 +78,18 @@ export function adminView(app: App): View {
   const pending = S.users?.users.filter((u) => u.status === "pending").length || "";
   // 왼쪽 = 화면 목록 3개(원장 계정만 이 메뉴가 보임)
   const side = screenNav([{ items: items.map(([k, n, ic]) => ({ href: href(app.ws, "admin", k), label: n, icon: ic, on: k === sub, badge: k === "users" ? pending : "" })) }], { label: "관리 화면" });
+  // 없는 하위 주소(#/…/admin/xyz)를 말없이 계정 화면으로 보이지 않는다(검수 R-16) — 판정은 shell/denied.ts unknownScreen 하나로
+  const missing = unknownScreen("관리", sub, items.map(([k]) => k), { href: href(app.ws, "admin", "users"), label: "계정·권한으로 가기" });
+  if (missing) return { side, main: missing };
   let main: TemplateResult;
   if (sub === "org") {
     if (S.orgWs !== app.ws) { S.org = null; void loadOrg(app); }
     main = orgMain(app);
   } else if (sub === "logs") {
+    // 검색·종류는 조건 줄에서 고르고 주소(?q=&k=)에 남는다(새로 열어도 그대로, 미리 훑기 ⑨)
+    if (qChanged("adminLogs", app.route.q) && ((app.route.q.q ?? "") !== S.q || (app.route.q.k ?? "") !== S.act)) { S.q = app.route.q.q ?? ""; S.act = app.route.q.k ?? ""; S.logs = null; }
     if (!S.logs) void loadLogs(app);
     main = logsMain(app);
-  } else if (sub !== "users") {
-    // 없는 하위 주소(#/…/admin/xyz)를 말없이 계정 화면으로 보이지 않는다(검수 R-16)
-    main = deniedMain({ kind: "missing", msg: "관리 메뉴에 없는 주소입니다. 왼쪽에서 골라 주세요.", go: { href: href(app.ws, "admin", "users"), label: "계정·권한으로 가기" } });
   } else {
     if (!S.users) void loadUsers(app);
     main = usersMain(app);
@@ -274,11 +276,11 @@ function logsMain(app: App): TemplateResult {
     { key: "action", label: "무엇을", value: (r) => r.action, cell: (r) => html`<b>${r.action}</b>` },
     { key: "detail", label: "내용", value: (r) => JSON.stringify(r.detail), cell: (r) => html`<span class="note" style="word-break:break-word">${logDetail(r.detail, r.area, r.action, app.me)}</span>` },
   ];
-  return html`${head({ title: "변경 기록" })}<div class="content">
-    <div class="bar">
-      <input class="sel" style="width:240px" aria-label="검색" placeholder="이름·이메일·내용 검색" .value=${S.q} @change=${(e: Event) => { S.q = (e.target as HTMLInputElement).value; void loadLogs(app); }}>
-      <select class="sel" style="width:160px" aria-label="종류" @change=${(e: Event) => { S.act = (e.target as HTMLSelectElement).value; void loadLogs(app); }}>
-        <option value="">전체 종류</option>${(l?.actions ?? []).map((a) => html`<option ?selected=${a === S.act}>${a}</option>`)}</select>
-      <span class="note">최근 500건</span></div>
+  const pick = () => { markQ("adminLogs", { q: S.q.trim(), k: S.act }); void loadLogs(app); };
+  const cond = condBar(app, { summary: [S.q.trim() ? `검색: ${S.q.trim()}` : "", S.act || "전체 종류"].filter(Boolean).join(" · "), body: html`
+    ${cf(html`<input class="sel" type="search" aria-label="검색" placeholder="이름·이메일·내용 검색" .value=${S.q} @change=${(e: Event) => { S.q = (e.target as HTMLInputElement).value; pick(); }}>`)}
+    ${cf(html`<select class="sel" aria-label="종류" @change=${(e: Event) => { S.act = (e.target as HTMLSelectElement).value; pick(); }}>
+      <option value="">전체 종류</option>${(l?.actions ?? []).map((a) => html`<option ?selected=${a === S.act}>${a}</option>`)}</select>`)}` });
+  return html`${head({ title: "변경 기록", cond, chips: html`<span class="chip">최근 500건</span>` })}<div class="content">
     <div class="card" style="overflow:auto">${l ? table(l.rows, cols, S.tL, { redraw: app.redraw }) : html`<div class="loading">불러오는 중…</div>`}</div></div>`;
 }

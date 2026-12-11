@@ -37,10 +37,10 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
   const ed = can(app, "admission", "editor"), admin = can(app, "admission", "admin"), p = d.profile, open = d.track_status === "active" && d.student_status === "active";
   const it = cur();
   return html`${head({
-    crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: `${label(d.student)} 자소서`,
+    crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: label(d.student),
     chips: html`<span class="chip info">입시 ${d.school_year}학년도</span>${d.student.school_name ? html`<span class="chip">${sch(d.student.school_name)}</span>` : nothing}
       <span class=${STATUS_CLS[p.essay_status] ?? "chip"}>${p.essay_status}</span>${p.essay_teacher_lock ? html`<span class="chip warn">🔒 선생님 잠금</span>` : nothing}`,
-    actions: html`<a class="btn sm" href=${href(app.ws, "admission")}>← 학생 목록</a>`, tabs: essayTabs(app, sid, tid), tab: "essay",
+    tabs: essayTabs(app, sid, tid), tab: "essay",
   })}<div class="content">
     <div class="ps-top">
       <span>지원학교 <b>${d.target || "미정"}</b></span><span class="sp"></span>

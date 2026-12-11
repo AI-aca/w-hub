@@ -127,7 +127,7 @@ export function manageMain(app: App): TemplateResult {
       <p class="note">엑셀로 내보내기 = 그 시험을 기존 성적입력 툴 양식 엑셀로 내려받기(다시 가져오면 같은 시험). 보존용 기록은 '과거 자료용 센터 보기'를 켰을 때만 들어갑니다.</p>
     </div></div>
     ${adm ? html`<div class="card mk-imp"><div class="ch"><h3>엑셀 가져오기 <span class="note" style="font-weight:400">관리 전용</span></h3></div><div class="cb">
-      <p class="note">구글 시트(성적입력 툴)에서 [파일 → 다운로드 → Microsoft Excel(.xlsx)]로 받은 파일을 여러 개 한꺼번에 고르세요. 학년도·차수·문항·배점·학생 점수·커트라인을 읽습니다.
+      <p class="note">구글 시트(성적입력 툴)에서 [파일 → 다운로드 → 엑셀(.xlsx)]로 받은 파일을 여러 개 한꺼번에 고르세요. 학년도·차수·문항·배점·학생 점수·커트라인을 읽습니다.
         만점을 넘는 점수는 깎지 않고 그 파일을 넣지 않습니다(목록 표시). 우리 센터 학생은 학생 명부의 학생(이름·센터)과 이어야 하고, 과거 자료용 센터 줄은 성적 보존용 기록으로 들어갑니다.
         한 번에 ${(5000).toLocaleString()}칸(학생 줄 × 문항)까지 넣습니다. 넘으면 과목이나 센터를 골라 나눠 넣으세요.</p>
       <div style="margin:8px 0 12px">${filePick({ label: "엑셀 파일 고르기", name: "가져올 엑셀 파일", accept: ".xlsx", multiple: true,

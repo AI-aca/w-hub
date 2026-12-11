@@ -2,7 +2,7 @@
 // 위반(findings)은 '규칙 + 요소 모양(sig)'으로 적는다. sig 에는 학생 이름 같은 자료 글자를 넣지 않는다(자료가 바뀌어도 같은 위반은 같은 sig).
 // 글자 모음(texts)은 보고서용(단추·탭·표 머리·빈 화면 안내·영어 낱말)이고 시험을 빨강으로 만들지 않는다.
 // 화면_기준 6-2 보강(2026-12-10): ① 글칸_손잡이 ② 왼쪽_조건칸·왼쪽본문_중복 ③ 규격_높이·규격_글자 ④ 금지_문구·영어_낱말 — ① 과 ④ 금지_문구는 기준 파일 예외 없이 늘 빨강(STRICT).
-export const STRICT = new Set(["글칸_손잡이", "금지_문구", "머리_제목", "머리_경로"]);
+export const STRICT = new Set(["글칸_손잡이", "금지_문구", "머리_제목", "머리_경로", "주_단추_하나"]);
 // 영어_낱말은 기준 파일로 센다(관리 › 변경 기록의 계정 글자·입시 설정의 AI 지시문 자리 표시처럼 자료에서 오는 낱말이 남아 있어서 — 줄이는 것만 허용)
 import type { Page } from "@playwright/test";
 
@@ -153,7 +153,7 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
     // 15. (6-2 ④) 화면이 쓰는 글(단추·탭·제목·표 머리·안내·칸 이름)에 허용 밖 영어 낱말. 사람이 넣은 자료(표 본문·칸 값)는 보지 않는다.
     if (wide) {
       // 허용: 화면_기준 2-3 예외 + 반 약어(W1…) · 키 이름(Enter·Tab) · 파일·단위 이름(Excel·xlsx·MB) · AI
-      const OK = /^(W\d*|W-HUB|Google|PDF|PNG|JPG|ZIP|CSV|KSA|S-Core|OK|PC|A|B|C|D|S|T|AI|Enter|Tab|Esc|Shift|Excel|Microsoft|xlsx|MB|KB)$/;
+      const OK = /^(W\d*|W-HUB|Google|PDF|PNG|JPG|ZIP|CSV|KSA|S-Core|OK|PC|A|B|C|D|S|T|AI|Enter|Tab|Esc|Shift|xlsx|MB|KB)$/; // Excel·Microsoft 는 '엑셀'로(미리 훑기 ⑩)
       const ui = [...document.querySelectorAll("button, a.btn, a.item, [role=tab], h1, h2, h3, th, label, .lab, .note, .empty, .crumb, .chip, .cf-l, option")].filter((e) => vis(e) || e.tagName === "OPTION");
       for (const el of ui) {
         if (el.closest(".rp-page, .mrp, svg")) continue;
@@ -172,6 +172,11 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
         const crumb = text(document.querySelector(".head .crumb") ?? document.body);
         if (!document.querySelector(".head .crumb") || !(crumb === menu || crumb.startsWith(`${menu} › `)) || crumb.includes(text(on))) add("머리_경로", h1, "경로 ≠ 위 메뉴(› 묶음)", crumb);
       }
+    }
+    // 17. (3장 3번·4장 4번, 미리 훑기 ⑦) 주 단추(.btn.pri)는 한 화면에 하나까지 — 열린 창(dialog) 안은 따로 본다. 예외 없이 0건(STRICT).
+    {
+      const pri = [...document.querySelectorAll(".btn.pri")].filter((b) => vis(b) && !b.closest("dialog"));
+      if (pri.length > 1) add("주_단추_하나", pri[1], `${pri.length}개`, pri.map(text).join(" / "));
     }
 
     // 보고서용 글자 모음

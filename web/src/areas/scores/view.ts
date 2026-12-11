@@ -9,6 +9,7 @@ import { api } from "../../shared/core/api";
 import { go, href } from "../../shared/core/route";
 import { errMsg, openDialog, toast, ymd } from "../../shared/ui/ui";
 import type { App, View } from "../../shell/app";
+import { unknownScreen } from "../../shell/denied";
 import { can } from "../../shell/app";
 import { cf, condBar, head, screenNav } from "../../shell/layout";
 import { ensureWatch, loadList, loadSheet, M, reset } from "./state";
@@ -38,10 +39,11 @@ const LOG = { g: "시험", key: "log", label: "바뀐 내역", need: "editor" as
 let relisted = 0;
 const thisYear = () => Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
 
-/** 머리 오른쪽 단추: 사용법(보조) · + 새 시험 만들기(주 단추, 관리)(화면_기준 3-3) */
-const headBtns = (app: App) => ({
+/** 머리 오른쪽 단추: 사용법(보조) · + 새 시험 만들기(주 단추, 관리). 주 단추는 화면에 하나라(화면_기준 3-3)
+ *  새 시험 만들기는 [시험 목록]과 시험이 하나도 없는 학년도 안내에서만 보인다(미리 훑기 ⑦) */
+const headBtns = (app: App, make: boolean) => ({
   actions: html`<button class="btn" @click=${helpDialog}>사용법 안내</button>`,
-  primary: can(app, AREA, "admin") ? html`<button class="btn pri" @click=${() => createDialog(app)}>+ 새 시험 만들기</button>` : undefined,
+  primary: make && can(app, AREA, "admin") ? html`<button class="btn pri" @click=${() => createDialog(app)}>+ 새 시험 만들기</button>` : undefined,
 });
 
 export function mockView(app: App): View {
@@ -53,15 +55,21 @@ export function mockView(app: App): View {
   const [idPart, want] = app.route.parts;
   const id = Number(idPart) || 0;
   const tab = tabs.some((t) => t.key === want) ? want : "input";
+  // 화면 목록에 없는 세부 주소는 안내(실전특강·내신·관리와 같은 판정, shell/denied.ts unknownScreen)
+  const back = { href: href(app.ws, "mock"), label: "‘성적 입력’ 화면으로 가기" };
+  const missing = unknownScreen("모의고사", want, [...TABS, LOG].map((t) => t.key), back)
+    ?? (idPart && !/^\d+$/.test(idPart) ? unknownScreen("모의고사", idPart, [], back) : null);
+  if (missing) return { side: nav(app, "", id, true), main: missing };
   const ex = list.find((e) => e.id === id);
   if (!M.year) M.year = ex?.school_year ?? Math.max(thisYear(), ...list.map((e) => e.school_year));
   if (!ex && id && relisted !== id) { relisted = id; void loadList(app); return { side: nav(app, tab, id, true), main: html`<div class="loading">불러오는 중…</div>` }; } // 다른 분이 방금 만든 시험이면 목록을 한 번 새로 받음
   if (!ex) {
     const first = list.filter((e) => e.school_year === M.year).sort((a, b) => b.round - a.round)[0];
-    if (first) { go(app.ws, "mock", String(first.id), tab); return { side: nav(app, tab, id, true), main: html`<div class="loading">불러오는 중…</div>` }; }
+    // 메뉴 주소만(#/<ws>/mock)이면 첫 시험으로 바꿔 넣는다 — 방문 기록을 쌓으면 [뒤로]가 다시 여기로 와 갇힌다(미리 훑기 ①)
+    if (first) { location.replace(href(app.ws, "mock", String(first.id), tab)); return { side: nav(app, tab, id, true), main: html`<div class="loading">불러오는 중…</div>` }; }
     // 이 학년도 시험이 없어도 시험 목록·가져오기(첫 시험을 엑셀로 가져오기)와 성적 추이 화면은 열린다(왼쪽 목록도 그 둘만)
-    if (tab === "manage" || tab === "trend") return { side: nav(app, tab, 0, false), main: html`${head({ title: tab === "trend" ? "성적 추이" : "시험 목록", cond: cond(app, tab, 0), ...headBtns(app) })}${tab === "trend" ? trendMain(app) : manageMain(app)}` };
-    return { side: nav(app, tab, 0, false), main: html`${head({ title: "모의고사", cond: cond(app, tab, 0), ...headBtns(app) })}<div class="content"><div class="card"><div class="empty">
+    if (tab === "manage" || tab === "trend") return { side: nav(app, tab, 0, false), main: html`${head({ title: tab === "trend" ? "성적 추이" : "시험 목록", cond: cond(app, tab, 0), ...headBtns(app, tab === "manage") })}${tab === "trend" ? trendMain(app) : manageMain(app)}` };
+    return { side: nav(app, tab, 0, false), main: html`${head({ title: "모의고사", cond: cond(app, tab, 0), ...headBtns(app, true) })}<div class="content"><div class="card"><div class="empty">
       ${M.year}학년도 시험이 없습니다.${can(app, AREA, "admin") ? html` 오른쪽 위 <b>+ 새 시험 만들기</b>로 만들거나 [시험 목록]에서 엑셀로 가져오세요.` : " 관리 권한이 있는 분이 시험을 만들면 보입니다."}</div></div></div>` };
   }
   if (M.year !== ex.school_year) M.year = ex.school_year;
@@ -79,7 +87,7 @@ export function mockView(app: App): View {
       title: onTab.label, // 제목 = 화면 이름. 학년도·차수·시험 이름은 조건 줄이 보인다(화면_기준 3장 3번)
       chips: html`${ex.date ? html`<span class="chip">시행 ${ymd(ex.date)}</span>` : nothing}${!ex.in_mock_total ? html`<span class="chip warn">모의 종합 반영 안 함</span>` : nothing}
         ${M.viewers.length ? html`<span class="chip info" title="같은 시험을 보고 있는 분">함께 보는 중: ${M.viewers.join(", ")}</span>` : nothing}`,
-      ...headBtns(app), save: tab === "input" && s ? mockSave(app) : undefined, cond: cond(app, tab, id),
+      ...headBtns(app, tab === "manage"), save: tab === "input" && s ? mockSave(app) : undefined, cond: cond(app, tab, id),
     })}${body}`,
   };
 }

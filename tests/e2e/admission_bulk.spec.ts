@@ -248,8 +248,8 @@ test("사용 안내(관리): 선생님 안내 + 관리 안내(일괄·설정)", 
   await expect(page.getByRole("heading", { name: "선생님 사용 안내" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "관리 사용 안내" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "2. 생기부 일괄 업로드·진단 (여러 명)" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "3. 합격 사례 업로드 (위쪽 합격 사례 탭)" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "6. 설정 (위쪽 설정 탭)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "3. 합격 사례 업로드 (왼쪽 합격 사례 화면)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "6. 설정 (왼쪽 입시 설정 화면)" })).toBeVisible();
   await clean(page, "사용 안내(관리)");
   await shot(page, "08_사용안내_관리", true);
   await page.setViewportSize({ width: 390, height: 844 });

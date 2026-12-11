@@ -253,3 +253,24 @@ test("연세국제: 구분 고르기·센터 고르기 없음(센터 하나), �
   // 구분이 없는 작업공간도 학생 상세에 연도 한 줄(검수 L-5)
   await expect(page.getByLabel("학생 연도")).toContainText("연도 없음");
 });
+
+test("미리 훑기 ③④: 학생 한 명·등록 화면에는 목록용 조건 줄이 없고(등록 왼쪽은 ← 목록으로만), 목록으로 돌아가면 고른 조건 그대로", async ({ page }) => {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr");
+  await page.goto("/#/weiz/students");
+  await pick(page).selectOption("special");
+  await page.locator(".main table tbody tr").first().click();
+  await expect(page).toHaveURL(/students\/[^/?]+\?.*k=special/);
+  await expect(page.locator(".head .cond")).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "학생 명단" })).toBeVisible();
+  await page.locator(".side").getByRole("link", { name: "← 목록으로" }).click();
+  await expect(pick(page)).toHaveValue("special");
+  await page.getByRole("link", { name: "+ 학생 등록" }).click();
+  await expect(page.getByRole("heading", { name: "학생 등록" })).toBeVisible();
+  await expect(page.locator(".head .cond")).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "학생 명단" })).toHaveCount(0);
+  await expect(page.getByLabel("명단에서 찾기")).toHaveCount(0);
+  await page.locator(".head .crumb").getByRole("link", { name: "학생" }).click(); // 경로도 목록으로(조건 그대로)
+  await expect(pick(page)).toHaveValue("special");
+});

@@ -328,7 +328,15 @@ test("R-11·R-16: 이 작업공간에 없는 화면·관리의 없는 하위 주
   await shot2(page, "R-11_없는화면");
   await page.goto("/#/weiz/admin/log");
   await expect(card).toHaveAttribute("data-kind", "missing");
-  await expect(card).toContainText("관리 메뉴에 없는 주소입니다");
+  await expect(card).toContainText("‘관리’에 그런 화면이 없습니다");
+  // 내신·실전특강도 같은 판정·같은 안내(shell/denied.ts unknownScreen, 미리 훑기 ②)
+  await page.goto("/#/weiz/naesin/nonexistent");
+  await expect(card).toHaveAttribute("data-kind", "missing");
+  await expect(card).toContainText("‘내신’에 그런 화면이 없습니다");
+  await expect(page).toHaveURL(/#\/weiz\/naesin\/nonexistent$/);
+  await page.goto(`/#/weiz/class/${S.term}/nonexistent`);
+  await expect(card).toContainText("‘실전특강’에 그런 화면이 없습니다");
+  await page.goto("/#/weiz/admin/log");
   await card.getByRole("link", { name: "계정·권한으로 가기" }).click();
   await expect(page).toHaveURL(/#\/weiz\/admin\/users$/);
   await expect(page.getByTestId("denied")).toHaveCount(0);

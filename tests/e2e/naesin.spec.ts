@@ -187,5 +187,21 @@ test("관리 › 변경 기록: 화면에 보이는 한국어 칸 이름·값·�
   await expect(t).toContainText("가상C");
   await search("가상과목B"); // 원문 그대로의 값도 전처럼 찾아짐
   await expect(t).toContainText("가상과목B");
+  // 미리 훑기 ⑨: 검색·종류는 머리 조건 줄에 있고 주소에 남는다(새로 열어도 그대로)
+  await expect(page.locator(".head .cond").getByLabel("검색", { exact: true })).toHaveValue("가상과목B");
+  await expect(page).toHaveURL(/admin\/logs\?q=/);
+  await page.reload();
+  await expect(page.getByLabel("검색", { exact: true })).toHaveValue("가상과목B");
+  await expect(t).toContainText("가상과목B");
+  await expect(t).not.toContainText("가상고A");
+  // 입시 기록의 track_id·school 은 한국어로, 표에 없는 칸 이름은 영어 그대로 내보내지 않음
+  sql(`insert into core.audit_log(email, workspace_id, area, action, detail) values
+    ('owner@test.kr','weiz','admission','자소서 문항 저장','{"track_id": 7, "school": "가상학교D", "zz_new_key": 1}')`);
+  await search("가상학교D");
+  await expect(t).toContainText("입시 등록 번호: 7");
+  await expect(t).toContainText("학교: 가상학교D");
+  await expect(t).toContainText("기타 항목: 1");
+  await expect(t).not.toContainText("track_id");
+  await expect(t).not.toContainText("zz_new_key");
   await shot(page, "68_관리_변경기록_한국어검색");
 });

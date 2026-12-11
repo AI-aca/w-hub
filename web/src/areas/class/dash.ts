@@ -8,7 +8,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { classes, S, today } from "./state";
-import { classCond } from "./cond";
+import { classCond, classPicker, EVC } from "./cond";
 import { type EvResp, type EvRow, f1, partTag, pvClass, schoolLabel, sg, strengths } from "./evaltext";
 import { subjectBars, trendChart } from "./charts";
 import { weeklyDirty } from "./weekly";
@@ -29,15 +29,15 @@ async function load(app: App, key: string, classId: number): Promise<void> {
 
 export function dashMain(app: App, cPart?: string, sPart?: string): TemplateResult {
   const cls = classes();
-  const k = cls.find((c) => c.id === Number(cPart)) ?? cls[0];
+  const k = cls.find((c) => c.id === Number(cPart)) ?? cls.find((c) => c.id === EVC.cls) ?? cls[0];
   if (!k) return html`${head({ cond: classCond(app), title: "평가 대시보드" })}<div class="content"><div class="empty">반이 없습니다.</div></div>`;
+  EVC.cls = k.id;
   const key = `${S.termId}:${k.id}`;
   if (D.key !== key || D.dirty !== weeklyDirty.n) void load(app, key, k.id);
   const to = (c: number, s = "") => go(app.ws, "class", String(S.termId), "dash", String(c), ...(s ? [s] : []));
   const d = D.key === key ? D.data : null;
   const subj = (id: number | null) => d?.subjects.find((s) => s.id === id)?.name ?? "";
-  return html`${head({ cond: classCond(app), title: "평가 대시보드",
-    chips: html`<div class="seg" role="tablist" aria-label="반">${cls.map((c) => html`<button role="tab" class=${c.id === k.id ? "on" : ""} @click=${() => to(c.id)}>${c.name}</button>`)}</div>` })}
+  return html`${head({ cond: classCond(app, { summary: k.name, body: classPicker(k.id, false, (c) => to(c)) }), title: "평가 대시보드" })}
   <div class="content">${D.err ? html`<div class="card"><div class="empty">${D.err}</div></div>` : !d ? html`<div class="loading">계산 중…</div>` : body(app, d, k.name, sPart, (s) => to(k.id, s), subj, () => app.redraw())}</div>`;
 }
 

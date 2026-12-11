@@ -96,7 +96,7 @@ test("자소서 보기(입력): 원본 칸 · 상태·글자수 현황·선생�
   await shot(page, "01_자소서_목록");
   await a.click();
   await expect(page).toHaveURL(new RegExp(`/essay/${S.tA}$`));
-  await expect(page.getByRole("heading", { name: "가상자갑 자소서" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "가상자갑", exact: true })).toBeVisible();
   await expect(page.locator("aside.side"), "편집창은 왼쪽 칸 없이").toHaveCount(0);
 });
 
@@ -179,7 +179,7 @@ test("편집창(입력): 문항·세부 문항·글자 수 · 저장(확인 창)
 test("고친 글을 두고 다른 화면에 갔다 오면 이어서 · 목록에 잠금 배지", async ({ page }) => {
   await open(page, "es-ed@test.kr", edUrl());
   await page.getByRole("textbox", { name: "자소서 글" }).fill("가상 저장 안 한 글");
-  await page.getByRole("link", { name: "← 학생 목록" }).click();
+  await page.locator(".head .crumb").getByRole("link", { name: "학생 현황" }).click(); // 머리 오른쪽 [← 학생 목록]은 없앰(미리 훑기 ⑤) — 경로로
   await expect(page.locator(".toast").last()).toContainText("저장하지 않은 자소서 글이 이 창에 남아 있습니다.");
   await essayView(page);
   await expect(row(page, "가상자갑")).toContainText("🔒 잠금");

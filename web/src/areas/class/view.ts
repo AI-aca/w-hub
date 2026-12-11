@@ -7,9 +7,9 @@ import { href } from "../../shared/core/route";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head, screenNav } from "../../shell/layout";
-import { areaName, deniedMain } from "../../shell/denied";
+import { areaName, deniedMain, unknownScreen } from "../../shell/denied";
 import { loadMeta, loadRoster, loadTerm, reset, S } from "./state";
-import { classCond, pickTerm } from "./cond";
+import { classCond, EVC, pickTerm } from "./cond";
 import { overviewMain } from "./overview";
 import { INNER } from "./inner";
 import { detailMain, summaryMain } from "./timetable";
@@ -79,7 +79,7 @@ export function classView(app: App): View {
     S.courseId = first?.id ?? 0; S.termId = 0;
     return { side: sideNav(app, "setup"), main: can(app, "class", "admin") ? setupMain(app) : html`${head({ title: "실전특강", cond: classCond(app) })}<div class="content"><div class="empty">아직 과정·학기가 없습니다. 원장님께 요청하세요.</div></div>` };
   }
-  if (S.termId !== term.id) { S.termId = term.id; S.courseId = term.course_id; S.term = null; }
+  if (S.termId !== term.id) { if (S.courseId !== term.course_id) EVC.cls = 0; S.termId = term.id; S.courseId = term.course_id; S.term = null; } // 반은 과정마다 달라 과정이 바뀌면 고른 반을 비움
   if (!S.term && S.termLoading !== term.id) void loadTerm(app, term.id);
   if (screen === "roster" && S.rosterCourse !== S.courseId) { S.roster = null; void loadRoster(app, S.courseId); }
 
@@ -87,9 +87,11 @@ export function classView(app: App): View {
   if (deny) {
     const first = mine[0];
     const back = first ? { href: href(app.ws, "class", String(term.id), first.key), label: `‘${first.label}’ 화면으로 가기` } : { href: href(app.ws, "home"), label: "홈으로 가기" };
-    main = deniedMain(deny === "perm" && known
-      ? { kind: "perm", msg: `‘${known.label}’ 화면은 ‘${areaName(app, known.area) ?? (known.area === "class" ? "수업" : "성적·실전특강")}’ ${NEED_KO[known.need]} 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.`, go: back }
-      : { kind: "missing", msg: "실전특강에 그런 화면이 없습니다. 주소가 잘못되었거나 없어진 화면입니다. 왼쪽 목록에서 골라 주세요.", go: back });
+    // 없는 화면 판정·안내는 모든 메뉴가 shell/denied.ts unknownScreen 하나로(미리 훑기 ②)
+    const allKeys = [...SCREENS.filter((s) => !s.inner).map((s) => s.key), ...Object.values(INNER).flat().map((t) => t.key)];
+    main = deny === "perm" && known
+      ? deniedMain({ kind: "perm", msg: `‘${known.label}’ 화면은 ‘${areaName(app, known.area) ?? (known.area === "class" ? "수업" : "성적·실전특강")}’ ${NEED_KO[known.need]} 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.`, go: back })
+      : unknownScreen("실전특강", want, allKeys, back) ?? html``;
     return { side: sideNav(app, ""), main };
   }
   if (screen === "setup") main = setupMain(app);
@@ -104,17 +106,20 @@ export function classView(app: App): View {
   else if (screen === "dash") main = dashMain(app, p1, p2);
   else if (screen === "mock") main = mockSheetMain(app, p1, p2);
   else if (screen === "report") main = reportMain(app, p1, p2);
-  else if (screen === "focus") main = focusMain(app);
-  else if (screen === "alerts") main = alertsMain(app);
+  else if (screen === "focus") main = focusMain(app, p1);
+  else if (screen === "alerts") main = alertsMain(app, p1);
   else main = overviewMain(app);
   return { side: sideNav(app, screen), main };
 }
+
+/** 평가 화면 주소에 고른 반을 붙인다(화면을 옮겨도 반이 이어지고 주소에 남음, 미리 훑기 ⑥). 성적표는 <회차>/<반>(0 = 마지막 회차) */
+const evPart = (key: string): string[] => !EVC.cls ? [] : key === "dash" || key === "report" ? [String(EVC.cls)] : key === "mock" ? ["0", String(EVC.cls)] : [];
 
 /** 왼쪽 = 화면 목록(묶음 [수업]·[평가]·[설정]) — 과정·학기는 조건 줄(cond.ts) */
 function sideNav(app: App, screen: string): TemplateResult {
   const mine = screensFor(app);
   const groups = [...new Set(mine.map((s) => s.group))].map((g) => ({ title: g, items: mine.filter((s) => s.group === g).map((s) => ({
-    href: S.termId ? href(app.ws, "class", String(S.termId), s.key) : "#", label: s.label, icon: s.icon, on: s.key === navKey(app, screen),
+    href: S.termId ? href(app.ws, "class", String(S.termId), s.key, ...evPart(s.key)) : "#", label: s.label, icon: s.icon, on: s.key === navKey(app, screen),
     badge: s.key === "alerts" && S.term ? alertBadge(app) : "" })) }));
   return screenNav(groups, { label: "실전특강 화면" });
 }

@@ -110,10 +110,10 @@ export function studentsView(app: App): View {
     ${cf(html`<label class="chk"><input type="checkbox" .checked=${S.archived}
         @change=${(e: Event) => { S.archived = (e.target as HTMLInputElement).checked; markQ("students", qOf()); void loadList(app); }}>보관한 학생도 보기</label>`)}
     ${S.yearNote ? html`<span class="note" role="status">${S.yearNote}</span>` : nothing}` });
-  // 한 학생을 열었을 때만 왼쪽 = 목록으로 + 같은 조건의 명단(찾기 칸은 이 명단 안에서만 찾음)
+  // 한 학생을 열었을 때만 왼쪽 = 목록으로 + 같은 조건의 명단(찾기 칸은 이 명단 안에서만 찾음). 등록 화면은 ← 목록으로만(미리 훑기 ④)
   const f = S.find.trim();
   const near = f ? list.filter((r) => r.name.includes(f) || r.school_name.includes(f)) : list;
-  const side = sel ? html`
+  const side = sel === "new" ? html`<div class="s1"><a class="btn wide" href=${toList(app)}>← 목록으로</a></div>` : sel ? html`
     <div class="s1"><a class="btn wide" href=${toList(app)}>← 목록으로</a>
       <input class="sel" type="search" data-find placeholder="명단에서 찾기" aria-label="명단에서 찾기" .value=${S.find} @input=${(e: Event) => { S.find = (e.target as HTMLInputElement).value; app.redraw(); }}></div>
     <nav class="s2" aria-label="학생 명단">
@@ -129,10 +129,11 @@ export function studentsView(app: App): View {
   if (S.err) main = html`${head({ title: "학생" })}<div class="content"><div class="empty">${S.err}</div></div>`;
   else if (!sel) main = listMain(app, list, cn, cond, grp, searching ? "학생이 없습니다." : emptyMsg);
   // 주소(#/…/students/new)로 들어와도 입력 권한이 없으면 빈 등록 칸을 보이지 않는다(첫 점검 M13, 서버도 저장을 막음)
-  else if (sel === "new") main = can(app, "students", "editor") ? formMain(app, null, cond)
-    : html`${head({ crumb: "학생", title: "학생 등록" })}<div class="content"><div class="empty">학생 등록 권한이 없습니다. 원장님께 요청하세요.</div></div>`;
+  // 한 건 화면(상세·등록)은 목록용 조건 줄을 두지 않는다. 고른 조건은 주소(?…)에 남아 [← 목록으로]·경로로 돌아가면 그대로(미리 훑기 ③④)
+  else if (sel === "new") main = can(app, "students", "editor") ? formMain(app)
+    : html`${head({ crumb: html`<a href=${toList(app)}>학생</a>`, title: "학생 등록" })}<div class="content"><div class="empty">학생 등록 권한이 없습니다. 원장님께 요청하세요.</div></div>`;
   else if (!S.detail) main = html`<div class="loading">불러오는 중…</div>`;
-  else main = detailMain(app, cn, cond); // 한 학생을 연 화면도 조건 줄은 그대로(고른 연도가 구분 머리·왼쪽 명단을 정함)
+  else main = detailMain(app, cn); // 고른 연도는 주소에 남아 구분 머리·왼쪽 명단을 정한다
   return { side, main };
 }
 
@@ -154,7 +155,7 @@ function listMain(app: App, list: Row[], cn: (id: number | null) => string, cond
     </div></div>`;
 }
 
-function detailMain(app: App, cn: (id: number | null) => string, cond: TemplateResult): TemplateResult {
+function detailMain(app: App, cn: (id: number | null) => string): TemplateResult {
   const d = S.detail!;
   const s = d.student;
   const tab = app.route.parts[1] ?? "info";
@@ -176,7 +177,7 @@ function detailMain(app: App, cn: (id: number | null) => string, cond: TemplateR
         <div class="t"><b>${h.action}</b> · ${personName(h.email, h.name, app.me.user)}${h.detail.changes ? html`<div class="note">${Object.entries(h.detail.changes as Record<string, [unknown, unknown]>).map(([k, [a, b]]) => html`${k}: ${String(a ?? "") || "(없음)"} → ${String(b ?? "") || "(없음)"}<br>`)}</div>` : nothing}</div></li>`)}</ul>` : html`<div class="empty">기록이 없습니다.</div>`}</div></div>`
     : html`${tracks}${formBody(app, s)}`;
   return html`${head({
-    crumb: html`<a href=${toList(app)}>학생</a>`, cond, // 한 건을 연 화면: 경로 = 목록 화면(눌러서 돌아감), 제목 = 그 학생(화면_기준 3장 3번)
+    crumb: html`<a href=${toList(app)}>학생</a>`, // 한 건을 연 화면: 경로 = 목록 화면(눌러서 돌아감), 제목 = 그 학생(화면_기준 3장 3번)
     title: html`${label(s)}`,
     chips: html`${s.center_id != null ? html`<span class="chip">${cn(s.center_id)}</span>` : nothing}${d.tracks ? yearTrackChips(years, yr) : nothing}${s.school_name ? html`<span class="chip">${s.school_name}</span>` : nothing}${s.status === "archived" ? html`<span class="chip warn">보관됨</span>` : nothing}`,
     actions: can(app, "students", "admin") ? html`<button class="btn sm" @click=${() => archive(app, s, s.status !== "archived")}>${s.status === "archived" ? "보관 해제" : "보관"}</button>` : undefined,
@@ -184,11 +185,11 @@ function detailMain(app: App, cn: (id: number | null) => string, cond: TemplateR
   })}<div class="content">${body}</div>`;
 }
 
-function formMain(app: App, _s: Student | null, cond: TemplateResult): TemplateResult {
+function formMain(app: App): TemplateResult {
   // 한 명 · 여러 명(원본 생기부분석 '학생 등록(여러 명)' — bulkadd.ts)
   const many = app.route.parts[1] === "many";
   const tabs = [{ key: "one", label: "한 명", href: toOne(app, "new") }, { key: "many", label: "여러 명", href: toOne(app, "new", "many") }];
-  return html`${head({ crumb: "학생", title: "학생 등록", cond, tabs, tab: many ? "many" : "one" })}<div class="content">${many ? bulkForm(app, (_n, sci, finished) => void bulkDone(app, sci, finished)) : formBody(app, null)}</div>`;
+  return html`${head({ crumb: html`<a href=${toList(app)}>학생</a>`, title: "학생 등록", tabs, tab: many ? "many" : "one" })}<div class="content">${many ? bulkForm(app, (_n, sci, finished) => void bulkDone(app, sci, finished)) : formBody(app, null)}</div>`;
 }
 
 /** 여러 명 등록 뒤: 명단을 새로 불러오고, 표가 다 비었으면 명단으로. 입시 등록을 하지 않은 새 학생은 자료가 없어 '연도 없음' 명단으로 넘긴다(한 명 등록과 같음) */

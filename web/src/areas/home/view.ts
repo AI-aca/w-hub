@@ -34,6 +34,8 @@ export function homeView(app: App): View {
   const areas = app.me.areas.filter((a) => a.workspace_id === app.ws);
   const cname = (ids: number[] | null) => ids ? ids.map((id) => centersOf(app).find((x) => x.id === id)?.name ?? id).join("·") : "전체 센터";
   const menuOf = (area: string) => MENUS.find((m) => m.areas.includes(area));
+  // 내 업무: 메뉴 하나에 한 줄(내신·실전특강처럼 영역이 둘인 메뉴는 한 줄 안에 영역마다 줄을 바꿔 보인다, 미리 훑기 ⑪)
+  const byMenu = MENUS.map((m) => [m, areas.filter((a) => acc[a.area] && a.ready && menuOf(a.area) === m)] as const).filter(([, as]) => as.length);
   return {
     main: html`${head({ title: `${app.me.user.name || "선생님"}님, 안녕하세요` })}
     <div class="content">
@@ -46,11 +48,11 @@ export function homeView(app: App): View {
         <div class="ch"><h3>내 업무</h3><span class="note">지금 쓸 수 있는 메뉴와 내 권한입니다.</span></div>
         <div class="cb flush">
           <table class="t"><thead><tr><th>메뉴</th><th>영역</th><th>권한</th><th>범위</th></tr></thead><tbody>
-          ${areas.filter((a) => acc[a.area] && a.ready && menuOf(a.area)).map((a) => html`<tr>
-            <td><a href=${href(app.ws, menuOf(a.area)!.key)}><b>${menuOf(a.area)!.name}</b></a></td>
-            <td>${a.name}</td>
-            <td>${ROLE_KO[acc[a.area].role]}</td>
-            <td>${a.uses_centers ? cname(acc[a.area].center_ids) : "—"}</td></tr>`)}
+          ${byMenu.map(([m, as]) => html`<tr>
+            <td><a href=${href(app.ws, m.key)}><b>${m.name}</b></a></td>
+            <td>${as.map((a, i) => html`${i ? html`<br>` : nothing}${a.name}`)}</td>
+            <td>${as.map((a, i) => html`${i ? html`<br>` : nothing}${ROLE_KO[acc[a.area].role]}`)}</td>
+            <td>${as.map((a, i) => html`${i ? html`<br>` : nothing}${a.uses_centers ? cname(acc[a.area].center_ids) : "—"}`)}</td></tr>`)}
           </tbody></table>
         </div>
       </div>

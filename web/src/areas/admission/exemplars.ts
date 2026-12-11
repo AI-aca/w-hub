@@ -213,7 +213,7 @@ function extractCard(): TemplateResult {
           <td style="white-space:nowrap">${stc}</td><td style="white-space:nowrap">${fmtDur(elapsed(s))}</td></tr>`;
       }) : html`<tr><td colspan="6" class="note" style="padding:14px">추출 대기 중인 파일이 없습니다. 먼저 ①에서 업로드해 주세요.</td></tr>`}</tbody></table></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">
-      <button class="btn pri" ?disabled=${!selN || run} @click=${start}>고른 ${selN}건 추출</button>
+      <button class="btn" ?disabled=${!selN || run} @click=${start}>고른 ${selN}건 추출</button>
       ${run ? html`<button class="btn" ?disabled=${X.stoppingX} @click=${() => stopFlow("합격 사례 추출", xInfo(), () => { X.stopX = true; X.stoppingX = true; }, X.logsX)}>${X.stoppingX ? "중지 중…" : "중지"}</button>` : nothing}
       <span class="note">한 건에 몇 분 걸리며 2개씩 진행됩니다. 추출이 끝나면 고르는 단계 없이 바로 ③ 저장된 합격 사례에 저장됩니다(이미 있는 사례와 겹치는 문장은 건너뜀).</span></div>
     <div class="callout al-in" role="note" style="margin-top:10px">추출한 문장은 <b>사람이 고르지 않고 바로 저장</b>됩니다. 날짜 표기는 지우고, 학교 이름·날짜가 남은 문장과 생기부에 그대로 없는 문장은 빼고 저장하지만 학생 이름 등이 남을 수 있습니다. <b>저장된 뒤 ③에서 꼭 확인</b>하고, 맞지 않는 문장은 고치거나 삭제해 주세요.</div>
@@ -322,7 +322,7 @@ function editBox(x: ExRow): TemplateResult {
   return html`<select class="sel" aria-label="고칠 분류" style="margin-bottom:6px;max-width:220px" .value=${X.editCat} @change=${(e: Event) => { X.editCat = (e.target as HTMLSelectElement).value; }}>
       ${[...CAT_TEXT, ...CAT_NAME].map((c) => html`<option value=${c} ?selected=${X.editCat === c}>${CAT_KO[c]}</option>`)}</select>
     <textarea ${grow()} aria-label="고칠 내용" style="width:100%;font:inherit;border:1px solid var(--line);border-radius:8px;padding:6px 8px" .value=${X.editText} @input=${(e: Event) => { X.editText = (e.target as HTMLTextAreaElement).value; }}></textarea>
-    <div style="margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="btn sm pri" @click=${save}>저장</button>
+    <div style="margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="btn sm" @click=${save}>저장</button>
       <button class="btn sm" @click=${() => { X.edit = 0; flow.redraw(); }}>취소</button>${X.editErr ? html`<span class="note" role="alert" style="color:var(--bad)">${X.editErr}</span>` : nothing}</div>`;
 }
 async function del(x: ExRow): Promise<void> {

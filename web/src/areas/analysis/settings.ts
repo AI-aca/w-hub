@@ -109,7 +109,7 @@ function centerCard(app: App): TemplateResult {
   const v = SG.center ?? c?.display_name ?? "";
   return card("학원(센터) 표시 이름", html`
     <div class="an-tools" style="margin:0"><input class="sel" style="min-width:260px" maxlength="60" aria-label="학원 표시 이름" placeholder=${c?.name ?? ""} .value=${live(v)} @input=${(e: Event) => { SG.center = (e.target as HTMLInputElement).value; }}>
-      <button class="btn pri" ?disabled=${SG.busy} @click=${() => void run(app, async () => {
+      <button class="btn" ?disabled=${SG.busy} @click=${() => void run(app, async () => {
         const r = await api<{ display_name: string }>("anaCenterSave", { center_id: A.center, display_name: v });
         if (c) c.display_name = r.display_name; SG.center = null; toast("저장했습니다.", "ok");
       })}>저장</button>

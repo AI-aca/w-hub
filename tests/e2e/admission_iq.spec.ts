@@ -97,7 +97,7 @@ test("예상질문 보기(열람): 원본 칸 · 미생성/답변 확인 · 줄�
   await shot(page, "01_예상질문_목록");
   await a.click();
   await expect(page).toHaveURL(new RegExp(`/interview/${S.tA}$`));
-  await expect(page.getByRole("heading", { name: "가상질갑 예상질문" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "가상질갑", exact: true })).toBeVisible();
   await expect(page.locator("aside.side"), "예상질문 탭은 왼쪽 칸 없이").toHaveCount(0);
 });
 
@@ -162,7 +162,7 @@ test("전체 초기화(관리): 지울 질문·답 개수를 보이는 확인 �
   await expect(page.locator("#toasts")).toContainText("자소서 예상질문 3개와 학생 답 1개를 삭제했습니다");
   await expect(page.getByText("아직 만든 자소서 기반 예상질문이 없습니다")).toBeVisible();
   expect((await db`select count(*)::int as n from admission.interview_answers where track_id = ${S.tA}`)[0].n).toBe(0);
-  await page.getByRole("link", { name: "← 학생 목록" }).click();
+  await page.locator(".head .crumb").getByRole("link", { name: "학생 현황" }).click(); // 머리 오른쪽 [← 학생 목록]은 없앰(미리 훑기 ⑤) — 경로로
   await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "예상질문" }).click();
   await expect(row(page, "가상질갑").locator("td").nth(7)).toContainText("미생성");
 });

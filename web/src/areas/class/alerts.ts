@@ -90,14 +90,19 @@ function table(app: App, L: Alert[], showT: boolean): TemplateResult {
         () => { A.open = ""; app.redraw(); }, after) : nothing}`)}</tbody></table></div>`;
 }
 
-export function alertsMain(app: App): TemplateResult {
+/** 주소의 보기 칸 ↔ 보기(한 화면 안의 갈래라 머리 탭 줄, 미리 훑기 ⑥) */
+const MODE_KEY = { t: "teacher", c: "class", a: "all" } as const;
+const MODE_OF: Record<string, typeof A.mode> = { teacher: "t", class: "c", all: "a" };
+
+export function alertsMain(app: App, mPart?: string): TemplateResult {
   const d = ensure(app);
   const adm = can(app, "scores_weekly", "admin");
+  const want = MODE_OF[mPart ?? ""];
+  if (want && A.mode !== want) { A.mode = want; A.open = ""; }
   if (A.mode === "a" && !adm) A.mode = "t";
   const modes: [typeof A.mode, string][] = [["t", "교사별"], ["c", "반별 (담임)"], ...(adm ? [["a", "전체 현황"] as [typeof A.mode, string]] : [])];
-  const setMode = (m: typeof A.mode) => { A.mode = m; A.open = ""; app.redraw(); };
   const hd = head({ cond: classCond(app), title: "과목 경보",
-    chips: html`<div class="seg" role="tablist" aria-label="보기">${modes.map(([v, l]) => html`<button role="tab" class=${A.mode === v ? "on" : ""} @click=${() => setMode(v)}>${l}</button>`)}</div>` });
+    tabs: modes.map(([v, l]) => ({ key: v, label: l, href: href(app.ws, "class", String(S.termId), "alerts", MODE_KEY[v]) })), tab: A.mode });
   if (A.err) return html`${hd}<div class="content"><div class="card"><div class="empty">${A.err}</div></div></div>`;
   if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;
   const c = d.cfg;
@@ -143,7 +148,7 @@ function overall(app: App, d: Resp, rule: TemplateResult): TemplateResult {
   ${rule}${tiles(s, d.cfg)}
   <div class="card" style="margin-bottom:12px;overflow:auto"><div class="ch"><b>교사별 대응 현황</b><span class="note">줄을 누르면 그 교사의 경보 목록</span></div>
     <table class="t"><thead><tr><th>교사</th><th>담당</th><th class="num">경보</th><th class="num">대응 대기</th><th class="num">기한 경과</th><th class="num">조치 완료</th><th class="num">기한 내 대응률</th><th class="num">평균 대응</th></tr></thead>
-    <tbody>${staffIds.map((id) => { const t = stats(all.filter((a) => a.staff_id === id)); return html`<tr class="click ${t.over ? "warnrow" : ""}" @click=${() => { A.t = id; A.mode = "t"; A.f = "open"; app.redraw(); }}>
+    <tbody>${staffIds.map((id) => { const t = stats(all.filter((a) => a.staff_id === id)); return html`<tr class="click ${t.over ? "warnrow" : ""}" @click=${() => { A.t = id; A.f = "open"; location.hash = href(app.ws, "class", String(S.termId), "alerts", "teacher"); }}>
       <td><b>${staffName(id)}</b></td><td>${d.assign.filter((x) => x.staff_id === id).map((x) => `${className(x.class_id)} ${subjName(x.subject_id)}`).join(" · ")}</td>
       <td class="num">${t.n}</td><td class="num">${t.wait}</td><td class="num" style=${t.over ? "color:var(--bad);font-weight:800" : ""}>${t.over}</td><td class="num">${t.done}</td>
       <td class="num">${t.rate == null ? "-" : t.rate.toFixed(0) + "%"}</td><td class="num">${t.avg == null ? "-" : t.avg.toFixed(1) + "일"}</td></tr>`; })}</tbody></table></div>

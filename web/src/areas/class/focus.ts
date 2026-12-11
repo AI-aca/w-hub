@@ -6,6 +6,7 @@ import { errMsg } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
+import { href } from "../../shared/core/route";
 import { f1, partTag, pvClass, sg } from "./evaltext";
 import { type Fu, fuDirty, fuForm, logLines, md } from "./followup";
 import { mdText, S, staffName, subjName } from "./state";
@@ -29,15 +30,16 @@ async function load(app: App, key: string): Promise<void> {
 }
 const reload = (app: App) => { F.dirty = ""; app.redraw(); };
 
-export function focusMain(app: App): TemplateResult {
+/** mPart = 주소의 보기(class·teacher) — 한 화면 안의 갈래라 머리 탭 줄(화면_기준 3-3, 미리 훑기 ⑥) */
+export function focusMain(app: App, mPart?: string): TemplateResult {
   if (F.term !== S.termId) Object.assign(F, { term: S.termId, k: null, data: null, key: "", open: "" });
+  if ((mPart === "class" || mPart === "teacher") && F.mode !== mPart) { F.mode = mPart; F.open = ""; }
   const key = `${S.termId}:${F.k ?? ""}`;
   if (F.key !== key || F.dirty !== ver()) void load(app, key);
   const d = F.data;
-  const mode = (m: "class" | "teacher") => { F.mode = m; F.open = ""; app.redraw(); };
+  const to = (m: string) => href(app.ws, "class", String(S.termId), "focus", m);
   return html`${head({ cond: classCond(app), title: "집중관리",
-    chips: html`<div class="seg" role="tablist" aria-label="보기"><button role="tab" class=${F.mode === "class" ? "on" : ""} @click=${() => mode("class")}>반별 (담임)</button>
-      <button role="tab" class=${F.mode === "teacher" ? "on" : ""} @click=${() => mode("teacher")}>교사별</button></div>` })}
+    tabs: [{ key: "class", label: "반별 (담임)", href: to("class") }, { key: "teacher", label: "교사별", href: to("teacher") }], tab: F.mode })}
   <div class="content">${F.err ? html`<div class="card"><div class="empty">${F.err}</div></div>` : !d ? html`<div class="loading">계산 중…</div>` : html`
     <div class="pickbar"><div class="seg" role="tablist" aria-label="리포트">${d.wins.map((w) => html`<button role="tab" class=${w.k === d.k ? "on" : ""}
       @click=${() => { F.k = w.k; F.open = ""; app.redraw(); }}>${w.k ? `${w.k}차 리포트 후 · ${mdText(w.label)}` : "지금까지"}</button>`)}</div></div>

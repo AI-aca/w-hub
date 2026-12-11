@@ -115,6 +115,40 @@ test("시험 설정 '모의 종합에 반영' 체크 = 저장 값(in_mock_total)
   await expect(page.locator(".chip", { hasText: "모의 종합 반영 안 함" })).toHaveCount(0);
 });
 
+test("미리 훑기 ①②⑦: 메뉴 주소·옛 주소로 들어와도 [뒤로]가 홈으로, 없는 세부 주소는 안내, 새 시험 만들기 주 단추는 시험 목록에만", async ({ page }) => {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  for (const from of ["/#/weiz/mock", "/#/weiz/scores"]) {
+    await page.goto("/#/weiz/home");
+    await expect(page.locator(".head h1")).toBeVisible();
+    await page.goto(from);
+    await expect(page, `${from} → 첫 시험`).toHaveURL(/#\/weiz\/mock\/\d+\/input$/);
+    await page.goBack();
+    await expect(page, `${from} 에서 [뒤로]`).toHaveURL(/#\/weiz\/home$/);
+    await page.waitForTimeout(300);
+    await expect(page).toHaveURL(/#\/weiz\/home$/);
+  }
+  const card = page.getByTestId("denied");
+  for (const bad of ["/#/weiz/mock/1/nonexistent", "/#/weiz/mock/abc"]) {
+    await page.goto(bad);
+    await expect(card, bad).toHaveAttribute("data-kind", "missing");
+    await expect(card).toContainText("‘모의고사’에 그런 화면이 없습니다");
+    await expect(page).toHaveURL(new RegExp(bad.replace("/#", "#").replace(/\//g, "\\/") + "$")); // 주소는 그대로
+  }
+  await card.getByRole("link", { name: "‘성적 입력’ 화면으로 가기" }).click();
+  await expect(page).toHaveURL(/#\/weiz\/mock\/\d+\/input$/);
+  const nav = page.getByRole("navigation", { name: "모의고사 화면" });
+  const make = page.locator(".head").getByRole("button", { name: "+ 새 시험 만들기" });
+  for (const scr of ["종합성적", "성적표", "성적 추이", "시험 설정", "성적 입력"]) {
+    await nav.getByRole("link", { name: scr, exact: true }).click();
+    await expect(page.locator(".head h1")).toHaveText(scr);
+    await expect(make, scr).toHaveCount(0);
+  }
+  await nav.getByRole("link", { name: "시험 목록", exact: true }).click();
+  await expect(make).toHaveClass(/pri/);
+});
+
 test("입력: 학생 넣기 → 칸마다 자동 저장, 만점 초과 거절, 붙여넣기, 다른 분 입력이 화면에 반영", async ({ page, request }) => {
   await prepare(page);
   await page.goto("/");

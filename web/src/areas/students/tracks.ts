@@ -76,7 +76,7 @@ export function trackChips(r: TrackRow, showNone = false): TemplateResult | type
 
 /** 고른 연도의 구분 표(학생 상세 머리·구분 카드 머리 — 명단·표와 같은 기준·같은 말, 검수 M-3) */
 export function yearTrackChips(years: Record<string, Track[]>, y: YearPick): TemplateResult {
-  return html`<span class="chip info" title="왼쪽에서 고른 연도">${yearLabel(y)}</span>${trackChips({ tracks: tracksIn({ status: "active", years }, y), status: "active" }, true)}`;
+  return html`<span class="chip info" title="학생 목록에서 고른 연도">${yearLabel(y)}</span>${trackChips({ tracks: tracksIn({ status: "active", years }, y), status: "active" }, true)}`;
 }
 const yrs = (ys: number[]): string => ys.map((y) => `${y}년`).join("·");
 
@@ -116,7 +116,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
           : html`<span class="note">입시 관리 대상으로 등록되지 않았습니다.</span>`}
         ${o.admin ? html`<form style="display:flex;gap:6px;align-items:center;margin-top:6px" @submit=${add}>
             <input name="school_year" type="number" min="2000" max="2100" placeholder="입시 학년도 예: 2028" aria-label="영재학교·과학고 입시 학년도" style="width:170px">
-            <button class="btn sm pri" type="submit" ?disabled=${o.busy}>입시 관리 대상으로 등록</button>
+            <button class="btn sm" type="submit" ?disabled=${o.busy}>입시 관리 대상으로 등록</button>
             <span class="note">끝내도 삭제하지 않고 '끝냄'으로 남습니다.</span></form>` : nothing}
       </td></tr>
       <tr><th style="text-align:left">${TRACK_KO.special}</th><td>

@@ -33,9 +33,9 @@ export function basisMain(app: App, sid: string, id: number): TemplateResult {
   openStudent(app, sid);
   if (B.key !== `${sid}|${id}` && !B.loading) void loadBasis(app, sid, id);
   const s = D.data?.student.id === sid ? D.data.student : null;
-  const top = head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: s ? `${label(s)} 채점 근거` : "채점 근거",
+  const top = head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: s ? label(s) : "채점 근거", // 제목 = 학생 이름(탭 이름은 탭 줄이 보임, 미리 훑기 ⑤)
     chips: s?.school_name ? html`<span class="chip">${sch(s.school_name)}</span>` : undefined,
-    actions: html`<a class="btn sm" href=${href(app.ws, "admission")}>← 학생 목록</a>`, tabs: studentTabs(app, sid), tab: "basis" });
+    tabs: studentTabs(app, sid), tab: "basis" });
   if (B.err) return html`${top}<div class="content"><div class="card"><div class="empty">${B.err}</div></div></div>`;
   const d = B.data;
   if (!d || B.key !== `${sid}|${id}`) return html`${top}<div class="loading">불러오는 중…</div>`;

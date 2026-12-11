@@ -123,7 +123,7 @@ function smsCard(app: App): TemplateResult {
     <div class="note">${Q.notice.length} / ${max}자</div>
     <details><summary class="note">문자 미리 보기(가상 이름·주소)</summary><pre style="white-space:pre-wrap;font:inherit;margin:6px 0 0">${smsText("센터", "학생", "https://…?student=…", Q.notice)}</pre></details>
     ${Q.nMsg ? html`<div class="note" role="status">${Q.nMsg}</div>` : nothing}
-    <div><button class="btn pri" ?disabled=${Q.nBusy} @click=${async () => {
+    <div><button class="btn" ?disabled=${Q.nBusy} @click=${async () => {
       Q.nBusy = true; Q.nMsg = ""; app.redraw();
       try { Q.notice = (await api<{ notice: string }>("admSmsNoticeSave", { notice: Q.notice })).notice; Q.data!.sms_notice = Q.notice; Q.nMsg = "저장했습니다."; } catch (e) { Q.nMsg = errMsg(e); }
       Q.nBusy = false; app.redraw();

@@ -25,6 +25,13 @@ export function deniedMain(o: { kind: DenyKind; msg: string; go: { href: string;
   </div></div></div>`;
 }
 
+/** 메뉴 안 세부 주소(화면 키) 판정 — 왼쪽 목록이 있는 메뉴는 모두 이것 하나로 정한다(화면_기준 5-4).
+ *  keys = 그 메뉴의 화면 목록 정의에 있는 키 전부(권한과 무관). 비었거나 목록에 있으면 null, 없으면 '찾는 화면이 없습니다' 안내 */
+export function unknownScreen(menu: string, want: string | undefined, keys: readonly string[], go: { href: string; label: string }): TemplateResult | null {
+  if (!want || keys.includes(want)) return null;
+  return deniedMain({ kind: "missing", msg: `‘${menu}’에 그런 화면이 없습니다. 주소가 잘못되었거나 없어진 화면입니다. 왼쪽 목록에서 골라 주세요.`, go });
+}
+
 /** 이 작업공간의 영역 표시 이름(권한과 무관, 서버 me.ws_areas — 옛 서버면 내 권한 영역에서) */
 export function areaName(app: App, area: string, ws = app.ws): string | undefined {
   return (app.me.ws_areas ?? app.me.areas).find((a) => a.workspace_id === ws && a.area === area)?.name;

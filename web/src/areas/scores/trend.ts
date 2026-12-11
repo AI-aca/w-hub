@@ -124,7 +124,7 @@ export function trendMain(app: App): TemplateResult {
     : !T.data.length ? html`<div class="card"><div class="empty">${year}학년도에 학생이 입력된 시험이 없습니다.</div></div>`
     : T.mode === "stu" ? stuView(app, T.data) : groupView(app, T.data);
   return html`<div class="content mtrend">
-    <div class="pickbar"><span class="note"><b>${year}학년도</b> 전체 차수를 함께 봅니다(왼쪽 학년도를 바꾸면 바뀝니다).</span><div class="sp"></div>
+    <div class="pickbar"><span class="note"><b>${year}학년도</b> 전체 차수를 함께 봅니다(위 조건 줄의 학년도를 바꾸면 바뀝니다).</span><div class="sp"></div>
       <div class="seg" role="group" aria-label="추이 단위">${tabs.map(([k, l]) => html`<button class="btn sm ${T.mode === k ? "pri" : ""}" aria-pressed=${T.mode === k ? "true" : "false"} @click=${() => { T.mode = k; app.redraw(); }}>${l}</button>`)}</div></div>
     ${body}
     ${T.fresh ? html`<div class="mk-fresh" role="status">다른 분이 새로 입력한 점수가 있습니다 <button class="btn sm pri" @click=${() => load(app, year, true)}>새로 고침</button></div>` : nothing}
