@@ -64,8 +64,7 @@ function scoresCard(app: App): TemplateResult | typeof nothing {
   if (!c?.linked) return nothing;
   const s = c.stat;
   return html`<div class="card an-scores" aria-label="우리 학생 점수"><h3>우리 학생 점수 <small class="note">내신 › 성적 · 같은 학교·학년·시험 · 상태 정상만</small></h3>
-    <div class="an-kpis"><div><b>${s.n}</b><span>응시(입력 ${s.all}명)</span></div><div><b>${f1(s.avg)}</b><span>평균</span></div>
-      <div><b>${s.p90}</b><span>90점 이상 (${pc(s.p90, s.n)})</span></div><div><b>${f1(s.max)} / ${f1(s.min)}</b><span>최고 / 최저</span></div></div>
+    <div class="kpis"><div class="kpi"><div class="k">응시(입력 ${s.all}명)</div><div class="v num">${s.n}</div></div><div class="kpi"><div class="k">평균</div><div class="v num">${f1(s.avg)}</div></div><div class="kpi"><div class="k">90점 이상 (${pc(s.p90, s.n)})</div><div class="v num">${s.p90}</div></div><div class="kpi"><div class="k">최고 / 최저</div><div class="v num">${f1(s.max)} / ${f1(s.min)}</div></div></div>
     <div class="note">${c.bands.map(([b, n]) => `${b} ${n}명`).join(" · ")}</div>
     ${can(app, "scores_naesin", "viewer") ? html`<a class="btn sm" href=${href(app.ws, "naesin", "stats")}>내신 › 통계에서 보기</a>` : nothing}</div>`;
 }

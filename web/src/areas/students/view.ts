@@ -176,9 +176,9 @@ function detailMain(app: App, cn: (id: number | null) => string, cond: TemplateR
         <div class="t"><b>${h.action}</b> · ${personName(h.email, h.name, app.me.user)}${h.detail.changes ? html`<div class="note">${Object.entries(h.detail.changes as Record<string, [unknown, unknown]>).map(([k, [a, b]]) => html`${k}: ${String(a ?? "") || "(없음)"} → ${String(b ?? "") || "(없음)"}<br>`)}</div>` : nothing}</div></li>`)}</ul>` : html`<div class="empty">기록이 없습니다.</div>`}</div></div>`
     : html`${tracks}${formBody(app, s)}`;
   return html`${head({
-    crumb: `학생 › ${cn(s.center_id)}`, cond,
+    crumb: html`<a href=${toList(app)}>학생</a>`, cond, // 한 건을 연 화면: 경로 = 목록 화면(눌러서 돌아감), 제목 = 그 학생(화면_기준 3장 3번)
     title: html`${label(s)}`,
-    chips: html`${d.tracks ? yearTrackChips(years, yr) : nothing}${s.school_name ? html`<span class="chip">${s.school_name}</span>` : nothing}${s.status === "archived" ? html`<span class="chip warn">보관됨</span>` : nothing}`,
+    chips: html`${s.center_id != null ? html`<span class="chip">${cn(s.center_id)}</span>` : nothing}${d.tracks ? yearTrackChips(years, yr) : nothing}${s.school_name ? html`<span class="chip">${s.school_name}</span>` : nothing}${s.status === "archived" ? html`<span class="chip warn">보관됨</span>` : nothing}`,
     actions: can(app, "students", "admin") ? html`<button class="btn sm" @click=${() => archive(app, s, s.status !== "archived")}>${s.status === "archived" ? "보관 해제" : "보관"}</button>` : undefined,
     tabs, tab,
   })}<div class="content">${body}</div>`;

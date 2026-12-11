@@ -3,7 +3,7 @@
 // 원본 학생 성적 모드의 사이드바(B-44)·성적 입력(V-09)·통계(V-10)·학교별 추이(V-11)·학생별 추이(V-12)·우수자 이미지(V-13)·변경 기록(V-14). 탭 순서는 원본과 같음.
 // 주소: #/<작업공간>/naesin/<화면>(옛 #/…/scores/naesin/<탭> 은 route.ts 가 옮김). 연세국제는 센터가 하나라 센터 고르기를 두지 않는다(57번 4절).
 import { html, nothing, type TemplateResult } from "lit-html";
-import { examName, thisSchoolYear } from "../../../shared/core/naesin_calc";
+import { thisSchoolYear } from "../../../shared/core/naesin_calc";
 import { href } from "../../../shared/core/route";
 import type { App, View } from "../../../shell/app";
 import { head } from "../../../shell/layout";
@@ -23,10 +23,10 @@ const LOG = { key: "log", label: "바뀐 내역" };
 /** tab = 주소의 화면 키, cond = 조건 줄(둘 다 shell/naesin.ts 가 정해 넘김) */
 export function naesinView(app: App, tab: string, cond: () => TemplateResult): View {
   if (N.ws !== app.ws) { if (N.ws) clearQueue("작업공간을 바꿔"); resetN(app.ws); resetResults(); }
-  if (N.err) return { main: html`${head({ crumb: "내신 › 성적", title: "내신" })}<div class="content"><div class="card"><div class="empty">${N.err}</div></div></div>` };
+  if (N.err) return { main: html`${head({ title: "내신" })}<div class="content"><div class="card"><div class="empty">${N.err}</div></div></div>` };
   if (!N.boot) { void loadBoot(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
   const b = N.boot;
-  if (!b.centers.length) return { main: html`${head({ crumb: "내신 › 성적", title: "내신" })}<div class="content"><div class="card"><div class="empty">볼 수 있는 센터가 없습니다. 원장님께 담당 센터를 요청하세요.</div></div></div>` };
+  if (!b.centers.length) return { main: html`${head({ title: "내신" })}<div class="content"><div class="card"><div class="empty">볼 수 있는 센터가 없습니다. 원장님께 담당 센터를 요청하세요.</div></div></div>` };
   if (!b.centers.some((c) => c.id === N.center)) N.center = b.centers[0].id;
   if (!N.year) N.year = Math.max(thisSchoolYear(), ...b.years);
   const subs = subjectsOf(N.center);
@@ -39,13 +39,12 @@ export function naesinView(app: App, tab: string, cond: () => TemplateResult): V
 }
 
 function main(app: App, want: string, cond: TemplateResult): TemplateResult {
-  const title = N.subject ? `${examName(N.year, N.sem, N.period)} ${N.subject}` : `${N.year}학년도`;
   const tab = want === LOG.key || NAESIN_SCREENS.some((t) => t.key === want) ? want : "input";
   const scr = tab === LOG.key ? `성적 입력 › ${LOG.label}` : NAESIN_SCREENS.find((t) => t.key === tab)!.label;
   const logBtn = N.subject && (tab === "input" || tab === LOG.key)
     ? html`<a class="btn" href=${href(app.ws, "naesin", tab === LOG.key ? "input" : LOG.key)}>${tab === LOG.key ? "성적 입력으로" : LOG.label}</a>` : nothing;
   const hd = head({
-    crumb: `내신 › ${scr}`, title, cond,
+    title: scr, cond, // 제목 = 화면 이름(무엇을 보는지는 조건 줄 — 화면_기준 3장 3번)
     chips: N.viewers.length ? html`<span class="chip info" title="같은 시험을 보고 있는 분">함께 보는 중: ${N.viewers.join(", ")}</span>` : undefined,
     actions: html`${logBtn}<button class="btn" @click=${naesinHelp}>사용법 안내</button>`,
     save: tab === "input" && N.subject ? naesinSave(app) : undefined,

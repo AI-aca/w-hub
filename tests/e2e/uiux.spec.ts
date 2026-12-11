@@ -251,6 +251,27 @@ async function layoutChecks(page: Page): Promise<void> {
     return lb > sb + 1 || side.scrollHeight > side.clientHeight + 1 ? `${(last.textContent ?? "").trim()} (아래 끝 ${lb}px > 왼쪽 칸 ${sb}px, 높이 ${side.scrollHeight}/${side.clientHeight}, ${side.className})` : "";
   });
   const targets = [["실전특강", `${T()}/overview`], ["내신", "/#/weiz/naesin/input"], ["모의고사", `${MK()}/input`]] as const;
+  // 왼쪽이 있는 모든 메뉴(두 번째 화면까지)에서 왼쪽 너비·본문 시작·경로·제목 자리가 같다(화면_기준 3장, 12-11 총괄 지적). 재어 본 값은 보고서용으로 남긴다.
+  const sided = [...targets, ["실전특강2", `${T()}/summary`], ["내신2", "/#/weiz/naesin/stats"], ["기출", "/#/weiz/naesin/qinput"], ["모의고사2", `${MK()}/total`],
+    ["관리", "/#/weiz/admin/users"], ["관리2", "/#/weiz/admin/org"]] as const;
+  const at = () => page.evaluate(() => {
+    const b = (s: string) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width) }; };
+    return { side: b("aside.side")?.w ?? 0, main: b("main.main")?.x ?? 0, crumb: b(".head .crumb"), h1: b(".head h1"), cond: b(".head .cond") };
+  });
+  const measured: Record<string, unknown> = {};
+  for (const [w, h] of [[1440, 900], [1366, 768]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    const rows: [string, Awaited<ReturnType<typeof at>>][] = [];
+    for (const [n, p] of sided) { await page.goto(p); await settle(page); rows.push([n, await at()]); }
+    measured[`${w}x${h}`] = Object.fromEntries(rows);
+    for (const [n, r] of rows) {
+      expect(r.side, `${w}px ${n}: 왼쪽 너비 252px`).toBe(252);
+      expect(r.main, `${w}px ${n}: 본문 시작 자리`).toBe(rows[0][1].main);
+      expect([r.crumb?.x, r.crumb?.y, r.h1?.x, r.h1?.y], `${w}px ${n}: 경로·제목 자리`).toEqual([rows[0][1].crumb?.x, rows[0][1].crumb?.y, rows[0][1].h1?.x, rows[0][1].h1?.y]);
+      if (r.cond && rows[0][1].cond) expect([r.cond.x, r.cond.y], `${w}px ${n}: 조건 줄 자리`).toEqual([rows[0][1].cond.x, rows[0][1].cond.y]);
+    }
+  }
+  writeFileSync(`${OUT}/93_자리_재기.json`, JSON.stringify(measured, null, 1));
   await page.setViewportSize({ width: 1366, height: 768 });
   for (const [n, p] of targets) {
     await page.goto(p); await settle(page);

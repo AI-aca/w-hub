@@ -248,7 +248,7 @@ test("연세국제: 구분 고르기·센터 고르기 없음(센터 하나), �
   await page.locator('input[name="name"]').fill("연세학생");
   await page.getByRole("button", { name: "저장" }).click();
   await expect(page.getByRole("heading", { name: "연세학생" })).toBeVisible();
-  await expect(page.locator(".crumb")).toContainText("세종");
+  await expect(page.locator(".head .chip").first()).toContainText("세종"); // 센터는 제목 옆 칩, 경로는 목록으로 가는 "학생"
   await expect(page.getByLabel("학생 구분")).toHaveCount(0);
   // 구분이 없는 작업공간도 학생 상세에 연도 한 줄(검수 L-5)
   await expect(page.getByLabel("학생 연도")).toContainText("연도 없음");

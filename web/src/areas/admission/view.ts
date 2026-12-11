@@ -150,7 +150,7 @@ function sciKpis(all: Row[], kpi: Kpi): TemplateResult {
 }
 
 function listMain(app: App): TemplateResult {
-  if (L.err) return html`${head({ crumb: "입시", title: "생기부 진단" })}<div class="content"><div class="card"><div class="empty">${L.err}</div></div></div>`;
+  if (L.err) return html`${head({ title: "학생 현황" })}<div class="content"><div class="card"><div class="empty">${L.err}</div></div></div>`;
   if (!L.data) return html`<div class="loading">불러오는 중…</div>`;
   const all = base(), done = all.filter((r) => r.last), list = filtered(), target = L.data.target;
   const kpi = (k: string, v: number, s = "") => html`<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div>${s ? html`<div class="s">${s}</div>` : nothing}</div>`;
@@ -172,7 +172,7 @@ function listMain(app: App): TemplateResult {
   const what = L.year ? `입시 ${L.year}학년도` : L.withDone ? "전체 학년도(끝낸 학생 포함)" : "관리 중 전체";
   const views = html`<div class="seg" role="tablist" aria-label="표 보기">${([["diag", "생기부 진단"], ["sci", "합격·링크"], ["essay", "자소서"], ["iq", "예상질문"]] as const).map(([v, l]) =>
     html`<button role="tab" aria-selected=${L.view === v ? "true" : "false"} class=${L.view === v ? "on" : ""} @click=${() => { L.view = v; L.tbl.sort = ""; EL.err = ""; IL.err = ""; app.redraw(); }}>${l}</button>`)}</div>`;
-  return html`${head({ crumb: "입시", title: iq ? "예상질문" : es ? "자소서" : sci ? "합격·링크" : "생기부 진단", chips: html`<span class="chip info">${what}</span><span class="chip">${list.length}명</span>`, cond: cond(app),
+  return html`${head({ title: "학생 현황", chips: html`<span class="chip info">${iq ? "예상질문" : es ? "자소서" : sci ? "합격·링크" : "생기부 진단"}</span><span class="chip info">${what}</span><span class="chip">${list.length}명</span>`, cond: cond(app),
     // 새 학생 여러 명을 한 번에(학생 › 학생 등록 › 여러 명, 입시 등록까지 함께 — 원본 생기부분석 '학생 등록(여러 명)')
     actions: can(app, "students", "editor") ? html`<a class="btn" href=${href(app.ws, "students", "new", "many")}>학생 여러 명 등록</a>` : undefined })}
     <div class="content">

@@ -18,7 +18,7 @@ import "./iq.css";
 export function iqMain(app: App, sid: string, tid: number): TemplateResult {
   if ((Q.tid !== tid || (!Q.data && !Q.err)) && !Q.loading) void load(app, tid);
   const d = Q.data;
-  const bad = (msg: string) => html`${head({ crumb: "입시 › 예상질문", title: "예상질문을 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${msg}
+  const bad = (msg: string) => html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: "예상질문을 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${msg}
     <div style="margin-top:12px"><a class="btn" href=${href(app.ws, "admission")}>학생 목록으로</a></div></div></div></div>`;
   if (Q.err && Q.tid === tid) return bad(Q.err);
   if (!d || d.track_id !== tid) return html`<div class="loading">불러오는 중…</div>`;
@@ -26,7 +26,7 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
   const k = Q.kind, s = setOf(k), qs = s?.questions ?? [];
   const sel = qs.find((q) => q.title === Q.sel) ?? qs[0];
   return html`${head({
-    crumb: "입시 › 예상질문", title: `${label(d.student)} 예상질문`,
+    crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: `${label(d.student)} 예상질문`,
     chips: html`<span class="chip info">입시 ${d.school_year}학년도</span>${d.student.school_name ? html`<span class="chip">${sch(d.student.school_name)}</span>` : nothing}`,
     actions: html`<a class="btn sm" href=${href(app.ws, "admission")}>← 학생 목록</a>`, tabs: essayTabs(app, sid, tid), tab: "interview",
   })}<div class="content">

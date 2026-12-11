@@ -38,7 +38,7 @@ export function rulesMain(app: App): TemplateResult {
   if (R.term !== S.termId) void loadMaxes(app);
   const f = R.form;
   const ad = can(app, "scores_weekly", "admin");
-  if (!f) return html`${head({ cond: classCond(app), crumb: "실전특강 › 설정", title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "rules" })}<div class="loading">불러오는 중…</div>`;
+  if (!f) return html`${head({ cond: classCond(app), title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "rules" })}<div class="loading">불러오는 중…</div>`;
   const n = (o: Record<string, number>, k: string, max: number, step = "1") => html`<input class="sel" style="width:80px" type="number" min="0" max=${String(max)} step=${step}
     .value=${String(o[k] ?? 0)} ?disabled=${!ad} @input=${(e: Event) => { o[k] = Number((e.target as HTMLInputElement).value); app.redraw(); }}>`;
   const sum = Object.values(f.weights).reduce((a, b) => a + (Number(b) || 0), 0);
@@ -46,7 +46,7 @@ export function rulesMain(app: App): TemplateResult {
     try { R.rules = (await api<{ rules: Rules }>("rulesSave", { course_id: S.courseId, ...f })).rules; R.form = structuredClone(R.rules); toast("저장했습니다.", "ok"); } catch (e) { toast(errMsg(e), "bad"); }
     app.redraw();
   };
-  return html`${head({ cond: classCond(app), crumb: "실전특강 › 설정", title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "rules", chips: html`<span class="chip">${S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? ""}</span>`,
+  return html`${head({ cond: classCond(app), title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "rules", chips: html`<span class="chip">${S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? ""}</span>`,
     actions: ad ? html`<button class="btn" @click=${() => { R.form = structuredClone(R.rules); app.redraw(); }}>되돌리기</button><button class="btn pri" @click=${save}>저장</button>` : undefined })}
   <div class="content"><div class="rules">
     <div class="card"><div class="ch"><b>항목 가중치</b><span class="note">합 ${sum} (비율로 씀)</span></div><div class="cb rl">

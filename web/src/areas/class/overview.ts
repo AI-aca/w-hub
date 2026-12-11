@@ -15,7 +15,7 @@ export function overviewMain(app: App): TemplateResult {
   const total = d.sessions.filter((s) => s.kind === "class").length;
   const done = d.sessions.filter((s) => s.kind === "class" && s.on_date < now).length;
   const link = (k: string) => href(app.ws, "class", String(S.termId), k);
-  return html`${head({ cond: classCond(app), crumb: "실전특강 › 수업", title: "수업 현황" })}
+  return html`${head({ cond: classCond(app), title: "수업 현황" })}
   <div class="content">
     <div class="kpis">
       <div class="kpi"><div class="k">다음 수업</div><div class="v">${next[0] ? dlabel(next[0].on_date) : "—"}</div><div class="s">${next[0] ? `${next[0].start_t}~${next[0].end_t} · ${next[0].week_label}` : "예정된 수업 없음"}</div></div>

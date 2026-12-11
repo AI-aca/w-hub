@@ -96,7 +96,7 @@ export function alertsMain(app: App): TemplateResult {
   if (A.mode === "a" && !adm) A.mode = "t";
   const modes: [typeof A.mode, string][] = [["t", "교사별"], ["c", "반별 (담임)"], ...(adm ? [["a", "전체 현황"] as [typeof A.mode, string]] : [])];
   const setMode = (m: typeof A.mode) => { A.mode = m; A.open = ""; app.redraw(); };
-  const hd = head({ cond: classCond(app), crumb: "실전특강 › 평가", title: "과목 경보",
+  const hd = head({ cond: classCond(app), title: "과목 경보",
     chips: html`<div class="seg" role="tablist" aria-label="보기">${modes.map(([v, l]) => html`<button role="tab" class=${A.mode === v ? "on" : ""} @click=${() => setMode(v)}>${l}</button>`)}</div>` });
   if (A.err) return html`${hd}<div class="content"><div class="card"><div class="empty">${A.err}</div></div></div>`;
   if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;

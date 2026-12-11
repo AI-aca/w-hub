@@ -213,7 +213,7 @@ export function inputMain(app: App, sidPart?: string, cidPart?: string): Templat
   if (!sess || !sess.cells.some((c) => c.class_id === cid)) {
     const d = defaultCell(app);
     if (d) { location.replace(href(app.ws, "class", String(S.termId), "input", String(d[0]), String(d[1]))); return html`<div class="loading">불러오는 중…</div>`; }
-    return html`${head({ cond: classCond(app), crumb: "실전특강 › 평가", title: "성적 입력" })}<div class="content"><div class="card"><div class="empty">이 학기에 수업 회차가 없습니다. 시간표 › 날짜별 회차에 회차를 먼저 만드세요.</div></div></div>`;
+    return html`${head({ cond: classCond(app), title: "성적 입력" })}<div class="content"><div class="card"><div class="empty">이 학기에 수업 회차가 없습니다. 시간표 › 날짜별 회차에 회차를 먼저 만드세요.</div></div></div>`;
   }
   if (W.key !== cellKey(sid, cid)) void load(app, sid, cid);
   const ed = can(app, "scores_weekly", "editor");
@@ -233,7 +233,7 @@ export function inputMain(app: App, sidPart?: string, cidPart?: string): Templat
   // 서버가 답한 뒤에만 '저장됨'. 자세한 말(몇 칸 보관 중·다른 분 값을 둠 등)은 마우스를 올리면 보인다.
   const save = saveState(UI.pend ? "saving" : UI.failed || RQ.size ? "failed" : W.saved ? "saved" : "",
     { detail: UI.pend ? "" : W.saved.replace(/^[✓⚠] /, ""), retry: RQ.size ? () => void retryNow(app) : undefined });
-  return html`${head({ cond: classCond(app), crumb: "실전특강 › 평가", title: "성적 입력",
+  return html`${head({ cond: classCond(app), title: "성적 입력",
     chips: inf ? html`<span class="chip">${dlabel(inf.on_date)} ${inf.start_t}~${inf.end_t}</span><span class="chip info">${inf.class_name}</span>
       ${inf.subject ? html`<span class="chip">${inf.subject}</span>` : nothing}${inf.staff ? html`<span class="chip">${inf.staff}</span>` : nothing}
       ${inf.mock ? html`<span class="chip warn">${EV} 회차</span>` : nothing}` : undefined, save,

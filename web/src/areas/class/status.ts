@@ -44,7 +44,7 @@ export function statusMain(app: App): TemplateResult {
     if (!r || !r.total) continue;
     if (r.filled >= r.total) full++; else if (r.filled) part++; else none++;
   }
-  return html`${head({ cond: classCond(app), crumb: "실전특강 › 평가", title: "입력 현황",
+  return html`${head({ cond: classCond(app), title: "입력 현황",
     chips: T.rows ? html`<span class="chip ok">완료 ${full}</span><span class="chip warn">일부 ${part}</span><span class="chip bad">미입력 ${none}</span>` : undefined,
     actions: html`${can(app, "scores_weekly", "admin") ? html`<button class="btn" @click=${() => void backup(app)}>엑셀로 내보내기 (백업)</button>` : nothing}<button class="btn" @click=${() => void loadStatus(app)}>새로 고침</button>` })}
   <div class="content">${!T.rows ? html`<div class="loading">불러오는 중…</div>` : ss.length ? html`<div class="gridwrap"><table class="g tt st">

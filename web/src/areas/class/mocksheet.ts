@@ -52,7 +52,7 @@ export function mockSheetMain(app: App, rPart?: string, cPart?: string): Templat
   if (M.key !== key || M.dirty !== weeklyDirty.n) void load(app, key, round, cls);
   const d = M.key === key ? M.data : null;
   const to = (r: number, c: number | null) => go(app.ws, "class", String(S.termId), "mock", String(r || 0), String(c ?? 0));
-  return html`${head({ cond: classCond(app), crumb: "실전특강 › 평가", title: "실전특강 성적표",
+  return html`${head({ cond: classCond(app), title: "실전특강 성적표",
     chips: d?.rounds.length ? html`<div class="seg" role="tablist" aria-label="회차">${d.rounds.map((x) => html`<button role="tab" class=${x.round === d.round ? "on" : ""}
       title=${x.has ? "" : "원점수 없음"} @click=${() => to(x.round, cls)}>${x.round}회${x.has ? "" : "·"}</button>`)}</div>` : undefined,
     actions: html`<div class="seg" role="tablist" aria-label="반"><button role="tab" class=${!cls ? "on" : ""} @click=${() => to(round, null)}>전체</button>

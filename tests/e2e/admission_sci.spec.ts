@@ -86,7 +86,9 @@ test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리
 test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학고) · 합불 고르면 저장(1차 불 → 2차·최종 잠김) · 영재학교 합격이면 과학고 지원 안 함 · 링크·문자 · 입시 정보 · 지원학교 거르기", async ({ page }) => {
   await open(page, "sci-ed@test.kr");
   await sciView(page);
-  await expect(page.getByRole("heading", { name: "합격·링크" })).toBeVisible();
+  // 제목 = 화면 이름(학생 현황), 표 보기는 제목 옆 칩(화면_기준 3장 3번)
+  await expect(page.getByRole("heading", { name: "학생 현황" })).toBeVisible();
+  await expect(page.locator(".head .chip.info").first()).toHaveText("합격·링크");
   // 학교 구분: 영재학교가 먼저, 처음은 과학고. 같은 자리의 지원학교·1차·2차·최종이 고른 구분의 것(칸을 여섯 개 늘어놓지 않음)
   await expect(page.getByRole("tablist", { name: "학교 구분" }).getByRole("tab")).toHaveText(["영재학교", "과학고"]);
   await expect(page.locator(".kindbar")).toContainText("지금 보는 것: 과학고");

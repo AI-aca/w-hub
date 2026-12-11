@@ -36,7 +36,8 @@ async function open(page: Page, email: string, name: string) {
   await expect(page.getByLabel("학년도")).toBeVisible(); // 처음 목록을 받은 뒤(센터가 둘 이상이면 고르기가 생김)
   const c = page.getByLabel("센터");
   if (await c.count()) await c.selectOption({ label: "송도" });
-  await expect(page.locator(".main h1")).toHaveText(`${year}학년도 1학기 중간고사 수학`);
+  await expect(page.locator(".main h1")).toHaveText("성적 입력"); // 제목 = 화면 이름(시험·과목은 조건 줄)
+  await expect.poll(() => decodeURIComponent(page.url())).toMatch(/[?&]s=수학/);
 }
 async function pickName(page: Page, input: ReturnType<Page["getByLabel"]>, name: string) {
   await input.fill(name);

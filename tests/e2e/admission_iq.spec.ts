@@ -83,7 +83,9 @@ test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·관리·송도
 test("예상질문 보기(열람): 원본 칸 · 미생성/답변 확인 · 줄을 누르면 예상질문 탭", async ({ page }) => {
   await open(page, "iq-vw@test.kr");
   await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "예상질문" }).click();
-  await expect(page.getByRole("heading", { name: "예상질문" })).toBeVisible();
+  // 제목 = 화면 이름(학생 현황), 표 보기는 제목 옆 칩(화면_기준 3장 3번)
+  await expect(page.getByRole("heading", { name: "학생 현황" })).toBeVisible();
+  await expect(page.locator(".head .chip.info").first()).toHaveText("예상질문");
   await expect(page.locator(".content table.t thead th")).toHaveText(["입시 학년도", "센터", "학생 이름", "현재 학교", "지원학교", "수학/과학 담당", "생기부 기반 연습", "자소서 기반 연습"]);
   await expect(page.getByLabel("예상질문 현황").locator(".kpi .k")).toHaveText(["전체 학생", "생기부 기반 있음", "자소서 기반 있음", "둘 다 미생성", "학생 답 있음"]);
   const a = row(page, "가상질갑");

@@ -23,17 +23,18 @@ import { helpDialog } from "./help";
 
 const AREA = "scores_mock";
 type Need = "viewer" | "editor" | "admin";
-const TABS: { key: string; label: string; need: Need; icon: string }[] = [
-  { key: "input", label: "성적 입력", need: "viewer", icon: "pencil" },
-  { key: "total", label: "종합성적", need: "viewer", icon: "list" },
-  { key: "rank", label: "순위별 정리", need: "viewer", icon: "bars" },
-  { key: "report", label: "성적표", need: "viewer", icon: "doc" },
-  { key: "trend", label: "성적 추이", need: "viewer", icon: "trend" },
-  { key: "manage", label: "시험 목록", need: "viewer", icon: "list" },
-  { key: "settings", label: "시험 설정", need: "admin", icon: "sliders" },
+// g = 왼쪽 묶음(화면 8개라 7개를 넘어 묶음 제목을 보인다: 성적 / 시험)
+const TABS: { key: string; label: string; need: Need; icon: string; g: string }[] = [
+  { g: "성적", key: "input", label: "성적 입력", need: "viewer", icon: "pencil" },
+  { g: "성적", key: "total", label: "종합성적", need: "viewer", icon: "list" },
+  { g: "성적", key: "rank", label: "순위별 정리", need: "viewer", icon: "bars" },
+  { g: "성적", key: "report", label: "성적표", need: "viewer", icon: "doc" },
+  { g: "성적", key: "trend", label: "성적 추이", need: "viewer", icon: "trend" },
+  { g: "시험", key: "manage", label: "시험 목록", need: "viewer", icon: "list" },
+  { g: "시험", key: "settings", label: "시험 설정", need: "admin", icon: "sliders" },
 ];
 /** 바뀐 내역(옛 '칸 기록' 탭) — 왼쪽 목록 맨 끝(입력 권한) */
-const LOG = { key: "log", label: "바뀐 내역", need: "editor" as Need, icon: "history" };
+const LOG = { g: "시험", key: "log", label: "바뀐 내역", need: "editor" as Need, icon: "history" };
 let relisted = 0;
 const thisYear = () => Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
 
@@ -59,9 +60,8 @@ export function mockView(app: App): View {
     const first = list.filter((e) => e.school_year === M.year).sort((a, b) => b.round - a.round)[0];
     if (first) { go(app.ws, "mock", String(first.id), tab); return { side: nav(app, tab, id, true), main: html`<div class="loading">불러오는 중…</div>` }; }
     // 이 학년도 시험이 없어도 시험 목록·가져오기(첫 시험을 엑셀로 가져오기)와 성적 추이 화면은 열린다(왼쪽 목록도 그 둘만)
-    const crumb = (t: string) => `모의고사 › ${TABS.find((x) => x.key === t)?.label ?? "시험 없음"}`;
-    if (tab === "manage" || tab === "trend") return { side: nav(app, tab, 0, false), main: html`${head({ crumb: crumb(tab), title: `${M.year}학년도`, cond: cond(app, tab, 0), ...headBtns(app) })}${tab === "trend" ? trendMain(app) : manageMain(app)}` };
-    return { side: nav(app, tab, 0, false), main: html`${head({ crumb: "모의고사", title: `${M.year}학년도`, cond: cond(app, tab, 0), ...headBtns(app) })}<div class="content"><div class="card"><div class="empty">
+    if (tab === "manage" || tab === "trend") return { side: nav(app, tab, 0, false), main: html`${head({ title: tab === "trend" ? "성적 추이" : "시험 목록", cond: cond(app, tab, 0), ...headBtns(app) })}${tab === "trend" ? trendMain(app) : manageMain(app)}` };
+    return { side: nav(app, tab, 0, false), main: html`${head({ title: "모의고사", cond: cond(app, tab, 0), ...headBtns(app) })}<div class="content"><div class="card"><div class="empty">
       ${M.year}학년도 시험이 없습니다.${can(app, AREA, "admin") ? html` 오른쪽 위 <b>+ 새 시험 만들기</b>로 만들거나 [시험 목록]에서 엑셀로 가져오세요.` : " 관리 권한이 있는 분이 시험을 만들면 보입니다."}</div></div></div>` };
   }
   if (M.year !== ex.school_year) M.year = ex.school_year;
@@ -72,12 +72,11 @@ export function mockView(app: App): View {
     : M.sheetErr && M.loadingId === id ? html`<div class="content"><div class="card"><div class="empty">${M.sheetErr}</div></div></div>`
     : !s ? html`<div class="loading">불러오는 중…</div>`
     : tab === "total" ? totalMain(app, s) : tab === "rank" ? rankMain(app, s) : tab === "report" ? reportMain(app, s) : tab === "settings" ? settingsMain(app, s) : tab === "log" ? logMain(app, s) : inputMain(app, s);
-  const title = `${ex.school_year}학년도 ${ex.round}차`;
   const onTab = tabs.find((t) => t.key === tab)!;
   return {
     side: nav(app, tab, id, true),
     main: html`${head({
-      crumb: `모의고사 › ${onTab.label}`, title: html`${title} <span class="htitle-sub">${ex.title}</span>`,
+      title: onTab.label, // 제목 = 화면 이름. 학년도·차수·시험 이름은 조건 줄이 보인다(화면_기준 3장 3번)
       chips: html`${ex.date ? html`<span class="chip">시행 ${ymd(ex.date)}</span>` : nothing}${!ex.in_mock_total ? html`<span class="chip warn">모의 종합 반영 안 함</span>` : nothing}
         ${M.viewers.length ? html`<span class="chip info" title="같은 시험을 보고 있는 분">함께 보는 중: ${M.viewers.join(", ")}</span>` : nothing}`,
       ...headBtns(app), save: tab === "input" && s ? mockSave(app) : undefined, cond: cond(app, tab, id),
@@ -88,8 +87,8 @@ export function mockView(app: App): View {
 /** 왼쪽 = 화면 목록(바뀐 내역은 맨 끝). 시험이 없는 학년도면 시험 목록·성적 추이만 */
 function nav(app: App, tab: string, id: number, hasExam: boolean): TemplateResult {
   const items = [...TABS, LOG].filter((t) => can(app, AREA, t.need) && (hasExam || t.key === "manage" || t.key === "trend"))
-    .map((t) => ({ href: href(app.ws, "mock", String(id), t.key), label: t.label, icon: t.icon, on: t.key === tab }));
-  return screenNav([{ items }], { label: "모의고사 화면" });
+    .map((t) => ({ g: t.g, href: href(app.ws, "mock", String(id), t.key), label: t.label, icon: t.icon, on: t.key === tab }));
+  return screenNav(["성적", "시험"].map((g) => ({ title: g, items: items.filter((i) => i.g === g) })), { label: "모의고사 화면" });
 }
 
 /** 조건 줄 = 학년도 · 시험(차수). 학년도를 바꾸면 그 해 마지막 차수로 */

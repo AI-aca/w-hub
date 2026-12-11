@@ -82,7 +82,9 @@ test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리
 test("자소서 보기(입력): 원본 칸 · 상태·글자수 현황·선생님 수정 · 줄을 누르면 편집창", async ({ page }) => {
   await open(page, "es-ed@test.kr");
   await essayView(page);
-  await expect(page.getByRole("heading", { name: "자소서" })).toBeVisible();
+  // 제목 = 화면 이름(학생 현황), 표 보기는 제목 옆 칩(화면_기준 3장 3번)
+  await expect(page.getByRole("heading", { name: "학생 현황" })).toBeVisible();
+  await expect(page.locator(".head .chip.info").first()).toHaveText("자소서");
   await expect(page.locator(".content table.t thead th")).toHaveText(["센터", "학생 이름", "입시 학년도", "지원학교", "자소서 상태", "글자수 현황", "선생님 수정", "마지막 저장", "열기"]);
   await expect(page.getByLabel("자소서 현황").locator(".kpi .k")).toHaveText(["전체 학생", "작성전", "작성중", "최종제출", "선생님 잠금"]);
   const a = row(page, "가상자갑");

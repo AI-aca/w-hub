@@ -77,7 +77,7 @@ export function classView(app: App): View {
     const t = first ? pickTerm(m.terms.filter((x) => x.course_id === first.id)) : undefined;
     if (t) { location.replace(href(app.ws, "class", String(t.id), deny ? want : screen)); return { main: html`<div class="loading">불러오는 중…</div>` }; }
     S.courseId = first?.id ?? 0; S.termId = 0;
-    return { side: sideNav(app, "setup"), main: can(app, "class", "admin") ? setupMain(app) : html`${head({ crumb: "실전특강", title: "실전특강", cond: classCond(app) })}<div class="content"><div class="empty">아직 과정·학기가 없습니다. 원장님께 요청하세요.</div></div>` };
+    return { side: sideNav(app, "setup"), main: can(app, "class", "admin") ? setupMain(app) : html`${head({ title: "실전특강", cond: classCond(app) })}<div class="content"><div class="empty">아직 과정·학기가 없습니다. 원장님께 요청하세요.</div></div>` };
   }
   if (S.termId !== term.id) { S.termId = term.id; S.courseId = term.course_id; S.term = null; }
   if (!S.term && S.termLoading !== term.id) void loadTerm(app, term.id);

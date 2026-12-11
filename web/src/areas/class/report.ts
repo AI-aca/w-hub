@@ -57,7 +57,7 @@ function print(app: App, all: boolean): void {
 export function reportMain(app: App, cPart?: string, kPart?: string): TemplateResult {
   const cls = classes();
   const c = cls.find((x) => x.id === Number(cPart)) ?? cls[0];
-  if (!c) return html`${head({ cond: classCond(app), crumb: "실전특강 › 평가", title: "학생 리포트" })}<div class="content"><div class="empty">반이 없습니다.</div></div>`;
+  if (!c) return html`${head({ cond: classCond(app), title: "학생 리포트" })}<div class="content"><div class="empty">반이 없습니다.</div></div>`;
   const kq = Number(kPart) || 0;
   const key = `${S.termId}:${c.id}:${kq}`;
   if (R.key !== key || R.dirty !== weeklyDirty.n) void load(app, key, c.id, kq);
@@ -66,7 +66,7 @@ export function reportMain(app: App, cPart?: string, kPart?: string): TemplateRe
   // 모의 성적 없는 학생을 골라도 선택을 풀지 않는다(안내 문구를 보여 줌). 반이 바뀌어 없는 학생일 때만 첫 학생으로.
   if (d && !d.students.some((s) => s.student_id === R.sid)) R.sid = d.reports[0]?.student_id ?? d.students[0]?.student_id ?? "";
   const sel = d?.reports.find((r) => r.student_id === R.sid);
-  return html`${head({ cond: classCond(app), crumb: "실전특강 › 평가", title: "학생 리포트",
+  return html`${head({ cond: classCond(app), title: "학생 리포트",
     chips: html`<div class="seg" role="tablist" aria-label="반">${cls.map((x) => html`<button role="tab" class=${x.id === c.id ? "on" : ""} @click=${() => to(x.id, kq)}>${x.name}</button>`)}</div>`,
     actions: d?.reports.length ? html`<button class="btn" @click=${() => print(app, false)}>인쇄·PDF (이 학생)</button><button class="btn" @click=${() => print(app, true)}>반 전체 인쇄·PDF</button>` : undefined })}
   <div class="content">${R.err ? html`<div class="card"><div class="empty">${R.err}</div></div>` : !d ? html`<div class="loading">계산 중…</div>` : body(app, d, c.id, c.name, sel, to)}</div>`;

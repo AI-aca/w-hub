@@ -86,7 +86,9 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(열�
 
 test("학생 목록: 등록한 학생만·통계 5칸·필터·끝낸 학생 보기", async ({ page }) => {
   await open(page, "owner@test.kr");
-  await expect(page.getByRole("heading", { name: "생기부 진단" })).toBeVisible();
+  // 제목 = 화면 이름(학생 현황), 표 보기는 제목 옆 칩(화면_기준 3장 3번)
+  await expect(page.getByRole("heading", { name: "학생 현황" })).toBeVisible();
+  await expect(page.locator(".head .chip.info").first()).toHaveText("생기부 진단");
   const t = page.locator(".content table");
   await expect(t.getByText("가상가")).toBeVisible();
   await expect(t.getByText("가상나")).toBeVisible();

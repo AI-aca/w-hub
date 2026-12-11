@@ -107,7 +107,7 @@ function splitCard(app: App): TemplateResult | typeof nothing {
 
 export function settingsMain(app: App): TemplateResult {
   const admin = can(app, "admission", "admin");
-  const hd = head({ crumb: "입시", title: "설정", chips: html`<span class="chip">관리자 전용 설정</span>`,
+  const hd = head({ title: "설정", chips: html`<span class="chip">관리자 전용 설정</span>`,
     actions: admin ? html`<button class="btn" ?disabled=${!!B.busy} @click=${() => void backup(app)}>${B.busy === "all" ? "만드는 중…" : "엑셀로 내보내기 (백업)"}</button>` : undefined });
   if (!admin) return html`${hd}<div class="content"><div class="card"><div class="empty">설정은 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.</div></div></div>`;
   if (S.ws !== app.ws) { Object.assign(S, { ws: app.ws, data: null, err: "", p: null }); B.split = null; }

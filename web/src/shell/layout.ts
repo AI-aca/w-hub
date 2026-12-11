@@ -2,6 +2,7 @@
 //   위쪽 띠 = 어느 일인가(메뉴) · 왼쪽 = 이 메뉴의 화면 목록(screenNav) · 조건 줄 = 무엇을 볼지(condBar, 머리 안) · 본문 = 일하는 곳.
 //   화면이 하나뿐인 메뉴(홈·학생 목록)는 왼쪽이 없다. 한 건(학생 한 명)을 열었을 때만 왼쪽에 옆 건 명단(맨 위에 목록으로 가는 길).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { Directive, directive } from "lit-html/directive.js";
 import { ADMIN_MENU, MENUS, type MenuDef } from "../shared/core/menu";
 import { href } from "../shared/core/route";
 import { icon, navItem } from "../shared/ui/icons";
@@ -40,8 +41,26 @@ function closeOnPick(app: App, ev: Event): void {
   app.redraw();
 }
 
+/* 머리의 경로·제목은 화면마다 손으로 쓰지 않고 왼쪽 화면 목록 정의 한 곳에서 나온다(화면_기준 3장 3번, 12-11 총괄 결정):
+   제목(h1) = 왼쪽에서 켜진 화면 이름 · 경로 = 위 메뉴 이름(묶음이 있으면 '위 메뉴 › 묶음').
+   screenNav 가 켜진 줄을 적어 두고(navOn), layout 이 이번에 그릴 값(shown)으로 넘긴다. 머리(head)는 그 값을 그릴 때 읽는다(directive) —
+   영역 코드가 head 를 screenNav 보다 먼저 불러도 같은 값이 나오게. 한 건을 연 화면(왼쪽 = 옆 건 명단)은 영역이 준 경로·제목을 그대로 쓴다. */
+let navOn: { group?: string; label: string } | null = null;
+let shown: { crumb: string; title: string } | null = null;
+class FromNav extends Directive {
+  render(part: "crumb" | "title", given: unknown): unknown {
+    const v = shown ? shown[part] : given;
+    if (part === "title") return v;
+    return v ? html`<div class="crumb">${v}</div>` : nothing;
+  }
+}
+const fromNav = directive(FromNav);
+
 export function layout(app: App, view: View, onLogout: () => void): TemplateResult {
   const menus = visibleMenus(app);
+  const menuName = [...MENUS, ADMIN_MENU].find((m) => m.key === app.route.menu)?.name ?? "";
+  shown = view.side && navOn ? { crumb: navOn.group ? `${menuName} › ${navOn.group}` : menuName, title: navOn.label } : null;
+  navOn = null;
   const wss = app.me.workspaces;
   const u = app.me.user;
   lastApp = app;
@@ -74,11 +93,13 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
 }
 
 /** 왼쪽 화면 목록 부품 하나: 이 메뉴의 화면을 모두 펼쳐 보인다(묶음 제목은 7개를 넘을 때만 넘김). 권한 없는 화면은 부르는 쪽이 빼고 넘긴다.
- *  top = 목록 위 한 줄(한 건을 연 화면에서 '목록으로' 같은 길) */
+ *  top = 목록 위 한 줄(한 건을 연 화면에서 '목록으로' 같은 길). 켜진 줄(on)의 이름·묶음이 머리의 제목·경로가 된다(위 navOn).
+ *  한 건을 연 화면(top 이 있음)의 옆 건 명단은 화면 목록이 아니므로 머리를 정하지 않는다. */
 export interface NavLink { href: string; label: string; icon: string; on: boolean; badge?: string | number }
 export function screenNav(groups: { title?: string; items: NavLink[] }[], o: { top?: TemplateResult; label?: string } = {}): TemplateResult {
   const gs = groups.filter((g) => g.items.length);
   const titled = gs.reduce((n, g) => n + g.items.length, 0) > 7;
+  if (!o.top) for (const g of gs) for (const i of g.items) if (i.on) navOn = { group: titled ? g.title : undefined, label: i.label };
   return html`<nav class="s2 tight" aria-label=${o.label ?? "화면 목록"}>${o.top ?? nothing}${gs.map((g) => html`
     ${titled && g.title ? html`<div class="grp">${g.title}</div>` : nothing}${g.items.map((i) => navItem(i))}`)}</nav>`;
 }
@@ -99,12 +120,12 @@ export const cf = (ctl: TemplateResult, label = ""): TemplateResult => html`<div
 /** 화면 머리 하나(docs/화면_기준.md 3-3): 1줄 경로(위 메뉴 › 화면 이름) · 2줄 제목(h1 하나) + 건수·상태 칩 + 오른쪽 끝에 저장 표시(save) · 주 단추 하나(primary, .btn.pri) ·
  *  보조 단추(actions, 사용법 포함) · 3줄 조건 줄(cond, 있을 때만) · 4줄 한 화면 안의 갈래 탭(있을 때만). 아직 만들지 않은 탭(off)은 그리지 않는다(1-6). */
 export interface Tab { key: string; label: string; href?: string; off?: boolean }
-export function head(o: { crumb?: string; title: string | TemplateResult; chips?: TemplateResult; actions?: TemplateResult; primary?: TemplateResult;
+export function head(o: { crumb?: string | TemplateResult; title: string | TemplateResult; chips?: TemplateResult; actions?: TemplateResult; primary?: TemplateResult;
   save?: TemplateResult | typeof nothing; cond?: TemplateResult; tabs?: Tab[]; tab?: string }): TemplateResult {
   const tabs = (o.tabs ?? []).filter((t) => !t.off);
   return html`<div class="head ${tabs.length ? "" : "notabs"}">
-    ${o.crumb ? html`<div class="crumb">${o.crumb}</div>` : nothing}
-    <div class="hrow"><h1 class="title">${o.title}</h1>${o.chips ?? nothing}<div class="sp"></div>${o.save && o.save !== nothing ? html`<span class="hsave">${o.save}</span>` : nothing}${o.primary ?? nothing}${o.actions ?? nothing}</div>
+    ${fromNav("crumb", o.crumb)}
+    <div class="hrow"><h1 class="title">${fromNav("title", o.title)}</h1>${o.chips ?? nothing}<div class="sp"></div>${o.save && o.save !== nothing ? html`<span class="hsave">${o.save}</span>` : nothing}${o.primary ?? nothing}${o.actions ?? nothing}</div>
     ${o.cond ?? nothing}
     ${tabs.length ? html`<div class="tabs" role="tablist">${tabs.map((t) => html`<a role="tab" href=${t.href ?? "#"} class=${t.key === o.tab ? "on" : ""} aria-selected=${t.key === o.tab}>${t.label}</a>`)}</div>` : nothing}
   </div>`;

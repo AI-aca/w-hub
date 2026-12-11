@@ -69,8 +69,7 @@ export function statsMain(app: App): TemplateResult {
       <button class="btn pri" ?disabled=${ST.busy || !r?.total} @click=${() => void saveImg(app)}>이미지로 저장</button>
     </div>
     ${ST.err ? html`<div class="card"><div class="empty">${ST.err}</div></div>` : !r ? html`<div class="loading">불러오는 중…</div>` : html`
-      <div class="an-kpis"><div><b>${r.exams}</b><span>시험 수</span></div><div><b>${r.total}</b><span>총 문항 수</span></div>
-        <div><b>${A.subject}</b><span>${centerName()} · ${f.year}학년도 · ${LEVEL_NAME(f.level)}</span></div></div>
+      <div class="kpis"><div class="kpi"><div class="k">시험 수</div><div class="v num">${r.exams}</div></div><div class="kpi"><div class="k">총 문항 수</div><div class="v num">${r.total}</div></div><div class="kpi"><div class="k">${centerName()} · ${f.year}학년도 · ${LEVEL_NAME(f.level)}</div><div class="v num">${A.subject}</div></div></div>
       <div class="an-charts">${charts.map((c) => html`<div class="an-chart"><h4>${c.title}</h4>${r.total ? statsChart(c.t, c.data, r.total) : html`<div class="empty">기록이 없습니다</div>`}</div>`)}</div>`}`;
 }
 

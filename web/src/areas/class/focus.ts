@@ -35,7 +35,7 @@ export function focusMain(app: App): TemplateResult {
   if (F.key !== key || F.dirty !== ver()) void load(app, key);
   const d = F.data;
   const mode = (m: "class" | "teacher") => { F.mode = m; F.open = ""; app.redraw(); };
-  return html`${head({ cond: classCond(app), crumb: "실전특강 › 평가", title: "집중관리",
+  return html`${head({ cond: classCond(app), title: "집중관리",
     chips: html`<div class="seg" role="tablist" aria-label="보기"><button role="tab" class=${F.mode === "class" ? "on" : ""} @click=${() => mode("class")}>반별 (담임)</button>
       <button role="tab" class=${F.mode === "teacher" ? "on" : ""} @click=${() => mode("teacher")}>교사별</button></div>` })}
   <div class="content">${F.err ? html`<div class="card"><div class="empty">${F.err}</div></div>` : !d ? html`<div class="loading">계산 중…</div>` : html`

@@ -2,7 +2,7 @@
 // 위반(findings)은 '규칙 + 요소 모양(sig)'으로 적는다. sig 에는 학생 이름 같은 자료 글자를 넣지 않는다(자료가 바뀌어도 같은 위반은 같은 sig).
 // 글자 모음(texts)은 보고서용(단추·탭·표 머리·빈 화면 안내·영어 낱말)이고 시험을 빨강으로 만들지 않는다.
 // 화면_기준 6-2 보강(2026-12-10): ① 글칸_손잡이 ② 왼쪽_조건칸·왼쪽본문_중복 ③ 규격_높이·규격_글자 ④ 금지_문구·영어_낱말 — ① 과 ④ 금지_문구는 기준 파일 예외 없이 늘 빨강(STRICT).
-export const STRICT = new Set(["글칸_손잡이", "금지_문구"]);
+export const STRICT = new Set(["글칸_손잡이", "금지_문구", "머리_제목", "머리_경로"]);
 // 영어_낱말은 기준 파일로 센다(관리 › 변경 기록의 계정 글자·입시 설정의 AI 지시문 자리 표시처럼 자료에서 오는 낱말이 남아 있어서 — 줄이는 것만 허용)
 import type { Page } from "@playwright/test";
 
@@ -159,6 +159,18 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
         if (el.closest(".rp-page, .mrp, svg")) continue;
         const words = (text(el).match(/[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9]|[A-Za-z]/g) ?? []).filter((w) => !OK.test(w));
         for (const w of words) add("영어_낱말", el, w, text(el));
+      }
+    }
+    // 16. (3장 3번, 12-11) 머리 규칙: 왼쪽 화면 목록이 있는 화면은 제목(h1) = 켜진 화면 이름, 경로 = 위 메뉴 이름(묶음이 있으면 '위 메뉴 › 묶음').
+    //     한 건을 연 화면(왼쪽 맨 위 '목록으로' 줄 .s1)은 빼고 본다. 예외 없이 0건(STRICT).
+    {
+      const on = document.querySelector(".side a.item.nav.on .tx");
+      const h1 = document.querySelector(".head h1");
+      if (on && h1 && !document.querySelector(".side .s1")) {
+        if (text(h1) !== text(on)) add("머리_제목", h1, "h1 ≠ 켜진 화면", `${text(h1)} / ${text(on)}`);
+        const menu = text(document.querySelector(".top .menu a.on") ?? document.body).trim();
+        const crumb = text(document.querySelector(".head .crumb") ?? document.body);
+        if (!document.querySelector(".head .crumb") || !(crumb === menu || crumb.startsWith(`${menu} › `)) || crumb.includes(text(on))) add("머리_경로", h1, "경로 ≠ 위 메뉴(› 묶음)", crumb);
       }
     }
 

@@ -109,7 +109,7 @@ function usersMain(app: App): TemplateResult {
       cell: (u) => u.is_owner ? "전체" : u.memberships.length ? html`${u.memberships.map((m) => html`<span class="chip" style="margin:1px">${wname(m.workspace_id)} ${aname(m)} ${ROLE_KO[m.role]}</span>`)}` : html`<span class="note">없음</span>` },
     { key: "seen", label: "최근 접속", value: (u) => u.last_seen ?? "", cell: (u) => ymdhm(u.last_seen) },
   ];
-  return html`${head({ crumb: "관리", title: "계정·권한", actions: html`<button class="btn pri" @click=${() => editUser(app, null)}>+ 계정 추가</button>` })}
+  return html`${head({ title: "계정·권한", actions: html`<button class="btn pri" @click=${() => editUser(app, null)}>+ 계정 추가</button>` })}
     <div class="content">
       <p class="note" style="margin-top:0">처음 로그인한 선생님은 '승인 대기'로 들어옵니다. 눌러서 승인하고, 쓸 영역(학생·성적·수업…)과 권한 단계를 정하세요. 한 사람이 여러 영역을 가질 수 있습니다.</p>
       <div class="card" style="overflow:auto">${d ? table(d.users, cols, S.tU, { redraw: app.redraw, onRow: (u) => editUser(app, u) }) : html`<div class="loading">불러오는 중…</div>`}</div>
@@ -214,10 +214,10 @@ function editUser(app: App, u: User | null): void {
 function orgMain(app: App): TemplateResult {
   const o = S.org;
   const ws = app.me.workspaces.find((w) => w.id === app.ws)?.name ?? "";
-  if (!o) return html`${head({ crumb: "관리", title: "센터·학교·강사" })}<div class="loading">불러오는 중…</div>`;
+  if (!o) return html`${head({ title: "센터·학교·강사" })}<div class="loading">불러오는 중…</div>`;
   const cn = (id: number | null) => o.centers.find((c) => c.id === id)?.name ?? "—";
   const off = (a: boolean) => a ? nothing : html` <span class="chip">사용 안 함</span>`;
-  return html`${head({ crumb: "관리 · " + ws, title: "센터·학교·강사", chips: html`<span class="chip">${ws} 것만 보입니다</span>` })}
+  return html`${head({ title: "센터·학교·강사", chips: html`<span class="chip">${ws} 것만 보입니다</span>` })}
   <div class="content" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start">
     <div class="card"><div class="ch"><h3>센터</h3><div class="sp"></div><button class="btn sm" @click=${() => editOrg(app, "center", null)}>+ 추가</button></div>
       <div class="cb" style="padding:4px 8px">${o.centers.map((c) => html`<a class="item" @click=${() => editOrg(app, "center", c)}>${c.name}${off(c.active)}${c.kind === "past" ? html` <span class="chip">과거 자료용</span>` : nothing}</a>`)}</div></div>
@@ -274,7 +274,7 @@ function logsMain(app: App): TemplateResult {
     { key: "action", label: "무엇을", value: (r) => r.action, cell: (r) => html`<b>${r.action}</b>` },
     { key: "detail", label: "내용", value: (r) => JSON.stringify(r.detail), cell: (r) => html`<span class="note" style="word-break:break-word">${logDetail(r.detail, r.area, r.action, app.me)}</span>` },
   ];
-  return html`${head({ crumb: "관리", title: "변경 기록" })}<div class="content">
+  return html`${head({ title: "변경 기록" })}<div class="content">
     <div class="bar">
       <input class="sel" style="width:240px" aria-label="검색" placeholder="이름·이메일·내용 검색" .value=${S.q} @change=${(e: Event) => { S.q = (e.target as HTMLInputElement).value; void loadLogs(app); }}>
       <select class="sel" style="width:160px" aria-label="종류" @change=${(e: Event) => { S.act = (e.target as HTMLSelectElement).value; void loadLogs(app); }}>

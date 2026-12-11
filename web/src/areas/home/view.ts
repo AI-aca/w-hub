@@ -30,13 +30,12 @@ export const resetHome = () => { counts = null; };
 export function homeView(app: App): View {
   load(app);
   const c = counts?.ws === app.ws ? counts : null;
-  const ws = app.me.workspaces.find((w) => w.id === app.ws);
   const acc = app.me.access[app.ws] ?? {};
   const areas = app.me.areas.filter((a) => a.workspace_id === app.ws);
   const cname = (ids: number[] | null) => ids ? ids.map((id) => centersOf(app).find((x) => x.id === id)?.name ?? id).join("·") : "전체 센터";
   const menuOf = (area: string) => MENUS.find((m) => m.areas.includes(area));
   return {
-    main: html`${head({ crumb: ws?.name, title: `${app.me.user.name || "선생님"}님, 안녕하세요` })}
+    main: html`${head({ title: `${app.me.user.name || "선생님"}님, 안녕하세요` })}
     <div class="content">
       <div class="kpis">
         ${c?.students != null ? html`<a class="kpi link" href=${href(app.ws, "students")}><div class="k">학생</div><div class="v num">${c.students}명</div><div class="s">${cname(acc.students?.center_ids ?? null)}</div></a>` : nothing}

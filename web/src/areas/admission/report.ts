@@ -59,7 +59,7 @@ export function reportMain(app: App, sid: string, did0: string, mode0: string): 
   const did = Number(did0), mode: Mode = mode0 === "teacher" || mode0 === "admin" ? mode0 : "parent", key = `${did}/${mode}`;
   if (R.key !== key) { R.stop?.(); Object.assign(R, { key, data: null, err: "", busy: "", stop: null }); void load(app, did, mode); }
   const back = href(app.ws, "admission", sid);
-  if (R.err) return html`${head({ crumb: "입시 › 생기부 진단", title: "진단지를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${R.err}
+  if (R.err) return html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: "진단지를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${R.err}
     <div style="margin-top:12px"><a class="btn" href=${back}>학생 화면으로</a></div></div></div></div>`;
   const d = R.data;
   if (!d) return html`<div class="loading">불러오는 중…</div>`;
@@ -71,7 +71,7 @@ export function reportMain(app: App, sid: string, did0: string, mode0: string): 
   const tab = (m: Mode) => m === "admin" && !isAdmin
     ? html`<a role="tab" aria-selected="false" @click=${() => toast("관리자용 진단지는 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.", "bad")}>${MODE_KO[m]}</a>`
     : html`<a role="tab" aria-selected=${m === mode} class=${m === mode ? "on" : ""} href=${href(app.ws, "admission", sid, "report", String(a.id), m)}>${MODE_KO[m]}</a>`;
-  return html`${head({ crumb: "입시 › 생기부 진단", title: html`${name} 진단지`, chips: html`<span class="chip info">${MODE_KO[mode]}</span><span class="chip">반영 학기 ${TERM_UP[a.stage]}</span>` })}
+  return html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: html`${name} 진단지`, chips: html`<span class="chip info">${MODE_KO[mode]}</span><span class="chip">반영 학기 ${TERM_UP[a.stage]}</span>` })}
   <div class="content"><div class=${`dg${par ? "" : " lock"}`}>
     <div class="dg-bar noprint"><a href=${back}>← ${name} 학생</a><span class="sp"></span>
       ${a.has_file && a.record_file_id ? html`<button class="btn" @click=${() => openOriginal(a.record_file_id!)}>원본 생기부 PDF 열기</button>` : nothing}

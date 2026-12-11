@@ -34,7 +34,7 @@ const jobBusy = () => !!D.job && !["done", "failed", "stopped"].includes(D.job.s
 
 export function studentMain(app: App, id: string): TemplateResult {
   openStudent(app, id);
-  if (D.err) return html`${head({ crumb: "입시 › 생기부 진단", title: "학생을 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${D.err}
+  if (D.err) return html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: "학생을 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${D.err}
     <div style="margin-top:12px"><a class="btn" href=${href(app.ws, "admission")}>학생 목록으로</a></div></div></div></div>`;
   const d = D.data;
   if (!d || d.student.id !== id) return html`<div class="loading">불러오는 중…</div>`;
@@ -43,7 +43,7 @@ export function studentMain(app: App, id: string): TemplateResult {
   const last = d.diagnoses[0];
   const tabs = studentTabs(app, id);
   return html`${head({
-    crumb: "입시 › 생기부 진단", title: label(s),
+    crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: label(s),
     chips: html`${s.school_name ? html`<span class="chip">${sch(s.school_name)}</span>` : nothing}${cn ? html`<span class="chip">${cn}</span>` : nothing}
       ${d.regs.map((r) => html`<span class=${r.status === "active" ? "chip info" : "chip"}>입시 ${r.school_year}학년도${r.status === "done" ? " · 끝냄" : ""}</span>`)}`,
     actions: html`<a class="btn sm" href=${href(app.ws, "admission")}>← 학생 목록</a>`, tabs, tab: "record",

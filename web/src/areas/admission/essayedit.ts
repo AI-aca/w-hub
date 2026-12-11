@@ -29,15 +29,15 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
     void load(app, tid);
   }
   const d = E.data;
-  if (E.err && E.tid === tid) return html`${head({ crumb: "입시 › 자소서", title: "자소서를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${E.err}
+  if (E.err && E.tid === tid) return html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: "자소서를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${E.err}
     <div style="margin-top:12px"><a class="btn" href=${href(app.ws, "admission")}>학생 목록으로</a></div></div></div></div>`;
-  if (d && d.track_id === tid && d.student.id !== sid) return html`${head({ crumb: "입시 › 자소서", title: "자소서를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">주소의 학생과 입시 등록이 서로 맞지 않습니다. 학생 목록에서 다시 열어 주세요.
+  if (d && d.track_id === tid && d.student.id !== sid) return html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: "자소서를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">주소의 학생과 입시 등록이 서로 맞지 않습니다. 학생 목록에서 다시 열어 주세요.
     <div style="margin-top:12px"><a class="btn" href=${href(app.ws, "admission")}>학생 목록으로</a></div></div></div></div>`;
   if (!d || d.track_id !== tid) return html`<div class="loading">불러오는 중…</div>`;
   const ed = can(app, "admission", "editor"), admin = can(app, "admission", "admin"), p = d.profile, open = d.track_status === "active" && d.student_status === "active";
   const it = cur();
   return html`${head({
-    crumb: "입시 › 자소서", title: `${label(d.student)} 자소서`,
+    crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: `${label(d.student)} 자소서`,
     chips: html`<span class="chip info">입시 ${d.school_year}학년도</span>${d.student.school_name ? html`<span class="chip">${sch(d.student.school_name)}</span>` : nothing}
       <span class=${STATUS_CLS[p.essay_status] ?? "chip"}>${p.essay_status}</span>${p.essay_teacher_lock ? html`<span class="chip warn">🔒 선생님 잠금</span>` : nothing}`,
     actions: html`<a class="btn sm" href=${href(app.ws, "admission")}>← 학생 목록</a>`, tabs: essayTabs(app, sid, tid), tab: "essay",
@@ -160,7 +160,7 @@ async function unlockFinal(app: App): Promise<void> {
 /** 다른 학생 자소서를 고치다 저장하지 않은 채 이 학생을 열 때 */
 function otherDirty(app: App, tid: number): TemplateResult {
   const d = E.data!;
-  return html`${head({ crumb: "입시 › 자소서", title: "저장하지 않은 글이 있습니다" })}<div class="content"><div class="card"><div class="cb">
+  return html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: "저장하지 않은 글이 있습니다" })}<div class="content"><div class="card"><div class="cb">
     <p style="margin-top:0">${label(d.student)} 학생 자소서에 저장하지 않은 고친 글이 있습니다. 먼저 돌아가 저장하거나, 버리고 이 학생을 여세요.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn pri" href=${href(app.ws, "admission", d.student.id, "essay", String(d.track_id))}>${label(d.student)} 학생으로 돌아가기</a>
       <button class="btn" @click=${() => { E.texts = {}; E.fbs = {}; void load(app, tid); }}>고친 글 버리고 열기</button></div></div></div></div>`;

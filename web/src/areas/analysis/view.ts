@@ -24,7 +24,7 @@ export const PAPER_SCREENS = [{ key: "input", label: "문항 입력" }, { key: "
 /** want = 이 파일의 탭 키(shell/naesin.ts 가 주소에서 바꿔 넘김), cond = 조건 줄(shell/naesin.ts 가 그림) */
 export function analysisView(app: App, want: string, cond: (tab: string) => TemplateResult): View {
   if (A.ws !== app.ws) resetA(app.ws);
-  const empty = (msg: string) => ({ main: html`${head({ crumb: "내신 › 기출 분석", title: "기출 분석" })}<div class="content"><div class="card"><div class="empty">${msg}</div></div></div>` });
+  const empty = (msg: string) => ({ main: html`${head({ title: "기출 분석" })}<div class="content"><div class="card"><div class="empty">${msg}</div></div></div>` });
   if (A.err && !A.boot) return empty(A.err);
   if (!A.boot) { void loadBoot(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
   const b = A.boot;
@@ -65,11 +65,9 @@ function guide(): TemplateResult {
 
 function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
   const adm = can(app, "analysis", "admin");
-  const sc = schoolOf();
-  const title = picked() ? `${sc?.name ?? ""} ${A.grade}학년 ${A.sem}학기 ${A.period}고사` : `${A.year}학년도 기출 분석`;
-  const scr = PAPER_SCREENS.find((t) => t.key === tab)?.label ?? "";
+  // 제목 = 화면 이름(무엇을 보는지는 조건 줄이 보인다 — 화면_기준 3장 3번)
   const hd = head({
-    crumb: `내신 › 기출 분석 › ${scr}`, title, cond,
+    title: PAPER_SCREENS.find((t) => t.key === tab)?.label ?? "기출 분석", cond,
     actions: html`<button class="btn" @click=${analysisHelp}>사용법 안내</button>`,
   });
   const body = (t: TemplateResult) => html`${hd}<div class="content ana">${t}</div>`;

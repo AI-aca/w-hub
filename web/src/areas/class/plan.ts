@@ -94,7 +94,7 @@ export function planMain(app: App, cat: Cat): TemplateResult {
             ${ed ? html`<button class="star ${cur?.important ? "on" : ""}" title="중요 표시" aria-label="중요 표시" aria-pressed=${cur?.important ? "true" : "false"}
               @click=${() => saveCell(app, w, s, k, { toggleStar: true })}>${cur?.important ? "★" : "☆"}</button>` : nothing}</td>`;
         })}</tr>`)}</tbody></table></div>`;
-  return html`${head({ cond: classCond(app), crumb: "실전특강 › 수업", title: "진도", tabs: innerTabs(app, "plan"), tab: cat === "수학" ? "math" : "science", chips: html`<span class="chip">${weeks.length}주</span>`,
+  return html`${head({ cond: classCond(app), title: "진도", tabs: innerTabs(app, "plan"), tab: cat === "수학" ? "math" : "science", chips: html`<span class="chip">${weeks.length}주</span>`,
     actions: ed ? html`<button class="btn pri" @click=${() => editWeek(app, cat, null)}>+ 주차 추가</button>` : undefined })}
   <div class="content">${controls}${grid}<div class="note" style="margin-top:8px">칸에 쓰고 다른 곳을 누르면 그 칸만 저장됩니다. 주차 이름을 누르면 바꾸거나 삭제할 수 있습니다.</div></div>`;
 }

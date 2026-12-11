@@ -484,8 +484,9 @@ test("문항 리포트: 요약·도넛·문항 표·총평, 범례 글자는 기
 test("출제 통계: 사이드바 값이 기본 조건 → 시험 수·문항 수·그래프 6개, 조건 바꾸기, 이미지 파일 이름", async ({ page }) => {
   await open(page, "an-vw@test.kr", "stats");
   const main = page.locator(".main");
-  await expect(main.locator(".an-kpis")).toContainText("1시험 수");
-  await expect(main.locator(".an-kpis")).toContainText("3총 문항 수");
+  // 숫자 카드는 같이 쓰는 부품(.kpis) 하나 — 이름(.k) 다음 숫자(.v)
+  await expect(main.locator(".kpis")).toContainText("시험 수1");
+  await expect(main.locator(".kpis")).toContainText("총 문항 수3");
   await expect(main.locator(".an-chart")).toHaveCount(6);
   await expect(main.locator(".an-chart h4").first()).toHaveText("형태 비율");
   await shot(page, "97_분석_출제통계");
@@ -497,7 +498,7 @@ test("출제 통계: 사이드바 값이 기본 조건 → 시험 수·문항 �
   expect(got[0].suggestedFilename()).toBe(`${year}학년도_문항중_2학년_1학기_중간_수학_출제통계_흰배경.png`);
   if (shots) await got[0].saveAs(`${shots}/98_분석_출제통계_저장_흰배경.png`);
   await main.getByLabel("중간/기말").selectOption("기말");
-  await expect(main.locator(".an-kpis")).toContainText("0시험 수");
+  await expect(main.locator(".kpis")).toContainText("시험 수0");
   await expect(main.getByRole("button", { name: "이미지로 저장" })).toBeDisabled();
 });
 

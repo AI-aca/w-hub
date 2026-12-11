@@ -30,13 +30,13 @@ async function load(app: App, key: string, classId: number): Promise<void> {
 export function dashMain(app: App, cPart?: string, sPart?: string): TemplateResult {
   const cls = classes();
   const k = cls.find((c) => c.id === Number(cPart)) ?? cls[0];
-  if (!k) return html`${head({ cond: classCond(app), crumb: "실전특강 › 평가", title: "평가 대시보드" })}<div class="content"><div class="empty">반이 없습니다.</div></div>`;
+  if (!k) return html`${head({ cond: classCond(app), title: "평가 대시보드" })}<div class="content"><div class="empty">반이 없습니다.</div></div>`;
   const key = `${S.termId}:${k.id}`;
   if (D.key !== key || D.dirty !== weeklyDirty.n) void load(app, key, k.id);
   const to = (c: number, s = "") => go(app.ws, "class", String(S.termId), "dash", String(c), ...(s ? [s] : []));
   const d = D.key === key ? D.data : null;
   const subj = (id: number | null) => d?.subjects.find((s) => s.id === id)?.name ?? "";
-  return html`${head({ cond: classCond(app), crumb: "실전특강 › 평가", title: "평가 대시보드",
+  return html`${head({ cond: classCond(app), title: "평가 대시보드",
     chips: html`<div class="seg" role="tablist" aria-label="반">${cls.map((c) => html`<button role="tab" class=${c.id === k.id ? "on" : ""} @click=${() => to(c.id)}>${c.name}</button>`)}</div>` })}
   <div class="content">${D.err ? html`<div class="card"><div class="empty">${D.err}</div></div>` : !d ? html`<div class="loading">계산 중…</div>` : body(app, d, k.name, sPart, (s) => to(k.id, s), subj, () => app.redraw())}</div>`;
 }
