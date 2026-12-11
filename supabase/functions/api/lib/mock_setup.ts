@@ -7,11 +7,13 @@ import { areasOf, convOf, type Exam, type Item, type Subj, SUBJ, SUBJ_KO } from 
 
 export const MAX_ITEMS = 200, MAX_CUTS = 20, MAX_AREAS = 10;
 
-export const yearOf = (v: unknown) => { const n = Number(v); if (!Number.isInteger(n) || n < 2000 || n > 2100) fail("학년도는 2000~2100 입니다."); return n; };
-export const roundOf = (v: unknown) => { const n = Number(v); if (!Number.isInteger(n) || n < 1 || n > 99) fail("차수는 1~99 입니다."); return n; };
+/** 숫자·숫자 글자만 숫자로(참·거짓·배열·객체는 NaN → 거절. Number(true) = 1 · Number([3]) = 3 처럼 읽히지 않게 — 검수 K5wP 낮음-1, itemMaxIn 과 같은 기준) */
+const numOf = (v: unknown) => (typeof v === "number" || typeof v === "string" ? Number(v) : NaN);
+export const yearOf = (v: unknown) => { const n = numOf(v); if (!Number.isInteger(n) || n < 2000 || n > 2100) fail("학년도는 2000~2100 입니다."); return n; };
+export const roundOf = (v: unknown) => { const n = numOf(v); if (!Number.isInteger(n) || n < 1 || n > 99) fail("차수는 1~99 입니다."); return n; };
 export const numOrNull = (v: unknown, what: string) => {
   if (v == null || v === "") return null;
-  const n = Number(v);
+  const n = numOf(v);
   if (!Number.isFinite(n) || n < 0 || n > 10000) fail(`${what} 값이 올바르지 않습니다.`);
   return n;
 };

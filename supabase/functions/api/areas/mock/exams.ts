@@ -8,7 +8,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { sameVer, ymdDate } from "../../lib/scope.ts";
-import { fail, str } from "../../lib/util.ts";
+import { fail, numIn, str } from "../../lib/util.ts";
 import { ITEM_NO, R9 } from "../../lib/mock_calc.ts";
 import { clearOldLink, DEF_AREAS, DEF_CUTS, examOf, type Item, loadSheet, sheetOut, SUBJ, type Subj, SUBJ_KO } from "../../lib/mock_data.ts";
 import { areasIn, convIn, dupRound, ensureSections, lockRound, MAX_CUTS, MAX_ITEMS, numOrNull, roundOf, setLog, yearOf } from "../../lib/mock_setup.ts";
@@ -30,7 +30,7 @@ export function itemsIn(raw: unknown, areas: string[], s: Subj): ItemIn[] {
     if (area && !areas.includes(area)) fail(`${SUBJ_KO[s]} 문항 ${no} 의 영역 '${area}' 이 영역 목록에 없습니다.`);
     const max = Number(x?.max ?? 0);
     if (!Number.isFinite(max) || max < 0 || max > 999) fail(`${SUBJ_KO[s]} 문항 ${no} 의 배점이 올바르지 않습니다.`);
-    return { id: x?.id == null || x?.id === "" ? null : Number(x.id), no, area, max: Math.round(max * 10) / 10 };
+    return { id: x?.id == null || x?.id === "" ? null : numIn(x.id, "문항 번호"), no, area, max: Math.round(max * 10) / 10 };
   });
 }
 export const sameItems = (a: Item[], b: ItemIn[]) => a.length === b.length && a.every((x, i) => x.id === b[i].id && x.no === b[i].no && x.area === b[i].area && R9(x.max) === R9(b[i].max));

@@ -495,4 +495,143 @@ Deno.test({ name: "속도 1 재기: 응시 150명 × 문항 400개(수학 200·�
   console.log(`  150명×400문항: mockGet ${g.bytes.toLocaleString()}바이트 ${g.ms.toFixed(0)}ms · mockChanged(한 칸) ${c.bytes.toLocaleString()}바이트 ${c.ms.toFixed(0)}ms (5번 중 가운데 값, 로컬 DB)`);
 }});
 
+// ---- 검수 K5wP 고침(고치기 전에는 실패, 고친 뒤 통과). 시험은 2044학년도(위 시험들과 겹치지 않게) ----
+const BAD_NUMS: unknown[] = [true, false, [], [1], {}, 1.5, "abc", -1, 0, 1e20];
+const allVer = async () => JSON.stringify(await sql`select id::int as id, ver, config, school_year, round from assess.assessments where kind = 'mock' order by id`);
+const logCount = async () => (await sql`select count(*)::int as n from assess.attempt_log`)[0].n as number;
+
+Deno.test({ name: "검수 K5wP 중간-1: 시험 번호(그리고 응시 줄·문항·기록 번호)가 참·거짓·배열·객체·소수·글자·0·음수·1e20 이면 모든 동작 400(500 없음, 아무것도 안 바뀜), 숫자 글자는 그대로 받음", ...opts, fn: async () => {
+  const id = ok200(await W(T.adm, "mockCreate", { school_year: 2044, round: 1, title: "번호 검사" })).id;
+  I.k = id;
+  const it = ok200(await W(T.adm, "mockItemAdd", { id, subject: "math", items: [{ no: "1", area: "대수", max: 10 }] })).items[0].id;
+  const att = taker(ok200(await W(T.ed, "mockTakerAdd", { id, student_ids: [S.가] })), "가").id;
+  ok200(await W(T.adm, "mockCell", { id, attempt_id: att, item_id: it, value: 3, from: null }));
+  const [lg] = await sql`select id::int as id from assess.attempt_log where assessment_id = ${id} and field = 'score' order by id desc limit 1`;
+  const g = await get("adm", id);
+  const withId: [string, (x: unknown) => J][] = [
+    ["mockGet", (x) => ({ id: x })], ["mockRev", (x) => ({ id: x })], ["mockStudents", (x) => ({ id: x })],
+    ["mockLog", (x) => ({ id: x })], ["mockLog", (x) => ({ id: x, v: 2 })], ["mockChanged", (x) => ({ id: x })],
+    ["mockCell", (x) => ({ id: x, attempt_id: att, item_id: it, value: 4, from: 3 })],
+    ["mockPaste", (x) => ({ id: x, cells: [{ attempt_id: att, item_id: it, value: 4, from: 3 }] })],
+    ["mockTakerAdd", (x) => ({ id: x, student_ids: [S.나] })],
+    ["mockTakerSave", (x) => ({ id: x, attempt_id: att, ver: taker(g, "가").ver, grade: "중1" })],
+    ["mockTakerDelete", (x) => ({ id: x, attempt_id: att })],
+    ["mockRevert", (x) => ({ id: x, log_id: lg.id })],
+    ["mockConfigSave", (x) => ({ id: x, ...cfgOf(g), memo: "바뀌면 안 됨" })],
+    ["mockDelete", (x) => ({ id: x, ver: g.exam.ver })],
+    ["mockCreate", (x) => ({ school_year: 2044, round: 9, copy_from: x })],
+    ...SETUP_ACTIONS.map(([a, b]) => [a, (x: unknown) => ({ ...b(), id: x })] as [string, (x: unknown) => J]),
+  ];
+  // 다른 번호 인자(시험 번호는 맞게): 응시 줄·문항·기록 번호, 붙여넣기 칸 번호, 통째 저장의 문항 번호
+  const other: [string, (x: unknown) => J][] = [
+    ["mockCell", (x) => ({ id, attempt_id: x, item_id: it, value: 4, from: 3 })], ["mockCell", (x) => ({ id, attempt_id: att, item_id: x, value: 4, from: 3 })],
+    ["mockPaste", (x) => ({ id, cells: [{ attempt_id: x, item_id: it, value: 4, from: 3 }] })], ["mockPaste", (x) => ({ id, cells: [{ attempt_id: att, item_id: x, value: 4, from: 3 }] })],
+    ["mockTakerSave", (x) => ({ id, attempt_id: x, ver: taker(g, "가").ver, grade: "중1" })], ["mockTakerDelete", (x) => ({ id, attempt_id: x })],
+    ["mockRevert", (x) => ({ id, log_id: x })],
+    ["mockConfigSave", (x) => ({ id, ...cfgOf(g), items: { ...g.items, math: g.items.math.map((m: J) => ({ ...m, id: x })) } })],
+  ];
+  const v0 = await allVer(), n0 = await logCount();
+  let n = 0;
+  for (const [a, b] of [...withId, ...other]) {
+    for (const x of BAD_NUMS) {
+      const r = await W(T.adm, a, b(x));
+      eq(r.status, 400, `${a} ${JSON.stringify(b(x)).slice(0, 80)} → ${r.status} ${JSON.stringify(r.json)}`);
+      n++;
+    }
+  }
+  for (const [a, x] of [["mockPaste", null], ["mockPaste", "칸"], ["mockPaste", [1]]] as [string, unknown][]) eq((await W(T.adm, a, { id, cells: [x] })).status, 400, `붙여넣기 칸 모양 ${JSON.stringify(x)}`);
+  eq([await allVer(), await logCount()], [v0, n0], `거절된 ${n}개 요청은 어느 시험도(1번 시험 포함) 바꾸지 않음`);
+  // 지금 화면 호환: 숫자 글자 번호는 그대로
+  eq(ok200(await W(T.vw, "mockGet", { id: String(id) })).exam.id, id);
+  eq(ok200(await W(T.ed, "mockCell", { id: String(id), attempt_id: String(att), item_id: String(it), value: 4, from: 3 })).value, 4);
+  eq(code(await W(T.adm, "mockGet", {})), [400, "bad_request"], "시험 번호 없음은 지금처럼 400");
+}});
+
+Deno.test({ name: "검수 K5wP 중간-2: can_undo 와 되돌리기가 같은 검사 — 배점을 줄여 '이전' 값이 넘치면 둘 다 안 됨, 배점을 되돌리면 둘 다 됨, 지운 문항 기록도 둘 다 안 됨", ...opts, fn: async () => {
+  const id = ok200(await W(T.adm, "mockCreate", { school_year: 2044, round: 2, title: "되돌리기" })).id;
+  const its = ok200(await W(T.adm, "mockItemAdd", { id, subject: "math", items: [{ no: "1", area: "대수", max: 10 }, { no: "2", area: "대수", max: 10 }] })).items.map((x: J) => x.id);
+  const att = taker(ok200(await W(T.ed, "mockTakerAdd", { id, student_ids: [S.가] })), "가").id;
+  ok200(await W(T.ed, "mockCell", { id, attempt_id: att, item_id: its[0], value: 10, from: null }));
+  ok200(await W(T.ed, "mockCell", { id, attempt_id: att, item_id: its[0], value: 5, from: 10 }));
+  const last = async (item: number) => (ok200(await W(T.adm, "mockLog", { id, v: 2, kind: "score", attempt_id: att })).rows as J[]).find((r) => r.item_id === item && r.kind === "score")!;
+  let r = await last(its[0]);
+  eq([r.before, r.after, r.can_undo], [10, 5, true], "배점 10: 10 → 5 기록은 되돌릴 수 있음");
+  ok200(await W(T.adm, "mockItemCell", { id, item_id: its[0], field: "max", value: 8, from: 10 }));
+  r = await last(its[0]);
+  eq(r.can_undo, false, "배점을 8로 줄이면 '이전' 10 이 넘치므로 can_undo false");
+  eq(code(await W(T.adm, "mockRevert", { id, log_id: r.id })), [400, "bad_score"], "되돌리기도 같은 까닭으로 거절");
+  ok200(await W(T.adm, "mockItemCell", { id, item_id: its[0], field: "max", value: 10, from: 8 }));
+  r = await last(its[0]);
+  eq(r.can_undo, true, "배점을 10으로 되돌리면 다시 true");
+  eq(ok200(await W(T.adm, "mockRevert", { id, log_id: r.id })).value, 10, "되돌리기도 됨");
+  // 지운 문항의 기록: 둘 다 안 됨
+  ok200(await W(T.ed, "mockCell", { id, attempt_id: att, item_id: its[1], value: 7, from: null }));
+  const r2 = await last(its[1]);
+  eq(r2.can_undo, true);
+  ok200(await W(T.adm, "mockItemDelete", { id, item_id: its[1], confirm: true }));
+  const gone = (ok200(await W(T.adm, "mockLog", { id, v: 2, kind: "score" })).rows as J[]).find((x) => x.id === r2.id)!;
+  eq(gone.can_undo, false, "지운 문항 기록은 can_undo false");
+  eq((await W(T.adm, "mockRevert", { id, log_id: r2.id })).status, 400, "되돌리기도 거절(문항을 지우면 기록의 문항 번호가 비어 되돌릴 칸 기록이 아님)");
+  // 한 시험의 모든 점수 기록: can_undo 가 true 인 줄은 모두 되돌리기 전 검사를 통과하는 상태(배점 넘침 없음)
+  for (const x of (ok200(await W(T.adm, "mockLog", { id, v: 2, kind: "score" })).rows as J[]).filter((x) => x.can_undo)) {
+    const [it] = await sql`select max::float as max from assess.items where id = ${x.item_id}`;
+    ok(x.before == null || Number(x.before) <= it.max, `can_undo 인 기록 ${x.id} 의 이전 값이 지금 배점 안`);
+  }
+}});
+
+Deno.test({ name: "검수 K5wP 낮음-1: 학년도·차수·커트라인 값이 참·거짓·배열이면 400(시험 칸·커트라인 칸·줄 더하기·표 붙여넣기·통째 저장·만들기), 숫자·숫자 글자·빈 값은 그대로", ...opts, fn: async () => {
+  const id = ok200(await W(T.adm, "mockCreate", { school_year: "2044", round: "3", title: "값 검사" })).id; // 숫자 글자 그대로 받음(지금 만들기 화면은 숫자)
+  let g = await get("adm", id);
+  eq([g.exam.school_year, g.exam.round], [2044, 3]);
+  const cut = g.cutoffs[0].id;
+  const v0 = await allVer(), n0 = await logCount();
+  const bad: [string, J][] = [];
+  for (const x of [true, false, [3], [2047], {}]) {
+    bad.push(["mockExamCell", { id, field: "round", value: x, from: 3 }], ["mockExamCell", { id, field: "school_year", value: x, from: 2044 }]);
+    bad.push(["mockCutoffCell", { id, cutoff_id: cut, field: "math", value: x, from: null }], ["mockCutoffCell", { id, cutoff_id: cut, field: "sci", value: x, from: null }]);
+    bad.push(["mockCutoffAdd", { id, rows: [{ name: "불린", math: x, sci: null }] }], ["mockCutoffAdd", { id, rows: [{ name: "불린", math: null, sci: x }] }]);
+    bad.push(["mockSetupPaste", { id, cells: [{ table: "cutoff", row_id: cut, field: "math", value: x, from: null }] }]);
+    bad.push(["mockConfigSave", { id, ...cfgOf(g), cutoffs: [{ name: "불린", math: x, sci: null }] }], ["mockConfigSave", { id, ...cfgOf(g), round: x }], ["mockConfigSave", { id, ...cfgOf(g), school_year: x }]);
+    bad.push(["mockCreate", { school_year: x, round: 8 }], ["mockCreate", { school_year: 2044, round: x }]);
+    bad.push(["mockTrend", { school_year: x }]);
+  }
+  for (const [a, b] of bad) eq((await W(T.adm, a, b)).status, 400, `${a} ${JSON.stringify(b).slice(0, 120)}`);
+  eq([await allVer(), await logCount()], [v0, n0], `거절된 ${bad.length}개 요청은 아무것도 바꾸지 않음`);
+  // 지금 화면이 보내는 모양: 숫자, 숫자 글자, 빈 값(→ 빈칸)
+  eq(ok200(await W(T.adm, "mockCutoffCell", { id, cutoff_id: cut, field: "math", value: 12.5, from: null })).value, 12.5);
+  eq(ok200(await W(T.adm, "mockCutoffCell", { id, cutoff_id: cut, field: "math", value: "13", from: 12.5 })).value, 13);
+  eq(ok200(await W(T.adm, "mockCutoffCell", { id, cutoff_id: cut, field: "math", value: "", from: 13 })).value, null);
+  eq(ok200(await W(T.adm, "mockExamCell", { id, field: "round", value: "4", from: 3 })).value, 4);
+  g = await get("adm", id);
+  const saved = ok200(await W(T.adm, "mockConfigSave", { id, ...cfgOf(g), school_year: 2044, round: 4, cutoffs: [{ name: "가", math: 10, sci: null }, { name: "나", math: "", sci: "20.5" }] }));
+  eq(saved.cutoffs.map((c: J) => [c.math, c.sci, c.total]), [[10, null, 10], [null, 20.5, 20.5]]);
+}});
+
+Deno.test({ name: "검수 K5wP 낮음-2: 홈 '이어서 하기' — 시험 만들기·설정 저장·응시자 넣기 직후 이름이 99cfe4e 그대로, 새 설정 칸 동작은 '성적 입력'으로 안 나옴, 점수 칸은 '성적 입력'", ...opts, fn: async () => {
+  const top = async () => { const r = ok200(await W(T.adm2, "homeData")).recent as J[]; return r[0] ? { did: r[0].did, id: r[0].go?.params?.id } : null; };
+  const id = ok200(await W(T.adm2, "mockCreate", { school_year: 2044, round: 5, title: "홈" })).id;
+  eq(await top(), { did: "모의 시험 만들기", id });
+  ok200(await W(T.adm2, "mockConfigSave", { id, ...cfgOf(await get("adm2", id)), memo: "설정" }));
+  eq(await top(), { did: "모의 시험 설정", id });
+  ok200(await W(T.adm2, "mockTakerAdd", { id, student_ids: [S.가] }));
+  eq(await top(), { did: "모의 응시자 넣기", id });
+  // 새 설정 동작 11개(바뀐 줄 받기 포함)는 core.audit_log 에 남기지 않으므로 홈에 새 줄을 만들지 않고, '성적 입력'으로도 바뀌지 않음
+  const it = ok200(await W(T.adm2, "mockItemAdd", { id, subject: "math", items: [{ no: "1", area: "대수", max: 10 }, { no: "2", area: "대수", max: 10 }] })).items.map((x: J) => x.id);
+  const cut = (await get("adm2", id)).cutoffs;
+  ok200(await W(T.adm2, "mockExamCell", { id, field: "memo", value: "칸", from: "설정" }));
+  ok200(await W(T.adm2, "mockItemCell", { id, item_id: it[0], field: "max", value: 9, from: 10 }));
+  ok200(await W(T.adm2, "mockItemMove", { id, item_id: it[0], dir: "down", over: it[1] }));
+  ok200(await W(T.adm2, "mockItemDelete", { id, item_id: it[1] }));
+  ok200(await W(T.adm2, "mockCutoffCell", { id, cutoff_id: cut[0].id, field: "math", value: 1, from: null }));
+  const nc = ok200(await W(T.adm2, "mockCutoffAdd", { id, rows: [{ name: "홈 줄" }] })).cutoffs;
+  ok200(await W(T.adm2, "mockCutoffMove", { id, cutoff_id: cut[0].id, dir: "down", over: cut[1].id }));
+  ok200(await W(T.adm2, "mockCutoffDelete", { id, cutoff_id: nc[nc.length - 1].id }));
+  ok200(await W(T.adm2, "mockSetupPaste", { id, cells: [{ table: "item", row_id: it[0], field: "max", value: 8, from: 9 }] }));
+  ok200(await W(T.adm2, "mockChanged", { id }));
+  eq(await top(), { did: "모의 응시자 넣기", id }, "설정 칸 동작 뒤에도 '성적 입력'이 아님");
+  const att = taker(await get("adm2", id), "가").id;
+  ok200(await W(T.adm2, "mockCell", { id, attempt_id: att, item_id: it[0], value: 3, from: null }));
+  eq(await top(), { did: "성적 입력", id }, "점수 칸은 지금처럼 '성적 입력'");
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

@@ -3,7 +3,7 @@
 //       attempts(응시 줄: 명부 학생 = student_id, 보존용 기록 = student_id 없이 taker_name) · item_scores(값 있는 칸만 행)
 import type { Tx } from "./db.ts";
 import type { MockExam, Num } from "./mock_calc.ts";
-import { fail } from "./util.ts";
+import { fail, numIn } from "./util.ts";
 
 export const SUBJ = ["math", "sci"] as const;
 export type Subj = typeof SUBJ[number];
@@ -37,8 +37,9 @@ export interface Sheet {
  *  lock = 쓰기 액션: 시험 줄을 먼저 잠근다(for no key update). 모든 쓰기의 잠금 순서를 '시험 → 응시 줄 → 점수 → 과목 변경 번호' 하나로 맞춰,
  *  시험 설정 저장(문항 삭제)과 두 과목 붙여넣기가 겹쳐도 서로 기다리다 막히지(교착) 않고 차례로 처리된다. 읽기(mockGet 등)는 잠그지 않는다. */
 export async function examOf(tx: Tx, ws: string, id: unknown, lock = false): Promise<Exam> {
-  const n = Number(id);
-  if (!Number.isInteger(n)) fail("시험을 고르세요.");
+  // 정수(숫자 또는 숫자만 있는 글자)만: 참·거짓·배열은 1번 시험으로, 1e20 은 DB 범위 밖(500)으로 새지 않게 400(검수 K5wP 중간-1)
+  if (id == null || id === "") fail("시험을 고르세요.");
+  const n = numIn(id, "시험 번호");
   const [e] = lock
     ? await tx`select id::int as id, workspace_id, school_year, round, title, date::text as date, config, in_mock_total,
                       status, ver, updated_at, updated_by

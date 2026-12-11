@@ -5,13 +5,23 @@
 import type { Tx } from "./db.ts";
 import { fail, numIn, numOpt } from "./util.ts";
 import { type AreaAccess, inCenters, ROLE_RANK } from "./perm.ts";
-import { R9 } from "./mock_calc.ts";
+import { checkScore } from "./mock_calc.ts";
 import { SUBJ_KO, type Subj } from "./mock_data.ts";
 import { CUT_FIELD_KO, type CutField, ITEM_FIELD_KO, type ItemField } from "./mock_setcell.ts";
+import { sameNum } from "./mock_setup.ts";
 
 /** 지금 화면(옛 mockLog, 인자 없음)이 아는 기록만 — 새 종류가 옛 화면에 영어 이름으로 나가지 않게 */
 export const OLD_FIELDS = ["score", "paste", "revert", "import", "grade", "taker_delete"];
 export const UNDO_FIELDS = ["score", "paste", "revert", "import"];
+/** 칸 기록 하나를 지금 되돌릴 수 있는지(값 기준). 되돌리기(mockRevert)와 바뀐 내역의 can_undo 가 이 함수 하나를 써서 둘이 어긋나지 않는다(검수 K5wP 중간-2).
+ *  now = 지금 칸 값, max = 지금 문항 배점(문항이 지워진 기록은 두 쪽 모두 이 함수 전에 거름). null = 됨, 아니면 거절 이유 */
+export function undoWhy(l: { before: unknown; after: unknown }, now: number | null, max: number): { msg: string; status: number; code: string } | null {
+  const after = l.after == null ? null : Number(l.after), before = l.before == null ? null : Number(l.before);
+  if (!sameNum(now, after)) return { msg: "그 뒤에 이 칸이 또 바뀌었습니다. 칸 기록을 새로 불러온 뒤 다시 하세요.", status: 409, code: "cell_conflict" };
+  const c = checkScore(before, max);
+  if (!c.ok) return { msg: `되돌릴 값이 지금 배점에 맞지 않습니다(${c.err}).`, status: 400, code: "bad_score" };
+  return null;
+}
 const SCORE = ["score", "paste", "revert", "import", "taker_delete"], TAKER = ["taker_add", "taker_remove", "grade"];
 const SETUP_ONE = ["config_save", "exam_create", "exam_delete", "exam_import", "item_add", "item_delete", "item_move", "cutoff_add", "cutoff_delete", "cutoff_move"];
 export const GROUPS = { score: "점수", taker: "응시자", setup: "시험 설정" } as const;
@@ -46,7 +56,7 @@ const cutText = (x: J) => `수학 ${x.math ?? "빈칸"} · 과학 ${x.sci ?? "�
 
 interface Raw {
   id: number; attempt_id: number | null; item_id: number | null; field: string; before: unknown; after: unknown; at: string; email: string; by_name: string;
-  live: boolean; keep: boolean | null; center_id: number | null; s_name: string | null; i_no: string | null; i_key: string | null; now_v: number | null; gone: unknown;
+  live: boolean; keep: boolean | null; center_id: number | null; s_name: string | null; i_no: string | null; i_key: string | null; i_max: number | null; now_v: number | null; gone: unknown;
 }
 /** 한 줄 → 화면 모양 */
 function rowOut(r: Raw, adm: boolean, a: AreaAccess) {
@@ -85,8 +95,7 @@ function rowOut(r: Raw, adm: boolean, a: AreaAccess) {
   // 누구 줄인가: 지금 있는 응시 줄 → 명부 학생 이름(번호)·보존용 기록, 지운 응시 줄 → 지울 때 남긴 학생(같은 저장의 응시자 삭제 기록)
   const keep = r.live ? r.keep : (gone.keep as boolean | undefined) ?? (f === "taker_remove" ? b.keep as boolean : null);
   const who = r.s_name ? r.s_name : keep ? "보존용 기록" : groupOf(f) === "setup" ? "" : r.live ? "" : "(삭제한 응시자)";
-  const undo = UNDO_FIELDS.includes(f) && r.live && r.i_no != null && adm && inCenters(a, r.center_id)
-    && (r.after == null ? r.now_v == null : r.now_v != null && R9(Number(r.after)) === R9(r.now_v));
+  const undo = UNDO_FIELDS.includes(f) && r.live && r.i_no != null && r.i_max != null && adm && inCenters(a, r.center_id) && undoWhy(r, r.now_v ?? null, r.i_max) === null;
   return {
     id: r.id, at: r.at, email: r.email, by_name: r.by_name, kind: f, group: groupOf(f), group_ko: GROUPS[groupOf(f)], kind_ko, field_ko, who,
     attempt_id: r.attempt_id, item_id: r.item_id, before, after, can_undo: undo,
@@ -111,7 +120,7 @@ export async function logPage(tx: Tx, examId: number, a: AreaAccess, o: LogOpts)
     select l.id::int as id, l.attempt_id::int as attempt_id, l.item_id::int as item_id, l.field, l.before, l.after, l.at, l.email, coalesce(u.name, '') as by_name,
            (t.id is not null) as live, case when t.id is null then null else t.student_id is null end as keep, t.center_id::int as center_id,
            st.name || case when st.name_no > 0 then st.name_no::text else '' end as s_name,
-           i.no as i_no, sec.key as i_key, sc.score::float as now_v, g.before as gone
+           i.no as i_no, sec.key as i_key, i.max::float as i_max, sc.score::float as now_v, g.before as gone
     from assess.attempt_log l
       left join assess.attempts t on t.id = l.attempt_id
       left join lateral (select r.before from assess.attempt_log r where l.field = 'taker_delete' and l.attempt_id is null and r.assessment_id = l.assessment_id

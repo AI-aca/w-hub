@@ -48,6 +48,8 @@ export const ALLOW = new Map<string, Rule>([
 ]);
 /** 모의고사·내신 칸 하나하나 고친 기록(assess.attempt_log)은 동작 이름 없이 시험 번호로: '성적 입력' */
 export const CELL_DID = "성적 입력";
+/** 모의고사 attempt_log 가운데 '성적 입력'으로 볼 종류: 점수 칸 저장·붙여넣기·되돌리기·엑셀 올리기 */
+const MOCK_CELL_FIELDS = ["score", "paste", "revert", "import"];
 /** 문항 입력 칸·줄 자동 저장 기록(exam_analysis.paper_log, 0019)은 시험 번호로 묶어 '문항 입력' */
 export const PAPER_CELL_DID = "문항 입력";
 
@@ -83,9 +85,11 @@ export async function recent(tx: Tx, ws: string, email: string, S: Scope, max: n
   const rules = [...ALLOW].filter(([, r]) => A[r.area] && (r.area !== "admission" || ws === "weiz"));
   const names = [...new Set(rules.map(([k]) => k.split("|")[1]))], areas = [...new Set(rules.map(([, r]) => r.area))];
   const mockOk = !!A.scores_mock, naeOk = !!A.scores_naesin && S.naesin.length > 0;
+  // 모의고사는 점수 입력 계열 기록만 '성적 입력'(검수 K5wP 낮음-2). 시험 만들기·설정·응시자 넣기/삭제도 같은 표에 남지만(서버 바탕 4)
+  //   그것들은 core.audit_log 줄(모의 시험 만들기 등)로 나온다 — 같은 시각이면 앞에 둔 이 후보가 이겨 이름이 '성적 입력'으로 바뀌지 않게
   const cells = mockOk || naeOk ? await tx`select max(l.at) as at, x.id::int as id, x.kind from assess.attempt_log l join assess.assessments x on x.id = l.assessment_id
     where l.email = ${email} and x.workspace_id = ${ws} and x.status = 'active' and l.at > now() - interval '30 days'
-      and ((${mockOk} and x.kind = 'mock') or (${naeOk} and x.kind = 'naesin' and x.center_id = any(${S.naesin}::bigint[])))
+      and ((${mockOk} and x.kind = 'mock' and l.field = any(${MOCK_CELL_FIELDS})) or (${naeOk} and x.kind = 'naesin' and x.center_id = any(${S.naesin}::bigint[])))
     group by x.id, x.kind order by 1 desc limit ${READ_CELLS}` : [];
   const cand: Cand[] = cells.map((c) => ({ at: iso(c.at), did: CELL_DID, area: c.kind === "mock" ? "scores_mock" : "scores_naesin", kind: c.kind === "mock" ? "mock" : "naesin", a: c.id }));
   // 문항 입력 자동 저장(exam_analysis.paper_log, lib/paper_cells.ts)은 칸마다 기록이 남으므로 시험 번호로 묶어 30시험(칸 기록과 같은 방식, (email, at desc) 색인).

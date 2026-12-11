@@ -8,12 +8,12 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { type AreaAccess, inCenters, ROLE_RANK } from "../../lib/perm.ts";
 import { sameVer } from "../../lib/scope.ts";
-import { fail, str } from "../../lib/util.ts";
+import { fail, numIn, str } from "../../lib/util.ts";
 import { checkScore, R9 } from "../../lib/mock_calc.ts";
 import { bump, type Exam, examOf, MOCK_GRADES, sheetOut, type Subj } from "../../lib/mock_data.ts";
 import { trackList, tracksOf } from "../../lib/student_tracks.ts";
 import { setLog } from "../../lib/mock_setup.ts";
-import { logOpts, logPage, OLD_FIELDS } from "../../lib/mock_log.ts";
+import { logOpts, logPage, OLD_FIELDS, UNDO_FIELDS, undoWhy } from "../../lib/mock_log.ts";
 import syncActions from "./sync.ts";
 
 const AREA = "scores_mock";
@@ -26,7 +26,7 @@ async function attemptOf(tx: Tx, e: Exam, id: unknown, a: AreaAccess): Promise<A
   const [t] = await tx`select x.id::int as id, x.student_id::text as student_id, x.center_id::int as center_id, x.ver,
                               coalesce(s.name || case when s.name_no > 0 then s.name_no::text else '' end, '보존용 기록') as label
                        from assess.attempts x left join people.students s on s.id = x.student_id
-                       where x.id = ${Number(id)} and x.assessment_id = ${e.id} for update of x`;
+                       where x.id = ${numIn(id, "응시 줄 번호")} and x.assessment_id = ${e.id} for update of x`;
   if (!t) fail("이 시험의 응시 줄이 아닙니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
   canEdit(a, t as unknown as Att);
   return t as unknown as Att;
@@ -39,7 +39,7 @@ function canEdit(a: AreaAccess, t: Att): void {
 const MAX_PASTE = 5000;
 async function itemOf(tx: Tx, e: Exam, id: unknown) {
   const [i] = await tx`select i.id::int as id, i.no, i.max::float as max, s.key from assess.items i join assess.sections s on s.id = i.section_id
-                       where i.id = ${Number(id)} and i.assessment_id = ${e.id}`;
+                       where i.id = ${numIn(id, "문항 번호")} and i.assessment_id = ${e.id}`;
   if (!i) fail("이 시험의 문항이 아닙니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
   return i as unknown as { id: number; no: string; max: number; key: Subj };
 }
@@ -99,8 +99,12 @@ export default [
       const e = await examOf(tx, ws, body.id, true);
       const cells = (Array.isArray(body.cells) ? body.cells : []) as Record<string, unknown>[];
       if (!cells.length) fail("넣을 값이 없습니다.");
+      for (const x of cells) { // 번호는 정수만(참·배열·1e20 이 번호로 읽히거나 500 이 나지 않게 — 검수 K5wP 중간-1)
+        if (!x || typeof x !== "object" || Array.isArray(x)) fail("붙여넣을 칸 모양이 올바르지 않습니다.");
+        x.attempt_id = numIn(x.attempt_id, "응시 줄 번호"); x.item_id = numIn(x.item_id, "문항 번호");
+      }
       if (cells.length > MAX_PASTE) fail(`한 번에 붙여넣을 수 있는 칸은 ${MAX_PASTE}칸까지입니다(보낸 칸 ${cells.length}). 아무것도 넣지 않았습니다. 나눠서 붙여넣어 주세요.`, 400, "too_many");
-      const aids = [...new Set(cells.map((x) => Number(x.attempt_id)))].filter(Number.isInteger).sort((a, b) => a - b);
+      const aids = [...new Set(cells.map((x) => x.attempt_id as number))].sort((a, b) => a - b);
       const attRows = await tx`select x.id::int as id, x.student_id::text as student_id, x.center_id::int as center_id, x.ver,
                                       coalesce(s.name || case when s.name_no > 0 then s.name_no::text else '' end, '보존용 기록') as label
                                from assess.attempts x left join people.students s on s.id = x.student_id
@@ -262,14 +266,13 @@ export default [
     run: async ({ tx, ws, body, me, access }) => {
       const e = await examOf(tx, ws, body.id, true);
       const [l] = await tx`select attempt_id::int as attempt_id, item_id::int as item_id, field, before, after from assess.attempt_log
-                           where id = ${Number(body.log_id)} and assessment_id = ${e.id}`;
-      if (!l || l.attempt_id == null || l.item_id == null || !["score", "paste", "revert", "import"].includes(l.field)) fail("되돌릴 수 있는 칸 기록이 아닙니다.");
+                           where id = ${numIn(body.log_id, "기록 번호")} and assessment_id = ${e.id}`;
+      if (!l || l.attempt_id == null || l.item_id == null || !UNDO_FIELDS.includes(l.field)) fail("되돌릴 수 있는 칸 기록이 아닙니다.");
       const t = await attemptOf(tx, e, l.attempt_id, access!);
       const it = await itemOf(tx, e, l.item_id);
-      const now = await cur(tx, t.id, it.id), after = l.after == null ? null : Number(l.after), before = l.before == null ? null : Number(l.before);
-      if (!same(now, after)) fail("그 뒤에 이 칸이 또 바뀌었습니다. 칸 기록을 새로 불러온 뒤 다시 하세요.", 409, "cell_conflict");
-      const c = checkScore(before, it.max);
-      if (!c.ok) fail(`되돌릴 값이 지금 배점에 맞지 않습니다(${c.err}).`, 400, "bad_score");
+      const now = await cur(tx, t.id, it.id), before = l.before == null ? null : Number(l.before);
+      const why = undoWhy({ before: l.before, after: l.after }, now, it.max); // 바뀐 내역의 can_undo 와 같은 검사
+      if (why) fail(why.msg, why.status, why.code);
       await put(tx, e, t.id, it.id, now, before, me.email, "revert");
       await bump(tx, e.id, it.key, me.email);
       await log(tx, me.email, "모의 칸 되돌리기", { id: e.id, log_id: Number(body.log_id) }, ws, AREA);
