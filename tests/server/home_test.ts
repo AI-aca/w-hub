@@ -467,6 +467,36 @@ Deno.test({ name: "이어서 하기: 영역마다 권한이 줄면·영역이 �
   await ready("admission", false);
 }});
 
+// ---- 다시 검수 V3nP 되살린 방법 ----
+Deno.test({ name: "V3nP 낮음-1: 옛 기출 기록(번호 없음)은 내 기출 센터 안에서만 찾고, 같은 글자의 시험이 둘 이상이면 건너뜀", ...opts, fn: async () => {
+  // 청라·송도에 같은 이름 학교·같은 시험(청라 것을 먼저 넣어 순서 없는 'limit 1' 이 청라를 먼저 집던 경우를 되살림)
+  const [cn] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('weiz', ${I.CN}, '동명가상중', '중', 9) returning id::int as id`;
+  const [sd] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('weiz', ${I.SD}, '동명가상중', '중', 9) returning id::int as id`;
+  for (const s of [cn.id, sd.id]) await sql`insert into exam_analysis.papers (workspace_id, school_id, school_year, subject, grade, semester, period) values ('weiz', ${s}, ${Y}, '수학', 1, 1, '중간')`;
+  const key = `${Y}학년도 동명가상중 1학년 1학기 중간 수학`;
+  await addUser("ana2", "기출송도", [m("analysis", "admin", [I.SD])]);
+  await logAs("ana2", "analysis", "문항 분석 저장", { key, n: 1 });
+  const r = await recentOf("ana2");
+  eq(r.map((x) => x.what), [key], "송도만 맡은 계정: 송도 시험으로 찾음(청라 것에 걸려 빠지지 않음)");
+  await setMs("ana2", [m("analysis", "admin", [I.SD, I.CN])]);
+  eq(await recentOf("ana2"), [], "두 센터 모두 맡으면 같은 글자의 시험이 둘 = 어느 것인지 몰라 건너뜀");
+}});
+
+Deno.test({ name: "V3nP 낮음-2: 볼 수 없는 변경 기록이 많아도 볼 수 있는 것이 밀려나지 않음(대상 확인 수 상한에 걸리지 않음)", ...opts, fn: async () => {
+  await addUser("lk", "밀림", [m("students", "admin", [I.SD]), m("scores_naesin", "admin", [I.SD])]);
+  // 검수 되살린 방법: 2시간 전 송도 내신 칸 입력 1건 + 최근 1시간 안 청라 학생 45명 기록
+  await sql`insert into assess.attempt_log (assessment_id, field, at, email) values (${I.n1}, 'score', now() - interval '2 hours', 'lk@test.kr')`;
+  const cnS = I.cnS as J[];
+  for (const [i, s] of cnS.slice(0, 45).entries()) await logAs("lk", "students", "학생 변경", { id: s.id, name: "가상" }, `${i + 1} seconds`);
+  eq((await recentOf("lk")).map((x) => x.go), [{ menu: "naesin", screen: "input", params: { exam_id: I.n1 } }], "송도 내신 시험이 나옴");
+  // 더 많이(청라 학생 400명 기록이 더 최근) — 한 쪽(250줄)을 넘어도 다음 쪽에서 송도 학생을 찾음
+  const sd = (I.sdS as J[])[7].id;
+  await logAs("lk", "students", "학생 변경", { id: sd, name: "가상" }, "3 hours");
+  for (const [i, s] of cnS.slice(45, 445).entries()) await logAs("lk", "students", "학생 변경", { id: s.id, name: "가상" }, `${i + 100} seconds`);
+  eq((await recentOf("lk")).map((x) => x.go.menu), ["naesin", "students"], "볼 수 있는 2건이 다 나옴");
+  await clearLogs("lk");
+}});
+
 Deno.test({ name: "낮음-1: 학기 자료를 한 번만 읽어(termPre) 계산해도 과목 경보·집중관리 결과가 화면 계산(따로 읽기)과 같음", ...opts, fn: async () => {
   const { termPre } = await import("../../supabase/functions/api/areas/weekly/dashboard.ts");
   const { alertsCalc, focusCalc } = await import("../../supabase/functions/api/areas/weekly/focus.ts");
