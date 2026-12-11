@@ -35,6 +35,8 @@ echo "== 3. 서버 시험"
 bash tests/local/db_reset.sh
 (cd tests/server && npx deno test -A -q api_test.ts)
 bash tests/local/db_reset.sh
+(cd tests/server && npx deno test -A -q admin_test.ts)
+bash tests/local/db_reset.sh
 (cd tests/server && npx deno test -A -q config_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && npx deno test -A -q class_test.ts)
