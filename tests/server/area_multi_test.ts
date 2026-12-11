@@ -106,4 +106,56 @@ Deno.test({ name: "naesinBoot·naesinSubjectSave(성적내신·분석): 권한 �
   await ready("analysis", false);
 }});
 
+// 검수 K4mN [중간-1]: 두 영역을 서로 다른 센터 범위로 관리하고 둘 다 열려 있으면, 앞 영역(성적내신) 범위만 보고 뒤 영역(분석) 담당 센터를 막던 문제.
+// 기대: 요청한 센터를 허용하는 '관리 권한 있고 열린' 영역이 하나라도 있으면 통과. 아니면 전처럼 막는다(권한 단계 부족·닫힌 영역의 범위로는 통과 안 함).
+Deno.test({ name: "naesinSubjectSave 센터 범위: 열린 관리 영역 중 하나라도 그 센터를 허용하면 통과, 넓어져 새는 길 없음", ...opts, fn: async () => {
+  const S = C["송도"], CH = C["청라"], HG = C["한강(김포)"];
+  type R = [string, number[] | null]; // [단계, 센터 범위(null = 전체)]
+  const acc: [string, { scores_naesin?: R; analysis?: R }][] = [
+    ["zNs", { scores_naesin: ["admin", [S]] }],                                   // 성적만
+    ["zAc", { analysis: ["admin", [CH]] }],                                       // 기출만
+    ["zNsAc", { scores_naesin: ["admin", [S]], analysis: ["admin", [CH]] }],      // 둘 다, 범위 다름(문제의 계정)
+    ["zNcAs", { scores_naesin: ["admin", [CH]], analysis: ["admin", [S]] }],      // 둘 다, 범위 다름(반대)
+    ["zNsAs", { scores_naesin: ["admin", [S]], analysis: ["admin", [S]] }],       // 둘 다, 범위 같음
+    ["zNsAall", { scores_naesin: ["admin", [S]], analysis: ["admin", null] }],    // 뒤 영역이 전체
+    ["zNallAc", { scores_naesin: ["admin", null], analysis: ["admin", [CH]] }],   // 앞 영역이 전체
+    ["zNeallAc", { scores_naesin: ["editor", null], analysis: ["admin", [CH]] }], // 전체 범위지만 입력 단계뿐
+    ["zNsAvall", { scores_naesin: ["admin", [S]], analysis: ["viewer", null] }],  // 전체 범위지만 열람 단계뿐
+    ["zNvAv", { scores_naesin: ["viewer", null], analysis: ["viewer", null] }],   // 둘 다 열람
+    ["zNone", {}],                                                                // 권한 없음
+  ];
+  await users(acc.map(([u, p]) => [u, Object.entries(p).map(([a, [role, cids]]) => m(a, role, cids))]));
+  const allows = (r: R | undefined, cid: number) => !!r && r[0] === "admin" && (r[1] == null || r[1].includes(cid));
+  let k = 0;
+  for (const [n, an] of STATES) {
+    await ready("scores_naesin", n); await ready("analysis", an);
+    for (const [u, p] of acc) {
+      const admins = (["scores_naesin", "analysis"] as const).filter((a) => p[a]?.[0] === "admin");
+      const openAdmins = admins.filter((a) => (a === "scores_naesin" ? n : an));
+      for (const cid of [S, CH, HG]) {
+        const tag = `${u} 내신${ko(n)} 분석${ko(an)} 센터${cid}`;
+        const pass = openAdmins.some((a) => allows(p[a], cid));
+        // 막힐 때의 오류: 관리 권한이 없으면 forbidden, 관리 권한 영역이 모두 닫혔으면 area_closed, 열린 영역이 그 센터를 안 맡으면 forbidden(담당 센터 아님)
+        const code = pass ? "ok" : !admins.length ? "forbidden" : !openAdmins.length ? "area_closed" : "forbidden";
+        const name = `가상범위${k++}`;
+        const r = await W(T[u], "naesinSubjectSave", { center_id: cid, name, layout: "basic" });
+        eq([r.status, r.json.code ?? "ok"], pass ? [200, "ok"] : [403, code], tag);
+        const [row] = await sql`select center_id::int as center_id from exam_analysis.subjects where name = ${name}`;
+        eq(row?.center_id ?? null, pass ? cid : null, `저장된 센터 ${tag}`);
+      }
+    }
+  }
+  // 고치기·지우기(id 가 있는 저장)도 같은 규칙: 문제의 계정이 둘 다 열린 상태에서 청라 과목을 끄고 켠다, 한강 과목은 못 건드린다
+  await ready("scores_naesin", true); await ready("analysis", true);
+  const sub = async (cid: number, name: string) => (await sql`select id::int as id from exam_analysis.subjects where center_id = ${cid} and name = ${name}`)[0].id as number;
+  ok200(await W(T.owner, "naesinSubjectSave", { center_id: HG, name: "가상한강", layout: "basic" }));
+  ok200(await W(T.zNsAc, "naesinSubjectSave", { center_id: CH, name: "가상청라고침", layout: "basic" }));
+  const chId = await sub(CH, "가상청라고침"), hgId = await sub(HG, "가상한강");
+  ok200(await W(T.zNsAc, "naesinSubjectSave", { center_id: CH, id: chId, sort: 3, active: false }));
+  ok200(await W(T.zNsAc, "naesinSubjectSave", { center_id: CH, id: chId, delete: true }));
+  eq((await W(T.zNsAc, "naesinSubjectSave", { center_id: HG, id: hgId, sort: 1, active: false })).json.code, "forbidden", "범위 밖 센터 과목 고치기");
+  eq((await W(T.zNsAc, "naesinSubjectSave", { center_id: CH, id: hgId, sort: 1 })).json.code, "not_found", "다른 센터 과목 번호를 청라로 보내도 못 고침");
+  await ready("scores_naesin", true); await ready("analysis", false);
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

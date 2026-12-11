@@ -4,7 +4,8 @@
 // 원본 naesin 서버 bootstrap(S-07)·resultList(S-25)·resultRev(S-26)·saveSubjects(S-10)에 해당한다. 시험 한 단위 = 센터×학년도×학기×중간/기말×과목(Q-01).
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { requireArea } from "../../lib/perm.ts";
+import { type AreaAccess, requireArea } from "../../lib/perm.ts";
+import { areaOpen } from "../../lib/area_open.ts";
 import { fail, str } from "../../lib/util.ts";
 import { examName } from "../../lib/naesin_calc.ts";
 import { naesinCenter, naesinCenters, naesinExamOf, periodIn, semIn, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
@@ -100,9 +101,16 @@ export default [
   defineAction({
     // 과목 저장(관리, 원본 saveSubjects S-10·B-37): 새 과목(이름·형식) · 순서·사용 켜고 끄기 · 기록 없는 과목 지우기.
     //   이름·형식은 만든 뒤 바꾸지 않는다. 기록(내신 시험·문항 분석 시험)이 있으면 지우지 못하고 끄기만. 사용 중 과목은 1개 이상.
+    //   센터 범위(검수 K4mN 중간-1): 성적 화면·분석 화면이 같이 부르고 두 영역의 센터 범위가 다를 수 있으므로,
+    //   '관리 권한 있고 열린' 영역마다 따로 확인해 그중 하나라도 이 센터를 맡으면 통과(registry 가 넘긴 access 는 앞 영역 하나뿐).
+    //   단계가 모자라거나 닫힌 영역의 범위는 넣지 않는다 — 넓어져 새는 길 없음.
     name: "naesinSubjectSave", who: { area: BOTH, need: "admin" },
     run: async ({ tx, ws, body: b, me, access }) => {
-      const cid = await naesinCenter(tx, ws, access!, b.center_id);
+      const opened: AreaAccess[] = [];
+      for (const area of BOTH) { const a = await areaOpen(tx, me, ws, area, "admin"); if (a) opened.push(a); }
+      if (!opened.length) opened.push(access!); // registry 를 지났으면 생기지 않음(같은 검사) — 그래도 전보다 넓히지 않게 그 권한만
+      const scope: AreaAccess = { role: "admin", center_ids: opened.some((a) => !a.center_ids) ? null : [...new Set(opened.flatMap((a) => a.center_ids!))] };
+      const cid = await naesinCenter(tx, ws, scope, b.center_id);
       await tx`select pg_advisory_xact_lock(hashtext(${`naesin-subjects|${cid}`}))`;
       const sort = Number.isInteger(Number(b.sort)) ? Number(b.sort) : 0, active = b.active !== false;
       let id: number;
