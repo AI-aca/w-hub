@@ -94,9 +94,10 @@ Deno.test({ name: "명부: 학교·강사 저장, 강사는 등록된 계정만 
   const kim = (await call({ action: "orgList", token: owner, ws: "weiz" })).json.staff.find((x: { name: string }) => x.name === "김선생");
   eq(kim.center_id, null);
   eq((await call({ action: "staffSave", token: owner, ws: "weiz", ...kim, center_id: cens[0].id })).json.ok, true);
-  eq((await call({ action: "orgList", token: owner, ws: "weiz" })).json.staff.find((x: { name: string }) => x.name === "김선생").center_id, cens[0].id);
-  eq((await call({ action: "staffSave", token: owner, ws: "weiz", ...kim, center_id: ycen[0].id })).status, 400, "다른 작업공간 센터");
-  eq((await call({ action: "staffSave", token: owner, ws: "weiz", ...kim, center_id: "" })).json.ok, true);
+  const kim2 = (await call({ action: "orgList", token: owner, ws: "weiz" })).json.staff.find((x: { name: string }) => x.name === "김선생");
+  eq(kim2.center_id, cens[0].id);
+  eq((await call({ action: "staffSave", token: owner, ws: "weiz", ...kim2, center_id: ycen[0].id })).status, 400, "다른 작업공간 센터");
+  eq((await call({ action: "staffSave", token: owner, ws: "weiz", ...kim2, center_id: "" })).json.ok, true);
   eq((await call({ action: "orgList", token: owner, ws: "weiz" })).json.staff.find((x: { name: string }) => x.name === "김선생").center_id, null, "비우면 없음");
   const o = (await call({ action: "orgList", token: owner, ws: "weiz" })).json;
   eq(o.schools.length, 1);
