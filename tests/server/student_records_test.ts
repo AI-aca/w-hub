@@ -4,6 +4,7 @@
 //   탭 조회: 권한 조합(원장 / 센터 관리자 / 실전특강만 / 내신만 / 다른 센터 / 학생 영역 없음 / 입시 센터 밖), 기록 0건, 보관 학생, 안 열린 영역,
 //            값이 각 영역 화면 조회(mockScoresOf · naesinQuery · evalClass · focusData · admList)와 같음
 import { deepStrictEqual, ok } from "node:assert";
+import { race, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
@@ -17,7 +18,7 @@ Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
 Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
 Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
 const jwks = serveJwks(JWKS_PORT);
-const { handle } = await import("../../supabase/functions/api/handler.ts");
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 
 // deno-lint-ignore no-explicit-any
@@ -125,8 +126,7 @@ Deno.test({ name: "반 이동: 추가 → 이동 → 다시 이동 → 빼기 �
 
 Deno.test({ name: "반 이동: 두 사람이 같은 때 저장하면 하나만 저장·기록, 반 이름을 바꿔도 옛 기록은 그때 이름, 권한 없는 사람은 못 고치고 못 봄", ...opts, fn: async () => {
   const e = await enr(S.기록보);
-  const [a, b] = await Promise.all([save(T.cls, S.기록보, e, { class_id: I.W3 }), save(T.cls2, S.기록보, e, { status: "left" })]);
-  eq([a.status, b.status].sort(), [200, 409], "같은 ver 로 두 사람: 하나는 '먼저 고침'");
+  const [a] = (await race(["rosterSave"], { statuses: [200, 409], calls: [() => save(T.cls, S.기록보, e, { class_id: I.W3 }), () => save(T.cls2, S.기록보, e, { status: "left" })] })).last;
   const h = (ok200(await W(T.owner, "rosterHistory", { course_id: I.course })).rows as J[]).filter((r) => r.student_id === S.기록보);
   eq(h.length, 3, "저장된 한 건만 기록");
   const after = await enr(S.기록보);
@@ -281,18 +281,19 @@ Deno.test({ name: "검수 높음-1·2: 수업·성적주말반 두 영역 — �
 }});
 
 Deno.test({ name: "검수 높음-3: rosterSave 를 같은 ver 로 동시에 저장하면 하나만 저장(다른 하나 409), 기록은 저장된 것과 맞음 — 10번", ...opts, fn: async () => {
-  for (let i = 0; i < 10; i++) {
-    await Promise.all([1, 2, 3].map(() => W(T.owner, "studentGet", { id: S.기록가 }))); // 연결 3개를 미리 엶(동시에 돌게)
-    const e = await enr(S.기록가);
-    const to = e.class_id === I.W3 ? I.W2 : I.W3;
-    const [a, b] = await Promise.all([save(T.cls, S.기록가, e, { class_id: to }), save(T.cls2, S.기록가, e, { note: `동시메모${i}` })]);
-    eq([a.status, b.status].sort(), [200, 409], `${i}회: 하나만 저장`);
-    const after = await enr(S.기록가);
-    eq(after.ver, e.ver + 1, `${i}회: ver 하나만 오름`);
-    const [last] = ok200(await W(T.owner, "rosterHistory", { course_id: I.course })).rows as J[];
-    if (a.status === 200) eq([after.class_id, after.note, last.what], [to, e.note, "반 이동"], `${i}회: 반 이동만 저장·기록`);
-    else eq([after.class_id, after.note, last.changes.메모], [e.class_id, `동시메모${i}`, [e.note, `동시메모${i}`]], `${i}회: 메모만 저장·기록`);
-  }
+  await race(["rosterSave"], {
+    rounds: 10, statuses: [200, 409],
+    warm: () => W(T.owner, "studentGet", { id: S.기록가 }), // 연결 3개를 미리 엶(동시에 돌게)
+    setup: async (i) => { const e = await enr(S.기록가); return { i, e, to: e.class_id === I.W3 ? I.W2 : I.W3 }; },
+    calls: [({ e, to }) => save(T.cls, S.기록가, e, { class_id: to }), ({ i, e }) => save(T.cls2, S.기록가, e, { note: `동시메모${i}` })],
+    check: async ([a], { i, e, to }) => {
+      const after = await enr(S.기록가);
+      eq(after.ver, e.ver + 1, "ver 하나만 오름");
+      const [last] = ok200(await W(T.owner, "rosterHistory", { course_id: I.course })).rows as J[];
+      if (a.status === 200) eq([after.class_id, after.note, last.what], [to, e.note, "반 이동"], "반 이동만 저장·기록");
+      else eq([after.class_id, after.note, last.changes.메모], [e.class_id, `동시메모${i}`, [e.note, `동시메모${i}`]], "메모만 저장·기록");
+    },
+  });
   // 기록가를 W3반 수강 중으로 되돌림
   const e = await enr(S.기록가);
   ok200(await save(T.owner, S.기록가, e, { class_id: I.W3, status: "active" }));

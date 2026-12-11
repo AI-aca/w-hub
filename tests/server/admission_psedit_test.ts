@@ -4,6 +4,7 @@
 // 첨삭(달기·고치기·삭제), AI 도움받기(키·지시문 없으면 멈춤·너무 짧으면 막음·같은 요청 두 번 = 작업 하나·같은 글 다시 = 확인 필요·실패 기록에 글 없음·학생 이름 안 보냄).
 // 자료는 모두 지어낸 가상 자료, AI 는 가짜 응답(실제로 부르지 않음). 로컬 Postgres(db_reset 후, 앞 시험 파일이 남긴 줄이 있어도 이 파일 것만 봄).
 import { deepStrictEqual, ok } from "node:assert";
+import { race, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
@@ -21,7 +22,7 @@ const store = serveStorage(STORE_PORT);
 Deno.env.set("SUPABASE_URL", store.url);
 Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", FAKE_KEY);
 serveJwks(JWKS_PORT);
-const { handle } = await import("../../supabase/functions/api/handler.ts");
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 const { db } = await import("../../supabase/functions/api/lib/db.ts");
 const L = await import("../../supabase/functions/api/lib/admission_essaysave.ts");
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
@@ -204,8 +205,7 @@ Deno.test({ name: "AI: 키·지시문 없으면 쉬운 말로 멈춤 · 너무 �
   // 같은 요청 번호 두 번(응답이 끊겨 다시 보냄) + 다른 번호가 같이 옴 → 작업 하나, AI 한 번
   let open!: () => void;
   AI.hold = new Promise((res) => { open = res; });
-  const [a1, a2, a3] = await Promise.all([W(T.ed, "admEssayAi", { ...base, req: "r2" }), W(T.ed, "admEssayAi", { ...base, req: "r2" }), W(T.ad, "admEssayAi", { ...base, req: "r3" })]);
-  const ids = [a1, a2, a3].map((x) => ok200(x).job_id);
+  const ids = (await race(["admEssayAi"], { ok: 3, calls: [[T.ed, "r2"], [T.ed, "r2"], [T.ad, "r3"]].map(([t, req]) => () => W(t, "admEssayAi", { ...base, req })) })).last.map((x) => x.json.job_id);
   eq(new Set(ids).size, 1, "작업 하나");
   open(); AI.hold = null;
   const j = await waitJob(ids[0]);

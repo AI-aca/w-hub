@@ -5,6 +5,7 @@
 // 자료는 모두 지어낸 가상 자료(가상 합격자·가상 생기부 글·지어낸 짧은 지시문). 실제 AI 는 부르지 않는다(가짜 응답). 저장소도 가짜.
 // 로컬 Postgres(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
 import { deepStrictEqual, ok } from "node:assert";
+import { race, same, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
@@ -24,7 +25,7 @@ Deno.env.set("SUPABASE_URL", store.url);
 Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", FAKE_KEY);
 const jwks = serveJwks(JWKS_PORT);
 void jwks;
-const { handle } = await import("../../supabase/functions/api/handler.ts");
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 
 // deno-lint-ignore no-explicit-any
@@ -168,7 +169,7 @@ Deno.test({ name: "같은 파일 두 번 추출 막기: 이미 사례가 있으�
   // 다시 추출(redo): 동시에 두 번 → 작업 하나. 모두 이미 있는 사례라 0건 저장
   let open!: () => void;
   AI.gate = new Promise((r) => { open = r; });
-  const both = (await Promise.all([W(T.ad, "admExExtractStart", { file_id: F.a, redo: true }), W(T.ad, "admExExtractStart", { file_id: F.a, redo: true })])).map(ok200);
+  const both = (await race(["admExExtractStart"], { ok: 2, calls: same(2, () => W(T.ad, "admExExtractStart", { file_id: F.a, redo: true })) })).last.map((r) => r.json);
   eq([both[0].job_id === both[1].job_id, both.map((x) => x.running).sort()], [true, [false, true]]);
   eq((await sql`select count(*)::int as n from core.jobs where kind = 'ex_extract' and target->>'exemplar_file_id' = ${String(F.a)} and status in ('queued', 'running')`)[0].n, 1);
   open(); AI.gate = null;

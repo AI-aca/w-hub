@@ -3,7 +3,8 @@
 // 빈 줄 빼기·단원 개정 표시·한도 거절, 가져오기(명부에 없는 학교는 거절·선택 목록 끝에 붙임·같은 시험이면 백업 뒤 교체), 통계 조건, AI 키 없으면 분석 꺼짐,
 // 존칭·오타 분석 한도(동시 호출·실패한 호출도 셈)·바깥 호출을 기다리는 동안 DB 연결을 잡지 않음(검수 M-3), 선택 목록은 센터 한정 관리 못 고침(검수 L-3).
 // 로컬 Postgres(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
-import { deepStrictEqual } from "node:assert";
+import { deepStrictEqual, ok } from "node:assert";
+import { race, same, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
@@ -17,7 +18,7 @@ Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
 Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
 Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
 const jwks = serveJwks(JWKS_PORT);
-const { handle } = await import("../../supabase/functions/api/handler.ts");
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 
 // deno-lint-ignore no-explicit-any
@@ -92,9 +93,8 @@ Deno.test({ name: "충돌: 연 뒤 다른 분이 저장하면 conflict(덮어쓰
   const f = ok200(await W(T.ed2, "anaSave", { ...k, base: 1, force: true, comment: "나 덮어씀", questions: [q("1"), q("2")] }));
   eq(f.ver, 3);
   // 동시 저장(base 없이): 둘 다 성공하고 ver 는 4·5, 마지막 내용 하나만 남음(문항이 섞이지 않음)
-  const rs = await Promise.all([1, 2].map((i) => W(i === 1 ? T.ed : T.ed2, "anaSave", { ...k, comment: `동시${i}`, questions: Array.from({ length: 10 * i }, (_, j) => q(String(j + 1))) })));
-  eq(rs.map((r) => r.status), [200, 200]);
-  eq(rs.map((r) => r.json.ver).sort(), [4, 5]);
+  await race(["anaSave"], { ok: 2, calls: [1, 2].map((i) => () => W(i === 1 ? T.ed : T.ed2, "anaSave", { ...k, comment: `동시${i}`, questions: Array.from({ length: 10 * i }, (_, j) => q(String(j + 1))) })),
+    check: (rs) => eq(rs.map((r) => r.json.ver).sort(), [4, 5]) });
   const g = ok200(await W(T.vw, "anaGet", k));
   eq(g.questions.length, g.paper.comment === "동시1" ? 10 : 20);
   eq(g.ver, 5);
@@ -293,8 +293,7 @@ Deno.test({ name: "존칭·오타 분석: AI 키·모델이 없으면 disabled(�
     eq([gb.status, gb.json.error], [502, "오타 점검 결과를 읽지 못했습니다."]);
     // 검수 M-3: 동시에 12번 → 남은 7번만 통과, 나머지 5번은 429(동시 호출로 한도를 넘지 못함)
     mode = "ok"; delay = 300;
-    const par = await Promise.all(Array.from({ length: 12 }, () => sp(T.ed3)));
-    eq([par.filter((x) => x.status === 200).length, par.filter((x) => x.status === 429).length], [7, 5], JSON.stringify(par.map((x) => x.status)));
+    await race(["anaSpell"], { statuses: [...Array(7).fill(200), ...Array(5).fill(429)], calls: same(12, () => sp(T.ed3)) });
     eq(await logs("ed3"), 10, "실패 3번 + 통과 7번");
     // 검수 M-3: 바깥 응답을 기다리는 호출이 DB 연결 수(3)보다 많아도 다른 요청은 막히지 않음
     delay = 0;
@@ -334,6 +333,33 @@ Deno.test({ name: "성적 ↔ 문항 연결(X-11): 같은 학교·학년·시험
   eq(ok200(await W(T.vw, "anaScores", key("송도중", { period: "기말" }))).stat.n, 1);
   eq((await W(T.sed, "anaScores", key("청라중"))).json.code, "forbidden");
   eq((await W(T.no, "anaScores", key("송도중"))).status, 403);
+}});
+
+// 동시 저장 시험 틀(race.ts)로 [기출 분석] 시험 통째 저장 동작: 같은 저장 표시(base)로 되돌리기·삭제를 둘이 → 하나만, 선택 목록·센터 이름 통째 저장 둘 → 둘 중 하나 그대로.
+Deno.test({ name: "동시 저장(틀): 직전 저장본 되돌리기·시험 삭제·선택 목록·센터 이름", ...opts, fn: async () => {
+  const k = key("송도중", { period: "기말", semester: 2 });
+  const ver = async () => ok200(await W(T.vw, "anaGet", k)).ver as number;
+  ok200(await W(T.ed, "anaSave", { ...k, base: 0, comment: "가", questions: [q("1")] }));
+  // 되돌리기 둘(같은 base) → 하나는 맞바꾸고 다른 쪽은 conflict(덮지 않음)
+  await race(["anaRestore"], { rounds: 3, ok: 2,
+    setup: async (i) => { ok200(await W(T.ed, "anaSave", { ...k, base: await ver(), comment: `저장${i}`, questions: [q("1")] })); return await ver(); },
+    calls: [T.ed, T.ed2].map((t) => (base: number) => W(t, "anaRestore", { ...k, base })),
+    check: async (rs, base) => { eq(rs.filter((r) => r.json.conflict).length, 1, "하나만 되돌림"); eq(await ver(), base + 1); } });
+  // 삭제 둘(같은 base) → 하나만 지우고 다른 쪽은 conflict 또는 없음(404)
+  await race(["anaDelete"], { rounds: 2, ok: [1, 2],
+    setup: async () => { if (!(await W(T.vw, "anaGet", k)).json.paper) ok200(await W(T.ed, "anaRestore", { ...k, base: 0 })); return await ver(); },
+    calls: [T.ad, T.ad].map((t) => (base: number) => W(t, "anaDelete", { ...k, base })),
+    check: async (rs) => {
+      eq(rs.filter((r) => r.status === 200 && !r.json.conflict).length, 1, "지운 것은 하나");
+    } });
+  // 선택 목록·센터 이름 통째 저장: 둘 중 하나 그대로(섞이지 않음)
+  const names = [["상", "중", "하"], ["쉬움", "보통", "어려움", "킬러"]];
+  await race(["anaCodesSave"], { rounds: 3, ok: 2, calls: names.map((n) => () => W(T.ad, "anaCodesSave", { kind: "difficulty", subject: "수학", level: "중", names: n })),
+    check: async () => {
+      const now = (await sql`select name from exam_analysis.codes where workspace_id = 'weiz' and kind = 'difficulty' and subject = '수학' and level = '중' order by sort`).map((r) => r.name);
+      ok(names.some((n) => JSON.stringify(n) === JSON.stringify(now)), `섞임: ${now}`);
+    } });
+  await race(["anaCenterSave"], { rounds: 3, ok: 2, calls: ["가상 하나", "가상 둘"].map((d) => () => W(T.ad, "anaCenterSave", { center_id: C["weiz:송도"], display_name: d })) });
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

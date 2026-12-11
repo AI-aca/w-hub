@@ -4,6 +4,7 @@
 // 문항 저장(학교 하나씩·덮어쓰기 막음·같은 학교×학년도 막음·항목명 겹침 막음)·지우기, 문자 안내(1000자), 기록(감사)에 학생 이름·담당 이름·문항 글이 없음.
 // 자료는 모두 지어낸 가상 자료. 저장소는 가짜(fake_storage.ts). 로컬 Postgres(db_reset 후, 앞 시험 파일이 남긴 줄이 있어도 돌도록 이 파일 것만 봄).
 import { deepStrictEqual, ok } from "node:assert";
+import { race, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
@@ -23,7 +24,7 @@ Deno.env.set("SUPABASE_URL", store.url);
 Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", FAKE_KEY);
 const jwks = serveJwks(JWKS_PORT);
 void jwks;
-const { handle } = await import("../../supabase/functions/api/handler.ts");
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 const { essayToken, untilOf } = await import("../../supabase/functions/api/lib/admission_link.ts");
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 const real = globalThis.fetch;
@@ -344,6 +345,29 @@ Deno.test({ name: "입시 SV2·SV4: admPassSave/admProfileSave 409 충돌 후 �
   // base_at 생략 → 기존 호환 200
   const sv3 = ok200(await W(T.ad, "admSmsNoticeSave", { notice: "가상 생략 호환 안내" }));
   eq(sv3.notice, "가상 생략 호환 안내");
+}});
+
+// 동시 저장 시험 틀(race.ts)로 [입시] 설정·합불 저장 동작: 같은 ver·base_at 으로 둘 → 하나만, 같은 학교 문항 새로 만들기 둘 → 하나만(500 없음).
+Deno.test({ name: "동시 저장(틀): 합불 두 창 · 문자 안내 두 창 · 학교별 자소서 문항 새로 만들기 둘", ...opts, fn: async () => {
+  await race(["admPassSave"], { rounds: 3, statuses: [200, 409],
+    setup: async () => { const r = (await rows())["가상과나:2028"]; return { ver: r.ver as number, vals: ["대기", "합", "불"].filter((v) => v !== r.result_1st) }; },
+    calls: [0, 1].map((k) => ({ ver, vals }: { ver: number; vals: string[] }) => W(k ? T.ad : T.ed, "admPassSave", { track_id: K.B, key: "result_1st", value: vals[k], ver })) });
+  await race(["admSmsNoticeSave"], { rounds: 3, statuses: [200, 409],
+    setup: async () => ok200(await W(T.ad, "admSciSettings")).updated_at as string,
+    calls: ["가", "나"].map((v) => (base_at: string) => W(T.ad, "admSmsNoticeSave", { notice: `가상 동시 안내 ${v} ${base_at.slice(-6)}`, base_at })) });
+  const q = [{ label: "가상 동시 문항", content: "가상", limit_chars: 500, details: [] }];
+  await race(["admEssaySchoolSave"], { rounds: 3, ok: 1,
+    setup: (i) => `가상동시과고${i}`,
+    calls: [T.ad, T.owner].map((t) => (name: string) => W(t, "admEssaySchoolSave", { school_name: name, school_year: 2031, questions: q })),
+    check: async (rs, name) => {
+      eq((await sql`select count(*)::int as n from admission.essay_schools where school_name = ${name}`)[0].n, 1, "학교 설정 하나");
+      eq(rs.find((r) => r.status !== 200)!.json.code, "conflict", "다른 쪽은 '이미 있습니다'(409)");
+    } });
+  // 같은 학교 설정을 두 창에서 같은 ver 로 지우기 → 하나 200, 다른 쪽은 없음(404), 문항까지 남지 않음
+  await race(["admEssaySchoolDelete"], { rounds: 3, statuses: [200, 404],
+    setup: async (i) => ok200(await W(T.ad, "admEssaySchoolSave", { school_name: `가상지울과고${i}`, school_year: 2031, questions: q })) as { id: number; ver: number },
+    calls: [T.ad, T.owner].map((t) => ({ id, ver }: { id: number; ver: number }) => W(t, "admEssaySchoolDelete", { id, ver })),
+    check: async (_, { id }) => eq((await sql`select count(*)::int as n from admission.essay_questions where school_id = ${id}`)[0].n, 0, "문항 0") });
 }});
 
 Deno.test({ name: "끝: 시험 DB 영역 다시 끄기·연결 닫기", ...opts, fn: async () => {

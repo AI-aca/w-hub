@@ -1,5 +1,6 @@
 // 서버 함수 api 통합 시험 (로컬 Postgres :5433 필요 — tests/local/db_up.sh)
 import { deepStrictEqual, ok } from "node:assert";
+import { race, watch } from "./race.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 const assert = (v: unknown, m?: string) => ok(v, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
@@ -13,7 +14,7 @@ Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
 Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io,http://localhost:5173");
 
 const jwks = serveJwks(JWKS_PORT);
-const { handle } = await import("../../supabase/functions/api/handler.ts");
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 
 const ORIGIN = "https://ai-aca.github.io";
 async function call(body: Record<string, unknown>, opt: { ip?: string; origin?: string; method?: string } = {}) {
@@ -294,9 +295,9 @@ Deno.test({ name: "품질 97 재검수 6-1: 두 창에서 같은 계정을 저�
   // 새로 불러온 지문이면 저장됨
   eq((await call({ action: "userSave", token: owner, email, name: "두창선생", status: "approved", memberships: mem("admin"), stamp: list.stamp })).json.ok, true);
   // 동시에 두 창: 하나만 저장
-  const s1 = await stampOf();
-  const both = await Promise.all(["viewer", "editor"].map((r) => call({ action: "userSave", token: owner, email, name: "두창선생", status: "approved", memberships: mem(r), stamp: s1 })));
-  eq(both.map((x) => x.status).sort(), [200, 409], "동시 저장 → 하나는 거절");
+  // 회마다 두 값 모두 지금 값과 다르게(이미 그 값인 저장은 아무것도 바꾸지 않아 통과가 맞다)
+  await race(["userSave"], { rounds: 5, setup: async (i) => ({ i, s1: await stampOf() }), statuses: [200, 409],
+    calls: ["viewer", "editor"].map((r) => ({ i, s1 }: { i: number; s1: unknown }) => call({ action: "userSave", token: owner, email, name: `두창선생${i}${r}`, status: "approved", memberships: mem(r), stamp: s1 })) });
   // 지운 계정을 옛 지문으로 저장 → 다시 만들지 않고 거절
   const s2 = await stampOf();
   eq((await call({ action: "userDelete", token: owner, email })).json.ok, true);
@@ -385,6 +386,31 @@ Deno.test({ name: "PR #80 검수 R-4·R-10·R-13: 이미 있는 긴 값은 다�
     const e = await call({ action: "userSave", token: owner, email: em, name: "긴메일", status: "approved", memberships: [] });
     eq([e.status, e.json.error], [400, "이메일은 200자까지입니다(지금 207자). 줄여서 다시 저장해 주세요."]);
     eq((await call({ action: "userList", token: owner })).json.users.some((u: { email: string }) => u.email.startsWith("aaaa")), false, "잘린 주소로 만들지 않음");
+  } finally { await db.end(); }
+}});
+
+// 동시 저장 시험 틀(race.ts): 처음 보는 계정이 로그인 단추를 여러 번 눌러 같은 순간에 들어와도 계정 줄·승인 요청 기록은 하나, 500 없음.
+// 같은 표시(token)로 로그아웃 두 번 → 둘 다 성공, 기록 한 줄.
+Deno.test({ name: "동시 저장(틀): 처음 로그인 겹침 · 로그아웃 겹침", ...opts, fn: async () => {
+  const postgres = (await import("postgres")).default;
+  const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, onnotice: () => {} });
+  try {
+    await race(["login"], { rounds: 3, ok: 3,
+      setup: async (i) => ({ email: `race-first-${i}@test.kr`, cred: await googleToken({ email: `race-first-${i}@test.kr`, name: `가상첫${i}` }) }),
+      calls: [1, 2, 3].map((k) => ({ cred }: { email: string; cred: string }) => call({ action: "login", credential: cred }, { ip: `7.7.7.${k}` })),
+      check: async (rs, { email }) => {
+        eq(rs.map((r) => r.json.state), ["pending", "pending", "pending"]);
+        const [{ n }] = await db`select count(*)::int as n from core.users where email = ${email}`;
+        const [{ l }] = await db`select count(*)::int as l from core.audit_log where email = ${email} and action = '승인 요청'`;
+        eq([n, l], [1, 1], "계정 줄 하나 · 승인 요청 기록 하나");
+      } });
+    const t = (await login("owner@test.kr")).json.token as string;
+    const [{ l0 }] = await db`select count(*)::int as l0 from core.audit_log where email = 'owner@test.kr' and action = '로그아웃'`;
+    await race(["logout"], { ok: 2, calls: [1, 2].map(() => () => call({ action: "logout", token: t })),
+      check: async () => {
+        const [{ l }] = await db`select count(*)::int as l from core.audit_log where email = 'owner@test.kr' and action = '로그아웃'`;
+        eq(l, l0 + 1, "로그아웃 기록 한 줄");
+      } });
   } finally { await db.end(); }
 }});
 

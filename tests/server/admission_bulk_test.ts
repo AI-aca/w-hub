@@ -5,6 +5,7 @@
 // 자료는 모두 지어낸 가상 자료(가상 학생·가상 생기부 글·지어낸 짧은 지시문). 실제 AI 는 부르지 않는다(가짜 응답). 저장소도 가짜.
 // 로컬 Postgres(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
 import { deepStrictEqual, ok } from "node:assert";
+import { race, same, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
@@ -24,7 +25,7 @@ Deno.env.set("SUPABASE_URL", store.url);
 Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", FAKE_KEY);
 const jwks = serveJwks(JWKS_PORT);
 void jwks;
-const { handle } = await import("../../supabase/functions/api/handler.ts");
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 
 // deno-lint-ignore no-explicit-any
@@ -210,7 +211,7 @@ Deno.test({ name: "같은 생기부 두 번 진단 막기(PR #53 검수): 동시
     : await sql`select count(*)::int as n from admission.diagnoses where record_file_id = ${rf}`)[0].n;
   eq([(await sql`select count(*)::int as n from admission.record_files where storage_path = ${u.path}`)[0].n], [1]);
   // 진단: 관리자 둘이 같은 파일을 동시에 → 작업은 하나(한쪽은 그 작업을 이어 봄)
-  const both = (await Promise.all([W(T.ad, "admDiagStart", { record_file_id: rf }), W(T.ad, "admDiagStart", { record_file_id: rf })])).map(ok200);
+  const both = (await race(["admDiagStart"], { ok: 2, calls: same(2, () => W(T.ad, "admDiagStart", { record_file_id: rf })) })).last.map((r) => r.json);
   eq([both[0].job_id === both[1].job_id, both.map((x) => x.running).sort(), await n("jobs")], [true, [false, true], 1], "동시에 두 요청 → 한 번만 시작");
   eq((await waitJob(T.ad, both[0].job_id)).status, "done");
   eq(await n("diag"), 1);
@@ -218,7 +219,7 @@ Deno.test({ name: "같은 생기부 두 번 진단 막기(PR #53 검수): 동시
   const dup = await W(T.ad, "admDiagStart", { record_file_id: rf });
   eq([dup.status, dup.json.code, await n("jobs")], [409, "already_diagnosed", 1]);
   // 일부러 다시 진단(한 명 화면의 확인 뒤 redo): 동시에 두 번 눌러도 하나
-  const re = (await Promise.all([W(T.ad, "admDiagStart", { record_file_id: rf, redo: true }), W(T.ad, "admDiagStart", { record_file_id: rf, redo: true })])).map(ok200);
+  const re = (await race(["admDiagStart"], { ok: 2, calls: same(2, () => W(T.ad, "admDiagStart", { record_file_id: rf, redo: true })) })).last.map((r) => r.json);
   eq([re[0].job_id === re[1].job_id, await n("jobs")], [true, 2]);
   eq((await waitJob(T.ad, re[0].job_id)).status, "done");
   eq(await n("diag"), 2, "다시 진단은 이력에 한 줄 더");
@@ -288,6 +289,22 @@ Deno.test({ name: "입시 SV4: admSettings updated_at · admScoringSave base_at 
   // base_at 생략 → 기존 호환 200
   const sv3 = ok200(await W(T.ad, "admScoringSave", { target: 320, cutoffs: cuts(320) }));
   eq(sv3.scoring.target, 320);
+}});
+
+// 동시 저장 시험 틀(race.ts)로 [입시] AI 지시문·점수 기준 저장: 같은 base 로 둘 → 하나만(다른 쪽 conflict), 버전 번호 겹침 없음.
+Deno.test({ name: "동시 저장(틀): AI 지시문 저장 두 창 · 되돌리기 두 창 · 점수 기준 두 창", ...opts, fn: async () => {
+  const cur = async () => ok200(await W(T.ad, "admPromptGet", { key: "common" })).version as number;
+  const vers = async () => (await sql`select version from ai.prompts where key = 'common' order by version`).map((r) => r.version as number);
+  await race(["admPromptSave"], { rounds: 3, ok: 1, setup: cur,
+    calls: ["가", "나"].map((v) => (base: number) => W(T.ad, "admPromptSave", { key: "common", content: `가상 동시 지시 ${base} ${v}`, base })),
+    check: async (rs, base) => { eq(rs.find((r) => r.status !== 200)!.json.code, "conflict"); eq(await cur(), base + 1, "버전 하나만 늘어남"); } });
+  await race(["admPromptRestore"], { rounds: 3, ok: 1, setup: cur,
+    calls: [1, 2].map(() => (base: number) => W(T.ad, "admPromptRestore", { key: "common", base })),
+    check: async (_, base) => { eq(await cur(), base + 1); const v = await vers(); eq(new Set(v).size, v.length, "버전 번호 겹침 없음"); } });
+  const cuts = (t: number) => [{ min: t, label: "가상 목표 위" }, { min: null, label: "가상 나머지" }];
+  await race(["admScoringSave"], { rounds: 3, statuses: [200, 409],
+    setup: async (i) => ({ i, at: ok200(await W(T.ad, "admSettings")).updated_at as string }),
+    calls: [0, 1].map((k) => ({ i, at }: { i: number; at: string }) => W(T.ad, "admScoringSave", { target: 330 + 2 * i + k, cutoffs: cuts(330 + 2 * i + k), base_at: at })) });
 }});
 
 Deno.test({ name: "끝: 시험 DB 영역 다시 끄기·연결 닫기", ...opts, fn: async () => {

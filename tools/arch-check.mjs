@@ -190,12 +190,72 @@ function featureMap() {
   return errs;
 }
 
+/** 서버 액션 이름 → 그 액션을 정의한 글(다음 name: 까지). featureMap 과 같은 방식으로 뽑는다. */
+function actionBlocks(files) {
+  const out = new Map();
+  for (const [f, src] of files) {
+    const at = [...src.matchAll(/name: "(\w+)"/g)];
+    at.forEach((m, k) => out.set(m[1], { f, src: src.slice(m.index, at[k + 1]?.index ?? src.length) }));
+  }
+  return out;
+}
+
+/** 시험 글에서 race([...]) 로 선언한 동작 이름 → 그 시험 파일들 */
+function raceDecls(tests) {
+  const out = new Map();
+  for (const [f, src] of tests) {
+    for (const m of src.matchAll(/(?<![.\w])race(?:<[^>()]*>)?\(\s*\[([^\]]*)\]/g)) {
+      for (const [, a] of m[1].matchAll(/"(\w+)"/g)) out.set(a, [...(out.get(a) ?? []), f]);
+    }
+  }
+  return out;
+}
+
+const WRITE_SQL = /\b(insert\s+into|delete\s+from|update\s+[a-z_]+\.[a-z_]+\s+set)\b/i;
+const RACE_MAP = "tests/server/race_map.json";
+const RACE_RULE = {
+  id: "write-race",
+  why: "두 사람이 같은 순간에 저장하면 자료가 어긋나는 실수가 검수에서 되풀이해 나왔다(PR #91·#92). 저장 동작마다 동시 시험을 붙여 기계가 매번 잡게 한다.",
+  fix: `새 동작은 ${RACE_MAP} 의 "읽기" 또는 "저장"에 적는다. 저장 동작이면 tests/server/race.ts 의 race(["동작"], {...}) 로 동시 시험을 붙이고 "있음"으로 적는다(머리 주석에 쓰는 법).`,
+};
+
+/** 규칙 write-race: (가) 모든 서버 동작이 목록에 있음 (나) "있음"은 race() 시험이 실제로 있음 (다) "아직 없음" 수는 기준선과 같음(늘면 불합격, 줄면 기준선을 낮춤) */
+function writeRace({ actions, tests, map }) {
+  const errs = [];
+  const read = new Set(map["읽기"] ?? []), write = map["저장"] ?? {}, decl = raceDecls(tests);
+  for (const [a, { f, src }] of actions) {
+    if (read.has(a) && a in write) errs.push(`${a}: "읽기"와 "저장"에 둘 다 있습니다 → 하나만 남기세요.`);
+    else if (!read.has(a) && !(a in write)) errs.push(`${a}(${f}): ${RACE_MAP} 에 없습니다 → DB 를 바꾸면 "저장"에, 읽기만 하면 "읽기"에 적으세요.`);
+    else if (read.has(a) && WRITE_SQL.test(src)) errs.push(`${a}(${f}): "읽기"로 적혔는데 정의에 쓰기 SQL(${src.match(WRITE_SQL)[0]})이 있습니다 → "저장"으로 옮기세요.`);
+  }
+  for (const a of [...read, ...Object.keys(write)]) if (!actions.has(a)) errs.push(`${a}: 목록에 있지만 서버에 없습니다 → 지웠으면 목록에서도 지우세요.`);
+  for (const [a, v] of Object.entries(write)) {
+    if (v !== "있음" && v !== "아직 없음") errs.push(`${a}: 값은 "있음" 또는 "아직 없음"이어야 합니다(지금 "${v}").`);
+    else if (v === "있음" && !decl.has(a)) errs.push(`${a}: "있음"인데 tests/server 에 race(["${a}", ...], ...) 시험이 없습니다 → 시험을 붙이거나 "아직 없음"으로 적으세요.`);
+    else if (v === "아직 없음" && decl.has(a)) errs.push(`${a}: ${decl.get(a)[0]} 에 동시 시험이 있는데 "아직 없음"입니다 → "있음"으로 고치고 기준선을 1 낮추세요.`);
+  }
+  for (const [a, fs] of decl) if (!(a in write)) errs.push(`${a}: ${fs[0]} 의 race() 에 있지만 "저장" 목록에 없습니다 → 저장 동작이면 "저장"에 "있음"으로, 아니면 race() 목록에서 빼세요.`);
+  const missing = Object.values(write).filter((v) => v === "아직 없음").length, base = map["아직없음_기준선"];
+  if (!Number.isInteger(base)) errs.push(`"아직없음_기준선"(정수)이 없습니다.`);
+  else if (missing > base) errs.push(`"아직 없음"이 ${missing}개로 기준선 ${base}개보다 늘었습니다 → 새 저장 동작에는 처음부터 동시 시험을 붙이세요(기준선은 줄이기만 한다).`);
+  else if (missing < base) errs.push(`"아직 없음"이 ${missing}개로 줄었습니다 → "아직없음_기준선"을 ${missing} 으로 낮추세요(다시 늘지 않게 잠금).`);
+  return errs;
+}
+
 if (process.argv.includes("--self")) {
   const dir = join(ROOT, "tools/arch-samples");
   let bad = 0;
   const list = readdirSync(dir);
   for (const f of list) {
     const src = readFileSync(join(dir, f), "utf8");
+    // *.json 표본은 여러 파일을 함께 보는 write-race 규칙용: { actions: { 이름: 정의 글 }, tests: { 경로: 글 }, map: race_map 모양, expect: 걸려야 할 글 조각 }
+    if (f.endsWith(".json")) {
+      const s = JSON.parse(src);
+      const got = writeRace({ actions: new Map(Object.entries(s.actions).map(([a, t]) => [a, { f: "표본", src: t }])), tests: Object.entries(s.tests), map: s.map });
+      if (f.startsWith("ok.")) { if (got.length) { console.error(`표본 ${f}: 정상인데 write-race 에 걸림: ${got[0]}`); bad++; } }
+      else if (!got.some((e) => e.includes(s.expect))) { console.error(`표본 ${f}: write-race 가 "${s.expect}" 를 잡지 못함(${got.length ? got[0] : "걸린 것 없음"})`); bad++; }
+      continue;
+    }
     const target = src.match(/^(?:\/\/|--) as: (\S+)/m)?.[1];
     const want = f.split(".")[0];
     const got = check([target], () => src).map((e) => e.rule.id);
@@ -211,7 +271,15 @@ if (process.argv.includes("--self")) {
 const files = walk(ROOT).map(rel).filter((f) => !/^(node_modules|dist|\.git|test-results|verify-archive|playwright-report|tools\/arch-samples)\//.test(f));
 const errs = check(files, (f) => readFileSync(join(ROOT, f), "utf8"));
 const fmErrs = featureMap();
+const read = (f) => [f, readFileSync(join(ROOT, f), "utf8")];
+const wrErrs = writeRace({
+  actions: actionBlocks(files.filter((f) => /^supabase\/functions\/api\/areas\/.+\.ts$/.test(f)).map(read)),
+  tests: files.filter((f) => /^tests\/server\/.+\.ts$/.test(f) && f !== "tests/server/race.ts").map(read),
+  map: JSON.parse(readFileSync(join(ROOT, RACE_MAP), "utf8")),
+});
 for (const e of errs) console.error(`✗ [${e.rule.id}] ${e.f}\n    ${e.h}\n    왜: ${e.rule.why}\n    고치기: ${e.rule.fix}\n`);
 for (const e of fmErrs) console.error(`✗ [feature-map] ${e}`);
-if (errs.length + fmErrs.length) { console.error(`구조 검사 실패 ${errs.length + fmErrs.length}건`); process.exit(1); }
+for (const e of wrErrs) console.error(`✗ [${RACE_RULE.id}] ${e}`);
+if (wrErrs.length) console.error(`    왜: ${RACE_RULE.why}\n    고치기: ${RACE_RULE.fix}\n`);
+if (errs.length + fmErrs.length + wrErrs.length) { console.error(`구조 검사 실패 ${errs.length + fmErrs.length + wrErrs.length}건`); process.exit(1); }
 console.log("구조 검사 통과");

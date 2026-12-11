@@ -4,6 +4,7 @@
 //   0건 · 잘못된 입력(번호 인자에 참·거짓·배열·소수·글자) · 계산을 지키는 세 가지 거절.
 // 처음 묶음은 0020 이 없는 DB(표를 지운 상태)에서 지금 화면 동작이 그대로인지 보고, 0020 을 두 번 넣은 뒤 나머지를 본다. 가상 자료만.
 import { deepStrictEqual, ok } from "node:assert";
+import { race, same, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
@@ -17,7 +18,7 @@ Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
 Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
 Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
 const jwks = serveJwks(JWKS_PORT);
-const { handle } = await import("../../supabase/functions/api/handler.ts");
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 const MIG = new URL("../../supabase/migrations/0020_class_change_log.sql", import.meta.url);
 
@@ -136,10 +137,10 @@ Deno.test({ name: "S1 반편성 칸 저장: 칸 이름 + from · 이미 그 값 
   j = ok200(await W("ed", "rosterSave", { ...base, field: "alg", value: 40, from: 10 }));
   eq([j.conflict, j.value], [true, 31], "그사이 바뀜 → 쓰지 않고 지금 값");
   // 나란히: 같은 칸 두 요청(같은 from) → 하나 저장, 하나 충돌 / 다른 칸 두 요청 → 둘 다 저장(줄 ver 를 보지 않음)
-  let [a, b] = await Promise.all([W("ed", "rosterSave", { ...base, field: "geo", value: 7, from: null }), W("adm", "rosterSave", { ...base, field: "geo", value: 8, from: null })]);
-  eq([a.json.conflict === true, b.json.conflict === true].sort(), [false, true]);
-  [a, b] = await Promise.all([W("ed", "rosterSave", { ...base, field: "com", value: 3, from: null }), W("adm", "rosterSave", { ...base, field: "note", value: "동시 메모", from: "" })]);
-  eq([a.status, b.status, a.json.conflict, b.json.conflict], [200, 200, undefined, undefined]);
+  await race(["rosterSave"], { ok: 2, calls: [() => W("ed", "rosterSave", { ...base, field: "geo", value: 7, from: null }), () => W("adm", "rosterSave", { ...base, field: "geo", value: 8, from: null })],
+    check: ([a, b]) => eq([a.json.conflict === true, b.json.conflict === true].sort(), [false, true]) });
+  await race(["rosterSave"], { ok: 2, calls: [() => W("ed", "rosterSave", { ...base, field: "com", value: 3, from: null }), () => W("adm", "rosterSave", { ...base, field: "note", value: "동시 메모", from: "" })],
+    check: ([a, b]) => eq([a.json.conflict, b.json.conflict], [undefined, undefined]) });
   const row = ok200(await W("owner", "rosterList", { course_id: I.course })).rows.find((x: J) => x.student_id === I.가상나);
   eq([row.scores.com, row.note], [3, "동시 메모"]);
   // 옛 길(줄 + ver): 응답 모양 그대로, 옛 ver 는 409
@@ -176,8 +177,8 @@ Deno.test({ name: "S2 시간표 칸 하나: 응답은 칸만 · 충돌 · 성적
   eq([s1.mock, s1.on_date, s1.start_t, s1.week_label, s1.kind], [s0.mock, s0.on_date, s0.start_t, s0.week_label, s0.kind], "칸 저장은 회차 줄을 바꾸지 않음");
   eq(code(await W("owner", "sessionSave", { term_id: I.term, id: I.s2, ver: s0.ver, on_date: s0.on_date, mock: true, cells: s0.cells })), [409, "conflict"], "칸 저장 뒤 옛 줄 저장은 덮지 않고 멈춤");
   // 나란히 같은 칸 → 하나만
-  const [a, b] = await Promise.all([1, 2].map((n) => W("ed", "sessionCellSave", { term_id: I.term, session_id: I.s2, class_id: I.B, field: "note", value: `동시${n}`, from: "" })));
-  eq([a.json.conflict === true, b.json.conflict === true].sort(), [false, true]);
+  await race(["sessionCellSave"], { ok: 2, calls: [1, 2].map((n) => () => W("ed", "sessionCellSave", { term_id: I.term, session_id: I.s2, class_id: I.B, field: "note", value: `동시${n}`, from: "" })),
+    check: ([a, b]) => eq([a.json.conflict === true, b.json.conflict === true].sort(), [false, true]) });
   // 성적이 있는 칸 비우기(s1 A반에는 0020 전 묶음에서 넣은 성적이 있음) · 휴강 회차
   eq(code(await W("ed", "sessionCellSave", { term_id: I.term, session_id: I.s1, class_id: I.A, remove: true })), [400, "has_records"]);
   eq(code(await W("ed", "sessionCellSave", { term_id: I.term, session_id: I.hol, class_id: I.A, field: "note", value: "x" })), [400, "holiday"]);
@@ -257,8 +258,8 @@ Deno.test({ name: "S4 평가 쪽: 회차별 만점·커트라인·지망·총평
   eq(Object.keys(ok200(await W("adm", "cutSave", { ...ct, value: 150 }))).sort(), ["cut", "ok"]);
   eq(ok200(await W("adm", "cutSave", { ...ct, value: 160, from: 140 })), { ok: true, conflict: true, value: 150, cut: { 1: { 0: 150 } } });
   eq(ok200(await W("adm", "cutSave", { ...ct, value: 160, from: 150 })).value, 160);
-  const [a, b] = await Promise.all([W("adm", "cutSave", { ...ct, grp: 1, value: 120, from: null }), W("owner", "cutSave", { ...ct, grp: 1, value: 125, from: null })]);
-  eq([a.json.conflict === true, b.json.conflict === true].sort(), [false, true], "같은 커트라인 칸 동시 저장은 하나만");
+  await race(["cutSave"], { ok: 2, calls: [() => W("adm", "cutSave", { ...ct, grp: 1, value: 120, from: null }), () => W("owner", "cutSave", { ...ct, grp: 1, value: 125, from: null })],
+    check: ([a, b]) => eq([a.json.conflict === true, b.json.conflict === true].sort(), [false, true], "같은 커트라인 칸 동시 저장은 하나만") });
   // 지망: t1 은 A반 학생만
   const hp = { term_id: I.term, student_id: I.가상가, field: "hope1" };
   eq(ok200(await W("t1", "hopeSave", { ...hp, value: "서울과학고", from: "" })), { ok: true, value: "서울과학고" });
@@ -351,9 +352,8 @@ Deno.test({ name: "S6 되돌리기(성적 칸): 가장 최근부터(not_latest) 
   eq(lp.kind, "paste");
   eq(code(await W("t1", "classUndo", { log_id: l60.id })), [409, "not_latest"]);
   // 동시에 같은 기록 두 번 → 하나만 되돌림, 하나는 not_latest
-  const [a, b] = await Promise.all([W("t1", "classUndo", { log_id: lp.id }), W("ed", "classUndo", { log_id: lp.id })]);
-  eq([a.status, b.status].sort(), [200, 409]);
-  eq([a.json.code ?? b.json.code], ["not_latest"]);
+  await race(["classUndo"], { statuses: [200, 409], calls: [() => W("t1", "classUndo", { log_id: lp.id }), () => W("ed", "classUndo", { log_id: lp.id })],
+    check: ([a, b]) => eq([a.json.code ?? b.json.code], ["not_latest"]) });
   eq((await rec(I.s2, I.A, I.가상나)).test, 60);
   // 지금 값이 기록의 '이후'와 다름(다른 길로 바뀜 — 직접 바꿈) → cell_conflict
   const lt = await lastLog("record", "test");
@@ -660,18 +660,20 @@ Deno.test({ name: "검수 낮음-3 + 동시성 잠금: 점수·만점·커트라
   // 동시성 잠금: mockMaxSave(100 -> 60 축소) vs recordSave(mock: 80 입력) 10회 반복 → 만점 넘는 점수 남음 0건
   const sC = ok200(await W("owner", "sessionSave", { term_id: I.term, on_date: "2025-04-12", start_t: "18:30", end_t: "21:30", week_label: "6주차", mock: true,
     cells: [{ class_id: I.A, subject_id: I.alg, staff_id: I.S1 }] })).sessions.find((s: J) => s.on_date === "2025-04-12");
-  for (let i = 0; i < 10; i++) {
-    ok200(await W("t1", "recordSave", { session_id: sC.id, class_id: I.A, student_id: I.가상가, field: "mock", value: null }));
-    ok200(await W("adm", "mockMaxSave", { term_id: I.term, session_id: sC.id, subject_id: I.alg, max_score: 100 }));
-    const [rMax, rRec] = await Promise.all([
-      W("adm", "mockMaxSave", { term_id: I.term, session_id: sC.id, subject_id: I.alg, max_score: 60 }),
-      W("t1", "recordSave", { session_id: sC.id, class_id: I.A, student_id: I.가상가, field: "mock", value: 80 }),
-    ]);
-    eq([rMax.status, rRec.status].sort(), [200, 400], `round ${i}: [${rMax.status}, ${rRec.status}]`);
-    const [over] = await sql`select 1 from class.records r join class.mock_max m on m.session_id = r.session_id and m.subject_id = ${I.alg}
-                             where r.session_id = ${sC.id} and r.class_id = ${I.A} and r.mock > m.max_score`;
-    eq(over, undefined, `round ${i}: 만점 넘는 원점수 0건`);
-  }
+  await race(["mockMaxSave", "recordSave"], {
+    rounds: 10, statuses: [200, 400],
+    setup: async () => {
+      ok200(await W("t1", "recordSave", { session_id: sC.id, class_id: I.A, student_id: I.가상가, field: "mock", value: null }));
+      ok200(await W("adm", "mockMaxSave", { term_id: I.term, session_id: sC.id, subject_id: I.alg, max_score: 100 }));
+    },
+    calls: [() => W("adm", "mockMaxSave", { term_id: I.term, session_id: sC.id, subject_id: I.alg, max_score: 60 }),
+      () => W("t1", "recordSave", { session_id: sC.id, class_id: I.A, student_id: I.가상가, field: "mock", value: 80 })],
+    check: async () => {
+      const [over] = await sql`select 1 from class.records r join class.mock_max m on m.session_id = r.session_id and m.subject_id = ${I.alg}
+                               where r.session_id = ${sC.id} and r.class_id = ${I.A} and r.mock > m.max_score`;
+      eq(over, undefined, "만점 넘는 원점수 0건");
+    },
+  });
 }});
 
 Deno.test({ name: "검수 중간-1 퍼징: 실전특강 전 동작(areas/class · areas/weekly 41개)에 비정상 번호·UUID·날짜·sort 상한 주입 → 모두 400, 500 0건", ...opts, fn: async () => {
@@ -846,6 +848,116 @@ Deno.test({ name: "검수 중간-3: classLog 속도(3만 줄 < 100ms · 10만 �
      or (l.target = 'curr' and exists (select 1 from class.change_log m where m.ref_id = l.ref_id and m.target = 'week' and m.kind = 'delete' and m.id > l.id))) as later
     from class.change_log l where l.workspace_id = 'weiz' and l.course_id = ${I.course} order by l.at desc, l.id desc limit 51`).map((r) => String(r["QUERY PLAN"])).join("\n");
   ok(plan.includes("change_log_rec_later_idx") && plan.includes("change_log_ros_later_idx") && plan.includes("change_log_ref_idx"), plan);
+}});
+
+// 동시 저장 시험 틀(race.ts)로 [실전특강] 저장 동작마다: 같은 칸·같은 줄을 같은 순간에 두 사람이 → 하나만 쓰고 다른 쪽은 충돌(덮지 않음), 500·멈춤 0.
+// 되풀이 5회(칸 저장은 잠금 한 번이라 회마다 결과가 같아야 함 — 확률에 기대지 않음).
+Deno.test({ name: "동시 저장(틀): 시간표 틀 칸·설정 칸·지망·총평·진도·평가 기준·일정·사후관리·반 순서·학생 추가·같은 주 회차 만들기·시간대 지우기", ...opts, fn: async () => {
+  const conflictOne = (rs: { json: J }[]) => eq(rs.map((r) => r.json.conflict === true).sort(), [false, true], "하나만 쓰고 다른 쪽은 충돌");
+  // 시간표 틀 칸(B반 메모): 매 회 기준 값을 옛 길(from 없음)로 맞춘 뒤 같은 from 으로 둘
+  await race(["slotCellSave"], { rounds: 5, ok: 2, check: conflictOne,
+    setup: async (i) => { ok200(await W("ed", "slotCellSave", { term_id: I.term, slot_id: I.slot, class_id: I.B, field: "note", value: `틀${i}` })); return `틀${i}`; },
+    calls: ["가", "나"].map((v) => (from: string) => W("ed", "slotCellSave", { term_id: I.term, slot_id: I.slot, class_id: I.B, field: "note", value: `${from}${v}`, from })) });
+  // 설정 칸(B반 줄임말): 지금 값을 읽어 같은 from 으로 둘
+  const shortB = async () => (ok200(await W("adm", "classMeta")).classes as J[]).find((c) => c.id === I.B)!.short ?? "";
+  await race(["setupCell"], { rounds: 5, ok: 2, setup: async (i) => ({ i, from: await shortB() }),
+    calls: ["가", "나"].map((v, k) => ({ i, from }: { i: number; from: string }) => W(k ? "owner" : "adm", "setupCell", { kind: "class", id: I.B, field: "short", value: `B${v}${i}`, from })),
+    check: async (rs) => { conflictOne(rs); eq(await shortB(), rs.find((r) => !r.json.conflict)!.json.row.short, "남은 값 = 이긴 쪽 값"); } });
+  // 지망·총평(가상다, B반 — 담당 아닌 편집·관리 둘)
+  await race(["hopeSave"], { rounds: 5, ok: 2, check: conflictOne,
+    setup: async (i) => {
+      const P = ["서울과학고", "경기과학고", "대구과학고", "대전과학고"], from = P[i % 4];
+      ok200(await W("ed", "hopeSave", { term_id: I.term, student_id: I.가상다, field: "hope1", value: from }));
+      return { from, vals: P.filter((x) => x !== from) };
+    },
+    calls: ["ed", "adm"].map((u, k) => ({ from, vals }: { from: string; vals: string[] }) => W(u, "hopeSave", { term_id: I.term, student_id: I.가상다, field: "hope1", value: vals[k], from })) });
+  const rp = { term_id: I.term, student_id: I.가상다, k: 2 };
+  await race(["reportTextSave"], { rounds: 5, ok: 2, check: conflictOne,
+    setup: async (i) => { ok200(await W("ed", "reportTextSave", { ...rp, body: `총평${i}` })); return `총평${i}`; },
+    calls: ["ed", "adm"].map((u) => (from: string) => W(u, "reportTextSave", { ...rp, body: `${from}${u}`, from })) });
+  // 진도 칸
+  const wk = ok200(await W("owner", "weekSave", { term_id: I.term, category: "수학" })).weeks.at(-1);
+  const cc = { week_id: wk.id, subject_id: I.alg, class_id: I.A, field: "content" };
+  await race(["currSave"], { rounds: 5, ok: 2, check: conflictOne,
+    setup: async (i) => {
+      const [c0] = await sql`select content from class.curriculum where week_id = ${wk.id} and subject_id = ${I.alg} and class_id = ${I.A}`;
+      eq(ok200(await W("ed", "currSave", { ...cc, value: `진도${i}`, from: c0?.content ?? "" })).conflict, undefined);
+      return `진도${i}`;
+    },
+    calls: ["ed", "t1"].map((u) => (from: string) => W(u, "currSave", { ...cc, value: `${from}${u}`, from })) });
+  // 평가 기준 묶음: 같은 from 으로 둘 → 하나 200, 하나 409
+  await race(["rulesSave"], { rounds: 5, statuses: [200, 409],
+    setup: async (i) => ({ cur: ok200(await W("adm", "rulesGet", { course_id: I.course })).rules as J, i }),
+    calls: [21, 22].map((t) => ({ cur, i }: { cur: J; i: number }) => W(t === 21 ? "adm" : "owner", "rulesSave", { course_id: I.course, weights: { ...cur.weights, test: t + 2 * i }, hw_scale: cur.hw_scale, note_penalty: cur.note_penalty, alert: cur.alert, mock_default: cur.mock_default, cat_weights: cur.cat_weights, from: cur })) });
+  // 업무 일정: 같은 ver 로 두 사람 고침 → 하나만
+  const ev = ok200(await W("owner", "eventSave", { term_id: I.term, on_date: "2025-05-05", title: "가상 동시 일정" })).events.find((e: J) => e.title === "가상 동시 일정");
+  await race(["eventSave"], { rounds: 5, ok: 1,
+    setup: async () => (ok200(await W("owner", "classTerm", { term_id: I.term })).events as J[]).find((e) => e.id === ev.id)!,
+    calls: ["가", "나"].map((v) => (e: J) => W("ed", "eventSave", { term_id: I.term, id: e.id, ver: e.ver, on_date: e.on_date, title: `가상 동시 일정${v}` })) });
+  // 사후관리: 두 사람이 같은 순간에 새로 적으면 둘 다 남음(서로 지우지 않음)
+  const fu = async () => (await sql`select count(*)::int as n from class.followups where student_id = ${I.가상다} and body like '가상동시%'`)[0].n as number;
+  await race(["followupSave"], { rounds: 3, ok: 2, setup: fu,
+    calls: ["ed", "adm"].map((u) => () => W(u, "followupSave", { term_id: I.term, student_id: I.가상다, on_date: "2025-05-06", kind: "기타", body: `가상동시${u}` })),
+    check: async (_, n0) => eq(await fu(), n0 + 2) });
+  // 반 순서: 서로 다른 순서를 같은 순간에 → 둘 중 하나의 순서 그대로(섞이지 않음)
+  const order = async () => (ok200(await W("adm", "classMeta")).classes as J[]).filter((c) => c.course_id === I.course).map((c) => c.id as number);
+  const all = await order();
+  await race(["classOrder"], { rounds: 5, ok: 2, calls: [all, [...all].reverse()].map((ids) => () => W("adm", "classOrder", { course_id: I.course, ids })),
+    check: async () => { const now = await order(); ok([all, [...all].reverse()].some((x) => JSON.stringify(x) === JSON.stringify(now)), `순서 섞임: ${now}`); } });
+  // 학생 추가: 같은 학생을 두 사람이 같은 순간에 → 수강 줄 하나
+  // 진도 주차 더하기: 같은 순간 둘 → 같은 번호가 둘 생기지 않음(진 쪽은 '같은 주차가 이미 있습니다' 400 또는 다음 번호)
+  const sciNos = async () => (await sql`select no from class.weeks where term_id = ${I.term} and category = '과학'`).map((r) => Number(r.no));
+  await race(["weekSave"], { rounds: 3, ok: [1, 2], setup: sciNos,
+    calls: ["owner", "ed"].map((u) => () => W(u, "weekSave", { term_id: I.term, category: "과학" })),
+    check: async (rs, before) => {
+      for (const r of rs) ok(r.status === 200 || r.json.error === "같은 주차가 이미 있습니다.", `주차 ${r.status} ${r.json.error}`);
+      const now = await sciNos();
+      eq(new Set(now).size, now.length, "번호 겹침 없음");
+      eq(now.length, before.length + rs.filter((r) => r.status === 200).length, "성공한 만큼만 늘어남");
+    } });
+  // (학생 등록은 원장 권한 — 두 창 모두 원장. 매 회 앞 회차가 만든 가상 학생을 지우고 다시)
+  await race(["studentSave"], { rounds: 3, ok: 1, setup: async () => { await sql`delete from people.students where workspace_id = 'weiz' and name = '가상동시등록'`; },
+    calls: same(2, () => W("owner", "studentSave", { name: "가상동시등록" })),
+    check: async () => eq((await sql`select count(*)::int as n from people.students where workspace_id = 'weiz' and name = '가상동시등록'`)[0].n, 1, "같은 학생 하나") });
+  const nw = (await sql`select id::text as id from people.students where workspace_id = 'weiz' and name = '가상동시등록'`)[0].id as string;
+  await race(["rosterAdd"], { ok: 2, calls: ["owner", "adm"].map((u) => () => W(u, "rosterAdd", { course_id: I.course, student_ids: [nw] })),
+    check: async () => eq((await sql`select count(*)::int as n from class.enrollments where course_id = ${I.course} and student_id = ${nw}`)[0].n, 1, "수강 줄 하나") });
+  // 같은 주 회차 만들기(시간표 틀 → 날짜별 회차): 이 동작은 원래 차례로 두 번 눌러도 두 벌을 만든다(중복 막기 없음 — 같은 순간도 같음).
+  // 그래서 같은 순간 두 번 → 둘 다 성공, 그 날 회차 수 = 두 응답의 created 합(빠짐·반쪽 없음)
+  await race(["sessionsFromSlots"], { rounds: 3, ok: 2,
+    setup: (i) => new Date(Date.UTC(2025, 5, 7 + i * 7)).toISOString().slice(0, 10), // 토요일(시간표 틀 요일 6)
+    calls: ["ed", "adm"].map((u) => (d: string) => W(u, "sessionsFromSlots", { term_id: I.term, week_label: `동시주${d}`, dates: { 6: d } })),
+    check: async (rs, d) => eq((await sql`select count(*)::int as n from class.sessions where term_id = ${I.term} and on_date = ${d}::date`)[0].n, rs[0].json.created + rs[1].json.created, `${d} 회차 = 만든 수 합`) });
+  // 시간대 지우기 ↔ 그 시간대 칸 저장: 지우기가 이기면 칸 저장은 404, 칸 저장이 이기면 지우기는 그 뒤에 지움 — 남은 칸이 지운 시간대를 가리키지 않음
+  await race(["slotDelete", "slotCellSave"], { rounds: 3,
+    setup: async (i) => ok200(await W("owner", "slotSave", { term_id: I.term, weekday: 3, start_t: `1${i}:00`, end_t: `1${i}:50`, cells: [{ class_id: I.A, subject_id: I.alg, staff_id: I.S1 }] })).slots.find((s: J) => s.weekday === 3 && s.start_t.startsWith(`1${i}`)).id as number,
+    calls: [(sid) => W("owner", "slotDelete", { term_id: I.term, id: sid }), (sid) => W("ed", "slotCellSave", { term_id: I.term, slot_id: sid, class_id: I.A, field: "note", value: "지우는 중", from: "" })],
+    check: async ([del, cell], sid) => {
+      eq(del.status, 200, "지우기는 늘 됨");
+      ok([200, 404].includes(cell.status), `칸 저장 ${cell.status}`);
+      eq((await sql`select count(*)::int as n from class.slots where id = ${sid}`)[0].n, 0, "시간대 지워짐");
+    } });
+}});
+
+Deno.test({ name: "동시 저장(틀): 성적 붙여넣기↔칸 저장 · 사후관리 지우기 두 번", ...opts, fn: async () => {
+  const c = { session_id: I.s1, class_id: I.A, student_id: I.가상나 };
+  const now = async () => (await sql`select test from class.records where session_id = ${c.session_id} and class_id = ${c.class_id} and student_id = ${c.student_id}`)[0]?.test ?? null;
+  // 붙여넣기(통째로 바꾸는 길)와 칸 하나 저장이 같은 칸에 겹침 → 남은 값은 둘 중 하나, 바뀐 내역 마지막 줄 = 남은 값
+  await race(["recordsPaste", "recordSave"], { rounds: 5, ok: [1, 2],
+    setup: async (i) => ({ i, from: await now() }),
+    calls: [({ i }) => W("t1", "recordsPaste", { session_id: c.session_id, class_id: c.class_id, field: "test", rows: [{ student_id: c.student_id, value: 40 + i }] }),
+      ({ i, from }) => W("ed", "recordSave", { ...c, field: "test", value: 60 + i, from })],
+    check: async (_, { i }) => {
+      const v = Number(await now());
+      ok([40 + i, 60 + i].includes(v), `남은 값 ${v}`);
+      const [l] = await sql`select after from class.change_log where target = 'record' and field = 'test' and session_id = ${c.session_id} and student_id = ${c.student_id} order by id desc limit 1`;
+      eq(Number(l.after), v, "바뀐 내역 마지막 = 남은 값");
+    } });
+  // 사후관리 지우기 두 번(같은 줄, 관리 둘 — 남이 쓴 기록은 관리만 지움) → 하나는 지우고 다른 쪽은 없음(404), 줄은 지워짐
+  await race(["followupDelete"], { rounds: 3, ok: [1, 2],
+    setup: async (i) => ok200(await W("owner", "followupSave", { term_id: I.term, student_id: I.가상다, on_date: "2025-05-07", kind: "기타", body: `가상지울${i}` })).id as number,
+    calls: ["adm", "owner"].map((u) => (id: number) => W(u, "followupDelete", { term_id: I.term, id })),
+    check: async (_, id) => eq((await sql`select count(*)::int as n from class.followups where id = ${id}`)[0].n, 0) });
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });
