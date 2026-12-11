@@ -529,7 +529,7 @@
   {
    "action": "mockCreate",
    "area": "scores_mock",
-   "does": "새 시험(관리, Q-03). 앞 차수 문항·영역·배점·환산 비율 복사, 기본 커트라인 3줄",
+   "does": "새 시험(관리, Q-03). 앞 차수 문항·영역·배점·환산 비율 복사, 기본 커트라인 3줄. 바뀐 내역 한 줄 기록",
    "from": [
     "모의고사 examSave(새 시험)"
    ]
@@ -537,7 +537,7 @@
   {
    "action": "mockConfigSave",
    "area": "scores_mock",
-   "does": "시험 설정 저장(관리): 기본 정보·시행일·환산 비율·영역·문항·커트라인·모의 종합 반영. 과목 변경 번호 충돌 거절, 배점 줄여 넘치는 점수는 거절(D-04). 옛 실전특강 연결 값이 남아 있으면 비움(문서 61)",
+   "does": "시험 설정 저장(관리): 기본 정보·시행일·환산 비율·영역·문항·커트라인·모의 종합 반영. 과목 변경 번호 충돌 거절, 배점 줄여 넘치는 점수는 거절(D-04). 옛 실전특강 연결 값이 남아 있으면 비움(문서 61). 통째 저장 한 줄(config_save, 지운 문항·점수 포함) 기록",
    "from": [
     "모의고사 configSave"
    ]
@@ -545,7 +545,7 @@
   {
    "action": "mockDelete",
    "area": "scores_mock",
-   "does": "시험 삭제(관리): 지우지 않고 삭제 표시(D-07). 옛 실전특강 연결 값이 남아 있으면 비움(문서 61)",
+   "does": "시험 삭제(관리): 지우지 않고 삭제 표시(D-07). 옛 실전특강 연결 값이 남아 있으면 비움(문서 61). 바뀐 내역 한 줄 기록",
    "from": [
     "모의고사 examDelete"
    ]
@@ -561,7 +561,7 @@
   {
    "action": "mockCell",
    "area": "scores_mock",
-   "does": "칸 하나 저장(입력): 고치기 전 값이 다르면 충돌 거절, 만점 초과·음수 거절, 칸 기록",
+   "does": "칸 하나 저장(입력): 고치기 전 값이 다르면 충돌 거절, 만점 초과·음수 거절, 칸 기록. soft: true 면 충돌을 200 { conflict, 지금 값, 누가·언제 } 로",
    "from": [
     "모의고사 cellSet"
    ]
@@ -577,7 +577,7 @@
   {
    "action": "mockTakerAdd",
    "area": "scores_mock",
-   "does": "응시자 넣기(입력): 명부 학생만(D-02). 보존용 기록은 화면에서 만들지 않음",
+   "does": "응시자 넣기(입력): 명부 학생만(D-02). 보존용 기록은 화면에서 만들지 않음. 학생마다 바뀐 내역(taker_add)",
    "from": [
     "모의고사 cellSet(이름 줄 추가)"
    ]
@@ -593,7 +593,7 @@
   {
    "action": "mockTakerDelete",
    "area": "scores_mock",
-   "does": "응시자 빼기(입력, 보존용 기록은 관리). 점수는 칸 기록에 남음",
+   "does": "응시자 빼기(입력, 보존용 기록은 관리). 점수는 칸 기록에 남음. 응시 줄 삭제 한 줄(taker_remove)과 지운 점수 칸마다 기록",
    "from": [
     "모의고사 cellSet(이름 지우기)"
    ]
@@ -609,7 +609,7 @@
   {
    "action": "mockLog",
    "area": "scores_mock",
-   "does": "칸 기록(누가·언제·칸·이전→이후, Q-06). 입력 이상",
+   "does": "칸 기록(누가·언제·칸·이전→이후, Q-06). 입력 이상. 인자 없으면 옛 응답 그대로, v: 2·거르기(학생·종류)·before_id 넘기기면 점수·응시자·설정 기록 모두 한국어 이름과 can_undo 로",
    "from": [
     "모의고사 저장 기록(exam_history)"
    ]
@@ -625,7 +625,7 @@
   {
    "action": "mockTrend",
    "area": "scores_mock",
-   "does": "성적 추이: 한 학년도 시험 전부(설정·문항·응시 줄·점수, 보존용 기록 이름은 입력·관리만) + 응시 명부 학생(지금 센터·실전특강 반). 계산은 화면이 계산 파일로. 열람 이상",
+   "does": "성적 추이: 한 학년도 시험 전부(설정·문항·응시 줄·점수, 보존용 기록 이름은 입력·관리만) + 응시 명부 학생(지금 센터·실전특강 반). 계산은 화면이 계산 파일로. 열람 이상. 시험들을 한꺼번에 읽음(응답 같음)",
    "from": [
     "모의고사 학생별 성적 추이(trendData — 시험마다 examGet)"
    ]
@@ -641,9 +641,97 @@
   {
    "action": "mockImport",
    "area": "scores_mock",
-   "does": "엑셀 가져오기 실행(관리, D-05): 미리보기와 같은 계획을 다시 세워 오류·충돌(미리보기 뒤 변경)이 있으면 아무것도 넣지 않음. 새 시험 만들기 또는 점수만 덮어쓰기, 칸 기록 'import'",
+   "does": "엑셀 가져오기 실행(관리, D-05): 미리보기와 같은 계획을 다시 세워 오류·충돌(미리보기 뒤 변경)이 있으면 아무것도 넣지 않음. 새 시험 만들기 또는 점수만 덮어쓰기, 칸 기록 'import'. 바뀐 내역 한 줄 기록",
    "from": [
     "모의고사 examSave(overwrite, 가져오기)"
+   ]
+  },
+  {
+   "action": "mockExamCell",
+   "area": "scores_mock",
+   "does": "시험 설정 칸 하나 저장(관리): 이름·시행일·학년도·차수·환산 비율·메모·모의 종합 반영·영역. from(고치기 전 값) 다르면 충돌 응답, 차수 겹침 거절, 바뀐 내역 기록, 시험 ver 올림. 문서 docs/모의고사화면_서버.md",
+   "from": [
+    "모의고사 configSave(칸 단위)"
+   ]
+  },
+  {
+   "action": "mockItemCell",
+   "area": "scores_mock",
+   "does": "문항 칸 하나 저장(관리): 번호·영역·배점. 배점 줄여 넘치는 점수 있으면 그 칸만 거절(over_max), 바뀐 내역 기록. 문서 docs/모의고사화면_서버.md",
+   "from": [
+    "모의고사 configSave(칸 단위)"
+   ]
+  },
+  {
+   "action": "mockItemAdd",
+   "area": "scores_mock",
+   "does": "문항 줄 여러 개 더하기(관리): after_id 바로 뒤, client_key 로 다시 보내기 안전, 200줄까지, 바뀐 내역 기록. 문서 docs/모의고사화면_서버.md",
+   "from": [
+    "모의고사 configSave(문항 추가)"
+   ]
+  },
+  {
+   "action": "mockItemDelete",
+   "area": "scores_mock",
+   "does": "문항 줄 지우기(관리): 점수 있으면 has_scores 거절, confirm 이면 지우고 지운 점수까지 바뀐 내역에 기록. 문서 docs/모의고사화면_서버.md",
+   "from": [
+    "모의고사 configSave(문항 삭제)"
+   ]
+  },
+  {
+   "action": "mockItemMove",
+   "area": "scores_mock",
+   "does": "문항 줄 옮기기(관리): 순서가 그사이 바뀌었으면 거절, 바뀐 내역 기록. 문서 docs/모의고사화면_서버.md",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "mockCutoffCell",
+   "area": "scores_mock",
+   "does": "커트라인 칸 하나 저장(관리): 이름·수학·과학, 합계 다시 계산, 바뀐 내역 기록. 문서 docs/모의고사화면_서버.md",
+   "from": [
+    "모의고사 configSave(칸 단위)"
+   ]
+  },
+  {
+   "action": "mockCutoffAdd",
+   "area": "scores_mock",
+   "does": "커트라인 줄 더하기(관리): after_id 바로 뒤, client_key, 20줄까지, 바뀐 내역 기록. 문서 docs/모의고사화면_서버.md",
+   "from": [
+    "모의고사 configSave(커트라인 추가)"
+   ]
+  },
+  {
+   "action": "mockCutoffDelete",
+   "area": "scores_mock",
+   "does": "커트라인 줄 지우기(관리): 바뀐 내역 기록. 문서 docs/모의고사화면_서버.md",
+   "from": [
+    "모의고사 configSave(커트라인 삭제)"
+   ]
+  },
+  {
+   "action": "mockCutoffMove",
+   "area": "scores_mock",
+   "does": "커트라인 줄 옮기기(관리): 바뀐 내역 기록. 문서 docs/모의고사화면_서버.md",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "mockSetupPaste",
+   "area": "scores_mock",
+   "does": "문항·커트라인 표 붙여넣기(관리): 칸마다 from 비교, 한 칸이라도 틀리면 통째 거절(all-or-nothing), 2000칸까지, 바뀐 내역 기록. 문서 docs/모의고사화면_서버.md",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "mockChanged",
+   "area": "scores_mock",
+   "does": "모의고사 어느 시각 이후 바뀐 응시 줄·설정만(30초 겹침, 줄 더하기·지우기·옮기기·통째 저장·가져오기면 full, 열람). 문서 docs/모의고사화면_서버.md",
+   "from": [
+    "모의고사 examRev(바뀐 줄만)"
    ]
   },
   {
@@ -1631,7 +1719,7 @@
    "feature": "기능:configSave",
    "to": "성적 › 모의고사",
    "status": "완료",
-   "note": "mockConfigSave (4-B)"
+   "note": "mockConfigSave (4-B) · 칸 단위 mockExamCell·mockItem*·mockCutoff*·mockSetupPaste (서버 바탕 4)"
   },
   {
    "site": "모의고사",
