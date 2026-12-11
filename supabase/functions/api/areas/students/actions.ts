@@ -11,6 +11,7 @@ import { Fail, fail, str } from "../../lib/util.ts";
 import { phoneIn, schoolName } from "../../lib/contact.ts";
 import { areaOpen } from "../../lib/area_open.ts";
 import { enrollHistory } from "../../lib/class_log.ts";
+import { expireLinks } from "../../lib/admission_link.ts";
 import { loadOne } from "../../lib/student_one.ts";
 import records from "./records.ts";
 
@@ -107,10 +108,16 @@ async function saveSciTrack({ tx, ws, access, me }: Ctx, studentId: string, body
   // 학생 화면에서 '학년도'는 입시 학년도에만 쓴다(검수 M-2) — 변경 기록에도 '입시 N학년도'로 남긴다
   const lab = (st?: string) => (st ? `입시 ${year}학년도 ${st === "active" ? "관리 중" : "끝냄"}` : "(없음)");
   const [cur] = await tx`select id, status, ver from people.student_tracks where student_id = ${s.id} and track = 'sci' and school_year = ${year}`;
+  let linksClosed = 0;
   if (cur) {
     sameVer(cur.ver, body.ver);
     if (cur.status === status) return { ok: true, tracks: await trackDetailOf(tx, ws, String(s.id)) };
     await tx`update people.student_tracks set status = ${status}, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${cur.id}`;
+    if (status === "done") {
+      // 링크는 학생 단위 — 다른 학년도 등록이 아직 관리 중이면 막지 않는다(admHide 와 같은 규칙)
+      const [other] = await tx`select 1 from people.student_tracks where student_id = ${s.id} and track = 'sci' and status = 'active'`;
+      if (!other) linksClosed = await expireLinks(tx, String(s.id));
+    }
   } else {
     if (status === "done") fail("등록되지 않은 입시 학년도입니다.");
     try {
@@ -121,7 +128,10 @@ async function saveSciTrack({ tx, ws, access, me }: Ctx, studentId: string, body
       throw e;
     }
   }
-  await log(tx, me.email, "구분 변경", { id: s.id, name: s.name, changes: { [TRACK_KO.sci]: [lab(cur?.status), lab(status)] } }, ws, "students");
+  await log(tx, me.email, "구분 변경", {
+    id: s.id, name: s.name, changes: { [TRACK_KO.sci]: [lab(cur?.status), lab(status)] },
+    ...(linksClosed ? { links_closed: linksClosed } : {}),
+  }, ws, "students");
   return { ok: true, tracks: await trackDetailOf(tx, ws, String(s.id)) };
 }
 
@@ -320,7 +330,9 @@ export default [
         if ((e as { code?: string }).code === "23505") fail(RESTORE_DUP, 409, "same_student");
         throw e;
       }
-      await log(tx, me.email, archived ? "학생 보관" : "학생 복원", { id: s.id, name: s.name }, ws, "students");
+      const linksClosed = archived ? await expireLinks(tx, String(s.id)) : 0;
+      await log(tx, me.email, archived ? "학생 보관" : "학생 복원",
+        { id: s.id, name: s.name, ...(linksClosed ? { links_closed: linksClosed } : {}) }, ws, "students");
       return { ok: true };
     },
   }),
