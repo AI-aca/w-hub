@@ -177,10 +177,11 @@ export async function studentYearCounts(tx: Tx, ws: string, cids: number[] | nul
         from core.audit_log a
         where a.workspace_id = ${ws} and a.area = 'class' and a.action = '수강생 저장'
           and a.detail->>'student_id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-          and a.detail->>'course_id' ~ '^\d+$'
+          and a.detail->>'course_id' ~ '^[0-9]{1,18}$'
         union all
         select r.student_id, t.course_id, false, false, null::timestamptz, extract(year from x.on_date)::int
         from class.records r
+        join act s on s.id = r.student_id
         join class.sessions x on x.id = r.session_id
         join class.terms t on t.id = x.term_id
         join class.courses c on c.id = t.course_id and c.workspace_id = ${ws}
