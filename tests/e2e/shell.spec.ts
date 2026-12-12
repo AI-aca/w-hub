@@ -84,14 +84,14 @@ test("선생님: 작업공간 A만 보이고, 담당 센터 학생만 등록", a
   await page.locator('input[name="entry_year"]').fill("2026");
   await page.getByRole("button", { name: "저장" }).click();
   await expect(page.getByRole("heading", { name: "홍길동" })).toBeVisible();
+  // 학생 한 명 화면은 자동 저장(화면_기준 4-5): [저장] 단추 없이 칸을 벗어나면 저장되고 머리 오른쪽에 '저장됨'(서버 응답 뒤에만)
+  await expect(page.getByRole("button", { name: "저장", exact: true })).toHaveCount(0);
   await page.locator('textarea[name="memo"]').fill("물리 강함");
-  await page.getByRole("button", { name: "저장" }).click();
-  // 저장이 다 끝날 때까지(버튼 '저장 중…' → 다시 '저장'). '.toast.ok' 는 앞의 등록 알림이 아직 떠 있어 바로 통과해 버리고,
-  // 그 사이 '변경 기록' 탭을 누르면 저장 뒤 화면 이동(기본 정보로)이 탭 선택을 덮어쓴다(11-28 CI 흔들림 원인).
-  await expect(page.getByRole("button", { name: "저장", exact: true })).toBeEnabled();
-  await page.getByRole("tab", { name: "변경 기록" }).click();
+  await page.locator('input[name="school_name"]').focus();
+  await expect(page.locator(".hsave")).toHaveText("저장됨");
+  await page.getByRole("tab", { name: "바뀐 내역" }).click();
   await expect(page.locator(".tl")).toContainText("메모");
-  await shot(page, "07_학생_변경기록");
+  await shot(page, "07_학생_바뀐내역");
   await page.getByRole("tab", { name: "기본 정보" }).click();
   await expect(page.locator('textarea[name="memo"]')).toHaveValue("물리 강함");
   await page.locator(".toast").first().waitFor({ state: "detached" });

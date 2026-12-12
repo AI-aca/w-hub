@@ -1,13 +1,4 @@
 {
- "62_관리_logs": [
-  "영어_낱말|본문:div.note owner",
-  "영어_낱말|본문:div.note test.kr",
-  "영어_낱말|본문:div.note uiux-adm",
-  "영어_낱말|본문:div.note uiux-t",
-  "영어_낱말|본문:span.note test.kr",
-  "영어_낱말|본문:span.note uiux-adm",
-  "영어_낱말|본문:span.note uiux-t"
- ],
  "81_입시_bulk": [
   "규격_글자|본문:h2 17px",
   "규격_글자|본문:h3 15px"

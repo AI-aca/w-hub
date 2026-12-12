@@ -127,7 +127,7 @@ test("연도·구분: 처음에는 올해, 지난 해·연도 없음·전체는 
   await expect(row(page, "새학생")).toContainText("연도 없음");
   await shot(page, "44_학생_검색_지난학생");
   await page.getByLabel("학생 검색").fill("");
-  // 끝냄 → 변경 기록에 남음. 그 해 입시 관리 학생이었으므로 그 해 명단·상세 머리(같은 기준)에는 남는다(검수 M-3)
+  // 끝냄 → 바뀐 내역에 남음. 그 해 입시 관리 학생이었으므로 그 해 명단·상세 머리(같은 기준)에는 남는다(검수 M-3)
   await row(page, "실전001").click();
   await card.getByRole("button", { name: "끝냄" }).click();
   await expect(card).toContainText("끝냄");
@@ -138,7 +138,7 @@ test("연도·구분: 처음에는 올해, 지난 해·연도 없음·전체는 
   await page.goto(one.replace(/([?&]y=)[^&]*/, `$1${Y - 2}`));
   await expect(page.locator(".head")).toContainText(new RegExp(`${Y - 2}년\\s*구분 없음`));
   await page.goto(one);
-  await page.getByRole("tab", { name: "변경 기록" }).click();
+  await page.getByRole("tab", { name: "바뀐 내역" }).click();
   await expect(page.locator(".tl")).toContainText(`영재학교·과학고: 입시 ${Y + 2}학년도 관리 중 → 입시 ${Y + 2}학년도 끝냄`);
   await shot(page, "45_학생_구분_변경기록");
 });
