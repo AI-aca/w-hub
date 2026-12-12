@@ -41,10 +41,12 @@ addEventListener("beforeunload", (e) => { if (PS.n && !leavingPage()) { e.preven
 /** 머리 오른쪽 저장 표시(합격·링크 보기에서만 view.ts 가 head({ save })에 넣는다). '저장 안 됨'을 누르면 고른 값을 최신 줄에 다시 보낸다(충돌이면 다시 보내지 않음) */
 export const passSave = (): TemplateResult | typeof nothing => saveState(PS.st, { retry: PS.retry ?? undefined, detail: PS.err });
 
-async function savePass(app: App, r: Row, k: PassKey, v: string): Promise<void> {
+/** baseVer = 사람이 값을 고를 때 화면에 있던 줄의 ver. [저장 안 됨]으로 다시 보낼 때도 이 값을 그대로 보낸다 —
+ *  실패와 다시 보내기 사이에 다른 선생님이 같은 학생 합불을 바꿨으면 서버 ver 검사(409)가 잡아 남의 값을 덮지 않는다(PR #110 검수 중간) */
+async function savePass(app: App, r: Row, k: PassKey, v: string, baseVer: number = r.ver): Promise<void> {
   PS.n++; PS.st = "saving"; PS.err = ""; PS.retry = null; app.redraw();
   try {
-    const p = await api<Pick<Row, "ver" | PassKey>>("admPassSave", { track_id: r.track_id, key: k, value: v, ver: r.ver });
+    const p = await api<Pick<Row, "ver" | PassKey>>("admPassSave", { track_id: r.track_id, key: k, value: v, ver: baseVer });
     Object.assign(r, p);
     // 같이 보낸 다른 칸이 그사이 실패했으면 '저장 안 됨'을 그대로 둔다
     PS.n--; if (!PS.n && (PS.st as SaveSt) !== "failed") PS.st = "saved";
@@ -53,12 +55,13 @@ async function savePass(app: App, r: Row, k: PassKey, v: string): Promise<void> 
     if (e instanceof ApiError && e.code === "conflict") {
       // 동시 수정(서버 ver 검사 409): 남의 값을 덮어쓰지 않는다 — 최신 값을 다시 불러와 보이고, 확인한 뒤 다시 고르게 한다
       PS.err = `다른 선생님이 먼저 ${label(r)} 학생의 합불을 바꿨습니다. 최신 값을 다시 불러왔으니 확인한 뒤 다시 골라 주세요.`;
+      PS.retry = null; // 앞서 실패한 다른 칸의 다시 보내기 단추도 남기지 않는다(새 값을 본 뒤 다시 고르게)
       toast(PS.err, "bad");
     } else {
       PS.err = `합불 상태 저장 실패: ${errMsg(e)}`;
       toast(PS.err, "bad");
-      // 다시 시도 = 새로 불러온 같은 학생 줄(최신 ver)에 같은 값을 보낸다
-      PS.retry = () => { const n = L.data?.rows.find((x) => x.track_id === r.track_id); if (n) void savePass(app, n, k, v); else toast("목록을 다시 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.", "bad"); };
+      // 다시 시도 = 새로 불러온 같은 학생 줄에 같은 값을, 처음 고를 때의 ver(baseVer)로 보낸다(그사이 바뀌었으면 409 → 충돌 안내)
+      PS.retry = () => { const n = L.data?.rows.find((x) => x.track_id === r.track_id); if (n) void savePass(app, n, k, v, baseVer); else toast("목록을 다시 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.", "bad"); };
     }
     L.data = null; void loadList(app);
   }

@@ -431,6 +431,36 @@ test("합불 저장 표시·동시 수정(6-A): 다른 사람이 먼저 바꾸�
   await db`update admission.profiles set result_1st = ${before.result_1st}, result_2nd = ${before.result_2nd}, result_final = ${before.result_final}, ver = ver + 1 where track_id = ${S.tB}`;
 });
 
+test("합불 다시 보내기(PR #110 검수 중간): 저장 실패 뒤 그사이 다른 선생님이 같은 학생 합불을 바꾸면 [저장 안 됨]을 눌러도 덮어쓰지 않고 충돌 안내", async ({ page, request }) => {
+  const [b0] = await db`select result_1st, result_2nd, result_final from admission.profiles where track_id = ${S.tB}`;
+  const before = b0 ?? { result_1st: null, result_2nd: null, result_final: null };
+  await open(page, "sci-ed@test.kr");
+  await sciView(page);
+  const b = row(page, "가상과을"), sel = b.getByLabel("가상과을 과학고 1차 합불");
+  await expect(sel).toHaveValue("대기");
+  // 내 저장은 500 으로 실패하는데, 그 직전에 다른 선생님(원장)이 같은 학생 1차를 '불'로 저장함 → 실패 뒤 다시 읽은 목록에는 새 ver 가 들어 있다
+  let fail = true;
+  await page.route(API, async (r: Route) => {
+    if (!fail || r.request().postDataJSON()?.action !== "admPassSave") return r.continue();
+    const [cur] = await db`select ver from admission.profiles where track_id = ${S.tB}`;
+    await call(request, "admPassSave", { track_id: S.tB, key: "result_1st", value: "불", ver: cur?.ver ?? 0 });
+    return r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "가상 서버 오류", code: "server_error" }) });
+  });
+  await sel.selectOption("합");
+  await expect(page.locator(".toast").last()).toContainText("합불 상태 저장 실패: 가상 서버 오류");
+  await expect(sel, "다시 읽은 목록 = 남의 값").toHaveValue("불");
+  fail = false;
+  await page.locator(".hsave").getByRole("button", { name: "저장 안 됨, 눌러서 다시 시도" }).click();
+  // 다시 보내기는 처음 고를 때의 ver 로 보낸다 → 서버 409 → 충돌 안내, 다시 보내기 단추 없음, 남의 값 그대로
+  await expect(page.locator(".toast").last()).toContainText("다른 선생님이 먼저 가상과을 학생의 합불을 바꿨습니다.");
+  await expect(page.locator(".hsave")).toHaveText("저장 안 됨");
+  await expect(page.locator(".hsave").getByRole("button")).toHaveCount(0);
+  await expect(sel).toHaveValue("불");
+  expect((await db`select result_1st from admission.profiles where track_id = ${S.tB}`)[0].result_1st, "남의 값(불) 그대로 — 내 '합'으로 덮지 않음").toBe("불");
+  await page.unroute(API);
+  await db`update admission.profiles set result_1st = ${before.result_1st}, result_2nd = ${before.result_2nd}, result_final = ${before.result_final}, ver = ver + 1 where track_id = ${S.tB}`;
+});
+
 test("좁은 화면(390px): 합격·링크 보기·입학요강이 가로로 넘치지 않음", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, "sci-ed@test.kr");
