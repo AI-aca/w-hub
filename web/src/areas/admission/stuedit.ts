@@ -7,10 +7,12 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { ask, openDialog, ymdhm } from "../../shared/ui/ui";
 import { checklistView } from "./checklist";
 import { redraw } from "./studentpage";
-import { blank, canWrite, changed, closePage, count, cur, type Item, items, limitOf, name, P, type Resp, save, saved, saveMemo, SPLIT, splitParts, submit, text, toSave } from "./stuessay";
+import { blank, canWrite, changed, closePage, count, cur, dirty, type Item, items, limitOf, name, P, type Resp, save, saved, saveMemo, SPLIT, splitParts, submit, text, toSave } from "./stuessay";
 import { grow } from "../../shared/ui/textbox";
+import { saveState } from "../../shared/ui/save_state";
+import { live } from "lit-html/directives/live.js";
+import { annotRead } from "./annot_layout";
 
-const COLOR_KO = { red: "빨강", green: "초록", blue: "파랑" } as const;
 const k2 = (s: string, l: string) => `${s}|${l}`;
 const yymmdd = (v: string) => ymdhm(v).replace(/^\d{2}(\d{2})/, "$1");
 
@@ -18,7 +20,8 @@ export function editPage(d: Resp): TemplateResult {
   const it = cur(), w = canWrite(), p = d.profile;
   return html`<div class="stu-ed">
     <div class="ps-top"><button class="btn sm" @click=${() => closePage()}>← 닫기</button><span class="sp"></span>
-      ${w ? html`<button class="btn sm pri" ?disabled=${!!P.busy} @click=${() => save()}>${P.busy === "save" ? "저장 중…" : "저장하기"}</button>` : nothing}</div>
+      ${saveState(P.st === "saved" && dirty() ? "" : P.st, { detail: P.stMsg, retry: P.st === "failed" && w ? () => void save() : undefined })}
+      ${w ? html`<button class="btn pri" ?disabled=${!!P.busy} @click=${() => save()}>${P.busy === "save" ? "저장 중…" : "저장하기"}</button>` : nothing}</div>
     <h1 class="stu-h">${d.student.name} 학생의 자기소개서 편집 및 피드백</h1>
     <div class="ps-row"><span>지원 학교: <b>${d.target || "미정"}</b></span>${p.essay_status === "최종제출" ? html`<span class="chip ok">🔒 최종 제출 완료</span>` : nothing}</div>
     ${p.locked ? html`<div class="callout al-in" role="alert"><b>[선생님 잠금]</b> 선생님이 자기소개서를 잠갔습니다. 지금은 수정·저장·최종제출을 할 수 없고 읽기만 할 수 있습니다.
@@ -42,11 +45,11 @@ function writePane(d: Resp, it: Item, w: boolean): TemplateResult {
     </div>
     ${q?.content ? html`<div class="ps-prompt">${q.content}</div>` : it.old ? html`<div class="ps-prompt note">지금 지원학교가 아닌 학교(${it.school})에 썼던 글입니다.</div>` : nothing}
     ${parts ? q!.details.map((dt, i) => html`<div class="ps-part"><div class="ps-ph"><b>${dt.title || `세부 항목 ${i + 1}`}</b><span class="sp"></span>${counter(count(parts[i]), Number(dt.limit) || 0)}</div>
-        <textarea ${grow()} class="ps-ta" aria-label=${dt.title || `세부 항목 ${i + 1}`} ?readonly=${!w} .value=${parts[i]}
+        <textarea ${grow()} class="ps-ta" aria-label=${dt.title || `세부 항목 ${i + 1}`} ?readonly=${!w} .value=${live(parts[i])}
           @input=${(e: Event) => { const a = [...parts]; a[i] = (e.target as HTMLTextAreaElement).value; set(a.join(SPLIT)); }}></textarea></div>`)
-      : html`<textarea ${grow()} class="ps-ta" aria-label="자소서 글" ?readonly=${!w} .value=${t} @input=${(e: Event) => set((e.target as HTMLTextAreaElement).value)}></textarea>`}
+      : html`<textarea ${grow()} class="ps-ta" aria-label="자소서 글" ?readonly=${!w} .value=${live(t)} @input=${(e: Event) => set((e.target as HTMLTextAreaElement).value)}></textarea>`}
     <div class="ps-row" style="margin-top:6px">${counter(count(t), lim, true)}<span class="note">${d.conf?.includeSpaces === false ? "띄어쓰기 빼고 셉니다" : "띄어쓰기 포함"}</span><span class="sp"></span>
-      ${changed(it.key) && blank(t) && !blank(saved(it.key)) ? html`<span class="chip warn">빈 칸으로 수정됨 (저장 불가)</span>` : changed(it.key) ? html`<span class="chip info">저장 안 됨</span>` : nothing}</div>
+      ${changed(it.key) && blank(t) && !blank(saved(it.key)) ? html`<span class="chip warn">빈 칸으로 수정됨 (저장 불가)</span>` : changed(it.key) ? html`<span class="chip info">고침(저장 전)</span>` : nothing}</div>
   </div></div>`;
 }
 const counter = (n: number, lim: number, total = false) => html`<span class=${lim && n > lim ? "ps-cnt over" : "ps-cnt"}>${total ? "전체 " : ""}${n.toLocaleString()}자${lim ? ` / ${lim.toLocaleString()}자` : ""}</span>`;
@@ -72,7 +75,7 @@ function side(d: Resp, it: Item): TemplateResult {
   const tabs = [["fb", "선생님 피드백"], ["check", "체크리스트"], ["annot", `첨삭 메모${an.length ? ` ${an.length}` : ""}`]] as const;
   return html`<div class="ps-side">
     <div class="card" aria-label="학생 메모"><div class="ch"><h3>학생 메모 <span class="note">(기준일: ${d.profile.memo_at ? yymmdd(d.profile.memo_at) : "-"})</span></h3></div>
-      <div class="cb"><textarea ${grow()} class="ps-ta" maxlength="5000" aria-label="학생 메모 글" placeholder="메모를 입력하세요…" .value=${memo}
+      <div class="cb"><textarea ${grow()} class="ps-ta" maxlength="5000" aria-label="학생 메모 글" placeholder="메모를 입력하세요…" .value=${live(memo)}
         @input=${(e: Event) => { P.memo = (e.target as HTMLTextAreaElement).value; redraw(); }}></textarea>
         <div class="ps-row" style="margin:6px 0 0"><span class="sp"></span><button class="btn sm" ?disabled=${!!P.busy || P.memo === null || P.memo === d.profile.student_memo} @click=${() => saveMemo()}>${P.busy === "memo" ? "저장 중…" : "메모 저장"}</button></div></div></div>
     <div class="card"><div class="cb">
@@ -94,21 +97,6 @@ function checklist(d: Resp, it: Item): TemplateResult {
       : html`<div class="empty stu-lockbox">🚫 기재하면 절대 안되는 사항이나 질문의 핵심요점과 어울리지 않는지 등을 체크합니다.<br><br>📝 적어도 자소서 초안이 입력되어야만, 선생님들이 확인하여 작성할 수 있습니다.</div>`}`;
 }
 
-/** 첨삭(원본 annot.js 학생 보기 = 보기만): 저장 글에 색을 칠한 미리 보기 + 목록(번호·색·문장·메모) */
-function annots(it: Item, an: Resp["annotations"]): TemplateResult {
-  const full = toSave(it);
-  const nth = (q: string, n: number) => { let i = -1; for (let k = 0; k <= n; k++) { i = full.indexOf(q, i + 1); if (i < 0) return -1; } return i; };
-  const xs = an.map((a) => { const s = nth(a.quote, a.occurrence); return { a, s, e: s >= 0 ? s + a.quote.length : -1, no: 0 }; });
-  const found = xs.filter((x) => x.s >= 0).sort((x, y) => x.s - y.s || y.e - x.e), lost = xs.filter((x) => x.s < 0);
-  [...found, ...lost].forEach((x, i) => { x.no = i + 1; });
-  const parts: (string | TemplateResult)[] = [];
-  let at = 0;
-  for (const x of found) { if (x.s < at) continue; parts.push(full.slice(at, x.s)); parts.push(html`<mark class=${`ps-mk ${x.a.color}`} title=${x.a.memo}><sup>${x.no}</sup>${full.slice(x.s, x.e)}</mark>`); at = x.e; }
-  parts.push(full.slice(at));
-  if (!an.length) return html`<div class="empty">이 문항에는 아직 첨삭이 없습니다.</div>`;
-  return html`<p class="note" style="margin:8px 0">선생님이 단 색과 메모입니다. 색은 표시일 뿐 글자와 글자 수는 바뀌지 않습니다.</p>
-    <div class="ps-read ps-prev" aria-label="첨삭 미리 보기">${parts.map((p) => (typeof p === "string" ? p.split(SPLIT).join("\n\n") : p))}</div>
-    <ol class="ps-alist">${[...found, ...lost].map((x) => html`<li><span class=${`ps-no ${x.a.color}`} aria-label=${COLOR_KO[x.a.color]}>${x.no}</span>
-      <span class="ps-q">${x.a.quote.length > 120 ? x.a.quote.slice(0, 120) + "…" : x.a.quote}</span>${x.s < 0 ? html`<span class="chip warn">원문 수정됨</span>` : nothing}
-      <div class="ps-am">${x.a.memo || html`<span class="note">(메모 없음)</span>`}</div></li>`)}</ol>`;
-}
+/** 첨삭(원본 annot.js 학생 보기 = 보기만): 저장 글에 색을 칠한 미리 보기 + 목록(번호·색·문장·메모). 위치 계산·그리기는 공용 annot_layout.ts */
+const annots = (it: Item, an: Resp["annotations"]) => annotRead(toSave(it), an, SPLIT,
+  { note: "선생님이 단 색과 메모입니다. 색은 표시일 뿐 글자와 글자 수는 바뀌지 않습니다.", empty: "이 문항에는 아직 첨삭이 없습니다." });

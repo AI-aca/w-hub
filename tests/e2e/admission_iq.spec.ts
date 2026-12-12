@@ -39,6 +39,11 @@ async function clean(page: Page, where: string) {
   const f = (await audit(page)).findings;
   expect(f.map((x) => `${x.rule} ${x.sig} ${x.sample}`), `${where}: 화면 기준 위반`).toEqual([]);
 }
+/** 6-B: 다시 만든 화면은 칸·단추 높이·글자 크기 6단계(uiux 전체 점검 규칙)도 0건 */
+async function sizes(page: Page, where: string) {
+  const f = (await audit(page, true)).findings.filter((x) => x.rule.startsWith("규격_"));
+  expect(f.map((x) => `${x.rule} ${x.sig} ${x.sample}`), `${where}: 규격(높이·글자) 위반`).toEqual([]);
+}
 async function open(page: Page, email: string, path = "/#/weiz/admission") {
   await prepare(page);
   await page.goto("/");
@@ -113,7 +118,11 @@ test("예상질문 탭(열람): 질문 목록 · 면접 질문·출제 의도·�
   await list.locator(".iq-item").nth(1).click();
   await expect(d).toContainText("학생이 아직 답을 쓰지 않았습니다");
   for (const b of [/만들기/, /전체 초기화/]) await expect(page.getByRole("button", { name: b })).toHaveCount(0);
+  await expect(page.locator(".btn.pri"), "열람은 주 단추 없음").toHaveCount(0);
+  await expect(page.locator(".head")).toContainText("지원학교 가상질문과고");
+  await expect(page.getByText("첨삭"), "첨삭이 없으면 첨삭 칩·미리 보기 자리가 보이지 않음(6-14 전)").toHaveCount(0);
   await clean(page, "예상질문 탭(열람)");
+  await sizes(page, "예상질문 탭(열람)");
   await shot(page, "02_예상질문_탭_열람");
   await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /생기부 기반/ }).click();
   await expect(page.getByText("아직 만든 생기부 기반 예상질문이 없습니다")).toBeVisible();
@@ -123,6 +132,12 @@ test("만들기(관리): 이미 있으면 '되돌릴 수 없음·요금' 확인 
   await open(page, "iq-ad@test.kr", iqUrl());
   const again = page.getByRole("button", { name: "다시 만들기" });
   await expect(again).toBeEnabled();
+  // 주 단추 [다시 만들기]는 머리 오른쪽(34px .btn.pri 하나) · 보조 [인쇄·PDF] · 삭제 단추 [전체 초기화]
+  await expect(page.locator(".head .btn.pri")).toHaveText("다시 만들기");
+  await expect(page.locator(".btn.pri")).toHaveCount(1);
+  await expect(page.locator(".head").getByRole("button", { name: "인쇄·PDF" })).toBeVisible();
+  await expect(page.locator(".head .btn.bad")).toHaveText("자소서 예상질문 전체 초기화");
+  await sizes(page, "예상질문 탭(관리)");
   await again.click();
   const d = dlg(page, "자소서 예상질문 다시 만들기");
   await expect(d).toContainText("되돌릴 수 없습니다");
@@ -179,6 +194,29 @@ test("인쇄: 위·버튼 숨기고 질문·꼬리 질문 | 학생 답 표 한 �
   for (const s of [".iq-grid", ".top", ".head"]) await expect(page.locator(s).first()).toBeHidden();
   await shot(page, "07_인쇄");
   await page.emulateMedia({ media: "screen" });
+});
+
+// 6-14(예상질문 답 첨삭, 문서 65) 자리: 서버가 아직 annotations 를 주지 않으므로, 받은 응답에 가상 첨삭 두 개를 끼워 넣어 자리만 본다(서버·DB 는 그대로).
+test("6-14 첨삭 자리: 응답에 첨삭이 오면 목록 칩 '첨삭 n' · 학생 답 색칠 미리 보기 · 못 찾은 문장은 '원문 수정됨'", async ({ page }) => {
+  await page.route(API, async (r) => {
+    let a = ""; try { a = r.request().postDataJSON()?.action ?? ""; } catch { /* 무시 */ }
+    if (a !== "admIqGet") return r.fallback();
+    const res = await r.fetch(), j = await res.json();
+    j.annotations = [{ id: 1, kind: "ps", question_title: T1, quote: "지어낸 답", occurrence: 0, color: "green", memo: "가상 답 첨삭 메모" },
+      { id: 2, kind: "ps", question_title: T1, quote: "가상 없는 문장", occurrence: 0, color: "red", memo: "" }];
+    return r.fulfill({ response: res, json: j });
+  });
+  await open(page, "iq-vw@test.kr", iqUrl());
+  const list = page.getByLabel("질문 목록");
+  await expect(list.locator(".iq-item").first()).toContainText("첨삭 2");
+  await expect(list.locator(".iq-item").nth(1)).not.toContainText("첨삭");
+  const d = page.getByLabel("고른 질문");
+  await expect(d.locator("mark.ps-mk.green")).toHaveText("1지어낸 답");
+  await expect(d.locator(".ps-alist li")).toHaveCount(2);
+  await expect(d.locator(".ps-alist li").nth(1)).toContainText("원문 수정됨");
+  await clean(page, "6-14 첨삭 자리");
+  await shot(page, "12_첨삭자리_가상");
+  await page.unroute(API);
 });
 
 test("채점 근거 탭: 관리 = 점수/배점·설명 · 열람 = 근거 문장만 · 요약(🚨) · 리포트(관리자 전용·SYSTEM_DATA 지움) · 진단 이력에서 열기", async ({ page, browser }) => {

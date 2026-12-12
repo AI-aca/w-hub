@@ -9,6 +9,7 @@ import { head } from "../../shell/layout";
 import { label } from "./state";
 import { dirty, E, load, saved, SPLIT, splitParts } from "./essaystate";
 import { essayFileName, printAs } from "./print";
+import { essayTabs } from "./essayedit";
 import "./essay.css";
 
 export function essayViewMain(app: App, sid: string, tid: number): TemplateResult {
@@ -16,14 +17,20 @@ export function essayViewMain(app: App, sid: string, tid: number): TemplateResul
   const d = E.data;
   if (E.err && E.tid === tid) return html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: "자소서를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${E.err}</div></div></div>`;
   if (!d || d.track_id !== tid) return html`<div class="loading">불러오는 중…</div>`;
+  if (d.student.id !== sid) return html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: "자소서를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">주소의 학생과 입시 등록이 서로 맞지 않습니다. 학생 목록에서 다시 열어 주세요.</div></div></div>`;
   const name = label(d.student), qs = d.conf?.questions ?? [];
   const fname = essayFileName(name, d.target);
-  return html`<div class="content ev">
-    <div class="ev-bar noprint"><a href=${href(app.ws, "admission", sid, "essay", String(tid))}>← 편집으로</a><span class="sp"></span>
-      <button class="btn pri" @click=${() => printAs(fname)}>인쇄·PDF로 저장</button></div>
+  // 머리(화면_기준 3장 3번): 경로 = 입시 › 학생 현황 · 제목 = 학생 이름 · 탭(자소서 = 편집으로) · 주 단추 하나 [인쇄·PDF로 저장]. 인쇄 때 머리는 숨는다(essay.css)
+  return html`${head({
+    crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: name,
+    chips: html`<span class="chip info">입시 ${d.school_year}학년도</span><span class="chip">뷰어</span>`,
+    tabs: essayTabs(app, sid, tid), tab: "essay",
+    primary: html`<button class="btn pri" @click=${() => printAs(fname)}>인쇄·PDF로 저장</button>`,
+    actions: html`<a class="btn" href=${href(app.ws, "admission", sid, "essay", String(tid))}>편집으로</a>`,
+  })}<div class="content ev">
     ${dirty() ? html`<div class="callout al-in noprint" role="status">저장하지 않은 고친 글은 뷰어에 나오지 않습니다. 편집으로 돌아가 저장하세요.</div>` : nothing}
     <div class="ev-page">
-      <h1 class="ev-title">${name} 학생의 자기소개서</h1>
+      <h2 class="ev-title">${name} 학생의 자기소개서</h2>
       <div class="ev-meta">지원학교 <b>${d.target || "미정"}</b> · 입시 ${d.school_year}학년도 · ${ymd(new Date().toISOString())} 기준</div>
       ${qs.length ? qs.map((q) => {
         const t = saved(`${d.target}|${q.label}`);

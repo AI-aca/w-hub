@@ -9,6 +9,7 @@ import { charCount, questionLimit, SPLIT_MARK } from "./essaywords";
 import { chips, type Home, loadHome, redraw, rowCard, sapi, ST } from "./studentpage";
 import { editPage } from "./stuedit";
 import { essayFileName, printAs } from "./print";
+import type { SaveSt } from "../../shared/ui/save_state";
 import "./essay.css";
 
 export const SPLIT = SPLIT_MARK;
@@ -25,7 +26,9 @@ export interface Resp {
 }
 export interface Item { key: string; school: string; label: string; q: Q | null; old: boolean }
 /** 쓰는 창 상태: 고친 글(문항 열쇠 → 글)은 이 창 메모리에만, 메모 초안, 오른쪽 탭 */
-export const P = { data: null as Resp | null, err: "", key: "", texts: {} as Record<string, string>, memo: null as string | null, busy: "", side: "fb" as "fb" | "check" | "annot" };
+export const P = { data: null as Resp | null, err: "", key: "", texts: {} as Record<string, string>, memo: null as string | null, busy: "", side: "fb" as "fb" | "check" | "annot",
+  /** 저장 표시(공용 saveState): 서버가 답한 뒤에만 saved · 거절(잠금 등)·끊김이면 failed(고친 글은 화면에 남음) */
+  st: "" as SaveSt, stMsg: "" };
 
 const k2 = (s: string, l: string) => `${s}|${l}`;
 export function items(): Item[] {
@@ -58,7 +61,7 @@ export async function load(): Promise<void> {
   } catch (e) { P.err = errMsg(e); }
   redraw();
 }
-export function openPage(page: "edit" | "view"): void { ST.page = page; P.data = null; P.err = ""; redraw(); scrollTo(0, 0); void load(); }
+export function openPage(page: "edit" | "view"): void { ST.page = page; P.data = null; P.err = ""; P.st = ""; P.stMsg = ""; redraw(); scrollTo(0, 0); void load(); }
 export async function closePage(): Promise<void> {
   if (dirty() && !(await ask("저장하지 않은 글이 있습니다", "저장하지 않은 고친 글(또는 메모)이 있습니다. 닫으면 이 화면에서 사라집니다. 그래도 닫으시겠습니까?", "닫기"))) return;
   P.texts = {}; P.memo = null; ST.page = ""; redraw(); void loadHome();
@@ -118,17 +121,20 @@ export async function save(): Promise<void> {
   if (!its.length) { toast("⚠️ 수정한 문항이 없거나 모두 빈 칸이어서 저장할 항목이 없습니다."); return; }
   if (!(await askLines("자소서 저장", lines, "위 상태로 최종 저장하시겠습니까?", "저장"))) return;
   const body = { base: d.base, items: its.map((i) => ({ school: i.school, label: i.label, content: toSave(i) })) };
-  P.busy = "save"; redraw();
+  P.busy = "save"; P.st = "saving"; P.stMsg = ""; redraw();
   try {
     let r = await sapi<SaveResp>("stuEssaySave", body);
     if (!r.ok && r.conflict) {
+      P.st = ""; redraw(); // 묻는 동안은 '저장 중'이 아니다
       if (!(await ask("다른 사람이 먼저 저장했습니다", `⚠️ ${OVERWRITE}`, "그래도 저장"))) return;
+      P.st = "saving"; redraw();
       r = await sapi<SaveResp>("stuEssaySave", { ...body, force: true });
     }
     for (const i of all) delete P.texts[i.key];
+    P.st = "saved";
     toast("전체 문항의 저장이 성공적으로 완료되었습니다.", "ok");
     await load();
-  } catch (e) { toast(lockMsg(e), "bad"); await load(); } finally { P.busy = ""; redraw(); }
+  } catch (e) { P.st = "failed"; P.stMsg = lockMsg(e); toast(P.stMsg, "bad"); await load(); } finally { P.busy = ""; redraw(); }
 }
 
 /** 모든 문항을 최종본으로 제출하기(원본 #btn-submit-ps-final) */
@@ -141,17 +147,20 @@ export async function submit(): Promise<void> {
   if (!(await ask("최종 제출 — 최종 경고", "🚨 [최종 경고] 정말로 자소서의 ⚠️'모든 문항'⚠️을 작성 및 수정이 불가능한 '최종본'으로 일괄 제출하는 것이 확실합니까?", "최종 제출"))) return;
   const ch = items().filter((i) => changed(i.key) && !blank(text(i.key)));
   const body = { base: d.base, items: ch.map((i) => ({ school: i.school, label: i.label, content: toSave(i) })) };
-  P.busy = "submit"; redraw();
+  P.busy = "submit"; P.st = "saving"; P.stMsg = ""; redraw();
   try {
     let r = await sapi<SaveResp>("stuEssaySubmit", body);
     if (!r.ok && r.conflict) {
+      P.st = ""; redraw();
       if (!(await ask("다른 사람이 먼저 저장했습니다", `⚠️ ${OVERWRITE} (저장한 뒤 바로 최종 제출합니다)`, "그래도 저장·제출"))) return;
+      P.st = "saving"; redraw();
       r = await sapi<SaveResp>("stuEssaySubmit", { ...body, force: true });
     }
     for (const i of items()) delete P.texts[i.key];
+    P.st = "saved";
     toast(`${r.saved ? `제출 전에 수정한 글(${r.saved}개 문항)을 먼저 저장했습니다. ` : ""}성공적으로 최종 제출 처리되어 자기소개서 편집창이 잠겼습니다.`, "ok");
     await load(); void loadHome();
-  } catch (e) { toast(lockMsg(e), "bad"); await load(); } finally { P.busy = ""; redraw(); }
+  } catch (e) { P.st = "failed"; P.stMsg = lockMsg(e); toast(P.stMsg, "bad"); await load(); } finally { P.busy = ""; redraw(); }
 }
 
 /** 메모 저장(원본 saveMemo — 학생만) */

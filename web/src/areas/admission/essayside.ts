@@ -10,6 +10,8 @@ import { type AiKind, type Annot, changed, E, fbOf, fbText, type Item, load, sav
 import { md } from "./mdview";
 import { checklistView } from "./checklist";
 import { grow } from "../../shared/ui/textbox";
+import { live } from "lit-html/directives/live.js";
+import { annotMarks, layoutAnnots } from "./annot_layout";
 export { md };
 
 const TABS = [["fb", "피드백"], ["help", "AI 도움받기"], ["checklist", "체크리스트"], ["annot", "첨삭"]] as const;
@@ -31,7 +33,7 @@ export function sidePane(app: App, it: Item, canEdit: boolean, admin: boolean): 
 function fbPane(app: App, it: Item, canEdit: boolean): TemplateResult {
   const f = fbOf(it.key);
   return html`<p class="note" style="margin:8px 0">이 문항에 대한 선생님 피드백입니다. 학생 화면에 보입니다. [저장하기]를 눌러야 저장됩니다(비우기도 됩니다).</p>
-    <textarea ${grow()} class="ps-ta" aria-label="문항별 선생님 피드백" ?readonly=${!canEdit} .value=${fbText(it.key)}
+    <textarea ${grow()} class="ps-ta" aria-label="문항별 선생님 피드백" ?readonly=${!canEdit} .value=${live(fbText(it.key))}
       @input=${(e: Event) => { E.fbs[it.key] = (e.target as HTMLTextAreaElement).value; app.redraw(); }}></textarea>
     ${f ? html`<div class="note">마지막 저장 ${ymdhm(f.updated_at)}${f.by_name ? ` · ${f.by_name}` : ""}</div>` : nothing}`;
 }
@@ -58,32 +60,13 @@ async function reset(app: App, kind: AiKind, it: Item, what: string): Promise<vo
 }
 
 
-/** 이 문항의 첨삭 + 저장 글에서 찾은 위치(원본 annot.js layout: 앞에서부터, 겹치면 앞 것만 칠함, 못 찾으면 '원문 수정됨') */
+/** 이 문항의 첨삭 + 저장 글에서 찾은 위치(공용 annot_layout.ts = 원본 annot.js layout: 앞에서부터, 겹치면 앞 것만 칠함, 못 찾으면 '원문 수정됨') */
 const annots = (it: Item) => E.data!.annotations.filter((a) => a.school_name === it.school && a.question_label === it.label);
-function layout(it: Item, full: string) {
-  const nth = (q: string, n: number) => { let i = -1; for (let k = 0; k <= n; k++) { i = full.indexOf(q, i + 1); if (i < 0) return -1; } return i; };
-  const xs = annots(it).map((a) => { const s = nth(a.quote, a.occurrence); return { a, s, e: s >= 0 ? s + a.quote.length : -1, overlap: false, no: 0 }; });
-  const found = xs.filter((x) => x.s >= 0).sort((x, y) => x.s - y.s || y.e - x.e), lost = xs.filter((x) => x.s < 0);
-  const shown: typeof xs = [];
-  let end = -1;
-  for (const x of found) { x.overlap = x.s < end; if (!x.overlap) { shown.push(x); end = x.e; } }
-  const ordered = [...found, ...lost];
-  ordered.forEach((x, i) => { x.no = i + 1; });
-  return { shown, ordered };
-}
 
 function annotPane(app: App, it: Item, canEdit: boolean): TemplateResult {
-  const full = toSave(it), L = layout(it, full), sel = E.sel?.key === it.key ? E.sel : null;
+  const full = toSave(it), L = layoutAnnots(full, annots(it)), sel = E.sel?.key === it.key ? E.sel : null;
   // 미리 보기: 칠한 곳은 색, 세부 문항 나눔은 빈 줄
-  const parts: (string | TemplateResult)[] = [];
-  let at = 0;
-  for (const x of L.shown) {
-    parts.push(full.slice(at, x.s));
-    parts.push(html`<mark class=${`ps-mk ${x.a.color}`} title=${x.a.memo}><sup>${x.no}</sup>${full.slice(x.s, x.e)}</mark>`);
-    at = x.e;
-  }
-  parts.push(full.slice(at));
-  const view = parts.map((p) => (typeof p === "string" ? p.split(SPLIT).join("\n\n") : p));
+  const view = annotMarks(full, L.shown, SPLIT);
   return html`<p class="note" style="margin:8px 0">${canEdit ? "왼쪽 쓰는 칸에서 문장을 끌어 고른 뒤 [색·메모 달기]를 누르세요. 학생 글은 바뀌지 않습니다." : "선생님이 단 색과 메모입니다."}</p>
     ${canEdit ? html`<div class="ps-row">${sel ? html`<span class="ps-q">“${sel.quote.length > 30 ? sel.quote.slice(0, 30) + "…" : sel.quote}”</span>
       <button class="btn sm" @click=${() => edit(app, it, null)}>색·메모 달기</button>` : html`<span class="note">고른 문장이 없습니다.</span>`}</div>` : nothing}

@@ -8,6 +8,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
+import { annotPieces, layoutAnnots, pickQuote } from "../../web/src/areas/admission/annot_layout";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -36,6 +37,11 @@ async function call(rq: APIRequestContext, action: string, body: J = {}, tk = S.
 async function clean(page: Page, where: string) {
   const f = (await audit(page)).findings;
   expect(f.map((x) => `${x.rule} ${x.sig} ${x.sample}`), `${where}: 화면 기준 위반`).toEqual([]);
+}
+/** 6-B: 이 화면들은 다시 만들었으므로 칸·단추 높이·글자 크기 6단계(uiux 전체 점검 규칙)도 0건 */
+async function sizes(page: Page, where: string) {
+  const f = (await audit(page, true)).findings.filter((x) => x.rule.startsWith("규격_"));
+  expect(f.map((x) => `${x.rule} ${x.sig} ${x.sample}`), `${where}: 규격(높이·글자) 위반`).toEqual([]);
 }
 async function open(page: Page, email: string, path = "/#/weiz/admission") {
   await prepare(page);
@@ -117,6 +123,11 @@ test("편집창(입력): 문항·세부 문항·글자 수 · 저장(확인 창)
   await w.getByRole("button", { name: "그래도 저장" }).click();
   await expect(page.locator(".toast").last()).toContainText("저장했습니다.");
   await expect.poll(async () => (await db`select writer, content from admission.essays where track_id = ${S.tA} order by id desc limit 1`)[0]).toEqual({ writer: "선생님", content: ED });
+  // 주 단추 [저장하기]는 머리 오른쪽(34px .btn.pri 하나) · 저장 표시는 서버가 답한 뒤 '저장됨'
+  await expect(page.locator(".head").getByRole("button", { name: "저장하기" })).toHaveClass(/btn pri/);
+  await expect(page.locator(".btn.pri")).toHaveCount(1);
+  await expect(page.locator(".head .savest")).toHaveText("저장됨");
+  await sizes(page, "편집창");
   // 과거 버전: 최신부터, 선생님 저장 표시
   const hist = page.getByRole("combobox", { name: "과거 버전" });
   await expect(hist.locator("option")).toHaveText([/과거 버전 4개/, /선생님\(자소입력\) 저장 \(최신\)/, /학생 저장/, /선생님\(원장\) 저장/, /학생 저장/]);
@@ -135,6 +146,18 @@ test("편집창(입력): 문항·세부 문항·글자 수 · 저장(확인 창)
   await expect(page.locator(".toast").last()).toContainText("저장했습니다.");
   await expect.poll(async () => (await db`select content from admission.essays where track_id = ${S.tA} and question_label = ${Q2}`)[0]?.content).toBe("가상 소문항 첫째 글[상세분할]가상 둘째");
   await expect.poll(async () => (await db`select feedback from admission.essay_feedback where track_id = ${S.tA} and question_label = ${Q2}`)[0]?.feedback).toBe("가상 피드백 글");
+  // 저장 실패(연결 끊김 흉내): 고친 글은 칸에 그대로 · 머리 표시 '저장 안 됨' → 눌러서 다시 → 서버가 답한 뒤에만 '저장됨'
+  await page.route(API, (r) => { let a = ""; try { a = r.request().postDataJSON()?.action ?? ""; } catch { /* 무시 */ } return a === "admEssaySave" ? r.abort() : r.fallback(); });
+  await page.getByRole("textbox", { name: "가상 소문항 2" }).fill("가상 둘째 고침");
+  await page.getByRole("button", { name: "저장하기" }).click();
+  await okAsk(page, "자소서 저장", "저장");
+  await expect(page.locator(".head .savest")).toHaveText("저장 안 됨");
+  await expect(page.getByRole("textbox", { name: "가상 소문항 2" })).toHaveValue("가상 둘째 고침");
+  await page.unroute(API);
+  await page.locator(".head").getByRole("button", { name: /저장 안 됨/ }).click();
+  await okAsk(page, "자소서 저장", "저장");
+  await expect(page.locator(".head .savest")).toHaveText("저장됨");
+  await expect.poll(async () => (await db`select content from admission.essays where track_id = ${S.tA} and question_label = ${Q2} order by id desc limit 1`)[0]?.content).toBe("가상 소문항 첫째 글[상세분할]가상 둘째 고침");
   // 첨삭: 문장 고르기 → 색·메모
   await page.getByRole("combobox", { name: "문항" }).selectOption(`${SCH}|${Q1}`);
   await page.getByRole("tab", { name: /첨삭/ }).click();
@@ -193,12 +216,17 @@ test("뷰어·인쇄: 지원학교 문항마다 저장된 글(세부 문항은 �
   await expect(page.locator(".ev-q h2")).toHaveText([`[${Q1}]`, `[${Q2}]`]);
   await expect(page.locator(".ev-q").nth(0)).toContainText(ED);
   await expect(page.locator(".ev-part b")).toHaveText(["[가상 소문항 1]", "[가상 소문항 2]"]);
-  await expect(page.getByRole("button", { name: "인쇄·PDF로 저장" })).toBeVisible();
+  // 머리(공용 head): 경로 = 입시 › 학생 현황 · 제목 = 학생 이름 · 주 단추 하나 [인쇄·PDF로 저장]
+  await expect(page.locator(".head h1")).toHaveText("가상자갑");
+  await expect(page.locator(".head .crumb")).toContainText("입시 › 학생 현황");
+  await expect(page.locator(".head").getByRole("button", { name: "인쇄·PDF로 저장" })).toHaveClass(/pri/);
+  await expect(page.locator(".btn.pri")).toHaveCount(1);
   await clean(page, "뷰어");
+  await sizes(page, "뷰어");
   await shot(page, "04_뷰어");
   await page.emulateMedia({ media: "print" });
   await expect(page.locator(".top")).toBeHidden();
-  await expect(page.locator(".ev-bar")).toBeHidden();
+  await expect(page.locator(".head")).toBeHidden();
   await shot(page, "05_뷰어_인쇄");
   await page.emulateMedia({ media: "screen" });
 });
@@ -247,4 +275,75 @@ test("좁은 화면(390px): 편집창 한 칸 · 옆으로 밀리지 않음", as
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "옆으로 밀리지 않음").toBe(true);
   await shot(page, "06_편집창_390");
   sql(`update core.workspace_areas set ready = false where area = 'admission'`);
+});
+
+// 6-B: 첨삭 위치 계산을 공용 annot_layout.ts 로 옮겼다. 옮기기 전 코드(essayside.ts layout · essayedit.ts pick · stuedit.ts annots, redesign e3f29b7)를 그대로 떼어 와
+//   무작위 가상 글·첨삭·고르기로 새 함수와 결과를 견준다(차이 0). 화면이 필요 없는 계산 시험.
+test("첨삭 위치 계산(annot_layout): 옮기기 전 코드와 무작위 2,000건 결과가 같음", () => {
+  const SP = "[상세분할]";
+  // ── 옮기기 전 코드(그대로) ──
+  const oldLayout = (full: string, list: { quote: string; occurrence: number }[]) => {
+    const nth = (q: string, n: number) => { let i = -1; for (let k = 0; k <= n; k++) { i = full.indexOf(q, i + 1); if (i < 0) return -1; } return i; };
+    const xs = list.map((a) => { const s = nth(a.quote, a.occurrence); return { a, s, e: s >= 0 ? s + a.quote.length : -1, overlap: false, no: 0 }; });
+    const found = xs.filter((x) => x.s >= 0).sort((x, y) => x.s - y.s || y.e - x.e), lost = xs.filter((x) => x.s < 0);
+    const shown: typeof xs = [];
+    let end = -1;
+    for (const x of found) { x.overlap = x.s < end; if (!x.overlap) { shown.push(x); end = x.e; } }
+    const ordered = [...found, ...lost];
+    ordered.forEach((x, i) => { x.no = i + 1; });
+    return { shown, ordered };
+  };
+  const oldStuPieces = (full: string, list: { quote: string; occurrence: number }[]) => {
+    const nth = (q: string, n: number) => { let i = -1; for (let k = 0; k <= n; k++) { i = full.indexOf(q, i + 1); if (i < 0) return -1; } return i; };
+    const xs = list.map((a) => { const s = nth(a.quote, a.occurrence); return { a, s, e: s >= 0 ? s + a.quote.length : -1, no: 0 }; });
+    const found = xs.filter((x) => x.s >= 0).sort((x, y) => x.s - y.s || y.e - x.e), lost = xs.filter((x) => x.s < 0);
+    [...found, ...lost].forEach((x, i) => { x.no = i + 1; });
+    const parts: string[] = [];
+    let at = 0;
+    for (const x of found) { if (x.s < at) continue; parts.push(full.slice(at, x.s)); parts.push(`<${x.no}:${full.slice(x.s, x.e)}>`); at = x.e; }
+    parts.push(full.slice(at));
+    return { parts, list: [...found, ...lost].map((x) => `${x.no}|${x.s}|${x.a.quote}`) };
+  };
+  const oldPick = (value: string, ss: number, se: number, parts: string[] | null, i: number) => {
+    const full = parts ? parts.map((p) => p.trim()).join(SP) : value;
+    let base = 0, lead = 0;
+    if (parts) { for (let j = 0; j < i; j++) base += parts[j].trim().length + SP.length; lead = value.length - value.replace(/^\s+/, "").length; }
+    let s = base + Math.max(0, ss - lead), t = base + Math.max(0, se - lead);
+    while (s < t && /\s/.test(full.charAt(s))) s++;
+    while (t > s && /\s/.test(full.charAt(t - 1))) t--;
+    const quote = full.slice(s, t);
+    if (!quote || quote.includes(SP) || quote.length > 2000) return null;
+    let occ = 0, k = full.indexOf(quote); while (k >= 0 && k < s) { occ++; k = full.indexOf(quote, k + 1); }
+    return { quote, occurrence: occ };
+  };
+  // ── 무작위 가상 자료(같은 씨앗이면 같은 자료) ──
+  let seed = 20261212;
+  const rnd = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n; }; // 아래 자리는 고르게 섞이지 않아 위 자리를 씀
+  const WORDS = ["가상", "탐구", "실험", " ", "  ", "\n", "문장", "을", "했다.", "가상 탐구", "과학"];
+  const make = (n: number) => Array.from({ length: n }, () => WORDS[rnd(WORDS.length)]).join("");
+  const S2 = (x: unknown) => JSON.stringify(x);
+  let checked = 0;
+  const bad: string[] = [];
+  const same = (a: string, b: string, what: string) => { if (a !== b && bad.length < 5) bad.push(`${what}: ${a} ≠ ${b}`); };
+  for (let round = 0; round < 2000; round++) {
+    const parts = rnd(3) === 0 ? [make(4 + rnd(12)), make(4 + rnd(12))] : null;
+    const value = parts ? parts[rnd(2)] : make(5 + rnd(25));
+    const full = parts ? parts.map((p) => p.trim()).join(SP) : value;
+    const list = Array.from({ length: rnd(6) }, () => {
+      // 시작 자리를 앞쪽 몇 글자로 자주 모아 같은 자리·겹치는 첨삭(겹침·길이 순서)이 많이 나오게
+      const s = rnd(2) === 0 ? rnd(Math.max(1, Math.min(full.length, 4))) : rnd(Math.max(1, full.length)), q = full.slice(s, s + 1 + rnd(8)) || "없는 문장";
+      return { quote: rnd(5) === 0 ? "가상 사라진 문장" : q, occurrence: rnd(4) === 0 ? 1 + rnd(2) : 0, color: (["red", "green", "blue"] as const)[rnd(3)], memo: `가상 메모 ${round}` };
+    });
+    const o = oldLayout(full, list), n = layoutAnnots(full, list);
+    same(S2(n.shown.map((x) => [x.s, x.e, x.no, x.a.quote])), S2(o.shown.map((x) => [x.s, x.e, x.no, x.a.quote])), `칠할 것 ${round}`);
+    same(S2(n.ordered.map((x) => [x.s, x.e, x.no, x.overlap, x.a.quote])), S2(o.ordered.map((x) => [x.s, x.e, x.no, x.overlap, x.a.quote])), `목록 ${round}`);
+    const os = oldStuPieces(full, list);
+    same(S2(annotPieces(full, n.shown).map((p) => (typeof p === "string" ? p : `<${p.no}:${full.slice(p.s, p.e)}>`))), S2(os.parts), `학생 미리 보기 ${round}`);
+    same(S2(n.ordered.map((x) => `${x.no}|${x.s}|${x.a.quote}`)), S2(os.list), `학생 목록 ${round}`);
+    const i = parts ? rnd(2) : 0, v = parts ? parts[i] : value, a = rnd(v.length + 1), b = a + rnd(v.length - a + 1);
+    same(S2(pickQuote(v, a, b, parts, i, SP)), S2(oldPick(v, a, b, parts, i)), `고르기 ${round}`);
+    checked++;
+  }
+  expect(bad, "옮기기 전 코드와 차이 0").toEqual([]);
+  expect(checked).toBe(2000);
 });

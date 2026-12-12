@@ -33,6 +33,11 @@ async function call(rq: APIRequestContext, action: string, body: J = {}, tk = S.
   if (j.ok === false) throw new Error(`${action}: ${j.error}`);
   return j;
 }
+/** 6-B: 다시 만든 화면은 칸·단추 높이·글자 크기 6단계(uiux 전체 점검 규칙)도 0건 */
+async function sizes(page: Page, where: string) {
+  const f = (await audit(page, true)).findings.filter((x) => x.rule.startsWith("규격_"));
+  expect(f.map((x) => `${x.rule} ${x.sig} ${x.sample}`), `${where}: 규격(높이·글자) 위반`).toEqual([]);
+}
 async function clean(page: Page, where: string) {
   const f = (await audit(page)).findings;
   expect(f.map((x) => `${x.rule} ${x.sig} ${x.sample}`), `${where}: 화면 기준 위반`).toEqual([]);
@@ -84,6 +89,7 @@ test("첫 화면: 메뉴 5개 · 경고 띠 · 자기 한 줄(원본 칸) · 학
   await expect(card).toContainText("가상링학생");
   await expect(card).toContainText("0 / 200자");
   await clean(page, "첫 화면");
+  await sizes(page, "첫 화면");
   await shot(page, "02_첫화면");
   expect(acts.every((a) => a.startsWith("stu")), `학생용 동작만: ${acts.join(",")}`).toBe(true);
 });
@@ -101,6 +107,8 @@ test("자소서 쓰기: 저장 확인 줄(✅·❌) → 저장 · 메모 저장 
   await shot(page, "03_저장_확인창", false);
   await d.getByRole("button", { name: "저장" }).click();
   await expect(page.getByText("전체 문항의 저장이 성공적으로 완료되었습니다.")).toBeVisible();
+  await expect(page.locator(".ps-top .savest"), "공용 저장 표시: 서버가 답한 뒤 저장됨").toHaveText("저장됨");
+  await expect(page.locator(".ps-top .btn.pri")).toHaveText("저장하기");
   expect((await db`select writer from admission.essays where track_id = ${S.t} and question_label = ${Q1}`).map((r) => r.writer)).toEqual(["학생"]);
   await page.getByLabel("학생 메모 글").fill("가상 학생 메모");
   await page.getByRole("button", { name: "메모 저장" }).click();
@@ -115,6 +123,7 @@ test("자소서 쓰기: 저장 확인 줄(✅·❌) → 저장 · 메모 저장 
   await w.getByRole("button", { name: "취소" }).click();
   expect((await db`select count(*)::int as n from admission.essays where content = '가상 학생 두 번째 글입니다.'`)[0].n).toBe(0);
   await clean(page, "자소서 쓰기");
+  await sizes(page, "자소서 쓰기");
   await shot(page, "04_자소서_쓰기");
 });
 
@@ -172,7 +181,84 @@ test("예상질문 연습: 연습하기 → 답 쓰기 → 바뀐 질문 표시 
   await expect(page.getByText("작성하신 모든 답변 내용을 저장했습니다.")).toBeVisible();
   expect((await db`select answer from admission.interview_answers where track_id = ${S.t}`).map((r) => r.answer)).toEqual(["가상 학생 면접 답입니다."]);
   await clean(page, "예상질문 연습");
+  await sizes(page, "예상질문 연습");
   await shot(page, "08_예상질문_연습");
+});
+
+const ans = async () => (await db`select answer from admission.interview_answers where track_id = ${S.t} and kind = 'ps'`).map((r) => r.answer);
+async function practiceOpen(page: Page) {
+  await openStu(page);
+  await nav(page, "예상질문 연습").click();
+  await page.getByLabel("내 예상질문 연습").getByRole("button", { name: "연습하기" }).click();
+  await expect(page.getByLabel("내 답")).toBeVisible();
+}
+async function saveAns(page: Page) {
+  await page.getByRole("button", { name: "답변 저장하기" }).click();
+  await dlg(page, "답변 저장하기").getByRole("button", { name: "저장" }).click();
+}
+
+test("예상질문 동시 수정(409): 다른 창이 먼저 저장 → 저장 거절 · 내 답은 칸에 그대로 · [내 내용 유지] 다시 저장 / [최신 불러오기]", async ({ page }) => {
+  await practiceOpen(page);
+  const ta = page.getByLabel("내 답"), box = page.getByRole("alert", { name: "저장 충돌" }), st = page.locator(".ps-top .savest");
+  await expect(ta).toHaveValue("가상 학생 면접 답입니다.");
+  await ta.fill("가상 내 창 답입니다.");
+  // 그사이 다른 창(또는 선생님)이 같은 종류 답을 저장 → 서버의 마지막 저장 시각이 바뀜
+  await db`update admission.interview_answers set answer = '가상 다른 창 답입니다.', updated_at = now() + interval '1 second' where track_id = ${S.t}`;
+  await saveAns(page);
+  await expect(box).toContainText("다른 창이나 선생님이 이 답을 먼저 저장했습니다");
+  await expect(st).toHaveText("저장 안 됨");
+  await expect(ta, "내 답은 화면에 그대로").toHaveValue("가상 내 창 답입니다.");
+  await expect(page.getByRole("button", { name: "답변 저장하기" })).toBeDisabled();
+  expect(await ans(), "덮어쓰지 않음").toEqual(["가상 다른 창 답입니다."]);
+  await clean(page, "409 충돌");
+  await shot(page, "14_예상질문_충돌");
+  // [내 내용 유지] → 최신 저장 시각을 받고 다시 확인 창 → 저장 → 내 답이 최신본
+  await box.getByRole("button", { name: "내 내용 유지" }).click();
+  await dlg(page, "답변 저장하기").getByRole("button", { name: "저장" }).click();
+  await expect(st).toHaveText("저장됨");
+  await expect(box).toHaveCount(0);
+  expect(await ans()).toEqual(["가상 내 창 답입니다."]);
+  // 저장 응답의 새 시각(answers_updated_at)으로 다음 저장도 충돌 없음
+  await ta.fill("가상 내 창 둘째 답입니다.");
+  await expect(st, "다시 고치면 저장됨 표시를 지움").toHaveCount(0);
+  await saveAns(page);
+  await expect(st).toHaveText("저장됨");
+  expect(await ans()).toEqual(["가상 내 창 둘째 답입니다."]);
+  // 다시 충돌 → [최신 불러오기] → 먼저 저장된 답이 칸에(내 고친 답은 확인 뒤 버림)
+  await ta.fill("가상 버릴 답입니다.");
+  await db`update admission.interview_answers set answer = '가상 다른 창 셋째 답입니다.', updated_at = now() + interval '2 second' where track_id = ${S.t}`;
+  await saveAns(page);
+  await expect(box).toBeVisible();
+  await box.getByRole("button", { name: "최신 불러오기" }).click();
+  await dlg(page, "최신 불러오기").getByRole("button", { name: "불러오기" }).click();
+  await expect(ta).toHaveValue("가상 다른 창 셋째 답입니다.");
+  await expect(box).toHaveCount(0);
+  await expect(st).toHaveCount(0);
+  expect(await ans()).toEqual(["가상 다른 창 셋째 답입니다."]);
+});
+
+// 6-14(예상질문 답 첨삭, 문서 65) 자리: 서버가 아직 annotations 를 주지 않으므로 받은 응답에 가상 첨삭을 끼워 넣어 자리만 본다(서버·DB 는 그대로).
+test("6-14 첨삭 자리(학생): 첨삭이 오면 내 답 아래 색칠 미리 보기(읽기만) · 답을 고치면 바로 다시 찾음 · 없으면 자리 안 보임", async ({ page }) => {
+  await practiceOpen(page);
+  await expect(page.getByLabel("첨삭 미리 보기"), "첨삭이 없으면 빈 상자 없음").toHaveCount(0);
+  await page.route(API, async (r) => {
+    let a = ""; try { a = r.request().postDataJSON()?.action ?? ""; } catch { /* 무시 */ }
+    if (a !== "stuIqGet") return r.fallback();
+    const res = await r.fetch(), j = await res.json();
+    j.annotations = [{ id: 1, kind: "ps", question_title: j.sets[0].questions[0].title, quote: "셋째 답", occurrence: 0, color: "blue", memo: "가상 답 첨삭 메모" }];
+    return r.fulfill({ response: res, json: j });
+  });
+  await page.getByRole("button", { name: "← 닫기" }).click();
+  await page.getByLabel("내 예상질문 연습").getByRole("button", { name: "연습하기" }).click();
+  const d = page.getByLabel("고른 질문");
+  await expect(page.getByLabel("질문 목록").locator(".iq-item").first()).toContainText("첨삭 1");
+  await expect(d.locator("mark.ps-mk.blue")).toHaveText("1셋째 답");
+  await expect(d.locator("textarea, mark").first()).toBeVisible();
+  await page.getByLabel("내 답").fill("가상 고친 답입니다.");
+  await expect(d.locator(".ps-alist li")).toContainText("원문 수정됨");
+  await clean(page, "6-14 첨삭 자리(학생)");
+  await shot(page, "15_첨삭자리_가상");
+  await page.unroute(API);
 });
 
 test("입학요강·기출·사용안내: 목록(보기만) · 매뉴얼 문구", async ({ page }) => {

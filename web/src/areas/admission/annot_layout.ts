@@ -1,0 +1,80 @@
+// 입시 › 첨삭(색·메모) 위치 계산 한 곳 — 원본(과학고 사이트) annot.js 의 layout · onSelectEnd 를 옮긴 것. 계산 함수는 화면 없이도 돈다(시험이 그대로 불러 쓴다).
+//   쓰는 곳: 선생님 자소서 첨삭(essayside.ts) · 고르기(essayedit.ts) · 학생 링크 첨삭 보기(stuedit.ts, 읽기만 annotRead).
+//   예상질문 답 첨삭(6-14, 문서 65)도 같은 함수로 붙인다(iqview.ts · stuiq.ts 의 첨삭 자리).
+//   규칙: 글 안에서 같은 문장의 n번째(occurrence, 0부터)를 찾는다 → 앞에서부터 칠하고, 앞 것과 겹치면 앞 것만 칠한다(겹침) → 못 찾으면 '원문 수정됨'.
+//   번호는 찾은 것(앞에서부터) 다음에 못 찾은 것 차례로 1부터.
+
+import { html, nothing, type TemplateResult } from "lit-html";
+
+/** 첨삭 하나가 위치를 찾는 데 쓰는 값(문장 · 몇 번째 같은 문장인지) */
+export interface AnnotPos { quote: string; occurrence: number }
+/** 글 안에 놓인 첨삭: s·e = 시작·끝(못 찾으면 -1), overlap = 앞 첨삭과 겹쳐 칠하지 않음, no = 화면 번호(1부터) */
+export interface Placed<A> { a: A; s: number; e: number; overlap: boolean; no: number }
+
+/** full 안에서 q 의 n번째(0부터) 시작 위치. 없으면 -1 */
+export function nthIndex(full: string, q: string, n: number): number {
+  let i = -1;
+  for (let k = 0; k <= n; k++) { i = full.indexOf(q, i + 1); if (i < 0) return -1; }
+  return i;
+}
+
+/** 첨삭 목록 → 칠할 것(shown, 앞에서부터·겹치지 않게) · 목록 차례(ordered, 찾은 것 다음 못 찾은 것) */
+export function layoutAnnots<A extends AnnotPos>(full: string, list: readonly A[]): { shown: Placed<A>[]; ordered: Placed<A>[] } {
+  const xs = list.map((a): Placed<A> => { const s = nthIndex(full, a.quote, a.occurrence); return { a, s, e: s >= 0 ? s + a.quote.length : -1, overlap: false, no: 0 }; });
+  const found = xs.filter((x) => x.s >= 0).sort((x, y) => x.s - y.s || y.e - x.e), lost = xs.filter((x) => x.s < 0);
+  const shown: Placed<A>[] = [];
+  let end = -1;
+  for (const x of found) { x.overlap = x.s < end; if (!x.overlap) { shown.push(x); end = x.e; } }
+  const ordered = [...found, ...lost];
+  ordered.forEach((x, i) => { x.no = i + 1; });
+  return { shown, ordered };
+}
+
+/** 칠한 미리 보기 조각: 글(string)과 칠할 첨삭(Placed)을 차례로. 화면이 글은 그대로, 첨삭은 색 표시로 그린다 */
+export function annotPieces<A>(full: string, shown: readonly Placed<A>[]): (string | Placed<A>)[] {
+  const out: (string | Placed<A>)[] = [];
+  let at = 0;
+  for (const x of shown) { out.push(full.slice(at, x.s)); out.push(x); at = x.e; }
+  out.push(full.slice(at));
+  return out;
+}
+
+/** 쓰는 칸에서 고른 문장 → 저장 글(full) 안의 문장·몇 번째인지(원본 onSelectEnd).
+ *  parts 가 있으면(세부 문항) 칸 i 의 고른 위치를 '칸마다 앞뒤 공백을 지우고 split 으로 이은 글' 기준으로 옮긴다.
+ *  고른 문장의 앞뒤 공백은 뺀다. 비었거나·나눔 표지를 넘거나·2,000자를 넘으면 null */
+export function pickQuote(value: string, selStart: number, selEnd: number, parts: readonly string[] | null, i: number, split: string): AnnotPos | null {
+  const full = parts ? parts.map((p) => p.trim()).join(split) : value;
+  let base = 0, lead = 0;
+  if (parts) {
+    for (let j = 0; j < i; j++) base += parts[j].trim().length + split.length;
+    lead = value.length - value.replace(/^\s+/, "").length;
+  }
+  let s = base + Math.max(0, selStart - lead), t = base + Math.max(0, selEnd - lead);
+  while (s < t && /\s/.test(full.charAt(s))) s++;
+  while (t > s && /\s/.test(full.charAt(t - 1))) t--;
+  const quote = full.slice(s, t);
+  if (!quote || (split && quote.includes(split)) || quote.length > 2000) return null;
+  let occ = 0, k = full.indexOf(quote);
+  while (k >= 0 && k < s) { occ++; k = full.indexOf(quote, k + 1); }
+  return { quote, occurrence: occ };
+}
+
+/** 화면에 그리는 첨삭(색·메모) */
+export interface AnnotView extends AnnotPos { color: "red" | "green" | "blue"; memo: string }
+const COLOR_KO = { red: "빨강", green: "초록", blue: "파랑" } as const;
+/** 칠한 미리 보기 한 칸: 첨삭은 색 표시(번호·메모 말풍선), 나눔 표지(split, 자소서 세부 문항)는 빈 줄. 예상질문 답처럼 나눔이 없으면 split = "" */
+export const annotMarks = <A extends AnnotView>(full: string, shown: readonly Placed<A>[], split = ""): (string | TemplateResult)[] =>
+  annotPieces(full, shown).map((p) => (typeof p === "string" ? (split ? p.split(split).join("\n\n") : p)
+    : html`<mark class=${`ps-mk ${p.a.color}`} title=${p.a.memo}><sup>${p.no}</sup>${full.slice(p.s, p.e)}</mark>`));
+
+/** 읽기만 하는 첨삭 보기(학생 링크 자소서·예상질문 답, 선생님 예상질문 답): 안내 · 칠한 미리 보기 · 목록(번호·색·문장·메모·원문 수정됨).
+ *  첨삭이 없으면 empty(없으면 아무것도 안 보임 — 예상질문은 빈 상자를 두지 않는다) */
+export function annotRead<A extends AnnotView>(full: string, list: readonly A[], split: string, o: { note: string; empty?: string }): TemplateResult | typeof nothing {
+  if (!list.length) return o.empty ? html`<div class="empty">${o.empty}</div>` : nothing;
+  const L = layoutAnnots(full, list);
+  return html`<p class="note" style="margin:8px 0">${o.note}</p>
+    <div class="ps-read ps-prev" aria-label="첨삭 미리 보기">${annotMarks(full, L.shown, split)}</div>
+    <ol class="ps-alist">${L.ordered.map((x) => html`<li><span class=${`ps-no ${x.a.color}`} aria-label=${COLOR_KO[x.a.color]}>${x.no}</span>
+      <span class="ps-q">${x.a.quote.length > 120 ? x.a.quote.slice(0, 120) + "…" : x.a.quote}</span>${x.s < 0 ? html`<span class="chip warn">원문 수정됨</span>` : nothing}
+      <div class="ps-am">${x.a.memo || html`<span class="note">(메모 없음)</span>`}</div></li>`)}</ol>`;
+}
