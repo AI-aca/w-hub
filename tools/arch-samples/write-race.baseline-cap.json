@@ -1,0 +1,24 @@
+{
+  "expect": "상한",
+  "cap": 1,
+  "actions": {
+    "aSave": "name: \"aSave\", run: ({ tx }) => saveIt(tx)",
+    "aGet": "name: \"aGet\", run: ({ tx }) => tx`select 1`",
+    "bSave": "name: \"bSave\"",
+    "cSave": "name: \"cSave\""
+  },
+  "tests": {
+    "tests/server/a_test.ts": "await race([\"aSave\"], { calls: same(2, () => W(\"aSave\")) });"
+  },
+  "map": {
+    "아직없음_기준선": 2,
+    "읽기": [
+      "aGet"
+    ],
+    "저장": {
+      "aSave": "있음",
+      "bSave": "아직 없음",
+      "cSave": "아직 없음"
+    }
+  }
+}

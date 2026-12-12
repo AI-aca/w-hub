@@ -165,7 +165,10 @@ export default [
     run: async ({ tx, ws, body, me }) => {
       const cid = await courseOf(tx, ws, body.course_id);
       const ids = Array.isArray(body.ids) ? body.ids.map((x) => numIn(x, "반")) : [];
-      const have = (await tx`select id::int as id from class.classes where course_id = ${cid}`).map((r) => r.id as number);
+      // 반 줄을 id 순서로 먼저 잠근다: 두 창이 서로 반대 순서로 보내도 교착(40P01 → 500) 없이 차례로.
+      // for no key update: 순서(sort)만 바꾸므로 열쇠를 바꾸지 않는 잠금이면 충분하다. for update 는 칸·성적 줄을 넣을 때의
+      // 외래 키 잠금(KEY SHARE)과도 부딪혀, 칸을 반 번호 거꾸로 넣는 회차 저장(sessionSave)과 교착이 났다(검수 PR #96 높음-1).
+      const have = (await tx`select id::int as id from class.classes where course_id = ${cid} order by id for no key update`).map((r) => r.id as number);
       if (ids.length !== have.length || new Set(ids).size !== ids.length || !ids.every((x) => have.includes(x))) fail("이 과정의 반 전부를 한 번씩 보내야 합니다.");
       const old = (await tx`select id::int as id from class.classes where course_id = ${cid} order by sort, id`).map((r) => r.id as number);
       for (const [i, x] of ids.entries()) await tx`update class.classes set sort = ${i + 1} where id = ${x}`;

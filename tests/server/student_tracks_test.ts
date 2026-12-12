@@ -2,6 +2,7 @@
 // 센터 종류(과거 자료용은 평소 목록·명부·강사·권한 범위에서 빠짐), 새 표 RLS·공개 키 권한 0, migration 0012 다시 실행.
 // 로컬 Postgres :5433(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
 import { deepStrictEqual, ok, rejects } from "node:assert";
+import { race, watch } from "./race.ts";
 import postgres from "postgres";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
@@ -15,7 +16,7 @@ Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
 Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
 Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
 const jwks = serveJwks(JWKS_PORT);
-const { handle } = await import("../../supabase/functions/api/handler.ts");
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 
 // deno-lint-ignore no-explicit-any
@@ -441,8 +442,8 @@ Deno.test({ name: "여러 명 등록: 줄마다 결과(저장·이름 비어 있
 
   // 같은 표를 두 창에서 동시에 보내도 학생은 하나(한 명 만들기와 같은 잠금)
   const same = { rows: [{ key: "c", name: "벌크사", school_name: "가상중", center_id: so }] };
-  const both = await Promise.all([B(T.adm, same), B(T.adm, same), B(T.adm, same)]);
-  eq(both.map((x) => x.json.results[0].result).sort(), ["same", "same", "saved"]);
+  await race(["studentBulkSave"], { ok: 3, calls: [1, 2, 3].map(() => () => B(T.adm, same)),
+    check: (both) => eq(both.map((x) => x.json.results[0].result).sort(), ["same", "same", "saved"]) });
   eq(await count("벌크사"), 1);
 
   // 한 명 만들기(studentSave)와 같은 규칙: 여러 명 등록이 '같은 학생'이라고 한 줄은 한 명 만들기도 거절
@@ -461,34 +462,33 @@ Deno.test({ name: "여러 명 등록: 반대 순서 동시(되풀이) · 서버 
   const B = (tk: string, b: J) => W(tk, "studentBulkSave", b);
   const so = C["weiz:송도"], ch = C["weiz:청라"];
   const ROUNDS = 15;
-  let s500 = 0;
-  for (let k = 0; k < ROUNDS; k++) {
-    const nm = ["가", "나", "다", "라", "마"].map((x) => ({ name: `역순${k}${x}`, school_name: "가상중", center_id: x === "다" ? ch : so }));
-    const a = nm.map((x, i) => ({ key: "a" + i, ...x })), b = [...nm].reverse().map((x, i) => ({ key: "b" + i, ...x }));
-    const [ra, rb] = await Promise.all([B(T.adm, { rows: a }), B(T.owner, { rows: b })]);
-    s500 += [ra, rb].filter((x) => x.status >= 500).length;
-    eq([ra.status, rb.status], [200, 200], `${k}회: ${JSON.stringify([ra.json.error ?? "", rb.json.error ?? ""])}`);
-    const res = [...ra.json.results, ...rb.json.results] as J[];
-    eq(res.filter((x) => x.result === "saved").length, 5, `${k}회: 이름마다 한 번만 저장`);
-    eq(res.filter((x) => x.result === "same").length, 5, `${k}회: 나머지는 같은 학생으로 보임`);
-    const n = await sql`select count(*)::int as n from people.students where workspace_id = 'weiz' and name like ${`역순${k}%`}`;
-    eq(n[0].n, 5, `${k}회: 같은 학생이 둘 생기지 않음`);
-  }
-  eq(s500, 0, "서버 오류 0");
+  await race(["studentBulkSave"], {
+    rounds: ROUNDS, statuses: [200, 200], // 500(서버 오류·교착)은 틀이 늘 막음
+    setup: (k) => {
+      const nm = ["가", "나", "다", "라", "마"].map((x) => ({ name: `역순${k}${x}`, school_name: "가상중", center_id: x === "다" ? ch : so }));
+      return { k, a: nm.map((x, i) => ({ key: "a" + i, ...x })), b: [...nm].reverse().map((x, i) => ({ key: "b" + i, ...x })) };
+    },
+    calls: [({ a }) => B(T.adm, { rows: a }), ({ b }) => B(T.owner, { rows: b })],
+    check: async ([ra, rb], { k }) => {
+      const res = [...ra.json.results, ...rb.json.results] as J[];
+      eq(res.filter((x) => x.result === "saved").length, 5, "이름마다 한 번만 저장");
+      eq(res.filter((x) => x.result === "same").length, 5, "나머지는 같은 학생으로 보임");
+      const n = await sql`select count(*)::int as n from people.students where workspace_id = 'weiz' and name like ${`역순${k}%`}`;
+      eq(n[0].n, 5, "같은 학생이 둘 생기지 않음");
+    },
+  });
 
   // 이미 있는 학생 두 명을 반대 순서로 동시에 입시 등록: 학생마다 같은 순서로 잡아 둘 다 저장, 등록은 학생마다 하나
-  for (let k = 0; k < ROUNDS; k++) {
-    const made = (await B(T.adm, { rows: [{ key: "x", name: `엇갈림${k}가`, center_id: so }, { key: "y", name: `엇갈림${k}나`, center_id: so }] })).json.results as J[];
-    const ids = made.map((x) => x.id as string);
-    const row = (id: string, i: number) => ({ key: String(i), name: "x", center_id: so, existing_id: id });
-    const [ra, rb] = await Promise.all([
-      B(T.adm, { sci: true, school_year: 2029, rows: ids.map(row) }),
-      B(T.owner, { sci: true, school_year: 2029, rows: [...ids].reverse().map(row) }),
-    ]);
-    eq([ra.status, rb.status], [200, 200], `${k}회: ${JSON.stringify([ra.json.error ?? "", rb.json.error ?? ""])}`);
-    const t = await sql`select count(*)::int as n from people.student_tracks where student_id = any(${ids}::uuid[]) and school_year = 2029 group by student_id`;
-    eq(t.map((x) => x.n), [1, 1], `${k}회: 학생마다 등록 하나`);
-  }
+  const row = (id: string, i: number) => ({ key: String(i), name: "x", center_id: so, existing_id: id });
+  await race(["studentBulkSave"], {
+    rounds: ROUNDS, statuses: [200, 200],
+    setup: async (k) => ((await B(T.adm, { rows: [{ key: "x", name: `엇갈림${k}가`, center_id: so }, { key: "y", name: `엇갈림${k}나`, center_id: so }] })).json.results as J[]).map((x) => x.id as string),
+    calls: [(ids) => B(T.adm, { sci: true, school_year: 2029, rows: ids.map(row) }), (ids) => B(T.owner, { sci: true, school_year: 2029, rows: [...ids].reverse().map(row) })],
+    check: async (_, ids) => {
+      const t = await sql`select count(*)::int as n from people.student_tracks where student_id = any(${ids}::uuid[]) and school_year = 2029 group by student_id`;
+      eq(t.map((x) => x.n), [1, 1], "학생마다 등록 하나");
+    },
+  });
 
   // 그래도 물리면(다른 길이 같은 잠금을 거꾸로 쥠) 500 대신 쉬운 말(409), 그 묶음은 저장되지 않음.
   // 시험 쪽 저장이 '물림나'를 쥐고, 묶음이 '물림가'를 잡은 뒤 '물림나'를 기다릴 때 시험 쪽이 '물림가'를 청함 → 먼저 기다린 묶음 쪽이 끊김(시험 쪽은 늦게 알아채게)

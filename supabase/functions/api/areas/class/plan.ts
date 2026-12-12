@@ -129,7 +129,7 @@ export default [
         note: str(body.note, 500), important: body.important === true, updated_by: me.email,
       };
       if (eid != null) {
-        const [e] = await tx`select ver from calendar.events where id = ${eid} and term_id = ${t.id}`;
+        const [e] = await tx`select ver from calendar.events where id = ${eid} and term_id = ${t.id} for update`; // 같은 ver 두 창 동시 저장: 잠금 없으면 둘 다 통과해 앞 것이 덮임
         if (!e) fail("없는 일정입니다.", 404, "not_found");
         sameVer(e.ver, body.ver);
         await tx`update calendar.events set ${tx(v)}, ver = ver + 1, updated_at = now() where id = ${eid}`;

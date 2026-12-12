@@ -1,0 +1,21 @@
+{
+  "expect": "학생 링크 동작",
+  "actions": {
+    "aSave": "name: \"aSave\", run: ({ tx }) => saveIt(tx)",
+    "aGet": "name: \"aGet\", run: ({ tx }) => tx`select 1`",
+    "stuX": "defineStudentAction({ name: \"stuX\", run: async ({ tx }) => tx`select 1` })"
+  },
+  "tests": {
+    "tests/server/a_test.ts": "await race([\"aSave\"], { calls: same(2, () => W(\"aSave\")) });"
+  },
+  "map": {
+    "아직없음_기준선": 0,
+    "읽기": [
+      "aGet",
+      "stuX"
+    ],
+    "저장": {
+      "aSave": "있음"
+    }
+  }
+}

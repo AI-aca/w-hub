@@ -1,5 +1,6 @@
 // 수업(실전특강) 서버 시험 (로컬 Postgres :5433, db_reset 후)
 import { deepStrictEqual, ok } from "node:assert";
+import { race, watch } from "./race.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 
@@ -11,7 +12,7 @@ Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
 Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
 Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
 const jwks = serveJwks(JWKS_PORT);
-const { handle } = await import("../../supabase/functions/api/handler.ts");
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
@@ -89,19 +90,21 @@ Deno.test({ name: "수업: 주차 이름 바꾸기 — '같이 바꾸기'면 같
 }});
 
 Deno.test({ name: "수업: 같은 주의 두 회차를 두 분이 동시에 '같이 바꾸기' — 교착(서버 오류) 없이 하나는 저장, 하나는 '먼저 고침'(20번)", ...opts, fn: async () => {
-  const out: string[] = [];
-  for (let i = 0; i < 20; i++) {
-    const lab = `동시${i}`;
-    const d1 = new Date(Date.UTC(2027, 0, 2 + i * 7)).toISOString().slice(0, 10), d2 = new Date(Date.UTC(2027, 0, 3 + i * 7)).toISOString().slice(0, 10);
-    const r = (await W(ed, "sessionsFromSlots", { term_id: ids.term, week_label: lab, dates: { 6: d1, 0: d2 } })).json;
-    const [a, b] = r.sessions.filter((s: J) => s.week_label === lab);
-    const save = (s: J, to: string) => W(ed, "sessionSave", { term_id: ids.term, id: s.id, ver: s.ver, on_date: s.on_date, start_t: s.start_t, end_t: s.end_t, week_label: to, cells: s.cells, rename_week: true });
-    const [x, y] = await Promise.all([save(a, `${lab}가`), save(b, `${lab}나`)]);
-    const t = (await W(ed, "classTerm", { term_id: ids.term })).json.sessions.filter((s: J) => s.id === a.id || s.id === b.id).map((s: J) => s.week_label);
-    const st = [x.status, y.status].sort().join("/");
-    out.push(st === "200/409" && t[0] === t[1] ? "ok" : `${x.status}/${y.status}:${t.join(",")}`);
-  }
-  eq(out.filter((s) => s !== "ok"), [], `20번 결과: ${out.join(" ")}`);
+  const save = (s: J, to: string) => W(ed, "sessionSave", { term_id: ids.term, id: s.id, ver: s.ver, on_date: s.on_date, start_t: s.start_t, end_t: s.end_t, week_label: to, cells: s.cells, rename_week: true });
+  await race(["sessionSave"], {
+    rounds: 20, statuses: [200, 409],
+    setup: async (i) => {
+      const lab = `동시${i}`;
+      const d1 = new Date(Date.UTC(2027, 0, 2 + i * 7)).toISOString().slice(0, 10), d2 = new Date(Date.UTC(2027, 0, 3 + i * 7)).toISOString().slice(0, 10);
+      const r = (await W(ed, "sessionsFromSlots", { term_id: ids.term, week_label: lab, dates: { 6: d1, 0: d2 } })).json;
+      return { lab, two: r.sessions.filter((s: J) => s.week_label === lab) as J[] };
+    },
+    calls: [({ lab, two }) => save(two[0], `${lab}가`), ({ lab, two }) => save(two[1], `${lab}나`)],
+    check: async (_, { two: [a, b] }) => {
+      const t = (await W(ed, "classTerm", { term_id: ids.term })).json.sessions.filter((s: J) => s.id === a.id || s.id === b.id).map((s: J) => s.week_label);
+      eq(t[0], t[1], "두 회차 주차 이름이 같음");
+    },
+  });
 }});
 
 Deno.test({ name: "수업: 진도 주차·칸 저장(동시 수정 막기)·업무 일정", ...opts, fn: async () => {

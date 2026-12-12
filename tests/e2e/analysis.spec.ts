@@ -185,9 +185,12 @@ test("존칭·오타 검사 단추: 모의 AI 응답으로 정정 적용(anaCell
 test("문항 리포트: 새로 고침 유지·범례 색·이미지(흰 배경)·PDF(검은 배경) 파일 이름", async ({ page, request }) => {
   const ed = await token(request, "an-ed@test.kr");
   const sh = await call(request, ed, "anaSheet", key());
+  // 표본은 실제로 넘칠 만큼 긴 글자(난이도·형태·유형 칸이 최대 너비 190·160·190px 까지 늘어남 → 고정 칸 합 792px):
+  //   고침 전 CSS(1250px 까지 두 단·표 최소 620px)로 되돌리면 1280px 에서 오른쪽 단 카드(약 590px)를 넘어 아래 잘림 시험이 실패한다(검수 D5).
   await call(request, ed, "anaUpload", { id: sh.paper.id, base: sh.ver, author: "김T", comment: "기본 개념 위주의 시험입니다.\n서술형은 그래프 해석.", questions: [
     { no: "1", form: "객관식", qtype: "계산", unit: "[중2] 수와 식", difficulty: "중", content: "지수법칙" },
-    { no: "2", form: "서술형", qtype: "추론", unit: "[중2] 일차함수", difficulty: "상", content: "그래프 해석" },
+    { no: "2", form: "서술형(풀이 과정과 근거 모두 서술)", qtype: "그래프 해석과 넓이 추론 응용", unit: "[중2] 일차함수와 그 그래프의 활용", difficulty: "상(예외 조건·변형 심화 문항)",
+      content: "좌표평면 위 두 직선의 교점과 기울기를 이용해 삼각형의 넓이를 구하고, 그 과정을 서술하는 문제(부분 점수 있음)" },
     { no: "3", form: "객관식", qtype: "개념", unit: "[중2] 일차함수", difficulty: "하", content: "기울기" }] });
   await open(page, "an-vw@test.kr", "report");
   const rs = page.locator(".main .rs");
@@ -196,19 +199,26 @@ test("문항 리포트: 새로 고침 유지·범례 색·이미지(흰 배경)�
   await page.reload();
   await expect(rs.locator(".rs-head h2")).toContainText("문항중 2학년 1학기 중간고사");
   // 1280px 표 오른쪽 잘림 0(검수 중간-1) · 360px 학년도 두 줄 꺾임 0(검수 중간-2)
-  await page.setViewportSize({ width: 1280, height: 800 });
-  const clip1280 = await page.evaluate(() => {
-    const t = document.querySelector(".rs-q")!, c = t.closest(".rs-card")!;
-    return t.getBoundingClientRect().right - c.getBoundingClientRect().right;
-  });
-  expect(clip1280).toBeLessThanOrEqual(1);
-  await page.setViewportSize({ width: 360, height: 800 });
-  const yrLines = await page.evaluate(() => {
-    const el = document.querySelector(".rs-head h2 small")!;
-    const r = document.createRange(); r.selectNodeContents(el);
-    return new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size;
-  });
-  expect(yrLines).toBe(1);
+  //   한 너비에서만 재면 사이드바 너비·글꼴에 따라 우연히 통과할 수 있어 1280 근처 여러 너비, 좁은 화면 여러 너비에서 잰다.
+  const clipAt: Record<number, number> = {};
+  for (const w of [1260, 1280, 1300, 1340]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    clipAt[w] = await page.evaluate(() => {
+      const t = document.querySelector(".rs-q")!, c = t.closest(".rs-card")!;
+      return Math.round(t.getBoundingClientRect().right - c.getBoundingClientRect().right);
+    });
+  }
+  expect(Object.values(clipAt).every((x) => x <= 1), `표 오른쪽 잘림(px) ${JSON.stringify(clipAt)}`).toBe(true);
+  const linesAt: Record<number, number> = {};
+  for (let w = 340; w <= 440; w += 4) {
+    await page.setViewportSize({ width: w, height: 800 });
+    linesAt[w] = await page.evaluate(() => {
+      const el = document.querySelector(".rs-head h2 small")!;
+      const r = document.createRange(); r.selectNodeContents(el);
+      return new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size;
+    });
+  }
+  expect(Object.values(linesAt).every((x) => x === 1), `학년도 줄 수 ${JSON.stringify(linesAt)}`).toBe(true);
   await page.setViewportSize({ width: 1360, height: 860 });
   const legend = rs.locator(".dn .lg em").first();
   await expect(legend).toBeVisible();

@@ -4,6 +4,7 @@
 //   덮어쓰기(점수만, 바뀐 칸만, 파일에 없는 응시자 그대로) · 미리보기 뒤 변경 = 충돌 · 전부 아니면 없음(만점 초과·명부에 없는 학생·센터·센터 범위·문항 구성 다름) ·
 //   5,000칸 한도와 과목으로 나눠 넣기 · 가져온 칸 되돌리기 · 실전특강 연결 없음(문서 61: 가져온 점수는 실전특강 평가 칸에 들어가지 않음) · 성적 추이 자료(보존용 이름 가림·반·센터).
 import { deepStrictEqual, ok } from "node:assert";
+import { race, same, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 
@@ -17,7 +18,7 @@ Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
 Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
 Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
 const jwks = serveJwks(JWKS_PORT);
-const { handle } = await import("../../supabase/functions/api/handler.ts");
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 
 // deno-lint-ignore no-explicit-any
@@ -157,14 +158,17 @@ Deno.test({ name: "전부 아니면 없음: 만점 초과(깎지 않음 Q-05)·�
 }});
 
 Deno.test({ name: "검수 L-1: 같은 학년도·차수 새 시험을 동시에 가져오면 한쪽만 들어가고 다른 쪽은 409(500 아님) — 5회", ...opts, fn: async () => {
-  for (let k = 0; k < 5; k++) {
-    const b = base([{ name: "가온", center: "송도", m: [1, 1], s: [1] }], { round: 10 + k });
-    const c = ok200(await W(T["imp-adm"], "mockImportCheck", b));
-    eq(c.exists, false);
-    const rs = await Promise.all([1, 2].map(() => W(T["imp-adm"], "mockImport", { ...b, expect: expectOf(c) })));
-    eq(rs.map((r) => r.status).sort(), [200, 409], JSON.stringify(rs.map((r) => r.json)));
-    ok(rs.find((r) => r.status === 409)!.json.error.includes("미리보기를 다시"));
-  }
+  await race(["mockImport"], {
+    rounds: 5, statuses: [200, 409],
+    setup: async (k) => {
+      const b = base([{ name: "가온", center: "송도", m: [1, 1], s: [1] }], { round: 10 + k });
+      const c = ok200(await W(T["imp-adm"], "mockImportCheck", b));
+      eq(c.exists, false);
+      return { ...b, expect: expectOf(c) };
+    },
+    calls: same(2, (body: J) => W(T["imp-adm"], "mockImport", body)),
+    check: (rs) => ok(rs.find((r) => r.status === 409)!.json.error.includes("미리보기를 다시")),
+  });
   const [n] = await sql`select count(*)::int as n from assess.assessments where workspace_id = 'weiz' and school_year = ${Y} and round between 10 and 14 and status = 'active'`;
   eq(n.n, 5, "차수마다 시험 하나");
 }});
@@ -173,32 +177,37 @@ Deno.test({ name: "검수 L-1: 같은 학년도·차수 새 시험을 동시에 
 const Y4D = 2032;
 Deno.test({ name: "4-D: 같은 차수 가져오기와 시험 만들기(mockCreate)가 겹치면 한쪽만 되고 다른 쪽은 409 + 안내(500 아님) — 8회", ...opts, fn: async () => {
   const seen = new Set<string>();
-  for (let k = 0; k < 8; k++) {
-    const round = 20 + k;
-    const b = base([{ name: "가온", center: "송도", m: [1, 1], s: [1] }], { round, school_year: Y4D });
-    const c = ok200(await W(T["imp-adm"], "mockImportCheck", b));
-    const reqs = [() => W(T["imp-adm"], "mockImport", { ...b, expect: expectOf(c) }), () => W(T["imp-adm"], "mockCreate", { school_year: Y4D, round, title: "만들기" })];
-    const rs = await Promise.all((k % 2 ? reqs.reverse() : reqs).map((f) => f()));
-    eq(rs.map((r) => r.status).sort(), [200, 409], JSON.stringify(rs.map((r) => r.json)));
-    const lost = rs.find((r) => r.status === 409)!.json;
-    ok(/미리보기를 다시|이미 있습니다|방금 다른 곳/.test(lost.error), lost.error);
-    seen.add(lost.error.includes("미리보기") ? "import" : "create");
-    const [x] = await sql`select count(*)::int as n from assess.assessments where workspace_id = 'weiz' and school_year = ${Y4D} and round = ${round} and status = 'active'`;
-    eq(x.n, 1, "차수마다 시험 하나");
-  }
+  await race(["mockImport", "mockCreate"], {
+    rounds: 8, statuses: [200, 409], // 홀수 회는 거꾸로 출발(틀 기본)
+    setup: async (k) => {
+      const round = 20 + k;
+      const b = base([{ name: "가온", center: "송도", m: [1, 1], s: [1] }], { round, school_year: Y4D });
+      return { round, body: { ...b, expect: expectOf(ok200(await W(T["imp-adm"], "mockImportCheck", b))) } };
+    },
+    calls: [({ body }) => W(T["imp-adm"], "mockImport", body), ({ round }) => W(T["imp-adm"], "mockCreate", { school_year: Y4D, round, title: "만들기" })],
+    check: async (rs, { round }) => {
+      const lost = rs.find((r) => r.status === 409)!.json;
+      ok(/미리보기를 다시|이미 있습니다|방금 다른 곳/.test(lost.error), lost.error);
+      seen.add(lost.error.includes("미리보기") ? "import" : "create");
+      const [x] = await sql`select count(*)::int as n from assess.assessments where workspace_id = 'weiz' and school_year = ${Y4D} and round = ${round} and status = 'active'`;
+      eq(x.n, 1, "차수마다 시험 하나");
+    },
+  });
   console.log(`[4-D] 겹친 요청 중 409 를 받은 쪽: ${[...seen].join("·")}`);
 }});
 
 Deno.test({ name: "4-D: 시험 설정에서 학년도·차수를 바꾸는 저장과 같은 차수 시험 만들기가 겹쳐도 500 없음 — 6회", ...opts, fn: async () => {
-  for (let k = 0; k < 6; k++) {
-    const from = 40 + k, to = 50 + k;
-    const mk = ok200(await W(T["imp-adm"], "mockCreate", { school_year: Y4D, round: from, title: "옮길 시험" }));
-    const g = ok200(await W(T["imp-adm"], "mockGet", { id: mk.id }));
-    const cfg = { id: mk.id, ver: g.exam.ver, revs: g.exam.revs, school_year: Y4D, round: to, title: g.exam.title, conv: g.exam.conv, memo: "", areas: g.exam.areas,
-      items: { math: g.items.math, sci: g.items.sci }, cutoffs: g.cutoffs, in_mock_total: true };
-    const rs = await Promise.all([W(T["imp-adm"], "mockConfigSave", cfg), W(T["imp-adm"], "mockCreate", { school_year: Y4D, round: to, title: "만들기" })]);
-    eq(rs.map((r) => r.status).sort(), [200, 409], JSON.stringify(rs.map((r) => r.json)));
-  }
+  await race(["mockConfigSave", "mockCreate"], {
+    rounds: 6, statuses: [200, 409],
+    setup: async (k) => {
+      const from = 40 + k, to = 50 + k;
+      const mk = ok200(await W(T["imp-adm"], "mockCreate", { school_year: Y4D, round: from, title: "옮길 시험" }));
+      const g = ok200(await W(T["imp-adm"], "mockGet", { id: mk.id }));
+      return { to, cfg: { id: mk.id, ver: g.exam.ver, revs: g.exam.revs, school_year: Y4D, round: to, title: g.exam.title, conv: g.exam.conv, memo: "", areas: g.exam.areas,
+        items: { math: g.items.math, sci: g.items.sci }, cutoffs: g.cutoffs, in_mock_total: true } };
+    },
+    calls: [({ cfg }) => W(T["imp-adm"], "mockConfigSave", cfg), ({ to }) => W(T["imp-adm"], "mockCreate", { school_year: Y4D, round: to, title: "만들기" })],
+  });
 }});
 
 Deno.test({ name: "5,000칸 한도: 넘으면 아무것도 안 넣고, 과목으로 나눠 넣으면 됨(보존용 기록 51줄 × 수학 50·과학 50문항)", ...opts, fn: async () => {

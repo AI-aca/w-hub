@@ -3,6 +3,7 @@
 // 동작마다: 권한 조합(열람·입력·관리·한쪽 영역만) · 센터 범위(성적내신과 분석의 센터 범위가 다른 계정) · 닫힌 영역 · 동시 수정 충돌 · 0건 · 잘못된 입력.
 // 옛 동작(anaGet·anaSave·naesinBoot)의 응답 모양이 그대로인지도 본다. 가상 자료만. 로컬 Postgres(db_reset 후), 주소는 SUPABASE_DB_URL.
 import { deepStrictEqual, ok } from "node:assert";
+import { race, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
@@ -16,7 +17,7 @@ Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
 Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
 Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
 const jwks = serveJwks(JWKS_PORT);
-const { handle } = await import("../../supabase/functions/api/handler.ts");
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 
 // deno-lint-ignore no-explicit-any
@@ -231,14 +232,12 @@ Deno.test({ name: "문항 입력: 같은 칸 동시 저장은 하나만 · 여�
   const pid = I.p as number;
   const s = ok200(await W("av", "anaSheet", key("가상소라중")));
   const [q1, q2] = s.questions;
-  const rs = await Promise.all([
-    W("ae", "anaCell", { id: pid, q_id: q2.id, field: "note", value: "가", from: "" }),
-    W("ae2", "anaCell", { id: pid, q_id: q2.id, field: "note", value: "나", from: "" }),
-  ]);
-  eq(rs.map((r) => r.status), [200, 200]);
-  eq(rs.filter((r) => r.json.conflict).length, 1, "같은 칸 동시 저장: 하나는 충돌");
+  const rs = (await race(["anaCell"], { ok: 2, calls: [["ae", "가"], ["ae2", "나"]].map(([u, v]) => () => W(u, "anaCell", { id: pid, q_id: q2.id, field: "note", value: v, from: "" })),
+    check: (rs) => {
+      eq(rs.filter((r) => r.json.conflict).length, 1, "같은 칸 동시 저장: 하나는 충돌");
+      eq(rs.find((r) => r.json.conflict)!.json.row.note, rs.find((r) => !r.json.conflict)!.json.row.note, "충돌 쪽은 이긴 값을 받음");
+    } })).last;
   const win = rs.find((r) => !r.json.conflict)!.json.row.note;
-  eq(rs.find((r) => r.json.conflict)!.json.row.note, win, "충돌 쪽은 이긴 값을 받음");
   // 여러 칸: 틀린 칸 → 아무것도 안 넣음
   const ver0 = ok200(await W("av", "anaSheet", key("가상소라중"))).ver;
   eq(code(await W("ae", "anaCells", { id: pid, cells: [{ q_id: q1.id, field: "qtype", value: "계산", from: "" }, { q_id: q2.id, field: "no", value: "1".repeat(21), from: "2" }] })), [400, "bad_value"]);
@@ -590,6 +589,65 @@ Deno.test({ name: "기록 2만 줄: 바뀐 내역 조회·되돌리기 시간(�
   const tLater = performance.now() - t;
   console.log(`  2만 줄: 바뀐 내역 ${tLog.toFixed(0)}ms · 되돌리기 ${tUndo.toFixed(0)}ms · 최근 아님 거절 ${tLater.toFixed(0)}ms`);
   ok(tLog < 3000 && tUndo < 3000 && tLater < 3000, "3초 안(넉넉한 상한 — 시험 PC 차이)");
+}});
+
+// 동시 저장 시험 틀(race.ts)로 [기출 분석] 문항 입력 저장 동작마다: 같은 시험·같은 줄을 같은 순간에 → 시험·줄이 하나씩만, 순서 번호 겹침 없음, 500·멈춤 0.
+// 새 시험(기말)에서만. 시험 줄 잠금 한 번이라 결과가 정해져 있다(확률에 기대지 않음).
+Deno.test({ name: "동시 저장(틀): 시험 만들기·줄 더하기(같은 열쇠·다른 줄)·줄 지우기↔칸·여러 칸·줄 옮기기·되돌리기", ...opts, fn: async () => {
+  const k = key("가상소라중", { grade: 3, semester: 2, period: "기말" });
+  const [e] = (await race(["anaEnsure"], { ok: 2, calls: ["ae", "ae2"].map((u) => () => W(u, "anaEnsure", k)),
+    check: (rs) => { eq(rs[0].json.id, rs[1].json.id, "같은 시험"); eq(rs.filter((r) => r.json.created).length, 1, "만든 것은 하나"); } })).last.map((r) => r.json);
+  const pid = e.id as number;
+  const qs = async () => ok200(await W("av", "anaSheet", k)).questions as J[];
+  await race(["anaRowAdd"], { rounds: 3, ok: 2, setup: async (i) => ({ i, n: (await qs()).length }),
+    calls: ["ae", "ae"].map((u) => ({ i }: { i: number; n: number }) => W(u, "anaRowAdd", { id: pid, values: { no: `k${i}`, form: "객관식" }, client_key: `race${i}` })),
+    check: async (_, { n }) => eq((await qs()).length, n + 1, "같은 열쇠는 줄 하나") });
+  await race(["anaRowAdd"], { ok: 3, setup: async () => (await qs()).length,
+    calls: [1, 2, 3].map((j) => () => W(j % 2 ? "ae" : "ae2", "anaRowAdd", { id: pid, values: { no: `n${j}`, form: "서술형" } })),
+    check: async (_, n) => { const q = await qs(); eq([q.length, new Set(q.map((x) => x.id)).size], [n + 3, n + 3], "셋 다 남고 겹침 없음"); } });
+  // 줄 지우기 ↔ 그 줄 칸 저장: 어느 쪽이 먼저든 줄은 지워져 있고 500 없음
+  await race(["anaRowDelete", "anaCell"], { rounds: 4,
+    setup: async (i) => ok200(await W("ae", "anaRowAdd", { id: pid, values: { no: `d${i}`, form: "객관식" } })).row.id as number,
+    calls: [(q) => W("ae", "anaRowDelete", { id: pid, q_id: q }), (q) => W("ae2", "anaCell", { id: pid, q_id: q, field: "note", value: "지우는 중", from: "" })],
+    check: async ([del], q) => { eq(del.status, 200); eq((await qs()).some((x) => x.id === q), false, "줄 지워짐"); } });
+  // 여러 칸(붙여넣기·정정): 같은 칸을 같은 from 으로 둘 → 하나 200, 하나 409(전부 아니면 없음)
+  const [q1, q2] = await qs();
+  await race(["anaCells"], { rounds: 3, statuses: [200, 409],
+    setup: async (i) => { const q = await qs(); return { i, a: q.find((x) => x.id === q1.id)!.note ?? "", b: q.find((x) => x.id === q2.id)!.note ?? "" }; },
+    calls: ["ae", "ae2"].map((u) => ({ i, a, b }: { i: number; a: string; b: string }) => W(u, "anaCells", { id: pid, cells: [{ q_id: q1.id, field: "note", value: `가${i}${u}`, from: a }, { q_id: q2.id, field: "note", value: `나${i}${u}`, from: b }] })) }); // 값은 회차마다 새로(지금 값과 같으면 "바뀐 것 없음" 200 이 되어 시험이 흔들림)
+  // 줄 옮기기: 같은 두 줄을 서로 반대로 → 줄이 겹치거나 빠지지 않음
+  const all = (await qs()).map((x) => x.id as number);
+  await race(["anaRowMove"], { rounds: 4, ok: [1, 2],
+    calls: [() => W("ae", "anaRowMove", { id: pid, q_id: q2.id, dir: "up", over: q1.id }), () => W("ae2", "anaRowMove", { id: pid, q_id: q1.id, dir: "down", over: q2.id })],
+    check: async () => eq((await qs()).map((x) => x.id as number).sort(), [...all].sort(), "줄이 겹치거나 빠지지 않음") });
+  // 되돌리기 둘(같은 기록) → 하나만
+  await race(["anaUndo"], { rounds: 3, ok: 1,
+    setup: async (i) => {
+      const from = (await qs()).find((x) => x.id === q1.id)!.content ?? "";
+      ok200(await W("ae", "anaCell", { id: pid, q_id: q1.id, field: "content", value: `되돌릴 ${i}`, from }));
+      return { from, log: (ok200(await W("av", "anaLog", { id: pid })).rows as J[])[0].id as number };
+    },
+    calls: ["ae", "ae2"].map((u) => ({ log }: { from: string; log: number }) => W(u, "anaUndo", { id: pid, log_id: log })),
+    check: async (_, { from }) => eq((await qs()).find((x) => x.id === q1.id)!.content ?? "", from, "한 번만 되돌림") });
+  // 엑셀로 올리기 두 창(같은 base) → 하나 200, 다른 쪽 409 · 남은 문항은 이긴 쪽 묶음 그대로(섞이지 않음)
+  const nos = async () => (await qs()).map((x) => String(x.no));
+  await race(["anaUpload"], { rounds: 3, statuses: [200, 409],
+    setup: async (i) => ({ i, base: ok200(await W("av", "anaSheet", k)).ver as number }),
+    calls: ["가", "나"].map((v, j) => ({ i, base }: { i: number; base: number }) => W(j ? "ae2" : "ae", "anaUpload", { id: pid, base, comment: `올린 총평 ${i}${v}`,
+      questions: [{ no: `${v}${i}1`, form: "객관식" }, { no: `${v}${i}2`, form: "서술형" }] })),
+    check: async (rs, { i }) => {
+      const v = rs[0].status === 200 ? "가" : "나";
+      eq(await nos(), [`${v}${i}1`, `${v}${i}2`], "이긴 쪽 문항만");
+    } });
+  // 일괄 가져오기 두 창(같은 시험, 다른 문항 묶음) → 시험 열쇠 잠금으로 차례로: 둘 다 200, 남은 문항은 둘 중 하나의 묶음 그대로
+  const [{ center }] = await sql`select center_id::int as center from org.schools where id = ${SC["가상소라중"]}`;
+  await race(["anaImport"], { rounds: 3, ok: 2,
+    calls: ["가", "나"].map((v) => (_s: undefined, k2: number) => W("aa", "anaImport", { center_id: center, subject: "수학",
+      groups: [{ school: "가상소라중", year: Y, grade: 3, semester: 2, term: "기말", questions: [{ no: `가져${v}1`, form: "객관식" }, { no: `가져${v}2`, form: "객관식" }, { no: `가져${v}${k2}3`, form: "서술형" }] }] })),
+    check: async () => {
+      const n = await nos();
+      ok(["가", "나"].some((v) => JSON.stringify(n.slice(0, 2)) === JSON.stringify([`가져${v}1`, `가져${v}2`]) && n.length === 3 && n[2].startsWith(`가져${v}`)), `섞이지 않음: ${n}`);
+    } });
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

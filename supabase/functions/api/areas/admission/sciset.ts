@@ -87,14 +87,16 @@ export default [
         sameVer(cur.ver, b.ver);
         if (dup && dup.id !== cur.id) fail(`${name}${year ? ` ${year}학년도` : " 기본"} 문항이 이미 있습니다.`, 409, "conflict");
         const [r] = await tx`update admission.essay_schools set school_name = ${name}, school_year = ${year}, include_spaces = ${spaces}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
-          where id = ${cur.id} returning ver`;
+          where id = ${cur.id} returning ver`
+          .catch((e) => { if ((e as { code?: string }).code === "23505") fail(`${name}${year ? ` ${year}학년도` : " 기본"} 문항이 이미 있습니다.`, 409, "conflict"); throw e; });
         id = cur.id; ver = r.ver;
         await tx`delete from admission.essay_questions where school_id = ${id}`;
       } else {
         if (dup) fail(`${name}${year ? ` ${year}학년도` : " 기본"} 문항이 이미 있습니다.`, 409, "conflict");
         const [o] = await tx`select coalesce(max(sort), -1)::int + 1 as n from admission.essay_schools where workspace_id = ${ws}`;
         const [r] = await tx`insert into admission.essay_schools (workspace_id, school_name, school_year, include_spaces, sort, updated_by)
-          values (${ws}, ${name}, ${year}, ${spaces}, ${o.n}, ${me.email}) returning id::int as id, ver`;
+          values (${ws}, ${name}, ${year}, ${spaces}, ${o.n}, ${me.email}) returning id::int as id, ver`
+          .catch((e) => { if ((e as { code?: string }).code === "23505") fail(`${name}${year ? ` ${year}학년도` : " 기본"} 문항이 이미 있습니다.`, 409, "conflict"); throw e; });
         id = r.id; ver = r.ver;
       }
       for (const [i, q] of qs.entries()) {

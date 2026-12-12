@@ -1,0 +1,17 @@
+{
+  "sources": {
+    "supabase/functions/api/areas/a.ts": "// defineAction({ name: \"oldSave\" }) 는 주석\nexport const a = [defineAction({ name: \"aSave\", run: ({ tx }) => saveIt(tx) }), defineAction({\n  name: 'aGet', run: ({ tx }) => tx`select 1` })];"
+  },
+  "tests": {
+    "tests/server/a_test.ts": "const u = \"http://localhost/x\"; // 주소 안의 // 는 주석이 아님\nawait race([\"aSave\"], { calls: same(2, () => W(\"aSave\", u)) });"
+  },
+  "map": {
+    "아직없음_기준선": 0,
+    "읽기": [
+      "aGet"
+    ],
+    "저장": {
+      "aSave": "있음"
+    }
+  }
+}
