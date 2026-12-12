@@ -1,0 +1,105 @@
+// 관리 › 센터·학교·강사: 지금 작업공간의 명부 세 카드 · 편집 창(동시 수정 [새로 불러오기] SV2 · 칸별 거절 안내 SV5)
+import { html, nothing, type TemplateResult } from "lit-html";
+import { api, ApiError } from "../../shared/core/api";
+import { errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { grow } from "../../shared/ui/textbox";
+import type { App } from "../../shell/app";
+import { head } from "../../shell/layout";
+import { BAD, changedBox, fieldMsg, type FormErr, formErr, showChanged, showErr, topMsg } from "./form";
+import "./admin.css";
+
+// stamp: 목록을 받은 때의 지문(서버 orgList). 저장할 때 돌려보내 그사이 다른 창이 바꿨으면 서버가 409 conflict 로 거절한다(SV2).
+interface OrgCenter { id: number; name: string; sort: number; active: boolean; kind?: string; stamp: string }
+interface OrgSchool { id: number; center_id: number | null; name: string; level: string; sort: number; active: boolean; stamp: string }
+interface OrgStaff { id: string; name: string; email: string | null; phone: string; subjects: string[]; memo: string; active: boolean; center_id: number | null; stamp: string }
+interface Org { centers: OrgCenter[]; schools: OrgSchool[]; staff: OrgStaff[] }
+type OrgKind = "center" | "school" | "staff";
+const LIST = { center: "centers", school: "schools", staff: "staff" } as const;
+const KO = { center: "센터", school: "학교", staff: "강사" } as const;
+
+const S = { org: null as Org | null, ws: "" };
+
+/** 작업공간이 바뀌었으면 새로 받는다 */
+export const ensureOrg = (app: App): void => { if (S.ws !== app.ws) { S.org = null; void loadOrg(app); } };
+/** 받았으면 true(실패면 알림 뒤 false) */
+const loadOrg = async (app: App): Promise<boolean> => {
+  S.ws = app.ws;
+  let ok = false;
+  try { S.org = await api<Org>("orgList"); ok = true; } catch (e) { toast(errMsg(e), "bad"); }
+  app.redraw();
+  return ok;
+};
+
+export function orgMain(app: App): TemplateResult {
+  const o = S.org;
+  const ws = app.me.workspaces.find((w) => w.id === app.ws)?.name ?? "";
+  if (!o) return html`${head({ title: "센터·학교·강사" })}<div class="loading">불러오는 중…</div>`;
+  const cn = (id: number | null) => o.centers.find((c) => c.id === id)?.name ?? "—";
+  const off = (a: boolean) => a ? nothing : html` <span class="chip">사용 안 함</span>`;
+  const card = (kind: OrgKind, items: TemplateResult[], empty: string) => html`<div class="card" data-org=${kind}>
+    <div class="ch"><h3>${KO[kind]}</h3><div class="sp"></div><button class="btn sm" @click=${() => editOrg(app, kind, null)}>+ 추가</button></div>
+    <div class="cb org-list">${items.length ? items : html`<div class="note org-empty">${empty}</div>`}</div></div>`;
+  return html`${head({ title: "센터·학교·강사", chips: html`<span class="chip">${ws} 것만 보입니다</span>` })}
+  <div class="content org-grid">
+    ${card("center", o.centers.map((c) => html`<a class="item" @click=${() => editOrg(app, "center", c)}>${c.name}${off(c.active)}${c.kind === "past" ? html` <span class="chip">과거 자료용</span>` : nothing}</a>`),
+      "등록된 센터가 없습니다. [+ 추가]를 눌러 센터를 등록하세요.")}
+    ${card("school", o.schools.map((s) => html`<a class="item" @click=${() => editOrg(app, "school", s)}>${s.name}${off(s.active)}<small>${s.level} · ${cn(s.center_id)}</small></a>`),
+      "등록된 학교가 없습니다. [+ 추가]를 눌러 학교를 등록하면 학생 정보와 내신에서 고를 수 있습니다.")}
+    ${card("staff", o.staff.map((s) => html`<a class="item" @click=${() => editOrg(app, "staff", s)}>${s.name}${off(s.active)}<small>${[s.center_id ? cn(s.center_id) : "", s.subjects.join("·")].filter(Boolean).join(" · ")}</small></a>`),
+      "등록된 강사가 없습니다. [+ 추가]를 눌러 강사를 등록하세요.")}
+  </div>`;
+}
+
+/** 다른 창(또는 다른 분)이 먼저 바꾸거나 지워 거절된 저장(SV2). 내신 성적이 있어 센터·학교급을 못 바꾸는 409 는 일반 거절로 본다 */
+const isChanged = (e: unknown) => e instanceof ApiError && e.code === "conflict" && /^(다른 창|그사이)/.test(e.message);
+
+function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff | null): void {
+  const o = S.org!;
+  const f: Record<string, unknown> = cur ? { ...cur } : { active: true, level: "고", subjects: [] };
+  const title = KO[kind] + (cur ? " 편집" : " 추가");
+  let err: FormErr | null = null, changed = "", busy = false;
+  const bad = (k: string) => ({ inv: err?.field === k ? "true" : "false", st: err?.field === k ? BAD : "" });
+  const inp = (k: string, label: string, type = "text") => html`<label class="fld"><span>${label}</span><input type=${type} data-f=${k}
+    aria-invalid=${bad(k).inv} style=${bad(k).st} .value=${String(f[k] ?? "")}
+    @input=${(e: Event) => { f[k] = (e.target as HTMLInputElement).value; }}>${fieldMsg(err, k)}</label>`;
+  const save = async (close: () => void, redraw: () => void) => {
+    const action = { center: "centerSave", school: "schoolSave", staff: "staffSave" }[kind];
+    const subjects = String(Array.isArray(f.subjects) ? f.subjects.join(",") : f.subjects ?? "").split(/[,·\s]+/).filter(Boolean);
+    // 편집이면 연 때의 지문(stamp)을 같이 보낸다 — 그사이 바뀌었으면 덮지 않고 거절된다
+    const body = { ...f, ...(kind === "staff" ? { subjects } : {}), stamp: cur ? cur.stamp : undefined };
+    busy = true; err = null; changed = ""; redraw();
+    try { await api(action, body); toast("저장했습니다.", "ok"); close(); await loadOrg(app); if (kind === "center") await app.reloadMe(); }
+    catch (e) {
+      busy = false;
+      if (isChanged(e)) { changed = errMsg(e); redraw(); showChanged("org-changed"); }
+      else { err = formErr(e); redraw(); showErr(title, err); } // 창 뒤에 가리는 알림 대신 창 안에(검수 R-2)
+    }
+  };
+  /** 명부를 새로 받고 그 항목의 지금 값으로 창을 다시 연다. 못 받았으면 창을 그대로(고치던 값 유지), 그사이 지워졌으면 닫고 알린다 */
+  const reopen = async (close: () => void, redraw: () => void) => {
+    if (!(await loadOrg(app))) { err = { msg: "명부를 새로 불러오지 못했습니다. 연결을 확인한 뒤 [새로 불러오기]를 다시 눌러 주세요.", field: "" }; redraw(); return; }
+    const list: (OrgCenter | OrgSchool | OrgStaff)[] = S.org?.[LIST[kind]] ?? [];
+    const fresh = cur ? list.find((x) => x.id === cur.id) : null;
+    close();
+    if (cur && !fresh) { toast(`이 ${KO[kind]}은(는) 그사이 삭제되었습니다. 명부를 새로 불러왔습니다.`, "bad"); return; }
+    if (fresh) editOrg(app, kind, fresh);
+  };
+  openDialog(title, (close, redraw) => html`<div class="db">${changedBox("org-changed", changed, () => reopen(close, redraw))}${topMsg(err)}<div class="form">
+      ${inp("name", "이름 (40자까지)")}
+      ${kind === "school" ? html`<label class="fld"><span>학교급</span><select @change=${(e: Event) => { f.level = (e.target as HTMLSelectElement).value; }}>
+          ${["초", "중", "고"].map((l) => html`<option ?selected=${f.level === l}>${l}</option>`)}</select></label>
+        <label class="fld"><span>센터</span><select @change=${(e: Event) => { f.center_id = (e.target as HTMLSelectElement).value || null; }}>
+          <option value="">(없음)</option>${o.centers.filter((c) => c.kind !== "past" || c.id === f.center_id).map((c) => html`<option value=${String(c.id)} ?selected=${f.center_id === c.id}>${c.name}</option>`)}</select></label>` : nothing}
+      ${kind === "staff" ? html`<label class="fld"><span>소속 센터</span><select aria-label="소속 센터" @change=${(e: Event) => { f.center_id = (e.target as HTMLSelectElement).value || null; }}>
+          <option value="">(없음)</option>${o.centers.filter((c) => (c.active && c.kind !== "past") || c.id === f.center_id).map((c) => html`<option value=${String(c.id)} ?selected=${Number(f.center_id) === c.id}>${c.name}</option>`)}</select></label>
+        ${inp("email", "연결할 계정 이메일(선택)")}${inp("phone", "연락처 (30자까지)")}
+        <label class="fld"><span>과목(쉼표로 구분, 한 과목 20자·10개까지)</span><input data-f="subjects" aria-invalid=${bad("subjects").inv} style=${bad("subjects").st}
+          .value=${Array.isArray(f.subjects) ? f.subjects.join(", ") : String(f.subjects ?? "")} @input=${(e: Event) => { f.subjects = (e.target as HTMLInputElement).value; }}>${fieldMsg(err, "subjects")}</label>
+        <label class="fld full"><span>메모 (500자까지)</span><textarea ${grow()} data-f="memo" aria-invalid=${bad("memo").inv} style=${bad("memo").st}
+          .value=${String(f.memo ?? "")} @input=${(e: Event) => { f.memo = (e.target as HTMLTextAreaElement).value; }}></textarea>${fieldMsg(err, "memo")}</label>` : nothing}
+      ${kind !== "staff" ? inp("sort", "순서", "number") : nothing}
+      <label class="fld"><span>사용</span><span style="display:flex;gap:6px;align-items:center;height:34px"><input type="checkbox" .checked=${f.active !== false}
+        @change=${(e: Event) => { f.active = (e.target as HTMLInputElement).checked; }}>사용 중</span></label>
+    </div></div>
+    <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${busy} @click=${() => save(close, redraw)}>저장</button></div>`);
+}
