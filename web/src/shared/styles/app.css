@@ -14,6 +14,8 @@
   --ch1:#8b7cff; --ch2:#45d4c8; --ch3:#f472b6; --ch4:#60a5fa; --ch5:#e6c27a;
   --ch6:#a3e635; --ch7:#fb923c; --ch8:#c084fc; --ch9:#2dd4bf; --ch10:#f87171;
   --ch-mute:#8b93a8; --ch-center:#475569; --s100-bg:#fce7f3; --s100-fg:#be185d; --s90-bg:#ede9fe; --s90-fg:#5b21b6;
+  /* 실전특강 평가 그래프(class/charts.ts): 학생 파랑 · 반 평균 청록 · 1지망 안전선 주황 · 이번 기간 칠한 칸(리포트 인쇄에도 같은 색) */
+  --cht-stu:#2a78d6; --cht-avg:#1baf7a; --cht-cut:#c4721f; --cht-band:#e8f1fb;
 }
 body.yonsei{ --brand:#1e3a8a; --brand-soft:#e9eefb; --accent:#1e3a8a; --accent-soft:#e9eefb; --brand-grad:#1e3a8a;
   --brand-deep:#172e6e; --brand-tint:#f4f6fc; --brand-line:#c9d3ee; --point:var(--accent); --point-soft:var(--accent-soft); }
@@ -338,12 +340,12 @@ table.g td.click,table.g th.click{cursor:pointer}
 table.g td.click:hover{background:#fffbea}
 table.tt td{height:auto;padding:6px 8px;vertical-align:top}
 .ttc{display:flex;flex-direction:column;gap:1px;line-height:1.3}
-.ttc small{color:var(--mute);font-size:11.5px}
+.ttc small{color:var(--mute);font-size:12px}
 table.g tr.hol td{background:#fff5f5}
 table.g td.holnote{color:var(--bad);font-weight:700;text-align:center}
 table.g tr.past td{color:var(--mute)}
 /* 별표: 꺼짐 ☆(빈 별)·켜짐 ★(채운 별) — 색만이 아니라 모양으로도 구별(품질 고치기 2차 검수). 두 색 모두 흰 바탕 대비 4.5 이상 */
-.star{border:0;background:transparent;color:var(--mute);font-size:15px;line-height:1;padding:2px 4px;cursor:pointer}
+.star{border:0;background:transparent;color:var(--mute);font-size:14px;line-height:1;padding:2px 4px;cursor:pointer}
 .star.on{color:var(--warn)}
 .star:disabled{cursor:default}
 table.plan td.txt{padding:0;position:relative;vertical-align:top;height:auto}
@@ -358,7 +360,13 @@ table.plan td.txt.saving{background:#fffbea}
 .sumbar{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:8px 12px;gap:14px}
 .sumbar b{color:var(--ok)}
 table.roster td{white-space:nowrap}
-.ttc .nth{font-weight:500;color:var(--mute);font-size:11.5px}
+/* 좁은 화면: 반편성 표의 반·점수 칸이 눌려 'A반'이 'A'로, 점수가 잘려 보이지 않게(4-A 검수 6-3) · 설정의 과정·학기·과목·반 카드는 한 줄에 하나 */
+@media (max-width:600px){
+  table.g.roster td.inp select{min-width:96px}
+  table.g.roster td.inp input[type=number]{min-width:60px}
+  .content>.kpis:has(>.card){grid-template-columns:minmax(0,1fr)!important}
+}
+.ttc .nth{font-weight:500;color:var(--mute);font-size:12px}
 /* 수업 › 평가 */
 .pickbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
 .pickbar .seg{flex:none}
@@ -382,13 +390,13 @@ table.g.st .stc.none{background:var(--bad-soft);border-color:#f3c4c6;color:var(-
 .fc{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:9px 12px;text-align:left;min-width:150px}
 .fc:hover{border-color:#cfd3da}
 .fc.on{border-color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand)}
-.fc .sc{font-size:18px;font-weight:800;margin:2px 0;font-variant-numeric:tabular-nums}
+.fc .sc{font-size:19px;font-weight:800;margin:2px 0;font-variant-numeric:tabular-nums}
 table.t.ev td,table.t.ev th{white-space:nowrap}
 table.t tr.pick td{background:var(--brand-soft)}
 .mini4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .mini4>div{border:1px solid var(--line2);border-radius:9px;padding:9px 12px;display:flex;flex-direction:column;gap:2px}
 .mini4 span{font-size:12px;color:var(--mute);font-weight:600}
-.mini4 b{font-size:20px;font-variant-numeric:tabular-nums}
+.mini4 b{font-size:19px;font-variant-numeric:tabular-nums}
 .mini4 em{font-style:normal;font-size:12px;color:var(--ink2);font-variant-numeric:tabular-nums}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(360px,100%),1fr));gap:16px;margin-bottom:6px} /* 390 에서 칸 최소 360px 가 본문을 밀지 않게 */
 .card h4{margin:14px 0 8px;font-size:13px}
@@ -427,7 +435,7 @@ tr.fu-form td{background:var(--brand-soft)}
 .hope{display:flex;gap:14px;flex-wrap:wrap;align-items:stretch;margin:6px 0 12px}
 .hope label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--ink2);min-width:200px}
 .rec{display:flex;flex-direction:column;gap:3px;border:1px solid var(--line2);border-radius:9px;padding:9px 12px;background:#fafbfc;flex:1;min-width:260px}
-.rec b{font-size:15px}
+.rec b{font-size:14px}
 input.cin{width:64px;text-align:center;padding:0 4px}
 table.cutt td.c,table.cutt th.c{text-align:center}
 table.cutt tr.avgrow td{background:#f6f7f9;color:var(--accent);font-weight:700}

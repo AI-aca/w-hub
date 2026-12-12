@@ -1,12 +1,13 @@
 // 수업 › 평가 › 과목 경보: 저장된 기록으로 회차마다 자동 계산(서버 lib/weekly_alerts.ts, 참고사이트 computeAlerts 와 같은 규칙).
 // 교사별(로그인한 강사가 기본) · 반별(담임) · 전체 현황(관리 권한). 조치 기록을 남기면 상태가 바뀐다. 성적 입력 화면에도 이번 회 경보를 띄운다.
+// 교사·반 = 무엇을 볼지 → 조건 줄(화면_기준 3-0), 요약 복사 = 머리 오른쪽 보조 단추, 상태(처리할 경보·조치 완료·전체)는 목록 바로 위 거르기. 학생 이름 → 학생 상세.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { href } from "../../shared/core/route";
 import { errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { head } from "../../shell/layout";
+import { cf, head } from "../../shell/layout";
 import { type Fu, fuDirty, fuForm, logLines, md } from "./followup";
 import { classes, className, S, staffName, subjName, subjects } from "./state";
 import { classCond } from "./cond";
@@ -78,11 +79,12 @@ async function copy(text: string): Promise<void> {
 function table(app: App, L: Alert[], showT: boolean): TemplateResult {
   if (!L.length) return html`<div class="card"><div class="empty">해당하는 경보가 없습니다.</div></div>`;
   const ed = can(app, "scores_weekly", "editor");
+  const toStudent = can(app, "students", "viewer"); // 학생 이름 → 학생 상세(화면_기준 1-8)
   const after = () => { A.dirty = ""; A.open = ""; app.redraw(); };
   return html`<div class="card tbox" style="overflow:auto"><table class="t fu"><thead><tr><th>회차</th><th>학생</th><th>과목</th><th>경보 사유</th><th class="c">상태</th><th>조치 기록</th><th></th></tr></thead>
     <tbody>${L.map((a) => html`<tr class=${a.st === "over" ? "warnrow" : ""}>
       <td style="white-space:nowrap"><b>${md(a.date)}</b> <span class="note">${a.week_label === a.date ? `${a.week}회` : a.week_label}</span></td>
-      <td style="white-space:nowrap"><b>${a.name}</b> <span class="note">${className(a.class_id)}</span></td>
+      <td style="white-space:nowrap"><b>${toStudent ? html`<a href=${href(app.ws, "students", a.student_id)} title="학생 상세로">${a.name}</a>` : a.name}</b> <span class="note">${className(a.class_id)}</span></td>
       <td style="white-space:nowrap">${subjName(a.subject_id)}${showT ? html` <span class="note">${staffName(a.staff_id)}</span>` : nothing}</td>
       <td>${reasons(a)}</td><td class="c">${stChip(a)}</td><td>${logLines(app, a.logs.slice(0, 2), after)}</td>
       <td class="c">${ed ? html`<button class="btn sm" @click=${() => { A.open = A.open === a.id ? "" : a.id; app.redraw(); }}>+ 조치</button>` : nothing}</td></tr>
@@ -101,7 +103,31 @@ export function alertsMain(app: App, mPart?: string): TemplateResult {
   if (want && A.mode !== want) { A.mode = want; A.open = ""; }
   if (A.mode === "a" && !adm) A.mode = "t";
   const modes: [typeof A.mode, string][] = [["t", "교사별"], ["c", "반별 (담임)"], ...(adm ? [["a", "전체 현황"] as [typeof A.mode, string]] : [])];
-  const hd = head({ cond: classCond(app), title: "과목 경보",
+  // 고른 보기에서 무엇을 볼지(교사·반)와 요약 복사 단추를 먼저 정한다 → 머리(조건 줄·오른쪽 단추)에 놓음
+  let L: Alert[] = [], title = "", more: { summary: string; body: TemplateResult } | undefined, copyBtn: TemplateResult | typeof nothing = nothing, pickFirst = "";
+  if (d && A.mode === "t") {
+    const staffIds = [...new Set(d.assign.map((x) => x.staff_id))].sort((a, b) => staffName(a).localeCompare(staffName(b), "ko"));
+    const T = A.t && staffIds.includes(A.t) ? A.t : mine(d);
+    more = { summary: T ? staffName(T) : "교사 고르기", body: cf(html`<select class="sel" style="width:auto" aria-label="교사"
+      @change=${(e: Event) => { A.t = (e.target as HTMLSelectElement).value || null; A.open = ""; app.redraw(); }}><option value="" ?selected=${!T}>교사 고르기</option>
+      ${staffIds.map((id) => html`<option value=${id} ?selected=${id === T}>${staffName(id)}</option>`)}</select>`, "교사") };
+    L = T ? d.alerts.filter((a) => a.staff_id === T) : [];
+    title = T ? staffName(T) : "";
+    if (!T) pickFirst = "교사를 고르면 담당 반·과목 경보만 모아 보여 줍니다(조건 줄의 ‘교사’). 강사 계정과 연결된 선생님은 자동으로 고릅니다.";
+  } else if (d && A.mode === "c") {
+    const cls = classes();
+    const k = cls.find((x) => x.id === A.c) ?? cls[0];
+    if (k) {
+      const hr = staffName(k.homeroom_staff_id) || "미정";
+      more = { summary: `${k.name} · 담임 ${hr}`, body: html`${cf(html`<div class="seg" role="tablist" aria-label="반">${cls.map((x) => html`<button role="tab" class=${x.id === k.id ? "on" : ""}
+        aria-selected=${x.id === k.id ? "true" : "false"} @click=${() => { A.c = x.id; A.open = ""; app.redraw(); }}>${x.name}</button>`)}</div>`)}<span class="note">담임 ${hr}</span>` };
+      L = d.alerts.filter((a) => a.class_id === k.id);
+      title = `${k.name} (담임 ${hr})`;
+    } else pickFirst = "반이 없습니다. 실전특강 설정 › 과정·반에서 반을 먼저 넣으세요.";
+  }
+  if (d && A.mode !== "a" && !pickFirst) copyBtn = html`<button class="btn" ?disabled=${!L.some(isOpen)} @click=${() => copy(summary(L, title, d.today))}>경보 요약 복사</button>`;
+  if (d && A.mode === "a") copyBtn = html`<button class="btn" ?disabled=${!d.alerts.some(isOpen)} @click=${() => copy(summary(d.alerts, "전체", d.today))}>전체 요약 복사</button>`;
+  const hd = head({ cond: classCond(app, more), title: "과목 경보", actions: copyBtn === nothing ? undefined : copyBtn,
     tabs: modes.map(([v, l]) => ({ key: v, label: l, href: href(app.ws, "class", String(S.termId), "alerts", MODE_KEY[v]) })), tab: A.mode });
   if (A.err) return html`${hd}<div class="content"><div class="card"><div class="empty">${A.err}</div></div></div>`;
   if (!d) return html`${hd}<div class="content"><div class="loading">계산 중…</div></div>`;
@@ -109,33 +135,13 @@ export function alertsMain(app: App, mPart?: string): TemplateResult {
   const rule = html`<p class="lead note">점수를 저장할 때마다 회차별로 자동 계산합니다. 경보 조건: ${EV} 반 평균 대비 위치가 직전 ${EV}보다 ${c.drop}점 이상 내려가거나 반 평균보다 ${c.gap}점 이상 낮음(100점 환산, 시험 난이도 영향 제외)
     · 테스트 ${c.rep}회 연속 하락 · 과제 C·D ${c.rep}회 연속 · 노트 미흡 ${c.rep}회 연속 · 결석·지각 최근 3회 중 ${c.rep}회. 수업일부터 ${c.days}일 안에 조치 기록이 없으면 기한 경과로 바뀝니다.
     ${adm ? "경보 기준은 실전특강 설정 › 평가·경보 기준에서 바꿉니다." : ""}</p>`;
-  let L = d.alerts, title = "", bar: TemplateResult = html``;
-  if (A.mode === "t") {
-    const staffIds = [...new Set(d.assign.map((x) => x.staff_id))].sort((a, b) => staffName(a).localeCompare(staffName(b), "ko"));
-    const T = A.t && staffIds.includes(A.t) ? A.t : mine(d);
-    bar = html`<label class="note" style="display:flex;gap:6px;align-items:center;margin:0">교사<select class="sel" style="width:auto" aria-label="교사"
-      @change=${(e: Event) => { A.t = (e.target as HTMLSelectElement).value || null; A.open = ""; app.redraw(); }}><option value="">선택</option>
-      ${staffIds.map((id) => html`<option value=${id} ?selected=${id === T}>${staffName(id)}</option>`)}</select></label>`;
-    L = T ? d.alerts.filter((a) => a.staff_id === T) : [];
-    title = T ? staffName(T) : "";
-    if (!T) return html`${hd}<div class="content"><div class="pickbar">${bar}</div>${rule}<div class="card"><div class="empty">교사를 고르면 담당 반·과목 경보만 모아 보여 줍니다. 강사 계정과 연결된 선생님은 자동으로 고릅니다.</div></div></div>`;
-  } else if (A.mode === "c") {
-    const cls = classes();
-    const k = cls.find((x) => x.id === A.c) ?? cls[0];
-    if (!k) return html`${hd}<div class="content"><div class="empty">반이 없습니다.</div></div>`;
-    const hr = staffName(k.homeroom_staff_id) || "미정";
-    bar = html`<div class="seg" role="tablist" aria-label="반">${cls.map((x) => html`<button role="tab" class=${x.id === k.id ? "on" : ""} @click=${() => { A.c = x.id; A.open = ""; app.redraw(); }}>${x.name}</button>`)}</div>
-      <span class="note">담임 ${hr}</span>`;
-    L = d.alerts.filter((a) => a.class_id === k.id);
-    title = `${k.name} (담임 ${hr})`;
-  } else return html`${hd}<div class="content">${overall(app, d, rule)}</div>`;
+  if (A.mode === "a") return html`${hd}<div class="content">${overall(app, d, rule)}</div>`;
+  if (pickFirst) return html`${hd}<div class="content">${rule}<div class="card"><div class="empty">${pickFirst}</div></div></div>`;
   const s = stats(L);
   const filt = A.f === "open" ? L.filter(isOpen) : A.f === "done" ? L.filter((a) => !isOpen(a)) : L;
-  return html`${hd}<div class="content"><div class="pickbar">${bar}<span style="flex:1"></span>
-      <button class="btn" ?disabled=${!L.some(isOpen)} @click=${() => copy(summary(L, title, d.today))}>경보 요약 복사</button></div>
-    ${rule}${tiles(s, c)}
+  return html`${hd}<div class="content">${rule}${tiles(s, c)}
     <div class="pickbar"><div class="seg" role="tablist" aria-label="상태">${([["open", `처리할 경보 ${s.open}`], ["done", `조치 완료 ${s.done}`], ["all", `전체 ${s.n}`]] as [typeof A.f, string][])
-      .map(([v, l]) => html`<button role="tab" class=${A.f === v ? "on" : ""} @click=${() => { A.f = v; app.redraw(); }}>${l}</button>`)}</div></div>
+      .map(([v, l]) => html`<button role="tab" class=${A.f === v ? "on" : ""} aria-selected=${A.f === v ? "true" : "false"} @click=${() => { A.f = v; app.redraw(); }}>${l}</button>`)}</div></div>
     ${table(app, filt, A.mode === "c")}</div>`;
 }
 
@@ -144,8 +150,7 @@ function overall(app: App, d: Resp, rule: TemplateResult): TemplateResult {
   const staffIds = [...new Set(d.assign.map((x) => x.staff_id))].sort((a, b) => staffName(a).localeCompare(staffName(b), "ko"));
   const subs = subjects().filter((x) => all.some((a) => a.subject_id === x.id) || d.assign.some((y) => y.subject_id === x.id));
   const open = all.filter(isOpen).sort((a, b) => (a.st === "over" ? 0 : 1) - (b.st === "over" ? 0 : 1) || a.due.localeCompare(b.due));
-  return html`<div class="pickbar"><span style="flex:1"></span><button class="btn" ?disabled=${!open.length} @click=${() => copy(summary(all, "전체", d.today))}>전체 요약 복사</button></div>
-  ${rule}${tiles(s, d.cfg)}
+  return html`${rule}${tiles(s, d.cfg)}
   <div class="card" style="margin-bottom:12px;overflow:auto"><div class="ch"><b>교사별 대응 현황</b><span class="note">줄을 누르면 그 교사의 경보 목록</span></div>
     <div class="tbox"><table class="t"><thead><tr><th>교사</th><th>담당</th><th class="num">경보</th><th class="num">대응 대기</th><th class="num">기한 경과</th><th class="num">조치 완료</th><th class="num">기한 내 대응률</th><th class="num">평균 대응</th></tr></thead>
     <tbody>${staffIds.map((id) => { const t = stats(all.filter((a) => a.staff_id === id)); return html`<tr class="click ${t.over ? "warnrow" : ""}" @click=${() => { A.t = id; A.f = "open"; location.hash = href(app.ws, "class", String(S.termId), "alerts", "teacher"); }}>
@@ -172,7 +177,7 @@ export function inputAlerts(app: App, sid: number, cid: number, dirty: number): 
   }
   const L = IN.list;
   if (!L.length) return html``;
-  return html`<div class="callout warn al-in"><b>🔔 이번 회 ${subjName(L[0].subject_id)} 경보 ${L.length}명</b>
+  return html`<div class="callout warn al-in"><b>이번 회 ${subjName(L[0].subject_id)} 경보 ${L.length}명</b>
     ${L.map((a) => html`<span class="al-p"><b>${a.name}</b> ${a.rs.map((r) => r.x).join(", ")}</span>`)}
     <a class="btn sm" style="margin-left:auto" href=${href(app.ws, "class", String(S.termId), "alerts")}>조치 기록하러 가기</a></div>`;
 }

@@ -16,7 +16,7 @@ import { EV } from "../../shared/core/class_words";
 import { innerTabs } from "./inner";
 import type { EvResp } from "./evaltext";
 import { weeklyDirty } from "./weekly";
-import { cellSave, classLogButton, heldRaw, isCode, saveOnce, saveView, sendingCell } from "./log";
+import { cellSave, classLogButton, clearSaveState, heldRaw, isCode, saveOnce, saveView, sendingCell } from "./log";
 
 interface Rules { weights: Record<string, number>; hw_scale: Record<string, number>; note_penalty: number; alert: Record<string, number>; mock_default: Record<string, number | string>; cat_weights: Record<string, number>; updated_at: string | null; updated_by: string; updated_by_name?: string }
 interface MaxRow { session_id: number; on_date: string; start_t: string; week_label: string; subject_id: number; subject: string; category: string; max_score: number | null; default_max: number | null }
@@ -46,7 +46,9 @@ async function loadMaxes(app: App): Promise<void> {
 async function loadCut(app: App): Promise<void> {
   R.cutTerm = S.termId; R.cut = null; R.cutErr = "";
   const k = classes()[0];
-  if (k) {
+  // 반이 없으면 읽은 것으로 치지 않는다: 같은 학기에 반을 넣고 돌아오면 다시 읽는다(4-A 검수 낮음 1 — '불러오는 중…'에 멈춤)
+  if (!k) R.cutTerm = 0;
+  else {
     try { const d = await api<EvResp>("evalClass", { term_id: S.termId, class_id: k.id }); R.cut = { weeks: d.weeks, groups: d.groups, cut: d.cut }; }
     catch (e) { R.cutErr = errMsg(e); }
   }
@@ -105,7 +107,8 @@ async function saveRules(app: App): Promise<void> {
     const fresh = await ask("다른 분이 먼저 바꿨습니다",
       `화면을 연 뒤에 ${personName(now.updated_by, now.updated_by_name, app.me.user)} 님이 평가·경보 기준을 바꿨습니다(${ymdhm(now.updated_at ?? "")}). 바뀐 기준을 불러올까요? [취소]를 누르면 내가 고친 값이 화면에 그대로 남고, 확인한 뒤 다시 [저장]을 누르면 내 값으로 바뀝니다.`,
       "바뀐 기준 불러오기");
-    if (fresh) R.form = structuredClone(now);
+    // 바뀐 기준으로 맞췄으면 내 저장이 없으므로 머리의 '저장 안 됨'도 지운다(4-A 검수 낮음 2)
+    if (fresh) { R.form = structuredClone(now); clearSaveState("rules"); }
   }
   app.redraw();
 }
@@ -113,7 +116,7 @@ async function saveRules(app: App): Promise<void> {
 export function rulesMain(app: App): TemplateResult {
   if (R.course !== S.courseId) void loadRules(app);
   if (R.term !== S.termId) void loadMaxes(app);
-  if (R.cutTerm !== S.termId) void loadCut(app);
+  if (R.cutTerm !== S.termId && classes().length) void loadCut(app); // 반이 없으면 읽을 것이 없다(반을 넣으면 그때 읽음)
   const f = R.form;
   const ad = can(app, "scores_weekly", "admin");
   const top = (extra?: Partial<Parameters<typeof head>[0]>) => head({ cond: classCond(app), title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "rules", save: saveView(app, "rules"), ...extra });

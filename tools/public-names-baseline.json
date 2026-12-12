@@ -485,10 +485,6 @@
       "기관2": 1,
       "센터8": 2
     },
-    "web/src/areas/class/report.ts": {
-      "기관1": 1,
-      "기관3": 1
-    },
     "web/src/areas/scores/report_view.ts": {
       "기관1": 4,
       "기관3": 2

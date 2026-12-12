@@ -8,7 +8,7 @@ import { EV } from "../../shared/core/class_words";
 import { go, href } from "../../shared/core/route";
 import { errMsg, mdw } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { wsName } from "../../shell/app";
+import { can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
 import { f1 } from "./evaltext";
 import { classes, mdText, S } from "./state";
@@ -94,6 +94,9 @@ function body(app: App, d: Resp): TemplateResult {
     ? html` <span class="note" title=${`${r.cm == null ? "수학" : "과학"}을 안 봐서 ${r.cm == null ? "과학" : "수학"} 점수 비율(만점 대비 %) × 2로 200점에 맞췄습니다`}>${r.cm == null ? "과학" : "수학"}만 ×2</span>` : nothing;
   // 알림은 한 줄(칩 + 짧은 말), 자세한 설명은 눌러서 펼치기(검수 L-2)
   const has = mix || parts.length || waits.length || noMax;
+  // 학생 이름 → 학생 › 학생 상세(학생 열람 권한이 있을 때만, 화면_기준 1-8)
+  const toStudent = can(app, "students", "viewer");
+  const who = (r: Row) => toStudent ? html`<a href=${href(app.ws, "students", r.student_id)} title="학생 상세로">${r.name}</a>` : r.name;
   return html`
   ${has ? html`<details class="note" style="margin-bottom:8px"><summary style="cursor:pointer">
       <b>알림</b> ${[mix ? "반마다 과목 다름" : "", parts.length ? `일부 과목 ${parts.length}명(본 과목만으로 계산)` : "", waits.length ? `입력 전 ${waits.length}명(채울 때까지 등수에서 뺌)` : "", noMax ? "만점 미정(환산 못 냄)" : ""].filter(Boolean).join(" · ")} — <u>자세히</u></summary>
@@ -111,7 +114,7 @@ function body(app: App, d: Resp): TemplateResult {
       <td class="num">${mix ? "반마다" : d.mx != null && d.sx != null ? d.mx + d.sx : "-"}</td><td class="num">${mxs(d.convMax.m)}</td><td class="num">${mxs(d.convMax.s)}</td><td class="num">200</td><td></td><td></td></tr>
     <tr class="sub-h"><td>평균</td>${math.map((s) => html`<td class="num">${f1(d.avg.sub[String(s.id)])}</td>`)}<td class="num">${f1(d.avg.ms)}</td><td></td>${sci.map((s) => html`<td class="num">${f1(d.avg.sub[String(s.id)])}</td>`)}<td class="num">${f1(d.avg.ss)}</td><td></td>
       <td class="num">${f1(d.avg.tot)}</td><td class="num">${f1(d.avg.cm)}</td><td class="num">${f1(d.avg.cs)}</td><td class="num">${f1(d.avg.conv)}</td><td></td><td></td></tr>
-    ${d.rows.length ? d.rows.map((r) => html`<tr><td style="white-space:nowrap"><b>${r.name}</b> <span class="note">${r.class_name ?? ""}</span></td>
+    ${d.rows.length ? d.rows.map((r) => html`<tr><td style="white-space:nowrap"><b>${who(r)}</b> <span class="note">${r.class_name ?? ""}</span></td>
       ${math.map((s) => html`<td class="num">${cell(r, s.id)}</td>`)}<td class="num">${own(r.ms, r.mx, mixM || !!r.part?.m)}</td><td class="num pc">${r.pms == null ? "-" : `${r.pms}%`}</td>
       ${sci.map((s) => html`<td class="num">${cell(r, s.id)}</td>`)}<td class="num">${own(r.ss, r.sx, mixS || !!r.part?.s)}</td><td class="num pc">${r.pss == null ? "-" : `${r.pss}%`}</td>
       <td class="num" style="white-space:nowrap">${own(r.tot, r.tx ?? (r.mx != null && r.sx != null ? r.mx + r.sx : null), mix || !!r.miss, false)}${tag(r)}</td><td class="num">${f1(r.cm)}</td><td class="num">${f1(r.cs)}</td><td class="num" style="white-space:nowrap"><b style="color:var(--accent)">${f1(r.conv)}</b>${x2(r)}</td><td class="num pc">${r.pconv == null ? "-" : `${r.pconv}%`}</td><td class="num">${r.rank ?? "-"}</td></tr>`)
