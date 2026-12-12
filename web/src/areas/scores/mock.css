@@ -1,0 +1,43 @@
+/* 모의고사 화면 공용(성적 입력·종합성적·순위별 정리·성적 추이·시험 설정·조건 줄). 색은 app.css 토큰만, 길이는 px 만. */
+/* 조건 줄(cond.ts): 학생 고르기 칸 넓이 */
+.cond .mk-find{width:180px}
+.cond .mk-stu{min-width:170px}
+.cond .mk-exam{max-width:320px}
+.cond .mk-step{display:inline-flex;gap:4px}
+.cond .mk-past{display:flex;gap:4px;align-items:center;white-space:nowrap;font-size:13px;color:var(--ink2)}
+/* 성적 입력표: 표 안 칸은 30px(화면_기준 4-2 — 표 칸은 줄 높이를 꽉 채우지 않는다) */
+table.g.mki td.inp input{height:30px}
+/* 결과 표(table.t): 머리 여러 줄이 함께 붙어 있게(줄마다 위 자리), 가운데 맞춤, 접기·과거 자료 줄 */
+table.t.mkr th,table.t.mk-tr th{text-align:center}
+table.t.mkr thead tr.r2 th,table.t.mk-tr thead tr.r2 th{top:34px}
+table.t.mkr thead tr.r3 th{top:68px}
+table.t.mkr th.grp,table.t.mk-tr th.grp{border-left:1px solid var(--line)}
+table.t.mkr th.click{cursor:pointer}
+table.t.mkr td,table.t.mkr th,table.t.mk-tr td,table.t.mk-tr th{white-space:nowrap}
+table.t.mkr td.num,table.t.mk-tr td.num{text-align:right}
+table.t.mkr td.sum{background:var(--brand-tint)}
+table.t.mkr tr.past td{color:var(--mute);background:var(--neutral-soft)}
+table.t.mk-tr .big{font-weight:800}
+table.t .empty{text-align:center;white-space:normal}
+/* 시험 설정 표(칸마다 자동 저장) */
+.mk-set .mk-setbox{max-height:420px;overflow:auto}
+.mk-set table.g{width:100%}
+.mk-set table.g td.inp{width:auto}
+.mk-set table.g td.inp input{height:30px}
+.mk-set table.g td.inp select{width:100%;height:30px;border:0;background:transparent;text-align:center;outline:0}
+.mk-set table.g td.mk-act,.mk-set table.g th.mk-act{width:1%;white-space:nowrap;text-align:center;padding:0 6px}
+.mk-set table.g td.mk-act .btn{margin-left:2px}
+.mk-set table.g tr.mk-new td{background:var(--brand-tint)}
+.mk-set .mk-chk{display:flex;flex-direction:row;gap:6px;align-items:center}
+.mk-set .mk-sub{margin:12px 0 0;font-size:13.5px}
+/* 성적 추이 그래프 글자(화면 전용 — 성적표 그림과 다름) */
+.mtrend .tr-grid{stroke:var(--line)}
+.mtrend .tr-tick{font-size:11px;fill:var(--mute)}
+.mtrend .tr-lab{font-size:11px;font-weight:700;fill:var(--ink2)}
+.mtrend .tr-val{font-size:11px;font-weight:700;fill:var(--ink)}
+/* 좁은 화면(600px 이하): 두 칸 판을 한 칸으로(카드 최소 넓이 340px 가 본문을 밀지 않게) */
+@media screen and (max-width:600px){
+  .mk-cols{grid-template-columns:minmax(0,1fr)}
+  .mk-set .frm label{min-width:0}
+  .mk-set .frm input,.mk-set .frm textarea{max-width:100%}
+}

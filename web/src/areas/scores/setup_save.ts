@@ -1,0 +1,239 @@
+// 모의고사 › 시험 설정 저장: 칸마다 자동 저장(성적 입력·내신 입력표와 같은 장치 — shared/ui/cell_queue, drafts).
+// 기본 정보 = mockExamCell · 문항 칸 = mockItemCell · 커트라인 칸 = mockCutoffCell. 줄 더하기·삭제·↑↓·표 붙여넣기는 한 번에 적용하는 일이라 따로 보낸다.
+// 그사이 다른 분이 같은 칸을 바꿨으면 서버가 쓰지 않고 알려 주고 충돌 창 [내 값으로 바꾸기][그대로 두기]. 지금처럼 거절하는 세 가지:
+//   배점을 줄여 넣은 점수가 넘침(400 over_max, 그 칸만) · 학년도·차수 겹침(409 conflict) · 점수가 있는 문항 삭제(409 has_scores → 확인 창 뒤 confirm).
+import { api, ApiError } from "../../shared/core/api";
+import { ITEM_NO } from "../../shared/core/mock_calc";
+import { cellQueue, type Held } from "../../shared/ui/cell_queue";
+import { drafts } from "../../shared/ui/drafts";
+import { saveState } from "../../shared/ui/save_state";
+import { ask, errMsg, toast } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import { choose } from "./choose";
+import { busy, type Cutoff, dropCalc, type Exam, type Item, loadSheet, M, myVer, saving, type Subj, SUBJ_KO, syncSheet } from "./state";
+
+export const SD = drafts();
+const UI = { pend: 0, saved: "", failed: false };
+const hm = () => new Date().toTimeString().slice(0, 5);
+/** 저장 중인 칸(td.inp.saving) */
+export const SSAVING = new Set<string>();
+export type Kind = "exam" | "item" | "cutoff";
+export const sKey = (kind: Kind, row: number, field: string) => `${M.id}:${kind}:${row}:${field}`;
+
+/** 화면에 그리는 글(칸 하나) — 영역 목록은 쉼표로 잇는다 */
+export const txt = (v: unknown): string => (v == null ? "" : Array.isArray(v) ? v.join(", ") : String(v));
+const areaList = (t: string) => t.split(",").map((x) => x.trim()).filter(Boolean);
+
+/** 칸 이름(알림·충돌 창) */
+const EXAM_KO: Record<string, string> = { title: "시험 이름", date: "시행일", school_year: "학년도", round: "차수", memo: "메모", in_mock_total: "모의 종합 반영",
+  "conv.math": "수학 환산 비율", "conv.sci": "과학 환산 비율", "areas.math": "수학 영역", "areas.sci": "과학 영역" };
+const FIELD_KO: Record<string, string> = { no: "번호", area: "영역", max: "배점", name: "이름", math: "수학 환산", sci: "과학 환산" };
+
+/** 서버로 보낼 값: 글 → 칸마다 맞는 모양 */
+function toValue(kind: Kind, field: string, raw: string): unknown {
+  if (kind === "exam") {
+    if (field === "school_year" || field === "round") return raw.trim() === "" ? null : Number(raw);
+    if (field === "in_mock_total") return raw === "1";
+    if (field.startsWith("areas.")) return areaList(raw);
+    return field === "memo" ? raw : raw.trim();
+  }
+  if (field === "max" || field === "math" || field === "sci") return raw.trim() === "" ? null : Number(raw);
+  return raw.trim();
+}
+
+/** 지금 화면 자료의 그 칸 값 */
+export function cur(kind: Kind, row: number, field: string): unknown {
+  const s = M.sheet;
+  if (!s) return undefined;
+  if (kind === "exam") {
+    const [a, b] = field.split(".") as [keyof Exam, Subj?];
+    const v = s.exam[a] as unknown;
+    return b ? (v as Record<Subj, unknown>)[b] : v;
+  }
+  if (kind === "item") { const it = itemOf(row); return it ? it.item[field as keyof Item] : undefined; }
+  const c = s.cutoffs.find((x) => x.id === row);
+  return c ? c[field as keyof Cutoff] : undefined;
+}
+function itemOf(id: number): { sb: Subj; i: number; item: Item } | null {
+  const s = M.sheet;
+  for (const sb of ["math", "sci"] as Subj[]) { const i = s?.items[sb].findIndex((x) => x.id === id) ?? -1; if (s && i >= 0) return { sb, i, item: s.items[sb][i] }; }
+  return null;
+}
+
+interface Res { value: unknown; ver?: number; conflict?: boolean; deleted?: boolean; exam?: Exam; item?: Item | null; cutoff?: Cutoff | null }
+/** 서버가 저장한 칸을 지금 화면 자료에 얹는다 */
+function apply(kind: Kind, row: number, r: Res): void {
+  const s = M.sheet;
+  if (!s) return;
+  if (kind === "exam" && r.exam) {
+    s.exam = r.exam; dropCalc(s);
+    // 조건 줄 시험 칸·시험 목록도 바로 맞춘다(목록은 다음 받기 전까지 옛 값)
+    const row = M.list?.find((x) => x.id === r.exam!.id);
+    if (row) Object.assign(row, { title: r.exam.title, date: r.exam.date || null, in_mock_total: r.exam.in_mock_total, school_year: r.exam.school_year, round: r.exam.round });
+    if (row) M.year = row.school_year;
+    myVer(r.ver); return;
+  }
+  if (kind === "item" && r.item) { const f = itemOf(row); if (f) { s.items[f.sb][f.i] = { ...r.item }; dropCalc(s); } }
+  if (kind === "cutoff" && r.cutoff) { const i = s.cutoffs.findIndex((x) => x.id === row); if (i >= 0) { s.cutoffs[i] = { ...r.cutoff }; dropCalc(s); } }
+  myVer(r.ver);
+}
+
+class SetConflict extends ApiError { constructor(public res: Res) { super("그사이 다른 분이 이 칸을 바꿔 저장하지 않았습니다.", "cell_conflict", 409); } }
+interface Q extends Held { app: App; kind: Kind; row: number; field: string }
+const ACT: Record<Kind, string> = { exam: "mockExamCell", item: "mockItemCell", cutoff: "mockCutoffCell" };
+const RQ = cellQueue<Q>({
+  what: "시험 설정",
+  put: async (q) => {
+    const body: Record<string, unknown> = { ws: q.ws, id: q.exam, field: q.field, value: toValue(q.kind, q.field, q.raw), from: q.before };
+    if (q.kind === "item") body.item_id = q.row;
+    if (q.kind === "cutoff") body.cutoff_id = q.row;
+    const r = await saving(q.app, () => api<Res>(ACT[q.kind], body));
+    if (r.conflict) throw new SetConflict(r);
+    if (M.id === q.exam) apply(q.kind, q.row, r);
+    SD.saved(q.key, q.raw);
+    return r.value;
+  },
+  dropped: (q) => { SD.drop(q.key); if (q.field === "in_mock_total" && M.id === q.exam) void loadSheet(q.app, M.id, true); },
+  skipped: (q) => SD.saved(q.key, q.raw),
+  quiet: (e) => e instanceof SetConflict,
+  failed: async (q, e) => {
+    if (e instanceof SetConflict) { if (M.id === q.exam) void conflict(q, e.res); return; }
+    if (e instanceof ApiError && e.status === 404 && M.id === q.exam) await loadSheet(q.app, M.id, true);
+  },
+  busy,
+  cleared: () => { UI.failed = false; UI.saved = ""; },
+});
+export const clearSetupQueue = (why: string): void => RQ.clear(why);
+function status(): void {
+  if (RQ.size) { UI.failed = true; UI.saved = RQ.stuck ? `⚠ 저장 못 한 칸 ${RQ.size}개 · 서버 오류 — [저장 안 됨]을 눌러 다시 보내 주세요` : `⚠ 저장 실패 ${RQ.size}칸 · 연결되면 다시 보냅니다`; }
+  else if (UI.failed) { if (RQ.last === "ok") { UI.failed = false; UI.saved = `✓ 자동 저장됨 ${hm()}`; } else UI.saved = "⚠ 저장하지 못한 칸이 있습니다 · 알림을 확인해 주세요"; }
+}
+/** 머리 오른쪽 저장 표시(공용 부품 하나) */
+export const setupSave = (app: App) => saveState(UI.pend ? "saving" : UI.failed || RQ.size ? "failed" : UI.saved ? "saved" : "",
+  { detail: UI.saved.replace(/^[✓⚠] /, ""), retry: RQ.size ? () => void RQ.retryNow().then(() => { status(); app.redraw(); }) : undefined });
+const ok = () => { UI.saved = `✓ 자동 저장됨 ${hm()}`; UI.failed = false; };
+
+/** 칸 하나 저장(change·고르기). 화면 검사(번호 꼴·숫자)에 걸리면 보내지 않고 알린다 */
+export async function saveSetup(app: App, kind: Kind, row: number, field: string, raw: string, label: string): Promise<void> {
+  if (!M.sheet) return;
+  const key = sKey(kind, row, field), before = cur(kind, row, field);
+  const bad = kind === "item" && field === "no" && !ITEM_NO.test(raw.trim()) ? "문항번호는 1 또는 1-1 꼴입니다"
+    : (field === "max" || field === "math" || field === "sci" || field === "school_year" || field === "round") && raw.trim() !== "" && !Number.isFinite(Number(raw)) ? "숫자가 아닙니다" : "";
+  if (bad) { SD.drop(key); toast(`${label}: ${bad}. 저장하지 않았습니다.`, "bad"); app.redraw(); return; }
+  if (txt(toValue(kind, field, raw)) === txt(before) && !RQ.has(key)) { SD.drop(key); app.redraw(); return; }
+  const q: Q = { key, app, kind, row, field, label, raw, before: RQ.current(key)?.before ?? before, ...RQ.stamp(), exam: M.id, fails: 0 };
+  if (!RQ.has(key)) SD.sending(key);
+  if (field === "in_mock_total") M.sheet.exam.in_mock_total = raw === "1"; // 체크 칸은 보관 글이 없어 누른 값을 먼저 보인다(실패하면 다시 받아 되돌림)
+  UI.pend++; SSAVING.add(key); app.redraw();
+  try {
+    const r = await RQ.send(q);
+    if (r === "ok") ok();
+    if (r === "offline") { toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 보관했다가 다시 보냅니다.", "bad"); RQ.arm(() => { status(); app.redraw(); }); }
+  } finally { UI.pend--; SSAVING.delete(key); status(); app.redraw(); }
+}
+export const labelOfCell = (kind: Kind, field: string, rowLabel = ""): string => kind === "exam" ? EXAM_KO[field] ?? field : `${rowLabel} ${FIELD_KO[field] ?? field}`.trim();
+
+async function conflict(q: Q, r: Res): Promise<void> {
+  if (r.deleted) { toast(`${q.label}: 그사이 다른 분이 이 줄을 삭제해 저장하지 않았습니다.`, "bad"); await loadSheet(q.app, M.id, true); return; }
+  apply(q.kind, q.row, { ...r, ver: undefined }); q.app.redraw();
+  const theirs = txt(r.value) || "빈칸", mine = q.raw || "빈칸";
+  const a = await choose("다른 분이 먼저 바꿨습니다", `다른 분이 ${q.label} 칸을 "${theirs}"(으)로 바꿨습니다.\n내가 입력한 값: "${mine}"`,
+    [["mine", `내 값(${mine})으로 바꾸기`, true], ["theirs", `${theirs} 그대로 두기`]]);
+  if (a === "mine" && M.id === q.exam) await saveSetup(q.app, q.kind, q.row, q.field, q.raw, q.label);
+}
+
+/** 한 번에 적용하는 일(줄 더하기·삭제·옮기기·붙여넣기): 끝나면 시험 한 장을 다시 받는다(문항 자리가 바뀌면 점수 칸 자리도 바뀜) */
+async function whole<T>(app: App, fn: () => Promise<T>, done: string): Promise<T | null> {
+  UI.pend++; app.redraw();
+  try { const r = await saving(app, fn); ok(); if (done) toast(done, "ok"); return r; }
+  catch (e) { toast(errMsg(e), "bad"); return null; }
+  finally { UI.pend--; await loadSheet(app, M.id, true); }
+}
+let seq = 0;
+const ck = () => `s${Date.now().toString(36)}${(++seq).toString(36)}`;
+
+/** 문항 n줄 더하기: 끝 문항 다음 번호부터, 영역은 그 과목 첫 영역, 배점은 끝 문항과 같게 */
+export async function addItems(app: App, sb: Subj, n: number): Promise<void> {
+  const s = M.sheet;
+  if (!s) return;
+  const its = s.items[sb], last = its.at(-1), base = Number(last?.no.split("-")[0]) || its.length;
+  if (its.length + n > 200) { toast("한 과목 문항은 200개까지입니다.", "bad"); return; }
+  const items = Array.from({ length: n }, (_, i) => ({ no: String(base + i + 1), area: s.exam.areas[sb][0] ?? "", max: last?.max ?? 0 }));
+  await whole(app, () => api("mockItemAdd", { id: M.id, subject: sb, items, client_key: ck() }), "");
+}
+/** 문항 삭제: 점수가 있으면 서버가 거절(has_scores) → 확인 창 → confirm 으로 다시 */
+export async function delItem(app: App, it: Item, sb: Subj): Promise<void> {
+  const s = M.sheet;
+  if (!s || it.id == null) return;
+  const go = (confirm: boolean) => api("mockItemDelete", { id: M.id, item_id: it.id, confirm });
+  UI.pend++; app.redraw();
+  try {
+    try { await saving(app, () => go(false)); ok(); toast(`${SUBJ_KO[sb]} ${it.no}번 문항을 삭제했습니다.`, "ok"); return; }
+    catch (e) {
+      if (!(e instanceof ApiError && e.code === "has_scores")) { toast(errMsg(e), "bad"); return; }
+      const i = s.items[sb].findIndex((x) => x.id === it.id);
+      const n = s.takers.filter((t) => (sb === "math" ? t.m : t.s)[i] != null).length;
+      if (!(await ask("문항 삭제", `${SUBJ_KO[sb]} ${it.no}번 문항을 삭제합니다. 삭제하면 이 문항의 점수 ${n}개도 함께 지워집니다. 지운 점수는 [바뀐 내역]에 남습니다.`, "삭제"))) return;
+      try { await saving(app, () => go(true)); ok(); toast(`${SUBJ_KO[sb]} ${it.no}번 문항과 점수 ${n}개를 삭제했습니다.`, "ok"); } catch (e2) { toast(errMsg(e2), "bad"); }
+    }
+  } finally { UI.pend--; await loadSheet(app, M.id, true); }
+}
+/** ↑·↓ : over = 화면에서 바로 위·아래에 보이던 줄 */
+export async function moveRow(app: App, kind: "item" | "cutoff", id: number, dir: "up" | "down", over: number): Promise<void> {
+  await whole(app, () => api(kind === "item" ? "mockItemMove" : "mockCutoffMove", { id: M.id, [kind === "item" ? "item_id" : "cutoff_id"]: id, dir, over }), "");
+}
+export async function delCutoff(app: App, c: Cutoff): Promise<void> {
+  if (c.id == null) return;
+  if (!(await ask("커트라인 삭제", `커트라인 '${c.name}' 줄을 삭제합니다. 삭제할까요?`, "삭제"))) return;
+  await whole(app, () => api("mockCutoffDelete", { id: M.id, cutoff_id: c.id }), "삭제했습니다.");
+}
+/** 커트라인 줄 더하기(이름은 꼭 — 화면의 새 줄에 이름을 넣으면 그때 만든다) */
+export async function addCutoff(app: App, row: { name: string; math: string; sci: string }): Promise<boolean> {
+  const num = (v: string) => (v.trim() === "" ? null : Number(v));
+  const r = await whole(app, () => api("mockCutoffAdd", { id: M.id, rows: [{ name: row.name.trim(), math: num(row.math), sci: num(row.sci) }], client_key: ck() }), "");
+  return r != null;
+}
+
+/** 문항·커트라인 표에 엑셀 붙여넣기: 저장된 줄의 칸은 mockSetupPaste 한 번에(하나라도 틀리면 아무것도 넣지 않음), 표 밖으로 넘친 줄은 줄 더하기로.
+ *  저절로 다시 보내지 않는다(실패하면 새로 받은 뒤 사람이 다시 붙여넣는다). */
+export async function pasteSetup(app: App, table: "item" | "cutoff", sb: Subj, r0: number, c0: number, e: ClipboardEvent): Promise<void> {
+  const text = e.clipboardData?.getData("text") ?? "";
+  if (!/[\t\n]/.test(text.trim())) return;
+  e.preventDefault();
+  const s = M.sheet;
+  if (!s) return;
+  const fields = table === "item" ? ["no", "area", "max"] : ["name", "math", "sci"];
+  const rows: { id?: number | null }[] = table === "item" ? s.items[sb] : s.cutoffs;
+  const lines = text.replace(/\r/g, "").replace(/\n$/, "").split("\n").map((l) => l.split("\t"));
+  const cells: { table: string; row_id: number; field: string; value: unknown; from: unknown }[] = [], extra: Record<string, string>[] = [];
+  lines.forEach((vals, i) => {
+    const row = rows[r0 + i], add: Record<string, string> = {};
+    vals.forEach((v, j) => {
+      const f = fields[c0 + j];
+      if (!f) return;
+      if (row?.id != null) cells.push({ table, row_id: row.id, field: f, value: toValue(table, f, v), from: cur(table, row.id, f) ?? null });
+      else add[f] = v.trim();
+    });
+    if (!row) extra.push(add);
+  });
+  if (cells.length > 2000) { toast(`한 번에 붙여넣을 수 있는 칸은 2,000칸까지입니다(이번 ${cells.length}칸). 아무것도 넣지 않았습니다.`, "bad"); return; }
+  if (cells.length) {
+    const r = await whole(app, () => api<{ changed: number }>("mockSetupPaste", { id: M.id, cells }), "");
+    if (!r) return;
+    toast(`${cells.length}칸을 붙여넣어 저장했습니다(바뀐 칸 ${r.changed}).`, "ok");
+  }
+  if (!extra.length) return;
+  if (table === "item") {
+    const items = extra.map((x) => ({ no: x.no ?? "", area: x.area ?? "", max: x.max ? Number(x.max) : 0 }));
+    if (items.some((x) => !ITEM_NO.test(x.no))) { toast("표 밖으로 넘친 줄의 문항번호가 1 또는 1-1 꼴이 아니라 그 줄은 넣지 않았습니다.", "bad"); return; }
+    if (await whole(app, () => api("mockItemAdd", { id: M.id, subject: sb, items, client_key: ck() }), "")) toast(`문항 ${items.length}줄을 더했습니다.`, "ok");
+  } else {
+    const add = extra.filter((x) => x.name);
+    if (add.length !== extra.length) toast("이름이 빈 커트라인 줄은 넣지 않았습니다.", "bad");
+    if (!add.length) return;
+    const num = (v?: string) => (!v ? null : Number(v));
+    if (await whole(app, () => api("mockCutoffAdd", { id: M.id, rows: add.map((x) => ({ name: x.name, math: num(x.math), sci: num(x.sci) })), client_key: ck() }), "")) toast(`커트라인 ${add.length}줄을 더했습니다.`, "ok");
+  }
+}
+/** 5초 확인 말고 지금 다시 받기(충돌 뒤 등) */
+export const refresh = (app: App) => syncSheet(app, M.id);

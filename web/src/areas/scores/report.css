@@ -1,9 +1,14 @@
 /* 모의고사 성적표(2쪽 A4)·성적 추이. 성적표 모양은 원본 성적표(.rp, L205~L254)를 그대로 옮겼다(흰 종이·녹색 계열, D-12).
    PDF 로 저장할 때도 이 파일 글자를 그림 안에 그대로 넣는다(shared/core/pdf.ts) — 성적표 칸은 이 파일만으로 모양이 나와야 한다.
    길이는 px 만 쓴다(원본의 em 글자 간격은 그 글자 크기로 px 로 바꿈). */
+/* 성적표 종이 색(인쇄·PDF·이미지 전용 예외 토큰): 원본 성적표의 흰 종이·녹색 계열을 그대로 쓰려고 화면 토큰과 따로 둔다(화면_기준 1절 예외).
+   이 파일은 PDF·이미지 그림 안에도 그대로 들어가므로(그림 안에는 app.css 가 없음) 성적표 칸은 이 토큰만 쓴다. */
+:root{--rp-wr:#047857;--rp-wr2:#0891b2;--rp-wg:#10b981;--rp-ink:#0f172a;--rp-sub:#64748b;--rp-ln:#e2e8f0;--rp-pale:#f8fafc;--rp-paper:#fff;
+  --rp-dark:#1e293b;--rp-dark2:#334155;--rp-me:#ecfdf5;--rp-me2:#d1fae5;--rp-shadow:rgba(15,23,42,.18);--rp-on-dark:rgba(255,255,255,.8);
+  --rp-grid:#f1f5f9;--rp-tick:#94a3b8;--rp-max:#e2e8f0;--rp-mine:#059669;--rp-a1:#67e8f9;--rp-a2:#a5b4fc;--rp-a3:#fcd34d;--rp-a4:#f9a8d4;--rp-a5:#86efac}
 .mrp-wrap{display:flex;flex-direction:column;align-items:center;gap:24px;padding:10px 0 40px;overflow:auto}
-.mrp{--wr:#047857;--wr2:#0891b2;--wg:#10b981;--ink:#0f172a;--sub2:#64748b;--ln:#e2e8f0;--pale:#f8fafc;
-  width:794px;height:1123px;box-sizing:border-box;background:#fff;color:var(--ink);padding:36px 44px 30px;display:flex;flex-direction:column;font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-size:12px;letter-spacing:-0.24px;box-shadow:0 10px 30px rgba(15,23,42,.18);position:relative;overflow:hidden;line-height:1.35;text-align:left}
+.mrp{--wr:var(--rp-wr);--wr2:var(--rp-wr2);--wg:var(--rp-wg);--ink:var(--rp-ink);--sub2:var(--rp-sub);--ln:var(--rp-ln);--pale:var(--rp-pale);
+  width:794px;height:1123px;box-sizing:border-box;background:var(--rp-paper);color:var(--ink);padding:36px 44px 30px;display:flex;flex-direction:column;font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-size:12px;letter-spacing:-0.24px;box-shadow:0 10px 30px var(--rp-shadow);position:relative;overflow:hidden;line-height:1.35;text-align:left}
 .mrp::before{content:"";position:absolute;left:0;top:0;bottom:0;width:7px;background:linear-gradient(180deg,var(--wr),var(--wr2))}
 .mrp .hd{display:flex;align-items:center;gap:18px;padding-bottom:12px;border-bottom:3px solid var(--wr);position:relative}
 .mrp .hd::after{content:"";position:absolute;left:0;right:0;bottom:-7px;height:1px;background:var(--wg)}
@@ -14,28 +19,28 @@
 .mrp .t2 b{color:var(--wr)}
 .mrp .who{display:flex;gap:10px;margin:22px 0 0;align-items:stretch}
 .mrp .who .id{flex:0 0 210px;box-sizing:border-box;border:1px solid var(--ln);border-radius:10px;padding:10px 14px;background:var(--pale);display:flex;flex-direction:column;justify-content:center}
-.mrp .who .id .k{font-size:10.5px;color:var(--sub2)}.mrp .who .id .v{font-size:17px;font-weight:800;margin-top:1px}
+.mrp .who .id .k{font-size:11px;color:var(--sub2)}.mrp .who .id .v{font-size:17px;font-weight:800;margin-top:1px}
 .mrp .who .id .c{font-size:11.5px;color:var(--sub2);margin-top:3px}
 .mrp .kp{flex:1;border:1px solid var(--ln);border-radius:10px;padding:10px 12px;text-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center}
-.mrp .kp .k{font-size:10.5px;color:var(--sub2)}.mrp .kp .v{font-size:19px;font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums}
+.mrp .kp .k{font-size:11px;color:var(--sub2)}.mrp .kp .v{font-size:19px;font-weight:800;margin-top:2px;font-variant-numeric:tabular-nums}
 .mrp .kp .v small{font-size:11px;color:var(--sub2);font-weight:600;margin-left:2px}
-.mrp .kp.hl{background:linear-gradient(135deg,var(--wr),var(--wr2));border-color:var(--wr2);color:#fff}
-.mrp .kp.hl .k,.mrp .kp.hl .v small{color:rgba(255,255,255,.8)}
+.mrp .kp.hl{background:linear-gradient(135deg,var(--wr),var(--wr2));border-color:var(--wr2);color:var(--rp-paper)}
+.mrp .kp.hl .k,.mrp .kp.hl .v small{color:var(--rp-on-dark)}
 .mrp .sec{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:800;color:var(--ink);margin:22px 0 8px}
 .mrp .sec::before{content:"";width:4px;height:14px;border-radius:2px;background:var(--wr)}
-.mrp .sec span{font-size:10.5px;font-weight:600;color:var(--sub2)}
+.mrp .sec span{font-size:11px;font-weight:600;color:var(--sub2)}
 .mrp table{border-collapse:separate;border-spacing:0;width:100%;border:1px solid var(--ln);border-radius:8px;overflow:hidden;font-size:12px}
 .mrp th,.mrp td{border-right:1px solid var(--ln);border-bottom:1px solid var(--ln);padding:6px 4px;text-align:center;font-variant-numeric:tabular-nums;color:inherit;background:transparent;height:auto;white-space:normal}
 .mrp tr>*:last-child{border-right:none}.mrp tbody tr:last-child>*{border-bottom:none}
-.mrp thead th{background:#1e293b;color:#fff;font-weight:700;font-size:11.5px;border-color:#334155;position:static}
+.mrp thead th{background:var(--rp-dark);color:var(--rp-paper);font-weight:700;font-size:11.5px;border-color:var(--rp-dark2);position:static}
 .mrp thead tr:first-child th{border-bottom:2px solid var(--wg)}
-.mrp th.rh{background:var(--pale);font-weight:700;color:#334155}
-.mrp tr.me td{font-weight:800;color:var(--wr);background:#ecfdf5}
-.mrp tr.me th.rh{background:#d1fae5;color:var(--wr)}
-.mrp .note{font-size:10.3px;color:#64748b;margin-top:5px;line-height:1.6}
+.mrp th.rh{background:var(--pale);font-weight:700;color:var(--rp-dark2)}
+.mrp tr.me td{font-weight:800;color:var(--wr);background:var(--rp-me)}
+.mrp tr.me th.rh{background:var(--rp-me2);color:var(--wr)}
+.mrp .note{font-size:11px;color:var(--sub2);margin-top:5px;line-height:1.6}
 .mrp .two{display:grid;grid-template-columns:43% 1fr;gap:16px}
 .mrp .chartbox{flex:1;min-height:200px;margin:2px 0 38px;border:1px solid var(--ln);border-radius:10px;padding:8px 8px 4px;overflow:hidden}
-.mrp .foot{position:absolute;left:44px;right:44px;bottom:16px;font-size:10px;color:var(--sub2);display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--ln);padding-top:7px}
+.mrp .foot{position:absolute;left:44px;right:44px;bottom:16px;font-size:11px;color:var(--sub2);display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--ln);padding-top:7px}
 .mrp .foot b{color:var(--wr);font-weight:800;letter-spacing:0.6px}
 .mrp .hd.sm img{height:40px}.mrp .hd.sm .t2{font-size:18px}
 .mrp .who2{display:flex;justify-content:space-between;align-items:baseline;margin:18px 0 0;font-size:12px;color:var(--sub2)}
@@ -43,14 +48,15 @@
 .mrp table.qt{table-layout:fixed;margin-bottom:10px}.mrp .p2sec{margin-top:26px}
 .mrp table.qt th,.mrp table.qt td{padding:7px 1px;font-size:11.5px}
 .mrp table.qt thead th{font-size:11px}
-.mrp table.qt th.rh{width:66px;font-size:10.5px}
-.mrp table.qt td.ar{color:var(--sub2);font-size:10px}
-.mrp table.qt td.pad,.mrp table.qt th.pad{background:#fff}
+.mrp table.qt th.rh{width:66px;font-size:11px}
+.mrp table.qt td.ar{color:var(--sub2);font-size:11px}
+.mrp table.qt td.pad,.mrp table.qt th.pad{background:var(--rp-paper)}
+.mrp table.qt thead th.rh{background:var(--rp-dark);color:var(--rp-paper)}
 .mrp.g1 .chartbox{min-height:150px}.mrp.g2 .chartbox{min-height:110px}
 .mrp.f1 th,.mrp.f1 td{padding-top:4px;padding-bottom:4px}.mrp.f1 .sec{margin:15px 0 6px}.mrp.f1 .p2sec{margin-top:16px}.mrp.f1 table.qt th,.mrp.f1 table.qt td{padding-top:4px;padding-bottom:4px}.mrp.f1 .who{margin-top:16px}
-.mrp.f2 th,.mrp.f2 td{padding-top:3px;padding-bottom:3px;font-size:10.5px}.mrp.f2 table.qt{margin-bottom:6px}.mrp.f2 table.qt th,.mrp.f2 table.qt td{padding-top:3px;padding-bottom:3px;font-size:10.5px}.mrp.f2 .chartbox{margin-bottom:34px}.mrp.f2 .note{line-height:1.45}
-.mrp.f3 th,.mrp.f3 td{padding-top:2px;padding-bottom:2px;font-size:10px}.mrp.f3 table.qt th,.mrp.f3 table.qt td{padding-top:2px;padding-bottom:2px;font-size:10px}.mrp.f3 .sec{margin:10px 0 4px}.mrp.f3 .p2sec{margin-top:10px}.mrp.f3 .chartbox{min-height:100px}.mrp.f3 .who{margin-top:10px}
-.mrp thead th.pad{background:#fff!important;border-color:var(--ln)!important}
+.mrp.f2 th,.mrp.f2 td{padding-top:3px;padding-bottom:3px;font-size:11px}.mrp.f2 table.qt{margin-bottom:6px}.mrp.f2 table.qt th,.mrp.f2 table.qt td{padding-top:3px;padding-bottom:3px;font-size:11px}.mrp.f2 .chartbox{margin-bottom:34px}.mrp.f2 .note{line-height:1.45}
+.mrp.f3 th,.mrp.f3 td{padding-top:2px;padding-bottom:2px;font-size:11px}.mrp.f3 table.qt th,.mrp.f3 table.qt td{padding-top:2px;padding-bottom:2px;font-size:11px}.mrp.f3 .sec{margin:10px 0 4px}.mrp.f3 .p2sec{margin-top:10px}.mrp.f3 .chartbox{min-height:100px}.mrp.f3 .who{margin-top:10px}
+.mrp thead th.pad{background:var(--rp-paper)!important;border-color:var(--ln)!important}
 /* 화면 공용 class(app.css 의 .me·.ar·.two·.note)와 이름이 같아 성적표 안에서는 되돌린다(원본과 같은 class 이름을 쓰기 위해) */
 .mrp tr.me{display:table-row;margin:0;gap:0}
 .mrp td.ar{display:table-cell}
@@ -61,9 +67,12 @@
 /* 성적표 위 고르기 줄·평균 칩(원본 personBar·avgbar) */
 .mk-pbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
 .mk-pbar .sp{flex:1}
+.mk-pbar .mk-grp{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;padding-right:10px;margin-right:2px;border-right:1px solid var(--line)}
+.mk-pbar .mk-grp:last-of-type{border-right:0}
 .avgbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 10px;font-size:12px}
 .avgbar .sub{font-weight:700;color:var(--ink2);margin-right:4px}
-.avgbar label.chip{cursor:pointer;gap:4px;border:1px solid var(--line);background:#fff}
+.avgbar label.chip{cursor:pointer;gap:4px;border:1px solid var(--line);background:var(--panel)}
+.avgbar label.chip small{font-size:11px}
 .avgbar label.chip.on{background:var(--brand-soft);color:var(--brand);border-color:var(--brand)}
 .avgbar label.chip.off{opacity:.45;cursor:not-allowed}
 .avgbar label.chip input{margin:0}
@@ -71,17 +80,13 @@
 .avgbar .avgmsg{color:var(--ink2);margin-left:6px}
 .avgbar .hint{color:var(--mute);margin-left:6px}
 /* 성적 추이(원본 L160~L162 의 3칸 그래프 판) */
-.mtrend table.v{border-collapse:collapse;width:100%;background:#fff;font-size:13px}
-.mtrend table.v th,.mtrend table.v td{border:1px solid var(--line);padding:6px 8px;text-align:center}
-.mtrend table.v thead th{background:var(--brand-soft);color:var(--brand)}
-.mtrend table.v td.big{font-weight:800}
 .mtrend .muted{color:var(--mute)}
 .mtrend .trgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
 @media (max-width:1200px){.mtrend .trgrid{grid-template-columns:1fr 1fr}}
 .mtrend .trc{padding:12px 12px 8px}
 .mtrend .trt{font-size:14px;font-weight:700;margin-bottom:6px}
 .mtrend .trbox{height:210px}
-.mk-fresh{position:fixed;right:20px;bottom:20px;z-index:20;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 14px;box-shadow:0 6px 20px rgba(15,23,42,.15);display:flex;gap:10px;align-items:center;font-size:13px}
+.mk-fresh{position:fixed;right:20px;bottom:20px;z-index:20;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;box-shadow:0 0 0 3px var(--brand-soft);display:flex;gap:10px;align-items:center;font-size:13px}
 .mk-imp td{vertical-align:top;white-space:nowrap}
 .mk-imp td:last-child{white-space:normal}
 .mk-imp .err{color:var(--bad);font-size:12px;margin-top:4px}
@@ -91,7 +96,7 @@
 /* 인쇄: 성적표 인쇄(body.pr-mock)일 때만 성적표 쪽만 A4 로. 다른 화면 인쇄는 전과 같음 */
 @page mrp{size:A4;margin:0}
 @media print{
-  body.pr-mock{background:#fff}
+  body.pr-mock{background:var(--rp-paper)}
   body.pr-mock :is(.top,.side,.head,.pickbar,.mk-pbar,.avgbar,.no-print,.noprint,#toasts,.mk-fresh){display:none!important}
   body.pr-mock .body{position:static;display:block}
   body.pr-mock :is(.main,.content){display:block;overflow:visible;padding:0}

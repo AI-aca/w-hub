@@ -4,7 +4,6 @@
 // 내보내기: 시험 한 장을 같은 양식 엑셀로(다시 가져오면 같은 시험). 원본에는 없던 기능.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { go } from "../../shared/core/route";
 import { downloadXlsx } from "../../shared/core/xlsx";
 import { readXlsx } from "../../shared/core/xlsx_read";
 import { ask, dtcell, errMsg, personName, toast } from "../../shared/ui/ui";
@@ -13,6 +12,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { calcOf, type ExamRow, labelOf, loadList, M, type Sheet, visible } from "./state";
 import { normCenter, parseTool, type ToolExam, toolSheets } from "./tool";
+import { mockHref } from "./cond";
 import "./report.css";
 
 interface Check {
@@ -58,7 +58,7 @@ async function run(app: App): Promise<void> {
   if (!ok.length || P.running) return;
   const over = ok.filter((x) => x.check!.exists);
   const skip = P.list.filter((x) => x.p && !ready(x) && !x.done).length;
-  if (!(await ask("가져오기 실행", `${ok.length}개 파일을 가져옵니다(파일마다 전부 넣거나 전부 안 넣습니다).${over.length ? ` 이미 있는 ${over.map((x) => `${x.p!.year}학년도 ${x.p!.round}차`).join(", ")}는 점수를 덮어씁니다(바뀐 칸은 칸 기록에 남아 되돌릴 수 있음).` : ""}${skip ? ` 오류가 있는 ${skip}개 파일은 넣지 않습니다.` : ""}`, "가져오기"))) return;
+  if (!(await ask("가져오기 실행", `${ok.length}개 파일을 가져옵니다(파일마다 전부 넣거나 전부 안 넣습니다).${over.length ? ` 이미 있는 ${over.map((x) => `${x.p!.year}학년도 ${x.p!.round}차`).join(", ")}는 점수를 덮어씁니다(바뀐 칸은 [바뀐 내역]에 남아 되돌릴 수 있음).` : ""}${skip ? ` 오류가 있는 ${skip}개 파일은 넣지 않습니다.` : ""}`, "가져오기"))) return;
   P.running = true; app.redraw();
   let n = 0;
   try {
@@ -120,11 +120,11 @@ export function manageMain(app: App): TemplateResult {
         ${ys.map((y) => list.filter((e) => e.school_year === y).sort((a, b) => a.round - b.round).map((e, i) => html`<tr>
           <td>${i === 0 ? html`<b>${y}</b>` : html`<span class="note">${y}</span>`}</td><td><b>${e.round}차</b></td><td>${e.title}</td><td class="num">${e.takers}명</td>
           <td class="note">${dtcell(e.updated_at)}</td><td class="note">${personName(e.updated_by, e.updated_by_name, app.me.user)}</td>
-          <td style="white-space:nowrap"><button class="btn sm" @click=${() => { M.year = e.school_year; go(app.ws, "mock", String(e.id), "input"); }}>열기</button>
-            <button class="btn sm" title="가져오기 양식(성적입력 툴) 엑셀로 내려받기" @click=${() => exportExam(e)}>엑셀로 내보내기</button>
+          <td style="white-space:nowrap"><button class="btn sm" @click=${() => { M.year = e.school_year; location.hash = mockHref(app, e.id, "input"); }}>열기</button>
+            <button class="btn sm" title="가져오기 양식(성적입력 툴) 엑셀로 내려받기" @click=${() => exportExam(e)}>입력 양식 내보내기</button>
             ${adm ? html`<button class="btn sm bad" @click=${() => del(app, e)}>삭제</button>` : nothing}</td></tr>`))}
-      </tbody></table></div>` : html`<div class="empty">아직 시험이 없습니다.</div>`}
-      <p class="note">엑셀로 내보내기 = 그 시험을 기존 성적입력 툴 양식 엑셀로 내려받기(다시 가져오면 같은 시험). 보존용 기록은 '과거 자료용 센터 보기'를 켰을 때만 들어갑니다.</p>
+      </tbody></table></div>` : html`<div class="empty">아직 시험이 없습니다.${adm ? " 오른쪽 위 [+ 새 시험 만들기]로 만들거나, 아래 [엑셀 파일 고르기]로 기존 성적입력 툴 엑셀을 가져오세요." : " 관리 권한이 있는 분이 시험을 만들면 보입니다."}</div>`}
+      <p class="note">입력 양식 내보내기 = 그 시험을 기존 성적입력 툴 양식 엑셀로 내려받기(다시 가져오면 같은 시험). 계산 결과는 [종합성적]·[순위별 정리]의 [결과 엑셀 내보내기]로 받습니다. 보존용 기록은 '과거 자료 보기'를 켰을 때만 들어갑니다.</p>
     </div></div>
     ${adm ? html`<div class="card mk-imp"><div class="ch"><h3>엑셀 가져오기 <span class="note" style="font-weight:400">관리 전용</span></h3></div><div class="cb">
       <p class="note">구글 시트(성적입력 툴)에서 [파일 → 다운로드 → 엑셀(.xlsx)]로 받은 파일을 여러 개 한꺼번에 고르세요. 학년도·차수·문항·배점·학생 점수·커트라인을 읽습니다.
@@ -145,7 +145,7 @@ export function manageMain(app: App): TemplateResult {
       </tbody></table></div>
       <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">
         <button class="btn" ?disabled=${P.running} @click=${() => { P.list = []; app.redraw(); }}>목록 비우기</button>
-        <button class="btn pri" ?disabled=${P.running || !P.list.some(ready)} @click=${() => run(app)}>${P.running ? "가져오는 중…" : "가져오기 실행"}</button></div>` : nothing}
+        <button class="btn" ?disabled=${P.running || !P.list.some(ready)} @click=${() => run(app)}>${P.running ? "가져오는 중…" : "가져오기 실행"}</button></div>` : nothing}
     </div></div>` : nothing}
   </div>`;
 }
