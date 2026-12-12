@@ -11,7 +11,7 @@ import { saveState } from "../../shared/ui/save_state";
 import { grow } from "../../shared/ui/textbox";
 import type { App } from "../../shell/app";
 import { can, centersOf, myCenters } from "../../shell/app";
-import { changed, COL_KO, COLS, type Detail, loadList, S, same, type Student, toList, toOne } from "./state";
+import { changed, COL_KO, COLS, type Detail, dropSaved, keepDraft, loadList, S, same, type Student, toList, toOne } from "./state";
 import { inPick, inYear, tracksIn } from "./tracks";
 
 addEventListener("beforeunload", (e) => {
@@ -38,13 +38,12 @@ export async function autoSave(app: App): Promise<void> {
     const r = await api<{ id: string; ver: number }>("studentSave", { ...sent, id, ver: base.ver });
     for (const k of COLS) (base as unknown as Record<string, unknown>)[k] = sent[k];
     base.ver = r.ver;
-    if (S.detailId === id) {
-      S.saveSt = "saved";
-      void refresh(app, id, r.ver, sent);
-      if (cols.some((k) => k !== "memo" && k !== "student_phone" && k !== "parent_phone")) void loadList(app);
-    }
+    // 보내는 사이 그 학생을 떠났어도: 맡아 둔 칸 중 저장된 칸은 빼고(유령 칸 방지), 목록에 보이는 칸이 바뀌었으면 목록을 새로
+    dropSaved(id, sent);
+    if (S.detailId === id) { S.saveSt = "saved"; void refresh(app, id, r.ver, sent); }
+    if (cols.some((k) => k !== "memo" && k !== "student_phone" && k !== "parent_phone") && S.ws === app.ws) void loadList(app);
   } catch (e) {
-    if (S.detailId !== id) { S.drafts.set(id, sent); toast(`저장하지 못했습니다: ${errMsg(e)} 그 학생을 다시 열면 고친 칸이 채워져 있습니다.`, "bad"); }
+    if (S.detailId !== id) { keepDraft(id, sent, base, true); toast(`저장하지 못했습니다: ${errMsg(e)} 그 학생을 다시 열면 고친 칸이 채워져 있습니다.`, "bad"); }
     else if (e instanceof ApiError && e.code === "conflict") await openConflict(id);
     else { S.saveSt = "failed"; S.saveErr = errMsg(e); toast(`저장하지 못했습니다: ${errMsg(e)}`, "bad"); }
   } finally {

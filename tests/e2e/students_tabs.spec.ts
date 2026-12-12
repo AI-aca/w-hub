@@ -162,9 +162,9 @@ test("모르는 탭 주소는 말없이 바꾸지 않고 공용 안내", async (
   const d = page.getByTestId("denied");
   await expect(d).toHaveAttribute("data-kind", "missing");
   await expect(d).toContainText("‘학생’에 그런 화면이 없습니다");
+  await shot(page, "5a_06_모르는탭_안내"); // 안내 화면을 찍은 뒤 탭으로 간다
   await d.getByRole("link", { name: "‘기본 정보’ 탭으로 가기" }).click();
   await expect(page.getByRole("heading", { name: "탭가" })).toBeVisible();
-  await shot(page, "5a_06_모르는탭_안내");
 });
 
 test("실전특강 평가 요약(최종·등수·평균·약한 과목·집중관리·리포트 차수)", async ({ page }) => {
@@ -239,6 +239,83 @@ test("기본 정보 자동 저장 · 동시 수정(409): [내 내용 유지] / [
   expect(s.school_name).toBe("가상중3");
 });
 
+/** 다른 분이 API 로 한 칸을 고침(최신 번호로) */
+const otherSave = async (rq: APIRequestContext, id: string, more: J) => { const s = (await call(rq, "studentGet", { id })).student; await call(rq, "studentSave", { ...s, ...more }); };
+const reenter = (page: Page, id: string) => page.evaluate((h) => { location.hash = h; }, one(id).slice(1));
+
+test("동시 수정(409) 뒤 목록으로 나갔다가 다시 열어 [저장 안 됨]: 내가 고친 칸만 저장, 다른 분이 고친 칸은 그대로", async ({ page, request }) => {
+  const id = (await call(request, "studentSave", { name: "탭라", center_id: I.center, school_name: "가상중" })).id;
+  await open(page, "owner@test.kr", one(id));
+  await expect(page.getByRole("heading", { name: "탭라" })).toBeVisible();
+  const hs = page.locator(".hsave");
+  await otherSave(request, id, { memo: "다른분중요메모" });
+  await page.locator('input[name="school_name"]').fill("내가고친중");
+  await page.locator('input[name="student_phone"]').focus();
+  await expect(page.getByTestId("stu-conflict")).toBeVisible();
+  // 고르지 않고 목록으로 나감 → 같은 학생을 다시 엶
+  await page.locator(".side").getByRole("link", { name: "← 목록으로" }).click();
+  await expect(page.getByRole("heading", { name: "탭라" })).toHaveCount(0);
+  await reenter(page, id);
+  await expect(page.getByRole("heading", { name: "탭라" })).toBeVisible();
+  await expect(page.locator('input[name="school_name"]')).toHaveValue("내가고친중"); // 내가 고친 칸은 다시 채움
+  await expect(page.locator('textarea[name="memo"]')).toHaveValue("다른분중요메모"); // 다른 분 칸은 최신 값
+  await expect(hs).toHaveText("저장 안 됨");
+  await hs.getByRole("button", { name: /저장 안 됨/ }).click();
+  await expect(hs).toHaveText("저장됨");
+  const s = (await call(request, "studentGet", { id })).student;
+  expect([s.school_name, s.memo]).toEqual(["내가고친중", "다른분중요메모"]);
+});
+
+test("자동 저장이 가는 사이 목록으로 나가도: 저장 뒤 목록이 새 값, 다른 분이 고친 뒤 다시 열어도 '저장 안 됨' 없이 다른 분 내용 그대로", async ({ page, request }) => {
+  const id = (await call(request, "studentSave", { name: "탭마", center_id: I.center, school_name: "기존중" })).id;
+  await open(page, "owner@test.kr", `/#/${WS}/students?q=탭마`);
+  const row = page.locator(".main table tbody tr", { hasText: "탭마" });
+  await expect(row).toContainText("기존중");
+  await row.click();
+  await expect(page.getByRole("heading", { name: "탭마" })).toBeVisible();
+  // 학생 저장 응답을 잠시 늦춤
+  let saved!: () => void;
+  const done = new Promise<void>((r) => { saved = r; });
+  await page.route(API, async (r) => {
+    const b = r.request().postDataJSON() as J | null;
+    if (b?.action !== "studentSave") return r.continue();
+    await new Promise((w) => setTimeout(w, 1500));
+    await r.continue();
+    saved();
+  });
+  await page.locator('input[name="school_name"]').fill("새학교중");
+  await page.locator('input[name="student_phone"]').focus();
+  await expect(page.locator(".hsave")).toHaveText("저장 중…");
+  await page.locator(".side").getByRole("link", { name: "← 목록으로" }).click();
+  await done;
+  await page.unroute(API);
+  await expect(row).toContainText("새학교중"); // 저장이 끝나면 목록도 새 값
+  expect((await call(request, "studentGet", { id })).student.school_name).toBe("새학교중");
+  await otherSave(request, id, { memo: "다른분메모" });
+  await row.click();
+  await expect(page.getByRole("heading", { name: "탭마" })).toBeVisible();
+  await expect(page.locator('textarea[name="memo"]')).toHaveValue("다른분메모");
+  await expect(page.locator('input[name="school_name"]')).toHaveValue("새학교중");
+  await expect(page.locator(".hsave", { hasText: "저장 안 됨" })).toHaveCount(0);
+  await expect(page.locator(".toast.bad")).toHaveCount(0);
+  expect((await call(request, "studentGet", { id })).student.memo).toBe("다른분메모");
+});
+
+test("작업공간 B 보관 창: 자소서 링크 문구 없음", async ({ page, request }) => {
+  const wsB = "yonsei";
+  const me = await call(request, "me");
+  const cB = me.centers.find((c: J) => c.workspace_id === wsB).id;
+  const j = await (await request.post(API, { headers: { origin: WEB }, data: { action: "studentSave", token: I.owner, ws: wsB, name: "B탭가", center_id: cB } })).json();
+  expect(j.ok).not.toBe(false);
+  await open(page, "owner@test.kr", `/#/${wsB}/students/${j.id}`);
+  await expect(page.getByRole("heading", { name: "B탭가" })).toBeVisible();
+  await page.locator(".head").getByRole("button", { name: "보관", exact: true }).click();
+  const d = page.getByTestId("stu-archive");
+  await expect(d).toContainText("명단에서만 빠집니다");
+  await expect(d).not.toContainText("자소서");
+  await page.getByRole("dialog").getByRole("button", { name: "취소" }).click();
+});
+
 test("보관: 수강 중인 실전특강 반 목록을 보이고 '함께 빼기'를 고르면 반에서도 뺌", async ({ page, request }) => {
   await open(page, "owner@test.kr", one(I.탭가));
   await expect(page.getByRole("heading", { name: "탭가" })).toBeVisible();
@@ -246,6 +323,7 @@ test("보관: 수강 중인 실전특강 반 목록을 보이고 '함께 빼기'
   const d = page.getByTestId("stu-archive");
   await expect(d).toContainText("실전특강 반 1곳에 수강 중입니다");
   await expect(d).toContainText("가상 실전특강반 · A2반");
+  await expect(d).toContainText("열려 있는 학생 자소서 링크는 닫힙니다"); // 작업공간 A 만(B 는 위 시험)
   const chk = page.getByLabel("수강 중인 실전특강 반에서도 함께 빼기");
   await expect(chk).not.toBeChecked();
   await chk.check();

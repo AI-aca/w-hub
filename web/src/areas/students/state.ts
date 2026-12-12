@@ -93,10 +93,28 @@ export function changed(form: Partial<Student> | null, base: Student | null | un
   return COLS.filter((k) => !same(form[k], base[k]));
 }
 
+/** 저장하지 못한 칸만 맡아 둔다(기준 base 와 다른 칸만 — 8칸 전체를 두면 다시 열 때 다른 분이 고친 칸을 옛 값으로 덮는다).
+ *  이미 맡아 둔 칸이 있으면 칸마다 합친다. older = 이 값이 맡아 둔 것보다 앞선 것(맡아 둔 칸이 이김) */
+export function keepDraft(id: string, form: Partial<Student> | null, base: Student, older = false): void {
+  const part: Record<string, unknown> = {};
+  for (const k of changed(form, base)) part[k] = form?.[k];
+  const had = S.drafts.get(id) ?? {};
+  const next = (older ? { ...part, ...had } : { ...had, ...part }) as Partial<Student>;
+  if (Object.keys(next).length) S.drafts.set(id, next);
+}
+
+/** 저장이 끝난 칸은 맡아 둔 것에서 뺀다(보낸 값과 같은 칸만 — 그 뒤에 또 고친 칸은 남김). 남은 칸이 없으면 지운다 */
+export function dropSaved(id: string, sent: Partial<Student>): void {
+  const rest = S.drafts.get(id) as Record<string, unknown> | undefined;
+  if (!rest) return;
+  for (const k of COLS) if (k in rest && same(rest[k], sent[k])) delete rest[k];
+  if (!Object.keys(rest).length) S.drafts.delete(id);
+}
+
 /** 한 명 열기. 저장하지 못한 칸이 있던 학생을 떠나면 그 칸을 맡아 두고, 다시 열면 채운다 */
 export async function loadDetail(app: App, id: string): Promise<void> {
   const prev = S.detail;
-  if (prev && prev.student.id !== id && changed(S.form, prev.student).length) S.drafts.set(prev.student.id, { ...S.form });
+  if (prev && prev.student.id !== id) keepDraft(prev.student.id, S.form, prev.student);
   Object.assign(S, { detailId: id, detail: null, conflict: null, saveSt: "", saveErr: "", savePending: false });
   void loadTabs(app, id);
   try {
@@ -120,7 +138,7 @@ export async function loadDetail(app: App, id: string): Promise<void> {
 /** 학생 화면을 떠남(목록·등록으로). 저장하지 못한 칸은 맡아 두었다가 그 학생을 다시 열면 채운다 */
 export function leaveDetail(to = ""): void {
   const d = S.detail;
-  if (d && changed(S.form, d.student).length) S.drafts.set(d.student.id, { ...S.form });
+  if (d) keepDraft(d.student.id, S.form, d.student);
   Object.assign(S, { detailId: to, detail: null, conflict: null, saveSt: "", saveErr: "", savePending: false });
 }
 

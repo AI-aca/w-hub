@@ -97,7 +97,7 @@ async function archive(app: App, s: Student, archived: boolean): Promise<void> {
   const act = S.detail?.active_classes ?? [];
   let leave = false, busy = false;
   openDialog("학생 보관", (close, redraw) => html`<div class="db" data-testid="stu-archive">
-      <p style="margin:0 0 10px">${label(s)} 학생을 보관할까요? 성적·기록은 그대로 남고 명단에서만 빠집니다. 열려 있는 학생 자소서 링크는 닫힙니다.</p>
+      <p style="margin:0 0 10px">${label(s)} 학생을 보관할까요? 성적·기록은 그대로 남고 명단에서만 빠집니다.${app.ws === "weiz" ? " 열려 있는 학생 자소서 링크는 닫힙니다." : ""}</p>
       ${act.length ? html`<p style="margin:0 0 6px">이 학생은 실전특강 반 ${act.length}곳에 수강 중입니다.</p>
         <ul style="margin:0 0 10px;padding-left:18px">${act.map((c) => html`<li>${c.course} · ${c.class_name || "반 없음"}${c.course_active ? nothing : html` <span class="chip">쓰지 않는 과정</span>`}</li>`)}</ul>
         <label class="chk"><input type="checkbox" .checked=${leave} @change=${(e: Event) => { leave = (e.target as HTMLInputElement).checked; redraw(); }}>수강 중인 실전특강 반에서도 함께 빼기</label>
