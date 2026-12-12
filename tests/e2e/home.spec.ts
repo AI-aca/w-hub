@@ -1,0 +1,255 @@
+// 5회차 PR 5-B 홈 화면 시험: homeData 세 묶음(숫자 카드 · 지금 바로 할 일 · 이어서 하기) · go → 새 주소 변환(전수) ·
+// 오른쪽 위 내 계정 메뉴의 내 권한 · 원장/선생님/작업공간 B · 390px 회귀. 자료는 서버 기능으로 넣는 가상 자료(실제 학생 아님).
+// SHOTS_5B=<폴더> 이면 원장·선생님·작업공간 B 홈과 내 권한 창을 1440·390 너비로 찍는다(사람이 눈으로 확인하는 사진).
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { loginAs, prepare, resetDb } from "./fixtures";
+import { API, SIGN, WEB } from "./urls";
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(resetDb);
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+const S: J = {};
+const OUT = process.env.SHOTS_5B;
+const shot = async (page: Page, name: string) => { if (OUT) await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: true }); };
+const TEACHER = "t5b1@test.kr";
+
+async function token(rq: APIRequestContext, email: string, name: string): Promise<string> {
+  const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
+  return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
+}
+async function call(rq: APIRequestContext, action: string, body: J = {}): Promise<J> {
+  const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: S.owner, ws: "weiz", ...body } })).json();
+  if (j.ok === false) throw new Error(`${action}: ${j.error}`);
+  return j;
+}
+/** 한국 날짜(오늘에서 d일) YYYY-MM-DD — 시험은 언제 돌려도 '오늘까지의 수업'이 있게 날짜를 오늘 기준으로 만든다 */
+const day = (d: number) => new Date(Date.now() + 9 * 3600e3 + d * 86400e3).toISOString().slice(0, 10);
+
+async function login(page: Page, email: string, name: string, path = "/#/weiz/home"): Promise<void> {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, email, name);
+  await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
+  await page.goto(path);
+  await expect(page.locator(".home, .home-none").first()).toBeVisible();
+}
+const cardHref = (page: Page, label: string) => page.locator(".home a.kpi", { has: page.locator(".k", { hasText: new RegExp(`^${label}$`) }) }).getAttribute("href");
+
+test("준비: 가상 계정·과정·학기·반·시간표·학생을 서버 기능으로 넣기", async ({ request }) => {
+  S.owner = await token(request, "owner@test.kr", "원장");
+  await token(request, "wait5b@test.kr", "가상신청자"); // 승인 대기 1명
+  await call(request, "userSave", { email: TEACHER, name: "가상강사오", status: "approved", memberships: [
+    { workspace_id: "weiz", area: "class", role: "editor" }, { workspace_id: "weiz", area: "scores_weekly", role: "editor" },
+    { workspace_id: "weiz", area: "students", role: "viewer", center_ids: null }] });
+  await call(request, "staffSave", { name: "가상강사오", email: TEACHER });
+  await call(request, "classSetup", { kind: "course", name: "가상 실전과정" });
+  S.course = (await call(request, "classMeta")).courses[0].id;
+  await call(request, "classSetup", { kind: "term", course_id: S.course, name: "[시험] 5B", starts_on: day(-60), ends_on: day(60) });
+  await call(request, "classSetup", { kind: "subject", course_id: S.course, name: "대수", category: "수학" });
+  await call(request, "classSetup", { kind: "class", course_id: S.course, name: "A반" });
+  const m = await call(request, "classMeta");
+  S.term = m.terms[0].id; S.cls = m.classes[0].id; S.sub = m.subjects[0].id;
+  S.staff = m.staff.find((x: J) => x.name === "가상강사오").id;
+  const cells = [{ class_id: S.cls, subject_id: S.sub, staff_id: S.staff }];
+  await call(request, "slotSave", { term_id: S.term, weekday: 6, start_t: "10:00", end_t: "12:00", cells });
+  const t = await call(request, "sessionSave", { term_id: S.term, on_date: day(-7), start_t: "10:00", end_t: "12:00", week_label: "1주", cells });
+  S.sess = t.sessions[0].id;
+  const s = await call(request, "studentSave", { name: "가상학생오" });
+  S.stu = s.id;
+  await call(request, "rosterAdd", { course_id: S.course, student_ids: [s.id] });
+  const r = (await call(request, "rosterList", { course_id: S.course })).rows.find((x: J) => x.student_id === s.id);
+  await call(request, "rosterSave", { course_id: S.course, student_id: s.id, ver: r.ver, class_id: S.cls });
+});
+
+test("원장 홈: 카드 4개(승인 대기 먼저)·할 일·이어서 하기, 누르면 그 화면으로", async ({ page }) => {
+  await login(page, "owner@test.kr", "원장");
+  const kpis = page.locator(".home .kpis a.kpi");
+  await expect(kpis).toHaveCount(4);
+  await expect(kpis.first()).toContainText("승인 대기 계정");
+  await expect(kpis.first()).toContainText("1개");
+  expect(await cardHref(page, "승인 대기 계정")).toBe("#/weiz/admin/users");
+  expect(await cardHref(page, "실전특강 성적 미입력")).toBe(`#/weiz/class/${S.term}/status`);
+  expect(await cardHref(page, "처리할 과목 경보")).toBe(`#/weiz/class/${S.term}/alerts`);
+  expect(await cardHref(page, "집중관리 학생")).toBe(`#/weiz/class/${S.term}/focus`);
+  await expect(page.locator(".home a.kpi", { hasText: "실전특강 성적 미입력" })).toContainText("1건");
+  // 할 일: 승인 대기(신청자 이름) · 성적 미입력(그 반·과목·회차 칸으로 바로)
+  const pend = page.locator('.ht-g[data-key="pending"]');
+  await expect(pend).toContainText("가상신청자");
+  await expect(pend.locator(".chip")).toHaveText("1건");
+  const miss = page.locator('.ht-g[data-key="weekly_missing"]');
+  await expect(miss.locator(".ht-list a")).toHaveCount(1);
+  await expect(miss.locator(".ht-list a")).toContainText("A반 대수");
+  await expect(miss.locator(".ht-list a")).toHaveAttribute("href", `#/weiz/class/${S.term}/input/${S.sess}/${S.cls}`);
+  await expect(miss.locator(".ht-more")).toHaveAttribute("href", `#/weiz/class/${S.term}/status`);
+  await expect(miss.locator(".ht-more")).toHaveText(/^모두 보기/);
+  // 이어서 하기: 원장이 방금 등록한 학생(학생 한 명 화면으로) · 최대 3건
+  const rec = page.locator(".hr-list a");
+  expect(await rec.count()).toBeGreaterThan(0);
+  expect(await rec.count()).toBeLessThanOrEqual(3);
+  for (const h of await rec.evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""))) expect(h).toMatch(/^#\/weiz\/(students|class|mock|naesin|admission)(\/|\?|$)/);
+  await expect(page.locator(".main")).not.toContainText("준비 중");
+  await expect(page.locator(".main")).not.toContainText("옮기는 중");
+  await shot(page, "01_원장_홈_1440");
+  // 할 일 줄을 누르면 그 칸의 성적 입력
+  await miss.locator(".ht-list a").click();
+  await expect(page).toHaveURL(new RegExp(`#/weiz/class/${S.term}/input/${S.sess}/${S.cls}$`));
+  await expect(page.locator(".head h1")).toHaveText("성적 입력");
+  // 카드를 누르면 그 화면(승인 대기 → 계정·권한)
+  await page.goto("/#/weiz/home");
+  await page.locator(".home a.kpi", { hasText: "승인 대기 계정" }).click();
+  await expect(page).toHaveURL(/#\/weiz\/admin\/users$/);
+  await expect(page.getByRole("row", { name: /wait5b@test\.kr/ })).toBeVisible();
+});
+
+test("선생님 홈: 내 담당 숫자·학생 카드 → 학생 명단 연도 그대로 · 내 권한은 영역마다", async ({ page }) => {
+  await login(page, TEACHER, "가상강사오");
+  const kpis = page.locator(".home .kpis a.kpi");
+  await expect(kpis).toHaveCount(4);
+  await expect(kpis.first()).toContainText("실전특강 성적 미입력");
+  await expect(kpis.first()).toContainText("내 담당");
+  await expect(page.locator(".home .kpi", { hasText: "승인 대기" })).toHaveCount(0);
+  await expect(page.locator('.ht-g[data-key="weekly_missing"] .ht-list a')).toHaveAttribute("href", `#/weiz/class/${S.term}/input/${S.sess}/${S.cls}`);
+  await shot(page, "03_선생님_홈_1440");
+  // 내 권한(원장 아님): 쓸 수 있는 영역마다 권한 단계, 관리 메뉴 없음
+  await page.getByRole("button", { name: "내 계정" }).click();
+  const perm = page.locator(".top .me .pop .myperm");
+  await expect(perm).not.toContainText("전체 권한");
+  await expect(perm.locator('li[data-area="scores_weekly"]')).toContainText("입력");
+  await expect(perm.locator('li[data-area="class"]')).toContainText("보기·입력");
+  await expect(perm.locator('li[data-area="students"]')).toContainText("열람");
+  await expect(perm.locator('li[data-area="students"]')).toContainText("전체 센터");
+  await expect(perm.locator("li")).toHaveCount(3);
+  await shot(page, "04_선생님_내권한_1440");
+  await page.getByRole("button", { name: "내 계정" }).click();
+  // 학생 카드 → 학생 명단, 주소의 연도(?y=)가 명단의 연도 고르기에 그대로
+  const h = (await cardHref(page, "학생")) ?? "";
+  expect(h).toMatch(/^#\/weiz\/students\?y=[\w]+$/);
+  const y = h.split("?y=")[1];
+  await page.locator(".home a.kpi", { has: page.locator(".k", { hasText: /^학생$/ }) }).click();
+  await expect(page).toHaveURL(new RegExp(`#/weiz/students\\?y=${y}`));
+  await expect(page.getByRole("combobox", { name: "연도" })).toHaveValue(y);
+  // 처음 들어올 때(새 창) 주소의 연도가 풀리지 않는다: 기본과 다른 '연도 없음'으로 바로 열기
+  await page.goto("about:blank");
+  await page.goto("/#/weiz/students?y=none");
+  await expect(page.getByRole("combobox", { name: "연도" })).toHaveValue("none");
+  await expect(page).toHaveURL(/[?&]y=none/);
+});
+
+test("작업공간 B 홈: 실전특강·모의고사·입시 카드 없음(원장 → 내신·기출·학생 차례)", async ({ page }) => {
+  await login(page, "owner@test.kr", "원장", "/#/yonsei/home");
+  const labels = await page.locator(".home .kpis .kpi .k").allInnerTexts();
+  expect(labels.length).toBeGreaterThan(0);
+  expect(labels.length).toBeLessThanOrEqual(4);
+  expect(labels[0]).toBe("승인 대기 계정");
+  for (const l of labels) expect(["승인 대기 계정", "내신 성적 입력", "기출 분석", "학생"], l).toContain(l);
+  for (const h of await page.locator(".home a.kpi").evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""))) expect(h).toMatch(/^#\/yonsei\//);
+  await expect(page.locator(".main")).not.toContainText("실전특강");
+  await shot(page, "05_작업공간B_홈_1440");
+  await page.getByRole("button", { name: "내 계정" }).click();
+  await expect(page.locator(".top .me .pop .myperm")).toContainText("전체 권한 (원장)");
+  await page.getByRole("button", { name: "내 계정" }).click();
+});
+
+/** homeData 응답을 바꿔 끼운다(화면 변환만 보는 시험) */
+async function fakeHome(page: Page, data: J | null): Promise<void> {
+  await page.unroute(API);
+  await page.route(API, async (r) => {
+    if ((r.request().postDataJSON() as J | null)?.action !== "homeData") return r.fallback();
+    if (!data) return r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "가상 오류" }) });
+    return r.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, ws: "weiz", today: day(0), cards: [], todos: [], recent: [], ...data }) });
+  });
+}
+
+test("go → 새 주소: 서버가 주는 모든 갈 곳을 지금 화면 주소로(전수)", async ({ page }) => {
+  const cases: [J, string][] = [
+    [{ menu: "admin", screen: "users" }, "#/weiz/admin/users"],
+    [{ menu: "class", screen: "status", params: { term_id: 7 } }, "#/weiz/class/7/status"],
+    [{ menu: "class", screen: "alerts", params: { term_id: 7 } }, "#/weiz/class/7/alerts"],
+    [{ menu: "class", screen: "focus", params: { term_id: 7 } }, "#/weiz/class/7/focus"],
+    [{ menu: "class", screen: "input", params: { term_id: 7, session_id: 31, class_id: 4 } }, "#/weiz/class/7/input/31/4"],
+    [{ menu: "class", params: { term_id: 7 } }, "#/weiz/class/7"],
+    [{ menu: "class" }, "#/weiz/class"],
+    [{ menu: "mock", screen: "input", params: { id: 12 } }, "#/weiz/mock/12/input"],
+    [{ menu: "mock" }, "#/weiz/mock"],
+    [{ menu: "naesin", screen: "input", params: { school_year: 2026 } }, "#/weiz/naesin/input?y=2026"],
+    [{ menu: "naesin", screen: "input", params: { exam_id: 55 } }, "#/weiz/naesin/input"],
+    [{ menu: "naesin", screen: "papers", params: { school_year: 2026 } }, "#/weiz/naesin/qlist?y=2026"],
+    [{ menu: "naesin", screen: "papers" }, "#/weiz/naesin/qlist"],
+    [{ menu: "students", params: { year: "2026" } }, "#/weiz/students?y=2026"],
+    [{ menu: "students", params: { year: "all" } }, "#/weiz/students?y=all"],
+    [{ menu: "students", params: { id: "a1b2-c3" } }, "#/weiz/students/a1b2-c3"],
+    [{ menu: "admission", screen: "list" }, "#/weiz/admission"],
+    [{ menu: "admission", screen: "student", params: { student_id: "a1b2-c3" } }, "#/weiz/admission/a1b2-c3"],
+    [{ menu: "없는메뉴" }, "#/weiz/home"],
+  ];
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await expect(page.locator(".home .kpis a.kpi").first()).toBeVisible();
+  await fakeHome(page, {
+    cards: cases.slice(0, 4).map(([go], i) => ({ key: `c${i}`, label: `카드${i}`, value: i, unit: "건", note: "", go })),
+    todos: [{ key: "all", title: "모든 갈 곳", total: cases.length, items: cases.map(([go], i) => ({ text: `줄${i}`, sub: "", go })), more: { menu: "admin", screen: "users" } }],
+    recent: cases.slice(0, 3).map(([go], i) => ({ what: `대상${i}`, did: "학생 변경", at: new Date().toISOString(), go })),
+  });
+  await page.goto("/#/weiz/students");
+  await page.goto("/#/weiz/home");
+  await expect(page.locator(".ht-list a")).toHaveCount(cases.length);
+  const got = await page.locator(".ht-list a").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
+  expect(got).toEqual(cases.map(([, h]) => h));
+  expect(await page.locator(".home a.kpi").evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual(cases.slice(0, 4).map(([, h]) => h));
+  expect(await page.locator(".hr-list a").evaluateAll((as) => as.map((a) => a.getAttribute("href")))).toEqual(cases.slice(0, 3).map(([, h]) => h));
+  await expect(page.locator(".ht-more")).toHaveText("모두 보기 ›"); // 줄을 다 보였으면 '더' 없음
+  // 빈 묶음: 할 일 없음 · 이어서 하기 없음 → 쉬운 안내
+  await fakeHome(page, { cards: [{ key: "students", label: "학생", value: 0, unit: "명", note: "", go: { menu: "students", params: { year: "2026" } } }] });
+  await page.goto("/#/weiz/students");
+  await page.goto("/#/weiz/home");
+  await expect(page.locator(".home-todo")).toContainText("지금 바로 처리할 일이 없습니다.");
+  await expect(page.locator(".home-recent")).toContainText("최근 30일 동안 고친 것이 없습니다.");
+  // 권한이 하나도 없는 계정: 세 묶음 모두 빔
+  await fakeHome(page, {});
+  await page.goto("/#/weiz/students");
+  await page.goto("/#/weiz/home");
+  await expect(page.locator(".home")).toContainText("쓸 수 있는 메뉴가 아직 없습니다");
+  // 불러오지 못함 → 안내 + 다시 불러오기
+  await fakeHome(page, null);
+  await page.goto("/#/weiz/students");
+  await page.goto("/#/weiz/home");
+  await expect(page.getByRole("alert")).toContainText("홈 자료를 불러오지 못했습니다");
+  await page.unroute(API);
+  await page.getByRole("button", { name: "다시 불러오기" }).click();
+  await expect(page.locator(".home .kpis a.kpi")).toHaveCount(4);
+});
+
+/** 내 계정 창이 화면 안에 있고 로그아웃까지 보이는지 */
+async function popInside(page: Page, w: number, h: number): Promise<void> {
+  await page.getByRole("button", { name: "내 계정" }).click();
+  const box = (await page.locator(".top .me .pop").boundingBox())!;
+  expect(box.x, `${w}: 창 왼쪽`).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width, `${w}: 창 오른쪽`).toBeLessThanOrEqual(w);
+  expect(box.y + box.height, `${w}: 창 아래`).toBeLessThanOrEqual(h);
+  await expect(page.locator(".top .me .pop").getByRole("button", { name: "로그아웃" })).toBeInViewport();
+}
+
+test("390px·1440px: 홈이 옆으로 밀리지 않고, 카드 2칸, 내 계정 창(내 권한)이 화면 밖으로 잘리지 않음", async ({ page }) => {
+  for (const [email, name, path, tag] of [["owner@test.kr", "원장", "/#/weiz/home", "원장"], [TEACHER, "가상강사오", "/#/weiz/home", "선생님"], ["owner@test.kr", "원장", "/#/yonsei/home", "작업공간B"]]) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.context().clearCookies();
+    await login(page, email, name, path);
+    await expect(page.locator(".home .kpis .kpi").first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), `${tag} 390: 옆으로 밀림 없음`).toBeLessThanOrEqual(390);
+    const cols = await page.locator(".home .kpis").evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(" ").length);
+    expect(cols, `${tag} 390: 카드 2칸`).toBe(2);
+    await shot(page, `${tag === "원장" ? "02" : tag === "선생님" ? "03" : "05"}_${tag}_홈_390`);
+    await popInside(page, 390, 844);
+    await shot(page, `${tag === "선생님" ? "04" : "06"}_${tag}_내권한_390`);
+    await page.getByRole("button", { name: "내 계정" }).click();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.reload();
+    await expect(page.locator(".home .kpis .kpi").first()).toBeVisible();
+    await popInside(page, 1440, 900);
+    if (tag !== "선생님") await shot(page, `06_${tag}_내권한_1440`);
+    await page.getByRole("button", { name: "내 계정" }).click();
+    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
+  }
+});
