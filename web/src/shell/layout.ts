@@ -6,6 +6,7 @@ import { Directive, directive } from "lit-html/directive.js";
 import { ADMIN_MENU, MENUS, type MenuDef } from "../shared/core/menu";
 import { href } from "../shared/core/route";
 import { icon, navItem } from "../shared/ui/icons";
+import { myPerms } from "../areas/home/myperm";
 import type { App, View } from "./app";
 
 /** 이 사람이 이 작업공간에서 볼 수 있는 메뉴: 권한이 있고 완성된(ready) 영역이 하나라도 있는 메뉴만(만들지 않은 것은 섞어 보이지 않는다) */
@@ -80,6 +81,7 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
     <div class="me">
       <button @click=${() => { popOpen = !popOpen; app.redraw(); }} aria-label="내 계정"><i>${(u.name || u.email)[0]}</i>${u.name || u.email}</button>
       ${popOpen ? html`<div class="pop"><div class="em">${u.name ? html`<b class="nm">${u.name}</b><br>` : nothing}${u.email}${u.is_owner ? html`<br><span class="chip info owner">원장</span>` : nothing}</div>
+        ${myPerms(app)}
         <button class="btn wide" @click=${() => { popOpen = false; onLogout(); }}>로그아웃</button></div>` : nothing}
     </div>
   </header>
