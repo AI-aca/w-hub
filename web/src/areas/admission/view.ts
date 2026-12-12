@@ -14,7 +14,7 @@ import { type Col, table } from "../../shared/ui/table";
 import type { App, View } from "../../shell/app";
 import { can, centersOf, myCenters } from "../../shell/app";
 import { cf, condBar, head } from "../../shell/layout";
-import { unknownScreen } from "../../shell/denied";
+import { deniedMain, unknownScreen } from "../../shell/denied";
 import { GATE_CLS, GATE_KO, L, label, loadList, type Row, sch, TERM_UP } from "./state";
 import { studentMain } from "./student";
 import { reportMain } from "./report";
@@ -23,7 +23,7 @@ import { settingsMain } from "./settings";
 import { guideMain } from "./guide";
 import { exemplarsMain } from "./exemplars";
 import { materialsMain } from "./materials";
-import { schoolOf, sciCols } from "./scilist";
+import { passSave, schoolOf, sciCols } from "./scilist";
 import { giftedPassed, KIND_KO } from "./sciwords";
 import { admNav, PAGES } from "./tabs";
 import { essayMain } from "./essayedit";
@@ -35,8 +35,13 @@ import { basisMain } from "./basis";
 import { IL, iqCols, iqKpis, loadIqList } from "./iqlist";
 import { Q } from "./iqstate";
 
+/** 학생 한 명 주소(#/<작업공간>/admission/<학생 id>/<여기>)에 올 수 있는 세부 이름과 진단지 3종 */
+const SUBS = new Set(["report", "basis", "essay", "interview"]);
+const MODES = new Set(["parent", "teacher", "admin"]);
+
 export function admissionView(app: App): View {
-  if (app.ws !== "weiz") return { main: html`${head({ title: "입시" })}<div class="content"><div class="card"><div class="empty">외고·국제고 입시 화면은 아직 열지 않았습니다.</div></div></div>` };
+  // 작업공간 B(외고·국제고) 입시는 아직 열지 않음 — 공용 안내(까닭 + 갈 곳, 화면_기준 5-4)
+  if (app.ws !== "weiz") return { main: deniedMain({ kind: "soon", msg: "외고·국제고 입시 화면은 아직 열지 않았습니다. 열리면 위 메뉴에 나타납니다.", go: { href: href(app.ws, "home"), label: "홈으로 가기" } }) };
   if (L.ws !== app.ws) Object.assign(L, { ws: app.ws, data: null, err: "", year: "", center: "", q: "", gate: "", stage: "", school: "" });
   if (!L.data && !L.loading && !L.err) void loadList(app);
   const sel = app.route.parts[0] ?? "";
@@ -48,8 +53,13 @@ export function admissionView(app: App): View {
   const essay = !page && (p[1] === "essay" || p[1] === "interview");
   if (L.data) { applyQ(app, app.route.q); markQ("admission", qOf()); }
   // 자소서·예상질문 주소의 등록 번호가 없거나 숫자가 아니면 서버를 부르지 않고 없는 화면 안내(NaN 이면 400 요청이 끝없이 되풀이됨 — 마지막 검수 낮음-3)
-  const tid = Number(p[2]);
-  if (essay && !(Number.isInteger(tid) && tid > 0)) return { main: unknownScreen("입시", p.slice(1).join("/"), [], { href: href(app.ws, "admission", sel), label: "학생 화면으로" })! };
+  //   진단지(report)의 진단 번호·채점 근거(basis)의 결과 번호도 같다(basis 는 번호 없이 = 가장 최근). 모르는 세부 이름도 같은 안내(화면_기준 5-4)
+  const tid = Number(p[2]), posInt = (s: string | undefined) => !!s && /^[1-9]\d*$/.test(s);
+  const badSub = !page && !!sel && (p[1] !== undefined && !SUBS.has(p[1])
+    || (essay && !(Number.isInteger(tid) && tid > 0))
+    || (p[1] === "report" && (!posInt(p[2]) || (p[3] !== undefined && !MODES.has(p[3]))))
+    || (p[1] === "basis" && p[2] !== undefined && !posInt(p[2])));
+  if (badSub) return { main: unknownScreen("입시", p.slice(1).join("/"), [], { href: href(app.ws, "admission", sel), label: "학생 화면으로" })! };
   return { side: page ? admNav(app, sel) : essay ? undefined : sel ? side(app, sel) : admNav(app, "list"), main: page ?? (!sel ? listMain(app) : p[1] === "report" ? reportMain(app, sel, p[2] ?? "", p[3] ?? "")
     : p[1] === "interview" ? iqMain(app, sel, Number(p[2])) : p[1] === "basis" ? basisMain(app, sel, Number(p[2] ?? 0))
     : essay ? (p[3] === "view" ? essayViewMain(app, sel, Number(p[2])) : essayMain(app, sel, Number(p[2]))) : studentMain(app, sel)) };
@@ -177,6 +187,8 @@ function listMain(app: App): TemplateResult {
   const views = html`<div class="seg" role="tablist" aria-label="표 보기">${([["diag", "생기부 진단"], ["sci", "합격·링크"], ["essay", "자소서"], ["iq", "예상질문"]] as const).map(([v, l]) =>
     html`<button role="tab" aria-selected=${L.view === v ? "true" : "false"} class=${L.view === v ? "on" : ""} @click=${() => { L.view = v; L.tbl.sort = ""; EL.err = ""; IL.err = ""; app.redraw(); }}>${l}</button>`)}</div>`;
   return html`${head({ title: "학생 현황", chips: html`<span class="chip info">${iq ? "예상질문" : es ? "자소서" : sci ? "합격·링크" : "생기부 진단"}</span><span class="chip info">${what}</span><span class="chip">${list.length}명</span>`, cond: cond(app),
+    // 합격·링크 보기: 합불은 고르면 바로 저장 — 머리 오른쪽 공용 저장 표시(화면_기준 4-5)
+    save: sci ? passSave() : undefined,
     // 새 학생 여러 명을 한 번에(학생 › 학생 등록 › 여러 명, 입시 등록까지 함께 — 원본 생기부분석 '학생 등록(여러 명)')
     actions: can(app, "students", "editor") ? html`<a class="btn" href=${href(app.ws, "students", "new", "many")}>학생 여러 명 등록</a>` : undefined })}
     <div class="content">
@@ -192,7 +204,7 @@ function listMain(app: App): TemplateResult {
       ${L.data.ai || es || iq ? nothing : html`<div class="callout al-in" role="status">AI 키가 아직 없어 생기부 업로드·진단을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.</div>`}
       ${iq && IL.err ? html`<div class="callout al-in" role="status">${IL.err}</div>` : nothing}
       ${es && EL.err ? html`<div class="callout al-in" role="status">${EL.err}</div>` : nothing}
-      <div class="card" style="overflow:auto">
+      <div class="card adm-list">
         ${table(sci || es || iq ? [...list].sort((a, b) => Number(a.is_reference) - Number(b.is_reference)) : list, cols, L.tbl, { redraw: app.redraw, onRow: (r) => (iq ? go(app.ws, "admission", r.student_id, "interview", String(r.track_id)) : es ? go(app.ws, "admission", r.student_id, "essay", String(r.track_id)) : void (location.hash = withQ(href(app.ws, "admission", r.student_id), qOf()))),
           empty: all.length ? "조건에 맞는 학생이 없습니다." : "입시 관리 학생이 없습니다. 학생 › 학생 한 명 › 구분에서 '영재학교·과학고' 입시 관리 대상으로 등록하세요." })}
       </div>

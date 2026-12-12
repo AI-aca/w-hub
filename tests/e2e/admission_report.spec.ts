@@ -156,7 +156,7 @@ for (const [who, mode] of [["rp-vw@test.kr", "parent"], ["rp-vw@test.kr", "teach
 
 test("교사(열람): 관리자용 못 엶(서버가 막음)·인쇄/PDF 단추 없음·인쇄하면 안내 한 줄·합격자 근거 창", async ({ page }) => {
   await open(page, "rp-vw@test.kr", rep(S.id1, "teacher"));
-  await expect(page.getByRole("button", { name: "PDF 다운로드" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "PDF로 저장" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "인쇄" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "조언 다시 만들기" }), "조언 다시 만들기는 관리만").toHaveCount(0);
   await page.getByRole("tab", { name: "관리자용" }).click();
@@ -204,10 +204,10 @@ test("학부모용: 인쇄(확인 → 문서 제목 = 파일 이름) · PDF 내�
   await shot(page, "08_인쇄모양_학부모용");
   await page.emulateMedia({ media: "screen" });
   // PDF
-  await page.getByRole("button", { name: "PDF 다운로드" }).click();
-  await expect(page.getByRole("dialog")).toContainText("학부모용 진단지입니다. PDF 다운로드하시겠습니까?");
+  await page.getByRole("button", { name: "PDF로 저장" }).click();
+  await expect(page.getByRole("dialog")).toContainText("학부모용 진단지입니다. PDF로 저장하시겠습니까?");
   const dl = page.waitForEvent("download", { timeout: 60_000 });
-  await page.getByRole("dialog").getByRole("button", { name: "PDF 다운로드" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "PDF로 저장" }).click();
   const d = await dl;
   expect(d.suggestedFilename()).toBe("[리포트] 가상가 가상중 2학년 1학기까지.pdf");
   const buf = readFileSync(await d.path());
@@ -233,7 +233,7 @@ test("학부모용: 인쇄(확인 → 문서 제목 = 파일 이름) · PDF 내�
     return n / (200 * 283);
   }, buf.subarray(s, e).toString("base64"));
   expect(ink, "PDF 첫 쪽이 비어 있지 않음").toBeGreaterThan(0.03);
-  await expect(page.getByRole("button", { name: "PDF 다운로드" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "PDF로 저장" })).toBeEnabled();
 });
 
 test("관리: 조언 다시 만들기(확인 → 만드는 중 → 끝나면 새로 읽음, 가짜 작업 응답) · 좁은 화면", async ({ page }) => {

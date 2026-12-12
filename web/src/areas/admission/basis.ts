@@ -47,9 +47,9 @@ export function basisMain(app: App, sid: string, id: number): TemplateResult {
       @change=${(e: Event) => go(app.ws, "admission", sid, "basis", (e.target as HTMLSelectElement).value)}>
       ${d.list.map((x) => html`<option value=${String(x.id)} ?selected=${x.id === b.id}>${ymdhm(x.created_at)} · ${x.total ?? "-"}점${x.missing_terms ? " 🚨" : ""}</option>`)}</select></div>` : nothing}
     <div class="card" style="margin-bottom:12px" aria-label="채점 요약"><div class="cb" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-      <div style="flex:1;min-width:220px"><h3 style="margin:0 0 4px;font-size:16px">${s ? label(s) : ""} 학생 (${s ? sch(s.school_name) || "학교 미입력" : ""} / 지원: ${target || "미정"})</h3>
+      <div style="flex:1;min-width:220px"><h3 style="margin:0 0 4px;font-size:14px">${s ? label(s) : ""} 학생 (${s ? sch(s.school_name) || "학교 미입력" : ""} / 지원: ${target || "미정"})</h3>
         <span class="note">평가일시: ${ymdhm(b.created_at)}</span></div>
-      <div style="text-align:right"><b style="font-size:20px;color:var(--accent)">${b.total ?? 0}점${b.missing_terms ? " 🚨" : ""}</b>
+      <div style="text-align:right"><b style="font-size:22px;color:var(--accent)">${b.total ?? 0}점${b.missing_terms ? " 🚨" : ""}</b>
         ${b.missing_terms ? html`<div class="note">🚨 성적이 빠진 학기를 만점으로 본 점수입니다</div>` : nothing}</div>
     </div></div>
     <div class="card" style="margin-bottom:12px" aria-label="AI 종합 평가 리포트"><div class="ch"><h3>AI 종합 평가 리포트</h3></div>

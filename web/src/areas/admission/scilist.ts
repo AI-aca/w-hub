@@ -6,9 +6,10 @@
 //   링크·문자: 서버가 링크 값을 주면 화면이 주소(지금 사이트 주소?student=값, 52번 D-20 B안)와 원본 문구를 만들어 복사한다. 참고용 학생·끝낸 학생은 '-'(원본과 같음).
 //   [입시 정보]: 지원학교·수학/과학 담당·참고용(입력 이상), 입시 학년도·입시 관리 끝내기/다시 관리·새 링크(관리). 이름·학교·센터·연락처는 [학생]에서 고친다(같은 정보를 두 곳에 두지 않음).
 import { html, nothing, type TemplateResult } from "lit-html";
-import { api } from "../../shared/core/api";
+import { api, ApiError } from "../../shared/core/api";
 import { href } from "../../shared/core/route";
-import { ask, errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { ask, errMsg, leavingPage, openDialog, toast, ymd } from "../../shared/ui/ui";
+import { type SaveSt, saveState } from "../../shared/ui/save_state";
 import type { Col } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
@@ -33,31 +34,54 @@ export const schoolOf = (r: Row, k: SciKind = L.kind) => (k === "gifted" ? r.gif
 /** 링크·문자가 없는 학생(원본 '-') */
 const noLink = (r: Row) => r.is_reference || r.track_status !== "active" || r.student_status !== "active";
 
-async function savePass(app: App, r: Row, k: PassKey, v: string): Promise<void> {
+/** 합불 자동 저장 상태(공용 저장 표시, 화면_기준 4-5): 서버가 답한 뒤에만 '저장됨'. n = 보내고 답을 기다리는 수 */
+const PS = { st: "" as SaveSt, n: 0, err: "", retry: null as (() => void) | null };
+/** 저장 중에 창을 닫으려 하면 경고(화면_기준 4-5) */
+addEventListener("beforeunload", (e) => { if (PS.n && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
+/** 머리 오른쪽 저장 표시(합격·링크 보기에서만 view.ts 가 head({ save })에 넣는다). '저장 안 됨'을 누르면 고른 값을 최신 줄에 다시 보낸다(충돌이면 다시 보내지 않음) */
+export const passSave = (): TemplateResult | typeof nothing => saveState(PS.st, { retry: PS.retry ?? undefined, detail: PS.err });
+
+/** baseVer = 사람이 값을 고를 때 화면에 있던 줄의 ver. [저장 안 됨]으로 다시 보낼 때도 이 값을 그대로 보낸다 —
+ *  실패와 다시 보내기 사이에 다른 선생님이 같은 학생 합불을 바꿨으면 서버 ver 검사(409)가 잡아 남의 값을 덮지 않는다(PR #110 검수 중간) */
+async function savePass(app: App, r: Row, k: PassKey, v: string, baseVer: number = r.ver): Promise<void> {
+  PS.n++; PS.st = "saving"; PS.err = ""; PS.retry = null; app.redraw();
   try {
-    const p = await api<Pick<Row, "ver" | PassKey>>("admPassSave", { track_id: r.track_id, key: k, value: v, ver: r.ver });
+    const p = await api<Pick<Row, "ver" | PassKey>>("admPassSave", { track_id: r.track_id, key: k, value: v, ver: baseVer });
     Object.assign(r, p);
+    // 같이 보낸 다른 칸이 그사이 실패했으면 '저장 안 됨'을 그대로 둔다
+    PS.n--; if (!PS.n && (PS.st as SaveSt) !== "failed") PS.st = "saved";
   } catch (e) {
-    toast(`합불 상태 저장 실패: ${errMsg(e)}`, "bad");
+    PS.n--; PS.st = "failed";
+    if (e instanceof ApiError && e.code === "conflict") {
+      // 동시 수정(서버 ver 검사 409): 남의 값을 덮어쓰지 않는다 — 최신 값을 다시 불러와 보이고, 확인한 뒤 다시 고르게 한다
+      PS.err = `다른 선생님이 먼저 ${label(r)} 학생의 합불을 바꿨습니다. 최신 값을 다시 불러왔으니 확인한 뒤 다시 골라 주세요.`;
+      PS.retry = null; // 앞서 실패한 다른 칸의 다시 보내기 단추도 남기지 않는다(새 값을 본 뒤 다시 고르게)
+      toast(PS.err, "bad");
+    } else {
+      PS.err = `합불 상태 저장 실패: ${errMsg(e)}`;
+      toast(PS.err, "bad");
+      // 다시 시도 = 새로 불러온 같은 학생 줄에 같은 값을, 처음 고를 때의 ver(baseVer)로 보낸다(그사이 바뀌었으면 409 → 충돌 안내)
+      PS.retry = () => { const n = L.data?.rows.find((x) => x.track_id === r.track_id); if (n) void savePass(app, n, k, v, baseVer); else toast("목록을 다시 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.", "bad"); };
+    }
     L.data = null; void loadList(app);
   }
   app.redraw();
 }
-/** 합불 칸 너비(두 구분에서 같게 — 구분을 바꿔도 표가 출렁이지 않게). 칸 이름 '영재학교 1차'보다 넓다 */
-const PASS_W = "width:88px";
+/** 합불 칸 너비(두 구분에서 같게 — 구분을 바꿔도 표가 출렁이지 않게). 칸 이름 '영재학교 1차'보다 넓고, '과학고 지원 안 함' 알림이 칸 안에서 두 줄로 들어간다(6-A) */
+const PASS_W = "width:112px";
 /** 꺾이지 않는 글(학년도·센터·학생·현재 학교) */
 const one = (t: TemplateResult | string) => html`<span style="white-space:nowrap">${t}</span>`;
 function passCell(app: App, r: Row, k: PassKey): TemplateResult {
   const kind = kindOf(k), [first, , fin] = kindKeys(kind);
   if (skipped(r, k)) {
-    // 영재학교 최종 합격 → 과학고 지원 안 함: 1차 자리에 줄마다 한 번만, 2차·최종 자리까지 이어 한 줄로(칸을 넓히지 않음 — 글은 칸 밖으로 넘쳐 보임).
+    // 영재학교 최종 합격 → 과학고 지원 안 함: 1차 자리에 줄마다 한 번만. 글은 칸 안에서 줄을 바꿔 칸 밖(2차·최종 자리)으로 넘치지 않는다(6-A, 화면_기준 4-3·5-5).
     //   사람이 넣어 둔 과학고 값(합·불)이 있으면 지우지 않고 한 번만 알린다('대기'는 아직 정하지 않은 값이라 알리지 않음)
-    if (k !== first) return html`<div style=${PASS_W}></div>`;
+    if (k !== first) return html`<div style=${PASS_W}><span class="note" aria-hidden="true">-</span></div>`;
     const kept = kindKeys(kind).filter((x) => r[x] === "합" || r[x] === "불");
     const what = kept.map((x) => `${PASS_KO[x].replace(/^과학고 | 합불$/g, "")} ${r[x]}`).join(" · ");
-    return html`<div style="${PASS_W};white-space:nowrap;display:grid;gap:4px;justify-items:start"><span class="chip info">${SCI_SKIPPED}</span>${kept.length
+    return html`<div style="${PASS_W};white-space:normal;word-break:keep-all;display:grid;gap:4px;justify-items:start"><span class="chip info wrap" style="border-radius:8px">${SCI_SKIPPED}</span>${kept.length
       // 남은 값은 글로 바로 보인다(마우스를 올리지 않아도 — 휴대폰·키보드, 검수 낮음 12-09)
-      ? html`<span class="chip warn" aria-label=${`${label(r)} 과학고 칸에 값이 남아 있습니다: ${what}`}>과학고 칸에 값이 남아 있습니다</span>
+      ? html`<span class="chip warn wrap" style="border-radius:8px" aria-label=${`${label(r)} 과학고 칸에 값이 남아 있습니다: ${what}`}>과학고 칸에 값이 남아 있습니다</span>
         <span class="note" aria-hidden="true">남은 값: ${what}</span>`
       : nothing}</div>`;
   }
@@ -73,21 +97,31 @@ function passCell(app: App, r: Row, k: PassKey): TemplateResult {
 }
 
 /** 서버에서 링크 값 → 주소(지금 사이트 주소 + ?student=값) */
-async function linkOf(r: Row, o: { renew?: boolean; sms?: boolean } = {}): Promise<{ url: string; notice: string }> {
-  const t = await api<{ token: string; notice: string }>("admLink", { track_id: r.track_id, ...o });
-  return { url: essayLink(location.origin + location.pathname, t.token), notice: t.notice };
+async function linkOf(r: Row, o: { renew?: boolean; sms?: boolean } = {}): Promise<{ url: string; notice: string; until: string }> {
+  const t = await api<{ token: string; notice: string; expires_at?: string }>("admLink", { track_id: r.track_id, ...o });
+  return { url: essayLink(location.origin + location.pathname, t.token), notice: t.notice, until: ymd(t.expires_at) };
 }
+/** 링크가 열리는 마지막 날(서버 expires_at, 공용 날짜 형식) — 복사 알림 끝에 붙인다 */
+const untilNote = (until: string) => (until ? ` 이 링크는 ${until}까지 열립니다.` : "");
 async function copy(text: string, ok: string): Promise<void> {
   try { await navigator.clipboard.writeText(text); toast(ok, "ok"); } catch { toast("복사하지 못했습니다. 브라우저의 클립보드 권한을 확인해 주세요.", "bad"); }
 }
 async function copyLink(r: Row): Promise<void> {
-  try { await copy((await linkOf(r)).url, "배포용 개별 링크가 복사되었습니다."); } catch (e) { toast(errMsg(e), "bad"); }
+  try { const l = await linkOf(r); await copy(l.url, "배포용 개별 링크가 복사되었습니다." + untilNote(l.until)); } catch (e) { toast(errMsg(e), "bad"); }
 }
 async function copySms(app: App, r: Row): Promise<void> {
   try {
     const l = await linkOf(r, { sms: true });
-    await copy(smsText(cn(app, r.center_id), r.name, l.url, l.notice), "배포용 문자 내용과 링크가 복사되었습니다. 카카오톡이나 문자 앱에 붙여넣기 하세요.");
+    await copy(smsText(cn(app, r.center_id), r.name, l.url, l.notice), "배포용 문자 내용과 링크가 복사되었습니다. 카카오톡이나 문자 앱에 붙여넣기 하세요." + untilNote(l.until));
   } catch (e) { toast(errMsg(e), "bad"); }
+}
+/** 입시 관리 끝내기 결과 알림(서버 links_closed = 막은 학생 링크 수). 같은 학생의 다른 학년도 입시 관리가 남아 있으면 링크는 그대로 열린다(링크는 학생 단위) */
+function hideNote(r: Row, hide: boolean, closed: number): string {
+  if (!hide) return "다시 관리합니다. 막힌 링크는 되살아나지 않으니 링크를 새로 복사해 보내 주세요.";
+  if (closed > 0) return `입시 관리를 끝냈습니다. 학생 링크 ${closed}개를 막았습니다.`;
+  const other = (L.data?.rows ?? []).some((x) => x.student_id === r.student_id && x.track_id !== r.track_id && x.track_status === "active");
+  return other ? "입시 관리를 끝냈습니다. 이 학생의 다른 학년도 입시 관리가 남아 있어 학생 링크는 그대로 열려 있습니다."
+    : "입시 관리를 끝냈습니다. 열려 있던 학생 링크가 없어 막은 링크는 없습니다.";
 }
 
 /** '합격·링크' 보기의 표 칸 */
@@ -134,7 +168,7 @@ export function editDialog(app: App, r: Row): void {
     ${inp("과학고 지원학교", f.target, (x) => { f.target = x; }, { max: 60, list: "adm-schools" })}
     <div class="note">영재학교와 과학고는 시험 기간이 달라 둘 다 지원할 수 있습니다. 영재학교 최종 합격이면 과학고에는 지원하지 않습니다.</div>
     <datalist id="adm-schools">${schools.map((s) => html`<option value=${s}></option>`)}</datalist>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:8px">
       ${inp("수학 담당 강사", f.math, (x) => { f.math = x; })}${inp("과학 담당 강사", f.sci, (x) => { f.sci = x; })}</div>
     <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.ref} @change=${(e: Event) => { f.ref = (e.target as HTMLInputElement).checked; }}>
       참고용 학생(목록 맨 뒤, 링크·문자 없음)</label>
@@ -148,12 +182,13 @@ export function editDialog(app: App, r: Row): void {
       const msg = hide ? "이 학생의 입시 관리를 끝내시겠습니까?\n끝내면 학생 링크가 막히고 입시 학생 목록에서 빠집니다('끝냄'). 학생 정보와 입시 자료는 삭제하지 않습니다('끝낸 학생도 보기'로 다시 볼 수 있음)."
         : "이 학생을 다시 관리하시겠습니까?\n다시 목록에 보입니다. 막힌 링크는 되살아나지 않으니 링크를 새로 복사해 보내 주세요.";
       if (!await ask(hide ? "입시 관리 끝내기" : "다시 관리", msg, hide ? "끝내기" : "다시 관리")) return;
-      await api("admHide", { track_id: r.track_id, hidden: hide, track_ver: r.track_ver });
-      toast("처리되었습니다.", "ok"); close(); reload();
+      const res = await api<{ links_closed?: number }>("admHide", { track_id: r.track_id, hidden: hide, track_ver: r.track_ver });
+      toast(hideNote(r, hide, Number(res.links_closed ?? 0)), "ok"); close(); reload();
     }, redraw)}>${r.track_status === "active" ? "입시 관리 끝내기" : "다시 관리"}</button>
     ${noLink(r) ? nothing : html`<button class="btn" ?disabled=${f.busy} @click=${() => run(async () => {
       if (!await ask("새 링크 만들기", "새 링크를 만들면 지금까지 보낸 링크는 바로 막힙니다. 새 링크는 복사되니 학생에게 다시 보내 주세요.", "새 링크 만들기")) return;
-      await copy((await linkOf(r, { renew: true })).url, "새 링크를 만들어 복사했습니다. 앞 링크는 이제 열리지 않습니다.");
+      const l = await linkOf(r, { renew: true });
+      await copy(l.url, "새 링크를 만들어 복사했습니다. 앞 링크는 이제 열리지 않습니다." + untilNote(l.until));
     }, redraw)}>새 링크 만들기</button>`}` : nothing}
     <div class="sp"></div>
     <button class="btn" @click=${close}>닫기</button>
