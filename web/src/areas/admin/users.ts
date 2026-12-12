@@ -8,6 +8,7 @@ import { type Col, table, type TableState } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { BAD, changedBox, fieldMsg, type FormErr, formErr, showChanged, showErr, topMsg } from "./form";
+import "./admin.css";
 
 interface Mem { workspace_id: string; area: string; role: Exclude<Role, "owner">; center_ids: number[] | null }
 interface User { email: string; name: string; is_owner: boolean; status: "approved" | "pending" | "blocked"; created_at: string; last_login: string | null; last_seen: string | null; memberships: Mem[]; stamp: string }
@@ -126,21 +127,23 @@ function editUser(app: App, u: User | null): void {
   };
   const del = async (close: () => void, redraw: () => void) => {
     if (!u) return;
-    // 지울 수 없는 원장 계정은 확인 창을 띄우지 않고 창 안에서 까닭을 알린다(SV6)
-    if (guard) { err = { msg: `삭제할 수 없습니다. ${guard}`, field: "" }; redraw(); showErr(dlg, err); return; }
+    // 지울 수 없는 원장 계정은 확인 창을 띄우지 않고 창 안에서 까닭을 알린다(SV6). 까닭(guard)은 같은 안내 카드 안에 이어서 보인다
+    if (guard) { err = { msg: "삭제할 수 없습니다.", field: "" }; redraw(); showErr(dlg, err); return; }
     if (!(await ask("계정 삭제", `${u.email} 계정을 삭제할까요? 이 사람이 입력한 자료는 남습니다.`, "삭제"))) return;
     // 창을 연 뒤 다른 창이 이 계정을 바꿨으면 서버가 지우지 않고 알린다(검수 R-13)
     try { await api("userDelete", { email: u.email, stamp }); toast("삭제했습니다.", "ok"); close(); await loadUsers(app); } catch (e) { fail(e, redraw); }
   };
   openDialog(dlg, (close, redraw) => {
     // 원장 보호 계정을 원장 해제·승인 밖 상태로 바꾸려 하면 안내를 빨갛게(저장해도 거절됨)
-    const risky = !!guard && (!f.is_owner || f.status !== "approved");
+    // 원장 보호 계정에서 칸을 모르는 거절(서버 400·삭제 막음)은 따로 쌓지 않고 이 안내 카드 하나에 합친다(검수 낮음 2)
+    const merged = !!guard && !!err && !err.field;
+    const risky = !!guard && (merged || !f.is_owner || f.status !== "approved");
     return html`<div class="db">
       ${changedBox("user-changed", changed, () => reopen(close, redraw))}
-      ${topMsg(err)}
+      ${merged ? nothing : topMsg(err)}
       ${guard ? html`<div class="card" data-testid="owner-guard" data-risky=${risky ? "true" : "false"} role=${risky ? "alert" : "note"}
         style=${`margin-bottom:12px;border-color:var(${risky ? "--bad" : "--warn"});background:var(${risky ? "--bad-soft" : "--warn-soft"})`}><div class="cb">
-        <b>${guard}</b>${risky ? html`<div style="margin-top:4px">이대로 저장하면 거절됩니다. 원장 권한을 켜고 상태를 '승인'으로 두세요.</div>` : nothing}</div></div>` : nothing}
+        ${merged ? html`<b data-testid="form-error">${err!.msg}</b><div style="margin-top:4px">${guard}</div>` : html`<b>${guard}</b>`}${risky && !merged ? html`<div style="margin-top:4px">이대로 저장하면 거절됩니다. 원장 권한을 켜고 상태를 '승인'으로 두세요.</div>` : nothing}</div></div>` : nothing}
       <div class="form">
         <label class="fld"><span>이메일(구글 계정)</span><input data-f="email" aria-invalid=${err?.field === "email" ? "true" : "false"} style=${err?.field === "email" ? BAD : ""}
           .value=${f.email} ?disabled=${!!u} @input=${(e: Event) => { f.email = (e.target as HTMLInputElement).value; }}>${fieldMsg(err, "email")}</label>

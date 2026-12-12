@@ -6,6 +6,8 @@
 .org-empty{padding:8px}
 @media (max-width:767px){
   .org-grid{grid-template-columns:minmax(0,1fr)}
+  /* 계정 편집 창 권한 줄: 좁은 화면에서 이름·단계·센터를 한 열로(390px 에서 오른쪽 잘림 없게) */
+  .perm-row{grid-template-columns:minmax(0,1fr);gap:6px}
 }
 
 /* 변경 기록 */

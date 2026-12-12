@@ -7,7 +7,7 @@ import { errMsg } from "../../shared/ui/ui";
 export interface FormErr { msg: string; field: string }
 // 서버 문구(supabase/functions/api/areas/admin/actions.ts) → 칸. 이름 겹침(센터·학교·강사)과 강사 이메일 겹침(SV5)도 그 칸에 붙인다.
 const FIELD_OF: [RegExp, string][] = [
-  [/^((센터|학교|강사) )?이름(은|을)/, "name"], [/^같은 (센터에 같은 )?이름의/, "name"], [/^'.*' 은\(은\) 다른 센터/, "name"],
+  [/^((센터|학교|강사) )?이름(은|을)/, "name"], [/^같은 (센터에 같은 )?이름의/, "name"], [/^'.*' 은\(는\) 다른 센터/, "name"],
   [/^메모는/, "memo"], [/^과목/, "subjects"], [/^연락처/, "phone"],
   [/^(이메일|등록된 계정의 이메일)/, "email"], [/^이미 .* 강사에 연결된 계정/, "email"],
 ];

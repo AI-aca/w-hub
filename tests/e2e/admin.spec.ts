@@ -75,11 +75,26 @@ test("계정·권한 SV6: 내 계정은 원장 해제·삭제 전에 안내, 거
   await d.getByRole("button", { name: "저장" }).click();
   await expect(d.getByTestId("form-error")).toContainText("자기 자신의 원장 권한");
   await expect(d).toBeVisible(); // 창을 닫지 않음
+  // 거절 까닭은 원장 보호 안내 카드 하나에 합쳐 보인다(빨간 카드 두 개를 쌓지 않음, 검수 낮음 2)
+  await expect(d.locator("[role=alert]")).toHaveCount(1);
+  await expect(g.getByTestId("form-error")).toHaveCount(1);
+  // 390px: 권한 줄(단계 고르기)이 창 오른쪽 밖으로 잘리지 않는다(검수 참고 1). 내 계정은 원장이라 권한 줄이 없어 원장 칸을 끈 지금 본다
+  await page.setViewportSize({ width: 390, height: 844 });
+  const cut = await d.evaluate((dl) => {
+    const box = dl.getBoundingClientRect();
+    return [...dl.querySelectorAll(".perm-row .seg, .perm-row .cens")].filter((e) => e.getBoundingClientRect().width > 0)
+      .map((e) => Math.round(e.getBoundingClientRect().right - box.right)).filter((x) => x > 0);
+  });
+  expect(await d.locator(".perm-row .seg").count()).toBeGreaterThan(0);
+  expect(cut).toEqual([]);
+  await page.setViewportSize({ width: 1360, height: 860 });
   await shot2(page, "c02_원장보호_거절");
   // 삭제: 확인 창 없이 창 안에서 까닭
   await d.getByRole("button", { name: "삭제" }).click();
   await expect(page.getByRole("dialog", { name: "계정 삭제" })).toHaveCount(0);
   await expect(d.getByTestId("form-error")).toContainText("삭제할 수 없습니다");
+  await expect(d.locator("[role=alert]")).toHaveCount(1);
+  expect((await g.innerText()).split("내 계정입니다").length - 1).toBe(1); // 같은 문장이 두 번 나오지 않음
   await d.getByRole("button", { name: "취소" }).click();
   // 원장 권한은 그대로
   expect((await call(page.request, "userList")).users.find((u: J) => u.email === "owner@test.kr").is_owner).toBe(true);
@@ -171,6 +186,13 @@ test("센터·학교·강사 SV5: 강사 이메일 겹침·이름 겹침은 그 
   await c.getByLabel("이름 (40자까지)").fill(first);
   await c.getByRole("button", { name: "저장" }).click();
   await expect(c.getByTestId("form-error")).toHaveAttribute("data-field", "name");
+  await expect(c.locator("[data-f=name]")).toBeFocused();
+  // 다른 센터의 옛 이름(시험 가명 '달빛')과 겹침(서버 centers_alias_clash) → 이름 칸 아래(검수 낮음 1)
+  await c.getByLabel("이름 (40자까지)").fill("달빛");
+  await c.getByRole("button", { name: "저장" }).click();
+  const ae = c.getByTestId("form-error");
+  await expect(ae).toContainText("은(는) 다른 센터");
+  await expect(ae).toHaveAttribute("data-field", "name");
   await expect(c.locator("[data-f=name]")).toBeFocused();
   await c.getByRole("button", { name: "취소" }).click();
 });
