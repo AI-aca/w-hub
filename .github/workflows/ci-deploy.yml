@@ -3,18 +3,20 @@ name: 검사 및 배포
 
 on:
   push:
-    branches: [main]
+    branches: [main, redesign]
   pull_request:
   workflow_dispatch:
 
+# 기본은 읽기만. 화면 올리기 권한(pages·id-token)은 main 에서만 도는 build-pages·deploy 작업에만 준다.
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
-# 배포(main)는 한 줄로 서서 차례로 돈다. PR 검사는 PR 마다 따로 돈다(예전에는 모두 한 줄이라 PR 여러 개가 겹치면 기다리던 검사가 취소됐다).
+# 배포(main)는 'pages' 줄, 통합 가지(redesign)는 'branch-redesign' 줄로 나눠 서로 막지 않는다(합친 커밋마다 증거가 남도록 취소하지 않음).
+# PR 검사는 PR 마다 따로 돌고, 새 커밋이 올라오면 이전 실행을 취소한다.
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'pages' }}
+  group: >-
+    ${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number)
+        || (github.ref == 'refs/heads/main' && 'pages' || format('branch-{0}', github.ref_name)) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -45,6 +47,8 @@ jobs:
           (cd tools/live-check && npx deno check admission.ts && npx deno lint)
       - name: 구조 검사(위반 표본 포함)
         run: npm run check
+      - name: 배포 도구 단위 시험(가짜 CLI, 실서버 접근 없음)
+        run: node tools/deploy_test.mjs
       - name: 시험 DB 준비
         run: psql -q -v ON_ERROR_STOP=1 -c "create role anon nologin; create role authenticated nologin;"
       - name: 서버 시험
@@ -112,9 +116,13 @@ jobs:
   # 화면 만들기와 올리기를 다른 작업으로 나눈다(GitHub 권장 방식).
   # 한 작업 안에서 올린 직후 바로 배포하면 'github-pages 묶음을 찾지 못함'이 가끔 나서.
   build-pages:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     needs: test
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -133,8 +141,12 @@ jobs:
         with: { path: dist }
 
   deploy:
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     needs: build-pages
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
