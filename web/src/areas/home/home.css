@@ -1,0 +1,43 @@
+/* 홈(첫 화면) 전용: 지금 바로 할 일 · 이어서 하기 · 내 계정 메뉴의 내 권한. 길이는 px 만(화면_기준 4-1), 색은 app.css 토큰만. */
+
+/* 두 묶음: 넓으면 할 일(넓게) + 이어서 하기(좁게), 1100px 아래는 위아래 */
+.home-cols{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px;align-items:start}
+@media (max-width:1100px){.home-cols{grid-template-columns:minmax(0,1fr)}}
+.home-none{color:var(--mute);font-size:13.5px;padding:22px 16px;text-align:center;word-break:keep-all}
+.home-retry{margin-top:12px}
+
+/* 지금 바로 할 일: 묶음마다 제목 + 건수 · 줄(최대 5) · 모두 보기 */
+.ht-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.ht-g{border:1px solid var(--line2);border-radius:8px;padding:10px 12px;min-width:0;display:flex;flex-direction:column}
+.ht-h{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.ht-h h4{margin:0;font-size:13.5px;font-weight:700;word-break:keep-all}
+.ht-list{list-style:none;margin:0;padding:0}
+.ht-list li+li{border-top:1px solid var(--line2)}
+.ht-list a,.hr-list a{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px;row-gap:2px;padding:7px 2px;min-height:34px;box-sizing:border-box;color:inherit;text-decoration:none;word-break:keep-all}
+.ht-list a:hover b,.hr-list a:hover b{text-decoration:underline}
+.ht-list b,.hr-list b{font-size:13.5px;font-weight:600}
+.ht-list span{font-size:12px;color:var(--mute)}
+.ht-more{margin-top:auto;padding-top:8px;font-size:12px;font-weight:600;color:var(--brand);text-decoration:none;align-self:flex-start}
+.ht-more:hover{text-decoration:underline}
+
+/* 이어서 하기: 최근 내가 고친 것 3건 */
+.hr-list{list-style:none;margin:0;padding:4px 16px 8px}
+.hr-list li+li{border-top:1px solid var(--line2)}
+.hr-list b{flex:1 1 100%}
+.hr-did{font-size:12px;color:var(--ink2)}
+.hr-at{font-size:12px;color:var(--mute)}
+
+/* 내 계정 메뉴(.me .pop) 안의 내 권한. 창은 화면 밖으로 나가지 않게(390px 포함) 넓이·높이를 화면에 맞춘다 */
+.top .me .pop{width:300px;max-width:calc(100vw - 20px);max-height:calc(100vh - 120px);overflow-y:auto;box-sizing:border-box}
+.myperm{padding:8px 8px 10px;border-bottom:1px solid var(--line2);margin-bottom:6px}
+.myperm .mp-h{font-size:12px;font-weight:700;color:var(--ink);margin-bottom:6px;display:flex;align-items:baseline;gap:6px}
+.myperm .mp-h span{font-weight:600;color:var(--mute)}
+.myperm .mp-all,.myperm .mp-none{margin:0;font-size:13.5px;color:var(--ink);word-break:keep-all}
+.myperm .mp-none{font-size:12px;color:var(--mute)}
+.myperm .mp-list{list-style:none;margin:0;padding:0}
+.myperm .mp-list li{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px;row-gap:2px;padding:5px 0;font-size:12px;word-break:keep-all}
+.myperm .mp-list li+li{border-top:1px solid var(--line2)}
+.myperm .mp-list b{font-size:13px;font-weight:600;color:var(--ink);flex:1 1 auto}
+.myperm .mp-r{font-weight:700;color:var(--ink2);white-space:nowrap}
+.myperm .mp-r small{font-size:11px;font-weight:600;color:var(--mute);margin-left:4px}
+.myperm .mp-c{flex:1 1 100%;color:var(--mute)}
