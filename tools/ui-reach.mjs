@@ -6,9 +6,10 @@
 //   - 비고(note)에 서버 액션 이름이 있으면 그 액션을 부르는 web/src 파일을 찾고, 파일 → 화면(SCREEN 표)으로 바꾼다. 부르는 곳이 없으면 '화면에서 못 닿음'.
 //   - 비고에 '대신'·'대체'·'바꿈'·'로 바꿔'·'한 곳' 이 있으면 '합쳐짐·바뀜'(먼저 봄), 그 밖에 '만들지 않음'·'두지 않음' 이면 '뺌(이유 있음)'.
 //   - 누르는 횟수 = 홈에서 위 메뉴(1) + 왼쪽 항목·탭(1) + 그 화면의 단추(1) + 창 안 단추(+1). 같은 화면 안이면 단추 1번.
+// 다른 도구에서 쓰기: import { judge, reachReport, legacy } from "./ui-reach.mjs" (tools/quality-facts.mjs 가 판정을 그대로 다시 쓴다). 불러오기만 하면 표를 찍지 않는다.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const walk = (d) => readdirSync(d).flatMap((f) => (statSync(join(d, f)).isDirectory() ? walk(join(d, f)) : [join(d, f)]));
@@ -49,11 +50,8 @@ const actions = fm.actions.map((a) => a.action);
 const callers = (a) => src.filter(([, s]) => new RegExp(`["'\`]${a}["'\`]`).test(s)).map(([f]) => f);
 const esc = (s) => String(s ?? "").replace(/\|/g, "／").replace(/\n/g, " ");
 
-const sites = process.argv.slice(2).length ? process.argv.slice(2) : ["모의고사", "내신(문항 분석·학생 성적)", "2028 영재학교반"];
-const rows = fm.legacy.filter((o) => sites.includes(o.site));
-const count = {};
-const out = [];
-for (const o of rows) {
+/** 옛 기능 한 줄의 판정: 판정 · 닿는 화면 · 누르는 횟수(홈부터) · 코드 파일 */
+export function judge(o) {
   const note = o.note ?? "";
   const acts = actions.filter((a) => new RegExp(`(^|[^A-Za-z])${a}([^A-Za-z]|$)`).test(note));
   // 액션 이름이 없으면 옛 단추·화면 글자(… 앞뒤 조각 중 가장 긴 것, 3글자 이상)를 web/src 에서 찾는다
@@ -71,9 +69,26 @@ for (const o of rows) {
   else if (acts.length) verdict = "그대로 있음";
   else if (byText.length) verdict = "그대로 있음(글자 찾음)";
   else verdict = o.to?.startsWith("core") ? "공통(로그인·관리)" : "확인 필요(코드에서 이름·글자 못 찾음)";
-  count[verdict] = (count[verdict] ?? 0) + 1;
-  out.push(`| ${esc(o.site)} | ${esc(o.feature)} | ${verdict} | ${esc(where.join(", "))} | ${clicks} | ${esc(files.map((f) => f.replace("web/src/", "")).join(", "))} | ${esc(note).slice(0, 140)} |`);
+  return { verdict, where, clicks, files };
 }
-console.log(`기능 ${rows.length}개 (${sites.join(" · ")}) — ` + Object.entries(count).map(([k, v]) => `${k} ${v}`).join(" · ") + "\n");
-console.log("| 사이트 | 옛 기능 | 판정 | 닿는 화면 | 누르는 횟수(홈부터) | 코드 위치 | feature-map 비고 |\n|---|---|---|---|---|---|---|");
-console.log(out.join("\n"));
+/** 옛 기능 여러 줄 → 판정별 개수(count) · 표 줄(lines) · 줄마다 판정(items) */
+export function reachReport(rows) {
+  const count = {}, lines = [], items = [];
+  for (const o of rows) {
+    const j = judge(o);
+    count[j.verdict] = (count[j.verdict] ?? 0) + 1;
+    items.push({ ...o, ...j });
+    lines.push(`| ${esc(o.site)} | ${esc(o.feature)} | ${j.verdict} | ${esc(j.where.join(", "))} | ${j.clicks} | ${esc(j.files.map((f) => f.replace("web/src/", "")).join(", "))} | ${esc(o.note ?? "").slice(0, 140)} |`);
+  }
+  return { count, lines, items };
+}
+export const legacy = fm.legacy;
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const sites = process.argv.slice(2).length ? process.argv.slice(2) : ["모의고사", "내신(문항 분석·학생 성적)", "2028 영재학교반"];
+  const rows = fm.legacy.filter((o) => sites.includes(o.site));
+  const { count, lines } = reachReport(rows);
+  console.log(`기능 ${rows.length}개 (${sites.join(" · ")}) — ` + Object.entries(count).map(([k, v]) => `${k} ${v}`).join(" · ") + "\n");
+  console.log("| 사이트 | 옛 기능 | 판정 | 닿는 화면 | 누르는 횟수(홈부터) | 코드 위치 | feature-map 비고 |\n|---|---|---|---|---|---|---|");
+  console.log(lines.join("\n"));
+}

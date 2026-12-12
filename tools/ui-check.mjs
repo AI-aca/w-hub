@@ -9,6 +9,8 @@
 //   word  (늘리지 않기) 화면 글자에서 같은 뜻의 다른 말을 하나로: 표(WORDS)의 '안 쓰는 말'이 파일별 개수보다 늘면 실패. 주석은 보지 않는다.
 //   ban   (엄격, 예외 0) 화면_기준 6-2 1·4: 글 칸(textarea)은 공용 부품 grow() 하나로(손잡이 없이 글 길이만큼) · CSS resize 는 none 만 ·
 //         아직 안 된 것을 드러내는 말('N단계'·'옮기는 중'·'준비 중')을 화면에 쓰지 않는다(인쇄 성적표처럼 원본 글자 그대로인 곳만 keep).
+//         html`…` 의 정적 글자(${…}·<…> 뺀 것)에 개발 글자(ver·ID·null·undefined·NaN) · 브라우저 기본 파일 칸 · 메일 앞부분을 이름 대신 쓰기(화면_기준 2-3).
+//   규칙 옵션: keep(일부러 남긴 파일 → 이유) · only(이 경로에서만 보는 규칙, 정규식) · html(html`…` 정적 글자만 본다)
 // 지금 있는 위반은 tools/ui-baseline.json 에 적혀 있다(고칠 차례: docs/계획서.md 14장 '화면 다시 만들기'). 기준 파일은 줄이기만 한다.
 import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
@@ -47,6 +49,13 @@ const WORDS = [
     keep: { "web/src/areas/analysis/paper_view.ts": "문항 리포트 그림은 원본과 글자까지 같게 맞춘 화면(paper_compare 시험이 원본과 대조) — 일부러 'No.' 그대로" } },
   { bad: /엑셀로? 저장/g, good: "엑셀로 내보내기", why: "엑셀 파일 내려받기 단추는 '엑셀로 내보내기' 하나(이미지로 저장·PDF로 저장과 구분)" },
   { bad: /<button\b(?:(?!<\/button>)[\s\S])*?(?![◀▶])\p{Extended_Pictographic}/gu, good: "글자 단추(그림 문자 없이)", why: "단추에 그림 문자(📋·🗑 등)를 넣지 않음 — 글자만(✕·★·↑·◀·▶ 같은 기호 단추는 aria-label 과 함께 허용)" },
+  // 보강 8번(2026-12-12, 화면_기준 1-2·2-1·3-0): 화면 이름 통일
+  { bad: /시험지\s*분석/g, good: "내신 기출 분석", why: "화면 이름은 '내신 기출 분석'(화면_기준 2-1)" },
+  { bad: /칸\s*기록/g, good: "바뀐 내역", why: "고친 기록 화면은 '바뀐 내역'(화면_기준 1-2) — 옛 이름 '칸 기록'을 화면 글에 쓰지 않음" },
+  { bad: /(?:왼쪽|사이드)\s*탭|(?:성적 입력|종합성적|순위별 정리|시험 목록|시험 설정|바뀐 내역|문항 입력|문항 리포트|출제 통계|기출 시험 목록|내신 설정|수업 현황|입력 현황|평가 대시보드|학생 리포트|집중관리|과목 경보)\s*탭/g,
+    good: "화면(왼쪽 화면 목록 이름 그대로)", why: "왼쪽 화면 목록의 항목은 '탭'이 아니라 '화면'(화면_기준 3-0). '탭'은 한 화면 안의 갈래(관리자용 탭·학부모용 탭)와 엑셀 시트에만" },
+  { bad: /(?<!(?:실전특강|모의고사|학생|평가|\})\s?)성적표/g, good: "실전특강 성적표", only: /^web\/src\/areas\/class\//,
+    why: "실전특강 화면에서 '성적표'만 쓰면 모의고사 성적표와 헷갈림 — '실전특강 성적표'(화면_기준 2-1)" },
 ];
 
 /** 엄격 규칙(예외 0, 기준 파일 없음) */
@@ -58,6 +67,13 @@ const BANS = [
   { bad: /옮기는 중|준비 중/g, ts: true, why: "아직 안 된 것은 숨긴다(화면_기준 1-6) — '옮기는 중'·'준비 중'을 화면에 쓰지 않는다" },
   { bad: /(?<![A-Za-z_])DB(?![A-Za-z_])/g, ts: true, why: "개발 약어 'DB'를 화면에 쓰지 않는다(화면_기준 2-3) — '저장된 자료'처럼 쉬운 말로(확인 창 글은 화면 시험이 열지 않아 여기서 막는다)" },
   { bad: /(?<!<div class="[^"]*\btbox\b[^"]*"(?: style="[^"]*")?>\s*)<table\b/g, ts: true, why: "표는 공용 표 상자 <div class=\"tbox\"> 바로 안에 둔다(화면_기준 4-3) — 좁은 화면에서 표가 그 상자 안에서만 옆으로 밀리고 본문·카드 밖으로 나가지 않게" },
+  { bad: /<input\b(?:=>|[^>])*?\btype\s*=\s*["']?file\b|\.type\s*=\s*["'`]file["'`]|setAttribute\(\s*["'`]type["'`]\s*,\s*["'`]file["'`]/g, ts: true,
+    keep: { "web/src/shared/ui/file_pick.ts": "공용 한국어 파일 고르기 부품(filePick) — 브라우저 기본 칸은 여기서만 숨겨서 쓴다" },
+    why: "브라우저 기본 파일 칸은 영어('Choose Files')로 보인다 — 공용 filePick()(shared/ui/file_pick.ts)을 쓴다(화면_기준 2-3·4-2)" },
+  { bad: /\.split\(\s*["'`]@["'`]\s*\)\s*(?:\[\s*0\s*\]|\.(?:shift|at)\(\s*0?\s*\))|\.(?:slice|substring|substr)\(\s*0\s*,\s*[\w.?]*indexOf\(\s*["'`]@["'`]\s*\)\s*\)|\.replace\(\s*\/@(?:\.\*|\.\+|\[\^@?\]\*|\\S\*)\$?\/[a-z]*\s*,\s*(["'`])\1\s*\)/g, ts: true,
+    why: "메일 앞부분(…@ 앞)을 사람 이름 대신 보이지 않는다 — 이름(user.name)을 쓴다(화면_기준 2-3)" },
+  { bad: /(?<![A-Za-z_])(?:ver|ID|null|undefined|NaN)(?![A-Za-z_])/g, ts: true, html: true,
+    why: "화면 글자에 개발 글자(ver·ID·null·undefined·NaN)를 쓰지 않는다 — 번호·빈칸·'-'·한글 상태로(화면_기준 2-3). 값은 ${…} 안에서 바꿔 보인다" },
   { bad: /\\u00a0|&nbsp;|\u00a0/g, ts: true, css: true, why: "줄이 안 나뉘는 띄어쓰기 글자(U+00A0)를 값에 넣지 않는다 — 복사·내려받기·검색에 섞임. 줄바꿈 막기는 그릴 때 nw·dt·dtcell 로" },
 ];
 
@@ -71,6 +87,34 @@ const strip = (src, css) => {
 const dropTokens = (s) => s.replace(/(:root|body\.yonsei)\s*\{[^}]*\}/g, (m) => m.replace(/[^\n]/g, " "));
 /** TS 에서 CSS 가 들어가는 곳만: style="…"·style=${…}·css 글자(.css 파일은 전부) */
 const styleParts = (s) => [...s.matchAll(/style=\$?\{?\s*[`"']([^`"']*)[`"']/g)].map((m) => m[1]).join("\n");
+/** 글자열 하나 건너뛰기('…'·"…"): 끝 따옴표 다음 자리 */
+const skipStr = (s, i, q) => { for (i++; i < s.length && s[i] !== q; i++) if (s[i] === "\\") i++; return i + 1; };
+/** ${ … } 건너뛰기(안의 글자열·템플릿·중괄호 짝 맞춤): 닫는 } 다음 자리 */
+function skipExpr(s, i) {
+  for (let d = 1; i < s.length; i++) {
+    const c = s[i];
+    if (c === '"' || c === "'") i = skipStr(s, i, c) - 1;
+    else if (c === "`") i = tplParts(s, i + 1).end - 1;
+    else if (c === "{") d++;
+    else if (c === "}" && --d === 0) return i + 1;
+  }
+  return i;
+}
+/** 템플릿 하나(여는 ` 다음 자리부터): 정적 글자(${…} 자리는 \u0000) · 닫는 ` 다음 자리 */
+function tplParts(s, i) {
+  let t = "";
+  for (; i < s.length; i++) {
+    const c = s[i];
+    if (c === "\\") { t += s[i + 1] ?? ""; i++; }
+    else if (c === "`") return { text: t, end: i + 1 };
+    else if (c === "$" && s[i + 1] === "{") { i = skipExpr(s, i + 2) - 1; t += "\u0000"; }
+    else t += c;
+  }
+  return { text: t, end: i };
+}
+/** html`…` 마다(안에 든 html`…` 도 따로) 화면에 그대로 보이는 정적 글자만: ${…}·<…> 태그·<style> 은 뺀다 */
+const htmlText = (s) => [...s.matchAll(/\bhtml`/g)].map((m) => tplParts(s, m.index + 5).text
+  .replace(/<style\b[\s\S]*?<\/style>/g, " ").replace(/<[^>]*>/g, " ")).join("\n");
 
 function scan(file, src) {
   const css = file.endsWith(".css");
@@ -83,8 +127,9 @@ function scan(file, src) {
     inc("color", m[0].toLowerCase().replace(/\s+/g, ""));
   }
   // keep: 일부러 남긴 파일(원본 글자 대조 대상 등)은 그 규칙에서 뺀다 — 이유는 규칙의 keep 에 적는다
-  for (const b of BANS) { if ((css ? !b.css : !b.ts) || b.keep?.[file]) continue; for (const m of s.matchAll(b.bad)) inc("ban", `${m[0]} → ${b.why}`); }
-  if (!css) for (const w of WORDS) { if (w.keep?.[file]) continue; for (const m of s.matchAll(w.bad)) { void m; inc("word", `${w.bad.source} → ${w.good}`); } }
+  const ht = css ? "" : htmlText(s);
+  for (const b of BANS) { if ((css ? !b.css : !b.ts) || b.keep?.[file] || (b.only && !b.only.test(file))) continue; for (const m of (b.html ? ht : s).matchAll(b.bad)) inc("ban", `${m[0]} → ${b.why}`); }
+  if (!css) for (const w of WORDS) { if (w.keep?.[file] || (w.only && !w.only.test(file))) continue; for (const m of s.matchAll(w.bad)) { void m; inc("word", `${w.bad.source} → ${w.good}`); } }
   return hits;
 }
 
@@ -128,6 +173,18 @@ if (process.argv.includes("--self")) {
     ["a.ts", 'html`<div class="tbox"><table class="t"></table></div><div class="gridwrap tbox" style="x">\n <table class="g"></table></div>`', "ban", 0],
     ["a.ts", 'const s = `12-05\\u00a0(토)`;', "ban", 1], ["a.ts", 'html`<b>&nbsp;</b>`', "ban", 1], ["a.ts", 'const s = "12-05\u00a0(토)";', "ban", 1], ["a.ts", 'const s = `12-05 (토)`;', "ban", 0],
     ["a.ts", 'html`<b>고등학교 · 수학 합계 · 총평 작성자 · 태도 점수 · 평가 대시보드 · 수업 현황 · 실전특강 · ${ymd(d)} · ${n.toLocaleString()}</b>`', "word", 0],
+    // 보강 8번: 걸려야 하는 표본 8 · 안 걸려야 하는 표본 6(설계안 2-3 D) + 경계 표본 8
+    ["a.ts", 'html`<h1>시험지 분석</h1>`', "word", 1], ["a.ts", 'html`<h3>칸 기록</h3>`', "word", 1], ["a.ts", 'html`<p>왼쪽 탭에서 성적 입력 탭을 누르세요</p>`', "word", 1], ["a.ts", 'html`<p>사이드 탭을 누르세요</p>`', "word", 1],
+    ["a.ts", 'html`<input type="file" accept=".pdf">`', "ban", 1], ["a.ts", 'const name = email.split("@")[0];', "ban", 1], ["a.ts", 'html`<span>학생 ID</span>`', "ban", 1],
+    ["a.ts", 'html`<p>상태: null</p>`', "ban", 1], ["a.ts", 'html`<small>ver 2</small>`', "ban", 1],
+    ["web/src/shared/ui/file_pick.ts", 'html`<input type="file" accept=${o.accept}>`', "ban", 0], ["a.ts", "const ok = x != null && s.ver > 0;", "ban", 0],
+    ["a.ts", 'html`<button ?disabled=${x == null}>저장</button>`', "ban", 0], ["a.ts", 'throw new Error("성적입력 탭 2행 오류");', "word", 0],
+    ["a.ts", 'html`<p>진단지 위쪽 관리자용 탭을 누릅니다.</p>`', "word", 0], ["a.ts", 'html`<h3>내신 기출 분석 · 바뀐 내역</h3>`', "word", 0],
+    ["a.ts", 'html`<b>${ok ? html`<i>NaN</i>` : nothing}</b>`', "ban", 1], ["a.ts", 'const f = document.createElement("input"); f.type = "file";', "ban", 1],
+    ["a.ts", 'html`<input class="x" @change=${(e) => go(e)} type="file">`', "ban", 1], ["a.ts", 'const who = u.email.slice(0, u.email.indexOf("@"));', "ban", 1],
+    ["a.ts", 'const css = CSS.replace(/@media print\\{[\\s\\S]*$/, ""); html`<b title="ID">${v ?? "-"} · ${"null"} · ${`${n} ver`}</b>`', "ban", 0],
+    ["web/src/areas/class/x.ts", 'html`<h3>성적표</h3>`', "word", 1], ["web/src/areas/class/x.ts", 'html`<h3>${EV} 성적표 · 실전특강 성적표 · 모의고사 성적표</h3>`', "word", 0],
+    ["web/src/areas/scores/x.ts", 'html`<h3>성적표</h3>`', "word", 0],
   ];
   let bad = 0;
   for (const [f, src, rule, want] of cases) {

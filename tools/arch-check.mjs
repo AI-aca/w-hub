@@ -5,7 +5,7 @@
 //   node tools/arch-check.mjs --self     위반 표본(tools/arch-samples)이 모두 걸리는지, 정상 표본(ok.*)은 안 걸리는지 확인
 //   node tools/arch-check.mjs --public-names-counts   공개 금지 낱말의 지금 줄 수(파일·낱말 번호별, 기준선을 낮출 때 참고)
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { basename, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as sql from "./sql-scan.mjs";
 
@@ -292,6 +292,9 @@ function writeRace({ actions, tests, map, registered, cap = RACE_BASELINE_MAX })
 // 낱말을 이 파일에 날글자로 적으면 이 파일이 곧 누출이므로 모두 \u 이스케이프로 적는다.
 // 뜻을 보려면: node -e 'console.log("\uXXXX")'. 낱말 번호(기관1·센터3 …)만 화면·기준선 파일에 나온다.
 const PN_BASELINE = "tools/public-names-baseline.json";
+const PN_PHONE = /(?:(?<![\d.+])0|\+82[-. ]?(?:\(0\)[-. ]?)?)1[016789][-. ]?(\d{3,4})[-. ]?(\d{4})(?![\d.])/g;
+const pnRep = (d) => /^(\d)\1+$/.test(d);
+const pnFakePhone = (mid, tail) => /^0+$/.test(mid) || (pnRep(mid) && pnRep(tail)) || mid + tail === "12345678";
 const PN_TERMS = [
   { id: "기관1", cat: "org", re: /\uc640\uc774\uc988\ub9cc/ },
   { id: "기관2", cat: "org", re: /\uc5f0\uc138/ },
@@ -305,19 +308,20 @@ const PN_TERMS = [
   { id: "센터6", cat: "center", re: /\uccad\ub77c/ },
   { id: "센터7", cat: "center", re: /\uc0b0\ubcf8/ },
   { id: "센터8", cat: "center", re: /\uc138\uc885/ },
-  // 옛 저장소: 조직/저장소 경로 7종, 옛 DB 이름(띄어쓰기·- ·_ 어느 꼴이든)
-  { id: "저장소1", cat: "repo", re: /AI-aca\/(?:\u0077\u006e\u0061\u0065\u0073\u0069\u006e|\u0032\u0030\u0032\u0037\u0053\u0043\u0049|\u0059\u0053\u0049\u0045|\u0053\u0063\u0068\u006f\u006f\u006c[\s_-]*Record|\u0077\u006d\u006f\u0063\u006b|\u0032\u0030\u0032\u0038\u0077\u0069\u006e|\u0059\u004f\u004e\u0053\u0045\u0049)(?![\w-])/i },
+  // 옛 저장소: 조직/저장소 경로 7종(GitHub 조직 경로와 옛 Pages 주소 둘 다, PR #99 검수 낮음 2), 옛 DB 이름(띄어쓰기·- ·_ 어느 꼴이든)
+  { id: "저장소1", cat: "repo", re: /(?:AI-aca|ai-aca\.github\.io)\/(?:\u0077\u006e\u0061\u0065\u0073\u0069\u006e|\u0032\u0030\u0032\u0037\u0053\u0043\u0049|\u0059\u0053\u0049\u0045|\u0053\u0063\u0068\u006f\u006f\u006c[\s_-]*Record|\u0077\u006d\u006f\u0063\u006b|\u0032\u0030\u0032\u0038\u0077\u0069\u006e|\u0059\u004f\u004e\u0053\u0045\u0049)(?![\w-])/i },
   { id: "저장소2", cat: "repo", re: /\u0053\u0063\u0068\u006f\u006f\u006c[\s_-]*Record/i },
   // 기관 메일: 기준선 없음(지금 0줄 — 한 줄도 못 들어감)
   { id: "메일1", cat: "mail", re: /@\u0077\u0065\u0069\u007a/i, fixed: true },
   { id: "메일2", cat: "mail", re: /\u0077\u0065\u0069\u007a\.\u006b\u0072/i, fixed: true },
   { id: "메일3", cat: "mail", re: /\u0079\u006f\u006e\u0073\u0065\u0069\.(?:ac|kr)\b/i, fixed: true },
-  // 휴대폰: 가상 번호(가운데가 한 숫자 되풀이 0000·1111 …, 또는 1234-5678)는 통과. 기준선 없음
-  { id: "전화", cat: "phone", fixed: true, find: (l) => [...l.matchAll(/(?<![\d.])01[016789][-. ]?(\d{3,4})[-. ]?(\d{4})(?![\d.])/g)].some((m) => !/^(\d)\1+$/.test(m[1]) && m[1] + m[2] !== "12345678") },
+  // 휴대폰(국내 01X·국제 +82 10 꼴): 가상 번호만 통과 — 가운데가 0000, 가운데·뒤가 모두 한 숫자 되풀이(1111-2222), 1234-5678. 기준선 없음
+  //   가운데만 되풀이이고 뒤가 보통 숫자인 번호(골드번호)는 실제 번호일 수 있어 막는다(PR #99 검수 낮음 1)
+  { id: "전화", cat: "phone", fixed: true, find: (l) => [...l.matchAll(PN_PHONE)].some((m) => !pnFakePhone(m[1], m[2])) },
 ];
 const PN_BY_ID = new Map(PN_TERMS.map((t) => [t.id, t]));
 // 기준선 상한(이중 잠금). 기준선 파일만 올려 새 줄을 넣는 길을 막는다. 줄이기만 한다: 기준선 합계가 줄면 이 숫자도 같이 낮춘다.
-const PUBLIC_NAMES_CAP = { 기관1: 28, 기관2: 500, 기관3: 5, 센터1: 3, 센터2: 3, 센터3: 2, 센터4: 2, 센터5: 392, 센터6: 153, 센터7: 10, 센터8: 74, 저장소1: 34, 저장소2: 116 };
+const PUBLIC_NAMES_CAP = { 기관1: 28, 기관2: 500, 기관3: 5, 센터1: 3, 센터2: 3, 센터3: 2, 센터4: 2, 센터5: 392, 센터6: 153, 센터7: 10, 센터8: 74, 저장소1: 38, 저장소2: 116 };
 // 옛 저장소 주소는 기준 커밋 기록의 "repo" 칸에서만 쓴다(옛 사이트 변경 감시 도구가 읽는 곳)
 const PN_REPO_FIELD = { f: "docs/진행/기존사이트_기준커밋.json", line: /^\s*"repo"\s*:\s*"AI-aca\/[\w.-]+"\s*,?\s*$/ };
 const PN_WHY = {
@@ -333,12 +337,12 @@ const PN_FIX = {
   center: "\"센터 1\"·가명(달빛·물빛 …)으로 쓴다. 시험은 me().centers 순서나 tests/local/test_centers.sql 가명 센터로 동적으로 고르고, 화면은 DB 의 센터 이름을 보여 준다.",
   repo: `"옛 내신 저장소"·"옛 생기부 DB" 처럼 중립 표기로 쓴다. 정확한 주소가 필요하면 ${PN_REPO_FIELD.f} 의 "repo" 칸에만 둔다.`,
   mail: "가상 주소(예: teacher@test.kr, someone@example.com)를 쓴다. 실제 연락처는 DB·비밀 저장소에만 둔다.",
-  phone: "가상 번호를 쓴다: 가운데 4자리가 한 숫자 되풀이(010-0000-0001, 010-1111-2222) 또는 010-1234-5678.",
+  phone: "가상 번호를 쓴다: 가운데 0000(010-0000-0001), 가운데·뒤 모두 한 숫자 되풀이(010-1111-2222) 또는 010-1234-5678. 국제 꼴(+82 10 …)도 같은 규칙.",
   lock: `새로 넣은 줄을 위 고치기대로 바꾼다. 줄을 줄였으면 ${PN_BASELINE} 의 그 숫자와 tools/arch-check.mjs PUBLIC_NAMES_CAP 를 같은 값으로 함께 낮춘다(node tools/arch-check.mjs --public-names-counts 가 지금 줄 수를 보여 준다).`,
 };
 
 /** 한 줄 정리: 모양이 같은 글자 통일(NFC), 보이지 않는 글자(폭 0 빈칸·BOM·soft hyphen) 제거 — 끼워 넣어 피하는 길을 막는다 */
-const pnNorm = (l) => l.normalize("NFC").replace(/[­​-‏⁠﻿]/g, "");
+const pnNorm = (l) => l.normalize("NFC").replace(/[\u00ad\u200b-\u200f\u2060\ufeff]/g, "");
 /** 한 파일 → 낱말 번호별 걸린 줄 번호들 */
 function pnScan(f, src) {
   const out = new Map();
@@ -388,11 +392,11 @@ function publicNames({ files, baseline, cap = PUBLIC_NAMES_CAP }) {
 const pnRead = (f) => { const b = readFileSync(join(ROOT, f)); return b.includes(0) ? null : [f, b.toString("utf8")]; };
 
 if (process.argv.includes("--self")) {
-  const dir = join(ROOT, "tools/arch-samples");
+  // 하위 폴더까지(walk) — 표본을 폴더로 묶어도 EISDIR 로 멈추지 않게(PR #99 검수 낮음 3). 판정은 파일 이름(f)으로 한다
   let bad = 0;
-  const list = readdirSync(dir);
-  for (const f of list) {
-    const src = readFileSync(join(dir, f), "utf8");
+  const list = walk(join(ROOT, "tools/arch-samples"));
+  for (const p of list) {
+    const f = basename(p), src = readFileSync(p, "utf8");
     // public-names 표본(*.json, 이름에 public-names): { files: { 경로: 글 }, baseline: 기준선 파일 모양, cap: 상한(없으면 기준선 합계), expect: 걸려야 할 글 조각 }
     // 금지 낱말은 표본에도 날글자로 두지 않고 JSON 의 \u 이스케이프로 적는다(파일 글에는 안 보이고 읽을 때 풀림)
     if (f.endsWith(".json") && f.includes("public-names")) {
@@ -422,7 +426,7 @@ if (process.argv.includes("--self")) {
     if (want === "ok") { if (got.length) { console.error(`표본 ${f}: 정상 코드인데 ${[...new Set(got)].join(", ")} 에 걸림`); bad++; } }
     else if (!got.includes(want)) { console.error(`표본 ${f}: 규칙 ${want} 이(가) 잡지 못함`); bad++; }
   }
-  const okN = list.filter((f) => f.startsWith("ok.")).length;
+  const okN = list.filter((p) => basename(p).startsWith("ok.")).length;
   console.log(bad ? `표본 검사 실패 ${bad}건` : `위반 표본 ${list.length - okN}개 모두 걸림, 정상 표본 ${okN}개 모두 통과`);
   process.exit(bad ? 1 : 0);
 }
@@ -438,7 +442,7 @@ const wrErrs = writeRace({
   registered: registeredTests(["tools/verify.sh", ...files.filter((f) => /^\.github\/workflows\/.+\.ya?ml$/.test(f))].map((f) => readFileSync(join(ROOT, f), "utf8"))),
 });
 // 공개 금지 낱말: 글자 파일 전부(표본 폴더 포함 — 표본도 공개된다). 그림 등 0 바이트가 든 파일은 뺀다.
-const pnFiles = [...files, ...readdirSync(join(ROOT, "tools/arch-samples")).map((f) => `tools/arch-samples/${f}`)].map(pnRead).filter(Boolean);
+const pnFiles = [...files, ...walk(join(ROOT, "tools/arch-samples")).map(rel)].map(pnRead).filter(Boolean);
 if (process.argv.includes("--public-names-counts")) {
   // 지금 줄 수(읽기만 함). 기준선을 낮출 때 참고한다. 올리는 데 쓰면 상한(PUBLIC_NAMES_CAP)에 걸린다.
   const now = {};

@@ -150,19 +150,27 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
       if (!SIZES.has(px)) add("규격_글자", el, `${px}px`, text(el));
     }
     }
-    // 14. (6-2 ④) 금지 문구: 숫자+단계 · 옮기는 중 · 준비 중 · ver · DB(인쇄 성적표 안은 원본 글자 대조라 뺀다)
+    // 14. (6-2 ④) 금지 문구: 숫자+단계 · 옮기는 중 · 준비 중 · 옛 화면 이름(시험지 분석·칸 기록) · 브라우저 기본 파일 칸(Choose Files) ·
+    //     개발 글자(ver · DB · null · undefined · NaN)는 화면 어디서나. ID · true · false 는 화면이 쓰는 글(단추·제목·표 머리·칸 이름·안내·칩·경로)과
+    //     칸 속성(placeholder·title·aria-label)에서만 본다 — 사람이 넣은 자료(표 본문 칸)에 우연히 든 낱말은 보지 않는다(보강 8번, 화면_기준 2-3).
+    //     인쇄 성적표 안은 원본 글자 대조라 뺀다. 예외 0건(STRICT).
     {
-      const FORBID = /\d+\s?단계|옮기는 중|준비 중|\bver\b|\bDB\b/;
+      const FORBID = /\d+\s?단계|옮기는 중|준비 중|시험지\s*분석|칸\s*기록|Choose Files?|No file chosen|\b(?:ver|DB|null|undefined|NaN)\b/;
+      const FORBID_UI = /\b(?:ID|true|false)\b/;
+      const UI = "button, a, [role=tab], h1, h2, h3, th, label, .lab, .note, .empty, .crumb, .chip, .cf-l";
       const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       for (let n = tw.nextNode(); n; n = tw.nextNode()) {
         const p = n.parentElement, t = (n.textContent ?? "").trim();
-        if (!p || !t || !vis(p) || p.closest(".rp-page, .mrp, script, style")) continue;
-        const m = t.match(FORBID);
+        if (!p || !t || !vis(p) || p.closest(".rp-page, .mrp, script, style, code, pre")) continue;
+        const m = t.match(FORBID) ?? (p.closest(UI) && !p.closest("tbody td") ? t.match(FORBID_UI) : null);
         if (m) add("금지_문구", p, m[0], t);
       }
       for (const el of document.querySelectorAll("[placeholder],[title],[aria-label]")) {
-        if (!vis(el)) continue;
-        for (const a of ["placeholder", "title", "aria-label"]) { const m = (el.getAttribute(a) ?? "").match(FORBID); if (m) add("금지_문구", el, `${a} ${m[0]}`, el.getAttribute(a) ?? ""); }
+        if (!vis(el) || el.closest(".rp-page, .mrp")) continue;
+        for (const a of ["placeholder", "title", "aria-label"]) {
+          const v = el.getAttribute(a) ?? "", m = v.match(FORBID) ?? v.match(FORBID_UI);
+          if (m) add("금지_문구", el, `${a} ${m[0]}`, v);
+        }
       }
     }
     // 15. (6-2 ④) 화면이 쓰는 글(단추·탭·제목·표 머리·안내·칸 이름)에 허용 밖 영어 낱말. 사람이 넣은 자료(표 본문·칸 값)는 보지 않는다.
