@@ -4,6 +4,7 @@
 // 내신 구분(학생 탭), 새 표 RLS·공개 키 권한 0, migration 0014 다시 실행.
 // 로컬 Postgres(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
 import { deepStrictEqual, ok, rejects } from "node:assert";
+import { race, watch } from "./race.ts";
 import postgres from "postgres";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
@@ -17,7 +18,7 @@ Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
 Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
 Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
 const jwks = serveJwks(JWKS_PORT);
-const { handle } = await import("../../supabase/functions/api/handler.ts");
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 
 // deno-lint-ignore no-explicit-any
@@ -122,9 +123,8 @@ Deno.test({ name: "시험 만들기·열기·목록: 입력부터 만들기, 같
   eq(a.created, true);
   const b = ok200(await W(T.adm, "naesinExamEnsure", unit("weiz:송도")));
   eq([b.id, b.created], [a.id, false], "같은 단위는 같은 시험");
-  const two = await Promise.all([W(T.ed, "naesinExamEnsure", unit("weiz:송도", { period: "기말" })), W(T.adm, "naesinExamEnsure", unit("weiz:송도", { period: "기말" }))]);
-  eq(two.map((r) => r.status), [200, 200]);
-  eq(two[0].json.id, two[1].json.id, "동시에 만들어도 하나");
+  await race(["naesinExamEnsure"], { ok: 2, calls: [T.ed, T.adm].map((t) => () => W(t, "naesinExamEnsure", unit("weiz:송도", { period: "기말" }))),
+    check: (two) => eq(two[0].json.id, two[1].json.id, "동시에 만들어도 하나") });
   eq((await W(T.ed, "naesinExamEnsure", unit("weiz:송도", { subject: "과학" }))).status, 400, "꺼진 과목");
   eq((await W(T.ed, "naesinExamEnsure", unit("weiz:송도", { subject: ["수학", "'", " or ", "1=1"].join("") }))).status, 400, "목록 밖 과목 글자");
   eq((await W(T.ed, "naesinExamEnsure", unit("weiz:송도", { semester: 3 }))).status, 400);

@@ -1,0 +1,19 @@
+{
+  "expect": "secretSave(supabase/functions/api/lib/x.ts)",
+  "sources": {
+    "supabase/functions/api/areas/a.ts": "export const a = [defineAction({ name: \"aSave\", run: ({ tx }) => saveIt(tx) }), defineAction({ name: \"aGet\", run: ({ tx }) => tx`select 1` })];",
+    "supabase/functions/api/lib/x.ts": "export const x = [defineAction({ name:  'secretSave', run: ({ tx }) => tx`delete from core.users` })];"
+  },
+  "tests": {
+    "tests/server/a_test.ts": "await race([\"aSave\"], { calls: same(2, () => W(\"aSave\")) });"
+  },
+  "map": {
+    "아직없음_기준선": 0,
+    "읽기": [
+      "aGet"
+    ],
+    "저장": {
+      "aSave": "있음"
+    }
+  }
+}

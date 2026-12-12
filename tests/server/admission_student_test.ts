@@ -5,6 +5,7 @@
 //   ⑥ 옛 12자 링크(D-20 B안: 새 링크 줄이 살아 있고 막힌 적이 없을 때만) ⑦ 자료는 10분 보기 주소만(숨긴 파일·내려받기 없음) ⑧ 기록(감사·오류)에 링크 값·학생 글 없음
 // 자료는 모두 지어낸 가상 자료. 로컬 Postgres(db_reset 후, 앞 시험 파일이 남긴 줄이 있어도 이 파일 것만 봄). AI 는 부르지 않는다.
 import { deepStrictEqual, ok } from "node:assert";
+import { race, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
@@ -21,14 +22,15 @@ Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
 const store = serveStorage(STORE_PORT);
 Deno.env.set("SUPABASE_URL", store.url);
 Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", FAKE_KEY);
-serveJwks(JWKS_PORT);
+const jwks = serveJwks(JWKS_PORT);
 // 오류·기록 출력을 모두 모아 링크 값·학생 글이 섞이는지 본다(⑧)
 const OUT: string[] = [];
 for (const k of ["log", "error", "warn", "info"] as const) {
   const f = console[k].bind(console);
   console[k] = (...a: unknown[]) => { OUT.push(a.map((x) => (typeof x === "string" ? x : JSON.stringify(x))).join(" ")); f(...a); };
 }
-const { handle, actionNames } = await import("../../supabase/functions/api/handler.ts");
+const api = await import("../../supabase/functions/api/handler.ts");
+const handle = watch(api.handle), actionNames = api.actionNames;
 const SL = await import("../../supabase/functions/api/lib/admission_studentlink.ts");
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 
@@ -40,7 +42,12 @@ async function call(body: J): Promise<{ status: number; json: J }> {
   }));
   return { status: res.status, json: await res.json() };
 }
-const login = async (email: string, name = email) => (await call({ action: "login", credential: await googleToken({ email, name }) })).json.token as string;
+// 로그인 실패(JWKS 미응답 등)를 다음 줄의 엉뚱한 401 이 아니라 여기서 바로 알린다(검수 PR #96 낮음-1)
+const login = async (email: string, name = email) => {
+  const r = await call({ action: "login", credential: await googleToken({ email, name }) });
+  eq(r.status, 200, `로그인 ${email}: ${JSON.stringify(r.json)}`);
+  return r.json.token as string;
+};
 const opts = { sanitizeOps: false, sanitizeResources: false };
 const W = (token: string, action: string, b: J = {}, ws = "weiz") => call({ action, token, ws, ...b });
 const ok200 = (r: { status: number; json: J }) => { eq(r.status, 200, JSON.stringify(r.json)); return r.json; };
@@ -348,61 +355,57 @@ Deno.test({ name: "검수 V8rK 회귀: studentArchive↔admLink 동시 30회 · 
   const c0 = Object.entries(C).find(([k]) => k.startsWith("weiz:"))![1];
   // 1) 높음-2: studentArchive(true) ↔ admLink 동시 실행 30회 → 만료 안 된 링크 잔존 0 · 복원 뒤 재개통 0
   let leaks = 0, reopened = 0;
-  for (let i = 0; i < 30; i++) {
-    const sid = ok200(await W(T.owner, "studentSave", { name: `가상동시보관${i}`, center_id: c0, school_name: "가상중학교" })).id as string;
-    ok200(await W(T.owner, "studentTrackSave", { student_id: sid, school_year: 2028 }));
-    const [tr] = await sql`select id::int as id from people.student_tracks where student_id = ${sid} and track = 'sci' and school_year = 2028`;
-    const [ar, lk] = await Promise.all([
-      W(T.owner, "studentArchive", { id: sid, archived: true }),
-      W(T.ad, "admLink", { track_id: tr.id }),
-    ]);
-    eq(ar.status, 200);
-    const [live] = await sql`select count(*)::int as n from people.student_access where student_id = ${sid} and purpose = 'essay' and expires_at > now()`;
-    if (live.n > 0) leaks++;
-    if (lk.status === 200) {
-      ok200(await W(T.owner, "studentArchive", { id: sid, archived: false }));
-      if ((await P("stuHome", lk.json.token)).status === 200) reopened++;
-    }
-  }
+  await race(["studentArchive", "admLink"], {
+    rounds: 30,
+    setup: async (i) => {
+      const sid = ok200(await W(T.owner, "studentSave", { name: `가상동시보관${i}`, center_id: c0, school_name: "가상중학교" })).id as string;
+      ok200(await W(T.owner, "studentTrackSave", { student_id: sid, school_year: 2028 }));
+      const [tr] = await sql`select id::int as id from people.student_tracks where student_id = ${sid} and track = 'sci' and school_year = 2028`;
+      return { sid, tr: tr.id as number };
+    },
+    calls: [({ sid }) => W(T.owner, "studentArchive", { id: sid, archived: true }), ({ tr }) => W(T.ad, "admLink", { track_id: tr })],
+    check: async ([ar, lk], { sid }) => {
+      eq(ar.status, 200);
+      const [live] = await sql`select count(*)::int as n from people.student_access where student_id = ${sid} and purpose = 'essay' and expires_at > now()`;
+      if (live.n > 0) leaks++;
+      if (lk.status === 200) {
+        ok200(await W(T.owner, "studentArchive", { id: sid, archived: false }));
+        if ((await P("stuHome", lk.json.token)).status === 200) reopened++;
+      }
+    },
+  });
   eq([leaks, reopened], [0, 0], "보관↔링크 동시 실행 시 잔존·재개통 0건");
 
   // 2) 중간-2: 복수 active 입시 학년도 동시 studentTrackSave(done) 20회 + admHide 동시 10회 → Write Skew 0
-  let skewTrack = 0;
-  for (let i = 0; i < 20; i++) {
-    const sid = ok200(await W(T.owner, "studentSave", { name: `가상동시끝냄${i}`, center_id: c0, school_name: "가상중학교" })).id as string;
-    ok200(await W(T.owner, "studentTrackSave", { student_id: sid, school_year: 2028 }));
-    ok200(await W(T.owner, "studentTrackSave", { student_id: sid, school_year: 2029 }));
-    const [tr] = await sql`select id::int as id from people.student_tracks where student_id = ${sid} and school_year = 2029`;
-    ok200(await W(T.ad, "admLink", { track_id: tr.id }));
-    const regs = ok200(await W(T.owner, "studentGet", { id: sid })).tracks.sci_regs as J[];
-    const v28 = regs.find((x) => x.school_year === 2028)!.ver;
-    const v29 = regs.find((x) => x.school_year === 2029)!.ver;
-    const [r28, r29] = await Promise.all([
-      W(T.owner, "studentTrackSave", { student_id: sid, school_year: 2028, status: "done", ver: v28 }),
-      W(T.owner, "studentTrackSave", { student_id: sid, school_year: 2029, status: "done", ver: v29 }),
-    ]);
-    eq([r28.status, r29.status], [200, 200]);
-    const [live] = await sql`select count(*)::int as n from people.student_access where student_id = ${sid} and purpose = 'essay' and expires_at > now()`;
-    if (live.n > 0) skewTrack++;
-  }
-  eq(skewTrack, 0, "복수 트랙 동시 studentTrackSave(done) Write Skew 0건");
+  const liveLinks = async (sid: string) => (await sql`select count(*)::int as n from people.student_access where student_id = ${sid} and purpose = 'essay' and expires_at > now()`)[0].n;
+  await race(["studentTrackSave"], {
+    rounds: 20, ok: 2,
+    setup: async (i) => {
+      const sid = ok200(await W(T.owner, "studentSave", { name: `가상동시끝냄${i}`, center_id: c0, school_name: "가상중학교" })).id as string;
+      ok200(await W(T.owner, "studentTrackSave", { student_id: sid, school_year: 2028 }));
+      ok200(await W(T.owner, "studentTrackSave", { student_id: sid, school_year: 2029 }));
+      const [tr] = await sql`select id::int as id from people.student_tracks where student_id = ${sid} and school_year = 2029`;
+      ok200(await W(T.ad, "admLink", { track_id: tr.id }));
+      const regs = ok200(await W(T.owner, "studentGet", { id: sid })).tracks.sci_regs as J[];
+      return { sid, ver: (y: number) => regs.find((x) => x.school_year === y)!.ver };
+    },
+    calls: [2028, 2029].map((y) => ({ sid, ver }: { sid: string; ver: (y: number) => number }) => W(T.owner, "studentTrackSave", { student_id: sid, school_year: y, status: "done", ver: ver(y) })),
+    check: async (_, { sid }) => eq(await liveLinks(sid), 0, "복수 트랙 동시 studentTrackSave(done) Write Skew 0건"),
+  });
 
-  let skewHide = 0;
-  for (let i = 0; i < 10; i++) {
-    const sid = ok200(await W(T.owner, "studentSave", { name: `가상동시숨김${i}`, center_id: c0, school_name: "가상중학교" })).id as string;
-    ok200(await W(T.owner, "studentTrackSave", { student_id: sid, school_year: 2028 }));
-    ok200(await W(T.owner, "studentTrackSave", { student_id: sid, school_year: 2029 }));
-    const trs = await sql`select id::int as id, school_year, ver from people.student_tracks where student_id = ${sid} and track = 'sci' order by school_year`;
-    ok200(await W(T.ad, "admLink", { track_id: trs[1].id }));
-    const [h1, h2] = await Promise.all([
-      W(T.ad, "admHide", { track_id: trs[0].id, track_ver: trs[0].ver, hidden: true }),
-      W(T.ad, "admHide", { track_id: trs[1].id, track_ver: trs[1].ver, hidden: true }),
-    ]);
-    eq([h1.status, h2.status], [200, 200]);
-    const [live] = await sql`select count(*)::int as n from people.student_access where student_id = ${sid} and purpose = 'essay' and expires_at > now()`;
-    if (live.n > 0) skewHide++;
-  }
-  eq(skewHide, 0, "복수 트랙 동시 admHide Write Skew 0건");
+  await race(["admHide"], {
+    rounds: 10, ok: 2,
+    setup: async (i) => {
+      const sid = ok200(await W(T.owner, "studentSave", { name: `가상동시숨김${i}`, center_id: c0, school_name: "가상중학교" })).id as string;
+      ok200(await W(T.owner, "studentTrackSave", { student_id: sid, school_year: 2028 }));
+      ok200(await W(T.owner, "studentTrackSave", { student_id: sid, school_year: 2029 }));
+      const trs = await sql`select id::int as id, school_year, ver from people.student_tracks where student_id = ${sid} and track = 'sci' order by school_year`;
+      ok200(await W(T.ad, "admLink", { track_id: trs[1].id }));
+      return { sid, trs: trs as unknown as J[] };
+    },
+    calls: [0, 1].map((k) => ({ trs }: { trs: J[] }) => W(T.ad, "admHide", { track_id: trs[k].id, track_ver: trs[k].ver, hidden: true })),
+    check: async (_, { sid }) => eq(await liveLinks(sid), 0, "복수 트랙 동시 admHide Write Skew 0건"),
+  });
 
   // 3) 중간-1: stuIqSave +1us 분기 동시 10회 → [200, 409] 10/10, 마이크로초 단조 증가 보존(역행 0)
   const fm = await freshLink("가상면접마이크로");
@@ -415,12 +418,9 @@ Deno.test({ name: "검수 V8rK 회귀: studentArchive↔admLink 동시 30회 · 
       where track_id = ${fm.track} and kind = 'ps' and question_title = ${QT}
       returning to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at`;
     const base0 = s0.at as string;
-    const [r1, r2] = await Promise.all([
-      P("stuIqSave", fm.link, { kind: "ps", items: [{ title: QT, answer: `동시답A_${i}` }], base_at: base0 }),
-      P("stuIqSave", fm.link, { kind: "ps", items: [{ title: QT, answer: `동시답B_${i}` }], base_at: base0 }),
-    ]);
+    const [r1, r2] = (await race(["stuIqSave"], { statuses: [200, 409], // +1us 동시 요청: 반드시 [200, 409]
+      calls: ["A", "B"].map((x) => () => P("stuIqSave", fm.link, { kind: "ps", items: [{ title: QT, answer: `동시답${x}_${i}` }], base_at: base0 })) })).last;
     const sts = [r1.status, r2.status].sort();
-    eq(sts, [200, 409], `+1us 동시 요청 ${i}회: 반드시 [200, 409]`);
     if (sts[0] === 200 && sts[1] === 200) double200++;
     const winAt = (r1.status === 200 ? r1.json.answers_updated_at : r2.json.answers_updated_at) as string;
     ok(winAt.endsWith("420001Z"), `마이크로초 +1us 보존: ${winAt}`);
@@ -436,8 +436,108 @@ Deno.test({ name: "검수 V8rK 회귀: studentArchive↔admLink 동시 30회 · 
   eq([double200, rollback], [0, 0], "동일 밀리초 동시 덮어쓰기·역행 0건");
 }});
 
+// 동시 저장 시험 틀(race.ts)로 [입시] 학생 링크 화면·선생님 화면 저장 동작: 같은 학생 자소서를 같은 순간에 → 덮어쓰지 않고 하나만, 잠금·최종 제출과 겹쳐도 잠긴 뒤 글이 들어가지 않음.
+// 학생 저장은 1분에 6번 상한이 있어 회마다 새 학생 링크(freshLink)를 쓴다. 잠금은 학생·자소서 줄 잠금 한 번이라 결과가 정해져 있다.
+Deno.test({ name: "동시 저장(틀): 학생 자소서 두 창·학생 저장↔선생님 잠금·최종 제출 두 번·선생님 저장 두 창·메모·학생 링크 동작 5개↔새 링크·입시 정보·제출 반려·면접 질문 초기화", ...opts, fn: async () => {
+  const items = (s: string) => [{ school: SCH, label: Q1, content: `가상 ${s} 하나` }, { school: SCH, label: Q2, content: `가상 ${s} 둘` }];
+  const essays = async (track: number, like: string) => (await sql`select count(*)::int as n from admission.essays where track_id = ${track} and content like ${like}`)[0].n as number;
+  // 학생 두 창(같은 base) → 하나만 저장, 다른 창은 덮어쓰기 경고(conflict)
+  await race(["stuEssaySave"], { rounds: 3, ok: 2,
+    setup: async (i) => { const a = await freshLink(`가상두창${i}`); return { ...a, base: ok200(await P("stuEssayGet", a.link)).base }; },
+    calls: ["가", "나"].map((v) => ({ link, base }: { link: string; base: number }) => P("stuEssaySave", link, { base, items: [{ school: SCH, label: Q1, content: `가상 두 창 ${v}` }] })),
+    check: async (rs, { track }) => { eq(rs.filter((r) => r.json.conflict).length, 1, "한 창은 덮어쓰기 경고"); eq(await essays(track, "가상 두 창%"), 1, "글 한 줄"); } });
+  // 학생 저장 ↔ 선생님 잠금: 잠금이 먼저면 저장 423, 저장이 먼저면 저장된 뒤 잠김 — 잠긴 뒤 글이 들어가지 않음
+  await race(["stuEssaySave", "admEssayLock"], { rounds: 4,
+    setup: async (i) => await freshLink(`가상잠금${i}`),
+    calls: [({ link }) => P("stuEssaySave", link, { base: 0, force: true, items: [{ school: SCH, label: Q1, content: "가상 잠금 겹침 글" }] }), ({ track }) => W(T.ad, "admEssayLock", { track_id: track, lock: true, note: "가상" })],
+    check: async ([sv, lk], { track }) => {
+      eq(lk.status, 200, "잠금은 늘 됨");
+      ok([200, 423].includes(sv.status), `저장 ${sv.status}`);
+      eq(await essays(track, "가상 잠금 겹침 글"), sv.status === 200 ? 1 : 0, "잠긴 뒤 글 0");
+    } });
+  // 최종 제출 두 번 → 하나만 제출, 다른 쪽은 이미 제출(423)
+  await race(["stuEssaySubmit"], { rounds: 3, ok: 1,
+    setup: async (i) => { const a = await freshLink(`가상제출${i}`); return { ...a, base: ok200(await P("stuEssayGet", a.link)).base }; },
+    calls: ["가", "나"].map((v) => ({ link, base }: { link: string; base: number }) => P("stuEssaySubmit", link, { base, force: true, items: items(`제출${v}`) })),
+    check: async (_, { track }) => eq(await essays(track, "가상 제출%"), 2, "제출된 글 두 줄(문항마다 하나)") });
+  // 선생님 두 창(같은 base) → 하나만 저장
+  await race(["admEssaySave"], { rounds: 3, ok: 2,
+    setup: async (i) => { const a = await freshLink(`가상선두창${i}`); return { ...a, base: ok200(await W(T.ad, "admEssayGet", { track_id: a.track })).base }; },
+    calls: ["가", "나"].map((v) => ({ track, base }: { track: number; base: number }) => W(T.ad, "admEssaySave", { track_id: track, base, items: [{ school: SCH, label: Q1, content: `가상 선생님 ${v}` }] })),
+    check: async (rs, { track }) => { eq(rs.filter((r) => r.json.conflict).length, 1, "한 창은 덮어쓰기 경고"); eq(await essays(track, "가상 선생님 %"), 1); } });
+  // 메모·첫 화면·면접 보기: 둘이 같은 순간에 → 둘 다 성공, 메모는 둘 중 하나 그대로
+  const m = await freshLink("가상메모");
+  await race(["stuMemoSave"], { ok: 2, calls: ["가", "나"].map((v) => () => P("stuMemoSave", m.link, { memo: `가상 메모 ${v}` })),
+    check: async () => ok(["가상 메모 가", "가상 메모 나"].includes((await sql`select student_memo from admission.profiles where track_id = ${m.track}`)[0]?.student_memo), "메모는 둘 중 하나") });
+  // 학생 링크 동작 5개(링크 확인 studentAccess 가 last_used 를 써서 DB 를 바꿈 = "저장") ↔ 선생님 새 링크(renew)를 같은 순간에:
+  //   500 없음 · 학생 쪽은 새 링크 전에 들어오면 200, 뒤면 닫힘(404 link_closed)만 · 끝나면 옛 링크는 닫히고 새 링크만 열림(열린 링크 줄 하나)
+  //   · 학생 쪽이 하나라도 들어왔으면 옛 링크 줄의 last_used 가 찍혀 있음 (검수 PR #96 높음-2·낮음-2)
+  const [mat] = await sql`select id::int as id from admission.materials where file_name = '2028_가상요강.pdf' and status = 'active'`;
+  const linkOpts = async (a: string, extra: J, k: number) => {
+    const g = await freshLink(`가상링경${k}`);
+    const [{ sid }] = await sql`select student_id::text as sid from people.student_tracks where id = ${g.track}`;
+    return {
+      rounds: 3, ok: [1, 3] as [number, number],
+      setup: async () => ok200(await W(T.ad, "admLink", { track_id: g.track, renew: true })).token as string, // 매 회 새 링크(last_used 비어 있음)
+      calls: [(link: string) => P(a, link, extra), (link: string) => P(a, link, extra), () => W(T.ad, "admLink", { track_id: g.track, renew: true })],
+      check: async (rs: { status: number; json: J }[], link: string) => {
+        eq(rs[2].status, 200, "새 링크는 늘 만들어짐");
+        for (const r of rs.slice(0, 2)) ok(r.status === 200 || (r.status === 404 && r.json.code === "link_closed"), `학생 쪽 ${r.status} ${r.json.code}`);
+        eq(await P("stuHome", link), CLOSED, "옛 링크는 닫힘");
+        ok200(await P("stuHome", rs[2].json.token as string));
+        eq((await sql`select count(*)::int as n from people.student_access where student_id = ${sid} and purpose = 'essay' and expires_at > now()`)[0].n, 1, "열린 링크 하나");
+        const [old] = await sql`select last_used from people.student_access where student_id = ${sid} and purpose = 'essay' order by created_at desc, id desc offset 1 limit 1`;
+        if (rs.slice(0, 2).some((r) => r.status === 200)) ok(old.last_used != null, "들어온 옛 링크는 last_used 가 찍힘");
+      },
+    };
+  };
+  await race(["stuHome", "admLink"], await linkOpts("stuHome", {}, 0));
+  await race(["stuIqGet", "admLink"], await linkOpts("stuIqGet", {}, 1));
+  await race(["stuEssayGet", "admLink"], await linkOpts("stuEssayGet", {}, 2));
+  await race(["stuMatList", "admLink"], await linkOpts("stuMatList", { kind: "guide" }, 3));
+  await race(["stuMatUrl", "admLink"], await linkOpts("stuMatUrl", { id: mat.id }, 4));
+  // 입시 정보(담당 선생님): 같은 ver 로 둘 → 하나 200, 하나 409
+  await race(["admProfileSave"], { rounds: 3, statuses: [200, 409],
+    setup: async (i) => ({ i, ver: Number((await sql`select ver from admission.profiles where track_id = ${m.track}`)[0]?.ver ?? 0) }),
+    calls: ["가", "나"].map((v) => ({ i, ver }: { i: number; ver: number }) => W(T.ad, "admProfileSave", { track_id: m.track, target_school: SCH, math_teacher: `가상수학${i}${v}`, ver })) });
+  // 최종 제출 반려 두 창(관리 둘) → 하나 200, 다른 쪽 409(이미 작성중), 상태는 '작성중', 반려 기록은 한 줄
+  const unlockLogs = async (track: number) => (await sql`select count(*)::int as n from core.audit_log where action = '자소서 최종 제출 반려' and (detail->>'track_id')::int = ${track}`)[0].n as number;
+  await race(["admEssayUnlock"], { rounds: 3, statuses: [200, 409],
+    setup: async (i) => {
+      const a = await freshLink(`가상반려${i}`);
+      ok200(await P("stuEssaySubmit", a.link, { base: ok200(await P("stuEssayGet", a.link)).base, force: true, items: items(`반려${i}`) }));
+      return a;
+    },
+    calls: [T.ad, T.owner].map((t) => ({ track }: { track: number }) => W(t, "admEssayUnlock", { track_id: track })),
+    check: async (_, { track }) => {
+      eq((await sql`select essay_status from admission.profiles where track_id = ${track}`)[0].essay_status, "작성중");
+      eq(await unlockLogs(track), 1, "반려 기록 한 줄");
+    } });
+  // 면접 예상질문 초기화 ↔ 학생 답 저장: 어느 쪽이 먼저든 초기화 뒤 그 질문들의 답이 남지 않음 · 초기화 두 창은 하나 200, 다른 쪽 404(이미 지움)
+  const iqSetup = async (i: number, tag: string) => {
+    const a = await freshLink(`가상초기화${tag}${i}`);
+    await sql`insert into admission.interviews (track_id, kind, questions_json, model, created_by) values (${a.track}, 'ps', ${sql.json(QS)}, 'gasang-model', 'sad@test.kr')`;
+    ok200(await P("stuIqSave", a.link, { kind: "ps", items: [{ title: QT, answer: `가상 처음 답 ${i}` }] }));
+    return a;
+  };
+  const iqLeft = async (track: number) => (await sql`select (select count(*) from admission.interviews where track_id = ${track})::int as q, (select count(*) from admission.interview_answers where track_id = ${track})::int as a`)[0];
+  await race(["admIqReset", "stuIqSave"], { rounds: 4,
+    setup: (i) => iqSetup(i, "답"),
+    calls: [({ track }) => W(T.ad, "admIqReset", { track_id: track, kind: "ps" }), ({ link }) => P("stuIqSave", link, { kind: "ps", items: [{ title: QT, answer: "가상 겹친 답" }] })],
+    check: async ([rs, sv], { track }) => {
+      eq(rs.status, 200, "초기화는 늘 됨");
+      ok(sv.status === 200 || (sv.status >= 400 && sv.status < 500), `답 저장 ${sv.status}`);
+      eq(await iqLeft(track), { q: 0, a: 0 }, "초기화 뒤 질문·답 0");
+    } });
+  await race(["admIqReset"], { rounds: 3, statuses: [200, 404],
+    setup: (i) => iqSetup(i, "둘"),
+    calls: [T.ad, T.owner].map((t) => ({ track }: { track: number }) => W(t, "admIqReset", { track_id: track, kind: "ps" })),
+    check: async (_, { track }) => eq(await iqLeft(track), { q: 0, a: 0 }) });
+}});
+
 Deno.test({ name: "정리: 영역 다시 끄기(시험 DB)", ...opts, fn: async () => {
   await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`;
   await sql`delete from admission.essay_schools where workspace_id = 'weiz' and school_name = ${SCH}`.catch(() => {});
   await sql.end();
+  await jwks.shutdown(); // 같은 JWKS 포트를 다음 시험 파일이 다시 연다: 앞 서버를 닫아 남은 연결과 부딪히지 않게(검수 PR #96 낮음-1)
 }});

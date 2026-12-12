@@ -7,6 +7,7 @@
 // 자료는 모두 지어낸 가상 자료(가상 학생·가상 생기부 글). 실제 AI 는 부르지 않는다(가짜 응답). 저장소도 가짜(fake_storage.ts).
 // 로컬 Postgres(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
 import { deepStrictEqual, ok } from "node:assert";
+import { race, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
@@ -27,7 +28,7 @@ Deno.env.set("SUPABASE_URL", store.url);
 Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", FAKE_KEY);
 const jwks = serveJwks(JWKS_PORT);
 void jwks;
-const { handle } = await import("../../supabase/functions/api/handler.ts");
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 
 // deno-lint-ignore no-explicit-any
@@ -38,7 +39,12 @@ async function call(body: J): Promise<{ status: number; json: J }> {
   }));
   return { status: res.status, json: await res.json() };
 }
-const login = async (email: string, name = email) => (await call({ action: "login", credential: await googleToken({ email, name }) })).json.token as string;
+// 로그인 실패(JWKS 미응답 등)를 다음 줄의 엉뚱한 401 이 아니라 여기서 바로 알린다(검수 PR #96 낮음-1)
+const login = async (email: string, name = email) => {
+  const r = await call({ action: "login", credential: await googleToken({ email, name }) });
+  eq(r.status, 200, `로그인 ${email}: ${JSON.stringify(r.json)}`);
+  return r.json.token as string;
+};
 const opts = { sanitizeOps: false, sanitizeResources: false };
 const W = (token: string, action: string, b: J = {}, ws = "weiz") => call({ action, token, ws, ...b });
 const ok200 = (r: { status: number; json: J }) => { eq(r.status, 200, JSON.stringify(r.json)); return r.json; };
@@ -264,9 +270,10 @@ Deno.test({ name: "작업: 학생마다 하나·AI 오류면 실패(이어서 �
   AI.gate = new Promise((ok) => { open2 = ok; });
   AI.calls.length = 0;
   const [s1] = await stale(0, ["extract", "advice"], 1);
-  const both = await Promise.all([W(T.vw, "admJobGet", { job_id: s1.id }), W(T.vw, "admJobGet", { job_id: s1.id })]);
-  eq(both.map((r) => ok200(r).job.status), ["running", "running"]);
-  eq(both.map((r) => r.json.job.message).filter((m: string) => m.includes("(끊겨서 다시 하는 중)")).length, 2);
+  await race(["admJobGet"], { ok: 2, calls: [1, 2].map(() => () => W(T.vw, "admJobGet", { job_id: s1.id })), check: (both) => {
+    eq(both.map((r) => r.json.job.status), ["running", "running"]);
+    eq(both.map((r) => r.json.job.message).filter((m: string) => m.includes("(끊겨서 다시 하는 중)")).length, 2);
+  } });
   await sleep(100);
   eq(AI.calls.length, 4, "② 근거 뽑기를 한 번만 다시 시작(AI 4번)");
   const s1same = ok200(await W(T.ad, "admDiagStart", { record_file_id: f.id, redo: true }));
@@ -512,36 +519,41 @@ Deno.test({ name: "숨기기 ↔ 작업 시작 동시(품질 2차): 다시 진�
   const settle = async () => {
     for (const j of await sql`select id::text as id from core.jobs where target->>'student_id' = ${sid} and status in ('queued', 'running')`) await waitJob(T.vw, j.id);
   };
-  for (let i = 0; i < N; i++) {
-    const [f] = await sql`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text)
-      values (${sid}, 'B', ${`${sid}/race${i}.pdf`}, ${`가상 경합 ${i}.pdf`}, '가상 바꾼 글') returning id::int as id`;
-    // 순서를 번갈아 보낸다(어느 쪽이 먼저 잠금을 잡든)
-    const go = [() => W(T.ad, "admDiagStart", { record_file_id: f.id, redo: true }), () => W(T.ad, "admRecordHide", { record_file_id: f.id, hidden: true })];
-    const [st, hd] = i % 2 ? await Promise.all(go.map((g) => g())) : (await Promise.all([go[1](), go[0]()])).reverse();
-    const [ff] = await sql`select status from admission.record_files where id = ${f.id}`;
-    const jobs = await sql`select status from core.jobs where target->>'record_file_id' = ${String(f.id)}`;
-    if (hd.status === 200 && st.status === 404 && ff.status === "archived" && jobs.length === 0) out.hideWon++;
-    else if (st.status === 200 && hd.json.code === "job_running" && ff.status === "active" && jobs.length === 1) out.startWon++;
-    else out.bad.push(`${i}: 시작 ${st.status}/${st.json.code ?? ""} 숨기기 ${hd.status}/${hd.json.code ?? ""} 파일 ${ff.status} 작업 ${jobs.length}`);
-    await settle();
-  }
+  // 순서를 번갈아 보낸다(어느 쪽이 먼저 잠금을 잡든) — 틀 기본(flip): 짝수 회는 숨기기 먼저, 홀수 회는 시작 먼저
+  await race(["admRecordHide", "admDiagStart"], {
+    rounds: N, ok: 1,
+    setup: async (i) => (await sql`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text)
+      values (${sid}, 'B', ${`${sid}/race${i}.pdf`}, ${`가상 경합 ${i}.pdf`}, '가상 바꾼 글') returning id::int as id`)[0].id as number,
+    calls: [(fid) => W(T.ad, "admRecordHide", { record_file_id: fid, hidden: true }), (fid) => W(T.ad, "admDiagStart", { record_file_id: fid, redo: true })],
+    check: async ([hd, st], fid) => {
+      const [ff] = await sql`select status from admission.record_files where id = ${fid}`;
+      const jobs = await sql`select status from core.jobs where target->>'record_file_id' = ${String(fid)}`;
+      if (hd.status === 200 && st.status === 404 && ff.status === "archived" && jobs.length === 0) out.hideWon++;
+      else if (st.status === 200 && hd.json.code === "job_running" && ff.status === "active" && jobs.length === 1) out.startWon++;
+      else out.bad.push(`시작 ${st.status}/${st.json.code ?? ""} 숨기기 ${hd.status}/${hd.json.code ?? ""} 파일 ${ff.status} 작업 ${jobs.length}`);
+      await settle();
+    },
+  });
   // 조언 다시 만들기 ↔ 진단 숨기기
   const [fd] = await sql`select id::int as id from admission.record_files where student_id = ${sid} and status = 'active' order by id limit 1`;
   // 진짜 진단(앞 판에서 진단이 먼저 된 것)을 본떠 만든다 — 조언 단계가 읽는 채점·근거 모양이 그대로이게
   const [real] = await sql`select id from admission.diagnoses where student_id = ${sid} and status = 'active' and scores_json <> '{}' order by id limit 1`;
   ok(real, "진단이 먼저 된 판이 하나는 있어야 함");
   const adv = { hideWon: 0, startWon: 0 };
-  for (let i = 0; i < Math.ceil(N / 2); i++) {
-    const [d] = await sql`insert into admission.diagnoses (student_id, record_file_id, engine, stage, total, scores_json, extracted_json)
-      select student_id, record_file_id, engine, stage, total, scores_json, extracted_json from admission.diagnoses where id = ${real.id} returning id::int as id`;
-    const [st, hd] = await Promise.all([W(T.ad, "admAdviceRedo", { diagnosis_id: d.id }), W(T.ad, "admDiagHide", { diagnosis_id: d.id, hidden: true })]);
-    const [dd] = await sql`select status from admission.diagnoses where id = ${d.id}`;
-    const jobs = await sql`select 1 from core.jobs where target->>'diagnosis_id' = ${String(d.id)}`;
-    if (hd.status === 200 && st.status === 404 && dd.status === "archived" && jobs.length === 0) adv.hideWon++;
-    else if (st.status === 200 && hd.json.code === "job_running" && dd.status === "active" && jobs.length === 1) adv.startWon++;
-    else out.bad.push(`조언 ${i}: 시작 ${st.status}/${st.json.code ?? ""} 숨기기 ${hd.status}/${hd.json.code ?? ""} 진단 ${dd.status} 작업 ${jobs.length}`);
-    await settle();
-  }
+  await race(["admAdviceRedo", "admDiagHide"], {
+    rounds: Math.ceil(N / 2), ok: 1,
+    setup: async () => (await sql`insert into admission.diagnoses (student_id, record_file_id, engine, stage, total, scores_json, extracted_json)
+      select student_id, record_file_id, engine, stage, total, scores_json, extracted_json from admission.diagnoses where id = ${real.id} returning id::int as id`)[0].id as number,
+    calls: [(did) => W(T.ad, "admAdviceRedo", { diagnosis_id: did }), (did) => W(T.ad, "admDiagHide", { diagnosis_id: did, hidden: true })],
+    check: async ([st, hd], did, i) => {
+      const [dd] = await sql`select status from admission.diagnoses where id = ${did}`;
+      const jobs = await sql`select 1 from core.jobs where target->>'diagnosis_id' = ${String(did)}`;
+      if (hd.status === 200 && st.status === 404 && dd.status === "archived" && jobs.length === 0) adv.hideWon++;
+      else if (st.status === 200 && hd.json.code === "job_running" && dd.status === "active" && jobs.length === 1) adv.startWon++;
+      else out.bad.push(`조언 ${i}: 시작 ${st.status}/${st.json.code ?? ""} 숨기기 ${hd.status}/${hd.json.code ?? ""} 진단 ${dd.status} 작업 ${jobs.length}`);
+      await settle();
+    },
+  });
   console.log(`동시 보내기: 다시 진단 ${N}판(숨기기가 먼저 ${out.hideWon} · 진단이 먼저 ${out.startWon}) · 조언 ${Math.ceil(N / 2)}판(${adv.hideWon} · ${adv.startWon}) · 어긋남 ${out.bad.length}`);
   eq(out.bad, [], "숨긴 것으로 작업이 돈 판 0");
   // 한 번에 하나씩: 조언 작업이 도는 동안 그 진단 숨기기 막음(검수 낮음), 끝난 뒤에는 숨길 수 있음
@@ -649,5 +661,6 @@ Deno.test({ name: "끝: 시험 DB 정리", ...opts, fn: async () => {
   globalThis.fetch = real;
   await sql`update core.workspace_areas set ready = false where area = 'admission'`;
   await sql.end();
+  await jwks.shutdown(); // 같은 JWKS 포트를 다음 시험 파일이 다시 연다: 앞 서버를 닫아 남은 연결과 부딪히지 않게(검수 PR #96 낮음-1)
   await store.close();
 }});
