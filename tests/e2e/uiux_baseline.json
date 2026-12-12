@@ -19,17 +19,6 @@
   "규격_글자|본문:b 20px",
   "규격_글자|본문:div.sc 18px"
  ],
- "33_모의_report": [
-  "규격_글자|본문:small 9px",
-  "글자_11px미만|본문:b 10px",
-  "글자_11px미만|본문:div.k 10.5px",
-  "글자_11px미만|본문:div.note 10.3px",
-  "글자_11px미만|본문:small 9.16667px",
-  "글자_11px미만|본문:span 10.5px",
-  "글자_11px미만|본문:span 10px",
-  "글자_11px미만|본문:td.ar 10px",
-  "글자_11px미만|본문:th.rh 10.5px"
- ],
  "62_관리_logs": [
   "영어_낱말|본문:div.note owner",
   "영어_낱말|본문:div.note test.kr",
