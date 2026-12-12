@@ -6,6 +6,7 @@
 .cond .mk-step{display:inline-flex;gap:4px}
 .cond .mk-past{display:flex;gap:4px;align-items:center;white-space:nowrap;font-size:13px;color:var(--ink2)}
 /* 성적 입력표: 표 안 칸은 30px(화면_기준 4-2 — 표 칸은 줄 높이를 꽉 채우지 않는다) */
+table.g.mki{width:100%}
 table.g.mki td.inp input{height:30px}
 /* 결과 표(table.t): 머리 여러 줄이 함께 붙어 있게(줄마다 위 자리), 가운데 맞춤, 접기·과거 자료 줄 */
 table.t.mkr th,table.t.mk-tr th{text-align:center}
@@ -24,7 +25,8 @@ table.t .empty{text-align:center;white-space:normal}
 .mk-set table.g{width:100%}
 .mk-set table.g td.inp{width:auto}
 .mk-set table.g td.inp input{height:30px}
-.mk-set table.g td.inp select{width:100%;height:30px;border:0;background:transparent;text-align:center;outline:0}
+.mk-set table.mk-items th:nth-child(1),.mk-set table.mk-items th:nth-child(3){width:84px}
+.mk-set table.g td.inp select{width:100%;min-width:96px;height:30px;border:0;background:transparent;text-align:center;outline:0}
 .mk-set table.g td.mk-act,.mk-set table.g th.mk-act{width:1%;white-space:nowrap;text-align:center;padding:0 6px}
 .mk-set table.g td.mk-act .btn{margin-left:2px}
 .mk-set table.g tr.mk-new td{background:var(--brand-tint)}

@@ -15,7 +15,7 @@ import { loadList, M, type Sheet, type Subj, SUBJ_KO } from "./state";
 
 /** 아직 서버에 없는 커트라인 새 줄(이름을 넣으면 만든다) */
 const NEW: { k: number; name: string; math: string; sci: string }[] = [];
-let nk = 0;
+let nk = 0, newFor = 0; // newFor = NEW 가 속한 시험(시험을 바꾸면 비움)
 
 /** 자동 저장 칸 하나(input). type 은 text·number·date */
 function cell(app: App, kind: Kind, row: number, field: string, label: string, o: { type?: string; gr?: number; gc?: number; cls?: string; ph?: string } = {}): TemplateResult {
@@ -93,6 +93,7 @@ function cutTable(app: App, s: Sheet): TemplateResult {
 
 export function settingsMain(app: App, s: Sheet): TemplateResult {
   const e = s.exam;
+  if (newFor !== e.id) { NEW.length = 0; newFor = e.id; }
   return html`<div class="content mk-set">
     <div class="pickbar"><span class="note">칸을 고치고 다른 칸으로 옮기면 바로 저장됩니다. 마지막으로 고친 분: ${personName(e.updated_by, e.updated_by_name, app.me.user) || "-"}</span><div class="sp"></div>
       <button class="btn bad" @click=${async () => {

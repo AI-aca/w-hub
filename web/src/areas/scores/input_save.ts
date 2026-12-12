@@ -7,7 +7,7 @@ import { cellQueue, type Held } from "../../shared/ui/cell_queue";
 import { checkScore } from "../../shared/core/mock_calc";
 import { drafts } from "../../shared/ui/drafts";
 import { saveState } from "../../shared/ui/save_state";
-import { ask, errMsg, toast } from "../../shared/ui/ui";
+import { ask, errMsg, personName, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { busy, dropCalc, type Item, labelOf, loadList, loadSheet, M, saving, type Sheet, type Subj, SUBJ_KO, type Taker } from "./state";
 import { choose } from "./choose";
@@ -101,7 +101,7 @@ async function conflict(q: Q, r: CellRes): Promise<void> {
   setVal(q.aid, q.iid, r.value); touch(q.aid); q.app.redraw();
   const s = M.sheet, t = s?.takers.find((x) => x.id === q.aid);
   const theirs = r.value == null ? "빈칸" : String(r.value), mine = q.raw || "빈칸";
-  const a = await choose("다른 분이 먼저 바꿨습니다", `${r.by_name || r.by || "다른 분"}이(가) ${q.label} 점수를 "${theirs}"(으)로 바꿨습니다.\n내가 입력한 값: "${mine}"`,
+  const a = await choose("다른 분이 먼저 바꿨습니다", `${personName(r.by, r.by_name, q.app.me.user) || "다른 분"}이(가) ${q.label} 점수를 "${theirs}"(으)로 바꿨습니다.\n내가 입력한 값: "${mine}"`,
     [["mine", `내 값(${mine})으로 바꾸기`, true], ["theirs", `${theirs} 그대로 두기`]]);
   if (a !== "mine" || !s || !t || M.sheet !== s) return;
   for (const sb of ["math", "sci"] as Subj[]) {

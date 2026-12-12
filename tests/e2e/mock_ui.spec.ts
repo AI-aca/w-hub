@@ -17,6 +17,8 @@ if (OUT) mkdirSync(OUT, { recursive: true });
 const snap = async (page: Page, name: string, full = false) => { if (OUT) await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: full }); };
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const S: J = {};
+// 시험 DB 의 가명 센터(tests/local/test_centers.sql). 공개 저장소라 실제 센터 이름을 쓰지 않는다.
+const C1 = "달빛(지역)", C2 = "물빛(지역)";
 async function token(rq: APIRequestContext, email: string): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(email)}`)).text();
   return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
@@ -49,7 +51,7 @@ async function open(page: Page, who: string, name: string, path: string): Promis
 test("준비: 영역 켜기·계정(관리·입력·열람)·학생 8명(두 센터)·시험 2개·점수·보존용 기록 1줄", async ({ request }) => {
   test.setTimeout(120_000);
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'scores_mock'`);
-  sql(`insert into org.centers (workspace_id, name, kind) values ('weiz', '대치', 'past') on conflict (workspace_id, name) do nothing`);
+  sql(`insert into org.centers (workspace_id, name, kind) values ('weiz', '가상과거', 'past') on conflict (workspace_id, name) do nothing`);
   S.owner = await token(request, "owner@test.kr");
   const centers = (await call(request, S.owner, "me")).centers as J[];
   const cid = (n: string) => centers.find((c) => c.name === n).id;
@@ -59,7 +61,7 @@ test("준비: 영역 켜기·계정(관리·입력·열람)·학생 8명(두 센
   }
   S.ed = await token(request, "ui-ed@test.kr");
   S.ids = [];
-  for (const [i, n] of NAMES.entries()) S.ids.push((await call(request, S.owner, "studentSave", { name: n, center_id: cid(i < 4 ? "송도" : "청라") })).id);
+  for (const [i, n] of NAMES.entries()) S.ids.push((await call(request, S.owner, "studentSave", { name: n, center_id: cid(i < 4 ? C1 : C2) })).id);
   for (const round of [1, 2]) {
     const id = (await call(request, S.owner, "mockCreate", { school_year: 2028, round, title: `가상 ${round}차 모의고사` })).id;
     S[`e${round}`] = id;
@@ -70,35 +72,35 @@ test("준비: 영역 켜기·계정(관리·입력·열람)·학생 8명(두 센
       cutoffs: [{ name: "가상 영재학교", math: 30, sci: 20, grp: null }] });
     g = await call(request, S.owner, "mockTakerAdd", { id, student_ids: S.ids });
     for (const [k, t] of g.takers.entries()) await call(request, S.owner, "mockTakerSave", { id, attempt_id: t.id, ver: t.ver, grade: k % 2 ? "중1" : "중2" });
-    // 송도 학생이 위(1등은 송도) — 청라만 골라도 기준 순위는 전체 기준이라 1부터 시작하지 않는다
+    // 센터 1 학생이 위(1등은 센터 1) — 센터 2만 골라도 기준 순위는 전체 기준이라 1부터 시작하지 않는다
     const cells = g.takers.flatMap((t: J) => { const k = S.ids.indexOf(t.student_id); return [...g.items.math, ...g.items.sci].map((x: J) => ({ attempt_id: t.id, item_id: x.id, value: Math.max(0, 10 - k), from: null })); });
     await call(request, S.owner, "mockPaste", { id, cells });
   }
   // 보존용 기록(과거 자료용 센터의 옛 응시자) 1줄 — 관리만 고친다
-  sql(`insert into assess.attempts (assessment_id, center_id, taker_name) values (${S.e1}, (select id from org.centers where name = '대치'), '옛응시자')`);
+  sql(`insert into assess.attempts (assessment_id, center_id, taker_name) values (${S.e1}, (select id from org.centers where name = '가상과거'), '옛응시자')`);
 });
 
 test("조건 줄: 센터·학년이 주소에 남고 화면을 옮겨도·새로 고쳐도 이어짐, 순위·백분위는 늘 전체 기준", async ({ page }) => {
   await open(page, "owner@test.kr", "원장", `/#/weiz/mock/${S.e1}/total`);
   await expect(page.locator("table.res tbody tr")).toHaveCount(8);
-  await page.getByLabel("센터", { exact: true }).selectOption("청라");
-  await expect(page).toHaveURL(/[?&]c=%EC%B2%AD%EB%9D%BC/);
+  await page.getByLabel("센터", { exact: true }).selectOption(C2);
+  await expect.poll(() => decodeURIComponent(page.url())).toContain(`c=${C2}`);
   await expect(page.locator("table.res tbody tr")).toHaveCount(4);
   await nav(page).getByRole("link", { name: "순위별 정리", exact: true }).click();
-  await expect(page.getByLabel("센터", { exact: true })).toHaveValue("청라");
+  await expect(page.getByLabel("센터", { exact: true })).toHaveValue(C2);
   await expect(page.locator("table.res tbody tr")).toHaveCount(4);
-  await expect(page.locator("table.res tbody tr").first().locator("td").first()).toHaveText("5"); // 청라 첫 학생 = 전체 5등(계산은 전 센터)
+  await expect(page.locator("table.res tbody tr").first().locator("td").first()).toHaveText("5"); // 센터 2 첫 학생 = 전체 5등(계산은 전 센터)
   await page.getByLabel("학년", { exact: true }).selectOption("중1");
   await expect(page).toHaveURL(/[?&]g=%EC%A4%911/);
   await page.reload();
-  await expect(page.getByLabel("센터", { exact: true })).toHaveValue("청라");
+  await expect(page.getByLabel("센터", { exact: true })).toHaveValue(C2);
   await expect(page.getByLabel("학년", { exact: true })).toHaveValue("중1");
   await expect(page.locator("table.res tbody tr")).toHaveCount(2);
   for (const [, label] of SCREENS.filter(([k]) => ["input", "report"].includes(k))) {
     await nav(page).getByRole("link", { name: label, exact: true }).click();
-    await expect(page.getByLabel("센터", { exact: true }), label).toHaveValue("청라");
+    await expect(page.getByLabel("센터", { exact: true }), label).toHaveValue(C2);
   }
-  // 성적표: 학생 고르기는 조건 줄 끝 하나(본문에 겹치는 고르기 칸 없음), 목록은 조건(청라·중1) 안
+  // 성적표: 학생 고르기는 조건 줄 끝 하나(본문에 겹치는 고르기 칸 없음), 목록은 조건(센터 2·중1) 안
   await expect(page.locator(".main select[aria-label='학생']")).toHaveCount(1);
   await expect(page.locator(".main select[aria-label='센터']")).toHaveCount(1);
   await expect(page.getByLabel("학생", { exact: true }).locator("option")).toHaveCount(2);
@@ -112,6 +114,7 @@ test("조건 줄: 센터·학년이 주소에 남고 화면을 옮겨도·새로
 });
 
 test("시험 설정: 칸마다 자동 저장 + 거절 세 가지(배점 줄여 넘침·학년도·차수 겹침·점수 있는 문항 삭제는 확인 창)", async ({ page, request }) => {
+  test.setTimeout(90_000);
   await open(page, "owner@test.kr", "원장", `/#/weiz/mock/${S.e2}/settings`);
   const toasts = page.locator("#toasts");
   // ① 배점을 넣은 점수(10)보다 작게 → 그 칸만 거절, 깎지 않음
@@ -145,6 +148,22 @@ test("시험 설정: 칸마다 자동 저장 + 거절 세 가지(배점 줄여 �
   await page.getByLabel("새 커트라인 줄 이름").fill("가상 과학고"); await page.getByLabel("새 커트라인 줄 이름").blur();
   await expect.poll(async () => (await call(request, S.owner, "mockGet", { id: S.e2 })).cutoffs.map((c: J) => c.name).join(",")).toBe("가상 영재학교,가상 과학고");
   await expect(page.getByRole("button", { name: "시험 설정 저장" })).toHaveCount(0);
+  // ④ 다른 분이 방금(5초 확인 전) 점수를 넣은 문항 삭제 → 확인 창·알림의 개수는 서버 기준(화면 자료로는 0개)
+  await page.route((u) => u.href.endsWith("/api"), (route) => (isAction("mockRev")(route.request()) || isAction("mockChanged")(route.request()) ? route.abort("failed") : route.fallback()));
+  const g2 = await call(request, S.owner, "mockGet", { id: S.e2 });
+  const it3 = g2.items.sci.find((x: J) => x.no === "3");
+  await call(request, S.owner, "mockPaste", { id: S.e2, cells: g2.takers.slice(0, 2).map((t: J) => ({ attempt_id: t.id, item_id: it3.id, value: 4, from: null })) });
+  await page.getByRole("button", { name: "과학 3번 문항 삭제" }).click();
+  await expect(dlg).toContainText("삭제하면 이 문항의 점수 2개도 함께 지워집니다.");
+  await page.unrouteAll({ behavior: "ignoreErrors" }); // 확인 창까지는 5초 확인을 막아 둠(화면 자료는 옛 것)
+  await dlg.getByRole("button", { name: "삭제", exact: true }).click();
+  await expect(toasts).toContainText("과학 3번 문항과 점수 2개를 삭제했습니다");
+  // ⑤ 저장 안 한 커트라인 새 줄은 시험을 바꾸면 사라짐(다른 시험 설정에 따라가지 않음)
+  await page.locator(".card", { hasText: "학교별 합격 커트라인" }).getByRole("button", { name: "+ 1줄" }).click();
+  await expect(page.locator("tr.mk-new")).toHaveCount(1);
+  await page.goto(`/#/weiz/mock/${S.e1}/settings`);
+  await expect(page.getByLabel("시험 이름", { exact: true })).toHaveValue("가상 1차 모의고사");
+  await expect(page.locator("tr.mk-new")).toHaveCount(0);
 });
 
 /** 두 브라우저: a 는 5초 확인(mockRev)을 막아 옛 화면을 들고 있고, b 가 먼저 같은 칸을 바꾼다 */
@@ -200,13 +219,13 @@ test("성적표 이미지: 이 학생 JPG 2장(1389×1965, 한 장 296,960바이
   test.setTimeout(120_000);
   await open(page, "owner@test.kr", "원장", `/#/weiz/mock/${S.e1}/report`);
   await expect(page.locator(".mrp")).toHaveCount(2);
-  await page.getByLabel("학생", { exact: true }).selectOption({ label: `${NAMES[4]} (청라)` });
+  await page.getByLabel("학생", { exact: true }).selectOption({ label: `${NAMES[4]} (${C2})` });
   const got: Download[] = [];
   page.on("download", (d) => got.push(d));
   await page.getByRole("button", { name: "이미지로 저장" }).click();
   await expect.poll(() => got.length, { timeout: 30_000 }).toBe(2);
   await expect(page.locator("#toasts")).toContainText(`${NAMES[4]} 학생 성적표 이미지 2장을 내려받았습니다`);
-  expect(got.map((d) => d.suggestedFilename())).toEqual([1, 2].map((n) => `가상 1차 모의고사 [1차] 결과표 [청라] ${NAMES[4]}_${n}쪽.jpg`));
+  expect(got.map((d) => d.suggestedFilename())).toEqual([1, 2].map((n) => `가상 1차 모의고사 [1차] 결과표 [${C2}] ${NAMES[4]}_${n}쪽.jpg`));
   for (const d of got) {
     const b = readFileSync((await d.path())!);
     expect(b[0] === 0xff && b[1] === 0xd8, "JPEG").toBeTruthy();
@@ -215,11 +234,11 @@ test("성적표 이미지: 이 학생 JPG 2장(1389×1965, 한 장 296,960바이
     if (OUT) await d.saveAs(`${OUT}/c12_성적표이미지_${d.suggestedFilename().endsWith("1쪽.jpg") ? 1 : 2}쪽.jpg`);
   }
   page.removeAllListeners("download");
-  await page.getByLabel("센터", { exact: true }).selectOption("청라");
+  await page.getByLabel("센터", { exact: true }).selectOption(C2);
   await page.getByRole("button", { name: "일괄 ZIP 이미지" }).click();
-  await expect(page.locator("dialog[open]")).toContainText("청라 학생 4명의 문자·카톡용 이미지(학생마다 JPG 2장: 1쪽·2쪽)");
+  await expect(page.locator("dialog[open]")).toContainText(`${C2} 학생 4명의 문자·카톡용 이미지(학생마다 JPG 2장: 1쪽·2쪽)`);
   const [zd] = await Promise.all([page.waitForEvent("download", { timeout: 90_000 }), page.locator("dialog[open]").getByRole("button", { name: "만들기" }).click()]);
-  expect(zd.suggestedFilename()).toBe("2028학년도 1차 성적표이미지_청라_4명.zip");
+  expect(zd.suggestedFilename()).toBe(`2028학년도 1차 성적표이미지_${C2}_4명.zip`);
   const z = readFileSync((await zd.path())!);
   const names: string[] = [];
   for (let p = z.indexOf(Buffer.from([0x50, 0x4b, 1, 2])); p >= 0; p = z.indexOf(Buffer.from([0x50, 0x4b, 1, 2]), p + 4)) names.push(z.subarray(p + 46, p + 46 + z.readUInt16LE(p + 28)).toString("utf8"));
@@ -258,7 +277,7 @@ test("[바뀐 내역] 옆 창: 머리 보조 단추·거르기·옛 주소 …/l
   const g = await call(request, S.owner, "mockGet", { id: S.e1 });
   const t = g.takers.find((x: J) => x.student_id === S.ids[7]);
   const body = { file: "가상.xlsx", school_year: 2028, round: 1, title: g.exam.title, items: { math: g.items.math.map((x: J) => ({ no: x.no, area: x.area, max: x.max })), sci: g.items.sci.map((x: J) => ({ no: x.no, area: x.area, max: x.max })) },
-    cutoffs: [], rows: [{ name: NAMES[7], center: "청라", m: [9, t.m[1], t.m[2]], s: t.s }] };
+    cutoffs: [], rows: [{ name: NAMES[7], center: C2, m: [9, t.m[1], t.m[2]], s: t.s }] };
   const c = await call(request, S.owner, "mockImportCheck", body);
   await call(request, S.owner, "mockImport", { ...body, expect: { exists: c.exists, exam_id: c.exam_id, ver: c.ver, revs: c.revs } });
   await open(page, "owner@test.kr", "원장", `/#/weiz/mock/${S.e1}/log`);
@@ -279,10 +298,35 @@ test("[바뀐 내역] 옆 창: 머리 보조 단추·거르기·옛 주소 …/l
   await expect(page.locator("#toasts")).toContainText("되돌렸습니다");
   await expect.poll(async () => (await call(request, S.owner, "mockGet", { id: S.e1 })).takers.find((x: J) => x.student_id === S.ids[7]).m[0]).toBe(t.m[0]);
   await dr.getByRole("button", { name: "닫기" }).click();
+  // 옛 주소는 열 때 …/input 으로 바뀜 → 닫은 뒤 조건 줄을 바꿔도 옆 창이 다시 열리지 않음
+  await expect(page).toHaveURL(/\/input/);
+  await page.getByLabel("학년", { exact: true }).selectOption("중1");
+  await expect(page).toHaveURL(/[?&]g=/);
+  await page.waitForTimeout(300);
+  await expect(page.locator("dialog.drawer[open]")).toHaveCount(0);
+  await page.getByLabel("학년", { exact: true }).selectOption("");
   // 시험 설정 머리에도 [바뀐 내역]
   await nav(page).getByRole("link", { name: "시험 설정", exact: true }).click();
   await page.locator(".head").getByRole("button", { name: "바뀐 내역" }).click();
   await expect(page.locator("dialog.drawer[open]")).toBeVisible();
+});
+
+test("좁은 화면(390·360): 성적표 왼쪽이 잘리지 않음(scrollLeft 0 에서 보임), 성적 추이 그래프는 한 줄에 하나", async ({ page }) => {
+  await open(page, "owner@test.kr", "원장", `/#/weiz/mock/${S.e1}/report`);
+  for (const w of [390, 360]) {
+    await page.setViewportSize({ width: w, height: 844 });
+    await page.goto(`/#/weiz/mock/${S.e1}/report`);
+    await expect(page.locator(".mrp")).toHaveCount(2);
+    const r = await page.locator(".mrp-wrap").evaluate((wr) => { wr.scrollLeft = 0; const m = wr.querySelector(".mrp")!; return [m.getBoundingClientRect().left, wr.getBoundingClientRect().left, wr.scrollWidth - wr.clientWidth]; });
+    expect(r[0], `성적표 ${w}px 왼쪽 잘림`).toBeGreaterThanOrEqual(r[1] - 1);
+    expect(r[2], `성적표 ${w}px 옆으로 밀어 볼 수 있음`).toBeGreaterThan(0);
+    await snap(page, `f02_성적표_${w}`);
+    await page.goto(`/#/weiz/mock/${S.e1}/trend`);
+    await expect(page.locator(".mtrend .trc").first()).toBeVisible();
+    const tw = await page.locator(".mtrend .trc").evaluateAll((l) => l.map((e) => e.getBoundingClientRect().width));
+    expect(Math.min(...tw), `성적 추이 ${w}px 그래프 너비`).toBeGreaterThanOrEqual(280);
+    await snap(page, `f03_성적추이_${w}`, true);
+  }
 });
 
 /** 넘침 검사: 페이지·본문이 옆으로 밀리지 않고, 제목은 한 줄, 조건 줄 칸은 화면 안, 주 단추는 화면에 하나 이하 */
@@ -313,7 +357,18 @@ test("넓은(1440·1280)·좁은(390·340) 화면: 7화면 넘침·줄바꿈 회
       if (key === "input") await expect(page.locator("table.mki")).toBeVisible();
       await page.waitForTimeout(150);
       await noOverflow(page, `${label} ${w}px`);
+      if (key === "input" && w === 1440) { // 표가 카드 너비를 다 씀(오른쪽 빈 공백 없음)
+        const [tw, cw] = await page.locator("table.mki").evaluate((t) => [t.getBoundingClientRect().width, (t.closest(".gridwrap") as HTMLElement).clientWidth]);
+        expect(tw, "성적 입력 표 너비").toBeGreaterThanOrEqual(cw - 2);
+      }
+      if (key === "settings" && w === 1280) { // 영역 고르기 칸 글자가 잘리지 않을 너비
+        const ws = await page.locator("table.mk-items select").evaluateAll((l) => l.map((e) => e.getBoundingClientRect().width));
+        expect(ws.length).toBeGreaterThan(0);
+        expect(Math.min(...ws), "영역 칸 너비").toBeGreaterThanOrEqual(88);
+      }
       if (w !== 340) await snap(page, `c0${n + 1}_${label.replace(/ /g, "")}_${w}`);
+      if (key === "input" && w === 1440) await snap(page, `f01_${label.replace(/ /g, "")}_${w}`);
+      if (key === "settings" && w === 1280) { await page.locator("table.mk-items").first().scrollIntoViewIfNeeded(); await snap(page, `f04_${label.replace(/ /g, "")}_${w}`); }
     }
   }
 });

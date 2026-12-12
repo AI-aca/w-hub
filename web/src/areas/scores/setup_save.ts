@@ -171,10 +171,12 @@ export async function delItem(app: App, it: Item, sb: Subj): Promise<void> {
     try { await saving(app, () => go(false)); ok(); toast(`${SUBJ_KO[sb]} ${it.no}번 문항을 삭제했습니다.`, "ok"); return; }
     catch (e) {
       if (!(e instanceof ApiError && e.code === "has_scores")) { toast(errMsg(e), "bad"); return; }
+      // 개수는 서버 409 글에서(5초 확인 전에 다른 분이 넣은 점수까지 센다). 글 모양이 달라지면 화면 자료로 센다.
       const i = s.items[sb].findIndex((x) => x.id === it.id);
-      const n = s.takers.filter((t) => (sb === "math" ? t.m : t.s)[i] != null).length;
+      const m = /점수가 (\d+)개/.exec(e.message);
+      const n = m ? Number(m[1]) : s.takers.filter((t) => (sb === "math" ? t.m : t.s)[i] != null).length;
       if (!(await ask("문항 삭제", `${SUBJ_KO[sb]} ${it.no}번 문항을 삭제합니다. 삭제하면 이 문항의 점수 ${n}개도 함께 지워집니다. 지운 점수는 [바뀐 내역]에 남습니다.`, "삭제"))) return;
-      try { await saving(app, () => go(true)); ok(); toast(`${SUBJ_KO[sb]} ${it.no}번 문항과 점수 ${n}개를 삭제했습니다.`, "ok"); } catch (e2) { toast(errMsg(e2), "bad"); }
+      try { const r = await saving(app, () => go(true)); ok(); toast(`${SUBJ_KO[sb]} ${it.no}번 문항과 점수 ${typeof r.deleted_scores === "number" ? r.deleted_scores : n}개를 삭제했습니다.`, "ok"); } catch (e2) { toast(errMsg(e2), "bad"); }
     }
   } finally { UI.pend--; await loadSheet(app, M.id, true); }
 }

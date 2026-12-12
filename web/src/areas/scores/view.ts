@@ -41,7 +41,7 @@ const TABS: { key: string; label: string; need: Need; icon: string }[] = [
 ];
 /** 옛 주소의 화면 키(왼쪽 목록에는 없음): log = 바뀐 내역(성적 입력 + 옆 창) */
 const OLD_KEYS = ["log"];
-let relisted = 0, openedLog = "";
+let relisted = 0;
 
 const helpBtn = html`<button class="btn" @click=${helpDialog}>사용법 안내</button>`;
 const logBtn = (app: App, s: Sheet | null) => s && can(app, AREA, "editor") ? html`<button class="btn" @click=${() => openMockLog(app, s.exam.id)}>바뀐 내역</button>` : nothing;
@@ -81,8 +81,8 @@ export function mockView(app: App): View {
   else ensureWatch(app, id); // 다른 메뉴에 다녀오면 멈춘 5초 확인·함께 보는 중을 다시 켬
   const s = M.id === id ? M.sheet : null;
   // 옛 주소 …/log: 성적 입력 + 바뀐 내역 옆 창(한 번만)
-  if (want0 === "log" && s && openedLog !== location.hash) { openedLog = location.hash; queueMicrotask(() => openMockLog(app, id)); }
-  else if (want0 !== "log") openedLog = "";
+  // 주소를 …/input 으로 바꿔 둔다(이벤트 없이) → 닫은 뒤 조건 줄을 바꿔도 옆 창이 다시 열리지 않는다
+  if (want0 === "log" && s) { history.replaceState(history.state, "", mockHref(app, id, "input")); queueMicrotask(() => openMockLog(app, id)); }
   const centers = s ? [...new Set(s.takers.filter(visible).map((t) => t.center).filter(Boolean))] : [];
   const past = !!s?.takers.some(isPast);
   const body: TemplateResult = tab === "trend" ? trendMain(app) : tab === "manage" ? manageMain(app)

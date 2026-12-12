@@ -111,15 +111,5 @@
    "#0b0f1a": 1
   }
  },
- "word": {
-  "web/src/areas/scores/help.ts": {
-   "칸\\s*기록 → 바뀐 내역": 1
-  },
-  "web/src/areas/scores/input.ts": {
-   "칸\\s*기록 → 바뀐 내역": 1
-  },
-  "web/src/areas/scores/manage.ts": {
-   "칸\\s*기록 → 바뀐 내역": 1
-  }
- }
+ "word": {}
 }
