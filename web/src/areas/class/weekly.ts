@@ -2,6 +2,8 @@
 // 칸을 바꾸면 그 칸만 바로 저장한다(다른 선생님이 같은 반을 동시에 넣어도 서로 덮지 않음).
 // 연결이 끊기거나 서버 오류가 나도 쓴 값을 버리지 않는다: 칸은 화면에 그대로 두고 보관했다가 다시 보낸다
 // (shared/ui/cell_queue — 모의고사·내신 입력표와 같은 장치. 품질 97 재검수 1-1).
+// 회차(◀ 고르기 ▶)·반은 조건 줄(화면_기준 3-0), 표는 공용 입력 표(shared/ui/grid — Enter·화살표로 칸 이동), 머리 오른쪽 [바뀐 내역](그 회차·반 기록, 되돌리기는 성적 편집),
+// 학생 이름을 누르면 학생 › 학생 상세. 담당 강사는 자기 칸만 고친다(서버 403 not_mine — 남의 칸은 미리 잠그고 까닭을 적는다, 4회차 PR 4-B).
 // 주소: #/weiz/class/<학기>/input/<회차 id>/<반 id>
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -12,7 +14,9 @@ import { drafts } from "../../shared/ui/drafts";
 import { errMsg, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
-import { head } from "../../shell/layout";
+import { cf, head } from "../../shell/layout";
+import { gridMove, inputGrid } from "../../shared/ui/grid";
+import { classLogButton, isCode, NOT_MINE, saveErr } from "./log";
 import { className, dlabel, S, type Session, staffName, subjName, today } from "./state";
 import { classCond } from "./cond";
 import { saving, track } from "./busy";
@@ -27,7 +31,7 @@ interface Sheet { info: Info; students: { student_id: string; name: string; name
 type Field = "att" | "book" | "beh" | "nt" | "hw" | "act" | "test" | "mock";
 const FIELDS: Field[] = ["att", "book", "beh", "nt", "hw", "act", "test", "mock"];
 
-const W = { key: "", sheet: null as Sheet | null, err: "", saved: "", paste: false, pf: "test" as Field, pt: "", pmsg: "" };
+const W = { key: "", sheet: null as Sheet | null, err: "", saved: "", pf: "test" as Field, pt: "", pmsg: "" };
 /** 입력 현황 화면이 다시 불러오도록 알리는 표시(저장할 때마다 바뀜) */
 export const weeklyDirty = { n: 0 };
 
@@ -114,9 +118,10 @@ const RQ = cellQueue<Q>({
     const here = W.key === cellKey(q.sid, q.cid);
     if (here) { await load(q.app, q.sid, q.cid, true); revert(q); }
     if (e instanceof ApiError && e.code === "cell_conflict") void conflict(q, here); // 기다리지 않는다(창이 열린 동안 이 칸 저장 줄이 막히지 않게)
+    else if (isCode(e, "not_mine")) toast(`${q.label}: ${NOT_MINE}`, "bad"); // 담당 강사: 남의 반·과목 칸(서버가 막음) — 무엇을 하면 되는지까지
   },
   // 충돌은 두 값을 고르는 창이 알린다(알림의 '다시 넣어 주세요'와 창의 고르기가 엇갈리지 않게)
-  quiet: (e) => e instanceof ApiError && e.code === "cell_conflict",
+  quiet: (e) => isCode(e, "cell_conflict", "not_mine"),
   busy: saving,
   cleared: () => { UI.failed = false; W.saved = ""; },
 });
@@ -125,11 +130,11 @@ export const clearQueue = (why: string): void => RQ.clear(why);
 function status(): void {
   if (RQ.size) {
     UI.failed = true;
-    W.saved = RQ.stuck ? `⚠ 저장 못 한 칸 ${RQ.size}개 · 서버 오류 — 머리 오른쪽 [저장 안 됨]을 눌러 다시 보내 주세요`
-      : `⚠ 저장 안 된 칸 ${RQ.size}개 · 연결되면 다시 보냅니다(이 탭을 닫거나 새로 고치면 사라집니다)`;
+    W.saved = RQ.stuck ? `저장 못 한 칸 ${RQ.size}개 · 서버 오류 — 머리 오른쪽 [저장 안 됨]을 눌러 다시 보내 주세요`
+      : `저장 안 된 칸 ${RQ.size}개 · 연결되면 다시 보냅니다(이 탭을 닫거나 새로 고치면 사라집니다)`;
   } else if (UI.failed) {
     // 보관이 비었어도 마지막 저장이 성공일 때만 '저장됨'(버렸거나 충돌로 끝났으면 실패로 남긴다 — PR #80 검수 R-3)
-    if (RQ.last === "ok") { UI.failed = false; W.saved = `저장됨 ${hm()}`; } else W.saved = "⚠ 저장하지 못한 칸이 있습니다 · 알림을 확인해 주세요";
+    if (RQ.last === "ok") { UI.failed = false; W.saved = `저장됨 ${hm()}`; } else W.saved = "저장하지 못한 칸이 있습니다 · 알림을 확인해 주세요";
   }
 }
 async function retryNow(app: App): Promise<void> { await RQ.retryNow(); status(); app.redraw(); }
@@ -206,6 +211,17 @@ async function enqueue(app: App, sid: number, cid: number, st: string, f: Field,
   } finally { UI.pend--; status(); app.redraw(); }
 }
 
+/** 담당 강사(원장·관리 아님 + 강사로 이어진 계정 + 이 학기에 맡은 칸이 있음)인데 이 칸의 강사가 자기가 아니면 그 까닭. 서버 teacherScope·mustOwnCell 과 같은 생각.
+ *  남의 칸은 미리 잠근다(넣어 봐야 서버가 403 not_mine 으로 막음) — 맞는 판정이 아니어도 서버가 최종으로 막고 알림이 까닭을 말한다. */
+function notMine(app: App, sid: number, cid: number): string {
+  if (app.me.user.is_owner || can(app, "scores_weekly", "admin")) return "";
+  const me = (S.meta?.staff ?? []).find((x) => x.email && x.email === app.me.user.email)?.id;
+  if (!me || !sessions().some((s) => s.cells.some((c) => c.staff_id === me))) return "";
+  const cell = sessions().find((s) => s.id === sid)?.cells.find((c) => c.class_id === cid);
+  if (cell?.staff_id === me) return "";
+  return `이 칸(${className(cid)}${cell?.subject_id ? ` ${subjName(cell.subject_id)}` : ""})의 담당은 ${staffName(cell?.staff_id ?? null) || "아직 정하지 않은 선생님"}입니다. ${NOT_MINE}`;
+}
+
 export function inputMain(app: App, sidPart?: string, cidPart?: string): TemplateResult {
   const sid = Number(sidPart) || 0, cid = Number(cidPart) || 0;
   const ss = sessions();
@@ -216,35 +232,42 @@ export function inputMain(app: App, sidPart?: string, cidPart?: string): Templat
     return html`${head({ cond: classCond(app), title: "성적 입력" })}<div class="content"><div class="card"><div class="empty">이 학기에 수업 회차가 없습니다. 시간표 › 날짜별 회차에 회차를 먼저 만드세요.</div></div></div>`;
   }
   if (W.key !== cellKey(sid, cid)) void load(app, sid, cid);
-  const ed = can(app, "scores_weekly", "editor");
+  const lock = can(app, "scores_weekly", "editor") ? notMine(app, sid, cid) : ""; // 열람 전용은 원래 못 고치므로 담당 안내를 띄우지 않는다
+  const ed = can(app, "scores_weekly", "editor") && !lock;
   const pick = (s: number, c: number) => go(app.ws, "class", String(S.termId), "input", String(s), String(c));
   const i = ss.indexOf(sess);
-  const bar = html`<div class="pickbar">
-    <button class="btn sm" ?disabled=${i <= 0} @click=${() => { const p = ss[i - 1]; pick(p.id, p.cells.find((c) => c.class_id === cid)?.class_id ?? p.cells[0].class_id); }} aria-label="이전 회차">◀</button>
-    <select class="sel" style="width:auto" aria-label="회차" @change=${(e: Event) => { const p = ss.find((x) => x.id === Number((e.target as HTMLSelectElement).value))!; pick(p.id, p.cells.find((c) => c.class_id === cid)?.class_id ?? p.cells[0].class_id); }}>
-      ${ss.map((s) => html`<option value=${String(s.id)} ?selected=${s.id === sid}>${s.week_label ? `${s.week_label} · ` : ""}${dlabel(s.on_date)} ${s.start_t}${s.mock ? ` · ${EV}` : ""}</option>`)}</select>
-    <button class="btn sm" ?disabled=${i >= ss.length - 1} @click=${() => { const p = ss[i + 1]; pick(p.id, p.cells.find((c) => c.class_id === cid)?.class_id ?? p.cells[0].class_id); }} aria-label="다음 회차">▶</button>
-    <div class="seg" role="tablist" aria-label="반">${sess.cells.map((c) => html`<button role="tab" class=${c.class_id === cid ? "on" : ""} @click=${() => pick(sid, c.class_id)}
-      title=${`${subjName(c.subject_id)} ${staffName(c.staff_id)}`}>${className(c.class_id)}</button>`)}</div>
-  </div>`;
+  const near = (p: Session) => pick(p.id, p.cells.find((c) => c.class_id === cid)?.class_id ?? p.cells[0].class_id); // 옆 회차도 같은 반(없으면 첫 반)
+  const label = (s: Session) => `${s.week_label ? `${s.week_label} · ` : ""}${dlabel(s.on_date)} ${s.start_t}${s.mock ? ` · ${EV}` : ""}`;
+  // 회차·반 = 무엇을 볼지 → 조건 줄(화면_기준 3-0). 반 단추에 마우스를 올리면 그 칸의 과목·담당 강사
+  const cond = classCond(app, { summary: `${label(sess)} · ${className(cid)}`, body: html`
+    ${cf(html`<div style="display:flex;gap:4px;align-items:center">
+      <button class="btn sm" ?disabled=${i <= 0} @click=${() => near(ss[i - 1])} aria-label="이전 회차">◀</button>
+      <select class="sel" style="width:auto" aria-label="회차" @change=${(e: Event) => near(ss.find((x) => x.id === Number((e.target as HTMLSelectElement).value))!)}>
+        ${ss.map((s) => html`<option value=${String(s.id)} ?selected=${s.id === sid}>${label(s)}</option>`)}</select>
+      <button class="btn sm" ?disabled=${i >= ss.length - 1} @click=${() => near(ss[i + 1])} aria-label="다음 회차">▶</button></div>`)}
+    ${cf(html`<div class="seg" role="tablist" aria-label="반">${sess.cells.map((c) => html`<button role="tab" class=${c.class_id === cid ? "on" : ""} aria-selected=${c.class_id === cid ? "true" : "false"}
+      @click=${() => pick(sid, c.class_id)} title=${[subjName(c.subject_id), staffName(c.staff_id)].filter(Boolean).join(" · ")}>${className(c.class_id)}</button>`)}</div>`)}` });
   const sh = W.sheet;
   const inf = sh?.info;
   // 저장 상태·다시 보내기: 공용 저장 표시(머리 오른쪽). 표가 없어도(다른 반 불러오기 실패) 저장 안 된 칸이 있으면 보인다(PR #80 검수 R-8).
   // 서버가 답한 뒤에만 '저장됨'. 자세한 말(몇 칸 보관 중·다른 분 값을 둠 등)은 마우스를 올리면 보인다.
   const save = saveState(UI.pend ? "saving" : UI.failed || RQ.size ? "failed" : W.saved ? "saved" : "",
-    { detail: UI.pend ? "" : W.saved.replace(/^[✓⚠] /, ""), retry: RQ.size ? () => void retryNow(app) : undefined });
-  return html`${head({ cond: classCond(app), title: "성적 입력",
+    { detail: UI.pend ? "" : W.saved, retry: RQ.size ? () => void retryNow(app) : undefined });
+  return html`${head({ cond, title: "성적 입력",
     chips: inf ? html`<span class="chip">${dlabel(inf.on_date)} ${inf.start_t}~${inf.end_t}</span><span class="chip info">${inf.class_name}</span>
       ${inf.subject ? html`<span class="chip">${inf.subject}</span>` : nothing}${inf.staff ? html`<span class="chip">${inf.staff}</span>` : nothing}
       ${inf.mock ? html`<span class="chip warn">${EV} 회차</span>` : nothing}` : undefined, save,
-    actions: ed && sh ? html`<button class="btn" @click=${() => { W.paste = !W.paste; app.redraw(); }}>엑셀에서 붙여넣기</button>` : undefined })}
-  <div class="content">${bar}${inputAlerts(app, sid, cid, weeklyDirty.n)}${W.paste && ed && sh ? pastePanel(app, sh, sid, cid) : nothing}${W.err ? html`<div class="card"><div class="empty">${W.err}<br><button class="btn" style="margin-top:10px" @click=${() => load(app, sid, cid)}>다시 불러오기</button></div></div>`
+    actions: html`${classLogButton(app, "weekly", () => { weeklyDirty.n++; return load(app, sid, cid, true); }, { session_id: sid, class_id: cid, extra: `${label(sess)} ${className(cid)}` })}
+      ${ed && sh ? html`<button class="btn" @click=${() => pasteDialog(app, sid, cid)}>엑셀에서 붙여넣기</button>` : nothing}` })}
+  <div class="content">${lock ? html`<div class="callout warn" style="margin-bottom:10px">${lock}</div>` : nothing}${inputAlerts(app, sid, cid, weeklyDirty.n)}
+    ${W.err ? html`<div class="card"><div class="empty">${W.err}<br><button class="btn" style="margin-top:10px" @click=${() => load(app, sid, cid)}>다시 불러오기</button></div></div>`
     : !sh ? html`<div class="loading">불러오는 중…</div>` : grid(app, sh, sid, cid, ed)}</div>`;
 }
 
 function grid(app: App, sh: Sheet, sid: number, cid: number, ed: boolean): TemplateResult {
   const inf = sh.info;
   const byId = new Map(sh.records.map((r) => [r.student_id, r]));
+  const toStudent = can(app, "students", "viewer");
   const sv = (st: string, f: Field) => (e: Event) => {
     const el = e.target as HTMLInputElement | HTMLSelectElement;
     const v = el instanceof HTMLInputElement && el.type === "checkbox" ? el.checked : el.value.trim();
@@ -256,83 +279,111 @@ function grid(app: App, sh: Sheet, sid: number, cid: number, ed: boolean): Templ
   const mark = (st: string, f: Field) => (held(st, f) ? "outline:2px solid var(--bad);outline-offset:-2px" : "");
   // 보내는 중·보관 중인 값이 있으면 그 값, 없으면 서버 값
   const shown = (st: string, f: Field, v: unknown) => RQ.current(qKey(sid, cid, st, f))?.raw ?? RQ.get(qKey(sid, cid, st, f))?.raw ?? (v == null ? "" : String(v));
+  const noteLab = inf.category === "과학" ? "이론노트 미흡" : "오답노트 미흡";
+  const ko = (f: Field) => (f === "nt" ? noteLab : FIELD_KO[f]);
+  const who = (st: { name: string; name_no: number }) => `${st.name}${st.name_no > 1 ? ` (${st.name_no})` : ""}`;
+  // 칸 이동(공용 gridMove): 열 번호 = 출결 0 · 교재 1 · 태도 2 · 노트 3 · 과제 4 · 발표 5 · 위클리 6 · 원점수 7. 체크 칸은 글자 커서가 없어 ←·→ 를 바로 옆 칸으로
+  const mv = (r: number, c: number) => (e: KeyboardEvent) => {
+    const t = e.target;
+    if (t instanceof HTMLInputElement && t.type === "checkbox" && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      const next = document.querySelector<HTMLElement>(`[data-gr="${r}"][data-gc="${c + (e.key === "ArrowLeft" ? -1 : 1)}"]`);
+      if (next) { e.preventDefault(); next.focus(); }
+      return;
+    }
+    gridMove(e, r, c);
+  };
+  const aria = (st: { name: string; name_no: number }, f: Field) => `${who(st)} ${ko(f)}`;
   // 고르기·체크 칸은 .value/.checked 를 live() 로 묶는다: 충돌 때 revert 가 칸을 직접 바꾼 뒤에도 다시 그리면 지금 값으로 맞춘다
   // (option 의 selected 만으로는 한 번 바뀐 고르기 칸이 따라오지 않음 — PR #80 고침 확인 검수 F-1). 처음 그릴 때는 ?selected 가 맞춘다.
-  const num = (st: string, f: Field, v: number | null, max: number, step = "1", ph = "", tip = "") => {
-    const k = qKey(sid, cid, st, f), saved = v == null ? "" : String(v), h = held(st, f);
-    return html`<td class="inp"><input type="number" min="0" max=${String(max)} step=${step} inputmode="decimal" style=${mark(st, f)}
+  const num = (st: { student_id: string; name: string; name_no: number }, r: number, c: number, f: Field, v: number | null, max: number, step = "1", ph = "", tip = "") => {
+    const id = st.student_id, k = qKey(sid, cid, id, f), saved = v == null ? "" : String(v), h = held(id, f);
+    return html`<td class="inp"><input type="number" min="0" max=${String(max)} step=${step} inputmode="decimal" style=${mark(id, f)}
       .value=${live(h ? RQ.get(k)!.raw : D.value(k, saved))} @input=${D.input(k)} @blur=${D.blur(k, saved)} placeholder=${ph} title=${h ? heldTip : tip}
-      ?disabled=${!ed} @change=${sv(st, f)} aria-label=${f} aria-invalid=${h ? "true" : "false"} data-k=${k}></td>`;
+      ?disabled=${!ed} @change=${sv(id, f)} aria-label=${aria(st, f)} aria-invalid=${h ? "true" : "false"} data-k=${k} data-gr=${r} data-gc=${c} @keydown=${mv(r, c)}></td>`;
   };
-  const noteLab = inf.category === "과학" ? "이론노트 미흡" : "오답노트 미흡";
+  const sel = (st: { student_id: string; name: string; name_no: number }, r: number, c: number, f: "att" | "hw", cur: string, opts: [string, string][]) => html`<td class="inp sel3"><select
+    .value=${live(cur)} ?disabled=${!ed} style=${mark(st.student_id, f)} title=${held(st.student_id, f) ? heldTip : ""} @change=${sv(st.student_id, f)} aria-label=${aria(st, f)}
+    aria-invalid=${held(st.student_id, f) ? "true" : "false"} data-k=${qKey(sid, cid, st.student_id, f)} data-gr=${r} data-gc=${c} @keydown=${mv(r, c)}>
+    ${opts.map(([v, l]) => html`<option value=${v} ?selected=${cur === v}>${l}</option>`)}</select></td>`;
   const done = sh.records.filter((r) => FIELDS.some((f) => r[f] != null)).length;
   return html`
   ${inf.mock ? html`<div class="note" style="margin:0 0 8px">${inf.mock_max != null
     ? html`${EV} 만점 <b>${inf.mock_max}</b>점 (실전특강 설정 › 평가·경보 기준에서 정함). 원점수만 넣으면 평가 때 (원점수 ÷ 만점 × 100)으로 바꿉니다.`
     : html`<span class="chip warn">만점 미정</span> 원점수는 지금 넣어도 됩니다. 만점은 원장님이 실전특강 설정 › 평가·경보 기준에서 회차·과목별로 정합니다.`}
     ${wsName(app)} 모의고사 점수는 여기가 아니라 모의고사에서 넣습니다.<br>시험을 안 본 학생은 출결을 <b>‘결석’</b>으로 고르면 원점수 칸이 <b>‘안 봄’</b>이 되고, 그 학생은 본 과목만으로 합계·등수를 냅니다. 결석이 아닌데 비워 두면 ‘입력 전’으로 보고 그 학생 합계·등수를 채울 때까지 미룹니다.</div>` : nothing}
-  ${sh.students.length ? html`<div class="gridwrap tbox"><table class="g wk">
-    <thead><tr><th class="fx" style="left:0;min-width:110px">학생</th><th>출결</th><th>교재<br>미지참</th><th>태도<br>지적</th><th title=${noteLab}>${noteLab.split(" ")[0]}<br>미흡</th>
-      <th>과제</th><th>발표</th><th>위클리<br>테스트</th>${inf.mock ? html`<th>${EV}<br>원점수</th>` : nothing}</tr></thead>
-    <tbody>${sh.students.map((st) => {
+  ${sh.students.length ? inputGrid({
+    label: `${inf.class_name} 성적 입력 표`, cls: "wk",
+    head: html`<tr><th class="fx" style="left:0;min-width:110px">학생</th><th>출결</th><th>교재<br>미지참</th><th>태도<br>지적</th><th title=${noteLab}>${noteLab.split(" ")[0]}<br>미흡</th>
+      <th>과제</th><th>발표</th><th>위클리<br>테스트</th>${inf.mock ? html`<th>${EV}<br>원점수</th>` : nothing}</tr>`,
+    body: html`${sh.students.map((st, ri) => {
       const r = byId.get(st.student_id);
       const id = st.student_id;
+      const book = shown(id, "book", r?.book === true) === "true";
       return html`<tr class=${r?.att === "결석" ? "abs" : ""}>
-        <td class="fx" style="left:0"><b>${st.name}</b>${st.name_no > 1 ? html`<small class="note"> (${st.name_no})</small>` : nothing}</td>
-        <td class="inp sel3"><select .value=${live(shown(id, "att", r?.att === "출석" ? "" : r?.att))} ?disabled=${!ed} style=${mark(id, "att")} title=${held(id, "att") ? heldTip : ""} @change=${sv(id, "att")} aria-label="출결" aria-invalid=${held(id, "att") ? "true" : "false"} data-k=${qKey(sid, cid, id, "att")}>${[["", "출석"], ["지각", "지각"], ["결석", "결석"]].map(([v, l]) => html`<option value=${v} ?selected=${shown(id, "att", r?.att === "출석" ? "" : r?.att) === v}>${l}</option>`)}</select></td>
-        <td class="c"><input type="checkbox" .checked=${live(shown(id, "book", r?.book === true) === "true")} style=${mark(id, "book")} title=${held(id, "book") ? heldTip : ""} ?disabled=${!ed} @change=${sv(id, "book")} aria-label="교재 미지참" aria-invalid=${held(id, "book") ? "true" : "false"} data-k=${qKey(sid, cid, id, "book")}></td>
-        ${num(id, "beh", r?.beh ?? null, 50)}${num(id, "nt", r?.nt ?? null, 50)}
-        <td class="inp sel3"><select .value=${live(shown(id, "hw", r?.hw))} ?disabled=${!ed} style=${mark(id, "hw")} title=${held(id, "hw") ? heldTip : ""} @change=${sv(id, "hw")} aria-label="과제" aria-invalid=${held(id, "hw") ? "true" : "false"} data-k=${qKey(sid, cid, id, "hw")}>${["", "A", "B", "C", "D"].map((o) => html`<option value=${o} ?selected=${shown(id, "hw", r?.hw) === o}>${o || "—"}</option>`)}</select></td>
-        ${num(id, "act", r?.act ?? null, 50)}${num(id, "test", r?.test ?? null, 100, "0.1")}
-        ${inf.mock ? num(id, "mock", r?.mock ?? null, inf.mock_max ?? 1000, "0.1", r?.att === "결석" ? "안 봄" : "",
+        <td class="fx" style="left:0"><b>${toStudent ? html`<a href=${href(app.ws, "students", id)} title="학생 상세로">${st.name}</a>` : st.name}</b>${st.name_no > 1 ? html`<small class="note"> (${st.name_no})</small>` : nothing}</td>
+        ${sel(st, ri, 0, "att", shown(id, "att", r?.att === "출석" ? "" : r?.att), [["", "출석"], ["지각", "지각"], ["결석", "결석"]])}
+        <td class="c"><input type="checkbox" .checked=${live(book)} style=${mark(id, "book")} title=${held(id, "book") ? heldTip : ""} ?disabled=${!ed} @change=${sv(id, "book")}
+          aria-label=${aria(st, "book")} aria-invalid=${held(id, "book") ? "true" : "false"} data-k=${qKey(sid, cid, id, "book")} data-gr=${ri} data-gc=${1} @keydown=${mv(ri, 1)}></td>
+        ${num(st, ri, 2, "beh", r?.beh ?? null, 50)}${num(st, ri, 3, "nt", r?.nt ?? null, 50)}
+        ${sel(st, ri, 4, "hw", shown(id, "hw", r?.hw), ["", "A", "B", "C", "D"].map((o) => [o, o || "—"]))}
+        ${num(st, ri, 5, "act", r?.act ?? null, 50)}${num(st, ri, 6, "test", r?.test ?? null, 100, "0.1")}
+        ${inf.mock ? num(st, ri, 7, "mock", r?.mock ?? null, inf.mock_max ?? 1000, "0.1", r?.att === "결석" ? "안 봄" : "",
           r?.att === "결석" ? "결석 — 이 과목은 '안 봄'으로 보고 본 과목만으로 합계·등수를 냅니다(점수를 넣으면 점수가 우선)" : "") : nothing}
       </tr>`;
-    })}</tbody></table></div>
-    <div class="note" style="margin-top:8px">${done}/${sh.students.length}명 입력. 칸을 바꾸면 바로 저장됩니다. 빈 칸은 기본값(출석·교재 지참·지적 0·미흡 0·발표 0)으로 계산합니다. 태도 지적·노트 미흡·발표는 횟수, 위클리테스트는 100점 기준.
-      ${ed ? "" : " (보기 전용 — 입력 권한이 없습니다.)"}</div>`
-    : html`<div class="card"><div class="empty">${inf.class_name}에 배정된 수강생이 없습니다. 학생·반편성에서 반을 정하세요.</div></div>`}`;
+    })}`,
+    note: html`${done}/${sh.students.length}명 입력. 칸을 바꾸면 바로 저장됩니다. Enter·화살표로 칸을 옮기고, 학생 이름을 누르면 학생 상세로 갑니다. 빈 칸은 기본값(출석·교재 지참·지적 0·미흡 0·발표 0)으로 계산합니다. 태도 지적·노트 미흡·발표는 횟수, 위클리테스트는 100점 기준.
+      ${ed ? "" : " (보기 전용 — 이 칸을 고칠 권한이 없습니다.)"}`,
+  }) : html`<div class="card"><div class="empty">${inf.class_name}에 배정된 수강생이 없습니다. 학생·반편성에서 반을 정하세요.</div></div>`}`;
 }
 
-/** 엑셀에서 붙여넣기(참고사이트와 같은 규칙): 점수 열만 복사하면 표의 가나다 순서대로, '이름 점수' 두 열이면 이름으로 맞춘다. */
-function pastePanel(app: App, sh: Sheet, sid: number, cid: number): TemplateResult {
-  const fields: [Field, string][] = [["test", "위클리테스트 점수"], ...(sh.info.mock ? [["mock", `${EV} 원점수`] as [Field, string]] : []),
-    ["hw", "과제 (A~D)"], ["act", "발표 횟수"], ["beh", "태도 지적"], ["nt", "노트 미흡"], ["att", "출결 (출석/지각/결석)"]];
-  if (!fields.some(([f]) => f === W.pf)) W.pf = "test";
-  const apply = async () => {
-    const lines = W.pt.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    const count = new Map<string, number>();
-    for (const s of sh.students) count.set(s.name, (count.get(s.name) ?? 0) + 1);
-    const rows: { student_id: string; value: string }[] = [];
-    const unknown: string[] = [];
-    let byName = 0;
-    lines.forEach((l, i) => {
-      const parts = l.split(/\t|,|\s+/).filter(Boolean);
-      const nameLike = parts.length >= 2 && Number.isNaN(Number(parts[0]));
-      if (nameLike && count.get(parts[0]) !== 1) { unknown.push(parts[0]); return; }
-      const st = nameLike ? sh.students.find((s) => s.name === parts[0]) : sh.students[i];
-      if (nameLike) byName++;
-      if (st) rows.push({ student_id: st.student_id, value: parts[parts.length - 1] });
-    });
-    if (unknown.length) { W.pmsg = `이 반에서 찾지 못했거나 동명이인인 이름: ${unknown.join(", ")}. 아무것도 넣지 않았습니다.`; app.redraw(); return; }
-    if (lines.length > sh.students.length && !byName) { W.pmsg = `줄 수(${lines.length})가 학생 수(${sh.students.length})보다 많습니다. 아무것도 넣지 않았습니다.`; app.redraw(); return; }
-    if (!rows.length) { W.pmsg = "읽을 수 있는 값이 없습니다. 한 줄에 점수 하나, 또는 '이름 점수' 형식으로 붙여넣어 주세요."; app.redraw(); return; }
-    try {
-      W.sheet = await track(api<Sheet>("recordsPaste", { session_id: sid, class_id: cid, field: W.pf, rows }));
-      weeklyDirty.n++;
-      W.pmsg = `${rows.length}명에게 넣었습니다${byName ? "(이름으로 맞춤)" : "(표 순서대로)"}.`;
-      W.pt = "";
-    } catch (e) { W.pmsg = errMsg(e) + " 아무것도 넣지 않았습니다."; }
-    app.redraw();
-  };
-  return html`<div class="card" style="margin-bottom:10px"><div class="ch"><b>엑셀에서 붙여넣기</b><span class="note">지금 고른 회차·반에 들어갑니다</span></div><div class="cb">
-    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start">
-      <select class="sel" style="width:auto" aria-label="붙여넣을 항목" @change=${(e: Event) => { W.pf = (e.target as HTMLSelectElement).value as Field; }}>
-        ${fields.map(([f, l]) => html`<option value=${f} ?selected=${f === W.pf}>${l}</option>`)}</select>
-      <textarea ${grow()} class="cellta" style="flex:1;min-width:260px" aria-label="붙여넣을 내용" placeholder="엑셀에서 복사한 내용을 붙여넣으세요"
-        .value=${W.pt} @input=${(e: Event) => { W.pt = (e.target as HTMLTextAreaElement).value; }}></textarea>
-      <button class="btn pri" @click=${apply}>넣기</button>
-    </div>
-    <div class="note" style="margin-top:6px">엑셀에서 점수 열만 복사하면 아래 표의 가나다 순서대로, '이름 점수' 두 열을 복사하면 이름으로 맞춰 넣습니다. 동명이인은 순서대로 넣어 주세요. 하나라도 틀린 값이 있으면 아무것도 넣지 않습니다.</div>
-    ${W.pmsg ? html`<div class="note" style="margin-top:6px"><b>${W.pmsg}</b></div>` : nothing}
-  </div></div>`;
+/** 엑셀에서 붙여넣기(참고사이트와 같은 규칙): 점수 열만 복사하면 표의 가나다 순서대로, '이름 점수' 두 열이면 이름으로 맞춘다.
+ *  창 안에서 한 번에 넣는다(주 단추 [넣기]는 창 안에만 — 화면의 주 단추와 겹치지 않게). 하나라도 틀리면 아무것도 넣지 않는다. */
+function pasteDialog(app: App, sid: number, cid: number): void {
+  const sh = W.key === cellKey(sid, cid) ? W.sheet : null;
+  if (!sh) return;
+  W.pmsg = ""; W.pt = "";
+  openDialog("엑셀에서 붙여넣기", (close, redraw) => {
+    const fields: [Field, string][] = [["test", "위클리테스트 점수"], ...(sh.info.mock ? [["mock", `${EV} 원점수`] as [Field, string]] : []),
+      ["hw", "과제 (A~D)"], ["act", "발표 횟수"], ["beh", "태도 지적"], ["nt", "노트 미흡"], ["att", "출결 (출석/지각/결석)"]];
+    if (!fields.some(([f]) => f === W.pf)) W.pf = "test";
+    const apply = async () => {
+      const lines = W.pt.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const count = new Map<string, number>();
+      for (const s of sh.students) count.set(s.name, (count.get(s.name) ?? 0) + 1);
+      const rows: { student_id: string; value: string }[] = [];
+      const unknown: string[] = [];
+      let byName = 0;
+      lines.forEach((l, i) => {
+        const parts = l.split(/\t|,|\s+/).filter(Boolean);
+        const nameLike = parts.length >= 2 && Number.isNaN(Number(parts[0]));
+        if (nameLike && count.get(parts[0]) !== 1) { unknown.push(parts[0]); return; }
+        const st = nameLike ? sh.students.find((s) => s.name === parts[0]) : sh.students[i];
+        if (nameLike) byName++;
+        if (st) rows.push({ student_id: st.student_id, value: parts[parts.length - 1] });
+      });
+      if (unknown.length) W.pmsg = `이 반에서 찾지 못했거나 동명이인인 이름: ${unknown.join(", ")}. 아무것도 넣지 않았습니다.`;
+      else if (lines.length > sh.students.length && !byName) W.pmsg = `줄 수(${lines.length})가 학생 수(${sh.students.length})보다 많습니다. 아무것도 넣지 않았습니다.`;
+      else if (!rows.length) W.pmsg = "읽을 수 있는 값이 없습니다. 한 줄에 점수 하나, 또는 '이름 점수' 형식으로 붙여넣어 주세요.";
+      else {
+        try {
+          W.sheet = await track(api<Sheet>("recordsPaste", { session_id: sid, class_id: cid, field: W.pf, rows }));
+          weeklyDirty.n++;
+          W.pmsg = `${rows.length}명에게 넣었습니다${byName ? "(이름으로 맞춤)" : "(표 순서대로)"}.`;
+          W.pt = "";
+          app.redraw();
+        } catch (e) { W.pmsg = `${saveErr(e)} 아무것도 넣지 않았습니다.`; }
+      }
+      redraw();
+    };
+    return html`<div class="db" style="min-width:min(520px,80vw)">
+      <div class="note" style="margin-bottom:8px">${dlabel(sh.info.on_date)} ${sh.info.class_name}에 들어갑니다. 엑셀에서 점수 열만 복사하면 표의 가나다 순서대로, '이름 점수' 두 열을 복사하면 이름으로 맞춰 넣습니다. 동명이인은 순서대로 넣어 주세요. 하나라도 틀린 값이 있으면 아무것도 넣지 않습니다.</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start">
+        <select class="sel" style="width:auto" aria-label="붙여넣을 항목" @change=${(e: Event) => { W.pf = (e.target as HTMLSelectElement).value as Field; }}>
+          ${fields.map(([f, l]) => html`<option value=${f} ?selected=${f === W.pf}>${l}</option>`)}</select>
+        <textarea ${grow()} class="cellta" style="flex:1;min-width:240px;border-color:var(--line)" aria-label="붙여넣을 내용" placeholder="엑셀에서 복사한 내용을 붙여넣으세요"
+          .value=${live(W.pt)} @input=${(e: Event) => { W.pt = (e.target as HTMLTextAreaElement).value; }}></textarea>
+      </div>
+      ${W.pmsg ? html`<div class="note" style="margin-top:8px"><b>${W.pmsg}</b></div>` : nothing}
+    </div><div class="df"><button class="btn" @click=${close}>닫기</button><button class="btn pri" @click=${apply}>넣기</button></div>`;
+  });
 }

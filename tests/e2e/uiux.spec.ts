@@ -174,7 +174,8 @@ const toMockRead = async (page: Page) => {
 };
 /** 학생 리포트 2쪽 실전특강 평가 성적표 머리: 결석 과목이 있는 학생(박학생13)으로 바꿔 '회차 · 날짜' + '일부 과목' 칩을 화면 안으로(검수 낮음) */
 const toRepMock = async (page: Page) => {
-  const pick = page.locator(".pickbar").getByLabel("학생");
+  await openCond(page); // 학생 고르기는 조건 줄(4회차 PR 4-B)
+  const pick = page.locator(".cond").getByLabel("학생");
   if (!(await pick.count())) return;
   await pick.selectOption({ label: "박학생13" });
   const t = page.locator("table.rk").first();

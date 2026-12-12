@@ -209,8 +209,8 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   await row.getByLabel("과제").selectOption("A");
   await saving;
   saving = savedField("mock");
-  await row.getByLabel("mock").fill("45");
-  await row.getByLabel("mock").blur();
+  await row.getByLabel("원점수").fill("45");
+  await row.getByLabel("원점수").blur();
   await saving;
   saving = savedField("book");
   await row.getByLabel("교재 미지참").check();
@@ -228,16 +228,16 @@ test("평가: 모의 회차 지정 → 성적 입력(칸마다 저장) → 입�
   const r2 = page.locator("table.wk tbody tr", { hasText: "김하나" });
   await expect(r2.getByLabel("출결")).toHaveValue("지각");
   await expect(r2.getByLabel("과제")).toHaveValue("A");
-  await expect(r2.getByLabel("test")).toHaveValue("88");
-  await expect(r2.getByLabel("mock")).toHaveValue("45");
+  await expect(r2.getByLabel("위클리테스트")).toHaveValue("88");
+  await expect(r2.getByLabel("원점수")).toHaveValue("45");
   await expect(r2.getByLabel("교재 미지참")).toBeChecked();
-  await expect(page.locator("table.wk tbody tr", { hasText: "이두리" }).getByLabel("test")).toHaveValue("92");
+  await expect(page.locator("table.wk tbody tr", { hasText: "이두리" }).getByLabel("위클리테스트")).toHaveValue("92");
   await shot(page, "16_성적_입력");
 
   await side(page).getByRole("link", { name: "입력 현황" }).click();
-  await expect(page.locator("button.stc.ok")).toHaveText("2/2");
+  await expect(page.locator("table.st button.chip.ok")).toHaveText("2/2");
   await shot(page, "17_입력_현황");
-  await page.locator("button.stc.ok").click();
+  await page.locator("table.st button.chip.ok").click();
   await expect(page.getByRole("heading", { name: "성적 입력" })).toBeVisible();
 
   await side(page).getByRole("link", { name: "실전특강 설정" }).click();
@@ -452,8 +452,8 @@ test("반편성: 앞 칸 저장 응답이 쓰는 도중에 와도 다음 학생 
 test("성적 입력: 한 칸 저장이 실패하면 그 칸만 서버 값으로, 다른 칸에 쓰던 글은 남음", async ({ page }) => {
   await owner(page);
   await side(page).getByRole("link", { name: "성적 입력" }).click();
-  const kim = page.locator("table.wk tbody tr", { hasText: "김하나" }).getByLabel("test");
-  const lee = page.locator("table.wk tbody tr", { hasText: "이두리" }).getByLabel("test");
+  const kim = page.locator("table.wk tbody tr", { hasText: "김하나" }).getByLabel("위클리테스트");
+  const lee = page.locator("table.wk tbody tr", { hasText: "이두리" }).getByLabel("위클리테스트");
   await expect(kim).toBeVisible();
   const before = await kim.inputValue();
   let first = true;
@@ -474,7 +474,7 @@ test("성적 입력: 한 칸 저장이 실패하면 그 칸만 서버 값으로,
   await saved;
   await page.unroute("**/api");
   await page.reload();
-  await expect(page.locator("table.wk tbody tr", { hasText: "이두리" }).getByLabel("test")).toHaveValue("93");
-  await expect(page.locator("table.wk tbody tr", { hasText: "김하나" }).getByLabel("test")).toHaveValue(before);
+  await expect(page.locator("table.wk tbody tr", { hasText: "이두리" }).getByLabel("위클리테스트")).toHaveValue("93");
+  await expect(page.locator("table.wk tbody tr", { hasText: "김하나" }).getByLabel("위클리테스트")).toHaveValue(before);
 });
 
