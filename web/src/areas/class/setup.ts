@@ -1,14 +1,16 @@
 // 수업: 설정(관리 권한) — 과정·학기·과목(수학/과학, 이모지)·반(이름·약어·순서·담임 강사). 지우면 쓰인 곳이 있을 때 숨김. 강사는 관리 › 센터·학교·강사.
 // 반: 묶인 자료 건수(학생·시간표·진도·성적·조치)를 목록과 지우기 확인 창에 보여 주고, ▲▼ 로 순서를 바꾼다.
+// 이미 있는 항목을 고치면 바뀐 칸만 칸 저장(setupCell + from) — 그사이 다른 분이 같은 칸을 바꿨으면 충돌 창. 만들기·삭제는 그대로 classSetup.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { go, href } from "../../shared/core/route";
 import { ask, dt, errMsg, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { classes, type Klass, type Meta, S, setMeta, subjects, terms } from "./state";
+import { classes, type Klass, loadMeta, type Meta, S, setMeta, staffName, subjects, terms } from "./state";
 import { classCond } from "./cond";
 import { innerTabs } from "./inner";
+import { classLogButton, conflictAsk, isCode, saveErr, saveOnce, saveView } from "./log";
 
 /** students = 수강 중(있으면 숨기기도 서버가 막음), left = 그만둔 학생 */
 interface Usage { id: number; students: number; left: number; slots: number; sessions: number; curriculum: number; records: number; followups: number }
@@ -33,9 +35,61 @@ async function toRoster(app: App, msg: string, close?: () => void, what: "삭제
 type Kind = "course" | "term" | "subject" | "class";
 const KO: Record<Kind, string> = { course: "과정", term: "학기", subject: "과목", class: "반" };
 
+/** 칸 저장으로 고칠 수 있는 칸(서버 lib/class_tt.ts SETUP_FIELDS 와 같음) */
+const FIELDS: Record<Kind, string[]> = {
+  course: ["name", "sort", "active"], term: ["name", "starts_on", "ends_on", "sort"],
+  subject: ["name", "category", "emoji", "sort", "active"], class: ["name", "short", "sort", "active", "homeroom_staff_id"],
+};
+const FIELD_KO: Record<string, string> = { name: "이름", short: "약어", sort: "순서", active: "목록에 보이기", homeroom_staff_id: "담임 강사", category: "구분", emoji: "이모지", starts_on: "시작일", ends_on: "끝나는 날" };
+const ARR = { course: "courses", term: "terms", subject: "subjects", class: "classes" } as const;
+/** 창의 글 → 보낼 값(순서는 숫자, 보이기는 참·거짓, 날짜·담임은 비우면 null) */
+const norm = (k: string, v: unknown): unknown => k === "sort" ? (v === "" || v == null ? 0 : Number(v)) : k === "active" ? v !== false
+  : k === "starts_on" || k === "ends_on" || k === "homeroom_staff_id" ? (v ? String(v) : null) : String(v ?? "").trim();
+const showSetup = (k: string, v: unknown): string => k === "active" ? (v === false ? "숨김" : "보임") : k === "homeroom_staff_id" ? staffName(v == null ? null : String(v)) || "미정" : v == null ? "" : String(v);
+/** 서버가 돌려준 그 항목 한 줄로 화면 자료를 고친다(설정 전체를 다시 받지 않음) */
+function patchMeta(kind: Kind, row: Record<string, unknown>): void {
+  const list = S.meta?.[ARR[kind]] as unknown as Record<string, unknown>[] | undefined;
+  const x = list?.find((y) => y.id === row.id);
+  if (x) Object.assign(x, row);
+}
+
+/** 있는 항목 고치기: 바뀐 칸만 차례로 setupCell. 충돌이면 창으로 묻고, 내 값이면 지금 값을 from 으로 다시 */
+async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: Record<string, unknown>, close: () => void): Promise<boolean> {
+  const changed = FIELDS[kind].filter((k) => norm(k, f[k]) !== norm(k, cur[k]));
+  if (!changed.length) return true;
+  let kept = 0, resort = false;
+  try {
+    await saveOnce(app, "setup", async () => {
+      for (const k of changed) {
+        const value = norm(k, f[k]);
+        let from: unknown = cur[k] ?? null;
+        for (;;) {
+          const r = await api<{ ok: boolean; conflict?: boolean; row: Record<string, unknown>; value: unknown }>("setupCell", { kind, id: cur.id, field: k, value, from });
+          patchMeta(kind, r.row);
+          if (!r.conflict) { resort ||= k === "sort"; break; }
+          if (norm(k, r.value) === value) break;
+          if (!(await conflictAsk(`${KO[kind]} ${String(cur.name)} ${FIELD_KO[k]}`, showSetup(k, r.value), showSetup(k, value)))) { kept++; break; }
+          from = r.value;
+        }
+      }
+      return kept ? { conflict: true } : { ok: true };
+    });
+  } catch (e) {
+    if (isCode(e, "class_has_students")) await toRoster(app, errMsg(e), close, "숨기기");
+    else toast(saveErr(e), "bad");
+    app.redraw();
+    return false;
+  }
+  if (resort) await loadMeta(app); // 순서를 바꿨으면 목록 순서를 서버 기준으로
+  if (kind === "class") void loadUsage(app);
+  toast(kept ? "다른 분이 먼저 바꾼 칸은 그대로 두었습니다." : "저장했습니다.", kept ? undefined : "ok");
+  app.redraw();
+  return true;
+}
+
 async function call(app: App, body: Record<string, unknown>, msg: string, close?: () => void): Promise<boolean> {
   try {
-    const r = await api<Meta & { result?: string }>("classSetup", { course_id: S.courseId, ...body });
+    const r = await saveOnce(app, "setup", () => api<Meta & { result?: string }>("classSetup", { course_id: S.courseId, ...body }));
     setMeta(r);
     toast(r.result === "hidden" ? "쓰인 곳이 있어 목록에서 숨겼습니다." : msg, "ok");
     if (body.kind === "class") void loadUsage(app);
@@ -68,7 +122,7 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
   const save = async (close: () => void, redraw: () => void) => {
     if (st.busy) return;
     st.busy = true; redraw();
-    const ok = await call(app, { kind, id: cur?.id, ...f, course_id: kind === "course" ? undefined : S.courseId }, "저장했습니다.", close);
+    const ok = cur ? await saveCells(app, kind, cur, f, close) : await call(app, { kind, ...f, course_id: kind === "course" ? undefined : S.courseId }, "저장했습니다.", close);
     st.busy = false;
     if (ok) close(); else redraw(); // 실패 알림은 call() 이 띄운다(창은 열어 두어 고쳐서 다시 저장)
   };
@@ -101,7 +155,7 @@ async function move(app: App, id: number, d: -1 | 1): Promise<void> {
   const ids = classes(true).map((c) => c.id), i = ids.indexOf(id), j = i + d;
   if (i < 0 || j < 0 || j >= ids.length) return;
   [ids[i], ids[j]] = [ids[j], ids[i]];
-  try { setMeta(await api<Meta>("classOrder", { course_id: S.courseId, ids })); app.redraw(); } catch (e) { toast(errMsg(e), "bad"); }
+  try { setMeta(await saveOnce(app, "setup", () => api<Meta>("classOrder", { course_id: S.courseId, ids }))); app.redraw(); } catch (e) { toast(errMsg(e), "bad"); }
 }
 
 /** 반 목록: 이름(약어) · 묶인 자료 · 담임, ▲▼ 순서 바꾸기 */
@@ -123,7 +177,8 @@ export function setupMain(app: App): TemplateResult {
   const m = S.meta!;
   if (S.courseId && U.course !== S.courseId) void loadUsage(app);
   const course = m.courses.find((c) => c.id === S.courseId);
-  return html`${head({ cond: classCond(app), title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "setup", chips: course ? html`<span class="chip">${course.name}</span>` : undefined })}
+  return html`${head({ cond: classCond(app), title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "setup", chips: course ? html`<span class="chip">${course.name}</span>` : undefined,
+    save: saveView(app, "setup"), actions: classLogButton(app, "setup", () => loadMeta(app)) })}
   <div class="content">
     <div class="kpis" style="grid-template-columns:repeat(2,minmax(0,1fr))">
       ${list(app, "course", m.courses as unknown as Record<string, unknown>[], (x) => (x.id === S.courseId ? "지금 보는 과정" : ""))}

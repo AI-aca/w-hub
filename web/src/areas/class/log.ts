@@ -1,0 +1,201 @@
+// 실전특강 수업 묶음·설정 화면이 같이 쓰는 저장 기반(4회차 PR 4-A, docs/실전특강화면_서버.md):
+//  ① [바뀐 내역] 옆 창 — classLog·classUndo 를 공용 openHistoryDrawer 에 잇는다(classLogButton). 되돌리기는 서버가 준 can_undo 인 줄만.
+//  ② 칸 저장 줄 — 진도·반편성·만점·커트라인 칸이 공용 cellQueue(연결 끊김 보관·다시 보내기)와 공용 저장 표시(saveState)를 같이 쓴다(cellSave · saveView).
+//     화면은 from(그 칸을 고치기 전에 본 값)을 같이 보내고, 서버가 200 { conflict: true, 지금 값 } 이면 쓰지 않은 것이므로 충돌 창을 띄운다.
+//  ③ 한 번에 보내는 저장(창 안 [저장] 단추·평가 기준 묶음) — 같은 저장 표시를 쓴다(saveOnce).
+//  ④ 충돌 창([내 값으로 바꾸기][그대로 두기]) · 담당 강사 403 not_mine 쉬운 안내(saveErr) — 화면마다 따로 만들지 않는다.
+import { html, type TemplateResult } from "lit-html";
+import { api, ApiError } from "../../shared/core/api";
+import { cellQueue, type Held } from "../../shared/ui/cell_queue";
+import { openHistoryDrawer, type HistoryRow } from "../../shared/ui/history_drawer";
+import { saveState } from "../../shared/ui/save_state";
+import { ask, errMsg, hm, openDialog, toast } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import { can } from "../../shell/app";
+import { saving, track } from "./busy";
+import { S } from "./state";
+
+// ---- ④ 오류 말 · 충돌 창 ----
+export const NOT_MINE = "담당하신 반·과목의 칸만 고칠 수 있습니다. 다른 반 칸은 그 반 담당 선생님이나 실전특강 관리 선생님께 부탁해 주세요.";
+export const isCode = (e: unknown, ...codes: string[]): boolean => e instanceof ApiError && codes.includes(e.code);
+/** 저장 실패 알림 글: 담당 강사 범위(403 not_mine)는 무엇을 하면 되는지까지, 나머지는 서버가 준 한국어 그대로 */
+export function saveErr(e: unknown): string {
+  return isCode(e, "not_mine") ? NOT_MINE : errMsg(e);
+}
+
+/** 충돌 창: 내가 고치는 사이 다른 분이 같은 칸을 먼저 바꿈 → 덮지 않고 두 값을 보여 고르게 한다.
+ *  true = 내 값으로 바꾸기, false = 그대로 두기(✕·Esc 로 닫아도 그대로 두기 — 덮지 않는 쪽). 여러 칸이 겹치면 차례로 하나씩 묻는다. */
+let chain: Promise<unknown> = Promise.resolve();
+export function conflictAsk(what: string, theirs: string, mine: string): Promise<boolean> {
+  const p = chain.catch(() => {}).then(() => new Promise<boolean>((ok) => {
+    let done = false;
+    const fin = (v: boolean, close: () => void) => { if (!done) { done = true; close(); ok(v); } };
+    openDialog("다른 분이 먼저 바꿨습니다", (close) => html`<div class="db" data-testid="class-conflict">
+      <p style="margin:0 0 8px"><b>${what}</b> 칸을 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
+      <p style="margin:0">다른 분이 넣은 값: <b>${theirs || "빈칸"}</b><br>내가 넣은 값: <b>${mine || "빈칸"}</b></p></div>
+      <div class="df"><button class="btn" @click=${() => fin(false, close)}>그대로 두기</button>
+        <button class="btn pri" @click=${() => fin(true, close)}>내 값으로 바꾸기</button></div>`);
+    document.querySelector("[data-testid=class-conflict]")?.closest("dialog")?.addEventListener("close", () => { if (!done) { done = true; ok(false); } });
+  }));
+  chain = p;
+  return p;
+}
+
+// ---- ② 칸 저장 줄 · ③ 한 번 저장 · 저장 표시 ----
+/** 칸 하나. key = 화면:대상:칸(같은 칸은 차례로), label = 충돌 창·알림에 쓸 이름(예: '김하나 대수'), raw = 보낼 값 글, before = from */
+export interface CellJob extends Held {
+  app: App;
+  /** 저장 표시를 보일 화면 키(다른 화면으로 옮기면 '저장됨'은 지운다) */
+  screen: string;
+  /** 서버에 보낸다(from = 고치기 전 값). 저장되면 { value: 서버가 저장한 값 }, 그사이 다른 분이 바꿨으면 { conflict: 지금 값 } */
+  put: (from: unknown) => Promise<{ value: unknown } | { conflict: unknown }>;
+  /** 값 → 사람이 읽는 글(충돌 창). raw(글)도 받는다 */
+  show: (v: unknown) => string;
+  /** 화면 자료에 그 칸의 지금 값을 넣는다(충돌 때 다른 분 값으로) */
+  set?: (v: unknown) => void;
+  /** 저장 끝: 보관 글 정리(성공 · 더 새 값이 있어 건너뜀) */
+  ok?: () => void;
+  /** 버림(서버가 거절 · 충돌): 보관 글을 버려 칸이 서버 값으로 보이게 */
+  drop?: () => void;
+}
+class Conflict extends ApiError {
+  constructor(public now: unknown) { super("그사이 다른 분이 이 칸을 바꿔 저장하지 않았습니다.", "cell_conflict", 409); }
+}
+const UI = { pend: 0, saved: "", failed: false, on: "" };
+/** 충돌 창으로 묻는 중인 칸: 저장 실패가 아니라 고를 일이므로 '저장 안 됨'으로 보이지 않는다(고른 뒤 conflict() 가 표시를 정함) */
+const asking = new WeakSet<CellJob>();
+const now = () => hm(new Date().toISOString());
+
+const Q = cellQueue<CellJob>({
+  what: "실전특강",
+  put: async (q) => {
+    const r = await q.put(q.before);
+    if ("conflict" in r) throw new Conflict(r.conflict);
+    q.ok?.();
+    return r.value;
+  },
+  dropped: (q) => q.drop?.(),
+  skipped: (q) => q.ok?.(),
+  failed: async (q, e) => {
+    if (e instanceof Conflict) { asking.add(q); void conflict(q, e.now); return; }
+    if (isCode(e, "not_mine")) toast(NOT_MINE, "bad");
+  },
+  // 충돌은 창이, 담당 강사 범위는 위의 쉬운 안내가 알린다(같은 일을 두 번 알리지 않게)
+  quiet: (e) => e instanceof Conflict || isCode(e, "not_mine"),
+  busy: saving,
+  cleared: () => { UI.failed = false; UI.saved = ""; },
+});
+
+function status(): void {
+  if (Q.size) {
+    UI.failed = true;
+    UI.saved = Q.stuck ? `저장 못 한 칸 ${Q.size}개 · 서버 오류 — [저장 안 됨]을 눌러 다시 보내 주세요`
+      : `저장 안 된 칸 ${Q.size}개 · 연결되면 다시 보냅니다(이 탭을 닫으면 사라집니다)`;
+  } else if (UI.failed && Q.last === "ok") { UI.failed = false; UI.saved = `저장됨 ${now()}`; }
+}
+async function retryNow(app: App): Promise<void> { await Q.retryNow(); status(); app.redraw(); }
+
+/** 충돌: 화면을 다른 분 값으로 바꿔 보인 뒤 묻는다. 내 값 → 지금 값을 from 으로 다시 보냄. 그대로 두기 → 저장 표시는 비움(내 저장이 없으므로) */
+async function conflict(q: CellJob, theirs: unknown): Promise<void> {
+  q.set?.(theirs);
+  q.app.redraw();
+  const mine = await conflictAsk(q.label, q.show(theirs), q.show(q.raw));
+  if (mine) { await cellSave({ ...q, before: theirs }); return; }
+  if (Q.size) status(); else { UI.failed = false; UI.saved = ""; toast(`${q.label}: 다른 분 값을 그대로 두었습니다.`); }
+  q.app.redraw();
+}
+
+/** 칸 하나 저장(같은 칸은 차례로). before 는 이 칸에 보내는 중인 값이 있으면 그 값의 before 를 이어받는다(내 앞 저장이 성공하면 cellQueue 가 새 값으로 넘김) */
+export async function cellSave(j: Omit<CellJob, "tok" | "ws" | "exam" | "fails" | "stuck">): Promise<void> {
+  const q: CellJob = { ...j, before: Q.current(j.key)?.before ?? j.before, ...Q.stamp(), exam: S.courseId, fails: 0 };
+  UI.pend++; UI.on = j.screen; j.app.redraw();
+  try {
+    const s = await track(Q.send(q));
+    if (s === "ok") { UI.saved = `저장됨 ${now()}`; UI.failed = false; }
+    else if (s === "fail") { if (asking.has(q)) UI.saved = ""; else UI.failed = true; }
+    else if (s === "offline") {
+      toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 화면에 남겨 두고, 연결되면 다시 보냅니다.", "bad");
+      Q.arm(() => { status(); j.app.redraw(); });
+    }
+  } finally { UI.pend--; status(); j.app.redraw(); }
+}
+/** 보관 중(못 보낸) 칸의 값: 화면이 서버 값 대신 이것을 보인다 */
+export const heldRaw = (key: string): string | undefined => Q.get(key)?.raw;
+/** 그 칸을 보내는 중인가(보관 중인 칸은 빼고) — 칸에 '저장 중' 표시 */
+export const sendingCell = (key: string): boolean => !!Q.current(key) && !Q.has(key);
+
+/** 한 번에 보내는 저장(창 안 [저장]·묶음). 실패하면 저장 표시가 '저장 안 됨'이 되고 오류를 그대로 던진다(창은 열어 두어 쓴 값이 남음).
+ *  서버가 200 { conflict: true } 로 답하면 저장되지 않은 것이므로 '저장됨'으로 보이지 않는다(부른 쪽이 충돌 창). */
+export async function saveOnce<T>(app: App, screen: string, fn: () => Promise<T>): Promise<T> {
+  UI.pend++; UI.on = screen; app.redraw();
+  try {
+    const r = await track(fn());
+    if ((r as { conflict?: boolean } | null)?.conflict) { UI.saved = ""; UI.failed = false; } else { UI.saved = `저장됨 ${now()}`; UI.failed = false; }
+    return r;
+  } catch (e) {
+    UI.failed = true; UI.saved = saveErr(e);
+    throw e;
+  } finally { UI.pend--; status(); app.redraw(); }
+}
+
+/** 화면 머리 오른쪽 저장 표시(공용 부품 하나). 서버가 답한 뒤에만 '저장됨'. 보관 중인 칸이 있으면 어느 화면에서나 '저장 안 됨'(눌러서 다시 보내기) */
+export function saveView(app: App, screen: string): ReturnType<typeof saveState> {
+  const here = UI.on === screen;
+  const st = UI.pend && here ? "saving" : Q.size || (UI.failed && here) ? "failed" : UI.saved && here ? "saved" : "";
+  return saveState(st, { detail: st === "saving" ? "" : UI.saved, retry: Q.size ? () => void retryNow(app) : undefined });
+}
+
+// ---- ① [바뀐 내역] ----
+export type LogScreen = "timetable" | "plan" | "roster" | "setup" | "rules";
+interface LogRow {
+  key: string; id: number; at: string; by_name: string; target_ko: string; kind_ko: string; field_ko: string; label: string; name: string;
+  before_ko: string; after_ko: string; can_undo: boolean;
+}
+const SCREEN_KO: Record<LogScreen, string> = { timetable: "시간표", plan: "진도", roster: "학생·반편성", setup: "과정·반 설정", rules: "평가·경보 기준" };
+const NOTE_UNDO = "최근 100건. 되돌리기는 그 칸의 가장 최근 기록부터 됩니다. 되돌린 것도 기록에 남고 다시 되돌릴 수 있습니다.";
+const NOTE_VIEW = "최근 100건. 이 화면의 기록은 보기만 합니다(되돌리기는 성적·진도·반편성 칸만 됩니다).";
+
+/** 머리 오른쪽 보조 단추 [바뀐 내역]. after = 되돌린 뒤(또는 되돌리기가 막혀 새로 읽어야 할 때) 화면 자료를 다시 받기 */
+export function classLogButton(app: App, screen: LogScreen, after: () => Promise<void> | void): TemplateResult {
+  return html`<button class="btn" @click=${() => openClassLog(app, screen, after)}>바뀐 내역</button>`;
+}
+
+export function openClassLog(app: App, screen: LogScreen, after: () => Promise<void> | void): void {
+  const course = S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? "";
+  const term = S.meta?.terms.find((t) => t.id === S.termId)?.name ?? "";
+  // 과정 단위 자료(설정·반편성)는 과정 전체, 나머지는 지금 학기(학기와 상관없는 과정 기록 포함 — 서버가 term_id 없는 줄도 같이 준다)
+  const byCourse = screen === "setup" || screen === "roster" || !S.termId;
+  const undoable = screen === "plan" || screen === "roster";
+  const edit = can(app, "class", "editor"); // 되돌릴 수 있는 기록(진도·반편성)은 수업 영역 칸 — 고칠 수 있는 분만
+  const box = { note: undoable ? NOTE_UNDO : NOTE_VIEW };
+  openHistoryDrawer({
+    title: "바뀐 내역",
+    subtitle: [SCREEN_KO[screen], course, byCourse ? "" : term].filter(Boolean).join(" · "),
+    empty: "이 화면에서 바뀐 내역이 아직 없습니다.",
+    get note() { return box.note; },
+    load: async (): Promise<HistoryRow[]> => {
+      const r = await api<{ ready: boolean; rows: LogRow[] }>("classLog", { ...(byCourse ? { course_id: S.courseId } : { term_id: S.termId }), screen, limit: 100 });
+      if (!r.ready) box.note = "이 서버에는 바뀐 내역 저장이 아직 켜지지 않아, 반 이동 내역만 보입니다.";
+      return r.rows.map((l) => ({
+        id: l.id, at: l.at, who: l.by_name || "-", action: l.kind_ko,
+        target: [l.target_ko, l.label, l.name].filter(Boolean).join(" · "),
+        field: l.field_ko === l.target_ko ? "" : l.field_ko,
+        diff: `${l.before_ko} → ${l.after_ko}`,
+        undoable: edit && l.can_undo,
+      }));
+    },
+    onUndo: edit && undoable ? async (row) => {
+      if (!(await ask("되돌리기", `${row.target} ${row.field}: ${row.diff} — 이 변경을 되돌릴까요?`, "되돌리기"))) return false;
+      try {
+        await track(api("classUndo", { log_id: row.id }));
+        toast("되돌렸습니다.", "ok");
+      } catch (e) {
+        if (isCode(e, "not_latest")) toast("그 칸을 그 뒤에 다시 고친 기록이 있어 되돌리지 않았습니다. 가장 최근 기록부터 되돌려 주세요. 목록과 화면을 다시 불러왔습니다.", "bad");
+        else if (isCode(e, "cell_conflict")) toast("그 칸의 지금 값이 이 기록의 '바뀐 뒤' 값과 달라(그사이 다른 분이 바꿈) 되돌리지 않았습니다. 목록과 화면을 다시 불러왔습니다.", "bad");
+        else { toast(saveErr(e), "bad"); return false; }
+      }
+      await after();
+      return true;
+    } : undefined,
+  });
+}

@@ -13,9 +13,9 @@ export interface Slot { id: number; weekday: number; start_t: string; end_t: str
 export interface Session { id: number; on_date: string; start_t: string; end_t: string; kind: "class" | "holiday"; week_label: string; note: string; important: boolean; mock: boolean; ver: number; cells: Cell[] }
 export interface Week { id: number; category: "수학" | "과학"; no: number; label: string }
 export interface Curr { week_id: number; subject_id: number; class_id: number; content: string; important: boolean; ver: number; updated_at: string; updated_by: string }
-export interface Ev { id: number; on_date: string; title: string; status: "todo" | "done"; note: string; important: boolean; ver: number }
 export interface Meta { courses: Course[]; terms: Term[]; subjects: Subject[]; classes: Klass[]; staff: Staff[] }
-export interface TermData { slots: Slot[]; sessions: Session[]; weeks: Week[]; curriculum: Curr[]; events: Ev[] }
+/** 학기 자료. 서버 classTerm 응답에는 업무 일정(events)도 오지만 화면은 원장님 결정(2026-12-10)으로 쓰지 않아 받지 않는다(setTerm 이 고른 칸만 담음) */
+export interface TermData { slots: Slot[]; sessions: Session[]; weeks: Week[]; curriculum: Curr[] }
 export interface Enr {
   student_id: string; class_id: number | null; scores: Record<string, number | null>; note: string; status: "active" | "left"; ver: number;
   name: string; name_no: number; center_id: number | null; school_name: string; entry_year: number | null;
@@ -51,7 +51,7 @@ export async function loadTerm(app: App, termId: number): Promise<void> {
   app.redraw();
 }
 export function setTerm(d: TermData): void {
-  S.term = { slots: d.slots, sessions: d.sessions, weeks: d.weeks, curriculum: d.curriculum, events: d.events };
+  S.term = { slots: d.slots, sessions: d.sessions, weeks: d.weeks, curriculum: d.curriculum };
 }
 
 export async function loadRoster(app: App, courseId: number): Promise<void> {
@@ -60,10 +60,12 @@ export async function loadRoster(app: App, courseId: number): Promise<void> {
   app.redraw();
 }
 
-/** 서버 호출 + 학기 자료 다시 받기. 실패하면 알림만. */
-export async function termCall(app: App, action: string, body: Record<string, unknown>, okMsg = ""): Promise<boolean> {
+/** 서버 호출 + 학기 자료 다시 받기(줄 저장·삭제·일괄 생성처럼 학기 전체를 돌려주는 동작). 실패하면 알림만.
+ *  wrap = 저장 표시를 잇는 감싸기(log.ts saveOnce) — 없으면 그냥 부른다 */
+export async function termCall(app: App, action: string, body: Record<string, unknown>, okMsg = "",
+  wrap: <T>(fn: () => Promise<T>) => Promise<T> = (fn) => fn()): Promise<boolean> {
   try {
-    setTerm(await api<TermData>(action, { term_id: S.termId, ...body }));
+    setTerm(await wrap(() => api<TermData>(action, { term_id: S.termId, ...body })));
     if (okMsg) toast(okMsg, "ok");
     app.redraw();
     return true;
