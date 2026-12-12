@@ -2,7 +2,7 @@
 //   성적 입력 아래 요약줄(L2349~L2351 + L2362 의 rsum 글자) · 존칭·오타 고침 적용(L1315~L1316) · 리포트 PDF·PNG 파일 이름(L1735·L1742) ·
 //   우수자 이미지 파일 이름(L2809·L2820).
 // 쓰는 법: node tests/server/wnaesin/make_a3_original.mjs <받은 wnaesin index.html> tests/server/wnaesin/a3_original.js
-//   받기: gh api -H "Accept: application/vnd.github.raw" "repos/AI-aca/wnaesin/contents/index.html?ref=main"
+//   받기: gh api -H "Accept: application/vnd.github.raw" "repos/<옛 내신 저장소>/contents/index.html?ref=main"
 // 원본 파일의 git blob 이 아래 BLOB(2385805 판)과 다르면 멈춘다(원본이 바뀌었으면 대조표 53번부터 다시 맞춘다).
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -23,7 +23,7 @@ const png = one(1742, /savePaperImage\(S\.rpExport, (`[^`]*`)\)/, "PNG 파일 �
 const hoName = one(2820, /a\.download = (`[^`]*`\.replace\([^;]*\));/, "우수자 파일 이름");
 const parts = [
 `// 원본 wnaesin 함수 줄 — 손대지 않고 그대로 떼어 온 것(대조 시험 전용, 서버·화면 코드가 가져다 쓰지 않는다). 품질 A3.
-// 출처: GitHub AI-aca/wnaesin main 2385805 index.html (git blob ${BLOB})
+// 출처: GitHub 옛 내신 저장소 main 2385805 index.html (git blob ${BLOB})
 //   L2131 rValid · L2349~L2351 성적 입력 요약 대상·평균 · L2362 요약줄(rsum) 글자 · L1315~L1316 고침 적용 · L1735·L1742 리포트 파일 이름 · L2809·L2820 우수자 파일 이름.
 // 줄은 tests/server/wnaesin/make_a3_original.mjs 가 원본에서 그대로 복사한다. 끼운 것은 아래 표시한 감싸는 함수·export 뿐.
 // deno-lint-ignore-file

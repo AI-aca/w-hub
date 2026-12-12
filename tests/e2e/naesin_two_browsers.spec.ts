@@ -62,7 +62,8 @@ test("준비: 내신·기출 분석 켜기 · 관리 선생님 둘 · 학교 · 
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('scores_naesin', 'analysis')`);
   S.owner = await token(request, "owner@test.kr");
   const centers = (await call(request, S.owner, "me")).centers as J[];
-  S.cid = centers.find((c) => c.workspace_id === "weiz" && c.name === "송도")!.id;
+  S.center = centers.find((c) => c.workspace_id === "weiz")!; // 센터 1 = 작업공간 A 의 첫째(이름은 적지 않음)
+  S.cid = S.center.id;
   for (const [e] of WHO) {
     await token(request, e);
     await call(request, S.owner, "userSave", { email: e, status: "approved", memberships: [
@@ -113,10 +114,10 @@ test("① 내신 성적 입력: 같은 학생 점수를 두 화면에서 동시�
   await close();
 });
 
-/** 기출 분석 문항 입력: 송도 · 학년도 · 동시중 · 2학년 · 1학기 중간 */
+/** 기출 분석 문항 입력: 센터 1 · 학년도 · 동시중 · 2학년 · 1학기 중간 */
 async function openPaper(p: Page) {
   await p.goto("/#/weiz/analysis/input");
-  await p.getByLabel("센터", { exact: true }).selectOption({ label: "송도" });
+  await p.getByLabel("센터", { exact: true }).selectOption({ label: S.center.name });
   await p.getByLabel("학년도", { exact: true }).selectOption(String(year));
   const sc = p.getByLabel("학교", { exact: true });
   await sc.selectOption((await sc.locator("option", { hasText: "동시중" }).getAttribute("value"))!);

@@ -136,9 +136,10 @@ for (const seed of SEEDS) {
         const cut = pick([90, 100]), on = { 중1: r() < 0.9, 중2: r() < 0.9, 중3: r() < 0.9, 고등: r() < 0.9 };
         Object.assign(O.HO, { cut, groups: on, t1: "", t2a: "", t2b: "", t3: "" });
         for (const real of [false, true]) {
-          const want = tokens(O.rHonorHtml(pick(["dark", "light"]) === "dark" ? "dark" : "dark", real));
+          const th = pick(["dark", "light"] as const); // 흰 배경·검은 배경 둘 다 원본·W-HUB 에 같은 값으로
+          const want = tokens(O.rHonorHtml(th, real));
           const hv = W.honorView(yW, sem, term, cut, on, real);
-          const got = tokens(ser(honorPaper("dark", W.honorTexts(O.NAME.rn, Y, sem, term, { t1: "", t2a: "", t2b: "", t3: "" }), O.NAME.rn, hv.groups, hv.cols, "WREATH")))
+          const got = tokens(ser(honorPaper(th, W.honorTexts(O.NAME.rn, Y, sem, term, { t1: "", t2a: "", t2b: "", t3: "" }), O.NAME.rn, hv.groups, hv.cols, "WREATH")))
             .map((x) => (x === "<div.cols.one" ? "<div.cols" : x === "<span.s2" ? "<span" : x)); // 한 단 class·긴 학교 이름 작은 글자(일부러 다름 #9, naesin_compare 와 같음)
           expect(got, `${at} 우수자 ${real ? "실명" : "가림"}`).toEqual(want);
         }
@@ -155,6 +156,8 @@ for (const seed of SEEDS) {
           avgDiff++;
           expect(nums[2], `${at} 원본 평균`).toBe(st.avg!.toFixed(1));
           expect(Math.abs(Number(nums[2]) - Number(mine)), `${at} 평균 차이`).toBeCloseTo(0.1, 6);
+          // 0.1 차이는 평균의 소수 둘째 자리가 정확히 5(.x5 경계)일 때만 — 그 밖의 0.1 차이는 반올림 방식 차이가 아니므로 실패
+          expect(Math.abs(((st.avg! * 10) % 1) - 0.5), `${at} .x5 경계(평균 ${st.avg})`).toBeLessThan(1e-9);
         }
       }
       // ⑤ 출제 통계 그래프(문항이 많고 값이 많이 겹치거나 아주 여러 가지)
@@ -163,8 +166,8 @@ for (const seed of SEEDS) {
       const qs = Array.from({ length: int(0, 400) }, (_, i) => Object.fromEntries(PW.QF.map((fl) => [fl, fl === "no" ? String(i + 1) : r() < 0.1 ? "" : r() < 0.5 && many.length ? pick(many) : pick(["상", "중", "하", "유", "무", "객관식", "특상"])])));
       const rs = PW.statsOf(int(0, 9), qs);
       const order = ["특상", "상", "중", "하", "유", "무"].filter(() => r() < 0.7);
-      Object.assign(P.S, { subject: "과목", level: lv, codes: order.flatMap((nm, i) => [{ kind: "difficulty", subject: "과목", level: lv, name: nm, sort: i, region: "청라" }, { kind: "variant", subject: "과목", level: lv, name: nm, sort: i, region: "청라" }]),
-        subjects: [{ name: "과목", layout: lay, region: "청라", active: true }] });
+      Object.assign(P.S, { region: "가상", subject: "과목", level: lv, codes: order.flatMap((nm, i) => [{ kind: "difficulty", subject: "과목", level: lv, name: nm, sort: i, region: "가상" }, { kind: "variant", subject: "과목", level: lv, name: nm, sort: i, region: "가상" }]),
+        subjects: [{ name: "과목", layout: lay, region: "가상", active: true }] });
       Object.assign(P.OUT, { stats: rs, charts: [] });
       P.OUT.el = { stLevel: { value: lv }, stSchool: { value: "" }, stGrade: { value: "" }, stSem: { value: "" }, stTerm: { value: "" } };
       await P.loadStats();

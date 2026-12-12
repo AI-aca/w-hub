@@ -1,5 +1,5 @@
 // 원본 wnaesin 함수 줄 — 손대지 않고 그대로 떼어 온 것(대조 시험 전용, 서버·화면 코드가 가져다 쓰지 않는다). 품질 A3.
-// 출처: GitHub AI-aca/wnaesin main 2385805 index.html (git blob e6137e0e66ff0b0e63811edbc71c5c534baa8d0e)
+// 출처: GitHub 옛 내신 저장소 main 2385805 index.html (git blob e6137e0e66ff0b0e63811edbc71c5c534baa8d0e)
 //   L2131 rValid · L2349~L2351 성적 입력 요약 대상·평균 · L2362 요약줄(rsum) 글자 · L1315~L1316 고침 적용 · L1735·L1742 리포트 파일 이름 · L2809·L2820 우수자 파일 이름.
 // 줄은 tests/server/wnaesin/make_a3_original.mjs 가 원본에서 그대로 복사한다. 끼운 것은 아래 표시한 감싸는 함수·export 뿐.
 // deno-lint-ignore-file

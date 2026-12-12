@@ -25,7 +25,7 @@ async function call(rq: APIRequestContext, tk: string, action: string, body: J =
   if (j.ok === false) throw new Error(`${action}: ${j.error}`);
   return j;
 }
-// 센터 1(송도)에만 있는 가상 자료 글자. 다른 계정 화면에 보이면 섞인 것
+// 센터 1 에만 있는 가상 자료 글자. 다른 계정 화면에 보이면 섞인 것
 const MARK = ["접근소라중", "접근가상가", "접근표총평", "접근표문항"];
 async function noMark(page: Page) {
   await page.waitForLoadState("networkidle");
@@ -45,15 +45,17 @@ test("준비: 두 작업공간 내신·기출 분석 켜기 · 계정 넷 · 센
   sql(`update core.workspace_areas set ready = true where area in ('scores_naesin', 'analysis')`);
   S.owner = await token(request, "owner@test.kr");
   const centers = (await call(request, S.owner, "me")).centers as J[];
-  S.c = Object.fromEntries(centers.map((c) => [`${c.workspace_id}:${c.name}`, c.id]));
-  S.A = S.c["weiz:송도"]; S.B = S.c["weiz:청라"];
+  // 센터 이름은 적지 않고 me 의 순서(작업공간별 정렬)로: 센터 1·센터 2 = 작업공간 A 의 첫째·둘째, 센터 Y = 작업공간 B 의 첫째
+  const wsc = (ws: string) => centers.filter((c) => c.workspace_id === ws);
+  [S.cA, S.cB] = wsc("weiz"); S.cY = wsc("yonsei")[0];
+  S.A = S.cA.id; S.B = S.cB.id;
   for (const [u, ms] of [["ac-pend", both("weiz", "admin")], ["ac-noperm", [{ workspace_id: "weiz", area: "students", role: "viewer", center_ids: null }]],
     ["ac-oc", both("weiz", "admin", [S.B])], ["ac-ow", both("yonsei", "admin")]] as [string, J[]][]) {
     await token(request, `${u}@test.kr`);
     await call(request, S.owner, "userSave", { email: `${u}@test.kr`, status: "approved", memberships: ms });
   }
   for (const c of [S.A, S.B]) await call(request, S.owner, "naesinSubjectSave", { center_id: c, name: "수학", layout: "basic", sort: 10 });
-  await call(request, S.owner, "naesinSubjectSave", { center_id: S.c["yonsei:세종"], name: "수학", layout: "basic", sort: 10 }, "yonsei");
+  await call(request, S.owner, "naesinSubjectSave", { center_id: S.cY.id, name: "수학", layout: "basic", sort: 10 }, "yonsei");
   sql(`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${S.A}, '접근소라중', '중'), ('weiz', ${S.B}, '접근다래중', '중')`);
   const schools = (await call(request, S.owner, "naesinPick", { area: "analysis" })).schools as J[];
   S.school = schools.find((s) => s.name === "접근소라중")!.id;
@@ -126,7 +128,7 @@ test("(다) 다른 센터 선생님: 센터 고르기 없음 · 주소에 센터
   }
   await page.goto("/#/weiz/naesin/qsettings");
   await expect(page.locator(".main").getByLabel("선택 목록")).toBeDisabled();
-  await expect(page.locator(".main").getByLabel("학원 표시 이름")).toHaveAttribute("placeholder", "청라");
+  await expect(page.locator(".main").getByLabel("학원 표시 이름")).toHaveAttribute("placeholder", S.cB.name);
   await noMark(page);
 });
 
@@ -139,7 +141,7 @@ test("(라) 다른 작업공간 관리자: 이 작업공간 주소는 알림 뒤
   for (const u of [naesinUrl("yonsei", S.A), `/#/yonsei/naesin/qinput?c=${S.A}&sc=${S.school}&g=2`, "/#/weiz/naesin/qsettings"]) {
     await page.goto(u);
     await expect(page.locator(".main")).toBeVisible();
-    await expect(page.getByLabel("센터", { exact: true }).locator("option", { hasText: "송도" })).toHaveCount(0);
+    await expect(page.getByLabel("센터", { exact: true }).locator("option", { hasText: S.cA.name })).toHaveCount(0);
     await noMark(page);
   }
   await shot(page, "C1_다른작업공간_내신");

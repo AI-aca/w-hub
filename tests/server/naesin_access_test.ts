@@ -124,8 +124,10 @@ async function snapshot(): Promise<string> {
 
 Deno.test({ name: "준비: 두 영역 켜기·계정 7종·이 센터의 가상 자료(학교·학생·내신 시험·줄·바뀐 내역·기출 시험·문항·선택 목록)", ...opts, fn: async () => {
   T.owner = await login("owner@test.kr");
-  for (const c of (await call({ action: "me", token: T.owner })).json.centers) C[c.workspace_id + ":" + c.name] = c.id;
-  C.A = C["weiz:송도"]; C.B = C["weiz:청라"]; C.Y = C["yonsei:세종"];
+  // 센터는 이름을 적지 않고 me 의 순서(작업공간별 정렬)로: 센터 1·센터 2 = 작업공간 A 의 첫째·둘째, 센터 Y = 작업공간 B 의 첫째
+  const cs = (await call({ action: "me", token: T.owner })).json.centers as J[];
+  const wsc = (ws: string) => cs.filter((c) => c.workspace_id === ws);
+  C.A = wsc("weiz")[0]?.id; C.B = wsc("weiz")[1]?.id; C.Y = wsc("yonsei")[0]?.id;
   ok(C.A && C.B && C.Y, "시험 DB 의 센터");
   await sql`update core.workspace_areas set ready = true where area in ('scores_naesin', 'analysis')`;
   const m = (ws: string, area: string, role: string, cids: number[] | null = null) => ({ workspace_id: ws, area, role, center_ids: cids });
