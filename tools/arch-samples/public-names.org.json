@@ -1,0 +1,9 @@
+{
+  "files": {
+    "web/src/areas/x/head.ts": "const head = \"\uc640\uc774\uc988\ub9cc 영재교육\";\n"
+  },
+  "baseline": {
+    "files": {}
+  },
+  "expect": "기관1"
+}

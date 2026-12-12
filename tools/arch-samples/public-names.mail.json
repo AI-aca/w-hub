@@ -1,0 +1,9 @@
+{
+  "files": {
+    "supabase/functions/api/lib/x.ts": "const to = \"office@\u0077\u0065\u0069\u007a\u002e\u006b\u0072\";\n"
+  },
+  "baseline": {
+    "files": {}
+  },
+  "expect": "메일1"
+}

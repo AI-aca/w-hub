@@ -1,0 +1,9 @@
+{
+  "files": {
+    "web/src/areas/x/c.ts": "const name = \"송\u200b도\";\n"
+  },
+  "baseline": {
+    "files": {}
+  },
+  "expect": "센터5"
+}
