@@ -61,7 +61,7 @@ export function notice(title: string, msg: string): Promise<void> {
   return new Promise((res) => { openDialog(title, (close) => html`<div class="db" style="white-space:pre-line">${msg}</div>
     <div class="df"><button class="btn pri" @click=${() => { close(); res(); }}>확인</button></div>`); });
 }
-export const logBox = (logs: LogLine[], name: string, title = "진행 로그") => html`<h3 style="margin:18px 0 6px;font-size:15px">${title}</h3>
+export const logBox = (logs: LogLine[], name: string, title = "진행 로그") => html`<h3 style="margin:18px 0 6px;font-size:14px">${title}</h3>
   <div role="log" aria-label=${name} style="background:var(--bg);border:1px solid var(--line);color:var(--ink2);border-radius:10px;padding:10px 14px;height:170px;overflow:auto;font-size:13px;line-height:1.8">
     ${logs.length ? logs.map((l) => html`<div style=${l.kind === "o" ? "color:var(--ok)" : l.kind === "x" ? "color:var(--bad);font-weight:600" : l.kind === "w" ? "color:var(--warn)" : ""}>${l.t} ${l.msg}</div>`)
       : html`<div class="note">아직 진행 내용이 없습니다.</div>`}</div>`;
