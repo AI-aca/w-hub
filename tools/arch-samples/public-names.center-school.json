@@ -1,0 +1,9 @@
+{
+  "files": {
+    "tests/server/y_test.ts": "const school = \"\uc138\uc885과학예술영재학교\";\n"
+  },
+  "baseline": {
+    "files": {}
+  },
+  "expect": "센터8"
+}

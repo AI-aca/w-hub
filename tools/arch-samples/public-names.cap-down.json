@@ -1,0 +1,16 @@
+{
+  "files": {
+    "a.md": "\uc1a1\ub3c4\n"
+  },
+  "baseline": {
+    "files": {
+      "a.md": {
+        "센터5": 1
+      }
+    }
+  },
+  "cap": {
+    "센터5": 2
+  },
+  "expect": "PUBLIC_NAMES_CAP.센터5 도 1 으로"
+}
