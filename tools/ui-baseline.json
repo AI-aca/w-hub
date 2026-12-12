@@ -49,16 +49,6 @@
    "rgb(140,140,140)": 1,
    "rgb(150,150,150)": 1
   },
-  "web/src/areas/class/charts.ts": {
-   "#2a78d6": 1,
-   "#1baf7a": 1,
-   "#e9ebef": 1,
-   "#4b5563": 1,
-   "#8a919c": 1,
-   "#ffffff": 1,
-   "#c4721f": 1,
-   "#e8f1fb": 1
-  },
   "web/src/areas/scores/naesin/hof.css": {
    "rgba(139,124,255,.16)": 1,
    "rgba(69,212,200,.10)": 1,
