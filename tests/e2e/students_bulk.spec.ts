@@ -1,5 +1,5 @@
 // 학생 › 학생 등록 › 여러 명(원본 생기부분석 viewNew '학생 등록(여러 명)') 화면 시험.
-//   처음 3줄 · [+ 5줄 추가] · 줄 ✕ · 줄마다 결과(저장된 줄은 빠지고, 이름 비어 있음·같은 학생으로 보임은 남아 사유가 보임) · 한 줄 실패해도 나머지 저장 ·
+//   처음 3줄 · [+ 5줄] · 줄 ✕ · 줄마다 결과(저장된 줄은 빠지고, 이름 비어 있음·같은 학생으로 보임은 남아 사유가 보임) · 한 줄 실패해도 나머지 저장 ·
 //   같은 학생은 사람이 고름(이미 있는 학생으로 / 동명이인으로 새로 / 빼기) · '영재학교·과학고 입시 등록까지 함께'(관리만) · 입력 권한 · 입시 화면에서 가는 길 · 390px.
 // 자료는 모두 지어낸 가상 자료(가상 이름·가상 학교). 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 students_bulk/.
 import { execFileSync } from "node:child_process";
@@ -60,7 +60,7 @@ test("여러 명(관리): 3줄 → + 5줄 → 한 번에 등록 · 이름 비어
   await expect(page.locator(".head .tabs a")).toHaveText(["한 명", "여러 명"]);
   await page.locator(".head .tabs a", { hasText: "여러 명" }).click();
   await expect(form(page).getByRole("row")).toHaveCount(3);
-  await form(page).getByRole("button", { name: "+ 5줄 추가" }).click();
+  await form(page).getByRole("button", { name: "+ 5줄", exact: true }).click();
   await expect(form(page).getByRole("row")).toHaveCount(8);
   await row(page, 8, "삭제").click();
   await expect(form(page).getByRole("row")).toHaveCount(7);
@@ -73,7 +73,7 @@ test("여러 명(관리): 3줄 → + 5줄 → 한 번에 등록 · 이름 비어
   await row(page, 3, "센터").selectOption({ label: "청라" });
   await form(page).getByLabel("영재학교·과학고 입시 등록까지 함께").check();
   await form(page).getByLabel("입시 학년도").fill(String(Y + 2));
-  await expect(form(page)).toContainText("실전특강은 [수업]에서 반에 넣을 때, 내신은 성적을 넣을 때 저절로 붙습니다.");
+  await expect(form(page)).toContainText("실전특강은 [실전특강]에서 반에 넣을 때, 내신은 성적을 넣을 때 저절로 붙습니다.");
   await clean(page, "여러 명 등록");
   await shot(page, "01_여러명_입력");
   await form(page).getByRole("button", { name: "등록", exact: true }).click();

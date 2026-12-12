@@ -1,0 +1,63 @@
+// 학생 한 명 › [입시] 탭(studentAdmission, 작업공간 A, docs/학생화면_탭_조회.md 2장): 입시 학년도(등록)마다 카드 한 장.
+// admission 이 null 이면 탭이 숨고(detail.ts), registered === false 면 미등록 안내. 숫자는 입시 화면 목록(admList·admEssayList·admIqList)과 같은 값.
+// 건너가기: 입시 › 그 학생 화면(#/<ws>/admission/<학생>), 자소서·예상질문은 그 등록의 화면으로.
+// 진단 단계·판정 글자는 입시 화면과 같은 말(영역끼리 코드를 나눠 쓰지 않아 여기 짧게 둔다 — 입시 state.ts STAGE_KO·GATE_KO).
+import { html, nothing, type TemplateResult } from "lit-html";
+import { href } from "../../shared/core/route";
+import { dt, ymd } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import type { AdmResp, AdmTrack } from "./state";
+
+const STAGE_KO: Record<string, string> = { A: "1학년 2학기까지 완료", B: "2학년 1학기까지 완료", C: "2학년 2학기까지 완료", ALL: "생기부 전체" };
+const GATE: Record<string, [string, string]> = { pass: ["통과", "ok"], warn: ["주의", "warn"], fail: ["위기", "bad"] };
+const RES_CLS: Record<string, string> = { 합: "ok", 불: "bad", 대기: "warn" };
+const IQ_KO = { ps: "자소서", record: "생기부" } as const;
+
+const res = (v: string | null) => (v ? html`<span class="chip ${RES_CLS[v] ?? ""}">${v}</span>` : html`<span class="note">-</span>`);
+const steps = (a: string | null, b: string | null, c: string | null) => html`1차 ${res(a)} · 2차 ${res(b)} · 최종 ${res(c)}`;
+/** 합격 단계: 값이 있는 쪽(영재학교·과학고)만. 둘 다 비었으면 '아직 결과 없음' */
+function results(r: AdmTrack["results"]): TemplateResult {
+  const gifted = !!(r.gifted_school || r.gifted_1st || r.gifted_2nd || r.gifted_final), sci = !!(r.result_1st || r.result_2nd || r.result_final);
+  if (!gifted && !sci) return html`<span class="note">아직 결과 없음</span>`;
+  return html`${gifted ? html`<div>영재학교${r.gifted_school ? ` (${r.gifted_school})` : ""} ${steps(r.gifted_1st, r.gifted_2nd, r.gifted_final)}</div>` : nothing}${sci ? html`<div>과학고 ${steps(r.result_1st, r.result_2nd, r.result_final)}</div>` : nothing}`;
+}
+
+function trackCard(app: App, sid: string, t: AdmTrack): TemplateResult {
+  const d = t.last_diag, e = t.essay, iq = t.interview;
+  const tid = String(t.track_id);
+  const g = d?.gate ? GATE[d.gate] : undefined;
+  return html`<div class="card" style="margin-bottom:14px" data-testid="stu-adm-track"><div class="ch">
+      <h3>입시 ${t.school_year}학년도</h3>
+      ${t.track_status === "active" ? html`<span class="chip info">관리 중</span>` : html`<span class="chip">끝냄</span>`}
+      ${t.is_reference ? html`<span class="chip">참고용</span>` : nothing}
+      ${t.job ? html`<span class="chip info">진단 중</span>` : nothing}
+      <div class="sp"></div><a class="btn sm" href=${href(app.ws, "admission", sid)}>입시 화면에서 보기</a></div>
+    <div class="cb">
+      <ul class="tl">
+        <li><div class="d">지원학교</div><div class="t">${t.target_school || "-"}${t.math_teacher || t.science_teacher ? html` <span class="note">· 수학 ${t.math_teacher || "-"} · 과학 ${t.science_teacher || "-"}</span>` : nothing}</div></li>
+        <li><div class="d">합격 단계</div><div class="t">${results(t.results)}</div></li>
+        <li><div class="d">최근 진단</div><div class="t">${d
+          ? html`${STAGE_KO[d.stage] ?? d.stage} · 총점 ${d.total ?? "-"} ${g ? html`<span class="chip ${g[1]}">${g[0]}</span>` : nothing} <span class="note">${dt(ymd(d.created_at))}</span>`
+          : html`<span class="note">진단 전 · 생기부 파일 ${t.files}개</span>`}</div></li>
+        <li><div class="d">자소서</div><div class="t">${e
+          ? html`${e.status}${e.locked ? html` <span class="chip warn">잠금</span>` : nothing}${e.progress ? html` · ${e.progress.percent}% (${e.progress.written}/${e.progress.limit}자)` : nothing}${e.teacher_edits ? html` · 선생님 고침 ${e.teacher_edits}번` : nothing}
+              <a class="btn sm" style="margin-left:8px" href=${href(app.ws, "admission", sid, "essay", tid)}>자소서 보기</a>`
+          : html`<span class="note">아직 없음</span>`}</div></li>
+        <li><div class="d">예상질문</div><div class="t">${iq?.sets
+          ? html`${(["ps", "record"] as const).filter((k) => iq.sets?.[k]).map((k, i) => html`${i ? " · " : ""}${IQ_KO[k]} ${iq.sets![k]!.count}개${iq.answered?.[k] ? ` (답 ${iq.answered[k]}개)` : ""}`)}
+              <a class="btn sm" style="margin-left:8px" href=${href(app.ws, "admission", sid, "interview", tid)}>예상질문 보기</a>`
+          : html`<span class="note">${iq?.running?.length ? "만드는 중" : "아직 없음"}</span>`}</div></li>
+      </ul>
+    </div></div>`;
+}
+
+/** [입시] 본문. admission 이 null 이면 null(탭이 숨는 경우) */
+export function admissionTab(app: App, sid: string, d: AdmResp): TemplateResult | null {
+  const a = d.admission;
+  if (a == null) return null;
+  if (!a.registered) {
+    return html`<div class="card" data-testid="stu-adm-none"><div class="cb"><div class="empty">이 학생은 입시 관리에 등록되지 않았습니다. 등록은 [기본 정보] 탭의 구분 카드(관리 권한)에서 합니다.</div></div></div>`;
+  }
+  const tracks = [...a.tracks].sort((x, y) => y.school_year - x.school_year);
+  return html`${tracks.map((t) => trackCard(app, sid, t))}`;
+}

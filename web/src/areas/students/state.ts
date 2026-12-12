@@ -1,0 +1,148 @@
+// 학생 화면 상태 하나(목록·한 명·탭 조회·자동 저장). 화면 조각(view·info·tab_*)이 같이 쓴다.
+// 탭 조회(docs/학생화면_탭_조회.md): 한 명을 열면 [성적] studentScores · [실전특강] studentClass · [입시] studentAdmission 을 함께 불러
+// 묶음이 null(= 그 영역을 볼 수 없음)이면 탭을 숨긴다. 보관 시 수강 중인 반(active_classes)은 studentGet 이 준다.
+import { api } from "../../shared/core/api";
+import { go, href, withQ } from "../../shared/core/route";
+import { errMsg, toast } from "../../shared/ui/ui";
+import type { SaveSt } from "../../shared/ui/save_state";
+import type { TableState } from "../../shared/ui/table";
+import type { App } from "../../shell/app";
+import { countPicks, countYears, firstPick, firstYear, inYear, type Pick, savedPick, type Track, type TrackDetail, tracksIn, type TrackRow, type YearPick } from "./tracks";
+
+export interface Row extends TrackRow { id: string; name: string; name_no: number; center_id: number | null; school_name: string; entry_year: number | null; status: string; updated_at: string }
+/** updated_by_name: 고친 사람 이름(서버가 줌). 없으면 이메일 */
+export interface Student extends Row { student_phone: string; parent_phone: string; memo: string; ver: number; created_at: string; created_by: string; updated_by: string; updated_by_name?: string }
+/** 바뀐 내역 한 줄. area = students(기본 정보) / class(실전특강 수강 — detail.course 에 그때 과정 이름) */
+export interface Hist { at: string; email: string; name?: string; action: string; area?: string; detail: Record<string, unknown> }
+export interface ActiveClass { course_id: number; course: string; course_active: boolean; class_id: number | null; class_name: string }
+export interface Detail {
+  student: Student; aliases: { source: string; source_key: string }[]; history: Hist[]; years?: Record<string, Track[]>; tracks: TrackDetail | null;
+  active_classes?: ActiveClass[];
+}
+
+/** 탭 조회 하나의 상태: 아직(undefined) · 받은 값 · 오류 글 */
+export interface Load<T> { data?: T; err?: string }
+
+/** 자동 저장으로 고치는 칸(서버 studentSave 의 칸과 같다) */
+export const COLS = ["name", "name_no", "center_id", "school_name", "entry_year", "student_phone", "parent_phone", "memo"] as const;
+export type Col = typeof COLS[number];
+export const COL_KO: Record<Col, string> = { name: "이름", name_no: "동명 번호", center_id: "센터", school_name: "학교", entry_year: "중1 입학 연도", student_phone: "학생 연락처", parent_phone: "학부모 연락처", memo: "메모" };
+
+export const S = {
+  ws: "", rows: [] as Row[], loaded: false, loading: false, err: "",
+  center: "", q: "", archived: false, find: "",
+  tracked: false, pick: "" as Pick | "", trackBusy: false,
+  year: "" as YearPick, yearNote: "",
+  tbl: { sort: "name", desc: false } as TableState,
+  detailId: "", detail: null as Detail | null, form: null as Partial<Student> | null, saving: false,
+  /** 자동 저장: 표시 상태 · 보내는 중 · 보내는 사이 또 고침 · 실패 까닭 */
+  saveSt: "" as SaveSt, saveBusy: false, savePending: false, saveErr: "",
+  /** 동시 수정(409): 다른 분이 저장한 최신 학생 */
+  conflict: null as Student | null,
+  /** 저장하지 못하고 다른 학생으로 옮긴 칸(학생 번호 → 고친 칸) — 다시 열면 채워 둔다 */
+  drafts: new Map<string, Partial<Student>>(),
+  tabs: { id: "", scores: {} as Load<Scores>, cls: {} as Load<ClassResp>, adm: {} as Load<AdmResp> },
+};
+
+// ── 탭 조회 응답 모양(docs/학생화면_탭_조회.md 2장) ──
+export interface MockExam { id: number; school_year: number; round: number; title: string; date: string; in_mock_total: boolean; n: number; max: { mt: number | null; st: number | null; tot: number | null; conv: number | null } }
+export interface MockRow { exam_id: number; mt: number | null; st: number | null; tot: number | null; conv: number | null; rank: number | null; pct: number | null }
+export interface NaesinRow {
+  exam_id: number; center_id: number; center: string; subject: string; school_year: number; semester: number; period: string; school_id: number | null; school_name: string;
+  level: string; grade: number; score: number | null; status: string; teacher_name: string; achievement: string; rank_grade: string; memo: string;
+}
+export interface Scores { mock: { exams: MockExam[]; rows: MockRow[] } | null; naesin: { rows: NaesinRow[] } | null }
+export interface Weekly {
+  eval: { final: number | null; rank: number | null; n: number; avg: number | null; math: number | null; sci: number | null; mock_recent: number | null; weak: number | null; weak_name: string } | null;
+  focus: { k: number; label: string; in_focus: boolean } | null;
+  report_ks: { k: number; label: string }[];
+  reports: { term_id: number; term: string; k: number; updated_at: string }[];
+}
+export interface Course {
+  course_id: number; course: string; course_active: boolean; class_id: number | null; class_name: string; status: "active" | "left"; now: boolean;
+  hope1?: string; hope2?: string; term_id: number | null; term: string; weekly: Weekly | null;
+}
+export interface ClassResp { courses: Course[] | null; see_eval: boolean }
+export interface AdmTrack {
+  track_id: number; school_year: number; track_status: "active" | "done"; target_school: string; is_reference: boolean; math_teacher: string; science_teacher: string;
+  files: number; job: string | null; last_diag: { id: number; stage: string; total: number | null; gate: string; created_at: string; engine: string } | null;
+  results: Record<"result_1st" | "result_2nd" | "result_final" | "gifted_school" | "gifted_1st" | "gifted_2nd" | "gifted_final", string | null>;
+  essay: { status: string; locked: boolean; progress: { written: number; limit: number; percent: number } | null; teacher_edits: number; last_at: string | null; has_conf: boolean } | null;
+  interview: { sets: Partial<Record<"ps" | "record", { count: number; at: string }>> | null; answered: Partial<Record<"ps" | "record", number>> | null; running: string[] | null } | null;
+}
+export interface AdmResp { admission: { registered: boolean; target: unknown; tracks: AdmTrack[] } | null }
+
+export async function loadList(app: App): Promise<void> {
+  S.loading = true;
+  try {
+    const r = await api<{ rows: Row[]; counts: Record<string, number> | null }>("studentList", { include_archived: S.archived });
+    S.rows = r.rows;
+    S.tracked = r.counts != null;
+    if (!S.year) ({ year: S.year, note: S.yearNote } = firstYear(countYears(S.rows)));
+    if (S.tracked && !S.pick) S.pick = savedPick(app.me.user.email, app.ws) || firstPick(countPicks(inYearRows(S.rows)));
+    S.loaded = true; S.err = "";
+  } catch (e) { S.err = errMsg(e); }
+  S.loading = false;
+  app.redraw();
+}
+
+/** 고친 칸(기준 = 마지막으로 서버에서 받은 값). 글자로 견준다(칸의 값은 글자, 서버 값은 숫자일 수 있음) */
+export const same = (a: unknown, b: unknown): boolean => String(a ?? "") === String(b ?? "");
+export function changed(form: Partial<Student> | null, base: Student | null | undefined): Col[] {
+  if (!form || !base) return [];
+  return COLS.filter((k) => !same(form[k], base[k]));
+}
+
+/** 한 명 열기. 저장하지 못한 칸이 있던 학생을 떠나면 그 칸을 맡아 두고, 다시 열면 채운다 */
+export async function loadDetail(app: App, id: string): Promise<void> {
+  const prev = S.detail;
+  if (prev && prev.student.id !== id && changed(S.form, prev.student).length) S.drafts.set(prev.student.id, { ...S.form });
+  Object.assign(S, { detailId: id, detail: null, conflict: null, saveSt: "", saveErr: "", savePending: false });
+  void loadTabs(app, id);
+  try {
+    const d = await api<Detail>("studentGet", { id });
+    if (S.detailId !== id) return;
+    S.detail = d;
+    S.form = { ...d.student };
+    const kept = S.drafts.get(id);
+    if (kept) {
+      S.drafts.delete(id);
+      for (const k of COLS) if (kept[k] !== undefined) (S.form as Record<string, unknown>)[k] = kept[k];
+      if (changed(S.form, d.student).length) {
+        S.saveSt = "failed"; S.saveErr = "저장하지 못한 내용이 있습니다.";
+        toast("저장하지 못한 내용을 칸에 다시 채웠습니다. 머리 오른쪽 [저장 안 됨]을 눌러 다시 저장하세요.", "bad");
+      }
+    }
+  } catch (e) { toast(errMsg(e), "bad"); if (S.detailId === id) go(app.ws, "students"); }
+  app.redraw();
+}
+
+/** 학생 화면을 떠남(목록·등록으로). 저장하지 못한 칸은 맡아 두었다가 그 학생을 다시 열면 채운다 */
+export function leaveDetail(to = ""): void {
+  const d = S.detail;
+  if (d && changed(S.form, d.student).length) S.drafts.set(d.student.id, { ...S.form });
+  Object.assign(S, { detailId: to, detail: null, conflict: null, saveSt: "", saveErr: "", savePending: false });
+}
+
+/** 세 탭 조회를 함께(서로 기다리지 않음). 옛 응답이 뒤늦게 와도 다른 학생 화면에 섞이지 않게 학생 번호로 거른다 */
+export async function loadTabs(app: App, id: string): Promise<void> {
+  S.tabs = { id, scores: {}, cls: {}, adm: {} };
+  const one = async <T,>(name: string, key: "scores" | "cls" | "adm") => {
+    let v: Load<T>;
+    try { v = { data: await api<T>(name, { id }) }; } catch (e) { v = { err: errMsg(e) }; }
+    if (S.tabs.id !== id) return;
+    (S.tabs as Record<string, unknown>)[key] = v;
+    app.redraw();
+  };
+  await Promise.all([one<Scores>("studentScores", "scores"), one<ClassResp>("studentClass", "cls"), one<AdmResp>("studentAdmission", "adm")]);
+}
+
+export const byCenter = (r: Row) => !S.center || String(r.center_id ?? "") === S.center;
+/** 고른 연도의 학생만, 구분은 그 연도의 구분으로 바꿔서(구분 건수·명단·표가 모두 같은 값을 씀) */
+export const inYearRows = (rows: Row[]): Row[] => rows.filter((r) => inYear(r, S.year)).map((r) => ({ ...r, tracks: tracksIn(r, S.year) }));
+
+/** 주소 조건 ↔ 상태(y 연도 · k 구분 · c 센터 · q 검색 · ar 보관 학생도) */
+export const qOf = () => ({ y: S.year, k: S.pick, c: S.center, q: S.q.trim(), ar: S.archived ? 1 : 0 });
+export const toList = (app: App) => withQ(href(app.ws, "students"), qOf());
+export const toOne = (app: App, id: string, ...more: string[]) => withQ(href(app.ws, "students", id, ...more), qOf());
+export const label = (r: { name: string; name_no: number }) => r.name + (r.name_no ? ` (${r.name_no})` : "");
