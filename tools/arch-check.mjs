@@ -3,6 +3,7 @@
 // 같은 지적을 두 번 하게 되면 여기에 규칙을 추가하고, tools/arch-samples 에 위반 표본도 하나 넣는다.
 //   node tools/arch-check.mjs            저장소 전체 검사
 //   node tools/arch-check.mjs --self     위반 표본(tools/arch-samples)이 모두 걸리는지, 정상 표본(ok.*)은 안 걸리는지 확인
+//   node tools/arch-check.mjs --public-names-counts   공개 금지 낱말의 지금 줄 수(파일·낱말 번호별, 기준선을 낮출 때 참고)
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -29,7 +30,7 @@ const RULES = [
   {
     id: "no-old-site-links",
     files: (f) => /^web\/src\//.test(f),
-    bad: /<iframe|ai-aca\.github\.io\/(?!w-hub)|wmock|wnaesin|School-Record|2028win|2027SCI|YSIE/i,
+    bad: /<iframe|ai-aca\.github\.io\/(?!w-hub)|\u0077\u006d\u006f\u0063\u006b|\u0077\u006e\u0061\u0065\u0073\u0069\u006e|\u0053\u0063\u0068\u006f\u006f\u006c-Record|\u0032\u0030\u0032\u0038\u0077\u0069\u006e|\u0032\u0030\u0032\u0037\u0053\u0043\u0049|\u0059\u0053\u0049\u0045/i,
     why: "기존 사이트를 링크·iframe 으로 붙이는 것은 통합이 아니다(계획서 원칙 6).",
     fix: "그 기능을 W-HUB 영역 화면으로 다시 만든다. 아직 못 옮긴 영역은 메뉴에 내지 않고 홈에 '옮기는 중'으로만 표시한다.",
   },
@@ -286,12 +287,122 @@ function writeRace({ actions, tests, map, registered, cap = RACE_BASELINE_MAX })
   return errs;
 }
 
+// ── 공개 금지 낱말(public-names) ──────────────────────────────────────────────
+// 이 저장소는 공개다. 실제 기관·센터 이름, 옛 저장소 이름, 기관 메일, 실제 휴대폰 번호가 새로 들어가는 것을 막는다.
+// 낱말을 이 파일에 날글자로 적으면 이 파일이 곧 누출이므로 모두 \u 이스케이프로 적는다.
+// 뜻을 보려면: node -e 'console.log("\uXXXX")'. 낱말 번호(기관1·센터3 …)만 화면·기준선 파일에 나온다.
+const PN_BASELINE = "tools/public-names-baseline.json";
+const PN_TERMS = [
+  { id: "기관1", cat: "org", re: /\uc640\uc774\uc988\ub9cc/ },
+  { id: "기관2", cat: "org", re: /\uc5f0\uc138/ },
+  { id: "기관3", cat: "org", re: /\u0057\u0045\u0049\u005a\u004d\u0041\u004e\u004e/i },
+  // 센터: 괄호 꼴·붙인 꼴(예: 센터1(센터3), 센터3센터1)은 낱말 하나를 반드시 품으므로 짧은 낱말로 잡는다
+  { id: "센터1", cat: "center", re: /\ud55c\uac15/ },
+  { id: "센터2", cat: "center", re: /\ubc30\uace7/ },
+  { id: "센터3", cat: "center", re: /\uae40\ud3ec/ },
+  { id: "센터4", cat: "center", re: /\uc2dc\ud765/ },
+  { id: "센터5", cat: "center", re: /\uc1a1\ub3c4/ },
+  { id: "센터6", cat: "center", re: /\uccad\ub77c/ },
+  { id: "센터7", cat: "center", re: /\uc0b0\ubcf8/ },
+  { id: "센터8", cat: "center", re: /\uc138\uc885/ },
+  // 옛 저장소: 조직/저장소 경로 7종, 옛 DB 이름(띄어쓰기·- ·_ 어느 꼴이든)
+  { id: "저장소1", cat: "repo", re: /AI-aca\/(?:\u0077\u006e\u0061\u0065\u0073\u0069\u006e|\u0032\u0030\u0032\u0037\u0053\u0043\u0049|\u0059\u0053\u0049\u0045|\u0053\u0063\u0068\u006f\u006f\u006c[\s_-]*Record|\u0077\u006d\u006f\u0063\u006b|\u0032\u0030\u0032\u0038\u0077\u0069\u006e|\u0059\u004f\u004e\u0053\u0045\u0049)(?![\w-])/i },
+  { id: "저장소2", cat: "repo", re: /\u0053\u0063\u0068\u006f\u006f\u006c[\s_-]*Record/i },
+  // 기관 메일: 기준선 없음(지금 0줄 — 한 줄도 못 들어감)
+  { id: "메일1", cat: "mail", re: /@\u0077\u0065\u0069\u007a/i, fixed: true },
+  { id: "메일2", cat: "mail", re: /\u0077\u0065\u0069\u007a\.\u006b\u0072/i, fixed: true },
+  { id: "메일3", cat: "mail", re: /\u0079\u006f\u006e\u0073\u0065\u0069\.(?:ac|kr)\b/i, fixed: true },
+  // 휴대폰: 가상 번호(가운데가 한 숫자 되풀이 0000·1111 …, 또는 1234-5678)는 통과. 기준선 없음
+  { id: "전화", cat: "phone", fixed: true, find: (l) => [...l.matchAll(/(?<![\d.])01[016789][-. ]?(\d{3,4})[-. ]?(\d{4})(?![\d.])/g)].some((m) => !/^(\d)\1+$/.test(m[1]) && m[1] + m[2] !== "12345678") },
+];
+const PN_BY_ID = new Map(PN_TERMS.map((t) => [t.id, t]));
+// 기준선 상한(이중 잠금). 기준선 파일만 올려 새 줄을 넣는 길을 막는다. 줄이기만 한다: 기준선 합계가 줄면 이 숫자도 같이 낮춘다.
+const PUBLIC_NAMES_CAP = { 기관1: 28, 기관2: 500, 기관3: 5, 센터1: 3, 센터2: 3, 센터3: 2, 센터4: 2, 센터5: 392, 센터6: 153, 센터7: 10, 센터8: 74, 저장소1: 34, 저장소2: 116 };
+// 옛 저장소 주소는 기준 커밋 기록의 "repo" 칸에서만 쓴다(옛 사이트 변경 감시 도구가 읽는 곳)
+const PN_REPO_FIELD = { f: "docs/진행/기존사이트_기준커밋.json", line: /^\s*"repo"\s*:\s*"AI-aca\/[\w.-]+"\s*,?\s*$/ };
+const PN_WHY = {
+  org: "이 저장소는 공개다. 실제 기관(학원·대학) 이름이 파일에 남으면 누구나 검색으로 찾아 기관·학생과 이어 볼 수 있다(AGENTS.md '공개 저장소').",
+  center: "이 저장소는 공개다. 실제 센터(지점) 이름이 남으면 어느 기관의 어느 지점인지 드러난다(AGENTS.md '공개 저장소').",
+  repo: "옛 운영 사이트·저장소·DB 이름은 공격할 곳의 주소가 된다. 공개 저장소에는 W-HUB 자신 말고는 저장소 이름을 두지 않는다.",
+  mail: "기관 메일 주소는 계정 찾기·피싱의 출발점이다. 공개 저장소에 한 줄도 두지 않는다.",
+  phone: "실제 휴대폰 번호는 개인정보다. 시험·문서에도 가상 번호만 쓴다.",
+  lock: "기준선은 이미 들어가 있던 줄을 세어 둔 것이다. 기준선을 올리면 새 누출을 '기존 것'으로 숨길 수 있으므로 기준선 파일과 이 파일의 상한 두 곳을 함께 맞춰야 하고, 둘 다 줄이기만 한다.",
+};
+const PN_FIX = {
+  org: "\"작업공간 A/B\"·\"기관 A\"·\"대학 A\" 처럼 중립 표기로 쓴다. 화면에 보여야 하는 이름은 코드에 적지 않고 DB(작업공간·센터 표)에서 받아 보여 준다.",
+  center: "\"센터 1\"·가명(달빛·물빛 …)으로 쓴다. 시험은 me().centers 순서나 tests/local/test_centers.sql 가명 센터로 동적으로 고르고, 화면은 DB 의 센터 이름을 보여 준다.",
+  repo: `"옛 내신 저장소"·"옛 생기부 DB" 처럼 중립 표기로 쓴다. 정확한 주소가 필요하면 ${PN_REPO_FIELD.f} 의 "repo" 칸에만 둔다.`,
+  mail: "가상 주소(예: teacher@test.kr, someone@example.com)를 쓴다. 실제 연락처는 DB·비밀 저장소에만 둔다.",
+  phone: "가상 번호를 쓴다: 가운데 4자리가 한 숫자 되풀이(010-0000-0001, 010-1111-2222) 또는 010-1234-5678.",
+  lock: `새로 넣은 줄을 위 고치기대로 바꾼다. 줄을 줄였으면 ${PN_BASELINE} 의 그 숫자와 tools/arch-check.mjs PUBLIC_NAMES_CAP 를 같은 값으로 함께 낮춘다(node tools/arch-check.mjs --public-names-counts 가 지금 줄 수를 보여 준다).`,
+};
+
+/** 한 줄 정리: 모양이 같은 글자 통일(NFC), 보이지 않는 글자(폭 0 빈칸·BOM·soft hyphen) 제거 — 끼워 넣어 피하는 길을 막는다 */
+const pnNorm = (l) => l.normalize("NFC").replace(/[­​-‏⁠﻿]/g, "");
+/** 한 파일 → 낱말 번호별 걸린 줄 번호들 */
+function pnScan(f, src) {
+  const out = new Map();
+  src.split("\n").forEach((raw, i) => {
+    const l = pnNorm(raw), field = f === PN_REPO_FIELD.f && PN_REPO_FIELD.line.test(l);
+    for (const t of PN_TERMS) {
+      if (field && t.cat === "repo") continue;
+      if (t.find ? t.find(l) : t.re.test(l)) out.set(t.id, [...(out.get(t.id) ?? []), i + 1]);
+    }
+  });
+  return out;
+}
+const pnLines = (ls) => ls.slice(0, 20).join(", ") + (ls.length > 20 ? ` 외 ${ls.length - 20}줄` : "");
+
+/** 규칙 public-names: (가) 기준선 없는 파일·낱말은 0줄 (나) 기준선이 있으면 줄 수가 기준선과 같음 (다) 낱말별 기준선 합계 = 상한 */
+function publicNames({ files, baseline, cap = PUBLIC_NAMES_CAP }) {
+  const errs = [], base = baseline.files ?? {}, sums = new Map(), present = new Set();
+  const e = (cat, text) => errs.push({ cat, text });
+  for (const [f, src] of files) {
+    present.add(f);
+    const got = pnScan(f, src), b = base[f] ?? {};
+    for (const [id, ls] of got) {
+      const t = PN_BY_ID.get(id), n = b[id] ?? 0;
+      if (n === 0) e(t.cat, `${f} 줄 ${pnLines(ls)}: ${id} 이(가) 들어 있습니다(기준선 없음 — 새로 넣을 수 없음).`);
+      else if (ls.length > n) e(t.cat, `${f}: ${id} 든 줄이 ${ls.length}개로 기준선 ${n}개보다 ${ls.length - n}개 늘었습니다(든 줄: ${pnLines(ls)}) → git diff 로 새로 넣은 줄을 찾아 고치세요.`);
+      else if (ls.length < n) e("lock", `${f}: ${id} 든 줄이 ${ls.length}개로 줄었습니다 → ${PN_BASELINE} 의 이 값을 ${ls.length} 으로 낮추세요(다시 늘지 않게 잠금).`);
+    }
+    for (const [id, n] of Object.entries(b)) if (!got.has(id) && n !== 0) e("lock", `${f}: ${id} 든 줄이 없어졌습니다 → ${PN_BASELINE} 에서 이 값을 지우세요.`);
+  }
+  for (const [f, b] of Object.entries(base)) {
+    if (!present.has(f)) e("lock", `${f}: 기준선에 있지만 파일이 없습니다 → ${PN_BASELINE} 에서 지우세요.`);
+    for (const [id, n] of Object.entries(b)) {
+      const t = PN_BY_ID.get(id);
+      if (!t) e("lock", `${f}: 기준선의 ${id} 은(는) 없는 낱말 번호입니다.`);
+      else if (t.fixed) e("lock", `${f}: ${id}(${t.cat}) 은(는) 기준선을 둘 수 없는 낱말입니다(늘 0줄).`);
+      else if (!Number.isInteger(n) || n < 0) e("lock", `${f}: ${id} 기준선 값 ${n} 은(는) 0 이상 정수여야 합니다.`);
+      else sums.set(id, (sums.get(id) ?? 0) + n);
+    }
+  }
+  for (const t of PN_TERMS.filter((x) => !x.fixed)) {
+    const s = sums.get(t.id) ?? 0, c = cap[t.id] ?? 0;
+    if (s > c) e("lock", `${t.id}: 기준선 합계 ${s} 이 상한 ${c}(tools/arch-check.mjs PUBLIC_NAMES_CAP)보다 큽니다 → 기준선은 올리지 않습니다. 새 줄을 중립 표기로 고치세요.`);
+    else if (s < c) e("lock", `${t.id}: 기준선 합계가 ${s} 으로 줄었습니다 → tools/arch-check.mjs 의 PUBLIC_NAMES_CAP.${t.id} 도 ${s} 으로 낮추세요(이중 잠금).`);
+  }
+  return errs;
+}
+const pnRead = (f) => { const b = readFileSync(join(ROOT, f)); return b.includes(0) ? null : [f, b.toString("utf8")]; };
+
 if (process.argv.includes("--self")) {
   const dir = join(ROOT, "tools/arch-samples");
   let bad = 0;
   const list = readdirSync(dir);
   for (const f of list) {
     const src = readFileSync(join(dir, f), "utf8");
+    // public-names 표본(*.json, 이름에 public-names): { files: { 경로: 글 }, baseline: 기준선 파일 모양, cap: 상한(없으면 기준선 합계), expect: 걸려야 할 글 조각 }
+    // 금지 낱말은 표본에도 날글자로 두지 않고 JSON 의 \u 이스케이프로 적는다(파일 글에는 안 보이고 읽을 때 풀림)
+    if (f.endsWith(".json") && f.includes("public-names")) {
+      const s = JSON.parse(src), sums = {};
+      for (const b of Object.values(s.baseline.files ?? {})) for (const [id, n] of Object.entries(b)) sums[id] = (sums[id] ?? 0) + n;
+      const got = publicNames({ files: Object.entries(s.files), baseline: s.baseline, cap: s.cap ?? sums }).map((x) => `[${x.cat}] ${x.text}`);
+      if (f.startsWith("ok.")) { if (got.length) { console.error(`표본 ${f}: 정상인데 public-names 에 걸림: ${got[0]}`); bad++; } }
+      else if (!got.some((x) => x.includes(s.expect))) { console.error(`표본 ${f}: public-names 가 "${s.expect}" 를 잡지 못함(${got.length ? got[0] : "걸린 것 없음"})`); bad++; }
+      continue;
+    }
     // *.json 표본은 여러 파일을 함께 보는 write-race 규칙용:
     //   { actions: { 이름: 정의 글 } 또는 sources: { 경로: 서버 글 }(동작 이름을 글에서 뽑음), tests: { 경로: 글 },
     //     registered: 실행 목록에 든 시험 파일(없으면 tests 전부), cap: 기준선 상한(없으면 표본 기준선), map: race_map 모양, expect: 걸려야 할 글 조각 }
@@ -326,9 +437,21 @@ const wrErrs = writeRace({
   map: JSON.parse(readFileSync(join(ROOT, RACE_MAP), "utf8")),
   registered: registeredTests(["tools/verify.sh", ...files.filter((f) => /^\.github\/workflows\/.+\.ya?ml$/.test(f))].map((f) => readFileSync(join(ROOT, f), "utf8"))),
 });
+// 공개 금지 낱말: 글자 파일 전부(표본 폴더 포함 — 표본도 공개된다). 그림 등 0 바이트가 든 파일은 뺀다.
+const pnFiles = [...files, ...readdirSync(join(ROOT, "tools/arch-samples")).map((f) => `tools/arch-samples/${f}`)].map(pnRead).filter(Boolean);
+if (process.argv.includes("--public-names-counts")) {
+  // 지금 줄 수(읽기만 함). 기준선을 낮출 때 참고한다. 올리는 데 쓰면 상한(PUBLIC_NAMES_CAP)에 걸린다.
+  const now = {};
+  for (const [f, src] of pnFiles) for (const [id, ls] of pnScan(f, src)) (now[f] ??= {})[id] = ls.length;
+  console.log(JSON.stringify(now, null, 2));
+  process.exit(0);
+}
+const pnErrs = publicNames({ files: pnFiles, baseline: JSON.parse(readFileSync(join(ROOT, PN_BASELINE), "utf8")) });
 for (const e of errs) console.error(`✗ [${e.rule.id}] ${e.f}\n    ${e.h}\n    왜: ${e.rule.why}\n    고치기: ${e.rule.fix}\n`);
 for (const e of fmErrs) console.error(`✗ [feature-map] ${e}`);
 for (const e of wrErrs) console.error(`✗ [${RACE_RULE.id}] ${e}`);
 if (wrErrs.length) console.error(`    왜: ${RACE_RULE.why}\n    고치기: ${RACE_RULE.fix}\n`);
-if (errs.length + fmErrs.length + wrErrs.length) { console.error(`구조 검사 실패 ${errs.length + fmErrs.length + wrErrs.length}건`); process.exit(1); }
+for (const e of pnErrs) console.error(`✗ [public-names:${e.cat}] ${e.text}\n    왜: ${PN_WHY[e.cat]}\n    고치기: ${PN_FIX[e.cat]}\n`);
+const nErr = errs.length + fmErrs.length + wrErrs.length + pnErrs.length;
+if (nErr) { console.error(`구조 검사 실패 ${nErr}건`); process.exit(1); }
 console.log("구조 검사 통과");

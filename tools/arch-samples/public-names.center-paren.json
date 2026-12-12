@@ -1,0 +1,9 @@
+{
+  "files": {
+    "tests/server/x_test.ts": "const c = C[\"\ud55c\uac15(\uae40\ud3ec)\"];\n"
+  },
+  "baseline": {
+    "files": {}
+  },
+  "expect": "센터1"
+}

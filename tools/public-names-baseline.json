@@ -1,0 +1,501 @@
+{
+  "about": "공개 금지 낱말(tools/arch-check.mjs 규칙 public-names)의 기준선: 이 규칙을 만들 때(2026-12-12) 이미 들어가 있던 줄 수. 파일·낱말 번호별 줄 수이고 줄이기만 한다. 줄을 고쳐 없애면 이 값과 tools/arch-check.mjs PUBLIC_NAMES_CAP 를 함께 낮춘다. 낱말 번호의 뜻은 arch-check.mjs PN_TERMS(\\u 이스케이프)에 있다. 여기 없는 파일·낱말은 0줄이어야 한다.",
+  "files": {
+    "AGENTS.md": {
+      "저장소2": 1
+    },
+    "docs/feature-map.json": {
+      "기관2": 489
+    },
+    "docs/tasks/4_모의고사.md": {
+      "저장소1": 1,
+      "저장소2": 1
+    },
+    "docs/tasks/5_내신분석.md": {
+      "저장소1": 1,
+      "저장소2": 1
+    },
+    "docs/tasks/6_입시_과학고.md": {
+      "저장소1": 2,
+      "저장소2": 5
+    },
+    "docs/계획서.md": {
+      "저장소1": 2,
+      "저장소2": 10
+    },
+    "docs/기능목록_버튼단위.md": {
+      "저장소2": 1
+    },
+    "docs/모의고사화면_서버.md": {
+      "센터8": 1
+    },
+    "docs/배포_안내.md": {
+      "저장소2": 2
+    },
+    "docs/인수인계/50_3-2C_원본대조표.md": {
+      "센터8": 1
+    },
+    "docs/인수인계/51_4단계_모의고사_원본대조표.md": {
+      "센터8": 3,
+      "저장소1": 4,
+      "저장소2": 7
+    },
+    "docs/인수인계/52_6단계_입시과학고_원본대조표.md": {
+      "저장소1": 2,
+      "저장소2": 47
+    },
+    "docs/인수인계/53_5단계_내신분석_원본대조표.md": {
+      "저장소1": 5,
+      "저장소2": 7
+    },
+    "docs/인수인계/54_7단계_입시외고_원본대조표.md": {
+      "저장소2": 3
+    },
+    "docs/인수인계/57_구분_기준.md": {
+      "저장소2": 1
+    },
+    "docs/인수인계/59_과학고외고내신_변경확인4.md": {
+      "저장소1": 1
+    },
+    "docs/인수인계/63_6단계_전환_점검표.md": {
+      "저장소2": 1
+    },
+    "docs/인수인계/64_모의고사_변경확인6.md": {
+      "저장소1": 4,
+      "저장소2": 1
+    },
+    "docs/진행/기존사이트_기준커밋.json": {
+      "기관2": 1
+    },
+    "supabase/functions/api/areas/admission/report.ts": {
+      "저장소2": 1
+    },
+    "supabase/functions/api/areas/mock/exams.ts": {
+      "기관1": 1
+    },
+    "supabase/functions/api/areas/mock/import.ts": {
+      "기관1": 1
+    },
+    "supabase/functions/api/lib/admission_report.ts": {
+      "저장소2": 1
+    },
+    "supabase/functions/api/lib/admission_sci.ts": {
+      "기관1": 1,
+      "센터8": 1
+    },
+    "supabase/functions/api/lib/contact.ts": {
+      "저장소2": 1
+    },
+    "supabase/functions/api/lib/mock_data.ts": {
+      "센터8": 1
+    },
+    "supabase/functions/api/lib/weekly_admit.ts": {
+      "센터8": 2
+    },
+    "supabase/migrations/0001_core.sql": {
+      "기관1": 1,
+      "기관2": 1,
+      "저장소2": 1
+    },
+    "supabase/migrations/0002_org.sql": {
+      "센터1": 1,
+      "센터2": 1,
+      "센터3": 1,
+      "센터4": 1,
+      "센터5": 1,
+      "센터6": 1,
+      "센터7": 1,
+      "센터8": 1
+    },
+    "supabase/migrations/0003_people.sql": {
+      "기관1": 1,
+      "기관2": 1
+    },
+    "supabase/migrations/0004_class.sql": {
+      "기관1": 1
+    },
+    "supabase/migrations/0012_tracks_centers_assess.sql": {
+      "기관1": 2,
+      "기관2": 1
+    },
+    "supabase/migrations/0015_admission.sql": {
+      "기관1": 2
+    },
+    "tests/e2e/admission.spec.ts": {
+      "센터5": 1,
+      "센터6": 2
+    },
+    "tests/e2e/admission_bulk.spec.ts": {
+      "센터5": 1
+    },
+    "tests/e2e/admission_essay.spec.ts": {
+      "센터5": 2,
+      "센터6": 1
+    },
+    "tests/e2e/admission_iq.spec.ts": {
+      "센터5": 2,
+      "센터6": 1
+    },
+    "tests/e2e/admission_report.spec.ts": {
+      "센터5": 2
+    },
+    "tests/e2e/admission_sci.spec.ts": {
+      "기관1": 1,
+      "센터5": 2,
+      "센터6": 1
+    },
+    "tests/e2e/admission_student.spec.ts": {
+      "센터5": 1
+    },
+    "tests/e2e/analysis.spec.ts": {
+      "센터5": 2
+    },
+    "tests/e2e/analysis_perf.spec.ts": {
+      "센터5": 3
+    },
+    "tests/e2e/class.spec.ts": {
+      "센터5": 3
+    },
+    "tests/e2e/mock.spec.ts": {
+      "기관1": 3,
+      "센터5": 1,
+      "센터6": 2
+    },
+    "tests/e2e/mock_compare.spec.ts": {
+      "센터5": 2,
+      "센터6": 2,
+      "센터8": 2
+    },
+    "tests/e2e/mock_report.spec.ts": {
+      "센터5": 6,
+      "센터6": 5,
+      "센터8": 1
+    },
+    "tests/e2e/naesin.spec.ts": {
+      "센터5": 12,
+      "센터6": 3,
+      "센터8": 1
+    },
+    "tests/e2e/naesin_input.spec.ts": {
+      "센터5": 6
+    },
+    "tests/e2e/naesin_perf.spec.ts": {
+      "센터5": 6
+    },
+    "tests/e2e/naesin_result.spec.ts": {
+      "센터5": 3
+    },
+    "tests/e2e/paper_compare.spec.ts": {
+      "센터6": 4
+    },
+    "tests/e2e/privacy.spec.ts": {
+      "저장소1": 1
+    },
+    "tests/e2e/quality97_2.spec.ts": {
+      "기관2": 1
+    },
+    "tests/e2e/session_end.spec.ts": {
+      "센터5": 6
+    },
+    "tests/e2e/shell.spec.ts": {
+      "기관2": 2,
+      "센터5": 2
+    },
+    "tests/e2e/students_bulk.spec.ts": {
+      "센터5": 6,
+      "센터6": 3
+    },
+    "tests/e2e/students_tracks.spec.ts": {
+      "센터5": 3,
+      "센터8": 2
+    },
+    "tests/e2e/uiux.spec.ts": {
+      "센터5": 3,
+      "센터8": 1
+    },
+    "tests/migrate/admission_link_test.ts": {
+      "센터5": 12,
+      "센터6": 2
+    },
+    "tests/migrate/admission_match_test.ts": {
+      "센터5": 16,
+      "센터6": 1
+    },
+    "tests/migrate/catchup_test.ts": {
+      "센터5": 8
+    },
+    "tests/migrate/center_match_test.ts": {
+      "센터5": 1,
+      "센터6": 1,
+      "센터7": 2,
+      "센터8": 12
+    },
+    "tests/migrate/mock_exams_cli_test.ts": {
+      "센터5": 2,
+      "센터6": 1
+    },
+    "tests/migrate/mock_exams_test.ts": {
+      "센터5": 5,
+      "센터6": 5,
+      "센터8": 4
+    },
+    "tests/migrate/naesin_test.ts": {
+      "센터5": 6,
+      "센터6": 29,
+      "센터7": 2,
+      "센터8": 9
+    },
+    "tests/migrate/record_test.ts": {
+      "센터5": 9,
+      "센터6": 4,
+      "저장소2": 1
+    },
+    "tests/migrate/sci_gifted_test.ts": {
+      "센터5": 2
+    },
+    "tests/migrate/sci_size_test.ts": {
+      "센터5": 1
+    },
+    "tests/migrate/sci_test.ts": {
+      "센터5": 9,
+      "센터6": 2
+    },
+    "tests/migrate/weiz2028_test.ts": {
+      "센터5": 2
+    },
+    "tests/server/admin_test.ts": {
+      "센터5": 7,
+      "센터8": 2
+    },
+    "tests/server/admission_api_test.ts": {
+      "센터5": 9,
+      "센터6": 5
+    },
+    "tests/server/admission_bulk_test.ts": {
+      "센터5": 2,
+      "센터6": 1
+    },
+    "tests/server/admission_cutover_compare_test.ts": {
+      "센터5": 1
+    },
+    "tests/server/admission_exemplar_test.ts": {
+      "센터5": 1
+    },
+    "tests/server/admission_iq_test.ts": {
+      "센터5": 2,
+      "센터6": 1
+    },
+    "tests/server/admission_psedit_test.ts": {
+      "센터5": 2,
+      "센터6": 1
+    },
+    "tests/server/admission_report_test.ts": {
+      "센터5": 1
+    },
+    "tests/server/admission_sci_test.ts": {
+      "기관1": 1,
+      "센터5": 3,
+      "센터6": 1
+    },
+    "tests/server/admission_student_test.ts": {
+      "센터5": 5
+    },
+    "tests/server/analysis_test.ts": {
+      "센터5": 18,
+      "센터6": 5,
+      "센터8": 2
+    },
+    "tests/server/api_test.ts": {
+      "센터5": 10,
+      "센터6": 2,
+      "센터8": 1
+    },
+    "tests/server/area_multi_test.ts": {
+      "센터5": 6,
+      "센터6": 4
+    },
+    "tests/server/home_test.ts": {
+      "센터5": 1,
+      "센터6": 1
+    },
+    "tests/server/live_check_test.ts": {
+      "센터5": 1
+    },
+    "tests/server/mock_calc_test.ts": {
+      "센터5": 1,
+      "센터6": 1,
+      "센터8": 1
+    },
+    "tests/server/mock_import_test.ts": {
+      "센터5": 18,
+      "센터6": 5,
+      "센터7": 3
+    },
+    "tests/server/mock_screen_test.ts": {
+      "센터5": 2,
+      "센터6": 1,
+      "센터8": 5
+    },
+    "tests/server/mock_test.ts": {
+      "센터5": 3,
+      "센터6": 1,
+      "센터8": 2
+    },
+    "tests/server/naesin_input_test.ts": {
+      "센터5": 12,
+      "센터6": 8
+    },
+    "tests/server/naesin_order_test.ts": {
+      "센터5": 3,
+      "센터6": 1
+    },
+    "tests/server/naesin_result_test.ts": {
+      "센터5": 18,
+      "센터6": 5,
+      "센터8": 3
+    },
+    "tests/server/naesin_screen_test.ts": {
+      "센터5": 43,
+      "센터6": 8
+    },
+    "tests/server/naesin_test.ts": {
+      "센터5": 38,
+      "센터6": 9,
+      "센터7": 1,
+      "센터8": 6
+    },
+    "tests/server/names_test.ts": {
+      "센터5": 1,
+      "센터6": 2
+    },
+    "tests/server/student_records_test.ts": {
+      "센터5": 13,
+      "센터6": 7
+    },
+    "tests/server/student_tracks_test.ts": {
+      "센터5": 20,
+      "센터6": 6,
+      "센터8": 3
+    },
+    "tests/server/wadmission/ex_original.js": {
+      "저장소2": 1
+    },
+    "tests/server/wadmission/make_ex_original.mjs": {
+      "저장소2": 1
+    },
+    "tests/server/wadmission/make_originals.mjs": {
+      "저장소2": 1
+    },
+    "tests/server/wadmission/make_report_original.mjs": {
+      "저장소1": 2,
+      "저장소2": 3
+    },
+    "tests/server/wadmission/record_original.js": {
+      "저장소2": 1
+    },
+    "tests/server/wadmission/report_original.js": {
+      "저장소2": 1
+    },
+    "tests/server/weekly_admit_test.ts": {
+      "센터8": 1
+    },
+    "tests/server/weekly_report_test.ts": {
+      "센터8": 2
+    },
+    "tests/server/wmock/calc_original.js": {
+      "저장소1": 1
+    },
+    "tests/server/wmock/make_report_original.mjs": {
+      "저장소1": 1
+    },
+    "tests/server/wmock/report_original.js": {
+      "기관1": 5,
+      "기관3": 2,
+      "저장소1": 1
+    },
+    "tests/server/wnaesin/calc_original.js": {
+      "저장소1": 1
+    },
+    "tests/server/wnaesin/make_calc_original.mjs": {
+      "저장소1": 1
+    },
+    "tests/server/wnaesin/make_paper_original.mjs": {
+      "센터6": 1,
+      "저장소1": 1
+    },
+    "tests/server/wnaesin/make_paper_server_original.mjs": {
+      "저장소2": 1
+    },
+    "tests/server/wnaesin/make_result_original.mjs": {
+      "센터6": 2,
+      "저장소1": 1
+    },
+    "tests/server/wnaesin/paper_original.js": {
+      "기관1": 1,
+      "기관2": 1,
+      "센터1": 1,
+      "센터2": 1,
+      "센터3": 1,
+      "센터4": 1,
+      "센터5": 1,
+      "센터6": 2,
+      "센터7": 1,
+      "센터8": 1,
+      "저장소1": 1
+    },
+    "tests/server/wnaesin/result_original.js": {
+      "센터6": 2,
+      "저장소1": 1
+    },
+    "tools/migrate/conn.ts": {
+      "저장소2": 2
+    },
+    "tools/migrate/jobs/mock_exams.ts": {
+      "저장소2": 2
+    },
+    "tools/migrate/jobs/mock_users.ts": {
+      "저장소2": 2
+    },
+    "tools/migrate/jobs/naesin_papers.ts": {
+      "센터8": 1,
+      "저장소2": 2
+    },
+    "tools/migrate/jobs/naesin_results.ts": {
+      "저장소2": 2
+    },
+    "tools/migrate/jobs/record.ts": {
+      "저장소2": 2
+    },
+    "tools/migrate/jobs/weiz2028.ts": {
+      "저장소2": 2
+    },
+    "tools/status-board.mjs": {
+      "기관2": 1
+    },
+    "web/src/areas/admission/logo.ts": {
+      "센터1": 1,
+      "센터2": 1,
+      "센터5": 1,
+      "센터6": 1
+    },
+    "web/src/areas/analysis/import.ts": {
+      "기관2": 1,
+      "센터8": 2
+    },
+    "web/src/areas/class/report.ts": {
+      "기관1": 1,
+      "기관3": 1
+    },
+    "web/src/areas/scores/report_view.ts": {
+      "기관1": 4,
+      "기관3": 2
+    },
+    "web/src/areas/scores/tool.ts": {
+      "기관1": 1
+    },
+    "web/src/shared/core/menu.ts": {
+      "기관1": 1,
+      "기관2": 1
+    }
+  }
+}
