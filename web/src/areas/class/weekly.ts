@@ -232,7 +232,7 @@ export function inputMain(app: App, sidPart?: string, cidPart?: string): Templat
     return html`${head({ cond: classCond(app), title: "성적 입력" })}<div class="content"><div class="card"><div class="empty">이 학기에 수업 회차가 없습니다. 시간표 › 날짜별 회차에 회차를 먼저 만드세요.</div></div></div>`;
   }
   if (W.key !== cellKey(sid, cid)) void load(app, sid, cid);
-  const lock = notMine(app, sid, cid);
+  const lock = can(app, "scores_weekly", "editor") ? notMine(app, sid, cid) : ""; // 열람 전용은 원래 못 고치므로 담당 안내를 띄우지 않는다
   const ed = can(app, "scores_weekly", "editor") && !lock;
   const pick = (s: number, c: number) => go(app.ws, "class", String(S.termId), "input", String(s), String(c));
   const i = ss.indexOf(sess);
@@ -257,7 +257,7 @@ export function inputMain(app: App, sidPart?: string, cidPart?: string): Templat
     chips: inf ? html`<span class="chip">${dlabel(inf.on_date)} ${inf.start_t}~${inf.end_t}</span><span class="chip info">${inf.class_name}</span>
       ${inf.subject ? html`<span class="chip">${inf.subject}</span>` : nothing}${inf.staff ? html`<span class="chip">${inf.staff}</span>` : nothing}
       ${inf.mock ? html`<span class="chip warn">${EV} 회차</span>` : nothing}` : undefined, save,
-    actions: html`${classLogButton(app, "weekly", () => load(app, sid, cid, true), { session_id: sid, class_id: cid, extra: `${label(sess)} ${className(cid)}` })}
+    actions: html`${classLogButton(app, "weekly", () => { weeklyDirty.n++; return load(app, sid, cid, true); }, { session_id: sid, class_id: cid, extra: `${label(sess)} ${className(cid)}` })}
       ${ed && sh ? html`<button class="btn" @click=${() => pasteDialog(app, sid, cid)}>엑셀에서 붙여넣기</button>` : nothing}` })}
   <div class="content">${lock ? html`<div class="callout warn" style="margin-bottom:10px">${lock}</div>` : nothing}${inputAlerts(app, sid, cid, weeklyDirty.n)}
     ${W.err ? html`<div class="card"><div class="empty">${W.err}<br><button class="btn" style="margin-top:10px" @click=${() => load(app, sid, cid)}>다시 불러오기</button></div></div>`

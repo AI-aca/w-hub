@@ -16,6 +16,8 @@ const dlg = (page: Page) => page.locator("dialog[open]");
 const conflictBox = (page: Page) => page.locator("dialog[open]", { has: page.getByTestId("class-conflict") });
 const savest = (page: Page) => page.locator(".hsave .savest");
 const T1 = "t4b1@test.kr";
+const T2 = "t4b2@test.kr"; // 성적 열람 전용 · 가상강사이와 연결
+const side = (page: Page) => page.getByLabel("실전특강 화면");
 
 async function token(rq: APIRequestContext, email: string): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(email)}`)).text();
@@ -48,7 +50,9 @@ test("준비: 가상 과정·반·강사·학생·평가 회차 3주·성적을 
   await call(request, "userSave", { email: T1, name: "가상강사일", status: "approved",
     memberships: [{ workspace_id: "weiz", area: "scores_weekly", role: "editor" }, { workspace_id: "weiz", area: "students", role: "viewer" }] });
   await call(request, "staffSave", { name: "가상강사일", email: T1 });
-  await call(request, "staffSave", { name: "가상강사이" });
+  await token(request, T2);
+  await call(request, "userSave", { email: T2, name: "가상강사이", status: "approved", memberships: [{ workspace_id: "weiz", area: "scores_weekly", role: "viewer" }] });
+  await call(request, "staffSave", { name: "가상강사이", email: T2 });
   await call(request, "classSetup", { kind: "course", name: "가상 평가과정" });
   S.course = (await call(request, "classMeta")).courses[0].id;
   await call(request, "classSetup", { kind: "term", course_id: S.course, name: "[시험] 4B", starts_on: "2026-03-01", ends_on: "2026-06-30" });
@@ -116,12 +120,22 @@ test("성적 입력: 회차·반은 조건 줄 · 한국어 칸 이름 · Enter�
   // 칸 저장 → 바뀐 내역에 그 회차·반 기록 → 되돌리기(성적 편집)
   const t = page.getByLabel("가상가일 위클리테스트");
   await expect(t).toHaveValue("90");
+  // 평가 대시보드 대수 칸: 되돌리기 뒤 새로 고침 없이 처음 값으로 돌아와야 한다(검수 M-1, 되돌리기도 다른 화면 다시 읽기 신호)
+  const dashCell = page.locator("table.ev tbody tr", { hasText: "가상가일" }).locator("td").nth(2);
+  const toDash = async () => { await side(page).getByRole("link", { name: "평가 대시보드" }).click(); await expect(dashCell).toBeVisible(); };
+  const back = async () => { await page.goBack(); await expect(t).toBeVisible(); };
+  await toDash();
+  const v0 = (await dashCell.textContent())!.trim();
+  await back();
   const saved = res(page, "recordSave");
   await t.fill("77");
   await t.blur();
   await saved;
   await expect(savest(page)).toHaveText("저장됨");
   await expect(savest(page)).not.toHaveAttribute("title", /⚠/);
+  await toDash();
+  await expect(dashCell).not.toHaveText(v0);
+  await back();
   const logReq = page.waitForRequest((r) => (r.postDataJSON() as J | null)?.action === "classLog");
   await page.getByRole("button", { name: "바뀐 내역" }).click();
   expect((await logReq).postDataJSON()).toMatchObject({ screen: "input", session_id: S.sess[0].alg, class_id: S.A, term_id: S.term });
@@ -134,6 +148,9 @@ test("성적 입력: 회차·반은 조건 줄 · 한국어 칸 이름 · Enter�
   await expect(page.locator(".toast", { hasText: "되돌렸습니다." })).toBeVisible();
   await drawer.getByRole("button", { name: "닫기" }).click();
   await expect(t).toHaveValue("90");
+  await toDash();
+  await expect(dashCell).toHaveText(v0);
+  await back();
   // 붙여넣기는 창 안에서(주 단추 [넣기]는 창 안에만)
   await expect(page.locator(".head .btn.pri")).toHaveCount(0);
   await page.getByRole("button", { name: "엑셀에서 붙여넣기" }).click();
@@ -170,6 +187,12 @@ test("담당 강사: 남의 칸은 미리 잠그고 까닭 · 내 칸은 저장 
   await expect(page.locator(".toast.bad", { hasText: "가상가이 위클리테스트: 담당하신 반·과목의 칸만 고칠 수 있습니다" })).toBeVisible();
   await expect(t).toHaveValue("61");
   await call(request, "sessionCellSave", { term_id: S.term, session_id: S.sess[0].alg, class_id: S.A, field: "staff_id", value: S.t1, from: S.t2 });
+});
+
+test("성적 열람 전용 강사: 남의 칸을 열어도 담당 안내 배너는 없다(원래 고칠 수 없음, 검수 L-1)", async ({ page }) => {
+  await as(page, T2, "가상강사이", `input/${S.sess[0].alg}/${S.A}`);
+  await expect(page.getByLabel("가상가일 위클리테스트")).toBeDisabled();
+  await expect(page.locator(".callout.warn")).toHaveCount(0);
 });
 
 test("입력 현황: 목록 표 · 담당 강사는 처음에 [내 칸만] · 칸에 과목·담당 · 단추 이름", async ({ page }) => {
@@ -260,6 +283,7 @@ test("학생 리포트: 담당 강사가 맡지 않은 반 학생 총평은 서�
   await ta.fill("남의 반 총평");
   await ta.press("Tab");
   await expect(page.locator(".toast.bad", { hasText: "담당하신 반·과목의 칸만 고칠 수 있습니다" })).toBeVisible();
+  await expect(ta).not.toHaveValue("남의 반 총평"); // 거절되면 칸도 서버 값으로(검수 M-2, live)
 });
 
 test("집중관리·과목 경보·실전특강 성적표: 고르기는 조건 줄 · 요약 복사는 머리 · 학생 이름 링크 · 그림 문자 없음", async ({ page }) => {

@@ -132,7 +132,7 @@ function sheet(app: App, r: Rep, cname: string, k: number, editable: boolean, sc
     <div class="rp-id"><span class="namebox">${r.name}</span><span class="pill t">${cname}</span>
       <span class="pill">${term} · ${k}차 (${EV} ${a}~${b}회)</span>${r.hope1 ? html`<span class="pill">1지망 ${r.hope1}</span>` : nothing}${r.hope2 ? html`<span class="pill">2지망 ${r.hope2}</span>` : nothing}</div>
     <div class="rp-sum">${editable
-      ? html`<textarea ${grow()} aria-label="총평" .value=${r.summary.text} @change=${(e: Event) => save((e.target as HTMLTextAreaElement).value)}></textarea>
+      ? html`<textarea ${grow()} aria-label="총평" .value=${live(r.summary.text)} @change=${(e: Event) => save((e.target as HTMLTextAreaElement).value)}></textarea>
         <div class="rp-tools no-print"><span class="note">${r.summary.saved ? "저장된 총평 · 고치면 바로 저장" : "자동 문안 · 고치면 바로 저장"}</span>
           <button class="btn sm" @click=${() => save("", true)}>자동 문안 다시 넣기</button></div>`
       : html`<p>${r.summary.text}</p>`}
