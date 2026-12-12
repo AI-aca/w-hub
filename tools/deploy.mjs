@@ -37,9 +37,8 @@ const deps = {
     if (!process.env.WHUB_LIVE_SESSION) return null;
     const deno = findBin("deno", { root: ROOT, extra: [join(ROOT, "node_modules/deno/deno")] });
     if (!deno) return null;
-    const r = spawnSafe(deno, ["run", "-A", "tools/live-check/admission.ts", `--api=${API_URL}`, "--no-ai"], { cwd: ROOT, env: process.env });
-    console.log(r.stdout);
-    return r;
+    // 출력은 runPipeline 이 비밀값을 가려 로그·증거에 남긴다(여기서 바로 찍지 않음)
+    return spawnSafe(deno, ["run", "-A", "tools/live-check/admission.ts", `--api=${API_URL}`, "--no-ai"], { cwd: ROOT, env: process.env });
   },
   statusBoard: () => spawnSafe(process.execPath, [join(ROOT, "tools/status-board.mjs")], { cwd: ROOT, env: process.env }),
 };

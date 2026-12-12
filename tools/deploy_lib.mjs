@@ -62,6 +62,8 @@ export function parseArgs(argv) {
     if (o.updateRecord) throw new UsageError("--rollback 은 기록.json 을 고치지 않습니다(되돌린 뒤 총괄이 확인해 적습니다)");
   }
   if (o.updateRecord && !o.apply) throw new UsageError("--update-record 는 --apply 와 함께만 씁니다");
+  // live-check 는 실서버 DB 에 가상 학생을 쓰는 도구 → 실제 반영(--apply)의 함수·전체 배포에서만
+  if (o.liveCheck && (!o.apply || o.only === "db" || o.only === "check")) throw new UsageError("--live-check 는 실서버에 가상 학생을 씁니다. --apply 와 함께, --only=db·check 가 아닐 때만 씁니다");
   o.mode = o.apply ? "apply" : "dry-run";
   return o;
 }
@@ -95,12 +97,12 @@ export function parseMigrationFiles(names) {
   return [...seen.keys()].sort();
 }
 
-/** `supabase migration list --linked` 표 → { local, remote } 번호 목록 */
+/** `supabase migration list --linked` 표 → { local, remote } 번호 목록. 세로선은 ASCII | 와 유니코드 │ 둘 다 */
 export function parseMigrationList(out) {
   const local = [], remote = [];
   for (const line of String(out).split(/\r?\n/)) {
-    if (!line.includes("|")) continue;
-    const [l = "", r = ""] = line.split("|").map((c) => c.trim());
+    if (!/[|│]/.test(line)) continue;
+    const [l = "", r = ""] = line.split(/[|│]/).map((c) => c.trim());
     if (/^\d+$/.test(l)) local.push(l);
     if (/^\d+$/.test(r)) remote.push(r);
   }
@@ -198,9 +200,16 @@ export async function runPipeline(opts, deps) {
   const doDb = !rb && (only === null || only === "db");
   const doFn = rb || only === null || only === "fn";
   const doCheck = only === "check";
-  const report = { tool: "tools/deploy.mjs", started: t0.toISOString(), mode: opts.mode, only, rollback: opts.rollback, project_ref: PROJECT_REF, steps: [], result: null };
+  const report = { tool: "tools/deploy.mjs", started: t0.toISOString(), mode: opts.mode, only, rollback: opts.rollback, approval: opts.approval ? scrub(opts.approval, secrets) : null, project_ref: PROJECT_REF, steps: [], result: null };
   const step = (no, name, result, note = "") => { report.steps.push({ no, name, result, note: scrub(note, secrets) }); log(`[${no}] ${name}: ${result}${note ? " — " + note : ""}`); };
-  let tmp = null, backup = null, code = EXIT.OK, failNote = null;
+  // 배포가 확인까지 끝난 뒤(7단계 기록 갱신)의 실패에는 되돌리기를 안내하지 않는다
+  let tmp = null, backup = null, code = EXIT.OK, verified = false;
+  /** migration 목록 읽기. 로컬 파일이 있는데 표에서 번호를 하나도 못 읽으면 출력 모양이 바뀐 것 → 멈춤(fail-closed) */
+  const listMigrations = (local, what) => {
+    const listed = parseMigrationList(sb(["migration", "list", "--linked"], deps.root, what));
+    if (local.length > 0 && listed.local.length === 0 && listed.remote.length === 0) throw new StopError("supabase migration list 출력을 해석하지 못했습니다");
+    return listed;
+  };
   const sb = (args, cwd, what) => {
     log(`  $ supabase ${args.join(" ")}`);
     const r = deps.supabase(args, { cwd });
@@ -255,7 +264,7 @@ export async function runPipeline(opts, deps) {
     let mig = null;
     if (doDb) {
       const local = parseMigrationFiles(readdirSync(R(MIG_DIR)));
-      const listed = parseMigrationList(sb(["migration", "list", "--linked"], deps.root, "migration 목록 읽기"));
+      const listed = listMigrations(local, "migration 목록 읽기");
       mig = diffMigrations(local, listed.remote);
       report.migrations = { local_last: local.at(-1) ?? null, remote_last: mig.remoteLast, pending: mig.pending, drift: mig.drift, record_last: rec?.deploys?.db?.last_migration ?? null };
       if (mig.drift.length) throw new StopError(`실서버에만 있는 migration: ${mig.drift.join(", ")} — 저장소에 없는 DB 변경입니다(역방향 드리프트). 멈춥니다`);
@@ -285,7 +294,8 @@ export async function runPipeline(opts, deps) {
       if (doDb && mig.pending.length) {
         log(sb(["db", "push", "--linked", "--dry-run"], deps.root, "db push 미리 보기"));
         sb(["db", "push", "--linked", "--yes"], deps.root, "db push");
-        const again = diffMigrations(parseMigrationFiles(readdirSync(R(MIG_DIR))), parseMigrationList(sb(["migration", "list", "--linked"], deps.root, "migration 목록 다시 읽기")).remote);
+        const local2 = parseMigrationFiles(readdirSync(R(MIG_DIR)));
+        const again = diffMigrations(local2, listMigrations(local2, "migration 목록 다시 읽기").remote);
         if (again.pending.length || again.drift.length) throw new StopError(`db push 뒤에도 미반영 ${again.pending.join(", ") || "-"} · 실서버에만 ${again.drift.join(", ") || "-"} — 서버 함수 배포로 넘어가지 않습니다`);
         report.migrations.applied_last = again.remoteLast;
         step(3, "DB migration 반영", "통과", `${mig.pending.join(", ")} 반영 · 실서버 마지막 ${again.remoteLast}`);
@@ -308,7 +318,7 @@ export async function runPipeline(opts, deps) {
       if (deployed) {
         const after = download("after");
         report.hash.after_64 = after.sha;
-        if (after.sha !== next.sha256) { failNote = `배포 뒤 실서버 ${after.sha} ≠ 올린 함수 ${next.sha256}`; throw new StopError(failNote); }
+        if (after.sha !== next.sha256) throw new StopError(`배포 뒤 실서버 ${after.sha} ≠ 올린 함수 ${next.sha256}`);
         step(5, "배포 뒤 해시 대조", "통과", `64자 같음 ${after.sha}`);
       }
 
@@ -324,16 +334,19 @@ export async function runPipeline(opts, deps) {
           note = `HTTP ${res.status} · JSON ${json ? "정상" : "아님"} · ${Date.now() - s}ms`;
         } catch (e) { note = `요청 실패: ${e.message}`; }
         report.health = { ok, note };
-        if (!ok) { failNote = `응답 확인 실패(${note})`; if (doCheck) { code = EXIT.FAIL; step(6, "응답 확인", "실패", note); } else throw new StopError(failNote); }
+        if (!ok) { if (doCheck) { code = EXIT.FAIL; step(6, "응답 확인", "실패", note); } else throw new StopError(`응답 확인 실패(${note})`); }
         else step(6, "응답 확인", "통과", note);
         if (opts.liveCheck) {
           const lc = deps.liveCheck();
+          // 점검 도구 출력도 비밀값을 가려 로그·증거(report.log)에 남긴다
+          for (const [k, v] of [["stdout", lc?.stdout], ["stderr", lc?.stderr]]) if (v && v.trim()) log(`  live-check ${k}:\n${v.trimEnd()}`);
           if (!lc) step(6, "live-check", "건너뜀", "WHUB_LIVE_SESSION 없음 또는 deno 없음");
-          else if (lc.status !== 0) { failNote = "live-check 실패"; throw new StopError(`live-check 실패(종료 ${lc.status}). 가상 학생 지우기: deno run -A tools/live-check/admission.ts --cleanup --run=<점검 번호>`); }
+          else if (lc.status !== 0) { throw new StopError(`live-check 실패(종료 ${lc.status}). 가상 학생 지우기: deno run -A tools/live-check/admission.ts --cleanup --run=<점검 번호>`); }
           else step(6, "live-check", "통과", "가상 학생 지우기: deno run -A tools/live-check/admission.ts --cleanup --run=<점검 번호>");
         }
       }
 
+      verified = true;
       // 7. 기록 갱신(성공 · --update-record 만)
       if (opts.updateRecord && code === EXIT.OK) {
         const today = day(t0);
@@ -342,7 +355,13 @@ export async function runPipeline(opts, deps) {
         if (doFn) rec.deploys.server = { commit: head, bundle_sha256_16: next.sha256.slice(0, 16), date: today, how: `${today} tools/deploy.mjs --apply: 배포 뒤 supabase functions download api 로 받은 index.ts 의 sha256(64자) = 이 커밋 ${API_DIR} 을 AGENTS.md esbuild 규격으로 묶은 결과` };
         writeRecord(R(REC), rec);
         const sbd = deps.statusBoard();
-        step(7, "기록 갱신", sbd.status === 0 ? "통과" : "진행상황판 실패", `${REC} · docs/진행/진행상황판.md`);
+        if (sbd.status === 0) step(7, "기록 갱신", "통과", `${REC} · docs/진행/진행상황판.md`);
+        else {
+          code = EXIT.FAIL;
+          const why = String(sbd.stderr || sbd.stdout || "").trim().split(/\r?\n/).slice(-5).join(" / ");
+          report.error = scrub(`진행상황판 만들기 실패(종료 ${sbd.status}): ${why}`, secrets);
+          step(7, "기록 갱신", "진행상황판 실패", `${REC} 는 고침 · 진행상황판 실패(종료 ${sbd.status}): ${why || "출력 없음"} — 배포는 확인까지 끝났으니 되돌리지 말고 node tools/status-board.mjs 를 다시 돌리세요`);
+        }
       }
       if (doFn && code === EXIT.OK && !rb) log("화면(GitHub Pages)은 main 에 PR 을 합치면 Actions(test → build-pages → deploy)가 올립니다.");
     }
@@ -351,7 +370,7 @@ export async function runPipeline(opts, deps) {
     code = e.code;
     log(`✗ 멈춤: ${e.message}`);
     report.error = scrub(e.message, secrets);
-    if (failNote && backup && report.deployed) { report.rollback_command = rollbackCmd(backup); log(`되돌리기: ${report.rollback_command}`); }
+    if (backup && report.deployed && !verified) { report.rollback_command = rollbackCmd(backup); log(`되돌리기: ${report.rollback_command}`); }
   } finally {
     if (tmp) {
       rmSync(tmp, { recursive: true, force: true });

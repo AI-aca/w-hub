@@ -45,8 +45,17 @@ test("플래그: 함께 못 쓰는 것·모르는 것", () => {
   assert.throws(() => parseArgs(["--rollback=x/index.ts", ...APPLY, "--update-record"]), UsageError);
   assert.throws(() => parseArgs(["--yes"]), /모르는 플래그/);
   assert.throws(() => parseArgs(["--only"]), UsageError);
-  const o = parseArgs([...APPLY, "--only=db", "--update-record", "--live-check", "--allow-dirty", "--force-hash-mismatch", "--supabase-bin=C:/x/supabase.exe"]);
-  assert.deepEqual([o.only, o.updateRecord, o.liveCheck, o.allowDirty, o.forceHashMismatch, o.supabaseBin], ["db", true, true, true, true, "C:/x/supabase.exe"]);
+  const o = parseArgs([...APPLY, "--only=fn", "--update-record", "--live-check", "--allow-dirty", "--force-hash-mismatch", "--supabase-bin=C:/x/supabase.exe"]);
+  assert.deepEqual([o.only, o.updateRecord, o.liveCheck, o.allowDirty, o.forceHashMismatch, o.supabaseBin], ["fn", true, true, true, true, "C:/x/supabase.exe"]);
+  assert.equal(parseArgs([...APPLY, "--live-check"]).liveCheck, true, "전체 배포 + --apply 는 허용");
+});
+
+test("플래그: --live-check 는 --apply 의 함수·전체 배포에서만(가상 학생을 실서버에 씀)", () => {
+  for (const c of [["--only=check", "--live-check"], ["--only=db", "--live-check"], ["--dry-run", "--live-check"], ["--live-check"], [...APPLY, "--only=db", "--live-check"]]) {
+    assert.throws(() => parseArgs(c), /--live-check/, c.join(" "));
+    const r = spawnSync(process.execPath, [join(ROOT, "tools/deploy.mjs"), ...c], { encoding: "utf8" });
+    assert.equal(r.status, EXIT.USAGE, `${c.join(" ")} → ${r.status}`);
+  }
 });
 
 test("플래그: 실제 명령도 종료 코드 2 로 거부(실서버 접근 전)", () => {
@@ -140,7 +149,11 @@ function fakeRoot({ live = "export default 1;\n", recordLive = true, remote = ["
   const tmpBase = mkdtempSync(join(SCRATCH, "tmp-"));
   return { root, tmpBase, live: Buffer.from(live), remote: [...remote] };
 }
-function fakeDeps(fx, { dirty = "", corruptAfterDeploy = false, failPush = false, health = 200, env = {}, leak = null } = {}) {
+/** 가짜 `migration list` 표. bar = 세로선 글자(ASCII | 또는 유니코드 │) */
+const listTable = (localV, remoteV, bar = "|") => `   Local ${bar} Remote ${bar} Time (UTC)\n  -------${bar}--------${bar}-----\n` +
+  [...new Set([...localV, ...remoteV])].sort().map((v) => `   ${localV.includes(v) ? v : "    "} ${bar} ${remoteV.includes(v) ? v : "    "} ${bar} ${v}`).join("\n");
+function fakeDeps(fx, { dirty = "", corruptAfterDeploy = false, failPush = false, health = 200, env = {}, leak = null, listOut = null, failDownloadAt = 0, live = null, statusBoard = 0 } = {}) {
+  let downloads = 0;
   const calls = [], logs = [], fetches = [];
   const state = { live: fx.live, remote: fx.remote, staged: null, statusBoard: 0 };
   const wd = (args) => args[args.indexOf("--workdir") + 1];
@@ -148,7 +161,10 @@ function fakeDeps(fx, { dirty = "", corruptAfterDeploy = false, failPush = false
     calls.push(args.join(" "));
     const k = args.slice(0, 2).join(" ");
     if (args[0] === "--version") return { status: 0, stdout: "2.0.0-mock\n", stderr: "" };
-    if (k === "migration list") return { status: 0, stdout: "   Local | Remote | Time (UTC)\n  -------|--------|-----\n" + [...new Set([...parseMigrationFiles(readdirSync(join(fx.root, "supabase/migrations"))), ...state.remote])].sort().map((v) => `   ${existsSync(join(fx.root, "supabase/migrations")) && readdirSync(join(fx.root, "supabase/migrations")).some((n) => n.startsWith(v + "_")) ? v : "    "} | ${state.remote.includes(v) ? v : "    "} | ${v}`).join("\n"), stderr: "" };
+    if (k === "migration list") {
+      const localV = parseMigrationFiles(readdirSync(join(fx.root, "supabase/migrations")));
+      return { status: 0, stdout: listOut ? listOut(localV, state.remote) : listTable(localV, state.remote), stderr: "" };
+    }
     if (k === "db push") {
       if (args.includes("--dry-run")) return { status: 0, stdout: "Would push migrations\n", stderr: "" };
       if (failPush) return { status: 1, stdout: "", stderr: `ERROR: syntax error ${leak ?? ""}` };
@@ -156,6 +172,7 @@ function fakeDeps(fx, { dirty = "", corruptAfterDeploy = false, failPush = false
       return { status: 0, stdout: "Finished\n", stderr: "" };
     }
     if (k === "functions download") {
+      if (++downloads === failDownloadAt) return { status: 1, stdout: "", stderr: "network error" };
       const f = join(wd(args), "supabase/functions/api/index.ts");
       mkdirSync(join(f, ".."), { recursive: true });
       writeFileSync(f, state.live);
@@ -176,7 +193,7 @@ function fakeDeps(fx, { dirty = "", corruptAfterDeploy = false, failPush = false
       git: (a) => a[0] === "status" ? dirty : a.includes("--abbrev-ref") ? "test-branch\n" : HEAD + "\n",
       findSupabase: () => "/fake/supabase", supabase, bundle: bundleApi,
       fetch: async (url, init) => { fetches.push([url, init.body]); return { status: health, text: async () => (health === 200 ? '{"ok":true}' : "<html>") }; },
-      liveCheck: () => null, statusBoard: () => { state.statusBoard++; return { status: 0 }; },
+      liveCheck: () => live, statusBoard: () => { state.statusBoard++; return statusBoard ? { status: statusBoard, stdout: "", stderr: "feature-map 읽기 실패" } : { status: 0 }; },
     },
   };
 }
@@ -312,6 +329,79 @@ test("7단계: --only=check 는 읽기만(쓰기 0), 기록과 다르면 실패 
   assert.equal(r.code, EXIT.FAIL);
   assert.deepEqual(writes(r.calls), []);
   assert.equal(r.fetches.length, 1);
+});
+
+test("migration: 표를 하나도 못 읽으면 멈춤(fail-closed, 처음·다시 읽기 모두)", async () => {
+  const fx = fakeRoot();
+  const r = await run(fx, APPLY, { listOut: () => "Connecting to remote database...\nunexpected new format\n" });
+  assert.equal(r.code, EXIT.FAIL);
+  assert.match(r.report.error, /migration list 출력을 해석하지 못했습니다/);
+  assert.deepEqual(writes(r.calls), []);
+  let n = 0;
+  const again = await run(fakeRoot(), APPLY, { listOut: (l, rem) => (++n === 1 ? listTable(l, rem) : "") });
+  assert.equal(again.code, EXIT.FAIL);
+  assert.match(again.report.error, /해석하지 못했습니다/);
+  assert.equal(again.calls.some((c) => c.startsWith("functions deploy")), false, "다시 읽기 실패면 함수 배포로 안 넘어감");
+  tmpEmpty(fx);
+});
+
+test("migration: 유니코드 │ 표에서도 역방향 드리프트 차단", async () => {
+  assert.deepEqual(parseMigrationList(listTable(["0001"], ["0001", "0002"], "│")), { local: ["0001"], remote: ["0001", "0002"] });
+  const r = await run(fakeRoot({ remote: ["0001", "0002", "0003"] }), APPLY, { listOut: (l, rem) => listTable(l, rem, "│") });
+  assert.equal(r.code, EXIT.FAIL);
+  assert.match(r.report.error, /0003.*역방향/);
+  assert.deepEqual(writes(r.calls), []);
+  const ok = await run(fakeRoot(), APPLY, { listOut: (l, rem) => listTable(l, rem, "│") });
+  assert.equal(ok.code, EXIT.OK, ok.logs.join("\n"));
+});
+
+test("7단계: 배포 뒤 다시 내려받기 자체가 실패해도 되돌리기 명령", async () => {
+  const fx = fakeRoot();
+  const r = await run(fx, [...APPLY, "--only=fn"], { failDownloadAt: 2 });
+  assert.equal(r.code, EXIT.FAIL);
+  assert.match(r.report.error, /실서버 함수 내려받기 실패/);
+  assert.equal(r.report.deployed, true);
+  assert.match(r.report.rollback_command, /^node tools\/deploy\.mjs --rollback=verify-archive\/deploy-backup\//);
+  tmpEmpty(fx);
+});
+
+test("7단계: 진행상황판만 실패하면 종료 코드 1 · 되돌리기 안내 없음 · 재실행 안내", async () => {
+  const fx = fakeRoot();
+  const r = await run(fx, [...APPLY, "--update-record"], { statusBoard: 3 });
+  assert.equal(r.code, EXIT.FAIL);
+  assert.equal(r.report.rollback_command ?? null, null);
+  assert.match(r.report.error, /진행상황판 만들기 실패\(종료 3\): feature-map 읽기 실패/);
+  assert.ok(r.report.steps.some((s) => s.no === 7 && /node tools\/status-board\.mjs/.test(s.note)));
+  assert.equal(r.report.result, "실패");
+  tmpEmpty(fx);
+});
+
+test("7단계: live-check 출력도 비밀값을 가려 로그·증거에 남김", async () => {
+  const token = "sbp_" + "z9y8x7w6v5".repeat(4);
+  const fx = fakeRoot();
+  const r = await run(fx, [...APPLY, "--live-check"], {
+    env: { WHUB_LIVE_SESSION: "live-session-secret-1234" },
+    live: { status: 0, stdout: "1 로그인 통과 session=live-session-secret-1234\n", stderr: `경고 Bearer abc.def ${token}\n` },
+  });
+  assert.equal(r.code, EXIT.OK, r.logs.join("\n"));
+  const file = readFileSync(join(fx.root, r.report.log_file), "utf8");
+  assert.ok(r.report.log.some((l) => l.includes("live-check stdout") && l.includes("1 로그인 통과")));
+  assert.ok(r.report.log.some((l) => l.includes("live-check stderr")));
+  for (const s of ["live-session-secret-1234", token, "abc.def"]) { assert.equal(file.includes(s), false, s.slice(0, 6)); assert.equal(r.logs.join("\n").includes(s), false); }
+  const bad = await run(fakeRoot(), [...APPLY, "--live-check"], { live: { status: 1, stdout: "", stderr: "실패 token=abcdef123456" } });
+  assert.equal(bad.code, EXIT.FAIL);
+  assert.ok(bad.report.rollback_command, "live-check 실패는 배포 뒤 실패 → 되돌리기 안내");
+  assert.equal(bad.report.log.join("\n").includes("abcdef123456"), false);
+  tmpEmpty(fx);
+});
+
+test("증거: 승인 근거(--approval)를 증거 JSON 에 남김(비밀값은 가림)", async () => {
+  const fx = fakeRoot();
+  const r = await run(fx, ["--apply", `--confirm-prod=${PROJECT_REF}`, "--approval=원장님-2026-12-12 token=abcdef123456"]);
+  assert.equal(r.code, EXIT.OK, r.logs.join("\n"));
+  const ev = JSON.parse(readFileSync(join(fx.root, r.report.log_file), "utf8"));
+  assert.equal(ev.approval, "원장님-2026-12-12 token=***");
+  assert.equal((await run(fakeRoot(), [])).report.approval, null);
 });
 
 // ── 5. 비밀값 가리기 · 실행 파일 찾기 ─────────────────────────────────────────
