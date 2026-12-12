@@ -1,5 +1,5 @@
 // 입시 › 학생 한 명 › [자소서] 탭 = 자소서 편집창(원본 과학고 사이트 #modal-ps-editor 를 한 화면으로). 6-9.
-//   위: 학생·입시 학년도·지원학교·상태·잠금 + [뷰어·PDF] [선생님 잠금/풀기] [최종 제출 반려(관리)] [저장하기]
+//   머리: 학생·입시 학년도·지원학교·상태·잠금 칩 + 저장 표시(공용 saveState) + 주 단추 [저장하기] + [뷰어·PDF] [선생님 잠금/풀기] [최종 제출 반려(관리)]
 //   왼쪽: 문항 고르기(지원학교 문항 + '(구) [학교] 문항') · 문항 내용 · 과거 버전 · 쓰는 칸(세부 문항이면 칸마다 제목·글자 수) · 글자 수
 //   오른쪽(essayside.ts): 학생 메모(읽기만) · [피드백 | AI 도움받기 | 체크리스트 | 첨삭]
 //   주소: #/<작업공간>/admission/<학생 id>/essay/<등록 줄 번호>  (뷰어 = 뒤에 /view)
@@ -15,6 +15,9 @@ import { blank, count, cur, dirty, E, type Item, items, limitOf, load, save, sav
 import { sidePane } from "./essayside";
 import "./essay.css";
 import { grow } from "../../shared/ui/textbox";
+import { saveState } from "../../shared/ui/save_state";
+import { live } from "lit-html/directives/live.js";
+import { pickQuote } from "./annot_layout";
 
 export const STATUS_CLS: Record<string, string> = { 작성전: "chip", 작성중: "chip info", 최종제출: "chip ok" };
 
@@ -39,16 +42,16 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
   return html`${head({
     crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: label(d.student),
     chips: html`<span class="chip info">입시 ${d.school_year}학년도</span>${d.student.school_name ? html`<span class="chip">${sch(d.student.school_name)}</span>` : nothing}
+      <span class="chip">지원학교 ${d.target || "미정"}</span>
       <span class=${STATUS_CLS[p.essay_status] ?? "chip"}>${p.essay_status}</span>${p.essay_teacher_lock ? html`<span class="chip warn">🔒 선생님 잠금</span>` : nothing}`,
     tabs: essayTabs(app, sid, tid), tab: "essay",
+    // 저장 표시(공용): 저장한 뒤 다시 고치면 '저장됨'을 지운다(아래 안내 띠가 '저장하지 않은 고친 글'을 알림)
+    save: ed ? saveState(E.st === "saved" && dirty() ? "" : E.st, { detail: E.stMsg, retry: E.st === "failed" ? () => void save(app) : undefined }) : nothing,
+    primary: ed ? html`<button class="btn pri" ?disabled=${!!E.busy || !open || !dirty()} @click=${() => save(app)}>${E.busy === "save" ? "저장 중…" : "저장하기"}</button>` : undefined,
+    actions: html`<a class="btn" href=${href(app.ws, "admission", sid, "essay", String(tid), "view")}>뷰어·PDF</a>
+      ${ed ? html`<button class="btn" ?disabled=${!!E.busy || !open} @click=${() => lockToggle(app)}>${p.essay_teacher_lock ? "잠금 풀기" : "선생님 잠금"}</button>` : nothing}
+      ${admin && p.essay_status === "최종제출" ? html`<button class="btn" title="학생이 다시 고칠 수 있게" ?disabled=${!!E.busy} @click=${() => unlockFinal(app)}>최종 제출 반려</button>` : nothing}`,
   })}<div class="content">
-    <div class="ps-top">
-      <span>지원학교 <b>${d.target || "미정"}</b></span><span class="sp"></span>
-      <a class="btn sm" href=${href(app.ws, "admission", sid, "essay", String(tid), "view")}>뷰어·PDF</a>
-      ${ed ? html`<button class="btn sm" ?disabled=${!!E.busy || !open} @click=${() => lockToggle(app)}>${p.essay_teacher_lock ? "잠금 풀기" : "선생님 잠금"}</button>` : nothing}
-      ${admin && p.essay_status === "최종제출" ? html`<button class="btn sm" ?disabled=${!!E.busy} @click=${() => unlockFinal(app)}>최종 제출 반려(학생이 다시 고칠 수 있게)</button>` : nothing}
-      ${ed ? html`<button class="btn sm pri" ?disabled=${!!E.busy || !open || !dirty()} @click=${() => save(app)}>${E.busy === "save" ? "저장 중…" : "저장하기"}</button>` : nothing}
-    </div>
     ${callouts(app, open)}
     ${it ? html`<div class="ps-grid">${editPane(app, it, ed && open)}${sidePane(app, it, ed && open, admin)}</div>`
       : html`<div class="card"><div class="empty">${d.target ? `${d.target}의 자소서 문항이 아직 없습니다. 원장님이 입시 › 설정 › 학교별 자소서 문항에서 넣으면 쓸 수 있습니다.`
@@ -80,10 +83,10 @@ function editPane(app: App, it: Item, canEdit: boolean): TemplateResult {
     ${q?.content ? html`<div class="ps-prompt">${q.content}</div>` : it.old ? html`<div class="ps-prompt note">지금 지원학교가 아닌 학교(${it.school})에 썼던 글입니다.</div>` : nothing}
     ${parts ? q!.details.map((dt, i) => html`<div class="ps-part">
         <div class="ps-ph"><b>${dt.title || `세부 항목 ${i + 1}`}</b><span class="sp"></span>${counter(count(parts[i]), Number(dt.limit) || 0)}</div>
-        <textarea ${grow()} class="ps-ta" aria-label=${dt.title || `세부 항목 ${i + 1}`} ?readonly=${!canEdit} .value=${parts[i]}
+        <textarea ${grow()} class="ps-ta" aria-label=${dt.title || `세부 항목 ${i + 1}`} ?readonly=${!canEdit} .value=${live(parts[i])}
           @input=${(e: Event) => { const a = [...parts]; a[i] = (e.target as HTMLTextAreaElement).value; setText(joinParts(a)); }}
           @select=${(e: Event) => pick(app, e, it, parts, i)} @mouseup=${(e: Event) => pick(app, e, it, parts, i)} @keyup=${(e: Event) => pick(app, e, it, parts, i)}></textarea></div>`)
-      : html`<textarea ${grow()} class="ps-ta" aria-label="자소서 글" ?readonly=${!canEdit} .value=${t} @input=${(e: Event) => setText((e.target as HTMLTextAreaElement).value)}
+      : html`<textarea ${grow()} class="ps-ta" aria-label="자소서 글" ?readonly=${!canEdit} .value=${live(t)} @input=${(e: Event) => setText((e.target as HTMLTextAreaElement).value)}
           @select=${(e: Event) => pick(app, e, it, null, 0)} @mouseup=${(e: Event) => pick(app, e, it, null, 0)} @keyup=${(e: Event) => pick(app, e, it, null, 0)}></textarea>`}
     <div class="ps-row" style="margin-top:6px">
       ${counter(n, lim, true)}<span class="note">${E.data!.conf?.includeSpaces === false ? "띄어쓰기 빼고 셉니다" : "띄어쓰기 포함"}</span><span class="sp"></span>
@@ -94,22 +97,11 @@ function editPane(app: App, it: Item, canEdit: boolean): TemplateResult {
 
 const counter = (n: number, lim: number, total = false) => html`<span class=${lim && n > lim ? "ps-cnt over" : "ps-cnt"}>${total ? "전체 " : ""}${n.toLocaleString()}자${lim ? ` / ${lim.toLocaleString()}자` : ""}</span>`;
 const joinParts = (a: string[]) => a.join(SPLIT);
-/** 첨삭할 문장 고르기: 칸 안 위치 → 저장 글(칸마다 앞뒤 공백 뺀 글) 안 위치 + 몇 번째 같은 문장인지(원본 annot.js onSelectEnd) */
+/** 첨삭할 문장 고르기: 칸 안 위치 → 저장 글(칸마다 앞뒤 공백 뺀 글) 안 위치 + 몇 번째 같은 문장인지(공용 annot_layout.ts pickQuote = 원본 annot.js onSelectEnd) */
 function pick(app: App, e: Event, it: Item, parts: string[] | null, i: number): void {
-  const ta = e.target as HTMLTextAreaElement;
-  const full = parts ? parts.map((p) => p.trim()).join(SPLIT) : ta.value;
-  let base = 0, lead = 0;
-  if (parts) {
-    for (let j = 0; j < i; j++) base += parts[j].trim().length + SPLIT.length;
-    lead = ta.value.length - ta.value.replace(/^\s+/, "").length;
-  }
-  let s = base + Math.max(0, ta.selectionStart - lead), t = base + Math.max(0, ta.selectionEnd - lead);
-  while (s < t && /\s/.test(full.charAt(s))) s++;
-  while (t > s && /\s/.test(full.charAt(t - 1))) t--;
-  const quote = full.slice(s, t);
-  const prev = E.sel;
-  if (!quote || quote.includes(SPLIT) || quote.length > 2000) E.sel = null;
-  else { let occ = 0, k = full.indexOf(quote); while (k >= 0 && k < s) { occ++; k = full.indexOf(quote, k + 1); } E.sel = { key: it.key, quote, occurrence: occ }; }
+  const ta = e.target as HTMLTextAreaElement, prev = E.sel;
+  const q = pickQuote(ta.value, ta.selectionStart, ta.selectionEnd, parts, i, SPLIT);
+  E.sel = q ? { key: it.key, ...q } : null;
   if (prev?.quote !== E.sel?.quote) app.redraw();
 }
 

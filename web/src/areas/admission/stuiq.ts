@@ -3,24 +3,43 @@
 //   연습 창: 왼쪽 질문 목록 → 🗣️ 면접 질문 · 🎯 출제 의도 · 🔗 꼬리 질문 · ✍️ 내 답(쓰기). 다른 질문으로 옮겨도 쓴 답은 이 창에 남는다.
 //   위 줄에 '💾 답변이 변경된 질문(저장 반영)' · '🔒 답변의 변경이 없는 질문(저장 미반영)'. [답변 저장하기] = 확인 뒤 바뀐 답만 저장(규칙은 서버 lib saveAnswers).
 //   [인쇄·PDF] = 왼쪽 질문·꼬리 질문, 오른쪽 내 답 표(출제 의도 뺌), 파일 이름 '[종류_예상질문] 이름(현재 학교)' — 원본과 같음.
+//   동시 수정 보호(서버 SV4/5): 불러올 때 받은 종류별 마지막 저장 시각(answers_updated_at)을 저장할 때 base_at 으로 보낸다.
+//     다른 창·선생님이 그사이 저장했으면 서버가 409 로 거절 → 내 답은 화면에 그대로 두고 [최신 불러오기] / [내 내용 유지]를 고르게 한다.
+//   첨삭 자리(6-14, 문서 65): 서버가 annotations 를 주면 내 답 아래에 색칠 미리 보기·목록을 읽기만으로 보인다(지금은 서버가 주지 않아 아무것도 안 보임).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { ask, errMsg, leavingPage, toast, ymd } from "../../shared/ui/ui";
+import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import { type Home, redraw, rowCard, sapi } from "./studentpage";
 import { iqFileName, printAs } from "./print";
+import { annotRead, type AnnotView } from "./annot_layout";
 import "./iq.css";
 import { grow } from "../../shared/ui/textbox";
 
 type Kind = "ps" | "record";
 const KO: Record<Kind, string> = { ps: "자소서", record: "생기부" };
 interface IqQ { title: string; mainQuestion: string; intention: string; tailQuestions: string[] }
-interface Resp { student: { name: string; school_name: string }; target: string; sets: { kind: Kind; questions: IqQ[] }[]; answers: { kind: Kind; title: string; answer: string }[] }
-const Q = { kind: null as Kind | null, data: null as Resp | null, err: "", sel: "", drafts: {} as Record<string, string>, busy: false };
+/** 답 첨삭(6-14 자리): 표 admission.interview_annotations 와 같은 칸(종류·질문 제목·문장·몇 번째·색·메모) */
+export interface IqAnnot extends AnnotView { id: number; kind: Kind; question_title: string }
+interface Resp {
+  student: { name: string; school_name: string }; target: string; sets: { kind: Kind; questions: IqQ[] }[]; answers: { kind: Kind; title: string; answer: string }[];
+  /** 종류별 마지막 저장 시각(없으면 null) — 저장할 때 base_at */
+  answers_updated_at?: Partial<Record<Kind, string | null>>;
+  annotations?: IqAnnot[];
+}
+interface SaveResp { saved: number; answers_updated_at?: string | null }
+const Q = {
+  kind: null as Kind | null, data: null as Resp | null, err: "", sel: "", drafts: {} as Record<string, string>, busy: false,
+  /** 저장 표시(공용 saveState) · 까닭 · 409 충돌(다른 창·선생님이 먼저 저장) 복구 창 */
+  st: "" as SaveSt, stMsg: "", conflict: false,
+};
 const qs = (): IqQ[] => Q.data?.sets.find((s) => s.kind === Q.kind)?.questions ?? [];
 const orig = (title: string): string => Q.data?.answers.find((a) => a.kind === Q.kind && a.title === title)?.answer ?? "";
 const draft = (title: string): string => Q.drafts[title] ?? orig(title);
 const isChanged = (title: string): boolean => draft(title).trim() !== orig(title).trim();
 const short = (title: string) => title.split(".")[0];
 const iqDirty = (): boolean => !!Q.kind && qs().some((q) => isChanged(q.title));
+const annotsOf = (title: string): IqAnnot[] => (Q.data?.annotations ?? []).filter((a) => a.kind === Q.kind && a.question_title === title);
 addEventListener("beforeunload", (e) => { if (iqDirty() && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
 
 export function iqHome(h: Home): TemplateResult {
@@ -33,20 +52,21 @@ export function iqHome(h: Home): TemplateResult {
 }
 
 async function open(k: Kind): Promise<void> {
-  Q.kind = k; Q.data = null; Q.err = ""; Q.sel = ""; Q.drafts = {}; redraw(); scrollTo(0, 0);
+  Object.assign(Q, { kind: k, data: null, err: "", sel: "", drafts: {}, st: "", stMsg: "", conflict: false }); redraw(); scrollTo(0, 0);
   try { Q.data = await sapi<Resp>("stuIqGet"); Q.sel = qs()[0]?.title ?? ""; } catch (e) { Q.err = errMsg(e); }
   redraw();
 }
 async function close(): Promise<void> {
   if (iqDirty() && !(await ask("창 닫기", "저장하지 않은 내용은 모두 사라집니다. 정말 창을 닫으시겠습니까?", "닫기"))) return;
-  Q.kind = null; Q.data = null; Q.drafts = {}; redraw();
+  Object.assign(Q, { kind: null, data: null, drafts: {}, st: "", stMsg: "", conflict: false }); redraw();
 }
 
 function practice(): TemplateResult {
   const k = Q.kind!;
   const top = html`<div class="ps-top noprint"><button class="btn sm" @click=${() => close()}>← 닫기</button><span class="sp"></span>
+    ${saveState(Q.st === "saved" && iqDirty() ? "" : Q.st, { detail: Q.stMsg, retry: Q.st === "failed" && !Q.conflict ? () => void save() : undefined })}
     ${Q.data && qs().length ? html`<button class="btn sm" @click=${() => printAs(iqFileName(KO[k], Q.data!.student.name || "이름없음", Q.data!.student.school_name))}>인쇄·PDF</button>
-      <button class="btn sm pri" ?disabled=${Q.busy} @click=${() => save()}>${Q.busy ? "저장 중…" : "답변 저장하기"}</button>` : nothing}</div>`;
+      <button class="btn pri" ?disabled=${Q.busy || Q.conflict} @click=${() => save()}>${Q.busy ? "저장 중…" : "답변 저장하기"}</button>` : nothing}</div>`;
   if (Q.err) return html`${top}<div class="card"><div class="empty" role="alert">${Q.err}</div></div>`;
   if (!Q.data) return html`${top}<div class="loading">불러오는 중…</div>`;
   const list = qs(), q = list.find((x) => x.title === Q.sel) ?? list[0];
@@ -54,39 +74,83 @@ function practice(): TemplateResult {
   const ch = list.filter((x) => isChanged(x.title)).map((x) => short(x.title)), un = list.filter((x) => !isChanged(x.title)).map((x) => short(x.title));
   return html`${top}
     <h1 class="stu-h noprint">${Q.data.student.name} 학생 ${KO[k]} 기반 예상 면접 질문 연습</h1>
+    ${Q.conflict ? conflictBox() : nothing}
     <div class="card stu-ind noprint" role="status" aria-label="저장 상태"><div class="cb">
       <div><b>💾 답변이 변경된 질문(저장 반영) : </b><b class="stu-hi">${ch.join(" / ") || "없음"}</b></div>
       <div>🔒 답변의 변경이 없는 질문(저장 미반영) : ${un.join(" / ") || "없음"}</div></div></div>
     <div class="iq-grid noprint">
       <div class="card iq-list" aria-label="질문 목록"><div class="cb">${list.map((x) => html`<button class=${x.title === q.title ? "iq-item on" : "iq-item"}
         aria-current=${x.title === q.title ? "true" : "false"} @click=${() => { Q.sel = x.title; redraw(); }}><span class="iq-t">${x.title}</span>
-        ${isChanged(x.title) ? html`<span class="chip info">고침</span>` : draft(x.title).trim() ? html`<span class="chip ok">답 있음</span>` : nothing}</button>`)}</div></div>
+        ${isChanged(x.title) ? html`<span class="chip info">고침</span>` : draft(x.title).trim() ? html`<span class="chip ok">답 있음</span>` : nothing}
+        ${annotsOf(x.title).length ? html`<span class="chip">첨삭 ${annotsOf(x.title).length}</span>` : nothing}</button>`)}</div></div>
       <div class="card iq-detail" aria-label="고른 질문"><div class="cb">
         <h3 class="iq-h">${q.title}</h3>
         <div class="iq-sec"><b>🗣️ 면접 질문</b><div class="iq-txt">${q.mainQuestion || "내용 없음"}</div></div>
         <div class="iq-sec"><b>🎯 출제 의도</b><div class="iq-txt">${q.intention || "내용 없음"}</div></div>
         ${q.tailQuestions.length ? html`<div class="iq-sec"><b>🔗 꼬리 질문</b><ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul></div>` : nothing}
         <div class="iq-sec iq-ans"><b>✍️ 내 답</b>
-          <textarea ${grow()} class="ps-ta" maxlength="20000" aria-label="내 답" .value=${draft(q.title)}
+          <textarea ${grow()} class="ps-ta" maxlength="20000" aria-label="내 답" .value=${live(draft(q.title))}
             placeholder="해당 질문에 대한 면접 답변을 작성하십시오… (질문 탭을 이동해도 내용은 임시 유지되지만, 반드시 [답변 저장하기]를 눌러야 최종 서버에 저장됩니다.)"
-            @input=${(e: Event) => { Q.drafts[q.title] = (e.target as HTMLTextAreaElement).value; redraw(); }}></textarea></div>
+            @input=${(e: Event) => { Q.drafts[q.title] = (e.target as HTMLTextAreaElement).value; redraw(); }}></textarea>
+          ${annotRead(draft(q.title), annotsOf(q.title), "", { note: "선생님이 내 답에 단 색과 메모입니다. 답을 고치면 위치를 다시 찾습니다(못 찾으면 '원문 수정됨')." })}</div>
       </div></div>
     </div>
     ${printPage(Q.data, k, list)}`;
 }
 
+/** 409 충돌 복구: 내 답은 그대로 두고 고르게 한다 — 최신 불러오기(내 고친 답 버림) / 내 내용 유지(최신 저장 시각만 받아 다시 저장) */
+const conflictBox = () => html`<div class="callout al-in noprint" role="alert" aria-label="저장 충돌"><b>다른 창이나 선생님이 이 답을 먼저 저장했습니다.</b>
+  내가 쓴 답은 이 화면에 그대로 있고, 아직 저장되지 않았습니다. 어떻게 할지 골라 주세요.
+  <div class="ps-row" style="margin:8px 0 0"><button class="btn" ?disabled=${Q.busy} @click=${() => takeLatest()}>최신 불러오기</button>
+    <button class="btn" ?disabled=${Q.busy} @click=${() => keepMine()}>내 내용 유지</button></div></div>`;
+
+/** 서버의 최신 답·저장 시각 받기(내 고친 답 Q.drafts 는 건드리지 않음) */
+async function refresh(): Promise<boolean> {
+  try { Q.data = await sapi<Resp>("stuIqGet"); return true; } catch (e) { toast(errMsg(e), "bad"); return false; }
+}
+async function takeLatest(): Promise<void> {
+  if (iqDirty() && !(await ask("최신 불러오기", "먼저 저장된 답을 불러옵니다. 이 화면에서 고친 답(저장 안 됨)은 사라집니다. 불러오시겠습니까?", "불러오기"))) return;
+  Q.busy = true; redraw();
+  if (await refresh()) Object.assign(Q, { drafts: {}, conflict: false, st: "", stMsg: "" });
+  Q.busy = false; redraw();
+}
+async function keepMine(): Promise<void> {
+  Q.busy = true; redraw();
+  const ok = await refresh();
+  Q.busy = false;
+  if (!ok) { redraw(); return; }
+  Object.assign(Q, { conflict: false, st: "", stMsg: "" }); redraw();
+  // 먼저 저장된 답 대신 이 화면의 답으로 저장(다시 확인 창) — 고치지 않은 질문은 최신 답이 그대로 보인다
+  await save();
+}
+
 async function save(): Promise<void> {
-  const list = qs(), ch = list.filter((x) => isChanged(x.title));
+  const list = qs(), ch = list.filter((x) => isChanged(x.title)), k = Q.kind!;
   if (!ch.length) { toast("답변 변경 사항이 없어 서버에 저장할 내용이 없습니다."); return; }
   const un = list.filter((x) => !isChanged(x.title)).map((x) => short(x.title));
   const msg = `[저장 확인]\n- 💾 답변이 변경된 질문(저장 반영) : ${ch.map((x) => short(x.title)).join(" / ")}\n- 🔒 답변의 변경이 없는 질문(저장 미반영) : ${un.join(" / ") || "없음"}\n\n위 변경사항을 서버에 일괄 저장하시겠습니까?`;
   if (!(await ask("답변 저장하기", msg, "저장"))) return;
-  Q.busy = true; redraw();
+  const items = ch.map((x) => ({ title: x.title, answer: draft(x.title) }));
+  const at = Q.data!.answers_updated_at;
+  Q.busy = true; Q.st = "saving"; Q.stMsg = ""; redraw();
   try {
-    await sapi("stuIqSave", { kind: Q.kind, items: ch.map((x) => ({ title: x.title, answer: draft(x.title) })) });
+    const r = await sapi<SaveResp>("stuIqSave", { kind: k, items, ...(at ? { base_at: at[k] ?? "" } : {}) });
+    // 서버가 받은 답을 이 화면의 원본으로(다시 불러오지 않음 — 그사이 남이 저장한 것을 몰래 섞지 않게), 새 저장 시각을 다음 base_at 으로
+    const d = Q.data!;
+    for (const it of items) {
+      const a = d.answers.find((x) => x.kind === k && x.title === it.title);
+      if (a) a.answer = it.answer; else d.answers.push({ kind: k, title: it.title, answer: it.answer });
+      delete Q.drafts[it.title];
+    }
+    if (r.answers_updated_at !== undefined) d.answers_updated_at = { ...d.answers_updated_at, [k]: r.answers_updated_at };
+    Q.st = "saved";
     toast("작성하신 모든 답변 내용을 저장했습니다.", "ok");
-    Q.data = await sapi<Resp>("stuIqGet"); Q.drafts = {};
-  } catch (e) { toast(`답변 저장 실패: ${errMsg(e)}`, "bad"); } finally { Q.busy = false; redraw(); }
+  } catch (e) {
+    const x = e as { status?: number; code?: string };
+    Q.st = "failed";
+    if (x.status === 409 && x.code === "conflict") { Q.conflict = true; Q.stMsg = "다른 창이나 선생님이 먼저 저장했습니다."; }
+    else { Q.stMsg = errMsg(e); toast(`답변 저장 실패: ${Q.stMsg}`, "bad"); }
+  } finally { Q.busy = false; redraw(); }
 }
 
 /** 인쇄용 한 장(원본 PDF 짜임: 왼쪽 질문·꼬리 질문, 오른쪽 답. 출제 의도는 넣지 않음) — 화면에는 안 보이고 인쇄할 때만 */
