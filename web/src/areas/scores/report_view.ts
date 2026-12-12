@@ -19,7 +19,7 @@ export function chartData(k: Calc, i: number, AVS: AvgLine[]): { labels: string[
       { label: "개인 점수", data: [r.cm, r.cs, r.conv].map(z) }],
   };
 }
-const AVC = ["#67e8f9", "#a5b4fc", "#fcd34d", "#f9a8d4", "#86efac"];
+const AVC = ["var(--rp-a1)", "var(--rp-a2)", "var(--rp-a3)", "var(--rp-a4)", "var(--rp-a5)"]; // 성적표 종이 토큰(report.css :root — 인쇄·PDF·이미지 전용)
 function chartSvg(d: ReturnType<typeof chartData>): TemplateResult {
   const W = 688, H = 228, L = 40, R = 8, T = 24, B = 52;
   const top = Math.max(1, ...d.sets.flatMap((s) => s.data));
@@ -27,18 +27,18 @@ function chartSvg(d: ReturnType<typeof chartData>): TemplateResult {
   const ymax = Math.ceil(top / step) * step;
   const y = (v: number) => T + (H - T - B) * (1 - v / ymax);
   const gw = (W - L - R) / d.labels.length, bw = (gw * 0.7) / d.sets.length * 0.78;
-  const col = (n: number) => (n === 0 ? "#e2e8f0" : n === d.sets.length - 1 ? "#059669" : AVC[(n - 1) % AVC.length]);
+  const col = (n: number) => (n === 0 ? "var(--rp-max)" : n === d.sets.length - 1 ? "var(--rp-mine)" : AVC[(n - 1) % AVC.length]);
   const ticks = Array.from({ length: ymax / step + 1 }, (_, n) => n * step);
   let lx = 0;
   const legend = d.sets.map((s, n) => { const x = lx; lx += 26 + s.label.length * 11; return { x, s, n }; });
   const lw = lx;
   return svg`<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="성취도 그래프">
-    ${ticks.map((t) => svg`<line x1=${L} x2=${W - R} y1=${y(t)} y2=${y(t)} stroke="#f1f5f9"/><text x=${L - 6} y=${y(t) + 3} text-anchor="end" font-size="10" fill="#94a3b8">${t}</text>`)}
-    ${d.labels.map((lab, g) => svg`<text x=${L + gw * g + gw / 2} y=${H - B + 16} text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">${lab}</text>
+    ${ticks.map((t) => svg`<line x1=${L} x2=${W - R} y1=${y(t)} y2=${y(t)} style="stroke:var(--rp-grid)"/><text x=${L - 6} y=${y(t) + 3} text-anchor="end" font-size="10" style="fill:var(--rp-tick)">${t}</text>`)}
+    ${d.labels.map((lab, g) => svg`<text x=${L + gw * g + gw / 2} y=${H - B + 16} text-anchor="middle" font-size="12" font-weight="700" style="fill:var(--rp-ink)">${lab}</text>
       ${d.sets.map((s, n) => { const x = L + gw * g + gw * 0.15 + (gw * 0.7 / d.sets.length) * n + (gw * 0.7 / d.sets.length - bw) / 2, v = s.data[g], me = n === d.sets.length - 1;
-        return svg`<rect x=${x} y=${y(v)} width=${bw} height=${Math.max(0, y(0) - y(v))} rx="4" fill=${col(n)}/>
-          <text x=${x + bw / 2} y=${y(v) - 6} text-anchor="middle" font-size="10.5" font-weight=${me ? "700" : "400"} fill=${me ? "#047857" : "#64748b"}>${v.toFixed(1)}</text>`; })}`)}
-    <g transform="translate(${(W - lw) / 2} ${H - 14})">${legend.map(({ x, s, n }) => svg`<rect x=${x} y="-9" width="12" height="12" fill=${col(n)}/><text x=${x + 16} y="1" font-size="11" fill="#334155">${s.label}</text>`)}</g>
+        return svg`<rect x=${x} y=${y(v)} width=${bw} height=${Math.max(0, y(0) - y(v))} rx="4" style=${`fill:${col(n)}`}/>
+          <text x=${x + bw / 2} y=${y(v) - 6} text-anchor="middle" font-size="10.5" font-weight=${me ? "700" : "400"} style=${me ? "fill:var(--rp-wr)" : "fill:var(--rp-sub)"}>${v.toFixed(1)}</text>`; })}`)}
+    <g transform="translate(${(W - lw) / 2} ${H - 14})">${legend.map(({ x, s, n }) => svg`<rect x=${x} y="-9" width="12" height="12" style=${`fill:${col(n)}`}/><text x=${x + 16} y="1" font-size="11" style="fill:var(--rp-dark2)">${s.label}</text>`)}</g>
   </svg>`;
 }
 
@@ -101,7 +101,7 @@ function page2(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w: Who): Templa
     for (let b = 0; b < nb; b++) {
       const ids = items.map((_, j) => j).slice(b * per, b * per + per);
       const pad = (row: boolean) => Array.from({ length: per - ids.length }, () => (row ? html`<td class="pad"></td>` : html`<th class="pad"></th>`));
-      tbls.push(html`<div class="tbox"><table class="qt"><thead><tr><th class="rh" style="background:#1e293b;color:#fff">문항</th>${ids.map((j) => html`<th>${items[j].no}</th>`)}${pad(false)}</tr></thead><tbody>
+      tbls.push(html`<div class="tbox"><table class="qt"><thead><tr><th class="rh">문항</th>${ids.map((j) => html`<th>${items[j].no}</th>`)}${pad(false)}</tr></thead><tbody>
         <tr><th class="rh">영역</th>${ids.map((j) => html`<td class="ar">${PER > 13 ? items[j].area.replace(/^(생명|지구)과학$/, "$1") : items[j].area}</td>`)}${pad(true)}</tr>
         <tr><th class="rh">만점</th>${ids.map((j) => html`<td>${fmax(items[j].max)}</td>`)}${pad(true)}</tr>
         ${avL.map((a) => html`<tr><th class="rh">${a.label}</th>${ids.map((j) => html`<td>${f1(a.v[j])}</td>`)}${pad(true)}</tr>`)}

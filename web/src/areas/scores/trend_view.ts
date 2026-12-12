@@ -13,13 +13,13 @@ export const TG: [string, string, (k: Calc) => number][] = [["conv", "환산 점
 export const trendRows = (data: TExam[], sid: string): TRow[] =>
   data.map((d) => { const i = d.idx.get(sid) ?? -1; return i < 0 ? null : { round: d.round, k: d.k, i }; }).filter((x): x is TRow => !!x);
 
-const cell = (r: TRow, g: string) => { const c = r.k.cols[g]; return c.v[r.i] == null ? html`<td class="b0 muted">미응시</td><td class="muted">-</td><td class="muted">-</td>` : html`<td class="b0 big">${f1(c.v[r.i])}</td><td>${c.rk[r.i]} <span class="muted">/ ${r.k.N}</span></td><td>${fp(c.pct[r.i])}</td>`; };
+const cell = (r: TRow, g: string) => { const c = r.k.cols[g]; return c.v[r.i] == null ? html`<td class="num muted">미응시</td><td class="num muted">-</td><td class="num muted">-</td>` : html`<td class="num big">${f1(c.v[r.i])}</td><td class="num">${c.rk[r.i]} <span class="muted">/ ${r.k.N}</span></td><td class="num">${fp(c.pct[r.i])}</td>`; };
 /** 추이 표(원본 L1521~L1524) */
 export function trendTable(rows: TRow[]): TemplateResult {
-  return html`<div class="tw tbox" style="margin-bottom:16px"><table class="v"><thead>
-      <tr><th rowspan="2">차수</th>${TG.map(([, l]) => html`<th colspan="3" class="b0">${l}</th>`)}</tr>
-      <tr class="subrow">${TG.map(() => html`<th class="b0">점수</th><th>석차</th><th>백분위</th>`)}</tr></thead>
-      <tbody>${rows.length ? rows.map((r) => html`<tr><td><b>${r.round}차</b></td>${TG.map(([g]) => cell(r, g))}</tr>`) : html`<tr><td colspan="13" class="muted">응시 기록이 없습니다.</td></tr>`}</tbody></table></div>`;
+  return html`<div class="gridwrap tbox" style="margin-bottom:16px"><table class="t mk-tr" aria-label="학생 성적 추이"><thead>
+      <tr><th rowspan="2">차수</th>${TG.map(([, l]) => html`<th colspan="3" class="grp">${l}</th>`)}</tr>
+      <tr class="r2">${TG.map(() => html`<th class="num">점수</th><th class="num">석차</th><th class="num">백분위</th>`)}</tr></thead>
+      <tbody>${rows.length ? rows.map((r) => html`<tr><td><b>${r.round}차</b></td>${TG.map(([g]) => cell(r, g))}</tr>`) : html`<tr><td colspan="13" class="empty">응시 기록이 없습니다.</td></tr>`}</tbody></table></div>`;
 }
 
 /** 그래프 값(원본 L1535~L1537·L1541): 점수 = 점수(0~만점), 석차 = 석차(1~가장 큰 응시 인원, 위가 1등), 백분위 = ×100 소수 1자리(0~100, 위가 상위) */
@@ -31,7 +31,7 @@ export function trendChart(rows: TRow[], g: string, t: string): { raw: Num[]; ma
   return { raw, maxY, fmt };
 }
 
-const COL: Record<string, string> = { conv: "#0d9488", tot: "#6366f1", mt: "#d97706", st: "#db2777" };
+const COL: Record<string, string> = { conv: "var(--accent)", tot: "var(--info)", mt: "var(--warn)", st: "var(--adm)" };
 /** 꺾은선 그래프(SVG). reverse = 위가 작은 값(석차·백분위). 값이 없는 차수는 선을 끊는다(원본 spanGaps false) */
 export function lineSvg(labels: string[], raw: Num[], lo: number, hi: number, reverse: boolean, fmt: (y: number) => string, color: string): TemplateResult {
   const W = 320, H = 190, L = 34, R = 26, T = 24, B = 22;
@@ -44,13 +44,13 @@ export function lineSvg(labels: string[], raw: Num[], lo: number, hi: number, re
   if (cur) segs.push(cur);
   const ticks = [lo, lo + span / 2, hi];
   return svg`<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
-    ${ticks.map((t) => svg`<line x1=${L} x2=${W - R} y1=${y(t)} y2=${y(t)} stroke="#e2e8f0"/><text x=${L - 5} y=${y(t) + 3} text-anchor="end" font-size="9" fill="#64748b">${Math.round(t * 10) / 10}</text>`)}
-    ${labels.map((l, j) => svg`<text x=${x(j)} y=${H - 6} text-anchor="middle" font-size="11" font-weight="700" fill="#334155">${l}</text>`)}
-    ${segs.map((d) => svg`<path d=${d} fill="none" stroke=${color} stroke-width="2"/>`)}
-    ${raw.map((v, j) => (v == null ? null : svg`<circle cx=${x(j)} cy=${y(v)} r="4" fill=${color}/><text x=${x(j)} y=${y(v) - 9} text-anchor="middle" font-size="11" font-weight="700" fill="#0f172a">${fmt(v)}</text>`))}
+    ${ticks.map((t) => svg`<line x1=${L} x2=${W - R} y1=${y(t)} y2=${y(t)} class="tr-grid"/><text x=${L - 5} y=${y(t) + 3} text-anchor="end" class="tr-tick">${Math.round(t * 10) / 10}</text>`)}
+    ${labels.map((l, j) => svg`<text x=${x(j)} y=${H - 6} text-anchor="middle" class="tr-lab">${l}</text>`)}
+    ${segs.map((d) => svg`<path d=${d} fill="none" stroke-width="2" style=${`stroke:${color}`}/>`)}
+    ${raw.map((v, j) => (v == null ? null : svg`<circle cx=${x(j)} cy=${y(v)} r="4" style=${`fill:${color}`}/><text x=${x(j)} y=${y(v) - 9} text-anchor="middle" class="tr-val">${fmt(v)}</text>`))}
   </svg>`;
 }
-export const lineColor = (g: string): string => COL[g] ?? "#0d9488";
+export const lineColor = (g: string): string => COL[g] ?? "var(--accent)";
 
 /** 반·센터 평균: 그 무리 학생만으로 계산 파일을 다시 돌린 평균(A)과 인원(N). 무리에 학생이 없으면 null */
 export function groupAvg(ex: MockExam, take: (j: number) => boolean): { A: Avgs; N: number } | null {

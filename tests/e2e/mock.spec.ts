@@ -50,7 +50,7 @@ test("준비: 영역 켜기(시험에서만)·계정·영재학교·과학고 �
   }
 });
 
-test("관리: 시험 만들기 → 시험 설정(문항·배점·커트라인·시행일) 저장", async ({ page }) => {
+test("관리: 시험 만들기 → 시험 설정(문항·배점·커트라인·시행일) 칸마다 자동 저장(저장 단추 없음)", async ({ page, request }) => {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
@@ -65,32 +65,37 @@ test("관리: 시험 만들기 → 시험 설정(문항·배점·커트라인·�
   await expect(page.locator(".main")).not.toContainText("주말반");
   // 수학 4문항(대수 10·10, 기하 5·5), 과학 2문항(물리 10, 화학 10)
   const card = (t: string) => page.locator(".card", { has: page.locator("h3", { hasText: t }) });
-  await card("수학 문항").getByRole("button", { name: "+ 1문항" }).click();
-  await card("수학 문항").getByRole("button", { name: "+ 1문항" }).click();
-  await card("수학 문항").getByRole("button", { name: "+ 1문항" }).click();
-  await card("수학 문항").getByRole("button", { name: "+ 1문항" }).click();
+  await expect(page.getByRole("button", { name: "시험 설정 저장" })).toHaveCount(0); // 통째 저장 단추 없음(칸마다 자동 저장)
+  const id = Number(page.url().split("/mock/")[1].split("/")[0]);
+  const saved = page.locator(".hsave .savest");
+  // + 1줄 = 문항 한 줄이 바로 서버에 생김(번호는 이어서)
+  for (let n = 1; n <= 4; n++) { await card("수학 문항").getByRole("button", { name: "+ 1줄" }).click(); await expect(card("수학 문항")).toContainText(`${n}문항`); }
   for (const [no, area, max] of [["1", "대수", "10"], ["2", "대수", "10"], ["3", "기하", "5"], ["4", "기하", "5"]]) {
-    await page.getByLabel(`수학 ${no} 영역`).selectOption(area);
-    await page.getByLabel(`수학 ${no} 배점`).fill(max); await page.getByLabel(`수학 ${no} 배점`).blur();
+    await page.getByLabel(`수학 ${no}번 영역`).selectOption(area);
+    await page.getByLabel(`수학 ${no}번 배점`).fill(max); await page.getByLabel(`수학 ${no}번 배점`).blur();
+    await expect(saved).toHaveText("저장됨");
   }
-  await card("과학 문항").getByRole("button", { name: "+ 1문항" }).click();
-  await card("과학 문항").getByRole("button", { name: "+ 1문항" }).click();
+  for (let n = 1; n <= 2; n++) { await card("과학 문항").getByRole("button", { name: "+ 1줄" }).click(); await expect(card("과학 문항")).toContainText(`${n}문항`); }
   for (const [no, area] of [["1", "물리"], ["2", "화학"]]) {
-    await page.getByLabel(`과학 ${no} 영역`).selectOption(area);
-    await page.getByLabel(`과학 ${no} 배점`).fill("10"); await page.getByLabel(`과학 ${no} 배점`).blur();
+    await page.getByLabel(`과학 ${no}번 영역`).selectOption(area);
+    await page.getByLabel(`과학 ${no}번 배점`).fill("10"); await page.getByLabel(`과학 ${no}번 배점`).blur();
   }
-  await page.getByLabel("시행일").fill("2026-11-07");
+  await page.getByLabel("시행일").fill("2026-11-07"); await page.getByLabel("시행일").blur();
   await page.getByLabel("커트라인 1 수학").fill("24"); await page.getByLabel("커트라인 1 수학").blur();
   await page.getByLabel("커트라인 1 과학").fill("12"); await page.getByLabel("커트라인 1 과학").blur();
   await expect(page.getByLabel("커트라인 1 그룹")).toHaveCount(0); // 실전특강 그룹 번호는 없앰(문서 61)
   await expect(page.locator(".main")).toContainText("환산 만점: 수학 36 + 과학 13.3 = 49.3");
-  await page.getByRole("button", { name: "시험 설정 저장" }).click();
-  await expect(page.locator("#toasts")).toContainText("시험 설정을 저장했습니다");
   await expect(card("수학 문항")).toContainText("4문항 · 만점 30");
   await expect(page.locator(".chip", { hasText: "시행 2026-11-07" })).toBeVisible();
+  await expect(saved).toHaveText("저장됨");
+  // 서버에 칸마다 들어갔는지(새로 고치지 않고 API 로)
+  await expect.poll(async () => { const g = await call(request, S.owner, "mockGet", { id }); return [g.exam.date, g.items.math.map((x: J) => `${x.no}:${x.area}:${x.max}`).join(","), g.items.sci.length, g.cutoffs[0].math, g.cutoffs[0].sci].join("|"); })
+    .toBe("2026-11-07|1:대수:10,2:대수:10,3:기하:5,4:기하:5|2|24|12");
+  await page.reload();
+  await expect(page.getByLabel("수학 3번 배점")).toHaveValue("5");
   await shot(page, "51_모의_시험설정");
 });
-test("시험 설정 '모의 종합에 반영' 체크 = 저장 값(in_mock_total): 끄고 저장 → 서버 false·칩, 다시 켜면 true(검수 낮음)", async ({ page, request }) => {
+test("시험 설정 '모의 종합에 반영' 체크 = 저장 값(in_mock_total): 끄면 바로 저장 → 서버 false·칩, 다시 켜면 true(검수 낮음)", async ({ page, request }) => {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
@@ -102,15 +107,12 @@ test("시험 설정 '모의 종합에 반영' 체크 = 저장 값(in_mock_total)
   const saved = async () => (await call(request, S.owner, "mockGet", { id })).exam.in_mock_total;
   expect(await saved()).toBe(true);
   await expect(box).toBeChecked(); // 저장 값 true = 체크 켜짐
-  await box.uncheck();
-  await page.getByRole("button", { name: "시험 설정 저장" }).click();
-  await expect(page.locator("#toasts")).toContainText("시험 설정을 저장했습니다");
+  await box.uncheck(); // 누르면 바로 저장
   await expect.poll(saved).toBe(false);
   await expect(page.locator(".chip", { hasText: "모의 종합 반영 안 함" })).toBeVisible();
   await page.reload();
   await expect(page.getByLabel(/모의 종합에 반영/)).not.toBeChecked();
   await page.getByLabel(/모의 종합에 반영/).check();
-  await page.getByRole("button", { name: "시험 설정 저장" }).click();
   await expect.poll(saved).toBe(true);
   await expect(page.locator(".chip", { hasText: "모의 종합 반영 안 함" })).toHaveCount(0);
 });
@@ -216,9 +218,9 @@ test("검수 D: 다른 메뉴에 갔다 같은 시험으로 돌아와도 5초 �
 test("검수 E: 늦게 온 새로 받기 응답이 방금 저장한 값을 옛 값으로 덮지 않음", async ({ page, request }) => {
   test.setTimeout(90_000);
   await prepare(page);
-  // 새로 받기(mockGet) 응답을 서버에서 받은 뒤 4초 늦게 화면에 넘긴다 → 그사이 화면에서 저장한 값보다 옛 내용
+  // 새로 받기(mockChanged — 바뀐 줄만 받기) 응답을 서버에서 받은 뒤 4초 늦게 화면에 넘긴다 → 그사이 화면에서 저장한 값보다 옛 내용
   await page.route((u) => u.href.endsWith("/api"), async (route) => {
-    if (!isAction("mockGet")(route.request())) return route.fallback();
+    if (!isAction("mockChanged")(route.request())) return route.fallback();
     const res = await route.fetch();
     await new Promise((ok) => setTimeout(ok, 4000));
     await route.fulfill({ response: res });
@@ -231,7 +233,7 @@ test("검수 E: 늦게 온 새로 받기 응답이 방금 저장한 값을 옛 �
   const sh = await call(request, S.owner, "mockGet", { id: S.exam });
   const ma = sh.takers.find((x: J) => x.name === "모의마");
   await call(request, S.owner, "mockCell", { id: S.exam, attempt_id: ma.id, item_id: sh.items.math[1].id, value: 3, from: null });
-  await page.waitForRequest((r) => isAction("mockGet")(r), { timeout: 15_000 });
+  await page.waitForRequest((r) => isAction("mockChanged")(r), { timeout: 15_000 });
   await page.getByLabel("모의마 수학 3번").fill("2");
   await page.getByLabel("모의마 수학 3번").blur();
   await page.waitForResponse((r) => isAction("mockCell")(r.request()));
@@ -349,7 +351,7 @@ test("확인 검수 1·2: 보관 칸은 다른 시험으로 옮겨도 마저 보
   expect(lg.some((r) => r.who === "모의다" && r.subject === "과학" && r.no === "2" && r.after === 6)).toBe(false);
 });
 
-test("종합성적·순위별 정리: 계산 파일 결과, 백분위 설명, 과거 자료용 센터는 켤 때만", async ({ page }) => {
+test("종합성적·순위별 정리: 계산 파일 결과, 백분위 설명, 과거 자료는 조건 줄 '과거 자료 보기'를 켤 때만", async ({ page }) => {
   // 보존용 기록(다른 센터 과거 응시자) 하나: 석차 계산에는 들어가고 화면에는 켤 때만
   sql(`insert into org.centers (workspace_id, name, kind) values ('weiz', '대치', 'past');
        insert into assess.attempts (assessment_id, center_id, taker_name) values (${S.exam}, (select id from org.centers where name = '대치'), '옛응시자');`);
@@ -367,7 +369,7 @@ test("종합성적·순위별 정리: 계산 파일 결과, 백분위 설명, �
   await expect(page.locator(".main")).toContainText("백분위는 석차 ÷ 응시자 수");
   await expect(page.locator(".card", { hasText: "백분위 구간별 환산 점수 평균" })).toBeVisible();
   await shot(page, "53_모의_종합성적");
-  await page.getByText("과거 자료용 센터 보기").first().click();
+  await page.getByRole("checkbox", { name: "과거 자료 보기" }).click();
   await expect(tb.locator("tr")).toHaveCount(6);
   await expect(tb).toContainText("대치");
   await expect(tb).not.toContainText("옛응시자"); // 열람에게는 옛 이름을 보내지 않음

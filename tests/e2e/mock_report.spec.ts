@@ -13,7 +13,7 @@ import { parseTool, toolSheets } from "../../web/src/areas/scores/tool";
 import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
 import { loginAs, prepare, resetDb } from "./fixtures";
-import { tokens } from "./mock_tokens";
+import { tableTokens, tokens } from "./mock_tokens";
 import { API, SIGN, WEB } from "./urls";
 
 // deno-lint-ignore no-explicit-any
@@ -146,7 +146,7 @@ test("성적표: 2쪽 글자·표가 원본과 같음(기본 평균·직접 고�
   await page.evaluate(() => document.body.classList.remove("pr-mock"));
 });
 
-test("성적표: PDF로 저장(A4 2쪽) · 일괄 PDF ZIP(고른 센터 전원, 파일 이름) · 보존용 기록은 '과거 자료용 센터 보기'일 때만", async ({ page }) => {
+test("성적표: PDF로 저장(A4 2쪽) · 일괄 PDF ZIP(고른 센터 전원, 파일 이름) · 보존용 기록은 '과거 자료 보기'일 때만", async ({ page }) => {
   test.setTimeout(120_000);
   await prepare(page);
   await page.goto("/");
@@ -177,10 +177,10 @@ test("성적표: PDF로 저장(A4 2쪽) · 일괄 PDF ZIP(고른 센터 전원, 
   await expect(page.locator("#toasts")).toContainText("8명 성적표를 내려받았습니다");
   // 과거 자료용 센터 보기를 켜면 보존용 기록도 고를 수 있음
   await page.getByLabel("센터", { exact: true }).selectOption("");
-  await page.getByText("과거 자료용 센터 보기").click();
+  await page.getByRole("checkbox", { name: "과거 자료 보기" }).click();
   await page.getByLabel("학생", { exact: true }).selectOption({ label: "옛응시가 (대치)" });
   await expect(page.locator(".mrp .who .c").first()).toHaveText("대치 센터");
-  await page.getByText("과거 자료용 센터 보기").click();
+  await page.getByRole("checkbox", { name: "과거 자료 보기" }).click();
 });
 
 test("검수 L-4: 문항이 아주 많아(과목당 80) 2쪽이 넘쳐도 잘리지 않음(f3 뒤 내용 줄이기 fz) · 글자·표는 원본과 같음 + 캡처", async ({ page, request }) => {
@@ -217,43 +217,45 @@ test("검수 L-4: 문항이 아주 많아(과목당 80) 2쪽이 넘쳐도 잘리
   if (shots) writeFileSync(`${shots}/56c_모의_성적표_PDF_2쪽_문항80.jpg`, pdf.subarray(jpgs[1], pdf.indexOf("\nendstream", jpgs[1])));
 });
 
-test("성적 추이: 학생 표가 원본과 같음 + 반·센터 평균 + 다른 분 입력 안내 [새로 고침] + 캡처", async ({ page, request }) => {
+test("성적 추이: 학생 표가 원본과 같음 + 반·센터 평균(머리 탭) + 다른 분 입력 안내 [다시 불러오기] + 캡처", async ({ page, request }) => {
   test.setTimeout(90_000);
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "rp-vw@test.kr", "열람선생");
   await page.goto(`/#/weiz/mock/${S.e1}/trend`);
-  await expect(page.locator(".mtrend table.v")).toBeVisible();
+  await expect(page.locator(".mtrend table.mk-tr")).toBeVisible();
+  await expect(page.getByLabel("시험", { exact: true })).toHaveCount(0); // 성적 추이는 학년도 전체 — 조건 줄에 시험 칸 없음
   const tr = await call(request, S.owner, "mockTrend", { school_year: 2028 });
   const data = tr.exams.map((g: J) => { const ex = origExam(g); return { round: g.exam.round, ex, k: O.calc(ex) }; });
   for (const n of [NAMES[3], NAMES[23]]) {
     const st = tr.students.find((s: J) => labelOf(s) === n);
     await page.getByLabel("학생", { exact: true }).selectOption({ label: `${n} (${st.center})` });
     const o = O.trendOrig(data, `${n}\u0001${st.center}`);
-    expect(tokens(await page.locator(".mtrend .tw").first().evaluate((e) => e.outerHTML)), `${n} 추이 표`).toEqual(tokens(o.table));
+    expect(tableTokens(await page.locator(".mtrend table.mk-tr").first().evaluate((e) => e.outerHTML)), `${n} 추이 표`).toEqual(tableTokens(o.table));
   }
   await expect(page.locator(".mtrend .trc")).toHaveCount(12);
   await page.getByLabel("학생", { exact: true }).selectOption({ label: `${NAMES[3]} (송도)` });
   await shot(page, "57_모의_성적추이_학생");
   // 반: W1반(앞 10명) 환산 평균 = 그 반 학생만으로 다시 계산한 평균
-  await page.getByRole("button", { name: "반", exact: true }).click();
+  await page.getByRole("tab", { name: "반", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]m=class/);
   await expect(page.locator(".mtrend thead")).toContainText("W1반");
   const e1 = data[0].ex, w1 = new Set(NAMES.slice(0, 10));
   const sub = calc({ ...e1, students: e1.students.filter((s: J) => w1.has(s.name)) });
-  const row1 = page.locator(".mtrend .tw tbody tr").first();
+  const row1 = page.locator(".mtrend table.mk-tr tbody tr").first();
   await expect(row1.locator("td").nth(3)).toHaveText((Math.round(sub.A.ct! * 10 + 1e-9) / 10).toFixed(1));
   await expect(row1.locator("td").nth(4)).toHaveText(`${sub.N}명`);
   await shot(page, "58_모의_성적추이_반");
-  await page.getByRole("button", { name: "센터", exact: true }).click();
+  await page.getByRole("tab", { name: "센터", exact: true }).click();
   await expect(page.locator(".mtrend thead")).toContainText("달빛(지역)");
   await expect(page.locator(".mtrend thead")).not.toContainText("대치"); // 과거 자료용 센터는 센터 추이에 없음
   await shot(page, "59_모의_성적추이_센터");
-  // 다른 분이 점수를 넣으면 안내만(자동으로 다시 그리지 않음) → [새로 고침]
+  // 다른 분이 점수를 넣으면 안내만(자동으로 다시 그리지 않음) → [다시 불러오기]
   const g = await call(request, S.owner, "mockGet", { id: S.e2 });
   const t = g.takers[0], it = g.items.math[0];
   await call(request, S.owner, "mockCell", { id: S.e2, attempt_id: t.id, item_id: it.id, value: t.m[0] === 1 ? 2 : 1, from: t.m[0] });
   await expect(page.locator(".mk-fresh")).toContainText("다른 분이 새로 입력한 점수가 있습니다", { timeout: 25_000 });
-  await page.locator(".mk-fresh").getByRole("button", { name: "새로 고침" }).click();
+  await page.locator(".mk-fresh").getByRole("button", { name: "다시 불러오기" }).click();
   await expect(page.locator(".mk-fresh")).toHaveCount(0);
 });
 
@@ -264,11 +266,11 @@ test("시험 목록·가져오기: 내보낸 엑셀로 새 차수 가져오기 �
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto(`/#/weiz/mock/${S.e1}/manage`);
   const row = page.locator("tr", { hasText: "가상 11.07 모의고사" });
-  const [dl] = await Promise.all([page.waitForEvent("download"), row.getByRole("button", { name: "엑셀로 내보내기" }).click()]);
+  const [dl] = await Promise.all([page.waitForEvent("download"), row.getByRole("button", { name: "입력 양식 내보내기" }).click()]);
   expect(dl.suggestedFilename()).toBe("2028학년도 1차 가상 11.07 모의고사.xlsx");
   const p = parseTool(await readXlsx(new Uint8Array(readFileSync((await dl.path())!))), dl.suggestedFilename());
   const g1 = await call(request, S.owner, "mockGet", { id: S.e1 });
-  expect(p.students.length, "보존용 기록은 '과거 자료용 센터 보기'를 켰을 때만 들어감").toBe(24);
+  expect(p.students.length, "보존용 기록은 '과거 자료 보기'를 켰을 때만 들어감").toBe(24);
   expect(p.students.find((s) => s.name === NAMES[5])!.m).toEqual(g1.takers.find((t: J) => labelOf(t) === NAMES[5]).m);
   // 3차로 바꿔 가져오기(새로 추가)
   const dir = mkdtempSync(join(tmpdir(), "whub-imp-"));
@@ -321,7 +323,7 @@ test("입력 계정: 시험 목록·내보내기는 보이고 가져오기·삭�
   await loginAs(page, "rp-ed@test.kr", "입력선생");
   await page.goto(`/#/weiz/mock/${S.e1}/manage`);
   await expect(page.locator(".main")).toContainText("시험 목록");
-  await expect(page.getByRole("button", { name: "엑셀로 내보내기" }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "입력 양식 내보내기" }).first()).toBeVisible();
   await expect(page.getByLabel("가져올 엑셀 파일")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "삭제" })).toHaveCount(0);
 });
