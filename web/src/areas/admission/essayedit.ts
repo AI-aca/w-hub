@@ -18,13 +18,15 @@ import { grow } from "../../shared/ui/textbox";
 import { saveState } from "../../shared/ui/save_state";
 import { live } from "lit-html/directives/live.js";
 import { pickQuote } from "./annot_layout";
+import { UNASSIGNED } from "./fowords";
 
 export const STATUS_CLS: Record<string, string> = { 작성전: "chip", 작성중: "chip info", 최종제출: "chip ok" };
 
-/** 탭 줄(학생 한 명 화면과 같음): 생기부 진단 · 채점 근거(옛 과학고 채점, 6-10) · 자소서 · 예상질문(6-10) */
-export const essayTabs = (app: App, sid: string, tid: number) => [{ key: "record", label: "생기부 진단", href: href(app.ws, "admission", sid) },
-  { key: "basis", label: "채점 근거", href: href(app.ws, "admission", sid, "basis") }, { key: "essay", label: "자소서", href: href(app.ws, "admission", sid, "essay", String(tid)) },
-  { key: "interview", label: "예상질문", href: href(app.ws, "admission", sid, "interview", String(tid)) }];
+/** 탭 줄(학생 한 명 화면과 같음): 생기부 진단 · 채점 근거(옛 과학고 채점, 6-10) · 자소서 · 면접(6-10 예상질문, 원장님 12-14 이름 통일) */
+//   작업공간 B(외고·국제고, 7단계): 첫 탭 = 생기부 채점(160점), 옛 과학고 채점 근거 탭 없음
+export const essayTabs = (app: App, sid: string, tid: number) => [{ key: "record", label: app.ws === "yonsei" ? "생기부 채점" : "생기부 진단", href: href(app.ws, "admission", sid) },
+  ...(app.ws === "yonsei" ? [] : [{ key: "basis", label: "채점 근거", href: href(app.ws, "admission", sid, "basis") }]), { key: "essay", label: "자소서", href: href(app.ws, "admission", sid, "essay", String(tid)) },
+  { key: "interview", label: "면접", href: href(app.ws, "admission", sid, "interview", String(tid)) }];
 
 export function essayMain(app: App, sid: string, tid: number): TemplateResult {
   if ((E.tid !== tid || (!E.data && !E.err)) && !E.loading) {
@@ -42,7 +44,7 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
   return html`${head({
     crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: label(d.student),
     chips: html`<span class="chip info">입시 ${d.school_year}학년도</span>${d.student.school_name ? html`<span class="chip">${sch(d.student.school_name)}</span>` : nothing}
-      <span class="chip">지원학교 ${d.target || "미정"}</span>
+      ${d.target === UNASSIGNED ? html`<span class="chip bad">지원학교 미지정</span>` : html`<span class="chip">지원학교 ${d.target || "미정"}</span>`}
       <span class=${STATUS_CLS[p.essay_status] ?? "chip"}>${p.essay_status}</span>${p.essay_teacher_lock ? html`<span class="chip warn">🔒 선생님 잠금</span>` : nothing}`,
     tabs: essayTabs(app, sid, tid), tab: "essay",
     // 저장 표시(공용): 저장한 뒤 다시 고치면 '저장됨'을 지운다(아래 안내 띠가 '저장하지 않은 고친 글'을 알림)
@@ -66,6 +68,7 @@ function callouts(app: App, open: boolean): TemplateResult {
     ${p.essay_teacher_lock ? html`<div class="callout al-in" role="status"><b>선생님 잠금 중</b> — 학생은 읽기만 할 수 있고 저장·최종 제출을 할 수 없습니다. 선생님은 고칠 수 있습니다.
       ${p.essay_locked_at ? html`<span class="note">(${dt(ymdhm(p.essay_locked_at))})</span>` : nothing}${p.essay_lock_note ? html`<div class="note" style="white-space:pre-wrap;margin-top:4px">메모: ${p.essay_lock_note}</div>` : nothing}</div>` : nothing}
     ${p.essay_status === "최종제출" ? html`<div class="callout al-in" role="status">학생이 최종 제출했습니다. 학생은 더 고칠 수 없습니다${can(app, "admission", "admin") ? "(고치게 하려면 [최종 제출 반려])" : ""}. 선생님은 고칠 수 있습니다.</div>` : nothing}
+    ${d.target === UNASSIGNED ? html`<div class="callout al-in" role="status"><b>지원학교 미정</b> — '지원학교 미정' 기본 문항으로 쓰고 저장할 수 있습니다. 지원학교를 정하기 전에는 최종 제출·AI 도움받기·AI 체크리스트·자소서 기반 예상질문을 할 수 없습니다(학생 현황 › 합격·링크 › [입시 정보]에서 정함).</div>` : nothing}
     ${dirty() ? html`<div class="callout al-in" role="status">저장하지 않은 고친 글이 있습니다. [저장하기]를 눌러야 학생에게 보입니다.</div>` : nothing}`;
 }
 

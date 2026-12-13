@@ -32,7 +32,7 @@ const other = (k: SciKind): SciKind => (k === "gifted" ? "sci" : "gifted");
 /** 지금 고른 구분의 지원학교 */
 export const schoolOf = (r: Row, k: SciKind = L.kind) => (k === "gifted" ? r.gifted_school : r.target_school);
 /** 링크·문자가 없는 학생(원본 '-') */
-const noLink = (r: Row) => r.is_reference || r.track_status !== "active" || r.student_status !== "active";
+export const noLink = (r: Row) => r.is_reference || r.track_status !== "active" || r.student_status !== "active";
 
 /** 합불 자동 저장 상태(공용 저장 표시, 화면_기준 4-5): 서버가 답한 뒤에만 '저장됨'. n = 보내고 답을 기다리는 수 */
 const PS = { st: "" as SaveSt, n: 0, err: "", retry: null as (() => void) | null };
@@ -43,7 +43,7 @@ export const passSave = (): TemplateResult | typeof nothing => saveState(PS.st, 
 
 /** baseVer = 사람이 값을 고를 때 화면에 있던 줄의 ver. [저장 안 됨]으로 다시 보낼 때도 이 값을 그대로 보낸다 —
  *  실패와 다시 보내기 사이에 다른 선생님이 같은 학생 합불을 바꿨으면 서버 ver 검사(409)가 잡아 남의 값을 덮지 않는다(PR #110 검수 중간) */
-async function savePass(app: App, r: Row, k: PassKey, v: string, baseVer: number = r.ver): Promise<void> {
+export async function savePass(app: App, r: Row, k: PassKey, v: string, baseVer: number = r.ver): Promise<void> {
   PS.n++; PS.st = "saving"; PS.err = ""; PS.retry = null; app.redraw();
   try {
     const p = await api<Pick<Row, "ver" | PassKey>>("admPassSave", { track_id: r.track_id, key: k, value: v, ver: baseVer });
@@ -97,26 +97,27 @@ function passCell(app: App, r: Row, k: PassKey): TemplateResult {
 }
 
 /** 서버에서 링크 값 → 주소(지금 사이트 주소 + ?student=값) */
-async function linkOf(r: Row, o: { renew?: boolean; sms?: boolean } = {}): Promise<{ url: string; notice: string; until: string }> {
-  const t = await api<{ token: string; notice: string; expires_at?: string }>("admLink", { track_id: r.track_id, ...o });
-  return { url: essayLink(location.origin + location.pathname, t.token), notice: t.notice, until: ymd(t.expires_at) };
+export async function linkOf(r: Row, o: { renew?: boolean; sms?: boolean } = {}): Promise<{ url: string; notice: string; until: string; head?: string }> {
+  const t = await api<{ token: string; notice: string; expires_at?: string; sms_head?: string }>("admLink", { track_id: r.track_id, ...o });
+  return { url: essayLink(location.origin + location.pathname, t.token), notice: t.notice, until: ymd(t.expires_at), head: t.sms_head };
 }
 /** 링크가 열리는 마지막 날(서버 expires_at, 공용 날짜 형식) — 복사 알림 끝에 붙인다 */
-const untilNote = (until: string) => (until ? ` 이 링크는 ${until}까지 열립니다.` : "");
-async function copy(text: string, ok: string): Promise<void> {
+export const untilNote = (until: string) => (until ? ` 이 링크는 ${until}까지 열립니다.` : "");
+export async function copy(text: string, ok: string): Promise<void> {
   try { await navigator.clipboard.writeText(text); toast(ok, "ok"); } catch { toast("복사하지 못했습니다. 브라우저의 클립보드 권한을 확인해 주세요.", "bad"); }
 }
-async function copyLink(r: Row): Promise<void> {
+export async function copyLink(r: Row): Promise<void> {
   try { const l = await linkOf(r); await copy(l.url, "배포용 개별 링크가 복사되었습니다." + untilNote(l.until)); } catch (e) { toast(errMsg(e), "bad"); }
 }
-async function copySms(app: App, r: Row): Promise<void> {
+export async function copySms(app: App, r: Row): Promise<void> {
   try {
     const l = await linkOf(r, { sms: true });
-    await copy(smsText(cn(app, r.center_id), r.name, l.url, l.notice), "배포용 문자 내용과 링크가 복사되었습니다. 카카오톡이나 문자 앱에 붙여넣기 하세요." + untilNote(l.until));
+    // 작업공간 B: 머리말은 설정 글(sms_head, 코드에 기관 글자를 적지 않음 — 54번 E-8 ②)
+    await copy(smsText(cn(app, r.center_id), r.name, l.url, l.notice, l.head !== undefined ? { head: l.head } : undefined), "배포용 문자 내용과 링크가 복사되었습니다. 카카오톡이나 문자 앱에 붙여넣기 하세요." + untilNote(l.until));
   } catch (e) { toast(errMsg(e), "bad"); }
 }
 /** 입시 관리 끝내기 결과 알림(서버 links_closed = 막은 학생 링크 수). 같은 학생의 다른 학년도 입시 관리가 남아 있으면 링크는 그대로 열린다(링크는 학생 단위) */
-function hideNote(r: Row, hide: boolean, closed: number): string {
+export function hideNote(r: Row, hide: boolean, closed: number): string {
   if (!hide) return "다시 관리합니다. 막힌 링크는 되살아나지 않으니 링크를 새로 복사해 보내 주세요.";
   if (closed > 0) return `입시 관리를 끝냈습니다. 학생 링크 ${closed}개를 막았습니다.`;
   const other = (L.data?.rows ?? []).some((x) => x.student_id === r.student_id && x.track_id !== r.track_id && x.track_status === "active");

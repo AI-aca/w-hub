@@ -39,7 +39,8 @@ export function iqCols(app: App): Col<Row>[] {
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "—";
   return [
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
-    { key: "c", label: "센터", value: (r) => cn(r.center_id) },
+    // 작업공간 B(외고·국제고)는 센터 1곳 — 센터 칸 없음(학급·담당·공통과제 칸은 foreign_list.ts foIqCols 가 더함)
+    ...(app.ws === "yonsei" ? [] : [{ key: "c", label: "센터", value: (r: Row) => cn(r.center_id) }]),
     { key: "n", label: "학생 이름", value: (r) => label(r), cell: (r) => html`<b>${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}` },
     { key: "s", label: "현재 학교", value: (r) => sch(r.school_name) },
     { key: "t", label: "지원학교", value: (r) => r.target_school || "", cell: (r) => r.target_school || html`<span class="note">미정</span>` },

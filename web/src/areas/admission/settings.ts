@@ -17,17 +17,22 @@ import { deniedMain } from "../../shell/denied";
 import { head } from "../../shell/layout";
 import { rejected, sciSetCards, setSaveState, svSet } from "./sciset";
 import { grow } from "../../shared/ui/textbox";
+import { asgSettingsTab } from "./assignments";
+import { ciqSettingsTab } from "./common_iq";
 
 interface Cut { min: number | null; label: string }
 interface PromptRow { key: string; name: string; version: number; created_at: string | null; chars: number; by_name: string }
 interface Scoring { target: number; cutoffs: Cut[] }
-interface SettingsResp { scoring: Scoring; scoring_saved: boolean; scoring_at: string | null; prompts: PromptRow[] }
+/** scoring = null: 작업공간 B(외고·국제고) — 400점 목표·구간이 없음(7단계) */
+interface SettingsResp { scoring: Scoring | null; scoring_saved: boolean; scoring_at: string | null; prompts: PromptRow[] }
 interface Hist { version: number; created_at: string; note: string; chars: number; by_name: string }
 interface PromptResp { key: string; name: string; version: number; current: number; content: string; history: Hist[] }
 
 const S = {
   ws: "", data: null as SettingsResp | null, err: "", loading: false,
   target: "", cuts: [] as { min: string; label: string }[], sMsg: "", sOk: false, sBusy: false,
+  /** 작업공간 B 설정 갈래: 기본(지시문·자소서 문항·문자) · 공통과제 · 공통면접질문 */
+  tab: "base" as "base" | "asg" | "ciq",
   key: "pdf", p: null as PromptResp | null, text: "", note: "", pMsg: "", pOk: false, pBusy: false, pErr: "",
 };
 /** 지금 버전을 열어 두고 글을 고쳤는데 저장하지 않음 */
@@ -39,7 +44,7 @@ async function load(app: App): Promise<void> {
   try {
     const d = await api<SettingsResp>("admSettings");
     S.data = d; S.err = "";
-    putScoring(d.scoring);
+    if (d.scoring) putScoring(d.scoring);
     await loadPrompt(app, S.key);
   } catch (e) { S.err = errMsg(e); }
   S.loading = false;
@@ -120,6 +125,14 @@ export function settingsMain(app: App): TemplateResult {
   if (!S.data && !S.loading && !S.err) void load(app);
   if (S.err) return html`${hd}<div class="content"><div class="card"><div class="empty">${S.err}</div></div></div>`;
   if (!S.data) return html`${hd}<div class="loading">불러오는 중…</div>`;
+  // 작업공간 B(외고·국제고, 7단계): 400점 목표·구간 카드 없음 · 공통과제·공통면접질문 갈래를 더함(54번 E-6·E-11)
+  if (app.ws === "yonsei") {
+    const tab = (k: typeof S.tab, l: string) => html`<button role="tab" aria-selected=${S.tab === k ? "true" : "false"} class=${S.tab === k ? "on" : ""} @click=${() => { S.tab = k; app.redraw(); }}>${l}</button>`;
+    return html`${hd}<div class="content">
+      <div class="seg" role="tablist" aria-label="설정 갈래" style="margin-bottom:12px">${tab("base", "기본 설정")}${tab("asg", "공통과제")}${tab("ciq", "공통면접질문")}</div>
+      ${S.tab === "asg" ? asgSettingsTab(app) : S.tab === "ciq" ? ciqSettingsTab(app) : html`${splitCard(app)}${elsewhereCard(app)}${promptCard(app)}${sciSetCards(app)}`}
+    </div>`;
+  }
   return html`${hd}<div class="content">
     ${splitCard(app)}
     <div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:14px;align-items:start">
@@ -165,8 +178,8 @@ async function saveScoring(app: App): Promise<void> {
   } catch (e) {
     S.sOk = false; svSet("failed", errMsg(e));
     if (rejected(e)) {
-      putScoring(S.data!.scoring); // 먼저 마지막으로 받은 서버 값으로(다시 읽기도 막혀도 거절된 값이 칸에 남지 않게)
-      if ((e as ApiError).status === 409) try { const d = await api<SettingsResp>("admSettings"); Object.assign(S.data!, { scoring: d.scoring, scoring_saved: d.scoring_saved, scoring_at: d.scoring_at }); putScoring(d.scoring); } catch { /* 다시 읽기 실패 — 아래 안내만 */ }
+      if (S.data!.scoring) putScoring(S.data!.scoring); // 먼저 마지막으로 받은 서버 값으로(다시 읽기도 막혀도 거절된 값이 칸에 남지 않게)
+      if ((e as ApiError).status === 409) try { const d = await api<SettingsResp>("admSettings"); Object.assign(S.data!, { scoring: d.scoring, scoring_saved: d.scoring_saved, scoring_at: d.scoring_at }); if (d.scoring) putScoring(d.scoring); } catch { /* 다시 읽기 실패 — 아래 안내만 */ }
       S.sMsg = (e as ApiError).status === 409 ? "다른 선생님이 목표 점수·구간 기준을 먼저 고쳤습니다. 덮어쓰지 않고 최신 기준을 다시 불러왔습니다. 확인한 뒤 다시 저장하세요." : errMsg(e);
     } else S.sMsg = errMsg(e);
   }

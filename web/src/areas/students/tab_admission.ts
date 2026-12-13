@@ -22,8 +22,14 @@ function results(r: AdmTrack["results"]): TemplateResult {
   return html`${gifted ? html`<div>영재학교${r.gifted_school ? ` (${r.gifted_school})` : ""} ${steps(r.gifted_1st, r.gifted_2nd, r.gifted_final)}</div>` : nothing}${sci ? html`<div>과학고 ${steps(r.result_1st, r.result_2nd, r.result_final)}</div>` : nothing}`;
 }
 
-function trackCard(app: App, sid: string, t: AdmTrack): TemplateResult {
-  const d = t.last_diag, e = t.essay, iq = t.interview;
+/** 작업공간 B(외고·국제고, 7단계) 등록 줄에만 오는 칸: 학급·담당 1칸·160점 동점자 글자·🚨 */
+type FoTrack = AdmTrack & { teacher_name?: string; class_group?: string; tb_string?: string; alert?: boolean };
+const UNSET = "지원학교 미정";
+/** 외고·국제고 160점 글자 — 입시 화면 목록과 같은 모양('158.8 점 (A-B-미정-A) 🚨') */
+const foScore = (total: number, tb: string, alert: boolean) => `${total.toFixed(1).replace(".0", "")} 점 (${tb.split("-").slice(0, 4).join("-")})${alert ? " 🚨" : ""}`;
+
+function trackCard(app: App, sid: string, t: FoTrack): TemplateResult {
+  const d = t.last_diag, e = t.essay, iq = t.interview, fo = app.ws === "yonsei";
   const tid = String(t.track_id);
   const g = d?.gate ? GATE[d.gate] : undefined;
   return html`<div class="card" style="margin-bottom:14px" data-testid="stu-adm-track"><div class="ch">
@@ -34,18 +40,24 @@ function trackCard(app: App, sid: string, t: AdmTrack): TemplateResult {
       <div class="sp"></div><a class="btn sm" href=${href(app.ws, "admission", sid)}>입시 화면에서 보기</a></div>
     <div class="cb">
       <ul class="tl">
-        <li><div class="d">지원학교</div><div class="t">${t.target_school || "-"}${t.math_teacher || t.science_teacher ? html` <span class="note">· 수학 ${t.math_teacher || "-"} · 과학 ${t.science_teacher || "-"}</span>` : nothing}</div></li>
+        ${fo ? html`<li><div class="d">지원학교</div><div class="t">${t.target_school && t.target_school !== UNSET ? t.target_school : html`<span class="chip bad">미지정</span>`}
+          <span class="note">· 담당 ${t.teacher_name || "-"} · 학급 ${t.class_group || "미정"}</span></div></li>
+        <li><div class="d">합격 단계</div><div class="t">${t.results.result_1st || t.results.result_final
+          ? html`서류 전형 ${res(t.results.result_1st)} · 최종 합격 ${res(t.results.result_1st === "불" ? "불" : t.results.result_final)}` : html`<span class="note">아직 결과 없음</span>`}</div></li>
+        <li><div class="d">생기부 점수</div><div class="t">${d && d.engine === "foreign" && d.total != null
+          ? html`<b style=${t.alert ? "color:var(--bad)" : ""}>${foScore(d.total, t.tb_string ?? "", t.alert === true)}</b> <span class="note">${dt(ymd(d.created_at))} 채점</span>`
+          : html`<span class="note">채점 전</span>`}</div></li>` : html`<li><div class="d">지원학교</div><div class="t">${t.target_school || "-"}${t.math_teacher || t.science_teacher ? html` <span class="note">· 수학 ${t.math_teacher || "-"} · 과학 ${t.science_teacher || "-"}</span>` : nothing}</div></li>
         <li><div class="d">합격 단계</div><div class="t">${results(t.results)}</div></li>
         <li><div class="d">최근 진단</div><div class="t">${d
           ? html`${STAGE_KO[d.stage] ?? d.stage} · 총점 ${d.total ?? "-"} ${g ? html`<span class="chip ${g[1]}">${g[0]}</span>` : nothing} <span class="note">${dt(ymd(d.created_at))}</span>`
-          : html`<span class="note">진단 전 · 생기부 파일 ${t.files}개</span>`}</div></li>
+          : html`<span class="note">진단 전 · 생기부 파일 ${t.files}개</span>`}</div></li>`}
         <li><div class="d">자소서</div><div class="t">${e
           ? html`${e.status}${e.locked ? html` <span class="chip warn">잠금</span>` : nothing}${e.progress ? html` · ${e.progress.percent}% (${e.progress.written}/${e.progress.limit}자)` : nothing}${e.teacher_edits ? html` · 선생님 고침 ${e.teacher_edits}번` : nothing}
               <a class="btn sm" style="margin-left:8px" href=${href(app.ws, "admission", sid, "essay", tid)}>자소서 보기</a>`
           : html`<span class="note">아직 없음</span>`}</div></li>
-        <li><div class="d">예상질문</div><div class="t">${iq?.sets
+        <li><div class="d">면접</div><div class="t">${iq?.sets
           ? html`${(["ps", "record"] as const).filter((k) => iq.sets?.[k]).map((k, i) => html`${i ? " · " : ""}${IQ_KO[k]} ${iq.sets![k]!.count}개${iq.answered?.[k] ? ` (답 ${iq.answered[k]}개)` : ""}`)}
-              <a class="btn sm" style="margin-left:8px" href=${href(app.ws, "admission", sid, "interview", tid)}>예상질문 보기</a>`
+              <a class="btn sm" style="margin-left:8px" href=${href(app.ws, "admission", sid, "interview", tid)}>면접 보기</a>`
           : html`<span class="note">${iq?.running?.length ? "만드는 중" : "아직 없음"}</span>`}</div></li>
       </ul>
     </div></div>`;

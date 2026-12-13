@@ -1,0 +1,138 @@
+// 입시 › 모의면접 일정 — 작업공간 B(외고·국제고) 입력 권한 이상 전용(학생 링크 없음). 7단계 PR 7-B(54번 E-16~E-18, 원본 옛 외고 사이트 mock_iv.js).
+//   조건 줄 = 입시 학년도. 본문 = 확인 필요(서버 computeWarnings 5가지) · 학교별 실제 면접일(글자, 예 '10/18') · 날짜마다 칸 표(시각 × 면접관).
+//   칸: 학생을 고르면 바로 저장(차수 1차/2차는 서버가 자동). 같은 칸에 두 사람이 동시에 넣으면 한 사람만 — 늦은 쪽은 409 안내 후 새로 불러옴(덮어쓰지 않음).
+//   날짜: [+ 날짜 추가]·[날짜 고치기](칸 길이 20/30분·휴식 칸·면접관). 학생이 든 칸이 사라지게 고치면 서버가 거절(쉬운 말 안내). [삭제]는 확인 창(그 날 칸도 함께 삭제).
+//   숨긴 학생(끝낸 등록·보관)은 '이름 (숨김)'으로 보이고 새로 고를 목록에는 넣지 않는다(E-18). 칸 시각 계산은 서버와 한 파일(fowords slotTimes·dayLabel).
+import { html, nothing, type TemplateResult } from "lit-html";
+import { api, ApiError } from "../../shared/core/api";
+import { href } from "../../shared/core/route";
+import { ask, errMsg, nw, openDialog, toast } from "../../shared/ui/ui";
+import { saveState, type SaveSt } from "../../shared/ui/save_state";
+import type { App } from "../../shell/app";
+import { can } from "../../shell/app";
+import { cf, condBar, head } from "../../shell/layout";
+import { deniedMain } from "../../shell/denied";
+import { L, label } from "./state";
+import { dayLabel, slotTimes } from "./fowords";
+
+interface Day { id: number; school_year: number; day_date: string; category: string; start_time: string; end_time: string; slot_minutes: number; breaks: string[]; interviewers: string[]; ver: number; times: string[] }
+interface Slot { id: number; day_id: number; slot_time: string; interviewer: string; student_id: string; round: number; ver: number }
+interface Stu { id: string; name: string; name_no: number; hidden: boolean; target_school: string; other_center?: boolean }
+interface Resp { school_year: number; days: Day[]; slots: Slot[]; students: Stu[]; schools: { school_name: string; actual_date: string; ver: number }[]; school_names: string[]; warnings: string[]; warn_cells: number[] }
+
+const M = { ws: "", year: "", data: null as Resp | null, err: "", loading: false, st: "" as SaveSt, msg: "", busy: false };
+const thisYear = () => String(new Date().getFullYear() + 1);
+const yearOf = () => M.year || String(L.data?.years[0]?.school_year ?? thisYear());
+
+async function load(app: App): Promise<void> {
+  M.loading = true; app.redraw();
+  try { M.data = await api<Resp>("admMockGet", { school_year: Number(yearOf()) }); M.err = ""; } catch (e) { M.err = errMsg(e); }
+  M.loading = false; app.redraw();
+}
+/** 저장 하나(칸·날짜·면접일): 서버가 답한 뒤에만 '저장됨'. 409 면 남의 값을 덮지 않고 새로 불러와 알린다 */
+async function run(app: App, fn: () => Promise<unknown>, ok: string): Promise<boolean> {
+  M.busy = true; M.st = "saving"; M.msg = ""; app.redraw();
+  try { await fn(); M.st = "saved"; M.msg = ok; return true; } catch (e) {
+    M.st = "failed"; M.msg = errMsg(e);
+    toast(e instanceof ApiError && e.status === 409 ? `${M.msg} 최신 일정을 다시 불러왔습니다.` : M.msg, "bad");
+    return false;
+  } finally { M.busy = false; await load(app); }
+}
+
+const stuName = (s: Stu | undefined) => (!s ? "(알 수 없는 학생)" : s.other_center ? "(다른 센터 학생)" : `${label(s)}${s.hidden ? " (숨김)" : ""}`);
+
+export function mockMain(app: App): TemplateResult {
+  if (!can(app, "admission", "editor")) return deniedMain({ kind: "perm", msg: "모의면접 일정은 입시 입력 권한이 있는 선생님만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.", go: { href: href(app.ws, "admission"), label: "학생 현황으로 가기" } });
+  if (M.ws !== app.ws) Object.assign(M, { ws: app.ws, year: "", data: null, err: "", st: "" });
+  if ((!M.data || String(M.data.school_year) !== yearOf()) && !M.loading && !M.err) void load(app);
+  const years = [...new Set([...(L.data?.years ?? []).map((y) => String(y.school_year)), yearOf()])].sort().reverse();
+  const cond = condBar(app, { summary: `입시 ${yearOf()}학년도`, body: cf(html`<select class="sel" aria-label="입시 학년도" .value=${yearOf()}
+    @change=${(e: Event) => { M.year = (e.target as HTMLSelectElement).value; M.data = null; M.err = ""; app.redraw(); }}>
+    ${years.map((y) => html`<option value=${y} ?selected=${y === yearOf()}>입시 ${y}학년도</option>`)}</select>`) });
+  const hd = head({ title: "모의면접 일정", cond, save: saveState(M.st, { detail: M.msg }),
+    chips: M.data ? html`<span class="chip">날짜 ${M.data.days.length}일</span><span class="chip">배정 ${M.data.slots.length}칸</span>` : undefined,
+    primary: html`<button class="btn pri" ?disabled=${M.busy || !M.data} @click=${() => dayDialog(app, null)}>+ 날짜 추가</button>` });
+  if (M.err) return html`${hd}<div class="content"><div class="card"><div class="empty">${M.err}</div></div></div>`;
+  if (!M.data) return html`${hd}<div class="loading">불러오는 중…</div>`;
+  const d = M.data;
+  return html`${hd}<div class="content">
+    <p class="note" style="margin:0 0 8px">날짜마다 칸(시각 × 면접관)에 학생을 고르면 바로 저장됩니다. 1차·2차는 자동으로 정해집니다(그 학생의 다른 칸에 1차만 있으면 2차). 학생 화면에는 보이지 않습니다.</p>
+    ${d.warnings.length ? html`<div class="callout al-in" role="alert" aria-label="확인 필요"><b>확인 필요 ${d.warnings.length}건</b>
+      <ul style="margin:6px 0 0;padding-left:18px">${d.warnings.map((w) => html`<li>${w}</li>`)}</ul></div>` : nothing}
+    ${schoolsCard(app, d)}
+    ${d.days.length ? d.days.map((x) => dayCard(app, d, x)) : html`<div class="card"><div class="empty">${yearOf()}학년도 모의면접 날짜가 없습니다. 위 [+ 날짜 추가]를 누르세요.</div></div>`}
+  </div>`;
+}
+
+/** 학교별 실제 면접일(글자). 칸을 떠나면 저장 — 모의면접이 실제 면접일 당일이거나 뒤면 '확인 필요'에 나온다 */
+function schoolsCard(app: App, d: Resp): TemplateResult {
+  const names = [...new Set([...d.school_names, ...d.schools.map((s) => s.school_name)])];
+  if (!names.length) return html`${nothing}`;
+  return html`<div class="card" style="margin-bottom:12px" aria-label="실제 면접일"><div class="ch"><h3>학교별 실제 면접일</h3><span class="note">예: 10/18. 모의면접이 이날이거나 뒤면 '확인 필요'에 나옵니다.</span></div>
+    <div class="tbox"><table class="t"><thead><tr><th>지원학교</th><th>실제 면접일</th></tr></thead><tbody>
+      ${names.map((n) => { const s = d.schools.find((x) => x.school_name === n); return html`<tr><td>${nw(n)}</td>
+        <td><input class="sel" style="max-width:220px" maxlength="40" aria-label=${`${n} 실제 면접일`} .value=${s?.actual_date ?? ""} ?disabled=${M.busy}
+          @change=${(e: Event) => void run(app, () => api("admMockSchoolSave", { school_year: d.school_year, school_name: n, actual_date: (e.target as HTMLInputElement).value, ver: s?.ver ?? 0 }), `${n} 실제 면접일을 저장했습니다.`)}></td></tr>`; })}
+    </tbody></table></div></div>`;
+}
+
+function dayCard(app: App, d: Resp, x: Day): TemplateResult {
+  const slotAt = (t: string, who: string) => d.slots.find((s) => s.day_id === x.id && s.slot_time === t && s.interviewer === who);
+  const warn = new Set(d.warn_cells), byId = new Map(d.students.map((s) => [s.id, s]));
+  const pick = d.students.filter((s) => !s.hidden && !s.other_center);
+  const cell = (t: string, who: string) => {
+    if (x.breaks.includes(t)) return html`<td><span class="chip">휴식</span></td>`;
+    const s = slotAt(t, who), cur = s ? byId.get(s.student_id) : undefined;
+    const opts = cur && !pick.includes(cur) ? [cur, ...pick] : pick;
+    return html`<td style=${s && warn.has(s.id) ? "outline:2px solid var(--warn);outline-offset:-2px" : ""}>
+      <span style="display:inline-flex;gap:4px;align-items:center;white-space:nowrap">
+      <select class="sel" style="width:150px" aria-label=${`${dayLabel(x.day_date)} ${t} ${who} 학생`} ?disabled=${M.busy}
+        @change=${(e: Event) => void run(app, () => api("admMockSlotSave", { day_id: x.id, slot_time: t, interviewer: who, slot_id: s?.id ?? "", ver: s?.ver ?? 0, student_id: (e.target as HTMLSelectElement).value }), "칸을 저장했습니다.")}>
+        <option value="" ?selected=${!s}>빈 칸</option>
+        ${opts.map((o) => html`<option value=${o.id} ?selected=${s?.student_id === o.id}>${stuName(o)}${o.target_school ? ` · ${o.target_school}` : ""}</option>`)}
+        ${s && !cur ? html`<option value=${s.student_id} selected>${stuName(undefined)}</option>` : nothing}</select>
+      ${s ? html`<span class=${s.round === 2 ? "chip info" : "chip"}>${s.round}차</span>` : nothing}</span></td>`;
+  };
+  return html`<div class="card" style="margin-bottom:12px" aria-label=${`${dayLabel(x.day_date)} 모의면접`}><div class="ch">
+      <h3>${nw(dayLabel(x.day_date))}${x.category ? ` · ${x.category}` : ""}</h3>
+      <span class="note">${x.start_time}~${x.end_time} · ${x.slot_minutes}분 칸 · 면접관 ${x.interviewers.length}명</span><div class="sp"></div>
+      <button class="btn sm" ?disabled=${M.busy} @click=${() => dayDialog(app, x)}>날짜 고치기</button>
+      <button class="btn sm bad" ?disabled=${M.busy} @click=${() => delDay(app, d, x)}>삭제</button></div>
+    <div class="tbox"><table class="t"><thead><tr><th>시각</th>${x.interviewers.map((w) => html`<th>${w}</th>`)}</tr></thead><tbody>
+      ${x.times.map((t) => html`<tr><td>${nw(t)}</td>${x.interviewers.map((w) => cell(t, w))}</tr>`)}
+    </tbody></table></div></div>`;
+}
+
+async function delDay(app: App, d: Resp, x: Day): Promise<void> {
+  const n = d.slots.filter((s) => s.day_id === x.id).length;
+  if (!await ask("모의면접 날짜 삭제", `${dayLabel(x.day_date)} 모의면접 날짜를 삭제할까요?${n ? ` 이 날 배정한 학생 칸 ${n}개도 함께 삭제됩니다.` : ""}`, "삭제")) return;
+  await run(app, () => api("admMockDayDelete", { id: x.id, ver: x.ver }), "삭제했습니다.");
+}
+
+/** 날짜 추가·고치기 창: 날짜·구분·시작·끝·칸 길이·휴식 칸(칸 시각 중 고름)·면접관(쉼표로 나눔) */
+function dayDialog(app: App, x: Day | null): void {
+  const f = { date: x?.day_date ?? "", cat: x?.category ?? "", start: x?.start_time ?? "09:00", end: x?.end_time ?? "12:00", min: String(x?.slot_minutes ?? 30),
+    breaks: new Set(x?.breaks ?? []), who: (x?.interviewers ?? ["면접관 1"]).join(", "), err: "", busy: false };
+  const times = () => slotTimes({ start_time: f.start, end_time: f.end, slot_minutes: Number(f.min) });
+  const inp = (lab: string, type: string, v: string, set: (s: string) => void) => html`<label class="fld"><span>${lab}</span>
+    <input type=${type} aria-label=${lab} .value=${v} @input=${(e: Event) => set((e.target as HTMLInputElement).value)}></label>`;
+  openDialog(x ? "날짜 고치기" : "모의면접 날짜 추가", (close, redraw) => html`<div class="db" style="display:grid;gap:10px;min-width:min(440px,80vw)">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:8px">
+      ${inp("날짜", "date", f.date, (s) => { f.date = s; })}${inp("구분(선택)", "text", f.cat, (s) => { f.cat = s; })}
+      ${inp("시작", "time", f.start, (s) => { f.start = s; redraw(); })}${inp("끝", "time", f.end, (s) => { f.end = s; redraw(); })}
+      <label class="fld"><span>칸 길이</span><select class="sel" aria-label="칸 길이" .value=${f.min} @change=${(e: Event) => { f.min = (e.target as HTMLSelectElement).value; redraw(); }}>
+        <option value="20" ?selected=${f.min === "20"}>20분</option><option value="30" ?selected=${f.min === "30"}>30분</option></select></label></div>
+    <div class="fld"><span>휴식 칸(누르면 휴식)</span><div style="display:flex;flex-wrap:wrap;gap:6px">${times().length ? times().map((t) => html`<label class="chk"><input type="checkbox" .checked=${f.breaks.has(t)}
+      @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) f.breaks.add(t); else f.breaks.delete(t); }}>${t}</label>`) : html`<span class="note">시작·끝 사이에 칸이 없습니다.</span>`}</div></div>
+    <label class="fld"><span>면접관(쉼표로 나눔, 20명까지)</span><input aria-label="면접관" maxlength="400" .value=${f.who} @input=${(e: Event) => { f.who = (e.target as HTMLInputElement).value; }}></label>
+    ${f.err ? html`<div class="note" role="alert" style="color:var(--bad)">${f.err}</div>` : nothing}</div>
+    <div class="df"><button class="btn" @click=${close}>닫기</button><button class="btn pri" ?disabled=${f.busy} @click=${async () => {
+      f.busy = true; f.err = ""; redraw();
+      try {
+        await api("admMockDaySave", { ...(x ? { id: x.id, ver: x.ver } : {}), school_year: Number(yearOf()), day_date: f.date, category: f.cat, start_time: f.start, end_time: f.end,
+          slot_minutes: Number(f.min), breaks: times().filter((t) => f.breaks.has(t)), interviewers: f.who.split(",").map((s) => s.trim()).filter(Boolean) });
+        M.st = "saved"; M.msg = "날짜를 저장했습니다."; toast("저장했습니다.", "ok"); close(); await load(app);
+      } catch (e) { f.err = errMsg(e); if (e instanceof ApiError && e.status === 409) void load(app); }
+      f.busy = false; redraw();
+    }}>저장</button></div>`);
+}

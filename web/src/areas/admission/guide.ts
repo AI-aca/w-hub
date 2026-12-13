@@ -7,6 +7,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
+import { foGuideMain } from "./foreign_guide";
 
 type Item = TemplateResult | string;
 const sec = (t: string, items: Item[], warn?: string) => html`<div class="card" style="margin-bottom:12px"><div class="cb">
@@ -17,6 +18,7 @@ const part = (t: string) => html`<h2 style="font-size:14px;font-weight:800;margi
 const c = (t: string) => html`<code>${t}</code>`;
 
 export function guideMain(app: App): TemplateResult {
+  if (app.ws === "yonsei") return foGuideMain(app); // 작업공간 B(외고·국제고, 7단계) 안내는 따로
   const editor = can(app, "admission", "editor"), admin = can(app, "admission", "admin");
   const teacher = html`${part("선생님 사용 안내")}
     ${sec("1. 학생 목록", [
@@ -67,7 +69,7 @@ export function guideMain(app: App): TemplateResult {
       html`<b>뷰어·PDF:</b> ${c("인쇄·PDF로 저장")}을 누르고 인쇄 창에서 'PDF로 저장'을 고르면 PDF가 됩니다. 저장하지 않은 글은 나오지 않습니다.`])}
     ${sec("7. 예상질문과 채점 근거", [
       html`<b>목록:</b> 학생 목록 표 위 ${c("예상질문")}을 누르면 생기부 기반·자소서 기반 예상질문이 있는지('미생성' 또는 ${c("답변 확인")})와 질문 수·학생 답 수가 나옵니다.`,
-      html`<b>보기:</b> 학생 한 명 › ${c("예상질문")} 탭에서 종류를 고르고 왼쪽 질문을 누르면 면접 질문·출제 의도·꼬리 질문과 학생 답이 나옵니다. 학생 답은 학생이 링크 화면에서 쓰고, 선생님 화면에서는 읽기만 합니다.`,
+      html`<b>보기:</b> 학생 한 명 › ${c("면접")} 탭에서 종류를 고르고 왼쪽 질문을 누르면 면접 질문·출제 의도·꼬리 질문과 학생 답이 나옵니다. 학생 답은 학생이 링크 화면에서 쓰고, 선생님 화면에서는 읽기만 합니다.`,
       html`<b>만들기(관리):</b> 자소서 기반은 자소서가 '최종제출'이어야, 생기부 기반은 생기부를 글자로 바꾼 뒤에 만들 수 있습니다. 이미 있으면 ${c("다시 만들기")} — 기존 질문이 새 질문으로 바뀌고 되돌릴 수 없으며 AI 요금이 한 번 더 들어 확인 창을 거칩니다. 창을 닫아도 계속 만들어집니다.`,
       html`<b>전체 초기화(관리):</b> 그 종류 질문과 그 질문들에 학생이 쓴 답이 함께 삭제됩니다. 확인 창에 삭제될 개수가 나옵니다.`,
       html`<b>인쇄·PDF:</b> 질문·꼬리 질문과 학생 답을 한 표로 인쇄합니다(출제 의도는 빠짐).`,

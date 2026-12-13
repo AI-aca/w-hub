@@ -11,13 +11,19 @@ import { errMsg } from "../../shared/ui/ui";
 import { essayHome, essayPage } from "./stuessay";
 import { iqHome } from "./stuiq";
 import { helpPage, matPage } from "./stumore";
+import { stuAsgPage } from "./assignments";
 import "./stu.css";
 
 export type Menu = "ps" | "interview" | "guide" | "exam" | "help";
 const MENUS: [Menu, string][] = [["ps", "자기소개서"], ["interview", "예상질문 연습"], ["guide", "입학요강"], ["exam", "기출문제"], ["help", "사용안내"]];
+/** 작업공간 B(외고·국제고, 7단계): 4개 — 기출문제 없음, 예상질문 연습에 공통과제를 더해 '과제 및 예상질문 연습'(54번 E-6·E-12) */
+const FO_MENUS: [Menu, string][] = [["ps", "자기소개서"], ["interview", "과제 및 예상질문 연습"], ["guide", "입학요강"], ["help", "사용안내"]];
+export const isFoHome = (h: Home | null): boolean => h?.ws === "yonsei";
 export interface Home {
   student: { name: string; school_name: string; center: string }; school_year: number; target: string; essay_status: string; locked: boolean;
   progress: { written: number; limit: number; percent: number } | null; math_teacher: string; science_teacher: string; interviews: Partial<Record<"ps" | "record", number>>;
+  /** 서버가 정한 작업공간 · 작업공간 B 만: 담당 1칸·학급·그 학년도 공통과제가 있는지·지원학교 미정 */
+  ws?: string; teacher_name?: string; class_group?: string; has_common_assignment?: boolean; undecided?: boolean;
 }
 /** 화면 상태: 링크 · 메뉴 · 첫 화면 자료 · 열린 쪽(자소서 쓰기 / 뷰어) */
 export const ST = { link: "", menu: "ps" as Menu, home: null as Home | null, err: "", page: "" as "" | "edit" | "view", root: null as HTMLElement | null };
@@ -51,7 +57,7 @@ function view(): TemplateResult {
   const h = ST.home;
   return html`<div class="stu">
     <header class="stu-top"><b>W-HUB</b><span class="note">${h.student.name} 학생 · ${h.school_year}학년도 입시</span></header>
-    <nav class="stu-nav" aria-label="학생 메뉴">${MENUS.map(([k, l]) => html`<button class=${ST.menu === k ? "on" : ""} aria-current=${ST.menu === k ? "page" : "false"} @click=${() => go(k)}>${l}</button>`)}</nav>
+    <nav class="stu-nav" aria-label="학생 메뉴">${(isFoHome(h) ? FO_MENUS : MENUS).map(([k, l]) => html`<button class=${ST.menu === k ? "on" : ""} aria-current=${ST.menu === k ? "page" : "false"} @click=${() => go(k)}>${l}</button>`)}</nav>
     <main class="stu-main">${ST.page ? essayPage() : body(h)}</main>
   </div>`;
 }
@@ -59,9 +65,10 @@ function view(): TemplateResult {
 function body(h: Home): TemplateResult {
   switch (ST.menu) {
     case "ps": return html`<h1 class="stu-h">자기소개서</h1>${warning()}${essayHome(h)}`;
-    case "interview": return iqHome(h);
-    case "guide": case "exam": return matPage(ST.menu);
-    default: return helpPage();
+    case "interview": return (isFoHome(h) ? stuAsgPage(sapi, redraw, h.student.name) : null) ?? iqHome(h);
+    case "guide": return matPage(ST.menu, isFoHome(h));
+    case "exam": return isFoHome(h) ? matPage("guide", true) : matPage(ST.menu);
+    default: return helpPage(isFoHome(h));
   }
 }
 

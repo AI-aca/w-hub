@@ -4,12 +4,15 @@
 //   학생 링크 화면과 선생님 자소서 화면(essayside)이 같이 쓴다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { md } from "./mdview";
+import { foChecklistView } from "./foreign_checklist";
 
 interface Item { category?: unknown; status?: unknown; feedback?: unknown }
 interface Data { exclusions?: { found?: unknown; detail?: unknown }; checklist?: Item[] }
 const s = (v: unknown) => (typeof v === "string" ? v : v === undefined || v === null ? "" : String(v));
 
-export function checklistView(body: string): TemplateResult {
+/** foreign = 작업공간 B(외고·국제고): 4범주 13항목 + 배제 사항 두 형식(foreign_checklist.ts) */
+export function checklistView(body: string, foreign = false): TemplateResult {
+  if (foreign) return foChecklistView(body);
   let data: Data | null = null;
   try {
     const v: unknown = JSON.parse(body.replace(/^```(json)?\n?/i, "").replace(/```$/i, "").trim());
