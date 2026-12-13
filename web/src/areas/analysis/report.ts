@@ -4,6 +4,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { type Question, reportFileBase, reportView } from "../../shared/core/paper_calc";
 import { askTheme } from "../../shared/ui/image_save";
+import { openAnalysisPushModal, type PushOutcome } from "../../shared/ui/homepage_push";
 import { errMsg, toast } from "../../shared/ui/ui";
 import { type Band, f1, pc, type Stat } from "../../shared/core/naesin_calc";
 import { href, withQ } from "../../shared/core/route";
@@ -34,6 +35,15 @@ const view = () => reportView(R.qs, R.layout, R.level, A.year, A.grade, (k) => c
 const head = (): PaperHead => ({ school: schoolOf()?.name ?? "", grade: A.grade, sem: A.sem, period: A.period, year: A.year, subject: A.subject, center: centerName(),
   comment: R.paper?.comment ?? "", author: R.paper?.author ?? "" });
 
+/** [홈페이지로 보내기](항목 99): 작업공간 A · 분석 관리 이상만 보임, 저장된 문항이 있고 수학·과학일 때 누를 수 있다. 서버가 저장본으로 다시 조립한다(화면 값은 확인용) */
+const canPush = (app: App): boolean => app.ws === "weiz" && can(app, "analysis", "admin");
+const PUSH_SUBJECTS = ["수학", "과학"];
+function push(): void {
+  const h = head();
+  openAnalysisPushModal({ center: h.center, school: h.school, grade: `${R.level}${A.grade}`, year: A.year, semester: `${A.sem}학기`, exam: `${A.period}고사`, subject: A.subject,
+    questions: R.qs.length, comment: h.comment }, () => api<PushOutcome>("anaPushHomepage", keyArgs()));
+}
+
 async function save(app: App, kind: "png" | "pdf"): Promise<void> {
   if (R.busy) return;
   const t = await askTheme(kind === "png" ? "이미지로 저장" : "PDF로 저장");
@@ -53,6 +63,8 @@ export function reportMain(app: App): TemplateResult {
   if (R.err) return html`<div class="card"><div class="empty">${R.err}</div></div>`;
   if (R.loading || R.key !== key) return html`<div class="loading">불러오는 중…</div>`;
   return html`<div class="an-tools"><span class="sp"></span>
+      ${canPush(app) ? html`<button class="btn" ?disabled=${R.busy || !R.qs.length || !PUSH_SUBJECTS.includes(A.subject)}
+        title=${!R.qs.length ? "저장된 문항이 없습니다" : PUSH_SUBJECTS.includes(A.subject) ? "홈페이지 검토 대기로 보냅니다" : "홈페이지에는 수학·과학만 보낼 수 있습니다"} @click=${push}>홈페이지로 보내기</button>` : nothing}
       <button class="btn" ?disabled=${R.busy} @click=${() => void save(app, "png")}>이미지로 저장</button>
       <button class="btn pri" ?disabled=${R.busy} @click=${() => void save(app, "pdf")}>PDF로 저장</button></div>
     ${reportScreen(view(), R.qs, head())}${scoresCard(app)}`;
