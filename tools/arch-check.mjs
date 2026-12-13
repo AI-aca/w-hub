@@ -4,10 +4,12 @@
 //   node tools/arch-check.mjs            저장소 전체 검사
 //   node tools/arch-check.mjs --self     위반 표본(tools/arch-samples)이 모두 걸리는지, 정상 표본(ok.*)은 안 걸리는지 확인
 //   node tools/arch-check.mjs --public-names-counts   공개 금지 낱말의 지금 줄 수(파일·낱말 번호별, 기준선을 낮출 때 참고)
+// 다른 도구에서 쓰기: import { pnMask } from "./arch-check.mjs" (공개 출력 가리기). 불러오기만 하면 검사를 돌리지 않는다.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as sql from "./sql-scan.mjs";
+import { checkEncoding, TEXT_FILE } from "./encoding-check.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const walk = (d) => readdirSync(d).flatMap((f) => {
@@ -390,72 +392,96 @@ function publicNames({ files, baseline, cap = PUBLIC_NAMES_CAP }) {
   return errs;
 }
 const pnRead = (f) => { const b = readFileSync(join(ROOT, f)); return b.includes(0) ? null : [f, b.toString("utf8")]; };
+/** 공개 출력 가리기: 금지 낱말(기관·센터·옛 저장소·기관 메일)과 실제 휴대폰 번호를 [가림:번호] 로 바꾼다(가상 번호는 그대로).
+ *  가린 글은 pnScan 에 한 줄도 걸리지 않아야 한다 — --self 가 public-names 표본 전부로 확인한다. tools/quality-facts.mjs 가 쓴다 */
+export const pnMask = (text) => PN_TERMS.reduce((s, t) => (t.re
+  ? s.replace(new RegExp(t.re.source, t.re.flags.replace("g", "") + "g"), `[가림:${t.id}]`)
+  : s.replace(PN_PHONE, (m, mid, tail) => (pnFakePhone(mid, tail) ? m : `[가림:${t.id}]`))), pnNorm(text));
 
-if (process.argv.includes("--self")) {
-  // 하위 폴더까지(walk) — 표본을 폴더로 묶어도 EISDIR 로 멈추지 않게(PR #99 검수 낮음 3). 판정은 파일 이름(f)으로 한다
-  let bad = 0;
-  const list = walk(join(ROOT, "tools/arch-samples"));
-  for (const p of list) {
-    const f = basename(p), src = readFileSync(p, "utf8");
-    // public-names 표본(*.json, 이름에 public-names): { files: { 경로: 글 }, baseline: 기준선 파일 모양, cap: 상한(없으면 기준선 합계), expect: 걸려야 할 글 조각 }
-    // 금지 낱말은 표본에도 날글자로 두지 않고 JSON 의 \u 이스케이프로 적는다(파일 글에는 안 보이고 읽을 때 풀림)
-    if (f.endsWith(".json") && f.includes("public-names")) {
-      const s = JSON.parse(src), sums = {};
-      for (const b of Object.values(s.baseline.files ?? {})) for (const [id, n] of Object.entries(b)) sums[id] = (sums[id] ?? 0) + n;
-      const got = publicNames({ files: Object.entries(s.files), baseline: s.baseline, cap: s.cap ?? sums }).map((x) => `[${x.cat}] ${x.text}`);
-      if (f.startsWith("ok.")) { if (got.length) { console.error(`표본 ${f}: 정상인데 public-names 에 걸림: ${got[0]}`); bad++; } }
-      else if (!got.some((x) => x.includes(s.expect))) { console.error(`표본 ${f}: public-names 가 "${s.expect}" 를 잡지 못함(${got.length ? got[0] : "걸린 것 없음"})`); bad++; }
-      continue;
+// 명령줄로 돌릴 때만 검사한다. 다른 도구(tools/quality-facts.mjs)는 불러서 pnMask 만 쓴다
+if (basename(process.argv[1] ?? "") === "arch-check.mjs") {
+  if (process.argv.includes("--self")) {
+    // 하위 폴더까지(walk) — 표본을 폴더로 묶어도 EISDIR 로 멈추지 않게(PR #99 검수 낮음 3). 판정은 파일 이름(f)으로 한다
+    let bad = 0;
+    const list = walk(join(ROOT, "tools/arch-samples"));
+    for (const p of list) {
+      const f = basename(p), src = readFileSync(p, "utf8");
+      // 인코딩 표본: encoding.<규칙>.*(위반 — 그 규칙에 걸려야 함) · ok.encoding.*(정상 한글 — 아무 규칙에도 안 걸려야 함). 바이트 그대로 본다
+      if (/^(ok\.)?encoding\./.test(f)) {
+        const got = checkEncoding(readFileSync(p)).map((x) => x.rule);
+        if (f.startsWith("ok.")) { if (got.length) { console.error(`표본 ${f}: 정상인데 ${got.join(", ")} 에 걸림`); bad++; } }
+        else if (!got.includes(f.split(".")[1])) { console.error(`표본 ${f}: 인코딩 규칙 ${f.split(".")[1]} 이(가) 잡지 못함(${got.join(", ") || "걸린 것 없음"})`); bad++; }
+        continue;
+      }
+      // public-names 표본(*.json, 이름에 public-names): { files: { 경로: 글 }, baseline: 기준선 파일 모양, cap: 상한(없으면 기준선 합계), expect: 걸려야 할 글 조각 }
+      // 금지 낱말은 표본에도 날글자로 두지 않고 JSON 의 \u 이스케이프로 적는다(파일 글에는 안 보이고 읽을 때 풀림)
+      if (f.endsWith(".json") && f.includes("public-names")) {
+        const s = JSON.parse(src), sums = {};
+        for (const b of Object.values(s.baseline.files ?? {})) for (const [id, n] of Object.entries(b)) sums[id] = (sums[id] ?? 0) + n;
+        const got = publicNames({ files: Object.entries(s.files), baseline: s.baseline, cap: s.cap ?? sums }).map((x) => `[${x.cat}] ${x.text}`);
+        if (f.startsWith("ok.")) { if (got.length) { console.error(`표본 ${f}: 정상인데 public-names 에 걸림: ${got[0]}`); bad++; } }
+        else if (!got.some((x) => x.includes(s.expect))) { console.error(`표본 ${f}: public-names 가 "${s.expect}" 를 잡지 못함(${got.length ? got[0] : "걸린 것 없음"})`); bad++; }
+        // 같은 표본 글을 pnMask 로 가리면 금지 낱말이 하나도 남지 않아야 한다(공개 출력 가리기 시험)
+        for (const [g, t] of Object.entries(s.files)) {
+          const left = [...pnScan("가림 시험", pnMask(t)).keys()];
+          if (left.length) { console.error(`표본 ${f}: pnMask 뒤에도 ${left.join(", ")} 이(가) 남음(${g})`); bad++; }
+        }
+        continue;
+      }
+      // *.json 표본은 여러 파일을 함께 보는 write-race 규칙용:
+      //   { actions: { 이름: 정의 글 } 또는 sources: { 경로: 서버 글 }(동작 이름을 글에서 뽑음), tests: { 경로: 글 },
+      //     registered: 실행 목록에 든 시험 파일(없으면 tests 전부), cap: 기준선 상한(없으면 표본 기준선), map: race_map 모양, expect: 걸려야 할 글 조각 }
+      if (f.endsWith(".json")) {
+        const s = JSON.parse(src);
+        const actions = s.sources ? actionBlocks(Object.entries(s.sources))
+          : new Map(Object.entries(s.actions).map(([a, t]) => [a, { f: "표본", src: t, student: /\bdefineStudentAction\(/.test(t) }]));
+        const got = writeRace({ actions, tests: Object.entries(s.tests), map: s.map, registered: new Set(s.registered ?? Object.keys(s.tests)), cap: s.cap ?? s.map["아직없음_기준선"] });
+        if (f.startsWith("ok.")) { if (got.length) { console.error(`표본 ${f}: 정상인데 write-race 에 걸림: ${got[0]}`); bad++; } }
+        else if (!got.some((e) => e.includes(s.expect))) { console.error(`표본 ${f}: write-race 가 "${s.expect}" 를 잡지 못함(${got.length ? got[0] : "걸린 것 없음"})`); bad++; }
+        continue;
+      }
+      const target = src.match(/^(?:\/\/|--) as: (\S+)/m)?.[1];
+      const want = f.split(".")[0];
+      const got = check([target], () => src).map((e) => e.rule.id);
+      // ok.* 표본은 정상 코드: 어떤 규칙에도 걸리면 안 된다(규칙이 지나치게 막는지 확인)
+      if (want === "ok") { if (got.length) { console.error(`표본 ${f}: 정상 코드인데 ${[...new Set(got)].join(", ")} 에 걸림`); bad++; } }
+      else if (!got.includes(want)) { console.error(`표본 ${f}: 규칙 ${want} 이(가) 잡지 못함`); bad++; }
     }
-    // *.json 표본은 여러 파일을 함께 보는 write-race 규칙용:
-    //   { actions: { 이름: 정의 글 } 또는 sources: { 경로: 서버 글 }(동작 이름을 글에서 뽑음), tests: { 경로: 글 },
-    //     registered: 실행 목록에 든 시험 파일(없으면 tests 전부), cap: 기준선 상한(없으면 표본 기준선), map: race_map 모양, expect: 걸려야 할 글 조각 }
-    if (f.endsWith(".json")) {
-      const s = JSON.parse(src);
-      const actions = s.sources ? actionBlocks(Object.entries(s.sources))
-        : new Map(Object.entries(s.actions).map(([a, t]) => [a, { f: "표본", src: t, student: /\bdefineStudentAction\(/.test(t) }]));
-      const got = writeRace({ actions, tests: Object.entries(s.tests), map: s.map, registered: new Set(s.registered ?? Object.keys(s.tests)), cap: s.cap ?? s.map["아직없음_기준선"] });
-      if (f.startsWith("ok.")) { if (got.length) { console.error(`표본 ${f}: 정상인데 write-race 에 걸림: ${got[0]}`); bad++; } }
-      else if (!got.some((e) => e.includes(s.expect))) { console.error(`표본 ${f}: write-race 가 "${s.expect}" 를 잡지 못함(${got.length ? got[0] : "걸린 것 없음"})`); bad++; }
-      continue;
-    }
-    const target = src.match(/^(?:\/\/|--) as: (\S+)/m)?.[1];
-    const want = f.split(".")[0];
-    const got = check([target], () => src).map((e) => e.rule.id);
-    // ok.* 표본은 정상 코드: 어떤 규칙에도 걸리면 안 된다(규칙이 지나치게 막는지 확인)
-    if (want === "ok") { if (got.length) { console.error(`표본 ${f}: 정상 코드인데 ${[...new Set(got)].join(", ")} 에 걸림`); bad++; } }
-    else if (!got.includes(want)) { console.error(`표본 ${f}: 규칙 ${want} 이(가) 잡지 못함`); bad++; }
+    const okN = list.filter((p) => basename(p).startsWith("ok.")).length;
+    console.log(bad ? `표본 검사 실패 ${bad}건` : `위반 표본 ${list.length - okN}개 모두 걸림, 정상 표본 ${okN}개 모두 통과`);
+    process.exit(bad ? 1 : 0);
   }
-  const okN = list.filter((p) => basename(p).startsWith("ok.")).length;
-  console.log(bad ? `표본 검사 실패 ${bad}건` : `위반 표본 ${list.length - okN}개 모두 걸림, 정상 표본 ${okN}개 모두 통과`);
-  process.exit(bad ? 1 : 0);
-}
 
-const files = walk(ROOT).map(rel).filter((f) => !/^(node_modules|dist|\.git|test-results|verify-archive|playwright-report|tools\/arch-samples)\//.test(f));
-const errs = check(files, (f) => readFileSync(join(ROOT, f), "utf8"));
-const fmErrs = featureMap();
-const read = (f) => [f, readFileSync(join(ROOT, f), "utf8")];
-const wrErrs = writeRace({
-  actions: actionBlocks(files.filter((f) => /^supabase\/functions\/api\/.+\.ts$/.test(f)).map(read)),
-  tests: files.filter((f) => /^tests\/server\/.+\.ts$/.test(f)).map(read),
-  map: JSON.parse(readFileSync(join(ROOT, RACE_MAP), "utf8")),
-  registered: registeredTests(["tools/verify.sh", ...files.filter((f) => /^\.github\/workflows\/.+\.ya?ml$/.test(f))].map((f) => readFileSync(join(ROOT, f), "utf8"))),
-});
-// 공개 금지 낱말: 글자 파일 전부(표본 폴더 포함 — 표본도 공개된다). 그림 등 0 바이트가 든 파일은 뺀다.
-const pnFiles = [...files, ...walk(join(ROOT, "tools/arch-samples")).map(rel)].map(pnRead).filter(Boolean);
-if (process.argv.includes("--public-names-counts")) {
-  // 지금 줄 수(읽기만 함). 기준선을 낮출 때 참고한다. 올리는 데 쓰면 상한(PUBLIC_NAMES_CAP)에 걸린다.
-  const now = {};
-  for (const [f, src] of pnFiles) for (const [id, ls] of pnScan(f, src)) (now[f] ??= {})[id] = ls.length;
-  console.log(JSON.stringify(now, null, 2));
-  process.exit(0);
+  const files = walk(ROOT).map(rel).filter((f) => !/^(node_modules|dist|\.git|test-results|verify-archive|playwright-report|tools\/arch-samples)\//.test(f));
+  const errs = check(files, (f) => readFileSync(join(ROOT, f), "utf8"));
+  const fmErrs = featureMap();
+  const read = (f) => [f, readFileSync(join(ROOT, f), "utf8")];
+  const wrErrs = writeRace({
+    actions: actionBlocks(files.filter((f) => /^supabase\/functions\/api\/.+\.ts$/.test(f)).map(read)),
+    tests: files.filter((f) => /^tests\/server\/.+\.ts$/.test(f)).map(read),
+    map: JSON.parse(readFileSync(join(ROOT, RACE_MAP), "utf8")),
+    registered: registeredTests(["tools/verify.sh", ...files.filter((f) => /^\.github\/workflows\/.+\.ya?ml$/.test(f))].map((f) => readFileSync(join(ROOT, f), "utf8"))),
+  });
+  // 공개 금지 낱말: 글자 파일 전부(표본 폴더 포함 — 표본도 공개된다). 그림 등 0 바이트가 든 파일은 뺀다.
+  const pnFiles = [...files, ...walk(join(ROOT, "tools/arch-samples")).map(rel)].map(pnRead).filter(Boolean);
+  if (process.argv.includes("--public-names-counts")) {
+    // 지금 줄 수(읽기만 함). 기준선을 낮출 때 참고한다. 올리는 데 쓰면 상한(PUBLIC_NAMES_CAP)에 걸린다.
+    const now = {};
+    for (const [f, src] of pnFiles) for (const [id, ls] of pnScan(f, src)) (now[f] ??= {})[id] = ls.length;
+    console.log(JSON.stringify(now, null, 2));
+    process.exit(0);
+  }
+  const pnErrs = publicNames({ files: pnFiles, baseline: JSON.parse(readFileSync(join(ROOT, PN_BASELINE), "utf8")) });
+  // 인코딩: 글자 파일 전부(표본 폴더는 일부러 어긴 표본이 있어 뺀다 — --self 가 본다). 예외 없음
+  const encErrs = files.filter((f) => TEXT_FILE.test(f)).flatMap((f) => checkEncoding(readFileSync(join(ROOT, f))).map((x) => `${f} 줄 ${x.line}: [${x.rule}] ${x.message}`));
+  for (const e of errs) console.error(`✗ [${e.rule.id}] ${e.f}\n    ${e.h}\n    왜: ${e.rule.why}\n    고치기: ${e.rule.fix}\n`);
+  for (const e of fmErrs) console.error(`✗ [feature-map] ${e}`);
+  for (const e of wrErrs) console.error(`✗ [${RACE_RULE.id}] ${e}`);
+  if (wrErrs.length) console.error(`    왜: ${RACE_RULE.why}\n    고치기: ${RACE_RULE.fix}\n`);
+  for (const e of pnErrs) console.error(`✗ [public-names:${e.cat}] ${e.text}\n    왜: ${PN_WHY[e.cat]}\n    고치기: ${PN_FIX[e.cat]}\n`);
+  for (const e of encErrs) console.error(`✗ [encoding] ${e}`);
+  if (encErrs.length) console.error("    왜: 저장소 글자 파일은 UTF-8(BOM 없음)이다. 다른 인코딩·깨짐 문자는 한글을 영구히 잃게 하고 diff·검사를 흐린다.\n");
+  const nErr = errs.length + fmErrs.length + wrErrs.length + pnErrs.length + encErrs.length;
+  if (nErr) { console.error(`구조 검사 실패 ${nErr}건`); process.exit(1); }
+  console.log("구조 검사 통과");
 }
-const pnErrs = publicNames({ files: pnFiles, baseline: JSON.parse(readFileSync(join(ROOT, PN_BASELINE), "utf8")) });
-for (const e of errs) console.error(`✗ [${e.rule.id}] ${e.f}\n    ${e.h}\n    왜: ${e.rule.why}\n    고치기: ${e.rule.fix}\n`);
-for (const e of fmErrs) console.error(`✗ [feature-map] ${e}`);
-for (const e of wrErrs) console.error(`✗ [${RACE_RULE.id}] ${e}`);
-if (wrErrs.length) console.error(`    왜: ${RACE_RULE.why}\n    고치기: ${RACE_RULE.fix}\n`);
-for (const e of pnErrs) console.error(`✗ [public-names:${e.cat}] ${e.text}\n    왜: ${PN_WHY[e.cat]}\n    고치기: ${PN_FIX[e.cat]}\n`);
-const nErr = errs.length + fmErrs.length + wrErrs.length + pnErrs.length;
-if (nErr) { console.error(`구조 검사 실패 ${nErr}건`); process.exit(1); }
-console.log("구조 검사 통과");
