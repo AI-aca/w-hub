@@ -357,11 +357,11 @@ for (const role of ROLES) {
     await page.goto("/");
     await expect(page.getByRole("button", { name: "Google 계정으로 로그인" })).toBeVisible();
     if (role.key === "원장") {
-      // 로그인 화면은 390·360 에서 상자(.gatebox 400px)가 화면보다 넓어 가로로 밀린다(보강 7번 실측, 제품 고침은 따로) — 그래서 휴대폰 폭은 아직 재지 않는다.
-      for (const v of ["wide", "wide1280", "narrow"]) {
+      // 로그인 화면도 네 폭 + 768 모두 잰다(.gatebox 폭을 화면에 맞춘 뒤 390·360 점검 다시 켬)
+      for (const v of ["wide", "wide1280", "narrow", "phone", "phone360"]) {
         await page.setViewportSize({ width: VIEWS[v].w, height: VIEWS[v].h });
         await frames(page);
-        if (v === "wide" || v === "narrow") await page.screenshot({ path: `${OUT}/00_로그인_${v}.png` });
+        if (v === "wide" || v === "narrow" || v === "phone360") await page.screenshot({ path: `${OUT}/00_로그인_${v}.png` });
         results.push({ screen: "00_로그인", role: role.key, width: VIEWS[v].w, ident: "로그인", ...(await audit(page, true)) });
       }
       await page.setViewportSize({ width: 1440, height: 900 });
