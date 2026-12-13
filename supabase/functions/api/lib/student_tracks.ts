@@ -128,6 +128,7 @@ export const admTrackKo = (ws: string): string => (trackOfWs(ws) === "foreign" ?
  *   연도 = 1~12월(1월 기준, 57번 5절 4·R-7) — 그 해에 학원 자료(수업·성적·입시 관리)가 있으면 그 해 학생.
  *   화면에서는 'N년'으로 쓰고, '학년도'는 입시 학년도(예: 입시 2028학년도)에만 쓴다(검수 M-2).
  *   영재학교·과학고 등록(입시 학년도 S, 관리 중·끝냄 모두) → S−2·S−1 년(입시를 준비하고 치르는 두 해), 구분 sci
+ *     작업공간 B 의 외고·국제고 등록(track 'foreign')도 같은 두 해로 센다(구분은 붙지 않음, 검수 M-1)
  *   실전특강 반 등록(수강 중·빠짐 모두, 닫은 과정도) → specialYear(실제 수업 기록의 해 · 지금 수강 중이면 처음 알려진 해~올해 · 둘 다 없으면 처음 알려진 해), 구분 special
  *   내신 성적(삭제 표시 줄 빼고) → 그 학년도(내신 학년도는 1월 기준 달력 연도), 구분 naesin
  *   모의고사 등 다른 시험 → 시행일이 있으면 그 해, 없으면 모의고사는 입시 학년도 S 의 S−2·S−1 년, 그 밖은 학년도 그대로. 구분은 붙지 않음(57번 3절)
@@ -140,7 +141,7 @@ export async function yearsOf(tx: Tx, ws: string, ids: string[] | null): Promise
   const rows = await tx`
     with src as (
       select t.student_id as sid, t.school_year - 2 as lo, t.school_year - 1 as hi, 'sci' as k
-        from people.student_tracks t join people.students s on s.id = t.student_id where t.track = 'sci' and ${pick}
+        from people.student_tracks t join people.students s on s.id = t.student_id where t.track in ('sci', 'foreign') and ${pick}
       union all
       select e.student_id, sy.y, sy.y, 'special'
         from ${specialFrom(tx, ws)} join people.students s on s.id = e.student_id ${specialYear(tx, ws)} where ${pick}
@@ -206,7 +207,7 @@ export async function studentYearCounts(tx: Tx, ws: string, cids: number[] | nul
       select t.student_id as sid, g.y
       from people.student_tracks t join act s on s.id = t.student_id
       cross join lateral generate_series(t.school_year - 2, t.school_year - 1) as g(y)
-      where t.track = 'sci'
+      where t.track in ('sci', 'foreign')
       union all
       select es.sid, sy.y
       from enr_summary es

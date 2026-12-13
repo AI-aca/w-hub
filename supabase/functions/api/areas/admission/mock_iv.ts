@@ -32,7 +32,9 @@ type DayIn = { school_year: number; day_date: string; category: string; start_ti
 /** 날짜 칸 확인: 날짜(YYYY-MM-DD), 시각 HH:MM(시작 < 끝, 칸 하나 이상), 칸 길이 20/30, 휴식 칸은 칸 시각 중에서, 면접관 1~20명(1~40자, 겹치지 않음) */
 function dayIn(b: Record<string, unknown>): DayIn {
   const day_date = str(b.day_date, 10);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day_date) || isNaN(Date.parse(day_date + "T00:00:00Z"))) fail("날짜를 고르세요.");
+  const t = Date.parse(day_date + "T00:00:00Z");
+  // 2028-02-30 같은 없는 날은 다음 달로 넘어가므로 달력 날짜가 그대로인지 다시 본다(검수 L-2)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day_date) || isNaN(t) || new Date(t).toISOString().slice(0, 10) !== day_date) fail("날짜를 고르세요.");
   const start_time = str(b.start_time, 5), end_time = str(b.end_time, 5);
   if (!TIME_RE.test(start_time) || !TIME_RE.test(end_time)) fail("시작·끝 시각을 HH:MM 으로 넣으세요.");
   if (toMin(start_time) >= toMin(end_time)) fail("끝 시각은 시작 시각보다 뒤여야 합니다.");
@@ -49,9 +51,10 @@ function dayIn(b: Record<string, unknown>): DayIn {
   if (category.length > 20) fail("구분은 20자까지입니다.");
   return { school_year: yearIn(b.school_year), day_date, category, start_time, end_time, slot_minutes, breaks: breaks.sort(), interviewers: list };
 }
-async function dayOf(tx: Tx, ws: string, id: unknown, lock = false) {
+/** 날짜 한 줄. lock: update = 날짜 고치기·지우기, share = 칸 넣기(날짜 고치기와 차례로 — 칸 확인 뒤 날짜가 바뀌는 일을 막음, 검수 M-2) */
+async function dayOf(tx: Tx, ws: string, id: unknown, lock: "" | "update" | "share" = "") {
   const [d] = await tx`select id::int as id, school_year, to_char(day_date, 'YYYY-MM-DD') as day_date, category, start_time, end_time, slot_minutes, breaks, interviewers, ver
-    from admission.mock_interview_days where id = ${idIn(id, "날짜")} and workspace_id = ${ws} ${lock ? tx`for update` : tx``}`;
+    from admission.mock_interview_days where id = ${idIn(id, "날짜")} and workspace_id = ${ws} ${lock === "update" ? tx`for update` : lock === "share" ? tx`for share` : tx``}`;
   if (!d) fail("없는 날짜입니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
   return d;
 }
@@ -69,11 +72,15 @@ export default [
         from admission.mock_interview_slots x join admission.mock_interview_days d on d.id = x.day_id
         where x.workspace_id = ${ws} and d.school_year = ${year} order by x.day_id, x.slot_time, x.interviewer`;
       // 학생: 그 학년도 외고 등록 학생(끝낸 등록·보관 학생 = 숨김, E-18) + 칸에 든 학생. 맡은 센터 밖 학생은 이름을 보내지 않는다
+      //   칸에 든 학생은 등록 학년도를 바꿨어도 넣는다(숨김으로) — '(알 수 없는 학생)'으로 보이지 않게(검수 L-1)
       const stu = await tx`select s.id::text as id, s.name, s.name_no, s.center_id::int as center_id,
-          bool_and(t.status <> 'active' or s.status <> 'active') as hidden,
-          coalesce((select x.school_name from admission.targets x where x.track_id = max(t.id) order by x.sort, x.id limit 1), '') as target_school
-        from people.students s join people.student_tracks t on t.student_id = s.id and t.track = 'foreign' and t.school_year = ${year}
-        where s.workspace_id = ${ws} group by s.id order by s.name, s.name_no`;
+          (s.status <> 'active' or not coalesce(bool_or(t.status = 'active'), false)) as hidden,
+          coalesce((select x.school_name from admission.targets x join people.student_tracks tt on tt.id = x.track_id
+            where tt.student_id = s.id and tt.track = 'foreign' order by (tt.school_year = ${year}) desc, tt.id desc, x.sort, x.id limit 1), '') as target_school
+        from people.students s left join people.student_tracks t on t.student_id = s.id and t.track = 'foreign' and t.school_year = ${year}
+        where s.workspace_id = ${ws} and (t.id is not null or s.id in (select x.student_id from admission.mock_interview_slots x
+          join admission.mock_interview_days d on d.id = x.day_id where x.workspace_id = ${ws} and d.school_year = ${year}))
+        group by s.id order by s.name, s.name_no`;
       const see = (c: number | null) => ids === null || (c !== null && ids.includes(c));
       const students = stu.map((s) => see(s.center_id) ? { id: s.id, name: s.name, name_no: s.name_no, hidden: s.hidden, target_school: s.target_school } : { id: s.id, name: "", name_no: 0, hidden: s.hidden, target_school: "", other_center: true });
       const by = new Map(students.map((s) => [s.id as string, s]));
@@ -103,7 +110,7 @@ export default [
         await log(tx, me.email, "모의면접 날짜 만들기", { id: r.id, school_year: v.school_year, day_date: v.day_date }, ws, AREA);
         return { ok: true, id: r.id, ver: r.ver };
       }
-      const d = await dayOf(tx, ws, b.id, true);
+      const d = await dayOf(tx, ws, b.id, "update");
       sameVer(d.ver, b.ver);
       if (d.school_year !== v.school_year) fail("날짜의 입시 학년도는 바꿀 수 없습니다. 새 날짜를 만드세요.");
       const times = new Set(slotTimes(v)), brk = new Set(v.breaks), who = new Set(v.interviewers);
@@ -123,7 +130,7 @@ export default [
     name: "admMockDayDelete", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b }) => {
       onlyForeignAdm(ws);
-      const d = await dayOf(tx, ws, b.id, true);
+      const d = await dayOf(tx, ws, b.id, "update");
       sameVer(d.ver, b.ver);
       const [n] = await tx`select count(*)::int as n from admission.mock_interview_slots where day_id = ${d.id}`;
       await tx`delete from admission.mock_interview_days where id = ${d.id}`;
@@ -137,7 +144,7 @@ export default [
     name: "admMockSlotSave", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       onlyForeignAdm(ws);
-      const d = await dayOf(tx, ws, b.day_id);
+      const d = await dayOf(tx, ws, b.day_id, "share");
       const time = str(b.slot_time, 5), who = str(b.interviewer, 40);
       if (!slotTimes(d as never).includes(time) || (d.breaks as string[]).includes(time)) fail("이 날짜에 없는 칸이거나 휴식 칸입니다.");
       if (!(d.interviewers as string[]).includes(who)) fail("이 날짜의 면접관이 아닙니다.");

@@ -33,6 +33,7 @@ async function matOf(tx: Tx, ws: string, id: unknown) {
   if (!Number.isSafeInteger(n) || n <= 0) fail("파일을 고르세요.");
   const [m] = await tx`select id::int as id, kind, school_name, file_name, storage_bucket, storage_path, status from admission.materials where id = ${n} and workspace_id = ${ws}`;
   if (!m) fail("없는 파일입니다.", 404, "not_found");
+  kindIn(m.kind, ws); // 작업공간 B 에 기출 줄이 있어도(옮기기 등) 보기·고치기·숨기기 모두 404(검수 L-3)
   return m;
 }
 
@@ -93,7 +94,6 @@ export default [
     run: async ({ tx, ws, access, body: b }) => {
       admWs(ws);
       const m = await matOf(tx, ws, b.id);
-      kindIn(m.kind, ws); // 작업공간 B 에 기출 줄이 있어도(옮기기 등) 보이지 않게
       const dl = b.download === true;
       if (dl && ROLE_RANK[access!.role] < ROLE_RANK.editor) fail("내려받기는 입력 권한이 있어야 합니다.", 403, "forbidden");
       if (m.status !== "active" && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("없는 파일입니다.", 404, "not_found");

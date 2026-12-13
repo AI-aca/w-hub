@@ -212,6 +212,21 @@ Deno.test({ name: "예상질문 답 첨삭(iv_annot): 작업공간 B 도 같은 
   eq((ok200(await P("stuIqGet", L.F1)).annotations as J[]).map((x) => [x.id, x.memo]), [[a.id, "가상 메모"]], "학생 링크로 읽기");
 }});
 
+Deno.test({ name: "검수 L-3: 작업공간 B 의 기출 자료 줄은 보기·고치기·숨기기 모두 404(입학요강 줄은 됨)", ...opts, fn: async () => {
+  const add = async (kind: string) => (await sql`insert into admission.materials (workspace_id, kind, file_name, storage_path) values ('yonsei', ${kind}, 't7a2.pdf', ${kind + "/t7a2-l3.pdf"}) returning id::int as id`)[0].id as number;
+  const ex = await add("exam"), gd = await add("guide");
+  try {
+    eq((await Y(T.yad, "admMatSave", { id: ex, file_name: "바꿈.pdf", school: "" })).status, 404, "기출 고치기");
+    eq((await Y(T.yad, "admMatArchive", { id: ex, archived: true })).status, 404, "기출 숨기기");
+    eq((await Y(T.yad, "admMatUrl", { id: ex })).status, 404, "기출 보기");
+    eq((await sql`select file_name, status from admission.materials where id = ${ex}`)[0], { file_name: "t7a2.pdf", status: "active" }, "기출 줄 그대로");
+    ok200(await Y(T.yad, "admMatSave", { id: gd, file_name: "바꿈.pdf", school: "" }));
+    ok200(await Y(T.yad, "admMatArchive", { id: gd, archived: true }));
+  } finally {
+    await sql`delete from admission.materials where id in (${ex}, ${gd})`;
+  }
+}});
+
 Deno.test({ name: "정리 확인: 기록(감사)에 학생 글·메모가 없음", ...opts, fn: async () => {
   const logs = await sql`select detail::text as d from core.audit_log where workspace_id = 'yonsei'`;
   ok(logs.length > 0);

@@ -1,6 +1,7 @@
 // 7-A-2 서버 시험(2): 작업공간 B(외고·국제고) 공통과제·공통면접질문·모의면접 일정 — 권한·학년도·한 트랜잭션 일괄 저장(중간 실패면 하나도 안 바뀜)·동시 저장(race)
 //   ·모의면접 칸(끝 시각을 넘는 칸 없음·학생 든 칸을 없애는 날짜 고치기 거절·다른 작업공간 학생 거절·같은 칸 동시 배정 409·확인 필요·숨긴 학생).
 // 동시 시험 회수: 각 3회(같은 지문·ver 로 두 번 부름 → 하나만 성공. 연결 3개라 두 부름은 늘 겹친다 — admission_sci_test 와 같은 근거).
+//   검수 M-2(날짜 고치기 × 칸 넣기)는 6회: 서로 다른 두 동작이라 출발 순서를 홀짝으로 뒤집어 양쪽이 먼저인 경우를 3회씩 본다.
 // 자료는 모두 지어낸 가상 자료(학교 이름도 가상: 별빛국제고·충남외고·경기외고). 로컬 Postgres(db_reset 후, 이 파일이 만든 줄만 봄).
 import { deepStrictEqual, ok } from "node:assert";
 import { race, same, watch } from "./race.ts";
@@ -155,10 +156,59 @@ Deno.test({ name: "공통면접질문: 보기 입력 이상·편집 관리 · �
   eq((await call({ action: "admCiqGet", ws: "yonsei", link: L.G1, school_year: YR })).status, 401, "학생 링크로 못 봄");
 }});
 
+Deno.test({ name: "검수 M-1·M-2·L-1: B 입시 등록 학년도가 학생 목록·상세·첫 화면에 셈 · 날짜 고치기와 칸 넣기 동시 · 학년도 바꾼 칸 학생 이름", ...opts, fn: async () => {
+  // M-1: 외고 입시 2027학년도 등록 → 2025·2026 년(영재학교·과학고와 같은 두 해), 구분은 없음
+  const cid = (await sql`select center_id::int as c from people.students where id = ${S.G1}`)[0].c;
+  const before = (ok200(await call({ action: "homeData", token: T.owner, ws: "yonsei" })).cards as J[]).find((c) => c.key === "students")!;
+  S.G7 = ok200(await Y(T.owner, "studentSave", { name: "가상운마", center_id: cid, school_name: "가상중학교" })).id;
+  ok200(await Y(T.owner, "studentTrackSave", { student_id: S.G7, school_year: 2027 }));
+  const rows = ok200(await Y(T.owner, "studentList")).rows as J[];
+  eq(rows.find((r) => r.id === S.G7)?.years, { "2025": [], "2026": [] }, "목록 연도");
+  eq(ok200(await Y(T.owner, "studentGet", { id: S.G7 })).years, { "2025": [], "2026": [] }, "상세 연도");
+  eq(rows.find((r) => r.id === S.G1)?.years, { "2026": [], "2027": [] }, "2028 등록 = 2026·2027");
+  const after = (ok200(await call({ action: "homeData", token: T.owner, ws: "yonsei" })).cards as J[]).find((c) => c.key === "students")!;
+  const y = String(after.go.params.year), by: Record<string, number> = {};
+  for (const r of rows.filter((r) => r.status === "active")) for (const k of Object.keys(r.years ?? {})) by[k] = (by[k] ?? 0) + 1;
+  eq(after.value, y === "all" ? rows.filter((r) => r.status === "active").length : by[y] ?? 0, "첫 화면 학생 카드 = 목록 화면 집계");
+  if (["2025", "2026"].includes(y) && String(before.go.params.year) === y) eq(after.value, before.value + 1, "새 B 입시 학생이 카드에 셈");
+  // M-2: 면접관을 빼는 날짜 고치기와 그 면접관 칸에 학생 넣기가 동시 → 하나만, 빠진 면접관 칸에 학생이 남지 않음
+  const base = { school_year: 2029, day_date: "2029-10-05", category: "외고", start_time: "09:00", end_time: "10:00", slot_minutes: 30, breaks: [], interviewers: ["가", "나"] };
+  const d = ok200(await Y(T.ed, "admMockDaySave", base));
+  await race(["admMockDaySave", "admMockSlotSave"], {
+    rounds: 6,
+    setup: async () => {
+      await sql`delete from admission.mock_interview_slots where day_id = ${d.id}`;
+      return (await sql`update admission.mock_interview_days set interviewers = '{가,나}', ver = ver + 1 where id = ${d.id} returning ver`)[0].ver as number;
+    },
+    calls: [(ver: number) => Y(T.ed, "admMockDaySave", { ...base, id: d.id, ver, interviewers: ["가"] }),
+      () => Y(T.ed, "admMockSlotSave", { day_id: d.id, slot_time: "09:00", interviewer: "나", student_id: S.G9 })],
+    ok: 1,
+    check: async () => {
+      const [x] = await sql`select interviewers from admission.mock_interview_days where id = ${d.id}`;
+      const bad = await sql`select 1 from admission.mock_interview_slots where day_id = ${d.id} and not (interviewer = any(${x.interviewers}::text[]))`;
+      eq(bad.length, 0, "날짜에 없는 면접관 칸에 학생이 남음");
+    },
+  });
+  // L-1: 칸에 든 학생의 등록 학년도를 바꿔도 그 학년도 일정에 이름(숨김)으로 나옴
+  await sql`delete from admission.mock_interview_slots where day_id = ${d.id}`;
+  const dv = (await sql`update admission.mock_interview_days set interviewers = '{가,나}', ver = ver + 1 where id = ${d.id} returning ver`)[0].ver;
+  ok200(await Y(T.ed, "admMockSlotSave", { day_id: d.id, slot_time: "09:00", interviewer: "가", student_id: S.G9 }));
+  await sql`update people.student_tracks set school_year = 2030 where student_id = ${S.G9} and track = 'foreign'`;
+  try {
+    const g = ok200(await Y(T.ed, "admMockGet", { school_year: 2029 }));
+    const st = (g.students as J[]).find((x) => x.id === S.G9);
+    eq([st?.name, st?.hidden], ["가상운라", true], "학년도 바꾼 학생도 이름 + 숨김");
+    ok(!(g.warnings as string[]).some((w) => w.includes("알 수 없는")), JSON.stringify(g.warnings));
+  } finally {
+    await sql`update people.student_tracks set school_year = 2029 where student_id = ${S.G9} and track = 'foreign'`;
+  }
+  eq(ok200(await Y(T.ed, "admMockDayDelete", { id: d.id, ver: dv })).slots_removed, 1);
+}});
+
 Deno.test({ name: "모의면접: 칸 시각(끝을 넘는 칸 없음)·날짜 확인 · 다른 작업공간·다른 학년도 학생 거절 · 1·2차 자동 · 학생 든 칸을 없애는 고치기 거절 · 같은 칸 동시 배정 하나만 · 확인 필요·숨김", ...opts, fn: async () => {
   const day = { school_year: YR, day_date: "2028-10-05", category: "외고", start_time: "09:00", end_time: "10:10", slot_minutes: 30, breaks: [], interviewers: ["가", "나"] };
   eq((await Y(T.vw, "admMockDaySave", day)).status, 403, "열람은 못 함");
-  for (const [b, why] of [[{ slot_minutes: 25 }, "칸 길이"], [{ breaks: ["09:10"] }, "칸 시각이 아닌 휴식"], [{ end_time: "09:00" }, "끝 ≤ 시작"], [{ interviewers: [] }, "면접관 없음"], [{ interviewers: ["가", "가"] }, "면접관 겹침"]] as [J, string][]) {
+  for (const [b, why] of [[{ slot_minutes: 25 }, "칸 길이"], [{ breaks: ["09:10"] }, "칸 시각이 아닌 휴식"], [{ end_time: "09:00" }, "끝 ≤ 시작"], [{ interviewers: [] }, "면접관 없음"], [{ interviewers: ["가", "가"] }, "면접관 겹침"], [{ day_date: "2028-02-30" }, "없는 날(다음 달로 넘어가지 않게, 검수 L-2)"]] as [J, string][]) {
     eq((await Y(T.ed, "admMockDaySave", { ...day, ...b })).status, 400, why);
   }
   const d1 = ok200(await Y(T.ed, "admMockDaySave", day));
