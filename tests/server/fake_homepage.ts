@@ -22,6 +22,29 @@ async function hmacHex(secret: string, msg: string): Promise<string> {
   return Array.from(new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(msg))), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** 우수자 명단(exam_honors_list) 받는 쪽 확정 규격(2026-12-14): 동의 true · 기준 1~40자 · 묶음 1~4(중1·중2·중3·고등, 겹침 없음) ·
+ *  묶음당 1~200줄·모두 500줄 · 줄: 이름 2~20자(대문자 O 가림) · 학교 1~40자 · 학년 중1~고3 · 점수 90~100 · 점수↓ → 학교 → 이름 순 · image 칸 없음 */
+export function honorsListOk(b: Record<string, unknown>): boolean {
+  const len = (v: unknown, lo: number, hi: number) => typeof v === "string" && [...v].length >= lo && [...v].length <= hi;
+  const gs = b.groups;
+  if (b.consent_checked !== true || !len(b.criteria, 1, 40) || "image" in b || !Array.isArray(gs) || gs.length < 1 || gs.length > 4) return false;
+  if (b.caption != null && !len(b.caption, 0, 300)) return false;
+  const labels = gs.map((g) => (g as Record<string, unknown>)?.label);
+  if (new Set(labels).size !== labels.length || !labels.every((l) => ["중1", "중2", "중3", "고등"].includes(l as string))) return false;
+  let total = 0;
+  for (const g of gs as { rows?: unknown }[]) {
+    const rs = g.rows;
+    if (!Array.isArray(rs) || rs.length < 1 || rs.length > 200) return false;
+    total += rs.length;
+    for (const [i, x] of (rs as Record<string, unknown>[]).entries()) {
+      if (!len(x?.name, 2, 20) || !String(x.name).includes("O") || !len(x.school, 1, 40) || !["중1", "중2", "중3", "고1", "고2", "고3"].includes(x.grade as string)) return false;
+      if (typeof x.score !== "number" || !(x.score >= 90 && x.score <= 100)) return false;
+      if (i > 0 && (rs[i - 1] as { score: number }).score < x.score) return false; // 점수 내림차순(학교·이름 순은 정렬 규칙 차이가 있어 보지 않음)
+    }
+  }
+  return total <= 500;
+}
+
 export function serveHomepage(port: number, secret: string): FakeHomepage {
   const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
   const ac = new AbortController(), timers = new Map<ReturnType<typeof setTimeout>, () => void>();
@@ -46,6 +69,7 @@ export function serveHomepage(port: number, secret: string): FakeHomepage {
       });
       if (!okW) return json({ ok: false, error: "invalid_payload" }, 400);
     }
+    if (body.kind === "exam_honors_list" && !honorsListOk(body)) return json({ ok: false, error: "invalid_payload" }, 400);
     const f = me.nextFail;
     if (f) {
       me.nextFail = null;

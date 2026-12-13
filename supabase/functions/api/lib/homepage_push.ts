@@ -109,7 +109,14 @@ export interface AnalysisPayload extends Common {
 export interface HonorsPayload extends Common {
   kind: "exam_honors"; idempotency_key: string; caption: string; consent_checked: true; image: { mime: ImageMime; data_base64: string };
 }
-export type HomepagePayload = AnalysisPayload | HonorsPayload;
+export const LIST_LABELS = ["중1", "중2", "중3", "고등"] as const;
+export type ListLabel = typeof LIST_LABELS[number];
+export interface HonorsListRow { name: string; school: string; grade: string; score: number }
+export interface HonorsListPayload extends Common {
+  kind: "exam_honors_list"; idempotency_key: string; title: string; consent_checked: true; criteria: string;
+  groups: { label: ListLabel; rows: HonorsListRow[] }[]; caption: string;
+}
+export type HomepagePayload = AnalysisPayload | HonorsPayload | HonorsListPayload;
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
 function examFields(year: unknown, semester: unknown, period: unknown, subject: unknown) {
@@ -181,6 +188,69 @@ export async function buildHonorsPayload(h: HonorsInput): Promise<HonorsPayload>
   return payload;
 }
 
+// ---- 우수자 명단(exam_honors_list, 2026-12-14 받는 쪽 확정 규격) ----
+export const LIST_GROUP_MAX = 200, LIST_TOTAL_MAX = 500, LIST_SCORE_MIN = 90;
+const LIST_GRADES = ["중1", "중2", "중3", "고1", "고2", "고3"];
+const listFail = (m: string) => fail(m, 400, "bad_list");
+/** 명단 줄 순서(받는 쪽 규격): 점수 내림차순 → 학교 → 이름 */
+export const listOrder = (a: HonorsListRow, b: HonorsListRow): number => b.score - a.score || a.school.localeCompare(b.school) || a.name.localeCompare(b.name);
+/** 학교·학년 표기(받는 쪽 합의, 그림 방식과 같음): 하나면 그 값, 여럿이면 "센터 전체" / 중학생만이면 "중등 전체", 그 밖 "전체" */
+export function listLabels(rows: HonorsListRow[]): { school_name: string; grade: string } {
+  const one = (xs: string[]) => (new Set(xs).size === 1 ? xs[0] : null);
+  return { school_name: one(rows.map((r) => r.school)) ?? "센터 전체", grade: one(rows.map((r) => r.grade)) ?? (rows.every((r) => r.grade.startsWith("중")) ? "중등 전체" : "전체") };
+}
+export interface HonorsListInput {
+  ws: string; centerCode: CenterCode; year: unknown; semester: unknown; period: unknown; subject: unknown;
+  criteria: unknown; groups: unknown; caption: unknown; consent_checked: unknown;
+}
+/** 우수자 명단 → 보낼 글. 묶음 1~4(중1·중2·중3·고등, 겹침 없음) · 묶음당 1~200줄 · 모두 500줄까지 · 점수 90~100 ·
+ *  이름은 가린 꼴(대문자 O 가 있어야 — 실명 차단) · 개인정보 꼴 없음. 학교·학년 표기는 줄에서 정하고, 줄 순서는 여기서 맞춘다.
+ *  멱등 키 = 내용(키 뺀 본문) 해시 16자리 — 같은 명단·설명이면 같은 키 */
+export async function buildHonorsListPayload(h: HonorsListInput): Promise<HonorsListPayload> {
+  if (h.consent_checked !== true) fail("본인·학부모 동의 확인이 필요합니다.", 400, "consent_required");
+  const e = examFields(h.year, h.semester, h.period, h.subject);
+  const criteria = typeof h.criteria === "string" ? h.criteria.trim() : "";
+  if (!criteria || [...criteria].length > 40) listFail("명단 기준이 올바르지 않습니다(1~40자).");
+  const caption = strIn(h.caption ?? "", 300, "설명은").trim();
+  const gs = Array.isArray(h.groups) ? h.groups as unknown[] : [];
+  if (!gs.length || gs.length > LIST_LABELS.length) listFail("명단 묶음은 1~4개여야 합니다.");
+  const seen = new Set<string>();
+  let total = 0;
+  const groups = gs.map((g) => {
+    const o = (g && typeof g === "object" ? g : {}) as Record<string, unknown>;
+    if (typeof o.label !== "string" || !(LIST_LABELS as readonly string[]).includes(o.label)) listFail("명단 묶음 이름은 중1·중2·중3·고등만 됩니다.");
+    if (seen.has(o.label as string)) listFail(`명단 묶음 ${o.label}이(가) 두 번 들어 있습니다.`);
+    seen.add(o.label as string);
+    const rs = Array.isArray(o.rows) ? o.rows as unknown[] : [];
+    if (!rs.length || rs.length > LIST_GROUP_MAX) listFail(`${o.label} 명단은 1~${LIST_GROUP_MAX}명이어야 합니다(지금 ${rs.length}명).`);
+    total += rs.length;
+    return { label: o.label as ListLabel, rows: rs.map((x) => listRow(x)).sort(listOrder) };
+  });
+  if (total > LIST_TOTAL_MAX) listFail(`명단은 모두 ${LIST_TOTAL_MAX}명까지 보낼 수 있습니다(지금 ${total}명). 묶음을 줄여 주세요.`);
+  const all = groups.flatMap((g) => g.rows);
+  const semester = `${e.sem}학기`, exam_name = `${e.period}고사`;
+  const body = {
+    kind: "exam_honors_list" as const, center_id: h.centerCode, ...listLabels(all), year: e.year, semester, exam_name, subject: e.subject,
+    title: `${e.year}학년도 ${semester} ${exam_name} ${e.subject} 내신 우수자 (${criteria})`, consent_checked: true as const, criteria, groups, caption,
+  };
+  assertNoPii(body); // 멱등 키를 붙이기 전에(검수 M-3)
+  const key = `whub:honors_list:${asciiKey(h.ws)}:${h.centerCode}:${e.year}:${e.sem}:${PERIODS[e.period]}:${SUBJECTS[e.subject]}:${(await sha256(JSON.stringify(body))).slice(0, 16)}`;
+  return { ...body, idempotency_key: key };
+}
+/** 명단 한 줄 검사: 이름 2~20자·대문자 O 가림 / 학교 1~40자 / 학년 중1~고3 / 점수 90~100 유한수 */
+function listRow(x: unknown): HonorsListRow {
+  const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+  const s = (v: unknown) => (typeof v === "string" ? v.normalize("NFC").trim() : "");
+  const name = s(o.name), school = s(o.school), grade = s(o.grade), score = o.score;
+  if ([...name].length < 2 || [...name].length > 20) listFail("명단 이름은 2~20자여야 합니다.");
+  if (!name.includes("O")) fail("가리지 않은 이름이 있어 보내지 않았습니다(이름은 김O수 처럼 가려야 합니다).", 400, "name_unmasked");
+  if (!school || [...school].length > 40) listFail("명단 학교 이름은 1~40자여야 합니다.");
+  if (!LIST_GRADES.includes(grade)) listFail("명단 학년은 중1~고3 이어야 합니다.");
+  if (typeof score !== "number" || !Number.isFinite(score) || score > 100) listFail("명단 점수가 올바르지 않습니다.");
+  if ((score as number) < LIST_SCORE_MIN) fail(`${LIST_SCORE_MIN}점 미만 점수가 들어 있어 보내지 않았습니다.`, 400, "score_below_cut");
+  return { name, school, grade, score: score as number };
+}
+
 // ---- 서명 · 보내기 ----
 /** HMAC-SHA256(secret, "시각.본문") 의 16진 글자 */
 export async function signHomepageRequest(secret: string, timestamp: string, rawBody: string): Promise<string> {
@@ -245,8 +315,8 @@ export function safeHttpUrl(u: unknown): string | null {
 }
 
 // ---- 기록 ----
-export const PUSH_ACTION = { exam_analysis: "홈페이지 기출 분석 전송", exam_honors: "홈페이지 우수자 이미지 전송" } as const;
-/** core.audit_log 에 한 줄. 허용 칸만(그림 자료·비밀값·설명·학생 이름 없음) */
+export const PUSH_ACTION = { exam_analysis: "홈페이지 기출 분석 전송", exam_honors: "홈페이지 우수자 이미지 전송", exam_honors_list: "홈페이지 우수자 명단 전송" } as const;
+/** core.audit_log 에 한 줄. 허용 칸만(그림 자료·비밀값·설명·학생 이름·명단 줄 없음 — 명단은 묶음별 인원 수만) */
 export async function writePushAudit(
   tx: Tx, email: string, ws: string, area: string, centerId: number, p: HomepagePayload, outcome: PushResult | Fail,
 ): Promise<void> {
@@ -256,6 +326,7 @@ export async function writePushAudit(
     exam_name: p.exam_name, subject: p.subject, idempotency_key: p.idempotency_key, ok,
     http_status: ok ? outcome.http_status : outcome instanceof PushFail ? outcome.httpStatus : outcome.status,
     post_id: ok ? outcome.post_id : null, deduplicated: ok ? outcome.deduplicated : false, error_code: ok ? null : outcome.code,
+    ...(p.kind === "exam_honors_list" ? { criteria: p.criteria, people: Object.fromEntries(p.groups.map((g) => [g.label, g.rows.length])) } : {}),
   };
   await log(tx, email, PUSH_ACTION[p.kind], detail, ws, area);
 }

@@ -142,6 +142,65 @@ test("우수자 이미지(입력 권한): [홈페이지로 보내기] 단추가 
   const bar = page.locator(".main .nr-bar");
   await expect(bar.getByRole("button", { name: "이미지로 저장" })).toBeVisible();
   await expect(bar.getByRole("button", { name: "홈페이지로 보내기" })).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: "명단으로 홈페이지 보내기" })).toHaveCount(0);
+});
+
+test("우수자 명단(관리 권한): 실제 이름을 켜도 가린 이름 미리 보기 · 동의 전 막힘 · 시험 서버 503 안내 · 보냄(이름·점수는 보내지 않음), 1440·390px", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openHonor(page, "hp-adm@test.kr");
+  const main = page.locator(".main"), bar = main.locator(".nr-bar"), btn = bar.getByRole("button", { name: "명단으로 홈페이지 보내기" });
+  await main.getByLabel("실제 이름 확인").check();
+  await expect(main.locator(".hof")).toContainText("푸른솔");
+  await expect(btn).toBeEnabled();
+  await expect(btn).not.toHaveClass(/pri/);
+  await expect(bar.locator(".btn.pri")).toHaveCount(1);
+  await btn.click();
+  const dlg = page.locator("dialog[open]");
+  await expect(dlg.getByRole("heading", { name: "홈페이지로 명단 보내기" })).toBeVisible();
+  const prev = dlg.getByRole("region", { name: "보낼 명단 미리 보기" });
+  await expect(prev).toContainText("푸O솔");
+  await expect(prev).toContainText("하O빛");
+  await expect(prev).toContainText("바O별");
+  await expect(dlg).not.toContainText("푸른솔");
+  await expect(prev).toContainText("중2 · 2명");
+  await expect(prev).toContainText("고등 · 1명");
+  await expect(dlg).toContainText("90점 이상");
+  await expect(dlg).toContainText("3명 (중2 2 · 고등 1)");
+  await expect(dlg).toContainText("센터 전체");
+  const send = dlg.getByRole("button", { name: "보내기", exact: true });
+  await expect(send).toBeDisabled();
+  await fits(page);
+  await shot(page, "hp_11_우수자명단_미리보기_1440");
+  await dlg.getByRole("textbox").fill("명단 축하");
+  await dlg.getByRole("checkbox").check();
+  await expect(send).toBeEnabled();
+  // 시험 서버에는 홈페이지 설정이 없다 → 실제 서버 동작이 503 안내(권한·검사는 통과한 뒤)
+  await send.click();
+  await expect(dlg.getByRole("alert")).toContainText("홈페이지 전송 설정이 되어 있지 않습니다");
+  const sent = await fakeAction(page, "naesinPushHonorsList", () => ({ deduplicated: false, post_id: "l-1", review_url: "https://example.com/review/l-1" }));
+  await send.click();
+  await expect(dlg).toContainText("홈페이지 검토 대기로 보냈습니다.");
+  await expect(dlg.getByRole("link", { name: "홈페이지에서 검토하기" })).toHaveAttribute("href", "https://example.com/review/l-1");
+  const b = sent.at(-1)!;
+  expect(b).toMatchObject({ center_id: S.cid, school_year: year, semester: 1, period: "중간", subject: "수학", cut: 90, groups: ["중2", "고등"], caption: "명단 축하", consent_checked: true });
+  const raw = JSON.stringify({ ...b, token: "" });
+  for (const bad of ["푸른솔", "푸O솔", "rows", "score", "\"name\""]) expect(raw).not.toContain(bad); // 명단은 서버가 다시 만든다
+  await shot(page, "hp_12_우수자명단_보냄_1440");
+  await dlg.getByRole("button", { name: "닫기", exact: true }).last().click();
+  // 만점만 · 390px
+  await page.setViewportSize({ width: 390, height: 844 });
+  await main.getByLabel("대상").selectOption("100");
+  await btn.click();
+  const d2 = page.locator("dialog[open]");
+  await expect(d2).toContainText("만점");
+  await expect(d2).toContainText("1명 (중2 1)");
+  await expect(d2.getByRole("button", { name: "보내기", exact: true })).toBeDisabled();
+  await fits(page);
+  await shot(page, "hp_13_우수자명단_만점_390");
+  await d2.getByRole("checkbox").check();
+  await d2.getByRole("button", { name: "보내기", exact: true }).click();
+  await expect(d2).toContainText("홈페이지 검토 대기로 보냈습니다.");
+  expect(sent.at(-1)).toMatchObject({ cut: 100, groups: ["중2"] });
 });
 
 test("우수자 이미지(관리 권한): 실제 이름을 켜도 가명 그림 · 미리 보기 · 동의 전 막힘 · 보냄, 1440·390px", async ({ page }) => {

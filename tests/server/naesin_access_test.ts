@@ -1,4 +1,4 @@
-// 내신·기출 분석 서버 동작 전부(46개) × 계정 표 — 화면을 거치지 않고 직접 부른다(품질 기준 C1·C2).
+// 내신·기출 분석 서버 동작 전부(47개) × 계정 표 — 화면을 거치지 않고 직접 부른다(품질 기준 C1·C2).
 //   (가) 승인 대기: 승인된 뒤 받은 세션을 쥔 채 계정만 대기로 바뀐 사람 → 모든 동작 401
 //   (나) 권한 없는 선생님: 같은 작업공간에 학생 명부 열람만 있음 → 403 / (나-2) 열람만 있는 선생님은 입력·관리 동작이 403
 //   (다) 다른 센터 선생님: 두 영역 관리 + 학생 명부 입력 권한이지만 센터 범위가 다른 센터 → 이 센터 자료는 읽기·쓰기 모두 403/404
@@ -92,6 +92,8 @@ const SPECS: Spec[] = [
   { name: "anaPushHomepage", need: "admin", scope: "center", body: () => key() },
   { name: "naesinPushHonors", need: "admin", scope: "center", body: () => ({ center_id: C.A, school_year: Y, semester: 1, period: "중간", subject: "수학", school_name: "센터 전체", grade: "전체",
     caption: "", consent_checked: true, image: { mime: "image/png", data_base64: btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13)) } }) },
+  { name: "naesinPushHonorsList", need: "admin", scope: "center", body: () => ({ center_id: C.A, school_year: Y, semester: 1, period: "기말", subject: "수학", cut: 90,
+    groups: ["중1", "중2", "중3", "고등"], caption: "", consent_checked: true }) },
   { name: "anaSpell", need: "editor", scope: "none", body: () => ({ items: [{ id: "c", text: "가상 글 입니다" }] }) },
   { name: "anaCounts", need: "admin", scope: "center", body: () => ({ center_id: C.A }) },
   { name: "anaCenterSave", need: "admin", scope: "center", body: () => ({ center_id: C.A, display_name: "통제 표시 이름" }) },
@@ -170,7 +172,10 @@ Deno.test({ name: "준비: 두 영역 켜기·계정 7종·이 센터의 가상 
   ok200(await W("owner", "anaCell", { id: S.paper, q_id: S.q, field: "note", value: "접근표노트", from: "" }));
   ok200(await W("owner", "anaCodesSave", { kind: "form", subject: "수학", level: "중", names: ["접근표코드"] }));
   Deno.env.set("WHUB_HOMEPAGE_CENTER_MAP", JSON.stringify({ [String(C.A)]: "songdo" }));
-  deepStrictEqual(SPECS.length, 46, "내신·기출 분석 서버 동작 수(areas/naesin·areas/analysis 의 defineAction 수와 같아야 함)");
+  // 우수자 명단 보내기 대조용: 1학기 기말에 90점 이상 한 줄(다른 동작이 쓰지 않는 시험)
+  S.examHon = ok200(await W("owner", "naesinExamEnsure", { center_id: C.A, school_year: Y, semester: 1, period: "기말", subject: "수학" })).id;
+  ok200(await W("owner", "naesinRowAdd", { id: S.examHon, school_id: S.school, grade_at: "중2", student_id: S.student, score: "95" }));
+  deepStrictEqual(SPECS.length, 47, "내신·기출 분석 서버 동작 수(areas/naesin·areas/analysis 의 defineAction 수와 같아야 함)");
 }});
 
 Deno.test({ name: "서버 동작 목록이 표와 같음(새 동작이 생기면 이 표에 넣어야 통과)", ...opts, fn: async () => {

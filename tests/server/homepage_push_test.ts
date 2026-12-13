@@ -215,6 +215,105 @@ Deno.test({ name: "⑦ 동시: 같은 내용 두 번 동시 → 받는 쪽 새 �
   eq(new Set(keys).size, 6, "회마다 같은 키 둘");
 }});
 
+// ---- 우수자 명단(exam_honors_list) — 서버가 DB 에서 다시 읽어 이름을 가려 만든다 ----
+const list = (o: J = {}) => ({ center_id: C.A, subject: "수학", school_year: Y, semester: 2, period: "중간", cut: 90, groups: ["중1", "중2", "중3", "고등"],
+  caption: "명단 축하", consent_checked: true, ...o });
+const REAL = ["누리별", "다온솔", "라온", "보존찬", "새솔빛", "하람결", "미응빛", "지운별"];
+Deno.test({ name: "명단 준비: 센터 A 수학 2학기 중간(90점 이상 5명 · 89.9·미응시·지운 줄은 빠짐) · 501줄 시험", ...opts, fn: async () => {
+  const ex = async (sem: number, per: string) =>
+    ok200(await W("owner", "naesinExamEnsure", { center_id: C.A, school_year: Y, semester: sem, period: per, subject: "수학" })).id as number;
+  const e = await ex(2, "중간"), big = await ex(1, "기말");
+  const sch = async (n: string, l: string) => ((await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('weiz', ${C.A}, ${n}, ${l}, 2) returning id::int as id`)[0]).id as number;
+  SC.M = await sch("홈마중", "중"); SC.G = await sch("홈가고", "고");
+  const S: Record<string, string> = {};
+  for (const n of REAL.filter((x) => x !== "보존찬")) S[n] = ok200(await W("owner", "studentSave", { name: n, center_id: C.A })).id;
+  const cid = C.A;
+  await sql`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, score, status) values
+    (${e}, ${S.누리별}, ${cid}, ${SC.A}, '중1', 100, '정상'), (${e}, ${S.다온솔}, ${cid}, ${SC.M}, '중1', 92, ''),
+    (${e}, ${S.라온}, ${cid}, ${SC.A}, '중2', 95.5, '정상'), (${e}, ${S.새솔빛}, ${cid}, ${SC.G}, '고1', 98, '정상'),
+    (${e}, ${S.하람결}, ${cid}, ${SC.A}, '중2', 89.9, '정상'), (${e}, ${S.미응빛}, ${cid}, ${SC.A}, '중3', 99, '미응시'),
+    (${e}, ${S.지운별}, ${cid}, ${SC.A}, '중1', 97, '정상')`;
+  await sql`insert into assess.attempts (assessment_id, taker_name, taker_no, school_name_at, center_id, school_id, grade_at, score, status, source) values
+    (${e}, '보존찬', 0, '홈가중', ${cid}, ${SC.A}, '중3', 90, '정상', 'legacy')`;
+  await sql`update assess.attempts set deleted_at = now(), deleted_by = 'owner@test.kr' where assessment_id = ${e} and student_id = ${S.지운별}`;
+  // 501줄(중1 200 · 중2 200 · 중3 101) — 받는 쪽 상한 500줄 시험용
+  await sql`insert into assess.attempts (assessment_id, taker_name, taker_no, school_name_at, center_id, school_id, grade_at, score, status, source)
+    select ${big}, '명' || chr(44032 + i), 0, '홈가중', ${cid}, ${SC.A}, case when i < 200 then '중1' when i < 400 then '중2' else '중3' end, 95, '정상', 'legacy'
+    from generate_series(0, 500) as i`;
+}});
+
+Deno.test({ name: "명단 ① 정상: DB 에서 다시 읽어 O 가림·90점 이상만·묶음 4개·줄 순서, 화면이 보낸 이름은 무시, 같은 명단 = deduplicated, 기록(이름 없음)", ...opts, fn: async () => {
+  const n0 = fake.received.length;
+  const r1 = ok200(await W("ad", "naesinPushHonorsList", list({ rows: [{ name: "가짜실명", school: "가짜중", grade: "중1", score: 100 }] })));
+  eq([r1.deduplicated, /^\d+$/.test(r1.post_id)], [false, true]);
+  eq(fake.received.length, n0 + 1);
+  const got = fake.received[n0].body as J;
+  eq([got.kind, got.center_id, got.school_name, got.grade, got.year, got.semester, got.exam_name, got.subject, got.criteria, got.consent_checked, got.caption],
+    ["exam_honors_list", "songdo", "센터 전체", "전체", Y, "2학기", "중간고사", "수학", "90점 이상", true, "명단 축하"]);
+  eq(got.groups, [
+    { label: "중1", rows: [{ name: "누O별", school: "홈가중", grade: "중1", score: 100 }, { name: "다O솔", school: "홈마중", grade: "중1", score: 92 }] },
+    { label: "중2", rows: [{ name: "라O", school: "홈가중", grade: "중2", score: 95.5 }] },
+    { label: "중3", rows: [{ name: "보O찬", school: "홈가중", grade: "중3", score: 90 }] },
+    { label: "고등", rows: [{ name: "새O빛", school: "홈가고", grade: "고1", score: 98 }] },
+  ]);
+  ok(!("image" in got) && /^whub:honors_list:weiz:songdo:2026:2:mid:math:[0-9a-f]{16}$/.test(got.idempotency_key), got.idempotency_key);
+  const raw = JSON.stringify(got);
+  for (const bad of [...REAL, "가짜", "hp-ad@"]) ok(!raw.includes(bad), `보낸 글에 ${bad} 없음`);
+  const r2 = ok200(await W("ad", "naesinPushHonorsList", list()));
+  eq([r2.deduplicated, r2.post_id], [true, r1.post_id], "같은 명단 = 같은 키");
+  // 받는 쪽 실패 502 도 기록(ok false) 뒤 같은 키로 다시 보내면 받음
+  fake.nextFail = { status: 500, code: "server_error" };
+  code(await W("ad", "naesinPushHonorsList", list({ caption: "다시" })), 502, "homepage_rejected");
+  eq(ok200(await W("ad", "naesinPushHonorsList", list({ caption: "다시" }))).deduplicated, false);
+  const a = await audits("홈페이지 우수자 명단 전송");
+  eq(a.map((x) => [x.area, x.detail.center_code, x.detail.ok, x.detail.http_status]).slice(0, 2), [["scores_naesin", "songdo", true, 200], ["scores_naesin", "songdo", true, 200]]);
+  eq([a[0].detail.criteria, a[0].detail.people], ["90점 이상", { 중1: 2, 중2: 1, 중3: 1, 고등: 1 }]);
+  eq(a.slice(-2).map((x) => [x.detail.ok, x.detail.http_status, x.detail.error_code]), [[false, 500, "homepage_rejected"], [true, 200, null]]);
+  const s = JSON.stringify(a);
+  for (const bad of [...REAL, "누O별", "홈마중", "명단 축하", SECRET]) ok(!s.includes(bad), `기록에 ${bad} 없음`);
+}});
+
+Deno.test({ name: "명단 ② 기준·묶음: 만점만 · 고른 묶음만(학교·학년 표기 한 개)", ...opts, fn: async () => {
+  const n0 = fake.received.length;
+  ok200(await W("ad", "naesinPushHonorsList", list({ cut: 100 })));
+  const m = fake.received[n0].body as J;
+  eq([m.criteria, m.school_name, m.grade, m.groups], ["만점", "홈가중", "중1", [{ label: "중1", rows: [{ name: "누O별", school: "홈가중", grade: "중1", score: 100 }] }]]);
+  ok200(await W("ad", "naesinPushHonorsList", list({ groups: ["중2"] })));
+  const g = fake.received[n0 + 1].body as J;
+  eq([g.school_name, g.grade, g.groups.map((x: J) => x.label)], ["홈가중", "중2", ["중2"]]);
+}});
+
+Deno.test({ name: "명단 ③ 막기: 열람·입력 403 · 타 센터 403 · 작업공간 B 403 · 영어 400 · 기준 80 400 · 동의 없음 400 · 명단 없음 400 · 501줄 400 — 모두 보내지 않음", ...opts, fn: async () => {
+  const n0 = fake.received.length;
+  code(await W("vw", "naesinPushHonorsList", list()), 403, "forbidden", "열람");
+  code(await W("ed", "naesinPushHonorsList", list()), 403, "forbidden", "입력");
+  code(await W("dad", "naesinPushHonorsList", list()), 403, "forbidden", "센터 D 만 맡은 관리 → 센터 A");
+  code(await W("yad", "naesinPushHonorsList", list({ center_id: C.Y }), "yonsei"), 403, "forbidden", "작업공간 B");
+  code(await W("owner", "naesinPushHonorsList", list({ center_id: C.Y }), "yonsei"), 403, "forbidden", "작업공간 B 는 원장도");
+  code(await W("ad", "naesinPushHonorsList", list({ subject: "영어" })), 400, "subject_unsupported");
+  code(await W("ad", "naesinPushHonorsList", list({ cut: 80 })), 400, "bad_list", "기준은 90·100 만");
+  code(await W("ad", "naesinPushHonorsList", list({ consent_checked: false })), 400, "consent_required");
+  code(await W("ad", "naesinPushHonorsList", list({ period: "기말" })), 400, "no_honors", "그 시험에 90점 이상 없음");
+  code(await W("ad", "naesinPushHonorsList", list({ groups: [] })), 400, "no_honors", "묶음을 하나도 안 고름");
+  code(await W("ad", "naesinPushHonorsList", list({ semester: 1, period: "기말" })), 400, "bad_list", "501줄");
+  code(await W("ad", "naesinPushHonorsList", list({ semester: 3 })), 400, "bad_request");
+  code(await W("ad", "naesinPushHonorsList", list({ school_year: [Y] })), 400, "bad_request", "배열 학년도");
+  code(await W("dad", "naesinPushHonorsList", list({ center_id: C.D, subject: "과학" })), 400, "no_honors", "센터 D 담당은 자기 센터는 통과(명단 없음)");
+  eq(fake.received.length, n0, "하나도 보내지 않음");
+  // 한 줄 지워 500줄이면 보냄(경계)
+  await sql`update assess.attempts set deleted_at = now(), deleted_by = 'owner@test.kr' where taker_name = ${"명" + String.fromCharCode(44032 + 500)}`;
+  ok200(await W("ad", "naesinPushHonorsList", list({ semester: 1, period: "기말" })));
+  eq((fake.received[n0].body as J).groups.map((x: J) => x.rows.length), [200, 200, 100]);
+}});
+
+Deno.test({ name: "명단 ④ 동시: 같은 명단 두 번 동시 → 받는 쪽 새 건은 하나, 다른 하나는 deduplicated(3회)", ...opts, fn: async () => {
+  await race(["naesinPushHonorsList"], {
+    rounds: 3, ok: 2, check: (rs: R[]) => eq(rs.map((r) => r.json.deduplicated).sort(), [false, true]), setup: (i) => i,
+    calls: same(2, (i: number) => W("ad", "naesinPushHonorsList", list({ caption: `명단 동시 ${i}회` }))),
+  });
+  eq(new Set(fake.received.slice(-6).map((x) => x.key)).size, 3, "회마다 같은 키 둘");
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => {
   for (const k of ENV) Deno.env.delete(k);
   await fake.close();
