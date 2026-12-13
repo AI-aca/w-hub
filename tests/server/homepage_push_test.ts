@@ -92,6 +92,8 @@ Deno.test({ name: "① 기출 분석 정상 전송: 서명 통과·허용 칸만
   eq([got.kind, got.center_id, got.school_name, got.grade, got.year, got.semester, got.exam_name, got.subject], ["exam_analysis", "songdo", "홈가중", "중2", Y, "1학기", "중간고사", "수학"]);
   eq([got.summary, got.analysis.total_questions, got.analysis.difficulty_dist.map((x: J) => x.level)], ["기본 개념 위주의 시험입니다.", 3, ["상", "중", "하"]]);
   eq(got.analysis.unit_weights.map((x: J) => x.unit), ["일차함수", "연립방정식"]);
+  ok(got.analysis.unit_weights.every((x: J) => typeof x.weight === "number" && x.weight >= 0 && x.weight <= 100 && !("ratio" in x)), "unit_weights 는 weight 키(받는 쪽 규격)");
+  ok(/^\d+$/.test(r1.post_id), `받는 쪽 숫자 post_id 를 글자로: ${r1.post_id}`);
   const raw = JSON.stringify(got);
   for (const bad of ["내부 메모", "작성 가명", "내부 비고", "문항 원문", "hp-ad@"]) ok(!raw.includes(bad), `보낸 글에 ${bad} 없음`);
   const r2 = ok200(await W("ad", "anaPushHomepage", key()));
@@ -166,14 +168,18 @@ Deno.test({ name: "⑤ 홈페이지 실패 502 → 기록(ok false) → 같은 �
   const k = key({ period: "기말" });
   ok200(await W("ad", "anaSave", { ...k, comment: "기말 총평", questions: [q("1"), q("2")] }));
   const n0 = fake.received.length;
+  fake.nextFail = { guard: [{ field: "body", rule: "exaggeration" }] };
+  const g = await W("ad", "anaPushHomepage", k);
+  code(g, 502, "homepage_rejected", "422 guard_blocked");
+  ok(String(g.json.error).includes("걸린 칸(규칙): body(exaggeration)"), `걸린 칸·규칙 안내: ${JSON.stringify(g.json)}`);
   fake.nextFail = { status: 500, code: "server_error" };
   code(await W("ad", "anaPushHomepage", k), 502, "homepage_rejected");
   const r = ok200(await W("ad", "anaPushHomepage", k));
   eq(r.deduplicated, false, "처음 건은 받는 쪽이 저장하지 않았음");
-  eq(fake.received.length, n0 + 2);
-  eq(fake.received[n0 + 1].key, fake.received[n0].key, "다시 보내기 = 같은 멱등 키");
+  eq(fake.received.length, n0 + 3);
+  eq([fake.received[n0 + 1].key, fake.received[n0 + 2].key], [fake.received[n0].key, fake.received[n0].key], "다시 보내기 = 같은 멱등 키");
   const a = (await audits("홈페이지 기출 분석 전송")).filter((x) => x.detail.idempotency_key === fake.received[n0].key);
-  eq(a.map((x) => [x.detail.ok, x.detail.http_status, x.detail.error_code]), [[false, 500, "homepage_rejected"], [true, 200, null]]);
+  eq(a.map((x) => [x.detail.ok, x.detail.http_status, x.detail.error_code]), [[false, 422, "homepage_rejected"], [false, 500, "homepage_rejected"], [true, 200, null]]);
 }});
 
 Deno.test({ name: "⑥ 우수자 이미지: 별칭으로 센터 코드·동의·그림 검사·학교/학년 표기·기록에 그림·설명 없음", ...opts, fn: async () => {

@@ -101,7 +101,7 @@ export interface AnalysisPayload extends Common {
   kind: "exam_analysis"; idempotency_key: string; title: string; summary: string;
   analysis: {
     total_questions: number; overview: string; difficulty: string; trend: string;
-    unit_weights: { unit: string; ratio: number; note: string }[];
+    unit_weights: { unit: string; weight: number; note: string }[]; // 받는 쪽 규격: weight 필수(0~100 숫자)
     form_dist: { form: string; count: number; ratio: number }[];
     difficulty_dist: { level: string; count: number; ratio: number }[];
   };
@@ -148,7 +148,7 @@ export async function buildAnalysisPayload(a: AnalysisInput): Promise<AnalysisPa
       overview: comment || `${title} 결과입니다. 총 ${n}문항 중 ${rv.formTxt} 구성이며 상위 난이도 비율은 ${rv.pct}%입니다.`,
       difficulty: `상위 난이도 ${rv.pct}% (${rv.hard}문항 / 총 ${rv.n}문항)`,
       trend: `${rv.curTxt ? rv.curTxt + " · " : ""}출제 단원 ${rv.kinds}개, 문항 형태 ${rv.formTxt}`,
-      unit_weights: [...units].sort((x, y) => y[1] - x[1]).map(([unit, c]) => ({ unit, ratio: r1(c * 100 / n), note: `${c}문항` })),
+      unit_weights: [...units].sort((x, y) => y[1] - x[1]).map(([unit, c]) => ({ unit, weight: r1(c * 100 / n), note: `${c}문항` })),
       form_dist: countBy(qs, "form").filter(([k]) => k !== "(미입력)").sort((x, y) => y[1] - x[1]).map(([form, count]) => ({ form, count, ratio: r1(count * 100 / n) })),
       difficulty_dist: countBy(qs, "difficulty").filter(([k]) => k !== "(미입력)").sort((x, y) => diffRank(x[0], rv.dOrder) - diffRank(y[0], rv.dOrder))
         .map(([level, count]) => ({ level, count, ratio: r1(count * 100 / n) })),
@@ -215,12 +215,26 @@ export async function postToHomepage(cfg: HomepageConfig, payload: HomepagePaylo
     if (timedOut(e)) throw timeoutFail(res.status); // 본문을 받다가 시간이 넘어도 504 로 같게(검수 L-3)
     b = {};
   }
-  if (!res.ok || b.ok !== true) {
-    const code = typeof b.code === "string" && /^[a-z_]{1,40}$/.test(b.code) ? ` (${b.code})` : "";
-    throw new PushFail(`홈페이지가 받지 않았습니다${code}. 잠시 뒤 다시 시도해 주세요.`, 502, "homepage_rejected", res.status);
-  }
+  if (!res.ok || b.ok !== true) throw rejectFail(res.status, b);
   const s = (v: unknown) => (typeof v === "string" && v ? v.slice(0, 500) : null);
-  return { ok: true, http_status: res.status, post_id: s(b.post_id), deduplicated: b.deduplicated === true, review_url: safeHttpUrl(s(b.review_url)) };
+  const id = typeof b.post_id === "number" && Number.isFinite(b.post_id) ? String(b.post_id) : s(b.post_id); // 받는 쪽은 숫자(9)로 준다
+  return { ok: true, http_status: res.status, post_id: id, deduplicated: b.deduplicated === true || b.idempotent === true, review_url: safeHttpUrl(s(b.review_url)) };
+}
+/** 받는 쪽이 준 코드 글자는 정해진 꼴(영문 소문자·숫자·밑줄 40자)만 쓴다 — 자유 글·비밀값이 안내에 섞이지 않게 */
+const safeCode = (v: unknown): string | null => (typeof v === "string" && /^[a-z0-9_]{1,40}$/.test(v) ? v : null);
+/** 거절 안내. 422 guard_blocked 면 걸린 칸(field)·규칙(rule)을 보여 주어 고친 뒤 다시 보낼 수 있게 한다(정해진 꼴만, 최대 10개) */
+function rejectFail(status: number, b: Record<string, unknown>): PushFail {
+  const code = safeCode(b.code) ?? safeCode(b.error);
+  const hits = [...new Set((Array.isArray(b.blocks) ? b.blocks : []).flatMap((x: unknown) => {
+    const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>, f = safeCode(o.field), r = safeCode(o.rule);
+    return f && r ? [`${f}(${r})`] : f ? [f] : [];
+  }))].slice(0, 10);
+  const tag = code ? ` (${code})` : "";
+  if (code === "guard_blocked" || hits.length) {
+    const where = hits.length ? ` 걸린 칸(규칙): ${hits.join(", ")}.` : "";
+    return new PushFail(`홈페이지 검사에 걸려 받지 않았습니다${tag}.${where} 해당 내용을 고친 뒤 다시 보내 주세요.`, 502, "homepage_rejected", status);
+  }
+  return new PushFail(`홈페이지가 받지 않았습니다${tag}. 잠시 뒤 다시 시도해 주세요.`, 502, "homepage_rejected", status);
 }
 const timedOut = (e: unknown) => { const n = (e as { name?: string } | null)?.name; return n === "TimeoutError" || n === "AbortError"; };
 const timeoutFail = (status: number | null) => new PushFail("홈페이지 응답이 지연되어 중단했습니다. 잠시 뒤 다시 시도해 주세요.", 504, "homepage_timeout", status);
