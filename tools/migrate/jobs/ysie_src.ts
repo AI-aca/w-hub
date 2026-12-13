@@ -1,12 +1,12 @@
 // 외고·국제고 옮기기(7-C) — 원본 읽기(extract)와 줄 지문 식. 옮기기·대조·시험이 같이 쓴다. 원본은 읽기만 한다.
-// 원본: 옛 DB(과학고·외고) public 스키마 17개 표(문서 p7c 2절) + storage.objects(옛 생기부 저장소 student_records 의 파일 목록 — 이름·크기만).
+// 원본: 옛 DB(과학고·외고) public 스키마 17개 표(문서 p7c 2절) + storage.objects(옛 생기부 저장소 student_records · 입학요강 저장소 school_materials 의 파일 목록 — 이름·크기만).
 //   app_secrets(비밀번호·키)는 읽지 않는다. 12-01 뒤에 생긴 표(답 첨삭·공통면접질문·모의면접·공통과제 답·옛 문항 표)는 없으면 0줄로 읽는다(OPT_ROWS — 없는 표를
 //   이름으로 부르면 읽기 전체가 멈추므로 글자로 된 질의를 query_to_xml 로 돌리고, 줄 글은 base64 로 감싸 XML 이 글자를 바꾸지 않게 한다).
 // 옛 칸이 없으면 빈 값으로 읽는다(to_jsonb). 줄 종류(t): student·ps·fb·ai·ann·ivn·iq·parsed·basis·set·obj(과학고와 같은 뜻) +
 //   asga(공통과제 답)·ciq(공통면접질문)·cif(공통면접 학교 표시)·mid(모의면접 날짜)·mis(모의면접 칸)·mss(모의면접 학교)·sq(옛 문항 표 — 대응 표가 없어 옮기지 않음, 개수만).
 import { FP, MD } from "./admission_common.ts";
 import { L_AI, L_ANN, L_BASIS, L_FB, L_IVN, L_PARSED, L_PS } from "./sci.ts";
-import { OLD_REC_BUCKET } from "./ysie_derive.ts";
+import { OLD_MAT_BUCKET, OLD_REC_BUCKET } from "./ysie_derive.ts";
 
 export { L_AI, L_ANN, L_BASIS, L_FB, L_IVN, L_PARSED, L_PS };
 export const WS_B = "yonsei";
@@ -16,7 +16,7 @@ export const SRC = "ysie";
 export const LIVE_OK = "원장님-승인-외고-옮기기";
 /** W-HUB 에 옮긴 줄의 옛 번호 열쇠(legacy_key) 앞머리 */
 export const REF = { ps: "ysie.ps:", ai: "ysie.ai:", ann: "ysie.ann:", ivn: "ysie.ivn:", rec: "ysie.rec:", basis: "ysie.basis:",
-  asg: "ysie.asg:", asga: "ysie.asga:", ciq: "ysie.ciq:", mid: "ysie.mid:", mis: "ysie.mis:" };
+  asg: "ysie.asg:", asga: "ysie.asga:", ciq: "ysie.ciq:", mid: "ysie.mid:", mis: "ysie.mis:", mat: "ysie.mat:" };
 /** 작업공간 B 문자 문구 키 — 작업공간 A 의 'admission_sms_notice' 를 덮지 않게 따로 둔다(문서 p7c 4-4) */
 export const SMS_KEY_B = "admission_sms_notice_yonsei";
 /** 옛 지시문 키 → W-HUB 키(나머지 pdf·evaluate_* 는 옮기지 않음 — 외고 160점은 AI 영역 평가를 쓰지 않음) */
@@ -99,7 +99,7 @@ with xr as (
   union all
   select jsonb_build_object('t', 'obj', 'id', md5(o->>'bucket_id' || '/' || (o->>'name')), 'bucket', o->>'bucket_id', 'name', o->>'name',
     'size', coalesce((o->'metadata'->>'size')::bigint, 0), 'at', o->'created_at')
-  from ${OPT_ROWS("storage.objects")} where o->>'bucket_id' = '${OLD_REC_BUCKET}'
+  from ${OPT_ROWS("storage.objects")} where o->>'bucket_id' in ('${OLD_REC_BUCKET}', '${OLD_MAT_BUCKET}')
   union all
   select jsonb_build_object('t', 'asga', 'id', o->>'id', 'link', coalesce(o->>'student_id', ''), 'year_raw', o->>'admission_year', 'answer_raw', o->>'answer_text',
     'at', coalesce(o->'updated_at', o->'created_at')) from ${OPT_ROWS("public.common_assignments_answers")}

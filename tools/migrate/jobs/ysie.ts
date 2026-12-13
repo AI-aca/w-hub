@@ -1,11 +1,11 @@
 // 옛 외고·국제고 사이트(옛 외고 저장소 · 옛 DB(과학고·외고) public) → W-HUB 입시(작업공간 B) — 7단계 7-C. 시험 DB 에서만 돌린다(실제 옮기기는 원장님 승인 뒤 총괄이).
 // 원본(읽기만): public 17개 표 — students · personal_statements · teacher_feedbacks · ai_feedback_history · ps_annotations · interview_practice · iv_annotations ·
 //   parsed_records · record_basis · settings · common_assignments_answers · interview_common_questions · interview_common_question_schools ·
-//   mock_interview_days · mock_interview_slots · mock_interview_schools · school_questions(대응 표 없음 — 개수만) + storage.objects(옛 생기부 저장소 목록 — 이름·크기만).
+//   mock_interview_days · mock_interview_slots · mock_interview_schools · school_questions(대응 표 없음 — 개수만) + storage.objects(옛 생기부·입학요강 저장소 목록 — 이름·크기만).
 // 대상: people.students(작업공간 B)/student_aliases('ysie')/student_tracks('foreign')/student_access('essay') · admission.profiles(담당 선생님·학급·잠금)/targets/essays/
 //   essay_feedback/ai_results/annotations/interview_annotations/interviews/interview_answers/record_files/diagnoses(engine 'foreign')/essay_schools·questions·details ·
 //   0023 새 표 7개(assignments·assignment_answers·common_interview_questions·common_interview_flags·mock_interview_days·slots·schools) · ai.prompts(작업공간 B) ·
-//   core.settings('admission_sms_notice_yonsei' — 작업공간 A 문자 문구 키를 덮지 않음).
+//   core.settings('admission_sms_notice_yonsei' — 작업공간 A 문자 문구 키를 덮지 않음) · admission.materials(작업공간 B 입학요강 — 7-C-2, 파일은 record_files_copy.ts --job=ysie).
 // 기준: 문서 54·58·62·65, 7단계 준비 조사 3-3, 문서 p7c(물리 칸 전수 대조). 과학고(jobs/sci.ts)와 같은 틀·같은 공통 규칙(admission_common.ts — 학생 맞추기·따라잡기·되돌리기).
 //   ① 학생: 이름·학교·센터 맞추기(D-18, 작업공간 B). 동명이인(옛 자료 안 같은 이름 둘)은 둘 다 넣지 않고 '확인 필요'(review_dup — E-14 merge_queue 대신 목록으로 멈춤).
 //      옛 링크 9~15자(9자 링크 1명 실존)를 'ysie' 별칭으로. 옛 링크로 열리려면 W-HUB 서버 OLD_LINK_RE(지금 10~15자)도 9자로 넓혀야 한다(7-A 서버 몫 — 이 도구 밖).
@@ -70,7 +70,8 @@ select jsonb_build_object(
             or (s.id = 'common_assignments' and exists (select 1 from admission.assignments e where e.workspace_id = '${WS_B}'))
             or (s.id = 'sms_notice' and exists (select 1 from core.settings c where c.key = '${SMS_KEY_B}'))
             or exists (select 1 from ai.prompts p where p.created_by = '${BY}' and p.key = (select k from (values ${PROMPT_VALUES}) m(o, k) where m.o = s.id)))),
-  'obj', (select count(*) from _res s where s.t = 'obj'), 'sq', (select count(*) from _res s where s.t = 'sq'),
+  'obj', (select count(*) from _res s where s.t = 'obj' and (s.oc <> 'in' or exists (select 1 from admission.materials m where m.legacy_key = '${REF.mat}' || s.id))),
+  'sq', (select count(*) from _res s where s.t = 'sq'),
   'asga', (select count(*) from _res s where s.t = 'asga' and (s.oc <> 'in' or exists (select 1 from admission.assignment_answers w where w.track_id = ${TID("s.okey")}))),
   'ciq', (select count(*) from wcq), 'cif', (select count(*) from wcf), 'mid', (select count(*) from wmd), 'mis', (select count(*) from wms), 'mss', (select count(*) from wss),
   'fp_ps', (select ${FP(L_PS("j"), "j->>'id'")} from wps), 'fp_fb', (select ${FP(L_FB("j"), "j->>'id'")} from wfb), 'fp_ai', (select ${FP(L_AI("j"), "j->>'id'")} from wai),
@@ -86,6 +87,7 @@ const OLD_GONE = String.raw`jsonb_build_object(
     'ai', (select count(*) from admission.ai_results where legacy_key like '${REF.ai}%' and substr(legacy_key, ${REF.ai.length + 1}) not in (select x->>'id' from ${ROWS("ai")} q)),
     'ann', (select count(*) from admission.annotations where legacy_key like '${REF.ann}%' and substr(legacy_key, ${REF.ann.length + 1}) not in (select x->>'id' from ${ROWS("ann")} q)),
     'basis', (select count(*) from admission.diagnoses where legacy_key like '${REF.basis}%' and substr(legacy_key, ${REF.basis.length + 1}) not in (select x->>'id' from ${ROWS("basis")} q)),
+    'mat', (select count(*) from admission.materials where legacy_key like '${REF.mat}%' and substr(legacy_key, ${REF.mat.length + 1}) not in (select x->>'id' from ${ROWS("obj")} q)),
     'students', (select count(*) from people.student_aliases where source = '${SRC}' and source_key like 'id:%' and substr(source_key, 4) not in (select x->>'id' from ${ROWS("student")} q)),
     ${OLD_GONE_X})`;
 const BROKEN = String.raw`jsonb_build_object('iq_questions', (select count(*) from ${ROWS("iq")} q where (x->>'ps_bad')::boolean or (x->>'rec_bad')::boolean),
@@ -116,6 +118,8 @@ select jsonb_build_object(
   'record_pdf', jsonb_build_object('linked', (select count(*) from st where act in ${IN_ACTS} and x->>'rpath' is not null),
     'not_in_old_store', (select count(*) from st where act in ${IN_ACTS} and x->>'rpath' is not null and not (x->>'robj')::boolean),
     'bytes', (select coalesce(sum((x->>'rsize')::bigint), 0) from st where act in ${IN_ACTS})),
+  'materials', (select jsonb_build_object('in', count(*), 'bytes', coalesce(sum((q.x->>'size')::bigint), 0), 'no_school', count(*) filter (where q.x->>'school' = ''),
+    'name_latin', count(*) filter (where (q.x->>'name_latin')::boolean)) from ${ROWS("obj")} q join res s on s.t = 'obj' and s.id = q.x->>'id' and s.oc = 'in'),
   'score', jsonb_build_object('scored', (select count(*) from ${ROWS("basis")} q where (x->>'scored')::boolean),
     'alert', (select count(*) from ${ROWS("basis")} q where (x->>'alert')::boolean), 'differs', (select count(*) from ${ROWS("basis")} q where (x->>'score_differs')::boolean)),
   'broken', ${BROKEN},
@@ -130,8 +134,10 @@ select jsonb_build_object(
       union all select jsonb_build_object('kind', 'basis', 'old_id', x->>'id', 'reason', 'target_differs') from ${ROWS("basis")} q where (x->>'target_differs')::boolean
       union all select jsonb_build_object('kind', 'set', 'old_id', 'common_assignments', 'reason', 'assignment_bad', 'n', (x->>'asg_bad')::int) from ${ROWS("set")} q
         where x->>'id' = 'common_assignments' and (x->>'asg_bad')::int > 0
+      union all select jsonb_build_object('kind', 'obj', 'old_id', s.id, 'reason', 'name_latin') from res s join ${ROWS("obj")} q on q.x->>'id' = s.id
+        where s.t = 'obj' and s.oc = 'in' and (q.x->>'name_latin')::boolean
       union all select jsonb_build_object('kind', t, 'old_id', id, 'reason', oc) from res where oc not in ('in', 'ref', 'not_moved', 'empty', 'skip_range') and oc not like 'review%') q), '[]'::jsonb),
-  'review_how', '옛 번호(old_id)·칸 이름만. 학생 review_dup = 옛 자료 안 같은 이름 둘(동명이인 — 둘 다 넣지 않음, 원장님께 같은 사람인지 여쭘), review_long = W-HUB 칸 길이를 넘는 칸(fields, 자르지 않음). orphan = 학생 없는 줄(넣지 않음). link_bad_shape = 옛 링크 모양 밖(새 링크를 보냄). 채점 score_differs = 근거 JSON 으로 다시 계산한 160점 칸이 옛 표시 글과 다름(알림 — 다시 계산한 값을 넣음). 모의면접 칸 no_day = 그 날짜를 넣지 못함, exists = 같은 칸이 W-HUB 에 이미 있음. 공통과제 답 year_differs = 답의 학년도가 학생 학년도와 다름.'
+  'review_how', '옛 번호(old_id)·칸 이름만. 학생 review_dup = 옛 자료 안 같은 이름 둘(동명이인 — 둘 다 넣지 않음, 원장님께 같은 사람인지 여쭘), review_long = W-HUB 칸 길이를 넘는 칸(fields, 자르지 않음). orphan = 학생 없는 줄(넣지 않음). link_bad_shape = 옛 링크 모양 밖(새 링크를 보냄). 채점 score_differs = 근거 JSON 으로 다시 계산한 160점 칸이 옛 표시 글과 다름(알림 — 다시 계산한 값을 넣음). 모의면접 칸 no_day = 그 날짜를 넣지 못함, exists = 같은 칸이 W-HUB 에 이미 있음. 공통과제 답 year_differs = 답의 학년도가 학생 학년도와 다름. 입학요강 파일(obj): name_latin = 이름에 영문 줄임이 남음(옮긴 뒤 W-HUB 에서 이름·학교를 고침), not_guide·kind_unknown·in_folder·not_pdf = 옛 입학요강 목록에 보이지 않던 파일(옮기지 않음).'
 ) as plan`;
 
 const report = String.raw`select jsonb_build_object(
@@ -148,6 +154,7 @@ const report = String.raw`select jsonb_build_object(
   'mock_days', (select count(*) from admission.mock_interview_days where legacy_key like '${REF.mid}%'),
   'mock_slots', (select count(*) from admission.mock_interview_slots where legacy_key like '${REF.mis}%'),
   'iv_annotations', (select count(*) from admission.interview_annotations where legacy_key like '${REF.ivn}%'),
+  'materials', (select count(*) from admission.materials where legacy_key like '${REF.mat}%'),
   'school_filled', ${FILL_REPORT},
   'sms_value', (select to_jsonb(x->>'value') from ${INROWS("set")} r where r.x->>'key' = 'sms_notice' and exists (select 1 from _res s where s.t = 'set' and s.id = 'sms_notice' and s.oc = 'in')),
   'catchup', ${CU_SUMMARY("_cu")}, 'old_gone', ${OLD_GONE})`;
@@ -198,6 +205,8 @@ delete from admission.interview_annotations where id in (select id from _uiv whe
 create temp table _urf on commit drop as select r.id, (r.status = 'active' and r.sha256 = '' and not exists (select 1 from admission.diagnoses g where g.record_file_id = r.id)) as clean
   from admission.record_files r where r.legacy_key like '${REF.rec}%';
 delete from admission.record_files where id in (select id from _urf where clean);
+create temp table _umt on commit drop as select id, (status = 'active') as clean from admission.materials where legacy_key like '${REF.mat}%';
+delete from admission.materials where id in (select id from _umt where clean);
 create temp table _usc on commit drop as select id, (ver = 1) as clean from admission.essay_schools where updated_by = '${BY}';
 delete from admission.essay_schools where id in (select id from _usc where clean);
 create temp table _usm on commit drop as select (select detail->'report'->'sms_value' from core.migration_runs where detail->>'job' = '${SRC}' and result = 'ok'
@@ -245,6 +254,7 @@ insert into _undo select jsonb_build_object(
   'annotations_removed', (select count(*) from _uan where clean), 'annotations_kept_by_people', (select count(*) from _uan where not clean),
   'iv_annotations_removed', (select count(*) from _uiv where clean), 'iv_annotations_kept_by_people', (select count(*) from _uiv where not clean),
   'record_files_removed', (select count(*) from _urf where clean), 'record_files_kept', (select count(*) from _urf where not clean),
+  'materials_removed', (select count(*) from _umt where clean), 'materials_kept_by_people', (select count(*) from _umt where not clean),
   'schools_removed', (select count(*) from _usc where clean), 'schools_kept_by_people', (select count(*) from _usc where not clean), 'sms_removed', v_n,
   'prompts_removed', (select count(*) from _up where clean), 'prompts_kept_by_people', (select count(*) from _up where not clean),
   'access_rows_removed', (select count(*) from _uac where clean), 'access_rows_kept', (select count(*) from _uac where not clean),
@@ -255,9 +265,9 @@ insert into _undo select jsonb_build_object(
 const job: Job = {
   id: SRC,
   source: "옛 DB(과학고·외고) public · 외고·국제고 17개 표(students·personal_statements·teacher_feedbacks·ai_feedback_history·ps_annotations·iv_annotations·interview_practice·" +
-    "parsed_records·record_basis·settings·common_assignments_answers·interview_common_questions·interview_common_question_schools·mock_interview_days·slots·schools·school_questions)·저장소 목록",
+    "parsed_records·record_basis·settings·common_assignments_answers·interview_common_questions·interview_common_question_schools·mock_interview_days·slots·schools·school_questions)·저장소 목록(생기부·입학요강)",
   target: "people.students(작업공간 B)/aliases/tracks('foreign')/access · admission.profiles/targets/essays/essay_feedback/ai_results/annotations/interview_annotations/interviews/answers/" +
-    "record_files/diagnoses('foreign')/essay_schools/assignments/assignment_answers/common_interview_*/mock_interview_* · ai.prompts · core.settings",
+    "record_files/diagnoses('foreign')/materials('guide')/essay_schools/assignments/assignment_answers/common_interview_*/mock_interview_* · ai.prompts · core.settings",
   extract,
   load,
   plpgsql: true,

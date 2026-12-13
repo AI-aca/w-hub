@@ -1,6 +1,6 @@
 // 외고·국제고 옮기기(7-C) — 넣기(plpgsql 한 덩어리, 한 트랜잭션). 과학고 넣기(jobs/sci.ts load)와 같은 순서·같은 규칙:
 //   학생(맞추기·새 학생·별칭·등록 줄 'foreign'·입시 칸·지원학교) → 따라잡기 판단 → 자소서 이력 → 피드백 → AI 결과·첨삭·답 첨삭 → 예상질문·답 →
-//   생기부 파일·채점 결과(160점 칸 total·tb_string·alert) → 학교별 문항·문자 문구(작업공간 B 키)·지시문(작업공간 B) → 새 표 7개(ysie_extra) → 옛 링크 essay 줄 → 지문 적기.
+//   생기부 파일·채점 결과(160점 칸 total·tb_string·alert) → 학교별 문항·문자 문구(작업공간 B 키)·지시문(작업공간 B) → 입학요강 파일 줄 → 새 표 7개(ysie_extra) → 옛 링크 essay 줄 → 지문 적기.
 //   다시 돌려도 같은 결과(옛 번호 열쇠·'없을 때만'), 사람이 고친 줄은 덮지 않음(따라잡기 부딪힘).
 import { FILL_SCHOOL, ROWS, SAVE_STATE } from "./admission_common.ts";
 import { BY, PROMPT_MAP, REF, SMS_KEY_B, SRC, WS_B } from "./ysie_src.ts";
@@ -154,6 +154,12 @@ insert into ai.prompts (workspace_id, area, key, version, content, note, created
 update _res s set oc = 'exists' from ${ROWS("set")} q(x) where s.t = 'set' and s.oc = 'in' and s.id = q.x->>'id' and (
   (q.x->>'key' = 'sms_notice' and (select value from core.settings where key = '${SMS_KEY_B}') <> to_jsonb(q.x->>'value'))
   or (q.x->>'key' like 'prompt%' and not exists (select 1 from ai.prompts p where p.workspace_id = '${WS_B}' and p.created_by = '${BY}' and p.content = q.x->>'value')));
+-- 입학요강 파일(작업공간 B, 종류 guide — 7-C-2). 줄만 넣고 파일 자체는 record_files_copy.ts --job=ysie 가 옮긴다(크기·지문 대조).
+--   다시 돌리면 새 옛 파일만 더함(옛 번호 열쇠) · 사람이 W-HUB 에서 고친 이름·학교는 덮지 않음 · 옛 쪽에서 지워진 파일은 지우지 않고 old_gone.mat 로 셈
+insert into admission.materials (workspace_id, kind, school_name, file_name, storage_bucket, storage_path, file_size, legacy_key, created_by, created_at)
+  select '${WS_B}', 'guide', coalesce(r.x->>'school', ''), r.x->>'dname', 'materials', 'legacy-ysie-' || (r.x->>'id') || '.pdf', (r.x->>'size')::bigint,
+    '${REF.mat}' || (r.x->>'id'), '${BY}', coalesce((r.x->>'at')::timestamptz, now())
+  from ${INROWS("obj")} r order by ${OLD_ORDER("r.x")} on conflict (legacy_key) do nothing;
 -- 8) 새 표 7개(공통과제·답·공통면접질문·학교 표시·모의면접 날짜·칸·학교)
 ${LOAD_X(TID, SID)}
 -- 9) 옛 링크가 열리도록 essay 줄(관리 중·참고용 아님·essay 줄이 하나도 없는 학생만). 링크 값 = W-HUB admission_link.ts 와 같은 HMAC(열쇠는 core.settings)
