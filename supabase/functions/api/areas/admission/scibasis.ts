@@ -6,13 +6,14 @@
 import { defineAction } from "../../lib/registry.ts";
 import { fail } from "../../lib/util.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
-import { admStudent, AREA } from "../../lib/admission_scope.ts";
+import { admStudent, AREA, onlyWeizAdm } from "../../lib/admission_scope.ts";
 import { sciBasis } from "../../lib/admission_scicards.ts";
 
 export default [
   defineAction({
     name: "admSciBasis", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
+      onlyWeizAdm(ws); // 옛 과학고 채점 근거 = 작업공간 A만(외고 점수 근거 카드는 foreign.ts)
       const s = await admStudent(tx, ws, access!, b.student_id);
       const list = await tx`select id::int as id, total::float8 as total, missing_terms, created_at from admission.diagnoses
         where student_id = ${s.id} and engine = 'sci' and status = 'active' order by created_at desc, id desc`;

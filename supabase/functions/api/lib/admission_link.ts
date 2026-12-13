@@ -38,7 +38,7 @@ export async function untilOf(tx: Tx, studentId: string): Promise<Date | null> {
         when make_timestamptz(y, 3, 1, 0, 0, 0, 'Asia/Seoul') > now() then make_timestamptz(y, 3, 1, 0, 0, 0, 'Asia/Seoul')
         else now() + interval '30 days' end as at
     from (select max(t.school_year) as y from people.student_tracks t join people.students s on s.id = t.student_id
-          where t.student_id = ${studentId} and t.track = 'sci' and t.status = 'active' and s.status = 'active') m`;
+          where t.student_id = ${studentId} and t.track in ('sci', 'foreign') and t.status = 'active' and s.status = 'active') m`;
   return r?.at ? new Date(r.at as string) : null;
 }
 

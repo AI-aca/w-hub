@@ -88,8 +88,10 @@ Deno.test({ name: "권한: 열람은 보기만 · 입력은 합불·입시 정�
   // 다른 센터(소라만 맡은 입력 → 다래 학생): 없음으로 보임
   for (const a of ["admPassSave", "admProfileSave", "admLink"]) eq((await W(T.sed, a, { track_id: K.B, key: "result_1st", value: "합", ver: 0 })).status, 404, `다른 센터 ${a}`);
   ok200(await W(T.sed, "admPassSave", { track_id: K.A, key: "result_final", value: "대기", ver: 0 }));
-  // 다른 작업공간(작업공간 B): 원장도 '준비 중'(404)
-  for (const a of ["admPassSave", "admMatList", "admSciSettings"]) eq((await W(T.owner, a, { track_id: K.A, kind: "guide" }, "yonsei")).status, 404, `작업공간 B ${a}`);
+  // 다른 작업공간(작업공간 B, 7-A-2 부터 입시 열림): 작업공간 A 등록 줄은 없음(404) · 자료·설정은 B 것만(A 것이 섞이지 않음)
+  eq((await W(T.owner, "admPassSave", { track_id: K.A, key: "result_1st", value: "합", ver: 0 }, "yonsei")).status, 404, "작업공간 B admPassSave");
+  eq(ok200(await W(T.owner, "admMatList", { kind: "guide" }, "yonsei")).rows, [], "작업공간 B 자료는 B 것만");
+  ok200(await W(T.owner, "admSciSettings", {}, "yonsei"));
   eq((await W(T.owner, "admPassSave", { track_id: 999999999, key: "result_1st", value: "합", ver: 0 })).status, 404, "없는 등록 줄");
   // 영역 꺼짐: 원장 말고는 모두 막힘(공통 장치)
   await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`;

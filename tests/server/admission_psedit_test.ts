@@ -110,7 +110,9 @@ Deno.test({ name: "권한: 열람은 보기만 · 반려·AI 초기화는 관리
   const sedRows = await list(T.sed);
   eq([!!sedRows["가상자가:2028"], !!sedRows["가상자나:2028"]], [true, false], "소라만 맡으면 다래 학생은 목록에 없음");
   for (const a of ["admEssayGet", ...WRITE]) eq((await W(T.sed, a, { track_id: K.B, label: Q1, kind: "help", color: "red", quote: "가상", text: TXT })).status, 404, `다른 센터 ${a}`);
-  for (const a of ["admEssayList", "admEssayGet", "admEssaySave"]) eq((await W(T.owner, a, { track_id: K.A }, "yonsei")).status, 404, `작업공간 B ${a}`);
+  // 작업공간 B(7-A-2 부터 입시 열림): 작업공간 A 등록 줄은 없음(404) · 목록은 B 것만
+  for (const a of ["admEssayGet", "admEssaySave"]) eq((await W(T.owner, a, { track_id: K.A }, "yonsei")).status, 404, `작업공간 B ${a}`);
+  eq((ok200(await W(T.owner, "admEssayList", {}, "yonsei")).rows as J[]).some((r) => r.track_id === K.A), false, "작업공간 B 목록에 A 학생 없음");
   eq((await W(T.ed, "admEssayGet", { track_id: 999999999 })).status, 404, "없는 등록 줄");
   await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`;
   try {

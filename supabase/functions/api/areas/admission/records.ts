@@ -10,7 +10,7 @@ import { ROLE_RANK } from "../../lib/perm.ts";
 import { fail, str } from "../../lib/util.ts";
 import { ensureBucket, fileSize, safePath, signUpload, signView } from "../../lib/storage.ts";
 import { STAGES } from "../../lib/admission_score.ts";
-import { admStudent, AREA, type NewStage, RECORD_BUCKET, recordOf, stageIn, VIEW_SECONDS } from "../../lib/admission_scope.ts";
+import { admStudent, AREA, isForeign, type NewStage, RECORD_BUCKET, recordOf, stageIn, VIEW_SECONDS } from "../../lib/admission_scope.ts";
 import { jobReady, registerRecord, runningJob } from "../../lib/admission_job.ts";
 
 /** 원본 파일 이름 규칙: '[생기부] 이름 학교(…중) N학년 N학기까지.pdf', 파일 이름에 못 쓰는 글자는 뺌 */
@@ -32,6 +32,7 @@ export default [
       const s = await admStudent(tx, ws, access!, b.student_id);
       stageIn(b.stage);
       const diagnose = b.diagnose === true;
+      if (diagnose && isForeign(ws)) fail("외고·국제고 입시는 이 진단을 쓰지 않습니다(160점 채점은 학생 화면의 점수 근거에서 합니다).", 404, "not_found");
       if (diagnose && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("진단은 관리 권한이 있어야 합니다. 원장님께 요청하세요.", 403, "forbidden");
       const size = Number(b.size);
       if (!Number.isFinite(size) || size <= 0) fail("PDF 파일을 고르세요.");
@@ -53,6 +54,7 @@ export default [
     run: async ({ tx, ws, body: b, access }): Promise<AddPrep> => {
       const s = await admStudent(tx, ws, access!, b.student_id);
       const stage = stageIn(b.stage), path = str(b.path, 300), diagnose = b.diagnose === true;
+      if (diagnose && isForeign(ws)) fail("외고·국제고 입시는 이 진단을 쓰지 않습니다(160점 채점은 학생 화면의 점수 근거에서 합니다).", 404, "not_found");
       if (diagnose && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("진단은 관리 권한이 있어야 합니다. 원장님께 요청하세요.", 403, "forbidden");
       if (!safePath(path) || !path.startsWith(`${s.id}/`) || !path.endsWith(".pdf")) fail("파일 위치가 올바르지 않습니다. 다시 업로드해 주세요.");
       const base = { sid: s.id, stage, path, name: recordName(s.name, s.school_name, stage), diagnose, bulk: b.bulk === true };

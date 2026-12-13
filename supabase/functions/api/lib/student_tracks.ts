@@ -9,8 +9,9 @@
 // 지금 구분이 하나도 없는 학생 = 지난 학년도 등(처음 화면에 안 보이고 찾을 때만 보임). 따로 상태값을 두지 않는다.
 import type { Tx } from "./db.ts";
 import { naesinReady } from "./naesin_rows.ts";
+import { ADM_WS_SET, trackOfWs } from "./admission_scope.ts";
 
-/** 학생 구분을 쓰는 작업공간(작업공간 A). 작업공간 B는 7·8단계에서 정한다. */
+/** 학생 구분을 쓰는 작업공간(작업공간 A). 작업공간 B는 구분(실전특강·내신)이 없고 입시 등록(외고·국제고, track 'foreign')만 있다(7단계, admRegsOf). */
 export const TRACK_WS = "weiz";
 export const TRACKS = ["sci", "special", "naesin"] as const;
 export type Track = typeof TRACKS[number];
@@ -109,6 +110,18 @@ export async function trackDetailOf(tx: Tx, ws: string, id: string) {
   const years = (await yearsOf(tx, ws, [id])).get(id) ?? {};
   return { list: trackList(t), sci_regs, special_courses, naesin: t?.naesin ?? false, years };
 }
+
+/** 입시 등록 줄(그 작업공간 입시 구분 — A 'sci', B 'foreign'). 학생 상세의 입시 등록 칸. 입시가 없는 작업공간이면 null */
+export async function admRegsOf(tx: Tx, ws: string, id: string) {
+  if (!ADM_WS_SET.has(ws)) return null;
+  return await tx`select t.id::int as id, t.school_year, t.status, t.memo, t.ver, t.updated_at, t.updated_by, coalesce(u.name, '') as updated_by_name
+                  from people.student_tracks t left join core.users u on u.email = t.updated_by
+                  where t.student_id = ${id} and t.track = ${trackOfWs(ws)} order by t.school_year desc`;
+}
+/** 입시 등록을 쓰는 작업공간인지(A·B) */
+export const usesAdmTrack = (ws: string): boolean => ADM_WS_SET.has(ws);
+/** 입시 등록 구분의 이름(변경 기록) */
+export const admTrackKo = (ws: string): string => (trackOfWs(ws) === "foreign" ? "외고·국제고" : TRACK_KO.sci);
 
 /**
  * 학생이 속한 연도(학생 탭 '연도' 고르기, 두 작업공간 같음). 저장하지 않고 이미 있는 자료에서 계산한다(설계 docs/인수인계/60).

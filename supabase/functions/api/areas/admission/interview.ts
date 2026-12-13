@@ -5,7 +5,8 @@
 //   - 학생 답 첨삭(색·메모, 6-14)은 iq_annots.ts(달기·고치기·지우기 = 입력 이상). 보기는 admIqGet 의 annotations.
 import { defineAction } from "../../lib/registry.ts";
 import { fail, str } from "../../lib/util.ts";
-import { admWs, AREA, centerIds, onlyStudent } from "../../lib/admission_scope.ts";
+import { AREA, centerIds, onlyStudent, trackOfWs } from "../../lib/admission_scope.ts";
+import { blockUndecided } from "../../lib/admission_essaysave.ts";
 import { aiReady, missingPrompts, promptsOf } from "../../lib/admission_ai.ts";
 import { IQ_JOB, type IqQuestion, iqJob, iqReady, iqRows, type IqStart, kindOf, questionTitle, resetIq, runIq, startIq } from "../../lib/admission_interview.ts";
 import { STEP_LIMIT_MIN } from "../../lib/admission_job.ts";
@@ -19,7 +20,7 @@ export default [
     //   답한 질문 수 = 지금 질문에 달린 답만(탭과 같은 수 — 다시 만든 뒤 남은 옛 답은 세지 않음). 제목 글은 lib 의 questionTitle 과 같은 모양(시험이 대조)
     name: "admIqList", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
-      admWs(ws);
+      const track = trackOfWs(ws);
       const ids = centerIds(access!), withDone = b.include_done === true, only = onlyStudent(b);
       const rows = await tx`select t.id::int as track_id,
           (select json_object_agg(i.kind, json_build_object('count', jsonb_array_length(i.questions_json), 'at', i.created_at)) from admission.interviews i where i.track_id = t.id) as sets,
@@ -31,7 +32,7 @@ export default [
              and j.target->>'track_id' = t.id::text and j.status in ('queued', 'running')
              and coalesce(j.heartbeat_at, j.started_at, j.created_at) >= now() - make_interval(mins => ${STEP_LIMIT_MIN})) as running
         from people.student_tracks t join people.students s on s.id = t.student_id
-        where s.workspace_id = ${ws} and t.track = 'sci' and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
+        where s.workspace_id = ${ws} and t.track = ${track} and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
           and (${withDone} or (t.status = 'active' and s.status = 'active')) and (${only === null} or s.id = ${only}::uuid)`;
       return { ok: true, rows };
     },
@@ -61,8 +62,9 @@ export default [
     // 만들기(원본 [생성], 관리자만). req = 화면이 누를 때마다 만든 요청 번호(같은 요청이 두 번 와도 작업 하나). redo = '되돌릴 수 없음' 확인을 거친 다시 만들기
     name: "admIqAi", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
-      const c = await ctxOf(tx, ws, access!, b.track_id);
-      return await startIq(tx, c, me.email, { kind: kindOf(b.kind), req: str(b.req, 64), redo: b.redo === true });
+      const c = await ctxOf(tx, ws, access!, b.track_id), kind = kindOf(b.kind);
+      if (kind === "ps") blockUndecided(c, "iq_ps"); // 외고 지원학교 미정: 자소서 기반 예상질문 막음(생기부 기반은 됨, 54번 3-3)
+      return await startIq(tx, c, me.email, { kind, req: str(b.req, 64), redo: b.redo === true });
     },
     after: (s) => {
       const st = s as IqStart;

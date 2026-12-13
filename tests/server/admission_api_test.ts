@@ -112,7 +112,7 @@ Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정(열람·�
   await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`;
 }});
 
-Deno.test({ name: "목록: 등록한 학생만·끝낸 등록은 찾을 때만·센터 범위·권한·작업공간 B 막음", ...opts, fn: async () => {
+Deno.test({ name: "목록: 등록한 학생만·끝낸 등록은 찾을 때만·센터 범위·권한·작업공간 B 꺼짐 막음", ...opts, fn: async () => {
   const l = ok200(await W(T.vw, "admList"));
   eq(l.rows.map((r: J) => r.name).sort(), ["가상가", "가상나", "가상마"], "미등록(다)·끝냄(라) 안 보임");
   eq([l.target, l.ai, l.years], [310, false, [{ school_year: 2028, active: 3, all: 3 }, { school_year: 2027, active: 0, all: 1 }]]);
@@ -122,7 +122,8 @@ Deno.test({ name: "목록: 등록한 학생만·끝낸 등록은 찾을 때만·
   eq((await W(T.no, "admList")).status, 403, "입시 영역 권한 없음");
   eq((await W(T.yvw, "admList", {}, "yonsei")).status, 403, "작업공간 B 입시 영역은 꺼져 있음");
   await sql`update core.workspace_areas set ready = true where workspace_id = 'yonsei' and area = 'admission'`;
-  eq((await W(T.yvw, "admList", {}, "yonsei")).status, 404, "켜도 외고·국제고는 아직(7단계)");
+  // 7-A-2 부터 켜면 작업공간 B 목록이 열림 — A 학생은 섞이지 않음
+  eq(ok200(await W(T.yvw, "admList", {}, "yonsei")).rows.filter((r: J) => r.name.startsWith("가상")), [], "켜면 열림 · 작업공간 A 학생 없음");
   await sql`update core.workspace_areas set ready = false where workspace_id = 'yonsei' and area = 'admission'`;
   // 학생 한 명
   const st = ok200(await W(T.vw, "admStudent", { student_id: S.A }));
