@@ -5,12 +5,12 @@
 //   저장: 흰·검은 배경 2장 / 흰만 / 검은만, 2배 크기 PNG, 파일 `학년도_학기_시험_내신우수_과목_배경.png`(원본 규칙). 글꼴·장식 그림은 저장소 안(Q-09·Q-17).
 //   그림이 브라우저 캔버스 한도(image_save canvasFits)를 넘으면 학생 줄을 고르게 나눠 여러 쪽으로 저장(`…_1쪽_흰배경.png`, 그림 아래 '1/3'). 검수 L-2.
 import { html, nothing, render, type TemplateResult } from "lit-html";
-import { f1, HONOR_GROUPS, type HonorGroup, honorGroups, honorSplit, honorTexts, honorView, honorViewPages, nameDisp, type QRow } from "../../../shared/core/naesin_calc";
+import { f1, HONOR_GROUPS, type HonorGroup, honorGroups, honorSplit, honorTexts, honorView, honorViewPages, maskName, nameDisp, type QRow } from "../../../shared/core/naesin_calc";
 import { api } from "../../../shared/core/api";
 import { krFontCss } from "../../../shared/core/font_kr";
 import { href } from "../../../shared/core/route";
 import { canvasFits, downloadUrl, imageName, imageOf, lastTheme, pngOf, rememberTheme, type Theme, TOO_BIG } from "../../../shared/ui/image_save";
-import { openHonorsPushModal, type PushOutcome } from "../../../shared/ui/homepage_push";
+import { openHonorsListPushModal, openHonorsPushModal, type PushOutcome } from "../../../shared/ui/homepage_push";
 import { errMsg, openDialog, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
@@ -74,7 +74,9 @@ export function honorMain(app: App): TemplateResult {
         <select class="sel" style="width:auto" aria-label="저장 종류" @change=${(e: Event) => { H.save = (e.target as HTMLSelectElement).value; }}>
           <option value="both" ?selected=${H.save === "both"}>흰·검은 배경 2장</option><option value="light" ?selected=${H.save === "light"}>흰 배경만</option><option value="dark" ?selected=${H.save === "dark"}>검은 배경만</option></select>
         ${canPush ? html`<button class="btn" ?disabled=${!n || H.busy || H.pushing || !pushOk} title=${pushOk ? "가명 이미지를 홈페이지 검토 대기로 보냅니다" : "홈페이지에는 수학·과학만 보낼 수 있습니다"}
-          @click=${push}>${H.pushing ? "이미지 만드는 중…" : "홈페이지로 보내기"}</button>` : nothing}
+          @click=${push}>${H.pushing ? "이미지 만드는 중…" : "홈페이지로 보내기"}</button>
+          <button class="btn" ?disabled=${!n || H.busy || H.pushing || !pushOk} title=${pushOk ? "가린 이름 명단을 홈페이지 검토 대기로 보냅니다" : "홈페이지에는 수학·과학만 보낼 수 있습니다"}
+          @click=${() => pushHonorsList(app, nm)}>명단으로 홈페이지 보내기</button>` : nothing}
         <button class="btn pri" ?disabled=${!n || H.busy || H.pushing} @click=${save}>${H.busy ? "저장 중…" : "이미지로 저장"}</button>
       </div></div></div>
     ${n ? html`<div class="nr-stagebox print">${honorPaper(H.theme, tx, nm, view.groups, view.cols, WREATH)}</div>`
@@ -162,4 +164,16 @@ async function pushHonors(app: App, nm: string): Promise<void> {
   openHonorsPushModal({ center: nm, year: k.school_year, semester: `${k.semester}학기`, exam: `${k.period}고사`, subject: k.subject, people: parts[i].length, school, grade },
     async (t) => { const st = offStage(); try { return await imageOf(await drawn(st, t, tx, nm, views[i], page), css, t); } finally { dropStage(st); } },
     (a) => api<PushOutcome>("naesinPushHonors", { ...k, school_name: school, grade, ...a }));
+}
+/** 명단으로 보내기(exam_honors_list): 미리 보기는 화면 자료를 가린 이름으로(같은 계산 honorGroups·maskName), 보낼 때는 시험·기준·묶음만 보내고
+ *  명단은 서버가 성적 자료에서 다시 만든다(이름·점수를 화면이 보내지 않음) */
+function pushHonorsList(app: App, nm: string): void {
+  const raw = honorGroups(qRows(app, false) ?? [], N.sem, N.period, H.cut, H.groups);
+  const groups = raw.map(([label, rs]) => ({ label, rows: rs.map((r) => ({ name: maskName(r.name), school: r.school_name, grade: `${r.level}${r.grade}`, score: Number(r.score) })) }));
+  const { school, grade } = pushLabels(raw.flatMap(([, v]) => v));
+  const k = { center_id: N.center, school_year: N.year, semester: N.sem, period: N.period, subject: N.subject, cut: H.cut >= 100 ? 100 : 90,
+    groups: groups.map((g) => g.label) }; // 창을 연 때의 시험·기준·묶음(열린 동안 화면을 바꿔도 그대로)
+  openHonorsListPushModal({ center: nm, year: k.school_year, semester: `${k.semester}학기`, exam: `${k.period}고사`, subject: k.subject,
+    criteria: k.cut >= 100 ? "만점" : "90점 이상", school, grade, groups },
+  (a) => api<PushOutcome>("naesinPushHonorsList", { ...k, ...a }));
 }

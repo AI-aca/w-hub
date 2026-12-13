@@ -3,9 +3,10 @@
 //   센터 이름은 모두 가명(달빛·물빛·별빛). 실행: cd tests/server && deno test -A homepage_push_lib_test.ts
 import { deepStrictEqual as assertEquals, ok as assert, rejects as assertRejects, throws as assertThrows } from "node:assert";
 import {
-  assertNoPii, buildAnalysisPayload, buildHonorsPayload, type HomepageConfig, IMAGE_MAX, loadHomepageConfig, postToHomepage, PushFail,
+  assertNoPii, buildAnalysisPayload, buildHonorsListPayload, buildHonorsPayload, type HomepageConfig, IMAGE_MAX, loadHomepageConfig, postToHomepage, PushFail,
   resolveCenterCode, safeHttpUrl, signHomepageRequest, validateHonorsImage, writePushAudit,
 } from "../../supabase/functions/api/lib/homepage_push.ts";
+import { maskName } from "../../supabase/functions/api/lib/naesin_calc.ts";
 import { Fail } from "../../supabase/functions/api/lib/util.ts";
 import type { Tx } from "../../supabase/functions/api/lib/db.ts";
 import { blankQ, type Question } from "../../supabase/functions/api/lib/paper_calc.ts";
@@ -312,3 +313,86 @@ async function withFetch<T>(res: () => Response, fn: () => Promise<T>): Promise<
   globalThis.fetch = () => Promise.resolve(res());
   try { return await fn(); } finally { globalThis.fetch = orig; }
 }
+
+// ---- 우수자 명단(exam_honors_list, 2026-12-14 확정 규격) ----
+const lr = (name: string, school: string, grade: string, score: number) => ({ name: maskName(name), school, grade, score });
+const listIn = (over: Record<string, unknown> = {}) => ({
+  ws: "ws_a", centerCode: "gimpo" as const, year: 2026, semester: 2, period: "중간", subject: "수학", criteria: "90점 이상", caption: "축하합니다", consent_checked: true,
+  groups: [
+    { label: "중1", rows: [lr("가나다", "별빛중", "중1", 92), lr("라마", "달빛중", "중1", 100), lr("바사아", "달빛중", "중1", 92)] },
+    { label: "중2", rows: [lr("자차카타", "별빛중", "중2", 95.5)] },
+    { label: "중3", rows: [lr("하가", "별빛중", "중3", 90)] },
+    { label: "고등", rows: [lr("John", "물빛고", "고2", 98)] },
+  ], ...over,
+});
+
+Deno.test("명단 ① 정상: 규격 칸·O 가림·줄 순서(점수↓ → 학교 → 이름)·학교/학년 표기·ASCII 멱등 키·가짜 수신 통과", async () => {
+  const p = await buildHonorsListPayload(listIn());
+  assertEquals([p.kind, p.center_id, p.school_name, p.grade, p.year, p.semester, p.exam_name, p.subject, p.criteria, p.consent_checked, p.caption],
+    ["exam_honors_list", "gimpo", "센터 전체", "전체", 2026, "2학기", "중간고사", "수학", "90점 이상", true, "축하합니다"]);
+  assertEquals(p.title, "2026학년도 2학기 중간고사 수학 내신 우수자 (90점 이상)");
+  assertEquals(p.groups.map((g) => g.label), ["중1", "중2", "중3", "고등"]);
+  assertEquals(p.groups[0].rows, [
+    { name: "라O", school: "달빛중", grade: "중1", score: 100 }, { name: "바O아", school: "달빛중", grade: "중1", score: 92 }, { name: "가O다", school: "별빛중", grade: "중1", score: 92 },
+  ]);
+  assertEquals([p.groups[1].rows[0].name, p.groups[3].rows[0].name], ["자OO타", "JOOO"]);
+  assert(/^whub:honors_list:ws_a:gimpo:2026:2:mid:math:[0-9a-f]{16}$/.test(p.idempotency_key), p.idempotency_key);
+  assert(!("image" in p), "image 칸 없음");
+  assertEquals((await buildHonorsListPayload(listIn())).idempotency_key, p.idempotency_key, "같은 명단 = 같은 키");
+  assert((await buildHonorsListPayload(listIn({ caption: "" }))).idempotency_key !== p.idempotency_key, "설명이 바뀌면 새 키");
+  // 중학생 한 묶음·한 학교 → 학교 이름 / 중등 전체, 만점 기준
+  const m = await buildHonorsListPayload(listIn({ criteria: "만점", groups: [{ label: "중2", rows: [lr("가나", "별빛중", "중2", 100)] }, { label: "중3", rows: [lr("다라", "별빛중", "중3", 100)] }] }));
+  assertEquals([m.school_name, m.grade, m.criteria], ["별빛중", "중등 전체", "만점"]);
+  const fake = serveHomepage(PORT, SECRET);
+  try {
+    const r = await postToHomepage({ url: fake.url, secret: SECRET, centerMap: {} }, p);
+    assertEquals([r.ok, r.deduplicated], [true, false]);
+    assertEquals((await postToHomepage({ url: fake.url, secret: SECRET, centerMap: {} }, p)).deduplicated, true);
+  } finally { await fake.close(); }
+});
+
+Deno.test("명단 ② 막기: 90점 미만·실명(O 없음)·묶음 겹침·묶음 밖 이름·0·5묶음·200줄 초과·500줄 초과·동의 없음·기준 글자·학년·학교·개인정보 → 400", async () => {
+  const g1 = (rows: unknown[]) => ({ groups: [{ label: "중1", rows }] });
+  const many = (n: number, g: string) => Array.from({ length: n }, (_, i) => lr(`가나${String.fromCharCode(0xac00 + i)}`, "별빛중", g, 95));
+  const cases: [Record<string, unknown>, string][] = [
+    [g1([lr("가나다", "별빛중", "중1", 89.9)]), "score_below_cut"],
+    [g1([{ name: "가나다", school: "별빛중", grade: "중1", score: 95 }]), "name_unmasked"],
+    [g1([{ name: "김o수", school: "별빛중", grade: "중1", score: 95 }]), "name_unmasked"], // 소문자 o 는 가림이 아님
+    [{ groups: [{ label: "중1", rows: [lr("가나다", "별빛중", "중1", 95)] }, { label: "중1", rows: [lr("라마바", "별빛중", "중1", 95)] }] }, "bad_list"],
+    [{ groups: [{ label: "고1", rows: [lr("가나다", "별빛고", "고1", 95)] }] }, "bad_list"],
+    [{ groups: [] }, "bad_list"],
+    [{ groups: ["중1", "중2", "중3", "고등", "중1"].map((label) => ({ label, rows: [lr("가나다", "별빛중", "중1", 95)] })) }, "bad_list"],
+    [g1([]), "bad_list"],
+    [g1(many(201, "중1")), "bad_list"],
+    [{ groups: ["중1", "중2", "중3"].map((label) => ({ label, rows: many(167, label) })) }, "bad_list"], // 501줄
+    [{ consent_checked: false }, "consent_required"],
+    [{ consent_checked: "true" }, "consent_required"],
+    [{ criteria: "" }, "bad_list"],
+    [{ criteria: "가".repeat(41) }, "bad_list"],
+    [g1([lr("가나다", "별빛중", "초6", 95)]), "bad_list"],
+    [g1([lr("가나다", "", "중1", 95)]), "bad_list"],
+    [g1([lr("가나다", "가".repeat(41), "중1", 95)]), "bad_list"],
+    [g1([lr("가나다", "별빛중", "중1", 100.5)]), "bad_list"],
+    [g1([{ ...lr("가나다", "별빛중", "중1", 95), score: "95" }]), "bad_list"],
+    [g1([{ name: "O", school: "별빛중", grade: "중1", score: 95 }]), "bad_list"], // 2자 미만
+    [g1([lr("가나다", "010-1234-5678", "중1", 95)]), "pii_detected"],
+    [{ caption: "문의 parent@example.com" }, "pii_detected"],
+    [{ subject: "영어" }, "subject_unsupported"],
+  ];
+  for (const [over, c] of cases) assertEquals((await failOfAsync(buildHonorsListPayload(listIn(over)))).code, c, JSON.stringify(over).slice(0, 120));
+  // 경계: 200줄 한 묶음 · 모두 500줄 · 점수 90·100 은 통과
+  const ok500 = await buildHonorsListPayload(listIn({ groups: [{ label: "중1", rows: many(200, "중1") }, { label: "중2", rows: many(200, "중2") }, { label: "중3", rows: many(100, "중3") }] }));
+  assertEquals(ok500.groups.reduce((a, g) => a + g.rows.length, 0), 500);
+});
+
+Deno.test("명단 ③ 기록: 묶음별 인원 수·기준만(이름·학교·점수·설명 없음)", async () => {
+  const p = await buildHonorsListPayload(listIn());
+  const rows: unknown[][] = [];
+  const tx = Object.assign((_s: TemplateStringsArray, ...v: unknown[]) => { rows.push(v); return Promise.resolve([]); }, { json: (x: unknown) => x }) as unknown as Tx;
+  await writePushAudit(tx, "teacher@example.com", "ws_a", "scores_naesin", 5, p, { ok: true, http_status: 200, post_id: "7", deduplicated: false, review_url: null });
+  const [r] = rows.map((x) => ({ action: x[3], detail: x[4] as Record<string, unknown> }));
+  assertEquals(r.action, "홈페이지 우수자 명단 전송");
+  assertEquals([r.detail.kind, r.detail.criteria, r.detail.people, r.detail.center_code], ["exam_honors_list", "90점 이상", { 중1: 3, 중2: 1, 중3: 1, 고등: 1 }, "gimpo"]);
+  const s = JSON.stringify(rows);
+  for (const bad of ["라O", "달빛중", "축하합니다", "95.5", "rows"]) assert(!s.includes(bad), bad);
+});
