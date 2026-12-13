@@ -16,6 +16,25 @@ test("처음 로그인한 선생님은 승인 대기", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "승인 대기 중" })).toBeVisible();
 });
 
+test("로그인 화면: 390·360px 휴대폰에서 옆으로 넘치지 않음", async ({ page }) => {
+  await prepare(page);
+  for (const w of [390, 360]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "로그인" })).toBeVisible();
+    const r = await page.evaluate(() => {
+      const box = document.querySelector(".gatebox")!.getBoundingClientRect();
+      const inner = Math.max(...[...document.querySelectorAll(".gatebox *")].map((e) => e.getBoundingClientRect().right));
+      return { sw: document.documentElement.scrollWidth, iw: window.innerWidth, box: box.right, left: box.left, inner };
+    });
+    await shot(page, `01_로그인_${w}`);
+    expect(r.sw, `${w}px 로그인 가로 넘침`).toBeLessThanOrEqual(r.iw);
+    expect(r.left).toBeGreaterThanOrEqual(0);
+    expect(r.box).toBeLessThanOrEqual(r.iw);
+    expect(r.inner, `${w}px 로그인 상자 안 내용이 상자 밖으로`).toBeLessThanOrEqual(r.box);
+  }
+});
+
 test("원장: 홈 · 작업공간 전환", async ({ page }) => {
   await prepare(page);
   await page.goto("/");

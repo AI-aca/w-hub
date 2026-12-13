@@ -165,7 +165,7 @@ function classList(app: App): TemplateResult {
   return html`<div class="card"><div class="ch"><h3>반</h3><span class="chip">${ks.filter((k) => k.active).length}</span><div class="sp"></div>
     ${S.courseId ? html`<button class="btn sm" @click=${() => edit(app, "class", null)}>+ 추가</button>` : nothing}</div>
     <div class="cb" style="padding:4px 8px">${ks.length ? ks.map((k, i) => html`<div style="display:flex;align-items:center;gap:4px">
-      <a class="item" style="flex:1" @click=${() => edit(app, "class", k as unknown as Record<string, unknown>)}>${k.name}${k.short ? html` <span class="chip">${k.short}</span>` : nothing}
+      <a class="item" style="flex:1;min-width:0;flex-wrap:wrap;row-gap:2px" @click=${() => edit(app, "class", k as unknown as Record<string, unknown>)}><span class="kn" style="display:inline-block;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis">${k.name}</span>${k.short ? html` <span class="chip">${k.short}</span>` : nothing}
         ${k.active ? nothing : html`<span class="chip">숨김</span>`}<small>${[usageText(usageOf(k.id)), hr(k) ? `담임 ${hr(k)}` : ""].filter(Boolean).join(" · ")}</small></a>
       <button class="btn sm" aria-label=${`${k.name} 위로`} ?disabled=${i === 0} @click=${() => void move(app, k.id, -1)}>▲</button>
       <button class="btn sm" aria-label=${`${k.name} 아래로`} ?disabled=${i === ks.length - 1} @click=${() => void move(app, k.id, 1)}>▼</button></div>`)
