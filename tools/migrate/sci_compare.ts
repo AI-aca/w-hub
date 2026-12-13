@@ -45,7 +45,7 @@ export function ms(v: unknown): number | null {
 }
 const padId = (id: string) => (/^\d{1,19}$/.test(id) ? id.padStart(20, "0") : id);
 /** 같은 W-HUB 줄로 모이는 옛 줄 가운데 옮기기가 넣는 한 줄(옮기기 RES 와 같음: 시각이 가장 늦은 줄, 같으면 옛 번호가 큰 줄 — 검수 #73 2·3번) */
-function latestBy(list: J[], key: (r: J) => string | null): Set<J> {
+export function latestBy(list: J[], key: (r: J) => string | null): Set<J> {
   const m = new Map<string, J>();
   for (const r of list) {
     const k = key(r);

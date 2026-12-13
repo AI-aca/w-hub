@@ -17,20 +17,23 @@
 // 옵션(sci — 과학고, 6-12): --school-years=2026,2027|2026-2027  옮길 입시 학년도. 미리 보기는 없으면 모두, 넣기(run)는 꼭 있어야 함. 범위 밖 학생은 건너뜀(개수만)
 //                   --gifted=column|skip  옛 영재학교 결과(result_gifted) 처리 — 넣기(run)는 이 값이 꼭 있어야 함. column = 영재학교 칸(0017)으로:
 //                                         합·불 → 영재학교 최종, 대기·'-'·빈 값 → 빈 값, 그 밖은 넣지 않고 목록(gifted_bad). skip = 옮기지 않음(미리 보기에 값별 수)
+// 옵션(ysie — 외고·국제고, 7-C): --school-years 는 sci 와 같음(넣기는 꼭 있어야 함). 학생 잇기 옵션(--same-center·--fill-school)도 같음. --live-ok=<jobs/ysie_src.ts LIVE_OK>
 // 옵션(record·sci 학생 잇기): --same-center=link|stop  link = 이름·센터가 같고 W-HUB 에 그 이름이 한 명뿐(사용 중·동명 번호 0)이면 학교가 달라도 같은 학생으로 잇는다
 //                                         (W-HUB 학교는 바꾸지 않음). stop(기본) = 학교까지 같을 때만 잇고 나머지는 확인 필요
 //                   --fill-school         --same-center=link 로 이은 학생의 W-HUB 학교가 빈칸이면 옛 학교로 채운다(되돌리기에서 빈칸으로)
 //                   --review=<파일> · --live-ok=<jobs/sci.ts LIVE_OK> 는 record 와 같음
 // 옵션(모든 작업의 plan·run·undo): --statement-timeout=<분>  자료 넣기 뒤 작업 SQL·대조·요약 문장마다의 시간 한도(기본 60분, 1~240).
 //                   접속 역할의 기본 한도(Supabase 는 짧음)를 이 트랜잭션에서만 바꾼다. 멈추면 어느 단계(이름)에서 멈췄는지 적고 아무것도 넣지 않음(되돌려짐)
-//   파일(저장소)은 record_files_copy.ts(--job=record|sci), 전수 대조는 record_compare.ts·sci_compare.ts.
+//   파일(저장소)은 record_files_copy.ts(--job=record|sci), 전수 대조는 record_compare.ts·sci_compare.ts·ysie_compare.ts.
 // 접속: --source=cli:<옛 DB ref> · --target=cli:<W-HUB ref> 면 로그인된 supabase CLI 를 빌려 비밀번호 없이(conn.ts — 원본은 읽기 전용 질의,
 //   W-HUB 는 5분짜리 임시 로그인 역할). 아니면 환경 변수 SOURCE_DB_URL·TARGET_DB_URL(없으면 실행할 때 묻는다 — 화면·셸 기록에 안 남음).
-// 개인정보: 옛 자료는 SQL 글자에 넣지 않고 매개변수로만 보낸다(lib.ts 머리말). 출력·파일에는 개수·번호만.
+// 옵션 읽기는 run_opts.ts. 개인정보: 옛 자료는 SQL 글자에 넣지 않고 매개변수로만 보낸다(lib.ts 머리말). 출력·파일에는 개수·번호만.
 import postgres from "postgres";
 import { assertTargetRef, cliLogin, cliReadOnlyQuery, mask, type PgTarget, pgOptions, rememberSecret } from "./conn.ts";
 import { ExtractResult, IN_DDL, IN_INSERT, IN_ROWS, type Job, parseFor, plBlock, sha256, undoScript } from "./lib.ts";
 import { JOBS } from "./jobs/index.ts";
+import { optsOf } from "./run_opts.ts";
+export { newStudentsOpt, schoolYearsOpt, yearsOpt } from "./run_opts.ts";
 
 export type OnQuery = (query: string, params: unknown[]) => void;
 /** 접속 대상: 주소 글자 또는 임시 로그인 역할(conn.ts) */
@@ -247,50 +250,11 @@ const argVal = (args: string[], k: string) => args.find((a) => a.startsWith(`--$
 async function sourceOf(args: string[]) { const s = argVal(args, "source") ?? await secret("SOURCE_DB_URL"); if (!s.startsWith("cli:")) rememberSecret(passwordOf(s)); return s; }
 async function targetRaw(args: string[]) { return argVal(args, "target") ?? await secret("TARGET_DB_URL"); }
 
-/** --new-students 값 검사: mock_exams 는 학년도 숫자만, naesin_results 는 weiz·yonsei·none 만(none 은 혼자). 틀리면 아무것도 하지 않고 멈춤 */
-export function newStudentsOpt(id: string, raw: string): (number | string)[] {
-  const v = raw.split(",").map((x) => x.trim()).filter(Boolean);
-  if (!v.length) throw new Error("--new-students 에 값이 없습니다.");
-  if (id === "mock_exams") {
-    const bad = v.filter((x) => !/^\d{4}$/.test(x));
-    if (bad.length) throw new Error(`mock_exams 의 --new-students 는 학년도 숫자만 받습니다(예: --new-students=2028,2027). 알 수 없는 값: ${bad.join(", ")}`);
-    return v.map(Number);
-  }
-  if (id === "naesin_results") {
-    const bad = v.filter((x) => !["weiz", "yonsei", "none"].includes(x));
-    if (bad.length) throw new Error(`naesin_results 의 --new-students 는 weiz · yonsei · none 만 받습니다(예: --new-students=weiz,yonsei). 알 수 없는 값: ${bad.join(", ")}`);
-    if (v.includes("none") && v.length > 1) throw new Error("naesin_results 의 --new-students=none 은 다른 값과 같이 쓸 수 없습니다(none = 새 학생을 만들지 않음).");
-    return v;
-  }
-  throw new Error(`작업 ${id} 에는 --new-students 옵션이 없습니다.`);
-}
-
-/** --years 파일(record): {"years": {"<옛 학생 번호>": 2028, …}} 또는 그 안쪽 모양만. 학년도는 2000~2100 정수만, 틀리면 아무것도 하지 않고 멈춤 */
-export function yearsOpt(raw: unknown): Record<string, number> {
-  const v = (raw && typeof raw === "object" && "years" in (raw as object) ? (raw as { years: unknown }).years : raw) as Record<string, unknown>;
-  if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("--years 파일은 {\"years\": {\"<옛 학생 번호>\": 학년도}} 모양이어야 합니다.");
-  const out: Record<string, number> = {};
-  for (const [k, y] of Object.entries(v)) {
-    if (!/^[A-Za-z0-9-]{1,64}$/.test(k)) throw new Error("--years 파일의 열쇠는 옛 학생 번호(영문·숫자·-)여야 합니다.");
-    if (!Number.isInteger(y) || (y as number) < 2000 || (y as number) > 2100) throw new Error(`--years 파일의 학년도는 2000~2100 정수여야 합니다(번호 ${k.slice(0, 8)}…).`);
-    out[k] = y as number;
-  }
-  return out;
-}
-
 /** 실서버로 보이는 곳인지: cli:<ref> 이거나 주소의 호스트가 내 컴퓨터(localhost·127.0.0.1·::1)가 아님 */
 export function looksLive(target: string): boolean {
   if (target.startsWith("cli:")) return true;
   try { return !["localhost", "127.0.0.1", "[::1]", "::1"].includes(new globalThis.URL(target).hostname); } catch { return true; }
 }
-/** --school-years(sci): 옮길 입시 학년도(지난 학년도 범위). "2026,2027" 또는 "2026-2027". 프로그램이 정하지 않는다 — 넣기는 이것이 꼭 있어야 함 */
-export function schoolYearsOpt(v: string): number[] {
-  const m = v.match(/^(20\d{2})-(20\d{2})$/);
-  const ys = m ? Array.from({ length: Math.max(0, Number(m[2]) - Number(m[1]) + 1) }, (_, i) => Number(m[1]) + i) : v.split(",").map((x) => Number(x.trim()));
-  if (!ys.length || ys.length > 20 || ys.some((y) => !Number.isInteger(y) || y < 2000 || y > 2100)) throw new Error("--school-years 는 2026,2027 또는 2026-2027 모양이어야 합니다(학년도 2000~2100, 20개까지).");
-  return [...new Set(ys)].sort();
-}
-
 /** 확인 글자가 있는 작업(job.liveConfirm)은 실서버로 보이는 곳에 넣기·되돌리기를 할 때 --live-ok=<글자> 가 같아야 한다. 접속하기 전에 본다 */
 export function assertLiveOk(job: Job, target: string, args: string[]): void {
   if (!job.liveConfirm || !looksLive(target)) return;
@@ -305,45 +269,6 @@ export function timeoutOpt(args: string[]): number {
   const n = Number(v);
   if (!/^\d{1,3}$/.test(v) || n < 1 || n > 240) throw new Error("--statement-timeout 은 분 단위 정수(1~240)여야 합니다.");
   return n;
-}
-/** 명령 줄 옵션 → 작업 옵션 */
-async function optsOf(args: string[], id: string): Promise<Record<string, unknown>> {
-  const val = (k: string) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
-  const o: Record<string, unknown> = {};
-  const ns = val("new-students");
-  // 숫자 = 학년도(mock_exams), 글자 = 작업공간(naesin_results: weiz·yonsei·none)
-  if (ns !== undefined) o.new_students = newStudentsOpt(id, ns);
-  if (args.includes("--allow-shrink")) o.allow_shrink = true;
-  const d = val("decide");
-  if (d) o.decide = JSON.parse(await Deno.readTextFile(d)).decide ?? [];
-  const y = val("years");
-  if (y !== undefined) {
-    if (id !== "record") throw new Error(`작업 ${id} 에는 --years 옵션이 없습니다.`);
-    o.years = yearsOpt(JSON.parse(await Deno.readTextFile(y)));
-  }
-  const sy = val("school-years");
-  if (sy !== undefined) {
-    if (id !== "sci") throw new Error(`작업 ${id} 에는 --school-years 옵션이 없습니다.`);
-    o.school_years = schoolYearsOpt(sy);
-  }
-  const gf = val("gifted");
-  if (gf !== undefined) {
-    if (id !== "sci") throw new Error(`작업 ${id} 에는 --gifted 옵션이 없습니다.`);
-    if (gf !== "skip" && gf !== "column") throw new Error("--gifted 는 skip 또는 column 이어야 합니다.");
-    o.gifted = gf;
-  }
-  const sc = val("same-center");
-  if (sc !== undefined) {
-    if (id !== "record" && id !== "sci") throw new Error(`작업 ${id} 에는 --same-center 옵션이 없습니다.`);
-    if (sc !== "link" && sc !== "stop") throw new Error("--same-center 는 link 또는 stop 이어야 합니다.");
-    o.same_center = sc;
-  }
-  if (args.includes("--fill-school")) {
-    if (id !== "record" && id !== "sci") throw new Error(`작업 ${id} 에는 --fill-school 옵션이 없습니다.`);
-    if (o.same_center !== "link") throw new Error("--fill-school 은 --same-center=link 와 함께 씁니다(학교로 잇지 못한 학생만 채움).");
-    o.fill_school = true;
-  }
-  return o;
 }
 
 async function main(args: string[]) {
