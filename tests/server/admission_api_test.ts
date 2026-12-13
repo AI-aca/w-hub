@@ -574,10 +574,18 @@ Deno.test({ name: "엑셀 백업(품질 1차): 관리만 · 연락처 없음 · 
   const [tr] = await sql`select id from people.student_tracks where student_id = ${sid} and track = 'sci'`;
   const long = "가".repeat(32000) + "나".repeat(32000) + "다".repeat(5);
   await sql`insert into admission.essays (track_id, school_name, question_label, content, writer) values (${tr.id}, '가상과학고', '1번', ${long}, '학생')`;
+  // 6-14 후속: 예상질문 답 첨삭(0022)도 시트로 — 자소서 첨삭과 같은 칸
+  const IQT = "📝 Q1. [가상 대분류 - 가상 중분류] 가상 소제목";
+  await sql`insert into admission.interview_annotations (workspace_id, track_id, kind, question_title, quote, occurrence, color, memo, created_by, updated_by)
+    values ('weiz', ${tr.id}, 'record', ${IQT}, '가상 고른 답', 1, 'green', '가상 답 첨삭 메모', 'jed@test.kr', 'jed@test.kr')`;
   eq((await W(T.ed, "admBackup")).status, 403, "입력은 못 받음");
   eq((await W(T.vw, "admBackup")).status, 403, "열람은 못 받음");
   const b = ok200(await W(T.ad, "admBackup"));
-  eq(b.sheets.map((x: J) => x.name), ["학생", "자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "생기부 파일", "진단", "자소서 문항 설정"]);
+  eq(b.sheets.map((x: J) => x.name), ["학생", "자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "예상질문 첨삭", "생기부 파일", "진단", "자소서 문항 설정"]);
+  const ia = (b.sheets as J[]).find((x) => x.name === "예상질문 첨삭")!.rows as unknown[][];
+  eq(ia[0], ["학생", "입시 학년도", "종류", "질문 제목", "고른 글", "몇 번째", "색", "메모", "쓴 사람", "만든 시각"]);
+  eq(ia.filter((r) => r[0] === "가상사").map((r) => r.slice(0, 9)), [["가상사", 2028, "생기부", IQT, "가상 고른 답", 1, "green", "가상 답 첨삭 메모", "jed@test.kr"]],
+    "예상질문 답 첨삭 한 줄(종류는 쉬운 말)");
   const all = JSON.stringify(b.sheets);
   ok(!all.includes("010-0000"), "연락처 없음");
   ok(!/연락|전화/.test(JSON.stringify(b.sheets.map((x: J) => x.rows[0]))), "연락처 칸 없음");
@@ -595,6 +603,8 @@ Deno.test({ name: "엑셀 백업(품질 1차): 관리만 · 연락처 없음 · 
   eq(logs.map((l) => l.actor), ["jad@test.kr", "jsad@test.kr"], "내려받은 사람마다 기록");
   ok(!JSON.stringify(logs[0].detail).includes("가가가"), "기록에는 시트 이름·줄 수만(글 없음)");
   ok((logs[0].detail as J).sheets.includes("자소서:" + (es.length - 1)));
+  ok((logs[0].detail as J).sheets.includes("예상질문 첨삭:" + (ia.length - 1)), "기록에 예상질문 첨삭 시트 줄 수");
+  ok(!JSON.stringify(logs[0].detail).includes("가상 답 첨삭 메모"), "기록에 첨삭 글 없음");
 }});
 
 // ── 품질 고치기 2차(검수 중간 2): 백업 크기 한도 — 넘으면 자르지 않고 학년도(그래도 크면 갈래)별로 나눠 받게 ──
@@ -632,7 +642,7 @@ Deno.test({ name: "엑셀 백업 크기 한도(품질 2차): 20MB 넘으면 글 
   eq((mine.slice(5) as string[]).join("").length, 4_200_000, "바꾼 글자 그대로(잘리지 않음)");
   eq(ok200(await W(T.ad, "admBackup", { school_year: 2025 })).too_big, true, "2025 는 한 학년도도 큼");
   const e = ok200(await W(T.ad, "admBackup", { school_year: 2025, part: "essay" }));
-  eq((e.sheets as J[]).map((x) => x.name), ["학생", "자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "자소서 문항 설정"], "자소서 쪽");
+  eq((e.sheets as J[]).map((x) => x.name), ["학생", "자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "예상질문 첨삭", "자소서 문항 설정"], "자소서 쪽");
   const qe = (e.sheets[1].rows as Cell[][]).filter((r) => r[0] === "가상큰둘");
   eq([qe.length, qe.every((r) => (r.slice(6) as string[]).join("").length === 100000)], [42, true], "자소서 42줄 모두 그대로");
   const r = ok200(await W(T.ad, "admBackup", { school_year: 2025, part: "record" }));

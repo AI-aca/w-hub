@@ -2,6 +2,7 @@
 // 옛 표 모양(52번 8-1·9-1, 원본 eb11e38 의 칸)을 지어낸 가상 자료로 흉내 낸다(실제 학생·글 없음). 옛 표는 시험 DB 의 science 스키마에 잠깐 만들고 끝에 지운다.
 //   미리 보기(쓰지 않음·이름 없음) · 범위 없이 넣기 거부 · 시험 실행 되돌림 · 중간 실패면 전부 안 들어감 · 넣기 · 전수 대조 차이 0 · 자소서 저장 순서 ·
 //   옛 링크(모양 맞음·끝낸 학생·모양 다름) · 6-7 로 먼저 들어온 같은 학생 · 범위 밖 학년도 · 애매한 학생 · 깨진 줄 목록 · 두 번 넣기 · 저장소 파일 · 되돌리기 · 확인 글자
+//   · 예상질문 답 첨삭(iv_annotations → interview_annotations, 6-14 후속: 옛 표가 없을 때 0줄 · 두 번 넣어도 같음 · 따라잡기 · 되돌리기)
 import { deepStrictEqual, ok, rejects, throws } from "node:assert";
 import postgres from "postgres";
 import { assertLiveOk, extract, load, preview, schoolYearsOpt, undo } from "../../tools/migrate/run.ts";
@@ -42,7 +43,10 @@ const counts = () => one(`select (select count(*) from admission.essays where le
   (select count(*) from people.student_aliases where source = 'sci')::int a, (select count(*) from people.student_tracks where created_by = '${BY}')::int t,
   (select count(*) from admission.record_files where legacy_key like 'sci.%')::int f, (select count(*) from admission.diagnoses where legacy_key like 'sci.%')::int d,
   (select count(*) from people.student_access where created_by = '${BY}')::int ac, (select count(*) from admission.materials where legacy_key like 'sci.%')::int m,
-  (select count(*) from admission.essay_schools where updated_by = '${BY}')::int sc, (select count(*) from ai.prompts where created_by = '${BY}')::int p`);
+  (select count(*) from admission.essay_schools where updated_by = '${BY}')::int sc, (select count(*) from ai.prompts where created_by = '${BY}')::int p,
+  (select count(*) from admission.interview_annotations where legacy_key like 'sci.%')::int iv`);
+const ivRows = () => sql`select legacy_key, id::int as id, kind, question_title, quote, occurrence, color, memo, ver, created_by, updated_by from admission.interview_annotations
+  where legacy_key like ${REF.ivn + "%"} order by legacy_key`;
 
 async function setSource() {
   // 옛 표 칸·형은 총괄 12-08 읽기 전용 조회 결과 그대로(모든 표 id uuid · 자식 표는 student_link 글자로 학생을 가리킴 · json 이름 칸 4개는 text · settings 는 id·키·값·고친 시각)
@@ -56,6 +60,8 @@ async function setSource() {
     create table science.teacher_feedbacks (id uuid primary key, student_link text, question_no text, feedback text, created_at timestamptz, updated_at timestamptz, version_label text, student_name text);
     create table science.ai_feedback_history (id uuid primary key, student_link text, created_at timestamptz, feedback text, type text, student_name text);
     create table science.ps_annotations (id uuid primary key, student_link text, version_label text, question_no text, quote text, occurrence integer, color text, memo text,
+      created_by text, created_at timestamptz, updated_at timestamptz);
+    create table science.iv_annotations (id uuid primary key, student_link text, mode text, question_key text, quote text, occurrence integer, color text, memo text,
       created_by text, created_at timestamptz, updated_at timestamptz);
     create table science.interview_practice (id uuid primary key, student_link text, record_questions_json text, statement_questions_json text, created_at timestamptz, answers_json text,
       base_version_ps text, base_version_record text, student_name text);
@@ -96,6 +102,11 @@ async function setSource() {
     (${U(2)}, ${LINK.neu}, '문항[2]_체크리스트', '가상 AI 체크', ${T(11)}), (${U(3)}, ${LINK.neu}, '가상 모양 다름', '가상 AI', ${T(12)})`;
   await sql`insert into science.ps_annotations values (${U(1)}, ${LINK.neu}, '인천과학고', '1', '가상 자소서', 0, 'red', '가상 첨삭 메모', '선생님', ${T(13)}, ${T(13)}),
     (${U(2)}, ${LINK.neu}, '인천과학고', '1', '가상 자소서', 0, 'pink', '', '선생님', ${T(14)}, ${T(14)})`;
+  // 예상질문 답 첨삭(12-11 새 표): 자소서 기반 1 · 생기부 기반 1(질문 제목 글 그대로) · 종류 글자가 다름(목록) · 범위 밖 학생
+  await sql`insert into science.iv_annotations values (${U(1)}, ${LINK.neu}, '자소서', ${T1}, '가상 답', 0, 'green', '가상 답 첨삭', '교사', ${T(19)}, ${T(19)}),
+    (${U(2)}, ${LINK.neu}, '생기부', '📝 Q1. [가상 생기부 - 가상 중분류] 가상 생기부 소제목', '가상 답', 1, 'blue', '', '관리자', ${T(20)}, ${T(21)}),
+    (${U(3)}, ${LINK.neu}, '가상종류', ${T1}, '가상 답', 0, 'red', '', '교사', ${T(22)}, ${T(22)}),
+    (${U(4)}, ${LINK.out}, '자소서', ${T1}, '가상 답', 0, 'red', '', '교사', ${T(23)}, ${T(23)})`;
   await sql`insert into science.interview_practice (id, student_link, statement_questions_json, record_questions_json, base_version_ps, base_version_record, answers_json, created_at) values
     (${U(1)}, ${LINK.neu}, ${"```json\n" + JSON.stringify(Q) + "\n```"}, '', '자소서 최신버전', null, ${JSON.stringify({ [T1]: "가상 답 하나", "가상 없는 제목": "가상 답 고아", [T2]: "z".repeat(20001) })}, ${T(15)}),
     (${U(2)}, ${LINK.done}, '가상 JSON 아님', null, '', '', null, ${T(16)})`;
@@ -148,9 +159,21 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
   const opts = { school_years: schoolYearsOpt(`${PAST}-${FUT}`), gifted: "column" };
   const before = await counts();
 
-  await t.step("원본 대조값: 학생 9 · 자소서 13 · 피드백 2 · AI 3 · 첨삭 2 · 예상질문 2 · 생기부 글 3 · 채점 2 · 설정 10(같은 키 두 줄 2쌍) · 저장소 파일 6", () => {
+  await t.step("원본 대조값: 학생 9 · 자소서 13 · 피드백 2 · AI 3 · 첨삭 2 · 답 첨삭 4 · 예상질문 2 · 생기부 글 3 · 채점 2 · 설정 10(같은 키 두 줄 2쌍) · 저장소 파일 6", () => {
     const n = Object.fromEntries(Object.entries(data.check).filter(([k]) => !k.startsWith("fp_")));
-    eq(n, { rows: 52, student: 9, ps: 13, fb: 2, ai: 3, ann: 2, iq: 2, parsed: 3, basis: 2, set: 10, obj: 6 });
+    eq(n, { rows: 56, student: 9, ps: 13, fb: 2, ai: 3, ann: 2, ivn: 4, iq: 2, parsed: 3, basis: 2, set: 10, obj: 6 });
+    const iv = (data.rows as J[]).filter((r) => r.t === "ivn").map((r) => [r.kind, r.title === T1, r.occ, r.color]);
+    eq(iv, [["ps", true, "0", "green"], ["record", false, "1", "blue"], [null, true, "0", "red"], ["ps", true, "0", "red"]], "종류 '자소서'→ps·'생기부'→record, 모르는 종류는 빈 값(넣지 않음)");
+  });
+
+  await t.step("옛 답 첨삭 표가 없는 DB(12-11 전)에서도 읽기가 멈추지 않고 0줄", async () => {
+    await sql`alter table science.iv_annotations rename to iv_annotations_gasang`;
+    try {
+      const d0 = await extract(job, URL);
+      eq([d0.check.ivn, d0.check.rows], [0, 52]);
+    } finally {
+      await sql`alter table science.iv_annotations_gasang rename to iv_annotations`;
+    }
   });
 
   await t.step("명령 줄 run.ts 는 서버 연결(db.ts)을 불러오지 않음 — SUPABASE_DB_URL 없이 돌려도 표준 오류가 비어 있음(다른 시험이 출력을 JSON 으로 읽음)", async () => {
@@ -186,6 +209,7 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
     eq([p.record_pdf.linked, p.record_pdf.not_in_old_store, p.record_pdf.bytes, p.tracks_done], [1, 0, 6, 2]);
     eq(p.rows.ps, { in: 8, bad_label: 1, orphan: 1, skip_range: 1, review_dup: 1, no_time: 1 });
     eq([p.rows.ai, p.rows.ann, p.rows.iq, p.rows.parsed], [{ in: 2, bad_type: 1 }, { in: 1, bad_color: 1 }, { in: 1, broken: 1 }, { in: 2, dup: 1 }]);
+    eq(p.rows.ivn, { in: 2, bad_kind: 1, skip_range: 1 }, "답 첨삭: 넣을 2 · 종류 글자가 다름 1 · 범위 밖 학생 1");
     eq([p.rows.set, p.rows.obj], [{ in: 4, not_moved: 3, dup_older: 1, dup_tie: 2 }, { in: 2, ref: 2, not_pdf: 1, kind_unknown: 1 }]);
     eq([p.gifted.by_value, p.gifted.to_final, p.gifted.to_empty, p.gifted.bad, p.gifted.mode], [{ "합": 1, "불": 1, "보류": 1, "대기": 5, "-": 1 }, { "합": 1, "불": 1 }, 6, 1, "column"],
       "옛 영재학교 결과: 값별 학생 수 · 영재학교 최종으로 넣을 값별 수 · 빈 값으로 둘 수 · 넣지 않을 수");
@@ -194,7 +218,7 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
     const rv = p.review.map((r: J) => `${r.kind}:${r.old_id}:${r.reason}`);
     for (const x of [`student:${S.dupA}:review_dup`, `student:${S.noy}:review_year`, `link:${S.short}:link_bad_shape`, `ps:${U(12)}:bad_label`, `ps:${U(13)}:orphan`, `ps:${U(16)}:no_time`, `ai:${U(3)}:bad_type`, `iq:${U(2)}:broken`,
       `set:sms_notice#${U(53)}:dup_older`, "set:prompt_q_jasoso:dup_tie", `set:prompt_q_jasoso#${U(57)}:dup_tie`, `basis:${U(2)}:score_ai_differs`, `basis:${U(2)}:target_differs`,
-      `student:${S.rec}:score_without_basis`, `student:${S.lng}:review_long`, `student:${S.neu}:value_changed`, `iq:${U(1)}:answer_too_long`]) {
+      `student:${S.rec}:score_without_basis`, `student:${S.lng}:review_long`, `student:${S.neu}:value_changed`, `iq:${U(1)}:answer_too_long`, `ivn:${U(3)}:bad_kind`]) {
       ok(rv.includes(x), x);
     }
     ok(!hasName(JSON.stringify(p)), "미리 보기에 이름·글 없음");
@@ -231,6 +255,13 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
     eq([r.report.students_new, r.report.tracks_new, r.report.tracks_done, r.report.profiles_filled, r.report.essays, r.report.record_files, r.report.diags],
       [3, 3, 2, 1, 8, 2, 2]);
     eq([r.report.interviews, r.report.answers, r.report.schools, r.report.materials, r.report.access_rows], [1, 1, 1, 2, 2]);
+    eq([r.report.iv_annotations, r.report.rows.ivn], [2, { in: 2, bad_kind: 1, skip_range: 1 }]);
+    const neuTrack = (await one(`select t.id::int as id from people.student_tracks t join people.student_aliases a on a.student_id = t.student_id and a.source_key = '${LINK.neu}' where t.track = 'sci'`)).id;
+    eq((await one(`select count(distinct track_id)::int n, min(track_id)::int t, bool_and(workspace_id = 'weiz') w from admission.interview_annotations where legacy_key like '${REF.ivn}%'`)),
+      { n: 1, t: neuTrack, w: true }, "답 첨삭은 그 학생의 과학고 등록 줄에");
+    eq((await ivRows()).map((x) => [x.legacy_key, x.kind, x.question_title === T1, x.quote, x.occurrence, x.color, x.memo, x.ver, x.created_by, x.updated_by]),
+      [[REF.ivn + U(1), "ps", true, "가상 답", 0, "green", "가상 답 첨삭", 1, BY, BY], [REF.ivn + U(2), "record", false, "가상 답", 1, "blue", "", 1, BY, BY]],
+      "종류·질문 제목·문장·몇 번째·색·메모 그대로(쓴 사람 = 옮기기)");
     eq([r.report.rows.fb, r.report.rows.set], [{ in: 1, conflict: 1 }, { in: 4, not_moved: 3, dup_older: 1, dup_tie: 2 }]);
     eq([r.report.gifted, r.report.gifted_moved, r.report.gifted_not_moved, r.report.gifted_bad], ["column", 2, 0, 1], "옛 영재학교 결과를 영재학교 최종으로(대기·'-' 는 빈 값, '보류'는 넣지 않음)");
     eq((await sql`select a.source_key, p.gifted_school, p.gifted_1st, p.gifted_2nd, p.gifted_final, p.result_1st from people.student_aliases a
@@ -263,6 +294,7 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
     const r = await compareSci(sql, data);
     eq(r.diffs, {}, JSON.stringify(r.examples));
     eq([r.students, r.essays, r.feedback, r.ai, r.annotations, r.interviews, r.answers, r.record_files, r.diags, r.schools, r.materials], [4, 8, 1, 2, 1, 1, 1, 2, 2, 1, 2]);
+    eq(r.iv_annotations, 2, "답 첨삭 2줄 전수 대조");
     eq(r.recalc, [U(1).slice(0, 8)]);
     ok(!hasName(JSON.stringify(r)));
   });
@@ -276,10 +308,31 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
   });
 
   await t.step("두 번 넣어도 같음", async () => {
-    const c = await counts();
-    await load(job, URL, data, { apply: true, runBy: "test", opts });
+    const c = await counts(), iv = await ivRows();
+    const r = await load(job, URL, data, { apply: true, runBy: "test", opts }) as J;
     eq(await counts(), c);
+    eq(await ivRows(), iv, "답 첨삭: 같은 줄 번호·ver 그대로(legacy_key 로 다시 넣지 않음)");
+    eq(r.report.catchup.by_type.ivn, { same: 2 });
     eq((await compareSci(sql, data)).diffs, {});
+  });
+
+  await t.step("답 첨삭 따라잡기: 옮기기만 손댄 줄은 옛 새 값으로(ver 올림) · 선생님이 고친 줄은 덮지 않음(부딪힘) · 대조 차이 0", async () => {
+    await sql`update admission.interview_annotations set memo = '가상 선생님 고침', ver = ver + 1, updated_by = '가상선생님@test.kr', updated_at = now() where legacy_key = ${REF.ivn + U(2)}`;
+    await sql`update science.iv_annotations set memo = memo || ' 고침', color = 'red' where id in (${U(1)}, ${U(2)})`;
+    try {
+      const d2 = await extract(job, URL);
+      const p = await preview(job, URL, d2, opts) as J;
+      eq(p.catchup.by_type.ivn, { fix: 1, conflict: 1 });
+      ok(p.catchup.conflicts.includes(`ivn:${U(2)}`));
+      const r = await load(job, URL, d2, { apply: true, runBy: "test", opts }) as J;
+      eq(r.report.catchup.by_type.ivn, { fix: 1, conflict: 1 });
+      eq((await ivRows()).map((x) => [x.color, x.memo, x.ver, x.updated_by]), [["red", "가상 답 첨삭 고침", 2, BY], ["blue", "가상 선생님 고침", 2, "가상선생님@test.kr"]]);
+      eq((await compareSci(sql, d2)).diffs, {});
+      eq((await load(job, URL, d2, { apply: true, runBy: "test", opts }) as J).report.catchup.by_type.ivn, { same: 1, conflict: 1 }, "다시 넣으면 그대로");
+    } finally {
+      await sql`update science.iv_annotations set memo = left(memo, length(memo) - 3) where memo like '% 고침'`;
+      await sql`update science.iv_annotations set color = case id when ${U(1)} then 'green' else 'blue' end where id in (${U(1)}, ${U(2)})`;
+    }
   });
 
   await t.step("저장소 파일(--job=sci): 생기부 1 · 입학요강·기출 2 · 줄에 이어지지 않은 옛 파일은 건수만", async () => {
@@ -427,6 +480,8 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
     eq([now[0], now[5]], [false, true], "선생님이 막은 옛 링크는 닫힌 채 · 선생님이 만든 새 링크는 그대로");
     eq([r.access_rows_removed, r.access_rows_kept], [1, 1], "남기는 학생의 링크 줄(막힌 표시)은 남기고, 남기지 않는 학생의 살아 있는 줄만 지움");
     eq([r.answers_kept_by_people, r.interviews_kept, r.essays_removed, r.feedback_removed, r.ai_removed, r.annotations_removed], [1, 1, 8, 1, 2, 1]);
+    eq([r.iv_annotations_removed, r.iv_annotations_kept_by_people], [1, 1], "답 첨삭: 옮기기 줄은 지우고 선생님이 고친 줄은 남김");
+    eq((await ivRows()).map((x) => x.legacy_key), [REF.ivn + U(2)]);
     eq([r.record_files_removed, r.diags_removed, r.materials_removed, r.schools_removed, r.sms_removed, r.prompts_removed], [2, 2, 2, 1, 1, 2]);
     eq([r.profiles_removed, r.profiles_reset, r.profiles_kept, r.tracks_removed, r.tracks_kept, r.students_removed, r.students_kept, r.students_kept_whole], [2, 1, 1, 2, 1, 2, 1, 1]);
     eq(await one(`select count(*)::int as tracks, count(p.track_id)::int as profiles, count(distinct a.id)::int as aliases from people.student_aliases a
@@ -467,6 +522,7 @@ Deno.test("과학고 → W-HUB 입시 옮기기(6-12)", async (t) => {
   });
 
   // 지운 것: 이 시험이 만든 W-HUB 줄(학생·별칭·등록 줄 등)과 옛 표 흉내(science 스키마·storage.objects 의 두 저장소 줄)
+  await sql`delete from admission.interview_annotations where legacy_key like ${REF.ivn + "%"}`; // 선생님이 고친 줄(되돌리기가 남김)까지
   await sql`delete from people.student_access where created_by = ${BY}`;
   await sql`delete from people.student_access where created_by = '가상선생님@test.kr'`;
   await undo(job, URL, true);

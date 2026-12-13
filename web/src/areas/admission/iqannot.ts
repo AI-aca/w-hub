@@ -32,10 +32,11 @@ export function answerBox(app: App, k: IqKind, title: string, answer: string): T
   const list = annotsOf(k, title), ed = canAnnot(app), sel = selOf(k, title);
   const pick = (e: Event) => {
     if (!ed) return;
-    const ta = e.target as HTMLTextAreaElement, prev = A.sel?.quote;
-    const q = pickQuote(ta.value, ta.selectionStart, ta.selectionEnd, null, 0, "");
+    // 다시 그릴지는 문장만이 아니라 등록 줄·종류·질문·몇 번째까지 견준다(다른 질문에서 같은 글을 고르면 [색·메모 달기]가 안 나오던 것 — PR #115 검수 낮음 2)
+    const ta = e.target as HTMLTextAreaElement, key = (s: typeof A.sel) => (s ? JSON.stringify([s.tid, s.k, s.title, s.quote, s.occurrence]) : "");
+    const prev = key(A.sel), q = pickQuote(ta.value, ta.selectionStart, ta.selectionEnd, null, 0, "");
     A.sel = q ? { ...q, tid: Q.tid, k, title } : null;
-    if (prev !== A.sel?.quote) app.redraw();
+    if (prev !== key(A.sel)) app.redraw();
   };
   if (!ed) return html`<div class="iq-txt">${answer}</div>${annotPreview(answer, list)}`;
   return html`<textarea ${grow()} class="ps-ta iq-read" readonly aria-label="학생 답(읽기만)" .value=${live(answer)}
@@ -54,7 +55,8 @@ export function notesCard(app: App, k: IqKind, title: string, answer: string): T
     <p class="note" style="margin:0 0 4px">${ed ? "학생 답에서 문장을 끌어 고른 뒤 [색·메모 달기]를 누르세요. 학생 답은 바뀌지 않습니다." : "학생 답에 단 색과 메모입니다."}</p>
     ${L.ordered.length ? html`<ol class="ps-alist">${L.ordered.map((x) => html`<li>
       <span class=${`ps-no ${x.a.color}`} aria-label=${COLOR_KO[x.a.color]}>${x.no}</span>
-      <button class="iq-qbtn ps-q" title="답 칸에서 이 문장 고르기" @click=${() => focusQuote(x.a, answer)}>${cut(x.a.quote, 120)}</button>
+      ${ed ? html`<button class="iq-qbtn ps-q" title="답 칸에서 이 문장 고르기" @click=${() => focusQuote(x.a, answer)}>${cut(x.a.quote, 120)}</button>`
+        : html`<span class="ps-q">${cut(x.a.quote, 120)}</span>`}
       ${x.s < 0 ? html`<span class="chip warn">원문 수정됨</span>` : x.overlap ? html`<span class="chip">겹침</span>` : nothing}
       <div class="ps-am">${x.a.memo || html`<span class="note">(메모 없음)</span>`}</div>
       ${ed ? html`<div class="iq-abtn"><button class="btn sm" @click=${() => edit(app, k, title, x.a)}>수정</button>
@@ -63,10 +65,12 @@ export function notesCard(app: App, k: IqKind, title: string, answer: string): T
   </div></div>`;
 }
 
-/** 목록에서 문장을 누르면 답 칸에서 그 문장을 골라 보이게(원본 항목 누르기). 못 찾으면(원문 수정됨) 알림만 */
+/** 목록에서 문장을 누르면 답 칸에서 그 문장을 골라 보이게(원본 항목 누르기). 못 찾으면(원문 수정됨) 알림만.
+ *  고르는 칸이 없으면(열람·관리 끝난 학생 — 목록도 누르는 단추가 아님) 아무것도 하지 않는다: '원문 수정됨'으로 잘못 알리지 않게(PR #115 검수 낮음 1) */
 function focusQuote(a: IqAnnot, answer: string): void {
   const s = nthIndex(answer, a.quote, a.occurrence), ta = document.querySelector<HTMLTextAreaElement>(".iq-read");
-  if (s < 0 || !ta) { toast("학생 답이 바뀌어 이 문장을 찾지 못했습니다(원문 수정됨)."); return; }
+  if (!ta) return;
+  if (s < 0) { toast("학생 답이 바뀌어 이 문장을 찾지 못했습니다(원문 수정됨)."); return; }
   ta.focus({ preventScroll: true });
   ta.setSelectionRange(s, s + a.quote.length);
   ta.scrollIntoView({ block: "nearest" });
