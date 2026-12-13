@@ -293,10 +293,10 @@ Deno.test({ name: "입시 SV3: 학생 보관(studentArchive)·구분 끝냄(stud
   await sql`insert into people.student_aliases (student_id, source, source_key) values (${s1}, 'sci', 'gasangArch12')`;
   ok200(await P("stuHome", tok1));
   ok200(await P("stuHome", "gasangArch12"));
-  ok200(await W(T.owner, "studentArchive", { id: s1, archived: true }));
+  eq(ok200(await W(T.owner, "studentArchive", { id: s1, archived: true })).links_closed, 1, "보관 응답에 막은 링크 수(화면 안내용)");
   eq(await P("stuHome", tok1), CLOSED, "보관 직후 새 링크 거절");
   eq(await P("stuHome", "gasangArch12"), CLOSED, "보관 직후 옛 링크 거절");
-  ok200(await W(T.owner, "studentArchive", { id: s1, archived: false }));
+  eq("links_closed" in ok200(await W(T.owner, "studentArchive", { id: s1, archived: false })), false, "복원 응답에는 링크 수 없음");
   eq(await P("stuHome", tok1), CLOSED, "복원 후에도 예전 새 링크 만료 거절");
   eq(await P("stuHome", "gasangArch12"), CLOSED, "복원 후에도 옛 12자 링크 만료 거절");
   const tok1New = ok200(await W(T.ad, "admLink", { track_id: t1 })).token as string;
