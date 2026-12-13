@@ -1,0 +1,217 @@
+// [홈페이지로 보내기] 서버 시험(항목 99 2차): anaPushHomepage(기출 분석) · naesinPushHonors(우수자 이미지)를 handler 로 끝까지.
+//   격리 DB(db_reset 후) + 가짜 홈페이지(fake_homepage.ts: 서명·시각·멱등 키 검사). 센터는 이름을 적지 않고 me 의 순서와 시험용 가명(달빛)으로 고른다.
+//   ① 정상 전송·같은 내용 다시 = deduplicated·허용 칸만·기록 ② 권한(열람·입력 403, 관리만)·타 센터 403·작업공간 B 403·영역 꺼짐 403·과목 400
+//   ③ 개인정보 400·전송 0건 ④ 설정 없음 503(비밀값 안 보임)·센터 짝 없음 400 ⑤ 502 뒤 같은 멱등 키로 다시 → 성공, 실패도 기록
+//   ⑥ 우수자: 별칭으로 센터 코드·동의·그림 검사·기록에 그림·설명 없음 ⑦ 동시(race): 같은 내용 두 번 동시 → 한 건만 새로, 하나는 deduplicated.
+//   rounds 3: 매 회 내용을 바꿔 새 멱등 키로 — 가짜 수신이 키당 한 건이므로 동시 둘 중 정확히 하나만 deduplicated: false 여야 한다.
+//   실행: bash tests/local/db_reset.sh && cd tests/server && deno test -A homepage_push_test.ts
+import { deepStrictEqual, ok } from "node:assert";
+import postgres from "postgres";
+import { race, same, watch } from "./race.ts";
+import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
+import { serveHomepage } from "./fake_homepage.ts";
+const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
+
+const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8095), HP_PORT = Number(Deno.env.get("WHUB_TEST_HOMEPAGE_PORT") ?? 8097);
+const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
+Deno.env.set("SUPABASE_DB_URL", DB_URL);
+Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
+Deno.env.set("WHUB_GOOGLE_ISSUER", TEST_ISSUER);
+Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
+Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
+Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
+const SECRET = "test-secret-homepage-0123456789abcdef0123456789";
+const jwks = serveJwks(JWKS_PORT);
+const fake = serveHomepage(HP_PORT, SECRET);
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
+const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
+
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+type R = { status: number; json: J };
+async function call(body: J): Promise<R> {
+  const res = await handle(new Request("http://x/api", {
+    method: "POST", headers: { origin: "https://ai-aca.github.io", "content-type": "application/json" }, body: JSON.stringify(body),
+  }));
+  return { status: res.status, json: await res.json() };
+}
+const login = async (email: string) => (await call({ action: "login", credential: await googleToken({ email, name: email }) })).json.token as string;
+const opts = { sanitizeOps: false, sanitizeResources: false };
+const T: Record<string, string> = {}, C: Record<string, number> = {}, SC: Record<string, number> = {};
+const W = (u: string, action: string, b: J = {}, ws = "weiz") => call({ action, token: T[u], ws, ...b });
+const ok200 = (r: R, m = "") => { eq(r.status, 200, `${m} ${JSON.stringify(r.json)}`); return r.json; };
+const code = (r: R, status: number, c: string, m = "") => { eq([r.status, r.json.code], [status, c], `${m} ${JSON.stringify(r.json)}`); };
+const Y = 2026;
+const key = (o: J = {}) => ({ school_id: SC.A, school_year: Y, subject: "수학", grade: 2, semester: 1, period: "중간", ...o });
+const q = (no: string, o: J = {}) => ({ no, form: "객관식", source: "", qtype: "계산", unit: "[중2] 일차함수", difficulty: "상", variant: "", content: `문항 원문 ${no}`, note: `내부 비고 ${no}`, ...o });
+const PNG = btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 1, 2, 3, 4));
+const honors = (o: J = {}) => ({ center_id: C.D, school_year: Y, semester: 1, period: "기말", subject: "과학", school_name: "센터 전체", grade: "중등 전체",
+  caption: "우수자 축하", consent_checked: true, image: { mime: "image/png", data_base64: PNG }, ...o });
+const ENV = ["WHUB_HOMEPAGE_INGEST_URL", "WHUB_HOMEPAGE_INGEST_SECRET", "WHUB_HOMEPAGE_CENTER_MAP"];
+function configure() {
+  Deno.env.set(ENV[0], fake.url);
+  Deno.env.set(ENV[1], SECRET);
+  Deno.env.set(ENV[2], JSON.stringify({ [String(C.A)]: "songdo", 달빛: "cheongna" })); // 센터 A 는 번호로, 센터 D 는 옛 이름(가명)으로
+}
+const audits = async (action: string) => (await sql`select email, workspace_id, area, detail from core.audit_log where action = ${action} order by id`) as unknown as J[];
+
+Deno.test({ name: "준비: 두 영역 켜기·계정(관리·입력·열람·센터 D 만 관리·작업공간 B 관리)·과목·학교·선택 목록·기출 시험", ...opts, fn: async () => {
+  T.owner = await login("owner@test.kr");
+  const cs = (await call({ action: "me", token: T.owner })).json.centers as J[];
+  const wsc = (ws: string) => cs.filter((c) => c.workspace_id === ws);
+  C.A = wsc("weiz")[0]?.id; C.D = wsc("weiz").find((c) => c.name === "달빛(지역)")?.id; C.Y = wsc("yonsei")[0]?.id;
+  ok(C.A && C.D && C.Y && C.A !== C.D, "시험 DB 의 센터(가명 달빛 포함)");
+  await sql`update core.workspace_areas set ready = true where area in ('analysis', 'scores_naesin')`;
+  const both = (ws: string, role: string, cids: number[] | null = null) => [{ workspace_id: ws, area: "analysis", role, center_ids: cids }, { workspace_id: ws, area: "scores_naesin", role, center_ids: cids }];
+  for (const [u, ms] of [["ad", both("weiz", "admin")], ["ed", both("weiz", "editor")], ["vw", both("weiz", "viewer")], ["dad", both("weiz", "admin", [C.D])], ["yad", both("yonsei", "admin")]] as [string, J[]][]) {
+    await login(`hp-${u}@test.kr`);
+    ok200(await call({ action: "userSave", token: T.owner, email: `hp-${u}@test.kr`, status: "approved", memberships: ms }), u);
+    T[u] = await login(`hp-${u}@test.kr`);
+  }
+  for (const [cid, n, l, ws] of [[C.A, "수학", "basic", "weiz"], [C.A, "영어", "english", "weiz"], [C.D, "과학", "basic", "weiz"], [C.Y, "수학", "basic", "yonsei"]] as [number, string, string, string][]) {
+    ok200(await W("owner", "naesinSubjectSave", { center_id: cid, name: n, layout: l }, ws));
+  }
+  for (const [k, ws, cid, n] of [["A", "weiz", C.A, "홈가중"], ["D", "weiz", C.D, "홈나중"], ["Y", "yonsei", C.Y, "홈다중"]] as [string, string, number, string][]) {
+    const [s] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values (${ws}, ${cid}, ${n}, '중', 1) returning id::int as id`;
+    SC[k] = s.id;
+  }
+  ok200(await W("owner", "anaCodesSave", { kind: "difficulty", subject: "수학", level: "중", names: ["상", "중", "하"] }));
+  ok200(await W("ad", "anaSave", { ...key(), comment: "기본 개념 위주의 시험입니다.\n둘째 줄", memo: "내부 메모 비밀", author: "작성 가명",
+    questions: [q("1"), q("2", { difficulty: "중", form: "서술형" }), q("3", { difficulty: "하", unit: "[중2] 연립방정식" })] }));
+  ok200(await W("ad", "anaSave", { ...key({ subject: "영어" }), comment: "영어 총평", questions: [q("1", { unit: "" })] }));
+  ok200(await W("owner", "anaSave", { ...key({ school_id: SC.Y }), comment: "B 총평", questions: [q("1")] }, "yonsei"));
+  configure();
+}});
+
+Deno.test({ name: "① 기출 분석 정상 전송: 서명 통과·허용 칸만·같은 내용 다시 = deduplicated·기록", ...opts, fn: async () => {
+  const n0 = fake.received.length;
+  const r1 = ok200(await W("ad", "anaPushHomepage", key()));
+  eq([r1.deduplicated, typeof r1.post_id, String(r1.review_url).startsWith("http://127.0.0.1:")], [false, "string", true]);
+  eq(fake.received.length, n0 + 1, "한 번 받음");
+  const got = fake.received[n0].body as J;
+  eq([got.kind, got.center_id, got.school_name, got.grade, got.year, got.semester, got.exam_name, got.subject], ["exam_analysis", "songdo", "홈가중", "중2", Y, "1학기", "중간고사", "수학"]);
+  eq([got.summary, got.analysis.total_questions, got.analysis.difficulty_dist.map((x: J) => x.level)], ["기본 개념 위주의 시험입니다.", 3, ["상", "중", "하"]]);
+  eq(got.analysis.unit_weights.map((x: J) => x.unit), ["일차함수", "연립방정식"]);
+  const raw = JSON.stringify(got);
+  for (const bad of ["내부 메모", "작성 가명", "내부 비고", "문항 원문", "hp-ad@"]) ok(!raw.includes(bad), `보낸 글에 ${bad} 없음`);
+  const r2 = ok200(await W("ad", "anaPushHomepage", key()));
+  eq([r2.deduplicated, r2.post_id], [true, r1.post_id], "같은 내용 = 같은 키");
+  eq(fake.received[n0 + 1].key, fake.received[n0].key);
+  // 내용을 고쳐 저장(ver 증가) → 새 키 → 새 건
+  ok200(await W("ad", "anaSave", { ...key(), comment: "고친 총평입니다.", memo: "내부 메모 비밀", author: "작성 가명", questions: [q("1"), q("2")] }));
+  const r3 = ok200(await W("ad", "anaPushHomepage", key()));
+  eq(r3.deduplicated, false);
+  ok(fake.received[n0 + 2].key !== fake.received[n0].key, "새 멱등 키");
+  const a = await audits("홈페이지 기출 분석 전송");
+  eq(a.length, 3);
+  eq([a[0].email, a[0].workspace_id, a[0].area, a[0].detail.ok, a[0].detail.center_code, a[0].detail.center_id, a[0].detail.http_status, a[1].detail.deduplicated],
+    ["hp-ad@test.kr", "weiz", "analysis", true, "songdo", C.A, 200, true]);
+  eq(a[0].detail.idempotency_key, fake.received[n0].key);
+}});
+
+Deno.test({ name: "② 권한·범위: 열람·입력 403, 타 센터 403, 작업공간 B 403, 영역 꺼짐 403, 영어 400, 시험 없음 404 — 모두 보내지 않음", ...opts, fn: async () => {
+  const n0 = fake.received.length;
+  code(await W("vw", "anaPushHomepage", key()), 403, "forbidden", "열람");
+  code(await W("ed", "anaPushHomepage", key()), 403, "forbidden", "입력(관리 이상만)");
+  code(await W("dad", "anaPushHomepage", key()), 403, "forbidden", "센터 D 만 맡은 관리 → 센터 A 시험");
+  code(await W("yad", "anaPushHomepage", key({ school_id: SC.Y }), "yonsei"), 403, "forbidden", "작업공간 B");
+  code(await W("owner", "anaPushHomepage", key({ school_id: SC.Y }), "yonsei"), 403, "forbidden", "작업공간 B 는 원장도");
+  code(await W("ad", "anaPushHomepage", key({ subject: "영어" })), 400, "subject_unsupported", "수학·과학만");
+  code(await W("ad", "anaPushHomepage", key({ period: "기말" })), 404, "not_found", "저장된 시험 없음");
+  code(await W("vw", "naesinPushHonors", honors()), 403, "forbidden", "우수자 열람");
+  code(await W("ed", "naesinPushHonors", honors()), 403, "forbidden", "우수자 입력");
+  code(await W("dad", "naesinPushHonors", honors({ center_id: C.A, subject: "수학" })), 403, "forbidden", "우수자 타 센터");
+  code(await W("yad", "naesinPushHonors", honors({ center_id: C.Y, subject: "수학" }), "yonsei"), 403, "forbidden", "우수자 작업공간 B");
+  code(await W("ad", "naesinPushHonors", honors({ center_id: C.A, subject: "영어" })), 400, "subject_unsupported", "우수자 영어");
+  await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'analysis'`;
+  try { code(await W("ad", "anaPushHomepage", key()), 403, "area_closed", "영역 꺼짐"); } finally {
+    await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'analysis'`;
+  }
+  eq(fake.received.length, n0, "하나도 보내지 않음");
+}});
+
+Deno.test({ name: "③ 개인정보: 총평·설명의 전화번호·이메일은 400 pii_detected, 보내지 않음", ...opts, fn: async () => {
+  const n0 = fake.received.length;
+  const k = key({ semester: 2 });
+  ok200(await W("ad", "anaSave", { ...k, comment: "문의는 010-1111-2222 로 주세요.", questions: [q("1")] }));
+  code(await W("ad", "anaPushHomepage", k), 400, "pii_detected", "총평 전화번호");
+  ok200(await W("ad", "anaSave", { ...k, comment: "문의 parent@example.com", questions: [q("1")] }));
+  code(await W("ad", "anaPushHomepage", k), 400, "pii_detected", "총평 이메일");
+  code(await W("ad", "naesinPushHonors", honors({ caption: "연락 010-1111-2222" })), 400, "pii_detected", "설명 전화번호");
+  code(await W("ad", "naesinPushHonors", honors({ school_name: "x@example.com" })), 400, "pii_detected", "학교 칸 이메일");
+  eq(fake.received.length, n0);
+}});
+
+Deno.test({ name: "④ 설정 없음 503(비밀값·주소 안 보임) · 센터 짝 없음 400", ...opts, fn: async () => {
+  const n0 = fake.received.length;
+  try {
+    for (const k of ENV) {
+      configure();
+      Deno.env.delete(k);
+      for (const r of [await W("ad", "anaPushHomepage", key()), await W("ad", "naesinPushHonors", honors())]) {
+        code(r, 503, "not_configured", k);
+        const s = JSON.stringify(r.json);
+        ok(!s.includes(SECRET) && !s.includes(String(HP_PORT)), "응답에 비밀값·주소 없음");
+      }
+    }
+    configure();
+    Deno.env.set(ENV[2], JSON.stringify({ 물빛: "sanbon" }));
+    code(await W("ad", "anaPushHomepage", key()), 400, "center_unmapped", "센터 A 짝 없음");
+    code(await W("ad", "naesinPushHonors", honors()), 400, "center_unmapped", "센터 D 짝 없음");
+  } finally { configure(); }
+  eq(fake.received.length, n0);
+}});
+
+Deno.test({ name: "⑤ 홈페이지 실패 502 → 기록(ok false) → 같은 멱등 키로 다시 보내면 성공", ...opts, fn: async () => {
+  const k = key({ period: "기말" });
+  ok200(await W("ad", "anaSave", { ...k, comment: "기말 총평", questions: [q("1"), q("2")] }));
+  const n0 = fake.received.length;
+  fake.nextFail = { status: 500, code: "server_error" };
+  code(await W("ad", "anaPushHomepage", k), 502, "homepage_rejected");
+  const r = ok200(await W("ad", "anaPushHomepage", k));
+  eq(r.deduplicated, false, "처음 건은 받는 쪽이 저장하지 않았음");
+  eq(fake.received.length, n0 + 2);
+  eq(fake.received[n0 + 1].key, fake.received[n0].key, "다시 보내기 = 같은 멱등 키");
+  const a = (await audits("홈페이지 기출 분석 전송")).filter((x) => x.detail.idempotency_key === fake.received[n0].key);
+  eq(a.map((x) => [x.detail.ok, x.detail.http_status, x.detail.error_code]), [[false, 500, "homepage_rejected"], [true, 200, null]]);
+}});
+
+Deno.test({ name: "⑥ 우수자 이미지: 별칭으로 센터 코드·동의·그림 검사·학교/학년 표기·기록에 그림·설명 없음", ...opts, fn: async () => {
+  const n0 = fake.received.length;
+  code(await W("ad", "naesinPushHonors", honors({ consent_checked: false })), 400, "consent_required");
+  code(await W("ad", "naesinPushHonors", honors({ consent_checked: "true" })), 400, "consent_required", "참 글자는 동의 아님");
+  code(await W("ad", "naesinPushHonors", honors({ image: { mime: "image/webp", data_base64: PNG } })), 400, "bad_image", "머리 바이트 ≠ 형식");
+  code(await W("ad", "naesinPushHonors", honors({ image: { mime: "image/gif", data_base64: PNG } })), 400, "bad_image", "형식 밖");
+  eq(fake.received.length, n0);
+  const r1 = ok200(await W("ad", "naesinPushHonors", honors()));
+  eq(r1.deduplicated, false);
+  const got = fake.received[n0].body as J;
+  eq([got.kind, got.center_id, got.school_name, got.grade, got.semester, got.exam_name, got.subject, got.consent_checked, got.image.mime, got.image.data_base64],
+    ["exam_honors", "cheongna", "센터 전체", "중등 전체", "1학기", "기말고사", "과학", true, "image/png", PNG]);
+  eq(ok200(await W("dad", "naesinPushHonors", honors())).deduplicated, true, "센터 D 담당 관리도 같은 그림이면 한 건");
+  eq(ok200(await W("ad", "naesinPushHonors", honors({ school_name: "홈나중", grade: "중2", caption: "" }))).deduplicated, false, "설명이 바뀌면 새 건");
+  const a = await audits("홈페이지 우수자 이미지 전송");
+  eq(a.map((x) => [x.area, x.detail.center_code, x.detail.center_id, x.detail.ok]), [["scores_naesin", "cheongna", C.D, true], ["scores_naesin", "cheongna", C.D, true], ["scores_naesin", "cheongna", C.D, true]]);
+  const s = JSON.stringify(a);
+  ok(!s.includes(PNG) && !s.includes("data_base64") && !s.includes("우수자 축하") && !s.includes(SECRET), "기록에 그림·설명·비밀값 없음");
+}});
+
+Deno.test({ name: "⑦ 동시: 같은 내용 두 번 동시 → 받는 쪽 새 건은 하나, 다른 하나는 deduplicated(기출 분석·우수자 각 3회)", ...opts, fn: async () => {
+  const k = key({ semester: 2, period: "기말" });
+  const one = (rs: R[]) => eq(rs.map((r) => r.json.deduplicated).sort(), [false, true]);
+  await race(["anaPushHomepage"], {
+    rounds: 3, ok: 2, check: one,
+    setup: async (i) => { ok200(await W("ad", "anaSave", { ...k, comment: `동시 ${i}회 총평`, questions: [q("1"), q(String(i + 2))] })); },
+    calls: same(2, () => W("ad", "anaPushHomepage", k)),
+  });
+  await race(["naesinPushHonors"], { rounds: 3, ok: 2, check: one, setup: (i) => i, calls: same(2, (i: number) => W("ad", "naesinPushHonors", honors({ caption: `동시 ${i}회` }))) });
+  const keys = fake.received.slice(-12).map((x) => x.key);
+  eq(new Set(keys).size, 6, "회마다 같은 키 둘");
+}});
+
+Deno.test({ name: "정리", ...opts, fn: async () => {
+  for (const k of ENV) Deno.env.delete(k);
+  await fake.close();
+  await jwks.shutdown();
+  await sql.end();
+}});

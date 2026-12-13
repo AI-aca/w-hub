@@ -1,4 +1,4 @@
-// 6-10 화면 시험: 입시 › 학생 목록의 '예상질문' 보기 · 학생 한 명 › 예상질문 탭(종류 고르기·질문·학생 답 읽기만·만들기 확인 창·초기화·진행 보기·인쇄) · 채점 근거 탭(옛 과학고 채점 결과, 역할별) · 권한 · 좁은 화면.
+// 6-10·6-14 화면 시험: 입시 › 학생 목록의 '예상질문' 보기 · 학생 한 명 › 예상질문 탭(종류 고르기·질문·학생 답 읽기만·만들기 확인 창·초기화·진행 보기·인쇄) · 채점 근거 탭(옛 과학고 채점 결과, 역할별) · 권한 · 좁은 화면.
 // 자료는 모두 지어낸 가상 자료. 실제 AI 는 부르지 않는다: 질문은 시험 DB 에 가상 묶음을 넣고, [다시 만들기]는 확인 창까지만 보고 [취소]한다.
 // (AI 를 부르는 흐름·두 번 막기는 서버 시험 tests/server/admission_iq_test.ts 에서 가짜 AI 로). 진행 보기는 시험 DB 에 '만드는 중' 작업 한 줄을 넣고 실패로 바꿔 본다.
 // 입시 영역은 이 시험 DB 에서만 켠다. 사진은 SHOTS_DIR 아래 admission_iq/.
@@ -38,6 +38,11 @@ async function call(rq: APIRequestContext, action: string, body: J = {}, tk = S.
 async function clean(page: Page, where: string) {
   const f = (await audit(page)).findings;
   expect(f.map((x) => `${x.rule} ${x.sig} ${x.sample}`), `${where}: 화면 기준 위반`).toEqual([]);
+}
+/** 6-B: 다시 만든 화면은 칸·단추 높이·글자 크기 6단계(uiux 전체 점검 규칙)도 0건 */
+async function sizes(page: Page, where: string) {
+  const f = (await audit(page, true)).findings.filter((x) => x.rule.startsWith("규격_"));
+  expect(f.map((x) => `${x.rule} ${x.sig} ${x.sample}`), `${where}: 규격(높이·글자) 위반`).toEqual([]);
 }
 async function open(page: Page, email: string, path = "/#/weiz/admission") {
   await prepare(page);
@@ -109,11 +114,15 @@ test("예상질문 탭(열람): 질문 목록 · 면접 질문·출제 의도·�
   await expect(list.locator(".iq-item").first()).toContainText("답 있음");
   const d = page.getByLabel("고른 질문");
   for (const t of ["가상 면접 질문 1 입니다?", "가상 출제 의도 1", "가상 꼬리 질문 1-2", ANS]) await expect(d).toContainText(t);
-  await expect(d.locator("textarea, input")).toHaveCount(0);
+  await expect(d.locator("textarea, input"), "열람은 학생 답을 글로만(고르는 칸 없음)").toHaveCount(0);
   await list.locator(".iq-item").nth(1).click();
   await expect(d).toContainText("학생이 아직 답을 쓰지 않았습니다");
   for (const b of [/만들기/, /전체 초기화/]) await expect(page.getByRole("button", { name: b })).toHaveCount(0);
+  await expect(page.locator(".btn.pri"), "열람은 주 단추 없음").toHaveCount(0);
+  await expect(page.locator(".head")).toContainText("지원학교 가상질문과고");
+  await expect(page.getByText("첨삭"), "첨삭이 없으면 열람에게는 첨삭 칩·미리 보기·첨삭 메모 상자가 보이지 않음").toHaveCount(0);
   await clean(page, "예상질문 탭(열람)");
+  await sizes(page, "예상질문 탭(열람)");
   await shot(page, "02_예상질문_탭_열람");
   await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /생기부 기반/ }).click();
   await expect(page.getByText("아직 만든 생기부 기반 예상질문이 없습니다")).toBeVisible();
@@ -123,6 +132,12 @@ test("만들기(관리): 이미 있으면 '되돌릴 수 없음·요금' 확인 
   await open(page, "iq-ad@test.kr", iqUrl());
   const again = page.getByRole("button", { name: "다시 만들기" });
   await expect(again).toBeEnabled();
+  // 주 단추 [다시 만들기]는 머리 오른쪽(34px .btn.pri 하나) · 보조 [인쇄·PDF] · 삭제 단추 [전체 초기화]
+  await expect(page.locator(".head .btn.pri")).toHaveText("다시 만들기");
+  await expect(page.locator(".btn.pri")).toHaveCount(1);
+  await expect(page.locator(".head").getByRole("button", { name: "인쇄·PDF" })).toBeVisible();
+  await expect(page.locator(".head .btn.bad")).toHaveText("자소서 예상질문 전체 초기화");
+  await sizes(page, "예상질문 탭(관리)");
   await again.click();
   const d = dlg(page, "자소서 예상질문 다시 만들기");
   await expect(d).toContainText("되돌릴 수 없습니다");
@@ -181,6 +196,113 @@ test("인쇄: 위·버튼 숨기고 질문·꼬리 질문 | 학생 답 표 한 �
   await page.emulateMedia({ media: "screen" });
 });
 
+// 6-14(예상질문 답 첨삭, 문서 65): 선생님이 학생 답에서 문장을 골라 색·메모 달기 → 고치기 → 다른 선생님이 먼저 고침(409) → 삭제 · 열람은 보기만.
+//   문장 고르기 = 끌어 고른 끝(선택 범위 + 마우스 놓기)을 흉내: ANS = "가상 학생이 쓴 지어낸 답입니다." 의 10번째 글자부터 '지어낸 답'(5자), 4번째부터 '학생이'(3자).
+async function pickIn(page: Page, start: number, len: number) {
+  const ta = page.locator(".iq-read");
+  await ta.click();
+  await ta.evaluate((t: HTMLTextAreaElement, [s, n]: number[]) => { t.setSelectionRange(s, s + n); t.dispatchEvent(new MouseEvent("mouseup", { bubbles: true })); }, [start, len]);
+}
+const annRows = () => db`select quote, occurrence, color, memo, ver from admission.interview_annotations where track_id = ${S.tA} order by id`;
+test("6-14 답 첨삭(관리): 문장 골라 색·메모 달기 · 목록·칩·색칠 · 고치기 · 409 충돌 · 삭제 · 열람은 보기만", async ({ page, browser }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, "iq-ad@test.kr", iqUrl());
+  const notes = page.getByLabel("첨삭 메모"), d = page.getByLabel("고른 질문"), list = page.getByLabel("질문 목록");
+  await expect(notes).toContainText("첨삭 메모 0");
+  await expect(notes).toContainText("이 질문에는 아직 첨삭이 없습니다");
+  await expect(d.locator(".iq-read")).toHaveAttribute("readonly", "");
+  await expect(d.locator(".iq-read")).toHaveValue(ANS);
+  await expect(page.getByRole("button", { name: "색·메모 달기" })).toHaveCount(0);
+  await pickIn(page, 9, 5);
+  await expect(d.locator(".iq-pick")).toContainText("“지어낸 답”");
+  await page.getByRole("button", { name: "색·메모 달기" }).click();
+  let w = dlg(page, "첨삭 달기");
+  await w.getByRole("radio", { name: /초록/ }).click();
+  await w.getByLabel(/메모/).fill("가상 첨삭 메모: 구체적인 예를 더 쓰세요.");
+  await shot(page, "13_첨삭_달기창", false);
+  await w.getByRole("button", { name: "저장" }).click();
+  await expect(page.locator("#toasts")).toContainText("첨삭을 달았습니다");
+  await expect(page.locator(".head .savest")).toHaveText("저장됨");
+  await expect(list.locator(".iq-item").first()).toContainText("첨삭 1");
+  await expect(d.locator("mark.ps-mk.green")).toHaveText("1지어낸 답");
+  await expect(notes.locator(".ps-alist li")).toHaveCount(1);
+  await expect(notes).toContainText("가상 첨삭 메모: 구체적인 예를 더 쓰세요.");
+  await pickIn(page, 3, 3);
+  await page.getByRole("button", { name: "색·메모 달기" }).click();
+  await dlg(page, "첨삭 달기").getByRole("button", { name: "저장" }).click(); // 기본 빨강 · 메모 없음
+  await expect(notes.locator(".ps-alist li")).toHaveCount(2);
+  await expect(notes.locator(".ps-alist li").first(), "답 글 차례로 번호").toContainText("학생이");
+  await expect(notes.locator(".ps-alist li").first()).toContainText("(메모 없음)");
+  expect((await annRows()).map((r) => [r.quote, r.occurrence, r.color, r.ver])).toEqual([["지어낸 답", 0, "green", 1], ["학생이", 0, "red", 1]]);
+  // 목록의 문장을 누르면 답 칸에서 그 문장을 고름
+  await notes.locator(".ps-alist li").nth(1).locator(".iq-qbtn").click();
+  expect(await d.locator(".iq-read").evaluate((t: HTMLTextAreaElement) => [t.selectionStart, t.selectionEnd])).toEqual([9, 14]);
+  await clean(page, "6-14 첨삭(관리)");
+  await sizes(page, "6-14 첨삭(관리)");
+  await shot(page, "14_첨삭_목록_1440");
+  // 고치기: 색·메모만
+  await notes.locator(".ps-alist li").nth(1).getByRole("button", { name: "수정" }).click();
+  w = dlg(page, "첨삭 고치기");
+  await w.getByRole("radio", { name: /파랑/ }).click();
+  await w.getByLabel(/메모/).fill("가상 고친 메모");
+  await w.getByRole("button", { name: "저장" }).click();
+  await expect(page.locator("#toasts")).toContainText("첨삭을 고쳤습니다");
+  await expect(d.locator("mark.ps-mk.blue")).toHaveText("2지어낸 답");
+  // 409: 창을 연 사이 다른 선생님이 먼저 고침 → 창에 까닭 · [저장 안 됨] · 쓴 메모 그대로 → [새로 불러오기]
+  await notes.locator(".ps-alist li").nth(1).getByRole("button", { name: "수정" }).click();
+  w = dlg(page, "첨삭 고치기");
+  await w.getByLabel(/메모/).fill("가상 늦은 메모");
+  await db`update admission.interview_annotations set ver = ver + 1, memo = '가상 다른 선생님 메모' where track_id = ${S.tA} and quote = '지어낸 답'`;
+  await w.getByRole("button", { name: "저장" }).click();
+  await expect(w.getByRole("alert")).toContainText("다른 선생님이 이 첨삭을 먼저 고쳤습니다");
+  await expect(w.getByLabel(/메모/)).toHaveValue("가상 늦은 메모");
+  await expect(page.locator(".head .savest")).toHaveText("저장 안 됨");
+  await shot(page, "15_첨삭_충돌", false);
+  await w.getByRole("button", { name: "새로 불러오기" }).click();
+  await expect(notes).toContainText("가상 다른 선생님 메모");
+  // 삭제(확인 창) → 학생 답은 그대로
+  await notes.locator(".ps-alist li").first().getByRole("button", { name: "삭제" }).click();
+  await dlg(page, "첨삭 삭제").getByRole("button", { name: "삭제" }).click();
+  await expect(page.locator("#toasts")).toContainText("첨삭을 삭제했습니다");
+  await expect(notes.locator(".ps-alist li")).toHaveCount(1);
+  expect((await annRows()).map((r) => [r.quote, r.color, r.memo, r.ver])).toEqual([["지어낸 답", "blue", "가상 다른 선생님 메모", 3]]);
+  expect((await db`select answer from admission.interview_answers where track_id = ${S.tA} and kind = 'ps'`).map((r) => r.answer)).toEqual([ANS]);
+  // PR #115 검수 낮음 2: 질문 1 에서 '학생이'를 고른 뒤 질문 2 로 옮겨 같은 글 '학생이'를 고르면 [색·메모 달기]가 다시 나옴(문장만 견주어 다시 그리지 않던 것)
+  const T2 = "📝 Q2. [가상 대분류 - 가상 중분류 2] 가상 소제목 2";
+  await db`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${S.tA}, 'ps', ${T2}, '가상 학생이 쓴 둘째 답입니다.')`;
+  try {
+    await page.reload();
+    await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+    await pickIn(page, 3, 3);
+    await expect(d.locator(".iq-pick")).toContainText("“학생이”");
+    await list.locator(".iq-item").nth(1).click();
+    await expect(d.locator(".iq-read")).toHaveValue("가상 학생이 쓴 둘째 답입니다.");
+    await expect(page.getByRole("button", { name: "색·메모 달기" }), "다른 질문으로 옮기면 고른 문장은 숨김").toHaveCount(0);
+    // 끌어 고르기 한 번(앞의 pickIn 처럼 따로 누르지 않음 — 누르면 고른 것이 먼저 비워져 옛 잘못이 드러나지 않는다)
+    await d.locator(".iq-read").evaluate((t: HTMLTextAreaElement) => { t.focus(); t.setSelectionRange(3, 6); t.dispatchEvent(new MouseEvent("mouseup", { bubbles: true })); });
+    await expect(d.locator(".iq-pick")).toContainText("“학생이”");
+    await expect(page.getByRole("button", { name: "색·메모 달기" }), "같은 글이라도 다른 질문에서 고르면 다시 나옴").toHaveCount(1);
+  } finally {
+    await db`delete from admission.interview_answers where track_id = ${S.tA} and question_title = ${T2}`;
+  }
+  // 열람: 칩·색칠·목록은 보이고, 고르기·수정·삭제는 없음
+  const p2 = await browser.newPage();
+  await p2.setViewportSize({ width: 1440, height: 900 });
+  await open(p2, "iq-vw@test.kr", iqUrl());
+  await expect(p2.getByLabel("질문 목록").locator(".iq-item").first()).toContainText("첨삭 1");
+  await expect(p2.getByLabel("고른 질문").locator("mark.ps-mk.blue")).toHaveText("1지어낸 답");
+  await expect(p2.getByLabel("첨삭 메모")).toContainText("가상 다른 선생님 메모");
+  for (const b of ["수정", "삭제", "색·메모 달기"]) await expect(p2.getByRole("button", { name: b, exact: true })).toHaveCount(0);
+  await expect(p2.locator(".iq-read")).toHaveCount(0);
+  // PR #115 검수 낮음 1: 열람은 고르는 칸이 없으니 목록의 문장도 누르는 단추가 아님 — 눌러도 '원문 수정됨' 알림이 뜨지 않음
+  const vn = p2.getByLabel("첨삭 메모");
+  await expect(vn.locator(".iq-qbtn")).toHaveCount(0);
+  await vn.locator(".ps-alist li .ps-q").first().click();
+  await expect(p2.locator("#toasts"), "원문이 그대로인데 '원문 수정됨'으로 잘못 알리지 않음").not.toContainText("원문 수정됨");
+  await clean(p2, "6-14 첨삭(열람)");
+  await p2.close();
+});
+
 test("채점 근거 탭: 관리 = 점수/배점·설명 · 열람 = 근거 문장만 · 요약(🚨) · 리포트(관리자 전용·SYSTEM_DATA 지움) · 진단 이력에서 열기", async ({ page, browser }) => {
   await open(page, "iq-ad@test.kr", `/#/weiz/admission/${S.A}`);
   await page.getByRole("link", { name: "채점 근거" }).first().click();
@@ -222,7 +344,13 @@ test("좁은 화면(390px): 예상질문 탭 한 칸 · 옆으로 밀리지 않�
   const [a, b] = [await page.getByLabel("질문 목록").boundingBox(), await page.getByLabel("고른 질문").boundingBox()];
   expect(b!.y, "고른 질문이 아래로").toBeGreaterThan(a!.y + a!.height - 1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "옆으로 밀리지 않음").toBe(true);
+  await expect(page.getByLabel("첨삭 메모"), "6-14: 첨삭 메모는 고른 질문 아래로").toBeVisible();
+  const n = await page.getByLabel("첨삭 메모").boundingBox();
+  expect(n!.y, "첨삭 메모가 고른 질문 아래").toBeGreaterThan(b!.y + b!.height - 1);
+  await clean(page, "예상질문 탭 390(첨삭 포함)");
   await shot(page, "10_예상질문_390");
+  await page.getByLabel("첨삭 메모").scrollIntoViewIfNeeded();
+  await shot(page, "10b_첨삭메모_390", false);
   await page.goto(`/#/weiz/admission/${S.A}/basis`);
   await expect(page.locator(".bs-card")).toHaveCount(30);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "채점 근거도 옆으로 밀리지 않음").toBe(true);

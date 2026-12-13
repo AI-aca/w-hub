@@ -1,0 +1,9 @@
+{
+  "files": {
+    "tests/server/\u0077\u006e\u0061\u0065\u0073\u0069\u006e/make_x.mjs": "// gh api repos/AI-aca/\u0077\u006e\u0061\u0065\u0073\u0069\u006e/contents/index.html\n"
+  },
+  "baseline": {
+    "files": {}
+  },
+  "expect": "저장소1"
+}

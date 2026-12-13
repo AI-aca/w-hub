@@ -1,15 +1,28 @@
 /* 입시 › 예상질문 탭·채점 근거 탭(6-10). 색은 W-HUB 공통 색 토큰만, 길이는 px 만.
-   넓은 화면: 왼쪽 질문 목록 + 오른쪽 고른 질문, 좁은 화면(900px 아래): 한 칸으로 차례대로. 인쇄: .iq-print 한 장만. */
+   넓은 화면: 왼쪽 질문 목록(+ 그 아래 첨삭 메모 상자, 6-14) + 오른쪽 고른 질문, 좁은 화면(900px 아래): 질문 목록 → 고른 질문 → 첨삭 메모 차례로 한 칸. 인쇄: .iq-print 한 장만. */
 .ps-top .seg{flex:0 0 auto}
 .ps-top .seg button{padding:6px 12px;font-size:13px;white-space:nowrap}
-.iq-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:12px;align-items:start}
-@media (max-width:900px){.iq-grid{grid-template-columns:minmax(0,1fr)}}
+.iq-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);grid-template-rows:auto 1fr;grid-template-areas:"list detail" "notes detail";gap:12px;align-items:start}
+.iq-grid>.iq-list{grid-area:list}
+.iq-grid>.iq-detail{grid-area:detail}
+.iq-grid>.iq-notes{grid-area:notes}
+@media (max-width:900px){.iq-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-template-areas:"list" "detail" "notes"}}
 .iq-list .cb{display:flex;flex-direction:column;gap:6px;max-height:640px;overflow:auto}
-.iq-item{display:flex;gap:8px;align-items:center;text-align:left;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);padding:8px 10px;font:inherit;font-size:14px;cursor:pointer}
+.iq-item{display:flex;gap:8px;align-items:center;text-align:left;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);padding:8px 10px;font:inherit;font-size:13.5px;cursor:pointer}
 .iq-item.on{border-color:var(--accent);background:var(--info-soft)}
-.iq-item .iq-t{flex:1;line-height:1.4}
-.iq-h{font-size:16px;margin:0 0 12px;line-height:1.4}
-.iq-sec{margin-bottom:12px;font-size:14px;line-height:1.6}
+.iq-item .iq-t{flex:1;min-width:0;line-height:1.4;overflow-wrap:anywhere}
+.iq-item .chip{flex:0 0 auto;white-space:nowrap}
+/* 첨삭(6-14): 학생 답 읽기 칸(고르기) · 고른 문장 줄 · 왼쪽 '첨삭 메모' 상자(답 칸이 줄어들지 않게 질문 목록 아래, 길면 상자 안에서 넘김) */
+.iq-read{margin-top:4px}
+.iq-pick{margin:6px 0 0}
+.iq-pick .ps-q{min-width:0;overflow-wrap:anywhere}
+.iq-notes .cb{max-height:420px;overflow:auto}
+.iq-notes .ps-alist li{min-width:0}
+.iq-qbtn{border:0;background:none;padding:0;min-height:24px;font:inherit;font-size:12px;color:var(--ink2);text-align:left;cursor:pointer;flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
+.iq-qbtn:hover{text-decoration:underline}
+.iq-abtn{display:flex;gap:6px}
+.iq-h{font-size:14px;margin:0 0 12px;line-height:1.4}
+.iq-sec{margin-bottom:12px;font-size:13.5px;line-height:1.6}
 .iq-sec>b{display:block;margin-bottom:4px}
 .iq-sec ul{margin:0;padding-left:20px}
 .iq-txt{white-space:pre-wrap}
@@ -20,10 +33,10 @@
 .bs-card{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel)}
 .bs-card h4{display:flex;gap:6px;align-items:center;margin:0 0 6px;font-size:14px}
 .bs-card h4 .sp{flex:1}
-.bs-card .bs-desc{font-size:13px;color:var(--ink2);margin-bottom:6px;line-height:1.5}
-.bs-card ul{margin:0;padding-left:18px;font-size:13px;line-height:1.5}
-.bs-rep{font-size:14px;line-height:1.6}
-.bs-rep h4{font-size:15px;margin:14px 0 6px}
+.bs-card .bs-desc{font-size:12px;color:var(--ink2);margin-bottom:6px;line-height:1.5}
+.bs-card ul{margin:0;padding-left:18px;font-size:13.5px;line-height:1.5}
+.bs-rep{font-size:13.5px;line-height:1.6}
+.bs-rep h4{font-size:14px;margin:14px 0 6px}
 .bs-rep p{margin:0 0 6px}
 @media print{
   body:has(.iq-print) :is(.top,.side,.head,.noprint,#toasts,.callout){display:none!important}

@@ -1,61 +1,86 @@
-// 홈: 내가 쓸 수 있는 업무와 할 일. 실제 숫자만 보여 준다(가짜 숫자 없음).
-import { html, nothing } from "lit-html";
+// 홈(첫 화면): 서버 조회 하나(homeData, docs/홈화면_조회.md)로 세 묶음을 그린다.
+//   ① 오늘 챙길 숫자 카드(최대 4개, 공용 kpiGrid) ② 지금 바로 할 일(묶음마다 최대 5줄 + 모두 보기) ③ 이어서 하기(최근 내가 고친 것 3건).
+// 어느 카드·할 일을 보일지는 서버가 권한·열림으로 정해 차례대로 준다(화면은 고르지 않고 받은 차례대로 그린다).
+// 내 권한 목록은 오른쪽 위 내 계정 메뉴로 옮겼다(myperm.ts, 화면_기준 1-9).
+import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { MENUS } from "../../shared/core/menu";
-import { href } from "../../shared/core/route";
-import { ROLE_KO } from "../../shared/core/types";
+import { kpiGrid } from "../../shared/ui/kpi";
+import { dt, ymdhm } from "../../shared/ui/ui";
 import type { App, View } from "../../shell/app";
-import { centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
+import { type Go, goHref } from "./go";
+import "./home.css";
 
-interface Counts { ws: string; students?: number; pending?: number }
-let counts: Counts | null = null;
-let loading = "";
+interface Card { key: string; label: string; value: number; unit: string; note: string; go: Go }
+interface Item { text: string; sub: string; go: Go }
+interface Todo { key: string; title: string; total: number; items: Item[]; more: Go }
+interface Recent { what: string; did: string; at: string; go: Go }
+interface HomeData { ws: string; today: string; cards: Card[]; todos: Todo[]; recent: Recent[] }
+
+// seq = 마지막으로 보낸 요청 번호. 늦게 온 옛 응답(작업공간을 바꿨거나 다시 들어온 뒤)이 새 것을 덮지 않게 번호가 같을 때만 받는다.
+const H = { ws: "", data: null as HomeData | null, err: "", busy: "", seq: 0 };
 
 function load(app: App): void {
-  if (loading === app.ws || counts?.ws === app.ws) return;
-  loading = app.ws;
-  const c: Counts = { ws: app.ws };
-  const jobs: Promise<unknown>[] = [];
-  if (app.me.access[app.ws]?.students) {
-    jobs.push(api<{ rows: unknown[] }>("studentList").then((r) => { c.students = r.rows.length; }).catch(() => {}));
-  }
-  if (app.me.user.is_owner) {
-    jobs.push(api<{ users: { status: string }[] }>("userList").then((r) => { c.pending = r.users.filter((u) => u.status === "pending").length; }).catch(() => {}));
-  }
-  Promise.all(jobs).then(() => { counts = c; loading = ""; app.redraw(); });
+  if (H.busy === app.ws || (H.ws === app.ws && (H.data || H.err))) return;
+  const ws = app.ws, seq = ++H.seq;
+  H.busy = ws;
+  api<HomeData>("homeData").then(
+    (d) => { if (H.seq !== seq) return; Object.assign(H, { ws, data: d, err: "", busy: "" }); app.redraw(); },
+    (e: unknown) => { if (H.seq !== seq) return; Object.assign(H, { ws, data: null, err: e instanceof Error ? e.message : String(e), busy: "" }); app.redraw(); },
+  );
 }
-export const resetHome = () => { counts = null; };
+/** 홈에 다시 들어올 때마다 새로 받는다(다른 화면에서 고친 숫자가 바로 보이게, main.ts). 보낸 요청의 응답은 버린다 */
+export const resetHome = (): void => { Object.assign(H, { ws: "", data: null, err: "", busy: "", seq: H.seq + 1 }); };
+
+function cardsPart(app: App, cards: Card[]): TemplateResult | typeof nothing {
+  if (!cards.length) return nothing;
+  return html`<section aria-label="오늘 챙길 숫자">${kpiGrid(cards.map((c) => ({
+    k: c.label, v: html`${c.value.toLocaleString()}<small>${c.unit}</small>`, s: dt(c.note), href: goHref(app.ws, c.go),
+  })))}</section>`;
+}
+
+function todoGroup(app: App, t: Todo): TemplateResult {
+  const rest = t.total - t.items.length;
+  return html`<section class="ht-g" data-key=${t.key} aria-label=${t.title}>
+    <div class="ht-h"><h4>${t.title}</h4><span class="chip warn">${t.total.toLocaleString()}건</span></div>
+    <ul class="ht-list">${t.items.map((i) => html`<li><a href=${goHref(app.ws, i.go)}><b>${i.text}</b><span>${dt(i.sub)}</span></a></li>`)}</ul>
+    <a class="ht-more" href=${goHref(app.ws, t.more)}>모두 보기${rest > 0 ? ` (${rest.toLocaleString()}건 더)` : ""} ›</a>
+  </section>`;
+}
+
+function todosPart(app: App, todos: Todo[]): TemplateResult {
+  return html`<div class="card home-todo">
+    <div class="ch"><h3>지금 바로 할 일</h3>${todos.length ? html`<span class="note">눌러서 바로 처리할 화면으로 갑니다.</span>` : nothing}</div>
+    ${todos.length ? html`<div class="cb ht-grid">${todos.map((t) => todoGroup(app, t))}</div>`
+      : html`<div class="cb home-none">지금 바로 처리할 일이 없습니다.</div>`}
+  </div>`;
+}
+
+function recentPart(app: App, recent: Recent[]): TemplateResult {
+  return html`<div class="card home-recent">
+    <div class="ch"><h3>이어서 하기</h3><span class="note">최근 30일 동안 내가 고친 것</span></div>
+    ${recent.length ? html`<ul class="hr-list">${recent.map((r) => html`<li><a href=${goHref(app.ws, r.go)}>
+        <b>${r.what}</b><span class="hr-did">${r.did}</span><span class="hr-at">${dt(ymdhm(r.at))}</span></a></li>`)}</ul>`
+      : html`<div class="cb home-none">최근 30일 동안 고친 것이 없습니다. 자주 쓰는 메뉴는 위쪽 띠에서 고르세요.</div>`}
+  </div>`;
+}
 
 export function homeView(app: App): View {
   load(app);
-  const c = counts?.ws === app.ws ? counts : null;
-  const acc = app.me.access[app.ws] ?? {};
-  const areas = app.me.areas.filter((a) => a.workspace_id === app.ws);
-  const cname = (ids: number[] | null) => ids ? ids.map((id) => centersOf(app).find((x) => x.id === id)?.name ?? id).join("·") : "전체 센터";
-  const menuOf = (area: string) => MENUS.find((m) => m.areas.includes(area));
-  // 내 업무: 메뉴 하나에 한 줄(내신·실전특강처럼 영역이 둘인 메뉴는 한 줄 안에 영역마다 줄을 바꿔 보인다, 미리 훑기 ⑪)
-  const byMenu = MENUS.map((m) => [m, areas.filter((a) => acc[a.area] && a.ready && menuOf(a.area) === m)] as const).filter(([, as]) => as.length);
+  const title = head({ title: `${app.me.user.name || "선생님"}님, 안녕하세요` });
+  const d = H.ws === app.ws ? H.data : null;
+  if (H.ws === app.ws && H.err) {
+    return { main: html`${title}<div class="content"><div class="card"><div class="cb home-none" role="alert">홈 자료를 불러오지 못했습니다. ${H.err}
+      <div class="home-retry"><button class="btn" @click=${() => { resetHome(); app.redraw(); }}>다시 불러오기</button></div></div></div></div>` };
+  }
+  if (!d) return { main: html`${title}<div class="content"><div class="loading">불러오는 중…</div></div>` };
+  const empty = !d.cards.length && !d.todos.length && !d.recent.length;
   return {
-    main: html`${head({ title: `${app.me.user.name || "선생님"}님, 안녕하세요` })}
-    <div class="content">
-      <div class="kpis">
-        ${c?.students != null ? html`<a class="kpi link" href=${href(app.ws, "students")}><div class="k">학생</div><div class="v num">${c.students}명</div><div class="s">${cname(acc.students?.center_ids ?? null)}</div></a>` : nothing}
-        ${c?.pending != null ? html`<a class="kpi link" href=${href(app.ws, "admin", "users")}><div class="k">승인 대기 계정</div><div class="v num ${c.pending ? "bad" : ""}">${c.pending}개</div><div class="s">눌러서 승인</div></a>` : nothing}
-        ${!c ? html`<div class="kpi"><div class="k">불러오는 중…</div><div class="v" style="visibility:hidden">0</div></div>` : nothing}
-      </div>
-      <div class="card">
-        <div class="ch"><h3>내 업무</h3><span class="note">지금 쓸 수 있는 메뉴와 내 권한입니다.</span></div>
-        <div class="cb flush tbox">
-          <table class="t"><thead><tr><th>메뉴</th><th>영역</th><th>권한</th><th>범위</th></tr></thead><tbody>
-          ${byMenu.map(([m, as]) => html`<tr>
-            <td><a href=${href(app.ws, m.key)}><b>${m.name}</b></a></td>
-            <td>${as.map((a, i) => html`${i ? html`<br>` : nothing}${a.name}`)}</td>
-            <td>${as.map((a, i) => html`${i ? html`<br>` : nothing}${ROLE_KO[acc[a.area].role]}`)}</td>
-            <td>${as.map((a, i) => html`${i ? html`<br>` : nothing}${a.uses_centers ? cname(acc[a.area].center_ids) : "—"}`)}</td></tr>`)}
-          </tbody></table>
-        </div>
-      </div>
+    main: html`${title}
+    <div class="content home">
+      ${empty ? html`<div class="card"><div class="cb home-none">이 작업공간에서 쓸 수 있는 메뉴가 아직 없습니다. 원장님께 권한을 요청하세요.</div></div>` : html`
+      ${cardsPart(app, d.cards)}
+      <div class="home-cols">${todosPart(app, d.todos)}${recentPart(app, d.recent)}</div>`}
     </div>`,
   };
 }

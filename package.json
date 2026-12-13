@@ -12,6 +12,7 @@
     "test:e2e": "playwright test -c tests/e2e/playwright.config.ts",
     "verify": "bash tools/verify.sh",
     "status-board": "node tools/status-board.mjs",
+    "quality:facts": "node tools/quality-facts.mjs",
     "live-sites": "node tools/live-sites-watch.mjs",
     "setup:win": "bash tests/local/win_up.sh",
     "stop:win": "bash tests/local/win_up.sh stop"

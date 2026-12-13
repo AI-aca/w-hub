@@ -52,7 +52,7 @@ export function studentMain(app: App, id: string): TemplateResult {
     ${infoCard(app, d.student)}
     <div class="card" style="margin-bottom:12px"><div class="cb">
       <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-        <div style="flex:1;min-width:240px"><h2 style="margin:0;font-size:17px">${last ? html`현재 반영 학기 <b>${TERM_UP[last.stage]}</b> · <b>${last.total ?? ""}점</b>` : "아직 진단 기록이 없습니다"}</h2>
+        <div style="flex:1;min-width:240px"><h2 style="margin:0;font-size:14px">${last ? html`현재 반영 학기 <b>${TERM_UP[last.stage]}</b> · <b>${last.total ?? ""}점</b>` : "아직 진단 기록이 없습니다"}</h2>
           <div class="note" style="margin-top:4px">${last ? "새 학기가 끝나면 최신 생기부로 업데이트하세요. 이전 진단은 이력에 남습니다." : "생기부 PDF를 업로드해 첫 진단을 시작하세요."}</div></div>
         ${can(app, "admission", "editor") && !D.up.open && !jobBusy() ? html`<button class="btn pri" ?disabled=${!d.ai} title=${d.ai ? "" : "AI 키가 없어 쓸 수 없습니다"}
           @click=${() => { D.up.open = true; app.redraw(); }}>${last ? "생기부 업데이트" : "첫 생기부 업로드"}</button>` : nothing}
@@ -82,7 +82,7 @@ const mb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB
 
 function filesCard(app: App, files: FileRow[]): TemplateResult {
   const admin = can(app, "admission", "admin"), editor = can(app, "admission", "editor"), busy = jobBusy();
-  return html`<div class="card" style="margin-bottom:12px;overflow:auto" aria-label="업로드한 생기부"><div class="ch"><h3>업로드한 생기부</h3><span class="note">원본은 비공개 저장소에 있고, 보기 주소는 10분 동안만 열립니다.</span></div>
+  return html`<div class="card" style="margin-bottom:12px" aria-label="업로드한 생기부"><div class="ch"><h3>업로드한 생기부</h3><span class="note">원본은 비공개 저장소에 있고, 보기 주소는 10분 동안만 열립니다.</span></div>
     <div class="tbox"><table class="t"><thead><tr><th>업로드한 날</th><th>반영 학기</th><th>파일</th><th>업로드한 사람</th><th>글자로 바꾸기</th><th></th></tr></thead><tbody>
     ${files.length ? files.map((f) => html`<tr>
       <td>${dtcell(f.uploaded_at)}</td><td><span class="chip">${STAGE_KO[f.stage]}</span></td>
@@ -107,7 +107,7 @@ export function reportLinks(app: App, sid: string, a: { id: number; engine: stri
 }
 
 function historyCard(app: App, sid: string, list: DiagRow[]): TemplateResult {
-  return html`<div class="card" style="margin-bottom:12px;overflow:auto" aria-label="진단 이력"><div class="ch"><h3>진단 이력</h3><span class="note">줄을 누르면 아래에 결과 요약이 나옵니다. 진단지는 오른쪽 단추로 엽니다.</span></div>
+  return html`<div class="card" style="margin-bottom:12px" aria-label="진단 이력"><div class="ch"><h3>진단 이력</h3><span class="note">줄을 누르면 아래에 결과 요약이 나옵니다. 진단지는 오른쪽 단추로 엽니다.</span></div>
     <div class="tbox"><table class="t"><thead><tr><th>진단 일시</th><th>반영 학기</th><th style="text-align:right">점수</th><th>변화</th><th>내신 관문</th><th>조언</th><th>진단한 사람</th><th>진단지</th>${can(app, "admission", "admin") ? html`<th></th>` : nothing}</tr></thead><tbody>
     ${list.length ? list.map((a, i) => {
       const prev = list[i + 1];
@@ -157,7 +157,7 @@ async function loadHidden(app: App): Promise<void> {
 function hiddenCard(app: App, sid: string, n: number): TemplateResult {
   if (H.sid !== sid) Object.assign(H, { sid, open: false, data: null, err: "" });
   const toggle = () => { H.open = !H.open; if (H.open) void loadHidden(app); else app.redraw(); };
-  return html`<div class="card" style="margin-bottom:12px;overflow:auto" aria-label="숨긴 생기부·진단"><div class="ch"><h3>숨긴 생기부·진단</h3>
+  return html`<div class="card" style="margin-bottom:12px" aria-label="숨긴 생기부·진단"><div class="ch"><h3>숨긴 생기부·진단</h3>
       <span class="note">관리 권한만 보입니다. 숨긴 것은 지우지 않고 남아 있습니다.</span><div class="sp"></div>
       <button class="btn sm" aria-expanded=${H.open} @click=${toggle}>${H.open ? "접기" : `숨긴 것 보기 (${n})`}</button></div>
     ${!H.open ? nothing : H.err ? html`<div class="cb"><div class="empty">${H.err}</div></div>` : !H.data ? html`<div class="loading">불러오는 중…</div>` : html`<div class="tbox"><table class="t">

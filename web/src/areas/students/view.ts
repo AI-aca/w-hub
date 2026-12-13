@@ -1,65 +1,22 @@
 // 학생(화면 하나라 왼쪽 목록 없음, docs/화면_기준.md 3-0): 조건 줄 = 연도·구분(작업공간 A)·센터·검색·보관 학생, 본문 = 학생 표.
-// 한 학생을 열면(#/…/students/<id>) 왼쪽 = [목록으로] + 같은 조건의 학생 명단(찾기 칸), 본문 = 그 학생(기본 정보·구분·변경 기록).
+// 한 학생을 열면(#/…/students/<id>/<탭>) 왼쪽 = [목록으로] + 같은 조건의 학생 명단(찾기 칸), 본문 = 그 학생(detail.ts — 5탭).
 // 고른 조건은 주소(?y=&k=&c=&q=&ar=)에 남아 목록 ↔ 학생을 오가도 이어진다.
 // 연도(두 작업공간 같음, 설계 60번): 처음에는 올해 학생. 지난 해·연도 없음·전체는 고를 때만. 검색은 연도·구분과 상관없이 명부 전체에서 찾는다.
 // 구분은 명단·표·건수·학생 상세 머리·구분 카드 머리 모두 '고른 연도의 구분' 한 가지로 보인다(검수 M-3).
 // 센터가 하나뿐인 작업공간(작업공간 B)은 센터 고르기를 보이지 않는다(57번 4절).
 import { html, nothing, type TemplateResult } from "lit-html";
-import { live } from "lit-html/directives/live.js";
-import { api } from "../../shared/core/api";
-import { go, href, markQ, qChanged, withQ } from "../../shared/core/route";
-import { ask, errMsg, nw, personName, toast, ymd, ymdhm } from "../../shared/ui/ui";
-import { type Col, table, type TableState } from "../../shared/ui/table";
+import { markQ, qChanged } from "../../shared/core/route";
+import { nw, ymd } from "../../shared/ui/ui";
+import { type Col, table } from "../../shared/ui/table";
 import type { App, View } from "../../shell/app";
 import { can, centersOf, myCenters } from "../../shell/app";
 import { cf, condBar, head } from "../../shell/layout";
 import { bulkForm } from "./bulkadd";
-import { countPicks, countYears, firstPick, firstYear, inPick, inYear, lastYear, type Pick, pickLabel, pickSelect, savedPick, savePick, thisYear, type Track, trackCard, trackChips, type TrackDetail, tracksIn, type TrackRow, yearLabel, type YearPick, yearsCard, yearSelect, yearTrackChips } from "./tracks";
-import { grow } from "../../shared/ui/textbox";
+import { detailMain } from "./detail";
+import { formBody } from "./info";
+import { byCenter, inYearRows, label, leaveDetail, loadDetail, loadList, qOf, type Row, S, toList, toOne } from "./state";
+import { countPicks, countYears, inPick, lastYear, type Pick, pickLabel, pickSelect, savePick, tracksIn, trackChips, yearLabel, type YearPick, yearSelect } from "./tracks";
 
-interface Row extends TrackRow { id: string; name: string; name_no: number; center_id: number | null; school_name: string; entry_year: number | null; status: string; updated_at: string }
-/** updated_by_name: 서버가 아직 주지 않는 칸(이름). 생기면 이메일 대신 이름이 보인다(보고서 — 서버 변경은 총괄) */
-interface Student extends Row { student_phone: string; parent_phone: string; memo: string; ver: number; created_at: string; created_by: string; updated_by: string; updated_by_name?: string }
-interface Detail { student: Student; aliases: { source: string; source_key: string }[]; history: { at: string; email: string; name?: string; action: string; detail: Record<string, unknown> }[]; years?: Record<string, Track[]>; tracks: TrackDetail | null }
-
-const S = {
-  ws: "", rows: [] as Row[], loaded: false, loading: false, err: "",
-  center: "", q: "", archived: false, find: "",
-  tracked: false, pick: "" as Pick | "", trackBusy: false,
-  year: "" as YearPick, yearNote: "",
-  tbl: { sort: "name", desc: false } as TableState,
-  detailId: "", detail: null as Detail | null, form: null as Partial<Student> | null, saving: false,
-};
-
-async function loadList(app: App): Promise<void> {
-  S.loading = true;
-  try {
-    const r = await api<{ rows: Row[]; counts: Record<string, number> | null }>("studentList", { include_archived: S.archived });
-    S.rows = r.rows;
-    S.tracked = r.counts != null;
-    if (!S.year) ({ year: S.year, note: S.yearNote } = firstYear(countYears(S.rows)));
-    if (S.tracked && !S.pick) S.pick = savedPick(app.me.user.email, app.ws) || firstPick(countPicks(inYearRows(S.rows)));
-    S.loaded = true; S.err = "";
-  } catch (e) { S.err = errMsg(e); }
-  S.loading = false;
-  app.redraw();
-}
-async function loadDetail(app: App, id: string): Promise<void> {
-  S.detailId = id; S.detail = null;
-  try {
-    S.detail = await api<Detail>("studentGet", { id });
-    S.form = { ...S.detail.student };
-  } catch (e) { toast(errMsg(e), "bad"); go(app.ws, "students"); }
-  app.redraw();
-}
-
-const label = (r: Row) => r.name + (r.name_no ? ` (${r.name_no})` : "");
-const byCenter = (r: Row) => !S.center || String(r.center_id ?? "") === S.center;
-/** 고른 연도의 학생만, 구분은 그 연도의 구분으로 바꿔서(구분 건수·명단·표가 모두 같은 값을 씀) */
-const inYearRows = (rows: Row[]): Row[] => rows.filter((r) => inYear(r, S.year)).map((r) => ({ ...r, tracks: tracksIn(r, S.year) }));
-
-/** 주소 조건 ↔ 상태(y 연도 · k 구분 · c 센터 · q 검색 · ar 보관 학생도) */
-const qOf = () => ({ y: S.year, k: S.pick, c: S.center, q: S.q.trim(), ar: S.archived ? 1 : 0 });
 function applyQ(app: App, q: Record<string, string>): void {
   if (!S.loaded || !Object.keys(q).length || !qChanged("students", q)) return;
   if (q.y) S.year = q.y as YearPick;
@@ -68,8 +25,6 @@ function applyQ(app: App, q: Record<string, string>): void {
   S.q = q.q ?? "";
   if ((q.ar === "1") !== S.archived) { S.archived = q.ar === "1"; void loadList(app); }
 }
-const toList = (app: App) => withQ(href(app.ws, "students"), qOf());
-const toOne = (app: App, id: string, ...more: string[]) => withQ(href(app.ws, "students", id, ...more), qOf());
 
 /** 검색어가 있으면 연도·구분과 상관없이 전체에서, 없으면 고른 연도 안의 고른 구분만 */
 function filtered(): Row[] {
@@ -79,12 +34,18 @@ function filtered(): Row[] {
 }
 
 export function studentsView(app: App): View {
-  if (S.ws !== app.ws) Object.assign(S, { ws: app.ws, rows: [], loaded: false, center: "", q: "", pick: "", year: "", yearNote: "", tracked: false, detailId: "", detail: null, form: null });
+  if (S.ws !== app.ws) {
+    Object.assign(S, { ws: app.ws, rows: [], loaded: false, center: "", q: "", pick: "", year: "", yearNote: "", tracked: false, detailId: "", detail: null, form: null, conflict: null, saveSt: "", saveErr: "" });
+    S.drafts.clear();
+  }
   if (!S.loaded && !S.loading && !S.err) void loadList(app);
   const sel = app.route.parts[0] ?? "";
   if (sel && sel !== "new" && sel !== S.detailId) void loadDetail(app, sel);
-  if (sel === "new" && S.detailId !== "new") { S.detailId = "new"; S.detail = null; S.form = { name: "", name_no: 0, center_id: myCenters(app, "students")[0]?.id ?? null, school_name: "", entry_year: null, student_phone: "", parent_phone: "", memo: "" }; }
-  if (!sel) { S.detailId = ""; S.detail = null; }
+  if (sel === "new" && S.detailId !== "new") {
+    leaveDetail("new");
+    S.form = { name: "", name_no: 0, center_id: myCenters(app, "students")[0]?.id ?? null, school_name: "", entry_year: null, student_phone: "", parent_phone: "", memo: "" };
+  }
+  if (!sel && S.detailId) leaveDetail();
   applyQ(app, app.route.q);
 
   const cens = myCenters(app, "students");
@@ -155,36 +116,6 @@ function listMain(app: App, list: Row[], cn: (id: number | null) => string, cond
     </div></div>`;
 }
 
-function detailMain(app: App, cn: (id: number | null) => string): TemplateResult {
-  const d = S.detail!;
-  const s = d.student;
-  const tab = app.route.parts[1] ?? "info";
-  const base = (t: string) => toOne(app, s.id, t);
-  const tabs = [
-    { key: "info", label: "기본 정보", href: base("info") },
-    { key: "history", label: "변경 기록", href: base("history") },
-  ];
-  const yr = S.year || thisYear(), years = d.years ?? {};
-  const tracks = d.tracks
-    ? trackCard(d.tracks, years, yr, {
-      studentId: s.id, admin: can(app, "students", "admin"), busy: S.trackBusy, me: app.me.user,
-      setBusy: (b) => { S.trackBusy = b; app.redraw(); },
-      done: (t) => { d.tracks = t; void loadList(app); void loadDetail(app, s.id); },
-    })
-    : yearsCard(years);
-  const body = tab === "history"
-    ? html`<div class="card"><div class="cb">${d.history.length ? html`<ul class="tl">${d.history.map((h) => html`<li><div class="d">${ymdhm(h.at)}</div>
-        <div class="t"><b>${h.action}</b> · ${personName(h.email, h.name, app.me.user)}${h.detail.changes ? html`<div class="note">${Object.entries(h.detail.changes as Record<string, [unknown, unknown]>).map(([k, [a, b]]) => html`${k}: ${String(a ?? "") || "(없음)"} → ${String(b ?? "") || "(없음)"}<br>`)}</div>` : nothing}</div></li>`)}</ul>` : html`<div class="empty">기록이 없습니다.</div>`}</div></div>`
-    : html`${tracks}${formBody(app, s)}`;
-  return html`${head({
-    crumb: html`<a href=${toList(app)}>학생</a>`, // 한 건을 연 화면: 경로 = 목록 화면(눌러서 돌아감), 제목 = 그 학생(화면_기준 3장 3번)
-    title: html`${label(s)}`,
-    chips: html`${s.center_id != null ? html`<span class="chip">${cn(s.center_id)}</span>` : nothing}${d.tracks ? yearTrackChips(years, yr) : nothing}${s.school_name ? html`<span class="chip">${s.school_name}</span>` : nothing}${s.status === "archived" ? html`<span class="chip warn">보관됨</span>` : nothing}`,
-    actions: can(app, "students", "admin") ? html`<button class="btn sm" @click=${() => archive(app, s, s.status !== "archived")}>${s.status === "archived" ? "보관 해제" : "보관"}</button>` : undefined,
-    tabs, tab,
-  })}<div class="content">${body}</div>`;
-}
-
 function formMain(app: App): TemplateResult {
   // 한 명 · 여러 명(원본 생기부분석 '학생 등록(여러 명)' — bulkadd.ts)
   const many = app.route.parts[1] === "many";
@@ -199,65 +130,4 @@ async function bulkDone(app: App, sci: boolean, finished: boolean): Promise<void
   if (!sci && !S.q.trim()) { S.year = "none"; S.yearNote = ""; if (S.tracked) S.pick = "none"; }
   else if (sci && S.tracked) S.pick = "all";
   location.hash = toList(app);
-}
-
-function formBody(app: App, s: Student | null): TemplateResult {
-  const f = S.form ?? {};
-  const ro = !can(app, "students", "editor");
-  const set = (k: keyof Student) => (e: Event) => { (f as Record<string, unknown>)[k] = (e.target as HTMLInputElement).value; };
-  const cens = myCenters(app, "students");
-  // 센터가 하나뿐이면 고르기 없이 보여 주기만(작업공간 B). 새 학생은 그 센터로 정해져 있고, 표시는 저장될 값(f.center_id) 그대로.
-  const center = centersOf(app).length <= 1
-    ? html`<label class="fld"><span>센터</span><input aria-label="센터" .value=${live(centersOf(app).find((c) => c.id === f.center_id)?.name ?? "(센터 없음)")} disabled></label>`
-    : html`<label class="fld"><span>센터</span><select name="center_id" ?disabled=${ro} @change=${set("center_id")}>
-        ${cens.length === centersOf(app).length ? html`<option value="" ?selected=${f.center_id == null}>(센터 없음)</option>` : nothing}
-        ${cens.map((c) => html`<option value=${String(c.id)} ?selected=${f.center_id === c.id}>${c.name}</option>`)}</select></label>`;
-  return html`<div class="card" style="max-width:820px"><div class="cb">
-    <form class="form" @submit=${(e: Event) => { e.preventDefault(); void save(app, s); }}>
-      <label class="fld"><span>이름</span><input name="name" required maxlength="40" .value=${live(f.name ?? "")} ?disabled=${ro} @input=${set("name")}></label>
-      <label class="fld"><span>동명 번호 <small class="note">같은 이름이 있을 때만</small></span><input name="name_no" type="number" min="0" max="99" .value=${live(String(f.name_no ?? 0))} ?disabled=${ro} @input=${set("name_no")}></label>
-      ${center}
-      <label class="fld"><span>학교</span><input name="school_name" maxlength="40" .value=${live(f.school_name ?? "")} ?disabled=${ro} @input=${set("school_name")}></label>
-      <label class="fld"><span>중1 입학 연도</span><input name="entry_year" type="number" min="2000" max="2100" .value=${live(f.entry_year == null ? "" : String(f.entry_year))} ?disabled=${ro} @input=${set("entry_year")}></label>
-      <div></div>
-      <label class="fld"><span>학생 연락처</span><input name="student_phone" maxlength="30" .value=${live(f.student_phone ?? "")} ?disabled=${ro} @input=${set("student_phone")}></label>
-      <label class="fld"><span>학부모 연락처</span><input name="parent_phone" maxlength="30" .value=${live(f.parent_phone ?? "")} ?disabled=${ro} @input=${set("parent_phone")}></label>
-      <label class="fld full"><span>메모</span><textarea ${grow()} name="memo" maxlength="2000" .value=${live(f.memo ?? "")} ?disabled=${ro} @input=${set("memo")}></textarea></label>
-      ${ro ? nothing : html`<div class="full" style="display:flex;gap:8px;align-items:center">
-        <button class="btn pri" type="submit" ?disabled=${S.saving}>${S.saving ? "저장 중…" : "저장"}</button>
-        ${s ? html`<span class="note">마지막 수정 ${ymdhm(s.updated_at)} · ${personName(s.updated_by, s.updated_by_name, app.me.user)}</span>` : html`<a class="btn" href=${toList(app)}>취소</a>`}</div>`}
-    </form></div></div>`;
-}
-
-async function save(app: App, s: Student | null): Promise<void> {
-  if (S.saving) return;
-  S.saving = true; app.redraw();
-  try {
-    const r = await api<{ id: string }>("studentSave", { ...S.form, id: s?.id, ver: s?.ver });
-    await loadList(app);
-    // 새로 등록한 학생은 자료가 없어 고른 연도·구분 명단에 안 보인다.
-    // 헷갈리지 않게 이번만 '연도 없음'(또는 '전체' 연도에서는 '구분 없음') 명단으로 넘기고 알린다(고른 구분 기억은 바꾸지 않음).
-    const row = S.rows.find((x) => x.id === r.id);
-    if (!s && row && !S.q.trim() && !inYear(row, S.year)) {
-      S.year = "none"; S.yearNote = "";
-      if (S.tracked) S.pick = "none";
-      toast("등록했습니다. 새 학생은 수업·성적·입시 관리 자료가 생기기 전까지 '연도 없음' 명단에 있어 명단을 '연도 없음'으로 바꿨습니다.", "ok");
-    } else if (!s && S.tracked && S.pick && row && !S.q.trim() && !inPick({ ...row, tracks: tracksIn(row, S.year) }, S.pick)) {
-      S.pick = "none";
-      toast("등록했습니다. 새 학생은 반 등록·입시 관리·내신 자료가 생기기 전까지 구분이 없어 명단을 '구분 없음'으로 바꿨습니다.", "ok");
-    } else toast("저장했습니다.", "ok");
-    S.detailId = "";
-    location.hash = toOne(app, r.id);
-  } catch (e) { toast(errMsg(e), "bad"); }
-  S.saving = false; app.redraw();
-}
-
-async function archive(app: App, s: Student, archived: boolean): Promise<void> {
-  if (archived && !(await ask("학생 보관", `${s.name} 학생을 보관할까요? 성적·기록은 그대로 남고 명단에서만 빠집니다.`, "보관"))) return;
-  try {
-    await api("studentArchive", { id: s.id, archived });
-    toast(archived ? "보관했습니다." : "보관을 해제했습니다.", "ok");
-    await loadList(app);
-    await loadDetail(app, s.id);
-  } catch (e) { toast(errMsg(e), "bad"); }
 }

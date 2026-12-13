@@ -37,9 +37,9 @@ export const canvasFits = (w: number, h: number, scale = 2): boolean =>
   w * scale <= CANVAS_MAX.side && h * scale <= CANVAS_MAX.side && w * h * scale * scale <= CANVAS_MAX.area;
 export const TOO_BIG = "그림이 너무 커서 이 브라우저에서 저장할 수 없습니다. 고르는 범위(묶음·대상)를 줄여 다시 저장해 주세요.";
 
-/** el(화면에 그려진 조각)을 그 크기 그대로 PNG data: 주소로. css = 조각의 모양 글자(글꼴 포함), scale = 배수(원본 2배).
+/** el(화면에 그려진 조각)을 그 크기 그대로 캔버스에 그린다. css = 조각의 모양 글자(글꼴 포함), scale = 배수(원본 2배).
  *  캔버스 한도를 넘으면 그리지 않고 TOO_BIG 오류(빈 그림을 조용히 저장하지 않음) */
-export async function pngOf(el: HTMLElement, css: string, theme: Theme, scale = 2): Promise<string> {
+async function renderCanvas(el: HTMLElement, css: string, theme: Theme, scale: number): Promise<HTMLCanvasElement> {
   const w = Math.ceil(el.offsetWidth), h = Math.ceil(el.offsetHeight);
   if (!canvasFits(w, h, scale)) throw new Error(TOO_BIG);
   const xhtml = new XMLSerializer().serializeToString(el);
@@ -53,9 +53,45 @@ export async function pngOf(el: HTMLElement, css: string, theme: Theme, scale = 
   const g = cv.getContext("2d")!;
   g.fillStyle = THEME_BG[theme]; g.fillRect(0, 0, cv.width, cv.height);
   g.drawImage(img, 0, 0, cv.width, cv.height);
-  const url = cv.toDataURL("image/png");
-  if (url.length < 64) throw new Error(TOO_BIG); // 브라우저가 한도 때문에 못 그리면 'data:,' 만 돌려줌
+  return cv;
+}
+/** 캔버스 → data: 주소. 브라우저가 한도 때문에 못 그리면 'data:,' 만 돌려주므로 TOO_BIG */
+function urlOf(cv: HTMLCanvasElement, type: string, quality?: number): string {
+  const url = cv.toDataURL(type, quality);
+  if (url.length < 64) throw new Error(TOO_BIG);
   return url;
+}
+
+/** el 을 PNG data: 주소로(내려받기용, 원본과 같음) */
+export async function pngOf(el: HTMLElement, css: string, theme: Theme, scale = 2): Promise<string> {
+  return urlOf(await renderCanvas(el, css, theme, scale), "image/png");
+}
+
+/** 홈페이지로 보낼 그림 한도(받는 쪽 규격 5MB) */
+export const PUSH_IMAGE_MAX = 5_242_880;
+export type PushMime = "image/webp" | "image/png" | "image/jpeg";
+export interface PushImage { mime: PushMime; data_base64: string; bytes: number; url: string }
+/** data: 주소 → 형식 · base64 · 원래 바이트 수 */
+function splitUrl(url: string): PushImage {
+  const i = url.indexOf(","), head = url.slice(5, i), data_base64 = url.slice(i + 1);
+  const mime = (head.split(";")[0] || "image/png") as PushMime;
+  const pad = data_base64.endsWith("==") ? 2 : data_base64.endsWith("=") ? 1 : 0;
+  return { mime, data_base64, bytes: Math.floor(data_base64.length * 3 / 4) - pad, url };
+}
+/** 홈페이지로 보낼 그림: WebP(품질 0.9) 먼저, 브라우저가 못 만들면 PNG. 5MB 를 넘으면 1.5배로 다시, 그래도 넘으면 1.5배 JPEG(0.88).
+ *  끝까지 넘으면 그대로 돌려준다(보내는 창이 단추를 막고 범위를 줄이라고 안내) */
+export async function imageOf(el: HTMLElement, css: string, theme: Theme, preferWebp = true): Promise<PushImage> {
+  const encode = (cv: HTMLCanvasElement) => splitUrl(preferWebp ? urlOf(cv, "image/webp", 0.9) : urlOf(cv, "image/png"));
+  const w = Math.ceil(el.offsetWidth), h = Math.ceil(el.offsetHeight);
+  let out: PushImage | null = null;
+  if (canvasFits(w, h, 2)) {
+    out = encode(await renderCanvas(el, css, theme, 2));
+    if (out.bytes <= PUSH_IMAGE_MAX) return out;
+  }
+  const cv = await renderCanvas(el, css, theme, 1.5);
+  out = encode(cv);
+  if (out.bytes <= PUSH_IMAGE_MAX) return out;
+  return splitUrl(urlOf(cv, "image/jpeg", 0.88));
 }
 
 /** data: 주소 내려받기 */

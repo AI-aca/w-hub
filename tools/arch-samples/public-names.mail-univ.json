@@ -1,0 +1,9 @@
+{
+  "files": {
+    "docs/새문서.md": "문의: someone@\u0079\u006f\u006e\u0073\u0065\u0069\u002e\u0061\u0063.kr\n"
+  },
+  "baseline": {
+    "files": {}
+  },
+  "expect": "메일3"
+}

@@ -1,0 +1,13 @@
+{
+  "files": {
+    "tests/server/z_test.ts": "const a = C[\"\uc0b0\ubcf8\"];\nconst b = C[\"\uc0b0\ubcf8\"]; // 새로 넣은 줄\n"
+  },
+  "baseline": {
+    "files": {
+      "tests/server/z_test.ts": {
+        "센터7": 1
+      }
+    }
+  },
+  "expect": "기준선 1개보다 1개 늘었습니다"
+}

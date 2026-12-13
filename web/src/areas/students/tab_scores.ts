@@ -1,0 +1,82 @@
+// 학생 한 명 › [성적] 탭(studentScores, docs/학생화면_탭_조회.md 2장): 모의고사 카드 · 내신 카드.
+// 묶음이 null 이면 그 카드를 숨기고, 둘 다 null 이면 탭이 숨는다(detail.ts). 빈 목록이면 빈 안내.
+// 값(석차·환산·백분위)은 서버가 모의고사 화면과 같은 함수로 낸 것 그대로. 내신의 평균·추이만 내신 화면과 같은 naesin_calc 로 계산한다.
+// 줄을 누르면 그 기록이 있는 화면으로: 모의고사 → #/<ws>/mock/<시험>/input, 내신 → #/<ws>/naesin/input?센터·학년도·과목·학교·학년·시험.
+import { html, nothing, type TemplateResult } from "lit-html";
+import { examOrder, examShort, f1, stat } from "../../shared/core/naesin_calc";
+import { href, withQ } from "../../shared/core/route";
+import { kpiGrid } from "../../shared/ui/kpi";
+import { type Col, table, type TableState } from "../../shared/ui/table";
+import { dt, nw, ymd } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import type { MockExam, MockRow, NaesinRow, Scores } from "./state";
+
+const T = { mock: { sort: "", desc: false } as TableState, naesin: { sort: "", desc: false } as TableState };
+const num = (v: number | null | undefined) => (v == null ? "-" : f1(v));
+
+interface MockLine { ex: MockExam; r: MockRow | undefined }
+function mockCard(app: App, m: NonNullable<Scores["mock"]>): TemplateResult {
+  const lines: MockLine[] = m.exams.map((ex) => ({ ex, r: m.rows.find((r) => r.exam_id === ex.id) }));
+  const cols: Col<MockLine>[] = [
+    { key: "date", label: "시행일", value: (l) => l.ex.date, cell: (l) => nw(ymd(l.ex.date)) },
+    { key: "exam", label: "시험", value: (l) => l.ex.school_year * 100 + l.ex.round, cell: (l) => html`<span class="nw">${l.ex.school_year}학년도 ${l.ex.round}차</span> ${l.ex.title}${l.ex.in_mock_total ? nothing : html` <span class="chip">모의 종합 반영 안 함</span>`}` },
+    { key: "mt", label: "수학", num: true, value: (l) => l.r?.mt ?? null, cell: (l) => num(l.r?.mt) },
+    { key: "st", label: "과학", num: true, value: (l) => l.r?.st ?? null, cell: (l) => num(l.r?.st) },
+    { key: "tot", label: "총점", num: true, value: (l) => l.r?.tot ?? null, cell: (l) => num(l.r?.tot) },
+    { key: "conv", label: "환산 점수", num: true, value: (l) => l.r?.conv ?? null, cell: (l) => num(l.r?.conv) },
+    { key: "rank", label: "석차", num: true, value: (l) => l.r?.rank ?? null, cell: (l) => (l.r?.rank == null ? "-" : nw(`${l.r.rank} / ${l.ex.n}`)) },
+    { key: "pct", label: "백분위", num: true, value: (l) => l.r?.pct ?? null, cell: (l) => num(l.r?.pct) },
+  ];
+  return html`<div class="card" style="margin-bottom:14px" data-testid="stu-mock"><div class="ch"><h3>모의고사</h3><span class="note">최근 시험부터 · 줄을 누르면 그 시험의 성적 입력 화면으로</span></div><div class="cb">
+    ${table(lines, cols, T.mock, { redraw: app.redraw, empty: "아직 모의고사 기록이 없습니다.", onRow: (l) => { location.hash = href(app.ws, "mock", String(l.ex.id), "input"); } })}
+  </div></div>`;
+}
+
+const toInput = (app: App, r: NaesinRow) => withQ(href(app.ws, "naesin", "input"), {
+  c: r.center_id, y: r.school_year, s: r.subject, l: r.level, sc: r.school_id ?? "", g: r.grade, e: `${r.semester}-${r.period}`,
+});
+const toTrend = (app: App, r: NaesinRow) => withQ(href(app.ws, "naesin", "student"), { c: r.center_id, y: r.school_year, s: r.subject });
+const scoreText = (r: NaesinRow) => (r.score != null && (r.status || "정상") === "정상" ? f1(r.score) : r.status || "-");
+
+function naesinCard(app: App, n: NonNullable<Scores["naesin"]>): TemplateResult {
+  const rows = n.rows;
+  if (!rows.length) return html`<div class="card" data-testid="stu-naesin"><div class="ch"><h3>내신</h3></div><div class="cb"><div class="empty">아직 내신 기록이 없습니다.</div></div></div>`;
+  const ord = (r: NaesinRow) => examOrder(r.school_year, r.semester, r.period);
+  const all = stat(rows);
+  const last = [...rows].sort((a, b) => ord(b) - ord(a))[0];
+  // 과목별 추이(오래된 시험부터) — 과목 하나에 한 줄
+  const subjects = [...new Set(rows.map((r) => r.subject))];
+  const trend = subjects.map((sj) => {
+    const mine = rows.filter((r) => r.subject === sj).sort((a, b) => ord(a) - ord(b));
+    const st = stat(mine);
+    return html`<li><b>${sj}</b> <span class="note">평균 ${num(st.avg)} · ${st.n}회</span><br>
+      ${mine.map((r, i) => html`${i ? " → " : ""}<span class="nw">${examShort(r.school_year, r.semester, r.period)} ${scoreText(r)}</span>`)}
+      <a class="btn sm" style="margin-left:8px" href=${toTrend(app, mine[mine.length - 1])}>학생별 추이</a></li>`;
+  });
+  const cols: Col<NaesinRow>[] = [
+    { key: "exam", label: "시험", value: ord, cell: (r) => nw(examShort(r.school_year, r.semester, r.period)) },
+    { key: "subject", label: "과목", value: (r) => r.subject },
+    { key: "center", label: "센터", value: (r) => r.center },
+    { key: "school", label: "학교", value: (r) => r.school_name, cell: (r) => nw(r.school_name) },
+    { key: "grade", label: "학년", value: (r) => `${r.level}${r.grade}`, cell: (r) => nw(`${r.level}${r.grade}`) },
+    { key: "score", label: "점수", num: true, value: (r) => r.score, cell: scoreText },
+    { key: "ach", label: "성취도·등급", value: (r) => [r.achievement, r.rank_grade].filter(Boolean).join(" · ") },
+    { key: "teacher", label: "담당", value: (r) => r.teacher_name },
+  ];
+  return html`<div class="card" data-testid="stu-naesin"><div class="ch"><h3>내신</h3><span class="note">최근 시험부터 · 줄을 누르면 그 시험의 성적 입력 화면으로</span></div><div class="cb">
+    ${kpiGrid([
+      { k: "기록한 시험", v: `${all.all}회`, s: all.n !== all.all ? `점수 있는 시험 ${all.n}회` : undefined },
+      { k: "평균 점수", v: num(all.avg) },
+      { k: "최고 점수", v: num(all.max) },
+      { k: "최근 시험", v: scoreText(last), s: dt(`${examShort(last.school_year, last.semester, last.period)} · ${last.subject}`) },
+    ])}
+    <ul style="margin:12px 0;padding-left:18px;line-height:1.9">${trend}</ul>
+    ${table(rows, cols, T.naesin, { redraw: app.redraw, onRow: (r) => { location.hash = toInput(app, r); } })}
+  </div></div>`;
+}
+
+/** [성적] 본문. 두 묶음 모두 null 이면 null(탭이 숨는 경우) */
+export function scoresTab(app: App, d: Scores): TemplateResult | null {
+  if (d.mock == null && d.naesin == null) return null;
+  return html`${d.mock ? mockCard(app, d.mock) : nothing}${d.naesin ? naesinCard(app, d.naesin) : nothing}`;
+}

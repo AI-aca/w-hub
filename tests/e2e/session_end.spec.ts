@@ -108,7 +108,8 @@ test("확인 검수 L-1′: 모의고사 추이 화면에서 로그아웃 → �
   await page.goto("/");
   await loginAs(page, "se-ed@test.kr", "세션선생");
   await page.goto(`/#/weiz/mock/${S.mock}/trend`);
-  await expect(page.locator(".main")).toContainText("세션 시험");
+  // 성적 추이는 시험 칸이 없다(시험 전체를 본다) → 화면이 다 그려졌는지는 빈 안내로 본다
+  await expect(page.locator(".main")).toContainText("2028학년도에 학생이 입력된 시험이 없습니다.");
   await page.getByRole("button", { name: "내 계정" }).click();
   await page.getByRole("button", { name: "로그아웃" }).click();
   await expect(buttons(page)).toHaveCount(1);

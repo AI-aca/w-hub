@@ -1,0 +1,17 @@
+{
+  "files": {
+    "web/src/areas/x/logo.ts": "const alt = ws.name + \" \" + center.name; // 이름은 DB 에서\n",
+    "tests/server/ok_test.ts": "const c1 = me.centers[0].name; // 센터 1\nawait W(T.owner, \"studentSave\", { ws: \"weiz\", center_id: C[\"weiz:달빛\"], student_phone: \"010-0000-0001\", parent_phone: \"010-1111-2222\" });\neq(g.phone, \"010-1234-5678\"); eq(x, \"01099990000\"); eq(y, \"021-234-5678\");\nconst w2 = \"yonsei\"; // 작업공간 B 코드\nconst mail = \"teacher@test.kr\"; const t = 20101234567890; const v = \"1.01012345678\";\nconst center = \"물빛(지역)\"; // 가명 센터\nconst intl = [\"+82-10-0000-0001\", \"+82 10 1111 2222\", \"+821012345678\"]; // 국제 꼴 가상 번호\n",
+    "docs/새문서.md": "옛 내신 저장소(작업공간 A)·옛 생기부 DB 를 읽기만 한다. W-HUB 저장소: AI-aca/w-hub · 화면: https://ai-aca.github.io/w-hub/\n",
+    "docs/진행/기존사이트_기준커밋.json": "{\n  \"about\": \"옛 저장소 7개의 기준 커밋\",\n  \"sites\": [\n    {\n      \"repo\": \"AI-aca/\u0077\u006e\u0061\u0065\u0073\u0069\u006e\",\n      \"branch\": \"main\"\n    },\n    {\n      \"repo\": \"AI-aca/\u0053\u0063\u0068\u006f\u006f\u006c-Record\"\n    }\n  ]\n}\n",
+    "tests/server/old_test.ts": "const a = C[\"\uc1a1\ub3c4\"];\nconst b = C[\"\uc1a1\ub3c4\"];\n"
+  },
+  "baseline": {
+    "about": "기준선과 같은 줄 수는 통과",
+    "files": {
+      "tests/server/old_test.ts": {
+        "센터5": 2
+      }
+    }
+  }
+}

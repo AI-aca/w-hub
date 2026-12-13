@@ -1,0 +1,9 @@
+{
+  "files": {
+    "docs/새문서.md": "센터 이름을 \uc2dc\ud765\ubc30\uace7 으로 바꾼다\n"
+  },
+  "baseline": {
+    "files": {}
+  },
+  "expect": "센터4"
+}

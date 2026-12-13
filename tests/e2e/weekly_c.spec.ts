@@ -95,12 +95,14 @@ async function ownerAt(page: Page, path: string) {
   await page.goto(`/#/weiz/class/${S.term}/${path}`);
 }
 
-test("커트라인·1지망: 평가 대시보드에 입력하고 판단이 붙음", async ({ page }) => {
-  await ownerAt(page, `dash/${S.cls}`);
-  await expect(page.getByRole("heading", { name: "평가 대시보드" })).toBeVisible();
-  await expect(page.locator(".card", { hasText: "회차별 실전특강 평가 커트라인" })).toBeVisible();
+test("커트라인·1지망: 실전특강 설정에서 커트라인을 넣고 평가 대시보드에 판단이 붙음", async ({ page }) => {
+  // 커트라인 입력은 관리 권한 설정이라 실전특강 설정 › 평가·경보 기준에 있다(4회차 결정 — 평가 대시보드 맨 위에서 옮김)
+  await ownerAt(page, "rules");
+  await expect(page.getByRole("heading", { name: "실전특강 설정" })).toBeVisible();
+  const cutCard = page.locator(".card", { hasText: "회차별 실전특강 평가 커트라인" });
+  await expect(cutCard).toBeVisible();
   // 결정 12: 커트라인은 모의 표시 순번에 붙으므로, 표시를 바꾸면 밀린다는 안내가 입력 칸 바로 아래에 있다
-  await expect(page.locator(".card", { hasText: "회차별 실전특강 평가 커트라인" }).locator(".cutwarn")).toContainText("다른 회차로 밀립니다");
+  await expect(cutCard.locator(".note").last()).toContainText("다른 회차로 밀립니다");
   const cut = (round: number, g: string) => page.getByLabel(`${round}회 ${g} 커트라인`);
   // 모의 종합 200점 환산 최근 3회 평균 기준: 그룹0 안전선 150~160, 그룹1 140
   // 칸 하나를 고치고 서버 응답이 올 때까지 기다린 뒤 다음 칸으로(토스트 글자는 겹쳐 보여 기준이 못 됨)
@@ -113,7 +115,12 @@ test("커트라인·1지망: 평가 대시보드에 입력하고 판단이 붙�
   await expect(cut(6, "인천·대구")).toHaveValue("140");
   await put(6, "서울·경기·한과영", "999");
   await expect(page.getByText("커트라인은 0~200점 사이로 입력하세요.").first()).toBeVisible();
-  await expect(cut(6, "서울·경기·한과영")).toHaveValue("160"); // 거절되면 다시 불러온 값
+  await expect(cut(6, "서울·경기·한과영")).toHaveValue("160"); // 거절되면 저장돼 있던 값
+  // 평가 대시보드: 커트라인 입력 칸은 없고, 관리 권한이라 설정으로 가는 바로가기만
+  await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls}`);
+  await expect(page.getByRole("heading", { name: "평가 대시보드" })).toBeVisible();
+  await expect(page.getByLabel(/커트라인$/)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "커트라인 입력(설정)" })).toHaveAttribute("href", new RegExp(`/class/${S.term}/rules$`));
   // 학생 상세에서 1지망 고르기 → 표의 '1지망 판단' 칸·KPI
   const rows = page.locator("table.ev tbody tr");
   await expect(rows).toHaveCount(6);
@@ -139,9 +146,10 @@ test("커트라인·1지망: 평가 대시보드에 입력하고 판단이 붙�
   await shot(page, "31_커트라인_1지망_판단");
   // 새로고침해도 남아 있음(DB 저장)
   await page.reload();
-  await expect(page.getByLabel("6회 서울·경기·한과영 커트라인")).toHaveValue("160");
   await page.locator("table.ev tbody tr").filter({ hasText: "이준호" }).click();
   await expect(page.getByLabel("1지망")).toHaveValue("서울과학고");
+  await page.goto(`/#/weiz/class/${S.term}/rules`);
+  await expect(page.getByLabel("6회 서울·경기·한과영 커트라인")).toHaveValue("160");
 });
 
 test("집중관리 반별 표에 1지망 판단 칸", async ({ page }) => {
@@ -226,13 +234,16 @@ test("실전특강 평가 성적표: 회차·반, 평균·상위 %·환산·석�
   await shot(page, "40_모의고사_성적표");
 });
 
-test("성적 보기 권한만: 커트라인·지망 입력칸이 잠김, 입력 권한은 지망만", async ({ page }) => {
+test("성적 보기 권한만: 커트라인 바로가기 없음·지망 칸 잠김", async ({ page }) => {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "wc-view@test.kr");
   await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
   await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls}`);
-  await expect(page.getByLabel("6회 서울·경기·한과영 커트라인")).toBeDisabled();
+  await expect(page.getByRole("heading", { name: "평가 대시보드" })).toBeVisible();
+  await expect(page.locator("table.ev tbody tr").first()).toBeVisible();
+  await expect(page.getByLabel(/커트라인$/)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "커트라인 입력(설정)" })).toHaveCount(0);
   await page.locator("table.ev tbody tr").first().click();
   await expect(page.getByLabel("1지망")).toBeDisabled();
 });
@@ -243,7 +254,8 @@ test("입력 권한 선생님: 지망은 고치고 커트라인은 못 고침", 
   await loginAs(page, "wc-edit@test.kr");
   await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
   await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls}`);
-  await expect(page.getByLabel("6회 서울·경기·한과영 커트라인")).toBeDisabled();
+  await expect(page.locator("table.ev tbody tr").first()).toBeVisible();
+  await expect(page.getByRole("link", { name: "커트라인 입력(설정)" })).toHaveCount(0);
   await page.locator("table.ev tbody tr").filter({ hasText: "최민서" }).click();
   await expect(page.getByLabel("1지망")).toBeEnabled();
 });
@@ -260,7 +272,7 @@ test("엑셀 백업 권한(결정 4): 보기·입력 권한은 단추가 없고 
     await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
     await page.goto(`/#/weiz/class/${S.term}/status`);
     await expect(page.getByRole("heading", { name: "입력 현황" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "새로 고침" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "다시 불러오기" })).toBeVisible();
     return { page, ctx };
   };
   for (const [email, role] of [["wc-view@test.kr", "보기"], ["wc-edit@test.kr", "입력"]] as const) {
@@ -268,7 +280,7 @@ test("엑셀 백업 권한(결정 4): 보기·입력 권한은 단추가 없고 
     expect(j.ok, `${role} 권한은 서버가 거절`).toBe(false);
     expect(j.sheets).toBeUndefined();
     const { page, ctx } = await statusAs(email);
-    await expect(page.getByRole("button", { name: "엑셀로 내보내기 (백업)" }), `${role} 권한은 단추 없음`).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "엑셀로 내보내기", exact: true }), `${role} 권한은 단추 없음`).toHaveCount(0);
     if (role === "보기") await shot(page, "42_입력현황_보기권한_백업단추_없음");
     await ctx.close();
   }
@@ -276,14 +288,14 @@ test("엑셀 백업 권한(결정 4): 보기·입력 권한은 단추가 없고 
   expect(a.ok).not.toBe(false);
   expect(a.sheets.length).toBe(6);
   const { page, ctx } = await statusAs("wc-admin@test.kr");
-  await expect(page.getByRole("button", { name: "엑셀로 내보내기 (백업)" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "엑셀로 내보내기", exact: true })).toBeVisible();
   await ctx.close();
 });
 
 test("엑셀 백업: 내려받은 .xlsx 의 시트 6개와 내용", async ({ page }) => {
   await ownerAt(page, "status");
   await expect(page.getByRole("heading", { name: "입력 현황" })).toBeVisible();
-  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "엑셀로 내보내기 (백업)" }).click()]);
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "엑셀로 내보내기", exact: true }).click()]);
   expect(dl.suggestedFilename()).toMatch(/^실전특강_.+_백업_\d{8}\.xlsx$/);
   const path = await dl.path();
   const buf = (await import("node:fs")).readFileSync(path);

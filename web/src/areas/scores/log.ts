@@ -1,37 +1,56 @@
-// 모의고사 › 칸 기록(입력 권한, Q-06): 누가·언제·어느 칸을 이전 → 이후로 바꿨는지(최근 200개). 관리 권한은 칸 하나를 '이전' 값으로 되돌린다.
-// 되돌리기는 그 칸이 기록 뒤에 또 바뀌지 않았을 때만 되고, 되돌린 것도 기록에 남는다(다시 되돌릴 수 있음).
-import { html, nothing, type TemplateResult } from "lit-html";
+// 모의고사 [바뀐 내역] 옆 창(공용 openHistoryDrawer, 내신과 같은 자리·모양 — 총괄 결정 1): 성적 입력·시험 설정 머리 보조 단추, 옛 주소 …/log.
+// 보기 = 입력 권한, 되돌리기 = 관리(담당 센터). 서버 mockLog v2 가 종류·칸 이름(한국어)과 되돌릴 수 있는지(can_undo)를 준다 — 엑셀 가져오기 기록도 되돌릴 수 있다.
+// 되돌리기 규칙은 그대로(그 칸이 그 뒤에 또 바뀌지 않았을 때만, 서버가 막음). 되돌린 것도 기록에 남아 다시 되돌릴 수 있다.
 import { api } from "../../shared/core/api";
-import { ask, dtcell, errMsg, personName, toast } from "../../shared/ui/ui";
+import { href } from "../../shared/core/route";
+import { type HistoryRow, openHistoryDrawer } from "../../shared/ui/history_drawer";
+import { ask, errMsg, personName, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { loadSheet, M, type Sheet } from "./state";
+import { M, syncSheet } from "./state";
 
-interface Row { id: number; field: string; before: number | string | null; after: number | string | null; at: string; email: string; by_name?: string; who: string; no: string; subject: string }
-const L = { id: 0, rows: null as Row[] | null, err: "" };
-const FIELD: Record<string, string> = { score: "입력", paste: "붙여넣기", revert: "되돌리기", grade: "학년", taker_delete: "응시자 빼기" };
-const v = (x: unknown) => (x == null || x === "" ? "빈칸" : String(x));
-
-async function load(app: App, id: number): Promise<void> {
-  L.id = id; L.rows = null; L.err = "";
-  try { L.rows = (await api<{ rows: Row[] }>("mockLog", { id })).rows; } catch (e) { L.err = errMsg(e); L.rows = []; }
-  app.redraw();
+interface Row {
+  id: number; at: string; email: string; by_name?: string; kind: string; group: string; group_ko: string; kind_ko: string; field_ko: string;
+  who: string; attempt_id: number | null; item_id: number | null; before: unknown; after: unknown; can_undo: boolean;
 }
+const v = (x: unknown) => (x == null || x === "" ? "빈칸" : typeof x === "object" ? JSON.stringify(x) : String(x));
+const FILTERS = [{ key: "", label: "전체" }, { key: "score", label: "점수" }, { key: "taker", label: "응시자" }, { key: "setup", label: "시험 설정" }];
 
-export function logMain(app: App, s: Sheet): TemplateResult {
-  if (L.id !== s.exam.id) void load(app, s.exam.id);
+export function openMockLog(app: App, id: number): void {
+  if (!can(app, "scores_mock", "editor")) return;
   const adm = can(app, "scores_mock", "admin");
-  return html`<div class="content">
-    <div class="pickbar"><span class="note">최근 200개. ${adm ? "되돌리기는 그 칸이 그 뒤에 또 바뀌지 않았을 때만 됩니다." : "되돌리기는 관리 권한만 할 수 있습니다."}</span><div class="sp"></div>
-      <button class="btn sm" @click=${() => load(app, s.exam.id)}>새로 고침</button></div>
-    ${L.err ? html`<div class="card"><div class="empty">${L.err}</div></div>` : !L.rows ? html`<div class="loading">불러오는 중…</div>` : html`<div class="card tbox">
-      <table class="t"><thead><tr><th>언제</th><th>누가</th><th>학생</th><th>칸</th><th>무엇</th><th>이전 → 이후</th>${adm ? html`<th></th>` : nothing}</tr></thead><tbody>
-      ${L.rows.length ? L.rows.map((r) => html`<tr><td>${dtcell(r.at)}</td><td>${personName(r.email, r.by_name, app.me.user)}</td><td>${r.who}</td><td>${r.subject} ${r.no}${r.no ? "번" : ""}</td>
-        <td>${FIELD[r.field] ?? r.field}</td><td class="num">${v(r.before)} → ${v(r.after)}</td>
-        ${adm ? html`<td>${["score", "paste", "revert"].includes(r.field) ? html`<button class="btn sm" @click=${async () => {
-          if (!(await ask("칸 되돌리기", `${r.who} ${r.subject} ${r.no}번을 ${v(r.after)} → ${v(r.before)}(으)로 되돌릴까요?`, "되돌리기"))) return;
-          try { await api("mockRevert", { id: s.exam.id, log_id: r.id }); toast("되돌렸습니다.", "ok"); await loadSheet(app, M.id, true); await load(app, s.exam.id); } catch (e) { toast(errMsg(e), "bad"); }
-        }}>되돌리기</button>` : nothing}</td>` : nothing}</tr>`) : html`<tr><td colspan="7" class="empty">아직 기록이 없습니다.</td></tr>`}
-      </tbody></table></div>`}
-  </div>`;
+  const e = M.sheet?.exam.id === id ? M.sheet.exam : null;
+  let next: number | null = null;
+  const sid = (aid: number | null) => (aid == null ? null : M.sheet?.takers.find((t) => t.id === aid)?.student_id ?? null);
+  openHistoryDrawer({
+    title: "바뀐 내역",
+    subtitle: e ? `${e.school_year}학년도 ${e.round}차 · ${e.title}` : undefined,
+    filters: FILTERS,
+    empty: "바뀐 내역이 없습니다. [성적 입력]·[시험 설정]에서 칸을 바꾸면 여기에 남습니다.",
+    note: adm ? "새것부터 200건씩 봅니다. 점수 칸의 바뀐 내역(입력·붙여넣기·되돌리기·엑셀 가져오기)은 그 칸이 그 뒤에 또 바뀌지 않았을 때만 되돌릴 수 있습니다. 시험 설정 기록은 보기만 합니다."
+      : "새것부터 200건씩 봅니다. 되돌리기는 관리 권한이 있는 분만 할 수 있습니다.",
+    load: async ({ filter, more }) => {
+      const r = await api<{ rows: Row[]; next_before_id: number | null }>("mockLog", { id, v: 2, ...(filter ? { kind: filter } : {}), ...(more && next ? { before_id: next } : {}) });
+      next = r.next_before_id;
+      const rows: HistoryRow[] = r.rows.map((l) => {
+        const s = sid(l.attempt_id);
+        return {
+          id: l.id, at: l.at, who: personName(l.email, l.by_name, app.me.user), action: l.kind_ko,
+          target: l.who, targetHref: s ? href(app.ws, "students", s) : undefined, field: l.field_ko,
+          // 요약 줄(가져오기·만들기·삭제 등 — 칸이 아닌 기록)은 '빈칸 →' 없이 요약만
+          diff: l.before == null && l.attempt_id == null && l.item_id == null && !l.kind.startsWith("exam.") ? v(l.after) : `${v(l.before)} → ${v(l.after)}`, undoable: l.can_undo,
+        };
+      });
+      return { rows, more: next != null };
+    },
+    onUndo: adm ? async (row) => {
+      if (!(await ask("칸 되돌리기", `${row.target} ${row.field}을(를) ${row.diff.split(" → ").reverse().join(" → ")}(으)로 되돌릴까요?`, "되돌리기"))) return false;
+      try {
+        await api("mockRevert", { id, log_id: row.id });
+        toast("되돌렸습니다.", "ok");
+        if (M.id === id) await syncSheet(app, id);
+        return true;
+      } catch (err) { toast(errMsg(err), "bad"); return false; }
+    } : undefined,
+  });
 }

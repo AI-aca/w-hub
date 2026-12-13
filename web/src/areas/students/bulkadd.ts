@@ -1,4 +1,4 @@
-// 학생 › 학생 등록 › 여러 명(원본 생기부분석 viewNew '학생 등록(여러 명)': 처음 3줄 · [+ 줄 추가] · [+ 5줄 추가] · 줄 ✕ · 기본 센터 + 줄마다 센터 · 한 번에 등록).
+// 학생 › 학생 등록 › 여러 명(원본 생기부분석 viewNew '학생 등록(여러 명)': 처음 3줄 · [+ 1줄] · [+ 5줄] · 줄 ✕ · 기본 센터 + 줄마다 센터 · 한 번에 등록).
 // 서버 studentBulkSave 가 줄마다 한 명 만들기(studentSave 와 같은 길)를 부른다 — 권한·센터 범위·같은 학생 규칙이 한 명 등록과 같다.
 // 원본과 다르게 한 곳(52번 4-8a):
 //   - 줄에 '학년'(초5~중3)을 둔다. 명부 칸은 '중1 입학 연도'라 올해(한국 시간) 기준으로 바꿔 저장한다(내신 입력 화면과 같은 셈: 학년 = 올해 − 입학 연도 + 1).
@@ -72,7 +72,7 @@ export function bulkForm(app: App, done: (saved: number, sci: boolean, finished:
           <input type="number" aria-label="입시 학년도" min="2000" max="2100" style="width:100px" .value=${live(M.year)} @input=${(e: Event) => { M.year = (e.target as HTMLInputElement).value; }}></label>` : nothing}
         ${admin ? nothing : html`<span class="note">입시 등록은 관리 권한이 있어야 합니다.</span>`}
       </div>
-      <p class="note" style="margin:0 0 10px">실전특강은 [수업]에서 반에 넣을 때, 내신은 성적을 넣을 때 저절로 붙습니다.</p>` : nothing}
+      <p class="note" style="margin:0 0 10px">실전특강은 [실전특강]에서 반에 넣을 때, 내신은 성적을 넣을 때 저절로 붙습니다.</p>` : nothing}
     <div role="table" aria-label="등록할 학생" style="display:flex;flex-direction:column;gap:6px">
       ${M.lines.map((l, i) => html`<div role="row" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 0;border-top:1px solid var(--line)">
         <input aria-label=${`${i + 1}번째 줄 이름`} placeholder="이름 *" maxlength="40" style="flex:1 1 120px;min-width:0" .value=${live(l.name)} @input=${fld(l, "name")}>
@@ -93,8 +93,8 @@ export function bulkForm(app: App, done: (saved: number, sci: boolean, finished:
     <div class="note" style="margin-top:6px">학년은 올해(${thisYear()}년) 기준으로 '중1 입학 연도'를 정해 저장합니다(예: 올해 중2 → ${Number(thisYear()) - 1}년 입학).</div>
     ${M.note ? html`<div role="status" style="margin-top:8px;color:var(--bad)">${M.note}</div>` : nothing}
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">
-      <button class="btn" type="button" @click=${() => add(1)}>+ 줄 추가</button>
-      <button class="btn" type="button" @click=${() => add(5)}>+ 5줄 추가</button>
+      <button class="btn" type="button" @click=${() => add(1)}>+ 1줄</button>
+      <button class="btn" type="button" @click=${() => add(5)}>+ 5줄</button>
       <span style="flex:1"></span>
       <a class="btn" href=${href(app.ws, "students")}>취소</a>
       <button class="btn pri" type="button" ?disabled=${M.busy} @click=${() => void submit(app, done)}>${M.busy ? "등록 중…" : "등록"}</button>

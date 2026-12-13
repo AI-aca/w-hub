@@ -24,7 +24,7 @@ import { giftedBad, giftedOf, interviewOf, resultOf, schoolsOf, statusOf } from 
 // deno-lint-ignore no-explicit-any
 type J = any;
 export interface SciCompare {
-  students: number; essays: number; feedback: number; ai: number; annotations: number; interviews: number; answers: number; record_files: number; diags: number;
+  students: number; essays: number; feedback: number; ai: number; annotations: number; iv_annotations: number; interviews: number; answers: number; record_files: number; diags: number;
   schools: number; materials: number; values: number;
   diffs: Record<string, number>; notes: Record<string, number>;
   /** W-HUB 계산과 옛 총점이 다른 채점 결과(옛 번호만) — 고치지 않는다 */
@@ -58,7 +58,7 @@ function latestBy(list: J[], key: (r: J) => string | null): Set<J> {
 
 export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, data: ExtractResult): Promise<SciCompare> {
   const rows = data.rows as J[], of = (t: string) => rows.filter((r) => r.t === t);
-  const res: SciCompare = { students: 0, essays: 0, feedback: 0, ai: 0, annotations: 0, interviews: 0, answers: 0, record_files: 0, diags: 0, schools: 0, materials: 0, values: 0,
+  const res: SciCompare = { students: 0, essays: 0, feedback: 0, ai: 0, annotations: 0, iv_annotations: 0, interviews: 0, answers: 0, record_files: 0, diags: 0, schools: 0, materials: 0, values: 0,
     diffs: {}, notes: {}, recalc: [], examples: [] };
   const note = (t: string) => { res.notes[t] = (res.notes[t] ?? 0) + 1; };
   const bad = (where: string, t: string) => { res.diffs[t] = (res.diffs[t] ?? 0) + 1; if (res.examples.length < 30) res.examples.push(`${where} ${t}`); };
@@ -176,6 +176,18 @@ export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, da
     if (!x) { note("넣지 않은 첨삭"); continue; }
     res.annotations++; chk(w, "첨삭 칸", [x.school_name, x.question_label, x.occurrence, x.color], [a.v, a.q, Number(a.occ), a.color]);
     chk(w, "첨삭 글", [await fp(x.quote), await fp(x.memo)], [await fp(a.quote), await fp(a.memo)]);
+  }
+  // 예상질문 답 첨삭(6-14 후속): 종류 '자소서'→ps·'생기부'→record, 질문 제목·문장·몇 번째·색·메모 그대로
+  const ivans = new Map((await sql`select legacy_key, track_id::int as tid, kind, question_title, quote, occurrence, color, memo from admission.interview_annotations
+      where legacy_key like ${REF.ivn + "%"}`).map((r) => [r.legacy_key as string, r]));
+  const IV_KIND: Record<string, string> = { "자소서": "ps", "생기부": "record" };
+  for (const a of of("ivn")) {
+    const x = ivans.get(REF.ivn + a.id), w = `답 첨삭 ${String(a.id).slice(0, 8)}`;
+    if (x) chk(w, "답 첨삭 등록 줄", x.tid, tidOf.get(okOf(a.link) ?? ""));
+    if (isHeld("ivn:" + a.id)) continue;
+    if (!x) { note("넣지 않은 답 첨삭"); continue; }
+    res.iv_annotations++; chk(w, "답 첨삭 칸", [x.kind, x.occurrence, x.color], [IV_KIND[String(a.mode ?? "").trim()], Number(a.occ), a.color]);
+    chk(w, "답 첨삭 글", [await fp(x.question_title), await fp(x.quote), await fp(x.memo)], [await fp(a.title), await fp(a.quote), await fp(a.memo)]);
   }
 
   // ④ 예상질문·학생 답(원본 글을 다시 풀어 견줌). 한 등록 줄에 옛 예상질문이 여럿이면 질문이 있는 줄 가운데 가장 늦은 한 줄만(나머지는 '겹침')

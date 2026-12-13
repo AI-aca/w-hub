@@ -1,0 +1,56 @@
+// 학생 한 명 › [실전특강] 탭(studentClass, docs/학생화면_탭_조회.md 2장): 수강 과정마다 카드 한 장.
+// courses 가 null 이면 탭이 숨고(detail.ts), 빈 목록이면 빈 안내. 평가 묶음(weekly)은 평가를 볼 수 있고 반에 수강 중인 줄만 서버가 준다.
+// 값(최종·등수·평균·약한 과목·집중관리)은 서버가 평가 대시보드·집중관리 화면과 같은 함수로 낸 것 그대로(화면에서 다시 계산하지 않음).
+// 건너가기: 과정 → 실전특강 › 학생·반편성(수업 권한이 없으면 평가 대시보드), 리포트 차수 → 학생 리포트(학기·반·차수), 집중관리 → 집중관리.
+import { html, nothing, type TemplateResult } from "lit-html";
+import { href } from "../../shared/core/route";
+import { kpiGrid } from "../../shared/ui/kpi";
+import { dt, ymd } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import { can } from "../../shell/app";
+import type { ClassResp, Course, Weekly } from "./state";
+
+const n1 = (v: number | null | undefined) => (v == null ? "-" : String(Math.round(v * 10) / 10));
+
+function weeklyPart(app: App, c: Course, w: Weekly): TemplateResult {
+  const ev = w.eval;
+  const t = c.term_id ? String(c.term_id) : "";
+  const report = (k: number, termId = t) => (termId && c.class_id ? href(app.ws, "class", termId, "report", String(c.class_id), String(k)) : "");
+  return html`
+    ${ev ? kpiGrid([
+      { k: "최종 점수", v: n1(ev.final), s: `수학 ${n1(ev.math)} · 과학 ${n1(ev.sci)} · 최근 모의 ${n1(ev.mock_recent)}` },
+      { k: "반 등수", v: ev.rank == null ? "-" : `${ev.rank} / ${ev.n}`, s: `평가 학생 ${ev.n}명` },
+      { k: "반 평균", v: n1(ev.avg) },
+      { k: "약한 과목", v: ev.weak_name || "-", bad: !!ev.weak_name },
+    ]) : html`<p class="note" style="margin:0 0 10px">이번 학기 평가 기록이 아직 없습니다.</p>`}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 10px">
+      ${w.focus ? html`<span class="chip ${w.focus.in_focus ? "warn" : ""}" data-testid="stu-focus">${w.focus.label} 집중관리 ${w.focus.in_focus ? "대상" : "대상 아님"}</span>
+        ${t ? html`<a class="btn sm" href=${href(app.ws, "class", t, "focus")}>집중관리 화면</a>` : nothing}` : nothing}
+      ${c.hope1 || c.hope2 ? html`<span class="note">1지망 ${c.hope1 || "-"} · 2지망 ${c.hope2 || "-"}</span>` : nothing}
+    </div>
+    ${w.report_ks.length ? html`<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 10px"><span class="note">${c.term} 학생 리포트</span>
+      ${w.report_ks.map((k) => (report(k.k) ? html`<a class="btn sm" href=${report(k.k)}>${k.label}</a>` : html`<span class="chip">${k.label}</span>`))}</div>` : nothing}
+    ${w.reports.length ? html`<div class="note">저장한 총평: ${w.reports.map((r, i) => html`${i ? " · " : ""}${report(r.k, String(r.term_id)) ? html`<a href=${report(r.k, String(r.term_id))}>${r.term} ${r.k}차</a>` : `${r.term} ${r.k}차`} ${dt(ymd(r.updated_at))}`)}</div>` : nothing}`;
+}
+
+function courseCard(app: App, c: Course, seeEval: boolean): TemplateResult {
+  const t = c.term_id ? String(c.term_id) : "";
+  const go = t ? href(app.ws, "class", t, can(app, "class", "viewer") ? "roster" : "dash") : href(app.ws, "class");
+  return html`<div class="card" style="margin-bottom:14px" data-testid="stu-course"><div class="ch">
+      <h3>${c.course}</h3>
+      ${c.status === "active" ? html`<span class="chip ok">수강 중</span>` : html`<span class="chip">빠짐</span>`}
+      ${c.course_active ? nothing : html`<span class="chip">쓰지 않는 과정</span>`}
+      <div class="sp"></div>
+      <a class="btn sm" href=${go}>실전특강 화면에서 보기</a></div>
+    <div class="cb">
+      <p style="margin:0 0 10px">반: <b>${c.class_name || "반 없음"}</b>${c.term ? html` <span class="note">· 학기 ${c.term}</span>` : nothing}</p>
+      ${c.weekly ? weeklyPart(app, c, c.weekly) : seeEval && c.status === "active" && !c.class_id ? html`<p class="note" style="margin:0">반을 정하면 평가 기록이 보입니다.</p>` : nothing}
+    </div></div>`;
+}
+
+/** [실전특강] 본문. courses 가 null 이면 null(탭이 숨는 경우) */
+export function classTab(app: App, d: ClassResp): TemplateResult | null {
+  if (d.courses == null) return null;
+  if (!d.courses.length) return html`<div class="card"><div class="cb"><div class="empty">아직 실전특강 수강 기록이 없습니다.</div></div></div>`;
+  return html`${d.courses.map((c) => courseCard(app, c, d.see_eval))}`;
+}

@@ -16,6 +16,25 @@ test("처음 로그인한 선생님은 승인 대기", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "승인 대기 중" })).toBeVisible();
 });
 
+test("로그인 화면: 390·360px 휴대폰에서 옆으로 넘치지 않음", async ({ page }) => {
+  await prepare(page);
+  for (const w of [390, 360]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "로그인" })).toBeVisible();
+    const r = await page.evaluate(() => {
+      const box = document.querySelector(".gatebox")!.getBoundingClientRect();
+      const inner = Math.max(...[...document.querySelectorAll(".gatebox *")].map((e) => e.getBoundingClientRect().right));
+      return { sw: document.documentElement.scrollWidth, iw: window.innerWidth, box: box.right, left: box.left, inner };
+    });
+    await shot(page, `01_로그인_${w}`);
+    expect(r.sw, `${w}px 로그인 가로 넘침`).toBeLessThanOrEqual(r.iw);
+    expect(r.left).toBeGreaterThanOrEqual(0);
+    expect(r.box).toBeLessThanOrEqual(r.iw);
+    expect(r.inner, `${w}px 로그인 상자 안 내용이 상자 밖으로`).toBeLessThanOrEqual(r.box);
+  }
+});
+
 test("원장: 홈 · 작업공간 전환", async ({ page }) => {
   await prepare(page);
   await page.goto("/");
@@ -24,15 +43,24 @@ test("원장: 홈 · 작업공간 전환", async ({ page }) => {
   await expect(menu(page)).toContainText("학생");
   await expect(menu(page)).toContainText("관리");
   await expect(page.locator(".kpi", { hasText: "승인 대기 계정" })).toContainText("1개");
-  // 영역 표시 이름(migration 0011): 주말반 → 실전특강. 홈 표는 위쪽 메뉴에 나오는(켜진) 영역만 — 꺼진 입시는 보이지 않는다(화면_기준 1-6)
-  await expect(page.locator(".main")).toContainText("성적·실전특강");
+  // 홈 = homeData 세 묶음(화면_기준 1-9): 숫자 카드(최대 4개, 차례는 서버) · 지금 바로 할 일 · 이어서 하기. 옛 '내 업무' 권한 표는 없음
+  await expect(page.locator(".home .kpis .kpi").first()).toBeVisible();
+  expect(await page.locator(".home .kpis .kpi").count(), "숫자 카드 최대 4개").toBeLessThanOrEqual(4);
+  await expect(page.locator(".home .kpi").first()).toContainText("승인 대기 계정"); // 원장 카드 차례 1
+  await expect(page.locator(".card", { hasText: "지금 바로 할 일" })).toBeVisible();
+  await expect(page.locator(".card", { hasText: "이어서 하기" })).toBeVisible();
+  await expect(page.locator(".main")).not.toContainText("내 업무");
+  await expect(page.locator(".main table")).toHaveCount(0);
+  // 영역 표시 이름(migration 0011): 주말반 → 실전특강. 꺼진 입시·미완성 표현은 보이지 않는다(화면_기준 1-6)
   await expect(page.locator(".main")).not.toContainText("영재학교·과학고 입시");
   await expect(page.locator(".main")).not.toContainText("옮기는 중");
+  await expect(page.locator(".main")).not.toContainText("준비 중");
   await expect(page.locator(".main")).not.toContainText("주말반");
-  // 내 업무 표: 메뉴 하나에 한 줄(영역이 둘인 내신·실전특강도 한 줄, 미리 훑기 ⑪)
-  const menuCells = await page.locator(".card", { hasText: "내 업무" }).locator("tbody tr td:first-child").allInnerTexts();
-  expect(menuCells.length, "내 업무 줄이 있음").toBeGreaterThan(0);
-  expect(new Set(menuCells).size, `같은 메뉴가 두 줄: ${menuCells.join(",")}`).toBe(menuCells.length);
+  // 내 권한은 오른쪽 위 내 계정 메뉴 안으로(원장 = 전체 권한)
+  await page.getByRole("button", { name: "내 계정" }).click();
+  await expect(page.locator(".top .me .pop .myperm")).toContainText("전체 권한 (원장)");
+  await page.getByRole("button", { name: "내 계정" }).click();
+  await expect(page.locator(".top .me .pop")).toHaveCount(0);
   await shot(page, "02_원장_홈");
   await page.locator(".ws-switch").getByRole("tab", { name: "연세국제" }).click();
   await expect(page).toHaveURL(/#\/yonsei\/home$/);
@@ -72,9 +100,16 @@ test("선생님: 작업공간 A만 보이고, 담당 센터 학생만 등록", a
   await expect(page.locator(".ws-switch")).toHaveCount(0);
   await expect(menu(page)).toContainText("학생");
   await expect(menu(page)).not.toContainText("관리");
-  // 홈 표는 위쪽 메뉴에 나오는(켜진) 영역만 — 시험 DB 에서 꺼져 있는 성적·내신은 보이지 않는다
-  await expect(page.locator(".main")).toContainText("성적·실전특강");
-  await expect(page.locator(".main")).not.toContainText("성적·내신");
+  // 홈 카드·내 권한은 켜진 영역만 — 시험 DB 에서 꺼져 있는 성적·내신은 카드에도 내 권한에도 없다
+  await expect(page.locator(".home .kpi .k").filter({ hasText: /^학생$/ })).toBeVisible();
+  await expect(page.locator(".home .kpi", { hasText: "내신 성적 입력" })).toHaveCount(0);
+  await page.getByRole("button", { name: "내 계정" }).click();
+  const perm = page.locator(".top .me .pop .myperm");
+  await expect(perm.locator('li[data-area="scores_weekly"]')).toContainText("성적·실전특강");
+  await expect(perm.locator('li[data-area="scores_weekly"]')).toContainText("입력");
+  await expect(perm.locator('li[data-area="scores_naesin"]')).toHaveCount(0);
+  await expect(perm).not.toContainText("전체 권한");
+  await page.getByRole("button", { name: "내 계정" }).click();
   await shot(page, "06_선생님_홈");
   await menu(page).getByRole("link", { name: "학생" }).click();
   await page.getByRole("link", { name: "+ 학생 등록" }).click();
@@ -84,14 +119,14 @@ test("선생님: 작업공간 A만 보이고, 담당 센터 학생만 등록", a
   await page.locator('input[name="entry_year"]').fill("2026");
   await page.getByRole("button", { name: "저장" }).click();
   await expect(page.getByRole("heading", { name: "홍길동" })).toBeVisible();
+  // 학생 한 명 화면은 자동 저장(화면_기준 4-5): [저장] 단추 없이 칸을 벗어나면 저장되고 머리 오른쪽에 '저장됨'(서버 응답 뒤에만)
+  await expect(page.getByRole("button", { name: "저장", exact: true })).toHaveCount(0);
   await page.locator('textarea[name="memo"]').fill("물리 강함");
-  await page.getByRole("button", { name: "저장" }).click();
-  // 저장이 다 끝날 때까지(버튼 '저장 중…' → 다시 '저장'). '.toast.ok' 는 앞의 등록 알림이 아직 떠 있어 바로 통과해 버리고,
-  // 그 사이 '변경 기록' 탭을 누르면 저장 뒤 화면 이동(기본 정보로)이 탭 선택을 덮어쓴다(11-28 CI 흔들림 원인).
-  await expect(page.getByRole("button", { name: "저장", exact: true })).toBeEnabled();
-  await page.getByRole("tab", { name: "변경 기록" }).click();
+  await page.locator('input[name="school_name"]').focus();
+  await expect(page.locator(".hsave")).toHaveText("저장됨");
+  await page.getByRole("tab", { name: "바뀐 내역" }).click();
   await expect(page.locator(".tl")).toContainText("메모");
-  await shot(page, "07_학생_변경기록");
+  await shot(page, "07_학생_바뀐내역");
   await page.getByRole("tab", { name: "기본 정보" }).click();
   await expect(page.locator('textarea[name="memo"]')).toHaveValue("물리 강함");
   await page.locator(".toast").first().waitFor({ state: "detached" });

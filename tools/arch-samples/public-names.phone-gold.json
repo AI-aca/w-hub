@@ -1,0 +1,9 @@
+{
+  "files": {
+    "tests/server/g_test.ts": "const phone = \"\u0030\u0031\u0030-\u0037\u0037\u0037\u0037-\u0038\u0033\u0039\u0032\"; // 가운데만 되풀이 — 실제 번호일 수 있음\n"
+  },
+  "baseline": {
+    "files": {}
+  },
+  "expect": "전화"
+}

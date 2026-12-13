@@ -19,7 +19,7 @@ addEventListener("beforeunload", (e) => { if (uploading && !leavingPage()) { e.p
 export function uploadCard(app: App, sid: string): TemplateResult {
   const u = D.up, admin = can(app, "admission", "admin");
   return html`<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)" aria-label="생기부 업로드">
-    <div class="form" style="grid-template-columns:1fr 1fr">
+    <div class="form" style="grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))">
       <label class="fld"><span>업데이트할 학기 (생기부가 어디까지 쓰였나요?)</span>
         <select aria-label="반영 학기" .value=${u.stage} @change=${(e: Event) => { u.stage = (e.target as HTMLSelectElement).value as Stage; app.redraw(); }}>
           <option value="">고르세요</option>${(["A", "B", "C"] as const).map((k) => html`<option value=${k} ?selected=${u.stage === k}>${STAGE_KO[k]} (${TERM_UP[k]})</option>`)}</select></label>

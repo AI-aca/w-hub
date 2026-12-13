@@ -1,0 +1,9 @@
+{
+  "files": {
+    "tools/migrate/conn.ts": "// 원본: \u0053\u0063\u0068\u006f\u006f\u006c Record DB(읽기만)\n"
+  },
+  "baseline": {
+    "files": {}
+  },
+  "expect": "저장소2"
+}

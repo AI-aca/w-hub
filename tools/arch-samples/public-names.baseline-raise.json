@@ -1,0 +1,16 @@
+{
+  "files": {
+    "tests/server/z_test.ts": "const a = C[\"\uc1a1\ub3c4\"];\nconst b = C[\"\uc1a1\ub3c4\"];\n"
+  },
+  "baseline": {
+    "files": {
+      "tests/server/z_test.ts": {
+        "센터5": 2
+      }
+    }
+  },
+  "cap": {
+    "센터5": 1
+  },
+  "expect": "상한 1"
+}

@@ -1,10 +1,10 @@
 // 6-10 서버 시험: 입시 › 예상질문(선생님 화면) + 옛 과학고 채점 근거(P-3).
 //   권한(열람·입력·관리·다른 센터·다른 작업공간·영역 꺼짐), 만들기(먼저 할 것·키·지시문 없으면 멈춤·같은 요청 두 번·같이 와도 작업 하나·이미 있으면 확인 뒤에만·학생 이름 안 보냄),
 //   두 학년도 안 섞임, 학생 답 저장 규칙(6-11 이 쓸 lib 한 곳), 초기화(관리만·그 질문들의 답만 지움), AI 실패·끊김, 끝낸 학생은 읽기만, 기록(감사)에 질문·답 글 없음,
-//   채점 근거(관리 = 점수까지, 그 밖 = 근거 문장만, 맡지 않은 센터 막음).
+//   채점 근거(관리 = 점수까지, 그 밖 = 근거 문장만, 맡지 않은 센터 막음), 6-14 답 첨삭(권한·달기·고치기·지우기·ver 409·학생 링크 읽기만·동시 저장·초기화 뒤 남음).
 // 자료는 모두 지어낸 가상 자료, AI 는 가짜 응답(실제로 부르지 않음). 로컬 Postgres(db_reset 후, 앞 시험 파일이 남긴 줄이 있어도 이 파일 것만 봄).
 import { deepStrictEqual, ok } from "node:assert";
-import { race, watch } from "./race.ts";
+import { race, same, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
@@ -243,10 +243,99 @@ Deno.test({ name: "두 학년도 안 섞임 · 학생 답 저장 규칙(lib 한 
   }
 }});
 
+// 6-14 답 첨삭(색·메모): 표 admission.interview_annotations(0022), 동작 admIqAnnotSave·admIqAnnotDelete(iq_annots.ts), 보기 admIqGet·stuIqGet.
+//   이 앞 시험이 남긴 자료: K.A 자소서 질문 [T1, T2] · 답 ps T1 = AN1, record T2 = '가상 생기부 답'.
+const AN1 = "가상 학생 답 하나";
+const AB = { track_id: 0, kind: "ps", question_title: T1, quote: "답 하나", occurrence: 0, color: "green", memo: "가상 메모 하나" };
+Deno.test({ name: "답 첨삭(6-14): 권한(열람 403·다른 센터·작업공간 404) · 달기 검사(답에서 못 찾음·질문 바뀜 409) · 고치기(색·메모만·ver 409) · 지우기 · 학생 링크 읽기만 · 끝낸 학생 · 기록에 글 없음", ...opts, fn: async () => {
+  const base = { ...AB, track_id: K.A };
+  eq((await get()).annotations, [], "처음엔 빈 목록");
+  eq((await W(T.vw, "admIqAnnotSave", base)).status, 403, "열람은 달 수 없음");
+  eq((await W(T.vw, "admIqAnnotDelete", { track_id: K.A, id: 1, ver: 1 })).status, 403, "열람은 지울 수 없음");
+  eq((await W(T.sed, "admIqAnnotSave", { ...base, track_id: K.B })).status, 404, "맡지 않은 센터");
+  eq((await W(T.owner, "admIqAnnotSave", base, "yonsei")).status, 404, "작업공간 B");
+  for (const [bad, st] of [[{ quote: "없는 가상 문장" }, 409], [{ occurrence: 1 }, 409], [{ question_title: "📝 Q9. [없는 - 질문] 가상" }, 409], [{ color: "yellow" }, 400],
+    [{ quote: " " }, 400], [{ occurrence: -1 }, 400], [{ kind: "x" }, 400], [{ quote: "가".repeat(2001) }, 400]] as [J, number][]) {
+    eq((await W(T.ed, "admIqAnnotSave", { ...base, ...bad })).status, st, JSON.stringify(bad).slice(0, 60));
+  }
+  const a1 = ok200(await W(T.ed, "admIqAnnotSave", base)), a2 = ok200(await W(T.ed, "admIqAnnotSave", { ...base, quote: "가상", color: "red", memo: "" }));
+  const a3 = ok200(await W(T.ad, "admIqAnnotSave", { ...base, kind: "record", question_title: T2, quote: "생기부 답", color: "blue", memo: "" }));
+  eq([a1.ver, a2.ver, a3.ver], [1, 1, 1]);
+  const pick = (g: J) => g.annotations.map((x: J) => [x.id, x.kind, x.question_title, x.quote, x.occurrence, x.color, x.memo, x.ver]);
+  eq(pick(await get(K.A, T.vw)), [[a1.id, "ps", T1, "답 하나", 0, "green", "가상 메모 하나", 1], [a2.id, "ps", T1, "가상", 0, "red", "", 1], [a3.id, "record", T2, "생기부 답", 0, "blue", "", 1]]);
+  ok(AN1.includes("답 하나"));
+  // 고치기: 색·메모만(문장 자리는 그대로), ver 1 → 2. 옛 ver 는 409, 없는 번호·다른 등록 줄 번호는 404
+  eq(ok200(await W(T.ed, "admIqAnnotSave", { track_id: K.A, id: a1.id, ver: 1, color: "blue", memo: "가상 고친 메모", quote: "가상 바꾸려는 문장" })).ver, 2);
+  const r = await W(T.ad, "admIqAnnotSave", { track_id: K.A, id: a1.id, ver: 1, color: "red" });
+  eq([r.status, r.json.code, /먼저 고쳤/.test(r.json.error)], [409, "conflict", true]);
+  eq((await W(T.ed, "admIqAnnotSave", { track_id: K.A, id: 999999999, ver: 1, color: "red" })).status, 404);
+  eq((await W(T.ed, "admIqAnnotSave", { track_id: K.B, id: a1.id, ver: 2, color: "red" })).status, 404, "다른 학생 줄로는 못 고침");
+  eq((await W(T.ed, "admIqAnnotSave", { track_id: K.A, id: a1.id, color: "red" })).status, 400, "ver 없음");
+  const [row] = await sql`select quote, occurrence, color, memo, ver, created_by, updated_by, workspace_id from admission.interview_annotations where id = ${a1.id}`;
+  eq({ ...row }, { quote: "답 하나", occurrence: 0, color: "blue", memo: "가상 고친 메모", ver: 2, created_by: "qed@test.kr", updated_by: "qed@test.kr", workspace_id: "weiz" });
+  // 학생 링크: 지금 질문의 첨삭만 읽기(쓴 사람·버전은 안 보냄). 첨삭을 바꾸는 동작은 링크로 부를 수 없음
+  await sql`insert into admission.interview_annotations (workspace_id, track_id, kind, question_title, quote, color) values ('weiz', ${K.A}, 'ps', '📝 Q7. [지난 - 질문] 가상', '가상', 'red')`;
+  eq((await get(K.A, T.vw)).annotations.length, 4, "선생님은 지난 제목 것도 받음(화면이 질문마다 거름)");
+  //   링크는 학생마다 하나이고 관리 중인 가장 최근 학년도 줄을 연다 → 2029 줄을 잠시 끝냄으로 두어 2028 줄(K.A)을 보게 한다
+  await sql`update people.student_tracks set status = 'done' where id = ${K.A9}`;
+  const link = ok200(await W(T.ad, "admLink", { track_id: K.A })).token as string;
+  const sg = ok200(await call({ action: "stuIqGet", link }));
+  eq(sg.sets.map((x: J) => x.kind).sort(), ["ps", "record"], "링크가 2028 줄을 엶");
+  eq(sg.annotations.map((x: J) => x.id), [a1.id, a2.id, a3.id], "지금 질문 것만");
+  eq(Object.keys(sg.annotations[0]).sort(), ["color", "created_at", "id", "kind", "memo", "occurrence", "question_title", "quote"]);
+  for (const a of ["admIqAnnotSave", "admIqAnnotDelete"]) {
+    const x = await call({ action: a, link, ...base, id: a1.id, ver: 2 });
+    ok(x.status === 401 || x.status === 403, `학생 링크로 ${a}: ${x.status}`);
+  }
+  eq((await sql`select count(*)::int as n, max(ver)::int as v from admission.interview_annotations where track_id = ${K.A}`)[0], { n: 4, v: 2 }, "링크로 바뀐 것 없음");
+  await sql`update people.student_tracks set status = 'active' where id = ${K.A9}`;
+  // 지우기: 옛 ver 409 · 맞는 ver 200 · 다시 하면 404 · 학생 답은 그대로
+  eq((await W(T.ed, "admIqAnnotDelete", { track_id: K.A, id: a1.id, ver: 1 })).json.code, "conflict");
+  ok200(await W(T.ed, "admIqAnnotDelete", { track_id: K.A, id: a2.id, ver: 1 }));
+  eq((await W(T.ed, "admIqAnnotDelete", { track_id: K.A, id: a2.id, ver: 1 })).status, 404);
+  eq((await get()).answers.find((x: J) => x.kind === "ps" && x.title === T1)?.answer, AN1, "학생 답은 바뀌지 않음");
+  // 끝낸 학생: 달기·고치기·지우기 모두 409 track_done, 보기는 됨
+  await sql`update people.student_tracks set status = 'done' where id = ${K.A}`;
+  try {
+    for (const [a, b] of [["admIqAnnotSave", base], ["admIqAnnotSave", { track_id: K.A, id: a1.id, ver: 2, color: "red" }], ["admIqAnnotDelete", { track_id: K.A, id: a1.id, ver: 2 }]] as [string, J][]) {
+      eq((await W(T.ed, a, b)).json.code, "track_done", a);
+    }
+    eq((await get(K.A, T.vw)).annotations.length, 3);
+  } finally { await sql`update people.student_tracks set status = 'active' where id = ${K.A}`; }
+  const logs = await sql`select action, detail::text as d from core.audit_log where action like '예상질문 첨삭%'`;
+  eq(logs.map((x) => x.action).sort(), ["예상질문 첨삭 고치기", "예상질문 첨삭 달기", "예상질문 첨삭 달기", "예상질문 첨삭 달기", "예상질문 첨삭 삭제"]);
+  ok(!logs.some((x) => /가상|답 하나|생기부 답|📝/.test(x.d)), "기록에 문장·메모·질문 제목 없음");
+}});
+
+// 동시(race): 같은 ver 로 두 선생님이 고치기 → 하나만(다른 쪽 409, ver 는 2 하나) · 고치기↔지우기 → 하나만 · 같이 지우기 → 하나만(다른 쪽 404) · 같이 달기 → 둘 다.
+//   회수: 잠금 없이 'ver 조건 update/delete' 한 줄이 지키므로 겹침 순서(앞·뒤 출발 뒤집기 포함) 양쪽이 나오게 5~6회.
+Deno.test({ name: "답 첨삭 동시 저장(race): 고치기×고치기 · 고치기×지우기 · 지우기×지우기 · 달기×달기", ...opts, fn: async () => {
+  const mk = async () => (await sql`insert into admission.interview_annotations (workspace_id, track_id, kind, question_title, quote, color)
+    values ('weiz', ${K.A}, 'ps', ${T1}, '가상', 'red') returning id::int as id`)[0].id as number;
+  const edit = (id: number, c: string) => W(T.ed, "admIqAnnotSave", { track_id: K.A, id, ver: 1, color: c });
+  const del = (id: number) => W(T.ad, "admIqAnnotDelete", { track_id: K.A, id, ver: 1 });
+  const verOf = async (id: number) => (await sql`select ver, color from admission.interview_annotations where id = ${id}`)[0];
+  await race(["admIqAnnotSave"], { rounds: 6, setup: mk, calls: [(id) => edit(id, "green"), (id) => edit(id, "blue")], statuses: [200, 409],
+    check: async (rs, id) => eq({ ...await verOf(id) }, { ver: 2, color: rs[0].status === 200 ? "green" : "blue" }) });
+  let editWon = 0, delWon = 0;
+  await race(["admIqAnnotSave", "admIqAnnotDelete"], { rounds: 6, setup: mk, ok: 1, calls: [(id) => edit(id, "green"), (id) => del(id)],
+    check: async ([e, d], id) => {
+      const x = await verOf(id);
+      if (e.status === 200) { editWon++; eq([d.status, d.json.code, x?.ver], [409, "conflict", 2]); } else { delWon++; eq([e.status, d.status, x], [404, 200, undefined]); }
+    } });
+  console.log(`첨삭 고치기↔지우기 6판: 고치기 먼저 ${editWon} · 지우기 먼저 ${delWon}`);
+  await race(["admIqAnnotDelete"], { rounds: 5, setup: mk, calls: same(2, (id: number) => del(id)), statuses: [200, 404], check: async (_, id) => eq(await verOf(id), undefined) });
+  const n0 = (await sql`select count(*)::int as n from admission.interview_annotations where track_id = ${K.A}`)[0].n;
+  await race(["admIqAnnotSave"], { rounds: 3, calls: same(2, () => W(T.ed, "admIqAnnotSave", { ...AB, track_id: K.A, quote: "가상", color: "red", memo: "" })), statuses: [200, 200] });
+  eq((await sql`select count(*)::int as n from admission.interview_annotations where track_id = ${K.A}`)[0].n, n0 + 6, "같이 단 첨삭은 모두 남음");
+}});
+
 Deno.test({ name: "초기화: 관리만 · 그 종류 질문과 그 질문들에 쓴 답만 지움(다른 종류·지난 질문의 답은 남음) · 없으면 404", ...opts, fn: async () => {
   await sql`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${K.A}, 'ps', '📝 Q7. [지난 - 질문] 가상', '가상 지난 답')`;
   eq((await W(T.ed, "admIqReset", { track_id: K.A, kind: "ps" })).status, 403);
+  const an0 = (await sql`select count(*)::int as n from admission.interview_annotations where track_id = ${K.A}`)[0].n;
   eq(ok200(await W(T.ad, "admIqReset", { track_id: K.A, kind: "ps" })).deleted, { questions: 2, answers: 1 });
+  eq((await sql`select count(*)::int as n from admission.interview_annotations where track_id = ${K.A}`)[0].n, an0, "첨삭은 초기화로 지우지 않음(원본과 같음)");
   const g = await get();
   eq([g.sets.map((s: J) => s.kind), g.answers.map((a: J) => a.title).sort()], [["record"], ["📝 Q7. [지난 - 질문] 가상", T2].sort()]);
   eq((await W(T.ad, "admIqReset", { track_id: K.A, kind: "ps" })).status, 404, "이미 지움");

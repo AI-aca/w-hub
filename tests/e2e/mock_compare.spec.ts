@@ -13,7 +13,7 @@ import { type TExam, trendChart, trendRows, trendTable } from "../../web/src/are
 import { parseTool, toolSheets } from "../../web/src/areas/scores/tool";
 import { readXlsx, XLSX_LIMIT } from "../../web/src/shared/core/xlsx_read";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
-import { ser, tokens } from "./mock_tokens";
+import { ser, tableTokens, tokens } from "./mock_tokens";
 
 // deno-lint-ignore no-explicit-any
 const O: any = O0;
@@ -92,7 +92,7 @@ for (const seed of SEEDS) {
       });
       for (const p of people) {
         const o = O.trendOrig(orig, `${p.name}\u0001${p.center}`), rows = trendRows(mine, `${p.name}|${p.center}`);
-        expect(tokens(ser(trendTable(rows))), `씨앗 ${seed} ${n} ${p.name} 추이 표`).toEqual(tokens(o.table));
+        expect(tableTokens(ser(trendTable(rows))), `씨앗 ${seed} ${n} ${p.name} 추이 표`).toEqual(tableTokens(o.table));
         if (!rows.length) continue;
         for (const [g] of o.G) for (const t of ["점수", "석차", "백분위"]) {
           const a = o.chart(g, t), b = trendChart(rows, g, t);

@@ -1,14 +1,23 @@
 // 수업: 시간표 요약(요일 틀) · 시간표 상세(날짜별 회차·휴강) · 주차 일괄 생성
+// 반 칸 하나(과목·강사·메모·비우기)는 칸 저장(slotCellSave·sessionCellSave + from): 바뀜 칸만 보내고, 학기 전체를 다시 받지 않고 그 줄의 ver·칸만 고친다.
+// 줄(날짜·시간·주차 이름·평가 회차·휴강)은 지금처럼 줄 저장(slotSave·sessionSave) — 서버가 칸 저장으로 줄 ver 를 올리므로 화면도 새 ver 를 들고 있다.
 import { html, nothing, type TemplateResult } from "lit-html";
+import { api } from "../../shared/core/api";
 import { go } from "../../shared/core/route";
 import { EV } from "../../shared/core/class_words";
 import { ask, nw, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { type Cell, classes, dlabel, S, type Session, type Slot, sjKey, staffName, subjects, subjOf, termCall, WD } from "./state";
+import { type Cell, classes, dlabel, loadTerm, S, type Session, type Slot, sjKey, staffName, subjects, subjName, subjOf, termCall, WD } from "./state";
 import { classCond } from "./cond";
 import { innerTabs } from "./inner";
+import { classLogButton, conflictAsk, saveErr, saveOnce, saveView } from "./log";
+
+const wrap = (app: App) => <T,>(fn: () => Promise<T>) => saveOnce(app, "timetable", fn);
+const call = (app: App, action: string, body: Record<string, unknown>, okMsg = "") => termCall(app, action, body, okMsg, wrap(app));
+/** [바뀐 내역]: 시간표 줄·칸 기록(보기만). 되돌리기가 없으니 닫은 뒤에도 화면 자료는 그대로 — after 는 학기 자료 다시 받기 */
+const logBtn = (app: App) => classLogButton(app, "timetable", () => loadTerm(app, S.termId));
 
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
 let hidePast = false;
@@ -19,24 +28,85 @@ function cellView(c: Cell | undefined, nth = 0): TemplateResult {
   return html`<div class="ttc"><b>${s ? html`<span class="sj" data-sj=${sjKey(s.id)}>${`${s.emoji} ${s.name}`.trim()}</span>` : ""}${s && nth ? html` <span class="nth">${nth}차</span>` : nothing}</b><small>${staffName(c.staff_id)}</small>${c.note ? html`<small>${c.note}</small>` : nothing}</div>`;
 }
 
-/** 칸 하나(반) 고치기: 과목·강사·메모. 저장하면 그 줄 전체를 다시 보낸다. */
+type Row = Slot | Session;
+type Field = "subject_id" | "staff_id" | "note";
+const FIELDS: Field[] = ["subject_id", "staff_id", "note"];
+const FIELD_KO: Record<Field, string> = { subject_id: "과목", staff_id: "강사", note: "메모" };
+const showField = (k: Field, v: unknown): string => (v == null || v === "" ? "" : k === "subject_id" ? subjName(Number(v)) : k === "staff_id" ? staffName(String(v)) : String(v));
+const showCell = (c: Cell | null | undefined): string => (c ? FIELDS.map((k) => showField(k, c[k])).filter(Boolean).join(" · ") : "");
+const withCell = (cells: Cell[], classId: number, c: Cell | null): Cell[] =>
+  [...cells.filter((x) => x.class_id !== classId), ...(c && (c.subject_id || c.staff_id || c.note) ? [c] : [])];
+interface CellResp { ok: boolean; conflict?: boolean; cell: Cell | null; ver: number }
+
+/** 반 칸 하나 저장: 바뀜 칸(과목·강사·메모)마다 from(창을 열 때 본 값)을 같이 보낸다. next = null 이면 칸 비우기.
+ *  그사이 다른 분이 바꿨으면(200 conflict) 충돌 창 → 내 값이면 지금 값을 from 으로 다시. 서버가 돌려준 그 줄의 ver·칸만 화면 자료에 넣는다.
+ *  성적이 있는 칸 비우기(400 has_records)·휴강 회차(400 holiday)·남의 칸(403 not_mine)은 알리고 창을 열어 둔다(false). */
+async function saveCell(app: App, kind: "slot" | "session", row: Row, classId: number, label: string, next: Cell | null): Promise<boolean> {
+  const action = kind === "slot" ? "slotCellSave" : "sessionCellSave";
+  const base = { term_id: S.termId, [kind === "slot" ? "slot_id" : "session_id"]: row.id, class_id: classId };
+  let cur = row.cells.find((x) => x.class_id === classId) ?? null;
+  const apply = (r: CellResp) => { row.ver = r.ver; row.cells = withCell(row.cells, classId, r.cell); cur = r.cell; app.redraw(); };
+  let kept = false;
+  try {
+    await saveOnce(app, "timetable", async () => {
+      if (!next) {
+        if (!cur) return { ok: true };
+        let from: Cell = cur;
+        for (;;) {
+          const r = await api<CellResp>(action, { ...base, remove: true, from });
+          apply(r);
+          if (!r.conflict) return r;
+          if (!r.cell || !(await conflictAsk(`${label} 칸 비우기`, showCell(r.cell), "빈칸"))) { kept = true; return { conflict: true }; }
+          from = r.cell;
+        }
+      }
+      for (const k of FIELDS) {
+        const want = k === "note" ? next.note.trim() : next[k];
+        let from: unknown = cur?.[k] ?? null;
+        if ((from ?? "") === (want ?? "")) continue;
+        for (;;) {
+          const r = await api<CellResp>(action, { ...base, field: k, value: want, from });
+          apply(r);
+          if (!r.conflict) break;
+          const now = r.cell?.[k] ?? null;
+          if ((now ?? "") === (want ?? "")) break;
+          if (!(await conflictAsk(`${label} ${FIELD_KO[k]}`, showField(k, now), showField(k, want)))) { kept = true; break; }
+          from = now;
+        }
+      }
+      return kept ? { conflict: true } : { ok: true };
+    });
+  } catch (e) {
+    toast(saveErr(e), "bad");
+    return false;
+  }
+  if (kept) toast(`${label}: 다른 분 값을 그대로 두었습니다.`);
+  return true;
+}
+
+/** 칸 하나(반) 고치기 창: 과목·강사·메모. 저장 중에는 단추를 막는다(느린 인터넷에서 두 번 눌러 두 번 보내지 않게) */
 function editCell(title: string, cur: Cell | undefined, classId: number, onSave: (c: Cell | null) => Promise<boolean>): void {
   const f: Cell = { class_id: classId, subject_id: cur?.subject_id ?? null, staff_id: cur?.staff_id ?? null, note: cur?.note ?? "" };
   const staff = (S.meta?.staff ?? []).filter((x) => x.active || x.id === f.staff_id);
-  openDialog(title, (close) => html`<div class="db"><div class="form">
+  const st = { busy: false };
+  const run = async (c: Cell | null, close: () => void, redraw: () => void) => {
+    if (st.busy) return;
+    st.busy = true; redraw();
+    const ok = await onSave(c);
+    st.busy = false;
+    if (ok) close(); else redraw();
+  };
+  openDialog(title, (close, redraw) => html`<div class="db"><div class="form">
     <label class="fld"><span>과목</span><select @change=${(e: Event) => { f.subject_id = Number((e.target as HTMLSelectElement).value) || null; }}>
       <option value="">(비움)</option>${subjects().filter((s) => s.active || s.id === f.subject_id).map((s) => html`<option value=${String(s.id)} ?selected=${s.id === f.subject_id}>${s.emoji} ${s.name}</option>`)}</select></label>
     <label class="fld"><span>강사</span><select @change=${(e: Event) => { f.staff_id = (e.target as HTMLSelectElement).value || null; }}>
       <option value="">(비움)</option>${staff.map((s) => html`<option value=${s.id} ?selected=${s.id === f.staff_id}>${s.name}${s.subjects.length ? ` (${s.subjects.join("·")})` : ""}</option>`)}</select></label>
     <label class="fld full"><span>메모</span><input maxlength="200" .value=${f.note} @input=${(e: Event) => { f.note = (e.target as HTMLInputElement).value; }}></label>
   </div></div><div class="df">
-    <button class="btn bad" @click=${async () => { if (await onSave(null)) close(); }}>칸 비우기</button><div class="sp"></div>
+    <button class="btn bad" ?disabled=${st.busy} @click=${() => run(null, close, redraw)}>칸 비우기</button><div class="sp"></div>
     <button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" @click=${async () => { if (await onSave(f)) close(); }}>저장</button></div>`);
+    <button class="btn pri" ?disabled=${st.busy} @click=${() => run({ ...f }, close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`);
 }
-
-const withCell = (cells: Cell[], classId: number, c: Cell | null): Cell[] =>
-  [...cells.filter((x) => x.class_id !== classId), ...(c && (c.subject_id || c.staff_id || c.note) ? [c] : [])];
 
 function editSlot(app: App, s: Slot | null): void {
   const f = { weekday: s?.weekday ?? 6, start_t: s?.start_t ?? "", end_t: s?.end_t ?? "" };
@@ -46,9 +116,9 @@ function editSlot(app: App, s: Slot | null): void {
     <label class="fld"><span>시작</span><input type="time" .value=${f.start_t} @input=${(e: Event) => { f.start_t = (e.target as HTMLInputElement).value; }}></label>
     <label class="fld"><span>끝</span><input type="time" .value=${f.end_t} @input=${(e: Event) => { f.end_t = (e.target as HTMLInputElement).value; }}></label>
   </div></div><div class="df">
-    ${s ? html`<button class="btn bad" @click=${async () => { if (await ask("시간대 삭제", `${WD[s.weekday]} ${s.start_t}~${s.end_t} 줄을 삭제할까요?`, "삭제") && await termCall(app, "slotDelete", { id: s.id }, "삭제했습니다.")) close(); }}>삭제</button>` : nothing}
+    ${s ? html`<button class="btn bad" @click=${async () => { if (await ask("시간대 삭제", `${WD[s.weekday]} ${s.start_t}~${s.end_t} 줄을 삭제할까요?`, "삭제") && await call(app, "slotDelete", { id: s.id }, "삭제했습니다.")) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" @click=${async () => { if (await termCall(app, "slotSave", { id: s?.id, ver: s?.ver, ...f, cells: s?.cells ?? [] }, "저장했습니다.")) close(); }}>저장</button></div>`);
+    <button class="btn pri" @click=${async () => { if (await call(app, "slotSave", { id: s?.id, ver: s?.ver, ...f, cells: s?.cells ?? [] }, "저장했습니다.")) close(); }}>저장</button></div>`);
 }
 
 function batchCreate(app: App): void {
@@ -63,7 +133,7 @@ function batchCreate(app: App): void {
   </div></div><div class="df"><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" @click=${async () => {
       if (days.some((d) => !f.dates[String(d)])) { toast("모든 요일의 날짜를 고르세요.", "bad"); return; }
-      if (await termCall(app, "sessionsFromSlots", f, `${f.week_label} 회차를 만들었습니다.`)) { close(); go(app.ws, "class", String(S.termId), "detail"); }
+      if (await call(app, "sessionsFromSlots", f, `${f.week_label} 회차를 만들었습니다.`)) { close(); go(app.ws, "class", String(S.termId), "detail"); }
     }}>복사 생성하기</button></div>`);
 }
 
@@ -71,14 +141,14 @@ export function summaryMain(app: App): TemplateResult {
   const ed = can(app, "class", "editor");
   const cls = classes();
   const slots = S.term!.slots;
-  return html`${head({ cond: classCond(app), title: "시간표", tabs: innerTabs(app, "timetable"), tab: "summary",
-    actions: ed ? html`<button class="btn" @click=${() => batchCreate(app)}>주차 일괄 생성</button><button class="btn pri" @click=${() => editSlot(app, null)}>+ 시간대 추가</button>` : undefined })}
+  return html`${head({ cond: classCond(app), title: "시간표", tabs: innerTabs(app, "timetable"), tab: "summary", save: saveView(app, "timetable"),
+    actions: html`${logBtn(app)}${ed ? html`<button class="btn" @click=${() => batchCreate(app)}>주차 일괄 생성</button><button class="btn pri" @click=${() => editSlot(app, null)}>+ 시간대 추가</button>` : nothing}` })}
   <div class="content">${slots.length ? html`<div class="gridwrap tbox"><table class="g tt">
     <thead><tr><th class="fx" style="left:0;min-width:110px">요일·시간</th>${cls.map((c) => html`<th style="min-width:130px">${c.name}</th>`)}</tr></thead>
     <tbody>${slots.map((s) => html`<tr>
       <td class="fx ${ed ? "click" : ""}" style="left:0" @click=${() => ed && editSlot(app, s)}><b class=${`wd${s.weekday}`}>${WD[s.weekday]}요일</b><div class="note">${s.start_t}~${s.end_t}</div></td>
       ${cls.map((c) => { const cur = s.cells.find((x) => x.class_id === c.id); return html`<td class=${ed ? "click" : ""}
-        @click=${() => ed && editCell(`${WD[s.weekday]} ${s.start_t} · ${c.name}`, cur, c.id, (n) => termCall(app, "slotSave", { ...s, cells: withCell(s.cells, c.id, n) }, "저장했습니다."))}>${cellView(cur)}</td>`; })}
+        @click=${() => ed && editCell(`${WD[s.weekday]} ${s.start_t} · ${c.name}`, cur, c.id, (n) => saveCell(app, "slot", s, c.id, `${WD[s.weekday]} ${s.start_t} ${c.name}`, n))}>${cellView(cur)}</td>`; })}
     </tr>`)}</tbody></table></div>` : html`<div class="card"><div class="empty">시간대가 없습니다. ${ed ? "‘+ 시간대 추가’로 요일·시간을 넣으세요." : ""}</div></div>`}
     <div class="note" style="margin-top:8px">칸을 누르면 과목·강사를 고칩니다. 요일·시간 칸을 누르면 시간을 고치거나 지웁니다.</div></div>`;
 }
@@ -95,7 +165,7 @@ function editSession(app: App, s: Session | null, kind: "class" | "holiday"): vo
     <label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.important} @change=${(e: Event) => { f.important = (e.target as HTMLInputElement).checked; }}>중요 표시</label>
     ${f.kind === "class" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.mock} @change=${(e: Event) => { f.mock = (e.target as HTMLInputElement).checked; }}>${EV} 회차(성적 입력에 ‘${EV} 원점수’ 칸이 생깁니다. ${wsName(app)} 모의고사는 모의고사에서 넣습니다)</label>` : nothing}
   </div></div><div class="df">
-    ${s ? html`<button class="btn bad" @click=${async () => { if (await ask("회차 삭제", `${dlabel(s.on_date)} ${s.start_t} 줄을 삭제할까요?`, "삭제") && await termCall(app, "sessionDelete", { id: s.id }, "삭제했습니다.")) close(); }}>삭제</button>` : nothing}
+    ${s ? html`<button class="btn bad" @click=${async () => { if (await ask("회차 삭제", `${dlabel(s.on_date)} ${s.start_t} 줄을 삭제할까요?`, "삭제") && await call(app, "sessionDelete", { id: s.id }, "삭제했습니다.")) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" @click=${async () => { if (await saveSession(app, s, f)) close(); }}>저장</button></div>`);
 }
@@ -111,7 +181,7 @@ async function saveSession(app: App, s: Session | null, f: Record<string, unknow
     if (pick === null) return false;
     rename = pick;
   }
-  return await termCall(app, "sessionSave", { id: s?.id, ver: s?.ver, ...f, cells: s?.cells ?? [], rename_week: rename },
+  return await call(app, "sessionSave", { id: s?.id, ver: s?.ver, ...f, cells: s?.cells ?? [], rename_week: rename },
     rename ? `저장했습니다. 같은 주차 회차 ${same.length}개도 '${now || "(빈 이름)"}'(으)로 바꿨습니다.` : "저장했습니다.");
 }
 
@@ -142,8 +212,8 @@ export function detailMain(app: App): TemplateResult {
     const k = `${c.class_id}:${c.subject_id}`;
     nth.set(`${s.id}:${c.class_id}`, (cnt[k] = (cnt[k] ?? 0) + 1));
   }
-  return html`${head({ cond: classCond(app), title: "시간표", tabs: innerTabs(app, "timetable"), tab: "detail", chips: html`<span class="chip">${S.term!.sessions.filter((s) => s.kind === "class").length}회차</span>`,
-    actions: html`<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${hidePast} @change=${(e: Event) => { hidePast = (e.target as HTMLInputElement).checked; app.redraw(); }}>지난 회차 숨기기</label>
+  return html`${head({ cond: classCond(app), title: "시간표", tabs: innerTabs(app, "timetable"), tab: "detail", save: saveView(app, "timetable"), chips: html`<span class="chip">${S.term!.sessions.filter((s) => s.kind === "class").length}회차</span>`,
+    actions: html`${logBtn(app)}<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${hidePast} @change=${(e: Event) => { hidePast = (e.target as HTMLInputElement).checked; app.redraw(); }}>지난 회차 숨기기</label>
       ${ed ? html`<button class="btn" @click=${() => batchCreate(app)}>주차 일괄 생성</button><button class="btn" @click=${() => editSession(app, null, "holiday")}>+ 휴강 추가</button>
       <button class="btn pri" @click=${() => editSession(app, null, "class")}>+ 회차 추가</button>` : nothing}` })}
   <div class="content">${rows.length ? html`<div class="gridwrap tbox"><table class="g tt">
@@ -157,7 +227,7 @@ export function detailMain(app: App): TemplateResult {
         <td class=${ed ? "click" : ""} @click=${rowEdit}>${s.kind === "holiday" ? "" : `${s.start_t}~${s.end_t}`}</td>
         ${s.kind === "holiday" ? html`<td colspan=${cls.length} class="holnote ${ed ? "click" : ""}" @click=${rowEdit}>${s.note || "휴강"}</td>`
           : cls.map((c) => { const cur = s.cells.find((x) => x.class_id === c.id); return html`<td class=${ed || (cur && score) ? "click" : ""}
-            @click=${() => ed ? editCell(`${dlabel(s.on_date)} ${s.start_t} · ${c.name}`, cur, c.id, (n) => termCall(app, "sessionSave", { ...s, cells: withCell(s.cells, c.id, n) }, "저장했습니다."))
+            @click=${() => ed ? editCell(`${dlabel(s.on_date)} ${s.start_t} · ${c.name}`, cur, c.id, (n) => saveCell(app, "session", s, c.id, `${dlabel(s.on_date)} ${s.start_t} ${c.name}`, n))
               : cur && score && go(app.ws, "class", String(S.termId), "input", String(s.id), String(c.id))}>${cellView(cur, nth.get(`${s.id}:${c.id}`))}</td>`; })}
       </tr>`;
     })}</tbody></table></div>` : html`<div class="card"><div class="empty">회차가 없습니다. ${ed ? "‘주차 일괄 생성’으로 요약 틀을 날짜에 복사하거나 ‘+ 회차 추가’를 쓰세요." : ""}</div></div>`}

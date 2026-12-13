@@ -1,0 +1,9 @@
+{
+  "files": {
+    "docs/진행/기존사이트_기준커밋.json": "{\n  \"about\": \"옛 저장소 AI-aca/\u0059\u0053\u0049\u0045 의 기준\",\n  \"sites\": [ { \"repo\": \"AI-aca/\u0059\u0053\u0049\u0045\" } ]\n}\n"
+  },
+  "baseline": {
+    "files": {}
+  },
+  "expect": "[repo]"
+}

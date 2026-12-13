@@ -1,0 +1,9 @@
+{
+  "files": {
+    "tests/server/p_test.ts": "const phone = \"\u0030\u0031\u0030\u002d\u0030\u0034\u0038\u0032\u002d\u0037\u0033\u0039\u0031\";\n"
+  },
+  "baseline": {
+    "files": {}
+  },
+  "expect": "전화"
+}

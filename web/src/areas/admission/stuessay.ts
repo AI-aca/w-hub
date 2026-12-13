@@ -4,11 +4,12 @@
 //   최종 제출(원본 🚀): 지원학교 문항이 모두 써졌는지 → 두 번 묻기(1차·최종 경고) → 저장하지 않은 고친 글을 먼저 저장하고 제출(서버 한 번, 막히면 둘 다 안 됨).
 //   규칙(선생님 잠금·최종 제출·덮어쓰기)은 서버가 정한다. 화면은 같은 말을 미리 보여 줄 뿐이다.
 import { html, nothing, type TemplateResult } from "lit-html";
-import { ask, errMsg, leavingPage, toast, ymd } from "../../shared/ui/ui";
+import { ask, dt, errMsg, leavingPage, toast, ymd } from "../../shared/ui/ui";
 import { charCount, questionLimit, SPLIT_MARK } from "./essaywords";
 import { chips, type Home, loadHome, redraw, rowCard, sapi, ST } from "./studentpage";
 import { editPage } from "./stuedit";
 import { essayFileName, printAs } from "./print";
+import type { SaveSt } from "../../shared/ui/save_state";
 import "./essay.css";
 
 export const SPLIT = SPLIT_MARK;
@@ -25,7 +26,9 @@ export interface Resp {
 }
 export interface Item { key: string; school: string; label: string; q: Q | null; old: boolean }
 /** 쓰는 창 상태: 고친 글(문항 열쇠 → 글)은 이 창 메모리에만, 메모 초안, 오른쪽 탭 */
-export const P = { data: null as Resp | null, err: "", key: "", texts: {} as Record<string, string>, memo: null as string | null, busy: "", side: "fb" as "fb" | "check" | "annot" };
+export const P = { data: null as Resp | null, err: "", key: "", texts: {} as Record<string, string>, memo: null as string | null, busy: "", side: "fb" as "fb" | "check" | "annot",
+  /** 저장 표시(공용 saveState): 서버가 답한 뒤에만 saved · 거절(잠금 등)·끊김이면 failed(고친 글은 화면에 남음) */
+  st: "" as SaveSt, stMsg: "" };
 
 const k2 = (s: string, l: string) => `${s}|${l}`;
 export function items(): Item[] {
@@ -55,10 +58,10 @@ export async function load(): Promise<void> {
   try {
     P.data = await sapi<Resp>("stuEssayGet"); P.err = "";
     if (!items().some((i) => i.key === P.key)) P.key = items()[0]?.key ?? "";
-  } catch (e) { P.err = errMsg(e); }
+  } catch (e) { if (P.data) toast(errMsg(e), "bad"); else P.err = errMsg(e); } // 이미 연 글이 있으면 끊겨도 쓰던 화면을 지우지 않는다
   redraw();
 }
-export function openPage(page: "edit" | "view"): void { ST.page = page; P.data = null; P.err = ""; redraw(); scrollTo(0, 0); void load(); }
+export function openPage(page: "edit" | "view"): void { ST.page = page; P.data = null; P.err = ""; P.st = ""; P.stMsg = ""; redraw(); scrollTo(0, 0); void load(); }
 export async function closePage(): Promise<void> {
   if (dirty() && !(await ask("저장하지 않은 글이 있습니다", "저장하지 않은 고친 글(또는 메모)이 있습니다. 닫으면 이 화면에서 사라집니다. 그래도 닫으시겠습니까?", "닫기"))) return;
   P.texts = {}; P.memo = null; ST.page = ""; redraw(); void loadHome();
@@ -77,7 +80,7 @@ export function essayHome(h: Home): TemplateResult {
 }
 
 export function essayPage(): TemplateResult {
-  if (P.err) return html`<div class="card"><div class="empty" role="alert">${P.err}</div></div>`;
+  if (P.err && !P.data) return html`<div class="card"><div class="empty" role="alert">${P.err}</div></div>`;
   if (!P.data) return html`<div class="loading">불러오는 중…</div>`;
   return ST.page === "view" ? viewer(P.data) : editPage(P.data);
 }
@@ -90,7 +93,7 @@ function viewer(d: Resp): TemplateResult {
       <button class="btn pri" @click=${() => printAs(fname)}>인쇄·PDF로 저장</button></div>
     <div class="ev-page">
       <h1 class="ev-title">${d.student.name} 학생의 자기소개서</h1>
-      <div class="ev-meta">지원학교 <b>${d.target || "미정"}</b> · 입시 ${d.school_year}학년도 · ${ymd(new Date().toISOString())} 기준</div>
+      <div class="ev-meta">지원학교 <b>${d.target || "미정"}</b> · 입시 ${d.school_year}학년도 · ${dt(ymd(new Date().toISOString()))} 기준</div>
       ${qs.length ? qs.map((q) => {
         const t = saved(k2(d.target, q.label)), parts = q.details.length && t.includes(SPLIT) ? splitParts(t, q.details.length) : null;
         return html`<section class="ev-q"><h2>[${q.label}]</h2>${q.content ? html`<div class="ev-prompt">${q.content}</div>` : nothing}
@@ -103,6 +106,8 @@ function viewer(d: Resp): TemplateResult {
 type SaveResp = { ok: boolean; saved?: number; status?: string; conflict?: { writer: string } };
 const lockMsg = (e: unknown) => ((e as { code?: string }).code === "PS_TEACHER_LOCKED"
   ? "🔒 선생님이 자기소개서를 잠가서 저장되지 않았습니다. 작성한 글은 화면에 그대로 있습니다. 필요하면 복사해 두세요. (잠금이 풀리면 다시 저장할 수 있습니다.)" : errMsg(e));
+/** 서버가 답하고 거절(잠금·최종 제출 등)했을 때만 다시 불러온다. 연결 끊김·시간 초과(status 0)면 쓰던 글과 [저장 안 됨] 다시 시도를 그대로 둔다 */
+const refusal = (e: unknown): boolean => ((e as { status?: number }).status ?? 0) > 0;
 const OVERWRITE = "이 창을 연 뒤에 다른 사람(학생 또는 선생님)이 이 학생의 자소서를 먼저 저장했습니다. 지금 저장하면 이 화면의 글이 최신본이 됩니다(먼저 저장된 글은 과거 버전 목록에 남습니다). 그래도 저장하시겠습니까? [취소]를 누르면 저장하지 않습니다.";
 
 /** 저장하기(원본 학생 저장): 문항별 상태 보고 → 확인 → 저장(먼저 저장된 글이 있으면 다시 묻기) */
@@ -118,17 +123,20 @@ export async function save(): Promise<void> {
   if (!its.length) { toast("⚠️ 수정한 문항이 없거나 모두 빈 칸이어서 저장할 항목이 없습니다."); return; }
   if (!(await askLines("자소서 저장", lines, "위 상태로 최종 저장하시겠습니까?", "저장"))) return;
   const body = { base: d.base, items: its.map((i) => ({ school: i.school, label: i.label, content: toSave(i) })) };
-  P.busy = "save"; redraw();
+  P.busy = "save"; P.st = "saving"; P.stMsg = ""; redraw();
   try {
     let r = await sapi<SaveResp>("stuEssaySave", body);
     if (!r.ok && r.conflict) {
+      P.st = ""; redraw(); // 묻는 동안은 '저장 중'이 아니다
       if (!(await ask("다른 사람이 먼저 저장했습니다", `⚠️ ${OVERWRITE}`, "그래도 저장"))) return;
+      P.st = "saving"; redraw();
       r = await sapi<SaveResp>("stuEssaySave", { ...body, force: true });
     }
     for (const i of all) delete P.texts[i.key];
+    P.st = "saved";
     toast("전체 문항의 저장이 성공적으로 완료되었습니다.", "ok");
     await load();
-  } catch (e) { toast(lockMsg(e), "bad"); await load(); } finally { P.busy = ""; redraw(); }
+  } catch (e) { P.st = "failed"; P.stMsg = lockMsg(e); toast(P.stMsg, "bad"); if (refusal(e)) await load(); } finally { P.busy = ""; redraw(); }
 }
 
 /** 모든 문항을 최종본으로 제출하기(원본 #btn-submit-ps-final) */
@@ -141,17 +149,20 @@ export async function submit(): Promise<void> {
   if (!(await ask("최종 제출 — 최종 경고", "🚨 [최종 경고] 정말로 자소서의 ⚠️'모든 문항'⚠️을 작성 및 수정이 불가능한 '최종본'으로 일괄 제출하는 것이 확실합니까?", "최종 제출"))) return;
   const ch = items().filter((i) => changed(i.key) && !blank(text(i.key)));
   const body = { base: d.base, items: ch.map((i) => ({ school: i.school, label: i.label, content: toSave(i) })) };
-  P.busy = "submit"; redraw();
+  P.busy = "submit"; P.st = "saving"; P.stMsg = ""; redraw();
   try {
     let r = await sapi<SaveResp>("stuEssaySubmit", body);
     if (!r.ok && r.conflict) {
+      P.st = ""; redraw();
       if (!(await ask("다른 사람이 먼저 저장했습니다", `⚠️ ${OVERWRITE} (저장한 뒤 바로 최종 제출합니다)`, "그래도 저장·제출"))) return;
+      P.st = "saving"; redraw();
       r = await sapi<SaveResp>("stuEssaySubmit", { ...body, force: true });
     }
     for (const i of items()) delete P.texts[i.key];
+    P.st = "saved";
     toast(`${r.saved ? `제출 전에 수정한 글(${r.saved}개 문항)을 먼저 저장했습니다. ` : ""}성공적으로 최종 제출 처리되어 자기소개서 편집창이 잠겼습니다.`, "ok");
     await load(); void loadHome();
-  } catch (e) { toast(lockMsg(e), "bad"); await load(); } finally { P.busy = ""; redraw(); }
+  } catch (e) { P.st = "failed"; P.stMsg = lockMsg(e); toast(P.stMsg, "bad"); if (refusal(e)) await load(); } finally { P.busy = ""; redraw(); }
 }
 
 /** 메모 저장(원본 saveMemo — 학생만) */

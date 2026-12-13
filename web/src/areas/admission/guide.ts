@@ -10,10 +10,10 @@ import { head } from "../../shell/layout";
 
 type Item = TemplateResult | string;
 const sec = (t: string, items: Item[], warn?: string) => html`<div class="card" style="margin-bottom:12px"><div class="cb">
-  <h2 style="font-size:16px;margin:0 0 8px">${t}</h2>
+  <h2 style="font-size:14px;margin:0 0 8px">${t}</h2>
   <ul style="margin:0;padding-left:20px;line-height:1.85">${items.map((x) => html`<li style="margin:3px 0">${x}</li>`)}</ul>
   ${warn ? html`<div class="callout al-in" role="note" style="margin:10px 0 0">${warn}</div>` : nothing}</div></div>`;
-const part = (t: string) => html`<h2 style="font-size:18px;margin:18px 0 10px;padding-left:10px;border-left:4px solid var(--brand)">${t}</h2>`;
+const part = (t: string) => html`<h2 style="font-size:14px;font-weight:800;margin:18px 0 10px;padding:4px 0 4px 10px;border-left:4px solid var(--brand)">${t}</h2>`;
 const c = (t: string) => html`<code>${t}</code>`;
 
 export function guideMain(app: App): TemplateResult {
@@ -107,7 +107,7 @@ export function guideMain(app: App): TemplateResult {
       ${sec("6. 설정 (왼쪽 입시 설정 화면)", [
         html`<b>목표 점수와 구간 기준:</b> 목표 점수와 지원 구간별 점수·문구를 바꿉니다. 마지막 줄은 나머지 전부입니다.`,
         html`<b>AI 지시문 편집:</b> 단계별 지시문을 고칠 수 있고, 저장할 때마다 새 버전으로 남아 ${c("이전 버전으로 되돌리기")}나 버전 이력의 옛 버전으로 되돌릴 수 있습니다. 진단 결과가 달라질 수 있으니 수정 후 한 명으로 먼저 확인하세요.`,
-        html`<b>주의:</b> "조언" 지시문은 내용에 학기별 계획 자리 표시 {{PLAN}}가 들어 있을 때만 쓰입니다. 그렇지 않으면 조언은 건너뛰고 진단(점수)만 저장합니다.`,
+        html`<b>주의:</b> "조언" 지시문은 내용에 학기별 계획 자리 표시 ${c("{{PLAN}}")}가 들어 있을 때만 쓰입니다(자리 표시는 설정 화면의 안내를 따라 글자 그대로 넣습니다). 그렇지 않으면 조언은 건너뛰고 진단(점수)만 저장합니다.`,
         html`<b>과학고별 자소서 문항:</b> 학교마다 문항(항목명·문항 내용·글자수)과 소문항(${c("상세 추가")})을 정하고 ${c("자소서 문항 저장")}을 누릅니다. 적용 학년도를 비우면 모든 학년도에 쓰입니다. 항목명을 바꾸면 학생이 이미 쓴 글은 옛 항목명에 남습니다.`,
         html`<b>문자 추가 안내:</b> ${c("문자")}로 복사하는 문구 가운데에 들어갈 글을 넣고 ${c("설정 저장")}을 누릅니다.`,
         "센터 목록은 관리 › 센터·학교·강사, 학생 숨기기는 학생 화면의 보관으로 합니다. 비밀번호는 없습니다(구글 로그인)."])}

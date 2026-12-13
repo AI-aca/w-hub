@@ -1,5 +1,7 @@
-// 모의고사 화면 상태: 시험 목록·열어 둔 시험·함께 보는 중·5초마다 새 입력 확인(원본 examRev·ping, B-61·B-62).
+// 모의고사 화면 상태: 시험 목록·열어 둔 시험·조건 줄(센터·학년·과거 자료 보기·학생)·함께 보는 중·5초마다 새 입력 확인(원본 examRev·ping, B-61·B-62).
 // 계산은 하지 않는다 — 결과는 shared/core/mock_calc(서버와 같은 파일)로 그때그때 낸다.
+// 조건 줄의 센터·학년·과거 자료 보기는 '보이는 줄'만 거른다. 석차·백분위·평균·성적표 기본 평균은 늘 시험 전체(전 센터·과거 자료·보존용 기록 포함)로 계산한다(calcOf).
+// 다른 분 입력 반영: 5초 확인(mockRev)에서 변경 번호가 바뀌면 바뀐 응시 줄만 받는다(mockChanged — 내신 naesinChanged 와 같은 방식).
 import { api, token } from "../../shared/core/api";
 import { calc, type Calc, type MockExam, type Num } from "../../shared/core/mock_calc";
 import { errMsg, every } from "../../shared/ui/ui";
@@ -23,11 +25,19 @@ export interface Exam {
   revs: Record<Subj, number>; updated_at: string; updated_by: string; updated_by_name?: string;
 }
 export interface Sheet { exam: Exam; items: Record<Subj, Item[]>; cutoffs: Cutoff[]; takers: Taker[] }
+/** mockChanged 응답: 처음·전체(full) = 시험 한 장, 아니면 바뀐 줄만 */
+interface Changed extends Partial<Sheet> { full: boolean; at: string; ver?: number; revs?: Record<Subj, number>; removed?: number[]; exam?: Exam }
 
 export const M = {
   ws: "", list: null as ExamRow[] | null, err: "", year: 0,
   id: 0, sheet: null as Sheet | null, sheetErr: "", loadingId: 0,
-  viewers: [] as string[], fresh: "", showPast: false, center: "",
+  viewers: [] as string[], fresh: "",
+  /** 조건 줄(주소 ?c=센터 이름 · g=학년(none = 학년 미입력) · p=1 과거 자료 보기 · s=학생). 화면을 옮겨도 이어진다 */
+  center: "", grade: "", showPast: false, stu: "",
+  /** 한 화면 안의 갈래(4줄 탭, 주소 v·m): 성적 입력 수학만·과학만·전체 · 성적 추이 학생·반·센터 */
+  view: "math" as Subj | "all", mode: "stu" as "stu" | "class" | "center",
+  /** 바뀐 줄만 받기의 기준 시각(서버가 준 at) */
+  at: "",
   stop: null as null | (() => void),
   /** 5초 확인이 돌고 있는 시험(0 = 멈춤). 다른 메뉴로 갔다 돌아오면 화면이 다시 켠다(ensureWatch) */
   watchId: 0,
@@ -39,16 +49,30 @@ export const busy = (): boolean => G.inflight > 0;
 token.onChange(() => { M.stop?.(); M.stop = null; M.watchId = 0; });
 export function reset(ws: string): void {
   M.stop?.();
-  Object.assign(M, { ws, list: null, err: "", year: 0, id: 0, sheet: null, sheetErr: "", loadingId: 0, viewers: [], fresh: "", showPast: false, center: "", stop: null, watchId: 0 });
+  Object.assign(M, { ws, list: null, err: "", year: 0, id: 0, sheet: null, sheetErr: "", loadingId: 0, viewers: [], fresh: "", center: "", grade: "", showPast: false, stu: "", view: lastView(), mode: "stu", at: "", stop: null, watchId: 0 });
   G = syncGuard();
 }
+
+/** 주소 조건 ↔ 상태(기본값은 주소에 적지 않음) */
+export const qOf = (): Record<string, string | number> => ({ c: M.center, g: M.grade, p: M.showPast ? 1 : 0, s: M.stu, v: M.view === "math" ? "" : M.view, m: M.mode === "stu" ? "" : M.mode });
+export function applyQ(q: Record<string, string>): void {
+  M.center = q.c ?? ""; M.grade = GRADES.includes(q.g ?? "") || q.g === "none" ? q.g : ""; M.showPast = q.p === "1"; M.stu = q.s ?? "";
+  M.view = q.v === "sci" || q.v === "all" || q.v === "math" ? q.v : lastView();
+  if (q.v) rememberView(M.view);
+  M.mode = q.m === "class" || q.m === "center" ? q.m : "stu";
+}
+/** 성적 입력 보기 갈래는 이 브라우저에 기억(주소에 없을 때 쓰는 값) */
+const VKEY = "whub.mock.view";
+function lastView(): Subj | "all" { try { const v = localStorage.getItem(VKEY); return v === "sci" || v === "all" ? v : "math"; } catch { return "math"; } }
+export function rememberView(v: Subj | "all"): void { try { localStorage.setItem(VKEY, v); } catch { /* 저장 불가 브라우저 */ } }
 
 export async function loadList(app: App): Promise<void> {
   try { M.list = (await api<{ rows: ExamRow[] }>("mockList")).rows; M.err = ""; } catch (e) { M.err = errMsg(e); M.list = []; }
   app.redraw();
 }
 
-/** keep: 화면을 비우지 않고 다시 받는다(다른 사람이 넣은 점수 반영, 저장 실패 뒤).
+const sheetOf = (r: Changed): Sheet => ({ exam: r.exam!, items: r.items!, cutoffs: r.cutoffs!, takers: r.takers! });
+/** keep: 화면을 비우지 않고 다시 받는다(저장 실패 뒤·문항 줄 바뀜 등). 시험 한 장 전체(mockChanged 처음 받기 = mockGet 과 같은 시험 + 기준 시각).
  *  늦게 온 응답이 더 새 값을 덮지 않게(원본 reloadExam L652~L677 과 같은 목적): 받는 사이에 내 저장이 있었거나 저장 중이면 그 응답은 버리고,
  *  저장이 끝난 뒤 한 번 더 받는다. 더 나중에 시작한 받기가 있으면 앞 응답도 버린다. */
 export async function loadSheet(app: App, id: number, keep = false): Promise<void> {
@@ -56,27 +80,48 @@ export async function loadSheet(app: App, id: number, keep = false): Promise<voi
   const t = G.begin();
   if (!keep) { M.sheet = null; M.sheetErr = ""; }
   try {
-    const s = await api<Sheet>("mockGet", { id });
+    const r = await api<Changed>("mockChanged", { id });
     const f = t.fresh(keep && !!M.sheet); // 받는 사이 내 저장이 끼었으면 이 응답은 옛 값일 수 있음 → 버리고 다시(저장 중이면 저장이 끝난 뒤)
     if (f === "stale" || M.loadingId !== id) return;
     if (f === "later") { void loadSheet(app, id, true); return; }
-    M.sheet = s; M.id = id; M.sheetErr = "";
+    M.sheet = sheetOf(r); M.at = r.at; M.id = id; M.sheetErr = "";
   } catch (e) { if (t.fresh(false) === "use" && M.loadingId === id) M.sheetErr = errMsg(e); }
   watch(app, id); // 다시 그리기 전에 켬: 그리기는 바로 돌아 ensureWatch 가 '멈춤'으로 보고 한 번 더 받던 것을 막음(내신 state.ts 와 같음)
   app.redraw();
 }
 
-/** 내 저장(칸·붙여넣기·학년)을 감싼다: 저장 번호를 올리고, 끝난 뒤 미뤄 둔 다시 받기를 한다 */
+/** 다른 분이 바꾼 줄만 받아 합친다(mockChanged). 문항 줄이 바뀐 경우 등은 서버가 시험 한 장 전체를 준다(full). 늦은 응답은 loadSheet 와 같은 규칙으로 버린다 */
+export async function syncSheet(app: App, id: number): Promise<void> {
+  const s0 = M.sheet;
+  if (!s0 || M.id !== id || !M.at) { await loadSheet(app, id, true); return; }
+  const t = G.begin();
+  let r: Changed;
+  try { r = await api<Changed>("mockChanged", { id, since: M.at, ver: s0.exam.ver }); } catch { return; }
+  const f = t.fresh(true);
+  if (f === "stale" || M.id !== id || !M.sheet) return;
+  if (f === "later") { void syncSheet(app, id); return; }
+  const s = M.sheet;
+  if (r.full) M.sheet = sheetOf(r);
+  else {
+    const gone = new Set(r.removed ?? []), got = new Map((r.takers ?? []).map((x) => [x.id, x]));
+    const takers = s.takers.filter((x) => !gone.has(x.id) && !got.has(x.id)).concat([...got.values()]).sort((a, b) => a.id - b.id);
+    M.sheet = r.exam ? { exam: r.exam, items: r.items ?? s.items, cutoffs: r.cutoffs ?? s.cutoffs, takers } : { ...s, exam: { ...s.exam, revs: r.revs ?? s.exam.revs }, takers };
+  }
+  M.at = r.at;
+  app.redraw();
+}
+
+/** 내 저장(칸·붙여넣기·학년·설정)을 감싼다: 저장 번호를 올리고, 끝난 뒤 미뤄 둔 다시 받기를 한다 */
 export async function saving<T>(app: App, fn: () => Promise<T>): Promise<T> {
-  return await G.saving(fn, () => { if (M.id) void loadSheet(app, M.id, true); });
+  return await G.saving(fn, () => { if (M.id) void syncSheet(app, M.id); });
 }
 
 /** 화면에 들어올 때마다: 이 시험의 5초 확인이 멈춰 있으면(다른 메뉴에 다녀옴) 새로 받고 다시 켠다 */
 export function ensureWatch(app: App, id: number): void {
-  if (M.watchId !== id && M.sheet && M.id === id && M.loadingId === id) { M.watchId = id; void loadSheet(app, id, true); }
+  if (M.watchId !== id && M.sheet && M.id === id && M.loadingId === id) { M.watchId = id; void syncSheet(app, id).then(() => watch(app, id)); }
 }
 
-/** 5초마다 변경 번호 확인 + 함께 보는 중 신호. 다른 사람이 바꿨으면 다시 받는다(쓰던 칸은 drafts 가 지킨다). 다른 시험·다른 화면으로 가면 멈춘다. */
+/** 5초마다 변경 번호 확인 + 함께 보는 중 신호. 다른 사람이 바꿨으면 바뀐 줄만 받는다(쓰던 칸은 drafts 가 지킨다). 다른 시험·다른 메뉴로 가면 멈춘다. */
 function watch(app: App, id: number): void {
   M.stop?.();
   M.watchId = id;
@@ -87,10 +132,16 @@ function watch(app: App, id: number): void {
     const changed = !!s && (r.ver !== s.exam.ver || r.revs.math !== s.exam.revs.math || r.revs.sci !== s.exam.revs.sci);
     const vChanged = r.viewers.join() !== M.viewers.join();
     M.viewers = r.viewers;
-    if (changed) { M.fresh = "다른 분이 입력한 내용을 반영했습니다"; await loadSheet(app, id, true); return false; }
+    if (changed) { M.fresh = "다른 분이 입력한 내용을 반영했습니다"; await syncSheet(app, id); return true; }
     if (vChanged) app.redraw();
     return true;
   });
+}
+
+/** 내가 저장해서 오른 시험 ver 는 내 화면에도 반영(하나만 올랐을 때만 — 그사이 다른 분 저장이 끼었으면 5초 확인이 다시 받는다) */
+export function myVer(v: number | undefined): void {
+  const s = M.sheet;
+  if (s && v != null && v === s.exam.ver + 1) s.exam.ver = v;
 }
 
 /** 계산 파일 입력(서버 lib/mock_data.ts toCalc 와 같은 모양: 이름 칸 = #응시 줄 번호) */
@@ -103,9 +154,17 @@ export function toCalc(s: Sheet): MockExam {
   };
 }
 const memo = new WeakMap<Sheet, Calc>();
+/** 계산은 늘 시험 전체 응시 줄로(조건 줄로 거르지 않음) */
 export function calcOf(s: Sheet): Calc { let k = memo.get(s); if (!k) { k = calc(toCalc(s)); memo.set(s, k); } return k; }
 export const dropCalc = (s: Sheet) => memo.delete(s);
 
-/** 보존용 기록·과거 자료용 센터 줄은 '과거 자료용 센터 보기'를 켤 때만 보인다(계산에는 늘 들어간다, INV-04) */
-export const visible = (t: Taker): boolean => M.showPast || (!t.keep && t.center_kind !== "past");
+export const isPast = (t: Taker): boolean => t.keep || t.center_kind === "past";
+/** 보존용 기록·과거 자료용 센터 줄은 '과거 자료 보기'를 켤 때만 보인다(계산에는 늘 들어간다, INV-04) */
+export const visible = (t: Taker): boolean => M.showPast || !isPast(t);
+/** 조건 줄의 학년 고르기에 맞는지(none = 학년 미입력) */
+export const gradeOk = (g: string): boolean => !M.grade || (M.grade === "none" ? !g : g === M.grade);
+/** 화면에 보일 줄: 과거 자료 보기 · 센터 · 학년(조건 줄). 계산 입력은 거르지 않는다 */
+export const shown = (t: Taker): boolean => visible(t) && (!M.center || t.center === M.center) && gradeOk(t.grade);
 export const labelOf = (t: Taker): string => t.keep ? (t.name || "보존용 기록") : t.name + (t.name_no > 0 ? String(t.name_no) : "");
+/** 학생 고르기 값(주소 s): 명부 학생은 학생 번호(성적 추이와 같은 값), 보존용 기록은 't응시 줄 번호' */
+export const stuKey = (t: Taker): string => t.student_id ?? `t${t.id}`;

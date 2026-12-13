@@ -59,7 +59,7 @@ export async function handle(req: Request): Promise<Response> {
   let body: Record<string, unknown>;
   try {
     const text = await req.text();
-    if (text.length > 1_000_000) throw new Error("too big");
+    if (text.length > 7_500_000) throw new Error("too big"); // 5MB 우수자 이미지(Base64 ~6.7MB) 수용 (항목 99)
     body = JSON.parse(text);
     if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("not object");
   } catch (_) {

@@ -1,0 +1,9 @@
+{
+  "files": {
+    "docs/새문서.md": "목표 대학: \uc5f0\uc138대 의예과\n"
+  },
+  "baseline": {
+    "files": {}
+  },
+  "expect": "기관2"
+}

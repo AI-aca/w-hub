@@ -1,0 +1,367 @@
+// 4회차 PR 4-B 화면 시험(실전특강 평가 묶음 7화면): 조건 줄로 옮긴 고르기(회차·반·차수·학생·교사) · 공용 입력 표(Enter·화살표 이동) · 한국어 칸 이름 ·
+// [바뀐 내역](성적 입력 = 그 회차·반 · 되돌리기는 성적 편집) · 학생 상세 링크 · 입력 현황 [내 칸만] · 평가 대시보드 커트라인 바로가기·지망 칸 저장(from·충돌 창) ·
+// 학생 리포트 총평 칸 저장(from·충돌 창·담당 강사 403 안내)·작업공간 이름 · 담당 강사 남의 칸 잠금·서버 거절 안내 · 4-A 검수 낮음 2건(반 0 → 커트라인 다시 읽기, 409 뒤 저장 표시).
+// 자료는 서버 기능으로 넣는다(가상 자료, 실제 학생 아님). 파일마다 DB 를 비우고(resetDb) 스스로 만든다.
+// SHOTS_4B=<폴더> 이면 마지막 시험이 평가 7화면을 1440·1280·390 너비로 찍는다(사람이 눈으로 확인하는 사진).
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { loginAs, prepare, resetDb } from "./fixtures";
+import { API, SIGN, WEB } from "./urls";
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(resetDb);
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+const S: J = {};
+const dlg = (page: Page) => page.locator("dialog[open]");
+const conflictBox = (page: Page) => page.locator("dialog[open]", { has: page.getByTestId("class-conflict") });
+const savest = (page: Page) => page.locator(".hsave .savest");
+const T1 = "t4b1@test.kr";
+const T2 = "t4b2@test.kr"; // 성적 열람 전용 · 가상강사이와 연결
+const side = (page: Page) => page.getByLabel("실전특강 화면");
+
+async function token(rq: APIRequestContext, email: string): Promise<string> {
+  const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(email)}`)).text();
+  return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
+}
+async function call(rq: APIRequestContext, action: string, body: J = {}): Promise<J> {
+  const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: S.owner, ws: "weiz", ...body } })).json();
+  if (j.ok === false) throw new Error(`${action}: ${j.error}`);
+  return j;
+}
+/** 화면이 보낸 서버 동작(이름·내용)을 모은다 */
+function spy(page: Page): J[] {
+  const got: J[] = [];
+  page.on("request", (r) => { if (r.url() === API && r.method() === "POST") { const b = r.postDataJSON() as J | null; if (b?.action) got.push(b); } });
+  return got;
+}
+const res = (page: Page, action: string) => page.waitForResponse((r) => (r.request().postDataJSON() as J | null)?.action === action);
+async function as(page: Page, email: string, name: string, path: string): Promise<void> {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, email, name);
+  await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
+  await page.goto(`/#/weiz/class/${S.term}/${path}`);
+}
+const owner = (page: Page, path: string) => as(page, "owner@test.kr", "원장", path);
+
+test("준비: 가상 과정·반·강사·학생·평가 회차 3주·성적을 서버 기능으로 넣기", async ({ request }) => {
+  S.owner = await token(request, "owner@test.kr");
+  await token(request, T1);
+  await call(request, "userSave", { email: T1, name: "가상강사일", status: "approved",
+    memberships: [{ workspace_id: "weiz", area: "scores_weekly", role: "editor" }, { workspace_id: "weiz", area: "students", role: "viewer" }] });
+  await call(request, "staffSave", { name: "가상강사일", email: T1 });
+  await token(request, T2);
+  await call(request, "userSave", { email: T2, name: "가상강사이", status: "approved", memberships: [{ workspace_id: "weiz", area: "scores_weekly", role: "viewer" }] });
+  await call(request, "staffSave", { name: "가상강사이", email: T2 });
+  await call(request, "classSetup", { kind: "course", name: "가상 평가과정" });
+  S.course = (await call(request, "classMeta")).courses[0].id;
+  await call(request, "classSetup", { kind: "term", course_id: S.course, name: "[시험] 4B", starts_on: "2026-03-01", ends_on: "2026-06-30" });
+  await call(request, "classSetup", { kind: "subject", course_id: S.course, name: "대수", category: "수학" });
+  await call(request, "classSetup", { kind: "subject", course_id: S.course, name: "물리", category: "과학" });
+  for (const n of ["가반", "나반"]) await call(request, "classSetup", { kind: "class", course_id: S.course, name: n });
+  const m = await call(request, "classMeta");
+  S.term = m.terms[0].id; [S.A, S.B] = m.classes.map((c: J) => c.id);
+  S.alg = m.subjects.find((x: J) => x.name === "대수").id; S.phy = m.subjects.find((x: J) => x.name === "물리").id;
+  S.t1 = m.staff.find((x: J) => x.name === "가상강사일").id; S.t2 = m.staff.find((x: J) => x.name === "가상강사이").id;
+  const base = { course_id: S.course, weights: { att: 5, book: 5, beh: 5, act: 5, hw: 10, test: 20, mock: 50 }, hw_scale: { A: 100, B: 60, C: 20, D: 0 }, note_penalty: 2, alert: { drop: 15, gap: 20, rep: 2, days: 7 } };
+  await call(request, "rulesSave", { ...base, mock_default: { [S.alg]: 40, [S.phy]: 30 } });
+  // 평가 회차 3주(토 = 대수, 일 = 물리). 가반 대수는 가상강사일, 나머지는 가상강사이
+  S.sess = [];
+  for (const [i, d] of ["2026-03-07", "2026-03-14", "2026-03-21"].entries()) {
+    const sun = `2026-03-${String(Number(d.slice(8)) + 1).padStart(2, "0")}`;
+    const a = await call(request, "sessionSave", { term_id: S.term, on_date: d, start_t: "10:00", end_t: "12:00", week_label: `${i + 1}주`, mock: true,
+      cells: [{ class_id: S.A, subject_id: S.alg, staff_id: S.t1 }, { class_id: S.B, subject_id: S.alg, staff_id: S.t2 }] });
+    const b = await call(request, "sessionSave", { term_id: S.term, on_date: sun, start_t: "10:00", end_t: "12:00", week_label: `${i + 1}주`, mock: true,
+      cells: [{ class_id: S.A, subject_id: S.phy, staff_id: S.t2 }, { class_id: S.B, subject_id: S.phy, staff_id: S.t2 }] });
+    S.sess.push({ alg: a.sessions.find((x: J) => x.on_date === d).id, phy: b.sessions.find((x: J) => x.on_date === sun).id });
+  }
+  S.stu = {};
+  for (const [n, k] of [["가상가일", S.A], ["가상가이", S.A], ["가상나일", S.B]] as [string, number][]) {
+    const s = await call(request, "studentSave", { name: n });
+    await call(request, "rosterAdd", { course_id: S.course, student_ids: [s.id] });
+    const r = (await call(request, "rosterList", { course_id: S.course })).rows.find((x: J) => x.student_id === s.id);
+    await call(request, "rosterSave", { course_id: S.course, student_id: s.id, ver: r.ver, class_id: k });
+    S.stu[n] = s.id;
+  }
+  const P: Record<string, number[]> = { 가상가일: [90, 85, 80], 가상가이: [60, 55, 50], 가상나일: [75, 70, 78] };
+  for (const [w, x] of S.sess.entries()) {
+    for (const [cls, names] of [[S.A, ["가상가일", "가상가이"]], [S.B, ["가상나일"]]] as [number, string[]][]) {
+      const paste = (session_id: number, field: string, f: (n: string) => unknown) =>
+        call(request, "recordsPaste", { session_id, class_id: cls, field, rows: names.map((n) => ({ student_id: S.stu[n], value: f(n) })) });
+      await paste(x.alg, "mock", (n) => Math.round(40 * P[n][w] / 100));
+      await paste(x.phy, "mock", (n) => Math.round(30 * P[n][w] / 100));
+      await paste(x.alg, "test", (n) => P[n][w]);
+      await paste(x.alg, "hw", (n) => (P[n][w] >= 70 ? "A" : "D"));
+    }
+  }
+  S.ws = (await call(request, "me")).workspaces.find((w: J) => w.id === "weiz").name;
+});
+
+test("성적 입력: 회차·반은 조건 줄 · 한국어 칸 이름 · Enter·화살표 이동 · 학생 상세 링크 · 붙여넣기는 창 · [바뀐 내역] 되돌리기", async ({ page }) => {
+  await owner(page, `input/${S.sess[0].alg}/${S.A}`);
+  await expect(page.getByRole("heading", { name: "성적 입력" })).toBeVisible();
+  const cond = page.locator(".cond");
+  await expect(cond.getByLabel("회차", { exact: true })).toBeVisible();
+  await expect(cond.getByRole("tab", { name: "가반" })).toHaveAttribute("aria-selected", "true");
+  await expect(cond.getByRole("tab", { name: "나반" })).toHaveAttribute("title", "대수 · 가상강사이");
+  await expect(page.locator(".content .pickbar .seg")).toHaveCount(0); // 본문에 고르기 줄이 따로 없다
+  await expect(page.getByLabel("test", { exact: true })).toHaveCount(0); // 영어 칸 이름 없음
+  const ga = page.locator("table.wk tbody tr", { hasText: "가상가일" });
+  await expect(ga.getByRole("link", { name: "가상가일" })).toHaveAttribute("href", new RegExp(`students/${S.stu["가상가일"]}$`));
+  // Enter = 아래 학생 같은 칸 · → = 같은 줄 다음 칸(빈 칸이라 글자 끝)
+  await page.getByLabel("가상가이 태도 지적").focus(); // 가나다 순: 가상가이 → 가상가일
+  await page.keyboard.press("Enter");
+  await expect(page.getByLabel("가상가일 태도 지적")).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByLabel("가상가일 오답노트 미흡")).toBeFocused();
+  await page.getByLabel("가상가일 교재 미지참").focus();
+  await page.keyboard.press("ArrowRight"); // 체크 칸에서도 옆 칸으로
+  await expect(page.getByLabel("가상가일 태도 지적")).toBeFocused();
+  // 칸 저장 → 바뀐 내역에 그 회차·반 기록 → 되돌리기(성적 편집)
+  const t = page.getByLabel("가상가일 위클리테스트");
+  await expect(t).toHaveValue("90");
+  // 평가 대시보드 대수 칸: 되돌리기 뒤 새로 고침 없이 처음 값으로 돌아와야 한다(검수 M-1, 되돌리기도 다른 화면 다시 읽기 신호)
+  const dashCell = page.locator("table.ev tbody tr", { hasText: "가상가일" }).locator("td").nth(2);
+  const toDash = async () => { await side(page).getByRole("link", { name: "평가 대시보드" }).click(); await expect(dashCell).toBeVisible(); };
+  const back = async () => { await page.goBack(); await expect(t).toBeVisible(); };
+  await toDash();
+  const v0 = (await dashCell.textContent())!.trim();
+  await back();
+  const saved = res(page, "recordSave");
+  await t.fill("77");
+  await t.blur();
+  await saved;
+  await expect(savest(page)).toHaveText("저장됨");
+  await expect(savest(page)).not.toHaveAttribute("title", /⚠/);
+  await toDash();
+  await expect(dashCell).not.toHaveText(v0);
+  await back();
+  const logReq = page.waitForRequest((r) => (r.postDataJSON() as J | null)?.action === "classLog");
+  await page.getByRole("button", { name: "바뀐 내역" }).click();
+  expect((await logReq).postDataJSON()).toMatchObject({ screen: "input", session_id: S.sess[0].alg, class_id: S.A, term_id: S.term });
+  const drawer = page.locator("dialog.drawer");
+  await expect(drawer).toContainText("성적 입력");
+  const row = drawer.locator("tbody tr", { hasText: "90 → 77" });
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: "되돌리기" }).click();
+  await page.locator("dialog[open]", { hasText: "이 변경을 되돌릴까요?" }).getByRole("button", { name: "되돌리기" }).click();
+  await expect(page.locator(".toast", { hasText: "되돌렸습니다." })).toBeVisible();
+  await drawer.getByRole("button", { name: "닫기" }).click();
+  await expect(t).toHaveValue("90");
+  await toDash();
+  await expect(dashCell).toHaveText(v0);
+  await back();
+  // 붙여넣기는 창 안에서(주 단추 [넣기]는 창 안에만)
+  await expect(page.locator(".head .btn.pri")).toHaveCount(0);
+  await page.getByRole("button", { name: "엑셀에서 붙여넣기" }).click();
+  await dlg(page).getByLabel("붙여넣을 항목").selectOption("act");
+  await dlg(page).getByLabel("붙여넣을 내용").fill("가상가일\t3");
+  await dlg(page).getByRole("button", { name: "넣기", exact: true }).click();
+  await expect(dlg(page).locator(".note b", { hasText: "1명에게 넣었습니다(이름으로 맞춤)" })).toBeVisible();
+  await dlg(page).getByRole("button", { name: "닫기" }).last().click();
+  await expect(page.getByLabel("가상가일 발표")).toHaveValue("3");
+  // 회차 ▶ = 다음 회차, 같은 반
+  await cond.getByRole("button", { name: "다음 회차" }).click();
+  await expect(page).toHaveURL(new RegExp(`input/${S.sess[0].phy}/${S.A}$`));
+});
+
+test("담당 강사: 남의 칸은 미리 잠그고 까닭 · 내 칸은 저장 · 그사이 남의 칸이 되면 서버 거절(403)을 쉬운 말로", async ({ page, request }) => {
+  await as(page, T1, "가상강사일", `input/${S.sess[0].alg}/${S.B}`);
+  await expect(page.locator(".callout.warn")).toContainText("담당은 가상강사이입니다");
+  await expect(page.locator(".callout.warn")).toContainText("담당하신 반·과목의 칸만 고칠 수 있습니다");
+  await expect(page.getByLabel("가상나일 위클리테스트")).toBeDisabled();
+  await expect(page.getByRole("button", { name: "엑셀에서 붙여넣기" })).toHaveCount(0);
+  const dir = process.env.SHOTS_4B;
+  if (dir) for (const w of [1440, 390]) { await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(200); await page.screenshot({ path: `${dir}/input_notmine_${w}.png`, fullPage: true }); }
+  await page.setViewportSize({ width: 1360, height: 860 });
+  await page.locator(".cond").getByRole("tab", { name: "가반" }).click();
+  const t = page.getByLabel("가상가이 위클리테스트");
+  await expect(t).toBeEnabled();
+  await t.fill("61");
+  await t.blur();
+  await expect(savest(page)).toHaveText("저장됨");
+  // 화면을 연 뒤 원장이 그 칸 강사를 바꿈 → 화면은 아직 내 칸으로 앎 → 서버가 403 not_mine → 쉬운 말 알림, 칸은 서버 값으로
+  await call(request, "sessionCellSave", { term_id: S.term, session_id: S.sess[0].alg, class_id: S.A, field: "staff_id", value: S.t2, from: S.t1 });
+  await t.fill("62");
+  await t.blur();
+  await expect(page.locator(".toast.bad", { hasText: "가상가이 위클리테스트: 담당하신 반·과목의 칸만 고칠 수 있습니다" })).toBeVisible();
+  await expect(t).toHaveValue("61");
+  await call(request, "sessionCellSave", { term_id: S.term, session_id: S.sess[0].alg, class_id: S.A, field: "staff_id", value: S.t1, from: S.t2 });
+});
+
+test("성적 열람 전용 강사: 남의 칸을 열어도 담당 안내 배너는 없다(원래 고칠 수 없음, 검수 L-1)", async ({ page }) => {
+  await as(page, T2, "가상강사이", `input/${S.sess[0].alg}/${S.A}`);
+  await expect(page.getByLabel("가상가일 위클리테스트")).toBeDisabled();
+  await expect(page.locator(".callout.warn")).toHaveCount(0);
+});
+
+test("입력 현황: 목록 표 · 담당 강사는 처음에 [내 칸만] · 칸에 과목·담당 · 단추 이름", async ({ page }) => {
+  await as(page, T1, "가상강사일", "status");
+  await expect(page.getByRole("heading", { name: "입력 현황" })).toBeVisible();
+  const cond = page.locator(".cond");
+  await expect(cond.getByRole("button", { name: "내 칸만" })).toHaveAttribute("aria-pressed", "true");
+  const table = page.locator("table.t.st");
+  await expect(table).toBeVisible();
+  await expect(page.locator("table.g.st")).toHaveCount(0);
+  await expect(table.locator("thead th")).toHaveText(["주차", "날짜", "가반"]);
+  await expect(table.locator("tbody tr")).toHaveCount(3); // 내 칸이 있는 회차(토요일 3번)만
+  await expect(table.locator("tbody button.chip").first()).toHaveAttribute("title", /대수 · 가상강사일/);
+  await cond.getByRole("button", { name: "모든 칸" }).click();
+  await expect(table.locator("thead th")).toHaveText(["주차", "날짜", "가반", "나반"]);
+  await expect(table.locator("tbody tr")).toHaveCount(6);
+  await expect(page.getByRole("button", { name: "다시 불러오기" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "새로 고침" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "엑셀로 내보내기", exact: true })).toHaveCount(0); // 백업은 관리 권한만
+  await table.locator("tbody tr").first().getByRole("button").first().click();
+  await expect(page.getByRole("heading", { name: "성적 입력" })).toBeVisible();
+});
+
+test("평가 대시보드: 커트라인 표 없음·설정 바로가기 · 지망 칸 저장(from) · 충돌 창 · [바뀐 내역] · 학생 이름 링크", async ({ page, request }) => {
+  const got = spy(page);
+  await owner(page, `dash/${S.A}`);
+  await expect(page.getByRole("heading", { name: "평가 대시보드" })).toBeVisible();
+  await expect(page.locator(".card", { hasText: "커트라인 그룹" }).locator("input")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "커트라인 입력(설정)" })).toHaveAttribute("href", new RegExp(`/class/${S.term}/rules$`));
+  const rows = page.locator("table.ev tbody tr");
+  await rows.filter({ hasText: "가상가이" }).click();
+  await expect(page.locator(".card .ch b", { hasText: "학생 상세 · 가상가이" })).toBeVisible();
+  await page.getByLabel("1지망").selectOption({ label: "서울과학고" });
+  await expect(savest(page)).toHaveText("저장됨");
+  expect(got.find((b) => b.action === "hopeSave")).toMatchObject({ field: "hope1", value: "서울과학고", from: "" });
+  await expect(page.getByLabel("1지망")).toHaveValue("서울과학고"); // 커트라인이 없어 목록 지망 칸은 '-'
+  // 그사이 다른 분이 바꿈 → 충돌 창 → 그대로 두기 = 다른 분 값
+  await call(request, "hopeSave", { term_id: S.term, student_id: S.stu["가상가이"], field: "hope1", value: "경기과학고", from: "서울과학고" });
+  await page.getByLabel("1지망").selectOption({ label: "대구과학고" });
+  await expect(conflictBox(page)).toContainText("경기과학고");
+  await conflictBox(page).getByRole("button", { name: "그대로 두기" }).click();
+  await expect(page.getByLabel("1지망")).toHaveValue("경기과학고");
+  await page.getByRole("button", { name: "바뀐 내역" }).click();
+  await expect(page.locator("dialog.drawer tbody")).toContainText("1지망");
+  await page.locator("dialog.drawer").getByRole("button", { name: "닫기" }).click();
+  // 이름 링크는 학생 상세로(줄 누르기 = 상세 바꾸기와 따로)
+  await rows.filter({ hasText: "가상가일" }).getByRole("link", { name: "가상가일" }).click();
+  await expect(page).toHaveURL(new RegExp(`students/${S.stu["가상가일"]}$`));
+});
+
+test("학생 리포트: 반·차수·학생은 조건 줄 · 주 단추 인쇄 · 작업공간 이름 · 총평 칸 저장(from)·충돌 창", async ({ page, request }) => {
+  const got = spy(page);
+  await owner(page, `report/${S.A}/1`);
+  await expect(page.getByRole("heading", { name: "학생 리포트" })).toBeVisible();
+  const cond = page.locator(".cond");
+  await expect(cond.getByRole("tab", { name: /^1차/ })).toHaveAttribute("aria-selected", "true");
+  await cond.getByLabel("학생").selectOption({ label: "가상가이" });
+  await expect(page.locator(".namebox")).toHaveText("가상가이");
+  await expect(page.locator(".head .btn.pri")).toHaveText("인쇄·PDF (이 학생)");
+  await expect(page.locator(".content .pickbar")).toHaveCount(0);
+  await expect(page.locator(".rp-logo").first()).toHaveText(`W${S.ws} 가상 평가과정`);
+  await expect(page.locator(".rp-foot span").first()).toHaveText(new RegExp(`^${S.ws} · 가상 평가과정`));
+  await expect(page.locator(".content .note.no-print").getByRole("link", { name: "가상가이" })).toHaveAttribute("href", new RegExp(`students/${S.stu["가상가이"]}$`));
+  await expect(page.locator(".rp-page")).toHaveCount(3);
+  // 총평: 다른 분이 먼저 저장 → 충돌 창 → 내 값으로 바꾸기
+  await call(request, "reportTextSave", { term_id: S.term, student_id: S.stu["가상가이"], k: 1, body: "다른 분 총평", from: "" });
+  const ta = page.locator(".rp-sum textarea");
+  await ta.fill("내 총평");
+  await ta.press("Tab");
+  await expect(conflictBox(page)).toContainText("다른 분 총평");
+  const again = res(page, "reportTextSave");
+  await conflictBox(page).getByRole("button", { name: "내 값으로 바꾸기" }).click();
+  await again;
+  await expect(savest(page)).toHaveText("저장됨");
+  const sent = got.filter((b) => b.action === "reportTextSave");
+  expect(sent[0]).toMatchObject({ body: "내 총평", from: "" });
+  expect(sent[1]).toMatchObject({ body: "내 총평", from: "다른 분 총평" });
+  await page.reload();
+  await page.locator(".cond").getByLabel("학생").selectOption({ label: "가상가이" });
+  await expect(page.locator(".rp-sum textarea")).toHaveValue("내 총평");
+  await expect(page.locator(".rp-tools")).toContainText("저장된 총평");
+});
+
+test("학생 리포트: 담당 강사가 맡지 않은 반 학생 총평은 서버가 막고(403) 쉬운 말로", async ({ page }) => {
+  await as(page, T1, "가상강사일", `report/${S.B}/1`);
+  await expect(page.locator(".namebox")).toHaveText("가상나일");
+  const ta = page.locator(".rp-sum textarea");
+  await ta.fill("남의 반 총평");
+  await ta.press("Tab");
+  await expect(page.locator(".toast.bad", { hasText: "담당하신 반·과목의 칸만 고칠 수 있습니다" })).toBeVisible();
+  await expect(ta).not.toHaveValue("남의 반 총평"); // 거절되면 칸도 서버 값으로(검수 M-2, live)
+});
+
+test("집중관리·과목 경보·실전특강 성적표: 고르기는 조건 줄 · 요약 복사는 머리 · 학생 이름 링크 · 그림 문자 없음", async ({ page }) => {
+  await owner(page, "focus/class");
+  await expect(page.getByRole("heading", { name: "집중관리" })).toBeVisible();
+  await expect(page.locator(".cond").getByRole("tab", { name: /1차 리포트 후/ })).toBeVisible();
+  await expect(page.locator(".content .pickbar")).toHaveCount(0);
+  await expect(page.locator("table.fu").first().getByRole("link").first()).toHaveAttribute("href", /\/students\//);
+  await page.getByRole("tab", { name: "교사별" }).click();
+  await expect(page.locator(".cond").getByLabel("교사")).toBeVisible();
+  await expect(page.locator(".content .seg[aria-label='교사']")).toHaveCount(0);
+
+  await page.goto(`/#/weiz/class/${S.term}/alerts/class`);
+  await expect(page.getByRole("heading", { name: "과목 경보" })).toBeVisible();
+  await expect(page.locator(".cond").getByRole("tab", { name: "가반" })).toBeVisible();
+  await expect(page.locator(".head").getByRole("button", { name: "경보 요약 복사" })).toBeVisible();
+  await page.getByRole("tab", { name: "교사별" }).click();
+  await expect(page.locator(".cond").getByLabel("교사")).toBeVisible();
+  await page.getByRole("tab", { name: "전체 현황" }).click();
+  await expect(page.locator(".head").getByRole("button", { name: "전체 요약 복사" })).toBeVisible();
+  await expect(page.locator(".content")).not.toContainText("🔔");
+
+  await page.goto(`/#/weiz/class/${S.term}/mock`);
+  await expect(page.getByRole("heading", { name: "실전특강 성적표" })).toBeVisible();
+  await expect(page.locator("table.mk").getByRole("link", { name: "가상가일" })).toHaveAttribute("href", new RegExp(`students/${S.stu["가상가일"]}$`));
+});
+
+test("4-A 검수 낮음: 반 0개 → 기준 탭 → 반 추가 → 돌아오면 커트라인을 다시 읽음 · 409 뒤 '바뀐 기준 불러오기'면 저장 표시를 비움", async ({ page, request }) => {
+  await call(request, "classSetup", { kind: "course", name: "가상 빈과정" });
+  const m = await call(request, "classMeta");
+  const c = m.courses.find((x: J) => x.name === "가상 빈과정").id;
+  await call(request, "classSetup", { kind: "term", course_id: c, name: "[시험] 빈", starts_on: "2026-03-01", ends_on: "2026-06-30" });
+  const term = (await call(request, "classMeta")).terms.find((t: J) => t.course_id === c).id;
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
+  await page.goto(`/#/weiz/class/${term}/rules`);
+  const cut = page.locator(".card", { hasText: "회차별 실전특강 평가 커트라인" });
+  await expect(cut).toContainText("반이 없습니다");
+  await page.getByRole("tab", { name: "과정·반" }).click();
+  await page.locator(".card", { has: page.getByRole("heading", { name: "반", exact: true }) }).getByRole("button", { name: "+ 추가" }).click();
+  await dlg(page).getByLabel("이름").fill("빈과정반");
+  await dlg(page).getByRole("button", { name: "저장" }).click();
+  await expect(dlg(page)).toHaveCount(0);
+  await page.getByRole("tab", { name: "평가·경보 기준" }).click();
+  await expect(cut).toContainText("이 학기에는 실전특강 평가 회차가 없습니다");
+  await expect(cut.locator(".loading")).toHaveCount(0);
+  // 409: 연 뒤에 다른 분이 기준을 바꿈 → 바뀐 기준 불러오기 → 머리 '저장 안 됨'이 남지 않음
+  const now = (await call(request, "rulesGet", { course_id: c })).rules;
+  await call(request, "rulesSave", { course_id: c, ...now, weights: { ...now.weights, test: 33 } });
+  const w = page.locator("label", { hasText: "위클리테스트" }).locator("input");
+  await w.fill("25");
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  const ask = page.locator("dialog[open]", { hasText: "다른 분이 먼저 바꿨습니다" });
+  await ask.getByRole("button", { name: "바뀐 기준 불러오기" }).click();
+  await expect(w).toHaveValue("33");
+  await expect(savest(page)).toHaveCount(0);
+});
+
+test("사진: 평가 7화면(1440·1280·390) · 성적 입력 바뀐 내역 옆 창", async ({ page }) => {
+  const dir = process.env.SHOTS_4B;
+  test.skip(!dir, "SHOTS_4B 가 없으면 찍지 않는다");
+  await owner(page, "status");
+  const snap = async (name: string, w: number) => { await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(200); await page.screenshot({ path: `${dir}/${name}_${w}.png`, fullPage: true }); };
+  const screens: [string, string, string][] = [
+    ["input", `input/${S.sess[0].alg}/${S.A}`, "성적 입력"], ["status", "status", "입력 현황"], ["dash", `dash/${S.A}`, "평가 대시보드"],
+    ["mock", "mock", "실전특강 성적표"], ["report", `report/${S.A}/1`, "학생 리포트"], ["focus", "focus/class", "집중관리"], ["alerts", "alerts/class", "과목 경보"]];
+  for (const [name, path, heading] of screens) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/#/weiz/class/${S.term}/${path}`);
+    await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+    await expect(page.locator(".loading")).toHaveCount(0);
+    for (const w of [1440, 1280, 390]) await snap(name, w);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/#/weiz/class/${S.term}/input/${S.sess[0].alg}/${S.A}`);
+  await page.getByRole("button", { name: "바뀐 내역" }).click();
+  await expect(page.locator("dialog.drawer tbody tr").first()).toBeVisible();
+  for (const w of [1440, 390]) await snap("drawer_input", w);
+});

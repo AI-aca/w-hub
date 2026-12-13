@@ -1,0 +1,9 @@
+{
+  "files": {
+    "docs/새문서.md": "원본: https://github.com/AI-aca/\u0032\u0030\u0032\u0037\u0053\u0043\u0049 와 AI-aca/\u0059\u0053\u0049\u0045\n"
+  },
+  "baseline": {
+    "files": {}
+  },
+  "expect": "저장소1"
+}

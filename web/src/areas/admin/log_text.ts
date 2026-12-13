@@ -105,7 +105,7 @@ export function logSearchTerms(q: string, me: MeResp): string[] {
   for (const c of me.centers) if (c.name.includes(s)) out.add(`"center_id": ${c.id}`);
   for (const w of me.workspaces) if (w.name.includes(s)) out.add(`${w.id}/`); // 권한 줄 'weiz/students:…'
   for (const a of me.areas) if (a.name.includes(s)) out.add(`${a.workspace_id}/${a.area}:`);
-  return [...out].slice(0, 12); // 서버에 묻는 수를 묶어 둠(너무 짧은 검색어 '수' 같은 것)
+  return [...out].slice(0, 12); // 서버 logList terms 는 12개까지(너무 짧은 검색어 '수' 같은 것). 원래 검색어는 q 로, 나머지는 terms 로 한 번에 보낸다(SV3)
 }
 
 /** 변경 기록 한 줄의 '내용'을 글자로(검색 대조용) — 화면에 그리는 것과 같은 말 */

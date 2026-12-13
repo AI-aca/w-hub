@@ -1,0 +1,9 @@
+{
+  "files": {
+    "web/src/areas/x/foot.ts": "html`<b>\u0057\u0045\u0049\u005a\u004d\u0041\u004e\u004e</b>`;\n"
+  },
+  "baseline": {
+    "files": {}
+  },
+  "expect": "기관3"
+}

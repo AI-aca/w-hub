@@ -1,5 +1,5 @@
 // 화면 구성(UI)·쓰기 편함(UX) 반복 점검: 같은 가짜 자료로 지금 있는 화면 전부를 원장·관리자·선생님 계정으로 띄워
-//   (1) 화면 사진(넓은 1440px 전부 + 원장은 좁은 768px·휴대폰 390px 도 — 화면_기준 6-2 ⑤), (2) 접근성·화면 기준 자동 검사(uiux_audit.ts), (3) 권한 없는 화면이 열리지 않는지를 본다.
+//   (1) 화면 사진(넓은 1440px 전부 + 원장은 좁은 768px·휴대폰 390px 도 — 화면_기준 6-2 ⑤, 검사는 세 계정 모두 1440·1280·390·360 4폭 — 보강 7번), (2) 접근성·화면 기준 자동 검사(uiux_audit.ts), (3) 권한 없는 화면이 열리지 않는지를 본다.
 // 기준 문서: docs/화면_기준.md. 지금 있는 위반은 tests/e2e/uiux_baseline.json 에 적혀 있고, 거기 없는 '새' 위반이 생기면 빨강이다(줄이는 것만 허용).
 //   위반을 고쳤으면: UIUX_WRITE_BASELINE=1 로 이 시험만 돌려 기준 파일을 새로 쓴다(늘어난 줄이 없는지 git diff 로 확인).
 //   단, CI(Linux) 글꼴에서만 나는 24px 미만 2줄(17_수업_status)은 Windows 에서 다시 쓰면 지워지므로 되살린다(docs/화면_기준.md 6-2).
@@ -141,6 +141,16 @@ test("준비: 영역 켜기(시험에서만)·계정 3종·수업·모의고사�
     (${e1}, '${S.ids[4]}', ${song}, ${sid("가상고")}, '고1', 98, '특강신청', '', 'owner@test.kr')`);
   // 세 구분(영재학교·과학고 + 실전특강 + 내신)을 가진 학생 하나: 입시 ${year + 2}학년도 관리 → 올해 왼쪽 명단에 칩 셋(검수 낮음: 줄바꿈 확인)
   sql(`insert into people.student_tracks (student_id, track, school_year, status) values ('${S.ids[1]}', 'sci', ${year + 2}, 'active')`);
+  // 입시(6-C): 위 학생의 지원학교 문항 둘 · 입시 정보 · 학생 링크 · 가상 예상질문 → 입시 상세·자소서·예상질문·학생 링크 화면 점검(모두 지어낸 자료)
+  await call(request, "admEssaySchoolSave", { school_name: "가상점검과고", school_year: null, include_spaces: true, questions: [
+    { label: "가상 동기", content: "가상 지원 동기 문항입니다.", limit_chars: 100, details: [] }, { label: "가상 탐구", content: "가상 탐구 문항입니다.", limit_chars: 100, details: [] }] });
+  S.adm = S.ids[1];
+  S.admT = ((await call(request, "admList", { school_year: year + 2 })).rows as J[]).find((r) => r.student_id === S.adm).track_id;
+  await call(request, "admProfileSave", { track_id: S.admT, ver: 0, target_school: "가상점검과고", math_teacher: "가상수학", science_teacher: "가상과학" });
+  S.admLink = (await call(request, "admLink", { track_id: S.admT })).token;
+  const iq = JSON.stringify([1, 2].map((i) => ({ qNum: String(i), mainCategory: "가상 대분류", subCategory: `가상 중분류 ${i}`, subTitle: `가상 소제목 ${i}`,
+    mainQuestion: `가상 면접 질문 ${i} 입니다?`, intention: `가상 출제 의도 ${i}`, tailQuestions: [`가상 꼬리 질문 ${i}`] })));
+  sql(`insert into admission.interviews (track_id, kind, questions_json, model, created_by) values (${S.admT}, 'ps', '${iq}'::jsonb, 'test-model', 'owner@test.kr')`);
   // 문항 분석: 선택 목록 + 가상중 2학년 1학기 중간 문항 3개
   for (const [kind, names] of [["form", ["객관식", "서술형"]], ["qtype", ["계산", "추론", "개념"]], ["difficulty", ["상", "중", "하"]],
     ["unit", ["[중2] 수와 식 (22개정)", "[중2] 일차함수 (22개정)"]]] as [string, string[]][]) await call(request, "anaCodesSave", { kind, subject: "수학", level: "중", names });
@@ -174,7 +184,8 @@ const toMockRead = async (page: Page) => {
 };
 /** 학생 리포트 2쪽 실전특강 평가 성적표 머리: 결석 과목이 있는 학생(박학생13)으로 바꿔 '회차 · 날짜' + '일부 과목' 칩을 화면 안으로(검수 낮음) */
 const toRepMock = async (page: Page) => {
-  const pick = page.locator(".pickbar").getByLabel("학생");
+  await openCond(page); // 학생 고르기는 조건 줄(4회차 PR 4-B)
+  const pick = page.locator(".cond").getByLabel("학생");
   if (!(await pick.count())) return;
   await pick.selectOption({ label: "박학생13" });
   const t = page.locator("table.rk").first();
@@ -199,6 +210,11 @@ const SCREENS: Screen[] = [
   ...["users", "org", "logs"].map((k, i) => ({ key: `6${i}_관리_${k}`, path: () => `/#/weiz/admin/${k}` })),
   // 입시(영재학교·과학고, 운영에서는 숨김 — 이 시험 DB 에서만 켬): 왼쪽 화면 목록 6개(6-2 ⑤)
   ...["", "bulk", "exemplars", "materials", "settings", "guide"].map((k, i) => ({ key: `8${i}_입시_${k || "list"}`, path: () => `/#/weiz/admission${k ? "/" + k : ""}` })),
+  // 입시 한 학생(6-C): 상세 · 자소서 편집창 · 예상질문 · 학생 링크 화면(로그인 없이 여는 화면 — 로그인한 채로 열어도 같은 화면)
+  { key: "86_입시_상세", path: () => `/#/weiz/admission/${S.adm}` },
+  { key: "87_입시_자소서", path: () => `/#/weiz/admission/${S.adm}/essay/${S.admT}` },
+  { key: "88_입시_예상질문", path: () => `/#/weiz/admission/${S.adm}/interview/${S.admT}` },
+  { key: "89_입시_학생링크", path: () => `/?student=${encodeURIComponent(S.admLink)}` },
   { key: "70_작업공간 B_홈", path: () => "/#/yonsei/home" },
   { key: "71_작업공간 B_학생", path: () => "/#/yonsei/students" },
   { key: "72_작업공간 B_내신", path: () => "/#/yonsei/naesin/input" },
@@ -320,7 +336,15 @@ async function layoutChecks(page: Page): Promise<void> {
 
 type Row = { screen: string; role: string; width: number; ident: string; findings: Finding[]; texts: J };
 const results: Row[] = [];
-const VIEWS: Record<string, { w: number; h: number }> = { wide: { w: 1440, h: 900 }, narrow: { w: 768, h: 1000 }, phone: { w: 390, h: 844 }, zoom150: { w: 960, h: 600 } };
+const VIEWS: Record<string, { w: number; h: number }> = { wide: { w: 1440, h: 900 }, wide1280: { w: 1280, h: 800 }, narrow: { w: 768, h: 1000 }, phone: { w: 390, h: 844 }, phone360: { w: 360, h: 800 }, zoom150: { w: 960, h: 600 } };
+// 보강 7번(4폭 1440·1280·390·360): 묶음마다 첫 폭에서 화면을 한 번 열고(goto·settle) 사진을 찍은 뒤, 같은 화면에서 창 너비만 바꿔(1440→1280, 390→360) 다시 잰다.
+//   화면을 다시 열지 않으므로 늘어나는 시간은 너비 바꾸기 + 검사뿐이다. 뒤 폭 사진은 첫 폭에 없던 위반이 나왔을 때만 남긴다.
+//   두 폭은 같은 화면 배치 구간(layout.ts 의 1099px 경계 같은 쪽)이라 너비만 바꿔도 처음 연 것과 같은 화면이 된다.
+const PASSES = (role: string): string[][] => role === "원장"
+  ? (FULL ? [["wide", "wide1280"], ["narrow"], ["phone", "phone360"], ["zoom150"]] : [["wide", "wide1280"], ["narrow"], ["phone", "phone360"]])
+  : FULL ? [["wide", "wide1280"], ["narrow"], ["phone", "phone360"]] : [["wide", "wide1280"], ["phone", "phone360"]];
+/** 창 너비를 바꾼 뒤 배치가 다시 그려질 때까지(두 프레임) */
+const frames = (page: Page) => page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
 
 for (const role of ROLES) {
   test(`화면 점검: ${role.key}`, async ({ page }) => {
@@ -333,17 +357,19 @@ for (const role of ROLES) {
     await page.goto("/");
     await expect(page.getByRole("button", { name: "Google 계정으로 로그인" })).toBeVisible();
     if (role.key === "원장") {
-      for (const v of ["wide", "narrow"]) {
+      // 로그인 화면도 네 폭 + 768 모두 잰다(.gatebox 폭을 화면에 맞춘 뒤 390·360 점검 다시 켬)
+      for (const v of ["wide", "wide1280", "narrow", "phone", "phone360"]) {
         await page.setViewportSize({ width: VIEWS[v].w, height: VIEWS[v].h });
-        await page.screenshot({ path: `${OUT}/00_로그인_${v}.png` });
+        await frames(page);
+        if (v === "wide" || v === "narrow" || v === "phone360") await page.screenshot({ path: `${OUT}/00_로그인_${v}.png` });
         results.push({ screen: "00_로그인", role: role.key, width: VIEWS[v].w, ident: "로그인", ...(await audit(page, true)) });
       }
       await page.setViewportSize({ width: 1440, height: 900 });
     }
     await loginAs(page, role.email, role.name);
-    const views = role.key === "원장" ? (FULL ? ["wide", "narrow", "phone", "zoom150"] : ["wide", "narrow", "phone"]) : FULL ? ["wide", "narrow", "phone"] : ["wide", "phone"]; // 좁은 화면 표 꺾임(표_꺾임)은 세 계정 모두 390 에서 본다
+    // 좁은 화면 표 꺾임(표_꺾임)·짧은 글 꺾임은 세 계정 모두 390·360 에서 본다
     const picked = new Set<string>();
-    for (const v of views) {
+    for (const [v, ...more] of PASSES(role.key)) {
       const vp = VIEWS[v];
       await page.setViewportSize({ width: vp.w, height: vp.h });
       for (const s of SCREENS) {
@@ -355,7 +381,18 @@ for (const role of ROLES) {
         const id = await ident(page);
         // 큰 글씨(zoom150): CSS 가 px 이라 브라우저 글자 크기 설정은 듣지 않고 확대만 듣는다 → 150% 확대 = 1440px 화면이 960px 로 줄어든 배치와 같다.
         await page.screenshot({ path: `${OUT}/${s.key}_${role.key}_${v}.png` });
-        results.push({ screen: s.key, role: role.key, width: vp.w, ident: id, ...(await audit(page, true)) });
+        const first = await audit(page, true);
+        results.push({ screen: s.key, role: role.key, width: vp.w, ident: id, ...first });
+        if (!more.length) continue;
+        const seen = new Set(first.findings.map((f) => `${f.rule}|${f.sig}`));
+        for (const v2 of more) {
+          await page.setViewportSize({ width: VIEWS[v2].w, height: VIEWS[v2].h });
+          await frames(page);
+          const next = await audit(page, true);
+          results.push({ screen: s.key, role: role.key, width: VIEWS[v2].w, ident: id, ...next });
+          if (next.findings.some((f) => !seen.has(`${f.rule}|${f.sig}`))) await page.screenshot({ path: `${OUT}/${s.key}_${role.key}_${v2}.png` });
+        }
+        await page.setViewportSize({ width: vp.w, height: vp.h });
       }
     }
     if (role.key === "원장") await layoutChecks(page);
@@ -422,5 +459,54 @@ test("검사 표본: 본문 밀림 · 카드 밖 표 · 고정 칸 겹침 · 날
   // 바른 표본: 표 상자 안에서만 밀리고, 첫 칸은 상자 안 고정·불투명, 날짜는 날짜 뒤에서만 줄바꿈
   await page.setContent(shell(`<div class="card"><div class="tbox" style="overflow-x:auto">${tbl("t ok")}</div></div><div class="card" style="width:120px;font-size:19px"><span style="white-space:nowrap">2026-12-12</span> (토)</div>`,
     `.ok td.f{position:sticky;left:0;background:#fff;z-index:1}`));
+  expect(await rules(), "바른 표본은 0건").toEqual([]);
+});
+
+// 금지 문구(uiux_audit 14, 보강 8번)가 옛 화면 이름·개발 글자를 잡고, 표 본문 자료에 든 ID·true·false 는 그냥 두는지. 앱 없이 표본 글만 띄운다.
+test("검사 표본: 금지 문구(옛 화면 이름 · 개발 글자 · 화면 글의 ID·true·false)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const forbid = async () => (await audit(page)).findings.filter((f) => f.rule === "금지_문구").map((f) => f.sig.split(" ").slice(1).join(" "));
+  await page.setContent(`<html lang="ko"><body><h1>표본</h1><h3>칸 기록</h3><p>시험지 분석</p><p>Choose Files</p><span>평균 NaN</span><b>값: undefined</b><i>null</i>` +
+    `<button>ID 찾기</button><table><thead><tr><th>false</th></tr></thead></table><label>보기 true</label><input aria-label="학생 ID"></body></html>`);
+  const bad = await forbid();
+  for (const w of ["칸 기록", "시험지 분석", "Choose Files", "NaN", "undefined", "null", "ID", "false", "true", "aria-label ID"]) expect(bad, `${w} 를 잡아야 함: ${bad}`).toContain(w);
+  await page.setContent(`<html lang="ko"><body><h1>표본</h1><h3>바뀐 내역</h3><p>내신 기출 분석</p><button>파일 고르기</button>` +
+    `<div class="tbox"><table><thead><tr><th>이름</th><th>메모</th></tr></thead><tbody><tr><td>가상1</td><td title="true ID false">true ID false</td></tr></tbody></table></div></body></html>`);
+  expect(await forbid(), "바른 표본(표 본문 자료·칸 속성의 ID·true·false)은 0건").toEqual([]);
+});
+
+// 보강 7번 새 규칙 3종(uiux_audit 20 표_잘림 · 21 짧은글_꺾임 · 22 조건본문_중복)과 면접 질문 번호(Q1) 영어 허용이 어긋난 표본을 잡고 바른 표본은 그냥 두는지. 앱 없이 표본 글만 띄운다.
+test("검사 표본: 표 잘림 · 짧은 글 꺾임 · 조건 본문 중복 · 질문 번호", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const NEW = ["표_잘림", "짧은글_꺾임", "조건본문_중복", "영어_낱말"];
+  const rules = async () => (await audit(page, true)).findings.filter((f) => NEW.includes(f.rule)).map((f) => `${f.rule} ${f.sig.replace(/^\S+ /, "")}`.trim());
+  const tbl = `<table style="width:600px"><thead><tr><th>이름</th><th>센터</th><th>학교</th></tr></thead><tbody><tr><td>가상1</td><td>센터1</td><td>가상중</td></tr></tbody></table>`;
+  const sel = (name: string, o: string[]) => `<select aria-label="${name}">${o.map((x) => `<option>${x}</option>`).join("")}</select>`;
+  const YEARS = ["2027", "2026", "2025", "2024"];
+  const cond = (h1: string) => `<div class="head">${h1}<div class="cond" role="group" aria-label="조건"><button class="cond-sum"><span class="cond-v">조건</span></button>` +
+    `<div class="cond-f">${sel("센터", ["센터1", "센터2", "센터3"])}${sel("학년도", YEARS)}</div></div></div>`;
+  const shell = (head: string, body: string) => `<html lang="ko"><style>body{margin:0;font-size:14px} .main{width:360px} .content{padding:10px} .card{border:1px solid #ccc}</style>` +
+    `<body><div class="main">${head}<div class="content">${body}</div></div></body></html>`;
+  // 어긋난 표본: 가림 상자(overflow hidden)에 잘린 표 · 좁은 칸의 '2026학년도'·칩 '달빛'·짧은 글 · 좁은 화면 두 줄 머리 제목 · 본문에 다시 놓인 센터(같은 이름)·연도(같은 선택지) 고르기
+  await page.setContent(shell(cond(`<h1 style="width:40px">성적 입력</h1>`),
+    `<div class="card" style="overflow:hidden">${tbl}</div><p style="width:50px">2026학년도</p><span class="chip" style="display:inline-block;width:16px">달빛</span>` +
+    `<div class="card" style="width:30px"><b>학년도</b></div>${sel("센터", ["센터1", "센터2", "센터3"])}${sel("보는 해", YEARS)}`));
+  const bad = await rules();
+  for (const w of ["표_잘림 가림 상자에 잘림", "짧은글_꺾임 학년도 꺾임", "짧은글_꺾임 짧은 글 두 줄", "짧은글_꺾임 머리 제목 두 줄", "조건본문_중복 이름 센터", "조건본문_중복 선택지 같음"]) {
+    expect(bad.some((x) => x.startsWith(w)), `${w} 를 잡아야 함: ${bad}`).toBe(true);
+  }
+  // 밀림 상자(.tbox)째 가림 상자에 잘린 표 · flex 줄에서 긴 꼬리말에 밀려 두 줄이 된 이름(25_수업_setup 반 목록 모양)도 잡는다
+  await page.setContent(shell("", `<div class="card" style="overflow:hidden"><div class="tbox" style="overflow-x:auto;width:600px">${tbl}</div></div>` +
+    `<a class="item" style="display:flex;gap:8px;width:200px">W1반<small style="margin-left:auto">가상 자료 12건 · 시간표 3건 · 담임 가상선생</small></a>`));
+  const bad2 = await rules();
+  expect(bad2, "밀림 상자가 잘림").toContain("표_잘림 밀림 상자가 잘림");
+  expect(bad2, "flex 안 이름 두 줄").toContain("짧은글_꺾임 짧은 글 두 줄");
+  // 바른 표본: 가림 카드 안 .tbox 에서만 밀리는 표 · 한 줄 '2026학년도'·칩 · 한 줄 머리 제목 · 본문에는 조건 줄에 없는 고르기와 저장용(form)·표 안 고르기만 · 면접 질문 번호 Q1·Q2
+  await page.setContent(shell(cond("<h1>표본</h1>"),
+    `<div class="card" style="overflow:hidden"><div class="tbox" style="overflow-x:auto;max-width:100%">${tbl}</div></div><p><span style="white-space:nowrap">2026학년도</span> 입시</p>` +
+    `<span class="chip">달빛</span>${sel("보기", ["표", "그래프", "둘 다"])}<form>${sel("센터", ["센터1", "센터2", "센터3"])}</form>` +
+    `<div class="tbox"><table><thead><tr><th>학년도</th></tr></thead><tbody><tr><td>${sel("학년도", YEARS)}</td></tr></tbody></table></div><button>Q1</button><h3>Q2</h3>` +
+    // 안내 문장 속 낱말(<u>·<code>)이 문장과 함께 줄을 바꾸는 것과, 작은 꼬리말이 붙은 한 줄 카드 제목은 꺾임이 아니다
+    `<p class="note" style="width:70px">이 칸은 <u>자세히</u> 보기와 <code>숨기기</code> 를 씁니다</p><div class="ch"><h3>엑셀 가져오기 <small style="font-size:11px">관리 전용</small></h3></div>`));
   expect(await rules(), "바른 표본은 0건").toEqual([]);
 });

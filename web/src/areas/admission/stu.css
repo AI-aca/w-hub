@@ -3,28 +3,28 @@
 body.stu-body{background:var(--bg)}
 .stu{max-width:1200px;margin:0 auto;padding:0 12px 40px}
 .stu-top{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:14px 4px 8px}
-.stu-top b{font-size:18px;color:var(--accent)}
+.stu-top b{font-size:14px;color:var(--accent)}
 .stu-nav{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:14px}
-.stu-nav button{border:0;background:transparent;padding:10px 12px;font:inherit;font-size:14px;font-weight:600;color:var(--ink2);border-bottom:2px solid transparent;cursor:pointer}
+.stu-nav button{border:0;background:transparent;padding:10px 12px;font:inherit;font-size:13.5px;font-weight:600;color:var(--ink2);border-bottom:2px solid transparent;cursor:pointer}
 .stu-nav button.on{color:var(--accent);border-color:var(--accent)}
 .stu-main{display:flex;flex-direction:column;gap:12px}
-.stu-h{font-size:18px;margin:4px 0 8px;line-height:1.4}
+.stu-h{font-size:19px;margin:4px 0 8px;line-height:1.4}
 .stu-h4{font-size:14px;margin:8px 0}
 .stu-warn{line-height:1.6}
-.stu-kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 16px;margin:0;padding:14px 16px;font-size:14px;align-items:center}
+.stu-kv{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:8px 16px;margin:0;padding:14px 16px;font-size:13.5px;align-items:center}
 .stu-kv dt{color:var(--mute);font-weight:600}
 .stu-kv dd{margin:0;overflow-wrap:anywhere}
 .stu-ed .ps-top{margin-bottom:6px}
 .stu-submit{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
 .stu-fb{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:8px;max-height:420px;overflow:auto}
-.stu-lockbox{padding:24px 12px;line-height:1.6;font-size:13px}
-.stu-ind .cb{font-size:14px;line-height:1.6;padding:10px 14px}
+.stu-lockbox{padding:24px 12px;line-height:1.6;font-size:13.5px}
+.stu-ind .cb{font-size:13.5px;line-height:1.6;padding:10px 14px}
 .stu-hi{color:var(--accent)}
 .stu-files{list-style:none;margin:0;padding:0}
 .stu-files li{display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding:10px 0}
 .stu-fn{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
-.stu-guide .cb{font-size:14px;line-height:1.7}
-.stu-guide h3{font-size:15px;margin:16px 0 6px}
+.stu-guide .cb{font-size:13.5px;line-height:1.7}
+.stu-guide h3{font-size:14px;margin:16px 0 6px}
 .stu-guide h3:first-child{margin-top:0}
 .stu-guide ul,.stu-guide ol{margin:0;padding-left:20px}
 .stu-guide li{margin-bottom:6px}
