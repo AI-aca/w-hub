@@ -1,22 +1,22 @@
 {
   "about": "[새 통합 W-HUB] 진행 상황판(tools/status-board.mjs)이 읽는 기록. 실서버에 올린 것·옛 자료를 옮긴 것·옛 사이트를 닫은 것을 한곳에 적는다. 배포·자료 옮기기·전환을 한 사람(총괄)이 그때마다 고친다. 숫자마다 how(확인한 방법)를 적고, 확인 못 한 것은 '확인 못 함'으로 적는다. 개인정보·비밀값은 적지 않는다. 칸 모양: in_progress = [{\"to\": \"기능 지도의 to(영역)\", \"branch\": \"GitHub 브랜치\", \"since\": \"날짜\"}] (브랜치가 origin 에 있어야 센다), switchovers = [{\"site\": \"기능 지도의 site\", \"date\": \"닫은 날\", \"how\": \"확인 방법\"}].",
-  "as_of": "2026-12-01",
+  "as_of": "2026-12-13",
   "deploys": {
     "server": {
-      "commit": "d3dc3273114bf59e80be63e1cf74f66bc37f522f",
-      "bundle_sha256_16": "7fa0edfd60ecdc85",
-      "date": "2026-12-01",
-      "how": "2026-12-01 supabase functions download api(읽기 전용)로 받은 실서버 index.ts 의 sha256 앞 16자 = 이 커밋의 supabase/functions/api 를 AGENTS.md 의 esbuild 명령으로 묶은 결과와 같음(c731b58 도 같은 값)"
+      "commit": "a27c473",
+      "bundle_sha256_16": "70d3fa73691b163f",
+      "date": "2026-12-13",
+      "how": "2026-12-13 원장님 승인(항목 77 e2462) 뒤 a27c473 의 supabase/functions/api 를 AGENTS.md esbuild 명령으로 묶어(607,881B) 배포 후 supabase functions download api 로 다시 내려받아 64자 sha256(70d3fa73691b163fdf8a0d3c6a3983d53195e4f8abc89ba4b718e82f38484f92) 일치 및 POST config HTTP 200 확인"
     },
     "db": {
-      "last_migration": "0013",
-      "date": "2026-12-01",
-      "how": "2026-12-01 supabase migration list --remote=bwohwhsrwasaykydjhkh(읽기): 실서버에 0001~0013 모두 있음"
+      "last_migration": "0021",
+      "date": "2026-12-13",
+      "how": "2026-12-13 원장님 승인(항목 77 e2462) 뒤 supabase db push --remote --yes 로 0019·0020·0021 적용 및 고-1·고-3 조회 확인(센터 표기 김포한강·시흥배곧 변경 및 학생 수 34/0 유지 확인)"
     },
     "screen": {
-      "commit": "c731b584dc73aeb7e4c1fa224beabf8abfc8c561",
-      "date": "2026-12-01",
-      "how": "GitHub Actions '검사 및 배포' 46563324793 성공(2026-12-01 02:44 UTC, main 머리 c731b58)"
+      "commit": "c13b1d1c10a463b16fc17aed36923700708fd65a",
+      "date": "2026-12-13",
+      "how": "GitHub Actions '검사 및 배포' 49052039892 성공(2026-12-13 01:55 UTC, main 머리 c13b1d1, 화면 시험 282 중 281 통과·흔들림 0·실패 0) 및 실제 사이트 로그인 화면·내신 10화면·가상 학생 생성/조회/삭제 확인"
     }
   },
   "data_copies": [
