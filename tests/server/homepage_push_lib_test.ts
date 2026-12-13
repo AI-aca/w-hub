@@ -1,0 +1,176 @@
+// [홈페이지로 보내기] 공용 부품 단위 시험(항목 99 1차): DB 없이 lib/homepage_push.ts 만 가짜 수신 서버(fake_homepage.ts)로 시험한다.
+//   ① 정상 전송·서명·멱등 ② 센터 코드 ③ 개인정보 3종 ④ 동의·크기·머리 바이트 ⑤ 설정 없음 503·비밀값 안 보임 ⑥ 502 뒤 같은 키로 다시 보내기 · 시간 넘김 504 · 기록 칸.
+//   센터 이름은 모두 가명(달빛·물빛·별빛). 실행: cd tests/server && deno test -A homepage_push_lib_test.ts
+import { deepStrictEqual as assertEquals, ok as assert, rejects as assertRejects, throws as assertThrows } from "node:assert";
+import {
+  assertNoPii, buildAnalysisPayload, buildHonorsPayload, type HomepageConfig, IMAGE_MAX, loadHomepageConfig, postToHomepage, PushFail,
+  resolveCenterCode, signHomepageRequest, validateHonorsImage, writePushAudit,
+} from "../../supabase/functions/api/lib/homepage_push.ts";
+import { Fail } from "../../supabase/functions/api/lib/util.ts";
+import type { Tx } from "../../supabase/functions/api/lib/db.ts";
+import { blankQ, type Question } from "../../supabase/functions/api/lib/paper_calc.ts";
+import { serveHomepage } from "./fake_homepage.ts";
+
+const PORT = Number(Deno.env.get("WHUB_TEST_HOMEPAGE_PORT") ?? 8096);
+const SECRET = "test-secret-0123456789abcdef0123456789abcdef";
+const failOf = (fn: () => unknown): Fail => { try { fn(); } catch (e) { if (e instanceof Fail) return e; throw e; } throw new Error("실패하지 않음"); };
+async function failOfAsync(p: Promise<unknown>): Promise<Fail> { try { await p; } catch (e) { if (e instanceof Fail) return e; throw e; } throw new Error("실패하지 않음"); }
+const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 1, 2, 3]);
+const WEBP = new Uint8Array([...new TextEncoder().encode("RIFF"), 8, 0, 0, 0, ...new TextEncoder().encode("WEBPVP8 ")]);
+const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+
+function q(p: Partial<Question>): Question { return { ...blankQ(), ...p }; }
+const QS = [
+  q({ no: "1", form: "객관식", unit: "[중2] 일차함수 (22개정)", difficulty: "상", note: "내부 비고 A", content: "문항 원문 A" }),
+  q({ no: "2", form: "객관식", unit: "일차함수", difficulty: "중", note: "내부 비고 B" }),
+  q({ no: "3", form: "서술형", unit: "연립방정식", difficulty: "최상" }),
+  q({ no: "4", form: "서술형", unit: "", difficulty: "" }),
+];
+const PAPER = { id: 41, ver: 3, school_year: 2026, subject: "수학", grade: 2, semester: 1, period: "중간", comment: "총평 첫 줄입니다.\n둘째 줄", memo: "내부 메모 비밀", author: "작성 교사 가명" };
+const codes = (k: string) => (k === "difficulty" ? ["최상", "상", "중", "하"] : []);
+const analysisIn = (over: Partial<typeof PAPER> = {}) => ({
+  ws: "ws_a", centerCode: "songdo" as const, paper: { ...PAPER, ...over }, school: { name: "가람중", level: "중" }, layout: "basic", questions: QS, codes,
+});
+const honorsIn = (over: Record<string, unknown> = {}) => ({
+  ws: "ws_a", centerCode: "cheongna" as const, year: 2026, semester: 1, period: "기말", subject: "과학", school_name: "센터 전체", grade: "전체",
+  caption: "2026학년도 1학기 기말고사 과학 우수자", consent_checked: true, image: { mime: "image/png", data_base64: b64(PNG) }, ...over,
+});
+
+Deno.test("① 정상 전송: 서명·멱등 키·허용 칸만·같은 키는 deduplicated", async () => {
+  const fake = serveHomepage(PORT, SECRET);
+  try {
+    const cfg: HomepageConfig = { url: fake.url, secret: SECRET, centerMap: {} };
+    const p = await buildAnalysisPayload(analysisIn());
+    assert(p.idempotency_key.startsWith("whub:analysis:ws_a:songdo:41:v3:"));
+    assertEquals(p.analysis.total_questions, 4);
+    assertEquals(p.analysis.unit_weights, [{ unit: "일차함수", ratio: 50, note: "2문항" }, { unit: "연립방정식", ratio: 25, note: "1문항" }]);
+    assertEquals(p.analysis.form_dist.map((x) => [x.form, x.count]), [["객관식", 2], ["서술형", 2]]);
+    assertEquals(p.analysis.difficulty_dist.map((x) => x.level), ["최상", "상", "중"]);
+    assertEquals(p.summary, "총평 첫 줄입니다.");
+    assertEquals([p.grade, p.semester, p.exam_name], ["중2", "1학기", "중간고사"]);
+    const raw = JSON.stringify(p);
+    for (const bad of ["내부 메모", "작성 교사", "내부 비고", "문항 원문", "memo", "author", "\"content\"", "\"note\":\"내부"]) assert(!raw.includes(bad), bad);
+    const r1 = await postToHomepage(cfg, p);
+    assertEquals([r1.ok, r1.deduplicated, r1.http_status], [true, false, 200]);
+    const got = fake.received[0];
+    assertEquals(got.headers["x-idempotency-key"], p.idempotency_key);
+    assertEquals(got.headers["x-whub-signature"], await signHomepageRequest(SECRET, got.headers["x-whub-timestamp"], raw));
+    const r2 = await postToHomepage(cfg, await buildAnalysisPayload(analysisIn()));
+    assertEquals([r2.deduplicated, r2.post_id], [true, r1.post_id]);
+    const r3 = await postToHomepage(cfg, await buildAnalysisPayload(analysisIn({ ver: 4 })));
+    assertEquals(r3.deduplicated, false);
+    // 우수자 그림도 같은 길로
+    const h = await buildHonorsPayload(honorsIn());
+    assert(/^whub:honors:ws_a:cheongna:2026:1:final:science:[0-9a-f]{16}$/.test(h.idempotency_key));
+    assertEquals((await postToHomepage(cfg, h)).deduplicated, false);
+    assertEquals((await postToHomepage(cfg, await buildHonorsPayload(honorsIn()))).deduplicated, true);
+    assertEquals((await postToHomepage(cfg, await buildHonorsPayload(honorsIn({ caption: "다른 설명" })))).deduplicated, false);
+    // 비밀값이 틀리면 받는 쪽이 거절 → 502
+    const bad = await failOfAsync(postToHomepage({ ...cfg, secret: "wrong" }, p));
+    assertEquals([bad.status, bad.code], [502, "homepage_rejected"]);
+  } finally { await fake.close(); }
+});
+
+Deno.test("② 센터 코드: 번호 · 이름 · 옛 이름 · 괄호 꼴 · 못 찾으면 400", () => {
+  const map = { "7": "songdo", "달빛": "cheongna", "별빛": "baegot", "물 빛": "gimpo", "은빛": "nowhere" };
+  assertEquals(resolveCenterCode({ id: 7, name: "아무 이름" }, map), "songdo");
+  assertEquals(resolveCenterCode({ id: 1, name: "달빛" }, map), "cheongna");
+  assertEquals(resolveCenterCode({ id: 1, name: "달 빛" }, map), "cheongna");
+  assertEquals(resolveCenterCode({ id: 1, name: "새이름(별빛)" }, map), "baegot");
+  assertEquals(resolveCenterCode({ id: 1, name: "별빛(새이름)" }, map), "baegot");
+  assertEquals(resolveCenterCode({ id: 1, name: "새이름", aliases: ["물빛"] }, map), "gimpo");
+  assertEquals(resolveCenterCode({ id: 1, name: "새이름", aliases: ["옛(물빛)"] }, map), "gimpo");
+  assertEquals(resolveCenterCode({ id: 1, name: "빛(물)" }, { "물빛": "sanbon" }), "sanbon");
+  for (const c of [{ id: 2, name: "모름" }, { id: 3, name: "은빛" }]) {
+    const f = failOf(() => resolveCenterCode(c, map));
+    assertEquals([f.status, f.code], [400, "center_unmapped"]);
+  }
+});
+
+Deno.test("③ 개인정보 3종(전화·이메일·주민번호)은 400 pii_detected, 그림 자료 칸은 보지 않음", async () => {
+  for (const s of ["연락 010-1111-2222", "문의 +82 10 0000 1234", "메일 someone@example.com", "번호 000101-3000000"]) {
+    const f = failOf(() => assertNoPii({ title: "제목", analysis: { overview: s } }));
+    assertEquals([f.status, f.code], [400, "pii_detected"]);
+    assert(!f.message.includes(s.split(" ")[1]), "찾은 값이 오류 글에 나오지 않음");
+  }
+  assertNoPii({ title: "2026학년도 1학기", analysis: { overview: "총 25문항, 상위 난이도 32%" }, image: { data_base64: "010111122220" } });
+  const f = await failOfAsync(buildAnalysisPayload(analysisIn({ comment: "문의는 010-1111-2222 로" })));
+  assertEquals(f.code, "pii_detected");
+  const g = await failOfAsync(buildHonorsPayload(honorsIn({ caption: "someone@example.com" })));
+  assertEquals(g.code, "pii_detected");
+});
+
+Deno.test("④ 우수자 그림: 동의 없음·형식·크기·머리 바이트 400", () => {
+  const ok = { mime: "image/png", data_base64: b64(PNG) };
+  for (const c of [false, "true", 1, undefined]) assertEquals(failOf(() => validateHonorsImage(ok, c)).code, "consent_required");
+  assertEquals(validateHonorsImage({ mime: "image/webp", data_base64: b64(WEBP) }, true).mime, "image/webp");
+  assertEquals(validateHonorsImage({ mime: "image/jpeg", data_base64: b64(JPEG) }, true).bytes.length, JPEG.length);
+  assertEquals(failOf(() => validateHonorsImage({ mime: "image/gif", data_base64: b64(PNG) }, true)).code, "bad_image");
+  assertEquals(failOf(() => validateHonorsImage({ mime: "image/webp", data_base64: b64(PNG) }, true)).code, "bad_image");
+  assertEquals(failOf(() => validateHonorsImage({ mime: "image/png", data_base64: b64(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9])) }, true)).code, "bad_image");
+  assertEquals(failOf(() => validateHonorsImage({ mime: "image/png", data_base64: "@@@@" }, true)).code, "bad_image");
+  assertEquals(failOf(() => validateHonorsImage({ mime: "image/png", data_base64: "" }, true)).code, "bad_image");
+  const big = new Uint8Array(IMAGE_MAX + 3); big.set(PNG);
+  let s = ""; for (let i = 0; i < big.length; i += 8190) s += b64(big.subarray(i, i + 8190));
+  const f = failOf(() => validateHonorsImage({ mime: "image/png", data_base64: s }, true));
+  assertEquals([f.status, f.code], [400, "image_too_big"]);
+  const edge = new Uint8Array(IMAGE_MAX); edge.set(PNG);
+  let e = ""; for (let i = 0; i < edge.length; i += 8190) e += b64(edge.subarray(i, i + 8190));
+  assertEquals(validateHonorsImage({ mime: "image/png", data_base64: e }, true).bytes.length, IMAGE_MAX);
+});
+
+Deno.test("⑤ 설정 없음·모양 틀림은 503 not_configured, 글에 주소·비밀값이 나오지 않음", () => {
+  const URL_ = "https://ingest.example.test/functions/v1/whub-ingest";
+  const full: Record<string, string> = { WHUB_HOMEPAGE_INGEST_URL: URL_, WHUB_HOMEPAGE_INGEST_SECRET: SECRET, WHUB_HOMEPAGE_CENTER_MAP: '{"7":"songdo","달빛":"cheongna"}' };
+  const cfg = loadHomepageConfig((k) => full[k]);
+  assertEquals(cfg.centerMap, { "7": "songdo", "달빛": "cheongna" });
+  const cases: Record<string, string>[] = [
+    { ...full, WHUB_HOMEPAGE_INGEST_URL: "" }, { ...full, WHUB_HOMEPAGE_INGEST_SECRET: "" }, { ...full, WHUB_HOMEPAGE_CENTER_MAP: "" },
+    { ...full, WHUB_HOMEPAGE_CENTER_MAP: "not json" }, { ...full, WHUB_HOMEPAGE_CENTER_MAP: '{"7":"elsewhere"}' }, { ...full, WHUB_HOMEPAGE_INGEST_URL: "ftp://x" },
+  ];
+  for (const env of cases) {
+    const f = failOf(() => loadHomepageConfig((k) => env[k]));
+    assertEquals([f.status, f.code], [503, "not_configured"]);
+    for (const v of [URL_, SECRET, "ingest.example", "elsewhere"]) assert(!f.message.includes(v));
+  }
+  assertThrows(() => loadHomepageConfig(() => undefined), (e: unknown) => e instanceof Fail);
+});
+
+Deno.test("⑥ 502 실패 뒤 같은 멱등 키로 다시 보내면 성공 · 지연은 504 · 기록 칸", async () => {
+  const fake = serveHomepage(PORT, SECRET);
+  try {
+    const cfg: HomepageConfig = { url: fake.url, secret: SECRET, centerMap: {}, timeoutMs: 300 };
+    const p = await buildAnalysisPayload(analysisIn());
+    fake.nextFail = { status: 500, code: "server_error" };
+    const f = await failOfAsync(postToHomepage(cfg, p));
+    assert(f instanceof PushFail);
+    assertEquals([f.status, f.code, f.httpStatus], [502, "homepage_rejected", 500]);
+    assert(!f.message.includes(fake.url) && !f.message.includes(SECRET));
+    const again = await buildAnalysisPayload(analysisIn());
+    assertEquals(again.idempotency_key, p.idempotency_key);
+    const ok = await postToHomepage(cfg, again);
+    assertEquals([ok.ok, ok.deduplicated], [true, false]);
+    assertEquals(fake.received.filter((r) => r.key === p.idempotency_key).length, 2);
+    fake.nextFail = { delayMs: 2000 };
+    const t = await failOfAsync(postToHomepage(cfg, p));
+    assertEquals([t.status, t.code], [504, "homepage_timeout"]);
+    // 기록: 그림 자료·비밀값·설명이 들어가지 않음
+    const rows: unknown[][] = [];
+    const tx = Object.assign((_s: TemplateStringsArray, ...v: unknown[]) => { rows.push(v); return Promise.resolve([]); }, { json: (x: unknown) => x }) as unknown as Tx;
+    const h = await buildHonorsPayload(honorsIn());
+    await writePushAudit(tx, "teacher@example.com", "ws_a", "scores_naesin", 3, h, await postToHomepage(cfg, h));
+    await writePushAudit(tx, "teacher@example.com", "ws_a", "analysis", 3, p, f);
+    const [okRow, badRow] = rows.map((r) => ({ action: r[3], detail: r[4] as Record<string, unknown> }));
+    assertEquals(okRow.action, "홈페이지 우수자 이미지 전송");
+    assertEquals([okRow.detail.ok, okRow.detail.center_code, okRow.detail.center_id, okRow.detail.error_code], [true, "cheongna", 3, null]);
+    assertEquals([badRow.detail.ok, badRow.detail.http_status, badRow.detail.error_code], [false, 500, "homepage_rejected"]);
+    const all = JSON.stringify(rows);
+    for (const bad of [b64(PNG), SECRET, "data_base64", "caption", h.caption, fake.url]) assert(!all.includes(bad), bad);
+  } finally { await fake.close(); }
+});
+
+Deno.test("수학·과학 밖 과목·문항 없음은 400", async () => {
+  assertEquals((await failOfAsync(buildAnalysisPayload(analysisIn({ subject: "영어" })))).code, "subject_unsupported");
+  await assertRejects(() => buildAnalysisPayload({ ...analysisIn(), questions: [] }), (e: unknown) => e instanceof Fail && /문항이 없습니다/.test(e.message));
+});

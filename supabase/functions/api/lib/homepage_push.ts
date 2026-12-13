@@ -1,0 +1,233 @@
+// [홈페이지로 보내기] 공용 부품(항목 99): 설정 읽기 · 센터 코드 맞추기 · 개인정보 막기 · 이미지 검사 · 보낼 글 조립 · 서명 · 보내기 · 기록.
+//   받는 쪽 규격: POST whub-ingest, 머리 x-whub-timestamp / x-whub-signature(HMAC-SHA256 hex, "시각.본문") / x-idempotency-key.
+//   주소·비밀값·센터 짝은 배포 변수로만 받는다(코드에 주소·센터 실명을 적지 않는다). 오류 글·기록에 주소·비밀값을 넣지 않는다.
+//   보낼 글은 허용한 칸만 새로 조립한다(메모·작성자·문항 비고·학생 자료는 넣지 않는다).
+import type { Tx } from "./db.ts";
+import { log } from "./audit.ts";
+import { Fail, fail, sha256, strIn } from "./util.ts";
+import { cleanUnit, countBy, diffRank, type CodeKind, type Question, reportView } from "./paper_calc.ts";
+
+export const CENTER_CODES = ["songdo", "cheongna", "baegot", "gimpo", "sanbon"] as const;
+export type CenterCode = typeof CENTER_CODES[number];
+export const IMAGE_MIMES = ["image/webp", "image/png", "image/jpeg"] as const;
+export type ImageMime = typeof IMAGE_MIMES[number];
+export const IMAGE_MAX = 5_242_880;
+export const PUSH_TIMEOUT_MS = 15_000;
+const SUBJECTS: Record<string, string> = { 수학: "math", 과학: "science" };
+const PERIODS: Record<string, string> = { 중간: "mid", 기말: "final" };
+
+export interface HomepageConfig { url: string; secret: string; centerMap: Record<string, CenterCode>; timeoutMs?: number }
+const NOT_SET = "홈페이지 전송 설정이 되어 있지 않습니다. 원장님께 설정을 요청하세요.";
+
+/** 배포 변수 셋을 읽는다. 하나라도 비었거나 모양이 틀리면 503 not_configured(값은 글에 넣지 않음) */
+export function loadHomepageConfig(env: (k: string) => string | undefined = (k) => Deno.env.get(k)): HomepageConfig {
+  const url = (env("WHUB_HOMEPAGE_INGEST_URL") ?? "").trim(), secret = env("WHUB_HOMEPAGE_INGEST_SECRET") ?? "", raw = env("WHUB_HOMEPAGE_CENTER_MAP") ?? "";
+  if (!url || !secret.trim() || !raw.trim()) fail(NOT_SET, 503, "not_configured");
+  let ok = false;
+  try { ok = /^https?:$/.test(new URL(url).protocol); } catch { ok = false; }
+  if (!ok) fail(NOT_SET, 503, "not_configured");
+  let parsed: unknown = null;
+  try { parsed = JSON.parse(raw); } catch { parsed = null; }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) fail(NOT_SET, 503, "not_configured");
+  const centerMap: Record<string, CenterCode> = {};
+  for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+    if (!(CENTER_CODES as readonly unknown[]).includes(v)) fail(NOT_SET, 503, "not_configured");
+    centerMap[k.replace(/\s+/g, "")] = v as CenterCode;
+  }
+  return { url, secret, centerMap };
+}
+
+/** 센터 이름 하나에서 맞춰 볼 꼴들: 원문 · 띄어쓰기 뺀 꼴 · 'A(B)' 면 A · B · AB · BA */
+function nameForms(s: string): string[] {
+  const t = String(s ?? "").trim().replace(/\s+/g, "");
+  if (!t) return [];
+  const m = /^(.+?)\((.+)\)$/.exec(t);
+  return m ? [t, m[1], m[2], m[1] + m[2], m[2] + m[1]] : [t];
+}
+/** 센터 → 홈페이지 센터 코드. 1순위 센터 번호, 2순위 이름·옛 이름의 꼴. 못 찾거나 5종 밖이면 400(추측하지 않음) */
+export function resolveCenterCode(center: { id: number; name: string; aliases?: string[] | null }, map: Record<string, string>): CenterCode {
+  const m = new Map(Object.entries(map).map(([k, v]) => [k.replace(/\s+/g, ""), v]));
+  const forms = [String(center.id), ...[center.name, ...(center.aliases ?? [])].flatMap(nameForms)];
+  const hit = forms.map((f) => m.get(f)).find((v) => v != null);
+  if (!hit || !(CENTER_CODES as readonly string[]).includes(hit)) fail("홈페이지 연동 센터 코드가 설정되지 않은 센터입니다.", 400, "center_unmapped");
+  return hit as CenterCode;
+}
+
+// 개인정보 꼴: 휴대전화(국내 01X·국제 +82) · 이메일 · 주민등록번호
+const PII: [string, RegExp][] = [
+  ["전화번호", /(?<!\d)(?:\+82[-. ]?(?:\(0\)[-. ]?)?1|01)[016789][-. ]?\d{3,4}[-. ]?\d{4}(?!\d)/],
+  ["이메일", /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/],
+  ["주민등록번호", /(?<!\d)\d{6}-[1-4]\d{6}(?!\d)/],
+];
+/** 보낼 글의 모든 글자 칸을 훑어 개인정보 꼴이 있으면 400 pii_detected(그림 자료 칸은 뺀다). 찾은 값은 글에 넣지 않는다 */
+export function assertNoPii(payload: unknown): void {
+  const walk = (v: unknown, path: string): void => {
+    if (typeof v === "string") {
+      for (const [what, re] of PII) if (re.test(v)) fail(`보낼 내용(${path})에 ${what}로 보이는 글자가 있어 보내지 않았습니다. 지우고 다시 보내 주세요.`, 400, "pii_detected");
+    } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`));
+    else if (v && typeof v === "object") {
+      for (const [k, x] of Object.entries(v)) if (!(k === "data_base64" && /(^|\.)image$/.test(path))) walk(x, path ? `${path}.${k}` : k);
+    }
+  };
+  walk(payload, "");
+}
+
+/** 우수자 그림 검사: 동의 확인 · 형식 3종 · base64 · 1..5MB · 머리 바이트가 형식과 같은지. 통과하면 바이트까지 돌려준다 */
+export function validateHonorsImage(image: unknown, consentChecked: unknown): { mime: ImageMime; data_base64: string; bytes: Uint8Array } {
+  if (consentChecked !== true) fail("본인·학부모 동의 확인이 필요합니다.", 400, "consent_required");
+  const im = (image && typeof image === "object" ? image : {}) as Record<string, unknown>;
+  const mime = im.mime, b64 = typeof im.data_base64 === "string" ? im.data_base64 : "";
+  if (!(IMAGE_MIMES as readonly unknown[]).includes(mime)) fail("그림 형식은 WebP·PNG·JPEG 만 보낼 수 있습니다.", 400, "bad_image");
+  if (b64.length > Math.ceil(IMAGE_MAX / 3) * 4) fail("그림이 5MB 를 넘습니다. 범위를 줄여 다시 만들어 주세요.", 400, "image_too_big");
+  if (!b64 || b64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) fail("그림 자료가 올바르지 않습니다.", 400, "bad_image");
+  const bin = atob(b64), bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  if (bytes.length < 1 || bytes.length > IMAGE_MAX) fail("그림이 5MB 를 넘습니다. 범위를 줄여 다시 만들어 주세요.", 400, "image_too_big");
+  const at = (i: number, s: number[]) => s.every((x, k) => bytes[i + k] === x);
+  const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
+  const real: ImageMime | null = at(0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) ? "image/png"
+    : at(0, [0xff, 0xd8, 0xff]) ? "image/jpeg"
+    : at(0, ascii("RIFF")) && at(8, ascii("WEBP")) ? "image/webp" : null;
+  if (real !== mime) fail("그림 자료가 형식과 맞지 않습니다.", 400, "bad_image");
+  return { mime: mime as ImageMime, data_base64: b64, bytes };
+}
+
+// ---- 보낼 글 조립 ----
+type Common = { center_id: CenterCode; school_name: string; grade: string; year: number; semester: string; exam_name: string; subject: string };
+export interface AnalysisPayload extends Common {
+  kind: "exam_analysis"; idempotency_key: string; title: string; summary: string;
+  analysis: {
+    total_questions: number; overview: string; difficulty: string; trend: string;
+    unit_weights: { unit: string; ratio: number; note: string }[];
+    form_dist: { form: string; count: number; ratio: number }[];
+    difficulty_dist: { level: string; count: number; ratio: number }[];
+  };
+}
+export interface HonorsPayload extends Common {
+  kind: "exam_honors"; idempotency_key: string; caption: string; consent_checked: true; image: { mime: ImageMime; data_base64: string };
+}
+export type HomepagePayload = AnalysisPayload | HonorsPayload;
+
+const r1 = (x: number) => Math.round(x * 10) / 10;
+function examFields(year: unknown, semester: unknown, period: unknown, subject: unknown) {
+  const y = Number(year), s = Number(semester);
+  if (!Number.isInteger(y) || y < 2000 || y > 2100) fail("학년도가 올바르지 않습니다.");
+  if (s !== 1 && s !== 2) fail("학기가 올바르지 않습니다.");
+  if (typeof period !== "string" || !(period in PERIODS)) fail("시험(중간·기말)이 올바르지 않습니다.");
+  if (typeof subject !== "string" || !(subject in SUBJECTS)) fail("홈페이지에는 수학·과학 분석만 보낼 수 있습니다.", 400, "subject_unsupported");
+  return { year: y, sem: s, period: period as string, subject: subject as string };
+}
+const hex16 = async (b: Uint8Array) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", b as BufferSource)), (x) => x.toString(16).padStart(2, "0")).join("").slice(0, 16);
+const asciiKey = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, "_");
+
+export interface AnalysisInput {
+  ws: string; centerCode: CenterCode;
+  paper: { id: number; ver: number; school_year: number; subject: string; grade: number; semester: number; period: string; comment: string | null };
+  school: { name: string; level: string }; layout: string; questions: Question[]; codes: (kind: CodeKind) => string[];
+}
+/** 기출 분석 → 보낼 글. 허용 칸만 새로 조립(메모·작성자·문항 비고·문항 원문은 넣지 않음) */
+export async function buildAnalysisPayload(a: AnalysisInput): Promise<AnalysisPayload> {
+  const e = examFields(a.paper.school_year, a.paper.semester, a.paper.period, a.paper.subject);
+  const qs = a.questions, n = qs.length;
+  if (!n) fail("입력된 문항이 없습니다.");
+  const grade = `${a.school.level}${a.paper.grade}`, semester = `${e.sem}학기`, exam_name = `${e.period}고사`;
+  const title = `${a.school.name} ${grade} ${e.year}학년도 ${semester} ${exam_name} ${e.subject} 기출 분석`;
+  const rv = reportView(qs, a.layout, a.school.level, e.year, a.paper.grade, a.codes);
+  const comment = String(a.paper.comment ?? "").trim();
+  const units = new Map<string, number>();
+  for (const [u, c] of countBy(qs, "unit")) if (u !== "(미입력)") { const k = cleanUnit(u); units.set(k, (units.get(k) ?? 0) + c); }
+  const body = {
+    kind: "exam_analysis" as const, center_id: a.centerCode, school_name: a.school.name, grade, year: e.year, semester, exam_name, subject: e.subject, title,
+    summary: [...(comment.split("\n")[0] ?? "")].slice(0, 140).join("") || `총 ${n}문항, 상위 난이도 ${rv.pct}%`,
+    analysis: {
+      total_questions: n,
+      overview: comment || `${title} 결과입니다. 총 ${n}문항 중 ${rv.formTxt} 구성이며 상위 난이도 비율은 ${rv.pct}%입니다.`,
+      difficulty: `상위 난이도 ${rv.pct}% (${rv.hard}문항 / 총 ${rv.n}문항)`,
+      trend: `${rv.curTxt ? rv.curTxt + " · " : ""}출제 단원 ${rv.kinds}개, 문항 형태 ${rv.formTxt}`,
+      unit_weights: [...units].sort((x, y) => y[1] - x[1]).map(([unit, c]) => ({ unit, ratio: r1(c * 100 / n), note: `${c}문항` })),
+      form_dist: countBy(qs, "form").filter(([k]) => k !== "(미입력)").sort((x, y) => y[1] - x[1]).map(([form, count]) => ({ form, count, ratio: r1(count * 100 / n) })),
+      difficulty_dist: countBy(qs, "difficulty").filter(([k]) => k !== "(미입력)").sort((x, y) => diffRank(x[0], rv.dOrder) - diffRank(y[0], rv.dOrder))
+        .map(([level, count]) => ({ level, count, ratio: r1(count * 100 / n) })),
+    },
+  };
+  const h = (await sha256(JSON.stringify(body))).slice(0, 16);
+  const payload: AnalysisPayload = { ...body, idempotency_key: `whub:analysis:${asciiKey(a.ws)}:${a.centerCode}:${a.paper.id}:v${a.paper.ver}:${h}` };
+  assertNoPii(payload);
+  return payload;
+}
+
+export interface HonorsInput {
+  ws: string; centerCode: CenterCode; year: unknown; semester: unknown; period: unknown; subject: unknown;
+  school_name: unknown; grade: unknown; caption: unknown; consent_checked: unknown; image: unknown;
+}
+/** 우수자 그림 → 보낼 글. 동의·그림을 먼저 검사하고, 멱등 키는 그림 바이트 + '|' + 설명의 해시 */
+export async function buildHonorsPayload(h: HonorsInput): Promise<HonorsPayload> {
+  const img = validateHonorsImage(h.image, h.consent_checked);
+  const e = examFields(h.year, h.semester, h.period, h.subject);
+  const school_name = strIn(h.school_name, 60, "학교 이름은"), grade = strIn(h.grade, 20, "학년은"), caption = strIn(h.caption, 200, "설명은");
+  if (!school_name || !grade) fail("학교·학년이 비어 있습니다.");
+  const cap = new TextEncoder().encode("|" + caption), joined = new Uint8Array(img.bytes.length + cap.length);
+  joined.set(img.bytes); joined.set(cap, img.bytes.length);
+  const key = `whub:honors:${asciiKey(h.ws)}:${h.centerCode}:${e.year}:${e.sem}:${PERIODS[e.period]}:${SUBJECTS[e.subject]}:${await hex16(joined)}`;
+  const payload: HonorsPayload = {
+    kind: "exam_honors", idempotency_key: key, center_id: h.centerCode, school_name, grade, year: e.year, semester: `${e.sem}학기`, exam_name: `${e.period}고사`,
+    subject: e.subject, caption, consent_checked: true, image: { mime: img.mime, data_base64: img.data_base64 },
+  };
+  assertNoPii(payload);
+  return payload;
+}
+
+// ---- 서명 · 보내기 ----
+/** HMAC-SHA256(secret, "시각.본문") 의 16진 글자 */
+export async function signHomepageRequest(secret: string, timestamp: string, rawBody: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(`${timestamp}.${rawBody}`));
+  return Array.from(new Uint8Array(sig), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export interface PushResult { ok: true; http_status: number; post_id: string | null; deduplicated: boolean; review_url: string | null }
+/** 보내기 실패(받는 쪽 상태 번호를 같이 둔다 — 기록용) */
+export class PushFail extends Fail {
+  constructor(message: string, status: number, code: string, public httpStatus: number | null) { super(message, status, code); }
+}
+/** 서명해서 보낸다. 시간 넘김 504 homepage_timeout · 거절 502 homepage_rejected · 연결 실패 502 homepage_unreachable */
+export async function postToHomepage(cfg: HomepageConfig, payload: HomepagePayload): Promise<PushResult> {
+  const raw = JSON.stringify(payload), ts = String(Math.floor(Date.now() / 1000));
+  const sig = await signHomepageRequest(cfg.secret, ts, raw);
+  let res: Response;
+  try {
+    res = await fetch(cfg.url, {
+      method: "POST", body: raw, signal: AbortSignal.timeout(cfg.timeoutMs ?? PUSH_TIMEOUT_MS),
+      headers: { "content-type": "application/json", "x-whub-timestamp": ts, "x-whub-signature": sig, "x-idempotency-key": payload.idempotency_key },
+    });
+  } catch (e) {
+    const name = (e as { name?: string })?.name;
+    if (name === "TimeoutError" || name === "AbortError") throw new PushFail("홈페이지 응답이 지연되어 중단했습니다. 잠시 뒤 다시 시도해 주세요.", 504, "homepage_timeout", null);
+    throw new PushFail("홈페이지에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.", 502, "homepage_unreachable", null);
+  }
+  let b: Record<string, unknown> = {};
+  try { const j = await res.json(); if (j && typeof j === "object") b = j as Record<string, unknown>; } catch { b = {}; }
+  if (!res.ok || b.ok !== true) {
+    const code = typeof b.code === "string" && /^[a-z_]{1,40}$/.test(b.code) ? ` (${b.code})` : "";
+    throw new PushFail(`홈페이지가 받지 않았습니다${code}. 잠시 뒤 다시 시도해 주세요.`, 502, "homepage_rejected", res.status);
+  }
+  const s = (v: unknown) => (typeof v === "string" && v ? v.slice(0, 500) : null);
+  return { ok: true, http_status: res.status, post_id: s(b.post_id), deduplicated: b.deduplicated === true, review_url: s(b.review_url) };
+}
+
+// ---- 기록 ----
+export const PUSH_ACTION = { exam_analysis: "홈페이지 기출 분석 전송", exam_honors: "홈페이지 우수자 이미지 전송" } as const;
+/** core.audit_log 에 한 줄. 허용 칸만(그림 자료·비밀값·설명·학생 이름 없음) */
+export async function writePushAudit(
+  tx: Tx, email: string, ws: string, area: string, centerId: number, p: HomepagePayload, outcome: PushResult | Fail,
+): Promise<void> {
+  const ok = !(outcome instanceof Fail);
+  const detail = {
+    kind: p.kind, center_id: centerId, center_code: p.center_id, school_name: p.school_name, grade: p.grade, year: p.year, semester: p.semester,
+    exam_name: p.exam_name, subject: p.subject, idempotency_key: p.idempotency_key, ok,
+    http_status: ok ? outcome.http_status : outcome instanceof PushFail ? outcome.httpStatus : outcome.status,
+    post_id: ok ? outcome.post_id : null, deduplicated: ok ? outcome.deduplicated : false, error_code: ok ? null : outcome.code,
+  };
+  await log(tx, email, PUSH_ACTION[p.kind], detail, ws, area);
+}

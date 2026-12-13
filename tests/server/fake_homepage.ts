@@ -1,0 +1,54 @@
+// 가짜 홈페이지 수신(whub-ingest 흉내, 메모리): lib/homepage_push.ts 의 postToHomepage 가 보내는 요청만 받는다.
+//   서명(HMAC-SHA256 hex, "시각.본문")·시각(앞뒤 5분)·멱등 키(머리 = 본문)를 실제처럼 검사하고, 같은 키는 deduplicated: true 로 같은 post_id 를 돌려준다.
+//   nextFail 로 다음 한 번만 실패(상태 번호·받는 쪽 code)나 지연(delayMs)을 넣는다.
+export interface FakeFail { status?: number; code?: string; delayMs?: number }
+export interface FakeHomepage {
+  url: string;
+  received: { key: string; body: Record<string, unknown>; headers: Record<string, string> }[];
+  posts: Map<string, string>;
+  nextFail: FakeFail | null;
+  close: () => Promise<void>;
+}
+
+async function hmacHex(secret: string, msg: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return Array.from(new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(msg))), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export function serveHomepage(port: number, secret: string): FakeHomepage {
+  const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { "content-type": "application/json" } });
+  const ac = new AbortController(), timers = new Map<ReturnType<typeof setTimeout>, () => void>();
+  const sleep = (ms: number) => new Promise<void>((r) => { const t = setTimeout(() => { timers.delete(t); r(); }, ms); timers.set(t, r); });
+  const me: FakeHomepage = { url: `http://127.0.0.1:${port}/functions/v1/whub-ingest`, received: [], posts: new Map(), nextFail: null, close: async () => {} };
+  let seq = 0;
+  const server = Deno.serve({ port, hostname: "127.0.0.1", signal: ac.signal, onListen: () => {} }, async (req) => {
+    const raw = await req.text();
+    if (req.method !== "POST" || new URL(req.url).pathname !== "/functions/v1/whub-ingest") return json({ ok: false, code: "not_found" }, 404);
+    const ts = req.headers.get("x-whub-timestamp") ?? "", sig = req.headers.get("x-whub-signature") ?? "", key = req.headers.get("x-idempotency-key") ?? "";
+    if (!/^\d+$/.test(ts) || Math.abs(Date.now() / 1000 - Number(ts)) > 300) return json({ ok: false, code: "stale_timestamp" }, 401);
+    if (sig !== await hmacHex(secret, `${ts}.${raw}`)) return json({ ok: false, code: "bad_signature" }, 401);
+    let body: Record<string, unknown>;
+    try { body = JSON.parse(raw); } catch { return json({ ok: false, code: "bad_json" }, 400); }
+    if (!key || body.idempotency_key !== key) return json({ ok: false, code: "key_mismatch" }, 400);
+    me.received.push({ key, body, headers: Object.fromEntries(req.headers) });
+    const f = me.nextFail;
+    if (f) {
+      me.nextFail = null;
+      if (f.delayMs) await sleep(f.delayMs);
+      if (f.status) return json({ ok: false, code: f.code ?? "server_error", message: "fail injected" }, f.status);
+    }
+    const old = me.posts.get(key);
+    if (old) return json({ ok: true, post_id: old, deduplicated: true, review_url: `http://127.0.0.1:${port}/review/${old}` });
+    const id = `post-${++seq}`;
+    me.posts.set(key, id);
+    return json({ ok: true, post_id: id, deduplicated: false, review_url: `http://127.0.0.1:${port}/review/${id}` });
+  });
+  me.close = async () => {
+    for (const [t, r] of timers) { clearTimeout(t); r(); } // 지연 중인 응답도 바로 끝내 서버가 닫히게
+    timers.clear();
+    ac.abort();
+    await server.finished;
+  };
+  return me;
+}
