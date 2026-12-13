@@ -197,8 +197,8 @@ Deno.test("외고·국제고 → W-HUB 입시 옮기기(7-C)", async (t) => {
     await t.step("넣기: 17개 표 → W-HUB · 대조 차이 0", async () => {
       await load(job, URL, data, { apply: true, runBy: "test", opts });
       eq(await counts(), { e: 3, s: 3, a: 7, t: 4, p: 4, tg: 3, fb: 1, ai: 2, ann: 1, iv: 2, iq: 1, f: 1, d: 2, sc: 2, pr: 1, ac: 2, asg: 2, asga: 2, ciq: 2, cif: 1, mid: 1, mis: 2, mss: 1, sms: 1, m: 2 });
-      eq((await sql`select workspace_id, kind, school_name, file_name, storage_bucket from admission.materials where legacy_key like 'ysie.%' order by file_name`)
-        .map((r) => [r.workspace_id, r.kind, r.school_name, r.file_name, r.storage_bucket]),
+      eq((await sql`select workspace_id, kind, school_name, file_name, storage_bucket from admission.materials where legacy_key like 'ysie.%'`)
+        .map((r) => [r.workspace_id, r.kind, r.school_name, r.file_name, r.storage_bucket]).sort((a, b) => (a[3] < b[3] ? -1 : 1)),
         [["yonsei", "guide", "", `haneul fl 입학전형 ${FUT}.pdf`, "materials"], ["yonsei", "guide", "별빛국제고", `별빛국제고 입학요강 ${FUT}.pdf`, "materials"]]);
       const [al] = await sql`select student_id::text from people.student_aliases where source = 'ysie' and source_key = ${LINK.a}`;
       ok(al, "9자 옛 링크를 별칭으로");
