@@ -10,8 +10,11 @@ import type { App } from "../../shell/app";
 import { centersOf } from "../../shell/app";
 import { label, type Row } from "./state";
 import { STATUS_CLS } from "./essayedit";
+import { foTarget, isFo } from "./fowords";
+import { classCell, targetCell } from "./foreign_list";
 
-export interface ERowL { track_id: number; essay_status: string; locked: boolean; lock_note: string; target: string; progress: { written: number; limit: number; percent: number; width: number } | null; teacher_edits: number; last_at: string | null; has_conf: boolean }
+/** undecided = 작업공간 B 에서 지원학교 미정('지원학교 미정' 기본 문항으로 셈 — 최종 제출·AI·자소서 기반 예상질문은 막힘) */
+export interface ERowL { track_id: number; essay_status: string; locked: boolean; lock_note: string; target: string; progress: { written: number; limit: number; percent: number; width: number } | null; teacher_edits: number; last_at: string | null; has_conf: boolean; undecided?: boolean }
 export const EL = { ws: "", done: false, seen: -1, data: null as Map<number, ERowL> | null, loading: false, err: "" };
 
 export async function loadEssayList(app: App, withDone: boolean): Promise<void> {
@@ -28,11 +31,15 @@ const of = (r: Row) => EL.data?.get(r.track_id);
 
 export function essayCols(app: App): Col<Row>[] {
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "—";
+  // 작업공간 B(외고·국제고, 7단계): 센터 칸 없음(센터 1곳) · 학급 칸 · 지원학교 미정은 빨간 '미지정'(자소서는 '지원학교 미정' 기본 문항으로 씀)
+  const fo = isFo(app.ws);
   return [
-    { key: "c", label: "센터", value: (r) => cn(r.center_id) },
+    ...(fo ? [] : [{ key: "c", label: "센터", value: (r: Row) => cn(r.center_id) }]),
     { key: "n", label: "학생 이름", value: (r) => label(r), cell: (r) => html`<b>${label(r)}</b>${of(r)?.locked ? html` <span class="chip warn" title=${of(r)!.lock_note || "선생님 잠금"}>🔒 잠금</span>` : nothing}${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}` },
+    ...(fo ? [{ key: "cg", label: "학급", value: (r: Row) => r.class_group || "~", cell: classCell }] : []),
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
-    { key: "t", label: "지원학교", value: (r) => r.target_school || "", cell: (r) => r.target_school || html`<span class="note">미정</span>` },
+    fo ? { key: "t", label: "지원학교", value: (r) => foTarget(r.target_school), cell: targetCell }
+      : { key: "t", label: "지원학교", value: (r) => r.target_school || "", cell: (r) => r.target_school || html`<span class="note">미정</span>` },
     { key: "st", label: "자소서 상태", value: (r) => ({ 작성전: 0, 작성중: 1, 최종제출: 2 } as Record<string, number>)[of(r)?.essay_status ?? ""] ?? -1,
       cell: (r) => (of(r) ? html`<span class=${STATUS_CLS[of(r)!.essay_status] ?? "chip"}>${of(r)!.essay_status}</span>` : html`<span class="note">-</span>`) },
     { key: "pg", label: "글자수 현황", value: (r) => of(r)?.progress?.percent ?? -1, cell: (r) => progress(of(r)) },

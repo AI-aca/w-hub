@@ -7,8 +7,9 @@ import { MAT_KIND_KO, MAT_SCHOOLS, type MatKind, matSchoolOf, matYearOf } from "
 import { redraw, sapi } from "./studentpage";
 
 interface Mat { id: number; school_name: string; file_name: string; file_size: number; created_at: string }
-const M = { kind: "" as MatKind | "", rows: null as Mat[] | null, err: "", year: "", school: "" };
-const schoolOf = (m: Mat) => m.school_name || matSchoolOf(m.file_name) || "기타";
+const M = { kind: "" as MatKind | "", rows: null as Mat[] | null, err: "", year: "", school: "", fo: false };
+/** 작업공간 B(외고·국제고)는 과학고 줄인 이름으로 찾지 않는다 — 올릴 때 고른 학교(없으면 '기타') */
+const schoolOf = (m: Mat) => m.school_name || (M.fo ? "" : matSchoolOf(m.file_name)) || "기타";
 const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)}MB`;
 
 async function load(kind: MatKind): Promise<void> {
@@ -20,8 +21,9 @@ async function view(m: Mat): Promise<void> {
   try { const u = (await sapi<{ url: string }>("stuMatUrl", { id: m.id })).url; if (w) w.location.href = u; else location.assign(u); } catch (e) { w?.close(); toast(errMsg(e), "bad"); }
 }
 
-export function matPage(kind: MatKind): TemplateResult {
+export function matPage(kind: MatKind, fo = false): TemplateResult {
   if (M.kind !== kind) { Object.assign(M, { kind, rows: null, err: "", year: "", school: "" }); void load(kind); }
+  M.fo = fo;
   const all = M.rows ?? [], years = [...new Set(all.map((m) => matYearOf(m.file_name)).filter(Boolean))].sort().reverse();
   const list = all.filter((m) => (!M.year || matYearOf(m.file_name) === M.year) && (!M.school || schoolOf(m) === M.school));
   return html`<h1 class="stu-h">${MAT_KIND_KO[kind]} 목록</h1>
@@ -30,7 +32,7 @@ export function matPage(kind: MatKind): TemplateResult {
         <select class="sel" aria-label="연도" .value=${M.year} @change=${(e: Event) => { M.year = (e.target as HTMLSelectElement).value; redraw(); }}>
           <option value="">연도 전체</option>${years.map((y) => html`<option value=${y}>${y}</option>`)}</select>
         <select class="sel" aria-label="학교" .value=${M.school} @change=${(e: Event) => { M.school = (e.target as HTMLSelectElement).value; redraw(); }}>
-          <option value="">학교 전체</option>${[...MAT_SCHOOLS, "기타"].map((s) => html`<option value=${s}>${s}</option>`)}</select>
+          <option value="">학교 전체</option>${(fo ? [...new Set([...all.map(schoolOf).filter((s) => s !== "기타"), "기타"])] : [...MAT_SCHOOLS, "기타"]).map((s) => html`<option value=${s}>${s}</option>`)}</select>
         <span class="note">파일 ${list.length}개</span></div>
       ${M.err ? html`<div class="empty" role="alert">${M.err}</div>` : !M.rows ? html`<div class="loading">불러오는 중…</div>`
         : list.length ? html`<ul class="stu-files">${list.map((m) => html`<li><div class="stu-fn"><b>${m.file_name}</b>
@@ -42,7 +44,8 @@ export function matPage(kind: MatKind): TemplateResult {
 }
 
 const li = (b: string, t: TemplateResult | string) => html`<li><b>${b}</b> ${t}</li>`;
-export function helpPage(): TemplateResult {
+export function helpPage(fo = false): TemplateResult {
+  if (fo) return foHelp();
   return html`<h1 class="stu-h">학생 시스템 이용 매뉴얼</h1>
     <div class="card stu-guide"><div class="cb">
       <h3>1. 자기소개서 작성 및 관리</h3><ul>
@@ -65,6 +68,29 @@ export function helpPage(): TemplateResult {
       <p>위쪽 [입학요강] 및 [기출문제] 메뉴를 통해 지원하시는 학교의 모집요강과 최근 3개년 기출문제 PDF를 열람하고 면접에 대비할 수 있습니다.</p>
       <h3>[기기 권장 및 보안 경고]</h3>
       <p>긴 글은 PC 의 크롬(Chrome) 브라우저에서 쓰는 것이 가장 편합니다(휴대폰에서도 쓸 수 있습니다). 공용 PC 사용 후에는 개인 정보 및 합격 전략 노출을 방지하기 위해 반드시 브라우저를 완전히 종료해 주시기 바랍니다.
+        이 화면의 주소(링크)는 나만 쓰는 열쇠입니다. 다른 사람에게 보내지 마세요.</p>
+    </div></div>`;
+}
+
+/** 작업공간 B(외고·국제고) 학생 매뉴얼: 메뉴 4개(자기소개서 · 과제 및 예상질문 연습 · 입학요강 · 사용안내), 기출문제 없음 */
+function foHelp(): TemplateResult {
+  return html`<h1 class="stu-h">학생 시스템 이용 매뉴얼</h1>
+    <div class="card stu-guide"><div class="cb">
+      <h3>1. 자기소개서 작성 및 관리</h3><ul>
+        ${li("맞춤형 문항 배정:", "본인이 지원하는 학교에 맞춰 문항과 글자 수가 자동으로 설정됩니다. 지원학교가 아직 정해지지 않았으면 '지원학교 미정' 기본 문항으로 쓸 수 있습니다.")}
+        ${li("글자 수 체크:", html`쓰는 칸 아래의 글자 수는 <b>지원 학교 기준(띄어쓰기 포함/제외)</b>에 맞춰 실시간으로 자동 계산됩니다.`)}
+        ${li("항목별 체크리스트:", "쓰는 창 오른쪽 [체크리스트]에서 선생님이 받은 AI 확인 결과(배제 사항·항목별 상태)를 볼 수 있습니다.")}
+        ${li("수시 저장:", html`작성 중에는 반드시 <b>[저장하기]</b> 버튼을 눌러 내용을 안전하게 보관하세요.`)}
+        ${li("최종 제출 주의:", html`<b>[모든 문항을 최종본으로 제출하기]</b>를 누르면 더 이상 수정할 수 없습니다. 지원학교가 정해지기 전에는 최종 제출을 할 수 없습니다.`)}
+      </ul>
+      <h3>2. 과제 및 예상질문 연습 (★중요)</h3><ol>
+        <li>위쪽의 [과제 및 예상질문 연습] 메뉴로 이동합니다.</li>
+        <li>공통과제 줄의 [연습하기]를 눌러 학년도 공통과제에 답을 쓰고 [답 저장하기]를 누릅니다. [인쇄·PDF]로 과제와 내 답을 한 장으로 받을 수 있습니다.</li>
+        <li>생기부·자소서 기반 예상질문 줄의 [연습하기]를 눌러 질문마다 답을 쓰고 [답변 저장하기]를 한 번 눌러 전체를 저장합니다.</li></ol>
+      <h3>3. 입학요강 열람</h3>
+      <p>위쪽 [입학요강] 메뉴에서 지원하는 학교의 모집요강 PDF를 볼 수 있습니다.</p>
+      <h3>[기기 권장 및 보안 경고]</h3>
+      <p>긴 글은 PC 의 크롬(Chrome) 브라우저에서 쓰는 것이 가장 편합니다(휴대폰에서도 쓸 수 있습니다). 공용 PC 사용 후에는 반드시 브라우저를 완전히 종료해 주시기 바랍니다.
         이 화면의 주소(링크)는 나만 쓰는 열쇠입니다. 다른 사람에게 보내지 마세요.</p>
     </div></div>`;
 }

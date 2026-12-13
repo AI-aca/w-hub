@@ -1,0 +1,127 @@
+// 입시 › 학생 한 명 › [생기부 채점] 탭 — 작업공간 B(외고·국제고). 7단계 PR 7-B(54번 E-1·E-2·E-3, D-12, 원본 옛 외고 사이트 점수 근거 카드).
+//   400점 진단·진단지·내신 관문은 없다(작업공간 A 전용). 대신 160점 채점 결과 + 점수 근거 카드 4장(영어 내신 · 출결 감점 · 동점자 순서 · 학폭 특기사항).
+//   보이는 것은 서버가 권한마다 거른다: 관리 = 점수·배점·설명까지, 그 밖(열람·입력) = 근거 문장만(원본 교사 보기).
+//   채점 입력(관리): 영어·국어·사회 4학기(2-1·2-2·3-1·3-2) 성취도 · 미인정 결석·지각·조퇴·결과 · 학폭 특기사항 · 메모 → [채점 저장] — 점수는 서버가 다시 계산한다.
+//     저장은 지난 결과를 지우지 않고 새 줄로 쌓인다(채점 이력). 열어 둔 사이 다른 선생님이 새로 채점했으면 저장 전에 알리고 고르게 한다(덮어쓰기 대신 확인).
+//     실패하면 입력은 칸에 그대로 두고 머리 오른쪽 '저장 안 됨'을 눌러 다시 보낸다.
+import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
+import { api } from "../../shared/core/api";
+import { href } from "../../shared/core/route";
+import { ask, dt, dtcell, errMsg, toast, ymdhm } from "../../shared/ui/ui";
+import { saveState, type SaveSt } from "../../shared/ui/save_state";
+import type { App } from "../../shell/app";
+import { can } from "../../shell/app";
+import { head } from "../../shell/layout";
+import { grow } from "../../shared/ui/textbox";
+import { D, L, label, loadList, sch } from "./state";
+import { SEMS } from "./fowords";
+
+interface Card { key: string; range: string; title: string; quote: string[]; max?: number; desc?: string; score?: number }
+interface Hist { id: number; total: number; tb_string: string; alert: boolean; created_at: string; by_name: string; text: string }
+type Grades = Record<string, string>;
+interface Input { englishGrades?: Grades; koreanGrades?: Grades; socialGrades?: Grades; attendance?: Record<string, number>; schoolViolence?: string }
+interface Resp { list: Hist[]; admin?: boolean; basis: null | { id: number; created_at: string; total: number; tb_string: string; alert: boolean; cards: Card[]; input?: Input; report?: string } }
+
+const SUBJ = [["englishGrades", "영어"], ["koreanGrades", "국어"], ["socialGrades", "사회"]] as const;
+const ATT = [["unexcusedAbsences", "미인정 결석"], ["unexcusedLates", "미인정 지각"], ["unexcusedEarlyLeaves", "미인정 조퇴"], ["unexcusedResults", "미인정 결과"]] as const;
+const B = {
+  sid: "", pick: 0, data: null as Resp | null, err: "", loading: false,
+  form: null as null | { g: Record<string, Grades>; att: Record<string, string>; sv: string; report: string },
+  st: "" as SaveSt, msg: "", busy: false,
+};
+const emptyForm = (src?: Input, report = "") => ({
+  g: Object.fromEntries(SUBJ.map(([k]) => [k, { ...((src?.[k] as Grades | undefined) ?? {}) }])),
+  att: Object.fromEntries(ATT.map(([k]) => [k, String(src?.attendance?.[k] ?? "")])),
+  sv: src?.schoolViolence && src.schoolViolence !== "없음" ? src.schoolViolence : "", report,
+});
+
+async function load(app: App, sid: string, pick = 0): Promise<void> {
+  B.loading = true; B.sid = sid; B.pick = pick;
+  try {
+    B.data = await api<Resp>("admForeignGet", { student_id: sid, ...(pick ? { diagnosis_id: pick } : {}) }); B.err = "";
+    if (!B.form) B.form = emptyForm(B.data.basis?.input, B.data.basis?.report ?? "");
+  } catch (e) { B.err = errMsg(e); }
+  B.loading = false; app.redraw();
+}
+
+/** 작업공간 B 학생 한 명 화면(student.ts 가 부른다). tabs = 생기부 채점 · 자소서 · 예상질문 */
+export function foStudentMain(app: App, id: string, tabs: { key: string; label: string; href: string }[]): TemplateResult {
+  if (B.sid !== id) { Object.assign(B, { sid: id, data: null, err: "", form: null, st: "", msg: "" }); void load(app, id); }
+  const d = D.data!, s = d.student, admin = can(app, "admission", "admin");
+  const cur = B.data?.basis;
+  return html`${head({
+    crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: label(s),
+    chips: html`${s.school_name ? html`<span class="chip">${sch(s.school_name)}</span>` : nothing}
+      ${d.regs.map((r) => html`<span class=${r.status === "active" ? "chip info" : "chip"}>입시 ${r.school_year}학년도${r.status === "done" ? " · 끝냄" : ""}</span>`)}`,
+    tabs, tab: "record", save: admin ? saveState(B.st, { detail: B.msg, retry: B.st === "failed" ? () => void save(app, id) : undefined }) : undefined,
+    primary: admin ? html`<button class="btn pri" ?disabled=${B.busy || !B.form} @click=${() => save(app, id)}>${B.busy ? "저장 중…" : "채점 저장"}</button>` : undefined,
+  })}<div class="content">
+    <div class="callout al-in" role="note"><span>외고·국제고 생기부 점수는 <b>3학년 1학기까지</b>의 성적으로 매깁니다(160점 = 영어 4학기 성취도 − 출결 감점). 빈 학기는 같은 학년 다른 학기, 다른 학년 같은 학기 성적으로 채웁니다. 국어·사회는 점수에 넣지 않고 동점자 순서에만 씁니다.</span></div>
+    ${B.err ? html`<div class="card"><div class="empty">${B.err}</div></div>` : !B.data ? html`<div class="loading">불러오는 중…</div>` : html`
+      <div class="card" style="margin-bottom:12px" aria-label="지금 점수"><div class="cb">
+        <h2 style="margin:0;font-size:14px">${cur ? html`생기부 점수 <b>${B.data.list.find((x) => x.id === cur.id)?.text ?? cur.total}</b>` : "아직 채점 기록이 없습니다"}</h2>
+        <div class="note" style="margin-top:4px">${cur ? html`${dt(ymdhm(cur.created_at))} 채점 · 괄호 안은 동점자 순서 앞 4칸(3학년 2학기 국어·사회, 3학년 1학기 국어·사회), 기록이 없으면 '미정'`
+          : admin ? "아래 채점 입력에 성적을 넣고 [채점 저장]을 누르세요." : "관리 권한이 있는 선생님이 채점하면 여기에 점수 근거가 나옵니다."}</div></div></div>
+      ${cur ? cardsView(cur.cards, B.data.admin === true) : nothing}
+      ${histCard(app, id)}
+      ${admin && B.form ? formCard() : nothing}`}
+  </div>`;
+}
+
+/** 점수 근거 카드 4장. 관리 = 점수/배점·설명, 그 밖 = 근거 문장만(서버가 이미 거름) */
+function cardsView(cards: Card[], admin: boolean): TemplateResult {
+  return html`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:12px;margin-bottom:12px" aria-label="점수 근거 카드">
+    ${cards.map((c) => html`<div class="card fo-card" data-card=${c.key}><div class="cb">
+      <div class="note">${c.range}</div><h3 style="font-size:14px;margin:4px 0 6px">${c.title}</h3>
+      ${admin && c.desc !== undefined ? html`<div class="note" style="margin-bottom:6px">${c.desc}</div>
+        ${c.max ? html`<div><b>${c.score}</b> / ${c.max}점</div>` : c.score ? html`<div><b style="color:var(--bad)">${c.score}점</b></div>` : nothing}` : nothing}
+      <ul style="margin:6px 0 0;padding-left:18px;line-height:1.7">${c.quote.map((q) => html`<li>${q}</li>`)}</ul></div></div>`)}</div>`;
+}
+
+function histCard(app: App, id: string): TemplateResult {
+  const list = B.data!.list, on = B.data!.basis?.id;
+  if (!list.length) return html`${nothing}`;
+  return html`<div class="card" style="margin-bottom:12px" aria-label="채점 이력"><div class="ch"><h3>채점 이력</h3><span class="note">줄을 누르면 그 때의 점수 근거를 봅니다.</span></div>
+    <div class="tbox"><table class="t"><thead><tr><th>채점 일시</th><th>점수</th><th>채점한 사람</th></tr></thead><tbody>
+      ${list.map((h) => html`<tr class="click ${h.id === on ? "on" : ""}" aria-selected=${h.id === on} @click=${() => load(app, id, h.id)}>
+        <td>${dtcell(h.created_at)}</td><td><b style=${h.alert ? "color:var(--bad)" : ""}><span style="white-space:nowrap">${h.text}</span></b></td><td>${h.by_name || html`<span class="note">이름 없음</span>`}</td></tr>`)}
+    </tbody></table></div></div>`;
+}
+
+function formCard(): TemplateResult {
+  const f = B.form!;
+  const gsel = (k: string, sem: string, ko: string) => html`<select class="sel" style="width:76px" aria-label=${`${ko} ${sem}`} .value=${live(f.g[k][sem] ?? "")}
+    @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) f.g[k][sem] = v; else delete f.g[k][sem]; }}>
+    ${["", "A", "B", "C", "D", "E"].map((v) => html`<option value=${v} ?selected=${(f.g[k][sem] ?? "") === v}>${v || "없음"}</option>`)}</select>`;
+  return html`<div class="card" aria-label="채점 입력"><div class="ch"><h3>채점 입력</h3><span class="note">관리 권한만 보입니다. 저장하면 서버가 점수를 다시 계산해 새 이력으로 남깁니다.</span></div><div class="cb">
+    <div class="tbox"><table class="t"><thead><tr><th>과목</th>${SEMS.map((s) => html`<th>${s}</th>`)}</tr></thead><tbody>
+      ${SUBJ.map(([k, ko]) => html`<tr><td>${ko}</td>${SEMS.map((s) => html`<td>${gsel(k, s, ko)}</td>`)}</tr>`)}
+    </tbody></table></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;margin-top:10px">
+      ${ATT.map(([k, ko]) => html`<label class="fld"><span>${ko}(회)</span><input type="number" min="0" max="365" aria-label=${ko} .value=${live(f.att[k])}
+        @input=${(e: Event) => { f.att[k] = (e.target as HTMLInputElement).value; }}></label>`)}</div>
+    <label class="fld" style="margin-top:10px"><span>학폭 등 특기사항(점수에는 넣지 않음, 없으면 비움)</span>
+      <textarea ${grow()} class="adm-ta" aria-label="학폭 등 특기사항" maxlength="2000" .value=${live(f.sv)} @input=${(e: Event) => { f.sv = (e.target as HTMLTextAreaElement).value; }}></textarea></label>
+    <label class="fld" style="margin-top:10px"><span>메모(선택)</span>
+      <textarea ${grow()} class="adm-ta" aria-label="채점 메모" maxlength="20000" .value=${live(f.report)} @input=${(e: Event) => { f.report = (e.target as HTMLTextAreaElement).value; }}></textarea></label>
+  </div></div>`;
+}
+
+async function save(app: App, id: string): Promise<void> {
+  const f = B.form!;
+  B.busy = true; B.st = "saving"; B.msg = ""; app.redraw();
+  try {
+    // 열어 둔 사이 다른 선생님이 새로 채점했는지 먼저 본다(이력은 쌓이지만, 모르고 다른 값으로 바꾸지 않게)
+    const seen = B.data?.list[0]?.id ?? 0, now = await api<Resp>("admForeignGet", { student_id: id });
+    const top = now.list[0];
+    if ((top?.id ?? 0) !== seen && !(await ask("다른 채점이 있습니다", `이 화면을 연 뒤 ${top?.by_name || "다른 선생님"}이(가) 새로 채점했습니다(${top?.text ?? ""}). 내 입력으로 새 채점을 저장할까요? [취소]를 누르면 내 입력은 칸에 그대로 남습니다.`, "내 입력으로 저장"))) {
+      B.st = ""; return;
+    }
+    const basis = { ...Object.fromEntries(SUBJ.map(([k]) => [k, f.g[k]])), attendance: Object.fromEntries(ATT.map(([k]) => [k, f.att[k] === "" ? 0 : Number(f.att[k])])), schoolViolence: f.sv };
+    const r = await api<{ text: string }>("admForeignSave", { student_id: id, basis, report: f.report });
+    B.st = "saved"; B.msg = `채점을 저장했습니다: ${r.text}`; toast(`채점을 저장했습니다: ${r.text}`, "ok");
+    if (L.data) void loadList(app);
+    await load(app, id);
+  } catch (e) { B.st = "failed"; B.msg = errMsg(e); toast(B.msg, "bad"); } finally { B.busy = false; app.redraw(); }
+}

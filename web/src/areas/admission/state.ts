@@ -24,6 +24,8 @@ export interface Row {
   track_ver: number; ver: number; is_reference: boolean; math_teacher: string; science_teacher: string; target_school: string;
   result_1st: string; result_2nd: string; result_final: string;
   gifted_school: string; gifted_1st: string; gifted_2nd: string; gifted_final: string;
+  /** 작업공간 B(외고·국제고, 7단계)만: 학급(''=미정)·담당 1칸·160점 동점자 글자(8칸)·🚨 */
+  class_group?: string; teacher_name?: string; tb_string?: string; alert?: boolean;
 }
 export interface ListResp { rows: Row[]; years: { school_year: number; active: number; all: number }[]; target: number; ai: boolean; schools: string[] }
 export interface FileRow { id: number; stage: Stage; file_name: string; file_size: number; uploaded_at: string; has_file: boolean; has_text: boolean; parsed_at: string | null; by_name: string; diagnosed: number }
@@ -48,6 +50,8 @@ export const L = {
   school: "", view: "diag" as "diag" | "sci" | "essay" | "iq",
   /** 합격·링크 보기의 학교 구분(영재학교 | 과학고): 같은 자리의 지원학교·1차·2차·최종이 이 구분의 것으로 바뀐다(칸을 여섯 개 늘어놓지 않음, 원장님 12-08) */
   kind: "sci" as "gifted" | "sci",
+  /** 작업공간 B 학급 거르기('' = 전체, '-' = 미정, 'A반' …) */
+  cls: "",
 };
 export const D = {
   id: "", data: null as StudentResp | null, err: "", diag: 0, diagData: null as Diag | null, diagErr: "",

@@ -17,21 +17,27 @@ interface Up { file: File; name: string; school: string; state: "" | "up" | "don
 const M = {
   ws: "", kind: "guide" as MatKind, archived: false, rows: null as Mat[] | null, err: "", loading: false,
   year: "", school: "", ups: [] as Up[], busy: false,
+  /** 작업공간 B(외고·국제고, 7단계): 학교 목록은 서버가 준 것(설정의 학교별 문항 학교 — 코드에 학교 이름을 적지 않음). 과학고 목록일 때는 null */
+  schools: null as string[] | null,
 };
+/** 학교 고르기 목록: 작업공간 B 는 서버 목록, A 는 과학고 21곳(원본) */
+const schoolList = (): readonly string[] => M.schools ?? MAT_SCHOOLS;
+const findSchool = (name: string) => matSchoolOf(name, M.schools ?? undefined);
 const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)}MB`;
 /** 학교 칸이 비면 파일 이름에서(원본은 파일 이름만 봄), 그래도 없으면 '기타' */
-const schoolOf = (m: Mat) => m.school_name || matSchoolOf(m.file_name) || "기타";
+const schoolOf = (m: Mat) => m.school_name || findSchool(m.file_name) || "기타";
 
 async function load(app: App): Promise<void> {
   M.loading = true; app.redraw();
-  try { M.rows = (await api<{ rows: Mat[] }>("admMatList", { kind: M.kind, archived: M.archived })).rows; M.err = ""; } catch (e) { M.err = errMsg(e); }
+  try { const r = await api<{ rows: Mat[]; schools?: string[] }>("admMatList", { kind: M.kind, archived: M.archived }); M.rows = r.rows; M.schools = r.schools ?? null; M.err = ""; } catch (e) { M.err = errMsg(e); }
   M.loading = false; app.redraw();
 }
 const reset = (app: App) => { M.rows = null; M.year = ""; M.school = ""; void load(app); };
 
 export function materialsMain(app: App): TemplateResult {
-  const hd = head({ title: "입학요강·기출" }); // 제목 = 화면 이름. 고른 자료 종류는 아래 탭이 보인다(화면_기준 3장 3번)
-  if (M.ws !== app.ws) Object.assign(M, { ws: app.ws, rows: null, err: "", ups: [], archived: false });
+  const fo = app.ws === "yonsei"; // 작업공간 B: 입학요강만(기출문제 없음, 54번 E-12) — 화면 이름도 '입학요강'
+  const hd = head({ title: fo ? "입학요강" : "입학요강·기출" }); // 제목 = 화면 이름. 고른 자료 종류는 아래 탭이 보인다(화면_기준 3장 3번)
+  if (M.ws !== app.ws) Object.assign(M, { ws: app.ws, rows: null, err: "", ups: [], archived: false, kind: "guide", schools: null });
   if (!M.rows && !M.loading && !M.err) void load(app);
   const admin = can(app, "admission", "admin"), ed = can(app, "admission", "editor");
   const kinds = html`<div class="seg" role="tablist" aria-label="자료 종류">${(Object.keys(MAT_KIND_KO) as MatKind[]).map((k) =>
@@ -40,14 +46,14 @@ export function materialsMain(app: App): TemplateResult {
   const years = [...new Set(all.map((m) => matYearOf(m.file_name)).filter(Boolean))].sort().reverse();
   const list = all.filter((m) => (!M.year || matYearOf(m.file_name) === M.year) && (!M.school || schoolOf(m) === M.school));
   return html`${hd}<div class="content">
-    ${kinds}
+    ${fo ? nothing : kinds}
     ${admin ? uploadCard(app) : nothing}
     <div class="card" aria-label=${`${MAT_KIND_KO[M.kind]} 목록`}><div class="cb">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
         <select class="sel" aria-label="연도" style="width:auto" .value=${M.year} @change=${(e: Event) => { M.year = (e.target as HTMLSelectElement).value; app.redraw(); }}>
           <option value="">연도 전체</option>${years.map((y) => html`<option value=${y}>${y}</option>`)}</select>
         <select class="sel" aria-label="학교" style="width:auto" .value=${M.school} @change=${(e: Event) => { M.school = (e.target as HTMLSelectElement).value; app.redraw(); }}>
-          <option value="">학교 전체</option>${[...MAT_SCHOOLS, "기타"].map((s) => html`<option value=${s}>${s}</option>`)}</select>
+          <option value="">학교 전체</option>${[...schoolList(), "기타"].map((s) => html`<option value=${s}>${s}</option>`)}</select>
         <span class="note">${M.archived ? "숨긴 파일" : "파일"} ${list.length}개</span>
         <div class="sp" style="flex:1"></div>
         ${admin ? html`<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${M.archived}
@@ -86,7 +92,7 @@ function editDialog(app: App, m: Mat): void {
   openDialog("파일 고치기", (close, redraw) => html`<div class="db" style="display:grid;gap:10px;min-width:min(420px,80vw)">
     <label class="fld"><span>파일 이름</span><input aria-label="파일 이름" maxlength="200" .value=${f.name} @input=${(e: Event) => { f.name = (e.target as HTMLInputElement).value; }}></label>
     <label class="fld"><span>학교(비우면 파일 이름에서 찾음)</span><select class="sel" aria-label="자료 학교" .value=${f.school} @change=${(e: Event) => { f.school = (e.target as HTMLSelectElement).value; }}>
-      <option value="">(파일 이름에서)</option>${MAT_SCHOOLS.map((s) => html`<option value=${s} ?selected=${f.school === s}>${s}</option>`)}</select></label>
+      <option value="">(파일 이름에서)</option>${schoolList().map((s) => html`<option value=${s} ?selected=${f.school === s}>${s}</option>`)}</select></label>
     ${f.err ? html`<div class="note" role="alert" style="color:var(--bad)">${f.err}</div>` : nothing}</div>
     <div class="df"><button class="btn" @click=${close}>닫기</button><button class="btn pri" @click=${async () => {
       try { await api("admMatSave", { id: m.id, file_name: f.name, school: f.school }); toast("저장했습니다.", "ok"); close(); void load(app); } catch (e) { f.err = errMsg(e); redraw(); }
@@ -97,7 +103,7 @@ function uploadCard(app: App): TemplateResult {
   const pick = (fs: File[]) => {
     for (const file of fs) {
       const bad = !/\.pdf$/i.test(file.name) ? "PDF 파일만 올릴 수 있습니다." : file.size > MAX ? "파일이 18MB를 넘습니다. 용량을 줄여 주세요." : "";
-      M.ups.push({ file, name: file.name, school: matSchoolOf(file.name), state: bad ? "fail" : "", msg: bad });
+      M.ups.push({ file, name: file.name, school: findSchool(file.name), state: bad ? "fail" : "", msg: bad });
     }
     app.redraw();
   };
@@ -110,7 +116,7 @@ function uploadCard(app: App): TemplateResult {
       ${M.ups.map((u, i) => html`<tr><td>${u.name} <span class="note">${mb(u.file.size)}</span></td>
         <td><select class="sel" aria-label=${`${i + 1}번째 파일 학교`} style="width:auto" ?disabled=${u.state !== ""} .value=${u.school}
           @change=${(e: Event) => { u.school = (e.target as HTMLSelectElement).value; }}><option value="">기타(학교 없음)</option>
-          ${MAT_SCHOOLS.map((s) => html`<option value=${s} ?selected=${u.school === s}>${s}</option>`)}</select></td>
+          ${schoolList().map((s) => html`<option value=${s} ?selected=${u.school === s}>${s}</option>`)}</select></td>
         <td>${u.state === "done" ? html`<span class="chip ok">완료</span>` : u.state === "up" ? html`<span class="chip info">업로드 중</span>`
           : u.state === "fail" ? html`<span class="chip bad" title=${u.msg}>실패</span> <span class="note">${u.msg}</span>` : html`<span class="chip">대기</span>`}</td>
         <td>${u.state === "" || u.state === "fail" ? html`<button class="btn sm" aria-label=${`${i + 1}번째 파일 빼기`} ?disabled=${M.busy} @click=${() => { M.ups.splice(i, 1); app.redraw(); }}>빼기</button>` : nothing}</td></tr>`)}

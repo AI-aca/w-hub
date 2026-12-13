@@ -232,7 +232,7 @@ test("열람: 합불은 보기만 · 링크·문자·관리 칸 없음", async (
   await expect(page.locator(".content table.t thead th")).toHaveText(["학년도", "센터", "학생", "현재 학교", "과학고 지원학교", "과학고 1차", "2차", "최종"]);
   await expect(row(page, "가상과갑").locator("select")).toHaveCount(0);
   await expect(row(page, "가상과갑")).toContainText("합");
-  await expect(tabs(page)).toHaveText(["학생 현황", "입학요강·기출", "사용 안내"]);
+  await expect(tabs(page)).toHaveText(["학생 현황", "생기부", "자소서", "면접", "입학요강·기출", "사용 안내"]);
 });
 
 test("관리: 입시 학년도·입시 관리 끝내기(확인 창 → 목록에서 빠짐·링크 막힘) → 끝낸 학생 보기('끝냄') → 다시 관리", async ({ page }) => {

@@ -6,12 +6,13 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { ask, dt, nw, openDialog, ymdhm } from "../../shared/ui/ui";
 import { checklistView } from "./checklist";
-import { redraw } from "./studentpage";
+import { redraw, ST } from "./studentpage";
 import { blank, canWrite, changed, closePage, count, cur, dirty, type Item, items, limitOf, name, P, type Resp, save, saved, saveMemo, SPLIT, splitParts, submit, text, toSave } from "./stuessay";
 import { grow } from "../../shared/ui/textbox";
 import { saveState } from "../../shared/ui/save_state";
 import { live } from "lit-html/directives/live.js";
 import { annotRead } from "./annot_layout";
+import { UNASSIGNED } from "./fowords";
 
 const k2 = (s: string, l: string) => `${s}|${l}`;
 const yymmdd = (v: string) => nw(ymdhm(v).replace(/^\d{2}(\d{2})/, "$1")); // 짧은 날짜+시각은 통째로 한 줄(화면_기준 4-3)
@@ -28,7 +29,8 @@ export function editPage(d: Resp): TemplateResult {
       ${p.lock_note ? html`<div style="white-space:pre-wrap;margin-top:4px">선생님 메모: ${p.lock_note}</div>` : nothing}</div>` : nothing}
     ${p.essay_status === "최종제출" ? html`<div class="callout al-in" role="alert"><b>[최종 제출 완료]</b> 본 자기소개서는 최종 제출되었습니다. 더 이상 수정할 수 없으며 저장하기 버튼이 숨김 처리되었습니다. 수정하려면 담당 선생님께 반려(잠금 해제)를 요청하십시오.</div>` : nothing}
     ${it ? html`<div class="ps-grid">${writePane(d, it, w)}${side(d, it)}</div>
-      ${w ? html`<div class="stu-submit"><button class="btn" ?disabled=${!!P.busy} @click=${() => submit()}>${P.busy === "submit" ? "제출 중…" : "모든 문항을 최종본으로 제출하기"}</button>
+      ${w && d.target === UNASSIGNED ? html`<div class="callout al-in" role="status"><span>지원학교가 아직 정해지지 않아 '지원학교 미정' 문항으로 쓰고 있습니다. 쓰고 저장할 수는 있지만, <b>최종 제출</b>은 선생님이 지원학교를 정한 뒤에 할 수 있습니다.</span></div>` : nothing}
+      ${w && d.target !== UNASSIGNED ? html`<div class="stu-submit"><button class="btn" ?disabled=${!!P.busy} @click=${() => submit()}>${P.busy === "submit" ? "제출 중…" : "모든 문항을 최종본으로 제출하기"}</button>
         <span class="note">제출하면 더 이상 고칠 수 없습니다.</span></div>` : nothing}`
       : html`<div class="card"><div class="empty">${d.target ? "지원학교의 자소서 문항이 아직 없습니다. 선생님께 말씀해 주세요." : "지원학교가 아직 정해지지 않았습니다. 선생님께 말씀해 주세요."}</div></div>`}
   </div>`;
@@ -93,7 +95,7 @@ function feedback(d: Resp, it: Item): TemplateResult {
 function checklist(d: Resp, it: Item): TemplateResult {
   const c = d.checklist.find((x) => k2(x.school_name, x.question_label) === it.key);
   return html`<h4 class="stu-h4">항목별 체크리스트 확인하기${c ? html` <span class="note">(기준일: ${yymmdd(c.created_at)})</span>` : nothing}</h4>
-    ${c ? html`<div class="ps-ai" aria-label="항목별 체크리스트 결과">${checklistView(c.body)}</div>`
+    ${c ? html`<div class="ps-ai" aria-label="항목별 체크리스트 결과">${checklistView(c.body, ST.home?.ws === "yonsei")}</div>`
       : html`<div class="empty stu-lockbox">🚫 기재하면 절대 안되는 사항이나 질문의 핵심요점과 어울리지 않는지 등을 체크합니다.<br><br>📝 적어도 자소서 초안이 입력되어야만, 선생님들이 확인하여 작성할 수 있습니다.</div>`}`;
 }
 

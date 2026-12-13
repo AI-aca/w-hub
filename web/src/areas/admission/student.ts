@@ -14,6 +14,7 @@ import { D, type DiagRow, type FileRow, GATE_CLS, GATE_KO, L, label, loadDiag, l
 import { jobCard, startDiag, uploadCard, watchJob } from "./upload";
 import { summaryCard } from "./summary";
 import { essayTabs } from "./essayedit";
+import { foStudentMain } from "./foreign_basis";
 
 /** 학생 한 명 화면을 연다(다른 학생이면 상태를 비우고 새로 받음) — 채점 근거 탭(basis.ts)도 같이 씀 */
 export function openStudent(app: App, id: string): void {
@@ -25,8 +26,10 @@ export function openStudent(app: App, id: string): void {
 export function studentTabs(app: App, id: string) {
   const regs = D.id === id ? D.data?.regs ?? [] : [];
   const reg = regs.find((r) => r.status === "active") ?? regs[0];
-  return reg ? essayTabs(app, id, reg.id) : [{ key: "record", label: "생기부 진단", href: href(app.ws, "admission", id) },
-    { key: "basis", label: "채점 근거", href: href(app.ws, "admission", id, "basis") }];
+  if (reg) return essayTabs(app, id, reg.id);
+  // 작업공간 B(외고·국제고)는 [생기부 채점] 하나(옛 과학고 채점 근거 탭 없음)
+  return app.ws === "yonsei" ? [{ key: "record", label: "생기부 채점", href: href(app.ws, "admission", id) }]
+    : [{ key: "record", label: "생기부 진단", href: href(app.ws, "admission", id) }, { key: "basis", label: "채점 근거", href: href(app.ws, "admission", id, "basis") }];
 }
 
 /** 끝나지 않은 작업이 있는지(멈춤·끝남이면 다시 진단·올리기를 할 수 있음) */
@@ -38,6 +41,8 @@ export function studentMain(app: App, id: string): TemplateResult {
     <div style="margin-top:12px"><a class="btn" href=${href(app.ws, "admission")}>학생 목록으로</a></div></div></div></div>`;
   const d = D.data;
   if (!d || d.student.id !== id) return html`<div class="loading">불러오는 중…</div>`;
+  // 작업공간 B(외고·국제고, 7단계): 400점 진단 대신 160점 채점·점수 근거 카드 4장(foreign_basis.ts). 센터 칩 없음(센터 1곳)
+  if (app.ws === "yonsei") return foStudentMain(app, id, studentTabs(app, id).map((t) => ({ key: t.key, label: t.label, href: t.href! })));
   if (d.job_id && D.job?.id !== d.job_id) watchJob(app, d.job_id);
   const s = d.student, cn = centersOf(app).find((c) => c.id === s.center_id)?.name ?? "";
   const last = d.diagnoses[0];
