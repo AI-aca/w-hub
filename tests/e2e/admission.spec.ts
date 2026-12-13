@@ -334,6 +334,37 @@ test("키보드: 학생 목록 줄에 Tab 으로 닿고 Enter 로 학생 화면�
   await expect(page).toHaveURL(new RegExp(`#/weiz/admission/${S.A}$`));
 });
 
+test("주소 검사(6-A): 진단지·채점 근거 번호가 틀리거나 모르는 세부 주소면 '찾는 화면이 없습니다'(서버 400 요청 없음) · 작업공간 B 입시는 '아직 열지 않음'", async ({ page }) => {
+  await open(page, "owner@test.kr");
+  let bad400 = 0;
+  page.on("response", (r) => { if (r.status() === 400) bad400++; });
+  for (const tail of ["report", "report/abc/parent", "report/0/parent", "report/1.5/parent", "report/1/zzz", "basis/0", "basis/x", "nothing"]) {
+    await page.goto(`/#/weiz/admission/${S.A}/${tail}`);
+    await expect(page.getByTestId("denied"), tail).toHaveAttribute("data-kind", "missing");
+    await expect(page.getByTestId("denied"), tail).toContainText("‘입시’에 그런 화면이 없습니다");
+    await expect(page.getByTestId("denied").getByRole("link", { name: "학생 화면으로" })).toHaveAttribute("href", `#/weiz/admission/${S.A}`);
+  }
+  await clean(page, "없는 세부 주소");
+  await page.waitForTimeout(500);
+  expect(bad400, "400 응답 없음").toBe(0);
+  // 바른 주소는 그대로 열림(채점 근거는 번호 없이 = 가장 최근)
+  await page.goto(`/#/weiz/admission/${S.A}/basis`);
+  await expect(page.getByRole("tab", { name: "채점 근거" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("denied")).toHaveCount(0);
+  // 작업공간 B 입시(시험 DB 에서만 잠깐 켬): 공용 '아직 열지 않은 화면' 안내 + 홈으로 가기
+  sql(`update core.workspace_areas set ready = true where workspace_id = 'yonsei' and area = 'admission'`);
+  try {
+    await page.goto("/#/yonsei/admission");
+    await page.reload();
+    await expect(page.getByTestId("denied")).toHaveAttribute("data-kind", "soon");
+    await expect(page.getByTestId("denied")).toContainText("외고·국제고 입시 화면은 아직 열지 않았습니다.");
+    await expect(page.getByTestId("denied").getByRole("link", { name: "홈으로 가기" })).toHaveAttribute("href", "#/yonsei/home");
+    await clean(page, "작업공간 B 입시");
+  } finally {
+    sql(`update core.workspace_areas set ready = false where workspace_id = 'yonsei' and area = 'admission'`);
+  }
+});
+
 test("마무리: 시험 DB 의 입시 영역 다시 끄기", () => {
   sql(`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`);
 });

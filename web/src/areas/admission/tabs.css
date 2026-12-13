@@ -1,5 +1,8 @@
-/* 입시 영역 좁은 화면. PR #55 검수 낮음 3: 학생 목록 위 숫자 5칸(진단 현황·합격 현황)이 좁은 화면에서 한 줄 5칸이라 글자가 세로로 쌓였다 → 이 영역 숫자 칸만 두 칸씩. 길이는 px 만.
+/* 입시 영역 좁은 화면. PR #55 검수 낮음 3: 학생 목록 위 숫자 5·6칸(진단·합격·자소서·예상질문 현황)이 좁은 화면에서 한 줄 5칸이라 글자가 세로로 쌓였다 → 이 영역 숫자 칸만 두 칸씩. 길이는 px 만.
    (옛 위쪽 탭 접기 규칙은 화면 목록이 왼쪽으로 옮겨 가 없앴다, docs/화면_기준.md 3-0) */
+/* 학생 현황 목록 표(합격·링크 보기는 칸이 많다): 공용 표 상자는 1100px 이하에서만 옆으로 밀리므로, 1101~1400px 에서 표가 카드 밖으로 나가지 않게
+   이 카드의 표 상자만 그 너비까지 옆으로 밀리게 한다(6-A — 예전 카드 전체 overflow:auto 를 표 상자 하나로 좁힘) */
+@media screen and (max-width:1400px){.adm-list>.tbox{overflow-x:auto;max-width:100%}}
 @media (max-width:600px){
-  .kpis.k5:is([aria-label="진단 현황"],[aria-label="합격 현황"],[aria-label="자소서 현황"]){grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpis:is(.k5,.k6):is([aria-label="진단 현황"],[aria-label="합격 현황"],[aria-label="자소서 현황"],[aria-label="예상질문 현황"]){grid-template-columns:repeat(2,minmax(0,1fr))}
 }

@@ -14,6 +14,7 @@ import { ask, errMsg, every, leavingPage, loopAlive, ymd } from "../../shared/ui
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
+import { deniedMain } from "../../shell/denied";
 import { type Job, label, type ListResp, type Row, sch, type Stage, STAGE_KO, TERM_UP } from "./state";
 import { matchFile } from "./bulkmatch";
 import { addLog, elapsed, flow, fmtDur, type LogLine, logBox, notice, pool, retry, sb, stopFlow, type Timed, tEnd, waitJob, wakeStopped } from "./flow";
@@ -64,6 +65,10 @@ async function loadPending(): Promise<void> {
 }
 
 export function bulkMain(app: App): TemplateResult {
+  // 열람 계정이 주소로 바로 들어온 경우: 왼쪽 목록에 없는 화면 — 까닭과 갈 곳(화면_기준 5-4). 올리기·진단 동작은 서버도 막는다
+  if (!can(app, "admission", "editor")) {
+    return deniedMain({ kind: "perm", msg: "생기부 일괄 업로드·진단은 입력 권한이 있는 선생님만 쓸 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.", go: { href: href(app.ws, "admission"), label: "학생 현황으로" } });
+  }
   flow.redraw = app.redraw;
   wakeStopped();
   if (B.phase === "run" || G.phase === "run" || G.watching.size) ticker();
@@ -75,13 +80,15 @@ export function bulkMain(app: App): TemplateResult {
     <div class="content">
       <p class="note" style="margin:0 0 10px">등록된 학생의 생기부 PDF를 여러 개 한꺼번에 업로드합니다(① 업로드는 PDF 텍스트 변환까지만). ${admin
         ? "진단은 같은 화면 아래 ② 에서 학생을 골라 실행합니다." : "진단은 관리 권한이 있는 선생님이 합니다."}</p>
-      <h2 style="font-size:17px;margin:4px 0 8px">① 생기부 업로드</h2>
+      <h2 style="font-size:14px;margin:4px 0 8px">① 생기부 업로드</h2>
       ${upCard(app)}
-      ${admin ? html`<h2 id="diagTop" style="font-size:17px;margin:26px 0 8px">② 업로드한 생기부 진단</h2>${diagCard(app)}` : nothing}
+      ${admin ? html`<h2 id="diagTop" style="font-size:14px;margin:26px 0 8px">② 업로드한 생기부 진단</h2>${diagCard(app)}` : nothing}
     </div>`;
 }
 
 // ── ① 올리기 화면 ─────────────────────────────────────────────
+/** 주 단추는 화면에 하나(화면_기준 3-3): 파일을 골라 업로드 준비·진행 중이면 ① [업로드 시작], 그 밖에는 ② [선택한 N명 진단] */
+const upFocus = () => B.phase === "ready" || B.phase === "run";
 function stu(id: string): Stu | undefined { return B.students.find((s) => s.id === id); }
 const doneAlready = (it: UpItem) => { const s = stu(it.sid); return !!s?.last && (RANK[s.last] ?? 0) >= (RANK[B.stage] ?? 9) && !B.redo; };
 const dupOf = (it: UpItem) => !!it.sid && B.items.some((o) => o !== it && o.sid === it.sid);
@@ -119,7 +126,7 @@ function upCard(app: App): TemplateResult {
     <label class="note" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" .checked=${B.redo} ?disabled=${run}
       @change=${(e: Event) => { B.redo = (e.target as HTMLInputElement).checked; flow.redraw(); }}> 이미 해당 학기까지 진단된 학생도 다시 업로드</label>
     ${B.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${B.err}</div>` : nothing}
-    ${B.items.length ? html`<div class="tbox" style="margin-top:14px;overflow:auto"><table class="t" style="font-size:14px"><thead><tr><th style="text-align:left">파일명</th><th style="text-align:left;min-width:220px">연결된 학생</th><th>상태</th><th>경과</th><th style="text-align:left">메모</th></tr></thead>
+    ${B.items.length ? html`<div class="tbox" style="margin-top:14px"><table class="t"><thead><tr><th style="text-align:left">파일명</th><th style="text-align:left;min-width:220px">연결된 학생</th><th>상태</th><th>경과</th><th style="text-align:left">메모</th></tr></thead>
       <tbody>${B.items.map((it, i) => {
         const dp = dupOf(it), dn = !!it.sid && doneAlready(it), s = stu(it.sid);
         const note = ready ? (!it.sid ? it.hint || "학생을 고르세요" : dp ? "같은 학생에 파일이 2개 연결됨" : dn ? `이미 ${TERM_UP[s!.last as Stage]} 진단됨 → 건너뜀(아래 체크로 다시 업로드 가능)` : "") : it.msg;
@@ -131,7 +138,7 @@ function upCard(app: App): TemplateResult {
           <td style=${`font-size:13px;color:${dp ? "var(--bad)" : "var(--mute)"}`}>${note}${it.state === "mis" ? html` <button class="btn sm" @click=${() => { it.state = "done"; it.msg = "진단 대기 → 아래 ② 진단에서 고르기"; G.loaded = false; flow.redraw(); }}>맞음, 그대로 사용</button>` : nothing}</td></tr>`;
       })}</tbody></table></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">
-        <button class="btn pri" ?disabled=${!ready || !t.length || dup} @click=${async () => { if (await ask("일괄 업로드", `${STAGE_KO[B.stage as Stage]} 기준으로 ${targets().length}건을 업로드합니다. 시작할까요?`)) void upStart(app, false); }}>업로드 시작</button>
+        <button class=${upFocus() ? "btn pri" : "btn"} ?disabled=${!ready || !t.length || dup} @click=${async () => { if (await ask("일괄 업로드", `${STAGE_KO[B.stage as Stage]} 기준으로 ${targets().length}건을 업로드합니다. 시작할까요?`)) void upStart(app, false); }}>업로드 시작</button>
         <button class="btn" ?disabled=${B.phase !== "end" || !B.items.some((i) => i.state === "fail" || i.stopped)} @click=${() => upStart(app, true)}>실패·중지된 것 다시 업로드</button>
         ${run ? html`<button class="btn" ?disabled=${B.stopping} @click=${() => stopFlow("일괄 업로드", upInfo(), () => { B.stop = true; B.stopping = true; }, B.logs)}>${B.stopping ? "중지 중…" : "중지"}</button>` : nothing}
         <span class="note" role="status">${sum}</span></div>` : nothing}
@@ -223,7 +230,7 @@ function diagCard(app: App): TemplateResult {
       <select class="sel" aria-label="학기 고르기" style="width:auto" .value=${G.stage} @change=${(e: Event) => { G.stage = (e.target as HTMLSelectElement).value; flow.redraw(); }}>
         <option value="">모든 학기</option>${(["A", "B", "C"] as const).map((k) => html`<option value=${k} ?selected=${G.stage === k}>${TERM_UP[k]}</option>`)}</select>
     </div>
-    <div class="tbox" style="margin-top:12px;overflow:auto"><table class="t" style="font-size:14px"><thead><tr><th></th><th style="text-align:left">학생</th><th style="text-align:left">학교</th><th style="text-align:left">학기</th><th style="text-align:left">파일명</th><th style="text-align:left">업로드한 날</th><th>상태</th><th>경과</th><th></th></tr></thead>
+    <div class="tbox" style="margin-top:12px"><table class="t"><thead><tr><th></th><th style="text-align:left">학생</th><th style="text-align:left">학교</th><th style="text-align:left">학기</th><th style="text-align:left">파일명</th><th style="text-align:left">업로드한 날</th><th>상태</th><th>경과</th><th></th></tr></thead>
       <tbody>${list.length ? list.map((i) => {
         const s = G.st[i.record_file_id], m = s ? SST[s.state] : null;
         return html`<tr><td style="width:34px"><input type="checkbox" aria-label=${`${label(i)} 고르기`} .checked=${G.sel.has(i.record_file_id)} ?disabled=${run || s?.state === "run" || s?.state === "done"}
@@ -234,7 +241,7 @@ function diagCard(app: App): TemplateResult {
           <td style="font-size:13px;white-space:nowrap">${s?.did ? html`<a href=${href(app.ws, "admission", i.student_id, "report", String(s.did), "parent")}>결과 열기</a>` : s?.msg ?? ""}</td></tr>`;
       }) : html`<tr><td colspan="9" class="note" style="padding:16px">진단할 생기부가 없습니다. 위 ①에서 업로드·변환이 끝난 학생이 여기에 나타납니다. (이미 진단된 학생을 다시 진단하려면 학생 화면의 [다시 진단])</td></tr>`}</tbody></table></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">
-      <button class="btn pri" ?disabled=${!selN || run} @click=${async () => { if (await ask("일괄 진단", `선택한 ${selN}명을 진단합니다. 시작할까요?`)) void diagStart(); }}>선택한 ${selN}명 진단</button>
+      <button class=${upFocus() ? "btn" : "btn pri"} ?disabled=${!selN || run} @click=${async () => { if (await ask("일괄 진단", `선택한 ${selN}명을 진단합니다. 시작할까요?`)) void diagStart(); }}>선택한 ${selN}명 진단</button>
       <button class="btn" ?disabled=${run || !Object.values(G.st).some((x) => x.state === "fail" || x.stopped)} @click=${() => { Object.entries(G.st).forEach(([id, x]) => { if (x.state === "fail" || x.stopped) G.sel.add(Number(id)); }); void diagStart(); }}>실패·중지된 것 다시 진단</button>
       ${run ? html`<button class="btn" ?disabled=${G.stopping} @click=${() => stopFlow("일괄 진단", diagInfo(), () => { G.stop = true; G.stopping = true; }, G.logs)}>${G.stopping ? "중지 중…" : "중지"}</button>` : nothing}
       <span class="note" role="status">${G.phase === "idle" && !G.watching.size ? `표시 ${list.length}건` : `진단 완료 ${c("done")} · 실패 ${c("fail")} · 진행 중 ${c("run")}`}</span>

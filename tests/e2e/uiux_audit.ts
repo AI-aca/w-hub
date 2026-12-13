@@ -133,7 +133,8 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
     // 13. (6-2 ③) 칸·단추 규격(4-2·4-4): 단추 34px(작은 단추 .sm 28px), 일반 칸 34px — 표 안 칸(30px)·인쇄 본은 뺀다. 글자 크기는 6단계(+단추 13px)
     const SIZES = new Set([11, 12, 13, 13.5, 14, 19, 22]);
     if (wide) {
-    const inPrint = (el: Element) => !!el.closest(".rp-page, .mrp, .print, svg, .gatebox, .top");
+    // .dg-page = 입시 진단지 A4 인쇄 본(원본 인쇄 비율을 지키는 글자 크기라 6단계 검사에서 뺀다, 6-A)
+    const inPrint = (el: Element) => !!el.closest(".rp-page, .mrp, .dg-page, .print, svg, .gatebox, .top");
     for (const el of document.querySelectorAll(".btn")) {
       if (!vis(el) || inPrint(el)) continue;
       const h = Math.round(el.getBoundingClientRect().height), want = el.classList.contains("sm") ? 28 : 34;
