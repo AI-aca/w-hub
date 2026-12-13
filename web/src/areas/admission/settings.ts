@@ -160,13 +160,13 @@ async function saveScoring(app: App): Promise<void> {
       target: S.target === "" ? "" : Number(S.target), base_at: S.data!.scoring_at ?? "",
       cutoffs: S.cuts.map((c, i) => ({ min: i === last ? null : c.min === "" ? "" : Number(c.min), label: c.label })),
     });
-    putScoring(r.scoring); S.data!.scoring_saved = true; S.data!.scoring_at = r.updated_at;
+    putScoring(r.scoring); S.data!.scoring = r.scoring; S.data!.scoring_saved = true; S.data!.scoring_at = r.updated_at;
     S.sMsg = "저장했습니다. 이후 진단부터 적용됩니다."; S.sOk = true; svSet("saved", "목표 점수와 구간 기준을 저장했습니다.");
   } catch (e) {
     S.sOk = false; svSet("failed", errMsg(e));
     if (rejected(e)) {
       putScoring(S.data!.scoring); // 먼저 마지막으로 받은 서버 값으로(다시 읽기도 막혀도 거절된 값이 칸에 남지 않게)
-      try { const d = await api<SettingsResp>("admSettings"); Object.assign(S.data!, { scoring: d.scoring, scoring_saved: d.scoring_saved, scoring_at: d.scoring_at }); putScoring(d.scoring); } catch { /* 다시 읽기 실패 — 아래 안내만 */ }
+      if ((e as ApiError).status === 409) try { const d = await api<SettingsResp>("admSettings"); Object.assign(S.data!, { scoring: d.scoring, scoring_saved: d.scoring_saved, scoring_at: d.scoring_at }); putScoring(d.scoring); } catch { /* 다시 읽기 실패 — 아래 안내만 */ }
       S.sMsg = (e as ApiError).status === 409 ? "다른 선생님이 목표 점수·구간 기준을 먼저 고쳤습니다. 덮어쓰지 않고 최신 기준을 다시 불러왔습니다. 확인한 뒤 다시 저장하세요." : errMsg(e);
     } else S.sMsg = errMsg(e);
   }

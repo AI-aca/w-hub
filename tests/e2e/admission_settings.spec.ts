@@ -124,21 +124,25 @@ test("문자 추가 안내 충돌(409): 다른 선생님이 먼저 저장 → �
   expect((await db`select value from core.settings where key = 'admission_sms_notice'`)[0].value).toBe("가상 다시 쓴 안내");
 });
 
-test("권한이 빠진 뒤 저장(403): 거절된 값이 칸에 남지 않고 마지막 서버 값으로 돌아감", async ({ page, request }) => {
+test("권한이 빠진 뒤 저장(403): 거절된 값이 칸에 남지 않고 직전에 확정된 서버 값(새로 고침 없이 한 번 저장한 값)으로 돌아감", async ({ page, request }) => {
   await open(page, "st-ad@test.kr");
   const sc = scCard(page), ta = page.getByRole("textbox", { name: "문자 추가 안내" });
   await expect(sc.getByLabel("목표 점수")).toHaveValue("306");
+  // 새로 고침 없이 한 번 저장(307) → 화면이 아는 '마지막 서버 값'도 307 이어야 한다(검수 중간 #1 회귀: 처음 읽은 306 으로 돌아가면 안 됨)
+  await sc.getByLabel("목표 점수").fill("307");
+  await sc.getByRole("button", { name: "기준 저장" }).click();
+  await expect(sc.getByRole("status")).toHaveText("저장했습니다. 이후 진단부터 적용됩니다.");
   await sc.getByLabel("목표 점수").fill("299");
   await ta.fill("가상 권한 없이 쓴 안내");
   await call(request, "userSave", { email: "st-ad@test.kr", status: "approved", memberships: member("editor") }); // 원장이 관리 권한을 뺌
   await sc.getByRole("button", { name: "기준 저장" }).click();
   await expect(sc.getByRole("alert")).toBeVisible();
-  await expect(sc.getByLabel("목표 점수")).toHaveValue("306");
+  await expect(sc.getByLabel("목표 점수"), "직전 확정값(307)으로 복원").toHaveValue("307");
   await smsCard(page).getByRole("button", { name: "설정 저장" }).click();
   await expect(smsCard(page).getByRole("alert")).toBeVisible();
   await expect(ta).toHaveValue("가상 다시 쓴 안내");
   await expect(hsave(page)).toHaveText("저장 안 됨");
-  expect((await call(request, "admSettings", {}, S.ad2)).scoring.target).toBe(306);
+  expect((await call(request, "admSettings", {}, S.ad2)).scoring.target).toBe(307);
   await call(request, "userSave", { email: "st-ad@test.kr", status: "approved", memberships: member("admin") });
 });
 

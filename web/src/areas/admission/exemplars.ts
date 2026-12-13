@@ -310,7 +310,7 @@ function savedCard(): TemplateResult {
 /** 고치기 저장(SV2 낙관적 잠금): 읽은 ver 를 보낸다. 그새 다른 선생님이 고쳤으면(409) 덮어쓰지 않고 최신 목록을 다시 읽어 알리며, 거절된 글은 칸에 남기지 않는다(편집 칸을 닫고 서버 글을 보임).
  *  409 중 '같은 내용이 이미 있음'은 ver 가 그대로라 고치던 글을 둔다 */
 async function saveEdit(x: ExRow): Promise<void> {
-  X.sv = "saving"; X.svMsg = ""; X.clash = ""; flow.redraw();
+  X.sv = "saving"; X.svMsg = ""; X.clash = ""; X.editErr = ""; flow.redraw();
   try {
     const r = await api<{ ver: number }>("admExUpdate", { id: x.id, ver: x.ver, category: X.editCat, content: X.editText });
     x.ver = r.ver; X.edit = 0; X.sv = "saved"; X.svMsg = "사례를 고쳤습니다."; toast("고쳤습니다.", "ok"); await loadSaved();
@@ -328,7 +328,7 @@ function editBox(x: ExRow): TemplateResult {
   return html`<select class="sel" aria-label="고칠 분류" style="margin-bottom:6px;max-width:220px" .value=${X.editCat} @change=${(e: Event) => { X.editCat = (e.target as HTMLSelectElement).value; }}>
       ${[...CAT_TEXT, ...CAT_NAME].map((c) => html`<option value=${c} ?selected=${X.editCat === c}>${CAT_KO[c]}</option>`)}</select>
     <textarea ${grow()} aria-label="고칠 내용" style="width:100%;font:inherit;border:1px solid var(--line);border-radius:8px;padding:6px 8px" .value=${X.editText} @input=${(e: Event) => { X.editText = (e.target as HTMLTextAreaElement).value; }}></textarea>
-    <div style="margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="btn sm" @click=${() => saveEdit(x)}>저장</button>
+    <div style="margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="btn sm" ?disabled=${X.sv === "saving"} @click=${() => saveEdit(x)}>저장</button>
       <button class="btn sm" @click=${() => { X.edit = 0; flow.redraw(); }}>취소</button>${X.editErr ? html`<span class="note" role="alert" style="color:var(--bad)">${X.editErr}</span>` : nothing}</div>`;
 }
 async function del(x: ExRow): Promise<void> {
