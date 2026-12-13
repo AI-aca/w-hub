@@ -6,7 +6,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { ask, dt, errMsg, leavingPage, toast, ymd } from "../../shared/ui/ui";
 import { charCount, questionLimit, SPLIT_MARK } from "./essaywords";
-import { chips, type Home, loadHome, redraw, rowCard, sapi, ST } from "./studentpage";
+import { chips, type Home, isFoHome, loadHome, redraw, rowCard, sapi, ST } from "./studentpage";
 import { editPage } from "./stuedit";
 import { essayFileName, printAs } from "./print";
 import type { SaveSt } from "../../shared/ui/save_state";
@@ -67,11 +67,12 @@ export async function closePage(): Promise<void> {
   P.texts = {}; P.memo = null; ST.page = ""; redraw(); void loadHome();
 }
 
-/** 첫 화면 › 자기소개서: 자기 한 줄(원본 표 칸 그대로 — 학생에게는 피드백·선생님 수정 칸 없음) */
+/** 첫 화면 › 자기소개서: 자기 한 줄(원본 표 칸 그대로 — 학생에게는 피드백·선생님 수정 칸 없음).
+ *  작업공간 B(외고·국제고)는 센터가 1곳뿐이라 센터명 줄을 두지 않는다(원장님 확정 E-8 ①) */
 export function essayHome(h: Home): TemplateResult {
   const pr = h.progress;
   return rowCard([
-    ["학년도", String(h.school_year)], ["센터명", h.student.center], ["학생명", h.student.name], ["현재 학교", h.student.school_name], ["지원학교", h.target || "미정"],
+    ["학년도", String(h.school_year)], ...(isFoHome(h) ? [] : [["센터명", h.student.center] as [string, string]]), ["학생명", h.student.name], ["현재 학교", h.student.school_name], ["지원학교", h.target || "미정"],
     ["최종여부", chips(h)],
     ["글자수 현황", pr ? html`<span class="ps-cnt">${pr.written.toLocaleString()} / ${pr.limit.toLocaleString()}자</span>` : html`<span class="note">정보없음</span>`],
     ["자소서 뷰어", html`<button class="btn sm" @click=${() => openPage("view")}>뷰어</button>`],
