@@ -31,6 +31,9 @@ const TABLES: Record<string, string[]> = {
     "updated_at", "legacy_key"],
   "admission.interviews": ["id", "track_id", "kind", "questions_json", "base_version", "model", "created_by", "created_at"],
   "admission.interview_answers": ["id", "track_id", "kind", "question_title", "answer", "updated_at"],
+  // 6-14(0022): 예상질문 학생 답 첨삭(색·메모). 자소서 첨삭 표와 따로(질문 제목 열쇠가 40자를 넘고 종류 칸이 있어야 함)
+  "admission.interview_annotations": ["id", "workspace_id", "track_id", "kind", "question_title", "quote", "occurrence", "color", "memo", "ver", "created_by", "updated_by",
+    "created_at", "updated_at", "legacy_key"],
   "admission.exemplar_files": ["id", "workspace_id", "outcome", "display_name", "school_name", "storage_bucket", "storage_path", "file_size", "sha256", "parsed_text",
     "parse_status", "status", "legacy_key", "created_by", "created_at"],
   "admission.exemplars": ["id", "workspace_id", "file_id", "category", "kind", "outcome", "content", "ver", "legacy_key", "created_by", "created_at", "updated_at"],
@@ -41,7 +44,7 @@ const TABLES: Record<string, string[]> = {
 const FORBIDDEN = ["admission_year", "school_year_dup", "student_name", "name", "center_id", "center_name", "student_phone", "parent_phone", "student_contact",
   "parent_contact", "hidden", "is_hidden", "gemini_key", "api_key", "password"];
 
-Deno.test({ name: "표·칸: admission 16개 + ai.prompts, 칸 이름이 기대와 같고 중복 정보 칸이 없음", ...opts, fn: async () => {
+Deno.test({ name: "표·칸: admission 17개(0022 답 첨삭 포함) + ai.prompts, 칸 이름이 기대와 같고 중복 정보 칸이 없음", ...opts, fn: async () => {
   const rows = await sql`select table_schema || '.' || table_name as t, array_agg(column_name::text order by column_name) as cols
                          from information_schema.columns where table_schema in ('admission', 'ai') group by 1 order by 1`;
   eq(rows.map((r) => r.t), Object.keys(TABLES).sort());
@@ -78,6 +81,8 @@ Deno.test({ name: "이미 있는 것에 잇기: 외래 키(생기부는 학생, 
     "admission.exemplar_files.workspace_id → core.workspaces (NO ACTION)",
     "admission.exemplars.file_id → admission.exemplar_files (SET NULL)",
     "admission.exemplars.workspace_id → core.workspaces (NO ACTION)",
+    "admission.interview_annotations.track_id → people.student_tracks (RESTRICT)",
+    "admission.interview_annotations.workspace_id → core.workspaces (NO ACTION)",
     "admission.interview_answers.track_id → people.student_tracks (RESTRICT)",
     "admission.interviews.track_id → people.student_tracks (RESTRICT)",
     "admission.materials.workspace_id → core.workspaces (NO ACTION)",
@@ -97,7 +102,7 @@ Deno.test({ name: "권한: 모든 새 표 RLS 켜짐·정책 whub_app_all 하나
                         (select array_agg(policyname::text || ':' || array_to_string(roles, ',')) from pg_policies p where p.schemaname = n.nspname and p.tablename = c.relname) as pol
                       from pg_class c join pg_namespace n on n.oid = c.relnamespace
                       where c.relkind = 'r' and n.nspname in ('admission', 'ai') order by 1`;
-  eq(t.length, 17);
+  eq(t.length, 18);
   for (const r of t) eq([r.t, r.rls, r.anon, r.auth, r.app, r.pol], [r.t, true, false, false, true, ["whub_app_all:whub_app"]]);
   const sch = await sql`select s, has_schema_privilege('anon', s, 'usage') as anon, has_schema_privilege('authenticated', s, 'usage') as auth,
                                has_schema_privilege('whub_app', s, 'usage') as app from unnest(array['admission', 'ai']) s`;
@@ -144,6 +149,12 @@ Deno.test({ name: "제약: 선생님 잠금 3칸·합불·자소서 상태·이�
   await rejects(sql`update admission.essays set content = '바꿈' where id = ${e.id}`, /고칠 수 없습니다/, "이력은 고치지 않음(D-8)");
   await rejects(sql`insert into admission.essays (track_id, question_label, writer) values (${TR}, '1', '관리자')`, /check/);
   await rejects(sql`insert into admission.annotations (track_id, question_label, quote, color) values (${TR}, '1', '가', 'yellow')`, /check/);
+  // 0022 답 첨삭: 색 3가지·종류 2가지·몇 번째 0 이상·ver 1 이상·질문 제목 1~1000자·메모 2000자
+  for (const [col, v] of [['color', 'yellow'], ['kind', 'x'], ['occurrence', -1], ['ver', 0], ['question_title', ''], ['memo', '가'.repeat(2001)]] as [string, unknown][]) {
+    const row = { workspace_id: 'weiz', track_id: TR, kind: 'ps', question_title: '가상 질문', quote: '가', color: 'red', [col]: v };
+    await rejects(sql`insert into admission.interview_annotations ${sql(row)}`, /check/, `답 첨삭 ${col}`);
+  }
+  await sql`insert into admission.interview_annotations (workspace_id, track_id, kind, question_title, quote, color) values ('weiz', ${TR}, 'record', ${'📝 '.padEnd(900, '가')}, '가', 'blue')`;
   await rejects(sql`insert into admission.diagnoses (student_id, stage, engine) values (${S.a}, 'D', 'record')`, /check/);
   await rejects(sql`insert into admission.record_files (student_id, stage, storage_path, sha256) values (${S.a}, 'A', 'x.pdf', 'abc')`, /check/);
   const [sc] = await sql`insert into admission.essay_schools (workspace_id, school_name) values ('weiz', '가상과학고') returning id`;
@@ -243,6 +254,7 @@ const TRACK_CHILD: Record<string, string> = {
   annotations: "(track_id, question_label, quote, color) values ($1, '1', '가상', 'red')",
   interviews: "(track_id, kind) values ($1, 'ps')",
   interview_answers: "(track_id, kind, question_title, answer) values ($1, 'ps', '가상 질문', '가')",
+  interview_annotations: "(workspace_id, track_id, kind, question_title, quote, color) values ('weiz', $1, 'ps', '가상 질문', '가', 'red')", // 0022
 };
 const STUDENT_CHILD: Record<string, string> = {
   record_files: "(student_id, stage, parsed_text) values ($1, 'ALL', '가상 변환 글')",
@@ -252,7 +264,7 @@ const STUDENT_CHILD: Record<string, string> = {
 Deno.test({ name: "지우기 막음: 입시 자료가 있는 등록 줄·학생은 지울 수 없고(on delete restrict) 자료는 그대로 남음, 자료를 먼저 옮기거나 지운 뒤에만 지워짐", ...opts, fn: async () => {
   const [st] = await sql`insert into people.students (workspace_id, name, school_name) values ('weiz', '가상지우기', '가상중') returning id`;
   const sid = st.id as string;
-  // 등록 줄에 붙는 표 8개: 그 표에만 한 줄 있어도 등록 줄·학생을 지울 수 없다
+  // 등록 줄에 붙는 표 9개(0022 답 첨삭 포함): 그 표에만 한 줄 있어도 등록 줄·학생을 지울 수 없다
   for (const [t, values] of Object.entries(TRACK_CHILD)) {
     const [tr] = await sql`insert into people.student_tracks (student_id, track, school_year) values (${sid}, 'sci', 2030) returning id`;
     await sql.unsafe(`insert into admission.${t} ${values}`, [tr.id]);
@@ -300,7 +312,7 @@ Deno.test({ name: "다시 실행: 0015 를 한 번 더 돌려도 자료·칸·�
   await rejects(sql`delete from people.student_tracks where id = ${TR}`, /foreign key/, "자료가 있는 등록 줄은 지워지지 않음");
   eq(await count(), before, "지우기가 막힌 뒤에도 자료 그대로");
   // 시험 자료 정리: 자식 자료를 먼저 지운 뒤 등록 줄·학생(restrict 라 순서가 필요)
-  for (const t of ["interview_answers", "interviews", "annotations", "ai_results", "essay_feedback", "essays", "targets", "profiles"]) {
+  for (const t of ["interview_annotations", "interview_answers", "interviews", "annotations", "ai_results", "essay_feedback", "essays", "targets", "profiles"]) {
     await sql.unsafe(`delete from admission.${t} where track_id in ($1, $2)`, [TR, TR2]);
   }
   await sql`delete from admission.diagnoses where student_id = ${S.a}`;

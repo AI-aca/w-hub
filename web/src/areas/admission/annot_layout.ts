@@ -1,6 +1,6 @@
 // 입시 › 첨삭(색·메모) 위치 계산 한 곳 — 원본(과학고 사이트) annot.js 의 layout · onSelectEnd 를 옮긴 것. 계산 함수는 화면 없이도 돈다(시험이 그대로 불러 쓴다).
 //   쓰는 곳: 선생님 자소서 첨삭(essayside.ts) · 고르기(essayedit.ts) · 학생 링크 첨삭 보기(stuedit.ts, 읽기만 annotRead).
-//   예상질문 답 첨삭(6-14, 문서 65)도 같은 함수로 붙인다(iqview.ts · stuiq.ts 의 첨삭 자리).
+//   예상질문 답 첨삭(6-14, 문서 65)도 같은 함수를 쓴다(선생님 iqannot.ts · 학생 링크 stuiq.ts — annotPreview · annotList).
 //   규칙: 글 안에서 같은 문장의 n번째(occurrence, 0부터)를 찾는다 → 앞에서부터 칠하고, 앞 것과 겹치면 앞 것만 칠한다(겹침) → 못 찾으면 '원문 수정됨'.
 //   번호는 찾은 것(앞에서부터) 다음에 못 찾은 것 차례로 1부터.
 
@@ -71,10 +71,15 @@ export const annotMarks = <A extends AnnotView>(full: string, shown: readonly Pl
  *  첨삭이 없으면 empty(없으면 아무것도 안 보임 — 예상질문은 빈 상자를 두지 않는다) */
 export function annotRead<A extends AnnotView>(full: string, list: readonly A[], split: string, o: { note: string; empty?: string }): TemplateResult | typeof nothing {
   if (!list.length) return o.empty ? html`<div class="empty">${o.empty}</div>` : nothing;
-  const L = layoutAnnots(full, list);
-  return html`<p class="note" style="margin:8px 0">${o.note}</p>
-    <div class="ps-read ps-prev" aria-label="첨삭 미리 보기">${annotMarks(full, L.shown, split)}</div>
-    <ol class="ps-alist">${L.ordered.map((x) => html`<li><span class=${`ps-no ${x.a.color}`} aria-label=${COLOR_KO[x.a.color]}>${x.no}</span>
-      <span class="ps-q">${x.a.quote.length > 120 ? x.a.quote.slice(0, 120) + "…" : x.a.quote}</span>${x.s < 0 ? html`<span class="chip warn">원문 수정됨</span>` : nothing}
-      <div class="ps-am">${x.a.memo || html`<span class="note">(메모 없음)</span>`}</div></li>`)}</ol>`;
+  return html`<p class="note" style="margin:8px 0">${o.note}</p>${annotPreview(full, list, split)}${annotList(full, list)}`;
 }
+/** 색칠 미리 보기 한 칸. 칠할 곳이 하나도 없으면(첨삭 없음 · 모두 원문 수정됨) 같은 글을 두 번 보이지 않게 아무것도 안 보임 */
+export function annotPreview<A extends AnnotView>(full: string, list: readonly A[], split = ""): TemplateResult | typeof nothing {
+  const shown = layoutAnnots(full, list).shown;
+  return shown.length ? html`<div class="ps-read ps-prev" aria-label="첨삭 미리 보기">${annotMarks(full, shown, split)}</div>` : nothing;
+}
+/** 읽기만 하는 첨삭 목록: 번호(색)·문장(120자까지)·원문 수정됨/겹침·메모. 차례는 layoutAnnots(찾은 것 앞에서부터 → 못 찾은 것) */
+export const annotList = <A extends AnnotView>(full: string, list: readonly A[]): TemplateResult => html`<ol class="ps-alist">${layoutAnnots(full, list).ordered.map((x) => html`<li>
+  <span class=${`ps-no ${x.a.color}`} aria-label=${COLOR_KO[x.a.color]}>${x.no}</span><span class="ps-q">${x.a.quote.length > 120 ? x.a.quote.slice(0, 120) + "…" : x.a.quote}</span>
+  ${x.s < 0 ? html`<span class="chip warn">원문 수정됨</span>` : x.overlap ? html`<span class="chip">겹침</span>` : nothing}
+  <div class="ps-am">${x.a.memo || html`<span class="note">(메모 없음)</span>`}</div></li>`)}</ol>`;

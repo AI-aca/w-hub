@@ -2,6 +2,7 @@
 //   규칙은 lib/admission_interview.ts 한 곳(학생 링크 화면 6-11 이 답 저장 규칙을 그대로 씀). 대조표 52번 3-5, 일부러 다른 곳은 4-10.
 //   - 권한(원본과 같게): 보기·답 보기 = 열람 이상, 만들기·초기화 = 관리(원본 관리자만). 학생 답은 선생님 화면에서 읽기만.
 //   - 예상질문·답은 그 해 입시 등록 줄(track_id)에 붙는다. 다른 등록 줄(학년도) 것은 읽지도 쓰지도 않는다.
+//   - 학생 답 첨삭(색·메모, 6-14)은 iq_annots.ts(달기·고치기·지우기 = 입력 이상). 보기는 admIqGet 의 annotations.
 import { defineAction } from "../../lib/registry.ts";
 import { fail, str } from "../../lib/util.ts";
 import { admWs, AREA, centerIds, onlyStudent } from "../../lib/admission_scope.ts";
@@ -9,6 +10,7 @@ import { aiReady, missingPrompts, promptsOf } from "../../lib/admission_ai.ts";
 import { IQ_JOB, type IqQuestion, iqJob, iqReady, iqRows, type IqStart, kindOf, questionTitle, resetIq, runIq, startIq } from "../../lib/admission_interview.ts";
 import { STEP_LIMIT_MIN } from "../../lib/admission_job.ts";
 import { ctxOf } from "./essay.ts";
+import annots, { iqAnnots } from "./iq_annots.ts";
 
 export default [
   defineAction({
@@ -50,7 +52,7 @@ export default [
         ok: true, student: s, track_id: c.track_id, school_year: c.school_year, track_status: c.track_status, student_status: c.student_status, target: c.target,
         essay_status: c.profile.essay_status,
         sets: sets.map((x) => ({ ...x, questions: (Array.isArray(x.questions) ? x.questions as IqQuestion[] : []).map((q) => ({ ...q, title: questionTitle(q) })) })),
-        answers, jobs, ready: await iqReady(tx, c), ai_ready: await aiReady(tx), missing: missingPrompts(await promptsOf(tx, ws, keys), keys),
+        answers, annotations: await iqAnnots(tx, c.track_id), jobs, ready: await iqReady(tx, c), ai_ready: await aiReady(tx), missing: missingPrompts(await promptsOf(tx, ws, keys), keys),
       };
     },
   }),
@@ -88,4 +90,5 @@ export default [
       return { ok: true, deleted: await resetIq(tx, c, me.email, kindOf(b.kind)) };
     },
   }),
+  ...annots,
 ];

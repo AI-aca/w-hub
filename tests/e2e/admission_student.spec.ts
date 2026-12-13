@@ -259,28 +259,47 @@ test("예상질문 동시 수정(409): 다른 창이 먼저 저장 → 저장 �
   expect(await ans()).toEqual(["가상 다른 창 셋째 답입니다."]);
 });
 
-// 6-14(예상질문 답 첨삭, 문서 65) 자리: 서버가 아직 annotations 를 주지 않으므로 받은 응답에 가상 첨삭을 끼워 넣어 자리만 본다(서버·DB 는 그대로).
-test("6-14 첨삭 자리(학생): 첨삭이 오면 내 답 아래 색칠 미리 보기(읽기만) · 답을 고치면 바로 다시 찾음 · 없으면 자리 안 보임", async ({ page }) => {
-  await practiceOpen(page);
-  await expect(page.getByLabel("첨삭 미리 보기"), "첨삭이 없으면 빈 상자 없음").toHaveCount(0);
-  await page.route(API, async (r) => {
-    let a = ""; try { a = r.request().postDataJSON()?.action ?? ""; } catch { /* 무시 */ }
-    if (a !== "stuIqGet") return r.fallback();
-    const res = await r.fetch(), j = await res.json();
-    j.annotations = [{ id: 1, kind: "ps", question_title: j.sets[0].questions[0].title, quote: "셋째 답", occurrence: 0, color: "blue", memo: "가상 답 첨삭 메모" }];
-    return r.fulfill({ response: res, json: j });
-  });
-  await page.getByRole("button", { name: "← 닫기" }).click();
+// 6-14(예상질문 답 첨삭, 문서 65): 선생님이 단 첨삭(서버 admIqAnnotSave)을 학생 링크가 읽기만 — 칩 · 내 답 아래 색칠 · 질문 목록 아래 '첨삭 메모'.
+//   답을 고치면(저장 전) 바로 다시 찾아 '원문 수정됨', 되돌리면 다시 색. 선생님이 지우면 다시 열 때 상자·미리 보기 모두 사라짐. 학생은 첨삭을 바꾸는 동작을 부르지 않음.
+test("6-14 답 첨삭(학생 읽기만): 색칠·목록 · 답을 고치면 바로 '원문 수정됨' · 선생님이 지우면 숨김 · 390px", async ({ page, request }) => {
+  const title = "📝 Q1. [가상 대분류 - 가상 중분류 1] 가상 소제목 1";
+  const a = await call(request, "admIqAnnotSave", { track_id: S.t, kind: "ps", question_title: title, quote: "셋째 답", occurrence: 0, color: "blue", memo: "가상 답 첨삭 메모" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const acts = await openStu(page);
+  await nav(page, "예상질문 연습").click();
   await page.getByLabel("내 예상질문 연습").getByRole("button", { name: "연습하기" }).click();
-  const d = page.getByLabel("고른 질문");
+  const d = page.getByLabel("고른 질문"), notes = page.getByLabel("첨삭 메모"), ta = page.getByLabel("내 답");
   await expect(page.getByLabel("질문 목록").locator(".iq-item").first()).toContainText("첨삭 1");
   await expect(d.locator("mark.ps-mk.blue")).toHaveText("1셋째 답");
-  await expect(d.locator("textarea, mark").first()).toBeVisible();
-  await page.getByLabel("내 답").fill("가상 고친 답입니다.");
-  await expect(d.locator(".ps-alist li")).toContainText("원문 수정됨");
-  await clean(page, "6-14 첨삭 자리(학생)");
-  await shot(page, "15_첨삭자리_가상");
-  await page.unroute(API);
+  await expect(notes).toContainText("첨삭 메모 1");
+  await expect(notes).toContainText("가상 답 첨삭 메모");
+  for (const b of ["수정", "삭제", "색·메모 달기"]) await expect(page.getByRole("button", { name: b, exact: true })).toHaveCount(0);
+  await clean(page, "6-14 첨삭(학생)");
+  await sizes(page, "6-14 첨삭(학생)");
+  await shot(page, "15_첨삭_학생_1440");
+  const orig = await ta.inputValue();
+  await ta.fill("가상 고친 답입니다.");
+  await expect(notes.locator(".ps-alist li")).toContainText("원문 수정됨");
+  await expect(d.locator("mark")).toHaveCount(0);
+  await expect(page.getByLabel("첨삭 미리 보기"), "칠할 곳이 없으면 같은 글을 두 번 보이지 않음").toHaveCount(0);
+  await shot(page, "16_첨삭_학생_원문수정됨");
+  await ta.fill(orig);
+  await expect(notes.locator(".ps-alist li")).not.toContainText("원문 수정됨");
+  await expect(d.locator("mark.ps-mk.blue")).toHaveText("1셋째 답");
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "390px 옆으로 밀리지 않음").toBe(true);
+  const [l, q, n] = [await page.getByLabel("질문 목록").boundingBox(), await d.boundingBox(), await notes.boundingBox()];
+  expect([q!.y > l!.y + l!.height - 1, n!.y > q!.y + q!.height - 1], "질문 목록 → 고른 질문 → 첨삭 메모 차례").toEqual([true, true]);
+  await clean(page, "6-14 첨삭(학생 390)");
+  await shot(page, "17_첨삭_학생_390");
+  expect(acts.filter((x) => /Annot/.test(x)), "학생 화면은 첨삭 쓰기 동작을 부르지 않음").toEqual([]);
+  await call(request, "admIqAnnotDelete", { track_id: S.t, id: a.id, ver: a.ver });
+  await page.getByRole("button", { name: "← 닫기" }).click();
+  await page.getByLabel("내 예상질문 연습").getByRole("button", { name: "연습하기" }).click();
+  await expect(ta).toBeVisible();
+  await expect(page.getByLabel("첨삭 미리 보기"), "첨삭이 없으면 빈 상자 없음").toHaveCount(0);
+  await expect(page.getByLabel("첨삭 메모")).toHaveCount(0);
+  await expect(page.getByLabel("질문 목록")).not.toContainText("첨삭");
 });
 
 test("입학요강·기출·사용안내: 목록(보기만) · 매뉴얼 문구", async ({ page }) => {
