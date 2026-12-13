@@ -1,0 +1,235 @@
+// 7-A-2 서버 시험(1): 작업공간 B(외고·국제고) 입시 — 권한·작업공간 격리·160점 채점 저장·지원학교 미정 4가지 막음·지원학교 바꾸면 자소서 상태 다시 계산(실패하면 되돌림)
+//   ·옛 9자 링크(ysie)·예상질문 답 첨삭(iv_annot) 공유. 공통과제·공통면접질문·모의면접은 admission_yonsei_ops_test.ts.
+// 자료는 모두 지어낸 가상 자료(학교 이름도 가상: 별빛국제고·대전외고). 로컬 Postgres(db_reset 후, 이 파일이 만든 줄만 봄). AI 는 부르지 않는다(막히는 경로만).
+import { deepStrictEqual, ok } from "node:assert";
+import { race, same, watch } from "./race.ts";
+import postgres from "postgres";
+import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
+import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
+const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
+
+const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8096), STORE_PORT = Number(Deno.env.get("WHUB_TEST_STORE_PORT") ?? 8097);
+const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
+Deno.env.set("SUPABASE_DB_URL", DB_URL);
+Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
+Deno.env.set("WHUB_GOOGLE_ISSUER", TEST_ISSUER);
+Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
+Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
+Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
+const store = serveStorage(STORE_PORT);
+Deno.env.set("SUPABASE_URL", store.url);
+Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", FAKE_KEY);
+serveJwks(JWKS_PORT);
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
+const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
+
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+async function call(body: J): Promise<{ status: number; json: J }> {
+  const res = await handle(new Request("http://x/api", {
+    method: "POST", headers: { origin: "https://ai-aca.github.io", "content-type": "application/json" }, body: JSON.stringify(body),
+  }));
+  return { status: res.status, json: await res.json() };
+}
+const login = async (email: string, name = email) => {
+  const r = await call({ action: "login", credential: await googleToken({ email, name }) });
+  eq(r.status, 200, `로그인 ${email}: ${JSON.stringify(r.json)}`);
+  return r.json.token as string;
+};
+const opts = { sanitizeOps: false, sanitizeResources: false };
+const Y = (token: string, action: string, b: J = {}) => call({ action, token, ws: "yonsei", ...b });
+const A = (token: string, action: string, b: J = {}) => call({ action, token, ws: "weiz", ...b });
+const P = (action: string, link: string, b: J = {}) => call({ action, link, ...b });
+const ok200 = (r: { status: number; json: J }) => { eq(r.status, 200, JSON.stringify(r.json)); return r.json; };
+const T: Record<string, string> = {}, S: Record<string, string> = {}, K: Record<string, number> = {}, L: Record<string, string> = {};
+const SCH1 = "별빛국제고", SCH2 = "대전외고", Q1 = "가상 지원 동기", Q2 = "가상 학업 계획", UN = "지원학교 미정";
+const CLOSED = { status: 404, code: "link_closed" };
+const closed = (r: { status: number; json: J }) => ({ status: r.status, code: r.json.code });
+/** 작업공간 B 목록의 이 파일 학생(이름 → 줄) */
+const yRows = async (tk = T.yad) => Object.fromEntries((ok200(await Y(tk, "admList")).rows as J[]).filter((r) => r.name.startsWith("가상외")).map((r) => [r.name, r]));
+
+Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정(작업공간 B 열람·입력·관리, A 관리)·학교 문항·가상 학생·링크", ...opts, fn: async () => {
+  T.owner = await login("owner@test.kr");
+  const C: Record<string, number> = {};
+  for (const c of (await call({ action: "me", token: T.owner })).json.centers) C[c.workspace_id + ":" + c.name] = c.id;
+  const YC = Object.entries(C).find(([k]) => k.startsWith("yonsei:"))![1], WC = Object.entries(C).find(([k]) => k.startsWith("weiz:"))![1];
+  const m = (ws: string, role: string) => ({ workspace_id: ws, area: "admission", role, center_ids: null });
+  for (const [u, ms] of [["yvw", [m("yonsei", "viewer")]], ["yed", [m("yonsei", "editor")]], ["yad", [m("yonsei", "admin")]], ["wad", [m("weiz", "admin")]]] as [string, J[]][]) {
+    await login(`f${u}@test.kr`, `외고${u}`);
+    ok200(await call({ action: "userSave", token: T.owner, email: `f${u}@test.kr`, status: "approved", memberships: ms }));
+    T[u] = await login(`f${u}@test.kr`, `외고${u}`);
+  }
+  await sql`update core.workspace_areas set ready = true where area = 'admission' and workspace_id in ('weiz', 'yonsei')`;
+  for (const [n, q] of [[SCH1, Q1], [SCH2, Q2]]) {
+    ok200(await Y(T.yad, "admEssaySchoolSave", { school_name: n, school_year: "", include_spaces: true, questions: [{ label: q, content: "가상 문항", limit_chars: 500, details: [] }] }));
+  }
+  for (const [k, n] of [["F1", "가상외가"], ["F2", "가상외나"], ["F3", "가상외다"]]) {
+    S[k] = ok200(await Y(T.owner, "studentSave", { name: n, center_id: YC, school_name: "가상중학교" })).id;
+    ok200(await Y(T.owner, "studentTrackSave", { student_id: S[k], school_year: 2028 }));
+  }
+  S.W1 = ok200(await A(T.owner, "studentSave", { name: "가상외과", center_id: WC, school_name: "가상중학교" })).id;
+  ok200(await A(T.owner, "studentTrackSave", { student_id: S.W1, school_year: 2028 }));
+  eq((await sql`select track from people.student_tracks where student_id = ${S.F1}`).map((r) => r.track), ["foreign"], "작업공간 B 등록 = foreign");
+  const r = await yRows();
+  for (const k of ["F1", "F2", "F3"]) K[k] = r[{ F1: "가상외가", F2: "가상외나", F3: "가상외다" }[k]!].track_id;
+  K.W1 = (ok200(await A(T.wad, "admList")).rows as J[]).find((x) => x.name === "가상외과")!.track_id;
+  ok200(await Y(T.yad, "admProfileSave", { track_id: K.F1, target_school: SCH1, teacher_name: "가상 담당", class_group: "A반", ver: 0 }));
+  for (const k of ["F1", "F2", "F3"]) L[k] = ok200(await Y(T.yad, "admLink", { track_id: K[k] })).token;
+}});
+
+Deno.test({ name: "권한: 열람·입력·관리 · 학생 링크로 선생님 동작 못 부름 · 작업공간 A 전용 기능은 B 에서 404", ...opts, fn: async () => {
+  const sid = { student_id: S.F1, school_year: 2028 };
+  ok200(await Y(T.yvw, "admForeignGet", sid));
+  ok200(await Y(T.yvw, "admAsgList"));
+  for (const a of ["admForeignSave", "admProfileSave", "admAsgSettings", "admAsgSave", "admCiqGet", "admCiqSave", "admMockGet", "admMockDaySave", "admMockSlotSave", "admMockSchoolSave"]) {
+    eq((await Y(T.yvw, a, { ...sid, track_id: K.F1 })).status, 403, `열람 ${a}`);
+  }
+  ok200(await Y(T.yed, "admCiqGet", sid));
+  ok200(await Y(T.yed, "admMockGet", sid));
+  for (const a of ["admForeignSave", "admAsgSettings", "admAsgSave", "admCiqSave", "admScoringSave"]) eq((await Y(T.yed, a, sid)).status, 403, `입력 ${a}`);
+  // 학생 링크 값만으로는 로그인 동작을 못 부름(공통면접질문·모의면접은 학생 화면에 없음)
+  for (const a of ["admCiqGet", "admMockGet", "admForeignGet", "admAsgSettings", "admAsgAnswers", "admMockSlotSave"]) {
+    eq((await call({ action: a, ws: "yonsei", link: L.F1, ...sid, track_id: K.F1 })).status, 401, `학생 링크 ${a}`);
+  }
+  // 작업공간 A 전용(400점 진단·채점 기준·일괄·우수 예시·과학고 채점 근거)은 B 에서 없음
+  for (const a of ["admScoringSave", "admExemplars", "admPending", "admSciBasis"]) eq((await Y(T.yad, a, sid)).status, 404, `B 에 없는 기능 ${a}`);
+  eq(ok200(await Y(T.yad, "admSettings")).scoring, null, "B 설정에는 채점 기준 없음");
+  // 작업공간 B 전용은 A 에서 없음
+  for (const a of ["admForeignGet", "admForeignSave", "admAsgSettings", "admAsgList", "admCiqGet", "admMockGet"]) eq((await A(T.wad, a, sid)).status, 404, `A 에 없는 기능 ${a}`);
+}});
+
+Deno.test({ name: "작업공간 격리: A·B 목록이 섞이지 않음 · 서로의 학생·등록 줄 번호는 404 · B 목록 칸(담당·학급)", ...opts, fn: async () => {
+  const yr = await yRows();
+  eq(Object.keys(yr).sort(), ["가상외가", "가상외나", "가상외다"], "B 목록에 A 학생 없음");
+  eq([yr["가상외가"].teacher_name, yr["가상외가"].class_group], ["가상 담당", "A반"], "B 목록에 담당·학급");
+  ok(!(ok200(await A(T.wad, "admList")).rows as J[]).some((r) => r.name.startsWith("가상외") && r.name !== "가상외과"), "A 목록에 B 학생 없음");
+  eq((await Y(T.yad, "admForeignGet", { student_id: S.W1 })).status, 404, "B 에서 A 학생");
+  eq((await Y(T.yad, "admProfileSave", { track_id: K.W1, target_school: SCH1, ver: 0 })).status, 404, "B 에서 A 등록 줄");
+  eq((await Y(T.yad, "admEssayGet", { track_id: K.W1 })).status, 404, "B 에서 A 자소서");
+  eq((await A(T.wad, "admEssayGet", { track_id: K.F1 })).status, 404, "A 에서 B 자소서");
+  eq((await A(T.wad, "admPassSave", { track_id: K.F1, key: "result_1st", value: "합", ver: 0 })).status, 404, "A 에서 B 합불");
+  // B 합불: 서류 1단계·최종 2단계만(영재학교 칸 없음)
+  ok200(await Y(T.yad, "admPassSave", { track_id: K.F1, key: "result_1st", value: "합", ver: yr["가상외가"].ver }));
+  eq((await Y(T.yad, "admPassSave", { track_id: K.F1, key: "gifted_1st", value: "합", ver: (await yRows())["가상외가"].ver })).status, 400, "B 에 영재학교 합불 없음");
+}});
+
+Deno.test({ name: "160점 채점 저장: 음수·아주 큰·소수 출결과 모르는 등급 거절 · 총점 범위 · 담당(열람)은 근거만, 관리는 점수까지", ...opts, fn: async () => {
+  const basis = (att: J = {}, en: J = { "2-1": "A", "2-2": "B", "3-1": "A" }) => ({ englishGrades: en, koreanGrades: { "3-1": "B" }, socialGrades: {}, attendance: att, schoolViolence: "" });
+  for (const att of [{ unexcusedAbsences: -1 }, { unexcusedLates: 366 }, { unexcusedResults: 1.5 }, { unexcusedEarlyLeaves: "-3" }, { unexcusedAbsences: 1e9 }]) {
+    eq((await Y(T.yad, "admForeignSave", { student_id: S.F1, basis: basis(att) })).status, 400, `출결 거절 ${JSON.stringify(att)}`);
+  }
+  eq((await Y(T.yad, "admForeignSave", { student_id: S.F1, basis: basis({}, { "2-1": "F" }) })).status, 400, "모르는 등급");
+  const before = (await sql`select count(*)::int as n from admission.diagnoses where student_id = ${S.F1}`)[0].n;
+  eq(before, 0, "거절된 저장은 줄을 남기지 않음");
+  const s = ok200(await Y(T.yad, "admForeignSave", { student_id: S.F1, basis: basis({ unexcusedAbsences: 365, unexcusedLates: 365, unexcusedEarlyLeaves: 365, unexcusedResults: 365 }), report: "가상 보고" }));
+  ok(s.total >= -100 && s.total <= 400 && s.total <= 160, `총점 범위 ${s.total}`);
+  const [d] = await sql`select engine, stage, total::float8 as total from admission.diagnoses where id = ${s.id}`;
+  eq([d.engine, d.stage, d.total], ["foreign", "ALL", s.total]);
+  const tv = ok200(await Y(T.yvw, "admForeignGet", { student_id: S.F1 }));
+  eq(tv.basis.cards.length, 4, "카드 4장");
+  for (const c of tv.basis.cards) eq(Object.keys(c).sort(), ["key", "quote", "range", "title"], "열람은 근거 문장만");
+  eq([tv.basis.input, tv.basis.report], [undefined, undefined], "열람은 입력값·보고서 없음");
+  const ad = ok200(await Y(T.yad, "admForeignGet", { student_id: S.F1 }));
+  ok(Object.keys(ad.basis.cards[0]).length > 4 && ad.basis.input.attendance.unexcusedAbsences === 365 && ad.basis.report === "가상 보고", "관리는 점수·입력값까지");
+  eq(ok200(await Y(T.yad, "admList")).rows.find((r: J) => r.name === "가상외가").tb_string, s.tb_string, "목록에 동점자 글자");
+  // 같은 학생을 두 관리가 동시에 채점 저장 → 둘 다 이력으로 남음(덮어쓰지 않음, 원본도 저장마다 새 줄). 3회
+  await race(["admForeignSave"], {
+    rounds: 3,
+    setup: async () => (await sql`select count(*)::int as n from admission.diagnoses where student_id = ${S.F1}`)[0].n as number,
+    calls: same(2, (_n: number, k: number) => Y(T.yad, "admForeignSave", { student_id: S.F1, basis: basis({ unexcusedLates: k }) })),
+    statuses: [200, 200],
+    check: async (_rs, n) => eq((await sql`select count(*)::int as n from admission.diagnoses where student_id = ${S.F1}`)[0].n, n + 2),
+  });
+}});
+
+Deno.test({ name: "지원학교 미정: 기본 통합문항으로 작성·저장은 됨 · 최종 제출·AI 도움받기·AI 체크리스트·자소서 기반 예상질문 4가지는 막음", ...opts, fn: async () => {
+  const h = ok200(await P("stuHome", L.F2));
+  eq([h.ws, h.target, h.undecided], ["yonsei", UN, true]);
+  const g = ok200(await P("stuEssayGet", L.F2));
+  ok(JSON.stringify(g).includes("통합문항"), "기본 통합문항");
+  eq(ok200(await P("stuEssaySave", L.F2, { base: 0, items: [{ school: UN, label: "통합문항", content: "가상 미정 학생 글" }] })).saved, 1, "저장은 됨");
+  const sub = await P("stuEssaySubmit", L.F2, { items: [] });
+  eq([sub.status, sub.json.code], [409, "target_unset"], "최종 제출 막음");
+  for (const kind of ["help", "checklist"]) {
+    const r = await Y(T.yad, "admEssayAi", { track_id: K.F2, kind, school: UN, label: "통합문항", req: `r-${kind}`, text: "가상" });
+    eq([r.status, r.json.code], [409, "target_unset"], `AI ${kind} 막음`);
+  }
+  const iq = await Y(T.yad, "admIqAi", { track_id: K.F2, kind: "ps", req: "r-ps" });
+  eq([iq.status, iq.json.code], [409, "target_unset"], "자소서 기반 예상질문 막음");
+  eq((await Y(T.yad, "admProfileSave", { track_id: K.F2, target_school: UN, ver: 0 })).status, 400, "'지원학교 미정'을 학교로 고를 수 없음");
+}});
+
+Deno.test({ name: "지원학교 바꾸기: 자소서 상태 다시 계산(최종제출 풀림) · 중간 실패면 지원학교·상태 모두 그대로(되돌림)", ...opts, fn: async () => {
+  ok200(await P("stuEssaySave", L.F1, { base: 0, items: [{ school: SCH1, label: Q1, content: "가상 학생 지원 동기 글" }] }));
+  eq(ok200(await P("stuEssaySubmit", L.F1, { items: [] })).status, "최종제출");
+  const state = async () => (await sql`select p.essay_status, (select string_agg(school_name, ',') from admission.targets where track_id = ${K.F1}) as t
+    from admission.profiles p where p.track_id = ${K.F1}`)[0];
+  eq({ ...await state() }, { essay_status: "최종제출", t: SCH1 });
+  const ver = (await yRows())["가상외가"].ver;
+  // 상태를 바꾸는 순간 DB 가 실패하게 한다(시험 DB 에만 잠시) → 지원학교 바꾼 것도 함께 되돌아가야 함
+  await sql.unsafe(`create or replace function admission.t7a2_fail() returns trigger language plpgsql as $$ begin
+      if new.essay_status is distinct from old.essay_status then raise exception 't7a2 시험 실패'; end if; return new; end $$;
+    create trigger t7a2_fail before update on admission.profiles for each row execute function admission.t7a2_fail();`);
+  try {
+    const r = await Y(T.yad, "admProfileSave", { track_id: K.F1, target_school: SCH2, teacher_name: "가상 담당", class_group: "A반", ver });
+    ok(r.status >= 500, `실패 ${r.status}`);
+  } finally {
+    await sql.unsafe(`drop trigger if exists t7a2_fail on admission.profiles; drop function if exists admission.t7a2_fail();`);
+  }
+  eq({ ...await state() }, { essay_status: "최종제출", t: SCH1 }, "되돌림: 지원학교·상태 그대로");
+  const ok1 = ok200(await Y(T.yad, "admProfileSave", { track_id: K.F1, target_school: SCH2, teacher_name: "가상 담당", class_group: "B반", ver }));
+  eq(ok1.essay_status, "작성전", "새 학교 글이 없으면 작성전(최종제출 풀림)");
+  eq({ ...await state() }, { essay_status: "작성전", t: SCH2 });
+  eq((await yRows())["가상외가"].class_group, "B반", "학급도 저장");
+  eq(ok200(await P("stuHome", L.F1)).target, SCH2);
+  // 원래 학교로 돌아가면 그 학교 글이 있으므로 작성중
+  const v2 = (await yRows())["가상외가"].ver;
+  eq(ok200(await Y(T.yad, "admProfileSave", { track_id: K.F1, target_school: SCH1, ver: v2 })).essay_status, "작성중");
+}});
+
+Deno.test({ name: "옛 9자 링크(ysie): 새 링크 줄이 있으면 작업공간 B 로 열림 · 8자·A 학생 ysie 값·대소문자 다른 값은 닫힘", ...opts, fn: async () => {
+  await sql`insert into people.student_aliases (student_id, source, source_key) values (${S.F3}, 'ysie', 'gasang9ch'), (${S.F3}, 'ysie', 'gasang8c'), (${S.W1}, 'ysie', 'gasangW9x')`;
+  const h = ok200(await P("stuHome", "gasang9ch"));
+  eq([h.ws, h.student.name], ["yonsei", "가상외다"], "9자 옛 값 열림");
+  eq(closed(await P("stuHome", "gasang8c")), CLOSED, "8자는 닫힘");
+  ok200(await A(T.wad, "admLink", { track_id: K.W1 }));
+  eq(closed(await P("stuHome", "gasangW9x")), CLOSED, "작업공간 A 학생의 ysie 값은 닫힘");
+  eq(closed(await P("stuHome", "GASANG9CH")), CLOSED, "대소문자만 다른 값은 닫힘");
+  ok200(await Y(T.yad, "admLink", { track_id: K.F3, renew: true }));
+  eq(closed(await P("stuHome", "gasang9ch")), CLOSED, "새 링크를 만들면 옛 링크도 막힘");
+}});
+
+Deno.test({ name: "예상질문 답 첨삭(iv_annot): 작업공간 B 도 같은 기능 · 학생 링크로 읽기 · A 에서는 404", ...opts, fn: async () => {
+  const QS = [{ qNum: 1, mainCategory: "가상 대분류", subCategory: "가상 중분류", subTitle: "가상 소제목", mainQuestion: "가상 면접 질문", intention: "가상 의도", tailQuestions: [] }];
+  const TT = "📝 Q1. [가상 대분류 - 가상 중분류] 가상 소제목";
+  await sql`insert into admission.interviews (track_id, kind, questions_json) values (${K.F1}, 'record', ${sql.json(QS)})`;
+  await sql`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${K.F1}, 'record', ${TT}, '가상 외고 학생 답 하나')`;
+  const base = { track_id: K.F1, kind: "record", question_title: TT, quote: "답 하나", occurrence: 0, color: "blue", memo: "가상 메모" };
+  eq((await Y(T.yvw, "admIqAnnotSave", base)).status, 403, "열람은 못 담");
+  eq((await A(T.wad, "admIqAnnotSave", base)).status, 404, "작업공간 A 에서 B 학생");
+  const a = ok200(await Y(T.yed, "admIqAnnotSave", base));
+  eq((ok200(await Y(T.yvw, "admIqGet", { track_id: K.F1 })).annotations as J[]).map((x) => x.id), [a.id], "선생님 보기");
+  eq((ok200(await P("stuIqGet", L.F1)).annotations as J[]).map((x) => [x.id, x.memo]), [[a.id, "가상 메모"]], "학생 링크로 읽기");
+}});
+
+Deno.test({ name: "검수 L-3: 작업공간 B 의 기출 자료 줄은 보기·고치기·숨기기 모두 404(입학요강 줄은 됨)", ...opts, fn: async () => {
+  const add = async (kind: string) => (await sql`insert into admission.materials (workspace_id, kind, file_name, storage_path) values ('yonsei', ${kind}, 't7a2.pdf', ${kind + "/t7a2-l3.pdf"}) returning id::int as id`)[0].id as number;
+  const ex = await add("exam"), gd = await add("guide");
+  try {
+    eq((await Y(T.yad, "admMatSave", { id: ex, file_name: "바꿈.pdf", school: "" })).status, 404, "기출 고치기");
+    eq((await Y(T.yad, "admMatArchive", { id: ex, archived: true })).status, 404, "기출 숨기기");
+    eq((await Y(T.yad, "admMatUrl", { id: ex })).status, 404, "기출 보기");
+    eq((await sql`select file_name, status from admission.materials where id = ${ex}`)[0], { file_name: "t7a2.pdf", status: "active" }, "기출 줄 그대로");
+    ok200(await Y(T.yad, "admMatSave", { id: gd, file_name: "바꿈.pdf", school: "" }));
+    ok200(await Y(T.yad, "admMatArchive", { id: gd, archived: true }));
+  } finally {
+    await sql`delete from admission.materials where id in (${ex}, ${gd})`;
+  }
+}});
+
+Deno.test({ name: "정리 확인: 기록(감사)에 학생 글·메모가 없음", ...opts, fn: async () => {
+  const logs = await sql`select detail::text as d from core.audit_log where workspace_id = 'yonsei'`;
+  ok(logs.length > 0);
+  ok(!logs.some((x) => /가상 학생 지원 동기 글|가상 메모|가상 보고/.test(x.d)), "기록에 글 없음");
+  await sql.end();
+}});

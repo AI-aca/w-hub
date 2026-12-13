@@ -13,7 +13,7 @@
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail } from "../../lib/util.ts";
-import { admWs, AREA, centerIds } from "../../lib/admission_scope.ts";
+import { AREA, centerIds, isForeign, trackOfWs } from "../../lib/admission_scope.ts";
 
 /** 엑셀 칸 하나에 넣는 글자 수(엑셀 한도 32,767 보다 조금 작게) */
 export const CELL_MAX = 32000;
@@ -38,7 +38,7 @@ export default [
   defineAction({
     name: "admBackup", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
-      admWs(ws);
+      const track = trackOfWs(ws), fo = isForeign(ws);
       const ids = centerIds(access!);
       const year = b.school_year == null || b.school_year === "" ? null : Number(b.school_year);
       if (year !== null && !Number.isSafeInteger(year)) fail("학년도를 고르세요.");
@@ -48,7 +48,7 @@ export default [
       await tx`create temp table _bk on commit drop as
         select t.id as tid, t.school_year, t.status as track_status, s.id as sid, s.name, s.name_no, s.school_name, s.status as student_status, coalesce(c.name, '') as center
         from people.student_tracks t join people.students s on s.id = t.student_id left join org.centers c on c.id = s.center_id
-        where s.workspace_id = ${ws} and t.track = 'sci' and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))`;
+        where s.workspace_id = ${ws} and t.track = ${track} and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))`;
       // 크기 재기(글은 읽지 않음): 학년도마다 자소서 쪽 · 생기부 쪽. 생기부 파일·진단은 학생에 붙으므로 두 학년도에 등록된 학생은 두 학년도 모두에 들어간다
       const size = await tx`select b.school_year,
           sum(coalesce((select sum(octet_length(coalesce(e.content, ''))) from admission.essays e where e.track_id = b.tid), 0)
@@ -57,7 +57,8 @@ export default [
             + coalesce((select sum(octet_length(coalesce(a.quote, '')) + octet_length(coalesce(a.memo, ''))) from admission.annotations a where a.track_id = b.tid), 0)
             + coalesce((select sum(octet_length(coalesce(i.questions_json::text, ''))) from admission.interviews i where i.track_id = b.tid), 0)
             + coalesce((select sum(octet_length(coalesce(a.answer, ''))) from admission.interview_answers a where a.track_id = b.tid), 0)
-            + coalesce((select sum(octet_length(a.question_title) + octet_length(a.quote) + octet_length(a.memo)) from admission.interview_annotations a where a.track_id = b.tid), 0))::float8 as essay,
+            + coalesce((select sum(octet_length(a.question_title) + octet_length(a.quote) + octet_length(a.memo)) from admission.interview_annotations a where a.track_id = b.tid), 0)
+            + coalesce((select sum(octet_length(a.answer)) from admission.assignment_answers a where a.track_id = b.tid), 0))::float8 as essay,
           sum(coalesce((select sum(octet_length(coalesce(f.parsed_text, ''))) from admission.record_files f where f.student_id = b.sid), 0)
             + coalesce((select sum(octet_length(coalesce(d.report_md, '')) + octet_length(coalesce(d.extracted_json::text, ''))) from admission.diagnoses d where d.student_id = b.sid), 0))::float8 as record
         from _bk b group by b.school_year order by b.school_year desc`;
@@ -99,6 +100,9 @@ export default [
       // 예상질문 답 첨삭(6-14, 0022): 자소서 첨삭 시트와 같은 칸. 쓴 사람 = 단 계정(옛 자료에서 옮긴 줄은 옮기기 표시)
       const ians = !E ? [] : await tx`select b.name, b.name_no, b.school_year, a.kind, a.question_title, a.quote, a.occurrence, a.color, a.memo, a.created_by, to_char(a.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS') as at
         from admission.interview_annotations a join ${BK} b on b.tid = a.track_id order by b.name, b.name_no, b.school_year, a.kind, a.question_title, a.created_at, a.id`;
+      // 외고·국제고 공통과제 답(7단계, 0023): 등록 줄(학생 × 입시 학년도)에 붙음. 작업공간 A에는 없음
+      const asg = !E || !fo ? [] : await tx`select b.name, b.name_no, b.school_year, a.label, to_char(a.updated_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS') as at, a.answer
+        from admission.assignment_answers a join ${BK} b on b.tid = a.track_id order by b.name, b.name_no, b.school_year, a.label`;
       // 생기부 파일·진단은 학생에 붙는다(등록 줄이 아님) — 이 계정이 볼 수 있는 입시 학생 것만
       const files = !R ? [] : await tx`select s.name, s.name_no, f.stage, f.file_name, to_char(f.uploaded_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS') as at, f.status, coalesce(f.parsed_text, '') as text
         from admission.record_files f join (select distinct sid, name, name_no from ${BK}) s on s.sid = f.student_id order by s.name, s.name_no, f.uploaded_at, f.id`;
@@ -127,15 +131,16 @@ export default [
         sheetOf("예상질문 답", ["학생", "입시 학년도", "종류", "질문 제목", "고친 시각", "답"], ans.map((r) => [who(r), r.school_year, KIND[r.kind] ?? r.kind, r.question_title, r.at, r.answer])),
         sheetOf("예상질문 첨삭", ["학생", "입시 학년도", "종류", "질문 제목", "고른 글", "몇 번째", "색", "메모", "쓴 사람", "만든 시각"],
           ians.map((r) => [who(r), r.school_year, KIND[r.kind] ?? r.kind, r.question_title, r.quote, r.occurrence, r.color, r.memo, r.created_by, r.at])),
+        ...(fo ? [sheetOf("공통과제 답", ["학생", "입시 학년도", "과제", "고친 시각", "답"], asg.map((r) => [who(r), r.school_year, r.label, r.at, r.answer]))] : []),
         sheetOf("생기부 파일", ["학생", "반영 학기", "파일 이름", "업로드한 시각", "숨김", "바꾼 글자"],
           files.map((r) => [who(r), r.stage, r.file_name, r.at, r.status === "archived" ? "숨김" : "", r.text])),
         sheetOf("진단", ["학생", "반영 학기", "종류", "점수", "내신 관문", "빠진 학기 있음", "숨김", "진단 시각", "옛 과학고 보고서", "근거(JSON)"],
-          diags.map((r) => [who(r), r.stage, r.engine === "sci" ? "옛 과학고 채점" : "생기부 진단", r.total, r.gate_status, yn(r.missing_terms), r.status === "archived" ? "숨김" : "", r.at, r.report, r.ex])),
+          diags.map((r) => [who(r), r.stage, r.engine === "sci" ? "옛 과학고 채점" : r.engine === "foreign" ? "외고 160점 채점" : "생기부 진단", r.total, r.gate_status, yn(r.missing_terms), r.status === "archived" ? "숨김" : "", r.at, r.report, r.ex])),
         sheetOf("자소서 문항 설정", ["학교", "학년도", "띄어쓰기 포함", "문항", "문항 내용", "글자 제한", "세부 항목"],
           qs.map((r) => [r.school_name, r.school_year ?? "기본", r.include_spaces ? "예" : "아니오", r.label, r.content, r.limit_chars, r.details])),
       ];
       // 갈래를 고르면 그 갈래 시트만(학생·자소서 문항 설정 시트는 늘 넣음)
-      const ESSAY = ["자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "예상질문 첨삭"], RECORD = ["생기부 파일", "진단"];
+      const ESSAY = ["자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "예상질문 첨삭", "공통과제 답"], RECORD = ["생기부 파일", "진단"];
       const sheets = all.filter((x) => (E || !ESSAY.includes(x.name)) && (R || !RECORD.includes(x.name)));
       // 기록: 누가·언제·무엇(학년도·갈래·시트별 줄 수·글 크기). 글은 넣지 않는다. 실서버에서 크기를 보려고 mb 를 남긴다(검수 중간 2)
       await log(tx, me.email, "입시 엑셀 백업", { sheets: sheets.map((x) => `${x.name}:${x.rows.length - 1}`), school_year: year, part, mb: MB(chosen) }, ws, AREA);

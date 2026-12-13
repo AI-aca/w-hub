@@ -114,7 +114,9 @@ Deno.test({ name: "권한: 열람은 보기만 · 만들기·초기화는 관리
   eq([sedRows.includes(K.A), sedRows.includes(K.B)], [true, false], "소라만 맡으면 다래 학생은 목록에 없음");
   for (const a of ["admIqGet", "admIqAiJob"]) eq((await W(T.sed, a, { track_id: K.B, job_id: "x" })).status, 404, `다른 센터 ${a}`);
   eq((await W(T.sed, "admSciBasis", { student_id: S.B })).status, 404, "다른 센터 채점 근거");
-  for (const a of ["admIqList", "admIqGet", "admSciBasis"]) eq((await W(T.owner, a, { track_id: K.A, student_id: S.A }, "yonsei")).status, 404, `작업공간 B ${a}`);
+  // 작업공간 B(7-A-2 부터 입시 열림): 작업공간 A 등록 줄은 없음(404) · 과학고 채점 근거는 B 에 없는 기능(404) · 목록은 B 것만
+  for (const a of ["admIqGet", "admSciBasis"]) eq((await W(T.owner, a, { track_id: K.A, student_id: S.A }, "yonsei")).status, 404, `작업공간 B ${a}`);
+  eq((ok200(await W(T.owner, "admIqList", {}, "yonsei")).rows as J[]).some((r) => r.track_id === K.A), false, "작업공간 B 목록에 A 학생 없음");
   eq((await W(T.ad, "admIqGet", { track_id: 999999999 })).status, 404, "없는 등록 줄");
   eq((await W(T.ad, "admIqAi", { track_id: K.A, kind: "x" })).status, 400, "종류");
   await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`;

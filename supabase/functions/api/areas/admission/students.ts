@@ -1,4 +1,4 @@
-// 입시 › 학생 목록(통계·필터 원자료)·학생 한 명. 6-3. 6-8: 과학고 사이트 대시보드의 칸(합불 3칸·지원학교·담당·참고용)을 같은 목록에 더함(목록은 하나).
+// 입시 › 학생 목록(통계·필터 원자료)·학생 한 명. 6-3. 7단계: 작업공간 B(외고·국제고)는 같은 목록에 학급·담당 1칸·160점 칸을 더한다(등록 구분 = trackOfWs). 6-8: 과학고 사이트 대시보드의 칸(합불 3칸·지원학교·담당·참고용)을 같은 목록에 더함(목록은 하나).
 // 원본: 생기부분석(7f88baf) viewList·viewStudent + 서버 listStudents·listRecordFiles·listAnalyses.
 // 대상 = '영재학교·과학고' 등록 학생만(lib/admission_scope.ts). 등록 줄(입시 학년도)마다 한 줄 — 학년도 고르기는 등록 줄의 학년도(카드 '중복 정리' 2).
 //   처음 화면은 관리 중(active) 등록만, 끝낸 등록(지난 학년도)·보관한 학생은 '끝낸 학생도 보기'를 켰을 때만(57번 5절).
@@ -8,9 +8,10 @@
 //   올린 사람·진단한 사람은 계정 이름만 보낸다(이메일은 화면에 보내지 않음, 5-D 분석과 같게 — 검수 낮음 1). 이름이 없으면 빈 값 → 화면 '이름 없음'.
 import type { Tx } from "../../lib/db.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { admStudent, admWs, AREA, centerIds, onlyStudent, scoringOf } from "../../lib/admission_scope.ts";
+import { admStudent, admWs, AREA, centerIds, isForeign, onlyStudent, scoringOf, trackOfWs } from "../../lib/admission_scope.ts";
 import { runningJob } from "../../lib/admission_job.ts";
 import { aiReady } from "../../lib/admission_ai.ts";
+import { UNASSIGNED } from "../../lib/admission_essaysave.ts";
 
 /** 학생 목록 원자료(등록 줄마다 한 줄, 가장 최근 진단·끝나지 않은 작업 포함). 학생 목록 화면(admList)과 첫 화면(areas/core/home.ts)이 같이 쓴다. */
 export async function admRows(tx: Tx, ws: string, ids: number[] | null, withDone: boolean, only: string | null) {
@@ -19,19 +20,20 @@ export async function admRows(tx: Tx, ws: string, ids: number[] | null, withDone
                t.school_year, t.status as track_status, s.status as student_status, t.ver as track_ver,
                coalesce(p.ver, 0) as ver, coalesce(p.is_reference, false) as is_reference, coalesce(p.math_teacher, '') as math_teacher, coalesce(p.science_teacher, '') as science_teacher,
                coalesce(p.result_1st, '') as result_1st, coalesce(p.result_2nd, '') as result_2nd, coalesce(p.result_final, '') as result_final,
+               coalesce(p.class_group, '') as class_group, coalesce(p.teacher_name, '') as teacher_name,
                coalesce(p.gifted_school, '') as gifted_school, coalesce(p.gifted_1st, '') as gifted_1st, coalesce(p.gifted_2nd, '') as gifted_2nd, coalesce(p.gifted_final, '') as gifted_final,
                coalesce((select x.school_name from admission.targets x where x.track_id = t.id order by x.sort, x.id limit 1), '') as target,
                (select count(*)::int from admission.record_files f where f.student_id = s.id and f.status = 'active') as files,
-               d.id as diag_id, d.stage as diag_stage, d.total::float8 as diag_total, d.gate_status as diag_gate, d.created_at as diag_at, d.engine as diag_engine,
+               d.id as diag_id, d.stage as diag_stage, d.total::float8 as diag_total, d.gate_status as diag_gate, d.created_at as diag_at, d.engine as diag_engine, d.tb_string as diag_tb, d.alert as diag_alert,
                j.status as job
         from people.student_tracks t join people.students s on s.id = t.student_id
         left join admission.profiles p on p.track_id = t.id
         left join (select distinct on (x.target->>'student_id') x.target->>'student_id' as sid, x.status from core.jobs x
                    where x.workspace_id = ${ws} and x.area = ${AREA} and x.status in ('queued', 'running') and x.target ? 'student_id'
                    order by x.target->>'student_id', x.created_at desc) j on j.sid = s.id::text
-        left join lateral (select x.id::int as id, x.stage, x.total, x.gate_status, x.created_at, x.engine from admission.diagnoses x
+        left join lateral (select x.id::int as id, x.stage, x.total, x.gate_status, x.created_at, x.engine, x.tb_string, x.alert from admission.diagnoses x
                            where x.student_id = s.id and x.status = 'active' order by x.created_at desc, x.id desc limit 1) d on true
-        where s.workspace_id = ${ws} and t.track = 'sci' and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
+        where s.workspace_id = ${ws} and t.track = ${trackOfWs(ws)} and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
           and (${withDone} or (t.status = 'active' and s.status = 'active')) and (${only === null} or s.id = ${only}::uuid)
         order by t.school_year desc, s.name, s.name_no`;
 }
@@ -41,20 +43,24 @@ export default [
     name: "admList", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
       admWs(ws);
+      const fo = isForeign(ws);
       const ids = centerIds(access!), withDone = b.include_done === true, only = onlyStudent(b);
       const rows = await admRows(tx, ws, ids, withDone, only);
       const years = await tx`select t.school_year, count(*) filter (where t.status = 'active' and s.status = 'active')::int as active, count(*)::int as all
         from people.student_tracks t join people.students s on s.id = t.student_id
-        where s.workspace_id = ${ws} and t.track = 'sci' and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
+        where s.workspace_id = ${ws} and t.track = ${trackOfWs(ws)} and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
         group by t.school_year order by t.school_year desc`;
       // 지원학교 고르기 목록(원본 SETTINGS_SCHOOLS = 설정의 학교별 문항 학교 이름) + 이미 정한 지원학교 이름(보는 사람이 맡은 센터 학생 것만, PR #55 검수 알림)
       const schools = (await tx`select name from (select school_name as name, min(sort) as o from admission.essay_schools where workspace_id = ${ws} group by school_name
           union select x.school_name, 1000000 from admission.targets x join people.student_tracks t on t.id = x.track_id join people.students s on s.id = t.student_id
             where s.workspace_id = ${ws} and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))) z
-        group by name order by min(o), name`).map((r) => r.name as string);
+        group by name order by min(o), name`).map((r) => r.name as string).filter((n) => !(fo && n === UNASSIGNED));
       return {
         ok: true, target: (await scoringOf(tx)).target, ai: await aiReady(tx), years, schools,
         rows: rows.map((r) => ({
+          // 작업공간 B(외고·국제고): 학급·담당 1칸·160점 목록 칸(총점 = last.total, 동점자 글자·🚨) — 54번 E-2·E-9
+          ...(fo ? { class_group: r.class_group, teacher_name: r.teacher_name,
+            tb_string: r.diag_engine === "foreign" ? r.diag_tb : "", alert: r.diag_engine === "foreign" ? r.diag_alert : false } : {}),
           track_id: r.track_id, student_id: r.student_id, name: r.name, name_no: r.name_no, center_id: r.center_id, school_name: r.school_name,
           school_year: r.school_year, track_status: r.track_status, student_status: r.student_status, files: r.files, job: r.job ?? null,
           track_ver: r.track_ver, ver: r.ver, is_reference: r.is_reference, math_teacher: r.math_teacher, science_teacher: r.science_teacher, target_school: r.target,
@@ -71,7 +77,7 @@ export default [
     name: "admStudent", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
       const s = await admStudent(tx, ws, access!, b.student_id);
-      const regs = await tx`select id::int as id, school_year, status from people.student_tracks where student_id = ${s.id} and track = 'sci' order by school_year desc`;
+      const regs = await tx`select id::int as id, school_year, status from people.student_tracks where student_id = ${s.id} and track = ${trackOfWs(ws)} order by school_year desc`;
       const files = await tx`select f.id::int as id, f.stage, f.file_name, f.file_size::float8 as file_size, f.uploaded_at, f.storage_path is not null as has_file,
           f.parsed_text is not null as has_text, f.parsed_at, coalesce(u.name, '') as by_name,
           (select count(*)::int from admission.diagnoses d where d.record_file_id = f.id and d.status = 'active') as diagnosed

@@ -9,8 +9,9 @@
 // 지금 구분이 하나도 없는 학생 = 지난 학년도 등(처음 화면에 안 보이고 찾을 때만 보임). 따로 상태값을 두지 않는다.
 import type { Tx } from "./db.ts";
 import { naesinReady } from "./naesin_rows.ts";
+import { ADM_WS_SET, trackOfWs } from "./admission_scope.ts";
 
-/** 학생 구분을 쓰는 작업공간(작업공간 A). 작업공간 B는 7·8단계에서 정한다. */
+/** 학생 구분을 쓰는 작업공간(작업공간 A). 작업공간 B는 구분(실전특강·내신)이 없고 입시 등록(외고·국제고, track 'foreign')만 있다(7단계, admRegsOf). */
 export const TRACK_WS = "weiz";
 export const TRACKS = ["sci", "special", "naesin"] as const;
 export type Track = typeof TRACKS[number];
@@ -110,11 +111,24 @@ export async function trackDetailOf(tx: Tx, ws: string, id: string) {
   return { list: trackList(t), sci_regs, special_courses, naesin: t?.naesin ?? false, years };
 }
 
+/** 입시 등록 줄(그 작업공간 입시 구분 — A 'sci', B 'foreign'). 학생 상세의 입시 등록 칸. 입시가 없는 작업공간이면 null */
+export async function admRegsOf(tx: Tx, ws: string, id: string) {
+  if (!ADM_WS_SET.has(ws)) return null;
+  return await tx`select t.id::int as id, t.school_year, t.status, t.memo, t.ver, t.updated_at, t.updated_by, coalesce(u.name, '') as updated_by_name
+                  from people.student_tracks t left join core.users u on u.email = t.updated_by
+                  where t.student_id = ${id} and t.track = ${trackOfWs(ws)} order by t.school_year desc`;
+}
+/** 입시 등록을 쓰는 작업공간인지(A·B) */
+export const usesAdmTrack = (ws: string): boolean => ADM_WS_SET.has(ws);
+/** 입시 등록 구분의 이름(변경 기록) */
+export const admTrackKo = (ws: string): string => (trackOfWs(ws) === "foreign" ? "외고·국제고" : TRACK_KO.sci);
+
 /**
  * 학생이 속한 연도(학생 탭 '연도' 고르기, 두 작업공간 같음). 저장하지 않고 이미 있는 자료에서 계산한다(설계 docs/인수인계/60).
  *   연도 = 1~12월(1월 기준, 57번 5절 4·R-7) — 그 해에 학원 자료(수업·성적·입시 관리)가 있으면 그 해 학생.
  *   화면에서는 'N년'으로 쓰고, '학년도'는 입시 학년도(예: 입시 2028학년도)에만 쓴다(검수 M-2).
  *   영재학교·과학고 등록(입시 학년도 S, 관리 중·끝냄 모두) → S−2·S−1 년(입시를 준비하고 치르는 두 해), 구분 sci
+ *     작업공간 B 의 외고·국제고 등록(track 'foreign')도 같은 두 해로 센다(구분은 붙지 않음, 검수 M-1)
  *   실전특강 반 등록(수강 중·빠짐 모두, 닫은 과정도) → specialYear(실제 수업 기록의 해 · 지금 수강 중이면 처음 알려진 해~올해 · 둘 다 없으면 처음 알려진 해), 구분 special
  *   내신 성적(삭제 표시 줄 빼고) → 그 학년도(내신 학년도는 1월 기준 달력 연도), 구분 naesin
  *   모의고사 등 다른 시험 → 시행일이 있으면 그 해, 없으면 모의고사는 입시 학년도 S 의 S−2·S−1 년, 그 밖은 학년도 그대로. 구분은 붙지 않음(57번 3절)
@@ -127,7 +141,7 @@ export async function yearsOf(tx: Tx, ws: string, ids: string[] | null): Promise
   const rows = await tx`
     with src as (
       select t.student_id as sid, t.school_year - 2 as lo, t.school_year - 1 as hi, 'sci' as k
-        from people.student_tracks t join people.students s on s.id = t.student_id where t.track = 'sci' and ${pick}
+        from people.student_tracks t join people.students s on s.id = t.student_id where t.track in ('sci', 'foreign') and ${pick}
       union all
       select e.student_id, sy.y, sy.y, 'special'
         from ${specialFrom(tx, ws)} join people.students s on s.id = e.student_id ${specialYear(tx, ws)} where ${pick}
@@ -193,7 +207,7 @@ export async function studentYearCounts(tx: Tx, ws: string, cids: number[] | nul
       select t.student_id as sid, g.y
       from people.student_tracks t join act s on s.id = t.student_id
       cross join lateral generate_series(t.school_year - 2, t.school_year - 1) as g(y)
-      where t.track = 'sci'
+      where t.track in ('sci', 'foreign')
       union all
       select es.sid, sy.y
       from enr_summary es

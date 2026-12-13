@@ -11,7 +11,7 @@ import type { Tx } from "../../lib/db.ts";
 import { str, fail } from "../../lib/util.ts";
 import { log } from "../../lib/audit.ts";
 import { signView } from "../../lib/storage.ts";
-import { AREA, VIEW_SECONDS } from "../../lib/admission_scope.ts";
+import { AREA, isForeign, VIEW_SECONDS } from "../../lib/admission_scope.ts";
 import { type EssayRow, essayCharMap, essayProgress, SPLIT_MARK } from "../../lib/admission_essay.ts";
 import { essayCtx, essayRows, latestOf, saveEssay, type SaveItem, setProfile, submitFinal } from "../../lib/admission_essaysave.ts";
 import { iqAnswersAt, type IqKind, type IqQuestion, questionTitle, saveAnswers } from "../../lib/admission_interview.ts";
@@ -57,7 +57,10 @@ export default [
       const [s] = await tx`select s.name, s.school_name, coalesce(o.name, '') as center from people.students s left join org.centers o on o.id = s.center_id where s.id = ${link.student_id}`;
       const rows = (await essayRows(tx, c.track_id) as unknown as { school_name: string; question_label: string; content: string | null; saved_at: string }[])
         .map((r) => ({ student: "me", school: r.school_name, question: r.question_label, content: r.content === null ? null : r.content.split(SPLIT_MARK).join(""), saved_at: r.saved_at }));
-      const [t] = await tx`select math_teacher, science_teacher from admission.profiles where track_id = ${c.track_id}`;
+      const [t] = await tx`select math_teacher, science_teacher, teacher_name, class_group from admission.profiles where track_id = ${c.track_id}`;
+      // 작업공간 B(외고·국제고): 담당 1칸·학급·그 학년도 공통과제가 있는지(메뉴 '과제 및 예상질문 연습', 54번 E-6). 지원학교 미정이면 undecided
+      const fo = isForeign(link.ws);
+      const [asg] = fo ? await tx`select exists (select 1 from admission.assignments where workspace_id = ${link.ws} and school_year = ${c.school_year}) as has` : [];
       const iq = await tx`select i.kind, jsonb_array_length(i.questions_json)::int as count from admission.interviews i where i.track_id = ${c.track_id}`;
       return {
         student: { name: s.name, school_name: s.school_name, center: s.center }, school_year: c.school_year, target: c.target,
@@ -65,6 +68,8 @@ export default [
         progress: essayProgress(c.conf as never, c.target, essayCharMap(rows as EssayRow[]).me),
         math_teacher: t?.math_teacher ?? "", science_teacher: t?.science_teacher ?? "", // 원본 학생 예상질문 표의 수학·과학 담당 칸
         interviews: Object.fromEntries(iq.map((r) => [r.kind, r.count])),
+        ws: link.ws,
+        ...(fo ? { teacher_name: t?.teacher_name ?? "", class_group: t?.class_group ?? "", has_common_assignment: asg?.has === true, undecided: c.undecided } : {}),
       };
     },
   }),
@@ -178,6 +183,7 @@ export default [
     name: "stuMatList",
     run: async ({ tx, link, body: b }) => {
       const kind = b.kind === "exam" ? "exam" : b.kind === "guide" ? "guide" : fail("자료 종류를 고르세요.");
+      if (kind === "exam" && isForeign(link.ws)) return { rows: [] }; // 외고·국제고는 기출문제 메뉴가 없음(54번 E-12)
       const rows = await tx`select id::int as id, school_name, file_name, file_size::float8 as file_size, created_at from admission.materials
         where workspace_id = ${link.ws} and kind = ${kind} and status = 'active' order by created_at desc, id desc`;
       return { rows };
@@ -190,7 +196,8 @@ export default [
     run: async ({ tx, link, body: b }) => {
       const n = Number(b.id);
       if (!Number.isSafeInteger(n) || n <= 0) fail("파일을 고르세요.");
-      const [m] = await tx`select storage_bucket, storage_path from admission.materials where id = ${n} and workspace_id = ${link.ws} and status = 'active'`;
+      const [m] = await tx`select storage_bucket, storage_path from admission.materials where id = ${n} and workspace_id = ${link.ws} and status = 'active'
+        and (kind = 'guide' or ${!isForeign(link.ws)})`;
       if (!m) fail("없는 파일입니다.", 404, "not_found");
       return { bucket: m.storage_bucket, path: m.storage_path };
     },

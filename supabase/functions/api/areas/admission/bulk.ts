@@ -7,7 +7,7 @@
 //                    W-HUB 는 서버가 비교하고 '있음/없음'만 돌려준다(바꾼 글자는 관리만 보므로 입력 권한에게 글자를 보내지 않음).
 //   admPending     — 글자로 바꿨고 아직 진단하지 않은 생기부(원본 listPendingRecords). 끝나지 않은 작업이 있으면 함께 보낸다(창을 닫았다 열어도 이어 보기).
 import { defineAction } from "../../lib/registry.ts";
-import { admWs, AREA, centerIds, recordOf } from "../../lib/admission_scope.ts";
+import { AREA, centerIds, onlyWeizAdm, recordOf } from "../../lib/admission_scope.ts";
 
 /** 이름·학교 비교용: 빈칸을 모두 뺀다(원본 nm) */
 const nm = (s: unknown) => String(s ?? "").replace(/\s+/g, "");
@@ -19,6 +19,7 @@ export default [
     // 올린 생기부의 바꾼 글자 앞부분(3,000자, 빈칸 뺌)에 등록한 이름·학교가 있는지(원본 bulkOne 의 확인). 글자는 돌려주지 않는다
     name: "admRecordCheck", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, body: b, access }) => {
+      onlyWeizAdm(ws);
       const { rec, student } = await recordOf(tx, ws, access!, b.record_file_id);
       const [t] = await tx`select left(parsed_text, 20000) as head from admission.record_files where id = ${rec.id}`;
       if (t?.head == null) return { ok: true, ready: false, name_ok: false, school_ok: false, has_school: !!student.school_name };
@@ -32,7 +33,7 @@ export default [
     // 끝나지 않은 작업은 한 번에 훑어 붙인다(학생마다 작업 표를 다시 훑으면 작업이 쌓일수록 느려짐 — 52번 4-6 측정: 학생 1,000명·작업 6만 건에서 10초 → 14ms, 색인 없이)
     name: "admPending", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, access }) => {
-      admWs(ws);
+      onlyWeizAdm(ws); // 일괄 진단 = 작업공간 A만(54번 E-12)
       const ids = centerIds(access!);
       const rows = await tx`
         select f.id::int as record_file_id, s.id::text as student_id, s.name, s.name_no, s.school_name, s.center_id::int as center_id,

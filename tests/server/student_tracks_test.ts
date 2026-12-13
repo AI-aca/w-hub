@@ -148,7 +148,10 @@ Deno.test({ name: "권한: 보기·입력은 등록 못 함, 관리만. 담당 �
   eq((await W(T.vw, "studentTrackSave", body)).status, 403, "보기");
   eq((await W(T.ed, "studentTrackSave", body)).status, 403, "입력");
   eq((await W(T.sadm, "studentTrackSave", { student_id: S.다, school_year: 2029 })).status, 403, "소라 관리가 다래 학생");
-  eq((await call({ action: "studentTrackSave", token: T.owner, ws: "yonsei", student_id: S.Y, school_year: 2028 })).status, 400, "작업공간 B는 구분 없음");
+  // 7-A-2: 작업공간 B 도 입시 등록(구분 foreign) — 확인 뒤 지워 아래 시험(학생 명단·연도)에 영향 없게 한다
+  eq((await call({ action: "studentTrackSave", token: T.owner, ws: "yonsei", student_id: S.Y, school_year: 2028 })).status, 200, "작업공간 B 는 외고·국제고 등록");
+  eq((await sql`select track from people.student_tracks where student_id = ${S.Y}`).map((r) => r.track), ["foreign"], "작업공간 B 등록은 foreign");
+  await sql`delete from people.student_tracks where student_id = ${S.Y}`;
   eq((await W(T.owner, "studentTrackSave", { student_id: S.Y, school_year: 2028 })).status, 404, "작업공간 A로 작업공간 B 학생");
   eq((await call({ action: "studentTrackSave", token: T.yadm, ws: "weiz", ...body })).status, 403, "작업공간 B 관리는 작업공간 A 못 함");
   eq((await W(T.adm, "studentTrackSave", { ...body, school_year: 1999 })).status, 400, "학년도 범위");

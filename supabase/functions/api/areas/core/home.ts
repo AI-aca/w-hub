@@ -24,6 +24,7 @@ import { naesinExams, naesinYears } from "../naesin/exams.ts";
 import { paperList } from "../analysis/papers.ts";
 import { studentYearCounts } from "../../lib/student_tracks.ts";
 import { admRows } from "../admission/students.ts";
+import { ADM_WS_SET } from "../../lib/admission_scope.ts";
 
 export type { Go };
 interface Card { key: string; label: string; value: number; unit: string; note: string; go: Go }
@@ -144,7 +145,7 @@ async function studentsCard(tx: Tx, ws: string, acc: AreaAccess): Promise<Card> 
     go: { menu: "students", params: { year } } };
 }
 
-/** 입시(영재학교·과학고, 작업공간 A만): 학생 목록 화면 처음(관리 중 전체, 학생마다 한 줄)의 '진단 전' 칸과 같은 조건 */
+/** 입시(작업공간 A 영재학교·과학고 · B 외고·국제고): 학생 목록 화면 처음(관리 중 전체, 학생마다 한 줄)의 '진단 전' 칸과 같은 조건 */
 async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   const seen = new Set<string>();
   const rows = (await admRows(tx, ws, acc.center_ids, false, null)).filter((r) => !seen.has(r.student_id) && !!seen.add(r.student_id));
@@ -162,7 +163,7 @@ export default [
       if (!ws || !(await tx`select 1 from core.workspaces where id = ${ws}`).length) fail("없는 작업공간입니다.", 404, "not_found");
       const today = todayKST();
       const A = await menuAreas(tx, me, ws, AREAS); // 권한·열림을 한 번에(검수 낮음-2)
-      if (ws !== "weiz") delete A.admission; // 외고·국제고 입시는 아직 준비 중(lib/admission_scope.ts admWs)
+      if (!ADM_WS_SET.has(ws)) delete A.admission; // 입시가 있는 작업공간(A 영재학교·과학고, B 외고·국제고 — 7단계)만(lib/admission_scope.ts admWs)
       const nIds = A.scores_naesin ? await naesinCenters(tx, ws, A.scores_naesin) : [];
       const aIds = A.analysis ? await naesinCenters(tx, ws, A.analysis) : [];
       const W = A.scores_weekly ? await weekly(tx, ws, me, A.scores_weekly, today) : null;

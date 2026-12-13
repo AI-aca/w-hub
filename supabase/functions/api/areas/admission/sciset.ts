@@ -5,13 +5,14 @@
 //      원본은 설정 전체를 한 번에 덮어썼다 → W-HUB 는 학교 하나씩 저장(ver 로 덮어쓰기 막음, 52번 4-8 S-10). 문항은 저장 때 통째로 바꾼다
 //      (자소서 글은 문항 줄 번호가 아니라 항목명 글자로 이어지므로 줄을 바꿔도 글은 그대로 — 항목명을 바꾸면 그 문항의 옛 글은 새 이름에 이어지지 않음, 화면이 알림).
 //   ② 문자 추가 안내(core.settings 'admission_sms_notice', 1000자): 배포용 문자 문구 가운데 들어감(lib admission_sci smsText).
+//      7단계: 작업공간마다 다른 키(sci.ts smsKeyOf — 작업공간 B 는 'admission_sms_notice_<작업공간>') + 작업공간 B 만 문자 머리말(smsHeadKeyOf, 40자, 54번 E-8 ②).
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { sameVer } from "../../lib/scope.ts";
 import { fail, str } from "../../lib/util.ts";
-import { admWs, AREA, baseAtOpt, sameAt } from "../../lib/admission_scope.ts";
+import { admWs, AREA, baseAtOpt, isForeign, sameAt } from "../../lib/admission_scope.ts";
 import { SMS_NOTICE_MAX } from "../../lib/admission_sci.ts";
-import { SMS_KEY } from "./sci.ts";
+import { SMS_HEAD_MAX, smsHeadKeyOf, smsKeyOf } from "./sci.ts";
 
 const MAX_Q = 20, MAX_D = 20;
 type Detail = { title: string; limit_chars: number | null };
@@ -63,8 +64,10 @@ export default [
                     from admission.essay_questions q where q.school_id = s.id), '[]'::json) as questions
         from admission.essay_schools s left join core.users u on u.email = s.updated_by
         where s.workspace_id = ${ws} order by s.sort, s.school_name, s.school_year nulls first`;
-      const [n] = await tx`select value, to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at from core.settings where key = ${SMS_KEY}`;
-      return { ok: true, schools, sms_notice: typeof n?.value === "string" ? n.value : "", updated_at: n?.updated_at ?? null, sms_max: SMS_NOTICE_MAX };
+      const [n] = await tx`select value, to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at from core.settings where key = ${smsKeyOf(ws)}`;
+      const [h] = isForeign(ws) ? await tx`select value from core.settings where key = ${smsHeadKeyOf(ws)}` : [];
+      return { ok: true, schools, sms_notice: typeof n?.value === "string" ? n.value : "", updated_at: n?.updated_at ?? null, sms_max: SMS_NOTICE_MAX,
+        ...(isForeign(ws) ? { sms_head: typeof h?.value === "string" ? h.value : "", sms_head_max: SMS_HEAD_MAX } : {}) };
     },
   }),
 
@@ -132,14 +135,21 @@ export default [
       const baseAt = baseAtOpt(b.base_at);
       const v = String(b.notice ?? "").replace(/\r\n/g, "\n").trim();
       if (v.length > SMS_NOTICE_MAX) fail(`문자 추가 안내는 ${SMS_NOTICE_MAX}자까지입니다.`);
+      const SMS_KEY = smsKeyOf(ws), fo = isForeign(ws);
+      const head = fo && b.head !== undefined ? String(b.head ?? "").replace(/\s+/g, " ").trim() : null;
+      if (head !== null && head.length > SMS_HEAD_MAX) fail(`문자 머리말은 ${SMS_HEAD_MAX}자까지입니다.`);
       await tx`select pg_advisory_xact_lock(hashtext(${`adm-setting|${SMS_KEY}`}))`;
       const [cur] = await tx`select to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at from core.settings where key = ${SMS_KEY}`;
       sameAt(cur?.updated_at ?? null, baseAt);
       const [saved] = await tx`insert into core.settings (key, value, updated_at) values (${SMS_KEY}, ${tx.json(v as never)}, now())
                on conflict (key) do update set value = excluded.value, updated_at = greatest(now(), core.settings.updated_at + interval '1 microsecond')
                returning to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at`;
-      await log(tx, me.email, "문자 안내 저장", { chars: v.length }, ws, AREA);
-      return { ok: true, notice: v, updated_at: saved.updated_at };
+      if (head !== null) {
+        await tx`insert into core.settings (key, value, updated_at) values (${smsHeadKeyOf(ws)}, ${tx.json(head as never)}, now())
+                 on conflict (key) do update set value = excluded.value, updated_at = now()`;
+      }
+      await log(tx, me.email, "문자 안내 저장", { chars: v.length, ...(head !== null ? { head_chars: head.length } : {}) }, ws, AREA);
+      return { ok: true, notice: v, updated_at: saved.updated_at, ...(head !== null ? { head } : {}) };
     },
   }),
 ];

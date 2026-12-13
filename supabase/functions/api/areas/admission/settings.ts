@@ -9,7 +9,7 @@
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, str } from "../../lib/util.ts";
-import { admWs, AREA, baseAtOpt, sameAt, scoringOf } from "../../lib/admission_scope.ts";
+import { admWs, AREA, baseAtOpt, isForeign, onlyWeizAdm, sameAt, scoringOf } from "../../lib/admission_scope.ts";
 import { PROMPT_AREA, PROMPT_KEYS, type PromptKey } from "../../lib/admission_ai.ts";
 
 /** 지시문 이름(원본 viewSettings 의 PN 그대로) */
@@ -57,12 +57,14 @@ export default [
     name: "admSettings", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws }) => {
       admWs(ws);
-      const [raw] = await tx`select value, to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at from core.settings where key = 'admission_scoring'`;
+      // 작업공간 B(외고·국제고)는 AI 지시문만(400점 목표·구간은 작업공간 A 진단 전용 — 7단계). 지시문은 작업공간마다 따로(ai.prompts.workspace_id)
+      const fo = isForeign(ws);
+      const [raw] = fo ? [] : await tx`select value, to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at from core.settings where key = 'admission_scoring'`;
       const rows = await tx`select distinct on (p.key) p.key, p.version, p.created_at, length(p.content)::int as chars, coalesce(u.name, '') as by_name
         from ai.prompts p left join core.users u on u.email = p.created_by
         where p.workspace_id = ${ws} and p.area = ${PROMPT_AREA} order by p.key, p.version desc`;
       return {
-        ok: true, scoring: toScreen(await scoringOf(tx)), scoring_saved: !!raw, scoring_at: raw?.updated_at ?? null, updated_at: raw?.updated_at ?? null,
+        ok: true, ...(fo ? { scoring: null } : { scoring: toScreen(await scoringOf(tx)), scoring_saved: !!raw, scoring_at: raw?.updated_at ?? null, updated_at: raw?.updated_at ?? null }),
         prompts: PROMPT_KEYS.map((k) => { const r = rows.find((x) => x.key === k); return { key: k, name: PROMPT_NAME[k], version: r?.version ?? 0, created_at: r?.created_at ?? null, chars: r?.chars ?? 0, by_name: r?.by_name ?? "" }; }),
       };
     },
@@ -72,7 +74,7 @@ export default [
     // 목표 점수와 구간 저장(원본 setScoring). 이후 진단부터 적용
     name: "admScoringSave", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b }) => {
-      admWs(ws);
+      onlyWeizAdm(ws); // 400점 구간 = 작업공간 A만
       const baseAt = baseAtOpt(b.base_at);
       const v = checkScoring(b);
       await tx`select pg_advisory_xact_lock(hashtext('adm-setting|admission_scoring'))`;

@@ -8,7 +8,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { fail } from "../../lib/util.ts";
 import { type Stage, STAGES } from "../../lib/admission_score.ts";
-import { admStudent, AREA, recordOf } from "../../lib/admission_scope.ts";
+import { admStudent, AREA, isForeign, recordOf } from "../../lib/admission_scope.ts";
 import { claimStep, type Claim, newJob, startStep } from "../../lib/admission_job.ts";
 import { pub } from "../../lib/admission_pub.ts";
 
@@ -20,6 +20,8 @@ export default [
     name: "admDiagStart", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const diagnose = b.diagnose !== false;
+      // 400점 진단(단계·관문·진단지)은 작업공간 A만. 외고·국제고는 160점 채점(foreign.ts) — 글자로 바꾸기만은 같이 쓴다(54번 E-1·E-12)
+      if (diagnose && isForeign(ws)) fail("외고·국제고 입시는 이 진단을 쓰지 않습니다(160점 채점은 학생 화면의 점수 근거에서 합니다).", 404, "not_found");
       if (diagnose && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("진단은 관리 권한이 있어야 합니다. 원장님께 요청하세요.", 403, "forbidden");
       const { rec } = await recordOf(tx, ws, access!, b.record_file_id);
       // 글자 바꾸기만 하던 작업이 멈춘 뒤 [다시 시작]을 눌렀는데 글자는 이미 저장돼 있는 경우도 여기로 온다(재검수 낮음 2) — 할 일이 없다고 쉬운 말로

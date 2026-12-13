@@ -356,7 +356,9 @@ Deno.test({ name: "0023 구조: 새 표 7개 칸 · RLS 켜짐 · 정책 whub_ap
 
 Deno.test({ name: "0023 제약·다시 실행: 외고 등록·160점 진단·학급 · 새 표 유일 키·값 묶음·작업공간 짝·지우기 막음, 한 번 더 돌려도 자료·제약 그대로", ...opts, fn: async () => {
   const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
-  const ids: { st: string[]; tr: number[] } = { st: [], tr: [] };
+  // 정리는 이 시험이 넣은 줄의 id 로만 한다(같은 DB 의 다른 시험 줄을 지우지 않게 — PR #120 검수 N-1)
+  const ids: Record<"st" | "tr" | "asg" | "ciq" | "flag" | "day" | "slot" | "school", (string | number)[]> = { st: [], tr: [], asg: [], ciq: [], flag: [], day: [], slot: [], school: [] };
+  const keep = (k: keyof typeof ids, rows: { id: string | number }[]) => { ids[k].push(...rows.map((r) => r.id)); return rows; };
   try {
     const [s1] = await sql`insert into people.students (workspace_id, name, school_name) values ('yonsei', '가상외고생', '가상중') returning id`;
     const [s2] = await sql`insert into people.students (workspace_id, name, school_name) values ('weiz', '가상과학생', '가상중') returning id`;
@@ -374,33 +376,33 @@ Deno.test({ name: "0023 제약·다시 실행: 외고 등록·160점 진단·학
     eq({ ...dg }, c, "160점 칸 그대로 저장");
     await rejects(sql`insert into admission.diagnoses (student_id, engine, stage) values (${s1.id}, 'essay', 'ALL')`, /check/);
     // 공통과제
-    await sql`insert into admission.assignments (workspace_id, school_year, label, content) values ('yonsei', 2027, '과제1', '가상 과제'), ('weiz', 2027, '과제1', '가상')`;
+    keep("asg", await sql`insert into admission.assignments (workspace_id, school_year, label, content) values ('yonsei', 2027, '과제1', '가상 과제'), ('weiz', 2027, '과제1', '가상') returning id`);
     await rejects(sql`insert into admission.assignments (workspace_id, school_year, label) values ('yonsei', 2027, '과제1')`, /duplicate|unique/);
     await rejects(sql`insert into admission.assignments (workspace_id, school_year, label) values ('nowhere', 2027, '과제1')`, /foreign key/);
     await sql`insert into admission.assignment_answers (track_id, label, answer) values (${tr.id}, '과제1', '가상 답')`;
     await rejects(sql`insert into admission.assignment_answers (track_id, label) values (${tr.id}, '과제1')`, /duplicate|unique/);
     await rejects(sql`delete from people.student_tracks where id = ${tr.id}`, /foreign key/, "답이 있는 등록 줄은 지워지지 않음");
     // 공통면접질문
-    await sql`insert into admission.common_interview_questions (workspace_id, school_year, school_name, sort_order, question) values ('yonsei', 2027, '전체', 1, '가상 공통 질문'), ('yonsei', 2027, '별빛국제고', 1, '가상 학교 질문')`;
+    keep("ciq", await sql`insert into admission.common_interview_questions (workspace_id, school_year, school_name, sort_order, question) values ('yonsei', 2027, '전체', 1, '가상 공통 질문'), ('yonsei', 2027, '별빛국제고', 1, '가상 학교 질문') returning id`);
     await rejects(sql`insert into admission.common_interview_questions (workspace_id, school_year, school_name, question) values ('yonsei', 2027, '하늘외고', ${"가".repeat(2001)})`, /check/, "2,000자 넘음");
     await rejects(sql`insert into admission.common_interview_questions (workspace_id, school_year, school_name, question) values ('yonsei', 2027, '하늘외고', '')`, /check/);
-    await sql`insert into admission.common_interview_flags (workspace_id, school_year, school_name, exclude_common) values ('yonsei', 2027, '별빛국제고', true)`;
+    keep("flag", await sql`insert into admission.common_interview_flags (workspace_id, school_year, school_name, exclude_common) values ('yonsei', 2027, '별빛국제고', true) returning id`);
     await rejects(sql`insert into admission.common_interview_flags (workspace_id, school_year, school_name) values ('yonsei', 2027, '별빛국제고')`, /duplicate|unique/);
     // 모의면접 일정
-    const [day] = await sql`insert into admission.mock_interview_days (workspace_id, school_year, day_date, category, start_time, end_time, slot_minutes, breaks, interviewers)
-                            values ('yonsei', 2027, '2027-10-05', '외고', '09:00', '12:00', 20, ${["10:00"]}, ${["가", "나"]}) returning id`;
+    const [day] = keep("day", await sql`insert into admission.mock_interview_days (workspace_id, school_year, day_date, category, start_time, end_time, slot_minutes, breaks, interviewers)
+                            values ('yonsei', 2027, '2027-10-05', '외고', '09:00', '12:00', 20, ${["10:00"]}, ${["가", "나"]}) returning id`);
     for (const [col, v] of [["start_time", "9:00"], ["end_time", "08:00"], ["slot_minutes", 25], ["start_time", "24:00"]] as [string, unknown][]) {
       const row = { workspace_id: "yonsei", school_year: 2027, day_date: "2027-10-06", start_time: "09:00", end_time: "12:00", [col]: v };
       await rejects(sql`insert into admission.mock_interview_days ${sql(row)}`, /check/, `날짜 ${col}`);
     }
-    await sql`insert into admission.mock_interview_slots (workspace_id, day_id, slot_time, interviewer, student_id, round) values ('yonsei', ${day.id}, '09:00', '가', ${s1.id}, 1)`;
+    keep("slot", await sql`insert into admission.mock_interview_slots (workspace_id, day_id, slot_time, interviewer, student_id, round) values ('yonsei', ${day.id}, '09:00', '가', ${s1.id}, 1) returning id`);
     await rejects(sql`insert into admission.mock_interview_slots (workspace_id, day_id, slot_time, interviewer, student_id, round) values ('yonsei', ${day.id}, '09:00', '가', ${s1.id}, 2)`,
       /duplicate|unique/, "한 칸에 한 학생(동시 배정은 늦은 쪽이 거절)");
     await rejects(sql`insert into admission.mock_interview_slots (workspace_id, day_id, slot_time, interviewer, student_id, round) values ('yonsei', ${day.id}, '09:20', '가', ${s1.id}, 3)`, /check/);
     await rejects(sql`insert into admission.mock_interview_slots (workspace_id, day_id, slot_time, interviewer, student_id) values ('weiz', ${day.id}, '09:40', '가', ${s2.id})`,
       /foreign key/, "다른 작업공간 날짜에 칸을 붙일 수 없음");
     await rejects(sql`delete from people.students where id = ${s1.id}`, /foreign key/, "칸에 든 학생은 지워지지 않음");
-    await sql`insert into admission.mock_interview_schools (workspace_id, school_year, school_name, actual_date) values ('yonsei', 2027, '하늘외고', '10/18')`;
+    keep("school", await sql`insert into admission.mock_interview_schools (workspace_id, school_year, school_name, actual_date) values ('yonsei', 2027, '하늘외고', '10/18') returning id`);
     await rejects(sql`insert into admission.mock_interview_schools (workspace_id, school_year, school_name) values ('yonsei', 2027, '하늘외고')`, /duplicate|unique/);
     // 다시 실행(세 번째): 자료·제약·색인 그대로
     const count = async () => (await sql`select (select count(*) from admission.assignments)::int a, (select count(*) from admission.assignment_answers)::int b,
@@ -421,9 +423,10 @@ Deno.test({ name: "0023 제약·다시 실행: 외고 등록·160점 진단·학
     await sql`delete from admission.mock_interview_days where id = ${day.id}`;
     eq((await sql`select count(*)::int as n from admission.mock_interview_slots where day_id = ${day.id}`)[0].n, 0);
   } finally {
-    // 시험 자료 정리(가상 자료만, 자식 먼저)
-    for (const t of ["mock_interview_slots", "mock_interview_days", "mock_interview_schools", "common_interview_flags", "common_interview_questions", "assignments"]) {
-      await sql.unsafe(`delete from admission.${t} where workspace_id in ('yonsei', 'weiz')`);
+    // 시험 자료 정리(이 시험이 넣은 id 만, 자식 먼저)
+    for (const [t, k] of [["mock_interview_slots", "slot"], ["mock_interview_days", "day"], ["mock_interview_schools", "school"], ["common_interview_flags", "flag"],
+      ["common_interview_questions", "ciq"], ["assignments", "asg"]] as const) {
+      if (ids[k].length) await sql`delete from ${sql("admission." + t)} where id in ${sql(ids[k])}`;
     }
     if (ids.tr.length) {
       await sql`delete from admission.assignment_answers where track_id in ${sql(ids.tr)}`;

@@ -13,6 +13,7 @@ import { inCenters } from "./perm.ts";
 import { EV } from "./class_words.ts";
 import { paperLogReady } from "./paper_cells.ts";
 import { changeLogReady } from "./class_change.ts";
+import { ADM_WS_SET, trackOfWs } from "./admission_scope.ts";
 
 export interface Go { menu: string; screen?: string; params?: Record<string, string | number> }
 export interface Recent { what: string; did: string; at: string; go: Go }
@@ -83,7 +84,7 @@ function pkOf(c: Cand): string | null {
 
 export async function recent(tx: Tx, ws: string, email: string, S: Scope, max: number): Promise<Recent[]> {
   const A = S.A;
-  const rules = [...ALLOW].filter(([, r]) => A[r.area] && (r.area !== "admission" || ws === "weiz"));
+  const rules = [...ALLOW].filter(([, r]) => A[r.area] && (r.area !== "admission" || ADM_WS_SET.has(ws)));
   const names = [...new Set(rules.map(([k]) => k.split("|")[1]))], areas = [...new Set(rules.map(([, r]) => r.area))];
   const mockOk = !!A.scores_mock, naeOk = !!A.scores_naesin && S.naesin.length > 0;
   // 모의고사는 점수 입력 계열 기록만 '성적 입력'(검수 K5wP 낮음-2). 시험 만들기·설정·응시자 넣기/삭제도 같은 표에 남지만(서버 바탕 4)
@@ -166,13 +167,14 @@ async function resolve(tx: Tx, ws: string, S: Scope, cands: Cand[]): Promise<Map
     for (const s of await tx`select id::text as id, name, name_no, center_id::int as center_id from people.students where id = any(${stu}::uuid[]) and workspace_id = ${ws}`)
       if (inCenters(A.students, s.center_id)) hit.set(`student:${s.id}`, { key: `student:${s.id}`, what: label(s.name, s.name_no), go: { menu: "students", params: { id: s.id } } });
   }
-  // 입시(lib/admission_scope.ts admStudent 와 같은 조건): 이 작업공간 학생 · 'sci' 등록 있음 · 입시 센터 범위
-  if (A.admission && ws === "weiz") {
+  // 입시(lib/admission_scope.ts admStudent 와 같은 조건): 이 작업공간 학생 · 그 작업공간 입시 구분(trackOfWs) 등록 있음 · 입시 센터 범위
+  if (A.admission && ADM_WS_SET.has(ws)) {
+    const track = trackOfWs(ws);
     const tids = pick(["adm_track"], (c) => num(c.a)), sids = pick(["adm_student"], (c) => uuid(c.a));
     if (tids.length || sids.length) {
       const rows = await tx`select s.id::text as id, s.name, s.name_no, s.center_id::int as center_id, t.id::int as tid
-        from people.students s left join people.student_tracks t on t.student_id = s.id and t.track = 'sci' and t.id = any(${tids}::bigint[])
-        where s.workspace_id = ${ws} and exists (select 1 from people.student_tracks x where x.student_id = s.id and x.track = 'sci')
+        from people.students s left join people.student_tracks t on t.student_id = s.id and t.track = ${track} and t.id = any(${tids}::bigint[])
+        where s.workspace_id = ${ws} and exists (select 1 from people.student_tracks x where x.student_id = s.id and x.track = ${track})
           and (s.id = any(${sids}::uuid[]) or t.id is not null)`;
       for (const s of rows) {
         if (!inCenters(A.admission, s.center_id)) continue;

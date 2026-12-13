@@ -226,7 +226,7 @@ Deno.test({ name: "탭 조회 [입시]: 안 열린 영역은 없음, 등록 안 
   eq(ok200(await W(T.adx, "studentAdmission", { id: S.기록가 })).admission, null, "입시 권한이 다래만: 소라 학생 입시 없음");
   eq(ok200(await W(T.cls, "studentAdmission", { id: S.기록가 })).admission, null, "입시 권한 없음");
   eq(ok200(await W(T.owner, "studentAdmission", { id: S.기록영 })).admission, { registered: false, target: null, tracks: [] }, "등록 안 한 학생");
-  eq((await call({ action: "studentAdmission", token: T.owner, ws: "yonsei", id: S.기록가 })).status, 404, "다른 작업공간의 학생 번호");
+  eq((await call({ action: "studentAdmission", token: T.owner, ws: "yonsei", id: S.기록가 })).status, 404, "다른 작업공간의 학생 번호(7-A-2 로 B 입시가 열려도 A 학생은 없음)");
   // 목록 동작의 학생 거르기는 목록 권한·센터 범위 그대로
   eq((await W(T.adx, "admList", { student_id: S.기록가, include_done: true })).json.rows.length, 0);
   eq((await W(T.owner, "admList", { student_id: "x" })).status, 400);

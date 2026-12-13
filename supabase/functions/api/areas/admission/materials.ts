@@ -8,13 +8,16 @@ import type { Tx } from "../../lib/db.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { fail, str } from "../../lib/util.ts";
 import { ensureBucket, fileSize, safePath, signUpload, signView } from "../../lib/storage.ts";
-import { admWs, AREA, VIEW_SECONDS } from "../../lib/admission_scope.ts";
+import { admWs, AREA, isForeign, VIEW_SECONDS } from "../../lib/admission_scope.ts";
+import { UNASSIGNED } from "../../lib/admission_essaysave.ts";
 import { MAT_KIND_KO, type MatKind } from "../../lib/admission_sci.ts";
 import { MAT_BUCKET, MAT_PATH_RE, matPath, registerMaterial } from "../../lib/admission_mat.ts";
 
-const kindIn = (v: unknown): MatKind => {
+/** 자료 종류. 작업공간 B(외고·국제고)는 입학요강만(기출문제 없음, 54번 E-12) */
+const kindIn = (v: unknown, ws: string): MatKind => {
   const k = String(v ?? "");
   if (!(k in MAT_KIND_KO)) fail("입학요강·기출 중에서 고르세요.");
+  if (k === "exam" && isForeign(ws)) fail("외고·국제고 입시에는 기출문제 자료가 없습니다. 입학요강만 올릴 수 있습니다.", 404, "not_found");
   return k as MatKind;
 };
 /** 파일 이름(보이는 이름): 경로 글자·못 쓰는 글자 빼고 1~200자, '.pdf' 로 끝나게 */
@@ -30,6 +33,7 @@ async function matOf(tx: Tx, ws: string, id: unknown) {
   if (!Number.isSafeInteger(n) || n <= 0) fail("파일을 고르세요.");
   const [m] = await tx`select id::int as id, kind, school_name, file_name, storage_bucket, storage_path, status from admission.materials where id = ${n} and workspace_id = ${ws}`;
   if (!m) fail("없는 파일입니다.", 404, "not_found");
+  kindIn(m.kind, ws); // 작업공간 B 에 기출 줄이 있어도(옮기기 등) 보기·고치기·숨기기 모두 404(검수 L-3)
   return m;
 }
 
@@ -39,12 +43,15 @@ export default [
     name: "admMatList", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, access, body: b }) => {
       admWs(ws);
-      const kind = kindIn(b.kind), archived = b.archived === true;
+      const kind = kindIn(b.kind, ws), archived = b.archived === true;
       if (archived && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("숨긴 파일은 관리 권한이 있어야 볼 수 있습니다.", 403, "forbidden");
       const rows = await tx`select m.id::int as id, m.school_name, m.file_name, m.file_size::float8 as file_size, m.created_at, coalesce(u.name, '') as by_name
         from admission.materials m left join core.users u on u.email = m.created_by
         where m.workspace_id = ${ws} and m.kind = ${kind} and m.status = ${archived ? "archived" : "active"} order by m.created_at desc, m.id desc`;
-      return { ok: true, rows };
+      // 작업공간 B: 파일 이름에서 학교를 찾을 학교 목록(코드에 적지 않고 설정의 학교별 문항 학교 이름 — lib admission_sci matSchoolOf 의 schools)
+      const schools = isForeign(ws) ? (await tx`select school_name as n from admission.essay_schools where workspace_id = ${ws} group by school_name order by min(sort), school_name`)
+        .map((r) => r.n as string).filter((n) => n !== UNASSIGNED) : undefined;
+      return { ok: true, rows, ...(schools ? { schools } : {}) };
     },
   }),
 
@@ -52,7 +59,7 @@ export default [
     name: "admMatUploadUrl", who: { area: AREA, need: "admin" },
     run: ({ ws, body: b }) => {
       admWs(ws);
-      const kind = kindIn(b.kind), size = Number(b.size);
+      const kind = kindIn(b.kind, ws), size = Number(b.size);
       if (!Number.isFinite(size) || size <= 0) fail("PDF 파일을 고르세요.");
       if (size > MAT_BUCKET.maxBytes) fail("파일이 18MB를 넘습니다. 용량을 줄여 주세요.");
       return Promise.resolve({ path: matPath(kind) });
@@ -68,7 +75,7 @@ export default [
     name: "admMatAdd", who: { area: AREA, need: "admin" },
     run: ({ ws, body: b }) => {
       admWs(ws);
-      const kind = kindIn(b.kind), path = str(b.path, 300);
+      const kind = kindIn(b.kind, ws), path = str(b.path, 300);
       if (!safePath(path) || !MAT_PATH_RE.test(path) || !path.startsWith(`${kind}/`)) fail("파일 위치가 올바르지 않습니다. 다시 업로드해 주세요.");
       return Promise.resolve({ kind, path, file_name: nameIn(b.file_name), school: schoolIn(b.school) });
     },
