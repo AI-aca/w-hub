@@ -26,7 +26,7 @@ export function summaryCard(app: App): TemplateResult {
   const s = d.scores, g = d.gate, cur = s.currentTotal ?? d.total ?? 0, best = s.bestCaseTotal ?? null, target = s.targetScore ?? null;
   const ac = s.areaCurrent ?? [], am = s.areaMax ?? [];
   const gap = target != null ? Math.max(0, target - cur) : null;
-  const box = (k: string, v: string | TemplateResult) => html`<div class="kpi"><div class="k">${k}</div><div class="v" style="font-size:18px">${v}</div></div>`;
+  const box = (k: string, v: string | TemplateResult) => html`<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`;
   return html`<div class="card" aria-label="결과 요약"><div class="ch"><h3>결과 요약</h3>
       <span class="note">${ymdhm(d.created_at)} · 반영 학기 ${d.stage_label}${d.engine === "sci" ? " · 옛 과학고 채점" : ""}</span></div>
     <div class="cb">

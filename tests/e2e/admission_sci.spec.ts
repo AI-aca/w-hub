@@ -98,6 +98,7 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   await expect(page.locator(".content table.t tbody tr").last(), "참고용 학생은 맨 뒤").toContainText("가상과참");
   const a = row(page, "가상과갑");
   await a.getByLabel("가상과갑 과학고 1차 합불").selectOption("불");
+  await expect(page.locator(".hsave"), "6-A: 서버가 답한 뒤 머리 오른쪽 공용 저장 표시").toHaveText("저장됨");
   await expect(a.getByLabel("가상과갑 과학고 2차 합불")).toBeDisabled();
   await expect(a.getByLabel("가상과갑 과학고 최종 합불")).toHaveValue("불");
   await expect(page).toHaveURL(/#\/weiz\/admission$/); // 고르기는 학생 화면으로 넘어가지 않음
@@ -146,6 +147,8 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   // 링크·문자
   await a.getByRole("button", { name: "가상과갑 링크 복사" }).click();
   await expect(page.locator(".toast").last()).toContainText("배포용 개별 링크가 복사되었습니다.");
+  // 6-A: 링크가 열리는 마지막 날(서버 expires_at)을 공용 날짜 형식으로 알림
+  await expect(page.locator(".toast").last()).toContainText(/이 링크는 \d{4}-\d{2}-\d{2} \([월화수목금토일]\)까지 열립니다\./);
   await a.getByRole("button", { name: "가상과갑 문자 복사" }).click();
   await expect(page.locator(".toast").last()).toContainText("배포용 문자 내용과 링크가 복사되었습니다.");
   const [link, sms] = await copied(page);
@@ -245,6 +248,8 @@ test("관리: 입시 학년도·입시 관리 끝내기(확인 창 → 목록에
   await d.getByRole("button", { name: "입시 관리 끝내기" }).click();
   await expect(dlg(page, "입시 관리 끝내기")).toContainText("이 학생의 입시 관리를 끝내시겠습니까?");
   await dlg(page, "입시 관리 끝내기").getByRole("button", { name: "끝내기" }).click();
+  // 6-A: 서버 links_closed(막은 링크 수)를 알림
+  await expect(page.locator(".toast").last()).toContainText("입시 관리를 끝냈습니다. 학생 링크 1개를 막았습니다.");
   await expect(row(page, "가상과을")).toHaveCount(0);
   expect((await db`select count(*)::int as n from people.student_access where student_id = ${S.B} and expires_at > now()`)[0].n, "링크 막힘").toBe(0);
   await page.getByText("끝낸(지난 학년도) 학생도 보기").click();
@@ -383,6 +388,77 @@ test("합불 저장 실패·연결 끊김(품질 1차): 알림이 뜨고 고른 
   await expect(b.getByLabel("가상과을 과학고 2차 합불"), "1차 '불'로 잠기지 않음").toBeEnabled();
   expect((await db`select coalesce(p.result_1st, '') as r from people.student_tracks t left join admission.profiles p on p.track_id = t.id where t.id = ${S.tB}`)[0].r, "DB 는 그대로").toBe("");
   await page.unroute(API);
+});
+
+test("합불 저장 표시·동시 수정(6-A): 다른 사람이 먼저 바꾸면(409) 쉬운 안내 + 최신 값 · 저장 안 됨을 눌러 다시 보내기 · 저장됨", async ({ page, request }) => {
+  const [b0] = await db`select result_1st, result_2nd, result_final from admission.profiles where track_id = ${S.tB}`;
+  const before = b0 ?? { result_1st: null, result_2nd: null, result_final: null };
+  await open(page, "sci-ed@test.kr");
+  await sciView(page);
+  const b = row(page, "가상과을"), sel = b.getByLabel("가상과을 과학고 1차 합불");
+  await expect(sel).toHaveValue("대기");
+  // 다른 선생님(원장)이 그사이 같은 학생의 합불을 바꿈 → 이 화면의 값은 옛 것
+  const cur = ((await call(request, "admList")).rows as J[]).find((r) => r.track_id === S.tB)!;
+  await call(request, "admPassSave", { track_id: S.tB, key: "result_1st", value: "합", ver: cur.ver });
+  await sel.selectOption("불");
+  await expect(page.locator(".toast").last()).toContainText("다른 선생님이 먼저 가상과을 학생의 합불을 바꿨습니다. 최신 값을 다시 불러왔으니 확인한 뒤 다시 골라 주세요.");
+  await expect(page.locator(".hsave")).toHaveText("저장 안 됨");
+  await expect(page.locator(".hsave").getByRole("button"), "충돌은 다시 보내지 않음(남의 값을 덮지 않게)").toHaveCount(0);
+  await expect(sel, "최신 값(남이 고른 합)").toHaveValue("합");
+  expect((await db`select result_1st from admission.profiles where track_id = ${S.tB}`)[0].result_1st, "남의 값 그대로").toBe("합");
+  await clean(page, "합불 동시 수정");
+  await shot(page, "q6_06_합불_동시수정", false);
+  // 최신 값을 본 뒤 다시 고르면 저장됨
+  await b.getByLabel("가상과을 과학고 2차 합불").selectOption("합");
+  await expect(page.locator(".hsave")).toHaveText("저장됨");
+  await expect.poll(async () => (await db`select result_2nd from admission.profiles where track_id = ${S.tB}`)[0].result_2nd).toBe("합");
+  // 저장 실패 → [저장 안 됨]을 누르면 같은 값을 최신 줄에 다시 보냄
+  let fail = true;
+  await page.route(API, async (r: Route) => {
+    if (!fail || r.request().postDataJSON()?.action !== "admPassSave") return r.continue();
+    return r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "가상 서버 오류", code: "server_error" }) });
+  });
+  await b.getByLabel("가상과을 과학고 최종 합불").selectOption("합");
+  await expect(page.locator(".toast").last()).toContainText("합불 상태 저장 실패: 가상 서버 오류");
+  await expect(b.getByLabel("가상과을 과학고 최종 합불")).toHaveValue("대기");
+  fail = false;
+  await page.locator(".hsave").getByRole("button", { name: "저장 안 됨, 눌러서 다시 시도" }).click();
+  await expect(page.locator(".hsave")).toHaveText("저장됨");
+  await expect(b.getByLabel("가상과을 과학고 최종 합불")).toHaveValue("합");
+  await expect.poll(async () => (await db`select result_final from admission.profiles where track_id = ${S.tB}`)[0].result_final).toBe("합");
+  await page.unroute(API);
+  // 다음 시험을 위해 처음 값으로(시험 DB)
+  await db`update admission.profiles set result_1st = ${before.result_1st}, result_2nd = ${before.result_2nd}, result_final = ${before.result_final}, ver = ver + 1 where track_id = ${S.tB}`;
+});
+
+test("합불 다시 보내기(PR #110 검수 중간): 저장 실패 뒤 그사이 다른 선생님이 같은 학생 합불을 바꾸면 [저장 안 됨]을 눌러도 덮어쓰지 않고 충돌 안내", async ({ page, request }) => {
+  const [b0] = await db`select result_1st, result_2nd, result_final from admission.profiles where track_id = ${S.tB}`;
+  const before = b0 ?? { result_1st: null, result_2nd: null, result_final: null };
+  await open(page, "sci-ed@test.kr");
+  await sciView(page);
+  const b = row(page, "가상과을"), sel = b.getByLabel("가상과을 과학고 1차 합불");
+  await expect(sel).toHaveValue("대기");
+  // 내 저장은 500 으로 실패하는데, 그 직전에 다른 선생님(원장)이 같은 학생 1차를 '불'로 저장함 → 실패 뒤 다시 읽은 목록에는 새 ver 가 들어 있다
+  let fail = true;
+  await page.route(API, async (r: Route) => {
+    if (!fail || r.request().postDataJSON()?.action !== "admPassSave") return r.continue();
+    const [cur] = await db`select ver from admission.profiles where track_id = ${S.tB}`;
+    await call(request, "admPassSave", { track_id: S.tB, key: "result_1st", value: "불", ver: cur?.ver ?? 0 });
+    return r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "가상 서버 오류", code: "server_error" }) });
+  });
+  await sel.selectOption("합");
+  await expect(page.locator(".toast").last()).toContainText("합불 상태 저장 실패: 가상 서버 오류");
+  await expect(sel, "다시 읽은 목록 = 남의 값").toHaveValue("불");
+  fail = false;
+  await page.locator(".hsave").getByRole("button", { name: "저장 안 됨, 눌러서 다시 시도" }).click();
+  // 다시 보내기는 처음 고를 때의 ver 로 보낸다 → 서버 409 → 충돌 안내, 다시 보내기 단추 없음, 남의 값 그대로
+  await expect(page.locator(".toast").last()).toContainText("다른 선생님이 먼저 가상과을 학생의 합불을 바꿨습니다.");
+  await expect(page.locator(".hsave")).toHaveText("저장 안 됨");
+  await expect(page.locator(".hsave").getByRole("button")).toHaveCount(0);
+  await expect(sel).toHaveValue("불");
+  expect((await db`select result_1st from admission.profiles where track_id = ${S.tB}`)[0].result_1st, "남의 값(불) 그대로 — 내 '합'으로 덮지 않음").toBe("불");
+  await page.unroute(API);
+  await db`update admission.profiles set result_1st = ${before.result_1st}, result_2nd = ${before.result_2nd}, result_final = ${before.result_final}, ver = ver + 1 where track_id = ${S.tB}`;
 });
 
 test("좁은 화면(390px): 합격·링크 보기·입학요강이 가로로 넘치지 않음", async ({ page }) => {

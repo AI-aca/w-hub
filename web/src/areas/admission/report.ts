@@ -76,7 +76,7 @@ export function reportMain(app: App, sid: string, did0: string, mode0: string): 
     <div class="dg-bar noprint"><a href=${back}>← ${name} 학생</a><span class="sp"></span>
       ${a.has_file && a.record_file_id ? html`<button class="btn" @click=${() => openOriginal(a.record_file_id!)}>원본 생기부 PDF 열기</button>` : nothing}
       ${a.has_advice && isAdmin ? html`<button class="btn" ?disabled=${!!R.busy} @click=${() => redo(app, a.id)}>${R.busy || "조언 다시 만들기"}</button>` : nothing}
-      ${par ? html`<button class="btn pri" id="pdfdl" @click=${(e: Event) => pdf(e.currentTarget as HTMLButtonElement, fname)}>PDF 다운로드</button>
+      ${par ? html`<button class="btn pri" id="pdfdl" @click=${(e: Event) => pdf(e.currentTarget as HTMLButtonElement, fname)}>PDF로 저장</button>
         <button class="btn" @click=${() => printIt(fname)}>인쇄</button>` : nothing}
     </div>
     <div class="dg-tabs noprint" role="tablist" aria-label="진단지 종류">${tab("parent")}${tab("teacher")}${tab("admin")}</div>
@@ -218,9 +218,9 @@ async function printIt(fname: string): Promise<void> {
   printAs(fname);
 }
 
-/** PDF 다운로드(학부모용만, 원본 downloadPdf 와 같은 자르기 규칙) */
+/** PDF로 저장(학부모용만, 원본 downloadPdf 와 같은 자르기 규칙. 단추 이름은 화면_기준 2-2 표준) */
 async function pdf(btn: HTMLButtonElement, fname: string): Promise<void> {
-  if (!(await ask("PDF 다운로드", "학부모용 진단지입니다. PDF 다운로드하시겠습니까?", "PDF 다운로드"))) return;
+  if (!(await ask("PDF로 저장", "학부모용 진단지입니다. PDF로 저장하시겠습니까?", "PDF로 저장"))) return;
   const lab = btn.textContent;
   btn.disabled = true; btn.textContent = "PDF 만드는 중…";
   try {
