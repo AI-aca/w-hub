@@ -14,6 +14,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { basename, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { reachReport, legacy } from "./ui-reach.mjs";
+import { pnMask } from "./arch-check.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const argv = process.argv.slice(2);
@@ -249,6 +250,7 @@ function md() {
 }
 
 const json = argv.includes("--json") || OUT.endsWith(".json");
-const text = json ? JSON.stringify(facts, (k, v) => (typeof v === "function" ? undefined : v), 2) : md();
+// 공개 출력이므로 금지 낱말(옛 기준선 사이트 이름에 든 기관 이름 등)은 날글자로 내지 않는다 — 마크다운·JSON·--out 모두 같은 가리기(tools/arch-check.mjs pnMask)
+const text = pnMask(json ? JSON.stringify(facts, (k, v) => (typeof v === "function" ? undefined : v), 2) : md());
 if (OUT) { writeFileSync(abs(OUT), text + "\n"); console.log(`품질 사실표를 ${OUT} 에 썼습니다${risk.length ? ` — 불합격 위험 ${risk.length}건` : ""}.`); }
 else console.log(text);

@@ -89,14 +89,31 @@ const dropTokens = (s) => s.replace(/(:root|body\.yonsei)\s*\{[^}]*\}/g, (m) => 
 const styleParts = (s) => [...s.matchAll(/style=\$?\{?\s*[`"']([^`"']*)[`"']/g)].map((m) => m[1]).join("\n");
 /** 글자열 하나 건너뛰기('…'·"…"): 끝 따옴표 다음 자리 */
 const skipStr = (s, i, q) => { for (i++; i < s.length && s[i] !== q; i++) if (s[i] === "\\") i++; return i + 1; };
-/** ${ … } 건너뛰기(안의 글자열·템플릿·중괄호 짝 맞춤): 닫는 } 다음 자리 */
+/** 정규식 리터럴 하나 건너뛰기(/…/, [ ] 안의 / 와 \ 이스케이프 포함): 끝 / 다음 자리. 그 줄 안에서 안 닫히면 -1(나눗셈으로 본다) */
+const skipRegex = (s, i) => {
+  for (let k = i + 1, cls = false; k < s.length && s[k] !== "\n"; k++) {
+    if (s[k] === "\\") k++;
+    else if (s[k] === "[") cls = true;
+    else if (s[k] === "]") cls = false;
+    else if (s[k] === "/" && !cls) return k + 1;
+  }
+  return -1;
+};
+/** / 앞이 이것이면 정규식 리터럴의 시작(아니면 나눗셈): 연산자·여는 괄호·식의 맨 앞, 또는 return 등 낱말 */
+const REGEX_AFTER = /[(,=:[!&|?{};+\-*%<>~^]/;
+const REGEX_AFTER_WORD = /\b(return|typeof|case|in|of|void|delete|instanceof|new|throw|yield|await)\s*$/;
+/** ${ … } 건너뛰기(안의 글자열·정규식·템플릿·중괄호 짝 맞춤): 닫는 } 다음 자리
+ *  정규식 안의 따옴표·중괄호(/"/g, /}/g)를 글자열·식 끝으로 잘못 보지 않는다(PR #102 검수 낮음 2) */
 function skipExpr(s, i) {
-  for (let d = 1; i < s.length; i++) {
+  const from = i;
+  for (let d = 1, prev = "{"; i < s.length; i++) {
     const c = s[i];
     if (c === '"' || c === "'") i = skipStr(s, i, c) - 1;
     else if (c === "`") i = tplParts(s, i + 1).end - 1;
+    else if (c === "/" && (REGEX_AFTER.test(prev) || REGEX_AFTER_WORD.test(s.slice(from, i)))) { const e = skipRegex(s, i); if (e > 0) i = e - 1; }
     else if (c === "{") d++;
     else if (c === "}" && --d === 0) return i + 1;
+    if (!/\s/.test(c)) prev = c;
   }
   return i;
 }
@@ -185,6 +202,10 @@ if (process.argv.includes("--self")) {
     ["a.ts", 'const css = CSS.replace(/@media print\\{[\\s\\S]*$/, ""); html`<b title="ID">${v ?? "-"} · ${"null"} · ${`${n} ver`}</b>`', "ban", 0],
     ["web/src/areas/class/x.ts", 'html`<h3>성적표</h3>`', "word", 1], ["web/src/areas/class/x.ts", 'html`<h3>${EV} 성적표 · 실전특강 성적표 · 모의고사 성적표</h3>`', "word", 0],
     ["web/src/areas/scores/x.ts", 'html`<h3>성적표</h3>`', "word", 0],
+    // PR #102 검수 낮음 2: ${…} 안 정규식 리터럴의 따옴표·중괄호 — 뒤 정적 글자를 놓치거나(누락) 정규식 안을 화면 글자로 보지(오탐) 않는다. 나눗셈은 정규식으로 보지 않는다
+    ["a.ts", 'html`<b>${s.replace(/"/g, "")}</b><p>상태: null</p>`', "ban", 1], ["a.ts", "html`<b>${s.replace(/'/g, '')}</b><p>상태: null</p>`", "ban", 1],
+    ["a.ts", 'html`<b>${s.split(/["\']/)[0]}</b><p>상태: null</p>`', "ban", 1], ["a.ts", 'html`<i>${a / b}</i><p>상태: null</p>`', "ban", 1],
+    ["a.ts", 'html`<b>${v.replace(/}/g, " ID ")} · ${(n / 2) / 3}</b>`', "ban", 0], ["a.ts", 'html`<b>${(() => { return /"/.test(v) ? "-" : v; })()}</b>`', "ban", 0],
   ];
   let bad = 0;
   for (const [f, src, rule, want] of cases) {
