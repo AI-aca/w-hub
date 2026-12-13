@@ -15,12 +15,12 @@ const MIG18 = new URL("../../supabase/migrations/0018_migrate_row_state.sql", im
 /** 기대하는 표와 칸(이 목록과 DB 가 한 칸이라도 다르면 실패) */
 const TABLES: Record<string, string[]> = {
   "admission.profiles": ["track_id", "is_reference", "math_teacher", "science_teacher", "teacher_name", "result_1st", "result_2nd", "result_final", "gifted_school", "gifted_1st", "gifted_2nd", "gifted_final", "essay_status",
-    "student_memo", "essay_teacher_lock", "essay_lock_note", "essay_locked_at", "ver", "created_at", "created_by", "updated_at", "updated_by"],
+    "student_memo", "essay_teacher_lock", "essay_lock_note", "essay_locked_at", "ver", "created_at", "created_by", "updated_at", "updated_by", "class_group"],
   "admission.targets": ["id", "track_id", "school_name", "sort", "created_at", "created_by"],
   "admission.record_files": ["id", "student_id", "stage", "storage_bucket", "storage_path", "file_name", "file_size", "sha256", "parsed_text", "parsed_at", "via_bulk",
     "status", "legacy_key", "uploaded_by", "uploaded_at"],
   "admission.diagnoses": ["id", "student_id", "record_file_id", "engine", "stage", "total", "gate_status", "missing_terms", "extracted_json", "scores_json", "advice_json",
-    "report_md", "model", "job_id", "legacy_key", "created_by", "created_by_role", "created_at", "status"],
+    "report_md", "model", "job_id", "legacy_key", "created_by", "created_by_role", "created_at", "status", "tb_string", "alert"],
   "admission.essay_schools": ["id", "workspace_id", "school_name", "school_year", "include_spaces", "sort", "ver", "updated_at", "updated_by"],
   "admission.essay_questions": ["id", "school_id", "label", "content", "limit_chars", "sort"],
   "admission.essay_question_details": ["id", "question_id", "title", "limit_chars", "sort"],
@@ -38,13 +38,23 @@ const TABLES: Record<string, string[]> = {
     "parse_status", "status", "legacy_key", "created_by", "created_at"],
   "admission.exemplars": ["id", "workspace_id", "file_id", "category", "kind", "outcome", "content", "ver", "legacy_key", "created_by", "created_at", "updated_at"],
   "admission.materials": ["id", "workspace_id", "kind", "school_name", "file_name", "storage_bucket", "storage_path", "file_size", "status", "legacy_key", "created_by", "created_at"],
+  // 7-A-1(0023): 외고 공통과제·공통면접질문·모의면접 일정 7개(칸 자세한 시험은 admission_foreign_calc_test.ts)
+  "admission.assignments": ["id", "workspace_id", "school_year", "label", "content", "sort", "ver", "created_by", "updated_by", "created_at", "updated_at", "legacy_key"],
+  "admission.assignment_answers": ["id", "track_id", "label", "answer", "ver", "updated_by", "updated_at", "legacy_key"],
+  "admission.common_interview_questions": ["id", "workspace_id", "school_year", "school_name", "sort_order", "question", "created_by", "created_at", "legacy_key"],
+  "admission.common_interview_flags": ["id", "workspace_id", "school_year", "school_name", "exclude_common", "ver", "updated_by", "updated_at"],
+  "admission.mock_interview_days": ["id", "workspace_id", "school_year", "day_date", "category", "start_time", "end_time", "slot_minutes", "breaks", "interviewers", "ver",
+    "created_by", "updated_by", "created_at", "updated_at", "legacy_key"],
+  "admission.mock_interview_slots": ["id", "workspace_id", "day_id", "slot_time", "interviewer", "student_id", "round", "ver", "created_by", "updated_by", "created_at",
+    "updated_at", "legacy_key"],
+  "admission.mock_interview_schools": ["id", "workspace_id", "school_year", "school_name", "actual_date", "ver", "updated_by", "updated_at"],
   "ai.prompts": ["id", "workspace_id", "area", "key", "version", "content", "note", "created_by", "created_at"],
 };
 /** 같은 정보를 두 곳에 두지 않는다(카드 '중복 정리'): 입시 표에 있으면 안 되는 칸 */
 const FORBIDDEN = ["admission_year", "school_year_dup", "student_name", "name", "center_id", "center_name", "student_phone", "parent_phone", "student_contact",
   "parent_contact", "hidden", "is_hidden", "gemini_key", "api_key", "password"];
 
-Deno.test({ name: "표·칸: admission 17개(0022 답 첨삭 포함) + ai.prompts, 칸 이름이 기대와 같고 중복 정보 칸이 없음", ...opts, fn: async () => {
+Deno.test({ name: "표·칸: admission 24개(0022 답 첨삭·0023 외고 7개 포함) + ai.prompts, 칸 이름이 기대와 같고 중복 정보 칸이 없음", ...opts, fn: async () => {
   const rows = await sql`select table_schema || '.' || table_name as t, array_agg(column_name::text order by column_name) as cols
                          from information_schema.columns where table_schema in ('admission', 'ai') group by 1 order by 1`;
   eq(rows.map((r) => r.t), Object.keys(TABLES).sort());
@@ -54,7 +64,8 @@ Deno.test({ name: "표·칸: admission 17개(0022 답 첨삭 포함) + ai.prompt
   }
   // 학년도는 student_tracks 하나에만 있다(입시 표는 track_id 로 잇는다). essay_schools.school_year 는 문항 세트의 학년도(학생 정보 아님)
   const yr = await sql`select table_name from information_schema.columns where table_schema = 'admission' and column_name like '%year%' order by 1`;
-  eq(yr.map((r) => r.table_name), ["essay_schools"]);
+  // 0023 의 학년도 칸은 모두 작업공간 설정 묶음(과제·공통질문·모의면접)의 학년도. 학생 답(assignment_answers)은 등록 줄로 잇고 학년도 칸이 없다
+  eq(yr.map((r) => r.table_name), ["assignments", "common_interview_flags", "common_interview_questions", "essay_schools", "mock_interview_days", "mock_interview_schools"]);
 }});
 
 Deno.test({ name: "이미 있는 것에 잇기: 외래 키(생기부는 학생, 자소서 쪽은 등록 줄 · 작업공간·작업 장치, 센터 없음)", ...opts, fn: async () => {
@@ -64,12 +75,17 @@ Deno.test({ name: "이미 있는 것에 잇기: 외래 키(생기부는 학생, 
                        join information_schema.constraint_column_usage ccu on ccu.constraint_name = tc.constraint_name
                        join information_schema.referential_constraints rc on rc.constraint_name = tc.constraint_name and rc.constraint_schema = tc.table_schema
                        where tc.constraint_type = 'FOREIGN KEY' and tc.table_schema in ('admission', 'ai') order by 1, 2`;
-  const got = fk.map((r) => `${r.t}.${r.col} → ${r.ref} (${r.del})`);
+  // 0023 두 칸 짝 외래 키는 같은 (표, 칸) 줄이 여럿이라 DB 순서가 정해지지 않는다 → 양쪽을 같은 방식으로 정렬해 비교
+  const got = fk.map((r) => `${r.t}.${r.col} → ${r.ref} (${r.del})`).sort();
   // 학생·등록 줄을 가리키는 것은 모두 RESTRICT(입시 자료가 말없이 같이 지워지지 않게, 총괄 결정 12-07). 입시 표 안쪽 설정은 CASCADE 그대로
   // 학생에 붙는 것 = 생기부 파일·진단(학생의 생기부 자체). 그 해 등록 줄에 붙는 것 = 입시 칸·지원학교·자소서·피드백·AI 결과·첨삭·예상질문(총괄 결정 12-07)
   eq(got, [
     "admission.ai_results.track_id → people.student_tracks (RESTRICT)",
     "admission.annotations.track_id → people.student_tracks (RESTRICT)",
+    "admission.assignment_answers.track_id → people.student_tracks (RESTRICT)",
+    "admission.assignments.workspace_id → core.workspaces (NO ACTION)",
+    "admission.common_interview_flags.workspace_id → core.workspaces (NO ACTION)",
+    "admission.common_interview_questions.workspace_id → core.workspaces (NO ACTION)",
     "admission.diagnoses.job_id → core.jobs (SET NULL)",
     "admission.diagnoses.record_file_id → admission.record_files (SET NULL)",
     "admission.diagnoses.student_id → people.students (RESTRICT)",
@@ -86,11 +102,20 @@ Deno.test({ name: "이미 있는 것에 잇기: 외래 키(생기부는 학생, 
     "admission.interview_answers.track_id → people.student_tracks (RESTRICT)",
     "admission.interviews.track_id → people.student_tracks (RESTRICT)",
     "admission.materials.workspace_id → core.workspaces (NO ACTION)",
+    "admission.mock_interview_days.workspace_id → core.workspaces (NO ACTION)",
+    "admission.mock_interview_schools.workspace_id → core.workspaces (NO ACTION)",
+    // 칸 → 날짜는 (day_id, workspace_id) 두 칸 짝 외래 키라 information_schema 가 칸마다 두 줄씩 낸다
+    "admission.mock_interview_slots.day_id → admission.mock_interview_days (CASCADE)",
+    "admission.mock_interview_slots.day_id → admission.mock_interview_days (CASCADE)",
+    "admission.mock_interview_slots.student_id → people.students (RESTRICT)",
+    "admission.mock_interview_slots.workspace_id → admission.mock_interview_days (CASCADE)",
+    "admission.mock_interview_slots.workspace_id → admission.mock_interview_days (CASCADE)",
+    "admission.mock_interview_slots.workspace_id → core.workspaces (NO ACTION)",
     "admission.profiles.track_id → people.student_tracks (RESTRICT)",
     "admission.record_files.student_id → people.students (RESTRICT)",
     "admission.targets.track_id → people.student_tracks (RESTRICT)",
     "ai.prompts.workspace_id → core.workspaces (NO ACTION)",
-  ]);
+  ].sort());
 }});
 
 Deno.test({ name: "권한: 모든 새 표 RLS 켜짐·정책 whub_app_all 하나, 공개 키(anon·authenticated) 권한 0, whub_app 읽기·쓰기", ...opts, fn: async () => {
@@ -102,7 +127,7 @@ Deno.test({ name: "권한: 모든 새 표 RLS 켜짐·정책 whub_app_all 하나
                         (select array_agg(policyname::text || ':' || array_to_string(roles, ',')) from pg_policies p where p.schemaname = n.nspname and p.tablename = c.relname) as pol
                       from pg_class c join pg_namespace n on n.oid = c.relnamespace
                       where c.relkind = 'r' and n.nspname in ('admission', 'ai') order by 1`;
-  eq(t.length, 18);
+  eq(t.length, 25); // 0015~0022 의 18 + 0023 외고 7
   for (const r of t) eq([r.t, r.rls, r.anon, r.auth, r.app, r.pol], [r.t, true, false, false, true, ["whub_app_all:whub_app"]]);
   const sch = await sql`select s, has_schema_privilege('anon', s, 'usage') as anon, has_schema_privilege('authenticated', s, 'usage') as auth,
                                has_schema_privilege('whub_app', s, 'usage') as app from unnest(array['admission', 'ai']) s`;
@@ -255,6 +280,7 @@ const TRACK_CHILD: Record<string, string> = {
   interviews: "(track_id, kind) values ($1, 'ps')",
   interview_answers: "(track_id, kind, question_title, answer) values ($1, 'ps', '가상 질문', '가')",
   interview_annotations: "(workspace_id, track_id, kind, question_title, quote, color) values ('weiz', $1, 'ps', '가상 질문', '가', 'red')", // 0022
+  assignment_answers: "(track_id, label, answer) values ($1, '과제1', '가상 답')", // 0023
 };
 const STUDENT_CHILD: Record<string, string> = {
   record_files: "(student_id, stage, parsed_text) values ($1, 'ALL', '가상 변환 글')",
@@ -290,7 +316,8 @@ Deno.test({ name: "지우기 막음: 입시 자료가 있는 등록 줄·학생�
                           join information_schema.referential_constraints rc on rc.constraint_name = tc.constraint_name and rc.constraint_schema = tc.table_schema
                           join information_schema.constraint_column_usage ccu on ccu.constraint_name = tc.constraint_name
                           where tc.table_schema = 'admission' and tc.constraint_type = 'FOREIGN KEY' and ccu.table_schema = 'people' order by 1`;
-  eq(rules.map((r) => r.t), [...Object.keys(TRACK_CHILD), ...Object.keys(STUDENT_CHILD)].sort());
+  // 0023 모의면접 칸(학생에 붙음)은 날짜 줄이 먼저 있어야 해서 위 반복에 넣지 않고 admission_foreign_calc_test.ts 가 지우기 막음을 본다
+  eq(rules.map((r) => r.t), [...Object.keys(TRACK_CHILD), ...Object.keys(STUDENT_CHILD), "mock_interview_slots"].sort());
   for (const r of rules) eq([r.t, r.del], [r.t, "RESTRICT"]);
 }});
 
