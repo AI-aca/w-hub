@@ -81,7 +81,7 @@ bash tests/local/db_reset.sh
 bash tests/local/db_reset.sh
 (cd tests/server && npx deno test -A -q admission_yonsei_test.ts admission_yonsei_ops_test.ts)
 echo "== 3-2. 옮겨 오기 시험"
-(cd tools/migrate && npx deno check run.ts record_compare.ts record_files_copy.ts sci_compare.ts && npx deno lint -q)
+(cd tools/migrate && npx deno check run.ts record_compare.ts record_files_copy.ts sci_compare.ts ysie_compare.ts && npx deno lint -q)
 bash tests/local/db_reset.sh
 (cd tests/migrate && npx deno test -A -q mock_users_test.ts)
 bash tests/local/db_reset.sh
@@ -98,6 +98,8 @@ bash tests/local/db_reset.sh
 (cd tests/migrate && npx deno test -A -q record_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/migrate && npx deno test -A -q sci_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/migrate && npx deno test -A -q ysie_test.ts)
 echo "== 4. 화면 시험"
 # 지난 실행이 남긴 서버가 있으면 옛 코드로 시험하게 되므로 멈춘다.
 if curl -s -o /dev/null -m 2 localhost:8000/api; then echo "8000 포트에 이미 서버가 켜져 있습니다(지난 시험이 남긴 것일 수 있음). 끄고 다시 실행하세요." >&2; exit 1; fi

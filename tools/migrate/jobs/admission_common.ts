@@ -37,7 +37,15 @@ export const NAME_SQL = (e: string) => `btrim(regexp_replace(${e}, '${SPACE_CLAS
  *   W-HUB 학교가 비어 있으면 옛 학교로 채울지는 FILL_SCHOOL(opts.fill_school)이 따로 정한다.
  */
 export const SAME_CENTER_ON = String.raw`coalesce((select d->'opts'->>'same_center' from _in) = 'link', false)`;
-export function matchSql(o: { source: string; aliasKey: string; year: string }): string {
+/**
+ * 작업공간(7-C): o.ws 를 주면 그 작업공간에서 학생·센터를 찾는다(없으면 작업공간 A = WS — 과학고·생기부분석은 그대로).
+ * o.cenEmptyOnly(7-C, 외고): 옛 센터 글자가 비었을 때만 그 작업공간의 사용 중 센터가 딱 하나면 그 센터로(작업공간 B 는 센터 1곳, E-8). 글자가 있는데 안 맞으면 그대로 review_center.
+ */
+export function matchSql(o: { source: string; aliasKey: string; year: string; ws?: string; cenEmptyOnly?: boolean }): string {
+  const ws = o.ws ?? WS;
+  const only = o.cenEmptyOnly
+    ? String.raw`, case when coalesce(x->>'center', '') = '' then (select case when count(*) = 1 then min(c.id) end from org.centers c where c.workspace_id = '${ws}' and c.kind = 'current') end`
+    : "";
   return String.raw`
 select okey, x, act, case when act in ('link', 'link_alias') then sid end as sid, cen, yr, nc, on_,
   case when act = 'link' then case when c1ok then 'school' else 'same_center' end
@@ -49,11 +57,11 @@ from (
          when nc = 1 and c1same and ${SAME_CENTER_ON} then 'link' else 'review_match' end as act
   from (
     select x, (select a.student_id from people.student_aliases a where a.source = '${o.source}' and a.source_key = ${o.aliasKey}) as aid,
-      (select case when count(*) = 1 then min(c.id) end from org.center_match('${WS}', x->>'center') c where c.kind = 'current') as cen,
+      coalesce((select case when count(*) = 1 then min(c.id) end from org.center_match('${ws}', x->>'center') c where c.kind = 'current')${only}) as cen,
       ${o.year} as yr,
-      (select count(*) from people.students p where p.workspace_id = '${WS}' and ${NAME_SQL("p.name")} = ${NAME_SQL("x->>'name'")}) as nc,
+      (select count(*) from people.students p where p.workspace_id = '${ws}' and ${NAME_SQL("p.name")} = ${NAME_SQL("x->>'name'")}) as nc,
       (select count(*) from ${ROWS("student")} q where ${NAME_SQL("q.x->>'name'")} = ${NAME_SQL("s.x->>'name'")}) as on_,
-      (select p.id from people.students p where p.workspace_id = '${WS}' and ${NAME_SQL("p.name")} = ${NAME_SQL("x->>'name'")} order by p.id limit 1) as c1
+      (select p.id from people.students p where p.workspace_id = '${ws}' and ${NAME_SQL("p.name")} = ${NAME_SQL("x->>'name'")} order by p.id limit 1) as c1
     from ${ROWS("student")} s
   ) a, lateral (select coalesce(bool_or(p.school_name = a.x->>'school'), false) as c1ok, count(*) > 0 as c1same, coalesce(min(p.school_name), '') as c1school
                 from people.students p where p.id = a.c1 and p.status = 'active' and p.center_id = a.cen and p.name_no = 0) b

@@ -44,7 +44,8 @@ Deno.test("① 정상 전송: 서명·멱등 키·허용 칸만·같은 키는 d
     const p = await buildAnalysisPayload(analysisIn());
     assert(p.idempotency_key.startsWith("whub:analysis:ws_a:songdo:41:v3:"));
     assertEquals(p.analysis.total_questions, 4);
-    assertEquals(p.analysis.unit_weights, [{ unit: "일차함수", ratio: 50, note: "2문항" }, { unit: "연립방정식", ratio: 25, note: "1문항" }]);
+    assertEquals(p.analysis.unit_weights, [{ unit: "일차함수", weight: 50, note: "2문항" }, { unit: "연립방정식", weight: 25, note: "1문항" }]);
+    assert(p.analysis.unit_weights.every((x) => !("ratio" in x)), "옛 키 ratio 없음");
     assertEquals(p.analysis.form_dist.map((x) => [x.form, x.count]), [["객관식", 2], ["서술형", 2]]);
     assertEquals(p.analysis.difficulty_dist.map((x) => x.level), ["최상", "상", "중"]);
     assertEquals(p.summary, "총평 첫 줄입니다.");
@@ -69,6 +70,7 @@ Deno.test("① 정상 전송: 서명·멱등 키·허용 칸만·같은 키는 d
     // 비밀값이 틀리면 받는 쪽이 거절 → 502
     const bad = await failOfAsync(postToHomepage({ ...cfg, secret: "wrong" }, p));
     assertEquals([bad.status, bad.code], [502, "homepage_rejected"]);
+    assert(bad.message.includes("(bad_signature)"), bad.message);
   } finally { await fake.close(); }
 });
 
@@ -228,3 +230,85 @@ Deno.test("L-2 되돌려 보내기(307)는 따라가지 않음 · L-3 본문을 
     assert(t instanceof PushFail && t.httpStatus === 200);
   } finally { await fake.close(); }
 });
+
+// ---- 실연동 확인 3건(2026-12-14): weight 키 · 숫자 post_id + idempotent · 422 guard_blocked 안내 ----
+Deno.test("실연동 ① unit_weights 는 weight 키(0~100 숫자) — 받는 쪽이 weight 없으면 400", async () => {
+  const fake = serveHomepage(PORT, SECRET);
+  try {
+    const cfg: HomepageConfig = { url: fake.url, secret: SECRET, centerMap: {} };
+    const p = await buildAnalysisPayload(analysisIn());
+    for (const x of p.analysis.unit_weights) assert(typeof x.weight === "number" && x.weight >= 0 && x.weight <= 100, JSON.stringify(x));
+    const sent = await postToHomepage(cfg, p);
+    assertEquals(sent.ok, true);
+    assertEquals((fake.received.at(-1)!.body.analysis as { unit_weights: unknown }).unit_weights, p.analysis.unit_weights);
+    // 옛 키(ratio)로 보내면 받는 쪽이 거절 → 502 · 안내에 받는 쪽 error 코드
+    const old = { ...p, analysis: { ...p.analysis, unit_weights: p.analysis.unit_weights.map(({ unit, weight, note }) => ({ unit, ratio: weight, note })) } };
+    const f = await failOfAsync(postToHomepage(cfg, old as unknown as typeof p));
+    assert(f instanceof PushFail);
+    assertEquals([f.status, f.code, f.httpStatus], [502, "homepage_rejected", 400]);
+    assert(f.message.includes("(invalid_payload)"), f.message);
+  } finally { await fake.close(); }
+});
+
+Deno.test("실연동 ② post_id 숫자(9)·글자 모두 글자로, idempotent·deduplicated 모두 '이미 보냄'", async () => {
+  const fake = serveHomepage(PORT, SECRET);
+  try {
+    const cfg: HomepageConfig = { url: fake.url, secret: SECRET, centerMap: {} };
+    const p = await buildAnalysisPayload(analysisIn());
+    const r1 = await postToHomepage(cfg, p);
+    assertEquals([r1.post_id, r1.deduplicated], ["1", false]);
+    const r2 = await postToHomepage(cfg, p);
+    assertEquals([r2.post_id, r2.deduplicated], ["1", true], "idempotent: true");
+    fake.nextFail = { legacy: true };
+    const r3 = await postToHomepage(cfg, p);
+    assertEquals([r3.post_id, r3.deduplicated], ["1", true], "옛 꼴 deduplicated: true");
+    fake.nextFail = { legacy: true };
+    const r4 = await postToHomepage(cfg, await buildAnalysisPayload(analysisIn({ ver: 9 })));
+    assertEquals([r4.post_id, r4.deduplicated], ["2", false]);
+    // 실제 응답 예시를 그대로 흉내: 숫자 9 · idempotent false · status · warnings
+    const raw = JSON.stringify({ ok: true, idempotent: false, post_id: 9, status: "pending", warnings: { name_suspect_count: 2, tone_warn_count: 1 } });
+    const real = await withFetch(() => new Response(raw, { status: 200, headers: { "content-type": "application/json" } }), () => postToHomepage(cfg, p));
+    assertEquals([real.post_id, real.deduplicated, real.review_url], ["9", false, null]);
+    for (const bad of [Number.NaN, Infinity, { x: 1 }, true, ""]) {
+      const r = await withFetch(() => Response.json({ ok: true, post_id: bad, idempotent: "true" }), () => postToHomepage(cfg, p));
+      assertEquals([r.post_id, r.deduplicated], [null, false], String(bad));
+    }
+  } finally { await fake.close(); }
+});
+
+Deno.test("실연동 ③ 422 guard_blocked: 걸린 칸·규칙을 안내(정해진 꼴만), 자유 글·비밀값은 넣지 않음", async () => {
+  const fake = serveHomepage(PORT, SECRET);
+  try {
+    const cfg: HomepageConfig = { url: fake.url, secret: SECRET, centerMap: {} };
+    const p = await buildAnalysisPayload(analysisIn());
+    fake.nextFail = { guard: [{ field: "body", rule: "exaggeration" }] };
+    const f = await failOfAsync(postToHomepage(cfg, p));
+    assert(f instanceof PushFail);
+    assertEquals([f.status, f.code, f.httpStatus], [502, "homepage_rejected", 422]);
+    assertEquals(f.message, "홈페이지 검사에 걸려 받지 않았습니다 (guard_blocked). 걸린 칸(규칙): body(exaggeration). 해당 내용을 고친 뒤 다시 보내 주세요.");
+    // 꼴이 틀린 값(대문자·공백·긴 글·주소·비밀값·숫자 아닌 것)은 빼고, 같은 것은 한 번만
+    fake.nextFail = { guard: [
+      { field: "title", rule: "name_suspect" }, { field: "title", rule: "name_suspect" }, { field: "summary", rule: "Bad Rule" },
+      { field: "x".repeat(41), rule: "r" }, { field: SECRET, rule: "a" }, { field: "https://evil.example", rule: "b" }, { field: 5, rule: "c" },
+      { field: "caption", rule: null }, null as unknown as { field: unknown; rule: unknown },
+    ] };
+    const g = await failOfAsync(postToHomepage(cfg, p));
+    assertEquals(g.message, "홈페이지 검사에 걸려 받지 않았습니다 (guard_blocked). 걸린 칸(규칙): title(name_suspect), summary, caption. 해당 내용을 고친 뒤 다시 보내 주세요.");
+    for (const bad of [SECRET, "evil", "Bad Rule", "x".repeat(41), fake.url]) assert(!g.message.includes(bad), bad);
+    // blocks 가 없어도 guard_blocked 면 고쳐 보내라는 안내 · 받는 쪽 error 가 꼴이 틀리면 코드 없이
+    fake.nextFail = { guard: [] };
+    assertEquals((await failOfAsync(postToHomepage(cfg, p))).message, "홈페이지 검사에 걸려 받지 않았습니다 (guard_blocked). 해당 내용을 고친 뒤 다시 보내 주세요.");
+    fake.nextFail = { status: 500, code: "Server Error <b>" };
+    assertEquals((await failOfAsync(postToHomepage(cfg, p))).message, "홈페이지가 받지 않았습니다. 잠시 뒤 다시 시도해 주세요.");
+    // 막힌 뒤 같은 멱등 키로 다시 보내면 정상
+    const again = await postToHomepage(cfg, p);
+    assertEquals([again.ok, again.deduplicated], [true, false]);
+  } finally { await fake.close(); }
+});
+
+/** fetch 를 잠시 바꿔 실제 응답 꼴을 그대로 돌려준다(가짜 서버를 거치지 않는 응답 해석 시험용) */
+async function withFetch<T>(res: () => Response, fn: () => Promise<T>): Promise<T> {
+  const orig = globalThis.fetch;
+  globalThis.fetch = () => Promise.resolve(res());
+  try { return await fn(); } finally { globalThis.fetch = orig; }
+}
