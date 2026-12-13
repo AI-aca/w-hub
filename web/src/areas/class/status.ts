@@ -1,4 +1,6 @@
-// 수업 › 평가 › 입력 현황(회차 × 반, 입력한 학생 수/수강생 수)
+// 수업 › 평가 › 입력 현황(회차 × 반, 입력한 학생 수/수강생 수). 칸을 누르면 그 회차·반의 성적 입력으로 간다.
+// 목록 표(table.t — 입력하는 표가 아니라 보고 옮겨 가는 표). 서버 weeklyStatus 가 주는 칸마다의 날짜·과목·담당 강사를 마우스를 올리면 보이고,
+// 담당 강사 계정은 처음에 [내 칸만](서버의 mine — 첫 화면 '실전특강 성적 미입력' 카드와 같은 규칙)으로 본다. 보기 전환은 조건 줄(화면_기준 3-0).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { go } from "../../shared/core/route";
@@ -7,16 +9,22 @@ import { downloadXlsx, type Sheet } from "../../shared/core/xlsx";
 import { errMsg, nw, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { head } from "../../shell/layout";
-import { classes, classShort, dlabel, S, today } from "./state";
+import { cf, head } from "../../shell/layout";
+import { classes, classShort, dlabel, S, staffName, subjName, today } from "./state";
 import { classCond } from "./cond";
 import { weeklyDirty } from "./weekly";
 
-const T = { term: 0, dirty: -1, rows: null as { session_id: number; class_id: number; total: number; filled: number }[] | null };
+interface Row { session_id: number; class_id: number; total: number; filled: number; on_date: string; start_t: string; week_label: string; subject_id: number | null; staff_id: string | null }
+/** only = 내 칸만 보기(null = 아직 안 고름 → 서버가 준 처음 보기 mine 을 따름) */
+const T = { term: 0, dirty: -1, rows: null as Row[] | null, mine: null as string | null, me: null as string | null, only: null as boolean | null };
 
 async function loadStatus(app: App): Promise<void> {
+  if (T.term !== S.termId) T.only = null;
   T.term = S.termId; T.dirty = weeklyDirty.n; T.rows = null;
-  try { T.rows = (await api<{ rows: NonNullable<typeof T.rows> }>("weeklyStatus", { term_id: S.termId })).rows; } catch (e) { toast(errMsg(e), "bad"); T.rows = []; }
+  try {
+    const d = await api<{ rows: Row[]; mine?: string | null; me_staff?: string | null }>("weeklyStatus", { term_id: S.termId });
+    T.rows = d.rows; T.mine = d.mine ?? null; T.me = d.me_staff ?? null;
+  } catch (e) { toast(errMsg(e), "bad"); T.rows = []; }
   app.redraw();
 }
 
@@ -34,31 +42,43 @@ async function backup(app: App): Promise<void> {
 
 export function statusMain(app: App): TemplateResult {
   if (T.term !== S.termId || T.dirty !== weeklyDirty.n) void loadStatus(app);
-  const cls = classes();
   const now = today();
-  const ss = S.term!.sessions.filter((s) => s.kind === "class" && s.cells.length);
   const at = new Map((T.rows ?? []).map((r) => [`${r.session_id}:${r.class_id}`, r]));
+  // 내 칸 = 이 계정과 이어진 강사가 맡은 칸. 맡은 칸이 하나도 없으면 [내 칸만]을 보이지 않는다
+  const me = T.me, hasMine = !!me && (T.rows ?? []).some((r) => r.staff_id === me);
+  const only = hasMine && (T.only ?? T.mine != null);
+  const mineCell = (sid: number, cid: number) => at.get(`${sid}:${cid}`)?.staff_id === me;
+  const ss = S.term!.sessions.filter((s) => s.kind === "class" && s.cells.length && (!only || s.cells.some((c) => mineCell(s.id, c.class_id))));
+  const cls = classes().filter((c) => !only || ss.some((s) => mineCell(s.id, c.id)));
   let full = 0, part = 0, none = 0;
   for (const s of ss) if (s.on_date <= now) for (const c of s.cells) {
+    if (only && !mineCell(s.id, c.class_id)) continue;
     const r = at.get(`${s.id}:${c.class_id}`);
     if (!r || !r.total) continue;
     if (r.filled >= r.total) full++; else if (r.filled) part++; else none++;
   }
-  return html`${head({ cond: classCond(app), title: "입력 현황",
+  const setOnly = (v: boolean) => { T.only = v; app.redraw(); };
+  const cond = classCond(app, hasMine ? { summary: only ? "내 칸만" : "모든 칸", body: cf(html`<div class="seg" role="group" aria-label="보기">
+    <button class=${only ? "" : "on"} aria-pressed=${only ? "false" : "true"} @click=${() => setOnly(false)}>모든 칸</button>
+    <button class=${only ? "on" : ""} aria-pressed=${only ? "true" : "false"} @click=${() => setOnly(true)}>내 칸만</button></div>`) } : undefined);
+  return html`${head({ cond, title: "입력 현황",
     chips: T.rows ? html`<span class="chip ok">완료 ${full}</span><span class="chip warn">일부 ${part}</span><span class="chip bad">미입력 ${none}</span>` : undefined,
-    actions: html`${can(app, "scores_weekly", "admin") ? html`<button class="btn" @click=${() => void backup(app)}>엑셀로 내보내기 (백업)</button>` : nothing}<button class="btn" @click=${() => void loadStatus(app)}>새로 고침</button>` })}
-  <div class="content">${!T.rows ? html`<div class="loading">불러오는 중…</div>` : ss.length ? html`<div class="gridwrap tbox"><table class="g tt st">
-    <thead><tr><th class="fx" style="left:0;min-width:70px">주차</th><th style="min-width:110px">날짜</th>${cls.map((c) => html`<th style="min-width:90px" title=${c.name}>${classShort(c)}</th>`)}</tr></thead>
+    actions: html`${can(app, "scores_weekly", "admin") ? html`<button class="btn" @click=${() => void backup(app)}>엑셀로 내보내기</button>` : nothing}<button class="btn" @click=${() => void loadStatus(app)}>다시 불러오기</button>` })}
+  <div class="content">${!T.rows ? html`<div class="loading">불러오는 중…</div>` : ss.length ? html`<div class="tbox"><table class="t st" aria-label="회차 × 반 입력 현황">
+    <thead><tr><th>주차</th><th>날짜</th>${cls.map((c) => html`<th class="c" title=${c.name}>${classShort(c)}</th>`)}</tr></thead>
     <tbody>${ss.map((s) => html`<tr class=${s.on_date > now ? "past" : ""}>
-      <td class="fx" style="left:0"><b>${s.week_label}</b></td><td>${nw(dlabel(s.on_date))}${s.mock ? html` <span class="chip warn">${EV}</span>` : nothing}</td>
+      <td><b>${s.week_label}</b></td><td>${nw(dlabel(s.on_date))}${s.mock ? html` <span class="chip warn">${EV}</span>` : nothing}</td>
       ${cls.map((c) => {
         if (!s.cells.some((x) => x.class_id === c.id)) return html`<td class="c note">—</td>`;
         const r = at.get(`${s.id}:${c.id}`);
+        if (only && r?.staff_id !== me) return html`<td class="c note" title="다른 선생님 칸">·</td>`;
         const tot = r?.total ?? 0, n = r?.filled ?? 0;
-        const k = !tot ? "" : n >= tot ? "ok" : n ? "part" : s.on_date <= now ? "none" : "";
-        return html`<td class="c click"><button class="stc ${k}" @click=${() => go(app.ws, "class", String(S.termId), "input", String(s.id), String(c.id))}
-          title="눌러서 입력">${tot ? `${n}/${tot}` : "수강생 없음"}</button></td>`;
+        const k = !tot ? "" : n >= tot ? "ok" : n ? "warn" : s.on_date <= now ? "bad" : "";
+        // 마우스를 올리면: 날짜·시작·과목·담당 강사(서버가 준 칸 그대로)
+        const tip = [`${dlabel(r?.on_date ?? s.on_date)} ${r?.start_t ?? s.start_t}`, c.name, subjName(r?.subject_id ?? null), staffName(r?.staff_id ?? null) || "담당 미정", "눌러서 입력"].filter(Boolean).join(" · ");
+        return html`<td class="c"><button class="chip ${k}" aria-label=${`${s.week_label} ${c.name} ${tot ? `${n}/${tot}명 입력` : "수강생 없음"}`} title=${tip}
+          @click=${() => go(app.ws, "class", String(S.termId), "input", String(s.id), String(c.id))}>${tot ? `${n}/${tot}` : "수강생 없음"}</button></td>`;
       })}</tr>`)}</tbody></table></div>
-    <div class="note" style="margin-top:8px">숫자 = 입력한 학생 / 반 수강생. 지난 회차의 빈칸은 빨강, 일부만 넣은 칸은 주황입니다. 칸을 누르면 그 입력표로 갑니다.</div>`
-    : html`<div class="card"><div class="empty">수업 회차가 없습니다.</div></div>`}</div>`;
+    <div class="note" style="margin-top:8px">숫자 = 입력한 학생 / 반 수강생. 지난 회차의 빈칸은 빨강, 일부만 넣은 칸은 주황입니다. 칸을 누르면 그 입력표로 가고, 마우스를 올리면 과목·담당 선생님이 보입니다.${hasMine ? " 조건 줄에서 ‘내 칸만’으로 내가 맡은 칸만 볼 수 있습니다." : ""}</div>`
+    : html`<div class="card"><div class="empty">${only ? "이 학기에 내가 맡은 수업 칸이 없습니다. 조건 줄에서 ‘모든 칸’을 고르면 전체를 봅니다." : "수업 회차가 없습니다. 시간표 › 날짜별 회차에서 회차를 먼저 만드세요."}</div></div>`}</div>`;
 }

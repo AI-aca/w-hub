@@ -80,6 +80,13 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(열�
 test("탭: 열람은 학생 목록·사용 안내만, 입력은 일괄 업로드 더, 관리는 설정까지", async ({ page }) => {
   await open(page, "bk-vw@test.kr", "/#/weiz/admission");
   await expect(tabs(page)).toHaveText(["학생 현황", "입학요강·기출", "사용 안내"]);
+  // 6-A: 열람이 일괄 업로드 주소로 바로 들어오면 공용 '권한 없음' 안내(업로드 화면이 열리지 않음)
+  await page.goto("/#/weiz/admission/bulk");
+  await expect(page.getByTestId("denied")).toHaveAttribute("data-kind", "perm");
+  await expect(page.getByTestId("denied")).toContainText("입력 권한이 있는 선생님만");
+  await expect(page.getByLabel("생기부 일괄 업로드")).toHaveCount(0);
+  await expect(page.getByTestId("denied").getByRole("link", { name: "학생 현황으로" })).toHaveAttribute("href", "#/weiz/admission");
+  await clean(page, "일괄 업로드(열람 — 권한 없음)");
   await page.goto("/#/weiz/admission/settings");
   await expect(page.locator(".content")).toContainText("설정은 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.");
   await page.goto("/#/weiz/admission/guide");
@@ -154,6 +161,21 @@ test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 
   await expect(card.locator("tbody tr")).toHaveCount(2);
   await expect(card.locator("tbody tr").nth(0)).toContainText("가상다");
   await expect(card.locator("tbody tr").nth(1)).toContainText("가상라");
+  // 6-A: 주 단추는 화면에 하나 — 파일을 고르기 전에는 ② 진단, 파일을 골라 업로드 준비가 되면 ① 업로드 시작
+  const pri = page.locator(".main .btn.pri");
+  await expect(pri).toHaveCount(1);
+  await expect(pri).toHaveText("선택한 0명 진단");
+  const up = page.getByLabel("생기부 일괄 업로드");
+  await up.getByLabel("반영 학기").selectOption("B");
+  await up.getByLabel("생기부 PDF 여러 개").setInputFiles([{ name: "[생기부] 가상가 가상중.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상") }]);
+  await expect(pri).toHaveCount(1);
+  await expect(pri).toHaveText("업로드 시작");
+  await clean(page, "일괄(관리) 업로드 준비 + 진단 목록");
+  await shot(page, "10_일괄_주단추_하나", true);
+  await page.reload(); // 고른 파일 비우기(화면 상태는 창 안에만 있음)
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+  await expect(card.locator("tbody tr")).toHaveCount(2);
+  await expect(pri).toHaveText("선택한 0명 진단");
   await page.route(API, async (r: Route) => {
     const b = r.request().postDataJSON() as J;
     if (b.action === "admDiagStart") { started.push(b.record_file_id); return r.fulfill({ json: { ok: true, job_id: `00000000-0000-4000-8000-${String(b.record_file_id).padStart(12, "0")}` } }); }

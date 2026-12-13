@@ -82,7 +82,7 @@ test("성적 입력: 그사이 다른 분이 같은 칸을 바꿨으면 거절�
   await owner(page);
   await page.goto(`/#/weiz/class/${S.term}/input/${S.sat}/${S.cls}`);
   const row = page.locator("table.wk tbody tr", { hasText: "가상수강" });
-  const test1 = row.getByLabel("test");
+  const test1 = row.getByLabel("위클리테스트");
   await test1.fill("70"); await test1.blur();
   await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
   // 다른 분(서버로 직접)이 70 을 보고 85 로 바꿈
@@ -112,7 +112,7 @@ test("성적 입력: 같은 칸을 응답 전에 또 고쳐도(서버가 반올�
     await route.continue();
   });
   await page.goto(`/#/weiz/class/${S.term}/input/${S.sat}/${S.cls}`);
-  const test1 = page.locator("table.wk tbody tr", { hasText: "가상수강" }).getByLabel("test");
+  const test1 = page.locator("table.wk tbody tr", { hasText: "가상수강" }).getByLabel("위클리테스트");
   await expect(test1).toHaveValue("85");
   for (const v of ["87.25", "88", "88.04"]) { await test1.fill(v); await test1.blur(); }
   await expect.poll(() => sent.length, { timeout: 10_000 }).toBe(2);

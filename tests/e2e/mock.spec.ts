@@ -408,7 +408,7 @@ test("문서 61: 모의고사는 성적 › 모의고사 한 곳에서만 입력
   // 수업 › 성적 입력: 실전특강 평가 원점수 칸은 그대로 입력, 작업공간 A 모의고사는 여기서 넣지 않는다는 안내
   await page.goto(`/#/weiz/class/${term}/input`);
   await expect(page.locator(".main")).toContainText("와이즈만 모의고사 점수는 여기가 아니라 모의고사에서 넣습니다");
-  await expect(page.locator("table.wk tbody tr", { hasText: "모의라" }).locator("input[aria-label=mock]")).toBeEditable();
+  await expect(page.locator("table.wk tbody tr", { hasText: "모의라" }).getByLabel("모의라 실전특강 평가 원점수")).toBeEditable(); // 칸 이름은 '학생명 항목명'(4회차 PR 4-B)
   // 평가 대시보드 학생 상세: 그 학생의 모의고사(성적 › 모의고사 종합성적과 같은 숫자), 출처·바로가기
   await page.goto(`/#/weiz/class/${term}/dash/${cls}/${S.모의라}`);
   const card = page.locator(".mr", { hasText: "와이즈만 모의고사" });

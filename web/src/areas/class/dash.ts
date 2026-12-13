@@ -1,9 +1,12 @@
 // 수업 › 평가 › 평가 대시보드: 반 고르기 → 요약 칸 · 집중관리 하위 5명 · 반 명단(정렬) · 학생 상세(강점·보완, 그래프, 항목별 표).
+// 커트라인 입력은 관리 권한 설정이라 실전특강 설정 › 평가·경보 기준으로 옮겼다(4회차 결정) — 여기는 관리 권한일 때만 학생 상세의 커트라인 설명 끝에 [커트라인 입력(설정)] 바로가기(좁은 화면에서 머리가 길어지지 않게).
+// 지망 칸은 공용 칸 저장 줄(log.ts cellSave — from · 충돌 창 · 담당 강사 403 안내 · 머리 저장 표시). 학생 이름을 누르면 학생 › 학생 상세(줄 누르기와 따로).
 // 주소: #/weiz/class/<학기>/dash/<반 id>/<학생 id>
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
-import { go } from "../../shared/core/route";
-import { errMsg, mdw, toast } from "../../shared/ui/ui";
+import { go, href } from "../../shared/core/route";
+import { errMsg } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -12,7 +15,7 @@ import { classCond, classPicker, EVC } from "./cond";
 import { type EvResp, type EvRow, f1, partTag, pvClass, schoolLabel, sg, strengths } from "./evaltext";
 import { subjectBars, trendChart } from "./charts";
 import { weeklyDirty } from "./weekly";
-import { track } from "./busy";
+import { cellSave, classLogButton, saveView } from "./log";
 import { mockFromScores } from "./mockread";
 import { EV } from "../../shared/core/class_words";
 
@@ -37,38 +40,26 @@ export function dashMain(app: App, cPart?: string, sPart?: string): TemplateResu
   const to = (c: number, s = "") => go(app.ws, "class", String(S.termId), "dash", String(c), ...(s ? [s] : []));
   const d = D.key === key ? D.data : null;
   const subj = (id: number | null) => d?.subjects.find((s) => s.id === id)?.name ?? "";
-  return html`${head({ cond: classCond(app, { summary: k.name, body: classPicker(k.id, false, (c) => to(c)) }), title: "평가 대시보드" })}
+  const reload = () => { D.dirty = -1; app.redraw(); };
+  return html`${head({ cond: classCond(app, { summary: k.name, body: classPicker(k.id, false, (c) => to(c)) }), title: "평가 대시보드", save: saveView(app, "dash"),
+    actions: classLogButton(app, "dash", reload) })}
   <div class="content">${D.err ? html`<div class="card"><div class="empty">${D.err}</div></div>` : !d ? html`<div class="loading">계산 중…</div>` : body(app, d, k.name, sPart, (s) => to(k.id, s), subj, () => app.redraw())}</div>`;
 }
 
-/** 커트라인 한 칸 저장(관리 권한). 저장하면 평가 대시보드를 다시 계산한다. */
-async function saveCut(app: App, el: HTMLInputElement, prev: string, round: number, grp: number, v: string): Promise<void> {
-  try { await track(api("cutSave", { term_id: S.termId, round, grp, value: v })); toast("커트라인을 저장했습니다.", "ok"); }
-  catch (e) { toast(errMsg(e), "bad"); el.value = prev; } // 거절된 값은 칸에 남기지 않고 저장돼 있던 값으로
-  weeklyDirty.n++;
-  app.redraw();
-}
-async function saveHope(app: App, el: HTMLSelectElement, prev: string, sid: string, field: "hope1" | "hope2", v: string): Promise<void> {
-  try { await track(api("hopeSave", { term_id: S.termId, student_id: sid, field, value: v })); }
-  catch (e) { toast(errMsg(e), "bad"); el.value = prev; }
-  weeklyDirty.n++; // 판단을 다시 계산해 표·KPI 에 반영(실패해도 서버 값으로 되돌림)
-  app.redraw();
-}
-
-const md = mdw;
-/** 회차별 실전특강 평가 커트라인(합격 안전선, 200점 만점) 표 + 이 반 평균 줄 */
-function cutCard(app: App, d: EvResp): TemplateResult {
-  const ad = can(app, "scores_weekly", "admin");
-  const rounds = d.weeks.filter((w) => w.mock && w.round != null);
-  return html`<div class="card" style="margin-bottom:12px;overflow:auto"><div class="ch"><b>회차별 ${EV} 커트라인</b>
-    <span class="note">200점 만점 · 합격 안전선 = 합격률 80% 이상 · ${ad ? "칸에 입력하면 바로 저장" : "보기 전용(관리 권한이 입력)"}</span></div>
-    ${rounds.length ? html`<div class="tbox"><table class="t cutt"><thead><tr><th>커트라인 그룹</th>${rounds.map((w) => html`<th class="c">${w.round}회<br><span class="note">${md(w.from)}</span></th>`)}</tr></thead>
-    <tbody>${d.groups.map((g, gi) => html`<tr><td style="white-space:nowrap"><b>${g}</b></td>${rounds.map((w) => html`<td class="c"><input class="sel cin" type="number" step="0.5" min="0" max="200"
-      aria-label=${`${w.round}회 ${g} 커트라인`} .value=${d.cut[w.round!]?.[gi] == null ? "" : String(d.cut[w.round!][gi])} ?disabled=${!ad}
-      @change=${(e: Event) => { const el = e.target as HTMLInputElement; void saveCut(app, el, d.cut[w.round!]?.[gi] == null ? "" : String(d.cut[w.round!][gi]), w.round!, gi, el.value.trim()); }}></td>`)}</tr>`)}
-    <tr class="avgrow"><td><b>이 반 평균</b></td>${rounds.map((w) => html`<td class="c">${d.st.round[w.round!] ? f1(d.st.round[w.round!].comp) : "-"}</td>`)}</tr></tbody></table></div>
-    <p class="cb note cutwarn" style="margin:0">커트라인은 ‘${EV} 회차’로 표시한 순서(1회, 2회…)에 붙습니다. 평가 회차를 모두 정한 뒤 입력하세요. 나중에 시간표에서 그 표시를 더하거나 빼면 입력한 값이 다른 회차로 밀립니다.</p>`
-    : html`<div class="cb note">이 학기에는 ${EV} 회차가 없습니다. 시간표 › 날짜별 회차에서 회차를 열고 ‘${EV} 회차’에 표시하면 여기에 나옵니다.</div>`}</div>`;
+/** 지망 칸 하나(1지망·2지망). from = 고치기 전 학교 이름(없으면 ""). 그사이 다른 분이 바꿨으면 서버가 쓰지 않고 지금 값을 줌 → 충돌 창.
+ *  저장되면 판단(1지망 안전선·지원 가능)을 다시 계산하도록 대시보드를 다시 읽는다. 서버가 막으면(담당 강사의 남의 반 학생 등) 칸을 고치기 전 값으로 */
+function saveHope(app: App, r: EvRow, f: "hope1" | "hope2", prev: string, v: string): void {
+  void cellSave({
+    app, screen: "dash", key: `dash:hope:${S.termId}:${r.student_id}:${f}`, label: `${r.name} ${f === "hope1" ? "1지망" : "2지망"}`, raw: v, before: prev,
+    put: async (from) => {
+      const x = await api<{ value: string; conflict?: boolean }>("hopeSave", { term_id: S.termId, student_id: r.student_id, field: f, value: v, from: from ?? "" });
+      if (x.conflict) return { conflict: x.value };
+      weeklyDirty.n++; // 판단을 다시 계산해 표·숫자 칸에 반영
+      return { value: x.value };
+    },
+    show: (x) => (x ? String(x) : "선택 안 함"), set: (x) => { r[f] = String(x ?? ""); },
+    drop: () => { r[f] = prev; app.redraw(); },
+  });
 }
 
 function body(app: App, d: EvResp, cname: string, pick: string | undefined, choose: (s: string) => void, subj: (id: number | null) => string, redraw: () => void): TemplateResult {
@@ -94,12 +85,14 @@ function body(app: App, d: EvResp, cname: string, pick: string | undefined, choo
   });
   const sortBy = (k: string) => { D.desc = D.sort === k ? !D.desc : !["rank", "name", "ntM", "ntS"].includes(k); D.sort = k; redraw(); };
   const sel = list.find((r) => r.student_id === pick) ?? list[0];
+  // 학생 이름 → 학생 상세(학생 열람 권한이 있을 때만). 줄을 누르면 상세로 바뀌는 것과 겹치지 않게 누름을 줄로 올리지 않는다
+  const toStudent = can(app, "students", "viewer");
+  const link = (r: EvRow) => toStudent ? html`<a href=${href(app.ws, "students", r.student_id)} title="학생 상세로" @click=${(e: Event) => e.stopPropagation()}>${r.name}</a>` : r.name;
   const h1 = (r: EvRow) => r.h1 && r.h1.pv ? html`<span class="chip ${pvClass(r.h1.pv)}">${r.h1.pv}</span> <span class="note">${r.hope1} ${sg(r.h1.m)}</span>${partTag(r.h1.part, r.trend)}` : html`<span class="note">-</span>`;
   const nPart = list.filter((r) => r.mockPart?.length).length;
   const pass = list.filter((r) => r.h1 && r.h1.m != null && r.h1.m >= 0).length;
   const near = list.filter((r) => r.h1 && r.h1.m != null && r.h1.m < 0 && r.h1.m >= -10).length;
-  return html`${cutCard(app, d)}
-  ${d.missingMax ? html`<div class="note" style="margin-bottom:8px"><span class="chip warn">만점 미정 ${d.missingMax}건</span> 만점이 없는 ${EV} 원점수는 평가에서 빠져 있습니다. 실전특강 설정 › 평가·경보 기준에서 회차·과목 만점을 정하세요.</div>` : nothing}
+  return html`${d.missingMax ? html`<div class="note" style="margin-bottom:8px"><span class="chip warn">만점 미정 ${d.missingMax}건</span> 만점이 없는 ${EV} 원점수는 평가에서 빠져 있습니다. 실전특강 설정 › 평가·경보 기준에서 회차·과목 만점을 정하세요.</div>` : nothing}
   <div class="kpis k5">
     <div class="kpi"><div class="k">${cname} 인원</div><div class="v">${d.rows.length}<small>명</small></div><div class="s">성적 기록 ${list.length}명</div></div>
     <div class="kpi"><div class="k">최종 종합 평균</div><div class="v">${f1(st.final)}</div><div class="s">수학 ${cw["수학"] ?? 60} · 과학 ${cw["과학"] ?? 40}</div></div>
@@ -114,21 +107,21 @@ function body(app: App, d: EvResp, cname: string, pick: string | undefined, choo
     <div class="tbox"><table class="t ev"><thead><tr>${cols.map((c) => html`<th class=${c.num ? "num" : ""} @click=${() => sortBy(c.k)} style="cursor:pointer">${c.l}${D.sort === c.k ? html` <span class="sort-ar">${D.desc ? "▼" : "▲"}</span>` : nothing}</th>`)}</tr></thead>
     <tbody>${rows.map((r) => html`<tr class="click ${r.student_id === sel.student_id ? "pick" : ""}" @click=${() => choose(r.student_id)}>${cols.map((c) => {
       const v = c.v(r);
-      if (c.k === "name") return html`<td><b>${r.name}</b>${fset.has(r.student_id) ? html` <span class="chip warn">집중</span>` : nothing}</td>`;
+      if (c.k === "name") return html`<td><b>${link(r)}</b>${fset.has(r.student_id) ? html` <span class="chip warn">집중</span>` : nothing}</td>`;
       if (c.k === "rank") return html`<td class="num">${v}</td>`;
       if (c.k === "h1") return html`<td style="white-space:nowrap">${h1(r)}</td>`;
       if (c.k === "mock") return html`<td class="num" style="white-space:nowrap">${f1(v as number | null)}${partTag(r.mockPart, r.trend)}</td>`;
       if (c.k === "ntM" || c.k === "ntS") return html`<td class="num">${v ? html`<b style="color:var(--warn)">${v}</b>` : html`<span class="note">0</span>`}</td>`;
       return html`<td class="num">${c.k === "final" ? html`<b>${f1(v as number | null)}</b>` : f1(v as number | null)}</td>`;
     })}</tr>`)}</tbody></table></div></div>
-  ${detail(app, d, sel, cname, subj)}`;
+  ${detail(app, d, sel, cname, subj, link)}`;
 }
 
 /** 학교 고르기(그룹별 묶음). 입력 권한이 있을 때만 바꿀 수 있다. */
 function schoolSel(app: App, d: EvResp, r: EvRow, f: "hope1" | "hope2", ed: boolean): TemplateResult {
   const cur = r[f];
-  return html`<select class="sel" aria-label=${f === "hope1" ? "1지망" : "2지망"} ?disabled=${!ed}
-    @change=${(e: Event) => { const el = e.target as HTMLSelectElement, prev = r[f]; r[f] = el.value; void saveHope(app, el, prev, r.student_id, f, el.value); }}>
+  return html`<select class="sel" aria-label=${f === "hope1" ? "1지망" : "2지망"} ?disabled=${!ed} .value=${live(cur ?? "")}
+    @change=${(e: Event) => { const el = e.target as HTMLSelectElement, prev = r[f] ?? ""; r[f] = el.value; saveHope(app, r, f, prev, el.value); app.redraw(); }}>
     <option value="">선택 안 함</option>${d.groups.map((g, gi) => html`<optgroup label=${g}>${d.schools.filter((s) => s[1] === gi).map((s) => html`<option value=${s[0]} ?selected=${cur === s[0]}>${schoolLabel(s[0])}</option>`)}</optgroup>`)}</select>`;
 }
 
@@ -141,7 +134,7 @@ function admTable(d: EvResp, r: EvRow): TemplateResult {
       <td style="white-space:nowrap">${g1 === a.gi ? html`<span class="chip info">1지망</span>` : nothing} ${g2 === a.gi ? html`<span class="chip">2지망</span>` : nothing}</td></tr>`)}</tbody></table></div>`;
 }
 
-function detail(app: App, d: EvResp, r: EvRow, cname: string, subj: (id: number | null) => string): TemplateResult {
+function detail(app: App, d: EvResp, r: EvRow, cname: string, subj: (id: number | null) => string, link: (r: EvRow) => TemplateResult | string): TemplateResult {
   const st = d.st, sw = strengths(r, st, d.subjects);
   const subs = d.subjects.filter((s) => r.comp[s.id]);
   const W = d.weights ?? {};
@@ -155,7 +148,7 @@ function detail(app: App, d: EvResp, r: EvRow, cname: string, subj: (id: number 
   const now = today();
   const weeks = d.weeks.filter((w) => w.from <= now); // 지난 주차까지
   const mini = (l: string, v: number | null, a: number | null) => html`<div><span>${l}</span><b>${f1(v)}</b><em>${v != null && a != null ? sg(v - a) : ""}</em></div>`;
-  return html`<div class="card"><div class="ch"><b>학생 상세 · ${r.name}</b><span class="note">${cname} · ${r.rank}위 / ${d.rows.filter((x) => x.final != null).length}명</span></div><div class="cb">
+  return html`<div class="card"><div class="ch"><b>학생 상세 · ${link(r)}</b><span class="note">${cname} · ${r.rank}위 / ${d.rows.filter((x) => x.final != null).length}명</span></div><div class="cb">
     <div class="mini4">${mini("최종 종합", r.final, st.final)}${mini("수학", r.math, st.math)}${mini("과학", r.sci, st.sci)}${mini(`${EV} 환산 (최근 3회 · 200)`, r.mockRecent, st.mockRecent)}</div>
     <p class="note" style="margin:4px 0 12px">작은 숫자는 반 평균과의 차이${r.mockPart?.length ? html` · 최근 3회에 안 본 과목이 있는 회차(${r.mockPart.map((m) => `${m}회 ${r.trend.find((t) => t.round === m)?.part?.join("·") ?? ""} 안 봄`).join(", ")})가 있어 그 회차는 본 과목만으로 계산했습니다${partTag(r.mockPart, r.trend)}` : nothing}</p>
     <div class="hope"><label>1지망 ${schoolSel(app, d, r, "hope1", ed)}</label><label>2지망 ${schoolSel(app, d, r, "hope2", ed)}</label>
@@ -164,7 +157,8 @@ function detail(app: App, d: EvResp, r: EvRow, cname: string, subj: (id: number 
         ${r.h1?.pv ? html`<span class="note">1지망 ${r.hope1} → ${r.h1.pv} (안전선 ${sg(r.h1.m)})</span>` : nothing}
         ${(() => { const g = d.schools.find((s) => s[0] === r.hope2)?.[1], a = g != null ? r.adm[g] : null; return a?.pv ? html`<span class="note">2지망 ${r.hope2} → ${a.pv} (안전선 ${sg(a.m)})</span>` : nothing; })()}</div></div>
     <h4>지원 가능 영재학교</h4>${admTable(d, r)}
-    <p class="note" style="margin:4px 0 12px">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래. 학생 점수는 커트라인이 입력된 최근 3회 ${EV} 환산 총점 평균입니다.</p>
+    <p class="note" style="margin:4px 0 12px">커트라인은 합격 안전선(합격률 80% 이상)입니다. 안전선에 못 미쳐도 합격할 수 있습니다. 안전: 안전선 이상 · 근접: −10점 이내 · 소신: −20점 이내 · 도전: 그 아래. 학생 점수는 커트라인이 입력된 최근 3회 ${EV} 환산 총점 평균입니다.${can(app, "scores_weekly", "admin")
+      ? html` <a href=${href(app.ws, "class", String(S.termId), "rules")} title="실전특강 설정 › 평가·경보 기준의 회차별 커트라인 표로 갑니다">커트라인 입력(설정)</a>` : nothing}</p>
     <div class="two">
       <div><h4>강점</h4><ul class="sw">${sw.good.length ? sw.good.map((x) => html`<li>${x.t}</li>`) : html`<li class="note">반 평균보다 3점 이상 높은 항목이 아직 없습니다</li>`}</ul></div>
       <div><h4>보완할 점</h4><ul class="sw bad">${sw.bad.length ? sw.bad.map((x) => html`<li>${x.t}</li>`) : html`<li class="note">반 평균보다 3점 이상 낮은 항목이 없습니다</li>`}</ul></div>
