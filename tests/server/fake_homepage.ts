@@ -1,7 +1,7 @@
 // 가짜 홈페이지 수신(whub-ingest 흉내, 메모리): lib/homepage_push.ts 의 postToHomepage 가 보내는 요청만 받는다.
 //   서명(HMAC-SHA256 hex, "시각.본문")·시각(앞뒤 5분)·멱등 키(머리 = 본문)를 실제처럼 검사하고, 같은 키는 deduplicated: true 로 같은 post_id 를 돌려준다.
-//   nextFail 로 다음 한 번만 실패(상태 번호·받는 쪽 code)나 지연(delayMs)을 넣는다.
-export interface FakeFail { status?: number; code?: string; delayMs?: number }
+//   nextFail 로 다음 한 번만 실패(상태 번호·받는 쪽 code)나 지연(delayMs: 머리 전, bodyDelayMs: 머리는 보내고 본문만 늦게)·검토 주소 바꾸기(reviewUrl)를 넣는다.
+export interface FakeFail { status?: number; code?: string; delayMs?: number; bodyDelayMs?: number; reviewUrl?: string; redirect?: boolean }
 export interface FakeHomepage {
   url: string;
   received: { key: string; body: Record<string, unknown>; headers: Record<string, string> }[];
@@ -37,6 +37,15 @@ export function serveHomepage(port: number, secret: string): FakeHomepage {
       me.nextFail = null;
       if (f.delayMs) await sleep(f.delayMs);
       if (f.status) return json({ ok: false, code: f.code ?? "server_error", message: "fail injected" }, f.status);
+      if (f.redirect) return new Response(null, { status: 307, headers: { location: me.url } }); // 같은 주소로 다시 보내라 — 따라가면 received 가 2번
+      if (f.reviewUrl) return json({ ok: true, post_id: "post-odd", deduplicated: false, review_url: f.reviewUrl });
+      if (f.bodyDelayMs) {
+        const ms = f.bodyDelayMs, enc = new TextEncoder();
+        const stream = new ReadableStream<Uint8Array>({
+          async start(c) { c.enqueue(enc.encode('{"ok":true,')); await sleep(ms); try { c.enqueue(enc.encode('"post_id":"late"}')); c.close(); } catch { /* 받는 쪽이 이미 끊음 */ } },
+        });
+        return new Response(stream, { headers: { "content-type": "application/json" } });
+      }
     }
     const old = me.posts.get(key);
     if (old) return json({ ok: true, post_id: old, deduplicated: true, review_url: `http://127.0.0.1:${port}/review/${old}` });

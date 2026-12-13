@@ -4,7 +4,7 @@
 import { deepStrictEqual as assertEquals, ok as assert, rejects as assertRejects, throws as assertThrows } from "node:assert";
 import {
   assertNoPii, buildAnalysisPayload, buildHonorsPayload, type HomepageConfig, IMAGE_MAX, loadHomepageConfig, postToHomepage, PushFail,
-  resolveCenterCode, signHomepageRequest, validateHonorsImage, writePushAudit,
+  resolveCenterCode, safeHttpUrl, signHomepageRequest, validateHonorsImage, writePushAudit,
 } from "../../supabase/functions/api/lib/homepage_push.ts";
 import { Fail } from "../../supabase/functions/api/lib/util.ts";
 import type { Tx } from "../../supabase/functions/api/lib/db.ts";
@@ -173,4 +173,58 @@ Deno.test("⑥ 502 실패 뒤 같은 멱등 키로 다시 보내면 성공 · �
 Deno.test("수학·과학 밖 과목·문항 없음은 400", async () => {
   assertEquals((await failOfAsync(buildAnalysisPayload(analysisIn({ subject: "영어" })))).code, "subject_unsupported");
   await assertRejects(() => buildAnalysisPayload({ ...analysisIn(), questions: [] }), (e: unknown) => e instanceof Fail && /문항이 없습니다/.test(e.message));
+});
+
+// ---- PR #114 검수 고침(M-1~M-3, L-1~L-4) ----
+Deno.test("M-1 물려받은 키(toString·constructor)·참거짓·배열 학기/학년도는 400", async () => {
+  for (const over of [{ period: "toString" }, { period: "constructor" }, { subject: "toString" }, { subject: "constructor" }, { subject: "__proto__" }]) {
+    const f = await failOfAsync(buildHonorsPayload(honorsIn(over)));
+    assertEquals(f.status, 400, JSON.stringify(over));
+  }
+  assertEquals((await failOfAsync(buildHonorsPayload(honorsIn({ subject: "toString" })))).code, "subject_unsupported");
+  for (const over of [{ semester: true }, { semester: [1] }, { semester: "1.0" }, { year: true }, { year: [2026] }, { year: "" }, { year: 2101 }]) {
+    const f = await failOfAsync(buildHonorsPayload(honorsIn(over)));
+    assertEquals([f.status, f.code], [400, "bad_request"], JSON.stringify(over));
+  }
+  assertEquals((await buildHonorsPayload(honorsIn({ year: "2026", semester: "2" }))).semester, "2학기");
+});
+
+Deno.test("M-2 검토 주소는 http·https 만(javascript:·data: 는 null)", async () => {
+  for (const u of ["javascript:alert(1)", "JavaScript:alert(1)", "data:text/html,x", "not a url", "", null, 5]) assertEquals(safeHttpUrl(u), null, String(u));
+  assertEquals(safeHttpUrl("https://example.com/review/1"), "https://example.com/review/1");
+  const fake = serveHomepage(PORT, SECRET);
+  try {
+    const cfg: HomepageConfig = { url: fake.url, secret: SECRET, centerMap: {} };
+    fake.nextFail = { reviewUrl: "javascript:alert(1)" };
+    const r = await postToHomepage(cfg, await buildAnalysisPayload(analysisIn()));
+    assertEquals([r.ok, r.review_url], [true, null]);
+  } finally { await fake.close(); }
+});
+
+Deno.test("M-3 멱등 키의 해시가 전화번호 꼴이어도 막지 않음(사람이 넣은 칸은 그대로 막음)", () => {
+  assertNoPii({ idempotency_key: "whub:analysis:ws_a:songdo:41:v3:01011112222abcde", title: "제목" });
+  assertNoPii({ idempotency_key: "whub:honors:ws_a:songdo:2026:1:mid:math:0101111222200", image: { data_base64: "010111122220" } });
+  assertEquals(failOf(() => assertNoPii({ idempotency_key: "x", analysis: { idempotency_key: "010-1111-2222" } })).code, "pii_detected");
+  assertEquals(failOf(() => assertNoPii({ idempotency_key: "x", caption: "010-1111-2222" })).code, "pii_detected");
+});
+
+Deno.test("L-1 총평 첫 줄은 CRLF 도 끊고, L-4 과목 거절 글은 공통 표현", async () => {
+  assertEquals((await buildAnalysisPayload(analysisIn({ comment: "첫 줄\r\n둘째 줄" }))).summary, "첫 줄");
+  assertEquals((await failOfAsync(buildAnalysisPayload(analysisIn({ subject: "영어" })))).message, "홈페이지에는 수학·과학만 보낼 수 있습니다.");
+});
+
+Deno.test("L-2 되돌려 보내기(307)는 따라가지 않음 · L-3 본문을 받다 시간이 넘어도 504", async () => {
+  const fake = serveHomepage(PORT, SECRET);
+  try {
+    const cfg: HomepageConfig = { url: fake.url, secret: SECRET, centerMap: {}, timeoutMs: 300 };
+    const p = await buildAnalysisPayload(analysisIn());
+    fake.nextFail = { redirect: true };
+    const f = await failOfAsync(postToHomepage(cfg, p));
+    assertEquals([f.status, f.code], [502, "homepage_unreachable"]);
+    assertEquals(fake.received.length, 1, "다시 보내지 않음");
+    fake.nextFail = { bodyDelayMs: 2000 };
+    const t = await failOfAsync(postToHomepage(cfg, p));
+    assertEquals([t.status, t.code], [504, "homepage_timeout"]);
+    assert(t instanceof PushFail && t.httpStatus === 200);
+  } finally { await fake.close(); }
 });

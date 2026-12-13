@@ -20,10 +20,16 @@ const errText = (e: unknown): string => (e instanceof Error && e.message ? e.mes
 const row = (k: string, v: unknown) => html`<tr><th style="width:96px;text-align:left;font-weight:600;color:var(--ink2);padding:4px 8px 4px 0">${k}</th><td style="padding:4px 0">${v}</td></tr>`;
 const table = (rows: [string, unknown][]) => html`<div class="tbox"><table style="width:100%;border-collapse:collapse">${rows.map(([k, v]) => row(k, v))}</table></div>`;
 
+/** 검토 링크는 http·https 주소만(javascript: · data: 등은 버린다 — 검수 M-2, 서버도 같은 검사) */
+export function safeHttpUrl(u: unknown): string | null {
+  if (typeof u !== "string" || !u) return null;
+  try { return /^https?:$/.test(new URL(u).protocol) ? u : null; } catch { return null; }
+}
 /** 보낸 뒤 창 아래: 결과 말 + 검토 화면 열기 */
 function doneView(r: PushOutcome, what: string, close: () => void) {
+  const link = safeHttpUrl(r.review_url);
   return html`<div class="db"><p style="margin:0 0 8px">${r.deduplicated ? `이미 같은 내용으로 보낸 ${what}입니다.` : "홈페이지 검토 대기로 보냈습니다."}</p>
-      ${r.review_url ? html`<a href=${r.review_url} target="_blank" rel="noopener noreferrer">홈페이지에서 검토하기</a>` : nothing}</div>
+      ${link ? html`<a href=${link} target="_blank" rel="noopener noreferrer">홈페이지에서 검토하기</a>` : nothing}</div>
     <div class="df"><button class="btn pri" @click=${close}>닫기</button></div>`;
 }
 

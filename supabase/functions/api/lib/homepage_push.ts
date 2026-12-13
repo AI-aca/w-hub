@@ -4,7 +4,7 @@
 //   보낼 글은 허용한 칸만 새로 조립한다(메모·작성자·문항 비고·학생 자료는 넣지 않는다).
 import type { Tx } from "./db.ts";
 import { log } from "./audit.ts";
-import { Fail, fail, sha256, strIn } from "./util.ts";
+import { Fail, fail, numMsg, sha256, strIn } from "./util.ts";
 import { cleanUnit, countBy, diffRank, type CodeKind, type Question, reportView } from "./paper_calc.ts";
 
 export const CENTER_CODES = ["songdo", "cheongna", "baegot", "gimpo", "sanbon"] as const;
@@ -59,14 +59,16 @@ const PII: [string, RegExp][] = [
   ["이메일", /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/],
   ["주민등록번호", /(?<!\d)\d{6}-[1-4]\d{6}(?!\d)/],
 ];
-/** 보낼 글의 모든 글자 칸을 훑어 개인정보 꼴이 있으면 400 pii_detected(그림 자료 칸은 뺀다). 찾은 값은 글에 넣지 않는다 */
+/** 보낼 글의 모든 글자 칸을 훑어 개인정보 꼴이 있으면 400 pii_detected. 찾은 값은 글에 넣지 않는다.
+ *  빼는 칸: 그림 자료(image.data_base64) · 맨 위 멱등 키(idempotency_key — 서버가 만든 16진 해시라 우연히 전화번호 꼴이 될 수 있음, 검수 M-3) */
 export function assertNoPii(payload: unknown): void {
+  const skip = (path: string, k: string) => (k === "data_base64" && path === "image") || (k === "idempotency_key" && path === "");
   const walk = (v: unknown, path: string): void => {
     if (typeof v === "string") {
       for (const [what, re] of PII) if (re.test(v)) fail(`보낼 내용(${path})에 ${what}로 보이는 글자가 있어 보내지 않았습니다. 지우고 다시 보내 주세요.`, 400, "pii_detected");
     } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`));
     else if (v && typeof v === "object") {
-      for (const [k, x] of Object.entries(v)) if (!(k === "data_base64" && /(^|\.)image$/.test(path))) walk(x, path ? `${path}.${k}` : k);
+      for (const [k, x] of Object.entries(v)) if (!skip(path, k)) walk(x, path ? `${path}.${k}` : k);
     }
   };
   walk(payload, "");
@@ -110,11 +112,12 @@ export type HomepagePayload = AnalysisPayload | HonorsPayload;
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
 function examFields(year: unknown, semester: unknown, period: unknown, subject: unknown) {
-  const y = Number(year), s = Number(semester);
-  if (!Number.isInteger(y) || y < 2000 || y > 2100) fail("학년도가 올바르지 않습니다.");
+  // 숫자 또는 숫자만 있는 글자만(참·거짓·배열이 Number() 로 1·5 처럼 읽히지 않게), 이름은 표 자신의 키만(toString 같은 물려받은 키 막기) — 검수 M-1
+  const y = numMsg(year, "학년도가 올바르지 않습니다.", 2000), s = numMsg(semester, "학기가 올바르지 않습니다.");
+  if (y > 2100) fail("학년도가 올바르지 않습니다.");
   if (s !== 1 && s !== 2) fail("학기가 올바르지 않습니다.");
-  if (typeof period !== "string" || !(period in PERIODS)) fail("시험(중간·기말)이 올바르지 않습니다.");
-  if (typeof subject !== "string" || !(subject in SUBJECTS)) fail("홈페이지에는 수학·과학 분석만 보낼 수 있습니다.", 400, "subject_unsupported");
+  if (typeof period !== "string" || !Object.hasOwn(PERIODS, period)) fail("시험(중간·기말)이 올바르지 않습니다.");
+  if (typeof subject !== "string" || !Object.hasOwn(SUBJECTS, subject)) fail("홈페이지에는 수학·과학만 보낼 수 있습니다.", 400, "subject_unsupported");
   return { year: y, sem: s, period: period as string, subject: subject as string };
 }
 const hex16 = async (b: Uint8Array) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", b as BufferSource)), (x) => x.toString(16).padStart(2, "0")).join("").slice(0, 16);
@@ -138,7 +141,7 @@ export async function buildAnalysisPayload(a: AnalysisInput): Promise<AnalysisPa
   for (const [u, c] of countBy(qs, "unit")) if (u !== "(미입력)") { const k = cleanUnit(u); units.set(k, (units.get(k) ?? 0) + c); }
   const body = {
     kind: "exam_analysis" as const, center_id: a.centerCode, school_name: a.school.name, grade, year: e.year, semester, exam_name, subject: e.subject, title,
-    summary: [...(comment.split("\n")[0] ?? "")].slice(0, 140).join("") || `총 ${n}문항, 상위 난이도 ${rv.pct}%`,
+    summary: [...(comment.split(/\r?\n/)[0] ?? "")].slice(0, 140).join("") || `총 ${n}문항, 상위 난이도 ${rv.pct}%`,
     analysis: {
       total_questions: n,
       overview: comment || `${title} 결과입니다. 총 ${n}문항 중 ${rv.formTxt} 구성이며 상위 난이도 비율은 ${rv.pct}%입니다.`,
@@ -150,10 +153,9 @@ export async function buildAnalysisPayload(a: AnalysisInput): Promise<AnalysisPa
         .map(([level, count]) => ({ level, count, ratio: r1(count * 100 / n) })),
     },
   };
+  assertNoPii(body); // 멱등 키를 붙이기 전에(검수 M-3)
   const h = (await sha256(JSON.stringify(body))).slice(0, 16);
-  const payload: AnalysisPayload = { ...body, idempotency_key: `whub:analysis:${asciiKey(a.ws)}:${a.centerCode}:${a.paper.id}:v${a.paper.ver}:${h}` };
-  assertNoPii(payload);
-  return payload;
+  return { ...body, idempotency_key: `whub:analysis:${asciiKey(a.ws)}:${a.centerCode}:${a.paper.id}:v${a.paper.ver}:${h}` };
 }
 
 export interface HonorsInput {
@@ -166,6 +168,7 @@ export async function buildHonorsPayload(h: HonorsInput): Promise<HonorsPayload>
   const e = examFields(h.year, h.semester, h.period, h.subject);
   const school_name = strIn(h.school_name, 60, "학교 이름은"), grade = strIn(h.grade, 20, "학년은"), caption = strIn(h.caption, 200, "설명은");
   if (!school_name || !grade) fail("학교·학년이 비어 있습니다.");
+  assertNoPii({ school_name, grade, caption }); // 멱등 키를 만들기 전에 사람이 넣은 글자만(검수 M-3)
   const cap = new TextEncoder().encode("|" + caption), joined = new Uint8Array(img.bytes.length + cap.length);
   joined.set(img.bytes); joined.set(cap, img.bytes.length);
   const key = `whub:honors:${asciiKey(h.ws)}:${h.centerCode}:${e.year}:${e.sem}:${PERIODS[e.period]}:${SUBJECTS[e.subject]}:${await hex16(joined)}`;
@@ -173,7 +176,7 @@ export async function buildHonorsPayload(h: HonorsInput): Promise<HonorsPayload>
     kind: "exam_honors", idempotency_key: key, center_id: h.centerCode, school_name, grade, year: e.year, semester: `${e.sem}학기`, exam_name: `${e.period}고사`,
     subject: e.subject, caption, consent_checked: true, image: { mime: img.mime, data_base64: img.data_base64 },
   };
-  assertNoPii(payload);
+  assertNoPii(payload); // 나머지 칸까지 한 번 더(멱등 키·그림 자료는 assertNoPii 가 뺀다)
   return payload;
 }
 
@@ -198,22 +201,32 @@ export async function postToHomepage(cfg: HomepageConfig, payload: HomepagePaylo
   let res: Response;
   try {
     res = await fetch(cfg.url, {
-      method: "POST", body: raw, signal: AbortSignal.timeout(cfg.timeoutMs ?? PUSH_TIMEOUT_MS),
+      method: "POST", body: raw, redirect: "error", // 서명한 요청을 다른 주소로 다시 보내지 않게(검수 L-2)
+      signal: AbortSignal.timeout(cfg.timeoutMs ?? PUSH_TIMEOUT_MS),
       headers: { "content-type": "application/json", "x-whub-timestamp": ts, "x-whub-signature": sig, "x-idempotency-key": payload.idempotency_key },
     });
   } catch (e) {
-    const name = (e as { name?: string })?.name;
-    if (name === "TimeoutError" || name === "AbortError") throw new PushFail("홈페이지 응답이 지연되어 중단했습니다. 잠시 뒤 다시 시도해 주세요.", 504, "homepage_timeout", null);
+    if (timedOut(e)) throw timeoutFail(null);
     throw new PushFail("홈페이지에 연결하지 못했습니다. 잠시 뒤 다시 시도해 주세요.", 502, "homepage_unreachable", null);
   }
   let b: Record<string, unknown> = {};
-  try { const j = await res.json(); if (j && typeof j === "object") b = j as Record<string, unknown>; } catch { b = {}; }
+  try { const j = await res.json(); if (j && typeof j === "object") b = j as Record<string, unknown>; } catch (e) {
+    if (timedOut(e)) throw timeoutFail(res.status); // 본문을 받다가 시간이 넘어도 504 로 같게(검수 L-3)
+    b = {};
+  }
   if (!res.ok || b.ok !== true) {
     const code = typeof b.code === "string" && /^[a-z_]{1,40}$/.test(b.code) ? ` (${b.code})` : "";
     throw new PushFail(`홈페이지가 받지 않았습니다${code}. 잠시 뒤 다시 시도해 주세요.`, 502, "homepage_rejected", res.status);
   }
   const s = (v: unknown) => (typeof v === "string" && v ? v.slice(0, 500) : null);
-  return { ok: true, http_status: res.status, post_id: s(b.post_id), deduplicated: b.deduplicated === true, review_url: s(b.review_url) };
+  return { ok: true, http_status: res.status, post_id: s(b.post_id), deduplicated: b.deduplicated === true, review_url: safeHttpUrl(s(b.review_url)) };
+}
+const timedOut = (e: unknown) => { const n = (e as { name?: string } | null)?.name; return n === "TimeoutError" || n === "AbortError"; };
+const timeoutFail = (status: number | null) => new PushFail("홈페이지 응답이 지연되어 중단했습니다. 잠시 뒤 다시 시도해 주세요.", 504, "homepage_timeout", status);
+/** http·https 주소만 그대로, 그 밖(javascript: · data: · 틀린 주소)은 null — 검토 링크로 쓰이므로(검수 M-2) */
+export function safeHttpUrl(u: unknown): string | null {
+  if (typeof u !== "string" || !u) return null;
+  try { return /^https?:$/.test(new URL(u).protocol) ? u : null; } catch { return null; }
 }
 
 // ---- 기록 ----
