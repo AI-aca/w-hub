@@ -1,0 +1,163 @@
+// 6-C 화면 시험: 입시 › 설정(관리)의 저장 잠금과 저장 표시 — 목표·구간(SV4)·문자 추가 안내(SV5)는 읽은 시각(base_at)을 보내고,
+//   그새 다른 선생님이 저장했으면(409) 덮어쓰지 않고 서버 값을 다시 읽어 칸을 되돌리고 알린다. 권한이 빠지면(403) 거절된 값이 칸에 남지 않는다.
+//   머리 오른쪽 끝 공용 저장 표시(저장됨 · 저장 중… · 저장 안 됨) · 권한 없는 계정은 공용 권한 안내 · 넓은(1440px)·좁은(390px) 화면 기준 위반 0건.
+// 자료는 모두 지어낸 가상 자료. 입시 영역은 운영에서 꺼져 있고(ready=false) 이 시험 DB 에서만 켠다. 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 admission_settings/.
+import { execFileSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import postgres from "postgres";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { loginAs, prepare, resetDb } from "./fixtures";
+import { audit } from "./uiux_audit";
+import { API, SIGN, WEB } from "./urls";
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(resetDb);
+const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/admission_settings`;
+const shot = async (page: Page, name: string, full = true) => { mkdirSync(OUT, { recursive: true }); await page.mouse.move(1, 1); await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: full }); };
+const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
+const db = postgres({ host: !process.env.PGHOST || process.env.PGHOST.startsWith("/") ? "localhost" : process.env.PGHOST, port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: "postgres", max: 1, onnotice: () => {} });
+test.afterAll(() => db.end());
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+const S: J = {};
+const CLASH_SC = "다른 선생님이 목표 점수·구간 기준을 먼저 고쳤습니다. 덮어쓰지 않고 최신 기준을 다시 불러왔습니다. 확인한 뒤 다시 저장하세요.";
+const CLASH_SMS = "다른 선생님이 문자 추가 안내를 먼저 고쳤습니다. 덮어쓰지 않고 최신 글을 다시 불러왔습니다. 확인한 뒤 다시 저장하세요.";
+
+async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
+  const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
+  return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
+}
+async function call(rq: APIRequestContext, action: string, body: J = {}, tk = S.owner): Promise<J> {
+  const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: tk, ws: "weiz", ...body } })).json();
+  if (j.ok === false) throw new Error(`${action}: ${j.error}`);
+  return j;
+}
+/** wide = 규격(높이·글자)·영어 낱말까지 보는 전체 점검(uiux.spec 과 같은 검사) */
+async function clean(page: Page, where: string, wide = false) {
+  const f = (await audit(page, wide)).findings;
+  expect(f.map((x) => `${x.rule} ${x.sig} ${x.sample}`), `${where}: 화면 기준 위반`).toEqual([]);
+}
+async function open(page: Page, email: string, path = "/#/weiz/admission/settings") {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, email, NAME[email] ?? email);
+  await page.goto(path);
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+}
+const NAME: Record<string, string> = { "st-ed@test.kr": "설정입력", "st-ad@test.kr": "설정관리" };
+const member = (role: string) => [{ workspace_id: "weiz", area: "admission", role, center_ids: null }];
+const scCard = (page: Page) => page.getByLabel("목표 점수와 구간 기준");
+const smsCard = (page: Page) => page.locator('.card[aria-label="문자 추가 안내"]');
+const hsave = (page: Page) => page.locator(".head .hsave");
+
+test("준비: 입시 영역 켜기(시험 DB 만)·계정(입력·관리 둘)·가상 문자 안내", async ({ request }) => {
+  sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`);
+  S.owner = await token(request, "owner@test.kr", "원장");
+  for (const [e, role, n] of [["st-ed@test.kr", "editor", "설정입력"], ["st-ad@test.kr", "admin", "설정관리"], ["st-ad2@test.kr", "admin", "다른관리"]]) {
+    await token(request, e, n);
+    await call(request, "userSave", { email: e, status: "approved", memberships: member(role) });
+  }
+  S.ad2 = await token(request, "st-ad2@test.kr", "다른관리");
+  await call(request, "admSmsNoticeSave", { notice: "가상 처음 안내 문장" }, S.ad2);
+});
+
+test("권한: 입력 계정은 설정 주소로 와도 공용 권한 안내(학생 목록으로 가는 단추)", async ({ page }) => {
+  await open(page, "st-ed@test.kr");
+  const d = page.getByTestId("denied");
+  await expect(d).toHaveAttribute("data-kind", "perm");
+  await expect(d).toContainText("‘설정’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다.");
+  await expect(d.getByRole("link", { name: "학생 목록으로 가기" })).toHaveAttribute("href", "#/weiz/admission");
+  await expect(page.getByRole("button", { name: "엑셀로 내보내기 (백업)" })).toHaveCount(0);
+  await clean(page, "설정 권한 안내", true);
+  await page.goto("/#/weiz/admission/exemplars");
+  await expect(page.getByTestId("denied")).toContainText("‘합격 사례’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다.");
+  await clean(page, "합격 사례 권한 안내", true);
+});
+
+test("목표·구간 충돌(409): 처음 값을 보던 중 다른 선생님이 먼저 저장 → 덮어쓰지 않고 최신 기준으로 칸을 되돌리고 알림 → 다시 저장하면 저장됨", async ({ page, request }) => {
+  await open(page, "st-ad@test.kr");
+  const sc = scCard(page);
+  await expect(sc.getByLabel("목표 점수")).toHaveValue("310");
+  await expect(sc).toContainText("(지금은 처음 값입니다.)");
+  await sc.getByLabel("목표 점수").fill("305");
+  await sc.getByLabel("1번째 구간 문구").fill("가상 거절될 문구");
+  const cur = (await call(request, "admSettings", {}, S.ad2)).scoring;
+  await call(request, "admScoringSave", { target: 333, cutoffs: cur.cutoffs }, S.ad2); // 다른 선생님이 그새 저장(처음 저장 — 줄이 새로 생김)
+  await sc.getByRole("button", { name: "기준 저장" }).click();
+  await expect(sc.getByRole("alert")).toHaveText(CLASH_SC);
+  await expect(sc.getByLabel("목표 점수"), "거절된 값이 칸에 남지 않음").toHaveValue("333");
+  await expect(sc.getByLabel("1번째 구간 문구")).not.toHaveValue("가상 거절될 문구");
+  await expect(hsave(page)).toHaveText("저장 안 됨");
+  expect((await call(request, "admSettings", {}, S.ad2)).scoring.target).toBe(333);
+  await clean(page, "목표·구간 충돌", true);
+  await shot(page, "01_목표구간_충돌409");
+  await sc.getByLabel("목표 점수").fill("305");
+  await sc.getByRole("button", { name: "기준 저장" }).click();
+  await expect(sc.getByRole("status")).toHaveText("저장했습니다. 이후 진단부터 적용됩니다.");
+  await expect(hsave(page)).toHaveText("저장됨");
+  expect((await call(request, "admSettings", {}, S.ad2)).scoring.target).toBe(305);
+  // 한 번 더(이번에는 서버가 돌려준 시각으로) — 그새 아무도 안 고쳤으면 그대로 저장
+  await sc.getByLabel("목표 점수").fill("306");
+  await sc.getByRole("button", { name: "기준 저장" }).click();
+  await expect(sc.getByRole("status")).toHaveText("저장했습니다. 이후 진단부터 적용됩니다.");
+  expect((await call(request, "admSettings", {}, S.ad2)).scoring.target).toBe(306);
+});
+
+test("문자 추가 안내 충돌(409): 다른 선생님이 먼저 저장 → 최신 글로 칸을 되돌리고 알림 → 다시 저장하면 저장됨", async ({ page, request }) => {
+  await open(page, "st-ad@test.kr");
+  const c = smsCard(page), ta = page.getByRole("textbox", { name: "문자 추가 안내" });
+  await expect(ta).toHaveValue("가상 처음 안내 문장");
+  await ta.fill("가상 거절될 안내");
+  await call(request, "admSmsNoticeSave", { notice: "가상 다른 선생님 안내" }, S.ad2);
+  await c.getByRole("button", { name: "설정 저장" }).click();
+  await expect(c.getByRole("alert")).toHaveText(CLASH_SMS);
+  await expect(ta, "거절된 글이 칸에 남지 않음").toHaveValue("가상 다른 선생님 안내");
+  await expect(hsave(page)).toHaveText("저장 안 됨");
+  expect((await db`select value from core.settings where key = 'admission_sms_notice'`)[0].value).toBe("가상 다른 선생님 안내");
+  await c.scrollIntoViewIfNeeded();
+  await clean(page, "문자 안내 충돌", true);
+  await shot(page, "02_문자안내_충돌409", false);
+  await ta.fill("가상 다시 쓴 안내");
+  await c.getByRole("button", { name: "설정 저장" }).click();
+  await expect(c.getByRole("status")).toHaveText("저장했습니다.");
+  await expect(hsave(page)).toHaveText("저장됨");
+  expect((await db`select value from core.settings where key = 'admission_sms_notice'`)[0].value).toBe("가상 다시 쓴 안내");
+});
+
+test("권한이 빠진 뒤 저장(403): 거절된 값이 칸에 남지 않고 직전에 확정된 서버 값(새로 고침 없이 한 번 저장한 값)으로 돌아감", async ({ page, request }) => {
+  await open(page, "st-ad@test.kr");
+  const sc = scCard(page), ta = page.getByRole("textbox", { name: "문자 추가 안내" });
+  await expect(sc.getByLabel("목표 점수")).toHaveValue("306");
+  // 새로 고침 없이 한 번 저장(307) → 화면이 아는 '마지막 서버 값'도 307 이어야 한다(검수 중간 #1 회귀: 처음 읽은 306 으로 돌아가면 안 됨)
+  await sc.getByLabel("목표 점수").fill("307");
+  await sc.getByRole("button", { name: "기준 저장" }).click();
+  await expect(sc.getByRole("status")).toHaveText("저장했습니다. 이후 진단부터 적용됩니다.");
+  await sc.getByLabel("목표 점수").fill("299");
+  await ta.fill("가상 권한 없이 쓴 안내");
+  await call(request, "userSave", { email: "st-ad@test.kr", status: "approved", memberships: member("editor") }); // 원장이 관리 권한을 뺌
+  await sc.getByRole("button", { name: "기준 저장" }).click();
+  await expect(sc.getByRole("alert")).toBeVisible();
+  await expect(sc.getByLabel("목표 점수"), "직전 확정값(307)으로 복원").toHaveValue("307");
+  await smsCard(page).getByRole("button", { name: "설정 저장" }).click();
+  await expect(smsCard(page).getByRole("alert")).toBeVisible();
+  await expect(ta).toHaveValue("가상 다시 쓴 안내");
+  await expect(hsave(page)).toHaveText("저장 안 됨");
+  expect((await call(request, "admSettings", {}, S.ad2)).scoring.target).toBe(307);
+  await call(request, "userSave", { email: "st-ad@test.kr", status: "approved", memberships: member("admin") });
+});
+
+test("넓은(1440px)·좁은(390px) 화면: 설정 전체가 기준 위반 0건 · 가로로 넘치지 않음", async ({ page }) => {
+  await open(page, "st-ad@test.kr");
+  for (const [w, h] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width: w, height: h });
+    await expect(scCard(page)).toBeVisible();
+    await clean(page, `설정 ${w}px`, true);
+    const over = await page.evaluate(() => [...document.querySelectorAll(".content .card")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length);
+    expect(over, `${w}px: 화면 밖으로 나간 카드`).toBe(0);
+    await shot(page, `03_설정_${w}`);
+  }
+});
+
+test("끝: 시험 DB 입시 영역 다시 끄기", () => {
+  sql(`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`);
+});

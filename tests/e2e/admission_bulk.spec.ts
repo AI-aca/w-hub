@@ -88,7 +88,7 @@ test("탭: 열람은 학생 목록·사용 안내만, 입력은 일괄 업로드
   await expect(page.getByTestId("denied").getByRole("link", { name: "학생 현황으로" })).toHaveAttribute("href", "#/weiz/admission");
   await clean(page, "일괄 업로드(열람 — 권한 없음)");
   await page.goto("/#/weiz/admission/settings");
-  await expect(page.locator(".content")).toContainText("설정은 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.");
+  await expect(page.getByTestId("denied")).toContainText("‘설정’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다."); // 공용 권한 안내(6-C)
   await page.goto("/#/weiz/admission/guide");
   await expect(page.getByRole("heading", { name: "선생님 사용 안내" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "관리 사용 안내" })).toHaveCount(0);

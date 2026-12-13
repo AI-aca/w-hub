@@ -81,7 +81,7 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(입�
 test("권한: 입력은 합격 사례 탭이 없고 주소로 와도 막힘", async ({ page }) => {
   await open(page, "ex-ed@test.kr", "/#/weiz/admission/exemplars");
   await expect(tabs(page)).toHaveText(["학생 현황", "일괄 업로드·진단", "입학요강·기출", "사용 안내"]);
-  await expect(page.locator(".content")).toContainText("관리 권한이 있어야 볼 수 있습니다.");
+  await expect(page.getByTestId("denied")).toContainText("‘합격 사례’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다."); // 공용 권한 안내(6-C)
 });
 
 test("① 업로드(관리): 파일명에서 합격자 이름 → 고치기 → 두 개씩 업로드 → 학교를 못 찾은 파일은 ④에서 넣으라는 안내 (저장소·작업은 가짜 응답)", async ({ page }) => {
@@ -259,6 +259,33 @@ test("③ 저장된 사례(관리): 분류·구분·검색 → 고치기(겹침 
   await expect(files).toContainText("보관 중 3개");
   const [{ n }] = await db`select count(*)::int as n from admission.exemplar_files where status = 'active'`;
   expect(n).toBe(3);
+});
+
+test("③ 고치기 충돌(409, 6-C): 그새 다른 선생님이 고쳤으면 덮어쓰지 않고 최신 글을 다시 불러와 알림 · 거절된 글은 칸에 남지 않음 → 다시 고치면 저장", async ({ page }) => {
+  await open(page, "ex-ad@test.kr", "/#/weiz/admission/exemplars");
+  const saved = page.getByLabel("저장된 합격 사례"), rows = saved.locator("tbody tr");
+  await saved.getByLabel("내용 검색").fill("빛의 굴절");
+  await saved.getByLabel("내용 검색").press("Enter");
+  await expect(rows).toHaveCount(1);
+  await rows.getByRole("button", { name: "수정" }).click();
+  await saved.getByLabel("고칠 내용").fill("가상 내가 고친 빛의 굴절 글(거절될 글)");
+  const OTHER = "가상 다른 선생님이 먼저 고친 빛의 굴절 글";
+  await db`update admission.exemplars set content = ${OTHER}, ver = ver + 1 where workspace_id = 'weiz' and content = ${"가상 탐구 문장으로 빛의 굴절을 다시 실험함"}`;
+  await saved.getByRole("button", { name: "저장" }).click();
+  await expect(saved.getByRole("alert")).toHaveText("다른 선생님이 이 사례를 먼저 고쳤습니다. 덮어쓰지 않고 최신 내용을 다시 불러왔습니다. 확인한 뒤 다시 고쳐 주세요.");
+  await expect(saved.getByLabel("고칠 내용"), "편집 칸이 닫혀 거절된 글이 남지 않음").toHaveCount(0);
+  await expect(rows).toHaveText([new RegExp(OTHER.replace(/[()]/g, "\\$&"))]);
+  await expect(page.locator(".head .hsave")).toHaveText("저장 안 됨");
+  expect((await db`select count(*)::int as n from admission.exemplars where content like ${"%거절될 글%"}`)[0].n).toBe(0);
+  await clean(page, "사례 고치기 충돌");
+  await shot(page, "07_사례_고치기_충돌409");
+  await rows.getByRole("button", { name: "수정" }).click();
+  await expect(saved.getByLabel("고칠 내용")).toHaveValue(OTHER);
+  await saved.getByLabel("고칠 내용").fill("가상 다시 고친 빛의 굴절 글");
+  await saved.getByRole("button", { name: "저장" }).click();
+  await expect(rows).toHaveText([/가상 다시 고친 빛의 굴절 글/]);
+  await expect(page.locator(".head .hsave")).toHaveText("저장됨");
+  await expect(saved.getByRole("alert")).toHaveCount(0);
 });
 
 test("④ 글자 바꾸기가 중간에 멈춘 파일(작업 없이 '변환 중'): 멈췄다고 알리고 [글자로 다시 바꾸기]를 보여 줌(PR #54 검수)", async ({ page }) => {
