@@ -85,19 +85,19 @@ async function setSource(cen: string) {
       is_hidden, result_1st, cover_letter_status, ps_teacher_lock, ps_teacher_lock_note, ps_teacher_locked_at, student_memo, record_link, record_score_ai) values
     (${S.a}, ${LINK.a}, '가상외고가', '가상중', ${cen}, '010-0000-0001', '010-0000-0002', ${String(FUT)}, '별빛국제고', '가상담당', 'A반', false, '합', '작성중', true, '가상 잠금',
       '2026-11-21 10:00+09', '가상 메모', ${rl("gasang/a.pdf")}, '155.2 점 (A-A-B-미정) 🚨'),
-    (${S.b}, ${LINK.b}, '가상외고나', '가상중', '', '', '', ${FUT + "학년도"}, '대전외고', '', '', true, '', '최종제출', false, '', null, '', null, '150 점 (A-A-A-A) 🚨'),
+    (${S.b}, ${LINK.b}, '가상외고나', '가상중', '', '', '', ${FUT + "학년도"}, '하늘외고', '', '', true, '', '최종제출', false, '', null, '', null, '150 점 (A-A-A-A) 🚨'),
     (${S.dupA}, 'dupdupdup01', '가상외고동명', '가상중', ${cen}, '', '', ${String(FUT)}, '', '', 'B반', false, '', '작성전', false, '', null, '', null, ''),
     (${S.dupB}, 'dupdupdup02', '가상외고동명', '가상다른중', ${cen}, '', '', ${String(FUT)}, '', '', '', false, '', '작성전', false, '', null, '', null, ''),
     (${S.short}, ${LINK.short}, '가상외고짧은', '가상중', ${cen}, '', '', ${String(FUT)}, '', '', '', false, '', '작성전', false, '', null, '', null, ''),
     (${S.out}, ${LINK.out}, '가상외고범위밖', '가상중', ${cen}, '', '', ${String(OUT)}, '', '', '', false, '', '작성전', false, '', null, '', null, ''),
-    (${S.keep}, ${LINK.keep}, '가상외고기존', '가상기존중', ${cen}, '', '', ${String(FUT)}, '충남외고', '', 'C반', false, '', '작성전', false, '', null, '', null, '')`;
+    (${S.keep}, ${LINK.keep}, '가상외고기존', '가상기존중', ${cen}, '', '', ${String(FUT)}, '구름외고', '', 'C반', false, '', '작성전', false, '', null, '', null, '')`;
   await sql`insert into public.personal_statements (id, student_link, question_no, version_label, content, updated_at, writer) values
     (${U(1)}, ${LINK.a}, '통합문항', '별빛국제고', '가상 자소서 1판', ${T(0)}, '학생'), (${U(2)}, ${LINK.a}, '통합문항', '별빛국제고', '가상 자소서 2판', ${T(20)}, '선생님'),
-    (${U(3)}, ${LINK.a}, '통합문항', '지원학교 미정', '가상 자소서 미정', ${T(10)}, ''), (${U(5)}, 'nobodylink1', '1', '대전외고', '가상 자소서 주인 없음', ${T(2)}, '학생'),
-    (${U(6)}, ${LINK.out}, '1', '대전외고', '가상 자소서 범위 밖', ${T(3)}, '학생'), (${U(7)}, 'dupdupdup01', '1', '대전외고', '가상 자소서 동명', ${T(4)}, '학생')`;
+    (${U(3)}, ${LINK.a}, '통합문항', '지원학교 미정', '가상 자소서 미정', ${T(10)}, ''), (${U(5)}, 'nobodylink1', '1', '하늘외고', '가상 자소서 주인 없음', ${T(2)}, '학생'),
+    (${U(6)}, ${LINK.out}, '1', '하늘외고', '가상 자소서 범위 밖', ${T(3)}, '학생'), (${U(7)}, 'dupdupdup01', '1', '하늘외고', '가상 자소서 동명', ${T(4)}, '학생')`;
   await sql`insert into public.teacher_feedbacks (id, student_link, question_no, version_label, feedback, created_at, updated_at) values
-    (${U(1)}, ${LINK.a}, '통합문항', '별빛국제고', '가상 피드백', ${T(7)}, ${T(7)}), (${U(2)}, 'ghostlink01', '1', '대전외고', '가상 고아', ${T(8)}, ${T(8)}),
-    (${U(3)}, 'ghostlink02', '1', '대전외고', '가상 고아', ${T(8)}, ${T(8)}), (${U(4)}, 'ghostlink03', '1', '대전외고', '가상 고아', ${T(8)}, ${T(8)})`;
+    (${U(1)}, ${LINK.a}, '통합문항', '별빛국제고', '가상 피드백', ${T(7)}, ${T(7)}), (${U(2)}, 'ghostlink01', '1', '하늘외고', '가상 고아', ${T(8)}, ${T(8)}),
+    (${U(3)}, 'ghostlink02', '1', '하늘외고', '가상 고아', ${T(8)}, ${T(8)}), (${U(4)}, 'ghostlink03', '1', '하늘외고', '가상 고아', ${T(8)}, ${T(8)})`;
   const CK = JSON.stringify({ exclusions: { items: [{ level: "0점 위험", sentence: "가상 문장", reason: "가상 까닭" }] }, categories: [] });
   await sql`insert into public.ai_feedback_history (id, student_link, type, feedback, created_at) values (${U(1)}, ${LINK.a}, '문항[별빛국제고|통합문항]_체크리스트', ${CK}, ${T(9)}),
     (${U(2)}, ${LINK.a}, '문항[별빛국제고|통합문항]_도움받기', '가상 AI 도움', ${T(11)})`;
@@ -109,9 +109,9 @@ async function setSource(cen: string) {
     (${U(1)}, ${LINK.a}, ${JSON.stringify(Q)}, null, null, null, ${T(15)})`;
   await sql`insert into public.parsed_records (id, student_link, parsed_content, created_at) values (${U(1)}, ${LINK.a}, '가상 생기부 글', ${T(5)})`;
   await sql`insert into public.record_basis values (${U(1)}, ${LINK.a}, '별빛국제고', '155.2 점 (A-A-B-미정) 🚨', '가상 보고서', ${JSON.stringify(DET_A)}, ${T(17)}),
-    (${U(2)}, ${LINK.b}, '대전외고', '150 점 (A-A-A-A) 🚨', '가상 보고서 둘', ${JSON.stringify(DET_B)}, ${T(18)})`;
+    (${U(2)}, ${LINK.b}, '하늘외고', '150 점 (A-A-A-A) 🚨', '가상 보고서 둘', ${JSON.stringify(DET_B)}, ${T(18)})`;
   const schools = [{ name: "별빛국제고", admissionYear: String(FUT), includeSpaces: false, questions: [{ label: "통합문항", content: "가상 문항", limit: 1500 }] },
-    { name: "대전외고", admissionYear: String(FUT), includeSpaces: false, questions: [{ label: "문항1", content: "가상", limit: 700 }, { label: "문항2", content: "가상", limit: 400 }] }];
+    { name: "하늘외고", admissionYear: String(FUT), includeSpaces: false, questions: [{ label: "문항1", content: "가상", limit: 700 }, { label: "문항2", content: "가상", limit: 400 }] }];
   const asg = [{ year: String(FUT), questions: [{ label: "과제1", content: "가상 과제 하나" }, { label: "과제2", content: "가상 과제 둘" }] }];
   await sql`insert into public.settings values (${U(51)}, 'schools', ${JSON.stringify(schools)}, ${T(1)}), (${U(52)}, 'common_assignments', ${JSON.stringify(asg)}, ${T(1)}),
     (${U(53)}, 'sms_notice', '가상 외고 문구', ${T(1)}), (${U(54)}, 'prompt_checklist', '가상 체크 지시문', ${T(1)}), (${U(55)}, 'prompt_evaluate_area1', '가상 평가 지시문', ${T(1)}),
@@ -119,8 +119,8 @@ async function setSource(cen: string) {
   await sql`insert into public.common_assignments_answers values (${U(1)}, ${LINK.a}, ${String(FUT)}, ${JSON.stringify({ 과제1: "가상 답 하나", 과제2: "" })}, ${T(30)}, ${T(31)}),
     (${U(2)}, ${LINK.b}, ${String(FUT)}, '가상 옛 단일 답', ${T(32)}, ${T(32)}), (${U(3)}, 'ghostlink05', ${String(FUT)}, '{"과제1": "가상"}', ${T(33)}, ${T(33)})`;
   await sql`insert into public.interview_common_questions values (${U(1)}, ${String(FUT)}, '전체', 1, '가상 공통 질문', ${T(40)}, ${T(40)}),
-    (${U(2)}, ${String(FUT)}, '경기외고', 1, '가상 학교 질문', ${T(41)}, ${T(41)})`;
-  await sql`insert into public.interview_common_question_schools values (${String(FUT)}, '충남외고', true, ${T(42)})`;
+    (${U(2)}, ${String(FUT)}, '바람외고', 1, '가상 학교 질문', ${T(41)}, ${T(41)})`;
+  await sql`insert into public.interview_common_question_schools values (${String(FUT)}, '구름외고', true, ${T(42)})`;
   await sql`insert into public.mock_interview_days values (${U(1)}, ${String(FUT)}, '2026-11-20', '가상구분', '09:00', '10:00', 20, '{09:40}', '{면접관A,면접관B}', ${T(43)}, ${T(43)}),
     (${U(2)}, ${String(FUT)}, '2026-11-21', '가상구분', '09:00', '10:00', 25, '{}', '{면접관A}', ${T(44)}, ${T(44)})`;
   await sql`insert into public.mock_interview_slots values (${U(1)}, ${U(1)}, '09:00', '면접관A', ${LINK.a}, 1, ${T(45)}, ${T(45)}),
@@ -223,14 +223,43 @@ Deno.test("외고·국제고 → W-HUB 입시 옮기기(7-C)", async (t) => {
       eq((await sql`select memo from admission.annotations where legacy_key = ${REF.ann + U(1)}`)[0].memo, "가상 사람 고침");
       eq((await compareYsie(sql, d2)).diffs, {});
     });
+    await t.step("따라잡기 경계: 칸 날짜 옮김 · 두 칸 시각 맞교환(롤백 없이 부딪힘) · 빈 쉬는 시간 · 학생 번호로 단 공통과제 답 · 모양 틀린 피드백", async () => {
+      await sql`insert into public.mock_interview_days values (${U(3)}, ${String(FUT)}, '2026-11-22', '가상구분', '09:00', '10:00', 20, '{}', '{면접관B}', ${T(52)}, ${T(52)}),
+        (${U(4)}, ${String(FUT)}, '2026-11-23', '가상구분', '13:00', '14:00', 30, null, null, ${T(53)}, ${T(53)})`;
+      await sql`update public.mock_interview_slots set day_id = ${U(3)} where id = ${U(2)}`;
+      await sql`update public.mock_interview_slots set slot_time = case id when ${U(1)} then '09:20' else '09:00' end where id in (${U(1)}, ${U(5)})`;
+      await sql`insert into public.common_assignments_answers values (${U(4)}, ${S.keep}, ${String(FUT)}, ${JSON.stringify({ 과제1: "가상 번호로 단 답" })}, ${T(54)}, ${T(54)})`;
+      await sql`insert into public.teacher_feedbacks (id, student_link, question_no, version_label, feedback, created_at, updated_at) values
+        (${U(9)}, ${LINK.a}, '', '별빛국제고', '가상 문항 없는 피드백', ${T(55)}, ${T(55)})`;
+      const c0 = await counts(), d3 = await extract(job, URL);
+      const r = await load(job, URL, d3, { apply: true, runBy: "test", opts }) as J;
+      eq(await counts(), { ...c0, mid: c0.mid + 2, asga: c0.asga + 1 }, "날짜 2개(쉬는 시간·면접관 빈 날짜 포함)·번호로 단 답 1개");
+      const cu = r.report.catchup;
+      eq([cu.by_type.mid.add, cu.by_type.mis.fix, cu.by_type.mis.conflict, cu.by_type.asga.add], [2, 1, 2, 1]);
+      eq([...cu.conflicts].filter((k: string) => k.startsWith("mis:")).sort(), [`mis:${U(1)}`, `mis:${U(5)}`], "맞교환한 두 칸은 부딪힘");
+      eq((await sql`select d.legacy_key from admission.mock_interview_slots s join admission.mock_interview_days d on d.id = s.day_id where s.legacy_key = ${REF.mis + U(2)}`)[0].legacy_key,
+        REF.mid + U(3), "칸이 옮긴 날짜로");
+      eq((await sql`select legacy_key, slot_time from admission.mock_interview_slots where legacy_key in (${REF.mis + U(1)}, ${REF.mis + U(5)}) order by legacy_key`).map((x) => x.slot_time),
+        ["09:00", "09:20"], "맞교환은 덮지 않음");
+      eq((await sql`select breaks, interviewers from admission.mock_interview_days where legacy_key = ${REF.mid + U(4)}`).map((x) => [x.breaks, x.interviewers]), [[[], []]]);
+      const cmp = await compareYsie(sql, d3);
+      eq([cmp.diffs, cmp.assignment_answers, cmp.notes["넣지 않은 피드백(모양·길이)"]], [{}, 3, 1], "번호로 단 답도 대조 · 모양 틀린 피드백은 차이 아님");
+      await sql`update admission.mock_interview_days set day_date = '2026-12-31' where legacy_key = ${REF.mid + U(1)}`;
+      eq((await compareYsie(sql, d3)).diffs, { "모의면접 날짜": 1 }, "날짜 바뀜을 찾음");
+      await sql`update admission.mock_interview_days set day_date = '2026-11-20' where legacy_key = ${REF.mid + U(1)}`;
+      await sql`delete from admission.mock_interview_days where legacy_key = ${REF.mid + U(4)}`;
+      eq((await compareYsie(sql, d3)).diffs, { "모의면접 날짜 없음": 1 }, "빠진 날짜를 찾음");
+    });
     await t.step("되돌리기: 이 작업이 넣은 줄만 — 사람이 고친 첨삭과 그 학생은 남고, 다른 학생·작업공간 A 자료는 그대로", async () => {
+      await sql`update admission.diagnoses set status = 'archived' where legacy_key = ${REF.basis + U(1)}`;
       await undo(job, URL, true);
       const c1 = await counts();
-      eq([c1.e, c1.ann, c1.mis, c1.mid, c1.ciq, c1.asg, c1.asga, c1.sms, c1.d, c1.sc, c1.pr], [0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+      eq([c1.e, c1.ann, c1.mis, c1.mid, c1.ciq, c1.asg, c1.asga, c1.sms, c1.d, c1.sc, c1.pr], [0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0], "사람이 숨긴 채점은 남김");
       eq([c1.s, c1.t], [1, 1], "사람이 고친 첨삭이 남은 학생은 학생·등록 줄을 남김");
       eq(await others(), { n: 3, a: "가상 A 문구" });
       eq((await sql`select count(*)::int as n from people.student_tracks where student_id = ${wk.id}`)[0].n, 0, "이은 학생의 등록 줄은 지움, 학생은 남김");
       await sql`delete from admission.annotations where legacy_key = ${REF.ann + U(1)}`;
+      await sql`delete from admission.diagnoses where legacy_key = ${REF.basis + U(1)}`;
       await undo(job, URL, true);
       eq(Object.values(await counts()).every((v) => v === 0), true, "남은 것 없음");
       eq(await others(), { n: 3, a: "가상 A 문구" });

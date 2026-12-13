@@ -95,14 +95,26 @@ update admission.mock_interview_days e set school_year = (q.x->>'yr')::int, day_
     end_time = q.x->>'end_time', slot_minutes = (q.x->>'slot_minutes')::int, breaks = array(select jsonb_array_elements_text(q.x->'breaks')),
     interviewers = array(select jsonb_array_elements_text(q.x->'interviewers')), ver = e.ver + 1, updated_at = now()
   from ${SRC_ROWS("mid", "_res")} q join _cu c on c.t = 'mid' and c.id = q.x->>'id' and c.cls = 'fix' where e.id = c.w and e.updated_by = '${BY}';
+-- 칸 고침(날짜 옮김 포함): 한 줄씩(앞 줄이 옮겨 비운 자리를 뒤 줄이 쓸 수 있게). 옮겨 갈 (날짜·시각·면접관) 자리가 차 있거나 날짜가 없으면 고치지 않고
+--   부딪힘으로(두 학생 시각 맞교환 포함 — 덮지 않음, 지문을 적지 않아 다음에 다시 판단). 대조는 원본 값으로 센다
+for v_rec in select e.id as wid, d.id as did, q.x from ${SRC_ROWS("mis", "_res")} q join _cu c on c.t = 'mis' and c.id = q.x->>'id' and c.cls = 'fix'
+    join admission.mock_interview_slots e on e.id = c.w and e.updated_by = '${BY}' join admission.mock_interview_days d on d.legacy_key = '${REF.mid}' || (q.x->>'day_id')
+    order by q.x->>'id' collate "C" loop
+  update admission.mock_interview_slots e set day_id = v_rec.did, slot_time = v_rec.x->>'slot_time', interviewer = v_rec.x->>'interviewer', round = (v_rec.x->>'round')::int,
+      ver = e.ver + 1, updated_at = now()
+    where e.id = v_rec.wid and not exists (select 1 from admission.mock_interview_slots o where o.day_id = v_rec.did and o.slot_time = v_rec.x->>'slot_time'
+      and o.interviewer = v_rec.x->>'interviewer' and o.id <> v_rec.wid);
+end loop;
+with nf as (update _cu c set cls = 'conflict' from ${SRC_ROWS("mis", "_res")} q where c.t = 'mis' and c.id = q.x->>'id' and c.cls = 'fix'
+    and not exists (select 1 from admission.mock_interview_slots e join admission.mock_interview_days d on d.id = e.day_id where e.id = c.w
+      and d.legacy_key = '${REF.mid}' || (q.x->>'day_id') and e.slot_time = q.x->>'slot_time' and e.interviewer = q.x->>'interviewer' and e.round = (q.x->>'round')::int)
+    returning c.id)
+update _res s set oc = 'conflict' from nf where s.t = 'mis' and s.id = nf.id;
 insert into admission.mock_interview_slots (workspace_id, day_id, slot_time, interviewer, student_id, round, created_by, updated_by, created_at, updated_at, legacy_key)
   select '${WS_B}', d.id, q.x->>'slot_time', q.x->>'interviewer', ${SID("q.okey")}, (q.x->>'round')::int, '${BY}', '${BY}',
     coalesce((q.x->>'at')::timestamptz, now()), coalesce((q.x->>'upd')::timestamptz, (q.x->>'at')::timestamptz, now()), '${REF.mis}' || (q.x->>'id')
   from ${SRC_ROWS("mis", "_res")} q join _cu c on c.t = 'mis' and c.id = q.x->>'id' and c.cls = 'add'
     join admission.mock_interview_days d on d.legacy_key = '${REF.mid}' || (q.x->>'day_id') order by d.id, q.x->>'slot_time', q.x->>'id' collate "C" on conflict do nothing;
-update admission.mock_interview_slots e set slot_time = q.x->>'slot_time', interviewer = q.x->>'interviewer', round = (q.x->>'round')::int, ver = e.ver + 1, updated_at = now()
-  from ${SRC_ROWS("mis", "_res")} q join _cu c on c.t = 'mis' and c.id = q.x->>'id' and c.cls = 'fix' where e.id = c.w and e.updated_by = '${BY}'
-    and not exists (select 1 from admission.mock_interview_slots o where o.day_id = e.day_id and o.slot_time = q.x->>'slot_time' and o.interviewer = q.x->>'interviewer' and o.id <> e.id);
 insert into admission.mock_interview_schools (workspace_id, school_year, school_name, actual_date, updated_by, updated_at)
   select '${WS_B}', (q.x->>'yr')::int, q.x->>'school', q.x->>'actual_date', '${BY}', coalesce((q.x->>'at')::timestamptz, now())
   from ${SRC_ROWS("mss", "_res")} q join _cu c on c.t = 'mss' and c.id = q.x->>'id' and c.cls = 'add' order by 2, 3 on conflict do nothing;

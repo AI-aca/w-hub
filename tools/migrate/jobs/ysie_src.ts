@@ -114,7 +114,8 @@ with xr as (
   union all
   select jsonb_build_object('t', 'mid', 'id', o->>'id', 'year_raw', o->>'admission_year', 'yr', ${YR("admission_year").replace(/to_jsonb\(o\)/g, "o")},
     'day_date', o->>'day_date', 'category', coalesce(o->>'category', ''), 'start_time', o->>'start_time', 'end_time', o->>'end_time', 'slot_minutes', o->>'slot_minutes',
-    'breaks', coalesce(o->'breaks', '[]'), 'interviewers', coalesce(o->'interviewers', '[]'), 'at', o->'created_at', 'upd', o->'updated_at')
+    'breaks', case when jsonb_typeof(o->'breaks') = 'array' then o->'breaks' else '[]'::jsonb end,
+    'interviewers', case when jsonb_typeof(o->'interviewers') = 'array' then o->'interviewers' else '[]'::jsonb end, 'at', o->'created_at', 'upd', o->'updated_at')
   from ${OPT_ROWS("public.mock_interview_days")}
   union all
   select jsonb_build_object('t', 'mis', 'id', o->>'id', 'day_id', o->>'day_id', 'slot_time', o->>'slot_time', 'interviewer', coalesce(o->>'interviewer', ''),

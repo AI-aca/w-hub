@@ -173,7 +173,7 @@ const CUR = String.raw`case split_part(m.key, ':', 1)
 /** 되돌리기: 이 프로그램이 넣은 줄만. 사람이 고친 줄·이어 쓴 줄은 남김. 작업공간 A 자료·다른 옮기기 자료는 건드리지 않는다 */
 export const UNDO = String.raw`
 ${UNDO_STATE_PRE(SRC, CUR)}
-create temp table _ud on commit drop as select g.id, g.advice_json is null as clean from admission.diagnoses g where g.legacy_key like '${REF.basis}%';
+create temp table _ud on commit drop as select g.id, (g.advice_json is null and g.status = 'active') as clean from admission.diagnoses g where g.legacy_key like '${REF.basis}%';
 delete from admission.diagnoses where id in (select id from _ud where clean);
 ${UNDO_FILL(SRC, BY)}
 -- 새 표 7개(칸 → 날짜 → 학교·표시 → 공통면접질문 → 공통과제 답 → 공통과제)

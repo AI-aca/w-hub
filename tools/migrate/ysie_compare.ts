@@ -2,9 +2,11 @@
 // W-HUB 쪽은 옮긴 DB 를 읽기 전용으로 읽어 줄마다 비교한다(한 줄도 빠짐없이).
 //   ① 학생: 별칭('ysie' id:<번호>) · 새 학생(이름·학교·센터·연락처, 작업공간 B) · 등록 줄('foreign'·학년도·끝냄) · 입시 칸(담당 선생님·학급·합불·상태·메모·잠금) · 지원학교 · 옛 링크(9~15자)
 //   ② 자소서 저장 이력(학교·라벨·글 sha256·쓴 사람·시각) · ③ 피드백·AI 결과(체크리스트 JSON 글 그대로)·첨삭·답 첨삭(0-based 위치)
-//   ④ 예상질문(종류마다 질문·기준판)·학생 답 · ⑤ 생기부 글자 · 채점 결과(160점 칸 — 근거 JSON 을 W-HUB 계산으로 다시 계산한 값과 같아야 함)
-//   ⑥ 학교별 문항·문자 문구(작업공간 B 키)·지시문(작업공간 B) · ⑦ 공통과제·답·공통면접질문·학교 표시·모의면접 날짜·칸(학생)·학교
+//   ④ 예상질문(종류마다 질문·기준판)·학생 답 · ⑤ 생기부 파일(위치·이름·크기·학생)·글자 · 채점 결과(160점 칸 — 근거 JSON 을 W-HUB 계산으로 다시 계산한 값과 같아야 함)
+//   ⑥ 학교별 문항(공백 포함·문항·세부 항목)·문자 문구(작업공간 B 키)·지시문(작업공간 B) · ⑦ 공통과제·답·공통면접질문·학교 표시·모의면접 날짜·칸(학생)·학교
 //   차이는 유형별 건수로만(이름·글 없음, 예시는 옛 번호 앞 8자리만). 넣지 않은 줄(확인 필요·범위 밖·고아·모양 깨짐)과 사람이 고친 것(따라잡기 부딪힘)은 notes.
+//   넣었어야 할 줄(옮기기 RES 와 같은 규칙으로 고른 줄 — 학생이 옮겨졌고 모양이 맞고 옮긴 학년도 안)이 W-HUB 에 없으면 차이(…없음).
+//   옮긴 학년도 = 성공한 옮기기 실행 기록(core.migration_runs)의 --school-years 를 모두 합친 것.
 // 사용: deno run -A tools/migrate/ysie_compare.ts --source=cli:<옛 ref> --target=cli:<W-HUB ref>   (또는 SOURCE_DB_URL·TARGET_DB_URL)
 import { deepStrictEqual } from "node:assert";
 import postgres from "postgres";
@@ -15,29 +17,37 @@ import { pgOptions } from "./conn.ts";
 import job, { BY, REF, SMS_KEY_B, WS_B } from "./jobs/ysie.ts";
 import { PROMPT_MAP } from "./jobs/ysie_src.ts";
 import { basisOf, resultOf, statusOf } from "./jobs/ysie_derive.ts";
-import { ms } from "./sci_compare.ts";
+import { latestBy, ms } from "./sci_compare.ts";
 
 // deno-lint-ignore no-explicit-any
 type J = any;
 export interface YsieCompare {
   students: number; essays: number; feedback: number; ai: number; annotations: number; iv_annotations: number; interviews: number; answers: number; record_files: number; diags: number;
-  assignments: number; assignment_answers: number; common_questions: number; flags: number; mock_days: number; mock_slots: number; mock_schools: number; values: number;
+  schools: number; assignments: number; assignment_answers: number; common_questions: number; flags: number; mock_days: number; mock_slots: number; mock_schools: number; values: number;
   diffs: Record<string, number>; notes: Record<string, number>; examples: string[];
 }
 const same = (a: unknown, b: unknown) => { try { deepStrictEqual(a, b); return true; } catch { return false; } };
 const fp = async (t: string | null | undefined) => (t == null ? null : [await sha256(t), [...t].length]);
 const yearOf = (v: unknown) => { const m = String(v ?? "").match(/20\d{2}/); return m ? Number(m[0]) : null; };
+const clen = (s: unknown) => [...String(s ?? "")].length;
+const COLORS = ["red", "green", "blue"];
+const quoteOk = (r: J) => COLORS.includes(r.color) && clen(r.quote) >= 1 && clen(r.quote) <= 5000 && clen(r.memo) <= 2000 && /^[0-9]{1,9}$/.test(String(r.occ));
 
 export async function compareYsie(sql: postgres.Sql | postgres.TransactionSql, data: ExtractResult): Promise<YsieCompare> {
   const rows = data.rows as J[], of = (t: string) => rows.filter((r) => r.t === t);
-  const res: YsieCompare = { students: 0, essays: 0, feedback: 0, ai: 0, annotations: 0, iv_annotations: 0, interviews: 0, answers: 0, record_files: 0, diags: 0,
+  const res: YsieCompare = { students: 0, essays: 0, feedback: 0, ai: 0, annotations: 0, iv_annotations: 0, interviews: 0, answers: 0, record_files: 0, diags: 0, schools: 0,
     assignments: 0, assignment_answers: 0, common_questions: 0, flags: 0, mock_days: 0, mock_slots: 0, mock_schools: 0, values: 0, diffs: {}, notes: {}, examples: [] };
   const note = (t: string) => { res.notes[t] = (res.notes[t] ?? 0) + 1; };
   const bad = (where: string, t: string) => { res.diffs[t] = (res.diffs[t] ?? 0) + 1; if (res.examples.length < 30) res.examples.push(`${where} ${t}`); };
   const chk = (where: string, t: string, a: unknown, b: unknown) => { res.values++; if (!same(a, b)) bad(where, t); };
+  /** 넣었어야 할 줄(ok)이 W-HUB 에 없으면 차이, 아니면 넣지 않은 줄(목록) */
+  const gone = (ok: unknown, w: string, what: string, why: string) => { if (ok) bad(w, `${what} 없음`); else note(`넣지 않은 ${what}(${why})`); };
   const [lr] = await sql`select detail->'report'->'catchup' as c from core.migration_runs where detail->>'job' = 'ysie' and result = 'ok' order by id desc limit 1`;
   const held = new Set<string>([...(lr?.c?.conflicts ?? []), ...(lr?.c?.gone_whub ?? [])]);
   const isHeld = (k: string) => { if (!held.has(k)) return false; note("부딪힘(사람이 고친 줄·칸 — 덮지 않음)"); return true; };
+  const years = new Set<number>((await sql`select detail->'opts'->'school_years' as y from core.migration_runs where detail->>'job' = 'ysie' and result = 'ok'`)
+    .flatMap((r) => (Array.isArray(r.y) ? r.y.map(Number) : [])));
+  const inRange = (y: unknown) => typeof y === "number" && years.has(y);
 
   // ① 학생
   const al = new Map((await sql`select source_key, student_id::text as sid from people.student_aliases where source = 'ysie'`).map((r) => [r.source_key as string, r.sid as string]));
@@ -46,7 +56,6 @@ export async function compareYsie(sql: postgres.Sql | postgres.TransactionSql, d
     const sid = al.get("id:" + s.id), w = `학생 ${String(s.id).slice(0, 8)}`;
     if (!sid) { note("넣지 않은 학생(확인 필요·범위 밖)"); continue; }
     res.students++; sidOf.set(s.id, sid);
-    for (const k of [s.id, s.link]) if (k) sidOf.set(k, sid);
     const y = yearOf(s.year_raw);
     const [p] = await sql`select s.workspace_id, s.name, s.school_name, s.student_phone, s.parent_phone, s.created_by, c.name as center, coalesce(c.aliases, '{}') as ca
       from people.students s left join org.centers c on c.id = s.center_id where s.id = ${sid}`;
@@ -75,55 +84,67 @@ export async function compareYsie(sql: postgres.Sql | postgres.TransactionSql, d
     if (s.link_ok) { res.values++; const o = al.get(s.link); if (o !== sid) o ? note("옛 링크 값이 다른 학생 것") : bad(w, "옛 링크 별칭 없음"); if (s.link9) note("9자 옛 링크"); }
     else if (s.link) note("옛 링크 모양 다름(옮기지 않음 — 새 링크를 보냄)");
   }
-  const tidByLink = (l: string) => { const sid = sidOf.get(l); if (!sid) return undefined; for (const s of of("student")) if (sidOf.get(s.id) === sid && tidOf.has(s.id)) return tidOf.get(s.id); };
+  /** 옛 줄의 학생 고리(student_link 또는 학생 번호) → 학생 번호. 옮기기 LK 와 같이 한 학생에만 맞을 때 */
+  const okOf = (l: string) => { if (!l) return null; const c = of("student").filter((s) => s.link === l || s.id === l); return c.length === 1 ? String(c[0].id) : null; };
+  const tidL = (l: string) => { const k = okOf(l); return k ? tidOf.get(k) : undefined; };
 
   // ② 자소서 이력(옛 줄마다 마지막 판)
   const es = new Map((await sql`select distinct on (split_part(legacy_key, '@', 1)) split_part(legacy_key, '@', 1) as k, track_id::int as tid, school_name, question_label, content, writer,
       to_jsonb(saved_at) as at from admission.essays where legacy_key like ${REF.ps + "%"} order by split_part(legacy_key, '@', 1), id desc`).map((r) => [r.k as string, r]));
+  const psOk = (r: J) => !!r.q && clen(r.q) <= 40 && clen(r.v) <= 60 && r.at != null && ["", "학생", "선생님"].includes(r.writer) && clen(r.content) <= 100000;
   for (const r of of("ps")) {
-    const e = es.get(REF.ps + r.id), w = `자소서 ${String(r.id).slice(0, 8)}`;
-    if (!e) { note("넣지 않은 자소서 줄(고아·범위 밖·모양)"); continue; }
+    const e = es.get(REF.ps + r.id), w = `자소서 ${String(r.id).slice(0, 8)}`, tid = tidL(r.link);
     if (isHeld(`ps:${r.id}`)) continue;
+    if (!e) { gone(tid && psOk(r), w, "자소서 줄", "고아·범위 밖·모양"); continue; }
     res.essays++;
-    chk(w, "자소서 칸", [e.tid, e.school_name, e.question_label, e.writer, ms(e.at)], [tidByLink(r.link), r.v, r.q, r.writer, ms(r.at)]);
+    chk(w, "자소서 칸", [e.tid, e.school_name, e.question_label, e.writer, ms(e.at)], [tid, r.v, r.q, r.writer, ms(r.at)]);
     chk(w, "자소서 글", await fp(e.content), await fp(r.content));
   }
-  // ③ 피드백·AI·첨삭·답 첨삭
+  // ③ 피드백(옮기기와 같이: 모양이 맞는 줄 가운데 같은 칸의 가장 늦은 줄)·AI·첨삭·답 첨삭
+  const fbOk = (f: J) => !!f.q && clen(f.q) <= 40 && clen(f.v) <= 60 && f.at != null && clen(f.feedback) <= 20000;
+  const fbIn = latestBy(of("fb").filter(fbOk), (f) => { const tid = tidL(f.link); return tid ? JSON.stringify([tid, f.v, f.q]) : null; });
   for (const r of of("fb")) {
-    const tid = tidByLink(r.link), w = `피드백 ${String(r.id).slice(0, 8)}`;
+    const tid = tidL(r.link), w = `피드백 ${String(r.id).slice(0, 8)}`;
     if (!tid) { note("넣지 않은 피드백(고아·범위 밖)"); continue; }
+    if (!fbOk(r)) { note("넣지 않은 피드백(모양·길이)"); continue; }
+    if (!fbIn.has(r)) { note("같은 칸의 옛 피드백 가운데 옮기지 않은 것"); continue; }
     if (isHeld(`fb:${r.id}`)) continue;
     const [e] = await sql`select feedback, to_jsonb(updated_at) as at from admission.essay_feedback where track_id = ${tid} and school_name = ${r.v} and question_label = ${r.q}`;
     if (!e) { bad(w, "피드백 없음"); continue; }
     res.feedback++; chk(w, "피드백", [await fp(e.feedback), ms(e.at)], [await fp(r.feedback), ms(r.at)]);
   }
-  const byKey = async (tbl: string, ref: string) => new Map((await sql.unsafe(`select x.*, to_jsonb(x)->'created_at' as cat from admission.${tbl} x where x.legacy_key like $1`, [ref + "%"]))
-    .map((r) => [String(r.legacy_key), r]));
+  const byKey = async (tbl: string, ref: string, more = "") =>
+    new Map((await sql.unsafe(`select x.*, to_jsonb(x)->'created_at' as cat${more} from admission.${tbl} x where x.legacy_key like $1`, [ref + "%"])).map((r) => [String(r.legacy_key), r]));
   const ais = await byKey("ai_results", REF.ai);
   for (const r of of("ai")) {
-    const e = ais.get(REF.ai + r.id), w = `AI ${String(r.id).slice(0, 8)}`;
-    if (!e) { note("넣지 않은 AI 결과(모양·고아)"); continue; }
-    res.ai++; chk(w, "AI 결과", [e.kind, e.school_name, e.question_label, ms(e.cat)], [r.kind, r.school, r.label, ms(r.at)]); chk(w, "AI 결과 글(원문)", await fp(e.body), await fp(r.body));
+    const e = ais.get(REF.ai + r.id), w = `AI ${String(r.id).slice(0, 8)}`, tid = tidL(r.link);
+    if (isHeld(`ai:${r.id}`)) continue;
+    if (!e) { gone(tid && r.kind && clen(r.label) >= 1 && clen(r.label) <= 40 && clen(r.school) <= 60 && r.at != null, w, "AI 결과", "모양·고아"); continue; }
+    res.ai++; chk(w, "AI 결과", [Number(e.track_id), e.kind, e.school_name, e.question_label, ms(e.cat)], [tid, r.kind, r.school, r.label, ms(r.at)]);
+    chk(w, "AI 결과 글(원문)", await fp(e.body), await fp(r.body));
   }
   const anns = await byKey("annotations", REF.ann);
   for (const r of of("ann")) {
-    const e = anns.get(REF.ann + r.id), w = `첨삭 ${String(r.id).slice(0, 8)}`;
-    if (!e) { note("넣지 않은 첨삭(고아·모양)"); continue; }
+    const e = anns.get(REF.ann + r.id), w = `첨삭 ${String(r.id).slice(0, 8)}`, tid = tidL(r.link);
     if (isHeld(`ann:${r.id}`)) continue;
-    res.annotations++; chk(w, "첨삭", [e.school_name, e.question_label, e.quote, e.occurrence, e.color, e.memo], [r.v, r.q, r.quote, Number(r.occ), r.color, r.memo]);
+    if (!e) { gone(tid && clen(r.q) >= 1 && clen(r.q) <= 40 && clen(r.v) <= 60 && quoteOk(r) && clen(r.by) <= 20, w, "첨삭", "고아·모양"); continue; }
+    res.annotations++;
+    chk(w, "첨삭", [Number(e.track_id), e.school_name, e.question_label, e.quote, e.occurrence, e.color, e.memo], [tid, r.v, r.q, r.quote, Number(r.occ), r.color, r.memo]);
   }
   const ivs = await byKey("interview_annotations", REF.ivn);
   for (const r of of("ivn")) {
-    const e = ivs.get(REF.ivn + r.id), w = `답 첨삭 ${String(r.id).slice(0, 8)}`;
-    if (!e) { note("넣지 않은 답 첨삭"); continue; }
+    const e = ivs.get(REF.ivn + r.id), w = `답 첨삭 ${String(r.id).slice(0, 8)}`, tid = tidL(r.link);
     if (isHeld(`ivn:${r.id}`)) continue;
+    if (!e) { gone(tid && r.kind && clen(r.title) >= 1 && clen(r.title) <= 1000 && quoteOk(r), w, "답 첨삭", "고아·모양"); continue; }
     res.iv_annotations++;
-    chk(w, "답 첨삭", [e.workspace_id, e.kind, e.question_title, e.quote, e.occurrence, e.color, e.memo], [WS_B, r.kind, r.title, r.quote, Number(r.occ), r.color, r.memo]);
+    chk(w, "답 첨삭", [e.workspace_id, Number(e.track_id), e.kind, e.question_title, e.quote, e.occurrence, e.color, e.memo],
+      [WS_B, tid, r.kind, r.title, r.quote, Number(r.occ), r.color, r.memo]);
   }
-  // ④ 예상질문·답
+  // ④ 예상질문·답(학생·학년도마다 가장 늦은 줄 하나 — 옮기기 RES 와 같음)
+  const iqIn = latestBy(of("iq").filter((r) => clen(r.ps_base) <= 200 && (r.ps != null || r.rec != null)), (r) => { const t = tidL(r.link); return t ? String(t) : null; });
   for (const r of of("iq")) {
-    const tid = tidByLink(r.link), w = `예상질문 ${String(r.id).slice(0, 8)}`, okey = of("student").find((x) => x.link === r.link || x.id === r.link)?.id;
-    if (!tid) { note("넣지 않은 예상질문"); continue; }
+    const tid = tidL(r.link), w = `예상질문 ${String(r.id).slice(0, 8)}`, okey = okOf(r.link);
+    if (!tid || !iqIn.has(r)) { note("넣지 않은 예상질문(고아·범위 밖·빈 줄·같은 학생의 이전 줄)"); continue; }
     for (const [kind, qs] of [["ps", r.ps], ["record", r.rec]] as const) {
       if (!qs || isHeld(`iq:${okey}:${kind}`)) continue;
       const [i] = await sql`select questions_json, base_version, created_by from admission.interviews where track_id = ${tid} and kind = ${kind}`;
@@ -137,21 +158,24 @@ export async function compareYsie(sql: postgres.Sql | postgres.TransactionSql, d
       res.answers++; chk(w, "학생 답", x?.answer, a.answer);
     }
   }
-  // ⑤ 생기부 글자 · 채점 결과(다시 계산)
-  const recs = await byKey("record_files", REF.rec), diags = await byKey("diagnoses", REF.basis);
+  // ⑤ 생기부 파일(옮긴 학생마다 한 줄 — 옛 PDF 위치 또는 글자가 있을 때) · 채점 결과(다시 계산)
+  const recs = await byKey("record_files", REF.rec, ", x.student_id::text as sid, x.file_size::float8 as size"), diags = await byKey("diagnoses", REF.basis, ", x.student_id::text as sid");
   for (const s of of("student")) {
-    const f = recs.get(REF.rec + s.id);
-    if (!f) continue;
+    const f = recs.get(REF.rec + s.id), sid = sidOf.get(s.id), w = `생기부 ${String(s.id).slice(0, 8)}`;
+    if (!tidOf.has(s.id)) continue;
+    const p = of("parsed").filter((x) => okOf(x.link) === String(s.id)).sort((a, b) => (ms(b.at) ?? 0) - (ms(a.at) ?? 0) || (b.id > a.id ? 1 : -1))[0];
+    if (!f) { if (s.rpath || p?.content != null) bad(w, "생기부 파일 줄 없음"); continue; }
     res.record_files++;
-    const p = of("parsed").filter((x) => x.link === s.link || x.link === s.id).sort((a, b) => (ms(b.at) ?? 0) - (ms(a.at) ?? 0) || (b.id > a.id ? 1 : -1))[0];
-    if (!isHeld(`parsed:${s.id}`)) chk(`생기부 ${String(s.id).slice(0, 8)}`, "생기부 글자", await fp(f.parsed_text), await fp(p?.content ?? null));
+    chk(w, "생기부 파일", [f.sid, f.storage_path, f.file_name, f.size], [sid, s.rpath ? `${sid}/legacy-ysie-${s.id}.pdf` : null, s.rpath ? String(s.rpath).replace(/^.*\//, "") : "", Number(s.rsize ?? 0)]);
+    if (!isHeld(`parsed:${s.id}`)) chk(w, "생기부 글자", await fp(f.parsed_text), await fp(p?.content ?? null));
   }
   for (const r of of("basis")) {
     const g = diags.get(REF.basis + r.id), w = `채점 ${String(r.id).slice(0, 8)}`;
-    if (!g) { note("넣지 않은 채점(고아·범위 밖)"); continue; }
     if (isHeld(`basis:${r.id}`)) continue;
+    if (!g) { gone(tidL(r.link), w, "채점", "고아·범위 밖"); continue; }
     res.diags++;
     const b = basisOf(r.details_raw, r.total_raw);
+    chk(w, "채점 학생", g.sid, sidOf.get(okOf(r.link) ?? ""));
     chk(w, "채점 160점 칸", [g.engine, g.total === null ? null : Number(g.total), g.tb_string, g.alert], ["foreign", b.total, b.tb_string, b.alert]);
     chk(w, "채점 근거·보고서", [g.extracted_json, await fp(g.report_md)], [b.details, await fp(r.report)]);
     if (b.score_differs) note("옛 표시 글과 다시 계산한 160점이 다름(목록 score_differs)");
@@ -169,63 +193,78 @@ export async function compareYsie(sql: postgres.Sql | postgres.TransactionSql, d
     const [p] = await sql`select content, created_by from ai.prompts where workspace_id = ${WS_B} and area = 'admission' and key = ${n} order by version desc limit 1`;
     res.values++; if (!p) bad("설정", "지시문 없음"); else if (p.created_by !== BY) note("지시문을 사람이 새로 넣음"); else if (p.content !== r.value) bad("설정", "지시문 글");
   }
-  const sc = set("schools");
-  for (const s of sc?.schools ?? []) {
-    const [e] = await sql`select id from admission.essay_schools where workspace_id = ${WS_B} and school_name = ${s.name} and coalesce(school_year, 0) = ${s.year ?? 0}`;
-    res.values++; if (!e) bad("설정", "학교별 문항 없음");
+  for (const c of set("schools")?.schools ?? []) {
+    const [e] = await sql`select id::int as id, include_spaces, updated_by from admission.essay_schools where workspace_id = ${WS_B} and school_name = ${c.name}
+      and coalesce(school_year, 0) = ${c.year ?? 0}`;
+    if (!e) { bad("학교 설정", "학교별 문항 없음"); continue; }
+    if (e.updated_by !== BY) { note("학교 설정은 사람이 만든 것(덮지 않음)"); continue; }
+    res.schools++;
+    const qs = await sql`select q.label, q.content, q.limit_chars, coalesce((select json_agg(json_build_object('title', d.title, 'limit', d.limit_chars) order by d.sort)
+        from admission.essay_question_details d where d.question_id = q.id), '[]') as details from admission.essay_questions q where q.school_id = ${e.id} order by q.sort`;
+    chk("학교 설정", "학교 문항", [e.include_spaces, qs.map((q) => ({ label: q.label, content: q.content, limit: q.limit_chars, details: q.details }))], [c.spaces, c.questions]);
   }
   // ⑦ 새 표
   for (const a of set("common_assignments")?.asg ?? []) {
+    if (isHeld(`asg:${a.year}:${await md5(a.label)}`)) continue;
     const [e] = await sql`select content, sort from admission.assignments where workspace_id = ${WS_B} and school_year = ${a.year} and label = ${a.label}`;
     if (!e) { bad("공통과제", "공통과제 없음"); continue; }
-    if (isHeld(`asg:${a.year}:${await md5(a.label)}`)) continue;
     res.assignments++; chk(`공통과제 ${a.year}`, "공통과제", [e.content, e.sort], [a.content, a.sort]);
   }
+  const asgaKey = (r: J) => { const k = okOf(r.link), tid = k && tidOf.get(k); return tid ? String(tid) : null; };
+  const asgaIn = latestBy(of("asga").filter((r) => { const k = okOf(r.link), s = of("student").find((x) => String(x.id) === k);
+    return !r.ans_long && s && r.year != null && r.year === yearOf(s.year_raw) && r.answers.length > 0; }), asgaKey);
   for (const r of of("asga")) {
-    const s = of("student").find((x) => x.link === r.link), tid = s ? tidOf.get(s.id) : undefined, w = `공통과제 답 ${String(r.id).slice(0, 8)}`;
-    if (!tid || (s && r.year !== yearOf(s.year_raw)) || r.ans_long) { note("넣지 않은 공통과제 답(고아·범위 밖·학년도 다름·길이)"); continue; }
+    const tid = asgaKey(r), w = `공통과제 답 ${String(r.id).slice(0, 8)}`;
+    if (!tid || !asgaIn.has(r)) { note("넣지 않은 공통과제 답(고아·범위 밖·학년도 다름·길이·빈 답·같은 학생의 이전 줄)"); continue; }
     if (r.ans_single) note("옛 단일 글 답(첫 과제의 답으로)");
     for (const a of r.answers) {
       if (isHeld(`asga:${r.id}:${await md5(a.label)}`)) continue;
-      const [x] = await sql`select answer from admission.assignment_answers where track_id = ${tid} and label = ${a.label}`;
+      const [x] = await sql`select answer from admission.assignment_answers where track_id = ${Number(tid)} and label = ${a.label}`;
       res.assignment_answers++; chk(w, "공통과제 답", x?.answer, a.answer);
     }
   }
-  const okYear = (r: J) => !r.bad;
+  const okFree = (r: J) => !r.bad && inRange(r.year);
   const ciqs = await byKey("common_interview_questions", REF.ciq);
-  for (const r of of("ciq").filter(okYear)) {
-    const e = ciqs.get(REF.ciq + r.id);
-    if (!e) { note("넣지 않은 공통면접질문(범위 밖)"); continue; }
+  for (const r of of("ciq")) {
+    const e = ciqs.get(REF.ciq + r.id), w = `공통면접질문 ${String(r.id).slice(0, 8)}`;
     if (isHeld(`ciq:${r.id}`)) continue;
-    res.common_questions++; chk(`공통면접질문 ${String(r.id).slice(0, 8)}`, "공통면접질문", [e.workspace_id, e.school_year, e.school_name, e.sort_order, e.question], [WS_B, r.year, r.school, Number(r.sort), r.question]);
+    if (!e) { gone(okFree(r), w, "공통면접질문", "모양·범위 밖"); continue; }
+    res.common_questions++; chk(w, "공통면접질문", [e.workspace_id, e.school_year, e.school_name, e.sort_order, e.question], [WS_B, r.year, r.school, Number(r.sort), r.question]);
   }
   for (const [t, tbl, col, label] of [["cif", "common_interview_flags", "exclude_common", "학교 표시"], ["mss", "mock_interview_schools", "actual_date", "모의면접 학교"]] as const) {
-    for (const r of of(t).filter(okYear)) {
-      const [e] = await sql.unsafe(`select ${col} as v from admission.${tbl} where workspace_id = $1 and school_year = $2 and school_name = $3`, [WS_B, r.year, r.school]);
-      if (!e) { note(`넣지 않은 ${label}(범위 밖)`); continue; }
+    for (const r of of(t)) {
+      const w = `${label} ${String(r.id).slice(0, 8)}`;
       if (isHeld(`${t}:${r.id}`)) continue;
+      const [e] = okFree(r)
+        ? await sql.unsafe(`select ${col} as v, updated_by from admission.${tbl} where workspace_id = $1 and school_year = $2 and school_name = $3`, [WS_B, r.year, r.school]) : [];
+      if (!e) { gone(okFree(r), w, label, "모양·범위 밖"); continue; }
+      if (e.updated_by !== BY) { note(`${label}은 사람이 먼저 만든 것(덮지 않음)`); continue; }
       if (t === "cif") res.flags++; else res.mock_schools++;
-      chk(`${label} ${String(r.id).slice(0, 8)}`, label, String(e.v), String(r.val));
+      chk(w, label, String(e.v), String(r.val));
     }
   }
-  const days = await byKey("mock_interview_days", REF.mid);
-  for (const r of of("mid").filter(okYear)) {
-    const e = days.get(REF.mid + r.id);
-    if (!e) { note("넣지 않은 모의면접 날짜(범위 밖)"); continue; }
+  const days = await byKey("mock_interview_days", REF.mid, ", x.day_date::text as dd");
+  const dayOk = new Set(of("mid").filter(okFree).map((r) => String(r.id)));
+  for (const r of of("mid")) {
+    const e = days.get(REF.mid + r.id), w = `모의면접 날짜 ${String(r.id).slice(0, 8)}`;
     if (isHeld(`mid:${r.id}`)) continue;
+    if (!e) { gone(dayOk.has(String(r.id)), w, "모의면접 날짜", "모양·범위 밖"); continue; }
     res.mock_days++;
-    chk(`모의면접 날짜 ${String(r.id).slice(0, 8)}`, "모의면접 날짜", [e.workspace_id, e.school_year, e.category, e.start_time, e.end_time, e.slot_minutes, e.breaks, e.interviewers],
-      [WS_B, r.year, r.category, r.start_time, r.end_time, Number(r.slot_minutes), r.breaks, r.interviewers]);
+    chk(w, "모의면접 날짜", [e.workspace_id, e.school_year, e.dd, e.category, e.start_time, e.end_time, e.slot_minutes, e.breaks, e.interviewers],
+      [WS_B, r.year, r.day_date, r.category, r.start_time, r.end_time, Number(r.slot_minutes), r.breaks, r.interviewers]);
   }
   const slots = await byKey("mock_interview_slots", REF.mis);
   for (const r of of("mis")) {
-    const e = slots.get(REF.mis + r.id);
-    if (!e) { note("넣지 않은 모의면접 칸(고아·날짜 없음·모양·같은 칸)"); continue; }
+    const e = slots.get(REF.mis + r.id), w = `모의면접 칸 ${String(r.id).slice(0, 8)}`, d = days.get(REF.mid + r.day_id), sid = sidOf.get(okOf(r.link) ?? "");
     if (isHeld(`mis:${r.id}`)) continue;
+    if (!e) {
+      const want = !!tidL(r.link) && !r.bad && dayOk.has(String(r.day_id)) && !!d;
+      const taken = want && (await sql`select 1 from admission.mock_interview_slots where day_id = ${d.id} and slot_time = ${r.slot_time} and interviewer = ${r.interviewer}`).length > 0;
+      if (taken) note("같은 칸이 W-HUB 에 이미 있어 넣지 않은 모의면접 칸(목록 exists)"); else gone(want, w, "모의면접 칸", "고아·날짜 없음·모양");
+      continue;
+    }
     res.mock_slots++;
-    const d = days.get(REF.mid + r.day_id);
-    chk(`모의면접 칸 ${String(r.id).slice(0, 8)}`, "모의면접 칸", [String(e.day_id), e.slot_time, e.interviewer, String(e.student_id), e.round],
-      [String(d?.id), r.slot_time, r.interviewer, sidOf.get(r.link), Number(r.round)]);
+    chk(w, "모의면접 칸", [String(e.day_id), e.slot_time, e.interviewer, String(e.student_id), e.round], [String(d?.id), r.slot_time, r.interviewer, sid, Number(r.round)]);
   }
   for (const r of of("sq")) note(`옛 문항 표(대응 표 없음 — 옮기지 않음) ${r.t}`);
   return res;
