@@ -3,6 +3,7 @@
 //   ① 학생: 별칭('ysie' id:<번호>) · 새 학생(이름·학교·센터·연락처, 작업공간 B) · 등록 줄('foreign'·학년도·끝냄) · 입시 칸(담당 선생님·학급·합불·상태·메모·잠금) · 지원학교 · 옛 링크(9~15자)
 //   ② 자소서 저장 이력(학교·라벨·글 sha256·쓴 사람·시각) · ③ 피드백·AI 결과(체크리스트 JSON 글 그대로)·첨삭·답 첨삭(0-based 위치)
 //   ④ 예상질문(종류마다 질문·기준판)·학생 답 · ⑤ 생기부 파일(위치·이름·크기·학생)·글자 · 채점 결과(160점 칸 — 근거 JSON 을 W-HUB 계산으로 다시 계산한 값과 같아야 함)
+//     · 입학요강 파일 줄(작업공간 B·종류 guide·학교·이름·크기·위치 — 7-C-2. 파일 내용은 record_files_copy.ts --job=ysie 가 크기·sha256 으로 대조)
 //   ⑥ 학교별 문항(공백 포함·문항·세부 항목)·문자 문구(작업공간 B 키)·지시문(작업공간 B) · ⑦ 공통과제·답·공통면접질문·학교 표시·모의면접 날짜·칸(학생)·학교
 //   차이는 유형별 건수로만(이름·글 없음, 예시는 옛 번호 앞 8자리만). 넣지 않은 줄(확인 필요·범위 밖·고아·모양 깨짐)과 사람이 고친 것(따라잡기 부딪힘)은 notes.
 //   넣었어야 할 줄(옮기기 RES 와 같은 규칙으로 고른 줄 — 학생이 옮겨졌고 모양이 맞고 옮긴 학년도 안)이 W-HUB 에 없으면 차이(…없음).
@@ -16,14 +17,14 @@ import { assertDifferent, assertWhub, explain, extract, resolveTarget } from "./
 import { pgOptions } from "./conn.ts";
 import job, { BY, REF, SMS_KEY_B, WS_B } from "./jobs/ysie.ts";
 import { PROMPT_MAP } from "./jobs/ysie_src.ts";
-import { basisOf, resultOf, statusOf } from "./jobs/ysie_derive.ts";
+import { basisOf, OLD_MAT_BUCKET, resultOf, statusOf } from "./jobs/ysie_derive.ts";
 import { latestBy, ms } from "./sci_compare.ts";
 
 // deno-lint-ignore no-explicit-any
 type J = any;
 export interface YsieCompare {
   students: number; essays: number; feedback: number; ai: number; annotations: number; iv_annotations: number; interviews: number; answers: number; record_files: number; diags: number;
-  schools: number; assignments: number; assignment_answers: number; common_questions: number; flags: number; mock_days: number; mock_slots: number; mock_schools: number; values: number;
+  schools: number; materials: number; assignments: number; assignment_answers: number; common_questions: number; flags: number; mock_days: number; mock_slots: number; mock_schools: number; values: number;
   diffs: Record<string, number>; notes: Record<string, number>; examples: string[];
 }
 const same = (a: unknown, b: unknown) => { try { deepStrictEqual(a, b); return true; } catch { return false; } };
@@ -35,7 +36,7 @@ const quoteOk = (r: J) => COLORS.includes(r.color) && clen(r.quote) >= 1 && clen
 
 export async function compareYsie(sql: postgres.Sql | postgres.TransactionSql, data: ExtractResult): Promise<YsieCompare> {
   const rows = data.rows as J[], of = (t: string) => rows.filter((r) => r.t === t);
-  const res: YsieCompare = { students: 0, essays: 0, feedback: 0, ai: 0, annotations: 0, iv_annotations: 0, interviews: 0, answers: 0, record_files: 0, diags: 0, schools: 0,
+  const res: YsieCompare = { students: 0, essays: 0, feedback: 0, ai: 0, annotations: 0, iv_annotations: 0, interviews: 0, answers: 0, record_files: 0, diags: 0, schools: 0, materials: 0,
     assignments: 0, assignment_answers: 0, common_questions: 0, flags: 0, mock_days: 0, mock_slots: 0, mock_schools: 0, values: 0, diffs: {}, notes: {}, examples: [] };
   const note = (t: string) => { res.notes[t] = (res.notes[t] ?? 0) + 1; };
   const bad = (where: string, t: string) => { res.diffs[t] = (res.diffs[t] ?? 0) + 1; if (res.examples.length < 30) res.examples.push(`${where} ${t}`); };
@@ -179,6 +180,15 @@ export async function compareYsie(sql: postgres.Sql | postgres.TransactionSql, d
     chk(w, "채점 160점 칸", [g.engine, g.total === null ? null : Number(g.total), g.tb_string, g.alert], ["foreign", b.total, b.tb_string, b.alert]);
     chk(w, "채점 근거·보고서", [g.extracted_json, await fp(g.report_md)], [b.details, await fp(r.report)]);
     if (b.score_differs) note("옛 표시 글과 다시 계산한 160점이 다름(목록 score_differs)");
+  }
+  const mats = new Map((await sql`select legacy_key, workspace_id, kind, school_name, file_name, file_size::float8 as size, storage_bucket, storage_path
+    from admission.materials where legacy_key like ${REF.mat + "%"}`).map((r) => [r.legacy_key as string, r]));
+  for (const o of of("obj").filter((x) => x.bucket === OLD_MAT_BUCKET)) {
+    const x = mats.get(REF.mat + o.id), w = `입학요강 ${String(o.id).slice(0, 8)}`;
+    if (!x) { gone(!o.folder && o.pdf && o.kind === "guide" && clen(o.dname) <= 200, w, "입학요강", "옛 목록에 안 보임·종류·길이"); continue; }
+    res.materials++;
+    chk(w, "입학요강 칸", [x.workspace_id, x.kind, x.school_name, x.file_name, x.size, x.storage_bucket, x.storage_path],
+      [WS_B, "guide", o.school, o.dname, Number(o.size), "materials", `legacy-ysie-${o.id}.pdf`]);
   }
   // ⑥ 설정
   const set = (k: string) => of("set").find((x) => x.key === k && !x.dup && !x.tie);

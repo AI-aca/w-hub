@@ -2,13 +2,16 @@
 // 옛 표 17개 모양(문서 p7c 2절)을 지어낸 가상 자료로 흉내 낸다(실제 학생·학교·글 없음). 옛 표는 시험 DB 의 public 스키마에 잠깐 만들고 끝에 지운다.
 // 센터 이름은 적지 않고 시험 DB 의 작업공간 B 센터를 읽어 쓴다(공개 저장소).
 //   17개 표 전체 옮기기 · 9자 옛 링크 · 채점 160점 다시 계산(total·tb_string·alert) · 고아 줄 건너뛰기 · 문자 문구 작업공간 A 키 그대로 · 두 번 넣기(줄 수 그대로) ·
-//   따라잡기(새 줄만 넣고 사람이 고친 줄은 덮지 않음) · 전수 대조 차이 0 · 되돌리기 뒤 다른 학생·작업공간 A 자료 그대로
+//   따라잡기(새 줄만 넣고 사람이 고친 줄은 덮지 않음) · 전수 대조 차이 0 · 되돌리기 뒤 다른 학생·작업공간 A 자료 그대로 ·
+//   입학요강 파일 줄(7-C-2, 옛 입학요강 목록에 보이던 것만) · 저장소 파일 복사(record_files_copy --job=ysie, 가짜 저장소 — 미리 보기·복사·크기·sha256·두 번째 건너뜀·다른 파일 감지·작업공간 A 파일 그대로)
 import { deepStrictEqual, ok, rejects } from "node:assert";
 import postgres from "postgres";
 import { extract, load, preview, schoolYearsOpt, undo } from "../../tools/migrate/run.ts";
 import job, { BY, REF, SMS_KEY_B } from "../../tools/migrate/jobs/ysie.ts";
-import { assignmentsOf, asgAnswersOf, basisOf, YSIE_LINK_RE } from "../../tools/migrate/jobs/ysie_derive.ts";
+import { assignmentsOf, asgAnswersOf, basisOf, matOf, YSIE_LINK_RE } from "../../tools/migrate/jobs/ysie_derive.ts";
 import { compareYsie } from "../../tools/migrate/ysie_compare.ts";
+import { copyFiles, FILE_JOBS, pairsOf, sha256Bytes, unlinkedOf } from "../../tools/migrate/record_files_copy.ts";
+import { FAKE_KEY, serveStorage } from "../server/fake_storage.ts";
 
 const URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 const sql = postgres(URL, { prepare: false, max: 1, onnotice: () => {} });
@@ -26,6 +29,10 @@ const DET_A = { englishGrades: { "2-1": "A", "2-2": "B", "3-1": "A", "3-2": "A" 
 const DET_B = { englishGrades: { "2-1": "A", "2-2": "A", "3-1": "A", "3-2": "A" } };
 const Q = [{ qNum: "1", mainCategory: "가상 대분류", subCategory: "가상 중분류", subTitle: "가상 소제목", mainQuestion: "가상 질문", intention: "", tailQuestions: [] }];
 const one = async (q: string) => (await sql.unsafe(q))[0];
+/** 옛 입학요강 파일 이름: 한글이 남으면 ENC_(base64url), 아니면 영문 줄임(가상 학교 줄임 haneul_fl 은 W-HUB 가 모름 → 영문이 남음) */
+const ENC_B = "ENC_" + btoa(String.fromCharCode(...new TextEncoder().encode(`별빛국제고 입학요강 ${FUT}.pdf`))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") + ".pdf";
+const LATIN = `haneul_fl_admission_${FUT}.pdf`;
+const MAT_BUCKETS = "bucket_id in ('student_records', 'school_materials')";
 /** 이 작업이 넣은 줄 수(표마다) */
 const counts = () => one(`select (select count(*) from admission.essays where legacy_key like 'ysie.%')::int e, (select count(*) from people.students where created_by = '${BY}')::int s,
   (select count(*) from people.student_aliases where source = 'ysie')::int a, (select count(*) from people.student_tracks where created_by = '${BY}')::int t,
@@ -38,7 +45,8 @@ const counts = () => one(`select (select count(*) from admission.essays where le
   (select count(*) from admission.assignments where legacy_key like 'ysie.%')::int asg, (select count(*) from admission.assignment_answers where legacy_key like 'ysie.%')::int asga,
   (select count(*) from admission.common_interview_questions where legacy_key like 'ysie.%')::int ciq, (select count(*) from admission.common_interview_flags where updated_by = '${BY}')::int cif,
   (select count(*) from admission.mock_interview_days where legacy_key like 'ysie.%')::int mid, (select count(*) from admission.mock_interview_slots where legacy_key like 'ysie.%')::int mis,
-  (select count(*) from admission.mock_interview_schools where updated_by = '${BY}')::int mss, (select count(*) from core.settings where key = '${SMS_KEY_B}')::int sms`);
+  (select count(*) from admission.mock_interview_schools where updated_by = '${BY}')::int mss, (select count(*) from core.settings where key = '${SMS_KEY_B}')::int sms,
+  (select count(*) from admission.materials where legacy_key like 'ysie.%')::int m`);
 
 const DROP = `drop table if exists public.students, public.personal_statements, public.teacher_feedbacks, public.ai_feedback_history, public.ps_annotations, public.interview_practice,
   public.iv_annotations, public.parsed_records, public.record_basis, public.settings, public.common_assignments_answers, public.interview_common_questions,
@@ -78,7 +86,7 @@ async function setSource(cen: string) {
     create table public.app_secrets (key text primary key, value text);
     create schema if not exists storage;
     create table if not exists storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, metadata jsonb, created_at timestamptz default now());
-    delete from storage.objects where bucket_id = 'student_records';`);
+    delete from storage.objects where ${MAT_BUCKETS};`);
   await sql`insert into public.app_secrets values ('gasang_key', '가상 비밀값')`;
   const rl = (p: string) => `https://old.example/storage/v1/object/public/student_records/${p}`;
   await sql`insert into public.students (id, student_link, student_name, school, center_name, parent_contact, student_contact, admission_year, target_school, teacher, class_group,
@@ -127,7 +135,9 @@ async function setSource(cen: string) {
     (${U(2)}, ${U(1)}, '09:20', '면접관B', ${LINK.b}, 2, ${T(46)}, ${T(46)}), (${U(3)}, ${U(2)}, '09:00', '면접관A', ${LINK.a}, 1, ${T(47)}, ${T(47)}),
     (${U(4)}, ${U(1)}, '09:00', '면접관B', 'ghostlink07', 1, ${T(48)}, ${T(48)})`;
   await sql`insert into public.mock_interview_schools values (${String(FUT)}, '별빛국제고', '가상 11월 30일', ${T(49)})`;
-  await sql`insert into storage.objects (bucket_id, name, metadata) values ('student_records', 'gasang/a.pdf', '{"size": 7}')`;
+  await sql`insert into storage.objects (bucket_id, name, metadata) values ('student_records', 'gasang/a.pdf', '{"size": 7}'), ('school_materials', ${ENC_B}, '{"size": 9}'),
+    ('school_materials', ${LATIN}, '{"size": 8}'), ('school_materials', ${`gasang_exam_${FUT}.pdf`}, '{"size": 6}'), ('school_materials', 'readme.txt', '{"size": 1}'),
+    ('school_materials', 'old/x_admission.pdf', '{"size": 3}')`;
 }
 
 Deno.test("외고·국제고 → W-HUB 입시 옮기기(7-C)", async (t) => {
@@ -149,7 +159,7 @@ Deno.test("외고·국제고 → W-HUB 입시 옮기기(7-C)", async (t) => {
     const data = await extract(job, URL);
     await t.step("원본 17개 표 읽기(비밀 표는 읽지 않음) · 대조값", () => {
       const n = Object.fromEntries(Object.entries(data.check).filter(([k]) => !k.startsWith("fp_")));
-      eq(n, { rows: 47, student: 7, ps: 6, fb: 4, ai: 2, ann: 2, ivn: 2, iq: 1, parsed: 1, basis: 2, set: 6, obj: 1, asga: 3, ciq: 2, cif: 1, mid: 2, mis: 4, mss: 1, sq: 0 });
+      eq(n, { rows: 52, student: 7, ps: 6, fb: 4, ai: 2, ann: 2, ivn: 2, iq: 1, parsed: 1, basis: 2, set: 6, obj: 6, asga: 3, ciq: 2, cif: 1, mid: 2, mis: 4, mss: 1, sq: 0 });
       ok(!JSON.stringify(data.rows).includes("가상 비밀값"), "app_secrets 를 읽지 않음");
     });
     await t.step("derive: 9자 링크 · 160점 다시 계산 · 공통과제 두 형식", () => {
@@ -161,6 +171,9 @@ Deno.test("외고·국제고 → W-HUB 입시 옮기기(7-C)", async (t) => {
       eq(assignmentsOf(JSON.stringify([{ year: "2027", content: "가상 옛 단일" }])).asg, [{ year: 2027, label: "공통과제", content: "가상 옛 단일", sort: 1 }]);
       eq(asgAnswersOf("가상 옛 글", "과제1").answers, [{ label: "과제1", answer: "가상 옛 글" }]);
       eq(asgAnswersOf(JSON.stringify({ 과제1: "가", 과제2: "" }), "과제1").answers, [{ label: "과제1", answer: "가" }], "빈 답은 옮기지 않음");
+      eq(matOf(ENC_B, ["하늘외고", "별빛국제고"]), { pdf: true, folder: false, dname: `별빛국제고 입학요강 ${FUT}.pdf`, kind: "guide", school: "별빛국제고", name_latin: false });
+      eq(matOf(LATIN, ["별빛국제고"]), { pdf: true, folder: false, dname: `haneul fl 입학전형 ${FUT}.pdf`, kind: "guide", school: "", name_latin: true });
+      eq([matOf(`gasang_exam_${FUT}.pdf`, []).kind, matOf("old/x_admission.pdf", []).folder], ["exam", true]);
     });
     const before = await counts();
     await t.step("미리 보기: 쓰지 않음 · 9자 링크 · 고아 줄 · 동명이인 · 범위 밖(옛 번호·까닭만)", async () => {
@@ -171,6 +184,9 @@ Deno.test("외고·국제고 → W-HUB 입시 옮기기(7-C)", async (t) => {
       eq([p.rows.fb, p.rows.ann, p.rows.ps], [{ in: 1, orphan: 3 }, { in: 1, orphan: 1 }, { in: 3, orphan: 1, skip_range: 1, review_dup: 1 }]);
       eq([p.rows.mis, p.rows.mid, p.rows.asga], [{ in: 2, no_day: 1, orphan: 1 }, { in: 1, bad_value: 1 }, { in: 2, orphan: 1 }]);
       eq(p.rows.set, { in: 4, not_moved: 2 });
+      eq(p.rows.obj, { ref: 1, in: 2, not_guide: 1, not_pdf: 1, in_folder: 1 }, "입학요강: 옛 목록에 보이던 것만(기출·PDF 아님·폴더 안은 옮기지 않음)");
+      eq(p.materials, { in: 2, bytes: 17, no_school: 1, name_latin: 1 });
+      ok(p.review.some((v: J) => v.kind === "obj" && v.reason === "name_latin"));
       eq(p.score, { scored: 2, alert: 1, differs: 1 });
       ok(!NAMES.some((n) => JSON.stringify(p).includes(n)), "미리 보기에 이름·글 없음");
     });
@@ -180,7 +196,10 @@ Deno.test("외고·국제고 → W-HUB 입시 옮기기(7-C)", async (t) => {
     });
     await t.step("넣기: 17개 표 → W-HUB · 대조 차이 0", async () => {
       await load(job, URL, data, { apply: true, runBy: "test", opts });
-      eq(await counts(), { e: 3, s: 3, a: 7, t: 4, p: 4, tg: 3, fb: 1, ai: 2, ann: 1, iv: 2, iq: 1, f: 1, d: 2, sc: 2, pr: 1, ac: 2, asg: 2, asga: 2, ciq: 2, cif: 1, mid: 1, mis: 2, mss: 1, sms: 1 });
+      eq(await counts(), { e: 3, s: 3, a: 7, t: 4, p: 4, tg: 3, fb: 1, ai: 2, ann: 1, iv: 2, iq: 1, f: 1, d: 2, sc: 2, pr: 1, ac: 2, asg: 2, asga: 2, ciq: 2, cif: 1, mid: 1, mis: 2, mss: 1, sms: 1, m: 2 });
+      eq((await sql`select workspace_id, kind, school_name, file_name, storage_bucket from admission.materials where legacy_key like 'ysie.%'`)
+        .map((r) => [r.workspace_id, r.kind, r.school_name, r.file_name, r.storage_bucket]).sort((a, b) => (a[3] < b[3] ? -1 : 1)),
+        [["yonsei", "guide", "", `haneul fl 입학전형 ${FUT}.pdf`, "materials"], ["yonsei", "guide", "별빛국제고", `별빛국제고 입학요강 ${FUT}.pdf`, "materials"]]);
       const [al] = await sql`select student_id::text from people.student_aliases where source = 'ysie' and source_key = ${LINK.a}`;
       ok(al, "9자 옛 링크를 별칭으로");
       const [p] = await sql`select p.teacher_name, p.class_group, p.essay_teacher_lock, p.result_1st, t.track, s.workspace_id from admission.profiles p
@@ -199,13 +218,54 @@ Deno.test("외고·국제고 → W-HUB 입시 옮기기(7-C)", async (t) => {
       eq((await sql`select value from core.settings where key = ${SMS_KEY_B}`)[0].value, "가상 외고 문구");
       eq((await others()).a, "가상 A 문구", "작업공간 A 문자 문구 키를 덮지 않음");
       const cmp = await compareYsie(sql, data);
-      eq([cmp.diffs, cmp.students, cmp.essays, cmp.diags, cmp.mock_slots, cmp.assignment_answers], [{}, 4, 3, 2, 2, 2]);
+      eq([cmp.diffs, cmp.students, cmp.essays, cmp.diags, cmp.mock_slots, cmp.assignment_answers, cmp.materials], [{}, 4, 3, 2, 2, 2, 2]);
     });
     await t.step("두 번 넣기: 줄 수 그대로 · 따라잡기 '그대로'만", async () => {
       const c0 = await counts();
       const r = await load(job, URL, data, { apply: true, runBy: "test", opts }) as J;
       eq(await counts(), c0);
       eq(Object.keys(r.report.catchup.total), ["same"]);
+      eq([r.report.materials, r.report.old_gone.mat], [2, 0]);
+    });
+    await t.step("저장소 파일(--job=ysie): 미리 보기 무쓰기 · 생기부 1·입학요강 2 복사(크기·sha256) · 두 번째는 건너뜀 · 다른 파일은 덮지 않고 감지 · 작업공간 A 파일 그대로", async () => {
+      const port = () => { const l = Deno.listen({ port: 0 }); const p = (l.addr as Deno.NetAddr).port; l.close(); return p; };
+      const enc = (s: string) => new TextEncoder().encode(s), rules = FILE_JOBS.ysie.rules;
+      const [wm] = await sql`insert into admission.materials (workspace_id, kind, school_name, file_name, storage_bucket, storage_path, file_size, legacy_key, created_by)
+        values ('weiz', 'guide', '', '가상 A 요강.pdf', 'materials', 'legacy-sci-gasang.pdf', 6, 'sci.mat:gasang', 'test-human') returning id`;
+      const oldS = serveStorage(port()), newS = serveStorage(port()), newD = serveStorage(port());
+      try {
+        for (const [k, v] of [["student_records/gasang/a.pdf", "%PDF-1x"], ["student_records/gasang/orphan.pdf", "%PDF-1"], [`school_materials/${ENC_B}`, "%PDF-1.7x"],
+          [`school_materials/${LATIN}`, "%PDF-1.7 가상"], [`school_materials/gasang_exam_${FUT}.pdf`, "%PDF-1"], ["school_materials/readme.txt", "x"], ["school_materials/extra.pdf", "%PDF-1"]]) {
+          oldS.files.set(k, enc(v));
+        }
+        const weiz: [string, string][] = [[`records/${U(900)}/legacy-sci-a.pdf`, "%PDF-A 가상"], ["materials/legacy-sci-gasang.pdf", "%PDF-A"]];
+        for (const s of [newS, newD]) for (const [k, v] of weiz) s.files.set(k, enc(v));
+        const src = { url: oldS.url, key: FAKE_KEY }, dst = { url: newS.url, key: FAKE_KEY }, pairs = await pairsOf(sql, data, rules);
+        eq(pairs.map((p) => p.kind).sort(), ["생기부", "입학요강", "입학요강"]);
+        ok(pairs.every((p) => p.to[1].includes("legacy-ysie-")), "작업공간 A 줄은 짝이 아님");
+        eq(await unlinkedOf(data, src, rules), { student_records: 1, school_materials: 1 });
+        const k = await copyFiles(pairs, src, dst, false);
+        eq([k.missing, k.copied, newS.files.size], [3, 0, 2], "미리 보기는 아무것도 올리지 않음");
+        const c = await copyFiles(pairs, src, dst, true);
+        eq([c.copied, c.verified, c.size_note, c.failed, c.differs, c.old_missing], [3, 3, 1, 0, 0, 0], JSON.stringify(c));
+        for (const p of pairs) {
+          const a = oldS.files.get(`${p.from[0]}/${p.from[1]}`)!, b = newS.files.get(`${p.to[0]}/${p.to[1]}`)!;
+          eq([b.length, await sha256Bytes(b)], [a.length, await sha256Bytes(a)], "크기·sha256 같음");
+        }
+        eq([...newS.files.keys()].filter((x) => x.startsWith("materials/legacy-ysie-")).length, 2);
+        const again = await copyFiles(pairs, src, dst, true);
+        eq([again.same, again.copied], [3, 0], "두 번째는 같은 파일이라 건너뜀");
+        const mt = pairs.find((p) => p.kind === "입학요강")!.to;
+        newD.files.set(`${mt[0]}/${mt[1]}`, enc("%PDF-1 가상 다른 파일"));
+        const d = await copyFiles(pairs, src, { url: newD.url, key: FAKE_KEY }, true);
+        eq([d.differs, d.copied, d.failed], [1, 2, 0], JSON.stringify(d));
+        eq(new TextDecoder().decode(newD.files.get(`${mt[0]}/${mt[1]}`)), "%PDF-1 가상 다른 파일", "다른 파일은 덮지 않음");
+        for (const s of [newS, newD]) for (const [k2, v] of weiz) eq(new TextDecoder().decode(s.files.get(k2)), v, "작업공간 A 파일 그대로");
+        ok(![...newS.files.keys()].some((x) => x.includes("gasang_exam") || x.includes("readme") || x.includes("extra")), "옮기지 않는 파일은 올리지 않음");
+      } finally {
+        await oldS.close(); await newS.close(); await newD.close();
+        await sql`delete from admission.materials where id = ${wm.id}`;
+      }
     });
     await t.step("따라잡기: 새 옛 줄만 넣고 사람이 고친 줄은 덮지 않음", async () => {
       await sql`insert into public.personal_statements (id, student_link, question_no, version_label, content, updated_at, writer) values
@@ -213,10 +273,14 @@ Deno.test("외고·국제고 → W-HUB 입시 옮기기(7-C)", async (t) => {
       await sql`insert into public.mock_interview_slots values (${U(5)}, ${U(1)}, '09:20', '면접관A', ${LINK.a}, 2, ${T(51)}, ${T(51)})`;
       await sql`update public.ps_annotations set memo = '가상 옛 쪽 고침' where id = ${U(1)}`;
       await sql`update public.mock_interview_days set category = '가상구분둘' where id = ${U(1)}`;
+      await sql`insert into storage.objects (bucket_id, name, metadata) values ('school_materials', ${`gasang_admission_${FUT}_new.pdf`}, '{"size": 4}')`;
+      await sql`update admission.materials set school_name = '하늘외고' where legacy_key like 'ysie.mat:%' and school_name = ''`;
       await sql`update admission.annotations set memo = '가상 사람 고침', updated_at = now() + interval '1 second' where legacy_key = ${REF.ann + U(1)}`;
       const c0 = await counts(), d2 = await extract(job, URL);
       const r = await load(job, URL, d2, { apply: true, runBy: "test", opts }) as J;
-      eq(await counts(), { ...c0, e: c0.e + 1, mis: c0.mis + 1 }, "새 줄 2개만");
+      eq(await counts(), { ...c0, e: c0.e + 1, mis: c0.mis + 1, m: c0.m + 1 }, "새 줄 2개 + 새 입학요강 1개만");
+      eq((await sql`select count(*)::int as n from admission.materials where legacy_key like 'ysie.mat:%' and school_name = '하늘외고'`)[0].n, 1, "사람이 고친 학교는 덮지 않음");
+      await sql`update admission.materials set school_name = '' where legacy_key like 'ysie.mat:%' and school_name = '하늘외고'`;
       eq([r.report.catchup.by_type.ps.add, r.report.catchup.by_type.mis.add, r.report.catchup.by_type.ann.conflict, r.report.catchup.by_type.mid.fix], [1, 1, 1, 1]);
       eq((await sql`select category, ver from admission.mock_interview_days where legacy_key = ${REF.mid + U(1)}`).map((x) => [x.category, x.ver]), [["가상구분둘", 2]],
         "손대지 않은 날짜는 옛 새 값으로 고침(ver 올림)");
@@ -266,7 +330,7 @@ Deno.test("외고·국제고 → W-HUB 입시 옮기기(7-C)", async (t) => {
     });
   } finally {
     await sql.unsafe(DROP);
-    await sql`delete from storage.objects where bucket_id = 'student_records'`;
+    await sql.unsafe(`delete from storage.objects where ${MAT_BUCKETS}`);
     await sql`delete from people.students where id in (${wa.id}, ${wb.id}, ${wk.id})`;
     await sql`delete from core.migration_rows where job = 'ysie'`;
     await sql`delete from core.migration_runs where detail->>'job' = 'ysie'`;

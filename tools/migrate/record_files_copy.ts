@@ -1,6 +1,7 @@
 // 옛 사이트 저장소 파일 → W-HUB 저장소. --job=record(기본, 6-7 생기부분석): 생기부 PDF(옛 'records' → 'records')·합격 사례 원본(옛 'exemplar-pdfs' → 'exemplars').
 //   --job=sci(6-12 과학고): 생기부 PDF(옛 'sci_student_records' → 'records')·입학요강·기출(옛 'sci_school_materials' → 'materials'). 짝 규칙은 FILE_JOBS 한 곳.
-//   어느 파일을 어디로: 옮기기 작업(jobs/record.ts·sci.ts)이 원본에서 뽑은 줄(옛 저장 위치)과 W-HUB 에 넣은 줄(legacy_key 로 찾은 새 저장 위치)을 짝짓는다.
+//   --job=ysie(7-C-2 외고·국제고, 작업공간 B): 생기부 PDF(옛 'student_records' → 'records')·입학요강(옛 'school_materials' → 'materials', 종류 guide — 기출 없음).
+//   어느 파일을 어디로: 옮기기 작업(jobs/record.ts·sci.ts·ysie.ts)이 원본에서 뽑은 줄(옛 저장 위치)과 W-HUB 에 넣은 줄(legacy_key 로 찾은 새 저장 위치)을 짝짓는다.
 //   check(기본): 아무것도 쓰지 않는다. 짝마다 옛 파일을 내려받아 크기·sha256 을 재고, W-HUB 쪽에 같은 파일이 있는지(same) · 없는지(missing) · 다른지(differs) 센다.
 //   copy: 없는 것만 올린다(있는 파일은 덮지 않음 — 다르면 differs 로 알리고 멈추지 않음). 올린 뒤 다시 내려받아 크기·sha256 이 옛 파일과 같은지 본다.
 //   결과 칸은 겹치지 않는다: same+differs+old_missing+too_big+not_pdf+failed + (check 면 missing, copy 면 copied) = pairs. verified 는 copied 와 같다(맞춰 본 것만 copied).
@@ -12,7 +13,7 @@
 //   W-HUB 저장소가 없으면 서버와 같은 규칙(비공개·PDF·18MB)으로 만들고, 공개로 되어 있으면 쓰지 않고 멈춘다.
 //   copy 를 실서버로 보이는 곳(localhost 가 아닌 주소)에 하려면 --live-ok=<그 작업 파일의 LIVE_OK> 가 있어야 한다.
 //   출력은 개수와 옛 번호 앞 8자리만(파일 이름·학생 이름 없음).
-// 사용: deno run -A tools/migrate/record_files_copy.ts check|copy [--job=record|sci] --source=<옛 DB> --target=<W-HUB DB> [--live-ok=…]
+// 사용: deno run -A tools/migrate/record_files_copy.ts check|copy [--job=record|sci|ysie] --source=<옛 DB> --target=<W-HUB DB> [--live-ok=…]
 import postgres from "postgres";
 import { pgOptions } from "./conn.ts";
 import { assertDifferent, assertWhub, explain, extract, looksLive, resolveTarget } from "./run.ts";
@@ -20,6 +21,8 @@ import type { ExtractResult } from "./lib.ts";
 import recordJob, { LIVE_OK as RECORD_OK, REF } from "./jobs/record.ts";
 import sciJob, { LIVE_OK as SCI_OK, REF as SCI_REF } from "./jobs/sci.ts";
 import { OLD_MAT_BUCKET, OLD_REC_BUCKET } from "./jobs/sci_derive.ts";
+import ysieJob, { LIVE_OK as YSIE_OK, REF as YSIE_REF } from "./jobs/ysie.ts";
+import { OLD_MAT_BUCKET as YSIE_MAT_BUCKET, OLD_REC_BUCKET as YSIE_REC_BUCKET } from "./jobs/ysie_derive.ts";
 import { MAT_BUCKET } from "../../supabase/functions/api/lib/admission_mat.ts";
 import type { Job } from "./lib.ts";
 import { RECORD_BUCKET } from "../../supabase/functions/api/lib/admission_scope.ts";
@@ -37,6 +40,10 @@ export const FILE_JOBS: Record<string, FileJob> = {
   sci: { job: sciJob, liveOk: SCI_OK, rules: [
     { t: "student", oldBucket: OLD_REC_BUCKET, table: "record_files", ref: SCI_REF.rec, pathKey: "rpath", sizeKey: "rsize", label: "생기부" },
     { t: "obj", oldBucket: OLD_MAT_BUCKET, table: "materials", ref: SCI_REF.mat, pathKey: "name", sizeKey: "size", label: "입학요강·기출", keep: (r) => r.bucket === OLD_MAT_BUCKET }] },
+  // 7-C-2 외고·국제고: 생기부는 과학고와 같은 모양(rpath), 입학요강은 옛 저장소 목록 줄(obj) 가운데 school_materials 것 — W-HUB 줄은 legacy_key 'ysie.rec:'·'ysie.mat:' 로만 찾는다
+  ysie: { job: ysieJob, liveOk: YSIE_OK, rules: [
+    { t: "student", oldBucket: YSIE_REC_BUCKET, table: "record_files", ref: YSIE_REF.rec, pathKey: "rpath", sizeKey: "rsize", label: "생기부" },
+    { t: "obj", oldBucket: YSIE_MAT_BUCKET, table: "materials", ref: YSIE_REF.mat, pathKey: "name", sizeKey: "size", label: "입학요강", keep: (r) => r.bucket === YSIE_MAT_BUCKET }] },
 };
 export interface Pair { kind: string; old_id: string; from: [string, string]; to: [string, string]; size: number }
 export interface CopyResult { pairs: number; same: number; missing: number; differs: number; copied: number; verified: number; old_missing: number; size_note: number;
@@ -209,9 +216,9 @@ if (import.meta.main) {
   const [cmd] = Deno.args.filter((a) => !a.startsWith("--"));
   const arg = (k: string) => Deno.args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
   const fail = (e: unknown): never => { console.error("멈춤:", explain(e)); Deno.exit(1); };
-  if (cmd !== "check" && cmd !== "copy") { console.log("사용: deno run -A tools/migrate/record_files_copy.ts check|copy --source=… --target=… [--live-ok=…]"); Deno.exit(2); }
-  const fj = FILE_JOBS[arg("job") ?? "record"];
-  if (!fj) fail(new Error("--job 은 record 또는 sci 입니다."));
+  if (cmd !== "check" && cmd !== "copy") { console.log("사용: deno run -A tools/migrate/record_files_copy.ts check|copy [--job=record|sci|ysie] --source=… --target=… [--live-ok=…]"); Deno.exit(2); }
+  const jobName = arg("job") ?? "record";
+  const fj: FileJob = Object.hasOwn(FILE_JOBS, jobName) ? FILE_JOBS[jobName] : fail(new Error("--job 은 record·sci·ysie 가운데 하나입니다."));
   const srcDb = arg("source") ?? Deno.env.get("SOURCE_DB_URL"), tgtDb = arg("target") ?? Deno.env.get("TARGET_DB_URL");
   if (!srcDb || !tgtDb) fail(new Error("--source·--target(또는 SOURCE_DB_URL·TARGET_DB_URL)이 필요합니다."));
   try { assertDifferent(srcDb!, tgtDb!); } catch (e) { fail(e); }

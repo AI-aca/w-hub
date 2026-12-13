@@ -24,7 +24,7 @@
 //                   --review=<파일> · --live-ok=<jobs/sci.ts LIVE_OK> 는 record 와 같음
 // 옵션(모든 작업의 plan·run·undo): --statement-timeout=<분>  자료 넣기 뒤 작업 SQL·대조·요약 문장마다의 시간 한도(기본 60분, 1~240).
 //                   접속 역할의 기본 한도(Supabase 는 짧음)를 이 트랜잭션에서만 바꾼다. 멈추면 어느 단계(이름)에서 멈췄는지 적고 아무것도 넣지 않음(되돌려짐)
-//   파일(저장소)은 record_files_copy.ts(--job=record|sci), 전수 대조는 record_compare.ts·sci_compare.ts·ysie_compare.ts.
+//   파일(저장소)은 record_files_copy.ts(--job=record|sci|ysie), 전수 대조는 record_compare.ts·sci_compare.ts·ysie_compare.ts.
 // 접속: --source=cli:<옛 DB ref> · --target=cli:<W-HUB ref> 면 로그인된 supabase CLI 를 빌려 비밀번호 없이(conn.ts — 원본은 읽기 전용 질의,
 //   W-HUB 는 5분짜리 임시 로그인 역할). 아니면 환경 변수 SOURCE_DB_URL·TARGET_DB_URL(없으면 실행할 때 묻는다 — 화면·셸 기록에 안 남음).
 // 옵션 읽기는 run_opts.ts. 개인정보: 옛 자료는 SQL 글자에 넣지 않고 매개변수로만 보낸다(lib.ts 머리말). 출력·파일에는 개수·번호만.

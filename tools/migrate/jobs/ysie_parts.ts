@@ -3,6 +3,7 @@
 //   학급(class_group) — 과학 담당 두 칸·영재학교 칸·6-7(생기부분석)이 만든 빈 칸 채우기는 없음(작업공간 B 에는 생기부분석 옮기기가 없음).
 import { CLS, matchSql, MD, ROWS, STATE } from "./admission_common.ts";
 import { BY, L_AI, L_ANN, L_FB, L_IVN, L_PS, PROMPT_MAP, REF, SET_KEYS, SRC, WS_B } from "./ysie_src.ts";
+import { OLD_MAT_BUCKET } from "./ysie_derive.ts";
 
 export const IN_ACTS = "('new', 'link', 'link_alias')";
 /** 옮길 학년도(없으면 null = 모두, 미리 보기만) */
@@ -62,7 +63,8 @@ select x->>'t' as t, x->>'id' as id, k.okey,
 from ${ROWS_ANY(["ps", "fb", "ai", "ann", "ivn", "iq", "parsed", "basis", "asga", "mis"])} r
   left join ${lk} k on k.v = r.x->>'link' and k.n = 1
   left join ${st} s on s.okey = k.okey`);
-/** 학생 없는 줄(설정·저장소 파일·공통면접질문·학교 표시·모의면접 날짜·학교·옛 문항 표)의 결과 */
+/** 학생 없는 줄(설정·저장소 파일·공통면접질문·학교 표시·모의면접 날짜·학교·옛 문항 표)의 결과.
+ *  옛 생기부 저장소 목록은 참고(ref — 학생 줄이 가리킴), 입학요강 파일은 옛 화면이 보이던 것(맨 위·.pdf·입학요강 낱말)만 in(옛 외고 화면은 입학요강 목록만 — 기출 없음) */
 export const RES_FREE = String.raw`
 select x->>'t' as t, x->>'id' as id, null::text as okey,
   case when x->>'t' = 'set' then case when x->>'key' not in ('${SET_KEYS.join("','")}') then 'not_moved'
@@ -73,6 +75,8 @@ select x->>'t' as t, x->>'id' as id, null::text as okey,
       when x->>'key' in ('${Object.keys(PROMPT_MAP).join("','")}') then case when coalesce(x->>'value', '') <> '' then 'in' else 'empty' end else 'not_moved' end
     when x->>'t' in ('ciq', 'cif', 'mid', 'mss') then case when x->>'bad' is not null then x->>'bad' when not ${IN_RANGE("(x->>'yr')::int")} then 'skip_range' else 'in' end
     when x->>'t' = 'sq' then 'not_moved'
+    when x->>'t' = 'obj' and x->>'bucket' = '${OLD_MAT_BUCKET}' then case when (x->>'folder')::boolean then 'in_folder' when not (x->>'pdf')::boolean then 'not_pdf'
+      when x->>'kind' is null then 'kind_unknown' when x->>'kind' <> 'guide' then 'not_guide' when length(x->>'dname') > 200 then 'too_long' else 'in' end
     else 'ref' end as oc
 from ${ROWS_ANY(["set", "obj", "ciq", "cif", "mid", "mss", "sq"])} r`;
 

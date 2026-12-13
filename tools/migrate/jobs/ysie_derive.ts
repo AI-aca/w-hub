@@ -6,11 +6,14 @@
 //   - 공통과제 설정(settings 'common_assignments'): 학년도별 과제 묶음 JSON — 새 형식 [{year, questions:[{label, content}]}] · 옛 단일형 [{year, content}](과제 이름 '공통과제').
 //   - 공통과제 학생 답(common_assignments_answers.answer_text): 과제 이름 → 답 JSON, 아니면 옛 단일 글(그 학년도 첫 과제의 답 — 원본 openAssignmentPractice 와 같음). 빈 답은 옮기지 않음.
 //   - 모의면접 날짜·칸·학교: W-HUB 제약(0023)보다 넓은 옛 값은 자르지 않고 그 줄을 넣지 않음(bad 까닭 — 목록).
+//   - 입학요강 파일(옛 저장소 school_materials, 7-C-2): 보이는 이름은 과학고와 같은 함수(matNameOf — ENC_ 풀기·공통 낱말)로, 종류는 옛 화면의 입학요강 거르기 낱말(matKindOf),
+//     학교는 코드에 학교 이름을 적지 않고 옛 설정 'schools' 의 학교 이름으로 찾는다(W-HUB 서버 admMatList 와 같은 matSchoolOf). 영문이 남은 이름은 표시(name_latin — 옮긴 뒤 W-HUB 에서 고침).
 // 모양이 깨진 값은 던지지 않고 표시를 단다(옮기기가 목록으로 낸다). 칸을 자르지 않는다.
 import { foreignColumns, scoreForeign } from "../../../supabase/functions/api/lib/admission_foreign.ts";
-import { detailsOf, interviewOf, resultOf, schoolsOf, statusOf } from "./sci_derive.ts";
+import { matSchoolOf } from "../../../supabase/functions/api/lib/admission_sci.ts";
+import { detailsOf, interviewOf, matKindOf, matNameOf, resultOf, schoolsOf, statusOf } from "./sci_derive.ts";
 
-export const OLD_REC_BUCKET = "student_records";
+export const OLD_REC_BUCKET = "student_records", OLD_MAT_BUCKET = "school_materials";
 /** 옛 링크 모양: 영문 대소문자·숫자 9~15자(외고 옛 학생 가운데 9자 링크가 있음 — 문서 54 3-0). 과학고(10~15자)보다 하한이 하나 낮다 */
 export const YSIE_LINK_RE = /^[A-Za-z0-9]{9,15}$/;
 type Row = Record<string, unknown>;
@@ -113,7 +116,9 @@ export function freeBadOf(r: Row): string | null {
 
 /** 옮기기 derive: 원본 줄에 칸을 더한다(줄 수 그대로) */
 export function deriveYsie(rows: Row[]): void {
-  const objs = new Map(rows.filter((r) => r.t === "obj").map((r) => [str(r.name), r]));
+  const objs = new Map(rows.filter((r) => r.t === "obj" && r.bucket === OLD_REC_BUCKET).map((r) => [str(r.name), r]));
+  const schSet = rows.find((r) => r.t === "set" && r.key === "schools" && !r.dup);
+  const schoolNames = schSet ? schoolsOf(schSet.value).schools.map((s) => str(s.name)) : [];
   const asgSet = rows.find((r) => r.t === "set" && r.key === "common_assignments" && !r.dup);
   const asg = asgSet ? assignmentsOf(asgSet.value) : { asg: [], bad: 0 };
   const stu = new Map<string, Row>();
@@ -145,5 +150,12 @@ export function deriveYsie(rows: Row[]): void {
     } else if (t === "mid") Object.assign(r, { bad: dayBadOf(r), year: yearOf(r.year_raw) });
     else if (t === "mis") Object.assign(r, { bad: slotBadOf(r) });
     else if (t === "ciq" || t === "cif" || t === "mss") Object.assign(r, { bad: freeBadOf(r), year: yearOf(r.year_raw) });
+    else if (t === "obj" && r.bucket === OLD_MAT_BUCKET) Object.assign(r, matOf(str(r.name), schoolNames));
   }
+}
+/** 옛 입학요강 파일 한 줄 → 보이는 이름·종류·학교. pdf = 옛 화면이 보이던 파일(.pdf), folder = 폴더 안(옛 화면은 맨 위만 보임) */
+export function matOf(name: string, schools: string[]) {
+  const dname = matNameOf(name), school = matSchoolOf(dname, schools);
+  return { pdf: name.endsWith(".pdf"), folder: name.includes("/"), dname, kind: matKindOf(dname), school: school.length <= 60 ? school : "",
+    name_latin: /[A-Za-z]/.test(dname.replace(/\.pdf$/, "")) };
 }
