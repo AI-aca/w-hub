@@ -1,7 +1,7 @@
 // 7-B 화면 시험: 작업공간 B(외고·국제고) 입시 — 목록(센터 거르기 없음·학급 거르기·반별 인원)·표 보기 4개·합불 2칸(서류 전형·최종 합격)
 //   ·지원학교 미정 4가지 막음(최종 제출·AI 도움받기·AI 체크리스트·자소서 기반 예상질문)·160점 근거 카드 4장(열람 = 근거 문장만, 관리 = 점수/배점)
 //   ·입시 설정의 공통과제·공통면접질문·모의면접 일정·입학요강·학생 링크 메뉴 4개(공통과제 답 저장·답 첨삭 읽기)·학생 한 명 [입시] 탭.
-// 자료는 모두 지어낸 가상 자료(학교 이름도 가상: 별빛국제고·대전외고). 입시 영역은 이 시험 DB 에서만 켠다. AI 는 부르지 않는다(막힘만 확인).
+// 자료는 모두 지어낸 가상 자료(학교 이름도 가상: 별빛국제고·하늘외고). 입시 영역은 이 시험 DB 에서만 켠다. AI 는 부르지 않는다(막힘만 확인).
 // 화면마다 1440·1280·390·360 너비에서 화면 기준 검사(가로 넘침·표 꺾임 포함) 0건. 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 admission_yonsei/.
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -21,7 +21,7 @@ test.afterAll(() => db.end());
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 const S: J = {};
-const WS = "yonsei", YR = 2028, SCH1 = "별빛국제고", SCH2 = "대전외고";
+const WS = "yonsei", YR = 2028, SCH1 = "별빛국제고", SCH2 = "하늘외고";
 const TT = "📝 Q1. [가상 대분류 - 가상 중분류] 가상 소제목";
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
@@ -280,6 +280,8 @@ test("입학요강(입력): 기출 탭 없음 · 제목 '입학요강' · 사용
 test("학생 링크: 메뉴 4개 · 공통과제 답 저장 · 생기부 기반 연습의 답 첨삭 읽기(iv_annot)", async ({ page }) => {
   await openStu(page, S.LF1);
   await expect(page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button")).toHaveText(["자기소개서", "과제 및 예상질문 연습", "입학요강", "사용안내"]);
+  // 작업공간 B 는 센터 1곳뿐이라 센터명 줄 없음(원장님 확정 E-8 ①)
+  await expect(page.getByLabel("내 자기소개서").locator("dt")).toHaveText(["학년도", "학생명", "현재 학교", "지원학교", "최종여부", "글자수 현황", "자소서 뷰어", "관리"]);
   await widths(page, "학생 첫 화면", "19_학생_첫화면");
   await page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button", { name: "과제 및 예상질문 연습" }).click();
   await expect(page.getByRole("heading", { name: "과제 및 예상질문 연습" })).toBeVisible();
