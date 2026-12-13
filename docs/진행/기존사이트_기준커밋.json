@@ -25,7 +25,7 @@
       "branch": "main",
       "base": "7f88baf37eba87b6ebcfc2298fe99b20f80a0fc9",
       "base_date": "2026-10-30",
-      "applied_in": "docs/인수인계/52_6단계_입시와이즈만_원본대조표.md 1절",
+      "applied_in": "docs/인수인계/52_6단계_입시과학고_원본대조표.md 1절",
       "stage": "6단계"
     },
     {
@@ -61,7 +61,7 @@
       "branch": "master",
       "base": "f994f8cd84b73c2eaf7d7b19d82063fac431240f",
       "base_date": "2026-08-25",
-      "applied_in": "docs/인수인계/55_8단계_연세온라인진단_원본대조표.md 0절",
+      "applied_in": "docs/인수인계/55_8단계_온라인진단_원본대조표.md 0절",
       "stage": "8단계"
     }
   ]

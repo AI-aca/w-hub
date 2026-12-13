@@ -18,10 +18,10 @@ async function cli(args: string[]): Promise<{ out: string; err: string; code: nu
   return { out: decoder.decode(r.stdout), err: decoder.decode(r.stderr), code: r.code };
 }
 /** CLI 오류 글자 — 비밀번호가 섞일 수 없는 표준 오류의 앞 몇 줄만 */
-/** 넣는 곳(대상)으로 쓸 수 있는 프로젝트는 W-HUB 하나뿐(코드에 고정, 검수 M-2). 옛 DB(School Record·YONSEIIE 등)를 대상으로 주면
+/** 넣는 곳(대상)으로 쓸 수 있는 프로젝트는 W-HUB 하나뿐(코드에 고정, 검수 M-2). 옛 DB(School Record·옛 DB(과학고·외고) 등)를 대상으로 주면
  *  CLI 를 부르기 전에(임시 역할도 만들지 않고) 거절한다. 시험(가짜 CLI)에서만 WHUB_TEST_TARGET_REF 를 더할 수 있다. */
 export const WHUB_REFS = ["bwohwhsrwasaykydjhkh"];
-export const OLD_REFS = ["xphtctpbysbbdyjaxidh", "seuovjrvfcwvzphvvfga"]; // School Record · YONSEIIE — 원본(읽기)으로만
+export const OLD_REFS = ["xphtctpbysbbdyjaxidh", "seuovjrvfcwvzphvvfga"]; // School Record · 옛 DB(과학고·외고) — 원본(읽기)으로만
 export function assertTargetRef(ref: string): void {
   const extra = Deno.env.get("WHUB_SUPABASE_CLI") ? (Deno.env.get("WHUB_TEST_TARGET_REF") ?? "") : "";
   if (OLD_REFS.includes(ref)) throw new Error(`프로젝트 ${ref} 은(는) 기존 운영 사이트 DB 라 넣는 곳(target)으로 쓸 수 없습니다(읽기만). target 은 W-HUB(${WHUB_REFS[0]})입니다.`);

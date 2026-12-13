@@ -1,5 +1,6 @@
 // 실전특강 평가 서버 시험 (로컬 Postgres :5433, db_reset 후)
-import { deepStrictEqual } from "node:assert";
+import { deepStrictEqual, ok } from "node:assert";
+import { race, watch } from "./race.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 
@@ -11,7 +12,7 @@ Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
 Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
 Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
 const jwks = serveJwks(JWKS_PORT);
-const { handle } = await import("../../supabase/functions/api/handler.ts");
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
@@ -165,7 +166,8 @@ Deno.test({ name: "담임·집중관리·조치 기록", ...opts, fn: async () =
 Deno.test({ name: "과목 경보: 과제 C·D 2회 연속, 성적 입력 칸별, 조치하면 완료", ...opts, fn: async () => {
   const d = (await W(owner, "sessionSave", { term_id: I.term, on_date: "2026-09-12", start_t: "18:30", end_t: "21:30", cells: [{ class_id: I.A, subject_id: I.sub, staff_id: I.staff }] })).json;
   const s2 = d.sessions.find((x: J) => x.on_date === "2026-09-12");
-  await W(tch, "recordSave", { session_id: I.sess.id, class_id: I.A, student_id: I.가학생, field: "hw", value: "C" });
+  // I.sess 는 강사 미지정 칸(담당 강사 tch 는 자기 칸만 저장 — PR #90 높음-1)이므로 원장이 입력, s2 는 tch 담당 칸
+  await W(owner, "recordSave", { session_id: I.sess.id, class_id: I.A, student_id: I.가학생, field: "hw", value: "C" });
   await W(tch, "recordSave", { session_id: s2.id, class_id: I.A, student_id: I.가학생, field: "hw", value: "D" });
   let r = (await W(tch, "alertsTerm", { term_id: I.term })).json;
   const a = r.alerts.find((x: J) => x.rs.some((y: J) => y.t === "hw"));
@@ -181,27 +183,27 @@ Deno.test({ name: "과목 경보: 과제 C·D 2회 연속, 성적 입력 칸별,
 
 Deno.test({ name: "같이 쓰기: 성적 칸 저장과 회차 삭제가 겹쳐도 저장된 성적이 사라지지 않음(20번)", ...opts, fn: async () => {
   // 한 번마다 결과: kept(저장·삭제 거절·성적 남음) / gone(저장 거절 404·삭제됨) / 그 밖(사라짐·서버 오류)은 실패
-  const out: string[] = [];
-  for (let i = 0; i < 20; i++) {
-    const on = `2027-02-${String(i + 1).padStart(2, "0")}`;
-    const d = (await W(owner, "sessionSave", { term_id: I.term, on_date: on, start_t: "10:00", end_t: "12:00", cells: [{ class_id: I.A, subject_id: I.sub }] })).json;
-    const s = d.sessions.find((x: J) => x.on_date === on);
-    const [sv, del] = await Promise.all([
-      W(tch, "recordSave", { session_id: s.id, class_id: I.A, student_id: I.가학생, field: "test", value: 77, from: null }),
-      new Promise((ok) => setTimeout(ok, i % 5)).then(() => W(owner, "sessionDelete", { term_id: I.term, id: s.id })), // 0~4ms 늦게: 겹치는 때를 바꿔 가며
-    ]);
-    const sh = await W(tch, "weeklySheet", { session_id: s.id, class_id: I.A });
-    const left = sh.status === 200 && sh.json.records.some((r: J) => r.student_id === I.가학생 && r.test === 77);
-    if (sv.status === 200 && del.status === 400 && left) out.push("kept");
-    else if (sv.status === 404 && del.status === 200) out.push("gone");
-    else out.push(`저장 ${sv.status}·삭제 ${del.status}·${left ? "남음" : "사라짐"}`);
-  }
-  eq(out.filter((x) => x !== "kept" && x !== "gone"), [], `20번 결과: ${out.join(", ")}`);
+  await race(["recordSave", "sessionDelete"], {
+    rounds: 20, flip: false, ok: 1,
+    setup: async (i) => {
+      const on = `2027-02-${String(i + 1).padStart(2, "0")}`;
+      const d = (await W(owner, "sessionSave", { term_id: I.term, on_date: on, start_t: "10:00", end_t: "12:00", cells: [{ class_id: I.A, subject_id: I.sub, staff_id: I.staff }] })).json;
+      return { i, s: d.sessions.find((x: J) => x.on_date === on) as J };
+    },
+    calls: [({ s }) => W(tch, "recordSave", { session_id: s.id, class_id: I.A, student_id: I.가학생, field: "test", value: 77, from: null }),
+      ({ i, s }) => new Promise((ok) => setTimeout(ok, i % 5)).then(() => W(owner, "sessionDelete", { term_id: I.term, id: s.id }))], // 0~4ms 늦게: 겹치는 때를 바꿔 가며
+    check: async ([sv, del], { s }) => {
+      const sh = await W(tch, "weeklySheet", { session_id: s.id, class_id: I.A });
+      const left = sh.status === 200 && sh.json.records.some((r: J) => r.student_id === I.가학생 && r.test === 77);
+      // kept(저장·삭제 거절·성적 남음) 또는 gone(저장 거절 404·삭제됨)만 허용 — 저장했는데 사라짐은 실패
+      ok((sv.status === 200 && del.status === 400 && left) || (sv.status === 404 && del.status === 200), `저장 ${sv.status}·삭제 ${del.status}·${left ? "남음" : "사라짐"}`);
+    },
+  });
 }});
 
 Deno.test({ name: "같이 쓰기: 고치기 전 값(from)이 지금 값과 다르면 거절, 같은 값 다시 보내기는 통과", ...opts, fn: async () => {
   const on = "2027-03-06";
-  const d = (await W(owner, "sessionSave", { term_id: I.term, on_date: on, start_t: "10:00", end_t: "12:00", cells: [{ class_id: I.A, subject_id: I.sub }] })).json;
+  const d = (await W(owner, "sessionSave", { term_id: I.term, on_date: on, start_t: "10:00", end_t: "12:00", cells: [{ class_id: I.A, subject_id: I.sub, staff_id: I.staff }] })).json;
   const cell = { session_id: d.sessions.find((x: J) => x.on_date === on).id, class_id: I.A, student_id: I.나학생 };
   eq((await W(tch, "recordSave", { ...cell, field: "test", value: 70, from: null })).status, 200);
   const late = await W(owner, "recordSave", { ...cell, field: "test", value: 90, from: null }); // 둘 다 빈 칸을 보고 씀
@@ -212,8 +214,7 @@ Deno.test({ name: "같이 쓰기: 고치기 전 값(from)이 지금 값과 다�
   eq((await W(tch, "recordSave", { ...cell, field: "book", value: true, from: false })).status, 200, "빈 교재 = 지참(false)");
   eq((await W(tch, "recordSave", { ...cell, field: "hw", value: "A", from: "B" })).status, 409);
   // 동시에 같은 칸: 하나만 통과
-  const two = await Promise.all([80, 85].map((v) => W(v === 80 ? tch : owner, "recordSave", { ...cell, field: "beh", value: v % 10, from: null })));
-  eq(two.map((r) => r.status).sort(), [200, 409], "같은 칸을 동시에 저장하면 하나는 거절");
+  await race(["recordSave"], { statuses: [200, 409], calls: [80, 85].map((v) => () => W(v === 80 ? tch : owner, "recordSave", { ...cell, field: "beh", value: v % 10, from: null })) });
 }});
 
 Deno.test({ name: "붙여넣기: 다른 반 학생 줄이 섞이면 아무것도 넣지 않음", ...opts, fn: async () => {
@@ -222,7 +223,7 @@ Deno.test({ name: "붙여넣기: 다른 반 학생 줄이 섞이면 아무것도
   const r = (await W(owner, "rosterList", { course_id: I.course })).json.rows.find((x: J) => x.student_id === s.id);
   await W(owner, "rosterSave", { course_id: I.course, student_id: s.id, ver: r.ver, class_id: I.B });
   const on = "2027-03-13";
-  const d = (await W(owner, "sessionSave", { term_id: I.term, on_date: on, start_t: "10:00", end_t: "12:00", cells: [{ class_id: I.A, subject_id: I.sub }, { class_id: I.B, subject_id: I.sub }] })).json;
+  const d = (await W(owner, "sessionSave", { term_id: I.term, on_date: on, start_t: "10:00", end_t: "12:00", cells: [{ class_id: I.A, subject_id: I.sub, staff_id: I.staff }, { class_id: I.B, subject_id: I.sub }] })).json;
   const cell = { session_id: d.sessions.find((x: J) => x.on_date === on).id, class_id: I.A };
   const bad = await W(tch, "recordsPaste", { ...cell, field: "test", rows: [{ student_id: I.가학생, value: 60 }, { student_id: s.id, value: 70 }] });
   eq(bad.status, 400, "B반 학생이 섞임");

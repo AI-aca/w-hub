@@ -24,8 +24,8 @@ export default [
       const year = yearOf(body.school_year);
       const seeKeep = ROLE_RANK[access!.role] >= ROLE_RANK.editor;
       const ids = await tx`select id::int as id from assess.assessments where workspace_id = ${ws} and kind = 'mock' and status = 'active' and school_year = ${year} order by round, id`;
-      const exams = [];
-      for (const r of ids) exams.push(await sheetOut(tx, await examOf(tx, ws, r.id), seeKeep));
+      // 시험들을 한꺼번에 읽는다(서버 바탕 4 — 속도 2, mockScoresFor 와 같은 방법: 한 연결에 질의를 이어 보내 왕복을 줄임). 응답 순서·값은 차례로 읽을 때와 같다(시험으로 고정)
+      const exams = await Promise.all(ids.map(async (r) => await sheetOut(tx, await examOf(tx, ws, r.id), seeKeep)));
       const sids = [...new Set(exams.flatMap((x) => x.takers.map((t) => t.student_id).filter((v): v is string => !!v)))];
       const students = sids.length ? await tx`
         select s.id::text as id, s.name, s.name_no, s.center_id::int as center_id, coalesce(c.name, '') as center, coalesce(c.kind, '') as center_kind,

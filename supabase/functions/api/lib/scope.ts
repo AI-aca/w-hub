@@ -1,10 +1,17 @@
 // 작업공간 범위 확인과 입력값 검사(여러 영역이 같이 씀). 다른 작업공간의 id 를 넣어도 막힌다.
 import type { Tx } from "./db.ts";
-import { fail, str } from "./util.ts";
+import { fail, str, uuidIn } from "./util.ts";
+
+/** 번호 인자(1 이상 정수 — 숫자 또는 숫자만 있는 글자). 참·거짓·배열·객체·소수·1e20 같은 큰 수는 msg 로 400(PR #90 검수 중간-1 — 전에는
+ *  Number(true) = 1 로 통과하거나 bigint 넘침으로 500). util.ts numIn 과 같은 규칙, 오류 글만 그 함수의 옛 글 그대로. */
+function idIn(v: unknown, msg: string): number {
+  const n = typeof v === "number" ? v : typeof v === "string" && /^\s*\d+\s*$/.test(v) ? Number(v) : NaN;
+  if (!Number.isSafeInteger(n) || n < 1) fail(msg);
+  return n;
+}
 
 export async function courseOf(tx: Tx, ws: string, id: unknown): Promise<number> {
-  const n = Number(id);
-  if (!Number.isInteger(n)) fail("과정을 고르세요.");
+  const n = idIn(id, "과정을 고르세요.");
   const [c] = await tx`select id from class.courses where id = ${n} and workspace_id = ${ws}`;
   if (!c) fail("없는 과정입니다.", 404, "not_found");
   return n;
@@ -12,8 +19,7 @@ export async function courseOf(tx: Tx, ws: string, id: unknown): Promise<number>
 
 /** 학기 → 과정 id (작업공간 확인 포함) */
 export async function termOf(tx: Tx, ws: string, id: unknown): Promise<{ id: number; course_id: number }> {
-  const n = Number(id);
-  if (!Number.isInteger(n)) fail("학기를 고르세요.");
+  const n = idIn(id, "학기를 고르세요.");
   const [t] = await tx`select t.id::int as id, t.course_id::int as course_id from class.terms t join class.courses c on c.id = t.course_id
                        where t.id = ${n} and c.workspace_id = ${ws}`;
   if (!t) fail("없는 학기입니다.", 404, "not_found");
@@ -22,9 +28,9 @@ export async function termOf(tx: Tx, ws: string, id: unknown): Promise<{ id: num
 
 /** 반·과목·강사가 이 과정(작업공간) 것인지 확인. 빈 값은 null. */
 export async function refsOf(tx: Tx, ws: string, courseId: number, v: { class_id?: unknown; subject_id?: unknown; staff_id?: unknown }) {
-  const cls = v.class_id == null || v.class_id === "" ? null : Number(v.class_id);
-  const sub = v.subject_id == null || v.subject_id === "" ? null : Number(v.subject_id);
-  const stf = v.staff_id == null || v.staff_id === "" ? null : str(v.staff_id, 40);
+  const cls = v.class_id == null || v.class_id === "" ? null : idIn(v.class_id, "이 과정의 반이 아닙니다.");
+  const sub = v.subject_id == null || v.subject_id === "" ? null : idIn(v.subject_id, "이 과정의 과목이 아닙니다.");
+  const stf = v.staff_id == null || v.staff_id === "" ? null : uuidIn(v.staff_id, "강사");
   if (cls != null && !(await tx`select 1 from class.classes where id = ${cls} and course_id = ${courseId}`).length) fail("이 과정의 반이 아닙니다.");
   if (sub != null && !(await tx`select 1 from class.subjects where id = ${sub} and course_id = ${courseId}`).length) fail("이 과정의 과목이 아닙니다.");
   if (stf != null && !(await tx`select 1 from org.staff where id = ${stf} and workspace_id = ${ws}`).length) fail("이 작업공간의 강사가 아닙니다.");
@@ -50,8 +56,7 @@ export function sameVer(dbVer: number, sent: unknown): void {
 
 /** 회차 칸(회차 × 반) → 학기·과정 (작업공간 확인 포함) */
 export async function cellOf(tx: Tx, ws: string, sessionId: unknown, classId: unknown) {
-  const sid = Number(sessionId), cid = Number(classId);
-  if (!Number.isInteger(sid) || !Number.isInteger(cid)) fail("회차와 반을 고르세요.");
+  const sid = idIn(sessionId, "회차와 반을 고르세요."), cid = idIn(classId, "회차와 반을 고르세요.");
   const [c] = await tx`select s.id::int as session_id, c.class_id::int as class_id, s.term_id::int as term_id, t.course_id::int as course_id
                        from class.session_cells c join class.sessions s on s.id = c.session_id join class.terms t on t.id = s.term_id
                        join class.courses co on co.id = t.course_id

@@ -1,8 +1,8 @@
 // 영재학교·과학고 입시 — 생기부 400점 30항목 채점(단계 A·B·C·전체)·내신 관문·점수 구간. 순수 계산(DB·AI 없음).
 // 엔진은 하나(D-1, 56번 2-4): 생기부분석 서버 함수 api(배포본 v33)의 scoreByStage·gateByStage·bandFor 를 W-HUB 타입으로 옮기고,
-// 옛 과학고(2027SCI eb11e38 backend_logic.js)의 calculateRecordScore 는 단계 '전체'(ALL)로 같은 값이 나오게 했다.
+// 옛 과학고(옛 과학고 저장소 eb11e38 backend_logic.js)의 calculateRecordScore 는 단계 '전체'(ALL)로 같은 값이 나오게 했다.
 // 원본 함수는 tests/server/wadmission/ 에 손대지 않고 떼어 두었고 tests/server/admission_calc_test.ts 가 무작위 자료로 비교한다(차이 0).
-// 대조표: 52_6단계_입시와이즈만_원본대조표.md 5-2·5-3·5-4. 일부러 다른 곳은 아래 '일부러 다름' 주석과 52번 5-6.
+// 대조표: 52_6단계_입시과학고_원본대조표.md 5-2·5-3·5-4. 일부러 다른 곳은 아래 '일부러 다름' 주석과 52번 5-6.
 
 export type Stage = "A" | "B" | "C" | "ALL";
 export type Cutoff = { min: number; label: string };

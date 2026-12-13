@@ -1,4 +1,4 @@
-// 옛 과학고 원본 — GitHub AI-aca/2027SCI master eb11e38 에서 손대지 않고 그대로 떼어 온 것(대조 시험 전용, 서버·화면 코드가 가져다 쓰지 않는다).
+// 옛 과학고 원본 — GitHub 옛 과학고 저장소 master eb11e38 에서 손대지 않고 그대로 떼어 온 것(대조 시험 전용, 서버·화면 코드가 가져다 쓰지 않는다).
 //   script.js(sha256 49d173674a40de357d4ebee19713fb89761c9a267cd1379541e02326d4131f95): L2367~L2373 + L2376~L2387 AI 도움받기 전 검사 · L4704~L4710 + L4713~L4724 체크리스트 전 검사(막히면 undefined, 통과하면 true)
 //     · L3779~L3795 점수 근거 보고서 다듬기(reportOf) · L3836~L3842 역할별 근거 문장 거르기(quoteOf)
 //   backend_logic.js(sha256 05376f4957ba912b72efe53cbff69d5fa57d0809a261ac0a1702086a8b6fcd49): L1108~L1243 generateScoreCardsData

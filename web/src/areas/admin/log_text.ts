@@ -1,7 +1,7 @@
 // 관리 › 변경 기록의 '내용'을 누구나 읽는 말로 보인다(화면 고치기 1차 F5). 기록(DB core.audit_log.detail)은 그대로 두고 보여 주는 말만 바꾼다.
 // - 칸 이름 → 한국어(KEY). 표에 없는 칸도 숨기지 않되 영어 이름은 내보내지 않고 '기타 항목'(마우스를 올리면 원래 이름)으로 보인다(미리 훑기 ⑨).
 // - 예/아니요(true/false) · 없음(null) · 긴 내부 번호(UUID)는 '내부 번호'로 줄이고 마우스를 올리면 전체가 보인다.
-// - 센터 번호는 센터 이름으로, 권한 줄(weiz/students:열람@송도)은 '와이즈만 학생: 열람(송도)'로.
+// - 센터 번호는 센터 이름으로, 권한 줄(weiz/students:열람@소라)은 '작업공간 A 학생: 열람(소라)'로.
 // 칸 이름 목록은 서버 log(…) 호출(supabase/functions/api/**)의 detail 최상위 키를 모두 훑어 채웠다(2026-12-11). 새 칸이 생기면 여기에 한 줄 더한다.
 import { html, render, type TemplateResult } from "lit-html";
 import { KIND_LABEL } from "../../shared/core/paper_calc";
@@ -48,7 +48,7 @@ type Ctx = { me: MeResp; area: string | null; action: string };
 const keyName = (k: string, c: Ctx): string | TemplateResult => KEY_BY_ACTION[c.action]?.[k] ?? KEY_BY_AREA[c.area ?? ""]?.[k] ?? KEY[k] ?? KEY_ANY[k]
   ?? (/[A-Za-z]/.test(k) ? html`<span title=${k} style="text-decoration:underline dotted">기타 항목</span>` : k);
 
-/** 권한 한 줄 'weiz/students:열람@송도+청라' → '와이즈만 학생: 열람(송도·청라)' */
+/** 권한 한 줄 'weiz/students:열람@소라+다래' → '작업공간 A 학생: 열람(소라·다래)' */
 function membership(s: string, c: Ctx): TemplateResult | string {
   const m = s.match(/^([^/]+)\/([^:]+):([^@]*)(?:@(.*))?$/);
   if (!m) return s;
@@ -93,7 +93,7 @@ const SPECIAL: [string, string][] = [
   ["과목 번호", `"subject":`], ["바뀐 과목", `"changed":`], ["바꾸기 전", `"from":`], ["등록한 곳", `"from":`], ["전체 센터", `"center": ""`],
 ];
 /** 검색: 화면에 보이는 한국어(칸 이름·값·센터 이름)로 찾을 때 서버(기록 원문 검색)에 함께 물을 원래 이름들.
- *  예: '문항 수' → `"n":`·`"questions":`·`"items":`, '수학' → `"math"`, '송도' → `"center_id": 3`. 원문 그대로의 검색어는 늘 맨 앞. */
+ *  예: '문항 수' → `"n":`·`"questions":`·`"items":`, '수학' → `"math"`, '소라' → `"center_id": 3`. 원문 그대로의 검색어는 늘 맨 앞. */
 export function logSearchTerms(q: string, me: MeResp): string[] {
   const s = q.trim();
   if (!s) return [];

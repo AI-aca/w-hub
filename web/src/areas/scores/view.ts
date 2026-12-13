@@ -10,7 +10,7 @@ import { go, href } from "../../shared/core/route";
 import { errMsg, openDialog, toast, ymd } from "../../shared/ui/ui";
 import type { App, View } from "../../shell/app";
 import { unknownScreen } from "../../shell/denied";
-import { can } from "../../shell/app";
+import { can, wsName } from "../../shell/app";
 import { cf, condBar, head, screenNav } from "../../shell/layout";
 import { ensureWatch, loadList, loadSheet, M, reset } from "./state";
 import { clearQueue, inputMain, mockSave } from "./input";
@@ -118,7 +118,7 @@ function cond(app: App, tab: string, id: number): TemplateResult {
 function createDialog(app: App): void {
   const list = (M.list ?? []).filter((e) => e.school_year === M.year);
   const prev = [...list].sort((a, b) => b.round - a.round)[0];
-  const f = { year: M.year, round: list.length ? Math.max(...list.map((e) => e.round)) + 1 : 1, title: "와이즈만 전국 모의고사", copy: false, err: "", busy: false };
+  const f = { year: M.year, round: list.length ? Math.max(...list.map((e) => e.round)) + 1 : 1, title: `${wsName(app)} 전국 모의고사`, copy: false, err: "", busy: false };
   openDialog("새 시험 만들기", (close, redraw) => html`<div class="db">
       <div class="frm">
         <label>학년도 <input class="sel" type="number" aria-label="학년도" .value=${String(f.year)} @input=${(e: Event) => { f.year = Number((e.target as HTMLInputElement).value); }}></label>

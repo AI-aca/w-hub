@@ -25,7 +25,7 @@ function rng(seed: number) { // mulberry32
   let a = seed >>> 0;
   return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
-const SCHOOLS = ["청라중", "가람중", "해송중", "푸른중", "A중", "청라고", "푸른고", "송도고", "가람고", "해송중학교"];
+const SCHOOLS = ["다래중", "가람중", "해송중", "푸른중", "A중", "다래고", "푸른고", "소라고", "가람고", "해송중학교"];
 const HAN = "김이박최정강조윤장임한오서신권황안송류홍가나다라마바사아자차카타파하현준서연민지";
 const STATUSES = ["", "정상", "정상", "정상", "정상", "미응시", "특강신청", "휴회", "기타"];
 const SCHOOLS_T = [...SCHOOLS, "새솔중", "새솔고", "한빛중학교", "한빛고등학교"];
@@ -88,7 +88,7 @@ for (const [seed, tie] of [...SEEDS.map((x) => [x, false] as const), ...TIE_SEED
       const sid = sname ? schools.indexOf(sname) + 1 : 0;
       Object.assign(O.S, { year: Y, subject: "수학", role: "owner" });
       Object.assign(O.R, { sem, term, school: sname, level: lvl, grade, person: null, allKey: "", allRows: null });
-      O.NAME.rn = pick(["청라센터", "와이즈만 영재교육 청라센터", "A&B 학원"]);
+      O.NAME.rn = pick(["다래센터", "가상 영재교육 다래센터", "A&B 학원"]);
       const yRows = rows.filter((x) => x.year === Y), yW = wrows.filter((x) => x.school_year === Y);
       const f = { sem, period: term, school: sid, grade, level: lvl };
 
@@ -176,12 +176,12 @@ test("대조 건수", () => { console.log(`[내신 결과 대조] 씨앗 ${SEEDS
 test("일부러 다름: 명부 학생 번호로 이음 — 중3 → 고1 진학·전학한 학생도 한 사람(원본은 학교+이름+번호+입학기준연도라 두 사람)", () => {
   const base = { semester: 1, period: "중간", status: "정상", teacher_name: "", achievement: "", rank_grade: "", memo: "", name: "가나", name_no: 0 };
   const rows: W.QRow[] = [
-    { ...base, school_year: 2025, school_id: 1, school_name: "청라중", level: "중", grade: 3, student_id: "s1", score: 90 },
-    { ...base, school_year: 2026, school_id: 2, school_name: "청라고", level: "고", grade: 1, student_id: "s1", score: 80 },
+    { ...base, school_year: 2025, school_id: 1, school_name: "다래중", level: "중", grade: 3, student_id: "s1", score: 90 },
+    { ...base, school_year: 2026, school_id: 2, school_name: "다래고", level: "고", grade: 1, student_id: "s1", score: 80 },
   ];
   const p = W.peopleOf(rows, 2026);
   expect(p.length).toBe(1);
-  expect([p[0].school, W.gradeTxt(p[0])]).toEqual(["청라고", "1학년"]); // 마지막 줄의 학교·학년
+  expect([p[0].school, W.gradeTxt(p[0])]).toEqual(["다래고", "1학년"]); // 마지막 줄의 학교·학년
   expect(W.personView(rows, p[0].key).score).toEqual([90, 80]);
   // 명부 밖 보존용 줄은 원본처럼 학교+이름+번호+입학기준연도
   const keep = rows.map((x) => ({ ...x, student_id: null }));

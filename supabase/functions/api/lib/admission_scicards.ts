@@ -1,5 +1,5 @@
 // 영재학교·과학고 입시 — 옛 과학고 채점 결과의 '점수 근거' 화면(52번 결정 P-3). 순수 계산(DB 없음).
-//   원본(2027SCI eb11e38): generateScoreCardsData(backend_logic.js L1108~L1243) · openScoreDetailsModal 의 보고서 다듬기(script.js L3779~L3795)
+//   원본(옛 과학고 저장소 eb11e38): generateScoreCardsData(backend_logic.js L1108~L1243) · openScoreDetailsModal 의 보고서 다듬기(script.js L3779~L3795)
 //   · renderScoreBasisCards 의 역할별 근거 문장 거르기(script.js L3836~L3842)를 W-HUB 로 옮긴 것.
 //   원본 줄은 tests/server/wadmission/sci_more_original.js 에 손대지 않고 떼어 두었고 tests/server/admission_scibasis_test.ts 가 무작위 자료로 비교한다(차이 0).
 //   점수는 저장된 숫자가 아니라 근거 JSON 에 계산을 다시 돌려 만든다(원본과 같음 — 6-2 계산 모듈 scoreByStage 단계 '전체' = calculateRecordScore).

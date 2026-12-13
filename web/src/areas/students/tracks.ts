@@ -1,4 +1,4 @@
-// 학생 탭 연도·구분(와이즈만): 고르기·표시·영재학교·과학고 등록. 계산은 서버(lib/student_tracks.ts)가 하고 화면은 받은 값만 쓴다.
+// 학생 탭 연도·구분(작업공간 A): 고르기·표시·영재학교·과학고 등록. 계산은 서버(lib/student_tracks.ts)가 하고 화면은 받은 값만 쓴다.
 //   기준: docs/인수인계/57_구분_기준.md 2·5절. 처음 열면 올해(고른 연도) 학생의 고른 구분, '구분 없음'·'전체'는 고를 때만(설계 60번).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
@@ -133,7 +133,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
     </tbody></table></div></div>`;
 }
 
-/** 구분이 없는 작업공간(연세국제)의 학생 상세: 연도 한 줄만(검수 L-5) */
+/** 구분이 없는 작업공간(작업공간 B)의 학생 상세: 연도 한 줄만(검수 L-5) */
 export function yearsCard(years: Record<string, Track[]>): TemplateResult {
   return html`<div class="card" style="max-width:820px;margin-bottom:12px" aria-label="학생 연도"><div class="cb">
     <b>연도</b> ${yearsLine(years)}</div></div>`;

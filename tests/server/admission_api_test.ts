@@ -1,12 +1,13 @@
 // 6-3 서버 시험: 입시 › 생기부 진단 — admList·admStudent·admUploadUrl·admRecordAdd·admRecordUrl·admRecordText·admDiagStart·admJobGet·admDiagGet.
 // 6-4: 진단지 3종 admReport(보기마다 서버가 고른 값)·합격자 근거 admExemplars·조언 다시 만들기 admAdviceRedo, 목록의 진행 표시(job).
-// 권한(열람·입력·관리·영역 없음·영역 꺼짐·연세국제), 센터 범위(다른 센터 학생 못 봄), 등록 안 된 학생 안 보임·끝낸 등록은 찾을 때만,
+// 권한(열람·입력·관리·영역 없음·영역 꺼짐·작업공간 B), 센터 범위(다른 센터 학생 못 봄), 등록 안 된 학생 안 보임·끝낸 등록은 찾을 때만,
 // 올리기(저장소에 바로 → 크기 확인 → 목록·작업), 작업(글자 바꾸기 → 근거 뽑기·채점 → 조언, 한 번 실행에 한 단계 · 다음 단계는 진행 확인 admJobGet 이 시작 · 창 두 개여도 한 번만),
 // 채점은 6-2 계산과 같은 값, AI 키·지시문 없으면 미리 멈춤, 조언 지시문만 없으면 진단 저장·조언 건너뜀, AI 오류면 실패·조언 실패여도 진단 남음,
 // 학생마다 작업 하나, 7분 소식 없는 단계는 한 번 더·또 끊기면 실패(다시 시작 가능), PDF 가 아니면 AI 전에 멈춤, 저장소 제한 맞춤, 보기 주소 10분, 바꾼 글자는 관리만, 기록(감사)에 생기부 글이 남지 않음.
 // 자료는 모두 지어낸 가상 자료(가상 학생·가상 생기부 글). 실제 AI 는 부르지 않는다(가짜 응답). 저장소도 가짜(fake_storage.ts).
 // 로컬 Postgres(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
 import { deepStrictEqual, ok } from "node:assert";
+import { race, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
@@ -27,7 +28,7 @@ Deno.env.set("SUPABASE_URL", store.url);
 Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", FAKE_KEY);
 const jwks = serveJwks(JWKS_PORT);
 void jwks;
-const { handle } = await import("../../supabase/functions/api/handler.ts");
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 
 // deno-lint-ignore no-explicit-any
@@ -38,7 +39,12 @@ async function call(body: J): Promise<{ status: number; json: J }> {
   }));
   return { status: res.status, json: await res.json() };
 }
-const login = async (email: string, name = email) => (await call({ action: "login", credential: await googleToken({ email, name }) })).json.token as string;
+// 로그인 실패(JWKS 미응답 등)를 다음 줄의 엉뚱한 401 이 아니라 여기서 바로 알린다(검수 PR #96 낮음-1)
+const login = async (email: string, name = email) => {
+  const r = await call({ action: "login", credential: await googleToken({ email, name }) });
+  eq(r.status, 200, `로그인 ${email}: ${JSON.stringify(r.json)}`);
+  return r.json.token as string;
+};
 const opts = { sanitizeOps: false, sanitizeResources: false };
 const W = (token: string, action: string, b: J = {}, ws = "weiz") => call({ action, token, ws, ...b });
 const ok200 = (r: { status: number; json: J }) => { eq(r.status, 200, JSON.stringify(r.json)); return r.json; };
@@ -84,7 +90,7 @@ async function upload(token: string, sid: string, o: J = {}, pdf = new TextEncod
   return { u, add: await W(token, "admRecordAdd", { student_id: sid, stage: "B", path: u.path, ...o }) };
 }
 
-Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리·송도만 관리·영역 없음)·가상 학생(등록·미등록·끝냄·다른 센터)", ...opts, fn: async () => {
+Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리·소라만 관리·영역 없음)·가상 학생(등록·미등록·끝냄·다른 센터)", ...opts, fn: async () => {
   T.owner = await login("owner@test.kr");
   for (const c of (await call({ action: "me", token: T.owner })).json.centers) C[c.workspace_id + ":" + c.name] = c.id;
   const m = (role: string, cids: number[] | null = null, area = "admission", ws = "weiz") => ({ workspace_id: ws, area, role, center_ids: cids });
@@ -106,15 +112,15 @@ Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정(열람·�
   await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`;
 }});
 
-Deno.test({ name: "목록: 등록한 학생만·끝낸 등록은 찾을 때만·센터 범위·권한·연세국제 막음", ...opts, fn: async () => {
+Deno.test({ name: "목록: 등록한 학생만·끝낸 등록은 찾을 때만·센터 범위·권한·작업공간 B 막음", ...opts, fn: async () => {
   const l = ok200(await W(T.vw, "admList"));
   eq(l.rows.map((r: J) => r.name).sort(), ["가상가", "가상나", "가상마"], "미등록(다)·끝냄(라) 안 보임");
   eq([l.target, l.ai, l.years], [310, false, [{ school_year: 2028, active: 3, all: 3 }, { school_year: 2027, active: 0, all: 1 }]]);
   eq(ok200(await W(T.vw, "admList", { include_done: true })).rows.map((r: J) => [r.name, r.school_year, r.track_status]).sort(),
     [["가상가", 2028, "active"], ["가상나", 2028, "active"], ["가상라", 2027, "done"], ["가상마", 2028, "active"]]);
-  eq(ok200(await W(T.sad, "admList")).rows.map((r: J) => r.name).sort(), ["가상가", "가상마"], "송도만 맡은 관리는 청라 학생 못 봄");
+  eq(ok200(await W(T.sad, "admList")).rows.map((r: J) => r.name).sort(), ["가상가", "가상마"], "소라만 맡은 관리는 다래 학생 못 봄");
   eq((await W(T.no, "admList")).status, 403, "입시 영역 권한 없음");
-  eq((await W(T.yvw, "admList", {}, "yonsei")).status, 403, "연세국제 입시 영역은 꺼져 있음");
+  eq((await W(T.yvw, "admList", {}, "yonsei")).status, 403, "작업공간 B 입시 영역은 꺼져 있음");
   await sql`update core.workspace_areas set ready = true where workspace_id = 'yonsei' and area = 'admission'`;
   eq((await W(T.yvw, "admList", {}, "yonsei")).status, 404, "켜도 외고·국제고는 아직(7단계)");
   await sql`update core.workspace_areas set ready = false where workspace_id = 'yonsei' and area = 'admission'`;
@@ -264,9 +270,10 @@ Deno.test({ name: "작업: 학생마다 하나·AI 오류면 실패(이어서 �
   AI.gate = new Promise((ok) => { open2 = ok; });
   AI.calls.length = 0;
   const [s1] = await stale(0, ["extract", "advice"], 1);
-  const both = await Promise.all([W(T.vw, "admJobGet", { job_id: s1.id }), W(T.vw, "admJobGet", { job_id: s1.id })]);
-  eq(both.map((r) => ok200(r).job.status), ["running", "running"]);
-  eq(both.map((r) => r.json.job.message).filter((m: string) => m.includes("(끊겨서 다시 하는 중)")).length, 2);
+  await race(["admJobGet"], { ok: 2, calls: [1, 2].map(() => () => W(T.vw, "admJobGet", { job_id: s1.id })), check: (both) => {
+    eq(both.map((r) => r.json.job.status), ["running", "running"]);
+    eq(both.map((r) => r.json.job.message).filter((m: string) => m.includes("(끊겨서 다시 하는 중)")).length, 2);
+  } });
   await sleep(100);
   eq(AI.calls.length, 4, "② 근거 뽑기를 한 번만 다시 시작(AI 4번)");
   const s1same = ok200(await W(T.ad, "admDiagStart", { record_file_id: f.id, redo: true }));
@@ -296,7 +303,7 @@ Deno.test({ name: "작업: 학생마다 하나·AI 오류면 실패(이어서 �
   const st = ok200(await W(T.vw, "admJobGet", { job_id: old.id })).job;
   eq([st.status, st.error], ["failed", "작업 정보가 올바르지 않아 멈췄습니다. [다시 시작]을 눌러 주세요."]);
   eq(ok200(await W(T.vw, "admStudent", { student_id: S.E })).job_id, null);
-  eq((await W(T.sad, "admJobGet", { job_id: old.id })).status, 200, "송도 학생 작업");
+  eq((await W(T.sad, "admJobGet", { job_id: old.id })).status, 200, "소라 학생 작업");
   await sql`update people.students set center_id = ${C["weiz:청라"]} where id = ${S.E}`;
   eq((await W(T.sad, "admJobGet", { job_id: old.id })).status, 404, "다른 센터 학생 작업은 못 봄");
   eq((await W(T.vw, "admJobGet", { job_id: "00000000-0000-0000-0000-000000000000" })).status, 404);
@@ -441,7 +448,7 @@ Deno.test({ name: "숨기기(품질 1차): 관리만 · 지금 진단은 남은 
     values (${s}, ${f}, 'record', ${stage}, ${total}, '{}', now() - ${ago}::interval) returning id::int as id`)[0].id as number;
   const f1 = await file("A", "3 days"), f2 = await file("B", "1 day");
   const d1 = await diag(sid, f1, "A", 200, "2 days"), d2 = await diag(sid, f2, "B", 250, "1 hour");
-  const dB = await diag(S.B, null, "B", 100, "1 hour"); // 청라 학생
+  const dB = await diag(S.B, null, "B", 100, "1 hour"); // 다래 학생
   const row = async () => ok200(await W(T.vw, "admList")).rows.find((r: J) => r.student_id === sid);
   /** 목록의 '지금 진단'(학생마다 가장 최근 진단) */
   const last = async () => { const l = (await row()).last; return l ? [l.id, l.stage, l.total] : null; };
@@ -452,7 +459,7 @@ Deno.test({ name: "숨기기(품질 1차): 관리만 · 지금 진단은 남은 
   eq((await W(T.ed, "admDiagHide", { diagnosis_id: d2, hidden: true })).status, 403, "입력은 못 숨김");
   eq((await W(T.vw, "admRecordHide", { record_file_id: f2, hidden: true })).status, 403, "열람은 못 숨김");
   eq((await W(T.ed, "admHiddenList", { student_id: sid })).status, 403, "숨긴 것 보기도 관리만");
-  eq((await W(T.sad, "admDiagHide", { diagnosis_id: dB, hidden: true })).status, 404, "송도만 맡은 관리는 청라 학생 진단 못 숨김");
+  eq((await W(T.sad, "admDiagHide", { diagnosis_id: dB, hidden: true })).status, 404, "소라만 맡은 관리는 다래 학생 진단 못 숨김");
   eq((await W(T.ad, "admDiagHide", { diagnosis_id: "x", hidden: true })).status, 400);
   eq((await W(T.ad, "admDiagHide", { diagnosis_id: 99999999, hidden: true })).status, 404);
   eq((await W(T.ad, "admRecordHide", { record_file_id: 99999999, hidden: true })).status, 404);
@@ -512,36 +519,41 @@ Deno.test({ name: "숨기기 ↔ 작업 시작 동시(품질 2차): 다시 진�
   const settle = async () => {
     for (const j of await sql`select id::text as id from core.jobs where target->>'student_id' = ${sid} and status in ('queued', 'running')`) await waitJob(T.vw, j.id);
   };
-  for (let i = 0; i < N; i++) {
-    const [f] = await sql`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text)
-      values (${sid}, 'B', ${`${sid}/race${i}.pdf`}, ${`가상 경합 ${i}.pdf`}, '가상 바꾼 글') returning id::int as id`;
-    // 순서를 번갈아 보낸다(어느 쪽이 먼저 잠금을 잡든)
-    const go = [() => W(T.ad, "admDiagStart", { record_file_id: f.id, redo: true }), () => W(T.ad, "admRecordHide", { record_file_id: f.id, hidden: true })];
-    const [st, hd] = i % 2 ? await Promise.all(go.map((g) => g())) : (await Promise.all([go[1](), go[0]()])).reverse();
-    const [ff] = await sql`select status from admission.record_files where id = ${f.id}`;
-    const jobs = await sql`select status from core.jobs where target->>'record_file_id' = ${String(f.id)}`;
-    if (hd.status === 200 && st.status === 404 && ff.status === "archived" && jobs.length === 0) out.hideWon++;
-    else if (st.status === 200 && hd.json.code === "job_running" && ff.status === "active" && jobs.length === 1) out.startWon++;
-    else out.bad.push(`${i}: 시작 ${st.status}/${st.json.code ?? ""} 숨기기 ${hd.status}/${hd.json.code ?? ""} 파일 ${ff.status} 작업 ${jobs.length}`);
-    await settle();
-  }
+  // 순서를 번갈아 보낸다(어느 쪽이 먼저 잠금을 잡든) — 틀 기본(flip): 짝수 회는 숨기기 먼저, 홀수 회는 시작 먼저
+  await race(["admRecordHide", "admDiagStart"], {
+    rounds: N, ok: 1,
+    setup: async (i) => (await sql`insert into admission.record_files (student_id, stage, storage_path, file_name, parsed_text)
+      values (${sid}, 'B', ${`${sid}/race${i}.pdf`}, ${`가상 경합 ${i}.pdf`}, '가상 바꾼 글') returning id::int as id`)[0].id as number,
+    calls: [(fid) => W(T.ad, "admRecordHide", { record_file_id: fid, hidden: true }), (fid) => W(T.ad, "admDiagStart", { record_file_id: fid, redo: true })],
+    check: async ([hd, st], fid) => {
+      const [ff] = await sql`select status from admission.record_files where id = ${fid}`;
+      const jobs = await sql`select status from core.jobs where target->>'record_file_id' = ${String(fid)}`;
+      if (hd.status === 200 && st.status === 404 && ff.status === "archived" && jobs.length === 0) out.hideWon++;
+      else if (st.status === 200 && hd.json.code === "job_running" && ff.status === "active" && jobs.length === 1) out.startWon++;
+      else out.bad.push(`시작 ${st.status}/${st.json.code ?? ""} 숨기기 ${hd.status}/${hd.json.code ?? ""} 파일 ${ff.status} 작업 ${jobs.length}`);
+      await settle();
+    },
+  });
   // 조언 다시 만들기 ↔ 진단 숨기기
   const [fd] = await sql`select id::int as id from admission.record_files where student_id = ${sid} and status = 'active' order by id limit 1`;
   // 진짜 진단(앞 판에서 진단이 먼저 된 것)을 본떠 만든다 — 조언 단계가 읽는 채점·근거 모양이 그대로이게
   const [real] = await sql`select id from admission.diagnoses where student_id = ${sid} and status = 'active' and scores_json <> '{}' order by id limit 1`;
   ok(real, "진단이 먼저 된 판이 하나는 있어야 함");
   const adv = { hideWon: 0, startWon: 0 };
-  for (let i = 0; i < Math.ceil(N / 2); i++) {
-    const [d] = await sql`insert into admission.diagnoses (student_id, record_file_id, engine, stage, total, scores_json, extracted_json)
-      select student_id, record_file_id, engine, stage, total, scores_json, extracted_json from admission.diagnoses where id = ${real.id} returning id::int as id`;
-    const [st, hd] = await Promise.all([W(T.ad, "admAdviceRedo", { diagnosis_id: d.id }), W(T.ad, "admDiagHide", { diagnosis_id: d.id, hidden: true })]);
-    const [dd] = await sql`select status from admission.diagnoses where id = ${d.id}`;
-    const jobs = await sql`select 1 from core.jobs where target->>'diagnosis_id' = ${String(d.id)}`;
-    if (hd.status === 200 && st.status === 404 && dd.status === "archived" && jobs.length === 0) adv.hideWon++;
-    else if (st.status === 200 && hd.json.code === "job_running" && dd.status === "active" && jobs.length === 1) adv.startWon++;
-    else out.bad.push(`조언 ${i}: 시작 ${st.status}/${st.json.code ?? ""} 숨기기 ${hd.status}/${hd.json.code ?? ""} 진단 ${dd.status} 작업 ${jobs.length}`);
-    await settle();
-  }
+  await race(["admAdviceRedo", "admDiagHide"], {
+    rounds: Math.ceil(N / 2), ok: 1,
+    setup: async () => (await sql`insert into admission.diagnoses (student_id, record_file_id, engine, stage, total, scores_json, extracted_json)
+      select student_id, record_file_id, engine, stage, total, scores_json, extracted_json from admission.diagnoses where id = ${real.id} returning id::int as id`)[0].id as number,
+    calls: [(did) => W(T.ad, "admAdviceRedo", { diagnosis_id: did }), (did) => W(T.ad, "admDiagHide", { diagnosis_id: did, hidden: true })],
+    check: async ([st, hd], did, i) => {
+      const [dd] = await sql`select status from admission.diagnoses where id = ${did}`;
+      const jobs = await sql`select 1 from core.jobs where target->>'diagnosis_id' = ${String(did)}`;
+      if (hd.status === 200 && st.status === 404 && dd.status === "archived" && jobs.length === 0) adv.hideWon++;
+      else if (st.status === 200 && hd.json.code === "job_running" && dd.status === "active" && jobs.length === 1) adv.startWon++;
+      else out.bad.push(`조언 ${i}: 시작 ${st.status}/${st.json.code ?? ""} 숨기기 ${hd.status}/${hd.json.code ?? ""} 진단 ${dd.status} 작업 ${jobs.length}`);
+      await settle();
+    },
+  });
   console.log(`동시 보내기: 다시 진단 ${N}판(숨기기가 먼저 ${out.hideWon} · 진단이 먼저 ${out.startWon}) · 조언 ${Math.ceil(N / 2)}판(${adv.hideWon} · ${adv.startWon}) · 어긋남 ${out.bad.length}`);
   eq(out.bad, [], "숨긴 것으로 작업이 돈 판 0");
   // 한 번에 하나씩: 조언 작업이 도는 동안 그 진단 숨기기 막음(검수 낮음), 끝난 뒤에는 숨길 수 있음
@@ -578,7 +590,7 @@ Deno.test({ name: "엑셀 백업(품질 1차): 관리만 · 연락처 없음 · 
   const mine = es.find((r) => r[0] === "가상사")!;
   eq([mine.slice(-3).map((x) => x.length), mine.slice(-3).join("") === long], [[32000, 32000, 5], true], "자르지 않고 이어 씀");
   const sad = ok200(await W(T.sad, "admBackup"));
-  ok(!(sad.sheets[0].rows as unknown[][]).some((r) => r[0] === "가상나"), "송도만 맡은 관리는 청라 학생 없음");
+  ok(!(sad.sheets[0].rows as unknown[][]).some((r) => r[0] === "가상나"), "소라만 맡은 관리는 다래 학생 없음");
   const logs = await sql`select email as actor, detail from core.audit_log where action = '입시 엑셀 백업' order by id`;
   eq(logs.map((l) => l.actor), ["jad@test.kr", "jsad@test.kr"], "내려받은 사람마다 기록");
   ok(!JSON.stringify(logs[0].detail).includes("가가가"), "기록에는 시트 이름·줄 수만(글 없음)");
@@ -649,5 +661,6 @@ Deno.test({ name: "끝: 시험 DB 정리", ...opts, fn: async () => {
   globalThis.fetch = real;
   await sql`update core.workspace_areas set ready = false where area = 'admission'`;
   await sql.end();
+  await jwks.shutdown(); // 같은 JWKS 포트를 다음 시험 파일이 다시 연다: 앞 서버를 닫아 남은 연결과 부딪히지 않게(검수 PR #96 낮음-1)
   await store.close();
 }});

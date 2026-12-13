@@ -18,7 +18,7 @@ function rng(seed: number) { // mulberry32
   return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 const HAN = "가나다라마바사아자차";
-const SCH = ["가람중학교", "가람중", "해송 중학교", "푸른중", " 청라중학교 ", "가나중", "", "다라중학교"];
+const SCH = ["가람중학교", "가람중", "해송 중학교", "푸른중", " 다래중학교 ", "가나중", "", "다라중학교"];
 
 function makeCase(r: () => number): { students: Stu[]; file: string } {
   const pick = <T>(a: readonly T[]) => a[Math.floor(r() * a.length)];

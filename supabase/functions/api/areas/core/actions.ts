@@ -39,8 +39,8 @@ export default [
         }
         const [u] = await tx`select email, name, status from core.users where email = ${g.email}`;
         if (!u) {
-          await tx`insert into core.users (email, name) values (${g.email}, ${g.name})`;
-          await log(tx, g.email, "승인 요청", { name: g.name });
+          const ins = await tx`insert into core.users (email, name) values (${g.email}, ${g.name}) on conflict (email) do nothing returning email`;
+          if (ins.length) await log(tx, g.email, "승인 요청", { name: g.name }); // 처음 로그인 두 창 겹침: 진 쪽은 500 대신 같은 '승인 대기'
           return { ok: false, state: "pending", email: g.email };
         }
         if (u.status === "pending") return { ok: false, state: "pending", email: g.email };

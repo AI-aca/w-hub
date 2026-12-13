@@ -3,10 +3,10 @@
 //                         scoreByStage·gateByStage·bandFor·buildPlan·mergePlan·selectExamples·cleanCase·adviceItemList 와 그 상수.
 //                         원본이 한 줄로 압축돼 있어 esbuild(저장소 node_modules, 잠금 파일 판)로 줄만 나눈 뒤 'var CUTOFFS' ~ 'var ADVICE_PROMPT_V5' 앞까지 자른다.
 //                         그 뒤(합격 사례 기본 자료·AI 지시문·접속 코드)는 가져오지 않는다 — 잘라 낸 부분에 그런 글자가 있으면 멈춘다.
-//   sci_original.js    ← GitHub AI-aca/2027SCI master eb11e38 의 backend_logic.js·script.js 에서 줄 번호로 떼어 옴(아래 표).
+//   sci_original.js    ← GitHub 옛 과학고 저장소 master eb11e38 의 backend_logic.js·script.js 에서 줄 번호로 떼어 옴(아래 표).
 // 쓰는 법(저장소 맨 위에서):
 //   node tests/server/wadmission/make_originals.mjs <api index.ts> <backend_logic.js> <script.js>
-//   과학고 두 파일은: gh api "repos/AI-aca/2027SCI/contents/<파일>?ref=eb11e38919ce1eda57b9dd6239eecf8ac737fb60" -H "Accept: application/vnd.github.raw"
+//   과학고 두 파일은: gh api "repos/<옛 과학고 저장소>/contents/<파일>?ref=eb11e38919ce1eda57b9dd6239eecf8ac737fb60" -H "Accept: application/vnd.github.raw"
 // 파일 sha256 이 아래와 다르면 멈춘다(52번 1절·카드 시작 조건 3의 판).
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -48,7 +48,7 @@ ${seg.trimEnd()}
 export { CUTOFFS, STAGES, bandFor, scoreByStage, gateMessage, gateByStage, remainingTerms, buildPlan, mergePlan, adviceItemList, selectExamples, cleanCase, ITEM_CATS, CAT_LABEL };
 `);
 
-// ---- 과학고(2027SCI eb11e38) ----
+// ---- 과학고(옛 과학고 저장소 eb11e38) ----
 const BE = read(bePath, "be").split("\n"), SC = read(scPath, "sc").split("\n");
 const take = (L, x, y) => L.slice(x - 1, y).join("\n");
 const expect = (L, name, n, s) => { if (!L[n - 1].trimStart().startsWith(s)) { console.error(`${name} L${n} 이 '${s}' 로 시작하지 않습니다.`); process.exit(1); } };
@@ -59,7 +59,7 @@ const SCX = { 451: "window.findSchoolConfig = function(name, year) {", 460: "};"
   889: "else if (col.key === 'psTeacherEdit')", 3321: "let unwrittenQuestionLabel = null;", 3335: "}", 3337: "if (unwrittenQuestionLabel) {" };
 for (const [n, s] of Object.entries(SCX)) expect(SC, "script.js", Number(n), s);
 
-writeFileSync(new URL("sci_original.js", here), `// 옛 과학고 원본 함수 — GitHub AI-aca/2027SCI master eb11e38 에서 손대지 않고 그대로 떼어 온 것(대조 시험 전용, 서버·화면 코드가 가져다 쓰지 않는다).
+writeFileSync(new URL("sci_original.js", here), `// 옛 과학고 원본 함수 — GitHub 옛 과학고 저장소 master eb11e38 에서 손대지 않고 그대로 떼어 온 것(대조 시험 전용, 서버·화면 코드가 가져다 쓰지 않는다).
 //   backend_logic.js(sha256 ${SHA.be}): L907~L1106 calculateRecordScore · L629~L633 점수 구간 · L638~L645 성적 누락(🚨)
 //     · L1423~L1453 updatePassStatus · L1893~L1911 calcPsStatusForSchool · L1704~L1720 저장 뒤 상태 바꾸기(savePersonalStatement 3단계) · L2225~L2286 getAllPsProgress
 //   script.js(sha256 ${SHA.sc}): L451~L460 findSchoolConfig · L1589~L1596 getCharCount · L826~L888 목록 '글자수 현황' 칸 · L3321~L3335 최종 제출 빈 문항 검사

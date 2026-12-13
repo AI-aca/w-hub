@@ -55,7 +55,7 @@ export async function studentAccess(tx: Tx, body: Body): Promise<StudentLink> {
     if (a && a.live && !a.blocked) { sid = a.sid as string; accessId = a.live as number; }
   }
   if (!sid) closed();
-  // 그 학생의 관리 중 입시 등록 줄(가장 늦은 학년도) · 학생도 관리 중 · 참고용 아님 · 와이즈만 작업공간
+  // 그 학생의 관리 중 입시 등록 줄(가장 늦은 학년도) · 학생도 관리 중 · 참고용 아님 · 작업공간 A
   const [t] = await tx`select t.id::int as track_id from people.student_tracks t join people.students s on s.id = t.student_id
       left join admission.profiles p on p.track_id = t.id
     where t.student_id = ${sid} and t.track = 'sci' and t.status = 'active' and s.status = 'active' and s.workspace_id = ${ADM_WS}

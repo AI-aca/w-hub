@@ -1,4 +1,4 @@
-// 수업 화면(평가 대시보드 학생 상세·학생 리포트)에서 그 학생의 와이즈만 모의고사 성적을 읽기만 한다(문서 61).
+// 수업 화면(평가 대시보드 학생 상세·학생 리포트)에서 그 학생의 작업공간 A 모의고사 성적을 읽기만 한다(문서 61).
 // 점수는 모의고사 한 곳에서만 넣는다. 회차 연결 없이 학생·시험 기준으로 읽는다(서버 mockScoresOf, 성적·모의고사 열람 권한).
 // 숫자는 모의고사 종합성적과 같은 계산(석차·상위 % = 시험 전체 응시자). 실전특강 평가(EV)와는 다른 시험이라 출처를 제목에 적고 바로가기를 둔다.
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -7,7 +7,7 @@ import { f1, fmax, fp } from "../../shared/core/mock_calc";
 import { href } from "../../shared/core/route";
 import { errMsg } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { can } from "../../shell/app";
+import { can, wsName } from "../../shell/app";
 
 interface Ex { id: number; school_year: number; round: number; title: string; date: string; in_mock_total: boolean; n: number; max: { mt: number; st: number; tot: number; conv: number } }
 interface Row { exam_id: number; student_id: string; mt: number | null; st: number | null; tot: number | null; conv: number | null; rank: number | null; pct: number | null }
@@ -29,7 +29,7 @@ const areaOn = (app: App) => app.me.areas.some((a) => a.workspace_id === app.ws 
 
 export function mockFromScores(app: App, sid: string, name: string): TemplateResult | typeof nothing {
   if (!areaOn(app)) return nothing;
-  const title = html`<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:16px"><h4 style="margin:0">와이즈만 모의고사 <span class="note">모의고사에서 입력 · 여기서는 보기만</span></h4>
+  const title = html`<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:16px"><h4 style="margin:0">${wsName(app)} 모의고사 <span class="note">모의고사에서 입력 · 여기서는 보기만</span></h4>
     <a class="btn sm" href=${href(app.ws, "mock")}>모의고사에서 보기</a></div>`;
   const key = `${app.ws}:${sid}`;
   const g = C.get(key);

@@ -10,7 +10,7 @@ import { download, jpegOf, pageImage, pdfOfJpegs, safeName } from "../../shared/
 import { href } from "../../shared/core/route";
 import { ask, errMsg, every, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { can, centersOf } from "../../shell/app";
+import { can, centersOf, wsName } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { centerLogo } from "./logo";
 import { printAs } from "./print";
@@ -90,7 +90,7 @@ export function reportMain(app: App, sid: string, did0: string, mode0: string): 
 /** 쪽들(원본 viewResult 의 section.page 들). 화면 시험이 원본과 글자를 대조한다 */
 function pages(app: App, r: Rep, w: { name: string; school: string; center: string; stage: Stage; did: number }): TemplateResult {
   const s = r.scores, g = r.gate, par = r.mode === "parent", adm = r.mode === "admin";
-  const [logo, logoAlt] = centerLogo(w.center);
+  const [logo, logoAlt] = centerLogo(w.center, wsName(app));
   const head3 = html`<div class="dg-rh"><div class="dg-rhc">생활기록부 진단 리포트</div><img class="dg-logo" src=${logo} alt=${logoAlt}></div>`;
   const foot = html`<div class="dg-pf"><span>생활기록부 진단 · ${w.name}</span><span></span></div>`;
   const bar = (b: { name: string; cur: number; max: number; rem: number }, tot = false) => {

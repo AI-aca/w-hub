@@ -3,15 +3,16 @@
 // 계산은 하지 않는다 — 요약·점수 범위는 shared/core/naesin_calc(서버와 같은 파일)로 그때그때 낸다.
 // 이 폴더는 영역 격리 규칙 때문에 scores 의 다른 파일을 가져오지 않는다(shared·shell 만).
 import { api, token } from "../../../shared/core/api";
+import type { NaesinMarks, NaesinPickRes, PickCenter, PickSchool, PickSubject } from "../../../shared/core/naesin_pick";
 import { errMsg, every } from "../../../shared/ui/ui";
 import { syncGuard } from "../../../shared/ui/cell_queue";
 import type { App } from "../../../shell/app";
 import { parseRoute } from "../../../shared/core/route";
 const onInput = (): boolean => { const r = parseRoute(); return r.menu === "naesin" && (r.parts[0] ?? "input") === "input"; }; // 내신 › 성적 입력 화면에 있는지(주소 뒤 조건 ?… 은 상관없음)
 
-export interface Center { id: number; name: string; display_name: string }
-export interface Subject { id: number; center_id: number; name: string; layout: string; sort: number; active: boolean }
-export interface School { id: number; center_id: number; name: string; level: string; sort: number; active: boolean }
+export type Center = PickCenter;
+export type Subject = PickSubject;
+export type School = PickSchool;
 export interface ExamItem { id: number; semester: number; period: string; subject: string; rev: number; rows: number; scored: number }
 export interface Row {
   id: number; school_id: number; school_name: string; level: string; grade_at: string; student_id: string | null; name: string; name_no: number;
@@ -24,7 +25,7 @@ export const SLOTS: { sem: number; period: string }[] = [{ sem: 1, period: "중�
 export const N = {
   ws: "", err: "", boot: null as null | { centers: Center[]; subjects: Subject[]; schools: School[]; years: number[] },
   center: 0, year: 0, subject: "", sem: 1, period: "중간", level: "", school: 0, grade: 0,
-  list: null as ExamItem[] | null, listKey: "", sheet: null as Sheet | null, sheetKey: "", loading: "",
+  list: null as ExamItem[] | null, listKey: "", marks: null as NaesinMarks | null, marksKey: "", sheet: null as Sheet | null, sheetKey: "", loading: "",
   /** 다른 분 입력 반영: 변경 번호·마지막으로 받은 줄 시각·함께 보는 중·반영 알림·5초 확인 멈춤 */
   rev: 0, since: "", viewers: [] as string[], fresh: "", stop: null as null | (() => void), watchKey: "",
 };
@@ -41,7 +42,7 @@ function loadPick(ws: string): { center: number; subject: string } {
 export function resetN(ws: string): void {
   N.stop?.();
   const p = loadPick(ws);
-  Object.assign(N, { ws, err: "", boot: null, center: p.center, year: 0, subject: p.subject, sem: 1, period: "중간", level: "", school: 0, grade: 0, list: null, listKey: "", sheet: null, sheetKey: "", loading: "",
+  Object.assign(N, { ws, err: "", boot: null, center: p.center, year: 0, subject: p.subject, sem: 1, period: "중간", level: "", school: 0, grade: 0, list: null, listKey: "", marks: null, marksKey: "", sheet: null, sheetKey: "", loading: "",
     rev: 0, since: "", viewers: [], fresh: "", stop: null, watchKey: "" });
   G = syncGuard();
 }
@@ -51,11 +52,30 @@ export const keyOf = (): string => `${N.center}|${N.year}|${N.sem}|${N.period}|$
 export const examId = (): number => N.sheet?.exam?.id ?? 0;
 
 export async function loadBoot(app: App): Promise<void> {
-  try { N.boot = await api("naesinBoot", { area: "scores_naesin" }); } catch (e) { N.err = errMsg(e); }
+  try {
+    const r = await api<NaesinPickRes>("naesinPick", { area: "scores_naesin" });
+    N.boot = { centers: r.centers, subjects: r.subjects, schools: r.schools, years: r.years };
+  } catch (e) { N.err = errMsg(e); }
   app.redraw();
 }
-/** 센터·학년도의 시험 목록(사이드바 숫자) */
+/** 조건 줄 기록 점(성적·문항 둘 다) + 목록 갱신 — naesinPick 한 번 */
+export async function loadMarks(app: App, force = false): Promise<void> {
+  if (!N.center || !N.year || !N.subject) return;
+  const key = `${N.center}|${N.year}|${N.subject}`;
+  if (!force && N.marksKey === key) return;
+  N.marksKey = key;
+  try {
+    const r = await api<NaesinPickRes>("naesinPick", { area: "scores_naesin", center_id: N.center, school_year: N.year, subject: N.subject });
+    if (N.marksKey === key) {
+      N.boot = { centers: r.centers, subjects: r.subjects, schools: r.schools, years: r.years };
+      N.marks = r.marks;
+    }
+  } catch { /* 다음 갱신에 */ }
+  app.redraw();
+}
+/** 센터·학년도의 시험 목록(호환용) */
 export async function loadList(app: App): Promise<void> {
+  void loadMarks(app, true);
   const key = `${N.center}|${N.year}`;
   N.listKey = key; N.list = null;
   try {

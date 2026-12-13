@@ -1,4 +1,4 @@
-// 입시 › 학생 목록 — 과학고 사이트(2027SCI eb11e38 대시보드)에서 옮긴 것: 1차·2차·최종 합불, 입시 정보 고치기(지원학교·담당·참고용·입시 학년도),
+// 입시 › 학생 목록 — 과학고 사이트(옛 과학고 저장소 eb11e38 대시보드)에서 옮긴 것: 1차·2차·최종 합불, 입시 정보 고치기(지원학교·담당·참고용·입시 학년도),
 // 입시 관리 끝내기(원본 '숨김' — 입시에서 빼기 + 학생 링크 막기, 화면 말은 [학생]과 같은 '끝냄', PR #55 검수 낮음 2), 학생 링크·문자 문구 복사. 6-8. 목록 자체는 students.ts admList 하나(6-3 목록과 합침).
 //   학생 기본 정보(이름·학교·학년·센터·연락처)는 [학생] 것을 그대로 쓴다 — 여기서는 고치지 않고, 새 학생도 만들지 않는다(등록은 [학생] › 구분).
 //   권한(원본과 같게): 합불·입시 정보·링크·문자 = 입력(원본 '교사') 이상, 끝내기·새 링크·입시 학년도 바꾸기 = 관리. 열람은 보기만.
@@ -12,7 +12,7 @@ import { fail, str } from "../../lib/util.ts";
 import { admWs, AREA, centerIds } from "../../lib/admission_scope.ts";
 import { type PassKey, passCascade, type PassValue } from "../../lib/admission_essay.ts";
 import { KIND_KO, kindOf, PASS_KEYS, PASS_KO, SCI_SKIPPED, SMS_NOTICE_MAX } from "../../lib/admission_sci.ts";
-import { essayToken, expireLinks } from "../../lib/admission_link.ts";
+import { essayToken, expireLinks, lockLink } from "../../lib/admission_link.ts";
 
 export const SMS_KEY = "admission_sms_notice";
 
@@ -66,7 +66,8 @@ export default [
     run: async ({ tx, ws, access, me, body: b }) => {
       const t = await trackOf(tx, ws, access!, b.track_id);
       const key = keyIn(b.key), value = passIn(b.value);
-      const [cur] = await tx`select result_1st, result_2nd, gifted_1st, gifted_2nd, gifted_final from admission.profiles where track_id = ${t.id}`;
+      const [cur] = await tx`select ver, result_1st, result_2nd, gifted_1st, gifted_2nd, gifted_final from admission.profiles where track_id = ${t.id} for update`;
+      sameVer(cur?.ver ?? 0, b.ver);
       const kind = kindOf(key), pre = kind === "gifted" ? "gifted" : "result", ko = KIND_KO[kind];
       if (kind === "sci" && cur?.gifted_final === "합") fail(`${SCI_SKIPPED}. 과학고 합불을 고치려면 영재학교 최종을 먼저 바꾸세요.`);
       if ((key === `${pre}_2nd` || key === `${pre}_final`) && cur?.[`${pre}_1st`] === "불") fail(`${ko} 1차가 '불'이면 2차·최종은 '불'로 고정됩니다. 1차를 먼저 바꾸세요.`);
@@ -134,7 +135,8 @@ export default [
       if (!hide && t.student_status !== "active") fail("[학생]에서 보관한 학생입니다. 학생 화면에서 먼저 되살려 주세요.");
       if (t.status === status) return { ok: true, track_ver: t.ver, links_closed: 0 };
       const [r] = await tx`update people.student_tracks set status = ${status}, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${t.id} returning ver`;
-      // 링크는 학생 단위 — 다른 학년도 등록이 아직 관리 중이면 막지 않는다
+      // 링크는 학생 단위 — 학생 잠금을 잡은 뒤 다른 active 학년도를 확인해 복수 트랙 동시 끝냄 Write Skew 를 막는다
+      if (hide) await lockLink(tx, t.student_id);
       const [other] = await tx`select 1 from people.student_tracks where student_id = ${t.student_id} and track = 'sci' and status = 'active'`;
       const closed = hide && !other ? await expireLinks(tx, t.student_id) : 0;
       await log(tx, me.email, hide ? "입시 관리 끝냄" : "입시 다시 관리", { track_id: t.id, school_year: t.school_year, links_closed: closed }, ws, AREA);

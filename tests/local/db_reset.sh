@@ -8,3 +8,5 @@ P="psql -q -v ON_ERROR_STOP=1 -h ${PGHOST:-/tmp} -p ${PGPORT:-5433} -U postgres"
 command -v psql >/dev/null || P="node $ROOT/tests/local/sql.mjs"
 $P -c "drop schema if exists ai, admission, exam_analysis, assess, calendar, class, people, org, core cascade;" >/dev/null
 for i in 1 2; do for f in "$ROOT"/supabase/migrations/*.sql; do $P -f "$f" 2>&1 | grep -v NOTICE || true; done; done
+# 시험 전용 센터 가명(tests/local/test_centers.sql)
+$P -f "$ROOT/tests/local/test_centers.sql" >/dev/null

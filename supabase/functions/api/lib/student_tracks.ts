@@ -1,4 +1,4 @@
-// 학생 구분(와이즈만) 계산 — 이 파일 한 곳에서만 한다(57번 2절, 작업 카드 4 2-1).
+// 학생 구분(작업공간 A) 계산 — 이 파일 한 곳에서만 한다(57번 2절, 작업 카드 4 2-1).
 // 학생 탭·(4-B) 모의고사 학생 고르기·(6단계) 입시 목록이 모두 이것을 부른다. 화면은 계산하지 않고 결과만 받는다.
 //   영재학교·과학고 = people.student_tracks 등록(track 'sci', status 'active') — 저장하는 구분은 이것 하나
 //   실전특강      = 수업 반 등록(class.enrollments). '지금' 구분은 쓰는 중인 과정에 수강 중, 연도별 구분은 그 해에 다닌 반 등록
@@ -10,7 +10,7 @@
 import type { Tx } from "./db.ts";
 import { naesinReady } from "./naesin_rows.ts";
 
-/** 학생 구분을 쓰는 작업공간(와이즈만). 연세국제는 7·8단계에서 정한다. */
+/** 학생 구분을 쓰는 작업공간(작업공간 A). 작업공간 B는 7·8단계에서 정한다. */
 export const TRACK_WS = "weiz";
 export const TRACKS = ["sci", "special", "naesin"] as const;
 export type Track = typeof TRACKS[number];
@@ -119,7 +119,7 @@ export async function trackDetailOf(tx: Tx, ws: string, id: string) {
  *   내신 성적(삭제 표시 줄 빼고) → 그 학년도(내신 학년도는 1월 기준 달력 연도), 구분 naesin
  *   모의고사 등 다른 시험 → 시행일이 있으면 그 해, 없으면 모의고사는 입시 학년도 S 의 S−2·S−1 년, 그 밖은 학년도 그대로. 구분은 붙지 않음(57번 3절)
  * 결과: 학생 id → { "2026": ["special", "naesin"], "2025": [] } (빈 목록 = 그 해 자료는 있으나 구분 없음). 자료가 하나도 없으면 빈 객체(= '연도 없음').
- * 구분을 쓰지 않는 작업공간(연세국제)은 해만 주고 구분은 늘 빈 목록(검수 L-5).
+ * 구분을 쓰지 않는 작업공간(작업공간 B)은 해만 주고 구분은 늘 빈 목록(검수 L-5).
  */
 export async function yearsOf(tx: Tx, ws: string, ids: string[] | null): Promise<Map<string, Record<string, Track[]>>> {
   const live = (await naesinReady(tx)) ? tx`and (a.kind <> 'naesin' or a.deleted_at is null)` : tx``;
@@ -148,4 +148,82 @@ export async function yearsOf(tx: Tx, ws: string, ids: string[] | null): Promise
     out.set(r.id, m);
   }
   return out;
+}
+
+/** 홈 학생 카드용 경량 SQL 집계(보관 제외 · 센터 범위 · 연도별 distinct 학생 수).
+ *  studentRows + yearsOf + studentsCard 와 100% 동일한 숫자를 DB 집계 한 번으로 계산한다.
+ *  통계(ANALYZE)가 비어 있어도 중첩 루프(O(N²))가 생기지 않게 반 등록·수업 기록·변경 기록을 UNION ALL + GROUP BY 로 한 번에 묶는다. */
+export async function studentYearCounts(tx: Tx, ws: string, cids: number[] | null): Promise<{ all: number; by: Record<string, number> }> {
+  const live = (await naesinReady(tx)) ? tx`and (a.kind <> 'naesin' or a.deleted_at is null)` : tx``;
+  const rows = await tx`
+    with act as materialized (
+      select id from people.students
+      where workspace_id = ${ws} and status = 'active'
+        and (${cids === null} or center_id = any(${cids ?? []}::bigint[]))
+    ),
+    enr_summary as (
+      select sid, course_id,
+             bool_or(is_now) as is_now,
+             min(at) as min_at,
+             array_agg(distinct y) filter (where y is not null) as ys
+      from (
+        select e.student_id as sid, e.course_id, true as is_enr, (e.status = 'active' and c.active) as is_now,
+               e.updated_at as at, null::int as y
+        from class.enrollments e
+        join class.courses c on c.id = e.course_id and c.workspace_id = ${ws}
+        join act s on s.id = e.student_id
+        union all
+        select (a.detail->>'student_id')::uuid, (a.detail->>'course_id')::bigint, false, false, a.at, null::int
+        from core.audit_log a
+        where a.workspace_id = ${ws} and a.area = 'class' and a.action = '수강생 저장'
+          and a.detail->>'student_id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          and a.detail->>'course_id' ~ '^[0-9]{1,18}$'
+        union all
+        select r.student_id, t.course_id, false, false, null::timestamptz, extract(year from x.on_date)::int
+        from class.records r
+        join act s on s.id = r.student_id
+        join class.sessions x on x.id = r.session_id
+        join class.terms t on t.id = x.term_id
+        join class.courses c on c.id = t.course_id and c.workspace_id = ${ws}
+      ) u
+      group by sid, course_id
+      having bool_or(is_enr)
+    ),
+    src as (
+      select t.student_id as sid, g.y
+      from people.student_tracks t join act s on s.id = t.student_id
+      cross join lateral generate_series(t.school_year - 2, t.school_year - 1) as g(y)
+      where t.track = 'sci'
+      union all
+      select es.sid, sy.y
+      from enr_summary es
+      cross join lateral (
+        select coalesce(es.ys, '{}'::int[]) as ys,
+               extract(year from es.min_at at time zone 'Asia/Seoul')::int as y0,
+               extract(year from now() at time zone 'Asia/Seoul')::int as yn
+      ) rc
+      cross join lateral unnest(
+        case when es.is_now then rc.ys || array(select generate_series(least(rc.y0, rc.yn), rc.yn))
+             when cardinality(rc.ys) > 0 then rc.ys
+             else array[rc.y0] end
+      ) as sy(y)
+      union all
+      select a.student_id as sid, g.y
+      from assess.attempts a join assess.assessments x on x.id = a.assessment_id join act s on s.id = a.student_id
+      cross join lateral generate_series(
+        case when x.date is not null then extract(year from x.date)::int when x.kind = 'mock' then x.school_year - 2 else x.school_year end,
+        case when x.date is not null then extract(year from x.date)::int when x.kind = 'mock' then x.school_year - 1 else x.school_year end
+      ) as g(y)
+      where x.status = 'active' and x.workspace_id = ${ws} ${live}
+    )
+    select null::int as y, count(*)::int as n from act
+    union all
+    select y, count(distinct sid)::int as n from src where y is not null group by y`;
+  let all = 0;
+  const by: Record<string, number> = {};
+  for (const r of rows) {
+    if (r.y == null) all = Number(r.n);
+    else by[String(r.y)] = Number(r.n);
+  }
+  return { all, by };
 }

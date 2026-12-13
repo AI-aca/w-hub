@@ -36,16 +36,16 @@ test("원장: 홈 · 작업공간 전환", async ({ page }) => {
   await shot(page, "02_원장_홈");
   await page.locator(".ws-switch").getByRole("tab", { name: "연세국제" }).click();
   await expect(page).toHaveURL(/#\/yonsei\/home$/);
-  // 연세국제도 같은 메뉴 표에서 켜진 메뉴만(문제은행·일정 메뉴는 없앰, 꺼진 입시는 숨김)
+  // 작업공간 B도 같은 메뉴 표에서 켜진 메뉴만(문제은행·일정 메뉴는 없앰, 꺼진 입시는 숨김)
   await expect(page.locator(".main")).not.toContainText("문제은행");
   await expect(page.locator(".main")).not.toContainText("실전특강");
   await expect(menu(page)).not.toContainText("입시");
-  await shot(page, "03_원장_연세국제_홈");
+  await shot(page, "03_원장_작업공간 B_홈");
   await page.reload();
   await expect(page.locator(".ws-switch .on")).toHaveText("연세국제");
 });
 
-test("원장: 한 선생님에게 학생(송도)·내신·실전특강 권한", async ({ page }) => {
+test("원장: 한 선생님에게 학생(소라)·내신·실전특강 권한", async ({ page }) => {
   await prepare(page);
   await page.goto("/#/weiz/admin/users");
   await loginAs(page, "owner@test.kr");
@@ -65,7 +65,7 @@ test("원장: 한 선생님에게 학생(송도)·내신·실전특강 권한", 
   await shot(page, "05_계정_목록");
 });
 
-test("선생님: 와이즈만만 보이고, 담당 센터 학생만 등록", async ({ page }) => {
+test("선생님: 작업공간 A만 보이고, 담당 센터 학생만 등록", async ({ page }) => {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "kim@test.kr");
@@ -80,7 +80,7 @@ test("선생님: 와이즈만만 보이고, 담당 센터 학생만 등록", asy
   await page.getByRole("link", { name: "+ 학생 등록" }).click();
   await expect(page.locator('select[name="center_id"] option')).toHaveText(["송도"]);
   await page.locator('input[name="name"]').fill("홍길동");
-  await page.locator('input[name="school_name"]').fill("송도고");
+  await page.locator('input[name="school_name"]').fill("소라고");
   await page.locator('input[name="entry_year"]').fill("2026");
   await page.getByRole("button", { name: "저장" }).click();
   await expect(page.getByRole("heading", { name: "홍길동" })).toBeVisible();
@@ -135,7 +135,7 @@ test("옛 주소(즐겨찾기·옛 링크)는 새 자리로 바로 옮긴다 —
   }
 });
 
-test("원장: 연세국제 학생 명단은 따로", async ({ page }) => {
+test("원장: 작업공간 B 학생 명단은 따로", async ({ page }) => {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr");
@@ -148,10 +148,10 @@ test("원장: 연세국제 학생 명단은 따로", async ({ page }) => {
   await page.getByRole("combobox", { name: "구분" }).selectOption("none");
   await expect(page.locator(".content")).toContainText("홍길동");
   await expect(page).toHaveURL(/[?&]k=none/); // 고른 조건은 주소에 남는다
-  await shot(page, "09_와이즈만_학생목록");
+  await shot(page, "09_작업공간 A_학생목록");
   await page.goto("/#/yonsei/students");
   await expect(page.getByTestId("stu-what")).toContainText("학생 0명");
-  await shot(page, "10_연세국제_학생목록");
+  await shot(page, "10_작업공간 B_학생목록");
 });
 
 test("오래된 브라우저(AbortSignal.timeout 없음, Safari 15.x)에서도 요청이 되고, 60초 응답이 없으면 새로 고침 안내", async ({ page }) => {

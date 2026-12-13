@@ -5,8 +5,9 @@
 //   저장: 흰·검은 배경 2장 / 흰만 / 검은만, 2배 크기 PNG, 파일 `학년도_학기_시험_내신우수_과목_배경.png`(원본 규칙). 글꼴·장식 그림은 저장소 안(Q-09·Q-17).
 //   그림이 브라우저 캔버스 한도(image_save canvasFits)를 넘으면 학생 줄을 고르게 나눠 여러 쪽으로 저장(`…_1쪽_흰배경.png`, 그림 아래 '1/3'). 검수 L-2.
 import { html, nothing, render, type TemplateResult } from "lit-html";
-import { examName, HONOR_GROUPS, type HonorGroup, honorTexts, honorView, honorViewPages } from "../../../shared/core/naesin_calc";
+import { f1, HONOR_GROUPS, type HonorGroup, honorGroups, honorTexts, honorView, honorViewPages, nameDisp } from "../../../shared/core/naesin_calc";
 import { krFontCss } from "../../../shared/core/font_kr";
+import { href } from "../../../shared/core/route";
 import { canvasFits, downloadUrl, imageName, lastTheme, pngOf, rememberTheme, type Theme, TOO_BIG } from "../../../shared/ui/image_save";
 import { errMsg, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
@@ -17,6 +18,7 @@ import { honorPaper } from "./result_view";
 import "./hof.css";
 import HOF_CSS from "./hof.css?inline";
 
+const GROUP_LABEL: Record<HonorGroup, string> = { 중1: "중1", 중2: "중2", 중3: "중3", 고등: "고등학교" };
 const H = { cut: 90, groups: { 중1: true, 중2: true, 중3: true, 고등: true } as Record<HonorGroup, boolean>, t1: "", t2a: "", t2b: "", t3: "", show: false, theme: lastTheme(), save: "both", busy: false };
 let fontAsked = false, WREATH = "";
 const frame = () =>new Promise<void>((res) => requestAnimationFrame(() => res()));
@@ -42,13 +44,15 @@ export function honorMain(app: App): TemplateResult {
     try { await saveImages(app, nm); } catch (e) { toast(errMsg(e), "bad"); }
     H.busy = false; app.redraw();
   };
-  return wrap(html`<div class="nr-ptitle"><h2>우수자 이미지 (명예의 전당)</h2><span class="note">${N.subject} · ${examName(N.year, N.sem, N.period)} · ${nm} · ${n}명</span></div>
+  const rawGroups = H.show && admin ? honorGroups(rows, N.sem, N.period, H.cut, H.groups) : [];
+  const stuLinks = rawGroups.flatMap(([, list]) => list).filter((r) => !!r.student_id);
+  return wrap(html`
     <div class="card" style="margin-bottom:14px"><div class="cb">
       <div class="nr-set">
         <label class="fld"><span>대상</span><select aria-label="대상" @change=${(e: Event) => { H.cut = Number((e.target as HTMLSelectElement).value) || 90; app.redraw(); }}>
           <option value="90" ?selected=${H.cut < 100}>90점 이상</option><option value="100" ?selected=${H.cut >= 100}>만점만</option></select></label>
-        <div class="fld"><span>넣을 묶음</span><div class="nr-chk">${HONOR_GROUPS.map((k) => html`<label><input type="checkbox" .checked=${H.groups[k]} aria-label=${`묶음 ${k}`}
-          @change=${(e: Event) => { H.groups[k] = (e.target as HTMLInputElement).checked; app.redraw(); }}>${k}</label>`)}</div></div>
+        <div class="fld"><span>넣을 묶음</span><div class="nr-chk">${HONOR_GROUPS.map((k) => html`<label><input type="checkbox" .checked=${H.groups[k]} aria-label=${`묶음 ${GROUP_LABEL[k]}`}
+          @change=${(e: Event) => { H.groups[k] = (e.target as HTMLInputElement).checked; app.redraw(); }}>${GROUP_LABEL[k]}</label>`)}</div></div>
         ${fld("맨 위 문구", "t1", `${nm} 명예의 전당`, true)}${fld("가운데 큰 글씨 1줄", "t2a", nm)}${fld("가운데 큰 글씨 2줄", "t2b", "내신우수")}${fld("리본 문구", "t3", `${N.year}학년도 ${N.sem}학기 ${N.period}고사`)}
       </div>
       <div class="nr-bar" style="margin-top:12px">
@@ -57,12 +61,15 @@ export function honorMain(app: App): TemplateResult {
         ${admin ? html`<label class="nr-chk"><input type="checkbox" .checked=${H.show} aria-label="실제 이름 확인" @change=${(e: Event) => { H.show = (e.target as HTMLInputElement).checked; app.redraw(); }}>
           <b>실제 이름 확인 (화면만, 저장 이미지는 항상 가림)</b></label>` : html`<span class="note">이름은 가려서 보입니다(실제 이름 확인은 관리 권한).</span>`}
         <div class="sp"></div>
+        <span class="chip">${n}명</span>
         <select class="sel" style="width:auto" aria-label="저장 종류" @change=${(e: Event) => { H.save = (e.target as HTMLSelectElement).value; }}>
           <option value="both" ?selected=${H.save === "both"}>흰·검은 배경 2장</option><option value="light" ?selected=${H.save === "light"}>흰 배경만</option><option value="dark" ?selected=${H.save === "dark"}>검은 배경만</option></select>
         <button class="btn pri" ?disabled=${!n || H.busy} @click=${save}>${H.busy ? "저장 중…" : "이미지로 저장"}</button>
       </div></div></div>
-    ${n ? html`<div class="nr-stagebox">${honorPaper(H.theme, tx, nm, view.groups, view.cols, WREATH)}</div>`
-      : html`<div class="card"><div class="empty">${H.cut >= 100 ? "만점" : `${H.cut}점 이상`} 학생이 없습니다</div></div>`}`);
+    ${n ? html`<div class="nr-stagebox print">${honorPaper(H.theme, tx, nm, view.groups, view.cols, WREATH)}</div>`
+      : html`<div class="card"><div class="empty">${H.cut >= 100 ? "만점" : `${H.cut}점 이상`} 학생이 없습니다</div></div>`}
+    ${stuLinks.length ? html`<div class="card nr-mt"><div class="ch"><h3>우수자 학생 바로가기</h3><span class="note">${stuLinks.length}명</span></div>
+      <div class="cb nr-stulinks">${stuLinks.map((r) => html`<a href=${href(app.ws, "students", r.student_id!)}>${nameDisp(r.name, r.name_no)} <span class="note">(${r.school_name} · ${f1(Number(r.score))})</span></a>`)}</div></div>` : nothing}`);
 }
 
 /** 화면 밖에 다시 그려(이름은 늘 가림) 배경마다 PNG 로 저장. 한 장이 캔버스 한도를 넘으면 쪽 수를 늘려 다시 나눔 */

@@ -1,10 +1,21 @@
 // 내신(성적 › 내신 · 분석) 공통 범위 검사. 센터 범위·작업공간은 여기 한 곳에서 확인한다(53번 F-03·C-24).
 //   센터 = 같은 작업공간의 지금 운영 센터(과거 자료용 센터는 옛 모의고사 전용, 57번 4절) + 계정의 센터 범위(memberships.center_ids).
-//   원본의 '센터 비밀번호 + access:산본=청라' 는 옮기지 않는다 — 누가 어느 센터를 보는지는 계정마다 원장님이 정한다(Q-02).
+//   원본의 '센터 비밀번호 + access:솔빛=다래' 는 옮기지 않는다 — 누가 어느 센터를 보는지는 계정마다 원장님이 정한다(Q-02).
 import type { Tx } from "./db.ts";
 import { type AreaAccess, inCenters } from "./perm.ts";
 import { fail, str } from "./util.ts";
 import { PERIODS, type Period } from "./naesin_calc.ts";
+import type { Me } from "./auth.ts";
+import { areaOpen } from "./area_open.ts";
+
+/** 성적내신·분석이 같이 쓰는 관리 동작(과목 저장·과목 순서)의 센터 범위(검수 K4mN 중간-1):
+ *  '관리 권한 있고 열린' 영역마다 따로 확인해 그 범위를 합친다(registry 가 넘긴 access 는 앞 영역 하나뿐). 단계가 모자라거나 닫힌 영역의 범위는 넣지 않는다. */
+export async function naesinAdminScope(tx: Tx, me: Me, ws: string, access: AreaAccess): Promise<AreaAccess> {
+  const opened: AreaAccess[] = [];
+  for (const area of ["scores_naesin", "analysis"]) { const a = await areaOpen(tx, me, ws, area, "admin"); if (a) opened.push(a); }
+  if (!opened.length) opened.push(access); // registry 를 지났으면 생기지 않음(같은 검사) — 그래도 전보다 넓히지 않게 그 권한만
+  return { role: "admin", center_ids: opened.some((a) => !a.center_ids) ? null : [...new Set(opened.flatMap((a) => a.center_ids!))] };
+}
 
 /** 이 계정이 이 작업공간에서 볼 수 있는 내신 센터 id 목록(지금 운영·사용 중만) */
 export async function naesinCenters(tx: Tx, ws: string, access: AreaAccess): Promise<number[]> {

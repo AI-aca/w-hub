@@ -5,6 +5,7 @@
 // 자료는 모두 지어낸 가상 자료(가상 합격자·가상 생기부 글·지어낸 짧은 지시문). 실제 AI 는 부르지 않는다(가짜 응답). 저장소도 가짜.
 // 로컬 Postgres(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
 import { deepStrictEqual, ok } from "node:assert";
+import { race, same, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
@@ -24,7 +25,7 @@ Deno.env.set("SUPABASE_URL", store.url);
 Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", FAKE_KEY);
 const jwks = serveJwks(JWKS_PORT);
 void jwks;
-const { handle } = await import("../../supabase/functions/api/handler.ts");
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 
 // deno-lint-ignore no-explicit-any
@@ -35,7 +36,12 @@ async function call(body: J): Promise<{ status: number; json: J }> {
   }));
   return { status: res.status, json: await res.json() };
 }
-const login = async (email: string, name = email) => (await call({ action: "login", credential: await googleToken({ email, name }) })).json.token as string;
+// 로그인 실패(JWKS 미응답 등)를 다음 줄의 엉뚱한 401 이 아니라 여기서 바로 알린다(검수 PR #96 낮음-1)
+const login = async (email: string, name = email) => {
+  const r = await call({ action: "login", credential: await googleToken({ email, name }) });
+  eq(r.status, 200, `로그인 ${email}: ${JSON.stringify(r.json)}`);
+  return r.json.token as string;
+};
 const opts = { sanitizeOps: false, sanitizeResources: false };
 const W = (token: string, action: string, b: J = {}, ws = "weiz") => call({ action, token, ws, ...b });
 const ok200 = (r: { status: number; json: J }) => { eq(r.status, 200, JSON.stringify(r.json)); return r.json; };
@@ -168,7 +174,7 @@ Deno.test({ name: "같은 파일 두 번 추출 막기: 이미 사례가 있으�
   // 다시 추출(redo): 동시에 두 번 → 작업 하나. 모두 이미 있는 사례라 0건 저장
   let open!: () => void;
   AI.gate = new Promise((r) => { open = r; });
-  const both = (await Promise.all([W(T.ad, "admExExtractStart", { file_id: F.a, redo: true }), W(T.ad, "admExExtractStart", { file_id: F.a, redo: true })])).map(ok200);
+  const both = (await race(["admExExtractStart"], { ok: 2, calls: same(2, () => W(T.ad, "admExExtractStart", { file_id: F.a, redo: true })) })).last.map((r) => r.json);
   eq([both[0].job_id === both[1].job_id, both.map((x) => x.running).sort()], [true, [false, true]]);
   eq((await sql`select count(*)::int as n from core.jobs where kind = 'ex_extract' and target->>'exemplar_file_id' = ${String(F.a)} and status in ('queued', 'running')`)[0].n, 1);
   open(); AI.gate = null;
@@ -308,9 +314,32 @@ Deno.test({ name: "학생 목록(admList)의 끝나지 않은 작업: 한 번 �
   await sql`delete from core.jobs where target->>'student_id' = any(${sids}) or target->>'exemplar_file_id' = '999999'`;
 }});
 
+Deno.test({ name: "입시 SV2: admExList ver 반환 · admExUpdate ver 일치 200 · 불일치 409(재조회 최신 확인) · 생략 호환 200 · 잘못된 타입 400", ...opts, fn: async () => {
+  const list0 = ok200(await W(T.ad, "admExList", { category: "math_research" }));
+  const row0 = list0.rows[0] as J;
+  eq(typeof row0.ver, "number", "admExList 각 항목에 ver 포함");
+  // ver 잘못된 타입 → 400
+  for (const bad of [null, true, false, "abc", -1, 1.5, [], {}]) {
+    const r = await W(T.ad, "admExUpdate", { id: row0.id, category: row0.category, content: row0.content, ver: bad });
+    eq(r.status, 400, `잘못된 ver=${JSON.stringify(bad)}`);
+  }
+  // ver 일치 → 200 + 새 ver 반환
+  const u1 = ok200(await W(T.ad, "admExUpdate", { id: row0.id, category: row0.category, content: "가상 버전 일치 수정", ver: row0.ver }));
+  eq(u1.ver, row0.ver + 1, "새 ver 반환");
+  // 옛 ver → 409 conflict, 재조회 시 최신 내용·ver 확인
+  const clash = await W(T.ad, "admExUpdate", { id: row0.id, category: row0.category, content: "가상 옛 버전 덮어쓰기", ver: row0.ver });
+  eq([clash.status, clash.json.code], [409, "conflict"], "옛 ver 409 conflict");
+  const latest = (ok200(await W(T.ad, "admExList", { category: row0.category })).rows as J[]).find((x) => x.id === row0.id)!;
+  eq([latest.content, latest.ver], ["가상 버전 일치 수정", u1.ver], "재조회 시 최신 행·ver 확인");
+  // ver 생략 → 기존 호환 200
+  const u2 = ok200(await W(T.ad, "admExUpdate", { id: row0.id, category: row0.category, content: "가상 생략 호환 수정" }));
+  eq(u2.ver, u1.ver + 1, "ver 생략 호환 200");
+}});
+
 Deno.test({ name: "끝: 시험 DB 영역 다시 끄기·연결 닫기", ...opts, fn: async () => {
   globalThis.fetch = real;
   await sql`update core.workspace_areas set ready = false where area = 'admission'`;
   await sql.end();
+  await jwks.shutdown(); // 같은 JWKS 포트를 다음 시험 파일이 다시 연다: 앞 서버를 닫아 남은 연결과 부딪히지 않게(검수 PR #96 낮음-1)
   await store.close();
 }});

@@ -1,0 +1,230 @@
+// 내신·기출 분석 서버 동작 전부(44개) × 계정 표 — 화면을 거치지 않고 직접 부른다(품질 기준 C1·C2).
+//   (가) 승인 대기: 승인된 뒤 받은 세션을 쥔 채 계정만 대기로 바뀐 사람 → 모든 동작 401
+//   (나) 권한 없는 선생님: 같은 작업공간에 학생 명부 열람만 있음 → 403 / (나-2) 열람만 있는 선생님은 입력·관리 동작이 403
+//   (다) 다른 센터 선생님: 두 영역 관리 + 학생 명부 입력 권한이지만 센터 범위가 다른 센터 → 이 센터 자료는 읽기·쓰기 모두 403/404
+//   (라) 다른 작업공간 계정: 다른 작업공간의 관리자 → 이 작업공간으로 부르면 403, 자기 작업공간 이름으로 이 센터 번호를 넣어도 403/404
+//   대조(통제): 이 센터만 맡은 관리자는 같은 요청이 200 이어야 한다(요청 모양이 맞아서 막힌 것이 권한 때문임을 보임).
+// 막혀야 하는 호출을 모두 부른 앞뒤로 내신·분석·학교·센터 표 전체의 지문(md5)을 견줘, 막힌 호출이 아무것도 바꾸지 않았음을 본다.
+// 센터 자료가 없는 동작(처음 화면·선택 목록·존칭 검사)은 설계상 열려 있으므로, 응답에 이 센터의 자료(표지 글자·센터 번호)가 섞이지 않는지 본다(C2).
+// 끝에 동작 × 계정 표를 출력한다. 로컬 Postgres(db_reset 후), 주소는 SUPABASE_DB_URL.
+import { deepStrictEqual, ok } from "node:assert";
+import postgres from "postgres";
+import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
+
+const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8094);
+const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
+Deno.env.set("SUPABASE_DB_URL", DB_URL);
+Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
+Deno.env.set("WHUB_GOOGLE_ISSUER", TEST_ISSUER);
+Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
+Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
+Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
+const jwks = serveJwks(JWKS_PORT);
+const { handle } = await import("../../supabase/functions/api/handler.ts");
+const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
+
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+type R = { status: number; json: J };
+async function call(body: J): Promise<R> {
+  const res = await handle(new Request("http://x/api", { method: "POST", headers: { origin: "https://ai-aca.github.io", "content-type": "application/json" }, body: JSON.stringify(body) }));
+  return { status: res.status, json: await res.json() };
+}
+const login = async (email: string) => (await call({ action: "login", credential: await googleToken({ email, name: email }) })).json.token as string;
+const opts = { sanitizeOps: false, sanitizeResources: false };
+const T: Record<string, string> = {}, C: Record<string, number> = {};
+const W = (who: string, action: string, b: J = {}, ws = "weiz") => call({ action, token: T[who], ws, ...b });
+const ok200 = (r: R, m = "") => { deepStrictEqual(r.status, 200, `${m} ${JSON.stringify(r.json)}`); return r.json; };
+const Y = 2026;
+// 표지 글자: 이 센터(작업공간 A·센터 1)에만 있는 가상 자료. 다른 계정의 응답에 이 글자가 보이면 섞인 것
+const MARK = ["접근소라중", "가상표가", "접근표메모", "접근표총평", "접근표문항", "접근표노트", "접근표코드"];
+const S: J = {}; // 만든 자료 번호
+const key = (o: J = {}) => ({ school_id: S.school, school_year: Y, subject: "수학", grade: 2, semester: 1, period: "중간", ...o });
+
+/** 동작 하나: 필요한 단계, 범위(center = 이 센터 자료 · ws = 작업공간 공통 선택 목록 · none = 센터 자료 없음), 요청 모양(부를 때 만듦) */
+interface Spec { name: string; need: "viewer" | "editor" | "admin"; scope: "center" | "ws" | "none"; body: () => J | Promise<J>; ctl?: string }
+const latest = async (action: string, id: number) => ((ok200(await W("owner", action, { id }))).rows as J[])[0].id as number;
+const SPECS: Spec[] = [
+  { name: "naesinBoot", need: "viewer", scope: "none", body: () => ({ area: "scores_naesin" }) },
+  { name: "naesinPick", need: "viewer", scope: "center", body: () => ({ area: "scores_naesin", center_id: C.A, school_year: Y, subject: "수학" }) },
+  { name: "naesinExamList", need: "viewer", scope: "center", body: () => ({ center_id: C.A, school_year: Y }) },
+  { name: "naesinExamGet", need: "viewer", scope: "center", body: () => ({ id: S.exam }) },
+  { name: "naesinQuery", need: "viewer", scope: "center", body: () => ({ center_id: C.A, subject: "수학", school_year: Y }) },
+  { name: "naesinRev", need: "viewer", scope: "center", body: () => ({ id: S.exam }) },
+  { name: "naesinChanged", need: "viewer", scope: "center", body: () => ({ id: S.exam, since: new Date(Date.now() - 600000).toISOString() }) },
+  { name: "naesinPing", need: "viewer", scope: "center", body: () => ({ id: S.exam }) },
+  { name: "naesinLog", need: "viewer", scope: "center", body: () => ({ id: S.exam }) },
+  { name: "naesinExamEnsure", need: "editor", scope: "center", body: () => ({ center_id: C.A, school_year: Y, semester: 2, period: "기말", subject: "수학" }) },
+  { name: "naesinStudents", need: "editor", scope: "center", body: () => ({ id: S.exam, q: "가상" }) },
+  { name: "naesinStudentAdd", need: "editor", scope: "center", body: () => ({ center_id: C.A, school_year: Y, school_id: S.school, grade_at: "중2", name: "가상표나" }) },
+  { name: "naesinRowAdd", need: "editor", scope: "center", body: () => ({ id: S.exam, school_id: S.school, grade_at: "중2", student_id: S.student }) },
+  { name: "naesinCell", need: "editor", scope: "center", body: async () => ({ id: S.exam, attempt_id: S.row, field: "memo", value: "통제메모", from: (await rowNow()).memo }) },
+  { name: "naesinPaste", need: "editor", scope: "center", body: async () => ({ id: S.exam, cells: [{ attempt_id: S.row, field: "rank_grade", value: "2", from: (await rowNow()).rank_grade }] }) },
+  { name: "naesinUndo", need: "editor", scope: "center", body: async () => ({ id: S.exam, log_id: await latest("naesinLog", S.exam) }) },
+  { name: "naesinRowDelete", need: "editor", scope: "center", body: () => ({ id: S.exam, attempt_id: S.row }) },
+  { name: "naesinRowRestore", need: "editor", scope: "center", body: () => ({ id: S.exam, attempt_id: S.row }) },
+  { name: "naesinSubjectSave", need: "admin", scope: "center", body: () => ({ center_id: C.A, name: "접근표과목", layout: "basic" }) },
+  { name: "naesinSubjectMove", need: "admin", scope: "center", body: () => ({ center_id: C.A, id: S.subject, dir: "down" }) },
+  { name: "anaList", need: "viewer", scope: "center", body: () => ({ center_id: C.A, school_year: Y, subject: "수학" }) },
+  { name: "anaGet", need: "viewer", scope: "center", body: () => key() },
+  { name: "anaSheet", need: "viewer", scope: "center", body: () => key() },
+  { name: "anaStamp", need: "viewer", scope: "center", body: () => key() },
+  { name: "anaScores", need: "viewer", scope: "center", body: () => key() },
+  { name: "anaLog", need: "viewer", scope: "center", body: () => ({ id: S.paper }) },
+  { name: "anaStats", need: "viewer", scope: "center", body: () => ({ center_id: C.A, school_year: Y, subject: "수학", level: "중" }) },
+  { name: "anaCodes", need: "viewer", scope: "ws", body: () => ({}) },
+  { name: "anaEnsure", need: "editor", scope: "center", body: () => key({ semester: 2, period: "기말" }) },
+  { name: "anaCell", need: "editor", scope: "center", body: async () => ({ id: S.paper, q_id: S.q, field: "note", value: "통제노트", from: (await qNow(S.q)).note }) },
+  { name: "anaCells", need: "editor", scope: "center", body: async () => ({ id: S.paper, cells: [{ q_id: S.q, field: "qtype", value: "통제유형", from: (await qNow(S.q)).qtype }] }) },
+  { name: "anaRowAdd", need: "editor", scope: "center", body: () => ({ id: S.paper, values: { no: "2", form: "객관식" } }) },
+  { name: "anaRowMove", need: "editor", scope: "center", body: async () => ({ id: S.paper, q_id: S.q, dir: "down", over: (await sheetNow()).questions[1]?.id ?? S.q }) },
+  { name: "anaRowDelete", need: "editor", scope: "center", body: async () => ({ id: S.paper, q_id: (await sheetNow()).questions.at(-1)?.id ?? S.q }) },
+  { name: "anaUndo", need: "editor", scope: "center", body: async () => ({ id: S.paper, log_id: await latest("anaLog", S.paper) }) },
+  { name: "anaUpload", need: "editor", scope: "center", body: async () => ({ id: S.paper, base: (await sheetNow()).paper.ver, comment: "통제 올린 총평" }) },
+  { name: "anaSave", need: "editor", scope: "center", body: async () => ({ ...key(), base: (await sheetNow()).paper.ver, force: true, comment: "통제 저장", questions: [{ no: "1", form: "객관식", content: "통제 문항" }] }) },
+  { name: "anaRestore", need: "editor", scope: "center", body: async () => ({ ...key(), base: (await sheetNow()).paper.ver }) },
+  { name: "anaSpell", need: "editor", scope: "none", body: () => ({ items: [{ id: "c", text: "가상 글 입니다" }] }) },
+  { name: "anaCounts", need: "admin", scope: "center", body: () => ({ center_id: C.A }) },
+  { name: "anaCenterSave", need: "admin", scope: "center", body: () => ({ center_id: C.A, display_name: "통제 표시 이름" }) },
+  { name: "anaCodesSave", need: "admin", scope: "ws", body: () => ({ kind: "form", subject: "수학", level: "중", names: ["통제코드"] }), ctl: "owner" }, // 선택 목록은 작업공간 공통이라 센터 한정 관리자는 못 고침(검수 L-3) → 대조는 원장
+  { name: "anaImport", need: "admin", scope: "center", body: () => ({ center_id: C.A, subject: "수학", groups: [{ school: "접근소라중", year: Y, grade: 2, semester: 2, term: "중간", questions: [{ no: "1", form: "객관식" }] }] }) },
+  { name: "anaDelete", need: "admin", scope: "center", body: async () => ({ ...key(), base: (await sheetNow()).paper.ver }) },
+];
+const rowNow = async () => (ok200(await W("owner", "naesinExamGet", { id: S.exam })).rows as J[]).find((r) => r.id === S.row)!;
+const sheetNow = async () => ok200(await W("owner", "anaSheet", key()));
+const qNow = async (id: number) => ((await sheetNow()).questions as J[]).find((q) => q.id === id)!;
+
+/** 계정(열): 이름 · 부를 작업공간 · 막혀야 하는지(동작별) */
+interface Col { id: string; label: string; who: string; ws: string; deny: (s: Spec) => boolean }
+const COLS: Col[] = [
+  { id: "pend", label: "(가) 승인 대기", who: "pend", ws: "weiz", deny: () => true },
+  { id: "noperm", label: "(나) 권한 없음", who: "noperm", ws: "weiz", deny: () => true },
+  { id: "vw", label: "(나-2) 열람만", who: "vw", ws: "weiz", deny: (s) => s.need !== "viewer" },
+  { id: "oc", label: "(다) 다른 센터", who: "oc", ws: "weiz", deny: (s) => s.scope === "center" || s.name === "anaCodesSave" },
+  { id: "owA", label: "(라) 다른 작업공간→이 작업공간", who: "ow", ws: "weiz", deny: () => true },
+  { id: "owB", label: "(라) 다른 작업공간→자기 작업공간+이 센터 번호", who: "ow", ws: "yonsei", deny: (s) => s.scope === "center" },
+  { id: "ctl", label: "대조: 이 센터 관리자", who: "ctl", ws: "weiz", deny: () => false },
+];
+const DENY = new Set([401, 403, 404]);
+const cell: Record<string, Record<string, string>> = {};
+const put = (a: string, c: string, v: string) => { (cell[a] ??= {})[c] = v; };
+const leaks = (r: R) => { const s = JSON.stringify(r.json); return MARK.filter((m) => s.includes(m)).concat(JSON.stringify(r.json.centers ?? []).includes(`"id":${C.A},`) ? ["이 센터 번호"] : []); };
+
+async function snapshot(): Promise<string> {
+  const tabs = await sql`select table_schema as s, table_name as t from information_schema.tables
+                         where table_type = 'BASE TABLE' and (table_schema in ('assess', 'exam_analysis', 'org', 'people') or (table_schema = 'core' and table_name not in ('sessions', 'users')))
+                         order by 1, 2`;
+  const out: string[] = [];
+  for (const { s, t } of tabs) {
+    const [{ h }] = await sql.unsafe(`select md5(coalesce(string_agg(x::text, '|' order by x::text), '')) as h from "${s}"."${t}" x`);
+    out.push(`${s}.${t}=${h}`);
+  }
+  return out.join("\n");
+}
+
+Deno.test({ name: "준비: 두 영역 켜기·계정 7종·이 센터의 가상 자료(학교·학생·내신 시험·줄·바뀐 내역·기출 시험·문항·선택 목록)", ...opts, fn: async () => {
+  T.owner = await login("owner@test.kr");
+  // 센터는 이름을 적지 않고 me 의 순서(작업공간별 정렬)로: 센터 1·센터 2 = 작업공간 A 의 첫째·둘째, 센터 Y = 작업공간 B 의 첫째
+  const cs = (await call({ action: "me", token: T.owner })).json.centers as J[];
+  const wsc = (ws: string) => cs.filter((c) => c.workspace_id === ws);
+  C.A = wsc("weiz")[0]?.id; C.B = wsc("weiz")[1]?.id; C.Y = wsc("yonsei")[0]?.id;
+  ok(C.A && C.B && C.Y, "시험 DB 의 센터");
+  await sql`update core.workspace_areas set ready = true where area in ('scores_naesin', 'analysis')`;
+  const m = (ws: string, area: string, role: string, cids: number[] | null = null) => ({ workspace_id: ws, area, role, center_ids: cids });
+  const both = (ws: string, role: string, cids: number[] | null = null) => [m(ws, "scores_naesin", role, cids), m(ws, "analysis", role, cids), m(ws, "students", "editor", cids)];
+  const accounts: [string, J[]][] = [["pend", both("weiz", "admin")], ["noperm", [m("weiz", "students", "viewer")]], ["vw", [m("weiz", "scores_naesin", "viewer"), m("weiz", "analysis", "viewer")]],
+    ["oc", both("weiz", "admin", [C.B])], ["ow", both("yonsei", "admin")], ["ctl", both("weiz", "admin", [C.A])]];
+  for (const [u, ms] of accounts) {
+    await login(`acc-${u}@test.kr`);
+    ok200(await call({ action: "userSave", token: T.owner, email: `acc-${u}@test.kr`, status: "approved", memberships: ms }), u);
+    T[u] = await login(`acc-${u}@test.kr`);
+    ok(T[u], `${u} 세션`);
+  }
+  // (가) 승인 뒤 받은 세션을 쥔 채 계정만 대기로(세션은 지우지 않음 — 서버가 승인 상태로 막는지 본다)
+  await sql`update core.users set status = 'pending' where email = 'acc-pend@test.kr'`;
+  ok200(await W("owner", "naesinSubjectSave", { center_id: C.A, name: "수학", layout: "basic" }));
+  ok200(await W("owner", "naesinSubjectSave", { center_id: C.B, name: "수학", layout: "basic" }));
+  ok200(await W("owner", "naesinSubjectSave", { center_id: C.Y, name: "수학", layout: "basic" }, "yonsei"));
+  for (const [ws, c, n] of [["weiz", C.A, "접근소라중"], ["weiz", C.B, "접근다래중"], ["yonsei", C.Y, "접근별빛중"]] as [string, number, string][]) {
+    const [s] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values (${ws}, ${c}, ${n}, '중', 1) returning id::int as id`;
+    if (c === C.A) S.school = s.id;
+  }
+  S.subject = (ok200(await W("owner", "naesinBoot", {})).subjects as J[]).find((s) => s.center_id === C.A && s.name === "수학")!.id;
+  S.student = ok200(await W("owner", "naesinStudentAdd", { center_id: C.A, school_year: Y, school_id: S.school, grade_at: "중2", name: "가상표가" })).student.id;
+  S.exam = ok200(await W("owner", "naesinExamEnsure", { center_id: C.A, school_year: Y, semester: 1, period: "중간", subject: "수학" })).id;
+  ok200(await W("owner", "naesinRowAdd", { id: S.exam, school_id: S.school, grade_at: "중2", student_id: S.student, score: "88" }));
+  S.row = (ok200(await W("owner", "naesinExamGet", { id: S.exam })).rows as J[])[0].id;
+  ok200(await W("owner", "naesinCell", { id: S.exam, attempt_id: S.row, field: "memo", value: "접근표메모", from: "" }));
+  ok200(await W("owner", "anaSave", { ...key(), base: 0, comment: "접근표총평", questions: [{ no: "1", form: "객관식", content: "접근표문항" }] }));
+  const sh = await sheetNow();
+  S.paper = sh.paper.id; S.q = sh.questions[0].id;
+  ok200(await W("owner", "anaCell", { id: S.paper, q_id: S.q, field: "note", value: "접근표노트", from: "" }));
+  ok200(await W("owner", "anaCodesSave", { kind: "form", subject: "수학", level: "중", names: ["접근표코드"] }));
+  deepStrictEqual(SPECS.length, 44, "내신·기출 분석 서버 동작 수(areas/naesin·areas/analysis 의 defineAction 수와 같아야 함)");
+}});
+
+Deno.test({ name: "서버 동작 목록이 표와 같음(새 동작이 생기면 이 표에 넣어야 통과)", ...opts, fn: async () => {
+  const names: string[] = [];
+  for (const d of ["naesin", "analysis"]) for await (const f of Deno.readDir(new URL(`../../supabase/functions/api/areas/${d}/`, import.meta.url))) {
+    const src = await Deno.readTextFile(new URL(`../../supabase/functions/api/areas/${d}/${f.name}`, import.meta.url));
+    for (const mm of src.matchAll(/name: "(\w+)", who:/g)) names.push(mm[1]);
+  }
+  deepStrictEqual(names.sort(), SPECS.map((s) => s.name).sort());
+}});
+
+Deno.test({ name: "막혀야 하는 호출: 모두 401/403/404 이고, 앞뒤로 DB 가 그대로", ...opts, fn: async () => {
+  const before = await snapshot();
+  const bad: string[] = [];
+  for (const s of SPECS) for (const c of COLS) {
+    if (!c.deny(s)) continue;
+    const r = await W(c.who, s.name, await s.body(), c.ws);
+    const lk = leaks(r);
+    put(s.name, c.id, `${r.status}${r.json.code ? " " + r.json.code : ""}`);
+    if (!DENY.has(r.status) || lk.length) bad.push(`${s.name} × ${c.label}: ${r.status} ${JSON.stringify(r.json).slice(0, 200)} ${lk.join(",")}`);
+    if (c.id === "pend" && r.status !== 401) bad.push(`${s.name} × 승인 대기: 401 이 아님(${r.status})`);
+  }
+  // 센터 한정 관리자는 작업공간 공통 선택 목록을 못 고침(검수 L-3)
+  const cw = await W("ctl", "anaCodesSave", { kind: "form", subject: "수학", level: "중", names: ["막혀야함"] });
+  if (cw.status !== 403) bad.push(`anaCodesSave × 센터 한정 관리자: ${cw.status}`);
+  deepStrictEqual(bad, [], "뚫린 곳");
+  deepStrictEqual(await snapshot(), before, "막힌 호출이 DB 를 바꿈");
+}});
+
+Deno.test({ name: "설계상 열린 호출(센터 자료 없음·작업공간 공통): 이 센터 자료가 섞이지 않음, 다른 작업공간 선택 목록은 그대로", ...opts, fn: async () => {
+  const wsCodes = async () => JSON.stringify(ok200(await W("owner", "anaCodes", {})).codes);
+  const before = await wsCodes();
+  const bad: string[] = [];
+  for (const s of SPECS) for (const c of COLS) {
+    if (c.deny(s) || c.id === "ctl" || c.id === "vw") continue;
+    const r = await W(c.who, s.name, await s.body(), c.ws);
+    const lk = s.name === "anaCodes" && c.id === "oc" ? [] : leaks(r); // 선택 목록은 작업공간 모든 센터 공통(결정 Q-14) — 같은 작업공간 다른 센터에는 보이는 것이 맞음
+    put(s.name, c.id, `${r.status} 열림${lk.length ? " 섞임!" : s.name === "anaCodes" && c.id === "oc" ? "(공통 목록)" : "(섞임 0)"}`);
+    if (r.status !== 200 || lk.length) bad.push(`${s.name} × ${c.label}: ${r.status} ${lk.join(",")}`);
+  }
+  deepStrictEqual(bad, []);
+  deepStrictEqual(await wsCodes(), before, "다른 작업공간 관리자가 자기 목록을 고쳐도 이 작업공간 목록은 그대로");
+}});
+
+Deno.test({ name: "열람만 있는 선생님의 읽기, 대조 계정(이 센터 관리자)의 읽기·쓰기는 200", ...opts, fn: async () => {
+  const bad: string[] = [];
+  for (const s of SPECS) {
+    if (s.need === "viewer") {
+      const r = await W("vw", s.name, await s.body());
+      put(s.name, "vw", `${r.status} 열림`);
+      if (r.status !== 200) bad.push(`${s.name} × 열람: ${r.status} ${JSON.stringify(r.json).slice(0, 160)}`);
+    }
+    const r = await W(s.ctl ?? "ctl", s.name, await s.body());
+    put(s.name, "ctl", `${r.status}${r.json.conflict ? " (충돌 안내)" : ""}${s.ctl ? " (원장)" : ""}`);
+    if (r.status !== 200) bad.push(`${s.name} × 대조: ${r.status} ${JSON.stringify(r.json).slice(0, 160)}`);
+  }
+  deepStrictEqual(bad, []);
+}});
+
+Deno.test({ name: "동작 × 계정 표 출력", ...opts, fn: () => {
+  const head = `| 동작 | 단계 | 범위 | ${COLS.map((c) => c.label).join(" | ")} |`;
+  const lines = [head, `|${"---|".repeat(COLS.length + 3)}`, ...SPECS.map((s) => `| ${s.name} | ${s.need} | ${s.scope} | ${COLS.map((c) => cell[s.name]?.[c.id] ?? "-").join(" | ")} |`)];
+  console.log(`[동작×계정]\n${lines.join("\n")}`);
+  ok(SPECS.every((s) => COLS.every((c) => cell[s.name]?.[c.id])), "빈 칸 없음");
+}});
+
+Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });

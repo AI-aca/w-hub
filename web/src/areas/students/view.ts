@@ -1,9 +1,9 @@
-// 학생(화면 하나라 왼쪽 목록 없음, docs/화면_기준.md 3-0): 조건 줄 = 연도·구분(와이즈만)·센터·검색·보관 학생, 본문 = 학생 표.
+// 학생(화면 하나라 왼쪽 목록 없음, docs/화면_기준.md 3-0): 조건 줄 = 연도·구분(작업공간 A)·센터·검색·보관 학생, 본문 = 학생 표.
 // 한 학생을 열면(#/…/students/<id>) 왼쪽 = [목록으로] + 같은 조건의 학생 명단(찾기 칸), 본문 = 그 학생(기본 정보·구분·변경 기록).
 // 고른 조건은 주소(?y=&k=&c=&q=&ar=)에 남아 목록 ↔ 학생을 오가도 이어진다.
 // 연도(두 작업공간 같음, 설계 60번): 처음에는 올해 학생. 지난 해·연도 없음·전체는 고를 때만. 검색은 연도·구분과 상관없이 명부 전체에서 찾는다.
 // 구분은 명단·표·건수·학생 상세 머리·구분 카드 머리 모두 '고른 연도의 구분' 한 가지로 보인다(검수 M-3).
-// 센터가 하나뿐인 작업공간(연세국제)은 센터 고르기를 보이지 않는다(57번 4절).
+// 센터가 하나뿐인 작업공간(작업공간 B)은 센터 고르기를 보이지 않는다(57번 4절).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
@@ -206,7 +206,7 @@ function formBody(app: App, s: Student | null): TemplateResult {
   const ro = !can(app, "students", "editor");
   const set = (k: keyof Student) => (e: Event) => { (f as Record<string, unknown>)[k] = (e.target as HTMLInputElement).value; };
   const cens = myCenters(app, "students");
-  // 센터가 하나뿐이면 고르기 없이 보여 주기만(연세국제). 새 학생은 그 센터로 정해져 있고, 표시는 저장될 값(f.center_id) 그대로.
+  // 센터가 하나뿐이면 고르기 없이 보여 주기만(작업공간 B). 새 학생은 그 센터로 정해져 있고, 표시는 저장될 값(f.center_id) 그대로.
   const center = centersOf(app).length <= 1
     ? html`<label class="fld"><span>센터</span><input aria-label="센터" .value=${live(centersOf(app).find((c) => c.id === f.center_id)?.name ?? "(센터 없음)")} disabled></label>`
     : html`<label class="fld"><span>센터</span><select name="center_id" ?disabled=${ro} @change=${set("center_id")}>

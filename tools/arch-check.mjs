@@ -190,12 +190,120 @@ function featureMap() {
   return errs;
 }
 
+/** JS·TS 글에서 주석(//, /* *\/)을 빈칸으로 바꾼다. 따옴표·템플릿 글자 안의 // 는 그대로 둔다(주소 등). 줄 수는 그대로. */
+function stripComments(src) {
+  let out = "", i = 0, q = null;
+  while (i < src.length) {
+    const c = src[i], d = src[i + 1];
+    if (q) {
+      out += c;
+      if (c === "\\") { out += d ?? ""; i += 2; continue; }
+      if (c === q) q = null;
+      i++;
+    } else if (c === "/" && d === "/") {
+      while (i < src.length && src[i] !== "\n") i++;
+    } else if (c === "/" && d === "*") {
+      const end = src.indexOf("*/", i + 2), stop = end < 0 ? src.length : end + 2;
+      out += src.slice(i, stop).replace(/[^\n]/g, " ");
+      i = stop;
+    } else {
+      if (c === "\"" || c === "'" || c === "`") q = c;
+      out += c;
+      i++;
+    }
+  }
+  return out;
+}
+
+/** 서버 액션 이름 → { 정의한 파일, 정의 글(다음 정의까지), student: 학생 링크 동작인지 }.
+ *  defineAction({ ... name: "..." }) 과 defineStudentAction({ ... }) 의 name 을 뽑는다(따옴표 종류·띄어쓰기 상관없이).
+ *  supabase/functions/api 전체(lib 포함)를 본다: 동작을 lib 에 정의하고 areas 에서 다시 내보내도 빠지지 않게. */
+function actionBlocks(files) {
+  const out = new Map();
+  for (const [f, raw] of files) {
+    const src = stripComments(raw);
+    // 여는 괄호와 name 사이에 다른 { } 가 없어야 한다(name 이 글자가 아닌 정의가 다음 정의의 name 을 가져가지 않게)
+    const at = [...src.matchAll(/\b(defineAction|defineStudentAction)\(\s*\{[^{}]*?\bname\s*:\s*(["'`])(\w+)\2/g)];
+    at.forEach((m, k) => out.set(m[3], { f, src: src.slice(m.index, at[k + 1]?.index ?? src.length), student: m[1] === "defineStudentAction" }));
+  }
+  return out;
+}
+
+/** 시험 실행 목록(tools/verify.sh · CI 작업 파일)에 이름이 있는 서버 시험 파일 → 그 파일들만 동시 시험으로 인정한다 */
+function registeredTests(lists) {
+  const out = new Set();
+  for (const src of lists) for (const m of src.matchAll(/\b(\w+_test\.ts)\b/g)) out.add(`tests/server/${m[1]}`);
+  return out;
+}
+
+/** 시험 글에서 race([...]) 로 선언한 동작 이름 → 그 시험 파일들. 실행 목록에 든 tests/server/*_test.ts 만, 주석은 빼고 본다. */
+function raceDecls(tests, registered) {
+  const out = new Map();
+  for (const [f, raw] of tests) {
+    if (!/^tests\/server\/\w+_test\.ts$/.test(f) || !registered.has(f)) continue;
+    for (const m of stripComments(raw).matchAll(/(?<![.\w])race(?:<[^>()]*>)?\(\s*\[([^\]]*)\]/g)) {
+      for (const [, a] of m[1].matchAll(/["'`](\w+)["'`]/g)) out.set(a, [...(out.get(a) ?? []), f]);
+    }
+  }
+  return out;
+}
+
+// 쓰기 SQL: insert into · delete from · update 스키마.표 [별칭] set
+const WRITE_SQL = /\b(insert\s+into|delete\s+from|update\s+[a-z_]+\.[a-z_]+(?:\s+(?:as\s+)?[a-z_]+)?\s+set)\b/i;
+const RACE_MAP = "tests/server/race_map.json";
+// "아직 없음" 기준선의 상한(이중 잠금). race_map.json 의 기준선만 올려 새 저장 동작을 '아직 없음'으로 넣는 길을 막는다.
+// 줄이기만 한다: 기준선을 낮추면 이 숫자도 같이 낮춘다.
+const RACE_BASELINE_MAX = 24;
+const RACE_RULE = {
+  id: "write-race",
+  why: "두 사람이 같은 순간에 저장하면 자료가 어긋나는 실수가 검수에서 되풀이해 나왔다(PR #91·#92). 저장 동작마다 동시 시험을 붙여 기계가 매번 잡게 한다.",
+  fix: `새 동작은 ${RACE_MAP} 의 "읽기" 또는 "저장"에 적는다. 저장 동작이면 tests/server/race.ts 의 race(["동작"], {...}) 로 동시 시험을 붙이고 "있음"으로 적는다(머리 주석에 쓰는 법). 시험 파일은 tools/verify.sh 와 CI 작업 목록에 들어 있어야 한다.`,
+};
+
+/** 규칙 write-race: (가) 모든 서버 동작이 목록에 있음 (나) "있음"은 실행되는 race() 시험이 실제로 있음 (다) "아직 없음" 수는 기준선과 같고 기준선은 상한 이하 */
+function writeRace({ actions, tests, map, registered, cap = RACE_BASELINE_MAX }) {
+  const errs = [];
+  const read = new Set(map["읽기"] ?? []), write = map["저장"] ?? {}, decl = raceDecls(tests, registered);
+  for (const [a, { f, src, student }] of actions) {
+    if (read.has(a) && a in write) errs.push(`${a}: "읽기"와 "저장"에 둘 다 있습니다 → 하나만 남기세요.`);
+    else if (!read.has(a) && !(a in write)) errs.push(`${a}(${f}): ${RACE_MAP} 에 없습니다 → DB 를 바꾸면 "저장"에, 읽기만 하면 "읽기"에 적으세요.`);
+    else if (read.has(a) && student) errs.push(`${a}(${f}): "읽기"로 적혔는데 학생 링크 동작(defineStudentAction)입니다. 링크 확인(studentAccess)이 last_used 를 써서 DB 를 바꿉니다 → "저장"으로 옮기세요.`);
+    else if (read.has(a) && WRITE_SQL.test(src)) errs.push(`${a}(${f}): "읽기"로 적혔는데 정의에 쓰기 SQL(${src.match(WRITE_SQL)[0]})이 있습니다 → "저장"으로 옮기세요.`);
+  }
+  for (const a of [...read, ...Object.keys(write)]) if (!actions.has(a)) errs.push(`${a}: 목록에 있지만 서버에 없습니다 → 지웠으면 목록에서도 지우세요.`);
+  for (const [a, v] of Object.entries(write)) {
+    if (v !== "있음" && v !== "아직 없음") errs.push(`${a}: 값은 "있음" 또는 "아직 없음"이어야 합니다(지금 "${v}").`);
+    else if (v === "있음" && !decl.has(a)) errs.push(`${a}: "있음"인데 실행되는 tests/server/*_test.ts 에 race(["${a}", ...], ...) 시험이 없습니다(주석 속·실행 목록 밖 파일은 셈하지 않음) → 시험을 붙이거나 "아직 없음"으로 적으세요.`);
+    else if (v === "아직 없음" && decl.has(a)) errs.push(`${a}: ${decl.get(a)[0]} 에 동시 시험이 있는데 "아직 없음"입니다 → "있음"으로 고치고 기준선을 1 낮추세요.`);
+  }
+  for (const [a, fs] of decl) if (!(a in write)) errs.push(`${a}: ${fs[0]} 의 race() 에 있지만 "저장" 목록에 없습니다 → 저장 동작이면 "저장"에 "있음"으로, 아니면 race() 목록에서 빼세요.`);
+  const missing = Object.values(write).filter((v) => v === "아직 없음").length, base = map["아직없음_기준선"];
+  if (!Number.isInteger(base)) errs.push(`"아직없음_기준선"(정수)이 없습니다.`);
+  else if (base > cap) errs.push(`"아직없음_기준선" ${base} 이 상한 ${cap}(tools/arch-check.mjs RACE_BASELINE_MAX)보다 큽니다 → 기준선은 올리지 않습니다. 새 저장 동작에는 동시 시험을 붙이세요.`);
+  else if (missing > base) errs.push(`"아직 없음"이 ${missing}개로 기준선 ${base}개보다 늘었습니다 → 새 저장 동작에는 처음부터 동시 시험을 붙이세요(기준선은 줄이기만 한다).`);
+  else if (missing < base) errs.push(`"아직 없음"이 ${missing}개로 줄었습니다 → "아직없음_기준선"을 ${missing} 으로 낮추세요(다시 늘지 않게 잠금).`);
+  else if (base < cap) errs.push(`"아직없음_기준선"이 ${base} 으로 줄었습니다 → tools/arch-check.mjs 의 RACE_BASELINE_MAX 도 ${base} 으로 낮추세요(이중 잠금).`);
+  return errs;
+}
+
 if (process.argv.includes("--self")) {
   const dir = join(ROOT, "tools/arch-samples");
   let bad = 0;
   const list = readdirSync(dir);
   for (const f of list) {
     const src = readFileSync(join(dir, f), "utf8");
+    // *.json 표본은 여러 파일을 함께 보는 write-race 규칙용:
+    //   { actions: { 이름: 정의 글 } 또는 sources: { 경로: 서버 글 }(동작 이름을 글에서 뽑음), tests: { 경로: 글 },
+    //     registered: 실행 목록에 든 시험 파일(없으면 tests 전부), cap: 기준선 상한(없으면 표본 기준선), map: race_map 모양, expect: 걸려야 할 글 조각 }
+    if (f.endsWith(".json")) {
+      const s = JSON.parse(src);
+      const actions = s.sources ? actionBlocks(Object.entries(s.sources))
+        : new Map(Object.entries(s.actions).map(([a, t]) => [a, { f: "표본", src: t, student: /\bdefineStudentAction\(/.test(t) }]));
+      const got = writeRace({ actions, tests: Object.entries(s.tests), map: s.map, registered: new Set(s.registered ?? Object.keys(s.tests)), cap: s.cap ?? s.map["아직없음_기준선"] });
+      if (f.startsWith("ok.")) { if (got.length) { console.error(`표본 ${f}: 정상인데 write-race 에 걸림: ${got[0]}`); bad++; } }
+      else if (!got.some((e) => e.includes(s.expect))) { console.error(`표본 ${f}: write-race 가 "${s.expect}" 를 잡지 못함(${got.length ? got[0] : "걸린 것 없음"})`); bad++; }
+      continue;
+    }
     const target = src.match(/^(?:\/\/|--) as: (\S+)/m)?.[1];
     const want = f.split(".")[0];
     const got = check([target], () => src).map((e) => e.rule.id);
@@ -211,7 +319,16 @@ if (process.argv.includes("--self")) {
 const files = walk(ROOT).map(rel).filter((f) => !/^(node_modules|dist|\.git|test-results|verify-archive|playwright-report|tools\/arch-samples)\//.test(f));
 const errs = check(files, (f) => readFileSync(join(ROOT, f), "utf8"));
 const fmErrs = featureMap();
+const read = (f) => [f, readFileSync(join(ROOT, f), "utf8")];
+const wrErrs = writeRace({
+  actions: actionBlocks(files.filter((f) => /^supabase\/functions\/api\/.+\.ts$/.test(f)).map(read)),
+  tests: files.filter((f) => /^tests\/server\/.+\.ts$/.test(f)).map(read),
+  map: JSON.parse(readFileSync(join(ROOT, RACE_MAP), "utf8")),
+  registered: registeredTests(["tools/verify.sh", ...files.filter((f) => /^\.github\/workflows\/.+\.ya?ml$/.test(f))].map((f) => readFileSync(join(ROOT, f), "utf8"))),
+});
 for (const e of errs) console.error(`✗ [${e.rule.id}] ${e.f}\n    ${e.h}\n    왜: ${e.rule.why}\n    고치기: ${e.rule.fix}\n`);
 for (const e of fmErrs) console.error(`✗ [feature-map] ${e}`);
-if (errs.length + fmErrs.length) { console.error(`구조 검사 실패 ${errs.length + fmErrs.length}건`); process.exit(1); }
+for (const e of wrErrs) console.error(`✗ [${RACE_RULE.id}] ${e}`);
+if (wrErrs.length) console.error(`    왜: ${RACE_RULE.why}\n    고치기: ${RACE_RULE.fix}\n`);
+if (errs.length + fmErrs.length + wrErrs.length) { console.error(`구조 검사 실패 ${errs.length + fmErrs.length + wrErrs.length}건`); process.exit(1); }
 console.log("구조 검사 통과");

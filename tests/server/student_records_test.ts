@@ -4,6 +4,7 @@
 //   탭 조회: 권한 조합(원장 / 센터 관리자 / 실전특강만 / 내신만 / 다른 센터 / 학생 영역 없음 / 입시 센터 밖), 기록 0건, 보관 학생, 안 열린 영역,
 //            값이 각 영역 화면 조회(mockScoresOf · naesinQuery · evalClass · focusData · admList)와 같음
 import { deepStrictEqual, ok } from "node:assert";
+import { race, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
@@ -17,7 +18,7 @@ Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
 Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
 Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
 const jwks = serveJwks(JWKS_PORT);
-const { handle } = await import("../../supabase/functions/api/handler.ts");
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 
 // deno-lint-ignore no-explicit-any
@@ -47,12 +48,12 @@ Deno.test({ name: "준비: 영역 켜기(입시는 꺼 둠)·계정 권한 조�
   await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`;
   const songdo = [C["송도"]], cheongna = [C["청라"]];
   const users: [string, string, J[]][] = [
-    ["cadm", "송도관리", [m("students", "admin", songdo), m("scores_naesin", "admin", songdo), m("scores_mock", "viewer"), m("class", "editor"), m("scores_weekly", "viewer"), m("admission", "viewer", songdo)]],
+    ["cadm", "소라관리", [m("students", "admin", songdo), m("scores_naesin", "admin", songdo), m("scores_mock", "viewer"), m("class", "editor"), m("scores_weekly", "viewer"), m("admission", "viewer", songdo)]],
     ["cls", "실전강사", [m("students", "viewer"), m("class", "editor"), m("scores_weekly", "viewer")]],
     ["cls2", "실전강사둘", [m("students", "viewer"), m("class", "editor")]],
     ["nae", "내신강사", [m("students", "viewer"), m("scores_naesin", "viewer")]],
-    ["oth", "청라관리", [m("students", "viewer", cheongna), m("scores_naesin", "viewer", cheongna), m("scores_mock", "viewer"), m("class", "viewer"), m("scores_weekly", "viewer"), m("admission", "viewer", cheongna)]],
-    ["adx", "입시청라", [m("students", "viewer"), m("admission", "viewer", cheongna)]],
+    ["oth", "다래관리", [m("students", "viewer", cheongna), m("scores_naesin", "viewer", cheongna), m("scores_mock", "viewer"), m("class", "viewer"), m("scores_weekly", "viewer"), m("admission", "viewer", cheongna)]],
+    ["adx", "입시다래", [m("students", "viewer"), m("admission", "viewer", cheongna)]],
     ["clsv", "수업열람", [m("class", "viewer")]],
   ];
   for (const [u, name, ms] of users) {
@@ -80,10 +81,10 @@ Deno.test({ name: "준비: 영역 켜기(입시는 꺼 둠)·계정 권한 조�
   // 모의고사 하나에 기록가·기록보 응시
   I.mock = ok200(await W(T.owner, "mockCreate", { school_year: y + 2, round: 1, title: "가상 모의" })).id;
   ok200(await W(T.owner, "mockTakerAdd", { id: I.mock, student_ids: [S.기록가, S.기록보] }));
-  // 내신: 송도·청라 과목과 시험, 기록가는 두 센터 시험에 줄이 있음(청라 줄은 송도만 보는 계정에게 안 보여야 함), 지운 줄은 안 보임
+  // 내신: 소라·다래 과목과 시험, 기록가는 두 센터 시험에 줄이 있음(다래 줄은 소라만 보는 계정에게 안 보여야 함), 지운 줄은 안 보임
   for (const c of ["송도", "청라"]) ok200(await W(T.owner, "naesinSubjectSave", { center_id: C[c], name: "수학", layout: "basic" }));
   const [sc] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('weiz', ${C["송도"]}, '기록중', '중', 1) returning id::int as id`;
-  const [sc2] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('weiz', ${C["청라"]}, '청라기록중', '중', 1) returning id::int as id`;
+  const [sc2] = await sql`insert into org.schools (workspace_id, center_id, name, level, sort) values ('weiz', ${C["청라"]}, '다래기록중', '중', 1) returning id::int as id`;
   const ex = async (c: string, sem: number, per: string) => ok200(await W(T.owner, "naesinExamEnsure", { center_id: C[c], school_year: y, semester: sem, period: per, subject: "수학" })).id as number;
   I.n1 = await ex("송도", 1, "중간"); I.n2 = await ex("송도", 1, "기말"); I.n3 = await ex("청라", 1, "중간");
   await sql`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, score, status) values
@@ -108,7 +109,7 @@ Deno.test({ name: "반 이동: 추가 → 이동 → 다시 이동 → 빼기 �
   eq(mine.map((r) => [r.what, r.by_name, r.course, r.changes]), [
     ["수강 추가", "실전강사", "2028 영재학교반", { 과정: ["", "2028 영재학교반"] }],
     ["반 이동", "실전강사", "2028 영재학교반", { 반: ["", "W2반"] }],
-    ["반 이동", "송도관리", "2028 영재학교반", { 반: ["W2반", "W3반"] }],
+    ["반 이동", "소라관리", "2028 영재학교반", { 반: ["W2반", "W3반"] }],
     ["수강 빼기", "실전강사", "2028 영재학교반", { "수강 상태": ["수강 중", "빠짐"] }],
     ["다시 수강", "실전강사", "2028 영재학교반", { "수강 상태": ["빠짐", "수강 중"], 메모: ["", "다시 옴"] }],
   ]);
@@ -118,15 +119,14 @@ Deno.test({ name: "반 이동: 추가 → 이동 → 다시 이동 → 빼기 �
   const g = ok200(await W(T.cls, "studentGet", { id: S.기록가 })).history as J[];
   const moves = g.filter((x) => x.area === "class");
   eq(moves.length, 5);
-  eq([moves[2].action, moves[2].name, moves[2].email, moves[2].detail.course, moves[2].detail.changes], ["반 이동", "송도관리", "", "2028 영재학교반", { 반: ["W2반", "W3반"] }]);
+  eq([moves[2].action, moves[2].name, moves[2].email, moves[2].detail.course, moves[2].detail.changes], ["반 이동", "소라관리", "", "2028 영재학교반", { 반: ["W2반", "W3반"] }]);
   ok(g.some((x) => x.area === "students" && x.action === "학생 등록"), "기본 정보 기록도 그대로");
   eq((ok200(await W(T.nae, "studentGet", { id: S.기록가 })).history as J[]).filter((x) => x.area === "class").length, 0, "수업·성적 주말반 권한 없으면 반 이동 안 보임");
 }});
 
 Deno.test({ name: "반 이동: 두 사람이 같은 때 저장하면 하나만 저장·기록, 반 이름을 바꿔도 옛 기록은 그때 이름, 권한 없는 사람은 못 고치고 못 봄", ...opts, fn: async () => {
   const e = await enr(S.기록보);
-  const [a, b] = await Promise.all([save(T.cls, S.기록보, e, { class_id: I.W3 }), save(T.cls2, S.기록보, e, { status: "left" })]);
-  eq([a.status, b.status].sort(), [200, 409], "같은 ver 로 두 사람: 하나는 '먼저 고침'");
+  const [a] = (await race(["rosterSave"], { statuses: [200, 409], calls: [() => save(T.cls, S.기록보, e, { class_id: I.W3 }), () => save(T.cls2, S.기록보, e, { status: "left" })] })).last;
   const h = (ok200(await W(T.owner, "rosterHistory", { course_id: I.course })).rows as J[]).filter((r) => r.student_id === S.기록보);
   eq(h.length, 3, "저장된 한 건만 기록");
   const after = await enr(S.기록보);
@@ -159,7 +159,7 @@ Deno.test({ name: "탭 조회 [성적]: 권한 조합마다 모의고사·내신
   eq(nq.map((r) => [r.period, r.score, r.school_name, r.grade]).sort(), own.naesin.rows.filter((r: J) => r.center === "송도").map((r: J) => [r.period, r.score, r.school_name, r.grade]).sort());
   ok(own.naesin.rows.every((r: J) => r.exam_id && r.center_id && r.subject === "수학" && r.school_year === y), "건너갈 값(시험·센터·과목·학년도)");
   const cadm = ok200(await sc("cadm"));
-  eq([cadm.mock != null, cadm.naesin.rows.map((r: J) => r.center).sort()], [true, ["송도", "송도"]], "센터 관리자(송도): 청라 내신 줄 빠짐");
+  eq([cadm.mock != null, cadm.naesin.rows.map((r: J) => r.center).sort()], [true, ["송도", "송도"]], "센터 관리자(소라): 다래 내신 줄 빠짐");
   const cls = ok200(await sc("cls"));
   eq([cls.mock, cls.naesin], [null, null], "실전특강만: 성적 묶음 없음");
   const nae = ok200(await sc("nae"));
@@ -222,8 +222,8 @@ Deno.test({ name: "탭 조회 [입시]: 안 열린 영역은 없음, 등록 안 
   const t0 = own.admission.tracks[0];
   eq([t0.track_id, t0.results.result_final, t0.last_diag, t0.files, t0.essay.status, t0.interview.sets], [al.track_id, al.result_final, al.last, al.files, "작성전", null], "admList·자소서·예상질문 요약과 같음");
   await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`;
-  eq(ok200(await W(T.cadm, "studentAdmission", { id: S.기록가 })).admission.tracks.length, 1, "영역 열림: 송도 입시 권한은 봄");
-  eq(ok200(await W(T.adx, "studentAdmission", { id: S.기록가 })).admission, null, "입시 권한이 청라만: 송도 학생 입시 없음");
+  eq(ok200(await W(T.cadm, "studentAdmission", { id: S.기록가 })).admission.tracks.length, 1, "영역 열림: 소라 입시 권한은 봄");
+  eq(ok200(await W(T.adx, "studentAdmission", { id: S.기록가 })).admission, null, "입시 권한이 다래만: 소라 학생 입시 없음");
   eq(ok200(await W(T.cls, "studentAdmission", { id: S.기록가 })).admission, null, "입시 권한 없음");
   eq(ok200(await W(T.owner, "studentAdmission", { id: S.기록영 })).admission, { registered: false, target: null, tracks: [] }, "등록 안 한 학생");
   eq((await call({ action: "studentAdmission", token: T.owner, ws: "yonsei", id: S.기록가 })).status, 404, "다른 작업공간의 학생 번호");
@@ -281,18 +281,19 @@ Deno.test({ name: "검수 높음-1·2: 수업·성적주말반 두 영역 — �
 }});
 
 Deno.test({ name: "검수 높음-3: rosterSave 를 같은 ver 로 동시에 저장하면 하나만 저장(다른 하나 409), 기록은 저장된 것과 맞음 — 10번", ...opts, fn: async () => {
-  for (let i = 0; i < 10; i++) {
-    await Promise.all([1, 2, 3].map(() => W(T.owner, "studentGet", { id: S.기록가 }))); // 연결 3개를 미리 엶(동시에 돌게)
-    const e = await enr(S.기록가);
-    const to = e.class_id === I.W3 ? I.W2 : I.W3;
-    const [a, b] = await Promise.all([save(T.cls, S.기록가, e, { class_id: to }), save(T.cls2, S.기록가, e, { note: `동시메모${i}` })]);
-    eq([a.status, b.status].sort(), [200, 409], `${i}회: 하나만 저장`);
-    const after = await enr(S.기록가);
-    eq(after.ver, e.ver + 1, `${i}회: ver 하나만 오름`);
-    const [last] = ok200(await W(T.owner, "rosterHistory", { course_id: I.course })).rows as J[];
-    if (a.status === 200) eq([after.class_id, after.note, last.what], [to, e.note, "반 이동"], `${i}회: 반 이동만 저장·기록`);
-    else eq([after.class_id, after.note, last.changes.메모], [e.class_id, `동시메모${i}`, [e.note, `동시메모${i}`]], `${i}회: 메모만 저장·기록`);
-  }
+  await race(["rosterSave"], {
+    rounds: 10, statuses: [200, 409],
+    warm: () => W(T.owner, "studentGet", { id: S.기록가 }), // 연결 3개를 미리 엶(동시에 돌게)
+    setup: async (i) => { const e = await enr(S.기록가); return { i, e, to: e.class_id === I.W3 ? I.W2 : I.W3 }; },
+    calls: [({ e, to }) => save(T.cls, S.기록가, e, { class_id: to }), ({ i, e }) => save(T.cls2, S.기록가, e, { note: `동시메모${i}` })],
+    check: async ([a], { i, e, to }) => {
+      const after = await enr(S.기록가);
+      eq(after.ver, e.ver + 1, "ver 하나만 오름");
+      const [last] = ok200(await W(T.owner, "rosterHistory", { course_id: I.course })).rows as J[];
+      if (a.status === 200) eq([after.class_id, after.note, last.what], [to, e.note, "반 이동"], "반 이동만 저장·기록");
+      else eq([after.class_id, after.note, last.changes.메모], [e.class_id, `동시메모${i}`, [e.note, `동시메모${i}`]], "메모만 저장·기록");
+    },
+  });
   // 기록가를 W3반 수강 중으로 되돌림
   const e = await enr(S.기록가);
   ok200(await save(T.owner, S.기록가, e, { class_id: I.W3, status: "active" }));
@@ -300,10 +301,10 @@ Deno.test({ name: "검수 높음-3: rosterSave 를 같은 ver 로 동시에 저�
 
 Deno.test({ name: "검수 중간-1: 입시 권한 센터 밖 학생은 등록했든 안 했든 '없음'(입시 화면 admStudent 와 같이 등록 여부를 알리지 않음)", ...opts, fn: async () => {
   await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`;
-  eq((await W(T.adx, "admStudent", { student_id: S.기록영 })).status, 404, "입시 화면: 미등록 송도 학생 없음");
-  eq((await W(T.adx, "admStudent", { student_id: S.기록가 })).status, 404, "입시 화면: 등록 송도 학생 없음");
-  eq(ok200(await W(T.adx, "studentAdmission", { id: S.기록영 })).admission, null, "학생 화면: 미등록 송도 학생도 없음");
-  eq(ok200(await W(T.adx, "studentAdmission", { id: S.기록가 })).admission, null, "학생 화면: 등록 송도 학생 없음");
+  eq((await W(T.adx, "admStudent", { student_id: S.기록영 })).status, 404, "입시 화면: 미등록 소라 학생 없음");
+  eq((await W(T.adx, "admStudent", { student_id: S.기록가 })).status, 404, "입시 화면: 등록 소라 학생 없음");
+  eq(ok200(await W(T.adx, "studentAdmission", { id: S.기록영 })).admission, null, "학생 화면: 미등록 소라 학생도 없음");
+  eq(ok200(await W(T.adx, "studentAdmission", { id: S.기록가 })).admission, null, "학생 화면: 등록 소라 학생 없음");
   eq(ok200(await W(T.cadm, "studentAdmission", { id: S.기록영 })).admission, { registered: false, target: null, tracks: [] }, "센터 안이면 미등록 안내");
   await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`;
 }});

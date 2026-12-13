@@ -1,19 +1,21 @@
-// 내신 › [기출 분석](영역 analysis): 왼쪽 = 내신 화면 목록(shell/naesin.ts), 머리 조건 줄 = 센터·학년도·과목·학교(학교급 포함)·학년·시험 4개 — [성적] 묶음과 같이 씀(shell/naesin.ts),
-// 본문 = 고른 화면 [문항 입력 | 문항 리포트 | 출제 통계 | 기출 시험 목록 | 내신 설정(관리)]. 원본 내신 사이트 '문항 분석' 모드(53번 V-03~V-08·B-08~B-43).
-// 주소: #/<작업공간>/naesin/q…(route.ts PAPER_KEYS, 옛 #/…/analysis/<탭> 은 옮김). 영역이 꺼져 있으면(ready=false) 그 묶음이 보이지 않는다.
+// 내신 › [기출 분석](영역 analysis): 왼쪽 = 내신 화면 목록(shell/naesin.ts), 머리 조건 줄 = 센터·학년도·과목·학교급·학교·학년·시험 4개 — [성적] 묶음과 같이 씀(shell/naesin.ts),
+// 본문 = 고른 화면 [문항 입력 | 문항 리포트 | 출제 통계 | 기출 시험 목록 | 내신 설정(관리)].
 import { html, nothing, type TemplateResult } from "lit-html";
-import { go } from "../../shared/core/route";
-import { LEVEL_NAME } from "../../shared/core/paper_calc";
 import { thisSchoolYear } from "../../shared/core/naesin_calc";
+import { scoreMark } from "../../shared/core/naesin_pick";
+import { go, href, withQ } from "../../shared/core/route";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { A, activeSubjects, centerName, keyStr, loadBoot, loadList, type PaperItem, picked, resetA, savePick, schoolOf, schoolsOf } from "./state";
-import { E, ensureStamp, leaveOk, openEditor } from "./editor";
+import { A, activeSubjects, centerName, keyStr, loadBoot, loadList, loadMarks, type PaperItem, picked, resetA, savePick, schoolOf, schoolsOf } from "./state";
+import { clearPaperQueue, deletePaper, E, ensureStamp, openEditor, paperSave } from "./editor";
+import { openPaperLog } from "./log";
 import { inputMain } from "./input";
+import { uploadButton } from "./upload";
+import { spellCheck } from "./spell";
 import { reportMain, staleReport } from "./report";
-import { listMain, statsMain } from "./stats";
-import { settingsMain } from "./settings";
+import { listMain, statsMain, statsPrimary } from "./stats";
+import { settingsMain, settingsSave, staleSettings } from "./settings";
 import { analysisHelp } from "./help";
 import "./analysis.css";
 
@@ -23,7 +25,7 @@ export const PAPER_SCREENS = [{ key: "input", label: "문항 입력" }, { key: "
 
 /** want = 이 파일의 탭 키(shell/naesin.ts 가 주소에서 바꿔 넘김), cond = 조건 줄(shell/naesin.ts 가 그림) */
 export function analysisView(app: App, want: string, cond: (tab: string) => TemplateResult): View {
-  if (A.ws !== app.ws) resetA(app.ws);
+  if (A.ws !== app.ws) { if (A.ws) clearPaperQueue("작업공간을 바꿔"); resetA(app.ws); }
   const empty = (msg: string) => ({ main: html`${head({ title: "기출 분석" })}<div class="content"><div class="card"><div class="empty">${msg}</div></div></div>` });
   if (A.err && !A.boot) return empty(A.err);
   if (!A.boot) { void loadBoot(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
@@ -32,56 +34,66 @@ export function analysisView(app: App, want: string, cond: (tab: string) => Temp
   if (!b.centers.some((c) => c.id === A.center)) A.center = b.centers[0].id;
   if (!A.year) A.year = thisSchoolYear();
   const subs = activeSubjects();
-  if (!subs.some((s) => s.name === A.subject)) A.subject = subs.length === 1 ? subs[0].name : (subs[0]?.name ?? "");
-  const lvls = paperLevels();
-  if (!lvls.includes(A.level)) A.level = lvls.length === 1 ? lvls[0] : (schoolOf()?.level ?? lvls[0] ?? "");
-  if (A.school && (!schoolOf() || schoolOf()!.level !== A.level)) A.school = 0;
+  if (!subs.some((s) => s.name === A.subject)) A.subject = subs[0]?.name ?? "";
+  if (A.school && !schoolOf()) A.school = 0;
+  if (A.school && schoolOf()) A.level = schoolOf()!.level;
   if (A.subject && A.listKey !== `${A.center}|${A.year}|${A.subject}`) void loadList(app);
+  if (A.subject && A.marksKey !== `${A.center}|${A.year}|${A.subject}`) void loadMarks(app);
   const tab = PAPER_SCREENS.some((x) => x.key === want) ? want : "input";
   if (tab === "input" && picked()) { if (E.key !== keyStr()) void openEditor(app); else ensureStamp(app); }
   return { main: main(app, tab, cond(tab)) };
 }
-/** 학교가 있는 학교급(중·고) */
 export const paperLevels = (): string[] => ["중", "고"].filter((l) => schoolsOf().some((s) => s.active && s.level === l));
 
-/** 조건 줄 고르기(shell/naesin.ts): 저장 안 된 문항 입력이 있으면 먼저 묻는다(B-28) */
+/** 조건 줄 고르기(shell/naesin.ts): 자동 저장이므로 바로 바꾼다 */
 export async function paperPick(app: App, fn: () => void): Promise<void> {
-  if (!(await leaveOk())) { app.redraw(); return; }
   fn(); savePick(); staleReport(); app.redraw();
 }
 
-/** 아직 고를 것이 남았을 때 안내(원본 guideHtml, B-68) — 고르는 곳은 머리의 조건 줄 */
+/** 덜 골랐을 때 본문 안내 한 가지 모양 */
 function guide(): TemplateResult {
-  if (!activeSubjects().length) return html`<div class="an-guide"><h3>이 센터에 사용 중인 과목이 없습니다</h3><p>내신 설정(관리)에서 과목을 추가해 주세요.</p></div>`;
-  if (!schoolsOf().some((s) => s.active)) return html`<div class="an-guide"><h3>이 센터에 등록된 학교가 없습니다</h3><p>관리 › 센터·학교에서 학교를 추가해 주세요.</p></div>`;
-  const sc = schoolOf();
-  const steps: [string, string, boolean][] = [["학년도", `${A.year}학년도`, true], ["과목", A.subject, !!A.subject],
-    ["학교", sc ? `${sc.name}(${LEVEL_NAME(sc.level)})` : "", !!sc], ["학년", A.grade ? `${A.grade}학년` : "", !!A.grade], ["시험", A.sem ? `${A.sem}학기 ${A.period}` : "", !!A.sem]];
-  const next = steps.find((x) => !x[2]);
-  return html`<div class="an-guide"><h3>조건 줄에서 학교·학년·시험을 고르세요</h3>
-    <p>${next ? html`지금 <b>${next[0]}</b>${["시험", "과목"].includes(next[0]) ? "을" : "를"} 고를 차례입니다. ` : nothing}학년도 → 과목 → 학교 → 학년 → 시험(학기·중간/기말) 순서로 고르면 내용이 나타납니다.</p>
-    <ol>${steps.map(([k, v, ok], i) => html`<li class=${ok ? "ok" : next && next[0] === k ? "now" : ""}><span>${ok ? "✓" : i + 1}</span><b>${k}</b><em>${ok ? v : "고르기 전"}</em></li>`)}</ol></div>`;
+  if (!activeSubjects().length) return html`<div class="card"><div class="empty">이 센터에 사용 중인 과목이 없습니다. 내신 설정(관리)에서 과목을 추가해 주세요.</div></div>`;
+  if (!schoolsOf().some((s) => s.active)) return html`<div class="card"><div class="empty">이 센터에 등록된 학교가 없습니다. 관리 › 센터·학교에서 학교를 추가해 주세요.</div></div>`;
+  return html`<div class="card"><div class="empty">조건 줄에서 학교·학년·시험을 고르세요.</div></div>`;
 }
 
 function main(app: App, tab: string, cond: TemplateResult): TemplateResult {
-  const adm = can(app, "analysis", "admin");
-  // 제목 = 화면 이름(무엇을 보는지는 조건 줄이 보인다 — 화면_기준 3장 3번)
+  const ed = can(app, "analysis", "editor"), adm = can(app, "analysis", "admin");
+  const isPicked = picked();
+  const savedCount = E.rows.filter((r) => r.id > 0).length;
+  // 문항 리포트 → 이 시험의 성적 통계 보기 (marks.scores 가 null 이 아니고 성적 기록이 있을 때만)
+  const sm = tab === "report" && isPicked ? scoreMark(A.marks, { sem: A.sem, period: A.period, school: A.school, grade: A.grade }) : null;
+  const toStats = sm && sm > 0 ? html`<a class="btn" href=${withQ(href(app.ws, "naesin", "stats"), {
+    c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: `${A.sem}-${A.period}`,
+  })}>이 시험의 성적 통계 보기</a>` : nothing;
+
+  const inputActions = tab === "input" && isPicked && !E.loading && !E.err ? html`
+    ${ed ? uploadButton(app, "엑셀로 올리기", E.busy) : nothing}
+    ${ed ? html`<button class="btn" ?disabled=${E.busy} @click=${() => void spellCheck(app)}>존칭·오타 검사</button>` : nothing}
+    <button class="btn" ?disabled=${E.busy} @click=${() => openPaperLog(app)}>바뀐 내역</button>
+    ${adm && E.paper ? html`<button class="btn bad" ?disabled=${E.busy} @click=${() => void deletePaper(app)}>시험 삭제</button>` : nothing}` : nothing;
+
+  if (tab !== "settings") staleSettings();
   const hd = head({
-    title: PAPER_SCREENS.find((t) => t.key === tab)?.label ?? "기출 분석", cond,
-    actions: html`<button class="btn" @click=${analysisHelp}>사용법 안내</button>`,
+    title: PAPER_SCREENS.find((t) => t.key === tab)?.label ?? "기출 분석",
+    cond,
+    chips: tab === "input" && isPicked && !E.loading && !E.err ? html`<span class="chip">${savedCount}문항</span>` : undefined,
+    save: tab === "input" && isPicked ? paperSave(app) : tab === "settings" && adm ? settingsSave(app) : undefined,
+    primary: tab === "stats" ? statsPrimary(app) : undefined,
+    actions: html`${toStats}${inputActions}<button class="btn" @click=${analysisHelp}>사용법 안내</button>`,
   });
   const body = (t: TemplateResult) => html`${hd}<div class="content ana">${t}</div>`;
-  if (tab === "settings") return body(adm ? html`${A.boot!.centers.length > 1 && app.ws !== "yonsei" ? html`<p class="note">과목·가져오기·학원 표시 이름은 조건 줄에서 고른 센터(${centerName()})에 들어갑니다. 선택 목록은 모든 센터 공통입니다.</p>` : nothing}${settingsMain(app)}`
+  if (tab === "settings") return body(adm ? html`${A.boot!.centers.length > 1 && app.ws !== "yonsei" ? html`<p class="note" style="margin:0 0 12px">과목·가져오기·학원 표시 이름은 조건 줄에서 고른 센터(${centerName()})에 들어갑니다. 선택 목록은 모든 센터 공통입니다.</p>` : nothing}${settingsMain(app)}`
     : html`<div class="card"><div class="empty">내신 설정은 관리 권한이 있는 분만 쓸 수 있습니다.</div></div>`);
   if (!A.subject) return body(guide());
   if (tab === "stats") return body(statsMain(app));
   if (tab === "list") return body(listMain(app, (p: PaperItem) => void openFromList(app, p)));
-  if (!picked()) return body(guide());
+  if (!isPicked) return body(guide());
   return body(tab === "report" ? reportMain(app) : inputMain(app));
 }
 
-/** 시험 목록 줄을 누르면 그 시험을 골라 문항 리포트로(B-36) */
+/** 기출 시험 목록 줄을 누르면 그 시험의 문항 입력으로(조건 줄 값도 그 시험으로 바뀜) */
 async function openFromList(app: App, p: PaperItem): Promise<void> {
   await paperPick(app, () => { A.school = p.school_id; A.level = p.level; A.grade = p.grade; A.sem = p.semester; A.period = p.period; });
-  go(app.ws, "naesin", "qreport");
+  go(app.ws, "naesin", "qinput");
 }

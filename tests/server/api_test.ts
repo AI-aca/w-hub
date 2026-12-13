@@ -1,5 +1,6 @@
 // 서버 함수 api 통합 시험 (로컬 Postgres :5433 필요 — tests/local/db_up.sh)
 import { deepStrictEqual, ok } from "node:assert";
+import { race, watch } from "./race.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 const assert = (v: unknown, m?: string) => ok(v, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
@@ -13,7 +14,7 @@ Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
 Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io,http://localhost:5173");
 
 const jwks = serveJwks(JWKS_PORT);
-const { handle } = await import("../../supabase/functions/api/handler.ts");
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 
 const ORIGIN = "https://ai-aca.github.io";
 async function call(body: Record<string, unknown>, opt: { ip?: string; origin?: string; method?: string } = {}) {
@@ -55,7 +56,7 @@ Deno.test({ name: "처음 보는 계정은 승인 대기, 원장은 바로 로�
   eq(me.user.is_owner, true);
   eq(me.workspaces.map((w: { id: string }) => w.id), ["weiz", "yonsei"]);
   assert(me.areas.some((a: { workspace_id: string; area: string }) => a.workspace_id === "yonsei" && a.area === "bank"));
-  assert(!me.areas.some((a: { workspace_id: string; area: string }) => a.workspace_id === "yonsei" && a.area === "class"), "연세에는 수업 없음");
+  assert(!me.areas.some((a: { workspace_id: string; area: string }) => a.workspace_id === "yonsei" && a.area === "class"), "작업공간 B에는 수업 없음");
   for (const c of me.centers) C[c.workspace_id + ":" + c.name] = c.id;
 }});
 
@@ -71,7 +72,7 @@ Deno.test({ name: "한 선생님에게 여러 영역 권한(학생+내신+실전
   eq(bad.status, 400, "다른 작업공간 센터는 거부");
   teacher = (await login("t1@test.kr")).json.token;
   const me = (await call({ action: "me", token: teacher })).json;
-  eq(me.workspaces.map((w: { id: string }) => w.id), ["weiz"], "연세는 안 보임");
+  eq(me.workspaces.map((w: { id: string }) => w.id), ["weiz"], "작업공간 B는 안 보임");
   eq(me.areas.map((a: { area: string }) => a.area).sort(), ["scores_naesin", "scores_weekly", "students"]);
 }});
 
@@ -83,8 +84,8 @@ Deno.test({ name: "원장 전용 작업은 선생님이 못 함", ...opts, fn: a
 }});
 
 Deno.test({ name: "명부: 학교·강사 저장, 강사는 등록된 계정만 연결", ...opts, fn: async () => {
-  eq((await call({ action: "schoolSave", token: owner, ws: "weiz", name: "송도고", level: "고", center_id: C["weiz:송도"] })).json.ok, true);
-  eq((await call({ action: "schoolSave", token: owner, ws: "weiz", name: "송도고", level: "고", center_id: C["weiz:송도"] })).status, 400);
+  eq((await call({ action: "schoolSave", token: owner, ws: "weiz", name: "소라고", level: "고", center_id: C["weiz:송도"] })).json.ok, true);
+  eq((await call({ action: "schoolSave", token: owner, ws: "weiz", name: "소라고", level: "고", center_id: C["weiz:송도"] })).status, 400);
   eq((await call({ action: "schoolSave", token: owner, ws: "weiz", name: "X", level: "대" })).status, 400);
   eq((await call({ action: "staffSave", token: owner, ws: "weiz", name: "김선생", email: "t1@test.kr", subjects: ["물리"] })).json.ok, true);
   eq((await call({ action: "staffSave", token: owner, ws: "weiz", name: "남선생", email: "nobody@test.kr" })).status, 400);
@@ -94,9 +95,10 @@ Deno.test({ name: "명부: 학교·강사 저장, 강사는 등록된 계정만 
   const kim = (await call({ action: "orgList", token: owner, ws: "weiz" })).json.staff.find((x: { name: string }) => x.name === "김선생");
   eq(kim.center_id, null);
   eq((await call({ action: "staffSave", token: owner, ws: "weiz", ...kim, center_id: cens[0].id })).json.ok, true);
-  eq((await call({ action: "orgList", token: owner, ws: "weiz" })).json.staff.find((x: { name: string }) => x.name === "김선생").center_id, cens[0].id);
-  eq((await call({ action: "staffSave", token: owner, ws: "weiz", ...kim, center_id: ycen[0].id })).status, 400, "다른 작업공간 센터");
-  eq((await call({ action: "staffSave", token: owner, ws: "weiz", ...kim, center_id: "" })).json.ok, true);
+  const kim2 = (await call({ action: "orgList", token: owner, ws: "weiz" })).json.staff.find((x: { name: string }) => x.name === "김선생");
+  eq(kim2.center_id, cens[0].id);
+  eq((await call({ action: "staffSave", token: owner, ws: "weiz", ...kim2, center_id: ycen[0].id })).status, 400, "다른 작업공간 센터");
+  eq((await call({ action: "staffSave", token: owner, ws: "weiz", ...kim2, center_id: "" })).json.ok, true);
   eq((await call({ action: "orgList", token: owner, ws: "weiz" })).json.staff.find((x: { name: string }) => x.name === "김선생").center_id, null, "비우면 없음");
   const o = (await call({ action: "orgList", token: owner, ws: "weiz" })).json;
   eq(o.schools.length, 1);
@@ -105,19 +107,19 @@ Deno.test({ name: "명부: 학교·강사 저장, 강사는 등록된 계정만 
 }});
 
 Deno.test({ name: "학생: 담당 센터 안에서만 등록·조회, 작업공간 분리", ...opts, fn: async () => {
-  let r = await call({ action: "studentSave", token: teacher, ws: "weiz", name: "홍길동", center_id: C["weiz:송도"], school_name: "송도고", entry_year: 2026 });
+  let r = await call({ action: "studentSave", token: teacher, ws: "weiz", name: "홍길동", center_id: C["weiz:송도"], school_name: "소라고", entry_year: 2026 });
   eq(r.json.ok, true, JSON.stringify(r.json));
   studentId = r.json.id;
   r = await call({ action: "studentSave", token: teacher, ws: "weiz", name: "이몽룡", center_id: C["weiz:청라"] });
   eq(r.status, 403, "담당 센터 아님");
   r = await call({ action: "studentSave", token: owner, ws: "weiz", name: "이몽룡", center_id: C["weiz:청라"] });
   eq(r.json.ok, true);
-  r = await call({ action: "studentSave", token: owner, ws: "weiz", name: "홍길동", center_id: C["weiz:송도"], school_name: "송도고" });
+  r = await call({ action: "studentSave", token: owner, ws: "weiz", name: "홍길동", center_id: C["weiz:송도"], school_name: "소라고" });
   eq(r.status, 400, "동명이인은 번호로 구분");
-  r = await call({ action: "studentSave", token: owner, ws: "weiz", name: "홍길동", name_no: 2, center_id: C["weiz:송도"], school_name: "송도고" });
+  r = await call({ action: "studentSave", token: owner, ws: "weiz", name: "홍길동", name_no: 2, center_id: C["weiz:송도"], school_name: "소라고" });
   eq(r.json.ok, true);
   r = await call({ action: "studentSave", token: owner, ws: "yonsei", name: "홍길동", center_id: C["weiz:송도"] });
-  eq(r.status, 400, "연세 학생에 와이즈만 센터 불가");
+  eq(r.status, 400, "작업공간 B 학생에 작업공간 A 센터 불가");
   const list = (await call({ action: "studentList", token: teacher, ws: "weiz" })).json.rows;
   eq(list.map((s: { name: string }) => s.name).sort(), ["홍길동", "홍길동"]);
   eq((await call({ action: "studentList", token: owner, ws: "weiz" })).json.rows.length, 3);
@@ -127,7 +129,7 @@ Deno.test({ name: "학생: 담당 센터 안에서만 등록·조회, 작업공�
 
 Deno.test({ name: "학생: 동시 수정 막기·변경 이력·보관은 관리 권한", ...opts, fn: async () => {
   const g = (await call({ action: "studentGet", token: teacher, ws: "weiz", id: studentId })).json.student;
-  let r = await call({ action: "studentSave", token: teacher, ws: "weiz", ...g, school_name: "송도고", memo: "물리 강함" });
+  let r = await call({ action: "studentSave", token: teacher, ws: "weiz", ...g, school_name: "소라고", memo: "물리 강함" });
   eq(r.json.ok, true);
   r = await call({ action: "studentSave", token: owner, ws: "weiz", ...g, memo: "옛 화면에서 저장" });
   eq(r.status, 409, "옛 ver 로 저장하면 거부");
@@ -293,9 +295,9 @@ Deno.test({ name: "품질 97 재검수 6-1: 두 창에서 같은 계정을 저�
   // 새로 불러온 지문이면 저장됨
   eq((await call({ action: "userSave", token: owner, email, name: "두창선생", status: "approved", memberships: mem("admin"), stamp: list.stamp })).json.ok, true);
   // 동시에 두 창: 하나만 저장
-  const s1 = await stampOf();
-  const both = await Promise.all(["viewer", "editor"].map((r) => call({ action: "userSave", token: owner, email, name: "두창선생", status: "approved", memberships: mem(r), stamp: s1 })));
-  eq(both.map((x) => x.status).sort(), [200, 409], "동시 저장 → 하나는 거절");
+  // 회마다 두 값 모두 지금 값과 다르게(이미 그 값인 저장은 아무것도 바꾸지 않아 통과가 맞다)
+  await race(["userSave"], { rounds: 5, setup: async (i) => ({ i, s1: await stampOf() }), statuses: [200, 409],
+    calls: ["viewer", "editor"].map((r) => ({ i, s1 }: { i: number; s1: unknown }) => call({ action: "userSave", token: owner, email, name: `두창선생${i}${r}`, status: "approved", memberships: mem(r), stamp: s1 })) });
   // 지운 계정을 옛 지문으로 저장 → 다시 만들지 않고 거절
   const s2 = await stampOf();
   eq((await call({ action: "userDelete", token: owner, email })).json.ok, true);
@@ -385,6 +387,47 @@ Deno.test({ name: "PR #80 검수 R-4·R-10·R-13: 이미 있는 긴 값은 다�
     eq([e.status, e.json.error], [400, "이메일은 200자까지입니다(지금 207자). 줄여서 다시 저장해 주세요."]);
     eq((await call({ action: "userList", token: owner })).json.users.some((u: { email: string }) => u.email.startsWith("aaaa")), false, "잘린 주소로 만들지 않음");
   } finally { await db.end(); }
+}});
+
+// 동시 저장 시험 틀(race.ts): 처음 보는 계정이 로그인 단추를 여러 번 눌러 같은 순간에 들어와도 계정 줄·승인 요청 기록은 하나, 500 없음.
+// 같은 표시(token)로 로그아웃 두 번 → 둘 다 성공, 기록 한 줄.
+Deno.test({ name: "동시 저장(틀): 처음 로그인 겹침 · 로그아웃 겹침", ...opts, fn: async () => {
+  const postgres = (await import("postgres")).default;
+  const db = postgres(Deno.env.get("SUPABASE_DB_URL")!, { max: 1, onnotice: () => {} });
+  try {
+    await race(["login"], { rounds: 3, ok: 3,
+      setup: async (i) => ({ email: `race-first-${i}@test.kr`, cred: await googleToken({ email: `race-first-${i}@test.kr`, name: `가상첫${i}` }) }),
+      calls: [1, 2, 3].map((k) => ({ cred }: { email: string; cred: string }) => call({ action: "login", credential: cred }, { ip: `7.7.7.${k}` })),
+      check: async (rs, { email }) => {
+        eq(rs.map((r) => r.json.state), ["pending", "pending", "pending"]);
+        const [{ n }] = await db`select count(*)::int as n from core.users where email = ${email}`;
+        const [{ l }] = await db`select count(*)::int as l from core.audit_log where email = ${email} and action = '승인 요청'`;
+        eq([n, l], [1, 1], "계정 줄 하나 · 승인 요청 기록 하나");
+      } });
+    const t = (await login("owner@test.kr")).json.token as string;
+    const [{ l0 }] = await db`select count(*)::int as l0 from core.audit_log where email = 'owner@test.kr' and action = '로그아웃'`;
+    await race(["logout"], { ok: 2, calls: [1, 2].map(() => () => call({ action: "logout", token: t })),
+      check: async () => {
+        const [{ l }] = await db`select count(*)::int as l from core.audit_log where email = 'owner@test.kr' and action = '로그아웃'`;
+        eq(l, l0 + 1, "로그아웃 기록 한 줄");
+      } });
+  } finally { await db.end(); }
+}});
+
+// 틀(race.ts) 자체 검사: 가짜 서버로 일부러 어겨 본다. 동작 이름을 변수로 넘겨 구조 검사(write-race)가 있음 시험으로 셈하지 않게 한다.
+Deno.test({ name: "동시 시험 틀 자체 검사: 5xx 는 모두 불합격 · 동작 하나면 같은 회에 2번 이상 · 200 conflict 는 충돌로 셈(검수 PR #96 중간-2·4)", ...opts, fn: async () => {
+  const fake = watch(async (req: Request) => {
+    const b = await req.json();
+    const body = b.conflict ? { ok: true, conflict: true } : b.status >= 400 ? { ok: false, code: "x" } : { ok: true };
+    return new Response(JSON.stringify(body), { status: b.status ?? 200, headers: { "content-type": "application/json" } });
+  });
+  const F = async (b: Record<string, unknown>) => { const r = await fake(new Request("http://localhost/", { method: "POST", body: JSON.stringify(b) })); return { status: r.status, json: await r.json() }; };
+  const A = "fakeSave", B = "fakeOther";
+  const fails = async (p: Promise<unknown>, re: RegExp, m: string) => { let e: unknown = null; try { await p; } catch (x) { e = x; } assert(e instanceof Error && re.test(e.message), `${m}: ${e}`); };
+  for (const st of [500, 502, 503, 599]) await fails(race([A], { calls: [() => F({ action: A }), () => F({ action: A, status: st })] }), new RegExp(`서버 오류 ${st}`), `${st} 막음`);
+  await fails(race([A], { calls: [() => F({ action: A }), () => F({ action: B })] }), /2번 이상/, "동작 하나 + 다른 부름 막음");
+  eq((await race([A], { rounds: 2, calls: [() => F({ action: A }), () => F({ action: A, conflict: true })] })).count, { ok: 2, conflict: 2, refused: 0 }, "200 conflict 는 충돌");
+  eq((await race([A, B], { calls: [() => F({ action: A, status: 409 }), () => F({ action: B, status: 400 })] })).count, { ok: 0, conflict: 1, refused: 1 }, "409 충돌·400 거절");
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await jwks.shutdown(); } });

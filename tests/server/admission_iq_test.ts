@@ -4,6 +4,7 @@
 //   채점 근거(관리 = 점수까지, 그 밖 = 근거 문장만, 맡지 않은 센터 막음).
 // 자료는 모두 지어낸 가상 자료, AI 는 가짜 응답(실제로 부르지 않음). 로컬 Postgres(db_reset 후, 앞 시험 파일이 남긴 줄이 있어도 이 파일 것만 봄).
 import { deepStrictEqual, ok } from "node:assert";
+import { race, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
@@ -20,8 +21,8 @@ Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
 const store = serveStorage(STORE_PORT);
 Deno.env.set("SUPABASE_URL", store.url);
 Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", FAKE_KEY);
-serveJwks(JWKS_PORT);
-const { handle } = await import("../../supabase/functions/api/handler.ts");
+const jwks = serveJwks(JWKS_PORT);
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 const { db } = await import("../../supabase/functions/api/lib/db.ts");
 const I = await import("../../supabase/functions/api/lib/admission_interview.ts");
 const L = await import("../../supabase/functions/api/lib/admission_essaysave.ts");
@@ -35,7 +36,12 @@ async function call(body: J): Promise<{ status: number; json: J }> {
   }));
   return { status: res.status, json: await res.json() };
 }
-const login = async (email: string, name = email) => (await call({ action: "login", credential: await googleToken({ email, name }) })).json.token as string;
+// 로그인 실패(JWKS 미응답 등)를 다음 줄의 엉뚱한 401 이 아니라 여기서 바로 알린다(검수 PR #96 낮음-1)
+const login = async (email: string, name = email) => {
+  const r = await call({ action: "login", credential: await googleToken({ email, name }) });
+  eq(r.status, 200, `로그인 ${email}: ${JSON.stringify(r.json)}`);
+  return r.json.token as string;
+};
 const opts = { sanitizeOps: false, sanitizeResources: false };
 const W = (token: string, action: string, b: J = {}, ws = "weiz") => call({ action, token, ws, ...b });
 const ok200 = (r: { status: number; json: J }) => { eq(r.status, 200, JSON.stringify(r.json)); return r.json; };
@@ -71,7 +77,7 @@ async function waitJob(id: string, k = K.A): Promise<J> {
 }
 const ACTIONS = ["admIqList", "admIqGet", "admIqAi", "admIqAiJob", "admIqReset", "admSciBasis"];
 
-Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리·송도만 입력)·가상 학생(송도 두 학년도·청라)·문항·자소서·생기부 글자·옛 과학고 채점 결과", ...opts, fn: async () => {
+Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리·소라만 입력)·가상 학생(소라 두 학년도·다래)·문항·자소서·생기부 글자·옛 과학고 채점 결과", ...opts, fn: async () => {
   T.owner = await login("owner@test.kr");
   for (const c of (await call({ action: "me", token: T.owner })).json.centers) C[c.workspace_id + ":" + c.name] = c.id;
   const m = (role: string, cids: number[] | null = null) => ({ workspace_id: "weiz", area: "admission", role, center_ids: cids });
@@ -105,10 +111,10 @@ Deno.test({ name: "권한: 열람은 보기만 · 만들기·초기화는 관리
   ok200(await W(T.vw, "admIqGet", { track_id: K.A }));
   for (const tk of [T.vw, T.ed]) for (const a of ["admIqAi", "admIqReset"]) eq((await W(tk, a, { track_id: K.A, kind: "ps" })).status, 403, a);
   const sedRows = (ok200(await W(T.sed, "admIqList")).rows as J[]).map((r) => r.track_id);
-  eq([sedRows.includes(K.A), sedRows.includes(K.B)], [true, false], "송도만 맡으면 청라 학생은 목록에 없음");
+  eq([sedRows.includes(K.A), sedRows.includes(K.B)], [true, false], "소라만 맡으면 다래 학생은 목록에 없음");
   for (const a of ["admIqGet", "admIqAiJob"]) eq((await W(T.sed, a, { track_id: K.B, job_id: "x" })).status, 404, `다른 센터 ${a}`);
   eq((await W(T.sed, "admSciBasis", { student_id: S.B })).status, 404, "다른 센터 채점 근거");
-  for (const a of ["admIqList", "admIqGet", "admSciBasis"]) eq((await W(T.owner, a, { track_id: K.A, student_id: S.A }, "yonsei")).status, 404, `연세국제 ${a}`);
+  for (const a of ["admIqList", "admIqGet", "admSciBasis"]) eq((await W(T.owner, a, { track_id: K.A, student_id: S.A }, "yonsei")).status, 404, `작업공간 B ${a}`);
   eq((await W(T.ad, "admIqGet", { track_id: 999999999 })).status, 404, "없는 등록 줄");
   eq((await W(T.ad, "admIqAi", { track_id: K.A, kind: "x" })).status, 400, "종류");
   await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'admission'`;
@@ -133,9 +139,7 @@ Deno.test({ name: "만들기: 먼저 할 것(자소서 최종제출·생기부 �
   eq(AI.calls.length, 0, "막힌 요청은 AI 를 부르지 않음");
   let open!: () => void;
   AI.hold = new Promise((res) => { open = res; });
-  const [a1, a2, a3] = await Promise.all([W(T.ad, "admIqAi", { track_id: K.A, kind: "ps", req: "p2" }), W(T.ad, "admIqAi", { track_id: K.A, kind: "ps", req: "p2" }),
-    W(T.owner, "admIqAi", { track_id: K.A, kind: "ps", req: "p3" })]);
-  const ids = [a1, a2, a3].map((x) => ok200(x).job_id);
+  const ids = (await race(["admIqAi"], { ok: 3, calls: [[T.ad, "p2"], [T.ad, "p2"], [T.owner, "p3"]].map(([t, req]) => () => W(t, "admIqAi", { track_id: K.A, kind: "ps", req })) })).last.map((x) => x.json.job_id);
   eq(new Set(ids).size, 1, "작업 하나");
   open(); AI.hold = null;
   const j = await waitJob(ids[0]);
@@ -168,23 +172,28 @@ Deno.test({ name: "만들기: 먼저 할 것(자소서 최종제출·생기부 �
 Deno.test({ name: "생기부 기반 만들기 ↔ 생기부 숨기기 동시(품질 2차): 숨긴 파일 글로 만들지 않고, 만드는 동안 그 파일 숨기기는 막힘 · 되풀이 어긋남 0", ...opts, fn: async () => {
   const N = Number(Deno.env.get("ADMISSION_RACE_ROUNDS") ?? 20), bad: string[] = [];
   let hideWon = 0, makeWon = 0;
-  for (let i = 0; i < N; i++) {
-    const [f] = await sql`insert into admission.record_files (student_id, stage, parsed_text, parsed_at, file_name) values (${S.A}, 'B', ${REC + " 경합 " + i}, now(), 'gasang-race.pdf') returning id::int as id`;
-    let open!: () => void;
-    AI.hold = new Promise<void>((r) => { open = r; }); // 만드는 작업이 도는 중인 채로 숨기기를 보게
-    const mk = () => W(T.ad, "admIqAi", { track_id: K.A, kind: "record", req: `race${i}`, redo: true });
-    const hd = () => W(T.ad, "admRecordHide", { record_file_id: f.id, hidden: true });
-    const [m, h] = i % 2 ? await Promise.all([mk(), hd()]) : (await Promise.all([hd(), mk()])).reverse();
-    const [ff] = await sql`select status from admission.record_files where id = ${f.id}`;
-    const [jb] = await sql`select (result->>'src_record_file_id')::int as src from core.jobs where id = ${m.json.job_id ?? null}::uuid`;
-    if (h.status === 200 && ff.status === "archived" && m.status === 200 && jb?.src !== f.id) hideWon++;
-    else if (m.status === 200 && jb?.src === f.id && h.json.code === "job_running" && ff.status === "active") makeWon++;
-    else bad.push(`${i}: 만들기 ${m.status} 원본 ${jb?.src} 숨기기 ${h.status}/${h.json.code ?? ""} 파일 ${ff.status}`);
-    open();
-    AI.hold = null;
-    if (m.json.job_id) await waitJob(m.json.job_id);
-    await sql`update admission.record_files set status = 'archived' where id = ${f.id}`; // 다음 판은 새 파일로
-  }
+  let open = () => {};
+  // 틀 기본(flip): 짝수 회는 숨기기 먼저, 홀수 회는 만들기 먼저 출발
+  await race(["admRecordHide", "admIqAi"], {
+    rounds: N,
+    setup: async (i) => {
+      const [f] = await sql`insert into admission.record_files (student_id, stage, parsed_text, parsed_at, file_name) values (${S.A}, 'B', ${REC + " 경합 " + i}, now(), 'gasang-race.pdf') returning id::int as id`;
+      AI.hold = new Promise<void>((r) => { open = r; }); // 만드는 작업이 도는 중인 채로 숨기기를 보게
+      return { i, fid: f.id as number };
+    },
+    calls: [({ fid }) => W(T.ad, "admRecordHide", { record_file_id: fid, hidden: true }), ({ i }) => W(T.ad, "admIqAi", { track_id: K.A, kind: "record", req: `race${i}`, redo: true })],
+    check: async ([h, m], { i, fid }) => {
+      const [ff] = await sql`select status from admission.record_files where id = ${fid}`;
+      const [jb] = await sql`select (result->>'src_record_file_id')::int as src from core.jobs where id = ${m.json.job_id ?? null}::uuid`;
+      if (h.status === 200 && ff.status === "archived" && m.status === 200 && jb?.src !== fid) hideWon++;
+      else if (m.status === 200 && jb?.src === fid && h.json.code === "job_running" && ff.status === "active") makeWon++;
+      else bad.push(`${i}: 만들기 ${m.status} 원본 ${jb?.src} 숨기기 ${h.status}/${h.json.code ?? ""} 파일 ${ff.status}`);
+      open();
+      AI.hold = null;
+      if (m.json.job_id) await waitJob(m.json.job_id);
+      await sql`update admission.record_files set status = 'archived' where id = ${fid}`; // 다음 판은 새 파일로
+    },
+  });
   console.log(`생기부 기반 만들기 ↔ 숨기기 ${N}판: 숨기기가 먼저 ${hideWon} · 만들기가 먼저 ${makeWon} · 어긋남 ${bad.length}`);
   eq(bad, [], "숨긴 파일 글로 만든 판 0");
 }});
@@ -280,4 +289,5 @@ Deno.test({ name: "기록(감사)에 질문·답·생기부 글이 없음 · 정
   globalThis.fetch = real;
   await sql`update core.workspace_areas set ready = false where area = 'admission'`;
   await sql.end();
+  await jwks.shutdown(); // 같은 JWKS 포트를 다음 시험 파일이 다시 연다: 앞 서버를 닫아 남은 연결과 부딪히지 않게(검수 PR #96 낮음-1)
 }});

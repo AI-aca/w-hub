@@ -1,4 +1,4 @@
-// 입시 › 설정(관리만) 중 과학고 사이트(2027SCI eb11e38 설정)에서 옮긴 것: 학교별 자소서 문항, 문자 추가 안내. 6-8.
+// 입시 › 설정(관리만) 중 과학고 사이트(옛 과학고 저장소 eb11e38 설정)에서 옮긴 것: 학교별 자소서 문항, 문자 추가 안내. 6-8.
 //   화면은 6-5 설정 화면 하나에 카드로 덧붙인다(설정 화면을 둘로 만들지 않음). 서버 동작만 이 파일에 둔다.
 //   ① 학교별 자소서 문항(admission.essay_schools → essay_questions → essay_question_details):
 //      학교 이름 · 적용 학년도(빈 값 = 모든 학년도에 쓰는 기본 세트) · 공백 포함 계산 · 문항(항목명·문항 내용·글자 수) · 세부 항목(소문항 제목·글자 수).
@@ -9,7 +9,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { sameVer } from "../../lib/scope.ts";
 import { fail, str } from "../../lib/util.ts";
-import { admWs, AREA } from "../../lib/admission_scope.ts";
+import { admWs, AREA, baseAtOpt, sameAt } from "../../lib/admission_scope.ts";
 import { SMS_NOTICE_MAX } from "../../lib/admission_sci.ts";
 import { SMS_KEY } from "./sci.ts";
 
@@ -63,8 +63,8 @@ export default [
                     from admission.essay_questions q where q.school_id = s.id), '[]'::json) as questions
         from admission.essay_schools s left join core.users u on u.email = s.updated_by
         where s.workspace_id = ${ws} order by s.sort, s.school_name, s.school_year nulls first`;
-      const [n] = await tx`select value from core.settings where key = ${SMS_KEY}`;
-      return { ok: true, schools, sms_notice: typeof n?.value === "string" ? n.value : "", sms_max: SMS_NOTICE_MAX };
+      const [n] = await tx`select value, to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at from core.settings where key = ${SMS_KEY}`;
+      return { ok: true, schools, sms_notice: typeof n?.value === "string" ? n.value : "", updated_at: n?.updated_at ?? null, sms_max: SMS_NOTICE_MAX };
     },
   }),
 
@@ -87,14 +87,16 @@ export default [
         sameVer(cur.ver, b.ver);
         if (dup && dup.id !== cur.id) fail(`${name}${year ? ` ${year}학년도` : " 기본"} 문항이 이미 있습니다.`, 409, "conflict");
         const [r] = await tx`update admission.essay_schools set school_name = ${name}, school_year = ${year}, include_spaces = ${spaces}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
-          where id = ${cur.id} returning ver`;
+          where id = ${cur.id} returning ver`
+          .catch((e) => { if ((e as { code?: string }).code === "23505") fail(`${name}${year ? ` ${year}학년도` : " 기본"} 문항이 이미 있습니다.`, 409, "conflict"); throw e; });
         id = cur.id; ver = r.ver;
         await tx`delete from admission.essay_questions where school_id = ${id}`;
       } else {
         if (dup) fail(`${name}${year ? ` ${year}학년도` : " 기본"} 문항이 이미 있습니다.`, 409, "conflict");
         const [o] = await tx`select coalesce(max(sort), -1)::int + 1 as n from admission.essay_schools where workspace_id = ${ws}`;
         const [r] = await tx`insert into admission.essay_schools (workspace_id, school_name, school_year, include_spaces, sort, updated_by)
-          values (${ws}, ${name}, ${year}, ${spaces}, ${o.n}, ${me.email}) returning id::int as id, ver`;
+          values (${ws}, ${name}, ${year}, ${spaces}, ${o.n}, ${me.email}) returning id::int as id, ver`
+          .catch((e) => { if ((e as { code?: string }).code === "23505") fail(`${name}${year ? ` ${year}학년도` : " 기본"} 문항이 이미 있습니다.`, 409, "conflict"); throw e; });
         id = r.id; ver = r.ver;
       }
       for (const [i, q] of qs.entries()) {
@@ -127,12 +129,17 @@ export default [
     name: "admSmsNoticeSave", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b }) => {
       admWs(ws);
+      const baseAt = baseAtOpt(b.base_at);
       const v = String(b.notice ?? "").replace(/\r\n/g, "\n").trim();
       if (v.length > SMS_NOTICE_MAX) fail(`문자 추가 안내는 ${SMS_NOTICE_MAX}자까지입니다.`);
-      await tx`insert into core.settings (key, value, updated_at) values (${SMS_KEY}, ${tx.json(v as never)}, now())
-               on conflict (key) do update set value = excluded.value, updated_at = now()`;
+      await tx`select pg_advisory_xact_lock(hashtext(${`adm-setting|${SMS_KEY}`}))`;
+      const [cur] = await tx`select to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at from core.settings where key = ${SMS_KEY}`;
+      sameAt(cur?.updated_at ?? null, baseAt);
+      const [saved] = await tx`insert into core.settings (key, value, updated_at) values (${SMS_KEY}, ${tx.json(v as never)}, now())
+               on conflict (key) do update set value = excluded.value, updated_at = greatest(now(), core.settings.updated_at + interval '1 microsecond')
+               returning to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at`;
       await log(tx, me.email, "문자 안내 저장", { chars: v.length }, ws, AREA);
-      return { ok: true, notice: v };
+      return { ok: true, notice: v, updated_at: saved.updated_at };
     },
   }),
 ];

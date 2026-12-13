@@ -50,13 +50,13 @@ const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
 const row = (page: Page, name: string) => page.locator(".content table.t tbody tr").filter({ hasText: name });
 const iqUrl = (k = "A") => `/#/weiz/admission/${S[k]}/interview/${S["t" + k]}`;
 
-test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·관리·송도 관리)·가상 학생·자소서 최종제출·글자 생기부·가상 예상질문·답·옛 과학고 채점", async ({ request }) => {
+test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·관리·소라 관리)·가상 학생·자소서 최종제출·글자 생기부·가상 예상질문·답·옛 과학고 채점", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`);
   S.owner = await token(request, "owner@test.kr", "원장");
   const centers = (await call(request, "me")).centers as J[];
   const cid = (n: string) => centers.find((c) => c.workspace_id === "weiz" && c.name === n).id;
   const m = (role: string, ids: number[] | null = null) => ({ workspace_id: "weiz", area: "admission", role, center_ids: ids });
-  for (const [e, ms, n] of [["iq-vw@test.kr", [m("viewer")], "질문열람"], ["iq-ad@test.kr", [m("admin")], "질문관리"], ["iq-sad@test.kr", [m("admin", [cid("송도")])], "송도관리"]] as [string, J[], string][]) {
+  for (const [e, ms, n] of [["iq-vw@test.kr", [m("viewer")], "질문열람"], ["iq-ad@test.kr", [m("admin")], "질문관리"], ["iq-sad@test.kr", [m("admin", [cid("송도")])], "소라관리"]] as [string, J[], string][]) {
     await token(request, e, n);
     await call(request, "userSave", { email: e, status: "approved", memberships: [...ms, { workspace_id: "weiz", area: "students", role: "viewer", center_ids: null }] });
     await token(request, e, n);

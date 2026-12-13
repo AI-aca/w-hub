@@ -1,5 +1,5 @@
 // 입시 › 학생 한 명 › [채점 근거] 탭 = 옛 과학고 채점 결과 보기(52번 결정 P-3, 6-10). 읽기만.
-//   원본(2027SCI eb11e38): 생활기록부 탭의 '점수근거' → openScoreDetailsModal·getScoreDetailsBasis·renderScoreBasisCards.
+//   원본(옛 과학고 저장소 eb11e38): 생활기록부 탭의 '점수근거' → openScoreDetailsModal·getScoreDetailsBasis·renderScoreBasisCards.
 //   옛 결과(admission.diagnoses 의 engine 'sci')는 단계·관문·조언이 없어 진단지 3종으로 바꾸지 않고 원본 화면 그대로(30항목 카드 + 보고서) 보인다.
 //   점수는 저장된 근거 JSON 에 계산을 다시 돌려 만든다(lib/admission_scicards.ts). 새로 진단한 결과는 [생기부 진단] 탭의 진단지로 본다.
 //   권한: 열람 이상(원본 교사·관리자). 관리 = 원본 '관리자' 보기(점수/배점·설명·소계), 그 밖 = '교사' 보기(근거 문장만) — 거르기는 서버가 한다.

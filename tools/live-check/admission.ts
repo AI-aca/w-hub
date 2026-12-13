@@ -68,8 +68,16 @@ export async function run(o: Opts): Promise<Report> {
   const tries = o.pollTries ?? 300, gap = o.pollMs ?? 2000, runId = o.runId ?? nowId(), bulkN = o.bulk ?? 100;
   const say = (s: string) => { if (!o.quiet) console.log(s); };
   const rep: Report = { run_id: runId, api_host: new URL(o.api).host, area_ready: null, ai: null, steps: [], students: [], files: [], ai_unchecked: 0 };
-  // 학생 번호·보관함 경로는 만들 때마다 바로 적는다(중간에 끊겨도 지우기가 찾게)
-  const saveIds = () => Deno.writeTextFileSync(`${out}/live-check-${runId}.json`, JSON.stringify({ run_id: runId, students: rep.students, files: rep.files }, null, 1));
+  // 학생 번호·보관함 경로는 만들 때마다 바로 적는다(중간에 끊겨도 지우기가 찾게). 같은 점검 번호로 다시 돌리거나 화면 점검(ui.mjs)과 같은 폴더를 써도
+  // 앞 실행이 적은 번호를 지우지 않고 합친다(검수 K7 PR #79 높음 2 — 덮어쓰면 지우기 SQL 이 앞 학생을 놓침). 다른 점검 번호의 파일이면 멈춘다
+  const idFile = `${out}/live-check-${runId}.json`;
+  const saveIds = () => {
+    let prev: J | null = null;
+    try { prev = JSON.parse(Deno.readTextFileSync(idFile)); } catch (e) { if (!(e instanceof Deno.errors.NotFound)) throw e; }
+    if (prev && prev.run_id !== runId) throw new Error(`기록 파일의 점검 번호가 ${runId} 가 아닙니다(덮어쓰지 않음).`);
+    const uni = (a: unknown, b: string[]) => [...new Set([...(Array.isArray(a) ? a.map(String) : []), ...b])];
+    Deno.writeTextFileSync(idFile, JSON.stringify({ run_id: runId, students: uni(prev?.students, rep.students), files: uni(prev?.files, rep.files) }, null, 1));
+  };
 
   async function call(action: string, body: J = {}): Promise<J> {
     let res: Response;

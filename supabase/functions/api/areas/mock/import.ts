@@ -13,6 +13,7 @@ import { Fail, fail, str } from "../../lib/util.ts";
 import { checkScore, type Num, R9 } from "../../lib/mock_calc.ts";
 import { areasOf, bump, DEF_AREAS, examOf, type Item, loadSheet, SUBJ, type Subj, SUBJ_KO } from "../../lib/mock_data.ts";
 import { dupRound, ensureSections, type ItemIn, itemsIn, lockRound, numOrNull, roundOf, saveItems, sameItems, yearOf } from "./exams.ts";
+import { setLog } from "../../lib/mock_setup.ts";
 
 const AREA = "scores_mock";
 /** 한 번에 넣는 칸 = 고른 학생 줄 × 고른 과목 문항 수. 붙여넣기와 같은 한도 */
@@ -76,14 +77,14 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
   const sel = rows.filter((r) => !center || r.center === center);
   if (center && !sel.length) errors.push(`센터 '${center}' 줄이 파일에 없습니다.`);
 
-  // 센터 글자 → 센터 명부(이름이 같거나 '이름(…)' — 예: 옛 '한강' → '한강(김포)'). 명부에 없으면 넣지 않는다(과거 자료용 센터는 옛 자료 옮기기가 만든다)
+  // 센터 글자 → 센터 명부: 옮기기 도구와 같은 DB 함수 org.center_match(0021) — 이름이나 옛 이름 목록(aliases)에 그 글자가 든 센터,
+  // 지금 운영 센터가 먼저(과거 자료용은 지금 운영 센터에 없을 때만). 한 곳이 아니면 고르지 않고 막는다. 센터 이름의 꼴(괄호 등)은 보지 않는다.
+  // 명부에 없으면 넣지 않는다(과거 자료용 센터는 옛 자료 옮기기가 만든다)
   const centers: CenterHit[] = [];
   for (const text of [...new Set(sel.map((r) => r.center))]) {
     const n = sel.filter((r) => r.center === text).length;
     if (!text) { errors.push(`센터가 빈 줄 ${n}줄`); continue; }
-    const hit = await tx`select id::int as id, name, kind from org.centers where workspace_id = ${ws} and (name = ${text} or name like ${text.replace(/[%_\\]/g, "\\$&") + "(%"})`;
-    const exact = hit.filter((c) => c.name === text);
-    const use = exact.length === 1 ? exact : hit;
+    const use = await tx`select id::int as id, name, kind from org.center_match(${ws}, ${text})`;
     if (use.length !== 1) { errors.push(use.length ? `센터 '${text}' 가 명부의 ${use.map((c) => c.name).join("·")} 중 어느 것인지 정할 수 없습니다(${n}줄)` : `센터 명부에 없는 센터 '${text}'(${n}줄) — 과거 자료용 센터는 옛 자료 옮기기에서 만듭니다`); continue; }
     if (!inCenters(access, use[0].id as number)) { errors.push(`담당 센터가 아닌 '${use[0].name}' 줄 ${n}줄`); continue; }
     centers.push({ text, id: use[0].id as number, name: use[0].name as string, kind: use[0].kind as string, n });
@@ -103,7 +104,7 @@ async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string,
     if (ids.length === 1) targets.push({ row: r, center_id: c.id, student_id: ids[0], taker: "" });
     else (ids.length ? many : none).push(`${r.name}(${c.name})`);
   }
-  // 같은 학생·같은 보존용 기록이 두 줄(예: '한강'·'한강(김포)'처럼 센터 글자만 다름) — 실행에서 같은 칸을 두 번 쓰지 않게 미리보기에서 거른다(검수 M-1)
+  // 같은 학생·같은 보존용 기록이 두 줄(예: 센터 이름과 옛 이름 목록의 글자처럼 센터 글자만 다름) — 실행에서 같은 칸을 두 번 쓰지 않게 미리보기에서 거른다(검수 M-1)
   const tk = (t: Target) => t.student_id ?? `${t.center_id}|${t.taker}`;
   const seenT = new Map<string, Target[]>();
   for (const t of targets) seenT.set(tk(t), [...(seenT.get(tk(t)) ?? []), t]);
@@ -251,6 +252,9 @@ export default [
       const touched = new Set<Subj>(todo.map((x) => x.key));
       if (p.newTakers) touched.add("math");
       for (const s of touched) await bump(tx, examId, s, me.email);
+      // 바뀐 내역(서버 바탕 4 — S2): 가져오기 한 번 = 그 시험 기록 한 줄(칸마다의 'import' 기록은 위에 그대로)
+      await setLog(tx, examId, "exam_import", null, { new_exam: !p.exists, file: str(body.file, 120), subj: p.subj, center: p.center, rows: p.targets.length,
+        new_takers: p.newTakers, cells: p.cells, changed: todo.length }, me.email);
       await log(tx, me.email, "모의 가져오기", { id: examId, school_year: p.year, round: p.round, new_exam: !p.exists, file: str(body.file, 120), subj: p.subj, center: p.center,
         rows: p.targets.length, keep: p.keepN, new_takers: p.newTakers, cells: p.cells, changed: todo.length }, ws, AREA);
       return { ...summary(p), exam_id: examId, changed: todo.length };

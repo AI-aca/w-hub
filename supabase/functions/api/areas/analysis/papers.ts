@@ -14,6 +14,7 @@ import {
   backupOf, type BackupData, keyText, lockKey, type PaperKey, paperKey, paperOf, type PaperRow, putBackup, questionsIn, questionsOf, sameQs, textIn,
 } from "../../lib/paper_scope.ts";
 import type { Tx } from "../../lib/db.ts";
+import { logWhole, type WholeKind, wholeSum } from "../../lib/paper_cells.ts";
 
 const AREA = "analysis";
 
@@ -46,18 +47,24 @@ async function writeQs(tx: Tx, id: number, qs: Question[]) {
   await tx`insert into exam_analysis.paper_questions ${tx(rows, "paper_id", "seq", "no", "form", "source", "qtype", "unit", "difficulty", "variant", "content", "note")}`;
 }
 
-/** 내용 쓰기(새 시험이면 만들고). 돌려줌 = 새 ver */
-export async function writePaper(tx: Tx, ws: string, k: PaperKey, p: PaperRow | null, c: { author: string; comment: string; memo: string; questions: Question[] }, by: string, legacyBy = ""): Promise<number> {
+/** 내용 쓰기(새 시험이면 만들고). 돌려줌 = 새 ver.
+ *  시험 내용을 통째로 바꾸는 길(why: 옛 저장·직전 저장본 되돌리기·일괄 가져오기)은 모두 여기를 거치고, 바뀐 내역에 '통째 바뀜'을 남긴다
+ *  (lib/paper_cells.ts logWhole — 그 앞의 칸·줄 기록을 되돌려 지운 줄이 새 내용 위에 되살아나지 않게, 검수 Z7mK 중간-1) */
+export async function writePaper(tx: Tx, ws: string, k: PaperKey, p: PaperRow | null, c: { author: string; comment: string; memo: string; questions: Question[] }, by: string, why: WholeKind, legacyBy = ""): Promise<number> {
+  const after = wholeSum(c.questions.length, c.comment, c.author);
   if (p) {
+    const [{ n }] = await tx`select count(*)::int as n from exam_analysis.paper_questions where paper_id = ${p.id}`;
     const [r] = await tx`update exam_analysis.papers set author = ${c.author}, comment = ${c.comment}, memo = ${c.memo}, legacy_by = ${legacyBy},
                          ver = ver + 1, updated_at = now(), updated_by = ${by} where id = ${p.id} returning ver`;
     await writeQs(tx, p.id, c.questions);
+    await logWhole(tx, ws, by, p.id, why, wholeSum(n as number, p.comment, p.author), after);
     return r.ver as number;
   }
   const [n] = await tx`insert into exam_analysis.papers (workspace_id, school_id, school_year, subject, grade, semester, period, author, comment, memo, legacy_by, created_by, updated_by)
                        values (${ws}, ${k.school_id}, ${k.year}, ${k.subject}, ${k.grade}, ${k.semester}, ${k.period}, ${c.author}, ${c.comment}, ${c.memo}, ${legacyBy}, ${by}, ${by})
                        returning id::int as id, ver`;
   await writeQs(tx, n.id, c.questions);
+  await logWhole(tx, ws, by, n.id, why, null, after);
   return n.ver as number;
 }
 
@@ -112,7 +119,7 @@ export default [
       const old = p ? await dataOf(tx, p) : null;
       if (old && sameContent(old, c)) return { ok: true, n: c.questions.length, id: p!.id, ver: p!.ver, unchanged: true };
       if (old) await putBackup(tx, ws, k, old, me.email);
-      const ver = await writePaper(tx, ws, k, p, c, me.email);
+      const ver = await writePaper(tx, ws, k, p, c, me.email, "save");
       const id = p?.id ?? (await paperOf(tx, ws, k))!.id; // 화면이 다음 저장에 base_id 로 보낼 시험 번호
       // paper_id: 첫 화면 '이어서 하기'가 그 시험이 지금도 있고 내 범위인지 찾는 번호(lib/home_recent.ts). 화면 응답은 그대로
       await log(tx, me.email, "문항 분석 저장", { key: keyText(k), n: c.questions.length, force: b.force === true, paper_id: id }, ws, AREA);
@@ -135,7 +142,7 @@ export default [
       const c = { author: String(d.author ?? ""), comment: String(d.comment ?? ""), memo: String(d.memo ?? ""), questions: (d.questions || []) as Question[] };
       if (p) await putBackup(tx, ws, k, await dataOf(tx, p), me.email);
       else await tx`delete from exam_analysis.paper_backups where id = ${bk!.id}`;
-      const ver = await writePaper(tx, ws, k, p, c, me.email);
+      const ver = await writePaper(tx, ws, k, p, c, me.email, "restore");
       const pid = p?.id ?? (await paperOf(tx, ws, k))?.id ?? null; // 첫 화면 '이어서 하기'용 번호(응답은 그대로)
       await log(tx, me.email, "문항 분석 직전 저장본 되돌리기", { key: keyText(k), n: c.questions.length, paper_id: pid }, ws, AREA);
       return { ok: true, n: c.questions.length, ver };

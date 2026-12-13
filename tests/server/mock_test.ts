@@ -3,6 +3,7 @@
 //   칸 저장·만점 초과 거절(Q-05)·같은 칸 충돌·동시에 다른 칸 · 붙여넣기 전부 아니면 없음 · 배점 줄이기 거절 · 과목 변경 번호 충돌 ·
 //   한 곳 입력(문서 61: 실전특강 연결 없음, 수업 화면 읽기 mockScoresOf) · 종류 바꾸기 트리거 · 삭제 표시 · RLS · 0013 다시 실행.
 import { deepStrictEqual, ok, rejects } from "node:assert";
+import { race, watch } from "./race.ts";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import type { Tx } from "../../supabase/functions/api/lib/db.ts";
@@ -19,7 +20,7 @@ Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
 Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
 Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
 const jwks = serveJwks(JWKS_PORT);
-const { handle } = await import("../../supabase/functions/api/handler.ts");
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 
 // deno-lint-ignore no-explicit-any
@@ -35,7 +36,7 @@ const T: J = {}, S: J = {}, C: J = {}, I: J = {};
 const ok200 = (r: { status: number; json: J }, m = "") => { eq(r.status, 200, `${m} ${JSON.stringify(r.json)}`); return r.json; };
 const taker = (sh: J, n: string) => sh.takers.find((t: J) => t.name === n);
 
-Deno.test({ name: "준비: 계정(열람·입력·관리·송도만 입력·수업만·연세)과 학생, 시험 하나", ...opts, fn: async () => {
+Deno.test({ name: "준비: 계정(열람·입력·관리·소라만 입력·수업만·작업공간 B)과 학생, 시험 하나", ...opts, fn: async () => {
   T.owner = await login("owner@test.kr");
   for (const c of (await call({ action: "me", token: T.owner })).json.centers) C[c.name] = c.id;
   const users: [string, J[]][] = [
@@ -77,12 +78,12 @@ Deno.test({ name: "확인 검수 4: 영역이 꺼져 있으면(ready=false) 서�
 Deno.test({ name: "권한: 만들기·설정·삭제는 관리만, 보기는 열람부터, 다른 작업공간·권한 없는 계정은 거절", ...opts, fn: async () => {
   for (const u of ["vw", "ed"]) eq((await W(T[u], "mockCreate", { school_year: 2028, round: 1 })).status, 403, `${u} 만들기`);
   eq((await W(T.wk, "mockList")).status, 403, "실전특강 권한만으로는 모의고사 못 봄");
-  eq((await call({ action: "mockList", token: T.adm, ws: "yonsei" })).status, 403, "연세국제 작업공간에는 영역 권한 없음");
+  eq((await call({ action: "mockList", token: T.adm, ws: "yonsei" })).status, 403, "작업공간 B에는 영역 권한 없음");
   eq((await call({ action: "mockList", token: T.ys, ws: "yonsei" })).status, 403);
-  I.e = ok200(await W(T.adm, "mockCreate", { school_year: 2028, round: 1, title: "와이즈만 11.07 모의고사" })).id;
+  I.e = ok200(await W(T.adm, "mockCreate", { school_year: 2028, round: 1, title: "가상 11.07 모의고사" })).id;
   eq((await W(T.adm, "mockCreate", { school_year: 2028, round: 1 })).status, 409, "같은 학년도·차수 거절");
   const l = ok200(await W(T.vw, "mockList")).rows;
-  eq(l.map((x: J) => [x.round, x.title, x.takers]), [[1, "와이즈만 11.07 모의고사", 0]]);
+  eq(l.map((x: J) => [x.round, x.title, x.takers]), [[1, "가상 11.07 모의고사", 0]]);
   const g = ok200(await W(T.vw, "mockGet", { id: I.e }));
   eq(g.cutoffs.map((c: J) => c.name), ["서울, 경기, KSA", "인천, 대구, 대전", "광주, 세종"], "새 시험 기본 커트라인 3줄(원본)");
   eq([g.exam.conv, g.exam.areas.math, g.items.math.length], [{ math: "1.2", sci: "2/3" }, ["기하", "조합", "대수"], 0]);
@@ -124,9 +125,9 @@ Deno.test({ name: "응시자: 명부 학생 넣기(기본 목록 = 영재학교�
   await sql`insert into people.student_tracks (student_id, track, school_year) values (${S.가}, 'sci', 2028)`;
   eq(ok200(await W(T.ed, "mockStudents", { id: I.e })).rows.map((r: J) => r.name), ["가"], "기본 목록은 지금 구분(영재학교·과학고·실전특강) 학생만");
   eq(ok200(await W(T.ed, "mockStudents", { id: I.e, q: "다" })).rows.map((r: J) => r.name), ["다"], "찾으면 명부 전체");
-  eq((await W(T.ed, "mockTakerAdd", { id: I.e, student_ids: [S.Y] })).status, 400, "연세국제 학생 거절");
+  eq((await W(T.ed, "mockTakerAdd", { id: I.e, student_ids: [S.Y] })).status, 400, "작업공간 B 학생 거절");
   eq((await W(T.vw, "mockTakerAdd", { id: I.e, student_ids: [S.가] })).status, 403);
-  eq((await W(T.sed, "mockTakerAdd", { id: I.e, student_ids: [S.다] })).status, 403, "송도만 입력 계정은 청라 학생 못 넣음");
+  eq((await W(T.sed, "mockTakerAdd", { id: I.e, student_ids: [S.다] })).status, 403, "소라만 입력 계정은 다래 학생 못 넣음");
   let sh = ok200(await W(T.ed, "mockTakerAdd", { id: I.e, student_ids: [S.가, S.나, S.다, S.라] }));
   sh = ok200(await W(T.ed, "mockTakerAdd", { id: I.e, student_ids: [S.가] }));
   eq(sh.takers.length, 4, "이미 있는 학생은 건너뜀");
@@ -154,16 +155,14 @@ Deno.test({ name: "칸 저장: 만점 초과·음수·글자 거절, 0·소수, 
   eq(ok200(await cell("ed", 가, it("math", 2), "0")).value, 0, "0점은 0");
   eq(ok200(await cell("ed", 가, it("math", 1), 7.55)).value, 7.6, "소수 첫째 자리");
   // 같은 칸: 두 사람이 빈칸을 보고 동시에 넣음 → 하나는 저장, 하나는 충돌(덮지 않음)
-  const both = await Promise.all([cell("ed", 나, it("sci", 0), 3), cell("ed2", 나, it("sci", 0), 4)]);
-  eq(both.map((r) => r.status).sort(), [200, 409], "같은 칸은 보호");
-  ok(both.find((r) => r.status === 409)!.json.error.includes("다른 분이"));
+  await race(["mockCell"], { statuses: [200, 409], calls: [() => cell("ed", 나, it("sci", 0), 3), () => cell("ed2", 나, it("sci", 0), 4)],
+    check: (both) => ok(both.find((r) => r.status === 409)!.json.error.includes("다른 분이")) });
   // 다른 칸 여러 개를 동시에
-  const many = await Promise.all([0, 1, 2].flatMap((i) => [cell("ed", 다, it("math", i), i + 1), cell("ed2", 다, it("sci", Math.min(i, 1)), i === 2 ? null : 2)]));
-  eq(many.filter((r) => r.status !== 200).length, 1, "다른 칸은 모두 저장(같은 과학 칸 두 번째 것만 충돌)");
+  await race(["mockCell"], { ok: 5, flip: false, calls: [0, 1, 2].flatMap((i) => [() => cell("ed", 다, it("math", i), i + 1), () => cell("ed2", 다, it("sci", Math.min(i, 1)), i === 2 ? null : 2)]) }); // 다른 칸은 모두 저장(같은 과학 칸 두 번째 것만 충돌)
   const g = ok200(await W(T.ed, "mockGet", { id: I.e }));
   eq(taker(g, "다").m, [1, 2, 3], "동시에 넣은 수학 칸 셋 모두 남음");
   eq(taker(g, "가").m, [10, 7.6, 0]);
-  // 센터 범위: 송도만 입력 계정은 청라 줄을 못 고침, 보존용 기록은 관리만
+  // 센터 범위: 소라만 입력 계정은 다래 줄을 못 고침, 보존용 기록은 관리만
   eq((await cell("sed", 다, it("math", 0), 1, 1)).status, 403);
   eq((await cell("ed", I.keep, it("math", 0), 1)).status, 403, "보존용 기록은 입력 권한으로 못 고침");
   eq(ok200(await cell("adm", I.keep, it("math", 0), 9)).value, 9);
@@ -187,17 +186,16 @@ Deno.test({ name: "붙여넣기: 하나라도 만점 초과면 아무것도 넣�
 
 Deno.test({ name: "검수 C: 같은 칸 동시 저장 40회 — 매번 한쪽만 저장되고 다른 쪽은 충돌 알림(서버가 응시 줄을 잠금)", ...opts, fn: async () => {
   const sh = ok200(await W(T.ed, "mockGet", { id: I.e })), 라 = taker(sh, "라").id, item = sh.items.math[2].id;
-  let wins = 0;
-  for (let n = 0; n < 40; n++) {
-    const now = taker(ok200(await W(T.ed, "mockGet", { id: I.e })), "라").m[2];
-    if (now != null) ok200(await W(T.adm, "mockCell", { id: I.e, attempt_id: 라, item_id: item, value: "", from: now }));
-    const rs = await Promise.all([3, 4].map((v, i) => W(i ? T.ed2 : T.ed, "mockCell", { id: I.e, attempt_id: 라, item_id: item, value: v, from: null })));
-    eq(rs.map((r) => r.status).sort(), [200, 409], `${n}번째: ${JSON.stringify(rs.map((r) => r.json))}`);
-    const won = rs.find((r) => r.status === 200)!.json.value;
-    eq(taker(ok200(await W(T.ed, "mockGet", { id: I.e })), "라").m[2], won, "저장된 값 = 이긴 쪽 값");
-    wins++;
-  }
-  eq(wins, 40);
+  const rep = await race(["mockCell"], {
+    rounds: 40, statuses: [200, 409],
+    setup: async () => {
+      const now = taker(ok200(await W(T.ed, "mockGet", { id: I.e })), "라").m[2];
+      if (now != null) ok200(await W(T.adm, "mockCell", { id: I.e, attempt_id: 라, item_id: item, value: "", from: now }));
+    },
+    calls: [3, 4].map((v, i) => () => W(i ? T.ed2 : T.ed, "mockCell", { id: I.e, attempt_id: 라, item_id: item, value: v, from: null })),
+    check: async (rs) => eq(taker(ok200(await W(T.ed, "mockGet", { id: I.e })), "라").m[2], rs.find((r) => r.status === 200)!.json.value, "저장된 값 = 이긴 쪽 값"),
+  });
+  eq(rep.count.ok, 40);
   const last = taker(ok200(await W(T.ed, "mockGet", { id: I.e })), "라").m[2];
   ok200(await W(T.ed, "mockCell", { id: I.e, attempt_id: 라, item_id: item, value: last, from: last }), "같은 값 다시 보내기는 그대로 통과(연결 끊김 뒤 다시 보내기)");
   ok200(await W(T.ed, "mockCell", { id: I.e, attempt_id: 라, item_id: item, value: "", from: last }));
@@ -351,24 +349,25 @@ Deno.test({ name: "확인 검수 3: 시험 설정 저장(두 과목 문항 더�
   const mk = (n: number, area: string) => Array.from({ length: n }, (_, i) => ({ no: String(i + 1), area, max: 10 }));
   g = ok200(await W(T.adm, "mockConfigSave", { id, ...cfg(g), items: { math: mk(8, "대수"), sci: mk(8, "물리") } }));
   g = ok200(await W(T.ed, "mockTakerAdd", { id, student_ids: [S.가, S.나, S.다, S.라] }));
-  const codes: number[] = [];
-  for (let n = 0; n < 15; n++) {
-    g = ok200(await W(T.adm, "mockGet", { id }));
-    const items = { // 두 과목 모두: 첫 문항 지우고 새 문항 하나 더함(점수도 같이 지워짐)
-      math: [...g.items.math.slice(1), { no: String(100 + n), area: "대수", max: 10 }],
-      sci: [...g.items.sci.slice(1), { no: String(100 + n), area: "물리", max: 10 }],
-    };
-    const cells = g.takers.flatMap((t: J) => (["math", "sci"] as const).flatMap((sb) => g.items[sb].map((it: J, i: number) => ({ attempt_id: t.id, item_id: it.id, value: (n + i) % 10, from: (sb === "math" ? t.m : t.s)[i] }))));
-    const t0 = g.takers[0];
-    const rs = await Promise.all([
-      W(T.adm, "mockConfigSave", { id, ...cfg(g), items }),
-      W(T.ed, "mockPaste", { id, cells }),
-      W(T.ed2, "mockPaste", { id, cells: [...cells].reverse() }),
-      W(T.ed2, "mockCell", { id, attempt_id: t0.id, item_id: g.items.sci.at(-1).id, value: 1, from: t0.s.at(-1) }),
-    ]);
-    for (const r of rs) { codes.push(r.status); ok([200, 404, 409].includes(r.status), `${n}번째: ${r.status} ${JSON.stringify(r.json).slice(0, 200)}`); }
-  }
-  eq(codes.filter((c) => c >= 500).length, 0, "서버 오류(교착) 0");
+  const rep = await race(["mockConfigSave", "mockPaste", "mockCell"], { // 서버 오류(교착 500) 0 은 틀이 늘 막음
+    rounds: 15,
+    setup: async (n) => {
+      g = ok200(await W(T.adm, "mockGet", { id }));
+      const items = { // 두 과목 모두: 첫 문항 지우고 새 문항 하나 더함(점수도 같이 지워짐)
+        math: [...g.items.math.slice(1), { no: String(100 + n), area: "대수", max: 10 }],
+        sci: [...g.items.sci.slice(1), { no: String(100 + n), area: "물리", max: 10 }],
+      };
+      const cells = g.takers.flatMap((t: J) => (["math", "sci"] as const).flatMap((sb) => g.items[sb].map((it: J, i: number) => ({ attempt_id: t.id, item_id: it.id, value: (n + i) % 10, from: (sb === "math" ? t.m : t.s)[i] }))));
+      return { g, items, cells, t0: g.takers[0] as J };
+    },
+    calls: [
+      ({ g, items }) => W(T.adm, "mockConfigSave", { id, ...cfg(g), items }),
+      ({ cells }) => W(T.ed, "mockPaste", { id, cells }),
+      ({ cells }) => W(T.ed2, "mockPaste", { id, cells: [...cells].reverse() }),
+      ({ g, t0 }) => W(T.ed2, "mockCell", { id, attempt_id: t0.id, item_id: g.items.sci.at(-1).id, value: 1, from: t0.s.at(-1) }),
+    ],
+    check: (rs) => { for (const r of rs) ok([200, 404, 409].includes(r.status), `${r.status} ${JSON.stringify(r.json).slice(0, 200)}`); },
+  });
   // 잠금 순서: 쓰기 액션은 맨 먼저 시험 줄을 잠근다 → 다른 쪽이 시험 줄을 잡고 있으면 칸 저장·붙여넣기·설정 저장 모두 거기서 기다린다
   g = ok200(await W(T.adm, "mockGet", { id }));
   const t1 = g.takers[1];
@@ -388,7 +387,7 @@ Deno.test({ name: "확인 검수 3: 시험 설정 저장(두 과목 문항 더�
   });
   const after = await Promise.all((globalThis as J).__pend as Promise<{ status: number }>[]);
   eq(after.map((r) => r.status), [200, 200], "잠금이 풀리면 차례로 처리");
-  ok(codes.filter((c) => c === 200).length >= 15, `성공 ${codes.filter((c) => c === 200).length}`);
+  ok(rep.count.ok >= 15, `성공 ${rep.count.ok}`);
 }});
 
 Deno.test({ name: "새 표 RLS·공개 키 권한 0, migration 0013 다시 실행해도 자료 그대로", ...opts, fn: async () => {

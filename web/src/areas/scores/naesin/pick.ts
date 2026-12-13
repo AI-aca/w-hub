@@ -28,23 +28,23 @@ async function search(app: App, school: number): Promise<void> {
 }
 
 /** 이름 칸 하나. k = 칸 이름(줄마다 다름), now = 지금 이름 글자, school = 그 줄의 학교(같은 학교 먼저), onPick = 고른 학생 */
-export function nameCell(app: App, o: { k: string; now: string; school: number; grade: string; disabled: boolean; label: string; onPick: (p: Picked) => void }): TemplateResult {
+export function nameCell(app: App, o: { k: string; now: string; school: number; grade: string; disabled: boolean; label: string; r?: number; c?: number; onKey?: (e: KeyboardEvent) => void; onPick: (p: Picked) => void }): TemplateResult {
   const open = PK.target === o.k;
   const pick = (c: Cand) => { PK.target = ""; o.onPick({ id: c.id, label: lab(c), entry_year: c.entry_year }); };
   const stCan = can(app, "students", "editor");
   const items = PK.rows.length + (PK.q.trim() ? 1 : 0);
   const key = (e: KeyboardEvent) => {
-    if (!open) return;
+    if (!open || !PK.q.trim()) { o.onKey?.(e); return; }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); PK.idx = Math.max(0, Math.min(items - 1, PK.idx + (e.key === "ArrowDown" ? 1 : -1))); app.redraw(); }
     else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (PK.idx < PK.rows.length) pick(PK.rows[PK.idx]); else if (stCan) newStudent(app, o); }
     else if (e.key === "Escape") { PK.target = ""; app.redraw(); }
   };
   return html`<div>
-    <input aria-label=${o.label} autocomplete="off" placeholder="이름(명부에서 고르기)" ?disabled=${o.disabled} .value=${open ? PK.q : o.now}
+    <input aria-label=${o.label} autocomplete="off" placeholder="이름(명부에서 고르기)" ?disabled=${o.disabled} data-gr=${o.r ?? nothing} data-gc=${o.c ?? nothing} .value=${open ? PK.q : o.now}
       @focus=${(e: Event) => { at(e.target as HTMLElement); PK.target = o.k; PK.q = o.now; PK.rows = []; (e.target as HTMLInputElement).select(); app.redraw(); if (o.now) void search(app, o.school); }}
       @input=${(e: Event) => { at(e.target as HTMLElement); PK.target = o.k; PK.q = (e.target as HTMLInputElement).value.replace(/\s+/g, ""); void search(app, o.school); }}
       @blur=${() => { if (PK.target === o.k) { PK.target = ""; app.redraw(); } }} @keydown=${key}>
-    ${open && PK.q.trim() ? html`<div role="listbox" aria-label="명부 학생" style=${`position:fixed;left:${PK.x}px;top:${PK.y}px;z-index:50;min-width:280px;max-height:300px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.15);padding:4px 0;text-align:left;white-space:normal`}>
+    ${open && PK.q.trim() ? html`<div role="listbox" aria-label="명부 학생" style=${`position:fixed;left:${PK.x}px;top:${PK.y}px;z-index:50;min-width:280px;max-height:300px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 18px color-mix(in srgb,var(--ink) 15%,transparent);padding:4px 0;text-align:left;white-space:normal`}>
       ${PK.rows.map((c, i) => html`<div role="option" aria-selected=${i === PK.idx} style=${`padding:6px 10px;cursor:pointer;font-size:13px;${i === PK.idx ? "background:var(--brand-soft)" : ""}`}
           @mousedown=${(e: Event) => { e.preventDefault(); pick(c); }}>
         <b>${lab(c)}</b> <span class="note">· ${c.center || "센터 없음"}${c.school_name ? ` · ${c.school_name}` : ""}${c.in_exam ? ` · 이 시험에 있음(${c.in_exam})` : ""}</span></div>`)}

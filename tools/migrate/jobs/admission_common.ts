@@ -49,8 +49,7 @@ from (
          when nc = 1 and c1same and ${SAME_CENTER_ON} then 'link' else 'review_match' end as act
   from (
     select x, (select a.student_id from people.student_aliases a where a.source = '${o.source}' and a.source_key = ${o.aliasKey}) as aid,
-      (select case when count(*) = 1 then min(c.id) end from org.centers c where c.workspace_id = '${WS}' and x->>'center' <> ''
-         and (c.name = x->>'center' or c.name like (x->>'center') || '(%')) as cen,
+      (select case when count(*) = 1 then min(c.id) end from org.center_match('${WS}', x->>'center') c where c.kind = 'current') as cen,
       ${o.year} as yr,
       (select count(*) from people.students p where p.workspace_id = '${WS}' and ${NAME_SQL("p.name")} = ${NAME_SQL("x->>'name'")}) as nc,
       (select count(*) from ${ROWS("student")} q where ${NAME_SQL("q.x->>'name'")} = ${NAME_SQL("s.x->>'name'")}) as on_,

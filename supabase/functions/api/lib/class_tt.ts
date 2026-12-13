@@ -1,0 +1,80 @@
+// 시간표(요일 틀·날짜별 회차)의 바뀐 내역용 사진 찍기와 비교 — 줄 저장(areas/class/timetable.ts)과 칸 저장(areas/class/cells.ts)이 같이 쓴다.
+// 칸 값은 그때 이름과 함께 남긴다: 과목·강사 = {id, name}, 메모 = 글. 칸이 생기면 kind add(이후 = 칸 전체), 없어지면 delete(이전 = 칸 전체).
+import type { Tx } from "./db.ts";
+import { fail } from "./util.ts";
+import { type Change, diffs, refName, same } from "./class_change.ts";
+
+export type Ref = { id: number | string; name: string } | null;
+export interface CellSnap { class_id: number; cls: string; subject_id: Ref; staff_id: Ref; note: string }
+export const CELL_FIELDS = ["subject_id", "staff_id", "note"];
+
+/** 요일 틀 한 줄(slot) 또는 회차 한 줄(session)의 반 칸들(반 번호 → 칸) */
+export async function cellsSnap(tx: Tx, kind: "slot" | "session", id: number): Promise<Map<number, CellSnap>> {
+  const rows = kind === "slot"
+    ? await tx`select c.class_id::int as class_id, k.name as cls, c.subject_id::int as sid, b.name as sname, c.staff_id::text as fid, f.name as fname, c.note
+               from class.slot_cells c join class.classes k on k.id = c.class_id left join class.subjects b on b.id = c.subject_id
+               left join org.staff f on f.id = c.staff_id where c.slot_id = ${id}`
+    : await tx`select c.class_id::int as class_id, k.name as cls, c.subject_id::int as sid, b.name as sname, c.staff_id::text as fid, f.name as fname, c.note
+               from class.session_cells c join class.classes k on k.id = c.class_id left join class.subjects b on b.id = c.subject_id
+               left join org.staff f on f.id = c.staff_id where c.session_id = ${id}`;
+  return new Map(rows.map((r) => [r.class_id as number, {
+    class_id: r.class_id as number, cls: String(r.cls),
+    subject_id: r.sid == null ? null : { id: r.sid as number, name: String(r.sname ?? "") },
+    staff_id: r.fid == null ? null : { id: String(r.fid), name: String(r.fname ?? "") }, note: String(r.note ?? ""),
+  }]));
+}
+const whole = (c: CellSnap) => ({ subject: c.subject_id, staff: c.staff_id, note: c.note });
+
+/** 반 칸들의 앞뒤를 비교해 기록 줄로: 생김(add) · 없어짐(delete) · 칸마다 고침(edit). base 의 target 은 slot_cell 또는 session_cell */
+export function cellChanges(base: Omit<Change, "field" | "before" | "after" | "kind" | "class_id" | "label">, label: string,
+  before: Map<number, CellSnap>, after: Map<number, CellSnap>, kind: "edit" | "undo" = "edit"): Change[] {
+  const out: Change[] = [];
+  for (const id of new Set([...before.keys(), ...after.keys()])) {
+    const a = before.get(id), b = after.get(id), lab = `${label} ${(b ?? a)!.cls}`.trim();
+    if (!a) out.push({ ...base, kind: "add", class_id: id, field: "", before: null, after: whole(b!), label: lab });
+    else if (!b) out.push({ ...base, kind: "delete", class_id: id, field: "", before: whole(a), after: null, label: lab });
+    else out.push(...diffs({ ...base, kind, class_id: id, label: lab }, a as unknown as Record<string, unknown>, b as unknown as Record<string, unknown>, CELL_FIELDS));
+  }
+  return out;
+}
+
+/** 회차 줄(칸 말고) 사진: 날짜·시간·구분·주차 이름·메모·중요·평가 회차 */
+export const SESSION_FIELDS = ["on_date", "start_t", "end_t", "kind", "week_label", "note", "important", "mock"];
+export async function sessionRow(tx: Tx, id: number): Promise<Record<string, unknown> | null> {
+  const [s] = await tx`select on_date::text as on_date, start_t, end_t, kind, week_label, note, important, mock from class.sessions where id = ${id}`;
+  return s ?? null;
+}
+export const sessionLabel = (s: Record<string, unknown> | null) => (s ? `${s.on_date} ${s.start_t ?? ""}`.trim() : "");
+export const SLOT_FIELDS = ["weekday", "start_t", "end_t"];
+export async function slotRow(tx: Tx, id: number): Promise<Record<string, unknown> | null> {
+  const [s] = await tx`select weekday, start_t, end_t from class.slots where id = ${id}`;
+  return s ?? null;
+}
+const WD = ["일", "월", "화", "수", "목", "금", "토"];
+export const slotLabel = (s: Record<string, unknown> | null) => (s ? `${WD[Number(s.weekday)] ?? ""} ${s.start_t ?? ""}`.trim() : "");
+
+// ---- 설정(과정·학기·과목·반) 한 항목 — classMeta 와 같은 모양 ----
+export type SetupKind = "course" | "term" | "subject" | "class";
+export const SETUP_FIELDS: Record<SetupKind, string[]> = {
+  course: ["name", "sort", "active"], term: ["name", "starts_on", "ends_on", "sort"],
+  subject: ["name", "category", "emoji", "sort", "active"], class: ["name", "short", "sort", "active", "homeroom_staff_id"],
+};
+export async function setupRow(tx: Tx, kind: SetupKind, id: number): Promise<Record<string, unknown> | null> {
+  const [r] = kind === "course" ? await tx`select id::int as id, name, sort, active from class.courses where id = ${id}`
+    : kind === "term" ? await tx`select id::int as id, course_id::int as course_id, name, starts_on::text as starts_on, ends_on::text as ends_on, sort from class.terms where id = ${id}`
+    : kind === "subject" ? await tx`select id::int as id, course_id::int as course_id, name, category, emoji, sort, active from class.subjects where id = ${id}`
+    : await tx`select id::int as id, course_id::int as course_id, name, short, sort, active, homeroom_staff_id from class.classes where id = ${id}`;
+  return r ?? null;
+}
+/** 바뀐 내역용: 담임은 {id, name}(그때 이름) */
+export async function setupSnap(tx: Tx, kind: SetupKind, id: number): Promise<Record<string, unknown> | null> {
+  const r = await setupRow(tx, kind, id);
+  if (r && kind === "class") r.homeroom_staff_id = await refName(tx, "staff", r.homeroom_staff_id);
+  return r;
+}
+/** 수강 중 학생이 있는 반은 숨기지도 지우지도 않는다(학생이 보이지 않는 반에 남지 않게). 먼저 반편성에서 옮긴다. */
+export async function noActiveStudents(tx: Tx, id: number): Promise<void> {
+  const [r] = await tx`select count(*)::int as n from class.enrollments where class_id = ${id} and status = 'active'`;
+  if (r.n > 0) fail(`이 반에 수강 중인 학생 ${r.n}명이 있습니다. 학생·반편성에서 먼저 다른 반으로 옮기세요.`, 400, "class_has_students");
+}
+export { same };

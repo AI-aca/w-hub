@@ -4,7 +4,7 @@ import { type Adm, grpOf } from "./weekly_admit.ts";
 import { mean, type Row, type Subject, type Trend } from "./weekly_eval.ts";
 import type { Win } from "./weekly_focus.ts";
 import { EV } from "./class_words.ts";
-// '모의'(mock) 이름의 칸·함수는 모두 [수업]의 실전특강 평가(EV)다. 와이즈만 모의고사(성적 › 모의고사)와는 다른 시험(문서 61).
+// '모의'(mock) 이름의 칸·함수는 모두 [수업]의 실전특강 평가(EV)다. 작업공간 A 모의고사(성적 › 모의고사)와는 다른 시험(문서 61).
 
 export interface Stats {
   n: number; sub: Record<number, number | null>; math: number | null; sci: number | null; final: number | null; mockMath: number | null; mockSci: number | null;

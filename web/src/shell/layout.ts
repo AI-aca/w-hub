@@ -105,7 +105,7 @@ export function screenNav(groups: { title?: string; items: NavLink[] }[], o: { t
 }
 
 /** 조건 줄 부품 하나(머리 3줄째): 칸들이 한 줄로 놓이고 좁으면 줄이 바뀐다. 휴대폰(600px 아래)에서는 고른 값 요약 한 줄 → 누르면 펼친다.
- *  summary = 지금 고른 값을 짧게(예: '2026학년도 · 송도 · 수학 · 1학기 중간') */
+ *  summary = 지금 고른 값을 짧게(예: '2026학년도 · 소라 · 수학 · 1학기 중간') */
 let condOpen = false, condMenu = "";
 export function condBar(app: App, o: { summary: string; body: TemplateResult }): TemplateResult {
   if (condMenu !== app.route.menu) { condMenu = app.route.menu; condOpen = false; }

@@ -27,7 +27,7 @@ const NAMES = ["가온", "나린", "다올", "보람", "새봄"];
 const exam = (id: number, year: number, round: number, who: [string, string, string][]) => ({
   id, year, round, students: who.map(([name, center, grade], i) => ({ id: `00000000-0000-4000-8000-${String(id * 100 + i).padStart(12, "0")}`, name, center, grade,
     m: [i % 3, null, 2], s: [1.5, i % 2] })),
-  config: { title: "와이즈만 전국 모의고사", date: "", memo: "", conv: { math: "1.2", sci: "2/3" },
+  config: { title: "가상 전국 모의고사", date: "", memo: "", conv: { math: "1.2", sci: "2/3" },
     math: { areas: ["기하", "조합", "대수"], items: [{ no: "1", area: "기하", max: 3 }, { no: "2", area: "조합", max: 3 }, { no: "3", area: "대수", max: 3 }] },
     sci: { areas: ["물리", "화학"], items: [{ no: "1", area: "물리", max: 2 }, { no: "2", area: "화학", max: 2 }] }, cutoffs: [{ name: "서울", math: 3, sci: 2 }] },
 });
@@ -48,7 +48,7 @@ Deno.test("접속 주소 없이 supabase CLI 로: 미리 보기 → 시험 실�
   await sql.unsafe(`create role cli_login_postgres login password '${PASS}' valid until '${new Date(Date.now() + 10 * 60_000).toISOString()}'; grant postgres to cli_login_postgres;`);
   await sql.unsafe(`drop schema if exists mock cascade; create schema mock;
     create table mock.exams (id bigint primary key, year int not null, round int not null, config jsonb not null, students jsonb not null)`);
-  for (const e of [exam(1, 2027, 1, [["가온", "송도", ""], ["나린", "대치", ""], ["다올", "청라", ""]]), exam(2, 2028, 1, [["가온", "송도", "중2"], ["보람", "한강", "중1"], ["새봄", "송도", "초6"]])]) {
+  for (const e of [exam(1, 2027, 1, [["가온", "송도", ""], ["나린", "대치", ""], ["다올", "청라", ""]]), exam(2, 2028, 1, [["가온", "송도", "중2"], ["보람", "달빛", "중1"], ["새봄", "송도", "초6"]])]) {
     await sql`insert into mock.exams values (${e.id}, ${e.year}, ${e.round}, ${sql.json(e.config)}, ${sql.json(e.students)})`;
   }
   await sql`insert into people.students (workspace_id, name, center_id, entry_year, created_by) values ('weiz', '가온', (select id from org.centers where name = '송도'), 2025, 'test')`;

@@ -1,4 +1,4 @@
-// 옛 과학고(2027SCI) 자료 가운데 글자 칸 안의 JSON·파일 이름을 W-HUB 의 TS 함수로 푸는 부분(6-12). 옮기기(jobs/sci.ts derive)와 전수 대조(sci_compare.ts)가 같은 함수를 쓴다.
+// 옛 과학고(옛 과학고 저장소) 자료 가운데 글자 칸 안의 JSON·파일 이름을 W-HUB 의 TS 함수로 푸는 부분(6-12). 옮기기(jobs/sci.ts derive)와 전수 대조(sci_compare.ts)가 같은 함수를 쓴다.
 //   - 예상질문: 옛 interview_practice 의 질문 칸은 AI 응답 글 그대로(```json 껍데기 포함) → W-HUB parseQuestions(6-10) 로 읽고, 답의 열쇠(질문 제목)는 W-HUB questionTitle.
 //     옛 답(answers_json)은 '질문 제목 → 답' JSON 글. 자소서·생기부 질문 제목 어디에도 없는 답은 옮길 곳이 없어 개수로 알린다(버리지 않음 — 목록).
 //   - 옛 채점 결과(record_basis, 학생마다 한 줄): 총점 글 → 숫자, 근거 JSON 글 → JSON. 빠진 학기 표시(🚨)는 원본이 학생 칸 record_score_ai 에만 적었으므로

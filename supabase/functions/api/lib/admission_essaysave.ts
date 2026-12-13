@@ -1,5 +1,5 @@
 // 영재학교·과학고 입시 — 자소서 저장·잠금 규칙 한 곳(6-9). 선생님 화면(areas/admission/essay.ts)과 학생 링크 화면(6-11)이 이 파일을 그대로 쓴다.
-//   원본(2027SCI eb11e38): savePersonalStatement·submitPersonalStatement·unlockPersonalStatement·get/setPsTeacherLock(backend_logic.js),
+//   원본(옛 과학고 저장소 eb11e38): savePersonalStatement·submitPersonalStatement·unlockPersonalStatement·get/setPsTeacherLock(backend_logic.js),
 //   #btn-save-ps·#btn-submit-ps-final(script.js). 대조표 52번 3-3·5-4·6-2, 일부러 다른 곳은 4-9.
 //   - 자소서는 그 해 입시 등록 줄(track_id)에 붙는다. 다른 학년도 등록 줄의 글·피드백·첨삭은 읽지도 쓰지도 않는다(두 학년도가 섞이지 않음).
 //   - 저장 = 바뀐 문항마다 새 줄(같은 시각 = 한 묶음, 고치지 않음). 빈 칸으로 바꾼 글은 저장하지 않는다(원본 '저장 불가').

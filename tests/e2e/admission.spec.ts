@@ -45,7 +45,7 @@ async function open(page: Page, email: string, path = "/#/weiz/admission") {
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
 }
 
-test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(열람·입력·관리·청라만 열람)·가상 학생·가상 진단", async ({ request }) => {
+test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(열람·입력·관리·다래만 열람)·가상 학생·가상 진단", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`);
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb)`);
   S.owner = await token(request, "owner@test.kr", "원장");
@@ -59,7 +59,7 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(열�
     await call(request, "userSave", { email: e, status: "approved", memberships: [...ms, { workspace_id: "weiz", area: "students", role: "viewer", center_ids: null }] });
     await token(request, e, e === "adm-ad@test.kr" ? "입시관리" : e === "adm-ed@test.kr" ? "입시입력" : "입시열람"); // 승인 뒤 로그인 때 이름이 저장됨
   }
-  // 가상가(송도·2028, 진단 2번) · 가상나(청라·2028, 진단 전) · 가상다(송도, 입시 등록 안 함) · 가상라(송도·2027 끝냄)
+  // 가상가(소라·2028, 진단 2번) · 가상나(다래·2028, 진단 전) · 가상다(소라, 입시 등록 안 함) · 가상라(소라·2027 끝냄)
   for (const [k, n, c] of [["A", "가상가", S.song], ["B", "가상나", S.cheong], ["C", "가상다", S.song], ["D", "가상라", S.song]] as [string, string, number][]) {
     S[k] = (await call(request, "studentSave", { name: n, center_id: c, school_name: "가상중학교", memo: k === "A" ? "가상 메모(학생 화면에서만 고침)" : "" })).id;
   }
@@ -114,7 +114,7 @@ test("학생 목록: 등록한 학생만·통계 5칸·필터·끝낸 학생 보
   await expect(t.getByText("가상나")).toHaveCount(1);
   await expect(t.getByText("가상가")).toHaveCount(0);
   await page.getByLabel("입시 학년도", { exact: true }).selectOption("");
-  // 센터: 청라
+  // 센터: 다래
   await page.getByLabel("센터", { exact: true }).selectOption({ label: "청라" });
   await expect(t.getByText("가상가")).toHaveCount(0);
   await page.getByLabel("센터", { exact: true }).selectOption("");
@@ -243,7 +243,7 @@ test("권한: 입력은 업로드만(진단·바꾼 글자 단추 없음)", asyn
   await shot(p2, "09_학생_입력");
 });
 
-test("권한: 청라만 맡은 열람 계정에게 송도 학생은 목록에도 없고 주소로 열어도 막힘", async ({ page: p3 }) => {
+test("권한: 다래만 맡은 열람 계정에게 소라 학생은 목록에도 없고 주소로 열어도 막힘", async ({ page: p3 }) => {
   await open(p3, "adm-cvw@test.kr");
   const t = p3.locator(".content table");
   await expect(t.getByText("가상나")).toBeVisible();

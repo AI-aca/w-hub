@@ -1,0 +1,151 @@
+// 실전특강 계산 고정 + 속도 (서버 바탕 5). 가상 자료(class_world.ts: 과정 2 · 반 8 · 학생 160 · 회차 40 · 과목 6)에서
+// 지금 화면이 쓰는 조회의 응답을 글자 그대로(시각만 뺀 JSON 의 sha256) 고정한다. 기준값(class_golden.json)은 고치기 전 코드(99cfe4e)로 만들었다.
+//   평가 규칙(반마다 과목이 다름 · 안 본 과목은 빼고 본 과목만으로 합계·등수 · 등수는 그 시험을 본 학생 모두 기준)이 그대로인지를 이것으로 지킨다.
+//   응답에 칸을 더한 동작(weeklyStatus)은 옛 칸만 골라 비교한다(더하기만 했는지).
+// 기준값 다시 만들기(계산을 일부러 바꿀 때만): CLASS_GOLDEN=write 로 돌린다.
+// 속도: classTerm · weeklyStatus · alertsTerm · homeData(원장·담당 강사)를 5번씩 재어 가운데 값을 적는다.
+import { deepStrictEqual, ok } from "node:assert";
+import postgres from "postgres";
+import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
+import { buildWorld, type World } from "./class_world.ts";
+const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
+
+const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8103);
+const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
+Deno.env.set("SUPABASE_DB_URL", DB_URL);
+Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
+Deno.env.set("WHUB_GOOGLE_ISSUER", TEST_ISSUER);
+Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
+Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
+Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
+const jwks = serveJwks(JWKS_PORT);
+const { handle } = await import("../../supabase/functions/api/handler.ts");
+const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
+
+// deno-lint-ignore no-explicit-any
+type J = Record<string, any>;
+async function call(body: J): Promise<{ status: number; json: J }> {
+  const res = await handle(new Request("http://x/api", { method: "POST", headers: { origin: "https://ai-aca.github.io", "content-type": "application/json" }, body: JSON.stringify(body) }));
+  return { status: res.status, json: await res.json() };
+}
+const login = async (email: string) => (await call({ action: "login", credential: await googleToken({ email, name: email }) })).json.token as string;
+const opts = { sanitizeOps: false, sanitizeResources: false };
+const T: Record<string, string> = {};
+let w: World;
+const W = (u: string, action: string, b: J = {}) => call({ action, token: T[u], ws: "weiz", ...b });
+const GOLD = new URL("./class_golden.json", import.meta.url);
+const WRITE = Deno.env.get("CLASS_GOLDEN") === "write";
+
+/** 시각(만든·고친 때·오늘)은 비교에서 뺀다. 나머지는 글자 그대로.
+ *  alertsTerm 의 alert.left 는 (due - today) 로 날짜가 지나면 하루씩 바뀌므로, 기준값(class_golden.json)을 만든 2026-12-11 기준으로 보정한다(계산 자체는 그대로 검증). */
+const DROP = new Set(["at", "updated_at", "today", "created_at"]);
+const GOLD_DAY = Date.parse("2026-12-11T00:00:00Z");
+function norm(v: unknown, dayShift = 0): unknown {
+  if (Array.isArray(v)) return v.map((x) => norm(x, dayShift));
+  if (v && typeof v === "object") {
+    const o = v as J;
+    const shift = typeof o.today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(o.today)
+      ? Math.round((Date.parse(o.today + "T00:00:00Z") - GOLD_DAY) / 864e5) : dayShift;
+    return Object.fromEntries(Object.entries(o).filter(([k]) => !DROP.has(k)).map(([k, x]) => [
+      k, k === "left" && typeof x === "number" && shift ? x + shift : norm(x, shift),
+    ]));
+  }
+  return v;
+}
+async function sha(v: unknown): Promise<string> {
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(norm(v))));
+  return Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+Deno.test({ name: "준비: 가상 자료(과정 2 · 반 8 · 학생 160 · 회차 40 · 과목 6) · 원장 · 담당 강사(성적 입력 + 수업 입력)", ...opts, fn: async () => {
+  T.owner = await login("owner@test.kr");
+  const emails = Array.from({ length: 6 }, (_, i) => `gold_t${i + 1}@test.kr`);
+  for (const e of emails) await login(e);
+  w = await buildWorld(sql, emails);
+  for (const [i, e] of emails.entries()) {
+    eq((await call({ action: "userSave", token: T.owner, email: e, status: "approved", memberships: [
+      { workspace_id: "weiz", area: "scores_weekly", role: "editor" }, { workspace_id: "weiz", area: "class", role: "editor" }] })).status, 200);
+    T[`t${i + 1}`] = await login(e);
+  }
+  eq(w.students.length, 160);
+  eq(w.sessions[0].length, 40);
+}});
+
+/** 고정할 조회 목록: [이름, 사람, 동작, 보낼 값, 고를 칸(옛 응답 모양만)] */
+function calls(): [string, string, string, J, ((j: J) => unknown)?][] {
+  const [tP, tQ] = w.terms, [cP] = w.courses;
+  const out: [string, string, string, J, ((j: J) => unknown)?][] = [
+    ["classMeta", "owner", "classMeta", {}],
+    ["classTerm P", "owner", "classTerm", { term_id: tP }],
+    ["classTerm Q", "owner", "classTerm", { term_id: tQ }],
+    ["weeklyStatus P", "owner", "weeklyStatus", { term_id: tP }, (j) => j.rows.map((r: J) => ({ session_id: r.session_id, class_id: r.class_id, total: r.total, filled: r.filled }))],
+    ["weeklyStatus Q", "t1", "weeklyStatus", { term_id: tQ }, (j) => j.rows.map((r: J) => ({ session_id: r.session_id, class_id: r.class_id, total: r.total, filled: r.filled }))],
+    ["rulesGet P", "owner", "rulesGet", { course_id: cP }],
+    ["mockMaxList P", "owner", "mockMaxList", { term_id: tP }],
+    ["rosterList P", "owner", "rosterList", { course_id: cP }],
+    ["alertsTerm P 원장", "owner", "alertsTerm", { term_id: tP }],
+    ["alertsTerm P 강사", "t2", "alertsTerm", { term_id: tP }],
+    ["alertsTerm P 칸", "t1", "alertsTerm", { term_id: tP, session_id: w.sessions[0][6], class_id: w.classes[0][1] }],
+    ["focusData P", "owner", "focusData", { term_id: tP }],
+    ["focusData P k1", "t3", "focusData", { term_id: tP, k: 1 }],
+    ["homeData 원장", "owner", "homeData", {}],
+    ["homeData 강사", "t2", "homeData", {}],
+    ["weeklyBackup P", "owner", "weeklyBackup", { term_id: tP }],
+    ["weeklyBackup Q", "owner", "weeklyBackup", { term_id: tQ }],
+  ];
+  for (const [ti, t] of w.terms.entries()) {
+    for (const c of w.classes[ti]) {
+      out.push([`evalClass ${ti}-${c}`, "owner", "evalClass", { term_id: t, class_id: c }]);
+      for (const k of [1, 2, 3]) out.push([`reportData ${ti}-${c}-${k}`, "owner", "reportData", { term_id: t, class_id: c, k }]);
+    }
+    for (let rd = 1; rd <= (ti ? 2 : 10); rd++) {
+      out.push([`mockSheet ${ti}-${rd}`, "owner", "mockSheet", { term_id: t, round: rd }]);
+      out.push([`mockSheet ${ti}-${rd} 반`, "owner", "mockSheet", { term_id: t, round: rd, class_id: w.classes[ti][rd % 4] }]);
+    }
+  }
+  for (const s of [w.sessions[0][0], w.sessions[0][3], w.sessions[0][5]]) out.push([`weeklySheet ${s}`, "t1", "weeklySheet", { session_id: s, class_id: w.classes[0][0] }]);
+  return out;
+}
+
+Deno.test({ name: "계산 고정: 지금 화면이 쓰는 조회의 응답이 고치기 전과 글자 그대로 같음(시각만 뺌)", ...opts, fn: async () => {
+  const got: Record<string, string> = {};
+  for (const [name, who, action, body, pick] of calls()) {
+    const r = await W(who, action, body);
+    eq(r.status, 200, `${name}: ${JSON.stringify(r.json).slice(0, 200)}`);
+    got[name] = await sha(pick ? pick(r.json) : r.json);
+  }
+  // 계산이 실제로 무언가를 내는지(빈 응답끼리 같은 것이 아닌지) 몇 가지를 손으로 본다
+  const ev = (await W("owner", "evalClass", { term_id: w.terms[0], class_id: w.classes[0][0] })).json;
+  ok(ev.rows.length >= 18 && ev.rows.some((r: J) => r.final != null && r.rank > 0), "평가 대시보드 계산 결과가 있음");
+  const ms = (await W("owner", "mockSheet", { term_id: w.terms[0], round: 2 })).json;
+  ok(ms.mixed.m || ms.mixed.s, "반마다 과목이 다른 회차");
+  ok(ms.rows.some((r: J) => r.miss) || ms.rows.some((r: J) => r.part), "안 본 과목이 있는 학생");
+  if (WRITE) {
+    await Deno.writeTextFile(GOLD, JSON.stringify(got, null, 1) + "\n");
+    console.log(`기준값 ${Object.keys(got).length}개를 썼습니다`);
+    return;
+  }
+  const want = JSON.parse(await Deno.readTextFile(GOLD)) as Record<string, string>;
+  eq(Object.keys(got).sort(), Object.keys(want).sort(), "고정한 조회 목록이 같음");
+  const diff = Object.keys(want).filter((k) => want[k] !== got[k]);
+  eq(diff, [], `응답이 달라진 조회: ${diff.join(", ")}`);
+}});
+
+Deno.test({ name: "속도: classTerm · weeklyStatus · alertsTerm · homeData(원장·담당 강사) — 5번 재어 가운데 값", ...opts, fn: async () => {
+  const t = w.terms[0];
+  const cases: [string, string, string, J][] = [
+    ["classTerm", "owner", "classTerm", { term_id: t }], ["weeklyStatus", "owner", "weeklyStatus", { term_id: t }],
+    ["alertsTerm", "owner", "alertsTerm", { term_id: t }], ["homeData 원장", "owner", "homeData", {}], ["homeData 강사", "t2", "homeData", {}],
+  ];
+  const line: string[] = [];
+  for (const [name, who, action, body] of cases) {
+    const ms: number[] = [];
+    for (let i = 0; i < 5; i++) { const a = performance.now(); eq((await W(who, action, body)).status, 200); ms.push(performance.now() - a); }
+    const mid = ms.sort((a, b) => a - b)[2];
+    line.push(`${name} ${Math.round(mid)}ms`);
+    ok(mid < 3000, `${name} ${Math.round(mid)}ms`); // 흔들림을 감안한 넉넉한 상한(목표는 1초 — 보고에 잰 값)
+  }
+  console.log(`속도(가운데 값): ${line.join(" · ")}`);
+}});
+
+Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });

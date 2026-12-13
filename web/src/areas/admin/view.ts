@@ -55,7 +55,7 @@ const showErr = (dlg: string, err: FormErr) => requestAnimationFrame(() => {
   if (err.field) d?.querySelector<HTMLElement>(`[data-f="${err.field}"]`)?.focus();
 });
 const loadOrg = async (app: App) => { S.orgWs = app.ws; try { S.org = await api<Org>("orgList"); } catch (e) { toast(errMsg(e), "bad"); } app.redraw(); };
-// 검색은 서버가 기록 원문(영어 칸 이름 등)에서 찾는다. 화면에 보이는 한국어(예: '문항 수'·'수학'·'송도')로도 찾히게
+// 검색은 서버가 기록 원문(영어 칸 이름 등)에서 찾는다. 화면에 보이는 한국어(예: '문항 수'·'수학'·'소라')로도 찾히게
 // 그 말에 해당하는 원래 이름들로도 함께 묻고(서버는 그대로), 모은 줄 중 원문이나 화면 글자에 검색어가 있는 줄만 남긴다.
 const loadLogs = async (app: App) => {
   try {

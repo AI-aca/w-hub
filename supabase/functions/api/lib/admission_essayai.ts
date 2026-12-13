@@ -1,4 +1,4 @@
-// 영재학교·과학고 입시 — 자소서 AI 도움받기·항목별 체크리스트(6-9). 원본(2027SCI eb11e38): generateAIFeedback·generateAIChecklist(backend_logic.js),
+// 영재학교·과학고 입시 — 자소서 AI 도움받기·항목별 체크리스트(6-9). 원본(옛 과학고 저장소 eb11e38): generateAIFeedback·generateAIChecklist(backend_logic.js),
 //   runAIFeedbackAction·generateChecklist(script.js). 대조표 52번 3-3, 일부러 다른 곳은 4-9.
 //   - AI 는 서버에서만 부른다(키·모델 = core.settings, 5-D 와 같이 씀). 지시문은 ai.prompts 의 essay_help·essay_check 에서만 읽는다(코드에 지시문 글 없음).
 //     없으면 쉬운 말로 멈춘다. 원본이 코드에 박아 둔 결과 서식·어투 규칙도 지시문에 넣는다(옛 지시문 옮기기 6-12).

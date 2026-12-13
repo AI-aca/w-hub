@@ -35,9 +35,15 @@ echo "== 3. 서버 시험"
 bash tests/local/db_reset.sh
 (cd tests/server && npx deno test -A -q api_test.ts)
 bash tests/local/db_reset.sh
+(cd tests/server && npx deno test -A -q admin_test.ts)
+bash tests/local/db_reset.sh
 (cd tests/server && npx deno test -A -q config_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && npx deno test -A -q class_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && npx deno test -A -q class_golden_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && npx deno test -A -q class_screen_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && npx deno test -A -q weekly_test.ts weekly_eval_test.ts weekly_alerts_test.ts)
 bash tests/local/db_reset.sh
@@ -53,7 +59,7 @@ bash tests/local/db_reset.sh
 bash tests/local/db_reset.sh
 (cd tests/server && npx deno test -A -q names_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q mock_calc_test.ts mock_test.ts mock_import_test.ts)
+(cd tests/server && npx deno test -A -q mock_calc_test.ts mock_test.ts mock_import_test.ts mock_screen_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && npx deno test -A -q naesin_calc_test.ts naesin_test.ts)
 bash tests/local/db_reset.sh
@@ -65,6 +71,10 @@ bash tests/local/db_reset.sh
 bash tests/local/db_reset.sh
 (cd tests/server && npx deno test -A -q analysis_test.ts paper_server_compare_test.ts)
 bash tests/local/db_reset.sh
+(cd tests/server && npx deno test -A -q naesin_screen_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && npx deno test -A -q naesin_access_test.ts)
+bash tests/local/db_reset.sh
 (cd tests/server && npx deno test -A -q admission_schema_test.ts admission_calc_test.ts admission_essay_test.ts admission_api_test.ts admission_report_test.ts admission_bulk_test.ts admission_exemplar_test.ts admission_sci_test.ts admission_psedit_test.ts admission_scibasis_test.ts admission_iq_test.ts admission_student_test.ts)
 echo "== 3-2. 옮겨 오기 시험"
 (cd tools/migrate && npx deno check run.ts record_compare.ts record_files_copy.ts sci_compare.ts && npx deno lint -q)
@@ -72,6 +82,8 @@ bash tests/local/db_reset.sh
 (cd tests/migrate && npx deno test -A -q mock_users_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/migrate && npx deno test -A -q weiz2028_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/migrate && npx deno test -A -q center_match_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/migrate && npx deno test -A -q mock_exams_test.ts)
 bash tests/local/db_reset.sh

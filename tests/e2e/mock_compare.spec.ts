@@ -26,7 +26,7 @@ function rng(seed: number) { // mulberry32
   return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 const MA = ["기하", "조합", "대수", "정수", "확률"], SA = ["물리", "화학", "생명과학", "지구과학", "융합"];
-const CENTERS = ["송도", "청라", "한강(김포)", "세종", "대치"];
+const CENTERS = ["송도", "청라", "달빛(지역)", "세종", "대치"];
 /** 무작위 시험: 영역 1~5·문항 0~40(많으면 2쪽 표가 여러 개)·배점 0/0.5/소수 · 미응시·0점·동점·한 과목만 · 학년 섞임(10명 넘는 학년 포함) · 커트라인 0~5줄 */
 function makeExam(r: () => number, people: { name: string; center: string }[], round: number) {
   const pick = <T>(a: T[]) => a[Math.floor(r() * a.length)];
@@ -46,7 +46,7 @@ function makeExam(r: () => number, people: { name: string; center: string }[], r
   });
   const cut = () => (r() < 0.3 ? null : Math.round(r() * 1200) / 10);
   const cutoffs = Array.from({ length: int(0, 5) }, (_, i) => ({ name: pick(["서울, 경기, KSA", "인천, 대구, 대전", "광주, 세종", `줄${i}`]), math: cut(), sci: cut() }));
-  return { year: 2028, round, config: { title: pick(["와이즈만 전국 모의고사", "와이즈만 11.07 모의고사", "1학년 11.21 형성평가"]), math, sci, conv: { math: pick(["1.2", "1", "0.8"]), sci: pick(["2/3", "0.5", "1"]) }, cutoffs }, students };
+  return { year: 2028, round, config: { title: pick(["가상 전국 모의고사", "가상 11.07 모의고사", "1학년 11.21 형성평가"]), math, sci, conv: { math: pick(["1.2", "1", "0.8"]), sci: pick(["2/3", "0.5", "1"]) }, cutoffs }, students };
 }
 const peopleOf = (r: () => number, n: number) => Array.from({ length: n }, (_, i) => ({ name: `학생${i}${r() < 0.1 ? " " : ""}`.trim(), center: CENTERS[Math.floor(r() * CENTERS.length)] }));
 
@@ -121,11 +121,11 @@ for (const seed of SEEDS) {
       const nStu = Math.floor(r() * 15);
       for (let s = 0; s < nStu; s++) {
         const row = blank();
-        row[0] = s + 1; row[1] = pick([`학생${s}`, ` 학생${s} `, "", `홍 길동${s}`]); row[2] = pick(["송도", "청라센터", " 한강 ", "", "센터"]);
+        row[0] = s + 1; row[1] = pick([`학생${s}`, ` 학생${s} `, "", `홍 길동${s}`]); row[2] = pick(["송도", "청라센터", " 달빛 ", "", "센터"]);
         for (let c = 0; c < w; c++) if (c >= cM) row[c] = c === cEndM ? row[1] : pick<string | number>([1, 0, 2.5, "3", "1,000", "", "abc", 7]);
         A.push(row);
       }
-      const RP = r() < 0.15 ? null : [[pick(["2028학년도 영재학교 대비", "", "와이즈만"])], [pick(["와이즈만 전국 모의고사 [3차] 결과표", "결과표", "제목"])], [r() < 0.3 ? "2027 학년도" : ""], []];
+      const RP = r() < 0.15 ? null : [[pick(["2028학년도 영재학교 대비", "", "가상학원"])], [pick(["가상 전국 모의고사 [3차] 결과표", "결과표", "제목"])], [r() < 0.3 ? "2027 학년도" : ""], []];
       if (RP) for (let c = 0; c < 4; c++) RP.push(["", "", "", "", "", pick(["서울, 경기, KSA", "", "광주"]), "", pick(["점수", "백분위"]), pick<string | number>([120.5, "", "88"]), pick<string | number>([70, ""])]);
       const inName = pick(["[3차] 성적입력", "3차 성적입력", "성적입력", "[12차]성적입력"]), file = pick(["2028학년도 모의.xlsx", "모의 4차.xlsx", "x.xlsx"]);
       const names = [inName, ...(RP ? ["[3차] 성적표 출력"] : [])];

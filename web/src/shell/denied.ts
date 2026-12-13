@@ -45,7 +45,7 @@ export function menuDenied(app: App, key: string): TemplateResult {
   const missing = deniedMain({ kind: "missing", msg: "주소가 잘못되었거나 없어진 화면입니다. 위 메뉴에서 골라 주세요.", go: home });
   if (!def) return missing;
   const wsName = app.me.workspaces.find((w) => w.id === app.ws)?.name ?? "";
-  // 이 작업공간에 그 메뉴의 영역이 하나도 없음(예: 연세국제의 수업) — 권한 문제가 아니다(검수 R-11). 옛 서버(ws_areas 없음)는 원장만 가를 수 있음
+  // 이 작업공간에 그 메뉴의 영역이 하나도 없음(예: 작업공간 B의 수업) — 권한 문제가 아니다(검수 R-11). 옛 서버(ws_areas 없음)는 원장만 가를 수 있음
   const known = app.me.ws_areas ?? (app.me.user.is_owner ? app.me.areas : null);
   if (known && !def.areas.some((a) => known.some((x) => x.workspace_id === app.ws && x.area === a))) {
     return deniedMain({ kind: "missing", msg: `${wsName ? `${wsName}에는` : "이 작업공간에는"} 이 화면이 없습니다. 위 메뉴에서 골라 주세요.`, go: home });

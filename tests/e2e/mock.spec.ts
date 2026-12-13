@@ -59,7 +59,7 @@ test("관리: 시험 만들기 → 시험 설정(문항·배점·커트라인·�
   await page.getByRole("button", { name: "+ 새 시험 만들기" }).click();
   const dlg = page.locator("dialog");
   await dlg.getByLabel("학년도").fill("2028");
-  await dlg.getByLabel("시험 이름").fill("와이즈만 11.07 모의고사");
+  await dlg.getByLabel("시험 이름").fill("가상 11.07 모의고사");
   await dlg.getByRole("button", { name: "만들기", exact: true }).click();
   await expect(page.getByRole("navigation", { name: "모의고사 화면" }).getByRole("link", { name: "시험 설정", exact: true })).toHaveClass(/on/);
   await expect(page.locator(".main")).not.toContainText("주말반");
@@ -403,7 +403,7 @@ test("문서 61: 모의고사는 성적 › 모의고사 한 곳에서만 입력
   await expect(page.locator(".card", { has: page.locator("h3", { hasText: "모의 종합 반영" }) })).toContainText("여기(모의고사)에서만 넣습니다");
   await expect(page.getByLabel("실전특강 모의 회차")).toHaveCount(0);
   await expect(page.locator(".chip", { hasText: "실전특강 연결" })).toHaveCount(0);
-  // 수업 › 성적 입력: 실전특강 평가 원점수 칸은 그대로 입력, 와이즈만 모의고사는 여기서 넣지 않는다는 안내
+  // 수업 › 성적 입력: 실전특강 평가 원점수 칸은 그대로 입력, 작업공간 A 모의고사는 여기서 넣지 않는다는 안내
   await page.goto(`/#/weiz/class/${term}/input`);
   await expect(page.locator(".main")).toContainText("와이즈만 모의고사 점수는 여기가 아니라 모의고사에서 넣습니다");
   await expect(page.locator("table.wk tbody tr", { hasText: "모의라" }).locator("input[aria-label=mock]")).toBeEditable();

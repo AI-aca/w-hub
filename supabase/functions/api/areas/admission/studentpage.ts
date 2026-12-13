@@ -1,4 +1,4 @@
-// 입시 › 학생 링크 화면(6-11) — 로그인 없이 링크로 부르는 동작. 원본(2027SCI eb11e38) 학생 모드: 자기소개서(자기 한 줄)·예상질문 연습·입학요강·기출문제·사용안내.
+// 입시 › 학생 링크 화면(6-11) — 로그인 없이 링크로 부르는 동작. 원본(옛 과학고 저장소 eb11e38) 학생 모드: 자기소개서(자기 한 줄)·예상질문 연습·입학요강·기출문제·사용안내.
 //   - 모든 동작은 lib/admission_studentlink.ts 의 defineStudentAction 으로만 만든다(허용 목록·첫 줄 링크 확인). 학생·등록 줄은 링크가 정한 것만 쓴다(body 의 번호는 읽지 않음).
 //   - 저장·잠금·끝냄 규칙은 선생님 화면과 같은 lib 한 곳(admission_essaysave.ts · admission_interview.ts)을 그대로 부른다(새 규칙을 만들지 않음).
 //   - 학생에게 보내는 것 = 원본에서 학생에게 보이던 것만(52번 4-11 표): 자기 이름·학교·센터 이름·입시 학년도·지원학교·수학/과학 담당 글자·자소서 상태·선생님 잠금과 메모·글자수 현황,
@@ -14,7 +14,7 @@ import { signView } from "../../lib/storage.ts";
 import { AREA, VIEW_SECONDS } from "../../lib/admission_scope.ts";
 import { type EssayRow, essayCharMap, essayProgress, SPLIT_MARK } from "../../lib/admission_essay.ts";
 import { essayCtx, essayRows, latestOf, saveEssay, type SaveItem, setProfile, submitFinal } from "../../lib/admission_essaysave.ts";
-import { type IqKind, type IqQuestion, questionTitle, saveAnswers } from "../../lib/admission_interview.ts";
+import { iqAnswersAt, type IqKind, type IqQuestion, questionTitle, saveAnswers } from "../../lib/admission_interview.ts";
 import { BY, defineStudentAction } from "../../lib/admission_studentlink.ts";
 
 const kindIq = (v: unknown): IqKind => (v === "ps" ? "ps" : v === "record" ? "record" : fail("연습 종류를 고르세요."));
@@ -144,18 +144,30 @@ export default [
         kind: x.kind as IqKind,
         questions: (Array.isArray(x.q) ? x.q as IqQuestion[] : []).map((q) => ({ title: questionTitle(q), mainQuestion: q.mainQuestion ?? "", intention: q.intention ?? "", tailQuestions: q.tailQuestions ?? [] })),
       }));
-      const ans = await tx`select kind, question_title as title, answer from admission.interview_answers where track_id = ${c.track_id}`;
+      const ans = await tx`select kind, question_title as title, answer,
+          to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at
+        from admission.interview_answers where track_id = ${c.track_id}`;
       const ok = new Set(sets.flatMap((x) => x.questions.map((q) => `${x.kind}|${q.title}`)));
-      return { student: { name: s.name, school_name: s.school_name }, target: c.target, sets, answers: ans.filter((a) => ok.has(`${a.kind}|${a.title}`)) };
+      const filtered = ans.filter((a) => ok.has(`${a.kind}|${a.title}`));
+      const maxAt = (k: IqKind) => filtered.filter((a) => a.kind === k).map((a) => String(a.updated_at)).sort().at(-1) ?? null;
+      const answers_updated_at: Record<IqKind, string | null> = { ps: maxAt("ps"), record: maxAt("record") };
+      return {
+        student: { name: s.name, school_name: s.school_name }, target: c.target,
+        sets: sets.map((x) => ({ ...x, answers_updated_at: answers_updated_at[x.kind] })),
+        answers: filtered,
+        answers_updated_at,
+      };
     },
   }),
 
   defineStudentAction({
-    // 답변 저장하기(원본 saveStudentAnswers): 규칙은 lib saveAnswers 한 곳(지금 질문만·바뀐 것만·2만 자·끝냄 거부)
+    // 답변 저장하기(원본 saveStudentAnswers): 규칙은 lib saveAnswers 한 곳(지금 질문만·바뀐 것만·2만 자·끝냄 거부·base_at 동시 수정 보호)
     name: "stuIqSave",
     run: async ({ tx, link, body: b }) => {
       const c = await essayCtx(tx, link.track_id, true);
-      return await saveAnswers(tx, c, BY, kindIq(b.kind), b.items as { title: string; answer: string }[]);
+      const kind = kindIq(b.kind);
+      const r = await saveAnswers(tx, c, BY, kind, b.items as { title: string; answer: string }[], b.base_at);
+      return { ...r, answers_updated_at: await iqAnswersAt(tx, c.track_id, kind) };
     },
   }),
 

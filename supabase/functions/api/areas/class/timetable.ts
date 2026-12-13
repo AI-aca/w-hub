@@ -3,7 +3,12 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { hhmm, refsOf, sameVer, termOf, ymdDate } from "../../lib/scope.ts";
-import { fail, str } from "../../lib/util.ts";
+import { fail, numIn, numMsg, str } from "../../lib/util.ts";
+/** 고칠 줄 번호(없으면 새 줄): 빈 값·0 은 새 줄(옛 화면 그대로), 그 밖은 1 이상 정수만(검수 PR #90 중간-1) */
+const rowId = (v: unknown, what: string) => (v == null || v === "" || v === 0 ? 0 : numIn(v, what));
+import { type Change, diffs, logChanges } from "../../lib/class_change.ts";
+import { cellChanges, cellsSnap, SESSION_FIELDS, sessionLabel, sessionRow, SLOT_FIELDS, slotLabel, slotRow } from "../../lib/class_tt.ts";
+import cells from "./cells.ts";
 
 type Cell = { class_id: number; subject_id: number | null; staff_id: string | null; note: string };
 
@@ -11,6 +16,7 @@ async function cellsOf(tx: Tx, ws: string, courseId: number, raw: unknown): Prom
   if (!Array.isArray(raw)) return [];
   const out: Cell[] = [];
   for (const c of raw.slice(0, 40) as Record<string, unknown>[]) {
+    if (!c || typeof c !== "object" || Array.isArray(c)) fail("칸 모양이 올바르지 않습니다.");
     const r = await refsOf(tx, ws, courseId, c);
     if (r.class_id == null) fail("반이 없는 칸이 있습니다.");
     if (out.some((x) => x.class_id === r.class_id)) fail("같은 반이 두 번 들어갔습니다.");
@@ -52,15 +58,17 @@ export default [
     name: "slotSave", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const wd = Number(body.weekday);
+      const wd = numMsg(body.weekday, "요일을 고르세요.", 0);
       if (!Number.isInteger(wd) || wd < 0 || wd > 6) fail("요일을 고르세요.");
       const v = { weekday: wd, start_t: hhmm(body.start_t), end_t: hhmm(body.end_t) };
       const cells = await cellsOf(tx, ws, t.course_id, body.cells);
-      let id = body.id ? Number(body.id) : 0;
+      let id = rowId(body.id, "시간대");
+      let was: Record<string, unknown> | null = null, wasCells = new Map();
       if (id) {
-        const [s] = await tx`select ver from class.slots where id = ${id} and term_id = ${t.id}`;
+        const [s] = await tx`select ver from class.slots where id = ${id} and term_id = ${t.id} for update`;
         if (!s) fail("없는 시간대입니다.", 404, "not_found");
         sameVer(s.ver, body.ver);
+        was = await slotRow(tx, id); wasCells = await cellsSnap(tx, "slot", id);
         await tx`update class.slots set ${tx(v)}, ver = ver + 1 where id = ${id}`;
         await tx`delete from class.slot_cells where slot_id = ${id}`;
       } else {
@@ -68,6 +76,13 @@ export default [
       }
       for (const c of cells) await tx`insert into class.slot_cells ${tx({ ...c, slot_id: id })}`;
       await log(tx, me.email, "시간표 요약 저장", { term_id: t.id, slot_id: id }, ws, "class");
+      // 바뀐 내역(0020): 줄(요일·시각)과 반 칸마다(보기만 — 시간표 기록은 되돌리기 없음)
+      const now = await slotRow(tx, id), base = { course_id: t.course_id, term_id: t.id, ref_id: id };
+      await logChanges(tx, ws, me.email, [
+        ...(was ? diffs({ ...base, target: "slot", kind: "edit", label: slotLabel(was) }, was, now!, SLOT_FIELDS)
+          : [{ ...base, target: "slot" as const, kind: "add" as const, field: "", before: null, after: now, label: slotLabel(now) }]),
+        ...cellChanges({ ...base, target: "slot_cell" }, slotLabel(now), wasCells, await cellsSnap(tx, "slot", id)),
+      ]);
       return await termData(tx, t.id);
     },
   }),
@@ -76,8 +91,11 @@ export default [
     name: "slotDelete", who: { area: "class", need: "editor" },
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
-      const [r] = await tx`delete from class.slots where id = ${Number(body.id)} and term_id = ${t.id} returning id`;
+      const sid = numIn(body.id, "시간대");
+      const was = await slotRow(tx, sid);
+      const [r] = await tx`delete from class.slots where id = ${sid} and term_id = ${t.id} returning id::int as id`;
       if (!r) fail("없는 시간대입니다.", 404, "not_found");
+      await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "slot", kind: "delete", ref_id: r.id, before: was, after: null, label: slotLabel(was) }]);
       await log(tx, me.email, "시간표 요약 삭제", { term_id: t.id, slot_id: r.id }, ws, "class");
       return await termData(tx, t.id);
     },
@@ -95,8 +113,8 @@ export default [
         updated_by: me.email,
       };
       const cells = kind === "holiday" ? [] : await cellsOf(tx, ws, t.course_id, body.cells);
-      let id = body.id ? Number(body.id) : 0;
-      let renamed = 0;
+      let id = rowId(body.id, "회차");
+      let renamed = 0, was: Record<string, unknown> | null = null, wasCells = new Map(), others: number[] = [];
       if (id) {
         // '같이 바꾸기'면 이 회차와 같은 주차 이름 회차를 회차 번호 순서로 먼저 모두 잠근다. 두 분이 같은 주의 다른 회차를 동시에
         // '같이 바꾸기' 해도 잠그는 순서가 같아 서로 기다리다 멈추지(교착) 않는다. 뒤에 온 분은 앞사람이 끝난 뒤 판(ver)이 달라 409.
@@ -109,12 +127,13 @@ export default [
         const [s] = await tx`select ver, week_label from class.sessions where id = ${id} and term_id = ${t.id} for update`;
         if (!s) fail("없는 회차입니다.", 404, "not_found");
         sameVer(s.ver, body.ver);
+        was = await sessionRow(tx, id); wasCells = await cellsSnap(tx, "session", id);
         // 주차 이름을 바꾸면서 '같은 주차 다른 회차도 같이'를 고르면(화면이 물음) 같은 이름의 다른 회차도 바꾼다.
         // 평가는 주차 이름으로 한 주를 묶으므로 한 줄만 바뀌면 같은 주가 둘로 갈라진다. 빈 이름(날짜로 묶음)은 묶음이 아니라 바꾸지 않는다.
         const old = String(s.week_label ?? "");
         if (body.rename_week === true && old.trim() && old !== v.week_label) {
-          const others = await tx`update class.sessions set week_label = ${v.week_label}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
-                                  where term_id = ${t.id} and week_label = ${old} and id <> ${id} returning id`;
+          others = (await tx`update class.sessions set week_label = ${v.week_label}, ver = ver + 1, updated_at = now(), updated_by = ${me.email}
+                                  where term_id = ${t.id} and week_label = ${old} and id <> ${id} returning id::int as id`).map((x) => x.id as number);
           renamed = others.length;
         }
         // 성적이 입력된 반의 칸은 지우지 않는다(칸을 지우면 그 칸의 성적도 지워지므로 막는다).
@@ -132,6 +151,13 @@ export default [
                  on conflict (session_id, class_id) do update set subject_id = excluded.subject_id, staff_id = excluded.staff_id, note = excluded.note`;
       }
       await log(tx, me.email, kind === "holiday" ? "휴강 저장" : "시간표 상세 저장", { term_id: t.id, session_id: id, on_date: v.on_date, ...(renamed ? { week_label: v.week_label, renamed } : {}) }, ws, "class");
+      // 바뀐 내역(0020): 회차 줄 칸들 · '같이 바꾸기'로 바뀐 다른 회차의 주차 이름 · 반 칸마다(보기만)
+      const now = await sessionRow(tx, id), base = { course_id: t.course_id, term_id: t.id };
+      const list: Change[] = was ? diffs({ ...base, target: "session", kind: "edit", session_id: id, label: sessionLabel(now) }, was, now!, SESSION_FIELDS)
+        : [{ ...base, target: "session", kind: "add", session_id: id, field: "", before: null, after: now, label: sessionLabel(now) }];
+      for (const o of others) list.push({ ...base, target: "session", kind: "edit", session_id: o, field: "week_label", before: was?.week_label ?? "", after: v.week_label, label: sessionLabel(await sessionRow(tx, o)) });
+      list.push(...cellChanges({ ...base, target: "session_cell", session_id: id }, sessionLabel(now), wasCells, await cellsSnap(tx, "session", id)));
+      await logChanges(tx, ws, me.email, list);
       return { ...(await termData(tx, t.id)), renamed };
     },
   }),
@@ -141,10 +167,12 @@ export default [
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
       // 회차 줄을 먼저 잠근다: 성적 칸 저장(recordSave·recordsPaste)도 이 줄을 잠그므로, 성적 확인과 지우기 사이에 성적이 들어와 함께 지워지지 않는다(D1).
-      const [s] = await tx`select id from class.sessions where id = ${Number(body.id)} and term_id = ${t.id} for update`;
+      const [s] = await tx`select id from class.sessions where id = ${numIn(body.id, "회차")} and term_id = ${t.id} for update`;
       if (!s) fail("없는 회차입니다.", 404, "not_found");
       if ((await tx`select 1 from class.records where session_id = ${s.id} limit 1`).length) fail("성적이 입력된 회차는 지울 수 없습니다. 성적을 먼저 지우세요.");
+      const was = await sessionRow(tx, s.id as number);
       const [r] = await tx`delete from class.sessions where id = ${s.id} returning id, on_date::text as on_date`;
+      await logChanges(tx, ws, me.email, [{ course_id: t.course_id, term_id: t.id, target: "session", kind: "delete", session_id: Number(s.id), before: was, after: null, label: sessionLabel(was) }]);
       await log(tx, me.email, "시간표 상세 삭제", { term_id: t.id, session_id: r.id, on_date: r.on_date }, ws, "class");
       return await termData(tx, t.id);
     },
@@ -162,6 +190,7 @@ export default [
       for (const d of days) if (!dates[d]) fail("모든 요일의 날짜를 고르세요.");
       const label = str(body.week_label, 30);
       let n = 0;
+      const made: Change[] = [];
       for (const s of slots) {
         const on = ymdDate(dates[String(s.weekday)]);
         if (new Date(on + "T00:00:00Z").getUTCDay() !== s.weekday) fail(`${on} 은(는) 요일이 맞지 않습니다.`);
@@ -171,9 +200,13 @@ export default [
                  select ${id}, c.class_id, c.subject_id, c.staff_id, c.note from class.slot_cells c
                  join class.classes k on k.id = c.class_id where c.slot_id = ${s.id} and k.active`; // 숨긴 반의 요약 칸은 새 회차로 복사하지 않는다
         n++;
+        const row = await sessionRow(tx, id);
+        made.push({ course_id: t.course_id, term_id: t.id, target: "session", kind: "bulk", session_id: id, field: "", before: null, after: row, label: sessionLabel(row) });
       }
+      await logChanges(tx, ws, me.email, made); // 주차 일괄 생성: 만든 회차마다 한 줄(보기만)
       await log(tx, me.email, "주차 일괄 생성", { term_id: t.id, week_label: label, count: n }, ws, "class");
       return { ...(await termData(tx, t.id)), created: n };
     },
   }),
+  ...cells, // 칸 하나 저장(서버 바탕 5): slotCellSave · sessionCellSave · setupCell — handler.ts 를 고치지 않으려고 여기서 같이 내보낸다
 ];

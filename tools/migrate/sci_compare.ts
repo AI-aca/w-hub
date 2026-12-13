@@ -78,11 +78,11 @@ export async function compareSci(sql: postgres.Sql | postgres.TransactionSql, da
     if (!sid) { note("넣지 않은 학생(확인 필요·범위 밖)"); continue; }
     res.students++; sidOf.set(s.id, sid);
     const y = Number(String(s.year_raw ?? "").match(/20\d{2}/)?.[0]);
-    const [p] = await sql`select s.name, s.school_name, s.student_phone, s.parent_phone, s.created_by, c.name as center from people.students s left join org.centers c on c.id = s.center_id where s.id = ${sid}`;
+    const [p] = await sql`select s.name, s.school_name, s.student_phone, s.parent_phone, s.created_by, c.name as center, coalesce(c.aliases, '{}') as center_aliases from people.students s left join org.centers c on c.id = s.center_id where s.id = ${sid}`;
     if (p.created_by === BY) {
       chk(w, "새 학생 이름", p.name, s.name); chk(w, "새 학생 학교", p.school_name, s.school);
       chk(w, "새 학생 연락처", [p.student_phone, p.parent_phone], [s.phone, s.parent]);
-      res.values++; if (!(p.center === s.center || String(p.center ?? "").startsWith(s.center + "("))) bad(w, "새 학생 센터");
+      res.values++; if (!(p.center === s.center || (p.center_aliases as string[]).includes(s.center))) bad(w, "새 학생 센터"); // 이름 또는 옛 이름 목록(0021)
     }
     const [t] = await sql`select t.id::int as id, t.status, t.created_by, p.created_by as pc, p.updated_by as pu, p.is_reference, p.math_teacher, p.science_teacher,
         p.result_1st, p.result_2nd, p.result_final, p.gifted_school, p.gifted_1st, p.gifted_2nd, p.gifted_final, p.essay_status, p.student_memo, p.essay_teacher_lock, p.essay_lock_note

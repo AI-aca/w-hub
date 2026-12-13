@@ -66,7 +66,7 @@ export function reportScreen(v: ReportView, qs: Question[], h: PaperHead): Templ
   return html`<div class="rs">
     <div class="rs-head">
       <h2>${h.school} ${h.grade}학년 ${h.sem}학기 ${h.period}고사<small>${h.year}학년도</small></h2>
-      <div class="rs-meta"><span class="tag on">${h.subject}</span>${v.curTxt ? html`<span class="tag">${v.curTxt}</span>` : nothing}<span class="muted" style="font-size:12.5px">${h.center}</span></div>
+      <div class="rs-meta"><span class="tag on">${h.subject}</span>${v.curTxt ? html`<span class="tag">${v.curTxt}</span>` : nothing}<span class="muted" style="font-size:12px">${h.center}</span></div>
     </div>
     ${v.n ? html`<div class="rs-grid">
       <aside class="rs-left">

@@ -26,19 +26,25 @@ export async function linkToken(tx: Tx, accessId: number): Promise<string> {
   return t;
 }
 
-/** 링크 만료 시각(그 학생의 관리 중 입시 학년도 중 가장 늦은 해의 3월 1일 0시, 한국 시간 — 그날이 지났는데도 관리 중이면 복사한 때부터 30일). 관리 중 등록이 없으면 null.
+/** 학생 링크 발급·만료·끝냄 직렬화 잠금(학생 단위). 잠금 순서는 항상 people.student_tracks(또는 students) 행 잠금 뒤 호출한다. */
+export async function lockLink(tx: Tx, studentId: string): Promise<void> {
+  await tx`select pg_advisory_xact_lock(hashtext(${`adm-link|${studentId}`}))`;
+}
+
+/** 링크 만료 시각(그 학생의 관리 중 입시 학년도 중 가장 늦은 해의 3월 1일 0시, 한국 시간 — 그날이 지났는데도 관리 중이면 복사한 때부터 30일). 관리 중 등록이 없거나 보관 학생이면 null.
  *  (PR #55 검수 낮음 1: 전에는 '3월 1일'과 '지금부터 30일' 중 늦은 날을 늘 골라 2월에 복사하면 3월 1일을 넘겼고, 등록이 없어도 30일 값이 나왔다) */
 export async function untilOf(tx: Tx, studentId: string): Promise<Date | null> {
   const [r] = await tx`select case when y is null then null
         when make_timestamptz(y, 3, 1, 0, 0, 0, 'Asia/Seoul') > now() then make_timestamptz(y, 3, 1, 0, 0, 0, 'Asia/Seoul')
         else now() + interval '30 days' end as at
-    from (select max(t.school_year) as y from people.student_tracks t where t.student_id = ${studentId} and t.track = 'sci' and t.status = 'active') m`;
+    from (select max(t.school_year) as y from people.student_tracks t join people.students s on s.id = t.student_id
+          where t.student_id = ${studentId} and t.track = 'sci' and t.status = 'active' and s.status = 'active') m`;
   return r?.at ? new Date(r.at as string) : null;
 }
 
-/** 링크 복사: 쓸 수 있는 링크가 있으면 그 값, 없으면 새 줄. renew = 새 링크(옛 링크는 그 자리에서 막힘). 관리 중 등록이 없으면 null */
+/** 링크 복사: 쓸 수 있는 링크가 있으면 그 값, 없으면 새 줄. renew = 새 링크(옛 링크는 그 자리에서 막힘). 관리 중 등록이 없거나 보관 학생이면 null */
 export async function essayToken(tx: Tx, studentId: string, by: string, renew: boolean): Promise<{ token: string; expires_at: string; created: boolean } | null> {
-  await tx`select pg_advisory_xact_lock(hashtext(${`adm-link|${studentId}`}))`;
+  await lockLink(tx, studentId);
   const until = await untilOf(tx, studentId);
   if (!until) return null;
   if (renew) await expireLinks(tx, studentId);
@@ -59,8 +65,9 @@ export async function essayToken(tx: Tx, studentId: string, by: string, renew: b
   return { token, expires_at: until.toISOString(), created };
 }
 
-/** 그 학생의 학생 링크를 모두 막음(만료를 지금으로). 막은 개수 */
+/** 그 학생의 학생 링크를 모두 막음(만료를 지금으로). essayToken 과 같은 학생 잠금으로 직렬화한다. 막은 개수 */
 export async function expireLinks(tx: Tx, studentId: string): Promise<number> {
+  await lockLink(tx, studentId);
   const r = await tx`update people.student_access set expires_at = now() where student_id = ${studentId} and purpose = 'essay' and expires_at > now() returning id`;
   return r.length;
 }

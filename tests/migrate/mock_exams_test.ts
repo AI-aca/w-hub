@@ -28,7 +28,7 @@ const items = (areas: string[], n: number) => Array.from({ length: n }, (_, i) =
 const score = (max: number) => { const x = r(); return x < 0.12 ? null : x < 0.2 ? 0 : Math.round(r() * max * 2) / 2; };
 /** 응시자: [이름, 센터 글자, 학년] — 같은 (이름,센터)는 시험이 달라도 같은 학생(원본 L1507) */
 const PEOPLE: [string, string, string][] = [
-  ["가람", "송도", "중2"], ["나래", "한강", "중1"], ["다솜", "청라", "중2"], ["라온", "송도", "초6"], ["마루", "송도", "중2"], // 0~4 우리 센터
+  ["가람", "송도", "중2"], ["나래", "달빛", "중1"], ["다솜", "청라", "중2"], ["라온", "송도", "초6"], ["마루", "송도", "중2"], // 0~4 우리 센터
   ["가람", "대치", ""], ["바다", "대치", ""], ["사랑1", "부평", ""], ["사랑", "부평", ""], ["아라", "세종", ""], ["자람", "평촌영재", ""], // 5~10 과거 자료용
   ["하람", "청라", ""], ["바름", "송도", "중2"], ["누리", "송도", "중1"], // 11 = 2027학년도만 본 우리 센터 응시자, 12·13 = 뒤 시험용
 ];
@@ -48,9 +48,9 @@ function exam(id: number, year: number, round: number, title: string, who: numbe
   return { id, year, round, config, students };
 }
 const EXAMS = [
-  exam(1, 2027, 1, "와이즈만 전국 모의고사", [0, 1, 2, 5, 6, 7, 8, 9, 10, 11]),
-  exam(2, 2027, 2, "와이즈만 전국 모의고사", [0, 1, 3, 5, 6, 8, 9, 10]),
-  exam(3, 2028, 1, "와이즈만 11.07 모의고사", [0, 1, 2, 3, 4]),
+  exam(1, 2027, 1, "가상 전국 모의고사", [0, 1, 2, 5, 6, 7, 8, 9, 10, 11]),
+  exam(2, 2027, 2, "가상 전국 모의고사", [0, 1, 3, 5, 6, 8, 9, 10]),
+  exam(3, 2028, 1, "가상 11.07 모의고사", [0, 1, 2, 3, 4]),
   exam(4, 2028, 3, "1학년 11.21 형성평가", [1, 4]),
 ];
 
@@ -87,8 +87,8 @@ function recorder() {
 
 Deno.test("옛 모의고사 시험·응시·점수 옮겨 오기(4-D)", async (t) => {
   await setSource(EXAMS);
-  // 지금 명부(실서버와 같은 모양): 가람(송도·중2 → 입학 2025)·나래(한강(김포), 학교명 있음, 입학 연도 없음) + 명부에만 있는 다숨(청라)·바름(청라)
-  for (const [name, center, school, entry] of [["가람", "송도", "송도중", 2025], ["나래", "한강(김포)", "김포중", null], ["다숨", "청라", "", 2025], ["바름", "청라", "", 2025]] as const) {
+  // 지금 명부(실서버와 같은 모양): 가람(소라·중2 → 입학 2025)·나래(달빛(지역), 학교명 있음, 입학 연도 없음) + 명부에만 있는 다숨(다래)·바름(다래)
+  for (const [name, center, school, entry] of [["가람", "송도", "소라중", 2025], ["나래", "달빛(지역)", "물결중", null], ["다숨", "청라", "", 2025], ["바름", "청라", "", 2025]] as const) {
     await sql`insert into people.students (workspace_id, name, center_id, school_name, entry_year, created_by) values ('weiz', ${name}, ${await centerId(center)}, ${school}, ${entry}, 'test')`;
   }
   const base = await C();
@@ -108,8 +108,8 @@ Deno.test("옛 모의고사 시험·응시·점수 옮겨 오기(4-D)", async (t
     ok(!hasName(JSON.stringify(plan0)), "미리 보기 결과에 이름 없음");
     eq(plan0.exam_actions, { new: 4 });
     eq([plan0.centers.texts, plan0.centers.current, plan0.centers.past_new], [7, 3, 4]);
-    eq(plan0.centers.map.find((m: J) => m.text === "한강").to, "한강(김포)");
-    eq(plan0.centers.map.find((m: J) => m.text === "세종").kind, "past", "옛 '세종'은 와이즈만 과거 자료용(연세국제 세종 아님)");
+    eq(plan0.centers.map.find((m: J) => m.text === "달빛").to, "달빛(지역)");
+    eq(plan0.centers.map.find((m: J) => m.text === "세종").kind, "past", "옛 '별빛'은 작업공간 A 과거 자료용(작업공간 B 별빛 아님)");
     eq(plan0.takers.by_action, { link: 2, keep_our: 4, keep: 6 });
     eq(plan0.takers.unmatched_our_by_last_year, { 2027: 1, 2028: 3 });
     eq([plan0.takers.new_students, plan0.takers.roster_linked, plan0.takers.roster_same_name_any_center], [0, 2, 2]);
@@ -137,7 +137,7 @@ Deno.test("옛 모의고사 시험·응시·점수 옮겨 오기(4-D)", async (t
     const n = await C();
     eq([n.centers - base.centers, n.students - base.students, n.aliases, n.exams, n.attempts], [4, 0, 2, 4, 25]);
     eq(n.keep, 25 - 7, "잇는 2명(가람 3줄·나래 4줄) 밖은 보존용 기록");
-    eq((await sql`select count(*)::int as n from org.centers where workspace_id = 'yonsei'`)[0].n, 1, "연세국제 센터는 그대로");
+    eq((await sql`select count(*)::int as n from org.centers where workspace_id = 'yonsei'`)[0].n, 1, "작업공간 B 센터는 그대로");
     eq((await sql`select count(*)::int as n from assess.attempts a join org.centers c on c.id = a.center_id where c.kind = 'current' and a.student_id is null`)[0].n, 7, "우리 센터 보존용(기본 옵션): 다솜 2·라온 2·마루 2·하람 1");
     eq((await sql`select title, in_mock_total from assess.assessments where round = 3`)[0], { title: "1학년 11.21 형성평가", in_mock_total: false });
     eq((await sql`select count(*)::int as n from people.student_tracks`)[0].n, 0, "어떤 학생 구분에도 넣지 않음");
@@ -150,6 +150,22 @@ Deno.test("옛 모의고사 시험·응시·점수 옮겨 오기(4-D)", async (t
     const res = await load(job, URL, data, { apply: true, runBy: "test" });
     eq((res.report as J).exam_actions, { same: 4 });
     eq((await sql`select id, legacy_ref from assess.attempts order by id`).map((x) => `${x.id}:${x.legacy_ref}`), ids);
+  });
+
+  await t.step("센터 표기 바꿈(0021): 센터 이름을 새 꼴(괄호 없음)로 바꿔도 같은 센터로 잇고, 다시 돌려도 같은 결과(센터·학생·응시 줄 그대로, 원본 대조 차이 0)", async () => {
+    const before = await C();
+    await sql`update org.centers set name = '지역달빛' where workspace_id = 'weiz' and name = '달빛(지역)'`;
+    eq((await sql`select aliases from org.centers where workspace_id = 'weiz' and name = '지역달빛'`)[0].aliases, ["달빛", "달빛(지역)"], "옛 이름이 목록에 더해짐");
+    const p = await preview(job, URL, data, {}) as J;
+    eq([p.centers.map.find((m: J) => m.text === "달빛").to, p.centers.map.find((m: J) => m.text === "달빛").kind, p.centers.current, p.centers.past_new], ["지역달빛", "current", 3, 0]);
+    eq(p.centers.map.find((m: J) => m.text === "세종").kind, "past", "과거 자료용은 그대로");
+    const res = await load(job, URL, data, { apply: true, runBy: "test" });
+    eq((res.report as J).exam_actions, { same: 4 });
+    eq(await C(), before, "센터·학생·응시 줄이 늘지 않음");
+    eq((await sql`select id, legacy_ref from assess.attempts order by id`).map((x) => `${x.id}:${x.legacy_ref}`), ids);
+    eq((await compareAll(sql, data)).diffs, {});
+    await sql`update org.centers set name = '달빛(지역)' where workspace_id = 'weiz' and name = '지역달빛'`; // 이름 먼저(트리거가 목록에 더함), 목록은 처음대로
+    await sql`update org.centers set aliases = '{달빛}' where workspace_id = 'weiz' and name = '달빛(지역)'`;
   });
 
   await t.step("옵션: 2028학년도 응시자만 새 학생 → 이미 넣은 보존용 줄을 그 학생에 잇기(칸 기록 link), 2027학년도만 본 사람은 그대로", async () => {
@@ -256,11 +272,11 @@ Deno.test("옛 모의고사 시험·응시·점수 옮겨 오기(4-D)", async (t
   });
 
   await t.step("M-2: 같은 이름 명부 학생이 다른 우리 센터에 있으면 새 학생을 만들지 않고 막음 → 확인 결과로 그 학생에 잇기", async () => {
-    const extra = [...structuredClone(EXAMS), exam(5, 2028, 2, "와이즈만 11.21 모의고사", [12, 13])];
+    const extra = [...structuredClone(EXAMS), exam(5, 2028, 2, "가상 11.21 모의고사", [12, 13])];
     await setSource(extra);
     const d3 = await extract(job, URL);
     const p = await preview(job, URL, d3, { new_students: [2028] }) as J;
-    eq(p.blockers.ambiguous_takers, 1, "바름(옛 송도) — 명부 바름은 청라");
+    eq(p.blockers.ambiguous_takers, 1, "바름(옛 소라) — 명부 바름은 다래");
     eq(p.review.filter((x: J) => x.kind === "ambiguous").map((x: J) => x.takes[0]), [{ year: 2028, round: 2, no: 1, center: "송도" }]);
     ok(p.warnings.length === 1 && p.warnings[0].includes("잇지 못한 우리 센터 응시자 1명"), JSON.stringify(p.warnings));
     const before = await C();

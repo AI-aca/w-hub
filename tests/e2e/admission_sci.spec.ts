@@ -61,7 +61,7 @@ const kind = async (page: Page, k: "영재학교" | "과학고") => {
 };
 const kv = (page: Page, k: string) => page.getByLabel("합격 현황").locator(".kpi").filter({ has: page.locator(".k", { hasText: new RegExp(`^${k}$`) }) }).locator(".v");
 
-test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리)·가상 학생(송도·청라·참고용)·학교별 문항 하나", async ({ request }) => {
+test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리)·가상 학생(소라·다래·참고용)·학교별 문항 하나", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`);
   S.owner = await token(request, "owner@test.kr", "원장");
   const centers = (await call(request, "me")).centers as J[];

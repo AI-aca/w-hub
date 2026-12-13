@@ -3,13 +3,14 @@
 // 계산은 하지 않는다 — shared/core/paper_calc(서버와 같은 파일)로 그때그때 낸다. 영역 격리: 다른 영역 화면을 가져오지 않는다.
 import { api } from "../../shared/core/api";
 import { thisSchoolYear } from "../../shared/core/naesin_calc";
+import type { NaesinMarks, NaesinPickRes, PickCenter, PickSchool, PickSubject } from "../../shared/core/naesin_pick";
 import type { CodeKind } from "../../shared/core/paper_calc";
 import { errMsg } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 
-export interface Center { id: number; name: string; display_name: string }
-export interface Subject { id: number; center_id: number; name: string; layout: string; sort: number; active: boolean }
-export interface School { id: number; center_id: number; name: string; level: string; sort: number; active: boolean }
+export type Center = PickCenter;
+export type Subject = PickSubject;
+export type School = PickSchool;
 export interface Code { kind: CodeKind; subject: string; level: string; name: string; sort: number }
 export interface PaperItem {
   id: number; school_id: number; school: string; level: string; grade: number; semester: number; period: string; author: string;
@@ -21,6 +22,8 @@ export const A = {
   codes: null as Code[] | null, ai: false,
   center: 0, year: 0, subject: "", level: "", school: 0, grade: 1, sem: 0, period: "",
   list: null as PaperItem[] | null, listKey: "",
+  marks: null as NaesinMarks | null, marksKey: "",
+  listScope: "all" as "school" | "school_all" | "all",
 };
 
 const PICK = (ws: string) => `whub.analysis.pick.${ws}`;
@@ -32,7 +35,7 @@ export function resetA(ws: string): void {
   let p: Record<string, unknown> = {};
   try { p = JSON.parse(localStorage.getItem(PICK(ws)) ?? "{}") as Record<string, unknown>; } catch { p = {}; }
   Object.assign(A, { ws, err: "", boot: null, codes: null, ai: false, center: Number(p.center) || 0, year: 0, subject: String(p.subject ?? ""),
-    level: String(p.level ?? ""), school: Number(p.school) || 0, grade: [1, 2, 3].includes(Number(p.grade)) ? Number(p.grade) : 1, sem: 0, period: "", list: null, listKey: "" });
+    level: String(p.level ?? ""), school: Number(p.school) || 0, grade: [1, 2, 3].includes(Number(p.grade)) ? Number(p.grade) : 1, sem: 0, period: "", list: null, listKey: "", marks: null, marksKey: "", listScope: "school" });
 }
 
 export const subjectsOf = (cid = A.center): Subject[] => (A.boot?.subjects ?? []).filter((s) => s.center_id === cid);
@@ -60,11 +63,25 @@ export const keyStr = (): string => (picked() ? `${A.ws}|${A.center}|${A.year}|$
 export async function loadBoot(app: App): Promise<void> {
   try {
     const [b, c] = await Promise.all([
-      api<NonNullable<typeof A.boot>>("naesinBoot", { area: "analysis" }),
+      api<NaesinPickRes>("naesinPick", { area: "analysis" }),
       api<{ codes: Code[]; ai: boolean }>("anaCodes", {}),
     ]);
-    A.boot = b; A.codes = c.codes; A.ai = c.ai;
+    A.boot = { centers: b.centers, subjects: b.subjects, schools: b.schools, years: b.years }; A.codes = c.codes; A.ai = c.ai;
   } catch (e) { A.err = errMsg(e); }
+  app.redraw();
+}
+export async function loadMarks(app: App, force = false): Promise<void> {
+  if (!A.center || !A.year || !A.subject) return;
+  const key = `${A.center}|${A.year}|${A.subject}`;
+  if (!force && A.marksKey === key) return;
+  A.marksKey = key;
+  try {
+    const r = await api<NaesinPickRes>("naesinPick", { area: "analysis", center_id: A.center, school_year: A.year, subject: A.subject });
+    if (A.marksKey === key) {
+      A.boot = { centers: r.centers, subjects: r.subjects, schools: r.schools, years: r.years };
+      A.marks = r.marks;
+    }
+  } catch { /* 다음 갱신에 */ }
   app.redraw();
 }
 export async function reloadCodes(app: App): Promise<void> {

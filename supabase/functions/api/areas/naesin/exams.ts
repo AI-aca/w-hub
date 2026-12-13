@@ -5,13 +5,13 @@
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
-import { type AreaAccess, requireArea } from "../../lib/perm.ts";
-import { areaOpen } from "../../lib/area_open.ts";
+import { requireArea } from "../../lib/perm.ts";
 import { fail, str } from "../../lib/util.ts";
 import { examName } from "../../lib/naesin_calc.ts";
-import { naesinCenter, naesinCenters, naesinExamOf, periodIn, semIn, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
+import { naesinAdminScope, naesinCenter, naesinCenters, naesinExamOf, periodIn, semIn, subjectIn, yearIn } from "../../lib/naesin_scope.ts";
 import { rowsOf } from "../../lib/naesin_rows.ts"; // 한 시험의 응시 줄(삭제 안 된 것) — 입력(5-B)과 같은 모양
 import results from "./results.ts"; // 성적 결과 원자료(5-C) — handler.ts 를 고치지 않으려고 이 파일이 같이 내보낸다
+import pick from "./pick.ts"; // 조건 줄 한 번 조회·과목 순서(새 [내신] 메뉴 화면용, 서버 바탕 3) — 같은 까닭으로 이 파일이 같이 내보낸다
 
 const AREA = "scores_naesin";
 const BOTH = ["scores_naesin", "analysis"];
@@ -114,10 +114,7 @@ export default [
     //   단계가 모자라거나 닫힌 영역의 범위는 넣지 않는다 — 넓어져 새는 길 없음.
     name: "naesinSubjectSave", who: { area: BOTH, need: "admin" },
     run: async ({ tx, ws, body: b, me, access }) => {
-      const opened: AreaAccess[] = [];
-      for (const area of BOTH) { const a = await areaOpen(tx, me, ws, area, "admin"); if (a) opened.push(a); }
-      if (!opened.length) opened.push(access!); // registry 를 지났으면 생기지 않음(같은 검사) — 그래도 전보다 넓히지 않게 그 권한만
-      const scope: AreaAccess = { role: "admin", center_ids: opened.some((a) => !a.center_ids) ? null : [...new Set(opened.flatMap((a) => a.center_ids!))] };
+      const scope = await naesinAdminScope(tx, me, ws, access!); // 과목 순서(naesinSubjectMove)와 같은 범위 계산(lib/naesin_scope.ts)
       const cid = await naesinCenter(tx, ws, scope, b.center_id);
       await tx`select pg_advisory_xact_lock(hashtext(${`naesin-subjects|${cid}`}))`;
       const sort = Number.isInteger(Number(b.sort)) ? Number(b.sort) : 0, active = b.active !== false;
@@ -156,4 +153,5 @@ export default [
     },
   }),
   ...results,
+  ...pick,
 ];

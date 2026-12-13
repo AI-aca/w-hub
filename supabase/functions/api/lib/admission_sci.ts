@@ -1,4 +1,4 @@
-// 영재학교·과학고 입시 — 과학고 사이트(2027SCI eb11e38)에서 옮긴 이름·규칙(순수, DB 없음). 화면과 서버가 같이 쓴다(web/src/areas/admission/sciwords.ts). 6-8.
+// 영재학교·과학고 입시 — 과학고 사이트(옛 과학고 저장소 eb11e38)에서 옮긴 이름·규칙(순수, DB 없음). 화면과 서버가 같이 쓴다(web/src/areas/admission/sciwords.ts). 6-8.
 //   학생 링크 주소 규칙(52번 D-20 B안) · 배포용 문자 문구 · 입학요강·기출 파일의 학교·연도 찾기 · 합불 값.
 
 /** 합불 값(원본 '합'·'불'·'대기', 빈 값 = 아직 안 정함) */
@@ -26,7 +26,7 @@ export const LINK_PARAM = "student";
 export const NEW_LINK_RE = /^[A-Za-z0-9_-]{24}$/;
 /** 옛 링크로 받는 모양: 영문 대문자·소문자·숫자만으로 된 10~15자(대소문자 구별). 52번 L-5.
  *  근거는 원본 코드가 아니라 옛 DB 의 실제 값 모양(총괄 12-08 조회: 옛 링크 44개 모두 이 범위, 기호·한글 0).
- *  원본에는 만드는 방식이 둘이었다 — ① 지금 코드 `Math.random().toString(36).substring(2, 14)`(2027SCI eb11e38 backend_logic.js registerStudent·PDF 올리기)
+ *  원본에는 만드는 방식이 둘이었다 — ① 지금 코드 `Math.random().toString(36).substring(2, 14)`(옛 과학고 저장소 eb11e38 backend_logic.js registerStudent·PDF 올리기)
  *  = 소문자·숫자 10~12자(9자 이하 0.8%), ② 대소문자·숫자가 섞인 12~15자(조회 11개) — ②를 만든 코드는 GitHub 에 없다(GAS 시절 Code.gs, 이력 삭제).
  *  모양은 미리 거르는 것일 뿐이고, 열리는지는 옮겨진 옛 값(student_aliases 'sci')과 글자 그대로 같은지로 정해진다.
  *  이 모양이 아닌 옛 값은 6-12 에서 옮기지 않고 목록으로 낸다(새 링크를 보냄) — 6-12 도 이 정규식을 쓴다. */

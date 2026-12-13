@@ -1,0 +1,175 @@
+// 실전특강 바뀐 내역(0020 class.change_log) — 남기기 · 담당 강사 범위 · 화면에 보일 한국어 이름을 이 한 곳에서.
+// 남기는 곳: 성적 칸(areas/weekly/actions.ts recordSave·recordsPaste), 시간표(areas/class/timetable.ts·cells.ts), 진도(plan.ts), 반편성(roster.ts),
+//   설정(setup.ts·cells.ts), 평가 기준·만점(weekly/actions.ts)·커트라인·지망·총평(weekly/report.ts), 되돌리기(areas/class/log.ts).
+// 0020 이 아직 없는 DB 면 남기지 않고 지나간다(changeLogReady — 0019 paperLogReady 와 같은 방식). 그래서 서버 함수가 0020 보다 먼저 나가도
+//   지금 화면의 저장은 그대로 된다. 바뀐 내역 조회는 반 이동 내역(core.audit_log)만, 되돌리기는 503 not_ready.
+import type { Tx } from "./db.ts";
+import type { Me } from "./auth.ts";
+import { type AreaAccess, ROLE_RANK } from "./perm.ts";
+import { STATUS_KO } from "./class_log.ts";
+import { EV } from "./class_words.ts";
+import { GROUPS } from "./weekly_admit.ts";
+import { fail } from "./util.ts";
+
+let has0020 = false;
+/** 0020(class.change_log)이 있는가. 한 번 있으면 기억한다(없으면 다음에 다시 봄 — 서버를 끄지 않고 0020 을 넣어도 알아챔) */
+export async function changeLogReady(tx: Tx): Promise<boolean> {
+  if (has0020) return true;
+  const [r] = await tx`select to_regclass('class.change_log') is not null as ok`;
+  has0020 = r.ok === true;
+  return has0020;
+}
+
+export type Target = "record" | "slot" | "slot_cell" | "session" | "session_cell" | "week" | "curr" | "roster" | "course" | "term" | "subject" | "class"
+  | "rules" | "mock_max" | "cut" | "hope" | "report";
+export type Kind = "edit" | "paste" | "add" | "delete" | "undo" | "bulk" | "order";
+export interface Change {
+  course_id: number; term_id?: number | null; target: Target; kind: Kind; field?: string;
+  session_id?: number | null; class_id?: number | null; subject_id?: number | null; student_id?: string | null; ref_id?: number | null;
+  before: unknown; after: unknown; row_new?: boolean; label?: string;
+}
+
+/** 여러 줄을 한 번에 남긴다(붙여넣기 200칸도 질의 하나). 0020 전이면 아무것도 하지 않는다. 돌려줌: 남긴 줄 번호(차례대로) */
+export async function logChanges(tx: Tx, ws: string, email: string, list: Change[]): Promise<number[]> {
+  if (!list.length || !(await changeLogReady(tx))) return [];
+  const rows = list.map((c) => ({
+    workspace_id: ws, course_id: c.course_id, term_id: c.term_id ?? null, target: c.target, kind: c.kind, field: (c.field ?? "").slice(0, 30),
+    session_id: c.session_id ?? null, class_id: c.class_id ?? null, subject_id: c.subject_id ?? null, student_id: c.student_id ?? null, ref_id: c.ref_id ?? null,
+    before: tx.json((c.before ?? null) as never), after: tx.json((c.after ?? null) as never), row_new: c.row_new === true,
+    label: (c.label ?? "").slice(0, 200), email,
+  }));
+  return (await tx`insert into class.change_log ${tx(rows)} returning id::int as id`).map((r) => r.id as number);
+}
+
+/** 두 값이 같은가(기록·충돌 확인용): 숫자 글자·숫자, null·빈 글자, {id,name}·번호를 같은 것으로 */
+export function same(a: unknown, b: unknown): boolean {
+  const k = (v: unknown): string => {
+    if (v == null || v === "") return "";
+    if (typeof v === "object" && !Array.isArray(v) && "id" in (v as Record<string, unknown>)) return k((v as Record<string, unknown>).id);
+    if (typeof v === "number" || (typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v.trim()))) return `n${Number(v)}`;
+    if (typeof v === "boolean") return `b${v}`;
+    return typeof v === "string" ? `s${v.trim()}` : `j${JSON.stringify(v)}`;
+  };
+  return k(a) === k(b);
+}
+
+/** 한 줄의 칸들을 비교해 바뀐 칸만 기록 줄로(나머지 열쇠는 base) */
+export function diffs(base: Omit<Change, "field" | "before" | "after">, before: Record<string, unknown>, after: Record<string, unknown>, fields: string[]): Change[] {
+  return fields.filter((f) => !same(before[f], after[f])).map((f) => ({ ...base, field: f, before: before[f] ?? null, after: after[f] ?? null }));
+}
+
+// ---- 담당 강사 범위 ----------------------------------------------------------------------------------------------
+export interface TeacherScope { staff: string; classes: Set<number>; cells: Set<string> }
+/** 담당 강사(편집까지인 계정)가 고칠 수 있는 범위. 원장·관리(admin 이상) = null(제한 없음).
+ *  편집 계정이 강사(org.staff.email)로 이어져 있고 그 학기(term_id) 또는 과정(course_id, 모든 학기)에 맡은 칸(날짜별 회차 칸·요일 틀 칸)이 있으면
+ *  → 그 강사 · 맡은 반 · 맡은 '반:과목'. 이어져 있지 않거나 맡은 칸이 없으면 null(담당 강사가 아님 — 지금 동작과 같음).
+ *  첫 화면·과목 경보의 '내 담당'(areas/weekly/focus.ts mineOf: 강사로 이어져 있고 그 학기에 맡은 칸이 있음)과 같은 생각이다. */
+export async function teacherScope(tx: Tx, ws: string, me: Me, acc: AreaAccess | null, f: { term_id?: number; course_id?: number }): Promise<TeacherScope | null> {
+  if (me.is_owner || !acc || ROLE_RANK[acc.role] >= ROLE_RANK.admin) return null;
+  const [s] = await tx`select id from org.staff where workspace_id = ${ws} and email = ${me.email} limit 1`;
+  if (!s) return null;
+  const staff = String(s.id);
+  const terms = f.term_id != null ? [f.term_id] : (await tx`select id::int as id from class.terms where course_id = ${f.course_id ?? 0}`).map((r) => r.id as number);
+  const rows = await tx`select c.class_id::int as class_id, c.subject_id::int as subject_id from class.session_cells c join class.sessions x on x.id = c.session_id
+                        where x.term_id = any(${terms}::bigint[]) and x.kind = 'class' and c.staff_id = ${staff}
+                        union select c.class_id::int, c.subject_id::int from class.slot_cells c join class.slots x on x.id = c.slot_id
+                        where x.term_id = any(${terms}::bigint[]) and c.staff_id = ${staff}`;
+  if (!rows.length) return null;
+  return { staff, classes: new Set(rows.map((r) => r.class_id as number)), cells: new Set(rows.filter((r) => r.subject_id != null).map((r) => `${r.class_id}:${r.subject_id}`)) };
+}
+/** 성적 칸(회차 × 반)을 이 계정이 고칠 수 있는가: 담당 강사(teacherScope 가 범위를 주는 계정)는 그 칸의 강사가 자기일 때만(강사를 정하지 않은 칸도 아님).
+ *  원장·관리·강사 연결 없는 편집 계정·그 학기에 맡은 칸이 없는 계정은 teacherScope 가 null → 모두. 되돌리기(lib/class_undo.ts)와 같은 규칙. */
+export async function mustOwnCell(tx: Tx, ws: string, me: Me, acc: AreaAccess | null, c: { session_id: number; class_id: number; term_id: number }): Promise<void> {
+  const sc = await teacherScope(tx, ws, me, acc, { term_id: c.term_id });
+  if (sc) mustOwn((await tx`select 1 from class.session_cells where session_id = ${c.session_id} and class_id = ${c.class_id} and staff_id = ${sc.staff}`).length > 0);
+}
+export const NOT_MINE = "담당하신 반·과목의 칸만 고칠 수 있습니다.";
+export function mustOwn(ok: boolean): void {
+  if (!ok) fail(NOT_MINE, 403, "not_mine");
+}
+
+// ---- 한국어 이름(바뀐 내역 조회가 그대로 보여 준다) ----------------------------------------------------------------
+export const TARGET_KO: Record<Target, string> = {
+  record: "성적", slot: "요일 틀", slot_cell: "요일 틀 칸", session: "날짜별 회차", session_cell: "회차 칸", week: "진도 주차", curr: "진도",
+  roster: "반편성", course: "과정", term: "학기", subject: "과목", class: "반", rules: "평가·경보 기준", mock_max: "회차별 만점", cut: "커트라인", hope: "지망", report: "리포트 총평",
+};
+export const KIND_KO: Record<Kind, string> = { edit: "고침", paste: "붙여넣기", add: "추가", delete: "삭제", undo: "되돌리기", bulk: "한꺼번에 만들기", order: "순서 바꿈" };
+const CELL_F = { subject_id: "과목", staff_id: "강사", note: "메모", "": "칸" };
+export const FIELD_KO: Partial<Record<Target, Record<string, string>>> = {
+  record: { att: "출결", book: "교재", beh: "태도 지적", nt: "노트 미흡", hw: "과제", act: "발표", test: "테스트", mock: `${EV} 원점수` },
+  slot: { weekday: "요일", start_t: "시작", end_t: "끝", "": "시간대" },
+  slot_cell: CELL_F, session_cell: CELL_F,
+  session: { on_date: "날짜", start_t: "시작", end_t: "끝", kind: "구분", week_label: "주차 이름", note: "메모", important: "중요", mock: `${EV} 회차`, "": "회차" },
+  week: { label: "주차 이름", "": "주차" }, curr: { content: "진도", important: "중요" },
+  roster: { class_id: "반", status: "수강 상태", alg: "반편성 대수", geo: "반편성 기하", com: "반편성 조합", note: "메모", "": "수강" },
+  course: { name: "이름", sort: "순서", active: "목록에 보이기" }, term: { name: "이름", starts_on: "시작일", ends_on: "끝일", sort: "순서", "": "학기" },
+  subject: { name: "이름", category: "구분", emoji: "이모지", sort: "순서", active: "목록에 보이기", "": "과목" },
+  class: { name: "이름", short: "약어", sort: "순서", active: "목록에 보이기", homeroom_staff_id: "담임", "": "반" },
+  rules: { "*": "평가·경보 기준" }, mock_max: { max_score: "만점" }, cut: Object.fromEntries(GROUPS.map((g, i) => [`g${i}`, g])),
+  hope: { hope1: "1지망", hope2: "2지망" }, report: { body: "총평" },
+};
+const WD = ["일", "월", "화", "수", "목", "금", "토"];
+const RULE_KO: Record<string, string> = { att: "출석", book: "교재", beh: "태도", act: "발표", hw: "과제", test: "테스트", mock: "평가" };
+
+/** 기록 값 → 화면 글자. 빈 값은 '빈칸' */
+export function valueKo(target: string, field: string, v: unknown): string {
+  if (v == null || v === "") return "빈칸";
+  if (typeof v === "object" && !Array.isArray(v)) {
+    const o = v as Record<string, unknown>;
+    if ("name" in o && "id" in o) return String(o.name ?? "") || "빈칸";
+    if (target === "rules") {
+      const w = (o.weights ?? {}) as Record<string, number>, cw = (o.cat_weights ?? {}) as Record<string, number>;
+      return `${Object.entries(w).map(([k, x]) => `${RULE_KO[k] ?? k} ${x}`).join(" · ")} / 수학 ${cw["수학"] ?? 60} : 과학 ${cw["과학"] ?? 40}`;
+    }
+    const parts = [o.subject, o.staff].map((x) => (x && typeof x === "object" ? String((x as Record<string, unknown>).name ?? "") : "")).filter(Boolean);
+    if ("note" in o && o.note) parts.push(String(o.note));
+    if ("on_date" in o) parts.unshift(String(o.on_date));
+    if ("label" in o && o.label) parts.push(String(o.label));
+    if ("weekday" in o) parts.unshift(`${WD[Number(o.weekday)] ?? ""} ${o.start_t ?? ""}`.trim());
+    return parts.join(" · ") || "빈칸";
+  }
+  if (typeof v === "boolean") {
+    if (target === "record" && field === "book") return v ? "미지참" : "지참";
+    if (field === "important") return v ? "중요" : "보통";
+    if (field === "active") return v ? "보임" : "숨김";
+    if (field === "mock") return v ? `${EV} 회차` : "아님";
+    return v ? "예" : "아니오";
+  }
+  if (target === "roster" && field === "status") return STATUS_KO[String(v)] ?? String(v);
+  if (target === "session" && field === "kind") return v === "holiday" ? "휴강" : "수업";
+  if (target === "slot" && field === "weekday") return WD[Number(v)] ?? String(v);
+  return String(v);
+}
+
+/** 반편성 기록의 종류 이름: 반 이동 · 수강 빼기 · 다시 수강 · 수강 추가(반 이동 내역 rosterHistory 와 같은 말) */
+export function kindKo(target: string, kind: string, field: string, after: unknown): string {
+  if (target === "roster" && kind !== "undo") {
+    if (kind === "add") return "수강 추가";
+    if (field === "class_id") return "반 이동";
+    if (field === "status") return after === "left" ? "수강 빼기" : "다시 수강";
+  }
+  return KIND_KO[kind as Kind] ?? kind;
+}
+
+/** 값 → {id, name}(그때 이름으로 남길 때). 번호가 없으면 null */
+export async function refName(tx: Tx, table: "classes" | "subjects" | "staff", id: unknown): Promise<{ id: number | string; name: string } | null> {
+  if (id == null || id === "") return null;
+  const [r] = table === "staff" ? await tx`select id, name from org.staff where id = ${String(id)}`
+    : table === "classes" ? await tx`select id::int as id, name from class.classes where id = ${Number(id)}`
+    : await tx`select id::int as id, name from class.subjects where id = ${Number(id)}`;
+  return r ? { id: r.id as number | string, name: String(r.name) } : { id: id as number | string, name: "" };
+}
+
+/** 반편성 칸 바뀐 내역: 반(그때 이름 {id, name})·수강 상태·반편성 점수 셋·메모 중 바뀐 칸마다 한 줄(rosterSave 옛 길·칸 길·되돌리기 공용) */
+export const ROSTER_LOG_FIELDS = ["class_id", "status", "alg", "geo", "com", "note"];
+export async function rosterLog(tx: Tx, ws: string, email: string, courseId: number, studentId: string, kind: "edit" | "undo",
+  before: Record<string, unknown>, after: Record<string, unknown>): Promise<number[]> {
+  const list: Change[] = [];
+  for (const f of ROSTER_LOG_FIELDS) {
+    if (same(before[f], after[f])) continue;
+    const cls = f === "class_id";
+    list.push({ course_id: courseId, target: "roster", kind, field: f, student_id: studentId,
+      before: cls ? await refName(tx, "classes", before[f]) : before[f] ?? null, after: cls ? await refName(tx, "classes", after[f]) : after[f] ?? null });
+  }
+  return await logChanges(tx, ws, email, list);
+}

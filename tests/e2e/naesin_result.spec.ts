@@ -86,7 +86,7 @@ test("통계: 요약·점수 범위(개수)·학교·학년별, 담당자별 표
   await open(page, "nr-vw@test.kr", "stats");
   await expect(page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "통계", exact: true })).toBeVisible();
   const main = page.locator(".main");
-  await expect(main.locator("h2")).toHaveText("수학 성적 통계");
+  await expect(main.locator("h1")).toHaveText("통계");
   await expect(main.locator(".kpis")).toContainText("응시 인원 (입력 4명)");
   await expect(main.locator(".kpis")).toContainText("92.8"); // (100+85+93.5)/3, 특강신청 98 은 빠짐
   await expect(main.locator(".nr-legend")).toContainText("90점대 1명");
@@ -105,7 +105,7 @@ test("통계(관리 권한): 담당자별 표가 보임", async ({ page }) => {
 test("학교별 추이: 두 그래프(평균·90점 이상 비율)와 회차별 표(전 학년도)", async ({ page }) => {
   await open(page, "nr-vw@test.kr", "school");
   const main = page.locator(".main");
-  await expect(main.locator("h2")).toHaveText("학교별 재원생 평균 추이");
+  await expect(main.locator("h1")).toHaveText("학교별 추이");
   await expect(main.getByRole("img", { name: "추이 그래프" })).toHaveCount(2);
   const rows = main.locator(".card", { hasText: "회차별 표" }).locator("tbody tr");
   await expect(rows).toHaveCount(2);
@@ -129,13 +129,22 @@ test("학생별 추이: 학교를 고르면 학생 표 → 이름을 누르면 �
   await expect(main.locator(".card table tbody tr").nth(1)).toContainText("100");
   await page.getByRole("button", { name: "다음 학생" }).click();
   await expect(main.locator(".ch h3")).toHaveText("결과나");
+  // 360px 에서 ◀·▶ 단추가 같은 줄에 붙음(검수 낮음-2)
+  await page.setViewportSize({ width: 360, height: 800 });
+  const [y1, y2] = await Promise.all([
+    page.getByRole("button", { name: "앞 학생" }).boundingBox().then((b) => Math.round(b!.y)),
+    page.getByRole("button", { name: "다음 학생" }).boundingBox().then((b) => Math.round(b!.y)),
+  ]);
+  expect(Math.abs(y1 - y2)).toBeLessThanOrEqual(2);
+  await page.setViewportSize({ width: 1360, height: 860 });
   await shot(page, "78_내신_학생별추이_한학생");
 });
 
 test("우수자 이미지(열람): 이름은 가림, 특강신청 빠짐, 실제 이름 확인 없음", async ({ page }) => {
   await open(page, "nr-vw@test.kr", "honor");
   const main = page.locator(".main");
-  await expect(main.locator("h2")).toHaveText("우수자 이미지 (명예의 전당)");
+  await expect(main.locator("h1")).toHaveText("우수자 이미지");
+  await expect(main.getByLabel("묶음 고등학교")).toBeVisible();
   const paper = main.locator(".hof");
   await expect(paper).toContainText("결O가");
   await expect(paper).toContainText("결O다");
@@ -191,7 +200,7 @@ test("우수자 이미지(검수 L-2·L-3): 학생 600명이면 캔버스 한도
   await open(page, "nr-adm@test.kr", "honor");
   await page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 기말" }).click();
   const main = page.locator(".main"), paper = main.locator(".hof");
-  await expect(main.locator(".nr-ptitle .note")).toContainText("600명");
+  await expect(main.locator(".chip", { hasText: "600명" })).toBeVisible();
   const long = paper.locator(".gr span:first-child", { hasText: "아주긴이름" }).first();
   await expect(long).toBeVisible();
   // 두 단(중2·고등)이라 학교 칸이 좁음: 두 줄로 다 보임(원본은 한 줄 '…'로 잘림), 칸 밖으로 넘치거나 잘리지 않음

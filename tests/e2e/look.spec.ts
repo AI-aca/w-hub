@@ -143,15 +143,15 @@ test("주요 화면을 같은 자료로 캡처", async ({ page }) => {
     }
   }
   await page.setViewportSize({ width: 1360, height: 860 });
-  // 연세국제 작업공간(수업 외 화면)
+  // 작업공간 B 작업공간(수업 외 화면)
   await page.goto("/#/yonsei/home");
   await expect(page.locator("body.yonsei")).toHaveCount(1);
   await expect(page.locator(".head .title")).toBeVisible();
-  await shot(page, "13_연세국제_홈");
+  await shot(page, "13_작업공간 B_홈");
   await page.goto("/#/yonsei/students");
   await expect(page.locator(".head .title")).toBeVisible();
   await expect(page.locator(".loading")).toHaveCount(0);
-  await shot(page, "14_연세국제_학생");
+  await shot(page, "14_작업공간 B_학생");
   // 학생 리포트: 화면 1장 + 리포트 인쇄 단추와 같은 인쇄(body.pr-one) PDF — 인쇄 모양 비교용
   await at(page, `${T}/report`, "학생 리포트");
   await expect(page.locator(".rp-page")).toHaveCount(3);

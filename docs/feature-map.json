@@ -113,7 +113,7 @@
   {
    "action": "homeData",
    "area": "core",
-   "does": "첫 화면(홈) 조회 하나: 오늘 챙길 숫자 카드(정해진 차례에서 볼 수 있는 앞 4개, 0 도 줌)·지금 바로 할 일(묶음마다 5줄 + 모두 보기)·이어서 하기(최근 고친 것 3건 — 대상을 아는 동작의 허용 목록만, 대상마다 지금 있음·권한·열림·센터 범위를 다시 확인, lib/home_recent.ts). 숫자 = 눌러 간 화면이 처음 보여 주는 숫자: 각 화면 계산(입력 현황·과목 경보·집중관리·모의 목록·내신 시험 목록·기출 목록·학생 명단·입시 목록)을 그대로 부름, 내신·기출은 사용 중 과목만, 권한·열림은 menuAreas. 문서 docs/홈화면_조회.md",
+   "does": "첫 화면(홈) 조회 하나: 오늘 챙길 숫자 카드(정해진 차례에서 볼 수 있는 앞 4개, 0 도 줌)·지금 바로 할 일(묶음마다 5줄 + 모두 보기)·이어서 하기(최근 고친 것 3건 — 대상을 아는 동작의 허용 목록만, 대상마다 지금 있음·권한·열림·센터 범위를 다시 확인, lib/home_recent.ts). 숫자 = 눌러 간 화면이 처음 보여 주는 숫자: 각 화면 계산(입력 현황·과목 경보·집중관리·모의 목록·내신 시험 목록·기출 목록·학생 명단·입시 목록)을 그대로 부름, 내신·기출은 사용 중 과목만, 권한·열림은 menuAreas. 문서 docs/홈화면_조회.md · 문항 입력 자동 저장은 exam_analysis.paper_log(0019)에서 시험 번호로 묶어 읽음(지금 있는 시험·내 기출 센터로 먼저 거름, 0019 전이면 건너뜀), 변경 기록 쪽 넘김은 DB 시각 글자로 · 실전특강 성적 칸 입력은 class.change_log(0020)의 성적 칸 기록(붙여넣기 제외·지금 있는 칸만 먼저 거름)을 회차×반으로 묶어 '성적 입력'(0020 전이면 건너뜀)",
    "from": [
     "새 기능"
    ]
@@ -202,7 +202,7 @@
   {
    "action": "classSetup",
    "area": "class",
-   "does": "과정·학기·과목·반 만들기·고치기·숨기기",
+   "does": "과정·학기·과목·반 만들기·고치기·숨기기 (바뀐 내역 남김, 보기만)",
    "from": [
     "2028win 과목 관리",
     "2028win 학급 관리",
@@ -220,7 +220,7 @@
   {
    "action": "classOrder",
    "area": "class",
-   "does": "반 순서 바꾸기(▲▼)",
+   "does": "반 순서 바꾸기(▲▼) (바뀐 내역 남김, 보기만)",
    "from": [
     "새 기능"
    ]
@@ -236,7 +236,7 @@
   {
    "action": "slotSave",
    "area": "class",
-   "does": "시간표 요약(요일 틀) 저장",
+   "does": "시간표 요약(요일 틀) 저장 (바뀐 내역 남김, 보기만)",
    "from": [
     "2028win upsert(시간표 요약)",
     "2028win + 요일 추가",
@@ -246,7 +246,7 @@
   {
    "action": "slotDelete",
    "area": "class",
-   "does": "시간표 요약 줄 삭제",
+   "does": "시간표 요약 줄 삭제 (바뀐 내역 남김, 보기만)",
    "from": [
     "2028win delete(시간표)"
    ]
@@ -254,7 +254,7 @@
   {
    "action": "sessionSave",
    "area": "class",
-   "does": "시간표 상세(날짜별 회차)·휴강 저장",
+   "does": "시간표 상세(날짜별 회차)·휴강 저장 (바뀐 내역 남김, 보기만)",
    "from": [
     "2028win upsert(시간표 상세)",
     "2028win + 휴일 추가",
@@ -264,7 +264,7 @@
   {
    "action": "sessionDelete",
    "area": "class",
-   "does": "시간표 상세 줄 삭제",
+   "does": "시간표 상세 줄 삭제 (바뀐 내역 남김, 보기만)",
    "from": [
     "2028win delete(시간표)",
     "2028win deleteMultipleData"
@@ -273,7 +273,7 @@
   {
    "action": "sessionsFromSlots",
    "area": "class",
-   "does": "주차 일괄 생성(요약 → 날짜별 회차)",
+   "does": "주차 일괄 생성(요약 → 날짜별 회차) (바뀐 내역 남김, 보기만)",
    "from": [
     "2028win 복사 생성하기(시간표 상세 주차 일괄 복사/생성)",
     "2028win + 템플릿 복사 생성"
@@ -282,7 +282,7 @@
   {
    "action": "weekSave",
    "area": "class",
-   "does": "진도 주차 추가·이름·삭제",
+   "does": "진도 주차 추가·이름·삭제 (바뀐 내역 남김 — 주차 삭제는 그 주 진도 되돌리기를 막음)",
    "from": [
     "2028win + 주차 추가",
     "2028win 열/줄 삭제(진도)"
@@ -291,7 +291,7 @@
   {
    "action": "currSave",
    "area": "class",
-   "does": "진도 칸 저장(자동 저장)",
+   "does": "진도 칸 저장(자동 저장). 새 칸 길(field content·important + from, 200 conflict, 담당 강사는 맡은 반·과목만), 옛 ver 길 그대로. 바뀐 내역 남김(처음 만든 줄 row_new)",
    "from": [
     "2028win upsert(진도 수학/과학)"
    ]
@@ -333,7 +333,7 @@
   {
    "action": "rosterAdd",
    "area": "class",
-   "does": "수강생 추가",
+   "does": "수강생 추가 (바뀐 내역 add 남김)",
    "from": [
     "2028win + 학생 추가"
    ]
@@ -341,7 +341,7 @@
   {
    "action": "rosterSave",
    "area": "class",
-   "does": "수강생 반·반편성 점수(총점 자동)·메모",
+   "does": "수강생 반·반편성 점수(총점 자동)·메모. 새 칸 길(field·value·from — 줄 ver 안 봄, 200 conflict, 담당 강사는 맡은 반만), 옛 줄+ver 길 그대로. 바뀐 내역 남김. 문서 docs/실전특강화면_서버.md",
    "from": [
     "2028win upsert(학생)",
     "2028win 총점 자동 계산"
@@ -358,7 +358,7 @@
   {
    "action": "recordSave",
    "area": "scores_weekly",
-   "does": "입력표 칸 하나 저장",
+   "does": "입력표 칸 하나 저장(담당 강사는 자기 칸만, 403 not_mine — from 유무 무관). 바뀐 칸이면 바뀐 내역(0020 class.change_log) 남김 — 응답 그대로. 문서 docs/실전특강화면_서버.md",
    "from": [
     "참고사이트 성적 입력(칸마다 저장)"
    ]
@@ -366,7 +366,7 @@
   {
    "action": "recordsPaste",
    "area": "scores_weekly",
-   "does": "엑셀에서 붙여넣기(한 항목을 반 학생 여러 명에게, 하나라도 틀리면 전부 취소)",
+   "does": "엑셀에서 붙여넣기(한 항목을 반 학생 여러 명에게, 담당 강사는 자기 칸만 403 not_mine, 하나라도 틀리면 전부 취소). 학생마다 붙이기 전 값으로 바뀐 내역(paste) 남김",
    "from": [
     "참고사이트 엑셀에서 붙여넣기"
    ]
@@ -374,7 +374,7 @@
   {
    "action": "mockMaxList",
    "area": "scores_weekly",
-   "does": "학기의 모의 회차 × 과목 만점 목록",
+   "does": "학기의 실전특강 평가 회차 × 과목 만점 목록",
    "from": [
     "참고사이트 모의고사 성적표 만점"
    ]
@@ -382,7 +382,7 @@
   {
    "action": "mockMaxSave",
    "area": "scores_weekly",
-   "does": "모의고사 만점 저장(모의 회차 × 과목, 관리 권한)",
+   "does": "실전특강 평가 만점 저장(평가 회차 × 과목, 관리 권한). from(없어도 됨): 그사이 바뀌었으면 200 conflict + 지금 만점. 바뀐 내역(0020) 남김. 문서 docs/실전특강화면_서버.md",
    "from": [
     "참고사이트 mockcfg(모의 만점)"
    ]
@@ -390,7 +390,7 @@
   {
    "action": "weeklyStatus",
    "area": "scores_weekly",
-   "does": "입력 현황",
+   "does": "입력 현황(회차 × 반). 더함: 줄의 날짜·시작 시각·주차 이름·과목·강사, 응답의 mine·me_staff(담당 강사의 내 칸만 — 첫 화면 카드와 같은 규칙). 문서 docs/실전특강화면_서버.md",
    "from": [
     "참고사이트 입력 현황"
    ]
@@ -406,7 +406,7 @@
   {
    "action": "rulesSave",
    "area": "scores_weekly",
-   "does": "평가 규칙 저장",
+   "does": "평가 규칙 저장(가중치·경보 기준 묶음). from(없어도 됨) = 화면이 연 기준, 연 뒤 바뀌었으면 409 conflict. 바뀐 내역 남김. 문서 docs/실전특강화면_서버.md",
    "from": [
     "참고사이트 meta/alertcfg(부원장만 수정)"
    ]
@@ -414,7 +414,7 @@
   {
    "action": "evalClass",
    "area": "scores_weekly",
-   "does": "평가 대시보드: 학기 × 반 평가 계산(과목 종합·수학·과학·최종·석차·모의 추이·반 평균) + 커트라인 표·학생별 1·2지망·지원 가능 판단(최근 모의 3회 평균과 그룹별 안전선)",
+   "does": "평가 대시보드: 학기 × 반 평가 계산(과목 종합·수학·과학·최종·석차·실전특강 평가 추이·반 평균) + 커트라인 표·학생별 1·2지망·지원 가능 판단(최근 실전특강 평가 3회 평균과 그룹별 안전선)",
    "from": [
     "참고사이트 평가 대시보드 computeEval",
     "참고사이트 커트라인·1지망 판단 admission·recommend"
@@ -456,7 +456,7 @@
   {
    "action": "reportData",
    "area": "scores_weekly",
-   "does": "학생 리포트(차수 k = 모의 3k회까지): 총평·모의 흐름·강점/보완·모의고사 성적표·지원 가능 학교·과목별 성취·학습 태도·사후관리 한 줄·실행 계획",
+   "does": "학생 리포트(차수 k = 실전특강 평가 3k회까지): 총평·평가 흐름·강점/보완·실전특강 평가 성적표·지원 가능 학교·과목별 성취·학습 태도·사후관리 한 줄·실행 계획",
    "from": [
     "참고사이트 학생 리포트 sheetHTML·summaryText·actionPlan·mockReportTable·fuSummary"
    ]
@@ -464,7 +464,7 @@
   {
    "action": "reportTextSave",
    "area": "scores_weekly",
-   "does": "리포트 총평 고친 문안 저장(빈 문안 = 자동 문안으로 되돌림)",
+   "does": "리포트 총평 고친 문안 저장(빈 문안 = 자동 문안으로 되돌림). from(없어도 됨): 200 conflict, from 길은 담당 강사가 맡은 반 학생만. 바뀐 내역 남김",
    "from": [
     "참고사이트 reports/{학생}_r{차수} 저장"
    ]
@@ -472,7 +472,7 @@
   {
    "action": "cutSave",
    "area": "scores_weekly",
-   "does": "커트라인(합격 안전선, 환산 200점) 저장: 모의 회차 × 그룹 4개(관리 권한)",
+   "does": "커트라인(합격 안전선, 환산 200점) 저장: 실전특강 평가 회차 × 그룹 4개(관리 권한). from(없어도 됨): 그사이 바뀌었으면 200 conflict + 지금 값. 바뀐 내역(0020) 남김. 문서 docs/실전특강화면_서버.md",
    "from": [
     "참고사이트 cutlines/r{회차} 저장"
    ]
@@ -480,7 +480,7 @@
   {
    "action": "hopeSave",
    "area": "scores_weekly",
-   "does": "학생 1·2지망 학교 저장(영재학교 8곳 목록)",
+   "does": "학생 1·2지망 학교 저장(영재학교 8곳 목록). from(없어도 됨): 200 conflict, from 길은 담당 강사가 맡은 반 학생만(403 not_mine). 바뀐 내역 남김",
    "from": [
     "참고사이트 hopes/{학생} 저장"
    ]
@@ -488,7 +488,7 @@
   {
    "action": "mockSheet",
    "area": "scores_weekly",
-   "does": "모의고사 성적표: 회차 × 반 거르기, 원점수·평균·백분위·환산·석차",
+   "does": "실전특강 평가 성적표: 회차 × 반 거르기, 원점수·평균·상위 %·환산·석차",
    "from": [
     "참고사이트 모의고사 성적표 mockStats·renderMock"
    ]
@@ -529,7 +529,7 @@
   {
    "action": "mockCreate",
    "area": "scores_mock",
-   "does": "새 시험(관리, Q-03). 앞 차수 문항·영역·배점·환산 비율 복사, 기본 커트라인 3줄",
+   "does": "새 시험(관리, Q-03). 앞 차수 문항·영역·배점·환산 비율 복사, 기본 커트라인 3줄. 바뀐 내역 한 줄 기록",
    "from": [
     "모의고사 examSave(새 시험)"
    ]
@@ -537,7 +537,7 @@
   {
    "action": "mockConfigSave",
    "area": "scores_mock",
-   "does": "시험 설정 저장(관리): 기본 정보·시행일·환산 비율·영역·문항·커트라인·모의 종합 반영. 과목 변경 번호 충돌 거절, 배점 줄여 넘치는 점수는 거절(D-04). 옛 실전특강 연결 값이 남아 있으면 비움(문서 61)",
+   "does": "시험 설정 저장(관리): 기본 정보·시행일·환산 비율·영역·문항·커트라인·모의 종합 반영. 과목 변경 번호 충돌 거절, 배점 줄여 넘치는 점수는 거절(D-04). 옛 실전특강 연결 값이 남아 있으면 비움(문서 61). 통째 저장 한 줄(config_save, 지운 문항·점수 포함) 기록",
    "from": [
     "모의고사 configSave"
    ]
@@ -545,7 +545,7 @@
   {
    "action": "mockDelete",
    "area": "scores_mock",
-   "does": "시험 삭제(관리): 지우지 않고 삭제 표시(D-07). 옛 실전특강 연결 값이 남아 있으면 비움(문서 61)",
+   "does": "시험 삭제(관리): 지우지 않고 삭제 표시(D-07). 옛 실전특강 연결 값이 남아 있으면 비움(문서 61). 바뀐 내역 한 줄 기록",
    "from": [
     "모의고사 examDelete"
    ]
@@ -561,7 +561,7 @@
   {
    "action": "mockCell",
    "area": "scores_mock",
-   "does": "칸 하나 저장(입력): 고치기 전 값이 다르면 충돌 거절, 만점 초과·음수 거절, 칸 기록",
+   "does": "칸 하나 저장(입력): 고치기 전 값이 다르면 충돌 거절, 만점 초과·음수 거절, 칸 기록. soft: true 면 충돌을 200 { conflict, 지금 값, 누가·언제 } 로",
    "from": [
     "모의고사 cellSet"
    ]
@@ -577,7 +577,7 @@
   {
    "action": "mockTakerAdd",
    "area": "scores_mock",
-   "does": "응시자 넣기(입력): 명부 학생만(D-02). 보존용 기록은 화면에서 만들지 않음",
+   "does": "응시자 넣기(입력): 명부 학생만(D-02). 보존용 기록은 화면에서 만들지 않음. 학생마다 바뀐 내역(taker_add)",
    "from": [
     "모의고사 cellSet(이름 줄 추가)"
    ]
@@ -593,7 +593,7 @@
   {
    "action": "mockTakerDelete",
    "area": "scores_mock",
-   "does": "응시자 빼기(입력, 보존용 기록은 관리). 점수는 칸 기록에 남음",
+   "does": "응시자 빼기(입력, 보존용 기록은 관리). 점수는 칸 기록에 남음. 응시 줄 삭제 한 줄(taker_remove)과 지운 점수 칸마다 기록",
    "from": [
     "모의고사 cellSet(이름 지우기)"
    ]
@@ -609,7 +609,7 @@
   {
    "action": "mockLog",
    "area": "scores_mock",
-   "does": "칸 기록(누가·언제·칸·이전→이후, Q-06). 입력 이상",
+   "does": "칸 기록(누가·언제·칸·이전→이후, Q-06). 입력 이상. 인자 없으면 옛 응답 그대로, v: 2·거르기(학생·종류)·before_id 넘기기면 점수·응시자·설정 기록 모두 한국어 이름과 can_undo 로",
    "from": [
     "모의고사 저장 기록(exam_history)"
    ]
@@ -625,7 +625,7 @@
   {
    "action": "mockTrend",
    "area": "scores_mock",
-   "does": "성적 추이: 한 학년도 시험 전부(설정·문항·응시 줄·점수, 보존용 기록 이름은 입력·관리만) + 응시 명부 학생(지금 센터·실전특강 반). 계산은 화면이 계산 파일로. 열람 이상",
+   "does": "성적 추이: 한 학년도 시험 전부(설정·문항·응시 줄·점수, 보존용 기록 이름은 입력·관리만) + 응시 명부 학생(지금 센터·실전특강 반). 계산은 화면이 계산 파일로. 열람 이상. 시험들을 한꺼번에 읽음(응답 같음)",
    "from": [
     "모의고사 학생별 성적 추이(trendData — 시험마다 examGet)"
    ]
@@ -641,9 +641,97 @@
   {
    "action": "mockImport",
    "area": "scores_mock",
-   "does": "엑셀 가져오기 실행(관리, D-05): 미리보기와 같은 계획을 다시 세워 오류·충돌(미리보기 뒤 변경)이 있으면 아무것도 넣지 않음. 새 시험 만들기 또는 점수만 덮어쓰기, 칸 기록 'import'",
+   "does": "엑셀 가져오기 실행(관리, D-05): 미리보기와 같은 계획을 다시 세워 오류·충돌(미리보기 뒤 변경)이 있으면 아무것도 넣지 않음. 새 시험 만들기 또는 점수만 덮어쓰기, 칸 기록 'import'. 바뀐 내역 한 줄 기록",
    "from": [
     "모의고사 examSave(overwrite, 가져오기)"
+   ]
+  },
+  {
+   "action": "mockExamCell",
+   "area": "scores_mock",
+   "does": "시험 설정 칸 하나 저장(관리): 이름·시행일·학년도·차수·환산 비율·메모·모의 종합 반영·영역. from(고치기 전 값) 다르면 충돌 응답, 차수 겹침 거절, 바뀐 내역 기록, 시험 ver 올림. 문서 docs/모의고사화면_서버.md",
+   "from": [
+    "모의고사 configSave(칸 단위)"
+   ]
+  },
+  {
+   "action": "mockItemCell",
+   "area": "scores_mock",
+   "does": "문항 칸 하나 저장(관리): 번호·영역·배점. 배점 줄여 넘치는 점수 있으면 그 칸만 거절(over_max), 바뀐 내역 기록. 문서 docs/모의고사화면_서버.md",
+   "from": [
+    "모의고사 configSave(칸 단위)"
+   ]
+  },
+  {
+   "action": "mockItemAdd",
+   "area": "scores_mock",
+   "does": "문항 줄 여러 개 더하기(관리): after_id 바로 뒤, client_key 로 다시 보내기 안전, 200줄까지, 바뀐 내역 기록. 문서 docs/모의고사화면_서버.md",
+   "from": [
+    "모의고사 configSave(문항 추가)"
+   ]
+  },
+  {
+   "action": "mockItemDelete",
+   "area": "scores_mock",
+   "does": "문항 줄 지우기(관리): 점수 있으면 has_scores 거절, confirm 이면 지우고 지운 점수까지 바뀐 내역에 기록. 문서 docs/모의고사화면_서버.md",
+   "from": [
+    "모의고사 configSave(문항 삭제)"
+   ]
+  },
+  {
+   "action": "mockItemMove",
+   "area": "scores_mock",
+   "does": "문항 줄 옮기기(관리): 순서가 그사이 바뀌었으면 거절, 바뀐 내역 기록. 문서 docs/모의고사화면_서버.md",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "mockCutoffCell",
+   "area": "scores_mock",
+   "does": "커트라인 칸 하나 저장(관리): 이름·수학·과학, 합계 다시 계산, 바뀐 내역 기록. 문서 docs/모의고사화면_서버.md",
+   "from": [
+    "모의고사 configSave(칸 단위)"
+   ]
+  },
+  {
+   "action": "mockCutoffAdd",
+   "area": "scores_mock",
+   "does": "커트라인 줄 더하기(관리): after_id 바로 뒤, client_key, 20줄까지, 바뀐 내역 기록. 문서 docs/모의고사화면_서버.md",
+   "from": [
+    "모의고사 configSave(커트라인 추가)"
+   ]
+  },
+  {
+   "action": "mockCutoffDelete",
+   "area": "scores_mock",
+   "does": "커트라인 줄 지우기(관리): 바뀐 내역 기록. 문서 docs/모의고사화면_서버.md",
+   "from": [
+    "모의고사 configSave(커트라인 삭제)"
+   ]
+  },
+  {
+   "action": "mockCutoffMove",
+   "area": "scores_mock",
+   "does": "커트라인 줄 옮기기(관리): 바뀐 내역 기록. 문서 docs/모의고사화면_서버.md",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "mockSetupPaste",
+   "area": "scores_mock",
+   "does": "문항·커트라인 표 붙여넣기(관리): 칸마다 from 비교, 한 칸이라도 틀리면 통째 거절(all-or-nothing), 2000칸까지, 바뀐 내역 기록. 문서 docs/모의고사화면_서버.md",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "mockChanged",
+   "area": "scores_mock",
+   "does": "모의고사 어느 시각 이후 바뀐 응시 줄·설정만(30초 겹침, 줄 더하기·지우기·옮기기·통째 저장·가져오기면 full, 열람). 문서 docs/모의고사화면_서버.md",
+   "from": [
+    "모의고사 examRev(바뀐 줄만)"
    ]
   },
   {
@@ -692,6 +780,22 @@
    "does": "센터 과목 저장(관리, 성적·분석 어느 영역이든): 새 과목(이름·형식) · 순서·사용 · 기록 없는 과목 지우기. 이름·형식 고정, 사용 중 1개 이상",
    "from": [
     "내신 saveSubjects(S-10)·센터 관리 과목(B-37)"
+   ]
+  },
+  {
+   "action": "naesinPick",
+   "area": "scores_naesin",
+   "does": "새 [내신] 메뉴 조건 줄 한 번 조회(열람, 성적내신·분석 중 화면이 보낸 영역): naesinBoot 와 같은 목록 + 고른 센터·학년도·과목의 기록 있는 시험을 성적 기록(학교·학년별 줄 수)·문항 기록(학교·학년별 문항 수) 따로. 다른 영역은 그 영역 권한·열림·센터 범위가 있을 때만(없으면 null) — 성적↔기출 이음 단추도 이것으로. 문서 docs/내신화면_서버.md",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "naesinSubjectMove",
+   "area": "scores_naesin",
+   "does": "내신 설정 과목 순서 ↑·↓(관리, 성적내신·분석): 옆 과목과 맞바꾸고 순서 값 10·20·30 으로 다시 매김. over(보던 옆 과목)로 다시 보내기 안전·순서가 바뀌었으면 409. 범위는 과목 저장과 같은 계산(naesinAdminScope). 문서 docs/내신화면_서버.md",
+   "from": [
+    "내신 saveSubjects(S-10) 순서 칸(대체)"
    ]
   },
   {
@@ -828,7 +932,7 @@
   {
    "action": "anaSave",
    "area": "analysis",
-   "does": "분석 저장(입력): 저장 표시가 다르면 conflict(force = 덮어쓰기), 내용이 바뀐 때만 직전 저장본 보관, 단원 개정 표시, 200문항·칸 한도(넘으면 거절), 저장자 = 계정",
+   "does": "분석 저장(입력): 저장 표시가 다르면 conflict(force = 덮어쓰기), 내용이 바뀐 때만 직전 저장본 보관, 단원 개정 표시, 200문항·칸 한도(넘으면 거절), 저장자 = 계정. 바뀐 내역(paper_log 0019)에 통째 바뀜(save) 한 줄 — 그 앞 칸·줄 기록의 되돌리기를 막음",
    "from": [
     "내신 examSave(S-19)",
     "저장(B-18)"
@@ -837,7 +941,7 @@
   {
    "action": "anaRestore",
    "area": "analysis",
-   "does": "분석 직전 저장본 되돌리기(입력): 맞바꾸기(다시 누르면 원래대로), 지운 시험이면 다시 만듦",
+   "does": "분석 직전 저장본 되돌리기(입력): 맞바꾸기(다시 누르면 원래대로), 지운 시험이면 다시 만듦. 바뀐 내역에 통째 바뀜(restore) 한 줄",
    "from": [
     "내신 examRestore(S-21)",
     "이 저장본으로 되돌리기(B-24)"
@@ -881,7 +985,7 @@
   {
    "action": "anaCodesSave",
    "area": "analysis",
-   "does": "선택 목록 한 종류 통째로 바꾸기(관리)",
+   "does": "선택 목록 한 종류 통째로 바꾸기(관리). from(보던 목록, 없어도 됨)을 주면 그사이 바뀌었을 때 쓰지 않고 conflict + 지금 목록(새 내신 설정 자동 저장)",
    "from": [
     "내신 saveCodes(S-11)",
     "목록 저장(B-39)"
@@ -898,7 +1002,7 @@
   {
    "action": "anaCenterSave",
    "area": "analysis",
-   "does": "학원(센터) 표시 이름(관리): 리포트·이미지 머리말",
+   "does": "학원(센터) 표시 이름(관리): 리포트·이미지 머리말. from(보던 이름, 없어도 됨)을 주면 그사이 바뀌었을 때 쓰지 않고 conflict + 지금 이름(자동 저장)",
    "from": [
     "내신 saveCenter(S-12)",
     "학원 이름 저장(B-41)"
@@ -907,7 +1011,7 @@
   {
    "action": "anaImport",
    "area": "analysis",
-   "does": "일괄 가져오기(관리, 30시험씩): 없는 학교는 새로, 목록 밖 값은 목록 끝에, 같은 시험이면 문항 교체(바뀌기 전 내용은 직전 저장본)",
+   "does": "일괄 가져오기(관리, 30시험씩): 없는 학교는 새로, 목록 밖 값은 목록 끝에, 같은 시험이면 문항 교체(바뀌기 전 내용은 직전 저장본). 바뀐 시험마다 바뀐 내역에 통째 바뀜(import) 한 줄",
    "from": [
     "내신 import(S-24)",
     "구글시트 기록 가져오기(B-40)"
@@ -920,6 +1024,86 @@
    "from": [
     "내신 spellCheck(S-16)",
     "존칭·오타 창(B-26, V-19)"
+   ]
+  },
+  {
+   "action": "anaSheet",
+   "area": "analysis",
+   "does": "문항 입력 시험 하나 열기(열람, 자동 저장용): anaGet 과 같은 열쇠·검사, 문항마다 줄 번호(id)·순서(seq). 문서 docs/내신화면_서버.md",
+   "from": [
+    "내신 examGet(S-18)"
+   ]
+  },
+  {
+   "action": "anaEnsure",
+   "area": "analysis",
+   "does": "문항 입력 시험 만들기(입력): 처음 칸 저장 전에. 같은 열쇠면 그 시험. 사용 중 과목만. 문서 docs/내신화면_서버.md",
+   "from": [
+    "내신 examSave(S-19) 새 시험(대체)"
+   ]
+  },
+  {
+   "action": "anaCell",
+   "area": "analysis",
+   "does": "문항 입력 칸 하나 자동 저장(입력): 문항 칸 또는 시험 칸(작성자·총평·비고). from(보던 값)이 지금 값과 다르면 쓰지 않고 conflict + 지금 값(성적 입력 naesinCell 과 같은 약속). 빈 줄이 되면 지움. 바뀐 내역은 exam_analysis.paper_log(0019), 관리 › 변경 기록에는 사람·시험·날짜마다 한 줄. 문서 docs/내신화면_서버.md",
+   "from": [
+    "내신 examSave(S-19) 칸 단위(대체)"
+   ]
+  },
+  {
+   "action": "anaCells",
+   "area": "analysis",
+   "does": "문항 입력 여러 칸 한 번에(입력, 붙여넣기·존칭·오타 정정 적용): 틀린 칸 400 bad_value · 남이 바꾼 칸 409 cell_conflict 면 아무것도 안 넣음, 2,000칸까지. 문서 docs/내신화면_서버.md",
+   "from": [
+    "내신 examSave(S-19)·spApply(정정 적용, 대체)"
+   ]
+  },
+  {
+   "action": "anaRowAdd",
+   "area": "analysis",
+   "does": "문항 줄 더하기(입력): 처음 값과 함께, after_id(위 줄) 바로 뒤, client_key 로 다시 보내기 안전, 200줄까지. 문서 docs/내신화면_서버.md",
+   "from": [
+    "내신 문항 + 1문항(대체)"
+   ]
+  },
+  {
+   "action": "anaRowDelete",
+   "area": "analysis",
+   "does": "문항 줄 삭제(입력): 내용·자리를 바뀐 내역에 남기고 지움(한 건 되돌리기로 같은 번호·같은 자리). 문서 docs/내신화면_서버.md",
+   "from": [
+    "내신 문항 줄 ✕(대체)"
+   ]
+  },
+  {
+   "action": "anaRowMove",
+   "area": "analysis",
+   "does": "문항 줄 옮기기 ↑·↓(입력): over(보던 옆 줄)로 확인, 다시 보내기 안전, 순서가 바뀌었으면 409 order_changed. 줄 번호는 그대로. 문서 docs/내신화면_서버.md",
+   "from": [
+    "내신 문항 줄 ↑(대체)"
+   ]
+  },
+  {
+   "action": "anaUpload",
+   "area": "analysis",
+   "does": "엑셀로 올리기 적용(입력): 문항 통째·총평·작성자. 그사이 바뀌었으면 409 conflict(force 로 적용). 올리기 전 내용을 바뀐 내역에 남김(한 건 되돌리기 = 업로드 전으로). 문서 docs/내신화면_서버.md",
+   "from": [
+    "내신 엑셀 업로드 적용·업로드 전으로 되돌리기(B-14~B-16, 대체)"
+   ]
+  },
+  {
+   "action": "anaLog",
+   "area": "analysis",
+   "does": "문항 입력 바뀐 내역 최근 300건(열람, exam_analysis.paper_log 0019): 누가·언제·줄·칸·이전→이후, 통째 저장·직전 저장본 되돌리기·일괄 가져오기는 되돌리기 없음으로 같이(0019 전 것은 변경 기록의 부분 색인으로). 문서 docs/내신화면_서버.md",
+   "from": [
+    "내신 직전 저장본(B-24, 대체)"
+   ]
+  },
+  {
+   "action": "anaUndo",
+   "area": "analysis",
+   "does": "문항 입력 한 건 되돌리기(입력): 가장 최근 기록부터(줄 생김은 그 줄의 뒤 기록 전부에 막힘, 통째 바뀜 앞은 못 되돌림), 지금 값이 그 기록의 이후일 때만. 칸·줄 생김/지움·자리·엑셀로 올리기. 되돌린 것도 기록. 문서 docs/내신화면_서버.md",
+   "from": [
+    "내신 examRestore(S-21, 대체)"
    ]
   },
   {
@@ -1520,6 +1704,46 @@
     "2027 과학고 화면:SCIENCE HS",
     "2027 과학고 입학요강·기출 PDF 목록(학생 보기)"
    ]
+  },
+  {
+   "action": "slotCellSave",
+   "area": "class",
+   "does": "시간표 요약 칸 하나 저장(과목·강사·메모·비우기, from → 200 conflict, 응답은 칸만). 담당 강사는 지금 자기 칸만. 바뀐 내역 남김. 문서 docs/실전특강화면_서버.md",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "sessionCellSave",
+   "area": "class",
+   "does": "시간표 상세 칸 하나 저장(과목·강사·메모·비우기, from → 200 conflict, 응답은 칸만). 성적 있는 칸 비우기 400 has_records, 휴강 400 holiday, 평가 회차 표시·날짜·주차 이름은 줄 저장으로만. 줄 ver 올림. 문서 docs/실전특강화면_서버.md",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "setupCell",
+   "area": "class",
+   "does": "설정 칸 하나 저장(과정·학기·과목·반의 이름·약어·순서·담임·구분·날짜·보이기, from → 200 conflict, 같은 이름 400 duplicate, 수강생 있는 반 숨기기 막음, 관리 권한). 문서 docs/실전특강화면_서버.md",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "classLog",
+   "area": "class",
+   "does": "실전특강 바뀐 내역(0020 class.change_log + 반 이동 내역): 화면별·대상별(회차×반·학생)·넘기기, 한국어 종류·칸·값, can_undo(classUndo 와 같은 판정 하나), 사람은 이름만, 영역마다 보이는 것만. 문서 docs/실전특강화면_서버.md",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "classUndo",
+   "area": "class",
+   "does": "실전특강 한 건 되돌리기(성적·반편성·진도 칸만): 가장 최근부터(409 not_latest — 붙여넣기·주차 삭제 앞은 막힘), 지금 값이 기록의 이후일 때만(409 cell_conflict), 줄 생김은 비면 지움, 되돌림도 기록. 시간표·설정·평가 기준은 400 not_undoable. 문서 docs/실전특강화면_서버.md",
+   "from": [
+    "새 기능"
+   ]
   }
  ],
  "legacy": [
@@ -1535,7 +1759,7 @@
    "feature": "기능:configSave",
    "to": "모의고사",
    "status": "완료",
-   "note": "mockConfigSave (4-B)"
+   "note": "mockConfigSave (4-B) · 칸 단위 mockExamCell·mockItem*·mockCutoff*·mockSetupPaste (서버 바탕 4)"
   },
   {
    "site": "모의고사",

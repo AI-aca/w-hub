@@ -1,0 +1,17 @@
+{
+  "expect": "시험이 없습니다",
+  "actions": {
+    "aSave": "name: \"aSave\", run: ({ tx }) => saveIt(tx)",
+    "aGet": "name: \"aGet\", run: ({ tx }) => tx`select 1`"
+  },
+  "tests": {},
+  "map": {
+    "아직없음_기준선": 0,
+    "읽기": [
+      "aGet"
+    ],
+    "저장": {
+      "aSave": "있음"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "expect": "보다 늘었습니다",
+  "actions": {
+    "aSave": "name: \"aSave\", run: ({ tx }) => saveIt(tx)",
+    "aGet": "name: \"aGet\", run: ({ tx }) => tx`select 1`",
+    "bSave": "name: \"bSave\""
+  },
+  "tests": {},
+  "map": {
+    "아직없음_기준선": 1,
+    "읽기": [
+      "aGet"
+    ],
+    "저장": {
+      "aSave": "아직 없음",
+      "bSave": "아직 없음"
+    }
+  }
+}

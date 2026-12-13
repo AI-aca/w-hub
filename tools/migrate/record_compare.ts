@@ -45,7 +45,7 @@ export async function compareRecord(sql: postgres.Sql | postgres.TransactionSql,
 
   // ① 학생
   const al = new Map((await sql`select source_key, student_id::text as sid from people.student_aliases where source = 'record'` as unknown as J[]).map((r) => [r.source_key, r.sid]));
-  const st = new Map((await sql`select s.id::text as id, s.name, s.school_name, s.memo, s.status, s.created_by, c.name as center
+  const st = new Map((await sql`select s.id::text as id, s.name, s.school_name, s.memo, s.status, s.created_by, c.name as center, coalesce(c.aliases, '{}') as center_aliases
     from people.students s left join org.centers c on c.id = s.center_id where s.workspace_id = 'weiz'` as unknown as J[]).map((r) => [r.id, r]));
   const tr = await sql`select t.student_id::text as sid, t.school_year, t.created_by as tby, coalesce(p.teacher_name, '') as teacher, p.created_by as pby, p.ver as pver
     from people.student_tracks t left join admission.profiles p on p.track_id = t.id where t.track = 'sci'` as unknown as J[];
@@ -72,7 +72,7 @@ export async function compareRecord(sql: postgres.Sql | postgres.TransactionSql,
     chk(where, "이름", w.name, s.name);
     if (w.created_by === BY) {
       chk(where, "학교", w.school_name, s.school);
-      chk(where, "센터", (w.center ?? "").replace(/\(.*$/, ""), s.center);
+      chk(where, "센터", w.center === s.center || (w.center_aliases as string[]).includes(s.center) ? s.center : w.center, s.center); // 이름 또는 옛 이름 목록(0021)
       chk(where, "선생님 메모", w.memo, s.memo);
       chk(where, "숨김(보관)", w.status === "archived", s.archived);
     } else if (s.memo && w.memo !== s.memo) note("이미 있던 학생이라 옛 메모를 넣지 않음");
