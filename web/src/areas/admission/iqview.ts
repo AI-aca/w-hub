@@ -1,6 +1,6 @@
 // 입시 › 학생 한 명 › [예상질문] 탭(원본 과학고 사이트 '예상 면접 질문 연습' 창의 선생님 보기 = 답변 확인). 6-10.
 //   머리: 학생·학년도·학교·지원학교 칩 + 주 단추 (관리) [만들기/다시 만들기] + [인쇄·PDF] · (관리) [전체 초기화]. 본문 위: [자소서 기반 | 생기부 기반] 고르기
-//   첨삭 자리(6-14, 문서 65): 서버가 annotations 를 주면 질문 목록에 '첨삭 n' 칩, 학생 답 아래에 색칠 미리 보기·목록(지금은 서버가 주지 않아 안 보임)
+//   첨삭(6-14, 문서 65 — iqannot.ts): 질문 목록에 '첨삭 n' 칩, 질문 목록 아래 '첨삭 메모 n' 상자, 학생 답 칸에서 문장을 골라 색·메모 달기·색칠 미리 보기
 //   왼쪽: 질문 목록(제목 = 원본과 같은 '📝 Q번호. [대분류 - 중분류] 소제목', 답을 썼으면 '답 있음')
 //   오른쪽: 고른 질문의 면접 질문·출제 의도·꼬리 질문 + 학생 답(읽기만 — 학생은 링크 화면에서 씀, 6-11)
 //   주소: #/<작업공간>/admission/<학생 id>/interview/<등록 줄 번호>
@@ -14,7 +14,7 @@ import { label, sch } from "./state";
 import { essayTabs } from "./essayedit";
 import { iqFileName, printAs } from "./print";
 import { annotsOf, answered, answerOf, IQ_KO, type IqKind, type IqQ, load, open, Q, reset, setOf, start } from "./iqstate";
-import { annotRead } from "./annot_layout";
+import { annotSave, answerBox, notesCard } from "./iqannot";
 import "./iq.css";
 
 export function iqMain(app: App, sid: string, tid: number): TemplateResult {
@@ -31,7 +31,7 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
     crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: label(d.student),
     chips: html`<span class="chip info">입시 ${d.school_year}학년도</span>${d.student.school_name ? html`<span class="chip">${sch(d.student.school_name)}</span>` : nothing}
       <span class="chip">지원학교 ${d.target || "미정"}</span>`,
-    tabs: essayTabs(app, sid, tid), tab: "interview",
+    tabs: essayTabs(app, sid, tid), tab: "interview", save: annotSave(),
     // 주 단추 하나 = (관리) [만들기/다시 만들기] · 보조 = [인쇄·PDF] · (관리) [전체 초기화](삭제 단추)
     primary: makeBtn(app, k),
     actions: html`${s ? html`<button class="btn" @click=${() => printAs(iqFileName(IQ_KO[k], label(d.student), sch(d.student.school_name)))}>인쇄·PDF</button>` : nothing}${resetBtn(app, k)}`,
@@ -46,7 +46,8 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
           <div class="cb">${qs.map((q) => html`<button class="iq-item ${q === sel ? "on" : ""}" aria-pressed=${q === sel ? "true" : "false"} @click=${() => { Q.sel = q.title; app.redraw(); }}>
             <span class="iq-t">${q.title}</span>${(answerOf(k, q.title)?.answer ?? "").trim() ? html`<span class="chip ok">답 있음</span>` : html`<span class="chip">답 없음</span>`}
             ${annotsOf(k, q.title).length ? html`<span class="chip">첨삭 ${annotsOf(k, q.title).length}</span>` : nothing}</button>`)}</div></div>
-        ${sel ? detail(k, sel) : nothing}
+        ${sel ? detail(app, k, sel) : nothing}
+        ${sel ? notesCard(app, k, sel.title, answerOf(k, sel.title)?.answer ?? "") : nothing}
       </div>
       <div class="note noprint" style="margin-top:8px">${dt(ymdhm(s.created_at))}에 ${s.by_name || "관리자"}가 만들었습니다. 학생 답은 학생이 링크 화면에서 씁니다. 선생님 화면에서는 읽기만 합니다.</div>
       ${printPage(d.student, d.target, k, qs)}`
@@ -76,16 +77,15 @@ function callouts(app: App, k: IqKind): TemplateResult {
     ${admin && miss.length ? html`<div class="callout al-in noprint" role="status">AI 지시문이 아직 없습니다(${miss.join(", ")}). 원장님이 입시 › 설정 › AI 지시문에서 넣으면 만들 수 있습니다.</div>` : nothing}`;
 }
 
-function detail(k: IqKind, q: IqQ): TemplateResult {
+function detail(app: App, k: IqKind, q: IqQ): TemplateResult {
   const a = answerOf(k, q.title);
   return html`<div class="card iq-detail" aria-label="고른 질문"><div class="cb">
     <h3 class="iq-h">${q.title}</h3>
     <div class="iq-sec"><b>🗣️ 면접 질문</b><div class="iq-txt">${q.mainQuestion || "내용 없음"}</div></div>
     <div class="iq-sec"><b>🎯 출제 의도</b><div class="iq-txt">${q.intention || "내용 없음"}</div></div>
     ${q.tailQuestions.length ? html`<div class="iq-sec"><b>🔗 꼬리 질문</b><ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul></div>` : nothing}
-    <div class="iq-sec iq-ans"><b>✍️ 학생 답</b>${a?.answer.trim() ? html`<span class="note"> ${dt(ymdhm(a.updated_at))} 저장</span><div class="iq-txt">${a.answer}</div>`
-      : html`<div class="note">학생이 아직 답을 쓰지 않았습니다.</div>`}
-      ${annotRead(a?.answer ?? "", annotsOf(k, q.title), "", { note: "학생 답에 단 색과 메모입니다." })}</div>
+    <div class="iq-sec iq-ans"><b>✍️ 학생 답</b>${a?.answer.trim() ? html`<span class="note"> ${dt(ymdhm(a.updated_at))} 저장</span>${answerBox(app, k, q.title, a.answer)}`
+      : html`<div class="note">학생이 아직 답을 쓰지 않았습니다.</div>`}</div>
   </div></div>`;
 }
 

@@ -3,7 +3,7 @@
 //   - 저장·잠금·끝냄 규칙은 선생님 화면과 같은 lib 한 곳(admission_essaysave.ts · admission_interview.ts)을 그대로 부른다(새 규칙을 만들지 않음).
 //   - 학생에게 보내는 것 = 원본에서 학생에게 보이던 것만(52번 4-11 표): 자기 이름·학교·센터 이름·입시 학년도·지원학교·수학/과학 담당 글자·자소서 상태·선생님 잠금과 메모·글자수 현황,
 //     문항 설정, 자기 자소서 줄(글·쓴 사람 '학생/선생님'·저장 시각), 선생님 피드백(읽기만), 첨삭(읽기만), 체크리스트 결과(문항마다 최근 것), 학생 메모,
-//     예상질문(질문·출제 의도·꼬리 질문)과 자기 답, 입학요강·기출 목록과 10분 보기 주소.
+//     예상질문(질문·출제 의도·꼬리 질문)과 자기 답, 그 답에 선생님이 단 첨삭(색·메모, 읽기만 — 6-14), 입학요강·기출 목록과 10분 보기 주소.
 //     보내지 않는 것: 선생님 메모, 선생님 이름·이메일, AI 도움받기 결과, 합불, 진단 점수·진단지·생기부, 참고용 표시, 연락처, 다른 학생, AI 지시문·작업, 링크 값.
 //   - 학생은 AI 를 부르지 않는다(원본: 학생은 체크리스트 만들기 단추가 숨겨지고 AI 도움받기 탭이 막힘). 그래서 AI 횟수 제한이 필요 없다.
 //   - 감사 기록은 '학생 링크'(BY)로, 글은 넣지 않는다(문항 이름·개수만 — lib 가 남김).
@@ -16,6 +16,7 @@ import { type EssayRow, essayCharMap, essayProgress, SPLIT_MARK } from "../../li
 import { essayCtx, essayRows, latestOf, saveEssay, type SaveItem, setProfile, submitFinal } from "../../lib/admission_essaysave.ts";
 import { iqAnswersAt, type IqKind, type IqQuestion, questionTitle, saveAnswers } from "../../lib/admission_interview.ts";
 import { BY, defineStudentAction } from "../../lib/admission_studentlink.ts";
+import { iqAnnotsFor } from "./iq_annots.ts";
 
 const kindIq = (v: unknown): IqKind => (v === "ps" ? "ps" : v === "record" ? "record" : fail("연습 종류를 고르세요."));
 // 학생 저장 상한(PR #58 검수 낮음 2). 자소서는 저장할 때마다 과거 버전 줄이 쌓이므로(지우지 않음) 링크로 끝없이 쌓지 못하게 서버가 막는다.
@@ -155,6 +156,7 @@ export default [
         student: { name: s.name, school_name: s.school_name }, target: c.target,
         sets: sets.map((x) => ({ ...x, answers_updated_at: answers_updated_at[x.kind] })),
         answers: filtered,
+        annotations: await iqAnnotsFor(tx, c.track_id, ok),
         answers_updated_at,
       };
     },

@@ -1623,6 +1623,24 @@
    ]
   },
   {
+   "action": "admIqAnnotSave",
+   "area": "admission",
+   "does": "예상질문 학생 답 첨삭 달기·고치기(문장+몇 번째 위치·색 3가지·메모 2,000자, 입력 이상, 고치기는 색·메모만·ver 409, 달 때 학생 답에서 못 찾으면 409, 끝낸 학생 거부) — 6-14",
+   "from": [
+    "2027 과학고 표:iv_annotations 저장·수정(iv_annot.js 8816c74)",
+    "외고국제고 표:iv_annotations 저장·수정(iv_annot.js bb17e28)"
+   ]
+  },
+  {
+   "action": "admIqAnnotDelete",
+   "area": "admission",
+   "does": "예상질문 학생 답 첨삭 삭제(입력 이상, ver 409·없으면 404, 학생 답은 그대로) — 6-14",
+   "from": [
+    "2027 과학고 표:iv_annotations 삭제(iv_annot.js 8816c74)",
+    "외고국제고 표:iv_annotations 삭제(iv_annot.js bb17e28)"
+   ]
+  },
+  {
    "action": "admSciBasis",
    "area": "admission",
    "does": "옛 과학고 채점 결과 보기(채점 근거 탭, 읽기만, 역할별 거르기는 서버)",

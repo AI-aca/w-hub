@@ -5,14 +5,15 @@
 //   [인쇄·PDF] = 왼쪽 질문·꼬리 질문, 오른쪽 내 답 표(출제 의도 뺌), 파일 이름 '[종류_예상질문] 이름(현재 학교)' — 원본과 같음.
 //   동시 수정 보호(서버 SV4/5): 불러올 때 받은 종류별 마지막 저장 시각(answers_updated_at)을 저장할 때 base_at 으로 보낸다.
 //     다른 창·선생님이 그사이 저장했으면 서버가 409 로 거절 → 내 답은 화면에 그대로 두고 [최신 불러오기] / [내 내용 유지]를 고르게 한다.
-//   첨삭 자리(6-14, 문서 65): 서버가 annotations 를 주면 내 답 아래에 색칠 미리 보기·목록을 읽기만으로 보인다(지금은 서버가 주지 않아 아무것도 안 보임).
+//   첨삭(6-14, 문서 65): 선생님이 단 색·메모를 읽기만 — 질문 단추 '첨삭 n', 내 답 아래 색칠 미리 보기, 질문 목록 아래 '첨삭 메모 n' 상자(원본 8816c74 자리).
+//     첨삭이 없으면 상자·미리 보기 모두 안 보임. 위치는 쓰는 중인 답(Q.drafts)으로 바로 다시 계산(못 찾으면 '원문 수정됨'). 학생은 첨삭을 바꾸는 동작이 없다(서버에도 없음).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { ask, errMsg, leavingPage, toast, ymd } from "../../shared/ui/ui";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import { type Home, redraw, rowCard, sapi } from "./studentpage";
 import { iqFileName, printAs } from "./print";
-import { annotRead, type AnnotView } from "./annot_layout";
+import { annotList, annotPreview, type AnnotView } from "./annot_layout";
 import "./iq.css";
 import { grow } from "../../shared/ui/textbox";
 
@@ -92,10 +93,19 @@ function practice(): TemplateResult {
           <textarea ${grow()} class="ps-ta" maxlength="20000" aria-label="내 답" .value=${live(draft(q.title))}
             placeholder="해당 질문에 대한 면접 답변을 작성하십시오… (질문 탭을 이동해도 내용은 임시 유지되지만, 반드시 [답변 저장하기]를 눌러야 최종 서버에 저장됩니다.)"
             @input=${(e: Event) => { const v = (e.target as HTMLTextAreaElement).value; if (v === orig(q.title)) delete Q.drafts[q.title]; else Q.drafts[q.title] = v; redraw(); }}></textarea>
-          ${annotRead(draft(q.title), annotsOf(q.title), "", { note: "선생님이 내 답에 단 색과 메모입니다. 답을 고치면 위치를 다시 찾습니다(못 찾으면 '원문 수정됨')." })}</div>
+          ${annotPreview(draft(q.title), annotsOf(q.title))}</div>
       </div></div>
+      ${notes(q.title)}
     </div>
     ${printPage(Q.data, k, list)}`;
+}
+
+/** 질문 목록 아래 '첨삭 메모 n'(읽기만, 없으면 안 보임) */
+function notes(title: string): TemplateResult | typeof nothing {
+  const list = annotsOf(title);
+  if (!list.length) return nothing;
+  return html`<div class="card iq-notes" aria-label="첨삭 메모"><div class="ch"><h3>첨삭 메모 ${list.length}</h3></div><div class="cb">
+    <p class="note" style="margin:0 0 4px">선생님이 내 답에 단 색과 메모입니다. 답을 고치면 위치를 다시 찾습니다(못 찾으면 '원문 수정됨').</p>${annotList(draft(title), list)}</div></div>`;
 }
 
 /** 409 충돌 복구: 내 답은 그대로 두고 고르게 한다 — 최신 불러오기(내 고친 답 버림) / 내 내용 유지(최신 저장 시각만 받아 다시 저장) */

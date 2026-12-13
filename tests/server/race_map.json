@@ -112,6 +112,8 @@
     "admHide": "있음",
     "admIqAi": "있음",
     "admIqAiJob": "아직 없음",
+    "admIqAnnotDelete": "있음",
+    "admIqAnnotSave": "있음",
     "admIqReset": "있음",
     "admJobGet": "있음",
     "admLink": "있음",
