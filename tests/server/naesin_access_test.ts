@@ -1,4 +1,4 @@
-// 내신·기출 분석 서버 동작 전부(44개) × 계정 표 — 화면을 거치지 않고 직접 부른다(품질 기준 C1·C2).
+// 내신·기출 분석 서버 동작 전부(46개) × 계정 표 — 화면을 거치지 않고 직접 부른다(품질 기준 C1·C2).
 //   (가) 승인 대기: 승인된 뒤 받은 세션을 쥔 채 계정만 대기로 바뀐 사람 → 모든 동작 401
 //   (나) 권한 없는 선생님: 같은 작업공간에 학생 명부 열람만 있음 → 403 / (나-2) 열람만 있는 선생님은 입력·관리 동작이 403
 //   (다) 다른 센터 선생님: 두 영역 관리 + 학생 명부 입력 권한이지만 센터 범위가 다른 센터 → 이 센터 자료는 읽기·쓰기 모두 403/404
@@ -10,6 +10,7 @@
 import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
+import { serveHomepage } from "./fake_homepage.ts";
 
 const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8094);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
@@ -20,6 +21,11 @@ Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
 Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
 Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
 const jwks = serveJwks(JWKS_PORT);
+// [홈페이지로 보내기](항목 99) 대조 계정이 200 을 받도록 가짜 수신 서버(센터 짝은 준비에서 이 센터 번호로)
+const HP_SECRET = "access-test-homepage-secret-0123456789abcdef";
+const homepage = serveHomepage(Number(Deno.env.get("WHUB_TEST_HOMEPAGE_PORT") ?? 8093), HP_SECRET);
+Deno.env.set("WHUB_HOMEPAGE_INGEST_URL", homepage.url);
+Deno.env.set("WHUB_HOMEPAGE_INGEST_SECRET", HP_SECRET);
 const { handle } = await import("../../supabase/functions/api/handler.ts");
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 
@@ -83,6 +89,9 @@ const SPECS: Spec[] = [
   { name: "anaUpload", need: "editor", scope: "center", body: async () => ({ id: S.paper, base: (await sheetNow()).paper.ver, comment: "통제 올린 총평" }) },
   { name: "anaSave", need: "editor", scope: "center", body: async () => ({ ...key(), base: (await sheetNow()).paper.ver, force: true, comment: "통제 저장", questions: [{ no: "1", form: "객관식", content: "통제 문항" }] }) },
   { name: "anaRestore", need: "editor", scope: "center", body: async () => ({ ...key(), base: (await sheetNow()).paper.ver }) },
+  { name: "anaPushHomepage", need: "admin", scope: "center", body: () => key() },
+  { name: "naesinPushHonors", need: "admin", scope: "center", body: () => ({ center_id: C.A, school_year: Y, semester: 1, period: "중간", subject: "수학", school_name: "센터 전체", grade: "전체",
+    caption: "", consent_checked: true, image: { mime: "image/png", data_base64: btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13)) } }) },
   { name: "anaSpell", need: "editor", scope: "none", body: () => ({ items: [{ id: "c", text: "가상 글 입니다" }] }) },
   { name: "anaCounts", need: "admin", scope: "center", body: () => ({ center_id: C.A }) },
   { name: "anaCenterSave", need: "admin", scope: "center", body: () => ({ center_id: C.A, display_name: "통제 표시 이름" }) },
@@ -160,7 +169,8 @@ Deno.test({ name: "준비: 두 영역 켜기·계정 7종·이 센터의 가상 
   S.paper = sh.paper.id; S.q = sh.questions[0].id;
   ok200(await W("owner", "anaCell", { id: S.paper, q_id: S.q, field: "note", value: "접근표노트", from: "" }));
   ok200(await W("owner", "anaCodesSave", { kind: "form", subject: "수학", level: "중", names: ["접근표코드"] }));
-  deepStrictEqual(SPECS.length, 44, "내신·기출 분석 서버 동작 수(areas/naesin·areas/analysis 의 defineAction 수와 같아야 함)");
+  Deno.env.set("WHUB_HOMEPAGE_CENTER_MAP", JSON.stringify({ [String(C.A)]: "songdo" }));
+  deepStrictEqual(SPECS.length, 46, "내신·기출 분석 서버 동작 수(areas/naesin·areas/analysis 의 defineAction 수와 같아야 함)");
 }});
 
 Deno.test({ name: "서버 동작 목록이 표와 같음(새 동작이 생기면 이 표에 넣어야 통과)", ...opts, fn: async () => {
@@ -227,4 +237,4 @@ Deno.test({ name: "동작 × 계정 표 출력", ...opts, fn: () => {
   ok(SPECS.every((s) => COLS.every((c) => cell[s.name]?.[c.id])), "빈 칸 없음");
 }});
 
-Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); } });
+Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); jwks.shutdown(); await homepage.close(); } });
