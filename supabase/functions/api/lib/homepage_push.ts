@@ -2,8 +2,9 @@
 //   받는 쪽 규격: POST whub-ingest, 머리 x-whub-timestamp / x-whub-signature(HMAC-SHA256 hex, "시각.본문") / x-idempotency-key.
 //   주소·비밀값·센터 짝은 배포 변수로만 받는다(코드에 주소·센터 실명을 적지 않는다). 오류 글·기록에 주소·비밀값을 넣지 않는다.
 //   보낼 글은 허용한 칸만 새로 조립한다(메모·작성자·문항 비고·학생 자료는 넣지 않는다).
-import type { Tx } from "./db.ts";
+import { db, type Tx } from "./db.ts";
 import { log } from "./audit.ts";
+import { errLog } from "./errlog.ts";
 import { Fail, fail, numMsg, sha256, strIn } from "./util.ts";
 import { cleanUnit, countBy, diffRank, type CodeKind, type Question, reportView } from "./paper_calc.ts";
 
@@ -243,4 +244,17 @@ export async function writePushAudit(
     post_id: ok ? outcome.post_id : null, deduplicated: ok ? outcome.deduplicated : false, error_code: ok ? null : outcome.code,
   };
   await log(tx, email, PUSH_ACTION[p.kind], detail, ws, area);
+}
+/** 보내고(트랜잭션 밖) 결과를 따로 짧은 트랜잭션으로 기록한다. 실패면 기록한 뒤 그 오류를 그대로 던진다(같은 멱등 키로 다시 보내면 받는 쪽이 한 건으로 친다).
+ *  기록이 실패해도 보낸 결과는 돌려준다(이미 보낸 것을 실패로 보이지 않게 — 기록 실패는 서버 기록에만) */
+export async function pushAndAudit(cfg: HomepageConfig, p: HomepagePayload, who: { email: string; ws: string; area: string; centerId: number }): Promise<PushResult> {
+  let out: PushResult | Fail;
+  try { out = await postToHomepage(cfg, p); } catch (e) {
+    if (!(e instanceof Fail)) throw e;
+    out = e;
+  }
+  const got = out;
+  try { await db((tx) => writePushAudit(tx, who.email, who.ws, who.area, who.centerId, p, got)); } catch (e) { errLog("homepagePushAudit", e); }
+  if (got instanceof Fail) throw got;
+  return got;
 }

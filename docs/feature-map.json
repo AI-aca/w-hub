@@ -1744,6 +1744,22 @@
    "from": [
     "새 기능"
    ]
+  },
+  {
+   "action": "anaPushHomepage",
+   "area": "analysis",
+   "does": "문항 리포트 → 홈페이지로 보내기(항목 99, whub-ingest exam_analysis): 관리 이상·작업공간 A·센터 범위, 수학·과학만, 허용 칸만 조립(메모·작성자·문항 비고·원문 없음)·개인정보 꼴 400, 설정 없으면 503, 서명(HMAC)·멱등 키(같은 내용 = deduplicated), 보내기는 트랜잭션 밖(after), core.audit_log 기록",
+   "from": [
+    "새 기능"
+   ]
+  },
+  {
+   "action": "naesinPushHonors",
+   "area": "scores_naesin",
+   "does": "우수자 이미지 → 홈페이지로 보내기(항목 99, whub-ingest exam_honors): 관리 이상·작업공간 A·센터 범위, 가명 그림(화면이 이름 가림)·동의 체크 필수·WebP/PNG/JPEG 5MB·머리 바이트 검사, 학교/학년은 한 개면 그 값·여럿이면 센터 전체/전체, 서명·멱등 키, 트랜잭션 밖 보내기, core.audit_log 기록(그림·설명 없음)",
+   "from": [
+    "새 기능"
+   ]
   }
  ],
  "legacy": [
