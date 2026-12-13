@@ -19,7 +19,7 @@ import { admWs, AREA, centerIds } from "../../lib/admission_scope.ts";
 export const CELL_MAX = 32000;
 /** 한 번에 내려받는 글 크기 한도(UTF-8 바이트, 위 근거) */
 export const BACKUP_MAX = 20 * 1024 * 1024;
-/** 나눠 받는 갈래: 자소서 쪽(자소서·피드백·AI 결과·첨삭·예상질문·답) · 생기부 쪽(생기부 파일·진단) */
+/** 나눠 받는 갈래: 자소서 쪽(자소서·피드백·AI 결과·첨삭·예상질문·답·답 첨삭) · 생기부 쪽(생기부 파일·진단) */
 export const BACKUP_PARTS = { essay: "자소서 쪽", record: "생기부 쪽" } as const;
 type Part = keyof typeof BACKUP_PARTS;
 const MB = (n: number) => Math.round((n / 1024 / 1024) * 10) / 10;
@@ -56,7 +56,8 @@ export default [
             + coalesce((select sum(octet_length(coalesce(a.body::text, ''))) from admission.ai_results a where a.track_id = b.tid), 0)
             + coalesce((select sum(octet_length(coalesce(a.quote, '')) + octet_length(coalesce(a.memo, ''))) from admission.annotations a where a.track_id = b.tid), 0)
             + coalesce((select sum(octet_length(coalesce(i.questions_json::text, ''))) from admission.interviews i where i.track_id = b.tid), 0)
-            + coalesce((select sum(octet_length(coalesce(a.answer, ''))) from admission.interview_answers a where a.track_id = b.tid), 0))::float8 as essay,
+            + coalesce((select sum(octet_length(coalesce(a.answer, ''))) from admission.interview_answers a where a.track_id = b.tid), 0)
+            + coalesce((select sum(octet_length(a.question_title) + octet_length(a.quote) + octet_length(a.memo)) from admission.interview_annotations a where a.track_id = b.tid), 0))::float8 as essay,
           sum(coalesce((select sum(octet_length(coalesce(f.parsed_text, ''))) from admission.record_files f where f.student_id = b.sid), 0)
             + coalesce((select sum(octet_length(coalesce(d.report_md, '')) + octet_length(coalesce(d.extracted_json::text, ''))) from admission.diagnoses d where d.student_id = b.sid), 0))::float8 as record
         from _bk b group by b.school_year order by b.school_year desc`;
@@ -95,6 +96,9 @@ export default [
         from admission.interviews i join ${BK} b on b.tid = i.track_id order by b.name, b.name_no, b.school_year, i.kind`;
       const ans = !E ? [] : await tx`select b.name, b.name_no, b.school_year, a.kind, a.question_title, to_char(a.updated_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS') as at, a.answer
         from admission.interview_answers a join ${BK} b on b.tid = a.track_id order by b.name, b.name_no, b.school_year, a.kind, a.question_title`;
+      // 예상질문 답 첨삭(6-14, 0022): 자소서 첨삭 시트와 같은 칸. 쓴 사람 = 단 계정(옛 자료에서 옮긴 줄은 옮기기 표시)
+      const ians = !E ? [] : await tx`select b.name, b.name_no, b.school_year, a.kind, a.question_title, a.quote, a.occurrence, a.color, a.memo, a.created_by, to_char(a.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS') as at
+        from admission.interview_annotations a join ${BK} b on b.tid = a.track_id order by b.name, b.name_no, b.school_year, a.kind, a.question_title, a.created_at, a.id`;
       // 생기부 파일·진단은 학생에 붙는다(등록 줄이 아님) — 이 계정이 볼 수 있는 입시 학생 것만
       const files = !R ? [] : await tx`select s.name, s.name_no, f.stage, f.file_name, to_char(f.uploaded_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS') as at, f.status, coalesce(f.parsed_text, '') as text
         from admission.record_files f join (select distinct sid, name, name_no from ${BK}) s on s.sid = f.student_id order by s.name, s.name_no, f.uploaded_at, f.id`;
@@ -121,6 +125,8 @@ export default [
           anns.map((r) => [who(r), r.school_year, r.school_name, r.question_label, r.quote, r.occurrence, r.color, r.memo, r.created_by_role, r.at])),
         sheetOf("예상질문", ["학생", "입시 학년도", "종류", "기준", "만든 시각", "질문(JSON)"], ivs.map((r) => [who(r), r.school_year, KIND[r.kind] ?? r.kind, r.base_version, r.at, r.q])),
         sheetOf("예상질문 답", ["학생", "입시 학년도", "종류", "질문 제목", "고친 시각", "답"], ans.map((r) => [who(r), r.school_year, KIND[r.kind] ?? r.kind, r.question_title, r.at, r.answer])),
+        sheetOf("예상질문 첨삭", ["학생", "입시 학년도", "종류", "질문 제목", "고른 글", "몇 번째", "색", "메모", "쓴 사람", "만든 시각"],
+          ians.map((r) => [who(r), r.school_year, KIND[r.kind] ?? r.kind, r.question_title, r.quote, r.occurrence, r.color, r.memo, r.created_by, r.at])),
         sheetOf("생기부 파일", ["학생", "반영 학기", "파일 이름", "업로드한 시각", "숨김", "바꾼 글자"],
           files.map((r) => [who(r), r.stage, r.file_name, r.at, r.status === "archived" ? "숨김" : "", r.text])),
         sheetOf("진단", ["학생", "반영 학기", "종류", "점수", "내신 관문", "빠진 학기 있음", "숨김", "진단 시각", "옛 과학고 보고서", "근거(JSON)"],
@@ -129,7 +135,7 @@ export default [
           qs.map((r) => [r.school_name, r.school_year ?? "기본", r.include_spaces ? "예" : "아니오", r.label, r.content, r.limit_chars, r.details])),
       ];
       // 갈래를 고르면 그 갈래 시트만(학생·자소서 문항 설정 시트는 늘 넣음)
-      const ESSAY = ["자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답"], RECORD = ["생기부 파일", "진단"];
+      const ESSAY = ["자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "예상질문 첨삭"], RECORD = ["생기부 파일", "진단"];
       const sheets = all.filter((x) => (E || !ESSAY.includes(x.name)) && (R || !RECORD.includes(x.name)));
       // 기록: 누가·언제·무엇(학년도·갈래·시트별 줄 수·글 크기). 글은 넣지 않는다. 실서버에서 크기를 보려고 mb 를 남긴다(검수 중간 2)
       await log(tx, me.email, "입시 엑셀 백업", { sheets: sheets.map((x) => `${x.name}:${x.rows.length - 1}`), school_year: year, part, mb: MB(chosen) }, ws, AREA);

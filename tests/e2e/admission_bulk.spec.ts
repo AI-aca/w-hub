@@ -304,7 +304,7 @@ test("엑셀 백업(관리, 품질 1차): 설정 탭 단추 → 확인 창(연�
   const [dl] = await Promise.all([page.waitForEvent("download"), d.getByRole("button", { name: "내려받기" }).click()]);
   expect(dl.suggestedFilename()).toMatch(/^입시_백업_\d{8}\.xlsx$/);
   const sheets = await readXlsx(new Uint8Array(readFileSync(await dl.path())));
-  expect(sheets.map((s) => s.name)).toEqual(["학생", "자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "생기부 파일", "진단", "자소서 문항 설정"]);
+  expect(sheets.map((s) => s.name)).toEqual(["학생", "자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "예상질문 첨삭", "생기부 파일", "진단", "자소서 문항 설정"]);
   expect(sheets[0].rows[0]).not.toContain("연락처");
   expect(sheets[0].rows.length, "학생 줄").toBeGreaterThan(1);
 });
