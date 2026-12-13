@@ -146,7 +146,8 @@ function scoringCard(app: App): TemplateResult {
       </div>`)}
       ${S.cuts.length < 10 ? html`<button class="btn sm" style="margin-top:4px;justify-self:start;align-self:flex-start;width:auto" @click=${() => { S.cuts.splice(last, 0, { min: "", label: "" }); app.redraw(); }}>+ 1줄</button>` : nothing}
     </div>
-    ${S.sMsg ? html`<div class="note" role=${S.sOk ? "status" : "alert"} style=${`margin-top:8px;color:var(${S.sOk ? "--ok" : "--bad"})`}>${S.sMsg}</div>` : nothing}
+    ${S.sMsg ? S.sOk ? html`<div class="note" role="status" style="margin-top:8px;color:var(--ok)">${S.sMsg}</div>`
+      : html`<div class="callout al-in" role="alert" style="margin-top:8px">${S.sMsg}</div>` : nothing}
     <div style="margin-top:10px"><button class="btn pri" ?disabled=${S.sBusy} @click=${() => saveScoring(app)}>기준 저장</button></div>
   </div></div>`;
 }
