@@ -4,6 +4,7 @@
 import { api } from "../../shared/core/api";
 import { ask, errMsg, every, leavingPage, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
+import type { SaveSt } from "../../shared/ui/save_state";
 import { charCount, questionLimit, SPLIT_MARK } from "./essaywords";
 
 export const SPLIT = SPLIT_MARK;
@@ -36,6 +37,8 @@ export const E = {
   /** AI 작업: 종류|문항 열쇠 → 작업 번호·멈추기 */
   jobs: {} as Record<string, { id: string; msg: string; stop: () => void }>,
   sel: null as { key: string; quote: string; occurrence: number } | null,
+  /** 머리 오른쪽 저장 표시(공용 saveState): 서버가 답한 뒤에만 saved · 실패하면 failed(눌러서 다시) · stMsg = 실패 까닭 */
+  st: "" as SaveSt, stMsg: "",
 };
 export const dirty = (): boolean => !!E.data && items().some((i) => changed(i.key) || fbChanged(i.key));
 addEventListener("beforeunload", (e) => { if (dirty() && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
@@ -86,13 +89,13 @@ export async function load(app: App, tid: number): Promise<void> {
   E.loading = true;
   try {
     const d = await api<EssayResp>("admEssayGet", { track_id: tid });
-    if (E.tid !== tid) { for (const j of Object.values(E.jobs)) j.stop(); Object.assign(E, { texts: {}, fbs: {}, jobs: {}, key: "", hist: "", sel: null, tab: "fb" }); }
+    if (E.tid !== tid) { for (const j of Object.values(E.jobs)) j.stop(); Object.assign(E, { texts: {}, fbs: {}, jobs: {}, key: "", hist: "", sel: null, tab: "fb", st: "", stMsg: "" }); }
     E.tid = tid; E.data = d; E.err = ""; E.loads++;
     if (!items().some((i) => i.key === E.key)) E.key = items()[0]?.key ?? "";
     for (const j of d.jobs) if (!E.jobs[`${j.kind === "essay_check" ? "checklist" : "help"}|${k2(j.school, j.label)}`]) watch(app, j.kind === "essay_check" ? "checklist" : "help", k2(j.school, j.label), j.id);
   } catch (e) {
     // 열 수 없는 학생(다른 센터 등): 그 번호로 오류를 기억해 다시 부르지 않는다
-    if (E.tid !== tid) { for (const j of Object.values(E.jobs)) j.stop(); Object.assign(E, { tid, data: null, texts: {}, fbs: {}, jobs: {}, key: "", sel: null }); }
+    if (E.tid !== tid) { for (const j of Object.values(E.jobs)) j.stop(); Object.assign(E, { tid, data: null, texts: {}, fbs: {}, jobs: {}, key: "", sel: null, st: "", stMsg: "" }); }
     E.err = errMsg(e);
   }
   E.loading = false;
@@ -116,21 +119,27 @@ export async function save(app: App): Promise<boolean> {
     items: its.map((i) => ({ school: i.school, label: i.label, content: toSave(i) })),
     feedback: fbs.map((i) => ({ school: i.school, label: i.label, feedback: fbText(i.key), ver: fbOf(i.key)?.ver ?? 0 })),
   };
-  E.busy = "save"; app.redraw();
+  E.busy = "save"; E.st = "saving"; E.stMsg = ""; app.redraw();
   try {
     let r = await api<{ ok: boolean; saved?: number; conflict?: { at: string; writer: string; by_name: string; what: string } }>("admEssaySave", body);
     if (!r.ok && r.conflict) {
       const who = r.conflict.by_name ? `${r.conflict.writer}(${r.conflict.by_name})` : r.conflict.writer || "다른 사람";
       const what = r.conflict.what === "feedback" ? "피드백" : "자소서";
+      E.st = ""; app.redraw(); // 묻는 동안은 '저장 중'이 아니다
       if (!(await ask("다른 사람이 먼저 저장했습니다", `이 창을 연 뒤에 ${who}이 이 학생의 ${what}를 먼저 저장했습니다. 지금 저장하면 이 화면의 글이 최신본이 됩니다(먼저 저장된 글은 과거 버전 목록에 남습니다). 그래도 저장하시겠습니까?`, "그래도 저장"))) return false;
+      E.st = "saving"; app.redraw();
       r = await api("admEssaySave", { ...body, force: true });
     }
     for (const i of [...its, ...empty]) delete E.texts[i.key];
     for (const i of fbs) delete E.fbs[i.key];
+    E.st = "saved";
     toast("저장했습니다.", "ok");
     await load(app, d.track_id);
     return true;
-  } catch (e) { toast(errMsg(e), "bad"); return false; } finally { E.busy = ""; app.redraw(); }
+  } catch (e) {
+    // 저장 안 됨: 고친 글(E.texts·E.fbs)은 그대로 남는다(칸 글이 사라지지 않게). 머리 표시를 누르면 다시 보낸다
+    E.st = "failed"; E.stMsg = errMsg(e); toast(E.stMsg, "bad"); return false;
+  } finally { E.busy = ""; app.redraw(); }
 }
 
 /** AI 도움받기·체크리스트 시작 → 진행 보기. 같은 글로 이미 받았으면 묻고 다시(redo) */

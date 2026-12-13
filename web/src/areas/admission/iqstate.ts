@@ -4,16 +4,20 @@
 import { api } from "../../shared/core/api";
 import { ask, errMsg, every, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
+import type { AnnotView } from "./annot_layout";
 
 export type IqKind = "ps" | "record";
 export const IQ_KO: Record<IqKind, string> = { ps: "자소서", record: "생기부" };
 export interface IqQ { qNum: string; mainCategory: string; subCategory: string; subTitle: string; mainQuestion: string; intention: string; tailQuestions: string[]; title: string }
 export interface IqSet { kind: IqKind; questions: IqQ[]; model: string; created_at: string; by_name: string }
 export interface IqAns { kind: IqKind; title: string; answer: string; updated_at: string }
+/** 답 첨삭(6-14 자리, 문서 65): 표 admission.interview_annotations 와 같은 칸. 서버가 아직 주지 않는다(주면 iqview 가 바로 보임) */
+export interface IqAnnot extends AnnotView { id: number; kind: IqKind; question_title: string }
 export interface IqResp {
   student: { id: string; name: string; name_no: number; school_name: string; center_id: number | null };
   track_id: number; school_year: number; track_status: string; student_status: string; target: string; essay_status: string;
   sets: IqSet[]; answers: IqAns[]; jobs: { id: string; kind: IqKind }[]; ready: Record<IqKind, string>; ai_ready: boolean; missing: string[];
+  annotations?: IqAnnot[];
 }
 interface IqJob { id: string; status: string; message: string; error: string | null; kind: IqKind; count: number | null }
 
@@ -28,6 +32,8 @@ export const Q = {
 };
 export const setOf = (k: IqKind): IqSet | undefined => Q.data?.sets.find((s) => s.kind === k);
 export const answerOf = (k: IqKind, title: string): IqAns | undefined => Q.data?.answers.find((a) => a.kind === k && a.title === title);
+/** 이 질문 학생 답에 단 첨삭(6-14 자리 — 없으면 빈 목록) */
+export const annotsOf = (k: IqKind, title: string): IqAnnot[] => (Q.data?.annotations ?? []).filter((a) => a.kind === k && a.question_title === title);
 /** 지금 질문 묶음 중 학생이 답을 쓴 질문 수(빈 답 제외) */
 export const answered = (k: IqKind): number => (setOf(k)?.questions ?? []).filter((q) => (answerOf(k, q.title)?.answer ?? "").trim()).length;
 export const open = (): boolean => Q.data?.track_status === "active" && Q.data?.student_status === "active";
