@@ -6,7 +6,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
-import { errMsg, leavingPage, personName, toast, ymdhm } from "../../shared/ui/ui";
+import { dt, errMsg, leavingPage, personName, toast, ymdhm } from "../../shared/ui/ui";
 import { saveState } from "../../shared/ui/save_state";
 import { grow } from "../../shared/ui/textbox";
 import type { App } from "../../shell/app";
@@ -145,7 +145,7 @@ export function formBody(app: App, s: Student | null): TemplateResult {
       <label class="fld"><span>학생 연락처</span><input name="student_phone" maxlength="30" .value=${live(String(f.student_phone ?? ""))} ?disabled=${ro} @input=${set("student_phone")} @change=${commit}></label>
       <label class="fld"><span>학부모 연락처</span><input name="parent_phone" maxlength="30" .value=${live(String(f.parent_phone ?? ""))} ?disabled=${ro} @input=${set("parent_phone")} @change=${commit}></label>
       <label class="fld full"><span>메모</span><textarea ${grow()} name="memo" maxlength="2000" .value=${live(String(f.memo ?? ""))} ?disabled=${ro} @input=${set("memo")} @change=${commit}></textarea></label>
-      ${s ? html`<div class="full note" data-testid="stu-last">${ro ? "" : "칸을 고치고 다른 칸으로 옮기면 저절로 저장됩니다(저장 상태는 머리 오른쪽). "}마지막 수정 ${ymdhm(s.updated_at)} · ${personName(s.updated_by, s.updated_by_name, app.me.user)}</div>`
+      ${s ? html`<div class="full note" data-testid="stu-last">${ro ? "" : "칸을 고치고 다른 칸으로 옮기면 저절로 저장됩니다(저장 상태는 머리 오른쪽). "}마지막 수정 ${dt(ymdhm(s.updated_at))} ·${personName(s.updated_by, s.updated_by_name, app.me.user)}</div>`
         : ro ? nothing : html`<div class="full" style="display:flex;gap:8px;align-items:center">
         <button class="btn pri" type="submit" ?disabled=${S.saving}>${S.saving ? "저장 중…" : "저장"}</button>
         <a class="btn" href=${toList(app)}>취소</a></div>`}

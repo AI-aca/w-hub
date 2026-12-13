@@ -2,7 +2,8 @@
 // 위반(findings)은 '규칙 + 요소 모양(sig)'으로 적는다. sig 에는 학생 이름 같은 자료 글자를 넣지 않는다(자료가 바뀌어도 같은 위반은 같은 sig).
 // 글자 모음(texts)은 보고서용(단추·탭·표 머리·빈 화면 안내·영어 낱말)이고 시험을 빨강으로 만들지 않는다.
 // 화면_기준 6-2 보강(2026-12-10): ① 글칸_손잡이 ② 왼쪽_조건칸·왼쪽본문_중복 ③ 규격_높이·규격_글자 ④ 금지_문구·영어_낱말 — ① 과 ④ 금지_문구는 기준 파일 예외 없이 늘 빨강(STRICT).
-export const STRICT = new Set(["글칸_손잡이", "금지_문구", "머리_제목", "머리_경로", "주_단추_하나", "표_꺾임", "가로_넘침", "표_카드밖", "표_겹침"]);
+// 보강 7번(4폭 실측 0건): 표_잘림 · 조건본문_중복 도 STRICT. 짧은글_꺾임은 기존 화면 1곳(25_수업_setup 반 목록 이름)이 남아 기준 파일로 센다.
+export const STRICT = new Set(["글칸_손잡이", "금지_문구", "머리_제목", "머리_경로", "주_단추_하나", "표_꺾임", "가로_넘침", "표_카드밖", "표_겹침", "표_잘림", "조건본문_중복"]);
 // 영어_낱말은 기준 파일로 센다(관리 › 변경 기록의 계정 글자·입시 설정의 AI 지시문 자리 표시처럼 자료에서 오는 낱말이 남아 있어서 — 줄이는 것만 허용)
 import type { Page } from "@playwright/test";
 
@@ -169,15 +170,16 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
       for (const el of document.querySelectorAll("[placeholder],[title],[aria-label]")) {
         if (!vis(el) || el.closest(".rp-page, .mrp")) continue;
         for (const a of ["placeholder", "title", "aria-label"]) {
-          const v = el.getAttribute(a) ?? "", m = v.match(FORBID) ?? v.match(FORBID_UI);
+          // 표 본문 칸의 속성(title 툴팁 등)은 사람이 넣은 자료라 ID·true·false 를 보지 않는다(PR #102 검수 낮음 1)
+          const v = el.getAttribute(a) ?? "", m = v.match(FORBID) ?? (el.closest("tbody td") ? null : v.match(FORBID_UI));
           if (m) add("금지_문구", el, `${a} ${m[0]}`, v);
         }
       }
     }
     // 15. (6-2 ④) 화면이 쓰는 글(단추·탭·제목·표 머리·안내·칸 이름)에 허용 밖 영어 낱말. 사람이 넣은 자료(표 본문·칸 값)는 보지 않는다.
     if (wide) {
-      // 허용: 화면_기준 2-3 예외 + 반 약어(W1…) · 키 이름(Enter·Tab) · 파일·단위 이름(Excel·xlsx·MB) · AI
-      const OK = /^(W\d*|W-HUB|Google|PDF|PNG|JPG|ZIP|CSV|KSA|S-Core|OK|PC|A|B|C|D|S|T|AI|Enter|Tab|Esc|Shift|xlsx|MB|KB)$/; // Excel·Microsoft 는 '엑셀'로(미리 훑기 ⑩)
+      // 허용: 화면_기준 2-3 예외 + 반 약어(W1…) · 키 이름(Enter·Tab) · 파일·단위 이름(Excel·xlsx·MB) · AI · 면접 질문 번호(Q1·Q2…)
+      const OK = /^(W\d*|Q\d+|W-HUB|Google|PDF|PNG|JPG|ZIP|CSV|KSA|S-Core|OK|PC|A|B|C|D|S|T|AI|Enter|Tab|Esc|Shift|xlsx|MB|KB)$/; // Excel·Microsoft 는 '엑셀'로(미리 훑기 ⑩)
       const ui = [...document.querySelectorAll("button, a.btn, a.item, [role=tab], h1, h2, h3, th, label, .lab, .note, .empty, .crumb, .chip, .cf-l, option")].filter((e) => vis(e) || e.tagName === "OPTION");
       for (const el of ui) {
         if (el.closest(".rp-page, .mrp, svg")) continue;
@@ -264,6 +266,97 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
         }
       }
       boxes.forEach((b, i) => { b.scrollLeft = was[i]; });
+    }
+    // 20. (보강 7번 ①) 표_잘림: 표(또는 표를 담은 밀림 상자)가 밀어 볼 수 없는 가림 상자(overflow-x hidden|clip)에 잘리거나, 카드 모양 상자(.rs-card·section)
+    //     오른쪽 밖으로 나가면 실패. 표_카드밖은 잘린 쪽을 '보이는 끝'으로 재므로 '잘려 안 보이는 표'는 여기서 잡는다. .tbox(overflow-x auto)처럼 밀어 볼 수 있으면 통과.
+    //     인쇄 본(.rp-page·.mrp·.hof·.dg-page)·열린 창(dialog)은 뺀다.
+    {
+      const inner = (el: Element) => { const r = el.getBoundingClientRect(); return { l: r.left + el.clientLeft, r: r.left + el.clientLeft + el.clientWidth }; };
+      for (const t of document.querySelectorAll(".main table")) {
+        if (!vis(t) || t.closest(".rp-page, .mrp, .hof, .dg-page, dialog")) continue;
+        const box = t.closest(".card, .rs-card, section, .content");
+        if (!box) continue;
+        let subj: Element = t, cut = "";
+        for (let el = t.parentElement; el; el = el.parentElement) {
+          const ox = getComputedStyle(el).overflowX, s = subj.getBoundingClientRect(), e = inner(el);
+          if (/hidden|clip/.test(ox) && (s.right > e.r + 1 || s.left < e.l - 1)) { cut = subj === t ? "가림 상자에 잘림" : "밀림 상자가 잘림"; break; }
+          if (/auto|scroll/.test(ox)) subj = el;
+          if (el === box) break;
+        }
+        if (!cut && subj !== box && !box.matches(".card, .content") && subj.getBoundingClientRect().right > box.getBoundingClientRect().right + 1) cut = "상자 밖";
+        if (cut) add("표_잘림", t, cut, `${Math.round(subj.getBoundingClientRect().width)}px`);
+      }
+    }
+    // 21. (보강 7번 ②) 짧은글_꺾임: 모든 너비에서 ① 'YYYY학년도' ② 통째로 2~4자인 짧은 글(라벨·배지·센터명·표 머리 등) ③ 칩·조건 요약 안 낱말(2~8자)이 두 줄로 꺾이면 실패.
+    //     ④ 좁은 화면(500px 이하)에서 18자 이하 머리 제목(.head h1 · .ch > h2/h3 · .rs-head h2 small)이 두 줄이면 실패. 말줄임(nowrap)은 한 줄이라 통과.
+    //     ② 는 그 글이 자기 상자를 혼자 차지할 때만 본다(칩·표 칸·단추·flex 안 이름 등). 안내 문장 속 낱말(<u>·<code>·끼운 값)은 문장이 줄바꿈하는 것이라 뺀다.
+    //     인쇄 본·그림(svg)·글 칸·선택지(option) 안은 뺀다(긴 학교명 두 줄 .hof 포함).
+    {
+      // 줄 수: 조각의 윗변이 지금 줄 가운데보다 아래면 새 줄(같은 줄의 작은 글자 칩·꼬리말은 윗변이 조금 달라도 같은 줄)
+      const lines = (r: Range) => {
+        let n = 0, mid = -Infinity;
+        for (const x of [...r.getClientRects()].filter((x) => x.width > 0).sort((a, b) => a.top - b.top)) if (x.top > mid) { n++; mid = x.top + x.height / 2; }
+        return n;
+      };
+      const own = (n: Text, w: string) => {
+        let el: Element | null = n.parentElement;
+        if (el && /flex|grid/.test(getComputedStyle(el).display)) return true; // flex·grid 안 글은 그 자체가 상자 하나
+        while (el && getComputedStyle(el).display === "inline") el = el.parentElement;
+        return !!el && text(el) === w;
+      };
+      const SKIP = "script, style, option, textarea, svg, .rp-page, .mrp, .hof, .dg-page, .print";
+      const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      for (let n = tw.nextNode() as Text | null; n; n = tw.nextNode() as Text | null) {
+        const p = n.parentElement, s = n.data;
+        if (!p || !s.trim() || p.closest(SKIP) || !vis(p)) continue;
+        const r = document.createRange();
+        for (const m of s.matchAll(/\d{4}학년도/g)) {
+          r.setStart(n, m.index!); r.setEnd(n, m.index! + m[0].length);
+          if (lines(r) >= 2) add("짧은글_꺾임", p, "학년도 꺾임", m[0]);
+        }
+        const m = s.match(/^\s*(\S{2,4})\s*$/);
+        if (m && !/\d{4}학년도/.test(m[1]) && own(n, m[1])) {
+          const at = s.indexOf(m[1]);
+          r.setStart(n, at); r.setEnd(n, at + m[1].length);
+          if (lines(r) >= 2) add("짧은글_꺾임", p, "짧은 글 두 줄", m[1]);
+        } else if (p.closest(".chip, .cond-v, .badge")) {
+          for (const w of s.matchAll(/\S+/g)) {
+            if (w[0].length < 2 || w[0].length > 8) continue;
+            r.setStart(n, w.index!); r.setEnd(n, w.index! + w[0].length);
+            if (lines(r) >= 2) add("짧은글_꺾임", p, "칩 낱말 꺾임", w[0]);
+          }
+        }
+      }
+      if (innerWidth <= 500) {
+        for (const h of document.querySelectorAll(".head h1, .ch > h2, .ch > h3, .rs-head h2 small")) {
+          const t = text(h);
+          if (!vis(h) || h.closest(SKIP) || t.length < 2 || t.length > 18) continue;
+          const r = document.createRange();
+          r.selectNodeContents(h);
+          if (lines(r) >= 2) add("짧은글_꺾임", h, "머리 제목 두 줄", t);
+        }
+      }
+    }
+    // 22. (보강 7번 ③) 조건본문_중복: 조건 줄(.head .cond)에 있는 고르기(select · [role=group])와 이름이 같거나 선택지(3개 이상)가 80% 넘게 같은
+    //     고르기가 본문(.content)에 또 있으면 실패. 저장용 입력(form · .fld · .edit)·표 안 칸·열린 창·학생/고칠/반영/과거 버전 고르기는 뺀다.
+    {
+      const cond = document.querySelector(".head .cond");
+      if (cond) {
+        const norm = (s: string) => s.replace(/\s+/g, "").replace(/[:：]$/, "");
+        const opts = (el: Element) => (el.tagName === "SELECT" ? [...(el as HTMLSelectElement).options] : [...el.querySelectorAll("button, [role=radio], [role=tab]")]).map(text).filter(Boolean);
+        const mine = [...cond.querySelectorAll("select, [role=group]")];
+        const names = new Set(mine.map((e) => norm(nameOf(e))).filter(Boolean));
+        const sets = mine.map(opts).filter((a) => a.length >= 3).map((a) => new Set(a));
+        for (const el of document.querySelectorAll(".content select, .content [role=group]")) {
+          if (!vis(el) || el.closest("dialog, table, form, .fld, .edit, .cond")) continue;
+          const nm = norm(nameOf(el));
+          if (/고칠|반영|과거버전|학생/.test(nm)) continue;
+          const o = opts(el);
+          const like = o.length >= 3 && sets.some((st) => o.filter((x) => st.has(x)).length / Math.max(o.length, st.size) >= 0.8);
+          if (nm && names.has(nm)) add("조건본문_중복", el, `이름 ${nm}`, nm);
+          else if (like) add("조건본문_중복", el, "선택지 같음", nm);
+        }
+      }
     }
 
     // 보고서용 글자 모음
