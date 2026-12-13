@@ -17,13 +17,14 @@
 // 옵션(sci — 과학고, 6-12): --school-years=2026,2027|2026-2027  옮길 입시 학년도. 미리 보기는 없으면 모두, 넣기(run)는 꼭 있어야 함. 범위 밖 학생은 건너뜀(개수만)
 //                   --gifted=column|skip  옛 영재학교 결과(result_gifted) 처리 — 넣기(run)는 이 값이 꼭 있어야 함. column = 영재학교 칸(0017)으로:
 //                                         합·불 → 영재학교 최종, 대기·'-'·빈 값 → 빈 값, 그 밖은 넣지 않고 목록(gifted_bad). skip = 옮기지 않음(미리 보기에 값별 수)
+// 옵션(ysie — 외고·국제고, 7-C): --school-years 는 sci 와 같음(넣기는 꼭 있어야 함). 학생 잇기 옵션(--same-center·--fill-school)도 같음. --live-ok=<jobs/ysie_src.ts LIVE_OK>
 // 옵션(record·sci 학생 잇기): --same-center=link|stop  link = 이름·센터가 같고 W-HUB 에 그 이름이 한 명뿐(사용 중·동명 번호 0)이면 학교가 달라도 같은 학생으로 잇는다
 //                                         (W-HUB 학교는 바꾸지 않음). stop(기본) = 학교까지 같을 때만 잇고 나머지는 확인 필요
 //                   --fill-school         --same-center=link 로 이은 학생의 W-HUB 학교가 빈칸이면 옛 학교로 채운다(되돌리기에서 빈칸으로)
 //                   --review=<파일> · --live-ok=<jobs/sci.ts LIVE_OK> 는 record 와 같음
 // 옵션(모든 작업의 plan·run·undo): --statement-timeout=<분>  자료 넣기 뒤 작업 SQL·대조·요약 문장마다의 시간 한도(기본 60분, 1~240).
 //                   접속 역할의 기본 한도(Supabase 는 짧음)를 이 트랜잭션에서만 바꾼다. 멈추면 어느 단계(이름)에서 멈췄는지 적고 아무것도 넣지 않음(되돌려짐)
-//   파일(저장소)은 record_files_copy.ts(--job=record|sci), 전수 대조는 record_compare.ts·sci_compare.ts.
+//   파일(저장소)은 record_files_copy.ts(--job=record|sci), 전수 대조는 record_compare.ts·sci_compare.ts·ysie_compare.ts.
 // 접속: --source=cli:<옛 DB ref> · --target=cli:<W-HUB ref> 면 로그인된 supabase CLI 를 빌려 비밀번호 없이(conn.ts — 원본은 읽기 전용 질의,
 //   W-HUB 는 5분짜리 임시 로그인 역할). 아니면 환경 변수 SOURCE_DB_URL·TARGET_DB_URL(없으면 실행할 때 묻는다 — 화면·셸 기록에 안 남음).
 // 개인정보: 옛 자료는 SQL 글자에 넣지 않고 매개변수로만 보낸다(lib.ts 머리말). 출력·파일에는 개수·번호만.
@@ -323,7 +324,7 @@ async function optsOf(args: string[], id: string): Promise<Record<string, unknow
   }
   const sy = val("school-years");
   if (sy !== undefined) {
-    if (id !== "sci") throw new Error(`작업 ${id} 에는 --school-years 옵션이 없습니다.`);
+    if (id !== "sci" && id !== "ysie") throw new Error(`작업 ${id} 에는 --school-years 옵션이 없습니다.`);
     o.school_years = schoolYearsOpt(sy);
   }
   const gf = val("gifted");
@@ -334,12 +335,12 @@ async function optsOf(args: string[], id: string): Promise<Record<string, unknow
   }
   const sc = val("same-center");
   if (sc !== undefined) {
-    if (id !== "record" && id !== "sci") throw new Error(`작업 ${id} 에는 --same-center 옵션이 없습니다.`);
+    if (id !== "record" && id !== "sci" && id !== "ysie") throw new Error(`작업 ${id} 에는 --same-center 옵션이 없습니다.`);
     if (sc !== "link" && sc !== "stop") throw new Error("--same-center 는 link 또는 stop 이어야 합니다.");
     o.same_center = sc;
   }
   if (args.includes("--fill-school")) {
-    if (id !== "record" && id !== "sci") throw new Error(`작업 ${id} 에는 --fill-school 옵션이 없습니다.`);
+    if (id !== "record" && id !== "sci" && id !== "ysie") throw new Error(`작업 ${id} 에는 --fill-school 옵션이 없습니다.`);
     if (o.same_center !== "link") throw new Error("--fill-school 은 --same-center=link 와 함께 씁니다(학교로 잇지 못한 학생만 채움).");
     o.fill_school = true;
   }

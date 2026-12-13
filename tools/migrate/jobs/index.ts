@@ -7,5 +7,6 @@ import naesinResults from "./naesin_results.ts";
 import weiz2028 from "./weiz2028.ts";
 import record from "./record.ts";
 import sci from "./sci.ts";
+import ysie from "./ysie.ts";
 
-export const JOBS: Job[] = [mockUsers, weiz2028, mockExams, naesinPapers, naesinResults, record, sci];
+export const JOBS: Job[] = [mockUsers, weiz2028, mockExams, naesinPapers, naesinResults, record, sci, ysie];
