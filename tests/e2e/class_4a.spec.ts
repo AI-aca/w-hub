@@ -219,6 +219,25 @@ test("설정: 고친 칸만 setupCell · 평가 기준은 묶음 충돌(409) 때
   await expect(page.locator("dialog.drawer tbody")).toContainText("커트라인");
 });
 
+test("설정: 768·390·360px 에서 반 목록 이름이 두 줄로 꺾이지 않고 화면도 옆으로 밀리지 않음", async ({ page }) => {
+  await owner(page, "setup");
+  const card = page.locator(".card", { has: page.getByRole("heading", { name: "반", exact: true }) });
+  await expect(card.locator(".item", { hasText: "A반" })).toBeVisible();
+  for (const w of [768, 390, 360]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    await expect(card.locator(".item").first()).toBeVisible();
+    const r = await card.evaluate((c) => ({
+      // 이름 칸 높이가 한 줄(글자 높이의 1.5배 아래)이고 말줄임으로 잘리지도 않음
+      lines: [...c.querySelectorAll<HTMLElement>(".item > .kn")].map((s) => [s.textContent, s.offsetHeight <= parseFloat(getComputedStyle(s).fontSize) * 1.5 * 1.5 && s.scrollWidth <= s.clientWidth + 1] as const),
+      sw: document.documentElement.scrollWidth, iw: window.innerWidth,
+    }));
+    if (process.env.SHOTS_DIR) await card.screenshot({ path: `${process.env.SHOTS_DIR}/4a_setup_반목록_${w}.png` });
+    expect(r.lines.length).toBeGreaterThan(0);
+    for (const [name, one] of r.lines) expect(one, `${w}px 반 이름 ${name} 한 줄`).toBe(true);
+    expect(r.sw, `${w}px 설정 화면 가로 넘침`).toBeLessThanOrEqual(r.iw);
+  }
+});
+
 test("담당 강사: 맡지 않은 반의 진도 칸은 서버가 막고(403 not_mine) 쉬운 말로 안내", async ({ page }) => {
   await prepare(page);
   await page.goto("/");

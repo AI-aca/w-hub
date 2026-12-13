@@ -35,7 +35,14 @@ async function call(rq: APIRequestContext, action: string, body: J = {}, tk = S.
 /** wide = 규격(높이·글자)·영어 낱말까지 보는 전체 점검(uiux.spec 과 같은 검사) */
 async function clean(page: Page, where: string, wide = false) {
   const f = (await audit(page, wide)).findings;
-  expect(f.map((x) => `${x.rule} ${x.sig} ${x.sample}`), `${where}: 화면 기준 위반`).toEqual([]);
+  // 실패하면 본문 오른쪽 끝을 넘은 요소(이름·폭·글 앞부분)를 함께 보인다 — CI(Linux 글꼴)에서만 나는 넘침의 원인을 바로 찾게
+  const why = f.length ? await page.evaluate(() => {
+    const c = document.querySelector(".content")?.getBoundingClientRect(), side = document.querySelector(".side")?.className ?? "";
+    const out = [...document.querySelectorAll(".content *")].filter((e) => c && e.getBoundingClientRect().right > c.right + 1)
+      .slice(0, 8).map((e) => `${e.tagName.toLowerCase()}.${e.className} w=${Math.round(e.getBoundingClientRect().width)} ${(e.textContent ?? "").trim().slice(0, 20)}`);
+    return `[화면 ${innerWidth} · 본문 ${Math.round(c?.width ?? 0)} · ${side}] ${out.join(" | ")}`;
+  }) : "";
+  expect(f.map((x) => `${x.rule} ${x.sig} ${x.sample}`), `${where}: 화면 기준 위반 ${why}`).toEqual([]);
 }
 async function open(page: Page, email: string, path = "/#/weiz/admission/settings") {
   await prepare(page);
@@ -150,6 +157,9 @@ test("넓은(1440px)·좁은(390px) 화면: 설정 전체가 기준 위반 0건 
   await open(page, "st-ad@test.kr");
   for (const [w, h] of [[1440, 900], [390, 844]] as const) {
     await page.setViewportSize({ width: w, height: h });
+    // 폭을 바꾼 뒤 두 프레임 기다린다(좁은 화면 차림은 media query 바뀜을 받아 다시 그린다 — uiux.spec 의 frames 와 같은 대기)
+    await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+    if (w < 1100) await expect(page.locator("aside.side")).toHaveClass(/\bmini\b/);
     await expect(scCard(page)).toBeVisible();
     await clean(page, `설정 ${w}px`, true);
     const over = await page.evaluate(() => [...document.querySelectorAll(".content .card")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length);
