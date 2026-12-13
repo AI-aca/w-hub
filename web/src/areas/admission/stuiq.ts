@@ -91,7 +91,7 @@ function practice(): TemplateResult {
         <div class="iq-sec iq-ans"><b>✍️ 내 답</b>
           <textarea ${grow()} class="ps-ta" maxlength="20000" aria-label="내 답" .value=${live(draft(q.title))}
             placeholder="해당 질문에 대한 면접 답변을 작성하십시오… (질문 탭을 이동해도 내용은 임시 유지되지만, 반드시 [답변 저장하기]를 눌러야 최종 서버에 저장됩니다.)"
-            @input=${(e: Event) => { Q.drafts[q.title] = (e.target as HTMLTextAreaElement).value; redraw(); }}></textarea>
+            @input=${(e: Event) => { const v = (e.target as HTMLTextAreaElement).value; if (v === orig(q.title)) delete Q.drafts[q.title]; else Q.drafts[q.title] = v; redraw(); }}></textarea>
           ${annotRead(draft(q.title), annotsOf(q.title), "", { note: "선생님이 내 답에 단 색과 메모입니다. 답을 고치면 위치를 다시 찾습니다(못 찾으면 '원문 수정됨')." })}</div>
       </div></div>
     </div>

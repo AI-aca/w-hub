@@ -274,6 +274,11 @@ test("좁은 화면(390px): 편집창 한 칸 · 옆으로 밀리지 않음", as
   expect(b!.y, "오른쪽 칸이 아래로").toBeGreaterThan(a!.y + a!.height - 1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "옆으로 밀리지 않음").toBe(true);
   await shot(page, "06_편집창_390");
+  // 지적 2(PR #111 검수): 뷰어 머리 아래 '… · 2026-12-12 (토) 기준' 의 날짜가 390px 에서 가운데 꺾이지 않음(표_꺾임 0건)
+  await page.goto(`${edUrl()}/view`);
+  await expect(page.locator(".ev-meta")).toBeVisible();
+  await clean(page, "뷰어 390");
+  await shot(page, "07_뷰어_390");
   sql(`update core.workspace_areas set ready = false where area = 'admission'`);
 });
 

@@ -6,7 +6,7 @@
 //   주소: #/<작업공간>/admission/<학생 id>/interview/<등록 줄 번호>
 import { html, nothing, type TemplateResult } from "lit-html";
 import { href } from "../../shared/core/route";
-import { ymd, ymdhm } from "../../shared/ui/ui";
+import { dt, ymd, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -48,7 +48,7 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
             ${annotsOf(k, q.title).length ? html`<span class="chip">첨삭 ${annotsOf(k, q.title).length}</span>` : nothing}</button>`)}</div></div>
         ${sel ? detail(k, sel) : nothing}
       </div>
-      <div class="note noprint" style="margin-top:8px">${ymdhm(s.created_at)}에 ${s.by_name || "관리자"}가 만들었습니다. 학생 답은 학생이 링크 화면에서 씁니다. 선생님 화면에서는 읽기만 합니다.</div>
+      <div class="note noprint" style="margin-top:8px">${dt(ymdhm(s.created_at))}에 ${s.by_name || "관리자"}가 만들었습니다. 학생 답은 학생이 링크 화면에서 씁니다. 선생님 화면에서는 읽기만 합니다.</div>
       ${printPage(d.student, d.target, k, qs)}`
       : html`<div class="card"><div class="empty">아직 만든 ${IQ_KO[k]} 기반 예상질문이 없습니다(미생성).${can(app, "admission", "admin") ? " 위 [만들기]를 누르면 AI 가 만듭니다." : " 관리 권한이 있는 선생님이 만들 수 있습니다."}</div></div>`}
   </div>`;
@@ -83,7 +83,7 @@ function detail(k: IqKind, q: IqQ): TemplateResult {
     <div class="iq-sec"><b>🗣️ 면접 질문</b><div class="iq-txt">${q.mainQuestion || "내용 없음"}</div></div>
     <div class="iq-sec"><b>🎯 출제 의도</b><div class="iq-txt">${q.intention || "내용 없음"}</div></div>
     ${q.tailQuestions.length ? html`<div class="iq-sec"><b>🔗 꼬리 질문</b><ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul></div>` : nothing}
-    <div class="iq-sec iq-ans"><b>✍️ 학생 답</b>${a?.answer.trim() ? html`<span class="note"> ${ymdhm(a.updated_at)} 저장</span><div class="iq-txt">${a.answer}</div>`
+    <div class="iq-sec iq-ans"><b>✍️ 학생 답</b>${a?.answer.trim() ? html`<span class="note"> ${dt(ymdhm(a.updated_at))} 저장</span><div class="iq-txt">${a.answer}</div>`
       : html`<div class="note">학생이 아직 답을 쓰지 않았습니다.</div>`}
       ${annotRead(a?.answer ?? "", annotsOf(k, q.title), "", { note: "학생 답에 단 색과 메모입니다." })}</div>
   </div></div>`;
@@ -93,7 +93,7 @@ function detail(k: IqKind, q: IqQ): TemplateResult {
 function printPage(st: { name: string; name_no: number }, target: string, k: IqKind, qs: IqQ[]): TemplateResult {
   return html`<div class="iq-print" aria-hidden="true">
     <h1>${label(st)} 학생 ${IQ_KO[k]} 기반 예상 면접 질문</h1>
-    <div class="iq-pm">지원학교 ${target || "미정"} · ${ymd(new Date().toISOString())} 기준</div>
+    <div class="iq-pm">지원학교 ${target || "미정"} · ${dt(ymd(new Date().toISOString()))} 기준</div>
     <div class="tbox"><table><thead><tr><th>질문</th><th>학생 답</th></tr></thead><tbody>
       ${qs.map((q) => html`<tr><td><b>${q.title}</b><div>${q.mainQuestion}</div>${q.tailQuestions.length ? html`<ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul>` : nothing}</td>
         <td>${answerOf(k, q.title)?.answer || ""}</td></tr>`)}

@@ -6,7 +6,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { href } from "../../shared/core/route";
-import { ask, errMsg, openDialog, toast, ymdhm } from "../../shared/ui/ui";
+import { ask, dt, errMsg, openDialog, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -64,7 +64,7 @@ function callouts(app: App, open: boolean): TemplateResult {
   return html`
     ${!open ? html`<div class="callout al-in" role="status">입시 관리를 끝낸 학생이거나 보관한 학생입니다. 글은 볼 수만 있습니다(다시 관리하면 고칠 수 있습니다).</div>` : nothing}
     ${p.essay_teacher_lock ? html`<div class="callout al-in" role="status"><b>선생님 잠금 중</b> — 학생은 읽기만 할 수 있고 저장·최종 제출을 할 수 없습니다. 선생님은 고칠 수 있습니다.
-      ${p.essay_locked_at ? html`<span class="note">(${ymdhm(p.essay_locked_at)})</span>` : nothing}${p.essay_lock_note ? html`<div class="note" style="white-space:pre-wrap;margin-top:4px">메모: ${p.essay_lock_note}</div>` : nothing}</div>` : nothing}
+      ${p.essay_locked_at ? html`<span class="note">(${dt(ymdhm(p.essay_locked_at))})</span>` : nothing}${p.essay_lock_note ? html`<div class="note" style="white-space:pre-wrap;margin-top:4px">메모: ${p.essay_lock_note}</div>` : nothing}</div>` : nothing}
     ${p.essay_status === "최종제출" ? html`<div class="callout al-in" role="status">학생이 최종 제출했습니다. 학생은 더 고칠 수 없습니다${can(app, "admission", "admin") ? "(고치게 하려면 [최종 제출 반려])" : ""}. 선생님은 고칠 수 있습니다.</div>` : nothing}
     ${dirty() ? html`<div class="callout al-in" role="status">저장하지 않은 고친 글이 있습니다. [저장하기]를 눌러야 학생에게 보입니다.</div>` : nothing}`;
 }

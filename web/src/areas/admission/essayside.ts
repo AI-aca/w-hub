@@ -4,7 +4,7 @@
 //   첨삭은 학생 글에 색을 칠한 미리 보기(아래)와 목록으로 보인다(원본은 쓰는 칸 위에 겹쳐 칠함 — 52번 4-9 일부러 다름).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { ask, errMsg, openDialog, toast, ymdhm } from "../../shared/ui/ui";
+import { ask, dt, errMsg, openDialog, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { type AiKind, type Annot, changed, E, fbOf, fbText, type Item, load, save, startAi, SPLIT, toSave } from "./essaystate";
 import { md } from "./mdview";
@@ -35,7 +35,7 @@ function fbPane(app: App, it: Item, canEdit: boolean): TemplateResult {
   return html`<p class="note" style="margin:8px 0">이 문항에 대한 선생님 피드백입니다. 학생 화면에 보입니다. [저장하기]를 눌러야 저장됩니다(비우기도 됩니다).</p>
     <textarea ${grow()} class="ps-ta" aria-label="문항별 선생님 피드백" ?readonly=${!canEdit} .value=${live(fbText(it.key))}
       @input=${(e: Event) => { E.fbs[it.key] = (e.target as HTMLTextAreaElement).value; app.redraw(); }}></textarea>
-    ${f ? html`<div class="note">마지막 저장 ${ymdhm(f.updated_at)}${f.by_name ? ` · ${f.by_name}` : ""}</div>` : nothing}`;
+    ${f ? html`<div class="note">마지막 저장 ${dt(ymdhm(f.updated_at))}${f.by_name ? ` · ${f.by_name}` : ""}</div>` : nothing}`;
 }
 
 function aiPane(app: App, it: Item, kind: AiKind, canEdit: boolean, admin: boolean): TemplateResult {
@@ -51,7 +51,7 @@ function aiPane(app: App, it: Item, kind: AiKind, canEdit: boolean, admin: boole
     </div>
     ${d.ai_ready ? nothing : html`<div class="note">AI 키가 아직 없어 쓸 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.</div>`}
     ${job ? html`<div class="callout al-in" role="status">${job.msg} 이 창을 닫아도 계속 만들어집니다.</div>` : nothing}
-    ${r ? html`<div class="ps-ai" aria-label=${`${what} 결과`}>${kind === "checklist" ? checklistView(r.body) : md(r.body)}<div class="note">${ymdhm(r.created_at)} 결과</div></div>`
+    ${r ? html`<div class="ps-ai" aria-label=${`${what} 결과`}>${kind === "checklist" ? checklistView(r.body) : md(r.body)}<div class="note">${dt(ymdhm(r.created_at))} 결과</div></div>`
       : job ? nothing : html`<div class="empty">아직 받은 결과가 없습니다.</div>`}`;
 }
 async function reset(app: App, kind: AiKind, it: Item, what: string): Promise<void> {

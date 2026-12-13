@@ -3,7 +3,7 @@
 //   PDF 는 브라우저 인쇄로 만든다(인쇄 창에서 'PDF로 저장'). 파일 이름 = [자소서] 이름(학교). 구글 연결 없음(원본은 화면 글을 그림으로 떠 PDF 파일을 바로 내려받았음 — 52번 4-9).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { href } from "../../shared/core/route";
-import { ymd } from "../../shared/ui/ui";
+import { dt, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { label } from "./state";
@@ -31,7 +31,7 @@ export function essayViewMain(app: App, sid: string, tid: number): TemplateResul
     ${dirty() ? html`<div class="callout al-in noprint" role="status">저장하지 않은 고친 글은 뷰어에 나오지 않습니다. 편집으로 돌아가 저장하세요.</div>` : nothing}
     <div class="ev-page">
       <h2 class="ev-title">${name} 학생의 자기소개서</h2>
-      <div class="ev-meta">지원학교 <b>${d.target || "미정"}</b> · 입시 ${d.school_year}학년도 · ${ymd(new Date().toISOString())} 기준</div>
+      <div class="ev-meta">지원학교 <b>${d.target || "미정"}</b> · 입시 ${d.school_year}학년도 · ${dt(ymd(new Date().toISOString()))} 기준</div>
       ${qs.length ? qs.map((q) => {
         const t = saved(`${d.target}|${q.label}`);
         const parts = q.details.length && t.includes(SPLIT) ? splitParts(t, q.details.length) : null;

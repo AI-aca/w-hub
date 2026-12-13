@@ -141,6 +141,28 @@ test("선생님 잠금: 안내와 메모 · 칸 읽기만 · 저장·제출 단�
   await call(request, "admEssayLock", { track_id: S.t, lock: false });
 });
 
+test("저장 중 연결 끊김: 쓰던 글·[저장 안 됨] 그대로 → 연결이 돌아오면 눌러서 다시 저장 → 저장됨·DB 반영", async ({ page }) => {
+  const TXT = "가상 끊김 뒤 다시 저장한 글입니다.";
+  await openStu(page);
+  await page.getByRole("button", { name: "본인 자소서 쓰기" }).click();
+  await page.getByLabel("자소서 글").fill(TXT);
+  const isApi = (u: URL) => u.href === API;
+  await page.route(isApi, (r) => r.abort());
+  await page.getByRole("button", { name: "저장하기" }).click();
+  await dlg(page, "자소서 저장").getByRole("button", { name: "저장" }).click();
+  const retry = page.getByRole("button", { name: "저장 안 됨, 눌러서 다시 시도" });
+  await expect(retry, "공용 저장 표시: 끊기면 저장 안 됨(다시 시도 단추)").toBeVisible();
+  await expect(page.getByLabel("자소서 글"), "쓰던 글은 칸에 그대로").toHaveValue(TXT);
+  await expect(page.getByRole("heading", { name: "가상링학생 학생의 자기소개서 편집 및 피드백" })).toBeVisible();
+  expect((await db`select count(*)::int as n from admission.essays where content = ${TXT}`)[0].n).toBe(0);
+  await shot(page, "05b_저장_끊김");
+  await page.unroute(isApi);
+  await retry.click();
+  await dlg(page, "자소서 저장").getByRole("button", { name: "저장" }).click();
+  await expect(page.locator(".ps-top .savest")).toHaveText("저장됨");
+  expect((await db`select writer from admission.essays where track_id = ${S.t} and content = ${TXT}`).map((r) => r.writer)).toEqual(["학생"]);
+});
+
 test("최종 제출: 빈 문항이면 거부 → 두 번 확인 → 먼저 저장하고 제출 → 읽기만 · 뷰어", async ({ page }) => {
   await openStu(page);
   await page.getByRole("button", { name: "본인 자소서 쓰기" }).click();
@@ -303,6 +325,11 @@ test("휴대폰 너비(390px): 첫 화면·쓰는 창·연습 창이 한 칸 · 
   expect(b!.y, "메모가 쓰는 칸 아래로").toBeGreaterThan(a!.y + a!.height - 1);
   expect(await wide(), "쓰는 창").toBe(true);
   await shot(page, "12_쓰는창_390");
+  await page.getByRole("button", { name: "← 닫기" }).click();
+  await page.getByRole("button", { name: "뷰어" }).click();
+  await expect(page.locator(".ev-meta")).toBeVisible();
+  await clean(page, "뷰어 390(날짜 가운데 꺾임 없음)");
+  await shot(page, "12b_뷰어_390");
   await page.getByRole("button", { name: "← 닫기" }).click();
   await nav(page, "예상질문 연습").click();
   await page.getByLabel("내 예상질문 연습").getByRole("button", { name: "연습하기" }).click();

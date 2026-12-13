@@ -4,7 +4,7 @@
 //   오른쪽: 학생 메모(쓰기·[메모 저장], 기준일) · [선생님 피드백(읽기만) | 항목별 체크리스트(읽기만, 기준일) | 첨삭 메모(읽기만)]
 //   학생은 AI 를 부르지 않는다(원본: 체크리스트 만들기 단추 숨김·AI 도움받기 탭 막힘). 잠금·최종 제출이면 칸이 읽기 전용, 단추가 숨는다(서버도 거부).
 import { html, nothing, type TemplateResult } from "lit-html";
-import { ask, openDialog, ymdhm } from "../../shared/ui/ui";
+import { ask, dt, nw, openDialog, ymdhm } from "../../shared/ui/ui";
 import { checklistView } from "./checklist";
 import { redraw } from "./studentpage";
 import { blank, canWrite, changed, closePage, count, cur, dirty, type Item, items, limitOf, name, P, type Resp, save, saved, saveMemo, SPLIT, splitParts, submit, text, toSave } from "./stuessay";
@@ -14,7 +14,7 @@ import { live } from "lit-html/directives/live.js";
 import { annotRead } from "./annot_layout";
 
 const k2 = (s: string, l: string) => `${s}|${l}`;
-const yymmdd = (v: string) => ymdhm(v).replace(/^\d{2}(\d{2})/, "$1");
+const yymmdd = (v: string) => nw(ymdhm(v).replace(/^\d{2}(\d{2})/, "$1")); // 짧은 날짜+시각은 통째로 한 줄(화면_기준 4-3)
 
 export function editPage(d: Resp): TemplateResult {
   const it = cur(), w = canWrite(), p = d.profile;
@@ -87,7 +87,7 @@ function side(d: Resp, it: Item): TemplateResult {
 
 function feedback(d: Resp, it: Item): TemplateResult {
   const f = d.feedback.find((x) => k2(x.school_name, x.question_label) === it.key);
-  return f ? html`<div class="ps-read stu-fb" aria-label="문항별 선생님 피드백">${f.feedback}</div><div class="note">${ymdhm(f.updated_at)} 저장</div>`
+  return f ? html`<div class="ps-read stu-fb" aria-label="문항별 선생님 피드백">${f.feedback}</div><div class="note">${dt(ymdhm(f.updated_at))} 저장</div>`
     : html`<div class="empty stu-lockbox">🔒 선생님 문항별 피드백 조회 전용 영역입니다. 학생은 수정할 수 없습니다.</div>`;
 }
 function checklist(d: Resp, it: Item): TemplateResult {
