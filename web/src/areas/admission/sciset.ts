@@ -4,8 +4,11 @@
 //      원본은 설정 전체를 한 번에 저장했다. W-HUB 는 학교 하나씩 저장하고, 그 사이 다른 사람이 저장했으면 막는다(52번 4-8 S-10).
 //      항목명을 바꾸거나 뺀 문항이 있으면 저장 전에 알린다(학생이 쓴 글은 항목명으로 이어지므로).
 //   ② 문자 추가 안내(원본 설정 탭 1의 '문자 추가 안내' + [설정 저장]): 배포용 문자 가운데 들어가는 글(1000자). 미리 보기는 가상 이름·주소로.
+//   저장 표시: 설정 화면 머리의 공용 saveState 하나를 settings.ts 와 같이 쓴다(SV). 문자 안내는 읽은 시각(base_at)을 보내 그새 다른 선생님이 저장했으면(409) 덮어쓰지 않는다.
 import { html, nothing, type TemplateResult } from "lit-html";
-import { api } from "../../shared/core/api";
+import { live } from "lit-html/directives/live.js";
+import { api, ApiError } from "../../shared/core/api";
+import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import { ask, dtcell, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { smsText } from "./sciwords";
@@ -14,11 +17,17 @@ import { grow } from "../../shared/ui/textbox";
 interface Detail { title: string; limit_chars: number | null }
 interface Question { label: string; content: string; limit_chars: number | null; details: Detail[] }
 interface School { id: number; school_name: string; school_year: number | null; include_spaces: boolean; sort: number; ver: number; updated_at: string; by_name: string; questions: Question[] }
-interface Resp { schools: School[]; sms_notice: string; sms_max: number }
+interface Resp { schools: School[]; sms_notice: string; sms_max: number; updated_at: string | null }
 /** 고치는 중인 학교(글자 칸은 문자열로) */
 interface Edit { id: number | null; ver: number; name: string; year: string; spaces: boolean; qs: { label: string; content: string; limit: string; details: { title: string; limit: string }[] }[]; old: string[] }
 
-const Q = { ws: "", data: null as Resp | null, err: "", loading: false, year: "all", edit: null as Edit | null, busy: false, msg: "", notice: "", nBusy: false, nMsg: "" };
+const Q = { ws: "", data: null as Resp | null, err: "", loading: false, year: "all", edit: null as Edit | null, busy: false, msg: "", notice: "", nBusy: false, nMsg: "", nBad: false };
+/** 설정 화면 저장 표시(머리 오른쪽 끝, 화면_기준 4-5): 마지막으로 누른 저장의 결과 */
+export const SV = { st: "" as SaveSt, msg: "" };
+export const setSaveState = () => saveState(SV.st, { detail: SV.msg });
+export const svSet = (st: SaveSt, msg = "") => { SV.st = st; SV.msg = msg; };
+/** 서버가 거절한 저장인지(권한 403 · 다른 사람이 먼저 고침 409) — 이때는 화면 값을 서버 값으로 되돌린다 */
+export const rejected = (e: unknown) => e instanceof ApiError && (e.status === 403 || e.status === 409);
 const lim = (v: number | null) => (v == null ? "" : String(v));
 const num = (v: string) => (v.trim() === "" ? null : Number(v));
 
@@ -42,10 +51,10 @@ function essayCard(app: App): TemplateResult {
   const list = all.filter((s) => Q.year === "all" || (Q.year === "base" ? s.school_year == null : String(s.school_year) === Q.year));
   const tab = (v: string, l: string) => html`<button role="tab" aria-selected=${Q.year === v ? "true" : "false"} class=${Q.year === v ? "on" : ""} @click=${() => { Q.year = v; app.redraw(); }}>${l}</button>`;
   return html`<div class="card" aria-label="과학고별 자소서 문항 및 글자수"><div class="cb">
-    <h2 style="font-size:16px;margin:0 0 6px">과학고별 자소서 문항 및 글자수</h2>
+    <h2 style="font-size:14px;margin:0 0 6px">과학고별 자소서 문항 및 글자수</h2>
     <p class="note" style="margin:0 0 8px">학교마다 자소서 문항을 정합니다. 적용 학년도를 비우면 모든 학년도에 쓰는 기본 문항입니다. 학교 이름은 학생 현황의 지원학교 고르기에도 쓰입니다.</p>
     <div class="seg" role="tablist" aria-label="적용 학년도 거르기" style="margin-bottom:8px">${tab("all", "전체")}${tab("base", "기본(모든 학년도)")}${years.map((y) => tab(String(y), `${y}학년도`))}</div>
-    <div class="tbox" style="overflow:auto"><table class="t"><thead><tr><th>과학고명</th><th>적용 학년도</th><th>공백</th><th>문항</th><th>고친 때</th><th></th></tr></thead>
+    <div class="tbox"><table class="t"><thead><tr><th>과학고명</th><th>적용 학년도</th><th>공백</th><th>문항</th><th>고친 때</th><th></th></tr></thead>
       <tbody>${list.length ? list.map((s) => html`<tr><td><b>${s.school_name}</b></td><td>${s.school_year ?? "기본"}</td><td>${s.include_spaces ? "포함" : "제외"}</td>
         <td>${s.questions.length}개</td><td>${dtcell(s.updated_at)}${s.by_name ? html` <span class="note">${s.by_name}</span>` : nothing}</td>
         <td style="white-space:nowrap"><button class="btn sm" aria-label=${`${s.school_name} ${s.school_year ?? "기본"} 고치기`} ?disabled=${Q.busy} @click=${() => openEdit(app, s)}>고치기</button>
@@ -97,14 +106,14 @@ async function save(app: App): Promise<void> {
   const labels = e.qs.map((q) => q.label.trim().replace(/\s+/g, " "));
   const gone = e.old.filter((l) => !labels.includes(l));
   if (gone.length && !await ask("항목명 확인", `항목명이 바뀌거나 빠진 문항이 있습니다: ${gone.join(", ")}\n학생이 이미 쓴 자소서는 옛 항목명에 남고, 새 항목명에는 이어지지 않습니다. 저장할까요?`, "저장")) return;
-  Q.busy = true; Q.msg = ""; app.redraw();
+  Q.busy = true; Q.msg = ""; svSet("saving"); app.redraw();
   try {
     await api("admEssaySchoolSave", {
       ...(e.id ? { id: e.id, ver: e.ver } : {}), school_name: e.name, school_year: e.year.trim() === "" ? null : Number(e.year), include_spaces: e.spaces,
       questions: e.qs.map((q) => ({ label: q.label, content: q.content, limit_chars: num(q.limit), details: q.details.map((d) => ({ title: d.title, limit_chars: num(d.limit) })) })),
     });
-    toast("자소서 문항을 저장했습니다.", "ok"); Q.edit = null; await load(app);
-  } catch (err) { Q.msg = errMsg(err); }
+    toast("자소서 문항을 저장했습니다.", "ok"); svSet("saved", "자소서 문항을 저장했습니다."); Q.edit = null; await load(app);
+  } catch (err) { Q.msg = errMsg(err); svSet("failed", Q.msg); }
   Q.busy = false; app.redraw();
 }
 async function remove(app: App, s: School): Promise<void> {
@@ -117,16 +126,28 @@ async function remove(app: App, s: School): Promise<void> {
 function smsCard(app: App): TemplateResult {
   const max = Q.data!.sms_max;
   return html`<div class="card" aria-label="문자 추가 안내"><div class="cb" style="display:grid;gap:8px">
-    <h2 style="font-size:16px;margin:0">문자 추가 안내</h2>
+    <h2 style="font-size:14px;margin:0">문자 추가 안내</h2>
     <p class="note" style="margin:0">학생 현황의 [문자] 단추로 복사하는 배포용 문자 가운데에 들어가는 글입니다. 비우면 그 줄은 빠집니다.</p>
-    <textarea ${grow()} aria-label="문자 추가 안내" maxlength=${max} .value=${Q.notice} @input=${(e: Event) => { Q.notice = (e.target as HTMLTextAreaElement).value; app.redraw(); }}></textarea>
+    <textarea ${grow()} aria-label="문자 추가 안내" maxlength=${max} .value=${live(Q.notice)} @input=${(e: Event) => { Q.notice = (e.target as HTMLTextAreaElement).value; app.redraw(); }}></textarea>
     <div class="note">${Q.notice.length} / ${max}자</div>
     <details><summary class="note">문자 미리 보기(가상 이름·주소)</summary><pre style="white-space:pre-wrap;font:inherit;margin:6px 0 0">${smsText("센터", "학생", "https://…?student=…", Q.notice)}</pre></details>
-    ${Q.nMsg ? html`<div class="note" role="status">${Q.nMsg}</div>` : nothing}
-    <div><button class="btn" ?disabled=${Q.nBusy} @click=${async () => {
-      Q.nBusy = true; Q.nMsg = ""; app.redraw();
-      try { Q.notice = (await api<{ notice: string }>("admSmsNoticeSave", { notice: Q.notice })).notice; Q.data!.sms_notice = Q.notice; Q.nMsg = "저장했습니다."; } catch (e) { Q.nMsg = errMsg(e); }
-      Q.nBusy = false; app.redraw();
-    }}>설정 저장</button></div>
+    ${Q.nMsg ? html`<div class=${Q.nBad ? "callout al-in" : "note"} role=${Q.nBad ? "alert" : "status"}>${Q.nMsg}</div>` : nothing}
+    <div><button class="btn" ?disabled=${Q.nBusy} @click=${() => saveNotice(app)}>설정 저장</button></div>
   </div></div>`;
+}
+/** 문자 안내 저장(SV5): 읽은 시각(base_at, 아직 저장한 적 없으면 빈 글자)을 보낸다. 거절(403·409)되면 서버 글을 다시 읽어 칸을 되돌리고 알린다 */
+async function saveNotice(app: App): Promise<void> {
+  Q.nBusy = true; Q.nMsg = ""; Q.nBad = false; svSet("saving"); app.redraw();
+  try {
+    const r = await api<{ notice: string; updated_at: string }>("admSmsNoticeSave", { notice: Q.notice, base_at: Q.data!.updated_at ?? "" });
+    Q.notice = r.notice; Q.data!.sms_notice = r.notice; Q.data!.updated_at = r.updated_at; Q.nMsg = "저장했습니다."; svSet("saved", "문자 추가 안내를 저장했습니다.");
+  } catch (e) {
+    svSet("failed", errMsg(e)); Q.nBad = true;
+    if (rejected(e)) {
+      Q.notice = Q.data!.sms_notice; // 먼저 마지막으로 받은 서버 글로(다시 읽기도 막혀도 거절된 글이 칸에 남지 않게)
+      if ((e as ApiError).status === 409) await load(app); // 권한이 빠진(403) 때는 다시 읽어도 막히므로 되돌리기만
+      Q.nMsg = (e as ApiError).status === 409 ? "다른 선생님이 문자 추가 안내를 먼저 고쳤습니다. 덮어쓰지 않고 최신 글을 다시 불러왔습니다. 확인한 뒤 다시 저장하세요." : errMsg(e);
+    } else Q.nMsg = errMsg(e);
+  }
+  Q.nBusy = false; app.redraw();
 }

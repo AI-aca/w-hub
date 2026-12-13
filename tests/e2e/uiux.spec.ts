@@ -141,6 +141,16 @@ test("준비: 영역 켜기(시험에서만)·계정 3종·수업·모의고사�
     (${e1}, '${S.ids[4]}', ${song}, ${sid("가상고")}, '고1', 98, '특강신청', '', 'owner@test.kr')`);
   // 세 구분(영재학교·과학고 + 실전특강 + 내신)을 가진 학생 하나: 입시 ${year + 2}학년도 관리 → 올해 왼쪽 명단에 칩 셋(검수 낮음: 줄바꿈 확인)
   sql(`insert into people.student_tracks (student_id, track, school_year, status) values ('${S.ids[1]}', 'sci', ${year + 2}, 'active')`);
+  // 입시(6-C): 위 학생의 지원학교 문항 둘 · 입시 정보 · 학생 링크 · 가상 예상질문 → 입시 상세·자소서·예상질문·학생 링크 화면 점검(모두 지어낸 자료)
+  await call(request, "admEssaySchoolSave", { school_name: "가상점검과고", school_year: null, include_spaces: true, questions: [
+    { label: "가상 동기", content: "가상 지원 동기 문항입니다.", limit_chars: 100, details: [] }, { label: "가상 탐구", content: "가상 탐구 문항입니다.", limit_chars: 100, details: [] }] });
+  S.adm = S.ids[1];
+  S.admT = ((await call(request, "admList", { school_year: year + 2 })).rows as J[]).find((r) => r.student_id === S.adm).track_id;
+  await call(request, "admProfileSave", { track_id: S.admT, ver: 0, target_school: "가상점검과고", math_teacher: "가상수학", science_teacher: "가상과학" });
+  S.admLink = (await call(request, "admLink", { track_id: S.admT })).token;
+  const iq = JSON.stringify([1, 2].map((i) => ({ qNum: String(i), mainCategory: "가상 대분류", subCategory: `가상 중분류 ${i}`, subTitle: `가상 소제목 ${i}`,
+    mainQuestion: `가상 면접 질문 ${i} 입니다?`, intention: `가상 출제 의도 ${i}`, tailQuestions: [`가상 꼬리 질문 ${i}`] })));
+  sql(`insert into admission.interviews (track_id, kind, questions_json, model, created_by) values (${S.admT}, 'ps', '${iq}'::jsonb, 'test-model', 'owner@test.kr')`);
   // 문항 분석: 선택 목록 + 가상중 2학년 1학기 중간 문항 3개
   for (const [kind, names] of [["form", ["객관식", "서술형"]], ["qtype", ["계산", "추론", "개념"]], ["difficulty", ["상", "중", "하"]],
     ["unit", ["[중2] 수와 식 (22개정)", "[중2] 일차함수 (22개정)"]]] as [string, string[]][]) await call(request, "anaCodesSave", { kind, subject: "수학", level: "중", names });
@@ -200,6 +210,11 @@ const SCREENS: Screen[] = [
   ...["users", "org", "logs"].map((k, i) => ({ key: `6${i}_관리_${k}`, path: () => `/#/weiz/admin/${k}` })),
   // 입시(영재학교·과학고, 운영에서는 숨김 — 이 시험 DB 에서만 켬): 왼쪽 화면 목록 6개(6-2 ⑤)
   ...["", "bulk", "exemplars", "materials", "settings", "guide"].map((k, i) => ({ key: `8${i}_입시_${k || "list"}`, path: () => `/#/weiz/admission${k ? "/" + k : ""}` })),
+  // 입시 한 학생(6-C): 상세 · 자소서 편집창 · 예상질문 · 학생 링크 화면(로그인 없이 여는 화면 — 로그인한 채로 열어도 같은 화면)
+  { key: "86_입시_상세", path: () => `/#/weiz/admission/${S.adm}` },
+  { key: "87_입시_자소서", path: () => `/#/weiz/admission/${S.adm}/essay/${S.admT}` },
+  { key: "88_입시_예상질문", path: () => `/#/weiz/admission/${S.adm}/interview/${S.admT}` },
+  { key: "89_입시_학생링크", path: () => `/?student=${encodeURIComponent(S.admLink)}` },
   { key: "70_작업공간 B_홈", path: () => "/#/yonsei/home" },
   { key: "71_작업공간 B_학생", path: () => "/#/yonsei/students" },
   { key: "72_작업공간 B_내신", path: () => "/#/yonsei/naesin/input" },
