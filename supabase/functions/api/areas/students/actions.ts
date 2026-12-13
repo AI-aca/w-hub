@@ -369,7 +369,7 @@ export default [
       }
       await log(tx, me.email, archived ? "학생 보관" : "학생 복원",
         { id: s.id, name: s.name, ...(linksClosed ? { links_closed: linksClosed } : {}), ...(leftClasses ? { left_classes: leftClasses } : {}) }, ws, "students");
-      return { ok: true, ...(archived && leaveClasses ? { left_classes: leftClasses } : {}) };
+      return { ok: true, ...(linksClosed ? { links_closed: linksClosed } : {}), ...(archived && leaveClasses ? { left_classes: leftClasses } : {}) };
     },
   }),
   // 학생 한 명 화면의 [성적]·[실전특강]·[입시] 탭 조회(records.ts). handler.ts 를 고치지 않으려고 여기서 같이 내보낸다(내신 results.ts 와 같은 방식)

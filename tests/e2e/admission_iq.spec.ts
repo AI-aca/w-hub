@@ -267,6 +267,24 @@ test("6-14 답 첨삭(관리): 문장 골라 색·메모 달기 · 목록·칩·
   await expect(notes.locator(".ps-alist li")).toHaveCount(1);
   expect((await annRows()).map((r) => [r.quote, r.color, r.memo, r.ver])).toEqual([["지어낸 답", "blue", "가상 다른 선생님 메모", 3]]);
   expect((await db`select answer from admission.interview_answers where track_id = ${S.tA} and kind = 'ps'`).map((r) => r.answer)).toEqual([ANS]);
+  // PR #115 검수 낮음 2: 질문 1 에서 '학생이'를 고른 뒤 질문 2 로 옮겨 같은 글 '학생이'를 고르면 [색·메모 달기]가 다시 나옴(문장만 견주어 다시 그리지 않던 것)
+  const T2 = "📝 Q2. [가상 대분류 - 가상 중분류 2] 가상 소제목 2";
+  await db`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${S.tA}, 'ps', ${T2}, '가상 학생이 쓴 둘째 답입니다.')`;
+  try {
+    await page.reload();
+    await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+    await pickIn(page, 3, 3);
+    await expect(d.locator(".iq-pick")).toContainText("“학생이”");
+    await list.locator(".iq-item").nth(1).click();
+    await expect(d.locator(".iq-read")).toHaveValue("가상 학생이 쓴 둘째 답입니다.");
+    await expect(page.getByRole("button", { name: "색·메모 달기" }), "다른 질문으로 옮기면 고른 문장은 숨김").toHaveCount(0);
+    // 끌어 고르기 한 번(앞의 pickIn 처럼 따로 누르지 않음 — 누르면 고른 것이 먼저 비워져 옛 잘못이 드러나지 않는다)
+    await d.locator(".iq-read").evaluate((t: HTMLTextAreaElement) => { t.focus(); t.setSelectionRange(3, 6); t.dispatchEvent(new MouseEvent("mouseup", { bubbles: true })); });
+    await expect(d.locator(".iq-pick")).toContainText("“학생이”");
+    await expect(page.getByRole("button", { name: "색·메모 달기" }), "같은 글이라도 다른 질문에서 고르면 다시 나옴").toHaveCount(1);
+  } finally {
+    await db`delete from admission.interview_answers where track_id = ${S.tA} and question_title = ${T2}`;
+  }
   // 열람: 칩·색칠·목록은 보이고, 고르기·수정·삭제는 없음
   const p2 = await browser.newPage();
   await p2.setViewportSize({ width: 1440, height: 900 });
@@ -276,6 +294,11 @@ test("6-14 답 첨삭(관리): 문장 골라 색·메모 달기 · 목록·칩·
   await expect(p2.getByLabel("첨삭 메모")).toContainText("가상 다른 선생님 메모");
   for (const b of ["수정", "삭제", "색·메모 달기"]) await expect(p2.getByRole("button", { name: b, exact: true })).toHaveCount(0);
   await expect(p2.locator(".iq-read")).toHaveCount(0);
+  // PR #115 검수 낮음 1: 열람은 고르는 칸이 없으니 목록의 문장도 누르는 단추가 아님 — 눌러도 '원문 수정됨' 알림이 뜨지 않음
+  const vn = p2.getByLabel("첨삭 메모");
+  await expect(vn.locator(".iq-qbtn")).toHaveCount(0);
+  await vn.locator(".ps-alist li .ps-q").first().click();
+  await expect(p2.locator("#toasts"), "원문이 그대로인데 '원문 수정됨'으로 잘못 알리지 않음").not.toContainText("원문 수정됨");
   await clean(p2, "6-14 첨삭(열람)");
   await p2.close();
 });

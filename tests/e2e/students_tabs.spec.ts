@@ -329,7 +329,11 @@ test("보관: 수강 중인 실전특강 반 목록을 보이고 '함께 빼기'
   await chk.check();
   for (const [w, h] of [[1440, 900], [1280, 800], [390, 844]]) { await page.setViewportSize({ width: w, height: h }); await shot(page, `5a_09_보관창_${w}`); }
   await page.setViewportSize({ width: 1360, height: 860 });
+  // 열린 자소서 링크 1개 → 보관 알림에 막은 링크 수(서버 links_closed)
+  const tr = (await call(request, "admEssayList")).rows.find((r: J) => r.name === "탭가").track_id;
+  await call(request, "admLink", { track_id: tr });
   await page.getByRole("dialog").getByRole("button", { name: "보관", exact: true }).click();
+  await expect(page.locator(".toast.ok")).toContainText("학생 자소서 링크 1개를 닫았습니다");
   await expect(page.locator(".toast.ok")).toContainText("실전특강 반 1곳에서 뺐습니다");
   await expect(page.locator(".head")).toContainText("보관됨");
   const e = (await call(request, "rosterList", { course_id: I.course })).rows.find((r: J) => r.student_id === I.탭가);
