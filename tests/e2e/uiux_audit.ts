@@ -12,6 +12,10 @@ export type Finding = { rule: string; sig: string; n: number; sample: string };
 /** wide=true(uiux.spec 전체 점검)일 때만 규격_높이·규격_글자·영어_낱말을 본다 — 아직 다시 만들지 않은 화면이 많아 기준 파일로 세고 줄여 간다.
  *  화면마다의 시험(clean)은 늘 0건이어야 하는 규칙만 본다. */
 export async function audit(page: Page, wide = false): Promise<{ findings: Finding[]; texts: Record<string, string[]> }> {
+  // 끝이 있는 움직임(창 열림 등)이 끝난 뒤에 잰다 — 여는 중(0.98배)에 재면 24px 칸이 23.5px 로 나온다. 끝없는 것(불러오는 중 글자)은 기다리지 않는다
+  //   스크롤에 묶인 움직임(위 메뉴 흐림)은 시계로 끝나지 않으므로 문서 시계 것만, 그래도 1초까지만
+  await page.evaluate(() => Promise.race([new Promise((r) => setTimeout(r, 1000)), Promise.all(document.getAnimations()
+    .filter((x) => x.timeline === document.timeline && x.effect?.getComputedTiming().iterations !== Infinity).map((x) => x.finished.catch(() => undefined)))]));
   return await page.evaluate((wide) => {
     const out = new Map<string, { rule: string; sig: string; n: number; sample: string }>();
     const vis = (el: Element) => {
