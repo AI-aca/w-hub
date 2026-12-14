@@ -87,6 +87,10 @@ textarea.ta{min-height:34px;max-height:50vh;overflow-y:hidden;line-height:1.7}
 /* 위 띠 = 남색 한 가지 색(덧붙임 6: 기울기·큰 머리 띠는 가져오지 않음). 글자는 흰색·옅은 흰색, 켜진 메뉴만 흰 글자 + 금색 밑줄. 내 계정 창(.pop)은 흰 바탕 그대로 */
 .top{background:var(--brand);border-bottom-color:var(--brand);color:var(--on-brand)}
 .top .logo{color:var(--on-brand)} .top .logo i{background:var(--gold-on-brand);color:var(--brand)}
+/* 로고 자리(화면_기준 4-9): 받은 비율 그대로 크기만 맞춘다(자르기·다시 칠하기 없음). 가로로 긴 것·세로로 긴 것 모두 자리에서 넘치지 않게 */
+.top .logo img.brand-top{display:block;height:auto;width:auto;max-height:30px;max-width:120px;object-fit:contain}
+.gate-logos{display:flex;align-items:center;justify-content:center;gap:var(--sp-5);flex-wrap:wrap}
+img.brand-doc{display:block;width:auto;height:auto;max-height:64px;max-width:220px;object-fit:contain}
 .top .ws{background:var(--on-brand-raise)} .top .ws button{color:var(--on-brand-2)} .top .ws button.on{background:var(--panel);color:var(--brand)}
 .top .menu a{color:var(--on-brand-2)} .top .menu a:hover,.top .menu a.on{color:var(--on-brand)}
 .top .me>button{color:var(--on-brand)} .top .me>button i{background:var(--on-brand-raise);color:var(--on-brand)}

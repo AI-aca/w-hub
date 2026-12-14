@@ -8,6 +8,10 @@ import { href } from "../shared/core/route";
 import { icon, navItem } from "../shared/ui/icons";
 import { myPerms } from "../areas/home/myperm";
 import type { App, View } from "./app";
+import { logo } from "../shared/core/brand";
+
+/** 위 띠 왼쪽 로고(작업공간의 top 자리, 남색 바탕 위). 없으면 글자 표시 W — 옆의 'W-HUB' 글자는 늘 둔다 */
+const topLogo = (ws: string) => { const l = logo(ws, "top"); return l ? html`<img class="brand-top" src=${l.url} alt="" width=${l.w} height=${l.h}>` : html`<i>W</i>`; };
 
 /** 이 사람이 이 작업공간에서 볼 수 있는 메뉴: 권한이 있고 완성된(ready) 영역이 하나라도 있는 메뉴만(만들지 않은 것은 섞어 보이지 않는다) */
 export function visibleMenus(app: App): MenuDef[] {
@@ -70,7 +74,7 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
   const folded = narrow ? !narrowOpen : mini;
   return html`
   <header class="top">
-    <a class="logo" href=${href(app.ws, "home")}><i>W</i>W-HUB</a>
+    <a class="logo" href=${href(app.ws, "home")}>${topLogo(app.ws)}W-HUB</a>
     ${wss.length > 1 ? html`<div class="ws ws-switch" role="tablist">${wss.map((w) => html`
       <button role="tab" class=${w.id === app.ws ? "on" : ""} aria-selected=${w.id === app.ws}
         @click=${() => { location.hash = href(w.id, "home"); }}>${w.name}</button>`)}</div>`

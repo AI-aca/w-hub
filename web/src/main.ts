@@ -20,6 +20,7 @@ import { naesinMenu } from "./shell/naesin";
 import { admissionView } from "./areas/admission/view";
 import { studentBoot, studentLinkInUrl } from "./areas/admission/studentpage";
 import { dailyView } from "./areas/daily/view";
+import { applyIcon, loadBrand, onBrand } from "./shared/core/brand";
 
 const root = document.getElementById("app")!;
 // 위쪽 띠 메뉴 키 → 화면(shared/core/menu.ts 와 같은 키). 옛 메뉴 키(scores·analysis·calendar·bank)는 legacyRoute 가 새 자리로 옮긴다.
@@ -31,8 +32,10 @@ let app: App | null = null;
 
 /** 로그인 화면은 같은 상태면 한 번만 그린다(5-B 검수 L-1: 만료 알림·로그인 단추가 거듭 생기지 않게) */
 let gateKey = "";
+let lastGate: Parameters<typeof renderGate>[1] | null = null;
 function gate(st: Parameters<typeof renderGate>[1]): void {
   app = null;
+  lastGate = st;
   const k = JSON.stringify(st);
   if (k === gateKey) return;
   gateKey = k;
@@ -98,6 +101,7 @@ function drawNow(): void {
   if (r.menu === "home" && (app.route.menu !== "home" || app.ws !== r.ws)) resetHome();
   app.ws = r.ws; app.route = r; setCurrentWs(r.ws);
   document.body.classList.toggle("yonsei", r.ws === "yonsei");
+  applyIcon(r.ws);
   const allowed = visibleMenus(app).map((m) => m.key);
   // 못 여는 메뉴(권한 없음·없는 주소·준비 중)는 홈으로 말없이 보내지 않고 까닭과 갈 곳을 보인다(품질 97 재검수 X-2)
   if (!allowed.includes(r.menu) || !VIEWS[r.menu]) { render(layout(app, { main: menuDenied(app, r.menu) }, logout), root); return; }
@@ -123,6 +127,9 @@ async function boot(): Promise<void> {
   replayToasts();
   token.onChange(() => { if (!token.get()) stopLoops(); }); // 로그아웃·만료: 5초 확인·다시 보내기 등 주기 작업을 모두 멈춤
   window.addEventListener("hashchange", draw);
+  // 로고(로그인 없이 받음): 바뀌면 지금 화면을 다시 그린다 — 로그인 화면이면 로그인 화면을, 들어온 뒤면 위 띠를
+  onBrand(() => { if (app) draw(); else if (lastGate) { gateKey = ""; gate(lastGate); } });
+  void loadBrand();
   try {
     clientId = (await api<{ google_client_id: string }>("config")).google_client_id;
   } catch (e) { gate({ kind: "error", msg: errMsg(e) }); return; }

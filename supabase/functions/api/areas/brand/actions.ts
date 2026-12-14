@@ -1,0 +1,104 @@
+// 로고 자리(항목 117 넷째, docs/화면_기준.md 4-9): 작업공간마다 top(위 띠) · doc(밝은 바탕 큰 로고 — 로그인·출력물 머리) · icon(브라우저 탭).
+//   brandGet  — 로그인 없이(로그인 화면에도 로고가 뜬다). 로고 내용만 주고 다른 것은 아무것도 주지 않는다.
+//               have = { "작업공간/자리": 판 } 을 받으면 판이 같은 것은 내용을 빼고 판만 준다(브라우저가 기억한 것을 다시 받지 않게).
+//   brandSave · brandClear — 원장만(관리 메뉴), 변경 기록(core.audit_log)에 남김.
+// 받는 종류는 PNG·WebP 둘 — 이름이 아니라 파일 머리 바이트로 본다(SVG·다른 종류는 거절). 크기는 400KB 까지.
+import type { Tx } from "../../lib/db.ts";
+import { log } from "../../lib/audit.ts";
+import { defineAction } from "../../lib/registry.ts";
+import { fail, str } from "../../lib/util.ts";
+
+type B = Record<string, unknown>;
+export const SLOTS = ["top", "doc", "icon"] as const;
+export const MAX_BYTES = 400 * 1024;
+const SLOT_KO: Record<string, string> = { top: "위 띠", doc: "큰 로고", icon: "탭 그림" };
+
+async function wsOf(tx: Tx, raw: unknown): Promise<string> {
+  const ws = typeof raw === "string" ? str(raw, 20) : "";
+  if (!ws) fail("작업공간이 없습니다.");
+  const [w] = await tx`select id from core.workspaces where id = ${ws}`;
+  if (!w) fail("없는 작업공간입니다.");
+  return ws;
+}
+function slotOf(raw: unknown): string {
+  const s = typeof raw === "string" ? raw : "";
+  if (!(SLOTS as readonly string[]).includes(s)) fail("로고 자리가 올바르지 않습니다.");
+  return s;
+}
+
+/** 파일 머리 바이트로 종류와 가로·세로를 읽는다. PNG·WebP 가 아니면 null */
+export function sniff(b: Uint8Array): { mime: "image/png" | "image/webp"; w: number; h: number } | null {
+  const u32be = (i: number) => ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0;
+  const ascii = (i: number, n: number) => String.fromCharCode(...b.subarray(i, i + n));
+  if (b.length >= 24 && b[0] === 0x89 && ascii(1, 3) === "PNG" && b[4] === 0x0d && b[5] === 0x0a && b[6] === 0x1a && b[7] === 0x0a && ascii(12, 4) === "IHDR") {
+    return { mime: "image/png", w: u32be(16), h: u32be(20) };
+  }
+  if (b.length >= 30 && ascii(0, 4) === "RIFF" && ascii(8, 4) === "WEBP") {
+    const kind = ascii(12, 4);
+    if (kind === "VP8X") return { mime: "image/webp", w: 1 + (b[24] | (b[25] << 8) | (b[26] << 16)), h: 1 + (b[27] | (b[28] << 8) | (b[29] << 16)) };
+    if (kind === "VP8L" && b[20] === 0x2f) {
+      const v = b[21] | (b[22] << 8) | (b[23] << 16) | (b[24] << 24);
+      return { mime: "image/webp", w: 1 + (v & 0x3fff), h: 1 + ((v >>> 14) & 0x3fff) };
+    }
+    if (kind === "VP8 " && b[23] === 0x9d && b[24] === 0x01 && b[25] === 0x2a) return { mime: "image/webp", w: (b[26] | (b[27] << 8)) & 0x3fff, h: (b[28] | (b[29] << 8)) & 0x3fff };
+  }
+  return null;
+}
+
+function decode(raw: unknown): Uint8Array {
+  const s = typeof raw === "string" ? raw.replace(/^data:[^,]*,/, "") : "";
+  if (!s || s.length > Math.ceil((MAX_BYTES * 4) / 3) + 8 || !/^[A-Za-z0-9+/]+={0,2}$/.test(s)) fail(`로고 파일은 PNG·WebP, ${MAX_BYTES / 1024}KB 까지입니다.`, 400, "brand_file");
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+export default [
+  defineAction({
+    name: "brandGet", who: "public",
+    run: async ({ tx, body }) => {
+      const have = body.have && typeof body.have === "object" && !Array.isArray(body.have) ? body.have as B : {};
+      const rows = await tx`select workspace_id, slot, mime, width, height, (extract(epoch from updated_at) * 1000)::bigint::text as v,
+                                   translate(encode(data, 'base64'), E'\n', '') as b64
+                            from core.brand_assets order by workspace_id, slot`;
+      return {
+        ok: true,
+        items: rows.map((r) => {
+          const key = `${r.workspace_id}/${r.slot}`;
+          const same = have[key] === r.v;
+          return { ws: r.workspace_id, slot: r.slot, v: r.v, mime: r.mime, w: r.width, h: r.height, ...(same ? {} : { b64: r.b64 }) };
+        }),
+      };
+    },
+  }),
+
+  defineAction({
+    name: "brandSave", who: "owner",
+    run: async ({ tx, body, me }) => {
+      const ws = await wsOf(tx, body.ws);
+      const slot = slotOf(body.slot);
+      const data = decode(body.data);
+      if (data.length > MAX_BYTES) fail(`로고 파일은 ${MAX_BYTES / 1024}KB 까지입니다(지금 ${Math.ceil(data.length / 1024)}KB).`, 400, "brand_size");
+      const k = sniff(data) ?? fail("로고는 PNG·WebP 그림만 받습니다(SVG·다른 종류는 받지 않음).", 400, "brand_type");
+      if (k.w < 1 || k.h < 1 || k.w > 4000 || k.h > 4000) fail("로고 그림의 가로·세로를 읽지 못했습니다. 다른 파일로 올려 주세요.", 400, "brand_type");
+      await tx`insert into core.brand_assets (workspace_id, slot, mime, data, width, height, updated_by)
+               values (${ws}, ${slot}, ${k.mime}, ${data}, ${k.w}, ${k.h}, ${me.email})
+               on conflict (workspace_id, slot) do update set mime = excluded.mime, data = excluded.data, width = excluded.width,
+                 height = excluded.height, updated_at = now(), updated_by = excluded.updated_by`;
+      await log(tx, me.email, "brandSave", { slot, slot_ko: SLOT_KO[slot], mime: k.mime, bytes: data.length, w: k.w, h: k.h }, ws);
+      return { ok: true };
+    },
+  }),
+
+  defineAction({
+    name: "brandClear", who: "owner",
+    run: async ({ tx, body, me }) => {
+      const ws = await wsOf(tx, body.ws);
+      const slot = slotOf(body.slot);
+      const gone = await tx`delete from core.brand_assets where workspace_id = ${ws} and slot = ${slot} returning slot`;
+      if (gone.length) await log(tx, me.email, "brandClear", { slot, slot_ko: SLOT_KO[slot] }, ws);
+      return { ok: true, cleared: gone.length > 0 };
+    },
+  }),
+];
