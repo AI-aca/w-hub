@@ -27,6 +27,9 @@
   --sh-1:0 1px 2px rgba(14,34,64,.08); --sh-pop:0 8px 24px rgba(14,34,64,.14); --sh-ring:0 0 0 3px var(--brand-soft);
   /* 겹침 순서: 표 머리 붙임 < 위 띠 < 떠 있는 창·메뉴 < 덮는 창 */
   --z-sticky:20; --z-top:30; --z-pop:40; --z-modal:90;
+  /* 움직임(뼈대 10절): 무엇이 어디서 나와 어디로 갔는지 알릴 때만. 시간 셋 + 가속 곡선 둘(나올 때 = 빠르게 시작해 천천히 멈춤, 들어갈 때 = 천천히 시작해 빠르게 사라짐).
+     입력 자리(성적 입력 표·첨삭 칸)에는 쓰지 않는다. 기기의 '움직임 줄이기'를 켜면 아래 규칙이 모두 끈다 */
+  --dur-fast:120ms; --dur-mid:200ms; --dur-slow:320ms; --ease-out:cubic-bezier(.2,.8,.2,1); --ease-in:cubic-bezier(.4,0,1,1);
   /* 그래프·점수 강조 공용 토큰(화면_기준 4-1) */
   --ch1:#8b7cff; --ch2:#45d4c8; --ch3:#f472b6; --ch4:#60a5fa; --ch5:#e6c27a;
   --ch6:#a3e635; --ch7:#fb923c; --ch8:#c084fc; --ch9:#2dd4bf; --ch10:#f87171;
@@ -38,6 +41,10 @@ body.yonsei{ --brand:#1e3a8a; --brand-soft:#e9eefb; --accent:#1e3a8a; --accent-s
   --brand-deep:#172e6e; --brand-tint:#f4f6fc; --brand-line:#c9d3ee; --point:var(--accent); --point-soft:var(--accent-soft);
   --gold:#1e3a8a; --pri-bg:#1e3a8a; --pri-bg2:#172e6e; --pri-fg:#fff; }
 *{box-sizing:border-box}
+/* 움직임 줄이기(prefers-reduced-motion): 시간으로 도는 움직임·옮겨 감을 모두 끈다(한곳). 위쪽 메뉴 끝 흐림은 시간이 아니라 밀기 위치로 도는 표시라 뺀다 */
+@media (prefers-reduced-motion:reduce){
+  *:not(.top .menu),*::before,*::after{animation-duration:1ms !important;animation-iteration-count:1 !important;transition-duration:1ms !important;transition-delay:0ms !important;scroll-behavior:auto !important}
+}
 html,body{margin:0;height:100%}
 body{font-family:"Noto Sans KR",system-ui,-apple-system,"Malgun Gothic",sans-serif;font-size:var(--fs-m);color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
 button{font:inherit;cursor:pointer}

@@ -1,4 +1,4 @@
-// 기본 규격 검사(docs/화면_기준.md 4-1): CSS 파일의 간격·글자·굵기·줄 높이·둥글기·그림자·색·겹침·화면 폭 값이 app.css :root 의 토큰 한 벌 밖이면 걸린다.
+// 기본 규격 검사(docs/화면_기준.md 4-1): CSS 파일의 간격·글자·굵기·줄 높이·둥글기·그림자·색·겹침·화면 폭·움직임 시간 값이 app.css :root 의 토큰 한 벌 밖이면 걸린다.
 // arch-check.mjs 의 규칙 design-tokens 가 이 함수를 부른다. 기준선(지금 위반 수 묶어 두기)은 없다 — 예외는 아래 ALLOW 한곳에 까닭과 함께.
 // 대상: web/src 의 .css 파일. 화면 코드(TS) 안 style="…" 은 아직 대상이 아니다(옮기는 차례: 화면_기준 4-1 '남은 일').
 
@@ -11,6 +11,7 @@ export const ALLOW = [
   { sel: /^\.rs(?![\w-])/, why: "문항 리포트 화면 카드: 원본 배치·크기 그대로 옮김(D-13, 저장 그림과 같은 크기여야 함)" },
   { sel: /^@(?:keyframes|property|font-face|page)\b/, why: "움직임·글꼴·인쇄 쪽 정의(간격·색 규격과 무관)" },
   { sel: /^@media\s+print\b/, why: "인쇄 전용(종이 크기 기준)" },
+  { sel: /^@media\s*\(prefers-reduced-motion/, why: "움직임 줄이기: 모든 움직임을 1ms 로 끄는 한곳(값이 아니라 끄기)" },
 ];
 const SPACE = /^(gap|row-gap|column-gap|padding(?:-[a-z]+)?|margin(?:-[a-z]+)?)$/;
 const COLOR = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(/;
@@ -30,6 +31,8 @@ function decl(prop, v) {
   if (p === "z-index" && !/^(?:var\(--z-[a-z]+\)|[0-3]|auto|-1)$/.test(val)) return "겹침 순서 → var(--z-sticky·top·pop·modal) 또는 0~3(칸 안)";
   if (p === "box-shadow" && !/^(?:none|var\(--sh-[a-z0-9]+\)|inset\b.*)$/.test(val)) return "그림자 → var(--sh-1·pop·ring)·none·inset(테두리 대신)";
   if (p === "font" && /\d/.test(bare)) return "font 줄임 글에 크기·굵기 숫자를 쓰지 않는다(따로 토큰으로)";
+  if (/^(transition|animation)(-duration|-delay)?$/.test(p) && /(?<![\w.-])\d*\.?\d+m?s\b/.test(bare)) return "움직임 시간 → var(--dur-fast·mid·slow), 곡선 var(--ease-out·in)";
+  if (/^(transition|animation)(-timing-function)?$/.test(p) && /cubic-bezier\(/.test(bare)) return "움직임 곡선 → var(--ease-out·in)";
   return "";
 }
 

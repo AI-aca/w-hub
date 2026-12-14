@@ -3,7 +3,7 @@
 // 리포트 차수·(교사별) 교사 = 무엇을 볼지 → 조건 줄(화면_기준 3-0). 학생 이름을 누르면 학생 › 학생 상세.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { errMsg } from "../../shared/ui/ui";
+import { dt, errMsg } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
@@ -112,7 +112,7 @@ function byTeacher(app: App, d: Resp): TemplateResult {
   };
   const cur = curTeacher(d, TS)!;
   const pick = (id: string) => pickT(app, id);
-  return html`<p class="lead note">교사마다 맡은 반·과목에서 그 과목 종합점수 하위 3명이 집중관리 대상입니다. ${w.k ? `${w.k}차 리포트 뒤 ${mdText(w.label)} 사이에` : "학기 중"} 보충수업·상담 기록이 없으면 미조치로 표시됩니다.</p>
+  return html`<p class="lead note">교사마다 맡은 반·과목에서 그 과목 종합점수 하위 3명이 집중관리 대상입니다. ${w.k ? html`${w.k}차 리포트 뒤 ${dt(mdText(w.label))} 사이에` : "학기 중"} 보충수업·상담 기록이 없으면 미조치로 표시됩니다.</p>
   <div class="card" style="margin-bottom:12px;overflow:auto"><div class="ch"><b>교사별 사후관리 현황</b><span class="note">줄을 누르면 그 교사의 대상 학생</span></div>
     <div class="tbox"><table class="t"><thead><tr><th>교사</th><th>담당</th><th class="num">대상</th><th class="num">조치 완료</th><th class="num">미조치</th><th class="num">기록 건수</th><th>마지막 기록</th><th>상태</th></tr></thead>
     <tbody>${TS.map((t) => { const s = stat(t); return html`<tr class="click ${t.staff_id === cur.staff_id ? "pick" : ""}" @click=${() => pick(t.staff_id)}>
