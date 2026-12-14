@@ -168,7 +168,7 @@ textarea.ta{min-height:34px;max-height:50vh;overflow-y:hidden;line-height:1.7}
 .ic{width:18px;height:18px;flex:none}
 .side.mini{width:58px}
 .side.mini .s0{justify-content:center;padding:var(--sp-dense) 0 0}
-.side.mini .s1,.side.mini .s3,.side.mini .grp,.side.mini .s2>:not(.nav){display:none}
+.side.mini .s1,.side.mini .s3,.side.mini .grp,.side.mini .s2>:not(.nav,.sgrp){display:none}
 .side.mini .s2{padding:var(--sp-dense) var(--sp-2)}
 .side.mini .snav .s3{display:flex;padding:var(--sp-dense) var(--sp-2)} /* 접어도 아래 칸 설정 줄은 아이콘으로 남긴다(설정으로 가는 길이 사라지지 않게) */
 .side.mini .snav .s3>:not(.nav){display:none}
@@ -653,7 +653,7 @@ table.g.st .stc{min-height:24px}
 .side .s2.tight{padding:var(--sp-1) var(--sp-2) var(--sp-2)}
 .side .s2.tight .item{padding:var(--sp-dense) var(--sp-2)}
 .side .s2.tight .grp{font-size:var(--fs-s);font-weight:700;letter-spacing:.6px;color:var(--grp-ink);margin:var(--sp-3) calc(var(--sp-2) * -1) 0;padding:var(--sp-4) var(--sp-2) var(--sp-1);border-top:1px solid var(--brand-line);cursor:default;user-select:none}
-.side .s2.tight .grp:first-child{border-top:0;margin-top:0;padding-top:var(--sp-2)}
+.side .s2.tight .sgrp:first-child>.grp{border-top:0;margin-top:0;padding-top:var(--sp-2)}
 .side .s1.mtop{border-bottom:1px solid var(--brand-line);background:var(--bg)}
 .side .snav .s3{border-top:1px solid var(--brand-line);background:var(--bg)}
 /* 조건 줄(docs/화면_기준.md 3-0, shell/layout.ts condBar): 머리 3줄째, 칸들이 한 줄로 놓이고 좁으면 줄이 바뀐다.
