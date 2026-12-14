@@ -313,6 +313,9 @@ Deno.test({ name: "기준값: 보정한 날 앞뒤 숫자 · 시작 기준값 �
   const corr = s.baselines.find((b: J) => b.day === "2025-04-15");
   ok200(await W("ad", "dailyBaselineDelete", { id: corr.id, ver: corr.ver }));
   deepStrictEqual((await dayView("2025-04-15")).report.baselineDays, []);
+  const sl = ok200(await W("vw", "dailyLog", { setup: true })).rows; // 설정 화면의 바뀐 내역: 기준값·달 마감·설정만, 기준값은 날짜가 이름
+  ok(sl.length && sl.every((l: J) => ["기준값", "달 마감", "설정"].includes(l.target_ko)), "설정 바뀐 내역만");
+  ok(sl.some((l: J) => l.target_ko === "기준값" && l.kind_ko === "지움" && l.label === "2025-04-15"), "지운 보정 줄");
   bad(await W("ad", "dailyBaselineSave", { day: "2025-04-15", regular: -1, special: 1, separate: 1 }), 400, "음수");
   bad(await W("ad", "dailyBaselineSave", { day: addDays(todayKst(), 1), regular: 1, special: 1, separate: 1 }), 400, "앞날");
   const st = ok200(await W("ad", "dailySettingsSave", { ver: 0, diag_fee: 25000, expense_methods: ["법인카드", "가상현금"] }));

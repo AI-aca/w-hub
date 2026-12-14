@@ -1,0 +1,274 @@
+// 일일보고 › 일일보고 설정 화면 시험(조각 D-5). 자료는 모두 지어낸 가상 자료. 영역은 이 시험 DB 에서만 켠다.
+// 차례: 권한(관리만 목록·주소) → 시작 기준값 없음 → 일별의 안내에서 설정으로 → 시작 기준값 넣기 창 → 학생수 보정 넣기 창(지금 센 숫자·바뀌는 기간) →
+//       기준값 칸 고치기(묻고, 취소하면 그대로) → 보정 삭제 → 진단비 기본 금액(새 줄에만) · 잘못된 값 → 비용 구분(더하기·이름 바꾸기·순서·빼기, 지난 줄은 그대로) →
+//       유형 안내 글(일별 보고에 줄바꿈 그대로) → 그사이 다른 분이 바꿈(두 값 묻기) → 끊김(저장 안 됨 → 다시 보내기) → 마감한 달 풀기 → 바뀐 내역 → 두 너비 사진.
+import { execFileSync } from "node:child_process";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { apiCall, type J, openAs, repCounts, shooter, token, widthsCheck } from "./daily_kit";
+import { resetDb } from "./fixtures";
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(resetDb);
+const shot = shooter("daily_setup");
+const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
+const S: J = {};
+const WS = "yonsei";
+// 날짜는 지난 날(2026년 2~3월)로 고정. 시작 기준값 = 2026-02-27 끝, 학생수 보정 = 2026-03-09 끝
+const BASE = "2026-02-27", FIX = "2026-03-09";
+const call = (rq: APIRequestContext, action: string, body: J = {}, tk = S.owner): Promise<J> => apiCall(rq, action, body, tk, WS);
+const SET = `/#/${WS}/daily/settings`;
+const dayUrl = (d: string) => `/#/${WS}/daily/day?d=${d}`;
+const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
+const settings = async (rq: APIRequestContext): Promise<J> => (await call(rq, "dailySettingsGet", {}, S.ad));
+const saved = (page: Page) => expect(page.locator(".savest")).toHaveText("저장됨");
+/** 기준값 표의 줄(날짜 차례: 0 = 시작 기준값, 1 = 학생수 보정) */
+const baseRow = (page: Page, i: number) => page.getByTestId("daily-base-row").nth(i);
+
+test("켜기·계정 + 권한: 설정은 관리만 왼쪽 목록에 보이고, 입력·열람이 주소로 오면 까닭과 갈 곳", async ({ page, request }) => {
+  S.owner = await token(request, "owner@test.kr", "원장");
+  sql(`update core.workspace_areas set ready = true where area = 'daily' and workspace_id = '${WS}'`);
+  const m = (role: string) => [{ workspace_id: WS, area: "daily", role, center_ids: null }];
+  for (const [k, e, ms] of [["vw", "ds-vw@test.kr", m("viewer")], ["ed", "ds-ed@test.kr", m("editor")], ["ad", "ds-ad@test.kr", m("admin")]] as [string, string, J[]][]) {
+    await token(request, e, `가상${k}`);
+    await call(request, "userSave", { email: e, name: `가상${k}`, status: "approved", memberships: ms });
+    S[k] = await token(request, e, `가상${k}`);
+  }
+  await openAs(page, "ds-ed@test.kr", SET);
+  await expect(page.locator(".side").getByRole("link")).toHaveText(["일별 보고", "주별 보고", "월별 보고"]);
+  await expect(page.getByText("‘일일보고 설정’은 관리 권한이 있어야 열 수 있습니다.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("link", { name: "‘일별 보고’ 화면으로 가기" })).toBeVisible();
+  // 일별 보고의 '시작 기준값 없음' 안내: 입력 권한은 글만(누르는 곳 없음)
+  await page.goto(dayUrl(FIX));
+  await expect(page.getByText("시작 기준값이 아직 없습니다.", { exact: false })).toBeVisible();
+  await expect(page.getByTestId("daily-go-setup")).toHaveCount(0);
+});
+
+test("시작 기준값 없음 → 일별 안내에서 설정으로 → 시작 기준값 넣기 창 → 일별 학생수가 나옴", async ({ page, request }) => {
+  await openAs(page, "ds-ad@test.kr", dayUrl(FIX));
+  await expect(page.locator(".side").getByRole("link")).toHaveText(["일별 보고", "주별 보고", "월별 보고", "일일보고 설정"]);
+  await page.getByTestId("daily-go-setup").click();
+  await expect(page.locator("h1.title")).toHaveText("일일보고 설정");
+  await expect(page.getByTestId("daily-base-none")).toBeVisible();
+  await expect(page.locator(".head .btn.pri")).toHaveText("시작 기준값 넣기");
+  await widthsCheck(page, "일일보고 설정(기준값 없음)", "setup_empty", shot);
+  await page.locator(".head .btn.pri").click();
+  const d = dlg(page, "시작 기준값 넣기");
+  await d.getByLabel("날짜(그 날 끝)").fill(BASE);
+  await d.getByRole("button", { name: "넣기" }).click();
+  await expect(d.getByRole("alert")).toHaveText("정규·특강·별도 학생수를 0부터 9999까지 정수로 모두 넣으세요."); // 빈 칸이면 보내지 않음
+  await d.getByLabel("정규 학생수").fill("100");
+  await d.getByLabel("특강 학생수").fill("10");
+  await d.getByLabel("별도 학생수").fill("5");
+  await d.getByRole("button", { name: "넣기" }).click();
+  await expect(d).toHaveCount(0);
+  await saved(page);
+  await expect(page.getByTestId("daily-base-row")).toHaveCount(1);
+  await expect(page.getByTestId("daily-base-row").getByText("시작 기준값")).toBeVisible();
+  const s = await settings(request);
+  expect(s.baselines.map((b: J) => [b.day, b.regular, b.special, b.separate])).toEqual([[BASE, 100, 10, 5]]);
+  // 가상 줄: 03-02 신규 정규 1 · 03-10 퇴원 정규 1 · 03-05 진단(지금 기본 진단비 20,000) · 03-05 비용(법인카드)
+  await call(request, "dailyEntrySave", { day: "2026-03-02", values: { type: "new", course: "regular", student_name: "가상학생01", amount: 200000 } }, S.ed);
+  await call(request, "dailyEntrySave", { day: "2026-03-10", values: { type: "quit", course: "regular", student_name: "가상학생02", amount: 100000 } }, S.ed);
+  S.diag = (await call(request, "dailyEntrySave", { day: "2026-03-05", values: { type: "diag", student_name: "가상진단01" } }, S.ed)).row.id;
+  await call(request, "dailyExpenseSave", { day: "2026-03-05", values: { method: "법인카드", amount: 30000, note: "가상 비품" } }, S.ed);
+  await page.locator(".side").getByRole("link", { name: "일별 보고" }).click();
+  await expect(page.locator("h1.title")).toHaveText("일별 보고");
+  expect(await repCounts(page, "당일 학생수")).toEqual([101, 10, 5, 116]);
+});
+
+test("학생수 보정 넣기 창: 그 날 지금 센 학생수를 보여 미리 넣고, 바꾸면 바뀌는 기간·숫자를 알림 → 넣으면 그 날부터 새 기준", async ({ page, request }) => {
+  await openAs(page, "ds-ad@test.kr", SET);
+  await expect(page.locator(".head .btn.pri")).toHaveText("+ 학생수 보정");
+  await page.locator(".head .btn.pri").click();
+  const d = dlg(page, "학생수 보정 넣기");
+  await d.getByLabel("날짜(그 날 끝)").fill(FIX);
+  await expect(d.getByTestId("daily-base-now")).toHaveText("지금 센 이 날 끝 학생수: 정규 101 · 특강 10 · 별도 5 (계 116)");
+  await expect(d.getByLabel("정규 학생수")).toHaveValue("101");
+  await expect(d.getByTestId("daily-base-effect")).toContainText("그대로입니다(숫자가 같음)");
+  await d.getByLabel("정규 학생수").fill("103");
+  await expect(d.getByTestId("daily-base-effect")).toHaveText("넣으면 2026-03-09 (월)부터 오늘까지(앞으로 넣는 날도)의 학생수가 계 2명 늘어납니다. 넣은 줄은 그대로입니다.");
+  await d.getByLabel("까닭(고른 것)").fill("가상 출석부로 셈");
+  await shot(page, "setup_fix_dialog");
+  await d.getByRole("button", { name: "넣기" }).click();
+  await expect(d).toHaveCount(0);
+  await expect(page.getByTestId("daily-base-row")).toHaveCount(2);
+  // 같은 날 다시: 창이 막음
+  await page.locator(".head .btn.pri").click();
+  await d.getByLabel("날짜(그 날 끝)").fill(FIX);
+  await expect(d.getByRole("alert")).toHaveText("2026-03-09 (월) 기준값이 이미 있습니다. 목록에서 그 줄을 고치세요.");
+  await expect(d.getByRole("button", { name: "넣기" })).toBeDisabled();
+  await d.getByRole("button", { name: "취소" }).click();
+  // 앞 날은 그대로, 그 날부터 새 기준
+  expect((await call(request, "dailyDay", { day: "2026-03-08" }, S.vw)).report.cur.total).toBe(116);
+  expect((await call(request, "dailyDay", { day: FIX }, S.vw)).report.cur).toEqual({ regular: 103, special: 10, separate: 5, total: 118 });
+  expect((await call(request, "dailyDay", { day: "2026-03-10" }, S.vw)).report.cur.total).toBe(117);
+});
+
+test("기준값 칸 고치기: 숫자를 바꾸면 바뀌는 기간을 보여 묻고, 취소하면 칸·서버 모두 그대로 · 바꾸면 저장 · 보정 삭제도 묻고 되돌아감", async ({ page, request }) => {
+  await openAs(page, "ds-ad@test.kr", SET);
+  const row = baseRow(page, 1);
+  const sp = row.getByLabel("2026-03-09 (월) 기준값 특강");
+  await sp.fill("12");
+  await sp.press("Tab");
+  const q = dlg(page, "지난 날 학생수가 바뀝니다");
+  await expect(q).toContainText("학생수 보정(정규 103 · 특강 10 · 별도 5 (계 118) → 정규 103 · 특강 12 · 별도 5 (계 120))을 바꾸면 2026-03-09 (월)부터 오늘까지(앞으로 넣는 날도)의 모든 일별·주별·월별 학생수가 함께 바뀝니다.");
+  await q.getByRole("button", { name: "취소" }).click();
+  await expect(sp).toHaveValue("10");
+  expect((await settings(request)).baselines[1].special).toBe(10);
+  await sp.fill("12");
+  await sp.press("Tab");
+  await q.getByRole("button", { name: "바꾸기" }).click();
+  await saved(page);
+  expect((await settings(request)).baselines[1].special).toBe(12);
+  expect((await call(request, "dailyDay", { day: FIX }, S.vw)).report.cur.total).toBe(120);
+  // 시작 기준값의 날짜를 앞으로: 다음 기준값(03-09) 전날까지만 바뀐다고 알림 → 취소
+  const first = baseRow(page, 0).getByLabel("시작 기준값 날짜");
+  await first.fill("2026-02-20");
+  await first.press("Tab");
+  await expect(q).toContainText("2026-02-20 (금)부터 2026-03-08 (일)까지(2026-03-09 (월) 기준값부터는 그대로)");
+  await q.getByRole("button", { name: "취소" }).click();
+  await expect(first).toHaveValue(BASE);
+  // 까닭만 고치면 학생수가 안 바뀌므로 묻지 않고 저장
+  const memo = baseRow(page, 1).getByLabel("2026-03-09 (월) 기준값 까닭");
+  await memo.fill("가상 출석부로 다시 셈");
+  await memo.press("Tab");
+  await saved(page);
+  await expect(q).toHaveCount(0);
+  expect((await settings(request)).baselines[1].memo).toBe("가상 출석부로 다시 셈");
+  // 시작 기준값은 삭제 단추가 없음, 보정은 묻고 삭제
+  await expect(baseRow(page, 0).getByRole("button", { name: /삭제/ })).toHaveCount(0);
+  await baseRow(page, 1).getByRole("button", { name: "2026-03-09 (월) 학생수 보정 삭제" }).click();
+  const dq = dlg(page, "학생수 보정 삭제");
+  await expect(dq).toContainText("2026-03-09 (월)부터 오늘까지(앞으로 넣는 날도)의 학생수를 앞 기준값부터 넣은 줄로 다시 셉니다.");
+  await dq.getByRole("button", { name: "삭제" }).click();
+  await expect(page.getByTestId("daily-base-row")).toHaveCount(1);
+  expect((await call(request, "dailyDay", { day: FIX }, S.vw)).report.cur.total).toBe(116);
+});
+
+test("진단비 기본 금액: 새 진단 줄에만 쓰이고 이미 넣은 줄은 그대로 · 숫자가 아니면 저장하지 않고 그 칸에 까닭", async ({ page, request }) => {
+  await openAs(page, "ds-ad@test.kr", SET);
+  const fee = page.getByLabel("진단비 기본 금액");
+  await expect(fee).toHaveValue("20,000");
+  const ver0 = (await settings(request)).settings.ver;
+  await fee.fill("2만");
+  await fee.press("Tab");
+  await expect(page.getByText("0부터 1,000,000까지 숫자(원 단위)로 넣으세요. 이 값은 아직 저장하지 않았습니다.")).toBeVisible();
+  await expect(fee).toHaveValue("2만"); // 넣은 글은 칸에 그대로
+  expect((await settings(request)).settings.ver).toBe(ver0);
+  await fee.fill("25,000");
+  await fee.press("Tab");
+  await saved(page);
+  await expect(fee).toHaveValue("25,000");
+  expect((await settings(request)).settings.diag_fee).toBe(25000);
+  // 이미 넣은 진단 줄(20,000)은 그대로, 새 진단 줄은 25,000
+  const old = (await call(request, "dailyDay", { day: "2026-03-05" }, S.vw)).rows.find((e: J) => e.id === S.diag);
+  expect(old.amount).toBe(20000);
+  expect((await call(request, "dailyEntrySave", { day: "2026-03-06", values: { type: "diag", student_name: "가상진단02" } }, S.ed)).row.amount).toBe(25000);
+  await page.goto(dayUrl("2026-03-06"));
+  await expect(page.getByText("금액은 진단비(기본 25,000원)")).toBeVisible();
+});
+
+test("비용 구분 목록: 더하기 · 이름 바꾸기 · 순서 · 빼기(묻고) — 이미 넣은 비용 줄의 구분은 그대로", async ({ page, request }) => {
+  await openAs(page, "ds-ad@test.kr", SET);
+  await page.getByRole("button", { name: "+ 구분 더하기" }).click();
+  await page.getByLabel("새 비용 구분").fill("가상현금");
+  await page.getByLabel("새 비용 구분").press("Tab");
+  await saved(page);
+  await expect(page.getByLabel("비용 구분 2")).toHaveValue("가상현금");
+  await page.getByLabel("비용 구분 2").fill("가상 계좌이체");
+  await page.getByLabel("비용 구분 2").press("Tab");
+  await saved(page);
+  await page.getByRole("button", { name: "가상 계좌이체 위로" }).click();
+  await saved(page);
+  expect((await settings(request)).settings.expense_methods).toEqual(["가상 계좌이체", "법인카드"]);
+  // 이미 있는 이름으로 바꾸면 거절(보내지 않음)
+  await page.getByLabel("비용 구분 1").fill("법인카드");
+  await page.getByLabel("비용 구분 1").press("Tab");
+  await expect(page.getByText("‘법인카드’은(는) 이미 목록에 있습니다.")).toBeVisible();
+  await expect(page.getByLabel("비용 구분 1")).toHaveValue("가상 계좌이체");
+  // 빼기: 묻고 → 이미 넣은 03-05 비용 줄(법인카드)은 그대로 보이고 고를 수 있음
+  await page.getByRole("button", { name: "법인카드 빼기" }).click();
+  const q = dlg(page, "비용 구분 빼기");
+  await expect(q).toContainText("이미 넣은 비용 줄의 구분은 그대로 남습니다");
+  await q.getByRole("button", { name: "빼기" }).click();
+  await saved(page);
+  expect((await settings(request)).settings.expense_methods).toEqual(["가상 계좌이체"]);
+  await expect(page.getByRole("button", { name: "가상 계좌이체 빼기" })).toBeDisabled(); // 하나는 남아야 함
+  await page.goto(dayUrl("2026-03-05"));
+  await expect(page.getByLabel("비용 1째 줄 구분")).toHaveValue("법인카드");
+  await expect(page.getByLabel("비용 1째 줄 구분").locator("option")).toHaveText(["가상 계좌이체", "법인카드"]);
+});
+
+test("유형 안내 글: 설정에 적으면 일별 보고 '그날 줄' 위에 줄바꿈 그대로 · 비우면 사라짐", async ({ page }) => {
+  await openAs(page, "ds-ad@test.kr", SET);
+  const ta = page.getByLabel("유형 안내 글");
+  await ta.fill("[정규] 가상 정규 수업\n[특강] 가상 문법특강\n진단은 유형을 고르지 않음");
+  await ta.press("Tab");
+  await saved(page);
+  await page.locator(".side").getByRole("link", { name: "일별 보고" }).click();
+  await expect(page.getByTestId("daily-typehelp")).toHaveText("[정규] 가상 정규 수업\n[특강] 가상 문법특강\n진단은 유형을 고르지 않음", { useInnerText: true });
+  await page.locator(".side").getByRole("link", { name: "일일보고 설정" }).click();
+  await page.getByLabel("유형 안내 글").fill("");
+  await page.getByLabel("유형 안내 글").press("Tab");
+  await saved(page);
+  await page.locator(".side").getByRole("link", { name: "일별 보고" }).click();
+  await expect(page.locator("h1.title")).toHaveText("일별 보고");
+  await expect(page.getByTestId("daily-typehelp")).toHaveCount(0);
+});
+
+test("그사이 다른 분이 설정을 바꿈: 덮지 않고 두 값을 보여 묻기 · 끊김: 저장 안 됨 + 넣은 글은 칸에 그대로 → 눌러서 다시 보냄", async ({ page, request }) => {
+  await openAs(page, "ds-ad@test.kr", SET);
+  const s = await settings(request);
+  await call(request, "dailySettingsSave", { ver: s.settings.ver, diag_fee: 30000 }, S.owner); // 다른 분(원장)이 먼저 30,000
+  const fee = page.getByLabel("진단비 기본 금액");
+  await fee.fill("22,000");
+  await fee.press("Tab");
+  const q = dlg(page, "다른 분이 먼저 바꿨습니다");
+  await expect(q).toContainText("다른 분 값: 30,000원 / 내 값: 22,000원");
+  await q.getByRole("button", { name: "취소" }).click();
+  await expect(fee).toHaveValue("30,000");
+  expect((await settings(request)).settings.diag_fee).toBe(30000);
+  // 취소한 뒤로는 새 값을 들고 있으므로, 다른 분이 한 번 더 바꾼 경우로 '내 값으로 바꾸기'
+  await call(request, "dailySettingsSave", { ver: (await settings(request)).settings.ver, diag_fee: 31000 }, S.owner);
+  await fee.fill("22,000");
+  await fee.press("Tab");
+  await expect(q).toContainText("다른 분 값: 31,000원 / 내 값: 22,000원");
+  await q.getByRole("button", { name: "내 값으로 바꾸기" }).click();
+  await saved(page);
+  expect((await settings(request)).settings.diag_fee).toBe(22000);
+  // 끊김
+  await page.route("**/*", (r) => (r.request().postData()?.includes("dailySettingsSave") ? r.abort() : r.fallback()));
+  await fee.fill("23,000");
+  await fee.press("Tab");
+  await expect(page.locator(".savest")).toHaveText("저장 안 됨");
+  await expect(fee).toHaveValue("23,000");
+  await page.unroute("**/*");
+  await page.locator(".savest").click();
+  await saved(page);
+  expect((await settings(request)).settings.diag_fee).toBe(23000);
+});
+
+test("마감한 달: 목록 · 달을 누르면 월별 · 마감 풀기(묻고) · 바뀐 내역은 설정 것만", async ({ page, request }) => {
+  await call(request, "dailyMonthClose", { month: "2026-02" }, S.ad);
+  await openAs(page, "ds-ad@test.kr", SET);
+  const list = page.getByRole("table", { name: "마감한 달" });
+  await expect(list.locator("tbody tr")).toHaveCount(1);
+  await expect(list.locator("tbody tr td").first()).toHaveText("2026년 2월");
+  await expect(list.locator("tbody tr td").nth(1)).toHaveText("가상ad");
+  await page.locator(".content").evaluate((el) => { el.scrollTop = 0; });
+  await widthsCheck(page, "일일보고 설정", "setup", shot, "[data-testid=daily-closed-list]");
+  await list.getByRole("button", { name: "2026년 2월 마감 풀기" }).click();
+  await dlg(page, "마감 풀기").getByRole("button", { name: "마감 풀기" }).click();
+  await saved(page);
+  await expect(page.getByTestId("daily-closed-list").getByText("마감한 달이 없습니다.", { exact: false })).toBeVisible();
+  expect((await settings(request)).closed).toEqual([]);
+  // 바뀐 내역: 기준값·달 마감·설정만(넣은 줄·비용은 없음)
+  await page.getByRole("button", { name: "바뀐 내역" }).click();
+  const h = dlg(page, "바뀐 내역");
+  await expect(h).toContainText("일일보고 설정");
+  await expect(h).toContainText("기준값 · 2026-03-09");
+  await expect(h).toContainText("진단비 기본 금액");
+  await expect(h).toContainText("가상 계좌이체 · 법인카드"); // 목록 칸은 이어 붙여 보임
+  await expect(h).not.toContainText("가상학생01");
+  await shot(page, "setup_log");
+});

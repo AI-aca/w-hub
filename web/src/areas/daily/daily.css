@@ -42,3 +42,13 @@ table.g.daily-g tr.draft td{background:var(--info-soft)}
 /* 칸이 비어 아직 저장하지 않은 줄 바로 아래 까닭 한 줄 */
 table.g.daily-g td.daily-wait{height:auto;padding:6px 10px;white-space:normal;background:var(--bad-soft);color:var(--bad);font-size:12.5px;font-weight:600;text-align:left}
 table.g.daily-g td.daily-wait.soft{background:var(--neutral-soft);color:var(--ink2);font-weight:500}
+/* 일별 보고 '그날 줄' 위 유형 안내 글(일일보고 설정에서 적음, 줄바꿈 그대로) */
+.daily-typehelp{margin:10px 12px;padding:8px 12px;border-radius:8px;background:var(--info-soft);color:var(--ink2);font-size:12px;line-height:1.6;white-space:pre-line}
+/* 일일보고 설정: 기준값 표 · 비용 구분 표 · 진단비 칸 */
+table.g.daily-base{min-width:980px}
+table.g.daily-meth{max-width:420px}
+table.g.daily-g td.num{text-align:center}
+table.g.daily-g td.inp.num input{text-align:center}
+.daily-fee{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;color:var(--ink2)}
+.daily-fee input{width:140px}
+.daily-ferr{color:var(--bad);font-size:12px;font-weight:600}

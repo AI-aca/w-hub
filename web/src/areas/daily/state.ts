@@ -88,6 +88,8 @@ export const D = {
   showDeleted: false,
 };
 let seq = 0;
+/** 일일보고 설정 주소(관리만, 아니면 빈 글) — 안내 글에서 바로 가게. 화면을 그릴 때마다 view.ts 가 채운다 */
+export const NAV = { setup: "" };
 export const newKey = (p: string) => `${p}${++seq}`;
 export const guard = syncGuard();
 

@@ -9,7 +9,7 @@ import { grow } from "../../shared/ui/textbox";
 import { dt, errMsg, mdw, nw, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { closePre, convertPre, restoreEntry, restoreExpense } from "./save";
-import { type Counts, COURSE_KO, D, type DayResp, type EntryOut, loadDay, type Report, type Type, TYPE_KO } from "./state";
+import { type Counts, COURSE_KO, D, type DayResp, type EntryOut, loadDay, NAV, type Report, type Type, TYPE_KO } from "./state";
 
 const ROWS: [keyof Counts, string][] = [["regular", "정규"], ["special", "특강"], ["separate", "별도"], ["total", "계"]];
 const n = (v: number) => v.toLocaleString();
@@ -31,7 +31,7 @@ const signed = (v: number) => (v > 0 ? `+${n(v)}` : n(v));
 /** 학생수 카드 안쪽(세 덩어리 + 안내). 일별·주별·월별이 같은 부품·같은 말을 쓴다 */
 export function countBody(o: CountOpt): TemplateResult {
   const r = o.report, [pl, cl, ul] = o.labels;
-  if (o.needs_start) return html`<div class="daily-msg" role="note">시작 기준값이 아직 없습니다. 관리자가 <b>일일보고 설정</b>에서 한 번 넣으면 학생수가 나옵니다.</div>`;
+  if (o.needs_start) return html`<div class="daily-msg" role="note">시작 기준값이 아직 없습니다. 관리자가 ${NAV.setup ? html`<a href=${NAV.setup} data-testid="daily-go-setup">일일보고 설정</a>` : html`<b>일일보고 설정</b>`}에서 한 번 넣으면 학생수가 나옵니다.</div>`;
   if (!r.cur) return html`<div class="daily-msg" role="note">${dt(`${o.what} 시작 기준값(${o.start})보다 앞이라 학생수가 없습니다. 그 뒤 날짜를 고르세요.`)}</div>`;
   const a = r.adjust, moved = !o.day && a && (a.regular || a.special || a.separate);
   return html`<div class="daily-rep" data-testid="daily-rep">

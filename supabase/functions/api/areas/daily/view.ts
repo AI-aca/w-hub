@@ -126,7 +126,7 @@ export default [
     },
   }),
 
-  /** 바뀐 내역: { day? | month?, before?(이 번호보다 앞 기록), limit?(1~100, 기본 50) } → rows(새것부터), next(다음 쪽 before 값 또는 null).
+  /** 바뀐 내역: { day? | month? | setup?: true(기준값·달 마감·설정만), before?(이 번호보다 앞 기록), limit?(1~100, 기본 50) } → rows(새것부터), next(다음 쪽 before 값 또는 null).
    *  날짜·달을 주면 그 날·달의 줄·비용·기준값·마감 기록, 안 주면 설정 기록까지 전부. */
   defineAction({
     name: "dailyLog", who: { area: AREA, need: "viewer" },
@@ -135,6 +135,7 @@ export default [
       if (limit > 100) fail("한 번에 100개까지입니다.");
       const before = numOpt(body.before, "넘김 기준");
       let from: string | null = null, to: string | null = null;
+      const setup = body.setup === true; // 일일보고 설정 화면: 기준값·달 마감·설정만(날짜를 따지지 않음)
       if (body.day != null && body.day !== "") from = to = dayIn(body.day);
       else if (body.month != null && body.month !== "") { const m = monthOf(monthIn(body.month)); from = m.from; to = m.to; }
       const rows = await tx`select l.id::int as id, l.at, l.target, l.ref_id::int as ref_id, l.day::text as day, l.field, l.kind, l.before, l.after,
@@ -144,6 +145,7 @@ export default [
                               left join daily.expenses x on l.target = 'expense' and x.id = l.ref_id and x.workspace_id = ${ws}
                             where l.workspace_id = ${ws} and ${before == null ? tx`true` : tx`l.id < ${before}`}
                               and ${from == null ? tx`true` : tx`l.day >= ${from}::date and l.day <= ${to}::date`}
+                              and ${setup ? tx`l.target in ('baseline', 'close', 'settings')` : tx`true`}
                             order by l.id desc limit ${limit}`;
       const KIND = { add: "넣음", edit: "고침", delete: "지움", restore: "되살림", undo: "되돌림", close: "마감", open: "마감 풀기", import: "옛 자료 옮김" } as Record<string, string>;
       const TARGET = { entry: "줄", expense: "비용", baseline: "기준값", close: "달 마감", settings: "설정" } as Record<string, string>;
@@ -151,7 +153,7 @@ export default [
         ok: true,
         rows: rows.map((r) => ({
           ...r, kind_ko: KIND[r.kind] ?? r.kind, target_ko: TARGET[r.target] ?? r.target, field_ko: FIELD_KO[r.field] ?? r.field,
-          label: r.target === "entry" ? r.entry_name ?? "" : r.target === "expense" ? r.expense_method ?? "" : "",
+          label: r.target === "entry" ? r.entry_name ?? "" : r.target === "expense" ? r.expense_method ?? "" : r.target === "baseline" ? r.day ?? "" : r.target === "close" ? (r.day ?? "").slice(0, 7) : "",
           before_ko: r.field === "type" ? TYPE_KO[r.before as keyof typeof TYPE_KO] ?? "" : r.field === "course" ? COURSE_KO[r.before as keyof typeof COURSE_KO] ?? "" : null,
           after_ko: r.field === "type" ? TYPE_KO[r.after as keyof typeof TYPE_KO] ?? "" : r.field === "course" ? COURSE_KO[r.after as keyof typeof COURSE_KO] ?? "" : null,
         })),

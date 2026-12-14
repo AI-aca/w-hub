@@ -1,8 +1,8 @@
 // 일일보고(위 메뉴, 영역 daily — 작업공간 B 운영실): 왼쪽 화면 목록 · 조건 줄(날짜) · 본문.
-// 화면 셋: `일별 보고`(입력도 여기서) · `주별 보고`(week.ts) · `월별 보고`(month.ts). 설정(D-5)은 그 조각이 왼쪽 목록에 줄을 더한다.
+// 화면 넷: `일별 보고`(입력도 여기서) · `주별 보고`(week.ts) · `월별 보고`(month.ts) · `일일보고 설정`(settings.ts, 관리만 — 목록에도 관리만 보임).
 // 주소: #/<작업공간>/daily/<day|week|month>?d=2026-12-10 — 세 화면이 같은 날짜를 이어 쓴다(주별 = 그 날이 든 주, 월별 = 그 날이 든 달).
 //   날짜는 주소에 남아 새로 열어도 그대로. 날짜가 없으면 오늘(한국 시각). ◀ ▶ 는 일별 하루 · 주별 한 주 · 월별 한 달.
-// 권한: 열람 = 보기만(칸·단추 잠김, 까닭이 보임) · 입력 = 줄·비용·가등록 · 관리 = 그 위에 '이 달 마감' / '마감 풀기'.
+// 권한: 열람 = 보기만(칸·단추 잠김, 까닭이 보임) · 입력 = 줄·비용·가등록 · 관리 = 그 위에 '이 달 마감' / '마감 풀기' · 일일보고 설정.
 // 서버: areas/daily/view.ts dailyDay · dailyWeek · dailyMonth · dailyLog(바뀐 내역) · entries/expenses/pre(저장) · settings(달 마감).
 import { html, nothing, type TemplateResult } from "lit-html";
 import "./daily.css";
@@ -11,7 +11,7 @@ import { ask, mdw, ymd } from "../../shared/ui/ui";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, condBar, head, screenNav } from "../../shell/layout";
-import { unknownScreen } from "../../shell/denied";
+import { deniedMain, unknownScreen } from "../../shell/denied";
 import { dayCountCard, deletedCard, helpDialog, parsePaste, pasteDialog, pendingCard, saveCountImage } from "./cards";
 import { monthTitle } from "./export";
 import { openLog } from "./log";
@@ -19,13 +19,16 @@ import { monthMain } from "./month";
 import { ensureRange, monday, nextDay, nextOpen, type Scr, shift, STEP_KO } from "./range";
 import { addEntryRow, addExpenseRow, entryGrid, expenseGrid } from "./rows";
 import { openMonth, queueSize, resetSaveView, saveView, unsavedHere } from "./save";
-import { addDays, D, isDay, loadDay, todayKst, waitingE, waitingX } from "./state";
+import { setupMain } from "./settings";
+import { resetSetup } from "./setup";
+import { addDays, D, isDay, loadDay, NAV, todayKst, waitingE, waitingX } from "./state";
 import { weekMain } from "./week";
 
 export const DAILY_SCREENS = [
   { key: "day", label: "일별 보고", icon: "doc" },
   { key: "week", label: "주별 보고", icon: "calendar" },
   { key: "month", label: "월별 보고", icon: "bars" },
+  { key: "settings", label: "일일보고 설정", icon: "gear" },
 ] as const;
 const AREA = "daily";
 /** 마지막으로 그린 화면 — 화면을 옮겨 들어올 때마다 주·달 보고를 다시 받아 일별에서 고친 것이 바로 보이게 */
@@ -34,9 +37,17 @@ let lastScr = "";
 export function dailyView(app: App): View {
   const want = app.route.parts[0] ?? "";
   const scr = (want || "day") as Scr;
-  const nav = screenNav([{ items: DAILY_SCREENS.map((s) => ({ href: withQ(href(app.ws, "daily", s.key), D.day ? { d: D.day } : {}), label: s.label, icon: s.icon, on: s.key === scr })) }], { label: "일일보고 화면" });
+  const admin = can(app, AREA, "admin");
+  NAV.setup = admin ? href(app.ws, "daily", "settings") : "";
+  const nav = screenNav([{ items: DAILY_SCREENS.filter((s) => s.key !== "settings" || admin).map((s) => ({ href: withQ(href(app.ws, "daily", s.key), D.day ? { d: D.day } : {}), label: s.label, icon: s.icon, on: s.key === scr })) }], { label: "일일보고 화면" });
   const missing = unknownScreen("일일보고", want, DAILY_SCREENS.map((s) => s.key), { href: href(app.ws, "daily"), label: "‘일별 보고’ 화면으로 가기" });
   if (missing) return { side: nav, main: missing };
+  if (want === "settings") {
+    lastScr = "settings";
+    if (!admin) return { side: nav, main: deniedMain({ kind: "perm", msg: "‘일일보고 설정’은 관리 권한이 있어야 열 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.", go: { href: href(app.ws, "daily", "day"), label: "‘일별 보고’ 화면으로 가기" } }) };
+    resetSetup(app.ws);
+    return { side: nav, main: setupMain(app) };
+  }
   // 날짜: 주소(?d=)가 바뀌었을 때만 읽는다(화면 안에서 바꾼 날짜를 옛 주소로 되돌리지 않게)
   const enter = scr !== lastScr;
   lastScr = scr;
@@ -127,7 +138,7 @@ function dayMain(app: App, c: TemplateResult): TemplateResult {
     ${dayCountCard(d)}
     <div class="card"><div class="ch"><h3>그날 줄</h3><span class="chip">${D.rows.filter((r) => r.day === D.day).length}줄</span>
       <span class="note">구분이 진단이면 유형은 없음 · 금액은 진단비(기본 ${d.settings.diag_fee.toLocaleString()}원) · 가등록은 금액 없음 · 그 밖은 수강료</span></div>
-      <div class="cb flush">${entryGrid(app, ed)}</div></div>
+      <div class="cb flush">${d.settings.type_help ? html`<div class="daily-typehelp" role="note" data-testid="daily-typehelp">${d.settings.type_help}</div>` : nothing}${entryGrid(app, ed)}</div></div>
     <div class="card"><div class="ch"><h3>비용 지출</h3>${ed ? html`<button class="btn sm" @click=${() => addExpenseRow(app)}>+ 1줄</button>` : nothing}</div>
       <div class="cb flush">${expenseGrid(app, ed)}</div></div>
     ${pendingCard(app, d, ed)}
