@@ -90,7 +90,7 @@ async function align(ta: Locator): Promise<{ bad: string[]; checked: number; mar
     const cpp = (x: number, y: number) => (document as any).caretPositionFromPoint(x, y) as { offsetNode: Node; offset: number } | null;
     for (const m of marks) {
       for (const r of m.el.getClientRects()) {
-        if (r.top < a.top + 3 || r.bottom > a.bottom - 3 || r.width < 8) continue; // 칸 안에 보이는 줄만
+        if (r.top < Math.max(a.top, 0) + 3 || r.bottom > Math.min(a.bottom, innerHeight) - 3 || r.left < 0 || r.right > innerWidth || r.width < 8) continue; // 칸 안·창 안에 보이는 줄만(창 밖 점은 브라우저가 위치를 주지 않음)
         for (const x of [r.left + 3, (r.left + r.right) / 2, r.right - 3]) {
           const cp = cpp(x, r.top + r.height / 2);
           if (!cp || cp.offsetNode !== t) { out.push("점이 칸 밖"); continue; }
