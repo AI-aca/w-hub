@@ -274,11 +274,11 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
     }
     // 20. (보강 7번 ①) 표_잘림: 표(또는 표를 담은 밀림 상자)가 밀어 볼 수 없는 가림 상자(overflow-x hidden|clip)에 잘리거나, 카드 모양 상자(.rs-card·section)
     //     오른쪽 밖으로 나가면 실패. 표_카드밖은 잘린 쪽을 '보이는 끝'으로 재므로 '잘려 안 보이는 표'는 여기서 잡는다. .tbox(overflow-x auto)처럼 밀어 볼 수 있으면 통과.
-    //     인쇄 본(.rp-page·.mrp·.hof·.dg-page)·열린 창(dialog)은 뺀다.
+    //     인쇄 본(.rp-page·.mrp·.dg-page)·열린 창(dialog)은 뺀다.
     {
       const inner = (el: Element) => { const r = el.getBoundingClientRect(); return { l: r.left + el.clientLeft, r: r.left + el.clientLeft + el.clientWidth }; };
       for (const t of document.querySelectorAll(".main table")) {
-        if (!vis(t) || t.closest(".rp-page, .mrp, .hof, .dg-page, dialog")) continue;
+        if (!vis(t) || t.closest(".rp-page, .mrp, .dg-page, dialog")) continue;
         const box = t.closest(".card, .rs-card, section, .content");
         if (!box) continue;
         let subj: Element = t, cut = "";
@@ -295,7 +295,7 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
     // 21. (보강 7번 ②) 짧은글_꺾임: 모든 너비에서 ① 'YYYY학년도' ② 통째로 2~4자인 짧은 글(라벨·배지·센터명·표 머리 등) ③ 칩·조건 요약 안 낱말(2~8자)이 두 줄로 꺾이면 실패.
     //     ④ 좁은 화면(500px 이하)에서 18자 이하 머리 제목(.head h1 · .ch > h2/h3 · .rs-head h2 small)이 두 줄이면 실패. 말줄임(nowrap)은 한 줄이라 통과.
     //     ② 는 그 글이 자기 상자를 혼자 차지할 때만 본다(칩·표 칸·단추·flex 안 이름 등). 안내 문장 속 낱말(<u>·<code>·끼운 값)은 문장이 줄바꿈하는 것이라 뺀다.
-    //     인쇄 본·그림(svg)·글 칸·선택지(option) 안은 뺀다(긴 학교명 두 줄 .hof 포함).
+    //     인쇄 본·그림(svg)·글 칸·선택지(option) 안은 뺀다.
     {
       // 줄 수: 조각의 윗변이 지금 줄 가운데보다 아래면 새 줄(같은 줄의 작은 글자 칩·꼬리말은 윗변이 조금 달라도 같은 줄)
       const lines = (r: Range) => {
@@ -309,7 +309,7 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
         while (el && getComputedStyle(el).display === "inline") el = el.parentElement;
         return !!el && text(el) === w;
       };
-      const SKIP = "script, style, option, textarea, svg, .rp-page, .mrp, .hof, .dg-page, .print";
+      const SKIP = "script, style, option, textarea, svg, .rp-page, .mrp, .dg-page, .print";
       const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       for (let n = tw.nextNode() as Text | null; n; n = tw.nextNode() as Text | null) {
         const p = n.parentElement, s = n.data;

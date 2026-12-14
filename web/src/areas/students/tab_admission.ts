@@ -8,10 +8,11 @@ import { dt, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import type { AdmResp, AdmTrack } from "./state";
 
-const STAGE_KO: Record<string, string> = { A: "1학년 2학기까지 완료", B: "2학년 1학기까지 완료", C: "2학년 2학기까지 완료", ALL: "생기부 전체" };
+const STAGE_KO: Record<string, string> = { A: "1학년 2학기까지 완료", B: "2학년 1학기까지 완료", C: "2학년 2학기까지 완료", ALL: "3학년 1학기까지(생기부 전체)" };
 const GATE: Record<string, [string, string]> = { pass: ["통과", "ok"], warn: ["주의", "warn"], fail: ["위기", "bad"] };
 const RES_CLS: Record<string, string> = { 합: "ok", 불: "bad", 대기: "warn" };
-const IQ_KO = { ps: "자소서", record: "생기부" } as const;
+// 예상질문 묶음 열쇠(서버 admIqList): 작업공간 A 생기부 기반은 기준마다(record_gifted = 영재학교용, record = 과학고용 — 항목 116 (나))
+const IQ_KO = { ps: "자소서", record: "생기부", record_gifted: "생기부(영재학교용)" } as const;
 
 const res = (v: string | null) => (v ? html`<span class="chip ${RES_CLS[v] ?? ""}">${v}</span>` : html`<span class="note">-</span>`);
 const steps = (a: string | null, b: string | null, c: string | null) => html`1차 ${res(a)} · 2차 ${res(b)} · 최종 ${res(c)}`;
@@ -30,11 +31,14 @@ const foScore = (total: number, tb: string, alert: boolean) => `${total.toFixed(
 
 function trackCard(app: App, sid: string, t: FoTrack): TemplateResult {
   const d = t.last_diag, e = t.essay, iq = t.interview, fo = app.ws === "yonsei";
+  // 작업공간 A '생기부 분석만'(입시 관리 끔, 0025): 생기부 진단 줄만 — 지원학교·합격·자소서·면접 줄은 내지 않고 한 줄로 알림
+  const rec = !fo && t.work_manage === false;
   const tid = String(t.track_id);
   const g = d?.gate ? GATE[d.gate] : undefined;
   return html`<div class="card" style="margin-bottom:14px" data-testid="stu-adm-track"><div class="ch">
       <h3>입시 ${t.school_year}학년도</h3>
       ${t.track_status === "active" ? html`<span class="chip info">관리 중</span>` : html`<span class="chip">끝냄</span>`}
+      ${fo ? nothing : html`<span class="chip info">${rec ? "생기부 분석만" : "입시 관리"}</span>`}
       ${t.is_reference ? html`<span class="chip">참고용</span>` : nothing}
       ${t.job ? html`<span class="chip info">진단 중</span>` : nothing}
       <div class="sp"></div><a class="btn sm" href=${href(app.ws, "admission", sid)}>입시 화면에서 보기</a></div>
@@ -46,19 +50,20 @@ function trackCard(app: App, sid: string, t: FoTrack): TemplateResult {
           ? html`서류 전형 ${res(t.results.result_1st)} · 최종 합격 ${res(t.results.result_1st === "불" ? "불" : t.results.result_final)}` : html`<span class="note">아직 결과 없음</span>`}</div></li>
         <li><div class="d">생기부 점수</div><div class="t">${d && d.engine === "foreign" && d.total != null
           ? html`<b style=${t.alert ? "color:var(--bad)" : ""}>${foScore(d.total, t.tb_string ?? "", t.alert === true)}</b> <span class="note">${dt(ymd(d.created_at))} 채점</span>`
-          : html`<span class="note">채점 전</span>`}</div></li>` : html`<li><div class="d">지원학교</div><div class="t">${t.target_school || "-"}${t.math_teacher || t.science_teacher ? html` <span class="note">· 수학 ${t.math_teacher || "-"} · 과학 ${t.science_teacher || "-"}</span>` : nothing}</div></li>
-        <li><div class="d">합격 단계</div><div class="t">${results(t.results)}</div></li>
+          : html`<span class="note">채점 전</span>`}</div></li>` : html`${rec ? nothing : html`<li><div class="d">지원학교</div><div class="t">${t.target_school || "-"}${t.math_teacher || t.science_teacher ? html` <span class="note">· 수학 ${t.math_teacher || "-"} · 과학 ${t.science_teacher || "-"}</span>` : nothing}</div></li>
+        <li><div class="d">합격 단계</div><div class="t">${results(t.results)}</div></li>`}
         <li><div class="d">최근 진단</div><div class="t">${d
           ? html`${STAGE_KO[d.stage] ?? d.stage} · 총점 ${d.total ?? "-"} ${g ? html`<span class="chip ${g[1]}">${g[0]}</span>` : nothing} <span class="note">${dt(ymd(d.created_at))}</span>`
           : html`<span class="note">진단 전 · 생기부 파일 ${t.files}개</span>`}</div></li>`}
+        ${rec ? html`<li><div class="d">자소서·면접</div><div class="t"><span class="note">생기부 분석만 하는 학생입니다(자소서·면접·합불·학생 링크 없음). 입시 화면 학생 머리에서 입시 관리를 켜면 씁니다.</span></div></li>` : html`
         <li><div class="d">자소서</div><div class="t">${e
           ? html`${e.status}${e.locked ? html` <span class="chip warn">잠금</span>` : nothing}${e.progress ? html` · ${e.progress.percent}% (${e.progress.written}/${e.progress.limit}자)` : nothing}${e.teacher_edits ? html` · 선생님 고침 ${e.teacher_edits}번` : nothing}
               <a class="btn sm" style="margin-left:8px" href=${href(app.ws, "admission", sid, "essay", tid)}>자소서 보기</a>`
           : html`<span class="note">아직 없음</span>`}</div></li>
         <li><div class="d">면접</div><div class="t">${iq?.sets
-          ? html`${(["ps", "record"] as const).filter((k) => iq.sets?.[k]).map((k, i) => html`${i ? " · " : ""}${IQ_KO[k]} ${iq.sets![k]!.count}개${iq.answered?.[k] ? ` (답 ${iq.answered[k]}개)` : ""}`)}
+          ? html`${(["ps", "record_gifted", "record"] as const).filter((k) => iq.sets?.[k]).map((k, i) => html`${i ? " · " : ""}${k === "record" && !fo && iq.sets?.record_gifted ? "생기부(과학고용)" : IQ_KO[k]} ${iq.sets![k]!.count}개${iq.answered?.[k] ? ` (답 ${iq.answered[k]}개)` : ""}`)}
               <a class="btn sm" style="margin-left:8px" href=${href(app.ws, "admission", sid, "interview", tid)}>면접 보기</a>`
-          : html`<span class="note">${iq?.running?.length ? "만드는 중" : "아직 없음"}</span>`}</div></li>
+          : html`<span class="note">${iq?.running?.length ? "만드는 중" : "아직 없음"}</span>`}</div></li>`}
       </ul>
     </div></div>`;
 }

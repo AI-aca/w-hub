@@ -1,4 +1,4 @@
-/* 모의고사 화면 공용(성적 입력·종합성적·순위별 정리·성적 추이·시험 설정·조건 줄). 색은 app.css 토큰만, 길이는 px 만. */
+/* 모의고사 화면 공용(성적 입력·종합성적·순위별 정리·성적 추이·모의고사 설정·조건 줄). 색은 app.css 토큰만, 길이는 px 만. */
 /* 조건 줄(cond.ts): 학생 고르기 칸 넓이 */
 .cond .mk-find{width:180px}
 .cond .mk-stu{min-width:170px}
@@ -20,7 +20,7 @@ table.t.mkr td.sum{background:var(--brand-tint)}
 table.t.mkr tr.past td{color:var(--mute);background:var(--neutral-soft)}
 table.t.mk-tr .big{font-weight:700}
 table.t .empty{text-align:center;white-space:normal}
-/* 시험 설정 표(칸마다 자동 저장) */
+/* 모의고사 설정 표(칸마다 자동 저장) */
 .mk-set .mk-setbox{max-height:420px;overflow:auto}
 .mk-set table.g{width:100%}
 .mk-set table.g td.inp{width:auto}

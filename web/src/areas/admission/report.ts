@@ -21,7 +21,7 @@ import CSS from "./report.css?inline";
 export type Mode = "parent" | "teacher" | "admin";
 const MODE_KO: Record<Mode, string> = { parent: "학부모용", teacher: "교사용", admin: "관리자용" };
 /** 원본 TERM_KO */
-const TERM_KO: Record<Stage, string> = { A: "1학년 2학기", B: "2학년 1학기", C: "2학년 2학기", ALL: "생기부 전체" };
+const TERM_KO: Record<Stage, string> = { A: "1학년 2학기", B: "2학년 1학기", C: "2학년 2학기", ALL: "3학년 1학기" }; // ALL = 3-1까지(생기부 전체, 항목 116 고칠 것 3)
 const AREA_KO = ["학업역량", "진로적합성", "인성"];
 /** 감점 주의 고정 문구(원본 penaltyLines — AI 문장이 아니라 화면에 박힌 글). 24번·30번 항목이 있을 때 */
 const PENALTY: [number, string][] = [
@@ -90,6 +90,10 @@ export function reportMain(app: App, sid: string, did0: string, mode0: string): 
 /** 쪽들(원본 viewResult 의 section.page 들). 화면 시험이 원본과 글자를 대조한다 */
 function pages(app: App, r: Rep, w: { name: string; school: string; center: string; stage: Stage; did: number }): TemplateResult {
   const s = r.scores, g = r.gate, par = r.mode === "parent", adm = r.mode === "admin";
+  // 3학년 1학기까지(생기부 전체, 항목 116 고칠 것 3): 남은 학기가 없다 — '남은 학기(…)'·'+0점' 대신 끝난 생기부라고 쓴다(원본에 없던 단계라 원본 글과 대조하지 않음)
+  const fin = w.stage === "ALL";
+  const FIN_GATE = { fail: "3학년 1학기까지 반영한 내신 기준으로는 서류 평가에서 불리한 상태입니다. 남은 학기가 없어 내신은 이대로 반영되니, 서류·면접 준비에 집중하세요.",
+    warn: "3학년 1학기까지 반영한 내신에 B가 2개 있습니다. 남은 학기가 없어 내신은 이대로 반영됩니다.", pass: "3학년 1학기까지 반영한 내신 기준이 안정적입니다." } as const;
   const [logo, logoAlt] = centerLogo(w.center, wsName(app));
   const head3 = html`<div class="dg-rh"><div class="dg-rhc">생활기록부 진단 리포트</div><img class="dg-logo" src=${logo} alt=${logoAlt}></div>`;
   const foot = html`<div class="dg-pf"><span>생활기록부 진단 · ${w.name}</span><span></span></div>`;
@@ -97,10 +101,10 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
     const c = Math.max(0, b.cur), p1 = c / b.max * 100, p2 = Math.min(b.rem, b.max - c) / b.max * 100;
     return html`<div class=${`dg-ar${tot ? " tot" : ""}`}><div class="dg-arh"><b>${b.name}</b><span class="dg-arn"><em>${b.cur}</em> / ${b.max}점</span></div>
       <div class="dg-trk"><i class="a" style=${`width:${p1}%`}></i><i class="b" style=${`left:${p1}%;width:${p2}%`}></i></div>
-      <div class="dg-arf"><span>달성 ${Math.round(p1)}%</span><span>남은 학기에 최대 +${b.rem}점</span><span>만점까지 ${b.max - c}점</span></div></div>`;
+      <div class="dg-arf"><span>달성 ${Math.round(p1)}%</span><span>${fin ? "남은 학기 없음" : `남은 학기에 최대 +${b.rem}점`}</span><span>만점까지 ${b.max - c}점</span></div></div>`;
   };
   const gateHtml = g ? html`<div class=${`dg-gate ${g.status}`}><b class="t">${g.status === "fail" ? "위기" : g.status === "warn" ? "주의 (B 2개)" : "현재 통과"}</b>
-    <div>${g.status === "fail" ? "내신 기준에서 위기 단계입니다. 남은 학기 성취도 관리가 가장 중요합니다." : g.message}</div>
+    <div>${fin ? FIN_GATE[g.status] : g.status === "fail" ? "내신 기준에서 위기 단계입니다. 남은 학기 성취도 관리가 가장 중요합니다." : g.message}</div>
     <div class="dg-muted s">반영 과목 ${g.counted}개</div>
     <div class="s"><b>B 이하 과목:</b> ${g.belowA.length ? g.belowA.join(", ") : "없음 (전 과목 A)"}</div>
     ${g.sum ? html`<ul><li>${g.sum}</li></ul>` : nothing}</div>` : nothing;
@@ -115,10 +119,10 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
     <div class="c"><span>현재 점수</span><b>${s.currentTotal}</b><span>/ 400점</span></div></div>`;
   const hero = html`<div class="dg-hero">${ring}<div class="dg-hs">
       <div><span>목표 ${s.targetScore}점까지 <small>(3-1학기 생기부 기준)</small></span><b>${s.gapToTarget > 0 ? s.gapToTarget + "점 부족" : "달성"}</b></div>
-      <div><span>남은 학기 최대 도달</span><b>${s.bestCaseTotal}점</b></div>
+      <div><span>${fin ? "최종 반영 점수(남은 학기 없음)" : "남은 학기 최대 도달"}</span><b>${s.bestCaseTotal}점</b></div>
       <div><span>반영 학기</span><b class="sm">${TERM_KO[w.stage]}까지 반영</b></div>
       <div><span>최대 도달 시 지원 구간</span><b class="sm">${s.bestCaseBand}</b></div></div></div>
-    <div class="dg-lg hero"><span><i class="k-cur"></i>현재 점수</span><span><i class="k-best"></i>남은 학기 최대 도달</span><span><i class="k-tick"></i>목표 점수 위치</span></div>`;
+    <div class="dg-lg hero"><span><i class="k-cur"></i>현재 점수</span>${fin ? nothing : html`<span><i class="k-best"></i>남은 학기 최대 도달</span>`}<span><i class="k-tick"></i>목표 점수 위치</span></div>`;
   const rows = [0, 1, 2].map((i) => ({ name: `영역 ${i + 1} · ${AREA_KO[i]}`, cur: s.areaCurrent[i], max: s.areaMax[i], rem: s.areaRemaining[i] }));
 
   // ④ 30개 항목(교사용·관리자용만 — 학부모용은 서버가 항목 값을 보내지 않는다)
@@ -149,8 +153,10 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
   const penaltyLines = PENALTY.filter(([no]) => r.penalty[String(no) as "24" | "30"]).map(([, t]) => t);
   const blk = (title: string, small: string, lines: string[]) => (lines.length ? html`<div class="dg-sub"><b>${title}</b><small>${small}</small></div><ul class="dg-wn">${lines.map((t) => html`<li>${t}</li>`)}</ul>` : nothing);
   const rmNote = html`<p class="dg-muted" style="margin:2px 0 8px;font-size:13px">대회·활동 이름은 예시이며 학교마다 개설 여부가 다릅니다. 합격을 보장하지 않습니다.</p>`;
-  const gateNote = g ? html`<div class=${`dg-gate ${g.status} first`}><b>가장 먼저: 남은 학기 전 과목 올A 관리</b><br>남은 학기(${g.remainingTerms.join(", ")})는 수학·과학 B 1개도 안 되고, 그 외 과목도 B 3개 이상 또는 C 1개 이상이면 서류 평가에서 불리해질 가능성이 높습니다.</div>` : nothing;
-  const rmHead = html`<div class="dg-sec t0">${par ? "⑤" : "⑥"} ${newRm ? "남은 학기 실행 계획 (우선순위 순)" : "남은 학기별 실행 계획 추천"}</div>${rmNote}${newRm
+  const gateNote = !g ? nothing : fin || !g.remainingTerms.length
+    ? html`<div class=${`dg-gate ${g.status} first`}><b>남은 학기 없음</b><br>3학년 1학기까지 생기부 전체를 반영한 진단입니다. 생기부 점수는 이대로 반영되니, 아래 할 일은 서류·면접에서 기록을 설명하는 데 씁니다.</div>`
+    : html`<div class=${`dg-gate ${g.status} first`}><b>가장 먼저: 남은 학기 전 과목 올A 관리</b><br>남은 학기(${g.remainingTerms.join(", ")})는 수학·과학 B 1개도 안 되고, 그 외 과목도 B 3개 이상 또는 C 1개 이상이면 서류 평가에서 불리해질 가능성이 높습니다.</div>`;
+  const rmHead = html`<div class="dg-sec t0">${par ? "⑤" : "⑥"} ${fin ? "서류·면접 준비 점검 (남은 학기 없음)" : newRm ? "남은 학기 실행 계획 (우선순위 순)" : "남은 학기별 실행 계획 추천"}</div>${rmNote}${newRm && !fin
     ? html`<p class="dg-muted" style="margin:0 0 8px;font-size:13px">권장 학기는 점수가 반영되는 학기 안에서 앞 학기부터 배정했습니다. 순서대로 실행하되, 학교 일정에 맞춰 같은 학기 안에서 조정해도 됩니다.</p>` : nothing}${gateNote}`;
   const task = (t: { what: string; term: string; how: string; why: string }, i: number) => html`<div class="dg-ac"><div class="n">${i + 1}</div><div><div class="dg-ar2"><b>${t.what}</b><span class="terms">${t.term === "매 학기"
     ? html`<span class="dg-w">매 학기</span>` : String(t.term).split(" · ").map((x) => html`<span class="dg-w">권장 ${x}</span>`)}</span></div>${t.how ? html`<div class="h">${t.how}</div>` : nothing}${t.why ? html`<div class="h why">${t.why}</div>` : nothing}</div></div>`;
@@ -160,7 +166,8 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
   const chk = (checks: string[]) => (checks.length ? html`<div class="dg-sub"><b>학기 말 점검</b></div><ul class="dg-wn">${checks.map((c) => html`<li>${c}</li>`)}</ul>` : nothing);
   const page = (body: unknown) => html`<section class="dg-page">${head3}${body}${foot}</section>`;
   const rmPages = rm.kind === "new"
-    ? page(html`${rmHead}<div class="dg-rt2">${rm.tasks.map(task)}</div>${blk("전체 점검 및 감점 주의", "실행 계획을 마친 뒤 확인 · 지켜야 할 점수", [...rm.finalChecks, ...penaltyLines])}`)
+    // 남은 학기가 없으면 '매 학기 내신 방어' 할 일은 뺀다(더 반영될 학기가 없음)
+    ? page(html`${rmHead}<div class="dg-rt2">${(fin ? rm.tasks.filter((t) => t.term !== "매 학기") : rm.tasks).map(task)}</div>${blk("전체 점검 및 감점 주의", "실행 계획을 마친 뒤 확인 · 지켜야 할 점수", [...rm.finalChecks, ...penaltyLines])}`)
     : rm.kind === "old"
     ? rm.terms.map((t, i) => page(html`${i === 0 ? rmHead : nothing}<div class="dg-rt"><div class="dg-rth"><span class="dg-pill">${t.term}학기</span>${t.focus ? html`<span class="f">${t.focus}</span>` : nothing}</div>${t.actions.map(act)}</div>${chk(t.checks)}${i === rm.terms.length - 1 ? blk("감점 주의", "지켜야 할 점수", penaltyLines) : nothing}`))
     : page(html`${rmHead}<p class="dg-muted">실행 계획이 아직 없습니다.</p>${blk("감점 주의", "지켜야 할 점수", penaltyLines)}`);
@@ -173,7 +180,7 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
       <div class="dg-sec">② 생기부 총점 <small>내신 관문 통과 후 평가</small></div>
       ${hero}
       <div class="dg-sec">③ 영역별 현황</div>
-      <div class="dg-lg"><span><i class="k-bar"></i>현재 점수</span><span><i class="k-add"></i>남은 학기에 더 얻을 수 있는 점수</span><span><i class="k-rest"></i>올리기 어려운 부분</span></div>
+      <div class="dg-lg"><span><i class="k-bar"></i>현재 점수</span>${fin ? nothing : html`<span><i class="k-add"></i>남은 학기에 더 얻을 수 있는 점수</span>`}<span><i class="k-rest"></i>${fin ? "얻지 못한 점수" : "올리기 어려운 부분"}</span></div>
       ${rows.map((x) => bar(x))}
       ${bar({ name: "전체 합계", cur: s.currentTotal, max: 400, rem: s.bestCaseTotal - s.currentTotal }, true)}`)}
     ${par ? nothing : page(html`

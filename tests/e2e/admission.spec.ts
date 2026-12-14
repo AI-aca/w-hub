@@ -99,15 +99,21 @@ test("학생 목록: 등록한 학생만·통계 5칸·필터·끝낸 학생 보
   const kpis = page.getByLabel("진단 현황");
   await expect(kpis.locator(".kpi").nth(0).locator(".v")).toHaveText("2");
   await expect(kpis.locator(".kpi").nth(1).locator(".v")).toHaveText("1");
-  await expect(kpis.locator(".kpi").nth(2).locator(".v")).toHaveText("1");
+  // 진단 전 = 생기부 파일을 올렸는데 진단이 없는 학생(PR #150 검수 높음 1) — 가상나는 파일이 없어 '생기부 없음'으로 따로
+  await expect(kpis.locator(".kpi").nth(2).locator(".v")).toHaveText("0");
+  await expect(kpis.locator(".kpi").nth(2)).toContainText("생기부 없음 1명 따로");
   await expect(kpis.locator(".kpi").nth(4).locator(".v"), "내신 주의(B 2개)").toHaveText("1");
   await expect(t.locator("tr", { hasText: "가상가" })).toContainText(String(S.totalB));
   await clean(page, "학생 목록");
   await shot(page, "01_목록_원장");
-  // 필터: 진단 전만
+  // 필터: 진단 전만(파일 있고 진단 없음 — 없음) · 생기부 없음만(가상나)
   await page.getByLabel("내신 관문", { exact: true }).selectOption("none");
   await expect(t.getByText("가상가")).toHaveCount(0);
+  await expect(t.getByText("가상나")).toHaveCount(0);
+  await page.getByLabel("내신 관문", { exact: true }).selectOption("nofile");
+  await expect(t.getByText("가상가")).toHaveCount(0);
   await expect(t.getByText("가상나")).toBeVisible();
+  await expect(t.locator("tr", { hasText: "가상나" })).toContainText("생기부 없음");
   await page.getByLabel("내신 관문", { exact: true }).selectOption("");
   // 학년도: 2029 를 고르면 그 학년도 줄만
   await page.getByLabel("입시 학년도", { exact: true }).selectOption("2029");
@@ -178,8 +184,8 @@ test("업로드: 학기·PDF 고르기 → 업로드 중 → 진행 표시(단�
   });
   await page.getByRole("button", { name: "생기부 업데이트" }).click();
   const box = page.getByLabel("생기부 업로드");
-  await box.getByRole("button", { name: "업로드하고 진단하기" }).click();
-  await expect(box.getByRole("alert")).toHaveText("업데이트할 학기를 고르세요.");
+  // 항목 116: 반영 학기는 처음부터 골라져 있음(과학고 → 3-1까지 · 영재학교만 → 2-2까지, stagepick.ts) — 네 가지 모두 고를 수 있음
+  await expect(box.getByLabel("반영 학기")).not.toHaveValue("");
   await box.getByLabel("반영 학기").selectOption("C");
   await box.getByRole("button", { name: "업로드하고 진단하기" }).click();
   await expect(box.getByRole("alert")).toHaveText("PDF 파일을 고르세요.");
