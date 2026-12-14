@@ -1,22 +1,22 @@
 {
   "about": "[새 통합 W-HUB] 진행 상황판(tools/status-board.mjs)이 읽는 기록. 실서버에 올린 것·옛 자료를 옮긴 것·옛 사이트를 닫은 것을 한곳에 적는다. 배포·자료 옮기기·전환을 한 사람(총괄)이 그때마다 고친다. 숫자마다 how(확인한 방법)를 적고, 확인 못 한 것은 '확인 못 함'으로 적는다. 개인정보·비밀값은 적지 않는다. 칸 모양: in_progress = [{\"to\": \"기능 지도의 to(영역)\", \"branch\": \"GitHub 브랜치\", \"since\": \"날짜\"}] (브랜치가 origin 에 있어야 센다), switchovers = [{\"site\": \"기능 지도의 site\", \"date\": \"닫은 날\", \"how\": \"확인 방법\"}].",
-  "as_of": "2026-12-01",
+  "as_of": "2026-12-14",
   "deploys": {
     "server": {
-      "commit": "d3dc3273114bf59e80be63e1cf74f66bc37f522f",
-      "bundle_sha256_16": "7fa0edfd60ecdc85",
-      "date": "2026-12-01",
-      "how": "2026-12-01 supabase functions download api(읽기 전용)로 받은 실서버 index.ts 의 sha256 앞 16자 = 이 커밋의 supabase/functions/api 를 AGENTS.md 의 esbuild 명령으로 묶은 결과와 같음(c731b58 도 같은 값)"
+      "commit": "f5e5607",
+      "bundle_sha256_16": "b869fef62bd14334",
+      "date": "2026-12-14",
+      "how": "2026-12-14 원장님 승인(항목 77 e2662) 뒤 f5e5607 의 supabase/functions/api 를 AGENTS.md esbuild 명령으로 묶어(627,936B) 배포 후 supabase functions download api 로 다시 내려받아 64자 sha256(b869fef62bd14334dad89900e48341b702677c562293636a67f9029b79752127) 일치·POST config HTTP 200·홈페이지 연동 Secrets 3건(요약값 64자 일치) 확인"
     },
     "db": {
-      "last_migration": "0013",
-      "date": "2026-12-01",
-      "how": "2026-12-01 supabase migration list --remote=bwohwhsrwasaykydjhkh(읽기): 실서버에 0001~0013 모두 있음"
+      "last_migration": "0022",
+      "date": "2026-12-14",
+      "how": "2026-12-14 원장님 승인(항목 77 e2662) 뒤 supabase db push --remote --yes 로 0022_interview_annotations 적용(0001~0022 일치, 0023 미포함) 및 가상 학생 끝까지 시험 통과·삭제 뒤 작업공간 A 입시 영역(ready=true) 열기 확인"
     },
     "screen": {
-      "commit": "c731b584dc73aeb7e4c1fa224beabf8abfc8c561",
-      "date": "2026-12-01",
-      "how": "GitHub Actions '검사 및 배포' 46563324793 성공(2026-12-01 02:44 UTC, main 머리 c731b58)"
+      "commit": "63d51aa0018f1d89bd4fe9e85a1e823f238f9a92",
+      "date": "2026-12-14",
+      "how": "GitHub Actions '검사 및 배포' 49135709007 성공(2026-12-13 16:59 UTC, main 머리 63d51aa, 화면 시험 전체 365 중 362 통과·흔들림 0·실패 0) 및 실제 사이트 로그인·전 메뉴 7종·홈페이지 보내기 단추·입시 메뉴 열림 확인"
     }
   },
   "data_copies": [

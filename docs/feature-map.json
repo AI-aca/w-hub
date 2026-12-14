@@ -4859,14 +4859,14 @@
    "feature": "버튼:interview_practice (면접 예상질문 및 답변)",
    "to": "연세국제 › 입시 › 외고·국제고",
    "status": "완료",
-   "note": "학생 한 명 › [면접] 탭(자소서 기반·생기부 기반, admIqGet) + 목록 표 보기 [과제·면접] — 6-10 공유, 7-B"
+   "note": "학생 한 명 › [면접] 탭(자소서 기반·생기부 기반, admIqGet) + 목록 표 보기 [면접] — 6-10 공유, 7-B"
   },
   {
    "site": "외고국제고",
    "feature": "버튼:parsed_records (생기부 파싱 원문)",
    "to": "연세국제 › 입시 › 외고·국제고",
    "status": "완료",
-   "note": "학생 한 명 › [생기부 채점] › '생기부 PDF' 카드(foreign_record.ts): 올리면 서버 작업이 글자로 바꿔 admission.record_files.parsed_text 에 저장(admUploadUrl·admRecordAdd → 작업 단계 parse, 학기 없이 '생기부 전체' ALL — records.ts stageFor) · [파싱 원문 보기](관리, admRecordText — recview.ts showText) · [글자로 다시 바꾸기](입력). 엑셀 백업 '생기부 파일' 시트(admBackup). 일부러 다름: 원본은 AI 파싱이 관리자만, W-HUB 는 올리는 사람(입력 이상)이 올리면 바로 바꿈(작업공간 A 와 같음) — 7-D"
+   "note": "학생 한 명 › [생기부 채점] › '생기부 PDF' 카드(foreign_record.ts): 올리면 서버 작업이 글자로 바꿔 admission.record_files.parsed_text 에 저장(admUploadUrl·admRecordAdd → 작업 단계 parse, 학기 없이 '생기부 전체' ALL — records.ts stageFor) · [바꾼 글자 보기](관리, admRecordText — recview.ts showText) · [글자로 다시 바꾸기](입력). 엑셀 백업 '생기부 파일' 시트(admBackup). 일부러 다름: 원본은 AI 파싱이 관리자만, W-HUB 는 올리는 사람(입력 이상)이 올리면 바로 바꿈(작업공간 A 와 같음) — 7-D"
   },
   {
    "site": "외고국제고",
@@ -4950,7 +4950,7 @@
    "feature": "버튼:과제 확인",
    "to": "연세국제 › 입시 › 외고·국제고",
    "status": "완료",
-   "note": "학생 한 명 › [면접] 탭 위 '공통과제 답' 카드(admAsgAnswers, 읽기만) + 목록 [과제·면접] 보기 공통과제 칸(admAsgList) — 7-B"
+   "note": "학생 한 명 › [면접] 탭 위 '공통과제 답' 카드(admAsgAnswers, 읽기만) + 목록 [면접] 보기 공통과제 칸(admAsgList) — 7-B"
   },
   {
    "site": "외고국제고",
@@ -4978,7 +4978,7 @@
    "feature": "버튼:답변 확인",
    "to": "연세국제 › 입시 › 외고·국제고",
    "status": "완료",
-   "note": "목록 [과제·면접] 보기의 [답변 확인] → 학생 한 명 › [면접] 탭(학생 답 읽기·첨삭) — 6-10 공유"
+   "note": "목록 [면접] 보기의 [답변 확인] → 학생 한 명 › [면접] 탭(학생 답 읽기·첨삭) — 6-10 공유"
   },
   {
    "site": "외고국제고",
@@ -5363,7 +5363,7 @@
    "feature": "화면:📄 생기부 PDF 문서 열람",
    "to": "연세국제 › 입시 › 외고·국제고",
    "status": "완료",
-   "note": "학생 한 명 › [생기부 채점] › '생기부 PDF' 카드(foreign_record.ts foRecordCard, foreign_basis.ts 가 부름): 올린 파일 표(업로드한 날·파일·올린 사람·글자로 바꾸기) + [원본 보기](열람 이상, 10분 주소 새 창 — recview.ts openOriginal → admRecordUrl) + [생기부 PDF 올리기](입력, upload.ts foUploadCard). 옛 파일은 이관(ysie, 7-C-2)이 비공개 저장소로 복사 — 7-D"
+   "note": "학생 한 명 › [생기부 채점] › '생기부 PDF' 카드(foreign_record.ts foRecordCard, foreign_basis.ts 가 부름): 올린 파일 표(업로드한 날·파일·올린 사람·글자로 바꾸기) + [원본 보기](열람 이상, 10분 주소 새 창 — recview.ts openOriginal → admRecordUrl) + [생기부 PDF 업로드](입력, upload.ts foUploadCard). 옛 파일은 이관(ysie, 7-C-2)이 비공개 저장소로 복사 — 7-D"
   },
   {
    "site": "외고국제고",
@@ -6736,7 +6736,7 @@
   },
   {
    "site": "연세 온라인 진단",
-   "feature": "동작:점수 기반 학급 추천(학급 평균 기준, 미달반 제외)",
+   "feature": "동작:점수 기반 학급 추천(학급 평균 기준, 미달반 제외) — 등록 학급 중 설정 Total > 0 학급 기준(없으면 학생 기록 학급 평균), 성적표 최저학급도 같음",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
    "status": "예정"
   },
@@ -6802,7 +6802,7 @@
   },
   {
    "site": "연세 온라인 진단",
-   "feature": "동작:학급 평균 설정 — 학년별 학급 추가·삭제, 실제 평균 불러오기, 저장·되돌리기",
+   "feature": "동작:학급 평균 설정 — 학년별 학급 추가·삭제, 실제 평균 불러오기, 저장·되돌리기, Total 직접 입력(영역 수정 시 영역 합으로 다시 채움, 저장 = 칸 값)",
    "to": "연세국제 › 온라인 진단(문제 만들기 포함)",
    "status": "예정"
   },
@@ -7066,6 +7066,27 @@
    "note": "W-HUB 생기부는 처음부터 비공개 저장소(records) + 10분 보기 주소(admRecordUrl), AI 글자 바꾸기는 서버가 저장소에서 읽음 (6-3)"
   },
   {
+   "site": "2027 과학고",
+   "feature": "표:iv_annotations (예상질문 답변 첨삭 색·메모: 학생 링크·종류(자소서/생기부)·질문 제목·문장+몇 번째 위치, 빨강·초록·파랑, 메모 2,000자, 학생은 보기만, 답이 바뀌면 '원문 수정됨') (2026-12-11 추가, d11b8cf)",
+   "to": "입시 › 과학고",
+   "status": "완료",
+   "note": "표 admission.interview_annotations(0022) — admIqAnnotSave·admIqAnnotDelete(iq_annots.ts), 6-14"
+  },
+  {
+   "site": "2027 과학고",
+   "feature": "예상질문 답변 첨삭(선생님·관리자): 연습 창 학생 답에서 문장 드래그(또는 Shift+방향키) → 색 3가지 + 메모 → [바로 저장], 왼쪽 질문 목록 아래 [🖍 첨삭 메모] 목록(수정(색·메모)·삭제(확인)·누르면 그 문장으로·'원문 수정됨'·'겹침'), 질문 단추 '🖍 n', 답 칸 색 표시·누르면 메모. 학생 답 글·답 저장은 그대로 (2026-12-11 추가, d11b8cf·81a0fd1·8816c74)",
+   "to": "입시 › 과학고",
+   "status": "완료",
+   "note": "학생 한 명 › [면접] 탭: 학생 답에서 문장 고르기 → 색 3가지·메모 저장(iqannot.ts), 질문 목록 '첨삭 n' 칩 + '첨삭 메모' 상자 — 6-14, 화면 시험 admission_iq.spec.ts"
+  },
+  {
+   "site": "2027 과학고",
+   "feature": "예상질문 답변 첨삭 학생 보기: 학생 링크 연습 창에서 색과 메모를 보기만(색칠된 곳을 누르면 메모, 첨삭이 없으면 목록 숨김, 쓰는 중인 글 기준으로 위치 다시 계산) (2026-12-11 추가, d11b8cf·8816c74)",
+   "to": "입시 › 과학고",
+   "status": "완료",
+   "note": "학생 링크 연습 화면에서 색·메모 보기만(stuiq.ts annotPreview·annotList) — 6-14"
+  },
+  {
    "site": "외고국제고",
    "feature": "선생님 잠금: 과학고와 같음(선생님·관리자 잠그기·풀기·메모 300자, 학생 읽기 전용·저장/최종제출 막음, DB 도 거부, 목록 배지, 최종제출과 별개). students.ps_teacher_lock·ps_teacher_lock_note·ps_teacher_locked_at (2026-12-02 추가, d0eec16)",
    "to": "연세국제 › 입시 › 외고·국제고",
@@ -7239,6 +7260,27 @@
    "to": "작업공간 B › 일일보고서 › 월별 보고",
    "status": "예정",
    "note": "대조표 docs/인수인계/65_일일보고서_원본대조표.md 6. 옛 자료 옮기기는 원장님 승인 뒤(조각 D-6). 서버 D-2: dailyMonth"
+  },
+  {
+   "site": "외고국제고",
+   "feature": "표:iv_annotations (예상질문 답변 첨삭 색·메모: 과학고와 같음, public 칸) (2026-12-11 추가, 15e00b4)",
+   "to": "입시(작업공간 B) › 외고·국제고",
+   "status": "완료",
+   "note": "과학고와 같은 표·서버 동작을 같이 씀(admission.interview_annotations, admIqAnnotSave·admIqAnnotDelete) — 6-14 공유, 7-B"
+  },
+  {
+   "site": "외고국제고",
+   "feature": "예상질문 답변 첨삭(선생님·관리자): 과학고와 같음(같은 파일 iv_annot.js — 드래그 → 색 3가지 + 메모 → [바로 저장], 왼쪽 질문 목록 아래 [🖍 첨삭 메모] 목록, 질문 단추 '🖍 n') (2026-12-11 추가, 15e00b4·466635e·bb17e28)",
+   "to": "입시(작업공간 B) › 외고·국제고",
+   "status": "완료",
+   "note": "학생 한 명 › [면접] 탭(과학고와 같은 부품 iqannot.ts) — 6-14 공유, 7-B, 화면 시험 admission_yonsei.spec.ts"
+  },
+  {
+   "site": "외고국제고",
+   "feature": "예상질문 답변 첨삭 학생 보기: 과학고와 같음(학생 링크에서 색·메모 보기만) (2026-12-11 추가, 15e00b4·bb17e28)",
+   "to": "입시(작업공간 B) › 외고·국제고",
+   "status": "완료",
+   "note": "학생 링크 생기부 기반 연습에서 색·메모 보기만(stuiq.ts) — 6-14 공유, 7-B, 화면 시험 admission_yonsei.spec.ts"
   }
  ]
 }
