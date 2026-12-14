@@ -6,6 +6,7 @@
 # 잠금 파일(package-lock.json)이 바뀌어 씨앗이 없으면 멈추고, 무엇을 하면 되는지 알려 준다.
 set -euo pipefail
 case "$(uname -s)" in MINGW*|MSYS*) ;; *) echo "::error::Git Bash 가 아닙니다($(uname -s)). 실행기를 start-runner.cmd 로 켜야 bash 가 Git Bash 로 잡힙니다(WSL bash 아님)."; exit 1 ;; esac
+if [ -n "${MSYS_NO_PATHCONV+x}" ]; then echo "::error::실행기에 MSYS_NO_PATHCONV 가 켜져 있어 /c/... 경로가 node 에 그대로 넘어갑니다. stop-runner.cmd 뒤 start-runner.cmd 로 다시 켜세요(이 변수를 지움)."; exit 1; fi
 : "${RUNNER_TEMP:?PC 실행기(GitHub Actions) 안에서만 씁니다}" "${RUNNER_TOOL_CACHE:?}" "${GITHUB_ENV:?}"
 cd "$(dirname "$0")/.."
 
