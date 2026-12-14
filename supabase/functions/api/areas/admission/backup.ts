@@ -14,6 +14,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail } from "../../lib/util.ts";
 import { AREA, centerIds, isForeign, trackOfWs } from "../../lib/admission_scope.ts";
+import { type IqBasis, type IqKind, setKo, splitBasis } from "../../lib/admission_interview.ts";
 
 /** 엑셀 칸 하나에 넣는 글자 수(엑셀 한도 32,767 보다 조금 작게) */
 export const CELL_MAX = 32000;
@@ -93,12 +94,12 @@ export default [
         from admission.ai_results a join ${BK} b on b.tid = a.track_id order by b.name, b.name_no, b.school_year, a.created_at, a.id`;
       const anns = !E ? [] : await tx`select b.name, b.name_no, b.school_year, a.school_name, a.question_label, a.quote, a.occurrence, a.color, a.memo, a.created_by_role, to_char(a.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS') as at
         from admission.annotations a join ${BK} b on b.tid = a.track_id order by b.name, b.name_no, b.school_year, a.created_at, a.id`;
-      const ivs = !E ? [] : await tx`select b.name, b.name_no, b.school_year, i.kind, i.base_version, to_char(i.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS') as at, i.questions_json::text as q
-        from admission.interviews i join ${BK} b on b.tid = i.track_id order by b.name, b.name_no, b.school_year, i.kind`;
-      const ans = !E ? [] : await tx`select b.name, b.name_no, b.school_year, a.kind, a.question_title, to_char(a.updated_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS') as at, a.answer
-        from admission.interview_answers a join ${BK} b on b.tid = a.track_id order by b.name, b.name_no, b.school_year, a.kind, a.question_title`;
+      const ivs = !E ? [] : await tx`select b.name, b.name_no, b.school_year, i.kind, i.basis, i.base_version, to_char(i.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS') as at, i.questions_json::text as q
+        from admission.interviews i join ${BK} b on b.tid = i.track_id order by b.name, b.name_no, b.school_year, i.kind, i.basis desc`;
+      const ans = !E ? [] : await tx`select b.name, b.name_no, b.school_year, a.kind, a.basis, a.question_title, to_char(a.updated_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS') as at, a.answer
+        from admission.interview_answers a join ${BK} b on b.tid = a.track_id order by b.name, b.name_no, b.school_year, a.kind, a.basis desc, a.question_title`;
       // 예상질문 답 첨삭(6-14, 0022): 자소서 첨삭 시트와 같은 칸. 쓴 사람 = 단 계정(옛 자료에서 옮긴 줄은 옮기기 표시)
-      const ians = !E ? [] : await tx`select b.name, b.name_no, b.school_year, a.kind, a.question_title, a.quote, a.occurrence, a.color, a.memo, a.created_by, to_char(a.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS') as at
+      const ians = !E ? [] : await tx`select b.name, b.name_no, b.school_year, a.kind, a.basis, a.question_title, a.quote, a.occurrence, a.color, a.memo, a.created_by, to_char(a.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS') as at
         from admission.interview_annotations a join ${BK} b on b.tid = a.track_id order by b.name, b.name_no, b.school_year, a.kind, a.question_title, a.created_at, a.id`;
       // 외고·국제고 공통과제 답(7단계, 0023): 등록 줄(학생 × 입시 학년도)에 붙음. 작업공간 A에는 없음
       const asg = !E || !fo ? [] : await tx`select b.name, b.name_no, b.school_year, a.label, to_char(a.updated_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS') as at, a.answer
@@ -115,6 +116,8 @@ export default [
       const ST: Record<string, string> = { active: "관리 중", done: "끝냄", archived: "숨김" };
       const yn = (v: unknown) => (v ? "예" : "");
       const KIND: Record<string, string> = { help: "도움받기", checklist: "체크리스트", ps: "자소서", record: "생기부" };
+      // 예상질문 종류 칸: 작업공간 A 생기부 기반은 기준까지('생기부(영재학교용)' · '생기부(과학고용)', 항목 116 (나)) — 두 묶음이 섞이지 않게
+      const iqKo = (r: { kind: string; basis: string }) => (splitBasis(ws, r.kind as IqKind) ? setKo(ws, r.kind as IqKind, r.basis as IqBasis) : KIND[r.kind] ?? r.kind);
       const all = [
         sheetOf("학생", ["학생", "센터", "학교", "입시 학년도", "입시 관리", "학생 상태", "참고용", "영재학교 지원학교", "과학고 지원학교", "수학 담당", "과학 담당", "담당 교사",
           "영재학교 1차", "영재학교 2차", "영재학교 최종", "과학고 1차", "과학고 2차", "과학고 최종", "자소서 상태", "선생님 잠금", "잠금 메모", "학생 메모"],
@@ -127,10 +130,10 @@ export default [
           ais.map((r) => [who(r), r.school_year, KIND[r.kind] ?? r.kind, r.school_name, r.question_label, r.at, r.body])),
         sheetOf("첨삭", ["학생", "입시 학년도", "학교", "문항", "고른 글", "몇 번째", "색", "메모", "쓴 사람", "만든 시각"],
           anns.map((r) => [who(r), r.school_year, r.school_name, r.question_label, r.quote, r.occurrence, r.color, r.memo, r.created_by_role, r.at])),
-        sheetOf("예상질문", ["학생", "입시 학년도", "종류", "기준", "만든 시각", "질문(JSON)"], ivs.map((r) => [who(r), r.school_year, KIND[r.kind] ?? r.kind, r.base_version, r.at, r.q])),
-        sheetOf("예상질문 답", ["학생", "입시 학년도", "종류", "질문 제목", "고친 시각", "답"], ans.map((r) => [who(r), r.school_year, KIND[r.kind] ?? r.kind, r.question_title, r.at, r.answer])),
+        sheetOf("예상질문", ["학생", "입시 학년도", "종류", "기준", "만든 시각", "질문(JSON)"], ivs.map((r) => [who(r), r.school_year, iqKo(r as never), r.base_version, r.at, r.q])),
+        sheetOf("예상질문 답", ["학생", "입시 학년도", "종류", "질문 제목", "고친 시각", "답"], ans.map((r) => [who(r), r.school_year, iqKo(r as never), r.question_title, r.at, r.answer])),
         sheetOf("예상질문 첨삭", ["학생", "입시 학년도", "종류", "질문 제목", "고른 글", "몇 번째", "색", "메모", "쓴 사람", "만든 시각"],
-          ians.map((r) => [who(r), r.school_year, KIND[r.kind] ?? r.kind, r.question_title, r.quote, r.occurrence, r.color, r.memo, r.created_by, r.at])),
+          ians.map((r) => [who(r), r.school_year, iqKo(r as never), r.question_title, r.quote, r.occurrence, r.color, r.memo, r.created_by, r.at])),
         ...(fo ? [sheetOf("공통과제 답", ["학생", "입시 학년도", "과제", "고친 시각", "답"], asg.map((r) => [who(r), r.school_year, r.label, r.at, r.answer]))] : []),
         sheetOf("생기부 파일", ["학생", "반영 학기", "파일 이름", "업로드한 시각", "숨김", "바꾼 글자"],
           files.map((r) => [who(r), r.stage, r.file_name, r.at, r.status === "archived" ? "숨김" : "", r.text])),

@@ -11,7 +11,8 @@ import type { AdmResp, AdmTrack } from "./state";
 const STAGE_KO: Record<string, string> = { A: "1학년 2학기까지 완료", B: "2학년 1학기까지 완료", C: "2학년 2학기까지 완료", ALL: "3학년 1학기까지(생기부 전체)" };
 const GATE: Record<string, [string, string]> = { pass: ["통과", "ok"], warn: ["주의", "warn"], fail: ["위기", "bad"] };
 const RES_CLS: Record<string, string> = { 합: "ok", 불: "bad", 대기: "warn" };
-const IQ_KO = { ps: "자소서", record: "생기부" } as const;
+// 예상질문 묶음 열쇠(서버 admIqList): 작업공간 A 생기부 기반은 기준마다(record_gifted = 영재학교용, record = 과학고용 — 항목 116 (나))
+const IQ_KO = { ps: "자소서", record: "생기부", record_gifted: "생기부(영재학교용)" } as const;
 
 const res = (v: string | null) => (v ? html`<span class="chip ${RES_CLS[v] ?? ""}">${v}</span>` : html`<span class="note">-</span>`);
 const steps = (a: string | null, b: string | null, c: string | null) => html`1차 ${res(a)} · 2차 ${res(b)} · 최종 ${res(c)}`;
@@ -60,7 +61,7 @@ function trackCard(app: App, sid: string, t: FoTrack): TemplateResult {
               <a class="btn sm" style="margin-left:8px" href=${href(app.ws, "admission", sid, "essay", tid)}>자소서 보기</a>`
           : html`<span class="note">아직 없음</span>`}</div></li>
         <li><div class="d">면접</div><div class="t">${iq?.sets
-          ? html`${(["ps", "record"] as const).filter((k) => iq.sets?.[k]).map((k, i) => html`${i ? " · " : ""}${IQ_KO[k]} ${iq.sets![k]!.count}개${iq.answered?.[k] ? ` (답 ${iq.answered[k]}개)` : ""}`)}
+          ? html`${(["ps", "record_gifted", "record"] as const).filter((k) => iq.sets?.[k]).map((k, i) => html`${i ? " · " : ""}${k === "record" && !fo && iq.sets?.record_gifted ? "생기부(과학고용)" : IQ_KO[k]} ${iq.sets![k]!.count}개${iq.answered?.[k] ? ` (답 ${iq.answered[k]}개)` : ""}`)}
               <a class="btn sm" style="margin-left:8px" href=${href(app.ws, "admission", sid, "interview", tid)}>면접 보기</a>`
           : html`<span class="note">${iq?.running?.length ? "만드는 중" : "아직 없음"}</span>`}</div></li>`}
       </ul>

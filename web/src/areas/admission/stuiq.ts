@@ -20,33 +20,52 @@ import { grow } from "../../shared/ui/textbox";
 
 type Kind = "ps" | "record";
 const KO: Record<Kind, string> = { ps: "자소서", record: "생기부" };
+/** 생기부 기반 기준(항목 116 (나), 작업공간 A 만): '' = 과학고용(3학년 1학기까지 생기부) · 'gifted' = 영재학교용(2학년 2학기까지 생기부). 묶음마다 따로 연습·저장 */
+type Basis = "" | "gifted";
+const BASIS_KO: Record<Basis, string> = { "": "과학고용", gifted: "영재학교용" };
+const setKey = (k: Kind, b: Basis): string => (b ? `${k}_${b}` : k);
 interface IqQ { title: string; mainQuestion: string; intention: string; tailQuestions: string[] }
-/** 답 첨삭(6-14 자리): 표 admission.interview_annotations 와 같은 칸(종류·질문 제목·문장·몇 번째·색·메모) */
-export interface IqAnnot extends AnnotView { id: number; kind: Kind; question_title: string }
+/** 답 첨삭(6-14 자리): 표 admission.interview_annotations 와 같은 칸(종류·기준·질문 제목·문장·몇 번째·색·메모) */
+export interface IqAnnot extends AnnotView { id: number; kind: Kind; basis?: Basis; question_title: string }
 interface Resp {
-  student: { name: string; school_name: string }; target: string; sets: { kind: Kind; questions: IqQ[] }[]; answers: { kind: Kind; title: string; answer: string }[];
-  /** 종류별 마지막 저장 시각(없으면 null) — 저장할 때 base_at */
-  answers_updated_at?: Partial<Record<Kind, string | null>>;
+  student: { name: string; school_name: string }; target: string; sets: { kind: Kind; basis?: Basis; ko?: string; questions: IqQ[] }[];
+  answers: { kind: Kind; basis?: Basis; title: string; answer: string }[];
+  /** 묶음 열쇠(setKey)별 마지막 저장 시각(없으면 null) — 저장할 때 base_at */
+  answers_updated_at?: Partial<Record<string, string | null>>;
   annotations?: IqAnnot[];
 }
 interface SaveResp { saved: number; answers_updated_at?: string | null }
 const Q = {
-  kind: null as Kind | null, data: null as Resp | null, err: "", sel: "", drafts: {} as Record<string, string>, busy: false,
+  kind: null as Kind | null, basis: "" as Basis, data: null as Resp | null, err: "", sel: "", drafts: {} as Record<string, string>, busy: false,
   /** 저장 표시(공용 saveState) · 까닭 · 409 충돌(다른 창·선생님이 먼저 저장) 복구 창 */
   st: "" as SaveSt, stMsg: "", conflict: false,
 };
-const qs = (): IqQ[] => Q.data?.sets.find((s) => s.kind === Q.kind)?.questions ?? [];
-const orig = (title: string): string => Q.data?.answers.find((a) => a.kind === Q.kind && a.title === title)?.answer ?? "";
+const mine = (x: { kind: Kind; basis?: Basis }): boolean => x.kind === Q.kind && (x.basis ?? "") === Q.basis;
+const curSet = () => Q.data?.sets.find(mine);
+const qs = (): IqQ[] => curSet()?.questions ?? [];
+/** 연습 창 제목·인쇄에 쓰는 이름: '자소서' · '생기부' · '생기부(영재학교용)' */
+const setName = (): string => (curSet()?.ko ? `${KO[Q.kind!]}(${curSet()!.ko})` : KO[Q.kind!]);
+const orig = (title: string): string => Q.data?.answers.find((a) => mine(a) && a.title === title)?.answer ?? "";
 const draft = (title: string): string => Q.drafts[title] ?? orig(title);
 const isChanged = (title: string): boolean => draft(title).trim() !== orig(title).trim();
 const short = (title: string) => title.split(".")[0];
 const iqDirty = (): boolean => !!Q.kind && qs().some((q) => isChanged(q.title));
-const annotsOf = (title: string): IqAnnot[] => (Q.data?.annotations ?? []).filter((a) => a.kind === Q.kind && a.question_title === title);
+const annotsOf = (title: string): IqAnnot[] => (Q.data?.annotations ?? []).filter((a) => mine(a) && a.question_title === title);
 addEventListener("beforeunload", (e) => { if (iqDirty() && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
 
 export function iqHome(h: Home): TemplateResult {
   if (Q.kind) return practice();
-  const cell = (k: Kind) => (h.interviews[k] ? html`<button class="btn sm" @click=${() => open(k)}>연습하기</button> <span class="note">${h.interviews[k]}문항</span>` : html`<span class="note">미생성</span>`);
+  // 작업공간 A 생기부 기반: 기준 묶음마다 [연습하기](영재학교용 먼저). 묶음이 하나면 그 하나만 — 기준 이름은 늘 보인다
+  const split = !isFoHome(h);
+  const one = (k: Kind, b: Basis) => {
+    const n = h.interviews[setKey(k, b) as keyof Home["interviews"]];
+    return n ? html`<span style="display:inline-flex;gap:4px;align-items:center"><button class="btn sm" @click=${() => open(k, b)}>연습하기</button>
+      <span class="note">${split && k === "record" ? `${BASIS_KO[b]} ` : ""}${n}문항</span></span>` : null;
+  };
+  const cell = (k: Kind) => {
+    const list = (k === "record" ? (["gifted", ""] as Basis[]) : ([""] as Basis[])).map((b) => one(k, b)).filter((x) => !!x);
+    return list.length ? html`<span style="display:inline-flex;flex-direction:column;gap:4px;align-items:flex-start">${list}</span>` : html`<span class="note">미생성</span>`;
+  };
   // 작업공간 B(외고·국제고): 담당 1칸·공통과제 줄, 자소서 기반은 지원학교 미정이면 막힘(선생님도 만들 수 없음)
   if (isFoHome(h)) return html`<h1 class="stu-h">과제 및 예상질문 연습</h1>${rowCard([
     ["학년도", String(h.school_year)], ["학생명", h.student.name], ["현재 학교", h.student.school_name], ["지원학교", h.undecided || !h.target ? "미정" : h.target],
@@ -59,8 +78,8 @@ export function iqHome(h: Home): TemplateResult {
   ], "내 예상질문 연습")}`;
 }
 
-async function open(k: Kind): Promise<void> {
-  Object.assign(Q, { kind: k, data: null, err: "", sel: "", drafts: {}, st: "", stMsg: "", conflict: false }); redraw(); scrollTo(0, 0);
+async function open(k: Kind, b: Basis = ""): Promise<void> {
+  Object.assign(Q, { kind: k, basis: b, data: null, err: "", sel: "", drafts: {}, st: "", stMsg: "", conflict: false }); redraw(); scrollTo(0, 0);
   try { Q.data = await sapi<Resp>("stuIqGet"); Q.sel = qs()[0]?.title ?? ""; } catch (e) { Q.err = errMsg(e); }
   redraw();
 }
@@ -70,18 +89,17 @@ async function close(): Promise<void> {
 }
 
 function practice(): TemplateResult {
-  const k = Q.kind!;
   const top = html`<div class="ps-top noprint"><button class="btn sm" @click=${() => close()}>← 닫기</button><span class="sp"></span>
     ${saveState(Q.st === "saved" && iqDirty() ? "" : Q.st, { detail: Q.stMsg, retry: Q.st === "failed" && !Q.conflict ? () => void save() : undefined })}
-    ${Q.data && qs().length ? html`<button class="btn sm" @click=${() => printAs(iqFileName(KO[k], Q.data!.student.name || "이름없음", Q.data!.student.school_name))}>인쇄·PDF</button>
+    ${Q.data && qs().length ? html`<button class="btn sm" @click=${() => printAs(iqFileName(setName(), Q.data!.student.name || "이름없음", Q.data!.student.school_name))}>인쇄·PDF</button>
       <button class="btn pri" ?disabled=${Q.busy || Q.conflict} @click=${() => save()}>${Q.busy ? "저장 중…" : "답변 저장하기"}</button>` : nothing}</div>`;
   if (Q.err) return html`${top}<div class="card"><div class="empty" role="alert">${Q.err}</div></div>`;
   if (!Q.data) return html`${top}<div class="loading">불러오는 중…</div>`;
   const list = qs(), q = list.find((x) => x.title === Q.sel) ?? list[0];
-  if (!q) return html`${top}<div class="card"><div class="empty">${KO[k]} 기반 예상질문이 아직 없습니다.</div></div>`;
+  if (!q) return html`${top}<div class="card"><div class="empty">${setName()} 기반 예상질문이 아직 없습니다.</div></div>`;
   const ch = list.filter((x) => isChanged(x.title)).map((x) => short(x.title)), un = list.filter((x) => !isChanged(x.title)).map((x) => short(x.title));
   return html`${top}
-    <h1 class="stu-h noprint">${Q.data.student.name} 학생 ${KO[k]} 기반 예상 면접 질문 연습</h1>
+    <h1 class="stu-h noprint">${Q.data.student.name} 학생 ${setName()} 기반 예상 면접 질문 연습</h1>
     ${Q.conflict ? conflictBox() : nothing}
     <div class="card stu-ind noprint" role="status" aria-label="저장 상태"><div class="cb">
       <div><b>💾 답변이 변경된 질문(저장 반영) : </b><b class="stu-hi">${ch.join(" / ") || "없음"}</b></div>
@@ -104,7 +122,7 @@ function practice(): TemplateResult {
       </div></div>
       ${notes(q.title)}
     </div>
-    ${printPage(Q.data, k, list)}`;
+    ${printPage(Q.data, list)}`;
 }
 
 /** 질문 목록 아래 '첨삭 메모 n'(읽기만, 없으면 안 보임) */
@@ -148,18 +166,19 @@ async function save(): Promise<void> {
   const msg = `[저장 확인]\n- 💾 답변이 변경된 질문(저장 반영) : ${ch.map((x) => short(x.title)).join(" / ")}\n- 🔒 답변의 변경이 없는 질문(저장 미반영) : ${un.join(" / ") || "없음"}\n\n위 변경사항을 서버에 일괄 저장하시겠습니까?`;
   if (!(await ask("답변 저장하기", msg, "저장"))) return;
   const items = ch.map((x) => ({ title: x.title, answer: draft(x.title) }));
-  const at = Q.data!.answers_updated_at;
+  const at = Q.data!.answers_updated_at, b = Q.basis, key = setKey(k, b);
   Q.busy = true; Q.st = "saving"; Q.stMsg = ""; redraw();
   try {
-    const r = await sapi<SaveResp>("stuIqSave", { kind: k, items, ...(at ? { base_at: at[k] ?? "" } : {}) });
+    // basis = 보고 있는 묶음의 기준(작업공간 A 생기부 기반만 보냄 — 서버가 그 묶음 답만 저장)
+    const r = await sapi<SaveResp>("stuIqSave", { kind: k, ...(k === "record" ? { basis: b } : {}), items, ...(at ? { base_at: at[key] ?? "" } : {}) });
     // 서버가 받은 답을 이 화면의 원본으로(다시 불러오지 않음 — 그사이 남이 저장한 것을 몰래 섞지 않게), 새 저장 시각을 다음 base_at 으로
     const d = Q.data!;
     for (const it of items) {
-      const a = d.answers.find((x) => x.kind === k && x.title === it.title);
-      if (a) a.answer = it.answer; else d.answers.push({ kind: k, title: it.title, answer: it.answer });
+      const a = d.answers.find((x) => mine(x) && x.title === it.title);
+      if (a) a.answer = it.answer; else d.answers.push({ kind: k, basis: b, title: it.title, answer: it.answer });
       delete Q.drafts[it.title];
     }
-    if (r.answers_updated_at !== undefined) d.answers_updated_at = { ...d.answers_updated_at, [k]: r.answers_updated_at };
+    if (r.answers_updated_at !== undefined) d.answers_updated_at = { ...d.answers_updated_at, [key]: r.answers_updated_at };
     Q.st = "saved";
     toast("작성하신 모든 답변 내용을 저장했습니다.", "ok");
   } catch (e) {
@@ -171,9 +190,9 @@ async function save(): Promise<void> {
 }
 
 /** 인쇄용 한 장(원본 PDF 짜임: 왼쪽 질문·꼬리 질문, 오른쪽 답. 출제 의도는 넣지 않음) — 화면에는 안 보이고 인쇄할 때만 */
-function printPage(d: Resp, k: Kind, list: IqQ[]): TemplateResult {
+function printPage(d: Resp, list: IqQ[]): TemplateResult {
   return html`<div class="iq-print" aria-hidden="true">
-    <h1>${d.student.name} 학생 ${KO[k]} 기반 예상 면접 질문</h1>
+    <h1>${d.student.name} 학생 ${setName()} 기반 예상 면접 질문</h1>
     <div class="iq-pm">지원학교 ${d.target || "미정"} · ${ymd(new Date().toISOString())} 기준</div>
     <div class="tbox"><table><thead><tr><th>질문</th><th>학생 답</th></tr></thead><tbody>
       ${list.map((q) => html`<tr><td><b>${q.title}</b><div>${q.mainQuestion}</div>${q.tailQuestions.length ? html`<ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul>` : nothing}</td>

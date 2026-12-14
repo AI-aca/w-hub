@@ -331,14 +331,15 @@ const CU = (st: string, res: string, pv: string) => {
     ${CLS({ has: "i.id is not null", sfp: "md5((q.x->k.col)::text || ':' || coalesce(nullif(q.x->>k.base, ''), k.dflt))", cfp: "md5(i.questions_json::text || ':' || i.base_version)",
       pfp: STATE("sci", ikey), unt: `i.created_by = '${BY}'` })} as cls, ${tid("q.okey")} as w
     from ${src("iq")} q cross join ${IQ_KINDS} left join admission.interviews i on i.track_id = ${tid("q.okey")} and i.kind = k.kind
+      and i.id = (select min(x.id) from admission.interviews x where x.track_id = i.track_id and x.kind = i.kind)
     where q.x->k.col <> 'null'::jsonb`;
   const akey = `'${CU_KEY.ia}' || q.okey || ':' || (a->>'kind') || ':' || md5(a->>'title')`;
   const ia = String.raw`select 'ia'::text as t, q.x->>'id' as id, q.okey, ${akey} as k, a->>'kind' as f, md5(a->>'answer') as sfp,
     case when i.id is not null and i.created_by <> '${BY}' then 'conflict' else ${CLS({ has: "w.id is not null", sfp: "md5(a->>'answer')", cfp: "md5(w.answer)",
       pfp: STATE("sci", akey), unt: `w.updated_at = i.created_at and i.created_by = '${BY}'` })} end as cls, ${tid("q.okey")} as w
     from ${src("iq")} q cross join jsonb_array_elements(coalesce(q.x->'answers', '[]')) a
-      left join admission.interviews i on i.track_id = ${tid("q.okey")} and i.kind = a->>'kind'
-      left join admission.interview_answers w on w.track_id = i.track_id and w.kind = i.kind and w.question_title = a->>'title'`;
+      left join admission.interviews i on i.track_id = ${tid("q.okey")} and i.kind = a->>'kind' and i.id = (select min(x.id) from admission.interviews x where x.track_id = i.track_id and x.kind = i.kind)
+      left join admission.interview_answers w on w.track_id = i.track_id and w.kind = i.kind and w.basis = i.basis and w.question_title = a->>'title'`;
   return [ps, fb, ai, ann, ivn, parsed, basis, pf, iq, ia].join("\nunion all\n");
 };
 /** 옛 쪽에서 지워진 줄(W-HUB 에 옮긴 줄은 있는데 옛 자료에 그 번호가 없음) — 지우지 않고 개수만 */
@@ -461,21 +462,26 @@ update admission.interview_annotations e set kind = r.x->>'kind', question_title
     memo = r.x->>'memo', ver = e.ver + 1, updated_at = now()
   from ${INROWS("ivn")} r join _cu c on c.t = 'ivn' and c.id = r.x->>'id' and c.cls = 'fix' where e.legacy_key = '${REF.ivn}' || (r.x->>'id') and e.updated_by = '${BY}';
 -- 5) 예상질문·학생 답(종류마다 없을 때만, 답의 시각 = 질문을 만든 시각 = 손대지 않은 표시)
+--    0025(항목 116 (나)) 뒤: 그 종류 묶음이 기준(영재학교용·과학고용)과 상관없이 하나도 없을 때만 넣는다(기본 기준 '' = 과학고용). 답은 그 묶음의 기준으로.
+--    옮긴 묶음 = 그 등록 줄 × 종류의 첫 묶음(가장 작은 번호) — 선생님이 다른 기준 묶음을 더 만들어도 그것은 보지 않는다
 insert into admission.interviews (track_id, kind, questions_json, base_version, created_by, created_at)
   select ${TID("r.okey")}, k.kind, r.x->k.col, coalesce(nullif(r.x->>k.base, ''), k.dflt), '${BY}', coalesce((r.x->>'at')::timestamptz, now())
   from ${INROWS("iq")} r, (values ('ps', 'ps', 'ps_base', '자소서 최신버전'), ('record', 'rec', 'rec_base', '생기부 분석 기준')) k(kind, col, base, dflt)
-  where r.x->k.col <> 'null'::jsonb order by ${OLD_ORDER("r.x")}, k.kind on conflict (track_id, kind) do nothing;
-insert into admission.interview_answers (track_id, kind, question_title, answer, updated_at)
-  select i.track_id, a->>'kind', a->>'title', a->>'answer', i.created_at
+  where r.x->k.col <> 'null'::jsonb and not exists (select 1 from admission.interviews x where x.track_id = ${TID("r.okey")} and x.kind = k.kind)
+  order by ${OLD_ORDER("r.x")}, k.kind on conflict do nothing;
+insert into admission.interview_answers (track_id, kind, basis, question_title, answer, updated_at)
+  select i.track_id, a->>'kind', i.basis, a->>'title', a->>'answer', i.created_at
   from ${INROWS("iq")} r, jsonb_array_elements(r.x->'answers') with ordinality aa(a, an), admission.interviews i
-  where i.track_id = ${TID("r.okey")} and i.kind = a->>'kind' and i.created_by = '${BY}' order by ${OLD_ORDER("r.x")}, aa.an on conflict do nothing;
+  where i.track_id = ${TID("r.okey")} and i.kind = a->>'kind' and i.created_by = '${BY}' and i.id = (select min(x.id) from admission.interviews x where x.track_id = i.track_id and x.kind = i.kind) order by ${OLD_ORDER("r.x")}, aa.an on conflict do nothing;
 -- 따라잡기: 옮기기가 만든 예상질문(사람이 다시 만들지 않음)·손대지 않은 학생 답만 옛 새 값으로(답의 시각 = 질문을 만든 시각 그대로)
 update admission.interviews i set questions_json = r.x->k.col, base_version = coalesce(nullif(r.x->>k.base, ''), k.dflt)
   from ${INROWS("iq")} r cross join ${IQ_KINDS}, _cu c
-  where c.t = 'iq' and c.id = r.x->>'id' and c.f = k.kind and c.cls = 'fix' and i.track_id = ${TID("r.okey")} and i.kind = k.kind and i.created_by = '${BY}';
+  where c.t = 'iq' and c.id = r.x->>'id' and c.f = k.kind and c.cls = 'fix' and i.track_id = ${TID("r.okey")} and i.kind = k.kind and i.created_by = '${BY}'
+    and i.id = (select min(x.id) from admission.interviews x where x.track_id = i.track_id and x.kind = i.kind);
 update admission.interview_answers w set answer = a->>'answer', updated_at = i.created_at
   from ${INROWS("iq")} r cross join jsonb_array_elements(coalesce(r.x->'answers', '[]')) a, admission.interviews i, _cu c
-  where i.track_id = ${TID("r.okey")} and i.kind = a->>'kind' and i.created_by = '${BY}' and w.track_id = i.track_id and w.kind = i.kind and w.question_title = a->>'title'
+  where i.track_id = ${TID("r.okey")} and i.kind = a->>'kind' and i.created_by = '${BY}' and i.id = (select min(x.id) from admission.interviews x where x.track_id = i.track_id and x.kind = i.kind) and w.track_id = i.track_id and w.kind = i.kind and w.basis = i.basis
+    and w.question_title = a->>'title'
     and w.updated_at = i.created_at and c.t = 'ia' and c.cls = 'fix' and c.k = '${CU_KEY.ia}' || r.okey || ':' || (a->>'kind') || ':' || md5(a->>'title');
 -- 6) 생기부 파일(학생마다 한 줄: 옛 PDF 위치 + 가장 최근 글자) · 옛 채점 결과
 insert into admission.record_files (student_id, stage, storage_bucket, storage_path, file_name, file_size, parsed_text, parsed_at, legacy_key, uploaded_by, uploaded_at)
@@ -665,7 +671,7 @@ const report = String.raw`select jsonb_build_object(
   'rows', (select jsonb_object_agg(t, o) from (select t, jsonb_object_agg(oc, n) as o from (select t, oc, count(*) as n from _res group by 1, 2) a group by 1) b),
   'essays', (select count(*) from admission.essays where legacy_key like '${REF.ps}%'), 'record_files', (select count(*) from admission.record_files where legacy_key like '${REF.rec}%'),
   'diags', (select count(*) from admission.diagnoses where legacy_key like '${REF.basis}%'), 'interviews', (select count(*) from admission.interviews where created_by = '${BY}'),
-  'answers', (select count(*) from admission.interview_answers a join admission.interviews i on i.track_id = a.track_id and i.kind = a.kind and i.created_by = '${BY}'),
+  'answers', (select count(*) from admission.interview_answers a join admission.interviews i on i.track_id = a.track_id and i.kind = a.kind and i.basis = a.basis and i.created_by = '${BY}'),
   'schools', (select count(*) from admission.essay_schools where updated_by = '${BY}'), 'materials', (select count(*) from admission.materials where legacy_key like '${REF.mat}%'),
   'access_rows', (select count(*) from people.student_access where created_by = '${BY}'),
   'gifted', (select d->'opts'->>'gifted' from _in),
@@ -716,9 +722,9 @@ insert into core.migration_runs (source, target, result, detail, run_by)
   where exists (select 1 from _ugf);
 -- 학생 답: 손대지 않은 것(시각 = 질문을 만든 시각)만. 예상질문: 남은 답이 없고 다시 만들지 않았을 때(created_by 그대로)
 create temp table _ua on commit drop as select a.id, (a.updated_at = i.created_at) as clean from admission.interview_answers a
-  join admission.interviews i on i.track_id = a.track_id and i.kind = a.kind and i.created_by = '${BY}';
+  join admission.interviews i on i.track_id = a.track_id and i.kind = a.kind and i.basis = a.basis and i.created_by = '${BY}';
 delete from admission.interview_answers where id in (select id from _ua where clean);
-create temp table _ui on commit drop as select i.id, not exists (select 1 from admission.interview_answers a where a.track_id = i.track_id and a.kind = i.kind) as clean
+create temp table _ui on commit drop as select i.id, not exists (select 1 from admission.interview_answers a where a.track_id = i.track_id and a.kind = i.kind and a.basis = i.basis) as clean
   from admission.interviews i where i.created_by = '${BY}';
 delete from admission.interviews where id in (select id from _ui where clean);
 -- 자소서 이력: 그 등록 줄에 사람이 이어 저장한 글이 없을 때만(있으면 이력이 끊기지 않게 모두 남김)
