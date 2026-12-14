@@ -2,6 +2,7 @@
 //   M-2 종합 총평 읽기 칸 — 열람도 보고(줄바꿈 그대로, HTML 로 풀지 않음), 총평 없으면 칸 없음, 1440·1280·390·360 넘침 0
 //   L-5 AI 채점이 끝났을 때 채점 입력 칸: 고친 것 없으면 새 값으로 · 고친 것 있으면 칸은 그대로 + '새 AI 채점 결과가 있습니다' [불러오기]
 //   L-1 이미 채점한 파일의 멈춘 AI 채점 [다시 시작] → [다시 AI 채점]과 같은 확인 창 → redo 로 보냄
+//   성적 누락 안내(원본 backend_logic.js 642~651): missing_terms 인 채점은 점수 카드 아래 안내 + 이력 줄 '빠진 학기 있음'(열람도 봄)
 // 자료는 모두 지어낸 가상 자료. AI·작업은 가짜 응답(서버 길은 tests/server/admission_yonsei_ai_test.ts). 사진은 SHOTS_DIR(없으면 test-results/shots)/admission_yonsei/.
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -93,6 +94,28 @@ test("M-2 종합 총평: 열람도 읽기 칸으로 봄(줄바꿈 그대로·HTM
   await card.scrollIntoViewIfNeeded();
   expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth), "총평 칸 가로 넘침 없음").toBe(true);
   await card.screenshot({ path: `${OUT}/28_종합총평_칸_390.png` });
+  await page.setViewportSize({ width: 1360, height: 860 });
+});
+
+test("성적 누락 안내(원본 보고서 머리 경고): AI 채점이 빈 학기를 찾았으면 열람도 안내·이력 표시를 봄 · 없으면 안내 없음 · 네 너비 넘침 0", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const cid = ((await call(request, "me")).centers as J[]).find((c) => c.workspace_id === WS).id;
+  S.G3 = (await call(request, "studentSave", { name: "가상누락다", center_id: cid, school_name: "가상중학교" })).id;
+  await call(request, "studentTrackSave", { student_id: S.G3, school_year: 2028 });
+  const id = await aiRow(request, S.G3, "A");
+  await db`update admission.diagnoses set missing_terms = true where id = ${id}`; // AI 채점이 2-1·2-2·3-1 칸을 못 찾은 줄(서버 판정은 서버 시험)
+  await open(page, "yai-vw@test.kr", `/#/${WS}/admission/${S.G1}`);
+  await expect(page.getByLabel("점수 근거 카드")).toBeVisible();
+  await expect(page.getByLabel("성적 누락 안내"), "빈 학기 없으면 안내 없음").toHaveCount(0);
+  await page.goto(`/#/${WS}/admission/${S.G3}`);
+  const note = page.getByLabel("성적 누락 안내");
+  await expect(note).toContainText("성적이 빠진 학기가 있습니다.");
+  await expect(note).toContainText("2학년 1학기 · 2학년 2학기 · 3학년 1학기");
+  await expect(page.getByLabel("채점 이력").locator("tbody tr").first()).toContainText("빠진 학기 있음");
+  await widths(page, "성적 누락 안내(열람)", "30_성적누락_안내");
+  await page.setViewportSize({ width: 360, height: 780 });
+  expect(await note.evaluate((el) => el.scrollWidth <= el.clientWidth), "안내 가로 넘침 없음").toBe(true);
+  await note.screenshot({ path: `${OUT}/30_성적누락_안내_칸_360.png` });
   await page.setViewportSize({ width: 1360, height: 860 });
 });
 

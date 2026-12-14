@@ -9,7 +9,7 @@
 //   (한 번 기다림 = 남은 시간과 TIMEOUT_MS 중 짧은 것, 다시 하기는 남은 시간이 있을 때만).
 // 바깥 호출을 기다리는 동안 DB 연결을 잡지 않는다(이 파일은 DB 를 쓰지 않음 — 읽기는 부르는 쪽 짧은 트랜잭션에서).
 import type { Tx } from "./db.ts";
-import { fail } from "./util.ts";
+import { fail, Fail } from "./util.ts";
 import { encodeBase64 } from "./b64.ts";
 
 export const PROMPT_AREA = "admission";
@@ -84,32 +84,35 @@ const SAFETY_OFF = ["HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HA
   .map((category) => ({ category, threshold: "BLOCK_NONE" }));
 
 /** 호출 설정 더하기(없으면 작업공간 A 와 같은 요청 그대로) */
-export interface AiOpt { maxOut?: number; safetyOff?: boolean; cutJson?: boolean }
-/** 작업공간 B AI 자동 채점(7-D) = 원본 외고 evaluateStudentRecord 두 호출(근거 뽑기·총평)과 같게: 최대 출력 65,536 · 안전 필터 끔 · 응답에서 JSON 부분만 읽기 */
-export const FO_AI: AiOpt = { maxOut: 65536, safetyOff: true, cutJson: true };
+export interface AiOpt { maxOut?: number; safetyOff?: boolean; cutJson?: boolean; retryAll?: boolean }
+/** 작업공간 B AI 자동 채점(7-D) = 원본 외고 evaluateStudentRecord 두 호출(근거 뽑기·총평)과 같게: 최대 출력 65,536 · 안전 필터 끔 ·
+ *  응답에서 JSON 부분만 읽기 · 실패하면 무엇이든 한 번 더(원본 494~561·579~626줄 — 같은 모델로 최대 2번) */
+export const FO_AI: AiOpt = { maxOut: 65536, safetyOff: true, cutJson: true, retryAll: true };
+
+/** 한 번 부르기. 실패면 글과 '5xx·429·빈 응답이라 다시 해 볼 만한지'를 돌려준다(연결 실패·시간 초과는 post 가 바로 멈춤) */
+async function textOnce(k: AiKey, parts: Part[], asJson: boolean, until: number | undefined, temperature: number, opt?: AiOpt):
+  Promise<{ text: string } | { err: string; soft: boolean }> {
+  const gen = asJson ? { temperature, responseMimeType: "application/json" } : { temperature };
+  const body = opt
+    ? { contents: [{ role: "user", parts }], generationConfig: opt.maxOut ? { ...gen, maxOutputTokens: opt.maxOut } : gen, ...(opt.safetyOff ? { safetySettings: SAFETY_OFF } : {}) }
+    : { contents: [{ role: "user", parts }], generationConfig: gen };
+  const { status, d } = await post(k, body, until);
+  if (status < 200 || status >= 300) return { err: `AI 오류: ${errText(d, status)}`, soft: status >= 500 || status === 429 };
+  const c = arr(d.candidates)[0], text = textOf(c);
+  if (text) return { text };
+  // 안전 필터에 걸린 빈 응답은 까닭을 알린다(설정을 더한 호출만 — 작업공간 A 글은 그대로)
+  return { err: opt && obj(c).finishReason === "SAFETY" ? "AI 안전 필터에 걸려 결과를 받지 못했습니다. 잠시 뒤 다시 해 보고, 계속되면 원장님께 알려 주세요." : "AI가 빈 응답을 보냈습니다.", soft: true };
+}
 
 /** 원본 geminiRaw: 온도 0(JSON 이면 JSON 응답), 5xx·429·빈 응답은 한 번 더 */
 export async function geminiText(k: AiKey, parts: Part[], asJson: boolean, until?: number, temperature = 0, opt?: AiOpt): Promise<{ text: string; model: string }> {
   let last = "";
   for (let i = 0; i < 2; i++) {
     if (i > 0 && left(until) < 30_000) break; // 다시 하기는 남은 시간이 있을 때만
-    const gen = asJson ? { temperature, responseMimeType: "application/json" } : { temperature };
-    const body = opt
-      ? { contents: [{ role: "user", parts }], generationConfig: opt.maxOut ? { ...gen, maxOutputTokens: opt.maxOut } : gen, ...(opt.safetyOff ? { safetySettings: SAFETY_OFF } : {}) }
-      : { contents: [{ role: "user", parts }], generationConfig: gen };
-    const { status, d } = await post(k, body, until);
-    if (status < 200 || status >= 300) {
-      last = `AI 오류: ${errText(d, status)}`;
-      if (status >= 500 || status === 429) continue;
-      fail(last, 502, "ai_failed");
-    }
-    const c = arr(d.candidates)[0], text = textOf(c);
-    if (!text) {
-      // 안전 필터에 걸린 빈 응답은 까닭을 알린다(설정을 더한 호출만 — 작업공간 A 글은 그대로)
-      last = opt && obj(c).finishReason === "SAFETY" ? "AI 안전 필터에 걸려 결과를 받지 못했습니다. 잠시 뒤 다시 해 보고, 계속되면 원장님께 알려 주세요." : "AI가 빈 응답을 보냈습니다.";
-      continue;
-    }
-    return { text, model: k.model };
+    const r = await textOnce(k, parts, asJson, until, temperature, opt);
+    if ("text" in r) return { text: r.text, model: k.model };
+    last = r.err;
+    if (!r.soft) fail(last, 502, "ai_failed");
   }
   return fail(last || "AI 호출에 실패했습니다.", 502, "ai_failed");
 }
@@ -127,10 +130,37 @@ export function cutJson(text: string): string {
   return text;
 }
 
-/** 원본 gemini: JSON 으로 읽기. opt 가 있으면 그 설정으로 부르고, cutJson 이면 응답에서 JSON 부분만 잘라 읽는다 */
+/** JSON 읽기. cut 이면 먼저 통째로 읽어 보고(객체가 나오면 그대로), 안 되면 원본처럼 JSON 부분만 잘라 다시 읽는다
+ *  (검수 N-1: 글자 값 안의 '}' 에서 잘려 맞는 JSON 을 못 읽던 것 — 통째로 읽히는 응답은 자르지 않는다) */
+export function readJson(text: string, cut?: boolean): unknown {
+  if (!cut) return JSON.parse(text);
+  try {
+    const v = JSON.parse(text);
+    if (v && typeof v === "object" && !Array.isArray(v)) return v;
+  } catch { /* 아래에서 잘라 읽음 */ }
+  return JSON.parse(cutJson(text));
+}
+
+const JSON_BAD = "AI 응답을 JSON으로 읽지 못했습니다.";
+/** 원본 gemini: JSON 으로 읽기. opt 가 있으면 그 설정으로 부르고, cutJson 이면 응답에서 JSON 부분만 잘라 읽는다.
+ *  retryAll(작업공간 B)이면 원본 외고처럼 실패는 무엇이든(HTTP 오류 모두·빈 응답·연결 실패·JSON 읽기 실패) 한 번 더 — 모두 합쳐 최대 2번 */
 export async function geminiJson(k: AiKey, prompt: string, until?: number, opt?: AiOpt): Promise<{ data: unknown; model: string }> {
-  const { text, model } = await geminiText(k, [{ text: prompt }], true, until, 0, opt);
-  try { return { data: JSON.parse(opt?.cutJson ? cutJson(text) : text), model }; } catch { return fail("AI 응답을 JSON으로 읽지 못했습니다.", 502, "ai_failed"); }
+  if (!opt?.retryAll) {
+    const { text, model } = await geminiText(k, [{ text: prompt }], true, until, 0, opt);
+    try { return { data: readJson(text, opt?.cutJson), model }; } catch { return fail(JSON_BAD, 502, "ai_failed"); }
+  }
+  let last = "";
+  for (let i = 0; i < 2; i++) {
+    if (i > 0 && left(until) < 30_000) break; // 다시 하기는 남은 시간이 있을 때만(작업공간 A 와 같음)
+    let r: { text: string } | { err: string; soft: boolean };
+    try { r = await textOnce(k, [{ text: prompt }], true, until, 0, opt); } catch (e) {
+      if (e instanceof Fail && e.code === "ai_failed") { last = e.message; continue; } // 연결 실패도 다시(원본 'Fetch failed')
+      throw e; // 시간 초과·시간 모자람은 다시 하지 않는다
+    }
+    if (!("text" in r)) { last = r.err; continue; }
+    try { return { data: readJson(r.text, opt.cutJson), model: k.model }; } catch { last = JSON_BAD; }
+  }
+  return fail(last || "AI 호출에 실패했습니다.", 502, "ai_failed");
 }
 
 /** 원본 geminiParse: PDF → 글자(최대 출력 65,536 · 안전 필터 끔 · 안전 필터 차단이면 실패) */

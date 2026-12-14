@@ -7,6 +7,7 @@
 //   7-D: '생기부 PDF' 카드(foreign_record.ts) — 올리기·원본 보기·파싱 원문·AI 자동 채점. AI 채점이 끝나면 점수·카드를 새 결과로 다시 읽고,
 //     채점 입력 칸은 저장하지 않은 고침이 없을 때만 새로 채운다(있으면 '새 AI 채점 결과가 있습니다' + [불러오기], 검수 L-5).
 //   종합 총평(메모 report_md)은 점수 근거 카드 아래 읽기 칸으로 열람 이상 모두에게 보인다(원본 점수 근거 창 'AI 종합 평가 리포트', 검수 M-2). 없으면 칸이 없다.
+//   성적 누락 안내(원본 backend_logic.js 642~651 보고서 머리 경고): AI 채점이 2-1·2-2·3-1 성적 칸을 못 찾았으면(missing_terms) 점수 카드 아래 안내 · 이력 줄에 '빠진 학기 있음'.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
@@ -22,10 +23,10 @@ import { SEMS } from "./fowords";
 import { foRecordCard } from "./foreign_record";
 
 interface Card { key: string; range: string; title: string; quote: string[]; max?: number; desc?: string; score?: number }
-interface Hist { id: number; total: number; tb_string: string; alert: boolean; created_at: string; by_name: string; text: string; ai?: boolean }
+interface Hist { id: number; total: number; tb_string: string; alert: boolean; missing_terms?: boolean; created_at: string; by_name: string; text: string; ai?: boolean }
 type Grades = Record<string, string>;
 interface Input { englishGrades?: Grades; koreanGrades?: Grades; socialGrades?: Grades; attendance?: Record<string, number>; schoolViolence?: string }
-interface Resp { list: Hist[]; admin?: boolean; basis: null | { id: number; created_at: string; total: number; tb_string: string; alert: boolean; cards: Card[]; input?: Input; report: string } }
+interface Resp { list: Hist[]; admin?: boolean; basis: null | { id: number; created_at: string; total: number; tb_string: string; alert: boolean; missing_terms?: boolean; cards: Card[]; input?: Input; report: string } }
 
 const SUBJ = [["englishGrades", "영어"], ["koreanGrades", "국어"], ["socialGrades", "사회"]] as const;
 const ATT = [["unexcusedAbsences", "미인정 결석"], ["unexcusedLates", "미인정 지각"], ["unexcusedEarlyLeaves", "미인정 조퇴"], ["unexcusedResults", "미인정 결과"]] as const;
@@ -78,6 +79,7 @@ export function foStudentMain(app: App, id: string, tabs: { key: string; label: 
         <h2 style="margin:0;font-size:14px">${cur ? html`생기부 점수 <b>${B.data.list.find((x) => x.id === cur.id)?.text ?? cur.total}</b>` : "아직 채점 기록이 없습니다"}</h2>
         <div class="note" style="margin-top:4px">${cur ? html`${dt(ymdhm(cur.created_at))} 채점 · 괄호 안은 동점자 순서 앞 4칸(3학년 2학기 국어·사회, 3학년 1학기 국어·사회), 기록이 없으면 '미정'`
           : admin ? "아래 채점 입력에 성적을 넣고 [채점 저장]을 누르세요." : "관리 권한이 있는 선생님이 채점하면 여기에 점수 근거가 나옵니다."}</div></div></div>
+      ${cur?.missing_terms ? missingNote() : nothing}
       ${foRecordCard(app, id)}
       ${cur ? cardsView(cur.cards, B.data.admin === true) : nothing}
       ${cur?.report ? reportCard(cur.report) : nothing}
@@ -96,6 +98,13 @@ function cardsView(cards: Card[], admin: boolean): TemplateResult {
       <ul style="margin:6px 0 0;padding-left:18px;line-height:1.7">${c.quote.map((q) => html`<li>${q}</li>`)}</ul></div></div>`)}</div>`;
 }
 
+/** 성적 누락 안내(원본 보고서 머리 '[주의] 생기부에 성적이 누락된 학기가 감지되어…'): AI 채점이 2-1·2-2·3-1 중 성적을 못 찾은 학기가 있을 때(열람 이상) */
+function missingNote(): TemplateResult {
+  return html`<div class="callout al-in" role="note" aria-label="성적 누락 안내"><span><b>성적이 빠진 학기가 있습니다.</b>
+    AI 채점이 생기부에서 2학년 1학기 · 2학년 2학기 · 3학년 1학기 중 성적을 찾지 못한 학기가 있어, 빈 학기는 위 안내대로 다른 학기 성적으로 채워 점수를 냈습니다.
+    생기부 PDF 에 그 학기 성적이 있는지 확인해 주세요.</span></div>`;
+}
+
 /** 종합 총평 읽기 칸(열람 이상). 글자로만 넣는다(HTML 로 풀지 않음) · 줄바꿈 그대로 · 긴 낱말도 칸 안에서 꺾음 */
 function reportCard(text: string): TemplateResult {
   return html`<div class="card" style="margin-bottom:12px" aria-label="종합 총평"><div class="ch"><h3>종합 총평</h3><span class="note">채점 때 남긴 사정관 총평입니다(AI 자동 채점이면 AI 가 씀). 점수에는 들어가지 않습니다.</span></div>
@@ -108,7 +117,7 @@ function histCard(app: App, id: string): TemplateResult {
   return html`<div class="card" style="margin-bottom:12px" aria-label="채점 이력"><div class="ch"><h3>채점 이력</h3><span class="note">줄을 누르면 그 때의 점수 근거를 봅니다.</span></div>
     <div class="tbox"><table class="t"><thead><tr><th>채점 일시</th><th>점수</th><th>채점한 사람</th></tr></thead><tbody>
       ${list.map((h) => html`<tr class="click ${h.id === on ? "on" : ""}" aria-selected=${h.id === on} @click=${() => load(app, id, h.id)}>
-        <td>${dtcell(h.created_at)}</td><td><b style=${h.alert ? "color:var(--bad)" : ""}><span style="white-space:nowrap">${h.text}</span></b></td><td>${h.by_name || html`<span class="note">이름 없음</span>`}${h.ai ? html` <span class="chip info">AI 채점</span>` : nothing}</td></tr>`)}
+        <td>${dtcell(h.created_at)}</td><td><b style=${h.alert ? "color:var(--bad)" : ""}><span style="white-space:nowrap">${h.text}</span></b></td><td>${h.by_name || html`<span class="note">이름 없음</span>`}${h.ai ? html` <span class="chip info">AI 채점</span>` : nothing}${h.missing_terms ? html` <span class="chip warn">빠진 학기 있음</span>` : nothing}</td></tr>`)}
     </tbody></table></div></div>`;
 }
 

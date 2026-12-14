@@ -2,6 +2,7 @@
 //   M-1 출결은 원본처럼 앞의 숫자만 읽음(원본 calculateRecordScore 와 같은 점수, 음수만 일부러 0) · M-2 종합 총평은 열람 이상 모두 읽음
 //   L-1 같은 파일 다시 채점 409 안내 = [다시 AI 채점] · L-2 총평 호출에도 공통 지시문 · L-3 호출 설정(최대 출력·안전 필터 끔·JSON 잘라 읽기, 안전 필터 빈 응답은 실패+안내)
 //   L-4 지시문 없음 안내에 넣는 곳 · L-7 AI 5xx·429(한 번 더 뒤 실패/성공)·깨진 JSON·파싱 글자 100자 미만·같은 파일 동시 두 번.
+//   고침 확인 뒤(PR #132 마무리): N-1 글자 값 안의 '}' · 성적 누락 표시(원본 642~649) · 다시 부르기(원본 494~561 — 실패는 무엇이든 최대 2번) · 작업공간 A 회귀.
 // 자료는 모두 지어낸 가상 자료. 실제 AI 는 부르지 않는다(가짜 응답 — 아래 AI). 로컬 Postgres(db_reset 후, 이 파일이 만든 줄만 봄).
 import { deepStrictEqual, ok } from "node:assert";
 import { watch } from "./race.ts";
@@ -9,8 +10,9 @@ import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import * as O0 from "./wadmission/foreign_original.js";
 import { foreignColumns, scoreForeign, scoreText } from "../../supabase/functions/api/lib/admission_foreign.ts";
-import { attFromAi, basisFromAi } from "../../supabase/functions/api/lib/admission_foai.ts";
-import { cutJson } from "../../supabase/functions/api/lib/admission_ai.ts";
+import { attFromAi, basisFromAi, missingTerms } from "../../supabase/functions/api/lib/admission_foai.ts";
+import { cutJson, FO_AI, geminiJson, readJson } from "../../supabase/functions/api/lib/admission_ai.ts";
+import { Fail } from "../../supabase/functions/api/lib/util.ts";
 // deno-lint-ignore no-explicit-any
 const O: any = O0; // 원본은 타입 없는 JS
 // deno-lint-ignore no-explicit-any
@@ -30,9 +32,16 @@ const handle = watch((await import("../../supabase/functions/api/handler.ts")).h
 const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
 
 // ---- 가짜 AI: 호출마다 queue 앞에서 하나씩 꺼내 그대로 답한다(비면 정상 답). 근거 뽑기·총평은 글 속 표지로 가른다 ----
-type Say = "ok" | "5xx" | "429" | "broken" | "safety";
+//   ok = 앞뒤 글 섞인 JSON · broken = 깨진 JSON · brace = 글자 값 안에 '}'·'{' 가 든 맞는 JSON(앞뒤 글 없음, 검수 N-1)
+//   full = 2-1·2-2·3-1 성적 칸이 다 있음 · blankkey = 칸 이름은 있지만 값이 빔(원본은 '있음'으로 봄) · neterr = 연결 끊김
+type Say = "ok" | "5xx" | "429" | "400" | "broken" | "safety" | "brace" | "full" | "blankkey" | "neterr";
 const AREA_OUT = { englishGrades: { "2-1": "A", "2-2": "A", "3-1": "A", "3-2": "A" }, koreanGrades: { "3-1": "A" }, socialGrades: { "3-1": "A" },
   attendance: { unexcusedAbsences: "2회", unexcusedLates: "4번", unexcusedEarlyLeaves: "", unexcusedResults: null }, schoolViolence: "없음" };
+const ALL3 = { "2-1": "B", "2-2": "B", "3-1": "B" };
+const FULL_OUT = { ...AREA_OUT, koreanGrades: ALL3, socialGrades: ALL3 };
+const BLANK_OUT = { ...AREA_OUT, koreanGrades: { "2-1": "", "2-2": "", "3-1": "A" }, socialGrades: { "2-1": "", "2-2": "Z", "3-1": "A" } };
+const BRACE_SV = "가상 기록 } 닫는 괄호 { 여는 괄호";
+const BRACE_REPORT = "가상 총평 {괄호} 안 } 글";
 const REPORT = "가상 총평 첫 줄입니다.\n가상 총평 둘째 줄 — <b>굵게</b> 는 글자 그대로.";
 const AI = { queue: [] as Say[], delay: 0, calls: [] as { kind: string; text: string; body: J }[] };
 const realFetch = globalThis.fetch;
@@ -43,10 +52,13 @@ globalThis.fetch = (async (u: string | URL | Request, init?: RequestInit) => {
   AI.calls.push({ kind, text, body });
   if (AI.delay) await new Promise((r) => setTimeout(r, AI.delay));
   const say = AI.queue.shift() ?? "ok";
-  if (say === "5xx" || say === "429") return new Response(JSON.stringify({ error: { message: "가상 오류" } }), { status: say === "5xx" ? 503 : 429 });
+  if (say === "5xx" || say === "429" || say === "400") return new Response(JSON.stringify({ error: { message: "가상 오류" } }), { status: { "5xx": 503, "429": 429, "400": 400 }[say] });
   if (say === "safety") return new Response(JSON.stringify({ candidates: [{ finishReason: "SAFETY" }] }));
+  if (say === "neterr") throw new TypeError("가상 연결 끊김");
   // 정상 답은 원본 외고처럼 JSON 앞뒤에 글이 섞여 와도 읽혀야 한다(응답에서 JSON 부분만 읽기)
-  const out = say === "broken" ? "{\"englishGrades\": " : `가상 머리말 ${JSON.stringify(kind === "report" ? { overallReport: REPORT } : AREA_OUT)} 가상 꼬리말`;
+  const out = say === "broken" ? "{\"englishGrades\": "
+    : say === "brace" ? JSON.stringify(kind === "report" ? { overallReport: BRACE_REPORT } : { ...AREA_OUT, schoolViolence: BRACE_SV })
+    : `가상 머리말 ${JSON.stringify(kind === "report" ? { overallReport: REPORT } : say === "full" ? FULL_OUT : say === "blankkey" ? BLANK_OUT : AREA_OUT)} 가상 꼬리말`;
   return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: out }] } }] }));
 }) as typeof fetch;
 
@@ -100,6 +112,68 @@ Deno.test({ name: "M-1 출결 = 원본처럼 앞의 숫자만(2회·4번·2일·
   eq([cutJson("앞 {\"a\": {\"b\": 1}} 뒤 }"), cutJson("없음"), cutJson("{ 짝 없음")], ["{\"a\": {\"b\": 1}}", "없음", "{ 짝 없음"], "JSON 부분만 잘라 읽기(원본 외고와 같은 방식)");
 }});
 
+Deno.test({ name: "N-1 JSON 읽기: 통째로 먼저 읽고 안 되면 잘라 읽기 — 글자 값 안의 '}'·'{' 도 읽힘 · 작업공간 A 방식(자르지 않음)은 그대로", ...opts, fn: () => {
+  const v = { x: "a}b", y: { z: "{c" } }, s = JSON.stringify(v);
+  eq(readJson(s, true), v, "맞는 JSON 은 자르지 않는다(예전에는 'a}b' 에서 잘려 실패)");
+  ok((() => { try { JSON.parse(cutJson(s)); return false; } catch { return true; } })(), "원본 방식(늘 자르기)만으로는 실패하는 응답");
+  eq(readJson(`가상 머리말 ${JSON.stringify({ a: 1 })} 꼬리말`, true), { a: 1 }, "앞뒤 글이 섞이면 원본처럼 잘라 읽음");
+  eq(readJson(`[${JSON.stringify({ a: 1 })}]`, true), { a: 1 }, "객체가 아니면(배열) 원본처럼 첫 객체를 잘라 읽음");
+  eq(readJson(s), v, "자르지 않는 방식(작업공간 A)");
+  ok((() => { try { readJson(`앞 ${s}`); return false; } catch { return true; } })(), "작업공간 A 는 앞뒤 글이 있으면 예전처럼 실패(자르지 않음)");
+}});
+
+Deno.test({ name: "성적 누락 판정 = 원본 642~649(칸 이름만 봄): 2-1·2-2·3-1 칸이 셋 모두에 있어야 '없음'", ...opts, fn: () => {
+  eq([missingTerms(AREA_OUT), missingTerms(FULL_OUT), missingTerms(BLANK_OUT), missingTerms({}), missingTerms(null), missingTerms({ ...FULL_OUT, socialGrades: "B" })],
+    [true, false, false, true, true, true], "AREA_OUT 은 국어·사회 2-1·2-2 칸 없음 · 값이 빈 칸·A~E 밖 값도 칸 이름이 있으면 있음(원본과 같음)");
+  const orig = (d: J) => { // 원본 backend_logic.js 642~649 를 그대로 옮긴 것
+    const engKeys = Object.keys(d.englishGrades || {}), korKeys = Object.keys(d.koreanGrades || {}), socKeys = Object.keys(d.socialGrades || {});
+    let isMissing = false;
+    ["2-1", "2-2", "3-1"].forEach((term) => { if (!engKeys.includes(term) || !korKeys.includes(term) || !socKeys.includes(term)) isMissing = true; });
+    return isMissing;
+  };
+  const SEM = ["2-1", "2-2", "3-1", "3-2", "1-1"];
+  for (let i = 0; i < 300; i++) { // 무작위 칸 모양 300개로 원본과 대조(차이 0)
+    const g = () => Object.fromEntries(SEM.filter(() => Math.random() < 0.8).map((t) => [t, ["A", "", "Z", "미정"][Math.floor(Math.random() * 4)]]));
+    const d = { englishGrades: g(), koreanGrades: g(), socialGrades: g() };
+    eq(missingTerms(d), orig(d), JSON.stringify(d));
+  }
+}});
+
+Deno.test({ name: "작업공간 A 회귀: 설정 없이 부르면 요청 몸통·다시 부르기(5xx·429·빈 응답만)·JSON 읽기가 예전 그대로", ...opts, fn: async () => {
+  const K = { key: "test-fake", model: "test-model" };
+  const run = async (q: Say[]) => {
+    AI.calls = []; AI.queue = [...q];
+    try { return { ok: (await geminiJson(K, "가상 A 지시문")).data, n: AI.calls.length }; } catch (e) { return { err: (e as Fail).message, n: AI.calls.length }; }
+  };
+  const r0 = await run(["brace"]);
+  eq(AI.calls[0].body, { contents: [{ role: "user", parts: [{ text: "가상 A 지시문" }] }], generationConfig: { temperature: 0, responseMimeType: "application/json" } }, "A 요청 몸통(설정 더함 없음)");
+  eq(r0.n, 1);
+  eq(await run(["ok"]), { err: "AI 응답을 JSON으로 읽지 못했습니다.", n: 1 }, "A 는 앞뒤 글을 자르지 않고, JSON 실패는 다시 부르지 않음");
+  eq(await run(["broken"]), { err: "AI 응답을 JSON으로 읽지 못했습니다.", n: 1 });
+  eq(await run(["400", "brace"]), { err: "AI 오류: 가상 오류", n: 1 }, "A 는 400 이면 바로 실패");
+  eq((await run(["5xx", "brace"])).n, 2, "A 는 5xx 면 한 번 더");
+  eq(await run(["5xx", "5xx", "brace"]), { err: "AI 오류: 가상 오류", n: 2 });
+  eq((await run(["safety", "brace"])).n, 2, "빈 응답 한 번 더(A 글은 '빈 응답')");
+  eq(await run(["safety", "safety"]), { err: "AI가 빈 응답을 보냈습니다.", n: 2 });
+  eq(await run(["neterr", "brace"]), { err: "AI 서버에 연결하지 못했습니다.", n: 1 }, "A 는 연결 실패면 바로 실패(예전 그대로)");
+  AI.queue = [];
+}});
+
+Deno.test({ name: "4번 작업공간 B 다시 부르기(원본 494~561): 무엇이 실패하든 같은 모델로 최대 2번 — 함수 직접", ...opts, fn: async () => {
+  const K = { key: "test-fake", model: "test-model" };
+  const run = async (q: Say[]) => {
+    AI.calls = []; AI.queue = [...q];
+    try { return { ok: (await geminiJson(K, "가상 B 지시문", undefined, FO_AI)).data, n: AI.calls.length }; } catch (e) { return { err: (e as Fail).message, n: AI.calls.length }; }
+  };
+  for (const first of ["broken", "400", "5xx", "429", "safety", "neterr"] as Say[]) eq(await run([first, "ok"]), { ok: AREA_OUT, n: 2 }, `첫 번째 ${first} → 두 번째 성공`);
+  eq(await run(["broken", "broken", "ok"]), { err: "AI 응답을 JSON으로 읽지 못했습니다.", n: 2 }, "두 번 다 깨짐 → 실패, 세 번째는 부르지 않음");
+  eq(await run(["400", "400", "ok"]), { err: "AI 오류: 가상 오류", n: 2 });
+  eq(await run(["neterr", "neterr", "ok"]), { err: "AI 서버에 연결하지 못했습니다.", n: 2 });
+  eq(await run(["5xx", "broken", "ok"]), { err: "AI 응답을 JSON으로 읽지 못했습니다.", n: 2 }, "마지막 실패 까닭을 알림");
+  eq(AI.calls.map((c) => c.body.generationConfig.maxOutputTokens), [65536, 65536], "다시 부를 때도 같은 설정");
+  AI.queue = [];
+}});
+
 Deno.test({ name: "준비: 입시 영역 켜기(시험 DB 만)·계정(작업공간 B 열람·입력·관리)·가상 학생·AI 키·지시문", ...opts, fn: async () => {
   T.owner = await login("owner@test.kr");
   const me = (await call({ action: "me", token: T.owner })).json;
@@ -134,6 +208,34 @@ Deno.test({ name: "L-2·L-3·M-1·M-2 AI 자동 채점: 두 호출 모두 원본
   for (const tk of [T.vw, T.ed, T.ad]) eq(ok200(await Y(tk, "admForeignGet", { student_id: S.G1 })).basis.report, REPORT, "총평은 열람 이상 모두(줄바꿈 그대로)");
   const vw = ok200(await Y(T.vw, "admForeignGet", { student_id: S.G1 }));
   eq([vw.basis.input, vw.basis.cards.every((c: J) => Object.keys(c).length === 4)], [undefined, true], "열람은 입력값·점수 설명은 여전히 없음");
+  // 3번 성적 누락: AREA_OUT 은 국어·사회에 2-1·2-2 칸이 없음 → 원본처럼 누락 표시(열람도 봄 — 원본 보고서 머리 경고는 교사도 봄)
+  eq([j.result.missing, vw.basis.missing_terms, vw.list[0].missing_terms], [true, true, true], "성적 누락 표시");
+}});
+
+Deno.test({ name: "3번 성적 누락 표시: 칸이 다 있으면 없음 · 칸 이름만 있고 값이 비어도 없음(원본과 같음) · 손 채점 줄은 늘 없음", ...opts, fn: async () => {
+  const f = await newFile(TEXT);
+  AI.queue = ["full"];
+  const j1 = await waitJob(ok200(await start(f)).job_id);
+  const g1 = ok200(await Y(T.ed, "admForeignGet", { student_id: S.G1 }));
+  eq([j1.status, j1.result.missing, g1.basis.missing_terms, g1.list[0].missing_terms], ["done", false, false, false]);
+  AI.queue = ["blankkey"];
+  const j2 = await waitJob(ok200(await start(f, true)).job_id);
+  const [d2] = await sql`select missing_terms, extracted_json from admission.diagnoses where id = ${j2.result.diagnosis_id}`;
+  eq([j2.status, d2.missing_terms, d2.extracted_json.koreanGrades], ["done", false, { "3-1": "A" }], "빈 값·Z 는 저장하지 않지만 누락 표시는 원본처럼 하지 않음");
+  ok200(await Y(T.ad, "admForeignSave", { student_id: S.G1, basis: { englishGrades: { "3-1": "A" } } }));
+  const g3 = ok200(await Y(T.ad, "admForeignGet", { student_id: S.G1 }));
+  eq([g3.basis.missing_terms, g3.list[0].ai, g3.list.some((x: J) => x.missing_terms)], [false, false, true], "손 채점은 표시 없음 · 이력의 지난 AI 줄 표시는 그대로");
+  AI.queue = [];
+}});
+
+Deno.test({ name: "N-1 글자 값 안에 '}'·'{' 가 든 AI 응답(근거·총평 모두) → 채점 성공, 글자 그대로 저장", ...opts, fn: async () => {
+  const f = await newFile(TEXT);
+  AI.calls = []; AI.queue = ["brace", "brace"];
+  const j = await waitJob(ok200(await start(f)).job_id);
+  eq([j.status, AI.calls.map((c) => c.kind)], ["done", ["area", "report"]], JSON.stringify(j));
+  const [d] = await sql`select extracted_json, report_md from admission.diagnoses where id = ${j.result.diagnosis_id}`;
+  eq([d.extracted_json.schoolViolence, d.report_md], [BRACE_SV, BRACE_REPORT]);
+  AI.queue = [];
 }});
 
 Deno.test({ name: "L-1 같은 파일 다시: 409 안내는 [다시 AI 채점](작업공간 B 에 없는 [다시 진단] 이름 없음) · redo 면 됨", ...opts, fn: async () => {
@@ -144,7 +246,7 @@ Deno.test({ name: "L-1 같은 파일 다시: 409 안내는 [다시 AI 채점](�
   eq(await diagCount(F.main), 2);
 }});
 
-Deno.test({ name: "L-7 AI 5xx 두 번 → 실패(새 채점 없음) · 429 한 번 → 다시 불러 성공 · 깨진 JSON → 실패 · L-3 안전 필터 빈 응답 → 실패와 안내", ...opts, fn: async () => {
+Deno.test({ name: "L-7 AI 5xx 두 번 → 실패(새 채점 없음) · 429 한 번 → 다시 불러 성공 · 깨진 JSON·400 한 번 → 다시 불러 성공 · 두 번 깨짐 → 실패 · 총평 두 번 깨짐 → 총평 없이 저장 · L-3 안전 필터 빈 응답 → 실패와 안내", ...opts, fn: async () => {
   const n0 = await diagCount(F.main);
   AI.calls = []; AI.queue = ["5xx", "5xx"];
   const j1 = await waitJob(ok200(await start(F.main, true)).job_id);
@@ -153,13 +255,24 @@ Deno.test({ name: "L-7 AI 5xx 두 번 → 실패(새 채점 없음) · 429 한 �
   AI.calls = []; AI.queue = ["429"];
   const j2 = await waitJob(ok200(await start(F.main, true)).job_id);
   eq([j2.status, AI.calls.map((c) => c.kind), await diagCount(F.main)], ["done", ["area", "area", "report"], n0 + 1], "429 뒤 다시 불러 성공");
+  // 4번: 원본처럼 JSON 이 깨져도 한 번 더(같은 모델) — 첫 번째 깨짐 → 두 번째 성공
   AI.calls = []; AI.queue = ["broken"];
   const j3 = await waitJob(ok200(await start(F.main, true)).job_id);
-  eq([j3.status, j3.error, await diagCount(F.main)], ["failed", "AI 응답을 JSON으로 읽지 못했습니다.", n0 + 1]);
+  eq([j3.status, AI.calls.map((c) => c.kind), await diagCount(F.main)], ["done", ["area", "area", "report"], n0 + 2], "깨진 JSON 한 번 → 다시 불러 성공");
+  AI.calls = []; AI.queue = ["broken", "broken"];
+  const j3b = await waitJob(ok200(await start(F.main, true)).job_id);
+  eq([j3b.status, j3b.error, AI.calls.length, await diagCount(F.main)], ["failed", "AI 응답을 JSON으로 읽지 못했습니다.", 2, n0 + 2], "두 번 다 깨짐 → 실패·새 채점 없음");
+  AI.calls = []; AI.queue = ["400"];
+  const j3c = await waitJob(ok200(await start(F.main, true)).job_id);
+  eq([j3c.status, AI.calls.map((c) => c.kind), await diagCount(F.main)], ["done", ["area", "area", "report"], n0 + 3], "원본처럼 400 도 한 번 더");
   AI.calls = []; AI.queue = ["safety", "safety"];
   const j4 = await waitJob(ok200(await start(F.main, true)).job_id);
-  eq([j4.status, AI.calls.length, await diagCount(F.main)], ["failed", 2, n0 + 1], "안전 필터 빈 응답도 한 번 더 뒤 실패(멈춘 채 남지 않음)");
+  eq([j4.status, AI.calls.length, await diagCount(F.main)], ["failed", 2, n0 + 3], "안전 필터 빈 응답도 한 번 더 뒤 실패(멈춘 채 남지 않음)");
   ok(j4.error.includes("안전 필터"), j4.error);
+  // 총평도 원본 579~626 처럼 깨지면 한 번 더 · 두 번 다 깨지면 총평 없이 저장
+  AI.calls = []; AI.queue = ["ok", "broken", "broken"];
+  const j5 = await waitJob(ok200(await start(F.main, true)).job_id);
+  eq([j5.status, AI.calls.map((c) => c.kind), j5.result.report_note, await diagCount(F.main)], ["done", ["area", "report", "report"], "총평을 만들지 못해 총평 없이 저장했습니다.", n0 + 4]);
   AI.queue = [];
 }});
 

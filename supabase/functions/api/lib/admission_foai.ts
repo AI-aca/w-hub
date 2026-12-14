@@ -6,12 +6,15 @@
 //     AI 가 보낸 값은 모양만 고르고(성적 A~E·출결 앞 숫자 0~365·학폭 2,000자), 점수·동점자 글자·🚨 는 늘 서버 계산(lib/admission_foreign.ts scoreForeign).
 //     저장은 손 채점(admForeignSave)과 같은 진단 한 줄(engine 'foreign', stage 'ALL') + model·job_id(AI 채점 표시) + report_md(총평).
 //   같음(대조표 7-D, 검수 후 고침): 출결은 앞의 숫자만 읽음(parseInt) · 총평 호출도 공통 지시문을 앞에 붙임 ·
-//     호출 설정(최대 출력 65,536 · 안전 필터 끔 · 응답에서 JSON 부분만 읽기 — admission_ai.ts FO_AI) · 총평은 열람 이상 모두 읽음(admForeignGet).
+//     호출 설정(최대 출력 65,536 · 안전 필터 끔 · 응답에서 JSON 부분만 읽기 — admission_ai.ts FO_AI) · 총평은 열람 이상 모두 읽음(admForeignGet) ·
+//     성적 누락 안내(2-1·2-2·3-1 칸 이름이 없으면 missing_terms — admForeignGet 이 돌려주고 화면 [생기부 채점]이 안내).
 //   일부러 다름(대조표 7-D):
 //     - 원본이 코드에 박아 둔 '환각 금지' 문구(수학·과학 성적 규칙)와 총평 지시문은 코드에 두지 않는다 → 지시문 설정(common·fo_report)에 넣는다.
 //     - 이름 줄('[학생명]: 이름')은 따로 보내지 않는다. 생기부 글 안에 적힌 인적사항은 원본·작업공간 A 와 같이 그대로 간다.
 //     - 출결 음수는 0(원본은 음수를 그대로 더해 점수가 오름).
-//     - 모델은 설정 하나(원본은 gemini 모델 이름을 코드에 고정해 두 번 시도) — 6단계와 같음(52번 4-4 D-7). 5xx·429·빈 응답은 한 번 더(geminiText).
+//     - 모델은 설정 하나(원본은 gemini 모델 이름을 코드에 고정 — 같은 이름 두 번) — 6단계와 같음(52번 4-4 D-7).
+//       다시 부르기는 원본과 같게 두 호출 모두 최대 2번, 실패는 무엇이든(HTTP 오류·빈 응답·연결 실패·JSON 읽기 실패) 다시(FO_AI retryAll).
+//       일부러 다름: 후보는 왔는데 글이 없는 응답(안전 필터 등)도 다시 부른다(원본은 여기서 TypeError 로 바로 멈춤). 시간 초과·남은 시간 30초 미만이면 다시 하지 않는다(작업 한 단계 시간 한도).
 //   AI 를 기다리는 동안 DB 연결을 잡지 않는다(앞뒤 짧은 트랜잭션만). 작업 결과·오류 글에 생기부 내용·학생 이름을 넣지 않는다.
 import { db } from "./db.ts";
 import { fail, Fail } from "./util.ts";
@@ -56,9 +59,12 @@ export function basisFromAi(raw: unknown): ForeignRecord {
   return out as ForeignRecord;
 }
 
-/** 성적 누락(원본 보고서 머리 경고): 2-1·2-2·3-1 중 영어·국어·사회 어느 하나라도 없으면 참. 점수는 빈 학기를 채워 계산된다 */
-export const missingTerms = (b: ForeignRecord): boolean =>
-  ["2-1", "2-2", "3-1"].some((t) => [b.englishGrades, b.koreanGrades, b.socialGrades].some((g) => !(g as Record<string, string> | undefined)?.[t]));
+/** 성적 누락(원본 backend_logic.js 642~649 보고서 머리 경고): AI 가 보낸 영어·국어·사회 성적의 칸 이름에 2-1·2-2·3-1 중 하나라도 없으면 참.
+ *  원본과 같게 칸 이름만 본다(값이 비었거나 A~E 밖이어도 칸 이름이 있으면 "있음"). 점수는 빈 학기를 채워 계산된다. 저장은 diagnoses.missing_terms */
+export function missingTerms(raw: unknown): boolean {
+  const o = obj(raw), keys = ["englishGrades", "koreanGrades", "socialGrades"].map((k) => Object.keys(obj(o[k])));
+  return ["2-1", "2-2", "3-1"].some((t) => keys.some((ks) => !ks.includes(t)));
+}
 
 /** 작업 한 단계: AI 근거 뽑기 → 총평 → 서버 계산 → 저장. 같은 작업의 진단이 이미 있으면(끊겨서 다시 할 때) 새로 만들지 않는다 */
 export async function foScore(ws: string, t: { student_id: string; record_file_id: number }, jobId: string, by: string, until: number): Promise<Record<string, unknown>> {
@@ -79,7 +85,7 @@ export async function foScore(ws: string, t: { student_id: string; record_file_i
     return { diagnosis_id: d.id, total: d.total, text: scoreText(Number(d.total), String(d.tb_string), d.alert === true) };
   }
   const r1 = await geminiJson(prep.key!, `${prep.p!.common}\n\n${prep.p!.area1}\n\n[생기부 파싱 텍스트]:\n${prep.text}`, until, FO_AI);
-  const basis = basisFromAi(r1.data);
+  const basis = basisFromAi(r1.data), missing = missingTerms(r1.data);
   // 총평: 지시문이 있을 때만. 원본처럼 공통 지시문을 앞에 붙인다. 실패해도 채점은 저장한다(원본: 총평 실패 → 빈 값으로 진행)
   let report = "", reportNote = "";
   if (prep.p!.fo_report) {
@@ -97,11 +103,11 @@ export async function foScore(ws: string, t: { student_id: string; record_file_i
     await tx`select pg_advisory_xact_lock(hashtext(${`adm-diag|${jobId}`}))`;
     const [had] = await tx`select id::int as id from admission.diagnoses where job_id = ${jobId} limit 1`;
     if (had) return had.id as number;
-    const [d] = await tx`insert into admission.diagnoses (student_id, record_file_id, engine, stage, total, tb_string, alert, extracted_json, scores_json, report_md, model, job_id, created_by, created_by_role)
-      values (${t.student_id}, ${t.record_file_id}, 'foreign', 'ALL', ${col.total}, ${col.tb_string}, ${col.alert}, ${tx.json(basis as never)}, ${tx.json(calculateRecordScore(basis) as never)},
+    const [d] = await tx`insert into admission.diagnoses (student_id, record_file_id, engine, stage, total, tb_string, alert, missing_terms, extracted_json, scores_json, report_md, model, job_id, created_by, created_by_role)
+      values (${t.student_id}, ${t.record_file_id}, 'foreign', 'ALL', ${col.total}, ${col.tb_string}, ${col.alert}, ${missing}, ${tx.json(basis as never)}, ${tx.json(calculateRecordScore(basis) as never)},
               ${report || null}, ${r1.model}, ${jobId}, ${by}, 'admin') returning id::int as id`;
     await log(tx, by, "외고 생기부 AI 채점", { student_id: t.student_id, diagnosis_id: d.id, total: col.total, alert: col.alert }, ws, AREA);
     return d.id as number;
   });
-  return { diagnosis_id: id, total: col.total, text: scoreText(col.total, col.tb_string, col.alert), missing: missingTerms(basis), ...(reportNote ? { report_note: reportNote } : {}) };
+  return { diagnosis_id: id, total: col.total, text: scoreText(col.total, col.tb_string, col.alert), missing, ...(reportNote ? { report_note: reportNote } : {}) };
 }
