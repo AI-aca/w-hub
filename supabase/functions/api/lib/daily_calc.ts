@@ -102,6 +102,13 @@ function withTotal(c: { regular: number; special: number; separate: number }): C
   return { regular: c.regular, special: c.special, separate: c.separate, total: c.regular + c.special + c.separate };
 }
 const fromBaseline = (b: Baseline): Counts => withTotal(b);
+/** 결과로 내줄 때는 늘 새 객체(받은 쪽이 고쳐도 계산기 속 숫자·다른 날 결과가 바뀌지 않게 — PR #131 검수 #3) */
+const cp = (c: Counts): Counts => ({ regular: c.regular, special: c.special, separate: c.separate, total: c.total });
+const cpn = (c: Counts | null): Counts | null => (c ? cp(c) : null);
+/** 금액: 0 이상 안전한 정수(DB 제약과 같은 규칙 — 글자·소수·음수·NaN 이 섞여 합이 틀어지지 않게, 검수 #5) */
+function money(v: unknown, what: string): void {
+  if (!Number.isSafeInteger(v) || (v as number) < 0) throw new Error(`${what} 금액이 잘못됨: ${String(v)}`);
+}
 
 /** 하루 모음(학생수 변화·진단·가등록·비용·수강료) */
 interface DayAgg { inc: Counts; dec: Counts; diag: number; diagFee: number; pre: number; expense: number; feeIn: Counts; feeOut: Counts; rows: number }
@@ -132,6 +139,7 @@ export class DailyCalc {
       need(e.day, "줄");
       const a = this.agg(e.day);
       a.rows++;
+      if (e.amount != null) money(e.amount, `줄 ${e.day}`);
       const amt = e.amount ?? 0;
       if (e.kind === "diag") {
         if (e.course != null) throw new Error("진단 줄에는 유형이 없어야 합니다");
@@ -146,6 +154,7 @@ export class DailyCalc {
     for (const x of expenses) {
       if (x.deleted) continue;
       need(x.day, "비용");
+      money(x.amount, `비용 ${x.day}`);
       this.agg(x.day).expense += x.amount;
     }
     this.changeDays = [...this.byDay.entries()].filter(([, a]) => a.inc.total || a.dec.total).map(([d]) => d).sort();
@@ -225,9 +234,9 @@ export class DailyCalc {
       const b = baseDay.get(d);
       const cur = b ? fromBaseline(b) : prev ? add(prev, change) : null;
       out.push({
-        from: d, to: d, prev, inc: a.inc, dec: a.dec, change, cur, adjust: prev && cur ? sub(sub(cur, prev), change) : null,
+        from: d, to: d, prev: cpn(prev), inc: cp(a.inc), dec: cp(a.dec), change, cur: cpn(cur), adjust: prev && cur ? sub(sub(cur, prev), change) : null,
         baselineDays: b ? [d] : [], diag: a.diag, diagFee: a.diagFee, pre: a.pre, expense: a.expense,
-        feeIn: a.feeIn, feeOut: a.feeOut, feeNet: sub(a.feeIn, a.feeOut), hasRecords: a.rows > 0 || a.expense > 0,
+        feeIn: cp(a.feeIn), feeOut: cp(a.feeOut), feeNet: sub(a.feeIn, a.feeOut), hasRecords: a.rows > 0 || a.expense > 0,
       });
       prev = cur;
     }

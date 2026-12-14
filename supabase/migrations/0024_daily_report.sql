@@ -18,7 +18,9 @@ create schema if not exists daily;
 --    course: regular 정규 · special 특강 · separate 별도. 진단만 비우고 나머지는 반드시(옛 안내 '진단은 유형 선택하지 말 것'을 DB 가 지킴).
 --    student_name: 늘 글자로 받는다(진단·가등록은 아직 등록 전인 사람). student_id: 학생 명부에서 고르면 잇는다(선택) — 같은 작업공간 학생만(아래 검사).
 --    amount(원): in·out = 수강료, diag = 진단비(서버가 설정의 기본 금액을 미리 넣고 고칠 수 있음), pre = 없음.
---    pre_id: 가등록을 '등록으로 바꾸기' 한 등록(in) 줄이 그 가등록 줄을 가리킨다(한 가등록에 하나). pre_closed: 가등록 '오지 않음'.
+--    pre_id: 가등록을 '등록으로 바꾸기' 한 등록(in) 줄이 그 가등록 줄을 가리킨다. 한 가등록에 살아 있는(지우지 않은) 등록 줄은 하나(아래 부분 unique 인덱스).
+--      등록 줄을 지우면(deleted_at) 잇기는 그대로 남지만 세지 않으므로 그 가등록은 다시 '등록 대기'이고 새로 바꿀 수 있다. 지운 등록 줄을 되살릴 때
+--      같은 가등록에 살아 있는 등록 줄이 있으면 인덱스가 막는다(PR #131 검수 #1). pre_closed: 가등록 '오지 않음'.
 --      이어진 가등록 줄은 지울 수 없다(줄 지우기는 deleted_at 으로만 — 실제 지우기는 잇기를 먼저 풂).
 --    deleted_at: 지운 줄(되살리기 가능, 계산에서 뺌). legacy_key: 옛 시트에서 옮긴 줄(파일·탭·행) — 다시 옮겨도 같은 줄.
 create table if not exists daily.entries (
@@ -28,14 +30,14 @@ create table if not exists daily.entries (
   kind         text not null check (kind in ('in', 'out', 'diag', 'pre')),
   sub          text check (sub in ('new', 're', 'quit', 'pause')),
   course       text check (course in ('regular', 'special', 'separate')),
-  student_name text not null check (length(btrim(student_name)) between 1 and 40),
+  student_name text not null check (length(btrim(student_name)) between 1 and 40) constraint entries_name_trim check (student_name = btrim(student_name)),
   student_id   uuid references people.students(id) on delete set null,
   school_name  text not null default '' check (length(school_name) <= 40),
   grade        smallint check (grade between 1 and 6),
   class_name   text not null default '' check (length(class_name) <= 60),
   amount       int check (amount between 0 and 10000000),
   memo         text not null default '' check (length(memo) <= 300),
-  pre_id       bigint unique,
+  pre_id       bigint,
   pre_closed   boolean not null default false,
   sort         int  not null default 0,
   deleted_at   timestamptz,
@@ -56,23 +58,33 @@ create table if not exists daily.entries (
 );
 create index if not exists entries_day_idx on daily.entries(workspace_id, day) where deleted_at is null;
 create index if not exists entries_student_idx on daily.entries(student_id) where student_id is not null;
+create unique index if not exists entries_pre_live_idx on daily.entries(pre_id) where pre_id is not null and deleted_at is null;
 create index if not exists entries_pre_open_idx on daily.entries(workspace_id, day) where kind = 'pre' and deleted_at is null and not pre_closed;
 
--- 잇는 학생은 같은 작업공간 학생만, 가등록 잇기는 가등록 줄만(다른 작업공간 줄은 위 두 칸 외래 키가 막음)
+-- 잇기 검사(PR #131 검수 #2·#4·#7 — 서버를 거치지 않은 쓰기도 DB 가 막는다):
+--   · 잇는 학생은 같은 작업공간 학생만(학생·작업공간 칸이 바뀔 때도)
+--   · 가등록 잇기는 같은 작업공간의, 지우지 않았고 '오지 않음'이 아닌 가등록 줄만(새로 이을 때 · 작업공간을 바꿀 때 · 지운 등록 줄을 되살릴 때)
+--   · 살아 있는 등록 줄이 가리키는 가등록 줄은 구분(kind)을 pre 에서 바꿀 수 없고 '오지 않음'으로 둘 수 없다
 create or replace function daily.check_entry_links() returns trigger language plpgsql as $$
 begin
-  if new.student_id is not null and (tg_op = 'INSERT' or new.student_id is distinct from old.student_id) and not exists (
+  if new.student_id is not null and (tg_op = 'INSERT' or new.student_id is distinct from old.student_id or new.workspace_id is distinct from old.workspace_id) and not exists (
     select 1 from people.students s where s.id = new.student_id and s.workspace_id = new.workspace_id) then
     raise exception '다른 작업공간의 학생은 이을 수 없습니다.';
   end if;
-  if new.pre_id is not null and (tg_op = 'INSERT' or new.pre_id is distinct from old.pre_id) and not exists (
-    select 1 from daily.entries e where e.id = new.pre_id and e.kind = 'pre') then
-    raise exception '가등록 줄만 이을 수 있습니다.';
+  if new.pre_id is not null and new.deleted_at is null and (tg_op = 'INSERT' or new.pre_id is distinct from old.pre_id
+      or new.workspace_id is distinct from old.workspace_id or old.deleted_at is not null) and not exists (
+    select 1 from daily.entries e where e.id = new.pre_id and e.workspace_id = new.workspace_id and e.kind = 'pre'
+      and e.deleted_at is null and not e.pre_closed) then
+    raise exception '지우지 않았고 오지 않음이 아닌 가등록 줄만 이을 수 있습니다.';
+  end if;
+  if tg_op = 'UPDATE' and old.kind = 'pre' and (new.kind <> 'pre' or (new.pre_closed and not old.pre_closed)) and exists (
+    select 1 from daily.entries l where l.pre_id = new.id and l.deleted_at is null) then
+    raise exception '등록 줄과 이어진 가등록 줄은 구분을 바꾸거나 오지 않음으로 둘 수 없습니다.';
   end if;
   return new;
 end $$;
 drop trigger if exists entries_links on daily.entries;
-create trigger entries_links before insert or update of student_id, pre_id on daily.entries
+create trigger entries_links before insert or update of student_id, pre_id, workspace_id, kind, pre_closed, deleted_at on daily.entries
   for each row execute function daily.check_entry_links();
 
 -- 2) 비용 지출: 하루 줄 목록(구분·금액·내용). 구분 글자는 설정의 목록에서 고른다(서버 검사, 옛 자료는 그대로).

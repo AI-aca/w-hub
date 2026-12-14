@@ -9,7 +9,7 @@
 //   지운 줄은 시트에 없는 줄로 본다. 시작 기준값보다 앞 날짜 줄은 시트에 없다(W-HUB 는 학생수 칸을 비우고 변화만 셈).
 //   씨앗은 SEEDS(같은 씨앗 = 같은 자료). 건수는 DAILY_CALC_CASES(기본 씨앗당 340건, 세 씨앗 합 1,020건).
 import { deepStrictEqual, ok, strictEqual, throws } from "node:assert";
-import { addDays, type Baseline, COURSES, type Counts, type Course, DailyCalc, daysBetween, type Entry, type Expense, type Kind, monthOf, weekday, weekOf }
+import { addDays, type Baseline, COURSES, type Counts, type Course, DailyCalc, daysBetween, type Entry, type Expense, type Kind, monthOf, type Report, weekday, weekOf }
   from "../../supabase/functions/api/lib/daily_calc.ts";
 
 const SEEDS = [20261214, 106, 4096];
@@ -300,6 +300,29 @@ Deno.test("잘못된 자료는 던짐: 없는 날짜·거꾸로 기간·같은 �
   const calc = new DailyCalc([B0], []);
   throws(() => calc.report("2026-12-05", "2026-12-01"), /거꾸로/);
   throws(() => calc.countsAt("12-01"), /날짜/);
+});
+
+Deno.test("금액도 검사(검수 #5): 0 이상 안전한 정수가 아니면 던짐 — 글자·소수·음수·NaN·넘침, 비용 금액 없음", () => {
+  for (const bad of ["330000", 0.5, -1, NaN, Infinity, 2 ** 53]) {
+    throws(() => new DailyCalc([B0], [E("2026-12-01", "in", "regular", bad as number)]), /금액이 잘못됨/, String(bad));
+    throws(() => new DailyCalc([B0], [], [{ day: "2026-12-01", amount: bad as number }]), /금액이 잘못됨/, `비용 ${bad}`);
+  }
+  throws(() => new DailyCalc([B0], [], [{ day: "2026-12-01" } as Expense]), /금액이 잘못됨/, "비용 금액 없음");
+  deepStrictEqual(new DailyCalc([B0], [E("2026-12-01", "in", "regular", null), E("2026-12-01", "diag", null, 0)]).day("2026-12-01").feeIn.regular, 0, "빈칸·0 은 됨");
+});
+
+Deno.test("결과를 고쳐도 계산기 속 숫자는 그대로(검수 #3): daily·day·report·week·month 결과의 속 객체를 고친 뒤 다시 계산해도 같은 값", () => {
+  const calc = new DailyCalc([B0, { day: "2026-12-03", regular: 260, special: 50, separate: 30 }],
+    [E("2026-12-01", "in", "regular", 300000), E("2026-12-02", "out", "special", 100000), E("2026-12-04", "in", "separate", 1000)], [{ day: "2026-12-02", amount: 5000 }]);
+  const snap = () => JSON.stringify([calc.daily("2026-11-30", "2026-12-06"), calc.day("2026-12-02"), calc.report("2026-12-01", "2026-12-31"), calc.week("2026-12-02"), calc.month("2026-12-02"), calc.countsAt("2026-12-05")]);
+  const before = snap();
+  const spoil = (r: Report) => { for (const k of ["prev", "cur", "inc", "dec", "change", "adjust", "feeIn", "feeOut", "feeNet"] as const) { const c = r[k]; if (c) { c.regular = 999; c.total = -1; } } r.baselineDays.push("x"); };
+  calc.daily("2026-11-30", "2026-12-06").forEach(spoil);
+  spoil(calc.day("2026-12-02")); spoil(calc.report("2026-12-01", "2026-12-31"));
+  const w = calc.week("2026-12-02"); spoil(w.report); w.days.forEach(spoil);
+  const m = calc.month("2026-12-02"); spoil(m.report); m.days.forEach(spoil);
+  const c = calc.countsAt("2026-12-05")!; c.regular = 999;
+  strictEqual(snap(), before);
 });
 
 Deno.test("규모: 1년 2,000줄 + 날마다 비용, 일·주·달 보고 1년치를 모두 내도 빠름(참고 시간 출력)", () => {
