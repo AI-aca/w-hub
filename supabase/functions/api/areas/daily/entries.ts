@@ -4,7 +4,9 @@
 // 마감한 달·앞날·없는 날짜·칸 규칙(진단에 유형 등)은 DB 제약에 닿기 전에 쉬운 말로 거절한다(lib/daily_data.ts).
 // 지우기는 표시만(deleted_at). 잇기 규칙:
 //   · 등록으로 바꾼 가등록 줄은 지울 수 없다(이어진 등록 줄을 먼저 지움).
-//   · 가등록에서 바꾼 등록 줄을 지우면 잇기를 풀어 그 가등록은 다시 '등록 대기'로 돌아간다. 그 줄을 되살려도 잇기는 다시 걸지 않는다(새로 바꾸기).
+//   · 가등록에서 바꾼 등록 줄을 지우면 그 가등록은 다시 '등록 대기'(잇기 칸 pre_id 는 기록으로 남지만 지운 줄은 세지 않음 — 0024 부분 unique 인덱스).
+//   · 지운 등록 줄을 되살릴 때 그 가등록에 살아 있는 다른 등록 줄이 있거나, 가등록 줄이 지워졌거나 '오지 않음'이면 거절
+//     (가등록 줄을 잠그고 봄 — 같은 순간의 '등록으로 바꾸기'와 엇갈려 인덱스 오류(500)가 나지 않게).
 // 공용 감사 기록(core.audit_log)에는 줄 번호·칸 이름만 남긴다(학생 이름·학교·금액·기록 글은 daily.change_log 에만).
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
@@ -163,9 +165,9 @@ export default [
         const l = await linkedIn(tx, id);
         if (l) fail(`등록으로 바꾼 가등록입니다. 이어진 등록 줄(${l.day})을 먼저 지우세요.`, 409, "linked");
       }
-      await tx`update daily.entries set deleted_at = now(), pre_id = null, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${id}`;
+      await tx`update daily.entries set deleted_at = now(), ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${id}`;
       await changeLog(tx, ws, me.email, "entry", id, day, "", "delete", { ...valsOf(r), pre_id: r.pre_id }, null);
-      await log(tx, me.email, "일일보고서 줄 지우기", { id, unlinked_pre: r.pre_id ?? null }, ws, AREA);
+      await log(tx, me.email, "일일보고서 줄 지우기", { id, pre_id: r.pre_id ?? null }, ws, AREA);
       return { ok: true, row: await entryOne(tx, ws, id) };
     },
   }),
@@ -180,6 +182,11 @@ export default [
       const r = await entryLock(tx, ws, id);
       if (r.day !== day || Number(body.ver) !== r.ver) return { ok: true, conflict: true, row: await entryOne(tx, ws, id) };
       if (!r.deleted) return { ok: true, row: await entryOne(tx, ws, id), same: true };
+      if (r.pre_id != null) {
+        const [p] = await tx`select kind, pre_closed, deleted_at is not null as deleted from daily.entries where id = ${r.pre_id} and workspace_id = ${ws} for update`;
+        if (await linkedIn(tx, r.pre_id)) fail("이 가등록은 이미 다른 등록 줄과 이어져 있습니다. 그 등록 줄을 쓰거나 먼저 지우세요.", 409, "linked");
+        if (!p || p.kind !== "pre" || p.deleted || p.pre_closed) fail("이어진 가등록 줄이 지워졌거나 '오지 않음'입니다. 가등록 줄을 먼저 되살리거나 되돌린 뒤 하세요.", 409, "linked");
+      }
       await tx`update daily.entries set deleted_at = null, ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${id}`;
       await changeLog(tx, ws, me.email, "entry", id, day, "", "restore", null, valsOf(r));
       await log(tx, me.email, "일일보고서 줄 되살리기", { id }, ws, AREA);

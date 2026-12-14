@@ -4,6 +4,7 @@
 // 권한 표는 daily_access_test.ts, 같은 순간 저장은 daily_race_test.ts.
 import { deepStrictEqual, ok } from "node:assert";
 import { DailyCalc } from "../../supabase/functions/api/lib/daily_calc.ts";
+import { todayKst as kst } from "../../supabase/functions/api/lib/daily_data.ts";
 import { add, addDays, closeAll, dayView, type J, no, ok200, opts, rng, row, setupAccounts, sql, todayKst, W, WS } from "./daily_world.ts";
 
 const errLines: string[] = [];
@@ -83,6 +84,9 @@ Deno.test({ name: "입력 막기: 쉬운 말로 거절하고 아무것도 넣지
   bad(await W("ed", "dailyExpenseSave", { day: "2025-03-05", values: { method: "법인카드", amount: 0 } }), 400, "비용 0원");
   bad(await W("ed", "dailyExpenseSave", { day: tomorrow, values: { method: "법인카드", amount: 1000 } }), 400, "비용 앞날");
   deepStrictEqual(await count(), n0);
+  const tr = await add("ed", "2025-03-05", row("new", "regular", "  가상학생40 ", { school_name: " 가상중 ", class_name: " 가상반B  ", memo: " 가상기록 " }));
+  deepStrictEqual([tr.student_name, tr.school_name, tr.class_name, tr.memo], ["가상학생40", "가상중", "가상반B", "가상기록"], "앞뒤 공백을 다듬어 저장(검수 #8)");
+  ok200(await W("ed", "dailyEntryDelete", { id: tr.id, ver: tr.ver }));
   S.x1 = ok200(await W("ed", "dailyExpenseSave", { day: "2025-03-05", values: { method: "법인카드", amount: "105,000", note: "가상 사무용품" } })).row;
   deepStrictEqual(S.x1.amount, 105000);
 }});
@@ -182,10 +186,11 @@ Deno.test({ name: "가등록: 등록으로 바꾸기(내용 옮김·이음) → 
   deepStrictEqual(bad(await W("ed", "dailyEntryDelete", { id: p.id, ver: p.ver }), 409).code, "linked", "이어진 가등록은 못 지움");
   deepStrictEqual(bad(await W("ed", "dailyPreClose", { id: p.id, ver: p.ver }), 409).code, "linked");
   deepStrictEqual(bad(await W("ed", "dailyEntrySave", { id: c.row.id, ver: c.row.ver, values: { type: "quit" } }), 409).code, "linked", "바꾼 등록 줄은 신규·재등록만");
-  ok200(await W("ed", "dailyEntryDelete", { id: c.row.id, ver: c.row.ver }));
+  const cd = ok200(await W("ed", "dailyEntryDelete", { id: c.row.id, ver: c.row.ver })).row;
   ok((await dayView("2025-04-05")).pending.rows.some((x: J) => x.id === p.id), "등록 줄을 지우면 다시 등록 대기");
   const c2 = ok200(await W("ed", "dailyPreConvert", { id: p.id, ver: p.ver, day: "2025-04-07" }));
   deepStrictEqual(c2.row.pre_id, p.id);
+  ok(/이미 다른 등록 줄과 이어져/.test(bad(await W("ed", "dailyEntryRestore", { id: cd.id, ver: cd.ver }), 409).error), "지운 등록 줄 되살리기 — 살아 있는 등록 줄이 있으면 거절(검수 #1)");
   const q = await add("ed", "2025-04-01", row("pre", "regular", "가상학생21"));
   const qc = ok200(await W("ed", "dailyPreClose", { id: q.id, ver: q.ver })).row;
   ok(qc.pre_closed && !(await dayView("2025-04-05")).pending.rows.some((x: J) => x.id === q.id), "오지 않음 → 목록에서 빠짐");
@@ -301,6 +306,14 @@ Deno.test({ name: "계산 대조 + 속도: 1년 2,000줄(한 날 101줄)에서 �
   console.log(`[속도] 1년 ${rows.length}줄(한 날 101줄), 7번 중 가운데 값 ms: ${JSON.stringify(out)}`);
   for (const [k, v] of Object.entries(out)) ok(v < 1500, `${k} ${v}ms`);
   console.log(`[대조] 날짜 ${pick.length}개 × 하루·주·달 차이 0`);
+}});
+
+Deno.test({ name: "날짜는 한국 시각 글자로만(검수 #6): 오늘은 한국 자정에서 바뀌고, 연말·연초 줄은 하루 밀리지 않음", ...opts, fn: async () => {
+  deepStrictEqual([kst(Date.UTC(2025, 11, 31, 14, 59, 59)), kst(Date.UTC(2025, 11, 31, 15, 0, 0)), kst(Date.UTC(2026, 1, 28, 15, 0, 0))], ["2025-12-31", "2026-01-01", "2026-03-01"]);
+  const a = await add("ed", "2023-12-31", row("new", "regular", "가상학생41")), b = await add("ed", "2024-01-01", row("new", "regular", "가상학생42"));
+  deepStrictEqual([a.day, b.day], ["2023-12-31", "2024-01-01"]);
+  deepStrictEqual((await dayView("2023-12-31")).rows.map((x: J) => x.student_name), ["가상학생41"]);
+  deepStrictEqual(ok200(await W("vw", "dailyMonth", { day: "2024-01-15" })).rows.filter((x: J) => x.student_name.startsWith("가상학생4")).map((x: J) => x.day), ["2024-01-01"]);
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { console.error = origErr; await closeAll(); } });
