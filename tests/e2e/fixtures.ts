@@ -53,12 +53,51 @@ export async function loginAs(page: Page, email: string, name = ""): Promise<voi
   await expect(page.getByRole("heading", { name: "로그인", exact: true })).toHaveCount(0);
 }
 
-/** 왼쪽 학생 명단 줄(학생·입시 A·B 가 같이 쓰는 .item.stu)은 이름 한 줄 높이로 고르게(PR #143 채점 E3).
- *  학생 링크 화면 CSS 의 .stu(아래 여백 40px)가 명단 줄에도 걸려 줄마다 약 60px 이던 것을 막는다(이름은 .stu-wrap 으로 바꿈). */
+/** 왼쪽 학생 명단 줄(학생·입시 A·B 가 같이 쓰는 .item.stu)은 이름 한 줄 높이로(PR #143 채점 E3).
+ *  학생 링크 화면 CSS 의 .stu(아래 여백 40px)가 명단 줄에도 걸려 줄마다 약 60px 이던 것을 막는다(이름은 .stu-wrap 으로 바꿈).
+ *  줄끼리 높이를 비교하지 않는다(꼬리표 '끝냄'·'진단 중' 이 붙은 줄은 이름 글자보다 몇 px 높을 수 있다). 줄 하나하나를 잰다:
+ *  ① 이름·꼬리표·학교(.tags 빼고 — 설계상 둘째 줄)가 한 줄에 있다 ② 아래 안쪽 여백 = 위 안쪽 여백, 바깥 여백 0
+ *  ③ 내용 높이 = 그 한 줄에서 가장 큰 칸(이름 글자 줄·꼬리표·학교) (+ .tags 가 있으면 줄 간격 + .tags) — 빈 여백 없음(반올림 1px) */
 export async function rosterOneLine(page: Page): Promise<void> {
-  const items = page.getByRole("navigation", { name: "학생 명단" }).locator(".item.stu");
+  const items = page.getByRole("navigation", { name: "학생 명단", exact: true }).locator(".item.stu");
   await expect(items.first()).toBeVisible();
-  const hs = await items.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
-  expect(Math.max(...hs), `명단 줄 높이(px) ${hs.join(",")}: 이름 한 줄 높이`).toBeLessThanOrEqual(40);
-  expect(Math.max(...hs) - Math.min(...hs), `명단 줄 높이(px) ${hs.join(",")}: 고르게`).toBeLessThanOrEqual(2);
+  const rows = await items.evaluateAll((els) => els.map((e) => {
+    const cs = getComputedStyle(e), r = e.getBoundingClientRect();
+    const pt = parseFloat(cs.paddingTop), pb = parseFloat(cs.paddingBottom);
+    const content = r.height - pt - pb - parseFloat(cs.borderTopWidth) - parseFloat(cs.borderBottomWidth);
+    const line: { top: number; bottom: number; h: number }[] = [];
+    let tags = 0;
+    for (const c of [...e.childNodes]) {
+      if (c instanceof HTMLElement) {
+        if (c.offsetParent === null) continue;
+        const b = c.getBoundingClientRect();
+        if (c.classList.contains("tags")) tags = b.height; else line.push({ top: b.top, bottom: b.bottom, h: b.height });
+      } else if (c.nodeType === Node.TEXT_NODE && (c.textContent ?? "").trim()) {
+        // 이름은 글자 마디라 칸이 없다: 자리는 Range 로, 높이(글자 줄 높이)는 같은 글꼴의 보이지 않는 견본(흐름 밖)으로 잰다
+        const rg = document.createRange(); rg.selectNodeContents(c);
+        const b = rg.getBoundingClientRect();
+        const probe = document.createElement("span");
+        probe.style.cssText = "position:absolute;visibility:hidden;display:block;white-space:nowrap";
+        probe.textContent = (c.textContent ?? "").trim();
+        e.appendChild(probe);
+        const h = probe.getBoundingClientRect().height;
+        probe.remove();
+        line.push({ top: b.top, bottom: b.bottom, h });
+      }
+    }
+    const one = line.length ? Math.max(...line.map((k) => k.h)) : 0;
+    return {
+      name: (e.textContent ?? "").trim().slice(0, 20),
+      oneLine: line.length > 0 && Math.max(...line.map((k) => k.top)) < Math.min(...line.map((k) => k.bottom)),
+      pad: [pt, pb], margin: [cs.marginTop, cs.marginBottom],
+      content: Math.round(content * 10) / 10,
+      expect: Math.round((one + (tags ? parseFloat(cs.rowGap) + tags : 0)) * 10) / 10,
+    };
+  }));
+  for (const x of rows) {
+    const at = `명단 줄 [${x.name}] ${JSON.stringify(x)}`;
+    expect(x.oneLine, `${at}: 이름·꼬리표·학교가 한 줄`).toBe(true);
+    expect([x.pad[1], x.margin], `${at}: 아래 안쪽 여백 = 위 안쪽 여백 · 바깥 여백 없음`).toEqual([x.pad[0], ["0px", "0px"]]);
+    expect(Math.abs(x.content - x.expect), `${at}: 내용 높이 = 가장 큰 칸(빈 여백 없음)`).toBeLessThanOrEqual(1);
+  }
 }
