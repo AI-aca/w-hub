@@ -105,10 +105,10 @@ test("학생 현황(입력): 센터 거르기·센터 칸 없음 · 학급 거�
   await expect(page.getByLabel("센터", { exact: true }), "작업공간 B 는 센터 거르기 없음").toHaveCount(0);
   await expect(page.getByLabel("내신 관문")).toHaveCount(0);
   await expect(page.getByRole("tablist", { name: "학교 구분" }), "영재학교·과학고 구분 없음").toHaveCount(0);
-  await expect(page.getByRole("tablist", { name: "표 보기" }).getByRole("tab")).toHaveText(["생기부", "합격·링크", "자소서", "과제·예상질문"]);
+  await expect(page.getByRole("tablist", { name: "표 보기" }).getByRole("tab")).toHaveText(["생기부", "합격·링크", "자소서", "과제·면접"]);
   await expect(page.getByLabel("반별 인원")).toContainText("A반 1명");
   await expect(page.getByLabel("반별 인원")).toContainText("B반 1명");
-  for (const v of ["생기부", "합격·링크", "자소서", "과제·예상질문"]) {
+  for (const v of ["생기부", "합격·링크", "자소서", "과제·면접"]) {
     await view(page, v);
     await expect(rows(page)).toHaveCount(3);
     expect(await heads(page).allInnerTexts(), `${v}: 센터 칸 없음`).not.toContain("센터");
@@ -133,9 +133,9 @@ test("학생 현황(입력): 센터 거르기·센터 칸 없음 · 학급 거�
   await view(page, "생기부");
   await expect(row(page, "가상외가")).toContainText("점");
   await widths(page, "생기부", "02_생기부");
-  await view(page, "과제·예상질문");
+  await view(page, "과제·면접");
   expect(await heads(page).allInnerTexts()).toEqual(expect.arrayContaining(["학급", "담당 강사", "공통과제"]));
-  await widths(page, "과제·예상질문", "03_과제예상질문");
+  await widths(page, "과제·면접", "03_과제면접");
   await view(page, "자소서");
   await widths(page, "자소서", "04_자소서");
   // 왼쪽 [생기부]·[자소서]·[면접](원장님 12-14): 그 보기로 고정한 목록 · 제목이 그 이름 · 표 보기 줄 없음
@@ -403,6 +403,42 @@ test("선생님 예상질문 탭: 공통과제 답 카드 · 답 첨삭 공유(i
   await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /생기부 기반/ }).click();
   await expect(page.getByLabel("첨삭 메모")).toContainText("가상 첨삭 메모");
   await widths(page, "선생님 예상질문", "24_선생님_예상질문");
+});
+
+test("학생 공통과제 답 저장 중 서버 오류(500)·연결 끊김: 쓰던 답·[저장 안 됨] 그대로 + 오류 안내 → 연결이 돌아오면 다시 저장", async ({ page }) => {
+  const TXT = "가상 끊김 뒤에도 남아 있어야 하는 공통과제 답";
+  await openStu(page, S.LF1);
+  await page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button", { name: "과제 및 예상질문 연습" }).click();
+  await page.getByLabel("내 과제 및 예상질문 연습").getByRole("button", { name: "연습하기" }).first().click();
+  await expect(page.getByRole("heading", { name: /공통과제 연습/ })).toBeVisible();
+  const box = page.getByLabel("공통과제 2 내 답");
+  await box.fill(TXT);
+  const isApi = (u: URL) => u.href === API;
+  const saved = async () => (await db`select count(*)::int as n from admission.assignment_answers where track_id = ${S.tF1} and answer = ${TXT}`)[0].n;
+  const retry = page.getByRole("button", { name: "저장 안 됨, 눌러서 다시 시도" });
+  // ① 서버 오류(500, 본문 없음)
+  await page.route(isApi, (r) => r.fulfill({ status: 500, contentType: "text/plain", body: "" }));
+  await page.getByRole("button", { name: "답 저장하기" }).click();
+  await expect(page.locator("#toasts"), "오류 안내").toContainText("요청에 실패했습니다 (500)");
+  await expect(retry, "공용 저장 표시: 저장 안 됨(다시 시도 단추)").toBeVisible();
+  await expect(box, "쓰던 답은 칸에 그대로").toHaveValue(TXT);
+  expect(await saved()).toBe(0);
+  // ② 연결 끊김(요청이 서버에 닿지 않음)
+  await page.unroute(isApi);
+  await page.route(isApi, (r) => r.abort());
+  await retry.click();
+  await expect(page.locator("#toasts"), "끊김 안내").toContainText("서버에 연결하지 못했습니다");
+  await expect(retry).toBeVisible();
+  await expect(box, "끊긴 뒤에도 쓰던 답은 그대로").toHaveValue(TXT);
+  await expect(page.getByLabel("공통과제 2", { exact: true }).locator(".chip", { hasText: "고침" }), "아직 저장 안 된 표시").toBeVisible();
+  expect(await saved()).toBe(0);
+  await clean(page, "학생 공통과제(끊김)");
+  await shot(page, "21b_학생_공통과제_끊김");
+  // ③ 연결이 돌아오면 [저장 안 됨]을 눌러 다시 저장 → 저장됨·DB 반영
+  await page.unroute(isApi);
+  await retry.click();
+  await expect(page.locator(".ps-top .savest")).toHaveText("저장됨");
+  await expect.poll(saved).toBe(1);
 });
 
 test("학생 한 명 [입시] 탭: 지원학교·담당·학급 · 서류 전형·최종 합격 · 생기부 점수", async ({ page }) => {
