@@ -7,7 +7,12 @@
 .daily-rep{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
 .daily-rep>.tbox{flex:1 1 180px;min-width:0}
 .daily-rep>.tbox:nth-child(2){flex:2 1 300px}
-.daily-rep table.t.rep tr.sum td{font-weight:700;background:var(--th-plain)}
+.daily table.t.rep tr.sum td{font-weight:700;background:var(--th-plain)}
+/* 주별·월별: 조건 줄의 보는 기간 · 요일별 표의 묶음 줄 · 숫자 카드 · 구분 거르기 갈래 */
+.daily-period{font-size:13px;color:var(--ink2);white-space:nowrap;margin-left:4px}
+.daily table.t.rep tr.grp td{background:var(--neutral-soft);color:var(--ink2);font-weight:700;font-size:12px}
+.daily .kpis{margin:0 0 14px}
+.daily-seg{flex-wrap:wrap;margin:0 0 10px;max-width:560px}
 .daily-sum{margin-top:12px;font-size:13.5px;color:var(--ink2)}
 .daily-msg{padding:14px 12px;border-radius:8px;background:var(--warn-soft);color:var(--warn);font-size:13.5px}
 .daily-lock{margin:0 0 14px;padding:10px 12px;border-radius:8px;background:var(--warn-soft);color:var(--warn);font-size:13px}
@@ -36,3 +41,4 @@ table.g.daily-g td.act .chip{margin-right:4px}
 table.g.daily-g tr.draft td{background:var(--info-soft)}
 /* 칸이 비어 아직 저장하지 않은 줄 바로 아래 까닭 한 줄 */
 table.g.daily-g td.daily-wait{height:auto;padding:6px 10px;white-space:normal;background:var(--bad-soft);color:var(--bad);font-size:12.5px;font-weight:600;text-align:left}
+table.g.daily-g td.daily-wait.soft{background:var(--neutral-soft);color:var(--ink2);font-weight:500}

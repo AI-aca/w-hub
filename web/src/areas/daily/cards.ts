@@ -1,4 +1,4 @@
-// 일일보고 › 일별 보고의 카드: 학생수(보고 표 세 덩어리) · 등록 대기(가등록) · 삭제한 줄 · 엑셀에서 붙여넣기 창 · 사용법 · 이미지로 저장.
+// 일일보고 › 카드: 학생수(보고 표 세 덩어리 — 일별·주별·월별이 같이 씀) · 등록 대기(가등록) · 삭제한 줄 · 엑셀에서 붙여넣기 창 · 사용법 · 이미지로 저장.
 // 보고 표는 공용 모양 하나(app.css table.t.rep — 머리·칸 모두 가운데 정렬, 화면_기준 4-3)를 쓴다. 숫자는 서버가 준 그대로(화면에서 셈하지 않음).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
@@ -15,29 +15,45 @@ const ROWS: [keyof Counts, string][] = [["regular", "정규"], ["special", "특�
 const n = (v: number) => v.toLocaleString();
 
 /** 보고 표 한 덩어리(구분 | 값…). cols = [머리 이름, 그 칸의 Counts] */
-function block(title: string, cols: [string, Counts][], label: string): TemplateResult {
+export function block(title: string, cols: [string, Counts][], label: string): TemplateResult {
   return html`<div class="tbox"><table class="t rep" aria-label=${label}>
     <thead><tr><th colspan=${cols.length + 1}>${title}</th></tr><tr><th>구분</th>${cols.map(([h]) => html`<th>${h}</th>`)}</tr></thead>
     <tbody>${ROWS.map(([k, l]) => html`<tr class=${k === "total" ? "sum" : ""}><td>${l}</td>${cols.map(([, c]) => html`<td>${n(c[k])}</td>`)}</tr>`)}</tbody>
   </table></div>`;
 }
-/** 카드 '학생수': 전일 학생수 · 당일 변화 · 당일 학생수 + 진단·가등록·비용 한 줄 */
-export function countCard(d: DayResp): TemplateResult {
-  const r: Report = d.report;
-  const adj = r.baselineDays.includes(d.day);
-  const nums = html`<div class="daily-sum" data-testid="daily-sum">진단 <b>${n(r.diag)}</b>건 · 진단비 <b>${n(r.diagFee)}</b>원 · 가등록 <b>${n(r.pre)}</b>명 · 비용 지출 <b>${n(r.expense)}</b>원</div>`;
-  let body: TemplateResult;
-  if (d.needs_start) body = html`<div class="daily-msg" role="note">시작 기준값이 아직 없습니다. 관리자가 <b>일일보고 설정</b>에서 한 번 넣으면 학생수가 나옵니다.</div>`;
-  else if (!r.cur) body = html`<div class="daily-msg" role="note">${dt(`이 날은 시작 기준값(${d.start})보다 앞이라 학생수가 없습니다. 그 뒤 날짜를 고르세요.`)}</div>`;
-  else body = html`<div class="daily-rep" data-testid="daily-rep">
-    ${r.prev ? block("전일 학생수", [["학생수", r.prev]], "전일 학생수") : html`<div class="daily-msg">${dt(`전일 학생수 없음(시작 기준값 ${d.start})`)}</div>`}
-    ${block("당일 변화", [["신규 및 재등록", r.inc], ["퇴원 및 휴원", r.dec], ["계", r.change]], "당일 변화")}
-    ${block("당일 학생수", [["학생수", r.cur]], "당일 학생수")}</div>`;
-  return html`<div class="card" id="daily-count"><div class="ch"><h3>학생수</h3>
-      ${adj ? html`<span class="chip info" title="이 날 끝 학생수를 기준값(시작 기준값 또는 학생수 보정)으로 맞췄습니다">${d.start === d.day ? "시작 기준값" : "보정"}</span>` : nothing}
-      <span class="note">넣은 줄대로 바로 바뀝니다 · 진단·가등록은 학생수에 넣지 않습니다</span></div>
-    <div class="cb">${body}${nums}</div></div>`;
+/** 학생수 카드에 넘기는 것: 세 덩어리 이름(앞 학생수 · 변화 · 끝 학생수), 기간 이름(이 날·이 주·이 달) */
+export interface CountOpt {
+  report: Report; needs_start: boolean; start: string | null; labels: [string, string, string]; what: "이 날은" | "이 주는" | "이 달은";
+  /** 일별: 그 날(기준값을 맞춘 날이면 칩) · 주·달: 없음(기간 안 기준값 날을 칩으로) */
+  day?: string; range?: TemplateResult | string; sum?: boolean;
 }
+const signed = (v: number) => (v > 0 ? `+${n(v)}` : n(v));
+/** 학생수 카드 안쪽(세 덩어리 + 안내). 일별·주별·월별이 같은 부품·같은 말을 쓴다 */
+export function countBody(o: CountOpt): TemplateResult {
+  const r = o.report, [pl, cl, ul] = o.labels;
+  if (o.needs_start) return html`<div class="daily-msg" role="note">시작 기준값이 아직 없습니다. 관리자가 <b>일일보고 설정</b>에서 한 번 넣으면 학생수가 나옵니다.</div>`;
+  if (!r.cur) return html`<div class="daily-msg" role="note">${dt(`${o.what} 시작 기준값(${o.start})보다 앞이라 학생수가 없습니다. 그 뒤 날짜를 고르세요.`)}</div>`;
+  const a = r.adjust, moved = !o.day && a && (a.regular || a.special || a.separate);
+  return html`<div class="daily-rep" data-testid="daily-rep">
+    ${r.prev ? block(pl, [["학생수", r.prev]], pl) : html`<div class="daily-msg">${dt(`${pl} 없음(시작 기준값 ${o.start})`)}</div>`}
+    ${block(cl, [["신규 및 재등록", r.inc], ["퇴원 및 휴원", r.dec], ["계", r.change]], cl)}
+    ${block(ul, [["학생수", r.cur]], ul)}</div>
+    ${moved && a ? html`<p class="note daily-why" role="note" style="margin:10px 0 0">학생수 보정으로 생긴 차이(끝 학생수에 들어 있음): 정규 ${signed(a.regular)} · 특강 ${signed(a.special)} · 별도 ${signed(a.separate)} · 계 ${signed(a.total)}</p>` : nothing}`;
+}
+/** 진단·가등록·비용 한 줄(일별·주별) */
+export const sumLine = (r: Report): TemplateResult => html`<div class="daily-sum" data-testid="daily-sum">진단 <b>${n(r.diag)}</b>건 · 진단비 <b>${n(r.diagFee)}</b>원 · 가등록 <b>${n(r.pre)}</b>명 · 비용 지출 <b>${n(r.expense)}</b>원</div>`;
+/** 카드 '학생수'. 기준값을 맞춘 날이면 칩(일별: 그 날, 주·달: 기간 안의 날들) */
+export function countCard(o: CountOpt, id = "daily-count"): TemplateResult {
+  const r = o.report;
+  const bd = o.day ? (r.baselineDays.includes(o.day) ? [o.day] : []) : r.baselineDays;
+  const chip = bd.length ? html`<span class="chip info" title="이 날 끝 학생수를 기준값(시작 기준값 또는 학생수 보정)으로 맞췄습니다">${bd.every((x) => x === o.start) ? "시작 기준값" : "보정"}${o.day ? "" : ` ${bd.map((x) => mdw(x)).join(" · ")}`}</span>` : nothing;
+  return html`<div class="card" id=${id}><div class="ch"><h3>학생수</h3>${o.range ? html`<span class="chip">${o.range}</span>` : nothing}${chip}
+      <span class="note">넣은 줄대로 바로 바뀝니다 · 진단·가등록은 학생수에 넣지 않습니다</span></div>
+    <div class="cb">${countBody(o)}${o.sum ? sumLine(r) : nothing}</div></div>`;
+}
+/** 일별 보고의 학생수 카드 */
+export const dayCountCard = (d: DayResp): TemplateResult =>
+  countCard({ report: d.report, needs_start: d.needs_start, start: d.start, labels: ["전일 학생수", "당일 변화", "당일 학생수"], what: "이 날은", day: d.day, sum: true });
 
 /** 카드 '등록 대기(가등록)': 아직 등록·오지 않음이 아닌 가등록 모두(날짜 상관없이) */
 export function pendingCard(app: App, d: DayResp, ed: boolean): TemplateResult {
@@ -131,12 +147,13 @@ export function helpDialog(): void {
     </ul></div>`);
 }
 
-/** 학생수 카드를 PNG 로 저장(공용 이미지 저장 부품, 흰 배경) */
-export async function saveCountImage(): Promise<void> {
-  const el = document.getElementById("daily-count");
+/** 화면 한 부분을 PNG 로 저장(공용 이미지 저장 부품, 흰 배경). 일별 = 학생수 카드, 주별·월별 = 보고 카드 묶음 */
+export async function saveImage(id: string, base: string): Promise<void> {
+  const el = document.getElementById(id);
   if (!el) return;
   try {
     const css = APP_CSS + (await krFontCss());
-    downloadUrl(await pngOf(el, css, "light"), imageName(`일별 보고_${D.day}`, "light"));
+    downloadUrl(await pngOf(el, css, "light"), imageName(base, "light"));
   } catch (e) { toast(errMsg(e), "bad"); }
 }
+export const saveCountImage = (): Promise<void> => saveImage("daily-count", `일별 보고_${D.day}`);

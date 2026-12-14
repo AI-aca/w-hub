@@ -60,9 +60,13 @@ export function entryMissing(v: EntryVals): "student_name" | "course" | null {
  *  이런 줄은 '저장됨'으로 보이지 않고(머리 '저장 안 됨' + 그 줄 아래 까닭), 날짜를 옮겨도 버리지 않는다. 연결이 끊겨 보관 중인 줄(save.ts)과 다름 */
 export const waitingE = (r: ERow): boolean => Object.keys(r.un).length > 0 && entryMissing(curE(r)) != null;
 export const waitingX = (r: XRow): boolean => Object.keys(r.un).length > 0 && (!curX(r).method || curX(r).amount == null);
-/** 그 줄이 왜 아직 저장되지 않았는지(쉬운 말 한 줄) */
+/** 이미 저장된 줄을 고쳤는데 칸이 비어 못 보낸 것(머리 '저장 안 됨' 빨강). 새 줄을 넣는 중(번호 없음)은 오류가 아니라 넣는 차례라 빼고, 그 줄 아래 회색 안내만 */
+export const stuckE = (r: ERow): boolean => r.id != null && waitingE(r);
+export const stuckX = (r: XRow): boolean => r.id != null && waitingX(r);
+/** 그 줄이 왜 아직 저장되지 않았는지(쉬운 말 한 줄). 새 줄은 무엇을 넣으면 저장되는지만 */
 export function waitWhy(r: ERow, n: number): string {
   const m = entryMissing(curE(r));
+  if (r.id == null) return `${n}째 줄은 ${m === "course" ? "유형(정규·특강·별도)을 고르면" : "학생 이름을 넣으면"} 저장됩니다.`;
   return `${n}째 줄은 아직 저장되지 않았습니다. ${m === "course" ? "진단이 아닌 줄은 유형(정규·특강·별도)을 골라야 저장됩니다." : "학생 이름을 넣어야 저장됩니다."}`;
 }
 /** 날짜를 옮겨도 남겨 둘 줄: 아직 서버가 받지 않은 내 고침이 있는 줄(기다림 · 끊겨 보관 모두) */
