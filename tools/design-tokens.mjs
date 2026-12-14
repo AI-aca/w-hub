@@ -61,7 +61,7 @@ export function tokenHits(src, file) {
       i++; continue;
     }
     if (c === "}") { flush(); stack.pop(); i++; continue; }
-    if (c === ";" && stack.length) { flush(); i++; continue; }
+    if (c === ";") { if (stack.length) flush(); else buf = ""; i++; continue; } // 맨 바깥 ; (@import 등)는 다음 규칙 머리에 섞이지 않게 버림
     buf += c; i++;
   }
   return hits;

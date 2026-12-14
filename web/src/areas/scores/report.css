@@ -1,11 +1,12 @@
 /* 모의고사 성적표(2쪽 A4)·성적 추이. 성적표 모양은 원본 성적표(.rp, L205~L254)를 그대로 옮겼다(흰 종이·녹색 계열, D-12).
    PDF 로 저장할 때도 이 파일 글자를 그림 안에 그대로 넣는다(shared/core/pdf.ts) — 성적표 칸은 이 파일만으로 모양이 나와야 한다.
    길이는 px 만 쓴다(원본의 em 글자 간격은 그 글자 크기로 px 로 바꿈). */
-/* 성적표 종이 색(인쇄·PDF·이미지 전용 예외 토큰): 원본 성적표의 흰 종이·녹색 계열을 그대로 쓰려고 화면 토큰과 따로 둔다(화면_기준 1절 예외).
+@import "../../shared/styles/print.css";
+/* 성적표 종이 색: 출력물 변수 한 벌(shared/styles/print.css, 원장님 12-15 "성적표·분석표도 같은 톤으로")에 잇는다 — 옛 녹색 계열 → 남색·금색 가족.
    이 파일은 PDF·이미지 그림 안에도 그대로 들어가므로(그림 안에는 app.css 가 없음) 성적표 칸은 이 토큰만 쓴다. */
-:root{--rp-wr:#047857;--rp-wr2:#0891b2;--rp-wg:#10b981;--rp-ink:#0f172a;--rp-sub:#64748b;--rp-ln:#e2e8f0;--rp-pale:#f8fafc;--rp-paper:#fff;
-  --rp-dark:#1e293b;--rp-dark2:#334155;--rp-me:#ecfdf5;--rp-me2:#d1fae5;--rp-shadow:rgba(15,23,42,.18);--rp-on-dark:rgba(255,255,255,.8);
-  --rp-grid:#f1f5f9;--rp-tick:#94a3b8;--rp-max:#e2e8f0;--rp-mine:#059669;--rp-a1:#67e8f9;--rp-a2:#a5b4fc;--rp-a3:#fcd34d;--rp-a4:#f9a8d4;--rp-a5:#86efac}
+:root{--rp-wr:var(--p-main);--rp-wr2:var(--p-main2);--rp-wg:var(--p-gold);--rp-ink:var(--p-head);--rp-sub:var(--p-mute);--rp-ln:var(--p-line2);--rp-pale:var(--p-sum-bg);--rp-paper:var(--p-paper);
+  --rp-dark:var(--p-main);--rp-dark2:var(--p-main2);--rp-me:var(--p-hl-bg);--rp-me2:var(--p-th-bg);--rp-shadow:color-mix(in srgb,#0e2240 18%,transparent);--rp-on-dark:var(--p-on-main-2);
+  --rp-grid:var(--chart-grid);--rp-tick:var(--chart-axis);--rp-max:var(--p-line2);--rp-mine:var(--chart-1);--rp-a1:var(--chart-2);--rp-a2:var(--chart-3);--rp-a3:var(--chart-4);--rp-a4:var(--chart-5);--rp-a5:var(--chart-6)}
 .mrp-wrap{display:flex;flex-direction:column;align-items:safe center;gap:var(--sp-5);padding:var(--sp-2) 0 var(--sp-6);overflow:auto}
 .mrp{--wr:var(--rp-wr);--wr2:var(--rp-wr2);--wg:var(--rp-wg);--ink:var(--rp-ink);--sub2:var(--rp-sub);--ln:var(--rp-ln);--pale:var(--rp-pale);
   width:794px;height:1123px;box-sizing:border-box;background:var(--rp-paper);color:var(--ink);padding:36px 44px 30px;display:flex;flex-direction:column;font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-size:12px;letter-spacing:-0.24px;box-shadow:0 10px 30px var(--rp-shadow);position:relative;overflow:hidden;line-height:1.35;text-align:left}
