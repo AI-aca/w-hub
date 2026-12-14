@@ -67,6 +67,29 @@ for (const M of MENUS) {
     await expect(nav.locator(".s2 a.item", { hasText: M.bottom[0] })).toHaveCount(0);
     const [sb, ab] = await Promise.all([s3.boundingBox(), side.boundingBox()]);
     expect(Math.abs(sb!.y + sb!.height - (ab!.y + ab!.height)), "아래 칸이 바닥에 붙음").toBeLessThanOrEqual(1);
+    // ⑤ 묶음이 한눈에 나뉨(반쯤 감은 눈으로도 묶음 수가 세어지게): 묶음 사이 선은 센 줄 색(--brand-line)으로 왼쪽 폭 끝까지,
+    //   선 위 여백(12) > 묶음 안 줄 사이(0), 묶음 이름은 흐린 남색이고 줄 아이콘보다 왼쪽에서 시작. 위 칸·아래 칸은 센 선 + 옅은 바탕
+    const sep = await nav.evaluate((n) => {
+      const root = getComputedStyle(document.documentElement);
+      const strong = root.getPropertyValue("--brand-line").trim(), ink = root.getPropertyValue("--grp-ink").trim();
+      const rgb = (h: string) => `rgb(${parseInt(h.slice(1, 3), 16)}, ${parseInt(h.slice(3, 5), 16)}, ${parseInt(h.slice(5, 7), 16)})`;
+      const s2 = n.querySelector<HTMLElement>(".s2")!, sr = s2.getBoundingClientRect();
+      const it0 = n.querySelector<HTMLElement>(".s2 a.item")!, icon = it0.getBoundingClientRect().left + parseFloat(getComputedStyle(it0).paddingLeft); // 줄 아이콘(글자) 시작
+      const items = [...n.querySelectorAll(".s2 a.item")].map((e) => e.getBoundingClientRect());
+      const gaps = items.slice(1).map((r, i) => r.top - items[i].bottom).filter((g) => g < 8);
+      const grps = [...n.querySelectorAll<HTMLElement>(".grp")].map((e, i) => {
+        const cs = getComputedStyle(e), r = e.getBoundingClientRect();
+        return { i, line: i > 0 ? cs.borderTopColor === rgb(strong) : true, ink: cs.color === rgb(ink), full: Math.abs(r.left - sr.left) <= 1 && Math.abs(r.right - (sr.left + s2.clientWidth)) <= 1,
+          mt: parseFloat(cs.marginTop), left: r.left + parseFloat(cs.paddingLeft) < icon };
+      });
+      const s3 = getComputedStyle(n.querySelector(".s3")!);
+      return { grps, maxGap: Math.max(0, ...gaps), s3: [s3.borderTopColor === rgb(strong), s3.backgroundColor !== "rgba(0, 0, 0, 0)"] };
+    });
+    for (const g of sep.grps) {
+      expect([g.line, g.ink, g.full, g.left], `${M.menu} 묶음 ${g.i + 1}: 센 선 · 흐린 남색 · 폭 끝까지 · 줄보다 왼쪽`).toEqual([true, true, true, true]);
+      if (g.i > 0) expect(g.mt, `${M.menu} 묶음 ${g.i + 1} 선 위 여백 > 묶음 안 줄 사이(${sep.maxGap})`).toBeGreaterThan(sep.maxGap + 8);
+    }
+    expect(sep.s3, `${M.menu} 아래 칸: 센 선 · 옅은 바탕`).toEqual([true, true]);
     await shot(page, `ln_${M.key}_왼쪽_1440`);
     // ③ 경로: 묶음 줄 = '위 메뉴 › 묶음', 아래 칸 = '위 메뉴'
     const [g2, items2] = M.groups[1];
