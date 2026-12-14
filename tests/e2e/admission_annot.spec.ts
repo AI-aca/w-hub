@@ -364,6 +364,14 @@ test("두 학교 지원 학생(학생 링크): 영재학교 먼저 최종 제출
   await expect(ta).toHaveAttribute("readonly", "");
   await expect(page.getByRole("button", { name: "모든 문항을 최종본으로 제출하기" })).toHaveCount(0);
   await shot(page, "15_두학교_영재_제출뒤");
+  // 390: 학교 고르기·제출 완료 안내가 화면 안(옆으로 밀리지 않음)
+  const narrow = async (name: string) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${name}: 390 에서 옆으로 밀리지 않음`).toBe(true);
+    await shot(page, name);
+    await page.setViewportSize({ width: 1440, height: 900 });
+  };
+  await narrow("15_두학교_영재_제출뒤_390");
   // 2) 과학고는 계속 씀: 칸이 열려 있고 저장됨
   await tabs.getByRole("tab", { name: `과학고 · ${SCH}` }).click();
   await expect(page.getByRole("alert").filter({ hasText: "[최종 제출 완료]" })).toHaveCount(0);
@@ -391,6 +399,7 @@ test("두 학교 지원 학생(학생 링크): 영재학교 먼저 최종 제출
   await expect(card.locator("dd").nth(6)).toContainText("영재학교");
   await clean(page, "두 학교 제출 뒤 첫 화면");
   await shot(page, "16_두학교_둘다_제출_첫화면");
+  await narrow("16_두학교_둘다_제출_첫화면_390");
   // 선생님 목록: 학교마다 상태 한 줄 · 숫자 칸은 학생 한 명(둘 다 최종제출 → 최종제출 1)
   await open(page, "an-ed@test.kr", "/#/weiz/admission");
   await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "자소서" }).click();

@@ -24,3 +24,18 @@ do $$ begin
                        and e.content is not null and regexp_replace(replace(e.content, '[상세분할]', ''), '\s', '', 'g') <> ''));
   end if;
 end $$;
+
+-- 예상질문 기준 넓히기(PR #151 — 0025 다음): 두 학교(영재학교·과학고) 학생의 자소서 기반 예상질문도 학교마다 묶음 —
+--   'gifted' = 영재학교 자소서로 만든 묶음, '' = 과학고 자소서(전과 같음). 0025 의 검사 '영재학교용은 생기부 기반만'을 '기준은 두 값 중 하나'로 넓힌다.
+--   넓히기만 한다(지금 있는 줄은 모두 새 검사도 통과 — 자료를 바꾸지 않음). 이미 넓혔으면 아무것도 하지 않는다(두 번 실행해도 같음).
+do $$
+declare t text;
+begin
+  foreach t in array array['interviews', 'interview_answers', 'interview_annotations'] loop
+    if exists (select 1 from pg_constraint x where x.conrelid = format('admission.%I', t)::regclass and x.conname = t || '_basis_check'
+                 and pg_get_constraintdef(x.oid) like '%kind%') then
+      execute format('alter table admission.%I drop constraint %I', t, t || '_basis_check');
+      execute format('alter table admission.%I add constraint %I check (basis in (%L, %L))', t, t || '_basis_check', '', 'gifted');
+    end if;
+  end loop;
+end $$;

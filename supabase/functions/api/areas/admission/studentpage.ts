@@ -14,7 +14,7 @@ import { signView } from "../../lib/storage.ts";
 import { AREA, isForeign, VIEW_SECONDS } from "../../lib/admission_scope.ts";
 import { type EssayRow, essayCharMap, essayProgress, SPLIT_MARK } from "../../lib/admission_essay.ts";
 import { essayCtx, essayRows, latestOf, overallStatus, saveEssay, type SaveItem, setProfile, submitFinal } from "../../lib/admission_essaysave.ts";
-import { BASIS_KO, basisOf, iqAnswersAt, type IqBasis, type IqKind, type IqQuestion, questionTitle, saveAnswers, setKey, splitBasis } from "../../lib/admission_interview.ts";
+import { BASIS_KO, basisOf, iqAnswersAt, type IqBasis, type IqKind, type IqQuestion, questionTitle, saveAnswers, setKey, splitOf } from "../../lib/admission_interview.ts";
 import { BY, defineStudentAction } from "../../lib/admission_studentlink.ts";
 import { iqAnnotsFor } from "./iq_annots.ts";
 
@@ -152,7 +152,7 @@ export default [
       const c = await essayCtx(tx, link.track_id);
       const [s] = await tx`select s.name, s.school_name from people.students s where s.id = ${link.student_id}`;
       const sets = (await tx`select kind, basis, questions_json as q from admission.interviews where track_id = ${c.track_id} order by kind, basis desc`).map((x) => ({
-        kind: x.kind as IqKind, basis: x.basis as IqBasis, ko: splitBasis(c.workspace_id, x.kind as IqKind) ? BASIS_KO[x.basis as IqBasis] : "",
+        kind: x.kind as IqKind, basis: x.basis as IqBasis, ko: splitOf(c, x.kind as IqKind, x.basis as IqBasis) ? BASIS_KO[x.basis as IqBasis] : "",
         questions: (Array.isArray(x.q) ? x.q as IqQuestion[] : []).map((q) => ({ title: questionTitle(q), mainQuestion: q.mainQuestion ?? "", intention: q.intention ?? "", tailQuestions: q.tailQuestions ?? [] })),
       }));
       const ans = await tx`select kind, basis, question_title as title, answer,

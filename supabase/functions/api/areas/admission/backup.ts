@@ -116,8 +116,9 @@ export default [
       const ST: Record<string, string> = { active: "관리 중", done: "끝냄", archived: "숨김" };
       const yn = (v: unknown) => (v ? "예" : "");
       const KIND: Record<string, string> = { help: "도움받기", checklist: "체크리스트", ps: "자소서", record: "생기부" };
-      // 예상질문 종류 칸: 작업공간 A 생기부 기반은 기준까지('생기부(영재학교용)' · '생기부(과학고용)', 항목 116 (나)) — 두 묶음이 섞이지 않게
-      const iqKo = (r: { kind: string; basis: string }) => (splitBasis(ws, r.kind as IqKind) ? setKo(ws, r.kind as IqKind, r.basis as IqBasis) : KIND[r.kind] ?? r.kind);
+      // 예상질문 종류 칸: 작업공간 A 생기부 기반은 기준까지('생기부(영재학교용)' · '생기부(과학고용)', 항목 116 (나)) — 두 묶음이 섞이지 않게.
+      //   자소서 기반은 영재학교용 묶음만 '자소서(영재학교용)'(두 학교 학생의 과학고용 묶음은 '자소서' — 학생마다 학교를 다시 읽지 않음)
+      const iqKo = (r: { kind: string; basis: string }) => (splitBasis(ws, r.kind as IqKind) || (r.kind === "ps" && r.basis === "gifted") ? setKo(ws, r.kind as IqKind, r.basis as IqBasis) : KIND[r.kind] ?? r.kind);
       const all = [
         sheetOf("학생", ["학생", "센터", "학교", "입시 학년도", "입시 관리", "학생 상태", "참고용", "영재학교 지원학교", "과학고 지원학교", "수학 담당", "과학 담당", "담당 교사",
           "영재학교 1차", "영재학교 2차", "영재학교 최종", "과학고 1차", "과학고 2차", "과학고 최종", "자소서 상태", "영재학교 자소서 상태", "선생님 잠금", "잠금 메모", "학생 메모"],

@@ -23,7 +23,7 @@ export interface Home {
   student: { name: string; school_name: string; center: string }; school_year: number; target: string; essay_status: string; locked: boolean;
   /** 자소서 학교(과학고·영재학교, 항목 116) */
   schools?: { kind: "sci" | "gifted" | "foreign"; name: string; status?: string; progress?: { written: number; limit: number; percent: number } | null }[];
-  progress: { written: number; limit: number; percent: number } | null; math_teacher: string; science_teacher: string; interviews: Partial<Record<"ps" | "record" | "record_gifted", number>>;
+  progress: { written: number; limit: number; percent: number } | null; math_teacher: string; science_teacher: string; interviews: Partial<Record<"ps" | "ps_gifted" | "record" | "record_gifted", number>>;
   /** 서버가 정한 작업공간 · 작업공간 B 만: 담당 1칸·학급·그 학년도 공통과제가 있는지·지원학교 미정 */
   ws?: string; teacher_name?: string; class_group?: string; has_common_assignment?: boolean; undecided?: boolean;
 }

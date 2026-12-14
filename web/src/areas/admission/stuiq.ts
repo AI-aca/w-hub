@@ -57,14 +57,15 @@ addEventListener("beforeunload", (e) => { if (iqDirty() && !leavingPage()) { e.p
 export function iqHome(h: Home): TemplateResult {
   if (Q.kind) return practice();
   // 작업공간 A 생기부 기반: 기준 묶음마다 [연습하기](영재학교용 먼저). 묶음이 하나면 그 하나만 — 기준 이름은 늘 보인다
-  const split = !isFoHome(h);
+  //   자소서 기반은 영재학교·과학고 자소서를 둘 다 쓰는 학생만 학교마다(항목 116) — 그때도 기준 이름을 늘 보인다
+  const split = !isFoHome(h), psSplit = split && ((h.schools?.length ?? 0) > 1 || !!h.interviews.ps_gifted);
   const one = (k: Kind, b: Basis) => {
     const n = h.interviews[setKey(k, b) as keyof Home["interviews"]];
     return n ? html`<span style="display:inline-flex;gap:4px;align-items:center"><button class="btn sm" @click=${() => open(k, b)}>연습하기</button>
-      <span class="note">${split && k === "record" ? `${BASIS_KO[b]} ` : ""}${n}문항</span></span>` : null;
+      <span class="note">${(k === "record" ? split : psSplit) ? `${BASIS_KO[b]} ` : ""}${n}문항</span></span>` : null;
   };
   const cell = (k: Kind) => {
-    const list = (k === "record" ? (["gifted", ""] as Basis[]) : ([""] as Basis[])).map((b) => one(k, b)).filter((x) => !!x);
+    const list = (["gifted", ""] as Basis[]).map((b) => one(k, b)).filter((x) => !!x);
     return list.length ? html`<span style="display:inline-flex;flex-direction:column;gap:4px;align-items:flex-start">${list}</span>` : html`<span class="note">미생성</span>`;
   };
   // 작업공간 B(외고·국제고): 담당 1칸·공통과제 줄, 자소서 기반은 지원학교 미정이면 막힘(선생님도 만들 수 없음)
@@ -172,8 +173,8 @@ async function save(): Promise<void> {
   const at = Q.data!.answers_updated_at, b = Q.basis, key = setKey(k, b);
   Q.busy = true; Q.st = "saving"; Q.stMsg = ""; redraw();
   try {
-    // basis = 보고 있는 묶음의 기준(작업공간 A 생기부 기반만 보냄 — 서버가 그 묶음 답만 저장)
-    const r = await sapi<SaveResp>("stuIqSave", { kind: k, ...(k === "record" ? { basis: b } : {}), items, ...(at ? { base_at: at[key] ?? "" } : {}) });
+    // basis = 보고 있는 묶음의 기준(생기부 기반 · 두 학교 학생의 자소서 기반 — 서버가 그 묶음 답만 저장. 나뉘지 않는 묶음의 ''는 서버가 그대로 받음)
+    const r = await sapi<SaveResp>("stuIqSave", { kind: k, basis: b, items, ...(at ? { base_at: at[key] ?? "" } : {}) });
     // 서버가 받은 답을 이 화면의 원본으로(다시 불러오지 않음 — 그사이 남이 저장한 것을 몰래 섞지 않게), 새 저장 시각을 다음 base_at 으로
     const d = Q.data!;
     for (const it of items) {
