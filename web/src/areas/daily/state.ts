@@ -95,10 +95,8 @@ export const guard = syncGuard();
 
 /** 오늘(한국 시각) — 주소에 날짜가 없을 때만. 서버가 준 today 가 있으면 그것을 쓴다 */
 export function todayKst(): string { return new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10); }
-export function addDays(day: string, n: number): string {
-  const [y, m, d] = day.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
-}
+import { addDays } from "./period";
+export { addDays };
 export const isDay = (s: string | undefined): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && addDays(s, 0) === s;
 
 /** 서버 줄 목록을 화면 사본에 넣는다(같은 id 는 같은 객체, 새 줄·내 고침은 그대로) */

@@ -76,7 +76,7 @@ function monthHelp(): void {
 
 /** 월별 보고 본문(머리 포함). cond = 조건 줄(날짜) */
 export function monthMain(app: App, cond: TemplateResult): TemplateResult {
-  const m = monthOf(D.day);
+  const m = monthOf(app.ws, D.day);
   const reload = () => void loadRange(app, "month", D.day);
   const hd = head({
     title: "월별 보고", cond,
