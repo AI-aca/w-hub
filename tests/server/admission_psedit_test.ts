@@ -297,6 +297,68 @@ Deno.test({ name: "끝낸·보관 학생: 저장·잠금·반려·첨삭·AI·AI
   } finally { await sql`update people.students set status = 'active' where id = ${S.A}`; }
 }});
 
+// 항목 116: 영재학교만 지원한 학생도 자소서(문항·쓰기·AI·첨삭·학생 링크·최종 제출·엑셀 백업). 영재학교·과학고 둘 다면 학교마다 따로(서로 덮어쓰지 않음).
+//   영재학교 지원학교는 입시 정보(profiles.gifted_school)에만 두고 과학고 지원학교 표(targets)에 넣지 않는다 — 과학고 숫자에 섞이지 않음.
+const GIFT = "가상영재학교", GQ = "가상 영재 문항";
+Deno.test({ name: "영재학교 지원 학생 자소서(항목 116): 영재만 → 그 학교 문항으로 쓰기·AI 문항 찾기 · 둘 다 → 학교마다 따로 · 상태·목록 · 학생 링크 저장·제출(고른 학교) · 과학고 표에 안 섞임 · 백업", ...opts, fn: async () => {
+  ok200(await W(T.ad, "admEssaySchoolSave", { school_name: GIFT, school_year: "", include_spaces: true, questions: [{ label: GQ, content: "가상 영재학교 문항", limit_chars: 50, details: [] }] }));
+  S.G = ok200(await W(T.owner, "studentSave", { name: "가상자영", center_id: C[Object.keys(C).find((k) => k.startsWith("weiz:"))!], school_name: "가상중학교" })).id;
+  ok200(await W(T.owner, "studentTrackSave", { student_id: S.G, school_year: 2028 }));
+  K.G = (await list(T.ad))["가상자영:2028"].track_id;
+  // 지원학교가 없으면 전과 같이 학교 없음
+  let g = await get(K.G);
+  eq([g.target, g.schools, g.conf], ["", [], null], "지원학교 없음");
+  // 영재학교만 지원
+  ok200(await W(T.ad, "admProfileSave", { track_id: K.G, gifted_school: GIFT, ver: 0 }));
+  g = await get(K.G);
+  eq([g.target, g.schools.map((x: J) => [x.kind, x.name, x.conf?.questions.map((q: J) => q.label)])], [GIFT, [["gifted", GIFT, [GQ]]]], "영재학교 문항으로 열림('지원학교 미정'으로 막히지 않음)");
+  let r = ok200(await W(T.ed, "admEssaySave", { track_id: K.G, base: g.base, items: [{ school: GIFT, label: GQ, content: "가상 영재학교 자소서 글입니다." }] }));
+  eq([r.saved, r.status], [1, "작성중"], "영재학교 글 저장 · 상태 작성중");
+  const row = (await list(T.ad))["가상자영:2028"];
+  eq([row.essay_school, row.has_conf, row.progress?.written], [GIFT, true, "가상 영재학교 자소서 글입니다.".length], "목록 글자수 = 영재학교 문항 기준");
+  // AI 문항 찾기: 영재학교 문항 제한(50자)의 60% 안 되는 글 → 너무 짧음(문항을 찾았기 때문에 제한 안내가 붙음)
+  const ai = await W(T.ed, "admEssayAi", { track_id: K.G, kind: "help", school: GIFT, label: GQ, text: "가상 짧은 글", req: "gifted-short" });
+  eq([ai.status, ai.json.code], [409, "too_short"]);
+  ok(String(ai.json.error).includes("60%"), "영재학교 문항 제한으로 검사");
+  // 첨삭도 영재학교 문항에
+  ok200(await W(T.ed, "admAnnotSave", { track_id: K.G, school: GIFT, label: GQ, quote: "영재학교", occurrence: 0, color: "blue", memo: "가상 영재 첨삭" }));
+  // 둘 다 지원: 과학고 지원학교를 더함 → 첫 학교는 과학고, 두 학교 문항이 모두 열림 · 영재학교 글은 그대로
+  ok200(await W(T.ad, "admProfileSave", { track_id: K.G, gifted_school: GIFT, target_school: SCH, ver: (await sql`select ver from admission.profiles where track_id = ${K.G}`)[0].ver }));
+  g = await get(K.G);
+  eq([g.target, g.schools.map((x: J) => [x.kind, x.name])], [SCH, [["sci", SCH], ["gifted", GIFT]]], "과학고 → 영재학교 차례");
+  eq(g.latest[`${GIFT}|${GQ}`] > 0, true, "영재학교 글이 남아 있음");
+  r = ok200(await W(T.ed, "admEssaySave", { track_id: K.G, base: g.base, items: [{ school: SCH, label: Q1, content: "가상 과학고 자소서 글입니다." }] }));
+  eq(r.saved, 1);
+  g = await get(K.G);
+  const latest = (k: string) => g.rows.find((x: J) => x.id === g.latest[k])?.content;
+  eq([latest(`${SCH}|${Q1}`), latest(`${GIFT}|${GQ}`)], ["가상 과학고 자소서 글입니다.", "가상 영재학교 자소서 글입니다."], "학교마다 따로(덮어쓰지 않음)");
+  // 과학고 지원학교 표에는 과학고 하나만 — 영재학교가 과학고 숫자에 섞이지 않음
+  eq((await sql`select school_name from admission.targets where track_id = ${K.G}`).map((x) => x.school_name), [SCH]);
+  const al = (ok200(await W(T.ad, "admList")).rows as J[]).find((x) => x.track_id === K.G);
+  eq([al?.target_school, al?.gifted_school], [SCH, GIFT]);
+  // 학생 링크: 두 학교 문항이 모두 보이고, 고른 학교(영재학교)로 최종 제출 → 그 학교 문항만 검사. 과학고는 아직 빈 문항이 있어 그 학교로는 제출 안 됨
+  const link = ok200(await W(T.ad, "admLink", { track_id: K.G })).token as string;
+  const P = (action: string, b: J = {}) => call({ action, link, ...b });
+  const sg = ok200(await P("stuEssayGet"));
+  eq(sg.schools.map((x: J) => [x.kind, x.name]), [["sci", SCH], ["gifted", GIFT]]);
+  eq(sg.annotations.map((a: J) => [a.school_name, a.memo]), [[GIFT, "가상 영재 첨삭"]], "학생 링크에 영재학교 첨삭");
+  const home = ok200(await P("stuHome"));
+  eq(home.schools, [{ kind: "sci", name: SCH }, { kind: "gifted", name: GIFT }], "첫 화면 지원학교 둘");
+  const bad = await P("stuEssaySubmit", { school: SCH, base: sg.base, items: [] });
+  eq([bad.status, bad.json.code], [409, "UNWRITTEN"], "과학고 문항이 비어 제출 안 됨");
+  ok200(await P("stuEssaySave", { base: sg.base, items: [{ school: GIFT, label: GQ, content: "가상 학생이 고친 영재학교 글입니다." }] }));
+  const sg2 = ok200(await P("stuEssayGet"));
+  eq(ok200(await P("stuEssaySubmit", { school: GIFT, base: sg2.base, items: [] })).status, "최종제출", "영재학교 문항만 검사해 제출");
+  // 엑셀 백업: 영재학교 글·첨삭이 학교 이름 그대로
+  const b = ok200(await W(T.ad, "admBackup"));
+  const sheet = (n: string) => (b.sheets as J[]).find((x) => x.name === n)!.rows as unknown[][];
+  ok(sheet("자소서").some((x) => x[0] === "가상자영" && x[2] === GIFT), "백업 자소서에 영재학교 글");
+  ok(sheet("첨삭").some((x) => x[0] === "가상자영" && x[2] === GIFT), "백업 첨삭에 영재학교 첨삭");
+  ok(sheet("학생").some((x) => x[0] === "가상자영" && x[7] === GIFT && x[8] === SCH), "백업 학생 줄: 영재학교·과학고 지원학교 칸");
+  await sql`delete from admission.essay_schools where workspace_id = 'weiz' and school_name = ${GIFT}`;
+  await sql`delete from admission.targets where track_id = ${K.G}`;
+}});
+
 Deno.test({ name: "기록(감사)에 자소서 글·피드백·메모·AI 결과가 없음 · 정리", ...opts, fn: async () => {
   const logs = await sql`select action, detail::text as d from core.audit_log where action like '자소서%'`;
   ok(logs.length >= 8);

@@ -270,7 +270,7 @@ test("6-14 답 첨삭(학생 읽기만): 색칠·목록 · 답을 고치면 바�
   await page.getByLabel("내 예상질문 연습").getByRole("button", { name: "연습하기" }).click();
   const d = page.getByLabel("고른 질문"), notes = page.getByLabel("첨삭 메모"), ta = page.getByLabel("내 답");
   await expect(page.getByLabel("질문 목록").locator(".iq-item").first()).toContainText("첨삭 1");
-  await expect(d.locator("mark.ps-mk.blue")).toHaveText("1셋째 답");
+  await expect(d.locator(".an-bd mark.an-mk.blue")).toHaveText("셋째 답");
   await expect(notes).toContainText("첨삭 메모 1");
   await expect(notes).toContainText("가상 답 첨삭 메모");
   for (const b of ["수정", "삭제", "색·메모 달기"]) await expect(page.getByRole("button", { name: b, exact: true })).toHaveCount(0);
@@ -285,7 +285,7 @@ test("6-14 답 첨삭(학생 읽기만): 색칠·목록 · 답을 고치면 바�
   await shot(page, "16_첨삭_학생_원문수정됨");
   await ta.fill(orig);
   await expect(notes.locator(".ps-alist li")).not.toContainText("원문 수정됨");
-  await expect(d.locator("mark.ps-mk.blue")).toHaveText("1셋째 답");
+  await expect(d.locator(".an-bd mark.an-mk.blue")).toHaveText("셋째 답");
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "390px 옆으로 밀리지 않음").toBe(true);
   const [l, q, n] = [await page.getByLabel("질문 목록").boundingBox(), await d.boundingBox(), await notes.boundingBox()];

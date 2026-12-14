@@ -63,7 +63,7 @@ export default [
       const [asg] = fo ? await tx`select exists (select 1 from admission.assignments where workspace_id = ${link.ws} and school_year = ${c.school_year}) as has` : [];
       const iq = await tx`select i.kind, jsonb_array_length(i.questions_json)::int as count from admission.interviews i where i.track_id = ${c.track_id}`;
       return {
-        student: { name: s.name, school_name: s.school_name, center: s.center }, school_year: c.school_year, target: c.target,
+        student: { name: s.name, school_name: s.school_name, center: s.center }, school_year: c.school_year, target: c.target, schools: c.schools.map((x) => ({ kind: x.kind, name: x.name })),
         essay_status: c.profile.essay_status, locked: c.profile.essay_teacher_lock,
         progress: essayProgress(c.conf as never, c.target, essayCharMap(rows as EssayRow[]).me),
         math_teacher: t?.math_teacher ?? "", science_teacher: t?.science_teacher ?? "", // 원본 학생 예상질문 표의 수학·과학 담당 칸
@@ -86,9 +86,9 @@ export default [
       const an = await tx`select id::int as id, school_name, question_label, quote, occurrence, color, memo, created_at from admission.annotations where track_id = ${c.track_id} order by created_at, id`;
       const ck = await tx`select distinct on (school_name, question_label) school_name, question_label, body, created_at
         from admission.ai_results where track_id = ${c.track_id} and kind = 'checklist' order by school_name, question_label, created_at desc, id desc`;
-      const latest = latestOf(rows as never, c.target);
+      const latest = latestOf(rows as never, c.primary);
       return {
-        student: { name: s.name, school_name: s.school_name }, school_year: c.school_year, target: c.target, conf: c.conf,
+        student: { name: s.name, school_name: s.school_name }, school_year: c.school_year, target: c.target, conf: c.conf, schools: c.schools,
         profile: { essay_status: c.profile.essay_status, locked: c.profile.essay_teacher_lock, lock_note: c.profile.essay_teacher_lock ? c.profile.essay_lock_note : "",
           student_memo: c.profile.student_memo, memo_at: p?.updated_at ?? null },
         rows, feedback: fb, annotations: an, checklist: ck,
@@ -111,7 +111,7 @@ export default [
     // 최종 제출(원본 🚀): 저장하지 않은 고친 글이 있으면 먼저 저장 → 제출(한 트랜잭션: 저장이 막히면 제출도 안 됨)
     name: "stuEssaySubmit",
     run: async ({ tx, link, body: b }) => {
-      const c = await essayCtx(tx, link.track_id, true);
+      const c = await essayCtx(tx, link.track_id, true, str(b.school, 60)); // 학생이 보고 있는 지원학교(영재학교·과학고 둘 다 지원)의 문항을 검사
       const items = itemsIn(b.items ?? []);
       let saved = 0;
       if (items.length) {

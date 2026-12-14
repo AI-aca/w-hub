@@ -10,7 +10,7 @@ import { fail, str } from "../../lib/util.ts";
 import { ensureBucket, fileSize, safePath, signUpload, signView } from "../../lib/storage.ts";
 import { admWs, AREA, isForeign, VIEW_SECONDS } from "../../lib/admission_scope.ts";
 import { UNASSIGNED } from "../../lib/admission_essaysave.ts";
-import { MAT_KIND_KO, type MatKind } from "../../lib/admission_sci.ts";
+import { MAT_KIND_KO, MAT_SCHOOLS, type MatKind } from "../../lib/admission_sci.ts";
 import { MAT_BUCKET, MAT_PATH_RE, matPath, registerMaterial } from "../../lib/admission_mat.ts";
 
 /** 자료 종류. 작업공간 B(외고·국제고)는 입학요강만(기출문제 없음, 54번 E-12) */
@@ -51,7 +51,13 @@ export default [
       // 작업공간 B: 파일 이름에서 학교를 찾을 학교 목록(코드에 적지 않고 설정의 학교별 문항 학교 이름 — lib admission_sci matSchoolOf 의 schools)
       const schools = isForeign(ws) ? (await tx`select school_name as n from admission.essay_schools where workspace_id = ${ws} group by school_name order by min(sort), school_name`)
         .map((r) => r.n as string).filter((n) => n !== UNASSIGNED) : undefined;
-      return { ok: true, rows, ...(schools ? { schools } : {}) };
+      // 작업공간 A: 영재학교 학교 목록(과학고 21개 뒤에 붙임) — 코드에 적지 않고 학생 입시 정보의 '영재학교 지원학교' 이름 + 이미 그 이름으로 올린 자료의 학교
+      const gifted = schools ? undefined : (await tx`select n from (
+          select trim(p.gifted_school) as n from admission.profiles p join people.student_tracks t on t.id = p.track_id join people.students s on s.id = t.student_id
+            where s.workspace_id = ${ws} and t.track = 'sci'
+          union select trim(m.school_name) from admission.materials m where m.workspace_id = ${ws}) x
+        where n <> '' and not (n = any(${[...MAT_SCHOOLS]}::text[])) order by n`).map((r) => r.n as string);
+      return { ok: true, rows, ...(schools ? { schools } : { gifted }) };
     },
   }),
 

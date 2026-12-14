@@ -39,7 +39,10 @@ export function essayCols(app: App): Col<Row>[] {
     ...(fo ? [{ key: "cg", label: "학급", value: (r: Row) => r.class_group || "~", cell: classCell }] : []),
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
     fo ? { key: "t", label: "지원학교", value: (r) => foTarget(r.target_school), cell: targetCell }
-      : { key: "t", label: "지원학교", value: (r) => r.target_school || "", cell: (r) => r.target_school || html`<span class="note">미정</span>` },
+      // 작업공간 A: 과학고 지원학교 + 영재학교 지원학교(항목 116 — 영재학교만 지원해도 자소서를 쓴다). 둘 다 없으면 미정
+      : { key: "t", label: "지원학교", value: (r) => [r.target_school, r.gifted_school].filter(Boolean).join(" "),
+        cell: (r) => (r.target_school || r.gifted_school ? html`${r.target_school}${r.target_school && r.gifted_school ? html`<br>` : nothing}${r.gifted_school ? html`<span class="note">영재 </span>${r.gifted_school}` : nothing}`
+          : html`<span class="note">미정</span>`) },
     { key: "st", label: "자소서 상태", value: (r) => ({ 작성전: 0, 작성중: 1, 최종제출: 2 } as Record<string, number>)[of(r)?.essay_status ?? ""] ?? -1,
       cell: (r) => (of(r) ? html`<span class=${STATUS_CLS[of(r)!.essay_status] ?? "chip"}>${of(r)!.essay_status}</span>` : html`<span class="note">-</span>`) },
     { key: "pg", label: "글자수 현황", value: (r) => of(r)?.progress?.percent ?? -1, cell: (r) => progress(of(r)) },

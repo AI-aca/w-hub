@@ -11,13 +11,15 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { label, sch } from "./state";
-import { blank, count, cur, dirty, E, type Item, items, limitOf, load, save, saved, SPLIT, splitParts, text } from "./essaystate";
+import { blank, count, cur, curSchool, dirty, E, type Item, items, limitOf, load, pickSchool, save, saved, schools, SPLIT, splitParts, text, toSave } from "./essaystate";
+import { schoolChips, schoolTabs } from "./essayschools";
 import { sidePane } from "./essayside";
 import "./essay.css";
 import { grow } from "../../shared/ui/textbox";
 import { saveState } from "../../shared/ui/save_state";
 import { live } from "lit-html/directives/live.js";
-import { pickQuote } from "./annot_layout";
+import { layoutAnnots, pickQuote, segsOf } from "./annot_layout";
+import { annotField, annotSync } from "./annot_field";
 import { UNASSIGNED } from "./fowords";
 
 export const STATUS_CLS: Record<string, string> = { 작성전: "chip", 작성중: "chip info", 최종제출: "chip ok" };
@@ -44,7 +46,7 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
   return html`${head({
     crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: label(d.student),
     chips: html`<span class="chip info">입시 ${d.school_year}학년도</span>${d.student.school_name ? html`<span class="chip">${sch(d.student.school_name)}</span>` : nothing}
-      ${d.target === UNASSIGNED ? html`<span class="chip bad">지원학교 미지정</span>` : html`<span class="chip">지원학교 ${d.target || "미정"}</span>`}
+      ${d.target === UNASSIGNED ? html`<span class="chip bad">지원학교 미지정</span>` : schoolChips(schools())}
       <span class=${STATUS_CLS[p.essay_status] ?? "chip"}>${p.essay_status}</span>${p.essay_teacher_lock ? html`<span class="chip warn">🔒 선생님 잠금</span>` : nothing}`,
     tabs: essayTabs(app, sid, tid), tab: "essay",
     // 저장 표시(공용): 저장한 뒤 다시 고치면 '저장됨'을 지운다(아래 안내 띠가 '저장하지 않은 고친 글'을 알림)
@@ -55,9 +57,11 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
       ${admin && p.essay_status === "최종제출" ? html`<button class="btn" title="학생이 다시 고칠 수 있게" ?disabled=${!!E.busy} @click=${() => unlockFinal(app)}>최종 제출 반려</button>` : nothing}`,
   })}<div class="content">
     ${callouts(app, open)}
+    ${schoolTabs(schools(), curSchool()?.name ?? "", (n) => { pickSchool(n); app.redraw(); })}
     ${it ? html`<div class="ps-grid">${editPane(app, it, ed && open)}${sidePane(app, it, ed && open, admin)}</div>`
-      : html`<div class="card"><div class="empty">${d.target ? `${d.target}의 자소서 문항이 아직 없습니다. 원장님이 입시 › 설정 › 학교별 자소서 문항에서 넣으면 쓸 수 있습니다.`
-        : "지원학교가 아직 정해지지 않았습니다. 학생 현황 › 합격·링크 표에서 지원학교를 먼저 고르세요."}</div></div>`}
+      : html`<div class="card"><div class="empty">${curSchool() ? `${curSchool()!.name}의 자소서 문항이 아직 없습니다. 원장님이 입시 › 설정 › 학교별 자소서 문항에서 넣으면 쓸 수 있습니다.`
+        : app.ws === "yonsei" ? "지원학교가 아직 정해지지 않았습니다. 학생 현황 › 합격·링크 표에서 지원학교를 먼저 고르세요."
+          : "지원학교가 아직 정해지지 않았습니다. 학생 현황 › 합격·링크 › [입시 정보]에서 과학고 또는 영재학교 지원학교를 먼저 정하세요."}</div></div>`}
   </div>`;
 }
 
@@ -73,9 +77,12 @@ function callouts(app: App, open: boolean): TemplateResult {
 }
 
 function editPane(app: App, it: Item, canEdit: boolean): TemplateResult {
-  const all = items(), q = it.q, t = text(it.key), lim = limitOf(q), n = count(t);
+  const s = curSchool()?.name, all = items().filter((i) => i.old || i.school === s || i.key === it.key), q = it.q, t = text(it.key), lim = limitOf(q), n = count(t);
   const parts = q?.details.length ? splitParts(t, q.details.length) : null;
   const setText = (v: string) => { E.texts[it.key] = v; app.redraw(); };
+  // 첨삭 색을 쓰는 칸 안에(항목 116 — 원본 annot.js): 지금 칸 글 기준으로 자리를 찾아 칸 뒤 층에 칠한다(고치는 중에도 따라감)
+  const shown = layoutAnnots(toSave(it), E.data!.annotations.filter((a) => a.school_name === it.school && a.question_label === it.label)).shown;
+  const segs = segsOf(parts ?? [t], SPLIT, !!parts);
   return html`<div class="card ps-main" aria-label="자소서 쓰는 칸"><div class="cb">
     <div class="ps-row">
       <select class="sel" aria-label="문항" .value=${it.key} @change=${(e: Event) => { E.key = (e.target as HTMLSelectElement).value; E.hist = ""; E.sel = null; app.redraw(); }}>
@@ -86,11 +93,11 @@ function editPane(app: App, it: Item, canEdit: boolean): TemplateResult {
     ${q?.content ? html`<div class="ps-prompt">${q.content}</div>` : it.old ? html`<div class="ps-prompt note">지금 지원학교가 아닌 학교(${it.school})에 썼던 글입니다.</div>` : nothing}
     ${parts ? q!.details.map((dt, i) => html`<div class="ps-part">
         <div class="ps-ph"><b>${dt.title || `세부 항목 ${i + 1}`}</b><span class="sp"></span>${counter(count(parts[i]), Number(dt.limit) || 0)}</div>
-        <textarea ${grow()} class="ps-ta" aria-label=${dt.title || `세부 항목 ${i + 1}`} ?readonly=${!canEdit} .value=${live(parts[i])}
+        ${annotField(parts[i], segs[i], shown, html`<textarea ${grow()} ${annotSync(segs[i], shown)} class="ps-ta" aria-label=${dt.title || `세부 항목 ${i + 1}`} ?readonly=${!canEdit} .value=${live(parts[i])}
           @input=${(e: Event) => { const a = [...parts]; a[i] = (e.target as HTMLTextAreaElement).value; setText(joinParts(a)); }}
-          @select=${(e: Event) => pick(app, e, it, parts, i)} @mouseup=${(e: Event) => pick(app, e, it, parts, i)} @keyup=${(e: Event) => pick(app, e, it, parts, i)}></textarea></div>`)
-      : html`<textarea ${grow()} class="ps-ta" aria-label="자소서 글" ?readonly=${!canEdit} .value=${live(t)} @input=${(e: Event) => setText((e.target as HTMLTextAreaElement).value)}
-          @select=${(e: Event) => pick(app, e, it, null, 0)} @mouseup=${(e: Event) => pick(app, e, it, null, 0)} @keyup=${(e: Event) => pick(app, e, it, null, 0)}></textarea>`}
+          @select=${(e: Event) => pick(app, e, it, parts, i)} @mouseup=${(e: Event) => pick(app, e, it, parts, i)} @keyup=${(e: Event) => pick(app, e, it, parts, i)}></textarea>`)}</div>`)
+      : annotField(t, segs[0], shown, html`<textarea ${grow()} ${annotSync(segs[0], shown)} class="ps-ta" aria-label="자소서 글" ?readonly=${!canEdit} .value=${live(t)} @input=${(e: Event) => setText((e.target as HTMLTextAreaElement).value)}
+          @select=${(e: Event) => pick(app, e, it, null, 0)} @mouseup=${(e: Event) => pick(app, e, it, null, 0)} @keyup=${(e: Event) => pick(app, e, it, null, 0)}></textarea>`)}
     <div class="ps-row" style="margin-top:6px">
       ${counter(n, lim, true)}<span class="note">${E.data!.conf?.includeSpaces === false ? "띄어쓰기 빼고 셉니다" : "띄어쓰기 포함"}</span><span class="sp"></span>
       ${E.texts[it.key] !== undefined && blank(t) && !blank(saved(it.key)) ? html`<span class="chip warn">빈 칸으로 수정됨 (저장 불가)</span>` : nothing}

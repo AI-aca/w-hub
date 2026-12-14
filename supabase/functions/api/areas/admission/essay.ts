@@ -16,8 +16,9 @@ import { type EssayRow, essayCharMap, essayProgress, findSchoolConfig, teacherEd
 import { blockUndecided, type Conf, effTarget, type EssayCtx, essayCtx, essayRows, type FbItem, latestOf, mustBeOpen, saveEssay, type SaveItem, setLock, UNASSIGNED, UNASSIGNED_CONF, unlockFinal } from "../../lib/admission_essaysave.ts";
 import { type AiKind, essayAiJob, runEssayAi, type AiStart, startEssayAi } from "../../lib/admission_essayai.ts";
 
-/** 등록 줄 확인(작업공간·맡은 센터) 뒤 자소서 바탕. lock = 저장처럼 줄마다 차례로. 예상질문(interview.ts)도 같은 확인을 쓴다 */
-export async function ctxOf(tx: Tx, ws: string, access: AreaAccess, id: unknown, lock = false): Promise<EssayCtx> {
+/** 등록 줄 확인(작업공간·맡은 센터) 뒤 자소서 바탕. lock = 저장처럼 줄마다 차례로. 예상질문(interview.ts)도 같은 확인을 쓴다.
+ *  school = 고를 지원학교(영재학교·과학고 둘 다 지원한 학생 — lib essayCtx 의 pick). 비우면 첫 학교 */
+export async function ctxOf(tx: Tx, ws: string, access: AreaAccess, id: unknown, lock = false, school = ""): Promise<EssayCtx> {
   const track = trackOfWs(ws);
   const n = Number(id);
   if (!Number.isSafeInteger(n) || n <= 0) fail("학생을 고르세요.");
@@ -25,7 +26,7 @@ export async function ctxOf(tx: Tx, ws: string, access: AreaAccess, id: unknown,
   const [t] = await tx`select t.id from people.student_tracks t join people.students s on s.id = t.student_id
     where t.id = ${n} and t.track = ${track} and s.workspace_id = ${ws} and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))`;
   if (!t) fail("입시 관리 학생이 아닙니다(등록하지 않았거나 맡은 센터가 아닙니다).", 404, "not_found");
-  return await essayCtx(tx, n, lock);
+  return await essayCtx(tx, n, lock, school);
 }
 const keyIn = (b: Record<string, unknown>) => {
   const school = str(b.school, 60), label = str(b.label, 40);
@@ -44,7 +45,7 @@ export default [
       const tracks = await tx`select t.id::int as track_id, s.id::text as student_id, s.name, s.name_no, s.center_id::int as center_id, s.school_name,
           t.school_year, t.status as track_status, s.status as student_status, coalesce(p.is_reference, false) as is_reference,
           coalesce(p.essay_status, '작성전') as essay_status, coalesce(p.essay_teacher_lock, false) as locked, coalesce(p.essay_lock_note, '') as lock_note,
-          coalesce((select x.school_name from admission.targets x where x.track_id = t.id order by x.sort, x.id limit 1), '') as target
+          coalesce((select x.school_name from admission.targets x where x.track_id = t.id order by x.sort, x.id limit 1), '') as target, trim(coalesce(p.gifted_school, '')) as gifted
         from people.student_tracks t join people.students s on s.id = t.student_id left join admission.profiles p on p.track_id = t.id
         where s.workspace_id = ${ws} and t.track = ${track} and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
           and (${withDone} or (t.status = 'active' and s.status = 'active')) and (${only === null} or s.id = ${only}::uuid)
@@ -66,9 +67,10 @@ export default [
         ok: true,
         rows: tracks.map((t) => {
           // 외고·국제고 지원학교 미정: 글 꼬리표 '지원학교 미정' + 그 기본 문항(설정 줄, 없으면 기본 세트)으로 센다. target 칸은 그대로(빈 값 = 화면의 '미지정')
-          const k = String(t.track_id), eff = effTarget(ws, t.target), undecided = fo && eff === UNASSIGNED;
+          // 작업공간 A: 과학고 지원학교가 없고 영재학교만 지원했으면 영재학교 자소서로 센다(편집창의 첫 학교와 같음 — lib essayCtx)
+          const k = String(t.track_id), eff = effTarget(ws, t.target) || (fo ? '' : t.gifted), undecided = fo && eff === UNASSIGNED;
           const conf = findSchoolConfig(confs as unknown as Conf[], eff, t.school_year) ?? (undecided ? UNASSIGNED_CONF : null);
-          return { ...t, progress: essayProgress(conf, eff, map[k]), teacher_edits: edits[k] ?? 0, last_at: lastAt[k] ?? null, has_conf: !!conf, ...(fo ? { undecided } : {}) };
+          return { ...t, essay_school: eff, progress: essayProgress(conf, eff, map[k]), teacher_edits: edits[k] ?? 0, last_at: lastAt[k] ?? null, has_conf: !!conf, ...(fo ? { undecided } : {}) };
         }),
       };
     },
@@ -90,10 +92,10 @@ export default [
       const jobs = await tx`select id::text as id, kind, target->>'school' as school, target->>'label' as label from core.jobs
         where workspace_id = ${ws} and area = ${AREA} and kind in ('essay_help', 'essay_check') and target->>'track_id' = ${String(c.track_id)}
           and status in ('queued', 'running') order by created_at desc`;
-      const latest = latestOf(rows as never, c.target);
+      const latest = latestOf(rows as never, c.primary);
       return {
         ok: true, student: s, track_id: c.track_id, school_year: c.school_year, track_status: c.track_status, student_status: c.student_status,
-        target: c.target, conf: c.conf, profile: c.profile, rows, feedback: fb, annotations: an, ai, jobs,
+        target: c.target, conf: c.conf, schools: c.schools, profile: c.profile, rows, feedback: fb, annotations: an, ai, jobs,
         latest: Object.fromEntries([...latest].map(([k, r]) => [k, r.id])), base: rows.reduce((m, r) => Math.max(m, r.id as number), 0),
         ai_ready: await aiReady(tx),
       };
