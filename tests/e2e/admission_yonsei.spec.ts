@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import postgres from "postgres";
 import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
-import { loginAs, prepare, resetDb } from "./fixtures";
+import { loginAs, prepare, resetDb, rosterOneLine } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
 
@@ -190,6 +190,7 @@ test("지원학교 미정 4가지 막음: 자소서 AI 도움받기·체크리�
 test("160점 근거 카드 4장: 열람은 근거 문장만 · 관리는 점수/배점 · 3학년 1학기까지 안내", async ({ page, browser }) => {
   await open(page, "ys-vw@test.kr", `/#/${WS}/admission/${S.F1}`);
   await expect(page.getByRole("note").filter({ hasText: "3학년 1학기까지" })).toBeVisible();
+  await rosterOneLine(page);
   const cards = page.getByLabel("점수 근거 카드").locator(".fo-card");
   await expect(cards).toHaveCount(4);
   await expect(page.getByLabel("점수 근거 카드"), "열람: 점수/배점 없음").not.toContainText(/\/ \d+점/);
@@ -573,6 +574,7 @@ test("학생 한 명 [입시] 탭: 지원학교·담당·학급 · 서류 전형
   await expect(t).toContainText("서류 전형 합");
   await expect(t).toContainText("생기부 점수");
   await expect(t).not.toContainText("채점 전");
+  await rosterOneLine(page);
   await widths(page, "학생 [입시] 탭", "25_학생_입시탭");
   await page.goto(`/#/${WS}/students/${S.F2}/admission`);
   await expect(page.getByTestId("stu-adm-track").locator(".chip.bad", { hasText: "미지정" })).toBeVisible();

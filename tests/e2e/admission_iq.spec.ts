@@ -111,6 +111,16 @@ test("[답변 확인]은 누른 칸의 종류 탭으로 엶 · 줄을 누르면 
   await db`insert into admission.interviews (track_id, kind, questions_json, base_version, model, created_by) values (${S.tB}, 'record', ${db.json(QS)}, '가상 생기부', 'test-model', 'owner@test.kr')`;
   try {
     await open(page, "iq-vw@test.kr", "/#/weiz/admission/interviews");
+    // Ctrl+누름 = 새 탭: 이 탭에는 고른 종류가 남지 않아야 한다(PR #143 확인 검수 낮음) — 이 탭에서 그 학생 줄을 누르면 전처럼 자소서 기반
+    const [tab2] = await Promise.all([page.context().waitForEvent("page"), row(page, "가상질을").locator("td").nth(6).getByRole("link", { name: "답변 확인" }).click({ modifiers: ["Control"] })]);
+    await tab2.close();
+    await row(page, "가상질을").click();
+    await expect(page).toHaveURL(new RegExp(`/interview/${S.tB}$`));
+    await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "새 탭으로 연 뒤 이 탭은 그대로").toContainText("자소서 기반");
+    await page.goto("/#/weiz/admission/interviews");
+    await row(page, "가상질갑").click(); // 다른 학생을 한 번 열어 둔다(아래 [답변 확인]이 '새로 여는 학생' 길을 지나게)
+    await expect(page).toHaveURL(new RegExp(`/interview/${S.tA}$`));
+    await page.goto("/#/weiz/admission/interviews");
     await row(page, "가상질을").locator("td").nth(6).getByRole("link", { name: "답변 확인" }).click();
     await expect(page).toHaveURL(new RegExp(`/interview/${S.tB}$`));
     await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "누른 칸 = 생기부 기반").toContainText("생기부 기반");

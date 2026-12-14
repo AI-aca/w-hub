@@ -1,7 +1,7 @@
 /* 학생 링크 화면(6-11). 색은 W-HUB 공통 색 토큰만, 길이는 px 만. 학생 화면(body.stu-body) 안에서만 쓰이게 이름을 stu- 로 시작한다.
    휴대폰(390px)에서도 한 칸으로 쌓여 옆으로 밀지 않게. 위 막대는 고정하지 않는다(쓰는 칸을 가리지 않게). */
 body.stu-body{background:var(--bg)}
-.stu{max-width:1200px;margin:0 auto;padding:0 12px 40px}
+.stu-wrap{max-width:1200px;margin:0 auto;padding:0 12px 40px}
 .stu-top{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:14px 4px 8px}
 .stu-top b{font-size:14px;color:var(--accent)}
 .stu-nav{display:flex;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:14px}
@@ -30,7 +30,7 @@ body.stu-body{background:var(--bg)}
 .stu-guide li{margin-bottom:6px}
 .stu-body dialog .db{white-space:pre-line}
 @media (max-width:600px){
-  .stu{padding:0 8px 32px}
+  .stu-wrap{padding:0 8px 32px}
   .stu-nav button{padding:8px 8px;font-size:13px}
   .stu-kv{grid-template-columns:minmax(0,1fr);gap:2px}
   .stu-kv dd{margin-bottom:8px}

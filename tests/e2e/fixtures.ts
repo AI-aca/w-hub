@@ -52,3 +52,13 @@ export async function loginAs(page: Page, email: string, name = ""): Promise<voi
   await page.getByRole("button", { name: "Google 계정으로 로그인" }).click();
   await expect(page.getByRole("heading", { name: "로그인", exact: true })).toHaveCount(0);
 }
+
+/** 왼쪽 학생 명단 줄(학생·입시 A·B 가 같이 쓰는 .item.stu)은 이름 한 줄 높이로 고르게(PR #143 채점 E3).
+ *  학생 링크 화면 CSS 의 .stu(아래 여백 40px)가 명단 줄에도 걸려 줄마다 약 60px 이던 것을 막는다(이름은 .stu-wrap 으로 바꿈). */
+export async function rosterOneLine(page: Page): Promise<void> {
+  const items = page.getByRole("navigation", { name: "학생 명단" }).locator(".item.stu");
+  await expect(items.first()).toBeVisible();
+  const hs = await items.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
+  expect(Math.max(...hs), `명단 줄 높이(px) ${hs.join(",")}: 이름 한 줄 높이`).toBeLessThanOrEqual(40);
+  expect(Math.max(...hs) - Math.min(...hs), `명단 줄 높이(px) ${hs.join(",")}: 고르게`).toBeLessThanOrEqual(2);
+}
