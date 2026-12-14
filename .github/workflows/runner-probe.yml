@@ -1,0 +1,15 @@
+# Probe: does a job start on the self-hosted PC runner (whub-pc)? Runs only on pushes to runner-probe.
+name: runner-probe
+
+on:
+  push:
+    branches: [runner-probe]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: [self-hosted, whub-pc]
+    steps:
+      - run: echo "whub-pc runner job started"
