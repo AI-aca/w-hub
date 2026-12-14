@@ -1,4 +1,4 @@
-// 학생 한 명 화면: 머리(이름·센터·구분·학교·보관 칩, 저장 표시, [보관]) + 탭 다섯 [기본 정보]·[성적]·[실전특강]·[입시]·[바뀐 내역].
+// 학생 한 명 화면: 머리(이름·센터(작업공간 B 는 센터 1곳이라 숨김)·구분·학교·보관 칩, 저장 표시, [보관]) + 탭 다섯 [기본 정보]·[성적]·[실전특강]·[입시]·[바뀐 내역].
 // 탭 조회(docs/학생화면_탭_조회.md): 묶음이 null(= 그 영역을 볼 수 없음)이면 그 탭을 숨긴다("준비 중" 글자를 두지 않음, 화면 기준 1-6).
 // 탭 목록에 없는 주소(#/…/students/<id>/<모르는 키>)는 말없이 기본 정보로 보내지 않고 공용 안내(unknownScreen).
 // 보관: 수강 중인 실전특강 반(active_classes)이 있으면 확인 창에서 그 반 목록을 보이고 '함께 빼기'를 고르게 한다(studentArchive leave_classes).
@@ -58,7 +58,7 @@ export function detailMain(app: App, cn: (id: number | null) => string): Templat
   return html`${head({
     crumb: html`<a href=${toList(app)}>학생</a>`, // 한 건을 연 화면: 경로 = 목록 화면(눌러서 돌아감), 제목 = 그 학생(화면_기준 3장 3번)
     title: html`${label(s)}`,
-    chips: html`${s.center_id != null ? html`<span class="chip">${cn(s.center_id)}</span>` : nothing}${d.tracks ? yearTrackChips(years, yr) : nothing}${s.school_name ? html`<span class="chip">${s.school_name}</span>` : nothing}${s.status === "archived" ? html`<span class="chip warn">보관됨</span>` : nothing}`,
+    chips: html`${s.center_id != null && app.ws !== "yonsei" ? html`<span class="chip">${cn(s.center_id)}</span>` : nothing}${d.tracks ? yearTrackChips(years, yr) : nothing}${s.school_name ? html`<span class="chip">${s.school_name}</span>` : nothing}${s.status === "archived" ? html`<span class="chip warn">보관됨</span>` : nothing}`,
     save: saveView(app),
     actions: can(app, "students", "admin") ? html`<button class="btn" @click=${() => void archive(app, s, s.status !== "archived")}>${s.status === "archived" ? "보관 해제" : "보관"}</button>` : undefined,
     tabs, tab,
