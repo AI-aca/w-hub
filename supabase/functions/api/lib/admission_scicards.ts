@@ -5,6 +5,7 @@
 //   점수는 저장된 숫자가 아니라 근거 JSON 에 계산을 다시 돌려 만든다(원본과 같음 — 6-2 계산 모듈 scoreByStage 단계 '전체' = calculateRecordScore).
 //   역할: 관리 권한 = 원본 '관리자'(점수/배점·설명·소계), 그 밖(열람·입력) = 원본 '교사'(근거 문장만). 거르기는 서버가 한다(원본은 화면이 숨김 — 52번 4-10).
 import { scoreByStage, toSciShape } from "./admission_score.ts";
+import { cleanReport } from "./admission_reporttext.ts";
 
 export interface SciCard { title: string; max: number; score: number; desc: string; quote: unknown[] }
 type O = Record<string, unknown>;
@@ -101,18 +102,18 @@ export function sciCards(d: unknown, scores: Record<string, number>): SciCard[] 
   return specs.map(([key, title, max, desc, quote]) => ({ title, max, score: scores[key] !== undefined ? scores[key] : 0, desc, quote: quote() }));
 }
 
-/** 원본 openScoreDetailsModal 의 보고서 다듬기: SYSTEM_DATA 뒤 지우기 → 영역·합계 점수를 카드 점수로 바꿔 끼우기 → ADMIN_ONLY 구역 지우기(누구에게나) */
+/** 원본 openScoreDetailsModal 의 보고서 다듬기: SYSTEM_DATA 뒤 지우기 → 영역·합계 점수를 카드 점수로 바꿔 끼우기 → ADMIN_ONLY 구역 지우기(누구에게나).
+ *  지우기 두 식은 작업공간 B 와 같은 함수(lib/admission_reporttext.ts cleanReport, 기본값 = 원본 그대로) */
 export function sciReport(report: string | null | undefined, cards: { score: number }[], total: number | null | undefined): string {
-  let r = report || "분석 리포트가 존재하지 않습니다.";
-  r = r.replace(/##.*SYSTEM_DATA[\s\S]*/, "").trim();
   const sum = (a: number, b: number) => { let s = 0; for (let i = a; i < b; i++) if (cards[i]) s += cards[i].score; return s; };
   const a1 = sum(0, 12), a2 = sum(12, 18), a3 = sum(18, 30), fin = total || (a1 + a2 + a3) || 0;
-  r = r.replace(/\*\*학업역량.*\*\*.*점/g, "**학업역량 (210점 만점)**: " + a1 + " 점");
-  r = r.replace(/\*\*진로적합성.*\*\*.*점/g, "**진로적합성 (75점 만점)**: " + a2 + " 점");
-  r = r.replace(/\*\*인성.*\*\*.*점/g, "**인성 (115점 만점)**: " + a3 + " 점");
-  r = r.replace(/\*\*🔥 종합 생기부 평가 점수\*\*:.*만점/g, "**🔥 종합 생기부 평가 점수**: " + fin + " 점 / 400점 만점");
-  r = r.replace(/\n*<!-- ADMIN_ONLY_START -->[\s\S]*?<!-- ADMIN_ONLY_END -->\n*(?=-{3})/g, "\n");
-  return r;
+  return cleanReport(report || "분석 리포트가 존재하지 않습니다.", {
+    between: (r) => r
+      .replace(/\*\*학업역량.*\*\*.*점/g, "**학업역량 (210점 만점)**: " + a1 + " 점")
+      .replace(/\*\*진로적합성.*\*\*.*점/g, "**진로적합성 (75점 만점)**: " + a2 + " 점")
+      .replace(/\*\*인성.*\*\*.*점/g, "**인성 (115점 만점)**: " + a3 + " 점")
+      .replace(/\*\*🔥 종합 생기부 평가 점수\*\*:.*만점/g, "**🔥 종합 생기부 평가 점수**: " + fin + " 점 / 400점 만점"),
+  });
 }
 
 /** 원본 renderScoreBasisCards 의 근거 문장 거르기: 관리자가 아니면 '소계 N점' 지움, 교사는 '(-25점)'도 지움 */

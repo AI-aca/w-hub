@@ -1,12 +1,13 @@
 // 7-B 화면 시험: 작업공간 B(외고·국제고) 입시 — 목록(센터 거르기 없음·학급 거르기·반별 인원)·표 보기 4개·합불 2칸(서류 전형·최종 합격)
 //   ·지원학교 미정 4가지 막음(최종 제출·AI 도움받기·AI 체크리스트·자소서 기반 예상질문)·160점 근거 카드 4장(열람 = 근거 문장만, 관리 = 점수/배점)
 //   ·입시 설정의 공통과제·공통면접질문·모의면접 일정·입학요강·학생 링크 메뉴 4개(공통과제 답 저장·답 첨삭 읽기)·학생 한 명 [입시] 탭.
+//   ·7-D [생기부 채점]의 생기부 PDF 카드: 올리기(학기 없이)·원본 보기(10분 주소 새 창)·파싱 원문(관리)·AI 자동 채점(관리, 작업·저장소는 가짜 응답).
 // 자료는 모두 지어낸 가상 자료(학교 이름도 가상: 별빛국제고·하늘외고). 입시 영역은 이 시험 DB 에서만 켠다. AI 는 부르지 않는다(막힘만 확인).
 // 화면마다 1440·1280·390·360 너비에서 화면 기준 검사(가로 넘침·표 꺾임 포함) 0건. 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 admission_yonsei/.
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import postgres from "postgres";
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
@@ -202,6 +203,92 @@ test("160점 근거 카드 4장: 열람은 근거 문장만 · 관리는 점수/
   await expect(p2.locator(".head .btn.pri")).toHaveText("채점 저장");
   await widths(p2, "160점(관리)", "10_160점_관리");
   await p2.close();
+});
+
+test("생기부 PDF(7-D): 입력 = 올리기·원본 보기 · 관리 = 파싱 원문·AI 자동 채점 → 점수·이력·채점 입력 새로 읽음 (작업·저장소는 가짜 응답)", async ({ page, browser }) => {
+  test.setTimeout(120_000); // 네 너비 검사 두 번 + 작업 진행 확인(3초 주기)
+  // AI 키(시험 DB 만, 끝에 지움)와 글자로 바꾼 가상 생기부 한 줄(학생 가상외다)
+  sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`);
+  const TXT = "가상 파싱 원문: 2학년 영어 A, 3학년 1학기 국어 B 가 적힌 가상의 생활기록부 글자입니다.";
+  const [f] = await db`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by)
+    values (${S.F3}, 'ALL', ${S.F3 + "/1_ALL_e2e.pdf"}, '[생기부] 가상외다 가상중 전 학기.pdf', 123456, ${TXT}, now(), 'ys-ed@test.kr') returning id::int as id`;
+  try {
+    // ── 입력: 올리기 · 원본 보기 (파싱 원문·AI 채점 단추 없음)
+    const seen: string[] = [];
+    await open(page, "ys-ed@test.kr", `/#/${WS}/admission/${S.F3}`);
+    const card = page.getByLabel("생기부 PDF");
+    await expect(card).toContainText("[생기부] 가상외다 가상중 전 학기.pdf");
+    await expect(card.getByRole("button", { name: "AI 자동 채점" })).toHaveCount(0);
+    await expect(card.getByRole("button", { name: "파싱 원문 보기" })).toHaveCount(0);
+    await page.route(`${WEB}/__fake_store/**`, (r: Route) => { seen.push(`${r.request().method()} ${r.request().headers()["content-type"] ?? ""}`.trim()); return r.fulfill({ status: 200, contentType: "application/pdf", body: "%PDF-1.4 가상" }); });
+    await page.route(API, async (r: Route) => {
+      const b = r.request().postDataJSON() as J;
+      if (b.action === "admUploadUrl") { seen.push(`url ${b.stage} ${b.diagnose}`); return r.fulfill({ json: { ok: true, path: `${S.F3}/9_ALL_test.pdf`, url: `${WEB}/__fake_store/upload` } }); }
+      if (b.action === "admRecordAdd") { seen.push(`add ${b.path}`); return r.fulfill({ json: { ok: true, record_file_id: 999, job_id: "00000000-0000-4000-8000-000000000071" } }); }
+      if (b.action === "admRecordUrl") { seen.push(`view ${b.record_file_id}`); return r.fulfill({ json: { ok: true, url: `${WEB}/__fake_store/view.pdf`, seconds: 600, file_name: "가상.pdf" } }); }
+      if (b.action === "admJobGet") {
+        const now = new Date().toISOString();
+        return r.fulfill({ json: { ok: true, job: { id: b.job_id, kind: "record_parse", status: "done", step: 1, steps: 1, message: "글자로 바꾸기를 마쳤습니다.", error: null, result: { record_file_id: 999 }, created_at: now, started_at: now, finished_at: now, now } } });
+      }
+      return r.continue();
+    });
+    await card.getByRole("button", { name: "생기부 PDF 올리기" }).click();
+    const box = page.getByLabel("생기부 업로드");
+    await expect(box.getByLabel("반영 학기"), "작업공간 B 는 학기 고르기 없음").toHaveCount(0);
+    await box.getByRole("button", { name: "업로드", exact: true }).click();
+    await expect(box.getByRole("alert")).toHaveText("PDF 파일을 고르세요.");
+    await box.getByLabel("생기부 PDF").setInputFiles({ name: "가상.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상") });
+    await expect(page.locator(".content .btn.pri"), "주 단추는 화면에 1개 이하").toHaveCount(0);
+    await widths(page, "생기부 PDF 올리기(입력)", "26_생기부PDF_올리기");
+    await box.getByRole("button", { name: "업로드", exact: true }).click();
+    await expect(page.getByLabel("작업 진행")).toContainText("글자로 바꾸기를 마쳤습니다.");
+    expect(seen).toEqual(["url ALL false", "PUT application/pdf", `add ${S.F3}/9_ALL_test.pdf`]);
+    const [pop] = await Promise.all([page.waitForEvent("popup"), page.getByLabel("생기부 PDF").getByRole("button", { name: "원본 보기" }).click()]);
+    await expect.poll(() => pop.url()).toContain("/__fake_store/view.pdf");
+    expect(seen).toContain(`view ${f.id}`);
+    await pop.close();
+
+    // ── 관리: 파싱 원문(진짜 서버) · AI 자동 채점(작업은 가짜 — 끝날 때 채점 한 줄을 넣고 '끝남'을 돌려줌)
+    const p2 = await browser.newPage();
+    await open(p2, "ys-ad@test.kr", `/#/${WS}/admission/${S.F3}`);
+    const c2 = p2.getByLabel("생기부 PDF");
+    await c2.getByRole("button", { name: "파싱 원문 보기" }).click();
+    const d = p2.getByRole("dialog");
+    await expect(d).toContainText("파싱 원문 — [생기부] 가상외다 가상중 전 학기.pdf");
+    await expect(d).toContainText(TXT);
+    await p2.keyboard.press("Escape");
+    await expect(p2.getByLabel("지금 점수")).toContainText("아직 채점 기록이 없습니다");
+    let ticks = 0, did = 0;
+    const started: string[] = [];
+    await p2.route(API, async (r: Route) => {
+      const b = r.request().postDataJSON() as J;
+      if (b.action === "admDiagStart") { started.push(`${b.record_file_id} ${b.diagnose}`); return r.fulfill({ json: { ok: true, job_id: "00000000-0000-4000-8000-000000000072" } }); }
+      if (b.action === "admJobGet") {
+        const now = new Date().toISOString(), st = new Date(Date.now() - 20_000).toISOString();
+        if (++ticks < 2) return r.fulfill({ json: { ok: true, job: { id: b.job_id, kind: "record_fo", status: "running", step: 0, steps: 1, message: "AI가 성적·출결을 뽑고 160점을 계산하는 중…", error: null, result: null, created_at: st, started_at: st, finished_at: null, now } } });
+        if (!did) {
+          did = (await call(p2.request, "admForeignSave", { student_id: S.F3, record_file_id: f.id, basis: { englishGrades: { "2-1": "A", "2-2": "B", "3-1": "A" }, koreanGrades: { "3-1": "A" }, socialGrades: { "3-1": "A" }, attendance: {}, schoolViolence: "" }, report: "가상 사정관 총평" }, S.ad)).id;
+          await db`update admission.diagnoses set model = 'test-model' where id = ${did}`;
+        }
+        return r.fulfill({ json: { ok: true, job: { id: b.job_id, kind: "record_fo", status: "done", step: 1, steps: 1, message: "AI 자동 채점을 마쳤습니다: 156 점 (미정-미정-A-A)", error: null, result: { record_file_id: f.id, diagnosis_id: did }, created_at: st, started_at: st, finished_at: now, now } } });
+      }
+      return r.continue();
+    });
+    await c2.getByRole("button", { name: "AI 자동 채점" }).click();
+    await expect(p2.getByLabel("작업 진행")).toContainText("AI가 성적·출결을 뽑고 160점을 계산하는 중");
+    await expect(c2.getByRole("button", { name: "AI 자동 채점" }), "채점 중에는 막음").toBeDisabled();
+    await expect(p2.getByLabel("작업 진행")).toContainText("AI 자동 채점을 마쳤습니다", { timeout: 15_000 });
+    expect(started).toEqual([`${f.id} true`]);
+    await expect(p2.getByLabel("지금 점수")).toContainText("156 점", { timeout: 10_000 });
+    await expect(p2.getByLabel("채점 이력")).toContainText("AI 채점");
+    await expect(p2.getByLabel("채점 입력").getByLabel("영어 2-2"), "채점 입력 칸도 새 채점 값").toHaveValue("B");
+    await expect(p2.getByLabel("채점 메모")).toHaveValue("가상 사정관 총평");
+    await expect(p2.locator(".btn.pri")).toHaveText(["채점 저장"]);
+    await widths(p2, "생기부 PDF·AI 채점(관리)", "27_생기부PDF_AI채점");
+    await p2.close();
+  } finally {
+    await db`delete from core.settings where key in ('gemini_key', 'gemini_model')`;
+  }
 });
 
 test("입시 설정(관리): 400점 구간 없음 · 공통과제 고쳐 저장 · 공통면접질문 더해 저장", async ({ page }) => {

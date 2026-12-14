@@ -112,7 +112,8 @@ update admission.interview_answers w set answer = a->>'answer', updated_at = i.c
   from ${INROWS("iq")} r cross join jsonb_array_elements(coalesce(r.x->'answers', '[]')) a, admission.interviews i, _cu c
   where i.track_id = ${TID("r.okey")} and i.kind = a->>'kind' and i.created_by = '${BY}' and w.track_id = i.track_id and w.kind = i.kind and w.question_title = a->>'title'
     and w.updated_at = i.created_at and c.t = 'ia' and c.cls = 'fix' and c.k = 'ia:' || r.okey || ':' || (a->>'kind') || ':' || md5(a->>'title');
--- 6) 생기부 파일(학생마다 한 줄: 옛 PDF 위치 + 가장 최근 글자) · 채점 결과(engine 'foreign', 160점 칸은 근거 JSON 으로 다시 계산한 값 — E-21)
+-- 6) 생기부 파일(학생마다 한 줄: 옛 PDF 위치 + 가장 최근 글자) · 채점 결과(engine 'foreign', 160점 칸은 근거 JSON 으로 다시 계산한 값 — E-21,
+--    성적 누락 missing_terms 도 근거 JSON 으로 새 AI 채점과 같은 함수로 다시 구한 값 — 근거가 없으면 옛 보고서 경고 글, ysie_derive.ts basisOf)
 insert into admission.record_files (student_id, stage, storage_bucket, storage_path, file_name, file_size, parsed_text, parsed_at, legacy_key, uploaded_by, uploaded_at)
   select s.sid, 'ALL', 'records', case when s.x->>'rpath' is not null then s.sid::text || '/legacy-ysie-' || s.okey || '.pdf' end,
     coalesce(regexp_replace(s.x->>'rpath', '^.*/', ''), ''), (s.x->>'rsize')::bigint, p.x->>'content', case when p.x->>'content' is not null then now() end,
@@ -122,12 +123,13 @@ insert into admission.record_files (student_id, stage, storage_bucket, storage_p
   order by (s.x->>'rat')::timestamptz, s.okey collate "C" on conflict (legacy_key) do nothing;
 insert into admission.diagnoses (student_id, record_file_id, engine, stage, total, tb_string, alert, missing_terms, extracted_json, report_md, legacy_key, created_by, created_at)
   select ${SID("r.okey")}, (select f.id from admission.record_files f where f.legacy_key = '${REF.rec}' || r.okey), 'foreign', 'ALL',
-    (r.x->>'total')::numeric, coalesce(r.x->>'tb_string', ''), coalesce((r.x->>'alert')::boolean, false), false, coalesce(r.x->'details', '{}'),
+    (r.x->>'total')::numeric, coalesce(r.x->>'tb_string', ''), coalesce((r.x->>'alert')::boolean, false), coalesce((r.x->>'missing')::boolean, false), coalesce(r.x->'details', '{}'),
     r.x->>'report', '${REF.basis}' || (r.x->>'id'), '${BY}', coalesce((r.x->>'at')::timestamptz, now())
   from ${INROWS("basis")} r order by ${OLD_ORDER("r.x")} on conflict (legacy_key) do nothing;
 update admission.record_files e set parsed_text = r.x->>'content', parsed_at = case when r.x->>'content' is not null then now() end
   from ${INROWS("parsed")} r join _cu c on c.t = 'parsed' and c.id = r.x->>'id' and c.cls = 'fix' where e.legacy_key = '${REF.rec}' || r.okey and e.sha256 = '';
 update admission.diagnoses e set total = (r.x->>'total')::numeric, tb_string = coalesce(r.x->>'tb_string', ''), alert = coalesce((r.x->>'alert')::boolean, false),
+    missing_terms = coalesce((r.x->>'missing')::boolean, false),
     extracted_json = coalesce(r.x->'details', '{}'), report_md = r.x->>'report'
   from ${INROWS("basis")} r join _cu c on c.t = 'basis' and c.id = r.x->>'id' and c.cls = 'fix' where e.legacy_key = '${REF.basis}' || (r.x->>'id') and e.advice_json is null;
 -- 7) 학교별 문항 설정(작업공간 B, 같은 학교×학년도가 이미 있으면 그 학교는 넣지 않음)

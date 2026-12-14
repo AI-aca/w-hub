@@ -13,7 +13,7 @@ export function questionTitle(q: Partial<IqQuestion>): string {
 export function parseQuestions(text: string): IqQuestion[] {
   let v: unknown;
   try { v = JSON.parse(String(text).trim().replace(/^```(json)?\n?/i, "").replace(/```$/i, "").trim()); } catch { v = null; }
-  if (!Array.isArray(v) || !v.length) fail("AI 응답을 질문 목록으로 읽지 못했습니다. 지시문의 출력 서식(JSON 배열)을 확인한 뒤 다시 해 주세요.", 502, "ai_failed");
+  if (!Array.isArray(v) || !v.length) fail("AI 응답을 질문 목록으로 읽지 못했습니다. 지시문의 출력 서식(질문 목록)을 확인한 뒤 다시 해 주세요.", 502, "ai_failed");
   const s = (x: unknown, n: number) => (x === null || x === undefined ? "" : String(x)).slice(0, n);
   return (v as unknown[]).slice(0, 200).map((o0) => {
     const o = (o0 && typeof o0 === "object" ? o0 : {}) as Record<string, unknown>;
