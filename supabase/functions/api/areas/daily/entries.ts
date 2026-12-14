@@ -4,6 +4,8 @@
 // 마감한 달·앞날·없는 날짜·칸 규칙(진단에 유형 등)은 DB 제약에 닿기 전에 쉬운 말로 거절한다(lib/daily_data.ts).
 // 지우기는 표시만(deleted_at). 잇기 규칙:
 //   · 등록으로 바꾼 가등록 줄은 지울 수 없다(이어진 등록 줄을 먼저 지움).
+//   · 가등록에서 바꾼 등록 줄의 날짜는 가등록한 날보다 앞으로 고칠 수 없다(dailyPreConvert 와 같은 규칙).
+// 구분을 진단 ↔ 그 밖(가등록 빼고)으로 바꿀 때는 금액도 같이 받아야 한다(진단비가 수강료로 남지 않게).
 //   · 가등록에서 바꾼 등록 줄을 지우면 그 가등록은 다시 '등록 대기'(잇기 칸 pre_id 는 기록으로 남지만 지운 줄은 세지 않음 — 0024 부분 unique 인덱스).
 //   · 지운 등록 줄을 되살릴 때 그 가등록에 살아 있는 다른 등록 줄이 있거나, 가등록 줄이 지워졌거나 '오지 않음'이면 거절
 //     (가등록 줄을 잠그고 봄 — 같은 순간의 '등록으로 바꾸기'와 엇갈려 인덱스 오류(500)가 나지 않게).
@@ -14,7 +16,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { Fail, fail, numIn } from "../../lib/util.ts";
 import {
   AREA, changeLog, dayIn, ENTRY_FIELDS, type EntryField, entryLock, entryOne, entryProblem, type EntryVals, FIELD_KO, fieldIn, kindSub,
-  MAX_PASTE, notFuture, openFor, type Row, settingsOf, studentOk, typeOf,
+  MAX_PASTE, notFuture, openFor, type Row, settingsOf, studentOk, TYPE_KO, typeOf,
 } from "../../lib/daily_data.ts";
 
 const valsOf = (r: Row): EntryVals => ({
@@ -95,11 +97,22 @@ export default [
       if (r.deleted) fail("지운 줄입니다. 되살린 뒤 고치세요.", 409, "deleted");
       const before = valsOf(r);
       const v: EntryVals = { ...before, ...(patch as Partial<EntryVals>) };
+      if (r.pre_id != null && v.day !== before.day) {
+        // 가등록에서 바꾼 등록 줄: 가등록한 날보다 앞으로 옮기지 않는다(dailyPreConvert 와 같은 규칙·같은 글 — PR #133 검수 낮음 2).
+        // 가등록 줄을 나눠 잠가(for share) 같은 순간 그 줄의 날짜 고침과 엇갈리지 않게 한다.
+        const [p] = await tx`select day::text as day from daily.entries where id = ${r.pre_id} and workspace_id = ${ws} for share`;
+        if (p && v.day < p.day) fail(`등록한 날(${v.day})이 가등록한 날(${p.day})보다 앞입니다.`);
+      }
       if ("type" in patch && v.type !== before.type) {
         if (r.kind === "pre" && v.type !== "pre" && await linkedIn(tx, id)) fail("등록으로 바꾼 가등록은 구분을 바꿀 수 없습니다. 이어진 등록 줄을 고치세요.", 409, "linked");
         if (r.pre_id != null && v.type !== "new" && v.type !== "re") fail("가등록에서 바꾼 등록 줄은 신규·재등록만 고를 수 있습니다.", 409, "linked");
+        // 진단 ↔ 그 밖(가등록 빼고)으로 바꿀 때 금액을 같이 보내지 않으면 거절: 진단비가 수강료로(또는 수강료가 진단비로) 남지 않게.
+        // 조용히 비우거나 0 으로 바꾸지 않고 무엇을 넣을지 알린다(PR #133 검수 낮음 1). 가등록으로 바꿀 때는 금액이 늘 빈칸이라 아래에서 비운다.
+        if (!("amount" in patch) && v.type !== "pre" && (before.type === "diag") !== (v.type === "diag")) {
+          if (v.type === "diag") fail(`진단으로 바꿀 때는 금액(진단비)도 함께 넣으세요. 기본 진단비는 ${st.diag_fee.toLocaleString()}원이고, 무료 진단이면 0을 넣습니다.`);
+          fail(`진단에서 ${TYPE_KO[v.type]}(으)로 바꿀 때는 금액도 함께 넣으세요. 진단비가 그대로 남지 않게, 금액이 없으면 0을 넣습니다.`);
+        }
         if (v.type === "diag" && !("course" in patch)) v.course = null; // 진단으로 바꾸면 유형 칸을 비움(화면이 잠그는 것과 같게)
-        if (v.type === "diag" && !("amount" in patch)) v.amount = null;
         if (v.type === "pre" && !("amount" in patch)) v.amount = null;
         if (v.type === "diag" || v.type === "pre") v.student_id = "student_id" in patch ? v.student_id : null;
       }

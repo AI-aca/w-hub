@@ -35,7 +35,7 @@ function methodsIn(v: unknown): string[] {
   if (!Array.isArray(v)) fail("비용 구분 목록이 올바르지 않습니다.");
   const out: string[] = [];
   for (const x of v as unknown[]) {
-    const s = textIn(x, 20, "비용 구분 이름").trim();
+    const s = textIn(x, 20, "비용 구분 이름", true);
     if (!s) continue;
     if (out.includes(s)) fail(`비용 구분 '${s}' 이(가) 두 번 있습니다.`);
     out.push(s);

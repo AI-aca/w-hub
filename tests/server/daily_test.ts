@@ -201,6 +201,59 @@ Deno.test({ name: "가등록: 등록으로 바꾸기(내용 옮김·이음) → 
   bad(await W("ed", "dailyPreConvert", { id: S.r02.id, ver: S.r02.ver, day: "2025-04-05" }), 400, "가등록 줄이 아님");
 }});
 
+Deno.test({ name: "구분 바꾸기(PR #133 검수 낮음 1): 진단↔그 밖으로 바꿀 때 금액을 안 보내면 거절(진단비가 수강료로 남지 않게)", ...opts, fn: async () => {
+  const dg = await add("ed", "2025-06-02", row("diag", null, "가상학생50"));
+  deepStrictEqual(dg.amount, 20000);
+  const e1 = bad(await W("ed", "dailyEntrySave", { id: dg.id, ver: dg.ver, values: { type: "new", course: "regular" } }), 400, "진단 → 신규, 금액 없음");
+  ok(/진단에서 신규\(으\)로 바꿀 때는 금액도 함께 넣으세요/.test(e1.error), e1.error);
+  deepStrictEqual(bad(await W("ed", "dailyEntrySave", { id: dg.id, ver: dg.ver, values: { type: "pause", course: "special" } }), 400, "진단 → 휴원").error.includes("휴원"), true);
+  deepStrictEqual({ ...(await sql`select kind, amount, ver from daily.entries where id = ${dg.id}`)[0] }, { kind: "diag", amount: 20000, ver: dg.ver }, "거절하면 그대로");
+  const nw = ok200(await W("ed", "dailyEntrySave", { id: dg.id, ver: dg.ver, values: { type: "new", course: "regular", amount: 300000 } })).row;
+  deepStrictEqual([nw.type, nw.course, nw.amount], ["new", "regular", 300000]);
+  const e2 = bad(await W("ed", "dailyEntrySave", { id: nw.id, ver: nw.ver, values: { type: "diag" } }), 400, "신규 → 진단, 금액 없음");
+  ok(/진단으로 바꿀 때는 금액\(진단비\)도 함께 넣으세요\. 기본 진단비는 20,000원/.test(e2.error), e2.error);
+  const back = ok200(await W("ed", "dailyEntrySave", { id: nw.id, ver: nw.ver, values: { type: "diag", amount: "" } })).row;
+  deepStrictEqual([back.type, back.course, back.amount], ["diag", null, 20000], "빈 금액을 보내면 기본 진단비");
+  const fr = ok200(await W("ed", "dailyEntrySave", { id: back.id, ver: back.ver, values: { type: "quit", course: "special", amount: 0 } })).row;
+  deepStrictEqual([fr.type, fr.amount], ["quit", 0], "0 을 보내면 0");
+  const pr = ok200(await W("ed", "dailyEntrySave", { id: fr.id, ver: fr.ver, values: { type: "pre" } })).row;
+  deepStrictEqual([pr.type, pr.amount], ["pre", null], "가등록으로는 금액 없이 바꿈(가등록은 금액 칸이 늘 비어 있음)");
+  const d2 = await add("ed", "2025-06-02", row("diag", null, "가상학생51"));
+  deepStrictEqual(ok200(await W("ed", "dailyEntrySave", { id: d2.id, ver: d2.ver, values: { memo: "가상 메모" } })).row.amount, 20000, "구분을 안 바꾸면 금액도 그대로");
+  const sameT = ok200(await W("ed", "dailyEntrySave", { id: d2.id, ver: d2.ver + 1, values: { type: "diag" } }));
+  ok(sameT.same === true, "같은 구분을 다시 보내면 바뀐 것 없음");
+}});
+
+Deno.test({ name: "가등록에서 바꾼 등록 줄의 날짜(PR #133 검수 낮음 2): 가등록한 날보다 앞으로 못 고침(바꾸기와 같은 규칙·같은 글)", ...opts, fn: async () => {
+  const p = await add("ed", "2025-06-10", row("pre", "regular", "가상학생52"));
+  const c = ok200(await W("ed", "dailyPreConvert", { id: p.id, ver: p.ver, day: "2025-06-12" })).row;
+  const e = bad(await W("ed", "dailyEntrySave", { id: c.id, ver: c.ver, values: { day: "2025-06-09" } }), 400, "가등록한 날보다 앞");
+  deepStrictEqual(e.error, "등록한 날(2025-06-09)이 가등록한 날(2025-06-10)보다 앞입니다.");
+  deepStrictEqual((await sql`select day::text as day from daily.entries where id = ${c.id}`)[0].day, "2025-06-12", "거절하면 그대로");
+  bad(await W("ed", "dailyEntrySave", { id: c.id, ver: c.ver, values: { day: "2025-05-30" } }), 400, "앞 달로도 못 감");
+  const same = ok200(await W("ed", "dailyEntrySave", { id: c.id, ver: c.ver, values: { day: "2025-06-10" } })).row;
+  deepStrictEqual([same.day, same.pre_id], ["2025-06-10", p.id], "가등록한 날과 같은 날은 됨");
+  const later = ok200(await W("ed", "dailyEntrySave", { id: same.id, ver: same.ver, values: { day: "2025-06-20" } })).row;
+  deepStrictEqual(later.day, "2025-06-20", "뒤 날은 됨");
+  const plain = await add("ed", "2025-06-10", row("new", "regular", "가상학생53"));
+  deepStrictEqual(ok200(await W("ed", "dailyEntrySave", { id: plain.id, ver: plain.ver, values: { day: "2025-06-01" } })).row.day, "2025-06-01", "가등록과 잇지 않은 줄은 날짜를 자유롭게");
+}});
+
+Deno.test({ name: "한 줄 칸의 탭·줄바꿈(PR #133 검수 낮음 3 · D-1 검수 B): 앞뒤는 다듬고, 가운데는 빈칸 하나 — 기록 칸은 여러 줄 그대로", ...opts, fn: async () => {
+  const t = await add("ed", "2025-06-03", row("new", "regular", "\t가상\n가운데\r\n", { school_name: "가상\t\t중", class_name: "가상반 \r\n C", memo: "가상 기록\n둘째 줄" }));
+  deepStrictEqual([t.student_name, t.school_name, t.class_name, t.memo], ["가상 가운데", "가상 중", "가상반 C", "가상 기록\n둘째 줄"]);
+  const u = ok200(await W("ed", "dailyEntrySave", { id: t.id, ver: t.ver, values: { student_name: "가상\t고친\n이름", school_name: "\n가상고\t" } })).row;
+  deepStrictEqual([u.student_name, u.school_name], ["가상 고친 이름", "가상고"], "고칠 때도 같음");
+  const tb = await add("ed", "2025-06-03", row("new", "regular", "가상탭\t", { school_name: "\n가상줄", class_name: "가상CR\r" }));
+  deepStrictEqual([tb.student_name, tb.school_name, tb.class_name], ["가상탭", "가상줄", "가상CR"], "앞뒤 탭·줄바꿈은 다듬음(D-1 검수 B)");
+  ok(/학생 이름을 넣으세요/.test(bad(await W("ed", "dailyEntrySave", { day: "2025-06-03", values: row("new", "regular", "\t\r\n ") }), 400).error), "탭·줄바꿈만 있는 이름은 빈 이름");
+  const ps = ok200(await W("ed", "dailyEntryPaste", { day: "2025-06-04", rows: [row("new", "regular", "가상\n붙인이름", { class_name: "가상\t반" })] }));
+  const pr = (await sql`select student_name, class_name from daily.entries where id = ${ps.ids[0]}`)[0];
+  deepStrictEqual([pr.student_name, pr.class_name], ["가상 붙인이름", "가상 반"], "붙여넣기도 같음");
+  const stored = await sql`select count(*)::int as n from daily.entries where workspace_id = ${WS} and deleted_at is null and (student_name ~ '[\t\r\n]' or school_name ~ '[\t\r\n]' or class_name ~ '[\t\r\n]')`;
+  deepStrictEqual(stored[0].n, 0, "DB 의 한 줄 칸에 탭·줄바꿈 없음");
+}});
+
 Deno.test({ name: "붙여넣기: 30줄 중 한 줄 틀림 → 0줄·틀린 줄 번호와 칸 / 모두 맞음 → 30줄", ...opts, fn: async () => {
   const rows = Array.from({ length: 30 }, (_, i) => row(["new", "re", "quit", "pause", "diag", "pre"][i % 6], i % 6 === 4 ? null : ["regular", "special", "separate"][i % 3], `가상붙임${i + 1}`));
   const wrong = rows.map((r, i) => (i === 16 ? { ...r, type: "diag", course: "regular", amount: null } : r));
@@ -250,6 +303,8 @@ Deno.test({ name: "기준값: 보정한 날 앞뒤 숫자 · 시작 기준값 �
   deepStrictEqual([st.settings.diag_fee, st.settings.expense_methods], [25000, ["법인카드", "가상현금"]]);
   deepStrictEqual((await add("ed", "2025-05-07", row("diag", null, "가상학생30"))).amount, 25000, "바꾼 진단비 기본 금액");
   ok(ok200(await W("ad", "dailySettingsSave", { ver: 0, diag_fee: 1 })).conflict, "설정 버전 충돌");
+  const st2 = ok200(await W("ad", "dailySettingsSave", { ver: st.settings.ver, expense_methods: ["법인카드", "가상현금", "가상\t다른\n카드"] }));
+  deepStrictEqual(st2.settings.expense_methods, ["법인카드", "가상현금", "가상 다른 카드"], "비용 구분 이름도 한 줄 칸(PR #133 검수 낮음 3)");
 }});
 
 Deno.test({ name: "다른 작업공간 줄은 번호를 알아도 못 읽고 못 고침(404)", ...opts, fn: async () => {

@@ -87,9 +87,13 @@ export async function settingsOf(tx: Tx, ws: string, lock = false): Promise<Sett
 }
 
 // ── 입력 검사 ────────────────────────────────────────────────────────────
-/** 글자 칸: 한도를 넘으면 자르지 않고 거절 */
-export function textIn(v: unknown, max: number, what: string): string {
-  const s = str(v, Infinity).normalize("NFC");
+/** 글자 칸: 한도를 넘으면 자르지 않고 거절. 앞뒤 공백·탭·줄바꿈은 다듬는다.
+ *  oneLine(학생 이름·학교·학급·비용 구분처럼 한 줄인 칸): 가운데의 탭·줄바꿈(앞뒤 빈칸 포함)을 빈칸 하나로 바꾼다
+ *  — 같은 이름 찾기·내보내기에서 다른 사람처럼 보이지 않게(PR #133 검수 낮음 3). 여러 줄 칸(기록 등)은 그대로.
+ *  공용 str(lib/util.ts)은 다른 영역도 쓰므로 여기서만 처리한다. */
+export function textIn(v: unknown, max: number, what: string, oneLine = false): string {
+  let s = str(v, Infinity).normalize("NFC");
+  if (oneLine) s = s.replace(/[ \t\r\n]*[\t\r\n][ \t\r\n]*/g, " ");
   const n = chars(s);
   if (n > max) fail(`${what}은(는) ${max}자까지입니다(지금 ${n}자).`);
   return s;
@@ -133,7 +137,7 @@ export function fieldIn(f: EntryField, v: unknown): EntryVals[EntryField] {
       return v as Course;
     }
     case "student_name": {
-      const s = textIn(v, 40, "학생 이름");
+      const s = textIn(v, 40, "학생 이름", true);
       if (!s) fail("학생 이름을 넣으세요.");
       return s;
     }
@@ -143,9 +147,9 @@ export function fieldIn(f: EntryField, v: unknown): EntryVals[EntryField] {
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(s)) fail("명부의 학생 번호가 올바르지 않습니다.");
       return s;
     }
-    case "school_name": return textIn(v, 40, "학교 이름");
+    case "school_name": return textIn(v, 40, "학교 이름", true);
     case "grade": return gradeIn(v);
-    case "class_name": return textIn(v, 60, "학급 이름");
+    case "class_name": return textIn(v, 60, "학급 이름", true);
     case "amount": return amountIn(v, MAX_AMOUNT);
     case "memo": return textIn(v, 300, "기록");
   }
