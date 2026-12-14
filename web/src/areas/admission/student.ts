@@ -15,6 +15,7 @@ import { jobCard, startDiag, uploadCard, watchJob } from "./upload";
 import { summaryCard } from "./summary";
 import { essayTabs } from "./essayedit";
 import { foStudentMain } from "./foreign_basis";
+import { failView, loadingView } from "./loading";
 import { jobBusy, openOriginal, showText } from "./recview";
 
 /** 학생 한 명 화면을 연다(다른 학생이면 상태를 비우고 새로 받음) — 채점 근거 탭(basis.ts)도 같이 씀 */
@@ -35,10 +36,9 @@ export function studentTabs(app: App, id: string) {
 
 export function studentMain(app: App, id: string): TemplateResult {
   openStudent(app, id);
-  if (D.err) return html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: "학생을 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${D.err}
-    <div style="margin-top:12px"><a class="btn" href=${href(app.ws, "admission")}>학생 목록으로</a></div></div></div></div>`;
+  if (D.err) return failView(app, "학생을 열 수 없습니다", D.err, () => { D.err = ""; void loadStudent(app, id); app.redraw(); });
   const d = D.data;
-  if (!d || d.student.id !== id) return html`<div class="loading">불러오는 중…</div>`;
+  if (!d || d.student.id !== id) return loadingView(app, id, "학생 화면");
   // 작업공간 B(외고·국제고, 7단계): 400점 진단 대신 160점 채점·점수 근거 카드 4장(foreign_basis.ts). 센터 칩 없음(센터 1곳)
   if (app.ws === "yonsei") return foStudentMain(app, id, studentTabs(app, id).map((t) => ({ key: t.key, label: t.label, href: t.href! })));
   if (d.job_id && D.job?.id !== d.job_id) watchJob(app, d.job_id);

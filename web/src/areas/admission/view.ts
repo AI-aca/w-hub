@@ -47,7 +47,8 @@ const MODES = new Set(["parent", "teacher", "admin"]);
 export function admissionView(app: App): View {
   // 입시는 작업공간 A(영재학교·과학고)와 B(외고·국제고, 7단계)만 — 그 밖은 공용 안내(까닭 + 갈 곳, 화면_기준 5-4)
   if (app.ws !== "weiz" && app.ws !== "yonsei") return { main: deniedMain({ kind: "soon", msg: "이 작업공간에는 입시 화면이 없습니다.", go: { href: href(app.ws, "home"), label: "홈으로 가기" } }) };
-  if (L.ws !== app.ws) Object.assign(L, { ws: app.ws, data: null, err: "", year: "", center: "", q: "", gate: "", stage: "", school: "", cls: "" });
+  // 작업공간을 바꾸면 앞 작업공간 목록 요청은 버리고(번호 올림) 바로 새로 부른다
+  if (L.ws !== app.ws) Object.assign(L, { ws: app.ws, data: null, err: "", year: "", center: "", q: "", gate: "", stage: "", school: "", cls: "", loading: false, seq: L.seq + 1 });
   if (!L.data && !L.loading && !L.err) void loadList(app);
   const sel = app.route.parts[0] ?? "";
   const p = app.route.parts;
@@ -187,11 +188,12 @@ function listMain(app: App, only = ""): TemplateResult {
   const all = base(), done = all.filter((r) => r.last), list = filtered(), target = L.data.target;
   const kpi = (k: string, v: number, s = "") => html`<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div>${s ? html`<div class="s">${s}</div>` : nothing}</div>`;
   const sci = L.view === "sci", es = L.view === "essay", iq = L.view === "iq";
-  if (es && (EL.ws !== app.ws || EL.done !== L.withDone || EL.seen !== E.loads || !EL.data) && !EL.loading && !EL.err) { EL.seen = E.loads; void loadEssayList(app, L.withDone); }
-  if (iq && (IL.ws !== app.ws || IL.done !== L.withDone || IL.seen !== Q.loads || !IL.data) && !IL.loading && !IL.err) { IL.seen = Q.loads; void loadIqList(app, L.withDone); }
+  // 자소서·예상질문 칸: 열쇠(작업공간·끝낸 학생 보기·불러온 횟수)가 바뀌면 앞 요청을 기다리지 않고 바로 부른다(열쇠는 부를 때 적음 — 같은 열쇠는 두 번 부르지 않음)
+  if (es && (EL.ws !== app.ws || EL.done !== L.withDone || EL.seen !== E.loads || (!EL.data && !EL.loading)) && !EL.err) { EL.seen = E.loads; void loadEssayList(app, L.withDone); }
+  if (iq && (IL.ws !== app.ws || IL.done !== L.withDone || IL.seen !== Q.loads || (!IL.data && !IL.loading)) && !IL.err) { IL.seen = Q.loads; void loadIqList(app, L.withDone); }
   // 작업공간 B(외고·국제고, 7단계): 칸·숫자·안내가 다르다(foreign_list.ts·foreign_pass.ts). [면접] 보기는 공통과제 상태도 받는다
   const fo = isFo(app.ws);
-  if (fo && iq && (AL.ws !== app.ws || AL.seen !== Q.loads || !AL.data) && !AL.loading && !AL.err) { AL.seen = Q.loads; void loadAsgList(app); }
+  if (fo && iq && (AL.ws !== app.ws || AL.seen !== Q.loads || (!AL.data && !AL.loading)) && !AL.err) { AL.seen = Q.loads; void loadAsgList(app); }
   const cols: Col<Row>[] = iq ? (fo ? foIqCols(app) : iqCols(app)) : es ? essayCols(app) : sci ? (fo ? foSciCols(app) : sciCols(app)) : fo ? foDiagCols(all) : [
     { key: "c", label: "센터", value: (r) => cn(app, r.center_id) },
     { key: "n", label: "학생 이름", value: (r) => label(r), cell: (r) => html`<b>${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing} ${jobChip(r)}` },

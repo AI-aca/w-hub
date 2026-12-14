@@ -1,0 +1,158 @@
+// 입시 학생 화면 불러오기(검수 Es150 — 자소서 [뷰어]·[편집] '무반응'): 앞 학생 요청이 늦거나 걸려도 다른 학생을 누르면 바로 그 학생 요청이 나가고 열린다.
+//   늦게 온 앞 응답은 지금 화면을 덮지 않는다. 실패·시간 넘김은 오류 글과 [다시 시도]. 누른 직후 '어느 학생의 무엇을 여는 중인지'가 보인다.
+//   자소서(편집·뷰어)·면접·채점 근거·학생 한 명 화면을 본다. 시험 DB 에 가상 학생 둘만 만든다(센터는 이름 대신 순서로 고름).
+import { mkdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { expect, test, type APIRequestContext, type Page, type Request, type Route } from "@playwright/test";
+import { loginAs, prepare, resetDb } from "./fixtures";
+import { audit } from "./uiux_audit";
+import { API, SIGN, WEB } from "./urls";
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(resetDb);
+const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/admission_loading`;
+const shot = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: true }); await page.mouse.move(1, 1); await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: true }); };
+const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
+type J = Record<string, any>;
+const S: J = {};
+const HOLD = 20_000;
+
+async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
+  const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
+  return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
+}
+async function call(rq: APIRequestContext, action: string, body: J = {}): Promise<J> {
+  const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: S.owner, ws: "weiz", ...body } })).json();
+  if (j.ok === false) throw new Error(`${action}: ${j.error}`);
+  return j;
+}
+async function open(page: Page, path: string) {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "owner@test.kr");
+  await page.goto(path);
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+}
+const body = (r: Request): J => { try { return JSON.parse(r.postData() ?? "{}"); } catch { return {}; } };
+/** 이 동작·이 값의 요청만 ms 동안 붙잡았다가 보낸다(앞 학생 요청이 늦는 경우) */
+async function hold(page: Page, action: string, match: (b: J) => boolean, ms = HOLD) {
+  await page.route((u) => u.href === API, async (r: Route) => {
+    const b = body(r.request());
+    if (b.action !== action || !match(b)) return r.fallback();
+    await new Promise((ok) => setTimeout(ok, ms));
+    await r.fallback().catch(() => {});
+  });
+}
+/** 이 동작·이 값의 요청이 나가기를 기다린다(1초 안) */
+const sent = (page: Page, action: string, match: (b: J) => boolean) =>
+  page.waitForRequest((r) => r.url() === API && body(r).action === action && match(body(r)), { timeout: 1_000 });
+const go = (page: Page, hash: string) => page.evaluate((h) => { location.hash = h; }, hash);
+
+test("준비: 입시 영역 켜기(시험 DB 만)·가상 학생 둘(입시 등록·지원학교)", async ({ request }) => {
+  sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`);
+  S.owner = await token(request, "owner@test.kr", "원장");
+  const cid = ((await call(request, "me")).centers as J[]).find((c) => c.workspace_id === "weiz").id; // 작업공간 A 의 첫 센터(이름은 쓰지 않음)
+  for (const [k, n] of [["A", "가상느림갑"], ["B", "가상느림을"]]) {
+    S[k] = (await call(request, "studentSave", { name: n, center_id: cid, school_name: "가상중학교" })).id;
+    await call(request, "studentTrackSave", { student_id: S[k], school_year: 2028 });
+  }
+  const rows = (await call(request, "admList")).rows as J[];
+  for (const k of ["A", "B"]) {
+    S["t" + k] = rows.find((r) => r.student_id === S[k]).track_id;
+    await call(request, "admProfileSave", { track_id: S["t" + k], ver: 0, target_school: "가상느림과고" });
+  }
+});
+
+test("자소서: 앞 학생 요청이 20초 걸려도 다른 학생 [뷰어]는 1초 안에 요청이 나가 열림 · 늦게 온 앞 응답이 덮지 않음 · 누른 직후 누구의 무엇인지 보임", async ({ page }) => {
+  test.setTimeout(90_000);
+  await open(page, "/#/weiz/admission");
+  await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "자소서" }).click();
+  await hold(page, "admEssayGet", (b) => b.track_id === S.tA);
+  const lateA = page.waitForResponse((r) => r.url() === API && body(r.request()).action === "admEssayGet" && body(r.request()).track_id === S.tA, { timeout: HOLD + 10_000 });
+  // 앞 학생(갑) [뷰어]: 요청이 붙잡혀 있는 동안 '가상느림갑 · 자소서 뷰어 불러오는 중…'(머리에 학생 이름)
+  await page.locator(".content table.t tbody tr", { hasText: "가상느림갑" }).getByRole("link", { name: "뷰어" }).click();
+  const ld = page.getByRole("status").filter({ hasText: "불러오는 중" });
+  await expect(ld).toContainText("가상느림갑 · 자소서 뷰어 불러오는 중…", { timeout: 1_000 });
+  await expect(page.locator(".head")).toContainText("가상느림갑");
+  await shot(page, "01_자소서_불러오는중_학생이름");
+  // 목록으로 → 다른 학생(을) [뷰어]: 앞 요청을 기다리지 않고 1초 안에 을 요청이 나감 → 열림
+  await page.goBack();
+  const reqB = sent(page, "admEssayGet", (b) => b.track_id === S.tB);
+  await page.locator(".content table.t tbody tr", { hasText: "가상느림을" }).getByRole("link", { name: "뷰어" }).click();
+  await reqB;
+  await expect(page.locator(".head")).toContainText("가상느림을", { timeout: 5_000 });
+  await expect(page.getByRole("button", { name: "인쇄·PDF로 저장" })).toBeVisible();
+  // 앞 학생 응답이 늦게 와도 을 화면 그대로
+  await lateA;
+  await page.waitForTimeout(300);
+  await expect(page.locator(".head")).toContainText("가상느림을");
+  await expect(page.locator(".head")).not.toContainText("가상느림갑");
+  await expect(page.getByRole("button", { name: "인쇄·PDF로 저장" })).toBeVisible();
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("자소서·면접·채점 근거·학생 화면: 실패 응답이면 끝없는 '불러오는 중' 대신 오류 글과 [다시 시도] → 누르면 열림", async ({ page }) => {
+  await open(page, "/#/weiz/admission");
+  let fail = true;
+  await page.route((u) => u.href === API, async (r: Route) => {
+    const b = body(r.request());
+    if (!fail || !["admEssayGet", "admIqGet", "admSciBasis", "admStudent"].includes(b.action)) return r.fallback();
+    await r.fulfill({ status: 500, json: { ok: false, error: "가상 서버 오류입니다." } });
+  });
+  for (const [hash, what] of [[`#/weiz/admission/${S.B}/essay/${S.tB}`, "자소서를 열 수 없습니다"], [`#/weiz/admission/${S.B}/interview/${S.tB}`, "예상질문을 열 수 없습니다"],
+    [`#/weiz/admission/${S.A}`, "학생을 열 수 없습니다"]] as const) {
+    fail = true;
+    await go(page, hash);
+    await expect(page.getByRole("alert")).toContainText("가상 서버 오류입니다.");
+    await expect(page.locator(".head")).toContainText(what);
+    if (what === "자소서를 열 수 없습니다") { await expect(page.getByRole("link", { name: "학생 목록으로" })).toBeVisible(); await shot(page, "02_자소서_실패_다시시도"); }
+    fail = false;
+    await page.getByRole("button", { name: "다시 시도" }).click();
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await expect(page.locator(".loading")).toHaveCount(0);
+    await expect(page.locator(".head")).toContainText(what === "학생을 열 수 없습니다" ? "가상느림갑" : "가상느림을");
+  }
+  // 채점 근거(학생 정보는 받아 둔 뒤): 실패 → [다시 시도]
+  fail = true;
+  await go(page, `#/weiz/admission/${S.A}/basis`);
+  await expect(page.getByRole("alert")).toContainText("가상 서버 오류입니다.");
+  fail = false;
+  await page.getByRole("button", { name: "다시 시도" }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.locator(".loading")).toHaveCount(0);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("면접·학생 화면: 앞 학생 요청이 걸려 있어도 다른 학생 요청이 1초 안에 나가고 열림", async ({ page }) => {
+  test.setTimeout(90_000);
+  await open(page, "/#/weiz/admission");
+  // 면접
+  await hold(page, "admIqGet", (b) => b.track_id === S.tA);
+  await go(page, `#/weiz/admission/${S.A}/interview/${S.tA}`);
+  await expect(page.getByRole("status").filter({ hasText: "면접 예상질문 불러오는 중…" })).toBeVisible({ timeout: 1_000 });
+  const iqB = sent(page, "admIqGet", (b) => b.track_id === S.tB);
+  await go(page, `#/weiz/admission/${S.B}/interview/${S.tB}`);
+  await iqB;
+  await expect(page.getByRole("tablist", { name: "예상질문 종류" })).toBeVisible({ timeout: 5_000 });
+  await expect(page.locator(".head")).toContainText("가상느림을");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  // 학생 한 명
+  await hold(page, "admStudent", (b) => b.student_id === S.A);
+  await go(page, "#/weiz/admission");
+  await expect(page.locator(".loading")).toHaveCount(0);
+  await go(page, `#/weiz/admission/${S.A}`);
+  await expect(page.getByRole("status").filter({ hasText: "가상느림갑 · 학생 화면 불러오는 중…" })).toBeVisible({ timeout: 1_000 });
+  await shot(page, "03_학생화면_불러오는중");
+  const stB = sent(page, "admStudent", (b) => b.student_id === S.B);
+  await go(page, `#/weiz/admission/${S.B}`);
+  await stB;
+  await expect(page.locator(".head").getByRole("tab", { name: "생기부 진단" })).toBeVisible({ timeout: 5_000 });
+  await expect(page.locator(".head")).toContainText("가상느림을");
+  await clean(page);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+async function clean(page: Page) {
+  const f = (await audit(page)).findings;
+  expect(f.map((x) => `${x.rule} ${x.sig} ${x.sample}`), "화면 기준 위반").toEqual([]);
+}

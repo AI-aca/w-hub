@@ -13,20 +13,20 @@ import { head } from "../../shell/layout";
 import { label, sch } from "./state";
 import { essayTabs } from "./essayedit";
 import { iqFileName, printAs } from "./print";
-import { annotsOf, answered, answerOf, IQ_KO, type IqKind, type IqQ, load, open, Q, reset, setOf, start } from "./iqstate";
+import { annotsOf, answered, answerOf, IQ_KO, type IqKind, type IqQ, load, open, Q, reset, retry, setOf, start } from "./iqstate";
+import { failView, loadingView } from "./loading";
 import { annotSave, answerBox, notesCard } from "./iqannot";
 import "./iq.css";
 import { UNASSIGNED } from "./fowords";
 import { asgTeacherCard } from "./assignments";
 
 export function iqMain(app: App, sid: string, tid: number): TemplateResult {
-  if ((Q.tid !== tid || (!Q.data && !Q.err)) && !Q.loading) void load(app, tid);
+  // 앞 학생 요청을 기다리지 않는다(불러오는 열쇠 = 등록 번호, 검수 Es150)
+  if ((Q.tid !== tid || (!Q.data && !Q.err)) && Q.loadingTid !== tid) void load(app, tid);
   const d = Q.data;
-  const bad = (msg: string) => html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: "예상질문을 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${msg}
-    <div style="margin-top:12px"><a class="btn" href=${href(app.ws, "admission")}>학생 목록으로</a></div></div></div></div>`;
-  if (Q.err && Q.tid === tid) return bad(Q.err);
-  if (!d || d.track_id !== tid) return html`<div class="loading">불러오는 중…</div>`;
-  if (d.student.id !== sid) return bad("주소의 학생과 입시 등록이 서로 맞지 않습니다. 학생 목록에서 다시 열어 주세요.");
+  if (Q.err && Q.tid === tid) return failView(app, "예상질문을 열 수 없습니다", Q.err, () => retry(app, tid));
+  if (!d || d.track_id !== tid) return loadingView(app, sid, "면접 예상질문", tid);
+  if (d.student.id !== sid) return failView(app, "예상질문을 열 수 없습니다", "주소의 학생과 입시 등록이 서로 맞지 않습니다. 학생 목록에서 다시 열어 주세요.");
   const k = Q.kind, s = setOf(k), qs = s?.questions ?? [];
   const sel = qs.find((q) => q.title === Q.sel) ?? qs[0];
   return html`${head({
