@@ -1,7 +1,7 @@
-// [홈페이지로 보내기](항목 99) 화면 시험: 기출 분석 › 문항 리포트 · 내신 › 우수자 이미지.
+// [홈페이지로 보내기](항목 99) 화면 시험: 기출 분석 › 문항 리포트 · 내신 › 우수자 이미지 탭의 명단 보내기(그림 보내기는 그만둠, 2026-12-14).
 //   단추는 작업공간 A 의 관리 권한만 보인다(입력 권한은 안 보임). 주 단추(.btn.pri)는 화면마다 하나 그대로.
 //   리포트: 확인 창(요약·안내) → 시험 서버는 홈페이지 설정이 없어 503 안내 → 서버 응답을 흉내 내(page.route) 완료·중복 안내.
-//   우수자: 실제 이름 확인을 켜도 보내는 그림은 가명(화면 밖 무대의 글자로 확인) · 미리 보기 · 동의 체크 전 [보내기] 막힘 → 체크 뒤 보냄(보낸 칸 확인).
+//   우수자 명단: 실제 이름 확인을 켜도 미리 보기는 가린 이름 · 동의 체크 전 [보내기] 막힘 → 체크 뒤 보냄(보낸 칸 확인). 그림 보내기 단추는 없다.
 //   1440·390px 모두 창이 화면 안에 든다. 센터는 이름을 적지 않고 me 의 첫 센터(번호)로 고른다.
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
@@ -203,82 +203,34 @@ test("우수자 명단(관리 권한): 실제 이름을 켜도 가린 이름 미
   expect(sent.at(-1)).toMatchObject({ cut: 100, groups: ["중2"] });
 });
 
-test("우수자 이미지(관리 권한): 실제 이름을 켜도 가명 그림 · 미리 보기 · 동의 전 막힘 · 보냄, 1440·390px", async ({ page }) => {
+test("우수자(관리 권한): 홈페이지로는 명단 단추만(그림 보내기 단추 없음, 그만둔 유형) · [이미지로 저장] 그대로 · 받는 쪽이 막으면 어느 묶음 몇째 줄인지 안내, 1440px", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openHonor(page, "hp-adm@test.kr");
-  const main = page.locator(".main"), bar = main.locator(".nr-bar"), btn = bar.getByRole("button", { name: "홈페이지로 보내기" });
-  await main.getByLabel("실제 이름 확인").check();
-  await expect(main.locator(".hof")).toContainText("푸른솔");
+  const main = page.locator(".main"), bar = main.locator(".nr-bar");
+  await expect(bar.getByRole("button", { name: "명단으로 홈페이지 보내기" })).toBeEnabled();
+  await expect(bar.getByRole("button", { name: "홈페이지로 보내기", exact: true })).toHaveCount(0);
+  await expect(bar.getByRole("button", { name: "이미지로 저장" })).toBeEnabled();
   await expect(bar.locator(".btn.pri")).toHaveCount(1);
-  await expect(btn).not.toHaveClass(/pri/);
-  await shot(page, "hp_06_우수자_단추_1440");
-  // 화면 밖 무대(.nr-off)에 그린 글자를 모은다 — 보내는 그림이 가명인지
-  await page.evaluate(() => {
-    const w = window as unknown as { __off: string[] };
-    w.__off = [];
-    new MutationObserver(() => { for (const el of document.querySelectorAll(".nr-off")) if (el.textContent) w.__off.push(el.textContent); })
-      .observe(document.body, { childList: true, subtree: true, characterData: true });
+  await shot(page, "hp_06_우수자_명단단추만_1440");
+  // 서버가 받는 쪽 422 를 묶음·줄·칸·규칙 안내로 바꿔 돌려준다(서버 시험 명단 ⑤) — 화면은 그 글을 그대로 창 안 경고로 보여 준다
+  const why = "홈페이지 검사에 걸려 받지 않았습니다 (guard_blocked). 걸린 곳: 고등 묶음 1번째 줄 학교 — 학교 이름 꼴이 아님(bad_row_school_form). 해당 내용을 고친 뒤 다시 보내 주세요.";
+  await page.route(API, async (r: Route) => {
+    const b = r.request().method() === "POST" ? r.request().postDataJSON() as J : null;
+    if (b?.action !== "naesinPushHonorsList") return r.fallback();
+    await r.fulfill({ status: 502, contentType: "application/json", headers: { "Access-Control-Allow-Origin": WEB }, body: JSON.stringify({ ok: false, error: why, code: "homepage_rejected" }) });
   });
-  const sent = await fakeAction(page, "naesinPushHonors", () => ({ deduplicated: false, post_id: "h-1", review_url: null }));
-  await btn.click();
+  await bar.getByRole("button", { name: "명단으로 홈페이지 보내기" }).click();
   const dlg = page.locator("dialog[open]");
-  const img = dlg.getByRole("img", { name: "보낼 이미지 미리 보기(가명)" });
-  await expect(img).toBeVisible({ timeout: 20_000 });
-  expect(await img.getAttribute("src")).toMatch(/^data:image\/(webp|png|jpeg);base64,/);
-  const off = (await page.evaluate(() => (window as unknown as { __off: string[] }).__off)).join(" ");
-  expect(off).toContain("푸O솔");
-  expect(off).not.toContain("푸른솔");
-  await expect(dlg).toContainText("센터 전체");
-  await expect(dlg).toContainText("3명");
-  await expect(dlg).toContainText("/ 최대 5 MB");
-  const send = dlg.getByRole("button", { name: "보내기", exact: true });
-  await expect(send).toBeDisabled();
-  await fits(page);
-  await shot(page, "hp_07_우수자_가명미리보기_1440");
-  await dlg.getByRole("textbox").fill("우수자 축하");
-  await dlg.getByRole("checkbox").check();
-  await expect(send).toBeEnabled();
-  await send.click();
-  await expect(dlg).toContainText("홈페이지 검토 대기로 보냈습니다.");
-  await expect(dlg.getByRole("link")).toHaveCount(0);
-  const b = sent.at(-1)!;
-  expect(b).toMatchObject({ center_id: S.cid, school_year: year, semester: 1, period: "중간", subject: "수학", school_name: "센터 전체", grade: "전체", caption: "우수자 축하", consent_checked: true });
-  expect(["image/webp", "image/png", "image/jpeg"]).toContain(b.image.mime);
-  expect(b.image.data_base64.length).toBeGreaterThan(100);
-  await shot(page, "hp_08_우수자_보냄_1440");
-  await dlg.getByRole("button", { name: "닫기", exact: true }).last().click();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await btn.click();
-  await expect(page.locator("dialog[open]").getByRole("img", { name: "보낼 이미지 미리 보기(가명)" })).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator("dialog[open]").getByRole("button", { name: "보내기", exact: true })).toBeDisabled();
-  await fits(page);
-  await shot(page, "hp_09_우수자_가명미리보기_390");
-});
-
-test("우수자 이미지(학생 600명): 여러 쪽이면 보낼 쪽을 고르고, 그 쪽 인원·표기로 보냄", async ({ page, request }) => {
-  const ex = (await call(request, S.owner, "naesinExamEnsure", { center_id: S.cid, school_year: year, semester: 1, period: "기말", subject: "수학" })).id;
-  sql(`insert into assess.attempts (assessment_id, taker_name, taker_no, center_id, school_id, grade_at, score, status, source)
-    select ${ex}, '많은' || i, 0, ${S.cid}, (select id from org.schools where name = case when i > 560 then '홈가중' else '홈가고' end), case when i > 560 then '중2' else '고1' end, 90 + (i % 11), '정상', 'legacy'
-    from generate_series(1, 600) i`);
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await openHonor(page, "hp-adm@test.kr");
-  await page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 기말" }).click();
-  await expect(page.locator(".main .chip", { hasText: "600명" })).toBeVisible();
-  const sent = await fakeAction(page, "naesinPushHonors", () => ({ deduplicated: false, post_id: "h-2", review_url: null }));
-  await page.locator(".main .nr-bar").getByRole("button", { name: "홈페이지로 보내기" }).click();
-  const pick = page.locator("dialog[open]");
-  await expect(pick.getByRole("heading", { name: "보낼 쪽 고르기" })).toBeVisible({ timeout: 30_000 });
-  const pages = pick.getByRole("button", { name: /^\d+쪽 \(\d+명\)$/ });
-  expect(await pages.count()).toBeGreaterThan(1);
-  await shot(page, "hp_10_우수자_쪽고르기_1440");
-  const last = (await pages.last().textContent())!, n = Number(/\((\d+)명\)/.exec(last)![1]);
-  await pages.last().click();
-  const dlg = page.locator("dialog[open]");
-  await expect(dlg.getByRole("img", { name: "보낼 이미지 미리 보기(가명)" })).toBeVisible({ timeout: 30_000 });
-  await expect(dlg).toContainText(`${n}명`);
   await dlg.getByRole("checkbox").check();
   await dlg.getByRole("button", { name: "보내기", exact: true }).click();
-  await expect(dlg).toContainText("홈페이지 검토 대기로 보냈습니다.");
-  // 마지막 쪽은 맨 끝 묶음(고등, 학교 하나)만: 학교 이름 그대로, 학년은 고1 하나
-  expect(sent.at(-1)).toMatchObject({ period: "기말", school_name: "홈가고", grade: "고1" });
+  await expect(dlg.getByRole("alert")).toHaveText(why);
+  await fits(page);
+  await shot(page, "hp_07_우수자명단_막힘안내_1440");
+  // 옛 화면이 그림 보내기를 불러도 서버가 410 으로 명단 보내기를 안내(아무것도 보내지 않음)
+  const r = await page.evaluate(async ([api, cid]) => {
+    const tk = localStorage.getItem("whub_token") ?? "";
+    const res = await fetch(api as string, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "naesinPushHonors", token: tk, ws: "weiz", center_id: cid }) });
+    return { status: res.status, j: await res.json() };
+  }, [API, S.cid]);
+  expect([r.status, r.j.code]).toEqual([410, "kind_retired"]);
 });
