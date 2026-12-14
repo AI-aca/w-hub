@@ -45,6 +45,14 @@ const tbRaw = (obj: unknown, s: Sem): TbGrade => {
 };
 const TB_ORDER: [Sem, "국어" | "사회"][] = [["3-2", "국어"], ["3-2", "사회"], ["3-1", "국어"], ["3-1", "사회"], ["2-2", "국어"], ["2-2", "사회"], ["2-1", "국어"], ["2-1", "사회"]];
 
+/** 성적 누락(원본 backend_logic.js 642~649 보고서 머리 경고): 영어·국어·사회 성적의 칸 이름에 2-1·2-2·3-1 중 하나라도 없으면 참.
+ *  원본과 같게 칸 이름만 본다(값이 비었거나 A~E 밖이어도 칸 이름이 있으면 "있음"). 점수는 빈 학기를 채워 계산된다. 저장은 diagnoses.missing_terms.
+ *  쓰는 곳: 새 AI 채점(admission_foai.ts foScore — AI 응답) · 옛 채점 옮기기(tools/migrate/jobs/ysie_derive.ts basisOf — 옛 근거 JSON) */
+export function missingTerms(raw: unknown): boolean {
+  const o = rec(raw), keys = ["englishGrades", "koreanGrades", "socialGrades"].map((k) => Object.keys(rec(o[k])));
+  return ["2-1", "2-2", "3-1"].some((t) => keys.some((ks) => !ks.includes(t)));
+}
+
 export type ForeignScore = { final: number; englishScore: number; deduction: number; tbSequence: TbItem[]; alert: boolean };
 
 /** 160점 = 영어 4학기(A40·B36·C32·D28·E24, 빈 학기 채움) - 출결 감점 min(4, (결석 + ⌊(지각+조퇴+결과)/3⌋) × 0.4) */

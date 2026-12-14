@@ -204,7 +204,7 @@ Deno.test({ name: "생기부 기반 만들기 ↔ 생기부 숨기기 동시(품
 Deno.test({ name: "AI 실패·끊김: 질문 목록이 아니면 실패(앞 질문 그대로·기록에 글 없음) · 7분 넘게 소식 없으면 실패 · 늦은 결과는 버림", ...opts, fn: async () => {
   AI.reply = "가상 엉뚱한 답";
   const jf = await waitJob(ok200(await W(T.ad, "admIqAi", { track_id: K.A, kind: "ps", req: "f1", redo: true })).job_id);
-  eq([jf.status, /JSON 배열/.test(jf.error)], ["failed", true]);
+  eq([jf.status, /출력 서식\(질문 목록\)/.test(jf.error), /JSON/.test(jf.error)], ["failed", true, false]);
   eq((await get()).sets.find((s: J) => s.kind === "ps").questions.length, 2, "앞 질문 그대로");
   AI.reply = JSON.stringify([{ ...QS[0], subTitle: "가상 늦은 결과" }]);
   let open!: () => void;

@@ -4,6 +4,7 @@
 //   (다) 다른 센터 선생님: 두 영역 관리 + 학생 명부 입력 권한이지만 센터 범위가 다른 센터 → 이 센터 자료는 읽기·쓰기 모두 403/404
 //   (라) 다른 작업공간 계정: 다른 작업공간의 관리자 → 이 작업공간으로 부르면 403, 자기 작업공간 이름으로 이 센터 번호를 넣어도 403/404
 //   대조(통제): 이 센터만 맡은 관리자는 같은 요청이 200 이어야 한다(요청 모양이 맞아서 막힌 것이 권한 때문임을 보임).
+//   단, 그만둔 동작(naesinPushHonors — 우수자 그림 보내기, 2026-12-14)은 대조 계정도 410 kind_retired 여야 한다(권한 막기는 위와 같음).
 // 막혀야 하는 호출을 모두 부른 앞뒤로 내신·분석·학교·센터 표 전체의 지문(md5)을 견줘, 막힌 호출이 아무것도 바꾸지 않았음을 본다.
 // 센터 자료가 없는 동작(처음 화면·선택 목록·존칭 검사)은 설계상 열려 있으므로, 응답에 이 센터의 자료(표지 글자·센터 번호)가 섞이지 않는지 본다(C2).
 // 끝에 동작 × 계정 표를 출력한다. 로컬 Postgres(db_reset 후), 주소는 SUPABASE_DB_URL.
@@ -49,7 +50,7 @@ const S: J = {}; // 만든 자료 번호
 const key = (o: J = {}) => ({ school_id: S.school, school_year: Y, subject: "수학", grade: 2, semester: 1, period: "중간", ...o });
 
 /** 동작 하나: 필요한 단계, 범위(center = 이 센터 자료 · ws = 작업공간 공통 선택 목록 · none = 센터 자료 없음), 요청 모양(부를 때 만듦) */
-interface Spec { name: string; need: "viewer" | "editor" | "admin"; scope: "center" | "ws" | "none"; body: () => J | Promise<J>; ctl?: string }
+interface Spec { name: string; need: "viewer" | "editor" | "admin"; scope: "center" | "ws" | "none"; body: () => J | Promise<J>; ctl?: string; retired?: boolean }
 const latest = async (action: string, id: number) => ((ok200(await W("owner", action, { id }))).rows as J[])[0].id as number;
 const SPECS: Spec[] = [
   { name: "naesinBoot", need: "viewer", scope: "none", body: () => ({ area: "scores_naesin" }) },
@@ -91,7 +92,8 @@ const SPECS: Spec[] = [
   { name: "anaSave", need: "editor", scope: "center", body: async () => ({ ...key(), base: (await sheetNow()).paper.ver, force: true, comment: "통제 저장", questions: [{ no: "1", form: "객관식", content: "통제 문항" }] }) },
   { name: "anaRestore", need: "editor", scope: "center", body: async () => ({ ...key(), base: (await sheetNow()).paper.ver }) },
   { name: "anaPushHomepage", need: "admin", scope: "center", body: () => key() },
-  { name: "naesinPushHonors", need: "admin", scope: "center", body: () => ({ center_id: C.A, school_year: Y, semester: 1, period: "중간", subject: "수학", school_name: "센터 전체", grade: "전체",
+  // 우수자 그림 보내기는 그만둔 유형(2026-12-14): 권한·센터 범위는 그대로 막고, 대조 계정은 200 대신 410 kind_retired(아무것도 보내지 않음)
+  { name: "naesinPushHonors", need: "admin", scope: "center", retired: true, body: () => ({ center_id: C.A, school_year: Y, semester: 1, period: "중간", subject: "수학", school_name: "센터 전체", grade: "전체",
     caption: "", consent_checked: true, image: { mime: "image/png", data_base64: btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13)) } }) },
   { name: "naesinPushHonorsList", need: "admin", scope: "center", body: () => ({ center_id: C.A, school_year: Y, semester: 1, period: "기말", subject: "수학", cut: 90,
     groups: ["중1", "중2", "중3", "고등"], caption: "", consent_checked: true }) },
@@ -230,8 +232,8 @@ Deno.test({ name: "열람만 있는 선생님의 읽기, 대조 계정(이 센�
       if (r.status !== 200) bad.push(`${s.name} × 열람: ${r.status} ${JSON.stringify(r.json).slice(0, 160)}`);
     }
     const r = await W(s.ctl ?? "ctl", s.name, await s.body());
-    put(s.name, "ctl", `${r.status}${r.json.conflict ? " (충돌 안내)" : ""}${s.ctl ? " (원장)" : ""}`);
-    if (r.status !== 200) bad.push(`${s.name} × 대조: ${r.status} ${JSON.stringify(r.json).slice(0, 160)}`);
+    put(s.name, "ctl", `${r.status}${r.json.conflict ? " (충돌 안내)" : ""}${s.ctl ? " (원장)" : ""}${s.retired ? ` ${r.json.code}(그만둔 유형)` : ""}`);
+    if (s.retired ? r.status !== 410 || r.json.code !== "kind_retired" : r.status !== 200) bad.push(`${s.name} × 대조: ${r.status} ${JSON.stringify(r.json).slice(0, 160)}`);
   }
   deepStrictEqual(bad, []);
 }});

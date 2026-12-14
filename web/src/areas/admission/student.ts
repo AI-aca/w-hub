@@ -6,7 +6,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { href } from "../../shared/core/route";
-import { ask, dtcell, errMsg, openDialog, toast, ymdhm } from "../../shared/ui/ui";
+import { ask, dtcell, errMsg, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -15,6 +15,7 @@ import { jobCard, startDiag, uploadCard, watchJob } from "./upload";
 import { summaryCard } from "./summary";
 import { essayTabs } from "./essayedit";
 import { foStudentMain } from "./foreign_basis";
+import { jobBusy, openOriginal, showText } from "./recview";
 
 /** 학생 한 명 화면을 연다(다른 학생이면 상태를 비우고 새로 받음) — 채점 근거 탭(basis.ts)도 같이 씀 */
 export function openStudent(app: App, id: string): void {
@@ -31,9 +32,6 @@ export function studentTabs(app: App, id: string) {
   return app.ws === "yonsei" ? [{ key: "record", label: "생기부 채점", href: href(app.ws, "admission", id) }]
     : [{ key: "record", label: "생기부 진단", href: href(app.ws, "admission", id) }, { key: "basis", label: "채점 근거", href: href(app.ws, "admission", id, "basis") }];
 }
-
-/** 끝나지 않은 작업이 있는지(멈춤·끝남이면 다시 진단·올리기를 할 수 있음) */
-const jobBusy = () => !!D.job && !["done", "failed", "stopped"].includes(D.job.status);
 
 export function studentMain(app: App, id: string): TemplateResult {
   openStudent(app, id);
@@ -173,21 +171,5 @@ function hiddenCard(app: App, sid: string, n: number): TemplateResult {
         <td style="text-align:right"><button class="btn sm" aria-label=${`${ymdhm(a.created_at)} 진단 다시 보이기`} @click=${() => setHidden(app, "admDiagHide", { diagnosis_id: a.id }, false)}>다시 보이기</button></td></tr>`)}
       ${H.data.files.length + H.data.diagnoses.length ? nothing : html`<tr><td colspan="5" class="empty">숨긴 것이 없습니다.</td></tr>`}
     </tbody></table></div>`}</div>`;
-}
-
-/** 원본 PDF: 서버가 10분짜리 주소를 만들면 새 창으로 연다(창은 누르는 순간 먼저 열어 막힘을 피한다) */
-async function openOriginal(f: FileRow): Promise<void> {
-  const w = window.open("", "_blank");
-  try {
-    const r = await api<{ url: string }>("admRecordUrl", { record_file_id: f.id });
-    if (w) { w.opener = null; w.location.href = r.url; } else toast("새 창이 막혀 있습니다. 브라우저의 팝업 허용을 켜 주세요.", "bad");
-  } catch (e) { w?.close(); toast(errMsg(e), "bad"); }
-}
-
-async function showText(f: FileRow): Promise<void> {
-  try {
-    const r = await api<{ text: string; file_name: string }>("admRecordText", { record_file_id: f.id });
-    openDialog(`바꾼 글자 — ${r.file_name}`, () => html`<div class="db"><pre style="white-space:pre-wrap;font-size:13px;line-height:1.5;font-family:inherit;max-height:70vh;overflow:auto;margin:0">${r.text}</pre></div>`);
-  } catch (e) { toast(errMsg(e), "bad"); }
 }
 

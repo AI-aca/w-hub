@@ -3,8 +3,8 @@
 //   센터 이름은 모두 가명(달빛·물빛·별빛). 실행: cd tests/server && deno test -A homepage_push_lib_test.ts
 import { deepStrictEqual as assertEquals, ok as assert, rejects as assertRejects, throws as assertThrows } from "node:assert";
 import {
-  assertNoPii, buildAnalysisPayload, buildHonorsListPayload, buildHonorsPayload, type HomepageConfig, IMAGE_MAX, loadHomepageConfig, postToHomepage, PushFail,
-  resolveCenterCode, safeHttpUrl, signHomepageRequest, validateHonorsImage, writePushAudit,
+  assertNoPii, buildAnalysisPayload, buildHonorsListPayload, type HomepageConfig, loadHomepageConfig, postToHomepage, PushFail,
+  resolveCenterCode, round2, safeHttpUrl, signHomepageRequest, writePushAudit,
 } from "../../supabase/functions/api/lib/homepage_push.ts";
 import { maskName } from "../../supabase/functions/api/lib/naesin_calc.ts";
 import { Fail } from "../../supabase/functions/api/lib/util.ts";
@@ -17,10 +17,6 @@ const PORT = testPort("WHUB_TEST_HOMEPAGE_PORT", 8096);
 const SECRET = "test-secret-0123456789abcdef0123456789abcdef";
 const failOf = (fn: () => unknown): Fail => { try { fn(); } catch (e) { if (e instanceof Fail) return e; throw e; } throw new Error("실패하지 않음"); };
 async function failOfAsync(p: Promise<unknown>): Promise<Fail> { try { await p; } catch (e) { if (e instanceof Fail) return e; throw e; } throw new Error("실패하지 않음"); }
-const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
-const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 1, 2, 3]);
-const WEBP = new Uint8Array([...new TextEncoder().encode("RIFF"), 8, 0, 0, 0, ...new TextEncoder().encode("WEBPVP8 ")]);
-const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
 
 function q(p: Partial<Question>): Question { return { ...blankQ(), ...p }; }
 const QS = [
@@ -33,10 +29,6 @@ const PAPER = { id: 41, ver: 3, school_year: 2026, subject: "수학", grade: 2, 
 const codes = (k: string) => (k === "difficulty" ? ["최상", "상", "중", "하"] : []);
 const analysisIn = (over: Partial<typeof PAPER> = {}) => ({
   ws: "ws_a", centerCode: "songdo" as const, paper: { ...PAPER, ...over }, school: { name: "가람중", level: "중" }, layout: "basic", questions: QS, codes,
-});
-const honorsIn = (over: Record<string, unknown> = {}) => ({
-  ws: "ws_a", centerCode: "cheongna" as const, year: 2026, semester: 1, period: "기말", subject: "과학", school_name: "센터 전체", grade: "전체",
-  caption: "2026학년도 1학기 기말고사 과학 우수자", consent_checked: true, image: { mime: "image/png", data_base64: b64(PNG) }, ...over,
 });
 
 Deno.test("① 정상 전송: 서명·멱등 키·허용 칸만·같은 키는 deduplicated", async () => {
@@ -63,12 +55,6 @@ Deno.test("① 정상 전송: 서명·멱등 키·허용 칸만·같은 키는 d
     assertEquals([r2.deduplicated, r2.post_id], [true, r1.post_id]);
     const r3 = await postToHomepage(cfg, await buildAnalysisPayload(analysisIn({ ver: 4 })));
     assertEquals(r3.deduplicated, false);
-    // 우수자 그림도 같은 길로
-    const h = await buildHonorsPayload(honorsIn());
-    assert(/^whub:honors:ws_a:cheongna:2026:1:final:science:[0-9a-f]{16}$/.test(h.idempotency_key));
-    assertEquals((await postToHomepage(cfg, h)).deduplicated, false);
-    assertEquals((await postToHomepage(cfg, await buildHonorsPayload(honorsIn()))).deduplicated, true);
-    assertEquals((await postToHomepage(cfg, await buildHonorsPayload(honorsIn({ caption: "다른 설명" })))).deduplicated, false);
     // 비밀값이 틀리면 받는 쪽이 거절 → 502
     const bad = await failOfAsync(postToHomepage({ ...cfg, secret: "wrong" }, p));
     assertEquals([bad.status, bad.code], [502, "homepage_rejected"]);
@@ -92,36 +78,17 @@ Deno.test("② 센터 코드: 번호 · 이름 · 옛 이름 · 괄호 꼴 · �
   }
 });
 
-Deno.test("③ 개인정보 3종(전화·이메일·주민번호)은 400 pii_detected, 그림 자료 칸은 보지 않음", async () => {
+Deno.test("③ 개인정보 3종(전화·이메일·주민번호)은 400 pii_detected", async () => {
   for (const s of ["연락 010-1111-2222", "문의 +82 10 0000 1234", "메일 someone@example.com", "번호 000101-3000000"]) {
     const f = failOf(() => assertNoPii({ title: "제목", analysis: { overview: s } }));
     assertEquals([f.status, f.code], [400, "pii_detected"]);
     assert(!f.message.includes(s.split(" ")[1]), "찾은 값이 오류 글에 나오지 않음");
   }
-  assertNoPii({ title: "2026학년도 1학기", analysis: { overview: "총 25문항, 상위 난이도 32%" }, image: { data_base64: "010111122220" } });
+  assertNoPii({ title: "2026학년도 1학기", analysis: { overview: "총 25문항, 상위 난이도 32%" } });
   const f = await failOfAsync(buildAnalysisPayload(analysisIn({ comment: "문의는 010-1111-2222 로" })));
   assertEquals(f.code, "pii_detected");
-  const g = await failOfAsync(buildHonorsPayload(honorsIn({ caption: "someone@example.com" })));
+  const g = await failOfAsync(buildHonorsListPayload(listIn({ caption: "someone@example.com" })));
   assertEquals(g.code, "pii_detected");
-});
-
-Deno.test("④ 우수자 그림: 동의 없음·형식·크기·머리 바이트 400", () => {
-  const ok = { mime: "image/png", data_base64: b64(PNG) };
-  for (const c of [false, "true", 1, undefined]) assertEquals(failOf(() => validateHonorsImage(ok, c)).code, "consent_required");
-  assertEquals(validateHonorsImage({ mime: "image/webp", data_base64: b64(WEBP) }, true).mime, "image/webp");
-  assertEquals(validateHonorsImage({ mime: "image/jpeg", data_base64: b64(JPEG) }, true).bytes.length, JPEG.length);
-  assertEquals(failOf(() => validateHonorsImage({ mime: "image/gif", data_base64: b64(PNG) }, true)).code, "bad_image");
-  assertEquals(failOf(() => validateHonorsImage({ mime: "image/webp", data_base64: b64(PNG) }, true)).code, "bad_image");
-  assertEquals(failOf(() => validateHonorsImage({ mime: "image/png", data_base64: b64(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9])) }, true)).code, "bad_image");
-  assertEquals(failOf(() => validateHonorsImage({ mime: "image/png", data_base64: "@@@@" }, true)).code, "bad_image");
-  assertEquals(failOf(() => validateHonorsImage({ mime: "image/png", data_base64: "" }, true)).code, "bad_image");
-  const big = new Uint8Array(IMAGE_MAX + 3); big.set(PNG);
-  let s = ""; for (let i = 0; i < big.length; i += 8190) s += b64(big.subarray(i, i + 8190));
-  const f = failOf(() => validateHonorsImage({ mime: "image/png", data_base64: s }, true));
-  assertEquals([f.status, f.code], [400, "image_too_big"]);
-  const edge = new Uint8Array(IMAGE_MAX); edge.set(PNG);
-  let e = ""; for (let i = 0; i < edge.length; i += 8190) e += b64(edge.subarray(i, i + 8190));
-  assertEquals(validateHonorsImage({ mime: "image/png", data_base64: e }, true).bytes.length, IMAGE_MAX);
 });
 
 Deno.test("⑤ 설정 없음·모양 틀림은 503 not_configured, 글에 주소·비밀값이 나오지 않음", () => {
@@ -159,18 +126,18 @@ Deno.test("⑥ 502 실패 뒤 같은 멱등 키로 다시 보내면 성공 · �
     fake.nextFail = { delayMs: 2000 };
     const t = await failOfAsync(postToHomepage(cfg, p));
     assertEquals([t.status, t.code], [504, "homepage_timeout"]);
-    // 기록: 그림 자료·비밀값·설명이 들어가지 않음
+    // 기록: 비밀값·설명·주소가 들어가지 않음
     const rows: unknown[][] = [];
     const tx = Object.assign((_s: TemplateStringsArray, ...v: unknown[]) => { rows.push(v); return Promise.resolve([]); }, { json: (x: unknown) => x }) as unknown as Tx;
-    const h = await buildHonorsPayload(honorsIn());
+    const h = await buildHonorsListPayload(listIn());
     await writePushAudit(tx, "teacher@example.com", "ws_a", "scores_naesin", 3, h, await postToHomepage(cfg, h));
     await writePushAudit(tx, "teacher@example.com", "ws_a", "analysis", 3, p, f);
     const [okRow, badRow] = rows.map((r) => ({ action: r[3], detail: r[4] as Record<string, unknown> }));
-    assertEquals(okRow.action, "홈페이지 우수자 이미지 전송");
-    assertEquals([okRow.detail.ok, okRow.detail.center_code, okRow.detail.center_id, okRow.detail.error_code], [true, "cheongna", 3, null]);
+    assertEquals(okRow.action, "홈페이지 우수자 명단 전송");
+    assertEquals([okRow.detail.ok, okRow.detail.center_code, okRow.detail.center_id, okRow.detail.error_code], [true, "gimpo", 3, null]);
     assertEquals([badRow.detail.ok, badRow.detail.http_status, badRow.detail.error_code], [false, 500, "homepage_rejected"]);
     const all = JSON.stringify(rows);
-    for (const bad of [b64(PNG), SECRET, "data_base64", "caption", h.caption, fake.url]) assert(!all.includes(bad), bad);
+    for (const bad of [SECRET, "caption", h.caption, fake.url]) assert(!all.includes(bad), bad);
   } finally { await fake.close(); }
 });
 
@@ -182,15 +149,15 @@ Deno.test("수학·과학 밖 과목·문항 없음은 400", async () => {
 // ---- PR #114 검수 고침(M-1~M-3, L-1~L-4) ----
 Deno.test("M-1 물려받은 키(toString·constructor)·참거짓·배열 학기/학년도는 400", async () => {
   for (const over of [{ period: "toString" }, { period: "constructor" }, { subject: "toString" }, { subject: "constructor" }, { subject: "__proto__" }]) {
-    const f = await failOfAsync(buildHonorsPayload(honorsIn(over)));
+    const f = await failOfAsync(buildHonorsListPayload(listIn(over)));
     assertEquals(f.status, 400, JSON.stringify(over));
   }
-  assertEquals((await failOfAsync(buildHonorsPayload(honorsIn({ subject: "toString" })))).code, "subject_unsupported");
+  assertEquals((await failOfAsync(buildHonorsListPayload(listIn({ subject: "toString" })))).code, "subject_unsupported");
   for (const over of [{ semester: true }, { semester: [1] }, { semester: "1.0" }, { year: true }, { year: [2026] }, { year: "" }, { year: 2101 }]) {
-    const f = await failOfAsync(buildHonorsPayload(honorsIn(over)));
+    const f = await failOfAsync(buildHonorsListPayload(listIn(over)));
     assertEquals([f.status, f.code], [400, "bad_request"], JSON.stringify(over));
   }
-  assertEquals((await buildHonorsPayload(honorsIn({ year: "2026", semester: "2" }))).semester, "2학기");
+  assertEquals((await buildHonorsListPayload(listIn({ year: "2026", semester: "2" }))).semester, "2학기");
 });
 
 Deno.test("M-2 검토 주소는 http·https 만(javascript:·data: 는 null)", async () => {
@@ -207,7 +174,7 @@ Deno.test("M-2 검토 주소는 http·https 만(javascript:·data: 는 null)", a
 
 Deno.test("M-3 멱등 키의 해시가 전화번호 꼴이어도 막지 않음(사람이 넣은 칸은 그대로 막음)", () => {
   assertNoPii({ idempotency_key: "whub:analysis:ws_a:songdo:41:v3:01011112222abcde", title: "제목" });
-  assertNoPii({ idempotency_key: "whub:honors:ws_a:songdo:2026:1:mid:math:0101111222200", image: { data_base64: "010111122220" } });
+  assertNoPii({ idempotency_key: "whub:honors_list:ws_a:songdo:2026:1:mid:math:0101111222200" });
   assertEquals(failOf(() => assertNoPii({ idempotency_key: "x", analysis: { idempotency_key: "010-1111-2222" } })).code, "pii_detected");
   assertEquals(failOf(() => assertNoPii({ idempotency_key: "x", caption: "010-1111-2222" })).code, "pii_detected");
 });
@@ -287,7 +254,7 @@ Deno.test("실연동 ③ 422 guard_blocked: 걸린 칸·규칙을 안내(정해�
     const f = await failOfAsync(postToHomepage(cfg, p));
     assert(f instanceof PushFail);
     assertEquals([f.status, f.code, f.httpStatus], [502, "homepage_rejected", 422]);
-    assertEquals(f.message, "홈페이지 검사에 걸려 받지 않았습니다 (guard_blocked). 걸린 칸(규칙): body(exaggeration). 해당 내용을 고친 뒤 다시 보내 주세요.");
+    assertEquals(f.message, "홈페이지 검사에 걸려 받지 않았습니다 (guard_blocked). 걸린 곳: 본문 — 과장·단정 표현(exaggeration). 해당 내용을 고친 뒤 다시 보내 주세요.");
     // 꼴이 틀린 값(대문자·공백·긴 글·주소·비밀값·숫자 아닌 것)은 빼고, 같은 것은 한 번만
     fake.nextFail = { guard: [
       { field: "title", rule: "name_suspect" }, { field: "title", rule: "name_suspect" }, { field: "summary", rule: "Bad Rule" },
@@ -295,7 +262,7 @@ Deno.test("실연동 ③ 422 guard_blocked: 걸린 칸·규칙을 안내(정해�
       { field: "caption", rule: null }, null as unknown as { field: unknown; rule: unknown },
     ] };
     const g = await failOfAsync(postToHomepage(cfg, p));
-    assertEquals(g.message, "홈페이지 검사에 걸려 받지 않았습니다 (guard_blocked). 걸린 칸(규칙): title(name_suspect), summary, caption. 해당 내용을 고친 뒤 다시 보내 주세요.");
+    assertEquals(g.message, "홈페이지 검사에 걸려 받지 않았습니다 (guard_blocked). 걸린 곳: 제목 — 사람 이름으로 의심됨(name_suspect) / 요약 / 설명. 해당 내용을 고친 뒤 다시 보내 주세요.");
     for (const bad of [SECRET, "evil", "Bad Rule", "x".repeat(41), fake.url]) assert(!g.message.includes(bad), bad);
     // blocks 가 없어도 guard_blocked 면 고쳐 보내라는 안내 · 받는 쪽 error 가 꼴이 틀리면 코드 없이
     fake.nextFail = { guard: [] };
@@ -396,4 +363,78 @@ Deno.test("명단 ③ 기록: 묶음별 인원 수·기준만(이름·학교·�
   assertEquals([r.detail.kind, r.detail.criteria, r.detail.people, r.detail.center_code], ["exam_honors_list", "90점 이상", { 중1: 3, 중2: 1, 중3: 1, 고등: 1 }, "gimpo"]);
   const s = JSON.stringify(rows);
   for (const bad of ["라O", "달빛중", "축하합니다", "95.5", "rows"]) assert(!s.includes(bad), bad);
+});
+
+// ---- 점수 소수 둘째 자리 반올림 · 받는 쪽 오류(field·rule) 안내 (2026-12-14) ----
+Deno.test("명단 ④ round2: 소수 둘째 자리 반올림 — 부동소수 오차(1.005·1.255)도 사람 셈과 같게", () => {
+  const cases: [number, number][] = [
+    [95.125, 95.13], [95.1, 95.1], [100, 100], [92, 92], [1.005, 1.01], [1.255, 1.26], [90.005, 90.01], [90.015, 90.02], [99.995, 100],
+    [95.124999, 95.12], [95.135, 95.14], [0.1 + 0.2, 0.3], [89.996, 90],
+  ];
+  for (const [x, y] of cases) assertEquals(round2(x), y, String(x));
+  assert(Math.round(1.005 * 100) / 100 === 1, "그냥 곱해 반올림하면 1.005 → 1 (이 오차를 round2 가 고친다)");
+  for (let i = 0; i < 2000; i++) { // 무작위 점수 90~100(소수 셋째 자리까지): 결과는 늘 소수 둘째 자리 이하 · 원래 값과 0.005 이하 차이
+    const x = 90 + Math.floor(Math.random() * 10001) / 1000, y = round2(x);
+    assert(Number(y.toFixed(2)) === y && Math.abs(y - x) <= 0.005 + 1e-9, `${x} → ${y}`);
+  }
+});
+
+Deno.test("명단 ⑤ 점수 반올림은 명단 한 곳에서: 거르기(90점)는 원래 점수, 순서는 반올림한 점수, 받는 쪽 둘째 자리 검사 통과", async () => {
+  const rs = [lr("가나다", "별빛중", "중1", 95.125), lr("라마바", "달빛중", "중1", 95.13), lr("사아자", "별빛중", "중1", 99.995), lr("차카타", "달빛중", "중1", 90.004), lr("파하가", "달빛중", "중1", 95.1)];
+  const p = await buildHonorsListPayload(listIn({ groups: [{ label: "중1", rows: rs }] }));
+  // 95.125 와 95.13 은 둘 다 95.13 — 같은 점수로 보고 학교(달빛 → 별빛) 순. 99.995 → 100, 90.004 → 90, 95.1 은 그대로
+  assertEquals(p.groups[0].rows.map((r) => [r.name, r.school, r.score]),
+    [["사O자", "별빛중", 100], ["라O바", "달빛중", 95.13], ["가O다", "별빛중", 95.13], ["파O가", "달빛중", 95.1], ["차O타", "달빛중", 90]]);
+  // 89.996 은 반올림하면 90 이지만 원래 점수가 90 미만이라 넣지 않음(올라가서 명단에 드는 일 없음)
+  assertEquals((await failOfAsync(buildHonorsListPayload(listIn({ groups: [{ label: "중1", rows: [lr("가나다", "별빛중", "중1", 89.996)] }] })))).code, "score_below_cut");
+  // 원래 점수 100 초과는 반올림으로 감추지 않음
+  assertEquals((await failOfAsync(buildHonorsListPayload(listIn({ groups: [{ label: "중1", rows: [lr("가나다", "별빛중", "중1", 100.004)] }] })))).code, "bad_list");
+  // 보내는 값이 같으면(95.125 ↔ 95.13) 같은 멱등 키
+  const k = async (s: number) => (await buildHonorsListPayload(listIn({ groups: [{ label: "중1", rows: [lr("가나다", "별빛중", "중1", s)] }] }))).idempotency_key;
+  assertEquals(await k(95.125), await k(95.13));
+  const fake = serveHomepage(PORT, SECRET);
+  try {
+    const r = await postToHomepage({ url: fake.url, secret: SECRET, centerMap: {} }, p);
+    assertEquals([r.ok, r.deduplicated], [true, false]);
+    const sent = fake.received.at(-1)!.body.groups as { rows: { score: number }[] }[];
+    assertEquals(sent[0].rows.map((x) => x.score), [100, 95.13, 95.13, 95.1, 90]);
+  } finally { await fake.close(); }
+});
+
+Deno.test("받는 쪽 오류 읽기: 400 field · 422 field·rule·blocks 를 쉬운 말로(명단은 묶음·줄 번호), 학생 이름·학교 값은 안내에 없음", async () => {
+  const fake = serveHomepage(PORT, SECRET);
+  try {
+    const cfg: HomepageConfig = { url: fake.url, secret: SECRET, centerMap: {} };
+    const p = await buildHonorsListPayload(listIn());
+    // 400 칸 규칙(받는 쪽 6-1): field 만 있음 → 어느 묶음 몇째 줄 무슨 칸인지
+    fake.nextFail = { status: 400, code: "bad_row_school", field: "groups[1].rows[0].school" };
+    const a = await failOfAsync(postToHomepage(cfg, p));
+    assert(a instanceof PushFail);
+    assertEquals([a.status, a.code, a.httpStatus], [502, "homepage_rejected", 400]);
+    assertEquals(a.message, "홈페이지가 받지 않았습니다 (bad_row_school). 걸린 곳: 중2 묶음 1번째 줄 학교 — 학교 이름 길이가 맞지 않음(1~40자). 해당 내용을 고친 뒤 다시 보내 주세요.");
+    fake.nextFail = { status: 400, code: "score_below_min", field: "groups[0].rows[2].score" };
+    assertEquals((await failOfAsync(postToHomepage(cfg, p))).message,
+      "홈페이지가 받지 않았습니다 (score_below_min). 걸린 곳: 중1 묶음 3번째 줄 점수 — 90점 미만 점수. 해당 내용을 고친 뒤 다시 보내 주세요.");
+    fake.nextFail = { status: 400, code: "too_many_rows", field: "groups" };
+    assertEquals((await failOfAsync(postToHomepage(cfg, p))).message,
+      "홈페이지가 받지 않았습니다 (too_many_rows). 걸린 곳: 명단 전체 — 인원이 너무 많음(묶음 200명 · 모두 500명까지). 해당 내용을 고친 뒤 다시 보내 주세요.");
+    // 422 글자 안전장치(받는 쪽 6-2 예시 꼴): 첫 걸림 field·rule + blocks 모두
+    fake.nextFail = { guard: [{ field: "groups[3].rows[0].school", rule: "bad_row_school_form" }, { field: "groups[0].rows[1].name", rule: "unmasked_name" }, { field: "criteria", rule: "banned" }, { field: "groups[2]", rule: "new_rule_x" }] };
+    const g = await failOfAsync(postToHomepage(cfg, p));
+    assertEquals([g.code, (g as PushFail).httpStatus], ["homepage_rejected", 422]);
+    assertEquals(g.message, "홈페이지 검사에 걸려 받지 않았습니다 (guard_blocked). 걸린 곳: 고등 묶음 1번째 줄 학교 — 학교 이름 꼴이 아님(bad_row_school_form) / 중1 묶음 2번째 줄 이름 — 가리지 않은 이름(unmasked_name) / 기준 — 금지 문구(banned) / 중3 묶음(new_rule_x). 해당 내용을 고친 뒤 다시 보내 주세요.");
+    const s = a.message + g.message;
+    for (const grp of p.groups) for (const r of grp.rows) for (const v of [r.name, r.school]) assert(!s.includes(v), `안내에 ${v} 없음`);
+    // 묶음 번호가 보낸 명단 밖이면 번호로만(추측하지 않음) · 기출 분석 글의 명단 자리도 번호로만
+    fake.nextFail = { status: 400, code: "bad_row_name", field: "groups[7].rows[0].name" };
+    assertEquals((await failOfAsync(postToHomepage(cfg, p))).message,
+      "홈페이지가 받지 않았습니다 (bad_row_name). 걸린 곳: 8번째 묶음 1번째 줄 이름 — 이름 길이가 맞지 않음(2~20자). 해당 내용을 고친 뒤 다시 보내 주세요.");
+    // field 가 꼴이 틀리면(대문자·주소·긴 글) 버리고, field 가 없으면 예전처럼 다시 시도 안내
+    for (const field of ["Groups[0]", "https://evil.example/x", "a".repeat(41), "groups[0].rows[0].name.x.y.z", 7]) {
+      fake.nextFail = { status: 400, code: "bad_row_name", field };
+      assertEquals((await failOfAsync(postToHomepage(cfg, p))).message, "홈페이지가 받지 않았습니다 (bad_row_name). 잠시 뒤 다시 시도해 주세요.", String(field));
+    }
+    // 막힌 뒤 같은 키로 다시 보내면 받음(400 · 422 는 받는 쪽이 키를 잡지 않음)
+    assertEquals((await postToHomepage(cfg, p)).deduplicated, false);
+  } finally { await fake.close(); }
 });

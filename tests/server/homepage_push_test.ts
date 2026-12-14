@@ -1,8 +1,10 @@
-// [홈페이지로 보내기] 서버 시험(항목 99 2차): anaPushHomepage(기출 분석) · naesinPushHonors(우수자 이미지)를 handler 로 끝까지.
+// [홈페이지로 보내기] 서버 시험(항목 99 2차): anaPushHomepage(기출 분석) · naesinPushHonorsList(우수자 명단)를 handler 로 끝까지.
+//   naesinPushHonors(우수자 그림)는 그만둔 유형(원장님 결정 2026-12-14): 권한·센터 범위만 보고 410 kind_retired, 아무것도 보내지 않음. 지난 기록은 그대로 보임.
 //   격리 DB(db_reset 후) + 가짜 홈페이지(fake_homepage.ts: 서명·시각·멱등 키 검사). 센터는 이름을 적지 않고 me 의 순서와 시험용 가명(달빛)으로 고른다.
 //   ① 정상 전송·같은 내용 다시 = deduplicated·허용 칸만·기록 ② 권한(열람·입력 403, 관리만)·타 센터 403·작업공간 B 403·영역 꺼짐 403·과목 400
 //   ③ 개인정보 400·전송 0건 ④ 설정 없음 503(비밀값 안 보임)·센터 짝 없음 400 ⑤ 502 뒤 같은 멱등 키로 다시 → 성공, 실패도 기록
-//   ⑥ 우수자: 별칭으로 센터 코드·동의·그림 검사·기록에 그림·설명 없음 ⑦ 동시(race): 같은 내용 두 번 동시 → 한 건만 새로, 하나는 deduplicated.
+//   ⑥ 우수자 그림: 410 kind_retired · 보내지 않음 · 지난 기록은 그대로 ⑦ 동시(race): 같은 내용 두 번 동시 → 한 건만 새로, 하나는 deduplicated.
+//   명단 ⑤: 점수 소수 둘째 자리 반올림(거르기는 원래 점수) · 받는 쪽 422 의 field·rule 안내.
 //   rounds 3: 매 회 내용을 바꿔 새 멱등 키로 — 가짜 수신이 키당 한 건이므로 동시 둘 중 정확히 하나만 deduplicated: false 여야 한다.
 //   실행: bash tests/local/db_reset.sh && cd tests/server && deno test -A homepage_push_test.ts
 import { deepStrictEqual, ok } from "node:assert";
@@ -125,7 +127,7 @@ Deno.test({ name: "② 권한·범위: 열람·입력 403, 타 센터 403, 작�
   code(await W("ed", "naesinPushHonors", honors()), 403, "forbidden", "우수자 입력");
   code(await W("dad", "naesinPushHonors", honors({ center_id: C.A, subject: "수학" })), 403, "forbidden", "우수자 타 센터");
   code(await W("yad", "naesinPushHonors", honors({ center_id: C.Y, subject: "수학" }), "yonsei"), 403, "forbidden", "우수자 작업공간 B");
-  code(await W("ad", "naesinPushHonors", honors({ center_id: C.A, subject: "영어" })), 400, "subject_unsupported", "우수자 영어");
+  code(await W("ad", "naesinPushHonors", honors({ center_id: C.A, subject: "영어" })), 410, "kind_retired", "우수자 그림은 그만둔 유형");
   await sql`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'analysis'`;
   try { code(await W("ad", "anaPushHomepage", key()), 403, "area_closed", "영역 꺼짐"); } finally {
     await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'analysis'`;
@@ -140,8 +142,6 @@ Deno.test({ name: "③ 개인정보: 총평·설명의 전화번호·이메일�
   code(await W("ad", "anaPushHomepage", k), 400, "pii_detected", "총평 전화번호");
   ok200(await W("ad", "anaSave", { ...k, comment: "문의 parent@example.com", questions: [q("1")] }));
   code(await W("ad", "anaPushHomepage", k), 400, "pii_detected", "총평 이메일");
-  code(await W("ad", "naesinPushHonors", honors({ caption: "연락 010-1111-2222" })), 400, "pii_detected", "설명 전화번호");
-  code(await W("ad", "naesinPushHonors", honors({ school_name: "x@example.com" })), 400, "pii_detected", "학교 칸 이메일");
   eq(fake.received.length, n0);
 }});
 
@@ -151,7 +151,7 @@ Deno.test({ name: "④ 설정 없음 503(비밀값·주소 안 보임) · 센터
     for (const k of ENV) {
       configure();
       Deno.env.delete(k);
-      for (const r of [await W("ad", "anaPushHomepage", key()), await W("ad", "naesinPushHonors", honors())]) {
+      for (const r of [await W("ad", "anaPushHomepage", key()), await W("ad", "naesinPushHonorsList", list())]) {
         code(r, 503, "not_configured", k);
         const s = JSON.stringify(r.json);
         ok(!s.includes(SECRET) && !s.includes(String(HP_PORT)), "응답에 비밀값·주소 없음");
@@ -160,7 +160,7 @@ Deno.test({ name: "④ 설정 없음 503(비밀값·주소 안 보임) · 센터
     configure();
     Deno.env.set(ENV[2], JSON.stringify({ 물빛: "sanbon" }));
     code(await W("ad", "anaPushHomepage", key()), 400, "center_unmapped", "센터 A 짝 없음");
-    code(await W("ad", "naesinPushHonors", honors()), 400, "center_unmapped", "센터 D 짝 없음");
+    code(await W("dad", "naesinPushHonorsList", list({ center_id: C.D, subject: "과학" })), 400, "center_unmapped", "센터 D 짝 없음");
   } finally { configure(); }
   eq(fake.received.length, n0);
 }});
@@ -172,7 +172,7 @@ Deno.test({ name: "⑤ 홈페이지 실패 502 → 기록(ok false) → 같은 �
   fake.nextFail = { guard: [{ field: "body", rule: "exaggeration" }] };
   const g = await W("ad", "anaPushHomepage", k);
   code(g, 502, "homepage_rejected", "422 guard_blocked");
-  ok(String(g.json.error).includes("걸린 칸(규칙): body(exaggeration)"), `걸린 칸·규칙 안내: ${JSON.stringify(g.json)}`);
+  ok(String(g.json.error).includes("걸린 곳: 본문 — 과장·단정 표현(exaggeration)"), `걸린 칸·규칙 안내: ${JSON.stringify(g.json)}`);
   fake.nextFail = { status: 500, code: "server_error" };
   code(await W("ad", "anaPushHomepage", k), 502, "homepage_rejected");
   const r = ok200(await W("ad", "anaPushHomepage", k));
@@ -183,27 +183,27 @@ Deno.test({ name: "⑤ 홈페이지 실패 502 → 기록(ok false) → 같은 �
   eq(a.map((x) => [x.detail.ok, x.detail.http_status, x.detail.error_code]), [[false, 422, "homepage_rejected"], [false, 500, "homepage_rejected"], [true, 200, null]]);
 }});
 
-Deno.test({ name: "⑥ 우수자 이미지: 별칭으로 센터 코드·동의·그림 검사·학교/학년 표기·기록에 그림·설명 없음", ...opts, fn: async () => {
-  const n0 = fake.received.length;
-  code(await W("ad", "naesinPushHonors", honors({ consent_checked: false })), 400, "consent_required");
-  code(await W("ad", "naesinPushHonors", honors({ consent_checked: "true" })), 400, "consent_required", "참 글자는 동의 아님");
-  code(await W("ad", "naesinPushHonors", honors({ image: { mime: "image/webp", data_base64: PNG } })), 400, "bad_image", "머리 바이트 ≠ 형식");
-  code(await W("ad", "naesinPushHonors", honors({ image: { mime: "image/gif", data_base64: PNG } })), 400, "bad_image", "형식 밖");
-  eq(fake.received.length, n0);
-  const r1 = ok200(await W("ad", "naesinPushHonors", honors()));
-  eq(r1.deduplicated, false);
-  const got = fake.received[n0].body as J;
-  eq([got.kind, got.center_id, got.school_name, got.grade, got.semester, got.exam_name, got.subject, got.consent_checked, got.image.mime, got.image.data_base64],
-    ["exam_honors", "cheongna", "센터 전체", "중등 전체", "1학기", "기말고사", "과학", true, "image/png", PNG]);
-  eq(ok200(await W("dad", "naesinPushHonors", honors())).deduplicated, true, "센터 D 담당 관리도 같은 그림이면 한 건");
-  eq(ok200(await W("ad", "naesinPushHonors", honors({ school_name: "홈나중", grade: "중2", caption: "" }))).deduplicated, false, "설명이 바뀌면 새 건");
-  const a = await audits("홈페이지 우수자 이미지 전송");
-  eq(a.map((x) => [x.area, x.detail.center_code, x.detail.center_id, x.detail.ok]), [["scores_naesin", "cheongna", C.D, true], ["scores_naesin", "cheongna", C.D, true], ["scores_naesin", "cheongna", C.D, true]]);
-  const s = JSON.stringify(a);
-  ok(!s.includes(PNG) && !s.includes("data_base64") && !s.includes("우수자 축하") && !s.includes(SECRET), "기록에 그림·설명·비밀값 없음");
+Deno.test({ name: "⑥ 우수자 그림(그만둔 유형): 관리자가 불러도 410 kind_retired · 보내지 않음 · 새 기록 없음, 설정이 없어도 같은 안내 · 지난 기록은 기록 보기에 그대로", ...opts, fn: async () => {
+  const n0 = fake.received.length, a0 = (await audits("홈페이지 우수자 이미지 전송")).length;
+  for (const [u, b] of [["ad", honors()], ["dad", honors()], ["ad", honors({ consent_checked: false, image: null })], ["owner", honors({ center_id: C.A, subject: "수학" })]] as [string, J][]) {
+    const r = await W(u, "naesinPushHonors", b);
+    code(r, 410, "kind_retired", u);
+    ok(String(r.json.error).includes("명단 보내기"), `명단 보내기 안내: ${r.json.error}`);
+  }
+  for (const k of ENV) Deno.env.delete(k);
+  try { code(await W("ad", "naesinPushHonors", honors()), 410, "kind_retired", "설정이 없어도 그만둔 유형 안내(503 아님)"); } finally { configure(); }
+  eq(fake.received.length, n0, "하나도 보내지 않음");
+  eq((await audits("홈페이지 우수자 이미지 전송")).length, a0, "새 기록 없음");
+  // 예전에 보낸 기록(옛 꼴 그대로)은 기록 보기(logList)에서 그대로 읽힌다
+  const old = { kind: "exam_honors", center_id: C.D, center_code: "cheongna", school_name: "센터 전체", grade: "전체", year: Y, semester: "1학기", exam_name: "기말고사",
+    subject: "과학", idempotency_key: "whub:honors:weiz:cheongna:2026:1:final:science:0123456789abcdef", ok: true, http_status: 201, post_id: "5", deduplicated: false, error_code: null };
+  await sql`insert into core.audit_log (email, action, detail, workspace_id, area) values ('hp-ad@test.kr', '홈페이지 우수자 이미지 전송', ${sql.json(old)}, 'weiz', 'scores_naesin')`;
+  const lg = ok200(await W("owner", "logList", { filter_action: "홈페이지 우수자 이미지 전송" }));
+  eq(lg.rows.map((x: J) => [x.action, x.detail.kind, x.detail.post_id]), [["홈페이지 우수자 이미지 전송", "exam_honors", "5"]]);
+  ok((lg.actions as string[]).includes("홈페이지 우수자 이미지 전송"), "기록 종류 목록에도 그대로");
 }});
 
-Deno.test({ name: "⑦ 동시: 같은 내용 두 번 동시 → 받는 쪽 새 건은 하나, 다른 하나는 deduplicated(기출 분석·우수자 각 3회)", ...opts, fn: async () => {
+Deno.test({ name: "⑦ 동시: 같은 내용 두 번 동시 → 받는 쪽 새 건은 하나, 다른 하나는 deduplicated(기출 분석 3회)", ...opts, fn: async () => {
   const k = key({ semester: 2, period: "기말" });
   const one = (rs: R[]) => eq(rs.map((r) => r.json.deduplicated).sort(), [false, true]);
   await race(["anaPushHomepage"], {
@@ -211,9 +211,8 @@ Deno.test({ name: "⑦ 동시: 같은 내용 두 번 동시 → 받는 쪽 새 �
     setup: async (i) => { ok200(await W("ad", "anaSave", { ...k, comment: `동시 ${i}회 총평`, questions: [q("1"), q(String(i + 2))] })); },
     calls: same(2, () => W("ad", "anaPushHomepage", k)),
   });
-  await race(["naesinPushHonors"], { rounds: 3, ok: 2, check: one, setup: (i) => i, calls: same(2, (i: number) => W("ad", "naesinPushHonors", honors({ caption: `동시 ${i}회` }))) });
-  const keys = fake.received.slice(-12).map((x) => x.key);
-  eq(new Set(keys).size, 6, "회마다 같은 키 둘");
+  const keys = fake.received.slice(-6).map((x) => x.key);
+  eq(new Set(keys).size, 3, "회마다 같은 키 둘");
 }});
 
 // ---- 우수자 명단(exam_honors_list) — 서버가 DB 에서 다시 읽어 이름을 가려 만든다 ----
@@ -294,6 +293,7 @@ Deno.test({ name: "명단 ③ 막기: 열람·입력 403 · 타 센터 403 · �
   code(await W("ad", "naesinPushHonorsList", list({ subject: "영어" })), 400, "subject_unsupported");
   code(await W("ad", "naesinPushHonorsList", list({ cut: 80 })), 400, "bad_list", "기준은 90·100 만");
   code(await W("ad", "naesinPushHonorsList", list({ consent_checked: false })), 400, "consent_required");
+  code(await W("ad", "naesinPushHonorsList", list({ caption: "연락 010-1111-2222" })), 400, "pii_detected", "명단 설명 전화번호");
   code(await W("ad", "naesinPushHonorsList", list({ period: "기말" })), 400, "no_honors", "그 시험에 90점 이상 없음");
   code(await W("ad", "naesinPushHonorsList", list({ groups: [] })), 400, "no_honors", "묶음을 하나도 안 고름");
   code(await W("ad", "naesinPushHonorsList", list({ semester: 1, period: "기말" })), 400, "bad_list", "501줄");
@@ -314,6 +314,42 @@ Deno.test({ name: "명단 ④ 동시: 같은 명단 두 번 동시 → 받는 �
   });
   eq(new Set(fake.received.slice(-6).map((x) => x.key)).size, 3, "회마다 같은 키 둘");
 }});
+
+Deno.test({ name: "명단 ⑤ 점수 소수 둘째 자리 반올림(DB 95.125·99.995·90.005, 89.996 은 빠짐) · 받는 쪽이 막으면 어느 묶음 몇째 줄 무슨 칸인지 안내(이름 없음)", ...opts, fn: async () => {
+  const e = ok200(await W("owner", "naesinExamEnsure", { center_id: C.A, school_year: Y, semester: 1, period: "중간", subject: "수학" })).id as number;
+  // 지금 DB 는 내신 점수를 소수 한 자리까지만 받는다(0014 attempts_naesin_check). 그 제약이 바뀌거나 계산 점수가 들어오는 날을 흉내 내려고
+  // 이 격리 시험 DB 에서만 제약을 잠시 떼고 줄을 넣은 뒤, 끝에 그 줄을 지우고 같은 제약을 다시 붙인다(운영 DB·마이그레이션은 그대로).
+  const [{ def }] = await sql`select pg_get_constraintdef(oid) as def from pg_constraint where conname = 'attempts_naesin_check' and conrelid = 'assess.attempts'::regclass`;
+  await sql`alter table assess.attempts drop constraint attempts_naesin_check`;
+  try {
+    await sql`insert into assess.attempts (assessment_id, taker_name, taker_no, school_name_at, center_id, school_id, grade_at, score, status, source) values
+      (${e}, '반올가', 0, '', ${C.A}, ${SC.A}, '중1', 95.125, '정상', 'legacy'), (${e}, '반올나', 0, '', ${C.A}, ${SC.M}, '중1', 95.13, '정상', 'legacy'),
+      (${e}, '반올다', 0, '', ${C.A}, ${SC.A}, '중2', 99.995, '정상', 'legacy'), (${e}, '반올라', 0, '', ${C.A}, ${SC.A}, '중2', 89.996, '정상', 'legacy'),
+      (${e}, '반올마', 0, '', ${C.A}, ${SC.A}, '중3', 90.005, '정상', 'legacy')`;
+    await roundCase();
+  } finally {
+    await sql`delete from assess.attempts where assessment_id = ${e} and taker_name like '반올%'`;
+    await sql.unsafe(`alter table assess.attempts add constraint attempts_naesin_check ${def}`);
+  }
+}});
+async function roundCase() {
+  const n0 = fake.received.length;
+  const r = ok200(await W("ad", "naesinPushHonorsList", list({ semester: 1, period: "중간" })));
+  eq(r.deduplicated, false);
+  const got = fake.received[n0].body as J;
+  eq(got.groups.map((g: J) => [g.label, g.rows.map((x: J) => [x.name, x.school, x.score])]), [
+    ["중1", [["반O가", "홈가중", 95.13], ["반O나", "홈마중", 95.13]]], // 95.125 → 95.13: 같은 점수로 보고 학교 순
+    ["중2", [["반O다", "홈가중", 100]]], // 89.996 은 원래 점수로 걸러 빠짐(반올림해 90 이 되어도 넣지 않음)
+    ["중3", [["반O마", "홈가중", 90.01]]],
+  ]);
+  // 받는 쪽 422: 첫 걸림 field·rule + blocks → 묶음 이름·줄 번호·칸·규칙을 쉬운 말로, 학생 이름·학교 값은 안내에 없음
+  fake.nextFail = { guard: [{ field: "groups[0].rows[1].school", rule: "name_suspect" }] };
+  const g = await W("ad", "naesinPushHonorsList", list({ semester: 1, period: "중간", caption: "반올림 시험" }));
+  code(g, 502, "homepage_rejected");
+  eq(g.json.error, "홈페이지 검사에 걸려 받지 않았습니다 (guard_blocked). 걸린 곳: 중1 묶음 2번째 줄 학교 — 사람 이름으로 의심됨(name_suspect). 해당 내용을 고친 뒤 다시 보내 주세요.");
+  for (const bad of ["반올", "반O", "홈마중", "홈가중"]) ok(!String(g.json.error).includes(bad), `안내에 ${bad} 없음`);
+  eq(ok200(await W("ad", "naesinPushHonorsList", list({ semester: 1, period: "중간", caption: "반올림 시험" }))).deduplicated, false, "422 뒤 같은 키로 다시 보내면 받음");
+}
 
 Deno.test({ name: "정리", ...opts, fn: async () => {
   for (const k of ENV) Deno.env.delete(k);

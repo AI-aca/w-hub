@@ -27,6 +27,10 @@ const T = (min: number) => new Date(Date.UTC(2026, 10, 20, 1, min, 0, 123)).toIS
 const DET_A = { englishGrades: { "2-1": "A", "2-2": "B", "3-1": "A", "3-2": "A" }, koreanGrades: { "3-2": "A", "3-1": "B" }, socialGrades: { "3-2": "A" },
   attendance: { unexcusedAbsences: 1, unexcusedLates: 2, unexcusedEarlyLeaves: 1, unexcusedResults: 0 } };
 const DET_B = { englishGrades: { "2-1": "A", "2-2": "A", "3-1": "A", "3-2": "A" } };
+const ALL3 = { "2-1": "A", "2-2": "A", "3-1": "A" };
+const DET_FULL = { englishGrades: ALL3, koreanGrades: ALL3, socialGrades: ALL3 };
+/** 원본 backend_logic.js 651줄 경고 글이 든 옛 보고서(가상) */
+const OLD_WARN_REPORT = "# 가상 보고서 셋\n\n> 🚨 **[주의] 생기부에 성적이 누락된 학기가 감지되어 대체 알고리즘(<표2> 기준)에 따라 점수를 산출하였습니다.**\n";
 const Q = [{ qNum: "1", mainCategory: "가상 대분류", subCategory: "가상 중분류", subTitle: "가상 소제목", mainQuestion: "가상 질문", intention: "", tailQuestions: [] }];
 const one = async (q: string) => (await sql.unsafe(q))[0];
 /** 옛 입학요강 파일 이름: 한글이 남으면 ENC_(base64url), 아니면 영문 줄임(가상 학교 줄임 haneul_fl 은 W-HUB 가 모름 → 영문이 남음) */
@@ -117,7 +121,8 @@ async function setSource(cen: string) {
     (${U(1)}, ${LINK.a}, ${JSON.stringify(Q)}, null, null, null, ${T(15)})`;
   await sql`insert into public.parsed_records (id, student_link, parsed_content, created_at) values (${U(1)}, ${LINK.a}, '가상 생기부 글', ${T(5)})`;
   await sql`insert into public.record_basis values (${U(1)}, ${LINK.a}, '별빛국제고', '155.2 점 (A-A-B-미정) 🚨', '가상 보고서', ${JSON.stringify(DET_A)}, ${T(17)}),
-    (${U(2)}, ${LINK.b}, '하늘외고', '150 점 (A-A-A-A) 🚨', '가상 보고서 둘', ${JSON.stringify(DET_B)}, ${T(18)})`;
+    (${U(2)}, ${LINK.b}, '하늘외고', '150 점 (A-A-A-A) 🚨', '가상 보고서 둘', ${JSON.stringify(DET_B)}, ${T(18)}),
+    (${U(3)}, ${LINK.b}, '하늘외고', '', ${OLD_WARN_REPORT}, '', ${T(19)})`; // 근거 없음 + 옛 경고 글 → 성적 누락(옛 보고서로 정함)
   const schools = [{ name: "별빛국제고", admissionYear: String(FUT), includeSpaces: false, questions: [{ label: "통합문항", content: "가상 문항", limit: 1500 }] },
     { name: "하늘외고", admissionYear: String(FUT), includeSpaces: false, questions: [{ label: "문항1", content: "가상", limit: 700 }, { label: "문항2", content: "가상", limit: 400 }] }];
   const asg = [{ year: String(FUT), questions: [{ label: "과제1", content: "가상 과제 하나" }, { label: "과제2", content: "가상 과제 둘" }] }];
@@ -159,13 +164,16 @@ Deno.test("외고·국제고 → W-HUB 입시 옮기기(7-C)", async (t) => {
     const data = await extract(job, URL);
     await t.step("원본 17개 표 읽기(비밀 표는 읽지 않음) · 대조값", () => {
       const n = Object.fromEntries(Object.entries(data.check).filter(([k]) => !k.startsWith("fp_")));
-      eq(n, { rows: 52, student: 7, ps: 6, fb: 4, ai: 2, ann: 2, ivn: 2, iq: 1, parsed: 1, basis: 2, set: 6, obj: 6, asga: 3, ciq: 2, cif: 1, mid: 2, mis: 4, mss: 1, sq: 0 });
+      eq(n, { rows: 53, student: 7, ps: 6, fb: 4, ai: 2, ann: 2, ivn: 2, iq: 1, parsed: 1, basis: 3, set: 6, obj: 6, asga: 3, ciq: 2, cif: 1, mid: 2, mis: 4, mss: 1, sq: 0 });
       ok(!JSON.stringify(data.rows).includes("가상 비밀값"), "app_secrets 를 읽지 않음");
     });
     await t.step("derive: 9자 링크 · 160점 다시 계산 · 공통과제 두 형식", () => {
       ok(YSIE_LINK_RE.test(LINK.a) && !YSIE_LINK_RE.test(LINK.short));
       eq(basisOf(JSON.stringify(DET_A), "155.2 점 (A-A-B-미정) 🚨"), { details: DET_A, details_bad: false, scored: true, total: 155.2, tb_string: "A-A-B-미정-미정-미정-미정-미정",
-        alert: true, score_differs: false }, "영어 B 하나(-4) · 출결 결석 1 + 지각·조퇴 3회(1) = 0.8 감점 · 국어 3-1 B 로 🚨");
+        alert: true, score_differs: false, missing: true, missing_by: "details" }, "영어 B 하나(-4) · 출결 결석 1 + 지각·조퇴 3회(1) = 0.8 감점 · 국어 3-1 B 로 🚨 · 국어 2-1 칸 없음 → 누락");
+      // 성적 누락(검수 L-A): 근거가 있으면 새 AI 채점과 같은 함수로(옛 경고 글은 보지 않음), 근거가 없거나 깨졌을 때만 옛 경고 글로
+      eq([basisOf(JSON.stringify(DET_FULL), "", OLD_WARN_REPORT), basisOf("", "", OLD_WARN_REPORT), basisOf("가상 깨진{", "", OLD_WARN_REPORT), basisOf("", "", "가상 보고서"), basisOf("{}", "")]
+        .map((b) => [b.missing, b.missing_by]), [[false, "details"], [true, "report"], [true, "report"], [false, "report"], [false, "report"]]);
       eq([basisOf(JSON.stringify(DET_B), "150 점 (A-A-A-A) 🚨").total, basisOf(JSON.stringify(DET_B), "150 점 (A-A-A-A) 🚨").score_differs], [160, true]);
       eq([basisOf("가상 깨진{", "").scored, basisOf("", "").total], [false, null]);
       eq(assignmentsOf(JSON.stringify([{ year: "2027", content: "가상 옛 단일" }])).asg, [{ year: 2027, label: "공통과제", content: "가상 옛 단일", sort: 1 }]);
@@ -187,7 +195,7 @@ Deno.test("외고·국제고 → W-HUB 입시 옮기기(7-C)", async (t) => {
       eq(p.rows.obj, { ref: 1, in: 2, not_guide: 1, not_pdf: 1, in_folder: 1 }, "입학요강: 옛 목록에 보이던 것만(기출·PDF 아님·폴더 안은 옮기지 않음)");
       eq(p.materials, { in: 2, bytes: 17, no_school: 1, name_latin: 1 });
       ok(p.review.some((v: J) => v.kind === "obj" && v.reason === "name_latin"));
-      eq(p.score, { scored: 2, alert: 1, differs: 1 });
+      eq(p.score, { scored: 2, alert: 1, differs: 1, missing: { by_details: 2, by_details_missing: 2, by_report: 1, by_report_missing: 1 } }, "성적 누락을 어느 방법으로 정했는지 수");
       ok(!NAMES.some((n) => JSON.stringify(p).includes(n)), "미리 보기에 이름·글 없음");
     });
     await t.step("넣기는 옮길 학년도가 꼭 있어야 함", async () => {
@@ -196,7 +204,7 @@ Deno.test("외고·국제고 → W-HUB 입시 옮기기(7-C)", async (t) => {
     });
     await t.step("넣기: 17개 표 → W-HUB · 대조 차이 0", async () => {
       await load(job, URL, data, { apply: true, runBy: "test", opts });
-      eq(await counts(), { e: 3, s: 3, a: 7, t: 4, p: 4, tg: 3, fb: 1, ai: 2, ann: 1, iv: 2, iq: 1, f: 1, d: 2, sc: 2, pr: 1, ac: 2, asg: 2, asga: 2, ciq: 2, cif: 1, mid: 1, mis: 2, mss: 1, sms: 1, m: 2 });
+      eq(await counts(), { e: 3, s: 3, a: 7, t: 4, p: 4, tg: 3, fb: 1, ai: 2, ann: 1, iv: 2, iq: 1, f: 1, d: 3, sc: 2, pr: 1, ac: 2, asg: 2, asga: 2, ciq: 2, cif: 1, mid: 1, mis: 2, mss: 1, sms: 1, m: 2 });
       eq((await sql`select workspace_id, kind, school_name, file_name, storage_bucket from admission.materials where legacy_key like 'ysie.%'`)
         .map((r) => [r.workspace_id, r.kind, r.school_name, r.file_name, r.storage_bucket]).sort((a, b) => (a[3] < b[3] ? -1 : 1)),
         [["yonsei", "guide", "", `haneul fl 입학전형 ${FUT}.pdf`, "materials"], ["yonsei", "guide", "별빛국제고", `별빛국제고 입학요강 ${FUT}.pdf`, "materials"]]);
@@ -205,9 +213,10 @@ Deno.test("외고·국제고 → W-HUB 입시 옮기기(7-C)", async (t) => {
       const [p] = await sql`select p.teacher_name, p.class_group, p.essay_teacher_lock, p.result_1st, t.track, s.workspace_id from admission.profiles p
         join people.student_tracks t on t.id = p.track_id join people.students s on s.id = t.student_id where s.id = ${al.student_id}`;
       eq(p, { teacher_name: "가상담당", class_group: "A반", essay_teacher_lock: true, result_1st: "합", track: "foreign", workspace_id: "yonsei" });
-      const ds = await sql`select legacy_key, engine, total::float8 as total, tb_string, alert from admission.diagnoses where legacy_key like 'ysie.%' order by legacy_key`;
-      eq([...ds], [{ legacy_key: REF.basis + U(1), engine: "foreign", total: 155.2, tb_string: "A-A-B-미정-미정-미정-미정-미정", alert: true },
-        { legacy_key: REF.basis + U(2), engine: "foreign", total: 160, tb_string: "미정-미정-미정-미정-미정-미정-미정-미정", alert: false }]);
+      const ds = await sql`select legacy_key, engine, total::float8 as total, tb_string, alert, missing_terms from admission.diagnoses where legacy_key like 'ysie.%' order by legacy_key`;
+      eq([...ds], [{ legacy_key: REF.basis + U(1), engine: "foreign", total: 155.2, tb_string: "A-A-B-미정-미정-미정-미정-미정", alert: true, missing_terms: true },
+        { legacy_key: REF.basis + U(2), engine: "foreign", total: 160, tb_string: "미정-미정-미정-미정-미정-미정-미정-미정", alert: false, missing_terms: true },
+        { legacy_key: REF.basis + U(3), engine: "foreign", total: null, tb_string: "", alert: false, missing_terms: true }], "성적 누락: 근거로 다시 계산 2 · 근거 없음 → 옛 경고 글 1");
       eq((await sql`select occurrence from admission.interview_annotations where legacy_key like 'ysie.ivn:%' order by legacy_key`).map((r) => r.occurrence), [0, 2], "0-based 위치 그대로");
       const [ai] = await sql`select body from admission.ai_results where legacy_key = ${REF.ai + U(1)}`;
       ok(ai.body.includes('"exclusions"'), "체크리스트 JSON 글 그대로");
@@ -218,7 +227,8 @@ Deno.test("외고·국제고 → W-HUB 입시 옮기기(7-C)", async (t) => {
       eq((await sql`select value from core.settings where key = ${SMS_KEY_B}`)[0].value, "가상 외고 문구");
       eq((await others()).a, "가상 A 문구", "작업공간 A 문자 문구 키를 덮지 않음");
       const cmp = await compareYsie(sql, data);
-      eq([cmp.diffs, cmp.students, cmp.essays, cmp.diags, cmp.mock_slots, cmp.assignment_answers, cmp.materials], [{}, 4, 3, 2, 2, 2, 2]);
+      eq([cmp.diffs, cmp.students, cmp.essays, cmp.diags, cmp.mock_slots, cmp.assignment_answers, cmp.materials], [{}, 4, 3, 3, 2, 2, 2]);
+      eq([cmp.notes["성적 누락 있음 — 근거 JSON 으로 다시 계산"], cmp.notes["성적 누락 있음 — 근거 없음 → 옛 보고서 경고 글"]], [2, 1], "대조 보고에 성적 누락을 정한 방법별 수(검수 L-A)");
     });
     await t.step("두 번 넣기: 줄 수 그대로 · 따라잡기 '그대로'만", async () => {
       const c0 = await counts();

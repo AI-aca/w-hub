@@ -1,15 +1,14 @@
-// 성적 › 내신 › 우수자 이미지 → [홈페이지로 보내기](항목 99, 받는 쪽 whub-ingest 의 exam_honors).
+// 성적 › 내신 › 우수자 이미지 → [명단으로 홈페이지 보내기](항목 99, 받는 쪽 whub-ingest 의 exam_honors_list).
 //   권한: 내신 성적 영역 관리(admin) 이상, 작업공간 A 만, 센터가 계정 범위 안(naesinCenter, 타 센터 403), 과목은 이 센터의 과목.
-//   그림은 화면이 가명(이름 가림)으로만 만든다. 서버는 동의 체크·형식(WebP·PNG·JPEG)·5MB·머리 바이트·개인정보 꼴을 검사한다(lib/homepage_push.ts).
-//   학교·학년 표기(받는 쪽 합의): 한 학교면 학교 이름, 여러 학교면 "센터 전체" / 한 학년이면 "중2" 등, 여러 학년이면 "전체"·"중등 전체" — 화면이 정해 보낸다.
-//   ① run(짧은 트랜잭션): 권한·설정·센터 코드·검사·조립. ② after(트랜잭션 밖): 서명해 보내고 결과를 따로 짧게 기록(core.audit_log, 그림·설명·이름 없음).
-//   우수자 명단(exam_honors_list, naesinPushHonorsList)도 같은 권한·순서. 명단은 서버가 DB 에서 다시 읽어 이름을 가려 만든다(화면 값은 쓰지 않음).
+//   명단은 서버가 DB 에서 다시 읽어 이름을 가려 만든다(화면 값은 쓰지 않음). 점수는 lib 가 소수 둘째 자리로 반올림해 보낸다.
+//   ① run(짧은 트랜잭션): 권한·설정·센터 코드·검사·조립. ② after(트랜잭션 밖): 서명해 보내고 결과를 따로 짧게 기록(core.audit_log, 설명·이름 없음).
+//   우수자 그림(exam_honors, naesinPushHonors)은 그만둠(원장님 결정 2026-12-14): 권한·센터 범위를 본 뒤 410 kind_retired 로 명단 보내기를 안내한다.
+//   이름은 남겨 둔다 — 새로 고치지 않은 옛 화면이 불러도 "없는 동작" 대신 쉬운 안내가 나가게. 지난 발신 기록은 그대로 둔다.
 import { defineAction } from "../../lib/registry.ts";
 import { fail, numMsg } from "../../lib/util.ts";
 import { naesinCenter, subjectIn } from "../../lib/naesin_scope.ts";
 import {
-  buildHonorsListPayload, buildHonorsPayload, type HomepageConfig, type HonorsListPayload, type HonorsPayload, LIST_LABELS, loadHomepageConfig, pushAndAudit,
-  resolveCenterCode,
+  buildHonorsListPayload, type HomepageConfig, type HonorsListPayload, LIST_LABELS, loadHomepageConfig, pushAndAudit, resolveCenterCode,
 } from "../../lib/homepage_push.ts";
 import { type HonorGroup, honorGroups, maskName, PERIODS } from "../../lib/naesin_calc.ts";
 import type { Tx } from "../../lib/db.ts";
@@ -19,7 +18,8 @@ const AREA = "scores_naesin";
 const HOMEPAGE_WS = "weiz"; // 홈페이지 센터는 작업공간 A 에만 있다
 const PUSH_SUBJECTS = ["수학", "과학"];
 
-interface Prep { cfg: HomepageConfig; payload: HonorsPayload | HonorsListPayload; centerId: number }
+interface Prep { cfg: HomepageConfig; payload: HonorsListPayload; centerId: number }
+const RETIRED = "우수자 이미지는 더 이상 홈페이지로 보내지 않습니다. 명단 보내기([명단으로 홈페이지 보내기])를 쓰십시오.";
 
 /** 보내기 공통 앞부분: 작업공간 A 만 · 센터 범위(타 센터 403) · 설정(없으면 503) · 이 센터의 과목 · 센터 코드 */
 async function prepare(tx: Tx, ws: string, access: AreaAccess, b: Record<string, unknown>) {
@@ -41,16 +41,13 @@ type HonorRowDb = { semester: number; period: string; school_name: string; level
 
 export default [
   defineAction({
+    // 그만둔 유형(우수자 그림): 권한(관리 이상)·작업공간 A·센터 범위는 그대로 막고(타 센터 403), 그 뒤 410 kind_retired. 설정·그림은 보지 않고 아무것도 보내거나 기록하지 않는다.
     name: "naesinPushHonors", who: { area: AREA, need: "admin" },
-    run: async ({ tx, ws, body: b, access }): Promise<Prep> => {
-      const { cid, cfg, subj, centerCode } = await prepare(tx, ws, access!, b);
-      const payload = await buildHonorsPayload({
-        ws, centerCode, year: b.school_year, semester: b.semester, period: b.period, subject: subj.name,
-        school_name: b.school_name, grade: b.grade, caption: b.caption ?? "", consent_checked: b.consent_checked, image: b.image,
-      });
-      return { cfg, payload, centerId: cid };
+    run: async ({ tx, ws, body: b, access }) => {
+      if (ws !== HOMEPAGE_WS) fail("이 작업공간은 홈페이지로 보내지 않습니다.", 403, "forbidden");
+      await naesinCenter(tx, ws, access!, b.center_id);
+      return fail(RETIRED, 410, "kind_retired");
     },
-    after: push,
   }),
   defineAction({
     // 우수자 명단(exam_honors_list). body: center_id · subject · school_year · semester · period · cut(90 | 100) · groups(["중1", …]) · caption · consent_checked.

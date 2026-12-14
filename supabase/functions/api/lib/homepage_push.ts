@@ -1,4 +1,6 @@
-// [홈페이지로 보내기] 공용 부품(항목 99): 설정 읽기 · 센터 코드 맞추기 · 개인정보 막기 · 이미지 검사 · 보낼 글 조립 · 서명 · 보내기 · 기록.
+// [홈페이지로 보내기] 공용 부품(항목 99): 설정 읽기 · 센터 코드 맞추기 · 개인정보 막기 · 보낼 글 조립 · 서명 · 보내기 · 기록.
+//   보내는 유형은 기출 분석(exam_analysis)과 우수자 명단(exam_honors_list) 둘. 우수자 그림(exam_honors)은 그만둠(원장님 결정 2026-12-14 —
+//   W-HUB 는 그림을 만들지 않고 가린 명단만 보낸다. 글·표는 홈페이지가 만든다). 지난 그림 발신 기록의 이름(PUSH_ACTION)만 남긴다.
 //   받는 쪽 규격: POST whub-ingest, 머리 x-whub-timestamp / x-whub-signature(HMAC-SHA256 hex, "시각.본문") / x-idempotency-key.
 //   주소·비밀값·센터 짝은 배포 변수로만 받는다(코드에 주소·센터 실명을 적지 않는다). 오류 글·기록에 주소·비밀값을 넣지 않는다.
 //   보낼 글은 허용한 칸만 새로 조립한다(메모·작성자·문항 비고·학생 자료는 넣지 않는다).
@@ -10,9 +12,6 @@ import { cleanUnit, countBy, diffRank, type CodeKind, type Question, reportView 
 
 export const CENTER_CODES = ["songdo", "cheongna", "baegot", "gimpo", "sanbon"] as const;
 export type CenterCode = typeof CENTER_CODES[number];
-export const IMAGE_MIMES = ["image/webp", "image/png", "image/jpeg"] as const;
-export type ImageMime = typeof IMAGE_MIMES[number];
-export const IMAGE_MAX = 5_242_880;
 export const PUSH_TIMEOUT_MS = 15_000;
 const SUBJECTS: Record<string, string> = { 수학: "math", 과학: "science" };
 const PERIODS: Record<string, string> = { 중간: "mid", 기말: "final" };
@@ -61,9 +60,9 @@ const PII: [string, RegExp][] = [
   ["주민등록번호", /(?<!\d)\d{6}-[1-4]\d{6}(?!\d)/],
 ];
 /** 보낼 글의 모든 글자 칸을 훑어 개인정보 꼴이 있으면 400 pii_detected. 찾은 값은 글에 넣지 않는다.
- *  빼는 칸: 그림 자료(image.data_base64) · 맨 위 멱등 키(idempotency_key — 서버가 만든 16진 해시라 우연히 전화번호 꼴이 될 수 있음, 검수 M-3) */
+ *  빼는 칸: 맨 위 멱등 키(idempotency_key — 서버가 만든 16진 해시라 우연히 전화번호 꼴이 될 수 있음, 검수 M-3) */
 export function assertNoPii(payload: unknown): void {
-  const skip = (path: string, k: string) => (k === "data_base64" && path === "image") || (k === "idempotency_key" && path === "");
+  const skip = (path: string, k: string) => k === "idempotency_key" && path === "";
   const walk = (v: unknown, path: string): void => {
     if (typeof v === "string") {
       for (const [what, re] of PII) if (re.test(v)) fail(`보낼 내용(${path})에 ${what}로 보이는 글자가 있어 보내지 않았습니다. 지우고 다시 보내 주세요.`, 400, "pii_detected");
@@ -73,26 +72,6 @@ export function assertNoPii(payload: unknown): void {
     }
   };
   walk(payload, "");
-}
-
-/** 우수자 그림 검사: 동의 확인 · 형식 3종 · base64 · 1..5MB · 머리 바이트가 형식과 같은지. 통과하면 바이트까지 돌려준다 */
-export function validateHonorsImage(image: unknown, consentChecked: unknown): { mime: ImageMime; data_base64: string; bytes: Uint8Array } {
-  if (consentChecked !== true) fail("본인·학부모 동의 확인이 필요합니다.", 400, "consent_required");
-  const im = (image && typeof image === "object" ? image : {}) as Record<string, unknown>;
-  const mime = im.mime, b64 = typeof im.data_base64 === "string" ? im.data_base64 : "";
-  if (!(IMAGE_MIMES as readonly unknown[]).includes(mime)) fail("그림 형식은 WebP·PNG·JPEG 만 보낼 수 있습니다.", 400, "bad_image");
-  if (b64.length > Math.ceil(IMAGE_MAX / 3) * 4) fail("그림이 5MB 를 넘습니다. 범위를 줄여 다시 만들어 주세요.", 400, "image_too_big");
-  if (!b64 || b64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) fail("그림 자료가 올바르지 않습니다.", 400, "bad_image");
-  const bin = atob(b64), bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  if (bytes.length < 1 || bytes.length > IMAGE_MAX) fail("그림이 5MB 를 넘습니다. 범위를 줄여 다시 만들어 주세요.", 400, "image_too_big");
-  const at = (i: number, s: number[]) => s.every((x, k) => bytes[i + k] === x);
-  const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
-  const real: ImageMime | null = at(0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) ? "image/png"
-    : at(0, [0xff, 0xd8, 0xff]) ? "image/jpeg"
-    : at(0, ascii("RIFF")) && at(8, ascii("WEBP")) ? "image/webp" : null;
-  if (real !== mime) fail("그림 자료가 형식과 맞지 않습니다.", 400, "bad_image");
-  return { mime: mime as ImageMime, data_base64: b64, bytes };
 }
 
 // ---- 보낼 글 조립 ----
@@ -106,9 +85,6 @@ export interface AnalysisPayload extends Common {
     difficulty_dist: { level: string; count: number; ratio: number }[];
   };
 }
-export interface HonorsPayload extends Common {
-  kind: "exam_honors"; idempotency_key: string; caption: string; consent_checked: true; image: { mime: ImageMime; data_base64: string };
-}
 export const LIST_LABELS = ["중1", "중2", "중3", "고등"] as const;
 export type ListLabel = typeof LIST_LABELS[number];
 export interface HonorsListRow { name: string; school: string; grade: string; score: number }
@@ -116,9 +92,12 @@ export interface HonorsListPayload extends Common {
   kind: "exam_honors_list"; idempotency_key: string; title: string; consent_checked: true; criteria: string;
   groups: { label: ListLabel; rows: HonorsListRow[] }[]; caption: string;
 }
-export type HomepagePayload = AnalysisPayload | HonorsPayload | HonorsListPayload;
+export type HomepagePayload = AnalysisPayload | HonorsListPayload;
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
+/** 소수 둘째 자리 반올림(받는 쪽은 점수를 소수 둘째 자리까지만 받는다). x*100 의 부동소수 꼬리(1.005*100 = 100.49999…)를
+ *  유효 숫자 15자리로 먼저 다듬어 사람 셈과 같게 한다(1.005 → 1.01, 95.125 → 95.13, 95.1 → 95.1, 100 → 100). 0 이상 점수용 */
+export const round2 = (x: number): number => Math.round(Number((x * 100).toPrecision(15))) / 100;
 function examFields(year: unknown, semester: unknown, period: unknown, subject: unknown) {
   // 숫자 또는 숫자만 있는 글자만(참·거짓·배열이 Number() 로 1·5 처럼 읽히지 않게), 이름은 표 자신의 키만(toString 같은 물려받은 키 막기) — 검수 M-1
   const y = numMsg(year, "학년도가 올바르지 않습니다.", 2000), s = numMsg(semester, "학기가 올바르지 않습니다.");
@@ -128,7 +107,6 @@ function examFields(year: unknown, semester: unknown, period: unknown, subject: 
   if (typeof subject !== "string" || !Object.hasOwn(SUBJECTS, subject)) fail("홈페이지에는 수학·과학만 보낼 수 있습니다.", 400, "subject_unsupported");
   return { year: y, sem: s, period: period as string, subject: subject as string };
 }
-const hex16 = async (b: Uint8Array) => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", b as BufferSource)), (x) => x.toString(16).padStart(2, "0")).join("").slice(0, 16);
 const asciiKey = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, "_");
 
 export interface AnalysisInput {
@@ -166,33 +144,11 @@ export async function buildAnalysisPayload(a: AnalysisInput): Promise<AnalysisPa
   return { ...body, idempotency_key: `whub:analysis:${asciiKey(a.ws)}:${a.centerCode}:${a.paper.id}:v${a.paper.ver}:${h}` };
 }
 
-export interface HonorsInput {
-  ws: string; centerCode: CenterCode; year: unknown; semester: unknown; period: unknown; subject: unknown;
-  school_name: unknown; grade: unknown; caption: unknown; consent_checked: unknown; image: unknown;
-}
-/** 우수자 그림 → 보낼 글. 동의·그림을 먼저 검사하고, 멱등 키는 그림 바이트 + '|' + 설명의 해시 */
-export async function buildHonorsPayload(h: HonorsInput): Promise<HonorsPayload> {
-  const img = validateHonorsImage(h.image, h.consent_checked);
-  const e = examFields(h.year, h.semester, h.period, h.subject);
-  const school_name = strIn(h.school_name, 60, "학교 이름은"), grade = strIn(h.grade, 20, "학년은"), caption = strIn(h.caption, 200, "설명은");
-  if (!school_name || !grade) fail("학교·학년이 비어 있습니다.");
-  assertNoPii({ school_name, grade, caption }); // 멱등 키를 만들기 전에 사람이 넣은 글자만(검수 M-3)
-  const cap = new TextEncoder().encode("|" + caption), joined = new Uint8Array(img.bytes.length + cap.length);
-  joined.set(img.bytes); joined.set(cap, img.bytes.length);
-  const key = `whub:honors:${asciiKey(h.ws)}:${h.centerCode}:${e.year}:${e.sem}:${PERIODS[e.period]}:${SUBJECTS[e.subject]}:${await hex16(joined)}`;
-  const payload: HonorsPayload = {
-    kind: "exam_honors", idempotency_key: key, center_id: h.centerCode, school_name, grade, year: e.year, semester: `${e.sem}학기`, exam_name: `${e.period}고사`,
-    subject: e.subject, caption, consent_checked: true, image: { mime: img.mime, data_base64: img.data_base64 },
-  };
-  assertNoPii(payload); // 나머지 칸까지 한 번 더(멱등 키·그림 자료는 assertNoPii 가 뺀다)
-  return payload;
-}
-
 // ---- 우수자 명단(exam_honors_list, 2026-12-14 받는 쪽 확정 규격) ----
 export const LIST_GROUP_MAX = 200, LIST_TOTAL_MAX = 500, LIST_SCORE_MIN = 90;
 const LIST_GRADES = ["중1", "중2", "중3", "고1", "고2", "고3"];
 const listFail = (m: string) => fail(m, 400, "bad_list");
-/** 명단 줄 순서(받는 쪽 규격): 점수 내림차순 → 학교 → 이름 */
+/** 명단 줄 순서(받는 쪽 규격): 점수 내림차순 → 학교 → 이름. 점수는 listRow 가 반올림한 보내는 값(95.125 와 95.13 은 같은 점수로 보고 학교 → 이름 순) */
 export const listOrder = (a: HonorsListRow, b: HonorsListRow): number => b.score - a.score || a.school.localeCompare(b.school) || a.name.localeCompare(b.name);
 /** 학교·학년 표기(받는 쪽 합의, 그림 방식과 같음): 하나면 그 값, 여럿이면 "센터 전체" / 중학생만이면 "중등 전체", 그 밖 "전체" */
 export function listLabels(rows: HonorsListRow[]): { school_name: string; grade: string } {
@@ -237,7 +193,9 @@ export async function buildHonorsListPayload(h: HonorsListInput): Promise<Honors
   const key = `whub:honors_list:${asciiKey(h.ws)}:${h.centerCode}:${e.year}:${e.sem}:${PERIODS[e.period]}:${SUBJECTS[e.subject]}:${(await sha256(JSON.stringify(body))).slice(0, 16)}`;
   return { ...body, idempotency_key: key };
 }
-/** 명단 한 줄 검사: 이름 2~20자·대문자 O 가림 / 학교 1~40자 / 학년 중1~고3 / 점수 90~100 유한수 */
+/** 명단 한 줄 검사: 이름 2~20자·대문자 O 가림 / 학교 1~40자 / 학년 중1~고3 / 점수 90~100 유한수.
+ *  점수 반올림(소수 둘째 자리)은 명단을 만드는 이 한 곳에서만 한다. 90점·100점 검사는 원래 점수로(89.996 이 90 으로 올라가 들어가거나
+ *  100.004 가 100 으로 내려가 숨지 않게), 보내는 값과 줄 순서(listOrder)는 반올림한 점수로 */
 function listRow(x: unknown): HonorsListRow {
   const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
   const s = (v: unknown) => (typeof v === "string" ? v.normalize("NFC").trim() : "");
@@ -248,7 +206,7 @@ function listRow(x: unknown): HonorsListRow {
   if (!LIST_GRADES.includes(grade)) listFail("명단 학년은 중1~고3 이어야 합니다.");
   if (typeof score !== "number" || !Number.isFinite(score) || score > 100) listFail("명단 점수가 올바르지 않습니다.");
   if ((score as number) < LIST_SCORE_MIN) fail(`${LIST_SCORE_MIN}점 미만 점수가 들어 있어 보내지 않았습니다.`, 400, "score_below_cut");
-  return { name, school, grade, score: score as number };
+  return { name, school, grade, score: round2(score as number) };
 }
 
 // ---- 서명 · 보내기 ----
@@ -285,25 +243,58 @@ export async function postToHomepage(cfg: HomepageConfig, payload: HomepagePaylo
     if (timedOut(e)) throw timeoutFail(res.status); // 본문을 받다가 시간이 넘어도 504 로 같게(검수 L-3)
     b = {};
   }
-  if (!res.ok || b.ok !== true) throw rejectFail(res.status, b);
+  if (!res.ok || b.ok !== true) throw rejectFail(res.status, b, payload);
   const s = (v: unknown) => (typeof v === "string" && v ? v.slice(0, 500) : null);
   const id = typeof b.post_id === "number" && Number.isFinite(b.post_id) ? String(b.post_id) : s(b.post_id); // 받는 쪽은 숫자(9)로 준다
   return { ok: true, http_status: res.status, post_id: id, deduplicated: b.deduplicated === true || b.idempotent === true, review_url: safeHttpUrl(s(b.review_url)) };
 }
 /** 받는 쪽이 준 코드 글자는 정해진 꼴(영문 소문자·숫자·밑줄 40자)만 쓴다 — 자유 글·비밀값이 안내에 섞이지 않게 */
 const safeCode = (v: unknown): string | null => (typeof v === "string" && /^[a-z0-9_]{1,40}$/.test(v) ? v : null);
-/** 거절 안내. 422 guard_blocked 면 걸린 칸(field)·규칙(rule)을 보여 주어 고친 뒤 다시 보낼 수 있게 한다(정해진 꼴만, 최대 10개) */
-function rejectFail(status: number, b: Record<string, unknown>): PushFail {
+/** 받는 쪽 칸 자리(field)는 정해진 꼴만: 소문자 칸 이름 + [번호], 점으로 4단까지(예: groups[1].rows[37].score) — 걸린 값·자유 글은 받지 않는다 */
+const safeField = (v: unknown): string | null =>
+  typeof v === "string" && v.length <= 80 && /^[a-z_]{1,40}(?:\[\d{1,3}\])?(?:\.[a-z_]{1,40}(?:\[\d{1,3}\])?){0,3}$/.test(v) ? v : null;
+/** 칸 이름 → 쉬운 말(받는 쪽 규격 2·3·6절의 칸). 모르는 칸은 칸 이름 그대로 */
+const FIELD_KO: Record<string, string> = {
+  title: "제목", summary: "요약", caption: "설명", criteria: "기준", body: "본문", school_name: "학교", grade: "학년", exam_name: "시험 이름", year: "학년도",
+  semester: "학기", subject: "과목", center_id: "센터", analysis: "분석 내용", kind: "글 종류", consent_checked: "동의 확인", idempotency_key: "보내기 번호",
+  groups: "명단 전체", name: "이름", school: "학교", score: "점수", label: "묶음 이름", rows: "명단 줄",
+};
+/** 막은 까닭(422 rule · 400 error) → 쉬운 말(받는 쪽 규격 5-3 · 3-3). 모르는 것은 코드만 */
+const WHY_KO: Record<string, string> = {
+  hidden: "보이지 않는 글자", privacy: "개인정보 꼴(전화·이메일·주민번호)", person_name: "사람 이름", banned: "금지 문구", hq_result: "본사 실적 꼴",
+  exaggeration: "과장·단정 표현", unmasked_name: "가리지 않은 이름", bad_row_school_form: "학교 이름 꼴이 아님", name_suspect: "사람 이름으로 의심됨",
+  score_below_min: "90점 미만 점수", bad_score: "점수 꼴이 맞지 않음(90~100, 소수 둘째 자리까지)", bad_row_school: "학교 이름 길이가 맞지 않음(1~40자)",
+  bad_row_name: "이름 길이가 맞지 않음(2~20자)", bad_row_grade: "묶음과 학년이 맞지 않음", bad_row: "줄 모양이 맞지 않음", bad_group_label: "묶음 이름이 맞지 않음",
+  bad_groups: "묶음이 비었거나 모양이 맞지 않음", too_many_rows: "인원이 너무 많음(묶음 200명 · 모두 500명까지)", bad_caption: "설명이 너무 김(300자까지)",
+  bad_criteria: "기준 글자 수가 맞지 않음(1~40자)", bad_school: "학교 칸이 맞지 않음", bad_grade: "학년 칸이 맞지 않음",
+};
+/** 칸 자리 → 쉬운 말. 명단 자리는 보낸 본문의 묶음 이름·줄 번호로(받는 쪽 4절: 번호는 보낸 순서). 줄의 값(이름·학교)은 읽지 않는다 */
+function placeKo(f: string, p: HomepagePayload): string {
+  const m = /^groups\[(\d+)\](?:\.(label|rows)(?:\[(\d+)\](?:\.([a-z_]+))?)?)?$/.exec(f);
+  if (!m) return FIELD_KO[f] ?? f;
+  const i = Number(m[1]), label = p.kind === "exam_honors_list" ? p.groups[i]?.label : undefined;
+  const grp = `${label ?? `${i + 1}번째`} 묶음`;
+  if (m[2] === "label") return `${grp} 이름`;
+  if (m[2] === "rows" && m[3] == null) return `${grp} 명단`;
+  if (m[3] == null) return grp;
+  const row = `${grp} ${Number(m[3]) + 1}번째 줄`;
+  return m[4] ? `${row} ${FIELD_KO[m[4]] ?? m[4]}` : row;
+}
+/** 거절 안내. 받는 쪽 실패 꼴(규격 6절): 400 `{ error, field }` · 422 `{ error: guard_blocked, field, rule, blocks }` · 401 `{ error, code }`.
+ *  걸린 칸(field)·까닭(rule, 없으면 400 의 error)을 쉬운 말로 보여 주어 고친 뒤 같은 키로 다시 보낼 수 있게 한다(정해진 꼴만, 같은 것은 한 번, 최대 10개).
+ *  칸 자리만 읽고 걸린 값은 읽지 않으므로 학생 이름·학교 값이 안내에 들어가지 않는다 */
+function rejectFail(status: number, b: Record<string, unknown>, p: HomepagePayload): PushFail {
   const code = safeCode(b.code) ?? safeCode(b.error);
-  const hits = [...new Set((Array.isArray(b.blocks) ? b.blocks : []).flatMap((x: unknown) => {
-    const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>, f = safeCode(o.field), r = safeCode(o.rule);
-    return f && r ? [`${f}(${r})`] : f ? [f] : [];
+  const all = [{ field: b.field, rule: b.rule }, ...(Array.isArray(b.blocks) ? b.blocks : [])];
+  const hits = [...new Set(all.flatMap((x: unknown) => {
+    const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>, f = safeField(o.field), r = safeCode(o.rule);
+    if (!f) return [];
+    const why = r ? (WHY_KO[r] ? ` — ${WHY_KO[r]}(${r})` : `(${r})`) : code && WHY_KO[code] ? ` — ${WHY_KO[code]}` : "";
+    return [placeKo(f, p) + why];
   }))].slice(0, 10);
-  const tag = code ? ` (${code})` : "";
-  if (code === "guard_blocked" || hits.length) {
-    const where = hits.length ? ` 걸린 칸(규칙): ${hits.join(", ")}.` : "";
-    return new PushFail(`홈페이지 검사에 걸려 받지 않았습니다${tag}.${where} 해당 내용을 고친 뒤 다시 보내 주세요.`, 502, "homepage_rejected", status);
-  }
+  const tag = code ? ` (${code})` : "", where = hits.length ? ` 걸린 곳: ${hits.join(" / ")}.` : "";
+  if (code === "guard_blocked") return new PushFail(`홈페이지 검사에 걸려 받지 않았습니다${tag}.${where} 해당 내용을 고친 뒤 다시 보내 주세요.`, 502, "homepage_rejected", status);
+  if (hits.length) return new PushFail(`홈페이지가 받지 않았습니다${tag}.${where} 해당 내용을 고친 뒤 다시 보내 주세요.`, 502, "homepage_rejected", status);
   return new PushFail(`홈페이지가 받지 않았습니다${tag}. 잠시 뒤 다시 시도해 주세요.`, 502, "homepage_rejected", status);
 }
 const timedOut = (e: unknown) => { const n = (e as { name?: string } | null)?.name; return n === "TimeoutError" || n === "AbortError"; };
@@ -315,8 +306,9 @@ export function safeHttpUrl(u: unknown): string | null {
 }
 
 // ---- 기록 ----
+/** 기록 이름. exam_honors(우수자 이미지)는 더 보내지 않지만 지난 기록이 이 이름으로 남아 있어 그대로 둔다(기록 보기는 이 이름으로 거른다) */
 export const PUSH_ACTION = { exam_analysis: "홈페이지 기출 분석 전송", exam_honors: "홈페이지 우수자 이미지 전송", exam_honors_list: "홈페이지 우수자 명단 전송" } as const;
-/** core.audit_log 에 한 줄. 허용 칸만(그림 자료·비밀값·설명·학생 이름·명단 줄 없음 — 명단은 묶음별 인원 수만) */
+/** core.audit_log 에 한 줄. 허용 칸만(비밀값·설명·학생 이름·명단 줄 없음 — 명단은 묶음별 인원 수만) */
 export async function writePushAudit(
   tx: Tx, email: string, ws: string, area: string, centerId: number, p: HomepagePayload, outcome: PushResult | Fail,
 ): Promise<void> {
