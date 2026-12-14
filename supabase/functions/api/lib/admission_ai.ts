@@ -3,6 +3,7 @@
 //   없으면 원본처럼 멈추고 알린다. 지시문은 6-5(설정 편집)·6-7(옛 자료 옮기기)로 들어온다.
 // 요청 설정은 원본 생기부분석 서버 함수(v33)와 같게: 온도 0 · JSON 응답(근거 뽑기·조언) · 5xx·429·빈 응답은 한 번 더(geminiRaw),
 //   PDF → 글자는 최대 출력 65,536 · 안전 필터 끔 · 안전 필터 차단이면 실패(geminiParse).
+// 작업공간 B AI 자동 채점(7-D)만 원본 외고처럼 최대 출력·안전 필터 끔·JSON 잘라 읽기를 더한다(FO_AI, 선택 인자 — 작업공간 A 요청은 그대로).
 // 일부러 다름: 모델은 설정 하나(원본은 PDF 변환만 flash 계열 두 개를 차례로) — 52번 4-4 D-7.
 // 시간: 작업은 한 번 실행에 한 단계만 돈다(admission_job.ts). 한 단계의 AI 기다림은 모두 STEP_BUDGET_MS 안에서 끝낸다
 //   (한 번 기다림 = 남은 시간과 TIMEOUT_MS 중 짧은 것, 다시 하기는 남은 시간이 있을 때만).
@@ -79,38 +80,64 @@ async function post(k: AiKey, body: unknown, until?: number): Promise<{ status: 
 }
 const errText = (d: Record<string, unknown>, status: number) => String(obj(d.error).message ?? status).slice(0, 120);
 const textOf = (c: unknown) => arr(obj(obj(c).content).parts).map((p) => String(obj(p).text ?? "")).join("");
+const SAFETY_OFF = ["HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT"]
+  .map((category) => ({ category, threshold: "BLOCK_NONE" }));
+
+/** 호출 설정 더하기(없으면 작업공간 A 와 같은 요청 그대로) */
+export interface AiOpt { maxOut?: number; safetyOff?: boolean; cutJson?: boolean }
+/** 작업공간 B AI 자동 채점(7-D) = 원본 외고 evaluateStudentRecord 두 호출(근거 뽑기·총평)과 같게: 최대 출력 65,536 · 안전 필터 끔 · 응답에서 JSON 부분만 읽기 */
+export const FO_AI: AiOpt = { maxOut: 65536, safetyOff: true, cutJson: true };
 
 /** 원본 geminiRaw: 온도 0(JSON 이면 JSON 응답), 5xx·429·빈 응답은 한 번 더 */
-export async function geminiText(k: AiKey, parts: Part[], asJson: boolean, until?: number, temperature = 0): Promise<{ text: string; model: string }> {
+export async function geminiText(k: AiKey, parts: Part[], asJson: boolean, until?: number, temperature = 0, opt?: AiOpt): Promise<{ text: string; model: string }> {
   let last = "";
   for (let i = 0; i < 2; i++) {
     if (i > 0 && left(until) < 30_000) break; // 다시 하기는 남은 시간이 있을 때만
-    const { status, d } = await post(k, { contents: [{ role: "user", parts }], generationConfig: asJson ? { temperature, responseMimeType: "application/json" } : { temperature } }, until);
+    const gen = asJson ? { temperature, responseMimeType: "application/json" } : { temperature };
+    const body = opt
+      ? { contents: [{ role: "user", parts }], generationConfig: opt.maxOut ? { ...gen, maxOutputTokens: opt.maxOut } : gen, ...(opt.safetyOff ? { safetySettings: SAFETY_OFF } : {}) }
+      : { contents: [{ role: "user", parts }], generationConfig: gen };
+    const { status, d } = await post(k, body, until);
     if (status < 200 || status >= 300) {
       last = `AI 오류: ${errText(d, status)}`;
       if (status >= 500 || status === 429) continue;
       fail(last, 502, "ai_failed");
     }
-    const text = textOf(arr(d.candidates)[0]);
-    if (!text) { last = "AI가 빈 응답을 보냈습니다."; continue; }
+    const c = arr(d.candidates)[0], text = textOf(c);
+    if (!text) {
+      // 안전 필터에 걸린 빈 응답은 까닭을 알린다(설정을 더한 호출만 — 작업공간 A 글은 그대로)
+      last = opt && obj(c).finishReason === "SAFETY" ? "AI 안전 필터에 걸려 결과를 받지 못했습니다. 잠시 뒤 다시 해 보고, 계속되면 원장님께 알려 주세요." : "AI가 빈 응답을 보냈습니다.";
+      continue;
+    }
     return { text, model: k.model };
   }
   return fail(last || "AI 호출에 실패했습니다.", 502, "ai_failed");
 }
 
-/** 원본 gemini: JSON 으로 읽기 */
-export async function geminiJson(k: AiKey, prompt: string, until?: number): Promise<{ data: unknown; model: string }> {
-  const { text, model } = await geminiText(k, [{ text: prompt }], true, until);
-  try { return { data: JSON.parse(text), model }; } catch { return fail("AI 응답을 JSON으로 읽지 못했습니다.", 502, "ai_failed"); }
+/** 원본 외고 JSON 잘라 읽기: 처음 '{' 부터 중괄호 짝이 맞는 곳까지(짝이 안 맞으면 그대로) */
+export function cutJson(text: string): string {
+  const s = text.indexOf("{");
+  if (s < 0) return text;
+  let n = 0;
+  for (let i = s; i < text.length; i++) {
+    if (text[i] === "{") n++;
+    else if (text[i] === "}") n--;
+    if (n === 0) return text.substring(s, i + 1);
+  }
+  return text;
+}
+
+/** 원본 gemini: JSON 으로 읽기. opt 가 있으면 그 설정으로 부르고, cutJson 이면 응답에서 JSON 부분만 잘라 읽는다 */
+export async function geminiJson(k: AiKey, prompt: string, until?: number, opt?: AiOpt): Promise<{ data: unknown; model: string }> {
+  const { text, model } = await geminiText(k, [{ text: prompt }], true, until, 0, opt);
+  try { return { data: JSON.parse(opt?.cutJson ? cutJson(text) : text), model }; } catch { return fail("AI 응답을 JSON으로 읽지 못했습니다.", 502, "ai_failed"); }
 }
 
 /** 원본 geminiParse: PDF → 글자(최대 출력 65,536 · 안전 필터 끔 · 안전 필터 차단이면 실패) */
 export async function geminiPdf(k: AiKey, pdf: Uint8Array, prompt: string, until?: number): Promise<{ text: string; model: string }> {
-  const safety = ["HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT"]
-    .map((category) => ({ category, threshold: "BLOCK_NONE" }));
   const { status, d } = await post(k, {
     contents: [{ role: "user", parts: [{ inline_data: { mime_type: "application/pdf", data: encodeBase64(pdf) } }, { text: prompt }] }],
-    generationConfig: { temperature: 0, maxOutputTokens: 65536 }, safetySettings: safety,
+    generationConfig: { temperature: 0, maxOutputTokens: 65536 }, safetySettings: SAFETY_OFF,
   }, until);
   if (status < 200 || status >= 300) fail(`PDF 글자 바꾸기 실패 — ${errText(d, status)}`, 502, "ai_failed");
   const c = arr(d.candidates)[0];

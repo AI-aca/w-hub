@@ -11,7 +11,7 @@ import { ask, dtcell, errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { D, type FileRow, loadStudent } from "./state";
-import { jobCard, uploadCard, watchJob } from "./upload";
+import { FO_REDO_ASK, jobCard, uploadCard, watchJob } from "./upload";
 import { jobBusy, openOriginal, showText } from "./recview";
 
 const mb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`);
@@ -46,7 +46,7 @@ export function foRecordCard(app: App, sid: string): TemplateResult {
 /** AI 자동 채점(관리): 이미 이 파일로 채점했으면 확인 뒤 redo */
 async function aiScore(app: App, f: FileRow): Promise<void> {
   const redo = f.diagnosed > 0;
-  if (redo && !await ask("다시 AI 채점", "이 생기부 파일은 이미 채점했습니다. 다시 채점하면 AI 요금이 한 번 더 들고, 새 채점이 이력에 하나 더 남습니다(이전 채점은 그대로). 다시 채점할까요?", "다시 채점")) return;
+  if (redo && !await ask(...FO_REDO_ASK)) return;
   try {
     const r = await api<{ job_id: string; running?: boolean }>("admDiagStart", { record_file_id: f.id, diagnose: true, ...(redo ? { redo: true } : {}) });
     toast(r.running ? "이 파일은 이미 채점 중입니다. 진행 상황을 이어서 보여 드립니다." : "AI 자동 채점을 시작했습니다. 1~3분 걸립니다.", "ok");

@@ -14,6 +14,8 @@ import { D, type FileRow, type Job, loadDiag, loadStudent, type Stage, STAGE_KO,
 
 const MAX = 18 * 1024 * 1024;
 let uploading = false;
+/** 작업공간 B 같은 파일 다시 AI 채점 확인 창(제목·글·단추) — 파일 줄 [다시 AI 채점](foreign_record.ts)과 멈춘 작업 [다시 시작]이 같이 쓴다 */
+export const FO_REDO_ASK = ["다시 AI 채점", "이 생기부 파일은 이미 채점했습니다. 다시 채점하면 AI 요금이 한 번 더 들고, 새 채점이 이력에 하나 더 남습니다(이전 채점은 그대로). 다시 채점할까요?", "다시 채점"] as const;
 addEventListener("beforeunload", (e) => { if (uploading && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
 
 export function uploadCard(app: App, sid: string): TemplateResult {
@@ -43,7 +45,8 @@ export function uploadCard(app: App, sid: string): TemplateResult {
 
 function foUploadCard(app: App, sid: string): TemplateResult {
   const u = D.up;
-  return html`<div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--line)" aria-label="생기부 업로드">
+  // 카드 본문 맨 위에 열리므로 윗줄 대신 아랫줄로 파일 표와 나눈다(카드 머리 밑줄과 겹쳐 보이지 않게, 검수 참고)
+  return html`<div style="padding-bottom:12px;border-bottom:1px solid var(--line)" aria-label="생기부 업로드">
     <div class="fld"><span>생기부 PDF (3학년 1학기까지의 성적·출결이 들어간 최종 생기부)</span>
       <div>${filePick({ name: "생기부 PDF", accept: "application/pdf,.pdf", disabled: !!u.busy, label: u.file ? "다른 파일 고르기" : "PDF 고르기",
         hint: u.file ? `${u.file.name} (${(u.file.size / 1024 / 1024).toFixed(1)}MB)` : "18MB까지", onFiles: (fs) => { u.file = fs[0]; u.err = ""; app.redraw(); } })}</div></div>
@@ -150,7 +153,16 @@ async function restart(app: App, j: Job): Promise<void> {
         return;
       }
     }
-    const r = await api<{ job_id: string }>("admDiagStart", { record_file_id: Number(j.result?.record_file_id), diagnose: isDiag(j) });
+    // 작업공간 B AI 자동 채점: 이 파일로 이미 채점한 것이 있으면(다시 AI 채점이 멈춘 경우) [다시 AI 채점]과 같은 확인 뒤 redo(검수 L-1)
+    let redo = false;
+    if (j.kind === "record_fo" && D.id) {
+      await loadStudent(app, D.id);
+      if ((D.data?.files.find((f) => f.id === Number(j.result?.record_file_id))?.diagnosed ?? 0) > 0) {
+        if (!await ask(...FO_REDO_ASK)) return;
+        redo = true;
+      }
+    }
+    const r = await api<{ job_id: string }>("admDiagStart", { record_file_id: Number(j.result?.record_file_id), diagnose: isDiag(j), ...(redo ? { redo: true } : {}) });
     toast("다시 시작했습니다.", "ok");
     watchJob(app, r.job_id);
   } catch (e) { toast(errMsg(e), "bad"); }

@@ -22,7 +22,7 @@ import { adviceOf, advicePrep, advicePrompt, type Scores } from "./admission_adv
 import { AREA, isForeign, RECORD_BUCKET, scoringOf } from "./admission_scope.ts";
 import { EX_KEYS, exExtract, exParse, exSave } from "./admission_exjob.ts";
 import { EXEMPLAR_BUCKET } from "./admission_exemplar.ts";
-import { FO_KEYS, foScore } from "./admission_foai.ts";
+import { FO_KEYS, FO_PROMPT_WHERE, foScore } from "./admission_foai.ts";
 
 /** ex_parse·ex_extract = 합격 사례 파일(6-6, 대상 = exemplar_file_id, 학생 없음 — 관리만 보는 admExJobGet 으로 진행 확인)
  *  record_fo = 외고·국제고(작업공간 B) 생기부 AI 자동 채점(7-D, 단계 fo_score — lib/admission_foai.ts) */
@@ -76,7 +76,7 @@ export async function jobReady(tx: Tx, ws: string, diagnose: boolean, hasText: b
   const fo = isForeign(ws), steps = stepsOf({ diagnose }, hasText, fo);
   const need: PromptKey[] = [...(steps.includes("parse") ? ["pdf" as PromptKey] : []), ...(diagnose ? (fo ? FO_KEYS : EXTRACT_KEYS) : [])];
   const miss = missingPrompts(await promptsOf(tx, ws, need), need);
-  if (miss.length) fail(`AI 지시문이 아직 없습니다(${miss.join(", ")}). 원장님이 지시문을 넣은 뒤 다시 해 주세요.`, 409, "prompt_missing");
+  if (miss.length) fail(`AI 지시문이 아직 없습니다(${miss.join(", ")}). ${fo ? FO_PROMPT_WHERE : "원장님이 지시문을 넣은 뒤 다시 해 주세요."}`, 409, "prompt_missing");
   return steps;
 }
 
@@ -98,7 +98,8 @@ export async function newJob(tx: Tx, ws: string, by: string, t: JobTarget, hasTe
   if (open && t.diagnose && open.kind === diagKind && Number(open.rf) === t.record_file_id) return { id: open.id as string, claim: null, running: true };
   if (open) fail("이 학생은 이미 진행 중인 작업이 있습니다. 끝난 뒤 다시 해 주세요.", 409, "job_running");
   if (t.diagnose && !redo && (await tx`select 1 from admission.diagnoses where record_file_id = ${t.record_file_id} and status = 'active' limit 1`).length) {
-    fail("이 생기부 파일은 이미 진단했습니다. 같은 파일을 다시 진단하면 AI 요금이 한 번 더 듭니다. 꼭 다시 하려면 학생 화면의 [다시 진단]에서 확인한 뒤 진행해 주세요.", 409, "already_diagnosed");
+    fail(isForeign(ws) ? "이 생기부 파일은 이미 채점했습니다. 같은 파일을 다시 채점하면 AI 요금이 한 번 더 듭니다. 꼭 다시 하려면 [생기부 채점]의 [다시 AI 채점]에서 확인한 뒤 진행해 주세요."
+      : "이 생기부 파일은 이미 진단했습니다. 같은 파일을 다시 진단하면 AI 요금이 한 번 더 듭니다. 꼭 다시 하려면 학생 화면의 [다시 진단]에서 확인한 뒤 진행해 주세요.", 409, "already_diagnosed");
   }
   const plan = await jobReady(tx, ws, t.diagnose, hasText);
   const kind: JobKind = t.diagnose ? diagKind : "record_parse";

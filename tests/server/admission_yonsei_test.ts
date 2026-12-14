@@ -150,7 +150,7 @@ Deno.test({ name: "160점 채점 저장: 음수·아주 큰·소수 출결과 �
   const tv = ok200(await Y(T.yvw, "admForeignGet", { student_id: S.F1 }));
   eq(tv.basis.cards.length, 4, "카드 4장");
   for (const c of tv.basis.cards) eq(Object.keys(c).sort(), ["key", "quote", "range", "title"], "열람은 근거 문장만");
-  eq([tv.basis.input, tv.basis.report], [undefined, undefined], "열람은 입력값·보고서 없음");
+  eq([tv.basis.input, tv.basis.report], [undefined, "가상 보고"], "열람은 입력값 없음 · 종합 총평(메모)은 읽음(원본과 같음, 7-D 검수 M-2)");
   const ad = ok200(await Y(T.yad, "admForeignGet", { student_id: S.F1 }));
   ok(Object.keys(ad.basis.cards[0]).length > 4 && ad.basis.input.attendance.unexcusedAbsences === 365 && ad.basis.report === "가상 보고", "관리는 점수·입력값까지");
   eq(ok200(await Y(T.yad, "admList")).rows.find((r: J) => r.name === "가상외가").tb_string, s.tb_string, "목록에 동점자 글자");
@@ -324,6 +324,7 @@ Deno.test({ name: "7-D AI 자동 채점: 관리만 · 영역 1번 호출 → 서
   ok(AI.calls[1].text.includes('"englishGrades"'), "총평에는 근거 JSON 을 보냄");
   eq((await sql`select report_md from admission.diagnoses where id = ${j2.result.diagnosis_id}`)[0].report_md, "가상 사정관 총평");
   eq(ok200(await Y(T.yad, "admForeignGet", { student_id: S.F2 })).basis.report, "가상 사정관 총평", "관리 화면 메모 칸 = 총평");
+  eq(ok200(await Y(T.yvw, "admForeignGet", { student_id: S.F2 })).basis.report, "가상 사정관 총평", "열람도 총평을 읽음(M-2)");
   // 총평 실패해도 채점은 저장 · 근거 뽑기 실패면 실패로 끝나고 새 줄 없음
   AI.mode = "reportErr";
   const j3 = await waitJob(T.yad, ok200(await Y(T.yad, "admDiagStart", { ...go, redo: true })).job_id);

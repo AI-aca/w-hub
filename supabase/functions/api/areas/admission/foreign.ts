@@ -5,6 +5,7 @@
 //   입력 확인(PR #120 검수 N-3 ①): 성적은 A~E·'미정'·빈 값만, 출결 4칸은 0~365 정수만(음수·소수·아주 큰 값 거절) — 그래서 total 은 늘 92~160
 //     (diagnoses.total 제약 -100~400 을 넘지 않음). 글자 칸은 길이 상한.
 //   권한: 저장 = 관리(원본 관리자만 채점), 보기 = 열람 이상. 카드는 관리 = 점수·배점·설명까지, 그 밖 = 근거 문장만(원본 교사 보기, D-12) — 거르기는 서버가 한다.
+//     종합 총평(report_md)은 열람 이상 모두(원본과 같음, 7-D 검수 M-2).
 //   AI 자동 채점(7-D, 작업 단계 fo_score — lib/admission_foai.ts)도 같은 줄 모양으로 쌓인다(model 이 있으면 AI 채점 — 이력의 ai 표시).
 //   작업공간 B 만(onlyForeignAdm). 400점 진단·진단지(작업공간 A)는 쓰지 않는다(54번 E-1·E-12).
 import { log } from "../../lib/audit.ts";
@@ -102,7 +103,9 @@ export default [
           id: d.id, created_at: d.created_at, ...foreignColumns(sc),
           // 관리 = 점수·배점·설명까지, 그 밖 = 근거 문장만(원본 교사 보기)
           cards: admin ? cards : cards.map((c) => ({ key: c.key, range: c.range, title: c.title, quote: c.quote })),
-          ...(admin ? { input: data, report: d.report_md ?? "" } : {}),
+          // 종합 총평(report_md): 원본처럼 열람 이상 모두 읽는다(7-D 검수 M-2 — 원본 점수 근거 창 'AI 종합 평가 리포트'는 관리자 전용 블록 밖). 채점 입력 칸(input)은 관리만
+          report: d.report_md ?? "",
+          ...(admin ? { input: data } : {}),
         },
       };
     },

@@ -4,7 +4,9 @@
 //   채점 입력(관리): 영어·국어·사회 4학기(2-1·2-2·3-1·3-2) 성취도 · 미인정 결석·지각·조퇴·결과 · 학폭 특기사항 · 메모 → [채점 저장] — 점수는 서버가 다시 계산한다.
 //     저장은 지난 결과를 지우지 않고 새 줄로 쌓인다(채점 이력). 열어 둔 사이 다른 선생님이 새로 채점했으면 저장 전에 알리고 고르게 한다(덮어쓰기 대신 확인).
 //     실패하면 입력은 칸에 그대로 두고 머리 오른쪽 '저장 안 됨'을 눌러 다시 보낸다.
-//   7-D: '생기부 PDF' 카드(foreign_record.ts) — 올리기·원본 보기·파싱 원문·AI 자동 채점. AI 채점이 끝나면 점수·카드·채점 입력 칸을 새 결과로 다시 읽는다.
+//   7-D: '생기부 PDF' 카드(foreign_record.ts) — 올리기·원본 보기·파싱 원문·AI 자동 채점. AI 채점이 끝나면 점수·카드를 새 결과로 다시 읽고,
+//     채점 입력 칸은 저장하지 않은 고침이 없을 때만 새로 채운다(있으면 '새 AI 채점 결과가 있습니다' + [불러오기], 검수 L-5).
+//   종합 총평(메모 report_md)은 점수 근거 카드 아래 읽기 칸으로 열람 이상 모두에게 보인다(원본 점수 근거 창 'AI 종합 평가 리포트', 검수 M-2). 없으면 칸이 없다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
@@ -23,7 +25,7 @@ interface Card { key: string; range: string; title: string; quote: string[]; max
 interface Hist { id: number; total: number; tb_string: string; alert: boolean; created_at: string; by_name: string; text: string; ai?: boolean }
 type Grades = Record<string, string>;
 interface Input { englishGrades?: Grades; koreanGrades?: Grades; socialGrades?: Grades; attendance?: Record<string, number>; schoolViolence?: string }
-interface Resp { list: Hist[]; admin?: boolean; basis: null | { id: number; created_at: string; total: number; tb_string: string; alert: boolean; cards: Card[]; input?: Input; report?: string } }
+interface Resp { list: Hist[]; admin?: boolean; basis: null | { id: number; created_at: string; total: number; tb_string: string; alert: boolean; cards: Card[]; input?: Input; report: string } }
 
 const SUBJ = [["englishGrades", "영어"], ["koreanGrades", "국어"], ["socialGrades", "사회"]] as const;
 const ATT = [["unexcusedAbsences", "미인정 결석"], ["unexcusedLates", "미인정 지각"], ["unexcusedEarlyLeaves", "미인정 조퇴"], ["unexcusedResults", "미인정 결과"]] as const;
@@ -31,6 +33,8 @@ const B = {
   sid: "", pick: 0, data: null as Resp | null, err: "", loading: false,
   form: null as null | { g: Record<string, Grades>; att: Record<string, string>; sv: string; report: string },
   st: "" as SaveSt, msg: "", busy: false,
+  /** 채점 입력 칸에 저장하지 않은 고침이 있음 · 그 사이 새 AI 채점 결과가 있음(칸은 그대로 두고 [불러오기]) */
+  dirty: false, fresh: false,
   /** 이미 반영한 AI 자동 채점 작업(끝난 작업마다 한 번만 다시 읽는다) */
   doneJob: "",
 };
@@ -44,17 +48,18 @@ async function load(app: App, sid: string, pick = 0): Promise<void> {
   B.loading = true; B.sid = sid; B.pick = pick;
   try {
     B.data = await api<Resp>("admForeignGet", { student_id: sid, ...(pick ? { diagnosis_id: pick } : {}) }); B.err = "";
-    if (!B.form) B.form = emptyForm(B.data.basis?.input, B.data.basis?.report ?? "");
+    if (!B.form) { B.form = emptyForm(B.data.basis?.input, B.data.basis?.report ?? ""); B.dirty = false; B.fresh = false; }
   } catch (e) { B.err = errMsg(e); }
   B.loading = false; app.redraw();
 }
 
 /** 작업공간 B 학생 한 명 화면(student.ts 가 부른다). tabs = 생기부 채점 · 자소서 · 예상질문 */
 export function foStudentMain(app: App, id: string, tabs: { key: string; label: string; href: string }[]): TemplateResult {
-  if (B.sid !== id) { Object.assign(B, { sid: id, data: null, err: "", form: null, st: "", msg: "", doneJob: "" }); void load(app, id); }
-  // AI 자동 채점이 끝나면 새 채점(가장 최근)을 읽고, 채점 입력 칸도 AI 가 뽑은 값으로 바꾼다
+  if (B.sid !== id) { Object.assign(B, { sid: id, data: null, err: "", form: null, st: "", msg: "", doneJob: "", dirty: false, fresh: false }); void load(app, id); }
+  // AI 자동 채점이 끝나면 새 채점(가장 최근)을 읽는다. 채점 입력 칸은 고친 것이 없으면 AI 가 뽑은 값으로 바꾸고, 있으면 그대로 두고 알린다
   if (D.job?.kind === "record_fo" && D.job.status === "done" && B.doneJob !== D.job.id) {
-    B.doneJob = D.job.id; B.form = null;
+    B.doneJob = D.job.id;
+    if (B.dirty) B.fresh = true; else B.form = null;
     void load(app, id);
     if (L.data) void loadList(app);
   }
@@ -75,8 +80,9 @@ export function foStudentMain(app: App, id: string, tabs: { key: string; label: 
           : admin ? "아래 채점 입력에 성적을 넣고 [채점 저장]을 누르세요." : "관리 권한이 있는 선생님이 채점하면 여기에 점수 근거가 나옵니다."}</div></div></div>
       ${foRecordCard(app, id)}
       ${cur ? cardsView(cur.cards, B.data.admin === true) : nothing}
+      ${cur?.report ? reportCard(cur.report) : nothing}
       ${histCard(app, id)}
-      ${admin && B.form ? formCard() : nothing}`}
+      ${admin && B.form ? formCard(app, id) : nothing}`}
   </div>`;
 }
 
@@ -90,6 +96,12 @@ function cardsView(cards: Card[], admin: boolean): TemplateResult {
       <ul style="margin:6px 0 0;padding-left:18px;line-height:1.7">${c.quote.map((q) => html`<li>${q}</li>`)}</ul></div></div>`)}</div>`;
 }
 
+/** 종합 총평 읽기 칸(열람 이상). 글자로만 넣는다(HTML 로 풀지 않음) · 줄바꿈 그대로 · 긴 낱말도 칸 안에서 꺾음 */
+function reportCard(text: string): TemplateResult {
+  return html`<div class="card" style="margin-bottom:12px" aria-label="종합 총평"><div class="ch"><h3>종합 총평</h3><span class="note">채점 때 남긴 사정관 총평입니다(AI 자동 채점이면 AI 가 씀). 점수에는 들어가지 않습니다.</span></div>
+    <div class="cb"><div style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;font-size:13.5px">${text}</div></div></div>`;
+}
+
 function histCard(app: App, id: string): TemplateResult {
   const list = B.data!.list, on = B.data!.basis?.id;
   if (!list.length) return html`${nothing}`;
@@ -100,22 +112,24 @@ function histCard(app: App, id: string): TemplateResult {
     </tbody></table></div></div>`;
 }
 
-function formCard(): TemplateResult {
-  const f = B.form!;
+function formCard(app: App, id: string): TemplateResult {
+  const f = B.form!, touch = () => { B.dirty = true; };
   const gsel = (k: string, sem: string, ko: string) => html`<select class="sel" style="width:76px" aria-label=${`${ko} ${sem}`} .value=${live(f.g[k][sem] ?? "")}
-    @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) f.g[k][sem] = v; else delete f.g[k][sem]; }}>
+    @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) f.g[k][sem] = v; else delete f.g[k][sem]; touch(); }}>
     ${["", "A", "B", "C", "D", "E"].map((v) => html`<option value=${v} ?selected=${(f.g[k][sem] ?? "") === v}>${v || "없음"}</option>`)}</select>`;
   return html`<div class="card" aria-label="채점 입력"><div class="ch"><h3>채점 입력</h3><span class="note">관리 권한만 보입니다. 저장하면 서버가 점수를 다시 계산해 새 이력으로 남깁니다.</span></div><div class="cb">
+    ${B.fresh ? html`<div class="callout al-in" role="status" style="margin-bottom:10px"><span>새 AI 채점 결과가 있습니다. 칸에는 고치던 값이 그대로 있습니다. [불러오기]를 누르면 고치던 값 대신 새 결과로 바뀝니다.</span>
+      <button class="btn sm" @click=${() => { B.form = null; void load(app, id); }}>불러오기</button></div>` : nothing}
     <div class="tbox"><table class="t"><thead><tr><th>과목</th>${SEMS.map((s) => html`<th>${s}</th>`)}</tr></thead><tbody>
       ${SUBJ.map(([k, ko]) => html`<tr><td>${ko}</td>${SEMS.map((s) => html`<td>${gsel(k, s, ko)}</td>`)}</tr>`)}
     </tbody></table></div>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;margin-top:10px">
       ${ATT.map(([k, ko]) => html`<label class="fld"><span>${ko}(회)</span><input type="number" min="0" max="365" aria-label=${ko} .value=${live(f.att[k])}
-        @input=${(e: Event) => { f.att[k] = (e.target as HTMLInputElement).value; }}></label>`)}</div>
+        @input=${(e: Event) => { f.att[k] = (e.target as HTMLInputElement).value; touch(); }}></label>`)}</div>
     <label class="fld" style="margin-top:10px"><span>학폭 등 특기사항(점수에는 넣지 않음, 없으면 비움)</span>
-      <textarea ${grow()} class="adm-ta" aria-label="학폭 등 특기사항" maxlength="2000" .value=${live(f.sv)} @input=${(e: Event) => { f.sv = (e.target as HTMLTextAreaElement).value; }}></textarea></label>
-    <label class="fld" style="margin-top:10px"><span>메모(선택, AI 자동 채점이면 종합 총평)</span>
-      <textarea ${grow()} class="adm-ta" aria-label="채점 메모" maxlength="20000" .value=${live(f.report)} @input=${(e: Event) => { f.report = (e.target as HTMLTextAreaElement).value; }}></textarea></label>
+      <textarea ${grow()} class="adm-ta" aria-label="학폭 등 특기사항" maxlength="2000" .value=${live(f.sv)} @input=${(e: Event) => { f.sv = (e.target as HTMLTextAreaElement).value; touch(); }}></textarea></label>
+    <label class="fld" style="margin-top:10px"><span>종합 총평(선택 · 열람 이상 모두 읽음, AI 자동 채점이면 AI 가 쓴 총평)</span>
+      <textarea ${grow()} class="adm-ta" aria-label="채점 메모" maxlength="20000" .value=${live(f.report)} @input=${(e: Event) => { f.report = (e.target as HTMLTextAreaElement).value; touch(); }}></textarea></label>
   </div></div>`;
 }
 
@@ -133,6 +147,7 @@ async function save(app: App, id: string): Promise<void> {
     const r = await api<{ text: string }>("admForeignSave", { student_id: id, basis, report: f.report });
     B.st = "saved"; B.msg = `채점을 저장했습니다: ${r.text}`; toast(`채점을 저장했습니다: ${r.text}`, "ok");
     if (L.data) void loadList(app);
+    B.dirty = false; B.fresh = false; // 칸의 값 = 방금 저장한 값
     await load(app, id);
   } catch (e) { B.st = "failed"; B.msg = errMsg(e); toast(B.msg, "bad"); } finally { B.busy = false; app.redraw(); }
 }
