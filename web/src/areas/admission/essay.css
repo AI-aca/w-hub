@@ -14,6 +14,9 @@
 .ps-ta[readonly]{background:var(--neutral-soft)}
 .ps-cnt{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
 .ps-cnt.over{color:var(--bad);font-weight:700}
+/* 자소서 목록: 과학고·영재학교 둘 다 지원한 학생은 상태·글자수 현황을 학교마다 한 줄(항목 116) */
+.ps-per{display:flex;flex-direction:column;gap:4px}
+.ps-per>div{display:flex;align-items:center;gap:4px;white-space:nowrap}
 .ps-read{white-space:pre-wrap;line-height:1.6;font-size:13.5px}
 .ps-memo{max-height:160px;overflow:auto}
 .ps-prev{border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0;max-height:360px;overflow:auto}

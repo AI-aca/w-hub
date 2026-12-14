@@ -10,7 +10,7 @@ import { chips, type Home, isFoHome, loadHome, redraw, rowCard, sapi, ST } from 
 import { editPage } from "./stuedit";
 import { essayFileName, printAs } from "./print";
 import type { SaveSt } from "../../shared/ui/save_state";
-import { activeSchool, currentItem, KIND_KO, type School, schoolItems, schoolsOf, schoolTabs } from "./essayschools";
+import { activeSchool, currentItem, KIND_KO, type School, schoolItems, schoolsOf, schoolTabs, statusOf } from "./essayschools";
 import "./essay.css";
 
 export const SPLIT = SPLIT_MARK;
@@ -50,8 +50,10 @@ export const count = (t: string): number => charCount(t.split(SPLIT).join(""), (
 export const limitOf = (q: Q | null): number => (!q ? 0 : questionLimit(q as never));
 export function splitParts(t: string, n: number): string[] { const a = t.includes(SPLIT) ? t.split(SPLIT) : [t]; return Array.from({ length: Math.max(n, a.length) }, (_, i) => a[i] ?? ""); }
 export const toSave = (i: Item): string => (i.q?.details.length ? splitParts(text(i.key), i.q.details.length).map((p) => p.trim()).join(SPLIT) : text(i.key));
-/** 학생이 고칠 수 있는지(서버도 같은 규칙으로 거부): 최종 제출·선생님 잠금이면 읽기만 */
-export const canWrite = (): boolean => !!P.data && P.data.profile.essay_status !== "최종제출" && !P.data.profile.locked;
+/** 그 학교 자소서가 최종 제출됐는지(학교마다 따로 — 영재학교를 제출해도 과학고는 계속 씀). 지금 지원학교가 아닌 학교((구) 문항)는 첫 학교를 따른다(서버와 같음) */
+export const isFinal = (school?: string): boolean => !!P.data && statusOf(schools().find((s) => s.name === school) ?? schools()[0], P.data.profile.essay_status) === "최종제출";
+/** 학생이 지금 학교 글을 고칠 수 있는지(서버도 같은 규칙으로 거부): 그 학교 최종 제출·선생님 잠금이면 읽기만 */
+export const canWrite = (): boolean => !!P.data && !P.data.profile.locked && !isFinal(curSchool()?.name);
 export const name = (i: Item) => (i.old ? `(구) [${i.school}] ${i.label}` : schools().length > 1 ? `[${i.school}] ${i.label}` : i.label);
 addEventListener("beforeunload", (e) => { if (dirty() && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
 
@@ -76,7 +78,8 @@ export function essayHome(h: Home): TemplateResult {
   return rowCard([
     ["학년도", String(h.school_year)], ...(isFoHome(h) ? [] : [["센터명", h.student.center] as [string, string]]), ["학생명", h.student.name], ["현재 학교", h.student.school_name], ["지원학교", homeSchools(h)],
     ["최종여부", chips(h)],
-    ["글자수 현황", pr ? html`<span class="ps-cnt">${pr.written.toLocaleString()} / ${pr.limit.toLocaleString()}자</span>` : html`<span class="note">정보없음</span>`],
+    // 학교가 둘이면 학교마다 한 줄(항목 116 — 선생님 목록과 같음)
+    ["글자수 현황", (h.schools?.length ?? 0) > 1 ? html`${h.schools!.map((s, i) => html`${i ? html`<br>` : nothing}<span class="note">${KIND_KO[s.kind]} </span>${cnt(s.progress)}`)}` : cnt(pr)],
     ["자소서 뷰어", html`<button class="btn sm" @click=${() => openPage("view")}>뷰어</button>`],
     ["관리", html`<button class="btn sm pri" @click=${() => openPage("edit")}>본인 자소서 쓰기</button>`],
   ], "내 자기소개서");
@@ -123,7 +126,7 @@ export async function save(): Promise<void> {
     return ch && !empty ? `✅ ${name(i)} : 내용 수정됨 (저장 대기)` : !ch && !empty ? `➖ ${name(i)} : 변경 없음 (기존 유지)`
       : !ch ? `❌ ${name(i)} : 빈 칸 (저장 불가)` : `❌ ${name(i)} : 내용이 빈 칸으로 수정됨 (저장 불가)`;
   }).filter(Boolean);
-  const its = all.filter((i) => changed(i.key) && !blank(text(i.key)));
+  const its = all.filter((i) => changed(i.key) && !blank(text(i.key)) && !isFinal(i.school));
   if (!its.length) { toast("⚠️ 수정한 문항이 없거나 모두 빈 칸이어서 저장할 항목이 없습니다."); return; }
   if (!(await askLines("자소서 저장", lines, "위 상태로 최종 저장하시겠습니까?", "저장"))) return;
   const body = { base: d.base, items: its.map((i) => ({ school: i.school, label: i.label, content: toSave(i) })) };
@@ -150,10 +153,13 @@ export async function submit(): Promise<void> {
   const miss = its.find((i) => blank(toSave(i)));
   if (!its.length) { toast("지원학교 문항이 아직 정해지지 않았습니다. 선생님께 말씀해 주세요.", "bad"); return; }
   if (miss) { toast(`🚨 제출 거부: [${miss.label}] 내용이 작성되지 않았습니다. 모든 문항을 작성해야 최종 제출이 가능합니다.`, "bad"); return; }
-  const which = schools().length > 1 ? `${sch} ` : "";
-  if (!(await ask("최종 제출 — 1차 경고", `🚨 [1차 경고] ${which}자소서의 ⚠️'모든 문항'⚠️이 한 번에 최종본으로 제출됩니다. 제출 완료 후에는 어떤 문항도 더 이상 수정할 수 없으며, 영구적으로 잠깁니다. 진행하시겠습니까?`, "진행"))) return;
-  if (!(await ask("최종 제출 — 최종 경고", "🚨 [최종 경고] 정말로 자소서의 ⚠️'모든 문항'⚠️을 작성 및 수정이 불가능한 '최종본'으로 일괄 제출하는 것이 확실합니까?", "최종 제출"))) return;
-  const ch = items().filter((i) => changed(i.key) && !blank(text(i.key)));
+  // 학교가 둘이면 고른 학교만 잠긴다는 것을 먼저 알린다(학교마다 따로 — 영재학교 제출 뒤에도 과학고 자소서는 쓴다)
+  const two = schools().length > 1;
+  const first = two ? `🚨 [1차 경고] ${sch} 자소서를 최종 제출합니다. 다른 학교 자소서는 그대로 쓸 수 있습니다. ${sch} 자소서의 ⚠️'모든 문항'⚠️이 한 번에 최종본으로 제출되고, 제출 뒤에는 이 학교 문항을 더 고칠 수 없습니다. 진행하시겠습니까?`
+    : "🚨 [1차 경고] 자소서의 ⚠️'모든 문항'⚠️이 한 번에 최종본으로 제출됩니다. 제출 완료 후에는 어떤 문항도 더 이상 수정할 수 없으며, 영구적으로 잠깁니다. 진행하시겠습니까?";
+  if (!(await ask("최종 제출 — 1차 경고", first, "진행"))) return;
+  if (!(await ask("최종 제출 — 최종 경고", `🚨 [최종 경고] 정말로 ${two ? `${sch} ` : ""}자소서의 ⚠️'모든 문항'⚠️을 작성 및 수정이 불가능한 '최종본'으로 일괄 제출하는 것이 확실합니까?`, "최종 제출"))) return;
+  const ch = items().filter((i) => changed(i.key) && !blank(text(i.key)) && !isFinal(i.school));
   const body = { base: d.base, school: sch, items: ch.map((i) => ({ school: i.school, label: i.label, content: toSave(i) })) };
   P.busy = "submit"; P.st = "saving"; P.stMsg = ""; redraw();
   try {
@@ -166,11 +172,12 @@ export async function submit(): Promise<void> {
     }
     for (const i of items()) delete P.texts[i.key];
     P.st = "saved";
-    toast(`${r.saved ? `제출 전에 수정한 글(${r.saved}개 문항)을 먼저 저장했습니다. ` : ""}성공적으로 최종 제출 처리되어 자기소개서 편집창이 잠겼습니다.`, "ok");
+    toast(`${r.saved ? `제출 전에 수정한 글(${r.saved}개 문항)을 먼저 저장했습니다. ` : ""}${two ? `성공적으로 최종 제출 처리되어 ${sch} 자기소개서가 잠겼습니다. 다른 학교 자소서는 계속 쓸 수 있습니다.` : "성공적으로 최종 제출 처리되어 자기소개서 편집창이 잠겼습니다."}`, "ok");
     await load(); void loadHome();
   } catch (e) { P.st = "failed"; P.stMsg = lockMsg(e); toast(P.stMsg, "bad"); if (refusal(e)) await load(); } finally { P.busy = ""; redraw(); }
 }
 
+const cnt = (pr: Home["progress"] | undefined) => (pr ? html`<span class="ps-cnt">${pr.written.toLocaleString()} / ${pr.limit.toLocaleString()}자</span>` : html`<span class="note">정보없음</span>`);
 /** 첫 화면 지원학교 칸: 과학고·영재학교 둘이면 둘 다(영재학교는 '영재' 표시) */
 const homeSchools = (h: Home) => (h.schools?.length
   ? html`${h.schools.map((s, i) => html`${i ? html`<br>` : nothing}${s.kind === "gifted" ? html`<span class="note">${KIND_KO.gifted} </span>` : nothing}${s.name}`)}` : h.target || "미정");

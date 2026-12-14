@@ -11,10 +11,14 @@ import { centersOf } from "../../shell/app";
 import { label, type Row } from "./state";
 import { STATUS_CLS } from "./essayedit";
 import { foTarget, isFo } from "./fowords";
+import { KIND_KO } from "./essayschools";
 import { classCell, targetCell } from "./foreign_list";
 
 /** undecided = 작업공간 B 에서 지원학교 미정('지원학교 미정' 기본 문항으로 셈 — 최종 제출·AI·자소서 기반 예상질문은 막힘) */
-export interface ERowL { track_id: number; essay_status: string; locked: boolean; lock_note: string; target: string; progress: { written: number; limit: number; percent: number; width: number } | null; teacher_edits: number; last_at: string | null; has_conf: boolean; undecided?: boolean }
+/** 학교 하나의 자소서 상태·글자수 현황(항목 116 — 과학고·영재학교 둘 다 지원하면 학교마다 한 줄) */
+export interface ESchool { kind: "sci" | "gifted" | "foreign"; name: string; status: string; progress: ERowL["progress"]; has_conf: boolean }
+/** essay_status = 학생 한 명의 값(서버: 모든 학교가 최종제출이어야 '최종제출' — 숫자 칸이 이것으로 셈) · schools = 학교마다 */
+export interface ERowL { track_id: number; essay_status: string; schools?: ESchool[]; locked: boolean; lock_note: string; target: string; progress: { written: number; limit: number; percent: number; width: number } | null; teacher_edits: number; last_at: string | null; has_conf: boolean; undecided?: boolean }
 export const EL = { ws: "", done: false, seen: -1, data: null as Map<number, ERowL> | null, loading: false, err: "" };
 
 export async function loadEssayList(app: App, withDone: boolean): Promise<void> {
@@ -44,14 +48,21 @@ export function essayCols(app: App): Col<Row>[] {
         cell: (r) => (r.target_school || r.gifted_school ? html`${r.target_school}${r.target_school && r.gifted_school ? html`<br>` : nothing}${r.gifted_school ? html`<span class="note">영재 </span>${r.gifted_school}` : nothing}`
           : html`<span class="note">미정</span>`) },
     { key: "st", label: "자소서 상태", value: (r) => ({ 작성전: 0, 작성중: 1, 최종제출: 2 } as Record<string, number>)[of(r)?.essay_status ?? ""] ?? -1,
-      cell: (r) => (of(r) ? html`<span class=${STATUS_CLS[of(r)!.essay_status] ?? "chip"}>${of(r)!.essay_status}</span>` : html`<span class="note">-</span>`) },
-    { key: "pg", label: "글자수 현황", value: (r) => of(r)?.progress?.percent ?? -1, cell: (r) => progress(of(r)) },
+      cell: (r) => (!of(r) ? html`<span class="note">-</span>` : perSchool(of(r)!, (s) => html`<span class=${STATUS_CLS[s.status] ?? "chip"}>${s.status}</span>`,
+        html`<span class=${STATUS_CLS[of(r)!.essay_status] ?? "chip"}>${of(r)!.essay_status}</span>`)) },
+    { key: "pg", label: "글자수 현황", value: (r) => of(r)?.progress?.percent ?? -1, cell: (r) => (!of(r) ? progress(undefined) : perSchool(of(r)!, (s) => progress({ ...of(r)!, progress: s.progress, target: s.name }), progress(of(r)))) },
     { key: "te", label: "선생님 수정", num: true, value: (r) => of(r)?.teacher_edits ?? 0, cell: (r) => (of(r)?.teacher_edits ? `${of(r)!.teacher_edits}회` : html`<span class="note">-</span>`) },
     { key: "la", label: "마지막 저장", value: (r) => of(r)?.last_at ?? "", cell: (r) => (of(r)?.last_at ? html`<span class="note" style="white-space:nowrap">${ymdhm(of(r)!.last_at)}</span>` : html`<span class="note">-</span>`) },
     { key: "go", label: "열기", value: () => "", cell: (r) => html`<span style="display:inline-flex;gap:4px;white-space:nowrap">
       <a class="btn sm" href=${href(app.ws, "admission", r.student_id, "essay", String(r.track_id), "view")} @click=${(e: Event) => e.stopPropagation()}>뷰어</a>
       <a class="btn sm" href=${href(app.ws, "admission", r.student_id, "essay", String(r.track_id))} @click=${(e: Event) => e.stopPropagation()}>편집</a></span>` },
   ];
+}
+
+/** 학교가 둘이면 학교마다 한 줄('과학고'·'영재' 표시 — 지원학교 칸과 같은 차례), 하나면 지금처럼 한 칸 */
+function perSchool(x: ERowL, one: (s: ESchool) => TemplateResult, single: TemplateResult): TemplateResult {
+  if (!x.schools || x.schools.length < 2) return single;
+  return html`<div class="ps-per">${x.schools.map((s) => html`<div><span class="note">${s.kind === "gifted" ? "영재" : KIND_KO[s.kind]}</span> ${one(s)}</div>`)}</div>`;
 }
 
 function progress(x: ERowL | undefined): TemplateResult {

@@ -148,6 +148,7 @@ test("준비: 입시 영역 켜기·입력 계정·가상 학생(둘 다 지원�
     (${S.tA}, ${SCH}, ${Q1}, '가상 실험', 0, 'red', '가상 첨삭 메모: 실험을 더 자세히', '선생님', 'owner@test.kr'),
     (${S.tA}, ${SCH}, ${Q1}, '스무째 줄에 쓴', 0, 'green', '가상 아래쪽 메모', '선생님', 'owner@test.kr'),
     (${S.tA}, ${SCH}, ${Q2}, '파랑 첨삭', 0, 'blue', '가상 세부 문항 메모', '선생님', 'owner@test.kr'),
+    (${S.tA}, ${SCH}, ${Q2}, '첫째 글', 0, 'red', '가상 앞 공백 칸 메모', '선생님', 'owner@test.kr'),
     (${S.tA}, ${GIFT}, ${GQ}, '영재 첨삭', 0, 'green', '가상 영재 메모', '선생님', 'owner@test.kr')`;
   await db`insert into admission.interviews (track_id, kind, questions_json, model, created_by) values (${S.tA}, 'ps', ${db.json(QS)}, 'test-model', 'owner@test.kr')`;
   await db`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${S.tA}, 'ps', ${T1}, ${ANS})`;
@@ -208,6 +209,11 @@ test("선생님 자소서 편집창(1440): 색이 쓰는 칸 안에 · 글자와
   const p2 = page.getByRole("textbox", { name: "가상 소문항 2" });
   await expect(p2.locator("xpath=preceding-sibling::div[1]").locator("mark.an-mk.blue")).toHaveText("파랑 첨삭");
   await aligned(p2, "세부 문항 둘째 칸");
+  // 앞 공백이 있는 첫째 칸(칸 글 '  가상 소문항 첫째 글…', 저장 글은 칸마다 앞뒤 공백을 뺌): 칠한 글자가 바로 그 문장(PR #151 검수 낮음 4 — 앞 공백 보정이 틀리면 '항 첫째'가 칠해짐)
+  const p1 = page.getByRole("textbox", { name: "가상 소문항 1" });
+  expect(await p1.inputValue(), "첫째 칸은 앞 공백으로 시작").toMatch(/^ {2}가상/);
+  await expect(p1.locator("xpath=preceding-sibling::div[1]").locator("mark.an-mk.red")).toHaveText("첫째 글");
+  await aligned(p1, "세부 문항 첫째 칸(앞 공백)");
 });
 
 test("좁은 화면(390)·150% 확대: 선생님 편집창 · 학생 링크 자소서 — 색 자리 맞음 · 옆으로 밀리지 않음", async ({ browser }) => {
@@ -330,5 +336,67 @@ test("영재학교 지원 학생(선생님): 영재만 → \x27지원학교 미�
   await expect(rowB).toContainText(`영재 ${GIFT}`);
   await expect(rowB).not.toContainText("정보없음");
   await shot(page, "13_자소서_목록_영재");
+});
+
+test("두 학교 지원 학생(학생 링크): 영재학교 먼저 최종 제출 → 과학고는 계속 써서 저장 → 과학고도 제출 · 학교마다 상태 · 콘솔 오류 0", async ({ page }) => {
+  const errs: string[] = [];
+  // 'ResizeObserver loop' 같은 오류는 창의 error 사건으로만 온다(pageerror 로 안 잡힘) → 콘솔 오류로 옮겨 센다
+  await page.addInitScript(() => addEventListener("error", (e) => console.error(`[창 오류] ${e.message}`)));
+  page.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); });
+  page.on("pageerror", (e) => errs.push(e.message));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const st = async () => ({ ...(await db`select essay_status as sci, gifted_essay_status as gift from admission.profiles where track_id = ${S.tA}`)[0] });
+  expect(await st()).toEqual({ sci: "작성전", gift: "작성전" });
+  await openStu(page);
+  await page.getByRole("button", { name: "본인 자소서 쓰기" }).click();
+  const tabs = page.getByRole("tablist", { name: "자소서 학교" }), ta = page.getByRole("textbox", { name: "자소서 글" });
+  const dlg = (name: string) => page.getByRole("dialog", { name });
+  // 1) 영재학교 최종 제출: 경고 글이 고른 학교만 잠긴다고 알림
+  await tabs.getByRole("tab", { name: `영재학교 · ${GIFT}` }).click();
+  await page.getByRole("button", { name: "모든 문항을 최종본으로 제출하기" }).click();
+  await expect(dlg("최종 제출 — 1차 경고")).toContainText(`${GIFT} 자소서를 최종 제출합니다. 다른 학교 자소서는 그대로 쓸 수 있습니다`);
+  await shot(page, "14_두학교_영재_제출_경고", false);
+  await dlg("최종 제출 — 1차 경고").getByRole("button", { name: "진행" }).click();
+  await dlg("최종 제출 — 최종 경고").getByRole("button", { name: "최종 제출" }).click();
+  await expect(page.getByText(`${GIFT} 자기소개서가 잠겼습니다`)).toBeVisible();
+  expect(await st()).toEqual({ sci: "작성전", gift: "최종제출" });
+  await expect(page.getByRole("alert").filter({ hasText: "[최종 제출 완료]" })).toContainText(`${GIFT} 자기소개서는 최종 제출되었습니다`);
+  await expect(ta).toHaveAttribute("readonly", "");
+  await expect(page.getByRole("button", { name: "모든 문항을 최종본으로 제출하기" })).toHaveCount(0);
+  await shot(page, "15_두학교_영재_제출뒤");
+  // 2) 과학고는 계속 씀: 칸이 열려 있고 저장됨
+  await tabs.getByRole("tab", { name: `과학고 · ${SCH}` }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "[최종 제출 완료]" })).toHaveCount(0);
+  await expect(ta).not.toHaveAttribute("readonly", "");
+  await ta.evaluate((t: HTMLTextAreaElement) => { t.focus(); t.setSelectionRange(0, 0); });
+  await page.keyboard.type("가상 영재 제출 뒤 과학고 글. ");
+  await page.getByRole("button", { name: "저장하기" }).click();
+  await dlg("자소서 저장").getByRole("button", { name: "저장" }).click();
+  await expect(page.locator(".ps-top .savest")).toHaveText("저장됨");
+  expect((await db`select count(*)::int as n from admission.essays where track_id = ${S.tA} and school_name = ${SCH} and writer = '학생' and content like '가상 영재 제출 뒤 과학고 글.%'`)[0].n).toBe(1);
+  expect(await st()).toEqual({ sci: "작성중", gift: "최종제출" });
+  // 3) 과학고도 제출 → 둘 다 최종제출, 첫 화면 최종여부·글자수 현황이 학교마다
+  await page.getByRole("button", { name: "모든 문항을 최종본으로 제출하기" }).click();
+  await expect(dlg("최종 제출 — 1차 경고")).toContainText(`${SCH} 자소서를 최종 제출합니다`);
+  await dlg("최종 제출 — 1차 경고").getByRole("button", { name: "진행" }).click();
+  await dlg("최종 제출 — 최종 경고").getByRole("button", { name: "최종 제출" }).click();
+  await expect(page.getByText(`${SCH} 자기소개서가 잠겼습니다`)).toBeVisible();
+  expect(await st()).toEqual({ sci: "최종제출", gift: "최종제출" });
+  await expect(ta).toHaveAttribute("readonly", "");
+  await page.getByRole("button", { name: "← 닫기" }).click();
+  const card = page.getByLabel("내 자기소개서");
+  await expect(card.locator("dd").nth(5)).toContainText("과학고 최종제출");
+  await expect(card.locator("dd").nth(5)).toContainText("영재학교 최종제출");
+  await expect(card.locator("dd").nth(6)).toContainText("과학고");
+  await expect(card.locator("dd").nth(6)).toContainText("영재학교");
+  await clean(page, "두 학교 제출 뒤 첫 화면");
+  await shot(page, "16_두학교_둘다_제출_첫화면");
+  // 선생님 목록: 학교마다 상태 한 줄 · 숫자 칸은 학생 한 명(둘 다 최종제출 → 최종제출 1)
+  await open(page, "an-ed@test.kr", "/#/weiz/admission");
+  await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "자소서" }).click();
+  const rowA = page.locator(".content table.t tbody tr").filter({ hasText: "가상첨갑" });
+  await expect(rowA.locator(".ps-per").first().locator("> div")).toHaveText(["과학고 최종제출", "영재 최종제출"]);
+  await shot(page, "17_목록_학교마다_상태");
+  expect(errs, "콘솔 오류 0건").toEqual([]);
   sql(`update core.workspace_areas set ready = false where area = 'admission'`);
 });

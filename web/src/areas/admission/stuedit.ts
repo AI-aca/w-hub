@@ -7,7 +7,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { ask, dt, nw, openDialog, ymdhm } from "../../shared/ui/ui";
 import { checklistView } from "./checklist";
 import { redraw, ST } from "./studentpage";
-import { blank, canWrite, changed, closePage, count, cur, curSchool, dirty, type Item, items, limitOf, name, P, pickSchool, type Resp, save, saved, saveMemo, schools, SPLIT, splitParts, submit, text, toSave } from "./stuessay";
+import { blank, canWrite, changed, closePage, count, cur, curSchool, dirty, isFinal, type Item, items, limitOf, name, P, pickSchool, type Resp, save, saved, saveMemo, schools, SPLIT, splitParts, submit, text, toSave } from "./stuessay";
 import { KIND_KO, schoolTabs } from "./essayschools";
 import { grow } from "../../shared/ui/textbox";
 import { saveState } from "../../shared/ui/save_state";
@@ -20,17 +20,19 @@ const k2 = (s: string, l: string) => `${s}|${l}`;
 const yymmdd = (v: string) => nw(ymdhm(v).replace(/^\d{2}(\d{2})/, "$1")); // 짧은 날짜+시각은 통째로 한 줄(화면_기준 4-3)
 
 export function editPage(d: Resp): TemplateResult {
-  const it = cur(), w = canWrite(), p = d.profile;
+  // 최종 제출은 학교마다(항목 116): 지금 보는 학교가 제출됐으면 그 학교만 읽기만. 다른 학교에 저장 안 한 글이 있으면 [저장하기]는 남긴다
+  const it = cur(), w = canWrite(), p = d.profile, two = schools().length > 1, fin = isFinal(curSchool()?.name), sname = curSchool()?.name ?? "";
   return html`<div class="stu-ed">
     <div class="ps-top"><button class="btn sm" @click=${() => closePage()}>← 닫기</button><span class="sp"></span>
       ${saveState(P.st === "saved" && dirty() ? "" : P.st, { detail: P.stMsg, retry: P.st === "failed" && w ? () => void save() : undefined })}
-      ${w ? html`<button class="btn pri" ?disabled=${!!P.busy} @click=${() => save()}>${P.busy === "save" ? "저장 중…" : "저장하기"}</button>` : nothing}</div>
+      ${w || (!p.locked && dirty()) ? html`<button class="btn pri" ?disabled=${!!P.busy} @click=${() => save()}>${P.busy === "save" ? "저장 중…" : "저장하기"}</button>` : nothing}</div>
     <h1 class="stu-h">${d.student.name} 학생의 자기소개서 편집 및 피드백</h1>
     <div class="ps-row">${schools().length > 1 || curSchool()?.kind === "gifted" ? schools().map((s) => html`<span>${KIND_KO[s.kind]}: <b>${s.name}</b></span>`)
-      : html`<span>지원 학교: <b>${d.target || "미정"}</b></span>`}${p.essay_status === "최종제출" ? html`<span class="chip ok">🔒 최종 제출 완료</span>` : nothing}</div>
+      : html`<span>지원 학교: <b>${d.target || "미정"}</b></span>`}${two ? schools().filter((s) => isFinal(s.name)).map((s) => html`<span class="chip ok">🔒 ${KIND_KO[s.kind]} 최종 제출 완료</span>`) : fin ? html`<span class="chip ok">🔒 최종 제출 완료</span>` : nothing}</div>
     ${p.locked ? html`<div class="callout al-in" role="alert"><b>[선생님 잠금]</b> 선생님이 자기소개서를 잠갔습니다. 지금은 수정·저장·최종제출을 할 수 없고 읽기만 할 수 있습니다.
       ${p.lock_note ? html`<div style="white-space:pre-wrap;margin-top:4px">선생님 메모: ${p.lock_note}</div>` : nothing}</div>` : nothing}
-    ${p.essay_status === "최종제출" ? html`<div class="callout al-in" role="alert"><b>[최종 제출 완료]</b> 본 자기소개서는 최종 제출되었습니다. 더 이상 수정할 수 없으며 저장하기 버튼이 숨김 처리되었습니다. 수정하려면 담당 선생님께 반려(잠금 해제)를 요청하십시오.</div>` : nothing}
+    ${fin && two ? html`<div class="callout al-in" role="alert"><b>[최종 제출 완료]</b> ${sname} 자기소개서는 최종 제출되었습니다. 이 학교 자소서는 더 이상 수정할 수 없습니다. 다른 학교 자소서는 계속 쓸 수 있습니다. 수정하려면 담당 선생님께 반려(잠금 해제)를 요청하십시오.</div>` : nothing}
+    ${fin && !two ? html`<div class="callout al-in" role="alert"><b>[최종 제출 완료]</b> 본 자기소개서는 최종 제출되었습니다. 더 이상 수정할 수 없으며 저장하기 버튼이 숨김 처리되었습니다. 수정하려면 담당 선생님께 반려(잠금 해제)를 요청하십시오.</div>` : nothing}
     ${schoolTabs(schools(), curSchool()?.name ?? "", (n) => { pickSchool(n); redraw(); })}
     ${it ? html`<div class="ps-grid">${writePane(d, it, w)}${side(d, it)}</div>
       ${w && d.target === UNASSIGNED ? html`<div class="callout al-in" role="status"><span>지원학교가 아직 정해지지 않아 '지원학교 미정' 문항으로 쓰고 있습니다. 쓰고 저장할 수는 있지만, <b>최종 제출</b>은 선생님이 지원학교를 정한 뒤에 할 수 있습니다.</span></div>` : nothing}
@@ -57,7 +59,7 @@ function writePane(d: Resp, it: Item, w: boolean): TemplateResult {
         ${annotField(parts[i], segs[i], shown, html`<textarea ${grow()} ${annotSync(segs[i], shown)} class="ps-ta" aria-label=${dt.title || `세부 항목 ${i + 1}`} ?readonly=${!w} .value=${live(parts[i])}
           @input=${(e: Event) => { const a = [...parts]; a[i] = (e.target as HTMLTextAreaElement).value; set(a.join(SPLIT)); }}></textarea>`)}</div>`)
       : annotField(t, segs[0], shown, html`<textarea ${grow()} ${annotSync(segs[0], shown)} class="ps-ta" aria-label="자소서 글" ?readonly=${!w} .value=${live(t)} @input=${(e: Event) => set((e.target as HTMLTextAreaElement).value)}></textarea>`)}
-    <div class="ps-row" style="margin-top:6px">${counter(count(t), lim, true)}<span class="note">${d.conf?.includeSpaces === false ? "띄어쓰기 빼고 셉니다" : "띄어쓰기 포함"}</span><span class="sp"></span>
+    <div class="ps-row" style="margin-top:6px">${counter(count(t), lim, true)}<span class="note">${(curSchool()?.conf ?? d.conf)?.includeSpaces === false ? "띄어쓰기 빼고 셉니다" : "띄어쓰기 포함"}</span><span class="sp"></span>
       ${changed(it.key) && blank(t) && !blank(saved(it.key)) ? html`<span class="chip warn">빈 칸으로 수정됨 (저장 불가)</span>` : changed(it.key) ? html`<span class="chip info">고침(저장 전)</span>` : nothing}</div>
   </div></div>`;
 }

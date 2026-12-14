@@ -13,7 +13,7 @@ import { log } from "../../lib/audit.ts";
 import { signView } from "../../lib/storage.ts";
 import { AREA, isForeign, VIEW_SECONDS } from "../../lib/admission_scope.ts";
 import { type EssayRow, essayCharMap, essayProgress, SPLIT_MARK } from "../../lib/admission_essay.ts";
-import { essayCtx, essayRows, latestOf, saveEssay, type SaveItem, setProfile, submitFinal } from "../../lib/admission_essaysave.ts";
+import { essayCtx, essayRows, latestOf, overallStatus, saveEssay, type SaveItem, setProfile, submitFinal } from "../../lib/admission_essaysave.ts";
 import { iqAnswersAt, type IqKind, type IqQuestion, questionTitle, saveAnswers } from "../../lib/admission_interview.ts";
 import { BY, defineStudentAction } from "../../lib/admission_studentlink.ts";
 import { iqAnnotsFor } from "./iq_annots.ts";
@@ -62,10 +62,13 @@ export default [
       const fo = isForeign(link.ws);
       const [asg] = fo ? await tx`select exists (select 1 from admission.assignments where workspace_id = ${link.ws} and school_year = ${c.school_year}) as has` : [];
       const iq = await tx`select i.kind, jsonb_array_length(i.questions_json)::int as count from admission.interviews i where i.track_id = ${c.track_id}`;
+      const cm = essayCharMap(rows as EssayRow[]).me;
       return {
-        student: { name: s.name, school_name: s.school_name, center: s.center }, school_year: c.school_year, target: c.target, schools: c.schools.map((x) => ({ kind: x.kind, name: x.name })),
-        essay_status: c.profile.essay_status, locked: c.profile.essay_teacher_lock,
-        progress: essayProgress(c.conf as never, c.target, essayCharMap(rows as EssayRow[]).me),
+        // 학교마다 상태·글자수 현황(항목 116 검수 중간 1·낮음 2). essay_status = 학생 한 명의 값(모든 학교가 최종제출이어야 '최종제출' — 선생님 목록과 같은 규칙) · progress = 첫 학교
+        student: { name: s.name, school_name: s.school_name, center: s.center }, school_year: c.school_year, target: c.target,
+        schools: c.schools.map((x) => ({ kind: x.kind, name: x.name, status: x.status, progress: essayProgress(x.conf as never, x.name, cm) })),
+        essay_status: overallStatus(c.schools.map((x) => x.status), c.profile.essay_status), locked: c.profile.essay_teacher_lock,
+        progress: essayProgress(c.conf as never, c.target, cm),
         math_teacher: t?.math_teacher ?? "", science_teacher: t?.science_teacher ?? "", // 원본 학생 예상질문 표의 수학·과학 담당 칸
         interviews: Object.fromEntries(iq.map((r) => [r.kind, r.count])),
         ws: link.ws,

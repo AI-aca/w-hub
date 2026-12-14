@@ -13,7 +13,7 @@ import { fail, str } from "../../lib/util.ts";
 import { AREA, centerIds, isForeign, onlyStudent, trackOfWs } from "../../lib/admission_scope.ts";
 import { aiReady } from "../../lib/admission_ai.ts";
 import { type EssayRow, essayCharMap, essayProgress, findSchoolConfig, teacherEditCounts } from "../../lib/admission_essay.ts";
-import { blockUndecided, type Conf, effTarget, type EssayCtx, essayCtx, essayRows, type FbItem, latestOf, mustBeOpen, saveEssay, type SaveItem, setLock, UNASSIGNED, UNASSIGNED_CONF, unlockFinal } from "../../lib/admission_essaysave.ts";
+import { blockUndecided, type Conf, effTarget, type EssayCtx, essayCtx, essayRows, type FbItem, latestOf, mustBeOpen, overallStatus, saveEssay, type SaveItem, setLock, UNASSIGNED, UNASSIGNED_CONF, unlockFinal } from "../../lib/admission_essaysave.ts";
 import { type AiKind, essayAiJob, runEssayAi, type AiStart, startEssayAi } from "../../lib/admission_essayai.ts";
 
 /** 등록 줄 확인(작업공간·맡은 센터) 뒤 자소서 바탕. lock = 저장처럼 줄마다 차례로. 예상질문(interview.ts)도 같은 확인을 쓴다.
@@ -44,7 +44,7 @@ export default [
       const ids = centerIds(access!), withDone = b.include_done === true, only = onlyStudent(b);
       const tracks = await tx`select t.id::int as track_id, s.id::text as student_id, s.name, s.name_no, s.center_id::int as center_id, s.school_name,
           t.school_year, t.status as track_status, s.status as student_status, coalesce(p.is_reference, false) as is_reference,
-          coalesce(p.essay_status, '작성전') as essay_status, coalesce(p.essay_teacher_lock, false) as locked, coalesce(p.essay_lock_note, '') as lock_note,
+          coalesce(p.essay_status, '작성전') as essay_status, coalesce(p.gifted_essay_status, '작성전') as gifted_status, coalesce(p.essay_teacher_lock, false) as locked, coalesce(p.essay_lock_note, '') as lock_note,
           coalesce((select x.school_name from admission.targets x where x.track_id = t.id order by x.sort, x.id limit 1), '') as target, trim(coalesce(p.gifted_school, '')) as gifted
         from people.student_tracks t join people.students s on s.id = t.student_id left join admission.profiles p on p.track_id = t.id
         where s.workspace_id = ${ws} and t.track = ${track} and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
@@ -67,10 +67,20 @@ export default [
         ok: true,
         rows: tracks.map((t) => {
           // 외고·국제고 지원학교 미정: 글 꼬리표 '지원학교 미정' + 그 기본 문항(설정 줄, 없으면 기본 세트)으로 센다. target 칸은 그대로(빈 값 = 화면의 '미지정')
-          // 작업공간 A: 과학고 지원학교가 없고 영재학교만 지원했으면 영재학교 자소서로 센다(편집창의 첫 학교와 같음 — lib essayCtx)
-          const k = String(t.track_id), eff = effTarget(ws, t.target) || (fo ? '' : t.gifted), undecided = fo && eff === UNASSIGNED;
-          const conf = findSchoolConfig(confs as unknown as Conf[], eff, t.school_year) ?? (undecided ? UNASSIGNED_CONF : null);
-          return { ...t, essay_school: eff, progress: essayProgress(conf, eff, map[k]), teacher_edits: edits[k] ?? 0, last_at: lastAt[k] ?? null, has_conf: !!conf, ...(fo ? { undecided } : {}) };
+          // 작업공간 A: 과학고 지원학교 → 영재학교 지원학교 차례로 학교마다 상태·글자수 현황(편집창의 학교들과 같음 — lib essayCtx, 항목 116 검수 낮음 2).
+          //   essay_status = 학생 한 명의 값(lib overallStatus: 모든 학교가 최종제출이어야 '최종제출') · progress·essay_school = 첫 학교(학생 화면 [입시] 탭 등 옛 칸)
+          const { gifted, gifted_status, ...row } = t;
+          const k = String(t.track_id), sci = effTarget(ws, t.target), undecided = fo && sci === UNASSIGNED;
+          const schools = [
+            ...(sci ? [{ kind: fo ? "foreign" : "sci", name: sci, status: t.essay_status }] : []),
+            ...(!fo && gifted && gifted !== sci ? [{ kind: "gifted", name: gifted, status: gifted_status }] : []),
+          ].map((s) => {
+            const conf = findSchoolConfig(confs as unknown as Conf[], s.name, t.school_year) ?? (undecided ? UNASSIGNED_CONF : null);
+            return { ...s, progress: essayProgress(conf, s.name, map[k]), has_conf: !!conf };
+          });
+          const first = schools[0];
+          return { ...row, essay_status: overallStatus(schools.map((s) => s.status), t.essay_status), essay_school: first?.name ?? "", progress: first?.progress ?? null,
+            schools, teacher_edits: edits[k] ?? 0, last_at: lastAt[k] ?? null, has_conf: !!first?.has_conf, ...(fo ? { undecided } : {}) };
         }),
       };
     },
@@ -128,7 +138,8 @@ export default [
     // 최종 제출 반려 및 락 해제(원본 관리자만)
     name: "admEssayUnlock", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
-      const c = await ctxOf(tx, ws, access!, b.track_id, true);
+      // school = 반려할 학교(영재학교·과학고 둘 다 지원한 학생 — 그 학교만 풂). 비우면 첫 학교
+      const c = await ctxOf(tx, ws, access!, b.track_id, true, str(b.school, 60));
       await unlockFinal(tx, c, me.email);
       return { ok: true, status: "작성중" };
     },

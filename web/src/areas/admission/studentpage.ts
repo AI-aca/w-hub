@@ -22,7 +22,7 @@ export const isFoHome = (h: Home | null): boolean => h?.ws === "yonsei";
 export interface Home {
   student: { name: string; school_name: string; center: string }; school_year: number; target: string; essay_status: string; locked: boolean;
   /** 자소서 학교(과학고·영재학교, 항목 116) */
-  schools?: { kind: "sci" | "gifted" | "foreign"; name: string }[];
+  schools?: { kind: "sci" | "gifted" | "foreign"; name: string; status?: string; progress?: { written: number; limit: number; percent: number } | null }[];
   progress: { written: number; limit: number; percent: number } | null; math_teacher: string; science_teacher: string; interviews: Partial<Record<"ps" | "record", number>>;
   /** 서버가 정한 작업공간 · 작업공간 B 만: 담당 1칸·학급·그 학년도 공통과제가 있는지·지원학교 미정 */
   ws?: string; teacher_name?: string; class_group?: string; has_common_assignment?: boolean; undecided?: boolean;
@@ -82,5 +82,7 @@ const warning = () => html`<div class="callout al-in stu-warn" role="note"><b>[�
 /** 원본 표의 한 줄을 칸 이름 · 값으로 쌓아 보인다(휴대폰에서 옆으로 밀지 않게) */
 export const rowCard = (cells: [string, TemplateResult | string][], label: string): TemplateResult => html`<div class="card" aria-label=${label}><dl class="stu-kv">
   ${cells.map(([k, v]) => html`<dt>${k}</dt><dd>${v === "" ? html`<span class="note">-</span>` : v}</dd>`)}</dl></div>`;
-export const chips = (h: Home) => html`${h.essay_status === "최종제출" ? html`<span class="chip ok">최종제출</span>` : html`<span class="chip">${h.essay_status}</span>`}
+const stChip = (st: string, pre = "") => (st === "최종제출" ? html`<span class="chip ok">${pre}최종제출</span>` : html`<span class="chip">${pre}${st}</span>`);
+/** 최종여부: 학교가 둘이면 학교마다(항목 116 — 최종 제출은 학교마다 따로), 하나면 지금처럼 */
+export const chips = (h: Home) => html`${(h.schools?.length ?? 0) > 1 ? h.schools!.map((s) => html`${stChip(s.status ?? h.essay_status, `${s.kind === "gifted" ? "영재학교" : "과학고"} `)} `) : stChip(h.essay_status)}
   ${h.locked ? html` <span class="chip warn">🔒 선생님 잠금</span>` : nothing}`;

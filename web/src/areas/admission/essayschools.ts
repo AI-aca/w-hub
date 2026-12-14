@@ -4,8 +4,8 @@
 //   영재학교는 과학고 지원학교 표에 넣지 않는다 — 합격·링크의 과학고 숫자에 섞이지 않는다.
 import { html, nothing, type TemplateResult } from "lit-html";
 
-/** 학교 하나: 종류 · 이름 · 그 학교 문항 설정(없으면 null — 원장님이 설정에서 넣으면 생김) */
-export interface School<C> { kind: "sci" | "gifted" | "foreign"; name: string; conf: C | null }
+/** 학교 하나: 종류 · 이름 · 그 학교 문항 설정(없으면 null — 원장님이 설정에서 넣으면 생김) · 그 학교 자소서 상태(학교마다 따로 — 서버 0026. 옛 응답은 없음) */
+export interface School<C> { kind: "sci" | "gifted" | "foreign"; name: string; conf: C | null; status?: string }
 /** 문항 하나: 열쇠(학교|라벨) · 학교 · 라벨 · 설정 문항(지원학교 문항이면) · 옛 학교 글((구) — 지금 지원학교가 아닌 학교) */
 export interface SchoolItem<Q> { key: string; school: string; label: string; q: Q | null; old: boolean }
 export const KIND_KO = { sci: "과학고", gifted: "영재학교", foreign: "지원학교" } as const;
@@ -45,6 +45,13 @@ export function currentItem<C, Q>(schools: readonly School<C>[], items: readonly
 export function schoolChips<C>(schools: readonly School<C>[]): TemplateResult {
   if (!schools.length) return html`<span class="chip">지원학교 미정</span>`;
   return html`${schools.map((s) => html`<span class="chip">${s.kind === "gifted" || schools.length > 1 ? KIND_KO[s.kind] : "지원학교"} ${s.name}</span>`)}`;
+}
+/** 학교 상태(작성전·작성중·최종제출): 학교마다 따로. 학교가 없거나 옛 응답이면 fallback(등록 줄 상태) */
+export const statusOf = <C>(s: School<C> | undefined, fallback: string): string => s?.status ?? fallback;
+/** 상태 칩: 학교가 둘 이상이면 학교마다 이름과 함께('과학고 ○○ · 작성중' — 이때는 schoolChips 를 따로 두지 않음), 하나면 지금처럼 상태만 */
+export function statusChips(schools: readonly { kind: School<unknown>["kind"]; name: string; status?: string }[], fallback: string, cls: Record<string, string>): TemplateResult {
+  if (schools.length < 2) { const st = statusOf(schools[0] as School<unknown> | undefined, fallback); return html`<span class=${cls[st] ?? "chip"}>${st}</span>`; }
+  return html`${schools.map((s) => { const st = s.status ?? fallback; return html`<span class=${cls[st] ?? "chip"}>${KIND_KO[s.kind]} ${s.name} · ${st}</span>`; })}`;
 }
 /** 학교 고르기(둘 이상일 때만): 탭 모양. 누르면 그 학교 문항으로 옮긴다 */
 export function schoolTabs<C>(schools: readonly School<C>[], active: string, onPick: (name: string) => void): TemplateResult | typeof nothing {

@@ -39,7 +39,17 @@ function sync(ta: HTMLTextAreaElement): void {
   const inner = bd.firstElementChild as HTMLElement | null;
   if (inner) inner.style.transform = `translate(${-ta.scrollLeft}px, ${-ta.scrollTop}px)`;
 }
-const watcher = typeof ResizeObserver === "function" ? new ResizeObserver((list) => { for (const e of list) sync(e.target as HTMLTextAreaElement); }) : null;
+// 칸 크기 따라가기(PR #151 검수 낮음 5): 같은 칸을 공용 grow() 의 크기 감시(ResizeObserver)와 함께 또 감시하면, grow 가 감시 콜백 안에서 높이를 바꿀 때
+//   브라우저가 'ResizeObserver loop completed with undelivered notifications' 오류를 낸다. 그래서 크기 감시를 하나 더 두지 않는다 —
+//   칸 높이·넓이 변화는 모두 grow 가 칸의 style(높이)을 고치는 것으로 드러나므로(넓이가 바뀌면 grow 가 다시 잼) 그 style 바뀜을 보고, 다음 그리기 때 한 번 맞춘다.
+//   창 크기·글자 모양 바뀜은 아래 resize·MutationObserver 가 따로 본다.
+const due = new Set<HTMLTextAreaElement>();
+const later = (t: HTMLTextAreaElement) => {
+  const first = !due.size;
+  due.add(t);
+  if (first) requestAnimationFrame(() => { const ts = [...due]; due.clear(); for (const x of ts) sync(x); });
+};
+const watcher = typeof MutationObserver === "function" ? new MutationObserver((list) => { for (const m of list) later(m.target as HTMLTextAreaElement); }) : null;
 const all = new Set<WeakRef<HTMLTextAreaElement>>();
 const syncAll = () => { for (const r of all) { const t = r.deref(); if (t?.isConnected) sync(t); else all.delete(r); } };
 if (typeof window !== "undefined") {
@@ -122,7 +132,7 @@ class AnnotSync extends Directive {
       for (const ev of ["click", "keyup", "focus"]) el.addEventListener(ev, () => showTip(el));
       el.addEventListener("input", () => { hideTip(); sync(el); });
       el.addEventListener("blur", () => hideTip());
-      watcher?.observe(el);
+      watcher?.observe(el, { attributes: true, attributeFilter: ["style"] });
     }
     // 글 칸 높이(grow)를 잰 뒤에 맞춘다: 같은 차례의 작은 일 → 다음 그림 차례 한 번 더
     queueMicrotask(() => sync(el));
