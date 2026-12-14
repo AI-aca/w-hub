@@ -1,0 +1,54 @@
+// 일일보고 화면 시험(daily_day · daily_range)이 같이 쓰는 도움 함수. 자료는 모두 가상.
+import { mkdirSync } from "node:fs";
+import { expect, type APIRequestContext, type Page } from "@playwright/test";
+import { loginAs, prepare } from "./fixtures";
+import { audit } from "./uiux_audit";
+import { API, SIGN, WEB } from "./urls";
+
+// deno-lint-ignore no-explicit-any
+export type J = Record<string, any>;
+
+/** 가짜 구글 로그인 → 사이트 토큰 */
+export async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
+  const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
+  return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
+}
+/** 서버 동작 하나 부르기(실패면 던짐) */
+export async function apiCall(rq: APIRequestContext, action: string, body: J, tk: string, ws: string): Promise<J> {
+  const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: tk, ws, ...body } })).json();
+  if (j.ok === false) throw new Error(`${action}: ${j.error}`);
+  return j;
+}
+/** 로그인해서 주소를 열고 '불러오는 중'이 사라질 때까지 */
+export async function openAs(page: Page, email: string, path: string): Promise<void> {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, email, email);
+  await page.goto(path);
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+}
+/** 사진 찍기(SHOTS_DIR 아래 dir/) */
+export function shooter(dir: string): (page: Page, name: string) => Promise<void> {
+  const out = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/${dir}`;
+  return async (page, name) => { mkdirSync(out, { recursive: true }); await page.mouse.move(1, 1); await page.screenshot({ path: `${out}/${name}.png`, fullPage: true }); };
+}
+/** 두 너비(1440·390)에서 화면 기준 검사 0건 + 사진. rowsSel 이 있으면 그 표가 보이게 굴린 사진도 한 장(찍은 뒤 맨 위로). 끝나면 기본 너비로 */
+export async function widthsCheck(page: Page, where: string, name: string, shot: (p: Page, n: string) => Promise<void>, rowsSel?: string): Promise<void> {
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.evaluate(() => { for (const el of document.querySelectorAll(".content")) el.scrollTop = 0; scrollTo(0, 0); }); // 사진은 화면 맨 위부터
+    await expect.poll(async () => (await audit(page)).findings.map((x) => `${x.rule} ${x.sig} ${x.sample}`), { message: `${where} ${w}: 화면 기준 위반`, timeout: 5_000 }).toEqual([]);
+    await shot(page, `${name}_${w}`);
+    if (!rowsSel) continue;
+    // 본문은 안에서 굴러가므로 표가 보이게 굴린 사진도 한 장 — 다음 너비의 검사는 처음 자리(맨 위)에서(굴린 채로 재면 고정 칸이 머리 밑에 깔린 것으로 잡힌다)
+    await page.locator(rowsSel).first().scrollIntoViewIfNeeded();
+    await shot(page, `${name}_${w}_rows`);
+    await page.evaluate((sel) => { for (let el: Element | null = document.querySelector(sel); el; el = el.parentElement) el.scrollTop = 0; scrollTo(0, 0); }, rowsSel);
+  }
+  await page.setViewportSize({ width: 1360, height: 860 });
+}
+/** 보고 표(학생수 덩어리)의 정규·특강·별도·계 */
+export async function repCounts(page: Page, label: string): Promise<number[]> {
+  const t = page.getByRole("table", { name: label, exact: true });
+  return (await t.locator("tbody tr td:nth-child(2)").allInnerTexts()).map((s) => Number(s.replace(/,/g, "")));
+}

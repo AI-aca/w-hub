@@ -4,22 +4,19 @@
 //       열람 잠김 → 마감된 달 → 101줄 날 → 엑셀 붙여넣기(전부 아니면 없음) → 연결 끊김 보관 → 두 사람 동시 고침 → 화면 사진.
 // 화면마다 1440·390 너비에서 화면 기준 검사(가로 넘침·표 꺾임 포함) 0건. 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 daily_day/.
 import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
 import postgres from "postgres";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
-import { loginAs, prepare, resetDb } from "./fixtures";
+import { apiCall, type J, openAs, repCounts, shooter, token, widthsCheck } from "./daily_kit";
+import { resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
-import { API, SIGN, WEB } from "./urls";
+import { API, WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
-const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/daily_day`;
-const shot = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: true }); await page.mouse.move(1, 1); await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: true }); };
+const shot = shooter("daily_day");
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const db = postgres({ host: !process.env.PGHOST || process.env.PGHOST.startsWith("/") ? "localhost" : process.env.PGHOST, port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: "postgres", max: 1, onnotice: () => {} });
 test.afterAll(() => db.end());
-// deno-lint-ignore no-explicit-any
-type J = Record<string, any>;
 const S: J = {};
 const WS = "yonsei";
 // 날짜는 모두 지난 날(2026년 3월 · 2월)로 고정 — 오늘이 언제든 앞날 막기에 걸리지 않는다
@@ -27,44 +24,15 @@ const EMPTY = "2026-03-09", DAY = "2026-03-10", NEXT = "2026-03-11", BIG = "2026
 // 검수(#138) 시험용 날: WAIT = 진단 → 신규에서 유형을 안 고른 줄 · HOLD = 끊겨 보관 중인 새 줄
 const WAIT = "2026-03-05", HOLD = "2026-03-03";
 
-async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
-  const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
-  return (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token;
-}
-async function call(rq: APIRequestContext, action: string, body: J = {}, tk = S.owner, ws = WS): Promise<J> {
-  const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: tk, ws, ...body } })).json();
-  if (j.ok === false) throw new Error(`${action}: ${j.error}`);
-  return j;
-}
-/** 두 너비(1440·390)에서 화면 기준 검사 0건 + 사진. 끝나면 기본 너비로 */
-async function widths(page: Page, where: string, name: string) {
-  for (const [w, h] of [[1440, 900], [390, 844]]) {
-    await page.setViewportSize({ width: w, height: h });
-    await expect.poll(async () => (await audit(page)).findings.map((x) => `${x.rule} ${x.sig} ${x.sample}`), { message: `${where} ${w}: 화면 기준 위반`, timeout: 5_000 }).toEqual([]);
-    await shot(page, `${name}_${w}`);
-    // 본문은 안에서 굴러가므로 그날 줄 표가 보이게 굴린 사진도 한 장
-    await page.locator("table.daily-g").first().scrollIntoViewIfNeeded();
-    await shot(page, `${name}_${w}_rows`);
-    // 다음 너비의 검사는 처음 자리(맨 위)에서 — 굴린 채로 재면 고정 칸이 머리 밑에 깔린 것으로 잡힌다
-    await page.evaluate(() => { for (let el: Element | null = document.querySelector("table.daily-g"); el; el = el.parentElement) el.scrollTop = 0; scrollTo(0, 0); });
-  }
-  await page.setViewportSize({ width: 1360, height: 860 });
-}
-async function open(page: Page, email: string, path: string) {
-  await prepare(page);
-  await page.goto("/");
-  await loginAs(page, email, email);
-  await page.goto(path);
-  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-}
+const call = (rq: APIRequestContext, action: string, body: J = {}, tk = S.owner, ws = WS): Promise<J> => apiCall(rq, action, body, tk, ws);
+/** 두 너비(1440·390)에서 화면 기준 검사 0건 + 사진(그날 줄 표가 보이게 굴린 사진도) */
+const widths = (page: Page, where: string, name: string) => widthsCheck(page, where, name, shot, "table.daily-g");
+const open = openAs;
 const dayUrl = (d: string, ws = WS) => `/#/${ws}/daily/day?d=${d}`;
 const cell = (page: Page, n: number, f: string) => page.getByLabel(`${n}째 줄 ${f}`, { exact: true });
 const rep = (page: Page, label: string) => page.getByRole("table", { name: label });
 /** 당일 학생수 표의 정규·특강·별도·계 */
-async function curCounts(page: Page): Promise<number[]> {
-  const t = rep(page, "당일 학생수");
-  return (await t.locator("tbody tr td:nth-child(2)").allInnerTexts()).map((s) => Number(s.replace(/,/g, "")));
-}
+const curCounts = (page: Page) => repCounts(page, "당일 학생수");
 const dbRows = async (day: string) => await db`select id::int as id, kind, sub, course, student_name, amount, memo, grade, deleted_at is not null as deleted, ver from daily.entries where workspace_id = ${WS} and day = ${day}::date order by id`;
 const toasts = (page: Page) => page.locator("#toasts .toast");
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
@@ -104,7 +72,7 @@ test("작업공간 A 에는 일일보고 메뉴가 없고 주소로 열어도 '�
 test("빈 날: 시작 기준값이 없으면 숫자 대신 안내, 줄이 없으면 '+ 1줄' 안내 · 기준값을 넣으면 학생수가 나옴", async ({ page, request }) => {
   await open(page, "dd-ed@test.kr", dayUrl(EMPTY));
   await expect(page.locator("h1.title")).toHaveText("일별 보고");
-  await expect(page.locator(".side").getByRole("link")).toHaveText(["일별 보고"]);
+  await expect(page.locator(".side").getByRole("link")).toHaveText(["일별 보고", "주별 보고", "월별 보고"]);
   await expect(page.getByText("시작 기준값이 아직 없습니다. 관리자가 일일보고 설정에서 한 번 넣으면 학생수가 나옵니다.")).toBeVisible();
   await expect(page.getByText("이 날 넣은 줄이 없습니다. + 1줄 을 눌러 넣으세요.")).toBeVisible();
   await expect(page.getByLabel("날짜", { exact: true })).toHaveValue(EMPTY);

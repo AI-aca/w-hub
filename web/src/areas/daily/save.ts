@@ -213,11 +213,19 @@ export async function closePre(app: App, p: EntryOut): Promise<void> {
   } };
   app.redraw();
 }
-/** 마감 풀기(관리자, 확인 창) */
-export async function openMonth(app: App): Promise<void> {
+/** 마감 풀기(관리자, 확인 창). after = 끝난 뒤 다시 받을 것(월별 보고) */
+export async function openMonth(app: App, after?: () => void): Promise<void> {
   const m = D.day.slice(0, 7);
   if (!(await ask("마감 풀기", `${Number(m.slice(0, 4))}년 ${Number(m.slice(5))}월 마감을 풀까요? 푼 뒤에는 입력하는 분들이 이 달 줄을 다시 고칠 수 있습니다.`, "마감 풀기"))) return;
   await once(app, () => api("dailyMonthOpen", { month: m }), "마감을 풀었습니다.");
+  after?.();
+}
+/** 이 달 마감(관리자, 확인 창 — 월별 보고). 마감한 달은 줄·비용·기준값을 넣거나 고칠 수 없다(서버가 막음) */
+export async function closeMonth(app: App, after?: () => void): Promise<void> {
+  const m = D.day.slice(0, 7);
+  if (!(await ask("이 달 마감", `${Number(m.slice(0, 4))}년 ${Number(m.slice(5))}월을 마감할까요? 마감하면 이 달 줄·비용·기준값을 넣거나 고칠 수 없습니다. 고쳐야 할 때는 관리자가 ‘마감 풀기’를 누르면 됩니다.`, "마감"))) return;
+  await once(app, () => api("dailyMonthClose", { month: m }), "마감했습니다.");
+  after?.();
 }
 
 /** 칸 하나를 고침: 내 고침(un)에 넣고, 보낼 수 있으면 보낸다. patch = 같이 바뀌어야 하는 칸까지(구분 → 유형·금액) */
