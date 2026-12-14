@@ -4,9 +4,21 @@
 //   기출 분석의 unit_weights 는 실제처럼 weight(0~100 숫자) 필수 — 없으면 400 invalid_payload.
 //   nextFail 로 다음 한 번만 실패(상태 번호·받는 쪽 error)나 지연(delayMs: 머리 전, bodyDelayMs: 머리는 보내고 본문만 늦게)·검토 주소 바꾸기(reviewUrl)·
 //   422 guard_blocked(guard: 걸린 칸·규칙)·옛 꼴 응답(legacy: post_id 글자 + deduplicated)을 넣는다.
+//   실패 응답 꼴은 받는 쪽 규격 6절과 같게: 400 `{ ok: false, error, field }`, 422 `{ ok: false, error: "guard_blocked", field, rule, blocks }`(field·rule = 첫 걸림).
+//   명단 점수는 실제처럼 소수 둘째 자리까지만 받는다(넘으면 400 bad_score + field `groups[i].rows[j].score`).
 export interface FakeFail {
-  status?: number; code?: string; delayMs?: number; bodyDelayMs?: number; reviewUrl?: string; redirect?: boolean;
+  status?: number; code?: string; field?: unknown; delayMs?: number; bodyDelayMs?: number; reviewUrl?: string; redirect?: boolean;
   guard?: { field: unknown; rule: unknown }[]; legacy?: boolean;
+}
+/** 명단 점수가 소수 둘째 자리를 넘는 첫 칸 자리(없으면 null) — 받는 쪽 규격 3-3 rows[j].score */
+export function scoreTooFine(b: Record<string, unknown>): string | null {
+  for (const [i, g] of (Array.isArray(b.groups) ? b.groups : []).entries()) {
+    for (const [j, x] of (Array.isArray(g?.rows) ? g.rows : []).entries()) {
+      const s = (x as Record<string, unknown>)?.score;
+      if (typeof s === "number" && Number(s.toFixed(2)) !== s) return `groups[${i}].rows[${j}].score`;
+    }
+  }
+  return null;
 }
 export interface FakeHomepage {
   url: string;
@@ -69,13 +81,17 @@ export function serveHomepage(port: number, secret: string): FakeHomepage {
       });
       if (!okW) return json({ ok: false, error: "invalid_payload" }, 400);
     }
-    if (body.kind === "exam_honors_list" && !honorsListOk(body)) return json({ ok: false, error: "invalid_payload" }, 400);
+    if (body.kind === "exam_honors_list") {
+      const fine = scoreTooFine(body);
+      if (fine) return json({ ok: false, error: "bad_score", field: fine }, 400);
+      if (!honorsListOk(body)) return json({ ok: false, error: "invalid_payload" }, 400);
+    }
     const f = me.nextFail;
     if (f) {
       me.nextFail = null;
       if (f.delayMs) await sleep(f.delayMs);
-      if (f.guard) return json({ ok: false, error: "guard_blocked", blocks: f.guard }, 422);
-      if (f.status) return json({ ok: false, error: f.code ?? "server_error", message: "fail injected" }, f.status);
+      if (f.guard) return json({ ok: false, error: "guard_blocked", ...(f.guard[0] ? { field: f.guard[0]?.field, rule: f.guard[0]?.rule } : {}), blocks: f.guard }, 422);
+      if (f.status) return json({ ok: false, error: f.code ?? "server_error", ...(f.field !== undefined ? { field: f.field } : {}), message: "fail injected" }, f.status);
       if (f.redirect) return new Response(null, { status: 307, headers: { location: me.url } }); // 같은 주소로 다시 보내라 — 따라가면 received 가 2번
       if (f.reviewUrl) return json({ ok: true, post_id: "post-odd", deduplicated: false, review_url: f.reviewUrl });
       if (f.bodyDelayMs) {
