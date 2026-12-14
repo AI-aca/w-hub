@@ -176,7 +176,7 @@ test("원장: 작업공간 B 학생 명단은 따로", async ({ page }) => {
   await loginAs(page, "owner@test.kr");
   await page.goto("/#/weiz/students");
   // 4-A 구분: 처음 화면은 고른 구분의 지금 학생만. 구분이 없는 학생(홍길동)은 '구분 없음'을 고를 때 보인다(57번 5절)
-  await expect(page.getByRole("combobox", { name: "구분" })).toHaveValue("sci");
+  await expect(page.getByRole("combobox", { name: "구분" })).toHaveValue("manage");
   // 학생 목록은 화면 하나라 왼쪽 칸이 없고, 연도·구분·센터·검색은 머리의 조건 줄(화면_기준 3-0)
   await expect(page.locator(".side")).toHaveCount(0);
   await expect(page.locator(".content")).not.toContainText("홍길동");

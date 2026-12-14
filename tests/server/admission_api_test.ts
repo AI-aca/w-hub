@@ -586,7 +586,7 @@ Deno.test({ name: "엑셀 백업(품질 1차): 관리만 · 연락처 없음 · 
   eq(b.sheets.map((x: J) => x.name), ["학생", "자소서", "피드백", "AI 결과", "첨삭", "예상질문", "예상질문 답", "예상질문 첨삭", "생기부 파일", "진단", "자소서 문항 설정"]);
   const ia = (b.sheets as J[]).find((x) => x.name === "예상질문 첨삭")!.rows as unknown[][];
   eq(ia[0], ["학생", "입시 학년도", "종류", "질문 제목", "고른 글", "몇 번째", "색", "메모", "쓴 사람", "만든 시각"]);
-  eq(ia.filter((r) => r[0] === "가상사").map((r) => r.slice(0, 9)), [["가상사", 2028, "생기부", IQT, "가상 고른 답", 1, "green", "가상 답 첨삭 메모", "jed@test.kr"]],
+  eq(ia.filter((r) => r[0] === "가상사").map((r) => r.slice(0, 9)), [["가상사", 2028, "생기부(과학고용)", IQT, "가상 고른 답", 1, "green", "가상 답 첨삭 메모", "jed@test.kr"]],
     "예상질문 답 첨삭 한 줄(종류는 쉬운 말)");
   const all = JSON.stringify(b.sheets);
   ok(!all.includes("010-0000"), "연락처 없음");

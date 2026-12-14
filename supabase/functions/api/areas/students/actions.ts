@@ -6,7 +6,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { type AreaAccess, inCenters, ROLE_RANK } from "../../lib/perm.ts";
 import { usableCenter } from "../../lib/centers.ts";
 import { sameVer } from "../../lib/scope.ts";
-import { admRegsOf, admTrackKo, countTracks, isTrack, trackDetailOf, trackList, tracksOf, usesAdmTrack, usesTracks, yearsOf } from "../../lib/student_tracks.ts";
+import { admRegsOf, admTrackKo, TRACK_WS, countTracks, isTrack, trackDetailOf, trackList, tracksOf, usesAdmTrack, usesTracks, yearsOf } from "../../lib/student_tracks.ts";
 import { isForeign, trackOfWs } from "../../lib/admission_scope.ts";
 import { Fail, fail, str } from "../../lib/util.ts";
 import { phoneIn, schoolName } from "../../lib/contact.ts";
@@ -100,13 +100,15 @@ async function newStudent({ tx, ws, access, me }: Ctx, body: Record<string, unkn
 }
 
 /** 입시 등록·끝냄·다시 관리(studentTrackSave — 한 명 화면과 여러 명 등록이 같이 쓴다). 작업공간 A = 영재학교·과학고('sci'), B = 외고·국제고('foreign', 7단계) */
-async function saveSciTrack({ tx, ws, access, me }: Ctx, studentId: string, body: { school_year?: unknown; status?: unknown; ver?: unknown }) {
+async function saveSciTrack({ tx, ws, access, me }: Ctx, studentId: string, body: { school_year?: unknown; status?: unknown; ver?: unknown; adm_work?: unknown }) {
   if (!usesAdmTrack(ws)) fail("이 작업공간에는 학생 구분이 없습니다.");
   const track = trackOfWs(ws);
   const s = await loadOne(tx, ws, studentId, access);
   const year = Number(body.school_year);
   if (!Number.isInteger(year) || year < 2000 || year > 2100) fail("입시 학년도를 확인하세요(예: 2028).");
   const status = body.status === "done" ? "done" : "active";
+  // 새로 등록할 때의 구분(작업공간 A · 검수 낮음 3 — 한 명·여러 명 등록이 같은 선택): 입시 관리(기본) / 생기부 분석만(입시 칸을 꺼진 채로 만듦)
+  const admWork = body.adm_work === undefined || body.adm_work === "manage" ? "manage" : body.adm_work === "record" ? "record" : fail("입시 구분은 입시 관리·생기부 분석만 중에서 고르세요.");
   // 학생 화면에서 '학년도'는 입시 학년도에만 쓴다(검수 M-2) — 변경 기록에도 '입시 N학년도'로 남긴다
   const lab = (st?: string) => (st ? `입시 ${year}학년도 ${st === "active" ? "관리 중" : "끝냄"}` : "(없음)");
   const [cur] = await tx`select id, status, ver from people.student_tracks where student_id = ${s.id} and track = ${track} and school_year = ${year} for update`;
@@ -124,15 +126,18 @@ async function saveSciTrack({ tx, ws, access, me }: Ctx, studentId: string, body
   } else {
     if (status === "done") fail("등록되지 않은 입시 학년도입니다.");
     try {
-      await tx`insert into people.student_tracks (student_id, track, school_year, created_by, updated_by)
-               values (${s.id}, ${track}, ${year}, ${me.email}, ${me.email})`;
+      const [t] = await tx`insert into people.student_tracks (student_id, track, school_year, created_by, updated_by)
+               values (${s.id}, ${track}, ${year}, ${me.email}, ${me.email}) returning id`;
+      if (ws === TRACK_WS && admWork === "record") {
+        await tx`insert into admission.profiles (track_id, work_manage, created_by, updated_by) values (${t.id}, false, ${me.email}, ${me.email})`;
+      }
     } catch (e) {
       if ((e as { code?: string }).code === "23505") fail("이미 등록된 입시 학년도입니다. 새로 불러온 뒤 다시 하세요.", 409, "conflict");
       throw e;
     }
   }
   await log(tx, me.email, "구분 변경", {
-    id: s.id, name: s.name, changes: { [admTrackKo(ws)]: [lab(cur?.status), lab(status)] },
+    id: s.id, name: s.name, changes: { [admTrackKo(ws)]: [lab(cur?.status), lab(status)] }, ...(!cur && ws === TRACK_WS && admWork === "record" ? { adm_work: "생기부 분석만" } : {}),
     ...(linksClosed ? { links_closed: linksClosed } : {}),
   }, ws, "students");
   return await trackOut(tx, ws, String(s.id));
@@ -176,7 +181,9 @@ export default [
       const counts = countTracks(rows.filter((r) => r.status === "active").map((r) => String(r.id)), map);
       // track 을 주면 그 구분만(none = 지금 구분 없음). 안 주면 전부(화면이 고른 구분으로 거른다)
       const f = String(body.track ?? "");
-      const out = isTrack(f) ? all2.filter((r) => r.tracks.includes(f)) : f === "none" ? all2.filter((r) => !r.tracks.length) : all2;
+      // 옛 값 'sci'(0025 전 화면·주소) = 입시 관리 ∪ 생기부 분석만(영재학교·과학고 등록 모두 — 검수 낮음 1)
+      const out = isTrack(f) ? all2.filter((r) => r.tracks.includes(f))
+        : f === "sci" ? all2.filter((r) => r.tracks.includes("manage") || r.tracks.includes("record")) : f === "none" ? all2.filter((r) => !r.tracks.length) : all2;
       return { ok: true, rows: out, counts };
     },
   }),
@@ -260,6 +267,8 @@ export default [
       if (!rows.length) fail("등록할 줄이 없습니다. 이름을 한 명 이상 입력하세요.");
       if (rows.length > BULK_MAX) fail(`한 번에 ${BULK_MAX}명까지 등록할 수 있습니다. 나눠서 등록하세요.`);
       const sci = body.sci === true;
+      // 영재학교·과학고 등록의 구분(0025 · 항목 116): manage = 입시 관리(기본) / record = 생기부 분석만. 입시 화면에서 넣을 때 그 화면이 미리 고른다
+      const admWork = body.adm_work === undefined || body.adm_work === "manage" ? "manage" : body.adm_work === "record" ? "record" : fail("입시 구분은 입시 관리·생기부 분석만 중에서 고르세요.");
       if (sci) {
         if (!usesAdmTrack(ws)) fail("이 작업공간에는 학생 구분이 없습니다.");
         // 한 명 화면의 입시 등록(studentTrackSave)과 같은 권한
@@ -297,7 +306,9 @@ export default [
               if (sci) {
                 // 이미 그 학년도 등록 줄이 있으면(관리 중·끝냄) 그대로 둔다 — 끝낸 등록을 다시 관리하려면 학생 화면에서
                 const [cur] = await c.tx`select 1 from people.student_tracks where student_id = ${id} and track = ${trackOfWs(ws)} and school_year = ${Number(body.school_year)}`;
-                if (!cur) { await saveSciTrack(c, id, { school_year: body.school_year }); reg = true; }
+                if (!cur) {
+                  await saveSciTrack(c, id, { school_year: body.school_year, adm_work: admWork }); reg = true;
+                }
               }
               return { key, result: existing ? "existing" : "saved", id, sci: reg } as BulkResult;
             }));
@@ -324,7 +335,7 @@ export default [
       const n = (k: string) => out.filter((x) => x.result === k).length;
       // 기록: 숫자만(이름은 줄마다 '학생 등록'·'구분 변경' 기록에 이미 남음)
       await log(tx, me.email, "학생 여러 명 등록", { rows: rows.length, saved: n("saved"), existing: n("existing"), same: n("same"), no_name: n("no_name"), failed: n("failed"),
-        sci: sci ? Number(body.school_year) : null }, ws, "students");
+        sci: sci ? Number(body.school_year) : null, ...(sci && admWork === "record" ? { adm_work: "생기부 분석만" } : {}) }, ws, "students");
       return { ok: true, results: out };
     },
   }),

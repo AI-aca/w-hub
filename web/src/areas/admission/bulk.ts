@@ -16,11 +16,12 @@ import { can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { deniedMain } from "../../shell/denied";
 import { type Job, label, type ListResp, type Row, sch, type Stage, STAGE_KO, TERM_UP } from "./state";
+import { STAGE_RANK, STAGES_A } from "./stagepick";
 import { matchFile } from "./bulkmatch";
 import { addLog, elapsed, flow, fmtDur, type LogLine, logBox, notice, pool, retry, sb, stopFlow, type Timed, tEnd, waitJob, wakeStopped } from "./flow";
 
 const MAX = 18 * 1024 * 1024;
-const RANK: Record<string, number> = { A: 1, B: 2, C: 3 };
+const RANK = STAGE_RANK;
 
 // ── ① 올리기 ─────────────────────────────────────────────
 type UpState = "wait" | "upl" | "par" | "done" | "fail" | "mis" | "skip";
@@ -119,7 +120,7 @@ function upCard(app: App): TemplateResult {
     <div class="form" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">
       <label class="fld"><span>어느 학기까지 작성된 생기부인가요? *</span>
         <select aria-label="반영 학기" ?disabled=${run} .value=${B.stage} @change=${(e: Event) => { B.stage = (e.target as HTMLSelectElement).value as Stage; flow.redraw(); }}>
-          <option value="">고르세요</option>${(["A", "B", "C"] as const).map((k) => html`<option value=${k} ?selected=${B.stage === k}>${STAGE_KO[k]} (${TERM_UP[k]})</option>`)}</select></label>
+          <option value="">고르세요</option>${STAGES_A.map((k) => html`<option value=${k} ?selected=${B.stage === k}>${STAGE_KO[k]} (${TERM_UP[k]})</option>`)}</select></label>
       <div class="fld"><span>생기부 PDF (여러 개 고르기)</span>
         <div>${filePick({ name: "생기부 PDF 여러 개", accept: "application/pdf,.pdf", multiple: true, disabled: run, label: "PDF 고르기", hint: "18MB까지", onFiles: build })}</div></div>
     </div>
@@ -228,7 +229,7 @@ function diagCard(app: App): TemplateResult {
       <button class="btn sm" ?disabled=${run} @click=${() => { list.forEach((i) => G.sel.add(i.record_file_id)); flow.redraw(); }}>전체 선택</button>
       <button class="btn sm" ?disabled=${run} @click=${() => { G.sel.clear(); flow.redraw(); }}>전체 해제</button>
       <select class="sel" aria-label="학기 고르기" style="width:auto" .value=${G.stage} @change=${(e: Event) => { G.stage = (e.target as HTMLSelectElement).value; flow.redraw(); }}>
-        <option value="">모든 학기</option>${(["A", "B", "C"] as const).map((k) => html`<option value=${k} ?selected=${G.stage === k}>${TERM_UP[k]}</option>`)}</select>
+        <option value="">모든 학기</option>${STAGES_A.map((k) => html`<option value=${k} ?selected=${G.stage === k}>${TERM_UP[k]}</option>`)}</select>
     </div>
     <div class="tbox" style="margin-top:12px"><table class="t"><thead><tr><th></th><th style="text-align:left">학생</th><th style="text-align:left">학교</th><th style="text-align:left">학기</th><th style="text-align:left">파일명</th><th style="text-align:left">업로드한 날</th><th>상태</th><th>경과</th><th></th></tr></thead>
       <tbody>${list.length ? list.map((i) => {
