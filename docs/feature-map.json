@@ -1774,7 +1774,7 @@
   {
    "action": "naesinPushHonors",
    "area": "scores_naesin",
-   "does": "우수자 이미지 → 홈페이지로 보내기(항목 99, whub-ingest exam_honors): 관리 이상·작업공간 A·센터 범위, 가명 그림(화면이 이름 가림)·동의 체크 필수·WebP/PNG/JPEG 5MB·머리 바이트 검사, 학교/학년은 한 개면 그 값·여럿이면 센터 전체/전체, 서명·멱등 키, 트랜잭션 밖 보내기, core.audit_log 기록(그림·설명 없음)",
+   "does": "우수자 이미지 → 홈페이지로 보내기: 그만둠(2026-12-14) — 관리 이상·작업공간 A·센터 범위를 본 뒤 410 kind_retired 로 답하고 우수자 명단 보내기(naesinPushHonorsList)를 안내한다. 그림은 받지도 보내지도 않는다",
    "from": [
     "새 기능"
    ]
