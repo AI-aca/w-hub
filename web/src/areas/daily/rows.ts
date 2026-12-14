@@ -131,7 +131,7 @@ export function entryGrid(app: App, ed: boolean): TemplateResult {
   const body = rows.length ? html`${repeat(rows, (r) => r.key, (r, i) => entryRow(app, r, i, ed, toStu))}`
     : html`<tr><td colspan="9" class="daily-empty">이 날 넣은 줄이 없습니다. ${ed ? html`<b>+ 1줄</b> 을 눌러 넣으세요.` : ""}</td></tr>`;
   return html`${lists}${inputGrid({
-    label: "그날 줄", cls: "daily-g full",
+    label: "그날 줄", cls: "daily-g daily-ent full",
     cols: html`<colgroup><col style="width:92px"><col style="width:92px"><col style="width:150px"><col style="width:120px"><col style="width:80px">
       <col style="width:130px"><col style="width:120px"><col style="min-width:180px"><col style="width:96px"></colgroup>`,
     head: html`<tr><th>구분</th><th>유형</th><th>학생</th><th>학교</th><th>학년</th><th>학급</th><th>금액</th><th>기록</th><th>삭제</th></tr>`,
@@ -162,7 +162,7 @@ export function expenseGrid(app: App, ed: boolean): TemplateResult {
   const body = rows.length ? html`${repeat(rows, (r) => r.key, (r, i) => expRow(app, r, i, ed))}`
     : html`<tr><td colspan="4" class="daily-empty">이 날 비용 지출이 없습니다.</td></tr>`;
   return inputGrid({
-    label: "비용 지출", cls: "daily-g full",
+    label: "비용 지출", cls: "daily-g daily-exp full",
     cols: html`<colgroup><col style="width:130px"><col style="width:130px"><col style="min-width:200px"><col style="width:80px"></colgroup>`,
     head: html`<tr><th>구분</th><th>금액</th><th>내용</th><th>삭제</th></tr>`,
     body,

@@ -43,6 +43,8 @@ async function widths(page: Page, where: string, name: string) {
     // 본문은 안에서 굴러가므로 그날 줄 표가 보이게 굴린 사진도 한 장
     await page.locator("table.daily-g").first().scrollIntoViewIfNeeded();
     await shot(page, `${name}_${w}_rows`);
+    // 다음 너비의 검사는 처음 자리(맨 위)에서 — 굴린 채로 재면 고정 칸이 머리 밑에 깔린 것으로 잡힌다
+    await page.evaluate(() => { for (let el: Element | null = document.querySelector("table.daily-g"); el; el = el.parentElement) el.scrollTop = 0; scrollTo(0, 0); });
   }
   await page.setViewportSize({ width: 1360, height: 860 });
 }

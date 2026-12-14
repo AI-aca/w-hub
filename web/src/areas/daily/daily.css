@@ -21,6 +21,9 @@
 .daily-paste{width:100%;min-height:120px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;resize:none}
 /* 입력 표: 글 칸은 왼쪽, 꼭 넣어야 할 빈칸은 눈에 띄게 */
 table.g.daily-g td.inp{width:auto}
+/* 좁은 화면에서 칸을 짓누르지 않고 표 상자 안에서 옆으로 굴린다(칸 너비 합) */
+table.g.daily-ent{min-width:1060px}
+table.g.daily-exp{min-width:540px}
 table.g.daily-g td.inp.need{background:var(--warn-soft)}
 table.g.daily-g td.inp.need input::placeholder{color:var(--bad);font-weight:700;opacity:1}
 table.g.daily-g td.inp.need select{color:var(--bad);font-weight:700}
