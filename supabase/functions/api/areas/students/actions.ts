@@ -6,7 +6,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { type AreaAccess, inCenters, ROLE_RANK } from "../../lib/perm.ts";
 import { usableCenter } from "../../lib/centers.ts";
 import { sameVer } from "../../lib/scope.ts";
-import { admRegsOf, admTrackKo, countTracks, isTrack, trackDetailOf, trackList, tracksOf, usesAdmTrack, usesTracks, yearsOf } from "../../lib/student_tracks.ts";
+import { admRegsOf, admTrackKo, TRACK_WS, countTracks, isTrack, trackDetailOf, trackList, tracksOf, usesAdmTrack, usesTracks, yearsOf } from "../../lib/student_tracks.ts";
 import { isForeign, trackOfWs } from "../../lib/admission_scope.ts";
 import { Fail, fail, str } from "../../lib/util.ts";
 import { phoneIn, schoolName } from "../../lib/contact.ts";
@@ -260,6 +260,8 @@ export default [
       if (!rows.length) fail("등록할 줄이 없습니다. 이름을 한 명 이상 입력하세요.");
       if (rows.length > BULK_MAX) fail(`한 번에 ${BULK_MAX}명까지 등록할 수 있습니다. 나눠서 등록하세요.`);
       const sci = body.sci === true;
+      // 영재학교·과학고 등록의 구분(0025 · 항목 116): manage = 입시 관리(기본) / record = 생기부 분석만. 입시 화면에서 넣을 때 그 화면이 미리 고른다
+      const admWork = body.adm_work === undefined || body.adm_work === "manage" ? "manage" : body.adm_work === "record" ? "record" : fail("입시 구분은 입시 관리·생기부 분석만 중에서 고르세요.");
       if (sci) {
         if (!usesAdmTrack(ws)) fail("이 작업공간에는 학생 구분이 없습니다.");
         // 한 명 화면의 입시 등록(studentTrackSave)과 같은 권한
@@ -297,7 +299,13 @@ export default [
               if (sci) {
                 // 이미 그 학년도 등록 줄이 있으면(관리 중·끝냄) 그대로 둔다 — 끝낸 등록을 다시 관리하려면 학생 화면에서
                 const [cur] = await c.tx`select 1 from people.student_tracks where student_id = ${id} and track = ${trackOfWs(ws)} and school_year = ${Number(body.school_year)}`;
-                if (!cur) { await saveSciTrack(c, id, { school_year: body.school_year }); reg = true; }
+                if (!cur) {
+                  await saveSciTrack(c, id, { school_year: body.school_year }); reg = true;
+                  if (ws === TRACK_WS && admWork === "record") {
+                    await c.tx`insert into admission.profiles (track_id, work_manage, created_by, updated_by)
+                      select t.id, false, ${me.email}, ${me.email} from people.student_tracks t where t.student_id = ${id} and t.track = 'sci' and t.school_year = ${Number(body.school_year)}`;
+                  }
+                }
               }
               return { key, result: existing ? "existing" : "saved", id, sci: reg } as BulkResult;
             }));
@@ -324,7 +332,7 @@ export default [
       const n = (k: string) => out.filter((x) => x.result === k).length;
       // 기록: 숫자만(이름은 줄마다 '학생 등록'·'구분 변경' 기록에 이미 남음)
       await log(tx, me.email, "학생 여러 명 등록", { rows: rows.length, saved: n("saved"), existing: n("existing"), same: n("same"), no_name: n("no_name"), failed: n("failed"),
-        sci: sci ? Number(body.school_year) : null }, ws, "students");
+        sci: sci ? Number(body.school_year) : null, ...(sci && admWork === "record" ? { adm_work: "생기부 분석만" } : {}) }, ws, "students");
       return { ok: true, results: out };
     },
   }),

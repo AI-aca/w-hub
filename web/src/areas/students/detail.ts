@@ -51,6 +51,7 @@ export function detailMain(app: App, cn: (id: number | null) => string): Templat
         studentId: s.id, admin: can(app, "students", "admin"), busy: S.trackBusy, me: app.me.user,
         setBusy: (b) => { S.trackBusy = b; app.redraw(); },
         done: (t) => { d.tracks = t; void loadList(app); void loadDetail(app, s.id); },
+        admEdit: can(app, "admission", "editor"), reload: () => { void loadList(app); void loadDetail(app, s.id); },
       })
       : yearsCard(years);
     body = html`${tracks}${formBody(app, s)}`;

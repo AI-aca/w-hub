@@ -354,7 +354,7 @@ test("채점 근거 탭: 관리 = 점수/배점·설명 · 열람 = 근거 문�
   await clean(p2, "채점 근거(열람)");
   await shot(p2, "09_채점근거_열람");
   await p2.goto(`/#/weiz/admission/${S.B}/basis`);
-  await expect(p2.getByText("옛 과학고 채점 결과가 없습니다")).toBeVisible();
+  await expect(p2.getByText("아직 진단 결과가 없습니다", { exact: false })).toBeVisible(); // 항목 116: 새 진단도 이 탭에 나와 빈 글이 바뀜
   await p2.close();
 });
 

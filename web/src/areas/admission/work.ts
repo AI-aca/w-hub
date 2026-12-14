@@ -1,0 +1,78 @@
+// 입시(작업공간 A) 학생 구분 — '입시 관리' 표시 하나(0025 · 항목 116, 원장님 바로잡음 12-15). 화면 이름·표시·머리의 켜고 끄기를 이 파일 한 곳에 둔다.
+//   생기부(올리기·진단·진단지·채점 근거)는 입시 등록 학생 모두의 것 — 끄는 표시 없음.
+//   입시 관리 켬 = 생기부 + 자소서 + 면접 + 합불·학생 링크 / 끔 = 생기부 분석만: [자소서]·[면접] 목록·합격·링크 보기에서 빠지고 자소서·면접 탭이 없다.
+//   바꾸기 = 학생 한 명 머리(입력 이상, 관리 중 등록 줄만) → 서버 admProfileSave 의 work_manage 갈래(입시 칸 번호 ver 로 동시 수정 막음).
+//   끄는 것은 자료를 지우지 않는다. 자료가 있으면 'n건은 그대로 남고 목록에서만 빠진다·학생 링크도 닫힌다'를 묻는다. 작업공간 B 는 이 표시를 쓰지 않는다.
+import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
+import { api } from "../../shared/core/api";
+import { go } from "../../shared/core/route";
+import { ask, errMsg, toast } from "../../shared/ui/ui";
+import { saveState, type SaveSt } from "../../shared/ui/save_state";
+import type { App } from "../../shell/app";
+import { can } from "../../shell/app";
+import { D, L, loadList, type Reg, type WorkCounts } from "./state";
+
+/** 화면 이름(입시·학생 메뉴 모두 같은 말) */
+export const WORK_KO = { manage: "입시 관리", record: "생기부 분석만" } as const;
+/** 입시 관리까지 하는 줄인지(값이 없으면 = 켬: 작업공간 B·입시 칸이 없는 줄) */
+export const isManage = (r: { work_manage?: boolean } | undefined): boolean => r?.work_manage !== false;
+/** 줄·머리에 붙이는 구분 표 */
+export const workChip = (r: { work_manage?: boolean }): TemplateResult => (isManage(r)
+  ? html`<span class="chip info" title="생기부 + 자소서·면접·합불·학생 링크">${WORK_KO.manage}</span>`
+  : html`<span class="chip" title="자소서·면접·합불·학생 링크는 하지 않음">${WORK_KO.record}</span>`);
+
+/** 학생 한 명 화면의 기준 등록 줄: 주소의 등록 줄(자소서·면접 탭) → 관리 중 등록 → 가장 최근 등록 */
+export function regOf(sid: string, tid?: number): Reg | undefined {
+  const regs = D.id === sid ? D.data?.regs ?? [] : [];
+  return (tid ? regs.find((r) => r.id === tid) : undefined) ?? regs.find((r) => r.status === "active") ?? regs[0];
+}
+
+// want = 저장 중인 등록 줄과 바라는 값(저장하는 동안 칸이 옛 값으로 되돌아가 보이지 않게)
+const W = { st: "" as SaveSt, err: "", busy: false, retry: null as null | (() => void), want: null as null | { id: number; on: boolean } };
+const n = (c: WorkCounts) => c.essays + c.interviews + c.answers + c.targets + c.results;
+/** 끌 때 확인 글: 자료 n건(무엇이 몇 건) + 학생 링크 */
+export function offMessage(c: WorkCounts | undefined): string {
+  const parts = c ? [c.essays && `자소서 ${c.essays}문항`, c.interviews && `예상질문 ${c.interviews}묶음`, c.answers && `학생 답 ${c.answers}건`,
+    c.targets && `지원학교 ${c.targets}곳`, c.results && `합불 ${c.results}칸`].filter(Boolean) : [];
+  const data = c && n(c) ? `자료 ${n(c)}건(${parts.join(" · ")})은 그대로 남고 [자소서]·[면접] 목록과 합격·링크 보기에서만 빠집니다.` : "[자소서]·[면접] 목록과 합격·링크 보기에서 빠집니다.";
+  return `이 학생을 '${WORK_KO.record}' 학생으로 바꿀까요? ${data} 학생 링크도 닫힙니다(다시 켜면 같은 링크가 열립니다). 생기부 진단·채점 근거는 그대로 씁니다.`;
+}
+
+async function save(app: App, sid: string, reg: Reg, on: boolean, here: string): Promise<void> {
+  if (W.busy) return;
+  if (!on && !await ask("입시 관리 끄기", offMessage(D.data?.work?.[reg.id]), "생기부 분석만으로")) { app.redraw(); return; }
+  W.busy = true; W.st = "saving"; W.err = ""; W.retry = null; W.want = { id: reg.id, on }; app.redraw();
+  try {
+    const r = await api<{ ver: number; work_manage: boolean; counts?: WorkCounts }>("admProfileSave", { track_id: reg.id, ver: reg.ver ?? 0, work_manage: on });
+    Object.assign(reg, { ver: r.ver, work_manage: r.work_manage });
+    if (r.counts && D.data) D.data.work = { ...D.data.work, [reg.id]: r.counts };
+    // 목록의 같은 줄도 바로 바꾼다(입시 칸 번호도 같이 — 합불·입시 정보 고치기가 같은 번호를 씀)
+    for (const x of L.data?.rows ?? []) if (x.track_id === reg.id) { x.work_manage = r.work_manage; x.ver = r.ver; }
+    W.st = "saved";
+    toast(on ? `${WORK_KO.manage}를 켰습니다. 자소서·면접 탭과 학생 링크를 다시 씁니다.` : `'${WORK_KO.record}'으로 바꿨습니다. 자료는 그대로 있습니다.`, "ok");
+    // 자소서·면접 탭에서 껐으면 그 탭이 없어지므로 생기부 진단 탭으로
+    if (!on && (here === "essay" || here === "interview")) go(app.ws, "admission", sid);
+    if (L.data) void loadList(app);
+  } catch (e) {
+    W.st = "failed"; W.err = errMsg(e); W.retry = () => void save(app, sid, reg, on, here);
+    toast(W.err, "bad");
+  }
+  W.busy = false; W.want = null; app.redraw();
+}
+
+/** 학생 한 명 머리(제목 옆)의 구분: 입력 이상 + 관리 중 등록 줄이면 켜고 끄는 칸, 그 밖은 표만. here = 지금 탭(record·basis·essay·interview).
+ *  저장 표시는 머리에 저장 표시가 따로 없는 탭(생기부 진단·채점 근거)에서만 함께 낸다(자소서·면접은 그 화면 저장 표시가 머리 오른쪽에 있어 둘이 되지 않게 — 결과는 알림 글로) */
+export function workCtl(app: App, sid: string, here: string, tid?: number): TemplateResult | typeof nothing {
+  if (app.ws !== "weiz") return nothing;
+  const reg = regOf(sid, tid);
+  if (!reg) return nothing;
+  const edit = can(app, "admission", "editor") && reg.status === "active";
+  if (!edit) return workChip(reg);
+  return html`<label class="chk" title="끄면 생기부 분석만 하는 학생(자소서·면접 탭·합격·링크·학생 링크 없음). 자료는 지우지 않습니다.">
+      <input type="checkbox" aria-label=${`입시 ${reg.school_year}학년도 ${WORK_KO.manage}(자소서·면접·합불·학생 링크)`} .checked=${live(W.want?.id === reg.id ? W.want.on : isManage(reg))} ?disabled=${W.busy}
+        @change=${(e: Event) => void save(app, sid, reg, (e.target as HTMLInputElement).checked, here)}>${WORK_KO.manage}(자소서·면접·합불·링크)</label>
+    ${here !== "record" && here !== "basis" && W.busy ? html`<span class="note" role="status">바꾸는 중…</span>` : nothing}`;
+}
+/** 생기부 진단·채점 근거 탭 머리 오른쪽의 공용 저장 표시(화면_기준 4-5 — 그 탭에는 다른 저장 표시가 없음) */
+export const workSave = (): TemplateResult | typeof nothing => saveState(W.st, { retry: W.retry ?? undefined, detail: W.err });

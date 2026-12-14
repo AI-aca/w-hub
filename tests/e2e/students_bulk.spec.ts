@@ -84,7 +84,7 @@ test("여러 명(관리): 3줄 → + 5줄 → 한 번에 등록 · 이름 비어
   const [ga] = await people(request, "벌크가"), [na] = await people(request, "벌크나");
   expect([ga.entry_year, ga.school_name, centerName(ga.center_id), centerName(na.center_id)]).toEqual([Y - 1, "가상중", "송도", "청라"]);
   // 입시 Y+2학년도 등록 → 연도 Y·Y+1 에 영재학교·과학고(설계 60번)
-  expect([ga.years[String(Y)], na.years[String(Y + 1)]]).toEqual([["sci"], ["sci"]]);
+  expect([ga.years[String(Y)], na.years[String(Y + 1)]]).toEqual([["manage"], ["manage"]]);
   // 남은 줄에 이름을 넣고 다시 → 다 비면 명단으로
   await row(page, 1, "이름").fill("벌크다");
   await form(page).getByRole("button", { name: "등록", exact: true }).click();
@@ -121,7 +121,8 @@ test("같은 학생으로 보이는 줄: 저장하지 않고 고르게 — 이�
 test("입력 권한: 학생만 저장(입시 등록 켜기는 꺼져 있고 이유가 보임) · 입시 화면에서 '학생 여러 명 등록'으로 감", async ({ page, request }) => {
   await open(page, "sb-ed@test.kr", "/#/weiz/admission");
   await page.getByRole("link", { name: "학생 여러 명 등록" }).click();
-  await expect(page).toHaveURL(/#\/weiz\/students\/new\/many$/);
+  // 항목 116: 입시 목록이 입시 구분(?w=)을 미리 고르고, 학생 메뉴가 제 조건(?y=&k=)으로 바꿔 적음
+  await expect(page).toHaveURL(/#\/weiz\/students\/new\/many(\?.*)?$/);
   await expect(form(page).getByLabel("영재학교·과학고 입시 등록까지 함께")).toBeDisabled();
   await expect(form(page)).toContainText("입시 등록은 관리 권한이 있어야 합니다.");
   await row(page, 1, "이름").fill("벌크라");

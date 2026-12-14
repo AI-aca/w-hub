@@ -65,6 +65,8 @@ export interface Course {
 export interface ClassResp { courses: Course[] | null; see_eval: boolean }
 export interface AdmTrack {
   track_id: number; school_year: number; track_status: "active" | "done"; target_school: string; is_reference: boolean; math_teacher: string; science_teacher: string;
+  /** 작업공간 A: 입시 관리 표시(false = 생기부 분석만 — 자소서·면접·합격 줄을 내지 않음) */
+  work_manage?: boolean;
   files: number; job: string | null; last_diag: { id: number; stage: string; total: number | null; gate: string; created_at: string; engine: string } | null;
   results: Record<"result_1st" | "result_2nd" | "result_final" | "gifted_school" | "gifted_1st" | "gifted_2nd" | "gifted_final", string | null>;
   essay: { status: string; locked: boolean; progress: { written: number; limit: number; percent: number } | null; teacher_edits: number; last_at: string | null; has_conf: boolean } | null;

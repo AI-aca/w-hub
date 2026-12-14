@@ -10,7 +10,8 @@ import { filePick } from "../../shared/ui/file_pick";
 import { ask, errMsg, every, leavingPage, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { D, type FileRow, type Job, loadDiag, loadStudent, type Stage, STAGE_KO, TERM_UP } from "./state";
+import { D, type FileRow, type Job, L, loadDiag, loadStudent, type Stage, STAGE_KO, TERM_UP } from "./state";
+import { defaultStage, STAGES_A } from "./stagepick";
 
 const MAX = 18 * 1024 * 1024;
 let uploading = false;
@@ -22,11 +23,13 @@ export function uploadCard(app: App, sid: string): TemplateResult {
   // 작업공간 B(외고·국제고, 7-D): 학기 고르기 없음(서버가 '생기부 전체'로 둠) · 올리면 글자로 바꾸기까지 · 채점은 파일 줄의 [AI 자동 채점](관리)
   if (app.ws === "yonsei") return foUploadCard(app, sid);
   const u = D.up, admin = can(app, "admission", "admin");
+  // 처음 열 때 반영 학기를 학교 구분으로 미리 골라 둔다(네 단계 모두 고를 수 있음 — stagepick.ts 한 곳)
+  if (!u.stage) u.stage = defaultStage(L.data?.rows.find((r) => r.student_id === sid && r.track_status === "active"));
   return html`<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)" aria-label="생기부 업로드">
     <div class="form" style="grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))">
       <label class="fld"><span>업데이트할 학기 (생기부가 어디까지 쓰였나요?)</span>
         <select aria-label="반영 학기" .value=${u.stage} @change=${(e: Event) => { u.stage = (e.target as HTMLSelectElement).value as Stage; app.redraw(); }}>
-          <option value="">고르세요</option>${(["A", "B", "C"] as const).map((k) => html`<option value=${k} ?selected=${u.stage === k}>${STAGE_KO[k]} (${TERM_UP[k]})</option>`)}</select></label>
+          <option value="">고르세요</option>${STAGES_A.map((k) => html`<option value=${k} ?selected=${u.stage === k}>${STAGE_KO[k]} (${TERM_UP[k]})</option>`)}</select></label>
       <div class="fld"><span>업데이트할 생기부 PDF</span>
         <div>${filePick({ name: "생기부 PDF", accept: "application/pdf,.pdf", disabled: !!u.busy, label: u.file ? "다른 파일 고르기" : "PDF 고르기",
           hint: u.file ? `${u.file.name} (${(u.file.size / 1024 / 1024).toFixed(1)}MB)` : "18MB까지", onFiles: (fs) => { u.file = fs[0]; u.err = ""; app.redraw(); } })}</div></div>
