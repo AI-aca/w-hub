@@ -106,6 +106,23 @@ test("예상질문 보기(열람): 원본 칸 · 미생성/답변 확인 · 줄�
   await expect(page.locator("aside.side"), "예상질문 탭은 왼쪽 칸 없이").toHaveCount(0);
 });
 
+test("[답변 확인]은 누른 칸의 종류 탭으로 엶 · 줄을 누르면 전처럼 자소서 기반 (품질 E4 — 작업공간 A·B 같은 목록 부품 iqlist.ts)", async ({ page }) => {
+  // 가상질을에게만 생기부 기반 질문을 잠시 넣는다(이 시험 끝에 지움 — 뒤 시험의 '미생성' 기대를 건드리지 않게)
+  await db`insert into admission.interviews (track_id, kind, questions_json, base_version, model, created_by) values (${S.tB}, 'record', ${db.json(QS)}, '가상 생기부', 'test-model', 'owner@test.kr')`;
+  try {
+    await open(page, "iq-vw@test.kr", "/#/weiz/admission/interviews");
+    await row(page, "가상질을").locator("td").nth(6).getByRole("link", { name: "답변 확인" }).click();
+    await expect(page).toHaveURL(new RegExp(`/interview/${S.tB}$`));
+    await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "누른 칸 = 생기부 기반").toContainText("생기부 기반");
+    await page.goto("/#/weiz/admission/interviews");
+    await row(page, "가상질갑").click();
+    await expect(page).toHaveURL(new RegExp(`/interview/${S.tA}$`));
+    await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "줄을 누르면 자소서 기반").toContainText("자소서 기반");
+  } finally {
+    await db`delete from admission.interviews where track_id = ${S.tB} and kind = 'record'`;
+  }
+});
+
 test("예상질문 탭(열람): 질문 목록 · 면접 질문·출제 의도·꼬리 질문 · 학생 답 읽기만 · 만들기·초기화 단추 없음 · 생기부 기반 미생성", async ({ page }) => {
   await open(page, "iq-vw@test.kr", iqUrl());
   const list = page.getByLabel("질문 목록");

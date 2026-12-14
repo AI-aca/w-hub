@@ -1,5 +1,5 @@
 // 입시 › 학생 현황 — 작업공간 B(외고·국제고) 목록 조각. 7단계 PR 7-B(54번 E-2·E-9·E-10, 원본 옛 외고 사이트 대시보드).
-//   목록은 하나(view.ts) — 이 파일은 외고 쪽 [생기부] 표 칸·숫자 칸·반별 인원 한 줄·[과제·면접] 표 칸만 만든다.
+//   목록은 하나(view.ts) — 이 파일은 외고 쪽 [생기부] 표 칸·숫자 칸·반별 인원 한 줄·[면접] 보기 표 칸만 만든다.
 //   센터 칸·센터 고르기는 두지 않는다(작업공간 B 는 센터 1곳, E-8 ①). 점수는 160점(서버가 매긴 값만 보임), 정렬은 원본 동점자 비교(compareForeign) 그대로.
 //   반별 인원: 숨긴 학생(끝낸 등록·보관 학생)은 '끝낸 학생도 보기'를 켰을 때만 셈 · 학년도는 조건 줄에서 고른 것(원본 renderDashboardSummary).
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -66,7 +66,7 @@ export function classLine(rows: Row[]): TemplateResult {
   return html`<p class="note fo-classes" aria-label="반별 인원" style="margin:0 0 8px">${c.text}</p>`;
 }
 
-// ── [과제·면접] 보기: 예상질문 칸(iqlist) + 공통과제 상태 · 학급 ─────────────────────────
+// ── [면접] 보기: 예상질문 칸(iqlist) + 공통과제 상태 · 학급 ─────────────────────────
 interface AsgRow { track_id: number; school_year: number; total: number; answered: number; generated: boolean }
 export const AL = { ws: "", seen: -1, data: null as Map<number, AsgRow> | null, loading: false, err: "" };
 export async function loadAsgList(app: App): Promise<void> {

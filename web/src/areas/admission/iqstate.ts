@@ -54,6 +54,7 @@ export async function load(app: App, tid: number): Promise<void> {
     for (const j of d.jobs) if (!Q.jobs[j.kind]) watch(app, j.kind, j.id);
   } catch (e) {
     if (Q.tid !== tid) { stopAll(); Object.assign(Q, { tid, data: null, sel: "" }); }
+    Q.want = ""; // 못 불러왔으면 고른 종류도 버린다(다음에 다른 학생을 열 때 남지 않게, PR #143 검수 낮음 2)
     Q.err = errMsg(e);
   }
   Q.loading = false;

@@ -1,13 +1,13 @@
 // 7-B 화면 시험: 작업공간 B(외고·국제고) 입시 — 목록(센터 거르기 없음·학급 거르기·반별 인원)·표 보기 4개·합불 2칸(서류 전형·최종 합격)
 //   ·지원학교 미정 4가지 막음(최종 제출·AI 도움받기·AI 체크리스트·자소서 기반 예상질문)·160점 근거 카드 4장(열람 = 근거 문장만, 관리 = 점수/배점)
 //   ·입시 설정의 공통과제·공통면접질문·모의면접 일정·입학요강·학생 링크 메뉴 4개(공통과제 답 저장·답 첨삭 읽기)·학생 한 명 [입시] 탭.
-//   ·7-D [생기부 채점]의 생기부 PDF 카드: 올리기(학기 없이)·원본 보기(10분 주소 새 창)·파싱 원문(관리)·AI 자동 채점(관리, 작업·저장소는 가짜 응답).
+//   ·7-D [생기부 채점]의 생기부 PDF 카드: 업로드(학기 없이)·원본 보기(10분 주소 새 창)·바꾼 글자 보기(관리)·AI 자동 채점(관리, 작업·저장소는 가짜 응답).
 // 자료는 모두 지어낸 가상 자료(학교 이름도 가상: 별빛국제고·하늘외고). 입시 영역은 이 시험 DB 에서만 켠다. AI 는 부르지 않는다(막힘만 확인).
 // 화면마다 1440·1280·390·360 너비에서 화면 기준 검사(가로 넘침·표 꺾임 포함) 0건. 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 admission_yonsei/.
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import postgres from "postgres";
-import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
@@ -135,7 +135,7 @@ test("학생 현황(입력): 센터 거르기·센터 칸 없음 · 학급 거�
   await widths(page, "생기부", "02_생기부");
   await view(page, "면접");
   expect(await heads(page).allInnerTexts()).toEqual(expect.arrayContaining(["학급", "담당 강사", "공통과제"]));
-  await widths(page, "면접", "03_과제면접");
+  await widths(page, "면접", "03_면접");
   await view(page, "자소서");
   await widths(page, "자소서", "04_자소서");
   // 왼쪽 [생기부]·[자소서]·[면접](원장님 12-14): 그 보기로 고정한 목록 · 제목이 그 이름 · 표 보기 줄 없음
@@ -205,15 +205,15 @@ test("160점 근거 카드 4장: 열람은 근거 문장만 · 관리는 점수/
   await p2.close();
 });
 
-test("생기부 PDF(7-D): 입력 = 올리기·원본 보기 · 관리 = 바꾼 글자 보기·AI 자동 채점 → 점수·이력·채점 입력 새로 읽음 (작업·저장소는 가짜 응답)", async ({ page, browser }) => {
+test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 바꾼 글자 보기·AI 자동 채점 → 점수·이력·채점 입력 새로 읽음 (작업·저장소는 가짜 응답)", async ({ page, browser }) => {
   test.setTimeout(120_000); // 네 너비 검사 두 번 + 작업 진행 확인(3초 주기)
   // AI 키(시험 DB 만, 끝에 지움)와 글자로 바꾼 가상 생기부 한 줄(학생 가상외다)
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`);
-  const TXT = "가상 파싱 원문: 2학년 영어 A, 3학년 1학기 국어 B 가 적힌 가상의 생활기록부 글자입니다.";
+  const TXT = "가상 바꾼 글자: 2학년 영어 A, 3학년 1학기 국어 B 가 적힌 가상의 생활기록부 글자입니다.";
   const [f] = await db`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by)
     values (${S.F3}, 'ALL', ${S.F3 + "/1_ALL_e2e.pdf"}, '[생기부] 가상외다 가상중 전 학기.pdf', 123456, ${TXT}, now(), 'ys-ed@test.kr') returning id::int as id`;
   try {
-    // ── 입력: 올리기 · 원본 보기 (파싱 원문·AI 채점 단추 없음)
+    // ── 입력: 업로드 · 원본 보기 (바꾼 글자 보기·AI 채점 단추 없음)
     const seen: string[] = [];
     await open(page, "ys-ed@test.kr", `/#/${WS}/admission/${S.F3}`);
     const card = page.getByLabel("생기부 PDF");
@@ -239,7 +239,7 @@ test("생기부 PDF(7-D): 입력 = 올리기·원본 보기 · 관리 = 바꾼 �
     await expect(box.getByRole("alert")).toHaveText("PDF 파일을 고르세요.");
     await box.getByLabel("생기부 PDF").setInputFiles({ name: "가상.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상") });
     await expect(page.locator(".content .btn.pri"), "주 단추는 화면에 1개 이하").toHaveCount(0);
-    await widths(page, "생기부 PDF 업로드(입력)", "26_생기부PDF_올리기");
+    await widths(page, "생기부 PDF 업로드(입력)", "26_생기부PDF_업로드");
     await box.getByRole("button", { name: "업로드", exact: true }).click();
     await expect(page.getByLabel("작업 진행")).toContainText("글자로 바꾸기를 마쳤습니다.");
     expect(seen).toEqual(["url ALL false", "PUT application/pdf", `add ${S.F3}/9_ALL_test.pdf`]);
@@ -248,7 +248,7 @@ test("생기부 PDF(7-D): 입력 = 올리기·원본 보기 · 관리 = 바꾼 �
     expect(seen).toContain(`view ${f.id}`);
     await pop.close();
 
-    // ── 관리: 파싱 원문(진짜 서버) · AI 자동 채점(작업은 가짜 — 끝날 때 채점 한 줄을 넣고 '끝남'을 돌려줌)
+    // ── 관리: 바꾼 글자 보기(진짜 서버) · AI 자동 채점(작업은 가짜 — 끝날 때 채점 한 줄을 넣고 '끝남'을 돌려줌)
     const p2 = await browser.newPage();
     await open(p2, "ys-ad@test.kr", `/#/${WS}/admission/${S.F3}`);
     const c2 = p2.getByLabel("생기부 PDF");
@@ -535,7 +535,9 @@ test("면접 목록에서 바로 열기(품질 E4): [답변 확인]은 누른 �
 /** 큰 글씨(품질 E6): CSS 가 px 이라 브라우저 확대만 듣는다 → 150% 확대 = 1440px 화면이 960px 로 줄어든 배치(uiux.spec.ts 의 zoom150 과 같은 꼴) */
 test("작업공간 B 150% 확대(960×600): 입시 화면마다 넘침·겹침 등 화면 기준 위반 0 + 사진", async ({ page }) => {
   test.setTimeout(120_000);
-  const at = async (where: string, name: string) => {
+  // 화면마다 '자료가 다 그려졌다'는 표시(ready)를 먼저 기다린 뒤 검사한다(PR #143 검수 낮음 5 — 그리기 전 빈 화면을 검사하고 넘어가지 않게)
+  const at = async (where: string, name: string, ready: Locator) => {
+    await expect(ready, `150% ${where}: 내용이 그려짐`).toBeVisible({ timeout: 15_000 });
     await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
     await page.mouse.move(1, 1);
     await expect.poll(async () => (await audit(page)).findings.map((x) => `${x.rule} ${x.sig} ${x.sample}`), { message: `150% ${where}: 화면 기준 위반`, timeout: 5_000 }).toEqual([]);
@@ -543,16 +545,22 @@ test("작업공간 B 150% 확대(960×600): 입시 화면마다 넘침·겹침 �
   };
   await open(page, "ys-ad@test.kr");
   await page.setViewportSize({ width: 960, height: 600 });
-  await at("학생 현황", "학생현황");
-  for (const [p, where, name] of [
-    [`${S.F1}`, "생기부 채점", "생기부채점"], [`${S.F1}/essay/${S.tF1}`, "자소서 편집창", "자소서"], [`${S.F1}/interview/${S.tF1}`, "면접 탭", "면접"],
-    ["mock", "모의면접 일정", "모의면접"], ["materials", "입학요강", "입학요강"], ["settings", "입시 설정", "설정"], ["guide", "사용 안내", "사용안내"],
-  ]) {
+  await at("학생 현황", "학생현황", rows(page).nth(2));
+  const screens: [string, string, string, Locator][] = [
+    [`${S.F1}`, "생기부 채점", "생기부채점", page.getByLabel("점수 근거 카드").locator(".fo-card").nth(3)],
+    [`${S.F1}/essay/${S.tF1}`, "자소서 편집창", "자소서", page.locator(".head .tabs a.on", { hasText: "자소서" })],
+    [`${S.F1}/interview/${S.tF1}`, "면접 탭", "면접", page.getByRole("tablist", { name: "예상질문 종류" })],
+    ["mock", "모의면접 일정", "모의면접", page.getByLabel("실제 면접일", { exact: true })],
+    ["materials", "입학요강", "입학요강", page.getByRole("heading", { name: "입학요강" })],
+    ["settings", "입시 설정", "설정", page.getByRole("tablist", { name: "설정 갈래" })],
+    ["guide", "사용 안내", "사용안내", page.locator(".content").getByText("서류 전형").first()],
+  ];
+  for (const [p, where, name, ready] of screens) {
     await page.goto(`/#/${WS}/admission/${p}`);
-    await at(where, name);
+    await at(where, name, ready);
   }
   await openStu(page, S.LF1);
-  await at("학생 링크 첫 화면", "학생링크");
+  await at("학생 링크 첫 화면", "학생링크", page.getByRole("navigation", { name: "학생 메뉴" }));
   await page.setViewportSize({ width: 1360, height: 860 });
 });
 

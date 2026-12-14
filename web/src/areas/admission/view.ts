@@ -189,7 +189,7 @@ function listMain(app: App, only = ""): TemplateResult {
   const sci = L.view === "sci", es = L.view === "essay", iq = L.view === "iq";
   if (es && (EL.ws !== app.ws || EL.done !== L.withDone || EL.seen !== E.loads || !EL.data) && !EL.loading && !EL.err) { EL.seen = E.loads; void loadEssayList(app, L.withDone); }
   if (iq && (IL.ws !== app.ws || IL.done !== L.withDone || IL.seen !== Q.loads || !IL.data) && !IL.loading && !IL.err) { IL.seen = Q.loads; void loadIqList(app, L.withDone); }
-  // 작업공간 B(외고·국제고, 7단계): 칸·숫자·안내가 다르다(foreign_list.ts·foreign_pass.ts). [과제·면접] 보기는 공통과제 상태도 받는다
+  // 작업공간 B(외고·국제고, 7단계): 칸·숫자·안내가 다르다(foreign_list.ts·foreign_pass.ts). [면접] 보기는 공통과제 상태도 받는다
   const fo = isFo(app.ws);
   if (fo && iq && (AL.ws !== app.ws || AL.seen !== Q.loads || !AL.data) && !AL.loading && !AL.err) { AL.seen = Q.loads; void loadAsgList(app); }
   const cols: Col<Row>[] = iq ? (fo ? foIqCols(app) : iqCols(app)) : es ? essayCols(app) : sci ? (fo ? foSciCols(app) : sciCols(app)) : fo ? foDiagCols(all) : [
