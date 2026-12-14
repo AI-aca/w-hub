@@ -1,5 +1,8 @@
 // 공용 화면 조각: 알림, 대화상자, 날짜
-import { html, render, type TemplateResult } from "lit-html";
+import { html, type TemplateResult } from "lit-html";
+// 창 부품은 dialog.ts 한곳(화면_기준 9장). 옛 자리에서 부르던 화면이 그대로 쓰게 여기서도 내보낸다
+export { ask, openDialog, openSheet } from "./dialog";
+import { cssMs } from "./dialog";
 
 /** 로그아웃·만료로 화면을 다시 불러올 때 그 직전 알림(만료·버린 칸)을 다시 불러온 뒤에도 보이게 잠시 이 창(sessionStorage)에 맡긴다 */
 const HELD = "whub_held_toasts";
@@ -15,15 +18,40 @@ let leaving = false;
 export const leavingPage = (): boolean => leaving;
 export function reloadPage(): void { leaving = true; location.reload(); }
 
+/** 알림(화면_기준 9-3): 자리는 한 곳(오른쪽 아래, 좁은 화면은 아래 가운데) · 같은 알림이 이어 나면 하나로 합침 · 셋까지만 쌓임 ·
+ *  남는 시간(--toast-life·--toast-life-bad)과 움직임(--dur-*)은 app.css 변수 */
+const TOAST_MAX = 3;
+const toastTimers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
+function dropToast(el: HTMLElement): void {
+  if (el.classList.contains("out")) return;
+  clearTimeout(toastTimers.get(el));
+  el.classList.add("out");
+  const end = () => el.remove();
+  el.addEventListener("animationend", end);
+  setTimeout(end, cssMs("--dur-fast", 120) + 200);
+}
 export function toast(msg: string, kind: "" | "ok" | "bad" = ""): void {
   if (holding) { try { const a = JSON.parse(sessionStorage.getItem(HELD) ?? "[]") as unknown[]; a.push([msg, kind]); sessionStorage.setItem(HELD, JSON.stringify(a.slice(-5))); } catch { /* 저장 불가 브라우저 */ } }
   const box = document.getElementById("toasts");
   if (!box) return;
-  const el = document.createElement("div");
-  el.className = "toast " + kind;
-  el.textContent = msg;
-  box.appendChild(el);
-  setTimeout(() => el.remove(), kind === "bad" ? 5000 : 2500);
+  const live = [...box.querySelectorAll<HTMLElement>(".toast:not(.out)")];
+  const life = cssMs(kind === "bad" ? "--toast-life-bad" : "--toast-life", kind === "bad" ? 5000 : 2500);
+  const last = live[live.length - 1];
+  let el: HTMLElement;
+  if (last && last.textContent === msg && last.dataset.kind === kind) {
+    // 같은 알림이 이어 나면 새로 쌓지 않고 남는 시간만 다시 센다(살짝 깜빡여 다시 났다는 것만 보인다)
+    el = last;
+    clearTimeout(toastTimers.get(el));
+    el.classList.remove("again"); void el.offsetWidth; el.classList.add("again");
+  } else {
+    el = document.createElement("div");
+    el.className = "toast " + kind;
+    el.dataset.kind = kind;
+    el.textContent = msg;
+    box.appendChild(el);
+    for (const old of live.slice(0, Math.max(0, live.length + 1 - TOAST_MAX))) dropToast(old);
+  }
+  toastTimers.set(el, setTimeout(() => dropToast(el), life));
 }
 
 /** 시간 제한 신호: ms 뒤에 끊는다(서버 호출 api() 가 쓴다). AbortSignal.timeout 은 Safari 15.x 에 없어
@@ -57,20 +85,6 @@ export const loopAlive = (stop: (() => void) | null | undefined): boolean => !!s
 
 export function errMsg(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
-}
-
-/** 대화상자 하나를 띄운다. body 는 열려 있는 동안 redraw() 로 다시 그린다. */
-export function openDialog(title: string, body: (close: () => void, redraw: () => void) => TemplateResult): { close: () => void; redraw: () => void } {
-  const d = document.createElement("dialog");
-  d.setAttribute("aria-label", title);
-  document.body.appendChild(d);
-  const close = () => { d.close(); d.remove(); };
-  const redraw = () => render(html`<div class="dh"><h2>${title}</h2><div class="sp"></div>
-      <button class="btn sm" @click=${close} aria-label="닫기">✕</button></div>${body(close, redraw)}`, d);
-  d.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
-  redraw();
-  d.showModal();
-  return { close, redraw };
 }
 
 // 날짜 모양은 하나: '2026-12-05 (토)'. 좁은 칸(표 머리 등)만 '12-05 (토)'. 시각이 붙으면 '2026-12-05 (토) 14:30'.
@@ -125,14 +139,3 @@ export function personName(email: string | null | undefined, name?: string | nul
   return email;
 }
 
-/** 확인 창(브라우저 confirm 대신) */
-export function ask(title: string, msg: string, okLabel = "확인"): Promise<boolean> {
-  return new Promise((resolve) => {
-    let done = false;
-    const fin = (v: boolean, close: () => void) => { if (!done) { done = true; close(); resolve(v); } };
-    const d = openDialog(title, (close) => html`<div class="db">${msg}</div>
-      <div class="df"><button class="btn" @click=${() => fin(false, close)}>취소</button>
-      <button class="btn pri" @click=${() => fin(true, close)}>${okLabel}</button></div>`);
-    void d;
-  });
-}

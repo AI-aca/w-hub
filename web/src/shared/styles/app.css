@@ -33,6 +33,7 @@
   --z-sticky:20; --z-top:30; --z-pop:40; --z-modal:90;
   /* 움직임(뼈대 10절): 무엇이 어디서 나와 어디로 갔는지 알릴 때만. 시간 셋 + 가속 곡선 둘(나올 때 = 빠르게 시작해 천천히 멈춤, 들어갈 때 = 천천히 시작해 빠르게 사라짐).
      입력 자리(성적 입력 표·첨삭 칸)에는 쓰지 않는다. 기기의 '움직임 줄이기'를 켜면 아래 규칙이 모두 끈다 */
+  --dlg-s:480px; --dlg-m:760px; --dlg-l:1080px; --sheet-w:780px; --toast-w:420px; --toast-life:2500ms; --toast-life-bad:5000ms;
   --dur-fast:120ms; --dur-mid:200ms; --dur-slow:320ms; --ease-out:cubic-bezier(.2,.7,.1,1); --ease-in:cubic-bezier(.4,0,1,1);
   /* 그래프·점수 강조 공용 토큰(화면_기준 4-1) */
   --ch1:#8b7cff; --ch2:#45d4c8; --ch3:#f472b6; --ch4:#60a5fa; --ch5:#e6c27a;
@@ -326,22 +327,46 @@ a{color:inherit}
 .gatebox p{color:var(--ink2);line-height:1.7;margin:0 0 var(--sp-4)}
 .gatebox .gbtn{display:flex;justify-content:center;min-height:44px}
 .gatebox .mark{width:48px;height:48px;border-radius:var(--r-l);background:var(--brand-grad);color:var(--on-brand);display:inline-grid;place-items:center;font-weight:700;font-size:var(--fs-xl)}
-/* 알림 */
-#toasts{position:fixed;left:50%;top:calc(var(--top-h,56px) + 12px);transform:translateX(-50%);z-index:var(--z-modal);display:flex;flex-direction:column;gap:var(--sp-dense);align-items:center;pointer-events:none}
-.toast{background:var(--ink);color:var(--on-brand);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font-weight:600;box-shadow:var(--sh-pop)}
+/* 알림(화면_기준 9-3): 자리는 오른쪽 아래 한 곳(머리 줄·조건 줄·표 머리를 가리지 않게), 좁은 화면은 아래 가운데. 셋까지·같은 알림 합침은 ui.ts toast() */
+#toasts{position:fixed;right:var(--sp-5);bottom:var(--sp-5);z-index:var(--z-modal);display:flex;flex-direction:column;gap:var(--sp-2);align-items:flex-end;pointer-events:none;max-width:min(var(--toast-w),calc(100vw - 32px))}
+.toast{background:var(--ink);color:var(--on-brand);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font-weight:600;box-shadow:var(--sh-pop);line-height:1.45;animation:toast-in var(--dur-mid) var(--ease-out)}
 .toast.bad{background:var(--bad)} .toast.ok{background:var(--ok)}
-/* 대화상자 */
+.toast.again{animation:toast-again var(--dur-mid) var(--ease-out)}
+.toast.out{animation:toast-out var(--dur-fast) var(--ease-in) forwards}
+@keyframes toast-in{from{opacity:0;transform:translateY(8px)}}
+@keyframes toast-again{50%{transform:scale(1.04)}}
+@keyframes toast-out{to{opacity:0;transform:translateY(4px)}}
+@media (max-width:767px){#toasts{left:var(--sp-4);right:var(--sp-4);bottom:var(--sp-4);align-items:center;max-width:none}}
+/* 대화상자 바탕(옛 모양 — 입시 등 부품 밖 dialog 도 이 모양) */
 dialog{border:0;border-radius:var(--r-xl);padding:0;box-shadow:var(--sh-pop);width:min(760px,94vw);max-height:90vh}
 dialog::backdrop{background:var(--scrim)}
 dialog .dh{display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-4) var(--sp-4);border-bottom:1px solid var(--line2)}
 dialog .dh h2{font-size:var(--fs-m);margin:0}
 dialog .db{padding:var(--sp-4) var(--sp-4);overflow:auto;max-height:calc(90vh - 130px)}
 dialog .df{display:flex;gap:var(--sp-2);justify-content:flex-end;padding:var(--sp-3) var(--sp-4);border-top:1px solid var(--line2)}
-/* 옆 창(바뀐 내역 등 공용): 오른쪽 끝에 붙어 열림 */
-dialog.drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(780px,100vw);height:100vh;max-height:100vh;border-radius:var(--r-xl) 0 0 var(--r-xl);display:flex;flex-direction:column}
-dialog.drawer:not([open]){display:none}
-dialog.drawer .db{flex:1;max-height:none}
-@media (max-width:767px){dialog.drawer{border-radius:0}}
+/* 공용 창 부품(shared/ui/dialog.ts, 화면_기준 9장): 가운데 창 .dlg(크기 s·m·l) · 옆 창 .sheet(폭 하나). 머리·아래 줄은 그대로, 본문(.db)만 굴러간다 */
+dialog:is(.dlg,.sheet){flex-direction:column;overflow:hidden}
+dialog:is(.dlg,.sheet)[open]{display:flex}
+dialog:is(.dlg,.sheet) :is(.dh,.df){flex:none}
+dialog:is(.dlg,.sheet) .db{flex:1 1 auto;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain}
+dialog.dlg{width:min(var(--dlg-m),94vw);animation:dlg-in var(--dur-mid) var(--ease-out)}
+dialog.dlg.size-s{width:min(var(--dlg-s),94vw)}
+dialog.dlg.size-l{width:min(var(--dlg-l),94vw)}
+dialog.sheet{position:fixed;inset:0 0 0 auto;margin:0;width:min(var(--sheet-w),100vw);height:100vh;max-height:100vh;border-radius:var(--r-xl) 0 0 var(--r-xl);animation:sheet-in var(--dur-slow) var(--ease-out)}
+dialog:is(.dlg,.sheet)::backdrop{animation:scrim-in var(--dur-mid) var(--ease-out)}
+/* 닫힐 때: 창은 바로 없애고 같은 자리의 빈 판만 사라지게(dialog.ts ghost — 시간·곡선은 같은 변수를 읽어 움직인다) */
+.dlg-ghost{position:fixed;z-index:var(--z-modal);background:var(--panel);border-radius:var(--r-xl);pointer-events:none}
+.dlg-ghost.sheet{border-radius:var(--r-xl) 0 0 var(--r-xl)}
+@keyframes dlg-in{from{opacity:0;transform:translateY(8px) scale(.98)}}
+@keyframes sheet-in{from{transform:translateX(100%)}}
+@keyframes scrim-in{from{opacity:0}}
+/* 창이 열려 있는 동안 뒤 화면은 움직이지 않는다 */
+html.dlg-open{overflow:hidden}
+/* 좁은 화면: 창은 화면 가득(확인 창만 작은 상자 그대로 — 한 줄 물음을 화면 가득 띄우면 무엇을 묻는지 더 안 보인다) */
+@media (max-width:767px){
+  dialog.dlg:not(.confirm){width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0}
+  dialog.sheet,.dlg-ghost,.dlg-ghost.sheet{border-radius:0}
+}
 /* 입력 양식 */
 .form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-3) var(--sp-4)}
 .form .full{grid-column:1/-1}
