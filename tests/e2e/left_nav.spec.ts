@@ -72,7 +72,7 @@ for (const M of MENUS) {
     const [g2, items2] = M.groups[1];
     await nav.getByRole("link", { name: items2[0], exact: true }).last().click();
     await expect(page.locator(".head h1")).toHaveText(items2[0]);
-    await expect(page.locator(".head .crumb")).toHaveText(`${M.menu} › ${g2}`);
+    await expect(page.locator(".head .crumb")).toHaveText(g2 === items2[0] ? M.menu : `${M.menu} › ${g2}`); // 묶음 이름 = 화면 이름이면 위 메뉴만(되풀이 안 함)
     await s3.getByRole("link", { name: M.bottom[0], exact: true }).click();
     await expect(page.locator(".head h1")).toHaveText(M.bottom[0]);
     await expect(page.locator(".head .crumb")).toHaveText(M.menu);

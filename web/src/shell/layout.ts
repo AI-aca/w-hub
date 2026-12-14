@@ -104,7 +104,8 @@ export function screenNav(groups: { title?: string; items: NavLink[] }[], o: { t
   const gs = groups.filter((g) => g.items.length);
   const bottom = o.bottom ?? [];
   const titled = gs.length > 1;
-  for (const g of gs) for (const i of g.items) if (i.on) navOn = { group: titled ? g.title : undefined, label: i.label };
+  // 묶음 이름이 화면 이름과 같으면(실전특강 [성적 입력] › 성적 입력) 경로는 위 메뉴만 — 경로에 화면 이름을 되풀이하지 않는다(3장 3번)
+  for (const g of gs) for (const i of g.items) if (i.on) navOn = { group: titled && g.title !== i.label ? g.title : undefined, label: i.label };
   for (const i of bottom) if (i.on) navOn = { label: i.label };
   // 가운데·아래 칸은 한 길잡이(nav) 안에 둔다 — 화면 목록 하나를 두 덩이로 나눠 읽히지 않게(가운데만 굴러가고 아래 칸은 바닥에 붙음)
   return html`${o.top ? html`<div class="s1 mtop">${o.top}</div>` : nothing}<nav class="snav" aria-label=${o.label ?? "화면 목록"}><div class="s2 tight">${gs.map((g) => html`
