@@ -236,3 +236,71 @@ export function compareTabs(all: AllResult): Diff[] {
   }
   return out;
 }
+
+// ---- 옮기기 범위·가등록 잇기·넣을 자료(총괄 기본값 12-15: 범위 --from·--to, 잇기·마감은 기본 켬, 끄는 옵션) ----
+export interface PlanOpts { from?: string; to?: string; linkPre?: boolean; closeMonths?: boolean; today: string }
+export interface Plan {
+  from: string; to: string; entries: LegacyEntry[]; expenses: LegacyExpense[]; baseline: AllResult["baseline"];
+  /** 등록 줄 legacy_key → 이을 가등록 줄 legacy_key */
+  links: Map<string, string>; ambiguous: number; unlinked: number;
+  /** 마감할 달(그 달 1일). 옮긴 탭이 있고 오늘이 든 달보다 앞 달 */
+  close: string[];
+  /** 범위 안 월~토 가운데 탭이 없는 날(건너뜀 — 미리 보기에 날짜를 적음) */
+  missing: string[];
+}
+const after = (a: LegacyEntry, b: LegacyEntry) => a.day > b.day || (a.day === b.day && a.sort > b.sort);
+
+/** 가등록 잇기: 가등록 뒤 같은 이름(글자 그대로)의 첫 신규·재등록 줄. 그 등록 줄을 가리키는 가등록이 하나일 때만 잇는다(둘 이상이면 어느 줄인지 못 정함 → 잇지 않고 개수) */
+export function preLinks(entries: LegacyEntry[]): { links: Map<string, string>; ambiguous: number; unlinked: number } {
+  const ins = new Map<string, LegacyEntry[]>();
+  for (const e of entries) if (e.kind === "in") (ins.get(e.student_name) ?? ins.set(e.student_name, []).get(e.student_name)!).push(e);
+  for (const a of ins.values()) a.sort((x, y) => (after(x, y) ? 1 : -1));
+  const want = new Map<string, string[]>();
+  let unlinked = 0;
+  for (const p of entries) {
+    if (p.kind !== "pre") continue;
+    const i = ins.get(p.student_name)?.find((e) => after(e, p));
+    if (!i) { unlinked++; continue; }
+    (want.get(i.legacy_key) ?? want.set(i.legacy_key, []).get(i.legacy_key)!).push(p.legacy_key);
+  }
+  const links = new Map<string, string>();
+  let ambiguous = 0;
+  for (const [i, ps] of want) { if (ps.length === 1) links.set(i, ps[0]); else ambiguous += ps.length; }
+  return { links, ambiguous, unlinked };
+}
+
+/** 범위 고르기 + 잇기 + 마감할 달 + 탭 없는 날 */
+export function planOf(all: AllResult, o: PlanOpts): Plan {
+  if (!all.tabs.length) throw new Error("옮길 날짜 탭이 없습니다.");
+  const first = all.tabs[0].day, last = all.tabs[all.tabs.length - 1].day;
+  const from = o.from ?? first, to = o.to ?? last;
+  for (const [k, v] of [["from", from], ["to", to]]) if (!realDay(v)) throw new Error(`--${k} 는 YYYY-MM-DD 날짜여야 합니다.`);
+  if (from > to) throw new Error("--from 이 --to 보다 뒤입니다.");
+  if (to >= o.today) throw new Error(`--to(${to})는 오늘(${o.today})보다 앞이어야 합니다(오늘 줄은 W-HUB 에서 넣음).`);
+  const inR = (d: string) => d >= from && d <= to;
+  const entries = all.entries.filter((e) => inR(e.day)), expenses = all.expenses.filter((x) => inR(x.day));
+  // 시작 기준값은 범위가 첫 탭부터일 때만(뒤 범위만 옮기면 앞서 옮긴 기준값을 그대로 씀)
+  const baseline = all.baseline && from <= first ? all.baseline : null;
+  const l = o.linkPre === false ? { links: new Map<string, string>(), ambiguous: 0, unlinked: 0 } : preLinks(entries);
+  const tabDays = new Set(all.tabs.map((t) => t.day));
+  const missing: string[] = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) if (weekday(d) !== 0 && !tabDays.has(d)) missing.push(d);
+  const thisMonth = o.today.slice(0, 7);
+  const close = o.closeMonths === false ? [] : [...new Set(all.tabs.filter((t) => inR(t.day) && t.day.slice(0, 7) < thisMonth).map((t) => t.day.slice(0, 7) + "-01"))].sort();
+  return { from, to, entries, expenses, baseline, links: l.links, ambiguous: l.ambiguous, unlinked: l.unlinked, close, missing };
+}
+
+/** run.ts 의 load·preview 에 넘길 { rows, check }. 줄 종류 t: entry · expense · base · close. 대조값은 jobs/daily.ts checkTarget 과 같은 키 */
+export function extractOf(p: Plan): { rows: Record<string, unknown>[]; check: Record<string, number> } {
+  const rows: Record<string, unknown>[] = [
+    ...p.entries.map((e) => ({ t: "entry", k: e.legacy_key, day: e.day, kind: e.kind, course: e.course, name: e.student_name, school: e.school_name, grade: e.grade, cls: e.class_name, amount: e.amount, memo: e.memo, sort: e.sort, pre_k: p.links.get(e.legacy_key) ?? null })),
+    ...p.expenses.map((x) => ({ t: "expense", k: x.legacy_key, day: x.day, method: x.method, amount: x.amount, note: x.note, sort: x.sort })),
+    ...(p.baseline ? [{ t: "base", k: p.baseline.legacy_key, day: p.baseline.day, regular: p.baseline.regular, special: p.baseline.special, separate: p.baseline.separate, memo: p.baseline.memo }] : []),
+    ...p.close.map((m) => ({ t: "close", month: m })),
+  ];
+  const check = {
+    rows: rows.length, entries: p.entries.length, expenses: p.expenses.length, bases: p.baseline ? 1 : 0, closes: p.close.length, links: p.links.size,
+    amount: p.entries.reduce((a, e) => a + (e.amount ?? 0), 0), exp_amount: p.expenses.reduce((a, x) => a + x.amount, 0),
+  };
+  return { rows, check };
+}

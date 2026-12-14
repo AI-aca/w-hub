@@ -1,84 +1,10 @@
-/// <reference lib="dom" />
 // 일일보고서 옛 자료(엑셀) → 옮길 줄 시험(DB 없음). 대조표 65 6-1~6-5. 모든 이름·학교·금액은 가상.
 // 가상 엑셀은 옛 시트 짜임을 흉내 낸다(13행 입력 줄 머리 · 위쪽 숫자 표 · 오른쪽 비용 지출). 실제 칸 열 자리는 미확인이라
 // 도구는 칸 이름으로 찾고, 이 시험은 그 찾기와 바꾸는 규칙·멈추는 경우·탭 숫자 대조(시트 방식으로 센 값 = 다시 센 값)를 본다.
 //   cd tests/migrate && deno test -A daily_sheet_test.ts
 import { deepStrictEqual, ok, throws } from "node:assert";
-import { readXlsx } from "../../web/src/shared/core/xlsx_read.ts";
-import { type Sheet, xlsxBytes } from "../../web/src/shared/core/xlsx.ts";
-import { compareTabs, entryText, gradeOf, parseAll, parseMonth, tabDay } from "../../tools/migrate/daily_sheet.ts";
-
-type V = string | number | null;
-const WD = "일월화수목금토";
-const KO = { in: "신규/재등록", out: "퇴원/휴원", diag: "진단", pre: "가등록(등록예약)" } as const;
-const CO = ["정규", "특강", "별도"] as const;
-const HEAD = ["월", "일", "구분", "유형", "학생명", "학교명", "학년", "학급명", "수강료IN", "수강료OUT", "기타 기록"];
-interface Line { kind: keyof typeof KO; course: number | null; name: string; school: string; grade: V; cls: string; fin: V; fout: V; memo: string }
-interface Day { day: string; lines: Line[]; exp: [string, V, string][]; blankRows?: number; diagBlank?: boolean }
-
-function rng(seed: number) { let x = seed >>> 0; return () => { x = (x * 1664525 + 1013904223) >>> 0; return x / 2 ** 32; }; }
-const wd = (d: string) => { const [y, m, dd] = d.split("-").map(Number); return new Date(Date.UTC(y, m - 1, dd)).getUTCDay(); };
-const tabName = (d: string) => `${d.slice(5, 7)}${d.slice(8, 10)}(${WD[wd(d)]})`;
-
-/** 하루 탭 한 장(시트 방식: 전일 = 앞 탭 당일을 옮겨 적음, 변화 = 줄 수, 진단수·가등록생수 = 줄 수) */
-function dayTab(d: Day, prev: number[]): { sheet: Sheet; cur: number[] } {
-  const inc = CO.map((_, c) => d.lines.filter((l) => l.kind === "in" && l.course === c).length);
-  const dec = CO.map((_, c) => d.lines.filter((l) => l.kind === "out" && l.course === c).length);
-  const cur = prev.map((p, c) => p + inc[c] - dec[c]);
-  const diag = d.lines.filter((l) => l.kind === "diag").length, pre = d.lines.filter((l) => l.kind === "pre").length;
-  const rows: V[][] = [
-    [`26년 ${Number(d.day.slice(5, 7))}월 ${Number(d.day.slice(8))}일(${WD[wd(d.day)]})`],
-    ["숫자 계산 : 노란색 칸만 수기 입력"],
-    ["", "전일 학생수", "신규 및 재등록", "퇴원 및 휴원", "당일 학생수", "", "당일 진단수", d.diagBlank ? "" : diag, "", "비용 지출"],
-    ["", "", "", "", "", "", "당일 진단비", diag * 20000, "", "구분", "금액", "내용(간략히)"],
-    ...CO.map((n, c) => ["" + n, prev[c], inc[c], dec[c], cur[c], "", c === 0 ? "당일 가등록생수" : "", c === 0 ? pre : "", "", ...(d.exp[c] ?? ["", "", ""])] as V[]),
-    ["계", prev[0] + prev[1] + prev[2], 0, 0, cur[0] + cur[1] + cur[2], "", "", "", "", ...(d.exp[3] ?? ["", "", ""])],
-    [], [],
-    ["직접(수기) 입력"],
-    ["[정규] 정규 수업 [특강] 가상특강 [별도] 가상수업 * 진단은 유형 선택하지 말 것!"],
-    HEAD,
-  ];
-  const [, mm, dd] = d.day.split("-").map(Number);
-  for (const l of d.lines) rows.push([mm, dd, KO[l.kind], l.course == null ? "" : CO[l.course], l.name, l.school, l.grade, l.cls, l.fin, l.fout, l.memo]);
-  for (let i = 0; i < (d.blankRows ?? 0); i++) rows.push([mm, dd]);
-  return { sheet: { name: tabName(d.day), rows }, cur };
-}
-
-/** 한 달 파일: 총계 · 양식 · 날짜 탭(최근 날이 앞) · 주간 변화 */
-function monthFile(month: string, days: Day[], start: number[]): { sheets: Sheet[]; end: number[] } {
-  let prev = start;
-  const tabs: Sheet[] = [];
-  for (const d of days) { const t = dayTab(d, prev); tabs.push(t.sheet); prev = t.cur; }
-  return { sheets: [{ name: `${month.slice(2, 4)}${month.slice(5, 7)} 총계`, rows: [["가상 총계"]] }, { name: "양식", rows: [HEAD] }, ...tabs.reverse(), { name: "주간 변화", rows: [["가상"]] }], end: prev };
-}
-
-/** 가상 자료: 영업일(월~토, 무작위로 쉬는 날)마다 0~12줄, 한 날은 40줄 */
-function genDays(month: string, rand: () => number, big: string | null): Day[] {
-  const out: Day[] = [];
-  const [y, m] = month.split("-").map(Number);
-  for (let d = 1; d <= 31; d++) {
-    const day = `${month}-${String(d).padStart(2, "0")}`;
-    if (new Date(Date.UTC(y, m - 1, d)).getUTCMonth() !== m - 1) break;
-    if (wd(day) === 0 || rand() < 0.1) continue;
-    const n = day === big ? 40 : Math.floor(rand() * 13);
-    const lines: Line[] = [];
-    for (let i = 0; i < n; i++) {
-      const p = rand(), kind: Line["kind"] = p < 0.33 ? "in" : p < 0.62 ? "out" : p < 0.83 ? "diag" : "pre";
-      const course = kind === "diag" ? null : Math.floor(rand() * 3);
-      const fee = [210000, 300000, 330000, 360000][Math.floor(rand() * 4)];
-      lines.push({
-        kind, course, name: `가상학생${String(Math.floor(rand() * 400) + 1).padStart(2, "0")}`, school: ["가상초", "가상중", "가상고"][Math.floor(rand() * 3)],
-        grade: Math.floor(rand() * 6) + 1, cls: kind === "diag" ? "" : `9A(${Math.floor(rand() * 2) + 1})화`,
-        fin: kind === "in" ? fee : null, fout: kind === "out" ? fee : null, memo: rand() < 0.2 ? "가상 기록" : "",
-      });
-    }
-    const exp: Day["exp"] = rand() < 0.5 ? [["법인카드", 12000 + Math.floor(rand() * 50) * 100, "가상 간식"]] : [];
-    out.push({ day, lines, exp });
-  }
-  return out;
-}
-
-async function roundTrip(sheets: Sheet[]) { return await readXlsx(xlsxBytes(sheets)); }
+import { compareTabs, entryText, extractOf, gradeOf, type LegacyEntry, parseAll, parseMonth, planOf, preLinks, tabDay } from "../../tools/migrate/daily_sheet.ts";
+import { type Day, genDays, type Line, monthFile, rng, roundTrip, type Sheet, tabName } from "./daily_kit.ts";
 
 Deno.test("탭 이름·학년 규칙", () => {
   deepStrictEqual(tabDay("0305(목)", 2026), "2026-03-05");
@@ -173,4 +99,27 @@ Deno.test("멈추는 경우: 모르는 구분·진단에 유형·유형 빈칸·
   stop(await make(() => {}, (s) => { s[0].name = "가상"; }), /총계/);
   const ok1 = parseMonth(await make(() => {}));
   throws(() => parseAll([ok1, ok1]), /두 개/);
+});
+
+Deno.test("범위·가등록 잇기·마감할 달·탭 없는 날(planOf · preLinks)", () => {
+  const E = (k: string, day: string, kind: "in" | "pre", name: string, sort = 14): LegacyEntry =>
+    ({ legacy_key: k, day, kind, course: "regular", student_name: name, school_name: "", grade: null, class_name: "", amount: null, memo: "", sort });
+  const es = [E("p1", "2026-01-05", "pre", "가상A"), E("i1", "2026-01-09", "in", "가상A"), E("i1b", "2026-01-20", "in", "가상A"),
+    E("p2", "2026-01-05", "pre", "가상B"), E("p3", "2026-01-06", "pre", "가상B"), E("i2", "2026-01-07", "in", "가상B"),
+    E("p4", "2026-01-10", "pre", "가상C"), E("i3", "2026-01-10", "in", "가상C", 13), E("i4", "2026-01-10", "in", "가상C", 15)];
+  const l = preLinks(es);
+  deepStrictEqual([...l.links], [["i1", "p1"], ["i4", "p4"]]); // 같은 날 앞 줄(i3)이 아니라 뒤 줄(i4)
+  deepStrictEqual([l.ambiguous, l.unlinked], [2, 0]);
+  const tab = (day: string) => ({ day, tab: day, prev: { regular: 1, special: 0, separate: 0 }, cur: null, diag: null, pre: null });
+  const all = { months: ["2026-01", "2026-02"], entries: es, expenses: [], notes: {}, tabs: [tab("2026-01-05"), tab("2026-01-07"), tab("2026-02-02")],
+    baseline: { day: "2026-01-04", regular: 1, special: 0, separate: 0, legacy_key: "daily-b:2026-01-04", memo: "" } };
+  const p = planOf(all, { today: "2026-02-10" });
+  deepStrictEqual([p.from, p.to, p.close, p.baseline?.day, p.links.size], ["2026-01-05", "2026-02-02", ["2026-01-01"], "2026-01-04", 2]);
+  deepStrictEqual(p.missing.slice(0, 3), ["2026-01-06", "2026-01-08", "2026-01-09"]);
+  const q = planOf(all, { today: "2026-02-10", from: "2026-01-06", linkPre: false, closeMonths: false });
+  deepStrictEqual([q.baseline, q.links.size, q.close, q.entries.length], [null, 0, [], 7]);
+  throws(() => planOf(all, { today: "2026-02-02" }), /오늘/);
+  throws(() => planOf(all, { today: "2026-02-10", from: "2026-01-09", to: "2026-01-08" }), /뒤입니다/);
+  throws(() => planOf(all, { today: "2026-02-10", from: "2026-1-9" }), /YYYY-MM-DD/);
+  deepStrictEqual(extractOf(p).check.rows, p.entries.length + 1 + 1);
 });
