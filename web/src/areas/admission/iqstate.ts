@@ -38,6 +38,8 @@ export const answerOf = (k: IqKind, title: string): IqAns | undefined => Q.data?
 export const annotsOf = (k: IqKind, title: string): IqAnnot[] => (Q.data?.annotations ?? []).filter((a) => a.kind === k && a.question_title === title);
 /** 지금 질문 묶음 중 학생이 답을 쓴 질문 수(빈 답 제외) */
 export const answered = (k: IqKind): number => (setOf(k)?.questions ?? []).filter((q) => (answerOf(k, q.title)?.answer ?? "").trim()).length;
+/** 링크를 이 탭에서 여는 누름인지(Ctrl·⌘·Shift·Alt 누름·왼쪽 아닌 단추 = 새 탭·새 창 → 이 탭에 고른 상태를 남기지 않음, PR #143 확인 검수 낮음) */
+export const sameTab = (e: Event): boolean => { const m = e as MouseEvent; return !(m.ctrlKey || m.metaKey || m.shiftKey || m.altKey || m.button !== 0); };
 /** 목록의 [답변 확인]: 누른 칸의 종류(생기부 기반·자소서 기반)로 바로 연다. 이미 연 학생이면 바로 바꾸고, 아니면 불러올 때 쓴다 */
 export function openKind(tid: number, k: IqKind): void {
   if (Q.tid === tid) Object.assign(Q, { kind: k, sel: "" });

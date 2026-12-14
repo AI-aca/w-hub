@@ -10,7 +10,7 @@ import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import * as O0 from "./wadmission/foreign_original.js";
 import { foreignColumns, scoreForeign, scoreText } from "../../supabase/functions/api/lib/admission_foreign.ts";
-import { attFromAi, basisFromAi, missingTerms } from "../../supabase/functions/api/lib/admission_foai.ts";
+import { attFromAi, basisFromAi, foScore, missingTerms } from "../../supabase/functions/api/lib/admission_foai.ts";
 import { cutJson, FO_AI, geminiJson, readJson } from "../../supabase/functions/api/lib/admission_ai.ts";
 import { Fail } from "../../supabase/functions/api/lib/util.ts";
 import { cleanReport } from "../../supabase/functions/api/lib/admission_reporttext.ts";
@@ -293,6 +293,54 @@ Deno.test({ name: "L-7 파싱 글자 100자 미만 → AI 부르지 않고 실�
   eq([ja.job_id === jb.job_id, [ja.running, jb.running].filter(Boolean).length], [true, 1], "같은 작업 번호, 하나는 '이미 채점 중'");
   eq((await waitJob(ja.job_id)).status, "done");
   eq([await diagCount(twin), AI.calls.filter((c) => c.kind === "area").length], [1, 1], "채점 한 번 · AI 근거 뽑기 한 번");
+}});
+
+// D5(PR #143 채점 3절 M4): 위 '같은 파일 동시 두 번'은 작업 단계에서 먼저 하나로 줄어 저장 잠금까지 닿지 않는다 → 저장 함수만 따로.
+//   시험 쪽 연결이 진단 표 쓰기를 잠시 막아(share 잠금 — 읽기는 됨) 두 저장이 '이미 있는지 보기'까지 와서 함께 기다리게 만든 뒤 푼다.
+//   잠금(pg_advisory_xact_lock)이 있으면 둘째는 첫째가 끝날 때까지 기다렸다가 첫째 줄을 돌려줌 → 한 줄. 잠금이 없으면 둘 다 '없음'을 보고 넣어 두 줄.
+Deno.test({ name: "D5 채점 저장 잠금만: 작업 단계를 건너 저장 함수(foScore)를 같은 작업 번호로 동시에 두 번 → 채점 한 줄(잠금이 없으면 두 줄)", ...opts, fn: async () => {
+  const f = await newFile(TEXT);
+  const [job] = await sql`insert into core.jobs (workspace_id, area, kind, status, created_by) values ('yonsei', 'admission', 'record_fo', 'stopped', 'ys-ad@test.kr') returning id::text as id`;
+  const gate = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
+  let release!: () => void, locked!: (pid: number) => void;
+  const held = new Promise<void>((r) => { release = r; }), isLocked = new Promise<number>((r) => { locked = r; });
+  const hold = gate.begin(async (tx) => {
+    await tx`lock table admission.diagnoses in share mode`;
+    locked((await tx`select pg_backend_pid() as pid`)[0].pid as number);
+    await held;
+  });
+  let n = -1, ab: Awaited<ReturnType<typeof foScore>>[] = [];
+  // 실패하는 길에서도 표 잠금·시험 연결을 반드시 푼다(검수 낮음 1). 저장 두 개가 먼저 실패해도 기다리는 동안 '처리 안 된 거부'가 되지 않게 붙잡아 둔다
+  try {
+    const gatePid = await Promise.race([isLocked, hold.then(() => { throw new Error("표 잠금을 잡기 전에 끝남"); })]);
+    AI.calls = [];
+    const until = Date.now() + 60_000;
+    const runs = Promise.all([0, 1].map(() => foScore("yonsei", { student_id: S.G1, record_file_id: f }, job.id, "ys-ad@test.kr", until)));
+    runs.catch(() => {});
+    // 잠금 있음 = 하나는 표 잠금·하나는 advisory 잠금에서 기다림 · 잠금 없음 = 둘 다 표 잠금에서 기다림. 어느 쪽이든 '기다리는 연결 2개'가 된 뒤 푼다.
+    // DB 전체의 잠금 기다림을 세지 않고(검수 낮음 2) 이 시험 연결이 쥔 진단 표 잠금에 막힌 연결 + 그 연결에 막힌 advisory 기다림만 센다
+    const waiting = async () => (await sql`
+      with w as (
+        select a.pid, l.locktype, l.relation, pg_blocking_pids(a.pid) as by
+        from pg_stat_activity a join pg_locks l on l.pid = a.pid and not l.granted
+        where a.datname = current_database() and a.wait_event_type = 'Lock'),
+      t as (select pid from w where locktype = 'relation' and relation = 'admission.diagnoses'::regclass and ${gatePid}::int = any(by))
+      select count(distinct pid)::int as n from w
+      where pid in (select pid from t) or (locktype = 'advisory' and by && array(select pid from t))`)[0].n as number;
+    for (let i = 0; i < 300 && (await waiting()) < 2; i++) await new Promise((r) => setTimeout(r, 50));
+    n = await waiting();
+    release();
+    await hold;
+    ab = await runs;
+  } finally {
+    release();
+    await hold.catch(() => {});
+    await gate.end();
+  }
+  const [a, b] = ab;
+  eq(n, 2, "두 저장이 함께 기다림(시험이 뜻대로 겹침)");
+  eq([await diagCount(f), a.diagnosis_id === b.diagnosis_id], [1, true], "채점 한 줄 · 둘 다 같은 줄을 돌려줌(잠금이 없으면 두 줄)");
+  eq(AI.calls.filter((c) => c.kind === "area").length, 2, "작업 단계를 건너뛰었으므로 AI 는 두 번 불림(저장만 하나로)");
 }});
 
 Deno.test({ name: "L-4 지시문 없음 안내에 넣는 곳(입시 설정 › 기본 설정 › AI 지시문 편집)", ...opts, fn: async () => {

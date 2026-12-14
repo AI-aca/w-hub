@@ -6,7 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
-import { loginAs, prepare, resetDb } from "./fixtures";
+import { loginAs, prepare, resetDb, rosterOneLine } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
 import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
@@ -229,6 +229,7 @@ test("권한: 열람은 보기만(업로드·진단·바꾼 글자 단추 없음
   await expect(page.getByRole("button", { name: "다시 진단" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "바꾼 글자 보기" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "원본 보기" }).first()).toBeVisible();
+  await rosterOneLine(page);
   await shot(page, "08_학생_열람");
 });
 

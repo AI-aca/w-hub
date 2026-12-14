@@ -51,11 +51,11 @@ export async function loadHome(): Promise<void> {
 export function go(m: Menu): void { ST.menu = m; ST.page = ""; redraw(); scrollTo(0, 0); }
 
 function view(): TemplateResult {
-  if (ST.err && !ST.home) return html`<div class="stu"><header class="stu-top"><b>W-HUB</b><span class="note">학생 화면</span></header>
+  if (ST.err && !ST.home) return html`<div class="stu-wrap"><header class="stu-top"><b>W-HUB</b><span class="note">학생 화면</span></header>
     <main class="stu-main"><h1 class="stu-h">링크를 열 수 없습니다</h1><div class="card"><div class="empty" role="alert">${ST.err}</div></div></main></div>`;
-  if (!ST.home) return html`<div class="stu"><div class="loading">불러오는 중…</div></div>`;
+  if (!ST.home) return html`<div class="stu-wrap"><div class="loading">불러오는 중…</div></div>`;
   const h = ST.home;
-  return html`<div class="stu">
+  return html`<div class="stu-wrap">
     <header class="stu-top"><b>W-HUB</b><span class="note">${h.student.name} 학생 · ${h.school_year}학년도 입시</span></header>
     <nav class="stu-nav" aria-label="학생 메뉴">${(isFoHome(h) ? FO_MENUS : MENUS).map(([k, l]) => html`<button class=${ST.menu === k ? "on" : ""} aria-current=${ST.menu === k ? "page" : "false"} @click=${() => go(k)}>${l}</button>`)}</nav>
     <main class="stu-main">${ST.page ? essayPage() : body(h)}</main>
