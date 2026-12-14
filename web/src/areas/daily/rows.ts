@@ -116,7 +116,7 @@ function entryRow(app: App, r: ERow, i: number, ed: boolean, toStu: boolean): Te
       ${m?.pre_day ? html`<span class="chip" title="가등록한 날">가등록 ${mdw(m.pre_day)}</span>` : nothing}
       ${ed ? html`<button class="btn sm bad" ?disabled=${lockedPre} title=${lockedPre ? "이어진 등록 줄을 먼저 삭제하세요" : ""} aria-label=${`${i + 1}째 줄 삭제`}
         @click=${() => void deleteEntry(app, r)}>삭제</button>` : nothing}</td>
-  </tr>${waitingE(r) ? html`<tr class="daily-wait-row"><td colspan="9" class="daily-wait" role="note" data-testid="daily-wait">${waitWhy(r, i + 1)}</td></tr>` : nothing}`;
+  </tr>${waitingE(r) ? html`<tr class="daily-wait-row"><td colspan="9" class=${`daily-wait ${r.id == null ? "soft" : ""}`} role="note" data-testid="daily-wait">${waitWhy(r, i + 1)}</td></tr>` : nothing}`;
 }
 
 /** 카드 '그날 줄' 의 표(빈 날이면 안내 한 줄) */
