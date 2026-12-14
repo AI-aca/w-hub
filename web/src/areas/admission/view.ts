@@ -105,14 +105,17 @@ function base(): Row[] {
 }
 /** 거르기에 쓰는 지원학교: 합격·링크 보기에서는 고른 학교 구분(영재학교|과학고)의 것, 다른 보기는 과학고 것(자소서·예상질문이 과학고 지원학교 기준) */
 const schoolFor = (r: Row) => (r.class_group !== undefined ? foTarget(r.target_school) : L.view === "sci" ? schoolOf(r) : r.target_school);
+/** 진단 전 = 생기부 파일을 올렸는데 진단이 없는 학생 / 생기부 없음 = 올린 파일도 없음(검수 높음 1 — 첫 화면 '진단 전 입시 학생'과 같은 조건, 작업공간 A 만 이 화면을 씀) */
+const waiting = (r: Row) => !r.last && r.files > 0;
+const noFile = (r: Row) => !r.last && !r.files;
 /** 지원학교·검색·내신 관문·반영 학기까지(원본 draw · 과학고 대시보드의 지원학교 거르기) */
 function filtered(): Row[] {
   const q = L.q.trim();
   return base().filter((r) => (!L.school || (L.school === "-" ? !schoolFor(r) : schoolFor(r) === L.school))
     && (!q || (r.name + r.school_name + sch(r.school_name)).includes(q))
     && (!L.cls || (L.cls === "-" ? !r.class_group : r.class_group === L.cls))
-    && (!L.gate || (L.gate === "none" ? !r.last : r.last?.gate === L.gate))
-    && (!L.stage || (L.stage === "none" ? !r.last : r.last?.stage === L.stage)));
+    && (!L.gate || (L.gate === "none" ? waiting(r) : L.gate === "nofile" ? noFile(r) : r.last?.gate === L.gate))
+    && (!L.stage || (L.stage === "none" ? waiting(r) : L.stage === "nofile" ? noFile(r) : r.last?.stage === L.stage)));
 }
 
 /** 주소 조건 ↔ 상태 */
@@ -172,9 +175,9 @@ function cond(app: App): TemplateResult {
       ${fo ? cf(html`<select class="sel" aria-label="학급" .value=${L.cls} @change=${set("cls")}>
         <option value="">학급 전체</option>${CLASSES.map((c) => html`<option value=${c}>${c}</option>`)}<option value="-">학급 미정</option></select>`) : nothing}
       ${fo ? nothing : cf(html`<select class="sel" aria-label="내신 관문" .value=${L.gate} @change=${set("gate")}>
-        <option value="">내신 관문 전체</option><option value="pass">통과</option><option value="warn">주의</option><option value="fail">위기</option><option value="none">진단 전</option></select>`)}
+        <option value="">내신 관문 전체</option><option value="pass">통과</option><option value="warn">주의</option><option value="fail">위기</option><option value="none">진단 전</option><option value="nofile">생기부 없음</option></select>`)}
       ${fo ? nothing : cf(html`<select class="sel" aria-label="반영 학기" .value=${L.stage} @change=${set("stage")}>
-        <option value="">반영 학기 전체</option><option value="A">1-2까지</option><option value="B">2-1까지</option><option value="C">2-2까지</option><option value="ALL">3-1까지</option><option value="none">진단 전</option></select>`)}
+        <option value="">반영 학기 전체</option><option value="A">1-2까지</option><option value="B">2-1까지</option><option value="C">2-2까지</option><option value="ALL">3-1까지</option><option value="none">진단 전</option><option value="nofile">생기부 없음</option></select>`)}
       ${cf(html`<label class="chk"><input type="checkbox" .checked=${L.withDone}
         @change=${(e: Event) => { L.withDone = (e.target as HTMLInputElement).checked; L.data = null; markQ("admission", qOf()); void loadList(app); }}>끝낸(지난 학년도) 학생도 보기</label>`)}` });
 }
@@ -226,7 +229,7 @@ function listMain(app: App, only = ""): TemplateResult {
     { key: "p", label: "점수", num: true, value: (r) => r.last?.total ?? null,
       cell: (r) => (r.last?.total != null ? html`<b style=${r.last.total >= target ? "color:var(--ok)" : ""}>${r.last.total}</b>` : html`<span class="note">-</span>`) },
     { key: "g", label: "내신 관문", value: (r) => (r.last?.gate ? ({ fail: 0, warn: 1, pass: 2 })[r.last.gate] : null),
-      cell: (r) => (r.last?.gate ? html`<span class=${GATE_CLS[r.last.gate]}>${GATE_KO[r.last.gate]}</span>` : html`<span class="chip">진단 전</span>`) },
+      cell: (r) => (r.last?.gate ? html`<span class=${GATE_CLS[r.last.gate]}>${GATE_KO[r.last.gate]}</span>` : r.last || r.files ? html`<span class="chip">진단 전</span>` : html`<span class="chip" title="올린 생기부 파일이 없습니다">생기부 없음</span>`) },
     { key: "d", label: "진단일", value: (r) => r.last?.created_at ?? null, cell: (r) => (r.last ? nw(ymd(r.last.created_at)) : html`<span class="note">미진단</span>`) },
   ];
   const what = L.year ? `입시 ${L.year}학년도` : L.withDone ? "전체 학년도(끝낸 학생 포함)" : "관리 중 전체";
@@ -246,7 +249,7 @@ function listMain(app: App, only = ""): TemplateResult {
       ${sci && !fo ? kindSeg(app) : nothing}
       ${fo ? classLine(all) : nothing}
       ${fo ? (iq ? iqKpis(all, kpi) : es ? essayKpis(all, kpi) : sci ? foPassKpis(all, kpi) : foDiagKpis(all, kpi)) : iq ? iqKpis(all, kpi) : es ? essayKpis(all, kpi) : sci ? sciKpis(all, kpi) : html`<div class="kpis k5" aria-label="진단 현황">
-        ${kpi("전체 학생", all.length)}${kpi("진단 완료", done.length)}${kpi("진단 전", all.length - done.length)}
+        ${kpi("전체 학생", all.length)}${kpi("진단 완료", done.length)}${kpi("진단 전", all.filter(waiting).length, all.some(noFile) ? `생기부 없음 ${all.filter(noFile).length}명 따로` : "")}
         ${kpi("내신 위기", done.filter((r) => r.last!.gate === "fail").length)}${kpi("내신 주의", done.filter((r) => r.last!.gate === "warn").length)}
       </div>`}
       ${all.some((r) => r.job === "queued") ? html`<div class="callout al-in" role="status">'진단 대기' 학생은 창이 닫혀 진단이 다음 단계에서 쉬고 있습니다. 그 학생 화면을 열면 이어집니다.</div>` : nothing}

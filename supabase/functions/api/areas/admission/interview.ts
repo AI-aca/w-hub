@@ -12,6 +12,7 @@ import { IQ_JOB, type IqQuestion, iqJob, iqReady, iqRows, type IqStart, kindOf, 
 import { STEP_LIMIT_MIN } from "../../lib/admission_job.ts";
 import { ctxOf } from "./essay.ts";
 import annots, { iqAnnots } from "./iq_annots.ts";
+import { mustManage } from "../../lib/admission_work.ts";
 
 export default [
   defineAction({
@@ -62,7 +63,9 @@ export default [
     // 만들기(원본 [생성], 관리자만). req = 화면이 누를 때마다 만든 요청 번호(같은 요청이 두 번 와도 작업 하나). redo = '되돌릴 수 없음' 확인을 거친 다시 만들기
     name: "admIqAi", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
-      const c = await ctxOf(tx, ws, access!, b.track_id), kind = kindOf(b.kind);
+      const c = await ctxOf(tx, ws, access!, b.track_id);
+      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
+      const kind = kindOf(b.kind);
       if (kind === "ps") blockUndecided(c, "iq_ps"); // 외고 지원학교 미정: 자소서 기반 예상질문 막음(생기부 기반은 됨, 54번 3-3)
       return await startIq(tx, c, me.email, { kind, req: str(b.req, 64), redo: b.redo === true });
     },
@@ -89,6 +92,7 @@ export default [
     name: "admIqReset", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id, true);
+      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
       return { ok: true, deleted: await resetIq(tx, c, me.email, kindOf(b.kind)) };
     },
   }),

@@ -6,12 +6,13 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
-import { go } from "../../shared/core/route";
+import { go, href } from "../../shared/core/route";
+import { head } from "../../shell/layout";
 import { ask, errMsg, toast } from "../../shared/ui/ui";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { D, L, loadList, type Reg, type WorkCounts } from "./state";
+import { D, L, label, loadList, openStudent, type Reg, type WorkCounts } from "./state";
 
 /** 화면 이름(입시·학생 메뉴 모두 같은 말) */
 export const WORK_KO = { manage: "입시 관리", record: "생기부 분석만" } as const;
@@ -28,20 +29,42 @@ export function regOf(sid: string, tid?: number): Reg | undefined {
   return (tid ? regs.find((r) => r.id === tid) : undefined) ?? regs.find((r) => r.status === "active") ?? regs[0];
 }
 
+/** 입시 관리를 끈 학생(생기부 분석만)의 자소서·면접 주소를 직접 열었을 때 — 편집창 대신 안내와 [학생 화면으로]만(검수 중간 1).
+ *  주소의 등록 줄이 학생 정보에 있고 그 줄이 꺼져 있을 때만(학생 정보를 아직 못 받았으면 null — 받으면 다시 그림). 서버도 쓰기·AI 를 409 로 막는다. */
+export const WORK_OFF_MSG = "생기부 분석만 하는 학생입니다. 학생 화면 머리에서 입시 관리를 켜면 쓸 수 있습니다.";
+export function workOffPage(app: App, sid: string, tid: number): TemplateResult | null {
+  if (app.ws !== "weiz") return null;
+  openStudent(app, sid);
+  const reg = D.id === sid ? D.data?.regs.find((r) => r.id === tid) : undefined;
+  if (!reg || isManage(reg)) return null;
+  return html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: D.data ? label(D.data.student) : "입시 학생", chips: workChip(reg) })}
+    <div class="content"><div class="card"><div class="empty" role="status">${WORK_OFF_MSG}
+      <div style="margin-top:12px"><a class="btn pri" href=${href(app.ws, "admission", sid)}>학생 화면으로</a></div></div></div></div>`;
+}
+
 // want = 저장 중인 등록 줄과 바라는 값(저장하는 동안 칸이 옛 값으로 되돌아가 보이지 않게)
 const W = { st: "" as SaveSt, err: "", busy: false, retry: null as null | (() => void), want: null as null | { id: number; on: boolean } };
 const n = (c: WorkCounts) => c.essays + c.interviews + c.answers + c.targets + c.results;
 /** 끌 때 확인 글: 자료 n건(무엇이 몇 건) + 학생 링크 */
-export function offMessage(c: WorkCounts | undefined): string {
+//   학생 링크는 그 학생의 관리 중 등록 줄 가운데 가장 늦은 입시 학년도 줄을 따른다(서버 lib/admission_studentlink.ts ③) — 그 줄을 끌 때만 링크가 닫힌다.
+//   같은 말을 학생 화면(students/tracks.ts linkOff)도 쓴다(영역끼리 가져다 쓰지 않으므로 두 곳 — 바꾸면 같이)
+export function linkOff(reg: Reg, regs: Reg[]): string {
+  const act = regs.filter((r) => r.status === "active");
+  const latest = Math.max(...act.map((r) => r.school_year));
+  if (reg.status !== "active" || reg.school_year !== latest) return "학생 링크는 가장 늦은 입시 학년도 줄을 따르므로 이 줄을 꺼도 닫히지 않습니다.";
+  const otherOn = act.some((r) => r.id !== reg.id && isManage(r));
+  return `학생 링크도 닫힙니다(다시 켜면 같은 링크가 열립니다).${otherOn ? " 이 학생의 학생 링크는 가장 늦은 입시 학년도 줄을 따릅니다 — 이 줄을 끄면 앞 해가 켜져 있어도 링크가 닫힙니다." : ""}`;
+}
+export function offMessage(c: WorkCounts | undefined, link = "학생 링크도 닫힙니다(다시 켜면 같은 링크가 열립니다)."): string {
   const parts = c ? [c.essays && `자소서 ${c.essays}문항`, c.interviews && `예상질문 ${c.interviews}묶음`, c.answers && `학생 답 ${c.answers}건`,
     c.targets && `지원학교 ${c.targets}곳`, c.results && `합불 ${c.results}칸`].filter(Boolean) : [];
   const data = c && n(c) ? `자료 ${n(c)}건(${parts.join(" · ")})은 그대로 남고 [자소서]·[면접] 목록과 합격·링크 보기에서만 빠집니다.` : "[자소서]·[면접] 목록과 합격·링크 보기에서 빠집니다.";
-  return `이 학생을 '${WORK_KO.record}' 학생으로 바꿀까요? ${data} 학생 링크도 닫힙니다(다시 켜면 같은 링크가 열립니다). 생기부 진단·채점 근거는 그대로 씁니다.`;
+  return `이 학생을 '${WORK_KO.record}' 학생으로 바꿀까요? ${data} ${link} 생기부 진단·채점 근거는 그대로 씁니다.`;
 }
 
 async function save(app: App, sid: string, reg: Reg, on: boolean, here: string): Promise<void> {
   if (W.busy) return;
-  if (!on && !await ask("입시 관리 끄기", offMessage(D.data?.work?.[reg.id]), "생기부 분석만으로")) { app.redraw(); return; }
+  if (!on && !await ask("입시 관리 끄기", offMessage(D.data?.work?.[reg.id], linkOff(reg, D.data?.regs ?? [reg])), "생기부 분석만으로")) { app.redraw(); return; }
   W.busy = true; W.st = "saving"; W.err = ""; W.retry = null; W.want = { id: reg.id, on }; app.redraw();
   try {
     const r = await api<{ ver: number; work_manage: boolean; counts?: WorkCounts }>("admProfileSave", { track_id: reg.id, ver: reg.ver ?? 0, work_manage: on });

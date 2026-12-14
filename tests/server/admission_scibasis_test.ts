@@ -116,6 +116,18 @@ Deno.test({ name: "새 진단 점수 근거: 저장된 항목 점수로 30카드
   }
 }});
 
+// PR #150 검수 낮음 4: 다시 계산한 카드 합이 저장 총점과 다르면 둘 다 보인다(같으면 예전 한 줄 그대로)
+Deno.test({ name: "새 진단 점수 근거: 다시 계산 합 ≠ 저장 총점이면 '저장 총점 n점 / 다시 계산 합 m점'", ...opts, fn: () => {
+  const d = { mathGrades: ["2-1 수학 B (-25점)"], mathSeteukExtracted: { "2-1": { deepArr: ["가상 깊은 탐구"], basicArr: [], negativeArr: [] } }, allGrades: [{ term: "2-1", subject: "수학", grade: "B" }] };
+  const m = C.recordBasis(d, {}, null, "ALL", null, true);
+  ok(m.recomputed, "옛 모양 → 다시 계산");
+  const re = Number(/종합 생기부 평가 점수\*\*: (-?[\d.]+) 점/.exec(m.report)![1]);
+  ok(C.recordBasis(d, {}, null, "ALL", re + 7, true).report.includes(`**🔥 종합 생기부 평가 점수**: 저장 총점 ${re + 7}점 / 다시 계산 합 ${re}점 / 400점 만점`), "다르면 둘 다");
+  ok(C.recordBasis(d, {}, null, "ALL", re, true).report.includes(`**🔥 종합 생기부 평가 점수**: ${re} 점 / 400점 만점`), "같으면 한 줄");
+  const sc = { ...W.scoreByStage(d, "ALL"), gate: W.gateByStage(d, "ALL") };
+  ok(C.recordBasis(d, sc, null, "ALL", 1, true).report.includes("**🔥 종합 생기부 평가 점수**: 1 점"), "저장 점수로 그린 카드는 저장 총점 그대로(다시 계산 아님)");
+}});
+
 Deno.test({ name: "새 진단 점수 근거: 역할 거르기(관리 = 점수·설명 · 그 밖 = 근거 문장만) · 채울 수 없는 칸 알림 · 3학년 1학기까지는 '남은 학기' 문장 없음", ...opts, fn: () => {
   const d = { mathGrades: ["2-1 수학 B (-25점)"], mathSeteukExtracted: { "2-1": { deepArr: ["가상 깊은 탐구"], basicArr: [], negativeArr: [] } }, allGrades: [{ term: "2-1", subject: "수학", grade: "B" }] };
   const sc = { ...W.scoreByStage(d, "ALL"), gate: W.gateByStage(d, "ALL") };

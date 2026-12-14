@@ -11,7 +11,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { label, openStudent, sch } from "./state";
-import { isManage, regOf, workCtl } from "./work";
+import { isManage, regOf, workCtl, workOffPage } from "./work";
 import { blank, count, cur, dirty, E, type Item, items, limitOf, load, save, saved, SPLIT, splitParts, text } from "./essaystate";
 import { sidePane } from "./essayside";
 import "./essay.css";
@@ -36,6 +36,8 @@ export function essayTabs(app: App, sid: string, tid: number) {
 }
 
 export function essayMain(app: App, sid: string, tid: number): TemplateResult {
+  const off = workOffPage(app, sid, tid);
+  if (off) return off;
   if ((E.tid !== tid || (!E.data && !E.err)) && !E.loading) {
     if (E.tid && E.tid !== tid && dirty()) return otherDirty(app, tid);
     void load(app, tid);

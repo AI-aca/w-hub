@@ -186,4 +186,55 @@ Deno.test({ name: "⑥ 학생 여러 명 등록에서 입시 구분을 고름(�
   ok(!("adm_work" in lg.detail), "기본(입시 관리)은 기록에 따로 적지 않음");
 }});
 
+// PR #150 검수 중간 1: 입시 관리를 끈 등록 줄의 자소서·예상질문 쓰기·AI 는 첫 줄에서 409(같은 안내 글), 읽기는 그대로
+Deno.test({ name: "⑦ 끈 학생: 자소서·예상질문 저장·잠금·첨삭·AI·초기화 = 409 work_off · 읽기는 됨 · 다시 켜면 막지 않음", ...opts, fn: async () => {
+  const MSG = "생기부 분석만 하는 학생입니다. 학생 화면 머리에서 입시 관리를 켜면 쓸 수 있습니다.";
+  eq(await wm("파일"), false, "준비: '파일' 학생은 끔");
+  const t = K["파일"];
+  const writes: [string, J][] = [
+    ["admEssaySave", { items: [{ school: "가상과고", label: "가상 문항", content: "가상 글" }] }], ["admEssayLock", {}], ["admEssayUnlock", {}],
+    ["admAnnotSave", { school: "가상과고", label: "가상 문항", quote: "가상", comment: "가상" }], ["admAnnotDelete", { id: 1 }],
+    ["admEssayAi", { school: "가상과고", label: "가상 문항", kind: "checklist" }], ["admEssayAiReset", { school: "가상과고", label: "가상 문항", kind: "checklist" }],
+    ["admIqAi", { kind: "record" }], ["admIqReset", { kind: "record" }],
+    ["admIqAnnotSave", { kind: "record", title: "가상 질문", quote: "가상", comment: "가상" }], ["admIqAnnotDelete", { id: 1 }],
+  ];
+  for (const [a, b] of writes) eq(await W(T.ad, a, { track_id: t, ...b }), { status: 409, json: { ok: false, error: MSG, code: "work_off" } }, `${a}: 끈 학생은 첫 줄에서 거절`);
+  for (const a of ["admEssayGet", "admIqGet"]) eq((await W(T.ad, a, { track_id: t, kind: "record", school: "가상과고", label: "가상 문항" })).status, 200, `${a}: 읽기는 됨`);
+  // 다시 켜면 같은 동작이 work_off 로 막히지 않는다(다른 이유로 거절될 수는 있음)
+  const v = Number((await sql`select ver from admission.profiles where track_id = ${t}`)[0].ver);
+  ok200(await W(T.ed, "admProfileSave", { track_id: t, ver: v, work_manage: true }));
+  ok((await W(T.ad, "admEssayLock", { track_id: t })).json.code !== "work_off", "켬: 막지 않음");
+  const v2 = Number((await sql`select ver from admission.profiles where track_id = ${t}`)[0].ver);
+  ok200(await W(T.ed, "admProfileSave", { track_id: t, ver: v2, work_manage: false }));
+  await sql`update admission.profiles set essay_teacher_lock = false where track_id = ${t}`;
+}});
+
+// PR #150 검수 높음 1(확인)·낮음 1·낮음 3
+Deno.test({ name: "⑧ 첫 화면 '진단 전 입시 학생' = 생기부 파일을 올렸는데 진단이 없는 학생만 · 옛 구분 값 sci = 입시 관리 ∪ 생기부 분석만 · 한 명 등록도 구분을 고름", ...opts, fn: async () => {
+  const home = async () => ((ok200(await call({ action: "homeData", token: T.ad, ws: "weiz" })).todos as J[]).find((x) => x.key === "admission")?.total ?? 0) as number;
+  const want = Number((await sql`select count(distinct s.id)::int as n from people.students s join people.student_tracks t on t.student_id = s.id and t.track = 'sci' and t.status = 'active'
+      where s.workspace_id = 'weiz' and s.status = 'active' and exists (select 1 from admission.record_files f where f.student_id = s.id and f.status = 'active')
+        and not exists (select 1 from admission.diagnoses d where d.student_id = s.id and d.status = 'active')`)[0].n);
+  const n0 = await home();
+  eq(n0, want, "파일 있고 진단 없는 학생 수");
+  const [f] = await sql`insert into admission.record_files (student_id, stage, file_name, parsed_text) values (${S["없음"]}, 'B', '가상.pdf', '가상 생기부 글') returning id`;
+  eq(await home(), n0 + 1, "파일이 없던 학생은 파일을 올리면 그때부터 '진단 전'");
+  await sql`delete from admission.record_files where id = ${f.id}`;
+  eq(await home(), n0);
+  // 옛 값 sci
+  const names = async (track: string) => ((ok200(await W(T.owner, "studentList", { track, q: "가상구분" })).rows as J[])
+    .filter((r) => String(r.name).startsWith("가상구분")).map((r) => String(r.name).slice(4))).sort();
+  eq(await names("sci"), [...await names("manage"), ...await names("record")].sort(), "sci = 입시 관리 ∪ 생기부 분석만");
+  ok((await names("sci")).length > 0 && !(await names("sci")).includes("내신"));
+  // 한 명 등록: 구분을 고름
+  const one = ok200(await W(T.owner, "studentSave", { name: "가상구분한명", center_id: HOME, school_name: "가상중학교" })).id;
+  eq((await W(T.owner, "studentTrackSave", { student_id: one, school_year: 2029, adm_work: "x" })).status, 400, "모르는 구분 거절");
+  ok200(await W(T.owner, "studentTrackSave", { student_id: one, school_year: 2029, adm_work: "record" }));
+  ok200(await W(T.owner, "studentTrackSave", { student_id: one, school_year: 2030 }));
+  const rows = await sql`select t.school_year, p.work_manage from people.student_tracks t left join admission.profiles p on p.track_id = t.id where t.student_id = ${one} order by t.school_year`;
+  eq(rows.map((r) => [r.school_year, r.work_manage]), [[2029, false], [2030, null]], "생기부 분석만 = 끔 줄 · 기본 = 켬(줄 없음)");
+  const [lg] = await sql`select detail from core.audit_log where action = '구분 변경' and detail->>'id' = ${one} order by id limit 1`;
+  eq(lg.detail.adm_work, "생기부 분석만", "기록에 구분");
+}});
+
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); } });
