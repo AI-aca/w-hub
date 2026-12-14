@@ -9,6 +9,7 @@ import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { pnMask } from "./arch-check.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const OUT = "docs/진행/진행상황판.md";
@@ -24,6 +25,9 @@ const STAGES = [
   { id: "자료 옮김", how: "배포됨 + 기록.json 의 data_copies 에 그 사이트의 옛 자료 옮기기 기록이 있음(1차 복사 포함)" },
   { id: "전환 끝", how: "기록.json 의 switchovers 에 그 사이트를 닫은 날이 있음" },
 ];
+// 공개 저장소: 상황판에는 기관·센터 이름을 내지 않는다. 작업공간 B 의 실제 이름은 기능 지도의 열쇠(site·to)와 맞추는 데만 쓴다.
+// 아래 한 줄이 이 파일에서 그 이름이 나오는 유일한 줄이다(public-names 기준선 1줄). 마지막에 pnMask 로 한 번 더 가린다.
+const WS_B = "연세";
 const SITES = [
   ["2027 과학고", "과학고", ["과학고"]],
   ["외고국제고", "외고·국제고", ["외고"]],
@@ -31,9 +35,13 @@ const SITES = [
   ["모의고사", "모의고사", ["모의고사"]],
   ["내신(문항 분석·학생 성적)", "내신", ["내신"]],
   ["2028 영재학교반", "2028 영재학교반", ["2028win"]],
-  ["연세 온라인 진단", "연세 온라인 진단", ["연세"]],
+  [`${WS_B} 온라인 진단`, "작업공간 B 온라인 진단", [WS_B]],
+  ["일일보고서(운영실 시트)", "일일보고서", ["일일보고서"]],
 ];
 const AREA_NAME = { "core 로그인·관리": "로그인·관리(공통)" };
+/** 영역 이름 표시: 기능 지도의 '작업공간 B 실제 이름 › …' 꼴은 '작업공간 B › …' 로 낸다(공개 저장소) */
+const areaName = (to) => AREA_NAME[to] ?? to.replace(new RegExp(`^${WS_B}\\S* › `), "작업공간 B › ");
+const siteName = (site) => SITES.find(([s]) => s === site)?.[1] ?? site;
 
 const git = (...a) => execFileSync("git", a, { cwd: ROOT, encoding: "utf8", maxBuffer: 64 << 20, stdio: ["ignore", "pipe", "ignore"] });
 const tryGit = (...a) => { try { return git(...a); } catch { return null; } };
@@ -107,8 +115,8 @@ function build() {
     let st = "예정";
     if (o.status === "완료") st = missHead.length ? "만드는 중" : "검수 통과";
     else if (building.has(o.to)) st = "만드는 중";
-    if (o.status !== "완료" && acts.length && !missHead.length) notes.push(`예정인데 서버 기능이 이미 있음: ${o.site} ${o.feature} (${acts.join(", ")})`);
-    if (o.status === "완료" && missHead.length) notes.push(`완료인데 서버 기능이 없음: ${o.site} ${o.feature} (${missHead.join(", ")}) → '만드는 중'으로 셈`);
+    if (o.status !== "완료" && acts.length && !missHead.length) notes.push(`예정인데 서버 기능이 이미 있음: ${siteName(o.site)} ${o.feature} (${acts.join(", ")})`);
+    if (o.status === "완료" && missHead.length) notes.push(`완료인데 서버 기능이 없음: ${siteName(o.site)} ${o.feature} (${missHead.join(", ")}) → '만드는 중'으로 셈`);
     if (st === "검수 통과" && doneSrv.has(key) && doneScr.has(key) && acts.every((a) => atSrv.names.has(a))) st = "배포됨";
     if (st === "배포됨" && copied.has(o.site)) st = "자료 옮김";
     if ((st === "배포됨" || st === "자료 옮김") && closed.has(o.site)) st = "전환 끝";
@@ -156,7 +164,7 @@ function render({ fm, rec, rows, notes, unknown }) {
 
   out.push("## 3. 영역별 (W-HUB 어디로 옮기나)", "");
   out.push(...head(cols));
-  for (const to of [...new Set(rows.map((r) => r.to))]) out.push(statRow(AREA_NAME[to] ?? to, rows.filter((r) => r.to === to)));
+  for (const to of [...new Set(rows.map((r) => r.to))]) out.push(statRow(areaName(to), rows.filter((r) => r.to === to)));
   out.push("");
 
   out.push("## 4. 사이트를 닫기 전에 볼 숫자 (전환 점검표 `docs/진행/전환_점검표.md` 의 근거)", "");
@@ -181,7 +189,7 @@ function render({ fm, rec, rows, notes, unknown }) {
   out.push(line(["서버 기능", d.server?.commit?.slice(0, 7) ?? "없음", d.server?.date ?? "-", d.server?.how ?? "-"]));
   out.push(line(["DB", d.db?.last_migration ? `migration ${d.db.last_migration}까지` : "없음", d.db?.date ?? "-", d.db?.how ?? "-"]));
   out.push(line(["화면", d.screen?.commit?.slice(0, 7) ?? "없음", d.screen?.date ?? "-", d.screen?.how ?? "-"]));
-  for (const x of rec.data_copies ?? []) out.push(line([`자료 옮기기: ${SITES.find(([s]) => s === x.site)?.[1] ?? x.site} (${x.job})`, `${x.round}${x.run_id ? `, 실행 ${x.run_id}` : ""}`, x.date, x.how]));
+  for (const x of rec.data_copies ?? []) out.push(line([`자료 옮기기: ${siteName(x.site)} (${x.job})`, `${x.round}${x.run_id ? `, 실행 ${x.run_id}` : ""}`, x.date, x.how]));
   out.push("");
 
   out.push("## 6. 단계를 어떻게 셌나", "");
@@ -197,7 +205,8 @@ function render({ fm, rec, rows, notes, unknown }) {
   return out.join("\n");
 }
 
-const md = render(build());
+// 공개 문서이므로 기능 지도 글(기능 이름·메모)에 금지 낱말이 섞여 들어와도 [가림:번호] 로 낸다(tools/arch-check.mjs public-names 와 같은 낱말)
+const md = pnMask(render(build()));
 const target = join(ROOT, OUT);
 if (process.argv.includes("--stdout")) process.stdout.write(md);
 else if (process.argv.includes("--check")) {

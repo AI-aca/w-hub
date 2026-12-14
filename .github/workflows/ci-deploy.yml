@@ -35,7 +35,9 @@ jobs:
       PGPORT: "5433"
       PGUSER: postgres
     steps:
+      # 진행 상황판 검사(tools/status-board.mjs --check)가 실서버 판 커밋의 기능 지도와 origin 브랜치를 읽으므로 전체 이력을 받는다
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
@@ -47,6 +49,8 @@ jobs:
           (cd tools/live-check && npx deno check admission.ts && npx deno lint)
       - name: 구조 검사(위반 표본 포함)
         run: npm run check
+      - name: 진행 상황판이 기능 지도·기록과 같은지
+        run: node tools/status-board.mjs --check
       - name: 배포 도구 단위 시험(가짜 CLI, 실서버 접근 없음)
         run: node tools/deploy_test.mjs
       - name: 시험 DB 준비
