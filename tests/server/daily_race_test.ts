@@ -1,0 +1,152 @@
+// 일일보고서 저장 동작 15개의 같은 순간 시험(tests/server/race.ts). 회마다 새 대상을 만들고 출발 순서를 바꿔(홀수 회 거꾸로) 3회씩 돌린다.
+// 3회로 정한 까닭: 모든 경합은 줄 잠금(for update)·달 잠금(advisory)·unique 로 막는 구조라 순서 두 가지(앞·뒤 출발)를 모두 지나면 되고,
+//   실패 모양(5xx·교착·멈춤)은 틀이 매 회 잡는다. 시간: 15건 × 3회.
+// 불변 조건: 같은 ver 로 같은 줄을 둘이 고치면 하나만 씀 · 같은 가등록을 둘이 바꾸면 등록 줄 하나 · 같은 날 기준값 하나 ·
+//   마감과 그 달 쓰기가 엇갈리면 '마감 전에 쓴 것만 남음'(마감된 뒤 쓰기는 409) · 숫자는 언제나 따로 센 값과 같음.
+import { deepStrictEqual, ok } from "node:assert";
+import { race, type Res, same } from "./race.ts";
+import { closeAll, type J, ok200, opts, row, setupAccounts, sql, W, WS } from "./daily_world.ts";
+
+const R = 3;
+let k = 0;
+/** 회마다 겹치지 않는 날(2025-07-01 부터) */
+const fresh = () => new Date(Date.UTC(2025, 6, 1 + k++)).toISOString().slice(0, 10);
+const ent = async (day: string, o: J = {}) => (await sql`insert into daily.entries ${sql({ workspace_id: WS, day, kind: "in", sub: "new", course: "regular", student_name: `가상경합${k}`, ...o } as Record<string, string>)} returning id::int as id, ver`)[0] as J;
+const exp = async (day: string, o: J = {}) => (await sql`insert into daily.expenses ${sql({ workspace_id: WS, day, method: "법인카드", amount: 1000, ...o } as unknown as Record<string, string>)} returning id::int as id, ver`)[0] as J;
+const oneConflict = (rs: Res[]) => deepStrictEqual(rs.filter((r) => r.json.conflict).length, 1, JSON.stringify(rs.map((r) => r.json.conflict ?? r.status)));
+
+Deno.test({ name: "준비: 계정·시작 기준값", ...opts, fn: async () => {
+  await setupAccounts();
+  await sql`insert into daily.baselines (workspace_id, day, regular, special, separate) values (${WS}, '2020-01-01', 10, 1, 1)`;
+}});
+
+Deno.test({ name: "줄 고침 둘(같은 ver): 하나만 쓰고 하나는 conflict + 서버 값", ...opts, fn: async () => {
+  await race(["dailyEntrySave"], {
+    rounds: R, setup: async () => await ent(fresh()), statuses: [200, 200],
+    calls: same(2, (e: J, i) => W(i ? "ed2" : "ed", "dailyEntrySave", { id: e.id, ver: e.ver, values: { memo: `가상${i}` } })),
+    check: async (rs, e) => {
+      oneConflict(rs);
+      const [d] = await sql`select memo, ver from daily.entries where id = ${e.id}`;
+      const win = rs.find((r) => !r.json.conflict)!.json.row;
+      deepStrictEqual([d.memo, d.ver], [win.memo, e.ver + 1]);
+    },
+  });
+}});
+
+Deno.test({ name: "붙여넣기 × 달 마감: 마감 전에 넣은 것만 남고 마감 뒤 붙여넣기는 409", ...opts, fn: async () => {
+  await race(["dailyEntryPaste", "dailyMonthClose"], {
+    rounds: R, setup: () => `2019-${String(k++ % 12 + 1).padStart(2, "0")}`,
+    calls: [(m: string) => W("ed", "dailyEntryPaste", { day: `${m}-10`, rows: [row("new", "regular", "가상경합붙임"), row("quit", "special", "가상경합붙임")] }), (m: string) => W("ad", "dailyMonthClose", { month: m })],
+    check: async (rs, m) => {
+      deepStrictEqual(rs[1].status, 200, "마감");
+      const [{ n }] = await sql`select count(*)::int as n from daily.entries where workspace_id = ${WS} and day = ${m + "-10"}`;
+      if (rs[0].status === 200) deepStrictEqual([rs[0].json.added, n], [2, 2]);
+      else deepStrictEqual([rs[0].status, rs[0].json.code, n], [409, "month_closed", 0]);
+    },
+  });
+}});
+
+Deno.test({ name: "줄 지우기 둘 · 되살리기 둘: 하나만 바꾸고 하나는 conflict", ...opts, fn: async () => {
+  await race(["dailyEntryDelete"], {
+    rounds: R, setup: async () => await ent(fresh()), statuses: [200, 200],
+    calls: same(2, (e: J) => W("ed", "dailyEntryDelete", { id: e.id, ver: e.ver })),
+    check: async (rs, e) => { oneConflict(rs); deepStrictEqual((await sql`select ver, deleted_at is not null as d from daily.entries where id = ${e.id}`)[0], { ver: e.ver + 1, d: true }); },
+  });
+  await race(["dailyEntryRestore"], {
+    rounds: R, setup: async () => await ent(fresh(), { deleted_at: new Date() }), statuses: [200, 200],
+    calls: same(2, (e: J) => W("ed", "dailyEntryRestore", { id: e.id, ver: e.ver })),
+    check: async (rs, e) => { oneConflict(rs); deepStrictEqual((await sql`select ver, deleted_at is not null as d from daily.entries where id = ${e.id}`)[0], { ver: e.ver + 1, d: false }); },
+  });
+}});
+
+Deno.test({ name: "비용 고침·지우기·되살리기 둘씩: 하나만 바꿈", ...opts, fn: async () => {
+  await race(["dailyExpenseSave"], {
+    rounds: R, setup: async () => await exp(fresh()), statuses: [200, 200],
+    calls: same(2, (x: J, i) => W(i ? "ed2" : "ed", "dailyExpenseSave", { id: x.id, ver: x.ver, values: { amount: 1000 + i + 1 } })),
+    check: async (rs, x) => { oneConflict(rs); deepStrictEqual((await sql`select ver from daily.expenses where id = ${x.id}`)[0].ver, x.ver + 1); },
+  });
+  await race(["dailyExpenseDelete"], {
+    rounds: R, setup: async () => await exp(fresh()), statuses: [200, 200],
+    calls: same(2, (x: J) => W("ed", "dailyExpenseDelete", { id: x.id, ver: x.ver })),
+    check: (rs) => oneConflict(rs),
+  });
+  await race(["dailyExpenseRestore"], {
+    rounds: R, setup: async () => await exp(fresh(), { deleted_at: new Date() }), statuses: [200, 200],
+    calls: same(2, (x: J) => W("ed", "dailyExpenseRestore", { id: x.id, ver: x.ver })),
+    check: (rs) => oneConflict(rs),
+  });
+}});
+
+Deno.test({ name: "가등록 → 등록 둘(다른 날로): 등록 줄은 하나, 뒤 분은 409 linked", ...opts, fn: async () => {
+  await race(["dailyPreConvert"], {
+    rounds: R, setup: async () => await ent(fresh(), { kind: "pre", sub: null }), statuses: [200, 409],
+    calls: same(2, (p: J, i) => W(i ? "ed2" : "ed", "dailyPreConvert", { id: p.id, ver: p.ver, day: `2025-12-${String(10 + i).padStart(2, "0")}` })),
+    check: async (rs, p) => {
+      deepStrictEqual(rs.find((r) => r.status === 409)!.json.code, "linked");
+      deepStrictEqual((await sql`select count(*)::int as n from daily.entries where pre_id = ${p.id} and deleted_at is null`)[0].n, 1);
+    },
+  });
+}});
+
+Deno.test({ name: "오지 않음 둘 · 되돌리기 둘: 하나만 바꿈", ...opts, fn: async () => {
+  await race(["dailyPreClose"], {
+    rounds: R, setup: async () => await ent(fresh(), { kind: "pre", sub: null }), statuses: [200, 200],
+    calls: same(2, (p: J) => W("ed", "dailyPreClose", { id: p.id, ver: p.ver })),
+    check: async (rs, p) => { oneConflict(rs); ok((await sql`select pre_closed from daily.entries where id = ${p.id}`)[0].pre_closed); },
+  });
+  await race(["dailyPreReopen"], {
+    rounds: R, setup: async () => await ent(fresh(), { kind: "pre", sub: null, pre_closed: true }), statuses: [200, 200],
+    calls: same(2, (p: J) => W("ed", "dailyPreReopen", { id: p.id, ver: p.ver })),
+    check: async (rs, p) => { oneConflict(rs); ok(!(await sql`select pre_closed from daily.entries where id = ${p.id}`)[0].pre_closed); },
+  });
+}});
+
+Deno.test({ name: "설정 저장 둘(같은 ver — 처음 한 번은 줄이 없는 상태): 하나만 씀", ...opts, fn: async () => {
+  await race(["dailySettingsSave"], {
+    rounds: R, setup: async () => (await sql`select coalesce(max(ver), 0)::int as v from daily.settings where workspace_id = ${WS}`)[0].v as number, statuses: [200, 200],
+    calls: same(2, (v: number, i) => W("ad", "dailySettingsSave", { ver: v, type_help: `가상 안내 ${v}-${i}` })), // 회마다 다른 글(같은 글이면 바뀐 것이 없어 ver 를 올리지 않음)
+    check: async (rs, v) => { oneConflict(rs); deepStrictEqual((await sql`select ver from daily.settings where workspace_id = ${WS}`)[0].ver, v + 1); },
+  });
+}});
+
+Deno.test({ name: "기준값: 같은 날 새로 둘 → 하나(409 exists) · 같은 보정 지우기 둘 → 하나만 지움", ...opts, fn: async () => {
+  await race(["dailyBaselineSave"], {
+    rounds: R, setup: () => fresh(), statuses: [200, 409],
+    calls: same(2, (d: string, i) => W("ad", "dailyBaselineSave", { day: d, regular: 10 + i, special: 1, separate: 1 })),
+    check: async (_rs, d) => deepStrictEqual((await sql`select count(*)::int as n from daily.baselines where workspace_id = ${WS} and day = ${d}`)[0].n, 1),
+  });
+  await race(["dailyBaselineDelete"], {
+    rounds: R, setup: async () => (await sql`insert into daily.baselines (workspace_id, day, regular, special, separate) values (${WS}, ${fresh()}, 1, 1, 1) returning id::int as id, ver`)[0] as J,
+    statuses: [200, 404], calls: same(2, (b: J) => W("ad", "dailyBaselineDelete", { id: b.id, ver: b.ver })),
+    check: async (_rs, b) => deepStrictEqual((await sql`select count(*)::int as n from daily.baselines where id = ${b.id}`)[0].n, 0),
+  });
+}});
+
+Deno.test({ name: "달 마감 둘 · 마감 풀기 둘: 하나만(뒤 분 409)", ...opts, fn: async () => {
+  await race(["dailyMonthClose"], {
+    rounds: R, setup: () => `2018-${String(k++ % 12 + 1).padStart(2, "0")}`, statuses: [200, 409],
+    calls: same(2, (m: string) => W("ad", "dailyMonthClose", { month: m })),
+  });
+  await race(["dailyMonthOpen"], {
+    rounds: R, setup: async () => { const m = `2017-${String(k++ % 12 + 1).padStart(2, "0")}`; await sql`insert into daily.month_close (workspace_id, month) values (${WS}, ${m + "-01"})`; return m; },
+    statuses: [200, 409], calls: same(2, (m: string) => W("ad", "dailyMonthOpen", { month: m })),
+  });
+}});
+
+Deno.test({ name: "마감 × 그 달 줄 넣기·지운 줄 되살리기: 마감 뒤 쓰기는 409, 숫자는 따로 센 값과 같음", ...opts, fn: async () => {
+  await race(["dailyMonthClose", "dailyEntrySave", "dailyEntryRestore"], {
+    rounds: R, setup: async () => { const m = `2016-${String(k++ % 12 + 1).padStart(2, "0")}`; return { m, e: await ent(`${m}-05`, { deleted_at: new Date() }) }; },
+    calls: [(s: J) => W("ad", "dailyMonthClose", { month: s.m }), (s: J) => W("ed", "dailyEntrySave", { day: `${s.m}-06`, values: row("new", "regular", "가상경합마감") }),
+      (s: J) => W("ed", "dailyEntryRestore", { id: s.e.id, ver: s.e.ver })],
+    check: async (rs, s) => {
+      deepStrictEqual(rs[0].status, 200);
+      for (const r of rs.slice(1)) ok(r.status === 200 || (r.status === 409 && r.json.code === "month_closed"), JSON.stringify(r.json));
+      const [{ n }] = await sql`select count(*)::int as n from daily.entries where workspace_id = ${WS} and day >= ${s.m + "-01"}::date and day < (${s.m + "-01"}::date + interval '1 month') and deleted_at is null`;
+      deepStrictEqual(n, rs.slice(1).filter((r) => r.status === 200).length);
+      const v = ok200(await W("vw", "dailyMonth", { day: `${s.m}-06` }));
+      deepStrictEqual(v.report.inc.total, n);
+    },
+  });
+}});
+
+Deno.test({ name: "정리", ...opts, fn: async () => { await closeAll(); } });
