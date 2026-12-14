@@ -102,6 +102,26 @@ export function honorCols<T>(groups: [HonorGroup, T[]][]): [HonorGroup, T[]][][]
   return cols;
 }
 
+// ---- 우수자 명단 보내기(항목 99, exam_honors_list): 보내는 점수·줄 순서 — 화면 미리 보기와 서버 보내기(lib/homepage_push.ts)가 이 한 곳을 같이 쓴다 ----
+/** 명단 한 줄(보내는 꼴): 가린 이름 · 학교 · 학년(중1~고3) · 점수 */
+export interface HonorListRow { name: string; school: string; grade: string; score: number }
+/** 점수 소수 둘째 자리 반올림(1.005 → 1.01 처럼 부동소수 오차 없이 사람 셈과 같게) */
+export const round2 = (x: number): number => Math.round(Number((x * 100).toPrecision(15))) / 100;
+/** 명단에 보내는 점수: 소수 둘째 자리 반올림. 만점이 아닌 점수(100 미만)는 100 으로 올리지 않는다(99.995 → 99.99, 검수 Rv137 참고 1) */
+export const honorListScore = (x: number): number => (x < 100 ? Math.min(round2(x), 99.99) : round2(x));
+/** 명단 줄 순서(받는 쪽 규격 4절): 보내는 점수 내림차순 → 학교 → 가린 이름. 미리 보기·보내기 모두 이 하나로 정렬한다(검수 Rv137 참고 2 —
+ *  원래 점수로 정렬하면 95.125 와 95.13 처럼 보내는 점수가 같은 줄의 순서가 미리 보기와 달라질 수 있다) */
+export const honorListOrder = (a: HonorListRow, b: HonorListRow): number => b.score - a.score || a.school.localeCompare(b.school) || a.name.localeCompare(b.name);
+/** 서버가 보낼 명단 재료: honorGroups 결과의 이름을 가리고 원래 점수 그대로(90점·100점 검사는 원래 점수로 — lib/homepage_push.ts listRow) */
+export function honorListRows<T extends HonorRow>(groups: [HonorGroup, T[]][]): { label: HonorGroup; rows: HonorListRow[] }[] {
+  return groups.map(([label, rs]) => ({ label, rows: rs.map((r) => ({ name: maskName(r.name), school: r.school_name, grade: `${r.level}${r.grade}`, score: Number(r.score) })) }));
+}
+/** 미리 보기 명단: 서버가 실제로 보내는 줄과 같게(글자 NFC·앞뒤 빈칸 정리 · 보내는 점수 · 보내는 순서). 같은지는 homepage_push_lib_test 명단 ⑦ 이 본다 */
+export function honorListPreview<T extends HonorRow>(groups: [HonorGroup, T[]][]): { label: HonorGroup; rows: HonorListRow[] }[] {
+  const s = (v: string) => v.normalize("NFC").trim();
+  return honorListRows(groups).map((g) => ({ label: g.label, rows: g.rows.map((r) => ({ name: s(r.name), school: s(r.school), grade: s(r.grade), score: honorListScore(r.score) })).sort(honorListOrder) }));
+}
+
 // ---- W-HUB 칸 ↔ 원본 칸 ----
 /** 학년 글자 '중2' → 학교급 '중'·학년 2 */
 export function gradeParts(g: string): { level: string; grade: number } | null {

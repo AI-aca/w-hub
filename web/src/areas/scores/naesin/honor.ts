@@ -5,12 +5,12 @@
 //   저장: 흰·검은 배경 2장 / 흰만 / 검은만, 2배 크기 PNG, 파일 `학년도_학기_시험_내신우수_과목_배경.png`(원본 규칙). 글꼴·장식 그림은 저장소 안(Q-09·Q-17).
 //   그림이 브라우저 캔버스 한도(image_save canvasFits)를 넘으면 학생 줄을 고르게 나눠 여러 쪽으로 저장(`…_1쪽_흰배경.png`, 그림 아래 '1/3'). 검수 L-2.
 import { html, nothing, render, type TemplateResult } from "lit-html";
-import { f1, HONOR_GROUPS, type HonorGroup, honorGroups, honorTexts, honorView, honorViewPages, maskName, nameDisp, type QRow } from "../../../shared/core/naesin_calc";
+import { f1, HONOR_GROUPS, type HonorGroup, honorGroups, honorListPreview, honorTexts, honorView, honorViewPages, nameDisp, type QRow } from "../../../shared/core/naesin_calc";
 import { api } from "../../../shared/core/api";
 import { krFontCss } from "../../../shared/core/font_kr";
 import { href } from "../../../shared/core/route";
 import { canvasFits, downloadUrl, imageName, lastTheme, pngOf, rememberTheme, type Theme, TOO_BIG } from "../../../shared/ui/image_save";
-import { openHonorsListPushModal, type PushOutcome, round2 } from "../../../shared/ui/homepage_push";
+import { openHonorsListPushModal, type PushOutcome } from "../../../shared/ui/homepage_push";
 import { errMsg, toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
@@ -131,11 +131,12 @@ export function pushLabels(rows: QRow[]): { school: string; grade: string } {
   const one = (xs: string[]) => (new Set(xs).size === 1 ? xs[0] : null);
   return { school: one(rows.map((r) => r.school_name)) ?? "센터 전체", grade: one(rows.map((r) => `${r.level}${r.grade}`)) ?? (rows.every((r) => r.level === "중") ? "중등 전체" : "전체") };
 }
-/** 명단으로 보내기(exam_honors_list): 미리 보기는 화면 자료를 가린 이름으로(같은 계산 honorGroups·maskName), 보낼 때는 시험·기준·묶음만 보내고
+/** 명단으로 보내기(exam_honors_list): 미리 보기는 화면 자료를 서버가 보내는 줄과 같게(같은 계산 honorGroups → honorListPreview: 가린 이름 ·
+ *  보내는 점수 · 보내는 순서 — 검수 Rv137 참고 2), 보낼 때는 시험·기준·묶음만 보내고
  *  명단은 서버가 성적 자료에서 다시 만든다(이름·점수를 화면이 보내지 않음) */
 function pushHonorsList(app: App, nm: string): void {
   const raw = honorGroups(qRows(app, false) ?? [], N.sem, N.period, H.cut, H.groups);
-  const groups = raw.map(([label, rs]) => ({ label, rows: rs.map((r) => ({ name: maskName(r.name), school: r.school_name, grade: `${r.level}${r.grade}`, score: round2(Number(r.score)) })) }));
+  const groups = honorListPreview(raw);
   const { school, grade } = pushLabels(raw.flatMap(([, v]) => v));
   const k = { center_id: N.center, school_year: N.year, semester: N.sem, period: N.period, subject: N.subject, cut: H.cut >= 100 ? 100 : 90,
     groups: groups.map((g) => g.label) }; // 창을 연 때의 시험·기준·묶음(열린 동안 화면을 바꿔도 그대로)

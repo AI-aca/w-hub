@@ -9,6 +9,8 @@
 export interface FakeFail {
   status?: number; code?: string; field?: unknown; delayMs?: number; bodyDelayMs?: number; reviewUrl?: string; redirect?: boolean;
   guard?: { field: unknown; rule: unknown }[]; legacy?: boolean;
+  /** 하위 코드(받는 쪽 규격 6-3 의 401 `{ error: "unauthorized", code: "bad_signature" }` 꼴) */
+  sub?: string;
 }
 /** 명단 점수가 소수 둘째 자리를 넘는 첫 칸 자리(없으면 null) — 받는 쪽 규격 3-3 rows[j].score */
 export function scoreTooFine(b: Record<string, unknown>): string | null {
@@ -91,7 +93,7 @@ export function serveHomepage(port: number, secret: string): FakeHomepage {
       me.nextFail = null;
       if (f.delayMs) await sleep(f.delayMs);
       if (f.guard) return json({ ok: false, error: "guard_blocked", ...(f.guard[0] ? { field: f.guard[0]?.field, rule: f.guard[0]?.rule } : {}), blocks: f.guard }, 422);
-      if (f.status) return json({ ok: false, error: f.code ?? "server_error", ...(f.field !== undefined ? { field: f.field } : {}), message: "fail injected" }, f.status);
+      if (f.status) return json({ ok: false, error: f.code ?? "server_error", ...(f.sub !== undefined ? { code: f.sub } : {}), ...(f.field !== undefined ? { field: f.field } : {}), message: "fail injected" }, f.status);
       if (f.redirect) return new Response(null, { status: 307, headers: { location: me.url } }); // 같은 주소로 다시 보내라 — 따라가면 received 가 2번
       if (f.reviewUrl) return json({ ok: true, post_id: "post-odd", deduplicated: false, review_url: f.reviewUrl });
       if (f.bodyDelayMs) {

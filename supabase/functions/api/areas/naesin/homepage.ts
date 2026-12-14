@@ -10,7 +10,7 @@ import { naesinCenter, subjectIn } from "../../lib/naesin_scope.ts";
 import {
   buildHonorsListPayload, type HomepageConfig, type HonorsListPayload, LIST_LABELS, loadHomepageConfig, pushAndAudit, resolveCenterCode,
 } from "../../lib/homepage_push.ts";
-import { type HonorGroup, honorGroups, maskName, PERIODS } from "../../lib/naesin_calc.ts";
+import { type HonorGroup, honorGroups, honorListRows, PERIODS } from "../../lib/naesin_calc.ts";
 import type { Tx } from "../../lib/db.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 
@@ -72,8 +72,7 @@ export default [
              left join org.schools sc on sc.id = a.school_id left join people.students s on s.id = a.student_id
         where x.workspace_id = ${ws} and x.kind = 'naesin' and x.status = 'active' and x.center_id = ${cid} and x.subject = ${subj.name}
           and x.school_year = ${year} and x.semester = ${sem} and x.period = ${b.period as string} and a.score >= ${cut}`;
-      const groups = honorGroups(rows as unknown as HonorRowDb[], sem, b.period as string, cut, on)
-        .map(([label, rs]) => ({ label, rows: rs.map((r) => ({ name: maskName(r.name), school: r.school_name, grade: `${r.level}${r.grade}`, score: Number(r.score) })) }));
+      const groups = honorListRows(honorGroups(rows as unknown as HonorRowDb[], sem, b.period as string, cut, on)); // 화면 미리 보기(honorListPreview)와 같은 재료
       if (!groups.length) fail(`${cut >= 100 ? "만점" : "90점 이상"} 학생이 없어 보낼 명단이 없습니다.`, 400, "no_honors");
       const payload = await buildHonorsListPayload({
         ws, centerCode, year, semester: sem, period: b.period, subject: subj.name,

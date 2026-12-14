@@ -6,7 +6,7 @@ import {
   assertNoPii, buildAnalysisPayload, buildHonorsListPayload, type HomepageConfig, loadHomepageConfig, postToHomepage, PushFail,
   resolveCenterCode, round2, safeHttpUrl, signHomepageRequest, writePushAudit,
 } from "../../supabase/functions/api/lib/homepage_push.ts";
-import { maskName } from "../../supabase/functions/api/lib/naesin_calc.ts";
+import { type HonorGroup, honorGroups, honorListPreview, honorListRows, maskName } from "../../supabase/functions/api/lib/naesin_calc.ts";
 import { Fail } from "../../supabase/functions/api/lib/util.ts";
 import type { Tx } from "../../supabase/functions/api/lib/db.ts";
 import { blankQ, type Question } from "../../supabase/functions/api/lib/paper_calc.ts";
@@ -267,7 +267,7 @@ Deno.test("실연동 ③ 422 guard_blocked: 걸린 칸·규칙을 안내(정해�
     fake.nextFail = { guard: [] };
     assertEquals((await failOfAsync(postToHomepage(cfg, p))).message, "홈페이지 검사에 걸려 받지 않았습니다 (guard_blocked). 해당 내용을 고친 뒤 다시 보내 주세요.");
     fake.nextFail = { status: 500, code: "Server Error <b>" };
-    assertEquals((await failOfAsync(postToHomepage(cfg, p))).message, "홈페이지가 받지 않았습니다. 잠시 뒤 다시 시도해 주세요.");
+    assertEquals((await failOfAsync(postToHomepage(cfg, p))).message, "홈페이지가 받지 않았습니다. 잠시 뒤 다시 보내 보고, 같은 안내가 계속되면 관리자에게 알려 주세요.");
     // 막힌 뒤 같은 멱등 키로 다시 보내면 정상
     const again = await postToHomepage(cfg, p);
     assertEquals([again.ok, again.deduplicated], [true, false]);
@@ -381,9 +381,9 @@ Deno.test("명단 ④ round2: 소수 둘째 자리 반올림 — 부동소수 �
 Deno.test("명단 ⑤ 점수 반올림은 명단 한 곳에서: 거르기(90점)는 원래 점수, 순서는 반올림한 점수, 받는 쪽 둘째 자리 검사 통과", async () => {
   const rs = [lr("가나다", "별빛중", "중1", 95.125), lr("라마바", "달빛중", "중1", 95.13), lr("사아자", "별빛중", "중1", 99.995), lr("차카타", "달빛중", "중1", 90.004), lr("파하가", "달빛중", "중1", 95.1)];
   const p = await buildHonorsListPayload(listIn({ groups: [{ label: "중1", rows: rs }] }));
-  // 95.125 와 95.13 은 둘 다 95.13 — 같은 점수로 보고 학교(달빛 → 별빛) 순. 99.995 → 100, 90.004 → 90, 95.1 은 그대로
+  // 95.125 와 95.13 은 둘 다 95.13 — 같은 점수로 보고 학교(달빛 → 별빛) 순. 99.995 → 99.99(만점이 아니면 100 으로 올리지 않음 — 명단 ⑥), 90.004 → 90, 95.1 은 그대로
   assertEquals(p.groups[0].rows.map((r) => [r.name, r.school, r.score]),
-    [["사O자", "별빛중", 100], ["라O바", "달빛중", 95.13], ["가O다", "별빛중", 95.13], ["파O가", "달빛중", 95.1], ["차O타", "달빛중", 90]]);
+    [["사O자", "별빛중", 99.99], ["라O바", "달빛중", 95.13], ["가O다", "별빛중", 95.13], ["파O가", "달빛중", 95.1], ["차O타", "달빛중", 90]]);
   // 89.996 은 반올림하면 90 이지만 원래 점수가 90 미만이라 넣지 않음(올라가서 명단에 드는 일 없음)
   assertEquals((await failOfAsync(buildHonorsListPayload(listIn({ groups: [{ label: "중1", rows: [lr("가나다", "별빛중", "중1", 89.996)] }] })))).code, "score_below_cut");
   // 원래 점수 100 초과는 반올림으로 감추지 않음
@@ -396,7 +396,7 @@ Deno.test("명단 ⑤ 점수 반올림은 명단 한 곳에서: 거르기(90점)
     const r = await postToHomepage({ url: fake.url, secret: SECRET, centerMap: {} }, p);
     assertEquals([r.ok, r.deduplicated], [true, false]);
     const sent = fake.received.at(-1)!.body.groups as { rows: { score: number }[] }[];
-    assertEquals(sent[0].rows.map((x) => x.score), [100, 95.13, 95.13, 95.1, 90]);
+    assertEquals(sent[0].rows.map((x) => x.score), [99.99, 95.13, 95.13, 95.1, 90]);
   } finally { await fake.close(); }
 });
 
@@ -428,12 +428,109 @@ Deno.test("받는 쪽 오류 읽기: 400 field · 422 field·rule·blocks 를 �
     fake.nextFail = { status: 400, code: "bad_row_name", field: "groups[7].rows[0].name" };
     assertEquals((await failOfAsync(postToHomepage(cfg, p))).message,
       "홈페이지가 받지 않았습니다 (bad_row_name). 걸린 곳: 8번째 묶음 1번째 줄 이름 — 이름 길이가 맞지 않음(2~20자). 해당 내용을 고친 뒤 다시 보내 주세요.");
-    // field 가 꼴이 틀리면(대문자·주소·긴 글) 버리고, field 가 없으면 예전처럼 다시 시도 안내
+    // field 가 꼴이 틀리면(대문자·주소·긴 글) 버리고, 코드의 쉬운 까닭과 고쳐 보내라는 안내만(검수 Rv137 참고 3)
     for (const field of ["Groups[0]", "https://evil.example/x", "a".repeat(41), "groups[0].rows[0].name.x.y.z", 7]) {
       fake.nextFail = { status: 400, code: "bad_row_name", field };
-      assertEquals((await failOfAsync(postToHomepage(cfg, p))).message, "홈페이지가 받지 않았습니다 (bad_row_name). 잠시 뒤 다시 시도해 주세요.", String(field));
+      assertEquals((await failOfAsync(postToHomepage(cfg, p))).message, "홈페이지가 받지 않았습니다 (bad_row_name). 까닭: 이름 길이가 맞지 않음(2~20자). 해당 내용을 고친 뒤 다시 보내 주세요.", String(field));
     }
     // 막힌 뒤 같은 키로 다시 보내면 받음(400 · 422 는 받는 쪽이 키를 잡지 않음)
     assertEquals((await postToHomepage(cfg, p)).deduplicated, false);
   } finally { await fake.close(); }
+});
+// ---- 검수 Rv137 참고 1·3 (2026-12-15): 고치기 전에는 실패, 고친 뒤 통과 ----
+Deno.test("명단 ⑥ 만점이 아닌 점수는 100 으로 올라가지 않음(검수 Rv137 참고 1): 99.995 이상 100 미만 → 99.99, 만점만 100", async () => {
+  const sent = async (s: number) => (await buildHonorsListPayload(listIn({ groups: [{ label: "중1", rows: [lr("가나다", "별빛중", "중1", s)] }] }))).groups[0].rows[0].score;
+  const cases: [number, number][] = [[99.994, 99.99], [99.995, 99.99], [99.999, 99.99], [99.9999999, 99.99], [100, 100], [99.99, 99.99], [99.985, 99.99], [90.004, 90]];
+  for (const [x, y] of cases) assertEquals(await sent(x), y, String(x));
+  for (let i = 0; i < 20000; i++) { // 90~100 사이 무작위(소수 0~7자리): 100 미만은 늘 100 미만으로, 소수 둘째 자리 이하, 원래 값과 0.01 미만 차이
+    const x = Math.min(100, 90 + Math.floor(Math.random() * 10 ** (1 + (i % 8))) / 10 ** (i % 8)), y = await sent(x);
+    assert(x < 100 ? y < 100 : y === 100, `${x} → ${y}`);
+    assert(Number(y.toFixed(2)) === y && Math.abs(y - x) < 0.01, `${x} → ${y}`);
+  }
+});
+
+/** 받는 쪽 규격 6-3 · 2절 · 3절 · 5-3 의 코드 모두(받는 쪽 문서 20-whub-ingest-spec 2026-12-14 판) */
+const SPEC_CODES = [
+  "bad_json", "bad_body", "unauthorized", "missing_signature", "bad_timestamp", "timestamp_expired", "bad_signature", "method_not_allowed",
+  "idempotency_payload_mismatch", "ingest_in_progress", "idempotency_key_failed", "body_too_large", "image_too_large", "guard_blocked", "log_failed",
+  "post_insert_failed", "storage_upload_failed", "ingest_disabled",
+  "bad_idempotency_key", "idempotency_key_mismatch", "bad_kind", "bad_center", "bad_school", "bad_grade", "bad_year", "bad_semester", "bad_exam_name",
+  "bad_subject", "bad_title", "bad_summary",
+  "bad_analysis", "bad_overview", "bad_difficulty", "bad_trend", "bad_unit_weights", "bad_study_tips", "bad_total_questions", "bad_form_dist", "bad_difficulty_dist",
+  "consent_required", "bad_image", "bad_image_type", "image_mismatch", "image_empty", "bad_caption",
+  "bad_criteria", "bad_groups", "too_many_rows", "bad_group_label", "bad_row", "bad_row_name", "unmasked_name", "bad_row_school", "bad_row_school_form",
+  "bad_row_grade", "score_below_min", "bad_score",
+  "hidden", "privacy", "person_name", "banned", "hq_result", "exaggeration", "name_suspect",
+];
+/** 화면에 쓰지 않는 개발 낱말 */
+const DEV_WORDS = /json|utf|hmac|payload|idempotency|signature|timestamp|http|api|서명|멱등|요청|응답|서버|본문 객체/i;
+Deno.test("받는 쪽 오류 쉬운 말(검수 Rv137 참고 3): 규격 6-3 등 모든 코드에 까닭·할 일, 모르는 코드도 할 일 안내, 개발 낱말 없음", async () => {
+  const fake = serveHomepage(PORT, SECRET);
+  try {
+    const cfg: HomepageConfig = { url: fake.url, secret: SECRET, centerMap: {} };
+    const p = await buildHonorsListPayload(listIn());
+    const msg = async (f: Record<string, unknown>) => { fake.nextFail = f; return (await failOfAsync(postToHomepage(cfg, p))).message; };
+    const plain = (m: string) => m.replace(/\([a-z0-9_]+\)/g, ""); // 괄호 속 코드(문의용 꼬리표)를 뺀 쉬운 말
+    const TODO = /(다시 보내 주세요|나눠 보내 주세요|관리자에게 알려 주세요)\.$/;
+    // 걸린 칸(field) 없이 코드만 온 경우: 모든 규격 코드에 쉬운 까닭이 붙고, 끝은 할 일
+    for (const c of SPEC_CODES) {
+      const m = c === "guard_blocked" ? await msg({ guard: [] }) : await msg({ status: c === "unauthorized" ? 401 : 400, code: c });
+      assert(m.includes(`(${c})`), `${c}: 문의용 코드 꼬리표 → ${m}`);
+      if (c !== "guard_blocked") assert(/까닭: [^.]+\./.test(m), `${c}: 쉬운 까닭 없음 → ${m}`);
+      assert(TODO.test(m), `${c}: 할 일 없음 → ${m}`);
+      assert(!DEV_WORDS.test(plain(m)), `${c}: 개발 낱말 → ${m}`);
+    }
+    // 401 서명 실패 하위 코드(규격 6-3: error unauthorized + code) → 하위 코드로 안내
+    for (const sub of ["missing_signature", "bad_timestamp", "timestamp_expired", "bad_signature"]) {
+      const m = await msg({ status: 401, code: "unauthorized", sub });
+      assert(m.includes(`(${sub})`) && /까닭: /.test(m) && TODO.test(m), `${sub} → ${m}`);
+    }
+    assertEquals(await msg({ status: 400, code: "bad_json" }),
+      "홈페이지가 받지 않았습니다 (bad_json). 까닭: 보낸 내용의 모양을 홈페이지가 읽지 못함. 잠시 뒤 다시 보내 보고, 같은 안내가 계속되면 관리자에게 알려 주세요.");
+    assertEquals(await msg({ status: 400, code: "consent_required" }),
+      "홈페이지가 받지 않았습니다 (consent_required). 까닭: 본인·학부모 동의 확인이 빠짐. 동의를 확인해 표시한 뒤 다시 보내 주세요.");
+    assertEquals(await msg({ status: 401, code: "unauthorized", sub: "bad_signature" }),
+      "홈페이지가 받지 않았습니다 (bad_signature). 까닭: W-HUB 에서 보낸 것인지 홈페이지가 확인하지 못함. 홈페이지 연결 설정 문제일 수 있으니 관리자에게 알려 주세요.");
+    assertEquals(await msg({ status: 409, code: "ingest_in_progress" }),
+      "홈페이지가 받지 않았습니다 (ingest_in_progress). 까닭: 같은 내용을 홈페이지가 아직 받는 중. 잠시 뒤 다시 보내 주세요.");
+    // 칸 코드가 걸린 칸 없이 오면(예전엔 '잠시 뒤 다시 시도') → 까닭과 고쳐 보내라는 안내
+    assertEquals(await msg({ status: 400, code: "bad_row_name" }),
+      "홈페이지가 받지 않았습니다 (bad_row_name). 까닭: 이름 길이가 맞지 않음(2~20자). 해당 내용을 고친 뒤 다시 보내 주세요.");
+    // 모르는 코드 · 꼴이 틀린 코드 · 코드 없음 → 할 일이 있는 기본 안내
+    const ASK = "잠시 뒤 다시 보내 보고, 같은 안내가 계속되면 관리자에게 알려 주세요.";
+    assertEquals(await msg({ status: 500, code: "brand_new_code" }), `홈페이지가 받지 않았습니다 (brand_new_code). ${ASK}`);
+    assertEquals(await msg({ status: 500, code: "Server Error <b>" }), `홈페이지가 받지 않았습니다. ${ASK}`);
+    // 물려받은 이름(constructor · __proto__)이 코드 · 칸 자리로 와도 표 밖 값(함수 글 · [object Object])이 안내에 섞이지 않음
+    assertEquals(await msg({ status: 400, code: "constructor" }), `홈페이지가 받지 않았습니다 (constructor). ${ASK}`);
+    assertEquals(await msg({ status: 400, code: "bad_row_name", field: "__proto__" }),
+      "홈페이지가 받지 않았습니다 (bad_row_name). 걸린 곳: __proto__ — 이름 길이가 맞지 않음(2~20자). 해당 내용을 고친 뒤 다시 보내 주세요.");
+    fake.nextFail = { guard: [{ field: "constructor", rule: "constructor" }] };
+    assertEquals((await failOfAsync(postToHomepage(cfg, p))).message, "홈페이지 검사에 걸려 받지 않았습니다 (guard_blocked). 걸린 곳: constructor(constructor). 해당 내용을 고친 뒤 다시 보내 주세요.");
+  } finally { await fake.close(); }
+});
+// ---- 검수 Rv137 참고 2: 미리 보기 순서 = 실제 보내는 순서(같은 규칙 하나) ----
+type HR = { semester: number; period: string; status: string; level: string; grade: number; school_name: string; name: string; score: number };
+const hr = (name: string, school: string, grade: string, score: number): HR => ({ semester: 2, period: "중간", status: "정상", level: grade[0], grade: Number(grade[1]), school_name: school, name, score });
+const ALL: Record<HonorGroup, boolean> = { 중1: true, 중2: true, 중3: true, 고등: true };
+/** 서버가 보내는 명단(areas/naesin/homepage.ts 와 같은 길: honorGroups → honorListRows → buildHonorsListPayload) */
+const sentGroups = async (rows: HR[]) => (await buildHonorsListPayload(listIn({ groups: honorListRows(honorGroups(rows, 2, "중간", 90, ALL)) }))).groups;
+Deno.test("명단 ⑦ 미리 보기 줄·순서 = 보내는 줄·순서(검수 Rv137 참고 2): 0.005 안 동점 · 만점 근처 · 무작위", async () => {
+  // 원래 점수 순(honorGroups)이면 95.125(별빛) 가 95.13(달빛) 보다 아래지만 보내는 점수는 둘 다 95.13 — 학교 순(달빛 → 별빛)
+  const tie = [hr("가나다", "별빛중", "중1", 95.13), hr("라마바", "달빛중", "중1", 95.125), hr("사아자", "별빛중", "중1", 99.995), hr("차카타", "달빛중", "중1", 100)];
+  const rawOrder = honorGroups(tie, 2, "중간", 90, ALL)[0][1].map((r) => r.name);
+  assertEquals(rawOrder, ["차카타", "사아자", "가나다", "라마바"], "원래 점수 순(예전 미리 보기 순서)");
+  const pre = honorListPreview(honorGroups(tie, 2, "중간", 90, ALL));
+  assertEquals(pre[0].rows.map((r) => [r.name, r.school, r.score]), [["차O타", "달빛중", 100], ["사O자", "별빛중", 99.99], ["라O바", "달빛중", 95.13], ["가O다", "별빛중", 95.13]]);
+  assertEquals(pre, await sentGroups(tie));
+  // 무작위(가상 학교·이름, 점수 90~100 소수 0~3자리, 동점 많이): 미리 보기와 보내는 명단이 줄·순서·점수까지 같음
+  const schools = ["별빛중", "달빛중", "물빛중", "별빛고", "달빛고"], fam = ["가", "나", "다", "라"], given = ["하늘", "바다", "나무", "구름"];
+  for (let t = 0; t < 300; t++) {
+    const rows: HR[] = [];
+    for (let i = 0, n = 1 + Math.floor(Math.random() * 40); i < n; i++) {
+      const d = Math.floor(Math.random() * 4), score = Math.min(100, 90 + Math.floor(Math.random() * 10 * 10 ** d + (Math.random() < 0.2 ? 10 * 10 ** d : 0)) / 10 ** d);
+      const sch = schools[Math.floor(Math.random() * schools.length)], grade = sch.endsWith("고") ? `고${1 + Math.floor(Math.random() * 3)}` : `중${1 + Math.floor(Math.random() * 3)}`;
+      rows.push(hr(fam[Math.floor(Math.random() * fam.length)] + given[Math.floor(Math.random() * given.length)], sch, grade, score));
+    }
+    assertEquals(honorListPreview(honorGroups(rows, 2, "중간", 90, ALL)), await sentGroups(rows), `시행 ${t}`);
+  }
 });
