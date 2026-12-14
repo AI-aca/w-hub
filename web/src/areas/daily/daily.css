@@ -46,7 +46,8 @@ table.g.daily-g td.daily-wait.soft{background:var(--neutral-soft);color:var(--in
 .daily-typehelp{margin:10px 12px;padding:8px 12px;border-radius:8px;background:var(--info-soft);color:var(--ink2);font-size:12px;line-height:1.6;white-space:pre-line}
 /* 일일보고 설정: 기준값 표 · 비용 구분 표 · 진단비 칸 */
 table.g.daily-base{min-width:980px;width:100%}
-table.g.daily-meth{max-width:420px}
+.daily-methw{max-width:420px}
+.daily-methw table.g{width:100%}
 table.g.daily-g td.num{text-align:center}
 table.g.daily-g td.inp.num input{text-align:center}
 .daily-fee{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;color:var(--ink2)}

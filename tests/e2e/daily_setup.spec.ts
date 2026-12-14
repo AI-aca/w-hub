@@ -175,6 +175,8 @@ test("비용 구분 목록: 더하기 · 이름 바꾸기 · 순서 · 빼기(�
   await page.getByLabel("새 비용 구분").press("Tab");
   await saved(page);
   await expect(page.getByLabel("비용 구분 2")).toHaveValue("가상현금");
+  await page.getByLabel("비용 구분 1").press("ArrowDown"); // 공용 입력 표: 화살표로 아래 칸
+  await expect(page.getByLabel("비용 구분 2")).toBeFocused();
   await page.getByLabel("비용 구분 2").fill("가상 계좌이체");
   await page.getByLabel("비용 구분 2").press("Tab");
   await saved(page);
@@ -251,7 +253,7 @@ test("그사이 다른 분이 설정을 바꿈: 덮지 않고 두 값을 보여 
 test("마감한 달: 목록 · 달을 누르면 월별 · 마감 풀기(묻고) · 바뀐 내역은 설정 것만", async ({ page, request }) => {
   await call(request, "dailyMonthClose", { month: "2026-02" }, S.ad);
   await openAs(page, "ds-ad@test.kr", SET);
-  const list = page.getByRole("table", { name: "마감한 달" });
+  const list = page.getByTestId("daily-closed-list").locator("table.t"); // 공용 목록 표(정렬)
   await expect(list.locator("tbody tr")).toHaveCount(1);
   await expect(list.locator("tbody tr td").first()).toHaveText("2026년 2월");
   await expect(list.locator("tbody tr td").nth(1)).toHaveText("가상ad");

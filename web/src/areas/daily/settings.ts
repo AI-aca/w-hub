@@ -6,13 +6,14 @@ import { live } from "lit-html/directives/live.js";
 import { href, withQ } from "../../shared/core/route";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import { saveState } from "../../shared/ui/save_state";
+import { type Col, table, type TableState } from "../../shared/ui/table";
 import { grow } from "../../shared/ui/textbox";
 import { ask, dtcell, errMsg, nw, openDialog, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { monthTitle } from "./export";
 import { openLog } from "./log";
-import { addBase, affected, type Base, countAt, countsKo, deleteBase, DV, editBase, loadSetup, openClosed, saveSetting, ST, setupRetry, type SetupResp } from "./setup";
+import { addBase, affected, type Base, type Closed, countAt, countsKo, deleteBase, DV, editBase, loadSetup, openClosed, saveSetting, ST, setupRetry, type SetupResp } from "./setup";
 import type { Counts } from "./state";
 
 const C3 = [["regular", "정규"], ["special", "특강"], ["separate", "별도"]] as const;
@@ -22,6 +23,8 @@ const keep = (k: string) => (e: Event) => { DV.set(k, (e.target as HTMLInputElem
 /** 비용 구분 새 줄(아직 이름을 넣지 않음) */
 const NEWM: { k: number }[] = [];
 let nk = 0;
+/** 마감한 달 목록 정렬(공용 목록 표). 처음은 최근 달부터 */
+const CSORT: TableState = { sort: "month", desc: true };
 
 // ---- ① 학생수 기준값 ----
 function baseRow(app: App, b: Base, i: number): TemplateResult {
@@ -126,20 +129,23 @@ function methodsBox(app: App, ms: string[]): TemplateResult {
   const remove = async (i: number) => {
     if (await ask("비용 구분 빼기", `‘${ms[i]}’을(를) 비용 구분 목록에서 뺍니다. 이미 넣은 비용 줄의 구분은 그대로 남습니다(그 줄을 고칠 때도 그대로 고를 수 있음). 뺄까요?`, "빼기")) saveList(ms.filter((_, j) => j !== i), "m:del");
   };
-  return html`<div class="tbox"><table class="g daily-g daily-meth" aria-label="비용 구분 목록">
-    <thead><tr><th>구분 이름</th><th>순서·빼기</th></tr></thead><tbody>
-    ${ms.map((m, i) => html`<tr><td class="inp"><input aria-label=${`비용 구분 ${i + 1}`} maxlength="20" .value=${val(`m:${i}`, m)} @input=${keep(`m:${i}`)}
+  const mv = (r: number) => (e: KeyboardEvent) => gridMove(e, 400 + r, 0);
+  return html`<div class="daily-methw">${inputGrid({
+    label: "비용 구분 목록", cls: "daily-g daily-meth",
+    head: html`<tr><th>구분 이름</th><th>순서·빼기</th></tr>`,
+    body: html`
+    ${ms.map((m, i) => html`<tr><td class="inp"><input aria-label=${`비용 구분 ${i + 1}`} maxlength="20" data-gr=${400 + i} data-gc="0" @keydown=${mv(i)} .value=${val(`m:${i}`, m)} @input=${keep(`m:${i}`)}
         @change=${(e: Event) => rename(i, (e.target as HTMLInputElement).value)}></td>
       <td class="act"><button class="btn sm" aria-label=${`${m} 위로`} ?disabled=${i === 0} @click=${() => move(i, -1)}>↑</button><button class="btn sm" aria-label=${`${m} 아래로`} ?disabled=${i === ms.length - 1} @click=${() => move(i, 1)}>↓</button><button class="btn sm bad" aria-label=${`${m} 빼기`} ?disabled=${ms.length < 2} title=${ms.length < 2 ? "하나는 있어야 합니다" : ""} @click=${() => void remove(i)}>빼기</button></td></tr>`)}
-    ${NEWM.map((n) => html`<tr class="draft"><td class="inp"><input aria-label="새 비용 구분" maxlength="20" placeholder="이름을 넣으면 저장"
+    ${NEWM.map((n, j) => html`<tr class="draft"><td class="inp"><input aria-label="새 비용 구분" maxlength="20" placeholder="이름을 넣으면 저장" data-gr=${400 + ms.length + j} data-gc="0" @keydown=${mv(ms.length + j)}
         @change=${(e: Event) => {
           const t = (e.target as HTMLInputElement).value.trim();
           if (!t) return;
           if (ms.includes(t)) { toast(`‘${t}’은(는) 이미 목록에 있습니다.`, "bad"); return; }
           NEWM.splice(NEWM.indexOf(n), 1);
           saveList([...ms, t], "m:new");
-        }}></td><td class="act"><button class="btn sm" @click=${() => { NEWM.splice(NEWM.indexOf(n), 1); app.redraw(); }}>빼기</button></td></tr>`)}
-    </tbody></table></div>
+        }}></td><td class="act"><button class="btn sm" @click=${() => { NEWM.splice(NEWM.indexOf(n), 1); app.redraw(); }}>빼기</button></td></tr>`)}`,
+  })}</div>
     <button class="btn sm daily-addm" ?disabled=${ms.length + NEWM.length >= 20} @click=${() => { NEWM.push({ k: ++nk }); app.redraw(); }}>+ 구분 더하기</button>`;
 }
 
@@ -168,13 +174,16 @@ function helpCard(app: App, s: SetupResp): TemplateResult {
 // ---- ③ 마감한 달 ----
 function closedCard(app: App, s: SetupResp): TemplateResult {
   const cs = s.closed;
+  const cols: Col<Closed>[] = [
+    { key: "month", label: "달", value: (c) => c.month, cell: (c) => html`<a href=${withQ(href(app.ws, "daily", "month"), { d: c.month })} title="이 달 월별 보고">${nw(monthTitle(c.month))}</a>` },
+    { key: "by", label: "마감한 분", value: (c) => c.closed_by_name || "-", cell: (c) => nw(c.closed_by_name || "-") },
+    { key: "at", label: "마감한 때", value: (c) => c.closed_at, cell: (c) => dtcell(c.closed_at) },
+    { key: "open", label: "마감 풀기", value: () => null, cell: (c) => html`<button class="btn sm" aria-label=${`${monthTitle(c.month)} 마감 풀기`} @click=${(e: Event) => { e.stopPropagation(); void openClosed(app, c.month, monthTitle(c.month)); }}>마감 풀기</button>` },
+  ];
   return html`<div class="card" data-testid="daily-closed-list"><div class="ch"><h3>마감한 달</h3><span class="chip">${cs.length}개</span>
       <span class="note">마감한 달은 입력 권한으로 고칠 수 없습니다 · 마감은 월별 보고의 ‘이 달 마감’으로</span></div>
-    <div class="cb">${cs.length ? html`<div class="tbox"><table class="t" aria-label="마감한 달"><thead><tr><th>달</th><th>마감한 분</th><th>마감한 때</th><th>마감 풀기</th></tr></thead><tbody>
-      ${cs.map((c) => html`<tr><td><a href=${withQ(href(app.ws, "daily", "month"), { d: c.month })} title="이 달 월별 보고">${nw(monthTitle(c.month))}</a></td>
-        <td>${nw(c.closed_by_name || "-")}</td><td>${dtcell(c.closed_at)}</td>
-        <td><button class="btn sm" aria-label=${`${monthTitle(c.month)} 마감 풀기`} @click=${() => void openClosed(app, c.month, monthTitle(c.month))}>마감 풀기</button></td></tr>`)}
-      </tbody></table></div>` : html`<div class="empty">마감한 달이 없습니다. 월별 보고에서 <b>이 달 마감</b>을 누르면 여기에 보입니다.</div>`}</div></div>`;
+    <div class="cb">${cs.length ? table(cs, cols, CSORT, { redraw: app.redraw })
+      : html`<div class="empty">마감한 달이 없습니다. 월별 보고에서 <b>이 달 마감</b>을 누르면 여기에 보입니다.</div>`}</div></div>`;
 }
 
 function setupHelp(): void {
