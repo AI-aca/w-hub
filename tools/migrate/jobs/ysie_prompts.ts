@@ -12,7 +12,9 @@
 //   그 밖(지시문이 아닌 곳)은 이미 admission_foai.ts 머리말의 '일부러 다름'(이름 줄 안 보냄, 지시문과 학생 글을 한 덩어리로 보냄)이다.
 // 규칙(다른 ysie 줄과 같음): 키마다 W-HUB 에 사람이 넣은 판(created_by 가 이 도구가 아님)이 하나라도 있으면 넣지 않는다('kept').
 //   이 도구가 넣은 판만 있고 글이 같으면 그대로('same'), 다르면(옛 쪽이 그 뒤 바뀜) 새 판을 하나 더 넣는다('update'). 없으면 판 1('new').
+//   어느 키는 사람 판(kept)인데 다른 키에 넣을 것(new·update)이 있으면 섞인 지시문이 되므로 넣지 않고 멈춘다(미리 보기 mixed_kept).
 //   표지(변수 이름·이어 붙이는 식·설정 키)가 하나라도 안 맞거나 옛 DB 에 글이 없으면 무엇을 못 찾았는지 말하고 아무것도 넣지 않는다.
+//   표지는 주석을 뺀 코드에서 센다. 조각은 닫는 ` 바로 뒤가 ; 여야 하고(뒤에 덧붙인 식이 없어야), 검수한 판의 지문(REVIEWED)과 같아야 한다 — 검수 #148.
 // 지시문 글은 화면·실행 기록에 내지 않는다(글자 수·sha256 앞 12자만). 넣을 글은 매개변수로만 간다(lib.ts).
 import type { ExtractResult, Job } from "../lib.ts";
 
@@ -80,7 +82,8 @@ export function cookTemplate(raw: string): string | null {
   return out;
 }
 
-/** 표지 바로 뒤 여는 ` 부터 닫는 ` 까지의 날 글. 표지가 정확히 한 번이 아니거나 닫는 ` 가 없으면 null */
+/** 표지 바로 뒤 여는 ` 부터 닫는 ` 까지의 날 글. 표지가 정확히 한 번이 아니거나, 닫는 ` 가 없거나,
+ *  닫는 ` 뒤가 바로 ; 가 아니면(조각 뒤에 다른 식을 덧붙임 — 뽑은 글이 원본 값의 일부뿐이 됨, 검수 #148 중간 1) 멈춤 */
 function literalAfter(text: string, re: RegExp): { raw: string } | { err: string } {
   const hits = [...text.matchAll(re)];
   if (hits.length !== 1) return { err: hits.length ? `여러 번(${hits.length}) 나옴` : "없음" };
@@ -88,16 +91,76 @@ function literalAfter(text: string, re: RegExp): { raw: string } | { err: string
   const start = i;
   for (; i < text.length; i++) {
     if (text[i] === "\\") { i++; continue; }
-    if (text[i] === "`") return { raw: text.slice(start, i) };
+    if (text[i] === "`") return /^\s*;/.test(text.slice(i + 1)) ? { raw: text.slice(start, i) } : { err: "닫는 ` 뒤에 다른 식이 이어짐(; 로 끝나지 않음)" };
   }
   return { err: "닫는 ` 가 없음" };
 }
 
 const compact = (s: string) => s.replace(/\s+/g, "");
+const REGEX_AFTER_WORD = new Set(["return", "typeof", "case", "do", "else", "in", "of", "void", "yield", "await", "delete", "throw", "new", "instanceof"]);
 
-/** 옛 코드 파일 글에서 ② 두 조각을 뽑는다. 못 찾은 것(표지 이름)을 모두 모아 돌려준다 */
-export async function parseCode(text: string): Promise<CodeResult> {
+/** JS 글에서 주석(// …, /* … *\/)만 빈칸으로 바꾼다(길이·줄 위치 그대로). 글자열('…' "…" `…` 와 ${…} 안)·정규식 안은 건드리지 않는다.
+ *  주석 속 표지를 세지 않게(검수 #148 중간 1 — 옛 식을 주석으로 남기고 새 식을 쓰면 표지가 맞는 것처럼 보임). 끝까지 읽지 못하면 null */
+export function blankComments(src: string): string | null {
+  const s = src.split(""), n = src.length, stack: ("b" | "t")[] = [];
+  let i = 0, prev = "", word = "", gap = false;
+  const blank = (a: number, b: number) => { for (let k = a; k < b; k++) if (s[k] !== "\n" && s[k] !== "\r") s[k] = " "; };
+  /** 템플릿 글 안: 닫는 ` 또는 ${ 까지 */
+  const tpl = (): boolean => {
+    for (; i < n; i++) {
+      if (src[i] === "\\") { i++; continue; }
+      if (src[i] === "`") { i++; return true; }
+      if (src[i] === "$" && src[i + 1] === "{") { i += 2; stack.push("t"); return true; }
+    }
+    return false;
+  };
+  const after = (p: string) => { prev = p; word = ""; gap = false; };
+  while (i < n) {
+    const c = src[i];
+    if (c === "/" && src[i + 1] === "/") { const e = src.indexOf("\n", i), end = e < 0 ? n : e; blank(i, end); i = end; continue; }
+    if (c === "/" && src[i + 1] === "*") { const e = src.indexOf("*/", i + 2); if (e < 0) return null; blank(i, e + 2); i = e + 2; gap = true; continue; }
+    if (c === "'" || c === "\"") {
+      for (i++; i < n && src[i] !== c; i++) { if (src[i] === "\\") i++; else if (src[i] === "\n") return null; }
+      if (i >= n) return null;
+      i++; after(c); continue;
+    }
+    if (c === "`") { i++; if (!tpl()) return null; after("`"); continue; }
+    if (c === "/" && (prev === "" || "(,=:[!&|?{};+-*%<>~^".includes(prev) || (/[A-Za-z0-9_$]/.test(prev) && REGEX_AFTER_WORD.has(word)))) {
+      let cls = false;
+      for (i++; i < n; i++) {
+        const ch = src[i];
+        if (ch === "\\") { i++; continue; }
+        if (ch === "\n") return null;
+        if (cls) { if (ch === "]") cls = false; continue; }
+        if (ch === "[") cls = true; else if (ch === "/") break;
+      }
+      if (i >= n) return null;
+      for (i++; /[a-z]/i.test(src[i] ?? ""); i++);
+      after("/"); continue;
+    }
+    if (c === "{") stack.push("b");
+    if (c === "}" && stack.pop() === "t") { i++; if (!tpl()) return null; after("`"); continue; }
+    if (/\s/.test(c)) { gap = true; i++; continue; }
+    const id = /[A-Za-z0-9_$]/.test(c);
+    word = id ? (!gap && /[A-Za-z0-9_$]/.test(prev) ? word + c : c) : "";
+    prev = c; gap = false; i++;
+  }
+  return s.join("");
+}
+
+/** 검수한 판(옛 외고 저장소 HEAD bb17e28, 2026-12-15 검수 #148)의 코드 조각 지문. 지시문 글이 아니라 글자 수·sha256 이다.
+ *  옛 원본이 바뀌어 다르면 멈춘다 — 다시 검수한 뒤에만 이 값을 고친다(검수 #148 중간 1). 시험은 가상 조각의 값을 넘긴다 */
+export interface Pins { lock: { chars: number; sha256: string }; report: { chars: number; sha256: string } }
+export const REVIEWED: Pins = {
+  lock: { chars: 317, sha256: "84688eac9de8607142d6adcd948c97d51993ca491d32064a367ec63f93f76378" },
+  report: { chars: 805, sha256: "3818de72d33e55506cafd44e50c872c7be5a395aef2655d090b030c3e426a037" },
+};
+
+/** 옛 코드 파일 글에서 ② 두 조각을 뽑는다. 못 찾은 것(표지 이름)을 모두 모아 돌려준다. pins 가 있으면 조각이 그 지문과 같아야 한다 */
+export async function parseCode(src: string, pins: Pins | null = REVIEWED): Promise<CodeResult> {
   const missing: string[] = [];
+  const text = blankComments(src);
+  if (text === null) return { ok: false, missing: ["옛 코드 파일 — 끝까지 읽지 못함(닫히지 않은 글자·주석·정규식)"] };
   const flat = compact(text);
   for (const [what, m] of MARKERS) {
     const n = flat.split(compact(m)).length - 1;
@@ -114,8 +177,18 @@ export async function parseCode(text: string): Promise<CodeResult> {
   }
   // 영역 호출 글이 원본과 같아지려면 환각 금지 문구가 줄바꿈으로 시작해야 한다(머리말 식)
   if (got.lock !== undefined && !got.lock.startsWith("\n")) missing.push("환각 금지 문구 — 줄바꿈으로 시작하지 않음(원본과 같은 글을 만들 수 없음)");
+  if (pins) {
+    for (const k of ["lock", "report"] as const) {
+      const v = got[k];
+      if (v === undefined) continue;
+      const h = await sha256Hex(v);
+      if (v.length !== pins[k].chars || h !== pins[k].sha256) {
+        missing.push(`${LITS[k].what} — 검수한 판과 다름(지금 ${v.length}자 ${h.slice(0, 12)} / 검수 ${pins[k].chars}자 ${pins[k].sha256.slice(0, 12)}). 옛 원본이 바뀌었으면 다시 검수한 뒤 REVIEWED 를 고친다`);
+      }
+    }
+  }
   if (missing.length) return { ok: false, missing };
-  return { ok: true, missing, parts: { lock: got.lock!, report: got.report!, file_sha256: await sha256Hex(text) } };
+  return { ok: true, missing, parts: { lock: got.lock!, report: got.report!, file_sha256: await sha256Hex(src) } };
 }
 
 export async function sha256Hex(text: string): Promise<string> {
@@ -134,7 +207,8 @@ export function compose(code: CodeParts, db: Record<keyof typeof DB_KEYS, string
     report_extra_newlines: 2 - cut,
   };
 }
-/** 원본이 AI 에게 보내던 지시문 부분(옛 코드 식 그대로) */
+/** 원본이 AI 에게 보내던 지시문 부분 — 표지(MARKERS)로 확인한 옛 코드 식을 이 도구가 다시 쓴 것(옛 코드를 실행한 값이 아님).
+ *  그래서 비교 결과 이름은 same_as_old_formula. 원본 값과 같다는 근거는 표지·덧붙임 검사와 검수한 판 지문(REVIEWED)이다 */
 export const oldSystem = (code: CodeParts, db: Record<keyof typeof DB_KEYS, string>) => ({
   pdf: db.pdf, area: db.common + "\n" + code.lock + db.area1, report: db.common + code.report,
 });
@@ -183,11 +257,20 @@ const ACTS = String.raw`(select r.x->>'key' as key, r.x->>'content' as content, 
       when (select p.content from ${P("r.x->>'key'")} order by p.version desc limit 1) = r.x->>'content' then 'same' else 'update' end as act
   from _rows r where r.t = 'prompt')`;
 
+/** 섞임: 어느 키는 사람 판(kept)인데 다른 키에는 새로 넣을 것(new·update)이 있음 — 넣으면 사람 판과 옛 판이 섞인 지시문이 된다(예: 사람이 공통에 환각 금지를
+ *  넣어 둔 채 영역1 을 넣으면 두 번). 미리 보기에 mixed_kept 로 알리고, 넣기는 멈춘다(검수 #148 낮음 3). kept 와 same 만이면 아무것도 넣지 않고 끝 */
+const MIXED = (a: string) => String.raw`(exists (select 1 from ${a} x where x.act = 'kept') and exists (select 1 from ${a} x where x.act in ('new', 'update')))`;
 const plan = String.raw`select jsonb_build_object('acts', (select jsonb_object_agg(a.key, a.act) from ${ACTS} a),
-  'versions_now', (select jsonb_object_agg(a.key, a.maxv) from ${ACTS} a))`;
+  'versions_now', (select jsonb_object_agg(a.key, a.maxv) from ${ACTS} a), 'mixed_kept', ${MIXED(ACTS)})`;
 
 const load = String.raw`
 create temp table _pa on commit drop as select * from ${ACTS} a;
+do $wh$ begin
+  if ${MIXED('_pa')} then
+    raise exception '사람이 넣은 판이 있는 키(%)와 새로 넣을 키(%)가 섞여 멈춥니다(아무것도 넣지 않음). 사람 판을 확인한 뒤 원장님과 정하세요',
+      (select string_agg(key, ',' order by key) from _pa where act = 'kept'), (select string_agg(key, ',' order by key) from _pa where act in ('new', 'update'));
+  end if;
+end $wh$;
 insert into ai.prompts (workspace_id, area, key, version, content, note, created_by)
   select '${WS_B}', 'admission', key, maxv + 1, content, note, '${BY}' from _pa where act in ('new', 'update') order by key`;
 
