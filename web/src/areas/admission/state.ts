@@ -8,8 +8,9 @@ import type { App } from "../../shell/app";
 export type Stage = "A" | "B" | "C" | "ALL";
 export type Gate = "pass" | "warn" | "fail" | "";
 /** 원본 화면 말(생기부분석 index.html 의 STAGE·TERM_UP·GATE_LABEL) */
-export const STAGE_KO: Record<Stage, string> = { A: "1학년 2학기까지 완료", B: "2학년 1학기까지 완료", C: "2학년 2학기까지 완료", ALL: "생기부 전체" };
-export const TERM_UP: Record<Stage, string> = { A: "1-2까지", B: "2-1까지", C: "2-2까지", ALL: "전체" };
+//   ALL = 3학년 1학기까지(생기부 전체) — 옛 과학고 사이트처럼 한 번에 채점(항목 116 고칠 것 3, 작업공간 A 도 고름)
+export const STAGE_KO: Record<Stage, string> = { A: "1학년 2학기까지 완료", B: "2학년 1학기까지 완료", C: "2학년 2학기까지 완료", ALL: "3학년 1학기까지(생기부 전체)" };
+export const TERM_UP: Record<Stage, string> = { A: "1-2까지", B: "2-1까지", C: "2-2까지", ALL: "3-1까지" };
 export const GATE_KO: Record<Exclude<Gate, "">, string> = { pass: "통과", warn: "주의", fail: "위기" };
 export const GATE_CLS: Record<Exclude<Gate, "">, string> = { pass: "chip ok", warn: "chip warn", fail: "chip bad" };
 
@@ -26,13 +27,19 @@ export interface Row {
   gifted_school: string; gifted_1st: string; gifted_2nd: string; gifted_final: string;
   /** 작업공간 B(외고·국제고, 7단계)만: 학급(''=미정)·담당 1칸·160점 동점자 글자(8칸)·🚨 */
   class_group?: string; teacher_name?: string; tb_string?: string; alert?: boolean;
+  /** 작업공간 A만: 입시 관리 표시(0025 · 항목 116). false = 생기부 분석만([자소서]·[면접]·합격·링크에서 빠짐) */
+  work_manage?: boolean;
 }
+/** 입시 관리 자료 개수(끌 때 확인 글 — 서버 lib/admission_work.ts workCounts) */
+export interface WorkCounts { essays: number; interviews: number; answers: number; targets: number; results: number; link: boolean }
+/** 학생 한 명의 입시 등록 줄. 작업공간 A 는 입시 관리 표시·입시 칸 번호(ver)도 온다 */
+export interface Reg { id: number; school_year: number; status: "active" | "done"; work_manage?: boolean; ver?: number }
 export interface ListResp { rows: Row[]; years: { school_year: number; active: number; all: number }[]; target: number; ai: boolean; schools: string[] }
 export interface FileRow { id: number; stage: Stage; file_name: string; file_size: number; uploaded_at: string; has_file: boolean; has_text: boolean; parsed_at: string | null; by_name: string; diagnosed: number }
 export interface DiagRow { id: number; stage: Stage; total: number | null; gate: Gate; created_at: string; engine: string; record_file_id: number | null; has_advice: boolean; by_name: string }
 export interface StudentResp {
   student: { id: string; name: string; name_no: number; center_id: number | null; school_name: string; memo: string; status: string };
-  regs: { id: number; school_year: number; status: "active" | "done" }[];
+  regs: Reg[]; work?: Record<number, WorkCounts>;
   files: FileRow[]; diagnoses: DiagRow[]; hidden: number; job_id: string | null; target: number; ai: boolean;
 }
 export interface Job { id: string; kind: string; status: "queued" | "running" | "done" | "failed" | "stopped"; step: number; steps: number; message: string; error: string | null; result: Record<string, unknown> | null; created_at: string; started_at: string | null; finished_at: string | null; now: string }
@@ -52,6 +59,8 @@ export const L = {
   kind: "sci" as "gifted" | "sci",
   /** 작업공간 B 학급 거르기('' = 전체, '-' = 미정, 'A반' …) */
   cls: "",
+  /** 작업공간 A 구분 거르기(학생 현황 조건 줄, 0025 · 항목 116): '' = 전체 · manage = 입시 관리 · record = 생기부 분석만 */
+  work: "" as "" | "manage" | "record",
 };
 export const D = {
   id: "", data: null as StudentResp | null, err: "", diag: 0, diagData: null as Diag | null, diagErr: "",
@@ -65,6 +74,13 @@ export async function loadList(app: App): Promise<void> {
   try { L.data = await api<ListResp>("admList", { include_done: L.withDone }); L.err = ""; } catch (e) { L.err = errMsg(e); }
   L.loading = false;
   app.redraw();
+}
+
+/** 학생 한 명 화면을 연다(다른 학생이면 상태를 비우고 새로 받음) — 생기부 진단·채점 근거·자소서·면접 탭이 같이 씀(탭 줄·머리의 입시 관리 표시가 이 값을 봄) */
+export function openStudent(app: App, id: string): void {
+  if (D.id === id) return;
+  D.jobStop?.(); Object.assign(D, { id, data: null, err: "", diag: 0, diagData: null, job: null, jobStop: null, up: { open: false, stage: "", file: null, busy: "", err: "" } });
+  void loadStudent(app, id);
 }
 
 export async function loadStudent(app: App, id: string): Promise<void> {

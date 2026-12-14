@@ -12,8 +12,9 @@ import { log } from "../../lib/audit.ts";
 import { fail } from "../../lib/util.ts";
 import { AREA } from "../../lib/admission_scope.ts";
 import { mustBeOpen } from "../../lib/admission_essaysave.ts";
-import { type IqKind, type IqQuestion, kindOf, questionTitle } from "../../lib/admission_interview.ts";
+import { basisOf, type IqKind, type IqQuestion, kindOf, questionTitle } from "../../lib/admission_interview.ts";
 import { ctxOf } from "./essay.ts";
+import { mustManage } from "../../lib/admission_work.ts";
 
 const COLORS = ["red", "green", "blue"] as const;
 /** full 안에서 q 의 n번째(0부터) 시작 위치, 없으면 -1 — 화면 annot_layout.ts nthIndex(원본 iv_annot.js nthIndex)와 같은 계산 */
@@ -23,16 +24,16 @@ export function nthIndex(full: string, q: string, n: number): number {
   return i;
 }
 
-/** 선생님 화면(admIqGet): 이 등록 줄의 첨삭 전부(지금 질문에 없는 제목 것도 — 화면이 질문마다 거름) */
+/** 선생님 화면(admIqGet): 이 등록 줄의 첨삭 전부(지금 질문에 없는 제목 것도 — 화면이 묶음·질문마다 거름). basis = 그 첨삭이 달린 묶음의 기준(항목 116 (나)) */
 export async function iqAnnots(tx: Tx, trackId: number) {
-  return await tx`select id::int as id, kind, question_title, quote, occurrence, color, memo, ver, created_at, updated_at
+  return await tx`select id::int as id, kind, basis, question_title, quote, occurrence, color, memo, ver, created_at, updated_at
     from admission.interview_annotations where track_id = ${trackId} order by created_at, id`;
 }
-/** 학생 링크(stuIqGet): 지금 질문(종류|제목)에 달린 첨삭만, 보는 데 필요한 칸만(쓴 선생님·버전은 보내지 않음) */
+/** 학생 링크(stuIqGet): 지금 질문(종류|기준|제목)에 달린 첨삭만, 보는 데 필요한 칸만(쓴 선생님·버전은 보내지 않음) */
 export async function iqAnnotsFor(tx: Tx, trackId: number, ok: Set<string>) {
-  const rows = await tx`select id::int as id, kind, question_title, quote, occurrence, color, memo, created_at
+  const rows = await tx`select id::int as id, kind, basis, question_title, quote, occurrence, color, memo, created_at
     from admission.interview_annotations where track_id = ${trackId} order by created_at, id`;
-  return rows.filter((a) => ok.has(`${a.kind}|${a.question_title}`));
+  return rows.filter((a) => ok.has(`${a.kind}|${a.basis}|${a.question_title}`));
 }
 
 const idIn = (v: unknown): number => {
@@ -56,6 +57,7 @@ export default [
     name: "admIqAnnotSave", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id);
+      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
       mustBeOpen(c, "선생님", "iq");
       const color = COLORS.includes(b.color as never) ? String(b.color) : fail("색을 고르세요.");
       if (b.memo != null && typeof b.memo !== "string") fail("메모의 모양이 맞지 않습니다.");
@@ -68,20 +70,20 @@ export default [
         await log(tx, me.email, "예상질문 첨삭 고치기", { track_id: c.track_id, kind: r.kind, id }, ws, AREA);
         return { ok: true, id, ver: r.ver };
       }
-      const kind: IqKind = kindOf(b.kind);
+      const kind: IqKind = kindOf(b.kind), basis = await basisOf(tx, c, kind, b.basis, true);
       const title = typeof b.question_title === "string" ? b.question_title : "";
       if (!title || title.length > 1000) fail("질문을 고르세요.");
       const quote = typeof b.quote === "string" ? b.quote : "", occ = Number(b.occurrence ?? 0);
       if (!quote.trim() || quote.length > 2000) fail("첨삭할 문장을 다시 골라 주세요(2,000자까지).");
       if (!Number.isSafeInteger(occ) || occ < 0) fail("첨삭할 문장을 다시 골라 주세요.");
-      const [set] = await tx`select questions_json as q from admission.interviews where track_id = ${c.track_id} and kind = ${kind}`;
+      const [set] = await tx`select questions_json as q from admission.interviews where track_id = ${c.track_id} and kind = ${kind} and basis = ${basis}`;
       const titles = (Array.isArray(set?.q) ? set.q as IqQuestion[] : []).map(questionTitle);
       if (!titles.includes(title)) fail("질문이 바뀌었습니다. 새로 불러온 뒤 다시 고르세요.", 409, "conflict");
-      const [a] = await tx`select answer from admission.interview_answers where track_id = ${c.track_id} and kind = ${kind} and question_title = ${title}`;
+      const [a] = await tx`select answer from admission.interview_answers where track_id = ${c.track_id} and kind = ${kind} and basis = ${basis} and question_title = ${title}`;
       if (nthIndex(String(a?.answer ?? ""), quote, occ) < 0) fail("그사이 학생 답이 바뀌어 고른 문장을 찾지 못했습니다. 새로 불러온 뒤 다시 골라 주세요.", 409, "conflict");
-      const [r] = await tx`insert into admission.interview_annotations (workspace_id, track_id, kind, question_title, quote, occurrence, color, memo, created_by, updated_by)
-        values (${c.workspace_id}, ${c.track_id}, ${kind}, ${title}, ${quote}, ${occ}, ${color}, ${memo}, ${me.email}, ${me.email}) returning id::int as id, ver`;
-      await log(tx, me.email, "예상질문 첨삭 달기", { track_id: c.track_id, kind, id: r.id }, ws, AREA);
+      const [r] = await tx`insert into admission.interview_annotations (workspace_id, track_id, kind, basis, question_title, quote, occurrence, color, memo, created_by, updated_by)
+        values (${c.workspace_id}, ${c.track_id}, ${kind}, ${basis}, ${title}, ${quote}, ${occ}, ${color}, ${memo}, ${me.email}, ${me.email}) returning id::int as id, ver`;
+      await log(tx, me.email, "예상질문 첨삭 달기", { track_id: c.track_id, kind, id: r.id, ...(basis ? { basis } : {}) }, ws, AREA);
       return { ok: true, id: r.id, ver: r.ver };
     },
   }),
@@ -91,6 +93,7 @@ export default [
     name: "admIqAnnotDelete", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id);
+      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
       mustBeOpen(c, "선생님", "iq");
       const id = idIn(b.id), ver = verIn(b.ver);
       const [r] = await tx`delete from admission.interview_annotations where id = ${id} and track_id = ${c.track_id} and ver = ${ver} returning kind`;

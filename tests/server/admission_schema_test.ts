@@ -16,7 +16,7 @@ const MIG26 = new URL("../../supabase/migrations/0026_admission_gifted_essay_sta
 /** 기대하는 표와 칸(이 목록과 DB 가 한 칸이라도 다르면 실패) */
 const TABLES: Record<string, string[]> = {
   "admission.profiles": ["track_id", "is_reference", "math_teacher", "science_teacher", "teacher_name", "result_1st", "result_2nd", "result_final", "gifted_school", "gifted_1st", "gifted_2nd", "gifted_final", "essay_status",
-    "student_memo", "essay_teacher_lock", "essay_lock_note", "essay_locked_at", "ver", "created_at", "created_by", "updated_at", "updated_by", "class_group", "gifted_essay_status"], // gifted_essay_status = 0026(영재학교 자소서 상태)
+    "student_memo", "essay_teacher_lock", "essay_lock_note", "essay_locked_at", "ver", "created_at", "created_by", "updated_at", "updated_by", "class_group", "work_manage", "gifted_essay_status"], // gifted_essay_status = 0026(영재학교 자소서 상태)
   "admission.targets": ["id", "track_id", "school_name", "sort", "created_at", "created_by"],
   "admission.record_files": ["id", "student_id", "stage", "storage_bucket", "storage_path", "file_name", "file_size", "sha256", "parsed_text", "parsed_at", "via_bulk",
     "status", "legacy_key", "uploaded_by", "uploaded_at"],
@@ -30,11 +30,12 @@ const TABLES: Record<string, string[]> = {
   "admission.ai_results": ["id", "track_id", "kind", "school_name", "question_label", "body", "model", "legacy_key", "created_by", "created_at"],
   "admission.annotations": ["id", "track_id", "school_name", "question_label", "quote", "occurrence", "color", "memo", "created_by_role", "created_by", "created_at",
     "updated_at", "legacy_key"],
-  "admission.interviews": ["id", "track_id", "kind", "questions_json", "base_version", "model", "created_by", "created_at"],
-  "admission.interview_answers": ["id", "track_id", "kind", "question_title", "answer", "updated_at"],
+  // 0025(항목 116 (나)): basis = 생기부 기반 예상질문의 기준('' 과학고용·하나뿐인 묶음 / 'gifted' 영재학교용) — 묶음·답·답 첨삭 모두
+  "admission.interviews": ["id", "track_id", "kind", "questions_json", "base_version", "model", "created_by", "created_at", "basis"],
+  "admission.interview_answers": ["id", "track_id", "kind", "question_title", "answer", "updated_at", "basis"],
   // 6-14(0022): 예상질문 학생 답 첨삭(색·메모). 자소서 첨삭 표와 따로(질문 제목 열쇠가 40자를 넘고 종류 칸이 있어야 함)
   "admission.interview_annotations": ["id", "workspace_id", "track_id", "kind", "question_title", "quote", "occurrence", "color", "memo", "ver", "created_by", "updated_by",
-    "created_at", "updated_at", "legacy_key"],
+    "created_at", "updated_at", "legacy_key", "basis"],
   "admission.exemplar_files": ["id", "workspace_id", "outcome", "display_name", "school_name", "storage_bucket", "storage_path", "file_size", "sha256", "parsed_text",
     "parse_status", "status", "legacy_key", "created_by", "created_at"],
   "admission.exemplars": ["id", "workspace_id", "file_id", "category", "kind", "outcome", "content", "ver", "legacy_key", "created_by", "created_at", "updated_at"],
@@ -206,6 +207,14 @@ Deno.test({ name: "등록 줄 단위: 한 학생이 두 학년도에 등록돼�
   await rejects(sql`insert into admission.interviews (track_id, kind) values (${TR}, 'ps')`, /duplicate|unique/);
   await sql`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${TR}, 'ps', '가상 질문', '가'), (${TR2}, 'ps', '가상 질문', '나')`;
   await rejects(sql`insert into admission.interview_answers (track_id, kind, question_title) values (${TR}, 'ps', '가상 질문')`, /duplicate|unique/);
+  // 0025(항목 116 (나)): 생기부 기반은 기준마다 한 묶음(영재학교용 'gifted' 와 과학고용 '' 이 같이 있음) · 같은 기준 둘은 막힘 · 자소서 기반·모르는 기준은 막힘
+  await sql`insert into admission.interviews (track_id, kind, basis) values (${TR}, 'record', 'gifted')`;
+  await rejects(sql`insert into admission.interviews (track_id, kind, basis) values (${TR}, 'record', 'gifted')`, /duplicate|unique/);
+  await rejects(sql`insert into admission.interviews (track_id, kind, basis) values (${TR2}, 'ps', 'gifted')`, /check/);
+  await rejects(sql`insert into admission.interviews (track_id, kind, basis) values (${TR2}, 'record', 'sci')`, /check/);
+  await sql`insert into admission.interview_answers (track_id, kind, basis, question_title, answer) values (${TR}, 'record', 'gifted', '가상 질문', '가'), (${TR}, 'record', '', '가상 질문', '나')`;
+  await rejects(sql`insert into admission.interview_answers (track_id, kind, basis, question_title) values (${TR}, 'record', 'gifted', '가상 질문')`, /duplicate|unique/);
+  await rejects(sql`insert into admission.interview_annotations (workspace_id, track_id, kind, basis, question_title, quote, color) values ('weiz', ${TR}, 'ps', 'gifted', '가상 질문', '가', 'red')`, /check/);
   await sql`insert into admission.ai_results (track_id, kind, question_label, body) values (${TR}, 'help', '1', '가상 도움'), (${TR2}, 'help', '1', '가상 도움')`;
   await sql`insert into admission.annotations (track_id, question_label, quote, color) values (${TR2}, '1', '가상', 'red')`;
   // 자소서 상태 계산 재료(그 해 것만): 등록 줄로 고르면 다른 학년도 글이 섞이지 않는다

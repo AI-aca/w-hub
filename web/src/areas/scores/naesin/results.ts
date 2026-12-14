@@ -1,4 +1,4 @@
-// 내신 › 성적 결과 탭(5-C): 통계(원본 V-10) · 학교별 추이(V-11) · 학생별 추이(V-12). 우수자 이미지(V-13)는 honor.ts.
+// 내신 › 성적 결과 탭(5-C): 성적 통계(원본 V-10) · 학교별 추이(V-11) · 학생별 추이(V-12). 우수자 명단(V-13)은 honor.ts.
 // 원자료는 서버 naesinQuery(원본 resultQuery S-35): 통계·우수자는 고른 학년도, 추이는 전 학년도. 계산·글자는 계산 파일(naesin_calc)이 내고
 // 여기서는 그리기만 한다(result_view.ts). 사이드바의 학교·학년·학교급·시험을 그대로 쓴다(원본과 같음).
 // 다른 탭(성적 입력)에 다녀오면 새로 받는다(원본은 탭을 옮길 때 다시 계산). 담당자별 통계는 관리 권한만(원본 '관리자만', Q-03).
@@ -46,7 +46,7 @@ export const wrap = (body: TemplateResult): TemplateResult => html`<div class="c
   : body}</div>`;
 const loading = html`<div class="loading">불러오는 중…</div>`;
 
-/** 통계(원본 rRenderStats): 고른 시험·학교·학년·학교급 */
+/** 성적 통계(원본 rRenderStats): 고른 시험·학교·학년·학교급 */
 export function statsMain(app: App): TemplateResult {
   const rows = qRows(app, false);
   if (!rows) return loading;

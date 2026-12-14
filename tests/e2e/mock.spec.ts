@@ -61,7 +61,7 @@ test("관리: 시험 만들기 → 시험 설정(문항·배점·커트라인·�
   await dlg.getByLabel("학년도").fill("2028");
   await dlg.getByLabel("시험 이름").fill("가상 11.07 모의고사");
   await dlg.getByRole("button", { name: "만들기", exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "모의고사 화면" }).getByRole("link", { name: "시험 설정", exact: true })).toHaveClass(/on/);
+  await expect(page.getByRole("navigation", { name: "모의고사 화면" }).getByRole("link", { name: "모의고사 설정", exact: true })).toHaveClass(/on/);
   await expect(page.locator(".main")).not.toContainText("주말반");
   // 수학 4문항(대수 10·10, 기하 5·5), 과학 2문항(물리 10, 화학 10)
   const card = (t: string) => page.locator(".card", { has: page.locator("h3", { hasText: t }) });
@@ -101,7 +101,7 @@ test("시험 설정 '모의 종합에 반영' 체크 = 저장 값(in_mock_total)
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/mock");
   await page.locator(".s2 .item").first().click();
-  await page.getByRole("navigation", { name: "모의고사 화면" }).getByRole("link", { name: "시험 설정", exact: true }).click();
+  await page.getByRole("navigation", { name: "모의고사 화면" }).getByRole("link", { name: "모의고사 설정", exact: true }).click();
   const id = Number(page.url().split("/mock/")[1].split("/")[0]);
   const box = page.getByLabel(/모의 종합에 반영/);
   const saved = async () => (await call(request, S.owner, "mockGet", { id })).exam.in_mock_total;
@@ -142,7 +142,7 @@ test("미리 훑기 ①②⑦: 메뉴 주소·옛 주소로 들어와도 [뒤로
   await expect(page).toHaveURL(/#\/weiz\/mock\/\d+\/input$/);
   const nav = page.getByRole("navigation", { name: "모의고사 화면" });
   const make = page.locator(".head").getByRole("button", { name: "+ 새 시험 만들기" });
-  for (const scr of ["종합성적", "성적표", "성적 추이", "시험 설정", "성적 입력"]) {
+  for (const scr of ["종합성적", "성적표", "성적 추이", "모의고사 설정", "성적 입력"]) {
     await nav.getByRole("link", { name: scr, exact: true }).click();
     await expect(page.locator(".head h1")).toHaveText(scr);
     await expect(make, scr).toHaveCount(0);
@@ -157,7 +157,7 @@ test("입력: 학생 넣기 → 칸마다 자동 저장, 만점 초과 거절, �
   await loginAs(page, "mk-ed@test.kr", "입력선생");
   await page.goto("/#/weiz/mock");
   await expect(page.getByRole("navigation", { name: "모의고사 화면" }).getByRole("link", { name: "성적 입력", exact: true })).toHaveClass(/on/);
-  await expect(page.getByRole("navigation", { name: "모의고사 화면" }).getByRole("link", { name: "시험 설정", exact: true })).toHaveCount(0); // 입력 권한은 설정 탭 없음(Q-03)
+  await expect(page.getByRole("navigation", { name: "모의고사 화면" }).getByRole("link", { name: "모의고사 설정", exact: true })).toHaveCount(0); // 입력 권한은 설정 탭 없음(Q-03)
   await page.getByRole("button", { name: "+ 학생 넣기" }).click();
   await expect(page.locator("dialog")).toContainText("모의가");
   await page.locator("dialog").getByText("모두 고르기").click();

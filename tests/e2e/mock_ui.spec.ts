@@ -34,7 +34,7 @@ async function call(rq: APIRequestContext, tk: string, action: string, body: J =
 const isAction = (a: string) => (r: { method(): string; postDataJSON(): unknown }) => r.method() === "POST" && (r.postDataJSON() as J | null)?.action === a;
 const NAMES = ["가람", "나래", "다솜", "라온", "마루", "바다", "사랑", "아라"].map((n) => `시험${n}`);
 const nav = (page: Page) => page.getByRole("navigation", { name: "모의고사 화면" });
-const SCREENS: [string, string][] = [["input", "성적 입력"], ["total", "종합성적"], ["rank", "순위별 정리"], ["report", "성적표"], ["trend", "성적 추이"], ["manage", "시험 목록"], ["settings", "시험 설정"]];
+const SCREENS: [string, string][] = [["input", "성적 입력"], ["total", "종합성적"], ["rank", "순위별 정리"], ["report", "성적표"], ["trend", "성적 추이"], ["manage", "시험 목록"], ["settings", "모의고사 설정"]];
 async function relogin(page: Page, who: string, name: string): Promise<void> {
   await page.getByRole("button", { name: "내 계정" }).click();
   await page.getByRole("button", { name: "로그아웃" }).click();
@@ -306,7 +306,7 @@ test("[바뀐 내역] 옆 창: 머리 보조 단추·거르기·옛 주소 …/l
   await expect(page.locator("dialog.drawer[open]")).toHaveCount(0);
   await page.getByLabel("학년", { exact: true }).selectOption("");
   // 시험 설정 머리에도 [바뀐 내역]
-  await nav(page).getByRole("link", { name: "시험 설정", exact: true }).click();
+  await nav(page).getByRole("link", { name: "모의고사 설정", exact: true }).click();
   await page.locator(".head").getByRole("button", { name: "바뀐 내역" }).click();
   await expect(page.locator("dialog.drawer[open]")).toBeVisible();
 });

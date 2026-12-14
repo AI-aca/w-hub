@@ -12,7 +12,8 @@ import type { Tx } from "../../lib/db.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { sameVer } from "../../lib/scope.ts";
 import { fail, str } from "../../lib/util.ts";
-import { AREA, centerIds, isForeign, trackOfWs } from "../../lib/admission_scope.ts";
+import { AREA, centerIds, isForeign, onlyWeizAdm, trackOfWs } from "../../lib/admission_scope.ts";
+import { WORK_KO, workCounts } from "../../lib/admission_work.ts";
 import { type PassKey, passCascade, type PassValue } from "../../lib/admission_essay.ts";
 import { KIND_KO, kindOf, PASS_KEYS, PASS_KO, SCI_SKIPPED, SMS_NOTICE_MAX } from "../../lib/admission_sci.ts";
 import { essayToken, expireLinks, lockLink } from "../../lib/admission_link.ts";
@@ -27,10 +28,10 @@ export const SMS_HEAD_MAX = 40;
 /** 외고·국제고 합불 칸 이름(화면 2열) */
 const FOREIGN_PASS_KO: Partial<Record<PassKey, string>> = { result_1st: "서류 1단계 합불", result_final: "최종 2단계 합불" };
 
-interface TrackRow { id: number; student_id: string; school_year: number; status: string; ver: number; student_status: string; center_id: number | null }
+export interface TrackRow { id: number; student_id: string; school_year: number; status: string; ver: number; student_status: string; center_id: number | null }
 
 /** 입시 등록 줄 하나(작업공간·센터 확인, 잠금). 없으면 404 */
-async function trackOf(tx: Tx, ws: string, access: AreaAccess, id: unknown): Promise<TrackRow> {
+export async function trackOf(tx: Tx, ws: string, access: AreaAccess, id: unknown): Promise<TrackRow> {
   const track = trackOfWs(ws);
   const n = Number(id);
   if (!Number.isSafeInteger(n) || n <= 0) fail("학생을 고르세요.");
@@ -44,7 +45,7 @@ async function trackOf(tx: Tx, ws: string, access: AreaAccess, id: unknown): Pro
 }
 
 /** 입시 칸 고치기(없으면 만듦). ver 가 다르면 409. 새 ver 를 돌려줌 */
-async function saveProfile(tx: Tx, trackId: number, ver: unknown, by: string, set: Record<string, unknown>): Promise<number> {
+export async function saveProfile(tx: Tx, trackId: number, ver: unknown, by: string, set: Record<string, unknown>): Promise<number> {
   const [p] = await tx`select ver from admission.profiles where track_id = ${trackId} for update`;
   if (p) {
     sameVer(p.ver, ver);
@@ -56,6 +57,21 @@ async function saveProfile(tx: Tx, trackId: number, ver: unknown, by: string, se
     on conflict (track_id) do nothing returning ver`;
   if (!r) fail("다른 사람이 먼저 고쳤습니다. 새로 불러온 뒤 다시 하세요.", 409, "conflict");
   return r.ver as number;
+}
+
+/** 입시 관리 표시 바꾸기(admProfileSave 의 work_manage 갈래). 입력 이상(동작의 who)·맡은 센터(trackOf)·끝낸 등록 줄·보관 학생 거부·ver 확인·감사 기록.
+ *  끄면 자료는 그대로이고 목록에서만 빠지며, 그 등록 줄로는 학생 링크가 열리지 않는다(링크 값은 만료하지 않아 다시 켜면 같은 링크가 열림). */
+async function saveWork(tx: Tx, ws: string, t: TrackRow, by: string, b: Record<string, unknown>) {
+  onlyWeizAdm(ws);
+  if (typeof b.work_manage !== "boolean") fail("입시 관리를 켤지 끌지 고르세요.");
+  const on = b.work_manage as boolean;
+  if (t.status !== "active" || t.student_status !== "active") fail("입시 관리를 끝낸(또는 보관한) 학생은 구분을 바꿀 수 없습니다. 다시 관리한 뒤 바꾸세요.", 409, "done");
+  const [cur] = await tx`select work_manage, ver from admission.profiles where track_id = ${t.id} for update`;
+  const was = cur ? cur.work_manage as boolean : true;
+  if (was === on) { sameVer(cur?.ver ?? 0, b.ver); return { ok: true, unchanged: true, ver: Number(cur?.ver ?? 0), work_manage: on }; }
+  const ver = await saveProfile(tx, t.id, b.ver, by, { work_manage: on });
+  await log(tx, by, "입시 구분 바꾸기", { track_id: t.id, school_year: t.school_year, changes: { [WORK_KO.manage]: [was ? "켬" : "끔", on ? "켬" : "끔"] }, link: on ? "열림" : "닫힘" }, ws, AREA);
+  return { ok: true, ver, work_manage: on, counts: await workCounts(tx, t.id, t.student_id) };
 }
 
 const passIn = (v: unknown): PassValue => {
@@ -101,6 +117,8 @@ export default [
     name: "admProfileSave", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, access, me, body: b }) => {
       const t = await trackOf(tx, ws, access!, b.track_id);
+      // 입시 관리 표시만 바꾸기(0025 · 항목 116, 작업공간 A): body.work_manage 가 있으면 이 일만 하고 다른 칸은 건드리지 않는다
+      if (b.work_manage !== undefined) return await saveWork(tx, ws, t, me.email, b);
       const fo = isForeign(ws), target = str(b.target_school, 60), ref = b.is_reference === true;
       if (fo && target === UNASSIGNED) fail(`'${UNASSIGNED}'은 고를 수 있는 학교가 아닙니다. 아직 정하지 않았으면 지원학교를 비워 두세요.`);
       const [old] = await tx`select p.math_teacher, p.science_teacher, p.is_reference, p.gifted_school, p.teacher_name, p.class_group,
@@ -181,8 +199,9 @@ export default [
       const renew = b.renew === true;
       if (renew && access!.role !== "admin" && access!.role !== "owner") fail("새 링크는 관리 권한이 있어야 만들 수 있습니다.", 403, "forbidden");
       if (t.status !== "active" || t.student_status !== "active") fail("입시 관리를 끝낸 학생은 링크가 없습니다. 다시 관리한 뒤 복사하세요.");
-      const [p] = await tx`select is_reference from admission.profiles where track_id = ${t.id}`;
+      const [p] = await tx`select is_reference, work_manage from admission.profiles where track_id = ${t.id}`;
       if (p?.is_reference) fail("참고용 학생은 링크가 없습니다.");
+      if (p && !p.work_manage) fail("생기부 분석만 하는 학생은 링크가 없습니다. 학생 화면 머리에서 입시 관리를 켠 뒤 복사하세요.");
       const r = await essayToken(tx, t.student_id, me.email, renew);
       if (!r) fail("입시 관리를 끝낸 학생은 링크가 없습니다. 다시 관리한 뒤 복사하세요.");
       const [n] = await tx`select value from core.settings where key = ${smsKeyOf(ws)}`;

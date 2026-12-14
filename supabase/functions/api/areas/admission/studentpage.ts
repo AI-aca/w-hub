@@ -14,7 +14,7 @@ import { signView } from "../../lib/storage.ts";
 import { AREA, isForeign, VIEW_SECONDS } from "../../lib/admission_scope.ts";
 import { type EssayRow, essayCharMap, essayProgress, SPLIT_MARK } from "../../lib/admission_essay.ts";
 import { essayCtx, essayRows, latestOf, overallStatus, saveEssay, type SaveItem, setProfile, submitFinal } from "../../lib/admission_essaysave.ts";
-import { iqAnswersAt, type IqKind, type IqQuestion, questionTitle, saveAnswers } from "../../lib/admission_interview.ts";
+import { BASIS_KO, basisOf, iqAnswersAt, type IqBasis, type IqKind, type IqQuestion, questionTitle, saveAnswers, setKey, splitBasis } from "../../lib/admission_interview.ts";
 import { BY, defineStudentAction } from "../../lib/admission_studentlink.ts";
 import { iqAnnotsFor } from "./iq_annots.ts";
 
@@ -61,7 +61,8 @@ export default [
       // 작업공간 B(외고·국제고): 담당 1칸·학급·그 학년도 공통과제가 있는지(메뉴 '과제 및 예상질문 연습', 54번 E-6). 지원학교 미정이면 undecided
       const fo = isForeign(link.ws);
       const [asg] = fo ? await tx`select exists (select 1 from admission.assignments where workspace_id = ${link.ws} and school_year = ${c.school_year}) as has` : [];
-      const iq = await tx`select i.kind, jsonb_array_length(i.questions_json)::int as count from admission.interviews i where i.track_id = ${c.track_id}`;
+      // 묶음 열쇠마다 문항 수: 'ps' · 'record'(작업공간 A 과학고용) · 'record_gifted'(영재학교용, 항목 116 (나))
+      const iq = await tx`select i.kind, i.basis, jsonb_array_length(i.questions_json)::int as count from admission.interviews i where i.track_id = ${c.track_id}`;
       const cm = essayCharMap(rows as EssayRow[]).me;
       return {
         // 학교마다 상태·글자수 현황(항목 116 검수 중간 1·낮음 2). essay_status = 학생 한 명의 값(모든 학교가 최종제출이어야 '최종제출' — 선생님 목록과 같은 규칙) · progress = 첫 학교
@@ -70,7 +71,7 @@ export default [
         essay_status: overallStatus(c.schools.map((x) => x.status), c.profile.essay_status), locked: c.profile.essay_teacher_lock,
         progress: essayProgress(c.conf as never, c.target, cm),
         math_teacher: t?.math_teacher ?? "", science_teacher: t?.science_teacher ?? "", // 원본 학생 예상질문 표의 수학·과학 담당 칸
-        interviews: Object.fromEntries(iq.map((r) => [r.kind, r.count])),
+        interviews: Object.fromEntries(iq.map((r) => [setKey(r.kind as IqKind, r.basis as IqBasis), r.count])),
         ws: link.ws,
         ...(fo ? { teacher_name: t?.teacher_name ?? "", class_group: t?.class_group ?? "", has_common_assignment: asg?.has === true, undecided: c.undecided } : {}),
       };
@@ -144,25 +145,27 @@ export default [
   }),
 
   defineStudentAction({
-    // 예상질문 연습(원본 openInterviewPractice 학생 보기): 두 종류 질문(제목·질문·출제 의도·꼬리 질문) + 지금 질문에 쓴 자기 답
+    // 예상질문 연습(원본 openInterviewPractice 학생 보기): 묶음(종류 × 기준)마다 질문(제목·질문·출제 의도·꼬리 질문) + 지금 질문에 쓴 자기 답
+    //   작업공간 A 생기부 기반은 기준(영재학교용·과학고용, 항목 116 (나))마다 따로 — 묶음에 basis·ko(기준 이름) · answers_updated_at 열쇠 = 묶음 열쇠(setKey)
     name: "stuIqGet",
     run: async ({ tx, link }) => {
       const c = await essayCtx(tx, link.track_id);
       const [s] = await tx`select s.name, s.school_name from people.students s where s.id = ${link.student_id}`;
-      const sets = (await tx`select kind, questions_json as q from admission.interviews where track_id = ${c.track_id}`).map((x) => ({
-        kind: x.kind as IqKind,
+      const sets = (await tx`select kind, basis, questions_json as q from admission.interviews where track_id = ${c.track_id} order by kind, basis desc`).map((x) => ({
+        kind: x.kind as IqKind, basis: x.basis as IqBasis, ko: splitBasis(c.workspace_id, x.kind as IqKind) ? BASIS_KO[x.basis as IqBasis] : "",
         questions: (Array.isArray(x.q) ? x.q as IqQuestion[] : []).map((q) => ({ title: questionTitle(q), mainQuestion: q.mainQuestion ?? "", intention: q.intention ?? "", tailQuestions: q.tailQuestions ?? [] })),
       }));
-      const ans = await tx`select kind, question_title as title, answer,
+      const ans = await tx`select kind, basis, question_title as title, answer,
           to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at
         from admission.interview_answers where track_id = ${c.track_id}`;
-      const ok = new Set(sets.flatMap((x) => x.questions.map((q) => `${x.kind}|${q.title}`)));
-      const filtered = ans.filter((a) => ok.has(`${a.kind}|${a.title}`));
-      const maxAt = (k: IqKind) => filtered.filter((a) => a.kind === k).map((a) => String(a.updated_at)).sort().at(-1) ?? null;
-      const answers_updated_at: Record<IqKind, string | null> = { ps: maxAt("ps"), record: maxAt("record") };
+      const ok = new Set(sets.flatMap((x) => x.questions.map((q) => `${x.kind}|${x.basis}|${q.title}`)));
+      const filtered = ans.filter((a) => ok.has(`${a.kind}|${a.basis}|${a.title}`));
+      const maxAt = (k: IqKind, b: IqBasis) => filtered.filter((a) => a.kind === k && a.basis === b).map((a) => String(a.updated_at)).sort().at(-1) ?? null;
+      const answers_updated_at: Record<string, string | null> = { ps: maxAt("ps", ""), record: maxAt("record", "") };
+      for (const x of sets) answers_updated_at[setKey(x.kind, x.basis)] = maxAt(x.kind, x.basis);
       return {
         student: { name: s.name, school_name: s.school_name }, target: c.target,
-        sets: sets.map((x) => ({ ...x, answers_updated_at: answers_updated_at[x.kind] })),
+        sets: sets.map((x) => ({ ...x, answers_updated_at: answers_updated_at[setKey(x.kind, x.basis)] })),
         answers: filtered,
         annotations: await iqAnnotsFor(tx, c.track_id, ok),
         answers_updated_at,
@@ -175,9 +178,9 @@ export default [
     name: "stuIqSave",
     run: async ({ tx, link, body: b }) => {
       const c = await essayCtx(tx, link.track_id, true);
-      const kind = kindIq(b.kind);
-      const r = await saveAnswers(tx, c, BY, kind, b.items as { title: string; answer: string }[], b.base_at);
-      return { ...r, answers_updated_at: await iqAnswersAt(tx, c.track_id, kind) };
+      const kind = kindIq(b.kind), basis = await basisOf(tx, c, kind, b.basis, true);
+      const r = await saveAnswers(tx, c, BY, kind, basis, b.items as { title: string; answer: string }[], b.base_at);
+      return { ...r, answers_updated_at: await iqAnswersAt(tx, c.track_id, kind, basis) };
     },
   }),
 

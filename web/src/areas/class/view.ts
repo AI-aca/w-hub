@@ -1,4 +1,4 @@
-// 실전특강(위 메뉴): 왼쪽 = 화면 12개를 묶음 셋 [수업]·[평가]·[설정](관리)으로(docs/화면_기준.md 1-2), 조건 줄 = 과정·학기(cond.ts), 본문 = 고른 화면.
+// 실전특강(위 메뉴): 왼쪽 = 화면 11개를 묶음 셋 [수업]·[성적 입력]·[성적 보기·보내기] + 아래 칸 '실전특강 설정'(관리)으로(docs/화면_기준.md 1-2), 조건 줄 = 과정·학기(cond.ts), 본문 = 고른 화면.
 // 주소: #/weiz/class/<학기 id>/<화면>  화면 = overview · summary·detail(시간표 안쪽 탭) · math·science(진도 안쪽 탭) · roster · input · status · dash · mock ·
 //       report · focus · alerts · setup·rules(실전특강 설정 안쪽 탭). 안쪽 탭은 inner.ts. [업무 일정](tasks)은 원장님 결정(2026-12-10)으로 없앰 — 그 주소는 수업 현황으로.
 // 시간표·진도·학생은 '수업' 권한, 평가(성적 입력·입력 현황·평가 설정)는 '실전특강 평가' 권한(scores_weekly). 둘은 따로 줄 수 있다.
@@ -26,20 +26,20 @@ import { mockSheetMain } from "./mocksheet";
 import { alertBadge, alertsMain } from "./alerts";
 
 type Need = "viewer" | "editor" | "admin";
-/** 왼쪽 화면 목록(12개). inner = 안쪽 탭 묶음(inner.ts) — 그 묶음의 탭 하나라도 볼 수 있으면 보이고, 누르면 볼 수 있는 첫 탭으로 */
+/** 왼쪽 화면 목록(12개, group '' = 바닥에 붙은 아래 칸). inner = 안쪽 탭 묶음(inner.ts) — 그 묶음의 탭 하나라도 볼 수 있으면 보이고, 누르면 볼 수 있는 첫 탭으로 */
 const SCREENS: { key: string; label: string; group: string; icon: string; area: string; need: Need; inner?: keyof typeof INNER }[] = [
   { key: "overview", label: "수업 현황", group: "수업", icon: "dashboard", area: "class", need: "viewer" },
   { key: "summary", label: "시간표", group: "수업", icon: "calendar", area: "class", need: "viewer", inner: "timetable" },
   { key: "math", label: "진도", group: "수업", icon: "sigma", area: "class", need: "viewer", inner: "plan" },
   { key: "roster", label: "학생·반편성", group: "수업", icon: "users", area: "class", need: "viewer" },
-  { key: "input", label: "성적 입력", group: "평가", icon: "pencil", area: "scores_weekly", need: "viewer" },
-  { key: "status", label: "입력 현황", group: "평가", icon: "bars", area: "scores_weekly", need: "viewer" },
-  { key: "dash", label: "평가 대시보드", group: "평가", icon: "trend", area: "scores_weekly", need: "viewer" },
-  { key: "mock", label: "실전특강 성적표", group: "평가", icon: "list", area: "scores_weekly", need: "viewer" },
-  { key: "report", label: "학생 리포트", group: "평가", icon: "doc", area: "scores_weekly", need: "viewer" },
-  { key: "focus", label: "집중관리", group: "평가", icon: "target", area: "scores_weekly", need: "viewer" },
-  { key: "alerts", label: "과목 경보", group: "평가", icon: "bell", area: "scores_weekly", need: "viewer" },
-  { key: "setup", label: "실전특강 설정", group: "설정", icon: "gear", area: "class", need: "admin", inner: "settings" },
+  { key: "input", label: "성적 입력", group: "성적 입력", icon: "pencil", area: "scores_weekly", need: "viewer" },
+  { key: "status", label: "입력 현황", group: "성적 입력", icon: "bars", area: "scores_weekly", need: "viewer" },
+  { key: "dash", label: "평가 대시보드", group: "성적 보기·보내기", icon: "trend", area: "scores_weekly", need: "viewer" },
+  { key: "mock", label: "실전특강 성적표", group: "성적 보기·보내기", icon: "list", area: "scores_weekly", need: "viewer" },
+  { key: "report", label: "학생 리포트", group: "성적 보기·보내기", icon: "doc", area: "scores_weekly", need: "viewer" },
+  { key: "focus", label: "집중관리", group: "성적 보기·보내기", icon: "target", area: "scores_weekly", need: "viewer" },
+  { key: "alerts", label: "과목 경보", group: "성적 보기·보내기", icon: "bell", area: "scores_weekly", need: "viewer" },
+  { key: "setup", label: "실전특강 설정", group: "", icon: "gear", area: "class", need: "admin", inner: "settings" },
 ];
 const NEED_KO: Record<Need, string> = { viewer: "보기", editor: "입력", admin: "관리" };
 const innerOk = (app: App, g: keyof typeof INNER) => INNER[g].filter((t) => can(app, t.area, t.need));
@@ -115,11 +115,12 @@ export function classView(app: App): View {
 /** 평가 화면 주소에 고른 반을 붙인다(화면을 옮겨도 반이 이어지고 주소에 남음, 미리 훑기 ⑥). 성적표는 <회차>/<반>(0 = 마지막 회차) */
 const evPart = (key: string): string[] => !EVC.cls ? [] : key === "dash" || key === "report" ? [String(EVC.cls)] : key === "mock" ? ["0", String(EVC.cls)] : [];
 
-/** 왼쪽 = 화면 목록(묶음 [수업]·[평가]·[설정]) — 과정·학기는 조건 줄(cond.ts) */
+/** 왼쪽 = 화면 목록(묶음 [수업]·[성적 입력]·[성적 보기·보내기] + 아래 칸 '실전특강 설정') — 과정·학기는 조건 줄(cond.ts) */
 function sideNav(app: App, screen: string): TemplateResult {
   const mine = screensFor(app);
-  const groups = [...new Set(mine.map((s) => s.group))].map((g) => ({ title: g, items: mine.filter((s) => s.group === g).map((s) => ({
+  const link = (s: (typeof mine)[number]) => ({
     href: S.termId ? href(app.ws, "class", String(S.termId), s.key, ...evPart(s.key)) : "#", label: s.label, icon: s.icon, on: s.key === navKey(app, screen),
-    badge: s.key === "alerts" && S.term ? alertBadge(app) : "" })) }));
-  return screenNav(groups, { label: "실전특강 화면" });
+    badge: s.key === "alerts" && S.term ? alertBadge(app) : "" });
+  const groups = [...new Set(mine.map((s) => s.group).filter(Boolean))].map((g) => ({ title: g, items: mine.filter((s) => s.group === g).map(link) }));
+  return screenNav(groups, { bottom: mine.filter((s) => !s.group).map(link), label: "실전특강 화면" });
 }

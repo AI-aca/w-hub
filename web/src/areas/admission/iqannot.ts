@@ -15,18 +15,18 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { type AnnotPos, layoutAnnots, pickQuote, segsOf } from "./annot_layout";
 import { annotField, annotGoTo, annotSync } from "./annot_field";
-import { annotsOf, type IqAnnot, type IqKind, load, open, Q } from "./iqstate";
+import { annotsOf, bOf, type IqAnnot, type IqBasis, type IqKind, load, open, Q } from "./iqstate";
 
 const COLOR_KO = { red: "빨강", green: "초록", blue: "파랑" } as const;
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n) + "…" : s);
 /** 저장 표시 · 까닭 · 다시 보낼 요청 · 고른 문장(등록 줄·종류·질문까지 같아야 씀) */
 export const A = {
   tid: 0, st: "" as SaveSt, msg: "", retry: null as (() => Promise<void>) | null,
-  sel: null as (AnnotPos & { tid: number; k: IqKind; title: string }) | null,
+  sel: null as (AnnotPos & { tid: number; k: IqKind; b: IqBasis; title: string }) | null,
 };
 export const canAnnot = (app: App): boolean => can(app, "admission", "editor") && open();
 export const annotSave = () => saveState(A.tid === Q.tid ? A.st : "", { detail: A.msg, retry: A.st === "failed" && A.retry ? () => void A.retry!() : undefined });
-const selOf = (k: IqKind, title: string) => (A.sel && A.sel.tid === Q.tid && A.sel.k === k && A.sel.title === title ? A.sel : null);
+const selOf = (k: IqKind, title: string) => (A.sel && A.sel.tid === Q.tid && A.sel.k === k && A.sel.b === bOf(k) && A.sel.title === title ? A.sel : null);
 
 /** 학생 답: 읽기 전용 칸 한 칸(첨삭 색은 칸 안에, 칠한 곳을 누르면 메모). 쓰기 권한 + 관리 중이면 끌어 고르기 → 고른 문장·[색·메모 달기] */
 export function answerBox(app: App, k: IqKind, title: string, answer: string): TemplateResult {
@@ -36,7 +36,7 @@ export function answerBox(app: App, k: IqKind, title: string, answer: string): T
     // 다시 그릴지는 문장만이 아니라 등록 줄·종류·질문·몇 번째까지 견준다(다른 질문에서 같은 글을 고르면 [색·메모 달기]가 안 나오던 것 — PR #115 검수 낮음 2)
     const ta = e.target as HTMLTextAreaElement, key = (s: typeof A.sel) => (s ? JSON.stringify([s.tid, s.k, s.title, s.quote, s.occurrence]) : "");
     const prev = key(A.sel), q = pickQuote(ta.value, ta.selectionStart, ta.selectionEnd, null, 0, "");
-    A.sel = q ? { ...q, tid: Q.tid, k, title } : null;
+    A.sel = q ? { ...q, tid: Q.tid, k, b: bOf(k), title } : null;
     if (prev !== key(A.sel)) app.redraw();
   };
   const shown = layoutAnnots(answer, list).shown, seg = segsOf([answer], "", false)[0];
@@ -69,7 +69,7 @@ export function notesCard(app: App, k: IqKind, title: string, answer: string): T
 
 /** 색·메모 창(새로 달기 a = null, 고치기 a = 그 첨삭 — 색·메모만). alert/confirm 대신 공용 창 */
 function edit(app: App, k: IqKind, title: string, a: IqAnnot | null): void {
-  const sel = selOf(k, title), tid = Q.tid;
+  const sel = selOf(k, title), tid = Q.tid, basis = bOf(k);
   if (!a && !sel) return;
   const quote = a?.quote ?? sel!.quote;
   let color: IqAnnot["color"] = a?.color ?? "red", memo = a?.memo ?? "", err = "", stale = false, busy = false;
@@ -84,7 +84,8 @@ function edit(app: App, k: IqKind, title: string, a: IqAnnot | null): void {
     <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${busy || stale} @click=${() => go()}>${busy ? "저장 중…" : "저장"}</button></div>`);
   const go = async (): Promise<void> => {
     busy = true; err = ""; A.tid = tid; A.st = "saving"; A.msg = ""; A.retry = null; dlg.redraw(); app.redraw();
-    const body = a ? { track_id: tid, id: a.id, ver: a.ver, color, memo } : { track_id: tid, kind: k, question_title: title, quote, occurrence: sel!.occurrence, color, memo };
+    // 새 첨삭은 지금 보고 있는 묶음(종류 × 기준, 항목 116 (나))에 단다
+    const body = a ? { track_id: tid, id: a.id, ver: a.ver, color, memo } : { track_id: tid, kind: k, basis, question_title: title, quote, occurrence: sel!.occurrence, color, memo };
     try {
       await api("admIqAnnotSave", body);
       A.st = "saved"; dlg.close(); toast(a ? "첨삭을 고쳤습니다." : "첨삭을 달았습니다.", "ok");

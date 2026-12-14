@@ -155,7 +155,7 @@ test("예상질문 탭(열람): 질문 목록 · 면접 질문·출제 의도·�
   await sizes(page, "예상질문 탭(열람)");
   await shot(page, "02_예상질문_탭_열람");
   await page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name: /생기부 기반/ }).click();
-  await expect(page.getByText("아직 만든 생기부 기반 예상질문이 없습니다")).toBeVisible();
+  await expect(page.getByText("아직 만든 생기부(과학고용) 기반 예상질문이 없습니다")).toBeVisible();
 });
 
 test("만들기(관리): 이미 있으면 '되돌릴 수 없음·요금' 확인 창 → 취소하면 서버에 안 감 · 지시문 없는 종류는 단추 꺼짐", async ({ page }) => {
@@ -360,7 +360,7 @@ test("채점 근거 탭: 관리 = 점수/배점·설명 · 열람 = 근거 문�
   await clean(p2, "채점 근거(열람)");
   await shot(p2, "09_채점근거_열람");
   await p2.goto(`/#/weiz/admission/${S.B}/basis`);
-  await expect(p2.getByText("옛 과학고 채점 결과가 없습니다")).toBeVisible();
+  await expect(p2.getByText("아직 진단 결과가 없습니다", { exact: false })).toBeVisible(); // 항목 116: 새 진단도 이 탭에 나와 빈 글이 바뀜
   await p2.close();
 });
 

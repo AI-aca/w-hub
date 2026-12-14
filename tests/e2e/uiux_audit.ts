@@ -188,11 +188,11 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
       }
     }
     // 16. (3장 3번, 12-11) 머리 규칙: 왼쪽 화면 목록이 있는 화면은 제목(h1) = 켜진 화면 이름, 경로 = 위 메뉴 이름(묶음이 있으면 '위 메뉴 › 묶음').
-    //     한 건을 연 화면(왼쪽 맨 위 '목록으로' 줄 .s1)은 빼고 본다. 예외 없이 0건(STRICT).
+    //     한 건을 연 화면(왼쪽 맨 위 '목록으로' 줄 .s1)은 빼고 본다. 메뉴 전체 고르기 위 칸(.s1.mtop, screenNav)은 한 건 화면이 아니다. 예외 없이 0건(STRICT).
     {
       const on = document.querySelector(".side a.item.nav.on .tx");
       const h1 = document.querySelector(".head h1");
-      if (on && h1 && !document.querySelector(".side .s1")) {
+      if (on && h1 && !document.querySelector(".side .s1:not(.mtop)")) {
         if (text(h1) !== text(on)) add("머리_제목", h1, "h1 ≠ 켜진 화면", `${text(h1)} / ${text(on)}`);
         const menu = text(document.querySelector(".top .menu a.on") ?? document.body).trim();
         const crumb = text(document.querySelector(".head .crumb") ?? document.body);

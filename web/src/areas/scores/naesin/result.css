@@ -1,4 +1,4 @@
-/* 내신 › 성적 결과 화면(통계·추이·우수자). 이름은 모두 nr- 로 시작한다. 색은 토큰만, 단위는 px 만. */
+/* 내신 › 성적 결과 화면(성적 통계·추이·우수자 명단). 이름은 모두 nr- 로 시작한다. 색은 토큰만, 단위는 px 만. */
 .nr-grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
 @media (max-width:1100px){.nr-grid2{grid-template-columns:minmax(0,1fr)}}
 .nr-mt{margin-top:14px}
@@ -21,11 +21,6 @@ table.nr-tbl a{color:var(--brand);text-decoration:none;cursor:pointer}
 .nr-legend b{font-weight:700;margin-left:2px}
 .nr-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .nr-step{display:inline-flex;gap:6px;flex:none;align-items:center}
-.nr-set{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
-.nr-set .fld{min-width:130px}
-.nr-set .fld.grow{flex:1;min-width:180px}
 .nr-chk{display:flex;gap:10px;flex-wrap:wrap;align-items:center;min-height:34px}
 .nr-chk label{display:flex;gap:4px;align-items:center;font-weight:600}
-.nr-stagebox{overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:14px;display:flex;justify-content:center}
-.nr-off{position:fixed;left:-20000px;top:0;pointer-events:none}
-.nr-stulinks{display:flex;flex-wrap:wrap;gap:6px 12px}
+.nr-cut{width:88px}

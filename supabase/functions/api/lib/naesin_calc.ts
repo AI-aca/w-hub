@@ -95,12 +95,6 @@ export function honorGroups<T extends HonorRow>(rows: T[], sem: number, period: 
   for (const k of HONOR_GROUPS) g[k].sort((a, b) => Number(b.score) - Number(a.score) || a.school_name.localeCompare(b.school_name) || a.name.localeCompare(b.name));
   return HONOR_GROUPS.filter((k) => on[k] && g[k].length).map((k) => [k, g[k]]);
 }
-/** 두 단 나누기(L2741~L2742): 줄 수+2 가 적은 쪽(같으면 왼쪽)에 묶음을 넣음 */
-export function honorCols<T>(groups: [HonorGroup, T[]][]): [HonorGroup, T[]][][] {
-  const cols: [HonorGroup, T[]][][] = [[], []], h = [0, 0];
-  for (const [k, v] of groups) { const c = h[0] <= h[1] ? 0 : 1; cols[c].push([k, v]); h[c] += v.length + 2; }
-  return cols;
-}
 
 // ---- 우수자 명단 보내기(항목 99, exam_honors_list): 보내는 점수·줄 순서 — 화면 미리 보기와 서버 보내기(lib/homepage_push.ts)가 이 한 곳을 같이 쓴다 ----
 /** 명단 한 줄(보내는 꼴): 가린 이름 · 학교 · 학년(중1~고3) · 점수 */
@@ -241,31 +235,4 @@ export function personView(all: QRow[], key: string): { cells: string[][]; tones
     score: mine.map((r) => (isValid(r) ? Number(r.score) : null)),
     avg: mine.map((r) => { const a = avgOf(r); return a === null ? null : r1(a); }),
   };
-}
-
-// ---- 우수자 이미지(rHonorHtml L2739~L2752) ----
-export interface HonorText { t1: string; t2a: string; t2b: string; t3: string }
-/** 문구 4칸: 비우면 기본 문구(nm = 학원 표시 이름) */
-export const honorTexts = (nm: string, year: number, sem: number, period: string, t: HonorText): HonorText =>
-  ({ t1: t.t1 || nm + " 명예의 전당", t2a: t.t2a || nm, t2b: t.t2b || "내신우수", t3: t.t3 || `${year}학년도 ${sem}학기 ${period}고사` });
-export interface HonorView { groups: number; cols: [HonorGroup, [string, string, string][]][][] }
-const honorOut = (g: [HonorGroup, QRow[]][], real: boolean): HonorView => ({ groups: g.length, cols: honorCols(g).filter((c) => c.length).map((c) => c.map(([k, v]) => [k, v.map((r) =>
-  [r.level === "고" ? r.school_name + r.grade : r.school_name, real ? nameDisp(r.name, r.name_no) : maskName(r.name), f1(Number(r.score))] as [string, string, string])])) });
-/** 두 단 × 묶음 × 줄[학교(고등은 학교+학년) · 이름(real 이 아니면 가림) · 점수]. 빈 단은 뺀다 */
-export function honorView(rows: QRow[], sem: number, period: string, cut: number, on: Record<HonorGroup, boolean>, real: boolean): HonorView {
-  return honorOut(honorGroups(rows, sem, period, cut, on), real);
-}
-/** 묶음 순서를 지킨 채 학생 줄을 pages 쪽으로 고르게 나눔(검수 L-2: 그림 한 장이 브라우저 캔버스 한도를 넘지 않게). 묶음이 쪽을 넘어가면 다음 쪽에 같은 묶음 머리가 다시 나옴 */
-export function honorSplit<T>(groups: [HonorGroup, T[]][], pages: number): [HonorGroup, T[]][][] {
-  const flat = groups.flatMap(([k, v]) => v.map((x) => [k, x] as [HonorGroup, T]));
-  const n = Math.max(1, Math.min(pages, flat.length || 1)), per = Math.ceil(flat.length / n);
-  return Array.from({ length: n }, (_, i) => {
-    const out: [HonorGroup, T[]][] = [];
-    for (const [k, x] of flat.slice(i * per, (i + 1) * per)) { const last = out[out.length - 1]; if (last && last[0] === k) last[1].push(x); else out.push([k, [x]]); }
-    return out;
-  });
-}
-/** 저장용: pages 쪽으로 나눈 그림마다의 view(1쪽이면 honorView 와 같음) */
-export function honorViewPages(rows: QRow[], sem: number, period: string, cut: number, on: Record<HonorGroup, boolean>, real: boolean, pages: number): HonorView[] {
-  return honorSplit(honorGroups(rows, sem, period, cut, on), pages).map((g) => honorOut(g, real));
 }
