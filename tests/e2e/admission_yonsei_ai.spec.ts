@@ -119,6 +119,33 @@ test("성적 누락 안내(원본 보고서 머리 경고): AI 채점이 빈 학
   await page.setViewportSize({ width: 1360, height: 860 });
 });
 
+test("PR #132 검수 M-A 옮겨 온 옛 보고서: 열람 화면 종합 총평에 관리자 전용 구역·SYSTEM_DATA·이름 제목·마크다운 기호가 보이지 않음", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const cid = ((await call(request, "me")).centers as J[]).find((c) => c.workspace_id === WS).id;
+  S.G4 = (await call(request, "studentSave", { name: "가상옛보고라", center_id: cid, school_name: "가상중학교" })).id;
+  await call(request, "studentTrackSave", { student_id: S.G4, school_year: 2028 });
+  // 원본 backend_logic.js 645~684 모양(가상): 이름 제목 + 점수 요약 + 총평 + ADMIN_ONLY 구역 + SYSTEM_DATA
+  const old = "# 📄 가상옛학생 학생 외고·국제고 입학 대비 생기부 정밀 평가 보고서\n\n### 🎯 채점 결과 요약\n* **🔥 종합 생기부 평가 점수**: 160 점 / 160점 만점\n\n---\n"
+    + "\n---\n## 🏁 사정관 종합 총평\n가상 옛 총평 문장입니다.\n\n<!-- ADMIN_ONLY_START -->\n---\n## 🔍 관리자 전용: 가상 근거\n- **판정 결과**: 160 / 160 점\n> \"가상 관리자 문장\"\n\n"
+    + "<!-- ADMIN_ONLY_END -->\n\n---\n## ⚙️ SYSTEM_DATA (프론트엔드 연동용 JSON 파라미터)\n\n```json\n{\"가상비밀\": 1}\n```\n";
+  await db`insert into admission.diagnoses (student_id, engine, stage, total, tb_string, alert, extracted_json, report_md, legacy_key, created_by)
+    values (${S.G4}, 'foreign', 'ALL', 160, '미정-미정-미정-미정-미정-미정-미정-미정', false, ${db.json(basis("A"))}, ${old}, 'ysie-basis:가상e2e', 'migrate')`;
+  await open(page, "yai-vw@test.kr", `/#/${WS}/admission/${S.G4}`);
+  const card = page.getByLabel("종합 총평");
+  await expect(card).toContainText("가상 옛 총평 문장입니다.");
+  const text = await card.innerText();
+  for (const bad of ["ADMIN_ONLY", "SYSTEM_DATA", "가상옛학생", "관리자 전용", "가상 관리자 문장", "가상비밀", "#", "**", "```"]) expect(text, `종합 총평에 '${bad}' 없음`).not.toContain(bad);
+  mkdirSync(OUT, { recursive: true });
+  for (const [w, h] of [[1280, 800], [360, 780]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await expect.poll(async () => (await audit(page)).findings.map((x) => `${x.rule} ${x.sig} ${x.sample}`), { message: `옛 보고서 ${w}: 화면 기준 위반`, timeout: 5_000 }).toEqual([]);
+    await card.scrollIntoViewIfNeeded();
+    expect(await card.evaluate((el) => el.scrollWidth <= el.clientWidth), "총평 칸 가로 넘침 없음").toBe(true);
+    await page.mouse.move(1, 1); await card.screenshot({ path: `${OUT}/31_옛보고서_총평_${w}.png` });
+  }
+  await page.setViewportSize({ width: 1360, height: 860 });
+});
+
 test("L-5 AI 채점이 끝날 때: 고친 것 없으면 새 값으로 · 고친 것 있으면 그대로 + [불러오기] · L-1 멈춘 다시 채점 [다시 시작]은 확인 뒤 redo", async ({ page }) => {
   test.setTimeout(120_000);
   await open(page, "yai-ad@test.kr", `/#/${WS}/admission/${S.G1}`);

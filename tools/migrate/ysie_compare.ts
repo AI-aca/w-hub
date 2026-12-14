@@ -175,11 +175,14 @@ export async function compareYsie(sql: postgres.Sql | postgres.TransactionSql, d
     if (isHeld(`basis:${r.id}`)) continue;
     if (!g) { gone(tidL(r.link), w, "채점", "고아·범위 밖"); continue; }
     res.diags++;
-    const b = basisOf(r.details_raw, r.total_raw);
+    const b = basisOf(r.details_raw, r.total_raw, r.report);
     chk(w, "채점 학생", g.sid, sidOf.get(okOf(r.link) ?? ""));
     chk(w, "채점 160점 칸", [g.engine, g.total === null ? null : Number(g.total), g.tb_string, g.alert], ["foreign", b.total, b.tb_string, b.alert]);
     chk(w, "채점 근거·보고서", [g.extracted_json, await fp(g.report_md)], [b.details, await fp(r.report)]);
     if (b.score_differs) note("옛 표시 글과 다시 계산한 160점이 다름(목록 score_differs)");
+    // 성적 누락: 어느 방법으로 정했는지 수로 남김(근거 JSON 으로 다시 계산 / 근거가 없어 옛 보고서 경고 글로)
+    chk(w, "채점 성적 누락", g.missing_terms, b.missing);
+    note(`성적 누락 ${b.missing ? "있음" : "없음"} — ${b.missing_by === "details" ? "근거 JSON 으로 다시 계산" : "근거 없음 → 옛 보고서 경고 글"}`);
   }
   const mats = new Map((await sql`select legacy_key, workspace_id, kind, school_name, file_name, file_size::float8 as size, storage_bucket, storage_path
     from admission.materials where legacy_key like ${REF.mat + "%"}`).map((r) => [r.legacy_key as string, r]));

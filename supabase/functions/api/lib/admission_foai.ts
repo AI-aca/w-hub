@@ -21,7 +21,7 @@ import { fail, Fail } from "./util.ts";
 import { log } from "./audit.ts";
 import { errLog } from "./errlog.ts";
 import { aiKey, FO_AI, geminiJson, missingPrompts, type PromptKey, promptsOf } from "./admission_ai.ts";
-import { calculateRecordScore, foreignColumns, type ForeignRecord, scoreForeign, scoreText, SEMS } from "./admission_foreign.ts";
+import { calculateRecordScore, foreignColumns, type ForeignRecord, missingTerms, scoreForeign, scoreText, SEMS } from "./admission_foreign.ts";
 import { AREA } from "./admission_scope.ts";
 
 /** AI 채점에 꼭 있어야 하는 지시문(총평 fo_report 는 없으면 건너뜀) */
@@ -59,12 +59,8 @@ export function basisFromAi(raw: unknown): ForeignRecord {
   return out as ForeignRecord;
 }
 
-/** 성적 누락(원본 backend_logic.js 642~649 보고서 머리 경고): AI 가 보낸 영어·국어·사회 성적의 칸 이름에 2-1·2-2·3-1 중 하나라도 없으면 참.
- *  원본과 같게 칸 이름만 본다(값이 비었거나 A~E 밖이어도 칸 이름이 있으면 "있음"). 점수는 빈 학기를 채워 계산된다. 저장은 diagnoses.missing_terms */
-export function missingTerms(raw: unknown): boolean {
-  const o = obj(raw), keys = ["englishGrades", "koreanGrades", "socialGrades"].map((k) => Object.keys(obj(o[k])));
-  return ["2-1", "2-2", "3-1"].some((t) => keys.some((ks) => !ks.includes(t)));
-}
+/** 성적 누락 판정은 lib/admission_foreign.ts missingTerms 하나(옛 채점 옮기기 tools/migrate/jobs/ysie_derive.ts 도 같은 함수) */
+export { missingTerms };
 
 /** 작업 한 단계: AI 근거 뽑기 → 총평 → 서버 계산 → 저장. 같은 작업의 진단이 이미 있으면(끊겨서 다시 할 때) 새로 만들지 않는다 */
 export async function foScore(ws: string, t: { student_id: string; record_file_id: number }, jobId: string, by: string, until: number): Promise<Record<string, unknown>> {

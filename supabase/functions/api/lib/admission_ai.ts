@@ -141,7 +141,10 @@ export function readJson(text: string, cut?: boolean): unknown {
   return JSON.parse(cutJson(text));
 }
 
-const JSON_BAD = "AI 응답을 JSON으로 읽지 못했습니다.";
+/** AI 결과 글을 읽지 못했을 때 화면에 남는 글(PR #132 검수 L-B — 개발 낱말 없이, 몇 번 해 봤는지와 무엇을 하면 되는지).
+ *  작업공간 A(설정 없음)는 이 읽기를 다시 하지 않으므로(한 번) 횟수를 쓰지 않는다. 작업공간 B 는 두 번 해 본 뒤에만 '두 번' 글 */
+export const JSON_BAD = "AI 결과를 읽지 못했습니다. 잠시 뒤 다시 해 주세요.";
+export const JSON_BAD_TWICE = "AI 결과를 두 번 읽지 못했습니다. 잠시 뒤 [다시 시작]을 눌러 주세요.";
 /** 원본 gemini: JSON 으로 읽기. opt 가 있으면 그 설정으로 부르고, cutJson 이면 응답에서 JSON 부분만 잘라 읽는다.
  *  retryAll(작업공간 B)이면 원본 외고처럼 실패는 무엇이든(HTTP 오류 모두·빈 응답·연결 실패·JSON 읽기 실패) 한 번 더 — 모두 합쳐 최대 2번 */
 export async function geminiJson(k: AiKey, prompt: string, until?: number, opt?: AiOpt): Promise<{ data: unknown; model: string }> {
@@ -149,16 +152,17 @@ export async function geminiJson(k: AiKey, prompt: string, until?: number, opt?:
     const { text, model } = await geminiText(k, [{ text: prompt }], true, until, 0, opt);
     try { return { data: readJson(text, opt?.cutJson), model }; } catch { return fail(JSON_BAD, 502, "ai_failed"); }
   }
-  let last = "";
+  let last = "", tried = 0;
   for (let i = 0; i < 2; i++) {
     if (i > 0 && left(until) < 30_000) break; // 다시 하기는 남은 시간이 있을 때만(작업공간 A 와 같음)
+    tried++;
     let r: { text: string } | { err: string; soft: boolean };
     try { r = await textOnce(k, [{ text: prompt }], true, until, 0, opt); } catch (e) {
       if (e instanceof Fail && e.code === "ai_failed") { last = e.message; continue; } // 연결 실패도 다시(원본 'Fetch failed')
       throw e; // 시간 초과·시간 모자람은 다시 하지 않는다
     }
     if (!("text" in r)) { last = r.err; continue; }
-    try { return { data: readJson(r.text, opt.cutJson), model: k.model }; } catch { last = JSON_BAD; }
+    try { return { data: readJson(r.text, opt.cutJson), model: k.model }; } catch { last = tried === 2 ? JSON_BAD_TWICE : JSON_BAD; }
   }
   return fail(last || "AI 호출에 실패했습니다.", 502, "ai_failed");
 }

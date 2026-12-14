@@ -13,6 +13,8 @@ import { foreignColumns, scoreForeign, scoreText } from "../../supabase/function
 import { attFromAi, basisFromAi, missingTerms } from "../../supabase/functions/api/lib/admission_foai.ts";
 import { cutJson, FO_AI, geminiJson, readJson } from "../../supabase/functions/api/lib/admission_ai.ts";
 import { Fail } from "../../supabase/functions/api/lib/util.ts";
+import { cleanReport } from "../../supabase/functions/api/lib/admission_reporttext.ts";
+import { FO_REPORT } from "../../supabase/functions/api/areas/admission/foreign.ts";
 // deno-lint-ignore no-explicit-any
 const O: any = O0; // 원본은 타입 없는 JS
 // deno-lint-ignore no-explicit-any
@@ -148,8 +150,8 @@ Deno.test({ name: "작업공간 A 회귀: 설정 없이 부르면 요청 몸통�
   const r0 = await run(["brace"]);
   eq(AI.calls[0].body, { contents: [{ role: "user", parts: [{ text: "가상 A 지시문" }] }], generationConfig: { temperature: 0, responseMimeType: "application/json" } }, "A 요청 몸통(설정 더함 없음)");
   eq(r0.n, 1);
-  eq(await run(["ok"]), { err: "AI 응답을 JSON으로 읽지 못했습니다.", n: 1 }, "A 는 앞뒤 글을 자르지 않고, JSON 실패는 다시 부르지 않음");
-  eq(await run(["broken"]), { err: "AI 응답을 JSON으로 읽지 못했습니다.", n: 1 });
+  eq(await run(["ok"]), { err: "AI 결과를 읽지 못했습니다. 잠시 뒤 다시 해 주세요.", n: 1 }, "A 는 앞뒤 글을 자르지 않고, JSON 실패는 다시 부르지 않음(그래서 글에 횟수 없음 — 검수 L-B)");
+  eq(await run(["broken"]), { err: "AI 결과를 읽지 못했습니다. 잠시 뒤 다시 해 주세요.", n: 1 });
   eq(await run(["400", "brace"]), { err: "AI 오류: 가상 오류", n: 1 }, "A 는 400 이면 바로 실패");
   eq((await run(["5xx", "brace"])).n, 2, "A 는 5xx 면 한 번 더");
   eq(await run(["5xx", "5xx", "brace"]), { err: "AI 오류: 가상 오류", n: 2 });
@@ -166,10 +168,10 @@ Deno.test({ name: "4번 작업공간 B 다시 부르기(원본 494~561): 무엇�
     try { return { ok: (await geminiJson(K, "가상 B 지시문", undefined, FO_AI)).data, n: AI.calls.length }; } catch (e) { return { err: (e as Fail).message, n: AI.calls.length }; }
   };
   for (const first of ["broken", "400", "5xx", "429", "safety", "neterr"] as Say[]) eq(await run([first, "ok"]), { ok: AREA_OUT, n: 2 }, `첫 번째 ${first} → 두 번째 성공`);
-  eq(await run(["broken", "broken", "ok"]), { err: "AI 응답을 JSON으로 읽지 못했습니다.", n: 2 }, "두 번 다 깨짐 → 실패, 세 번째는 부르지 않음");
+  eq(await run(["broken", "broken", "ok"]), { err: "AI 결과를 두 번 읽지 못했습니다. 잠시 뒤 [다시 시작]을 눌러 주세요.", n: 2 }, "두 번 다 깨짐 → 실패(쉬운 말 — 검수 L-B), 세 번째는 부르지 않음");
   eq(await run(["400", "400", "ok"]), { err: "AI 오류: 가상 오류", n: 2 });
   eq(await run(["neterr", "neterr", "ok"]), { err: "AI 서버에 연결하지 못했습니다.", n: 2 });
-  eq(await run(["5xx", "broken", "ok"]), { err: "AI 응답을 JSON으로 읽지 못했습니다.", n: 2 }, "마지막 실패 까닭을 알림");
+  eq(await run(["5xx", "broken", "ok"]), { err: "AI 결과를 두 번 읽지 못했습니다. 잠시 뒤 [다시 시작]을 눌러 주세요.", n: 2 }, "마지막 실패 까닭을 알림");
   eq(AI.calls.map((c) => c.body.generationConfig.maxOutputTokens), [65536, 65536], "다시 부를 때도 같은 설정");
   AI.queue = [];
 }});
@@ -261,7 +263,7 @@ Deno.test({ name: "L-7 AI 5xx 두 번 → 실패(새 채점 없음) · 429 한 �
   eq([j3.status, AI.calls.map((c) => c.kind), await diagCount(F.main)], ["done", ["area", "area", "report"], n0 + 2], "깨진 JSON 한 번 → 다시 불러 성공");
   AI.calls = []; AI.queue = ["broken", "broken"];
   const j3b = await waitJob(ok200(await start(F.main, true)).job_id);
-  eq([j3b.status, j3b.error, AI.calls.length, await diagCount(F.main)], ["failed", "AI 응답을 JSON으로 읽지 못했습니다.", 2, n0 + 2], "두 번 다 깨짐 → 실패·새 채점 없음");
+  eq([j3b.status, j3b.error, AI.calls.length, await diagCount(F.main)], ["failed", "AI 결과를 두 번 읽지 못했습니다. 잠시 뒤 [다시 시작]을 눌러 주세요.", 2, n0 + 2], "두 번 다 깨짐 → 실패·새 채점 없음 · 화면 글에 개발 낱말 없음");
   AI.calls = []; AI.queue = ["400"];
   const j3c = await waitJob(ok200(await start(F.main, true)).job_id);
   eq([j3c.status, AI.calls.map((c) => c.kind), await diagCount(F.main)], ["done", ["area", "area", "report"], n0 + 3], "원본처럼 400 도 한 번 더");
@@ -298,6 +300,47 @@ Deno.test({ name: "L-4 지시문 없음 안내에 넣는 곳(입시 설정 › �
   eq([r.status, r.json.code], [409, "prompt_missing"]);
   eq(r.json.error, "AI 지시문이 아직 없습니다(영역 1). 원장님이 입시 › 입시 설정 › 기본 설정의 'AI 지시문 편집'에서 넣은 뒤 다시 해 주세요.");
   await setPrompt("area1", "가상 영역1 지시문 G");
+}});
+
+// ---- PR #132 검수 M-A: 옮겨 온 옛 보고서(원본 backend_logic.js 645~684 모양) — 이름 제목 + 경고 + 점수 요약 + 총평 + 관리자 전용 구역 + SYSTEM_DATA ----
+const OLD_OVERALL = "가상 옛 총평 첫 줄입니다.\n가상 옛 총평 둘째 줄.";
+const oldReport = (tail = true) => "# 📄 가상옛학생 학생 외고·국제고 입학 대비 생기부 정밀 평가 보고서\n\n"
+  + "> 🚨 **[주의] 생기부에 성적이 누락된 학기가 감지되어 대체 알고리즘(<표2> 기준)에 따라 점수를 산출하였습니다.**\n\n"
+  + "### 🎯 채점 결과 요약\n* **🔥 종합 생기부 평가 점수**: 158.8 점 (A-A-미정-미정) / 160점 만점\n\n---\n"
+  + "\n---\n## 🏁 사정관 종합 총평\n" + OLD_OVERALL + "\n\n"
+  + "<!-- ADMIN_ONLY_START -->\n---\n## 🔍 관리자 전용: 외고·국제고 채점 로직(영어/출결/동점자/학폭) 주요 근거\n\n"
+  + "### [항목 1] 영어 내신 성적\n- **판정 결과 및 획득 점수**: 160 / 160 점\n> \"가상 관리자 근거 문장\"\n- **사정관 상세 분석**: 가상 관리자 분석\n\n"
+  + (tail ? "<!-- ADMIN_ONLY_END -->\n\n---\n## ⚙️ SYSTEM_DATA (프론트엔드 연동용 JSON 파라미터)\n\n```json\n{\"가상비밀\": 1}\n```\n" : "");
+const LEAK = /ADMIN_ONLY|SYSTEM_DATA|가상옛학생|관리자 전용|가상 관리자|가상비밀|#|\*\*|```|<!--/;
+
+Deno.test({ name: "M-A 보고서 다듬기 함수: 원본 모양·깨진 구역 표시(START 만·END 만·뒤 --- 없음)·'##' 없는 SYSTEM_DATA 모두 안전 · 작업공간 A 기본값은 원본 두 식 그대로", ...opts, fn: () => {
+  const c = cleanReport(oldReport(), FO_REPORT);
+  ok(!LEAK.test(c), c);
+  ok(c.includes(OLD_OVERALL) && c.includes("🏁 사정관 종합 총평") && c.includes("🚨 [주의] 생기부에 성적이 누락된 학기가"), c);
+  for (const bad of [oldReport(false), "가상 총평\n<!-- ADMIN_ONLY_START -->\n가상 관리자 글", "가상 총평\n<!-- ADMIN_ONLY_START -->\n가상 관리자 글\n<!-- ADMIN_ONLY_END -->",
+    "가상 총평\n<!-- ADMIN_ONLY_END -->\n뒤 글", "가상 총평\nSYSTEM_DATA {\"가상비밀\":1}", "가상 총평\n<!-- ADMIN_ONLY_START --><!-- ADMIN_ONLY_START -->가상 관리자<!-- ADMIN_ONLY_END -->가상 관리자 글"]) {
+    const o = cleanReport(bad, FO_REPORT);
+    ok(!LEAK.test(o) && o.includes(bad.startsWith("#") ? "가상 옛 총평" : "가상 총평"), `${JSON.stringify(bad)} → ${JSON.stringify(o)}`);
+  }
+  eq(cleanReport("", FO_REPORT), "", "빈 글은 빈 글(화면은 총평 칸을 그리지 않음)");
+  // 작업공간 A(기본값) = 원본 openScoreDetailsModal 두 식 그대로(과학고 무작위 대조는 admission_scibasis_test)
+  const orig = (s: string) => s.replace(/##.*SYSTEM_DATA[\s\S]*/, "").trim().replace(/\n*<!-- ADMIN_ONLY_START -->[\s\S]*?<!-- ADMIN_ONLY_END -->\n*(?=-{3})/g, "\n");
+  for (const s of [oldReport(), oldReport(false), "가상\n<!-- ADMIN_ONLY_START -->\n가상"]) eq(cleanReport(s), orig(s));
+}});
+
+Deno.test({ name: "M-A 옮겨 온 옛 보고서: 열람·입력·관리 누구에게나 관리자 전용 구역·SYSTEM_DATA·이름 제목·마크다운 기호 없이 · DB 원문은 그대로", ...opts, fn: async () => {
+  const [d] = await sql`insert into admission.diagnoses (student_id, engine, stage, total, tb_string, alert, missing_terms, extracted_json, report_md, legacy_key, created_by)
+    values (${S.G1}, 'foreign', 'ALL', 158.8, 'A-A-미정-미정-미정-미정-미정-미정', false, true, ${sql.json({ englishGrades: { "2-1": "A" } })}, ${oldReport()}, 'ysie-basis:가상옛번호', 'migrate')
+    returning id::int as id`;
+  for (const tk of [T.vw, T.ed, T.ad]) {
+    const g = ok200(await Y(tk, "admForeignGet", { student_id: S.G1, diagnosis_id: d.id }));
+    ok(!LEAK.test(g.basis.report), g.basis.report);
+    ok(g.basis.report.includes(OLD_OVERALL), "총평 글은 남음");
+    eq(g.basis.missing_terms, true);
+  }
+  const [raw] = await sql`select report_md from admission.diagnoses where id = ${d.id}`;
+  eq(raw.report_md, oldReport(), "DB 원문은 바꾸지 않음(옛 자료 보존)");
+  await sql`delete from admission.diagnoses where id = ${d.id}`; // 이 시험이 넣은 가상 줄만
 }});
 
 Deno.test({ name: "정리 확인: 작업 줄·기록에 생기부 글·총평 없음", ...opts, fn: async () => {
