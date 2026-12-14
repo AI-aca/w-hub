@@ -155,7 +155,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
           : html`<span class="note">영재학교·과학고 입시에 등록되지 않았습니다.</span>`}
         ${o.admin ? html`<form style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px" @submit=${add}>
             <input name="school_year" type="number" min="2000" max="2100" placeholder="입시 학년도 예: 2028" aria-label="영재학교·과학고 입시 학년도" style="width:170px">
-            <select class="sel" name="adm_work" aria-label="입시 구분" style="margin:0">
+            <select class="sel" name="adm_work" aria-label="입시 구분" style="margin:0;width:auto">
               <option value="manage" ?selected=${o.work !== "record"}>입시 관리(생기부 + 자소서·면접·합불·링크)</option>
               <option value="record" ?selected=${o.work === "record"}>생기부 분석만</option></select>
             <button class="btn sm" type="submit" ?disabled=${o.busy}>입시 등록</button>
