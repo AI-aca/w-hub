@@ -11,6 +11,7 @@ import type { App } from "../../shell/app";
 import { L, label, type Row, sch } from "./state";
 import { classCounts, compareForeign, foTarget, scoreText } from "./fowords";
 import { iqCols } from "./iqlist";
+import { asgOpenFor } from "./assignments";
 
 /** 지원학교 칸: 정했으면 이름, 아니면 빨간 '미지정'(원본) */
 export const targetCell = (r: { target_school: string }): TemplateResult | string =>
@@ -79,7 +80,7 @@ function asgCell(app: App, r: Row): TemplateResult {
   const a = asgOf(r);
   if (!a) return html`<span class="note">-</span>`;
   if (!a.generated) return html`<span class="note" title="그 학년도 공통과제가 아직 없습니다(입시 설정 › 공통과제)">미생성</span>`;
-  return one(html`<a class="btn sm" href=${href(app.ws, "admission", r.student_id, "interview", String(r.track_id))} @click=${(e: Event) => e.stopPropagation()}>답 보기</a>
+  return one(html`<a class="btn sm" href=${href(app.ws, "admission", r.student_id, "interview", String(r.track_id))} @click=${(e: Event) => { e.stopPropagation(); asgOpenFor(r.track_id); }}>답 보기</a>
     <span class="note">${a.answered}/${a.total}</span>`);
 }
 /** 예상질문 칸에서 센터·수학/과학 담당을 빼고 학급·담당 1칸·공통과제를 더한다 */
@@ -92,7 +93,7 @@ export function foIqCols(app: App): Col<Row>[] {
     { key: "asg", label: "공통과제", value: (r) => (asgOf(r)?.generated ? asgOf(r)!.answered : -1), cell: (r) => asgCell(app, r) },
     ...base.slice(at)];
 }
-/** [과제·면접] 숫자 칸 앞에 붙는 공통과제 칸: 답한 학생 수 */
+/** [면접] 보기 숫자 칸 앞에 붙는 공통과제 칸: 답한 학생 수 */
 export const asgAnswered = (all: Row[]): number => all.filter((r) => (asgOf(r)?.answered ?? 0) > 0).length;
 
 /** 목록 위 안내(작업공간 B) — 보기마다 무엇을 보는지와 등록하는 곳 */

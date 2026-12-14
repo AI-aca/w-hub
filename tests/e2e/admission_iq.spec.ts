@@ -87,10 +87,10 @@ test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·관리·소라
 
 test("예상질문 보기(열람): 원본 칸 · 미생성/답변 확인 · 줄을 누르면 예상질문 탭", async ({ page }) => {
   await open(page, "iq-vw@test.kr");
-  await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "예상질문" }).click();
+  await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "면접", exact: true }).click();
   // 제목 = 화면 이름(학생 현황), 표 보기는 제목 옆 칩(화면_기준 3장 3번)
   await expect(page.getByRole("heading", { name: "학생 현황" })).toBeVisible();
-  await expect(page.locator(".head .chip.info").first()).toHaveText("예상질문");
+  await expect(page.locator(".head .chip.info").first()).toHaveText("면접");
   await expect(page.locator(".content table.t thead th")).toHaveText(["입시 학년도", "센터", "학생 이름", "현재 학교", "지원학교", "수학/과학 담당", "생기부 기반 연습", "자소서 기반 연습"]);
   await expect(page.getByLabel("예상질문 현황").locator(".kpi .k")).toHaveText(["전체 학생", "생기부 기반 있음", "자소서 기반 있음", "둘 다 미생성", "학생 답 있음"]);
   const a = row(page, "가상질갑");
@@ -178,7 +178,7 @@ test("전체 초기화(관리): 지울 질문·답 개수를 보이는 확인 �
   await expect(page.getByText("아직 만든 자소서 기반 예상질문이 없습니다")).toBeVisible();
   expect((await db`select count(*)::int as n from admission.interview_answers where track_id = ${S.tA}`)[0].n).toBe(0);
   await page.locator(".head .crumb").getByRole("link", { name: "학생 현황" }).click(); // 머리 오른쪽 [← 학생 목록]은 없앰(미리 훑기 ⑤) — 경로로
-  await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "예상질문" }).click();
+  await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "면접", exact: true }).click();
   await expect(row(page, "가상질갑").locator("td").nth(7)).toContainText("미생성");
 });
 

@@ -85,14 +85,16 @@ async function saveSettings(app: App): Promise<void> {
 export const asgReload = (app: App): void => { A.msg = ""; void loadSettings(app, A.year); };
 
 // ── ② 선생님 읽기 카드 ───────────────────────────────────────────────────────
-const T = { tid: 0, data: null as Answers | null, err: "" };
+const T = { tid: 0, data: null as Answers | null, err: "", openTid: 0 };
+/** 목록 공통과제 칸 [답 보기]로 들어오면 이 학생의 '공통과제 답' 카드를 펼친 채 연다(누르는 횟수 줄이기, 품질 E4) */
+export const asgOpenFor = (tid: number): void => { T.openTid = tid; };
 export function asgTeacherCard(app: App, tid: number): TemplateResult {
   if (T.tid !== tid) {
     Object.assign(T, { tid, data: null, err: "" });
     void api<Answers>("admAsgAnswers", { track_id: tid }).then((d) => { T.data = d; }, (e) => { T.err = errMsg(e); }).then(() => app.redraw());
   }
   const d = T.data;
-  return html`<details class="card noprint" style="margin-bottom:12px" aria-label="공통과제 답"><summary class="ch" style="cursor:pointer"><h3>공통과제 답</h3>
+  return html`<details class="card noprint" style="margin-bottom:12px" aria-label="공통과제 답" ?open=${T.openTid === tid}><summary class="ch" style="cursor:pointer"><h3>공통과제 답</h3>
       <span class="note">${T.err ? T.err : !d ? "불러오는 중…" : !d.generated ? `${d.school_year}학년도 공통과제 미생성` : `${d.items.filter((x) => x.answer.trim()).length}/${d.items.length}개 답함 · 눌러서 펼치기`}</span></summary>
     ${d?.generated ? html`<div class="cb" style="display:grid;gap:10px">${d.items.map((x) => html`<div><b>${x.label}</b>
       <div class="note" style="white-space:pre-wrap;margin:4px 0">${x.content}</div>

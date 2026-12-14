@@ -1,7 +1,7 @@
 // 입시 › 학생 한 명 › [생기부 채점] 탭(작업공간 B, 외고·국제고)의 '생기부 PDF' 카드. 7단계 PR 7-D.
 //   원본(옛 외고 사이트 bb17e28): 생활기록부 목록의 [생기부 보기](10분 서명 주소)·[업로드] · 관리자 [AI 채점](파싱 → evaluateStudentRecord) · 파싱 원문.
 //   W-HUB: 올리기 = 입력 이상(작업공간 A 와 같은 흐름 upload.ts, 학기 고르기 없음) → 서버가 글자로 바꾸기까지.
-//     [원본 보기] = 열람 이상(10분 주소 새 창) · [파싱 원문 보기]·[AI 자동 채점] = 관리.
+//     [원본 보기] = 열람 이상(10분 주소 새 창) · [바꾼 글자 보기]·[AI 자동 채점] = 관리(이름은 작업공간 A 와 같음, 품질 E2).
 //     AI 자동 채점은 서버 작업 한 단계(admDiagStart → 진행은 jobCard): AI 가 뽑은 성적·출결로 서버가 160점을 계산해 채점 이력에 새 줄로 남긴다.
 //     같은 파일을 다시 채점하면 AI 요금이 한 번 더 들어 확인 창을 거친다(서버도 redo 없이는 막음).
 //   주 단추(.btn.pri)는 머리의 [채점 저장] 하나 — 여기 단추는 모두 보통 단추.
@@ -24,7 +24,7 @@ export function foRecordCard(app: App, sid: string): TemplateResult {
   return html`${D.job ? jobCard(app) : nothing}<div class="card" style="margin-bottom:12px" aria-label="생기부 PDF"><div class="ch"><h3>생기부 PDF</h3>
       <span class="note">원본은 비공개 저장소에 있고, 보기 주소는 10분 동안만 열립니다.</span><div class="sp"></div>
       ${editor && !D.up.open && !busy ? html`<button class="btn sm" ?disabled=${!d.ai} title=${d.ai ? "" : "AI 키가 없어 쓸 수 없습니다"}
-        @click=${() => { D.up.open = true; app.redraw(); }}>생기부 PDF 올리기</button>` : nothing}</div>
+        @click=${() => { D.up.open = true; app.redraw(); }}>생기부 PDF 업로드</button>` : nothing}</div>
     <div class="cb">
       ${d.ai ? nothing : html`<div class="note">AI 키가 아직 없어 업로드·AI 자동 채점을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.</div>`}
       ${D.up.open ? uploadCard(app, sid) : nothing}
@@ -37,7 +37,7 @@ export function foRecordCard(app: App, sid: string): TemplateResult {
           ${admin && f.has_text ? html`<button class="btn sm" ?disabled=${busy || !d.ai} @click=${() => aiScore(app, f)}>${f.diagnosed ? "다시 AI 채점" : "AI 자동 채점"}</button>` : nothing}
           ${editor && !f.has_text && f.has_file ? html`<button class="btn sm" ?disabled=${busy || !d.ai} @click=${() => reparse(app, f)}>글자로 다시 바꾸기</button>` : nothing}
           ${f.has_file ? html`<button class="btn sm" @click=${() => openOriginal(f)}>원본 보기</button>` : html`<span class="note">원본 PDF 없음</span>`}
-          ${admin && f.has_text ? html`<button class="btn sm" @click=${() => showText(f, "파싱 원문")}>파싱 원문 보기</button>` : nothing}
+          ${admin && f.has_text ? html`<button class="btn sm" @click=${() => showText(f)}>바꾼 글자 보기</button>` : nothing}
         </td></tr>`) : html`<tr><td colspan="5" class="empty">업로드한 생기부가 없습니다.</td></tr>`}
       </tbody></table></div>
     </div></div>`;

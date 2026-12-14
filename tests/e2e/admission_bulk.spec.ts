@@ -144,7 +144,7 @@ test("일괄 업로드(입력): 파일명으로 학생 연결 → 두 명씩 업
   await expect(rows.nth(1)).toContainText("확인 필요");
   await expect(rows.nth(1)).toContainText("이름 불일치 또는 확인 불가(등록: 가상나)");
   await expect(rows.nth(2)).toContainText("건너뜀");
-  await expect(page.getByLabel("업로드 진행 로그")).toContainText("가상가 업로드·변환 완료");
+  await expect(page.getByLabel("업로드 진행 로그")).toContainText("가상가 업로드·글자로 바꾸기 완료");
   await clean(page, "일괄 업로드 끝");
   await shot(page, "02_일괄업로드_확인필요", true);
   await rows.nth(1).getByRole("button", { name: "맞음, 그대로 사용" }).click();

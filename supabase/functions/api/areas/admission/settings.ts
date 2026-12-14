@@ -14,7 +14,7 @@ import { FOREIGN_ONLY_KEYS, PROMPT_AREA, PROMPT_KEYS, type PromptKey } from "../
 
 /** 지시문 이름(원본 viewSettings 의 PN 그대로). fo_report = 작업공간 B AI 자동 채점의 종합 총평(7-D) */
 export const PROMPT_NAME: Record<PromptKey, string> = {
-  pdf: "PDF 변환", common: "공통 지침", area1: "영역1 학업역량(1~12)", area2: "영역2 진로적합성(13~18)", area3: "영역3 인성(19~30)", gate: "내신 관문 추출", advice: "처방(조언) 생성", ex_keep: "합격 사례 문장 거르기",
+  pdf: "글자로 바꾸기", common: "공통 지침", area1: "영역1 학업역량(1~12)", area2: "영역2 진로적합성(13~18)", area3: "영역3 인성(19~30)", gate: "내신 관문 추출", advice: "처방(조언) 생성", ex_keep: "합격 사례 문장 거르기",
   essay_help: "자소서 AI 도움받기", essay_check: "자소서 항목별 체크리스트", iq_ps: "예상질문 생성(자소서 기반)", iq_record: "예상질문 생성(생기부 기반)",
   fo_report: "AI 채점 종합 총평(외고·국제고)",
 };

@@ -78,7 +78,7 @@ export function bulkMain(app: App): TemplateResult {
   if (admin && !G.loaded && !G.err) void loadPending().catch((e) => { G.err = errMsg(e); }).then(() => app.redraw());
   return html`${head({ title: "생기부 일괄 업로드·진단" })}
     <div class="content">
-      <p class="note" style="margin:0 0 10px">등록된 학생의 생기부 PDF를 여러 개 한꺼번에 업로드합니다(① 업로드는 PDF 텍스트 변환까지만). ${admin
+      <p class="note" style="margin:0 0 10px">등록된 학생의 생기부 PDF를 여러 개 한꺼번에 업로드합니다(① 업로드는 글자로 바꾸기까지만). ${admin
         ? "진단은 같은 화면 아래 ② 에서 학생을 골라 실행합니다." : "진단은 관리 권한이 있는 선생님이 합니다."}</p>
       <h2 style="font-size:14px;margin:4px 0 8px">① 생기부 업로드</h2>
       ${upCard(app)}
@@ -113,7 +113,7 @@ function upCard(app: App): TemplateResult {
   const t = targets(), dup = B.items.some(dupOf);
   const sum = ready ? `파일 ${B.items.length}개 · 업로드 대상 ${t.length}명` + (dup ? " · 같은 학생에 연결된 파일이 있어 먼저 정리해 주세요" : "")
     : `업로드 완료 ${c("done")} · 실패 ${c("fail")} · 확인 필요 ${c("mis")} · 건너뜀 ${c("skip")} · 진행 중 ${c("upl") + c("par")} / 전체 ${B.items.length}`;
-  const ST: Record<UpState, [string, string, string?]> = { wait: ["wait", "대기"], upl: ["run", "진행 중", "업로드"], par: ["run", "진행 중", "PDF 변환"], done: ["done", "완료"], fail: ["fail", "실패"], mis: ["warn", "확인 필요"], skip: ["skip", "건너뜀"] };
+  const ST: Record<UpState, [string, string, string?]> = { wait: ["wait", "대기"], upl: ["run", "진행 중", "업로드"], par: ["run", "진행 중", "글자로 바꾸기"], done: ["done", "완료"], fail: ["fail", "실패"], mis: ["warn", "확인 필요"], skip: ["skip", "건너뜀"] };
   return html`<div class="card" aria-label="생기부 일괄 업로드"><div class="cb">
     <div class="callout al-in" role="note"><b>학기가 같은 파일끼리만 한 번에 업로드해 주세요.</b> 학기가 다르면 나눠서 여러 번 업로드합니다. 진행 중에는 이 창을 닫지 마세요.</div>
     <div class="form" style="grid-template-columns:repeat(auto-fit,minmax(240px,1fr))">
@@ -166,11 +166,11 @@ async function upOne(it: UpItem): Promise<void> {
       }, s.name + " 업로드", B.logs);
       it.rfId = r.record_file_id;
       // again = 앞 등록의 응답만 끊겨 다시 보낸 경우(서버가 이미 등록된 파일·작업을 알려 줌, PR #53 검수 낮음 3)
-      addLog(B.logs, r.again ? `${s.name} 이미 업로드된 파일 → 이어서 진행` : `${s.name} 업로드 완료 → PDF 변환 시작`, "o");
+      addLog(B.logs, r.again ? `${s.name} 이미 업로드된 파일 → 이어서 진행` : `${s.name} 업로드 완료 → 글자로 바꾸기 시작`, "o");
       it.state = "par"; flow.redraw();
       if (r.job_id) {
         const j = await waitJob(r.job_id, () => {});
-        if (j.status !== "done") throw new Error(j.error || j.message || "PDF 변환에 실패했습니다.");
+        if (j.status !== "done") throw new Error(j.error || j.message || "글자로 바꾸지 못했습니다.");
       } else if (!r.has_text) await parseAgain(it.rfId);
     } else {
       // 다시 하기: 파일은 이미 올렸고 글자 바꾸기가 멈춘 경우 → 바꾸기만 다시(이미 바뀌어 있으면 바로 확인)
@@ -181,7 +181,7 @@ async function upOne(it: UpItem): Promise<void> {
     const bad = [...(ck.name_ok ? [] : [`이름 불일치 또는 확인 불가(등록: ${s.name})`]), ...(ck.school_ok ? [] : [`학교 불일치 또는 확인 불가(등록: ${sch(s.school)})`])];
     tEnd(it);
     if (bad.length) { it.state = "mis"; it.msg = bad.join(" / "); addLog(B.logs, `${s.name} 확인 필요(파일은 보관됨): ${it.msg}`, "w"); return; }
-    it.state = "done"; it.msg = "진단 대기 → 아래 ② 진단에서 고르기"; addLog(B.logs, `${s.name} 업로드·변환 완료`, "o");
+    it.state = "done"; it.msg = "진단 대기 → 아래 ② 진단에서 고르기"; addLog(B.logs, `${s.name} 업로드·글자로 바꾸기 완료`, "o");
   } catch (e) { it.state = "fail"; it.msg = errMsg(e); tEnd(it); addLog(B.logs, `${s.name} 실패: ${it.msg}`, "x"); }
 }
 /** 글자 바꾸기만 다시(이미 바뀌어 있으면 할 일 없음) */
@@ -189,7 +189,7 @@ async function parseAgain(rfId: number): Promise<void> {
   try {
     const r = await api<{ job_id: string }>("admDiagStart", { record_file_id: rfId, diagnose: false });
     const j = await waitJob(r.job_id, () => {});
-    if (j.status !== "done") throw new Error(j.error || j.message || "PDF 변환에 실패했습니다.");
+    if (j.status !== "done") throw new Error(j.error || j.message || "글자로 바꾸지 못했습니다.");
   } catch (e) { if (!(e instanceof ApiError && e.code === "already_text")) throw e; }
 }
 function upSkip(it: UpItem): void { it.state = "skip"; it.stopped = true; it.msg = "중지됨 — 시작하지 않음"; tEnd(it); addLog(B.logs, `${stu(it.sid)?.shown ?? it.file.name} 건너뜀(중지됨)`, "w"); }
@@ -239,7 +239,7 @@ function diagCard(app: App): TemplateResult {
           <td style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title=${i.file_name}>${i.file_name}</td><td class="note" style="white-space:nowrap">${ymd(i.uploaded_at)}</td>
           <td style="white-space:nowrap">${m ? sb(m[0], m[1], s?.state === "run" ? s.step : undefined) : sb("wait", "대기")}</td><td style="white-space:nowrap">${fmtDur(elapsed(s))}</td>
           <td style="font-size:13px;white-space:nowrap">${s?.did ? html`<a href=${href(app.ws, "admission", i.student_id, "report", String(s.did), "parent")}>결과 열기</a>` : s?.msg ?? ""}</td></tr>`;
-      }) : html`<tr><td colspan="9" class="note" style="padding:16px">진단할 생기부가 없습니다. 위 ①에서 업로드·변환이 끝난 학생이 여기에 나타납니다. (이미 진단된 학생을 다시 진단하려면 학생 화면의 [다시 진단])</td></tr>`}</tbody></table></div>
+      }) : html`<tr><td colspan="9" class="note" style="padding:16px">진단할 생기부가 없습니다. 위 ①에서 업로드·글자로 바꾸기가 끝난 학생이 여기에 나타납니다. (이미 진단된 학생을 다시 진단하려면 학생 화면의 [다시 진단])</td></tr>`}</tbody></table></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">
       <button class=${upFocus() ? "btn" : "btn pri"} ?disabled=${!selN || run} @click=${async () => { if (await ask("일괄 진단", `선택한 ${selN}명을 진단합니다. 시작할까요?`)) void diagStart(); }}>선택한 ${selN}명 진단</button>
       <button class="btn" ?disabled=${run || !Object.values(G.st).some((x) => x.state === "fail" || x.stopped)} @click=${() => { Object.entries(G.st).forEach(([id, x]) => { if (x.state === "fail" || x.stopped) G.sel.add(Number(id)); }); void diagStart(); }}>실패·중지된 것 다시 진단</button>
@@ -255,7 +255,7 @@ function diagInfo() {
   const e = Object.entries(G.st);
   return { run: e.filter(([, x]) => x.state === "run").map(([id]) => n(id)), wait: e.filter(([, x]) => x.state === "wait").length, done: e.filter(([, x]) => x.state === "done").length };
 }
-const STEP_SHORT: Record<string, string> = { extract: "채점", advice: "조언 생성", parse: "PDF 변환" };
+const STEP_SHORT: Record<string, string> = { extract: "채점", advice: "조언 생성", parse: "글자로 바꾸기" };
 const stepOf = (j: Job) => { const plan = (j.result?.plan ?? []) as string[]; return STEP_SHORT[plan[j.step] ?? ""] ?? ""; };
 
 async function follow(i: Pend, jobId: string): Promise<void> {

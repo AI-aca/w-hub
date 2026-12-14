@@ -124,7 +124,7 @@ test("① 업로드(관리): 파일명에서 합격자 이름 → 고치기 → 
   expect(seen.filter((x) => x === "PUT").length).toBe(2);
   expect(seen.filter((x) => x.startsWith("add")).sort()).toEqual(["add 가상갑 gifted_doc", "add 가상을 gifted_doc"]);
   await expect(page.getByLabel("업로드 로그")).toContainText("학교명을 찾지 못했습니다(④에서 넣기)");
-  await expect(page.getByLabel("업로드 로그")).toContainText("업로드·변환 완료: 가상갑 가상중 영재학교 서류 합격");
+  await expect(page.getByLabel("업로드 로그")).toContainText("업로드·글자로 바꾸기 완료: 가상갑 가상중 영재학교 서류 합격");
   await shot(page, "02_업로드_끝");
   await end.getByRole("button", { name: "확인" }).click();
   await expect(card.locator("tbody tr")).toHaveCount(0);
@@ -294,8 +294,8 @@ test("④ 글자 바꾸기가 중간에 멈춘 파일(작업 없이 '변환 중'
   try {
     await open(page, "ex-ad@test.kr", "/#/weiz/admission/exemplars");
     const row = page.getByLabel("보관된 원본 PDF").locator("tbody tr").filter({ hasText: "가상멈춤" });
-    await expect(row).toContainText("변환이 중간에 멈췄습니다");
-    await expect(row).not.toContainText("글자 변환 중");
+    await expect(row).toContainText("글자로 바꾸기가 중간에 멈췄습니다");
+    await expect(row).not.toContainText("글자로 바꾸는 중");
     await expect(row.getByRole("button", { name: "글자로 다시 바꾸기" })).toBeEnabled();
   } finally { await db`delete from admission.exemplar_files where id = ${r.id}`; }
 });
