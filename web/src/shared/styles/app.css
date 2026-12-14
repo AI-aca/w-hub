@@ -685,11 +685,11 @@ table.g.st .stc{min-height:24px}
 .note small{font-size:var(--fs-xs)}
 /* 왼쪽 화면 목록(shell/layout.ts screenNav): 내신 10개·실전특강 12개도 1366×768 에서 굴리지 않고 다 보이게 줄 간격을 조금 줄인다.
    묶음은 반쯤 감은 눈으로도 몇 개인지 세어져야 한다(화면_기준 3장 2번): 묶음 사이 선은 센 줄 색(--brand-line)으로 왼쪽 목록 폭 끝까지,
-   선 위 12px·아래 16px(묶음 안 줄 사이 0 보다 분명히 크게), 묶음 이름은 11px 굵은 흐린 남색(--grp-ink, 흰 바탕 5.53:1) · 아이콘 없음 · 누를 수 없음 · 줄 아이콘보다 왼쪽에서 시작.
+   선 위 12px·아래 16px(묶음 안 줄 사이 0 보다 분명히 크게), 묶음 이름은 12px 굵은 흐린 남색(--grp-ink, 흰 바탕 5.53:1) · 아이콘 없음 · 누를 수 없음 · 줄 아이콘보다 왼쪽에서 시작.
    위 칸(고르기·새로 만들기)과 아래 칸(설정·사용 안내)은 센 선 + 옅은 바탕으로 가운데 목록과 떨어져 보인다 */
 .side .s2.tight{padding:var(--sp-1) var(--sp-2) var(--sp-2)}
 .side .s2.tight .item{padding:var(--sp-dense) var(--sp-2)}
-.side .s2.tight .grp{font-size:var(--fs-xs);font-weight:700;letter-spacing:.6px;color:var(--grp-ink);margin:var(--sp-3) calc(var(--sp-2) * -1) 0;padding:var(--sp-4) var(--sp-2) var(--sp-1);border-top:1px solid var(--brand-line);cursor:default;user-select:none}
+.side .s2.tight .grp{font-size:var(--fs-s);font-weight:700;letter-spacing:.6px;color:var(--grp-ink);margin:var(--sp-3) calc(var(--sp-2) * -1) 0;padding:var(--sp-4) var(--sp-2) var(--sp-1);border-top:1px solid var(--brand-line);cursor:default;user-select:none}
 .side .s2.tight .grp:first-child{border-top:0;margin-top:0;padding-top:var(--sp-2)}
 .side .s1.mtop{border-bottom:1px solid var(--brand-line);background:var(--bg)}
 .side .snav .s3{border-top:1px solid var(--brand-line);background:var(--bg)}
