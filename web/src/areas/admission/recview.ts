@@ -17,10 +17,10 @@ export async function openOriginal(f: FileRow): Promise<void> {
   } catch (e) { w?.close(); toast(errMsg(e), "bad"); }
 }
 
-/** 글자로 바꾼 생기부 보기(관리). what = 창 제목 앞말(작업공간 B 는 원본 이름대로 '파싱 원문') */
-export async function showText(f: FileRow, what = "바꾼 글자"): Promise<void> {
+/** 글자로 바꾼 생기부 보기(관리) — 작업공간 A·B 같은 이름 [바꾼 글자 보기] · 창 제목 '바꾼 글자 — 파일 이름'(품질 E2: 옛 외고 이름 '파싱 원문'은 쓰지 않음) */
+export async function showText(f: FileRow): Promise<void> {
   try {
     const r = await api<{ text: string; file_name: string }>("admRecordText", { record_file_id: f.id });
-    openDialog(`${what} — ${r.file_name}`, () => html`<div class="db"><pre style="white-space:pre-wrap;font-size:13px;line-height:1.5;font-family:inherit;max-height:70vh;overflow:auto;margin:0">${r.text}</pre></div>`);
+    openDialog(`바꾼 글자 — ${r.file_name}`, () => html`<div class="db"><pre style="white-space:pre-wrap;font-size:13px;line-height:1.5;font-family:inherit;max-height:70vh;overflow:auto;margin:0">${r.text}</pre></div>`);
   } catch (e) { toast(errMsg(e), "bad"); }
 }

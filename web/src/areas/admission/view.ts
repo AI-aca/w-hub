@@ -189,7 +189,7 @@ function listMain(app: App, only = ""): TemplateResult {
   const sci = L.view === "sci", es = L.view === "essay", iq = L.view === "iq";
   if (es && (EL.ws !== app.ws || EL.done !== L.withDone || EL.seen !== E.loads || !EL.data) && !EL.loading && !EL.err) { EL.seen = E.loads; void loadEssayList(app, L.withDone); }
   if (iq && (IL.ws !== app.ws || IL.done !== L.withDone || IL.seen !== Q.loads || !IL.data) && !IL.loading && !IL.err) { IL.seen = Q.loads; void loadIqList(app, L.withDone); }
-  // 작업공간 B(외고·국제고, 7단계): 칸·숫자·안내가 다르다(foreign_list.ts·foreign_pass.ts). [과제·면접] 보기는 공통과제 상태도 받는다
+  // 작업공간 B(외고·국제고, 7단계): 칸·숫자·안내가 다르다(foreign_list.ts·foreign_pass.ts). [면접] 보기는 공통과제 상태도 받는다
   const fo = isFo(app.ws);
   if (fo && iq && (AL.ws !== app.ws || AL.seen !== Q.loads || !AL.data) && !AL.loading && !AL.err) { AL.seen = Q.loads; void loadAsgList(app); }
   const cols: Col<Row>[] = iq ? (fo ? foIqCols(app) : iqCols(app)) : es ? essayCols(app) : sci ? (fo ? foSciCols(app) : sciCols(app)) : fo ? foDiagCols(all) : [
@@ -205,9 +205,9 @@ function listMain(app: App, only = ""): TemplateResult {
     { key: "d", label: "진단일", value: (r) => r.last?.created_at ?? null, cell: (r) => (r.last ? nw(ymd(r.last.created_at)) : html`<span class="note">미진단</span>`) },
   ];
   const what = L.year ? `입시 ${L.year}학년도` : L.withDone ? "전체 학년도(끝낸 학생 포함)" : "관리 중 전체";
-  const views = html`<div class="seg" role="tablist" aria-label="표 보기">${([["diag", fo ? "생기부" : "생기부 진단"], ["sci", "합격·링크"], ["essay", "자소서"], ["iq", fo ? "과제·면접" : "예상질문"]] as const).map(([v, l]) =>
+  const views = html`<div class="seg" role="tablist" aria-label="표 보기">${([["diag", "생기부"], ["sci", "합격·링크"], ["essay", "자소서"], ["iq", "면접"]] as const).map(([v, l]) =>
     html`<button role="tab" aria-selected=${L.view === v ? "true" : "false"} class=${L.view === v ? "on" : ""} @click=${() => { L.view = v; L.tbl.sort = ""; EL.err = ""; IL.err = ""; AL.err = ""; app.redraw(); }}>${l}</button>`)}</div>`;
-  return html`${head({ title: only || "학생 현황", chips: html`${only ? nothing : html`<span class="chip info">${iq ? (fo ? "과제·면접" : "예상질문") : es ? "자소서" : sci ? "합격·링크" : fo ? "생기부" : "생기부 진단"}</span>`}<span class="chip info">${what}</span><span class="chip">${list.length}명</span>`, cond: cond(app),
+  return html`${head({ title: only || "학생 현황", chips: html`${only ? nothing : html`<span class="chip info">${iq ? "면접" : es ? "자소서" : sci ? "합격·링크" : "생기부"}</span>`}<span class="chip info">${what}</span><span class="chip">${list.length}명</span>`, cond: cond(app),
     // 합격·링크 보기: 합불은 고르면 바로 저장 — 머리 오른쪽 공용 저장 표시(화면_기준 4-5)
     save: sci ? passSave() : undefined,
     // 새 학생 여러 명을 한 번에(학생 › 학생 등록 › 여러 명, 입시 등록까지 함께 — 원본 생기부분석 '학생 등록(여러 명)')

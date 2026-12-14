@@ -9,7 +9,7 @@ import type { Col } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
 import { centersOf } from "../../shell/app";
 import { label, type Row, sch } from "./state";
-import type { IqKind } from "./iqstate";
+import { type IqKind, openKind } from "./iqstate";
 
 interface IqRowL { track_id: number; sets: Partial<Record<IqKind, { count: number; at: string }>> | null; answered: Partial<Record<IqKind, number>> | null; running: string[] | null }
 export const IL = { ws: "", done: false, seen: -1, data: null as Map<number, IqRowL> | null, loading: false, err: "" };
@@ -31,7 +31,7 @@ function cell(app: App, r: Row, k: IqKind): TemplateResult {
   const x = of(r), s = x?.sets?.[k], run = x?.running?.includes(k === "ps" ? "iq_ps" : "iq_record");
   const go = href(app.ws, "admission", r.student_id, "interview", String(r.track_id));
   return html`<span style="display:inline-flex;gap:4px;align-items:center;white-space:nowrap">
-    ${s ? html`<a class="btn sm" href=${go} @click=${(e: Event) => e.stopPropagation()}>답변 확인</a><span class="note">${s.count}문항 · 답 ${x?.answered?.[k] ?? 0}</span>` : html`<span class="note">미생성</span>`}
+    ${s ? html`<a class="btn sm" href=${go} @click=${(e: Event) => { e.stopPropagation(); openKind(r.track_id, k); }}>답변 확인</a><span class="note">${s.count}문항 · 답 ${x?.answered?.[k] ?? 0}</span>` : html`<span class="note">미생성</span>`}
     ${run ? html`<span class="chip info">만드는 중</span>` : nothing}</span>`;
 }
 

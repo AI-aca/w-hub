@@ -27,6 +27,8 @@ export const Q = {
   loads: 0,
   /** 보고 있는 종류 · 고른 질문(제목) */
   kind: "ps" as IqKind, sel: "",
+  /** 목록 [답변 확인]이 고른 종류 — 그 학생을 새로 열 때 이 종류로 연다(누르는 횟수 줄이기, 품질 E4) */
+  want: "" as "" | IqKind,
   /** 돌고 있는 만들기 작업(종류마다 하나) */
   jobs: {} as Partial<Record<IqKind, { id: string; msg: string; stop: () => void }>>,
 };
@@ -36,17 +38,23 @@ export const answerOf = (k: IqKind, title: string): IqAns | undefined => Q.data?
 export const annotsOf = (k: IqKind, title: string): IqAnnot[] => (Q.data?.annotations ?? []).filter((a) => a.kind === k && a.question_title === title);
 /** 지금 질문 묶음 중 학생이 답을 쓴 질문 수(빈 답 제외) */
 export const answered = (k: IqKind): number => (setOf(k)?.questions ?? []).filter((q) => (answerOf(k, q.title)?.answer ?? "").trim()).length;
+/** 목록의 [답변 확인]: 누른 칸의 종류(생기부 기반·자소서 기반)로 바로 연다. 이미 연 학생이면 바로 바꾸고, 아니면 불러올 때 쓴다 */
+export function openKind(tid: number, k: IqKind): void {
+  if (Q.tid === tid) Object.assign(Q, { kind: k, sel: "" });
+  else Q.want = k;
+}
 export const open = (): boolean => Q.data?.track_status === "active" && Q.data?.student_status === "active";
 
 export async function load(app: App, tid: number): Promise<void> {
   Q.loading = true;
   try {
     const d = await api<IqResp>("admIqGet", { track_id: tid });
-    if (Q.tid !== tid) { stopAll(); Object.assign(Q, { sel: "", kind: "ps" }); }
+    if (Q.tid !== tid) { stopAll(); Object.assign(Q, { sel: "", kind: Q.want || "ps", want: "" }); }
     Q.tid = tid; Q.data = d; Q.err = ""; Q.loads++;
     for (const j of d.jobs) if (!Q.jobs[j.kind]) watch(app, j.kind, j.id);
   } catch (e) {
     if (Q.tid !== tid) { stopAll(); Object.assign(Q, { tid, data: null, sel: "" }); }
+    Q.want = ""; // 못 불러왔으면 고른 종류도 버린다(다음에 다른 학생을 열 때 남지 않게, PR #143 검수 낮음 2)
     Q.err = errMsg(e);
   }
   Q.loading = false;

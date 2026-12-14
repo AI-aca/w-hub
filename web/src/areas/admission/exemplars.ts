@@ -93,7 +93,7 @@ function pick(files: File[]): void {
 }
 function upCard(): TemplateResult {
   const run = X.upPhase === "run", ready = X.upPhase === "ready";
-  const ST: Record<UpState, [string, string, string?]> = { wait: ["wait", "대기"], upl: ["run", "진행 중", "업로드"], par: ["run", "진행 중", "글자 변환"], done: ["done", "완료"], fail: ["fail", "실패"], skip: ["skip", "건너뜀"] };
+  const ST: Record<UpState, [string, string, string?]> = { wait: ["wait", "대기"], upl: ["run", "진행 중", "업로드"], par: ["run", "진행 중", "글자로 바꾸기"], done: ["done", "완료"], fail: ["fail", "실패"], skip: ["skip", "건너뜀"] };
   const go = async () => {
     X.err = "";
     if (!X.outcome) { X.err = "합격 구분을 먼저 고르세요."; flow.redraw(); return; }
@@ -105,7 +105,7 @@ function upCard(): TemplateResult {
     void upStart(list);
   };
   return html`<div class="card" style="margin-bottom:14px" aria-label="합격자 생기부 업로드"><div class="cb">
-    <h2 style="font-size:14px;margin:0 0 10px">① 합격자 생기부 업로드 (PDF 변환까지만 진행)</h2>
+    <h2 style="font-size:14px;margin:0 0 10px">① 합격자 생기부 업로드 (글자로 바꾸기까지만 진행)</h2>
     <div class="callout al-in" role="note"><b>합격 구분이 같은 파일끼리만 한 번에 업로드해 주세요.</b> 구분이 다르면(예: 과학고 서류 합격 / 최종 합격) 나눠서 여러 번 업로드합니다. 진행 중에는 이 창을 닫지 마세요.</div>
     <div class="form" style="grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))">
       <label class="fld"><span>합격 구분 *</span>
@@ -148,17 +148,17 @@ async function upOne(u: UpIt, tag: string): Promise<void> {
       return await api<{ file_id: number; job_id: string | null; again?: boolean }>("admExAdd", { path: u.path, outcome: X.outcome, person: u.person, school: "" });
     }, tag + " 업로드", X.logsU);
     u.fileId = r.file_id; u.state = "par"; flow.redraw();
-    addLog(X.logsU, r.again ? `${tag} 이미 업로드된 파일 → 이어서 진행` : `${tag} 원본 PDF 저장 완료 · 글자 변환 시작 (몇 분 걸릴 수 있습니다)`);
+    addLog(X.logsU, r.again ? `${tag} 이미 업로드된 파일 → 이어서 진행` : `${tag} 원본 PDF 저장 완료 · 글자로 바꾸기 시작 (몇 분 걸릴 수 있습니다)`);
     void loadFiles().catch(() => {});
     if (r.job_id) {
       const j = await waitJob(r.job_id, () => {}, "admExJobGet");
-      if (j.status !== "done") throw new Error(j.error || j.message || "글자 변환에 실패했습니다.");
+      if (j.status !== "done") throw new Error(j.error || j.message || "글자로 바꾸지 못했습니다.");
     }
     await loadFiles();
     const f = X.files.find((x) => x.id === u.fileId);
     tEnd(u); u.state = "done";
     if (f && !f.school_name) { u.msg = "학교명을 찾지 못했습니다 — ④에서 [이름·학교 고치기]로 넣어 주세요"; addLog(X.logsU, `${tag} 학교명을 찾지 못했습니다(④에서 넣기)`, "w"); }
-    addLog(X.logsU, `${tag} 업로드·변환 완료${f ? `: ${nameOf(f)}` : ""} → ② 추출할 파일 고르기에서 추출하세요`, "o");
+    addLog(X.logsU, `${tag} 업로드·글자로 바꾸기 완료${f ? `: ${nameOf(f)}` : ""} → ② 추출할 파일 고르기에서 추출하세요`, "o");
   } catch (e) { tEnd(u); u.state = "fail"; u.msg = errMsg(e); addLog(X.logsU, `${tag} 실패: ${u.msg}`, "x"); }
 }
 async function upStart(list: UpIt[]): Promise<void> {
@@ -201,7 +201,7 @@ function extractCard(): TemplateResult {
     <div class="tbox" style="margin-top:10px"><table class="t" style="font-size:14px"><thead><tr><th></th><th style="text-align:left">파일명</th><th style="text-align:left">구분</th><th style="text-align:left">업로드한 날</th><th style="text-align:left">상태</th><th style="text-align:left">경과</th></tr></thead>
       <tbody>${rows.length ? rows.map((f) => {
         const s = X.st[f.id], m = s ? PS[s.state] : null;
-        const stc = m ? sb(m[0], m[1], s?.state === "ext" ? m[2] : s?.msg) : f.job_id ? sb("run", "진행 중", f.job_kind === "ex_parse" ? "글자 변환" : "추출") : didExtract(f) ? sb("done", "완료", `사례 ${f.cases}건`) : sb("wait", "대기");
+        const stc = m ? sb(m[0], m[1], s?.state === "ext" ? m[2] : s?.msg) : f.job_id ? sb("run", "진행 중", f.job_kind === "ex_parse" ? "글자로 바꾸기" : "추출") : didExtract(f) ? sb("done", "완료", `사례 ${f.cases}건`) : sb("wait", "대기");
         return html`<tr><td style="width:34px"><input type="checkbox" aria-label=${`${nameOf(f)} 고르기`} .checked=${X.sel.has(f.id)} ?disabled=${run || !canPick(f) || s?.state === "ext" || !!f.job_id}
             @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) X.sel.add(f.id); else X.sel.delete(f.id); flow.redraw(); }}></td>
           <td style="font-size:13px">${nameOf(f)}${parseNote(f)}</td><td class="note">${OUT_KO[f.outcome] ?? "-"}</td><td class="note" style="white-space:nowrap">${ymd(f.created_at)}</td>
@@ -215,9 +215,9 @@ function extractCard(): TemplateResult {
     ${logBox(X.logsX, "추출 로그", "추출 로그")}
   </div></div>`;
 }
-const parseNote = (f: ExFile) => (parseStuck(f) ? html`<br><span class="note" style="color:var(--bad)">변환이 중간에 멈췄습니다 — ④에서 [글자로 다시 바꾸기]</span>`
-  : f.parse_status === "parsing" ? html`<br><span class="note" style="color:var(--warn)">글자 변환 중…</span>`
-  : f.parse_status === "failed" ? html`<br><span class="note" style="color:var(--bad)">변환 실패 — ④에서 [글자로 다시 바꾸기]</span>`
+const parseNote = (f: ExFile) => (parseStuck(f) ? html`<br><span class="note" style="color:var(--bad)">글자로 바꾸기가 중간에 멈췄습니다 — ④에서 [글자로 다시 바꾸기]</span>`
+  : f.parse_status === "parsing" ? html`<br><span class="note" style="color:var(--warn)">글자로 바꾸는 중…</span>`
+  : f.parse_status === "failed" ? html`<br><span class="note" style="color:var(--bad)">글자로 바꾸기 실패 — ④에서 [글자로 다시 바꾸기]</span>`
   : f.parse_status === "done" && f.chars < 200 ? html`<br><span class="note" style="color:var(--bad)">바꾼 글자가 너무 짧음(200자 미만)</span>` : nothing);
 function xInfo() {
   const n = (id: string) => nameOf(X.files.find((f) => f.id === Number(id)) ?? { display_name: id, school_name: "", outcome: "" } as ExFile);
