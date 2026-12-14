@@ -81,7 +81,7 @@ Deno.test({ name: "입력 줄 제약: 구분·유형·세부 구분·금액·학
     [{ sub: "zz" }, /check/], [{ kind: "move" }, /check/], [{ course: "weekend" }, /check/],
     [{ kind: "pre", sub: null, amount: 1000 }, /entries_pre_amount/], [{ pre_closed: true }, /entries_pre_closed/],
     [{ amount: -1 }, /check/], [{ amount: 10000001 }, /check/], [{ grade: 0 }, /check/], [{ grade: 7 }, /check/],
-    [{ student_name: "" }, /check/], [{ student_name: "   " }, /check/], [{ student_name: "가".repeat(41) }, /check/],
+    [{ student_name: "" }, /check/], [{ student_name: "   " }, /check/], [{ student_name: " 가상학생 " }, /entries_name_trim/], [{ student_name: "가상학생 " }, /entries_name_trim/], [{ student_name: "가".repeat(41) }, /check/],
     [{ school_name: "가".repeat(41) }, /check/], [{ class_name: "가".repeat(61) }, /check/], [{ memo: "가".repeat(301) }, /check/],
     [{ day: "1999-12-31" }, /check/], [{ ver: 0 }, /check/], [{ workspace_id: "nowhere" }, /foreign key/],
   ];
@@ -97,6 +97,7 @@ Deno.test({ name: "학생 잇기: 같은 작업공간 학생만, 학생을 지�
   const [e] = await ins({ student_id: b.id, student_name: "가상잇기" });
   const [e2] = await ins({});
   await rejects(sql`update daily.entries set student_id = ${a.id} where id = ${e2.id}`, /다른 작업공간의 학생/);
+  await rejects(sql`update daily.entries set workspace_id = 'weiz' where id = ${e.id}`, /다른 작업공간의 학생/); // 검수 #4: 줄의 작업공간을 바꿔도 막힘
   await sql`update daily.entries set memo = '다른 칸 고침' where id = ${e.id}`; // 잇기를 안 바꾸는 저장은 검사하지 않음
   await sql`delete from people.students where id = ${b.id}`;
   const [after] = await sql`select student_id, student_name from daily.entries where id = ${e.id}`;
@@ -105,19 +106,51 @@ Deno.test({ name: "학생 잇기: 같은 작업공간 학생만, 학생을 지�
   await sql`delete from people.students where id = ${a.id}`;
 }});
 
-Deno.test({ name: "가등록 → 등록 잇기: 등록(in) 줄만, 가등록 줄만 가리킴, 한 가등록에 하나, 다른 작업공간 줄 못 가리킴, 이어진 가등록은 지울 수 없음", ...opts, fn: async () => {
+Deno.test({ name: "가등록 → 등록 잇기: 등록(in) 줄만, 가등록 줄만 가리킴, 살아 있는 등록 줄은 하나, 다른 작업공간 줄 못 가리킴, 이어진 가등록은 지울 수 없음", ...opts, fn: async () => {
   await sql`delete from daily.entries`;
   const [p] = await ins({ kind: "pre", sub: null, day: "2030-03-02" });
   const [x] = await ins({ kind: "diag", sub: null, course: null });
   const [pw] = await sql`insert into daily.entries (workspace_id, day, kind, course, student_name) values ('weiz', '2030-03-02', 'pre', 'regular', '가상') returning id`;
   const [n] = await ins({ day: "2030-03-07", pre_id: p.id });
-  await rejects(ins({ pre_id: p.id }), /unique/); // 한 가등록은 한 등록으로만
+  await rejects(ins({ pre_id: p.id }), /entries_pre_live_idx/); // 한 가등록에 살아 있는 등록 줄은 하나
   await rejects(ins({ pre_id: x.id }), /가등록 줄만/);
-  await rejects(ins({ kind: "out", sub: "quit", pre_id: p.id }), /entries_pre_link|unique/);
-  await rejects(ins({ pre_id: pw.id }), /foreign key/); // 다른 작업공간 가등록
+  await rejects(ins({ kind: "out", sub: "quit", pre_id: p.id }), /entries_pre_link|entries_pre_live_idx/);
+  await rejects(ins({ pre_id: pw.id }), /foreign key|가등록 줄만/); // 다른 작업공간 가등록
   await rejects(sql`delete from daily.entries where id = ${p.id}`, /foreign key/);
-  await sql`update daily.entries set deleted_at = now() where id = ${p.id}`; // 지우기는 표시로(되살리기 가능)
   await sql`update daily.entries set pre_id = null where id = ${n.id}`;
+  await sql`delete from daily.entries`;
+}});
+
+Deno.test({ name: "검수 #1: 지운 등록 줄은 잇기를 붙잡지 않음 — 다시 바꾸기 됨, 되살릴 때 살아 있는 등록 줄이 있으면 막힘", ...opts, fn: async () => {
+  await sql`delete from daily.entries`;
+  const [p] = await ins({ kind: "pre", sub: null });
+  const [n1] = await ins({ day: "2030-03-07", pre_id: p.id });
+  await sql`update daily.entries set deleted_at = now() where id = ${n1.id}`;
+  const [n2] = await ins({ day: "2030-03-08", pre_id: p.id }); // 지운 줄이 있어도 다시 이음
+  await rejects(sql`update daily.entries set deleted_at = null where id = ${n1.id}`, /entries_pre_live_idx/); // 되살리면 둘 → 막힘
+  await sql`update daily.entries set deleted_at = now() where id = ${n2.id}`;
+  await sql`update daily.entries set deleted_at = null where id = ${n1.id}`; // 살아 있는 것이 없으면 되살림 됨
+  eq((await sql`select count(*)::int as n from daily.entries where pre_id = ${p.id} and deleted_at is null`)[0].n, 1);
+  await sql`update daily.entries set pre_id = null`;
+  await sql`delete from daily.entries`;
+}});
+
+Deno.test({ name: "검수 #2·#7: 이어진 가등록 줄은 구분 바꾸기·오지 않음 막힘, 지운·오지 않음 가등록에는 잇기·되살리기 막힘", ...opts, fn: async () => {
+  await sql`delete from daily.entries`;
+  const [p] = await ins({ kind: "pre", sub: null });
+  const [n] = await ins({ day: "2030-03-07", pre_id: p.id });
+  await rejects(sql`update daily.entries set kind = 'in', sub = 'new' where id = ${p.id}`, /이어진 가등록/); // #2
+  await rejects(sql`update daily.entries set pre_closed = true where id = ${p.id}`, /이어진 가등록/); // #7
+  await sql`update daily.entries set deleted_at = now() where id = ${n.id}`; // 등록 줄을 지우면 이제 이어진 것이 아님
+  await sql`update daily.entries set pre_closed = true where id = ${p.id}`;
+  await rejects(sql`update daily.entries set deleted_at = null where id = ${n.id}`, /가등록 줄만/); // 오지 않음 가등록에 되살려 잇기 막힘
+  await rejects(ins({ pre_id: p.id }), /가등록 줄만/); // 오지 않음 가등록에 새로 잇기 막힘
+  await sql`update daily.entries set pre_closed = false, deleted_at = now() where id = ${p.id}`;
+  await rejects(ins({ pre_id: p.id }), /가등록 줄만/); // 지운 가등록에 잇기 막힘
+  await sql`update daily.entries set deleted_at = null where id = ${p.id}`;
+  const [q] = await ins({ kind: "pre", sub: null });
+  await sql`update daily.entries set kind = 'in', sub = 'new', pre_closed = false where id = ${q.id}`; // 잇기 없는 가등록은 구분을 바꿀 수 있음
+  await sql`update daily.entries set pre_id = null`;
   await sql`delete from daily.entries`;
 }});
 
