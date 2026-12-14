@@ -12,7 +12,8 @@ import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
 import { serveHomepage } from "./fake_homepage.ts";
 
-const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8094);
+import { testPort } from "../local/ports.mjs";
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8094);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 Deno.env.set("SUPABASE_DB_URL", DB_URL);
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
@@ -23,7 +24,7 @@ Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
 const jwks = serveJwks(JWKS_PORT);
 // [홈페이지로 보내기](항목 99) 대조 계정이 200 을 받도록 가짜 수신 서버(센터 짝은 준비에서 이 센터 번호로)
 const HP_SECRET = "access-test-homepage-secret-0123456789abcdef";
-const homepage = serveHomepage(Number(Deno.env.get("WHUB_TEST_HOMEPAGE_PORT") ?? 8093), HP_SECRET);
+const homepage = serveHomepage(testPort("WHUB_TEST_HOMEPAGE_PORT", 8093), HP_SECRET);
 Deno.env.set("WHUB_HOMEPAGE_INGEST_URL", homepage.url);
 Deno.env.set("WHUB_HOMEPAGE_INGEST_SECRET", HP_SECRET);
 const { handle } = await import("../../supabase/functions/api/handler.ts");
