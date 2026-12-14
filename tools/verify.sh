@@ -8,6 +8,12 @@ ROOT="$PWD"
 SHOTS="${SHOTS_DIR:-$ROOT/test-results/shots}"
 WIN=""; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) WIN=1; export PGHOST="${PGHOST:-localhost}" ;; esac
 SERVE_PID=""; STAGE=""
+# Windows 에서는 npx deno(node_modules/.bin/deno.cmd)가 하위 폴더에서 "지정된 경로를 찾을 수 없습니다"로 실패한다(%~dp0 문제) → deno.exe 를 바로 부른다.
+if [ -n "$WIN" ]; then DENO=("$ROOT/node_modules/deno/deno.exe"); else DENO=(npx deno); fi
+# 포트는 환경 변수로 바꿀 수 있다(같은 PC 의 다른 시험과 겹치지 않게): 화면 시험 서버 E2E_API_PORT(기본 8000), DB 는 PGPORT·SUPABASE_DB_URL.
+API_PORT="${E2E_API_PORT:-8000}"
+# --light: DB·브라우저 없이 타입·구조 검사·배포 도구 시험만(CI 의 가벼운 검사 check 작업이 이것을 부른다).
+LIGHT=""; [ "${1:-}" = --light ] && LIGHT=1
 
 archive() {
   local rc=$? branch sha dir
@@ -29,92 +35,97 @@ archive() {
 trap archive EXIT
 
 echo "== 1. 타입 검사"; npm run -s typecheck
-(cd supabase/functions/api && npx deno check index.ts && npx deno lint -q)
+(cd supabase/functions/api && "${DENO[@]}" check index.ts && "${DENO[@]}" lint -q)
+(cd tools/live-check && "${DENO[@]}" check admission.ts && "${DENO[@]}" lint -q)
 echo "== 2. 구조 검사"; node tools/arch-check.mjs --self && node tools/arch-check.mjs && node tools/ui-check.mjs --self && node tools/ui-check.mjs
+echo "== 2-2. 배포 도구 단위 시험(가짜 CLI, 실서버 접근 없음)"; node tools/deploy_test.mjs
+if [ -n "$LIGHT" ]; then echo "== 가벼운 검사 통과(--light: 서버·옮기기·화면 시험은 하지 않음)"; exit 0; fi
 echo "== 3. 서버 시험"
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q api_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q api_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q admin_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q admin_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q config_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q config_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q class_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q class_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q class_golden_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q class_golden_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q class_screen_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q class_screen_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q weekly_test.ts weekly_eval_test.ts weekly_alerts_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q weekly_test.ts weekly_eval_test.ts weekly_alerts_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q weekly_report_test.ts weekly_admit_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q weekly_report_test.ts weekly_admit_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q student_tracks_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q student_tracks_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q student_records_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q student_records_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q area_multi_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q area_multi_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q home_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q home_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q names_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q names_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q mock_calc_test.ts mock_test.ts mock_import_test.ts mock_screen_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q mock_calc_test.ts mock_test.ts mock_import_test.ts mock_screen_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q naesin_calc_test.ts naesin_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q naesin_calc_test.ts naesin_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q naesin_order_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q naesin_order_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q naesin_input_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q naesin_input_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q naesin_result_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q naesin_result_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q analysis_test.ts paper_server_compare_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q analysis_test.ts paper_server_compare_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q naesin_screen_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q naesin_screen_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q naesin_access_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q naesin_access_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q homepage_push_lib_test.ts homepage_push_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q homepage_push_lib_test.ts homepage_push_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q admission_schema_test.ts admission_calc_test.ts admission_essay_test.ts admission_api_test.ts admission_report_test.ts admission_bulk_test.ts admission_exemplar_test.ts admission_sci_test.ts admission_psedit_test.ts admission_scibasis_test.ts admission_iq_test.ts admission_student_test.ts admission_foreign_calc_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q admission_schema_test.ts admission_calc_test.ts admission_essay_test.ts admission_api_test.ts admission_report_test.ts admission_bulk_test.ts admission_exemplar_test.ts admission_sci_test.ts admission_psedit_test.ts admission_scibasis_test.ts admission_iq_test.ts admission_student_test.ts admission_foreign_calc_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q admission_yonsei_test.ts admission_yonsei_ops_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q admission_yonsei_test.ts admission_yonsei_ops_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q daily_schema_test.ts daily_calc_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q daily_schema_test.ts daily_calc_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q daily_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q daily_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q daily_access_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q daily_access_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q daily_race_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q daily_race_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/server && "${DENO[@]}" test -A -q live_check_test.ts)
 echo "== 3-2. 옮겨 오기 시험"
-(cd tools/migrate && npx deno check run.ts record_compare.ts record_files_copy.ts sci_compare.ts ysie_compare.ts && npx deno lint -q)
+(cd tools/migrate && "${DENO[@]}" check run.ts record_compare.ts record_files_copy.ts sci_compare.ts ysie_compare.ts && "${DENO[@]}" lint -q)
 bash tests/local/db_reset.sh
-(cd tests/migrate && npx deno test -A -q mock_users_test.ts)
+(cd tests/migrate && "${DENO[@]}" test -A -q mock_users_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/migrate && npx deno test -A -q weiz2028_test.ts)
+(cd tests/migrate && "${DENO[@]}" test -A -q weiz2028_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/migrate && npx deno test -A -q center_match_test.ts)
+(cd tests/migrate && "${DENO[@]}" test -A -q center_match_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/migrate && npx deno test -A -q mock_exams_test.ts)
+(cd tests/migrate && "${DENO[@]}" test -A -q mock_exams_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/migrate && npx deno test -A -q mock_exams_cli_test.ts)
+(cd tests/migrate && "${DENO[@]}" test -A -q mock_exams_cli_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/migrate && npx deno test -A -q naesin_test.ts)
+(cd tests/migrate && "${DENO[@]}" test -A -q naesin_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/migrate && npx deno test -A -q record_test.ts)
+(cd tests/migrate && "${DENO[@]}" test -A -q record_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/migrate && npx deno test -A -q sci_test.ts)
+(cd tests/migrate && "${DENO[@]}" test -A -q sci_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/migrate && npx deno test -A -q ysie_test.ts)
+(cd tests/migrate && "${DENO[@]}" test -A -q ysie_test.ts)
 echo "== 4. 화면 시험"
 # 지난 실행이 남긴 서버가 있으면 옛 코드로 시험하게 되므로 멈춘다.
-if curl -s -o /dev/null -m 2 localhost:8000/api; then echo "8000 포트에 이미 서버가 켜져 있습니다(지난 시험이 남긴 것일 수 있음). 끄고 다시 실행하세요." >&2; exit 1; fi
+if curl -s -o /dev/null -m 2 localhost:$API_PORT/api; then echo "$API_PORT 포트에 이미 서버가 켜져 있습니다(지난 시험이 남긴 것일 수 있음). 끄고 다시 실행하세요." >&2; exit 1; fi
 bash tests/local/db_reset.sh
-(cd tests/local && exec npx deno run -A serve.ts) > "${TMPDIR:-/tmp}/whub-serve.log" 2>&1 &
+(cd tests/local && exec "${DENO[@]}" run -A serve.ts) > "${TMPDIR:-/tmp}/whub-serve.log" 2>&1 &
 SERVE_PID=$!
-for i in $(seq 1 30); do curl -sf -X POST localhost:8000/api -d '{"action":"config"}' >/dev/null && break; sleep 1; done
+for i in $(seq 1 30); do curl -sf -X POST localhost:$API_PORT/api -d '{"action":"config"}' >/dev/null && break; sleep 1; done
 STAGE=e2e
 mkdir -p "$SHOTS"; find "$SHOTS" -maxdepth 1 -name "*.png" -delete
 SHOTS_DIR="$SHOTS" npx playwright test -c tests/e2e/playwright.config.ts

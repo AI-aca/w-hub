@@ -1,4 +1,10 @@
-# 검사(타입·서버 시험·화면 시험) → 통과하면 GitHub Pages 배포
+# 가벼운 검사(check) → 전체 시험(test) → 화면 만들기(build-pages) → GitHub Pages 올리기(deploy)
+# 네 작업 모두 원장님 PC 실행기(whub-pc, Windows · Git Bash)에서 돈다. GitHub 가 빌려주는 실행기는 쓰지 않는다(비공개 저장소 무료 몫이 막혀도 돌게).
+#   - check: push(main·redesign)·PR 마다. DB·브라우저 없이 몇 분 안에 끝난다.
+#   - test: 전체 시험(tools/verify.sh 와 같은 목록). 손으로 시작(workflow_dispatch)하거나 main push 일 때만. 한 번에 하나만.
+#   - build-pages·deploy: main 의 push·workflow_dispatch 에서만, test 뒤에.
+# 실행기 켜고 끄기: C:\dev\actions-runner-whub\start-runner.cmd · stop-runner.cmd (꺼져 있으면 작업이 '대기'로 남는다).
+# 보안: 이 실행기는 비공개 저장소 전용이라 바깥 사람의 PR 이 이 PC 에서 돌 일은 없다. 저장소를 공개로 바꾸면 남의 PR 코드가 이 PC 에서 돌 수 있으니, 그 전에 실행기를 떼야 한다.
 name: 검사 및 배포
 
 on:
@@ -6,8 +12,13 @@ on:
     branches: [main, redesign]
   pull_request:
   workflow_dispatch:
+    inputs:
+      pages_build_only:
+        description: "화면 만들기(올리기 직전 묶음)까지만 하고 실제 올리기(deploy)는 하지 않음. main 이 아닌 가지에서도 화면 만들기를 시험할 때."
+        type: boolean
+        default: false
 
-# 기본은 읽기만. 화면 올리기 권한(pages·id-token)은 main 에서만 도는 build-pages·deploy 작업에만 준다.
+# 기본은 읽기만. 화면 올리기 권한(pages·id-token)은 build-pages·deploy 작업에만 준다.
 permissions:
   contents: read
 
@@ -19,91 +30,56 @@ concurrency:
         || (github.ref == 'refs/heads/main' && 'pages' || format('branch-{0}', github.ref_name)) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# 모든 단계는 Git Bash 로 돈다(Windows 실행기의 기본 셸은 PowerShell 이라 꼭 적는다).
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports: ["5433:5432"]
-        options: >-
-          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
-      PGHOST: localhost
-      PGPORT: "5433"
-      PGUSER: postgres
+  # 가벼운 검사: 타입 검사 · 구조 검사(위반 표본 포함) · 화면 기준 검사 · 배포 도구 단위 시험. DB·브라우저를 쓰지 않는다.
+  check:
+    runs-on: [self-hosted, whub-pc]
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - name: 타입 검사
+      - name: 준비(Git Bash 확인 · 임시 폴더 · node_modules 복사, 내려받기 없음)
+        run: bash tools/ci-pc-prep.sh
+      - name: 가벼운 검사(tools/verify.sh --light)
+        run: bash tools/verify.sh --light
+
+  # 전체 시험: 서버 · 옮겨 오기 · 화면 시험 전부(tools/verify.sh). 일꾼이 PR 마다 PC 에서 이미 돌리므로 PR 에서는 자동으로 돌지 않는다.
+  test:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    needs: check
+    runs-on: [self-hosted, whub-pc]
+    timeout-minutes: 120
+    # 같은 PC 에서 전체 시험이 겹치면 포트가 부딪혀 흔들린다 → 저장소 전체에서 한 번에 하나만(기다리게 하고 취소하지 않음).
+    concurrency:
+      group: whub-pc-full-test
+      cancel-in-progress: false
+    # 다른 일꾼의 시험(기본 5433·8000·8099·8098·5199)과 겹치지 않는 이 작업 전용 포트. 시험 DB 는 이 작업이 새로 만들어 끝나면 끈다.
+    env:
+      PGHOST: localhost
+      PGPORT: "5497"
+      PGUSER: postgres
+      SUPABASE_DB_URL: postgres://postgres@localhost:5497/postgres
+      E2E_API_PORT: "8190"
+      E2E_SIGN_PORT: "8191"
+      E2E_JWKS_PORT: "8192"
+      E2E_WEB_PORT: "5297"
+      WHUB_NO_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: 준비(Git Bash 확인 · 임시 폴더 · node_modules 복사, 내려받기 없음)
+        run: bash tools/ci-pc-prep.sh
+      - name: 포트 확인(이미 쓰는 곳이 있으면 남의 DB·서버에 붙지 않고 멈춤)
         run: |
-          npm run typecheck
-          npx deno check supabase/functions/api/index.ts
-          (cd supabase/functions/api && npx deno lint)
-          (cd tools/live-check && npx deno check admission.ts && npx deno lint)
-      - name: 구조 검사(위반 표본 포함)
-        run: npm run check
-      - name: 배포 도구 단위 시험(가짜 CLI, 실서버 접근 없음)
-        run: node tools/deploy_test.mjs
-      - name: 시험 DB 준비
-        run: psql -q -v ON_ERROR_STOP=1 -c "create role anon nologin; create role authenticated nologin;"
-      - name: 서버 시험
-        env: { PGHOST: localhost }
-        run: |
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A api_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A admin_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A config_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_golden_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A class_screen_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A weekly_test.ts weekly_eval_test.ts weekly_alerts_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A weekly_report_test.ts weekly_admit_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A student_tracks_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A student_records_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A area_multi_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A home_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A names_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A mock_calc_test.ts mock_test.ts mock_import_test.ts mock_screen_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A naesin_calc_test.ts naesin_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A naesin_order_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A naesin_input_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A naesin_result_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A analysis_test.ts paper_server_compare_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A naesin_screen_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A naesin_access_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A homepage_push_lib_test.ts homepage_push_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A admission_schema_test.ts admission_calc_test.ts admission_essay_test.ts admission_api_test.ts admission_report_test.ts admission_bulk_test.ts admission_exemplar_test.ts admission_sci_test.ts admission_psedit_test.ts admission_scibasis_test.ts admission_iq_test.ts admission_student_test.ts admission_foreign_calc_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A admission_yonsei_test.ts admission_yonsei_ops_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A daily_schema_test.ts daily_calc_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A daily_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A daily_access_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A daily_race_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/server && npx deno test -A live_check_test.ts)
-      - name: 옮겨 오기 시험
-        env: { PGHOST: localhost }
-        run: |
-          (cd tools/migrate && npx deno check run.ts record_compare.ts record_files_copy.ts sci_compare.ts ysie_compare.ts && npx deno lint)
-          bash tests/local/db_reset.sh && (cd tests/migrate && npx deno test -A mock_users_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/migrate && npx deno test -A weiz2028_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/migrate && npx deno test -A center_match_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/migrate && npx deno test -A mock_exams_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/migrate && npx deno test -A mock_exams_cli_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/migrate && npx deno test -A naesin_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/migrate && npx deno test -A record_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/migrate && npx deno test -A sci_test.ts)
-          bash tests/local/db_reset.sh && (cd tests/migrate && npx deno test -A ysie_test.ts)
-      - name: 화면 시험
-        env: { PGHOST: localhost }
-        run: |
-          bash tests/local/db_reset.sh
-          npx playwright install --with-deps chromium
-          (cd tests/local && nohup npx deno run -A serve.ts > /tmp/serve.log 2>&1 &)
-          for i in $(seq 1 30); do curl -sf -X POST localhost:8000/api -d '{"action":"config"}' && break; sleep 1; done
-          SHOTS_DIR=$PWD/test-results/shots npm run test:e2e
+          busy=$(netstat -ano -p tcp | grep LISTENING | grep -E ":($PGPORT|$E2E_API_PORT|$E2E_SIGN_PORT|$E2E_JWKS_PORT|$E2E_WEB_PORT) " || true)
+          if [ -n "$busy" ]; then echo "::error::이 작업의 포트를 다른 프로그램이 쓰고 있습니다."; echo "$busy"; exit 1; fi
+      - name: 시험 DB 켜기(이 작업 전용 포트·자료 폴더, 작업 임시 폴더 안)
+        run: WHUB_PG_DATA="$RUNNER_TEMP/whub-pg" bash tests/local/win_up.sh
+      - name: 전체 시험(tools/verify.sh — 타입 · 구조 · 배포 도구 · 서버 · 옮겨 오기 · 화면)
+        run: SHOTS_DIR="$PWD/test-results/shots" bash tools/verify.sh
       # 실패했다가 다시 해서 통과한 시험(흔들림)을 작업 요약과 flaky.json·flaky.md 로 남긴다. 진짜 실패는 위 단계가 빨강.
       - name: 흔들림 집계
         if: always()
@@ -118,23 +94,31 @@ jobs:
           retention-days: 30
           if-no-files-found: ignore
       - if: failure()
-        run: cat /tmp/serve.log || true
+        run: cat "$TMPDIR/whub-serve.log" || true
+      - name: 시험 DB 끄기·지우기
+        if: always()
+        run: |
+          WHUB_PG_DATA="$RUNNER_TEMP/whub-pg" bash tests/local/win_up.sh stop || true
+          rm -rf "$RUNNER_TEMP/whub-pg" "$RUNNER_TEMP/whub-pg.log"
 
   # 화면 만들기와 올리기를 다른 작업으로 나눈다(GitHub 권장 방식).
   # 한 작업 안에서 올린 직후 바로 배포하면 'github-pages 묶음을 찾지 못함'이 가끔 나서.
+  # pages_build_only(손으로 시작할 때 고름)면 main 이 아닌 가지에서도 올리기 직전 묶음까지만 만든다(deploy 는 돌지 않음).
   build-pages:
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    if: >-
+      ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main')
+      || (github.event_name == 'workflow_dispatch' && inputs.pages_build_only)
     needs: test
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, whub-pc]
+    timeout-minutes: 20
     permissions:
       contents: read
       pages: write
       id-token: write
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - run: npm ci
+      - name: 준비(Git Bash 확인 · 임시 폴더 · node_modules 복사, 내려받기 없음)
+        run: bash tools/ci-pc-prep.sh
       - name: 빌드
         env:
           # 공개 값(브라우저 JS에 그대로 실림). w-hub Supabase 프로젝트.
@@ -148,9 +132,10 @@ jobs:
         with: { path: dist }
 
   deploy:
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && !inputs.pages_build_only
     needs: build-pages
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, whub-pc]
+    timeout-minutes: 20
     permissions:
       pages: write
       id-token: write
