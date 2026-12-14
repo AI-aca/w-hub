@@ -7,7 +7,8 @@ import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_goog
 import { watch } from "./race.ts";
 
 export const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
-const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8094);
+import { testPort } from "../local/ports.mjs";
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8094);
 Deno.env.set("SUPABASE_DB_URL", DB_URL);
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
 Deno.env.set("WHUB_GOOGLE_ISSUER", TEST_ISSUER);

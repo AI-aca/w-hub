@@ -111,6 +111,13 @@ const RULES = [
     fix: "await 로 순서를 잇거나, 주기 작업은 shared 의 공용 장치로 만든다(만들 때 이 규칙 예외를 그 파일 하나로 둔다).",
   },
   {
+    id: "test-port-slot",
+    files: (f) => /^tests\/.+\.(ts|mjs)$/.test(f) && f !== "tests/local/ports.mjs",
+    bad: /(Deno\.env\.get\(\s*"WHUB_TEST_\w*PORT\w*"\s*\)|process\.env\.WHUB_TEST_\w*PORT\w*)\s*\?\?/,
+    why: "시험 가짜 서버 포트를 고정 기본값으로 두면 포트 묶음(WHUB_TEST_SLOT)이 안 먹어, 같은 PC 에서 동시에 도는 다른 전체 시험과 부딪힌다.",
+    fix: "import { testPort } from \"../local/ports.mjs\"; 뒤 testPort(\"WHUB_TEST_JWKS_PORT\", 8096) 처럼 쓴다(같은 환경 변수·같은 기본값, 슬롯이면 +200씩).",
+  },
+  {
     id: "no-excuse-comments",
     files: (f) => /^(web\/src|supabase)\/.+\.(ts|sql)$/.test(f),
     bad: /\b(TODO|FIXME|HACK|XXX)\b|지우지 ?마/,

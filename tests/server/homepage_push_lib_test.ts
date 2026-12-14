@@ -12,7 +12,8 @@ import type { Tx } from "../../supabase/functions/api/lib/db.ts";
 import { blankQ, type Question } from "../../supabase/functions/api/lib/paper_calc.ts";
 import { serveHomepage } from "./fake_homepage.ts";
 
-const PORT = Number(Deno.env.get("WHUB_TEST_HOMEPAGE_PORT") ?? 8096);
+import { testPort } from "../local/ports.mjs";
+const PORT = testPort("WHUB_TEST_HOMEPAGE_PORT", 8096);
 const SECRET = "test-secret-0123456789abcdef0123456789abcdef";
 const failOf = (fn: () => unknown): Fail => { try { fn(); } catch (e) { if (e instanceof Fail) return e; throw e; } throw new Error("실패하지 않음"); };
 async function failOfAsync(p: Promise<unknown>): Promise<Fail> { try { await p; } catch (e) { if (e instanceof Fail) return e; throw e; } throw new Error("실패하지 않음"); }
