@@ -86,7 +86,10 @@ for (const M of MENUS) {
     await expect(side).not.toHaveClass(/mini/);
     // ④ 휴대폰 서랍: 묶음 제목·아래 칸이 그대로, 화면 안에
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: "화면 목록" }).click();
+    // 좁은 화면으로 바꾸면 왼쪽이 저절로 접히고 [화면 목록] 단추가 생긴다. 바로 앞에서 펼친 채로 남으면(왼쪽이 본문 위에 겹쳐 열린 상태) 이미 서랍이 열린 것
+    const open = page.locator("main button.sidebtn");
+    await expect(open.or(page.locator("aside.side.over"))).toBeVisible();
+    if (await open.isVisible()) await open.click();
     await expect(nav.locator(".grp")).toHaveText(M.groups.map(([g]) => g));
     await expect(s3.getByRole("link", { name: M.bottom[0] })).toBeInViewport();
     await shot(page, `ln_${M.key}_왼쪽_390`);
