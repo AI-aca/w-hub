@@ -351,6 +351,8 @@ dialog:is(.dlg,.sheet){flex-direction:column;overflow:hidden}
 dialog:is(.dlg,.sheet)[open]{display:flex}
 dialog:is(.dlg,.sheet) :is(.dh,.df){flex:none}
 dialog:is(.dlg,.sheet) .db{flex:1 1 auto;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain}
+/* 창·옆 창 안의 표는 안쪽 폭을 채운다(본문 목록 표는 내용 폭 — 화면_기준 4-3, 창 안은 폭이 정해져 있어 왼쪽에 좁게 붙어 보이지 않게) */
+dialog:is(.dlg,.sheet) .db table.t{width:100%}
 dialog.dlg{width:min(var(--dlg-m),94vw);animation:dlg-in var(--dur-mid) var(--ease-out)}
 dialog.dlg.size-s{width:min(var(--dlg-s),94vw)}
 dialog.dlg.size-l{width:min(var(--dlg-l),94vw)}

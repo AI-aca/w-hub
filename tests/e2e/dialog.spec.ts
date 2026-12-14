@@ -136,6 +136,9 @@ test("옆 창 1440·1024·390: 오른쪽 끝·폭 하나·Esc·커서 돌려주�
     const b = (await sheet.boundingBox())!;
     expect([Math.round(b.x + b.width), Math.round(b.y), Math.round(b.height)], `${w}: 오른쪽 끝·위아래 가득`).toEqual([w, 0, h]);
     expect(Math.round(b.width), `${w}: 폭 하나(780, 좁으면 가득)`).toBe(Math.min(780, w));
+    // 옆 창 안의 표는 안쪽 폭을 채운다
+    const fill = await sheet.evaluate((d) => { const db = d.querySelector<HTMLElement>(".db")!, t = db.querySelector("table.t")!; const cs = getComputedStyle(db); return Math.round(db.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - t.getBoundingClientRect().width); });
+    expect(fill, `${w}: 옆 창 표가 안쪽 폭을 채움`).toBeLessThanOrEqual(1);
     await shot(page, `dlg_옆창_${w}`);
     await page.keyboard.press("Escape");
     await expect(sheet).toHaveCount(0);
