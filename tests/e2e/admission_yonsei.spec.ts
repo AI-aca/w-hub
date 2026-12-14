@@ -351,6 +351,85 @@ test("모의면접 일정(입력): 날짜 추가 → 칸에 학생 고르면 저
   await widths(page, "모의면접 일정", "16_모의면접");
 });
 
+/** 막기·풀기에 같은 함수를 써야 page.unroute 가 찾는다 */
+const apiUrl = (u: URL) => u.href === API;
+/** 저장 동작 하나만 막는다(500 또는 끊김). 다시 읽기 등 나머지 요청은 그대로 서버로 */
+async function failOnly(page: Page, action: string, how: "500" | "abort") {
+  await page.unroute(apiUrl);
+  await page.route(apiUrl, (r: Route) => {
+    if ((r.request().postDataJSON() as J)?.action !== action) return r.continue();
+    return how === "500" ? r.fulfill({ status: 500, contentType: "text/plain", body: "" }) : r.abort();
+  });
+}
+
+test("모의면접 일정 칸 저장 중 서버 오류(500)·연결 끊김: 오류 안내·[저장 안 됨] · 저장 안 됨 → 연결이 돌아오면 다시 골라 저장", async ({ page }) => {
+  await open(page, "ys-ed@test.kr", `/#/${WS}/admission/mock`);
+  const cell = page.getByLabel(/09:00 가상면접관2 학생$/);
+  const pick = `가상외다 · ${SCH2}`;
+  const saved = async () => (await db`select count(*)::int as n from admission.mock_interview_slots where student_id = ${S.F3}`)[0].n;
+  const st = page.locator(".head .savest");
+  const rounds = page.locator(".content td .chip", { hasText: "차" });
+  await expect(rounds, "앞 시험에서 넣은 칸 하나").toHaveCount(1);
+  // ① 서버 오류(500, 본문 없음)
+  await failOnly(page, "admMockSlotSave", "500");
+  await cell.selectOption({ label: pick });
+  await expect(page.locator("#toasts"), "오류 안내").toContainText("요청에 실패했습니다 (500)");
+  await expect(st, "공용 저장 표시").toHaveText("저장 안 됨");
+  await expect(page.getByRole("heading", { name: "모의면접 일정" }), "화면은 그대로(다시 읽기는 됨)").toBeVisible();
+  await expect(rounds, "저장 안 된 칸에 차수 표시 없음").toHaveCount(1);
+  expect(await saved()).toBe(0);
+  // ② 연결 끊김(요청이 서버에 닿지 않음)
+  await failOnly(page, "admMockSlotSave", "abort");
+  await cell.selectOption({ label: pick });
+  await expect(page.locator("#toasts"), "끊김 안내").toContainText("서버에 연결하지 못했습니다");
+  await expect(st).toHaveText("저장 안 됨");
+  await expect(rounds).toHaveCount(1);
+  expect(await saved()).toBe(0);
+  await clean(page, "모의면접 일정(끊김)");
+  await shot(page, "16b_모의면접_끊김");
+  // ③ 연결이 돌아오면 다시 골라 저장 → 저장됨·차수 표시·DB 반영
+  await page.unroute(apiUrl);
+  await cell.selectOption({ label: pick });
+  await expect(st).toHaveText("저장됨");
+  await expect(rounds).toHaveCount(2);
+  await expect.poll(saved).toBe(1);
+});
+
+test("입시 설정 공통과제 저장 중 서버 오류(500)·연결 끊김: 고친 글·'저장하지 않은' 안내 그대로 + 오류 안내 → 연결이 돌아오면 다시 저장", async ({ page }) => {
+  const TXT = "가상 끊김 뒤에도 남아 있어야 하는 과제 내용";
+  await open(page, "ys-ad@test.kr", `/#/${WS}/admission/settings`);
+  await page.getByRole("tablist", { name: "설정 갈래" }).getByRole("tab", { name: "공통과제" }).click();
+  const asg = page.getByLabel("공통과제", { exact: true });
+  const box = asg.getByLabel("2번째 과제 내용");
+  await expect(box).toHaveValue("가상 과제 둘");
+  await box.fill(TXT);
+  const btn = asg.getByRole("button", { name: "공통과제 저장" });
+  const saved = async () => (await db`select count(*)::int as n from admission.assignments where school_year = ${YR} and content = ${TXT}`)[0].n;
+  // ① 서버 오류(500, 본문 없음)
+  await failOnly(page, "admAsgSave", "500");
+  await btn.click();
+  await expect(asg.getByRole("alert"), "오류 안내").toContainText("요청에 실패했습니다 (500)");
+  await expect(box, "고친 글은 칸에 그대로").toHaveValue(TXT);
+  await expect(asg.getByText("저장하지 않은 고친 내용이 있습니다."), "아직 저장 안 된 표시").toBeVisible();
+  await expect(btn, "다시 누를 수 있음").toBeEnabled();
+  expect(await saved()).toBe(0);
+  // ② 연결 끊김(요청이 서버에 닿지 않음)
+  await failOnly(page, "admAsgSave", "abort");
+  await btn.click();
+  await expect(asg.getByRole("alert"), "끊김 안내").toContainText("서버에 연결하지 못했습니다");
+  await expect(box, "끊긴 뒤에도 고친 글은 그대로").toHaveValue(TXT);
+  await expect(asg.getByText("저장하지 않은 고친 내용이 있습니다.")).toBeVisible();
+  expect(await saved()).toBe(0);
+  await clean(page, "입시 설정 공통과제(끊김)");
+  await shot(page, "12b_설정_공통과제_끊김");
+  // ③ 연결이 돌아오면 다시 저장 → 저장 안내·DB 반영·'저장하지 않은' 안내 사라짐
+  await page.unroute(apiUrl);
+  await btn.click();
+  await expect(page.locator("#toasts")).toContainText("공통과제를 저장했습니다");
+  await expect.poll(saved).toBe(1);
+  await expect(asg.getByText("저장하지 않은 고친 내용이 있습니다.")).toHaveCount(0);
+});
+
 test("입학요강(입력): 기출 탭 없음 · 제목 '입학요강' · 사용안내도 작업공간 B 판", async ({ page }) => {
   await open(page, "ys-ed@test.kr", `/#/${WS}/admission/materials`);
   await expect(page.getByRole("heading", { name: "입학요강" })).toBeVisible();
