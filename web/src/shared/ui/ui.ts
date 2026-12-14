@@ -1,6 +1,6 @@
 // 공용 화면 조각: 알림, 대화상자, 날짜
 import { html, type TemplateResult } from "lit-html";
-// 창 부품은 dialog.ts 한곳(화면_기준 9장). 옛 자리에서 부르던 화면이 그대로 쓰게 여기서도 내보낸다
+// 창 부품은 dialog.ts 한곳(화면_기준 4-6). 옛 자리에서 부르던 화면이 그대로 쓰게 여기서도 내보낸다
 export { ask, openDialog, openSheet } from "./dialog";
 import { cssMs } from "./dialog";
 
@@ -18,13 +18,14 @@ let leaving = false;
 export const leavingPage = (): boolean => leaving;
 export function reloadPage(): void { leaving = true; location.reload(); }
 
-/** 알림(화면_기준 9-3): 자리는 한 곳(오른쪽 아래, 좁은 화면은 아래 가운데) · 같은 알림이 이어 나면 하나로 합침 · 셋까지만 쌓임 ·
+/** 알림(화면_기준 4-6): 자리는 한 곳(오른쪽 아래, 좁은 화면은 아래 가운데) · 같은 알림이 이어 나면 하나로 합침 · 셋까지만 쌓임 ·
  *  남는 시간(--toast-life·--toast-life-bad)과 움직임(--dur-*)은 app.css 변수 */
 const TOAST_MAX = 3;
 const toastTimers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
-function dropToast(el: HTMLElement): void {
-  if (el.classList.contains("out")) return;
+function dropToast(el: HTMLElement, now = false): void {
   clearTimeout(toastTimers.get(el));
+  if (now) { el.remove(); return; } // 넷째가 오면 가장 오래된 것은 바로 뺀다(잠깐이라도 넷이 보이지 않게)
+  if (el.classList.contains("out")) return;
   el.classList.add("out");
   const end = () => el.remove();
   el.addEventListener("animationend", end);
@@ -49,7 +50,8 @@ export function toast(msg: string, kind: "" | "ok" | "bad" = ""): void {
     el.dataset.kind = kind;
     el.textContent = msg;
     box.appendChild(el);
-    for (const old of live.slice(0, Math.max(0, live.length + 1 - TOAST_MAX))) dropToast(old);
+    for (const old of box.querySelectorAll<HTMLElement>(".toast.out")) dropToast(old, true);
+    for (const old of live.slice(0, Math.max(0, live.length + 1 - TOAST_MAX))) dropToast(old, true);
   }
   toastTimers.set(el, setTimeout(() => dropToast(el), life));
 }

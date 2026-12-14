@@ -1,4 +1,4 @@
-// 공용 창 부품(화면_기준 9장): 가운데 창(openDialog) · 옆 창(openSheet) · 확인 창(ask).
+// 공용 창 부품(화면_기준 4-6): 가운데 창(openDialog) · 옆 창(openSheet) · 확인 창(ask).
 // 셋 다 같은 규칙: [닫기]·Esc·바깥 누르기로 닫힘, 커서는 창 안에만, 닫으면 연 단추로 커서가 돌아감, 뒤 화면은 안 움직임,
 // 좁은 화면(767 이하)은 화면 가득, 움직임은 변수(--dur-*·--ease-*). 창 위에 겹칠 수 있는 것은 확인 창(ask)뿐이다.
 import { html, render, type TemplateResult } from "lit-html";
@@ -67,20 +67,34 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
     if (shut || asking) return;
     if (!opt.dirty?.()) { close(); return; }
     asking = true;
-    void ask("닫을까요?", "고친 내용이 저장되지 않았습니다. 닫으면 고친 내용이 없어집니다.", "닫기").then((y) => { asking = false; if (y) close(); });
+    void ask("닫을까요?", "고친 내용이 저장되지 않았습니다. 닫으면 고친 내용이 없어집니다.", "버리고 닫기").then((y) => { asking = false; if (y) close(); });
   };
   const redraw = () => { if (!shut) render(html`${head()}${body(close, redraw, cancel)}`, d); };
   d.addEventListener("cancel", (e) => { e.preventDefault(); cancel(); });
-  // 바깥(어두운 바탕) 누르기: 누름과 뗌이 둘 다 바탕일 때만(창 안 글을 끌어 고르다 바깥에서 뗀 것은 닫지 않는다)
+  // 커서 가두기: 창 안 마지막 칸에서 Tab 이면 첫 칸으로, 첫 칸에서 Shift+Tab 이면 마지막 칸으로(브라우저 주소 칸으로 빠지지 않게)
+  d.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab") return;
+    const f = [...d.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => !x.hasAttribute("disabled") && x.getClientRects().length > 0);
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1], at = document.activeElement;
+    if (e.shiftKey && (at === first || !d.contains(at))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (at === last || !d.contains(at))) { e.preventDefault(); first.focus(); }
+  });
+  // 바깥(어두운 바탕) 누르기: 누름과 뗌이 둘 다 바탕일 때만(창 안 글을 끌어 고르다 바깥에서 뗀 것은 닫지 않는다).
+  // 입력 칸이 있는데 dirty 를 넘기지 않은 창(아직 옮기지 않은 화면)은 바깥 누르기로 닫지 않는다 — 고치던 값이 묻지도 않고 사라지지 않게
   let downOut = false;
+  const outsideOk = () => !!opt.dirty || !d.querySelector(".db :is(input,select,textarea)");
   d.addEventListener("pointerdown", (e) => { downOut = e.target === d; });
-  d.addEventListener("click", (e) => { if (e.target === d && downOut) cancel(); downOut = false; });
+  d.addEventListener("click", (e) => { if (e.target === d && downOut && outsideOk()) cancel(); downOut = false; });
   redraw();
   d.showModal();
   lock(true);
+  // 처음 커서: 본문의 첫 입력 칸(없으면 브라우저 기본 = 창 안 첫 단추)
+  d.querySelector<HTMLElement>(".db :is(input:not([type=checkbox]):not([disabled]),select:not([disabled]),textarea:not([disabled]))")?.focus();
   return { el: d, close, redraw, cancel };
 }
 
+const FOCUSABLE = "a[href],button,input,select,textarea,[tabindex]:not([tabindex=\"-1\"])";
 const closeBtn = (cancel: () => void) => html`<button class="btn sm dlg-x" @click=${cancel} aria-label="닫기">✕</button>`;
 
 /** 가운데 창 하나를 띄운다. body 는 열려 있는 동안 redraw() 로 다시 그린다.
