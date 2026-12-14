@@ -345,7 +345,7 @@ const PASSES = (role: string): string[][] => role === "원장"
   ? (FULL ? [["wide", "wide1280"], ["narrow"], ["phone", "phone360"], ["zoom150"]] : [["wide", "wide1280"], ["narrow"], ["phone", "phone360"]])
   : FULL ? [["wide", "wide1280"], ["narrow"], ["phone", "phone360"]] : [["wide", "wide1280"], ["phone", "phone360"]];
 /** 기본 규격 좌표(uiux_layout.ts): 메뉴마다 대표 화면(홈 · 목록 · 대시보드 · 넓은 입력 표)을 1440·1024·390 에서 재고 사진(base_*)을 남긴다 */
-const BASE = ["01_홈", "02_학생_목록", "16_수업_input", "18_수업_dash", "30_모의_input", "31_모의_total", "40_내신_input", "41_내신_stats", "53_분석_list", "60_관리_users", "80_입시_list"];
+const BASE = ["01_홈", "02_학생_목록", "03_학생_상세", "16_수업_input", "18_수업_dash", "30_모의_input", "31_모의_total", "40_내신_input", "41_내신_stats", "53_분석_list", "60_관리_users", "80_입시_list"];
 test("기본 규격: 카드 줄 · 표 정렬 · 줄 단추 · 머리·조건 줄 좌표(1440·1024·390)", async ({ page }) => {
   test.setTimeout(300_000);
   mkdirSync(OUT, { recursive: true });

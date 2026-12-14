@@ -566,10 +566,7 @@ table.t th,table.g thead th,table.g thead .fx,table.g thead tr.av th{background:
 .content a:not([class]){color:var(--brand);text-underline-offset:2px}
 .wd6{color:var(--info)} .wd0{color:var(--point)}
 /* ---- 포인트 색 B(기본, 조금 더): 위쪽 띠·작업공간 전환, 숫자 칸 표식, 과목 칩, 상태 칩 ---- */
-html[data-accent="b"] .top{background:linear-gradient(90deg,var(--brand-tint) 0,var(--panel) 520px)}
-html[data-accent="b"] .ws{background:var(--brand-soft)}
-html[data-accent="b"] .ws button{color:var(--brand)}
-html[data-accent="b"] .ws button.on{background:var(--brand);color:var(--on-brand);box-shadow:none}
+/* 위 띠·작업 공간 단추의 B 안 옅은 바탕은 없앰 — 위 띠는 남색 한 가지 색(덧붙임 6) */
 html[data-accent="b"] .kpi{--ki:var(--brand);--ki-soft:var(--brand-soft)}
 html[data-accent="b"] .kpi:nth-child(2n){--ki:var(--point);--ki-soft:var(--point-soft)}
 html[data-accent="b"] .kpi .k::before{content:"";flex:none;width:16px;height:16px;border-radius:var(--r-s);background:radial-gradient(circle,var(--ki) 0 3px,var(--ki-soft) 3.5px)}

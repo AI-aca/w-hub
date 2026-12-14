@@ -81,6 +81,7 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
       if (!vis(el) || el.closest("[disabled],.off,svg,option") || (el as HTMLElement).closest("button:disabled")) continue;
       const cs = getComputedStyle(el);
       if (Number(cs.opacity) < 1) continue;
+      if (parseFloat(cs.fontSize) === 0) continue; // 글자 크기 0 = 일부러 숨긴 글자(좁은 화면 위 띠의 로고 글자·사용자 이름) — 보이지 않으므로 대비·크기 검사 밖
       const fg = rgba(cs.color), bg = bgOf(el);
       if (!fg || !bg) continue;
       const f = fg[3] < 1 ? fg.slice(0, 3).map((v, i) => v * fg[3] + bg[i] * (1 - fg[3])) : fg;

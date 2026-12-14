@@ -74,7 +74,7 @@ function rows(app: App, d: Resp, items: Item[], extra: (r: Item) => TemplateResu
 function byClass(app: App, d: Resp): TemplateResult {
   const w = d.win;
   return html`<p class="lead note">${w.k ? `${w.k}차 리포트(${EV} ${3 * w.k}회까지)` : "지금까지의"} 성적 기준 최종 종합점수 하위 5명입니다. 담임 선생님은 반 전체 흐름을 보고, 과목 선생님들의 사후관리 기록을 한곳에서 확인합니다.
-    ${w.k ? `조치 기록은 ${mdText(w.label)} 사이의 기록만 셉니다.` : "조치 기록은 학기 전체 기록을 셉니다."}</p>
+    ${w.k ? html`조치 기록은 ${dt(mdText(w.label))} 사이의 기록만 셉니다.` : "조치 기록은 학기 전체 기록을 셉니다."}</p>
   ${d.classes.map((c) => {
     const done = c.focus.filter((r) => d.follows.some((f) => f.student_id === r.student_id)).length;
     return html`<div class="card" style="margin-bottom:12px"><div class="ch"><b>${c.name} 집중관리 대상</b>
