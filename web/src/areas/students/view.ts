@@ -102,10 +102,10 @@ function listMain(app: App, list: Row[], cn: (id: number | null) => string, cond
   const searching = !!S.q.trim();
   const cols: Col<Row>[] = [
     // 검색 중이면 그 학생의 가장 최근 연도, 보관한 학생은 '보관'(옛 왼쪽 명단에 있던 표시)
-    { key: "name", label: "이름", value: label, cell: (r) => html`<b>${label(r)}</b>${searching ? html` <span class="chip" title="그 학생의 가장 최근 연도">${lastYear(r) ? `${lastYear(r)}년` : "연도 없음"}</span>` : nothing}${r.status === "archived" ? html` <span class="chip">보관</span>` : nothing}` },
+    { key: "name", label: "이름", left: true, value: label, cell: (r) => html`<b>${label(r)}</b>${searching ? html` <span class="chip" title="그 학생의 가장 최근 연도">${lastYear(r) ? `${lastYear(r)}년` : "연도 없음"}</span>` : nothing}${r.status === "archived" ? html` <span class="chip">보관</span>` : nothing}` },
     ...(S.tracked ? [{ key: "tracks", label: "구분", wrap: true, value: (r: Row) => (r.tracks ?? []).join(","), cell: (r: Row) => html`${trackChips(r, true)}` } as Col<Row>] : []),
     { key: "center", label: "센터", value: (r) => cn(r.center_id) },
-    { key: "school", label: "학교", value: (r) => r.school_name },
+    { key: "school", label: "학교", left: true, value: (r) => r.school_name },
     { key: "entry", label: "중1 입학", value: (r) => r.entry_year, num: true },
     { key: "upd", label: "마지막 수정", value: (r) => r.updated_at, cell: (r) => nw(ymd(r.updated_at)) },
   ];

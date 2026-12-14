@@ -6,7 +6,7 @@
 :root{--rp-wr:#047857;--rp-wr2:#0891b2;--rp-wg:#10b981;--rp-ink:#0f172a;--rp-sub:#64748b;--rp-ln:#e2e8f0;--rp-pale:#f8fafc;--rp-paper:#fff;
   --rp-dark:#1e293b;--rp-dark2:#334155;--rp-me:#ecfdf5;--rp-me2:#d1fae5;--rp-shadow:rgba(15,23,42,.18);--rp-on-dark:rgba(255,255,255,.8);
   --rp-grid:#f1f5f9;--rp-tick:#94a3b8;--rp-max:#e2e8f0;--rp-mine:#059669;--rp-a1:#67e8f9;--rp-a2:#a5b4fc;--rp-a3:#fcd34d;--rp-a4:#f9a8d4;--rp-a5:#86efac}
-.mrp-wrap{display:flex;flex-direction:column;align-items:safe center;gap:24px;padding:10px 0 40px;overflow:auto}
+.mrp-wrap{display:flex;flex-direction:column;align-items:safe center;gap:var(--sp-5);padding:var(--sp-2) 0 var(--sp-6);overflow:auto}
 .mrp{--wr:var(--rp-wr);--wr2:var(--rp-wr2);--wg:var(--rp-wg);--ink:var(--rp-ink);--sub2:var(--rp-sub);--ln:var(--rp-ln);--pale:var(--rp-pale);
   width:794px;height:1123px;box-sizing:border-box;background:var(--rp-paper);color:var(--ink);padding:36px 44px 30px;display:flex;flex-direction:column;font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-size:12px;letter-spacing:-0.24px;box-shadow:0 10px 30px var(--rp-shadow);position:relative;overflow:hidden;line-height:1.35;text-align:left}
 .mrp::before{content:"";position:absolute;left:0;top:0;bottom:0;width:7px;background:linear-gradient(180deg,var(--wr),var(--wr2))}
@@ -65,35 +65,35 @@
 .mrp-stage{position:fixed;left:-10000px;top:0}
 .mrp-stage .mrp{box-shadow:none}
 /* 성적표 위 고르기 줄·평균 칩(원본 personBar·avgbar) */
-.mk-pbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.mk-pbar{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;margin-bottom:var(--sp-2)}
 .mk-pbar .sp{flex:1}
-.mk-pbar .mk-grp{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;padding-right:10px;margin-right:2px;border-right:1px solid var(--line)}
+.mk-pbar .mk-grp{display:inline-flex;gap:var(--sp-dense);align-items:center;flex-wrap:wrap;padding-right:var(--sp-2);margin-right:var(--sp-hair);border-right:1px solid var(--line)}
 .mk-pbar .mk-grp:last-of-type{border-right:0}
-.avgbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 10px;font-size:12px}
-.avgbar .sub{font-weight:700;color:var(--ink2);margin-right:4px}
-.avgbar label.chip{cursor:pointer;gap:4px;border:1px solid var(--line);background:var(--panel)}
-.avgbar label.chip small{font-size:11px}
+.avgbar{display:flex;gap:var(--sp-dense);align-items:center;flex-wrap:wrap;margin:0 0 var(--sp-2);font-size:var(--fs-s)}
+.avgbar .sub{font-weight:700;color:var(--ink2);margin-right:var(--sp-1)}
+.avgbar label.chip{cursor:pointer;gap:var(--sp-1);border:1px solid var(--line);background:var(--panel)}
+.avgbar label.chip small{font-size:var(--fs-xs)}
 .avgbar label.chip.on{background:var(--brand-soft);color:var(--brand);border-color:var(--brand)}
 .avgbar label.chip.off{opacity:.45;cursor:not-allowed}
 .avgbar label.chip input{margin:0}
-.avgbar .sep2{width:1px;height:18px;background:var(--line);margin:0 4px}
-.avgbar .avgmsg{color:var(--ink2);margin-left:6px}
-.avgbar .hint{color:var(--mute);margin-left:6px}
+.avgbar .sep2{width:1px;height:18px;background:var(--line);margin:0 var(--sp-1)}
+.avgbar .avgmsg{color:var(--ink2);margin-left:var(--sp-dense)}
+.avgbar .hint{color:var(--mute);margin-left:var(--sp-dense)}
 /* 성적 추이(원본 L160~L162 의 3칸 그래프 판) */
 .mtrend .muted{color:var(--mute)}
-.mtrend .trgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
-@media (max-width:1200px){.mtrend .trgrid{grid-template-columns:1fr 1fr}}
-@media (max-width:600px){.mtrend .trgrid{grid-template-columns:1fr}}
-.mtrend .trc{padding:12px 12px 8px}
-.mtrend .trt{font-size:14px;font-weight:700;margin-bottom:6px}
+.mtrend .trgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:var(--sp-3)}
+@media (max-width:1099px){.mtrend .trgrid{grid-template-columns:1fr 1fr}}
+@media (max-width:767px){.mtrend .trgrid{grid-template-columns:1fr}}
+.mtrend .trc{padding:var(--sp-3) var(--sp-3) var(--sp-2)}
+.mtrend .trt{font-size:var(--fs-m);font-weight:700;margin-bottom:var(--sp-dense)}
 .mtrend .trbox{height:210px}
-.mk-fresh{position:fixed;right:20px;bottom:20px;z-index:20;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;box-shadow:0 0 0 3px var(--brand-soft);display:flex;gap:10px;align-items:center;font-size:13px}
+.mk-fresh{position:fixed;right:20px;bottom:20px;z-index:var(--z-sticky);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l);padding:var(--sp-2) var(--sp-3);box-shadow:var(--sh-ring);display:flex;gap:var(--sp-2);align-items:center;font-size:var(--fs-m)}
 .mk-imp td{vertical-align:top;white-space:nowrap}
 .mk-imp td:last-child{white-space:normal}
-.mk-imp .err{color:var(--bad);font-size:12px;margin-top:4px}
-.mk-imp .ok2{color:var(--ink2);font-size:12px;margin-top:4px}
-.mk-help h3{margin:14px 0 4px;font-size:14px}
-.mk-help p,.mk-help li{font-size:13px;line-height:1.6;color:var(--ink2);margin:2px 0}
+.mk-imp .err{color:var(--bad);font-size:var(--fs-s);margin-top:var(--sp-1)}
+.mk-imp .ok2{color:var(--ink2);font-size:var(--fs-s);margin-top:var(--sp-1)}
+.mk-help h3{margin:var(--sp-3) 0 var(--sp-1);font-size:var(--fs-m)}
+.mk-help p,.mk-help li{font-size:var(--fs-m);line-height:1.7;color:var(--ink2);margin:var(--sp-hair) 0}
 /* 인쇄: 성적표 인쇄(body.pr-mock)일 때만 성적표 쪽만 A4 로. 다른 화면 인쇄는 전과 같음 */
 @page mrp{size:A4;margin:0}
 @media print{

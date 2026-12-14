@@ -12,6 +12,7 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 import { audit, STRICT, type Finding } from "./uiux_audit";
+import { assertGeo, BASE_WIDTHS, measure } from "./uiux_layout";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -343,6 +344,30 @@ const VIEWS: Record<string, { w: number; h: number }> = { wide: { w: 1440, h: 90
 const PASSES = (role: string): string[][] => role === "원장"
   ? (FULL ? [["wide", "wide1280"], ["narrow"], ["phone", "phone360"], ["zoom150"]] : [["wide", "wide1280"], ["narrow"], ["phone", "phone360"]])
   : FULL ? [["wide", "wide1280"], ["narrow"], ["phone", "phone360"]] : [["wide", "wide1280"], ["phone", "phone360"]];
+/** 기본 규격 좌표(uiux_layout.ts): 메뉴마다 대표 화면(홈 · 목록 · 대시보드 · 넓은 입력 표)을 1440·1024·390 에서 재고 사진(base_*)을 남긴다 */
+const BASE = ["01_홈", "02_학생_목록", "16_수업_input", "18_수업_dash", "30_모의_input", "31_모의_total", "40_내신_input", "41_내신_stats", "53_분석_list", "60_관리_users", "80_입시_list"];
+test("기본 규격: 카드 줄 · 표 정렬 · 줄 단추 · 머리·조건 줄 좌표(1440·1024·390)", async ({ page }) => {
+  test.setTimeout(300_000);
+  mkdirSync(OUT, { recursive: true });
+  await page.clock.setFixedTime(NOW);
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  const picked = new Set<string>();
+  for (const [w, h] of BASE_WIDTHS) {
+    await page.setViewportSize({ width: w, height: h });
+    for (const s of SCREENS.filter((x) => BASE.includes(x.key))) {
+      await page.goto(s.path());
+      await settle(page);
+      if (s.area && !picked.has(s.area) && (await page.locator(".cond").count())) { await pick(page, s.area); picked.add(s.area); }
+      if (s.act) await s.act(page);
+      if (w < 768) await openCond(page);
+      await page.mouse.move(1, 1);
+      await page.screenshot({ path: `${OUT}/base_${s.key}_${w}.png`, fullPage: true });
+      assertGeo(await measure(page), `${s.key} ${w}px`);
+    }
+  }
+});
 /** 창 너비를 바꾼 뒤 배치가 다시 그려질 때까지(두 프레임) */
 const frames = (page: Page) => page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
 

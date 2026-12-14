@@ -1,0 +1,4 @@
+/* as: web/src/areas/x/x.css */
+.box{padding:var(--sp-2) var(--sp-3);margin:0 calc(var(--sp-4)*-1);font-size:var(--fs-m);font-weight:700;line-height:1.45;border-radius:var(--r-pill);color:var(--ink);box-shadow:inset 0 -2px 0 var(--ok);z-index:var(--z-pop)}
+@media (max-width:767px){.box{gap:var(--sp-1)}}
+.mrp .hd{padding:36px 44px;color:#047857}
