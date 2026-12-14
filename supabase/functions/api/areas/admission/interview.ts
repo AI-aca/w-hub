@@ -12,6 +12,7 @@ import { basisOf, IQ_JOB, iqBases, type IqQuestion, iqJob, iqReady, iqRows, type
 import { STEP_LIMIT_MIN } from "../../lib/admission_job.ts";
 import { ctxOf } from "./essay.ts";
 import annots, { iqAnnots } from "./iq_annots.ts";
+import { mustManage } from "../../lib/admission_work.ts";
 
 export default [
   defineAction({
@@ -70,7 +71,9 @@ export default [
     //   basis = 생기부 기반 기준('gifted' 영재학교용 · '' 과학고용, 작업공간 A 만 — 없으면 묶음이 하나뿐이면 그것, 아니면 지원학교로)
     name: "admIqAi", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
-      const c = await ctxOf(tx, ws, access!, b.track_id), kind = kindOf(b.kind);
+      const c = await ctxOf(tx, ws, access!, b.track_id);
+      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
+      const kind = kindOf(b.kind);
       if (kind === "ps") blockUndecided(c, "iq_ps"); // 외고 지원학교 미정: 자소서 기반 예상질문 막음(생기부 기반은 됨, 54번 3-3)
       return await startIq(tx, c, me.email, { kind, basis: await basisOf(tx, c, kind, b.basis, true), req: str(b.req, 64), redo: b.redo === true });
     },
@@ -96,7 +99,9 @@ export default [
     // 전체 초기화(원본 '○○ 예상질문 전체 초기화', 관리자만): 그 종류 질문 + 그 질문들에 쓴 학생 답을 지움. 화면이 지울 개수를 보여 주고 확인한 뒤에만 부른다
     name: "admIqReset", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
-      const c = await ctxOf(tx, ws, access!, b.track_id, true), kind = kindOf(b.kind);
+      const c = await ctxOf(tx, ws, access!, b.track_id, true);
+      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
+      const kind = kindOf(b.kind);
       return { ok: true, deleted: await resetIq(tx, c, me.email, kind, await basisOf(tx, c, kind, b.basis, true)) };
     },
   }),

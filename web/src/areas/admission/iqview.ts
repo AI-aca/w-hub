@@ -12,7 +12,7 @@ import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { label, sch } from "./state";
 import { essayTabs } from "./essayedit";
-import { workCtl } from "./work";
+import { workCtl, workOffPage } from "./work";
 import { iqFileName, printAs } from "./print";
 import { annotsOf, answered, answerOf, BASIS_KO, bOf, IQ_KO, type IqKind, type IqQ, jobKey, load, open, Q, readyWhy, reset, setKo, setOf, split, start } from "./iqstate";
 import { annotSave, answerBox, notesCard } from "./iqannot";
@@ -21,6 +21,8 @@ import { UNASSIGNED } from "./fowords";
 import { asgTeacherCard } from "./assignments";
 
 export function iqMain(app: App, sid: string, tid: number): TemplateResult {
+  const off = workOffPage(app, sid, tid);
+  if (off) return off;
   if ((Q.tid !== tid || (!Q.data && !Q.err)) && !Q.loading) void load(app, tid);
   const d = Q.data;
   const bad = (msg: string) => html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: "예상질문을 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${msg}

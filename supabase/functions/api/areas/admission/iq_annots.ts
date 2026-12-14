@@ -14,6 +14,7 @@ import { AREA } from "../../lib/admission_scope.ts";
 import { mustBeOpen } from "../../lib/admission_essaysave.ts";
 import { basisOf, type IqKind, type IqQuestion, kindOf, questionTitle } from "../../lib/admission_interview.ts";
 import { ctxOf } from "./essay.ts";
+import { mustManage } from "../../lib/admission_work.ts";
 
 const COLORS = ["red", "green", "blue"] as const;
 /** full 안에서 q 의 n번째(0부터) 시작 위치, 없으면 -1 — 화면 annot_layout.ts nthIndex(원본 iv_annot.js nthIndex)와 같은 계산 */
@@ -56,6 +57,7 @@ export default [
     name: "admIqAnnotSave", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id);
+      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
       mustBeOpen(c, "선생님", "iq");
       const color = COLORS.includes(b.color as never) ? String(b.color) : fail("색을 고르세요.");
       if (b.memo != null && typeof b.memo !== "string") fail("메모의 모양이 맞지 않습니다.");
@@ -91,6 +93,7 @@ export default [
     name: "admIqAnnotDelete", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id);
+      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
       mustBeOpen(c, "선생님", "iq");
       const id = idIn(b.id), ver = verIn(b.ver);
       const [r] = await tx`delete from admission.interview_annotations where id = ${id} and track_id = ${c.track_id} and ver = ${ver} returning kind`;

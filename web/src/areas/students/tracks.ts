@@ -90,12 +90,23 @@ const yrs = (ys: number[]): string => ys.map((y) => `${y}년`).join("·");
  * 학생 상세의 '구분' 카드: 머리는 고른 연도의 구분(명단과 같음), 줄마다 근거.
  * '학년도'는 입시 학년도에만 쓰고(예: 입시 2028학년도), 학원에 다닌 해는 'N년'으로 쓴다(검수 M-2).
  */
+/** 끌 때 학생 링크 말 — 입시 화면(admission/work.ts linkOff)과 같은 규칙·같은 말(학생 링크 = 관리 중 등록 줄 중 가장 늦은 입시 학년도 줄을 따름) */
+function linkOff(reg: SciReg, regs: SciReg[]): string {
+  const act = regs.filter((r) => r.status === "active");
+  const latest = Math.max(...act.map((r) => r.school_year));
+  if (reg.status !== "active" || reg.school_year !== latest) return "학생 링크는 가장 늦은 입시 학년도 줄을 따르므로 이 줄을 꺼도 닫히지 않습니다.";
+  const otherOn = act.some((r) => r.id !== reg.id && r.work_manage !== false);
+  return `학생 링크도 닫힙니다(다시 켜면 같은 링크가 열립니다).${otherOn ? " 이 학생의 학생 링크는 가장 늦은 입시 학년도 줄을 따릅니다 — 이 줄을 끄면 앞 해가 켜져 있어도 링크가 닫힙니다." : ""}`;
+}
+
 export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: YearPick, o: { studentId: string; admin: boolean; busy: boolean; me?: { email: string; name: string }; setBusy: (b: boolean) => void; done: (d: TrackDetail) => void;
   /** 입시 화면 입력 이상: 관리 중 등록 줄의 입시 관리 켜고 끄기(입시 화면 머리와 같은 서버 동작) */
-  admEdit?: boolean; reload?: () => void }): TemplateResult {
+  admEdit?: boolean; reload?: () => void;
+  /** 새 입시 등록의 구분 처음 값(온 곳 — 학생 목록에서 '생기부 분석만'을 골라 왔으면 그것, 검수 낮음 3) */
+  work?: "manage" | "record" }): TemplateResult {
   const setWork = async (g: SciReg, on: boolean) => {
     if (o.busy) return;
-    if (!on && !await ask("입시 관리 끄기", `입시 ${g.school_year}학년도를 '${TRACK_KO.record}'으로 바꿀까요? 자소서·면접·합불 자료는 그대로 남고 입시의 [자소서]·[면접] 목록과 합격·링크 보기에서만 빠집니다. 학생 링크도 닫힙니다(다시 켜면 같은 링크가 열립니다). 생기부 진단은 그대로 씁니다.`, "생기부 분석만으로")) { o.setBusy(false); return; } // 취소: 다시 그려 칸을 켬으로 되돌림(live)
+    if (!on && !await ask("입시 관리 끄기", `입시 ${g.school_year}학년도를 '${TRACK_KO.record}'으로 바꿀까요? 자소서·면접·합불 자료는 그대로 남고 입시의 [자소서]·[면접] 목록과 합격·링크 보기에서만 빠집니다. ${linkOff(g, d.sci_regs)} 생기부 진단은 그대로 씁니다.`, "생기부 분석만으로")) { o.setBusy(false); return; } // 취소: 다시 그려 칸을 켬으로 되돌림(live)
     const was = g.work_manage;
     g.work_manage = on; // 저장하는 동안 칸이 바라는 값으로 보이게(실패하면 되돌림)
     o.setBusy(true);
@@ -106,22 +117,23 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
     } catch (e) { g.work_manage = was; toast(errMsg(e), "bad"); }
     o.setBusy(false);
   };
-  const save = async (school_year: number, status: "active" | "done", ver?: number) => {
+  const save = async (school_year: number, status: "active" | "done", ver?: number, work?: "manage" | "record") => {
     if (o.busy) return;
     o.setBusy(true);
     try {
-      const r = await api<{ tracks: TrackDetail }>("studentTrackSave", { student_id: o.studentId, school_year, status, ver });
-      toast(status === "active" ? `입시 ${school_year}학년도 영재학교·과학고 관리 대상으로 두었습니다.` : `입시 ${school_year}학년도 관리를 끝냈습니다.`, "ok");
+      const r = await api<{ tracks: TrackDetail }>("studentTrackSave", { student_id: o.studentId, school_year, status, ver, ...(work ? { adm_work: work } : {}) });
+      toast(work ? `입시 ${school_year}학년도를 '${TRACK_KO[work]}'으로 등록했습니다.`
+        : status === "active" ? `입시 ${school_year}학년도 영재학교·과학고 관리 대상으로 두었습니다.` : `입시 ${school_year}학년도 관리를 끝냈습니다.`, "ok");
       o.done(r.tracks);
     } catch (e) { toast(errMsg(e), "bad"); }
     o.setBusy(false);
   };
   const add = (e: Event) => {
     e.preventDefault();
-    const inp = (e.target as HTMLFormElement).elements.namedItem("school_year") as HTMLInputElement;
-    const n = Number(inp.value);
+    const f = (e.target as HTMLFormElement).elements;
+    const n = Number((f.namedItem("school_year") as HTMLInputElement).value);
     if (!Number.isInteger(n) || n < 2000 || n > 2100) { toast("입시 학년도를 확인하세요(예: 2028).", "bad"); return; }
-    void save(n, "active");
+    void save(n, "active", undefined, (f.namedItem("adm_work") as HTMLSelectElement).value === "record" ? "record" : "manage");
   };
   const sp = d.special_courses;
   const nsYears = Object.keys(years).filter((k) => years[k].includes("naesin")).map(Number).sort((a, b) => b - a);
@@ -143,8 +155,11 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
           : html`<span class="note">영재학교·과학고 입시에 등록되지 않았습니다.</span>`}
         ${o.admin ? html`<form style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px" @submit=${add}>
             <input name="school_year" type="number" min="2000" max="2100" placeholder="입시 학년도 예: 2028" aria-label="영재학교·과학고 입시 학년도" style="width:170px">
-            <button class="btn sm" type="submit" ?disabled=${o.busy}>입시 관리 대상으로 등록</button>
-            <span class="note">등록하면 '입시 관리'(생기부 + 자소서·면접·합불·링크)로 시작합니다. 생기부 분석만 하는 학생이면 등록 뒤 입시 관리를 끕니다. 끝내도 삭제하지 않고 '끝냄'으로 남습니다.</span></form>` : nothing}
+            <select class="sel" name="adm_work" aria-label="입시 구분" style="margin:0;width:auto">
+              <option value="manage" ?selected=${o.work !== "record"}>입시 관리(생기부 + 자소서·면접·합불·링크)</option>
+              <option value="record" ?selected=${o.work === "record"}>생기부 분석만</option></select>
+            <button class="btn sm" type="submit" ?disabled=${o.busy}>입시 등록</button>
+            <span class="note">여러 명 등록과 같은 구분을 고릅니다(나중에 머리에서 바꿀 수 있습니다). 끝내도 삭제하지 않고 '끝냄'으로 남습니다.</span></form>` : nothing}
       </td></tr>
       <tr><th style="text-align:left">${TRACK_KO.special}</th><td data-wrap>
         ${sp.length ? sp.map((c) => html`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:2px 0">

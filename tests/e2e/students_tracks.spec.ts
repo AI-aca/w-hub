@@ -19,7 +19,7 @@ const side = (page: Page) => page.getByLabel("학생 명단");
 const what = (page: Page) => page.getByTestId("stu-what");
 const rows = (page: Page) => page.locator(".main table tbody tr");
 const row = (page: Page, name: string) => page.locator(".main table tbody tr", { hasText: name });
-const pick = (page: Page) => page.getByRole("combobox", { name: "구분" });
+const pick = (page: Page) => page.getByRole("combobox", { name: "구분", exact: true });
 const yearSel = (page: Page) => page.getByRole("combobox", { name: "연도" });
 /** 올해(한국 시간 1월 기준). 시험 자료의 입시 학년도는 이것에 맞춰 정한다(날짜가 바뀌어도 같은 결과) */
 const Y = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
@@ -77,7 +77,7 @@ test("연도·구분: 처음에는 올해, 지난 해·연도 없음·전체는 
   await expect(card).toContainText("반 등록: 2028 영재학교반");
   await expect(card).toContainText("내신 성적 자료가 들어오면 보입니다");
   await card.getByLabel("영재학교·과학고 입시 학년도").fill(String(Y + 2));
-  await card.getByRole("button", { name: "입시 관리 대상으로 등록" }).click();
+  await card.getByRole("button", { name: "입시 등록", exact: true }).click();
   await expect(card).toContainText("관리 중");
   await expect(card).toContainText(`입시 ${Y + 2}학년도`);
   await expect(card).toContainText(`${Y}년·${Y + 1}년 학생`);
@@ -166,7 +166,7 @@ test("고른 구분은 다시 열어도 기억(세 구분만), 열람 계정은 
   await pick(page).selectOption("manage");
   await row(page, "영과만").click();
   await expect(page.getByLabel("학생 구분")).toContainText(`입시 ${Y + 2}학년도`);
-  await expect(page.getByRole("button", { name: "입시 관리 대상으로 등록" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "입시 등록", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "끝냄" })).toHaveCount(0);
 });
 

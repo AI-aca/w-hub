@@ -171,11 +171,14 @@ export function recordBasis(extracted: unknown, scores0: unknown, advice0: unkno
   try { cards = sciCards(extracted ?? {}, saved ?? {}); } catch { cards = []; }
   const sum = (a: number, b: number) => { let s = 0; for (let i = a; i < b; i++) if (cards[i]) s += cards[i].score; return s; };
   const fin = total ?? (sum(0, 30) || 0), mode: Mode = admin ? "admin" : "teacher";
+  // 다시 계산한 카드의 합이 진단에 저장된 총점과 다르면 둘 다 보인다(검수 낮음 4 — 어느 쪽이 화면 점수인지 숨기지 않음)
+  const re = sum(0, 30);
+  const finTxt = recomputed && total != null && cards.length && re !== total ? `저장 총점 ${total}점 / 다시 계산 합 ${re}점` : `${fin} 점`;
   const adv = advice0 && typeof advice0 === "object" ? o(advice0) : null;
   const gate = o(o(scores0 ?? {}).gate ?? {});
   const lines = [
     `**학업역량 (210점 만점)**: ${sum(0, 12)} 점`, `**진로적합성 (75점 만점)**: ${sum(12, 18)} 점`, `**인성 (115점 만점)**: ${sum(18, 30)} 점`,
-    `**🔥 종합 생기부 평가 점수**: ${fin} 점 / 400점 만점`,
+    `**🔥 종합 생기부 평가 점수**: ${finTxt} / 400점 만점`,
   ];
   const parts = [lines.join("\n\n")];
   // 3학년 1학기까지(ALL)는 남은 학기가 없다 — 저장된 관문 문장('남은 학기 전 과목 A 유지')대신 끝난 생기부 문장(진단지 report.ts 와 같은 말)

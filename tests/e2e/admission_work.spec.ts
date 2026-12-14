@@ -88,7 +88,7 @@ test("준비: 영역 켜기(시험 DB 만)·가상 학생 5명(내신만 · 내�
 
 test("[학생] 메뉴: '입시 관리'·'생기부 분석만' 구분 · 내신만 학생은 입시 구분 없음 · 머리·입시 탭", async ({ page }) => {
   await open(page, "/#/weiz/students");
-  const pick = page.getByRole("combobox", { name: "구분" });
+  const pick = page.getByRole("combobox", { name: "구분", exact: true });
   await expect(pick.locator("option[value=manage]")).toHaveText("입시 관리 3");
   await expect(pick.locator("option[value=record]")).toHaveText("생기부 분석만 1");
   await pick.selectOption("record");
@@ -235,4 +235,58 @@ test("옮겨 온 옛 생기부분석 결과: 채점 근거에 다시 계산 알�
   const sel = page.getByRole("combobox", { name: "채점 결과 고르기" });
   await expect(sel.locator("option")).toHaveCount(2);
   await shot(page, "11_다시진단_새근거");
+});
+
+// PR #150 검수: 중간 1(끈 학생의 자소서·면접 주소) · 높음 1(진단 전 = 파일 있고 진단 없음) · 낮음 2(끌 때 링크 글) · 낮음 3(한 명 등록도 구분 고름)
+test("끈 학생의 자소서·면접 주소 = 안내와 [학생 화면으로]만 · 파일 없는 학생은 '생기부 없음'(진단 전 아님) · 끌 때 링크 글 · 한 명 등록 구분", async ({ page }) => {
+  await open(page, `/#/weiz/admission/${S.RN}/essay/${S.tRN}`);
+  const box = page.locator(".content");
+  await expect(box).toContainText("생기부 분석만 하는 학생입니다. 학생 화면 머리에서 입시 관리를 켜면 쓸 수 있습니다.");
+  await expect(box.getByRole("button")).toHaveCount(0);
+  await expect(box.getByRole("textbox")).toHaveCount(0);
+  await clean(page, "끈 학생 자소서 주소");
+  await shot(page, "12_끈학생_자소서주소");
+  await page.goto(`/#/weiz/admission/${S.RN}/interview/${S.tRN}`);
+  await expect(box).toContainText("생기부 분석만 하는 학생입니다");
+  await expect(page.getByRole("tablist", { name: "예상질문 종류" })).toHaveCount(0);
+  await box.getByRole("link", { name: "학생 화면으로" }).click();
+  await expect(page).toHaveURL(new RegExp(`#/weiz/admission/${S.RN}$`));
+  await expect(page.locator(".head").getByRole("tab", { name: "생기부 진단" })).toBeVisible();
+
+  // 진단 전: '가상내신관리'는 생기부 파일이 없음 → 진단 전으로 세지 않고 '생기부 없음'
+  await page.goto("/#/weiz/admission");
+  await expect(page.locator(".loading")).toHaveCount(0);
+  const t = table(page);
+  await expect(t.locator("tr", { hasText: "가상내신관리" })).toContainText("생기부 없음");
+  await expect(page.locator(".kpi", { hasText: "진단 전" })).toContainText("생기부 없음 1명 따로");
+  await expect(page.locator(".kpi", { hasText: "진단 전" }).locator(".v")).toHaveText("0");
+  await page.getByRole("combobox", { name: "내신 관문" }).selectOption("nofile");
+  await expect(t).toContainText("가상내신관리");
+  await expect(t).not.toContainText("가상입시관리");
+  await shot(page, "13_진단전_생기부없음");
+
+  // 끌 때 링크 글: 가장 늦은 학년도 줄을 끄고 앞 해가 켜져 있을 때만 '앞 해가 켜져 있어도 링크가 닫힙니다'
+  await call(page.request, "studentTrackSave", { student_id: S.MN, school_year: Y + 2 });
+  await page.goto(`/#/weiz/students/${S.MN}`);
+  await expect(page.locator(".loading")).toHaveCount(0);
+  const card = page.getByLabel("학생 구분");
+  await card.getByRole("checkbox", { name: `입시 ${Y + 2}학년도 입시 관리(자소서·면접·합불·학생 링크)` }).uncheck();
+  const dg = page.getByRole("dialog", { name: "입시 관리 끄기" });
+  await expect(dg).toContainText("이 학생의 학생 링크는 가장 늦은 입시 학년도 줄을 따릅니다 — 이 줄을 끄면 앞 해가 켜져 있어도 링크가 닫힙니다.");
+  await shot(page, "14_끄기_가장늦은줄");
+  await dg.getByRole("button", { name: "취소" }).click();
+  await card.getByRole("checkbox", { name: `입시 ${Y + 1}학년도 입시 관리(자소서·면접·합불·학생 링크)` }).uncheck();
+  await expect(dg).toContainText("이 줄을 꺼도 닫히지 않습니다");
+  await expect(dg).not.toContainText("앞 해가 켜져 있어도");
+  await dg.getByRole("button", { name: "취소" }).click();
+
+  // 한 명 등록: 구분을 고름(생기부 분석만으로 바로 등록)
+  await page.goto(`/#/weiz/students/${S.N}`);
+  await expect(page.locator(".loading")).toHaveCount(0);
+  await card.getByLabel("영재학교·과학고 입시 학년도").fill(String(Y + 1));
+  await card.getByRole("combobox", { name: "입시 구분" }).selectOption("record");
+  await shot(page, "15_한명등록_구분");
+  await card.getByRole("button", { name: "입시 등록", exact: true }).click();
+  await expect(card).toContainText(`입시 ${Y + 1}학년도`);
+  await expect(card.getByRole("checkbox", { name: `입시 ${Y + 1}학년도 입시 관리(자소서·면접·합불·학생 링크)` })).not.toBeChecked();
 });
