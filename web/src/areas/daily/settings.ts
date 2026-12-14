@@ -58,7 +58,7 @@ function baseRow(app: App, b: Base, i: number): TemplateResult {
 function baseCard(app: App, s: SetupResp): TemplateResult {
   const bs = s.baselines;
   return html`<div class="card" data-testid="daily-base"><div class="ch"><h3>학생수 기준값</h3>
-      <span class="note">그 날 ‘끝’의 학생수 · 맨 위가 시작 기준값, 그 아래는 학생수 보정(그 날부터 새 기준)</span></div>
+      <span class="note">그 날 마감 뒤 인원 · 맨 위가 시작 기준값, 그 아래는 학생수 보정(그 날부터 새 기준)</span></div>
     <div class="cb">${bs.length ? html`${inputGrid({
       label: "학생수 기준값", cls: "daily-g daily-base",
       cols: html`<colgroup><col style="width:110px"><col style="width:150px"><col style="width:84px"><col style="width:84px"><col style="width:84px"><col style="width:70px"><col style="min-width:200px"><col style="width:110px"><col style="width:84px"></colgroup>`,
@@ -66,7 +66,7 @@ function baseCard(app: App, s: SetupResp): TemplateResult {
       body: html`${bs.map((b, i) => baseRow(app, b, i))}`,
     })}<div class="note" style="margin-top:8px">날짜·숫자를 고치면 그 날부터 다음 기준값 전날까지의 일별·주별·월별 학생수가 함께 바뀌므로, 저장하기 전에 그 기간을 보여 묻습니다.
       넣은 줄은 바뀌지 않습니다. 마감한 달 안의 날짜는 마감을 먼저 풀어야 고칠 수 있습니다.</div>`
-      : html`<div class="daily-msg" role="note" data-testid="daily-base-none">시작 기준값이 아직 없습니다. 위의 <b>시작 기준값 넣기</b>를 누르고, 시작하는 날 끝의 정규·특강·별도 학생수를 넣으세요.
+      : html`<div class="daily-msg" role="note" data-testid="daily-base-none">시작 기준값이 아직 없습니다. 위의 <b>시작 기준값 넣기</b>를 누르고, 시작하는 날 마감 뒤의 정규·특강·별도 인원을 넣으세요.
         그 뒤의 학생수는 일별 보고에 넣은 줄로 저절로 셉니다.</div>`}</div></div>`;
 }
 
@@ -96,8 +96,8 @@ export function baseDialog(app: App): void {
       f.err = "넣지 못했습니다. 위 알림을 확인하세요."; redraw();
     };
     return html`<div class="db" style="max-width:560px" data-testid="daily-base-dlg">
-      <p class="note" style="margin:0 0 12px">${first ? "시작하는 날 끝(그 날 줄까지 반영한)의 학생수를 넣습니다. 그 뒤 날의 학생수는 일별 보고에 넣은 줄로 저절로 셉니다. 이 날보다 앞 날에는 학생수가 나오지 않습니다."
-        : "출석부 등으로 센 실제 학생수가 다를 때 그 날 끝의 맞는 숫자를 넣습니다. 그 날부터 새 기준이 되고, 일별 보고에 ‘맞춤’으로 보입니다."}</p>
+      <p class="note" style="margin:0 0 12px">${first ? "시작하는 날 마감 뒤 인원(그 날 넣은 줄까지 반영한 학생수, 아침 인원이 아님)을 넣습니다. 그 뒤 날의 학생수는 일별 보고에 넣은 줄로 저절로 셉니다. 이 날보다 앞 날에는 학생수가 나오지 않습니다."
+        : "출석부 등으로 센 실제 학생수가 다를 때 그 날 마감 뒤 인원(그 날 넣은 줄까지 반영한 학생수, 아침 인원이 아님)을 넣습니다. 그 날부터 새 기준이 되고, 일별 보고에 ‘맞춤’으로 보입니다."}</p>
       <div class="form">
         <label class="fld full"><span>날짜(그 날 끝)</span><input type="date" max=${s.today} .value=${live(f.day)} @change=${(e: Event) => { f.day = (e.target as HTMLInputElement).value; f.err = ""; void look(redraw); }}></label>
         ${C3.map(([k, l]) => html`<label class="fld"><span>${l}</span><input inputmode="numeric" aria-label=${`${l} 학생수`} .value=${live(f.n[k])} @input=${(e: Event) => { f.n[k] = (e.target as HTMLInputElement).value; redraw(); }}></label>`)}
@@ -140,7 +140,7 @@ function methodsBox(app: App, ms: string[]): TemplateResult {
           saveList([...ms, t], "m:new");
         }}></td><td class="act"><button class="btn sm" @click=${() => { NEWM.splice(NEWM.indexOf(n), 1); app.redraw(); }}>빼기</button></td></tr>`)}
     </tbody></table></div>
-    <button class="btn sm" style="margin-top:8px" ?disabled=${ms.length + NEWM.length >= 20} @click=${() => { NEWM.push({ k: ++nk }); app.redraw(); }}>+ 구분 더하기</button>`;
+    <button class="btn sm daily-addm" ?disabled=${ms.length + NEWM.length >= 20} @click=${() => { NEWM.push({ k: ++nk }); app.redraw(); }}>+ 구분 더하기</button>`;
 }
 
 function helpCard(app: App, s: SetupResp): TemplateResult {
@@ -148,20 +148,20 @@ function helpCard(app: App, s: SetupResp): TemplateResult {
   const feeRaw = DV.get("diag_fee"), feeBad = feeRaw != null && (num(feeRaw) == null || Number.isNaN(num(feeRaw)!) || num(feeRaw)! > 1_000_000);
   const help = DV.get("type_help") ?? st.type_help;
   return html`<div class="card" data-testid="daily-helpset"><div class="ch"><h3>일별 보고 입력 도움</h3><span class="note">앞으로 넣는 줄에만 쓰입니다 · 이미 넣은 줄의 금액·구분은 바뀌지 않습니다</span></div>
-    <div class="cb"><div class="form">
+    <div class="cb"><div class="form daily-form">
       <div class="fld"><span>진단비 기본 금액</span>
         <span class="daily-fee"><input inputmode="numeric" aria-label="진단비 기본 금액" .value=${val("diag_fee", st.diag_fee.toLocaleString())}
           @input=${(e: Event) => { keep("diag_fee")(e); app.redraw(); }}
           @change=${(e: Event) => { const n = num((e.target as HTMLInputElement).value); if (n == null || Number.isNaN(n) || n > 1_000_000) return; void saveSetting(app, "diag_fee", n); }}> 원</span>
-        ${feeBad ? html`<span class="daily-ferr" role="alert">0부터 1,000,000까지 숫자(원 단위)로 넣으세요. 이 값은 아직 저장하지 않았습니다.</span>` : nothing}
-        <span class="note">일별 보고에서 구분을 ‘진단’으로 고르면 금액 칸에 미리 들어갑니다(무료 진단이면 그 줄에서 0으로).</span></div>
+        ${feeBad ? html`<div class="daily-ferr" role="alert">0부터 1,000,000까지 숫자(원 단위)로 넣으세요. 이 값은 아직 저장하지 않았습니다.</div>` : nothing}
+        <div class="note">일별 보고에서 구분을 ‘진단’으로 고르면 금액 칸에 미리 들어갑니다(무료 진단이면 그 줄에서 0으로).</div></div>
       <div class="fld"><span>비용 구분 목록</span>${methodsBox(app, st.expense_methods)}
-        <span class="note">맨 위 구분이 새 비용 줄에 먼저 들어갑니다. 이름을 바꾸거나 빼도 이미 넣은 비용 줄은 그대로입니다.</span></div>
+        <div class="note">맨 위 구분이 새 비용 줄에 먼저 들어갑니다. 이름을 바꾸거나 빼도 이미 넣은 비용 줄은 그대로입니다.</div></div>
       <div class="fld full"><span>유형 안내 글</span>
         <textarea class="ta" ${grow()} aria-label="유형 안내 글" maxlength="1000" placeholder="예: [정규] 정규 수업 · [특강] 문법특강·내신특강 · [별도] … · 진단은 유형을 고르지 않음"
           .value=${live(help)} @input=${(e: Event) => { keep("type_help")(e); app.redraw(); }}
           @change=${(e: Event) => void saveSetting(app, "type_help", (e.target as HTMLTextAreaElement).value)}></textarea>
-        <span class="note">일별 보고 ‘그날 줄’ 표 위에 그대로(줄바꿈 포함) 보입니다. ${help.length.toLocaleString()} / 1,000자</span></div>
+        <div class="note">일별 보고 ‘그날 줄’ 표 위에 그대로(줄바꿈 포함) 보입니다. ${help.length.toLocaleString()} / 1,000자</div></div>
     </div></div></div>`;
 }
 
