@@ -30,7 +30,14 @@ trap archive EXIT
 
 echo "== 1. 타입 검사"; npm run -s typecheck
 (cd supabase/functions/api && npx deno check index.ts && npx deno lint -q)
-echo "== 2. 구조 검사"; node tools/arch-check.mjs --self && node tools/arch-check.mjs && node tools/ui-check.mjs --self && node tools/ui-check.mjs
+echo "== 2. 구조 검사"
+# 한 줄에 && 로 이으면 앞 명령이 실패해도 set -e 가 멈추지 않는다 — 한 줄에 하나씩 둔다
+node tools/arch-check.mjs --self
+node tools/arch-check.mjs
+node tools/ui-check.mjs --self
+node tools/ui-check.mjs
+# 진행 상황판은 묶음을 main 에 넣을 때만 막는다(CI 의 main 대상 검사). 여기서는 알림만
+node tools/status-board.mjs --check || echo "알림: 진행 상황판이 낡았습니다(실패로 치지 않음). 묶음을 main 에 넣기 전에 총괄이 node tools/status-board.mjs 로 다시 만듭니다."
 echo "== 3. 서버 시험"
 bash tests/local/db_reset.sh
 (cd tests/server && npx deno test -A -q api_test.ts)
@@ -79,7 +86,7 @@ bash tests/local/db_reset.sh
 bash tests/local/db_reset.sh
 (cd tests/server && npx deno test -A -q admission_schema_test.ts admission_calc_test.ts admission_essay_test.ts admission_api_test.ts admission_report_test.ts admission_bulk_test.ts admission_exemplar_test.ts admission_sci_test.ts admission_psedit_test.ts admission_scibasis_test.ts admission_iq_test.ts admission_student_test.ts admission_foreign_calc_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && npx deno test -A -q admission_yonsei_test.ts admission_yonsei_ops_test.ts)
+(cd tests/server && npx deno test -A -q admission_yonsei_test.ts admission_yonsei_ops_test.ts admission_yonsei_ai_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && npx deno test -A -q daily_schema_test.ts daily_calc_test.ts)
 bash tests/local/db_reset.sh
