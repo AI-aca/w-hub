@@ -16,6 +16,12 @@ if [ -n "$WIN" ]; then DENO=("$ROOT/node_modules/deno/deno.exe"); else DENO=(npx
 source "$ROOT/tests/local/slot.sh"
 # 포트는 환경 변수로 바꿀 수 있다(같은 PC 의 다른 시험과 겹치지 않게): 화면 시험 서버 E2E_API_PORT(기본 8000), DB 는 PGPORT·SUPABASE_DB_URL.
 API_PORT="${E2E_API_PORT:-8000}"
+# 슬롯 1·2·3 은 임시 폴더도 따로 쓴다(임시 폴더 안 파일 수를 세는 시험이 있어 동시 실행과 섞이지 않게 — PR #140 검수 L-1). 통과하면 지우고, 실패하면 시험 서버 기록을 보도록 남긴다.
+SLOT_TMP=""
+if [ "$WHUB_TEST_SLOT" != 0 ]; then
+  SLOT_TMP="$(mktemp -d "${TMPDIR:-/tmp}/whub-slot$WHUB_TEST_SLOT-XXXXXX")"; [ -n "$WIN" ] && SLOT_TMP="$(cygpath -m "$SLOT_TMP")"
+  export TMPDIR="$SLOT_TMP" TEMP="$SLOT_TMP" TMP="$SLOT_TMP"
+fi
 
 archive() {
   local rc=$? branch sha dir
@@ -23,6 +29,7 @@ archive() {
     if [ -n "$WIN" ]; then MSYS_NO_PATHCONV=1 taskkill /F /T /PID "$(cat "/proc/$SERVE_PID/winpid" 2>/dev/null || echo 0)" >/dev/null 2>&1 || true
     else pkill -f "deno run -A serve.ts" || true; fi
   fi
+  if [ -n "$SLOT_TMP" ]; then if [ "$rc" = 0 ]; then rm -rf "$SLOT_TMP"; else echo "== 임시 폴더(시험 서버 기록 포함) 남김: $SLOT_TMP"; fi; fi
   [ "$STAGE" = e2e ] || return 0
   branch="$(git rev-parse --abbrev-ref HEAD 2>/dev/null | tr '/' '-' || echo unknown)"
   sha="$(git rev-parse --short HEAD 2>/dev/null || echo nogit)"
