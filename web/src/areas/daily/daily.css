@@ -1,0 +1,30 @@
+/* 일일보고 화면 모양(이 영역만). 보고 표의 가운데 정렬은 공용 app.css 의 table.t.rep 하나(화면_기준 4-3) — 여기서 따로 칠하지 않는다. */
+.daily .card{margin-bottom:14px}
+.daily-date{display:inline-flex;align-items:center;gap:6px;flex-wrap:nowrap}
+.daily-date .sel{width:auto}
+.daily-wd{font-size:13px;color:var(--ink2);white-space:nowrap}
+/* 학생수: 세 덩어리를 한 줄에, 좁으면 아래로 */
+.daily-rep{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
+.daily-rep>.tbox{flex:1 1 180px;min-width:0}
+.daily-rep>.tbox:nth-child(2){flex:2 1 300px}
+.daily-rep table.t.rep tr.sum td{font-weight:700;background:var(--th-plain)}
+.daily-sum{margin-top:12px;font-size:13.5px;color:var(--ink2)}
+.daily-msg{padding:14px 12px;border-radius:8px;background:var(--warn-soft);color:var(--warn);font-size:13.5px}
+.daily-lock{margin:0 0 14px;padding:10px 12px;border-radius:8px;background:var(--warn-soft);color:var(--warn);font-size:13px}
+.daily-lock.bad{background:var(--bad-soft);color:var(--bad)}
+.daily-undo{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px;padding:8px 12px;border-radius:8px;background:var(--info-soft);color:var(--info);font-size:13px}
+.daily-why{margin:0 0 10px;color:var(--warn)}
+.daily-past{margin-left:8px;color:var(--warn);font-weight:600;white-space:nowrap}
+.daily-empty{text-align:center;color:var(--mute);height:60px}
+.daily-errs{margin-top:10px;padding:10px 12px;border-radius:8px;background:var(--bad-soft);color:var(--bad);font-size:13px}
+.daily-errs ul{margin:6px 0 0;padding-left:18px}
+.daily-paste{width:100%;min-height:120px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;resize:none}
+/* 입력 표: 글 칸은 왼쪽, 꼭 넣어야 할 빈칸은 눈에 띄게 */
+table.g.daily-g td.inp{width:auto}
+table.g.daily-g td.inp.need{background:var(--warn-soft)}
+table.g.daily-g td.inp.need input::placeholder{color:var(--bad);font-weight:700;opacity:1}
+table.g.daily-g td.inp.need select{color:var(--bad);font-weight:700}
+table.g.daily-g td.inp input:disabled,table.g.daily-g td.inp select:disabled{color:var(--ink2);opacity:1;cursor:default}
+table.g.daily-g td.act{display:table-cell}
+table.g.daily-g td.act .chip{margin-right:4px}
+table.g.daily-g tr.draft td{background:var(--info-soft)}

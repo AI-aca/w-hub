@@ -1,0 +1,141 @@
+// 일일보고 › 일별 보고의 카드: 학생수(보고 표 세 덩어리) · 등록 대기(가등록) · 삭제한 줄 · 엑셀에서 붙여넣기 창 · 사용법 · 이미지로 저장.
+// 보고 표는 공용 모양 하나(app.css table.t.rep — 머리·칸 모두 가운데 정렬, 화면_기준 4-3)를 쓴다. 숫자는 서버가 준 그대로(화면에서 셈하지 않음).
+import { html, nothing, type TemplateResult } from "lit-html";
+import { api } from "../../shared/core/api";
+import { krFontCss } from "../../shared/core/font_kr";
+import APP_CSS from "../../shared/styles/app.css?inline";
+import { downloadUrl, imageName, pngOf } from "../../shared/ui/image_save";
+import { grow } from "../../shared/ui/textbox";
+import { dt, errMsg, mdw, nw, openDialog, toast } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import { closePre, convertPre, restoreEntry, restoreExpense } from "./save";
+import { type Counts, COURSE_KO, D, type DayResp, type EntryOut, loadDay, type Report, type Type, TYPE_KO } from "./state";
+
+const ROWS: [keyof Counts, string][] = [["regular", "정규"], ["special", "특강"], ["separate", "별도"], ["total", "계"]];
+const n = (v: number) => v.toLocaleString();
+
+/** 보고 표 한 덩어리(구분 | 값…). cols = [머리 이름, 그 칸의 Counts] */
+function block(title: string, cols: [string, Counts][], label: string): TemplateResult {
+  return html`<div class="tbox"><table class="t rep" aria-label=${label}>
+    <thead><tr><th colspan=${cols.length + 1}>${title}</th></tr><tr><th>구분</th>${cols.map(([h]) => html`<th>${h}</th>`)}</tr></thead>
+    <tbody>${ROWS.map(([k, l]) => html`<tr class=${k === "total" ? "sum" : ""}><td>${l}</td>${cols.map(([, c]) => html`<td>${n(c[k])}</td>`)}</tr>`)}</tbody>
+  </table></div>`;
+}
+/** 카드 '학생수': 전일 학생수 · 당일 변화 · 당일 학생수 + 진단·가등록·비용 한 줄 */
+export function countCard(d: DayResp): TemplateResult {
+  const r: Report = d.report;
+  const adj = r.baselineDays.includes(d.day);
+  const nums = html`<div class="daily-sum" data-testid="daily-sum">진단 <b>${n(r.diag)}</b>건 · 진단비 <b>${n(r.diagFee)}</b>원 · 가등록 <b>${n(r.pre)}</b>명 · 비용 지출 <b>${n(r.expense)}</b>원</div>`;
+  let body: TemplateResult;
+  if (d.needs_start) body = html`<div class="daily-msg" role="note">시작 기준값이 아직 없습니다. 관리자가 <b>일일보고 설정</b>에서 한 번 넣으면 학생수가 나옵니다.</div>`;
+  else if (!r.cur) body = html`<div class="daily-msg" role="note">${dt(`이 날은 시작 기준값(${d.start})보다 앞이라 학생수가 없습니다. 그 뒤 날짜를 고르세요.`)}</div>`;
+  else body = html`<div class="daily-rep" data-testid="daily-rep">
+    ${r.prev ? block("전일 학생수", [["학생수", r.prev]], "전일 학생수") : html`<div class="daily-msg">${dt(`전일 학생수 없음(시작 기준값 ${d.start})`)}</div>`}
+    ${block("당일 변화", [["신규 및 재등록", r.inc], ["퇴원 및 휴원", r.dec], ["계", r.change]], "당일 변화")}
+    ${block("당일 학생수", [["학생수", r.cur]], "당일 학생수")}</div>`;
+  return html`<div class="card" id="daily-count"><div class="ch"><h3>학생수</h3>
+      ${adj ? html`<span class="chip info" title="이 날 끝 학생수를 기준값(시작 기준값 또는 학생수 보정)으로 맞췄습니다">${d.start === d.day ? "시작 기준값" : "보정"}</span>` : nothing}
+      <span class="note">넣은 줄대로 바로 바뀝니다 · 진단·가등록은 학생수에 넣지 않습니다</span></div>
+    <div class="cb">${body}${nums}</div></div>`;
+}
+
+/** 카드 '등록 대기(가등록)': 아직 등록·오지 않음이 아닌 가등록 모두(날짜 상관없이) */
+export function pendingCard(app: App, d: DayResp, ed: boolean): TemplateResult {
+  const rows = d.pending.rows;
+  const undo = D.undo;
+  const line = (p: EntryOut) => {
+    const early = d.day < p.day;
+    const why = early ? `가등록한 날(${mdw(p.day)})이 지금 보는 날짜보다 뒤라 바꿀 수 없습니다` : "";
+    return html`<tr>
+      <td>${nw(mdw(p.day))}</td><td>${p.course ? COURSE_KO[p.course] : ""}</td><td>${p.student_name}</td><td>${p.school_name}</td><td>${p.grade ? `${p.grade}학년` : ""}</td><td>${p.class_name}</td>
+      ${ed ? html`<td class="nw"><button class="btn sm" ?disabled=${early} title=${why} aria-label=${`${p.student_name} 등록으로 바꾸기`} @click=${() => void convertPre(app, p)}>등록으로 바꾸기</button>
+        <button class="btn sm" aria-label=${`${p.student_name} 오지 않음`} @click=${() => void closePre(app, p)}>오지 않음</button>
+</td>` : nothing}
+    </tr>`;
+  };
+  return html`<div class="card"><div class="ch"><h3>등록 대기(가등록)</h3><span class="chip">${rows.length}${d.pending.more ? "+" : ""}명</span>
+      <span class="note">${ed ? `‘등록으로 바꾸기’는 지금 보는 날짜(${mdw(d.day)})에 신규 줄을 만듭니다` : "아직 등록하지 않은 가등록 학생"}</span></div>
+    <div class="cb">
+      ${ed && rows.some((p) => d.day < p.day) ? html`<p class="note daily-why" role="note">${dt(`‘등록으로 바꾸기’가 꺼진 학생은 가등록한 날이 지금 보는 날짜(${mdw(d.day)})보다 뒤입니다. 가등록한 날이나 그 뒤 날짜로 옮겨 바꾸세요.`)}</p>` : nothing}
+      ${undo ? html`<div class="daily-undo" role="status">${undo.msg}<button class="btn sm" @click=${() => void undo.run()}>되돌리기</button></div>` : nothing}
+      ${rows.length ? html`<div class="tbox"><table class="t" aria-label="등록 대기">
+        <thead><tr><th>가등록한 날</th><th>유형</th><th>학생</th><th>학교</th><th>학년</th><th>학급</th>${ed ? html`<th></th>` : nothing}</tr></thead>
+        <tbody>${rows.map(line)}</tbody></table></div>` : html`<div class="note">등록 대기 중인 가등록 학생이 없습니다.</div>`}
+      ${d.pending.more ? html`<div class="note" style="margin-top:8px">먼저 가등록한 500명까지 보입니다.</div>` : nothing}
+    </div></div>`;
+}
+
+/** 삭제한 줄(이 날) — 되살리기 */
+export function deletedCard(app: App, d: DayResp, ed: boolean): TemplateResult | typeof nothing {
+  const e = d.deleted_rows, x = d.deleted_expenses;
+  if (!e.length && !x.length) return nothing;
+  return html`<div class="card"><div class="ch"><h3>삭제한 줄</h3><span class="chip">${e.length + x.length}개</span>
+      <button class="btn sm" aria-expanded=${D.showDeleted ? "true" : "false"} @click=${() => { D.showDeleted = !D.showDeleted; app.redraw(); }}>${D.showDeleted ? "접기" : "펼치기"}</button></div>
+    ${D.showDeleted ? html`<div class="cb"><div class="tbox"><table class="t" aria-label="삭제한 줄">
+      <thead><tr><th>무엇</th><th>구분</th><th>학생·내용</th><th>금액</th>${ed ? html`<th></th>` : nothing}</tr></thead>
+      <tbody>${e.map((o) => html`<tr><td>그날 줄</td><td>${TYPE_KO[o.type as Type]}</td><td>${o.student_name}</td><td>${o.amount == null ? "" : `${n(o.amount)}원`}</td>
+        ${ed ? html`<td><button class="btn sm" aria-label=${`${o.student_name} 되살리기`} @click=${() => void restoreEntry(app, o)}>되살리기</button></td>` : nothing}</tr>`)}
+      ${x.map((o) => html`<tr><td>비용 지출</td><td>${o.method}</td><td data-wrap>${o.note}</td><td>${n(o.amount)}원</td>
+        ${ed ? html`<td><button class="btn sm" aria-label=${`비용 ${o.method} 되살리기`} @click=${() => void restoreExpense(app, o)}>되살리기</button></td>` : nothing}</tr>`)}</tbody>
+    </table></div></div>` : nothing}</div>`;
+}
+
+// ---- 엑셀에서 붙여넣기 ----
+const TYPE_IN: Record<string, string> = { 신규: "new", 재등록: "re", 퇴원: "quit", 휴원: "pause", 진단: "diag", 가등록: "pre", "가등록(등록예약)": "pre" };
+const COURSE_IN: Record<string, string> = { 정규: "regular", 특강: "special", 별도: "separate" };
+/** 붙여 넣은 글(엑셀·시트에서 복사: 칸은 탭, 줄은 줄바꿈) → 서버에 보낼 줄. 칸 차례 = 표와 같음(구분·유형·학생·학교·학년·학급·금액·기록) */
+export function parsePaste(text: string): Record<string, unknown>[] {
+  return text.replace(/\r/g, "").split("\n").filter((l) => l.trim() !== "").map((l) => {
+    const c = l.split("\t").map((s) => s.trim());
+    const g = (c[4] ?? "").replace(/학년$/, "");
+    return {
+      type: TYPE_IN[c[0] ?? ""] ?? c[0] ?? "", course: c[1] ? COURSE_IN[c[1]] ?? c[1] : null, student_name: c[2] ?? "", school_name: c[3] ?? "",
+      grade: g === "" ? null : g, class_name: c[5] ?? "", amount: c[6] ? c[6] : null, memo: c[7] ?? "",
+    };
+  });
+}
+/** 여러 줄 붙여넣기: 전부 아니면 없음 — 한 줄이라도 틀리면 아무것도 넣지 않고 몇째 줄 어느 칸이 왜 틀렸는지 보인다 */
+export function pasteDialog(app: App, first = ""): void {
+  const st = { text: first, busy: false, errors: [] as { row: number; field_ko: string; error: string }[] };
+  const go = async (close: () => void, redraw: () => void) => {
+    const rows = parsePaste(st.text);
+    if (!rows.length) { toast("붙여 넣은 줄이 없습니다.", "bad"); return; }
+    st.busy = true; st.errors = []; redraw();
+    try {
+      const r = await api<{ added: number; errors: typeof st.errors }>("dailyEntryPaste", { day: D.day, rows });
+      if (r.errors.length) { st.errors = r.errors; st.busy = false; redraw(); return; }
+      toast(`${r.added}줄을 넣었습니다.`, "ok"); close(); void loadDay(app);
+    } catch (e) { toast(errMsg(e), "bad"); st.busy = false; redraw(); }
+  };
+  openDialog("엑셀에서 붙여넣기", (close, redraw) => html`<div class="db" style="min-width:min(640px,calc(100vw - 40px))">
+    <p class="note" style="margin:0 0 8px">엑셀·시트에서 줄을 복사해 아래에 붙여 넣으세요. 칸 차례: 구분 · 유형 · 학생 · 학교 · 학년 · 학급 · 금액 · 기록. 한 줄이라도 틀리면 하나도 넣지 않습니다.</p>
+    <textarea ${grow()} class="daily-paste" aria-label="붙여 넣을 줄" .value=${st.text} @input=${(e: Event) => { st.text = (e.target as HTMLTextAreaElement).value; st.errors = []; redraw(); }}></textarea>
+    <p class="note" style="margin:8px 0 0">${parsePaste(st.text).length}줄 · ${dt(D.day)} 에 넣습니다.</p>
+    ${st.errors.length ? html`<div class="daily-errs" role="alert"><b>넣지 않았습니다. 고칠 곳 ${st.errors.length}개:</b><ul>${st.errors.slice(0, 20).map((x) =>
+      html`<li>${x.row}째 줄${x.field_ko ? ` ${x.field_ko}` : ""}: ${x.error}</li>`)}</ul></div>` : nothing}</div>
+    <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${st.busy || !st.text.trim()} @click=${() => void go(close, redraw)}>넣기</button></div>`);
+}
+
+export function helpDialog(): void {
+  openDialog("일별 보고 사용법", () => html`<div class="db" style="max-width:720px;line-height:1.7">
+    <p style="margin:0 0 8px"><b>하루 한 화면.</b> 위 날짜 칸에서 날을 고르고(◀ ▶ 로 하루씩, ‘오늘’로 오늘), 그날 있었던 일을 ‘그날 줄’에 한 줄씩 넣습니다.</p>
+    <ul style="margin:0 0 8px;padding-left:20px">
+      <li>‘+ 1줄’을 누르고 구분 · 유형 · 학생 · 학교 · 학년 · 학급 · 금액 · 기록을 넣습니다. 칸을 고치면 바로 저장됩니다(머리 오른쪽 ‘저장됨’).</li>
+      <li>진단은 유형을 고르지 않고, 금액 칸에 진단비가 미리 들어갑니다(무료면 0). 가등록은 금액이 없습니다. 그 밖은 수강료를 넣습니다.</li>
+      <li>학생 칸에 이름을 치면 전에 적은 같은 이름과 학생 명부 후보가 뜹니다. ‘명부’ 후보를 고르면 명부의 학생과 이어집니다.</li>
+      <li>학생수 표는 넣은 줄대로 저절로 셉니다. 지난 날을 고치면 그 뒤 날의 학생수도 함께 바뀝니다.</li>
+      <li>가등록 학생이 실제로 등록하면 ‘등록 대기’에서 ‘등록으로 바꾸기’를 누릅니다(지금 보는 날짜에 신규 줄이 생김). 오지 않으면 ‘오지 않음’.</li>
+      <li>엑셀에서 여러 줄을 복사해 ‘엑셀에서 붙여넣기’로 한 번에 넣을 수 있습니다.</li>
+      <li>마감된 달은 고칠 수 없습니다. 관리자가 마감을 풀면 고칠 수 있습니다. 누가 무엇을 바꿨는지는 ‘바뀐 내역’에서 봅니다.</li>
+    </ul></div>`);
+}
+
+/** 학생수 카드를 PNG 로 저장(공용 이미지 저장 부품, 흰 배경) */
+export async function saveCountImage(): Promise<void> {
+  const el = document.getElementById("daily-count");
+  if (!el) return;
+  try {
+    const css = APP_CSS + (await krFontCss());
+    downloadUrl(await pngOf(el, css, "light"), imageName(`일별 보고_${D.day}`, "light"));
+  } catch (e) { toast(errMsg(e), "bad"); }
+}
