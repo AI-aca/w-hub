@@ -318,7 +318,11 @@ Deno.test({ name: "M-A 보고서 다듬기 함수: 원본 모양·깨진 구역 
   ok(!LEAK.test(c), c);
   ok(c.includes(OLD_OVERALL) && c.includes("🏁 사정관 종합 총평") && c.includes("🚨 [주의] 생기부에 성적이 누락된 학기가"), c);
   for (const bad of [oldReport(false), "가상 총평\n<!-- ADMIN_ONLY_START -->\n가상 관리자 글", "가상 총평\n<!-- ADMIN_ONLY_START -->\n가상 관리자 글\n<!-- ADMIN_ONLY_END -->",
-    "가상 총평\n<!-- ADMIN_ONLY_END -->\n뒤 글", "가상 총평\nSYSTEM_DATA {\"가상비밀\":1}", "가상 총평\n<!-- ADMIN_ONLY_START --><!-- ADMIN_ONLY_START -->가상 관리자<!-- ADMIN_ONLY_END -->가상 관리자 글"]) {
+    "가상 총평\n<!-- ADMIN_ONLY_END -->\n뒤 글", "가상 총평\nSYSTEM_DATA {\"가상비밀\":1}", "가상 총평\n<!-- ADMIN_ONLY_START --><!-- ADMIN_ONLY_START -->가상 관리자<!-- ADMIN_ONLY_END -->가상 관리자 글",
+    // 확인 검수 L-C: 안쪽 END 바로 뒤에 '---' 가 오는 겹친 구역(바깥 END 있음·없음) · 띄어쓰기 없는·소문자 표시
+    "가상 총평\n<!-- ADMIN_ONLY_START -->\n가상 관리자 A\n<!-- ADMIN_ONLY_START -->\n가상 관리자 B\n<!-- ADMIN_ONLY_END -->\n---\n가상 관리자 C\n<!-- ADMIN_ONLY_END -->\n공개 뒤",
+    "가상 총평\n<!-- ADMIN_ONLY_START -->\n가상 관리자 A\n<!-- ADMIN_ONLY_START -->\n가상 관리자 B\n<!-- ADMIN_ONLY_END -->\n---\n가상 관리자 C",
+    "가상 총평\n<!--ADMIN_ONLY_START-->\n가상 관리자 글\n<!--ADMIN_ONLY_END-->\n---\n공개 뒤", "가상 총평\n<!-- admin_only_start -->\n가상 관리자 글\n<!-- admin_only_end -->\n공개 뒤"]) {
     const o = cleanReport(bad, FO_REPORT);
     ok(!LEAK.test(o) && o.includes(bad.startsWith("#") ? "가상 옛 총평" : "가상 총평"), `${JSON.stringify(bad)} → ${JSON.stringify(o)}`);
   }
