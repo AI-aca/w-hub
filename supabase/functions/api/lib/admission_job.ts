@@ -19,12 +19,14 @@ import { download, sha256Bytes } from "./storage.ts";
 import { aiKey, geminiJson, geminiPdf, missingPrompts, type PromptKey, promptsOf, stepDeadline } from "./admission_ai.ts";
 import { gateByStage, scoreByStage, type Stage, STAGES } from "./admission_score.ts";
 import { adviceOf, advicePrep, advicePrompt, type Scores } from "./admission_advice.ts";
-import { AREA, RECORD_BUCKET, scoringOf } from "./admission_scope.ts";
+import { AREA, isForeign, RECORD_BUCKET, scoringOf } from "./admission_scope.ts";
 import { EX_KEYS, exExtract, exParse, exSave } from "./admission_exjob.ts";
 import { EXEMPLAR_BUCKET } from "./admission_exemplar.ts";
+import { FO_KEYS, foScore } from "./admission_foai.ts";
 
-/** ex_parse·ex_extract = 합격 사례 파일(6-6, 대상 = exemplar_file_id, 학생 없음 — 관리만 보는 admExJobGet 으로 진행 확인) */
-export type JobKind = "record_parse" | "record_diag" | "record_advice" | "ex_parse" | "ex_extract";
+/** ex_parse·ex_extract = 합격 사례 파일(6-6, 대상 = exemplar_file_id, 학생 없음 — 관리만 보는 admExJobGet 으로 진행 확인)
+ *  record_fo = 외고·국제고(작업공간 B) 생기부 AI 자동 채점(7-D, 단계 fo_score — lib/admission_foai.ts) */
+export type JobKind = "record_parse" | "record_diag" | "record_advice" | "record_fo" | "ex_parse" | "ex_extract";
 export interface ExTarget { exemplar_file_id: number }
 /** diagnosis_id = 조언만 다시 만들 진단(6-4 '조언 다시 만들기', 작업 종류 record_advice) */
 export interface JobTarget { student_id: string; record_file_id: number; stage: Stage; diagnose: boolean; diagnosis_id?: number }
@@ -36,10 +38,13 @@ const EXTRACT_KEYS: PromptKey[] = ["common", "area1", "area2", "area3", "gate"];
 export const STEP_KO = {
   parse: "① PDF를 글자로 바꾸는 중", extract: "② 영역별 근거를 뽑고 채점하는 중", advice: "③ 학기별 조언을 만드는 중",
   ex_parse: "PDF를 글자로 바꾸는 중", ex_extract: "① 예시 문장·이름을 뽑는 중", ex_save: "② 걸러서 저장하는 중",
+  fo_score: "AI가 성적·출결을 뽑고 160점을 계산하는 중",
 } as const;
-const STEP_SHORT = { parse: "① 글자로 바꾸기", extract: "② 근거 뽑기·채점", advice: "③ 조언", ex_parse: "글자로 바꾸기", ex_extract: "① 뽑기", ex_save: "② 저장" } as const;
+const STEP_SHORT = { parse: "① 글자로 바꾸기", extract: "② 근거 뽑기·채점", advice: "③ 조언", ex_parse: "글자로 바꾸기", ex_extract: "① 뽑기", ex_save: "② 저장", fo_score: "AI 자동 채점" } as const;
 export type Step = keyof typeof STEP_KO;
-const stepsOf = (t: Pick<JobTarget, "diagnose">, hasText: boolean): Step[] => [...(hasText ? [] : ["parse" as Step]), ...(t.diagnose ? ["extract", "advice"] as Step[] : [])];
+/** 작업공간 B(외고·국제고)의 진단 = AI 자동 채점 한 단계(fo_score) */
+const stepsOf = (t: Pick<JobTarget, "diagnose">, hasText: boolean, fo = false): Step[] =>
+  [...(hasText ? [] : ["parse" as Step]), ...(t.diagnose ? (fo ? ["fo_score"] : ["extract", "advice"]) as Step[] : [])];
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {});
 
 /** 작업을 실패로 끝낸다(모든 실패 길이 이것을 쓴다, PR #54 검수 중간·낮음 1).
@@ -68,8 +73,8 @@ export async function runningJob(tx: Tx, ws: string, studentId: string) {
 /** 작업을 시작할 수 있는지(AI 키·필요한 지시문) — 파일을 올리기 전에도 불러 미리 알린다. 돌려줌 = 돌 단계 */
 export async function jobReady(tx: Tx, ws: string, diagnose: boolean, hasText: boolean): Promise<Step[]> {
   if (!(await aiKey(tx))) fail("AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요.", 409, "ai_off");
-  const steps = stepsOf({ diagnose }, hasText);
-  const need: PromptKey[] = [...(steps.includes("parse") ? ["pdf" as PromptKey] : []), ...(diagnose ? EXTRACT_KEYS : [])];
+  const fo = isForeign(ws), steps = stepsOf({ diagnose }, hasText, fo);
+  const need: PromptKey[] = [...(steps.includes("parse") ? ["pdf" as PromptKey] : []), ...(diagnose ? (fo ? FO_KEYS : EXTRACT_KEYS) : [])];
   const miss = missingPrompts(await promptsOf(tx, ws, need), need);
   if (miss.length) fail(`AI 지시문이 아직 없습니다(${miss.join(", ")}). 원장님이 지시문을 넣은 뒤 다시 해 주세요.`, 409, "prompt_missing");
   return steps;
@@ -89,13 +94,14 @@ export async function newJob(tx: Tx, ws: string, by: string, t: JobTarget, hasTe
   if (!(await tx`select 1 from admission.record_files where id = ${t.record_file_id} and status = 'active'`).length) fail("숨긴 생기부 파일입니다. [숨긴 생기부·진단]에서 다시 보이게 한 뒤 진단해 주세요.", 404, "not_found");
   const [open] = await tx`select id::text as id, kind, target->>'record_file_id' as rf from core.jobs where workspace_id = ${ws} and area = ${AREA}
     and target->>'student_id' = ${t.student_id} and status in ('queued', 'running') order by created_at desc limit 1`;
-  if (open && t.diagnose && open.kind === "record_diag" && Number(open.rf) === t.record_file_id) return { id: open.id as string, claim: null, running: true };
+  const diagKind: JobKind = isForeign(ws) ? "record_fo" : "record_diag";
+  if (open && t.diagnose && open.kind === diagKind && Number(open.rf) === t.record_file_id) return { id: open.id as string, claim: null, running: true };
   if (open) fail("이 학생은 이미 진행 중인 작업이 있습니다. 끝난 뒤 다시 해 주세요.", 409, "job_running");
   if (t.diagnose && !redo && (await tx`select 1 from admission.diagnoses where record_file_id = ${t.record_file_id} and status = 'active' limit 1`).length) {
     fail("이 생기부 파일은 이미 진단했습니다. 같은 파일을 다시 진단하면 AI 요금이 한 번 더 듭니다. 꼭 다시 하려면 학생 화면의 [다시 진단]에서 확인한 뒤 진행해 주세요.", 409, "already_diagnosed");
   }
   const plan = await jobReady(tx, ws, t.diagnose, hasText);
-  const kind: JobKind = t.diagnose ? "record_diag" : "record_parse";
+  const kind: JobKind = t.diagnose ? diagKind : "record_parse";
   const result = { plan, record_file_id: t.record_file_id, student_id: t.student_id };
   const [j] = await tx`insert into core.jobs (workspace_id, area, kind, target, status, steps, message, result, created_by)
     values (${ws}, ${AREA}, ${kind}, ${tx.json(t as never)}, 'queued', ${Math.max(1, plan.length)}, '시작 대기', ${tx.json(result as never)}, ${by}) returning id::text as id`;
@@ -166,6 +172,7 @@ async function runStep(c: Claim): Promise<void> {
     let out: Record<string, unknown> = {};
     if (step === "parse") out = await parse(ws, t, job.created_by, until);
     if (step === "extract") out = await extract(ws, t, c.id, job.created_by, until);
+    if (step === "fo_score") out = await foScore(ws, t, c.id, job.created_by, until);
     if (step === "advice") out = await advise(ws, Number(r0.diagnosis_id), job.created_by, until, !!r0.only_advice);
     const exId = Number((job.target as unknown as ExTarget).exemplar_file_id);
     if (step === "ex_parse") out = await exParse(ws, exId, job.created_by, until);
@@ -184,7 +191,9 @@ async function runStep(c: Claim): Promise<void> {
     } else {
       const msg = job.kind === "ex_parse" ? "글자로 바꾸기를 마쳤습니다."
         : job.kind === "ex_extract" ? `추출을 마쳤습니다: ${Number(result.added ?? 0)}건 저장${Number(result.skipped ?? 0) ? ` · ${Number(result.skipped)}건은 이미 있는 사례와 겹쳐 건너뜀` : ""}`
-        : !t.diagnose ? "글자로 바꾸기를 마쳤습니다." : result.advice === "done" ? "진단을 마쳤습니다." : `진단을 마쳤습니다. ${String(result.advice_note ?? "")}`.trim();
+        : !t.diagnose ? "글자로 바꾸기를 마쳤습니다."
+        : job.kind === "record_fo" ? `AI 자동 채점을 마쳤습니다: ${String(result.text ?? "")}${result.report_note ? ` (${String(result.report_note)})` : ""}`
+        : result.advice === "done" ? "진단을 마쳤습니다." : `진단을 마쳤습니다. ${String(result.advice_note ?? "")}`.trim();
       await save((tx) => tx`update core.jobs set status = 'done', step = steps, message = ${msg}, result = ${tx.json(result as never)}, finished_at = now(), heartbeat_at = now() where id = ${c.id}`);
     }
   } catch (e) {

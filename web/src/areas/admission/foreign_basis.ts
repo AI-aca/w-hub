@@ -4,6 +4,7 @@
 //   채점 입력(관리): 영어·국어·사회 4학기(2-1·2-2·3-1·3-2) 성취도 · 미인정 결석·지각·조퇴·결과 · 학폭 특기사항 · 메모 → [채점 저장] — 점수는 서버가 다시 계산한다.
 //     저장은 지난 결과를 지우지 않고 새 줄로 쌓인다(채점 이력). 열어 둔 사이 다른 선생님이 새로 채점했으면 저장 전에 알리고 고르게 한다(덮어쓰기 대신 확인).
 //     실패하면 입력은 칸에 그대로 두고 머리 오른쪽 '저장 안 됨'을 눌러 다시 보낸다.
+//   7-D: '생기부 PDF' 카드(foreign_record.ts) — 올리기·원본 보기·파싱 원문·AI 자동 채점. AI 채점이 끝나면 점수·카드·채점 입력 칸을 새 결과로 다시 읽는다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
@@ -16,9 +17,10 @@ import { head } from "../../shell/layout";
 import { grow } from "../../shared/ui/textbox";
 import { D, L, label, loadList, sch } from "./state";
 import { SEMS } from "./fowords";
+import { foRecordCard } from "./foreign_record";
 
 interface Card { key: string; range: string; title: string; quote: string[]; max?: number; desc?: string; score?: number }
-interface Hist { id: number; total: number; tb_string: string; alert: boolean; created_at: string; by_name: string; text: string }
+interface Hist { id: number; total: number; tb_string: string; alert: boolean; created_at: string; by_name: string; text: string; ai?: boolean }
 type Grades = Record<string, string>;
 interface Input { englishGrades?: Grades; koreanGrades?: Grades; socialGrades?: Grades; attendance?: Record<string, number>; schoolViolence?: string }
 interface Resp { list: Hist[]; admin?: boolean; basis: null | { id: number; created_at: string; total: number; tb_string: string; alert: boolean; cards: Card[]; input?: Input; report?: string } }
@@ -29,6 +31,8 @@ const B = {
   sid: "", pick: 0, data: null as Resp | null, err: "", loading: false,
   form: null as null | { g: Record<string, Grades>; att: Record<string, string>; sv: string; report: string },
   st: "" as SaveSt, msg: "", busy: false,
+  /** 이미 반영한 AI 자동 채점 작업(끝난 작업마다 한 번만 다시 읽는다) */
+  doneJob: "",
 };
 const emptyForm = (src?: Input, report = "") => ({
   g: Object.fromEntries(SUBJ.map(([k]) => [k, { ...((src?.[k] as Grades | undefined) ?? {}) }])),
@@ -47,7 +51,13 @@ async function load(app: App, sid: string, pick = 0): Promise<void> {
 
 /** 작업공간 B 학생 한 명 화면(student.ts 가 부른다). tabs = 생기부 채점 · 자소서 · 예상질문 */
 export function foStudentMain(app: App, id: string, tabs: { key: string; label: string; href: string }[]): TemplateResult {
-  if (B.sid !== id) { Object.assign(B, { sid: id, data: null, err: "", form: null, st: "", msg: "" }); void load(app, id); }
+  if (B.sid !== id) { Object.assign(B, { sid: id, data: null, err: "", form: null, st: "", msg: "", doneJob: "" }); void load(app, id); }
+  // AI 자동 채점이 끝나면 새 채점(가장 최근)을 읽고, 채점 입력 칸도 AI 가 뽑은 값으로 바꾼다
+  if (D.job?.kind === "record_fo" && D.job.status === "done" && B.doneJob !== D.job.id) {
+    B.doneJob = D.job.id; B.form = null;
+    void load(app, id);
+    if (L.data) void loadList(app);
+  }
   const d = D.data!, s = d.student, admin = can(app, "admission", "admin");
   const cur = B.data?.basis;
   return html`${head({
@@ -63,6 +73,7 @@ export function foStudentMain(app: App, id: string, tabs: { key: string; label: 
         <h2 style="margin:0;font-size:14px">${cur ? html`생기부 점수 <b>${B.data.list.find((x) => x.id === cur.id)?.text ?? cur.total}</b>` : "아직 채점 기록이 없습니다"}</h2>
         <div class="note" style="margin-top:4px">${cur ? html`${dt(ymdhm(cur.created_at))} 채점 · 괄호 안은 동점자 순서 앞 4칸(3학년 2학기 국어·사회, 3학년 1학기 국어·사회), 기록이 없으면 '미정'`
           : admin ? "아래 채점 입력에 성적을 넣고 [채점 저장]을 누르세요." : "관리 권한이 있는 선생님이 채점하면 여기에 점수 근거가 나옵니다."}</div></div></div>
+      ${foRecordCard(app, id)}
       ${cur ? cardsView(cur.cards, B.data.admin === true) : nothing}
       ${histCard(app, id)}
       ${admin && B.form ? formCard() : nothing}`}
@@ -85,7 +96,7 @@ function histCard(app: App, id: string): TemplateResult {
   return html`<div class="card" style="margin-bottom:12px" aria-label="채점 이력"><div class="ch"><h3>채점 이력</h3><span class="note">줄을 누르면 그 때의 점수 근거를 봅니다.</span></div>
     <div class="tbox"><table class="t"><thead><tr><th>채점 일시</th><th>점수</th><th>채점한 사람</th></tr></thead><tbody>
       ${list.map((h) => html`<tr class="click ${h.id === on ? "on" : ""}" aria-selected=${h.id === on} @click=${() => load(app, id, h.id)}>
-        <td>${dtcell(h.created_at)}</td><td><b style=${h.alert ? "color:var(--bad)" : ""}><span style="white-space:nowrap">${h.text}</span></b></td><td>${h.by_name || html`<span class="note">이름 없음</span>`}</td></tr>`)}
+        <td>${dtcell(h.created_at)}</td><td><b style=${h.alert ? "color:var(--bad)" : ""}><span style="white-space:nowrap">${h.text}</span></b></td><td>${h.by_name || html`<span class="note">이름 없음</span>`}${h.ai ? html` <span class="chip info">AI 채점</span>` : nothing}</td></tr>`)}
     </tbody></table></div></div>`;
 }
 
@@ -103,7 +114,7 @@ function formCard(): TemplateResult {
         @input=${(e: Event) => { f.att[k] = (e.target as HTMLInputElement).value; }}></label>`)}</div>
     <label class="fld" style="margin-top:10px"><span>학폭 등 특기사항(점수에는 넣지 않음, 없으면 비움)</span>
       <textarea ${grow()} class="adm-ta" aria-label="학폭 등 특기사항" maxlength="2000" .value=${live(f.sv)} @input=${(e: Event) => { f.sv = (e.target as HTMLTextAreaElement).value; }}></textarea></label>
-    <label class="fld" style="margin-top:10px"><span>메모(선택)</span>
+    <label class="fld" style="margin-top:10px"><span>메모(선택, AI 자동 채점이면 종합 총평)</span>
       <textarea ${grow()} class="adm-ta" aria-label="채점 메모" maxlength="20000" .value=${live(f.report)} @input=${(e: Event) => { f.report = (e.target as HTMLTextAreaElement).value; }}></textarea></label>
   </div></div>`;
 }

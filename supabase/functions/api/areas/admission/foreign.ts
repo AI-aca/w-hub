@@ -5,6 +5,7 @@
 //   입력 확인(PR #120 검수 N-3 ①): 성적은 A~E·'미정'·빈 값만, 출결 4칸은 0~365 정수만(음수·소수·아주 큰 값 거절) — 그래서 total 은 늘 92~160
 //     (diagnoses.total 제약 -100~400 을 넘지 않음). 글자 칸은 길이 상한.
 //   권한: 저장 = 관리(원본 관리자만 채점), 보기 = 열람 이상. 카드는 관리 = 점수·배점·설명까지, 그 밖 = 근거 문장만(원본 교사 보기, D-12) — 거르기는 서버가 한다.
+//   AI 자동 채점(7-D, 작업 단계 fo_score — lib/admission_foai.ts)도 같은 줄 모양으로 쌓인다(model 이 있으면 AI 채점 — 이력의 ai 표시).
 //   작업공간 B 만(onlyForeignAdm). 400점 진단·진단지(작업공간 A)는 쓰지 않는다(54번 E-1·E-12).
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
@@ -84,10 +85,10 @@ export default [
     run: async ({ tx, ws, body: b, access }) => {
       onlyForeignAdm(ws);
       const s = await admStudent(tx, ws, access!, b.student_id);
-      const list = await tx`select d.id::int as id, d.total::float8 as total, d.tb_string, d.alert, d.created_at, coalesce(u.name, '') as by_name
+      const list = await tx`select d.id::int as id, d.total::float8 as total, d.tb_string, d.alert, d.created_at, coalesce(u.name, '') as by_name, d.model <> '' as ai
         from admission.diagnoses d left join core.users u on u.email = d.created_by
         where d.student_id = ${s.id} and d.engine = 'foreign' and d.status = 'active' order by d.created_at desc, d.id desc`;
-      const rows = list.map((r) => ({ id: r.id as number, total: r.total as number, tb_string: r.tb_string as string, alert: r.alert as boolean, created_at: r.created_at, by_name: r.by_name as string, text: scoreText(Number(r.total), String(r.tb_string), r.alert === true) }));
+      const rows = list.map((r) => ({ id: r.id as number, total: r.total as number, tb_string: r.tb_string as string, alert: r.alert as boolean, created_at: r.created_at, by_name: r.by_name as string, ai: r.ai === true, text: scoreText(Number(r.total), String(r.tb_string), r.alert === true) }));
       if (!rows.length) return { ok: true, list: [], basis: null };
       const want = b.diagnosis_id ? Number(b.diagnosis_id) : rows[0].id;
       if (!rows.some((x) => x.id === want)) fail("채점 결과를 찾지 못했습니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
