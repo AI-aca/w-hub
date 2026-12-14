@@ -5,6 +5,7 @@
 // 지우기는 표시만(deleted_at). 잇기 규칙:
 //   · 등록으로 바꾼 가등록 줄은 지울 수 없다(이어진 등록 줄을 먼저 지움).
 //   · 가등록에서 바꾼 등록 줄의 날짜는 가등록한 날보다 앞으로 고칠 수 없다(dailyPreConvert 와 같은 규칙).
+//     반대로 등록으로 바꾼 가등록 줄의 날짜도 이어진 등록 줄 날짜보다 뒤로 고칠 수 없다(D-3).
 // 구분을 진단 ↔ 그 밖(가등록 빼고)으로 바꿀 때는 금액도 같이 받아야 한다(진단비가 수강료로 남지 않게).
 //   · 가등록에서 바꾼 등록 줄을 지우면 그 가등록은 다시 '등록 대기'(잇기 칸 pre_id 는 기록으로 남지만 지운 줄은 세지 않음 — 0024 부분 unique 인덱스).
 //   · 지운 등록 줄을 되살릴 때 그 가등록에 살아 있는 다른 등록 줄이 있거나, 가등록 줄이 지워졌거나 '오지 않음'이면 거절
@@ -102,6 +103,12 @@ export default [
         // 가등록 줄을 나눠 잠가(for share) 같은 순간 그 줄의 날짜 고침과 엇갈리지 않게 한다.
         const [p] = await tx`select day::text as day from daily.entries where id = ${r.pre_id} and workspace_id = ${ws} for share`;
         if (p && v.day < p.day) fail(`등록한 날(${v.day})이 가등록한 날(${p.day})보다 앞입니다.`);
+      }
+      if (r.kind === "pre" && v.day !== before.day) {
+        // 반대 방향(D-3): 등록으로 바꾼 가등록 줄의 날짜를 이어진 등록 줄 날짜보다 뒤로 옮기지 않는다(같은 규칙·같은 글).
+        // 이어진 등록 줄을 나눠 잠가 같은 순간 그 줄의 날짜 고침과 엇갈리지 않게 한다.
+        const [l] = await tx`select day::text as day from daily.entries where pre_id = ${id} and workspace_id = ${ws} and deleted_at is null limit 1 for share`;
+        if (l && l.day < v.day) fail(`등록한 날(${l.day})이 가등록한 날(${v.day})보다 앞입니다.`);
       }
       if ("type" in patch && v.type !== before.type) {
         if (r.kind === "pre" && v.type !== "pre" && await linkedIn(tx, id)) fail("등록으로 바꾼 가등록은 구분을 바꿀 수 없습니다. 이어진 등록 줄을 고치세요.", 409, "linked");

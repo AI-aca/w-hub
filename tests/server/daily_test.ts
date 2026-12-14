@@ -239,6 +239,22 @@ Deno.test({ name: "가등록에서 바꾼 등록 줄의 날짜(PR #133 검수 �
   deepStrictEqual(ok200(await W("ed", "dailyEntrySave", { id: plain.id, ver: plain.ver, values: { day: "2025-06-01" } })).row.day, "2025-06-01", "가등록과 잇지 않은 줄은 날짜를 자유롭게");
 }});
 
+Deno.test({ name: "등록으로 바꾼 가등록 줄의 날짜(D-3, 반대 방향): 이어진 등록 줄 날짜보다 뒤로 못 고침(같은 글)", ...opts, fn: async () => {
+  const p = await add("ed", "2025-06-10", row("pre", "regular", "가상학생54"));
+  const c = ok200(await W("ed", "dailyPreConvert", { id: p.id, ver: p.ver, day: "2025-06-12" })).row;
+  const p1 = (await dayView("2025-06-10")).rows.find((x: J) => x.id === p.id);
+  const e = bad(await W("ed", "dailyEntrySave", { id: p.id, ver: p1.ver, values: { day: "2025-06-13" } }), 400, "등록한 날보다 뒤");
+  deepStrictEqual(e.error, "등록한 날(2025-06-12)이 가등록한 날(2025-06-13)보다 앞입니다.");
+  deepStrictEqual((await sql`select day::text as day from daily.entries where id = ${p.id}`)[0].day, "2025-06-10", "거절하면 그대로");
+  const same = ok200(await W("ed", "dailyEntrySave", { id: p.id, ver: p1.ver, values: { day: "2025-06-12" } })).row;
+  deepStrictEqual(same.day, "2025-06-12", "등록한 날과 같은 날은 됨");
+  const back = ok200(await W("ed", "dailyEntrySave", { id: p.id, ver: same.ver, values: { day: "2025-06-01" } })).row;
+  deepStrictEqual(back.day, "2025-06-01", "앞 날은 됨");
+  const c1 = (await dayView("2025-06-12")).rows.find((x: J) => x.id === c.id);
+  ok200(await W("ed", "dailyEntryDelete", { id: c.id, ver: c1.ver }));
+  deepStrictEqual(ok200(await W("ed", "dailyEntrySave", { id: p.id, ver: back.ver, values: { day: "2025-06-20" } })).row.day, "2025-06-20", "등록 줄을 지우면(다시 등록 대기) 날짜를 자유롭게");
+}});
+
 Deno.test({ name: "한 줄 칸의 탭·줄바꿈(PR #133 검수 낮음 3 · D-1 검수 B): 앞뒤는 다듬고, 가운데는 빈칸 하나 — 기록 칸은 여러 줄 그대로", ...opts, fn: async () => {
   const t = await add("ed", "2025-06-03", row("new", "regular", "\t가상\n가운데\r\n", { school_name: "가상\t\t중", class_name: "가상반 \r\n C", memo: "가상 기록\n둘째 줄" }));
   deepStrictEqual([t.student_name, t.school_name, t.class_name, t.memo], ["가상 가운데", "가상 중", "가상반 C", "가상 기록\n둘째 줄"]);
