@@ -8,15 +8,15 @@ import "./daily.css";
 import { api } from "../../shared/core/api";
 import { href, markQ, qChanged, withQ } from "../../shared/core/route";
 import { openHistoryDrawer, type HistoryRow } from "../../shared/ui/history_drawer";
-import { ymd } from "../../shared/ui/ui";
+import { ask, mdw, ymd } from "../../shared/ui/ui";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, condBar, head, screenNav } from "../../shell/layout";
 import { unknownScreen } from "../../shell/denied";
 import { countCard, deletedCard, helpDialog, parsePaste, pasteDialog, pendingCard, saveCountImage } from "./cards";
 import { addEntryRow, addExpenseRow, entryGrid, expenseGrid } from "./rows";
-import { openMonth, queueSize, resetSaveView, saveView } from "./save";
-import { addDays, D, isDay, loadDay, todayKst } from "./state";
+import { openMonth, queueSize, resetSaveView, saveView, unsavedHere } from "./save";
+import { addDays, D, isDay, loadDay, todayKst, waitingE, waitingX } from "./state";
 
 export const DAILY_SCREENS = [{ key: "day", label: "일별 보고", icon: "doc" }] as const;
 const AREA = "daily";
@@ -36,9 +36,15 @@ export function dailyView(app: App): View {
   return { side: nav, main: dayMain(app) };
 }
 
-/** 날짜를 옮긴다(주소에 남김). 아직 보내지 못한 줄이 있어도 보관은 그대로 — 그 날로 돌아오면 보인다 */
-function goDay(app: App, day: string): void {
-  if (!isDay(day) || day === D.day) return;
+/** 날짜를 옮긴다(주소에 남김). 이 날 아직 저장되지 않은 줄이 있으면 먼저 묻는다(취소하면 그대로).
+ *  옮겨도 그 줄은 버리지 않는다 — 그 날로 돌아오면 그대로 보이고, 끊겨 보관 중인 줄은 연결되면 들어간다 */
+async function goDay(app: App, day: string, el?: HTMLInputElement): Promise<void> {
+  if (!isDay(day) || day === D.day) { if (el) el.value = D.day; return; }
+  const n = unsavedHere();
+  if (n && !(await ask("저장 안 된 줄", `이 날에 아직 저장되지 않은 줄이 ${n}개 있습니다(칸이 비었거나 연결이 끊김). 날짜를 옮겨도 그 줄은 화면에 남아 이 날로 돌아오면 이어서 고칠 수 있지만, 저장되기 전까지는 학생수에 들어가지 않습니다. 날짜를 옮길까요?`, "옮기기"))) {
+    if (el) el.value = D.day;
+    return;
+  }
   resetSaveView();
   markQ("daily", { d: day });
   void loadDay(app, day);
@@ -48,11 +54,11 @@ function goDay(app: App, day: string): void {
 function cond(app: App): TemplateResult {
   const day = D.day, today = D.data?.today ?? todayKst();
   return condBar(app, { summary: ymd(day), body: html`${cf(html`<span class="daily-date">
-    <button class="btn sm" aria-label="앞 날" title="앞 날" @click=${() => goDay(app, addDays(day, -1))}>◀</button>
-    <input class="sel" type="date" aria-label="날짜" .value=${day} max=${today} @change=${(e: Event) => goDay(app, (e.target as HTMLInputElement).value)}>
+    <button class="btn sm" aria-label="앞 날" title="앞 날" @click=${() => void goDay(app, addDays(day, -1))}>◀</button>
+    <input class="sel" type="date" aria-label="날짜" .value=${day} max=${today} @change=${(e: Event) => { const el = e.target as HTMLInputElement; void goDay(app, el.value, el); }}>
     <span class="daily-wd" aria-hidden="true">(${ymd(day).slice(-2, -1)})</span>
-    <button class="btn sm" aria-label="다음 날" title=${day >= today ? "오늘보다 뒤 날에는 넣을 수 없습니다" : "다음 날"} ?disabled=${day >= today} @click=${() => goDay(app, addDays(day, 1))}>▶</button>
-    <button class="btn sm" ?disabled=${day === today} @click=${() => goDay(app, today)}>오늘</button></span>`, "날짜")}` });
+    <button class="btn sm" aria-label="다음 날" title=${day >= today ? "오늘보다 뒤 날에는 넣을 수 없습니다" : "다음 날"} ?disabled=${day >= today} @click=${() => void goDay(app, addDays(day, 1))}>▶</button>
+    <button class="btn sm" ?disabled=${day === today} @click=${() => void goDay(app, today)}>오늘</button></span>`, "날짜")}` });
 }
 
 function openLog(): void {
@@ -108,9 +114,12 @@ function dayMain(app: App): TemplateResult {
   if (!d) return html`${hd}<div class="loading">불러오는 중…</div>`;
   const why = lockWhy(app);
   const held = queueSize();
+  const other = [...new Set([...D.rows.filter(waitingE), ...D.exps.filter(waitingX)].map((r) => r.day).filter((x) => x !== D.day))].sort();
   return html`${hd}<div class="content daily" @paste=${pasteFromGrid}>
     ${why ? html`<div class="daily-lock" role="note" data-testid="daily-lock">${why}</div>` : nothing}
     ${held ? html`<div class="daily-lock bad" role="alert">저장하지 못한 줄 ${held}개를 이 화면에 보관하고 있습니다. 연결되면 저절로 다시 보냅니다(머리의 ‘저장 안 됨’을 누르면 바로 보냄).</div>` : nothing}
+    ${other.length ? html`<div class="daily-lock bad" role="note" data-testid="daily-wait-other">다른 날에 칸이 비어 아직 저장하지 않은 줄이 있습니다:
+      ${other.map((x) => html`<button class="btn sm" @click=${() => void goDay(app, x)}>${mdw(x)}</button> `)}</div>` : nothing}
     ${countCard(d)}
     <div class="card"><div class="ch"><h3>그날 줄</h3><span class="chip">${D.rows.filter((r) => r.day === D.day).length}줄</span>
       <span class="note">구분이 진단이면 유형은 없음 · 금액은 진단비(기본 ${d.settings.diag_fee.toLocaleString()}원) · 가등록은 금액 없음 · 그 밖은 수강료</span></div>

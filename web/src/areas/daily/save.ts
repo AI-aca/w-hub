@@ -10,7 +10,7 @@ import { saveState } from "../../shared/ui/save_state";
 import { ask, errMsg, hm, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import {
-  COURSE_KO, curE, curX, D, entryMissing, type EntryOut, type EntryVals, type ERow, type ExpOut, type ExpVals, guard, loadDay, TYPE_KO, valsOf, type XRow,
+  COURSE_KO, curE, curX, D, entryMissing, type EntryOut, type EntryVals, type ERow, type ExpOut, type ExpVals, guard, loadDay, TYPE_KO, valsOf, waitingE, waitingX, type XRow,
 } from "./state";
 
 // ---- 충돌 창 ----
@@ -75,7 +75,7 @@ const Q = cellQueue<Job>({
   dropped: (j) => { if (j.row.id != null) j.row.un = {}; }, // 서버가 거절: 서버 값으로 되돌려 보인다(새 줄은 고쳐 다시 넣게 남김)
   failed: async (j, e) => { if (e instanceof Conflict) { asking.add(j); await conflict(j, e.now, e.mine); } },
   quiet: (e) => e instanceof Conflict,
-  busy: () => guard.inflight > 0,
+  busy: () => guard.inflight > 0 || D.rows.some(waitingE) || D.exps.some(waitingX), // 칸이 비어 기다리는 줄도 창 닫기 전에 묻는다
   cleared: () => { UI.failed = false; UI.saved = ""; },
 });
 
@@ -128,10 +128,18 @@ export const heldRow = (kind: "e" | "x", key: string): boolean => Q.has(`${kind}
 export const sendingRow = (kind: "e" | "x", key: string): boolean => !!Q.current(`${kind}:${key}`) && !Q.has(`${kind}:${key}`);
 export const queueSize = (): number => Q.size;
 
-/** 머리 오른쪽 저장 표시. 지난 날을 고쳤으면 옆에 '이 날 뒤의 학생수가 함께 바뀝니다'(화면이 고친 날이 오늘보다 앞일 때) */
+/** 이 날 아직 저장되지 않은 줄(칸이 비어 기다림 + 끊겨 보관 중) 수 — 날짜를 옮기기 전에 묻는 데 쓴다 */
+export function unsavedHere(): number {
+  return D.rows.filter((r) => r.day === D.day && (waitingE(r) || Q.has(`e:${r.key}`))).length
+    + D.exps.filter((r) => r.day === D.day && (waitingX(r) || Q.has(`x:${r.key}`))).length;
+}
+/** 머리 오른쪽 저장 표시. 칸이 비어 기다리는 줄이 있으면 '저장됨'이 아니라 '저장 안 됨'(까닭은 그 줄 아래).
+ *  지난 날을 고쳤으면 옆에 '이 날 뒤의 학생수가 함께 바뀝니다'(화면이 고친 날이 오늘보다 앞일 때) */
 export function saveView(app: App): ReturnType<typeof saveState> | ReturnType<typeof html> {
-  const st = UI.pend ? "saving" : Q.size || UI.failed ? "failed" : UI.saved ? "saved" : "";
-  const s = saveState(st, { detail: st === "saving" ? "" : UI.saved, retry: Q.size ? () => void retryNow(app) : undefined });
+  const wait = D.rows.filter(waitingE).length + D.exps.filter(waitingX).length;
+  const st = UI.pend ? "saving" : Q.size || UI.failed || wait ? "failed" : UI.saved ? "saved" : "";
+  const detail = st === "saving" ? "" : Q.size || UI.failed ? UI.saved : wait ? `칸이 비어 아직 저장하지 않은 줄 ${wait}개 — 그 날 그 줄 아래 안내를 보세요` : UI.saved;
+  const s = saveState(st, { detail, retry: Q.size ? () => void retryNow(app) : undefined });
   return st && UI.pastDay ? html`${s}<span class="note daily-past" role="note">이 날 뒤의 학생수가 함께 바뀝니다</span>` : s;
 }
 /** 날짜를 옮기면 저장 표시를 비운다(보관 중인 줄이 있으면 그 표시는 남김) */

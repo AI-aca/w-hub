@@ -24,6 +24,8 @@ const S: J = {};
 const WS = "yonsei";
 // 날짜는 모두 지난 날(2026년 3월 · 2월)로 고정 — 오늘이 언제든 앞날 막기에 걸리지 않는다
 const EMPTY = "2026-03-09", DAY = "2026-03-10", NEXT = "2026-03-11", BIG = "2026-03-12", CLOSED = "2026-02-20";
+// 검수(#138) 시험용 날: WAIT = 진단 → 신규에서 유형을 안 고른 줄 · HOLD = 끊겨 보관 중인 새 줄
+const WAIT = "2026-03-05", HOLD = "2026-03-03";
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
@@ -114,6 +116,16 @@ test("빈 날: 시작 기준값이 없으면 숫자 대신 안내, 줄이 없으
   const aligns = await page.locator("table.t.rep").first().locator("th, td").evaluateAll((els) => [...new Set(els.map((e) => getComputedStyle(e).textAlign))]);
   expect(aligns).toEqual(["center"]);
   await widths(page, "빈 날", "empty_day");
+  // 390 에서 빈 안내 글이 표 상자 밖(오른쪽)으로 밀려 안 보이면 안 된다 — 글 전체가 표 상자 안
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const td of await page.locator("td.daily-empty").all()) {
+    const [l, r, bl, br] = await td.evaluate((el) => {
+      const rg = document.createRange(); rg.selectNodeContents(el); const t = rg.getBoundingClientRect();
+      const b = el.closest(".tbox")!.getBoundingClientRect(); return [t.left, t.right, b.left, b.right];
+    });
+    expect([l >= bl - 1, r <= br + 1], `빈 안내 글(${Math.round(l)}~${Math.round(r)})이 표 상자(${Math.round(bl)}~${Math.round(br)}) 안`).toEqual([true, true]);
+  }
+  await page.setViewportSize({ width: 1360, height: 860 });
   // 날짜 옮기기: ▶ 는 하루 뒤, 주소에 남음
   await page.getByRole("button", { name: "다음 날" }).click();
   await expect(page).toHaveURL(new RegExp(`d=${DAY}`));
@@ -183,6 +195,43 @@ test("구분 바꾸기: 신규 → 진단은 유형 비움·진단비 기본 금
   await expect(page.getByTestId("daily-sum")).toContainText("진단 1건 · 진단비 20,000원");
 });
 
+test("진단 → 신규에서 유형을 안 고르면: 저장됨이 아니라 저장 안 됨 + 그 줄에 까닭 · 날짜를 옮기려 하면 물음 · 옮겨 갔다 와도 바꾼 구분이 남음", async ({ page, request }) => {
+  await call(request, "dailyEntrySave", { day: WAIT, values: { type: "diag", student_name: "가상진단01" } }, S.ed);
+  await open(page, "dd-ed@test.kr", dayUrl(WAIT));
+  await cell(page, 1, "기록").fill("가상 진단 기록");
+  await cell(page, 1, "기록").press("Tab");
+  await expect(page.locator(".savest.ok")).toHaveText("저장됨");
+  await cell(page, 1, "구분").selectOption("new");
+  await expect(page.locator(".savest.ok")).toHaveCount(0);
+  await expect(page.locator(".savest.bad")).toHaveText("저장 안 됨");
+  await expect(page.getByTestId("daily-wait")).toHaveText("1째 줄은 아직 저장되지 않았습니다. 진단이 아닌 줄은 유형(정규·특강·별도)을 골라야 저장됩니다.");
+  await widths(page, "유형을 고르기 전 줄", "wait_row");
+  // ▶ 로 옮기려 하면 묻는다 — 취소하면 그대로
+  const date = page.getByLabel("날짜", { exact: true });
+  await page.getByRole("button", { name: "다음 날" }).click();
+  await dlg(page, "저장 안 된 줄").getByRole("button", { name: "취소" }).click();
+  await expect(date).toHaveValue(WAIT);
+  // 날짜 칸으로 옮기려 해도 묻는다 — 취소하면 날짜 칸도 제자리
+  await date.fill("2026-03-02");
+  await dlg(page, "저장 안 된 줄").getByRole("button", { name: "취소" }).click();
+  await expect(date).toHaveValue(WAIT);
+  // 옮기기를 고르면 옮기고, 돌아오면 바꾼 구분과 까닭이 그대로(조용히 사라지지 않음)
+  await page.getByRole("button", { name: "다음 날" }).click();
+  await dlg(page, "저장 안 된 줄").getByRole("button", { name: "옮기기" }).click();
+  await expect(date).toHaveValue("2026-03-06");
+  await expect(page.getByTestId("daily-wait-other")).toContainText("03-05 (목)");
+  await expect(page.locator(".savest.bad")).toHaveText("저장 안 됨");
+  await page.getByRole("button", { name: "앞 날" }).click();
+  await expect(date).toHaveValue(WAIT);
+  await expect(cell(page, 1, "구분")).toHaveValue("new");
+  await expect(page.getByTestId("daily-wait")).toBeVisible();
+  expect((await dbRows(WAIT))[0].kind, "유형을 고르기 전에는 서버에 보내지 않음").toBe("diag");
+  await cell(page, 1, "유형").selectOption("regular");
+  await expect.poll(async () => { const [r] = await dbRows(WAIT); return [r.kind, r.sub, r.course, r.amount]; }).toEqual(["in", "new", "regular", null]);
+  await expect(page.locator(".savest.ok")).toHaveText("저장됨");
+  await expect(page.getByTestId("daily-wait")).toHaveCount(0);
+});
+
 test("비용 줄: 구분(설정 목록)·금액·내용 → 합계 한 줄에 들어감", async ({ page }) => {
   await open(page, "dd-ed@test.kr", dayUrl(DAY));
   await page.locator(".card").filter({ has: page.getByRole("heading", { name: "비용 지출" }) }).getByRole("button", { name: "+ 1줄" }).click();
@@ -204,10 +253,21 @@ test("가등록: 앞 날짜에서는 '등록으로 바꾸기'가 막히고 까�
   await page.getByRole("button", { name: "다음 날" }).click();
   await page.getByRole("button", { name: "다음 날" }).click();
   await expect(page.getByLabel("날짜", { exact: true })).toHaveValue(NEXT);
-  await shot(page, "pending_1440");
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect.poll(async () => (await audit(page)).findings.map((x) => `${x.rule} ${x.sig} ${x.sample}`)).toEqual([]);
-  await shot(page, "pending_390");
+  const card = page.locator(".card").filter({ has: page.getByRole("heading", { name: "등록 대기(가등록)" }) });
+  for (const [w, h] of [[1440, 900], [390, 844]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await expect.poll(async () => (await audit(page)).findings.map((x) => `${x.rule} ${x.sig} ${x.sample}`)).toEqual([]);
+    await card.scrollIntoViewIfNeeded();
+    await expect(card).toBeInViewport();
+    // 단추는 표 상자를 옆으로 밀지 않아도 보여야 한다(휴대폰에서 등록 처리)
+    const box = (await page.getByRole("table", { name: "등록 대기" }).locator("xpath=..").boundingBox())!;
+    for (const name of ["가상학생04 등록으로 바꾸기", "가상학생04 오지 않음"]) {
+      const b = (await page.getByRole("button", { name }).boundingBox())!;
+      expect(b.x + b.width, `${w}: ${name} 단추가 표 상자 안`).toBeLessThanOrEqual(box.x + box.width + 1);
+    }
+    await shot(page, `pending_${w}`);
+    await page.evaluate(() => { for (let el: Element | null = document.querySelector("table.daily-g"); el; el = el.parentElement) el.scrollTop = 0; scrollTo(0, 0); });
+  }
   await page.setViewportSize({ width: 1360, height: 860 });
   await page.getByRole("button", { name: "가상학생04 등록으로 바꾸기" }).click();
   await expect(cell(page, 1, "학생")).toHaveValue("가상학생04");
@@ -305,6 +365,29 @@ test("저장 실패·연결 끊김: 쓴 값은 화면에 남고 '저장 안 됨'
   down = false;
   await expect.poll(async () => (await dbRows(DAY))[0].memo, { timeout: 20_000 }).toBe("가상 끊김 기록");
   await expect(page.locator(".savest.ok")).toHaveText("저장됨", { timeout: 10_000 });
+});
+
+test("끊겨 보관 중인 새 줄: 날짜를 옮기려 하면 묻고, 갔다 와도 그 줄이 보이며 연결되면 한 번만 들어감", async ({ page }) => {
+  test.setTimeout(60_000);
+  await open(page, "dd-ed@test.kr", dayUrl(HOLD));
+  let down = true;
+  await page.route(API, (r) => (down && r.request().postDataJSON()?.action === "dailyEntrySave" ? r.abort() : r.continue()));
+  await page.locator(".head").getByRole("button", { name: "+ 1줄" }).click();
+  await cell(page, 1, "유형").selectOption("regular");
+  await cell(page, 1, "학생").fill("가상끊김01");
+  await cell(page, 1, "학생").press("Tab");
+  await expect(page.locator(".daily-lock.bad")).toContainText("저장하지 못한 줄 1개");
+  await page.getByRole("button", { name: "다음 날" }).click();
+  await dlg(page, "저장 안 된 줄").getByRole("button", { name: "옮기기" }).click();
+  await expect(page.getByLabel("날짜", { exact: true })).toHaveValue("2026-03-04");
+  await expect(cell(page, 1, "학생")).toHaveCount(0);
+  await page.getByRole("button", { name: "앞 날" }).click();
+  await expect(page.getByLabel("날짜", { exact: true })).toHaveValue(HOLD);
+  await expect(cell(page, 1, "학생")).toHaveValue("가상끊김01");
+  down = false;
+  await expect.poll(async () => (await dbRows(HOLD)).map((r) => r.student_name), { timeout: 20_000 }).toEqual(["가상끊김01"]);
+  await expect(page.locator(".savest.ok")).toHaveText("저장됨", { timeout: 10_000 });
+  await expect(page.locator("table.daily-g").first().locator("tbody tr[data-row]")).toHaveCount(1);
 });
 
 test("두 사람이 같은 줄을 동시에 고침: 덮어쓰지 않고 충돌 창 → 내 값으로 바꾸기 / 그대로 두기", async ({ page, request }) => {

@@ -56,6 +56,19 @@ export function entryMissing(v: EntryVals): "student_name" | "course" | null {
   if (v.type !== "diag" && !v.course) return "course";
   return null;
 }
+/** 내 고침(un)이 있는데 꼭 있어야 할 칸이 비어 아직 서버에 보내지 못한 줄(진단 → 신규 뒤 유형을 안 고름 · 새 줄의 이름·유형).
+ *  이런 줄은 '저장됨'으로 보이지 않고(머리 '저장 안 됨' + 그 줄 아래 까닭), 날짜를 옮겨도 버리지 않는다. 연결이 끊겨 보관 중인 줄(save.ts)과 다름 */
+export const waitingE = (r: ERow): boolean => Object.keys(r.un).length > 0 && entryMissing(curE(r)) != null;
+export const waitingX = (r: XRow): boolean => Object.keys(r.un).length > 0 && (!curX(r).method || curX(r).amount == null);
+/** 그 줄이 왜 아직 저장되지 않았는지(쉬운 말 한 줄) */
+export function waitWhy(r: ERow, n: number): string {
+  const m = entryMissing(curE(r));
+  return `${n}째 줄은 아직 저장되지 않았습니다. ${m === "course" ? "진단이 아닌 줄은 유형(정규·특강·별도)을 골라야 저장됩니다." : "학생 이름을 넣어야 저장됩니다."}`;
+}
+/** 날짜를 옮겨도 남겨 둘 줄: 아직 서버가 받지 않은 내 고침이 있는 줄(기다림 · 끊겨 보관 모두) */
+const keepE = (r: ERow): boolean => Object.keys(r.un).length > 0;
+const keepX = (r: XRow): boolean => Object.keys(r.un).length > 0;
+
 /** 수강료가 들어가야 하는 구분인데 비어 있음(저장은 되지만 눈에 띄게) */
 export const feeMissing = (v: EntryVals): boolean => ["new", "re", "quit", "pause", "in", "out"].includes(v.type) && v.amount == null;
 
@@ -90,7 +103,7 @@ function mergeRows(day: string, rows: EntryOut[]): void {
     r.ver = o.ver; r.srv = valsOf(o); r.meta = o; r.day = o.day;
     return r;
   });
-  D.rows = [...out, ...D.rows.filter((r) => r.id == null && r.day === day)];
+  D.rows = [...out, ...D.rows.filter((r) => r.id == null && r.day === day), ...D.rows.filter((r) => r.day !== day)];
 }
 function mergeExps(day: string, rows: ExpOut[]): void {
   const old = new Map(D.exps.filter((r) => r.id != null && r.day === day).map((r) => [r.id, r]));
@@ -99,14 +112,15 @@ function mergeExps(day: string, rows: ExpOut[]): void {
     r.ver = o.ver; r.srv = { method: o.method, amount: o.amount, note: o.note };
     return r;
   });
-  D.exps = [...out, ...D.exps.filter((r) => r.id == null && r.day === day)];
+  D.exps = [...out, ...D.exps.filter((r) => r.id == null && r.day === day), ...D.exps.filter((r) => r.day !== day)];
 }
 
 /** 하루 보기 받기. 내 저장이 오가는 사이에 받은 응답은 옛 값일 수 있어 버리고 저장이 끝난 뒤 다시 받는다(syncGuard) */
 export async function loadDay(app: App, day = D.day): Promise<void> {
   if (D.day !== day || D.ws !== app.ws) {
-    D.rows = D.rows.filter((r) => r.id == null && r.day === day && D.ws === app.ws);
-    D.exps = D.exps.filter((r) => r.id == null && r.day === day && D.ws === app.ws);
+    // 다른 날로 옮겨도 아직 서버가 받지 않은 내 고침이 있는 줄은 남긴다(돌아오면 그대로 보이고 이어서 고침 · 끊겨 보관 중이면 연결되면 들어감)
+    D.rows = D.ws !== app.ws ? [] : D.rows.filter((r) => keepE(r) || (r.id == null && r.day === day));
+    D.exps = D.ws !== app.ws ? [] : D.exps.filter((r) => keepX(r) || (r.id == null && r.day === day));
     D.data = null; D.undo = null; D.showDeleted = false;
   }
   D.day = day; D.ws = app.ws; D.err = ""; D.loading = true;

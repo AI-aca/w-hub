@@ -16,7 +16,7 @@ import { can } from "../../shell/app";
 import { editEntry, editExpense, deleteEntry, deleteExpense, heldRow, sendingRow } from "./save";
 import {
   COURSE_OPTS, type Course, curE, curX, D, EMPTY, entryMissing, type EntryVals, type ERow, feeMissing, loadHelp, newKey, rosterLabel,
-  type Type, TYPE_KO, TYPE_OPTS, type XRow,
+  type Type, TYPE_KO, TYPE_OPTS, waitingE, waitWhy, type XRow,
 } from "./state";
 
 const num = (s: string): number | null => { const t = s.replace(/[,\s원]/g, ""); return t === "" ? null : /^\d+$/.test(t) ? Number(t) : NaN; };
@@ -116,7 +116,7 @@ function entryRow(app: App, r: ERow, i: number, ed: boolean, toStu: boolean): Te
       ${m?.pre_day ? html`<span class="chip" title="가등록한 날">가등록 ${mdw(m.pre_day)}</span>` : nothing}
       ${ed ? html`<button class="btn sm bad" ?disabled=${lockedPre} title=${lockedPre ? "이어진 등록 줄을 먼저 삭제하세요" : ""} aria-label=${`${i + 1}째 줄 삭제`}
         @click=${() => void deleteEntry(app, r)}>삭제</button>` : nothing}</td>
-  </tr>`;
+  </tr>${waitingE(r) ? html`<tr class="daily-wait-row"><td colspan="9" class="daily-wait" role="note" data-testid="daily-wait">${waitWhy(r, i + 1)}</td></tr>` : nothing}`;
 }
 
 /** 카드 '그날 줄' 의 표(빈 날이면 안내 한 줄) */
@@ -131,9 +131,9 @@ export function entryGrid(app: App, ed: boolean): TemplateResult {
   const body = rows.length ? html`${repeat(rows, (r) => r.key, (r, i) => entryRow(app, r, i, ed, toStu))}`
     : html`<tr><td colspan="9" class="daily-empty">이 날 넣은 줄이 없습니다. ${ed ? html`<b>+ 1줄</b> 을 눌러 넣으세요.` : ""}</td></tr>`;
   return html`${lists}${inputGrid({
-    label: "그날 줄", cls: "daily-g daily-ent full",
-    cols: html`<colgroup><col style="width:92px"><col style="width:92px"><col style="width:150px"><col style="width:120px"><col style="width:80px">
-      <col style="width:130px"><col style="width:120px"><col style="min-width:180px"><col style="width:96px"></colgroup>`,
+    label: "그날 줄", cls: `daily-g full ${rows.length ? "daily-ent" : ""}`,
+    cols: rows.length ? html`<colgroup><col style="width:92px"><col style="width:92px"><col style="width:150px"><col style="width:120px"><col style="width:80px">
+      <col style="width:130px"><col style="width:120px"><col style="min-width:180px"><col style="width:96px"></colgroup>` : undefined, // 줄 없는 날은 칸 너비를 걸지 않아 빈 안내가 좁은 화면 안에 보임
     head: html`<tr><th>구분</th><th>유형</th><th>학생</th><th>학교</th><th>학년</th><th>학급</th><th>금액</th><th>기록</th><th>삭제</th></tr>`,
     body,
   })}`;
@@ -162,8 +162,8 @@ export function expenseGrid(app: App, ed: boolean): TemplateResult {
   const body = rows.length ? html`${repeat(rows, (r) => r.key, (r, i) => expRow(app, r, i, ed))}`
     : html`<tr><td colspan="4" class="daily-empty">이 날 비용 지출이 없습니다.</td></tr>`;
   return inputGrid({
-    label: "비용 지출", cls: "daily-g daily-exp full",
-    cols: html`<colgroup><col style="width:130px"><col style="width:130px"><col style="min-width:200px"><col style="width:80px"></colgroup>`,
+    label: "비용 지출", cls: `daily-g full ${rows.length ? "daily-exp" : ""}`,
+    cols: rows.length ? html`<colgroup><col style="width:130px"><col style="width:130px"><col style="min-width:200px"><col style="width:80px"></colgroup>` : undefined,
     head: html`<tr><th>구분</th><th>금액</th><th>내용</th><th>삭제</th></tr>`,
     body,
   });
