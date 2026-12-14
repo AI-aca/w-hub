@@ -1,5 +1,5 @@
 // 내신 › [성적](영역 scores_naesin): 왼쪽 = 내신 화면 목록, 머리 조건 줄 = 센터·학년도·과목·학교급·학교·학년·시험 4개 — [기출 분석]과 같이 씀(shell/naesin.ts),
-// 본문 = 고른 화면 [성적 입력(바뀐 내역은 머리 단추 → 옆 창) | 통계 | 학교별 추이 | 학생별 추이 | 우수자 이미지].
+// 본문 = 고른 화면 [성적 입력(바뀐 내역은 머리 단추 → 옆 창) | 성적 통계 | 학교별 추이 | 학생별 추이 | 우수자 명단].
 // 주소: #/<작업공간>/naesin/<화면>(옛 #/…/scores/naesin/<탭> 은 route.ts 가 옮김). 작업공간 B는 센터가 하나라 센터 고르기를 두지 않는다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { thisSchoolYear } from "../../../shared/core/naesin_calc";
@@ -16,8 +16,8 @@ import { honorMain } from "./honor";
 import { naesinHelp } from "./help";
 
 /** 화면 이름(왼쪽 [성적] 묶음과 같은 순서) */
-export const NAESIN_SCREENS = [{ key: "input", label: "성적 입력" }, { key: "stats", label: "통계" }, { key: "school", label: "학교별 추이" }, { key: "student", label: "학생별 추이" },
-  { key: "honor", label: "우수자 이미지" }];
+export const NAESIN_SCREENS = [{ key: "input", label: "성적 입력" }, { key: "stats", label: "성적 통계" }, { key: "school", label: "학교별 추이" }, { key: "student", label: "학생별 추이" },
+  { key: "honor", label: "우수자 명단" }];
 
 let openedLogHash = "";
 

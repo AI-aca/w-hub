@@ -1,127 +1,98 @@
-// 내신 › 우수자 이미지(명예의 전당, 원본 V-13·C-21, L2728~L2827).
-//   대상 = 고른 학년도·학기·시험·과목·센터의 유효 점수 ≥ 기준(90 또는 만점). 학교·학년 고르기와 상관없이 센터 전체(원본과 같음).
-//   묶음 중1·중2·중3·고등, 점수 → 학교 → 이름 순, 두 단. 문구 4칸(비우면 기본 문구). 계산·글자는 계산 파일(honorView·honorTexts).
-//   이름: 저장 그림은 늘 가림. '실제 이름 확인'(화면만)은 관리 권한만(원본은 누구나 — '일부러 다름' D-09, Q-03).
-//   저장: 흰·검은 배경 2장 / 흰만 / 검은만, 2배 크기 PNG, 파일 `학년도_학기_시험_내신우수_과목_배경.png`(원본 규칙). 글꼴·장식 그림은 저장소 안(Q-09·Q-17).
-//   그림이 브라우저 캔버스 한도(image_save canvasFits)를 넘으면 학생 줄을 고르게 나눠 여러 쪽으로 저장(`…_1쪽_흰배경.png`, 그림 아래 '1/3'). 검수 L-2.
-import { html, nothing, render, type TemplateResult } from "lit-html";
-import { f1, HONOR_GROUPS, type HonorGroup, honorGroups, honorListPreview, honorTexts, honorView, honorViewPages, nameDisp, type QRow } from "../../../shared/core/naesin_calc";
+// 내신 › 우수자 명단(원본 V-13·C-21 의 대상 고르기, L2728~L2827).
+//   우수자 그림(명예의 전당 이미지 만들기·저장)은 없앴다 — 원장님 결정 2026-12-14(12-15 다시 확인): 홈페이지에는 가린 명단 자료만 보내고 글·표는 홈페이지가 만든다.
+//   이 화면은 기준 점수로 거른 숫자와 명단을 확인하고, [홈페이지로 명단 보내기]로 가린 명단을 보낸다.
+//   대상 = 고른 학년도·학기·시험·과목·센터의 유효 점수 ≥ 기준 점수(기본 90, 직접 넣기 · '만점만' 빠른 고르기). 학교·학년 고르기와 상관없이 센터 전체(원본과 같음).
+//   묶음 중1·중2·중3·고등(넣을 묶음 고르기), 점수 → 학교 → 이름 순. 계산은 계산 파일(honorGroups) 하나.
+//   이름: 늘 가림(김O현). '실제 이름 확인'(화면만)은 관리 권한만(원본은 누구나 — '일부러 다름' D-09, Q-03). 실제 이름일 때 이름을 누르면 학생 화면.
+//   홈페이지 규격은 기준이 '90점 이상' 또는 '만점'뿐이다(서버 naesinPushHonorsList 가 그 밖의 값은 거절) → 기준 점수가 90·100 이 아니면 보내기 단추를 막고 까닭을 보인다.
+import { html, nothing, type TemplateResult } from "lit-html";
+import { f1, HONOR_GROUPS, type HonorGroup, honorGroups, honorListPreview, maskName, nameDisp, type QRow } from "../../../shared/core/naesin_calc";
 import { api } from "../../../shared/core/api";
-import { krFontCss } from "../../../shared/core/font_kr";
 import { href } from "../../../shared/core/route";
-import { canvasFits, downloadUrl, imageName, lastTheme, pngOf, rememberTheme, type Theme, TOO_BIG } from "../../../shared/ui/image_save";
+import { kpiGrid } from "../../../shared/ui/kpi";
 import { openHonorsListPushModal, type PushOutcome } from "../../../shared/ui/homepage_push";
-import { errMsg, toast } from "../../../shared/ui/ui";
+import { toast } from "../../../shared/ui/ui";
 import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { N } from "./state";
 import { centerName, qRows, wrap } from "./results";
-import { honorPaper } from "./result_view";
-import "./hof.css";
-import HOF_CSS from "./hof.css?inline";
 
 const GROUP_LABEL: Record<HonorGroup, string> = { 중1: "중1", 중2: "중2", 중3: "중3", 고등: "고등학교" };
-const H = { cut: 90, groups: { 중1: true, 중2: true, 중3: true, 고등: true } as Record<HonorGroup, boolean>, t1: "", t2a: "", t2b: "", t3: "", show: false, theme: lastTheme(), save: "both", busy: false };
-let fontAsked = false, WREATH = "";
-const frame = () =>new Promise<void>((res) => requestAnimationFrame(() => res()));
+const FULL = 100, BASE = 90;
+/** 홈페이지 명단 규격의 기준 값(받는 쪽과 맞춘 것 — 바꾸지 않음) */
+const PUSH_CUTS = [BASE, FULL];
+const H = { cut: BASE, groups: { 중1: true, 중2: true, 중3: true, 고등: true } as Record<HonorGroup, boolean>, show: false };
+const cutText = (c: number): string => (c >= FULL ? "만점" : `${f1(c)}점 이상`);
+
+/** 기준 점수 칸: 0~100, 소수 한 자리까지(점수 칸 규칙과 같음). 틀린 값은 알리고 앞 값으로 돌린다 */
+function setCut(app: App, raw: string, el?: HTMLInputElement): void {
+  const v = Number(raw);
+  if (raw.trim() === "" || !Number.isFinite(v) || v < 0 || v > FULL || !/^\d{1,3}(\.\d)?$/.test(raw.trim())) {
+    toast("기준 점수는 0~100 사이 숫자(소수 한 자리까지)로 넣어 주세요.", "bad");
+    if (el) el.value = String(H.cut);
+    return;
+  }
+  H.cut = v;
+  app.redraw();
+}
 
 export function honorMain(app: App): TemplateResult {
-  // 글꼴·장식 그림은 이 탭을 처음 열 때 한 번만 불러온다(다른 화면을 여는 사람은 받지 않음). 미리 보기도 저장 그림과 같은 글꼴로
-  if (!fontAsked) { fontAsked = true; void Promise.all([krFontCss(), import("./hof_wreath.webp?inline")]).then(([, w]) => { WREATH = w.default; app.redraw(); })
-    .catch((e) => { fontAsked = false; toast(`그림 부품을 받지 못했습니다: ${errMsg(e)}`, "bad"); }); }
-  if (!WREATH) return html`<div class="loading">불러오는 중…</div>`;
   const rows = qRows(app, false);
   if (!rows) return html`<div class="loading">불러오는 중…</div>`;
   const admin = can(app, "scores_naesin", "admin");
+  const real = H.show && admin;
   const nm = centerName();
-  const view = honorView(rows, N.sem, N.period, H.cut, H.groups, H.show && admin);
-  const n = view.cols.flat().reduce((a, [, v]) => a + v.length, 0);
-  const tx = honorTexts(nm, N.year, N.sem, N.period, H);
-  const set = (k: "t1" | "t2a" | "t2b" | "t3") => (e: Event) => { H[k] = (e.target as HTMLInputElement).value.trim(); app.redraw(); };
-  const fld = (lab: string, k: "t1" | "t2a" | "t2b" | "t3", ph: string, grow = false) =>
-    html`<label class="fld ${grow ? "grow" : ""}"><span>${lab}</span><input .value=${H[k]} placeholder=${ph} aria-label=${lab} @change=${set(k)}></label>`;
-  const save = async () => {
-    if (H.busy) return;
-    H.busy = true; app.redraw();
-    try { await saveImages(app, nm); } catch (e) { toast(errMsg(e), "bad"); }
-    H.busy = false; app.redraw();
-  };
-  // 홈페이지로는 가린 명단만 보낸다(우수자 그림 보내기는 그만둠 — 원장님 결정 2026-12-14). 그림은 [이미지로 저장] 으로 내려받기만
-  const canPush = app.ws === "weiz" && admin, pushOk = PUSH_SUBJECTS.includes(N.subject);
-  const rawGroups = H.show && admin ? honorGroups(rows, N.sem, N.period, H.cut, H.groups) : [];
-  const stuLinks = rawGroups.flatMap(([, list]) => list).filter((r) => !!r.student_id);
-  return wrap(html`
-    <div class="card" style="margin-bottom:14px"><div class="cb">
-      <div class="nr-set">
-        <label class="fld"><span>대상</span><select aria-label="대상" @change=${(e: Event) => { H.cut = Number((e.target as HTMLSelectElement).value) || 90; app.redraw(); }}>
-          <option value="90" ?selected=${H.cut < 100}>90점 이상</option><option value="100" ?selected=${H.cut >= 100}>만점만</option></select></label>
-        <div class="fld"><span>넣을 묶음</span><div class="nr-chk">${HONOR_GROUPS.map((k) => html`<label><input type="checkbox" .checked=${H.groups[k]} aria-label=${`묶음 ${GROUP_LABEL[k]}`}
-          @change=${(e: Event) => { H.groups[k] = (e.target as HTMLInputElement).checked; app.redraw(); }}>${GROUP_LABEL[k]}</label>`)}</div></div>
-        ${fld("맨 위 문구", "t1", `${nm} 명예의 전당`, true)}${fld("가운데 큰 글씨 1줄", "t2a", nm)}${fld("가운데 큰 글씨 2줄", "t2b", "내신우수")}${fld("리본 문구", "t3", `${N.year}학년도 ${N.sem}학기 ${N.period}고사`)}
-      </div>
-      <div class="nr-bar" style="margin-top:12px">
-        <div class="seg" role="tablist" aria-label="보기 배경" style="flex:none">${(["dark", "light"] as Theme[]).map((t) => html`<button role="tab" class=${H.theme === t ? "on" : ""} aria-selected=${H.theme === t}
-          @click=${() => { H.theme = t; rememberTheme(t); app.redraw(); }}>${t === "dark" ? "검은 배경 보기" : "흰 배경 보기"}</button>`)}</div>
-        ${admin ? html`<label class="nr-chk"><input type="checkbox" .checked=${H.show} aria-label="실제 이름 확인" @change=${(e: Event) => { H.show = (e.target as HTMLInputElement).checked; app.redraw(); }}>
-          <b>실제 이름 확인 (화면만, 저장 이미지는 항상 가림)</b></label>` : html`<span class="note">이름은 가려서 보입니다(실제 이름 확인은 관리 권한).</span>`}
-        <div class="sp"></div>
-        <span class="chip">${n}명</span>
-        <select class="sel" style="width:auto" aria-label="저장 종류" @change=${(e: Event) => { H.save = (e.target as HTMLSelectElement).value; }}>
-          <option value="both" ?selected=${H.save === "both"}>흰·검은 배경 2장</option><option value="light" ?selected=${H.save === "light"}>흰 배경만</option><option value="dark" ?selected=${H.save === "dark"}>검은 배경만</option></select>
-        ${canPush ? html`<button class="btn" ?disabled=${!n || H.busy || !pushOk} title=${pushOk ? "가린 이름 명단을 홈페이지 검토 대기로 보냅니다" : "홈페이지에는 수학·과학만 보낼 수 있습니다"}
-          @click=${() => pushHonorsList(app, nm)}>명단으로 홈페이지 보내기</button>` : nothing}
-        <button class="btn pri" ?disabled=${!n || H.busy} @click=${save}>${H.busy ? "저장 중…" : "이미지로 저장"}</button>
-      </div></div></div>
-    ${n ? html`<div class="nr-stagebox print">${honorPaper(H.theme, tx, nm, view.groups, view.cols, WREATH)}</div>`
-      : html`<div class="card"><div class="empty">${H.cut >= 100 ? "만점" : `${H.cut}점 이상`} 학생이 없습니다</div></div>`}
-    ${stuLinks.length ? html`<div class="card nr-mt"><div class="ch"><h3>우수자 학생 바로가기</h3><span class="note">${stuLinks.length}명</span></div>
-      <div class="cb nr-stulinks">${stuLinks.map((r) => html`<a href=${href(app.ws, "students", r.student_id!)}>${nameDisp(r.name, r.name_no)} <span class="note">(${r.school_name} · ${f1(Number(r.score))})</span></a>`)}</div></div>` : nothing}`);
-}
-
-type View = ReturnType<typeof honorView>;
-type Texts = ReturnType<typeof honorTexts>;
-const offStage = (): HTMLDivElement => { const s = document.createElement("div"); s.className = "nr-off"; document.body.appendChild(s); return s; };
-const dropStage = (s: HTMLDivElement) => { render(nothing, s); s.remove(); };
-/** 화면 밖 무대에 그림 한 장(늘 가림 view)을 그리고 글꼴까지 기다린다 */
-async function drawn(stage: HTMLDivElement, t: Theme, tx: Texts, nm: string, v: View, page: string): Promise<HTMLElement> {
-  render(honorPaper(t, tx, nm, v.groups, v.cols, WREATH, page), stage);
-  await frame();
-  await document.fonts.ready;
-  return stage.firstElementChild as HTMLElement;
-}
-/** 모든 쪽이 캔버스 한도 안에 드는 가장 적은 쪽 수(쪽 수를 하나씩 늘려 봄). 못 맞추면 TOO_BIG */
-async function pageCount(rows: QRow[], tx: Texts, nm: string, stage: HTMLDivElement): Promise<number> {
-  for (let n = 1; n <= 40; n++) {
-    const vs = honorViewPages(rows, N.sem, N.period, H.cut, H.groups, false, n);
-    let ok = true;
-    for (const v of vs) {
-      const el = await drawn(stage, "light", tx, nm, v, vs.length > 1 ? `${vs.length}/${vs.length}` : "");
-      if (!canvasFits(el.offsetWidth, el.offsetHeight)) { ok = false; break; }
-    }
-    if (ok) return vs.length;
-    if (vs.length < n) break; // 학생 수보다 더 나눌 수 없음
+  const groups = honorGroups(rows, N.sem, N.period, H.cut, H.groups);
+  const list = groups.flatMap(([g, rs]) => rs.map((r) => ({ g, r })));
+  const n = list.length;
+  // 학교별 숫자: 학교 × 묶음(켠 묶음만), 많은 학교부터
+  const on = HONOR_GROUPS.filter((g) => H.groups[g]);
+  const bySchool = new Map<string, Record<HonorGroup, number>>();
+  for (const { g, r } of list) {
+    const c = bySchool.get(r.school_name) ?? { 중1: 0, 중2: 0, 중3: 0, 고등: 0 };
+    c[g]++;
+    bySchool.set(r.school_name, c);
   }
-  throw new Error(TOO_BIG);
-}
+  const sum = (c: Record<HonorGroup, number>) => on.reduce((a, g) => a + c[g], 0);
+  const schools = [...bySchool.entries()].sort((a, b) => sum(b[1]) - sum(a[1]) || a[0].localeCompare(b[0]));
+  const countOf = (g: HonorGroup) => groups.find(([k]) => k === g)?.[1].length ?? 0;
 
-/** 화면 밖에 다시 그려(이름은 늘 가림) 배경마다 PNG 로 저장. 한 장이 캔버스 한도를 넘으면 쪽 수를 늘려 다시 나눔 */
-async function saveImages(app: App, nm: string): Promise<void> {
-  const rows = qRows(app, false) ?? [];
-  const tx = honorTexts(nm, N.year, N.sem, N.period, H);
-  const kinds = (["light", "dark"] as Theme[]).filter((t) => H.save === "both" || H.save === t);
-  const css = HOF_CSS + (await krFontCss());
-  const base = `${N.year}학년도_${N.sem}학기_${N.period}_내신우수_${N.subject}`;
-  const stage = offStage();
-  try {
-    const pages = honorViewPages(rows, N.sem, N.period, H.cut, H.groups, false, await pageCount(rows, tx, nm, stage));
-    for (const [i, v] of pages.entries()) for (const t of kinds) {
-      const page = pages.length > 1 ? `${i + 1}/${pages.length}` : "";
-      downloadUrl(await pngOf(await drawn(stage, t, tx, nm, v, page), css, t), imageName(pages.length > 1 ? `${base}_${i + 1}쪽` : base, t));
-    }
-    const what = kinds.length === 2 ? "흰 배경·검은 배경" : `${kinds[0] === "light" ? "흰" : "검은"} 배경`;
-    toast(pages.length > 1 ? `학생이 많아 ${pages.length}쪽으로 나눠 ${what} 이미지 ${pages.length * kinds.length}장을 저장했습니다.`
-      : kinds.length === 2 ? "흰 배경·검은 배경 이미지 2장을 저장했습니다." : `${what} 이미지를 저장했습니다.`, "ok");
-  } finally { dropStage(stage); }
+  // 홈페이지로는 가린 명단만 보낸다(관리 권한 · 작업공간 A). 기준은 규격 값(90점 이상 · 만점)만
+  const canPush = app.ws === "weiz" && admin, subjOk = PUSH_SUBJECTS.includes(N.subject), cutOk = PUSH_CUTS.includes(H.cut);
+  const pushWhy = !subjOk ? "홈페이지에는 수학·과학만 보낼 수 있습니다" : !cutOk ? "홈페이지로는 기준 '90점 이상' 또는 '만점'만 보낼 수 있습니다" : "";
+  const nameCell = (r: QRow) => {
+    if (!real) return maskName(r.name);
+    const t = nameDisp(r.name, r.name_no);
+    return r.student_id ? html`<a href=${href(app.ws, "students", r.student_id)}>${t}</a>` : t;
+  };
+  const quick = (v: number, label: string) => html`<button class=${H.cut === v ? "on" : ""} aria-pressed=${H.cut === v ? "true" : "false"}
+    @click=${() => { H.cut = v; app.redraw(); }}>${label}</button>`;
+
+  return wrap(html`
+    <div class="card"><div class="cb"><div class="nr-bar">
+      <label class="cf"><span class="cf-l">기준 점수</span><input class="sel nr-cut" type="number" min="0" max="100" step="0.1" inputmode="decimal"
+        aria-label="기준 점수" .value=${String(H.cut)} @change=${(e: Event) => { const el = e.target as HTMLInputElement; setCut(app, el.value, el); }}><span class="cf-l">점 이상</span></label>
+      <div class="seg" role="group" aria-label="기준 빠른 고르기">${quick(BASE, "90점 이상")}${quick(FULL, "만점만")}</div>
+      <div class="nr-chk" role="group" aria-label="넣을 묶음">${HONOR_GROUPS.map((k) => html`<label><input type="checkbox" .checked=${H.groups[k]} aria-label=${`묶음 ${GROUP_LABEL[k]}`}
+        @change=${(e: Event) => { H.groups[k] = (e.target as HTMLInputElement).checked; app.redraw(); }}>${GROUP_LABEL[k]}</label>`)}</div>
+      ${admin ? html`<label class="nr-chk"><input type="checkbox" .checked=${H.show} aria-label="실제 이름 확인" @change=${(e: Event) => { H.show = (e.target as HTMLInputElement).checked; app.redraw(); }}>
+        <b>실제 이름 확인 (화면만)</b></label>` : html`<span class="note">이름은 가려서 보입니다(실제 이름 확인은 관리 권한).</span>`}
+      <div class="sp"></div>
+      ${canPush ? html`${pushWhy && subjOk ? html`<span class="note">${pushWhy}</span>` : nothing}
+        <button class="btn" ?disabled=${!n || !!pushWhy} title=${pushWhy || "가린 이름 명단을 홈페이지 검토 대기로 보냅니다"}
+          @click=${() => pushHonorsList(app, nm)}>명단으로 홈페이지 보내기</button>` : nothing}
+    </div></div></div>
+    <div class="nr-mt" role="region" aria-label="우수자 숫자">${kpiGrid([{ k: `${cutText(H.cut)} 모두`, v: `${n}명` },
+      ...on.map((g) => ({ k: GROUP_LABEL[g], v: `${countOf(g)}명` }))], on.length + 1 >= 5 ? 5 : 4)}</div>
+    ${n ? html`
+      <div class="card nr-mt"><div class="ch"><h3>학교별</h3><span class="note">${schools.length}곳</span></div>
+        <div class="cb flush"><div class="tbox"><table class="t nr-tbl" aria-label="학교별 우수자 수"><thead><tr><th>학교</th>${on.map((g) => html`<th>${GROUP_LABEL[g]}</th>`)}<th>모두</th></tr></thead>
+          <tbody>${schools.map(([s, c]) => html`<tr><td class="l">${s}</td>${on.map((g) => html`<td class="c num">${c[g] || "-"}</td>`)}<td class="c num"><b>${sum(c)}</b></td></tr>`)}</tbody></table></div></div></div>
+      <div class="card nr-mt"><div class="ch"><h3>명단</h3><span class="note">${real ? "실제 이름(화면만) · 이름을 누르면 학생 화면" : "이름 가림"}</span></div>
+        <div class="cb flush"><div class="tbox"><table class="t nr-tbl" aria-label="우수자 명단"><thead><tr><th>묶음</th><th>학교</th><th>학년</th><th>이름</th><th>점수</th></tr></thead>
+          <tbody>${list.map(({ g, r }) => html`<tr><td class="c">${GROUP_LABEL[g]}</td><td class="l">${r.school_name}</td><td class="c">${r.level}${r.grade}</td>
+            <td class="c">${nameCell(r)}</td><td class="c num ${Number(r.score) >= FULL ? "nr-s100" : ""}">${f1(Number(r.score))}</td></tr>`)}</tbody></table></div></div></div>`
+      : html`<div class="card nr-mt"><div class="empty">${cutText(H.cut)} 학생이 없습니다</div></div>`}`);
 }
 
 // ---- [홈페이지로 보내기](항목 99) ----
@@ -133,14 +104,15 @@ export function pushLabels(rows: QRow[]): { school: string; grade: string } {
 }
 /** 명단으로 보내기(exam_honors_list): 미리 보기는 화면 자료를 서버가 보내는 줄과 같게(같은 계산 honorGroups → honorListPreview: 가린 이름 ·
  *  보내는 점수 · 보내는 순서 — 검수 Rv137 참고 2), 보낼 때는 시험·기준·묶음만 보내고
- *  명단은 서버가 성적 자료에서 다시 만든다(이름·점수를 화면이 보내지 않음) */
+ *  명단은 서버가 성적 자료에서 다시 만든다(이름·점수를 화면이 보내지 않음). 기준은 규격 값(90 · 100)일 때만 부른다(단추가 막음) */
 function pushHonorsList(app: App, nm: string): void {
+  if (!PUSH_CUTS.includes(H.cut)) return;
   const raw = honorGroups(qRows(app, false) ?? [], N.sem, N.period, H.cut, H.groups);
   const groups = honorListPreview(raw);
   const { school, grade } = pushLabels(raw.flatMap(([, v]) => v));
-  const k = { center_id: N.center, school_year: N.year, semester: N.sem, period: N.period, subject: N.subject, cut: H.cut >= 100 ? 100 : 90,
+  const k = { center_id: N.center, school_year: N.year, semester: N.sem, period: N.period, subject: N.subject, cut: H.cut >= FULL ? FULL : BASE,
     groups: groups.map((g) => g.label) }; // 창을 연 때의 시험·기준·묶음(열린 동안 화면을 바꿔도 그대로)
   openHonorsListPushModal({ center: nm, year: k.school_year, semester: `${k.semester}학기`, exam: `${k.period}고사`, subject: k.subject,
-    criteria: k.cut >= 100 ? "만점" : "90점 이상", school, grade, groups },
+    criteria: k.cut >= FULL ? "만점" : "90점 이상", school, grade, groups },
   (a) => api<PushOutcome>("naesinPushHonorsList", { ...k, ...a }));
 }

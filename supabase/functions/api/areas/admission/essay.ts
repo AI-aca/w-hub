@@ -15,6 +15,7 @@ import { aiReady } from "../../lib/admission_ai.ts";
 import { type EssayRow, essayCharMap, essayProgress, findSchoolConfig, teacherEditCounts } from "../../lib/admission_essay.ts";
 import { blockUndecided, type Conf, effTarget, type EssayCtx, essayCtx, essayRows, type FbItem, latestOf, mustBeOpen, saveEssay, type SaveItem, setLock, UNASSIGNED, UNASSIGNED_CONF, unlockFinal } from "../../lib/admission_essaysave.ts";
 import { type AiKind, essayAiJob, runEssayAi, type AiStart, startEssayAi } from "../../lib/admission_essayai.ts";
+import { mustManage } from "../../lib/admission_work.ts";
 
 /** 등록 줄 확인(작업공간·맡은 센터) 뒤 자소서 바탕. lock = 저장처럼 줄마다 차례로. 예상질문(interview.ts)도 같은 확인을 쓴다 */
 export async function ctxOf(tx: Tx, ws: string, access: AreaAccess, id: unknown, lock = false): Promise<EssayCtx> {
@@ -105,6 +106,7 @@ export default [
     name: "admEssaySave", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id, true);
+      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
       const items: SaveItem[] = (Array.isArray(b.items) ? b.items : []).map((x: Record<string, unknown>) => ({ school: str(x.school, 60), label: str(x.label, 40), content: String(x.content ?? "") }));
       const feedback: FbItem[] = (Array.isArray(b.feedback) ? b.feedback : []).map((x: Record<string, unknown>) => ({ school: str(x.school, 60), label: str(x.label, 40), feedback: String(x.feedback ?? ""), ver: Number(x.ver ?? 0) }));
       if (items.length > 50 || feedback.length > 50) fail("한 번에 저장할 문항이 너무 많습니다.");
@@ -117,6 +119,7 @@ export default [
     name: "admEssayLock", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id, true);
+      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
       const r = await setLock(tx, c, me.email, b.lock === true, String(b.note ?? ""));
       return { ok: true, changed: r.changed, locked: b.lock === true };
     },
@@ -127,6 +130,7 @@ export default [
     name: "admEssayUnlock", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id, true);
+      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
       await unlockFinal(tx, c, me.email);
       return { ok: true, status: "작성중" };
     },
@@ -137,6 +141,7 @@ export default [
     name: "admAnnotSave", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id);
+      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
       mustBeOpen(c);
       const color = ["red", "green", "blue"].includes(String(b.color)) ? String(b.color) : fail("색을 고르세요.");
       const memo = String(b.memo ?? "").slice(0, 2000);
@@ -160,6 +165,7 @@ export default [
     name: "admAnnotDelete", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id);
+      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
       mustBeOpen(c);
       const r = await tx`delete from admission.annotations where id = ${Number(b.id)} and track_id = ${c.track_id} returning id`;
       if (!r.length) fail("이미 삭제된 첨삭입니다.", 404, "not_found");
@@ -173,6 +179,7 @@ export default [
     name: "admEssayAi", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, me, body: b, access }) => {
       const c = await ctxOf(tx, ws, access!, b.track_id);
+      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
       const k = keyIn(b), req = str(b.req, 64), kind = kindIn(b.kind);
       blockUndecided(c, kind); // 외고 지원학교 미정: AI 도움받기·체크리스트 막음(54번 3-3)
       return await startEssayAi(tx, c, me.email, { kind, school: k.school, label: k.label, text: String(b.text ?? "").slice(0, 100000), req, redo: b.redo === true });
@@ -197,7 +204,9 @@ export default [
     // AI 결과 초기화(원본 [초기화], 관리만): 이 문항의 그 종류 결과를 모두 삭제
     name: "admEssayAiReset", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
-      const c = await ctxOf(tx, ws, access!, b.track_id), k = keyIn(b), kind = kindIn(b.kind);
+      const c = await ctxOf(tx, ws, access!, b.track_id);
+      await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
+      const k = keyIn(b), kind = kindIn(b.kind);
       mustBeOpen(c);
       const r = await tx`delete from admission.ai_results where track_id = ${c.track_id} and kind = ${kind} and school_name = ${k.school} and question_label = ${k.label} returning id`;
       await log(tx, me.email, "자소서 AI 결과 초기화", { track_id: c.track_id, question: k.label, kind, count: r.length }, ws, AREA);

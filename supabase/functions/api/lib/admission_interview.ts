@@ -15,7 +15,7 @@ import { errLog } from "./errlog.ts";
 import { Fail, fail } from "./util.ts";
 import { log } from "./audit.ts";
 import { aiKey, type AiKey, geminiText, PROMPT_KO, promptsOf, stepDeadline } from "./admission_ai.ts";
-import { AREA, baseAtOpt, sameAt } from "./admission_scope.ts";
+import { ADM_WS, AREA, baseAtOpt, sameAt } from "./admission_scope.ts";
 import { lockStudentJobs, STEP_LIMIT_MIN } from "./admission_job.ts";
 import { type IqQuestion, parseQuestions, questionTitle } from "./admission_iqparse.ts";
 export { type IqQuestion, parseQuestions, questionTitle };
@@ -31,6 +31,59 @@ const BASE: Record<IqKind, string> = { ps: "자소서 최신버전", record: "�
 export interface IqStart { id: string; again?: boolean; running?: boolean; go?: { run: string; key: AiKey; prompt: string; input: string } }
 
 export const kindOf = (v: unknown): IqKind => (v === "ps" || v === "record" ? v : fail("예상질문 종류(자소서·생기부)를 고르세요."));
+
+// ── 생기부 기반 예상질문의 기준(항목 116 (나), 0025) ─────────────────────────────────────────────
+//   원장님 기준 3: 영재학교용 = 2학년 2학기까지 생기부(C), 과학고용 = 3학년 1학기까지 생기부(ALL). 둘 다 지원하면 둘 다 만들 수 있고 서로 덮지 않는다.
+//   필요한 생기부가 없으면 무엇이 없는지 말하고 멈춘다(다른 범위 생기부로 몰래 대신하지 않음).
+//   basis '' = 과학고용(작업공간 A) · 하나뿐인 묶음(작업공간 B, 자소서 기반) / 'gifted' = 영재학교용(작업공간 A 생기부 기반만).
+//   이미 있던 묶음·옛 과학고에서 옮긴 묶음은 ''(과학고용 — 옛 과학고 사이트는 3학년 1학기까지 생기부로 만들었음). 영재학교만 지원한 학생 것은 0025 가 'gifted' 로 채움.
+//   자소서 기반은 나누지 않는다(지원학교 하나 — 과학고 지원학교 문항 기준, 원본과 같음).
+export type IqBasis = "" | "gifted";
+export const BASIS_KO: Record<IqBasis, string> = { "": "과학고용", gifted: "영재학교용" };
+/** 기준마다 읽는 생기부 단계(record_files.stage) */
+export const BASIS_STAGE: Record<IqBasis, "C" | "ALL"> = { "": "ALL", gifted: "C" };
+const STAGE_TXT: Record<"C" | "ALL", string> = { C: "2학년 2학기까지", ALL: "3학년 1학기까지" };
+/** 이 묶음이 기준을 나누는가: 작업공간 A 의 생기부 기반만 */
+export const splitBasis = (ws: string, kind: IqKind): boolean => kind === "record" && ws === ADM_WS;
+/** 묶음 이름(기록·작업 안내 글): '생기부(영재학교용)' · '생기부(과학고용)' · '자소서' · 작업공간 B '생기부' */
+export const setKo = (ws: string, kind: IqKind, basis: IqBasis): string => (splitBasis(ws, kind) ? `${IQ_KO[kind]}(${BASIS_KO[basis]})` : IQ_KO[kind]);
+/** 묶음 열쇠(목록·학생 링크의 칸 이름): 'ps' · 'record' · 'record_gifted' */
+export const setKey = (kind: IqKind, basis: IqBasis): string => (basis ? `${kind}_${basis}` : kind);
+
+/** 영재학교 지원학교가 있는가(입시 칸) */
+async function giftedApplied(tx: Tx, trackId: number): Promise<boolean> {
+  const [p] = await tx`select coalesce(gifted_school, '') <> '' as g from admission.profiles where track_id = ${trackId}`;
+  return p?.g === true;
+}
+/** 기준을 보내지 않았을 때: 그 종류 묶음이 하나뿐이면 그것, 아니면 지원학교로(영재학교만 지원 = 영재학교용, 그 밖 = 과학고용).
+ *  strict(바꾸는 동작) = 묶음이 둘인데 기준이 없으면 고르라고 멈춘다(엉뚱한 묶음을 지우거나 덮지 않게) */
+async function defaultBasis(tx: Tx, ctx: EssayCtx, strict = false): Promise<IqBasis> {
+  const sets = await tx`select basis from admission.interviews where track_id = ${ctx.track_id} and kind = 'record'`;
+  if (sets.length === 1) return sets[0].basis as IqBasis;
+  if (strict && sets.length > 1) fail("영재학교용·과학고용 중 어느 예상질문인지 고르세요. 새로 불러온 뒤 다시 하세요.", 409, "basis_needed");
+  return !ctx.target && await giftedApplied(tx, ctx.track_id) ? "gifted" : "";
+}
+/** 요청의 기준 칸 → 기준. 'gifted' = 영재학교용, '' 또는 'sci' = 과학고용, 없음 = defaultBasis. 나누지 않는 묶음은 늘 '' */
+export async function basisOf(tx: Tx, ctx: EssayCtx, kind: IqKind, v: unknown, strict = false): Promise<IqBasis> {
+  if (!splitBasis(ctx.workspace_id, kind)) {
+    if (v === "gifted") fail("영재학교용·과학고용 구분은 생기부 기반 예상질문에만 있습니다.");
+    return "";
+  }
+  if (v === "gifted") return "gifted";
+  if (v === "" || v === "sci") return "";
+  if (v != null) fail("예상질문 기준(영재학교용·과학고용)을 고르세요.");
+  return await defaultBasis(tx, ctx, strict);
+}
+/** 학생 한 명 › 예상질문 탭의 생기부 기반 기준 고르기(작업공간 A 만, 영재학교용 먼저): 지원했는지 · 지금 만들 수 없으면 까닭 · 몇 학기까지 생기부인지 */
+export async function iqBases(tx: Tx, ctx: EssayCtx) {
+  if (!splitBasis(ctx.workspace_id, "record")) return null;
+  const g = await giftedApplied(tx, ctx.track_id);
+  const out = [];
+  for (const b of ["gifted", ""] as IqBasis[]) {
+    out.push({ basis: b, ko: BASIS_KO[b], stage: BASIS_STAGE[b], stage_ko: STAGE_TXT[BASIS_STAGE[b]], applied: b === "gifted" ? g : !!ctx.target, why: (await iqReady(tx, ctx, b)).record });
+  }
+  return { list: out, default: await defaultBasis(tx, ctx) };
+}
 
 /** 자소서 기반 자료(원본 '자소서' 갈래): 지원학교(또는 꼬리표 없는 옛 글) 문항마다 가장 최근 글 하나, 최근 저장 순서.
  *  세부 문항 글은 제목을 붙여 나누고, 끝에 지원학교 문항 정보(라벨·내용·제한). 원본은 문항 정보를 지시문 뒤에 붙였다 — W-HUB 는 자료 쪽에(지시문은 설정 글 그대로) */
@@ -55,32 +108,48 @@ export async function psInput(tx: Tx, ctx: EssayCtx): Promise<string> {
   return `[지원 학교]: ${ctx.target || "미정"}\n[데이터]:\n${out}`;
 }
 
-/** 생기부 기반 자료(원본 '생기부' 갈래 = parsed_records): 이 학생이 올린 생기부 중 글자로 바꾼 가장 최근 것 */
-export async function recordInput(tx: Tx, ctx: EssayCtx): Promise<string> {
-  return (await recordSrc(tx, ctx)).input;
+/** 생기부 기반 자료(원본 '생기부' 갈래 = parsed_records): 이 학생이 올린 생기부 중 글자로 바꾼 가장 최근 것.
+ *  작업공간 A 는 기준의 단계(영재학교용 C · 과학고용 ALL) 생기부 중에서만 고른다 */
+export async function recordInput(tx: Tx, ctx: EssayCtx, basis: IqBasis = ""): Promise<string> {
+  return (await recordSrc(tx, ctx, basis)).input;
+}
+
+/** 그 기준이 읽을 생기부 중 가장 최근 것(없으면 null) */
+async function recordFile(tx: Tx, ctx: EssayCtx, basis: IqBasis): Promise<{ id: number; parsed_text: string } | null> {
+  const split = splitBasis(ctx.workspace_id, "record"), stage = BASIS_STAGE[basis];
+  const [f] = await tx`select id::int as id, parsed_text from admission.record_files where student_id = ${ctx.student_id} and status = 'active' and coalesce(parsed_text, '') <> ''
+    and (${!split} or stage = ${stage}) order by uploaded_at desc, id desc limit 1`;
+  return (f as unknown as { id: number; parsed_text: string }) ?? null;
+}
+/** 그 기준의 생기부가 없을 때 말(무엇이 없는지) */
+function noRecordMsg(ws: string, basis: IqBasis): string {
+  if (!splitBasis(ws, "record")) return "글자로 바꾼 생기부가 없습니다. [생기부 진단] 탭에서 생기부를 업로드하고 글자로 바꾼 뒤 만드세요.";
+  const t = STAGE_TXT[BASIS_STAGE[basis]];
+  return `${BASIS_KO[basis]} 예상질문은 ${t} 생기부로 만듭니다. 글자로 바꾼 '${t}' 생기부가 없습니다(다른 학기 생기부로 대신 만들지 않습니다). [생기부 진단] 탭에서 반영 학기 '${t}'로 생기부를 업로드하고 글자로 바꾼 뒤 만드세요.`;
 }
 
 /** recordInput 과 같고 어느 파일을 읽었는지도 돌려준다(작업 result.src_record_file_id — 이 작업이 도는 동안 그 파일 숨기기를 막음, 품질 2차) */
-async function recordSrc(tx: Tx, ctx: EssayCtx): Promise<{ id: number; input: string }> {
-  const [f] = await tx`select id::int as id, parsed_text from admission.record_files where student_id = ${ctx.student_id} and status = 'active' and coalesce(parsed_text, '') <> ''
-    order by uploaded_at desc, id desc limit 1`;
-  if (!f) fail("글자로 바꾼 생기부가 없습니다. [생기부 진단] 탭에서 생기부를 업로드하고 글자로 바꾼 뒤 만드세요.", 409, "no_input");
-  return { id: f.id as number, input: `[데이터]:\n${f.parsed_text}` };
+async function recordSrc(tx: Tx, ctx: EssayCtx, basis: IqBasis): Promise<{ id: number; input: string }> {
+  const f = await recordFile(tx, ctx, basis);
+  if (!f) fail(noRecordMsg(ctx.workspace_id, basis), 409, "no_input");
+  return { id: f!.id, input: `[데이터]:\n${f!.parsed_text}` };
 }
 
-/** 만들 수 있는지(원본 runSingleAIQuestions 의 앞 확인): 자소서 기반은 자소서가 '최종제출', 생기부 기반은 글자로 바꾼 생기부가 있어야 */
-export async function iqReady(tx: Tx, ctx: EssayCtx): Promise<Record<IqKind, string>> {
-  const [f] = await tx`select exists (select 1 from admission.record_files where student_id = ${ctx.student_id} and status = 'active' and coalesce(parsed_text, '') <> '') as ok`;
+/** 만들 수 있는지(원본 runSingleAIQuestions 의 앞 확인): 자소서 기반은 자소서가 '최종제출', 생기부 기반은 그 기준의 글자로 바꾼 생기부가 있어야 */
+export async function iqReady(tx: Tx, ctx: EssayCtx, basis: IqBasis = ""): Promise<Record<IqKind, string>> {
+  const f = await recordFile(tx, ctx, basis);
   return { ps: ctx.profile.essay_status === "최종제출" ? "" : "자소서가 '최종제출' 상태여야 자소서 기반 예상질문을 만들 수 있습니다.",
-    record: f?.ok ? "" : "생기부 글자 바꾸기가 먼저 끝나야 생기부 기반 예상질문을 만들 수 있습니다." };
+    record: f ? "" : splitBasis(ctx.workspace_id, "record") ? noRecordMsg(ctx.workspace_id, basis) : "생기부 글자 바꾸기가 먼저 끝나야 생기부 기반 예상질문을 만들 수 있습니다." };
 }
 
 /** 시작(트랜잭션 안). 돌려줌: 이미 있는 작업(again·running) 또는 새 작업 + 뒤에서 돌릴 것(go) */
-export async function startIq(tx: Tx, ctx: EssayCtx, by: string, p: { kind: IqKind; req: string; redo: boolean }): Promise<IqStart> {
+export async function startIq(tx: Tx, ctx: EssayCtx, by: string, p: { kind: IqKind; basis: IqBasis; req: string; redo: boolean }): Promise<IqStart> {
   mustBeOpen(ctx, "선생님", "iq");
-  const kind = IQ_JOB[p.kind];
+  const kind = IQ_JOB[p.kind], ko = setKo(ctx.workspace_id, p.kind, p.basis);
   await tx`select pg_advisory_xact_lock(hashtext(${`adm-iq|${ctx.track_id}`}))`;
-  const mine = tx`workspace_id = ${ctx.workspace_id} and area = ${AREA} and kind = ${kind} and target->>'track_id' = ${String(ctx.track_id)}`;
+  // 같은 묶음(종류 × 기준)의 작업만 — 영재학교용을 만드는 동안 과학고용도 따로 만들 수 있다
+  const mine = tx`workspace_id = ${ctx.workspace_id} and area = ${AREA} and kind = ${kind} and target->>'track_id' = ${String(ctx.track_id)}
+    and coalesce(target->>'basis', '') = ${p.basis}`;
   if (p.req) {
     const [same] = await tx`select id::text as id from core.jobs where ${mine} and target->>'req' = ${p.req} limit 1`;
     if (same) return { id: same.id as string, again: true };
@@ -89,22 +158,22 @@ export async function startIq(tx: Tx, ctx: EssayCtx, by: string, p: { kind: IqKi
     from core.jobs where ${mine} and status in ('queued', 'running') order by created_at desc limit 1`;
   if (open && !open.stale) return { id: open.id as string, running: true };
   if (open) await stopStale(tx, open.id as string);
-  const why = (await iqReady(tx, ctx))[p.kind];
+  const why = (await iqReady(tx, ctx, p.basis))[p.kind];
   if (why) fail(why, 409, "not_ready");
-  const [has] = await tx`select 1 from admission.interviews where track_id = ${ctx.track_id} and kind = ${p.kind}`;
-  if (has && !p.redo) fail(`이미 ${IQ_KO[p.kind]} 예상질문이 있습니다. 다시 만들면 기존 질문이 새 질문으로 바뀌고 되돌릴 수 없습니다(AI 요금도 한 번 더 듭니다).`, 409, "exists");
+  const [has] = await tx`select 1 from admission.interviews where track_id = ${ctx.track_id} and kind = ${p.kind} and basis = ${p.basis}`;
+  if (has && !p.redo) fail(`이미 ${ko} 예상질문이 있습니다. 다시 만들면 기존 질문이 새 질문으로 바뀌고 되돌릴 수 없습니다(AI 요금도 한 번 더 듭니다).`, 409, "exists");
   const key = await aiKey(tx);
   if (!key) fail("AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요.", 409, "ai_off");
   const prompt = (await promptsOf(tx, ctx.workspace_id, [kind]))[kind];
   if (!prompt) fail(`AI 지시문이 아직 없습니다(${PROMPT_KO[kind]}). 원장님이 입시 › 설정 › AI 지시문에서 넣은 뒤 다시 해 주세요.`, 409, "prompt_missing");
   // 생기부 기반: 생기부 숨기기(admRecordHide)와 같은 학생 잠금을 잡은 뒤 읽는다 — 같이 와도 숨긴 파일 글로 만들지 않고, 도는 동안은 그 파일 숨기기가 막힌다(품질 2차)
   if (p.kind === "record") await lockStudentJobs(tx, ctx.student_id);
-  const src = p.kind === "ps" ? { id: 0, input: await psInput(tx, ctx) } : await recordSrc(tx, ctx);
+  const src = p.kind === "ps" ? { id: 0, input: await psInput(tx, ctx) } : await recordSrc(tx, ctx, p.basis);
   const input = src.input;
   const run = crypto.randomUUID();
   const [j] = await tx`insert into core.jobs (workspace_id, area, kind, target, status, steps, message, result, created_by, started_at, heartbeat_at)
-    values (${ctx.workspace_id}, ${AREA}, ${kind}, ${tx.json({ track_id: String(ctx.track_id), req: p.req } as never)}, 'running', 1,
-            ${`${IQ_KO[p.kind]} 예상질문 만드는 중…`}, ${tx.json((src.id ? { run, src_record_file_id: src.id } : { run }) as never)}, ${by}, now(), now()) returning id::text as id`;
+    values (${ctx.workspace_id}, ${AREA}, ${kind}, ${tx.json({ track_id: String(ctx.track_id), req: p.req, ...(p.basis ? { basis: p.basis } : {}) } as never)}, 'running', 1,
+            ${`${ko} 예상질문 만드는 중…`}, ${tx.json((src.id ? { run, src_record_file_id: src.id } : { run }) as never)}, ${by}, now(), now()) returning id::text as id`;
   return { id: j.id as string, go: { run, key: key!, prompt: prompt!, input } };
 }
 
@@ -125,14 +194,16 @@ export function runIq(s: IqStart): Promise<void> {
       await db(async (tx) => {
         const [j] = await tx`select workspace_id, kind, status, target, created_by, result->>'run' as run from core.jobs where id = ${s.id} for update`;
         if (j?.status !== "running" || j.run !== g.run) return;
-        const kind: IqKind = j.kind === IQ_JOB.ps ? "ps" : "record", trackId = Number((j.target as { track_id: string }).track_id);
-        await tx`insert into admission.interviews (track_id, kind, questions_json, base_version, model, created_by)
-          values (${trackId}, ${kind}, ${tx.json(qs as never)}, ${BASE[kind]}, ${r.model.slice(0, 80)}, ${j.created_by})
-          on conflict (track_id, kind) do update set questions_json = excluded.questions_json, base_version = excluded.base_version, model = excluded.model,
+        const tg = j.target as { track_id: string; basis?: string };
+        const kind: IqKind = j.kind === IQ_JOB.ps ? "ps" : "record", trackId = Number(tg.track_id), basis: IqBasis = tg.basis === "gifted" ? "gifted" : "";
+        const base = splitBasis(j.workspace_id, kind) ? `${BASE[kind]}(${BASIS_KO[basis]} · ${STAGE_TXT[BASIS_STAGE[basis]]})` : BASE[kind];
+        await tx`insert into admission.interviews (track_id, kind, basis, questions_json, base_version, model, created_by)
+          values (${trackId}, ${kind}, ${basis}, ${tx.json(qs as never)}, ${base}, ${r.model.slice(0, 80)}, ${j.created_by})
+          on conflict (track_id, kind, basis) do update set questions_json = excluded.questions_json, base_version = excluded.base_version, model = excluded.model,
             created_by = excluded.created_by, created_at = now()`;
         await tx`update core.jobs set status = 'done', step = 1, message = '마쳤습니다', result = result || ${tx.json({ count: qs.length, run: null } as never)},
           finished_at = now(), heartbeat_at = now() where id = ${s.id}`;
-        await log(tx, j.created_by, `예상질문 만들기(${IQ_KO[kind]})`, { track_id: trackId, count: qs.length }, j.workspace_id, AREA);
+        await log(tx, j.created_by, `예상질문 만들기(${setKo(j.workspace_id, kind, basis)})`, { track_id: trackId, count: qs.length, ...(basis ? { basis } : {}) }, j.workspace_id, AREA);
       });
     } catch (e) {
       errLog("admIqAi", e);
@@ -153,56 +224,59 @@ export async function iqJob(tx: Tx, ws: string, trackId: number, id: string) {
     from core.jobs where id = ${id} and workspace_id = ${ws} and area = ${AREA} and kind in ('iq_ps', 'iq_record') and target->>'track_id' = ${String(trackId)}`;
   if (!j0) fail("작업을 찾지 못했습니다.", 404, "not_found");
   if (j0.stale && ["queued", "running"].includes(j0.status)) await stopStale(tx, id);
-  const [j] = await tx`select id::text as id, status, message, error, case kind when 'iq_ps' then 'ps' else 'record' end as kind, (result->>'count')::int as count
+  const [j] = await tx`select id::text as id, status, message, error, case kind when 'iq_ps' then 'ps' else 'record' end as kind, coalesce(target->>'basis', '') as basis,
+      (result->>'count')::int as count
     from core.jobs where id = ${id}`;
   return j;
 }
 
-/** 이 등록 줄의 예상질문 두 종류 + 학생 답(질문 제목마다) */
+/** 이 등록 줄의 예상질문 묶음(종류 × 기준, 영재학교용 먼저) + 학생 답(묶음 × 질문 제목마다) */
 export async function iqRows(tx: Tx, trackId: number) {
-  const sets = await tx`select i.kind, i.questions_json as questions, i.model, i.created_at, coalesce(u.name, '') as by_name
-    from admission.interviews i left join core.users u on u.email = i.created_by where i.track_id = ${trackId}`;
-  const answers = await tx`select kind, question_title as title, answer, updated_at from admission.interview_answers where track_id = ${trackId} order by id`;
+  const sets = await tx`select i.kind, i.basis, i.questions_json as questions, i.model, i.created_at, coalesce(u.name, '') as by_name
+    from admission.interviews i left join core.users u on u.email = i.created_by where i.track_id = ${trackId} order by i.kind, i.basis desc`;
+  const answers = await tx`select kind, basis, question_title as title, answer, updated_at from admission.interview_answers where track_id = ${trackId} order by id`;
   return { sets, answers };
 }
 
-/** 초기화(원본 resetAIQuestions, 관리만): 그 종류 질문을 지우고, 그 질문들에 쓴 학생 답도 함께 지운다(원본과 같음 — 다른 답은 그대로). 돌려줌 = 지운 개수 */
-export async function resetIq(tx: Tx, ctx: EssayCtx, by: string, kind: IqKind): Promise<{ questions: number; answers: number }> {
+/** 초기화(원본 resetAIQuestions, 관리만): 그 묶음(종류 × 기준) 질문을 지우고, 그 질문들에 쓴 그 묶음 학생 답도 함께 지운다(원본과 같음 — 다른 답·다른 기준 묶음은 그대로). 돌려줌 = 지운 개수 */
+export async function resetIq(tx: Tx, ctx: EssayCtx, by: string, kind: IqKind, basis: IqBasis = ""): Promise<{ questions: number; answers: number }> {
   mustBeOpen(ctx, "선생님", "iq");
+  const ko = setKo(ctx.workspace_id, kind, basis);
   await tx`select pg_advisory_xact_lock(hashtext(${`adm-iq|${ctx.track_id}`}))`;
-  const [set] = await tx`delete from admission.interviews where track_id = ${ctx.track_id} and kind = ${kind} returning questions_json as q`;
-  if (!set) fail(`지울 ${IQ_KO[kind]} 예상질문이 없습니다. 새로 불러온 뒤 확인하세요.`, 404, "not_found");
+  const [set] = await tx`delete from admission.interviews where track_id = ${ctx.track_id} and kind = ${kind} and basis = ${basis} returning questions_json as q`;
+  if (!set) fail(`지울 ${ko} 예상질문이 없습니다. 새로 불러온 뒤 확인하세요.`, 404, "not_found");
   const titles = (Array.isArray(set.q) ? set.q as IqQuestion[] : []).map(questionTitle);
-  const a = await tx`delete from admission.interview_answers where track_id = ${ctx.track_id} and kind = ${kind} and question_title = any(${titles}::text[]) returning id`;
+  const a = await tx`delete from admission.interview_answers where track_id = ${ctx.track_id} and kind = ${kind} and basis = ${basis} and question_title = any(${titles}::text[]) returning id`;
   const n = { questions: titles.length, answers: a.length };
-  await log(tx, by, `예상질문 초기화(${IQ_KO[kind]})`, { track_id: ctx.track_id, ...n }, ctx.workspace_id, AREA);
+  await log(tx, by, `예상질문 초기화(${ko})`, { track_id: ctx.track_id, ...n, ...(basis ? { basis } : {}) }, ctx.workspace_id, AREA);
   return n;
 }
 
-/** 이 등록 줄 × 종류의 현재 질문들에 저장된 학생 답 마지막 시각(UTC ISO 문자열, 없으면 null) */
-export async function iqAnswersAt(tx: Tx, trackId: number, kind: IqKind): Promise<string | null> {
-  const [set] = await tx`select questions_json as q from admission.interviews where track_id = ${trackId} and kind = ${kind}`;
+/** 이 등록 줄 × 묶음의 현재 질문들에 저장된 학생 답 마지막 시각(UTC ISO 문자열, 없으면 null) */
+export async function iqAnswersAt(tx: Tx, trackId: number, kind: IqKind, basis: IqBasis = ""): Promise<string | null> {
+  const [set] = await tx`select questions_json as q from admission.interviews where track_id = ${trackId} and kind = ${kind} and basis = ${basis}`;
   const titles = (Array.isArray(set?.q) ? set.q as IqQuestion[] : []).map(questionTitle);
   if (!titles.length) return null;
   const [r] = await tx`select to_char(max(updated_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at
-    from admission.interview_answers where track_id = ${trackId} and kind = ${kind} and question_title = any(${titles}::text[])`;
+    from admission.interview_answers where track_id = ${trackId} and kind = ${kind} and basis = ${basis} and question_title = any(${titles}::text[])`;
   return (r?.at as string) ?? null;
 }
 
 /** 학생 답 저장(원본 saveStudentAnswers, 학생 링크 화면 6-11 이 부른다 — 범위 확인(링크가 그 학생 것인지)은 부르는 쪽 몫, 칸 모양(글자인지)은 여기서도 본다).
  *  지금 질문 묶음에 있는 제목만 받는다. 바뀐 답만 저장하고(원본은 바뀐 것이 없으면 '저장할 내용이 없다'), 빈 답으로 바꾸는 것도 저장한다(원본과 같음). 돌려줌 = 저장한 개수 */
 export async function saveAnswers(
-  tx: Tx, ctx: EssayCtx, by: string, kind: IqKind, items: { title: string; answer: string }[], baseAtRaw?: unknown,
+  tx: Tx, ctx: EssayCtx, by: string, kind: IqKind, basis: IqBasis, items: { title: string; answer: string }[], baseAtRaw?: unknown,
 ): Promise<{ saved: number }> {
   const baseAt = baseAtOpt(baseAtRaw);
   mustBeOpen(ctx, "학생", "iq");
-  await tx`select pg_advisory_xact_lock(hashtext(${`adm-iq-ans|${ctx.track_id}|${kind}`}))`;
-  const [set] = await tx`select questions_json as q from admission.interviews where track_id = ${ctx.track_id} and kind = ${kind}`;
-  if (!set) fail(`${IQ_KO[kind]} 예상질문이 아직 없습니다.`, 409, "no_questions");
+  const ko = setKo(ctx.workspace_id, kind, basis);
+  await tx`select pg_advisory_xact_lock(hashtext(${`adm-iq-ans|${ctx.track_id}|${kind}|${basis}`}))`;
+  const [set] = await tx`select questions_json as q from admission.interviews where track_id = ${ctx.track_id} and kind = ${kind} and basis = ${basis}`;
+  if (!set) fail(`${ko} 예상질문이 아직 없습니다.`, 409, "no_questions");
   const ok = new Set((Array.isArray(set.q) ? set.q as IqQuestion[] : []).map(questionTitle));
   const curRows = await tx`select question_title, answer,
       to_char(updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as updated_at
-    from admission.interview_answers where track_id = ${ctx.track_id} and kind = ${kind}`;
+    from admission.interview_answers where track_id = ${ctx.track_id} and kind = ${kind} and basis = ${basis}`;
   const cur = new Map(curRows.map((r) => [r.question_title as string, r.answer as string]));
   const curMaxAt = curRows.filter((r) => ok.has(r.question_title as string)).map((r) => String(r.updated_at)).sort().at(-1) ?? null;
   sameAt(curMaxAt, baseAt);
@@ -217,12 +291,12 @@ export async function saveAnswers(
   await tx`with mx as (
       select greatest(now(), coalesce(max(updated_at) + interval '1 microsecond', now())) as at
       from admission.interview_answers
-      where track_id = ${ctx.track_id} and kind = ${kind} and question_title = any(${[...ok]}::text[])
+      where track_id = ${ctx.track_id} and kind = ${kind} and basis = ${basis} and question_title = any(${[...ok]}::text[])
     )
-    insert into admission.interview_answers (track_id, kind, question_title, answer, updated_at)
-    select ${ctx.track_id}, ${kind}, v.title, v.answer, mx.at
+    insert into admission.interview_answers (track_id, kind, basis, question_title, answer, updated_at)
+    select ${ctx.track_id}, ${kind}, ${basis}, v.title, v.answer, mx.at
     from unnest(${ch.map((i) => i.title)}::text[], ${ch.map((i) => i.answer)}::text[]) as v(title, answer), mx
-    on conflict (track_id, kind, question_title) do update set answer = excluded.answer, updated_at = excluded.updated_at`;
-  await log(tx, by, `예상질문 답 저장(${IQ_KO[kind]})`, { track_id: ctx.track_id, count: ch.length }, ctx.workspace_id, AREA);
+    on conflict (track_id, kind, basis, question_title) do update set answer = excluded.answer, updated_at = excluded.updated_at`;
+  await log(tx, by, `예상질문 답 저장(${ko})`, { track_id: ctx.track_id, count: ch.length, ...(basis ? { basis } : {}) }, ctx.workspace_id, AREA);
   return { saved: ch.length };
 }

@@ -223,7 +223,7 @@ Deno.test({ name: "AI 실패·끊김: 질문 목록이 아니면 실패(앞 질�
 Deno.test({ name: "두 학년도 안 섞임 · 학생 답 저장 규칙(lib 한 곳 — 지금 질문만·바뀐 것만) · 답 보기", ...opts, fn: async () => {
   const g9 = await get(K.A9);
   eq([g9.sets, g9.answers], [[], []], "2029 등록 줄에는 2028 질문·답이 없음");
-  const stu = (k: number, kind: "ps" | "record", items: { title: string; answer: string }[]) => db(async (tx) => I.saveAnswers(tx, await L.essayCtx(tx, k), "", kind, items));
+  const stu = (k: number, kind: "ps" | "record", items: { title: string; answer: string }[]) => db(async (tx) => I.saveAnswers(tx, await L.essayCtx(tx, k), "", kind, "", items));
   let err: J = {};
   try { await stu(K.A, "ps", [{ title: "📝 Q9. [없는 - 질문] 가상", answer: "가상 답" }]); } catch (e) { err = e as J; }
   eq(err.code, "conflict", "지금 질문에 없는 제목은 거부");
@@ -285,7 +285,7 @@ Deno.test({ name: "답 첨삭(6-14): 권한(열람 403·다른 센터·작업공
   const sg = ok200(await call({ action: "stuIqGet", link }));
   eq(sg.sets.map((x: J) => x.kind).sort(), ["ps", "record"], "링크가 2028 줄을 엶");
   eq(sg.annotations.map((x: J) => x.id), [a1.id, a2.id, a3.id], "지금 질문 것만");
-  eq(Object.keys(sg.annotations[0]).sort(), ["color", "created_at", "id", "kind", "memo", "occurrence", "question_title", "quote"]);
+  eq(Object.keys(sg.annotations[0]).sort(), ["basis", "color", "created_at", "id", "kind", "memo", "occurrence", "question_title", "quote"]);
   for (const a of ["admIqAnnotSave", "admIqAnnotDelete"]) {
     const x = await call({ action: a, link, ...base, id: a1.id, ver: 2 });
     ok(x.status === 401 || x.status === 403, `학생 링크로 ${a}: ${x.status}`);
@@ -354,7 +354,7 @@ Deno.test({ name: "끝낸·보관 학생: 만들기·초기화·학생 답 저�
     }
     ok200(await W(T.vw, "admIqGet", { track_id: K.A }));
     let err: J = {};
-    try { await db(async (tx) => I.saveAnswers(tx, await L.essayCtx(tx, K.A), "", "record", [{ title: T2, answer: "가상" }])); } catch (e) { err = e as J; }
+    try { await db(async (tx) => I.saveAnswers(tx, await L.essayCtx(tx, K.A), "", "record", "", [{ title: T2, answer: "가상" }])); } catch (e) { err = e as J; }
     eq([err.code, /선생님께/.test(err.message)], ["track_done", true]);
   } finally { await sql`update people.student_tracks set status = 'active' where id = ${K.A}`; }
 }});

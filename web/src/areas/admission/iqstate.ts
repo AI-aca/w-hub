@@ -8,18 +8,26 @@ import type { AnnotView } from "./annot_layout";
 
 export type IqKind = "ps" | "record";
 export const IQ_KO: Record<IqKind, string> = { ps: "자소서", record: "생기부" };
+/** 생기부 기반 예상질문의 기준(항목 116 (나), 작업공간 A 만): '' = 과학고용(3학년 1학기까지 생기부) · 'gifted' = 영재학교용(2학년 2학기까지 생기부).
+ *  두 기준 묶음은 따로 있고(서로 덮지 않음) 학생 답·첨삭·초기화·인쇄도 묶음을 따른다. 작업공간 B·자소서 기반은 늘 '' */
+export type IqBasis = "" | "gifted";
+export const BASIS_KO: Record<IqBasis, string> = { "": "과학고용", gifted: "영재학교용" };
 export interface IqQ { qNum: string; mainCategory: string; subCategory: string; subTitle: string; mainQuestion: string; intention: string; tailQuestions: string[]; title: string }
-export interface IqSet { kind: IqKind; questions: IqQ[]; model: string; created_at: string; by_name: string }
-export interface IqAns { kind: IqKind; title: string; answer: string; updated_at: string }
+export interface IqSet { kind: IqKind; basis: IqBasis; questions: IqQ[]; model: string; created_at: string; by_name: string }
+export interface IqAns { kind: IqKind; basis: IqBasis; title: string; answer: string; updated_at: string }
 /** 답 첨삭(6-14, 문서 65): 표 admission.interview_annotations 와 같은 칸. ver = 고칠 때마다 1씩(고치기·지우기에 보내 409 보호). 화면은 iqannot.ts */
-export interface IqAnnot extends AnnotView { id: number; kind: IqKind; question_title: string; ver: number }
+export interface IqAnnot extends AnnotView { id: number; kind: IqKind; basis: IqBasis; question_title: string; ver: number }
+/** 기준 고르기 한 칸(서버 iqBases): 지원했는지 · 지금 만들 수 없으면 까닭(무엇이 없는지) */
+export interface IqBaseOpt { basis: IqBasis; ko: string; stage: string; stage_ko: string; applied: boolean; why: string }
 export interface IqResp {
   student: { id: string; name: string; name_no: number; school_name: string; center_id: number | null };
   track_id: number; school_year: number; track_status: string; student_status: string; target: string; essay_status: string;
-  sets: IqSet[]; answers: IqAns[]; jobs: { id: string; kind: IqKind }[]; ready: Record<IqKind, string>; ai_ready: boolean; missing: string[];
+  sets: IqSet[]; answers: IqAns[]; jobs: { id: string; kind: IqKind; basis: IqBasis }[]; ready: Record<IqKind, string>; ai_ready: boolean; missing: string[];
   annotations?: IqAnnot[];
+  /** 작업공간 A 만(B 는 null) */
+  bases?: { list: IqBaseOpt[]; default: IqBasis } | null;
 }
-interface IqJob { id: string; status: string; message: string; error: string | null; kind: IqKind; count: number | null }
+interface IqJob { id: string; status: string; message: string; error: string | null; kind: IqKind; basis: IqBasis; count: number | null }
 
 export const Q = {
   tid: 0, data: null as IqResp | null, err: "", busy: "",
@@ -27,25 +35,39 @@ export const Q = {
   loadingTid: 0, seq: 0,
   /** 불러온 횟수(만들기·초기화 뒤 늘어남 — 목록 예상질문 칸이 이것을 보고 새로 받음) */
   loads: 0,
-  /** 보고 있는 종류 · 고른 질문(제목) */
-  kind: "ps" as IqKind, sel: "",
-  /** 목록 [답변 확인]이 고른 종류 — 그 학생을 새로 열 때 이 종류로 연다(누르는 횟수 줄이기, 품질 E4) */
-  want: "" as "" | IqKind,
-  /** 돌고 있는 만들기 작업(종류마다 하나) */
-  jobs: {} as Partial<Record<IqKind, { id: string; msg: string; stop: () => void }>>,
+  /** 보고 있는 종류 · 생기부 기반 기준(작업공간 A) · 고른 질문(제목) */
+  kind: "ps" as IqKind, basis: "" as IqBasis, sel: "",
+  /** 목록 [답변 확인]이 고른 종류·기준 — 그 학생을 새로 열 때 이것으로 연다(누르는 횟수 줄이기, 품질 E4) */
+  want: "" as "" | IqKind, wantBasis: null as IqBasis | null,
+  /** 돌고 있는 만들기 작업(묶음마다 하나 — 열쇠 jobKey) */
+  jobs: {} as Partial<Record<string, { id: string; msg: string; stop: () => void }>>,
 };
-export const setOf = (k: IqKind): IqSet | undefined => Q.data?.sets.find((s) => s.kind === k);
-export const answerOf = (k: IqKind, title: string): IqAns | undefined => Q.data?.answers.find((a) => a.kind === k && a.title === title);
+/** 이 종류가 기준을 나누는가(작업공간 A 생기부 기반) */
+export const split = (k: IqKind): boolean => k === "record" && !!Q.data?.bases;
+/** 지금 보는 기준(나누지 않으면 '') */
+export const bOf = (k: IqKind): IqBasis => (split(k) ? Q.basis : "");
+export const jobKey = (k: IqKind, b: IqBasis): string => (b ? `${k}_${b}` : k);
+/** 묶음 이름(안내 글): '자소서' · '생기부(영재학교용)' · '생기부(과학고용)' · 작업공간 B '생기부' — 서버 setKo 와 같은 글 */
+export const setKo = (k: IqKind, b: IqBasis = bOf(k)): string => (split(k) ? `${IQ_KO[k]}(${BASIS_KO[b]})` : IQ_KO[k]);
+export const setOf = (k: IqKind, b: IqBasis = bOf(k)): IqSet | undefined => Q.data?.sets.find((s) => s.kind === k && (s.basis ?? "") === b);
+export const answerOf = (k: IqKind, title: string): IqAns | undefined => Q.data?.answers.find((a) => a.kind === k && (a.basis ?? "") === bOf(k) && a.title === title);
 /** 이 질문 학생 답에 단 첨삭(6-14 — 없으면 빈 목록) */
-export const annotsOf = (k: IqKind, title: string): IqAnnot[] => (Q.data?.annotations ?? []).filter((a) => a.kind === k && a.question_title === title);
+export const annotsOf = (k: IqKind, title: string): IqAnnot[] => (Q.data?.annotations ?? []).filter((a) => a.kind === k && (a.basis ?? "") === bOf(k) && a.question_title === title);
+/** 지금 묶음을 만들 수 없는 까닭(작업공간 A 생기부 기반은 기준마다 — 그 학기 생기부가 없으면 무엇이 없는지) */
+export const readyWhy = (k: IqKind): string => (split(k) ? Q.data?.bases?.list.find((x) => x.basis === Q.basis)?.why ?? "" : Q.data?.ready[k] ?? "");
+/** 처음 볼 기준: 생기부 기반 묶음이 하나뿐이면 그것, 아니면 서버가 정한 기본(영재학교만 지원 = 영재학교용) */
+function firstBasis(d: IqResp): IqBasis {
+  const rec = d.sets.filter((s) => s.kind === "record");
+  return rec.length === 1 ? rec[0].basis ?? "" : d.bases?.default ?? "";
+}
 /** 지금 질문 묶음 중 학생이 답을 쓴 질문 수(빈 답 제외) */
 export const answered = (k: IqKind): number => (setOf(k)?.questions ?? []).filter((q) => (answerOf(k, q.title)?.answer ?? "").trim()).length;
 /** 링크를 이 탭에서 여는 누름인지(Ctrl·⌘·Shift·Alt 누름·왼쪽 아닌 단추 = 새 탭·새 창 → 이 탭에 고른 상태를 남기지 않음, PR #143 확인 검수 낮음) */
 export const sameTab = (e: Event): boolean => { const m = e as MouseEvent; return !(m.ctrlKey || m.metaKey || m.shiftKey || m.altKey || m.button !== 0); };
-/** 목록의 [답변 확인]: 누른 칸의 종류(생기부 기반·자소서 기반)로 바로 연다. 이미 연 학생이면 바로 바꾸고, 아니면 불러올 때 쓴다 */
-export function openKind(tid: number, k: IqKind): void {
-  if (Q.tid === tid) Object.assign(Q, { kind: k, sel: "" });
-  else Q.want = k;
+/** 목록의 [답변 확인]: 누른 칸의 종류(생기부 기반·자소서 기반)·기준으로 바로 연다. 이미 연 학생이면 바로 바꾸고, 아니면 불러올 때 쓴다 */
+export function openKind(tid: number, k: IqKind, b: IqBasis | null = null): void {
+  if (Q.tid === tid) Object.assign(Q, { kind: k, sel: "", ...(b !== null ? { basis: b } : {}) });
+  else { Q.want = k; Q.wantBasis = b; }
 }
 export const open = (): boolean => Q.data?.track_status === "active" && Q.data?.student_status === "active";
 
@@ -55,13 +77,13 @@ export async function load(app: App, tid: number): Promise<void> {
   try {
     const d = await api<IqResp>("admIqGet", { track_id: tid });
     if (my !== Q.seq) return; // 그사이 다른 요청이 나감 → 이 응답은 버림
-    if (Q.tid !== tid) { stopAll(); Object.assign(Q, { sel: "", kind: Q.want || "ps", want: "" }); }
+    if (Q.tid !== tid) { stopAll(); Object.assign(Q, { sel: "", kind: Q.want || "ps", basis: Q.wantBasis ?? firstBasis(d), want: "", wantBasis: null }); }
     Q.tid = tid; Q.data = d; Q.err = ""; Q.loads++;
-    for (const j of d.jobs) if (!Q.jobs[j.kind]) watch(app, j.kind, j.id);
+    for (const j of d.jobs) if (!Q.jobs[jobKey(j.kind, j.basis ?? "")]) watch(app, j.kind, j.basis ?? "", j.id);
   } catch (e) {
     if (my !== Q.seq) return;
     if (Q.tid !== tid) { stopAll(); Object.assign(Q, { tid, data: null, sel: "" }); }
-    Q.want = ""; // 못 불러왔으면 고른 종류도 버린다(다음에 다른 학생을 열 때 남지 않게, PR #143 검수 낮음 2)
+    Q.want = ""; Q.wantBasis = null; // 못 불러왔으면 고른 종류도 버린다(다음에 다른 학생을 열 때 남지 않게, PR #143 검수 낮음 2)
     Q.err = errMsg(e);
   }
   Q.loadingTid = 0;
@@ -73,43 +95,45 @@ function stopAll(): void { for (const j of Object.values(Q.jobs)) j?.stop(); Q.j
 
 /** 만들기(원본 [생성]): 처음이면 '실행할지', 이미 있으면 '바뀌고 되돌릴 수 없음·요금 한 번 더'를 묻고 나서만 서버로 보낸다 */
 export async function start(app: App, kind: IqKind): Promise<void> {
-  const d = Q.data!, has = setOf(kind), ko = IQ_KO[kind];
+  const d = Q.data!, b = bOf(kind), has = setOf(kind, b), ko = setKo(kind, b);
+  const opt = split(kind) ? d.bases?.list.find((x) => x.basis === b) : undefined;
+  const src = opt ? `${opt.stage_ko} 생기부로` : `${IQ_KO[kind]} 내용으로`;
   const ok = has
     ? await ask(`${ko} 예상질문 다시 만들기`, `이 학생은 이미 ${ko} 예상질문이 ${has.questions.length}개 있습니다. 다시 만들면 기존 질문이 새 질문으로 바뀌고 되돌릴 수 없습니다. AI 요금도 한 번 더 듭니다. 학생이 쓴 답은 지우지 않지만, 질문 제목이 바뀌면 새 질문 옆에는 나오지 않습니다. 그래도 다시 만드시겠습니까?`, "다시 만들기")
-    : await ask(`${ko} 예상질문 만들기`, `${ko} 내용으로 AI 예상질문을 만듭니다(AI 요금이 듭니다). 실행하시겠습니까?`, "만들기");
+    : await ask(`${ko} 예상질문 만들기`, `${src} AI 예상질문을 만듭니다(AI 요금이 듭니다).${opt ? ` 다른 기준(${BASIS_KO[b ? "" : "gifted"]}) 예상질문은 바뀌지 않습니다.` : ""} 실행하시겠습니까?`, "만들기");
   if (!ok) return;
-  Q.busy = kind; app.redraw();
+  Q.busy = jobKey(kind, b); app.redraw();
   try {
-    const r = await api<{ job_id: string }>("admIqAi", { track_id: d.track_id, kind, req: crypto.randomUUID(), redo: !!has });
-    watch(app, kind, r.job_id);
+    const r = await api<{ job_id: string }>("admIqAi", { track_id: d.track_id, kind, ...(split(kind) ? { basis: b } : {}), req: crypto.randomUUID(), redo: !!has });
+    watch(app, kind, b, r.job_id);
   } catch (e) { toast(errMsg(e), "bad"); } finally { Q.busy = ""; app.redraw(); }
 }
 
-function watch(app: App, kind: IqKind, id: string): void {
-  const tid = Q.tid;
-  Q.jobs[kind]?.stop();
+function watch(app: App, kind: IqKind, b: IqBasis, id: string): void {
+  const tid = Q.tid, key = jobKey(kind, b), ko = setKo(kind, b);
+  Q.jobs[key]?.stop();
   const stop = every(2000, async () => {
     if (Q.tid !== tid) return false;
     const j = (await api<{ job: IqJob }>("admIqAiJob", { track_id: tid, job_id: id })).job;
-    const cur = Q.jobs[kind];
+    const cur = Q.jobs[key];
     if (cur) cur.msg = j.message;
     if (["queued", "running"].includes(j.status)) { app.redraw(); return true; }
-    delete Q.jobs[kind];
-    if (j.status === "done") { toast(`${IQ_KO[kind]} 예상질문 ${j.count ?? ""}개를 만들었습니다.`, "ok"); await load(app, tid); } else { toast(j.error || "AI 결과를 받지 못했습니다.", "bad"); app.redraw(); }
+    delete Q.jobs[key];
+    if (j.status === "done") { toast(`${ko} 예상질문 ${j.count ?? ""}개를 만들었습니다.`, "ok"); await load(app, tid); } else { toast(j.error || "AI 결과를 받지 못했습니다.", "bad"); app.redraw(); }
     return false;
   });
-  Q.jobs[kind] = { id, msg: `${IQ_KO[kind]} 예상질문 만드는 중…`, stop };
+  Q.jobs[key] = { id, msg: `${ko} 예상질문 만드는 중…`, stop };
 }
 
-/** 전체 초기화(원본 두 번 확인 → 한 번에 무엇이 사라지는지 개수까지 보여 주고 확인) */
+/** 전체 초기화(원본 두 번 확인 → 한 번에 무엇이 사라지는지 개수까지 보여 주고 확인). 지금 보는 묶음만(다른 기준 묶음은 그대로) */
 export async function reset(app: App, kind: IqKind): Promise<void> {
-  const d = Q.data!, s = setOf(kind), ko = IQ_KO[kind];
+  const d = Q.data!, b = bOf(kind), s = setOf(kind, b), ko = setKo(kind, b);
   if (!s) return;
-  const titles = new Set(s.questions.map((q) => q.title)), n = (d.answers ?? []).filter((a) => a.kind === kind && titles.has(a.title)).length;
+  const titles = new Set(s.questions.map((q) => q.title)), n = (d.answers ?? []).filter((a) => a.kind === kind && (a.basis ?? "") === b && titles.has(a.title)).length;
   if (!(await ask(`${ko} 예상질문 전체 초기화`, `이 학생의 ${ko} 예상질문 ${s.questions.length}개와, 그 질문들에 학생이 쓴 답 ${n}개가 모두 삭제됩니다. 되돌릴 수 없고, 다시 만들기 전까지 '미생성'으로 보입니다. 삭제하시겠습니까?`, "모두 삭제"))) return;
-  Q.busy = `reset-${kind}`; app.redraw();
+  Q.busy = `reset-${jobKey(kind, b)}`; app.redraw();
   try {
-    const r = await api<{ deleted: { questions: number; answers: number } }>("admIqReset", { track_id: d.track_id, kind });
+    const r = await api<{ deleted: { questions: number; answers: number } }>("admIqReset", { track_id: d.track_id, kind, ...(split(kind) ? { basis: b } : {}) });
     toast(`${ko} 예상질문 ${r.deleted.questions}개와 학생 답 ${r.deleted.answers}개를 삭제했습니다.`, "ok");
     Q.sel = "";
     await load(app, d.track_id);

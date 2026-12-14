@@ -126,9 +126,10 @@ Deno.test({ name: "준비: 영역·계정(원장·센터 관리자·담당 강�
   await paper(sc.id, Y, "수학", 1, 1, "중간"); await paper(sc.id, Y, "수학", 2, 1, "중간"); await paper(sc.id, Y, "과학", 1, 2, "기말");
   await paper(sc2.id, Y, "수학", 1, 1, "중간"); await paper(sc2.id, Y, "수학", 3, 1, "기말"); await paper(sc.id, Y - 1, "수학", 1, 1, "중간");
 
-  // 입시(영재학교·과학고): 소라 20명 등록(그중 6명 진단 완료) + 다래 5명
+  // 입시(영재학교·과학고): 소라 20명 등록(그중 6명 진단 완료 · 18명 생기부 파일 있음 → 진단 전 12, 생기부 없음 2) + 다래 5명(파일 있음)
   for (const s of [...sdS.slice(1000, 1020), ...cnS.slice(200, 205)]) await sql`insert into people.student_tracks (student_id, track, school_year) values (${s.id}::uuid, 'sci', ${Y + 2})`;
   for (const s of sdS.slice(1000, 1006)) await sql`insert into admission.diagnoses (student_id, stage) values (${s.id}::uuid, 'A')`;
+  for (const s of [...sdS.slice(1000, 1018), ...cnS.slice(200, 205)]) await sql`insert into admission.record_files (student_id, stage, file_name, parsed_text) values (${s.id}::uuid, 'A', '가상.pdf', '가상 생기부 글')`;
 
   // 작업공간 B: 내신 과목·시험 줄 10, 기출 1
   ok200(await W(T.owner, "naesinSubjectSave", { center_id: YS, name: "영어", layout: "basic" }, "yonsei"));
@@ -198,10 +199,10 @@ async function screenStudents(u: string, ws = "weiz") { // students/tracks.ts co
   const year = (by[now] ?? 0) > 0 || !rows.length ? now : ys.filter((y) => y <= now).at(-1) ?? ys.at(-1) ?? "all";
   return year === "all" ? rows.length : by[year] ?? 0;
 }
-async function screenAdmission(u: string) { // admission/view.ts: 관리 중 전체(학생마다 한 줄)의 '진단 전'
+async function screenAdmission(u: string) { // admission/view.ts: 관리 중 전체(학생마다 한 줄)의 '진단 전'(생기부 파일이 있고 진단이 없는 학생 — PR #150 검수 높음 1)
   const rows = ok200(await W(T[u], "admList")).rows as J[];
   const seen = new Set<string>(), base = rows.filter((r) => !seen.has(r.student_id) && !!seen.add(r.student_id));
-  return base.filter((r) => !r.last).length;
+  return base.filter((r) => !r.last && r.files > 0).length;
 }
 
 Deno.test({ name: "사람마다 카드 4개(정해진 차례에서 볼 수 있는 앞 4개) — 원장·센터 관리자·담당 강사·내신만·모의만·작업공간 B·권한 없음", ...opts, fn: async () => {
@@ -256,9 +257,9 @@ Deno.test({ name: "센터 관리자: 기출·학생·입시(열리면)는 담당
   eq(card(h, "naesin").value, await screenNaesin("cadm"));
   eq(card(h, "analysis").value, await screenAnalysis("cadm")); eq(card(h, "analysis").value, 3, "소라 올해 3건(다래·지난해 빼고)");
   eq(card(h, "students").value, await screenStudents("cadm"));
-  eq(card(h, "admission").value, await screenAdmission("cadm")); eq(card(h, "admission").value, 14, "소라 20명 중 진단 전 14(다래 5명 빼고)");
+  eq(card(h, "admission").value, await screenAdmission("cadm")); eq(card(h, "admission").value, 12, "소라 20명 중 진단 전 12(진단 6·생기부 없음 2·다래 5명 빼고)");
   const at = todoOf(h, "admission");
-  eq([at.total, at.items.length], [14, 5], "진단 전 할 일: 최대 5줄 + 모두 보기");
+  eq([at.total, at.items.length], [12, 5], "진단 전 할 일: 최대 5줄 + 모두 보기");
   eq(card(await home("owner"), "pending").key, "pending");
   eq(((await home("owner")).cards as J[]).map((c) => c.key), ["pending", "naesin", "analysis", "students"], "원장도 닫힌 영역 카드 없음(메뉴와 같음)");
   eq((await home("mk")).cards, [], "모의만인데 모의고사가 닫힘 = 카드 없음");

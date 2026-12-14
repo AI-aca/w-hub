@@ -1,6 +1,8 @@
-// 입시 › 학생 한 명 › [채점 근거] 탭 = 옛 과학고 채점 결과 보기(52번 결정 P-3, 6-10). 읽기만.
+// 입시 › 학생 한 명 › [채점 근거] 탭 = 진단 결과를 옛 과학고 '점수 근거' 모양으로 보기(52번 결정 P-3, 6-10, 항목 116 고칠 것 2). 읽기만.
 //   원본(과학고 사이트): 생활기록부 칸의 '점수근거' 창 — 위 요약(이름·학교·지원학교·점수·평가일시) · AI 종합 평가 리포트 · 30개 세부 항목별 채점 주요 근거.
-//   새로 진단한 결과는 [생기부 진단] 탭의 진단지 3종으로 본다(진단 화면을 둘로 만들지 않음). 이 탭은 옛 과학고 채점(engine 'sci') 결과만.
+//   대상 = 옛 과학고 채점 결과 + 새 진단·옮겨 온 옛 생기부분석 결과(가장 최근이 기본, 위에서 고름 — 진단 이력 줄의 [채점 근거]로도 엶).
+//   새 진단은 AI 를 다시 부르지 않고 저장된 항목 점수·근거·조언으로 채운다. 옛 과학고 화면에 있었는데 채울 수 없는 칸은 한 줄씩 알린다(서버 missing).
+//   진단지 3종(학부모·교사·관리자용)은 [생기부 진단] 탭에 그대로 있다.
 //   역할별 거르기는 서버가 한다: 관리 = 점수/배점·설명·소계, 그 밖 = 제목과 근거 문장만(원본 '교사' 보기).
 //   주소: #/<작업공간>/admission/<학생 id>/basis[/<결과 번호>]
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -9,16 +11,19 @@ import { go, href } from "../../shared/core/route";
 import { errMsg, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { D, L, label, sch } from "./state";
+import { D, L, label, sch, type Stage, STAGE_KO, TERM_UP } from "./state";
 import { openStudent, studentTabs } from "./student";
+import { workCtl, workSave } from "./work";
 import { md } from "./essayside";
 import "./iq.css";
 
 interface Card { title: string; quote: unknown[]; max?: number; score?: number; desc?: string }
 interface BasisResp {
-  list: { id: number; total: number | null; missing_terms: boolean; created_at: string }[]; admin?: boolean;
-  basis: { id: number; total: number | null; missing_terms: boolean; created_at: string; report: string; cards: Card[] } | null;
+  list: { id: number; engine: string; stage: Stage; total: number | null; missing_terms: boolean; created_at: string }[]; admin?: boolean;
+  basis: { id: number; engine: string; stage: Stage; total: number | null; missing_terms: boolean; created_at: string; report: string; cards: Card[]; missing: string[]; recomputed: boolean } | null;
 }
+/** 결과 고르기 한 줄의 이름: 날짜 · 반영 학기 · 점수 · 어디서 채점 */
+const optLabel = (x: BasisResp["list"][number]) => `${ymdhm(x.created_at)} · ${x.engine === "sci" ? "옛 과학고 채점" : TERM_UP[x.stage] ?? x.stage} · ${x.total ?? "-"}점${x.missing_terms ? " 🚨" : ""}`;
 // key = 지금 보는(불러오는) 학생|진단 열쇠. 바뀌면 앞 요청을 기다리지 않고 바로 부르고, 늦게 온 앞 응답은 버린다(검수 Es150 — 예전에는 표시 하나로 앞 요청이 끝날 때까지 막힘)
 const B = { key: "", data: null as BasisResp | null, err: "" };
 
@@ -34,27 +39,31 @@ export function basisMain(app: App, sid: string, id: number): TemplateResult {
   if (B.key !== `${sid}|${id}`) void loadBasis(app, sid, id);
   const s = D.data?.student.id === sid ? D.data.student : null;
   const top = head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: s ? label(s) : "채점 근거", // 제목 = 학생 이름(탭 이름은 탭 줄이 보임, 미리 훑기 ⑤)
-    chips: s?.school_name ? html`<span class="chip">${sch(s.school_name)}</span>` : undefined,
-    tabs: studentTabs(app, sid), tab: "basis" });
+    chips: html`${s?.school_name ? html`<span class="chip">${sch(s.school_name)}</span>` : nothing}${workCtl(app, sid, "basis")}`,
+    tabs: studentTabs(app, sid), tab: "basis", save: workSave() });
   // 실패·시간 넘김: 오류 글 + [다시 시도](열쇠를 비우면 다시 그릴 때 다시 부름)
   if (B.err) return html`${top}<div class="content"><div class="card"><div class="empty" role="alert">${B.err}
     <div style="margin-top:12px"><button class="btn pri" @click=${() => { B.key = ""; B.err = ""; app.redraw(); }}>다시 시도</button></div></div></div></div>`;
   const d = B.data;
   if (!d || B.key !== `${sid}|${id}`) return html`${top}<div class="loading" role="status" aria-live="polite">${s ? `${label(s)} · ` : ""}채점 근거 불러오는 중…</div>`;
-  if (!d.basis) return html`${top}<div class="content"><div class="card"><div class="empty">이 학생은 옛 과학고 채점 결과가 없습니다. 새로 한 진단은 [생기부 진단] 탭의 진단지로 봅니다.</div></div></div>`;
+  if (!d.basis) return html`${top}<div class="content"><div class="card"><div class="empty">아직 진단 결과가 없습니다. [생기부 진단] 탭에서 생기부를 올리고 진단하면 여기에 30개 항목 채점 근거가 나옵니다.</div></div></div>`;
   const b = d.basis, target = L.data?.rows.find((r) => r.student_id === sid && r.track_status === "active")?.target_school ?? "";
+  const old = b.engine === "sci";
   return html`${top}<div class="content">
-    <p class="note" style="margin:0 0 8px">옛 과학고 사이트에서 채점한 결과입니다(읽기만). 새로 한 진단은 [생기부 진단] 탭의 진단지로 봅니다.</p>
+    <p class="note" style="margin:0 0 8px">${old ? "옛 과학고 사이트에서 채점한 결과입니다(읽기만)." : html`${STAGE_KO[b.stage] ?? b.stage} 생기부로 진단한 결과입니다(읽기만). 학부모용·교사용 진단지는 [생기부 진단] 탭의 진단 이력에서 엽니다.`}
+      진단이 여러 번이면 아래에서 고릅니다.</p>
     ${d.list.length > 1 ? html`<div class="ps-top"><span>채점 결과</span><select class="sel" style="width:auto" aria-label="채점 결과 고르기" .value=${String(b.id)}
       @change=${(e: Event) => go(app.ws, "admission", sid, "basis", (e.target as HTMLSelectElement).value)}>
-      ${d.list.map((x) => html`<option value=${String(x.id)} ?selected=${x.id === b.id}>${ymdhm(x.created_at)} · ${x.total ?? "-"}점${x.missing_terms ? " 🚨" : ""}</option>`)}</select></div>` : nothing}
+      ${d.list.map((x) => html`<option value=${String(x.id)} ?selected=${x.id === b.id}>${optLabel(x)}</option>`)}</select></div>` : nothing}
+    ${b.missing.length || b.recomputed ? html`<div class="callout al-in" role="status">${b.missing.map((m) => html`<div>${m}</div>`)}${b.recomputed
+      ? html`<div>이 결과에는 항목별 점수가 저장돼 있지 않아(옛 생기부분석에서 옮긴 결과) 저장된 근거로 같은 반영 학기 계산을 다시 돌린 점수를 보여 줍니다.</div>` : nothing}</div>` : nothing}
     <div class="card" style="margin-bottom:12px" aria-label="채점 요약"><div class="cb" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <div style="flex:1;min-width:220px"><h3 style="margin:0 0 4px;font-size:14px">${s ? label(s) : ""} 학생 (${s ? sch(s.school_name) || "학교 미입력" : ""} / 지원: ${target || "미정"})</h3>
-        <span class="note">평가일시: ${ymdhm(b.created_at)}</span></div>
+        <span class="note">평가일시: ${ymdhm(b.created_at)}</span> <span class="chip">${old ? "옛 과학고 채점" : `반영 학기 ${TERM_UP[b.stage] ?? b.stage}`}</span></div>
       <div style="text-align:right"><b style="font-size:22px;color:var(--accent)">${b.total ?? 0}점${b.missing_terms ? " 🚨" : ""}</b>
         ${b.missing_terms ? html`<div class="note">🚨 성적이 빠진 학기를 만점으로 본 점수입니다</div>` : nothing}</div>
     </div></div>
-    <div class="card" style="margin-bottom:12px" aria-label="AI 종합 평가 리포트"><div class="ch"><h3>AI 종합 평가 리포트</h3></div>
+    <div class="card" style="margin-bottom:12px" aria-label="AI 종합 평가 리포트"><div class="ch"><h3>${old ? "AI 종합 평가 리포트" : "종합 평가(영역 점수·종합 의견)"}</h3></div>
       <div class="cb bs-rep">${b.report.trim() ? b.report.split(/^\s*-{3,}\s*$/m).map((part, i) => html`${i ? html`<hr>` : nothing}${md(part)}`) : html`<span class="note">분석 리포트가 존재하지 않습니다.</span>`}</div></div>
     <div class="card" aria-label="30개 세부 항목별 채점 주요 근거"><div class="ch"><h3>30개 세부 항목별 채점 주요 근거</h3></div>
       <div class="cb">${b.cards.length ? html`<div class="bs-grid">${b.cards.map((c) => card(c, !!d.admin))}</div>` : html`<div class="empty">근거 자료를 읽지 못했습니다.</div>`}</div></div>
