@@ -12,6 +12,7 @@ import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { label, sch } from "./state";
 import { essayTabs } from "./essayedit";
+import { workCtl, workOffPage } from "./work";
 import { iqFileName, printAs } from "./print";
 import { annotsOf, answered, answerOf, IQ_KO, type IqKind, type IqQ, load, open, Q, reset, setOf, start } from "./iqstate";
 import { annotSave, answerBox, notesCard } from "./iqannot";
@@ -20,6 +21,8 @@ import { UNASSIGNED } from "./fowords";
 import { asgTeacherCard } from "./assignments";
 
 export function iqMain(app: App, sid: string, tid: number): TemplateResult {
+  const off = workOffPage(app, sid, tid);
+  if (off) return off;
   if ((Q.tid !== tid || (!Q.data && !Q.err)) && !Q.loading) void load(app, tid);
   const d = Q.data;
   const bad = (msg: string) => html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: "예상질문을 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${msg}
@@ -32,7 +35,8 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
   return html`${head({
     crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: label(d.student),
     chips: html`<span class="chip info">입시 ${d.school_year}학년도</span>${d.student.school_name ? html`<span class="chip">${sch(d.student.school_name)}</span>` : nothing}
-      ${d.target === UNASSIGNED ? html`<span class="chip bad">지원학교 미지정</span>` : html`<span class="chip">지원학교 ${d.target || "미정"}</span>`}`,
+      ${d.target === UNASSIGNED ? html`<span class="chip bad">지원학교 미지정</span>` : html`<span class="chip">지원학교 ${d.target || "미정"}</span>`}
+      ${workCtl(app, sid, "interview", tid)}`,
     tabs: essayTabs(app, sid, tid), tab: "interview", save: annotSave(),
     // 주 단추 하나 = (관리) [만들기/다시 만들기] · 보조 = [인쇄·PDF] · (관리) [전체 초기화](삭제 단추)
     primary: makeBtn(app, k),

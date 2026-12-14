@@ -4,6 +4,7 @@
 //   - 줄에 '학년'(초5~중3)을 둔다. 명부 칸은 '중1 입학 연도'라 올해(한국 시간) 기준으로 바꿔 저장한다(내신 입력 화면과 같은 셈: 학년 = 올해 − 입학 연도 + 1).
 //   - '영재학교·과학고 입시 등록까지 함께'를 켜면 입시 학년도 하나를 모든 줄에 적용해 등록까지 한다(관리 권한, 한 명 화면의 입시 등록과 같음).
 //     실전특강·내신은 저장하는 구분이 아니라(반 등록·내신 성적에서 계산) 고르지 않는다.
+//     입시 등록을 켜면 '입시 관리 / 생기부 분석만'을 고른다(항목 116, 0025). 입시 화면에서 오면 그 목록이 주소 ?w= 로 미리 고른다.
 //   - 같은 학생으로 보이는 줄은 원본처럼 '이미 등록됨'으로 건너뛰지 않고 사람이 고른다: 이미 있는 학생으로 · 동명이인으로 새로(동명 번호) · 빼기.
 //   - 한 줄이 실패해도 나머지는 저장(원본과 같음). 저장된 줄은 표에서 빠지고 남은 줄 옆에 사유가 보인다(원본과 같음).
 // 좁은 화면(390px)에서는 한 줄의 칸들이 아래로 접힌다.
@@ -38,11 +39,12 @@ let seq = 0;
 const line = (): Line => ({ key: `n${++seq}`, name: "", school: "", grade: "", center: "", msg: "", same: null, next_no: 0, choice: "" });
 const blank = (l: Line) => !l.name.trim() && !l.school.trim() && !l.grade;
 
-const M = { ws: "", lines: [] as Line[], center: "", sci: false, year: "", busy: false, note: "" };
+const M = { ws: "", lines: [] as Line[], center: "", sci: false, year: "", work: "manage" as "manage" | "record", busy: false, note: "" };
 
 /** 새로 열 때(작업공간이 바뀌었거나 처음) — 원본처럼 처음 3줄 */
 export function bulkReset(app: App): void {
-  Object.assign(M, { ws: app.ws, lines: [line(), line(), line()], center: String(myCenters(app, "students")[0]?.id ?? ""), sci: false, year: String(Number(thisYear()) + 1), busy: false, note: "" });
+  Object.assign(M, { ws: app.ws, lines: [line(), line(), line()], center: String(myCenters(app, "students")[0]?.id ?? ""), sci: false, year: String(Number(thisYear()) + 1),
+    work: app.route.q.w === "record" ? "record" : "manage", busy: false, note: "" });
 }
 
 /** done: 한 명이라도 저장한 뒤(명단 새로 불러오기·이동은 부르는 쪽) — 저장한 사람 수·입시 등록 여부·표가 다 비었는지(다 비면 이동) */
@@ -69,7 +71,9 @@ export function bulkForm(app: App, done: (saved: number, sci: boolean, finished:
         <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" aria-label="영재학교·과학고 입시 등록까지 함께" .checked=${live(M.sci)} ?disabled=${!admin}
           @change=${(e: Event) => { M.sci = (e.target as HTMLInputElement).checked; redraw(); }}><b>영재학교·과학고 입시 등록까지 함께</b></label>
         ${M.sci ? html`<label style="display:flex;gap:6px;align-items:center">입시 학년도
-          <input type="number" aria-label="입시 학년도" min="2000" max="2100" style="width:100px" .value=${live(M.year)} @input=${(e: Event) => { M.year = (e.target as HTMLInputElement).value; }}></label>` : nothing}
+          <input type="number" aria-label="입시 학년도" min="2000" max="2100" style="width:100px" .value=${live(M.year)} @input=${(e: Event) => { M.year = (e.target as HTMLInputElement).value; }}></label>
+          <select class="sel" aria-label="입시 구분" style="margin:0" .value=${live(M.work)} @change=${(e: Event) => { M.work = (e.target as HTMLSelectElement).value as "manage" | "record"; }}>
+            <option value="manage">입시 관리(생기부 + 자소서·면접·합불·링크)</option><option value="record">생기부 분석만</option></select>` : nothing}
         ${admin ? nothing : html`<span class="note">입시 등록은 관리 권한이 있어야 합니다.</span>`}
       </div>
       <p class="note" style="margin:0 0 10px">실전특강은 [실전특강]에서 반에 넣을 때, 내신은 성적을 넣을 때 저절로 붙습니다.</p>` : nothing}
@@ -121,7 +125,7 @@ async function submit(app: App, done: (saved: number, sci: boolean, finished: bo
   });
   M.busy = true; app.redraw();
   try {
-    const r = await api<{ results: Result[] }>("studentBulkSave", { rows, sci: M.sci, ...(M.sci ? { school_year: y } : {}) });
+    const r = await api<{ results: Result[] }>("studentBulkSave", { rows, sci: M.sci, ...(M.sci ? { school_year: y, adm_work: M.work } : {}) });
     const by = new Map(r.results.map((x) => [x.key, x]));
     let saved = 0;
     const skipped = M.lines.filter((l) => l.choice === "skip").length;

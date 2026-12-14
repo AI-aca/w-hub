@@ -1,7 +1,8 @@
 // 영재학교·과학고 입시 — 학생 링크로 여는 화면(6-11)의 문지기. 로그인 없이 부를 수 있는 입시 동작은 모두 이 파일의 defineStudentAction 으로만 만든다.
 //   - 허용 목록 = STUDENT_ACTIONS. 이 목록 밖 이름으로는 만들 수 없다(서버가 켜질 때 멈춤). 목록 밖 동작은 지금처럼 로그인이 있어야 한다(registry 의 who).
 //   - 동작은 첫 줄에서 studentAccess 를 거친다: 링크가 맞지 않으면 아무것도 읽거나 쓰지 않고 같은 말(LINK_FAIL)·같은 상태로 끝난다.
-//     쓸 수 있는 링크 = 입시 영역이 켜짐 · 링크 모양이 맞음 · 만료 전 · 그 학생이 관리 중(학생·등록 줄 모두 active) · 참고용 학생이 아님.
+//     쓸 수 있는 링크 = 입시 영역이 켜짐 · 링크 모양이 맞음 · 만료 전 · 그 학생이 관리 중(학생·등록 줄 모두 active) · 참고용 학생이 아님
+//     · 그 등록 줄의 입시 관리가 켜짐(0025 — 끄면 링크 값은 그대로 두고 닫힘, 다시 켜면 같은 링크가 열림).
 //     꺼짐·모양 틀림·없는 값·만료·끝냄·참고용 모두 같은 말 — 값이 있는지 없는지 구별되지 않게.
 //   - 링크가 정하는 것 = 학생 하나 + 그 학생의 관리 중 입시 등록 줄 하나(가장 늦은 입시 학년도). 요청에 다른 학생·등록 줄 번호를 넣어도 쓰지 않는다
 //     (StudentRun 에는 body 의 번호가 아니라 링크에서 정한 track_id 만 있다).
@@ -67,7 +68,7 @@ export async function studentAccess(tx: Tx, body: Body): Promise<StudentLink> {
   const [t] = await tx`select t.id::int as track_id from people.student_tracks t join people.students s on s.id = t.student_id
       left join admission.profiles p on p.track_id = t.id
     where t.student_id = ${sid} and t.track = ${track} and t.status = 'active' and s.status = 'active' and s.workspace_id = ${ws}
-      and not coalesce(p.is_reference, false)
+      and not coalesce(p.is_reference, false) and coalesce(p.work_manage, true)
       and t.school_year = (select max(x.school_year) from people.student_tracks x where x.student_id = ${sid} and x.track = ${track} and x.status = 'active')`;
   if (!t) closed();
   await tx`update people.student_access set last_used = now() where id = ${accessId} and (last_used is null or last_used < now() - interval '1 minute')`;
