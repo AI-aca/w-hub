@@ -45,3 +45,47 @@ begin
   where f.rec and not f.man
   on conflict (track_id) do update set work_manage = false;
 end $$;
+
+-- ── 항목 116 (나): 생기부 기반 예상질문을 '기준'마다 따로 한 묶음(원장님 기준 3, 12-15) ─────────────────────────────
+--   영재학교용 = 2학년 2학기까지 생기부(stage C)로 만든 것 / 과학고용 = 3학년 1학기까지 생기부(stage ALL)로 만든 것.
+--   둘 다 지원하는 학생은 두 묶음을 따로 갖는다(한쪽을 만들어도 다른 쪽을 덮지 않음). 학생 답·답 첨삭도 그 묶음을 따른다.
+--   칸 basis: '' = 과학고용(작업공간 A) · 하나뿐인 묶음(작업공간 B·자소서 기반) / 'gifted' = 영재학교용(작업공간 A 생기부 기반만).
+--     기본값 '' 이라 이미 있는 묶음·옛 자료 옮기기(tools/migrate)가 넣는 묶음은 과학고용 그대로(옛 과학고 사이트는 3학년 1학기까지 생기부로 만들었음).
+--   묶음 하나의 열쇠: 예상질문 (등록 줄, 종류, 기준) · 학생 답 (등록 줄, 종류, 기준, 질문 제목). 첨삭은 열쇠 없음(색인만 바꿈).
+--   처음 값: 작업공간 A 생기부 기반 중 영재학교만 지원한 등록 줄(영재학교 지원학교 있음 · 과학고 지원학교 없음)의 묶음·답·첨삭 = 'gifted'. 나머지는 ''(과학고용).
+-- 더하기만 한다(칸 셋 · 검사 · 열쇠를 넓힘 · 처음 값). 자료를 지우지 않는다. basis 칸이 이미 있으면 아무것도 하지 않는다(두 번 실행해도 같음).
+do $$
+declare c text;
+begin
+  if exists (select 1 from information_schema.columns where table_schema = 'admission' and table_name = 'interviews' and column_name = 'basis') then
+    return;
+  end if;
+  alter table admission.interviews add column basis text not null default '';
+  alter table admission.interview_answers add column basis text not null default '';
+  alter table admission.interview_annotations add column basis text not null default '';
+  alter table admission.interviews add constraint interviews_basis_check check (basis in ('', 'gifted') and (basis = '' or kind = 'record'));
+  alter table admission.interview_answers add constraint interview_answers_basis_check check (basis in ('', 'gifted') and (basis = '' or kind = 'record'));
+  alter table admission.interview_annotations add constraint interview_annotations_basis_check check (basis in ('', 'gifted') and (basis = '' or kind = 'record'));
+
+  -- 열쇠 넓히기: 이름을 모르는 옛 unique 는 칸 목록으로 찾아 바꾼다
+  for c in select x.conname from pg_constraint x where x.conrelid = 'admission.interviews'::regclass and x.contype = 'u'
+             and (select array_agg(a.attname::text order by a.attname) from pg_attribute a where a.attrelid = x.conrelid and a.attnum = any(x.conkey)) = array['kind', 'track_id'] loop
+    execute format('alter table admission.interviews drop constraint %I', c);
+  end loop;
+  alter table admission.interviews add constraint interviews_track_kind_basis_key unique (track_id, kind, basis);
+  for c in select x.conname from pg_constraint x where x.conrelid = 'admission.interview_answers'::regclass and x.contype = 'u'
+             and (select array_agg(a.attname::text order by a.attname) from pg_attribute a where a.attrelid = x.conrelid and a.attnum = any(x.conkey)) = array['kind', 'question_title', 'track_id'] loop
+    execute format('alter table admission.interview_answers drop constraint %I', c);
+  end loop;
+  alter table admission.interview_answers add constraint interview_answers_track_kind_basis_title_key unique (track_id, kind, basis, question_title);
+  drop index if exists admission.interview_annotations_track_idx;
+  create index interview_annotations_track_idx on admission.interview_annotations(track_id, kind, basis, question_title);
+
+  -- 처음 값: 영재학교만 지원한 작업공간 A 등록 줄의 생기부 기반 묶음·답·첨삭
+  update admission.interviews set basis = 'gifted' where kind = 'record' and track_id in (select t.id from people.student_tracks t join admission.profiles p on p.track_id = t.id
+      where t.track = 'sci' and p.gifted_school <> '' and not exists (select 1 from admission.targets x where x.track_id = t.id));
+  update admission.interview_answers set basis = 'gifted' where kind = 'record' and track_id in (select t.id from people.student_tracks t join admission.profiles p on p.track_id = t.id
+      where t.track = 'sci' and p.gifted_school <> '' and not exists (select 1 from admission.targets x where x.track_id = t.id));
+  update admission.interview_annotations set basis = 'gifted' where kind = 'record' and track_id in (select t.id from people.student_tracks t join admission.profiles p on p.track_id = t.id
+      where t.track = 'sci' and p.gifted_school <> '' and not exists (select 1 from admission.targets x where x.track_id = t.id));
+end $$;

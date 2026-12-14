@@ -14,7 +14,7 @@ import { label, sch } from "./state";
 import { essayTabs } from "./essayedit";
 import { workCtl } from "./work";
 import { iqFileName, printAs } from "./print";
-import { annotsOf, answered, answerOf, IQ_KO, type IqKind, type IqQ, load, open, Q, reset, setOf, start } from "./iqstate";
+import { annotsOf, answered, answerOf, BASIS_KO, bOf, IQ_KO, type IqKind, type IqQ, jobKey, load, open, Q, readyWhy, reset, setKo, setOf, split, start } from "./iqstate";
 import { annotSave, answerBox, notesCard } from "./iqannot";
 import "./iq.css";
 import { UNASSIGNED } from "./fowords";
@@ -38,12 +38,13 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
     tabs: essayTabs(app, sid, tid), tab: "interview", save: annotSave(),
     // 주 단추 하나 = (관리) [만들기/다시 만들기] · 보조 = [인쇄·PDF] · (관리) [전체 초기화](삭제 단추)
     primary: makeBtn(app, k),
-    actions: html`${s ? html`<button class="btn" @click=${() => printAs(iqFileName(IQ_KO[k], label(d.student), sch(d.student.school_name)))}>인쇄·PDF</button>` : nothing}${resetBtn(app, k)}`,
+    actions: html`${s ? html`<button class="btn" @click=${() => printAs(iqFileName(setKo(k), label(d.student), sch(d.student.school_name)))}>인쇄·PDF</button>` : nothing}${resetBtn(app, k)}`,
   })}<div class="content">
     <div class="ps-top noprint">
       <div class="seg" role="tablist" aria-label="예상질문 종류">${(["ps", "record"] as const).map((x) => html`<button role="tab" aria-selected=${k === x ? "true" : "false"} class=${k === x ? "on" : ""}
-        @click=${() => { Q.kind = x; Q.sel = ""; app.redraw(); }}>${IQ_KO[x]} 기반 <span class="note">${setOf(x) ? `${setOf(x)!.questions.length}개` : "미생성"}</span></button>`)}</div>
+        @click=${() => { Q.kind = x; Q.sel = ""; app.redraw(); }}>${IQ_KO[x]} 기반 <span class="note">${countOf(x)}</span></button>`)}</div>
     </div>
+    ${basisBar(app, k)}
     ${app.ws === "yonsei" ? asgTeacherCard(app, tid) : nothing}
     ${callouts(app, k)}
     ${s ? html`<div class="iq-grid noprint">
@@ -56,13 +57,38 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
       </div>
       <div class="note noprint" style="margin-top:8px">${dt(ymdhm(s.created_at))}에 ${s.by_name || "관리자"}가 만들었습니다. 학생 답은 학생이 링크 화면에서 씁니다. 선생님 화면에서는 읽기만 합니다.</div>
       ${printPage(d.student, d.target, k, qs)}`
-      : html`<div class="card"><div class="empty">아직 만든 ${IQ_KO[k]} 기반 예상질문이 없습니다(미생성).${can(app, "admission", "admin") ? " 위 [만들기]를 누르면 AI 가 만듭니다." : " 관리 권한이 있는 선생님이 만들 수 있습니다."}</div></div>`}
+      : html`<div class="card"><div class="empty">아직 만든 ${setKo(k)} 기반 예상질문이 없습니다(미생성).${can(app, "admission", "admin") ? " 위 [만들기]를 누르면 AI 가 만듭니다." : " 관리 권한이 있는 선생님이 만들 수 있습니다."}</div></div>`}
   </div>`;
+}
+
+/** 종류 단추의 개수 글: 묶음이 없으면 '미생성', 생기부 기반 두 기준 묶음이면 '영재학교용 n개 · 과학고용 m개' */
+function countOf(k: IqKind): string {
+  const sets = (Q.data?.sets ?? []).filter((s) => s.kind === k);
+  if (!sets.length) return "미생성";
+  if (sets.length === 1 || !split(k)) return `${sets[0].questions.length}개`;
+  return (Q.data!.bases?.list ?? []).map((x) => setOf(k, x.basis)).filter((s) => !!s).map((s) => `${BASIS_KO[s!.basis]} ${s!.questions.length}개`).join(" · ");
+}
+
+/** 생기부 기반 기준 고르기(작업공간 A, 항목 116 (나)): 영재학교용(2학년 2학기까지 생기부) · 과학고용(3학년 1학기까지 생기부).
+ *  한 번에 한 묶음만 보인다. 고르기 단추는 묶음이 둘일 때(보기) 또는 관리 권한(만들 기준 고르기)일 때만 — 아니면 지금 묶음의 기준만 알린다 */
+function basisBar(app: App, k: IqKind): TemplateResult | typeof nothing {
+  const d = Q.data!;
+  if (!split(k) || !d.bases) return nothing;
+  const cur = d.bases.list.find((x) => x.basis === bOf(k));
+  const two = d.sets.filter((s) => s.kind === k).length > 1;
+  const info = cur ? html`<span class="note">${cur.ko} = ${cur.stage_ko} 생기부로 만든 예상질문${cur.applied ? "" : " (이 기준 학교는 지원학교에 없음)"}</span>` : nothing;
+  if (!two && !can(app, "admission", "admin")) return html`<div class="ps-top noprint">${info}</div>`;
+  return html`<div class="ps-top noprint">
+    <div class="seg" role="tablist" aria-label="생기부 기반 기준">${d.bases.list.map((x) => {
+      const s = setOf(k, x.basis), on = x.basis === bOf(k);
+      return html`<button role="tab" aria-selected=${on ? "true" : "false"} class=${on ? "on" : ""} @click=${() => { Q.basis = x.basis; Q.sel = ""; app.redraw(); }}>${x.ko}
+        <span class="note">${s ? `${s.questions.length}개` : "미생성"}${x.applied ? " · 지원" : ""}</span></button>`;
+    })}</div>${info}</div>`;
 }
 
 function makeBtn(app: App, k: IqKind): TemplateResult | undefined {
   if (!can(app, "admission", "admin")) return undefined;
-  const d = Q.data!, s = setOf(k), run = !!Q.jobs[k], why = d.ready[k];
+  const d = Q.data!, s = setOf(k), run = !!Q.jobs[jobKey(k, bOf(k))], why = readyWhy(k);
   // 지시문은 종류마다 따로(서버 이름 = "예상질문(자소서 기반)" 등)
   // 작업공간 B 지원학교 미정: 자소서 기반 예상질문은 막힘(생기부 기반은 됨) — 서버 409 target_unset 과 같은 규칙
   const off = !!Q.busy || run || !open() || !!why || !d.ai_ready || (k === "ps" && d.target === UNASSIGNED) || d.missing.some((n) => n.includes(`${IQ_KO[k]} 기반`));
@@ -70,16 +96,17 @@ function makeBtn(app: App, k: IqKind): TemplateResult | undefined {
 }
 function resetBtn(app: App, k: IqKind): TemplateResult | typeof nothing {
   if (!can(app, "admission", "admin") || !setOf(k)) return nothing;
-  return html`<button class="btn bad" ?disabled=${!!Q.busy || !!Q.jobs[k] || !open()} @click=${() => reset(app, k)}>${Q.busy === `reset-${k}` ? "삭제 중…" : `${IQ_KO[k]} 예상질문 전체 초기화`}</button>`;
+  const key = jobKey(k, bOf(k));
+  return html`<button class="btn bad" ?disabled=${!!Q.busy || !!Q.jobs[key] || !open()} @click=${() => reset(app, k)}>${Q.busy === `reset-${key}` ? "삭제 중…" : `${setKo(k)} 예상질문 전체 초기화`}</button>`;
 }
 
 function callouts(app: App, k: IqKind): TemplateResult {
-  const d = Q.data!, admin = can(app, "admission", "admin"), j = Q.jobs[k], miss = d.missing.filter((n) => n.includes(`${IQ_KO[k]} 기반`));
+  const d = Q.data!, admin = can(app, "admission", "admin"), j = Q.jobs[jobKey(k, bOf(k))], miss = d.missing.filter((n) => n.includes(`${IQ_KO[k]} 기반`)), why = readyWhy(k);
   return html`
     ${k === "ps" && d.target === UNASSIGNED ? html`<div class="callout al-in noprint" role="status">지원학교가 정해지지 않아 자소서 기반 예상질문을 만들 수 없습니다(생기부 기반은 만들 수 있습니다). 학생 현황 › 합격·링크 › [입시 정보]에서 지원학교를 먼저 정해 주세요.</div>` : nothing}
     ${!open() ? html`<div class="callout al-in noprint" role="status">입시 관리를 끝낸 학생이거나 보관한 학생입니다. 예상질문은 볼 수만 있습니다(다시 관리하면 만들거나 지울 수 있습니다).</div>` : nothing}
     ${j ? html`<div class="callout al-in noprint" role="status"><b>${j.msg}</b> 1~2분쯤 걸립니다. 다른 화면에 가도 서버에서 계속 만듭니다.</div>` : nothing}
-    ${admin && open() && d.ready[k] ? html`<div class="callout al-in noprint" role="status">${d.ready[k]}</div>` : nothing}
+    ${admin && open() && why ? html`<div class="callout al-in noprint" role="status">${why}</div>` : nothing}
     ${admin && !d.ai_ready ? html`<div class="callout al-in noprint" role="status">AI 키가 아직 없어 만들 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.</div>` : nothing}
     ${admin && miss.length ? html`<div class="callout al-in noprint" role="status">AI 지시문이 아직 없습니다(${miss.join(", ")}). 원장님이 입시 › 설정 › AI 지시문에서 넣으면 만들 수 있습니다.</div>` : nothing}`;
 }
@@ -99,7 +126,7 @@ function detail(app: App, k: IqKind, q: IqQ): TemplateResult {
 /** 인쇄용 한 장(원본 PDF 와 같은 짜임: 왼쪽 질문·꼬리 질문, 오른쪽 학생 답. 출제 의도는 원본처럼 넣지 않음) — 화면에는 안 보이고 인쇄할 때만 */
 function printPage(st: { name: string; name_no: number }, target: string, k: IqKind, qs: IqQ[]): TemplateResult {
   return html`<div class="iq-print" aria-hidden="true">
-    <h1>${label(st)} 학생 ${IQ_KO[k]} 기반 예상 면접 질문</h1>
+    <h1>${label(st)} 학생 ${setKo(k)} 기반 예상 면접 질문</h1>
     <div class="iq-pm">지원학교 ${target || "미정"} · ${dt(ymd(new Date().toISOString()))} 기준</div>
     <div class="tbox"><table><thead><tr><th>질문</th><th>학생 답</th></tr></thead><tbody>
       ${qs.map((q) => html`<tr><td><b>${q.title}</b><div>${q.mainQuestion}</div>${q.tailQuestions.length ? html`<ul>${q.tailQuestions.map((t) => html`<li>${t}</li>`)}</ul>` : nothing}</td>

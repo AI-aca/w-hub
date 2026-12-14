@@ -70,7 +70,7 @@ export interface AdmTrack {
   files: number; job: string | null; last_diag: { id: number; stage: string; total: number | null; gate: string; created_at: string; engine: string } | null;
   results: Record<"result_1st" | "result_2nd" | "result_final" | "gifted_school" | "gifted_1st" | "gifted_2nd" | "gifted_final", string | null>;
   essay: { status: string; locked: boolean; progress: { written: number; limit: number; percent: number } | null; teacher_edits: number; last_at: string | null; has_conf: boolean } | null;
-  interview: { sets: Partial<Record<"ps" | "record", { count: number; at: string }>> | null; answered: Partial<Record<"ps" | "record", number>> | null; running: string[] | null } | null;
+  interview: { sets: Partial<Record<"ps" | "record" | "record_gifted", { count: number; at: string }>> | null; answered: Partial<Record<"ps" | "record" | "record_gifted", number>> | null; running: string[] | null } | null;
 }
 export interface AdmResp { admission: { registered: boolean; target: unknown; tracks: AdmTrack[] } | null }
 

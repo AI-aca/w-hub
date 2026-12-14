@@ -100,7 +100,7 @@ update admission.interview_annotations e set kind = r.x->>'kind', question_title
 -- 5) 예상질문·학생 답(종류마다 없을 때만, 기준판은 옛 base_version 하나 — 비면 기본값)
 insert into admission.interviews (track_id, kind, questions_json, base_version, created_by, created_at)
   select ${TID("r.okey")}, k.kind, r.x->k.col, coalesce(nullif(r.x->>k.base, ''), k.dflt), '${BY}', coalesce((r.x->>'at')::timestamptz, now())
-  from ${INROWS("iq")} r, ${IQ_KINDS} where r.x->k.col <> 'null'::jsonb order by ${OLD_ORDER("r.x")}, k.kind on conflict (track_id, kind) do nothing;
+  from ${INROWS("iq")} r, ${IQ_KINDS} where r.x->k.col <> 'null'::jsonb order by ${OLD_ORDER("r.x")}, k.kind on conflict (track_id, kind, basis) do nothing;
 insert into admission.interview_answers (track_id, kind, question_title, answer, updated_at)
   select i.track_id, a->>'kind', a->>'title', a->>'answer', i.created_at
   from ${INROWS("iq")} r, jsonb_array_elements(r.x->'answers') with ordinality aa(a, an), admission.interviews i
