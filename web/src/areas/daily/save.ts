@@ -1,0 +1,243 @@
+// 일일보고 › 저장: 칸을 고치면 그 줄을 저장(자동 저장) · 저장 표시 · 연결 끊김 보관·다시 보내기 · 버전 충돌 창 · 삭제·되살리기 · 가등록 바꾸기.
+// 본보기: 실전특강 '학생·반편성'(areas/class/roster.ts + log.ts) — 공용 칸 저장 줄(shared/ui/cell_queue)·공용 저장 표시(save_state)를 같은 방식으로 쓴다.
+// 다른 점: 서버(dailyEntrySave)가 '줄' 단위로 버전(ver)을 보므로 보관 단위도 줄이다. 한 줄에서 아직 서버가 받지 않은 칸(un)을 모두 묶어 보내고,
+//   같은 줄은 한 번에 하나씩(앞 저장이 새 ver 를 받은 뒤 다음). 그사이 다른 분이 그 줄을 먼저 고쳤으면 덮지 않고 충돌 창으로 묻는다.
+// 저장이 끝나면 하루 보기를 다시 받아 학생수 표가 바로 바뀐다(숫자는 서버가 셈).
+import { html } from "lit-html";
+import { api, ApiError } from "../../shared/core/api";
+import { cellQueue, type Held } from "../../shared/ui/cell_queue";
+import { saveState } from "../../shared/ui/save_state";
+import { ask, errMsg, hm, openDialog, toast } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import {
+  COURSE_KO, curE, curX, D, entryMissing, type EntryOut, type EntryVals, type ERow, type ExpOut, type ExpVals, guard, loadDay, stuckE, stuckX, TYPE_KO, valsOf, waitingE, waitingX, type XRow,
+} from "./state";
+
+// ---- 충돌 창 ----
+class Conflict extends ApiError {
+  constructor(public now: EntryOut | ExpOut | null, public mine: Record<string, unknown>) { super("그사이 다른 분이 이 줄을 바꿔 저장하지 않았습니다.", "row_conflict", 409); }
+}
+const F_KO: Record<string, string> = {
+  type: "구분", course: "유형", student_name: "학생", student_id: "명부 잇기", school_name: "학교", grade: "학년", class_name: "학급", amount: "금액", memo: "기록",
+  method: "비용 구분", note: "내용",
+};
+function showVal(f: string, v: unknown): string {
+  if (v == null || v === "") return "빈칸";
+  if (f === "type") return TYPE_KO[v as keyof typeof TYPE_KO] ?? String(v);
+  if (f === "course") return COURSE_KO[v as keyof typeof COURSE_KO] ?? String(v);
+  if (f === "grade") return `${v}학년`;
+  if (f === "amount") return `${Number(v).toLocaleString()}원`;
+  if (f === "student_id") return "이음";
+  return String(v);
+}
+/** 다른 분이 먼저 바꿈: 칸마다 다른 분 값과 내 값을 보여 고르게. true = 내 값으로 바꾸기, false = 그대로 두기(✕·Esc 도) */
+function conflictAsk(label: string, diffs: [string, string, string][]): Promise<boolean> {
+  return new Promise((ok) => {
+    let done = false;
+    const fin = (v: boolean, close: () => void) => { if (!done) { done = true; close(); ok(v); } };
+    openDialog("다른 분이 먼저 바꿨습니다", (close) => html`<div class="db" data-testid="daily-conflict">
+      <p style="margin:0 0 8px"><b>${label}</b> 줄을 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
+      <div class="tbox"><table class="t"><thead><tr><th>칸</th><th>다른 분이 넣은 값</th><th>내가 넣은 값</th></tr></thead>
+      <tbody>${diffs.map(([f, a, b]) => html`<tr><td>${f}</td><td>${a}</td><td><b>${b}</b></td></tr>`)}</tbody></table></div></div>
+      <div class="df"><button class="btn" @click=${() => fin(false, close)}>그대로 두기</button>
+        <button class="btn pri" @click=${() => fin(true, close)}>내 값으로 바꾸기</button></div>`);
+    document.querySelector("[data-testid=daily-conflict]")?.closest("dialog")?.addEventListener("close", () => { if (!done) { done = true; ok(false); } });
+  });
+}
+
+// ---- 저장 줄 ----
+interface Job extends Held { app: App; row: ERow | XRow; kind: "e" | "x" }
+const UI = { pend: 0, saved: "", failed: false, pastDay: false };
+const asking = new WeakSet<Job>();
+const now = () => hm(new Date().toISOString());
+const isE = (j: Job): j is Job & { row: ERow } => j.kind === "e";
+
+/** 보낼 칸(내 고침)을 지금 값으로 묶는다. 보낸 뒤 서버가 받은 칸은 un 에서 뺀다(그사이 더 고친 칸은 남김) */
+async function put(j: Job): Promise<unknown> {
+  const r = j.row, sent = { ...r.un } as Record<string, unknown>;
+  const day = r.day;
+  const res = await guard.saving(async () => isE(j)
+    ? await api<{ row: EntryOut; conflict?: boolean }>("dailyEntrySave", r.id == null ? { day, values: { ...j.row.srv, ...sent } } : { id: r.id, ver: r.ver, values: sent })
+    : await api<{ row: ExpOut; conflict?: boolean }>("dailyExpenseSave", r.id == null ? { day, values: { ...(r as XRow).srv, ...sent } } : { id: r.id, ver: r.ver, values: sent }),
+  () => void loadDay(j.app));
+  if (res.conflict) throw new Conflict(res.row, { ...r.un }); // 내 고침을 들고 간다(공용 줄이 거절 칸을 버린 뒤 충돌 창이 되살림)
+  r.id = res.row.id; r.ver = res.row.ver;
+  if (isE(j)) { (r as ERow).srv = valsOf(res.row as EntryOut); (r as ERow).meta = res.row as EntryOut; }
+  else { const x = res.row as ExpOut; (r as XRow).srv = { method: x.method, amount: x.amount, note: x.note }; }
+  const un = r.un as Record<string, unknown>;
+  for (const k of Object.keys(sent)) if (un[k] === sent[k]) delete un[k];
+  return 1;
+}
+
+const Q = cellQueue<Job>({
+  what: "일일보고",
+  put,
+  dropped: (j) => { if (j.row.id != null) j.row.un = {}; }, // 서버가 거절: 서버 값으로 되돌려 보인다(새 줄은 고쳐 다시 넣게 남김)
+  failed: async (j, e) => { if (e instanceof Conflict) { asking.add(j); await conflict(j, e.now, e.mine); } },
+  quiet: (e) => e instanceof Conflict,
+  busy: () => guard.inflight > 0 || D.rows.some(waitingE) || D.exps.some(waitingX), // 칸이 비어 기다리는 줄도 창 닫기 전에 묻는다
+  cleared: () => { UI.failed = false; UI.saved = ""; },
+});
+
+function status(): void {
+  if (Q.size) {
+    UI.failed = true;
+    UI.saved = Q.stuck ? `저장 못 한 줄 ${Q.size}개 · 서버 오류 — [저장 안 됨]을 눌러 다시 보내 주세요`
+      : `저장 안 된 줄 ${Q.size}개 · 연결되면 다시 보냅니다(이 탭을 닫으면 사라집니다)`;
+  } else if (UI.failed && Q.last === "ok") { UI.failed = false; UI.saved = `저장됨 ${now()}`; }
+}
+async function retryNow(app: App): Promise<void> { await Q.retryNow(); status(); app.redraw(); void loadDay(app); }
+
+async function conflict(j: Job, theirs: EntryOut | ExpOut | null, mineSent: Record<string, unknown>): Promise<void> {
+  const r = j.row;
+  r.un = { ...mineSent, ...r.un } as typeof r.un;
+  if (!theirs || theirs.deleted) { r.un = {}; toast("그사이 다른 분이 이 줄을 삭제했습니다. 화면을 다시 불러왔습니다.", "bad"); await loadDay(j.app); return; }
+  const mine = r.un as Record<string, unknown>;
+  const now = theirs as unknown as Record<string, unknown>;
+  const label = isE(j) ? (theirs as EntryOut).student_name : (theirs as ExpOut).method;
+  const diffs: [string, string, string][] = Object.keys(mine).map((f) => [F_KO[f] ?? f, showVal(f, now[f]), showVal(f, mine[f])]);
+  r.ver = theirs.ver;
+  if (isE(j)) { (r as ERow).srv = valsOf(theirs as EntryOut); (r as ERow).meta = theirs as EntryOut; }
+  else { const x = theirs as ExpOut; (r as XRow).srv = { method: x.method, amount: x.amount, note: x.note }; }
+  j.app.redraw();
+  if (await conflictAsk(label, diffs)) { send(j.app, r, j.kind); return; }
+  r.un = {};
+  UI.failed = false; UI.saved = "";
+  toast(`${label}: 다른 분 값을 그대로 두었습니다.`);
+  status(); void loadDay(j.app);
+}
+
+/** 이 줄 보내기(같은 줄은 차례로). 새 줄은 꼭 있어야 할 칸이 다 찼을 때만 부른다 */
+export function send(app: App, row: ERow | XRow, kind: "e" | "x"): void {
+  const j: Job = { app, row, kind, key: `${kind}:${row.key}`, label: kind === "e" ? curE(row as ERow).student_name : curX(row as XRow).method, raw: "", ...Q.stamp(), exam: 0, fails: 0 };
+  UI.pend++; UI.pastDay = !!D.data && row.day < D.data.today; app.redraw();
+  void (async () => {
+    try {
+      const s = await Q.send(j);
+      if (s === "ok") { UI.saved = `저장됨 ${now()}`; UI.failed = false; void loadDay(app); }
+      else if (s === "fail") { if (asking.has(j)) UI.saved = ""; else UI.failed = true; if (!asking.has(j)) void loadDay(app); }
+      else if (s === "offline") {
+        toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 화면에 남겨 두고, 연결되면 다시 보냅니다.", "bad");
+        Q.arm(() => { status(); app.redraw(); if (!Q.size) void loadDay(app); });
+      }
+    } finally { UI.pend--; status(); app.redraw(); }
+  })();
+}
+/** 보관 중(못 보낸) 줄인가 · 보내는 중인가 */
+export const heldRow = (kind: "e" | "x", key: string): boolean => Q.has(`${kind}:${key}`);
+export const sendingRow = (kind: "e" | "x", key: string): boolean => !!Q.current(`${kind}:${key}`) && !Q.has(`${kind}:${key}`);
+export const queueSize = (): number => Q.size;
+
+/** 이 날 아직 저장되지 않은 줄(칸이 비어 기다림 + 끊겨 보관 중) 수 — 날짜를 옮기기 전에 묻는 데 쓴다 */
+export function unsavedHere(): number {
+  return D.rows.filter((r) => r.day === D.day && (waitingE(r) || Q.has(`e:${r.key}`))).length
+    + D.exps.filter((r) => r.day === D.day && (waitingX(r) || Q.has(`x:${r.key}`))).length;
+}
+/** 머리 오른쪽 저장 표시. 저장된 줄을 고쳤는데 칸이 비어 못 보냈으면 '저장됨'이 아니라 '저장 안 됨'(까닭은 그 줄 아래).
+ *  새 줄을 넣는 중(이름·유형을 아직 안 넣음)은 오류가 아니므로 머리는 그대로, 그 줄 아래 회색 안내만.
+ *  지난 날을 고쳤으면 옆에 '이 날 뒤의 학생수가 함께 바뀝니다'(화면이 고친 날이 오늘보다 앞일 때) */
+export function saveView(app: App): ReturnType<typeof saveState> | ReturnType<typeof html> {
+  const wait = D.rows.filter(stuckE).length + D.exps.filter(stuckX).length;
+  const st = UI.pend ? "saving" : Q.size || UI.failed || wait ? "failed" : UI.saved ? "saved" : "";
+  const detail = st === "saving" ? "" : Q.size || UI.failed ? UI.saved : wait ? `칸이 비어 아직 저장하지 않은 줄 ${wait}개 — 그 날 그 줄 아래 안내를 보세요` : UI.saved;
+  const s = saveState(st, { detail, retry: Q.size ? () => void retryNow(app) : undefined });
+  return st && UI.pastDay ? html`${s}<span class="note daily-past" role="note">이 날 뒤의 학생수가 함께 바뀝니다</span>` : s;
+}
+/** 날짜를 옮기면 저장 표시를 비운다(보관 중인 줄이 있으면 그 표시는 남김) */
+export function resetSaveView(): void { if (!UI.pend && !Q.size) { UI.saved = ""; UI.failed = false; UI.pastDay = false; } }
+
+// ---- 한 번에 하는 일(삭제·되살리기·가등록) ----
+async function once(app: App, fn: () => Promise<{ conflict?: boolean } | unknown>, done: string): Promise<boolean> {
+  UI.pend++; UI.pastDay = !!D.data && D.day < D.data.today; app.redraw();
+  try {
+    const r = await guard.saving(fn, () => void loadDay(app)) as { conflict?: boolean } | null;
+    if (r?.conflict) { toast("그사이 다른 분이 이 줄을 바꿨습니다. 화면을 다시 불러왔으니 확인한 뒤 다시 해 주세요.", "bad"); UI.saved = ""; return false; }
+    UI.saved = `저장됨 ${now()}`; UI.failed = false;
+    if (done) toast(done, "ok");
+    return true;
+  } catch (e) {
+    toast(errMsg(e), "bad"); UI.failed = true; UI.saved = errMsg(e);
+    return false;
+  } finally { UI.pend--; status(); await loadDay(app); }
+}
+const nameOf = (r: ERow) => curE(r).student_name || "새";
+
+/** 그날 줄 삭제(확인 창). 아직 서버에 없는 새 줄은 화면에서만 뺀다 */
+export async function deleteEntry(app: App, r: ERow): Promise<void> {
+  if (!(await ask("줄 삭제", `${nameOf(r)} 줄을 삭제할까요? 학생수 표에서도 빠집니다. 삭제한 줄은 아래 ‘삭제한 줄’에서 되살릴 수 있습니다.`, "삭제"))) return;
+  if (r.id == null) { D.rows = D.rows.filter((x) => x !== r); toast("삭제했습니다.", "ok"); app.redraw(); return; }
+  await once(app, () => api("dailyEntryDelete", { id: r.id, ver: r.ver }), "삭제했습니다.");
+}
+export async function restoreEntry(app: App, o: EntryOut): Promise<void> {
+  await once(app, () => api("dailyEntryRestore", { id: o.id, ver: o.ver }), "되살렸습니다.");
+}
+export async function deleteExpense(app: App, r: XRow): Promise<void> {
+  const v = curX(r);
+  if (!(await ask("비용 줄 삭제", `${v.method || "새"} ${v.amount != null ? `${v.amount.toLocaleString()}원 ` : ""}비용 줄을 삭제할까요?`, "삭제"))) return;
+  if (r.id == null) { D.exps = D.exps.filter((x) => x !== r); toast("삭제했습니다.", "ok"); app.redraw(); return; }
+  await once(app, () => api("dailyExpenseDelete", { id: r.id, ver: r.ver }), "삭제했습니다.");
+}
+export async function restoreExpense(app: App, o: ExpOut): Promise<void> {
+  await once(app, () => api("dailyExpenseRestore", { id: o.id, ver: o.ver }), "되살렸습니다.");
+}
+
+/** 가등록 → 지금 보는 날짜에 등록(신규) 줄. 끝나면 '되돌리기'(만든 등록 줄 삭제 → 다시 등록 대기) */
+export async function convertPre(app: App, p: EntryOut): Promise<void> {
+  const day = D.day;
+  let made: EntryOut | null = null;
+  const ok = await once(app, async () => {
+    const r = await api<{ row?: EntryOut; conflict?: boolean }>("dailyPreConvert", { id: p.id, ver: p.ver, day });
+    made = r.row ?? null;
+    return r;
+  }, "");
+  if (!ok || !made) return;
+  const m: EntryOut = made;
+  D.undo = { msg: `${p.student_name} 학생을 ${day} 등록(신규)으로 바꿨습니다. 수강료를 넣어 주세요.`, run: async () => {
+    D.undo = null;
+    const cur = D.rows.find((x) => x.id === m.id);
+    await once(app, () => api("dailyEntryDelete", { id: m.id, ver: cur?.ver ?? m.ver }), "되돌렸습니다. 다시 등록 대기에 있습니다.");
+  } };
+  toast("등록으로 바꿨습니다.", "ok");
+  app.redraw();
+}
+/** 오지 않음(확인 창) → 등록 대기에서 빠짐. '되돌리기'로 다시 등록 대기 */
+export async function closePre(app: App, p: EntryOut): Promise<void> {
+  if (!(await ask("오지 않음", `${p.student_name} 학생을 ‘오지 않음’으로 둘까요? 등록 대기 목록에서 빠집니다(가등록 수는 그대로). 바로 아래 ‘되돌리기’로 되돌릴 수 있습니다.`, "오지 않음"))) return;
+  let after: EntryOut | null = null;
+  const ok = await once(app, async () => { const r = await api<{ row?: EntryOut; conflict?: boolean }>("dailyPreClose", { id: p.id, ver: p.ver }); after = r.row ?? null; return r; }, "");
+  if (!ok || !after) return;
+  const a: EntryOut = after;
+  D.undo = { msg: `${p.student_name} 학생을 ‘오지 않음’으로 두었습니다.`, run: async () => {
+    D.undo = null;
+    await once(app, () => api("dailyPreReopen", { id: a.id, ver: a.ver }), "되돌렸습니다. 다시 등록 대기에 있습니다.");
+  } };
+  app.redraw();
+}
+/** 마감 풀기(관리자, 확인 창). after = 끝난 뒤 다시 받을 것(월별 보고) */
+export async function openMonth(app: App, after?: () => void): Promise<void> {
+  const m = D.day.slice(0, 7);
+  if (!(await ask("마감 풀기", `${Number(m.slice(0, 4))}년 ${Number(m.slice(5))}월 마감을 풀까요? 푼 뒤에는 입력하는 분들이 이 달 줄을 다시 고칠 수 있습니다.`, "마감 풀기"))) return;
+  await once(app, () => api("dailyMonthOpen", { month: m }), "마감을 풀었습니다.");
+  after?.();
+}
+/** 이 달 마감(관리자, 확인 창 — 월별 보고). 마감한 달은 줄·비용·기준값을 넣거나 고칠 수 없다(서버가 막음) */
+export async function closeMonth(app: App, after?: () => void): Promise<void> {
+  const m = D.day.slice(0, 7);
+  if (!(await ask("이 달 마감", `${Number(m.slice(0, 4))}년 ${Number(m.slice(5))}월을 마감할까요? 마감하면 이 달 줄·비용·기준값을 넣거나 고칠 수 없습니다. 고쳐야 할 때는 관리자가 ‘마감 풀기’를 누르면 됩니다.`, "마감"))) return;
+  await once(app, () => api("dailyMonthClose", { month: m }), "마감했습니다.");
+  after?.();
+}
+
+/** 칸 하나를 고침: 내 고침(un)에 넣고, 보낼 수 있으면 보낸다. patch = 같이 바뀌어야 하는 칸까지(구분 → 유형·금액) */
+export function editEntry(app: App, r: ERow, patch: Partial<EntryVals>): void {
+  Object.assign(r.un, patch);
+  if (r.id == null && entryMissing(curE(r))) { app.redraw(); return; } // 새 줄: 학생 이름·유형이 차면 넣는다
+  if (r.id != null && entryMissing(curE(r))) { app.redraw(); return; } // 진단 → 신규 등: 유형을 고르면 구분과 함께 보낸다
+  send(app, r, "e");
+}
+export function editExpense(app: App, r: XRow, patch: Partial<ExpVals>): void {
+  Object.assign(r.un, patch);
+  const v = curX(r);
+  if (!v.method || v.amount == null || v.amount < 1) { app.redraw(); return; }
+  send(app, r, "x");
+}

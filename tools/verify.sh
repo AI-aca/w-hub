@@ -45,7 +45,19 @@ trap archive EXIT
 
 echo "== 1. 타입 검사"; npm run -s typecheck
 (cd supabase/functions/api && "${DENO[@]}" check index.ts && "${DENO[@]}" lint -q)
-echo "== 2. 구조 검사"; node tools/arch-check.mjs --self && node tools/arch-check.mjs && node tools/ui-check.mjs --self && node tools/ui-check.mjs
+echo "== 2. 구조 검사"
+# 한 줄에 && 로 이으면 앞 명령이 실패해도 set -e 가 멈추지 않는다 — 한 줄에 하나씩 둔다
+node tools/arch-check.mjs --self
+node tools/arch-check.mjs
+node tools/ui-check.mjs --self
+node tools/ui-check.mjs
+# 진행 상황판은 묶음을 main 에 넣을 때만 막는다(CI 의 main 대상 검사). 여기서는 알림만. 도구 결과: 1 = 낡음, 2 = 커밋을 못 읽는 등 검사 자체를 못 함
+sb=0; node tools/status-board.mjs --check || sb=$?
+case "$sb" in
+  0) ;;
+  1) echo "알림: 진행 상황판이 낡았습니다(실패로 치지 않음). 묶음을 main 에 넣기 전에 총괄이 node tools/status-board.mjs 로 다시 만듭니다." ;;
+  *) echo "알림: 진행 상황판을 검사하지 못했습니다(도구 끝 코드 $sb, 실패로 치지 않음). 위 메시지를 보세요 — 얕게 받은 저장소면 git fetch --unshallow 뒤 다시." ;;
+esac
 echo "== 포트 묶음 $WHUB_TEST_SLOT: DB $PGPORT · 시험 서버 $E2E_API_PORT/$E2E_SIGN_PORT/$E2E_JWKS_PORT · 화면 $E2E_WEB_PORT · 가짜 서버 $((8090 + SLOT_OFFSET))~$((8104 + SLOT_OFFSET))"
 # shellcheck disable=SC2086
 slot_busy "$E2E_API_PORT" "$E2E_SIGN_PORT" "$E2E_JWKS_PORT" "$E2E_WEB_PORT" $SLOT_FAKE_PORTS
