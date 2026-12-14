@@ -1,0 +1,170 @@
+// 일일보고 › 일별 보고의 입력 표 두 개: '그날 줄'(구분·유형·학생·학교·학년·학급·금액·기록·삭제) · '비용 지출'(구분·금액·내용·삭제).
+// 공용 입력 표(shared/ui/grid: 머리 고정·Enter·화살표 이동). 칸을 고치면(change) 그 줄을 저장(save.ts).
+// 구분 규칙(서버와 같음): 진단 = 유형 잠금·비움, 금액 이름 '진단비'(설정의 기본 금액이 미리 들어감) · 가등록 = 금액 잠금 · 그 밖 = '수강료'.
+//   구분을 진단 ↔ 그 밖으로 바꾸는 순간 금액을 새 구분에 맞게 다시 채워(진단 → 기본 진단비, 그 밖 → 비움) 구분과 금액을 한 번에 보낸다.
+//   수강료가 비면 그 칸에 '수강료를 넣으세요'. 진단에서 신규 등으로 바꾸면 유형을 고를 때까지 기다렸다가 구분·유형·금액을 같이 보낸다.
+// 학생 칸: 글자로 받고, 후보(① 명부 학생 '이름 · 명부 · 학교' ② 전에 적은 같은 이름)를 고르면 ①은 명부와 잇고 ②는 학교·학년·학급을 채운다(빈 칸만).
+import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
+import { repeat } from "lit-html/directives/repeat.js";
+import { href } from "../../shared/core/route";
+import { drafts } from "../../shared/ui/drafts";
+import { gridMove, inputGrid } from "../../shared/ui/grid";
+import { mdw, toast } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import { can } from "../../shell/app";
+import { editEntry, editExpense, deleteEntry, deleteExpense, heldRow, sendingRow } from "./save";
+import {
+  COURSE_OPTS, type Course, curE, curX, D, EMPTY, entryMissing, type EntryVals, type ERow, feeMissing, loadHelp, newKey, rosterLabel,
+  type Type, TYPE_KO, TYPE_OPTS, waitingE, waitWhy, type XRow,
+} from "./state";
+
+const num = (s: string): number | null => { const t = s.replace(/[,\s원]/g, ""); return t === "" ? null : /^\d+$/.test(t) ? Number(t) : NaN; };
+const money = (n: number | null | undefined): string => (n == null ? "" : n.toLocaleString());
+const feeName = (t: Type) => (t === "diag" ? "진단비" : t === "pre" ? "금액(가등록은 없음)" : "수강료");
+// 쓰는 중인 글 보관(공용 drafts): 다른 줄 저장 응답으로 표를 다시 그려도 쓰던 글이 지워지지 않게. 고침(change)은 곧바로 그 줄의 내 고침(un)이 된다
+const DR = drafts();
+const keep = (key: string, f: string, saved: string) => { const k = `${key}:${f}`; return { v: live(DR.value(k, saved)), input: DR.input(k), blur: DR.blur(k, saved) }; };
+const cellCls = (base: string, r: { key: string }, kind: "e" | "x") => `${base} ${sendingRow(kind, r.key) ? "saving" : ""} ${heldRow(kind, r.key) ? "over" : ""}`;
+
+/** 구분을 바꿀 때 같이 바뀌는 칸(서버 규칙과 같게) */
+export function typePatch(v: EntryVals, to: Type, diagFee: number): Partial<EntryVals> {
+  const p: Partial<EntryVals> = { type: to };
+  if (to === "diag") { p.course = null; p.student_id = null; if (v.type !== "diag") p.amount = diagFee; }
+  else if (to === "pre") { p.amount = null; p.student_id = null; }
+  else if (v.type === "diag") p.amount = null; // 진단비가 수강료로 남지 않게 — 비우고 '수강료를 넣으세요'
+  return p;
+}
+
+/** 학생 이름을 고침: 명부 후보 글자면 잇기, 전에 적은 이름이면 빈 칸(학교·학년·학급)을 채움 */
+function studentPatch(v: EntryVals, raw: string): Partial<EntryVals> {
+  const s = raw.trim();
+  const h = D.help;
+  const ros = h?.students.find((x) => rosterLabel(x) === s);
+  if (ros) {
+    const p: Partial<EntryVals> = { student_name: ros.name + (ros.name_no ? `(${ros.name_no})` : "") };
+    if (v.type !== "diag" && v.type !== "pre") p.student_id = ros.id;
+    if (!v.school_name && ros.school_name) p.school_name = ros.school_name;
+    return p;
+  }
+  const p: Partial<EntryVals> = { student_name: s, ...(v.student_id ? { student_id: null } : {}) };
+  const past = h?.past.find((x) => x.student_name === s);
+  if (past) {
+    if (!v.school_name && past.school_name) p.school_name = past.school_name;
+    if (v.grade == null && past.grade != null) p.grade = past.grade;
+    if (!v.class_name && past.class_name) p.class_name = past.class_name;
+  }
+  return p;
+}
+
+export function addEntryRow(app: App, n = 1): void {
+  for (let i = 0; i < n; i++) D.rows.push({ key: newKey("n"), id: null, day: D.day, ver: 0, srv: { ...EMPTY }, un: {}, meta: null });
+  app.redraw();
+  const last = D.rows.length - n;
+  requestAnimationFrame(() => document.querySelector<HTMLSelectElement>(`[data-gr="${last}"][data-gc="1"]`)?.focus());
+}
+export function addExpenseRow(app: App): void {
+  D.exps.push({ key: newKey("y"), id: null, day: D.day, ver: 0, srv: { method: D.data?.settings.expense_methods[0] ?? "", amount: null, note: "" }, un: {} });
+  app.redraw();
+}
+
+function entryRow(app: App, r: ERow, i: number, ed: boolean, toStu: boolean): TemplateResult {
+  const v = curE(r), m = r.meta, fee = D.data?.settings.diag_fee ?? 20000;
+  const lab = (f: string) => `${i + 1}째 줄 ${f}`;
+  const miss = entryMissing(v);
+  const legacyType = v.type === "in" || v.type === "out";
+  const lockedPre = !!m?.linked_id; // 등록으로 바꾼 가등록: 구분·삭제 잠금(이어진 등록 줄을 먼저 삭제)
+  const fromPre = m?.pre_id != null; // 가등록에서 바꾼 등록 줄: 신규·재등록만
+  const typeOpts = TYPE_OPTS.filter(([t]) => !fromPre || t === "new" || t === "re");
+  const mv = (c: number) => (e: KeyboardEvent) => gridMove(e, i, c);
+  const txt = (f: "school_name" | "class_name" | "memo", c: number, label: string, extra: TemplateResult | typeof nothing = nothing, list = "") => { const d = keep(r.key, f, v[f] ?? ""); return html`<td class=${cellCls("inp l", r, "e")}>
+    <input aria-label=${lab(label)} ?disabled=${!ed} data-gr=${i} data-gc=${c} list=${list || nothing} .value=${d.v} @input=${d.input} @blur=${d.blur} @keydown=${mv(c)}
+      @change=${(e: Event) => editEntry(app, r, { [f]: (e.target as HTMLInputElement).value.trim() })}>${extra}</td>`; };
+  const ds = keep(r.key, "student_name", v.student_name), da = keep(r.key, "amount", money(v.amount));
+  const amountBad = feeMissing(v);
+  return html`<tr data-row=${r.key} class=${r.id == null ? "draft" : ""}>
+    <td class=${cellCls("inp", r, "e")}>${legacyType ? html`<span title="옛 자료의 묶인 구분">${TYPE_KO[v.type]}</span>` : html`
+      <select aria-label=${lab("구분")} ?disabled=${!ed || lockedPre} data-gr=${i} data-gc=${1} @keydown=${mv(1)}
+        title=${lockedPre ? "등록으로 바꾼 가등록은 구분을 바꿀 수 없습니다" : ""}
+        @change=${(e: Event) => editEntry(app, r, typePatch(v, (e.target as HTMLSelectElement).value as Type, fee))}>
+        ${typeOpts.map(([t, l]) => html`<option value=${t} ?selected=${v.type === t}>${l}</option>`)}</select>`}</td>
+    <td class=${cellCls(`inp ${miss === "course" ? "need" : ""}`, r, "e")}>${v.type === "diag" ? html`<span class="note" title="진단은 유형을 고르지 않습니다">진단은 없음</span>` : html`
+      <select aria-label=${lab("유형")} ?disabled=${!ed} data-gr=${i} data-gc=${2} @keydown=${mv(2)}
+        @change=${(e: Event) => editEntry(app, r, { course: ((e.target as HTMLSelectElement).value || null) as Course | null })}>
+        <option value="" ?selected=${!v.course}>유형 고르기</option>
+        ${COURSE_OPTS.map(([c, l]) => html`<option value=${c} ?selected=${v.course === c}>${l}</option>`)}</select>`}</td>
+    <td class=${cellCls(`inp l ${miss === "student_name" ? "need" : ""}`, r, "e")}><div class="name-wrap"><div>
+      <input aria-label=${lab("학생")} ?disabled=${!ed} data-gr=${i} data-gc=${3} list="daily-stu" placeholder=${miss === "student_name" ? "학생 이름" : ""} .value=${ds.v} @blur=${ds.blur}
+        @keydown=${mv(3)} @input=${(e: Event) => { ds.input(e); const q = (e.target as HTMLInputElement).value.trim(); if (ed && q && !q.includes("·")) void loadHelp(q, app.redraw); }}
+        @change=${(e: Event) => editEntry(app, r, studentPatch(v, (e.target as HTMLInputElement).value))}></div>
+      ${v.student_id && toStu ? html`<a class="stu-go" href=${href(app.ws, "students", v.student_id)} title="명부와 이은 학생 — 학생 상세로" aria-label=${`${v.student_name} 학생 상세`}>→</a>` : nothing}</div></td>
+    ${txt("school_name", 4, "학교")}
+    <td class=${cellCls("inp", r, "e")}><select aria-label=${lab("학년")} ?disabled=${!ed} data-gr=${i} data-gc=${5} @keydown=${mv(5)}
+      @change=${(e: Event) => { const g = (e.target as HTMLSelectElement).value; editEntry(app, r, { grade: g ? Number(g) : null }); }}>
+      <option value="" ?selected=${v.grade == null}>-</option>${[1, 2, 3, 4, 5, 6].map((g) => html`<option value=${String(g)} ?selected=${v.grade === g}>${g}학년</option>`)}</select></td>
+    ${txt("class_name", 6, "학급", nothing, "daily-cls")}
+    <td class=${cellCls(`inp amt ${amountBad ? "need" : ""}`, r, "e")} title=${feeName(v.type)}>
+      <input aria-label=${lab(feeName(v.type))} inputmode="numeric" list=${v.type === "diag" ? nothing : "daily-amt"} ?disabled=${!ed || v.type === "pre"} data-gr=${i} data-gc=${7}
+        placeholder=${v.type === "pre" ? "없음" : amountBad ? "수강료를 넣으세요" : v.type === "diag" ? "진단비" : "수강료"} .value=${da.v} @input=${da.input} @blur=${da.blur} @keydown=${mv(7)}
+        @change=${(e: Event) => {
+          const el = e.target as HTMLInputElement, n = num(el.value);
+          if (Number.isNaN(n)) { el.value = money(v.amount); toast("금액은 숫자(원 단위)로 넣으세요.", "bad"); return; }
+          editEntry(app, r, { amount: n });
+        }}></td>
+    ${txt("memo", 8, "기록")}
+    <td class="act">${m?.linked_day ? html`<span class="chip info" title="이 가등록을 등록으로 바꾼 날">등록 ${mdw(m.linked_day)}</span>` : nothing}
+      ${m?.pre_day ? html`<span class="chip" title="가등록한 날">가등록 ${mdw(m.pre_day)}</span>` : nothing}
+      ${ed ? html`<button class="btn sm bad" ?disabled=${lockedPre} title=${lockedPre ? "이어진 등록 줄을 먼저 삭제하세요" : ""} aria-label=${`${i + 1}째 줄 삭제`}
+        @click=${() => void deleteEntry(app, r)}>삭제</button>` : nothing}</td>
+  </tr>${waitingE(r) ? html`<tr class="daily-wait-row"><td colspan="9" class="daily-wait" role="note" data-testid="daily-wait">${waitWhy(r, i + 1)}</td></tr>` : nothing}`;
+}
+
+/** 카드 '그날 줄' 의 표(빈 날이면 안내 한 줄) */
+export function entryGrid(app: App, ed: boolean): TemplateResult {
+  const rows = D.rows.filter((r) => r.day === D.day);
+  const toStu = can(app, "students", "viewer");
+  const h = D.help;
+  const lists = html`<datalist id="daily-stu">${(h?.students ?? []).map((s) => html`<option value=${rosterLabel(s)}></option>`)}
+      ${(h?.past ?? []).map((p) => html`<option value=${p.student_name}>${[p.school_name, p.grade ? `${p.grade}학년` : "", p.class_name].filter(Boolean).join(" · ")}</option>`)}</datalist>
+    <datalist id="daily-cls">${(h?.classes ?? []).map((c) => html`<option value=${c.class_name}></option>`)}</datalist>
+    <datalist id="daily-amt">${(h?.amounts ?? []).map((a) => html`<option value=${a.toLocaleString()}></option>`)}</datalist>`;
+  const body = rows.length ? html`${repeat(rows, (r) => r.key, (r, i) => entryRow(app, r, i, ed, toStu))}`
+    : html`<tr><td colspan="9" class="daily-empty">이 날 넣은 줄이 없습니다. ${ed ? html`<b>+ 1줄</b> 을 눌러 넣으세요.` : ""}</td></tr>`;
+  return html`${lists}${inputGrid({
+    label: "그날 줄", cls: `daily-g full ${rows.length ? "daily-ent" : ""}`,
+    cols: rows.length ? html`<colgroup><col style="width:92px"><col style="width:92px"><col style="width:150px"><col style="width:120px"><col style="width:80px">
+      <col style="width:130px"><col style="width:120px"><col style="min-width:180px"><col style="width:96px"></colgroup>` : undefined, // 줄 없는 날은 칸 너비를 걸지 않아 빈 안내가 좁은 화면 안에 보임
+    head: html`<tr><th>구분</th><th>유형</th><th>학생</th><th>학교</th><th>학년</th><th>학급</th><th>금액</th><th>기록</th><th>삭제</th></tr>`,
+    body,
+  })}`;
+}
+
+function expRow(app: App, r: XRow, i: number, ed: boolean): TemplateResult {
+  const v = curX(r), methods = D.data?.settings.expense_methods ?? [];
+  const da = keep(r.key, "amount", money(v.amount)), dn = keep(r.key, "note", v.note);
+  const opts = v.method && !methods.includes(v.method) ? [...methods, v.method] : methods;
+  const g = 100 + i; // 그날 줄 표와 다른 줄 번호(화살표 이동이 섞이지 않게)
+  const mv = (c: number) => (e: KeyboardEvent) => gridMove(e, g, c);
+  return html`<tr data-row=${r.key}>
+    <td class=${cellCls("inp", r, "x")}><select aria-label=${`비용 ${i + 1}째 줄 구분`} ?disabled=${!ed} data-gr=${g} data-gc=${1} @keydown=${mv(1)}
+      @change=${(e: Event) => editExpense(app, r, { method: (e.target as HTMLSelectElement).value })}>
+      ${opts.map((m) => html`<option value=${m} ?selected=${v.method === m}>${m}</option>`)}</select></td>
+    <td class=${cellCls(`inp amt ${v.amount == null ? "need" : ""}`, r, "x")}><input aria-label=${`비용 ${i + 1}째 줄 금액`} inputmode="numeric" ?disabled=${!ed} data-gr=${g} data-gc=${2}
+      placeholder=${v.amount == null ? "금액을 넣으세요" : ""} .value=${da.v} @input=${da.input} @blur=${da.blur} @keydown=${mv(2)}
+      @change=${(e: Event) => { const el = e.target as HTMLInputElement, n = num(el.value); if (Number.isNaN(n)) { el.value = money(v.amount); toast("금액은 숫자(원 단위)로 넣으세요.", "bad"); return; } editExpense(app, r, { amount: n }); }}></td>
+    <td class=${cellCls("inp l", r, "x")}><input aria-label=${`비용 ${i + 1}째 줄 내용`} ?disabled=${!ed} data-gr=${g} data-gc=${3} .value=${dn.v} @input=${dn.input} @blur=${dn.blur} @keydown=${mv(3)}
+      @change=${(e: Event) => editExpense(app, r, { note: (e.target as HTMLInputElement).value.trim() })}></td>
+    <td class="act">${ed ? html`<button class="btn sm bad" aria-label=${`비용 ${i + 1}째 줄 삭제`} @click=${() => void deleteExpense(app, r)}>삭제</button>` : nothing}</td>
+  </tr>`;
+}
+export function expenseGrid(app: App, ed: boolean): TemplateResult {
+  const rows = D.exps.filter((r) => r.day === D.day);
+  const body = rows.length ? html`${repeat(rows, (r) => r.key, (r, i) => expRow(app, r, i, ed))}`
+    : html`<tr><td colspan="4" class="daily-empty">이 날 비용 지출이 없습니다.</td></tr>`;
+  return inputGrid({
+    label: "비용 지출", cls: `daily-g full ${rows.length ? "daily-exp" : ""}`,
+    cols: rows.length ? html`<colgroup><col style="width:130px"><col style="width:130px"><col style="min-width:200px"><col style="width:80px"></colgroup>` : undefined,
+    head: html`<tr><th>구분</th><th>금액</th><th>내용</th><th>삭제</th></tr>`,
+    body,
+  });
+}

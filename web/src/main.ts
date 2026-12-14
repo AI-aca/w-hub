@@ -19,10 +19,11 @@ import { mockView } from "./areas/scores/view";
 import { naesinMenu } from "./shell/naesin";
 import { admissionView } from "./areas/admission/view";
 import { studentBoot, studentLinkInUrl } from "./areas/admission/studentpage";
+import { dailyView } from "./areas/daily/view";
 
 const root = document.getElementById("app")!;
 // 위쪽 띠 메뉴 키 → 화면(shared/core/menu.ts 와 같은 키). 옛 메뉴 키(scores·analysis·calendar·bank)는 legacyRoute 가 새 자리로 옮긴다.
-const VIEWS: Record<string, (app: App) => View> = { home: homeView, students: studentsView, mock: mockView, naesin: naesinMenu, class: classView, admission: admissionView, admin: adminView };
+const VIEWS: Record<string, (app: App) => View> = { home: homeView, students: studentsView, mock: mockView, naesin: naesinMenu, class: classView, admission: admissionView, admin: adminView, daily: dailyView };
 const WS_KEY = "whub_ws";
 
 let clientId = "";

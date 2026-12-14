@@ -8,6 +8,7 @@ export const MENUS: MenuDef[] = [
   { key: "students", name: "학생", areas: ["students"] },
   { key: "mock", name: "모의고사", areas: ["scores_mock"] },
   { key: "naesin", name: "내신", areas: ["scores_naesin", "analysis"] }, // [성적] + [기출 분석]
+  { key: "daily", name: "일일보고", areas: ["daily"] },
   { key: "class", name: "실전특강", areas: ["class", "scores_weekly"] },
   { key: "admission", name: "입시", areas: ["admission"] }, // 와이즈만 = 영재학교·과학고, 연세국제 = 외고·국제고(ready 일 때만 보임)
 ];
