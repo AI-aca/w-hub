@@ -27,7 +27,7 @@ export function table<T>(rows: T[], cols: Col<T>[], st: TableState, opt: { onRow
   const click = (k: string) => { st.desc = st.sort === k ? !st.desc : false; st.sort = k; opt.redraw(); };
   // 표 상자(.tbox): 좁은 화면에서 이 상자 안에서만 옆으로 밀린다(화면_기준 4-3)
   return html`<div class="tbox"><table class="t">
-    <thead><tr>${cols.map((c) => html`<th @click=${() => click(c.key)} class=${c.left || c.wrap ? "l" : ""}>${c.label}${st.sort === c.key ? html` <span class="sort-ar">${st.desc ? "▼" : "▲"}</span>` : ""}</th>`)}</tr></thead>
+    <thead><tr>${cols.map((c) => html`<th @click=${() => click(c.key)} class=${c.left || c.wrap ? "l sort" : "sort"}>${c.label}${st.sort === c.key ? html` <span class="sort-ar">${st.desc ? "▼" : "▲"}</span>` : ""}</th>`)}</tr></thead>
     <tbody>${sorted.length ? sorted.map((r) => html`<tr class=${opt.onRow ? "click" : ""} tabindex=${opt.onRow ? "0" : nothing} @click=${() => opt.onRow?.(r)} @keydown=${(e: KeyboardEvent) => { if (opt.onRow && e.key === "Enter" && e.target === e.currentTarget) { e.preventDefault(); opt.onRow(r); } }}>
         ${cols.map((c) => html`<td class=${[c.num ? "num" : "", c.left ? "l" : ""].join(" ").trim()} data-wrap=${c.wrap ? "" : nothing}>${c.cell ? c.cell(r) : c.value(r) ?? ""}</td>`)}</tr>`)
       : html`<tr><td colspan=${cols.length} class="empty">${opt.empty ?? "자료가 없습니다."}</td></tr>`}</tbody>

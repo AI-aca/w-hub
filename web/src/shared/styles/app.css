@@ -400,7 +400,9 @@ html.dlg-open{overflow:hidden}
    예외 — 넓은 입력 표(.wide · 성적 입력 같은 칸 많은 표 table.g): 가로로 꽉 채운다 */
 table.t{border-collapse:collapse;width:auto;max-width:100%;font-size:var(--fs-m);font-variant-numeric:tabular-nums}
 table.t.wide{width:100%}
-table.t th{background:var(--th-plain);color:var(--ink2);font-weight:700;font-size:var(--fs-s);text-align:center;height:34px;padding:0 var(--sp-3);border-bottom:1px solid var(--line);white-space:nowrap;position:sticky;top:0;cursor:pointer;user-select:none}
+table.t th{background:var(--th-plain);color:var(--ink2);font-weight:700;font-size:var(--fs-s);text-align:center;height:34px;padding:0 var(--sp-3);border-bottom:1px solid var(--line);white-space:nowrap;position:sticky;top:0}
+/* 눌러서 정렬되는 머리만 손 모양(눌릴 것처럼 생긴 것은 눌린다, 덧붙임 9-9) — 손으로 쓴 표의 머리는 그냥 글 */
+table.t th.sort{cursor:pointer;user-select:none}
 table.t td{height:34px;padding:var(--sp-dense) var(--sp-3);border-bottom:1px solid var(--tr-line);vertical-align:middle;line-height:1.45;text-align:center}
 table.t :is(th,td):is(.l,[data-wrap]){text-align:left}
 /* 화면_기준 4-3: 모든 표 칸의 낱말은 가운데서 꺾지 않는다(소/라·이학생/12 막기). 긴 글 칸만 띄어쓰기에서 줄바꿈.
@@ -419,6 +421,10 @@ table :is(th,td){word-break:keep-all;overflow-wrap:normal}
   .tbox>table.t:not(.rp-t) thead th:first-child:not([colspan]){position:sticky;left:0;z-index:2}
 }
 table.t tbody tr.click{cursor:pointer}
+/* 표 칸 전체가 한 곳으로 가는 링크(수업 현황 다가오는 수업 등): 글자색은 그대로, 누를 수 있음은 손 모양·밑줄·바탕으로 */
+a.ov-go{display:block;color:inherit;text-decoration:none;border-radius:var(--r-s);padding:var(--sp-hair)}
+a.ov-go:hover{background:var(--tr-hover)} a.ov-go:hover .sj{text-decoration:underline}
+a.ov-go:focus-visible{outline:2px solid var(--edit-line);outline-offset:1px}
 table.t tbody tr.click:hover td{background:var(--tr-hover)}
 table.t th .sort-ar{color:var(--brand)}
 /* 권한 편집 */
@@ -706,6 +712,9 @@ table.g.st .stc{min-height:24px}
 .cond .seg{flex:none}
 .cond .seg button{flex:none;white-space:nowrap;padding:0 var(--sp-2);height:30px} /* 둘레 2px 씩 더해 34px — 조건 줄 칸 높이(고르기 34px)와 같게 */
 .cond .note{white-space:nowrap}
+/* 첫째 조건(lead): 넓은 화면에서는 다른 칸과 한 줄 맨 앞, 좁은 화면에서는 요약 줄 위에 접지 않고 */
+.cond.has-lead{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-dense) var(--sp-2)}
+.cond.has-lead>.cond-lead,.cond.has-lead>.cond-f{display:contents}
 .chk{display:inline-flex;gap:var(--sp-dense);align-items:center;font-size:var(--fs-s);color:var(--ink2);white-space:nowrap}
 .seg .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--accent);margin-right:var(--sp-1);vertical-align:2px}
 @media (max-width:767px){
@@ -713,6 +722,11 @@ table.g.st .stc{min-height:24px}
   .cond-sum .cond-v{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .cond-sum b{flex:none;color:var(--accent);font-size:var(--fs-s)}
   .cond:not(.open) .cond-f{display:none}
+  .cond.has-lead{display:block}
+  .cond.has-lead>.cond-lead{display:flex;margin-bottom:var(--sp-2)}
+  .cond.has-lead>.cond-lead>*{flex:1 1 auto;min-width:0}
+  .cond.has-lead:not(.open)>.cond-f{display:none}
+  .cond.has-lead.open>.cond-f{display:flex}
   .cond.open .cond-f{margin-top:var(--sp-2)}
   .cond .cf{max-width:100%}
   .cond .sel{max-width:100%}
@@ -727,7 +741,9 @@ table.g.st .stc{min-height:24px}
 }
 .side-empty{padding:var(--sp-2)}
 .htitle-sub{font-size:var(--fs-m);font-weight:600;color:var(--ink2);margin-left:var(--sp-dense)}
-.kpi.link{text-decoration:none;color:inherit}
+.kpi.link{text-decoration:none;color:inherit;cursor:pointer}
+.kpi.link:hover{border-color:var(--brand-line);background:var(--tr-hover)} /* 링크인 숫자 카드만 손 모양·바탕(그냥 카드와 다르게) */
+.kpi.link:focus-visible{outline:2px solid var(--edit-line);outline-offset:1px}
 .kpi .v.bad{color:var(--bad)}
 .cb.flush{padding:0}
 /* 파일 고르기(shared/ui/file_pick.ts): 한국어 단추 + 고른 파일 이름 */

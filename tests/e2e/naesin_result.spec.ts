@@ -40,7 +40,7 @@ test("준비: 영역 켜기·계정(관리·열람)·과목·학교·학생·두
     await token(request, e);
     await call(request, S.owner, "userSave", { email: e, status: "approved", memberships: [{ workspace_id: "weiz", area: "scores_naesin", role, center_ids: null }] });
   }
-  const cid = S.c["weiz:송도"];
+  const cid = S.c["weiz:송도"]; S.cid = cid;
   await call(request, S.owner, "naesinSubjectSave", { center_id: cid, name: "수학", layout: "basic" });
   sql(`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${cid}, '결과중', '중'), ('weiz', ${cid}, '결과고', '고')`);
   const stu: string[] = [];
@@ -301,6 +301,8 @@ test("서버 오류 때(품질 5-C D2): 알림과 [다시 불러오기]만 — '
     await r.fulfill({ status: 500, json: { ok: false, error: "서버 오류가 발생했습니다. 잠시 뒤 다시 시도해 주세요.", code: "server" } });
   });
   await open(page, "nr-vw@test.kr", "stats");
+  // 첫 화면은 기록 있는 가장 최근 시험(600명 시험)으로 열린다(덧붙임 9-8) — 이 시험은 4명 시험(올해 1학기 중간)을 본다
+  await page.locator(".cond").getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 중간" }).click();
   const main = page.locator(".main");
   const alert = main.getByRole("alert");
   await expect(alert).toContainText("결과를 불러오지 못했습니다.");
@@ -335,4 +337,28 @@ test("사용법 안내: 머리 오른쪽 단추로 창이 열림", async ({ page
   await page.getByRole("button", { name: "사용법 안내" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await shot(page, "85_내신_사용법");
+});
+
+test("첫 화면은 기록이 있는 가장 최근 시험(덧붙임 9-8): 주소에 시험이 없으면 2학기 기말(기록 있음)로 열림 · 주소에 시험이 있으면 그 시험", async ({ page, request }) => {
+  const cid = S.cid as number;
+  const e2 = (await call(request, S.owner, "naesinExamEnsure", { center_id: cid, school_year: year, semester: 2, period: "기말", subject: "수학" })).id;
+  sql(`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, score, status, teacher_name)
+    select ${e2}, student_id, center_id, school_id, grade_at, score, status, teacher_name from assess.attempts where assessment_id = (select assessment_id from assess.attempts where score = 93.5 limit 1)`);
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "nr-adm@test.kr", "nr-adm@test.kr");
+  await page.goto(`/#/weiz/naesin/input?c=${cid}`);
+  const exam = page.locator(".cond").getByRole("group", { name: "시험", exact: true });
+  await expect(exam.getByRole("button", { name: "2학기 기말" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(/e=2-%EA%B8%B0%EB%A7%90/);
+  await page.goto(`/#/weiz/naesin/input?c=${cid}&y=${year}&e=1-%EC%A4%91%EA%B0%84`);
+  await page.reload();
+  await expect(exam.getByRole("button", { name: "1학기 중간" })).toHaveAttribute("aria-pressed", "true");
+  // 390: 시험 고르기는 요약 줄을 열지 않아도 보이고 바로 바뀜(덧붙임 9-10)
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(exam).toBeVisible();
+  await expect(page.locator(".cond").getByLabel("학년도", { exact: true })).toBeHidden();
+  await exam.getByRole("button", { name: "2학기 기말" }).click();
+  await expect(exam.getByRole("button", { name: "2학기 기말" })).toHaveAttribute("aria-pressed", "true");
+  await shot(page, "83_내신_390_시험칸_접지않음");
 });

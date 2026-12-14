@@ -42,11 +42,11 @@ function applyQ(q: Record<string, string>, paper: boolean): void {
   const sem = Number(es) || 0, period = ep === "중간" || ep === "기말" ? ep : "";
   if (!paper) {
     if (num("c") && N.boot?.centers.some((c) => c.id === num("c"))) N.center = num("c");
-    if (num("y")) N.year = num("y");
+    if (num("y")) { N.year = num("y"); N.autoYear = false; }
     if (q.s) N.subject = q.s;
     N.level = q.l === "중" || q.l === "고" ? q.l : "";
     N.school = num("sc"); N.grade = [1, 2, 3].includes(num("g")) ? num("g") : 0;
-    if (sem && period) { N.sem = sem; N.period = period; }
+    if (sem && period) { N.sem = sem; N.period = period; N.auto = false; N.userExam = true; }
   }
   else {
     if (num("c") && A.boot?.centers.some((c) => c.id === num("c"))) A.center = num("c");
@@ -101,7 +101,9 @@ function nav(app: App, scoreOn: boolean, paperOn: boolean, on: string, q: Q): Te
 }
 
 /** 고른 뒤: 두 묶음 상태를 같이 바꾸고 주소에 적은 다음 다시 그린다. 기출 분석에서는 저장 안 된 문항 입력이 있으면 먼저 묻는다(B-28) */
-function pick(app: App, paper: boolean, fn: () => void): void {
+function pick(app: App, paper: boolean, fn: () => void, exam = false): void {
+  // 첫 화면 시험 고르기(덧붙임 9-8): 사람이 시험을 고르면 그 뒤로는 저절로 고르지 않는다. 센터·과목·학년도 등을 바꾸면 아직 시험을 고른 적이 없을 때만 그 범위에서 다시 고른다
+  if (exam) { N.auto = false; N.userExam = true; } else if (!N.userExam) { N.auto = true; N.triedYears = []; }
   const done = () => { markQ("naesin", qOf(paper, app.route.parts[0] ?? "")); };
   if (paper) { void paperPick(app, () => { fn(); done(); }); return; }
   fn(); saveN(); done(); app.redraw();
@@ -174,17 +176,18 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
   const center = boot.centers.find((c) => c.id === S.center)?.name;
   const scName = S.school ? allSchools.find((s) => s.id === S.school)?.name : curLvl ? `${LEVEL[curLvl]} 전체` : allowAll ? "전체 학교" : "";
   const summary = [showCenter ? center : "", noYear ? "모든 학년도" : `${S.year}학년도`, S.subject, centerWide ? "" : scName, centerWide ? "" : S.grade ? `${S.grade}학년` : allowAll ? "전체 학년" : "", noExam ? (paper ? "" : "모든 회차") : S.sem ? `${S.sem}학기 ${S.period}` : paper && tab === "stats" ? "전체 시험" : ""].filter(Boolean).join(" · ");
-  return condBar(app, { summary, body: html`
+  // 시험 = 첫째 조건(좁은 화면에서도 접지 않음, 덧붙임 9-10)
+  const lead = noExam ? undefined : cf(segBtns("시험", examOpts, curE, (v) => {
+    if (!v) { pick(app, paper, () => { A.sem = 0; A.period = ""; }, true); return; }
+    const [s, p] = v.split("-"); pick(app, paper, both((x) => { x.sem = Number(s); x.period = p; }), true);
+  }));
+  return condBar(app, { summary, lead, body: html`
     ${centerSel}
-    ${noYear ? nothing : cf(sel("학년도", (v) => pick(app, paper, both((s) => { s.year = Number(v); })), html`${years.map((y) => html`<option value=${String(y)} ?selected=${y === S.year}>${y}학년도</option>`)}`))}
+    ${noYear ? nothing : cf(sel("학년도", (v) => pick(app, paper, both((s) => { s.year = Number(v); N.autoYear = false; })), html`${years.map((y) => html`<option value=${String(y)} ?selected=${y === S.year}>${y}학년도</option>`)}`))}
     ${subs.length ? cf(segBtns("과목", subs.map((s) => [s.name, s.name]), S.subject, (v) => pick(app, paper, both((s) => { s.subject = v; }))))
       : html`<span class="note">이 센터에 쓰는 과목이 없습니다</span>`}
     ${centerWide ? nothing : html`${noLevel ? nothing : lvlSel}
     ${allSchools.length ? cf(schoolSel) : html`<span class="note">등록된 학교가 없습니다</span>`}
     ${cf(segBtns("학년", grades, String(S.grade), (v) => pick(app, paper, both((s) => { s.grade = Number(v); }))))}`}
-    ${noExam ? nothing : cf(segBtns("시험", examOpts, curE, (v) => {
-      if (!v) { pick(app, paper, () => { A.sem = 0; A.period = ""; }); return; }
-      const [s, p] = v.split("-"); pick(app, paper, both((x) => { x.sem = Number(s); x.period = p; }));
-    }))}
     ${scopeSel}` });
 }
