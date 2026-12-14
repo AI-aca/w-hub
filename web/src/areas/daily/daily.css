@@ -23,7 +23,7 @@
 /* 등록 대기의 두 단추: 학생 바로 뒤 칸, 좁은 화면에서는 위아래로(표 상자를 밀지 않아도 보이게) */
 .daily-pact{display:flex;flex-wrap:wrap;gap:var(--sp-1);min-width:96px}
 .daily-pact .btn{white-space:nowrap}
-.daily-empty{text-align:center;color:var(--mute);height:60px}
+.daily-empty{text-align:center;color:var(--mute);height:60px;white-space:normal} /* 입력 표(table.g)는 칸 글을 한 줄로 두지만 빈 안내 글은 상자 폭에서 줄을 바꾼다 — 리눅스 글꼴에서 글 한 줄(320px)이 390 상자보다 넓어 밖으로 밀렸다 */
 .daily-errs{margin-top:var(--sp-2);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);background:var(--bad-soft);color:var(--bad);font-size:var(--fs-m)}
 .daily-errs ul{margin:var(--sp-dense) 0 0;padding-left:var(--sp-4)}
 .daily-paste{width:100%;min-height:120px;border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-dense) var(--sp-2);font-size:var(--fs-m);resize:none}
