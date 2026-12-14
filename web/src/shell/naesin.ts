@@ -1,6 +1,6 @@
 // 내신(위 메뉴): 옛 [성적 › 내신] 과 옛 [분석] 을 한 메뉴로(docs/화면_기준.md 1-2, 계획서 3장).
-// 왼쪽 = 화면 목록 10개, 묶음 둘: [성적](영역 scores_naesin) 성적 입력 · 통계 · 학교별 추이 · 학생별 추이 · 우수자 이미지
-//                                  [기출 분석](영역 analysis) 문항 입력 · 문항 리포트 · 출제 통계 · 기출 시험 목록 · 내신 설정(관리)
+// 왼쪽 = 화면 목록 10개, 묶음 둘 + 아래 칸: [내신 성적](영역 scores_naesin) 성적 입력 · 성적 통계 · 학교별 추이 · 학생별 추이 · 우수자 명단
+//                                  [기출 분석](영역 analysis) 문항 입력 · 문항 리포트 · 출제 통계 · 기출 시험 목록 / 아래 칸 내신 설정(관리)
 // 조건 줄 = 두 묶음이 같이 쓰는 하나: 센터 · 학년도 · 과목 · 학교(학교급 포함) · 학년 · 시험 4개(기록 있는 시험에 점).
 // 고른 값은 주소(?c=&y=&s=&l=&sc=&g=&e=)에 남아 화면을 옮겨도 이어진다. 이번에는 같은 값만 이어 준다(두 묶음 상태를 하나로 합치지 않음).
 // 주소: #/<작업공간>/naesin/<화면 키>. 성적 = input·stats·school·student·honor·log, 기출 분석 = route.ts PAPER_KEYS(qinput…).
@@ -17,7 +17,7 @@ import { loadMarks as loadNMarks, N, savePick as saveN, schoolsOf as nSchools, s
 import { analysisView, PAPER_SCREENS, paperPick } from "../areas/analysis/view";
 import { A, activeSubjects, loadMarks as loadAMarks, schoolsOf as aSchools, yearOptions } from "../areas/analysis/state";
 
-const ICON: Record<string, string> = { input: "pencil", stats: "bars", school: "trend", student: "users", honor: "doc", log: "history",
+const ICON: Record<string, string> = { input: "pencil", stats: "bars", school: "trend", student: "users", honor: "list", log: "history",
   qinput: "pencil", qreport: "doc", qstats: "bars", qlist: "list", qsettings: "gear" };
 const toPaper = Object.fromEntries(Object.entries(PAPER_KEYS).map(([k, v]) => [v, k])) as Record<string, string>;
 const SLOTS: [number, string][] = [[1, "중간"], [1, "기말"], [2, "중간"], [2, "기말"]];
@@ -91,10 +91,12 @@ export function naesinMenu(app: App): View {
 function nav(app: App, scoreOn: boolean, paperOn: boolean, on: string, q: Q): TemplateResult {
   const adm = can(app, "analysis", "admin");
   const item = (key: string, label: string) => ({ href: withQ(href(app.ws, "naesin", key), q), label, icon: ICON[key] ?? "doc", on: key === on });
+  // 묶음 제목은 두 묶음이 다 보일 때만 그려진다(screenNav). 내신 설정(기출 분석 관리)은 바닥에 붙은 아래 칸
+  const paper = paperOn ? PAPER_SCREENS.filter((s) => !s.admin || adm) : [];
   return screenNav([
-    { title: scoreOn && paperOn ? "성적" : undefined, items: scoreOn ? NAESIN_SCREENS.map((s) => item(s.key, s.label)) : [] },
-    { title: scoreOn && paperOn ? "기출 분석" : undefined, items: paperOn ? PAPER_SCREENS.filter((s) => !s.admin || adm).map((s) => item(toPaper[s.key], s.label)) : [] },
-  ], { label: "내신 화면" });
+    { title: "내신 성적", items: scoreOn ? NAESIN_SCREENS.map((s) => item(s.key, s.label)) : [] },
+    { title: "기출 분석", items: paper.filter((s) => s.key !== "settings").map((s) => item(toPaper[s.key], s.label)) },
+  ], { bottom: paper.filter((s) => s.key === "settings").map((s) => item(toPaper[s.key], s.label)), label: "내신 화면" });
 }
 
 /** 고른 뒤: 두 묶음 상태를 같이 바꾸고 주소에 적은 다음 다시 그린다. 기출 분석에서는 저장 안 된 문항 입력이 있으면 먼저 묻는다(B-28) */

@@ -3,15 +3,15 @@
 //   ① 통계: 요약 5칸 글자 · 점수 범위 그래프 값 · 학교·학년별 표 · 담당자별 표(원본 rRenderStats)
 //   ② 학교별 추이: 회차 이름 · 평균/90점 이상 그래프의 선 이름·값·센터 전체 점선 · 회차별 표(rRenderTSchool)
 //   ③ 학생별 추이: 학생 고르기 목록·이름 검색 목록 글자 · 학교 표(회차·점수·색·작은 그래프 좌표·직전 대비 글자·↑↓) · 한 학생 표·그래프 값(rRenderTStudent)
-//   ④ 우수자 이미지: 그림 HTML 구조(태그·class·글자)가 원본 rHonorHtml 과 같음(이름 가림·실명·문구 기본값·두 단)
+//   (④ 우수자 이미지 그림 대조는 그림 만들기를 없애며 뺌, 2026-12-14. 우수자 대상 계산은 tests/server/naesin_calc_test.ts 가 원본 rHonorData 와 견줌)
 // 자료는 원본 키(학교+이름+번호+입학기준연도)와 W-HUB 키(명부 학생 번호)가 같은 사람을 가리키게 만든다(진학·전학으로 갈리는 '일부러 다름'은 따로 시험).
-// 씨앗(seed)은 SEEDS, 건수는 NAESIN_CMP_CASES(기본 씨앗당 150 → 세 씨앗 450 자료 × 네 화면).
+// 씨앗(seed)은 SEEDS, 건수는 NAESIN_CMP_CASES(기본 씨앗당 150 → 세 씨앗 450 자료 × 세 화면).
 // 동점 씨앗(TIE_SEEDS, 검수 L-1): 점수를 동점·반올림 경계 값(84.5·89.5·90.5·99.5·0.5·79.9·80.1·95 등)에서만 뽑고, 한 학생이 같은 점수를 이어 받는 경우
 //   ('직전 대비 →')·학교 14곳(8곳 자르기 동률)·학생 1~3명/20~120명 묶음·담당자 글자 정렬(Kim/kim/ㄱ/1반/10반/2반)을 넣는다.
 import { expect, test } from "@playwright/test";
 import * as O0 from "../server/wnaesin/result_original.js";
 import * as W from "../../web/src/shared/core/naesin_calc";
-import { honorPaper, statsBody } from "../../web/src/areas/scores/naesin/result_view";
+import { statsBody } from "../../web/src/areas/scores/naesin/result_view";
 import { ser, tokens } from "./mock_tokens";
 
 // deno-lint-ignore no-explicit-any
@@ -77,7 +77,7 @@ const setOf = (x: J): string[] => (x.borderDash?.length ? ["dash"] : []);
 
 let compared = 0, sameDiff = 0;
 for (const [seed, tie] of [...SEEDS.map((x) => [x, false] as const), ...TIE_SEEDS.map((x) => [x, true] as const)]) {
-  test(`원본 통계·학교별 추이·학생별 추이·우수자와 차이 0 (${tie ? "동점 " : ""}씨앗 ${seed}, ${CASES}건)`, async () => {
+  test(`원본 통계·학교별 추이·학생별 추이와 차이 0 (${tie ? "동점 " : ""}씨앗 ${seed}, ${CASES}건)`, async () => {
     const r = rng(seed);
     for (let n = 0; n < CASES; n++) {
       const { rows, wrows, pick, int, schools } = make(r, tie);
@@ -156,22 +156,12 @@ for (const [seed, tie] of [...SEEDS.map((x) => [x, false] as const), ...TIE_SEED
         expect([ch.data.labels, ch.data.datasets[0].data, ch.data.datasets[1].data, ch.data.datasets[1].label], `${at} 한 학생 그래프`).toEqual([pv.labels, pv.score, pv.avg, "같은 학교·학년 평균"]);
       }
 
-      // ④ 우수자 이미지(그림 HTML 구조·글자)
-      const cut = pick([90, 100]), on = { 중1: r() < 0.85, 중2: r() < 0.85, 중3: r() < 0.85, 고등: r() < 0.85 };
-      const tx = { t1: r() < 0.3 ? "맨 위 <글>" : "", t2a: r() < 0.3 ? "가운데" : "", t2b: r() < 0.3 ? "우수&상" : "", t3: r() < 0.3 ? "리본" : "" };
-      Object.assign(O.HO, { cut, groups: on, ...tx });
-      for (const real of [false, true]) {
-        const want = tokens(O.rHonorHtml("dark", real));
-        const hv = W.honorView(yW, sem, term, cut, on, real);
-        const got = tokens(ser(honorPaper("dark", W.honorTexts(O.NAME.rn, Y, sem, term, tx), O.NAME.rn, hv.groups, hv.cols, "WREATH"))).map((x) => (x === "<div.cols.one" ? "<div.cols" : x === "<span.s2" ? "<span" : x)); // 한 단 class·긴 학교 이름 작은 글자(일부러 다름 #9)
-        expect(got, `${at} 우수자 ${real ? "실명" : "가림"}`).toEqual(want);
-      }
       compared++;
     }
   });
 }
 
-test("대조 건수", () => { console.log(`[내신 결과 대조] 씨앗 ${SEEDS.join(",")} · 동점 씨앗 ${TIE_SEEDS.join(",")} · 자료 ${compared}건 × 네 화면 · 차이 0 · 직전 대비 → ${sameDiff}칸`); expect(compared).toBe((SEEDS.length + TIE_SEEDS.length) * CASES); expect(sameDiff).toBeGreaterThan(50); });
+test("대조 건수", () => { console.log(`[내신 결과 대조] 씨앗 ${SEEDS.join(",")} · 동점 씨앗 ${TIE_SEEDS.join(",")} · 자료 ${compared}건 × 세 화면 · 차이 0 · 직전 대비 → ${sameDiff}칸`); expect(compared).toBe((SEEDS.length + TIE_SEEDS.length) * CASES); expect(sameDiff).toBeGreaterThan(50); });
 
 test("일부러 다름: 명부 학생 번호로 이음 — 중3 → 고1 진학·전학한 학생도 한 사람(원본은 학교+이름+번호+입학기준연도라 두 사람)", () => {
   const base = { semester: 1, period: "중간", status: "정상", teacher_name: "", achievement: "", rank_grade: "", memo: "", name: "가나", name_no: 0 };
