@@ -3,10 +3,10 @@
   --bg:#f3f6fa; --panel:#fff; --line:#e3e8f0; --line2:#eef2f8; --head:#0e2240; --ink:#2a3344; --ink2:#3a4558; --mute:#4a5466;
   /* 작업공간 A: 남색(주 색·주 단추·위 띠) + 금색(지금 켜진 것·눈에 띄어야 하는 숫자 하나에만 아껴 씀). 흰 바탕 위 금색 글자는 --accent(#8f6410, 대비 5.25:1). 빨강은 오류·휴강·결석 같은 경고에만 */
   --brand:#0e2240; --brand-soft:#eef2f8; --accent:#8f6410; --accent-soft:#fcf0d0;
-  --gold:#f2b632; --gold-soft:#fbebc2; --on-brand:#fff; --on-brand-2:#c8d2e2;
+  --gold:#f2b632; --gold-on-brand:var(--gold); --gold-soft:#fbebc2; --on-brand:#fff; --on-brand-2:#c8d2e2;
   --on-brand-line:color-mix(in srgb,#fff 16%,transparent); --on-brand-raise:color-mix(in srgb,#fff 10%,transparent);
   --brand-grad:#0e2240;
-  /* 주 단추(.btn.pri): 남색 바탕 + 흰 글자, 누르면 한 단계 밝은 남색. 작업공간 B 는 아래 body.yonsei 에서 자기 남색 */
+  /* 주 단추(.btn.pri): 남색 바탕 + 흰 글자, 누르면 한 단계 밝은 남색. 두 작업공간 같은 값 */
   --pri-bg:var(--brand); --pri-bg2:#1a3563; --pri-fg:var(--on-brand);
   /* 상태 색 넷(됨·주의·틀림/위험·알림): 남색·금색 옆에서 튀지 않게 채도를 낮춤. 글자/바탕 대비 — 흰 바탕·옅은 바탕(-soft)·본문 바탕 모두 4.5:1 이상(화면_기준 4-1 표) */
   --ok:#1e7a4c; --ok-soft:#e7f3ec; --ok-line:#bfe0cc; --warn:#9a5a0c; --warn-soft:#fbf0dc; --warn-line:#efd6a8;
@@ -18,7 +18,7 @@
   --edit-bg:#fff8e6; --edit-line:var(--gold); --scrim:color-mix(in srgb,#0e2240 40%,transparent);
   --row:34px;
   /* 포인트 색: 새 색을 늘리지 않고 같은 색의 옅은 단계만. --point 하나로 작업공간마다 바꿀 수 있다 */
-  --brand-deep:#081833; --brand-tint:#f3f6fa; --brand-line:#b9c4d6; --neutral-soft:#eef2f8; --th-plain:var(--th-bg);
+  --brand-deep:#081833; --brand-tint:#f3f6fa; --brand-line:#b9c4d6; --grp-ink:#56698c; --neutral-soft:#eef2f8; --th-plain:var(--th-bg);
   --point:var(--accent); --point-soft:var(--accent-soft);
   --weekly-soft:#f1ebfd; --naesin-soft:#e2f3f1; --cyan:#0e7490; --cyan-soft:#e2f1f7;
   /* 글자 크기 7단계(눈으로 구별 안 되는 13·13.5·14 는 13.5 하나로) */
@@ -41,9 +41,11 @@
   /* 실전특강 평가 그래프(class/charts.ts): 학생 파랑 · 반 평균 청록 · 1지망 안전선 주황 · 이번 기간 칠한 칸(리포트 인쇄에도 같은 색) */
   --cht-stu:#2a78d6; --cht-avg:#1baf7a; --cht-cut:#c4721f; --cht-band:#e8f1fb;
 }
-body.yonsei{ --brand:#1e3a8a; --brand-soft:#e9eefb; --accent:#1e3a8a; --accent-soft:#e9eefb; --brand-grad:#1e3a8a;
-  --brand-deep:#172e6e; --brand-tint:#f4f6fc; --brand-line:#c9d3ee; --point:var(--accent); --point-soft:var(--accent-soft);
-  --pri-bg:#1e3a8a; --pri-bg2:#2a4aa0; --head:#1e3a8a; }
+/* 작업공간 B: 남색 계열(위 띠 바탕·제목·주 단추)은 A 와 같은 값(두 로고의 남색이 같다). 강조 색만 로고 판의 연한 파랑(#2f5aa0)과 그 옅은 바탕으로 바꾼다.
+   켜짐 표시(--gold)도 그 파랑. 남색 위 띠 위의 켜짐 표시는 #2f5aa0 이 남색과 2.34:1 이라 같은 파랑의 밝은 단계(--gold-on-brand #8fb0e6, 7.20:1).
+   :root 에서 var() 로 이어 둔 변수(--point·--edit-line)는 :root 에서 값이 굳으므로 여기서 다시 잇는다 */
+body.yonsei{ --accent:#2f5aa0; --accent-soft:#e8eef8; --gold:#2f5aa0; --gold-soft:#e8eef8; --gold-on-brand:#8fb0e6;
+  --point:var(--accent); --point-soft:var(--accent-soft); --edit-line:var(--gold); }
 *{box-sizing:border-box}
 /* 움직임 줄이기(prefers-reduced-motion): 시간으로 도는 움직임·옮겨 감을 모두 끈다(한곳). 위쪽 메뉴 끝 흐림은 시간이 아니라 밀기 위치로 도는 표시라 뺀다 */
 @media (prefers-reduced-motion:reduce){
@@ -72,7 +74,7 @@ textarea.ta{min-height:34px;max-height:50vh;overflow-y:hidden;line-height:1.7}
 .menu a{display:flex;flex:none;white-space:nowrap;align-items:center;padding:0 var(--sp-3);color:var(--ink2);text-decoration:none;font-weight:600;position:relative}
 .menu a:hover{color:var(--ink)}
 .menu a.on{color:var(--brand)}
-.menu a.on::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:3px;border-radius:var(--r-s) var(--r-s) 0 0;background:var(--gold)}
+.menu a.on::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:3px;border-radius:var(--r-s) var(--r-s) 0 0;background:var(--gold-on-brand)}
 .sp{flex:1}
 .search{display:flex;align-items:center;gap:var(--sp-2);background:var(--bg);border:1px solid var(--line);border-radius:var(--r-m);padding:0 var(--sp-2);height:34px;width:230px;color:var(--mute)}
 .search input{border:0;background:transparent;outline:0;width:100%}
@@ -83,13 +85,13 @@ textarea.ta{min-height:34px;max-height:50vh;overflow-y:hidden;line-height:1.7}
 .me .pop .chip.owner{margin-top:var(--sp-dense)}
 /* 위 띠 = 남색 한 가지 색(덧붙임 6: 기울기·큰 머리 띠는 가져오지 않음). 글자는 흰색·옅은 흰색, 켜진 메뉴만 흰 글자 + 금색 밑줄. 내 계정 창(.pop)은 흰 바탕 그대로 */
 .top{background:var(--brand);border-bottom-color:var(--brand);color:var(--on-brand)}
-.top .logo{color:var(--on-brand)} .top .logo i{background:var(--gold);color:var(--brand)}
+.top .logo{color:var(--on-brand)} .top .logo i{background:var(--gold-on-brand);color:var(--brand)}
 .top .ws{background:var(--on-brand-raise)} .top .ws button{color:var(--on-brand-2)} .top .ws button.on{background:var(--panel);color:var(--brand)}
 .top .menu a{color:var(--on-brand-2)} .top .menu a:hover,.top .menu a.on{color:var(--on-brand)}
 .top .me>button{color:var(--on-brand)} .top .me>button i{background:var(--on-brand-raise);color:var(--on-brand)}
 .top .search{background:var(--on-brand-raise);border-color:var(--on-brand-line);color:var(--on-brand-2)} .top .search input{color:var(--on-brand)}
 .top .jobs{background:transparent;border-color:var(--on-brand-line);color:var(--on-brand)}
-.top .jobs b{background:var(--gold);color:var(--brand)}
+.top .jobs b{background:var(--gold-on-brand);color:var(--brand)}
 @property --mfl{syntax:"<length>";inherits:false;initial-value:0px}
 @property --mfr{syntax:"<length>";inherits:false;initial-value:0px}
 @keyframes menu-fade{0%{--mfl:0px;--mfr:26px}6%{--mfl:26px}94%{--mfr:26px}100%{--mfl:26px;--mfr:0px}}
@@ -645,11 +647,15 @@ button.chip{min-height:24px}
 table.g.st .stc{min-height:24px}
 .note small{font-size:var(--fs-xs)}
 /* 왼쪽 화면 목록(shell/layout.ts screenNav): 내신 10개·실전특강 12개도 1366×768 에서 굴리지 않고 다 보이게 줄 간격을 조금 줄인다.
-   묶음 제목은 항목과 모양이 달라야 한다(화면_기준 3장 2번): 11px 옅은 굵은 글자 · 아이콘 없음 · 누를 수 없음 · 둘째 묶음부터 위에 가는 선과 16px 여백 */
+   묶음은 반쯤 감은 눈으로도 몇 개인지 세어져야 한다(화면_기준 3장 2번): 묶음 사이 선은 센 줄 색(--brand-line)으로 왼쪽 목록 폭 끝까지,
+   선 위 12px·아래 16px(묶음 안 줄 사이 0 보다 분명히 크게), 묶음 이름은 11px 굵은 흐린 남색(--grp-ink, 흰 바탕 5.53:1) · 아이콘 없음 · 누를 수 없음 · 줄 아이콘보다 왼쪽에서 시작.
+   위 칸(고르기·새로 만들기)과 아래 칸(설정·사용 안내)은 센 선 + 옅은 바탕으로 가운데 목록과 떨어져 보인다 */
 .side .s2.tight{padding:var(--sp-1) var(--sp-2) var(--sp-2)}
 .side .s2.tight .item{padding:var(--sp-dense) var(--sp-2)}
-.side .s2.tight .grp{font-size:var(--fs-xs);font-weight:700;letter-spacing:.6px;color:var(--mute);margin:0;padding:var(--sp-4) var(--sp-2) var(--sp-dense);border-top:1px solid var(--line2);cursor:default;user-select:none}
-.side .s2.tight .grp:first-child{border-top:0;padding-top:var(--sp-2)}
+.side .s2.tight .grp{font-size:var(--fs-xs);font-weight:700;letter-spacing:.6px;color:var(--grp-ink);margin:var(--sp-3) calc(var(--sp-2) * -1) 0;padding:var(--sp-4) var(--sp-2) var(--sp-1);border-top:1px solid var(--brand-line);cursor:default;user-select:none}
+.side .s2.tight .grp:first-child{border-top:0;margin-top:0;padding-top:var(--sp-2)}
+.side .s1.mtop{border-bottom:1px solid var(--brand-line);background:var(--bg)}
+.side .snav .s3{border-top:1px solid var(--brand-line);background:var(--bg)}
 /* 조건 줄(docs/화면_기준.md 3-0, shell/layout.ts condBar): 머리 3줄째, 칸들이 한 줄로 놓이고 좁으면 줄이 바뀐다.
    휴대폰(600px 아래)은 고른 값 요약 한 줄 → 누르면 펼친다 */
 .cond{margin-top:var(--sp-2)}
