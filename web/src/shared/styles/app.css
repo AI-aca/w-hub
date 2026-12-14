@@ -561,6 +561,8 @@ table.g.res td.sum{background:var(--brand-tint)}
 .mk-st{font-weight:600;color:var(--point)} .mk-st.bad{color:var(--bad)}
 .mk-set table.t td{padding:4px 6px;vertical-align:middle}
 table.t.mk-band td,table.t.mk-band th{text-align:center}
+/* 보고 표(사람이 읽는 요약 숫자 표: 일일보고의 학생수·요일별·날짜별 표) — 머리와 칸 모두 가운데(화면_기준 4-3, 원장님 2026-12-14). 정렬 단추가 없으므로 손가락 모양도 없음 */
+table.t.rep th,table.t.rep td{text-align:center;cursor:default;font-variant-numeric:tabular-nums}
 table.g.mk.fixed{table-layout:fixed}
 table.g.mk.fixed th,table.g.mk.fixed td{overflow:hidden;text-overflow:ellipsis}
 table.g.full{width:100%}

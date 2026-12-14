@@ -550,10 +550,10 @@ test("작업공간 B 150% 확대(960×600): 입시 화면마다 넘침·겹침 �
   const screens: [string, string, string, Locator][] = [
     [`${S.F1}`, "생기부 채점", "생기부채점", page.getByLabel("점수 근거 카드").locator(".fo-card").nth(3)],
     [`${S.F1}/essay/${S.tF1}`, "자소서 편집창", "자소서", page.locator(".head .tabs a.on", { hasText: "자소서" })],
-    [`${S.F1}/interview/${S.tF1}`, "면접 탭", "면접", page.getByRole("tablist", { name: "예상질문 종류" })],
+    [`${S.F1}/interview/${S.tF1}`, "면접 탭", "면접", page.getByRole("tablist", { name: "예상질문 종류", exact: true })],
     ["mock", "모의면접 일정", "모의면접", page.getByLabel("실제 면접일", { exact: true })],
-    ["materials", "입학요강", "입학요강", page.getByRole("heading", { name: "입학요강" })],
-    ["settings", "입시 설정", "설정", page.getByRole("tablist", { name: "설정 갈래" })],
+    ["materials", "입학요강", "입학요강", page.getByLabel("입학요강 목록", { exact: true }).locator("table.t")], // 화면 제목 h1 "입학요강"과 업로드 카드 h2 "입학요강 업로드 (관리)"가 이름으로 둘 다 잡히고 불러오기 전에도 보인다 → 목록을 다 불러온 뒤에야 그려지는 표
+    ["settings", "입시 설정", "설정", page.getByRole("tablist", { name: "설정 갈래", exact: true })],
     ["guide", "사용 안내", "사용안내", page.locator(".content").getByText("서류 전형").first()],
   ];
   for (const [p, where, name, ready] of screens) {
@@ -561,7 +561,7 @@ test("작업공간 B 150% 확대(960×600): 입시 화면마다 넘침·겹침 �
     await at(where, name, ready);
   }
   await openStu(page, S.LF1);
-  await at("학생 링크 첫 화면", "학생링크", page.getByRole("navigation", { name: "학생 메뉴" }));
+  await at("학생 링크 첫 화면", "학생링크", page.getByRole("navigation", { name: "학생 메뉴", exact: true }));
   await page.setViewportSize({ width: 1360, height: 860 });
 });
 
