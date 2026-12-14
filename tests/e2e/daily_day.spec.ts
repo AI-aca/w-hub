@@ -118,13 +118,12 @@ test("빈 날: 시작 기준값이 없으면 숫자 대신 안내, 줄이 없으
   await widths(page, "빈 날", "empty_day");
   // 390 에서 빈 안내 글이 표 상자 밖(오른쪽)으로 밀려 안 보이면 안 된다 — 글 전체가 표 상자 안
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const td of await page.locator("td.daily-empty").all()) {
-    const [l, r, bl, br] = await td.evaluate((el) => {
-      const rg = document.createRange(); rg.selectNodeContents(el); const t = rg.getBoundingClientRect();
-      const b = el.closest(".tbox")!.getBoundingClientRect(); return [t.left, t.right, b.left, b.right];
-    });
-    expect([l >= bl - 1, r <= br + 1], `빈 안내 글(${Math.round(l)}~${Math.round(r)})이 표 상자(${Math.round(bl)}~${Math.round(br)}) 안`).toEqual([true, true]);
-  }
+  // 너비를 바꾼 직후에는 왼쪽 칸이 접히는 중일 수 있어 자리가 잡힐 때까지 다시 잰다
+  await expect.poll(async () => await page.locator("td.daily-empty").evaluateAll((els) => els.map((el) => {
+    const rg = document.createRange(); rg.selectNodeContents(el); const t = rg.getBoundingClientRect();
+    const b = el.closest(".tbox")!.getBoundingClientRect();
+    return t.left >= b.left - 1 && t.right <= b.right + 1 ? "안" : `빈 안내 글(${Math.round(t.left)}~${Math.round(t.right)})이 표 상자(${Math.round(b.left)}~${Math.round(b.right)}) 밖`;
+  })), { message: "390 에서 빈 안내 글이 표 상자 안" }).toEqual(["안", "안"]);
   await page.setViewportSize({ width: 1360, height: 860 });
   // 날짜 옮기기: ▶ 는 하루 뒤, 주소에 남음
   await page.getByRole("button", { name: "다음 날" }).click();
@@ -374,6 +373,10 @@ test("끊겨 보관 중인 새 줄: 날짜를 옮기려 하면 묻고, 갔다 �
   await page.route(API, (r) => (down && r.request().postDataJSON()?.action === "dailyEntrySave" ? r.abort() : r.continue()));
   await page.locator(".head").getByRole("button", { name: "+ 1줄" }).click();
   await cell(page, 1, "유형").selectOption("regular");
+  // 새 줄을 칸 차례대로 넣는 중(이름 전)은 오류가 아니다: 머리에 빨간 '저장 안 됨' 없이 그 줄 아래 회색 안내만(확인 검수 #138 낮음)
+  await expect(page.getByTestId("daily-wait")).toHaveText("1째 줄은 학생 이름을 넣으면 저장됩니다.");
+  await expect(page.getByTestId("daily-wait")).toHaveClass(/soft/);
+  await expect(page.locator(".savest.bad")).toHaveCount(0);
   await cell(page, 1, "학생").fill("가상끊김01");
   await cell(page, 1, "학생").press("Tab");
   await expect(page.locator(".daily-lock.bad")).toContainText("저장하지 못한 줄 1개");

@@ -36,3 +36,4 @@ table.g.daily-g td.act .chip{margin-right:4px}
 table.g.daily-g tr.draft td{background:var(--info-soft)}
 /* 칸이 비어 아직 저장하지 않은 줄 바로 아래 까닭 한 줄 */
 table.g.daily-g td.daily-wait{height:auto;padding:6px 10px;white-space:normal;background:var(--bad-soft);color:var(--bad);font-size:12.5px;font-weight:600;text-align:left}
+table.g.daily-g td.daily-wait.soft{background:var(--neutral-soft);color:var(--ink2);font-weight:500}

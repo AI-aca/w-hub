@@ -10,7 +10,7 @@ import { saveState } from "../../shared/ui/save_state";
 import { ask, errMsg, hm, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import {
-  COURSE_KO, curE, curX, D, entryMissing, type EntryOut, type EntryVals, type ERow, type ExpOut, type ExpVals, guard, loadDay, TYPE_KO, valsOf, waitingE, waitingX, type XRow,
+  COURSE_KO, curE, curX, D, entryMissing, type EntryOut, type EntryVals, type ERow, type ExpOut, type ExpVals, guard, loadDay, stuckE, stuckX, TYPE_KO, valsOf, waitingE, waitingX, type XRow,
 } from "./state";
 
 // ---- 충돌 창 ----
@@ -133,10 +133,11 @@ export function unsavedHere(): number {
   return D.rows.filter((r) => r.day === D.day && (waitingE(r) || Q.has(`e:${r.key}`))).length
     + D.exps.filter((r) => r.day === D.day && (waitingX(r) || Q.has(`x:${r.key}`))).length;
 }
-/** 머리 오른쪽 저장 표시. 칸이 비어 기다리는 줄이 있으면 '저장됨'이 아니라 '저장 안 됨'(까닭은 그 줄 아래).
+/** 머리 오른쪽 저장 표시. 저장된 줄을 고쳤는데 칸이 비어 못 보냈으면 '저장됨'이 아니라 '저장 안 됨'(까닭은 그 줄 아래).
+ *  새 줄을 넣는 중(이름·유형을 아직 안 넣음)은 오류가 아니므로 머리는 그대로, 그 줄 아래 회색 안내만.
  *  지난 날을 고쳤으면 옆에 '이 날 뒤의 학생수가 함께 바뀝니다'(화면이 고친 날이 오늘보다 앞일 때) */
 export function saveView(app: App): ReturnType<typeof saveState> | ReturnType<typeof html> {
-  const wait = D.rows.filter(waitingE).length + D.exps.filter(waitingX).length;
+  const wait = D.rows.filter(stuckE).length + D.exps.filter(stuckX).length;
   const st = UI.pend ? "saving" : Q.size || UI.failed || wait ? "failed" : UI.saved ? "saved" : "";
   const detail = st === "saving" ? "" : Q.size || UI.failed ? UI.saved : wait ? `칸이 비어 아직 저장하지 않은 줄 ${wait}개 — 그 날 그 줄 아래 안내를 보세요` : UI.saved;
   const s = saveState(st, { detail, retry: Q.size ? () => void retryNow(app) : undefined });
