@@ -11,7 +11,8 @@ import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
 import { foreignColumns, scoreForeign, type ForeignRecord } from "../../supabase/functions/api/lib/admission_foreign.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 
-const JWKS_PORT = Number(Deno.env.get("WHUB_TEST_JWKS_PORT") ?? 8096), STORE_PORT = Number(Deno.env.get("WHUB_TEST_STORE_PORT") ?? 8097);
+import { testPort } from "../local/ports.mjs";
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8096), STORE_PORT = testPort("WHUB_TEST_STORE_PORT", 8097);
 const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
 Deno.env.set("SUPABASE_DB_URL", DB_URL);
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
