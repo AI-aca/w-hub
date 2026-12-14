@@ -121,7 +121,9 @@ select jsonb_build_object(
   'materials', (select jsonb_build_object('in', count(*), 'bytes', coalesce(sum((q.x->>'size')::bigint), 0), 'no_school', count(*) filter (where q.x->>'school' = ''),
     'name_latin', count(*) filter (where (q.x->>'name_latin')::boolean)) from ${ROWS("obj")} q join res s on s.t = 'obj' and s.id = q.x->>'id' and s.oc = 'in'),
   'score', jsonb_build_object('scored', (select count(*) from ${ROWS("basis")} q where (x->>'scored')::boolean),
-    'alert', (select count(*) from ${ROWS("basis")} q where (x->>'alert')::boolean), 'differs', (select count(*) from ${ROWS("basis")} q where (x->>'score_differs')::boolean)),
+    'alert', (select count(*) from ${ROWS("basis")} q where (x->>'alert')::boolean), 'differs', (select count(*) from ${ROWS("basis")} q where (x->>'score_differs')::boolean),
+    'missing', (select jsonb_build_object('by_details', count(*) filter (where x->>'missing_by' = 'details'), 'by_details_missing', count(*) filter (where x->>'missing_by' = 'details' and (x->>'missing')::boolean),
+      'by_report', count(*) filter (where x->>'missing_by' = 'report'), 'by_report_missing', count(*) filter (where x->>'missing_by' = 'report' and (x->>'missing')::boolean)) from ${ROWS("basis")} q)),
   'broken', ${BROKEN},
   'match', ${MATCH_PLAN("st")},
   'review', coalesce((select jsonb_agg(v order by v->>'kind', v->>'reason', v->>'old_id') from (

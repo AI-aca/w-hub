@@ -14,9 +14,13 @@ import { D, type FileRow, type Job, loadDiag, loadStudent, type Stage, STAGE_KO,
 
 const MAX = 18 * 1024 * 1024;
 let uploading = false;
+/** 작업공간 B 같은 파일 다시 AI 채점 확인 창(제목·글·단추) — 파일 줄 [다시 AI 채점](foreign_record.ts)과 멈춘 작업 [다시 시작]이 같이 쓴다 */
+export const FO_REDO_ASK = ["다시 AI 채점", "이 생기부 파일은 이미 채점했습니다. 다시 채점하면 AI 요금이 한 번 더 들고, 새 채점이 이력에 하나 더 남습니다(이전 채점은 그대로). 다시 채점할까요?", "다시 채점"] as const;
 addEventListener("beforeunload", (e) => { if (uploading && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
 
 export function uploadCard(app: App, sid: string): TemplateResult {
+  // 작업공간 B(외고·국제고, 7-D): 학기 고르기 없음(서버가 '생기부 전체'로 둠) · 올리면 글자로 바꾸기까지 · 채점은 파일 줄의 [AI 자동 채점](관리)
+  if (app.ws === "yonsei") return foUploadCard(app, sid);
   const u = D.up, admin = can(app, "admission", "admin");
   return html`<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)" aria-label="생기부 업로드">
     <div class="form" style="grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))">
@@ -39,15 +43,32 @@ export function uploadCard(app: App, sid: string): TemplateResult {
   </div>`;
 }
 
-/** 올리기: 확인 → 올릴 주소 → 저장소에 바로 올림 → 등록(서버가 작업 시작) */
-async function run(app: App, sid: string, diagnose: boolean): Promise<void> {
+function foUploadCard(app: App, sid: string): TemplateResult {
   const u = D.up;
+  // 카드 본문 맨 위에 열리므로 윗줄 대신 아랫줄로 파일 표와 나눈다(카드 머리 밑줄과 겹쳐 보이지 않게, 검수 참고)
+  return html`<div style="padding-bottom:12px;border-bottom:1px solid var(--line)" aria-label="생기부 업로드">
+    <div class="fld"><span>생기부 PDF (3학년 1학기까지의 성적·출결이 들어간 최종 생기부)</span>
+      <div>${filePick({ name: "생기부 PDF", accept: "application/pdf,.pdf", disabled: !!u.busy, label: u.file ? "다른 파일 고르기" : "PDF 고르기",
+        hint: u.file ? `${u.file.name} (${(u.file.size / 1024 / 1024).toFixed(1)}MB)` : "18MB까지", onFiles: (fs) => { u.file = fs[0]; u.err = ""; app.redraw(); } })}</div></div>
+    ${u.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${u.err}</div>` : nothing}
+    ${u.busy ? html`<div class="note" role="status" style="margin-top:8px">${u.busy}</div>` : nothing}
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+      <button class="btn" ?disabled=${!!u.busy} @click=${() => run(app, sid, false)}>업로드</button>
+      <button class="btn" ?disabled=${!!u.busy} @click=${() => { Object.assign(u, { open: false, stage: "", file: null, err: "" }); app.redraw(); }}>닫기</button>
+    </div>
+    <p class="note" style="margin:8px 0 0">업로드하면 글자로 바꾸기까지 합니다(1~2분). 채점은 관리 권한이 있는 선생님이 [AI 자동 채점]으로 합니다. 파일을 업로드하는 동안에는 창을 닫지 마세요.</p>
+  </div>`;
+}
+
+/** 올리기: 확인 → 올릴 주소 → 저장소에 바로 올림 → 등록(서버가 작업 시작). 작업공간 B 는 학기 없이(서버가 '생기부 전체') */
+async function run(app: App, sid: string, diagnose: boolean): Promise<void> {
+  const u = D.up, fo = app.ws === "yonsei";
   u.err = "";
-  if (!u.stage) { u.err = "업데이트할 학기를 고르세요."; app.redraw(); return; }
+  if (!fo && !u.stage) { u.err = "업데이트할 학기를 고르세요."; app.redraw(); return; }
   if (!u.file) { u.err = "PDF 파일을 고르세요."; app.redraw(); return; }
   if (u.file.size > MAX) { u.err = "파일이 18MB를 넘습니다."; app.redraw(); return; }
   if (!/\.pdf$/i.test(u.file.name) && u.file.type !== "application/pdf") { u.err = "PDF 파일만 올릴 수 있습니다."; app.redraw(); return; }
-  const stage = u.stage, file = u.file;
+  const stage = fo ? "ALL" : u.stage, file = u.file;
   u.busy = "원본 업로드 중…"; uploading = true; app.redraw();
   try {
     const p = await api<{ path: string; url: string }>("admUploadUrl", { student_id: sid, stage, size: file.size, diagnose });
@@ -95,7 +116,8 @@ export function watchJob(app: App, id: string): void {
       if (j.status === "done") toast(j.message, "ok"); else toast(j.error || j.message, "bad");
       await loadStudent(app, sid);
       const did = Number(j.result?.diagnosis_id ?? 0);
-      if (did) await loadDiag(app, did);
+      // 작업공간 B 의 AI 자동 채점 결과는 [생기부 채점] 화면이 새로 읽는다(foreign_basis.ts) — 400점 진단 요약은 없음
+      if (did && j.kind !== "record_fo") await loadDiag(app, did);
       app.redraw();
       return false;
     }
@@ -106,11 +128,13 @@ export function watchJob(app: App, id: string): void {
   app.redraw();
 }
 
-/** 멈춘 작업을 다시 시작할 수 있는지(진단·조언 다시 만들기 = 관리, 글자로 바꾸기만 = 입력) */
+/** 진단 작업(작업공간 A 400점 진단 · 작업공간 B AI 자동 채점) — 다시 시작은 관리만 */
+const isDiag = (j: Job) => j.kind === "record_diag" || j.kind === "record_fo";
+/** 멈춘 작업을 다시 시작할 수 있는지(진단·AI 채점·조언 다시 만들기 = 관리, 글자로 바꾸기만 = 입력) */
 function restartable(app: App, j: Job): boolean {
   if (j.kind === "record_advice") return !!Number(j.result?.diagnosis_id ?? 0) && !!D.data?.ai && can(app, "admission", "admin");
   const fid = Number(j.result?.record_file_id ?? 0);
-  return !!fid && !!D.data?.ai && can(app, "admission", j.kind === "record_diag" ? "admin" : "editor");
+  return !!fid && !!D.data?.ai && can(app, "admission", isDiag(j) ? "admin" : "editor");
 }
 async function restart(app: App, j: Job): Promise<void> {
   try {
@@ -121,7 +145,7 @@ async function restart(app: App, j: Job): Promise<void> {
       return;
     }
     // 글자 바꾸기만 하던 작업: 멈춘 뒤에 글자가 이미 저장돼 있으면 할 일이 없다(재검수 낮음 2) — 새로 읽어 보고 쉬운 말로 알린다
-    if (j.kind !== "record_diag" && D.id) {
+    if (!isDiag(j) && D.id) {
       await loadStudent(app, D.id);
       if (D.data?.files.find((f) => f.id === Number(j.result?.record_file_id))?.has_text) {
         toast("이 파일은 이미 글자로 바꿔 두었습니다. 다시 시작하지 않아도 됩니다.", "ok");
@@ -129,7 +153,16 @@ async function restart(app: App, j: Job): Promise<void> {
         return;
       }
     }
-    const r = await api<{ job_id: string }>("admDiagStart", { record_file_id: Number(j.result?.record_file_id), diagnose: j.kind === "record_diag" });
+    // 작업공간 B AI 자동 채점: 이 파일로 이미 채점한 것이 있으면(다시 AI 채점이 멈춘 경우) [다시 AI 채점]과 같은 확인 뒤 redo(검수 L-1)
+    let redo = false;
+    if (j.kind === "record_fo" && D.id) {
+      await loadStudent(app, D.id);
+      if ((D.data?.files.find((f) => f.id === Number(j.result?.record_file_id))?.diagnosed ?? 0) > 0) {
+        if (!await ask(...FO_REDO_ASK)) return;
+        redo = true;
+      }
+    }
+    const r = await api<{ job_id: string }>("admDiagStart", { record_file_id: Number(j.result?.record_file_id), diagnose: isDiag(j), ...(redo ? { redo: true } : {}) });
     toast("다시 시작했습니다.", "ok");
     watchJob(app, r.job_id);
   } catch (e) { toast(errMsg(e), "bad"); }

@@ -3,13 +3,14 @@
 //   - 채점 결과(record_basis): 옛 총점 칸은 '158.8 점 (A-B-미정-A) 🚨' 같은 표시 글이라 숫자로 바꾸지 않는다(E-21).
 //     근거 JSON(score_details_json)을 W-HUB 160점 계산(admission_foreign.ts scoreForeign·foreignColumns)으로 다시 계산해 total·tb_string·alert 를 채우고,
 //     옛 표시 글(점수·🚨)과 다르면 표시(score_differs — 목록, 고치지 않음). 근거가 비었거나 깨졌으면 점수 칸을 비운다(채점 안 함과 같음, 목록).
+//     성적 누락(missing_terms)도 근거 JSON 으로 새 AI 채점과 같은 함수(missingTerms)로 다시 구하고, 근거가 없는 줄만 옛 보고서의 원본 경고 글로 정한다(missing_by).
 //   - 공통과제 설정(settings 'common_assignments'): 학년도별 과제 묶음 JSON — 새 형식 [{year, questions:[{label, content}]}] · 옛 단일형 [{year, content}](과제 이름 '공통과제').
 //   - 공통과제 학생 답(common_assignments_answers.answer_text): 과제 이름 → 답 JSON, 아니면 옛 단일 글(그 학년도 첫 과제의 답 — 원본 openAssignmentPractice 와 같음). 빈 답은 옮기지 않음.
 //   - 모의면접 날짜·칸·학교: W-HUB 제약(0023)보다 넓은 옛 값은 자르지 않고 그 줄을 넣지 않음(bad 까닭 — 목록).
 //   - 입학요강 파일(옛 저장소 school_materials, 7-C-2): 보이는 이름은 과학고와 같은 함수(matNameOf — ENC_ 풀기·공통 낱말)로, 종류는 옛 화면의 입학요강 거르기 낱말(matKindOf),
 //     학교는 코드에 학교 이름을 적지 않고 옛 설정 'schools' 의 학교 이름으로 찾는다(W-HUB 서버 admMatList 와 같은 matSchoolOf). 영문이 남은 이름은 표시(name_latin — 옮긴 뒤 W-HUB 에서 고침).
 // 모양이 깨진 값은 던지지 않고 표시를 단다(옮기기가 목록으로 낸다). 칸을 자르지 않는다.
-import { foreignColumns, scoreForeign } from "../../../supabase/functions/api/lib/admission_foreign.ts";
+import { foreignColumns, missingTerms, scoreForeign } from "../../../supabase/functions/api/lib/admission_foreign.ts";
 import { matSchoolOf } from "../../../supabase/functions/api/lib/admission_sci.ts";
 import { detailsOf, interviewOf, matKindOf, matNameOf, resultOf, schoolsOf, statusOf } from "./sci_derive.ts";
 
@@ -37,14 +38,19 @@ export function shownOf(raw: unknown): { total: number | null; alert: boolean } 
   const s = str(raw), m = s.match(/-?\d+(?:\.\d+)?/);
   return { total: m ? Number(m[0]) : null, alert: s.includes("🚨") };
 }
-/** 채점 근거 JSON → W-HUB 160점 칸. 근거가 비었거나 깨졌으면 점수 없음(scored = false) */
-export function basisOf(detailsRaw: unknown, shownRaw: unknown) {
+/** 옛 보고서 머리의 성적 누락 경고 글(원본 backend_logic.js 651줄) */
+export const OLD_MISSING_WARN = "생기부에 성적이 누락된 학기가 감지되어";
+/** 채점 근거 JSON → W-HUB 160점 칸. 근거가 비었거나 깨졌으면 점수 없음(scored = false).
+ *  성적 누락(missing_terms, PR #132 검수 L-A): 근거가 있으면 새 AI 채점과 같은 함수(missingTerms)로 다시 계산(missing_by 'details'),
+ *  근거가 없거나 깨졌으면 옛 보고서에 원본 경고 글이 있는지로(missing_by 'report') */
+export function basisOf(detailsRaw: unknown, shownRaw: unknown, reportRaw?: unknown) {
   const d = detailsOf(detailsRaw);
   const empty = !d.details || typeof d.details !== "object" || Array.isArray(d.details) || Object.keys(d.details as Row).length === 0;
   const c = d.bad || empty ? null : foreignColumns(scoreForeign(d.details as Row));
   const shown = shownOf(shownRaw);
   return { details: d.details, details_bad: d.bad, scored: !!c, total: c ? c.total : null, tb_string: c ? c.tb_string : "", alert: c ? c.alert : false,
-    score_differs: !!c && str(shownRaw).trim() !== "" && (shown.total !== c.total || shown.alert !== c.alert) };
+    score_differs: !!c && str(shownRaw).trim() !== "" && (shown.total !== c.total || shown.alert !== c.alert),
+    missing: c ? missingTerms(d.details) : str(reportRaw).includes(OLD_MISSING_WARN), missing_by: c ? "details" : "report" };
 }
 
 export interface Asg { year: number; label: string; content: string; sort: number }
@@ -136,7 +142,7 @@ export function deriveYsie(rows: Row[]): void {
     } else if (t === "iq") Object.assign(r, interviewOf(r));
     else if (t === "basis") {
       const st = stu.get(str(r.link));
-      Object.assign(r, basisOf(r.details_raw, r.total_raw), { target_differs: !!st && str(st.target) !== str(r.target) });
+      Object.assign(r, basisOf(r.details_raw, r.total_raw, r.report), { target_differs: !!st && str(st.target) !== str(r.target) });
     } else if (t === "set" && r.key === "schools") {
       const s = schoolsOf(r.value);
       Object.assign(r, { schools: s.schools, schools_bad: s.bad });
