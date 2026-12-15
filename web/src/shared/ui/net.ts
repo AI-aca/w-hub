@@ -22,6 +22,8 @@ import { after, inLoop, toast } from "./ui";
  *  (목록 파일 전체를 공개 묶음에 싣지 않게 — #161 확인 검수 N5). vite 밖(노드에서 바로 부른 시험)에서는 빈 목록 = 모두 저장으로 본다 */
 declare const __WHUB_READS__: string[] | undefined;
 const READS: ReadonlySet<string> = new Set(typeof __WHUB_READS__ === "undefined" ? [] : __WHUB_READS__);
+/** 읽기 동작인지(api.ts 가 같은 요청 합치기에서 '저장이 끝났는지'를 셀 때 쓴다) */
+export const isReadAction = (action: string): boolean => READS.has(action);
 
 /** 화면 안 그 자리의 실패 표시(목록·표·탭이 자료를 못 받았을 때) — 무엇이 안 됐는지 + 까닭 한 줄 + [다시 시도](그 자리만 다시 부름). 실패 띠와 같은 모양.
  *  old = 앞 자료를 그대로 보이는 중(그 위에 놓을 때) */

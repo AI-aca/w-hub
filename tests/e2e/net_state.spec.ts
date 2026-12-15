@@ -234,6 +234,27 @@ test("N2 오래 걸린 저장이 200 '충돌 — 저장 안 함'으로 끝나면
   await expect(page.locator("#toasts .toast").filter({ hasText: "기다리던 저장이 끝났습니다" })).toHaveCount(0);
 });
 
+// 같은 읽기 합치기(api.ts)는 저장이 끝난 뒤에 부른 읽기를 그 전에 시작한 읽기에 합치지 않는다 — 그 답은 저장을 담지 못한다
+// (CI 4ac2f2d weekly_c 흔들림: 1지망·2지망을 잇달아 고르면 2지망 저장 뒤의 다시 읽기가 1지망 뒤에 시작한 읽기에 합쳐져 판단에 2지망이 빠짐)
+test("저장이 끝난 뒤의 다시 읽기는 저장 전에 시작한 같은 읽기에 합치지 않음(서버에 따로 감)", async ({ page }) => {
+  test.setTimeout(60_000);
+  const h = await open(page);
+  const { sel, next } = await hopeSel(page);
+  const sel2 = page.locator("main select[aria-label='2지망']:not([disabled])").first();
+  const cur2 = await sel2.inputValue();
+  const next2 = (await sel2.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean))).find((v) => v !== cur2)!;
+  const reads = () => h.count.evalClass ?? 0, saves = () => h.count.hopeSave ?? 0;
+  const r0 = reads(), s0 = saves();
+  h.delay.evalClass = 3000; // 1지망 저장 뒤의 다시 읽기가 끝나기 전에 2지망을 저장한다
+  await sel.selectOption(next);
+  await expect.poll(saves).toBe(s0 + 1);
+  await expect.poll(reads, { timeout: 5000 }).toBe(r0 + 1);
+  await sel2.selectOption(next2);
+  await expect.poll(saves).toBe(s0 + 2);
+  await expect.poll(reads, { timeout: 5000, message: "2지망 저장 뒤의 다시 읽기가 서버에 따로 감" }).toBe(r0 + 2);
+  delete h.delay.evalClass;
+});
+
 test("N3 넓은 화면 가운데 창: 저장 안내·실패 띠가 머리 줄 바로 아래, 창 내용 첫 줄을 가리지 않음", async ({ page }) => {
   test.setTimeout(90_000);
   const h = await open(page);
@@ -419,6 +440,9 @@ test("N4 학생 링크 읽기([연습하기])가 8초 넘음: 읽기 안내 + [�
   // 띠가 없을 수도 있다(그만두기는 띠를 띄우지 않음) — 없는 것을 not.toContainText 로 보면 '찾지 못함'으로 실패한다(CI 869f453). 그 글의 띠가 0개인지로 본다
   await expect(page.locator("#net .net-band").filter({ hasText: "저장됐는지" }), "읽기를 그만둔 것은 '저장됐는지 알 수 없습니다'가 아님").toHaveCount(0);
   await expect(page.locator("#toasts .toast").filter({ hasText: "기다리던 저장이 끝났습니다" })).toHaveCount(0);
+  // 그만둔 읽기는 연습 창 그 자리에 까닭을 보인다(stuiq.ts open — Q.err). [연습하기]는 첫 화면에 있으므로 [← 닫기]로 돌아간다
+  await expect(page.locator("main.stu-main [role=alert]")).toBeVisible();
+  await page.locator("main.stu-main").getByRole("button", { name: "← 닫기" }).click();
   // ② [다시 시도]: 같은 주소를 다시 불러옴(학생 링크 첫 화면을 다시 받음)
   await practice();
   await expect(long).toContainText("서버 응답을 기다리는 중", { timeout: 10_000 });
