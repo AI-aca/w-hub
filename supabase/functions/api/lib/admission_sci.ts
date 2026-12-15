@@ -65,11 +65,15 @@ export type MatKind = keyof typeof MAT_KIND_KO;
  *  '인천진산과고'가 '인천과고'보다 먼저 맞도록 긴 이름부터. 못 찾으면 ''
  *  schools = 작업공간 B(외고·국제고)의 학교 목록 — 코드에 학교 이름을 적지 않고 DB(admission.essay_schools)에서 읽어 넘긴다(서버 admMatList 가 보냄).
  *  주면 그 이름(띄어쓰기 뺀 것)이 파일 이름에 든 것 중 긴 이름부터 찾는다(과학고 줄임 규칙은 쓰지 않음). */
-export function matSchoolOf(fileName: string, schools?: readonly string[]): string {
-  if (schools) {
+export function matSchoolOf(fileName: string, schools?: readonly string[], gifted?: readonly string[]): string {
+  const byName = (list: readonly string[]) => {
     const n = String(fileName ?? "").replace(/\s+/g, "");
-    return [...schools].filter((s) => s.trim()).sort((a, b) => b.length - a.length).find((s) => n.includes(s.replace(/\s+/g, ""))) ?? "";
-  }
+    return [...list].filter((s) => s.trim()).sort((a, b) => b.length - a.length).find((s) => n.includes(s.replace(/\s+/g, ""))) ?? "";
+  };
+  if (schools) return byName(schools);
+  // 작업공간 A 영재학교(gifted — 서버 admMatList 가 학생 입시 정보에서 읽어 보냄): 온 이름 그대로 먼저 찾고, 없으면 과학고 줄임 규칙
+  const g = gifted?.length ? byName(gifted) : "";
+  if (g) return g;
   const n = String(fileName ?? "").replace(/\s+/g, "").replace(/과학고등학교|과학고/g, "과고");
   return [...MAT_SCHOOLS].sort((a, b) => b.length - a.length).find((s) => n.includes(s)) ?? "";
 }

@@ -135,7 +135,7 @@ test("월별: 세 덩어리(전월 말일 · 당월 변화 · 당월) · 숫자 
   await expect(page.getByLabel("1째 줄 학생", { exact: true })).toHaveValue("가상학생07");
 });
 
-test("엑셀로 내보내기: 한 파일에 총계·날짜별·모든 줄·비용 지출 — 파일을 열어 화면 숫자와 같음", async ({ page }) => {
+test("엑셀로 내보내기: 한 파일에 총계·날짜별·모든 줄·비용 지출 — 파일을 열어 화면 숫자와 같음", async ({ page, request }) => {
   await openAs(page, "dr-vw@test.kr", url("month", WEEK));
   const [dl] = await Promise.all([page.waitForEvent("download"), page.locator(".head").getByRole("button", { name: "엑셀로 내보내기" }).click()]);
   expect(dl.suggestedFilename()).toBe("월별 보고_2026-03.xlsx");
@@ -148,9 +148,25 @@ test("엑셀로 내보내기: 한 파일에 총계·날짜별·모든 줄·비�
   expect(row(total, "계", 0), "학생수 계: 전월 말일 · 신규 및 재등록 · 퇴원 및 휴원 · 계 · 당월").toEqual(["계", 115, 4, 3, 1, 116]);
   expect(row(total, "진단비")).toEqual(["진단비", 20000]);
   expect(row(total, "계", 1), "수강료 가감액 계").toEqual(["계", 670000, 370000, 300000]);
-  expect(sheets[1].rows.length, "날짜별: 머리 + 7일").toBe(8);
-  expect(sheets[2].rows.length, "모든 줄: 머리 + 10줄").toBe(11);
-  expect(trim(sheets[2].rows[0])).toEqual(["날짜", "구분", "유형", "학생", "학교", "학년", "학급", "금액", "기록"]);
+  // 날짜별: 머리 · 손으로 센 한 줄(03-09: 전일 116 · 신규 및 재등록 2 · 퇴원 및 휴원 1 · 당일 117) · 모든 줄이 화면 날짜별 표와 칸마다 같음(칸이 밀리면 잡힘)
+  const byDay = sheets[1].rows;
+  expect(trim(byDay[0])).toEqual(["날짜", "요일", "전일 학생수", "신규 및 재등록", "퇴원 및 휴원", "당일 학생수", "진단", "진단비", "가등록", "비용 지출", "기준값"]);
+  expect(byDay.length, "날짜별: 머리 + 7일").toBe(8);
+  expect(row(byDay, MON)).toEqual([MON, "월", 116, 2, 1, 117, 0, 0, 0, 0]);
+  expect(row(byDay, "2026-03-12")).toEqual(["2026-03-12", "목", 116, 0, 0, 116, 0, 0, 0, 50000]);
+  const screen = (await tbl(page, "날짜별").locator("tbody tr").evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll("td")].map((td) => (td as HTMLElement).innerText.trim())))).slice(0, -1);
+  const n = (v: string | number | boolean) => (typeof v === "number" ? v.toLocaleString() : String(v));
+  expect(byDay.slice(1).map((r) => [String(r[0]).slice(5), ...[2, 3, 4, 5, 6, 8, 9].map((i) => n(r[i]))]), "날짜별 시트 = 화면 날짜별 표(날짜·전일·신규 및 재등록·퇴원 및 휴원·당일·진단·가등록·비용 지출)")
+    .toEqual(screen.map((c) => [c[0].slice(0, 5), ...c.slice(1)]));
+  // 모든 줄: 머리 · 손으로 적은 한 줄 · 모든 줄이 서버 응답과 칸마다 같음
+  const all = sheets[2].rows;
+  expect(trim(all[0])).toEqual(["날짜", "구분", "유형", "학생", "학교", "학년", "학급", "금액", "기록"]);
+  expect(all.length, "모든 줄: 머리 + 10줄").toBe(11);
+  expect(trim(all.find((r) => r[3] === "가상학생02")!)).toEqual([MON, "신규", "정규", "가상학생02", "가상중", 2, "", 200000]);
+  const m = await call(request, "dailyMonth", { day: WEEK }, S.vw);
+  const KO: J = { new: "신규", re: "재등록", quit: "퇴원", pause: "휴원", diag: "진단", pre: "가등록" }, CO: J = { regular: "정규", special: "특강", separate: "별도" };
+  expect(all.slice(1), "모든 줄 시트 = 서버 줄(날짜·구분·유형·학생·학교·학년·학급·금액·기록)")
+    .toEqual(m.rows.map((e: J) => [e.day, KO[e.type], e.course ? CO[e.course] : "", e.student_name, e.school_name, e.grade ?? "", e.class_name, e.amount ?? "", e.memo]));
   expect(sheets[3].rows.map(trim)).toEqual([["날짜", "구분", "금액", "내용"], ["2026-03-12", "법인카드", 50000, "가상 비품"]]);
 });
 
@@ -197,4 +213,30 @@ test("달 넘김: 말일에서 ◀ 는 앞 달 말일 · 시작 기준값이 든
   await expect(page.getByRole("button", { name: "다음 달" })).toBeDisabled();
   await expect(page.getByRole("button", { name: "다음 달" })).toHaveAttribute("title", "다음 달은 아직 오지 않았습니다");
   await widthsCheck(page, "이번 달(빈 달)", "month_empty", shot);
+});
+
+test("작업공간을 바꾸면 앞 작업공간의 주·달 숫자를 곧바로 비움 — 새 응답이 오기 전에도 보이지 않음(PR #144 검수 낮음 1)", async ({ page }) => {
+  // 이 시험 DB 에서만 다른 작업공간(weiz)에도 일일보고를 켠다(기준값 없음 → 숫자 대신 안내)
+  sql(`insert into core.workspace_areas (workspace_id, area, name, sort, ready, uses_centers) values ('weiz', 'daily', '일일보고서', 8, true, false) on conflict (workspace_id, area) do update set ready = true`);
+  await openAs(page, "owner@test.kr", url("day", WEEK));
+  for (const scr of ["week", "month"] as const) {
+    const done = scr === "week" ? "주 끝 학생수" : "당월 학생수";
+    await page.goto(url(scr, WEEK));
+    await expect(page.getByRole("table", { name: done, exact: true }), `${scr}: 이 작업공간 숫자`).toBeVisible(); // 숫자는 앞 시험들이 더한 줄에 따라 다름
+    // 다른 작업공간의 주·달 응답을 붙잡아 둔다(늦게 오는 응답)
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    await page.route("**/*", async (r) => {
+      const b = r.request().postData() ?? "";
+      if (/"action":"daily(Week|Month)"/.test(b) && b.includes('"ws":"weiz"')) await gate;
+      await r.fallback();
+    });
+    await page.goto(`/#/weiz/daily/${scr}?d=${WEEK}`);
+    await expect(page.locator(".loading"), `${scr}: 응답 전에는 불러오는 중`).toBeVisible();
+    await expect(page.getByRole("table", { name: done, exact: true }), `${scr}: 앞 작업공간 숫자가 보이면 안 됨`).toHaveCount(0);
+    release();
+    await expect(page.getByText("시작 기준값이 아직 없습니다.", { exact: false })).toBeVisible();
+    await page.unroute("**/*");
+  }
+  sql(`update core.workspace_areas set ready = false where workspace_id = 'weiz' and area = 'daily'`);
 });

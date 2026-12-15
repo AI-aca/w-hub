@@ -104,7 +104,6 @@ for (const seed of SEEDS) {
       O.R.yearRows = o; O.R.sem = sem; O.R.term = per; O.HO.cut = cut; O.HO.groups = on;
       const want = O.rHonorData(), got = W.honorGroups(rows, sem, per, cut, on);
       deepStrictEqual(got.map(([k, v]) => [k, v.map(orig)]), want, `씨앗 ${seed} ${n} 우수자`);
-      deepStrictEqual(W.honorCols(got).map((c) => c.map(([k, v]) => [k, v.length])), O.honorCols(want).map((c: [string, unknown[]][]) => c.map(([k, v]) => [k, v.length])));
       compared++;
     }
   });

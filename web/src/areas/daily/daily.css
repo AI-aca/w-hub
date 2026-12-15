@@ -1,44 +1,61 @@
 /* 일일보고 화면 모양(이 영역만). 보고 표의 가운데 정렬은 공용 app.css 의 table.t.rep 하나(화면_기준 4-3) — 여기서 따로 칠하지 않는다. */
-.daily .card{margin-bottom:14px}
-.daily-date{display:inline-flex;align-items:center;gap:6px;flex-wrap:nowrap}
+.daily .card{margin-bottom:var(--sp-3)}
+.daily-date{display:inline-flex;align-items:center;gap:var(--sp-dense);flex-wrap:nowrap}
 .daily-date .sel{width:auto}
-.daily-wd{font-size:13px;color:var(--ink2);white-space:nowrap}
+.daily-wd{font-size:var(--fs-m);color:var(--ink2);white-space:nowrap}
 /* 학생수: 세 덩어리를 한 줄에, 좁으면 아래로 */
-.daily-rep{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
+.daily-rep{display:flex;flex-wrap:wrap;gap:var(--sp-3);align-items:flex-start}
 .daily-rep>.tbox{flex:1 1 180px;min-width:0}
 .daily-rep>.tbox:nth-child(2){flex:2 1 300px}
 .daily table.t.rep tr.sum td{font-weight:700;background:var(--th-plain)}
 /* 주별·월별: 조건 줄의 보는 기간 · 요일별 표의 묶음 줄 · 숫자 카드 · 구분 거르기 갈래 */
-.daily-period{font-size:13px;color:var(--ink2);white-space:nowrap;margin-left:4px}
-.daily table.t.rep tr.grp td{background:var(--neutral-soft);color:var(--ink2);font-weight:700;font-size:12px}
-.daily .kpis{margin:0 0 14px}
-.daily-seg{flex-wrap:wrap;margin:0 0 10px;max-width:560px}
-.daily-sum{margin-top:12px;font-size:13.5px;color:var(--ink2)}
-.daily-msg{padding:14px 12px;border-radius:8px;background:var(--warn-soft);color:var(--warn);font-size:13.5px}
-.daily-lock{margin:0 0 14px;padding:10px 12px;border-radius:8px;background:var(--warn-soft);color:var(--warn);font-size:13px}
+.daily-period{font-size:var(--fs-m);color:var(--ink2);white-space:nowrap;margin-left:var(--sp-1)}
+.daily table.t.rep tr.grp td{background:var(--neutral-soft);color:var(--ink2);font-weight:700;font-size:var(--fs-s)}
+.daily .kpis{margin:0 0 var(--sp-3)}
+.daily-seg{flex-wrap:wrap;margin:0 0 var(--sp-2);max-width:560px}
+.daily-sum{margin-top:var(--sp-3);font-size:var(--fs-m);color:var(--ink2)}
+.daily-msg{padding:var(--sp-3) var(--sp-3);border-radius:var(--r-m);background:var(--warn-soft);color:var(--warn);font-size:var(--fs-m)}
+.daily-lock{margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);background:var(--warn-soft);color:var(--warn);font-size:var(--fs-m)}
 .daily-lock.bad{background:var(--bad-soft);color:var(--bad)}
-.daily-undo{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px;padding:8px 12px;border-radius:8px;background:var(--info-soft);color:var(--info);font-size:13px}
-.daily-why{margin:0 0 10px;color:var(--warn)}
-.daily-past{margin-left:8px;color:var(--warn);font-weight:600;white-space:nowrap}
+.daily-undo{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:wrap;margin:0 0 var(--sp-2);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);background:var(--info-soft);color:var(--info);font-size:var(--fs-m)}
+.daily-why{margin:0 0 var(--sp-2);color:var(--warn)}
+.daily-past{margin-left:var(--sp-2);color:var(--warn);font-weight:600;white-space:nowrap}
 /* 등록 대기의 두 단추: 학생 바로 뒤 칸, 좁은 화면에서는 위아래로(표 상자를 밀지 않아도 보이게) */
-.daily-pact{display:flex;flex-wrap:wrap;gap:4px;min-width:96px}
+.daily-pact{display:flex;flex-wrap:wrap;gap:var(--sp-1);min-width:96px}
 .daily-pact .btn{white-space:nowrap}
-.daily-empty{text-align:center;color:var(--mute);height:60px}
-.daily-errs{margin-top:10px;padding:10px 12px;border-radius:8px;background:var(--bad-soft);color:var(--bad);font-size:13px}
-.daily-errs ul{margin:6px 0 0;padding-left:18px}
-.daily-paste{width:100%;min-height:120px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;resize:none}
+.daily-empty{text-align:center;color:var(--mute);height:60px;white-space:normal} /* 입력 표(table.g)는 칸 글을 한 줄로 두지만 빈 안내 글은 상자 폭에서 줄을 바꾼다 — 리눅스 글꼴에서 글 한 줄(320px)이 390 상자보다 넓어 밖으로 밀렸다 */
+.daily-errs{margin-top:var(--sp-2);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);background:var(--bad-soft);color:var(--bad);font-size:var(--fs-m)}
+.daily-errs ul{margin:var(--sp-dense) 0 0;padding-left:var(--sp-4)}
+.daily-paste{width:100%;min-height:120px;border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-dense) var(--sp-2);font-size:var(--fs-m);resize:none}
 /* 입력 표: 글 칸은 왼쪽, 꼭 넣어야 할 빈칸은 눈에 띄게 */
 table.g.daily-g td.inp{width:auto}
 /* 좁은 화면에서 칸을 짓누르지 않고 표 상자 안에서 옆으로 굴린다(칸 너비 합). 줄이 없는 날은 빈 안내가 화면 안에 보이게 걸지 않음 */
 table.g.daily-ent{min-width:1060px}
 table.g.daily-exp{min-width:540px}
+/* 줄이 없는 날: 표를 상자 폭에 고정(칸 머리 9개 낱말 합이 390 상자보다 넓어 표가 밀리고 빈 안내 글이 상자 밖 가운데로 갔다 — 글꼴이 다른 컴퓨터에서도 같게). 머리 글 안쪽 여백만 줄인다(낱말은 꺾지 않음) */
+table.g.daily-g:not(.daily-ent,.daily-exp){table-layout:fixed}
+table.g.daily-g:not(.daily-ent,.daily-exp) th{padding:0 var(--sp-hair)}
 table.g.daily-g td.inp.need{background:var(--warn-soft)}
 table.g.daily-g td.inp.need input::placeholder{color:var(--bad);font-weight:700;opacity:1}
 table.g.daily-g td.inp.need select{color:var(--bad);font-weight:700}
 table.g.daily-g td.inp input:disabled,table.g.daily-g td.inp select:disabled{color:var(--ink2);opacity:1;cursor:default}
 table.g.daily-g td.act{display:table-cell}
-table.g.daily-g td.act .chip{margin-right:4px}
+table.g.daily-g td.act .chip{margin-right:var(--sp-1)}
 table.g.daily-g tr.draft td{background:var(--info-soft)}
 /* 칸이 비어 아직 저장하지 않은 줄 바로 아래 까닭 한 줄 */
-table.g.daily-g td.daily-wait{height:auto;padding:6px 10px;white-space:normal;background:var(--bad-soft);color:var(--bad);font-size:12.5px;font-weight:600;text-align:left}
-table.g.daily-g td.daily-wait.soft{background:var(--neutral-soft);color:var(--ink2);font-weight:500}
+table.g.daily-g td.daily-wait{height:auto;padding:var(--sp-dense) var(--sp-2);white-space:normal;background:var(--bad-soft);color:var(--bad);font-size:var(--fs-s);font-weight:600;text-align:left}
+table.g.daily-g td.daily-wait.soft{background:var(--neutral-soft);color:var(--ink2);font-weight:600}
+/* 일별 보고 '그날 줄' 위 유형 안내 글(일일보고 설정에서 적음, 줄바꿈 그대로) */
+.daily-typehelp{margin:var(--sp-2) var(--sp-3);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);background:var(--info-soft);color:var(--ink2);font-size:var(--fs-s);line-height:1.7;white-space:pre-line}
+/* 일일보고 설정: 기준값 표 · 비용 구분 표 · 진단비 칸 */
+table.g.daily-base{min-width:980px;width:100%}
+.daily-methw{max-width:420px}
+.daily-methw table.g{width:100%}
+table.g.daily-g td.num{text-align:center}
+table.g.daily-g td.inp.num input{text-align:center}
+.daily-fee{display:inline-flex;align-items:center;gap:var(--sp-dense);font-size:var(--fs-m);color:var(--ink2)}
+.daily-fee input{width:140px}
+.daily-ferr{color:var(--bad);font-size:var(--fs-s);font-weight:600}
+.daily-addm{align-self:flex-start;margin-top:var(--sp-2)}
+.daily-form .note{font-weight:400}
+@media (max-width:767px){.daily-form{grid-template-columns:minmax(0,1fr)}}

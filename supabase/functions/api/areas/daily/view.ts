@@ -8,7 +8,7 @@ import { type AreaAccess, ROLE_RANK } from "../../lib/perm.ts";
 import { fail, numIn, numOpt } from "../../lib/util.ts";
 import { monthOf, type Report, weekday, weekOf } from "../../lib/daily_calc.ts";
 import {
-  AREA, calcFor, COURSE_KO, dayIn, ENTRY_COLS, entryOut, EXP_COLS, FIELD_KO, isClosed, monthIn, settingsOf, textIn, todayKst, TYPE_KO,
+  AREA, calcFor, COURSE_KO, dayIn, ENTRY_COLS, entryOut, EXP_COLS, FIELD_KO, isClosed, laterClosed, monthIn, settingsOf, textIn, todayKst, TYPE_KO,
 } from "../../lib/daily_data.ts";
 
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
@@ -50,18 +50,18 @@ async function pendingOf(tx: Tx, ws: string) {
 const likeOf = (s: string) => s.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
 
 export default [
-  /** 하루 보기: { day? (없으면 오늘) } → 하루 보고 + 그날 줄·비용(지운 것 따로) + 등록 대기 + 마감 여부 + 내 권한 + 설정(진단비·비용 구분·유형 안내) */
+  /** 하루 보기: { day? (없으면 오늘) } → 하루 보고 + 그날 줄·비용(지운 것 따로) + 등록 대기 + 마감 여부(later_closed = 뒤에 마감한 달, 있으면 고칠 수 없음) + 내 권한 + 설정(진단비·비용 구분·유형 안내) */
   defineAction({
     name: "dailyDay", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body, access }) => {
       const day = body.day == null || body.day === "" ? todayKst() : dayIn(body.day);
       const { calc, first } = await calcFor(tx, ws, day, day);
-      const closed = await isClosed(tx, ws, day);
+      const closed = await isClosed(tx, ws, day), later = await laterClosed(tx, ws, day);
       const can = canOf(access), today = todayKst();
       const st = await settingsOf(tx, ws);
       return {
-        ok: true, day, today, weekday_ko: WD[weekday(day)], report: calc.day(day), ...startInfo(first, day), closed,
-        can: { ...can, edit: can.edit && !closed && day <= today, future: day > today },
+        ok: true, day, today, weekday_ko: WD[weekday(day)], report: calc.day(day), ...startInfo(first, day), closed, later_closed: later,
+        can: { ...can, edit: can.edit && !closed && !later.length && day <= today, future: day > today },
         rows: await entriesOf(tx, ws, day, day, false), expenses: await expensesOf(tx, ws, day, day, false),
         deleted_rows: await entriesOf(tx, ws, day, day, true), deleted_expenses: await expensesOf(tx, ws, day, day, true),
         pending: await pendingOf(tx, ws),
@@ -83,7 +83,7 @@ export default [
   }),
 
   /** 달 보기: { day, group?: all|in|out|diag|pre } → 그 달 보고(수강료 가감액 feeIn·feeOut·feeNet 유형별) + 기록 있는 날(또는 보정한 날)
-   *  + 그 달 줄(구분 거르기) + 구분별 줄 수 + 비용 줄 + 마감 여부 */
+   *  + 그 달 줄(구분 거르기) + 구분별 줄 수 + 비용 줄 + 마감 여부 + 뒤에 마감한 달(later_closed) */
   defineAction({
     name: "dailyMonth", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body, access }) => {
@@ -100,7 +100,7 @@ export default [
         ok: true, day, month: m.from, from: m.from, to: m.to, today: todayKst(), report, ...startInfo(first, m.from),
         days: days.filter((d) => d.hasRecords || d.baselineDays.length).map(dayRow),
         group, rows: await entriesOf(tx, ws, m.from, m.to, false, group), group_counts: { all: n("in") + n("out") + n("diag") + n("pre"), in: n("in"), out: n("out"), diag: n("diag"), pre: n("pre") },
-        expenses: await expensesOf(tx, ws, m.from, m.to, false), closed: await isClosed(tx, ws, m.from), can: canOf(access),
+        expenses: await expensesOf(tx, ws, m.from, m.to, false), closed: await isClosed(tx, ws, m.from), later_closed: await laterClosed(tx, ws, m.from), can: canOf(access),
       };
     },
   }),
@@ -126,7 +126,7 @@ export default [
     },
   }),
 
-  /** 바뀐 내역: { day? | month?, before?(이 번호보다 앞 기록), limit?(1~100, 기본 50) } → rows(새것부터), next(다음 쪽 before 값 또는 null).
+  /** 바뀐 내역: { day? | month? | setup?: true(기준값·달 마감·설정만), before?(이 번호보다 앞 기록), limit?(1~100, 기본 50) } → rows(새것부터), next(다음 쪽 before 값 또는 null).
    *  날짜·달을 주면 그 날·달의 줄·비용·기준값·마감 기록, 안 주면 설정 기록까지 전부. */
   defineAction({
     name: "dailyLog", who: { area: AREA, need: "viewer" },
@@ -135,6 +135,7 @@ export default [
       if (limit > 100) fail("한 번에 100개까지입니다.");
       const before = numOpt(body.before, "넘김 기준");
       let from: string | null = null, to: string | null = null;
+      const setup = body.setup === true; // 일일보고 설정 화면: 기준값·달 마감·설정만(날짜를 따지지 않음)
       if (body.day != null && body.day !== "") from = to = dayIn(body.day);
       else if (body.month != null && body.month !== "") { const m = monthOf(monthIn(body.month)); from = m.from; to = m.to; }
       const rows = await tx`select l.id::int as id, l.at, l.target, l.ref_id::int as ref_id, l.day::text as day, l.field, l.kind, l.before, l.after,
@@ -144,6 +145,7 @@ export default [
                               left join daily.expenses x on l.target = 'expense' and x.id = l.ref_id and x.workspace_id = ${ws}
                             where l.workspace_id = ${ws} and ${before == null ? tx`true` : tx`l.id < ${before}`}
                               and ${from == null ? tx`true` : tx`l.day >= ${from}::date and l.day <= ${to}::date`}
+                              and ${setup ? tx`l.target in ('baseline', 'close', 'settings')` : tx`true`}
                             order by l.id desc limit ${limit}`;
       const KIND = { add: "넣음", edit: "고침", delete: "지움", restore: "되살림", undo: "되돌림", close: "마감", open: "마감 풀기", import: "옛 자료 옮김" } as Record<string, string>;
       const TARGET = { entry: "줄", expense: "비용", baseline: "기준값", close: "달 마감", settings: "설정" } as Record<string, string>;
@@ -151,7 +153,7 @@ export default [
         ok: true,
         rows: rows.map((r) => ({
           ...r, kind_ko: KIND[r.kind] ?? r.kind, target_ko: TARGET[r.target] ?? r.target, field_ko: FIELD_KO[r.field] ?? r.field,
-          label: r.target === "entry" ? r.entry_name ?? "" : r.target === "expense" ? r.expense_method ?? "" : "",
+          label: r.target === "entry" ? r.entry_name ?? "" : r.target === "expense" ? r.expense_method ?? "" : r.target === "baseline" ? r.day ?? "" : r.target === "close" ? (r.day ?? "").slice(0, 7) : "",
           before_ko: r.field === "type" ? TYPE_KO[r.before as keyof typeof TYPE_KO] ?? "" : r.field === "course" ? COURSE_KO[r.before as keyof typeof COURSE_KO] ?? "" : null,
           after_ko: r.field === "type" ? TYPE_KO[r.after as keyof typeof TYPE_KO] ?? "" : r.field === "course" ? COURSE_KO[r.after as keyof typeof COURSE_KO] ?? "" : null,
         })),

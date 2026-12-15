@@ -1,0 +1,228 @@
+// 일일보고 › 일일보고 설정(관리). 옛 시트에서 손으로 고치던 값을 여기서 고친다(설계 3-3 · 대조표 D-0).
+// 카드 셋: ① 학생수 기준값(시작 기준값 + 학생수 보정) ② 일별 보고 입력 도움(진단비 기본 금액 · 비용 구분 목록 · 유형 안내 글) ③ 마감한 달.
+// 조건 줄 없음(볼 것을 고르는 화면이 아님 — 화면_기준 2장 '조건이 없는 화면은 조건 줄을 두지 않는다'). 자료·저장은 setup.ts.
+import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
+import { href, withQ } from "../../shared/core/route";
+import { gridMove, inputGrid } from "../../shared/ui/grid";
+import { saveState } from "../../shared/ui/save_state";
+import { type Col, table, type TableState } from "../../shared/ui/table";
+import { grow } from "../../shared/ui/textbox";
+import { ask, dtcell, errMsg, nw, openDialog, toast, ymd } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import { head } from "../../shell/layout";
+import { monthTitle } from "./export";
+import { openLog } from "./log";
+import { closedWhy } from "./period";
+import { addBase, affected, type Base, type Closed, closedMonths, countAt, countsKo, deleteBase, DV, editBase, loadSetup, openClosed, saveSetting, ST, setupRetry, type SetupResp } from "./setup";
+import type { Counts } from "./state";
+
+const C3 = [["regular", "정규"], ["special", "특강"], ["separate", "별도"]] as const;
+const num = (s: string): number | null => { const t = s.replace(/[,\s원명]/g, ""); return t === "" ? null : /^\d+$/.test(t) ? Number(t) : NaN; };
+const val = (k: string, saved: string) => live(DV.get(k) ?? saved);
+const keep = (k: string) => (e: Event) => { DV.set(k, (e.target as HTMLInputElement).value); };
+/** 비용 구분 새 줄(아직 이름을 넣지 않음) */
+const NEWM: { k: number }[] = [];
+let nk = 0;
+/** 마감한 달 목록 정렬(공용 목록 표). 처음은 최근 달부터 */
+const CSORT: TableState = { sort: "month", desc: true };
+
+// ---- ① 학생수 기준값 ----
+function baseRow(app: App, b: Base, i: number): TemplateResult {
+  const k = (f: string) => `b:${b.id}:${f}`;
+  /** 마감한 달이거나 그 뒤에 마감한 달이 있으면 잠금(서버도 거절) — 까닭은 표 위에 */
+  const lock = closedWhy(b.day, closedMonths());
+  const mv = (c: number) => (e: KeyboardEvent) => gridMove(e, 300 + i, c);
+  const undo = (f: string) => { DV.delete(k(f)); app.redraw(); };
+  const numCell = (f: "regular" | "special" | "separate", lab: string, c: number) => html`<td class="inp num"><input inputmode="numeric" aria-label=${`${ymd(b.day)} 기준값 ${lab}`}
+    data-gr=${300 + i} data-gc=${c} @keydown=${mv(c)} ?disabled=${!!lock} title=${lock} .value=${val(k(f), String(b[f]))} @input=${keep(k(f))}
+    @change=${(e: Event) => {
+      const n = num((e.target as HTMLInputElement).value);
+      if (n == null || Number.isNaN(n) || n > 9999) { toast(`${lab} 학생수는 0부터 9999까지 정수로 넣으세요.`, "bad"); return undo(f); }
+      void editBase(app, b, { [f]: n }, [k(f)]);
+    }}></td>`;
+  return html`<tr data-testid="daily-base-row">
+    <td>${b.first ? html`<span class="chip info">시작 기준값</span>` : html`<span class="chip">학생수 보정</span>`}</td>
+    <td class="inp"><input type="date" aria-label=${`${b.first ? "시작 기준값" : "학생수 보정"} 날짜`} max=${ST.data!.today} data-gr=${300 + i} data-gc=${1} @keydown=${mv(1)} ?disabled=${!!lock} title=${lock}
+      .value=${val(k("day"), b.day)} @input=${keep(k("day"))}
+      @change=${(e: Event) => {
+        const d = (e.target as HTMLInputElement).value;
+        if (!d) { toast("날짜를 넣으세요.", "bad"); return undo("day"); }
+        void editBase(app, b, { day: d }, [k("day")]);
+      }}></td>
+    ${C3.map(([f, l], c) => numCell(f, l, c + 2))}
+    <td class="num"><b>${b.total.toLocaleString()}</b></td>
+    <td class="inp"><input aria-label=${`${ymd(b.day)} 기준값 까닭`} maxlength="200" placeholder="예: 출석부로 다시 셈" data-gr=${300 + i} data-gc=${5} @keydown=${mv(5)} ?disabled=${!!lock} title=${lock}
+      .value=${val(k("memo"), b.memo)} @input=${keep(k("memo"))}
+      @change=${(e: Event) => void editBase(app, b, { memo: (e.target as HTMLInputElement).value }, [k("memo")])}></td>
+    <td>${nw(b.updated_by_name || "-")}</td>
+    <td class="act">${b.first ? html`<span class="note" title="시작 기준값은 지울 수 없습니다(날짜·숫자는 고칠 수 있음)">-</span>`
+      : html`<button class="btn sm bad" aria-label=${`${ymd(b.day)} 학생수 보정 삭제`} ?disabled=${!!lock} title=${lock} @click=${() => void deleteBase(app, b)}>삭제</button>`}</td>
+  </tr>`;
+}
+
+function baseCard(app: App, s: SetupResp): TemplateResult {
+  const bs = s.baselines;
+  const cm = closedMonths();
+  const locked = bs.filter((b) => closedWhy(b.day, cm));
+  const whys = [...new Set(locked.map((b) => closedWhy(b.day, cm)))];
+  return html`<div class="card" data-testid="daily-base"><div class="ch"><h3>학생수 기준값</h3>
+      <span class="note">그 날 마감 뒤 인원 · 맨 위가 시작 기준값, 그 아래는 학생수 보정(그 날부터 새 기준)</span></div>
+    <div class="cb">${locked.length ? html`<div class="daily-lock" role="note" data-testid="daily-base-locked">${locked.map((b) => ymd(b.day)).join(" · ")} 기준값은 지금 고칠 수 없습니다. ${whys.join(" ")}</div>` : nothing}
+      ${bs.length ? html`${inputGrid({
+      label: "학생수 기준값", cls: "daily-g daily-base",
+      cols: html`<colgroup><col style="width:110px"><col style="width:150px"><col style="width:84px"><col style="width:84px"><col style="width:84px"><col style="width:70px"><col style="min-width:200px"><col style="width:110px"><col style="width:84px"></colgroup>`,
+      head: html`<tr><th>구분</th><th>날짜</th><th>정규</th><th>특강</th><th>별도</th><th>계</th><th>까닭</th><th>고친 분</th><th>삭제</th></tr>`,
+      body: html`${bs.map((b, i) => baseRow(app, b, i))}`,
+    })}<div class="note" style="margin-top:8px">날짜·숫자를 고치면 그 날부터 다음 기준값 전날까지의 일별·주별·월별 학생수가 함께 바뀌므로, 저장하기 전에 그 기간을 보여 묻습니다.
+      넣은 줄은 바뀌지 않습니다. 마감한 달과 그보다 앞 날짜는(학생수를 이어 세므로 마감한 달 숫자가 바뀜) 마감을 먼저 풀어야 고칠 수 있습니다.</div>`
+      : html`<div class="daily-msg" role="note" data-testid="daily-base-none">시작 기준값이 아직 없습니다. 위의 <b>시작 기준값 넣기</b>를 누르고, 시작하는 날 마감 뒤의 정규·특강·별도 인원을 넣으세요.
+        그 뒤의 학생수는 일별 보고에 넣은 줄로 저절로 셉니다.</div>`}</div></div>`;
+}
+
+/** 새 기준값 창(등록 창 — 넣기 단추로 한 번에). 날짜를 고르면 그 날 끝 학생수를 지금 자료로 세어 보여 주고 칸에 미리 넣는다 */
+export function baseDialog(app: App): void {
+  const s = ST.data!, first = !s.baselines.length;
+  const f = { day: s.today, n: { regular: "", special: "", separate: "" } as Record<string, string>, memo: "", now: undefined as Counts | null | undefined, err: "", busy: false };
+  let seq = 0;
+  const look = async (redraw: () => void) => {
+    if (first || !f.day) return;
+    const my = ++seq; f.now = undefined; redraw();
+    try { const c = await countAt(f.day); if (my !== seq) return; f.now = c; if (c) for (const [k] of C3) f.n[k] = String(c[k]); } catch (e) { if (my === seq) { f.now = null; f.err = errMsg(e); } }
+    redraw();
+  };
+  const dlg = openDialog(first ? "시작 기준값 넣기" : "학생수 보정 넣기", (close, redraw) => {
+    const v = C3.map(([k]) => num(f.n[k]));
+    const ok3 = v.every((n) => n != null && !Number.isNaN(n) && n <= 9999);
+    const total = ok3 ? (v as number[]).reduce((a, b) => a + b, 0) : null;
+    const dup = s.baselines.some((b) => b.day === f.day);
+    const lock = f.day ? closedWhy(f.day, closedMonths()) : "";
+    const diff = f.now && total != null ? total - f.now.total : null;
+    const submit = async () => {
+      f.err = dup ? `${ymd(f.day)} 기준값이 이미 있습니다. 목록에서 그 줄을 고치세요.` : lock ? lock : !f.day ? "날짜를 넣으세요." : f.day > s.today ? "오늘보다 뒤 날은 넣을 수 없습니다." : !ok3 ? "정규·특강·별도 학생수를 0부터 9999까지 정수로 모두 넣으세요." : "";
+      if (f.err) return redraw();
+      f.busy = true; redraw();
+      const [regular, special, separate] = v as number[];
+      try { if (await addBase(app, { day: f.day, regular, special, separate, memo: f.memo.trim() })) return close(); } finally { f.busy = false; }
+      f.err = "넣지 못했습니다. 위 알림을 확인하세요."; redraw();
+    };
+    return html`<div class="db" style="max-width:560px" data-testid="daily-base-dlg">
+      <p class="note" style="margin:0 0 12px">${first ? "시작하는 날 마감 뒤 인원(그 날 넣은 줄까지 반영한 학생수, 아침 인원이 아님)을 넣습니다. 그 뒤 날의 학생수는 일별 보고에 넣은 줄로 저절로 셉니다. 이 날보다 앞 날에는 학생수가 나오지 않습니다."
+        : "출석부 등으로 센 실제 학생수가 다를 때 그 날 마감 뒤 인원(그 날 넣은 줄까지 반영한 학생수, 아침 인원이 아님)을 넣습니다. 그 날부터 새 기준이 되고, 일별 보고에 ‘맞춤’으로 보입니다."}</p>
+      <div class="form">
+        <label class="fld full"><span>날짜(그 날 끝)</span><input type="date" max=${s.today} .value=${live(f.day)} @change=${(e: Event) => { f.day = (e.target as HTMLInputElement).value; f.err = ""; void look(redraw); }}></label>
+        ${C3.map(([k, l]) => html`<label class="fld"><span>${l}</span><input inputmode="numeric" aria-label=${`${l} 학생수`} .value=${live(f.n[k])} @input=${(e: Event) => { f.n[k] = (e.target as HTMLInputElement).value; redraw(); }}></label>`)}
+        <label class="fld"><span>까닭(고른 것)</span><input maxlength="200" placeholder=${first ? "예: 시작" : "예: 출석부로 다시 셈"} .value=${live(f.memo)} @input=${(e: Event) => { f.memo = (e.target as HTMLInputElement).value; }}></label>
+      </div>
+      ${first ? nothing : html`<div class="daily-sum" data-testid="daily-base-now">${f.now === undefined ? "이 날 끝 학생수를 세는 중…" : f.now === null ? "이 날은 시작 기준값보다 앞이라 지금 센 학생수가 없습니다."
+        : html`지금 센 이 날 끝 학생수: <b>${countsKo(f.now)}</b>`}</div>
+        ${f.now && total != null && !lock ? html`<div class="daily-lock" role="note" data-testid="daily-base-effect">넣으면 ${affected(f.day)}의 학생수가 ${diff === 0 ? "그대로입니다(숫자가 같음)" : `계 ${Math.abs(diff!)}명 ${diff! > 0 ? "늘어납니다" : "줄어듭니다"}`}. 넣은 줄은 그대로입니다.</div>` : nothing}`}
+      ${dup ? html`<div class="daily-errs" role="alert">${ymd(f.day)} 기준값이 이미 있습니다. 목록에서 그 줄을 고치세요.</div>`
+        : lock ? html`<div class="daily-errs" role="alert" data-testid="daily-base-dlg-lock">${lock}</div>` : f.err ? html`<div class="daily-errs" role="alert">${f.err}</div>` : nothing}
+    </div>
+    <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${f.busy || dup || !!lock} @click=${() => void submit()}>넣기</button></div>`;
+  });
+  void look(dlg.redraw);
+}
+
+// ---- ② 일별 보고 입력 도움 ----
+function methodsBox(app: App, ms: string[]): TemplateResult {
+  /** 목록 고침은 이름으로 적어 두고 보낼 때의 목록에 얹는다(내 앞 저장을 덮지 않게 — PR #147 검수 낮음 2) */
+  const saveList = (op: (cur: string[]) => string[], dk: string) => void saveSetting(app, "expense_methods", (c) => op(c.expense_methods), dk);
+  const rename = (i: number, raw: string) => {
+    const t = raw.trim(), k = `m:${i}`;
+    if (!t) { DV.delete(k); toast("이름을 비우려면 ‘빼기’를 누르세요.", "bad"); return app.redraw(); }
+    if (ms.some((m, j) => j !== i && m === t)) { DV.delete(k); toast(`‘${t}’은(는) 이미 목록에 있습니다.`, "bad"); return app.redraw(); }
+    const old = ms[i];
+    if (t !== old) saveList((cur) => cur.map((m) => (m === old ? t : m)), k);
+  };
+  const move = (i: number, d: -1 | 1) => {
+    const x = ms[i], y = ms[i + d];
+    saveList((cur) => { const a = [...cur], p = a.indexOf(x), q = a.indexOf(y); if (p >= 0 && q >= 0) [a[p], a[q]] = [a[q], a[p]]; return a; }, "m:move");
+  };
+  const remove = async (i: number) => {
+    if (await ask("비용 구분 빼기", `‘${ms[i]}’을(를) 비용 구분 목록에서 뺍니다. 이미 넣은 비용 줄의 구분은 그대로 남습니다(그 줄을 고칠 때도 그대로 고를 수 있음). 뺄까요?`, "빼기")) { const x = ms[i]; saveList((cur) => cur.filter((m) => m !== x), "m:del"); }
+  };
+  const mv = (r: number) => (e: KeyboardEvent) => gridMove(e, 400 + r, 0);
+  return html`<div class="daily-methw">${inputGrid({
+    label: "비용 구분 목록", cls: "daily-g daily-meth",
+    head: html`<tr><th>구분 이름</th><th>순서·빼기</th></tr>`,
+    body: html`
+    ${ms.map((m, i) => html`<tr><td class="inp"><input aria-label=${`비용 구분 ${i + 1}`} maxlength="20" data-gr=${400 + i} data-gc="0" @keydown=${mv(i)} .value=${val(`m:${i}`, m)} @input=${keep(`m:${i}`)}
+        @change=${(e: Event) => rename(i, (e.target as HTMLInputElement).value)}></td>
+      <td class="act"><button class="btn sm" aria-label=${`${m} 위로`} ?disabled=${i === 0} @click=${() => move(i, -1)}>↑</button><button class="btn sm" aria-label=${`${m} 아래로`} ?disabled=${i === ms.length - 1} @click=${() => move(i, 1)}>↓</button><button class="btn sm bad" aria-label=${`${m} 빼기`} ?disabled=${ms.length < 2} title=${ms.length < 2 ? "하나는 있어야 합니다" : ""} @click=${() => void remove(i)}>빼기</button></td></tr>`)}
+    ${NEWM.map((n, j) => html`<tr class="draft"><td class="inp"><input aria-label="새 비용 구분" maxlength="20" placeholder="이름을 넣으면 저장" data-gr=${400 + ms.length + j} data-gc="0" @keydown=${mv(ms.length + j)}
+        @change=${(e: Event) => {
+          const t = (e.target as HTMLInputElement).value.trim();
+          if (!t) return;
+          if (ms.includes(t)) { toast(`‘${t}’은(는) 이미 목록에 있습니다.`, "bad"); return; }
+          NEWM.splice(NEWM.indexOf(n), 1);
+          saveList((cur) => (cur.includes(t) ? cur : [...cur, t]), "m:new");
+        }}></td><td class="act"><button class="btn sm" @click=${() => { NEWM.splice(NEWM.indexOf(n), 1); app.redraw(); }}>빼기</button></td></tr>`)}`,
+  })}</div>
+    <button class="btn sm daily-addm" ?disabled=${ms.length + NEWM.length >= 20} @click=${() => { NEWM.push({ k: ++nk }); app.redraw(); }}>+ 구분 더하기</button>`;
+}
+
+function helpCard(app: App, s: SetupResp): TemplateResult {
+  const st = s.settings;
+  const feeRaw = DV.get("diag_fee"), feeBad = feeRaw != null && (num(feeRaw) == null || Number.isNaN(num(feeRaw)!) || num(feeRaw)! > 1_000_000);
+  const help = DV.get("type_help") ?? st.type_help;
+  return html`<div class="card" data-testid="daily-helpset"><div class="ch"><h3>일별 보고 입력 도움</h3><span class="note">앞으로 넣는 줄에만 쓰입니다 · 이미 넣은 줄의 금액·구분은 바뀌지 않습니다</span></div>
+    <div class="cb"><div class="form daily-form">
+      <div class="fld"><span>진단비 기본 금액</span>
+        <span class="daily-fee"><input inputmode="numeric" aria-label="진단비 기본 금액" .value=${val("diag_fee", st.diag_fee.toLocaleString())}
+          @input=${(e: Event) => { keep("diag_fee")(e); app.redraw(); }}
+          @change=${(e: Event) => { const n = num((e.target as HTMLInputElement).value); if (n == null || Number.isNaN(n) || n > 1_000_000) return; void saveSetting(app, "diag_fee", n); }}> 원</span>
+        ${feeBad ? html`<div class="daily-ferr" role="alert">0부터 1,000,000까지 숫자(원 단위)로 넣으세요. 이 값은 아직 저장하지 않았습니다.</div>` : nothing}
+        <div class="note">일별 보고에서 구분을 ‘진단’으로 고르면 금액 칸에 미리 들어갑니다(무료 진단이면 그 줄에서 0으로).</div></div>
+      <div class="fld"><span>비용 구분 목록</span>${methodsBox(app, st.expense_methods)}
+        <div class="note">맨 위 구분이 새 비용 줄에 먼저 들어갑니다. 이름을 바꾸거나 빼도 이미 넣은 비용 줄은 그대로입니다.</div></div>
+      <div class="fld full"><span>유형 안내 글</span>
+        <textarea class="ta" ${grow()} aria-label="유형 안내 글" maxlength="1000" placeholder="예: [정규] 정규 수업 · [특강] 문법특강·내신특강 · [별도] … · 진단은 유형을 고르지 않음"
+          .value=${live(help)} @input=${(e: Event) => { keep("type_help")(e); app.redraw(); }}
+          @change=${(e: Event) => void saveSetting(app, "type_help", (e.target as HTMLTextAreaElement).value)}></textarea>
+        <div class="note">일별 보고 ‘그날 줄’ 표 위에 그대로(줄바꿈 포함) 보입니다. ${help.length.toLocaleString()} / 1,000자</div></div>
+    </div></div></div>`;
+}
+
+// ---- ③ 마감한 달 ----
+function closedCard(app: App, s: SetupResp): TemplateResult {
+  const cs = s.closed;
+  const cols: Col<Closed>[] = [
+    { key: "month", label: "달", value: (c) => c.month, cell: (c) => html`<a href=${withQ(href(app.ws, "daily", "month"), { d: c.month })} title="이 달 월별 보고">${nw(monthTitle(c.month))}</a>` },
+    { key: "by", label: "마감한 분", value: (c) => c.closed_by_name || "-", cell: (c) => nw(c.closed_by_name || "-") },
+    { key: "at", label: "마감한 때", value: (c) => c.closed_at, cell: (c) => dtcell(c.closed_at) },
+    { key: "open", label: "마감 풀기", value: () => null, cell: (c) => html`<button class="btn sm" aria-label=${`${monthTitle(c.month)} 마감 풀기`} @click=${(e: Event) => { e.stopPropagation(); void openClosed(app, c.month, monthTitle(c.month)); }}>마감 풀기</button>` },
+  ];
+  return html`<div class="card" data-testid="daily-closed-list"><div class="ch"><h3>마감한 달</h3><span class="chip">${cs.length}개</span>
+      <span class="note">마감한 달과 그보다 앞 날짜는 관리도 고칠 수 없습니다(마감한 달 숫자가 그대로이게) · 마감은 월별 보고의 ‘이 달 마감’으로</span></div>
+    <div class="cb">${cs.length ? table(cs, cols, CSORT, { redraw: app.redraw })
+      : html`<div class="empty">마감한 달이 없습니다. 월별 보고에서 <b>이 달 마감</b>을 누르면 여기에 보입니다.</div>`}</div></div>`;
+}
+
+function setupHelp(): void {
+  openDialog("일일보고 설정 사용법", () => html`<div class="db" style="max-width:720px;line-height:1.7">
+    <p style="margin:0 0 8px"><b>관리 권한만 엽니다.</b> 칸을 고치고 다른 칸으로 옮기면 바로 저장됩니다(머리의 저장 표시).</p>
+    <ul style="margin:0 0 8px;padding-left:20px">
+      <li><b>학생수 기준값</b>: 시작 기준값을 한 번 넣으면 그 뒤 학생수는 넣은 줄로 저절로 셉니다. 실제 인원과 다르면 ‘학생수 보정 넣기’로 그 날 끝의 맞는 숫자를 넣습니다.</li>
+      <li>기준값을 넣거나 고치거나 지우면 지난 날의 학생수도 바뀌므로, 저장하기 전에 바뀌는 기간과 숫자를 보여 묻습니다.</li>
+      <li><b>진단비 기본 금액 · 비용 구분 · 유형 안내 글</b>은 앞으로 넣는 줄에만 쓰입니다. 이미 넣은 줄은 바뀌지 않습니다.</li>
+      <li><b>마감한 달</b>은 여기서 풀 수 있습니다. 마감은 월별 보고에서 합니다.</li>
+      <li>무엇을 언제 누가 바꿨는지는 머리의 ‘바뀐 내역’에서 봅니다.</li>
+    </ul></div>`);
+}
+
+/** 일일보고 설정 본문(머리 포함) */
+export function setupMain(app: App): TemplateResult {
+  const s = ST.data && ST.ws === app.ws ? ST.data : null;
+  if (!s && !ST.err) void loadSetup(app);
+  const hd = head({
+    title: "일일보고 설정", save: saveState(ST.sv, { retry: setupRetry, detail: ST.svMsg }),
+    primary: html`<button class="btn pri" ?disabled=${!s} @click=${() => baseDialog(app)}>${s && !s.baselines.length ? "시작 기준값 넣기" : "+ 학생수 보정"}</button>`,
+    actions: html`<button class="btn" @click=${() => openLog({ setup: true })}>바뀐 내역</button><button class="btn" @click=${setupHelp}>사용법 안내</button>`,
+  });
+  if (ST.err && !s) return html`${hd}<div class="content"><div class="card"><div class="empty" role="alert">${ST.err}
+    <div style="margin-top:10px"><button class="btn" @click=${() => { ST.err = ""; void loadSetup(app); }}>다시 불러오기</button></div></div></div></div>`;
+  if (!s) return html`${hd}<div class="loading">불러오는 중…</div>`;
+  return html`${hd}<div class="content daily">${baseCard(app, s)}${helpCard(app, s)}${closedCard(app, s)}</div>`;
+}

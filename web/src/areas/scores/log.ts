@@ -1,4 +1,4 @@
-// 모의고사 [바뀐 내역] 옆 창(공용 openHistoryDrawer, 내신과 같은 자리·모양 — 총괄 결정 1): 성적 입력·시험 설정 머리 보조 단추, 옛 주소 …/log.
+// 모의고사 [바뀐 내역] 옆 창(공용 openHistoryDrawer, 내신과 같은 자리·모양 — 총괄 결정 1): 성적 입력·모의고사 설정 머리 보조 단추, 옛 주소 …/log.
 // 보기 = 입력 권한, 되돌리기 = 관리(담당 센터). 서버 mockLog v2 가 종류·칸 이름(한국어)과 되돌릴 수 있는지(can_undo)를 준다 — 엑셀 가져오기 기록도 되돌릴 수 있다.
 // 되돌리기 규칙은 그대로(그 칸이 그 뒤에 또 바뀌지 않았을 때만, 서버가 막음). 되돌린 것도 기록에 남아 다시 되돌릴 수 있다.
 import { api } from "../../shared/core/api";
@@ -14,7 +14,8 @@ interface Row {
   who: string; attempt_id: number | null; item_id: number | null; before: unknown; after: unknown; can_undo: boolean;
 }
 const v = (x: unknown) => (x == null || x === "" ? "빈칸" : typeof x === "object" ? JSON.stringify(x) : String(x));
-const FILTERS = [{ key: "", label: "전체" }, { key: "score", label: "점수" }, { key: "taker", label: "응시자" }, { key: "setup", label: "시험 설정" }];
+const SETUP_KO = "모의고사 설정";
+const FILTERS = [{ key: "", label: "전체" }, { key: "score", label: "점수" }, { key: "taker", label: "응시자" }, { key: "setup", label: "모의고사 설정" }];
 
 export function openMockLog(app: App, id: number): void {
   if (!can(app, "scores_mock", "editor")) return;
@@ -26,8 +27,8 @@ export function openMockLog(app: App, id: number): void {
     title: "바뀐 내역",
     subtitle: e ? `${e.school_year}학년도 ${e.round}차 · ${e.title}` : undefined,
     filters: FILTERS,
-    empty: "바뀐 내역이 없습니다. [성적 입력]·[시험 설정]에서 칸을 바꾸면 여기에 남습니다.",
-    note: adm ? "새것부터 200건씩 봅니다. 점수 칸의 바뀐 내역(입력·붙여넣기·되돌리기·엑셀 가져오기)은 그 칸이 그 뒤에 또 바뀌지 않았을 때만 되돌릴 수 있습니다. 시험 설정 기록은 보기만 합니다."
+    empty: "바뀐 내역이 없습니다. [성적 입력]·[모의고사 설정]에서 칸을 바꾸면 여기에 남습니다.",
+    note: adm ? "새것부터 200건씩 봅니다. 점수 칸의 바뀐 내역(입력·붙여넣기·되돌리기·엑셀 가져오기)은 그 칸이 그 뒤에 또 바뀌지 않았을 때만 되돌릴 수 있습니다. 모의고사 설정 기록은 보기만 합니다."
       : "새것부터 200건씩 봅니다. 되돌리기는 관리 권한이 있는 분만 할 수 있습니다.",
     load: async ({ filter, more }) => {
       const r = await api<{ rows: Row[]; next_before_id: number | null }>("mockLog", { id, v: 2, ...(filter ? { kind: filter } : {}), ...(more && next ? { before_id: next } : {}) });
@@ -35,7 +36,7 @@ export function openMockLog(app: App, id: number): void {
       const rows: HistoryRow[] = r.rows.map((l) => {
         const s = sid(l.attempt_id);
         return {
-          id: l.id, at: l.at, who: personName(l.email, l.by_name, app.me.user), action: l.kind_ko,
+          id: l.id, at: l.at, who: personName(l.email, l.by_name, app.me.user), action: l.kind.startsWith("exam.") ? SETUP_KO : l.kind_ko, // 서버 값(kind_ko)은 옛 이름 그대로 — 화면에서만 화면 이름으로
           target: l.who, targetHref: s ? href(app.ws, "students", s) : undefined, field: l.field_ko,
           // 요약 줄(가져오기·만들기·삭제 등 — 칸이 아닌 기록)은 '빈칸 →' 없이 요약만
           diff: l.before == null && l.attempt_id == null && l.item_id == null && !l.kind.startsWith("exam.") ? v(l.after) : `${v(l.before)} → ${v(l.after)}`, undoable: l.can_undo,

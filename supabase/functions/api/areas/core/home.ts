@@ -24,7 +24,7 @@ import { naesinExams, naesinYears } from "../naesin/exams.ts";
 import { paperList } from "../analysis/papers.ts";
 import { studentYearCounts } from "../../lib/student_tracks.ts";
 import { admRows } from "../admission/students.ts";
-import { ADM_WS_SET } from "../../lib/admission_scope.ts";
+import { ADM_WS_SET, isForeign } from "../../lib/admission_scope.ts";
 
 export type { Go };
 interface Card { key: string; label: string; value: number; unit: string; note: string; go: Go }
@@ -149,7 +149,8 @@ async function studentsCard(tx: Tx, ws: string, acc: AreaAccess): Promise<Card> 
 async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   const seen = new Set<string>();
   const rows = (await admRows(tx, ws, acc.center_ids, false, null)).filter((r) => !seen.has(r.student_id) && !!seen.add(r.student_id));
-  const none = rows.filter((r) => !r.diag_id);
+  // 진단 전 = 생기부 파일을 올렸는데 진단이 없는 학생(검수 높음 1 — 파일도 없는 학생은 세지 않음). 작업공간 B 는 예전 그대로(진단 없는 학생 모두)
+  const none = rows.filter((r) => !r.diag_id && (isForeign(ws) || r.files > 0));
   return { n: none.length, all: rows.length, items: none.slice(0, MAX_ITEMS).map((r): Item => ({
     text: label(r.name, r.name_no), sub: `입시 ${r.school_year}학년도 · 진단 전`, go: { menu: "admission", screen: "student", params: { student_id: r.student_id } } })) };
 }

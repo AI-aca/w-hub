@@ -1,7 +1,12 @@
 /* 입시 › 예상질문 탭·채점 근거 탭(6-10). 색은 W-HUB 공통 색 토큰만, 길이는 px 만.
    넓은 화면: 왼쪽 질문 목록(+ 그 아래 첨삭 메모 상자, 6-14) + 오른쪽 고른 질문, 좁은 화면(900px 아래): 질문 목록 → 고른 질문 → 첨삭 메모 차례로 한 칸. 인쇄: .iq-print 한 장만. */
-.ps-top .seg{flex:0 0 auto}
-.ps-top .seg button{padding:6px 12px;font-size:13px;white-space:nowrap}
+.ps-top .seg{flex:0 1 auto;max-width:100%;min-width:0}
+.ps-top .seg button{padding:6px 12px;font-size:13px;white-space:nowrap;min-width:0;gap:6px}
+/* 좁은 화면(#153 검수 낮음 3): 종류 단추의 개수 글('영재학교용 n개 · 과학고용 n개')은 단추 안 둘째 줄로, 글이 길면 줄바꿈 — 화면 밖으로 넘치지 않게 */
+@media (max-width:600px){
+  .ps-top .seg button{flex-direction:column;gap:2px;height:auto;min-height:36px;padding:4px 10px;white-space:normal;word-break:keep-all;line-height:1.3;text-align:center}
+  .ps-top .seg button .note{font-size:11px}
+}
 .iq-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);grid-template-rows:auto 1fr;grid-template-areas:"list detail" "notes detail";gap:12px;align-items:start}
 .iq-grid>.iq-list{grid-area:list}
 .iq-grid>.iq-detail{grid-area:detail}

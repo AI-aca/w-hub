@@ -15,12 +15,13 @@ import { bulkForm } from "./bulkadd";
 import { detailMain } from "./detail";
 import { formBody } from "./info";
 import { byCenter, inYearRows, label, leaveDetail, loadDetail, loadList, qOf, type Row, S, toList, toOne } from "./state";
-import { countPicks, countYears, inPick, lastYear, type Pick, pickLabel, pickSelect, savePick, tracksIn, trackChips, yearLabel, type YearPick, yearSelect } from "./tracks";
+import { countPicks, countYears, inPick, TRACKS, lastYear, type Pick, pickLabel, pickSelect, savePick, tracksIn, trackChips, yearLabel, type YearPick, yearSelect } from "./tracks";
 
 function applyQ(app: App, q: Record<string, string>): void {
   if (!S.loaded || !Object.keys(q).length || !qChanged("students", q)) return;
   if (q.y) S.year = q.y as YearPick;
-  if (q.k && S.tracked) S.pick = q.k as Pick;
+  // 아는 구분만(예전 주소의 'sci' 등은 무시하고 지금 고른 구분 그대로 — 빈 목록이 되지 않게)
+  if (q.k && S.tracked && ([...TRACKS, "none", "all"] as string[]).includes(q.k)) S.pick = q.k as Pick;
   S.center = q.c ?? "";
   S.q = q.q ?? "";
   if ((q.ar === "1") !== S.archived) { S.archived = q.ar === "1"; void loadList(app); }
@@ -102,10 +103,10 @@ function listMain(app: App, list: Row[], cn: (id: number | null) => string, cond
   const searching = !!S.q.trim();
   const cols: Col<Row>[] = [
     // 검색 중이면 그 학생의 가장 최근 연도, 보관한 학생은 '보관'(옛 왼쪽 명단에 있던 표시)
-    { key: "name", label: "이름", value: label, cell: (r) => html`<b>${label(r)}</b>${searching ? html` <span class="chip" title="그 학생의 가장 최근 연도">${lastYear(r) ? `${lastYear(r)}년` : "연도 없음"}</span>` : nothing}${r.status === "archived" ? html` <span class="chip">보관</span>` : nothing}` },
+    { key: "name", label: "이름", left: true, value: label, cell: (r) => html`<b>${label(r)}</b>${searching ? html` <span class="chip" title="그 학생의 가장 최근 연도">${lastYear(r) ? `${lastYear(r)}년` : "연도 없음"}</span>` : nothing}${r.status === "archived" ? html` <span class="chip">보관</span>` : nothing}` },
     ...(S.tracked ? [{ key: "tracks", label: "구분", wrap: true, value: (r: Row) => (r.tracks ?? []).join(","), cell: (r: Row) => html`${trackChips(r, true)}` } as Col<Row>] : []),
     { key: "center", label: "센터", value: (r) => cn(r.center_id) },
-    { key: "school", label: "학교", value: (r) => r.school_name },
+    { key: "school", label: "학교", left: true, value: (r) => r.school_name },
     { key: "entry", label: "중1 입학", value: (r) => r.entry_year, num: true },
     { key: "upd", label: "마지막 수정", value: (r) => r.updated_at, cell: (r) => nw(ymd(r.updated_at)) },
   ];

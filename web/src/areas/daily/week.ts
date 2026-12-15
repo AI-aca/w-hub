@@ -50,7 +50,7 @@ function weekHelp(): void {
 
 /** 주별 보고 본문(머리 포함). cond = 조건 줄(날짜) */
 export function weekMain(app: App, cond: TemplateResult): TemplateResult {
-  const w = weekOf(D.day);
+  const w = weekOf(app.ws, D.day);
   const range = w ? `${ymd(w.from)} ~ ${ymd(w.to)}` : "";
   const hd = head({
     title: "주별 보고", cond,

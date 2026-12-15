@@ -6,6 +6,8 @@
 //   - 덮어쓰기 경고: 창을 연 뒤 다른 사람이 먼저 저장했으면(마지막 줄 번호가 다름) 저장하지 않고 알린다 → 확인하면 force 로 다시.
 //   - 학생 저장·최종 제출: 선생님 잠금이면 PS_TEACHER_LOCKED, 최종제출 뒤면 ESSAY_FINAL 로 서버가 거부(studentEssayBlock). 선생님은 통과.
 //   - 상태(작성전·작성중·최종제출)는 저장 뒤 서버가 DB 글로 다시 계산(essayStatus·nextEssayStatus, 6-2 계산 모듈).
+//   - 상태·최종 제출·반려는 지원 학교마다(항목 116 검수 중간 1 — 영재학교가 먼저이고 떨어져도 과학고에 지원하므로, 영재학교를 제출해도 과학고 자소서는 계속 쓴다).
+//     자리 = 입시 칸의 두 칸(0026): essay_status(과학고·외고 지원학교) · gifted_essay_status(영재학교 지원학교). 선생님 잠금은 학생 전체에 하나.
 //   - 입시 칸(profiles)의 ver 는 합불·입시 정보(6-8)용이라 자소서 상태·잠금이 바뀌어도 올리지 않는다(합격·링크 표의 합불 고르기가 막히지 않게).
 import type { Tx } from "./db.ts";
 import { fail } from "./util.ts";
@@ -18,8 +20,25 @@ export interface Detail { title: string; limit: number | null }
 export interface Question { label: string; content: string; limit: number | null; details: Detail[] }
 export interface Conf { id: number; name: string; admissionYear: number | null; includeSpaces: boolean; questions: Question[] }
 export interface Profile { essay_status: string; essay_teacher_lock: boolean; essay_lock_note: string; essay_locked_at: string | null; student_memo: string }
-/** undecided = 외고·국제고(작업공간 B)에서 지원학교를 아직 정하지 않음(target = '지원학교 미정' 꼬리표, 기본 문항으로 작성·저장만 됨) */
-export interface EssayCtx { track_id: number; student_id: string; workspace_id: string; school_year: number; track_status: string; student_status: string; target: string; conf: Conf | null; profile: Profile; undecided: boolean }
+/** 자소서를 쓰는 학교 하나: 과학고 지원학교(sci) · 영재학교 지원학교(gifted, 작업공간 A) · 외고·국제고 지원학교(foreign, 작업공간 B). 학교마다 자소서가 따로(글 꼬리표 = 학교 이름) */
+export interface EssaySchool { kind: "sci" | "gifted" | "foreign"; name: string; conf: Conf | null; status: string }
+type Kind = EssaySchool["kind"];
+/** 학교 종류 → 상태 칸(0026): 영재학교만 따로, 과학고·외고(그리고 학교가 없을 때)는 essay_status */
+export const statusCol = (kind: Kind | undefined): "essay_status" | "gifted_essay_status" => (kind === "gifted" ? "gifted_essay_status" : "essay_status");
+/** 학생 한 명을 한 값으로 셀 때(목록 숫자 칸·상태 칸 정렬·첫 화면): 모든 학교가 최종제출이면 '최종제출', 하나라도 쓰기 시작했으면 '작성중', 아니면 '작성전'. 학교가 없으면 fallback */
+export function overallStatus(sts: readonly string[], fallback: string): string {
+  if (!sts.length) return fallback;
+  if (sts.every((x) => x === "최종제출")) return "최종제출";
+  return sts.some((x) => x === "작성중" || x === "최종제출") ? "작성중" : "작성전";
+}
+/** undecided = 외고·국제고(작업공간 B)에서 지원학교를 아직 정하지 않음(target = '지원학교 미정' 꼬리표, 기본 문항으로 작성·저장만 됨)
+ *  schools = 이 학생이 자소서를 쓰는 학교 전부(작업공간 A: 과학고 지원학교 → 영재학교 지원학교 차례, 같은 이름은 한 번). primary = 첫 학교(꼬리표 없는 옛 글을 이 학교 글로 봄)
+ *  target·conf = 고른 학교(essayCtx 의 pick, 없거나 목록에 없으면 첫 학교) — 최종 제출·AI 문항 찾기·예상질문이 이 학교를 쓴다.
+ *  profile.essay_status = 고른 학교의 상태(학교마다 따로 — 0026). 학교마다의 상태는 schools[].status */
+export interface EssayCtx {
+  track_id: number; student_id: string; workspace_id: string; school_year: number; track_status: string; student_status: string; target: string; conf: Conf | null; profile: Profile; undecided: boolean;
+  schools: EssaySchool[]; primary: string;
+}
 
 // ── 외고·국제고: 지원학교 미정(54번 3-3·E-5) ──────────────────────────────────
 //   지원학교가 비어 있으면(또는 '지원학교 미정'이면) 글은 꼬리표 '지원학교 미정'으로 저장하고, 문항은 설정의 '지원학교 미정' 학교 줄을 먼저 쓰고
@@ -72,17 +91,39 @@ export async function schoolConf(tx: Tx, ws: string, name: string, year: number)
   return findSchoolConfig(rows as unknown as Conf[], name, year);
 }
 
-/** 자소서 화면의 바탕(등록 줄·입시 칸·지원학교·문항 설정). 범위 확인(센터·작업공간·학생 링크)은 부르는 쪽이 먼저 한다 */
-export async function essayCtx(tx: Tx, trackId: number, lock = false): Promise<EssayCtx> {
+/** 자소서 화면의 바탕(등록 줄·입시 칸·지원학교들·문항 설정). 범위 확인(센터·작업공간·학생 링크)은 부르는 쪽이 먼저 한다.
+ *  pick = 고를 학교 이름(영재학교·과학고 둘 다 지원한 학생). 영재학교 지원학교는 입시 칸(profiles.gifted_school)에서 읽는다 —
+ *  과학고 지원학교 표(targets)에 넣지 않으므로 합격·링크의 과학고 숫자에 섞이지 않는다 */
+export async function essayCtx(tx: Tx, trackId: number, lock = false, pick = "", strict = false): Promise<EssayCtx> {
   if (lock) await tx`select pg_advisory_xact_lock(hashtext(${`adm-essay|${trackId}`}))`;
   const [t] = await tx`select t.id::int as track_id, t.student_id::text as student_id, s.workspace_id, t.school_year, t.status as track_status, s.status as student_status,
-      coalesce((select x.school_name from admission.targets x where x.track_id = t.id order by x.sort, x.id limit 1), '') as target
+      coalesce((select x.school_name from admission.targets x where x.track_id = t.id order by x.sort, x.id limit 1), '') as target,
+      coalesce((select trim(g.gifted_school) from admission.profiles g where g.track_id = t.id), '') as gifted
     from people.student_tracks t join people.students s on s.id = t.student_id where t.id = ${trackId} and t.track in ('sci', 'foreign')`;
   if (!t) fail("입시 관리 학생이 아닙니다.", 404, "not_found");
-  const [p] = await tx`select essay_status, essay_teacher_lock, essay_lock_note, essay_locked_at, student_memo from admission.profiles where track_id = ${trackId}`;
-  const target = effTarget(t.workspace_id, t.target), undecided = target === UNASSIGNED && t.workspace_id === FOREIGN_WS;
-  const conf = (await schoolConf(tx, t.workspace_id, target, t.school_year)) ?? (undecided ? UNASSIGNED_CONF : null);
-  return { ...(t as unknown as Omit<EssayCtx, "conf" | "profile" | "undecided">), target, conf, profile: (p as unknown as Profile) ?? NO_PROFILE, undecided };
+  const [p] = await tx`select essay_status, gifted_essay_status, essay_teacher_lock, essay_lock_note, essay_locked_at, student_memo from admission.profiles where track_id = ${trackId}`;
+  const pf = (p as unknown as Profile & { gifted_essay_status: string }) ?? { ...NO_PROFILE, gifted_essay_status: "작성전" };
+  const stOf = (kind: Kind) => pf[statusCol(kind)];
+  const { gifted, ...base } = t as unknown as Omit<EssayCtx, "conf" | "profile" | "undecided" | "schools" | "primary"> & { gifted: string };
+  const fo = base.workspace_id === FOREIGN_WS, sci = effTarget(base.workspace_id, base.target), undecided = sci === UNASSIGNED && fo;
+  const schools: EssaySchool[] = [];
+  const sk: Kind = fo ? "foreign" : "sci";
+  if (sci) schools.push({ kind: sk, name: sci, conf: (await schoolConf(tx, base.workspace_id, sci, base.school_year)) ?? (undecided ? UNASSIGNED_CONF : null), status: stOf(sk) });
+  if (!fo && gifted && gifted !== sci) schools.push({ kind: "gifted", name: gifted, conf: await schoolConf(tx, base.workspace_id, gifted, base.school_year), status: stOf("gifted") });
+  const hit = schools.find((x) => x.name === pick);
+  // strict = 상태를 바꾸는 동작(최종 제출·반려): 고른 학교가 지금 지원학교가 아니면 첫 학교로 바꿔 치지 않고 멈춘다(검수 Tz4 낮음 1 — 화면을 열어 둔 사이 지원학교가 바뀜)
+  if (strict && pick && !hit) fail(SCHOOL_GONE, 409, "conflict");
+  const chosen = hit ?? schools[0];
+  const { gifted_essay_status: _g, ...prof } = pf;
+  return { ...base, target: chosen?.name ?? "", conf: chosen?.conf ?? null, profile: { ...prof, essay_status: chosen?.status ?? prof.essay_status }, undecided, schools, primary: schools[0]?.name ?? "" };
+}
+
+export const SCHOOL_GONE = "지원학교가 바뀌었습니다. 새로 불러온 뒤 다시 하세요.";
+/** 학교 이름을 받아 쓰는 동작(AI 시작·첨삭 달기): 지금 지원학교도, 이 등록 줄에 글이 있는 학교((구) 문항)도 아니면 멈춘다(빈 이름은 예전처럼 둠) */
+export async function mustSchool(tx: Tx, ctx: EssayCtx, school: string): Promise<void> {
+  if (!school || ctx.schools.some((x) => x.name === school)) return;
+  const [r] = await tx`select 1 from admission.essays where track_id = ${ctx.track_id} and school_name = ${school} limit 1`;
+  if (!r) fail(SCHOOL_GONE, 409, "conflict");
 }
 
 /** 그 해 자소서 줄(저장 시각 오름차순) — 상태 계산·최신 글용. 다른 등록 줄(학년도) 글은 넣지 않는다 */
@@ -99,31 +140,41 @@ export function latestOf(rows: ERow[], target: string): Map<string, ERow> {
   for (const [k, r] of [...m]) if (k.startsWith("|") && !m.has(`${target}|${r.question_label}`)) m.set(`${target}|${r.question_label}`, r);
   return m;
 }
-/** 쓸 수 있는 문항 열쇠: 지원학교 문항 + 이 등록 줄에 글이 있는 다른 학교 문항(원본 '(구) [학교] 문항') */
+/** 쓸 수 있는 문항 열쇠: 지원학교(영재학교·과학고 모두) 문항 + 이 등록 줄에 글이 있는 다른 학교 문항(원본 '(구) [학교] 문항') */
 export function allowedKeys(ctx: EssayCtx, rows: ERow[]): Set<string> {
-  const s = new Set((ctx.conf?.questions ?? []).map((q) => `${ctx.target}|${q.label}`));
+  const s = new Set(ctx.schools.flatMap((x) => (x.conf?.questions ?? []).map((q) => `${x.name}|${q.label}`)));
   for (const r of rows) if (r.school_name) s.add(`${r.school_name}|${r.question_label}`);
   return s;
 }
 
-/** 저장 뒤 상태 다시 계산(원본 3단계). 입시 칸이 없으면 만든다. 돌려줌 = 지금 상태 */
+/** 저장 뒤 상태 다시 계산(원본 3단계)을 지원 학교마다(원본 calcPsStatusForSchool 을 학교마다 — 학교 상태는 서로 섞지 않음). 입시 칸이 없으면 만든다.
+ *  학교가 없으면 꼬리표 없는 옛 글로 essay_status 만. 돌려줌 = 고른 학교(ctx.target)의 지금 상태 */
 async function restatus(tx: Tx, ctx: EssayCtx, by: string, rows: ERow[]): Promise<string> {
   const er: EssayRow[] = rows.map((r) => ({ student: String(ctx.track_id), school: r.school_name, question: r.question_label, content: r.content, saved_at: r.saved_at }));
-  const next = nextEssayStatus(ctx.profile.essay_status, essayStatus(er, ctx.target));
-  if (!next) return ctx.profile.essay_status;
-  await setProfile(tx, ctx.track_id, by, { essay_status: next });
-  return next;
+  const list: EssaySchool[] = ctx.schools.length ? ctx.schools : [{ kind: "sci", name: ctx.target, conf: null, status: ctx.profile.essay_status }];
+  for (const s of list) {
+    const next = nextEssayStatus(s.status, essayStatus(er, s.name));
+    if (!next) continue;
+    await setProfile(tx, ctx.track_id, by, { [statusCol(s.kind)]: next });
+    s.status = next;
+  }
+  const now = (list.find((s) => s.name === ctx.target) ?? list[0]).status;
+  ctx.profile.essay_status = now;
+  return now;
 }
-/** 지원학교를 바꾼 뒤 자소서 상태 다시 계산(외고 원본: 학교 변경 → 새 학교 꼬리표 글 기준 작성전·작성중, 최종제출도 풀림).
+/** 지원학교를 바꾼 뒤 그 학교 자소서 상태 다시 계산(외고 원본: 학교 변경 → 새 학교 꼬리표 글 기준 작성전·작성중, 최종제출도 풀림).
+ *  which = 바꾼 학교: main(과학고·외고 지원학교, essay_status) · gifted(영재학교 지원학교, gifted_essay_status). 다른 학교 상태는 그대로.
  *  같은 트랜잭션 안에서 부른다 — 뒤 단계가 실패하면 지원학교·상태가 함께 되돌아간다. 돌려줌 = { from, to } */
-export async function restatusForTarget(tx: Tx, trackId: number, ws: string, newTarget: string, by: string): Promise<{ from: string; to: string }> {
+export async function restatusForTarget(tx: Tx, trackId: number, ws: string, newTarget: string, by: string, which: "main" | "gifted" = "main"): Promise<{ from: string; to: string }> {
   await tx`select pg_advisory_xact_lock(hashtext(${`adm-essay|${trackId}`}))`;
-  const [p] = await tx`select essay_status from admission.profiles where track_id = ${trackId}`;
-  const from = String(p?.essay_status ?? "작성전");
+  const col = statusCol(which === "gifted" ? "gifted" : "sci");
+  const [p] = await tx`select essay_status, gifted_essay_status from admission.profiles where track_id = ${trackId}`;
+  const from = String(p?.[col] ?? "작성전");
   const rows = await essayRows(tx, trackId) as unknown as ERow[];
   const er: EssayRow[] = rows.map((r) => ({ student: String(trackId), school: r.school_name, question: r.question_label, content: r.content, saved_at: r.saved_at }));
-  const to = essayStatus(er, effTarget(ws, newTarget));
-  if (to !== from) await setProfile(tx, trackId, by, { essay_status: to });
+  const name = which === "gifted" ? newTarget.trim() : effTarget(ws, newTarget);
+  const to = name ? essayStatus(er, name) : "작성전";
+  if (to !== from) await setProfile(tx, trackId, by, { [col]: to });
   return { from, to };
 }
 
@@ -142,13 +193,16 @@ export type SaveResult =
 /** 저장(원본 #btn-save-ps + savePersonalStatement). base = 창을 열 때 본 마지막 자소서 줄 번호. 학생은 피드백을 보내지 않는다 */
 export async function saveEssay(tx: Tx, ctx: EssayCtx, p: { who: Who; by: string; items: SaveItem[]; feedback?: FbItem[]; base: number; force: boolean }): Promise<SaveResult> {
   if (p.who === "학생") {
-    const b = studentEssayBlock(ctx.profile);
+    // 선생님 잠금이 먼저, 그다음 저장하려는 학교마다 최종제출인지(학교마다 따로 — 영재학교를 제출해도 과학고 글은 저장된다). 지금 지원학교가 아닌 학교((구) 문항)는 첫 학교 상태를 따른다
+    const stOf = (school: string) => (ctx.schools.find((x) => x.name === school) ?? ctx.schools[0])?.status ?? ctx.profile.essay_status;
+    const sts = p.items.length ? p.items.map((i) => stOf(i.school)) : [ctx.profile.essay_status];
+    const b = studentEssayBlock({ essay_teacher_lock: ctx.profile.essay_teacher_lock, essay_status: sts.includes("최종제출") ? "최종제출" : "" });
     if (b) fail(BLOCK_MSG[b], 423, b);
     if (p.feedback?.length) fail("피드백은 선생님만 쓸 수 있습니다.", 403, "forbidden");
   }
   mustBeOpen(ctx, p.who);
   const rows = await essayRows(tx, ctx.track_id) as unknown as ERow[];
-  const ok = allowedKeys(ctx, rows), latest = latestOf(rows, ctx.target);
+  const ok = allowedKeys(ctx, rows), latest = latestOf(rows, ctx.primary);
   const items = p.items.filter((i) => {
     if (!ok.has(`${i.school}|${i.label}`)) fail(`'${i.label}' 문항은 이 학생의 문항이 아닙니다. 새로 불러온 뒤 다시 하세요.`, 409, "conflict");
     if (i.content.length > 100000) fail(`'${i.label}' 문항 글이 너무 깁니다(10만 자까지).`);
@@ -188,25 +242,27 @@ export async function saveEssay(tx: Tx, ctx: EssayCtx, p: { who: Who; by: string
   return { ok: true, saved: items.length, feedback: fbs.length, status, last: newLast };
 }
 
-/** 최종 제출(학생만, 6-11 이 부름 — 원본 #btn-submit-ps-final): 막힘 확인 → 지원학교 문항이 모두 써졌는지 DB 최신 글로 다시 검사 → '최종제출' */
+/** 최종 제출(학생만, 6-11 이 부름 — 원본 #btn-submit-ps-final): 막힘 확인 → 고른 지원학교(ctx.target) 문항이 모두 써졌는지 DB 최신 글로 다시 검사 → 그 학교만 '최종제출'.
+ *  영재학교·과학고 둘 다 지원한 학생은 학생이 보고 있는 학교 문항만 검사하고 그 학교만 잠근다(다른 학교 자소서는 계속 쓸 수 있음 — 0026) */
 export async function submitFinal(tx: Tx, ctx: EssayCtx, by: string): Promise<void> {
   const b = studentEssayBlock(ctx.profile);
   if (b) fail(BLOCK_MSG[b], 423, b);
   mustBeOpen(ctx, "학생");
   blockUndecided(ctx, "submit", "학생");
-  const latest = latestOf(await essayRows(tx, ctx.track_id) as unknown as ERow[], ctx.target);
+  const latest = latestOf(await essayRows(tx, ctx.track_id) as unknown as ERow[], ctx.primary);
   const c = finalSubmitCheck((ctx.conf?.questions ?? []).map((q) => q.label), (l) => latest.get(`${ctx.target}|${l}`)?.content);
   if (!c.ok) fail(c.reason === "NO_QUESTIONS" ? "지원학교 문항이 아직 정해지지 않았습니다. 선생님께 말씀해 주세요." : `'${c.label}' 문항이 비어 있습니다. 모든 문항을 쓴 뒤 제출하세요.`, 409, c.reason);
-  await setProfile(tx, ctx.track_id, by, { essay_status: "최종제출" });
-  await log(tx, by, "자소서 최종 제출", { track_id: ctx.track_id }, ctx.workspace_id, AREA);
+  await setProfile(tx, ctx.track_id, by, { [statusCol(chosenKind(ctx))]: "최종제출" });
+  await log(tx, by, "자소서 최종 제출", { track_id: ctx.track_id, ...(ctx.schools.length > 1 ? { school: ctx.target } : {}) }, ctx.workspace_id, AREA);
 }
+const chosenKind = (ctx: EssayCtx): Kind | undefined => ctx.schools.find((x) => x.name === ctx.target)?.kind;
 
-/** 최종 제출 반려(원본 '최종 제출 반려 및 락 해제', 관리만): 상태를 '작성중'으로 */
+/** 최종 제출 반려(원본 '최종 제출 반려 및 락 해제', 관리만): 고른 학교(ctx.target)의 상태만 '작성중'으로 — 다른 학교 제출은 그대로 */
 export async function unlockFinal(tx: Tx, ctx: EssayCtx, by: string): Promise<void> {
   mustBeOpen(ctx);
   if (ctx.profile.essay_status !== "최종제출") fail("최종 제출 상태가 아닙니다. 새로 불러온 뒤 확인하세요.", 409, "conflict");
-  await setProfile(tx, ctx.track_id, by, { essay_status: "작성중" });
-  await log(tx, by, "자소서 최종 제출 반려", { track_id: ctx.track_id }, ctx.workspace_id, AREA);
+  await setProfile(tx, ctx.track_id, by, { [statusCol(chosenKind(ctx))]: "작성중" });
+  await log(tx, by, "자소서 최종 제출 반려", { track_id: ctx.track_id, ...(ctx.schools.length > 1 ? { school: ctx.target } : {}) }, ctx.workspace_id, AREA);
 }
 
 /** 선생님 잠금(59, 원본 setPsTeacherLock): 잠그기(메모 300자)·풀기. 최종제출과 별개. 이미 그 상태면 그대로 알린다(창을 열 때·누를 때 DB 를 새로 읽음) */

@@ -6,6 +6,7 @@ import { ask, errMsg, every, leavingPage, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import type { SaveSt } from "../../shared/ui/save_state";
 import { charCount, questionLimit, SPLIT_MARK } from "./essaywords";
+import { activeSchool, currentItem, type School, schoolItems, schoolsOf } from "./essayschools";
 
 export const SPLIT = SPLIT_MARK;
 export interface Detail { title: string; limit: number | null }
@@ -19,6 +20,8 @@ export interface Profile { essay_status: string; essay_teacher_lock: boolean; es
 export interface EssayResp {
   student: { id: string; name: string; name_no: number; school_name: string; center_id: number | null };
   track_id: number; school_year: number; track_status: string; student_status: string; target: string; conf: Conf | null; profile: Profile;
+  /** 자소서를 쓰는 학교(과학고 지원학교 → 영재학교 지원학교, 항목 116). target·conf = 첫 학교 */
+  schools?: School<Conf>[];
   rows: ERow[]; feedback: Fb[]; annotations: Annot[]; ai: AiRes[]; jobs: { id: string; kind: string; school: string; label: string }[];
   latest: Record<string, number>; base: number; ai_ready: boolean;
 }
@@ -29,10 +32,14 @@ export interface AiJob { id: string; status: string; message: string; error: str
 export interface Item { key: string; school: string; label: string; q: Q | null; old: boolean }
 
 export const E = {
-  tid: 0, data: null as EssayResp | null, err: "", loading: false, busy: "",
+  tid: 0, data: null as EssayResp | null, err: "", busy: "",
+  /** 불러오는 중인 등록 번호(0 = 없음) · 요청 번호(늦게 온 앞 응답은 버림 — 다른 학생을 누르면 앞 요청을 기다리지 않는다, 검수 Es150) */
+  loadingTid: 0, seq: 0,
   /** 불러온 횟수(저장·잠금 뒤 다시 불러오면 늘어남 — 목록 자소서 칸이 이것을 보고 새로 받음) */
   loads: 0,
   key: "", texts: {} as Record<string, string>, fbs: {} as Record<string, string>,
+  /** 고른 자소서 학교(영재학교·과학고 둘 다 지원한 학생). '' = 첫 학교 */
+  school: "",
   tab: "fb" as "fb" | "help" | "checklist" | "annot", hist: "",
   /** AI 작업: 종류|문항 열쇠 → 작업 번호·멈추기 */
   jobs: {} as Record<string, { id: string; msg: string; stop: () => void }>,
@@ -47,19 +54,15 @@ addEventListener("hashchange", () => {
 });
 
 const k2 = (school: string, label: string) => `${school}|${label}`;
-/** 문항 목록: 지원학교 문항 + 이 해에 글이 있는 다른 학교 문항(원본 '(구) [학교] 문항') */
-export function items(): Item[] {
-  const d = E.data;
-  if (!d) return [];
-  const out: Item[] = (d.conf?.questions ?? []).map((q) => ({ key: k2(d.target, q.label), school: d.target, label: q.label, q, old: false }));
-  const seen = new Set(out.map((i) => i.key));
-  for (const r of d.rows) {
-    const k = k2(r.school_name, r.question_label);
-    if (r.school_name && !seen.has(k)) { seen.add(k); out.push({ key: k, school: r.school_name, label: r.question_label, q: null, old: true }); }
-  }
-  return out;
-}
-export const cur = (): Item | undefined => items().find((i) => i.key === E.key) ?? items()[0];
+/** 자소서를 쓰는 학교들(과학고·영재학교 — 공용 essayschools.ts) */
+export const schools = (): School<Conf>[] => schoolsOf(E.data);
+/** 문항 목록: 학교마다 지원학교 문항 + 이 해에 글이 있는 다른 학교 문항(원본 '(구) [학교] 문항') */
+export const items = (): Item[] => (E.data ? schoolItems<Q, Conf>(schools(), E.data.rows) : []);
+export const cur = (): Item | undefined => currentItem(schools(), items(), E.key, E.school);
+/** 지금 보는 학교(문항 고르기·뷰어·글자 수 규칙) */
+export const curSchool = (): School<Conf> | undefined => activeSchool(schools(), items(), E.key, E.school);
+/** 학교 고르기: 그 학교 첫 문항으로 */
+export function pickSchool(name: string): void { E.school = name; E.key = items().find((i) => !i.old && i.school === name)?.key ?? ""; E.sel = null; E.hist = ""; }
 /** 저장된 최신 글(지원학교 문항은 꼬리표 없는 옛 글을 대신 씀 — 서버 latest) */
 export function saved(key: string): string {
   const id = E.data?.latest[key];
@@ -81,26 +84,32 @@ export const toSave = (i: Item): string => (i.q?.details.length ? splitParts(tex
 export const blank = (t: string): boolean => t.split(SPLIT).join("").trim() === "";
 
 /** 글자 수(원본 getCharCount, 6-2 모듈 charCount): 띄어쓰기 제외 학교면 공백을 뺀다. 표지는 세지 않는다 */
-export const count = (t: string, includeSpaces = E.data?.conf?.includeSpaces): number => charCount(t.split(SPLIT).join(""), includeSpaces);
+export const count = (t: string, includeSpaces = (curSchool()?.conf ?? E.data?.conf)?.includeSpaces): number => charCount(t.split(SPLIT).join(""), includeSpaces);
 /** 문항 제한(6-2 모듈 questionLimit — 목록 글자수 현황과 같은 규칙): 문항 제한, 없으면 세부 항목 제한 합. 0 = 제한 없음 */
 export const limitOf = (q: Q | null): number => (!q ? 0 : questionLimit(q));
 
 export async function load(app: App, tid: number): Promise<void> {
-  E.loading = true;
+  const my = ++E.seq;
+  E.loadingTid = tid;
   try {
     const d = await api<EssayResp>("admEssayGet", { track_id: tid });
-    if (E.tid !== tid) { for (const j of Object.values(E.jobs)) j.stop(); Object.assign(E, { texts: {}, fbs: {}, jobs: {}, key: "", hist: "", sel: null, tab: "fb", st: "", stMsg: "" }); }
+    if (my !== E.seq) return; // 그사이 다른 요청(다른 학생·다시 불러오기)이 나감 → 이 응답은 버림
+    if (E.tid !== tid) { for (const j of Object.values(E.jobs)) j.stop(); Object.assign(E, { texts: {}, fbs: {}, jobs: {}, key: "", school: "", hist: "", sel: null, tab: "fb", st: "", stMsg: "" }); }
     E.tid = tid; E.data = d; E.err = ""; E.loads++;
-    if (!items().some((i) => i.key === E.key)) E.key = items()[0]?.key ?? "";
+    if (E.school && !schools().some((s) => s.name === E.school)) E.school = "";
+    if (!items().some((i) => i.key === E.key)) E.key = cur()?.key ?? "";
     for (const j of d.jobs) if (!E.jobs[`${j.kind === "essay_check" ? "checklist" : "help"}|${k2(j.school, j.label)}`]) watch(app, j.kind === "essay_check" ? "checklist" : "help", k2(j.school, j.label), j.id);
   } catch (e) {
-    // 열 수 없는 학생(다른 센터 등): 그 번호로 오류를 기억해 다시 부르지 않는다
-    if (E.tid !== tid) { for (const j of Object.values(E.jobs)) j.stop(); Object.assign(E, { tid, data: null, texts: {}, fbs: {}, jobs: {}, key: "", sel: null, st: "", stMsg: "" }); }
+    if (my !== E.seq) return;
+    // 열 수 없는 학생(다른 센터 등)·시간 넘김: 그 번호로 오류를 기억해 저절로 다시 부르지 않는다(화면의 [다시 시도])
+    if (E.tid !== tid) { for (const j of Object.values(E.jobs)) j.stop(); Object.assign(E, { tid, data: null, texts: {}, fbs: {}, jobs: {}, key: "", school: "", sel: null, st: "", stMsg: "" }); }
     E.err = errMsg(e);
   }
-  E.loading = false;
+  E.loadingTid = 0;
   app.redraw();
 }
+/** [다시 시도]: 오류를 지우고 그 등록을 다시 부른다 */
+export function retry(app: App, tid: number): void { E.err = ""; void load(app, tid); app.redraw(); }
 
 /** 저장하기(원본 #btn-save-ps): 바뀐 글·피드백을 모아 확인 → 저장. 다른 사람이 먼저 저장했으면 묻고 다시. 저장했으면 true */
 export async function save(app: App): Promise<boolean> {
@@ -110,7 +119,7 @@ export async function save(app: App): Promise<boolean> {
   const empty = all.filter((i) => changed(i.key) && blank(text(i.key)));
   const fbs = all.filter((i) => fbChanged(i.key));
   if (!its.length && !fbs.length) { toast(empty.length ? "빈 칸으로 바꾼 문항은 저장하지 않습니다." : "바뀐 내용이 없습니다."); return false; }
-  const name = (i: Item) => (i.old ? `(구) [${i.school}] ${i.label}` : i.label);
+  const name = (i: Item) => (i.old ? `(구) [${i.school}] ${i.label}` : schools().length > 1 ? `[${i.school}] ${i.label}` : i.label);
   const msg = [its.length ? `글: ${its.map(name).join(", ")}` : "", fbs.length ? `피드백: ${fbs.map(name).join(", ")}` : "",
     empty.length ? `빈 칸으로 바꾼 문항(${empty.map(name).join(", ")})은 저장하지 않습니다.` : ""].filter(Boolean).join(" · ");
   if (!(await ask("자소서 저장", `${msg} — 저장하시겠습니까?`, "저장"))) return false;

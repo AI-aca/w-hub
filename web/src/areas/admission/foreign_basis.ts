@@ -4,7 +4,7 @@
 //   채점 입력(관리): 영어·국어·사회 4학기(2-1·2-2·3-1·3-2) 성취도 · 미인정 결석·지각·조퇴·결과 · 학폭 특기사항 · 메모 → [채점 저장] — 점수는 서버가 다시 계산한다.
 //     저장은 지난 결과를 지우지 않고 새 줄로 쌓인다(채점 이력). 열어 둔 사이 다른 선생님이 새로 채점했으면 저장 전에 알리고 고르게 한다(덮어쓰기 대신 확인).
 //     실패하면 입력은 칸에 그대로 두고 머리 오른쪽 '저장 안 됨'을 눌러 다시 보낸다.
-//   7-D: '생기부 PDF' 카드(foreign_record.ts) — 올리기·원본 보기·파싱 원문·AI 자동 채점. AI 채점이 끝나면 점수·카드를 새 결과로 다시 읽고,
+//   7-D: '생기부 PDF' 카드(foreign_record.ts) — 업로드·원본 보기·바꾼 글자 보기·AI 자동 채점. AI 채점이 끝나면 점수·카드를 새 결과로 다시 읽고,
 //     채점 입력 칸은 저장하지 않은 고침이 없을 때만 새로 채운다(있으면 '새 AI 채점 결과가 있습니다' + [불러오기], 검수 L-5).
 //   종합 총평(메모 report_md)은 점수 근거 카드 아래 읽기 칸으로 열람 이상 모두에게 보인다(원본 점수 근거 창 'AI 종합 평가 리포트', 검수 M-2). 없으면 칸이 없다.
 //   성적 누락 안내(원본 backend_logic.js 642~651 보고서 머리 경고): AI 채점이 2-1·2-2·3-1 성적 칸을 못 찾았으면(missing_terms) 점수 카드 아래 안내 · 이력 줄에 '빠진 학기 있음'.
@@ -31,7 +31,8 @@ interface Resp { list: Hist[]; admin?: boolean; basis: null | { id: number; crea
 const SUBJ = [["englishGrades", "영어"], ["koreanGrades", "국어"], ["socialGrades", "사회"]] as const;
 const ATT = [["unexcusedAbsences", "미인정 결석"], ["unexcusedLates", "미인정 지각"], ["unexcusedEarlyLeaves", "미인정 조퇴"], ["unexcusedResults", "미인정 결과"]] as const;
 const B = {
-  sid: "", pick: 0, data: null as Resp | null, err: "", loading: false,
+  /** 보는 학생 · 고른 채점 · 요청 번호(늦게 온 앞 학생 응답은 버림 — 검수 Es150, 예전에는 앞 학생 자료가 새 학생 화면을 덮을 수 있었음) */
+  sid: "", pick: 0, data: null as Resp | null, err: "", seq: 0,
   form: null as null | { g: Record<string, Grades>; att: Record<string, string>; sv: string; report: string },
   st: "" as SaveSt, msg: "", busy: false,
   /** 채점 입력 칸에 저장하지 않은 고침이 있음 · 그 사이 새 AI 채점 결과가 있음(칸은 그대로 두고 [불러오기]) */
@@ -46,12 +47,15 @@ const emptyForm = (src?: Input, report = "") => ({
 });
 
 async function load(app: App, sid: string, pick = 0): Promise<void> {
-  B.loading = true; B.sid = sid; B.pick = pick;
+  const my = ++B.seq;
+  B.sid = sid; B.pick = pick;
   try {
-    B.data = await api<Resp>("admForeignGet", { student_id: sid, ...(pick ? { diagnosis_id: pick } : {}) }); B.err = "";
+    const d = await api<Resp>("admForeignGet", { student_id: sid, ...(pick ? { diagnosis_id: pick } : {}) });
+    if (my !== B.seq) return;
+    B.data = d; B.err = "";
     if (!B.form) { B.form = emptyForm(B.data.basis?.input, B.data.basis?.report ?? ""); B.dirty = false; B.fresh = false; }
-  } catch (e) { B.err = errMsg(e); }
-  B.loading = false; app.redraw();
+  } catch (e) { if (my !== B.seq) return; B.err = errMsg(e); }
+  app.redraw();
 }
 
 /** 작업공간 B 학생 한 명 화면(student.ts 가 부른다). tabs = 생기부 채점 · 자소서 · 예상질문 */
@@ -74,7 +78,8 @@ export function foStudentMain(app: App, id: string, tabs: { key: string; label: 
     primary: admin ? html`<button class="btn pri" ?disabled=${B.busy || !B.form} @click=${() => save(app, id)}>${B.busy ? "저장 중…" : "채점 저장"}</button>` : undefined,
   })}<div class="content">
     <div class="callout al-in" role="note"><span>외고·국제고 생기부 점수는 <b>3학년 1학기까지</b>의 성적으로 매깁니다(160점 = 영어 4학기 성취도 − 출결 감점). 빈 학기는 같은 학년 다른 학기, 다른 학년 같은 학기 성적으로 채웁니다. 국어·사회는 점수에 넣지 않고 동점자 순서에만 씁니다.</span></div>
-    ${B.err ? html`<div class="card"><div class="empty">${B.err}</div></div>` : !B.data ? html`<div class="loading">불러오는 중…</div>` : html`
+    ${B.err ? html`<div class="card"><div class="empty" role="alert">${B.err}<div style="margin-top:12px"><button class="btn pri" @click=${() => { B.err = ""; void load(app, id, B.pick); app.redraw(); }}>다시 시도</button></div></div></div>`
+      : !B.data ? html`<div class="loading" role="status" aria-live="polite">${label(s)} · 생기부 채점 불러오는 중…</div>` : html`
       <div class="card" style="margin-bottom:12px" aria-label="지금 점수"><div class="cb">
         <h2 style="margin:0;font-size:14px">${cur ? html`생기부 점수 <b>${B.data.list.find((x) => x.id === cur.id)?.text ?? cur.total}</b>` : "아직 채점 기록이 없습니다"}</h2>
         <div class="note" style="margin-top:4px">${cur ? html`${dt(ymdhm(cur.created_at))} 채점 · 괄호 안은 동점자 순서 앞 4칸(3학년 2학기 국어·사회, 3학년 1학기 국어·사회), 기록이 없으면 '미정'`

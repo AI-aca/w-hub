@@ -1,7 +1,7 @@
 // 내신 › 성적 결과 화면의 그리기(글자·표·그래프). 숫자·글자는 모두 계산 파일(shared/core/naesin_calc)의 결과를 그대로 쓴다.
 // 그래프 색은 공용 CSS 토큰(app.css :root)만 쓴다. 이 파일은 CSS·그림 파일을 가져오지 않는다(원본 대조 시험이 브라우저 없이 불러 쓴다).
 import { html, nothing, svg, type TemplateResult } from "lit-html";
-import { type HonorGroup, type HonorText, type Series, type StatsView, type TableLine } from "../../../shared/core/naesin_calc";
+import { type Series, type StatsView, type TableLine } from "../../../shared/core/naesin_calc";
 import { kpiGrid } from "../../../shared/ui/kpi";
 
 export const RC = ["var(--ch1)", "var(--ch2)", "var(--ch3)", "var(--ch4)", "var(--ch5)", "var(--ch6)", "var(--ch7)", "var(--ch8)", "var(--ch9)", "var(--ch10)"];
@@ -75,13 +75,3 @@ export function personTable(cells: string[][], tones: string[]): TemplateResult 
     <tbody>${cells.map((r, i) => html`<tr>${r.map((c, j) => html`<td class="${j === 9 ? "l" : "c"} ${j === 2 ? tone(tones[i]) : ""}" data-wrap=${j === 9 ? "" : nothing}>${c}</td>`)}</tr>`)}</tbody></table></div>`;
 }
 
-/** 명예의 전당 그림(원본 rHonorHtml 과 같은 구조·문구). wreath = 장식 그림 주소(data:), theme = light|dark */
-export function honorPaper(theme: string, t: HonorText, nm: string, groups: number, cols: [HonorGroup, [string, string, string][]][][], wreath: string, page = ""): TemplateResult {
-  return html`<div class="hof ${theme}">
-    <div class="t1">${t.t1}</div>
-    <div class="wreath"><img src=${wreath} alt=""><div><div class="t2"><span class="a">${t.t2a}</span>${t.t2b}</div></div></div>
-    <div class="ribbon"><span class="ln"></span><span class="bd">${t.t3}</span><span class="ln"></span></div>
-    <div class="cols ${groups === 1 ? "one" : ""}">${cols.map((c) => html`<div>${c.map(([k, v]) => html`<div class="grp"><div class="gh">${k}</div>${v.map(([s, n, sc]) => html`<div class="gr"><span class=${[...s].length > 12 ? "s2" : ""}>${s}</span><span>${n}</span><span>${sc}</span></div>`)}</div>`)}</div>`)}</div>
-    <div class="foot"><span>${nm}${page ? ` · ${page}` : ""}</span></div>
-  </div>`;
-}

@@ -178,7 +178,7 @@ function codesCard(app: App): TemplateResult {
       <label>종류<select class="sel" @change=${(e: Event) => change({ cKind: (e.target as HTMLSelectElement).value as CodeKind })}>${CODE_KINDS.map((k) => html`<option value=${k} ?selected=${k === SG.cKind}>${KIND_LABEL[k]}</option>`)}</select></label>
     </div>
     ${wide ? nothing : html`<div class="note" style="margin-bottom:8px">선택 목록은 모든 센터가 같이 씁니다. 바꾸려면 원장님이나 모든 센터를 맡은 관리 권한이 필요합니다(보기만).</div>`}
-    <textarea ${grow()} aria-label="선택 목록" ?disabled=${!wide || SG.busy} style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px" .value=${live(text)}
+    <textarea ${grow()} aria-label="선택 목록" ?disabled=${!wide || SG.busy} style="width:100%;font:inherit;padding:8px 10px;border:1px solid var(--input-line);border-radius:8px" .value=${live(text)}
       @input=${(e: Event) => { SG.cText = (e.target as HTMLTextAreaElement).value; }}
       @change=${(e: Event) => void saveCodes(app, (e.target as HTMLTextAreaElement).value, curList)}></textarea>
     ${SG.cKind === "unit" ? html`<div class="note" style="margin-top:6px">단원은 <b>[중2] 단원명 (22개정)</b> 형식으로 적습니다(칸을 벗어나면 자동 저장).</div>` : html`<div class="note" style="margin-top:6px">한 줄에 하나씩 적고 칸을 벗어나면 자동 저장됩니다.</div>`}`,

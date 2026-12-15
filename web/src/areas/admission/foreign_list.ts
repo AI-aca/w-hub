@@ -1,5 +1,5 @@
 // 입시 › 학생 현황 — 작업공간 B(외고·국제고) 목록 조각. 7단계 PR 7-B(54번 E-2·E-9·E-10, 원본 옛 외고 사이트 대시보드).
-//   목록은 하나(view.ts) — 이 파일은 외고 쪽 [생기부] 표 칸·숫자 칸·반별 인원 한 줄·[과제·면접] 표 칸만 만든다.
+//   목록은 하나(view.ts) — 이 파일은 외고 쪽 [생기부] 표 칸·숫자 칸·반별 인원 한 줄·[면접] 보기 표 칸만 만든다.
 //   센터 칸·센터 고르기는 두지 않는다(작업공간 B 는 센터 1곳, E-8 ①). 점수는 160점(서버가 매긴 값만 보임), 정렬은 원본 동점자 비교(compareForeign) 그대로.
 //   반별 인원: 숨긴 학생(끝낸 등록·보관 학생)은 '끝낸 학생도 보기'를 켰을 때만 셈 · 학년도는 조건 줄에서 고른 것(원본 renderDashboardSummary).
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -11,6 +11,8 @@ import type { App } from "../../shell/app";
 import { L, label, type Row, sch } from "./state";
 import { classCounts, compareForeign, foTarget, scoreText } from "./fowords";
 import { iqCols } from "./iqlist";
+import { asgOpenFor } from "./assignments";
+import { sameTab } from "./iqstate";
 
 /** 지원학교 칸: 정했으면 이름, 아니면 빨간 '미지정'(원본) */
 export const targetCell = (r: { target_school: string }): TemplateResult | string =>
@@ -65,13 +67,19 @@ export function classLine(rows: Row[]): TemplateResult {
   return html`<p class="note fo-classes" aria-label="반별 인원" style="margin:0 0 8px">${c.text}</p>`;
 }
 
-// ── [과제·면접] 보기: 예상질문 칸(iqlist) + 공통과제 상태 · 학급 ─────────────────────────
+// ── [면접] 보기: 예상질문 칸(iqlist) + 공통과제 상태 · 학급 ─────────────────────────
 interface AsgRow { track_id: number; school_year: number; total: number; answered: number; generated: boolean }
-export const AL = { ws: "", seen: -1, data: null as Map<number, AsgRow> | null, loading: false, err: "" };
+// ws = 부른 열쇠 · seq = 요청 번호(자소서 칸 EL 과 같은 꼴 — 검수 Es150)
+export const AL = { ws: "", seen: -1, data: null as Map<number, AsgRow> | null, loading: false, err: "", seq: 0 };
 export async function loadAsgList(app: App): Promise<void> {
-  if (AL.loading) return;
-  AL.loading = true;
-  try { AL.data = new Map((await api<{ rows: AsgRow[] }>("admAsgList")).rows.map((x) => [x.track_id, x])); AL.err = ""; AL.ws = app.ws; } catch (e) { AL.err = errMsg(e); }
+  const my = ++AL.seq;
+  if (AL.ws !== app.ws) AL.data = null;
+  AL.ws = app.ws; AL.loading = true;
+  try {
+    const rows = (await api<{ rows: AsgRow[] }>("admAsgList")).rows;
+    if (my !== AL.seq) return;
+    AL.data = new Map(rows.map((x) => [x.track_id, x])); AL.err = "";
+  } catch (e) { if (my !== AL.seq) return; AL.err = errMsg(e); }
   AL.loading = false; app.redraw();
 }
 const asgOf = (r: Row) => AL.data?.get(r.track_id);
@@ -79,7 +87,7 @@ function asgCell(app: App, r: Row): TemplateResult {
   const a = asgOf(r);
   if (!a) return html`<span class="note">-</span>`;
   if (!a.generated) return html`<span class="note" title="그 학년도 공통과제가 아직 없습니다(입시 설정 › 공통과제)">미생성</span>`;
-  return one(html`<a class="btn sm" href=${href(app.ws, "admission", r.student_id, "interview", String(r.track_id))} @click=${(e: Event) => e.stopPropagation()}>답 보기</a>
+  return one(html`<a class="btn sm" href=${href(app.ws, "admission", r.student_id, "interview", String(r.track_id))} @click=${(e: Event) => { e.stopPropagation(); if (sameTab(e)) asgOpenFor(r.track_id); }}>답 보기</a>
     <span class="note">${a.answered}/${a.total}</span>`);
 }
 /** 예상질문 칸에서 센터·수학/과학 담당을 빼고 학급·담당 1칸·공통과제를 더한다 */
@@ -92,7 +100,7 @@ export function foIqCols(app: App): Col<Row>[] {
     { key: "asg", label: "공통과제", value: (r) => (asgOf(r)?.generated ? asgOf(r)!.answered : -1), cell: (r) => asgCell(app, r) },
     ...base.slice(at)];
 }
-/** [과제·면접] 숫자 칸 앞에 붙는 공통과제 칸: 답한 학생 수 */
+/** [면접] 보기 숫자 칸 앞에 붙는 공통과제 칸: 답한 학생 수 */
 export const asgAnswered = (all: Row[]): number => all.filter((r) => (asgOf(r)?.answered ?? 0) > 0).length;
 
 /** 목록 위 안내(작업공간 B) — 보기마다 무엇을 보는지와 등록하는 곳 */
