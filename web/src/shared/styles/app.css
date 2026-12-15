@@ -63,13 +63,29 @@ textarea{resize:none}
 textarea.ta{min-height:34px;max-height:50vh;overflow-y:hidden;line-height:1.7}
 .num{font-variant-numeric:tabular-nums}
 /* 상단 */
-.top{position:fixed;inset:0 0 auto 0;height:56px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:var(--sp-dense);padding:0 var(--sp-4);z-index:var(--z-top)}
+.top{--top-gap:var(--sp-dense);position:fixed;inset:0 0 auto 0;height:56px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:var(--top-gap);padding:0 var(--sp-4);z-index:var(--z-top)}
 .logo{display:flex;align-items:center;gap:var(--sp-2);font-weight:700;letter-spacing:-.2px;margin-right:var(--sp-dense);text-decoration:none;color:inherit}
 .top>.chip.wsname{margin-right:var(--sp-3)}
 .logo i{width:30px;height:30px;border-radius:var(--r-m);background:var(--brand-grad);display:grid;place-items:center;color:var(--on-brand);font-style:normal;font-size:var(--fs-m);font-weight:700}
 .ws{display:flex;background:var(--neutral-soft);border-radius:var(--r-m);padding:var(--sp-hair);margin-right:var(--sp-3)}
 .ws button{border:0;background:transparent;padding:var(--sp-dense) var(--sp-3);border-radius:var(--r-m);color:var(--ink2);font-weight:600;font-size:var(--fs-s)}
 .ws button.on{background:var(--panel);color:var(--brand);box-shadow:var(--sh-1)}
+/* 작업공간 바꾸기 접힘(shell/layout.ts fitWs): 768 이상에서 메뉴가 다 들어가지 않을 때만 .top.ws-fold — 단추 하나(지금 이름 + ▾) → 목록(공용 펼침 목록 .pickm).
+   이름이 길면 단추 안에서 말줄임(전체 이름은 title·목록). 작업공간이 하나면 이름 칩만(말줄임). 넓으면 그대로 */
+.top .ws-pick{display:none}
+.top.ws-fold .ws-switch{display:none}
+.top.ws-fold .ws-pick{display:block;flex:none;margin-right:var(--sp-1)}
+.top.ws-fold>.chip.wsname{max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 공용 펼침 목록(shared/ui/pick_menu.ts) */
+.pickm{position:relative}
+.pickm-btn{display:flex;align-items:center;gap:var(--sp-1);max-width:112px;height:30px;padding:0 var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m);background:var(--panel);color:var(--ink);font:inherit;font-size:var(--fs-s);font-weight:600;cursor:pointer}
+.top .pickm-btn{border-color:var(--on-brand-line);background:var(--on-brand-raise);color:var(--on-brand)}
+.pickm-v{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pickm-btn i{font-style:normal;flex:none;font-size:var(--fs-xs)}
+.pickm-list{position:absolute;left:0;top:calc(100% + var(--sp-1));min-width:200px;max-width:320px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-l);box-shadow:var(--sh-pop);padding:var(--sp-1);z-index:var(--z-pop);display:flex;flex-direction:column;gap:var(--sp-hair)}
+.pickm-list button{border:0;background:transparent;text-align:left;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font:inherit;font-weight:600;color:var(--ink2);white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+.pickm-list button:hover,.pickm-list button:focus-visible{background:var(--neutral-soft)}
+.pickm-list button[aria-checked=true]{color:var(--brand);background:var(--brand-soft)}
 .menu{display:flex;gap:var(--sp-hair);height:100%;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none} /* 좁은 화면: 메뉴 글자를 줄바꿈하지 않고 옆으로 밀어 본다(품질 6 E6) */
 .menu a{display:flex;flex:none;white-space:nowrap;align-items:center;padding:0 var(--sp-3);color:var(--ink2);text-decoration:none;font-weight:600;position:relative}
 .menu a:hover{color:var(--ink)}
@@ -97,6 +113,7 @@ textarea.ta{min-height:34px;max-height:50vh;overflow-y:hidden;line-height:1.7}
 .gate-logos{display:flex;align-items:center;justify-content:center;gap:var(--sp-5);flex-wrap:wrap}
 img.brand-doc{display:block;width:auto;height:auto;max-height:64px;max-width:220px;object-fit:contain}
 .top .ws{background:var(--on-brand-raise)} .top .ws button{color:var(--on-brand-2)} .top .ws button.on{background:var(--panel);color:var(--brand)}
+.top .pickm-btn:focus-visible{outline:2px solid var(--on-brand);outline-offset:2px}
 .top .menu a{color:var(--on-brand-2)} .top .menu a:hover,.top .menu a.on{color:var(--on-brand)}
 .top .me>button{color:var(--on-brand)} .top .me>button i{background:var(--on-brand-raise);color:var(--on-brand)}
 .top .search{background:var(--on-brand-raise);border-color:var(--on-brand-line);color:var(--on-brand-2)} .top .search input{color:var(--on-brand)}
@@ -118,16 +135,28 @@ img.brand-doc{display:block;width:auto;height:auto;max-height:64px;max-width:220
     mask-image:linear-gradient(90deg,transparent,var(--ink) var(--mfl),var(--ink) calc(100% - var(--mfr)),transparent);
     animation:menu-fade linear both;animation-timeline:scroll(self inline)}
 }
+/* 1399 아래: 사용 안내 동그라미(44px, shell/guide/guide.css)가 들어갈 자리를 위 띠 안 여백(--top-gap·양 끝·작업 공간 단추 안쪽)을 좁혀 낸다(검수 Rv164 ①).
+   메뉴 칸·메뉴 글자 사이는 그대로. 1099 아래는 아래 규칙이 더 좁힌다(CI 글꼴로 1100 에서 '관리'가 밀려 숨었다) */
+@media (max-width:1399px){
+  .top{--top-gap:var(--sp-hair);padding:0 var(--sp-2)}
+  .top .logo{margin-right:0}
+  .top .ws,.top>.chip.wsname{margin-right:var(--sp-1)}
+  .top .ws button{padding:var(--sp-dense) var(--sp-2)}
+  .top .me{margin-left:0}
+  /* 내 계정 이름이 길면(이메일 등) 단추 안에서 말줄임 — 전체는 title·내 계정 창에(검수 Cf164 M1) */
+  .top .me .me-n{max-width:120px;overflow:hidden;text-overflow:ellipsis}
+}
 /* 좁은 화면(1099px 아래, 품질 3차 600 → 남은 화면 일 767 → 검수 F9O3 1099): 위쪽 띠가 한 줄에 들어가게 — 로고는 'W' 표시만, 작업 공간 단추·메뉴는 줄바꿈 없이,
    사용자는 동그라미만(누르면 이름·로그아웃). 메뉴는 남은 자리에서 옆으로 밀고, 오른쪽 끝을 흐리게 해 더 있다는 것을 보인다. 넓은 화면은 그대로.
    기준 1099: 모든 영역을 켜 메뉴가 8개면 줄이지 않은 띠는 약 950px(이름 '원장')~1050px(이메일 같은 긴 이름)이 있어야 다 들어간다.
    왼쪽 메뉴가 접히는 넓이(shell/layout.ts 의 1099px)와 같게 맞췄다. 601~700px 에서 '관리'가 흐림 표시도 없이 잘리던 것도 이 규칙으로 막는다 */
 @media (max-width:1099px){
-  .top{gap:var(--sp-1);padding:0 var(--sp-2)}
-  .top .logo{flex:none;font-size:0;gap:0;margin-right:var(--sp-hair)}
+  /* 위 띠 안 여백 하나(--top-gap): 띠 칸 사이·양 끝·작업 공간 단추 안쪽. 1099 아래는 좁혀 사용 안내 동그라미(44px) 자리를 낸다 — 메뉴 칸은 그대로(검수 Rv164 ①) */
+  .top{--top-gap:var(--sp-hair);gap:var(--top-gap);padding:0 var(--sp-1)}
+  .top .logo{flex:none;font-size:0;gap:0;margin-right:0}
   .top .logo i{font-size:var(--fs-m)}
-  .top .ws,.top>.chip{flex:none;margin-right:var(--sp-hair)}
-  .top .ws button{white-space:nowrap;padding:var(--sp-dense) var(--sp-2)}
+  .top .ws,.top>.chip{flex:none;margin-right:0}
+  .top .ws button{white-space:nowrap;padding:var(--sp-dense) var(--sp-1)}
   .top .menu{flex:1 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none;padding-right:var(--sp-5);
     -webkit-mask-image:linear-gradient(90deg,var(--ink) calc(100% - 26px),transparent);mask-image:linear-gradient(90deg,var(--ink) calc(100% - 26px),transparent)}
   .top .menu{scroll-padding-inline:26px}
@@ -139,14 +168,16 @@ img.brand-doc{display:block;width:auto;height:auto;max-height:64px;max-width:220
   .top .menu::-webkit-scrollbar{display:none}
   .top .menu a{flex:none;white-space:nowrap;padding:0 var(--sp-2)}
   /* 입시 네 메뉴 상자는 칸 사이를 좁혀 768 에서도 메뉴 10칸이 밀지 않고 들어가게(항목 117) */
-  /* 리눅스 글꼴(CI)에서 768·800 의 '관리'가 40px 쯤 밀려 숨었다 — 메뉴 칸 사이를 좁힌다.
-     상자 이름 '입시'는 가로 대신 세로 띠(글자를 위아래로 쌓음)로 두어 칸 하나만큼만 쓴다(검수 Rv160 ②) */
+  /* 리눅스 글꼴(CI)에서 768·800 의 '관리'가 40px 쯤 밀려 숨었다 — 메뉴 칸 사이를 좁힌다(검수 Rv160 ②). */
   .top .menu a{padding:0 var(--sp-dense)}
   .top .menu .mgrp{margin:0 var(--sp-hair);padding-left:0}
   .top .menu .mgrp a{padding:0 var(--sp-1)}
-  .top .menu .mgl{writing-mode:vertical-rl;text-orientation:upright;justify-content:center;padding:0 var(--sp-hair);letter-spacing:0;line-height:1}
+  /* 상자 이름 '입시'는 한 줄 그대로(세로로 쌓으면 '입/시' 두 줄로 읽힘 — 총괄 확인). 자리가 모자라면 작업공간 칸이 단추 하나로 접힌다(layout.ts fitWs) */
+  .top .menu .mgl{padding:0 var(--sp-hair) 0 var(--sp-1);letter-spacing:0}
+  /* 그만큼(가로 '입시' ≈16px) 접힌 작업공간 단추를 좁힌다 — 리눅스 글꼴(CI) 768 에서 12글자 이름일 때 '관리'가 밀려 숨었다. 전체 이름은 title·목록 */
+  .top.ws-fold .pickm-btn{max-width:80px}
   .top .sp{display:none}
-  .top .me{flex:none;margin-left:var(--sp-hair)}
+  .top .me{flex:none;margin-left:0}
   /* 사용자 동그라미만: 띠의 단추(.me>button)만 — 내 계정 창(.pop) 안의 [로그아웃]까지 글자 0·높이 0 이 되던 것(검수 J6n9 높음 1) */
   .top .me>button{font-size:0;gap:0;padding:0}
 }
