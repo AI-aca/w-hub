@@ -376,6 +376,20 @@ test("권한: 맡지 않은 센터 학생은 열 수 없음 · 주소의 학생�
   await expect(page.getByText("주소의 학생과 입시 등록이 서로 맞지 않습니다")).toBeVisible();
 });
 
+// #163 검수 L2: 한 칸 기준을 900 → 767px 로 옮겨 768~900px 은 목록·고른 질문이 옆으로 놓인다 — 그 폭에서 넘침·겹침이 없는지
+test("중간 폭(768·900px): 예상질문 탭 · 옆으로 밀리지 않음 · 겹침 없음", async ({ page }) => {
+  await open(page, "iq-ad@test.kr", iqUrl());
+  for (const w of [768, 900]) {
+    await page.setViewportSize({ width: w, height: 900 });
+    await expect(page.getByLabel("고른 질문")).toBeVisible();
+    const [a, b] = [await page.getByLabel("질문 목록").boundingBox(), await page.getByLabel("고른 질문").boundingBox()];
+    expect(b!.x, `${w}: 고른 질문이 목록 옆에`).toBeGreaterThanOrEqual(a!.x + a!.width - 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${w}: 옆으로 밀리지 않음`).toBe(true);
+    await clean(page, `예상질문 탭 ${w}`);
+    await shot(page, `10m_예상질문_${w}`);
+  }
+});
+
 test("좁은 화면(390px): 예상질문 탭 한 칸 · 옆으로 밀리지 않음", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, "iq-ad@test.kr", iqUrl());
