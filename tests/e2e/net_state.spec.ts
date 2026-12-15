@@ -22,14 +22,15 @@ test.beforeAll(async ({ request }) => {
 
 /** 서버 동작별 손: 늦춤(ms)·한 번 실패(500)·부른 횟수 */
 /** failAll = 늘 500(주기 확인 끊김) · 늦춤이 있으면 늦춘 뒤 실패(8초 안내 뒤 실패) */
-/** reply = 늦춤 뒤 서버 대신 이 몸으로 200(예: 충돌 — 저장 안 함) */
-interface Hand { delay: Record<string, number>; failOnce: Set<string>; failAll: Set<string>; count: Record<string, number>; last: Record<string, string>; instant: boolean; reply: Record<string, string> }
+/** reply = 늦춤 뒤 서버 대신 이 몸으로 200(예: 충돌 — 저장 안 함) · late = 서버는 곧바로 답하고 화면에 늦게 닿게(늦은 응답이 그때의 낡은 자료를 담게) */
+interface Hand { delay: Record<string, number>; failOnce: Set<string>; failAll: Set<string>; count: Record<string, number>; last: Record<string, string>; instant: boolean; reply: Record<string, string>; late: Record<string, number> }
 async function hands(page: Page): Promise<Hand> {
-  const h: Hand = { delay: {}, failOnce: new Set(), failAll: new Set(), count: {}, last: {}, instant: false, reply: {} };
+  const h: Hand = { delay: {}, failOnce: new Set(), failAll: new Set(), count: {}, last: {}, instant: false, reply: {}, late: {} };
   await page.route(API, async (r: Route) => {
     let a = "";
     try { a = String((JSON.parse(r.request().postData() ?? "{}") as J).action ?? ""); } catch { /* 글이 아님 */ }
     h.count[a] = (h.count[a] ?? 0) + 1;
+    const lt = h.late[a]; // 요청이 왔을 때의 값(서버 답을 기다리는 사이 시험이 지워도 그대로)
     if (h.failOnce.has(a) && h.delay[a]) await new Promise((ok) => setTimeout(ok, h.delay[a]));
     if (h.failOnce.delete(a) || h.failAll.has(a)) { await r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "가상 서버 오류(시험)" }) }); return; }
     // 바로 답하기: 앞서 받은 같은 동작의 응답을 곧바로(서버 속도와 상관없이 '0.2초 안'을 만든다)
@@ -37,7 +38,7 @@ async function hands(page: Page): Promise<Hand> {
     const ms = h.delay[a];
     if (ms) await new Promise((ok) => setTimeout(ok, ms));
     if (h.reply[a]) { await r.fulfill({ status: 200, contentType: "application/json", body: h.reply[a] }).catch(() => {}); return; }
-    try { const res = await r.fetch(); const body = await res.text(); h.last[a] = body; await r.fulfill({ response: res, body }); } catch { /* 화면이 이미 떠남 */ }
+    try { const res = await r.fetch(); const body = await res.text(); h.last[a] = body; if (lt) await new Promise((ok) => setTimeout(ok, lt)); await r.fulfill({ response: res, body }); } catch { /* 화면이 이미 떠남 */ }
   });
   return h;
 }
@@ -246,11 +247,12 @@ test("저장이 끝난 뒤의 다시 읽기는 저장 전에 시작한 같은 �
   const reads = () => h.count.evalClass ?? 0, saves = () => h.count.hopeSave ?? 0;
   const r0 = reads(), s0 = saves();
   // 앞 읽기(1지망 저장 뒤)만 4초 늦춘다 — 뒤 읽기(2지망 저장 뒤)가 먼저 오고 앞 읽기가 늦게 와도 화면은 뒤 결과(2지망 반영)를 지킨다(#161 세 번째 확인 검수 L4)
-  h.delay.evalClass = 4000;
+  //   서버는 곧바로 답하고(그때의 자료 = 2지망 전) 화면에 늦게 닿게 한다 — 서버에 가기 전에 늦추면 늦은 읽기도 2지망 뒤 자료를 받아 덮어도 티가 나지 않는다
+  h.late.evalClass = 4000;
   await sel.selectOption(next);
   await expect.poll(saves).toBe(s0 + 1);
   await expect.poll(reads, { timeout: 5000 }).toBe(r0 + 1);
-  delete h.delay.evalClass;
+  delete h.late.evalClass;
   await sel2.selectOption(next2);
   await expect.poll(saves).toBe(s0 + 2);
   await expect.poll(reads, { timeout: 5000, message: "2지망 저장 뒤의 다시 읽기가 서버에 따로 감" }).toBe(r0 + 2);
