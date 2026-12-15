@@ -3,6 +3,7 @@
 // 커서는 창 안에만, 닫으면 연 단추로 커서가 돌아감, 뒤 화면은 안 움직임, 화면(주소의 경로)을 옮기면 닫힘,
 // 좁은 화면(767 이하)은 화면 가득, 움직임은 변수(--dur-*·--ease-*). 창 위에 겹칠 수 있는 것은 확인 창(ask)뿐이다.
 // 알림(toast) 상자는 하나: 창이 열려 있으면 맨 위 창 안으로 옮겨 붙고(창 밖은 비활성이라 거기 두면 읽히지도 눌리지도 않음), 창이 닫히면 본문으로 돌아간다.
+// 기다림·실패 자리(#net, shared/ui/net.ts — 불러오는 띠·8초 안내·실패 띠)도 같은 길(raiseToasts)로 맨 위 창 안에 붙는다(#161 검수 중간 1).
 // 실패 알림은 그 창의 오류 줄에도 적는다(#156 검수 M-1, 확인 검수 M-A). 고친 창이 열린 채 화면을 옮기려 하면 옮기기 전에 묻는다(확인 검수 M-B).
 import { html, nothing, render, type TemplateResult } from "lit-html";
 import { logo } from "../core/brand";
@@ -44,24 +45,47 @@ function sync(): void {
  *  창 안에 있어야 창이 열린 동안에도 화면 읽기 프로그램이 읽고 [알림 닫기]가 눌린다(창 밖은 비활성). 상자는 popover(맨 위 층)라 창 안에서도 화면 기준 자리에 그려진다.
  *  가득 창(좁은 화면)에서는 창 머리 줄(제목·✕) 바로 아래에 뜬다(--toast-top) — 머리 줄·아래 단추 줄을 가리지 않게 */
 export function raiseToasts(): void {
-  const box = typeof document === "undefined" ? null : document.getElementById("toasts");
-  if (!box) return;
+  if (typeof document === "undefined") return;
   const t = top();
   const host = t ? t.d : document.body;
+  // 함께 붙는 상자(#net): 창이 열린 동안만 맨 위 층(popover — 닫힌 popover 는 보이지 않으므로 창이 없으면 속성을 떼고 본문의 보통 자리로). 알림 상자보다 먼저 올려 알림이 위에 오게
+  for (const f of FLOATS) {
+    if (f.el.parentElement !== host) host.appendChild(f.el);
+    if (typeof f.el.showPopover === "function") {
+      if (f.el.matches(":popover-open")) f.el.hidePopover();
+      if (t) { f.el.setAttribute("popover", "manual"); f.el.showPopover(); } else f.el.removeAttribute("popover");
+    }
+    f.placed?.();
+  }
+  const box = document.getElementById("toasts");
+  if (!box) return;
   if (box.parentElement !== host) host.appendChild(box);
   placeToasts();
   if (typeof box.showPopover !== "function") return;
   if (box.matches(":popover-open")) box.hidePopover();
   box.showPopover();
 }
+/** 알림 상자와 같은 규칙으로 맨 위 창 안에 붙을 상자(한 번 등록). placed = 옮긴 뒤 자리를 다시 잴 함수(그 상자의 몫) */
+const FLOATS: { el: HTMLElement; placed?: () => void }[] = [];
+export function floatWithDialogs(el: HTMLElement, placed?: () => void): void {
+  if (!FLOATS.some((f) => f.el === el)) FLOATS.push({ el, placed });
+  raiseToasts();
+}
+/** 지금 맨 위 창(없으면 null) — 함께 붙는 상자가 자리를 잴 때 */
+export const topDialog = (): HTMLDialogElement | null => top()?.d ?? null;
 /** 창이 열려 있을 때 알림 자리를 잰다: 가득 창(좁은 화면)은 머리 줄 바로 아래(--toast-top), 그 밖의 창·옆 창은 아래 단추 줄(.df) 바로 위(--toast-bottom)
- *  — 긴 창에서 실패 알림이 [저장]·[취소]를 덮지 않게(#156 확인 검수 중간 1). 알림이 날 때·창이 열리고 닫힐 때·화면 크기가 바뀔 때 다시 잰다 */
+ *  — 긴 창에서 실패 알림이 [저장]·[취소]를 덮지 않게(#156 확인 검수 중간 1).
+ *  가득 창은 같이 붙은 상자(#net 의 띠·8초 안내)가 보이면 그 아래 — 알림이 실패 띠를 덮지 않게(#161 390 시험). 그 상자의 높이가 바뀌면(net.ts place) 다시 부른다. 알림이 날 때·창이 열리고 닫힐 때·화면 크기가 바뀔 때 다시 잰다 */
 export function placeToasts(): void {
   const box = typeof document === "undefined" ? null : document.getElementById("toasts");
   if (!box) return;
   const t = top();
   const head = t?.d.querySelector(":scope > .dh");
-  if (head) box.style.setProperty("--toast-top", `${Math.round(head.getBoundingClientRect().bottom) + 8}px`); else box.style.removeProperty("--toast-top");
+  if (t && head) {
+    let y = head.getBoundingClientRect().bottom;
+    for (const f of FLOATS) if (f.el.parentElement === t.d) { const r = f.el.getBoundingClientRect(); if (r.height > 0) y = Math.max(y, r.bottom); }
+    box.style.setProperty("--toast-top", `${Math.round(y) + 8}px`);
+  } else box.style.removeProperty("--toast-top");
   const foot = t ? [...t.d.querySelectorAll<HTMLElement>(".df")].find((x) => x.closest("dialog") === t.d && x.getClientRects().length > 0) : undefined;
   if (foot) box.style.setProperty("--toast-bottom", `${Math.max(0, Math.round(innerHeight - foot.getBoundingClientRect().top)) + 8}px`); else box.style.removeProperty("--toast-bottom");
 }

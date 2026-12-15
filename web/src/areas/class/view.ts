@@ -4,6 +4,7 @@
 // 시간표·진도·학생은 '수업' 권한, 평가(성적 입력·입력 현황·평가 설정)는 '실전특강 평가' 권한(scores_weekly). 둘은 따로 줄 수 있다.
 import { html, type TemplateResult } from "lit-html";
 import { href, replaceHash } from "../../shared/core/route";
+import { failHere } from "../../shared/ui/net";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head, screenNav } from "../../shell/layout";
@@ -11,7 +12,7 @@ import { areaName, deniedMain, unknownScreen } from "../../shell/denied";
 import { loadMeta, loadRoster, loadTerm, reset, S } from "./state";
 import { classCond, EVC, pickTerm } from "./cond";
 import { overviewMain } from "./overview";
-import { INNER } from "./inner";
+import { INNER, innerTabs } from "./inner";
 import { detailMain, summaryMain } from "./timetable";
 import { planMain } from "./plan";
 import { rosterMain } from "./roster";
@@ -61,7 +62,7 @@ const openable = (app: App): string[] => [...SCREENS.filter((s) => !s.inner && c
 export function classView(app: App): View {
   if (S.ws !== app.ws) { if (S.ws) clearQueue("작업공간을 바꿔"); reset(app.ws); }
   if (!S.meta && !S.metaErr) { void loadMeta(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
-  if (S.metaErr) return { main: html`${head({ title: "실전특강" })}<div class="content"><div class="empty">${S.metaErr}</div></div>` };
+  if (S.metaErr) return { main: html`${head({ title: "실전특강" })}<div class="content">${failHere(S.metaErr, () => { S.metaErr = ""; app.redraw(); })}</div>` };
   const m = S.meta!;
   const mine = screensFor(app);
   const [termPart, want, p1, p2] = app.route.parts;
@@ -77,11 +78,15 @@ export function classView(app: App): View {
     const t = first ? pickTerm(m.terms.filter((x) => x.course_id === first.id)) : undefined;
     if (t) { replaceHash(href(app.ws, "class", String(t.id), deny ? want : screen)); return { main: html`<div class="loading">불러오는 중…</div>` }; }
     S.courseId = first?.id ?? 0; S.termId = 0;
+    // 과정·학기가 없을 때 [평가·경보 기준] 탭을 누르면 아무 일 없이 [과정·반]에 남지 않고, 그 탭에서 까닭과 할 일을 보인다(누름 점검 무반응)
+    if (want === "rules" && can(app, "scores_weekly", "admin")) return { side: sideNav(app, "setup"), main: html`${head({ cond: classCond(app), title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "rules" })}
+      <div class="content"><div class="card"><div class="empty">평가·경보 기준은 과정과 학기가 있어야 정할 수 있습니다. [과정·반] 탭에서 과정과 학기를 먼저 만드세요.</div></div></div>` };
     return { side: sideNav(app, "setup"), main: can(app, "class", "admin") ? setupMain(app) : html`${head({ title: "실전특강", cond: classCond(app) })}<div class="content"><div class="empty">아직 과정·학기가 없습니다. 원장님께 요청하세요.</div></div>` };
   }
-  if (S.termId !== term.id) { if (S.courseId !== term.course_id) EVC.cls = 0; S.termId = term.id; S.courseId = term.course_id; S.term = null; } // 반은 과정마다 달라 과정이 바뀌면 고른 반을 비움
-  if (!S.term && S.termLoading !== term.id) void loadTerm(app, term.id);
-  if (screen === "roster" && S.rosterCourse !== S.courseId) { S.roster = null; void loadRoster(app, S.courseId); }
+  if (S.termId !== term.id) { if (S.courseId !== term.course_id) EVC.cls = 0; S.termId = term.id; S.courseId = term.course_id; S.term = null; S.termErr = ""; } // 반은 과정마다 달라 과정이 바뀌면 고른 반을 비움
+  // 실패한 뒤에는 다시 부르지 않는다(그리기마다 요청·알림이 되풀이되던 것) — [다시 시도]가 termErr 를 비우면 다시 부른다
+  if (!S.term && S.termLoading !== term.id && !S.termErr) void loadTerm(app, term.id);
+  if (screen === "roster" && S.rosterCourse !== S.courseId) { S.roster = null; S.rosterErr = ""; void loadRoster(app, S.courseId); }
 
   let main: TemplateResult;
   if (deny) {
@@ -96,7 +101,7 @@ export function classView(app: App): View {
   }
   if (screen === "setup") main = setupMain(app);
   else if (screen === "roster") main = rosterMain(app);
-  else if (!S.term) main = html`<div class="loading">불러오는 중…</div>`;
+  else if (!S.term) main = S.termErr ? html`<div class="content">${failHere(S.termErr, () => { S.termErr = ""; app.redraw(); })}</div>` : html`<div class="loading">불러오는 중…</div>`;
   else if (screen === "summary") main = summaryMain(app);
   else if (screen === "detail") main = detailMain(app);
   else if (screen === "math" || screen === "science") main = planMain(app, screen === "math" ? "수학" : "과학");

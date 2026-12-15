@@ -153,21 +153,27 @@ function formCard(app: App, id: string): TemplateResult {
 
 async function save(app: App, id: string): Promise<void> {
   const f = B.form!;
+  // 기다리는 사이 다른 학생으로 옮겼으면 새 학생 화면(입력 칸·저장 표시)을 건드리지 않는다(#161 세 번째 확인 검수 L3)
+  const gone = () => B.sid !== id;
   B.busy = true; B.st = "saving"; B.msg = ""; app.redraw();
   try {
     // 열어 둔 사이 다른 선생님이 새로 채점했는지 먼저 본다(이력은 쌓이지만, 모르고 다른 값으로 바꾸지 않게)
     const seen = B.data?.list[0]?.id ?? 0, now = await api<Resp>("admForeignGet", { student_id: id });
     const top = now.list[0];
+    if (gone()) { toast("다른 학생으로 옮겨 앞 학생의 채점은 저장하지 않았습니다.", "bad"); return; }
     if ((top?.id ?? 0) !== seen && !(await ask("다른 채점이 있습니다", `이 화면을 연 뒤 ${top?.by_name || "다른 선생님"}이(가) 새로 채점했습니다(${top?.text ?? ""}). 내 입력으로 새 채점을 저장할까요? [취소]를 누르면 내 입력은 칸에 그대로 남습니다.`, "내 입력으로 저장"))) {
-      B.st = ""; return;
+      if (!gone()) B.st = "";
+      return;
     }
+    if (gone()) { toast("다른 학생으로 옮겨 앞 학생의 채점은 저장하지 않았습니다.", "bad"); return; }
     const basis = { ...Object.fromEntries(SUBJ.map(([k]) => [k, f.g[k]])), attendance: Object.fromEntries(ATT.map(([k]) => [k, f.att[k] === "" ? 0 : Number(f.att[k])])), schoolViolence: f.sv };
     const b = { student_id: id, basis, report: f.report };
     const r = await api<{ text: string }>("admForeignSave", { ...b, client_key: KEYS.of(b) }); // 다시 보내기 열쇠(항목 128): 응답을 못 받아 다시 저장해도 이력이 한 줄 더 생기지 않는다
     KEYS.done(b);
+    if (gone()) { toast(`앞 학생의 채점을 저장했습니다: ${r.text}`, "ok"); if (L.data) void loadList(app); return; }
     B.st = "saved"; B.msg = `채점을 저장했습니다: ${r.text}`; toast(`채점을 저장했습니다: ${r.text}`, "ok");
     if (L.data) void loadList(app);
     B.dirty = false; B.fresh = false; // 칸의 값 = 방금 저장한 값
     await load(app, id);
-  } catch (e) { B.st = "failed"; B.msg = errMsg(e); toast(B.msg, "bad"); } finally { B.busy = false; app.redraw(); }
+  } catch (e) { const m = errMsg(e); if (!gone()) { B.st = "failed"; B.msg = m; } toast(m, "bad"); } finally { B.busy = false; app.redraw(); }
 }

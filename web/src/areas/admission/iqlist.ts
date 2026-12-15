@@ -39,6 +39,8 @@ const has = (r: Row, k: IqKind) => keysOf(k).some((x) => !!of(r)?.sets?.[x.key])
 const countOf = (r: Row, k: IqKind) => keysOf(k).reduce((n, x) => n + (of(r)?.sets?.[x.key]?.count ?? 0), 0);
 
 function cell(app: App, r: Row, k: IqKind): TemplateResult {
+  // 칸 자료를 받기 전·받지 못했을 때 모든 줄이 '미생성 [만들기]'로 보이지 않게(#161)
+  if (!IL.data) return html`<span class="note">${IL.err ? "?" : "…"}</span>`;
   const x = of(r), run = keysOf(k).some((y) => x?.running?.includes(`iq_${y.key}`));
   const go = admHref(app.ws, r.student_id, "interview", String(r.track_id));
   // 작업공간 A 생기부 기반 · 두 학교 학생의 자소서 기반: 기준(영재학교용·과학고용)마다 한 줄 — 둘 다 있으면 두 줄(한 번에 한 묶음씩 연다)

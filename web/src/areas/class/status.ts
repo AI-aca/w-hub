@@ -7,6 +7,7 @@ import { go } from "../../shared/core/route";
 import { EV } from "../../shared/core/class_words";
 import { downloadXlsx, type Sheet } from "../../shared/core/xlsx";
 import { errMsg, nw, toast } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
@@ -16,15 +17,16 @@ import { weeklyDirty } from "./weekly";
 
 interface Row { session_id: number; class_id: number; total: number; filled: number; on_date: string; start_t: string; week_label: string; subject_id: number | null; staff_id: string | null }
 /** only = 내 칸만 보기(null = 아직 안 고름 → 서버가 준 처음 보기 mine 을 따름) */
-const T = { term: 0, dirty: -1, rows: null as Row[] | null, mine: null as string | null, me: null as string | null, only: null as boolean | null };
+// err = 읽기 실패(빈 목록 '미입력 0·수강생 없음'으로 보이지 않게 그 자리에 까닭 + [다시 시도], #161)
+const T = { term: 0, dirty: -1, rows: null as Row[] | null, mine: null as string | null, me: null as string | null, only: null as boolean | null, err: "" };
 
 async function loadStatus(app: App): Promise<void> {
   if (T.term !== S.termId) T.only = null;
-  T.term = S.termId; T.dirty = weeklyDirty.n; T.rows = null;
+  T.term = S.termId; T.dirty = weeklyDirty.n; T.rows = null; T.err = "";
   try {
     const d = await api<{ rows: Row[]; mine?: string | null; me_staff?: string | null }>("weeklyStatus", { term_id: S.termId });
     T.rows = d.rows; T.mine = d.mine ?? null; T.me = d.me_staff ?? null;
-  } catch (e) { toast(errMsg(e), "bad"); T.rows = []; }
+  } catch (e) { T.err = errMsg(e); }
   app.redraw();
 }
 
@@ -64,7 +66,7 @@ export function statusMain(app: App): TemplateResult {
   return html`${head({ cond, title: "입력 현황",
     chips: T.rows ? html`<span class="chip ok">완료 ${full}</span><span class="chip warn">일부 ${part}</span><span class="chip bad">미입력 ${none}</span>` : undefined,
     actions: html`${can(app, "scores_weekly", "admin") ? html`<button class="btn" @click=${() => void backup(app)}>엑셀로 내보내기</button>` : nothing}<button class="btn" @click=${() => void loadStatus(app)}>다시 불러오기</button>` })}
-  <div class="content">${!T.rows ? html`<div class="loading">불러오는 중…</div>` : ss.length ? html`<div class="tbox"><table class="t st" aria-label="회차 × 반 입력 현황">
+  <div class="content">${!T.rows ? (T.err ? failHere(T.err, () => void loadStatus(app)) : html`<div class="loading">불러오는 중…</div>`) : ss.length ? html`<div class="tbox"><table class="t st" aria-label="회차 × 반 입력 현황">
     <thead><tr><th>주차</th><th>날짜</th>${cls.map((c) => html`<th class="c" title=${c.name}>${classShort(c)}</th>`)}</tr></thead>
     <tbody>${ss.map((s) => html`<tr class=${s.on_date > now ? "past" : ""}>
       <td><b>${s.week_label}</b></td><td>${nw(dlabel(s.on_date))}${s.mock ? html` <span class="chip warn">${EV}</span>` : nothing}</td>
