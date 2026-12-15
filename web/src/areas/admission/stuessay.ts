@@ -96,7 +96,7 @@ function viewer(d: Resp): TemplateResult {
   const sc = curSchool(), target = sc?.name ?? d.target, qs = (sc ? sc.conf : d.conf)?.questions ?? [], fname = essayFileName(d.student.name, target);
   return html`<div class="adm-ev">
     <div class="ev-bar noprint"><button class="btn sm" @click=${() => closePage()}>← 닫기</button><span class="sp"></span>
-      <button class="btn pri" @click=${() => printAs(fname)}>인쇄·PDF로 저장</button></div>
+      <button class="btn pri" @click=${() => void printAs(fname)}>인쇄·PDF로 저장</button></div>
     <div class="noprint">${schoolTabs(schools(), target, (n) => { pickSchool(n); redraw(); })}</div>
     <div class="ev-page">
       <h1 class="ev-title">${d.student.name} 학생의 자기소개서</h1>

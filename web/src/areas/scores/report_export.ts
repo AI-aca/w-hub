@@ -3,7 +3,7 @@
 // 이미지: 해상도 1.75배(1389×1965), 흰 바탕, JPEG 화질 0.85 → 0.78 → 0.70 → 0.62 로 낮춰 가며 한 장 296,960바이트 이하가 되면 멈춘다(끝까지 넘으면 마지막 것).
 import { html, render } from "lit-html";
 import { type AvgLine, avgList, type Calc, type MockExam } from "../../shared/core/mock_calc";
-import { brandReady, paperLogo } from "../../shared/core/brand";
+import { brandSettled, paperLogo } from "../../shared/core/brand";
 import { download, jpegOf, pageImage, pdfOfJpegs, safeName } from "../../shared/core/pdf";
 import { zip } from "../../shared/core/xlsx";
 import { ask, errMsg, every, openDialog, toast } from "../../shared/ui/ui";
@@ -24,7 +24,7 @@ const avsOf = (ex: MockExam, k: Calc, i: number): AvgLine[] => avgList(ex, k, i,
 
 /** 학생 한 명 성적표 → 쪽마다 그림(화면 밖 자리에 그려 A4 크기 794×1123 로 찍는다) */
 async function pages<T>(ex: MockExam, k: Calc, s: Sheet, i: number, shot: (el: HTMLElement) => Promise<T>): Promise<T[]> {
-  await brandReady(); // 로고를 받는 중이면 기다린다(글자 상자로 저장되지 않게)
+  await brandSettled(); // 로고를 받는 중이면 기다린다(글자 상자로 저장되지 않게, brand.ts 한 자리)
   const stage = document.createElement("div");
   stage.className = "mrp-stage";
   document.body.appendChild(stage);

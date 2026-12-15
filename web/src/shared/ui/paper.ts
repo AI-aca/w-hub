@@ -5,7 +5,7 @@
 // 모양(paper.css)은 main.ts 가 한 번 불러 모든 화면에 있다(차트 색 변수 --chart-* 도 거기서).
 // 기관 이름·작업공간 이름은 코드에 적지 않는다 — 부르는 쪽이 서버가 준 이름(wsName)을 넘긴다(공개 저장소 규칙). 로고는 서버(brandGet)가 준 것.
 import { html, nothing, render, type TemplateResult } from "lit-html";
-import { paperLogo } from "../core/brand";
+import { brandSettled, paperLogo } from "../core/brand";
 export * from "./chart";
 
 export interface PaperMeta {
@@ -15,6 +15,7 @@ export interface PaperMeta {
   title: string;
   /** 머리 한 줄 정보(학생·기간 등) */ info?: TemplateResult | string;
   /** 만든 날(없으면 오늘) */ made?: Date;
+  /** 학생 한 명짜리 종이면 그 학생의 센터(머리 로고 = 센터 로고 → 공통). 여러 센터 학생이 섞인 표 종이는 넘기지 않는다(공통 로고) */ center?: number | null;
 }
 
 /** 만든 날 글(서울 날짜, 2026.12.15) */
@@ -27,7 +28,7 @@ export function docLogo(ws: string, cls = "paper-logo", center?: number | null):
   return lg ? html`<img class=${cls} src=${lg.url} alt="">` : html`<span class="paper-mark" aria-hidden="true">W</span>`;
 }
 export function paperHead(m: PaperMeta): TemplateResult {
-  return html`<header class="paper-h">${docLogo(m.ws)}<span class="paper-org">${m.org}</span>
+  return html`<header class="paper-h">${docLogo(m.ws, "paper-logo", m.center)}<span class="paper-org">${m.org}</span>
     <div class="paper-tt"><h2 class="paper-title">${m.title}</h2>${m.info ? html`<div class="paper-info">${m.info}</div>` : nothing}</div></header>`;
 }
 export function paperFoot(m: PaperMeta, page: number, pages: number): TemplateResult {
@@ -48,14 +49,16 @@ export function markOver(root: HTMLElement): number {
   return n;
 }
 let printing = false;
-/** 넘긴 종이만 인쇄 창으로(브라우저 인쇄 → 'PDF로 저장'도 여기서). after = 그린 뒤 쪽 맞추기 등 */
-export async function printPapers(t: TemplateResult, after?: (root: HTMLElement) => void): Promise<void> {
+/** 넘긴 종이만 인쇄 창으로(브라우저 인쇄 → 'PDF로 저장'도 여기서). after = 그린 뒤 쪽 맞추기 등.
+ *  종이는 함수로 받아 로고 받기가 끝난 뒤에 그린다(brandSettled — 머리 로고가 글자 W 로 찍히지 않게, #181 검수 1) */
+export async function printPapers(t: () => TemplateResult, after?: (root: HTMLElement) => void): Promise<void> {
   if (printing) return;
   printing = true;
+  await brandSettled();
   const root = document.createElement("div");
   root.id = "paper-print";
   document.body.appendChild(root);
-  render(t, root);
+  render(t(), root);
   await frame();
   after?.(root);
   markOver(root);

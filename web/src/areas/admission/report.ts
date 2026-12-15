@@ -6,7 +6,7 @@
 //   상자(조언·카드·칸·문단 등) 경계에서 자르고 제목 바로 뒤에서는 자르지 않음, 3배 해상도, JPEG 92%.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { brandReady, paperLogo } from "../../shared/core/brand";
+import { brandSettled, paperLogo } from "../../shared/core/brand";
 import { download, jpegOf, pageImage, pdfOfJpegs, safeName } from "../../shared/core/pdf";
 import { admHref } from "../../shared/core/route";
 import { ask, errMsg, every, openDialog, toast } from "../../shared/ui/ui";
@@ -44,7 +44,7 @@ interface Rep {
   penalty: Record<"24" | "30", boolean>;
 }
 interface Resp {
-  student: { id: string; name: string; name_no: number; center_id: number | null; school_name: string };
+  student: { id: string; name: string; name_no: number; center_id: number | null; center?: string; school_name: string };
   diagnosis: { id: number; stage: Stage; created_at: string; record_file_id: number | null; has_file: boolean; has_advice: boolean };
   report: Rep;
 }
@@ -94,7 +94,7 @@ function ensure(app: App, did: number, mode: Mode): void {
 /** 결과표 종이(종류 경고 + 쪽들) — 화면(reportMain)과 큰 창이 같이 쓴다 */
 function dgPaper(app: App, d: Resp, mode: Mode): TemplateResult {
   const s = d.student, a = d.diagnosis, par = mode === "parent", adm = mode === "admin";
-  const center = centersOf(app).find((c) => c.id === s.center_id)?.name ?? "";
+  const center = s.center || (centersOf(app).find((c) => c.id === s.center_id)?.name ?? ""); // 서버가 준 이름(지난 센터 포함) 먼저
   return html`<div class=${`dg${par ? "" : " lock"}`}>
     ${adm ? html`<div class="dg-warn">관리자 전용 보기 · 항목별 점수·배점 포함 · 학부모에게 제공하지 마세요</div>`
       : mode === "teacher" ? html`<div class="dg-warn">교사용 보기 · 인쇄·PDF 불가 · 학부모에게 제공하지 마세요</div>` : nothing}
@@ -267,7 +267,7 @@ async function xShow(no: number, title: string, exHref = ""): Promise<void> {
 /** 인쇄(학부모용만): 확인 → 문서 제목을 파일 이름으로 잠깐 바꿔 브라우저 인쇄(원본과 같음) */
 async function printIt(fname: string): Promise<void> {
   if (!(await ask("인쇄", "학부모용 진단 결과표입니다. 인쇄하시겠습니까?", "인쇄"))) return;
-  printAs(fname);
+  await printAs(fname); // 로고를 받는 중이면 받은 뒤 인쇄(print.ts — 글자 상자로 찍히지 않게)
 }
 
 /** PDF로 저장(학부모용만, 원본 downloadPdf 와 같은 자르기 규칙. 단추 이름은 화면_기준 2-2 표준) */
@@ -308,9 +308,8 @@ async function pdfBytes(): Promise<Uint8Array> {
   const collect = (el: Element, out: Element[]) => { for (const c of el.children) { if (c.matches(ATOM) || !c.children.length) out.push(c); else collect(c, out); } };
   const jpgs: Uint8Array[] = [];
   try {
-    // 로고를 아직 받는 중이면 기다린 뒤(글자 상자로 저장되지 않게) 화면이 새 로고로 다시 그려질 때까지 두 번 쉼
-    await brandReady();
-    await new Promise<void>((res) => requestAnimationFrame(() => requestAnimationFrame(() => res())));
+    // 로고를 아직 받는 중이면 기다린 뒤(글자 상자로 저장되지 않게) 화면이 새 로고로 다시 그려질 때까지(brand.ts brandSettled 한 자리)
+    await brandSettled();
     if (document.fonts?.ready) await document.fonts.ready;
     for (const src of document.querySelectorAll<HTMLElement>(".dg .dg-page")) {
       const box = document.createElement("div");

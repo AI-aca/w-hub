@@ -178,4 +178,34 @@ Deno.test({ name: "센터 로고: 올리기·덮어쓰기·지우기(공통과 �
   eq((await sql`select count(*)::int as n from core.brand_assets where center_id = ${nc.id}`)[0].n, 0);
 }});
 
+// #181 검수 3·5: 센터 줄은 그 사람이 들어갈 수 있는 작업공간 것만 · 지난 센터 목록(원장만)과 지난 센터 로고
+Deno.test({ name: "센터 로고 받기: 들어갈 수 있는 작업공간의 센터 것만 · 지난 센터 목록은 원장에게만 · 지난 센터에도 로고를 올림", ...opts, fn: async () => {
+  const [a2] = (await sql`select center_id::int as c from core.brand_assets where workspace_id = 'weiz' and center_id is not null`).map((r) => r.c as number);
+  ok(a2, "앞 시험이 남긴 작업공간 A 센터 로고");
+  await login("brand-y@test.kr", "가상다른");
+  eq((await call({ action: "userSave", token: T.owner, email: "brand-y@test.kr", name: "가상다른", status: "approved", is_owner: false,
+    memberships: [{ workspace_id: "yonsei", area: "students", role: "admin", center_ids: null }] })).status, 200);
+  T.y = await login("brand-y@test.kr", "가상다른");
+  const docs = async (tk: string) => (await call({ action: "brandGet", token: tk })).json;
+  const y = await docs(T.y);
+  eq(y.items.filter((x: J) => x.slot === "doc").map((x: J) => [x.ws, x.center ?? null]), [["weiz", null]], "다른 작업공간 사람: 공통 줄만(센터 줄 0)");
+  eq(y.items.filter((x: J) => x.center).length, 0);
+  ok(!("past_centers" in y), "원장 아니면 지난 센터 목록 없음");
+  const t = await docs(T.t);
+  eq(t.items.filter((x: J) => x.center).map((x: J) => [x.ws, x.center]), [["weiz", a2]], "그 작업공간 사람은 센터 줄도");
+  ok(!("past_centers" in t));
+  // 지난 센터: 과거 자료용(kind past) · 운영 중이지 않은(active false) 센터 — 원장 목록에만, 운영 중 센터는 목록에 없음
+  const [p1] = await sql`insert into org.centers (workspace_id, name, kind) values ('weiz', '가상지난센터', 'past') returning id::int as id`;
+  const [p2] = await sql`insert into org.centers (workspace_id, name, active) values ('weiz', '가상닫은센터', false) returning id::int as id`;
+  const o = await docs(T.owner);
+  const past = (o.past_centers as J[]).filter((c) => c.ws === "weiz").map((c) => [c.id, c.name]);
+  ok(past.some(([id]) => id === p1.id) && past.some(([id]) => id === p2.id), JSON.stringify(past));
+  const cur = (await sql`select id::int as id from org.centers where workspace_id = 'weiz' and active and kind = 'current'`).map((r) => r.id as number);
+  eq(past.filter(([id]) => cur.includes(id as number)), [], "운영 중 센터는 지난 센터 목록에 없음");
+  eq(Object.keys((o.past_centers as J[])[0]).sort(), ["id", "name", "ws"]);
+  eq((await call({ action: "brandSave", token: T.owner, ws: "weiz", slot: "doc", center: p1.id, data: b64(png(30, 6)) })).status, 200, "지난 센터에도 로고");
+  eq((await docs(T.owner)).items.filter((x: J) => x.center === p1.id).map((x: J) => [x.w, x.h]), [[30, 6]]);
+  await sql`delete from org.centers where id = any(${[p1.id, p2.id]})`;
+}});
+
 Deno.test({ name: "끝", ...opts, fn: async () => { await sql`delete from core.brand_assets`; await sql.end(); jwks.shutdown(); } });

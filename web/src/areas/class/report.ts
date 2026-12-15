@@ -56,7 +56,7 @@ const V = { open: "", pushed: false, after: "", pick: new Set<string>(), pickKey
 const reportHref = (app: App, cid: number, k: number, o = "") => withQ(href(app.ws, "class", String(S.termId), "report", String(cid), ...(k ? [String(k)] : [])), { o });
 
 /** 리포트 종이(한 학생 3쪽)들만 인쇄 창으로. PDF 는 인쇄 창의 'PDF로 저장'(기존 방법) */
-const printReps = (app: App, d: Resp, cname: string, reps: Rep[]) => printPapers(html`${reps.map((r) => sheet(app, r, cname, d.k, false, d.schools))}`);
+const printReps = (app: App, d: Resp, cname: string, reps: Rep[]) => printPapers(() => html`${reps.map((r) => sheet(app, r, cname, d.k, false, d.schools))}`);
 
 export function reportMain(app: App, cPart?: string, kPart?: string): TemplateResult {
   const cls = classes();

@@ -3,6 +3,7 @@
 //   ① 로고가 없으면 글자 표시(W + W-HUB) ② PNG 받음 · 긴 변을 자리 크기로 줄여 보냄 · 비율 그대로 자리 안에
 //   ③ SVG·JPEG·줄여도 400KB 넘는 그림 거절 ④ 작업공간을 바꾸면 위 띠 로고도 바뀜 ⑤ 로그인 화면은 작업공간들의 큰 로고를 나란히
 //   ⑥ 로그인 없이 brandGet 은 로고 칸만 ⑦ 원장 아닌 계정은 관리 설정에 못 들어감(서버 거절은 tests/server/brand_test.ts)
+import { execFileSync } from "node:child_process";
 import { deflateSync } from "node:zlib";
 import { expect, test, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
@@ -11,6 +12,7 @@ import { API, WEB } from "./urls";
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
 const shots = process.env.SHOTS_DIR;
+const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };
 
 /** 뜻 없는 모양 PNG(RGBA). px(x, y) = [r, g, b, a] */
@@ -192,4 +194,71 @@ test("센터별 출력물 로고: 없으면 큰 로고 씀 · 센터에 올리�
   await page.locator("dialog[open]").getByRole("button", { name: "삭제" }).click();
   await expect(cs.locator(".chip", { hasText: "큰 로고 씀" })).toHaveCount(n);
   await expect(slot(page, "weiz", "doc").locator(".chip", { hasText: "올림" })).toBeVisible();
+});
+
+// #181 검수 2: 받기가 겹칠 때 먼저 보낸 것의 늦은 답이 새 결과를 덮지 않는다 — 화면을 열 때의 받기를 늦춰 두고, 그사이 센터에 올린 뒤(올린 뒤 받기는 바로),
+//   늦은 답이 다 온 다음에도 그 센터는 '올림' 그대로
+test("겹친 받기: 먼저 보낸 받기의 늦은 답이 방금 올린 센터 로고를 덮지 않음", async ({ page }) => {
+  test.setTimeout(90_000);
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await page.goto("/#/weiz/admin/settings");
+  const cs = page.locator('.brand-ws[data-ws="weiz"] .brand-centers .brand-cslot');
+  await expect(cs.first()).toBeVisible();
+  let hold = true, sent = 0, got = 0;
+  const late: Promise<unknown>[] = [];
+  const isGet = (r: import("@playwright/test").Request) => (r.postData() ?? "").includes('"brandGet"');
+  page.on("request", (r) => { if (isGet(r)) sent++; });
+  page.on("requestfinished", (r) => { if (isGet(r)) got++; });
+  await page.route(API, async (r) => {
+    if (hold && (r.request().postData() ?? "").includes('"brandGet"')) {
+      // 서버에는 바로 보내 그때(올리기 전)의 답을 받아 두고, 화면에는 6초 늦게 건넨다 — 먼저 보낸 받기의 늦은 답
+      const p = r.fetch().then(async (res) => { await new Promise((ok) => setTimeout(ok, 6000)); await r.fulfill({ response: res }); });
+      late.push(p);
+      return p;
+    }
+    return r.continue();
+  });
+  await page.reload(); // 여는 때의 받기(들)는 늦게 온다
+  await expect(cs.first()).toBeVisible();
+  await expect.poll(() => late.length, "여는 때의 받기가 붙잡혀 있음").toBeGreaterThan(0);
+  hold = false;
+  const one = cs.nth(1);
+  await one.locator("input[type=file]").setInputFiles({ name: "tall.png", mimeType: "image/png", buffer: TALL });
+  await expect(one.locator(".chip", { hasText: "올림" })).toBeVisible();
+  const n = late.length;
+  await Promise.all(late);
+  await expect.poll(() => got - sent, "보낸 받기의 답이 모두 옴").toBe(0);
+  await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))); // 답을 반영해 다시 그릴 틈
+  await expect(one.locator(".chip", { hasText: "올림" }), `늦은 답 ${n}개가 온 뒤에도 그대로`).toBeVisible();
+  await expect(one.locator("img.brand-doc:not(.brand-inherit)")).toBeVisible();
+  await page.unroute(API);
+  await one.getByRole("button", { name: "삭제" }).click();
+  await page.locator("dialog[open]").getByRole("button", { name: "삭제" }).click();
+  await expect(one.locator(".chip", { hasText: "올림" })).toHaveCount(0);
+});
+
+// #181 검수 5: 지난 센터(운영 중이 아님)는 접힌 '지난 센터' 묶음 — 거기서도 올리기·삭제(옛 결과표처럼 지난 센터 학생에게도 센터 로고)
+test("지난 센터: 접힌 묶음에서 로고 올리기·삭제", async ({ page }) => {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await page.goto("/#/weiz/admin/settings");
+  const past = page.locator('.brand-ws[data-ws="weiz"] .brand-past');
+  sql("insert into org.centers (workspace_id, name, kind) values ('weiz', '가상지난센터', 'past') on conflict (workspace_id, name) do nothing");
+  await page.reload();
+  await expect(past).toHaveCount(1);
+  await expect(past.locator("summary")).toContainText("지난 센터");
+  await expect(past).not.toHaveAttribute("open", "");
+  await past.locator("summary").click();
+  const card = past.locator(".brand-cslot").first();
+  await expect(card).toBeVisible();
+  await card.locator("input[type=file]").setInputFiles({ name: "wide.png", mimeType: "image/png", buffer: WIDE });
+  await expect(card.locator(".chip", { hasText: "올림" })).toBeVisible();
+  await shot(page, "lg_지난센터_1440");
+  await card.getByRole("button", { name: "삭제" }).click();
+  await page.locator("dialog[open]").getByRole("button", { name: "삭제" }).click();
+  await expect(card.locator(".chip", { hasText: "올림" })).toHaveCount(0);
+  sql("delete from org.centers where workspace_id = 'weiz' and name = '가상지난센터'");
 });

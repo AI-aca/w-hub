@@ -29,19 +29,36 @@ function writeCache(): void {
 }
 readCache();
 
+//   받기가 겹치면(설정 화면에서 잇달아 올림 · 로그인 전 받기와 로그인 뒤 받기) 가장 나중에 보낸 것의 답만 반영한다 — 먼저 보낸 것의 늦은 답이
+//   새 결과(올린 센터 로고·로그인 뒤 자리)를 덮지 않게(#181 검수 2). brandReady 는 가장 나중 것을 기다린다
+let seq = 0;
 /** 서버에서 판을 견주고 바뀐 것만 받는다. 실패해도 기억한 것(없으면 글자)으로 그대로 보인다 */
 export function loadBrand(): Promise<void> {
-  const p = fetchBrand().finally(() => { if (pending === p) pending = null; });
+  const my = ++seq;
+  const p = fetchBrand(my).finally(() => { if (pending === p) pending = null; });
   pending = p;
   return p;
 }
 /** 받는 중이면 끝날 때까지(성공·실패 상관없이) — PDF·그림 저장 직전에 불러 글자 상자로 저장되지 않게 */
 export const brandReady = (): Promise<void> => pending ?? Promise.resolve();
-async function fetchBrand(): Promise<void> {
+/** 종이를 인쇄·PDF·그림으로 내보내기 직전에 부르는 한 자리(#181 검수 1): 로고를 받는 중이면 끝날 때까지 기다리고, 받은 로고로 화면이 다시 그려질 때까지 두 번 쉰다.
+ *  진단 결과표 인쇄·PDF(admission print.ts·report.ts) · 공용 종이 인쇄(shared/ui/paper.ts printPapers) · 성적표 PDF·그림(scores report_export.ts)이 같이 쓴다 */
+export async function brandSettled(): Promise<void> {
+  await brandReady();
+  if (typeof requestAnimationFrame === "function") await new Promise<void>((res) => requestAnimationFrame(() => requestAnimationFrame(() => res())));
+}
+/** 지난 센터(운영 중이 아님) — 원장에게만 서버가 준다(관리 설정의 '지난 센터' 로고 묶음) */
+export interface PastCenter { id: number; ws: string; name: string }
+let past: PastCenter[] = [];
+export const pastCenters = (ws: string): PastCenter[] => past.filter((c) => c.ws === ws);
+async function fetchBrand(my: number): Promise<void> {
   const have: Record<string, string> = {};
   for (const [k, x] of logos) have[k] = x.v;
   try {
-    const r = await api<{ items: Item[] }>("brandGet", { have, ws: "" });
+    const r = await api<{ items: Item[]; past_centers?: PastCenter[] }>("brandGet", { have, ws: "" });
+    if (my !== seq) return; // 더 나중에 보낸 받기가 있다 — 이 답은 버린다
+    const pastNow = r.past_centers ?? [], pastChanged = JSON.stringify(pastNow) !== JSON.stringify(past);
+    past = pastNow;
     const next = new Map<string, Logo & { b64: string }>();
     for (const it of r.items) {
       const k = `${it.ws}/${it.slot}${it.center ? `/${it.center}` : ""}`;
@@ -51,7 +68,8 @@ async function fetchBrand(): Promise<void> {
     }
     const changed = next.size !== logos.size || [...next].some(([k, x]) => logos.get(k)?.v !== x.v);
     logos = next;
-    if (changed) { writeCache(); for (const f of listeners) f(); }
+    if (changed) writeCache();
+    if (changed || pastChanged) for (const f of listeners) f();
   } catch { /* 로고는 없어도 된다 */ }
   loaded = true;
 }

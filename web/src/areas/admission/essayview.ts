@@ -31,7 +31,7 @@ export function essayViewMain(app: App, sid: string, tid: number): TemplateResul
     crumb: admCrumb(app), title: name,
     chips: html`<span class="chip info">${d.school_year}학년도 입시</span><span class="chip">보기</span>`,
     tabs: essayTabs(app, sid, tid), tab: "essay",
-    primary: html`<button class="btn pri" @click=${() => printAs(fname)}>인쇄·PDF로 저장</button>`,
+    primary: html`<button class="btn pri" @click=${() => void printAs(fname)}>인쇄·PDF로 저장</button>`,
     actions: html`<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid))}>첨삭으로</a>`,
   })}<div class="content adm-ev">
     ${dirty() ? html`<div class="callout al-in noprint" role="status">저장하지 않은 고친 글은 보기에 나오지 않습니다. 첨삭 화면으로 돌아가 저장하세요.</div>` : nothing}
@@ -53,8 +53,8 @@ export function essayDialog(app: App, sid: string, tid: number, editHref: string
   const sc = curSchool(), target = sc?.name ?? d.target, name = label(d.student);
   return {
     title: html`${name} 자소서 <span class="chip">${d.school_year}학년도 입시</span>`,
-    actions: html`<button class="btn sm" @click=${() => printAs(essayFileName(name, target))}>인쇄</button>
-      <button class="btn sm" title="인쇄 창에서 'PDF로 저장'을 고릅니다" @click=${() => printAs(essayFileName(name, target))}>PDF로 저장</button>
+    actions: html`<button class="btn sm" @click=${() => void printAs(essayFileName(name, target))}>인쇄</button>
+      <button class="btn sm" title="인쇄 창에서 'PDF로 저장'을 고릅니다" @click=${() => void printAs(essayFileName(name, target))}>PDF로 저장</button>
       <a class="btn sm" href=${editHref}>고치러 가기</a>`,
     body: html`<div class="adm-ev">${paper(app)}</div>`,
   };

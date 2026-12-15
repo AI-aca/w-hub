@@ -123,7 +123,7 @@ export function stuAsgPage(sapi: Sapi, redraw: () => void, name: string): Templa
       if (stuDirty() && !await ask("창 닫기", "저장하지 않은 답은 사라집니다. 정말 닫으시겠습니까?", "닫기")) return;
       Object.assign(P, { open: false, data: null, drafts: {}, st: "", conflict: false }); redraw(); }}>← 닫기</button><span class="sp"></span>
     ${saveState(P.st === "saved" && stuDirty() ? "" : P.st, { detail: P.msg, retry: P.st === "failed" && !P.conflict ? () => void stuSave(sapi, redraw) : undefined })}
-    ${P.data?.generated ? html`<button class="btn sm" @click=${() => printAs(`[공통과제] ${name}`)}>인쇄·PDF</button>
+    ${P.data?.generated ? html`<button class="btn sm" @click=${() => void printAs(`[공통과제] ${name}`)}>인쇄·PDF</button>
       <button class="btn pri" ?disabled=${P.busy || P.conflict} @click=${() => stuSave(sapi, redraw)}>${P.busy ? "저장 중…" : "답 저장하기"}</button>` : nothing}</div>`;
   if (P.err) return html`${top}<div class="card"><div class="empty" role="alert">${P.err}</div></div>`;
   if (!P.data) return html`${top}<div class="loading">불러오는 중…</div>`;
