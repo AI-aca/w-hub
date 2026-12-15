@@ -113,7 +113,7 @@ export async function copySms(app: App, r: Row): Promise<void> {
   try {
     const l = await linkOf(r, { sms: true });
     // 작업공간 B: 머리말은 설정 글(sms_head, 코드에 기관 글자를 적지 않음 — 54번 E-8 ②)
-    await copy(smsText(cn(app, r.center_id), r.name, l.url, l.notice, l.head !== undefined ? { head: l.head } : undefined), "배포용 문자 내용과 링크가 복사되었습니다. 카카오톡이나 문자 앱에 붙여넣기 하세요." + untilNote(l.until));
+    await copy(smsText(cn(app, r.center_id), r.name, l.url, l.notice, l.head !== undefined ? { head: l.head } : undefined, app.me.workspaces.find((w) => w.id === app.ws)?.name ?? ""), "배포용 문자 내용과 링크가 복사되었습니다. 카카오톡이나 문자 앱에 붙여넣기 하세요." + untilNote(l.until));
   } catch (e) { toast(errMsg(e), "bad"); }
 }
 /** 입시 관리 끝내기 결과 알림(서버 links_closed = 막은 학생 링크 수). 같은 학생의 다른 학년도 입시 관리가 남아 있으면 링크는 그대로 열린다(링크는 학생 단위) */

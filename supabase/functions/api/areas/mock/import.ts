@@ -11,7 +11,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { type AreaAccess, inCenters } from "../../lib/perm.ts";
 import { Fail, fail, str } from "../../lib/util.ts";
 import { checkScore, type Num, R9 } from "../../lib/mock_calc.ts";
-import { areasOf, bump, DEF_AREAS, examOf, type Item, loadSheet, SUBJ, type Subj, SUBJ_KO } from "../../lib/mock_data.ts";
+import { areasOf, bump, DEF_AREAS, examOf, type Item, loadSheet, SUBJ, type Subj, SUBJ_KO, defaultTitle } from "../../lib/mock_data.ts";
 import { dupRound, ensureSections, type ItemIn, itemsIn, lockRound, numOrNull, roundOf, saveItems, sameItems, yearOf } from "./exams.ts";
 import { setLog } from "../../lib/mock_setup.ts";
 
@@ -37,7 +37,7 @@ const same = (a: Num, b: Num) => (a == null || b == null ? a === b : R9(a) === R
 /** 미리보기·실행이 같이 쓰는 계획. 고칠 수 없는 모양 오류는 Fail(400), 목록으로 알릴 오류는 errors 에 모은다. */
 async function plan(tx: Tx, ws: string, access: AreaAccess, body: Record<string, unknown>, lock: boolean): Promise<Plan> {
   const year = yearOf(body.school_year), round = roundOf(body.round);
-  const title = str(body.title, 100) || "와이즈만 전국 모의고사";
+  const title = str(body.title, 100) || await defaultTitle(tx, ws);
   // 같은 학년도·차수 시험이 있으면 덮어쓰기(점수만). 쓰기는 시험 줄을 먼저 잠근다(다른 쓰기와 같은 잠금 순서)
   const [ex] = await tx`select id::int as id from assess.assessments where workspace_id = ${ws} and kind = 'mock' and status = 'active' and school_year = ${year} and round = ${round}`;
   const e = ex ? await examOf(tx, ws, ex.id, lock) : null;

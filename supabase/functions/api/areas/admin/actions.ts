@@ -339,7 +339,11 @@ export default [
           await tx`insert into org.staff (workspace_id, name, email, phone, subjects, memo, active, center_id)
                    values (${ws}, ${name}, ${em}, ${phone}, ${subjects}, ${memo}, ${active}, ${centerId})`;
         }
-      } catch (e) { dup(e, "같은 이름의 강사가 이미 있습니다."); }
+      } catch (e) {
+        // 0028: 한 계정은 한 강사에만(위에서 먼저 찾지만, 두 분이 같은 순간에 같은 계정을 연결하면 DB 가 막는다)
+        if ((e as { constraint_name?: string }).constraint_name === "staff_email_uq") fail("그사이 다른 강사에 이 계정이 연결되었습니다. 목록을 새로 불러와 확인해 주세요.", 409, "conflict");
+        dup(e, "같은 이름의 강사가 이미 있습니다.");
+      }
       await log(tx, me.email, "강사 변경", { name, active, center_id: centerId }, ws);
       return { ok: true };
     },

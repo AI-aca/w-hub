@@ -9,6 +9,8 @@
 import type { Tx } from "./db.ts";
 import { type Baseline, type Course, COURSES, DailyCalc, type Entry, type Expense, isDay, type Kind } from "./daily_calc.ts";
 import { chars, fail, str } from "./util.ts";
+import { keyLock } from "./resend.ts";
+export { clientKeyIn } from "./resend.ts"; // 화면 열쇠 검사는 모든 영역이 같은 것(lib/resend.ts)
 
 export const AREA = "daily";
 /** 화면에서 고르는 구분 6개 */
@@ -111,6 +113,20 @@ export async function chainMoveOpen(tx: Tx, ws: string, a: string, b: string): P
   const rows = await tx`select month::text as month from daily.month_close where workspace_id = ${ws}
                         and month > ${lo.slice(0, 8) + "01"}::date and month < ${hi.slice(0, 8) + "01"}::date order by month`;
   if (rows.length) fail(laterMsg(rows.map((r) => r.month as string)), 409, "later_closed");
+}
+
+// ── 다시 보내기 막기(항목 128, 0028) ─────────────────────────────────────
+// 화면은 새 줄마다 무작위 열쇠(client_key)를 하나 정해 보낸다. 응답을 못 받아 같은 줄을 다시 보내도(칸 저장 줄의 5초 다시 보내기 등)
+// 같은 열쇠면 새 줄을 넣지 않고 처음 넣은 줄을 돌려준다. DB 도 작업공간 안 같은 열쇠 한 줄만 받는다(entries_client_key_uq · expenses_client_key_uq).
+// 열쇠 검사(clientKeyIn)·잠금(keyLock)은 모든 영역이 같은 것(lib/resend.ts).
+/** 같은 열쇠(붙여넣기는 열쇠.0 · 열쇠.1 …)로 이미 넣은 줄 번호(번호 차례). 같은 열쇠 두 요청이 같은 순간에 와도 차례로 보게 열쇠마다 잠근다.
+ *  잠금 차례: 열쇠 잠금 → 달 잠금(openFor). 열쇠 잠금은 열쇠를 보낸 요청만 잡으므로 차례가 엇갈리지 않는다 */
+export async function keyedRows(tx: Tx, table: "entries" | "expenses", ws: string, ck: string, keys: string[]): Promise<number[]> {
+  await keyLock(tx, "daily-ck", ws, ck); // 잠금 이름 daily-ck|작업공간|열쇠(lib/resend.ts)
+  const rows = table === "entries"
+    ? await tx`select id::int as id from daily.entries where workspace_id = ${ws} and client_key = any(${keys}::text[]) order by id`
+    : await tx`select id::int as id from daily.expenses where workspace_id = ${ws} and client_key = any(${keys}::text[]) order by id`;
+  return rows.map((r) => r.id as number);
 }
 
 // ── 바뀐 내역 ────────────────────────────────────────────────────────────
