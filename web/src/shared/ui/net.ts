@@ -2,11 +2,13 @@
 //   api() 가 요청마다 begin() → done()/fail() 을 부른다. 화면 코드는 따로 부르지 않아도 된다.
 //   · 누른 단추(링크·탭)는 응답이 올 때까지 바쁜 모양(aria-busy)이고 다시 눌리지 않는다.
 //   · 0.2초 넘게 걸리면 본문 위에 불러오는 띠. 주소를 바꾼 때(메뉴·탭·조건)는 앞 자료를 옅게 하고 '없습니다' 같은 빈 상태 글을 가린다.
-//   · 8초 넘으면 읽기(길잡이)는 '오래 걸리고 있습니다' + [그만두기] [다시 시도].
-//     누름(저장일 수 있음)에는 [그만두기]를 주지 않는다 — 끊어도 서버는 이미 저장했을 수 있어 화면과 서버가 어긋난다(#161 검수 낮음 1).
+//   · 읽기·저장 가름은 서버 동작 목록 한 곳(tests/server/race_map.json 의 "읽기")을 빌드 때 가져온다. 목록이 서버와 어긋나면 npm run check 의 write-race 가 실패한다.
+//     목록의 "읽기"에 없는 동작은 저장으로 다룬다(모르는 것을 읽기로 넘기지 않는다). 누름 단추라도 읽기 동작(예: [바뀐 내역])이면 읽기로 다룬다.
+//   · 8초 넘으면 읽기는 '오래 걸리고 있습니다' + [그만두기] [다시 시도].
+//     저장에는 [그만두기]를 주지 않는다 — 끊어도 서버는 이미 저장했을 수 있어 화면과 서버가 어긋난다(#161 검수 낮음 1).
 //     '오래 걸리고 있습니다. 저장이 끝나는 대로 알립니다'만 보이고, 끝나면 알림. 끝내 실패하면 실패 띠에 '저장됐는지 확인하려면 [다시 불러오기]'.
 //   · 누른 사람이 기다리던 요청이 실패했는데 화면이 아무것도 알리지 않았으면 실패 띠. 읽기는 [다시 시도](같은 주소를 다시 불러옴),
-//     누름은 [닫기]만(새로 고침은 저장을 다시 하지 않고 쓰던 칸만 잃는다 — 낮음 2). 저장됐는지 모르는 실패(시간 넘김·연결 끊김·8초 넘김)는 화면이 알렸어도 띠를 띄운다.
+//     저장은 [닫기]만(새로 고침은 저장을 다시 하지 않고 쓰던 칸만 잃는다 — 낮음 2). 저장됐는지 모르는 실패(시간 넘김·연결 끊김·8초 넘김)는 화면이 알렸어도 띠를 띄운다.
 //   · 주기 확인(every 안에서 부른 요청)은 띠를 켜지 않고, 세 번 잇달아 실패할 때만 '연결이 끊겼습니다' 한 줄.
 //   · 창이 열려 있으면 이 자리(#net)가 맨 위 창 안, 머리 줄(제목·✕) 바로 아래에 붙는다 — 알림 상자와 같은 길(dialog.ts raiseToasts, 중간 1).
 //   · 화면 읽기 프로그램: 8초 안내·연결 끊김은 처음부터 있는 빈 알림 자리(role=status)의 글만 바꿔 읽힌다(낮음 4). 실패 띠는 role=alert.
@@ -14,6 +16,10 @@
 import { html, type TemplateResult } from "lit-html";
 import { floatWithDialogs, topDialog } from "./dialog";
 import { after, inLoop, toast } from "./ui";
+import raceMap from "../../../../tests/server/race_map.json";
+
+/** 읽기만 하는 서버 동작(이 밖은 저장으로 본다) */
+const READS: ReadonlySet<string> = new Set(raceMap["읽기"]);
 
 /** 화면 안 그 자리의 실패 표시(목록·표·탭이 자료를 못 받았을 때) — 무엇이 안 됐는지 + 까닭 한 줄 + [다시 시도](그 자리만 다시 부름). 실패 띠와 같은 모양.
  *  old = 앞 자료를 그대로 보이는 중(그 위에 놓을 때) */
@@ -31,8 +37,10 @@ const CHAIN_MS = 60;
 const BG_FAILS = 3;
 
 type Kind = "nav" | "press" | "quiet";
-/** long = 8초 안내가 떠 있는 동안 기다린 요청(누름이면 '저장됐는지 모름'으로 본다) */
-interface Req { el: Element | null; kind: Kind; abort: () => void; long?: boolean }
+/** read = 읽기 동작(READS) · long = 8초 안내가 떠 있는 동안 기다린 요청(저장이면 '저장됐는지 모름'으로 본다) */
+interface Req { el: Element | null; kind: Kind; read: boolean; abort: () => void; long?: boolean }
+/** 저장일 수 있는 누름 — 8초에 그만두기를 주지 않고, 끝나면 알리고, 결과를 모르는 실패엔 [다시 불러오기] */
+const saving = (r: Req) => r.kind === "press" && !r.read;
 let armed: { el: Element | null; kind: Kind; at: number } | null = null;
 const live = new Set<Req>();
 /** 바쁜 요소 → 기다리는 요청 수. stop = 다시 누름을 막는 요소(쓰기 단추 등, kind press). 길잡이(링크·탭·조건 칸·◀ ▶)는 바쁜 모양만 — 빨리 두 번 넘기기를 막지 않는다 */
@@ -50,14 +58,14 @@ function arm(target: EventTarget | null, kind?: Kind): void {
   armed = { el, kind: nav, at: now() };
 }
 
-/** 요청 하나를 시작할 때(api.ts). 돌려받은 값을 done/fail 에 넘긴다. null = 배경 확인 */
-export function begin(abort: () => void): Req | null {
+/** 요청 하나를 시작할 때(api.ts). action = 서버 동작 이름. 돌려받은 값을 done/fail 에 넘긴다. null = 배경 확인 */
+export function begin(abort: () => void, action = ""): Req | null {
   if (inLoop()) return null;
-  const t = now();
+  const t = now(), read = READS.has(action);
   let r: Req | null = null;
-  if (armed && t - armed.at < ARM_MS) r = { el: armed.el, kind: armed.kind, abort };
-  else if (live.size || t - lastEnd < CHAIN_MS) r = { el: lastEl, kind: lastKind, abort };
-  if (!r) return { el: null, kind: "quiet", abort }; // 누름과 상관없는 요청(칸 저장 등): 띠·실패 띠를 켜지 않는다(그 부품이 스스로 알린다 — cell_queue 의 [다시 보내기])
+  if (armed && t - armed.at < ARM_MS) r = { el: armed.el, kind: armed.kind, read, abort };
+  else if (live.size || t - lastEnd < CHAIN_MS) r = { el: lastEl, kind: lastKind, read, abort };
+  if (!r) return { el: null, kind: "quiet", read, abort }; // 누름과 상관없는 요청(칸 저장 등): 띠·실패 띠를 켜지 않는다(그 부품이 스스로 알린다 — cell_queue 의 [다시 보내기])
   live.add(r);
   lastKind = r.kind; lastEl = r.el;
   if (r.el) {
@@ -93,7 +101,7 @@ export function done(r: Req | null): void {
   if (r === null) { if (bgFails) { bgFails = 0; ui.conn?.remove(); ui.conn = null; say(""); place(); } return; }
   release(r);
   // 8초 안내('저장이 끝나는 대로 알립니다')를 본 누름이 끝났으면 알린다
-  if (r.kind === "press" && r.long && ![...live].some((x) => x.kind === "press" && x.long)) toast("기다리던 저장이 끝났습니다.", "ok");
+  if (saving(r) && r.long && ![...live].some((x) => saving(x) && x.long)) toast("기다리던 저장이 끝났습니다.", "ok");
 }
 
 /** 실패: 화면이 스스로 알렸는지(실패 알림·본문·창 안 오류 줄에 그 글이 보이는지) 잠깐 뒤 보고, 아무것도 없으면 실패 띠.
@@ -105,8 +113,9 @@ export function fail(r: Req | null, msg: string, code = ""): void {
   }
   release(r);
   if (code === "cancel" || r.kind === "quiet") return;
-  const hash = location.hash, kind = r.kind;
-  const unsure = kind === "press" && (!!r.long || code === "timeout" || code === "network");
+  const hash = location.hash;
+  const kind: Band = r.kind === "nav" ? "nav" : r.read ? "read" : "write";
+  const unsure = saving(r) && (!!r.long || code === "timeout" || code === "network");
   // 화면이 실패에 새 창으로 답했으면(덮어쓰기 확인 등 — 409) 화면이 알린 것으로 본다
   const dlg = topDialog();
   after(300, () => {
@@ -191,10 +200,10 @@ function showLong(): void {
   cancelLong = null;
   if (!live.size || ui.long) return;
   for (const r of live) r.long = true;
-  // 누름(저장일 수 있음)이 섞여 있으면 그만두기를 주지 않는다 — 끊어도 서버에는 저장됐을 수 있다
-  const saving = [...live].some((r) => r.kind === "press");
-  const text = saving ? "오래 걸리고 있습니다. 저장이 끝나는 대로 알립니다." : "오래 걸리고 있습니다. 서버 응답을 기다리는 중입니다.";
-  ui.long = saving ? line("net-long", "", text)
+  // 저장이 섞여 있으면 그만두기를 주지 않는다 — 끊어도 서버에는 저장됐을 수 있다
+  const w = [...live].some(saving);
+  const text = w ? "오래 걸리고 있습니다. 저장이 끝나는 대로 알립니다." : "오래 걸리고 있습니다. 서버 응답을 기다리는 중입니다.";
+  ui.long = w ? line("net-long", "", text)
     : line("net-long", "", text,
       btn("그만두기", () => { for (const r of [...live]) r.abort(); }),
       btn("다시 시도", () => location.reload()));
@@ -202,12 +211,14 @@ function showLong(): void {
   say(text);
   place();
 }
-function showBand(msg: string, kind: Kind, unsure = false): void {
+/** 실패 띠의 종류: nav 주소를 바꾼 읽기 · read 누름으로 부른 읽기(창 안 [바뀐 내역] 등) · write 저장 */
+type Band = "nav" | "read" | "write";
+function showBand(msg: string, kind: Band, unsure = false): void {
   ui.band?.remove();
   const m = mainEl();
-  const old = !!m && !m.querySelector(".loading") && m.innerText.trim().length > 40;
+  const old = kind === "nav" && !!m && !m.querySelector(".loading") && m.innerText.trim().length > 40;
   const close = btn("닫기", () => { ui.band?.remove(); ui.band = null; place(); });
-  ui.band = kind === "nav"
+  ui.band = kind !== "write"
     ? line("net-band", "alert", `${old ? "새로 불러오지 못했습니다(지금 보이는 것은 앞 자료입니다)" : "불러오지 못했습니다"}: ${msg}`, btn("다시 시도", () => location.reload()), close)
     : unsure
       ? line("net-band", "alert", `저장됐는지 알 수 없습니다: ${msg} 저장됐는지 확인하려면 [다시 불러오기]를 누르세요.`, btn("다시 불러오기", () => location.reload()), close)

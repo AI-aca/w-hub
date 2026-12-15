@@ -195,16 +195,25 @@ for (const w of [1440, 390]) {
     test.setTimeout(90_000);
     const h = await open(page);
     await page.setViewportSize({ width: w, height: w === 390 ? 844 : 900 });
-    await go(page, `#/${N.wsB}/daily/month`);
+    // 되돌릴 기록 하나 만들기: 성적 입력 칸 하나를 바꾼다(가상 자료)
+    await go(page, `#/${N.wsA}/mock/${N.mock}/input`);
+    const cell = page.locator("main table tbody input:not([type=checkbox])").first();
+    await expect(cell).toBeVisible({ timeout: 15_000 });
+    const before = h.count.mockCell ?? 0;
+    await cell.fill((await cell.inputValue()) === "0" ? "2.5" : "0"); await cell.press("Tab");
+    await expect.poll(() => h.count.mockCell ?? 0, { timeout: 10_000 }).toBe(before + 1);
     const btnLog = page.locator("main").getByRole("button", { name: "바뀐 내역", exact: true });
-    await expect(btnLog).toBeVisible({ timeout: 15_000 });
-    // 바뀐 내역 읽기를 9초 늦춘 뒤 실패: 8초 안내(누름이라 저장 모양) → 저장됐는지 모르는 실패 띠 [다시 불러오기]·[닫기]
-    h.delay.dailyLog = 9000; h.failOnce.add("dailyLog");
+    await expect(btnLog).toBeVisible();
+    // ① 누름 단추라도 읽기 동작(mockLog — race_map "읽기")이면 읽기 안내: '서버 응답을 기다리는 중' + [그만두기]·[다시 시도]
+    h.delay.mockLog = 9000;
     await btnLog.click();
     const dlg = page.locator("dialog[open]").last();
     await expect(dlg.locator("#net .net-bar")).toBeAttached({ timeout: 3000 });
     const long = dlg.locator("#net .net-long");
-    await expect(long).toBeVisible({ timeout: 10_000 });
+    await expect(long).toContainText("서버 응답을 기다리는 중", { timeout: 10_000 });
+    await expect(long).not.toContainText("저장");
+    await expect(long.getByRole("button", { name: "그만두기" })).toBeVisible();
+    await expect(long.getByRole("button", { name: "다시 시도" })).toBeVisible();
     // 안내 가운데 점에서 맨 위에 있는 것이 안내 자신(창 판 아래에 깔리지 않음) · ✕ 가운데 점은 ✕
     const hit = async (sel: string) => page.evaluate((s) => {
       const e = document.querySelector(s)!; const r = e.getBoundingClientRect();
@@ -215,6 +224,18 @@ for (const w of [1440, 390]) {
     const x = await page.evaluate(() => { const d = [...document.querySelectorAll("dialog[open]")].pop()!; const b = d.querySelector(":scope > .dh button"); return b ? true : false; });
     if (x) expect(await hit("dialog[open] > .dh button"), "머리 줄 ✕ 를 가리지 않음").toBe(true);
     await shot(page, `dialog_long_${w}`);
+    await expect(long).toHaveCount(0, { timeout: 10_000 });
+    delete h.delay.mockLog;
+    // ② 창 안 저장(되돌리기 — mockRevert)을 9초 늦춘 뒤 실패: 저장 안내(단추 없음) → 저장됐는지 모르는 실패 띠 [다시 불러오기]·[닫기]
+    const undoBtn = dlg.getByRole("button", { name: "되돌리기", exact: true }).first();
+    await expect(undoBtn).toBeVisible({ timeout: 10_000 });
+    h.delay.mockRevert = 9000; h.failOnce.add("mockRevert");
+    await undoBtn.click();
+    await page.locator("dialog[open]").last().getByRole("button", { name: "되돌리기", exact: true }).click(); // 확인 창
+    await expect(long).toContainText("저장이 끝나는 대로 알립니다", { timeout: 10_000 });
+    await expect(long.getByRole("button")).toHaveCount(0);
+    expect(await hit("dialog[open] #net .net-long"), "저장 안내가 창 안에서 맨 위").toBe(true);
+    await shot(page, `dialog_long_save_${w}`);
     const band = dlg.locator("#net .net-band");
     await expect(band).toContainText("저장됐는지 알 수 없습니다", { timeout: 10_000 });
     await expect(band.getByRole("button", { name: "다시 불러오기" })).toBeVisible();

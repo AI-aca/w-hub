@@ -41,7 +41,7 @@ export function api<T = Record<string, unknown>>(action: string, body: Record<st
 async function send<T>(action: string, body: Record<string, unknown>): Promise<T> {
   // 그만두기([그만두기], net.ts) 또는 60초 시간 넘김으로 끊는다
   const stop = new AbortController();
-  const net = begin(() => stop.abort());
+  const net = begin(() => stop.abort(), action);
   try {
     const r = await call<T>(action, body, stop);
     done(net);
