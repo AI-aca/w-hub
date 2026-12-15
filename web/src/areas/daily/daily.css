@@ -59,3 +59,5 @@ table.g.daily-g td.inp.num input{text-align:center}
 .daily-addm{align-self:flex-start;margin-top:var(--sp-2)}
 .daily-form .note{font-weight:400}
 @media (max-width:767px){.daily-form{grid-template-columns:minmax(0,1fr)}}
+/* 종이(인쇄 보기)에서는 표 칸 좌우 여백을 줄여 종이 폭 안에 들게 한다(주별 요일별 표). */
+.daily-paper table.t :is(th,td){padding-left:var(--sp-1);padding-right:var(--sp-1)}

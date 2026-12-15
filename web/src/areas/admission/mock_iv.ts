@@ -84,9 +84,9 @@ function schoolsCard(app: App, d: Resp): TemplateResult {
       ${names.map((n) => { const s = d.schools.find((x) => x.school_name === n); return html`<tr><td>${nw(n)}</td>
         <td><input class="sel" style="max-width:220px" maxlength="40" aria-label=${`${n} 실제 면접일`} .value=${s?.actual_date ?? ""} ?disabled=${M.busy}
           @change=${(e: Event) => { const el = e.target as HTMLInputElement, v = el.value;
-            // 저장하지 못하면 칸을 서버 값으로 되돌린다(다시 받은 값이 전과 같으면 lit 가 칸을 고치지 않아 저장 안 된 글이 남던 것). 저장 중 칸은 친 글 그대로(live 를 쓰면 저장 중에 옛 값으로 깜빡임)
+            // 저장하지 못하면 칸을 서버 값으로 되돌린다 — 그사이 학년도를 바꿨으면 그 칸은 다른 해 칸이라 건드리지 않음(#163 확인 검수 N5)(다시 받은 값이 전과 같으면 lit 가 칸을 고치지 않아 저장 안 된 글이 남던 것). 저장 중 칸은 친 글 그대로(live 를 쓰면 저장 중에 옛 값으로 깜빡임)
             void run(app, () => api("admMockSchoolSave", { school_year: d.school_year, school_name: n, actual_date: v, ver: s?.ver ?? 0 }), `${n} 실제 면접일을 저장했습니다.`)
-              .then((ok) => { if (!ok) el.value = M.data?.schools.find((x) => x.school_name === n)?.actual_date ?? ""; }); }}></td></tr>`; })}
+              .then((ok) => { if (!ok && M.data?.school_year === d.school_year) el.value = M.data.schools.find((x) => x.school_name === n)?.actual_date ?? ""; }); }}></td></tr>`; })}
     </tbody></table></div></div>`;
 }
 
