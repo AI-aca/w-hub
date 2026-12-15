@@ -2,7 +2,8 @@
 //   npx deno run -A tools/migrate/daily.ts plan --source=<엑셀 폴더 또는 파일,파일> [옵션]   미리 보기(쓰지 않음)
 //   npx deno run -A tools/migrate/daily.ts run  --source=... [옵션]                           시험 실행(넣고 대조한 뒤 되돌림)
 //   npx deno run -A tools/migrate/daily.ts run  --source=... --apply [--live-ok=<글자>]       실제 넣기
-//   npx deno run -A tools/migrate/daily.ts undo [--apply] [--live-ok=<글자>]                  되돌리기(기본은 시험 실행). 사람이 손대지 않은 옮긴 것만 지우고, 손댄 줄은 남겨 목록으로
+//   npx deno run -A tools/migrate/daily.ts undo [--apply] [--live-ok=<글자>] [--overwrite-closed=YYYY-MM,…]  되돌리기(기본은 시험 실행). 사람이 손대지 않은 옮긴 것만 지우고,
+//                                       손댄 줄은 남겨 목록으로. 사람이 마감한 달의 줄은 건너뛰고 '건너뜀(마감한 달)'로 — 지우려면 그 달을 이름으로
 // 옵션(총괄 기본값 12-15):
 //   --from=YYYY-MM-DD --to=YYYY-MM-DD  옮길 범위(기본: 파일에 있는 날 전부). 탭이 없는 날(월~토)은 건너뛰고 미리 보기에 날짜를 적는다
 //   --no-link-pre                       가등록 → 같은 이름의 뒤 등록 줄 잇기를 끔(기본 켬. 어느 줄인지 못 정하는 것은 잇지 않고 개수만)
@@ -14,7 +15,7 @@
 // 출력에는 개수·날짜·합계만(줄마다의 학생 이름·학교·금액 없음). 엑셀은 구글에서 받은 파일 경로만 받는다(구글에 접속하지 않음).
 import { readXlsx } from "../../web/src/shared/core/xlsx_read.ts";
 import { compareTabs, extractOf, LEGACY_BY, parseAll, parseMonth, planOf } from "./daily_sheet.ts";
-import job from "./jobs/daily.ts";
+import job, { undoFor } from "./jobs/daily.ts";
 import { assertLiveOk, explain, load, preview, resolveTarget, timeoutOpt, undo } from "./run.ts";
 
 const argVal = (args: string[], k: string) => args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
@@ -64,7 +65,7 @@ async function main(args: string[]) {
   if (!tRaw) throw new Error("--target 또는 환경 변수 TARGET_DB_URL 이 필요합니다.");
   if (apply) assertLiveOk(job, tRaw, args); // 접속하기 전에
   if (cmd === "undo") {
-    console.log(apply ? "되돌리기(commit):" : "되돌리기 시험 실행(rollback, 바뀌는 것 없음):", JSON.stringify(await undo(job, await resolveTarget(tRaw), apply, undefined, tmin), null, 1));
+    console.log(apply ? "되돌리기(commit):" : "되돌리기 시험 실행(rollback, 바뀌는 것 없음):", JSON.stringify(await undo({ ...job, undo: undoFor(overwriteOf(args)) }, await resolveTarget(tRaw), apply, undefined, tmin), null, 1));
     return;
   }
   const src = argVal(args, "source");
