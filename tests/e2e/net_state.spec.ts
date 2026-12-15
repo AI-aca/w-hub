@@ -200,6 +200,9 @@ async function hopeSel(page: Page) {
   await expect(sel).toBeVisible({ timeout: 15_000 });
   const vals = await sel.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean));
   const cur = await sel.inputValue();
+  // 화면을 연 읽기(대시보드·과목 등)가 다 끝난 뒤에 바꾼다 — 열던 읽기가 남아 있으면 그 읽기가 본문을 옅게 하는 것이 맞다(CI 0182c9b 에서 세 번 중 한 번 옅어짐 — 열던 읽기가 남은 것으로 추정, 확인 못 함)
+  await expect(page.locator("main.main")).not.toHaveAttribute("aria-busy", "true");
+  await expect(page.locator("#net .net-bar")).toHaveCount(0);
   return { sel, next: vals.find((v) => v !== cur)! };
 }
 
@@ -234,7 +237,7 @@ test("N2 오래 걸린 저장이 200 '충돌 — 저장 안 함'으로 끝나면
 test("N3 넓은 화면 가운데 창: 저장 안내·실패 띠가 머리 줄 바로 아래, 창 내용 첫 줄을 가리지 않음", async ({ page }) => {
   test.setTimeout(90_000);
   const h = await open(page);
-  await go(page, `#/${N.wsA}/mock/${N.mock}/input`);
+  await go(page, `#/${N.wsA}/mock/${N.mock}/manage`); // 시험 목록 머리의 주 단추
   await page.locator(".head").getByRole("button", { name: "+ 새 시험 만들기" }).click();
   const dlg = page.locator("dialog[open]").last();
   await expect(dlg.getByRole("button", { name: "만들기", exact: true })).toBeVisible();
