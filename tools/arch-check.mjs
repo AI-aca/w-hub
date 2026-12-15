@@ -10,7 +10,7 @@ import { basename, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as sql from "./sql-scan.mjs";
 import { checkEncoding, TEXT_FILE } from "./encoding-check.mjs";
-import { tokenHits } from "./design-tokens.mjs";
+import { FAINT_LINE, tokenHits } from "./design-tokens.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const walk = (d) => readdirSync(d).flatMap((f) => {
@@ -124,6 +124,13 @@ const RULES = [
     bad: /\b(TODO|FIXME|HACK|XXX)\b|지우지 ?마/,
     why: "할 일 주석은 잊힌다. 지우지 말라는 주석은 이유 없는 코드를 남긴다.",
     fix: "할 일은 docs/feature-map.json 의 status 로 관리하고, 남겨야 할 코드는 시험으로 지킨다.",
+  },
+  {
+    id: "input-line",
+    files: (f) => /^web\/src\/.+\.ts$/.test(f) && !f.startsWith("web/src/areas/admission/"),
+    test: (src) => src.split("\n").filter((l) => /<(?:input|select|textarea)\b[^>]*\bstyle="[^"]*border[^";]*var\(--/.test(l) && /style="[^"]*border[^";]*var\(--(?:line2?|tr-line|brand-line)\)/.test(l) && FAINT_LINE.test(l)).map((l) => l.trim().slice(0, 100)),
+    why: "입력 칸 테두리가 옅은 구분선이면 흰·회색 바탕에서 칸이 안 보인다(#154 검수 M-1). 입력 칸 테두리는 사이트 어디서나 한 값.",
+    fix: "style 의 테두리를 var(--input-line) 으로(또는 테두리를 빼서 공용 칸 규칙을 따름). 입시는 입시 차례에 옮긴다.",
   },
   {
     id: "design-tokens",

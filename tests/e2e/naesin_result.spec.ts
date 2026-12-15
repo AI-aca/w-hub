@@ -268,6 +268,34 @@ test("효과 없는 조건 칸은 숨김: 학교별 추이(학년도·시험 없
   await expect(cond.getByLabel("학년도", { exact: true })).toHaveCount(1);
 });
 
+test("숨긴 칸의 값은 그 화면에서 쓰지 않음(H-1): 통계에서 고등학교 → 학생별 추이는 학교 목록에 중·고 모두 · 요약·주소에 학교급 없음 · 돌아가면 고등학교 그대로", async ({ page }) => {
+  await open(page, "nr-adm@test.kr", "stats");
+  const cond = page.locator(".cond"), nav = page.getByRole("navigation", { name: "내신 화면" }), sum = cond.locator(".cond-v");
+  const y0 = await cond.getByLabel("학년도", { exact: true }).inputValue();
+  await cond.getByLabel("학교급", { exact: true }).selectOption({ label: "고등학교" });
+  await expect(page).toHaveURL(/[?&]l=%EA%B3%A0(&|$)|[?&]l=고(&|$)/);
+  await expect(sum).toContainText("고등학교 전체");
+  await nav.getByRole("link", { name: "학생별 추이", exact: true }).click();
+  await expect(page.locator(".main h1")).toHaveText("학생별 추이");
+  const school = cond.getByLabel("학교", { exact: true });
+  await expect(school.locator("option", { hasText: "결과중" })).toHaveCount(1);
+  await expect(school.locator("option", { hasText: "결과고" })).toHaveCount(1);
+  await expect(school.locator("option").first()).toHaveText("전체 학교"); // 숨긴 시험의 건수를 세지 않음
+  await expect(sum).not.toContainText("고등학교");
+  await expect(page).not.toHaveURL(/[?&](l|e)=/);
+  // 학교별 추이: 학년도·시험을 숨김 → 주소에 y·e 없음
+  await nav.getByRole("link", { name: "학교별 추이", exact: true }).click();
+  await expect(page.locator(".main h1")).toHaveText("학교별 추이");
+  await expect(page).not.toHaveURL(/[?&](y|e)=/);
+  await expect(school.locator("option", { hasText: "결과중" })).toHaveCount(0); // 학교급 칸이 있는 화면은 고른 고등학교로 거름
+  // 칸이 있는 화면으로 돌아가면 앞서 고른 값이 그대로
+  await nav.getByRole("link", { name: "성적 통계", exact: true }).click();
+  await expect(page.locator(".main h1")).toHaveText("성적 통계");
+  await expect(cond.getByLabel("학교급", { exact: true })).toHaveValue("고");
+  await expect(cond.getByLabel("학년도", { exact: true })).toHaveValue(y0);
+  await expect(page).toHaveURL(/[?&]y=\d{4}/);
+});
+
 test("우수자 명단 600명 · 긴 학교 이름: 숫자·학교별 표가 맞고 본문이 옆으로 넘치지 않음(1440·390)", async ({ page, request }) => {
   const cid = S.c["weiz:송도"];
   const ex = (await call(request, S.owner, "naesinExamEnsure", { center_id: cid, school_year: year, semester: 1, period: "기말", subject: "수학" })).id;

@@ -265,6 +265,27 @@ test("기출 시험 목록: 공용 table.t · 범위는 조건 줄 · 줄을 누
   await expect(page.locator(".main h1")).toHaveText("문항 입력");
 });
 
+test("기출 시험 목록(H-1): 숨긴 학교급·시험은 학교 목록·주소에 쓰지 않음 · 문항 입력으로 돌아가면 그대로", async ({ page }) => {
+  sql(`insert into org.schools (workspace_id, center_id, name, level) select 'weiz', center_id, '목록고', '고' from org.schools where name = '문항중'`); // 이 시험에서만 쓰는 가상 고등학교
+  try {
+    await open(page, "an-vw@test.kr", "input"); // 문항중(중) · 2학년 · 1학기 중간
+    const cond = page.locator(".cond"), nav = page.getByRole("navigation", { name: "내신 화면" });
+    await expect(cond.getByLabel("학교급", { exact: true })).toHaveValue("중");
+    await nav.getByRole("link", { name: "기출 시험 목록", exact: true }).click();
+    await expect(page.locator(".main h1")).toHaveText("기출 시험 목록");
+    const school = cond.getByLabel("학교", { exact: true });
+    await expect(school.locator("option", { hasText: "목록고" })).toHaveCount(1);
+    await expect(school.locator("option", { hasText: "문항중" })).toHaveCount(1);
+    await expect(page).not.toHaveURL(/[?&](l|e)=/);
+    await nav.getByRole("link", { name: "문항 입력", exact: true }).click();
+    await expect(page.locator(".main h1")).toHaveText("문항 입력");
+    await expect(page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 중간" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page).toHaveURL(/[?&]e=1-/);
+  } finally {
+    sql(`delete from org.schools where name = '목록고' and workspace_id = 'weiz'`);
+  }
+});
+
 test("열람 권한: 표는 보기만(올리기·검사·삭제 단추 없음), 설정 없음", async ({ page }) => {
   await open(page, "an-vw@test.kr");
   const main = page.locator(".main");
