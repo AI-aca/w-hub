@@ -37,7 +37,9 @@ export const kindOf = (v: unknown): IqKind => (v === "ps" || v === "record" ? v 
 //   필요한 생기부가 없으면 무엇이 없는지 말하고 멈춘다(다른 범위 생기부로 몰래 대신하지 않음).
 //   basis '' = 과학고용(작업공간 A) · 하나뿐인 묶음(작업공간 B, 자소서 기반) / 'gifted' = 영재학교용(작업공간 A 생기부 기반만).
 //   이미 있던 묶음·옛 과학고에서 옮긴 묶음은 ''(과학고용 — 옛 과학고 사이트는 3학년 1학기까지 생기부로 만들었음). 영재학교만 지원한 학생 것은 0025 가 'gifted' 로 채움.
-//   자소서 기반은 나누지 않는다(지원학교 하나 — 과학고 지원학교 문항 기준, 원본과 같음).
+//   자소서 기반은 과학고·영재학교 자소서를 둘 다 쓰는 학생(작업공간 A)만 같은 기준으로 나눈다(항목 116): 'gifted' = 영재학교 자소서, '' = 과학고 자소서.
+//   선생님 화면의 기준 고르기는 하나(생기부 기반과 같이 씀 — 학교를 두 번 고르지 않음). 한 학교만 쓰는 학생·작업공간 B 는 전처럼 '' 하나(그 학교 자소서).
+//   전에 만든 두 학교 학생의 자소서 기반 묶음('')은 첫 학교 = 과학고 자소서로 만들었으므로 그대로 과학고용이다.
 export type IqBasis = "" | "gifted";
 export const BASIS_KO: Record<IqBasis, string> = { "": "과학고용", gifted: "영재학교용" };
 /** 기준마다 읽는 생기부 단계(record_files.stage) */
@@ -45,8 +47,22 @@ export const BASIS_STAGE: Record<IqBasis, "C" | "ALL"> = { "": "ALL", gifted: "C
 const STAGE_TXT: Record<"C" | "ALL", string> = { C: "2학년 2학기까지", ALL: "3학년 1학기까지" };
 /** 이 묶음이 기준을 나누는가: 작업공간 A 의 생기부 기반만 */
 export const splitBasis = (ws: string, kind: IqKind): boolean => kind === "record" && ws === ADM_WS;
-/** 묶음 이름(기록·작업 안내 글): '생기부(영재학교용)' · '생기부(과학고용)' · '자소서' · 작업공간 B '생기부' */
-export const setKo = (ws: string, kind: IqKind, basis: IqBasis): string => (splitBasis(ws, kind) ? `${IQ_KO[kind]}(${BASIS_KO[basis]})` : IQ_KO[kind]);
+/** 묶음 이름(기록·작업 안내 글): '생기부(영재학교용)' · '생기부(과학고용)' · '자소서' · 두 학교 학생 '자소서(영재학교용)' · 작업공간 B '생기부'.
+ *  split = 이 학생의 이 종류가 나뉘는가(학생을 아는 곳은 splitOf 로 넘김). 모르면 생기부 기반은 작업공간으로, 자소서 기반은 영재학교용 묶음일 때만 */
+export const setKo = (ws: string, kind: IqKind, basis: IqBasis, split = splitBasis(ws, kind) || (kind === "ps" && basis === "gifted")): string =>
+  (split ? `${IQ_KO[kind]}(${BASIS_KO[basis]})` : IQ_KO[kind]);
+/** 과학고·영재학교 자소서를 둘 다 쓰는 학생인가(작업공간 A) — 자소서 기반을 학교마다 나눔 */
+export const psSplit = (ctx: EssayCtx): boolean => ctx.workspace_id === ADM_WS && ctx.schools.some((s) => s.kind === "gifted") && ctx.schools.some((s) => s.kind !== "gifted");
+/** 이 학생의 이 종류(기준 basis 묶음)가 기준을 나누는가. 영재학교용 자소서 묶음이 남아 있으면(그 뒤 영재학교 지원을 지움) 그것도 나뉜 것으로 본다 */
+export const splitOf = (ctx: EssayCtx, kind: IqKind, basis: IqBasis = ""): boolean => (kind === "ps" ? psSplit(ctx) || basis === "gifted" : splitBasis(ctx.workspace_id, kind));
+/** 자소서 기반 묶음이 보는 학교: 나뉘면 기준의 학교(영재학교용 = 영재학교, 과학고용 = 과학고), 아니면 고른 학교(전과 같음). 그 학교가 없으면 null */
+export function psSchool(ctx: EssayCtx, basis: IqBasis): EssayCtx | null {
+  if (!psSplit(ctx) && basis !== "gifted") return ctx;
+  const s = ctx.schools.find((x) => (x.kind === "gifted") === (basis === "gifted"));
+  return s ? { ...ctx, target: s.name, conf: s.conf, profile: { ...ctx.profile, essay_status: s.status } } : null;
+}
+/** 과학고 지원학교가 있는가(입시 칸 targets — ctx.target 은 고른 학교라 영재학교만 지원한 학생은 영재학교 이름) */
+const sciApplied = (ctx: EssayCtx): boolean => ctx.schools.some((s) => s.kind !== "gifted");
 /** 묶음 열쇠(목록·학생 링크의 칸 이름): 'ps' · 'record' · 'record_gifted' */
 export const setKey = (kind: IqKind, basis: IqBasis): string => (basis ? `${kind}_${basis}` : kind);
 
@@ -57,43 +73,54 @@ async function giftedApplied(tx: Tx, trackId: number): Promise<boolean> {
 }
 /** 기준을 보내지 않았을 때: 그 종류 묶음이 하나뿐이면 그것, 아니면 지원학교로(영재학교만 지원 = 영재학교용, 그 밖 = 과학고용).
  *  strict(바꾸는 동작) = 묶음이 둘인데 기준이 없으면 고르라고 멈춘다(엉뚱한 묶음을 지우거나 덮지 않게) */
-async function defaultBasis(tx: Tx, ctx: EssayCtx, strict = false): Promise<IqBasis> {
-  const sets = await tx`select basis from admission.interviews where track_id = ${ctx.track_id} and kind = 'record'`;
+async function defaultBasis(tx: Tx, ctx: EssayCtx, kind: IqKind = "record", strict = false): Promise<IqBasis> {
+  const sets = await tx`select basis from admission.interviews where track_id = ${ctx.track_id} and kind = ${kind}`;
   if (sets.length === 1) return sets[0].basis as IqBasis;
   if (strict && sets.length > 1) fail("영재학교용·과학고용 중 어느 예상질문인지 고르세요. 새로 불러온 뒤 다시 하세요.", 409, "basis_needed");
-  return !ctx.target && await giftedApplied(tx, ctx.track_id) ? "gifted" : "";
+  return kind === "record" && !sciApplied(ctx) && await giftedApplied(tx, ctx.track_id) ? "gifted" : "";
 }
 /** 요청의 기준 칸 → 기준. 'gifted' = 영재학교용, '' 또는 'sci' = 과학고용, 없음 = defaultBasis. 나누지 않는 묶음은 늘 '' */
 export async function basisOf(tx: Tx, ctx: EssayCtx, kind: IqKind, v: unknown, strict = false): Promise<IqBasis> {
-  if (!splitBasis(ctx.workspace_id, kind)) {
-    if (v === "gifted") fail("영재학교용·과학고용 구분은 생기부 기반 예상질문에만 있습니다.");
+  const split = kind === "ps" ? psSplit(ctx) || await psGiftedSet(tx, ctx) : splitBasis(ctx.workspace_id, kind);
+  if (!split) {
+    if (v === "gifted") fail(kind === "ps" ? "영재학교용·과학고용 자소서 기반 구분은 영재학교·과학고 자소서를 둘 다 쓰는 학생에게만 있습니다." : "영재학교용·과학고용 구분은 생기부 기반 예상질문에만 있습니다.");
     return "";
   }
   if (v === "gifted") return "gifted";
   if (v === "" || v === "sci") return "";
   if (v != null) fail("예상질문 기준(영재학교용·과학고용)을 고르세요.");
-  return await defaultBasis(tx, ctx, strict);
+  return await defaultBasis(tx, ctx, kind, strict);
 }
-/** 학생 한 명 › 예상질문 탭의 생기부 기반 기준 고르기(작업공간 A 만, 영재학교용 먼저): 지원했는지 · 지금 만들 수 없으면 까닭 · 몇 학기까지 생기부인지 */
+/** 영재학교용 자소서 기반 묶음이 있는가(영재학교 지원을 지운 뒤에도 보고·지울 수 있게) */
+async function psGiftedSet(tx: Tx, ctx: EssayCtx): Promise<boolean> {
+  if (ctx.workspace_id !== ADM_WS) return false;
+  const [x] = await tx`select 1 from admission.interviews where track_id = ${ctx.track_id} and kind = 'ps' and basis = 'gifted'`;
+  return !!x;
+}
+/** 학생 한 명 › 예상질문 탭의 기준 고르기(작업공간 A 만, 영재학교용 먼저): 지원했는지 · 지금 만들 수 없으면 까닭 · 몇 학기까지 생기부인지.
+ *  ps_split = 자소서 기반도 이 기준으로 나뉘는가(두 학교 학생) — 그때 기준마다 그 학교 이름(school)·자소서 상태(ps_status)·자소서 기반을 못 만드는 까닭(ps_why) */
 export async function iqBases(tx: Tx, ctx: EssayCtx) {
   if (!splitBasis(ctx.workspace_id, "record")) return null;
-  const g = await giftedApplied(tx, ctx.track_id);
+  const g = await giftedApplied(tx, ctx.track_id), ps = psSplit(ctx) || await psGiftedSet(tx, ctx);
   const out = [];
   for (const b of ["gifted", ""] as IqBasis[]) {
-    out.push({ basis: b, ko: BASIS_KO[b], stage: BASIS_STAGE[b], stage_ko: STAGE_TXT[BASIS_STAGE[b]], applied: b === "gifted" ? g : !!ctx.target, why: (await iqReady(tx, ctx, b)).record });
+    const r = await iqReady(tx, ctx, b), pc = ps ? psSchool(ctx, b) : null;
+    out.push({ basis: b, ko: BASIS_KO[b], stage: BASIS_STAGE[b], stage_ko: STAGE_TXT[BASIS_STAGE[b]], applied: b === "gifted" ? g : sciApplied(ctx), why: r.record,
+      ...(ps ? { school: pc?.target ?? "", ps_status: pc?.profile.essay_status ?? "", ps_why: r.ps } : {}) });
   }
-  return { list: out, default: await defaultBasis(tx, ctx) };
+  return { list: out, default: await defaultBasis(tx, ctx), ps_split: ps };
 }
 
 /** 자소서 기반 자료(원본 '자소서' 갈래): 지원학교(또는 꼬리표 없는 옛 글) 문항마다 가장 최근 글 하나, 최근 저장 순서.
  *  세부 문항 글은 제목을 붙여 나누고, 끝에 지원학교 문항 정보(라벨·내용·제한). 원본은 문항 정보를 지시문 뒤에 붙였다 — W-HUB 는 자료 쪽에(지시문은 설정 글 그대로) */
 export async function psInput(tx: Tx, ctx: EssayCtx): Promise<string> {
+  // 꼬리표 없는 옛 글은 첫 학교(primary) 글 — 두 학교 학생의 영재학교용에 섞지 않는다(한 학교 학생은 primary = target 이라 전과 같음)
   const rows = (await essayRows(tx, ctx.track_id) as unknown as { school_name: string; question_label: string; content: string | null; saved_at: string; id: number }[])
     .slice().sort((a, b) => new Date(b.saved_at).getTime() - new Date(a.saved_at).getTime() || b.id - a.id);
   const qs: EssayQ[] = ctx.conf?.questions ?? [], seen = new Set<string>();
   let out = "";
   for (const r of rows) {
-    if (r.school_name && r.school_name !== ctx.target) continue;
+    if ((r.school_name || ctx.primary || ctx.target) !== ctx.target) continue;
     if (!r.content || r.content.trim() === "" || seen.has(r.question_label)) continue;
     seen.add(r.question_label);
     let body = r.content.split(SPLIT_MARK).join("\n\n");
@@ -135,17 +162,20 @@ async function recordSrc(tx: Tx, ctx: EssayCtx, basis: IqBasis): Promise<{ id: n
   return { id: f!.id, input: `[데이터]:\n${f!.parsed_text}` };
 }
 
-/** 만들 수 있는지(원본 runSingleAIQuestions 의 앞 확인): 자소서 기반은 자소서가 '최종제출', 생기부 기반은 그 기준의 글자로 바꾼 생기부가 있어야 */
+/** 만들 수 있는지(원본 runSingleAIQuestions 의 앞 확인): 자소서 기반은 그 기준 학교 자소서가 '최종제출'(두 학교 학생은 학교마다 — 0026), 생기부 기반은 그 기준의 글자로 바꾼 생기부가 있어야 */
 export async function iqReady(tx: Tx, ctx: EssayCtx, basis: IqBasis = ""): Promise<Record<IqKind, string>> {
-  const f = await recordFile(tx, ctx, basis);
-  return { ps: ctx.profile.essay_status === "최종제출" ? "" : "자소서가 '최종제출' 상태여야 자소서 기반 예상질문을 만들 수 있습니다.",
+  const f = await recordFile(tx, ctx, basis), pc = psSchool(ctx, basis), two = splitOf(ctx, "ps", basis);
+  return { ps: !pc ? `${BASIS_KO[basis]} 학교(${basis === "gifted" ? "영재학교" : "과학고"} 지원학교)가 없어 ${BASIS_KO[basis]} 자소서 기반 예상질문을 만들 수 없습니다.`
+      : pc.profile.essay_status === "최종제출" ? ""
+      : two ? `${pc.target} 자소서가 '최종제출' 상태여야 ${BASIS_KO[basis]} 자소서 기반 예상질문을 만들 수 있습니다(지금 ${pc.profile.essay_status}).`
+      : "자소서가 '최종제출' 상태여야 자소서 기반 예상질문을 만들 수 있습니다.",
     record: f ? "" : splitBasis(ctx.workspace_id, "record") ? noRecordMsg(ctx.workspace_id, basis) : "생기부 글자 바꾸기가 먼저 끝나야 생기부 기반 예상질문을 만들 수 있습니다." };
 }
 
 /** 시작(트랜잭션 안). 돌려줌: 이미 있는 작업(again·running) 또는 새 작업 + 뒤에서 돌릴 것(go) */
 export async function startIq(tx: Tx, ctx: EssayCtx, by: string, p: { kind: IqKind; basis: IqBasis; req: string; redo: boolean }): Promise<IqStart> {
   mustBeOpen(ctx, "선생님", "iq");
-  const kind = IQ_JOB[p.kind], ko = setKo(ctx.workspace_id, p.kind, p.basis);
+  const split = splitOf(ctx, p.kind, p.basis), kind = IQ_JOB[p.kind], ko = setKo(ctx.workspace_id, p.kind, p.basis, split);
   await tx`select pg_advisory_xact_lock(hashtext(${`adm-iq|${ctx.track_id}`}))`;
   // 같은 묶음(종류 × 기준)의 작업만 — 영재학교용을 만드는 동안 과학고용도 따로 만들 수 있다
   const mine = tx`workspace_id = ${ctx.workspace_id} and area = ${AREA} and kind = ${kind} and target->>'track_id' = ${String(ctx.track_id)}
@@ -168,11 +198,12 @@ export async function startIq(tx: Tx, ctx: EssayCtx, by: string, p: { kind: IqKi
   if (!prompt) fail(`AI 지시문이 아직 없습니다(${PROMPT_KO[kind]}). 원장님이 입시 › 설정 › AI 지시문에서 넣은 뒤 다시 해 주세요.`, 409, "prompt_missing");
   // 생기부 기반: 생기부 숨기기(admRecordHide)와 같은 학생 잠금을 잡은 뒤 읽는다 — 같이 와도 숨긴 파일 글로 만들지 않고, 도는 동안은 그 파일 숨기기가 막힌다(품질 2차)
   if (p.kind === "record") await lockStudentJobs(tx, ctx.student_id);
-  const src = p.kind === "ps" ? { id: 0, input: await psInput(tx, ctx) } : await recordSrc(tx, ctx, p.basis);
+  // 자소서 기반: 그 기준 학교 자소서로(iqReady 가 학교가 있는지 이미 확인)
+  const src = p.kind === "ps" ? { id: 0, input: await psInput(tx, psSchool(ctx, p.basis)!) } : await recordSrc(tx, ctx, p.basis);
   const input = src.input;
   const run = crypto.randomUUID();
   const [j] = await tx`insert into core.jobs (workspace_id, area, kind, target, status, steps, message, result, created_by, started_at, heartbeat_at)
-    values (${ctx.workspace_id}, ${AREA}, ${kind}, ${tx.json({ track_id: String(ctx.track_id), req: p.req, ...(p.basis ? { basis: p.basis } : {}) } as never)}, 'running', 1,
+    values (${ctx.workspace_id}, ${AREA}, ${kind}, ${tx.json({ track_id: String(ctx.track_id), req: p.req, ...(p.basis ? { basis: p.basis } : {}), ...(split && p.kind === "ps" ? { split: true } : {}) } as never)}, 'running', 1,
             ${`${ko} 예상질문 만드는 중…`}, ${tx.json((src.id ? { run, src_record_file_id: src.id } : { run }) as never)}, ${by}, now(), now()) returning id::text as id`;
   return { id: j.id as string, go: { run, key: key!, prompt: prompt!, input } };
 }
@@ -194,16 +225,17 @@ export function runIq(s: IqStart): Promise<void> {
       await db(async (tx) => {
         const [j] = await tx`select workspace_id, kind, status, target, created_by, result->>'run' as run from core.jobs where id = ${s.id} for update`;
         if (j?.status !== "running" || j.run !== g.run) return;
-        const tg = j.target as { track_id: string; basis?: string };
+        const tg = j.target as { track_id: string; basis?: string; split?: boolean };
         const kind: IqKind = j.kind === IQ_JOB.ps ? "ps" : "record", trackId = Number(tg.track_id), basis: IqBasis = tg.basis === "gifted" ? "gifted" : "";
-        const base = splitBasis(j.workspace_id, kind) ? `${BASE[kind]}(${BASIS_KO[basis]} · ${STAGE_TXT[BASIS_STAGE[basis]]})` : BASE[kind];
+        const split = splitBasis(j.workspace_id, kind) || (kind === "ps" && (tg.split === true || basis === "gifted"));
+        const base = !split ? BASE[kind] : kind === "ps" ? `${BASE[kind]}(${BASIS_KO[basis]})` : `${BASE[kind]}(${BASIS_KO[basis]} · ${STAGE_TXT[BASIS_STAGE[basis]]})`;
         await tx`insert into admission.interviews (track_id, kind, basis, questions_json, base_version, model, created_by)
           values (${trackId}, ${kind}, ${basis}, ${tx.json(qs as never)}, ${base}, ${r.model.slice(0, 80)}, ${j.created_by})
           on conflict (track_id, kind, basis) do update set questions_json = excluded.questions_json, base_version = excluded.base_version, model = excluded.model,
             created_by = excluded.created_by, created_at = now()`;
         await tx`update core.jobs set status = 'done', step = 1, message = '마쳤습니다', result = result || ${tx.json({ count: qs.length, run: null } as never)},
           finished_at = now(), heartbeat_at = now() where id = ${s.id}`;
-        await log(tx, j.created_by, `예상질문 만들기(${setKo(j.workspace_id, kind, basis)})`, { track_id: trackId, count: qs.length, ...(basis ? { basis } : {}) }, j.workspace_id, AREA);
+        await log(tx, j.created_by, `예상질문 만들기(${setKo(j.workspace_id, kind, basis, split)})`, { track_id: trackId, count: qs.length, ...(basis ? { basis } : {}) }, j.workspace_id, AREA);
       });
     } catch (e) {
       errLog("admIqAi", e);
@@ -241,7 +273,7 @@ export async function iqRows(tx: Tx, trackId: number) {
 /** 초기화(원본 resetAIQuestions, 관리만): 그 묶음(종류 × 기준) 질문을 지우고, 그 질문들에 쓴 그 묶음 학생 답도 함께 지운다(원본과 같음 — 다른 답·다른 기준 묶음은 그대로). 돌려줌 = 지운 개수 */
 export async function resetIq(tx: Tx, ctx: EssayCtx, by: string, kind: IqKind, basis: IqBasis = ""): Promise<{ questions: number; answers: number }> {
   mustBeOpen(ctx, "선생님", "iq");
-  const ko = setKo(ctx.workspace_id, kind, basis);
+  const ko = setKo(ctx.workspace_id, kind, basis, splitOf(ctx, kind, basis));
   await tx`select pg_advisory_xact_lock(hashtext(${`adm-iq|${ctx.track_id}`}))`;
   const [set] = await tx`delete from admission.interviews where track_id = ${ctx.track_id} and kind = ${kind} and basis = ${basis} returning questions_json as q`;
   if (!set) fail(`지울 ${ko} 예상질문이 없습니다. 새로 불러온 뒤 확인하세요.`, 404, "not_found");
@@ -269,7 +301,7 @@ export async function saveAnswers(
 ): Promise<{ saved: number }> {
   const baseAt = baseAtOpt(baseAtRaw);
   mustBeOpen(ctx, "학생", "iq");
-  const ko = setKo(ctx.workspace_id, kind, basis);
+  const ko = setKo(ctx.workspace_id, kind, basis, splitOf(ctx, kind, basis));
   await tx`select pg_advisory_xact_lock(hashtext(${`adm-iq-ans|${ctx.track_id}|${kind}|${basis}`}))`;
   const [set] = await tx`select questions_json as q from admission.interviews where track_id = ${ctx.track_id} and kind = ${kind} and basis = ${basis}`;
   if (!set) fail(`${ko} 예상질문이 아직 없습니다.`, 409, "no_questions");

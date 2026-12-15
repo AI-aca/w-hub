@@ -83,7 +83,7 @@ export default [
       const stu = await tx`select b.*, coalesce(p.is_reference, false) as ref, coalesce(p.math_teacher, '') as math, coalesce(p.science_teacher, '') as sci,
           coalesce(p.teacher_name, '') as teacher, coalesce(p.result_1st, '') as r1, coalesce(p.result_2nd, '') as r2, coalesce(p.result_final, '') as rf,
           coalesce(p.gifted_school, '') as gs, coalesce(p.gifted_1st, '') as g1, coalesce(p.gifted_2nd, '') as g2, coalesce(p.gifted_final, '') as gf,
-          coalesce(p.essay_status, '') as essay_status, coalesce(p.student_memo, '') as smemo, coalesce(p.essay_teacher_lock, false) as lock, coalesce(p.essay_lock_note, '') as note,
+          coalesce(p.essay_status, '') as essay_status, coalesce(p.gifted_essay_status, '') as gifted_essay_status, coalesce(p.student_memo, '') as smemo, coalesce(p.essay_teacher_lock, false) as lock, coalesce(p.essay_lock_note, '') as note,
           coalesce((select string_agg(x.school_name, ', ' order by x.sort, x.id) from admission.targets x where x.track_id = b.tid), '') as targets
         from ${BK} b left join admission.profiles p on p.track_id = b.tid order by b.school_year desc, b.name, b.name_no`;
       const essays = !E ? [] : await tx`select b.name, b.name_no, b.school_year, e.school_name, e.question_label, e.writer, to_char(e.saved_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS') as at, coalesce(e.content, '') as content
@@ -116,13 +116,14 @@ export default [
       const ST: Record<string, string> = { active: "관리 중", done: "끝냄", archived: "숨김" };
       const yn = (v: unknown) => (v ? "예" : "");
       const KIND: Record<string, string> = { help: "도움받기", checklist: "체크리스트", ps: "자소서", record: "생기부" };
-      // 예상질문 종류 칸: 작업공간 A 생기부 기반은 기준까지('생기부(영재학교용)' · '생기부(과학고용)', 항목 116 (나)) — 두 묶음이 섞이지 않게
-      const iqKo = (r: { kind: string; basis: string }) => (splitBasis(ws, r.kind as IqKind) ? setKo(ws, r.kind as IqKind, r.basis as IqBasis) : KIND[r.kind] ?? r.kind);
+      // 예상질문 종류 칸: 작업공간 A 생기부 기반은 기준까지('생기부(영재학교용)' · '생기부(과학고용)', 항목 116 (나)) — 두 묶음이 섞이지 않게.
+      //   자소서 기반은 영재학교용 묶음만 '자소서(영재학교용)'(두 학교 학생의 과학고용 묶음은 '자소서' — 학생마다 학교를 다시 읽지 않음)
+      const iqKo = (r: { kind: string; basis: string }) => (splitBasis(ws, r.kind as IqKind) || (r.kind === "ps" && r.basis === "gifted") ? setKo(ws, r.kind as IqKind, r.basis as IqBasis) : KIND[r.kind] ?? r.kind);
       const all = [
         sheetOf("학생", ["학생", "센터", "학교", "입시 학년도", "입시 관리", "학생 상태", "참고용", "영재학교 지원학교", "과학고 지원학교", "수학 담당", "과학 담당", "담당 교사",
-          "영재학교 1차", "영재학교 2차", "영재학교 최종", "과학고 1차", "과학고 2차", "과학고 최종", "자소서 상태", "선생님 잠금", "잠금 메모", "학생 메모"],
+          "영재학교 1차", "영재학교 2차", "영재학교 최종", "과학고 1차", "과학고 2차", "과학고 최종", "자소서 상태", "영재학교 자소서 상태", "선생님 잠금", "잠금 메모", "학생 메모"],
           stu.map((r) => [who(r), r.center, r.school_name, r.school_year, ST[r.track_status] ?? r.track_status, r.student_status === "active" ? "사용 중" : "보관", yn(r.ref), r.gs, r.targets,
-            r.math, r.sci, r.teacher, r.g1, r.g2, r.gf, r.r1, r.r2, r.rf, r.essay_status, yn(r.lock), r.note, r.smemo])),
+            r.math, r.sci, r.teacher, r.g1, r.g2, r.gf, r.r1, r.r2, r.rf, r.essay_status, r.gs ? r.gifted_essay_status : "", yn(r.lock), r.note, r.smemo])),
         sheetOf("자소서", ["학생", "입시 학년도", "학교", "문항", "쓴 사람", "저장 시각", "내용"],
           essays.map((r) => [who(r), r.school_year, r.school_name, r.question_label, r.writer, r.at, r.content])),
         sheetOf("피드백", ["학생", "입시 학년도", "학교", "문항", "고친 시각", "피드백"], fbs.map((r) => [who(r), r.school_year, r.school_name, r.question_label, r.at, r.feedback])),

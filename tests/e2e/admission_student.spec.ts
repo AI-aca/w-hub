@@ -52,6 +52,15 @@ async function openStu(page: Page, link = S.link): Promise<string[]> {
   return acts;
 }
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
+/** 콘솔 오류·화면 오류 모으기(PR #151 검수 낮음 5 — 첨삭 색 층의 'ResizeObserver loop' 오류가 다시 나지 않게).
+ *  그 오류는 던진 예외가 아니라 창의 error 사건으로만 오므로(pageerror 로 안 잡힘) 창 error 사건도 콘솔 오류로 옮겨 센다. openStu 보다 먼저 부른다 */
+const watchErrors = async (page: Page): Promise<string[]> => {
+  const out: string[] = [];
+  await page.addInitScript(() => addEventListener("error", (e) => console.error(`[창 오류] ${e.message}`)));
+  page.on("console", (m) => { if (m.type() === "error") out.push(m.text()); });
+  page.on("pageerror", (e) => out.push(e.message));
+  return out;
+};
 const nav = (page: Page, name: string) => page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button", { name, exact: true });
 
 test("준비: 입시 영역 켜기(시험 DB 만)·가상 학생·지원학교 문항 2개·학생 링크·가상 예상질문·입학요강 파일", async ({ request }) => {
@@ -94,7 +103,8 @@ test("첫 화면: 메뉴 5개 · 경고 띠 · 자기 한 줄(원본 칸) · 학
   expect(acts.every((a) => a.startsWith("stu")), `학생용 동작만: ${acts.join(",")}`).toBe(true);
 });
 
-test("자소서 쓰기: 저장 확인 줄(✅·❌) → 저장 · 메모 저장 · 덮어쓰기 경고", async ({ page, request }) => {
+test("자소서 쓰기: 저장 확인 줄(✅·❌) → 저장 · 메모 저장 · 덮어쓰기 경고 · 콘솔 오류 0", async ({ page, request }) => {
+  const errs = await watchErrors(page);
   await openStu(page);
   await page.getByRole("button", { name: "본인 자소서 쓰기" }).click();
   await expect(page.getByRole("heading", { name: "가상링학생 학생의 자기소개서 편집 및 피드백" })).toBeVisible();
@@ -125,6 +135,7 @@ test("자소서 쓰기: 저장 확인 줄(✅·❌) → 저장 · 메모 저장 
   await clean(page, "자소서 쓰기");
   await sizes(page, "자소서 쓰기");
   await shot(page, "04_자소서_쓰기");
+  expect(errs, "학생 링크 자소서: 콘솔 오류 0건").toEqual([]);
 });
 
 test("선생님 잠금: 안내와 메모 · 칸 읽기만 · 저장·제출 단추 없음 · 과거 버전 '· 선생님 저장'", async ({ page, request }) => {
@@ -163,7 +174,8 @@ test("저장 중 연결 끊김: 쓰던 글·[저장 안 됨] 그대로 → 연�
   expect((await db`select writer from admission.essays where track_id = ${S.t} and content = ${TXT}`).map((r) => r.writer)).toEqual(["학생"]);
 });
 
-test("최종 제출: 빈 문항이면 거부 → 두 번 확인 → 먼저 저장하고 제출 → 읽기만 · 뷰어", async ({ page }) => {
+test("최종 제출: 빈 문항이면 거부 → 두 번 확인 → 먼저 저장하고 제출 → 읽기만 · 뷰어 · 콘솔 오류 0", async ({ page }) => {
+  const errs = await watchErrors(page);
   await openStu(page);
   await page.getByRole("button", { name: "본인 자소서 쓰기" }).click();
   await page.getByRole("button", { name: "모든 문항을 최종본으로 제출하기" }).click();
@@ -184,9 +196,11 @@ test("최종 제출: 빈 문항이면 거부 → 두 번 확인 → 먼저 저�
   await expect(page.locator(".ev-page")).toContainText("가상 탐구 글입니다.");
   await clean(page, "뷰어");
   await shot(page, "07_뷰어");
+  expect(errs, "학생 링크 최종 제출·뷰어: 콘솔 오류 0건").toEqual([]);
 });
 
-test("예상질문 연습: 연습하기 → 답 쓰기 → 바뀐 질문 표시 → 저장 확인 → 저장", async ({ page }) => {
+test("예상질문 연습: 연습하기 → 답 쓰기 → 바뀐 질문 표시 → 저장 확인 → 저장 · 콘솔 오류 0", async ({ page }) => {
+  const errs = await watchErrors(page);
   await openStu(page);
   await nav(page, "예상질문 연습").click();
   const card = page.getByLabel("내 예상질문 연습");
@@ -205,6 +219,7 @@ test("예상질문 연습: 연습하기 → 답 쓰기 → 바뀐 질문 표시 
   await clean(page, "예상질문 연습");
   await sizes(page, "예상질문 연습");
   await shot(page, "08_예상질문_연습");
+  expect(errs, "학생 링크 예상질문 연습: 콘솔 오류 0건").toEqual([]);
 });
 
 const ans = async () => (await db`select answer from admission.interview_answers where track_id = ${S.t} and kind = 'ps'`).map((r) => r.answer);
@@ -265,12 +280,13 @@ test("6-14 답 첨삭(학생 읽기만): 색칠·목록 · 답을 고치면 바�
   const title = "📝 Q1. [가상 대분류 - 가상 중분류 1] 가상 소제목 1";
   const a = await call(request, "admIqAnnotSave", { track_id: S.t, kind: "ps", question_title: title, quote: "셋째 답", occurrence: 0, color: "blue", memo: "가상 답 첨삭 메모" });
   await page.setViewportSize({ width: 1440, height: 900 });
+  const errs = await watchErrors(page);
   const acts = await openStu(page);
   await nav(page, "예상질문 연습").click();
   await page.getByLabel("내 예상질문 연습").getByRole("button", { name: "연습하기" }).click();
   const d = page.getByLabel("고른 질문"), notes = page.getByLabel("첨삭 메모"), ta = page.getByLabel("내 답");
   await expect(page.getByLabel("질문 목록").locator(".iq-item").first()).toContainText("첨삭 1");
-  await expect(d.locator("mark.ps-mk.blue")).toHaveText("1셋째 답");
+  await expect(d.locator(".an-bd mark.an-mk.blue")).toHaveText("셋째 답");
   await expect(notes).toContainText("첨삭 메모 1");
   await expect(notes).toContainText("가상 답 첨삭 메모");
   for (const b of ["수정", "삭제", "색·메모 달기"]) await expect(page.getByRole("button", { name: b, exact: true })).toHaveCount(0);
@@ -285,7 +301,7 @@ test("6-14 답 첨삭(학생 읽기만): 색칠·목록 · 답을 고치면 바�
   await shot(page, "16_첨삭_학생_원문수정됨");
   await ta.fill(orig);
   await expect(notes.locator(".ps-alist li")).not.toContainText("원문 수정됨");
-  await expect(d.locator("mark.ps-mk.blue")).toHaveText("1셋째 답");
+  await expect(d.locator(".an-bd mark.an-mk.blue")).toHaveText("셋째 답");
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "390px 옆으로 밀리지 않음").toBe(true);
   const [l, q, n] = [await page.getByLabel("질문 목록").boundingBox(), await d.boundingBox(), await notes.boundingBox()];
@@ -300,6 +316,7 @@ test("6-14 답 첨삭(학생 읽기만): 색칠·목록 · 답을 고치면 바�
   await expect(page.getByLabel("첨삭 미리 보기"), "첨삭이 없으면 빈 상자 없음").toHaveCount(0);
   await expect(page.getByLabel("첨삭 메모")).toHaveCount(0);
   await expect(page.getByLabel("질문 목록")).not.toContainText("첨삭");
+  expect(errs, "학생 링크 답 첨삭(색 층 · 390): 콘솔 오류 0건").toEqual([]);
 });
 
 test("입학요강·기출·사용안내: 목록(보기만) · 매뉴얼 문구", async ({ page }) => {
@@ -334,6 +351,7 @@ test("선생님이 로그인한 브라우저에서 열어도 학생 화면만 ·
 
 test("휴대폰 너비(390px): 첫 화면·쓰는 창·연습 창이 한 칸 · 옆으로 밀리지 않음", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  const errs = await watchErrors(page);
   await openStu(page);
   const wide = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
   expect(await wide(), "첫 화면").toBe(true);
@@ -356,5 +374,6 @@ test("휴대폰 너비(390px): 첫 화면·쓰는 창·연습 창이 한 칸 · 
   expect(await wide(), "연습 창").toBe(true);
   await clean(page, "연습 창 390");
   await shot(page, "13_연습창_390");
+  expect(errs, "학생 링크 390: 콘솔 오류 0건").toEqual([]);
   sql(`update core.workspace_areas set ready = false where area = 'admission'`);
 });
