@@ -86,9 +86,3 @@ function progress(x: ERowL | undefined): TemplateResult {
     <span class="note" style="white-space:nowrap">${p.percent}% (${p.written.toLocaleString()}/${p.limit.toLocaleString()})</span>`;
 }
 
-/** 자소서 보기 숫자 칸: 전체·작성전·작성중·최종제출·잠금 */
-export function essayKpis(all: Row[], kpi: (k: string, v: number) => TemplateResult): TemplateResult {
-  const st = (s: string) => all.filter((r) => (of(r)?.essay_status ?? "작성전") === s).length;
-  return html`<div class="kpis k5" aria-label="자소서 현황">${kpi("전체 학생", all.length)}${kpi("작성전", st("작성전"))}${kpi("작성중", st("작성중"))}
-    ${kpi("최종제출", st("최종제출"))}${kpi("선생님 잠금", all.filter((r) => of(r)?.locked).length)}</div>`;
-}

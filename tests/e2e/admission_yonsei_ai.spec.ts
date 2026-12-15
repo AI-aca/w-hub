@@ -165,7 +165,7 @@ test("L-5 AI 채점이 끝날 때: 고친 것 없으면 새 값으로 · 고친 
   });
   const pdf = page.getByLabel("생기부 PDF"), progress = page.getByLabel("작업 진행");
   // ① 고친 것 없음 → 끝나면 칸이 새 AI 값(B)으로
-  await pdf.getByRole("button", { name: "AI 자동 채점" }).click();
+  await pdf.getByRole("button", { name: "진단", exact: true }).click();
   await expect(progress).toContainText("계산하는 중");
   finish = true;
   await expect(e21, "고친 것 없으면 새 값").toHaveValue("B", { timeout: 15_000 });
@@ -173,11 +173,11 @@ test("L-5 AI 채점이 끝날 때: 고친 것 없으면 새 값으로 · 고친 
   await page.getByRole("button", { name: "닫기" }).click();
   // ② 칸을 고친 채로 다시 AI 채점 → 끝나도 고친 값(E) 그대로 + 안내 → [불러오기] 면 새 값(C)
   await e21.selectOption("E");
-  await pdf.getByRole("button", { name: "다시 AI 채점" }).click();
-  await page.getByRole("dialog", { name: "다시 AI 채점" }).getByRole("button", { name: "다시 채점" }).click();
+  await pdf.getByRole("button", { name: "다시 진단" }).click();
+  await page.getByRole("dialog", { name: "다시 진단" }).getByRole("button", { name: "다시 진단" }).click();
   await expect(progress).toContainText("계산하는 중");
   finish = true;
-  await expect(form.getByRole("status")).toContainText("새 AI 채점 결과가 있습니다", { timeout: 15_000 });
+  await expect(form.getByRole("status")).toContainText("새 AI 진단 결과가 있습니다", { timeout: 15_000 });
   await expect(page.getByLabel("채점 이력").locator("tbody tr")).toHaveCount(3);
   await expect(e21, "고친 값은 그대로").toHaveValue("E");
   await widths(page, "새 AI 채점 안내(관리)", "29_AI채점_불러오기");
@@ -188,11 +188,11 @@ test("L-5 AI 채점이 끝날 때: 고친 것 없으면 새 값으로 · 고친 
   await expect(form.getByRole("status")).toHaveCount(0);
   await page.getByRole("button", { name: "닫기" }).click();
   // ③ 이미 채점한 파일의 AI 채점이 멈춤 → [다시 시작] → 확인 창 → redo
-  await pdf.getByRole("button", { name: "다시 AI 채점" }).click();
-  await page.getByRole("dialog", { name: "다시 AI 채점" }).getByRole("button", { name: "다시 채점" }).click();
+  await pdf.getByRole("button", { name: "다시 진단" }).click();
+  await page.getByRole("dialog", { name: "다시 진단" }).getByRole("button", { name: "다시 진단" }).click();
   await expect(progress).toContainText("AI 오류: 가상", { timeout: 10_000 });
   await progress.getByRole("button", { name: "다시 시작" }).click();
-  await page.getByRole("dialog", { name: "다시 AI 채점" }).getByRole("button", { name: "다시 채점" }).click();
+  await page.getByRole("dialog", { name: "다시 진단" }).getByRole("button", { name: "다시 진단" }).click();
   await expect.poll(() => sent.length).toBe(4);
   expect(sent).toEqual([{ redo: false }, { redo: true }, { redo: true }, { redo: true }]);
 });
