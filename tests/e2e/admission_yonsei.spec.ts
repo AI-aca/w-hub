@@ -468,6 +468,38 @@ test("면접 › 공통과제 저장 중 서버 오류(500)·연결 끊김: 고�
   await expect(asg.getByText("저장하지 않은 고친 내용이 있습니다.")).toHaveCount(0);
 });
 
+// #163 확인 검수 N4: 공통과제도 공용 '떠날 때 묻기'(dialog.ts guardLeave) — 왼쪽 줄·뒤로 가기·로그아웃 모두 같은 물음, [버리고 옮기기]면 저장 안 됨
+test("면접 › 공통과제: 고친 과제를 두고 옮기기·뒤로 가기·로그아웃은 먼저 물음", async ({ page }) => {
+  await open(page, "ys-ad@test.kr", `/#/${WS}/interview`);
+  await page.goto(`/#/${WS}/interview/assign`);
+  const asg = page.getByLabel("공통과제", { exact: true });
+  const box = asg.getByLabel("2번째 과제 내용");
+  await expect(box).toBeVisible();
+  const before = await box.inputValue();
+  await box.fill("가상 옮기기 전 고친 과제");
+  const dlg = page.getByRole("dialog");
+  const nav = page.locator("nav[aria-label='입시 화면']");
+  const stay = async () => {
+    await expect(dlg).toContainText("저장하지 않은 공통과제가 있습니다.");
+    await dlg.getByRole("button", { name: "머무르기" }).click();
+    await expect(page).toHaveURL(new RegExp(`#/${WS}/interview/assign(\\?.*)?$`));
+    await expect(box).toHaveValue("가상 옮기기 전 고친 과제");
+  };
+  await nav.getByRole("link", { name: "예상질문·답변" }).click();
+  await stay();
+  await page.goBack();
+  await stay();
+  await page.getByRole("button", { name: "내 계정" }).click();
+  await page.getByRole("button", { name: "로그아웃" }).click();
+  await stay();
+  await nav.getByRole("link", { name: "예상질문·답변" }).click();
+  await dlg.getByRole("button", { name: "버리고 옮기기" }).click();
+  await expect(page).toHaveURL(new RegExp(`#/${WS}/interview(\\?.*)?$`));
+  expect((await db`select count(*)::int as n from admission.assignments where content = ${"가상 옮기기 전 고친 과제"}`)[0].n).toBe(0);
+  await page.goBack();
+  await expect(box).toHaveValue(before);
+});
+
 test("입학요강(입력): 기출 탭 없음 · 제목 '입학요강' · 사용안내도 작업공간 B 판", async ({ page }) => {
   await open(page, "ys-ed@test.kr", `/#/${WS}/apply/materials`);
   await expect(page.getByRole("heading", { name: "입학요강" })).toBeVisible();

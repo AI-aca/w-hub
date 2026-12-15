@@ -9,6 +9,7 @@ import { live } from "lit-html/directives/live.js";
 import { ref } from "lit-html/directives/ref.js";
 import { api, ApiError } from "../../shared/core/api";
 import { ask, errMsg, leavingPage, toast, ymd } from "../../shared/ui/ui";
+import { guardLeave } from "../../shared/ui/dialog";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import { grow } from "../../shared/ui/textbox";
 import { type App, can } from "../../shell/app";
@@ -25,22 +26,13 @@ interface Settings { sets: { school_year: number; items: SetRow[]; sig: string }
 
 // ── ① 설정(관리) ─────────────────────────────────────────────────────────────
 const A = { ws: "", data: null as Settings | null, err: "", year: "", rows: [] as { label: string; content: string; was: string }[], sig: "", dirty: false, busy: false, msg: "", bad: false };
-addEventListener("beforeunload", (e) => { if ((A.dirty || stuDirty()) && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
-// 공통과제 화면에서 고친 과제를 두고 다른 화면을 열면(주소의 ? 앞이 바뀜) 먼저 묻는다 — 설정 지시문(settings.ts)과 같은 말·같은 순서
-let asking = false;
-addEventListener("hashchange", (e) => {
-  const i = e.oldURL.indexOf("#"), old = i < 0 ? "" : e.oldURL.slice(i), now = location.hash;
-  if (!A.dirty || !/\/interview\/assign(\?|$)/.test(old) || old.split("?")[0] === now.split("?")[0]) return;
-  e.stopImmediatePropagation();
-  history.replaceState(history.state, "", old);
-  if (asking) return;
-  asking = true;
-  void ask("화면을 옮길까요?", "저장하지 않은 공통과제가 있습니다. 옮기면 고친 내용이 없어집니다.", "버리고 옮기기", "머무르기").then((go) => {
-    asking = false;
-    if (!go) return;
-    pickYear(A.year);
-    location.replace(now);
-  });
+addEventListener("beforeunload", (e) => { if (stuDirty() && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
+// 공통과제 화면에서 고친 과제를 두고 다른 화면을 열면(주소의 ? 앞이 바뀜)·로그아웃·창 닫기 전에 먼저 묻는다 — 공용 떠날 때 묻기(dialog.ts guardLeave)
+guardLeave({
+  dirty: () => A.dirty,
+  leaves: (old, now) => /\/interview\/assign(\?|$)/.test(old) && old.split("?")[0] !== now.split("?")[0],
+  discard: () => pickYear(A.year),
+  msg: "저장하지 않은 공통과제가 있습니다. 옮기면 고친 내용이 없어집니다.",
 });
 const pickYear = (y: string) => {
   const s = A.data?.sets.find((x) => String(x.school_year) === y);
