@@ -96,7 +96,7 @@ test("화면 점검 요청 막기: 이 점검이 만들지 않은 대상으로 �
 const MASK_HTML = `
 <header class="top"><div class="me"><button>Kim Teacher</button></div></header>
 <aside class="side"><div class="s0"><button>화면 목록 접기</button></div><nav class="s2"><div class="item" id="a-real">Park Jisoo</div><div class="item" id="a-mine">${PFX}1</div></nav></aside>
-<main class="main"><div class="head"><div class="crumb">입시</div><div class="hrow"><h1 class="title">학생 현황</h1><span class="chip" id="chip">함께 보는 중 Lee Teacher</span></div>
+<main class="main"><div class="head"><div class="crumb">입시</div><div class="hrow"><h1 class="title">생기부 진단</h1><span class="chip" id="chip">함께 보는 중 Lee Teacher</span></div>
 <div class="cond" role="group" aria-label="조건"><button class="cond-sum" id="csum-real"><span class="cond-v">2099학년도 · 실제학교</span><b>바꾸기</b></button>
 <button class="cond-sum" id="csum-mine"><span class="cond-v">2099학년도 · 검색: ${PFX}</span><b>바꾸기</b></button>
 <div class="cond-f"><select id="cond-sel"><option selected>실제학교</option></select></div></div></div>

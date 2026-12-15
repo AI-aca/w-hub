@@ -88,7 +88,7 @@ test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리
 test("자소서 보기(입력): 원본 칸 · 상태·글자수 현황·선생님 수정 · 줄을 누르면 편집창", async ({ page }) => {
   await open(page, "es-ed@test.kr");
   await essayView(page);
-  // 위 띠 입시 메뉴의 첫 목록(학생 현황·표 보기 줄은 없앰, 항목 117): 제목 = 왼쪽에서 켜진 줄 이름
+  // 위 띠 입시 메뉴의 첫 목록(옛 전체 목록·표 보기 줄은 없앰, 항목 117): 제목 = 왼쪽에서 켜진 줄 이름
   await expect(page.getByRole("heading", { name: "자소서" })).toBeVisible();
   await expect(page.locator(".content table.t thead th")).toHaveText(["센터", "학생", "입시 학년도", "지원학교", "자소서 상태", "글자수 현황", "선생님 수정", "마지막 저장", "열기"]);
   // 통계 상자 대신 숫자 붙은 빠른 거름 칩(같은 셈, 항목 117)
@@ -101,7 +101,7 @@ test("자소서 보기(입력): 원본 칸 · 상태·글자수 현황·선생�
   await clean(page, "자소서 보기");
   await shot(page, "01_자소서_목록");
   await a.click();
-  await expect(page).toHaveURL(new RegExp(`/essay/[^/]+/${S.tA}$`));
+  await expect(page).toHaveURL(new RegExp(`/essay/${S.A}/${S.tA}$`));
   await expect(page.getByRole("heading", { name: "가상자갑", exact: true })).toBeVisible();
   await expect(page.locator("aside.side"), "편집창은 왼쪽 칸 없이").toHaveCount(0);
 });
