@@ -91,6 +91,14 @@ Deno.test("2028win → 수업 옮겨 오기", async (t) => {
     await sql.unsafe(`update org.centers set aliases = '{달빛}' where workspace_id = 'weiz' and name = '달빛(지역)'`);
   });
 
+  await t.step("한 계정이 이름 다른 두 강사로 있으면(0028 유일 인덱스): 멈추지 않고 둘째 강사는 계정 연결 없이 넣음(검수 지적 4)", async () => {
+    await sql.unsafe(`insert into weiz2028.instructors values ('i3', '정가상둘', '수학', '대수|', '', 'ed@test.kr', '')`);
+    const d2 = await extract(job, URL);
+    await load(job, URL, d2, { apply: true, runBy: "test" });
+    deepStrictEqual((await sql.unsafe(`select name, email from org.staff where workspace_id = 'weiz' and name in ('정찬일', '정가상둘') order by name`)).map((x) => [x.name, x.email]),
+      [["정가상둘", null], ["정찬일", "ed@test.kr"]]);
+  });
+
   await sql.unsafe("drop schema weiz2028 cascade;");
   await sql.end();
 });
