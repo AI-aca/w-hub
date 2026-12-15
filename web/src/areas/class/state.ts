@@ -44,19 +44,27 @@ export function setMeta(m: Meta): void {
   S.meta = { courses: m.courses, terms: m.terms, subjects: m.subjects, classes: m.classes, staff: m.staff };
 }
 
+// 응답 뒤 지금 학기와 견준다: 학기를 빨리 바꾸면 늦게 온 앞 학기 응답은 버린다(지금 학기 시간표를 덮지 않음 · 지금 학기 불러오는 표시도 지우지 않음, 검수 Lq7 낮음 2)
 export async function loadTerm(app: App, termId: number): Promise<void> {
   S.termLoading = termId;
-  try { setTerm(await api<TermData>("classTerm", { term_id: termId })); } catch (e) { toast(errMsg(e), "bad"); }
-  S.termLoading = 0;
+  try {
+    const d = await api<TermData>("classTerm", { term_id: termId });
+    if (S.termId === termId) setTerm(d);
+  } catch (e) { if (S.termId === termId) toast(errMsg(e), "bad"); }
+  if (S.termLoading === termId) S.termLoading = 0;
   app.redraw();
 }
 export function setTerm(d: TermData): void {
   S.term = { slots: d.slots, sessions: d.sessions, weeks: d.weeks, curriculum: d.curriculum };
 }
 
+// 응답 뒤 지금 과정과 견준다: 과정을 빨리 바꾸면 늦게 온 앞 과정 명단은 버린다(검수 Lq7 낮음 2)
 export async function loadRoster(app: App, courseId: number): Promise<void> {
   S.rosterCourse = courseId;
-  try { S.roster = (await api<{ rows: Enr[] }>("rosterList", { course_id: courseId })).rows; } catch (e) { toast(errMsg(e), "bad"); }
+  try {
+    const rows = (await api<{ rows: Enr[] }>("rosterList", { course_id: courseId })).rows;
+    if (S.rosterCourse === courseId) S.roster = rows;
+  } catch (e) { if (S.rosterCourse === courseId) toast(errMsg(e), "bad"); }
   app.redraw();
 }
 

@@ -13,15 +13,18 @@ import { BASIS_KO, type IqBasis, type IqKind, openKind, sameTab } from "./iqstat
 
 /** 묶음 열쇠(서버 admIqList): 'ps' · 'record'(작업공간 A 과학고용 · 작업공간 B) · 'record_gifted'(작업공간 A 영재학교용, 항목 116 (나)) */
 interface IqRowL { track_id: number; sets: Partial<Record<string, { count: number; at: string }>> | null; answered: Partial<Record<string, number>> | null; running: string[] | null }
-export const IL = { ws: "", done: false, seen: -1, data: null as Map<number, IqRowL> | null, loading: false, err: "" };
+// ws·done = 부른 열쇠 · seq = 요청 번호(자소서 칸 essaylist EL 과 같은 꼴 — 검수 Es150)
+export const IL = { ws: "", done: false, seen: -1, data: null as Map<number, IqRowL> | null, loading: false, err: "", seq: 0 };
 
 export async function loadIqList(app: App, withDone: boolean): Promise<void> {
-  if (IL.loading) return;
-  IL.loading = true;
+  const my = ++IL.seq;
+  if (IL.ws !== app.ws || IL.done !== withDone) IL.data = null;
+  IL.ws = app.ws; IL.done = withDone; IL.loading = true;
   try {
     const r = await api<{ rows: IqRowL[] }>("admIqList", { include_done: withDone });
-    IL.data = new Map(r.rows.map((x) => [x.track_id, x])); IL.err = ""; IL.ws = app.ws; IL.done = withDone;
-  } catch (e) { IL.err = errMsg(e); }
+    if (my !== IL.seq) return;
+    IL.data = new Map(r.rows.map((x) => [x.track_id, x])); IL.err = "";
+  } catch (e) { if (my !== IL.seq) return; IL.err = errMsg(e); }
   IL.loading = false;
   app.redraw();
 }

@@ -2,7 +2,7 @@
 import { html, type TemplateResult } from "lit-html";
 // 창 부품은 dialog.ts 한곳(화면_기준 4-6). 옛 자리에서 부르던 화면이 그대로 쓰게 여기서도 내보낸다
 export { ask, openDialog, openHelp, openSheet } from "./dialog";
-import { cssMs, dialogError, raiseToasts } from "./dialog";
+import { cssMs, dialogDirty, dialogError, dialogSaved, raiseToasts } from "./dialog";
 
 /** 로그아웃·만료로 화면을 다시 불러올 때 그 직전 알림(만료·버린 칸)을 다시 불러온 뒤에도 보이게 잠시 이 창(sessionStorage)에 맡긴다 */
 const HELD = "whub_held_toasts";
@@ -17,18 +17,22 @@ export function replayToasts(): void {
 let leaving = false;
 export const leavingPage = (): boolean => leaving;
 export function reloadPage(): void { leaving = true; location.reload(); }
+// 고친 창이 열린 채 새로 고침·탭 닫기: 브라우저 기본 물음(화면 안 이동은 dialog.ts 가 묻는다, #156 확인 검수 M-B)
+if (typeof window !== "undefined") addEventListener("beforeunload", (e) => { if (!leaving && dialogDirty()) { e.preventDefault(); e.returnValue = ""; } });
 
-/** 알림(화면_기준 4-6): 자리는 한 곳(오른쪽 아래, 좁은 화면은 아래 가운데 — 창이 열려 있으면 맨 위 창 안) · 같은 알림이 이어 나면 하나로 합침 · 셋까지만 쌓임 ·
- *  보통 알림은 남는 시간(--toast-life) 뒤 사라지고 마우스를 올리거나 커서가 있으면 멈춤 · 실패 알림(bad)은 [닫기]를 누를 때까지 남고
- *  성공 알림에 밀려 빠지지 않음, 창이 열려 있으면 그 창의 오류 줄에도 적음(#156 검수 M-1·L-2) · 움직임(--dur-*)은 app.css 변수 */
+/** 알림(화면_기준 4-6): 상자 하나, 자리는 오른쪽 아래(좁은 화면은 아래 가운데). 창이 열려 있으면 상자가 맨 위 창 안으로 옮겨 붙는다(dialog.ts raiseToasts —
+ *  읽히고 눌리게, 가득 창에서는 머리 줄 바로 아래) · 같은 알림이 이어 나면 하나로 합침 · 셋까지 보이고 넘으면 맨 위에 '외 n건'(가장 오래된 것부터 숨김, 앞 것이 빠지면 다시 보임) ·
+ *  보통 알림은 남는 시간(--toast-life) 뒤 사라지고 마우스를 올리거나 커서가 있으면 멈춤 · 실패 알림(bad)은 [닫기]를 누를 때까지 남음,
+ *  창이 열려 있으면 그 창의 오류 줄에도 적음(#156 검수 M-1·L-2) · 성공 알림(ok)은 맨 위 창의 '고친 것'을 지움(저장 뒤 거짓 물음 없게) · 움직임(--dur-*)은 app.css 변수 */
 const TOAST_MAX = 3;
 const toastTimers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
 function dropToast(el: HTMLElement, now = false): void {
   clearTimeout(toastTimers.get(el));
-  if (now) { el.remove(); return; } // 넷째가 오면 가장 오래된 것은 바로 뺀다(잠깐이라도 넷이 보이지 않게)
+  const box = el.parentElement;
+  if (now) { el.remove(); restack(box); return; }
   if (el.classList.contains("out")) return;
   el.classList.add("out");
-  const end = () => el.remove();
+  const end = () => { el.remove(); restack(box); };
   el.addEventListener("animationend", end);
   setTimeout(end, cssMs("--dur-fast", 120) + 200);
 }
@@ -37,6 +41,7 @@ export function toast(msg: string, kind: "" | "ok" | "bad" = ""): void {
   const box = document.getElementById("toasts");
   if (!box) return;
   if (kind === "bad") dialogError(msg);
+  if (kind === "ok") dialogSaved();
   if (!box.matches(":popover-open")) raiseToasts(); // 처음 한 번(맨 위 층에 올림)
   const live = [...box.querySelectorAll<HTMLElement>(".toast:not(.out)")];
   const last = live[live.length - 1];
@@ -68,16 +73,31 @@ export function toast(msg: string, kind: "" | "ok" | "bad" = ""): void {
     }
     box.appendChild(el);
     for (const old of box.querySelectorAll<HTMLElement>(".toast.out")) dropToast(old, true);
-    // 넷째부터는 가장 오래된 것을 뺀다 — 실패 알림은 실패 알림에만 밀린다(성공 알림이 실패 글을 밀어내지 않게)
-    const over = live.length + 1 - TOAST_MAX;
-    if (over > 0) for (const old of (kind === "bad" ? live : live.filter((x) => x.dataset.kind !== "bad")).slice(0, over)) dropToast(old, true);
+    restack(box);
   }
   armToast(el);
+}
+/** 셋까지 보이고 나머지는 숨긴 채 맨 위 '외 n건' 한 줄로 묶는다. 숨기는 차례: 오래된 보통·성공 알림 먼저, 그다음 오래된 실패 알림(성공 알림이 실패 글을 가리지 않게).
+ *  숨은 알림은 남는 시간을 세지 않는다(보인 뒤부터 셈) */
+function restack(box: HTMLElement | null): void {
+  if (!box) return;
+  const live = [...box.querySelectorAll<HTMLElement>(":scope > .toast:not(.out):not(.more)")];
+  const hide = Math.max(0, live.length - TOAST_MAX);
+  const off = new Set([...live.filter((x) => x.dataset.kind !== "bad"), ...live.filter((x) => x.dataset.kind === "bad")].slice(0, hide));
+  live.forEach((el) => {
+    const was = el.hidden;
+    el.hidden = off.has(el);
+    if (el.hidden) clearTimeout(toastTimers.get(el)); else if (was) armToast(el);
+  });
+  let more = box.querySelector<HTMLElement>(":scope > .toast.more");
+  if (!hide) { more?.remove(); return; }
+  if (!more) { more = document.createElement("div"); more.className = "toast more"; box.prepend(more); }
+  more.textContent = `외 ${hide}건`;
 }
 /** 보통 알림의 남는 시간을 (다시) 센다. 실패 알림은 세지 않음([닫기]까지 남음) */
 function armToast(el: HTMLElement): void {
   clearTimeout(toastTimers.get(el));
-  if (el.dataset.kind === "bad" || !el.isConnected) return;
+  if (el.dataset.kind === "bad" || !el.isConnected || el.hidden) return;
   toastTimers.set(el, setTimeout(() => dropToast(el), cssMs("--toast-life", 2500)));
 }
 

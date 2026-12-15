@@ -338,6 +338,25 @@ test("영재학교 지원 학생(선생님): 영재만 → \x27지원학교 미�
   await shot(page, "13_자소서_목록_영재");
 });
 
+test("첨삭 뒤 학생이 글을 고침(같은 문장을 앞에 또 씀): 그 칸 아래에만 '색 자리를 다시 찾음' 한 줄 · 학생이 고치지 않은 문항은 안 보임", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, "an-ed@test.kr", edUrl());
+  const main = page.locator(".ps-main"), moved = main.getByRole("note").filter({ hasText: "색 자리를 다시 찾았습니다" });
+  await expect(main.locator(".an-bd mark.an-mk.red")).toHaveText("가상 실험");
+  await expect(moved).toHaveCount(0); // 첨삭 뒤 학생 저장 없음 → 안 보임(본문에 늘 깔지 않음)
+  // 학생이 첨삭한 문장('가상 실험')을 그 앞에 또 써서 저장(학생 링크 저장 대신 시험 DB 에 한 줄) → 색이 앞 문장으로 옮겨 감(알려진 한계)
+  await db`insert into admission.essays (track_id, school_name, question_label, content, writer, saved_by) values (${S.tA}, ${SCH}, ${Q1}, ${"가상 실험 이야기를 앞에 또 씁니다.\n" + TXT}, '학생', 'student-link')`;
+  await page.reload();
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+  await expect(moved).toHaveText("학생이 첨삭 뒤에 글을 고쳐 색 자리를 다시 찾았습니다. 색이 처음 단 문장에 있는지 확인하세요.");
+  await clean(page, "색 자리 확인 한 줄");
+  await shot(page, "18_학생고침_색자리_확인");
+  // 학생이 고치지 않은 문항(세부 문항 칸)에는 안 보임
+  await page.getByRole("combobox", { name: "문항" }).selectOption({ label: `${SCH} · ${Q2}` });
+  await expect(main.locator(".an-bd mark.an-mk.blue")).toHaveText("파랑 첨삭");
+  await expect(moved).toHaveCount(0);
+});
+
 test("두 학교 지원 학생(학생 링크): 영재학교 먼저 최종 제출 → 과학고는 계속 써서 저장 → 과학고도 제출 · 학교마다 상태 · 콘솔 오류 0", async ({ page }) => {
   const errs: string[] = [];
   // 'ResizeObserver loop' 같은 오류는 창의 error 사건으로만 온다(pageerror 로 안 잡힘) → 콘솔 오류로 옮겨 센다

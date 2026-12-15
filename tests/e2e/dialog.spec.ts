@@ -98,7 +98,7 @@ for (const [w, h] of WIDTHS) {
     // 바깥 누르기(고친 것 없음) → 닫힘(390 은 화면 가득이라 바깥이 없음 → [닫기])
     await add.click();
     await expect(dlg).toBeVisible();
-    if (w < 768) await dlg.getByRole("button", { name: "닫기" }).click();
+    if (w < 768) await dlg.getByRole("button", { name: "닫기", exact: true }).click();
     else await page.mouse.click(8, h - 8);
     await expect(dlg).toHaveCount(0);
     await expect(add).toBeFocused();
@@ -118,7 +118,7 @@ for (const [w, h] of WIDTHS) {
     await expect(conf).toHaveCount(0);
     await expect(dlg.getByLabel("이름 (40자까지)")).toHaveValue("가상 학교");
     // 고친 채 [닫기](✕) → 묻기 → [버리고 닫기] 면 둘 다 닫히고 커서는 [+ 추가] 로
-    await dlg.getByRole("button", { name: "닫기" }).click();
+    await dlg.getByRole("button", { name: "닫기", exact: true }).click();
     await conf.getByRole("button", { name: "버리고 닫기" }).click();
     await expect(page.locator("dialog[open]")).toHaveCount(0);
     await expect(add).toBeFocused();
@@ -184,6 +184,18 @@ test("dirty 를 넘기지 않은 창도 스스로 앎(#156 검수 L-1): 안 고�
   await conf.getByRole("button", { name: "버리고 닫기" }).click();
   await expect(page.locator("dialog")).toHaveCount(0);
   await expect(add).toBeFocused();
+  // 고친 칸을 처음 값으로 되돌리면 고친 것이 아님 · 저장이 성공하면(성공 알림) 고친 표시를 지움 — 저장 뒤 거짓 물음 없음(#156 확인 검수 L-B)
+  await add.click();
+  await dlg.getByLabel("이름").fill("잠깐");
+  await dlg.getByLabel("이름").fill("");
+  await page.keyboard.press("Escape");
+  await expect(dlg, "처음 값으로 되돌림 → 묻지 않고 닫힘").toHaveCount(0);
+  await add.click();
+  await dlg.getByLabel("이름").fill("저장된 값");
+  await page.evaluate(() => import("/src/shared/ui/ui.ts").then((u) => u.toast("저장했습니다.", "ok")));
+  await page.keyboard.press("Escape");
+  await expect(dlg, "저장 성공 뒤 → 묻지 않고 닫힘").toHaveCount(0);
+  await expect(conf).toHaveCount(0);
   // 확인 창은 본문 설명을 aria-describedby 로 잇는다(L-4)
   await add.click();
   await dlg.getByLabel("이름").fill("다시");
@@ -213,13 +225,38 @@ test("Esc 거듭(5·10번)에도 묻지 않고 닫히지 않음 · 뒤 화면 �
     await expect(dlg).toHaveCount(0);
     expect(await state(), "닫은 뒤: 창·멈춤 남지 않음").toEqual({ open: 0, all: 0, lock: false });
   }
-  // 창이 열린 채 화면을 옮기면(주소 경로 바뀜·뒤로 가기) 창이 닫히고 멈춤도 남지 않음
+  // 고친 창이 열린 채 화면을 옮기려 하면(주소 이동·뒤로 가기) 옮기기 전에 묻는다(#156 확인 검수 M-B): 묻는 동안 주소는 그대로,
+  //   [머무르기]면 창과 고친 글이 남고, [버리고 옮기기]면 창이 닫히고 그 화면으로. 멈춤은 남지 않음
+  const leave = page.getByRole("dialog", { name: "화면을 옮길까요?" });
   await add.click();
   await dlg.getByLabel("이름 (40자까지)").fill("옮기기 전");
   await page.evaluate(() => { location.hash = "#/weiz/admin/users"; });
+  await expect(leave).toBeVisible();
+  await expect(page, "묻는 동안 주소는 그대로").toHaveURL(/#\/weiz\/admin\/org$/);
+  await leave.getByRole("button", { name: "머무르기" }).click();
+  await expect(leave).toHaveCount(0);
+  await expect(dlg.getByLabel("이름 (40자까지)"), "머무르기: 고친 글 그대로").toHaveValue("옮기기 전");
+  await expect(page).toHaveURL(/#\/weiz\/admin\/org$/);
+  await page.evaluate(() => { location.hash = "#/weiz/admin/users"; });
+  await leave.getByRole("button", { name: "버리고 옮기기" }).click();
   await expect(page.locator("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/#\/weiz\/admin\/users$/);
   expect(await state()).toEqual({ open: 0, all: 0, lock: false });
+  // 뒤로 가기도 같다(조직 화면으로 옮겨 와 창을 고친 채 뒤로 → 사용자 화면으로 가려 함)
+  await page.evaluate(() => { location.hash = "#/weiz/admin/org"; });
+  await expect(add).toBeVisible();
+  await add.click();
+  await dlg.getByLabel("이름 (40자까지)").fill("뒤로 전");
   await page.goBack();
+  await expect(leave).toBeVisible();
+  await leave.getByRole("button", { name: "머무르기" }).click();
+  await expect(dlg.getByLabel("이름 (40자까지)")).toHaveValue("뒤로 전");
+  await page.keyboard.press("Escape");
+  await conf.getByRole("button", { name: "버리고 닫기" }).click();
+  await expect(page.locator("dialog")).toHaveCount(0);
+  // 안 고친 창은 묻지 않고 닫힘(사용자 화면 → 조직 화면에서 창을 열고 뒤로)
+  await page.evaluate(() => { location.hash = "#/weiz/admin/users"; });
+  await page.evaluate(() => { location.hash = "#/weiz/admin/org"; });
   await add.click();
   await expect(dlg).toBeVisible();
   await page.goBack();
@@ -240,10 +277,20 @@ for (const [w, h] of [[1440, 900], [390, 844]] as const) {
     const dlg = page.locator("dialog[open]");
     await dlg.getByLabel("이름").fill("실패할 과정");
     await dlg.getByRole("button", { name: "저장" }).click();
-    const t = page.locator("body > #toasts .toast.bad"); // 알림 상자는 창 밖 본문 한 자리(창 안으로 옮기지 않음)
+    // 알림 상자(하나)는 창이 열린 동안 맨 위 창 안에 붙는다(#156 확인 검수 M-A — 창 밖은 비활성이라 읽히지도 눌리지도 않음)
+    const t = dlg.locator("#toasts .toast.bad");
     await expect(t).toContainText("가상 실패");
-    await expect(dlg.locator("#toasts")).toHaveCount(0);
-    await expect(dlg.getByRole("button", { name: "닫기" }), "창 안 '닫기'는 창의 것 하나").toHaveCount(1);
+    await expect(page.locator("#toasts"), "알림 상자는 하나").toHaveCount(1);
+    await expect(dlg.getByRole("button", { name: "닫기", exact: true }), "창의 [닫기](✕) 하나").toHaveCount(1);
+    await expect(dlg.getByRole("button", { name: "알림 닫기", exact: true }), "알림의 [알림 닫기] 하나").toHaveCount(1);
+    // 비활성이 아님(화면 읽기 나무에 있음) · 머리 줄(제목·✕)을 가리지 않음 · 알림 [닫기]가 그 자리에서 맨 위(눌림)
+    const g = await t.evaluate((el) => {
+      const d = el.closest("dialog")!, hd = d.querySelector(":scope > .dh")!.getBoundingClientRect(), r = el.getBoundingClientRect(), x = el.querySelector(".toast-x")!.getBoundingClientRect();
+      const hit = document.elementFromPoint(x.left + x.width / 2, x.top + x.height / 2);
+      return { inert: !!el.closest("[inert]"), overHead: r.top < hd.bottom && r.bottom > hd.top && r.left < hd.right && r.right > hd.left, hitX: !!hit?.closest(".toast-x"), xw: Math.round(x.width), xh: Math.round(x.height) };
+    });
+    expect([g.inert, g.overHead, g.hitX], "비활성 아님 · 머리 줄 안 가림 · [알림 닫기]가 맨 위").toEqual([false, false, true]);
+    expect(Math.min(g.xw, g.xh), "[알림 닫기] 누르는 자리 44 이상").toBeGreaterThanOrEqual(44);
     await expect(dlg.locator(".dlg-err")).toContainText("가상 실패");
     await expect(dlg.locator(".dlg-err")).toHaveAttribute("role", "alert");
     // 알림이 창·어두운 바탕 위에 보임: 알림 안쪽 가장자리 한 점의 화면 색이 알림 바탕색 그대로(가려지거나 어두워지지 않음)
@@ -257,20 +304,29 @@ for (const [w, h] of [[1440, 900], [390, 844]] as const) {
     await page.evaluate(() => document.documentElement.style.setProperty("--toast-life", "200ms"));
     await page.waitForTimeout(700);
     await expect(t).toBeVisible();
-    // 성공 알림 셋이 와도 실패 알림은 밀리지 않음
+    // 성공 알림 셋이 와도 실패 알림은 밀리지 않음(넷이면 가장 오래된 성공 알림이 '외 1건'으로 숨음)
     for (const m of ["가상 성공 1", "가상 성공 2", "가상 성공 3"]) await page.evaluate((m) => import("/src/shared/ui/ui.ts").then((u) => u.toast(m, "ok")), m);
     await expect(t).toBeVisible();
+    await expect(dlg.locator("#toasts .toast.more")).toHaveText("외 1건");
+    // 확인 창이 위에 겹치면 알림 상자는 맨 위 창(확인 창)으로 옮겨 가고, 닫히면 돌아온다
+    await dlg.getByLabel("이름").fill("겹침");
+    await page.keyboard.press("Escape");
+    const conf = page.getByRole("dialog", { name: "닫을까요?" });
+    await expect(conf.locator("#toasts .toast.bad")).toContainText("가상 실패");
+    await conf.getByRole("button", { name: "취소", exact: true }).click();
+    await expect(dlg.locator("#toasts .toast.bad")).toContainText("가상 실패");
     // 다시 고치기 시작하면 오류 줄은 지워짐(쓴 글은 그대로)
     await dlg.getByLabel("이름").fill("다시");
     await expect(dlg.locator(".dlg-err")).toBeHidden();
     await expect(dlg.getByLabel("이름"), "오류 줄을 지워도 쓴 글은 그대로").toHaveValue("다시");
+    // 창이 열린 채 알림의 [알림 닫기]가 눌린다
+    await t.getByRole("button", { name: "알림 닫기", exact: true }).click();
+    await expect(page.locator("#toasts .toast.bad")).toHaveCount(0);
+    await expect(dlg).toBeVisible();
     await page.keyboard.press("Escape");
     await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "버리고 닫기" }).click();
     await expect(page.locator("dialog[open]")).toHaveCount(0);
-    // 창을 닫은 뒤 실패 알림의 [닫기]
-    await t.getByRole("button", { name: "알림 닫기" }).click();
-    await expect(t).toHaveCount(0);
-    await expect(page.locator("body > #toasts")).toHaveCount(1);
+    await expect(page.locator("body > #toasts"), "창이 닫히면 알림 상자는 본문으로").toHaveCount(1);
     await page.evaluate(() => document.documentElement.style.removeProperty("--toast-life"));
   });
 }
@@ -324,13 +380,16 @@ for (const [w, h] of WIDTHS) {
     // 화면이 쓰는 것과 같은 toast()(개발 서버의 같은 모듈)
     const say = (m: string, k = "ok") => page.evaluate(([m, k]) => import("/src/shared/ui/ui.ts").then((u) => u.toast(m, k as "ok")), [m, k]);
     const live = page.locator("#toasts .toast:not(.out)");
+    // 셋까지·외 n건을 보는 동안 앞 알림이 시간이 다 되어 빠지지 않게 남는 시간을 넉넉히(4초, 변수)
+    await page.evaluate(() => document.documentElement.style.setProperty("--toast-life", "4000ms"));
     await say("저장했습니다.");
     await say("저장했습니다.");
     await expect(live, "같은 알림 두 번 → 하나").toHaveCount(1);
     for (const m of ["가상 알림 1", "가상 알림 2", "가상 알림 3", "가상 알림 4"]) await say(m);
-    await expect(live, "셋까지만").toHaveCount(3);
-    await expect(live).toHaveText(["가상 알림 2", "가상 알림 3", "가상 알림 4"]);
-    await expect(page.locator("#toasts .toast"), "사라지는 중인 것까지 셋").toHaveCount(3);
+    const shown = page.locator("#toasts .toast:not(.out):not(.more):visible");
+    await expect(shown, "셋까지만 보임").toHaveCount(3);
+    await expect(shown).toHaveText(["가상 알림 2", "가상 알림 3", "가상 알림 4"]);
+    await expect(page.locator("#toasts .toast.more"), "넘친 것은 '외 n건'").toHaveText("외 2건"); // '저장했습니다.'·'가상 알림 1'
     await page.locator("#toasts").evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
     const geo = await page.evaluate(() => {
       const t = document.getElementById("toasts")!.getBoundingClientRect(), hd = document.querySelector(".head")!.getBoundingClientRect();
@@ -340,7 +399,7 @@ for (const [w, h] of WIDTHS) {
     if (w < 768) expect([geo.bottom, geo.center], "좁은 화면: 아래 가운데").toEqual([16, 0]);
     else expect([geo.right, geo.bottom], "오른쪽 아래").toEqual([24, 24]);
     await shot(page, `dlg_알림_${w}`);
-    // 남는 시간은 변수(--toast-life 2500ms) 뒤 사라진다
-    await expect(page.locator("#toasts .toast")).toHaveCount(0, { timeout: 6000 });
+    // 남는 시간은 변수(--toast-life) 뒤 사라진다(숨었던 것은 보인 뒤부터 셈)
+    await expect(page.locator("#toasts .toast")).toHaveCount(0, { timeout: 14_000 });
   });
 }
