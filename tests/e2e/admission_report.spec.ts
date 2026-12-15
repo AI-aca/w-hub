@@ -1,8 +1,8 @@
-// 6-4 화면 시험: 입시 › 생기부 진단 › 진단지 3종(학부모용·교사용·관리자용).
+// 6-4 화면 시험: 입시 › 생기부 진단 › 진단 결과표 3종(학부모용·교사용·관리자용).
 //   ① 원본 글자 대조: 같은 가상 진단을 원본 화면 함수(tests/server/wadmission/report_original.js — 7f88baf viewResult 를 그대로 떼어 옴)로 그린 HTML 과
 //      W-HUB 화면을 쪽(section)마다 글자 조각 목록으로 잘라 비교한다(인쇄되지 않는 단추 줄·noprint 는 뺌). 새 형식 실행 계획 한 건 + 옛 형식·관문 없음 한 건.
 //   ② 보기 규칙: 교사용 응답에 30항목 점수·배점 숫자가 없음(서버가 안 보냄), 열람은 관리자용 못 엶, 인쇄·PDF 단추는 학부모용만, 교사용 인쇄는 안내 한 줄만.
-//   ③ PDF(외부 도구 없이) 내려받기 · 인쇄(문서 제목 = 파일 이름) · 합격자 근거 창(사례 있음/빈 상태) · 조언 다시 만들기(가짜 작업 응답) · 학생 화면의 진단지 단추 · 목록의 '진단 대기'.
+//   ③ PDF(외부 도구 없이) 내려받기 · 인쇄(문서 제목 = 파일 이름) · 합격자 근거 창(사례 있음/빈 상태) · 조언 다시 만들기(가짜 작업 응답) · 학생 화면의 진단 결과표 단추 · 목록의 '진단 대기'.
 //   ④ 화면 기준 자동 검사(uiux_audit) 위반 0, 사진: SHOTS_DIR(없으면 test-results/shots) 아래 admission_report/.
 // 자료는 모두 지어낸 가상 자료. 실제 AI·저장소는 부르지 않는다. 입시 영역은 이 시험 DB 에서만 켠다.
 import { execFileSync } from "node:child_process";
@@ -142,15 +142,15 @@ for (const [who, mode] of [["rp-vw@test.kr", "parent"], ["rp-vw@test.kr", "teach
       return st.position === "fixed" || st.display === "none" || r.top < p.top || r.bottom > p.bottom + 1 || r.height === 0;
     }).map((e) => (e.textContent ?? "").slice(0, 30)));
     expect(out, "쪽 밖에 있거나 안 보이는 제목·상자").toEqual([]);
-    await clean(page, `진단지 ${mode}`);
-    await shot(page, `0${["parent", "teacher", "admin"].indexOf(mode) + 1}_진단지_${mode === "parent" ? "학부모용" : mode === "teacher" ? "교사용" : "관리자용"}`);
+    await clean(page, `진단 결과표 ${mode}`);
+    await shot(page, `0${["parent", "teacher", "admin"].indexOf(mode) + 1}_진단 결과표_${mode === "parent" ? "학부모용" : mode === "teacher" ? "교사용" : "관리자용"}`);
     // 옛 형식·관문 없음
     await page.goto(rep(S.id2, mode));
     await expect(page.locator(".dg-rth").first()).toBeVisible();
     const c2 = await compare(page, S.d2, mode);
     expect(c2.w).toEqual(c2.o);
-    await clean(page, `진단지 옛 형식 ${mode}`);
-    if (mode === "teacher") await shot(page, "04_진단지_옛형식_교사용");
+    await clean(page, `진단 결과표 옛 형식 ${mode}`);
+    if (mode === "teacher") await shot(page, "04_진단 결과표_옛형식_교사용");
   });
 }
 
@@ -160,11 +160,11 @@ test("교사(열람): 관리자용 못 엶(서버가 막음)·인쇄/PDF 단추 
   await expect(page.getByRole("button", { name: "인쇄" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "조언 다시 만들기" }), "조언 다시 만들기는 관리만").toHaveCount(0);
   await page.getByRole("tab", { name: "관리자용" }).click();
-  await expect(page.locator("#toasts")).toContainText("관리자용 진단지는 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.");
+  await expect(page.locator("#toasts")).toContainText("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.");
   await page.goto(rep(S.id1, "admin"));
-  await expect(page.getByRole("heading", { name: "진단지를 열 수 없습니다" })).toBeVisible();
-  await expect(page.locator(".content")).toContainText("관리자용 진단지는 관리 권한이 있어야 볼 수 있습니다.");
-  // 인쇄 모양: 교사용은 진단지 대신 안내 한 줄
+  await expect(page.getByRole("heading", { name: "진단 결과표를 열 수 없습니다" })).toBeVisible();
+  await expect(page.locator(".content")).toContainText("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다.");
+  // 인쇄 모양: 교사용은 진단 결과표 대신 안내 한 줄
   await page.goto(rep(S.id1, "teacher"));
   await expect(page.locator(".dg .dg-page").first()).toBeVisible();
   await page.emulateMedia({ media: "print" });
@@ -195,9 +195,9 @@ test("학부모용: 인쇄(확인 → 문서 제목 = 파일 이름) · PDF 내�
   await open(page, "rp-vw@test.kr", rep(S.id1, "parent"));
   await page.evaluate(() => { const w = window as unknown as J; w.__printed = []; window.print = () => { w.__printed.push(document.title); }; });
   await page.getByRole("button", { name: "인쇄", exact: true }).click();
-  await expect(page.getByRole("dialog")).toContainText("학부모용 진단지입니다. 인쇄하시겠습니까?");
+  await expect(page.getByRole("dialog")).toContainText("학부모용 진단 결과표입니다. 인쇄하시겠습니까?");
   await page.getByRole("dialog").getByRole("button", { name: "인쇄" }).click();
-  await expect.poll(() => page.evaluate(() => (window as unknown as J).__printed)).toEqual(["[리포트] 가상가 가상중 2학년 1학기까지"]);
+  await expect.poll(() => page.evaluate(() => (window as unknown as J).__printed)).toEqual(["[진단 결과표] 가상가 가상중 2학년 1학기까지"]);
   await page.emulateMedia({ media: "print" });
   await expect(page.locator(".side")).toBeHidden();
   await expect(page.locator(".dg-tabs")).toBeHidden();
@@ -205,11 +205,11 @@ test("학부모용: 인쇄(확인 → 문서 제목 = 파일 이름) · PDF 내�
   await page.emulateMedia({ media: "screen" });
   // PDF
   await page.getByRole("button", { name: "PDF로 저장" }).click();
-  await expect(page.getByRole("dialog")).toContainText("학부모용 진단지입니다. PDF로 저장하시겠습니까?");
+  await expect(page.getByRole("dialog")).toContainText("학부모용 진단 결과표입니다. PDF로 저장하시겠습니까?");
   const dl = page.waitForEvent("download", { timeout: 60_000 });
   await page.getByRole("dialog").getByRole("button", { name: "PDF로 저장" }).click();
   const d = await dl;
-  expect(d.suggestedFilename()).toBe("[리포트] 가상가 가상중 2학년 1학기까지.pdf");
+  expect(d.suggestedFilename()).toBe("[진단 결과표] 가상가 가상중 2학년 1학기까지.pdf");
   const buf = readFileSync(await d.path());
   expect(buf.subarray(0, 5).toString()).toBe("%PDF-");
   const pages = buf.toString("latin1").split("/Type /Page ").length - 1;
@@ -218,7 +218,7 @@ test("학부모용: 인쇄(확인 → 문서 제목 = 파일 이름) · PDF 내�
   const s = buf.indexOf(Buffer.from([0xff, 0xd8, 0xff])), e = buf.indexOf(Buffer.from("\nendstream"), s);
   mkdirSync(OUT, { recursive: true });
   writeFileSync(`${OUT}/09_PDF_1쪽.jpg`, buf.subarray(s, e));
-  // 빈 쪽이 아님: 첫 쪽 그림에서 흰색이 아닌 점의 비율(진단지 1쪽은 글자·상자로 꽤 찬다)
+  // 빈 쪽이 아님: 첫 쪽 그림에서 흰색이 아닌 점의 비율(진단 결과표 1쪽은 글자·상자로 꽤 찬다)
   const ink = await page.evaluate(async (b64) => {
     const img = new Image();
     img.src = "data:image/jpeg;base64," + b64;
@@ -265,7 +265,21 @@ test("관리: 조언 다시 만들기(확인 → 만드는 중 → 끝나면 새
   await shot(page, "11_좁은화면_학부모용", false);
 });
 
-test("학생 화면의 진단지 단추(관리자용은 관리만) · 목록의 '진단 대기'", async ({ page }) => {
+// #163 검수 L1: 칸 수 기준(2칸 = 1099px 아래, 1칸 = 767px 아래) — 768·900·1000px 에서 넘치지 않고 2칸, 1280px 은 3칸
+test("중간 폭(768·900·1000·1280px): 진단 결과표 칸 수 · 옆으로 밀리지 않음", async ({ page }) => {
+  await open(page, "rp-vw@test.kr", rep(S.id1, "teacher"));
+  for (const [w, n] of [[768, 2], [900, 2], [1000, 2], [1280, 3]]) {
+    await page.setViewportSize({ width: w, height: 900 });
+    await expect(page.locator(".dg .dg-page").first()).toBeVisible();
+    const cols = await page.locator(".dg-cells").first().evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length);
+    expect(cols, `${w}: 칸 수`).toBe(n);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${w}: 옆으로 밀리지 않음`).toBe(true);
+    await clean(page, `진단 결과표 ${w}`);
+    await shot(page, `11m_교사용_${w}`);
+  }
+});
+
+test("학생 화면의 진단 결과표 단추(관리자용은 관리만) · 목록의 '진단 대기'", async ({ page }) => {
   sql(`insert into core.jobs (workspace_id, area, kind, target, status, step, steps, message, result) values ('weiz', 'admission', 'record_diag',
        ${q({ student_id: S.B, record_file_id: 0, stage: "B", diagnose: true })}, 'queued', 1, 2, '③ 조언 단계 대기', ${q({ plan: ["extract", "advice"] })})`);
   await open(page, "rp-vw@test.kr", "/#/weiz/record");
@@ -281,6 +295,6 @@ test("학생 화면의 진단지 단추(관리자용은 관리만) · 목록의 
   await expect(hist.getByRole("link", { name: "관리자용" }), "열람은 관리자용 단추 없음").toHaveCount(0);
   await hist.getByRole("link", { name: "학부모용" }).first().click();
   await expect(page.locator(".dg .dg-page").first()).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`/report/${S.id2}/parent$`));
-  await clean(page, "학생 화면 → 진단지");
+  await expect(page).toHaveURL(new RegExp(`/report/${S.id2}/parent(\\?.*)?$`));
+  await clean(page, "학생 화면 → 진단 결과표");
 });

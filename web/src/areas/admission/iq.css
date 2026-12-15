@@ -1,48 +1,48 @@
-/* 입시 › 예상질문 탭·채점 근거 탭(6-10). 색은 W-HUB 공통 색 토큰만, 길이는 px 만.
+/* 입시 › 예상질문 탭·점수 근거 탭(6-10). 색은 W-HUB 공통 색 토큰만, 길이는 px 만.
    넓은 화면: 왼쪽 질문 목록(+ 그 아래 첨삭 메모 상자, 6-14) + 오른쪽 고른 질문, 좁은 화면(900px 아래): 질문 목록 → 고른 질문 → 첨삭 메모 차례로 한 칸. 인쇄: .iq-print 한 장만. */
 .ps-top .seg{flex:0 1 auto;max-width:100%;min-width:0}
-.ps-top .seg button{padding:6px 12px;font-size:13px;white-space:nowrap;min-width:0;gap:6px}
+.ps-top .seg button{padding:var(--sp-dense) var(--sp-3);font-size:var(--fs-m);white-space:nowrap;min-width:0;gap:var(--sp-dense)}
 /* 좁은 화면(#153 검수 낮음 3): 종류 단추의 개수 글('영재학교용 n개 · 과학고용 n개')은 단추 안 둘째 줄로, 글이 길면 줄바꿈 — 화면 밖으로 넘치지 않게 */
-@media (max-width:600px){
-  .ps-top .seg button{flex-direction:column;gap:2px;height:auto;min-height:36px;padding:4px 10px;white-space:normal;word-break:keep-all;line-height:1.3;text-align:center}
-  .ps-top .seg button .note{font-size:11px}
+@media (max-width:767px){
+  .ps-top .seg button{flex-direction:column;gap:var(--sp-hair);height:auto;min-height:36px;padding:var(--sp-1) var(--sp-2);white-space:normal;word-break:keep-all;line-height:1.25;text-align:center}
+  .ps-top .seg button .note{font-size:var(--fs-xs)}
 }
-.iq-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);grid-template-rows:auto 1fr;grid-template-areas:"list detail" "notes detail";gap:12px;align-items:start}
+.iq-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);grid-template-rows:auto 1fr;grid-template-areas:"list detail" "notes detail";gap:var(--sp-3);align-items:start}
 .iq-grid>.iq-list{grid-area:list}
 .iq-grid>.iq-detail{grid-area:detail}
 .iq-grid>.iq-notes{grid-area:notes}
-@media (max-width:900px){.iq-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-template-areas:"list" "detail" "notes"}}
-.iq-list .cb{display:flex;flex-direction:column;gap:6px;max-height:640px;overflow:auto}
-.iq-item{display:flex;gap:8px;align-items:center;text-align:left;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);padding:8px 10px;font:inherit;font-size:13.5px;cursor:pointer}
+@media (max-width:767px){.iq-grid{grid-template-columns:minmax(0,1fr);grid-template-rows:none;grid-template-areas:"list" "detail" "notes"}}
+.iq-list .cb{display:flex;flex-direction:column;gap:var(--sp-dense);max-height:640px;overflow:auto}
+.iq-item{display:flex;gap:var(--sp-2);align-items:center;text-align:left;border:1px solid var(--line);border-radius:var(--r-m);background:var(--panel);color:var(--ink);padding:var(--sp-2) var(--sp-2);font:inherit;font-size:var(--fs-m);cursor:pointer}
 .iq-item.on{border-color:var(--accent);background:var(--info-soft)}
-.iq-item .iq-t{flex:1;min-width:0;line-height:1.4;overflow-wrap:anywhere}
+.iq-item .iq-t{flex:1;min-width:0;line-height:1.45;overflow-wrap:anywhere}
 .iq-item .chip{flex:0 0 auto;white-space:nowrap}
 /* 첨삭(6-14): 학생 답 읽기 칸(고르기) · 고른 문장 줄 · 왼쪽 '첨삭 메모' 상자(답 칸이 줄어들지 않게 질문 목록 아래, 길면 상자 안에서 넘김) */
-.iq-read{margin-top:4px}
-.iq-pick{margin:6px 0 0}
+.iq-read{margin-top:var(--sp-1)}
+.iq-pick{margin:var(--sp-dense) 0 0}
 .iq-pick .ps-q{min-width:0;overflow-wrap:anywhere}
 .iq-notes .cb{max-height:420px;overflow:auto}
 .iq-notes .ps-alist li{min-width:0}
-.iq-qbtn{border:0;background:none;padding:0;min-height:24px;font:inherit;font-size:12px;color:var(--ink2);text-align:left;cursor:pointer;flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
+.iq-qbtn{border:0;background:none;padding:0;min-height:24px;font:inherit;font-size:var(--fs-s);color:var(--ink2);text-align:left;cursor:pointer;flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
 .iq-qbtn:hover{text-decoration:underline}
-.iq-abtn{display:flex;gap:6px}
-.iq-h{font-size:14px;margin:0 0 12px;line-height:1.4}
-.iq-sec{margin-bottom:12px;font-size:13.5px;line-height:1.6}
-.iq-sec>b{display:block;margin-bottom:4px}
-.iq-sec ul{margin:0;padding-left:20px}
+.iq-abtn{display:flex;gap:var(--sp-dense)}
+.iq-h{font-size:var(--fs-m);margin:0 0 var(--sp-3);line-height:1.45}
+.iq-sec{margin-bottom:var(--sp-3);font-size:var(--fs-m);line-height:1.7}
+.iq-sec>b{display:block;margin-bottom:var(--sp-1)}
+.iq-sec ul{margin:0;padding-left:var(--sp-4)}
 .iq-txt{white-space:pre-wrap}
-.iq-ans{border-top:1px solid var(--line);padding-top:12px}
-.iq-ans .iq-txt{background:var(--neutral-soft);border-radius:8px;padding:10px 12px;margin-top:4px}
+.iq-ans{border-top:1px solid var(--line);padding-top:var(--sp-3)}
+.iq-ans .iq-txt{background:var(--neutral-soft);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-3);margin-top:var(--sp-1)}
 .iq-print{display:none}
-.bs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
-.bs-card{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel)}
-.bs-card h4{display:flex;gap:6px;align-items:center;margin:0 0 6px;font-size:14px}
+.bs-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:var(--sp-2)}
+.bs-card{border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-3);background:var(--panel)}
+.bs-card h4{display:flex;gap:var(--sp-dense);align-items:center;margin:0 0 var(--sp-dense);font-size:var(--fs-m)}
 .bs-card h4 .sp{flex:1}
-.bs-card .bs-desc{font-size:12px;color:var(--ink2);margin-bottom:6px;line-height:1.5}
-.bs-card ul{margin:0;padding-left:18px;font-size:13.5px;line-height:1.5}
-.bs-rep{font-size:13.5px;line-height:1.6}
-.bs-rep h4{font-size:14px;margin:14px 0 6px}
-.bs-rep p{margin:0 0 6px}
+.bs-card .bs-desc{font-size:var(--fs-s);color:var(--ink2);margin-bottom:var(--sp-dense);line-height:1.45}
+.bs-card ul{margin:0;padding-left:var(--sp-4);font-size:var(--fs-m);line-height:1.45}
+.bs-rep{font-size:var(--fs-m);line-height:1.7}
+.bs-rep h4{font-size:var(--fs-m);margin:var(--sp-3) 0 var(--sp-dense)}
+.bs-rep p{margin:0 0 var(--sp-dense)}
 @media print{
   body:has(.iq-print) :is(.top,.side,.head,.noprint,#toasts,.callout){display:none!important}
   body:has(.iq-print){background:var(--panel)}

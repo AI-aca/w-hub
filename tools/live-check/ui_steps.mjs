@@ -103,14 +103,14 @@ export async function runSteps(h) {
       need(S.diag, "진단 이력이 없음");
     });
 
-    await step("report", "진단지 3종(학부모용·교사용·관리자용)", async () => {
+    await step("report", "진단 결과표 3종(학부모용·교사용·관리자용)", async () => {
       needAdm(); need(S.sid, "학생이 없음");
       if (!S.diag) await loadStudent();
       need(S.diag, "진단이 없음(생기부 올리기·진단을 먼저 — AI 필요)");
       const seen = [];
       for (const [m, t] of [["parent", "학부모용"], ["teacher", "교사용"], ["admin", "관리자용"]]) {
         await act("admReport", () => fresh("admission", S.sid, "report", String(S.diag), m), 60_000);
-        await shoot(`진단지_${t}`);
+        await shoot(`진단결과표_${t}`);
         seen.push(t);
       }
       return seen.join(" · ");
@@ -118,7 +118,7 @@ export async function runSteps(h) {
 
     await step("school", "지원학교 정하기(자소서 문항이 있는 학교)", async () => {
       needAdm(); need(S.track, "입시 등록이 없음");
-      const st = await act("admSciSettings", () => fresh("admission", "settings"));
+      const st = await act("admSciSettings", () => fresh("essay", "settings"));
       const sc = (st.schools ?? []).find((x) => (x.school_year == null || x.school_year === year) && (x.questions ?? []).length);
       need(sc, "자소서 문항이 정해진 학교가 없음(설정을 만들지 않음 — 실제 설정을 바꾸지 않으려고)");
       S.school = sc.school_name;
@@ -231,7 +231,7 @@ export async function runSteps(h) {
 
     await step("backup", `엑셀 백업(이 브라우저 요청만 ${year}학년도)`, async () => {
       needAdm();
-      await goto("admission", "settings");
+      await goto("apply", "settings"); // 입시 전체 백업은 지원·합격 설정(항목 117)
       await page.getByRole("button", { name: "엑셀로 내보내기 (백업)" }).click();
       const d = page.getByRole("dialog", { name: "엑셀로 내보내기 (백업)" });
       await shoot("백업_확인창", "strict");

@@ -1,8 +1,8 @@
-// 입시 › 학생 한 명 › [채점 근거] 탭 = 진단 결과를 옛 과학고 '점수 근거' 모양으로 보기(52번 결정 P-3, 6-10, 항목 116 고칠 것 2). 읽기만.
+// 입시 › 학생 한 명 › [점수 근거] 탭 = 진단 결과를 옛 과학고 '점수 근거' 모양으로 보기(52번 결정 P-3, 6-10, 항목 116 고칠 것 2). 읽기만.
 //   원본(과학고 사이트): 생활기록부 칸의 '점수근거' 창 — 위 요약(이름·학교·지원학교·점수·평가일시) · AI 종합 평가 리포트 · 30개 세부 항목별 채점 주요 근거.
-//   대상 = 옛 과학고 채점 결과 + 새 진단·옮겨 온 옛 생기부분석 결과(가장 최근이 기본, 위에서 고름 — 진단 이력 줄의 [채점 근거]로도 엶).
+//   대상 = 옛 과학고 채점 결과 + 새 진단·옮겨 온 옛 생기부분석 결과(가장 최근이 기본, 위에서 고름 — 진단 이력 줄의 [점수 근거]로도 엶).
 //   새 진단은 AI 를 다시 부르지 않고 저장된 항목 점수·근거·조언으로 채운다. 옛 과학고 화면에 있었는데 채울 수 없는 칸은 한 줄씩 알린다(서버 missing).
-//   진단지 3종(학부모·교사·관리자용)은 [생기부 진단] 탭에 그대로 있다.
+//   진단 결과표 3종(학부모·교사·관리자용)은 [생기부 진단] 탭에 그대로 있다.
 //   역할별 거르기는 서버가 한다: 관리 = 점수/배점·설명·소계, 그 밖 = 제목과 근거 문장만(원본 '교사' 보기).
 //   주소: #/<작업공간>/admission/<학생 id>/basis[/<결과 번호>]
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -39,7 +39,7 @@ export function basisMain(app: App, sid: string, id: number): TemplateResult {
   openStudent(app, sid);
   if (B.key !== `${sid}|${id}`) void loadBasis(app, sid, id);
   const s = D.data?.student.id === sid ? D.data.student : null;
-  const top = head({ crumb: admCrumb(app), title: s ? label(s) : "채점 근거", // 제목 = 학생 이름(탭 이름은 탭 줄이 보임, 미리 훑기 ⑤)
+  const top = head({ crumb: admCrumb(app), title: s ? label(s) : "점수 근거", // 제목 = 학생 이름(탭 이름은 탭 줄이 보임, 미리 훑기 ⑤)
     chips: html`${s?.school_name ? html`<span class="chip">${sch(s.school_name)}</span>` : nothing}${workCtl(app, sid, "basis")}`,
     tabs: studentTabs(app, sid), tab: "basis", save: workSave() });
   return html`${top}${basisBody(app, sid, id, (v) => admGo(app.ws, sid, "basis", v))}`;
@@ -54,8 +54,8 @@ export function basisBody(app: App, sid: string, id: number, pick: (id: string) 
   if (B.err) return html`<div class="content"><div class="card"><div class="empty" role="alert">${B.err}
     <div style="margin-top:12px"><button class="btn pri" @click=${() => { B.key = ""; B.err = ""; app.redraw(); }}>다시 시도</button></div></div></div></div>`;
   const d = B.data;
-  if (!d || B.key !== `${sid}|${id}`) return html`<div class="loading" role="status" aria-live="polite">${s ? `${label(s)} · ` : ""}채점 근거 불러오는 중…</div>`;
-  if (!d.basis) return html`<div class="content"><div class="card"><div class="empty">아직 진단 결과가 없습니다. [생기부 진단] 탭에서 생기부를 올리고 진단하면 여기에 30개 항목 채점 근거가 나옵니다.</div></div></div>`;
+  if (!d || B.key !== `${sid}|${id}`) return html`<div class="loading" role="status" aria-live="polite">${s ? `${label(s)} · ` : ""}점수 근거 불러오는 중…</div>`;
+  if (!d.basis) return html`<div class="content"><div class="card"><div class="empty">아직 진단 결과가 없습니다. [생기부 진단] 탭에서 생기부를 올리고 진단하면 여기에 30개 항목 점수 근거가 나옵니다.</div></div></div>`;
   const b = d.basis, target = L.data?.rows.find((r) => r.student_id === sid && r.track_status === "active")?.target_school ?? "";
   const old = b.engine === "sci";
   return html`<div class="content">
