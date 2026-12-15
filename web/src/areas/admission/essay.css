@@ -14,6 +14,9 @@
 .ps-ta[readonly]{background:var(--neutral-soft)}
 .ps-cnt{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
 .ps-cnt.over{color:var(--bad);font-weight:700}
+/* 자소서 목록: 과학고·영재학교 둘 다 지원한 학생은 상태·글자수 현황을 학교마다 한 줄(항목 116) */
+.ps-per{display:flex;flex-direction:column;gap:4px}
+.ps-per>div{display:flex;align-items:center;gap:4px;white-space:nowrap}
 .ps-read{white-space:pre-wrap;line-height:1.6;font-size:13.5px}
 .ps-memo{max-height:160px;overflow:auto}
 .ps-prev{border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0;max-height:360px;overflow:auto}
@@ -30,6 +33,23 @@
 .ps-alist{list-style:none;padding:0;margin:8px 0 0}
 .ps-alist li{border-top:1px solid var(--line);padding:8px 0;display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
 .ps-am{flex-basis:100%;font-size:13.5px;white-space:pre-wrap}
+/* 쓰는 칸 안 첨삭 색(항목 116, annot_field.ts): 칸 뒤에 같은 글을 깐 층(글자는 자리만 — 그리지 않음)에 색만 칠하고, 칸은 바탕을 비워 비쳐 보이게. 자리·글자 모양은 화면이 칸에서 베낀다 */
+.an-wrap{position:relative}
+.an-wrap>.ps-ta.an-ta{position:relative;z-index:1;background:transparent}
+.an-bd{position:absolute;left:0;top:0;max-width:100%;z-index:0;overflow:hidden;pointer-events:none;color:transparent;border-style:solid;border-color:transparent;background:var(--panel)}
+.an-bd.ro{background:var(--neutral-soft)}
+.an-in{white-space:pre-wrap;overflow-wrap:break-word;visibility:hidden}
+.an-mk{visibility:visible;color:transparent;border-radius:2px;padding:0;margin:0}
+.an-mk>.an-tx{visibility:hidden}
+.an-mk.red{background:var(--bad-soft);box-shadow:inset 0 -2px 0 var(--bad)}
+.an-mk.green{background:var(--ok-soft);box-shadow:inset 0 -2px 0 var(--ok)}
+.an-mk.blue{background:var(--info-soft);box-shadow:inset 0 -2px 0 var(--info)}
+.an-tip{position:fixed;z-index:80;max-width:300px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none;box-shadow:0 4px 12px color-mix(in srgb,var(--ink) 16%,transparent)}
+.an-tip[hidden]{display:none}
+/* 첨삭 목록의 문장: 누르면 쓰는 칸에서 그 문장을 고름 */
+.ps-qbtn{border:0;background:none;padding:0;min-height:24px;font:inherit;font-size:12px;color:var(--ink2);text-align:left;cursor:pointer;flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
+.ps-qbtn:hover{text-decoration:underline}
+.ps-schools{margin-bottom:10px}
 .ps-ai{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:8px;font-size:13.5px;line-height:1.6;max-height:520px;overflow:auto}
 .ps-ai h4{margin:10px 0 4px;font-size:14px}
 .ps-ai p{margin:4px 0}

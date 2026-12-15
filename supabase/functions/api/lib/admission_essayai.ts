@@ -52,8 +52,8 @@ export async function startEssayAi(tx: Tx, ctx: EssayCtx, by: string, p: { kind:
     from core.jobs where ${mine} and target->>'school' = ${p.school} and target->>'label' = ${p.label} and status in ('queued', 'running') order by created_at desc limit 1`;
   if (open && !open.stale) return { id: open.id as string, running: true };
   if (open) await stopStale(tx, open.id as string);
-  const q = p.school === ctx.target ? ctx.conf?.questions.find((x) => x.label === p.label) : undefined;
-  if (!aiTextEnough(p.text, q, ctx.conf?.includeSpaces !== false, p.kind)) {
+  const sc = ctx.schools.find((x) => x.name === p.school)?.conf, q = sc?.questions.find((x) => x.label === p.label); // 그 문항의 학교(영재학교·과학고 둘 다면 각각)
+  if (!aiTextEnough(p.text, q, (sc ?? ctx.conf)?.includeSpaces !== false, p.kind)) {
     fail(`자소서 내용이 너무 짧거나 비어있습니다.${q && (q.limit || q.details.length) ? " 문항 제한 글자 수의 60% 이상 쓴 뒤 받을 수 있습니다." : ""}`, 409, "too_short");
   }
   const key = await aiKey(tx);

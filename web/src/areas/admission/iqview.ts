@@ -71,20 +71,23 @@ function countOf(k: IqKind): string {
   return (Q.data!.bases?.list ?? []).map((x) => setOf(k, x.basis)).filter((s) => !!s).map((s) => `${BASIS_KO[s!.basis]} ${s!.questions.length}개`).join(" · ");
 }
 
-/** 생기부 기반 기준 고르기(작업공간 A, 항목 116 (나)): 영재학교용(2학년 2학기까지 생기부) · 과학고용(3학년 1학기까지 생기부).
+/** 기준 고르기(작업공간 A, 항목 116 (나)): 생기부 기반 = 영재학교용(2학년 2학기까지 생기부) · 과학고용(3학년 1학기까지 생기부).
+ *  두 학교 학생은 자소서 기반도 같은 고르기로 영재학교 자소서 · 과학고 자소서(고른 기준은 두 종류가 같이 씀 — 학교를 두 번 고르지 않음).
  *  한 번에 한 묶음만 보인다. 고르기 단추는 묶음이 둘일 때(보기) 또는 관리 권한(만들 기준 고르기)일 때만 — 아니면 지금 묶음의 기준만 알린다 */
 function basisBar(app: App, k: IqKind): TemplateResult | typeof nothing {
   const d = Q.data!;
   if (!split(k) || !d.bases) return nothing;
   const cur = d.bases.list.find((x) => x.basis === bOf(k));
   const two = d.sets.filter((s) => s.kind === k).length > 1;
-  const info = cur ? html`<span class="note">${cur.ko} = ${cur.stage_ko} 생기부로 만든 예상질문${cur.applied ? "" : " (이 기준 학교는 지원학교에 없음)"}</span>` : nothing;
+  const ps = k === "ps";
+  const info = !cur ? nothing : ps ? html`<span class="note">${cur.ko} = ${cur.school || "(지원학교 없음)"} 자소서로 만든 예상질문</span>`
+    : html`<span class="note">${cur.ko} = ${cur.stage_ko} 생기부로 만든 예상질문${cur.applied ? "" : " (이 기준 학교는 지원학교에 없음)"}</span>`;
   if (!two && !can(app, "admission", "admin")) return html`<div class="ps-top noprint">${info}</div>`;
   return html`<div class="ps-top noprint">
-    <div class="seg" role="tablist" aria-label="생기부 기반 기준">${d.bases.list.map((x) => {
+    <div class="seg" role="tablist" aria-label=${`${IQ_KO[k]} 기반 기준`}>${d.bases.list.map((x) => {
       const s = setOf(k, x.basis), on = x.basis === bOf(k);
       return html`<button role="tab" aria-selected=${on ? "true" : "false"} class=${on ? "on" : ""} @click=${() => { Q.basis = x.basis; Q.sel = ""; app.redraw(); }}>${x.ko}
-        <span class="note">${s ? `${s.questions.length}개` : "미생성"}${x.applied ? " · 지원" : ""}</span></button>`;
+        <span class="note">${s ? `${s.questions.length}개` : "미생성"}${ps ? (x.ps_status ? ` · ${x.ps_status}` : "") : x.applied ? " · 지원" : ""}</span></button>`;
     })}</div>${info}</div>`;
 }
 

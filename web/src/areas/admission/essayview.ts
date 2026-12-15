@@ -7,8 +7,9 @@ import { dt, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { label } from "./state";
-import { dirty, E, load, retry, saved, SPLIT, splitParts } from "./essaystate";
+import { curSchool, dirty, E, load, pickSchool, retry, saved, schools, SPLIT, splitParts } from "./essaystate";
 import { failView, loadingView } from "./loading";
+import { schoolTabs } from "./essayschools";
 import { essayFileName, printAs } from "./print";
 import { essayTabs, otherDirty } from "./essayedit";
 import "./essay.css";
@@ -21,8 +22,9 @@ export function essayViewMain(app: App, sid: string, tid: number): TemplateResul
   if (E.err && E.tid === tid) return failView(app, "자소서를 열 수 없습니다", E.err, () => retry(app, tid));
   if (!d || d.track_id !== tid) return loadingView(app, sid, "자소서 뷰어", tid);
   if (d.student.id !== sid) return html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: "자소서를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">주소의 학생과 입시 등록이 서로 맞지 않습니다. 학생 목록에서 다시 열어 주세요.</div></div></div>`;
-  const name = label(d.student), qs = d.conf?.questions ?? [];
-  const fname = essayFileName(name, d.target);
+  // 영재학교·과학고 둘 다 지원한 학생: 위 학교 고르기에서 고른 학교의 자소서(편집창과 같은 고름, 항목 116)
+  const sc = curSchool(), target = sc?.name ?? d.target, name = label(d.student), qs = (sc ? sc.conf : d.conf)?.questions ?? [];
+  const fname = essayFileName(name, target);
   // 머리(화면_기준 3장 3번): 경로 = 입시 › 학생 현황 · 제목 = 학생 이름 · 탭(자소서 = 편집으로) · 주 단추 하나 [인쇄·PDF로 저장]. 인쇄 때 머리는 숨는다(essay.css)
   return html`${head({
     crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: name,
@@ -32,11 +34,12 @@ export function essayViewMain(app: App, sid: string, tid: number): TemplateResul
     actions: html`<a class="btn" href=${href(app.ws, "admission", sid, "essay", String(tid))}>편집으로</a>`,
   })}<div class="content ev">
     ${dirty() ? html`<div class="callout al-in noprint" role="status">저장하지 않은 고친 글은 뷰어에 나오지 않습니다. 편집으로 돌아가 저장하세요.</div>` : nothing}
+    <div class="noprint">${schoolTabs(schools(), target, (n) => { pickSchool(n); app.redraw(); })}</div>
     <div class="ev-page">
       <h2 class="ev-title">${name} 학생의 자기소개서</h2>
-      <div class="ev-meta">지원학교 <b>${d.target || "미정"}</b> · 입시 ${d.school_year}학년도 · ${dt(ymd(new Date().toISOString()))} 기준</div>
+      <div class="ev-meta">${sc?.kind === "gifted" ? "영재학교" : "지원학교"} <b>${target || "미정"}</b> · 입시 ${d.school_year}학년도 · ${dt(ymd(new Date().toISOString()))} 기준</div>
       ${qs.length ? qs.map((q) => {
-        const t = saved(`${d.target}|${q.label}`);
+        const t = saved(`${target}|${q.label}`);
         const parts = q.details.length && t.includes(SPLIT) ? splitParts(t, q.details.length) : null;
         return html`<section class="ev-q"><h2>[${q.label}]</h2>${q.content ? html`<div class="ev-prompt">${q.content}</div>` : nothing}
           <div class="ev-ans">${!t.trim() ? html`<span class="note">내용 없음</span>` : parts ? parts.map((p, i) => html`<div class="ev-part"><b>[${q.details[i]?.title || `세부항목 ${i + 1}`}]</b><div class="ev-txt">${p.trim() || html`<span class="note">내용 없음</span>`}</div></div>`)

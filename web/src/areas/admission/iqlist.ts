@@ -29,16 +29,18 @@ export async function loadIqList(app: App, withDone: boolean): Promise<void> {
   app.redraw();
 }
 const of = (r: Row) => IL.data?.get(r.track_id);
-/** 그 종류의 묶음 열쇠들(생기부 기반 = 영재학교용 먼저) */
-const keysOf = (k: IqKind): { key: string; b: IqBasis }[] => (k === "record" ? [{ key: "record_gifted", b: "gifted" }, { key: "record", b: "" }] : [{ key: k, b: "" }]);
+/** 그 종류의 묶음 열쇠들(영재학교용 먼저). 자소서 기반 'ps_gifted' = 두 학교 학생의 영재학교 자소서 묶음(항목 116) */
+const keysOf = (k: IqKind): { key: string; b: IqBasis }[] => [{ key: `${k}_gifted`, b: "gifted" }, { key: k, b: "" }];
+/** 영재학교·과학고 자소서를 둘 다 쓰는 학생(작업공간 A) — 자소서 기반이 학교마다 나뉨 */
+const twoSchools = (app: App, r: Row): boolean => app.ws !== "yonsei" && !!r.gifted_school.trim() && !!r.target_school && r.gifted_school.trim() !== r.target_school;
 const has = (r: Row, k: IqKind) => keysOf(k).some((x) => !!of(r)?.sets?.[x.key]);
 const countOf = (r: Row, k: IqKind) => keysOf(k).reduce((n, x) => n + (of(r)?.sets?.[x.key]?.count ?? 0), 0);
 
 function cell(app: App, r: Row, k: IqKind): TemplateResult {
   const x = of(r), run = keysOf(k).some((y) => x?.running?.includes(`iq_${y.key}`));
   const go = href(app.ws, "admission", r.student_id, "interview", String(r.track_id));
-  // 작업공간 A 생기부 기반: 기준(영재학교용·과학고용)마다 한 줄 — 둘 다 있으면 두 줄(한 번에 한 묶음씩 연다)
-  const split = k === "record" && app.ws !== "yonsei";
+  // 작업공간 A 생기부 기반 · 두 학교 학생의 자소서 기반: 기준(영재학교용·과학고용)마다 한 줄 — 둘 다 있으면 두 줄(한 번에 한 묶음씩 연다)
+  const split = app.ws !== "yonsei" && (k === "record" || twoSchools(app, r) || !!x?.sets?.ps_gifted);
   const sets = keysOf(k).filter((y) => !!x?.sets?.[y.key]);
   return html`<span style="display:inline-flex;flex-direction:column;gap:4px;align-items:flex-start;white-space:nowrap">
     ${sets.length ? sets.map((y) => html`<span style="display:inline-flex;gap:4px;align-items:center">
