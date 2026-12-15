@@ -4,6 +4,7 @@
 //   - 예상질문·답은 그 해 입시 등록 줄(track_id)에 붙는다. 다른 등록 줄(학년도) 것은 읽지도 쓰지도 않는다.
 //   - 학생 답 첨삭(색·메모, 6-14)은 iq_annots.ts(달기·고치기·지우기 = 입력 이상). 보기는 admIqGet 의 annotations.
 import { defineAction } from "../../lib/registry.ts";
+import type { Tx } from "../../lib/db.ts";
 import { fail, str } from "../../lib/util.ts";
 import { AREA, centerIds, onlyStudent, trackOfWs } from "../../lib/admission_scope.ts";
 import { blockUndecided } from "../../lib/admission_essaysave.ts";
@@ -13,6 +14,23 @@ import { STEP_LIMIT_MIN } from "../../lib/admission_job.ts";
 import { ctxOf } from "./essay.ts";
 import annots, { iqAnnots } from "./iq_annots.ts";
 import { mustManage } from "../../lib/admission_work.ts";
+
+/** 면접 답 확인 대기(항목 117 뼈대 5, 총괄 결정 1 · #179 검수 중간 1·2): 묶음(kind·basis)마다 학생의 마지막 답(지금 질문에 달린, 빈 답 빼고) 뒤에
+ *  그 묶음에 남긴 선생님 첨삭(interview_annotations)이 없으면 그 묶음은 대기. 한 묶음이라도 대기면 그 등록 줄은 대기. 시각 비교는 SQL 안에서.
+ *  질문 펼치기는 한 번(등록 줄마다 두 번 펼치지 않음). 목록(admIqList review_wait)과 홈('면접 · 답 확인 대기', core/home.ts)이 같이 쓴다 — 돌려주는 것 = 대기인 등록 줄 번호 */
+export async function iqReviewWait(tx: Tx, tids: number[]): Promise<Set<number>> {
+  if (!tids.length) return new Set();
+  // 등록 줄 거르기는 unnest 와 잇기(큰 번호 목록을 줄마다 any 로 견주지 않음) · 답은 지금 질문 제목으로 (등록 줄·종류·기준·제목) 열쇠를 바로 찾는다
+  const rows = await tx`with q as (select i.track_id, i.kind, i.basis, left('📝 Q' || coalesce(nullif(q->>'qNum', ''), '?') || '. [' || coalesce(nullif(q->>'mainCategory', ''), '대분류 없음') || ' - '
+           || coalesce(nullif(q->>'subCategory', ''), '중분류 없음') || '] ' || coalesce(nullif(q->>'subTitle', ''), '소제목 없음'), 1000) as title
+          from unnest(${tids}::bigint[]) t(id) join admission.interviews i on i.track_id = t.id cross join jsonb_array_elements(i.questions_json) q),
+        a as (select q.track_id, q.kind, q.basis, max(x.updated_at) as at
+          from q join admission.interview_answers x on x.track_id = q.track_id and x.kind = q.kind and x.basis = q.basis and x.question_title = q.title
+          where trim(x.answer) <> '' group by 1, 2, 3),
+        n as (select x.track_id, x.kind, x.basis, max(x.updated_at) as at from unnest(${tids}::bigint[]) t(id) join admission.interview_annotations x on x.track_id = t.id group by 1, 2, 3)
+    select distinct a.track_id::int as track_id from a left join n using (track_id, kind, basis) where n.at is null or n.at < a.at`;
+  return new Set(rows.map((r) => r.track_id as number));
+}
 
 export default [
   defineAction({
@@ -40,7 +58,8 @@ export default [
         from people.student_tracks t join people.students s on s.id = t.student_id
         where s.workspace_id = ${ws} and t.track = ${track} and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
           and (${withDone} or (t.status = 'active' and s.status = 'active')) and (${only === null} or s.id = ${only}::uuid)`;
-      return { ok: true, rows };
+      const wait = await iqReviewWait(tx, rows.map((r) => r.track_id as number)); // 답 확인 대기 — 홈 할 일과 같은 함수
+      return { ok: true, rows: rows.map((r) => ({ ...r, review_wait: wait.has(r.track_id as number) })) };
     },
   }),
 
