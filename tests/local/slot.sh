@@ -10,6 +10,8 @@ export WHUB_TEST_SLOT
 SLOT_OFFSET=$((WHUB_TEST_SLOT * 200))
 export PGPORT="${PGPORT:-$((5433 + SLOT_OFFSET))}"
 export SUPABASE_DB_URL="${SUPABASE_DB_URL:-postgres://postgres@localhost:$PGPORT/postgres}"
+# 시험 DB 주소가 이 PC 밖(PGHOST·SUPABASE_DB_URL·DATABASE_URL 등)이면 source 한 스크립트째 멈춘다(규칙은 sql.mjs --check 한 곳)
+node "$(dirname "${BASH_SOURCE[0]}")/sql.mjs" --check || exit 3
 export E2E_API_PORT="${E2E_API_PORT:-$((8000 + SLOT_OFFSET))}"
 export E2E_SIGN_PORT="${E2E_SIGN_PORT:-$((8099 + SLOT_OFFSET))}"
 export E2E_JWKS_PORT="${E2E_JWKS_PORT:-$((8098 + SLOT_OFFSET))}"
