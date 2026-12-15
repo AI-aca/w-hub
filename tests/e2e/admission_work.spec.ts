@@ -108,7 +108,7 @@ test("[학생] 메뉴: '입시 관리'·'생기부 분석만' 구분 · 내신�
   await page.goto(`/#/weiz/students/${S.RN}/admission`);
   const card = page.locator(".content");
   await expect(card).toContainText("생기부 분석만 하는 학생입니다");
-  await expect(card.getByText("합격 단계")).toHaveCount(0);
+  await expect(card.getByText("지원·합격", { exact: true })).toHaveCount(0);
   await shot(page, "02_학생_입시탭_생기부만");
 });
 
