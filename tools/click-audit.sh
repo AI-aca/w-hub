@@ -12,6 +12,9 @@
 #   DB 는 그 자리의 자료 폴더에서 켠 것(WHUB_TEST_SLOT=n npm run setup:win)만 쓴다. 그 포트에 다른 DB 가 떠 있거나, 그 DB 에 다른 접속이 있으면 붙지 않고 멈춘다.
 #   그 DB 는 통째로 지우고 새로 만든다(db_reset). 끝난 뒤 시험 DB 안의 가상 자료는 지우지 않는다(다음 db_reset 이나 npm run stop:win 뒤 setup:win 이 지운다).
 # 사진(결과 폴더 shots/)은 이름을 가리지 않는다(위 띠의 작업공간 이름 등 서버가 준 가상 이름이 그대로 보임). 보고서에 붙여 공유할 때는 사진을 확인한다.
+#   주의(가리지 못하는 것): '이 자리 것'은 '이 자리 번호의 자료 폴더(%LOCALAPPDATA%\whub-test\data-slotN)에서 켠 DB'라는 뜻이다. 그 폴더는 작업 폴더가 달라도
+#   PC 안에서 같이 쓴다. 다른 일꾼이 같은 자리 번호로 띄운 DB 가 접속 없이 쉬고 있으면 그 DB 를 지운다(다른 접속 확인과 db_reset 사이의 짧은 틈도 있다).
+#   그러니 자리 번호는 총괄에게서 나눠 받은 것만 쓴다.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
@@ -36,6 +39,7 @@ slot_busy "$E2E_API_PORT" "$E2E_SIGN_PORT" "$E2E_JWKS_PORT" "$E2E_WEB_PORT"
 slot_db_own || { echo "DB $PGPORT 가 이 자리(WHUB_TEST_SLOT=$WHUB_TEST_SLOT)의 자료 폴더에서 켠 DB 가 아닙니다(꺼져 있거나 남의 것). 붙지 않고 멈춥니다. 먼저: WHUB_TEST_SLOT=$WHUB_TEST_SLOT npm run setup:win" >&2; exit 1; }
 OTHERS="$(node -e 'import("postgres").then(async ({ default: pg }) => { const s = pg({ host: "localhost", port: Number(process.env.PGPORT), user: "postgres", database: "postgres", max: 1, onnotice() {} }); const r = await s.unsafe("select count(*)::int as n from pg_stat_activity where backend_type = \x27client backend\x27 and pid <> pg_backend_pid()"); console.log(r[0].n); await s.end(); })' 2>/dev/null)" || OTHERS=x
 [ "$OTHERS" = 0 ] || { echo "DB $PGPORT 에 다른 접속이 있습니다($OTHERS). 누가 쓰는 중일 수 있어 멈춥니다." >&2; exit 1; }
+echo "== 자리 $WHUB_TEST_SLOT 의 시험 DB 를 지우고 새로 채웁니다 — 자리 번호는 나눠 받은 것만 쓰세요(같은 번호의 남의 쉬는 DB 는 가리지 못함)"
 # spec 은 이 값이 있어야 돈다(스크립트 없이 spec 만 돌려 남의 DB 를 지우지 않게)
 export CLICK_AUDIT_DB_OK="$PGPORT"
 SERVE_PID=""

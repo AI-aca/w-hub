@@ -483,8 +483,8 @@ async function saveProbe(c: Ctx, key: string) {
     for (const q of reqs) seen.set(q.action + q.body, (seen.get(q.action + q.body) ?? 0) + 1);
     const dup = [...seen.entries()].filter(([, k]) => k > 1).map(([k, v]) => `${k.slice(0, Math.max(0, k.indexOf("{")) || k.length)}×${v}`);
     const dlg = await page.locator("dialog[open]").count();
-    // 요청이 하나도 없으면(빈 칸이라 막힘·확인 창이 먼저 뜸 등) 두 번 눌림을 판단하지 못한 것 — 보고서가 '판단 못 함'으로 적는다
-    R.save.push({ ds: c.ds, ws: c.ws, role: c.role, key, label, actions: reqs.map((q) => q.action), dup, dupKind: dup.map((d) => kindOf(d.split("×")[0])), dialog: dlg > 0, nativeDialog: NATIVE_DLG.n - nd0, judged: reqs.length > 0 });
+    // 판단은 보고서가 한다: 주기 확인·읽기를 뺀 저장 요청이 없으면(빈 칸이라 막힘·확인 창이 먼저 뜸·주기 확인만 나감 등) '판단 못 함'
+    R.save.push({ ds: c.ds, ws: c.ws, role: c.role, key, label, actions: reqs.map((q) => q.action), dup, dupKind: dup.map((d) => kindOf(d.split("×")[0])), dialog: dlg > 0, nativeDialog: NATIVE_DLG.n - nd0 });
     await closeDialogs(page);
     await goHash(c, home);
     break; // 화면마다 하나

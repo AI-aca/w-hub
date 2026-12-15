@@ -84,10 +84,17 @@ for (const s of R.save ?? []) {
   const c = { ws: s.ws, from: s.key, kind: "저장 단추", label: s.label, ds: s.ds, role: s.role, fromTitle: "" };
   const dlg = !!s.dialog || (s.nativeDialog ?? 0) > 0;
   saveN.all++; if (dlg) saveN.dialog++;
-  // 요청이 하나도 나가지 않았으면 두 번 눌림을 잴 수 없었던 것 — 통과로 세지 않고 '판단 못 함'
-  if (!(s.actions ?? []).length) { saveN.none++; add("판단 못 함", c, `저장 두 번: 요청 없음${dlg ? "(확인 창이 먼저 뜸)" : "(빈 칸·막힘 등)"}`); continue; }
+  // 저장 요청(주기 확인 POLL·읽기를 뺀 것 — 저장·모름)이 하나도 나가지 않았으면 두 번 눌림을 잴 수 없었던 것 — 통과로 세지 않고 '판단 못 함'.
+  //   기다리는 사이 주기 확인이나 읽기만 나간 경우도 여기(검수 Cf157 낮음 1). '판단함'은 이 보고서가 정한다(spec 은 요청을 적기만).
+  const acts = s.actions ?? [], sw = acts.filter((a) => !POLL.has(a) && kindOf(a) !== "읽기");
+  if (!sw.length) {
+    saveN.none++;
+    const why = acts.length ? `저장 요청 없음(나간 것은 주기 확인·읽기뿐: ${[...new Set(acts)].join(", ")})` : "요청 없음";
+    add("판단 못 함", c, `저장 두 번: ${why}${dlg ? "(확인 창이 먼저 뜸)" : acts.length ? "" : "(빈 칸·막힘 등)"}`); continue;
+  }
   saveN.judged++;
-  const wd = (s.dup ?? []).filter((d) => kindOf(d.split("×")[0]) !== "읽기"), rd = (s.dup ?? []).filter((d) => kindOf(d.split("×")[0]) === "읽기");
+  const dups = (s.dup ?? []).filter((d) => !POLL.has(d.split("×")[0])); // 주기 확인이 같은 글로 두 번 나간 것은 누름과 상관없음
+  const wd = dups.filter((d) => kindOf(d.split("×")[0]) !== "읽기"), rd = dups.filter((d) => kindOf(d.split("×")[0]) === "읽기");
   if (wd.length) add("두 번 눌림", c, wd.join(", "));
   if (rd.length) add("두 번 누르면 읽기 두 번", c, rd.join(", "));
 }
