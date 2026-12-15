@@ -224,7 +224,7 @@ function elsewhereCard(app: App): TemplateResult {
     <h2 style="font-size:14px;margin:0 0 6px">다른 곳에 있는 설정</h2>
     <ul class="note" style="margin:0;padding-left:18px;line-height:1.9">
       <li><b>센터 목록</b>: 관리 › <a href=${href(app.ws, "admin")}>센터·학교·강사</a>에서 고칩니다(학생 등록의 센터 고르기 목록).</li>
-      <li><b>숨긴 학생·복구</b>: <a href=${href(app.ws, "students")}>학생</a> › 학생 한 명의 [보관]·[보관 해제]로 합니다(완전 삭제 대신 보관). 입시 관리를 끝낸 학생은 학생 현황의 '끝낸(지난 학년도) 학생도 보기'로 봅니다.</li>
+      <li><b>숨긴 학생·복구</b>: <a href=${href(app.ws, "students")}>학생</a> › 학생 한 명의 [보관]·[보관 해제]로 합니다(완전 삭제 대신 보관). 입시 관리를 끝낸 학생은 입시 목록 조건 줄의 '끝낸(지난 학년도) 학생도 보기'로 봅니다.</li>
       <li><b>비밀번호 변경</b>: 없습니다. 구글 계정으로 로그인합니다.</li>
       <li><b>AI 키·모델</b>: 원장님이 서버 설정에 직접 넣습니다(화면에서 받지도 보이지도 않습니다).</li>
     </ul>
@@ -252,7 +252,7 @@ function promptCard(app: App): TemplateResult {
         <button class="btn sm" @click=${() => loadPrompt(app, S.key)}>지금 버전 보기</button>
         <button class="btn sm" ?disabled=${S.pBusy} @click=${() => restore(app, p.version)}>이 버전으로 되돌리기</button></div>` : nothing}
       ${!p.current ? html`<div class="callout al-in" role="status" style="margin-top:10px">아직 이 지시문이 없습니다. 없으면 ${p.key === "advice" ? "조언은 건너뜁니다." : p.key === "fo_report" ? "종합 총평만 건너뜁니다." : "생기부 업로드·진단을 시작할 수 없습니다."} 내용을 넣고 저장하면 1번째 버전이 됩니다.</div>` : nothing}
-      <textarea ${grow()} aria-label="지시문 내용" style="width:100%;margin-top:8px;font-size:12px;font-family:inherit" ?readonly=${old} .value=${S.text}
+      <textarea ${grow()} class="adm-ta" aria-label="지시문 내용" style="margin-top:8px;font-size:12px;font-family:inherit" ?readonly=${old} .value=${S.text}
         @input=${(e: Event) => { S.text = (e.target as HTMLTextAreaElement).value; }}></textarea>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
         <input aria-label="고친 까닭(선택)" placeholder="고친 까닭(선택, 200자)" maxlength="200" style="flex:1;min-width:200px" ?disabled=${old} .value=${S.note} @input=${(e: Event) => { S.note = (e.target as HTMLInputElement).value; }}>

@@ -134,7 +134,7 @@ test("선생님: 작업공간 A만 보이고, 담당 센터 학생만 등록", a
 });
 
 test("옛 주소(즐겨찾기·옛 링크)는 새 자리로 바로 옮긴다 — 세부 주소까지(docs/계획서.md 3-4)", async ({ page }) => {
-  test.setTimeout(120_000); // 옛 주소 29가지 × 두 바퀴
+  test.setTimeout(120_000); // 옛 주소 33가지 × 두 바퀴
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr");
@@ -169,6 +169,11 @@ test("옛 주소(즐겨찾기·옛 링크)는 새 자리로 바로 옮긴다 —
     ["/#/weiz/admission/s-1/essay/9/view", /#\/weiz\/essay\/s-1\/9\/view$/],
     ["/#/weiz/admission/s-1/interview/9", /#\/weiz\/interview\/s-1\/9$/],
     ["/#/yonsei/admission/mock", /#\/yonsei\/interview\/mock$/],
+    // 입시 메뉴에 맞지 않는 세부 주소(손으로 친 주소) → 그 화면이 매인 메뉴로
+    ["/#/yonsei/essay/mock", /#\/yonsei\/interview\/mock$/],
+    ["/#/weiz/record/materials", /#\/weiz\/apply\/materials$/],
+    ["/#/weiz/apply/bulk", /#\/weiz\/record\/bulk$/],
+    ["/#/weiz/record/s-1/essay/9", /#\/weiz\/essay\/s-1\/9$/],
   ];
   for (const [from, to] of cases) {
     await page.goto("about:blank");
