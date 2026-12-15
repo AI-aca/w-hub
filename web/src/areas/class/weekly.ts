@@ -8,7 +8,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
-import { go, href } from "../../shared/core/route";
+import { go, href, replaceHash } from "../../shared/core/route";
 import { cellQueue, type Held } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
 import { errMsg, openDialog, toast } from "../../shared/ui/ui";
@@ -228,7 +228,7 @@ export function inputMain(app: App, sidPart?: string, cidPart?: string): Templat
   const sess = ss.find((s) => s.id === sid);
   if (!sess || !sess.cells.some((c) => c.class_id === cid)) {
     const d = defaultCell(app);
-    if (d) { location.replace(href(app.ws, "class", String(S.termId), "input", String(d[0]), String(d[1]))); return html`<div class="loading">불러오는 중…</div>`; }
+    if (d) { replaceHash(href(app.ws, "class", String(S.termId), "input", String(d[0]), String(d[1]))); return html`<div class="loading">불러오는 중…</div>`; }
     return html`${head({ cond: classCond(app), title: "성적 입력" })}<div class="content"><div class="card"><div class="empty">이 학기에 수업 회차가 없습니다. 시간표 › 날짜별 회차에 회차를 먼저 만드세요.</div></div></div>`;
   }
   if (W.key !== cellKey(sid, cid)) void load(app, sid, cid);

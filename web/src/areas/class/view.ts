@@ -3,7 +3,7 @@
 //       report · focus · alerts · setup·rules(실전특강 설정 안쪽 탭). 안쪽 탭은 inner.ts. [업무 일정](tasks)은 원장님 결정(2026-12-10)으로 없앰 — 그 주소는 수업 현황으로.
 // 시간표·진도·학생은 '수업' 권한, 평가(성적 입력·입력 현황·평가 설정)는 '실전특강 평가' 권한(scores_weekly). 둘은 따로 줄 수 있다.
 import { html, type TemplateResult } from "lit-html";
-import { href } from "../../shared/core/route";
+import { href, replaceHash } from "../../shared/core/route";
 import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head, screenNav } from "../../shell/layout";
@@ -75,7 +75,7 @@ export function classView(app: App): View {
   if (!term) {
     const first = m.courses.find((c) => c.active) ?? m.courses[0];
     const t = first ? pickTerm(m.terms.filter((x) => x.course_id === first.id)) : undefined;
-    if (t) { location.replace(href(app.ws, "class", String(t.id), deny ? want : screen)); return { main: html`<div class="loading">불러오는 중…</div>` }; }
+    if (t) { replaceHash(href(app.ws, "class", String(t.id), deny ? want : screen)); return { main: html`<div class="loading">불러오는 중…</div>` }; }
     S.courseId = first?.id ?? 0; S.termId = 0;
     return { side: sideNav(app, "setup"), main: can(app, "class", "admin") ? setupMain(app) : html`${head({ title: "실전특강", cond: classCond(app) })}<div class="content"><div class="empty">아직 과정·학기가 없습니다. 원장님께 요청하세요.</div></div>` };
   }

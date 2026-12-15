@@ -33,8 +33,8 @@ function rankOf(rows: Row[]): Map<number, number> {
   return new Map(s.map((r, i) => [r.track_id, i]));
 }
 
-/** [생기부] 표 칸: 학생 · 학교 · 학급 · 입시 학년도 · 지원학교 · 생기부 점수(160점) · 채점일 */
-/*  다섯째 묶음(항목 117): 작업공간 A 와 같은 부품 — 학생 칸 아래 학교·학년도 칸은 '관리 중 전체'일 때만(view.ts lean) · 줄 끝 단추 칸(채점 전 = [AI 자동 채점]/[생기부 올리기], [생기부 보기] 큰 창 또는 '원본 없음') */
+/** [생기부] 표 칸: 학생 · 학교 · 학급 · 입시 학년도 · 지원학교 · 생기부 점수(160점) · 진단일 */
+/*  다섯째 묶음(항목 117): 작업공간 A 와 같은 부품 — 학생 칸 아래 학교·학년도 칸은 '관리 중 전체'일 때만(view.ts lean) · 줄 끝 단추 칸(진단 전 = [진단하기]/[생기부 올리기], [생기부 보기] 큰 창 또는 '원본 없음') */
 export function foDiagCols(app: App, rows: Row[], fileLink: (r: Row) => TemplateResult): Col<Row>[] {
   const rank = rankOf(rows), ed = can(app, "admission", "editor");
   return [
@@ -44,20 +44,20 @@ export function foDiagCols(app: App, rows: Row[], fileLink: (r: Row) => Template
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
     { key: "t", label: "지원학교", value: (r) => foTarget(r.target_school) || null, cell: targetCell },
     { key: "p", label: "생기부 점수", num: true, value: (r) => rank.get(r.track_id) ?? null,
-      cell: (r) => (scored(r) ? html`<b style=${r.alert ? "color:var(--bad)" : ""}>${one(scoreOf(r))}</b>` : html`<span class="note">채점 전</span>`) },
-    { key: "d", label: "채점일", value: (r) => (scored(r) ? r.last!.created_at : null), cell: (r) => (scored(r) ? nw(ymd(r.last!.created_at)) : html`<span class="note">-</span>`) },
+      cell: (r) => (scored(r) ? html`<b style=${r.alert ? "color:var(--bad)" : ""}>${one(scoreOf(r))}</b>` : html`<span class="note">진단 전</span>`) },
+    { key: "d", label: "진단일", value: (r) => (scored(r) ? r.last!.created_at : null), cell: (r) => (scored(r) ? nw(ymd(r.last!.created_at)) : html`<span class="note">-</span>`) },
     { key: "r", label: "생기부", value: () => "", cell: (r) => html`<span class="adm-rb">${!scored(r) && ed && r.track_status === "active" ? noDiagActs(app, r) : nothing}
       ${r.files ? fileLink(r) : html`<span class="note">원본 없음</span>`}</span>` },
   ];
 }
 
 /** 빠른 거름 칩(다섯째 묶음 — 숫자 상자 5칸을 작업공간 A 와 같은 칩으로, 같은 셈).
- *  [생기부] 채점 완료 · 채점 전 · 주의(🚨) · 지원학교 미지정 / [지원·합격] 서류 전형 합격 · 최종 합격 · 불합격 · 지원학교 미지정 */
+ *  [생기부] 진단 끝 · 진단 전 · 주의(🚨) · 지원학교 미지정 / [지원·합격] 서류 전형 합격 · 최종 합격 · 불합격 · 지원학교 미지정 */
 export function foChips(view: "diag" | "sci"): QChip<Row>[] {
   const nt: QChip<Row> = { key: "nt", label: "지원학교 미지정", test: (r) => !foTarget(r.target_school), tone: "warn" };
   return view === "diag" ? [
-    { key: "done", label: "채점 완료", test: scored },
-    { key: "wait", label: "채점 전", test: (r) => !scored(r) },
+    { key: "done", label: "진단 끝", test: scored },
+    { key: "wait", label: "진단 전", test: (r) => !scored(r) },
     { key: "alert", label: "주의(🚨)", test: (r) => scored(r) && r.alert === true, tone: "bad", note: "영어 B 이하 또는 국어·사회 B 이하" },
     nt,
   ] : [

@@ -19,8 +19,8 @@ let uploading = false;
 /** 저장소에 올렸는데 등록 응답을 못 받은 파일(항목 128 L11): 같은 파일을 다시 올리면 새로 올리지 않고 같은 위치로 다시 등록한다.
  *  서버(admRecordAdd)는 같은 위치면 새 줄 없이 앞 등록을 알려 준다(again) — 파일이 둘이 되지 않는다 */
 let sent: { file: File; sid: string; stage: string; diagnose: boolean; path: string } | null = null;
-/** 작업공간 B 같은 파일 다시 AI 채점 확인 창(제목·글·단추) — 파일 줄 [다시 AI 채점](foreign_record.ts)과 멈춘 작업 [다시 시작]이 같이 쓴다 */
-export const FO_REDO_ASK = ["다시 AI 채점", "이 생기부 파일은 이미 채점했습니다. 다시 채점하면 AI 요금이 한 번 더 들고, 새 채점이 이력에 하나 더 남습니다(이전 채점은 그대로). 다시 채점할까요?", "다시 채점"] as const;
+/** 작업공간 B 같은 파일 다시 진단 확인 창(제목·글·단추) — 파일 줄 [다시 진단](foreign_record.ts)과 멈춘 작업 [다시 시작]이 같이 쓴다 */
+export const FO_REDO_ASK = ["다시 진단", "이 생기부 파일은 이미 진단했습니다. 다시 진단하면 AI 요금이 한 번 더 들고, 새 진단이 이력에 하나 더 남습니다(이전 진단은 그대로). 다시 진단할까요?", "다시 진단"] as const;
 addEventListener("beforeunload", (e) => { if (uploading && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
 
 /** [생기부 올리기] 창(항목 117 — 생기부 목록 줄 끝 · 학생 한 명 생기부 진단 탭이 같은 창을 쓴다). 칸은 uploadCard 그대로(반영 학기 1-2·2-1·2-2·3-1까지 + PDF).
@@ -38,7 +38,7 @@ export function openUploadDialog(app: App, sid: string, name: string): void {
 }
 
 export function uploadCard(app: App, sid: string): TemplateResult {
-  // 작업공간 B(외고·국제고, 7-D): 학기 고르기 없음(서버가 '생기부 전체'로 둠) · 올리면 글자로 바꾸기까지 · 채점은 파일 줄의 [AI 자동 채점](관리)
+  // 작업공간 B(외고·국제고, 7-D): 학기 고르기 없음(서버가 '생기부 전체'로 둠) · 올리면 글자로 바꾸기까지 · 진단은 파일 줄의 [진단](관리)
   if (app.ws === "yonsei") return foUploadCard(app, sid);
   const u = D.up, admin = can(app, "admission", "admin");
   // 처음 열 때 반영 학기를 학교 구분으로 미리 골라 둔다(네 단계 모두 고를 수 있음 — stagepick.ts 한 곳)
@@ -77,7 +77,7 @@ function foUploadCard(app: App, sid: string): TemplateResult {
       <button class="btn" ?disabled=${!!u.busy} @click=${() => run(app, sid, false)}>업로드</button>
       <button class="btn" ?disabled=${!!u.busy} @click=${() => { Object.assign(u, { open: false, stage: "", file: null, err: "" }); app.redraw(); }}>닫기</button>
     </div>
-    <p class="note" style="margin:8px 0 0">업로드하면 글자로 바꾸기까지 합니다(1~2분). 채점은 관리 권한이 있는 선생님이 [AI 자동 채점]으로 합니다. 파일을 업로드하는 동안에는 창을 닫지 마세요.</p>
+    <p class="note" style="margin:8px 0 0">업로드하면 글자로 바꾸기까지 합니다(1~2분). 진단은 관리 권한이 있는 선생님이 [진단]으로 합니다. 파일을 업로드하는 동안에는 창을 닫지 마세요.</p>
   </div>`;
 }
 
@@ -127,14 +127,13 @@ export async function startDiag(app: App, f: FileRow, diagnose: boolean): Promis
 }
 
 /** 진단이 없는 줄의 단추(검수 Rv162 ②): 올린 파일이 있으면 주된 단추 = [진단하기](그 파일로 바로 — 진단은 관리자만, AI 요금) + 보조 [다시 올리기].
- *  올린 파일이 없을 때만 [생기부 올리기]. 표의 줄마다 놓이므로 주 단추 색(pri)은 쓰지 않는다(화면 기준 '주 단추 하나' — 다섯째 묶음에서 B 목록에 여러 줄이 겹쳐 드러남). 작업공간 B 는 같은 자리에 [AI 자동 채점](학생 화면 파일 줄과 같은 이름 — 다섯째 묶음) */
+ *  올린 파일이 없을 때만 [생기부 올리기]. 표의 줄마다 놓이므로 주 단추 색(pri)은 쓰지 않는다(화면 기준 '주 단추 하나' — 다섯째 묶음에서 B 목록에 여러 줄이 겹쳐 드러남). 작업공간 B 도 같은 이름(#170·#174 검수 L3 — 일 이름은 사이트 어디서나 '진단') */
 export function noDiagActs(app: App, r: Row): TemplateResult {
   const ai = !!L.data?.ai, why = ai ? "" : "AI 키가 없어 쓸 수 없습니다";
   const up = (t: string, cls: string) => html`<button class=${cls} ?disabled=${!ai} title=${why} @click=${(e: Event) => { e.stopPropagation(); openUploadDialog(app, r.student_id, label(r)); }}>${t}</button>`;
   if (!r.files) return up("생기부 올리기", "btn sm");
-  const fo = app.ws === "yonsei", act = fo ? "채점" : "진단";
-  return html`${can(app, "admission", "admin") ? html`<button class="btn sm" ?disabled=${!ai || !!r.job} title=${why || (r.job ? `${act} 중입니다` : `올려 둔 생기부로 바로 ${act}합니다`)}
-    @click=${(e: Event) => { e.stopPropagation(); void diagLatest(app, r.student_id); }}>${fo ? "AI 자동 채점" : "진단하기"}</button>` : nothing}${up("다시 올리기", "btn sm")}`;
+    return html`${can(app, "admission", "admin") ? html`<button class="btn sm" ?disabled=${!ai || !!r.job} title=${why || (r.job ? "진단 중입니다" : "올려 둔 생기부로 바로 진단합니다")}
+    @click=${(e: Event) => { e.stopPropagation(); void diagLatest(app, r.student_id); }}>진단하기</button>` : nothing}${up("다시 올리기", "btn sm")}`;
 }
 
 /** 목록의 [진단하기](검수 Rv162 ②): 이 학생이 올린 생기부 가운데 아직 진단하지 않은 가장 최근 파일로 바로 진단을 시작하고 학생 화면으로 간다
@@ -145,9 +144,8 @@ export async function diagLatest(app: App, sid: string): Promise<void> {
     const f = d.files.filter((x) => x.has_text && !x.diagnosed).sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at))[0];
     if (f) {
       const r = await api<{ job_id: string; running?: boolean }>("admDiagStart", { record_file_id: f.id, diagnose: true });
-      const act = app.ws === "yonsei" ? "채점" : "진단";
-      toast(r.running ? `이 파일은 이미 ${act} 중입니다. 진행 상황을 이어서 보여 드립니다.` : app.ws === "yonsei" ? "AI 자동 채점을 시작했습니다. 1~3분 걸립니다." : "진단을 시작했습니다.", "ok");
-    } else toast(`${app.ws === "yonsei" ? "채점" : "진단"}할 수 있는 파일이 없습니다(글자로 바꾸지 못한 파일). 학생 화면에서 확인해 주세요.`, "bad");
+      toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : app.ws === "yonsei" ? "진단을 시작했습니다. 1~3분 걸립니다." : "진단을 시작했습니다.", "ok");
+    } else toast(`진단할 수 있는 파일이 없습니다(글자로 바꾸지 못한 파일). 학생 화면에서 확인해 주세요.`, "bad");
     D.id = ""; // 학생 화면을 새로 읽게(진행 중 작업을 이어 보임)
     admGo(app.ws, sid);
   } catch (e) { toast(errMsg(e), "bad"); }

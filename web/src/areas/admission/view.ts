@@ -8,7 +8,7 @@
 //       · #/<작업공간>/admission/<학생 id>/report/<진단 번호>/<parent|teacher|admin>(진단 결과표 3종, 6-4).
 // 영역이 꺼져 있으면(ready=false) 메뉴에 나오지 않는다(운영 화면 변화 없음). 작업공간 B(외고·국제고) 입시는 통합 구조 안에 넣을 때(계획서 14장).
 import { html, nothing, type TemplateResult } from "lit-html";
-import { admGo, admHref, href, markQ, qChanged, withQ } from "../../shared/core/route";
+import { admGo, admHref, href, markQ, qChanged, replaceHash, withQ } from "../../shared/core/route";
 import { admInner, isAdmMenu } from "../../shared/core/admroute";
 import { nw, ymd } from "../../shared/ui/ui";
 import { type Col, sortRows, table } from "../../shared/ui/table";
@@ -332,11 +332,11 @@ function listDialog(app: App, order: Row[]): TemplateResult | typeof nothing {
     if (k === "b") {
       const row = order.find((r) => r.student_id === sid);
       const tabs = html`<div class="dg-tabs" role="tablist" aria-label="진단 결과표 종류">${(["parent", "teacher", ...(can(app, "admission", "admin") ? ["admin"] : [])] as const).map((m) =>
-        html`<a role="tab" aria-selected="false" href=${dlgHref(app, "r", sid, a || row?.last?.id || 0, m)} @click=${(e: Event) => { e.preventDefault(); location.replace(dlgHref(app, "r", sid, a || row?.last?.id || 0, m)); }}>${({ parent: "학부모용", teacher: "교사용", admin: "관리자용" })[m]}</a>`)}
+        html`<a role="tab" aria-selected="false" href=${dlgHref(app, "r", sid, a || row?.last?.id || 0, m)} @click=${(e: Event) => { e.preventDefault(); replaceHash(dlgHref(app, "r", sid, a || row?.last?.id || 0, m)); }}>${({ parent: "학부모용", teacher: "교사용", admin: "관리자용" })[m]}</a>`)}
         <a role="tab" aria-selected="true" class="on">점수 근거</a></div>`;
       return bigView({ label: "점수 근거", title: html`${row ? label(row) : ""} 점수 근거`, close, nav, tabs,
         actions: html`<a class="btn sm" href=${admHref(app.ws, sid, "basis")}>고치러 가기</a>`,
-        body: basisBody(app, sid, Number(a) || 0, (v) => location.replace(dlgHref(app, "b", sid, v))) });
+        body: basisBody(app, sid, Number(a) || 0, (v) => replaceHash(dlgHref(app, "b", sid, v))) });
     }
     const p = reportDialog(app, a, mode, { modeHref: (m) => dlgHref(app, "r", sid, a, m), basisHref: dlgHref(app, "b", sid, a), editHref: edit });
     return bigView({ label: "진단 결과표", close, nav, ...p });

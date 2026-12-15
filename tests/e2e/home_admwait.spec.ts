@@ -122,10 +122,12 @@ test("작업공간 A 생기부 목록: 파일만 있고 진단 전 = 주된 [진
   const row = (n: string) => rows(page).filter({ hasText: n });
   // 줄마다 놓이는 단추라 주 단추 색 없음(화면 기준 '주 단추 하나', 다섯째 묶음)
   await expect(row("가상대기가").getByRole("button", { name: "진단하기" })).toBeVisible();
+  await expect(row("가상대기가").getByRole("button", { name: "진단하기" })).not.toHaveClass(/\bpri\b/);
   await expect(row("가상대기가").getByRole("button", { name: "다시 올리기" })).not.toHaveClass(/\bpri\b/);
   await expect(row("가상대기가").getByRole("button", { name: "생기부 올리기" })).toHaveCount(0);
   await expect(row("가상대기가").getByRole("link", { name: "생기부 보기" })).toBeVisible();
   await expect(row("가상대기다").getByRole("button", { name: "생기부 올리기" })).toBeVisible();
+  await expect(row("가상대기다").getByRole("button", { name: "생기부 올리기" })).not.toHaveClass(/\bpri\b/);
   await expect(row("가상대기다").getByRole("button", { name: "진단하기" })).toHaveCount(0);
   await expect(row("가상대기다")).toContainText("원본 없음");
   await row("가상대기가").getByRole("button", { name: "진단하기" }).click();
