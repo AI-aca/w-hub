@@ -39,12 +39,34 @@ export function dayTab(d: Day, prev: number[]): { sheet: Sheet; cur: number[] } 
   return { sheet: { name: tabName(d.day), rows }, cur };
 }
 
+/** 총계 탭(달). 실제 짜임은 미확인(대조표 6-1) — 하루 탭과 같은 꼴(글자 줄 + 유형 줄)로 흉내 낸다. bare = 숫자 칸 없이 제목만(못 찾음 시험) */
+export function totalTab(month: string, days: Day[], start: number[], end: number[], bare = false): Sheet {
+  const name = `${month.slice(2, 4)}${month.slice(5, 7)} 총계`;
+  if (bare) return { name, rows: [["가상 총계"]] };
+  const all = days.flatMap((d) => d.lines);
+  const per = (f: (l: Line, c: number) => number) => CO.map((_, c) => all.reduce((a, l) => a + f(l, c), 0));
+  const inc = per((l, c) => (l.kind === "in" && l.course === c ? 1 : 0)), dec = per((l, c) => (l.kind === "out" && l.course === c ? 1 : 0));
+  const fin = per((l, c) => (l.kind === "in" && l.course === c ? Number(l.fin ?? 0) : 0)), fout = per((l, c) => (l.kind === "out" && l.course === c ? Number(l.fout ?? 0) : 0));
+  const diag = all.filter((l) => l.kind === "diag").length;
+  const sum = (a: number[]) => a[0] + a[1] + a[2];
+  return { name, rows: [
+    [`26년 ${Number(month.slice(5, 7))}월 총계`], [],
+    ["", "전월 말일 학생수", "신규 및 재등록", "퇴원 및 휴원", "당월 학생수", "", "당월 진단수", diag],
+    ["", "", "", "", "", "", "진단비", diag * 20000],
+    ...CO.map((n, c) => [n, start[c], inc[c], dec[c], end[c]] as V[]),
+    ["계", sum(start), sum(inc), sum(dec), sum(end)],
+    [], ["월별 수강료 가감액"], ["구분", "신규 및 재등록", "퇴원 및 휴원", "계"],
+    ...CO.map((n, c) => [n, fin[c], fout[c], fin[c] - fout[c]] as V[]),
+    ["계", sum(fin), sum(fout), sum(fin) - sum(fout)],
+  ] };
+}
+
 /** 한 달 파일: 총계 · 양식 · 날짜 탭(최근 날이 앞) · 주간 변화 */
-export function monthFile(month: string, days: Day[], start: number[]): { sheets: Sheet[]; end: number[] } {
+export function monthFile(month: string, days: Day[], start: number[], o: { bareTotal?: boolean } = {}): { sheets: Sheet[]; end: number[] } {
   let prev = start;
   const tabs: Sheet[] = [];
   for (const d of days) { const t = dayTab(d, prev); tabs.push(t.sheet); prev = t.cur; }
-  return { sheets: [{ name: `${month.slice(2, 4)}${month.slice(5, 7)} 총계`, rows: [["가상 총계"]] }, { name: "양식", rows: [HEAD] }, ...tabs.reverse(), { name: "주간 변화", rows: [["가상"]] }], end: prev };
+  return { sheets: [totalTab(month, days, start, prev, o.bareTotal), { name: "양식", rows: [HEAD] }, ...tabs.reverse(), { name: "주간 변화", rows: [["가상"]] }], end: prev };
 }
 
 /** 가상 자료: 영업일(월~토, 무작위로 쉬는 날)마다 0~12줄, 한 날은 40줄 */

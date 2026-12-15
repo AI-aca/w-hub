@@ -2,11 +2,13 @@
 //   npx deno run -A tools/migrate/daily.ts plan --source=<엑셀 폴더 또는 파일,파일> [옵션]   미리 보기(쓰지 않음)
 //   npx deno run -A tools/migrate/daily.ts run  --source=... [옵션]                           시험 실행(넣고 대조한 뒤 되돌림)
 //   npx deno run -A tools/migrate/daily.ts run  --source=... --apply [--live-ok=<글자>]       실제 넣기
-//   npx deno run -A tools/migrate/daily.ts undo [--apply] [--live-ok=<글자>]                  되돌리기(기본은 시험 실행)
+//   npx deno run -A tools/migrate/daily.ts undo [--apply] [--live-ok=<글자>]                  되돌리기(기본은 시험 실행). 사람이 손대지 않은 옮긴 것만 지우고, 손댄 줄은 남겨 목록으로
 // 옵션(총괄 기본값 12-15):
 //   --from=YYYY-MM-DD --to=YYYY-MM-DD  옮길 범위(기본: 파일에 있는 날 전부). 탭이 없는 날(월~토)은 건너뛰고 미리 보기에 날짜를 적는다
 //   --no-link-pre                       가등록 → 같은 이름의 뒤 등록 줄 잇기를 끔(기본 켬. 어느 줄인지 못 정하는 것은 잇지 않고 개수만)
 //   --no-close                          옮긴 지난 달 마감을 끔(기본: 오늘이 든 달보다 앞 달을 마감)
+//   --overwrite-closed=YYYY-MM,…        사람이 마감한 달도 덮음(그 달 이름을 적어야만). 기본은 사람이 마감한 달 안의 줄과 그 달보다 앞 날의 학생수를 바꾸는 줄,
+//                                       사람이 고친 옛 줄을 건너뛰고 미리 보기·결과에 '건너뜀' 개수와 옛 줄 표시로 보인다(#159 검수 중간 1)
 //   --target=<W-HUB 주소> 또는 환경 변수 TARGET_DB_URL · --statement-timeout=<분>
 // 실서버로 보이는 곳에 run --apply · undo --apply 는 --live-ok=<jobs/daily.ts LIVE_OK> 가 같아야만 돈다(원장님 승인 뒤 총괄만).
 // 출력에는 개수·날짜·합계만(줄마다의 학생 이름·학교·금액 없음). 엑셀은 구글에서 받은 파일 경로만 받는다(구글에 접속하지 않음).
@@ -28,6 +30,16 @@ export async function readSource(src: string): Promise<Uint8Array[]> {
   return await Promise.all(files.map((f) => Deno.readFile(f)));
 }
 
+/** --overwrite-closed=YYYY-MM,… → 덮을 사람이 마감한 달(그 달 1일). 모양이 다르면 멈춤 */
+export function overwriteOf(args: string[]): string[] {
+  const v = argVal(args, "overwrite-closed");
+  if (v == null) return [];
+  const ms = v.split(",").map((x) => x.trim()).filter(Boolean);
+  for (const m of ms) if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(m)) throw new Error(`--overwrite-closed 는 YYYY-MM 를 쉼표로 이은 것이어야 합니다(받은 값: ${m}).`);
+  if (!ms.length) throw new Error("--overwrite-closed 에 달이 없습니다.");
+  return [...new Set(ms)].sort().map((m) => `${m}-01`);
+}
+
 /** 엑셀 내용들 → 범위·잇기·마감을 정한 자료와 미리 보기용 요약(개수·날짜만) */
 export async function prepare(files: Uint8Array[], args: string[], today = todayKst()) {
   const months = [];
@@ -41,7 +53,7 @@ export async function prepare(files: Uint8Array[], args: string[], today = today
     pre: { linked: p.links.size, ambiguous: p.ambiguous, no_later_in: p.unlinked }, close: p.close, missing_days: p.missing,
     tab_diffs: diffs.map((d) => `${d.day} ${d.what} 시트 ${d.sheet} · 다시 셈 ${d.calc}`),
   };
-  return { data, opts: { from: p.from, to: p.to, by: LEGACY_BY }, summary };
+  return { data, opts: { from: p.from, to: p.to, by: LEGACY_BY, overwrite: overwriteOf(args) }, summary };
 }
 
 async function main(args: string[]) {

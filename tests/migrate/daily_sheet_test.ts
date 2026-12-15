@@ -3,7 +3,7 @@
 // 도구는 칸 이름으로 찾고, 이 시험은 그 찾기와 바꾸는 규칙·멈추는 경우·탭 숫자 대조(시트 방식으로 센 값 = 다시 센 값)를 본다.
 //   cd tests/migrate && deno test -A daily_sheet_test.ts
 import { deepStrictEqual, ok, throws } from "node:assert";
-import { compareTabs, entryText, extractOf, gradeOf, type LegacyEntry, parseAll, parseMonth, planOf, preLinks, tabDay } from "../../tools/migrate/daily_sheet.ts";
+import { calcOf, compareTabs, compareTotalsWith, entryText, extractOf, gradeOf, type LegacyEntry, notCheckedTotals, parseAll, parseMonth, planOf, preLinks, tabDay } from "../../tools/migrate/daily_sheet.ts";
 import { type Day, genDays, type Line, monthFile, rng, roundTrip, type Sheet, tabName } from "./daily_kit.ts";
 
 Deno.test("탭 이름·학년 규칙", () => {
@@ -77,6 +77,31 @@ Deno.test("원본의 어긋남은 대조에서 드러난다: 진단수 빈칸(4�
   deepStrictEqual(all.notes["탭 숫자 칸 빈칸(0 으로 봄)"], 1);
 });
 
+Deno.test("총계 탭(#159 검수 중간 2): 칸 이름으로 찾아 다시 센 달 숫자와 차이 0 · 한 칸 바꾸면 그 달·칸 차이 · 계 칸 어긋남은 4절 ① · 못 찾은 칸은 대조 안 함", async () => {
+  const rand = rng(5);
+  const feb = genDays("2026-02", rand, null), mar = genDays("2026-03", rand, null);
+  const f = monthFile("2026-02", feb, [80, 8, 4]), m = monthFile("2026-03", mar, f.end);
+  const all = parseAll([parseMonth(await roundTrip(f.sheets)), parseMonth(await roundTrip(m.sheets))]);
+  deepStrictEqual(all.totals.map((t) => t.month), ["2026-02", "2026-03"]);
+  ok(all.totals.every((t) => t.prev && t.cur && t.inc && t.dec && t.feeIn && t.feeOut && t.diag != null && t.diagFee != null && t.prev.total != null), "모든 칸을 이름으로 찾음");
+  deepStrictEqual(compareTotalsWith(all.totals, calcOf(all)!, all.baseline!.day), []);
+  deepStrictEqual(notCheckedTotals(all.months, all.totals), []);
+  // 3월 총계 탭의 수강료 IN 특강 한 칸 +1000 · 당월 학생수 계 칸만 +1(세 유형은 그대로 — 시트 자체 어긋남)
+  const t = m.sheets[0], feeRow = t.rows.findIndex((r) => r[0] === "특강" && t.rows.indexOf(r) > 10), curTot = t.rows.findIndex((r) => r[0] === "계");
+  (t.rows[feeRow][1] as number) += 1000; (t.rows[curTot][4] as number) += 1;
+  const all2 = parseAll([parseMonth(await roundTrip(f.sheets)), parseMonth(await roundTrip(m.sheets))]);
+  const d = compareTotalsWith(all2.totals, calcOf(all2)!, all2.baseline!.day);
+  deepStrictEqual(d.filter((x) => !x.why).map((x) => [x.day, x.what, x.sheet! - x.calc!]), [["2026-03", "수강료 신규 및 재등록 special", 1000]]);
+  deepStrictEqual(d.filter((x) => x.why).map((x) => [x.day, x.what, x.why!.slice(0, 4)]), [["2026-03", "당월 학생수 계", "4절 ①"], ["2026-03", "수강료 신규 및 재등록 계", "4절 ①"]]); // 계 칸을 그대로 두면 세 유형 합과 어긋남 → 시트 자체 어긋남
+  // 총계 탭에 숫자 칸이 없으면(실제 짜임이 다를 때) 그 달·칸이 '대조 안 함'
+  const bare = monthFile("2026-02", feb, [80, 8, 4], { bareTotal: true });
+  const all3 = parseAll([parseMonth(await roundTrip(bare.sheets))]);
+  deepStrictEqual(compareTotalsWith(all3.totals, calcOf(all3)!, all3.baseline!.day), []);
+  const nc = notCheckedTotals(all3.months, all3.totals);
+  deepStrictEqual(nc.length, 1);
+  ok(nc[0].startsWith("2026-02 총계 탭: 전월 말일 학생수·당월 학생수·") && nc[0].includes("진단비"), nc[0]);
+});
+
 Deno.test("멈추는 경우: 모르는 구분·진단에 유형·유형 빈칸·머리 없음·모르는 탭·같은 달 두 파일·총계 탭 없음 (메시지에 이름 없음)", async () => {
   const base = () => genDays("2026-05", rng(3), "2026-05-04").slice(0, 3);
   const make = async (edit: (d: Day[]) => void, sheetsEdit?: (s: Sheet[]) => void) => {
@@ -111,7 +136,7 @@ Deno.test("범위·가등록 잇기·마감할 달·탭 없는 날(planOf · pre
   deepStrictEqual([...l.links], [["i1", "p1"], ["i4", "p4"]]); // 같은 날 앞 줄(i3)이 아니라 뒤 줄(i4)
   deepStrictEqual([l.ambiguous, l.unlinked], [2, 0]);
   const tab = (day: string) => ({ day, tab: day, prev: { regular: 1, special: 0, separate: 0 }, cur: null, diag: null, pre: null });
-  const all = { months: ["2026-01", "2026-02"], entries: es, expenses: [], notes: {}, tabs: [tab("2026-01-05"), tab("2026-01-07"), tab("2026-02-02")],
+  const all = { months: ["2026-01", "2026-02"], entries: es, expenses: [], notes: {}, totals: [], tabs: [tab("2026-01-05"), tab("2026-01-07"), tab("2026-02-02")],
     baseline: { day: "2026-01-04", regular: 1, special: 0, separate: 0, legacy_key: "daily-b:2026-01-04", memo: "" } };
   const p = planOf(all, { today: "2026-02-10" });
   deepStrictEqual([p.from, p.to, p.close, p.baseline?.day, p.links.size], ["2026-01-05", "2026-02-02", ["2026-01-01"], "2026-01-04", 2]);

@@ -3,21 +3,27 @@
 //   parseMonth(시트들) → 그 달의 입력 줄·비용 줄·탭 숫자(대조용)·알림 개수. 자리는 고정 좌표가 아니라 탭 이름·칸 이름으로 찾는다(6-2).
 //   parseAll(달마다) → 12개 달을 합치고 시작 기준값(가장 이른 탭의 전일 학생수 → 그 전날 끝)을 만든다.
 //   compareTabs(결과) → 탭에 적힌 숫자와 lib/daily_calc.ts 로 다시 센 숫자를 견준 차이 목록(날짜·무엇만, 이름·금액 없음).
+//   총계 탭(월) → MonthTotal: 칸 이름(전월 말일 학생수·신규 및 재등록·퇴원 및 휴원·당월 학생수·당월 진단수·진단비·월별 수강료 가감액)으로 자리를 찾는다.
+//     실제 파일 짜임은 미확인(대조표 6-1 '하려면 필요한 것') — 못 찾은 칸은 null 이고 대조 결과의 '대조 안 함'에 달·칸 이름으로 나온다.
 // 멈추는 경우(throw)는 원본이 설계와 다를 때뿐이고, 메시지에는 탭 이름·줄 번호·개수만 넣는다(학생 이름·학교·금액을 넣지 않음).
 import type { ReadSheet } from "../../web/src/shared/core/xlsx_read.ts";
 import { type Course, DailyCalc, type Kind } from "../../supabase/functions/api/lib/daily_calc.ts";
 
 export type Cell = string | number | boolean;
 export interface C3 { regular: number; special: number; separate: number }
+/** 시트 칸의 세 유형 + 계(계 칸을 못 찾으면 total 없음) */
+export type C3T = C3 & { total?: number };
+/** 총계 탭(달)에 적힌 숫자(대조용). 못 찾은 칸은 null */
+export interface MonthTotal { month: string; prev: C3T | null; cur: C3T | null; inc: C3T | null; dec: C3T | null; diag: number | null; diagFee: number | null; feeIn: C3T | null; feeOut: C3T | null }
 export interface LegacyEntry {
   legacy_key: string; day: string; kind: Kind; course: Course | null; student_name: string; school_name: string;
   grade: number | null; class_name: string; amount: number | null; memo: string; sort: number;
 }
 export interface LegacyExpense { legacy_key: string; day: string; method: string; amount: number; note: string; sort: number }
 /** 탭에 적힌 숫자(대조용). 못 찾은 칸은 null */
-export interface TabCheck { day: string; tab: string; prev: C3 | null; cur: C3 | null; diag: number | null; pre: number | null }
-export interface MonthResult { month: string; entries: LegacyEntry[]; expenses: LegacyExpense[]; tabs: TabCheck[]; notes: Record<string, number> }
-export interface AllResult extends Omit<MonthResult, "month"> { months: string[]; baseline: (C3 & { day: string; legacy_key: string; memo: string }) | null }
+export interface TabCheck { day: string; tab: string; prev: C3T | null; cur: C3T | null; diag: number | null; pre: number | null }
+export interface MonthResult { month: string; entries: LegacyEntry[]; expenses: LegacyExpense[]; tabs: TabCheck[]; notes: Record<string, number>; total: MonthTotal | null }
+export interface AllResult extends Omit<MonthResult, "month" | "total"> { months: string[]; totals: MonthTotal[]; baseline: (C3 & { day: string; legacy_key: string; memo: string }) | null }
 
 const KIND: Record<string, Kind> = { "신규/재등록": "in", "퇴원/휴원": "out", "진단": "diag", "가등록(등록예약)": "pre" };
 const COURSE: Record<string, Course> = { "정규": "regular", "특강": "special", "별도": "separate" };
@@ -79,18 +85,34 @@ function numNear(rows: Cell[][], at: [number, number] | null, notes: Record<stri
   bump(notes, "탭 숫자 칸 빈칸(0 으로 봄)");
   return 0;
 }
-/** '전일 학생수'·'당일 학생수' 글자의 열에서, 같은 표 안 정규·특강·별도 이름이 있는 줄의 숫자 */
-function countsUnder(rows: Cell[][], label: string, headRow: number): C3 | null {
-  const at = findCell(rows, label, headRow);
+/** '전일 학생수'·'당일 학생수' 같은 글자의 열에서, 같은 표 안 정규·특강·별도(·계) 이름이 있는 줄의 숫자. 글자는 [start, end) 줄에서 찾는다 */
+function countsUnder(rows: Cell[][], label: string, end: number, start = 0): C3T | null {
+  let at: [number, number] | null = null;
+  for (let r = start; r < Math.min(end, rows.length) && !at; r++) for (let c = 0; c < rows[r].length; c++) if (norm(rows[r][c]) === label) { at = [r, c]; break; }
   if (!at) return null;
-  const [r0, col] = at, out: Partial<C3> = {};
-  for (let r = r0 + 1; r < Math.min(headRow, r0 + 8); r++) {
+  const [r0, col] = at, out: Partial<C3T> = {};
+  for (let r = r0 + 1; r < Math.min(end, r0 + 9); r++) {
     for (let c = 0; c < col; c++) {
-      const k = COURSE[norm(rows[r]?.[c])];
+      const n = norm(rows[r]?.[c]), k = n === "계" ? "total" : COURSE[n];
       if (k && out[k] == null && isNum(rows[r]?.[col])) out[k] = rows[r][col] as number;
     }
   }
-  return out.regular != null && out.special != null && out.separate != null ? out as C3 : null;
+  return out.regular != null && out.special != null && out.separate != null ? out as C3T : null;
+}
+
+/** 총계 탭 → 달 숫자(대조용). 칸 이름으로 찾고 못 찾으면 null(대조 안 함으로 알림). 수강료 표는 '월별 수강료 가감액' 글자 아래에서 같은 머리(신규 및 재등록 · 퇴원 및 휴원)를 찾는다 */
+export function parseTotal(month: string, sh: ReadSheet, notes: Record<string, number>): MonthTotal {
+  const rows = sh.rows, n = rows.length;
+  const fee = findCell(rows, "월별 수강료 가감액");
+  const top = fee ? fee[0] : n;
+  const t: MonthTotal = {
+    month, prev: countsUnder(rows, "전월 말일 학생수", top), cur: countsUnder(rows, "당월 학생수", top),
+    inc: countsUnder(rows, "신규 및 재등록", top), dec: countsUnder(rows, "퇴원 및 휴원", top),
+    diag: numNear(rows, findCell(rows, "당월 진단수"), notes), diagFee: numNear(rows, findCell(rows, "진단비"), notes),
+    feeIn: fee ? countsUnder(rows, "신규 및 재등록", n, fee[0]) : null, feeOut: fee ? countsUnder(rows, "퇴원 및 휴원", n, fee[0]) : null,
+  };
+  for (const k of ["prev", "cur", "inc", "dec", "diag", "diagFee", "feeIn", "feeOut"] as const) if (t[k] == null) bump(notes, `총계 탭 칸 못 찾음: ${k}`);
+  return t;
 }
 
 /** 하루 탭 하나 → 입력 줄·비용 줄·탭 숫자 */
@@ -168,7 +190,8 @@ function parseTab(sh: ReadSheet, day: string, notes: Record<string, number>): { 
 
 /** 한 달 파일(시트 목록) → 그 달 결과. 달은 'YYMM 총계' 탭 이름에서 읽는다 */
 export function parseMonth(sheets: ReadSheet[]): MonthResult {
-  const tot = sheets.map((x) => x.name.trim().match(/^(\d{2})(\d{2})\s*총계$/)).find(Boolean);
+  const totSheet = sheets.find((x) => /^(\d{2})(\d{2})\s*총계$/.test(x.name.trim()));
+  const tot = totSheet?.name.trim().match(/^(\d{2})(\d{2})\s*총계$/);
   if (!tot) throw new Error("'YYMM 총계' 탭이 없어 어느 달 파일인지 모릅니다.");
   const year = 2000 + Number(tot[1]), month = `${year}-${tot[2]}`;
   const notes: Record<string, number> = {}, entries: LegacyEntry[] = [], expenses: LegacyExpense[] = [], tabs: TabCheck[] = [];
@@ -184,7 +207,7 @@ export function parseMonth(sheets: ReadSheet[]): MonthResult {
   }
   if (odd.length) throw new Error(`${month} 파일: 이름 모양을 모르는 탭 ${odd.length}개 — ${odd.join(", ")}`);
   tabs.sort((a, b) => a.day.localeCompare(b.day));
-  return { month, entries, expenses, tabs, notes };
+  return { month, entries, expenses, tabs, notes, total: parseTotal(month, totSheet!, notes) };
 }
 
 /** 여러 달을 합치고 시작 기준값을 만든다(가장 이른 탭의 전일 학생수 = 그 전날 끝) */
@@ -204,9 +227,10 @@ export function parseAll(months: MonthResult[]): AllResult {
   if (first) {
     if (!first.prev) throw new Error(`첫 탭 '${first.tab}' 의 전일 학생수를 찾지 못해 시작 기준값을 만들 수 없습니다.`);
     const day = addDays(first.day, -1);
-    baseline = { day, ...first.prev, legacy_key: `daily-b:${day}`, memo: "옛 시트 첫 탭의 전일 값" };
+    baseline = { day, regular: first.prev.regular, special: first.prev.special, separate: first.prev.separate, legacy_key: `daily-b:${day}`, memo: "옛 시트 첫 탭의 전일 값" };
   }
-  return { months: ms.map((m) => m.month), entries: ms.flatMap((m) => m.entries), expenses: ms.flatMap((m) => m.expenses), tabs, notes, baseline };
+  return { months: ms.map((m) => m.month), entries: ms.flatMap((m) => m.entries), expenses: ms.flatMap((m) => m.expenses), tabs, notes, baseline,
+    totals: ms.map((m) => m.total).filter((x): x is MonthTotal => !!x) };
 }
 
 /** 줄 내용 지문의 바탕 글자(칸 순서 고정). DB 에서 다시 읽은 줄도 같은 함수로 만들어 sha256 을 견준다 */
@@ -215,13 +239,27 @@ export function entryText(e: LegacyEntry): string {
 }
 export function expenseText(x: LegacyExpense): string { return [x.legacy_key, x.day, x.method, x.amount, x.note, x.sort].join("\u001f"); }
 
-export interface Diff { day: string; what: string; sheet: number | null; calc: number | null }
+/** 차이 한 줄. why = 설명된 차이(대조표 4절 번호)면 그 까닭 — 결과를 '다름'으로 치지 않는다 */
+export interface Diff { day: string; what: string; sheet: number | null; calc: number | null; why?: string }
 /** 탭에 적힌 숫자 ↔ 옮길 줄로 다시 센 숫자. 계 칸은 보지 않는다(늘 세 유형 합 — 4절 ①). 못 찾은 칸(null)은 건너뛴다(notes 에 개수) */
 export function compareTabs(all: AllResult): Diff[] {
-  if (!all.baseline) return [];
-  return compareTabsWith(all.tabs, new DailyCalc([all.baseline], all.entries.map((e) => ({ day: e.day, kind: e.kind, course: e.course, amount: e.amount })), all.expenses));
+  const c = calcOf(all);
+  return c ? compareTabsWith(all.tabs, c) : [];
 }
-/** 탭 숫자 ↔ 주어진 계산기(엑셀 줄로 만든 것 · 넣은 뒤 DB 에서 다시 읽어 만든 것 — daily_compare.ts) */
+/** 엑셀 줄(시작 기준값 + 옮길 줄·비용)로 만든 계산기 — 기준값이 없으면 null */
+export function calcOf(all: AllResult): DailyCalc | null {
+  if (!all.baseline) return null;
+  return new DailyCalc([all.baseline], all.entries.map((e) => ({ day: e.day, kind: e.kind, course: e.course, amount: e.amount })), all.expenses);
+}
+/** 계 칸: 시트의 계가 시트의 세 유형 합과 다르면 시트 자체의 어긋남(4절 ①)으로 설명된 차이, 아니면 다시 센 계와 견준다 */
+function cmpTotal(out: Diff[], day: string, what: string, sheet: C3T | null | undefined, v: { total: number } | null | undefined) {
+  if (sheet?.total == null) return;
+  const sum = sheet.regular + sheet.special + sheet.separate;
+  if (sheet.total !== sum) out.push({ day, what, sheet: sheet.total, calc: v?.total ?? null, why: `4절 ①: 시트 계 칸이 세 유형 합(${sum})과 다름` });
+  else if (sheet.total !== (v?.total ?? null)) out.push({ day, what, sheet: sheet.total, calc: v?.total ?? null });
+}
+const C3K = ["regular", "special", "separate"] as const;
+/** 탭 숫자 ↔ 주어진 계산기(엑셀 줄로 만든 것 · 넣은 뒤 DB 에서 다시 읽어 만든 것 — daily_compare.ts). 계 칸도 본다(4절 ① 은 설명된 차이) */
 export function compareTabsWith(tabs: TabCheck[], calc: DailyCalc): Diff[] {
   const out: Diff[] = [];
   const cmp = (day: string, what: string, sheet: number | null | undefined, v: number | null | undefined) => {
@@ -230,12 +268,47 @@ export function compareTabsWith(tabs: TabCheck[], calc: DailyCalc): Diff[] {
   };
   for (const t of tabs) {
     const r = calc.day(t.day);
-    for (const c of ["regular", "special", "separate"] as const) {
+    for (const c of C3K) {
       cmp(t.day, `전일 ${c}`, t.prev?.[c], r.prev?.[c]);
       cmp(t.day, `당일 ${c}`, t.cur?.[c], r.cur?.[c]);
     }
+    cmpTotal(out, t.day, "전일 계", t.prev, r.prev);
+    cmpTotal(out, t.day, "당일 계", t.cur, r.cur);
     cmp(t.day, "진단수", t.diag, r.diag);
     cmp(t.day, "가등록생수", t.pre, r.pre);
+  }
+  return out;
+}
+/** 총계 탭 숫자 ↔ 계산기 달 보고(DailyCalc.month). 못 찾은 칸(null)은 건너뛴다(대조 안 함 목록은 notCheckedTotals). day = 'YYYY-MM'.
+ *  start = 시작 기준값 날: 그 날이 든 달은 전월 말일을 셀 수 없으므로(기준값 앞) 시작 기준값(첫 탭 전일 = 그 앞 날짜 탭 없음)과 견준다 */
+export function compareTotalsWith(totals: MonthTotal[], calc: DailyCalc, start?: string): Diff[] {
+  const out: Diff[] = [];
+  const cmp = (m: string, what: string, sheet: number | null | undefined, v: number | null | undefined) => {
+    if (sheet == null) return;
+    if (sheet !== (v ?? null)) out.push({ day: m, what, sheet, calc: v ?? null });
+  };
+  for (const t of totals) {
+    const r = calc.month(`${t.month}-01`).report;
+    if (!r.prev && start?.slice(0, 7) === t.month) r.prev = calc.countsAt(start);
+    for (const [k, ko] of [["prev", "전월 말일"], ["cur", "당월 학생수"], ["inc", "당월 신규 및 재등록"], ["dec", "당월 퇴원 및 휴원"], ["feeIn", "수강료 신규 및 재등록"], ["feeOut", "수강료 퇴원 및 휴원"]] as const) {
+      const sh = t[k], v = r[k];
+      for (const c of C3K) cmp(t.month, `${ko} ${c}`, sh?.[c], v?.[c]);
+      cmpTotal(out, t.month, `${ko} 계`, sh, v);
+    }
+    cmp(t.month, "당월 진단수", t.diag, r.diag);
+    cmp(t.month, "진단비", t.diagFee, r.diagFee);
+  }
+  return out;
+}
+/** 총계 탭에서 못 찾은 칸 → '대조 안 함' 글(달 · 칸 이름) */
+export function notCheckedTotals(months: string[], totals: MonthTotal[]): string[] {
+  const KO: Record<string, string> = { prev: "전월 말일 학생수", cur: "당월 학생수", inc: "당월 변화 신규 및 재등록", dec: "당월 변화 퇴원 및 휴원", diag: "당월 진단수", diagFee: "진단비", feeIn: "월별 수강료 가감액 신규 및 재등록", feeOut: "월별 수강료 가감액 퇴원 및 휴원" };
+  const out: string[] = [];
+  for (const m of months) {
+    const t = totals.find((x) => x.month === m);
+    if (!t) { out.push(`${m} 총계 탭: 탭 없음`); continue; }
+    const miss = Object.keys(KO).filter((k) => t[k as keyof MonthTotal] == null).map((k) => KO[k]);
+    if (miss.length) out.push(`${m} 총계 탭: ${miss.join("·")} 칸을 찾지 못함(실제 파일 짜임 미확인 — 대조표 6-1)`);
   }
   return out;
 }

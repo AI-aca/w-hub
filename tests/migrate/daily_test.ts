@@ -1,13 +1,14 @@
 // 일일보고서 옛 자료 옮기기 — 시험 DB 에서 끝까지(가상 엑셀만). 대조표 65 6-1~6-6, 총괄 기본값 12-15.
 //   bash tests/local/db_reset.sh && cd tests/migrate && deno test -A daily_test.ts
-// 미리 보기(쓰지 않음) → 시험 실행(되돌림) → 넣기 → 다시 넣어도 그대로 → 엑셀 한 칸 고침·한 줄 없앰 → W-HUB 에서 고친 줄은 덮지 않고 멈춤 →
-// 범위(--from·--to) · 잇기·마감 끄기 → 실서버 막기(--live-ok) → 되돌리기. 넣은 줄로 다시 센 학생수 = 엑셀 탭 숫자.
+// 미리 보기(쓰지 않음) → 시험 실행(되돌림) → 넣기 → 전수 대조(이음·마감 포함, 주간 변화 탭은 대조 안 함이라 '부분') → 다시 넣어도 그대로 →
+// 엑셀 한 칸 고침·한 줄 없앰 → 사람이 고친 줄·사람이 마감한 달은 건너뜀(미리 보기에 줄로) · 달을 이름으로 적어야 덮음 →
+// 범위(--from·--to) · 잇기·마감 끄기 → 실서버 막기(--live-ok) → 되돌리기(사람이 손댄 줄은 남기고 목록). 넣은 줄로 다시 센 학생수 = 엑셀 탭 숫자.
 import { deepStrictEqual, ok, rejects, throws } from "node:assert";
 import postgres from "postgres";
 import { DailyCalc } from "../../supabase/functions/api/lib/daily_calc.ts";
 import { prepare } from "../../tools/migrate/daily.ts";
-import { compareDaily, readDb } from "../../tools/migrate/daily_compare.ts";
-import { entryText, type LegacyEntry, LEGACY_BY, parseAll, parseMonth } from "../../tools/migrate/daily_sheet.ts";
+import { compareDaily, readDb, WEEKLY_NOT_CHECKED } from "../../tools/migrate/daily_compare.ts";
+import { entryText, type LegacyEntry, LEGACY_BY, parseAll, parseMonth, planOf } from "../../tools/migrate/daily_sheet.ts";
 import { readXlsx } from "../../web/src/shared/core/xlsx_read.ts";
 import job, { LIVE_OK } from "../../tools/migrate/jobs/daily.ts";
 import preActs from "../../supabase/functions/api/areas/daily/pre.ts";
@@ -40,6 +41,12 @@ const run = async (fs: Uint8Array[], args: string[] = [], apply = true) => {
 };
 const dbEntries = async () => (await sql`select legacy_key, day::text as day, kind, course, student_name, school_name, grade, class_name, amount, memo, sort, pre_id, ver
   from daily.entries where workspace_id = 'yonsei' and legacy_key like 'daily:%' order by legacy_key`) as J[];
+/** DB 전부(지운 줄 빼고)로 센 그 날 끝 학생수 */
+const curAt = async (day: string) => {
+  const b = await sql`select day::text as day, regular, special, separate from daily.baselines where workspace_id = 'yonsei'`;
+  const e = await sql`select day::text as day, kind, course, amount from daily.entries where workspace_id = 'yonsei' and deleted_at is null`;
+  return new DailyCalc(b as J, e as J).countsAt(day);
+};
 const count = async (t: string) => Number((await sql.unsafe(`select count(*) as n from daily.${t} where workspace_id = 'yonsei'`))[0].n);
 
 async function clean() {
@@ -87,9 +94,26 @@ Deno.test({ name: "옮기기: 미리 보기 · 시험 실행 · 넣기 · 다시
   // 전수 대조(daily_compare.ts): 넣은 직후 차이 0 → DB 한 칸 고침·한 줄 지움·진단 줄 하나 더함이 그대로 드러남 → 되돌리면 다시 0
   const all = parseAll(await Promise.all(fs.map(async (b) => parseMonth(await readXlsx(b)))));
   const F = all.tabs[0].day, T = all.tabs.at(-1)!.day;
-  const cmp = async () => await compareDaily(all, await readDb(sql, F, T), F, T);
+  const P = planOf(all, { today: TODAY });
+  const cmp = async (plan = true) => await compareDaily(all, await readDb(sql, F, T), F, T, plan ? { links: P.links, close: P.close } : undefined);
   const c0 = await cmp();
-  deepStrictEqual([c0.ok, c0.entries.sheet, c0.entries.db, c0.expenses.sheet === c0.expenses.db, c0.days, c0.tabs], [true, n, n, true, all.tabs.length, []]);
+  deepStrictEqual([c0.result, c0.ok, c0.entries.sheet, c0.entries.db, c0.expenses.sheet === c0.expenses.db, c0.days, c0.tabs, c0.months, c0.month_diffs],
+    ["부분", false, n, n, true, all.tabs.length, [], 3, []]);
+  deepStrictEqual(c0.not_checked, [WEEKLY_NOT_CHECKED], "대조 안 한 것은 주간 변화 탭만(총계 탭·이음·마감은 대조함)");
+  deepStrictEqual([c0.links!.sheet, c0.links!.db, c0.links!.missing_n, c0.closes!.missing], [P.links.size, P.links.size, 0, []]);
+  ok(c0.summary.startsWith("대조한 것은 모두 같음"), c0.summary);
+  // 이음을 모두 끊고 2월 마감을 지우면 ok 가 아님(#159 검수 중간 2) — 잇기·마감 선택을 안 주면 그 둘은 '대조 안 함'
+  const linked = await sql`select id, pre_id from daily.entries where workspace_id = 'yonsei' and pre_id is not null`;
+  await sql`update daily.entries set pre_id = null where workspace_id = 'yonsei'`;
+  await sql`delete from daily.month_close where workspace_id = 'yonsei' and month = '2026-02-01'`;
+  const cx = await cmp();
+  deepStrictEqual([cx.result, cx.ok, cx.links!.missing_n, cx.closes!.missing], ["다름", false, P.links.size, ["2026-02-01"]]);
+  ok(cx.summary.includes("가등록 잇기") && cx.summary.includes("마감 빠짐 1달"), cx.summary);
+  const cn = await cmp(false);
+  deepStrictEqual([cn.result, cn.links, cn.closes, cn.not_checked.length], ["부분", null, null, 2]);
+  for (const l of linked) await sql`update daily.entries set pre_id = ${l.pre_id} where id = ${l.id}`;
+  await sql`insert into daily.month_close (workspace_id, month, closed_by) values ('yonsei', '2026-02-01', ${LEGACY_BY})`;
+  deepStrictEqual((await cmp()).result, "부분");
   const dg = rows.find((r) => r.kind === "diag")!, k1 = rows[3].legacy_key;
   const gone = rows.find((r) => r.kind === "out" && r.day !== dg.day)!, k2 = gone.legacy_key; // 다른 날 퇴원 줄 하나를 지움 → 그 날부터 당일 학생수 차이
   await sql`update daily.entries set memo = memo || ' 가상' where legacy_key = ${k1}`;
@@ -97,14 +121,15 @@ Deno.test({ name: "옮기기: 미리 보기 · 시험 실행 · 넣기 · 다시
   const [extra] = await sql`insert into daily.entries (workspace_id, day, kind, student_name, amount, created_by, updated_by)
     values ('yonsei', ${dg.day}, 'diag', '가상더함', 20000, 'ad@test.kr', 'ad@test.kr') returning id`;
   const c1 = await cmp();
-  deepStrictEqual([c1.ok, c1.entries.differ, c1.entries.missing, c1.entries.extra], [false, [k1], [k2], []]);
+  deepStrictEqual([c1.result, c1.entries.differ, c1.entries.missing, c1.entries.extra, c1.entries.differ_n], ["다름", [k1], [k2], [], 1]);
+  ok(c1.month_diffs.length > 0, "지운 퇴원 줄·더한 진단 줄 → 총계 탭 달 숫자 차이");
   ok(c1.tabs.some((t) => t.startsWith(`${dg.day} 진단수`)), "W-HUB 에서 더한 진단 줄 → 그 날 진단수 차이");
   ok(c1.tabs.some((t) => t.startsWith(`${gone.day} 당일`)), "지운 퇴원 줄 → 그 날 당일 학생수 차이");
   ok(!JSON.stringify(c1).includes("가상학생") && !JSON.stringify(c1).includes("가상중"), "출력에 이름·학교 없음");
   await sql`update daily.entries set memo = ${rows[3].memo} where legacy_key = ${k1}`;
   await sql`update daily.entries set deleted_at = null where legacy_key = ${k2}`;
   await sql`delete from daily.entries where id = ${extra.id}`;
-  deepStrictEqual((await cmp()).ok, true);
+  deepStrictEqual((await cmp()).result, "부분");
   // 잇기 · 마감 · 바뀐 내역
   const [lk] = await sql`select count(*)::int as n from daily.entries l join daily.entries p on p.id = l.pre_id where p.student_name = '가상잇기1'`;
   deepStrictEqual(lk.n, 1);
@@ -140,12 +165,46 @@ Deno.test({ name: "옮기기: 미리 보기 · 시험 실행 · 넣기 · 다시
   deepStrictEqual(after.length, n - 1);
   deepStrictEqual(after.filter((r) => r.ver !== vers.get(r.legacy_key)).map((r) => r.memo), ["가상 고친 기록"]);
   ok(!after.some((r) => r.legacy_key === goneKey), "없앤 줄 지움");
-  // W-HUB 에서 고친 옛 줄이 엑셀과 다르면 덮지 않고 멈춤(아무것도 넣지 않음)
-  const k = after[0].legacy_key;
+  // 사람이 고친 옛 줄(#159 검수 중간 1): 엑셀과 달라도 덮지 않고 건너뜀 — 미리 보기·결과에 '건너뜀(사람이 고침)' 줄, 나머지는 넣음
+  const k = after[0].legacy_key, k0 = after[0].memo;
   await sql`update daily.entries set memo = '가상 W-HUB 고침', updated_by = 'ad@test.kr' where legacy_key = ${k}`;
-  await rejects(run(files(ds)), /W-HUB 에서 고치거나 지운 옛 줄 1개/);
-  await rejects(undo(job, URL, false), /W-HUB 에서 고친 옛 줄 1개/);
-  await sql`update daily.entries set memo = (select memo from daily.entries where legacy_key = ${k}), updated_by = ${LEGACY_BY} where legacy_key = ${k}`;
+  const pv1 = await preview(job, URL, (await prepare(files(ds), [], TODAY)).data, (await prepare(files(ds), [], TODAY)).opts) as J;
+  deepStrictEqual([pv1.entries_changed, pv1.skipped["사람이 고침"], pv1.lines], [0, 1, [`${k} 바뀜: 기록 → 건너뜀(사람이 고침)`]]);
+  const h1 = await run(files(ds));
+  deepStrictEqual([(h1.r.report as J).skipped["사람이 고침"], (await sql`select memo from daily.entries where legacy_key = ${k}`)[0].memo], [1, "가상 W-HUB 고침"]);
+  // 사람이 마감한 달(검수 예): 1~3월을 사람이 마감한 것으로 → 엑셀 2월 신규 줄 하나를 퇴원으로 고침 → 미리 보기는 '바뀜'으로 세고 줄로 보이며 건너뜀(2·3월)
+  await sql`update daily.entries set memo = ${k0}, updated_by = ${LEGACY_BY} where legacy_key = ${k}`;
+  await sql`update daily.month_close set closed_by = 'ad@test.kr' where workspace_id = 'yonsei'`;
+  const fi = ds[1].findIndex((d) => d.lines.some((l) => l.kind === "in")), li = ds[1][fi].lines.findIndex((l) => l.kind === "in");
+  const fk = `daily:${ds[1][fi].day}:${14 + li}`, mEnd = ds[2].at(-1)!.day, cur0 = await curAt(mEnd);
+  const L0 = { ...ds[1][fi].lines[li] };
+  Object.assign(ds[1][fi].lines[li], { kind: "out", fout: L0.fin, fin: null }); // 금액은 그대로(수강료IN → OUT 칸)
+  const pvOf = async (args: string[] = []) => { const q = await prepare(files(ds), args, TODAY); return await preview(job, URL, q.data, q.opts) as J; };
+  const pv2 = await pvOf();
+  const co = ["정규", "특강", "별도"][ds[1][fi].lines[li].course!];
+  deepStrictEqual([pv2.entries_changed, pv2.entries_same, pv2.skipped["사람이 마감한 달"], pv2.skipped_months], [0, n - 2, 1, ["2026-02", "2026-03"]]);
+  ok(pv2.lines.includes(`${fk} 바뀜: 구분 신규/재등록→퇴원/휴원 → 건너뜀(사람이 마감한 달 2026-02·2026-03)`), JSON.stringify(pv2.lines));
+  ok(!JSON.stringify(pv2).includes("가상학생") && !JSON.stringify(pv2).includes("가상중"), "미리 보기에 이름·학교 없음");
+  const h2 = await run(files(ds));
+  deepStrictEqual([(h2.r.report as J).skipped["사람이 마감한 달"], await curAt(mEnd)], [1, cur0], "사람이 마감한 3월 숫자 그대로");
+  // 달을 이름으로 적어야 덮음 — 2월만 적으면 3월(뒤 달 학생수가 바뀜) 때문에 여전히 건너뜀, 둘 다 적으면 넣음
+  deepStrictEqual((await pvOf(["--overwrite-closed=2026-02"])).skipped_months, ["2026-03"]);
+  await rejects(prepare(files(ds), ["--overwrite-closed=2026-2"], TODAY), /YYYY-MM/);
+  const pv3 = await pvOf(["--overwrite-closed=2026-02,2026-03"]);
+  deepStrictEqual([pv3.entries_changed, pv3.skipped["사람이 마감한 달"]], [1, 0]);
+  ok(pv3.changed_in_closed.includes("2026-03(사람이 마감 — 덮기로 적음)"), JSON.stringify(pv3.changed_in_closed));
+  deepStrictEqual(pv3.lines, [`${fk} 바뀜: 구분 신규/재등록→퇴원/휴원`]);
+  await run(files(ds), ["--overwrite-closed=2026-02,2026-03"]);
+  const c3 = await curAt(mEnd), ci = ({ 정규: "regular", 특강: "special", 별도: "separate" } as Record<string, "regular" | "special" | "separate">)[co];
+  deepStrictEqual(c3![ci], cur0![ci] - 2, "덮기로 적은 뒤에는 3월 말 그 유형 학생수 −2(신규 하나가 퇴원으로)");
+  // 옮긴 표시로 닫은 달은 덮지만 미리 보기가 그 달을 적음: 되돌려 넣기(마감을 옮긴 표시로)
+  await sql`update daily.month_close set closed_by = ${LEGACY_BY} where workspace_id = 'yonsei'`;
+  ds[1][fi].lines[li] = L0;
+  const pv4 = await pvOf();
+  deepStrictEqual([pv4.entries_changed, pv4.skipped["사람이 마감한 달"]], [1, 0]);
+  ok(pv4.changed_in_closed.includes("2026-02(옮긴 표시로 마감)"), JSON.stringify(pv4.changed_in_closed));
+  await run(files(ds));
+  deepStrictEqual(await curAt(mEnd), cur0);
   // 범위: 3월만 · 잇기·마감 끔 → 앞 달 줄·기준값은 그대로 두고 3월 범위만 대조
   const mar = await run(files(ds), ["--from=2026-03-01", "--to=2026-03-31", "--no-link-pre", "--no-close"]);
   deepStrictEqual([mar.data.check.bases, mar.data.check.closes, mar.data.check.links], [0, 0, 0]);
@@ -154,18 +213,22 @@ Deno.test({ name: "옮기기: 미리 보기 · 시험 실행 · 넣기 · 다시
   throws(() => assertLiveOk(job, "postgres://u@db.example.com:5432/x", ["--apply"]), /실서버/);
   assertLiveOk(job, "postgres://u@db.example.com:5432/x", ["--apply", `--live-ok=${LIVE_OK}`]);
   assertLiveOk(job, URL, ["--apply"]); // 내 컴퓨터 시험 DB 는 확인 글자 없이
-  // 되돌리기: 시험 실행은 그대로, 실제는 옮긴 것만 지움. W-HUB 등록 줄이 옛 가등록에 이어져 있으면 멈춤
+  // 되돌리기: 시험 실행은 그대로, 실제는 도구가 넣고 사람이 손대지 않은 것만 지움(#159 검수 낮음 2).
+  // 사람이 손댄 줄('오지 않음' · 고침)과 W-HUB 등록 줄이 이어진 옛 가등록은 남기고 목록으로
   const u0 = await undo(job, URL, false) as J;
-  deepStrictEqual(u0.entries, n - 1);
+  deepStrictEqual([u0.entries, u0.kept, u0.kept_lines], [n - 1, 0, []]);
   deepStrictEqual(await count("entries"), n - 1);
-  const [p1] = await sql`select id from daily.entries where student_name = '가상혼자'`;
+  const [p1] = await sql`select id, legacy_key from daily.entries where student_name = '가상혼자'`;
   const [mine] = await sql`insert into daily.entries (workspace_id, day, kind, sub, course, student_name, pre_id, amount, created_by, updated_by)
     values ('yonsei', '2026-04-01', 'in', 'new', 'regular', '가상혼자', ${p1.id}, 300000, 'ad@test.kr', 'ad@test.kr') returning id`;
-  await rejects(undo(job, URL, true), /W-HUB 에서 넣은 등록 줄 1개/);
-  await sql`delete from daily.entries where id = ${mine.id}`;
+  const [p2] = await sql`update daily.entries set pre_closed = true, updated_by = 'ad@test.kr' where id = (select id from daily.entries where workspace_id = 'yonsei'
+    and kind = 'pre' and legacy_key is not null and pre_closed = false and student_name <> '가상혼자' and not exists (select 1 from daily.entries l where l.pre_id = daily.entries.id) limit 1) returning legacy_key`;
+  const [e3] = await sql`update daily.entries set memo = '가상 고침', updated_by = 'ad@test.kr' where id = (select id from daily.entries where workspace_id = 'yonsei' and kind = 'diag' and legacy_key is not null limit 1) returning legacy_key`;
   const u1 = await undo(job, URL, true) as J;
-  deepStrictEqual([u1.entries, u1.bases, u1.closes], [n - 1, 1, 3]);
-  deepStrictEqual([await count("entries"), await count("expenses"), await count("baselines"), await count("month_close")], [0, 0, 0, 0]);
+  deepStrictEqual([u1.entries, u1.bases, u1.closes, u1.kept], [n - 4, 1, 3, 3]);
+  deepStrictEqual(u1.kept_lines, [`${p1.legacy_key} 남김(이어진 W-HUB 줄)`, `${p2.legacy_key} 남김(사람이 고침)`, `${e3.legacy_key} 남김(사람이 고침)`].sort());
+  deepStrictEqual([await count("entries"), await count("expenses"), await count("baselines"), await count("month_close")], [4, 0, 0, 0], "남긴 옛 줄 셋 + W-HUB 등록 줄");
+  await sql`delete from daily.entries where id = ${mine.id}`;
   await clean();
 }});
 
