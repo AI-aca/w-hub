@@ -7,7 +7,7 @@
 //   - 합격자 이름은 목록(DB 칸)에만 보인다. 저장소 파일 이름·원본 보기 주소에는 들어가지 않는다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError, putFile } from "../../shared/core/api";
-import { href } from "../../shared/core/route";
+import { admHref } from "../../shared/core/route";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import { deniedMain } from "../../shell/denied";
 import { filePick } from "../../shared/ui/file_pick";
@@ -73,7 +73,7 @@ export function exemplarsMain(app: App): TemplateResult {
   flow.redraw = app.redraw;
   wakeStopped();
   if (busy()) ticker();
-  if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: "‘합격 사례’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.", go: { href: href(app.ws, "admission"), label: "학생 목록으로 가기" } });
+  if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: "‘합격 사례’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.", go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
   const tabs = head({ title: "합격 사례", save: saveState(X.sv, { detail: X.svMsg }) });
   if (!X.loaded && !X.loadErr) void loadFiles().catch((e) => { X.loadErr = errMsg(e); flow.redraw(); });
   if (!X.sLoaded && !X.sErr) void loadSaved().catch((e) => { X.sErr = errMsg(e); flow.redraw(); });
@@ -327,7 +327,7 @@ async function saveEdit(x: ExRow): Promise<void> {
 function editBox(x: ExRow): TemplateResult {
   return html`<select class="sel" aria-label="고칠 분류" style="margin-bottom:6px;max-width:220px" .value=${X.editCat} @change=${(e: Event) => { X.editCat = (e.target as HTMLSelectElement).value; }}>
       ${[...CAT_TEXT, ...CAT_NAME].map((c) => html`<option value=${c} ?selected=${X.editCat === c}>${CAT_KO[c]}</option>`)}</select>
-    <textarea ${grow()} aria-label="고칠 내용" style="width:100%;font:inherit;border:1px solid var(--line);border-radius:8px;padding:6px 8px" .value=${X.editText} @input=${(e: Event) => { X.editText = (e.target as HTMLTextAreaElement).value; }}></textarea>
+    <textarea ${grow()} aria-label="고칠 내용" style="width:100%;font:inherit;border:1px solid var(--input-line);border-radius:8px;padding:6px 8px" .value=${X.editText} @input=${(e: Event) => { X.editText = (e.target as HTMLTextAreaElement).value; }}></textarea>
     <div style="margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="btn sm" ?disabled=${X.sv === "saving"} @click=${() => saveEdit(x)}>저장</button>
       <button class="btn sm" @click=${() => { X.edit = 0; flow.redraw(); }}>취소</button>${X.editErr ? html`<span class="note" role="alert" style="color:var(--bad)">${X.editErr}</span>` : nothing}</div>`;
 }

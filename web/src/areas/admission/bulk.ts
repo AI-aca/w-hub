@@ -8,7 +8,7 @@
 // 권한: ① 올리기 = 입력(한 명 올리기와 같음, 52번 4-4 D-2) · ② 진단 = 관리. 원본은 둘 다 관리자.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError, putFile } from "../../shared/core/api";
-import { href } from "../../shared/core/route";
+import { admHref } from "../../shared/core/route";
 import { filePick } from "../../shared/ui/file_pick";
 import { ask, errMsg, every, leavingPage, loopAlive, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -68,7 +68,7 @@ async function loadPending(): Promise<void> {
 export function bulkMain(app: App): TemplateResult {
   // 열람 계정이 주소로 바로 들어온 경우: 왼쪽 목록에 없는 화면 — 까닭과 갈 곳(화면_기준 5-4). 올리기·진단 동작은 서버도 막는다
   if (!can(app, "admission", "editor")) {
-    return deniedMain({ kind: "perm", msg: "생기부 일괄 업로드·진단은 입력 권한이 있는 선생님만 쓸 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.", go: { href: href(app.ws, "admission"), label: "학생 현황으로" } });
+    return deniedMain({ kind: "perm", msg: "생기부 일괄 업로드·진단은 입력 권한이 있는 선생님만 쓸 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.", go: { href: admHref(app.ws), label: "생기부 목록으로" } });
   }
   flow.redraw = app.redraw;
   wakeStopped();
@@ -239,7 +239,7 @@ function diagCard(app: App): TemplateResult {
           <td style="white-space:nowrap">${label(i)}</td><td style="white-space:nowrap">${sch(i.school_name) || "-"}</td><td style="white-space:nowrap">${TERM_UP[i.stage] ?? ""}</td>
           <td style="max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title=${i.file_name}>${i.file_name}</td><td class="note" style="white-space:nowrap">${ymd(i.uploaded_at)}</td>
           <td style="white-space:nowrap">${m ? sb(m[0], m[1], s?.state === "run" ? s.step : undefined) : sb("wait", "대기")}</td><td style="white-space:nowrap">${fmtDur(elapsed(s))}</td>
-          <td style="font-size:13px;white-space:nowrap">${s?.did ? html`<a href=${href(app.ws, "admission", i.student_id, "report", String(s.did), "parent")}>결과 열기</a>` : s?.msg ?? ""}</td></tr>`;
+          <td style="font-size:13px;white-space:nowrap">${s?.did ? html`<a href=${admHref(app.ws, i.student_id, "report", String(s.did), "parent")}>결과 열기</a>` : s?.msg ?? ""}</td></tr>`;
       }) : html`<tr><td colspan="9" class="note" style="padding:16px">진단할 생기부가 없습니다. 위 ①에서 업로드·글자로 바꾸기가 끝난 학생이 여기에 나타납니다. (이미 진단된 학생을 다시 진단하려면 학생 화면의 [다시 진단])</td></tr>`}</tbody></table></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">
       <button class=${upFocus() ? "btn" : "btn pri"} ?disabled=${!selN || run} @click=${async () => { if (await ask("일괄 진단", `선택한 ${selN}명을 진단합니다. 시작할까요?`)) void diagStart(); }}>선택한 ${selN}명 진단</button>

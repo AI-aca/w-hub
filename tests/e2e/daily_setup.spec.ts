@@ -462,6 +462,13 @@ test("뒤 달이 마감이면 앞 날짜의 학생수만 잠김(PR #147 검수 �
   await expect(page).toHaveURL(/\/daily\/month\?d=2026-03-01$/);
   await expect(page.getByTestId("daily-reopened")).toBeVisible();
   await expect(page.getByTestId("daily-reopened-months").filter({ hasText: "2026년 3월" }), "보고 있는 달은 '이 달은 마감이 풀려 있습니다' 한 줄로").toHaveCount(0);
+  // 주별 화면에도 같은 한 줄(#147 확인 검수 낮음 1)
+  await page.goto(`/#/${WS}/daily/week?d=2026-02-25`);
+  const rw = page.getByTestId("daily-reopened-months");
+  await expect(rw).toContainText(/^마감이 풀린 달: (2026년 \d+월\s*그 달로 가기 · )*2026년 3월\s*그 달로 가기/); // 주별은 보고 있는 달을 빼지 않음(앞 시험이 푼 2월도 나옴)
+  await shot(page, "week_reopened_months");
+  await rw.locator("a[href$='d=2026-03-01']").click();
+  await expect(page).toHaveURL(/\/daily\/month\?d=2026-03-01$/);
   await page.goto(`/#/${WS}/daily/month?d=2026-03-10`);
   await expect(page.getByTestId("daily-reopened")).toHaveText("이 달은 마감이 풀려 있습니다 — 고친 뒤 다시 마감");
   await shot(page, "month_reopened");
