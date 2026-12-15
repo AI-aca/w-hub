@@ -2,7 +2,10 @@
 .top .guide-btn{flex:none;display:inline-flex;align-items:center;gap:var(--sp-dense);height:32px;padding:0 var(--sp-3);border:1px solid var(--on-brand-line);border-radius:var(--r-m);background:transparent;color:var(--on-brand);font:inherit;font-size:var(--fs-m);font-weight:600;white-space:nowrap;cursor:pointer}
 .top .guide-btn:hover{background:var(--on-brand-raise)}
 .top .guide-btn i{font-style:normal;font-weight:700;width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;background:var(--on-brand-raise);font-size:var(--fs-s)}
-/* 좁은 화면(위 띠가 한 줄에 들어가게 — 사용자 단추와 같이): 동그라미 '?' 만 */
+/* 768~1279: 위 띠 메뉴 7개가 한 줄에 다 들어가야 해서(메뉴는 줄이지 않음) 위 띠 단추를 빼고, 내 계정 창 안의 [사용 안내]·왼쪽 목록 맨 아래 줄로 연다.
+   (CI 글꼴로 768 은 단추 28px 만 더해도 '관리'가, 1100 은 글 단추로 '지원·합격·관리'가 밀려 숨었다) */
+@media (min-width:768px) and (max-width:1279px){.top .guide-btn{display:none}}
+/* 휴대폰(767 아래, 메뉴가 둘째 줄): 동그라미 '?' 만 */
 @media (max-width:1099px){
   .top .guide-btn{border:0;padding:0;gap:0;height:auto;margin-left:var(--sp-hair)}
   .top .guide-btn span{display:none}

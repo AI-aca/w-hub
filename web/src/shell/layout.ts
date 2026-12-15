@@ -9,7 +9,7 @@ import { icon, navItem } from "../shared/ui/icons";
 import { myPerms } from "../areas/home/myperm";
 import type { App, View } from "./app";
 import { logo } from "../shared/core/brand";
-import { guideBtn, guideRow } from "./guide/guide";
+import { guideBtn, guideRow, openGuide } from "./guide/guide";
 
 /** 위 띠 왼쪽 로고(작업공간의 top 자리, 남색 바탕 위). 없으면 글자 표시 W — 옆의 'W-HUB' 글자는 늘 둔다 */
 const topLogo = (ws: string) => { const l = logo(ws, "top"); return l ? html`<img class="brand-top" src=${l.url} alt="" width=${l.w} height=${l.h}>` : html`<i>W</i>`; };
@@ -116,6 +116,7 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
       <button @click=${() => { popOpen = !popOpen; app.redraw(); }} aria-label="내 계정"><i>${(u.name || u.email)[0]}</i>${u.name || u.email}</button>
       ${popOpen ? html`<div class="pop"><div class="em">${u.name ? html`<b class="nm">${u.name}</b><br>` : nothing}${u.email}${u.is_owner ? html`<br><span class="chip info owner">원장</span>` : nothing}</div>
         ${myPerms(app)}
+        <button class="btn wide" @click=${() => { popOpen = false; app.redraw(); openGuide(); }}>사용 안내</button>
         <button class="btn wide" @click=${() => { popOpen = false; onLogout(); }}>로그아웃</button></div>` : nothing}
     </div>
     ${mb.sub}
