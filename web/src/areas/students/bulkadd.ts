@@ -39,17 +39,24 @@ let seq = 0;
 const line = (): Line => ({ key: `n${++seq}`, name: "", school: "", grade: "", center: "", msg: "", same: null, next_no: 0, choice: "" });
 const blank = (l: Line) => !l.name.trim() && !l.school.trim() && !l.grade;
 
-const M = { ws: "", lines: [] as Line[], center: "", sci: false, year: "", work: "manage" as "manage" | "record", busy: false, note: "" };
+const M = { ws: "", mode: "", lines: [] as Line[], center: "", sci: false, year: "", work: "manage" as "manage" | "record", busy: false, note: "" };
 
-/** 새로 열 때(작업공간이 바뀌었거나 처음) — 원본처럼 처음 3줄 */
-export function bulkReset(app: App): void {
-  Object.assign(M, { ws: app.ws, lines: [line(), line(), line()], center: String(myCenters(app, "students")[0]?.id ?? ""), sci: false, year: String(Number(thisYear()) + 1),
-    work: app.route.q.w === "record" ? "record" : "manage", busy: false, note: "" });
+/** 입시 화면 [+ 학생 등록] 창에서 열 때(항목 117): 한 명 탭 = 한 줄·줄 더하기 없음 · 입시 등록을 켜 두고(관리 권한일 때) 그 메뉴의 구분·학년도를 미리 고름 · 취소 = 창 닫기 */
+export interface BulkOpt { one?: boolean; sci?: boolean; work?: "manage" | "record"; year?: string; cancel?: () => void }
+let opt: BulkOpt = {};
+/** 어느 자리의 칸인지(학생 › 등록 화면 / 창의 한 명 탭 / 창의 여러 명 탭) — 자리가 바뀌면 칸을 새로 */
+const modeOf = (o: BulkOpt) => (o.one ? "one" : o.cancel ? "dlg" : "page");
+/** 새로 열 때(작업공간이 바뀌었거나 처음) — 원본처럼 처음 3줄(한 명 탭은 1줄) */
+export function bulkReset(app: App, o: BulkOpt = {}): void {
+  opt = o; M.mode = modeOf(o);
+  Object.assign(M, { ws: app.ws, lines: o.one ? [line()] : [line(), line(), line()], center: String(myCenters(app, "students")[0]?.id ?? ""),
+    sci: !!o.sci && app.ws === "weiz" && can(app, "students", "admin"), year: o.year || String(Number(thisYear()) + 1),
+    work: o.work ?? (app.route.q.w === "record" ? "record" : "manage"), busy: false, note: "" });
 }
 
 /** done: 한 명이라도 저장한 뒤(명단 새로 불러오기·이동은 부르는 쪽) — 저장한 사람 수·입시 등록 여부·표가 다 비었는지(다 비면 이동) */
-export function bulkForm(app: App, done: (saved: number, sci: boolean, finished: boolean) => void): TemplateResult {
-  if (M.ws !== app.ws || !M.lines.length) bulkReset(app);
+export function bulkForm(app: App, done: (saved: number, sci: boolean, finished: boolean) => void, o: BulkOpt = {}): TemplateResult {
+  if (M.ws !== app.ws || !M.lines.length || M.mode !== modeOf(o)) bulkReset(app, o);
   const cens = myCenters(app, "students"), oneCenter = centersOf(app).length <= 1;
   const admin = can(app, "students", "admin"), weiz = app.ws === "weiz";
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "센터 없음";
@@ -59,7 +66,7 @@ export function bulkForm(app: App, done: (saved: number, sci: boolean, finished:
   const fld = (l: Line, k: "name" | "school") => (e: Event) => { l[k] = (e.target as HTMLInputElement).value; if (l.msg && !l.same) l.msg = ""; };
   const sameText = (s: Same) => `${s.name}${s.name_no ? ` (${s.name_no})` : ""}${s.school_name ? ` · ${s.school_name}` : ""} · ${cn(s.center_id)}`;
   return html`<div class="card" aria-label="여러 명 등록" style="max-width:980px"><div class="cb">
-    <p class="note" style="margin:0 0 10px">한 명이든 여러 명이든 아래 표에 입력하고 한 번에 등록합니다. 이름만 꼭 넣으면 됩니다. 빈 줄은 건너뜁니다.</p>
+    ${opt.one ? nothing : html`<p class="note" style="margin:0 0 10px">한 명이든 여러 명이든 아래 표에 입력하고 한 번에 등록합니다. 이름만 꼭 넣으면 됩니다. 빈 줄은 건너뜁니다.</p>`}
     <div style="display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-bottom:10px">
       ${oneCenter ? nothing : html`<label style="display:flex;gap:6px;align-items:center"><b style="white-space:nowrap">기본 센터</b>
         <select class="sel" aria-label="기본 센터" style="max-width:200px;margin:0" .value=${live(M.center)} @change=${(e: Event) => { M.center = (e.target as HTMLSelectElement).value; }}>
@@ -97,10 +104,10 @@ export function bulkForm(app: App, done: (saved: number, sci: boolean, finished:
     <div class="note" style="margin-top:6px">학년은 올해(${thisYear()}년) 기준으로 '중1 입학 연도'를 정해 저장합니다(예: 올해 중2 → ${Number(thisYear()) - 1}년 입학).</div>
     ${M.note ? html`<div role="status" style="margin-top:8px;color:var(--bad)">${M.note}</div>` : nothing}
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">
-      <button class="btn" type="button" @click=${() => add(1)}>+ 1줄</button>
-      <button class="btn" type="button" @click=${() => add(5)}>+ 5줄</button>
+      ${opt.one ? nothing : html`<button class="btn" type="button" @click=${() => add(1)}>+ 1줄</button>
+      <button class="btn" type="button" @click=${() => add(5)}>+ 5줄</button>`}
       <span style="flex:1"></span>
-      <a class="btn" href=${href(app.ws, "students")}>취소</a>
+      ${opt.cancel ? html`<button class="btn" type="button" @click=${opt.cancel}>취소</button>` : html`<a class="btn" href=${href(app.ws, "students")}>취소</a>`}
       <button class="btn pri" type="button" ?disabled=${M.busy} @click=${() => void submit(app, done)}>${M.busy ? "등록 중…" : "등록"}</button>
     </div>
   </div></div>`;
@@ -144,7 +151,7 @@ async function submit(app: App, done: (saved: number, sci: boolean, finished: bo
     if (!left) {
       toast(`${saved}명을 등록했습니다.${M.sci ? ` (입시 ${y}학년도 등록까지)` : ""}${skipped ? ` 뺀 줄 ${skipped}개는 등록하지 않았습니다.` : ""}`, "ok");
       const sci = M.sci;
-      bulkReset(app);
+      bulkReset(app, opt);
       done(saved, sci, true);
     } else {
       M.note = saved ? `${saved}명을 등록했습니다. 표에 남은 ${left}줄은 등록되지 않았습니다(줄 아래 사유 확인).` : `등록한 학생이 없습니다. 표에 남은 ${left}줄의 줄 아래 사유를 확인하세요.`;

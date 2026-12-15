@@ -11,14 +11,20 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { admGo, admHref, href, markQ, qChanged, withQ } from "../../shared/core/route";
 import { admInner, isAdmMenu } from "../../shared/core/admroute";
 import { nw, ymd } from "../../shared/ui/ui";
-import { type Col, table } from "../../shared/ui/table";
+import { type Col, sortRows, table } from "../../shared/ui/table";
+import { byChip, type QChip, qchips } from "../../shared/ui/qchips";
 import type { App, View } from "../../shell/app";
 import { can, centersOf, myCenters } from "../../shell/app";
 import { cf, condBar, head } from "../../shell/layout";
 import { deniedMain, unknownScreen } from "../../shell/denied";
 import { GATE_CLS, GATE_KO, L, label, loadList, type Row, sch, TERM_UP } from "./state";
 import { studentMain } from "./student";
-import { reportMain } from "./report";
+import { reportDialog, reportMain } from "./report";
+import { basisBody } from "./basis";
+import { recordDialog } from "./recdlg";
+import { bigView, closeTo, markOpen } from "./bigview";
+import { studentReg } from "../../shell/studentreg";
+import { openUploadDialog } from "./upload";
 import { bulkForget, bulkMain } from "./bulk";
 import { settingsMain } from "./settings";
 import { guideMain } from "./guide";
@@ -28,19 +34,21 @@ import { passSave, schoolOf, sciCols } from "./scilist";
 import { giftedPassed, KIND_KO } from "./sciwords";
 import { admNav, LIST_PAGES, PAGES } from "./tabs";
 import { essayMain } from "./essayedit";
-import { essayViewMain } from "./essayview";
+import { essayDialog, essayViewMain } from "./essayview";
 import { E } from "./essaystate";
-import { EL, essayCols, essayKpis, loadEssayList } from "./essaylist";
+import { EL, essayChips, essayCols, essayKpis, loadEssayList } from "./essaylist";
 import { iqMain } from "./iqview";
 import { basisMain } from "./basis";
-import { IL, iqCols, iqKpis, loadIqList } from "./iqlist";
+import { IL, iqChips, iqCols, iqKpis, loadIqList } from "./iqlist";
 import { Q } from "./iqstate";
 import { AL, classLine, foDiagCols, foDiagKpis, foIqCols, foNote, foPassKpis, loadAsgList } from "./foreign_list";
 import { foSciCols } from "./foreign_pass";
 import { mockMain } from "./mock_iv";
 import { CLASSES, foTarget, isFo } from "./fowords";
 import { ciqViewDialog } from "./common_iq";
-import { isManage, WORK_KO, workChip } from "./work";
+import { isManage, WORK_KO } from "./work";
+import { defaultYear, saveYear } from "./yearpick";
+import { diagLatest } from "./upload";
 
 /** 이 목록에서 [학생 여러 명 등록]으로 넣는 학생의 구분(입시 화면에서 손으로 넣을 때 그 자리가 미리 고름, 항목 116):
  *  [생기부] 목록 = 생기부 분석만 · [자소서]·[면접] 목록·합격·링크·자소서·면접 보기 = 입시 관리 · (없앤 전체 목록) 생기부 보기 = 구분 거름 값(없으면 입시 관리) */
@@ -56,6 +64,8 @@ export function admissionView(app: App): View {
   // 작업공간을 바꾸면 앞 작업공간 목록 요청은 버리고(번호 올림) 바로 새로 부른다
   if (L.ws !== app.ws) Object.assign(L, { ws: app.ws, data: null, err: "", year: "", center: "", q: "", gate: "", stage: "", school: "", cls: "", work: "", loading: false, seq: L.seq + 1 });
   if (!L.data && !L.loading && !L.err) void loadList(app);
+  // 첫 학년도 = 기억한 값 또는 지금 학년도(검수 Rv162 ⑤). 작업공간마다 한 번 — 끝낸 학생 보기로 다시 받아도 고른 값은 그대로
+  if (L.data && yearWs !== app.ws) { yearWs = app.ws; L.year = defaultYear(app, L.data.rows); }
   // 주소는 입시 네 메뉴(생기부·자소서·면접·지원·합격, shared/core/admroute.ts) — 이 화면 코드는 안쪽 꼴(예전 한 메뉴 시절의 세부 주소)로 고른다
   const p = isAdmMenu(app.route.menu) ? admInner(app.route.menu, app.route.parts) : app.route.parts;
   const sel = p[0] ?? "";
@@ -65,9 +75,14 @@ export function admissionView(app: App): View {
   // 왼쪽 [생기부]·[자소서]·[면접](원장님 12-14): 입시 목록을 그 보기로 고정해 연다
   if (Object.hasOwn(LIST_PAGES, sel) && p.length === 1) {
     L.view = LIST_PAGES[sel].view;
+    // 목록마다 칩이 다르다 — 다른 목록으로 옮기면 칩은 '전체'로(주소에 f 가 있으면 applyQ 가 다시 켬)
+    // 그 목록에만 있는 칸(지원학교·구분·내신 관문·반영 학기)은 목록마다 따로 기억한다 — 다른 목록에 칸이 없는 값이 걸리지 않게(검수 Rv162 ①).
+    //   네 목록이 같이 쓰는 것은 학년도·센터·학급·검색뿐
+    if (page0 !== sel) { mine[page0] = { gate: L.gate, stage: L.stage, work: L.work, school: L.school }; Object.assign(L, mine[sel] ?? { gate: "", stage: "", work: "", school: "" }); L.chip = ""; L.more = false; }
     page0 = sel;
-    if (L.data) { applyQ(app, app.route.q); markQ("admission", qOf()); }
-    return { side: admNav(app, sel), main: listMain(app, LIST_PAGES[sel].label) };
+    L.v = app.route.q.v ?? "";
+    if (L.data) { applyQ(app, app.route.q); markQ("admission", qOf(true)); }
+    return { side: admNav(app, sel, navTop(app)), main: listMain(app, LIST_PAGES[sel].label) };
   }
   if (!sel) page0 = "";
   const page = PAGES.has(sel) ? (sel === "bulk" ? bulkMain(app) : sel === "exemplars" ? exemplarsMain(app) : sel === "mock" ? mockMain(app) : sel === "materials" ? materialsMain(app) : sel === "settings" ? settingsMain(app) : guideMain(app)) : null;
@@ -83,13 +98,17 @@ export function admissionView(app: App): View {
     || (p[1] === "report" && (!posInt(p[2]) || (p[3] !== undefined && !MODES.has(p[3]))))
     || (p[1] === "basis" && p[2] !== undefined && !posInt(p[2])));
   if (badSub) return { main: unknownScreen("입시", p.slice(1).join("/"), [], { href: admHref(app.ws, sel), label: "학생 화면으로" })! };
-  return { side: page ? admNav(app, sel) : essay ? undefined : sel ? side(app, sel) : admNav(app, "list"), main: page ?? (!sel ? listMain(app) : p[1] === "report" ? reportMain(app, sel, p[2] ?? "", p[3] ?? "")
+  return { side: page ? admNav(app, sel, navTop(app)) : essay ? undefined : sel ? side(app, sel) : admNav(app, "list", navTop(app)), main: page ?? (!sel ? listMain(app) : p[1] === "report" ? reportMain(app, sel, p[2] ?? "", p[3] ?? "")
     : p[1] === "interview" ? iqMain(app, sel, Number(p[2])) : p[1] === "basis" ? basisMain(app, sel, Number(p[2] ?? 0))
     : essay ? (p[3] === "view" ? essayViewMain(app, sel, Number(p[2])) : essayMain(app, sel, Number(p[2]))) : studentMain(app, sel)) };
 }
 
 /** 지금 연 목록 화면(왼쪽 [생기부]·[자소서]·[면접] = record·essays·interviews, '' = 옛 전체 목록 주소) — 일 기준 목록은 그 일을 하는 학생만 */
 let page0 = "";
+/** 목록마다 따로 기억하는 거름 값(위 ① 설명) */
+const mine: Record<string, { gate: string; stage: string; work: string; school: string }> = {};
+/** 첫 학년도를 정한 작업공간 */
+let yearWs = "";
 /** 이 목록에 나오는 줄인지(작업공간 A 학생 구분, 0025 · 항목 116):
  *  [자소서]·[면접] 목록과 합격·링크·자소서·면접 표 보기 = 입시 관리 학생만(생기부 분석만 학생은 그 일을 하지 않음).
  *  [생기부] 목록 = 입시 등록 학생 모두(생기부는 모두의 것). 옛 전체 목록 = 모두 + 조건 줄의 구분 거름 */
@@ -118,16 +137,20 @@ function filtered(): Row[] {
   return base().filter((r) => (!L.school || (L.school === "-" ? !schoolFor(r) : schoolFor(r) === L.school))
     && (!q || (r.name + r.school_name + sch(r.school_name)).includes(q))
     && (!L.cls || (L.cls === "-" ? !r.class_group : r.class_group === L.cls))
-    && (!L.gate || (L.gate === "none" ? waiting(r) : L.gate === "nofile" ? noFile(r) : r.last?.gate === L.gate))
-    && (!L.stage || (L.stage === "none" ? waiting(r) : L.stage === "nofile" ? noFile(r) : r.last?.stage === L.stage)));
+    && (L.view !== "diag" || !L.gate || (L.gate === "none" ? waiting(r) : L.gate === "nofile" ? noFile(r) : r.last?.gate === L.gate))
+    && (L.view !== "diag" || !L.stage || (L.stage === "none" ? waiting(r) : L.stage === "nofile" ? noFile(r) : r.last?.stage === L.stage)));
 }
 
-/** 주소 조건 ↔ 상태 */
-const qOf = () => ({ y: L.year, c: L.center, sc: L.school, q: L.q.trim(), g: L.gate, t: L.stage, k: L.cls, w: L.work, done: L.withDone ? 1 : 0 });
+/** 주소 조건 ↔ 상태. withV = 목록 위 큰 창 값(v)까지(목록 주소를 다시 적을 때만 — 학생 한 명으로 가는 주소에는 붙이지 않음) */
+/** 내신 관문·반영 학기·구분은 생기부 목록에만 칸이 있어 그 목록 주소에만 적는다(검수 Rv162 ①). 학년도는 첫 값(defaultYear)과 다를 때만('' = all) */
+const diagQ = (): Record<string, string> => (L.view === "diag" ? { g: L.gate, t: L.stage, w: L.work } : {});
+let yDef = "";
+const qOf = (withV = false): Record<string, string | number> => ({ y: L.year === yDef ? "" : L.year || "all", c: L.center, sc: L.school, q: L.q.trim(), ...diagQ(), k: L.cls, f: L.chip, done: L.withDone ? 1 : 0, ...(withV ? { v: L.v } : {}) });
 function applyQ(app: App, q: Record<string, string>): void {
+  yDef = L.data ? defaultYear(app, L.data.rows) : "";
   if (!Object.keys(q).length || !qChanged("admission", q)) return;
-  Object.assign(L, { year: q.y ?? "", center: q.c ?? "", school: q.sc ?? "", q: q.q ?? "", gate: q.g ?? "", stage: q.t ?? "", cls: q.k ?? "",
-    work: q.w === "manage" || q.w === "record" ? q.w : "" });
+  Object.assign(L, { year: q.y === undefined ? yDef : q.y === "all" ? "" : q.y, center: q.c ?? "", school: q.sc ?? "", q: q.q ?? "", cls: q.k ?? "", chip: q.f ?? "",
+    ...(L.view === "diag" ? { gate: q.g ?? "", stage: q.t ?? "", work: q.w === "manage" || q.w === "record" ? q.w : "" } : {}) });
   if ((q.done === "1") !== L.withDone) { L.withDone = q.done === "1"; L.data = null; void loadList(app); }
 }
 /** [← 목록으로] = 지금 켜진 입시 메뉴의 목록(학생 한 명은 연 메뉴가 켜진 채 열린다) */
@@ -148,79 +171,197 @@ function side(app: App, sel: string): TemplateResult {
     </nav>`;
 }
 
-/** 조건 줄(입시 목록) */
-function cond(app: App): TemplateResult {
+/** 왼쪽 위 칸(네 메뉴 같은 자리, 뼈대 확정 2절 · 설계 8-2): 입시 학년도(값 하나 — 넷이 같이 바뀜) · 끝낸 학생도 보기 · [+ 학생 등록] 창 */
+/** 입시 학년도 고르기(왼쪽 위 칸 · 좁은 화면은 조건 줄 맨 앞). 불러오는 동안 숫자 자리는 '…'(검수 Rv162 ⑥). 고른 값은 사람마다 기억(⑤) */
+function yearSel(app: App): TemplateResult {
   const ys = L.data?.years ?? [];
-  const cens = myCenters(app, "admission");
+  const n = (v: number) => (L.data ? v : "…");
+  return html`<select class="sel" aria-label="입시 학년도" .value=${L.year} @change=${(e: Event) => { L.year = (e.target as HTMLSelectElement).value; saveYear(app, L.year); yDef = L.year; markQ("admission", qOf(true)); app.redraw(); }}>
+        <option value="" ?selected=${!L.year}>${L.withDone ? "전체 학년도" : "관리 중 전체"} ${n(new Set((L.data?.rows ?? []).map((r) => r.student_id)).size)}</option>
+        ${ys.map((y) => html`<option value=${String(y.school_year)} ?selected=${L.year === String(y.school_year)}>${y.school_year}학년도 입시 ${n(L.withDone ? y.all : y.active)}</option>`)}
+        ${!L.data && L.year ? html`<option value=${L.year} selected>${L.year}학년도 입시 …</option>` : nothing}
+      </select>`;
+}
+/** 좁은 화면(767px 이하)에서는 왼쪽 칸이 접히므로 학년도를 조건 줄 요약 앞에 둔다(검수 Rv162 ③) */
+const narrowMq = typeof matchMedia === "function" ? matchMedia("(max-width:767px)") : null;
+let narrowApp: App | null = null;
+narrowMq?.addEventListener("change", () => narrowApp?.redraw());
+function navTop(app: App): TemplateResult {
   const fo = isFo(app.ws);
-  const set = (k: "year" | "center" | "gate" | "stage" | "school" | "cls" | "work") => (e: Event) => { (L as Record<string, unknown>)[k] = (e.target as HTMLSelectElement).value; markQ("admission", qOf()); app.redraw(); };
-  // 구분 거름(작업공간 A 옛 전체 목록만 — 일 기준 목록은 이미 그 일의 학생만). 숫자 = 지금 학년도·센터 조건의 학생 수
+  return html`<label class="adm-yr"><span class="adm-yl">입시 학년도 <small>입시 네 메뉴에 같이 적용</small></span>
+      ${yearSel(app)}</label>
+    <label class="chk adm-done"><input type="checkbox" .checked=${L.withDone}
+      @change=${(e: Event) => { L.withDone = (e.target as HTMLInputElement).checked; L.data = null; markQ("admission", qOf(true)); void loadList(app); }}>끝낸 학생도 보기</label>
+    ${can(app, "students", "editor") && studentReg.open ? html`<button class="btn wide" @click=${() => studentReg.open?.(app, { sci: true, work: fo ? "manage" : addWork(), year: L.year,
+      done: () => { L.data = null; void loadList(app); } })}>+ 학생 등록</button>` : nothing}`;
+}
+
+/** 조건 줄(머리 3줄째): 그 목록의 거름 2~3칸 + '거름 더 보기'(나머지 칸 — 접혀 있어도 고른 값은 걸리고 단추에 개수가 보임). 학년도·끝낸 학생은 왼쪽 위 칸 */
+function cond(app: App): TemplateResult {
+  const cens = myCenters(app, "admission");
+  const fo = isFo(app.ws), diag = L.view === "diag";
+  const set = (k: "center" | "gate" | "stage" | "school" | "cls" | "work") => (e: Event) => { (L as Record<string, unknown>)[k] = (e.target as HTMLSelectElement).value; markQ("admission", qOf(true)); app.redraw(); };
+  // 구분 거름(작업공간 A 생기부 목록만 — 다른 목록은 이미 입시 관리 학생만). 숫자 = 지금 학년도·센터 조건의 학생 수
   const wk = (L.data?.rows ?? []).filter((r) => (!L.year || String(r.school_year) === L.year) && (!L.center || String(r.center_id ?? "") === L.center));
   const wn = (m: boolean) => new Set(wk.filter((r) => isManage(r) === m).map((r) => r.student_id)).size;
-  const sum = [L.year ? `입시 ${L.year}학년도` : L.withDone ? "전체 학년도" : "관리 중 전체", cens.find((c) => String(c.id) === L.center)?.name ?? "", L.school === "-" ? "지원학교 미정" : L.school,
-    L.q.trim() ? `검색: ${L.q.trim()}` : "", L.gate === "none" ? "진단 전" : L.gate === "nofile" ? "생기부 없음" : L.gate ? "내신 관문 거름" : "", L.stage ? "반영 학기 거름" : "", L.cls ? (L.cls === "-" ? "학급 미정" : L.cls) : "",
-    !fo && page0 === "record" && L.work ? WORK_KO[L.work] : ""].filter(Boolean).join(" · ");
-  return condBar(app, { summary: sum, body: html`
-      ${cf(html`<select class="sel" aria-label="입시 학년도" .value=${L.year} @change=${set("year")}>
-        <option value="" ?selected=${!L.year}>${L.withDone ? "전체" : "관리 중 전체"} ${new Set((L.data?.rows ?? []).map((r) => r.student_id)).size}</option>
-        ${ys.map((y) => html`<option value=${String(y.school_year)} ?selected=${L.year === String(y.school_year)}>입시 ${y.school_year}학년도 ${L.withDone ? y.all : y.active}</option>`)}
-      </select>`)}
-      ${centersOf(app).length > 1 && !fo ? cf(html`<select class="sel" aria-label="센터" .value=${L.center} @change=${set("center")}>
-          <option value="">${cens.length === centersOf(app).length ? "전체 센터" : "내 담당 센터 전체"}</option>
-          ${cens.map((c) => html`<option value=${String(c.id)}>${c.name}</option>`)}</select>`) : nothing}
-      ${cf(html`<select class="sel" aria-label="지원학교" .value=${L.school} @change=${set("school")}>
-        <option value="">지원학교 전체${L.view === "sci" && !fo ? ` (${KIND_KO[L.kind]})` : ""}</option>
-        ${[...new Set([...(L.data?.schools ?? []), ...(L.data?.rows ?? []).map(schoolFor).filter(Boolean)])].map((s) => html`<option value=${s}>${s}</option>`)}
-        <option value="-">미정</option></select>`)}
-      ${cf(html`<input class="sel" type="search" placeholder="학생 이름·학교 검색" aria-label="학생 검색" .value=${L.q} @input=${(e: Event) => { L.q = (e.target as HTMLInputElement).value; markQ("admission", qOf()); app.redraw(); }}>`)}
-      ${!fo && page0 === "record" ? cf(html`<select class="sel" aria-label="학생 구분" title="입시 관리 = 생기부 + 자소서·면접·합불·링크 / 생기부 분석만 = 생기부 진단만" .value=${L.work} @change=${set("work")}>
-        <option value="" ?selected=${!L.work}>구분 전체</option>
-        <option value="manage" ?selected=${L.work === "manage"}>${WORK_KO.manage} ${wn(true)}</option>
-        <option value="record" ?selected=${L.work === "record"}>${WORK_KO.record} ${wn(false)}</option></select>`) : nothing}
-      ${fo ? cf(html`<select class="sel" aria-label="학급" .value=${L.cls} @change=${set("cls")}>
-        <option value="">학급 전체</option>${CLASSES.map((c) => html`<option value=${c}>${c}</option>`)}<option value="-">학급 미정</option></select>`) : nothing}
-      ${fo ? cf(html`<select class="sel" aria-label="진단 상태" .value=${L.gate} @change=${set("gate")}>
-        <option value="">진단 상태 전체</option><option value="none">진단 전</option></select>`) : nothing}
-      ${fo ? nothing : cf(html`<select class="sel" aria-label="내신 관문" .value=${L.gate} @change=${set("gate")}>
-        <option value="">내신 관문 전체</option><option value="pass">통과</option><option value="warn">주의</option><option value="fail">위기</option><option value="none">진단 전</option><option value="nofile">생기부 없음</option></select>`)}
-      ${fo ? nothing : cf(html`<select class="sel" aria-label="반영 학기" .value=${L.stage} @change=${set("stage")}>
-        <option value="">반영 학기 전체</option><option value="A">1-2까지</option><option value="B">2-1까지</option><option value="C">2-2까지</option><option value="ALL">3-1까지</option><option value="none">진단 전</option><option value="nofile">생기부 없음</option></select>`)}
-      ${cf(html`<label class="chk"><input type="checkbox" .checked=${L.withDone}
-        @change=${(e: Event) => { L.withDone = (e.target as HTMLInputElement).checked; L.data = null; markQ("admission", qOf()); void loadList(app); }}>끝낸(지난 학년도) 학생도 보기</label>`)}
-      ${narrowed() ? cf(html`<button class="btn" @click=${() => { Object.assign(L, { gate: "", stage: "", school: "", q: "", cls: "", work: "" }); markQ("admission", qOf()); app.redraw(); }}>거르기 풀기</button>`) : nothing}` });
+  const sum = [cens.find((c) => String(c.id) === L.center)?.name ?? "", L.school === "-" ? "지원학교 미정" : L.school,
+    L.q.trim() ? `검색: ${L.q.trim()}` : "", !diag ? "" : L.gate === "none" ? "진단 전" : L.gate === "nofile" ? "생기부 없음" : L.gate ? "내신 관문 거름" : "", diag && L.stage ? "반영 학기 거름" : "", L.cls ? (L.cls === "-" ? "학급 미정" : L.cls) : "",
+    !fo && diag && L.work ? WORK_KO[L.work] : ""].filter(Boolean).join(" · ");
+  const search = cf(html`<input class="sel" type="search" placeholder="학생 이름·학교 검색" aria-label="학생 검색" .value=${L.q} @input=${(e: Event) => { L.q = (e.target as HTMLInputElement).value; markQ("admission", qOf(true)); app.redraw(); }}>`);
+  const center = centersOf(app).length > 1 && !fo ? cf(html`<select class="sel" aria-label="센터" .value=${L.center} @change=${set("center")}>
+      <option value="">${cens.length === centersOf(app).length ? "전체 센터" : "내 담당 센터 전체"}</option>
+      ${cens.map((c) => html`<option value=${String(c.id)}>${c.name}</option>`)}</select>`) : nothing;
+  const school = cf(html`<select class="sel" aria-label="지원학교" .value=${L.school} @change=${set("school")}>
+      <option value="">지원학교 전체${L.view === "sci" && !fo ? ` (${KIND_KO[L.kind]})` : ""}</option>
+      ${[...new Set([...(L.data?.schools ?? []), ...(L.data?.rows ?? []).map(schoolFor).filter(Boolean)])].map((s) => html`<option value=${s}>${s}</option>`)}
+      <option value="-">미정</option></select>`);
+  const stage = cf(html`<select class="sel" aria-label="반영 학기" .value=${L.stage} @change=${set("stage")}>
+      <option value="">반영 학기 전체</option><option value="A">1-2까지</option><option value="B">2-1까지</option><option value="C">2-2까지</option><option value="ALL">3-1까지</option><option value="none">진단 전</option><option value="nofile">생기부 없음</option></select>`);
+  const cls = cf(html`<select class="sel" aria-label="학급" .value=${L.cls} @change=${set("cls")}>
+      <option value="">학급 전체</option>${CLASSES.map((c) => html`<option value=${c}>${c}</option>`)}<option value="-">학급 미정</option></select>`);
+  // 거름 더 보기(작업공간 A 생기부 목록): 지원학교 · 구분 · 내신 관문(설계 2-2 '한 단계 뒤')
+  const more: [boolean, TemplateResult][] = !fo && diag ? [
+    [!!L.school, school],
+    [!!L.work, cf(html`<select class="sel" aria-label="학생 구분" title="입시 관리 = 생기부 + 자소서·면접·합불·링크 / 생기부 분석만 = 생기부 진단만" .value=${L.work} @change=${set("work")}>
+      <option value="" ?selected=${!L.work}>구분 전체</option>
+      <option value="manage" ?selected=${L.work === "manage"}>${WORK_KO.manage} ${wn(true)}</option>
+      <option value="record" ?selected=${L.work === "record"}>${WORK_KO.record} ${wn(false)}</option></select>`)],
+    [!!L.gate, cf(html`<select class="sel" aria-label="내신 관문" .value=${L.gate} @change=${set("gate")}>
+      <option value="">내신 관문 전체</option><option value="pass">통과</option><option value="warn">주의</option><option value="fail">위기</option><option value="none">진단 전</option><option value="nofile">생기부 없음</option></select>`)],
+  ] : [];
+  const on = more.filter(([a]) => a).length;
+  // 작업공간 B 생기부 목록: 진단 상태(홈 '진단 전 입시 학생'에서 오면 ?g=none 으로 걸린 채) — 작업공간 A 는 '거름 더 보기'의 내신 관문 칸
+  const foWait = fo && diag ? cf(html`<select class="sel" aria-label="진단 상태" .value=${L.gate} @change=${set("gate")}>
+      <option value="">진단 상태 전체</option><option value="none">진단 전</option></select>`) : nothing;
+  // 거르기가 하나라도 걸리면 [거르기 풀기](두 작업공간 같은 부품). 학년도·끝낸 학생(왼쪽 위 칸)은 그대로
+  const clear = narrowed() ? html`<button class="btn" @click=${() => { Object.assign(L, { gate: "", stage: "", school: "", q: "", cls: "", work: "", center: "", chip: "" }); markQ("admission", qOf(true)); app.redraw(); }}>거르기 풀기</button>` : nothing;
+  narrowApp = app;
+  return condBar(app, { summary: sum, lead: narrowMq?.matches ? cf(yearSel(app)) : undefined, body: html`
+    ${search}${fo ? cls : center}${!fo && diag ? stage : school}${foWait}
+    ${more.length ? html`<button class="btn adm-more" aria-expanded=${L.more ? "true" : "false"} @click=${() => { L.more = !L.more; app.redraw(); }}>${L.more ? "거름 접기" : "거름 더 보기"}${on ? html` <b>${on}</b>` : nothing}</button>
+      ${L.more ? more.map(([, t]) => t) : nothing}` : nothing}${clear}` });
 }
-/** 학년도·센터 밖의 거르기(검색·지원학교·학급·구분·내신 관문·반영 학기)가 하나라도 걸렸나 — 걸렸으면 조건 줄에 [거르기 풀기] */
-const narrowed = () => !!(L.gate || L.stage || L.school || L.q.trim() || L.cls || L.work);
+/** 학년도 밖의 거르기(검색·센터·지원학교·학급·구분·내신 관문·반영 학기·빠른 거름 칩)가 하나라도 걸렸나 */
+const narrowed = () => !!((L.view === "diag" && (L.gate || L.stage || L.work)) || L.school || L.q.trim() || L.cls || L.center || L.chip);
 
-type Kpi = (k: string, v: number, s?: string) => TemplateResult;
-/** 학교 구분 고르기(합격·링크 보기). 영재학교가 먼저(시험이 먼저 — 떨어지면 과학고에 지원, 원장님 12-08). 지금 보는 구분이 늘 보인다 */
+/** 학교 구분 고르기(합격·링크). 영재학교가 먼저(시험이 먼저 — 떨어지면 과학고에 지원, 원장님 12-08). 지금 보는 구분이 늘 보인다 */
 function kindSeg(app: App): TemplateResult {
   return html`<div class="kindbar"><span class="note">학교 구분</span><div class="seg" role="tablist" aria-label="학교 구분">${(["gifted", "sci"] as const).map((k) =>
     html`<button role="tab" aria-selected=${L.kind === k ? "true" : "false"} class=${L.kind === k ? "on" : ""}
-      @click=${() => { L.kind = k; L.school = ""; L.tbl.sort = ""; app.redraw(); }}>${KIND_KO[k]}</button>`)}</div>
+      @click=${() => { L.kind = k; L.school = ""; L.chip = ""; L.tbl.sort = ""; app.redraw(); }}>${KIND_KO[k]}</button>`)}</div>
     <span class="chip info" aria-live="polite">지금 보는 것: ${KIND_KO[L.kind]}</span></div>`;
 }
-/** 합격 현황 숫자. 영재학교·과학고 최종 합격은 따로, 합계는 둘 다 합격한 학생을 한 번만 센다.
- *  영재학교 최종 합격 학생은 과학고에 지원하지 않으므로 과학고 지원·1차·2차 숫자에 넣지 않는다(원장님 12-08) */
-function sciKpis(all: Row[], kpi: Kpi): TemplateResult {
-  const n = (f: (r: Row) => boolean, rows = all) => rows.filter(f).length;
-  const sciRows = all.filter((r) => !giftedPassed(r)), skipped = all.length - sciRows.length;
-  const mine = L.kind === "gifted" ? all.filter((r) => !r.gifted_school) : sciRows.filter((r) => !r.target_school);
-  return html`<div class="kpis k6" aria-label="합격 현황">
-    ${kpi("전체 학생", all.length)}
-    ${kpi("영재학교 최종 합격", n((r) => r.gifted_final === "합"), `1차 합 ${n((r) => r.gifted_1st === "합")} · 2차 합 ${n((r) => r.gifted_2nd === "합")}`)}
-    ${kpi("과학고 최종 합격", n((r) => r.result_final === "합", sciRows), `1차 합 ${n((r) => r.result_1st === "합", sciRows)} · 2차 합 ${n((r) => r.result_2nd === "합", sciRows)}`)}
-    ${kpi("합격 합계", n((r) => r.gifted_final === "합" || r.result_final === "합"), "둘 다 합격해도 한 명")}
-    ${kpi("과학고 지원", sciRows.length, skipped ? `영재 합격 ${skipped}명 뺌` : "")}
-    ${kpi("지원학교 미정", mine.length, KIND_KO[L.kind])}
-  </div>`;
+
+/** 빠른 거름 칩(작업공간 A, 통계 상자 대신 — 같은 셈, 설계 2-2) */
+function chipsOf(rows: Row[]): QChip<Row>[] {
+  if (L.view === "essay") return essayChips();
+  if (L.view === "iq") return iqChips();
+  if (L.view === "sci") {
+    // 영재학교 최종 합격 학생은 과학고에 지원하지 않으므로 과학고 숫자에 넣지 않는다(원장님 12-08). 합계는 둘 다 합격해도 한 명
+    return [
+      { key: "gf", label: "영재학교 최종 합격", test: (r) => r.gifted_final === "합", tone: "ok" },
+      { key: "sf", label: "과학고 최종 합격", test: (r) => !giftedPassed(r) && r.result_final === "합", tone: "ok" },
+      { key: "pf", label: "합격 합계", test: (r) => r.gifted_final === "합" || r.result_final === "합", title: "둘 다 합격해도 한 명" },
+      { key: "sa", label: "과학고 지원", test: (r) => !giftedPassed(r), note: "영재학교 최종 합격 학생은 뺌" },
+      { key: "nd", label: `지원학교 미정(${KIND_KO[L.kind]})`, test: (r) => (L.kind === "gifted" ? !r.gifted_school : !giftedPassed(r) && !r.target_school), tone: "warn" },
+    ];
+  }
+  return [
+    { key: "done", label: "진단 끝", test: (r) => !!r.last },
+    { key: "wait", label: "진단 전", test: waiting, title: "생기부 파일을 올렸는데 아직 진단하지 않은 학생" },
+    { key: "warn", label: "내신 주의", test: (r) => r.last?.gate === "warn", tone: "warn" },
+    { key: "fail", label: "내신 위기", test: (r) => r.last?.gate === "fail", tone: "bad" },
+    ...(rows.some(noFile) ? [{ key: "nofile", label: "생기부 없음", test: noFile, title: "올린 생기부 파일이 없는 학생" }] : []),
+  ];
 }
 
-/** only = 왼쪽 [생기부]·[자소서]·[면접]으로 연 목록의 이름(표 보기 줄 없이 그 보기만) */
+/** 표 칸 다듬기(작업공간 A, 설계 2-2): 학생 칸 = 이름 + 그 아래 학교(따로 둔 학교 칸은 뺌) · 입시 학년도 칸은 학년도를 '전체'로 볼 때만 */
+function lean(cols: Col<Row>[]): Col<Row>[] {
+  return cols.filter((c) => c.key !== "s" && (c.key !== "y" || !L.year)).map((c) => (c.key !== "n" ? c : {
+    ...c, label: "학생", left: true,
+    cell: (r: Row) => html`<div class="adm-stu">${c.cell ? c.cell(r) : c.value(r)}<small>${sch(r.school_name) || "학교 미입력"}</small></div>`,
+  }));
+}
+const stop = (e: Event) => e.stopPropagation();
+/** 목록 주소(지금 메뉴) · 그 위 큰 창 주소(?v=종류.학생.번호…) */
+const listHref = (app: App) => href(app.ws, isAdmMenu(app.route.menu) ? app.route.menu : "record");
+const dlgHref = (app: App, ...v: (string | number)[]) => withQ(listHref(app), { ...qOf(), v: v.join(".") });
+const openA = (e: Event) => { stop(e); markOpen(); };
+
+/** 생기부 진단 표 칸(작업공간 A, 설계 2-2 의 7칸): 학생 · 센터 · 반영 학기 · 점수(목표) · 내신 관문 · 진단일 · 진단 결과표(진단 전이면 [생기부 올리기]) */
+function diagCols(app: App, target: number): Col<Row>[] {
+  const ed = can(app, "admission", "editor");
+  return [
+    { key: "n", label: "학생", left: true, value: (r) => label(r), cell: (r) => html`<b>${label(r)}</b>${isManage(r) ? nothing : html` <span class="chip" title="자소서·면접·합불·학생 링크는 하지 않음">${WORK_KO.record}</span>`}${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing} ${jobChip(r)}` },
+    { key: "c", label: "센터", value: (r) => cn(app, r.center_id) },
+    { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
+    { key: "t", label: "반영 학기", value: (r) => (r.last ? ({ A: 1, B: 2, C: 3, ALL: 4 })[r.last.stage] : null), cell: (r) => (r.last ? html`<span class="chip">${TERM_UP[r.last.stage]}</span>` : html`<span class="note">-</span>`) },
+    { key: "p", label: `점수 (목표 ${target})`, num: true, value: (r) => r.last?.total ?? null,
+      cell: (r) => (r.last?.total != null ? html`<b style=${r.last.total >= target ? "color:var(--ok)" : ""}>${r.last.total}</b>` : html`<span class="note">-</span>`) },
+    { key: "g", label: "내신 관문", value: (r) => (r.last?.gate ? ({ fail: 0, warn: 1, pass: 2 })[r.last.gate] : null),
+      cell: (r) => (r.last?.gate ? html`<span class=${GATE_CLS[r.last.gate]}>${GATE_KO[r.last.gate]}</span>` : r.last || r.files ? html`<span class="chip">진단 전</span>` : html`<span class="chip" title="올린 생기부 파일이 없습니다">생기부 없음</span>`) },
+    { key: "d", label: "진단일", value: (r) => r.last?.created_at ?? null, cell: (r) => (r.last ? nw(ymd(r.last.created_at)) : html`<span class="note">미진단</span>`) },
+    { key: "r", label: "진단 결과표", value: () => "", cell: (r) => html`<span class="adm-rb">
+      ${r.last ? html`<a class="btn sm" href=${dlgHref(app, "r", r.student_id, r.last.id, "parent")} @click=${openA}>학부모용</a>
+        <a class="btn sm" href=${dlgHref(app, "r", r.student_id, r.last.id, "teacher")} @click=${openA}>교사용</a>`
+        : ed && r.track_status === "active" ? actNoDiag(app, r) : nothing}
+      ${r.files ? html`<a class="btn sm" href=${dlgHref(app, "f", r.student_id)} @click=${openA}>생기부 보기</a>` : html`<span class="note">원본 없음</span>`}</span>` },
+  ];
+}
+
+/** 진단이 없는 줄의 단추(검수 Rv162 ②): 올린 파일이 있으면 주된 단추 = [진단하기](그 파일로 바로 — 진단은 관리자만, AI 요금) + 보조 [다시 올리기].
+ *  올린 파일이 없을 때만 [생기부 올리기] */
+function actNoDiag(app: App, r: Row): TemplateResult {
+  const ai = !!L.data?.ai, why = ai ? "" : "AI 키가 없어 쓸 수 없습니다";
+  const up = (t: string, cls: string) => html`<button class=${cls} ?disabled=${!ai} title=${why} @click=${(e: Event) => { stop(e); openUploadDialog(app, r.student_id, label(r)); }}>${t}</button>`;
+  if (!r.files) return up("생기부 올리기", "btn sm pri");
+  return html`${can(app, "admission", "admin") ? html`<button class="btn sm pri" ?disabled=${!ai || !!r.job} title=${why || (r.job ? "진단 중입니다" : "올려 둔 생기부로 바로 진단합니다")}
+    @click=${(e: Event) => { stop(e); void diagLatest(app, r.student_id); }}>진단하기</button>` : nothing}${up("다시 올리기", "btn sm")}`;
+}
+
+/** 목록 위 큰 창(주소 ?v=): r = 진단 결과표(학생·진단·종류) · b = 점수 근거(학생·진단) · f = 생기부 보기(학생) · e = 자소서 보기(학생·등록 번호).
+ *  앞·뒤 학생 = 표의 지금 차례(칩·거름·정렬 그대로) 가운데 그 창을 열 수 있는 학생 */
+function listDialog(app: App, order: Row[]): TemplateResult | typeof nothing {
+  if (!L.v) return nothing;
+  const [k, sid = "", a = "", b = ""] = L.v.split(".");
+  const close = () => closeTo(withQ(listHref(app), qOf()));
+  const near = (ok: (r: Row) => boolean, to: (r: Row) => string) => {
+    const xs = order.filter(ok), i = xs.findIndex((r) => r.student_id === sid);
+    return i < 0 ? undefined : { prev: xs[i - 1] ? to(xs[i - 1]) : undefined, next: xs[i + 1] ? to(xs[i + 1]) : undefined, pos: `${i + 1} / ${xs.length}` };
+  };
+  const edit = admHref(app.ws, sid);
+  if (L.view === "diag" && (k === "r" || k === "b") && sid) {
+    const mode = k === "r" ? (b || "parent") : "basis";
+    const nav = near((r) => !!r.last, (r) => dlgHref(app, k, r.student_id, r.last!.id, ...(k === "r" ? [mode] : [])));
+    if (k === "b") {
+      const row = order.find((r) => r.student_id === sid);
+      const tabs = html`<div class="dg-tabs" role="tablist" aria-label="진단 결과표 종류">${(["parent", "teacher", ...(can(app, "admission", "admin") ? ["admin"] : [])] as const).map((m) =>
+        html`<a role="tab" aria-selected="false" href=${dlgHref(app, "r", sid, a || row?.last?.id || 0, m)} @click=${(e: Event) => { e.preventDefault(); location.replace(dlgHref(app, "r", sid, a || row?.last?.id || 0, m)); }}>${({ parent: "학부모용", teacher: "교사용", admin: "관리자용" })[m]}</a>`)}
+        <a role="tab" aria-selected="true" class="on">점수 근거</a></div>`;
+      return bigView({ label: "점수 근거", title: html`${row ? label(row) : ""} 점수 근거`, close, nav, tabs,
+        actions: html`<a class="btn sm" href=${admHref(app.ws, sid, "basis")}>고치러 가기</a>`,
+        body: basisBody(app, sid, Number(a) || 0, (v) => location.replace(dlgHref(app, "b", sid, v))) });
+    }
+    const p = reportDialog(app, a, mode, { modeHref: (m) => dlgHref(app, "r", sid, a, m), basisHref: dlgHref(app, "b", sid, a), editHref: edit });
+    return bigView({ label: "진단 결과표", close, nav, ...p });
+  }
+  if (L.view === "diag" && k === "f" && sid) {
+    const nav = near((r) => r.files > 0, (r) => dlgHref(app, "f", r.student_id));
+    return bigView({ label: "생기부 보기", close, nav, ...recordDialog(app, sid, edit) });
+  }
+  if (L.view === "essay" && k === "e" && sid && /^[1-9]\d*$/.test(a)) {
+    const nav = near(() => true, (r) => dlgHref(app, "e", r.student_id, r.track_id));
+    return bigView({ label: "자소서 보기", close, nav, ...essayDialog(app, sid, Number(a), admHref(app.ws, sid, "essay", a), (() => { const r = order.find((x) => x.student_id === sid); return r ? label(r) : ""; })()) });
+  }
+  return nothing;
+}
+
+/** only = 왼쪽에서 연 목록의 이름(제목) */
 function listMain(app: App, only = ""): TemplateResult {
-  if (L.err) return html`${head({ title: only || "생기부 진단" })}<div class="content"><div class="card"><div class="empty">${L.err}</div></div></div>`;
-  if (!L.data) return html`<div class="loading">불러오는 중…</div>`;
-  const all = base(), done = all.filter((r) => r.last), list = filtered(), target = L.data.target;
+  if (L.err) return html`${head({ title: only || "생기부 진단" })}<div class="content"><div class="card"><div class="empty" role="alert">${L.err}
+    <div style="margin-top:12px"><button class="btn pri" @click=${() => { L.err = ""; void loadList(app); app.redraw(); }}>다시 시도</button></div></div></div></div>`;
+  if (!L.data) return html`<div class="loading" role="status" aria-live="polite">불러오는 중…</div>`;
+  const all = base(), list = filtered(), target = L.data.target;
   const kpi = (k: string, v: number, s = "") => html`<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div>${s ? html`<div class="s">${s}</div>` : nothing}</div>`;
   const sci = L.view === "sci", es = L.view === "essay", iq = L.view === "iq";
   // 자소서·예상질문 칸: 열쇠(작업공간·끝낸 학생 보기·불러온 횟수)가 바뀌면 앞 요청을 기다리지 않고 바로 부른다(열쇠는 부를 때 적음 — 같은 열쇠는 두 번 부르지 않음)
@@ -229,46 +370,30 @@ function listMain(app: App, only = ""): TemplateResult {
   // 작업공간 B(외고·국제고, 7단계): 칸·숫자·안내가 다르다(foreign_list.ts·foreign_pass.ts). [면접] 보기는 공통과제 상태도 받는다
   const fo = isFo(app.ws);
   if (fo && iq && (AL.ws !== app.ws || AL.seen !== Q.loads || (!AL.data && !AL.loading)) && !AL.err) { AL.seen = Q.loads; void loadAsgList(app); }
-  const cols: Col<Row>[] = iq ? (fo ? foIqCols(app) : iqCols(app)) : es ? essayCols(app) : sci ? (fo ? foSciCols(app) : sciCols(app)) : fo ? foDiagCols(all) : [
-    { key: "c", label: "센터", value: (r) => cn(app, r.center_id) },
-    { key: "n", label: "학생 이름", value: (r) => label(r), cell: (r) => html`<b>${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing} ${jobChip(r)}` },
-    // 줄마다 학생 구분(입시 관리 / 생기부 분석만, 0025) — 옛 전체 목록에서만(일 기준 목록은 모두 같은 구분)
-    ...(page0 !== "record" ? [] : [{ key: "w", label: "구분", value: (r: Row) => (isManage(r) ? 0 : 1), cell: (r: Row) => workChip(r) }]),
-    { key: "s", label: "학교", value: (r) => sch(r.school_name) },
-    { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
-    { key: "t", label: "반영 학기", value: (r) => (r.last ? ({ A: 1, B: 2, C: 3, ALL: 4 })[r.last.stage] : null), cell: (r) => (r.last ? html`<span class="chip">${TERM_UP[r.last.stage]}</span>` : html`<span class="note">-</span>`) },
-    { key: "p", label: "점수", num: true, value: (r) => r.last?.total ?? null,
-      cell: (r) => (r.last?.total != null ? html`<b style=${r.last.total >= target ? "color:var(--ok)" : ""}>${r.last.total}</b>` : html`<span class="note">-</span>`) },
-    { key: "g", label: "내신 관문", value: (r) => (r.last?.gate ? ({ fail: 0, warn: 1, pass: 2 })[r.last.gate] : null),
-      cell: (r) => (r.last?.gate ? html`<span class=${GATE_CLS[r.last.gate]}>${GATE_KO[r.last.gate]}</span>` : r.last || r.files ? html`<span class="chip">진단 전</span>` : html`<span class="chip" title="올린 생기부 파일이 없습니다">생기부 없음</span>`) },
-    { key: "d", label: "진단일", value: (r) => r.last?.created_at ?? null, cell: (r) => (r.last ? nw(ymd(r.last.created_at)) : html`<span class="note">미진단</span>`) },
-  ];
-  const what = L.year ? `입시 ${L.year}학년도` : L.withDone ? "전체 학년도(끝낸 학생 포함)" : "관리 중 전체";
-  return html`${head({ title: only, chips: html`<span class="chip info">${what}</span><span class="chip">${list.length}명</span>`, cond: cond(app),
-    // 합격·링크 보기: 합불은 고르면 바로 저장 — 머리 오른쪽 공용 저장 표시(화면_기준 4-5)
+  const cols: Col<Row>[] = fo ? (iq ? foIqCols(app) : es ? essayCols(app) : sci ? foSciCols(app) : foDiagCols(all))
+    : lean(iq ? iqCols(app) : es ? essayCols(app, (r) => dlgHref(app, "e", r.student_id, r.track_id)) : sci ? sciCols(app) : diagCols(app, target));
+  const chips = fo ? [] : chipsOf(list);
+  const shown = byChip(sci || es || iq ? [...list].sort((a, b) => Number(a.is_reference) - Number(b.is_reference)) : list, chips, L.chip);
+  const setChip = (k: string) => { L.chip = k; markQ("admission", qOf(true)); app.redraw(); };
+  const loadErr = (msg: string, retry: () => void) => html`<div class="callout al-in" role="alert">${msg} <button class="btn sm" @click=${retry}>다시 시도</button></div>`;
+  return html`${head({ title: only, chips: html`<span class="chip">${shown.length}명</span>`, cond: cond(app),
+    // 합격·링크: 합불은 고르면 바로 저장 — 머리 오른쪽 공용 저장 표시(화면_기준 4-5)
     save: sci ? passSave() : undefined,
-    // 새 학생 여러 명을 한 번에(학생 › 학생 등록 › 여러 명, 입시 등록까지 함께 — 원본 생기부분석 '학생 등록(여러 명)')
     // 작업공간 B: 공통면접질문 보기(입력 권한 이상, 54번 E-11)
-    actions: html`${fo && can(app, "admission", "editor") ? html`<button class="btn" @click=${() => ciqViewDialog()}>공통면접질문</button>` : nothing}
-      ${can(app, "students", "editor") ? html`<a class="btn" href=${fo ? href(app.ws, "students", "new", "many") : withQ(href(app.ws, "students", "new", "many"), { w: addWork() })}>학생 여러 명 등록</a>` : nothing}` })}
+    actions: fo && can(app, "admission", "editor") ? html`<button class="btn" @click=${() => ciqViewDialog()}>공통면접질문</button>` : undefined })}
     <div class="content">
-      ${fo ? foNote(app, iq, es, sci) : html`<p class="note" style="margin:0 0 4px">영재학교·과학고 입시 관리 학생(학생 › 구분에서 등록한 학생)${iq ? "의 AI 예상 면접 질문 현황입니다. [답변 확인]을 누르면 질문과 학생 답을 봅니다. 만들기·다시 만들기는 학생 한 명 › 면접 탭에서 합니다." : es ? "의 자소서 현황입니다. 줄을 누르면 자소서 편집창이 열립니다." : sci ? "의 합격 결과와 학생 링크입니다. 영재학교·과학고 중 고른 쪽의 지원학교와 합불이 보입니다. 합불은 고르면 바로 저장됩니다." : html`의 생기부 진단 현황입니다. 점수가 목표(${target}점) 이상이면 초록색입니다.`}
-        새 학생은 <a href=${href(app.ws, "students")}>학생</a> › 학생 한 명 › 구분에서 '영재학교·과학고'로 등록합니다(막 만든 학생이 학생 첫 목록에 없으면 학생 화면 조건 줄의 검색 칸에 이름을 넣어 찾습니다).</p>`}
-
+      ${fo ? foNote(app, iq, es, sci) : nothing}
       ${sci && !fo ? kindSeg(app) : nothing}
       ${fo ? classLine(all) : nothing}
-      ${fo ? (iq ? iqKpis(all, kpi) : es ? essayKpis(all, kpi) : sci ? foPassKpis(all, kpi) : foDiagKpis(all, kpi)) : iq ? iqKpis(all, kpi) : es ? essayKpis(all, kpi) : sci ? sciKpis(all, kpi) : html`<div class="kpis k5" aria-label="진단 현황">
-        ${kpi("전체 학생", all.length)}${kpi("진단 완료", done.length)}${kpi("진단 전", all.filter(waiting).length, all.some(noFile) ? `생기부 없음 ${all.filter(noFile).length}명 따로` : "")}
-        ${kpi("내신 위기", done.filter((r) => r.last!.gate === "fail").length)}${kpi("내신 주의", done.filter((r) => r.last!.gate === "warn").length)}
-      </div>`}
+      ${fo ? (iq ? iqKpis(all, kpi) : es ? essayKpis(all, kpi) : sci ? foPassKpis(all, kpi) : foDiagKpis(all, kpi)) : qchips(list, chips, L.chip, setChip)}
       ${all.some((r) => r.job === "queued") ? html`<div class="callout al-in" role="status">'진단 대기' 학생은 창이 닫혀 진단이 다음 단계에서 쉬고 있습니다. 그 학생 화면을 열면 이어집니다.</div>` : nothing}
       ${L.data.ai || es || iq || fo ? nothing : html`<div class="callout al-in" role="status">AI 키가 아직 없어 생기부 업로드·진단을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.</div>`}
-      ${iq && IL.err ? html`<div class="callout al-in" role="status">${IL.err}</div>` : nothing}
+      ${iq && IL.err ? loadErr(IL.err, () => { IL.err = ""; void loadIqList(app, L.withDone); }) : nothing}
       ${fo && iq && AL.err ? html`<div class="callout al-in" role="status">${AL.err}</div>` : nothing}
-      ${es && EL.err ? html`<div class="callout al-in" role="status">${EL.err}</div>` : nothing}
+      ${es && EL.err ? loadErr(EL.err, () => { EL.err = ""; void loadEssayList(app, L.withDone); }) : nothing}
       <div class="card adm-list">
-        ${table(sci || es || iq ? [...list].sort((a, b) => Number(a.is_reference) - Number(b.is_reference)) : list, cols, L.tbl, { redraw: app.redraw, onRow: (r) => (iq ? admGo(app.ws, r.student_id, "interview", String(r.track_id)) : es ? admGo(app.ws, r.student_id, "essay", String(r.track_id)) : void (location.hash = withQ(admHref(app.ws, r.student_id), qOf()))),
-          empty: all.length ? "조건에 맞는 학생이 없습니다." : `입시 관리 학생이 없습니다. 학생 › 학생 한 명 › 구분에서 '${fo ? "외고·국제고" : "영재학교·과학고"}' 입시 관리 대상으로 등록하세요.` })}
+        ${table(shown, cols, L.tbl, { redraw: app.redraw, onRow: (r) => (iq ? admGo(app.ws, r.student_id, "interview", String(r.track_id)) : es ? admGo(app.ws, r.student_id, "essay", String(r.track_id)) : void (location.hash = withQ(admHref(app.ws, r.student_id), qOf()))),
+          empty: all.length ? "조건에 맞는 학생이 없습니다." : `입시 학생이 없습니다. 왼쪽 위 [+ 학생 등록]으로 '${fo ? "외고·국제고" : "영재학교·과학고"}' 입시 학생을 등록하세요.` })}
       </div>
-    </div>`;
+    </div>${fo ? nothing : listDialog(app, sortRows(shown, cols, L.tbl))}`;
 }

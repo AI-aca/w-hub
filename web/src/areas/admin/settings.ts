@@ -62,7 +62,9 @@ async function upload(app: App, ws: string, slot: Slot, files: File[]): Promise<
     const r = await shrink(files[0], SLOT_INFO[slot].edge);
     await api("brandSave", { ws, slot, data: r.b64 });
     await loadBrand();
-    toast(`${SLOT_INFO[slot].label} 로고를 올렸습니다(${r.w}×${r.h}, ${Math.ceil(r.bytes / 1024)}KB).`, "ok");
+    // 세로가 가로의 2배를 넘으면 머리(높이 고정) 안에서 아주 좁게 보인다 — 올린 것은 두고 알리기만(가로로 긴 그림 권함)
+    const tall = slot !== "icon" && r.h > r.w * 2 ? " 세로로 긴 그림이라 위 띠·출력물 머리에서는 아주 좁게 보입니다. 가로로 긴 그림을 권합니다." : "";
+    toast(`${SLOT_INFO[slot].label} 로고를 올렸습니다(${r.w}×${r.h}, ${Math.ceil(r.bytes / 1024)}KB).${tall}`, "ok");
   } catch (e) { toast(e instanceof Error && !("code" in e) ? e.message : errMsg(e), "bad"); }
   busy.delete(key); app.redraw();
 }

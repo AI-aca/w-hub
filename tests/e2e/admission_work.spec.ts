@@ -118,6 +118,7 @@ test("입시 목록: 등록 안 한 학생은 없음 · 생기부 분석만은 �
   await expect(t).toContainText("가상생기부만");
   await expect(t).not.toContainText("가상내신만");
   await expect(t.locator("tr", { hasText: "가상생기부만" })).toContainText("생기부 분석만");
+  await page.getByRole("button", { name: "거름 더 보기" }).click(); // 구분 거름은 '거름 더 보기' 안(설계 2-2 한 단계 뒤, 항목 117)
   await page.getByRole("combobox", { name: "학생 구분" }).selectOption("record");
   await expect(t).not.toContainText("가상입시관리");
   await page.getByRole("combobox", { name: "학생 구분" }).selectOption("");
@@ -138,9 +139,14 @@ test("입시 목록: 등록 안 한 학생은 없음 · 생기부 분석만은 �
   await expect(table(page)).not.toContainText("가상생기부만");
   await page.goto("/#/weiz/record");
   await expect(table(page)).toContainText("가상생기부만");
-  // [생기부] 목록에서 [학생 여러 명 등록] → 입시 등록을 켜면 '생기부 분석만'이 미리 골라져 있음
-  await page.getByRole("link", { name: "학생 여러 명 등록" }).click();
-  await page.getByLabel("영재학교·과학고 입시 등록까지 함께").check();
+  // [생기부] 목록 왼쪽 위 [+ 학생 등록] 창(한 명 / 여러 명 탭, 항목 117) → 입시 등록이 켜져 있고 '생기부 분석만'이 미리 골라져 있음
+  await page.locator(".side").getByRole("button", { name: "+ 학생 등록" }).click();
+  const reg = page.getByRole("dialog", { name: "학생 등록" });
+  await expect(reg.getByLabel("1번째 줄 이름")).toBeVisible();
+  await expect(reg.getByRole("button", { name: "+ 5줄" }), "한 명 탭은 한 줄").toHaveCount(0);
+  await reg.getByRole("tab", { name: "여러 명" }).click();
+  await expect(reg.getByLabel("3번째 줄 이름")).toBeVisible();
+  await expect(reg.getByLabel("영재학교·과학고 입시 등록까지 함께")).toBeChecked();
   await expect(page.getByRole("combobox", { name: "입시 구분" })).toHaveValue("record");
   await shot(page, "04b_여러명등록_생기부분석만");
 });
@@ -182,6 +188,9 @@ test("3학년 1학기까지 진단: 진단지(학부모용·교사용)에 '남�
   const up = page.getByRole("combobox", { name: "반영 학기" });
   await expect(up.locator("option")).toHaveText(["고르세요", /1학년 2학기까지/, /2학년 1학기까지/, /2학년 2학기까지/, /3학년 1학기까지/]);
   await expect(up).toHaveValue("ALL");
+  // 올리기는 목록·학생 화면 같은 창(항목 117) — 닫고 진단 이력으로
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   const hist = page.getByLabel("진단 이력");
   await expect(hist).toContainText("3-1까지");
   for (const [m, name] of [["parent", "학부모용"], ["teacher", "교사용"]]) {
@@ -259,9 +268,11 @@ test("끈 학생의 자소서·면접 주소 = 안내와 [학생 화면으로]�
   await expect(page.locator(".loading")).toHaveCount(0);
   const t = table(page);
   await expect(t.locator("tr", { hasText: "가상내신관리" })).toContainText("생기부 없음");
-  await expect(page.locator(".kpi", { hasText: "진단 전" })).toContainText("생기부 없음 1명 따로");
-  await expect(page.locator(".kpi", { hasText: "진단 전" }).locator(".v")).toHaveText("0");
-  await page.getByRole("combobox", { name: "내신 관문" }).selectOption("nofile");
+  // 통계 상자 대신 숫자 칩(항목 117): 진단 전 0 · 생기부 없음 1(따로)
+  const chips = page.getByRole("group", { name: "빠른 거름" });
+  await expect(chips.getByRole("button", { name: /^진단 전/ })).toHaveText("진단 전0");
+  await expect(chips.getByRole("button", { name: /^생기부 없음/ })).toHaveText("생기부 없음1");
+  await chips.getByRole("button", { name: /^생기부 없음/ }).click();
   await expect(t).toContainText("가상내신관리");
   await expect(t).not.toContainText("가상입시관리");
   await shot(page, "13_진단전_생기부없음");
