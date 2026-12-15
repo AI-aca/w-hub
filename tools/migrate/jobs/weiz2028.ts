@@ -201,10 +201,20 @@ n as (
 select (select jsonb_object_agg(t, v) from n where t in (select x->>'t' from r))
        || jsonb_build_object('rows', (select sum(v) from n where t in (select x->>'t' from r)))`;
 
+/** 넣은 뒤 요약(실행 결과·실행 기록 detail.report 에 남음). 옛 강사 중 계정(email)이 있는데 W-HUB 강사에 이어지지 않은 사람 수만 센다(이름·계정 글자는 넣지 않음).
+ *  staff_email_taken: 그 계정이 이미 다른 강사에 이어져 있어(한 계정은 한 강사에만, 0028) 연결 없이 넣었거나 그렇게 남은 강사
+ *  staff_no_account : 그 계정이 W-HUB 사용자에 없어 연결 없이 넣었거나 그렇게 남은 강사(옛 규칙과 같음) — #168 확인 검수 N3 */
+const report = String.raw`
+with r as (select x from _in, jsonb_array_elements(d->'rows') x where x->>'t' = 'staff' and coalesce(x->>'email', '') <> ''),
+s as (select r.x->>'email' as em, f.id from r join org.staff f on f.workspace_id = 'weiz' and f.name = r.x->>'name' and f.active and f.email is null)
+select jsonb_build_object(
+  'staff_email_taken', (select count(*) from s where exists (select 1 from org.staff o where o.workspace_id = 'weiz' and o.email = s.em and o.id <> s.id)),
+  'staff_no_account', (select count(*) from s where not exists (select 1 from core.users u where u.email = s.em)))`;
+
 const job: Job = {
   id: "weiz2028",
   source: "School Record · weiz2028(2028 영재학교반)",
   target: "class.* · calendar.events · people.students · org.staff",
-  extract, load, checkTarget,
+  extract, load, checkTarget, report,
 };
 export default job;

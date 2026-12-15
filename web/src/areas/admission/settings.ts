@@ -11,7 +11,8 @@ import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
 import { admHref, href } from "../../shared/core/route";
 import { isAdmMenu } from "../../shared/core/admroute";
-import { ask, dtcell, errMsg, leavingPage, toast } from "../../shared/ui/ui";
+import { ask, dtcell, errMsg, toast } from "../../shared/ui/ui";
+import { guardLeave } from "../../shared/ui/dialog";
 import { failHere } from "../../shared/ui/net";
 import { downloadXlsx, type Sheet } from "../../shared/core/xlsx";
 import { type App, can } from "../../shell/app";
@@ -41,25 +42,10 @@ const S = {
 };
 /** 지금 버전을 열어 두고 글을 고쳤는데 저장하지 않음 */
 const dirty = () => !!S.p && S.p.version === S.p.current && S.text !== S.p.content;
-addEventListener("beforeunload", (e) => { if (dirty() && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
-// 위 띠·왼쪽 줄로 다른 화면을 열 때(주소의 ? 앞이 바뀜)도 고친 지시문이 사라지므로 먼저 묻는다 — 공용 창(dialog.ts)이 주소가 바뀔 때 묻는 것과 같은 말·같은 순서:
-//   주소를 되돌려 두고 묻고, [머무르기]면 글이 그대로, [버리고 옮기기]면 그 주소로 간다. 이 듣기는 화면 그리기(main.ts)보다 먼저 걸린다(모듈을 먼저 읽음)
-let asking = false;
+// 다른 화면을 열 때(주소의 ? 앞이 바뀜)·새로 고침·로그아웃: 고친 지시문이 있으면 공용 물음(dialog.ts guardLeave — 창과 같은 말·같은 순서, 기록도 거기서 되돌림)
 const pathOf = (h: string) => h.split("?")[0];
-addEventListener("hashchange", (e) => {
-  const i = e.oldURL.indexOf("#"), old = i < 0 ? "" : e.oldURL.slice(i), now = location.hash;
-  if (!dirty() || pathOf(old) === pathOf(now)) return;
-  e.stopImmediatePropagation();
-  history.replaceState(history.state, "", old || "#");
-  if (asking) return;
-  asking = true;
-  void ask("화면을 옮길까요?", "저장하지 않은 AI 지시문이 있습니다. 옮기면 고친 내용이 없어집니다.", "버리고 옮기기", "머무르기").then((go) => {
-    asking = false;
-    if (!go) return;
-    if (S.p) S.text = S.p.content;
-    location.replace(now);
-  });
-});
+guardLeave({ dirty, leaves: (old, now) => pathOf(old) !== pathOf(now), discard: () => { if (S.p) S.text = S.p.content; },
+  msg: "저장하지 않은 AI 지시문이 있습니다. 옮기면 고친 내용이 없어집니다." });
 
 async function load(app: App): Promise<void> {
   S.loading = true;
@@ -157,7 +143,9 @@ const partOf = (k: string): SetPart => (k.startsWith("essay_") ? "essay" : k.sta
 const myPrompts = () => (S.data?.prompts ?? []).filter((x) => partOf(x.key) === S.part);
 
 export function settingsMain(app: App): TemplateResult {
-  const part: SetPart = isAdmMenu(app.route.menu) ? app.route.menu : "record", title = SET_TITLE[part];
+  const want: SetPart = isAdmMenu(app.route.menu) ? app.route.menu : "record";
+  // 주소가 바뀐 뒤 hashchange 보다 먼저 다른 일이 다시 그려도, 고친 지시문이 있으면 그 갈래를 버리지 않는다(물음은 dialog.ts 가 — #163 확인 검수 N3)
+  const part: SetPart = S.part && S.part !== want && dirty() ? S.part : want, title = SET_TITLE[part];
   if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: `‘${title}’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.`, go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
   if (S.ws !== app.ws) { Object.assign(S, { ws: app.ws, data: null, err: "", p: null, part: "" }); B.split = null; svSet(""); }
   // 다른 갈래로 옮기면 그 갈래의 첫 지시문을 연다(고치던 글이 있으면 옮기기 전에 위 hashchange 가 묻는다)
@@ -278,7 +266,7 @@ function promptCard(app: App): TemplateResult {
         <button class="btn sm" @click=${() => loadPrompt(app, S.key)}>지금 버전 보기</button>
         <button class="btn sm" ?disabled=${S.pBusy} @click=${() => restore(app, p.version)}>이 버전으로 되돌리기</button></div>` : nothing}
       ${!p.current ? html`<div class="callout al-in" role="status" style="margin-top:10px">아직 이 지시문이 없습니다. 없으면 ${p.key === "advice" ? "조언은 건너뜁니다." : p.key === "fo_report" ? "종합 총평만 건너뜁니다." : "생기부 업로드·진단을 시작할 수 없습니다."} 내용을 넣고 저장하면 1번째 버전이 됩니다.</div>` : nothing}
-      <textarea ${grow()} class="adm-ta" aria-label="지시문 내용" style="margin-top:8px;font-size:12px;font-family:inherit" ?readonly=${old} .value=${live(S.text)}
+      <textarea ${grow()} class="adm-ta" aria-label="지시문 내용" style="margin-top:8px;font-size:12px;font-family:inherit" ?readonly=${old || S.pBusy} .value=${live(S.text)}
         @input=${(e: Event) => { S.text = (e.target as HTMLTextAreaElement).value; }}></textarea>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
         <input aria-label="고친 까닭(선택)" placeholder="고친 까닭(선택, 200자)" maxlength="200" style="flex:1;min-width:200px" ?disabled=${old} .value=${live(S.note)} @input=${(e: Event) => { S.note = (e.target as HTMLInputElement).value; }}>
@@ -292,7 +280,7 @@ function promptCard(app: App): TemplateResult {
             <td style="text-align:right">${h.chars.toLocaleString()}</td><td class="note">${h.note}</td>
             <td style="white-space:nowrap">${h.version !== p.version ? html`<button class="btn sm" @click=${async () => { if (!dirty() || await ask("옛 버전 보기", "저장하지 않은 글이 있습니다. 옛 버전을 열면 고친 글은 사라집니다. 계속할까요?")) void loadPrompt(app, S.key, h.version); }}>보기</button>` : html`<span class="note">보는 중</span>`}</td></tr>`)}
         </tbody></table></div>` : nothing}` : S.pErr
-      // 처음 받기가 실패하면 오류 글과 '불러오는 중…'이 함께 남던 것 — 그 자리에 까닭 + [다시 시도](#161)
+      // 처음 받기가 실패하면 그 자리에 까닭 + [다시 시도](#161 — 실패한 지시문을 다시 부름)
       ? html`<div style="margin-top:8px">${failHere(S.pErr, () => void loadPrompt(app, wantKey || S.key))}</div>` : html`<div class="note" style="margin-top:8px">불러오는 중…</div>`}
   </div></div>`;
 }

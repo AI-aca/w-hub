@@ -136,7 +136,8 @@ export default [
         await tx`update calendar.events set ${tx(v)}, ver = ver + 1, updated_at = now() where id = ${eid}`;
       } else {
         const rs = await resendOf(tx, ws, "eventSave", body.client_key, me.email); // 다시 보내기(항목 128): 같은 열쇠면 일정을 또 만들지 않는다
-        if (rs.had) return { ...(await termData(tx, t.id)), again: true };
+        // 처음 것이 그사이 지워졌으면(#168 확인 검수 N4) 새로 만들고 keep 이 열쇠를 새 번호로 덮는다
+        if (rs.had && (await tx`select 1 from calendar.events where id = ${Number(rs.had)} and term_id = ${t.id}`).length) return { ...(await termData(tx, t.id)), again: true };
         const [e] = await tx`insert into calendar.events ${tx({ ...v, workspace_id: ws, course_id: t.course_id, term_id: t.id, created_by: me.email })} returning id::int as id`;
         await rs.keep(e.id as number);
       }
