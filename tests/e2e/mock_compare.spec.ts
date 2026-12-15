@@ -13,7 +13,7 @@ import { type TExam, trendChart, trendRows, trendTable } from "../../web/src/are
 import { parseTool, toolSheets } from "../../web/src/areas/scores/tool";
 import { readXlsx, XLSX_LIMIT } from "../../web/src/shared/core/xlsx_read";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
-import { ser, tableTokens, tokens } from "./mock_tokens";
+import { orgFree, ser, tableTokens, tokens } from "./mock_tokens";
 
 // deno-lint-ignore no-explicit-any
 const O: any = O0;
@@ -64,8 +64,8 @@ for (const seed of SEEDS) {
         for (const [mode, sel] of modes) {
           O.S.avgMode = mode === "default" ? "default" : "custom"; O.S.avgSel = sel; O.S.stu = i;
           const AVS = W.avgList(ex as W.MockExam, k, i, mode as "default" | "pick", sel);
-          const who = { year: ex.year, round: ex.round, title: ex.config.title, name: k.rows[i].name, center: k.rows[i].center };
-          const want = tokens(O.reportHtml(ex, ko, i), true), got = tokens(ser(reportPages(ex as W.MockExam, k, i, AVS, who)));
+          const who = { year: ex.year, round: ex.round, title: ex.config.title, name: k.rows[i].name, center: k.rows[i].center, logo: "LOGO", org: "가상 작업공간" };
+          const want = orgFree(tokens(O.reportHtml(ex, ko, i), true)), got = orgFree(tokens(ser(reportPages(ex as W.MockExam, k, i, AVS, who))));
           expect(got, `씨앗 ${seed} ${n} 학생 ${i} ${mode} 성적표`).toEqual(want);
           O.drawChart({ querySelector: () => ({ parentElement: { clientHeight: 0 } }) }, ko, i, ex);
           const cd = chartData(k, i, AVS);
@@ -133,6 +133,8 @@ for (const seed of SEEDS) {
       let want: J, got: J;
       try { want = O.parseTool(wb, file); } catch (e) { want = { error: String((e as Error).message) }; }
       try { got = parseTool(names.map((nn) => ({ name: nn, rows: nn === inName ? A : RP! })), file); } catch (e) { got = { error: String((e as Error).message) }; }
+      // 일부러 다름: 제목이 없을 때 원본은 기관 이름을 박은 제목, W-HUB 는 비워 두고 서버가 작업공간 이름으로 채움(mockImportCheck)
+      if ((got as { config?: { title?: string } }).config?.title === "" && (want as { config?: { title?: string } }).config) { (want as { config: { title: string } }).config.title = ""; }
       expect(got, `씨앗 ${seed} ${n} 해석`).toEqual(want);
     }
   });

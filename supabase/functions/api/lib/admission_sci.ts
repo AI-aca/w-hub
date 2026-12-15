@@ -41,10 +41,12 @@ export function essayLink(siteBase: string, token: string): string {
 }
 
 /** 배포용 문자 문구(원본 copySmsTemplate 그대로: 센터 이름·안내·설정의 '문자 추가 안내'(비면 생략)·크롬 권장·학생 이름·링크·유출 금지)
- *  foreign = 작업공간 B(외고·국제고): 머리말은 코드에 적지 않고 설정(core.settings, 54번 E-8 ②)에서 받은 글자 head 를 그대로 쓴다(비면 머리말 줄 없음) · 학교 낱말은 '외고·국제고'. */
-export function smsText(center: string, name: string, url: string, notice: string, foreign?: { head: string }): string {
+ *  foreign = 작업공간 B(외고·국제고): 머리말은 코드에 적지 않고 설정(core.settings, 54번 E-8 ②)에서 받은 글자 head 를 그대로 쓴다(비면 머리말 줄 없음) · 학교 낱말은 '외고·국제고'.
+ *  org = 작업공간 A 머리말의 작업공간 이름(화면이 DB 에서 받은 이름을 넘긴다 — 코드에 기관 이름을 적지 않음). 비면 머리말은 [센터] 만. */
+export function smsText(center: string, name: string, url: string, notice: string, foreign?: { head: string }, org = ""): string {
   const n = String(notice ?? "").replace(/\r\n/g, "\n").trim();
-  const head = foreign ? (foreign.head.trim() ? `[${foreign.head.trim()}]\n\n` : "") : `[와이즈만 ${center}]\n\n`;
+  const o = String(org ?? "").trim();
+  const head = foreign ? (foreign.head.trim() ? `[${foreign.head.trim()}]\n\n` : "") : `[${o ? `${o} ` : ""}${center}]\n\n`;
   return `${head}${foreign ? "외고·국제고" : "과학고"} 합격을 위한 개별 관리 링크를 보내드립니다.
 이 링크를 통해 자소서 작성 및 예상질문 답변을 작성해 주세요.
 ${n ? n + "\n" : ""}* 모바일이 아닌 PC나 노트북 환경의 크롬 브라우저를 권장 드립니다.

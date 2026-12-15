@@ -48,9 +48,12 @@ const helpBtn = html`<button class="btn" @click=${helpDialog}>사용법 안내</
 const logBtn = (app: App, s: Sheet | null) => s && can(app, AREA, "editor") ? html`<button class="btn" @click=${() => openMockLog(app, s.exam.id)}>바뀐 내역</button>` : nothing;
 const makeBtn = (app: App) => can(app, AREA, "admin") ? html`<button class="btn pri" @click=${() => createDialog(app)}>+ 새 시험 만들기</button>` : undefined;
 
+/** 새 시험 기본 제목 — 서버 기본값(lib/mock_data.ts defaultTitle)과 같게: 작업공간 이름 + 전국 모의고사, 이름이 비면 '전국 모의고사' */
+const defaultTitle = (app: App): string => { const n = app.me.workspaces.find((w) => w.id === app.ws)?.name?.trim(); return n ? `${n} 전국 모의고사` : "전국 모의고사"; };
 export function mockView(app: App): View {
   if (!can(app, AREA, "viewer")) return { main: html`${head({ title: "모의고사" })}<div class="content"><div class="empty">모의고사를 볼 권한이 없습니다. 원장님께 요청하세요.</div></div>` };
   if (M.ws !== app.ws) { if (M.ws) { clearQueue("작업공간을 바꿔"); clearSetupQueue("작업공간을 바꿔"); } reset(app.ws); qChanged("mock", {}); }
+  M.org = wsName(app);
   if (qChanged("mock", app.route.q)) applyQ(app.route.q);
   if (!M.list && !M.err) { void loadList(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
   const list = M.list ?? [];
@@ -139,7 +142,7 @@ function nav(app: App, tab: string, id: number): TemplateResult {
 function createDialog(app: App): void {
   const list = (M.list ?? []).filter((e) => e.school_year === M.year);
   const prev = [...list].sort((a, b) => b.round - a.round)[0];
-  const f = { year: M.year, round: list.length ? Math.max(...list.map((e) => e.round)) + 1 : 1, title: `${wsName(app)} 전국 모의고사`, copy: false, err: "", busy: false };
+  const f = { year: M.year, round: list.length ? Math.max(...list.map((e) => e.round)) + 1 : 1, title: defaultTitle(app), copy: false, err: "", busy: false };
   openDialog("새 시험 만들기", (close, redraw) => html`<div class="db">
       <div class="frm">
         <label>학년도 <input class="sel" type="number" aria-label="학년도" .value=${String(f.year)} @input=${(e: Event) => { f.year = Number((e.target as HTMLInputElement).value); }}></label>
