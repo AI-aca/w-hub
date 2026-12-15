@@ -1,0 +1,19 @@
+{
+  "expect": "기록(log(tx, …))이 없습니다",
+  "actions": {
+    "aView": "defineAction({ name: \"aView\", run: async ({ tx, me }) => { return tx`select 1`; }"
+  },
+  "tests": {
+    "tests/server/a_test.ts": "await race([\"aView\"], { calls: same(2, () => W(\"aView\")) });"
+  },
+  "map": {
+    "아직없음_기준선": 0,
+    "읽기": [],
+    "저장": {
+      "aView": "있음"
+    },
+    "기록만_남기는_읽기": [
+      "aView"
+    ]
+  }
+}

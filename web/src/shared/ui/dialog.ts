@@ -3,10 +3,11 @@
 // 커서는 창 안에만, 닫으면 연 단추로 커서가 돌아감, 뒤 화면은 안 움직임, 화면(주소의 경로)을 옮기면 닫힘,
 // 좁은 화면(767 이하)은 화면 가득, 움직임은 변수(--dur-*·--ease-*). 창 위에 겹칠 수 있는 것은 확인 창(ask)뿐이다.
 // 알림(toast) 상자는 하나: 창이 열려 있으면 맨 위 창 안으로 옮겨 붙고(창 밖은 비활성이라 거기 두면 읽히지도 눌리지도 않음), 창이 닫히면 본문으로 돌아간다.
+// 기다림·실패 자리(#net, shared/ui/net.ts — 불러오는 띠·8초 안내·실패 띠)도 같은 길(raiseToasts)로 맨 위 창 안에 붙는다(#161 검수 중간 1).
 // 실패 알림은 그 창의 오류 줄에도 적는다(#156 검수 M-1, 확인 검수 M-A). 고친 창이 열린 채 화면을 옮기려 하면 옮기기 전에 묻는다(확인 검수 M-B).
 import { html, nothing, render, type TemplateResult } from "lit-html";
 import { logo } from "../core/brand";
-import { parseRoute } from "../core/route";
+import { parseRoute, replaceHash } from "../core/route";
 
 export type DialogSize = "s" | "m" | "l";
 export interface DialogOpt {
@@ -44,24 +45,47 @@ function sync(): void {
  *  창 안에 있어야 창이 열린 동안에도 화면 읽기 프로그램이 읽고 [알림 닫기]가 눌린다(창 밖은 비활성). 상자는 popover(맨 위 층)라 창 안에서도 화면 기준 자리에 그려진다.
  *  가득 창(좁은 화면)에서는 창 머리 줄(제목·✕) 바로 아래에 뜬다(--toast-top) — 머리 줄·아래 단추 줄을 가리지 않게 */
 export function raiseToasts(): void {
-  const box = typeof document === "undefined" ? null : document.getElementById("toasts");
-  if (!box) return;
+  if (typeof document === "undefined") return;
   const t = top();
   const host = t ? t.d : document.body;
+  // 함께 붙는 상자(#net): 창이 열린 동안만 맨 위 층(popover — 닫힌 popover 는 보이지 않으므로 창이 없으면 속성을 떼고 본문의 보통 자리로). 알림 상자보다 먼저 올려 알림이 위에 오게
+  for (const f of FLOATS) {
+    if (f.el.parentElement !== host) host.appendChild(f.el);
+    if (typeof f.el.showPopover === "function") {
+      if (f.el.matches(":popover-open")) f.el.hidePopover();
+      if (t) { f.el.setAttribute("popover", "manual"); f.el.showPopover(); } else f.el.removeAttribute("popover");
+    }
+    f.placed?.();
+  }
+  const box = document.getElementById("toasts");
+  if (!box) return;
   if (box.parentElement !== host) host.appendChild(box);
   placeToasts();
   if (typeof box.showPopover !== "function") return;
   if (box.matches(":popover-open")) box.hidePopover();
   box.showPopover();
 }
+/** 알림 상자와 같은 규칙으로 맨 위 창 안에 붙을 상자(한 번 등록). placed = 옮긴 뒤 자리를 다시 잴 함수(그 상자의 몫) */
+const FLOATS: { el: HTMLElement; placed?: () => void }[] = [];
+export function floatWithDialogs(el: HTMLElement, placed?: () => void): void {
+  if (!FLOATS.some((f) => f.el === el)) FLOATS.push({ el, placed });
+  raiseToasts();
+}
+/** 지금 맨 위 창(없으면 null) — 함께 붙는 상자가 자리를 잴 때 */
+export const topDialog = (): HTMLDialogElement | null => top()?.d ?? null;
 /** 창이 열려 있을 때 알림 자리를 잰다: 가득 창(좁은 화면)은 머리 줄 바로 아래(--toast-top), 그 밖의 창·옆 창은 아래 단추 줄(.df) 바로 위(--toast-bottom)
- *  — 긴 창에서 실패 알림이 [저장]·[취소]를 덮지 않게(#156 확인 검수 중간 1). 알림이 날 때·창이 열리고 닫힐 때·화면 크기가 바뀔 때 다시 잰다 */
+ *  — 긴 창에서 실패 알림이 [저장]·[취소]를 덮지 않게(#156 확인 검수 중간 1).
+ *  가득 창은 같이 붙은 상자(#net 의 띠·8초 안내)가 보이면 그 아래 — 알림이 실패 띠를 덮지 않게(#161 390 시험). 그 상자의 높이가 바뀌면(net.ts place) 다시 부른다. 알림이 날 때·창이 열리고 닫힐 때·화면 크기가 바뀔 때 다시 잰다 */
 export function placeToasts(): void {
   const box = typeof document === "undefined" ? null : document.getElementById("toasts");
   if (!box) return;
   const t = top();
   const head = t?.d.querySelector(":scope > .dh");
-  if (head) box.style.setProperty("--toast-top", `${Math.round(head.getBoundingClientRect().bottom) + 8}px`); else box.style.removeProperty("--toast-top");
+  if (t && head) {
+    let y = head.getBoundingClientRect().bottom;
+    for (const f of FLOATS) if (f.el.parentElement === t.d) { const r = f.el.getBoundingClientRect(); if (r.height > 0) y = Math.max(y, r.bottom); }
+    box.style.setProperty("--toast-top", `${Math.round(y) + 8}px`);
+  } else box.style.removeProperty("--toast-top");
   const foot = t ? [...t.d.querySelectorAll<HTMLElement>(".df")].find((x) => x.closest("dialog") === t.d && x.getClientRects().length > 0) : undefined;
   if (foot) box.style.setProperty("--toast-bottom", `${Math.max(0, Math.round(innerHeight - foot.getBoundingClientRect().top)) + 8}px`); else box.style.removeProperty("--toast-bottom");
 }
@@ -99,7 +123,8 @@ export async function askLeave(): Promise<boolean> {
 }
 let leaving = false;
 // 기록 칸 번호(history.state.wIdx): 화면을 못 옮기게 되돌릴 때 링크 이동이면 뒤로 한 칸, 뒤로·앞으로 가기면 온 만큼 반대로 — 기록이 꼬이지 않게(#163 확인 검수 N2)
-let cur = 0, reverting = false;
+//   주소를 바꿔 적는 곳은 route.ts replaceHash 로(번호를 지우지 않음 — 검수 L1). 되돌리는 중 표시(reverting)는 되돌아갈 주소이고, 그 주소로 온 이동만 되돌림으로 친다(되돌림이 안 일어나도 표시가 남아 다음 이동을 묻지 않고 넘기지 않게)
+let cur = 0, reverting: string | null = null;
 const idxOf = (): number | undefined => (history.state as { wIdx?: number } | null)?.wIdx;
 const stamp = (i: number) => { history.replaceState({ ...(history.state ?? {}), wIdx: i }, ""); cur = i; };
 if (typeof window !== "undefined") {
@@ -112,14 +137,19 @@ if (typeof window !== "undefined") {
   //   [버리고 옮기기]면 고친 것을 버리고 그 주소로 간다. 새로 고침·탭 닫기는 브라우저 기본 물음(ui.ts 의 beforeunload 가 leaveDirty 를 본다)
   addEventListener("hashchange", (e) => {
     // 되돌린 이동: 화면은 그대로 다시 그린다(main.ts — 그새 다른 화면이 먼저 그려졌어도 원래 화면으로, N3)
-    if (reverting) { reverting = false; cur = idxOf() ?? cur; return; }
+    if (reverting !== null) {
+      const back = location.hash === reverting;
+      reverting = null;
+      if (back) { cur = idxOf() ?? cur; return; }
+    }
     const old = hashOf(e.oldURL), now = location.hash, at = idxOf();
     const shut = closing(old, now), gs = GUARDS.filter((g) => g.dirty() && g.leaves(old, now));
     if (!shut.some((x) => x.dirty()) && !gs.length) { if (at == null) stamp(cur + 1); else cur = at; for (const x of shut.reverse()) x.close(); return; }
     e.stopImmediatePropagation();
-    const r = at == null ? -1 : cur - at; // 되돌리는 걸음: 링크로 새로 쌓인 칸이면 뒤로 한 칸, 뒤로·앞으로 가기면 온 만큼 반대로
-    reverting = true;
-    history.go(r);
+    // 되돌리는 걸음: 링크로 새로 쌓인 칸이면 뒤로 한 칸, 뒤로·앞으로 가기면 온 만큼 반대로, 같은 칸을 바꿔 적었으면(replaceHash) 그 칸의 주소만 되돌림
+    const r = at == null ? -1 : cur - at;
+    if (r === 0) history.replaceState(history.state, "", old);
+    else { reverting = old; history.go(r); }
     if (leaving) return;
     leaving = true;
     void ask("화면을 옮길까요?", gs[0]?.msg ?? DLG_MSG, "버리고 옮기기", "머무르기").then((go) => {
@@ -127,7 +157,7 @@ if (typeof window !== "undefined") {
       if (!go) return;
       for (const g of gs) g.discard();
       for (const x of closing(old, now).reverse()) x.close();
-      if (at == null) location.hash = now; else history.go(-r);
+      if (at == null) location.hash = now; else if (r === 0) replaceHash(now); else history.go(-r);
     });
   });
 }

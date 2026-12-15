@@ -1,11 +1,11 @@
-// 입시 › 학생 한 명 › [생기부 채점] 탭 — 작업공간 B(외고·국제고). 7단계 PR 7-B(54번 E-1·E-2·E-3, D-12, 원본 옛 외고 사이트 점수 근거 카드).
+// 입시 › 학생 한 명 › [생기부 진단] 탭 — 작업공간 B(외고·국제고). 7단계 PR 7-B(54번 E-1·E-2·E-3, D-12, 원본 옛 외고 사이트 점수 근거 카드).
 //   400점 진단·진단 결과표·내신 관문은 없다(작업공간 A 전용). 대신 160점 채점 결과 + 점수 근거 카드 4장(영어 내신 · 출결 감점 · 동점자 순서 · 학폭 특기사항).
 //   보이는 것은 서버가 권한마다 거른다: 관리 = 점수·배점·설명까지, 그 밖(열람·입력) = 근거 문장만(원본 교사 보기).
 //   채점 입력(관리): 영어·국어·사회 4학기(2-1·2-2·3-1·3-2) 성취도 · 미인정 결석·지각·조퇴·결과 · 학폭 특기사항 · 메모 → [채점 저장] — 점수는 서버가 다시 계산한다.
 //     저장은 지난 결과를 지우지 않고 새 줄로 쌓인다(채점 이력). 열어 둔 사이 다른 선생님이 새로 채점했으면 저장 전에 알리고 고르게 한다(덮어쓰기 대신 확인).
 //     실패하면 입력은 칸에 그대로 두고 머리 오른쪽 '저장 안 됨'을 눌러 다시 보낸다.
 //   7-D: '생기부 PDF' 카드(foreign_record.ts) — 업로드·원본 보기·바꾼 글자 보기·AI 자동 채점. AI 채점이 끝나면 점수·카드를 새 결과로 다시 읽고,
-//     채점 입력 칸은 저장하지 않은 고침이 없을 때만 새로 채운다(있으면 '새 AI 채점 결과가 있습니다' + [불러오기], 검수 L-5).
+//     채점 입력 칸은 저장하지 않은 고침이 없을 때만 새로 채운다(있으면 '새 AI 진단 결과가 있습니다' + [불러오기], 검수 L-5).
 //   종합 총평(메모 report_md)은 점수 근거 카드 아래 읽기 칸으로 열람 이상 모두에게 보인다(원본 점수 근거 창 'AI 종합 평가 리포트', 검수 M-2). 없으면 칸이 없다.
 //   성적 누락 안내(원본 backend_logic.js 642~651 보고서 머리 경고): AI 채점이 2-1·2-2·3-1 성적 칸을 못 찾았으면(missing_terms) 점수 카드 아래 안내 · 이력 줄에 '빠진 학기 있음'.
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -62,7 +62,7 @@ async function load(app: App, sid: string, pick = 0): Promise<void> {
   app.redraw();
 }
 
-/** 작업공간 B 학생 한 명 화면(student.ts 가 부른다). tabs = 생기부 채점 · 자소서 · 예상질문 */
+/** 작업공간 B 학생 한 명 화면(student.ts 가 부른다). tabs = 생기부 진단 · 자소서 · 예상질문 */
 export function foStudentMain(app: App, id: string, tabs: { key: string; label: string; href: string }[]): TemplateResult {
   if (B.sid !== id) { Object.assign(B, { sid: id, data: null, err: "", form: null, st: "", msg: "", doneJob: "", dirty: false, fresh: false }); void load(app, id); }
   // AI 자동 채점이 끝나면 새 채점(가장 최근)을 읽는다. 채점 입력 칸은 고친 것이 없으면 AI 가 뽑은 값으로 바꾸고, 있으면 그대로 두고 알린다
@@ -83,7 +83,7 @@ export function foStudentMain(app: App, id: string, tabs: { key: string; label: 
   })}<div class="content">
     <div class="callout al-in" role="note"><span>외고·국제고 생기부 점수는 <b>3학년 1학기까지</b>의 성적으로 매깁니다(160점 = 영어 4학기 성취도 − 출결 감점). 빈 학기는 같은 학년 다른 학기, 다른 학년 같은 학기 성적으로 채웁니다. 국어·사회는 점수에 넣지 않고 동점자 순서에만 씁니다.</span></div>
     ${B.err ? html`<div class="card"><div class="empty" role="alert">${B.err}<div style="margin-top:12px"><button class="btn pri" @click=${() => { B.err = ""; void load(app, id, B.pick); app.redraw(); }}>다시 시도</button></div></div></div>`
-      : !B.data ? html`<div class="loading" role="status" aria-live="polite">${label(s)} · 생기부 채점 불러오는 중…</div>` : html`
+      : !B.data ? html`<div class="loading" role="status" aria-live="polite">${label(s)} · 생기부 진단 불러오는 중…</div>` : html`
       <div class="card" style="margin-bottom:12px" aria-label="지금 점수"><div class="cb">
         <h2 style="margin:0;font-size:14px">${cur ? html`생기부 점수 <b>${B.data.list.find((x) => x.id === cur.id)?.text ?? cur.total}</b>` : "아직 채점 기록이 없습니다"}</h2>
         <div class="note" style="margin-top:4px">${cur ? html`${dt(ymdhm(cur.created_at))} 채점 · 괄호 안은 동점자 순서 앞 4칸(3학년 2학기 국어·사회, 3학년 1학기 국어·사회), 기록이 없으면 '미정'`
@@ -110,13 +110,13 @@ function cardsView(cards: Card[], admin: boolean): TemplateResult {
 /** 성적 누락 안내(원본 보고서 머리 '[주의] 생기부에 성적이 누락된 학기가 감지되어…'): AI 채점이 2-1·2-2·3-1 중 성적을 못 찾은 학기가 있을 때(열람 이상) */
 function missingNote(): TemplateResult {
   return html`<div class="callout al-in" role="note" aria-label="성적 누락 안내"><span><b>성적이 빠진 학기가 있습니다.</b>
-    AI 채점이 생기부에서 2학년 1학기 · 2학년 2학기 · 3학년 1학기 중 성적을 찾지 못한 학기가 있어, 빈 학기는 위 안내대로 다른 학기 성적으로 채워 점수를 냈습니다.
+    AI 진단이 생기부에서 2학년 1학기 · 2학년 2학기 · 3학년 1학기 중 성적을 찾지 못한 학기가 있어, 빈 학기는 위 안내대로 다른 학기 성적으로 채워 점수를 냈습니다.
     생기부 PDF 에 그 학기 성적이 있는지 확인해 주세요.</span></div>`;
 }
 
 /** 종합 총평 읽기 칸(열람 이상). 글자로만 넣는다(HTML 로 풀지 않음) · 줄바꿈 그대로 · 긴 낱말도 칸 안에서 꺾음 */
 function reportCard(text: string): TemplateResult {
-  return html`<div class="card" style="margin-bottom:12px" aria-label="종합 총평"><div class="ch"><h3>종합 총평</h3><span class="note">채점 때 남긴 사정관 총평입니다(AI 자동 채점이면 AI 가 씀). 점수에는 들어가지 않습니다.</span></div>
+  return html`<div class="card" style="margin-bottom:12px" aria-label="종합 총평"><div class="ch"><h3>종합 총평</h3><span class="note">채점 때 남긴 사정관 총평입니다(AI 진단이면 AI 가 씀). 점수에는 들어가지 않습니다.</span></div>
     <div class="cb"><div style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;font-size:13.5px">${text}</div></div></div>`;
 }
 
@@ -126,7 +126,7 @@ function histCard(app: App, id: string): TemplateResult {
   return html`<div class="card" style="margin-bottom:12px" aria-label="채점 이력"><div class="ch"><h3>채점 이력</h3><span class="note">줄을 누르면 그 때의 점수 근거를 봅니다.</span></div>
     <div class="tbox"><table class="t"><thead><tr><th>채점 일시</th><th>점수</th><th>채점한 사람</th></tr></thead><tbody>
       ${list.map((h) => html`<tr class="click ${h.id === on ? "on" : ""}" aria-selected=${h.id === on} @click=${() => load(app, id, h.id)}>
-        <td>${dtcell(h.created_at)}</td><td><b style=${h.alert ? "color:var(--bad)" : ""}><span style="white-space:nowrap">${h.text}</span></b></td><td>${h.by_name || html`<span class="note">이름 없음</span>`}${h.ai ? html` <span class="chip info">AI 채점</span>` : nothing}${h.missing_terms ? html` <span class="chip warn">빠진 학기 있음</span>` : nothing}</td></tr>`)}
+        <td>${dtcell(h.created_at)}</td><td><b style=${h.alert ? "color:var(--bad)" : ""}><span style="white-space:nowrap">${h.text}</span></b></td><td>${h.by_name || html`<span class="note">이름 없음</span>`}${h.ai ? html` <span class="chip info">AI 진단</span>` : nothing}${h.missing_terms ? html` <span class="chip warn">빠진 학기 있음</span>` : nothing}</td></tr>`)}
     </tbody></table></div></div>`;
 }
 
@@ -136,7 +136,7 @@ function formCard(app: App, id: string): TemplateResult {
     @change=${(e: Event) => { const v = (e.target as HTMLSelectElement).value; if (v) f.g[k][sem] = v; else delete f.g[k][sem]; touch(); }}>
     ${["", "A", "B", "C", "D", "E"].map((v) => html`<option value=${v} ?selected=${(f.g[k][sem] ?? "") === v}>${v || "없음"}</option>`)}</select>`;
   return html`<div class="card" aria-label="채점 입력"><div class="ch"><h3>채점 입력</h3><span class="note">관리 권한만 보입니다. 저장하면 서버가 점수를 다시 계산해 새 이력으로 남깁니다.</span></div><div class="cb">
-    ${B.fresh ? html`<div class="callout al-in" role="status" style="margin-bottom:10px"><span>새 AI 채점 결과가 있습니다. 칸에는 고치던 값이 그대로 있습니다. [불러오기]를 누르면 고치던 값 대신 새 결과로 바뀝니다.</span>
+    ${B.fresh ? html`<div class="callout al-in" role="status" style="margin-bottom:10px"><span>새 AI 진단 결과가 있습니다. 칸에는 고치던 값이 그대로 있습니다. [불러오기]를 누르면 고치던 값 대신 새 결과로 바뀝니다.</span>
       <button class="btn sm" @click=${() => { B.form = null; void load(app, id); }}>불러오기</button></div>` : nothing}
     <div class="tbox"><table class="t"><thead><tr><th>과목</th>${SEMS.map((s) => html`<th>${s}</th>`)}</tr></thead><tbody>
       ${SUBJ.map(([k, ko]) => html`<tr><td>${ko}</td>${SEMS.map((s) => html`<td>${gsel(k, s, ko)}</td>`)}</tr>`)}
@@ -146,28 +146,34 @@ function formCard(app: App, id: string): TemplateResult {
         @input=${(e: Event) => { f.att[k] = (e.target as HTMLInputElement).value; touch(); }}></label>`)}</div>
     <label class="fld" style="margin-top:10px"><span>학폭 등 특기사항(점수에는 넣지 않음, 없으면 비움)</span>
       <textarea ${grow()} class="adm-ta" aria-label="학폭 등 특기사항" maxlength="2000" .value=${live(f.sv)} @input=${(e: Event) => { f.sv = (e.target as HTMLTextAreaElement).value; touch(); }}></textarea></label>
-    <label class="fld" style="margin-top:10px"><span>종합 총평(선택 · 열람 이상 모두 읽음, AI 자동 채점이면 AI 가 쓴 총평)</span>
+    <label class="fld" style="margin-top:10px"><span>종합 총평(선택 · 열람 이상 모두 읽음, AI 진단이면 AI 가 쓴 총평)</span>
       <textarea ${grow()} class="adm-ta" aria-label="채점 메모" maxlength="20000" .value=${live(f.report)} @input=${(e: Event) => { f.report = (e.target as HTMLTextAreaElement).value; touch(); }}></textarea></label>
   </div></div>`;
 }
 
 async function save(app: App, id: string): Promise<void> {
   const f = B.form!;
+  // 기다리는 사이 다른 학생으로 옮겼으면 새 학생 화면(입력 칸·저장 표시)을 건드리지 않는다(#161 세 번째 확인 검수 L3)
+  const gone = () => B.sid !== id;
   B.busy = true; B.st = "saving"; B.msg = ""; app.redraw();
   try {
     // 열어 둔 사이 다른 선생님이 새로 채점했는지 먼저 본다(이력은 쌓이지만, 모르고 다른 값으로 바꾸지 않게)
     const seen = B.data?.list[0]?.id ?? 0, now = await api<Resp>("admForeignGet", { student_id: id });
     const top = now.list[0];
+    if (gone()) { toast("다른 학생으로 옮겨 앞 학생의 채점은 저장하지 않았습니다.", "bad"); return; }
     if ((top?.id ?? 0) !== seen && !(await ask("다른 채점이 있습니다", `이 화면을 연 뒤 ${top?.by_name || "다른 선생님"}이(가) 새로 채점했습니다(${top?.text ?? ""}). 내 입력으로 새 채점을 저장할까요? [취소]를 누르면 내 입력은 칸에 그대로 남습니다.`, "내 입력으로 저장"))) {
-      B.st = ""; return;
+      if (!gone()) B.st = "";
+      return;
     }
+    if (gone()) { toast("다른 학생으로 옮겨 앞 학생의 채점은 저장하지 않았습니다.", "bad"); return; }
     const basis = { ...Object.fromEntries(SUBJ.map(([k]) => [k, f.g[k]])), attendance: Object.fromEntries(ATT.map(([k]) => [k, f.att[k] === "" ? 0 : Number(f.att[k])])), schoolViolence: f.sv };
     const b = { student_id: id, basis, report: f.report };
     const r = await api<{ text: string }>("admForeignSave", { ...b, client_key: KEYS.of(b) }); // 다시 보내기 열쇠(항목 128): 응답을 못 받아 다시 저장해도 이력이 한 줄 더 생기지 않는다
     KEYS.done(b);
+    if (gone()) { toast(`앞 학생의 채점을 저장했습니다: ${r.text}`, "ok"); if (L.data) void loadList(app); return; }
     B.st = "saved"; B.msg = `채점을 저장했습니다: ${r.text}`; toast(`채점을 저장했습니다: ${r.text}`, "ok");
     if (L.data) void loadList(app);
     B.dirty = false; B.fresh = false; // 칸의 값 = 방금 저장한 값
     await load(app, id);
-  } catch (e) { B.st = "failed"; B.msg = errMsg(e); toast(B.msg, "bad"); } finally { B.busy = false; app.redraw(); }
+  } catch (e) { const m = errMsg(e); if (!gone()) { B.st = "failed"; B.msg = m; } toast(m, "bad"); } finally { B.busy = false; app.redraw(); }
 }

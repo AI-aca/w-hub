@@ -23,6 +23,13 @@ export function admHref(ws: string, ...parts: string[]): string {
   return href(ws, o.menu, ...o.parts);
 }
 export const admGo = (ws: string, ...parts: string[]) => { location.hash = admHref(ws, ...parts); };
+/** 주소를 바꿔 적기(기록 칸을 늘리지 않음 — 옛 주소 보냄·큰 창 안 옮김 등). location.replace 는 기록 칸의 번호(history.state.wIdx)를 지워
+ *  떠날 때 묻기(dialog.ts)의 칸 셈이 어긋나므로(#170·#174 검수 L1) 번호를 둔 채 바꿔 적고 hashchange 를 보낸다(화면은 늘 하던 대로 다시 그림) */
+export function replaceHash(h: string): void {
+  const oldURL = location.href;
+  history.replaceState(history.state, "", h);
+  if (location.href !== oldURL) dispatchEvent(new HashChangeEvent("hashchange", { oldURL, newURL: location.href }));
+}
 
 /** 조건 글(빈 값은 뺀다). 주소에 적는 모양과 같다 */
 export const qStr = (q: Record<string, string | number>): string =>

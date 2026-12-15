@@ -1,0 +1,22 @@
+{
+  "expect": "둘 다 있습니다",
+  "actions": {
+    "aView": "defineAction({ name: \"aView\", run: async ({ tx, me }) => { await log(tx, me.email, \"보기\", {}); }"
+  },
+  "tests": {
+    "tests/server/a_test.ts": "await race([\"aView\"], { calls: same(2, () => W(\"aView\")) });"
+  },
+  "map": {
+    "아직없음_기준선": 0,
+    "읽기": [],
+    "저장": {
+      "aView": "있음"
+    },
+    "기록만_남기는_읽기": [
+      "aView"
+    ],
+    "학생_읽기": [
+      "aView"
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "expect": "last_used 밖의 쓰기(insert admission.essay_views)",
+  "actions": {
+    "stuGet": "defineStudentAction({ name: \"stuGet\", run: async ({ tx }) => { await tx`insert into admission.essay_views (id) values (${id})`; }"
+  },
+  "tests": {
+    "tests/server/a_test.ts": "await race([\"stuGet\"], { calls: same(2, () => W(\"stuGet\")) });"
+  },
+  "map": {
+    "아직없음_기준선": 0,
+    "읽기": [],
+    "저장": {
+      "stuGet": "있음"
+    },
+    "학생_읽기": [
+      "stuGet"
+    ]
+  }
+}

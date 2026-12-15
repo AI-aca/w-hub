@@ -2,7 +2,7 @@
 // 탭 조회(docs/학생화면_탭_조회.md): 한 명을 열면 [성적] studentScores · [실전특강] studentClass · [입시] studentAdmission 을 함께 불러
 // 묶음이 null(= 그 영역을 볼 수 없음)이면 탭을 숨긴다. 보관 시 수강 중인 반(active_classes)은 studentGet 이 준다.
 import { api } from "../../shared/core/api";
-import { go, href, withQ } from "../../shared/core/route";
+import { href, withQ } from "../../shared/core/route";
 import { errMsg, toast } from "../../shared/ui/ui";
 import type { SaveSt } from "../../shared/ui/save_state";
 import type { TableState } from "../../shared/ui/table";
@@ -34,6 +34,8 @@ export const S = {
   tracked: false, pick: "" as Pick | "", trackBusy: false,
   year: "" as YearPick, yearNote: "",
   tbl: { sort: "name", desc: false } as TableState,
+  /** 한 명 열기에 실패한 까닭(그 자리에 [다시 시도]) */
+  detailErr: "",
   detailId: "", detail: null as Detail | null, form: null as Partial<Student> | null, saving: false,
   /** 자동 저장: 표시 상태 · 보내는 중 · 보내는 사이 또 고침 · 실패 까닭 */
   saveSt: "" as SaveSt, saveBusy: false, savePending: false, saveErr: "",
@@ -117,7 +119,7 @@ export function dropSaved(id: string, sent: Partial<Student>): void {
 export async function loadDetail(app: App, id: string): Promise<void> {
   const prev = S.detail;
   if (prev && prev.student.id !== id) keepDraft(prev.student.id, S.form, prev.student);
-  Object.assign(S, { detailId: id, detail: null, conflict: null, saveSt: "", saveErr: "", savePending: false });
+  Object.assign(S, { detailId: id, detail: null, detailErr: "", conflict: null, saveSt: "", saveErr: "", savePending: false });
   void loadTabs(app, id);
   try {
     const d = await api<Detail>("studentGet", { id });
@@ -133,7 +135,7 @@ export async function loadDetail(app: App, id: string): Promise<void> {
         toast("저장하지 못한 내용을 칸에 다시 채웠습니다. 머리 오른쪽 [저장 안 됨]을 눌러 다시 저장하세요.", "bad");
       }
     }
-  } catch (e) { toast(errMsg(e), "bad"); if (S.detailId === id) go(app.ws, "students"); }
+  } catch (e) { if (S.detailId === id) S.detailErr = errMsg(e); } // 목록으로 말없이 돌아가지 않고 그 자리에 까닭과 [다시 시도](화면_기준 4-10)
   app.redraw();
 }
 

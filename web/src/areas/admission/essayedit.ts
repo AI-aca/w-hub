@@ -28,12 +28,12 @@ import { admCrumb, admList } from "./crumb";
 export const STATUS_CLS: Record<string, string> = { 작성전: "chip", 작성중: "chip info", 최종제출: "chip ok" };
 
 /** 탭 줄(학생 한 명 화면과 같음): 생기부 진단 · 점수 근거(옛 과학고 채점, 6-10) · 자소서 · 면접(6-10 예상질문, 원장님 12-14 이름 통일) */
-//   작업공간 B(외고·국제고, 7단계): 첫 탭 = 생기부 채점(160점), 옛 과학고 점수 근거 탭 없음
+//   작업공간 B(외고·국제고, 7단계): 첫 탭 = 생기부 진단(160점), 옛 과학고 점수 근거 탭 없음
 //   작업공간 A 의 '생기부 분석만' 학생(입시 관리 끔, 0025 · 항목 116)은 자소서·면접 탭을 내지 않는다(학생 정보를 아직 못 받았으면 낸다 — 받으면 다시 그림)
 export function essayTabs(app: App, sid: string, tid: number) {
   openStudent(app, sid);
   const manage = isManage(regOf(sid, tid));
-  return [{ key: "record", label: app.ws === "yonsei" ? "생기부 채점" : "생기부 진단", href: admHref(app.ws, sid) },
+  return [{ key: "record", label: "생기부 진단", href: admHref(app.ws, sid) },
     ...(app.ws === "yonsei" ? [] : [{ key: "basis", label: "점수 근거", href: admHref(app.ws, sid, "basis") }]),
     ...(manage ? [{ key: "essay", label: "자소서", href: admHref(app.ws, sid, "essay", String(tid)) },
       { key: "interview", label: "면접", href: admHref(app.ws, sid, "interview", String(tid)) }] : [])];
