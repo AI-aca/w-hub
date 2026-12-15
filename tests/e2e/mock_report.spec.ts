@@ -386,8 +386,13 @@ test("보기 창: 앞·뒤 = 목록 차례·거른 그대로(끝에서 못 누�
   await expect(pvPos(page)).toHaveText(`${n - 1}번째 / 모두 ${n}명`);
   // 주소 공유 = 새 창에서도 같은 창(같은 계정)
   const url = page.url();
+  // 새 창도 다른 창과 같이 준비한다(prepare: 구글 로그인 스크립트·글꼴 CDN 을 시험 안에서 대신 줌 — 밖 인터넷에 기대지 않게, 화면 오류는 기록에).
+  //   새 창은 앱을 처음부터 다시 띄운다. 이 PC 에서 처음 띄우기가 가끔 10초쯤 멈춘 것을 쟀다(20번 중 4번, 항목 117 흔들림 보고) — 그래서 창 안 성적표 2쪽이
+  //   그려질 때까지 30초까지 기다리고(그 모양이 되면 바로 넘어감 — 고정 시간 기다림 아님), 이름 단언은 그대로 한다.
   const p2 = await context.newPage();
+  await prepare(p2);
   await p2.goto(url);
+  await expect(p2.locator("dialog.pv .mrp"), "공유 주소로 연 새 창도 보기 창(성적표 2쪽)").toHaveCount(2, { timeout: 30_000 });
   await expect(p2.locator("dialog.pv .mrp .who .v").first()).toHaveText(names[n - 2]);
   await p2.close();
   // 뒤로 가기 = 닫기(주소에서 o 가 빠짐) · 목록은 마지막에 본 학생 줄
