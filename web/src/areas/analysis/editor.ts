@@ -5,6 +5,7 @@
 import { html } from "lit-html";
 import { api, ApiError, token } from "../../shared/core/api";
 import { FIELD_LABEL, type QField, type Question } from "../../shared/core/paper_calc";
+import { clientKey } from "../../shared/core/resend";
 import { parseRoute } from "../../shared/core/route";
 import { cellQueue, type Held, syncGuard } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
@@ -26,7 +27,7 @@ const isPaperField = (f: AnyField): f is PaperField => f === "author" || f === "
 // ck = 새 줄의 보낸 화면 열쇠(서버 anaRowAdd 가 "같은 분·같은 시험지·하루 안"에 같은 열쇠면 앞서 넣은 줄을 돌려줌 — 다시 보내기 막기).
 // 무작위여야 한다: 전에는 b1·b2… 를 화면을 열 때마다 1부터 다시 세어, 새로 고침한 뒤 넣은 새 줄이 어제 넣은 줄로 바뀌고 쓴 글이 사라졌다(항목 128)
 export const makeBlank = (no = "", base?: Partial<Question>): SheetQ => ({
-  id: 0, ck: crypto.randomUUID(), no, form: base?.form ?? "", source: base?.source ?? "", qtype: base?.qtype ?? "",
+  id: 0, ck: clientKey(), no, form: base?.form ?? "", source: base?.source ?? "", qtype: base?.qtype ?? "",
   unit: base?.unit ?? "", difficulty: base?.difficulty ?? "", variant: base?.variant ?? "", content: "", note: "",
 });
 const hasContent = (q: Question): boolean => !!(q.form || q.source || q.qtype || q.unit || q.difficulty || q.variant || q.content || q.note);

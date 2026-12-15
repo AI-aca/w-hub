@@ -92,9 +92,23 @@ Deno.test({ name: "수업: 주차 일괄 생성 — 같은 시각 시간대 두 
   const again = (await W(ed, "sessionsFromSlots", { term_id: T, week_label: "2주차", dates })).json;
   eq([again.created, again.existed, again.filled], [0, 5, 0], "다시 보내도 새 회차·새 칸 없음");
   eq(wed(again), wed(r));
+  // 다시 보내기 열쇠(항목 128): 새 시간대·새 회차·새 업무 일정은 같은 열쇠로 다시 보내도 하나만
+  const nSlots = (d: J) => (d.slots as J[]).filter((s) => s.weekday === 3).length;
+  const sk = { term_id: T, weekday: 3, start_t: "14:00", end_t: "15:00", cells: [], client_key: crypto.randomUUID() };
+  const s1 = (await W(ed, "slotSave", sk)).json, s2 = (await W(ed, "slotSave", sk)).json;
+  eq([nSlots(s1), nSlots(s2), s2.again], [4, 4, true]);
+  const ek = { term_id: T, on_date: WED, start_t: "14:00", end_t: "15:00", week_label: "가상", cells: [], client_key: crypto.randomUUID() };
+  const e1 = (await W(ed, "sessionSave", ek)).json, e2 = (await W(ed, "sessionSave", ek)).json;
+  eq([wed(e1).length, wed(e2).length, e2.again], [4, 4, true]);
+  const vk = { term_id: T, on_date: WED, title: "가상 다시 보낸 일정", client_key: crypto.randomUUID() };
+  const v1 = (await W(ed, "eventSave", vk)).json, v2 = (await W(ed, "eventSave", vk)).json;
+  const evs = (d: J) => (d.events as J[]).filter((x) => x.title === vk.title);
+  eq([evs(v1).length, evs(v2).length, v2.again], [1, 1, true]);
+  const last = (await W(ed, "eventSave", { term_id: T, remove: true, id: evs(v2)[0].id })).json;
+  eq((await W(ed, "slotSave", { ...sk, client_key: "a b" })).status, 400, "틀린 열쇠");
   // 치움: 이 시험의 시간대·회차를 지워 뒤 시험(토·일 틀만 있다고 봄)에 섞이지 않게
-  for (const s of (again.sessions as J[]).filter((s) => Object.values(dates).includes(s.on_date))) eq((await W(ed, "sessionDelete", { term_id: T, id: s.id })).status, 200);
-  let d = again;
+  for (const s of (last.sessions as J[]).filter((s) => Object.values(dates).includes(s.on_date))) eq((await W(ed, "sessionDelete", { term_id: T, id: s.id })).status, 200);
+  let d = last;
   for (const s of (d.slots as J[]).filter((s) => s.weekday === 3)) d = (await W(ed, "slotDelete", { term_id: T, id: s.id })).json;
   eq((d.slots as J[]).map((s) => s.weekday), [6, 0]);
 }});

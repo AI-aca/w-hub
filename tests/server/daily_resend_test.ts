@@ -136,4 +136,18 @@ Deno.test({ name: "⑤ 고침 다시 보내기(L1): 보낸 칸이 이미 지금 
   deepStrictEqual((await sql`select workspace_id from daily.entries where client_key = ${ok2} order by workspace_id`).map((r) => r.workspace_id), ["weiz", WS]);
 }});
 
+Deno.test({ name: "⑥ 공용 열쇠 표(core.resends, 0028): 보안 규칙 켜짐·공개 키 권한 0 · 작업공간·동작·열쇠마다 한 줄(DB 도 막음)", ...opts, fn: async () => {
+  const [t] = await sql`select c.relrowsecurity as rls, has_table_privilege('whub_app', c.oid, 'select,insert') as app,
+                          exists (select 1 from pg_roles where rolname = 'anon') and has_table_privilege('anon', c.oid, 'select') as anon
+                        from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'core' and c.relname = 'resends'`;
+  deepStrictEqual([t.rls, t.app, t.anon], [true, true, false]);
+  const ck = key("t");
+  await sql`insert into core.resends (workspace_id, action, client_key, ref) values (${WS}, 'followupSave', ${ck}, '1')`;
+  let code = "";
+  try { await sql`insert into core.resends (workspace_id, action, client_key, ref) values (${WS}, 'followupSave', ${ck}, '2')`; } catch (e) { code = (e as J).code; }
+  deepStrictEqual(code, "23505");
+  await sql`insert into core.resends (workspace_id, action, client_key, ref) values ('weiz', 'followupSave', ${ck}, '3')`; // 다른 작업공간은 따로
+  await sql`delete from core.resends where client_key = ${ck}`;
+}});
+
 Deno.test({ name: "닫기", ...opts, fn: closeAll });

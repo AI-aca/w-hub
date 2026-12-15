@@ -342,6 +342,9 @@ Deno.test({ name: "입시 SV5: stuIqGet answers_updated_at · stuIqSave base_at 
   // 기기 A 가 옛 base_at 로 저장 시도 → 409 conflict
   const clash = await P("stuIqSave", f.link, { kind: "ps", items: [{ title: QT, answer: "기기A 늦은 덮어쓰기" }], base_at: g1.answers_updated_at.ps });
   eq([clash.status, clash.json.code], [409, "conflict"]);
+  // 응답을 못 받은 내 앞 저장을 옛 base_at 로 다시 보냄(항목 128 L8): 보낸 답이 지금 값과 같으면 충돌이 아니라 성공(저장 0)
+  const again = ok200(await P("stuIqSave", f.link, { kind: "ps", items: [{ title: QT, answer: "기기B 둘째 답" }], base_at: g1.answers_updated_at.ps }));
+  eq([again.saved, again.answers_updated_at], [0, s2.answers_updated_at]);
   // 재조회 시 최신 답·시각 확인 및 선생님 개인정보 제외 확인
   const g2 = ok200(await P("stuIqGet", f.link));
   eq([g2.answers[0].answer, g2.answers_updated_at.ps], ["기기B 둘째 답", s2.answers_updated_at]);

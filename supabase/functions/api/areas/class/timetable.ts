@@ -1,6 +1,7 @@
 // 수업: 학기 자료 한 번에 읽기 + 시간표(요약 = 요일 틀, 상세 = 날짜별 회차)
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
+import { resendOf } from "../../lib/resend.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { hhmm, refsOf, sameVer, termOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numMsg, str } from "../../lib/util.ts";
@@ -72,7 +73,11 @@ export default [
         await tx`update class.slots set ${tx(v)}, ver = ver + 1 where id = ${id}`;
         await tx`delete from class.slot_cells where slot_id = ${id}`;
       } else {
+        // 다시 보내기(항목 128): 같은 화면 열쇠로 앞서 만든 시간대가 있으면 또 만들지 않는다(lib/resend.ts)
+        const rs = await resendOf(tx, ws, "slotSave", body.client_key, me.email);
+        if (rs.had) return { ...(await termData(tx, t.id)), again: true };
         [{ id }] = await tx`insert into class.slots ${tx({ ...v, term_id: t.id })} returning id::int as id`;
+        await rs.keep(id!);
       }
       for (const c of cells) await tx`insert into class.slot_cells ${tx({ ...c, slot_id: id })}`;
       await log(tx, me.email, "시간표 요약 저장", { term_id: t.id, slot_id: id }, ws, "class");
@@ -144,7 +149,10 @@ export default [
         await tx`update class.sessions set ${tx(v)}, ver = ver + 1, updated_at = now() where id = ${id}`;
         await tx`delete from class.session_cells where session_id = ${id} and not (class_id = any(${keep}))`;
       } else {
+        const rs = await resendOf(tx, ws, "sessionSave", body.client_key, me.email); // 다시 보내기(항목 128)
+        if (rs.had) return { ...(await termData(tx, t.id)), renamed: 0, again: true };
         [{ id }] = await tx`insert into class.sessions ${tx({ ...v, term_id: t.id })} returning id::int as id`;
+        await rs.keep(id!);
       }
       for (const c of cells) {
         await tx`insert into class.session_cells ${tx({ ...c, session_id: id })}

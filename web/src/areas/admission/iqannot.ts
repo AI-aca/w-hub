@@ -8,6 +8,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
+import { sendKeys } from "../../shared/core/resend";
 import { ask, errMsg, openDialog, toast } from "../../shared/ui/ui";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import { grow } from "../../shared/ui/textbox";
@@ -17,6 +18,8 @@ import { type AnnotPos, layoutAnnots, pickQuote, segsOf } from "./annot_layout";
 import { annotField, annotGoTo, annotSync } from "./annot_field";
 import { annotsOf, bOf, type IqAnnot, type IqBasis, type IqKind, load, open, Q } from "./iqstate";
 
+/** 다시 보내기 열쇠(항목 128, shared/core/resend) */
+const KEYS = sendKeys();
 const COLOR_KO = { red: "빨강", green: "초록", blue: "파랑" } as const;
 const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n) + "…" : s);
 /** 저장 표시 · 까닭 · 다시 보낼 요청 · 고른 문장(등록 줄·종류·질문까지 같아야 씀) */
@@ -87,7 +90,8 @@ function edit(app: App, k: IqKind, title: string, a: IqAnnot | null): void {
     // 새 첨삭은 지금 보고 있는 묶음(종류 × 기준, 항목 116 (나))에 단다
     const body = a ? { track_id: tid, id: a.id, ver: a.ver, color, memo } : { track_id: tid, kind: k, basis, question_title: title, quote, occurrence: sel!.occurrence, color, memo };
     try {
-      await api("admIqAnnotSave", body);
+      await api("admIqAnnotSave", a ? body : { ...body, client_key: KEYS.of(body) }); // 새 첨삭은 다시 보내기 열쇠(항목 128)
+      if (!a) KEYS.done(body);
       A.st = "saved"; dlg.close(); toast(a ? "첨삭을 고쳤습니다." : "첨삭을 달았습니다.", "ok");
       if (!a) A.sel = null;
       if (Q.tid === tid) await load(app, tid);

@@ -923,6 +923,15 @@ Deno.test({ name: "동시 저장(틀): 시간표 틀 칸·설정 칸·지망·�
   const nw = (await sql`select id::text as id from people.students where workspace_id = 'weiz' and name = '가상동시등록'`)[0].id as string;
   await race(["rosterAdd"], { ok: 2, calls: ["owner", "adm"].map((u) => () => W(u, "rosterAdd", { course_id: I.course, student_ids: [nw] })),
     check: async () => eq((await sql`select count(*)::int as n from class.enrollments where course_id = ${I.course} and student_id = ${nw}`)[0].n, 1, "수강 줄 하나") });
+  // 진도 빈 칸에 두 분이 같은 순간 처음 씀(항목 128 L10 다시 봄): 칸마다 잠금(class-curr)이 있어 '서버 오류'(23505) 없이 줄 하나 —
+  //   먼저 온 쪽이 넣고, 뒤에 온 쪽은 칸 값이 from 과 달라 '먼저 고침'(conflict)으로 답한다
+  await race(["currSave"], { rounds: 3, statuses: [200, 200],
+    setup: async () => ok200(await W("owner", "weekSave", { term_id: I.term, category: "수학" })).weeks.at(-1).id as number,
+    calls: ["owner", "adm"].map((u) => (wid: number) => W(u, "currSave", { week_id: wid, subject_id: I.alg, class_id: I.A, field: "content", value: `가상동시진도${u}`, from: "" })),
+    check: async (rs, wid) => {
+      eq((await sql`select count(*)::int as n from class.curriculum where week_id = ${wid} and subject_id = ${I.alg} and class_id = ${I.A}`)[0].n, 1, "칸 줄 하나");
+      eq(rs.filter((r) => r.json.conflict).length, 1, "뒤에 온 쪽은 먼저 고침");
+    } });
   // 같은 주 회차 만들기(시간표 틀 → 날짜별 회차): 같은 날·같은 시각 회차가 이미 있으면 건너뛴다(항목 128 — 다시 눌러도·응답을 못 받아 다시 보내도 두 벌이 되지 않게).
   // 같은 순간 두 번 → 둘 다 성공, 그 날 회차 수 = 두 응답의 created 합 = 틀의 그 요일 시간대 수(두 벌 아님), 한쪽은 이미 있던 회차(existed)
   await race(["sessionsFromSlots"], { rounds: 3, ok: 2,

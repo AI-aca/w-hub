@@ -15,6 +15,9 @@ import { defaultStage, STAGES_A } from "./stagepick";
 
 const MAX = 18 * 1024 * 1024;
 let uploading = false;
+/** 저장소에 올렸는데 등록 응답을 못 받은 파일(항목 128 L11): 같은 파일을 다시 올리면 새로 올리지 않고 같은 위치로 다시 등록한다.
+ *  서버(admRecordAdd)는 같은 위치면 새 줄 없이 앞 등록을 알려 준다(again) — 파일이 둘이 되지 않는다 */
+let sent: { file: File; sid: string; stage: string; diagnose: boolean; path: string } | null = null;
 /** 작업공간 B 같은 파일 다시 AI 채점 확인 창(제목·글·단추) — 파일 줄 [다시 AI 채점](foreign_record.ts)과 멈춘 작업 [다시 시작]이 같이 쓴다 */
 export const FO_REDO_ASK = ["다시 AI 채점", "이 생기부 파일은 이미 채점했습니다. 다시 채점하면 AI 요금이 한 번 더 들고, 새 채점이 이력에 하나 더 남습니다(이전 채점은 그대로). 다시 채점할까요?", "다시 채점"] as const;
 addEventListener("beforeunload", (e) => { if (uploading && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
@@ -74,13 +77,17 @@ async function run(app: App, sid: string, diagnose: boolean): Promise<void> {
   const stage = fo ? "ALL" : u.stage, file = u.file;
   u.busy = "원본 업로드 중…"; uploading = true; app.redraw();
   try {
-    const p = await api<{ path: string; url: string }>("admUploadUrl", { student_id: sid, stage, size: file.size, diagnose });
-    await putFile(p.url, file);
+    if (!(sent && sent.file === file && sent.sid === sid && sent.stage === stage && sent.diagnose === diagnose)) {
+      const p = await api<{ path: string; url: string }>("admUploadUrl", { student_id: sid, stage, size: file.size, diagnose });
+      await putFile(p.url, file);
+      sent = { file, sid, stage, diagnose, path: p.path };
+    }
     uploading = false;
-    const r = await api<{ job_id: string }>("admRecordAdd", { student_id: sid, stage, path: p.path, diagnose });
+    const r = await api<{ job_id: string | null; again?: boolean }>("admRecordAdd", { student_id: sid, stage, path: sent.path, diagnose });
+    sent = null;
     Object.assign(u, { open: false, stage: "", file: null, busy: "" });
-    toast(diagnose ? "올렸습니다. 진단을 시작했습니다." : "올렸습니다. 글자로 바꾸기를 시작했습니다.", "ok");
-    watchJob(app, r.job_id);
+    toast(r.again ? "이미 올라간 파일입니다(앞서 보낸 것이 들어가 있었습니다). 이어서 진행합니다." : diagnose ? "올렸습니다. 진단을 시작했습니다." : "올렸습니다. 글자로 바꾸기를 시작했습니다.", "ok");
+    if (r.job_id) watchJob(app, r.job_id);
     await loadStudent(app, sid);
   } catch (e) { u.err = errMsg(e); u.busy = ""; }
   uploading = false;

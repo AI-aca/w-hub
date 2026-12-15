@@ -8,6 +8,8 @@
 --   2) 강사 계정 연결(org.staff.email): 한 계정은 한 강사에만(서버 staffSave 가 이미 먼저 찾아 막지만 두 분이 같은 순간에 저장하면 둘 다 통과했다).
 --      '내 반·과목'을 찾는 읽기(email 로 limit 1)가 아무 줄이나 집지 않게.
 --   3) 생기부 진단 한 작업에 진단 한 줄(admission.diagnoses.job_id): 서버가 잠그고 먼저 찾지만 DB 도 막는다.
+--   4) 다시 보내기 열쇠 표(core.resends): 일일보고 밖의 '새로 만드는' 저장(조치 기록·업무 일정·시간대·회차·모의면접 날짜·첨삭·외고 채점 등)이
+--      같은 방식으로 막도록 열쇠와 만든 번호를 한곳에 남긴다(supabase/functions/api/lib/resend.ts). 작업공간·동작·열쇠마다 한 줄.
 --
 -- 더하기만 한다(새 칸·새 유일 인덱스). 지우거나 합치는 문장은 넣지 않는다. 두 번 실행해도 같다.
 -- 이미 겹친 줄이 있으면 이 파일은 실패한다(아무것도 바꾸지 않고 멈춤). 겹친 줄은 사람이 보고 정리한 뒤 다시 돌린다.
@@ -37,3 +39,23 @@ create unique index if not exists expenses_client_key_uq on daily.expenses(works
 
 create unique index if not exists staff_email_uq on org.staff(workspace_id, email) where email is not null;
 create unique index if not exists diagnoses_job_uq on admission.diagnoses(job_id) where job_id is not null;
+
+create table if not exists core.resends (
+  workspace_id text not null references core.workspaces(id) on delete cascade,
+  action       text not null check (length(action) between 1 and 60),
+  client_key   text not null check (length(client_key) between 8 and 60),
+  ref          text not null check (length(ref) between 1 and 80),   -- 처음 만든 것의 번호(동작마다 뜻이 다름)
+  created_by   text,
+  created_at   timestamptz not null default now(),
+  primary key (workspace_id, action, client_key)
+);
+alter table core.resends enable row level security;
+do $$ begin
+  if not exists (select 1 from pg_policies where schemaname = 'core' and tablename = 'resends' and policyname = 'whub_app_all') then
+    create policy whub_app_all on core.resends for all to whub_app using (true) with check (true);
+  end if;
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    execute 'revoke all on core.resends from anon, authenticated';
+  end if;
+end $$;
+grant select, insert, update, delete on core.resends to whub_app;

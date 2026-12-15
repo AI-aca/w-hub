@@ -11,7 +11,8 @@ import { dt, errMsg, mdw, nw, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { chainWhy, mko, sideOf } from "./period";
 import { closePre, convertPre, restoreEntry, restoreExpense } from "./save";
-import { clientKey, type Counts, COURSE_KO, D, type DayResp, type EntryOut, loadDay, NAV, type Report, type Type, TYPE_KO } from "./state";
+import { sendKeys } from "../../shared/core/resend";
+import { type Counts, COURSE_KO, D, type DayResp, type EntryOut, loadDay, NAV, type Report, type Type, TYPE_KO } from "./state";
 
 const ROWS: [keyof Counts, string][] = [["regular", "정규"], ["special", "특강"], ["separate", "별도"], ["total", "계"]];
 const n = (v: number) => v.toLocaleString();
@@ -141,14 +142,13 @@ export function parsePaste(text: string): Record<string, unknown>[] {
 export function pasteDialog(app: App, first = ""): void {
   // 보낸 화면 열쇠: 이 창에서 같은 글을 다시 넣으면(응답을 못 받아 다시 누름) 같은 열쇠라 서버가 두 번 넣지 않는다(항목 128).
   //   글마다 열쇠를 기억한다 — 글을 고쳤다가 처음 글로 되돌려 넣어도 처음 열쇠로 간다(검수 지적 5)
-  const st = { text: first, busy: false, errors: [] as { row: number; field_ko: string; error: string }[], keys: new Map<string, string>() };
+  const st = { text: first, busy: false, errors: [] as { row: number; field_ko: string; error: string }[], keys: sendKeys() };
   const go = async (close: () => void, redraw: () => void) => {
     const rows = parsePaste(st.text);
     if (!rows.length) { toast("붙여 넣은 줄이 없습니다.", "bad"); return; }
     st.busy = true; st.errors = []; redraw();
     try {
-      const ck = st.keys.get(st.text) ?? clientKey();
-      st.keys.set(st.text, ck);
+      const ck = st.keys.of(st.text);
       const r = await api<{ added: number; errors: typeof st.errors; again?: boolean }>("dailyEntryPaste", { day: D.day, rows, client_key: ck });
       if (r.errors.length) { st.errors = r.errors; st.busy = false; redraw(); return; }
       toast(r.again ? `이 ${r.added}줄은 앞서 이미 넣었습니다(다시 넣지 않았습니다).` : `${r.added}줄을 넣었습니다.`, "ok"); close(); void loadDay(app);

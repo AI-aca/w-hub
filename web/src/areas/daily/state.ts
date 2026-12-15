@@ -97,8 +97,8 @@ let seq = 0;
 /** 일일보고 설정 주소(관리만, 아니면 빈 글) — 안내 글에서 바로 가게. 화면을 그릴 때마다 view.ts 가 채운다 */
 export const NAV = { setup: "" };
 export const newKey = (p: string) => `${p}${++seq}`;
-/** 새 줄의 보낸 화면 열쇠(무작위 — 다른 창·다른 분과 겹치지 않게) */
-export const clientKey = (): string => crypto.randomUUID();
+/** 새 줄의 보낸 화면 열쇠(무작위 — 다른 창·다른 분과 겹치지 않게). 모든 영역이 같은 것(shared/core/resend) */
+export { clientKey } from "../../shared/core/resend";
 export const guard = syncGuard();
 
 /** 오늘(한국 시각) — 주소에 날짜가 없을 때만. 서버가 준 today 가 있으면 그것을 쓴다 */

@@ -9,6 +9,7 @@
 import { defineAction } from "../../lib/registry.ts";
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
+import { resendOf } from "../../lib/resend.ts";
 import { fail } from "../../lib/util.ts";
 import { AREA } from "../../lib/admission_scope.ts";
 import { mustBeOpen } from "../../lib/admission_essaysave.ts";
@@ -81,8 +82,15 @@ export default [
       if (!titles.includes(title)) fail("질문이 바뀌었습니다. 새로 불러온 뒤 다시 고르세요.", 409, "conflict");
       const [a] = await tx`select answer from admission.interview_answers where track_id = ${c.track_id} and kind = ${kind} and basis = ${basis} and question_title = ${title}`;
       if (nthIndex(String(a?.answer ?? ""), quote, occ) < 0) fail("그사이 학생 답이 바뀌어 고른 문장을 찾지 못했습니다. 새로 불러온 뒤 다시 골라 주세요.", 409, "conflict");
+      const rs = await resendOf(tx, ws, "admIqAnnotSave", b.client_key, me.email); // 다시 보내기(항목 128)
+      if (rs.had) {
+        const [o] = await tx`select id::int as id, ver from admission.interview_annotations where id = ${Number(rs.had)} and track_id = ${c.track_id}`;
+        if (o) return { ok: true, id: o.id, ver: o.ver, again: true };
+        fail("앞서 단 첨삭이 그사이 지워졌습니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
+      }
       const [r] = await tx`insert into admission.interview_annotations (workspace_id, track_id, kind, basis, question_title, quote, occurrence, color, memo, created_by, updated_by)
         values (${c.workspace_id}, ${c.track_id}, ${kind}, ${basis}, ${title}, ${quote}, ${occ}, ${color}, ${memo}, ${me.email}, ${me.email}) returning id::int as id, ver`;
+      await rs.keep(r.id as number);
       await log(tx, me.email, "예상질문 첨삭 달기", { track_id: c.track_id, kind, id: r.id, ...(basis ? { basis } : {}) }, ws, AREA);
       return { ok: true, id: r.id, ver: r.ver };
     },
