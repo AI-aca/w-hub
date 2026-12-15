@@ -134,6 +134,9 @@ textarea.ta{min-height:34px;max-height:50vh;overflow-y:hidden;line-height:1.7}
   }
   .top .menu::-webkit-scrollbar{display:none}
   .top .menu a{flex:none;white-space:nowrap;padding:0 var(--sp-2)}
+  /* 입시 네 메뉴 상자는 칸 사이를 좁혀 768 에서도 메뉴 10칸이 밀지 않고 들어가게(항목 117) */
+  .top .menu .mgrp a{padding:0 var(--sp-dense)}
+  .top .menu .mgl{padding:0 var(--sp-hair) 0 var(--sp-dense)}
   .top .sp{display:none}
   .top .me{flex:none;margin-left:var(--sp-hair)}
   /* 사용자 동그라미만: 띠의 단추(.me>button)만 — 내 계정 창(.pop) 안의 [로그아웃]까지 글자 0·높이 0 이 되던 것(검수 J6n9 높음 1) */

@@ -316,7 +316,7 @@ test("숨기기(관리): 진단 숨기기 → 확인 창이 '지금 진단'이 �
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   await expect(hist.locator("tbody tr").first()).toBeVisible();
-  expect((await page.locator(".top").boundingBox())!.height, "머리띠 높이(두 줄 92px)").toBeLessThanOrEqual(93);
+  expect((await page.locator(".top").boundingBox())!.height, "머리띠 높이(두 줄 92px + 입시 네 칸 줄 36px)").toBeLessThanOrEqual(129);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "옆 넘침").toBeLessThanOrEqual(0);
   await shot(page, "q6_04_학생화면_390");
 });

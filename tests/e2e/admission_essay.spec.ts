@@ -100,7 +100,7 @@ test("자소서 보기(입력): 원본 칸 · 상태·글자수 현황·선생�
   await clean(page, "자소서 보기");
   await shot(page, "01_자소서_목록");
   await a.click();
-  await expect(page).toHaveURL(new RegExp(`/essay/${S.tA}$`));
+  await expect(page).toHaveURL(new RegExp(`/essay/[^/]+/${S.tA}$`));
   await expect(page.getByRole("heading", { name: "가상자갑", exact: true })).toBeVisible();
   await expect(page.locator("aside.side"), "편집창은 왼쪽 칸 없이").toHaveCount(0);
 });

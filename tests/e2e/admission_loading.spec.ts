@@ -108,7 +108,7 @@ test("자소서·면접·채점 근거·학생 화면: 실패 응답이면 끝�
     await go(page, hash);
     await expect(page.getByRole("alert")).toContainText("가상 서버 오류입니다.");
     await expect(page.locator(".head")).toContainText(what);
-    if (what === "자소서를 열 수 없습니다") { await expect(page.getByRole("link", { name: "학생 목록으로" })).toBeVisible(); await shot(page, "02_자소서_실패_다시시도"); }
+    if (what === "자소서를 열 수 없습니다") { await expect(page.getByRole("link", { name: "목록으로", exact: true })).toBeVisible(); await shot(page, "02_자소서_실패_다시시도"); }
     fail = false;
     await page.getByRole("button", { name: "다시 시도" }).click();
     await expect(page.getByRole("alert")).toHaveCount(0);

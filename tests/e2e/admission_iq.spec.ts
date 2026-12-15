@@ -100,7 +100,7 @@ test("예상질문 보기(열람): 원본 칸 · 미생성/답변 확인 · 줄�
   await clean(page, "예상질문 보기");
   await shot(page, "01_예상질문_목록");
   await a.click();
-  await expect(page).toHaveURL(new RegExp(`/interview/${S.tA}$`));
+  await expect(page).toHaveURL(new RegExp(`/interview/[^/]+/${S.tA}$`));
   await expect(page.getByRole("heading", { name: "가상질갑", exact: true })).toBeVisible();
   await expect(page.locator("aside.side"), "예상질문 탭은 왼쪽 칸 없이").toHaveCount(0);
 });
@@ -114,18 +114,18 @@ test("[답변 확인]은 누른 칸의 종류 탭으로 엶 · 줄을 누르면 
     const [tab2] = await Promise.all([page.context().waitForEvent("page"), row(page, "가상질을").locator("td").nth(6).getByRole("link", { name: "답변 확인" }).click({ modifiers: ["Control"] })]);
     await tab2.close();
     await row(page, "가상질을").click();
-    await expect(page).toHaveURL(new RegExp(`/interview/${S.tB}$`));
+    await expect(page).toHaveURL(new RegExp(`/interview/[^/]+/${S.tB}$`));
     await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "새 탭으로 연 뒤 이 탭은 그대로").toContainText("자소서 기반");
     await page.goto("/#/weiz/interview");
     await row(page, "가상질갑").click(); // 다른 학생을 한 번 열어 둔다(아래 [답변 확인]이 '새로 여는 학생' 길을 지나게)
-    await expect(page).toHaveURL(new RegExp(`/interview/${S.tA}$`));
+    await expect(page).toHaveURL(new RegExp(`/interview/[^/]+/${S.tA}$`));
     await page.goto("/#/weiz/interview");
     await row(page, "가상질을").locator("td").nth(6).getByRole("link", { name: "답변 확인" }).click();
-    await expect(page).toHaveURL(new RegExp(`/interview/${S.tB}$`));
+    await expect(page).toHaveURL(new RegExp(`/interview/[^/]+/${S.tB}$`));
     await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "누른 칸 = 생기부 기반").toContainText("생기부 기반");
     await page.goto("/#/weiz/interview");
     await row(page, "가상질갑").click();
-    await expect(page).toHaveURL(new RegExp(`/interview/${S.tA}$`));
+    await expect(page).toHaveURL(new RegExp(`/interview/[^/]+/${S.tA}$`));
     await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "줄을 누르면 자소서 기반").toContainText("자소서 기반");
   } finally {
     await db`delete from admission.interviews where track_id = ${S.tB} and kind = 'record'`;

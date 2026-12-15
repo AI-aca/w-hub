@@ -66,6 +66,7 @@ const row = (page: Page, name: string) => rows(page).filter({ hasText: name });
 /** 위 띠 입시 메뉴로 그 목록을 연다(표 보기 줄 대신, 항목 117) */
 const view = async (page: Page, v: string) => {
   await page.locator(".top").getByRole("link", { name: v === "합격·링크" ? "지원·합격" : v, exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/(${({ 생기부: "record", 자소서: "essay", 면접: "interview" } as Record<string, string>)[v] ?? "apply"})$`));
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
 };
 const heads = (page: Page) => page.locator(".content table.t").first().locator("thead th");
@@ -118,7 +119,7 @@ test("학생 현황(입력): 센터 거르기·센터 칸 없음 · 학급 거�
     expect(await heads(page).allInnerTexts(), `${v}: 센터 칸 없음`).not.toContain("센터");
   }
   await view(page, "합격·링크");
-  expect(await heads(page).allInnerTexts()).toEqual(expect.arrayContaining(["학급", "지원학교", "서류 전형", "최종 합격", "담당 강사"]));
+  await expect.poll(() => heads(page).allInnerTexts()).toEqual(expect.arrayContaining(["학급", "지원학교", "서류 전형", "최종 합격", "담당 강사"]));
   await expect(page.getByLabel("합격 현황").locator(".kpi .k")).toHaveText(["전체 학생", "서류 전형 합격", "최종 합격", "불합격", "지원학교 미지정"]);
   await expect(row(page, "가상외나").locator(".chip.bad", { hasText: "미지정" })).toBeVisible();
   const a = row(page, "가상외가");
@@ -138,7 +139,7 @@ test("학생 현황(입력): 센터 거르기·센터 칸 없음 · 학급 거�
   await expect(row(page, "가상외가")).toContainText("점");
   await widths(page, "생기부", "02_생기부");
   await view(page, "면접");
-  expect(await heads(page).allInnerTexts()).toEqual(expect.arrayContaining(["학급", "담당 강사", "공통과제"]));
+  await expect.poll(() => heads(page).allInnerTexts()).toEqual(expect.arrayContaining(["학급", "담당 강사", "공통과제"]));
   await widths(page, "면접", "03_면접");
   await view(page, "자소서");
   await widths(page, "자소서", "04_자소서");
