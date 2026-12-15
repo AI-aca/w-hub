@@ -140,7 +140,7 @@ test("진도: 칸 길(field·from) · 충돌 창 그대로 두기 · Enter 로 �
   await page.locator("dialog[open]", { hasText: "이 변경을 되돌릴까요?" }).getByRole("button", { name: "되돌리기" }).click();
   await expect(page.locator(".toast", { hasText: "되돌렸습니다." })).toBeVisible();
   await expect(drawer.locator("tbody tr").first()).toContainText("다른 분 진도 → 진도 하나"); // 되돌린 것도 기록에 남음
-  await drawer.getByRole("button", { name: "닫기" }).click();
+  await drawer.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(cell).toHaveValue("진도 하나");
 });
 
@@ -271,7 +271,7 @@ test("사진: 바뀐 화면(1440·1280·390) · 바뀐 내역 옆 창 · 충돌 
   await page.getByRole("button", { name: "바뀐 내역" }).click();
   await expect(page.locator("dialog.drawer tbody tr").first()).toBeVisible();
   for (const w of [1440, 390]) await snap("drawer_plan", w);
-  await page.locator("dialog.drawer").getByRole("button", { name: "닫기" }).click();
+  await page.locator("dialog.drawer").getByRole("button", { name: "닫기", exact: true }).click();
   await page.setViewportSize({ width: 1440, height: 900 });
   await call(request, "currSave", { week_id: S.wk, subject_id: S.alg, class_id: S.A, field: "content", value: "사진용 다른 값", from: "내 반 진도" });
   await page.getByLabel("1주차 A반").fill("사진용 내 값");

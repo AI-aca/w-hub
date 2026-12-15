@@ -79,13 +79,16 @@ test("빈 날: 시작 기준값이 없으면 숫자 대신 안내, 줄이 없으
   await call(request, "dailyBaselineSave", { day: "2026-03-01", regular: 100, special: 10, separate: 5, memo: "가상 시작" }, S.ad);
   await page.reload();
   await expect(rep(page, "당일 학생수")).toBeVisible();
-  expect(await curCounts(page)).toEqual([100, 10, 5, 115]);
+  await expect.poll(() => curCounts(page)).toEqual([100, 10, 5, 115]);
   // 보고 표는 머리·칸 모두 가운데 정렬(공용 table.t.rep)
   const aligns = await page.locator("table.t.rep").first().locator("th, td").evaluateAll((els) => [...new Set(els.map((e) => getComputedStyle(e).textAlign))]);
   expect(aligns).toEqual(["center"]);
   await widths(page, "빈 날", "empty_day");
   // 390 에서 빈 안내 글이 표 상자 밖(오른쪽)으로 밀려 안 보이면 안 된다 — 글 전체가 표 상자 안
   await page.setViewportSize({ width: 390, height: 844 });
+  // 날짜가 이 화면의 조건 전부(첫째 조건) — 390 에서도 접지 않고 바로 보임, [바꾸기] 없음(덧붙임 9-10)
+  await expect(page.getByLabel("날짜", { exact: true })).toBeVisible();
+  await expect(page.locator(".cond").getByRole("button", { name: /바꾸기/ })).toHaveCount(0);
   // 너비를 바꾼 직후에는 왼쪽 칸이 접히는 중일 수 있어 자리가 잡힐 때까지 다시 잰다
   await expect.poll(async () => await page.locator("td.daily-empty").evaluateAll((els) => els.map((el) => {
     const rg = document.createRange(); rg.selectNodeContents(el); const t = rg.getBoundingClientRect();
@@ -126,7 +129,7 @@ test("줄 넣기·고치기·삭제·되살리기: 넣는 대로 학생수가 �
   await cell(page, 2, "학생").press("Tab");
   await expect.poll(() => curCounts(page)).toEqual([100, 10, 5, 115]);
   const srv = await call(request, "dailyDay", { day: DAY }, S.owner);
-  expect(await curCounts(page)).toEqual(["regular", "special", "separate", "total"].map((k) => srv.report.cur[k]));
+  await expect.poll(() => curCounts(page)).toEqual(["regular", "special", "separate", "total"].map((k) => srv.report.cur[k]));
   // 삭제 → 확인 창 → 빠짐, 되살리기 → 돌아옴
   await page.getByRole("button", { name: "2째 줄 삭제" }).click();
   await dlg(page, "줄 삭제").getByRole("button", { name: "삭제" }).click();
@@ -299,7 +302,7 @@ test("101줄 날: 모두 보이고 학생수가 서버 계산과 같음", async 
   await expect(page.locator("table.daily-g").first().locator("tbody tr")).toHaveCount(101);
   console.log(`101줄 날 열기: ${Date.now() - t0}ms`);
   const srv = await call(request, "dailyDay", { day: BIG }, S.owner);
-  expect(await curCounts(page)).toEqual(["regular", "special", "separate", "total"].map((k) => srv.report.cur[k]));
+  await expect.poll(() => curCounts(page)).toEqual(["regular", "special", "separate", "total"].map((k) => srv.report.cur[k]));
   await widths(page, "101줄 날", "day101");
 });
 

@@ -7,7 +7,7 @@ import { paperMark } from "../../../shared/core/naesin_pick";
 import { href, withQ } from "../../../shared/core/route";
 import type { App, View } from "../../../shell/app";
 import { head } from "../../../shell/layout";
-import { ensureWatch, keyOf, loadBoot, loadList, loadMarks, loadSheet, N, resetN, schoolsOf, subjectsOf } from "./state";
+import { autoPick, ensureWatch, keyOf, loadBoot, loadList, loadMarks, loadSheet, N, resetN, schoolsOf, subjectsOf } from "./state";
 import { clearQueue, naesinSave } from "./save";
 import { inputMain, visibleRows } from "./input";
 import { openNaesinLog } from "./log";
@@ -35,6 +35,11 @@ export function naesinView(app: App, tab: string, cond: () => TemplateResult): V
   if (N.school && !schoolsOf(N.center).some((s) => s.id === N.school)) N.school = 0;
   if (N.listKey !== `${N.center}|${N.year}`) void loadList(app);
   if (N.subject && N.marksKey !== `${N.center}|${N.year}|${N.subject}`) void loadMarks(app);
+  // 첫 화면은 기록이 있는 가장 최근 시험으로(덧붙임 9-8): 이 학년도 기록 점을 받을 때까지 시험 한 장을 받지 않는다(빈 시험을 먼저 그리지 않음)
+  if (N.auto && N.subject) {
+    if (N.marksAt !== `${N.center}|${N.year}|${N.subject}` || !N.marks) return { main: html`<div class="loading">불러오는 중…</div>` };
+    if (autoPick(b.years)) { void loadMarks(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
+  }
   if (N.subject && N.sheetKey !== keyOf()) void loadSheet(app);
   else ensureWatch(app);
   return { main: main(app, tab, cond()) };

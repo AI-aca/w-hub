@@ -1,14 +1,15 @@
 // 일일보고서 › 가등록(등록 대기): 등록으로 바꾸기 · 오지 않음 · 오지 않음 되돌리기 (입력 이상).
 // 등록으로 바꾸기 = 고른 날짜에 '신규' 줄을 만들어 이름·학교·학년·학급·유형을 옮기고 새 줄이 가등록 줄을 가리킨다(pre_id). 한 거래.
 //   가등록 줄을 잠그고(for update) 이미 이어졌는지 본다 — 두 분이 같은 순간에 바꿔도 등록 줄은 하나(뒤 분은 409).
-//   새 줄이 들어갈 날의 달이 마감이거나 앞날이면 거절. 가등록 줄 자체는 바꾸지 않는다(가등록 수는 가등록한 날에 그대로 셈).
-// 오지 않음(pre_closed) = 등록 대기 목록에서 빼기(줄은 그대로, 가등록 수에도 그대로). 그 줄의 달이 마감이면 거절(줄의 칸을 고치는 일).
+//   새 줄이 들어갈 날의 달이 마감이거나, 그 날보다 뒤에 마감한 달이 있거나(학생수가 바뀌므로), 앞날이면 거절. 가등록 줄 자체는 바꾸지 않는다(가등록 수는 가등록한 날에 그대로 셈).
+// 오지 않음(pre_closed) = 등록 대기 목록에서 빼기(줄은 그대로, 가등록 수에도 그대로). 숫자·표를 바꾸지 않으므로 달 마감과 상관없이 된다
+//   (총괄 결정 12-15 확인 검수 중간 1: 옛 자료를 옮긴 달이 모두 마감이어도 운영실이 가등록을 정리할 수 있게).
 // 등록 줄을 지우면 잇기가 풀려 다시 등록 대기로 돌아온다(entries.ts).
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, numIn } from "../../lib/util.ts";
-import { AREA, changeLog, dayIn, entryLock, entryOne, notFuture, openFor, type Row } from "../../lib/daily_data.ts";
+import { AREA, chainOpen, changeLog, dayIn, entryLock, entryOne, notFuture, openFor, type Row } from "../../lib/daily_data.ts";
 
 async function preDay(tx: Tx, ws: string, id: number): Promise<string> {
   const [r] = await tx`select day::text as day from daily.entries where id = ${id} and workspace_id = ${ws}`;
@@ -25,7 +26,6 @@ function mustPre(r: Row): void {
 async function setClosed(tx: Tx, ws: string, email: string, body: Record<string, unknown>, to: boolean) {
   const id = numIn(body.id, "가등록 줄 번호");
   const day = await preDay(tx, ws, id);
-  await openFor(tx, ws, day);
   const r = await entryLock(tx, ws, id);
   if (r.day !== day || Number(body.ver) !== r.ver) return { ok: true, conflict: true, row: await entryOne(tx, ws, id) };
   mustPre(r);
@@ -48,6 +48,7 @@ export default [
       notFuture(day, "등록한 날");
       await preDay(tx, ws, id);
       await openFor(tx, ws, day);
+      await chainOpen(tx, ws, day); // 신규 줄이 생겨 그 뒤 학생수가 바뀐다
       const r = await entryLock(tx, ws, id);
       if (Number(body.ver) !== r.ver) return { ok: true, conflict: true, pre: await entryOne(tx, ws, id) };
       mustPre(r);

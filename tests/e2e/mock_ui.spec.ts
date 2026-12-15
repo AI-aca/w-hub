@@ -297,7 +297,7 @@ test("[바뀐 내역] 옆 창: 머리 보조 단추·거르기·옛 주소 …/l
   await page.locator("dialog[open]").last().getByRole("button", { name: "되돌리기", exact: true }).click();
   await expect(page.locator("#toasts")).toContainText("되돌렸습니다");
   await expect.poll(async () => (await call(request, S.owner, "mockGet", { id: S.e1 })).takers.find((x: J) => x.student_id === S.ids[7]).m[0]).toBe(t.m[0]);
-  await dr.getByRole("button", { name: "닫기" }).click();
+  await dr.getByRole("button", { name: "닫기", exact: true }).click();
   // 옛 주소는 열 때 …/input 으로 바뀜 → 닫은 뒤 조건 줄을 바꿔도 옆 창이 다시 열리지 않음
   await expect(page).toHaveURL(/\/input/);
   await page.getByLabel("학년", { exact: true }).selectOption("중1");
@@ -371,4 +371,36 @@ test("넓은(1440·1280)·좁은(390·340) 화면: 7화면 넘침·줄바꿈 회
       if (key === "settings" && w === 1280) { await page.locator("table.mk-items").first().scrollIntoViewIfNeeded(); await snap(page, `f04_${label.replace(/ /g, "")}_${w}`); }
     }
   }
+});
+
+test("모의고사 설정은 시험 하나의 설정(덧붙임 9-2): 제목 옆에 어느 시험인지 · 시험 고르기가 첫 칸 · [시험 목록] 줄마다 [설정]", async ({ page }) => {
+  await open(page, "owner@test.kr", "원장", `/#/weiz/mock/${S.e1}/manage`);
+  const row = page.locator("table.t tbody tr", { hasText: "가상 1차 모의고사" });
+  await row.getByRole("button", { name: "2028학년도 1차 설정" }).click();
+  await expect(page).toHaveURL(new RegExp(`/mock/${S.e1}/settings`));
+  await expect(page.locator(".head h1")).toHaveText("모의고사 설정");
+  await expect(page.getByTestId("setup-exam")).toHaveText("2028학년도 1차 · 가상 1차 모의고사");
+  const first = page.locator(".cond select").first();
+  await expect(first).toHaveAttribute("aria-label", "시험");
+  // 시험을 바꾸면 제목 옆 글도 그 시험으로
+  await first.selectOption(String(S.e2));
+  await expect(page.getByTestId("setup-exam")).toHaveText("2028학년도 2차 · 가상 2차 모의고사");
+});
+
+test("[시험 목록]의 [설정]은 관리만: 입력 계정에는 없음", async ({ page }) => {
+  await open(page, "ui-ed@test.kr", "입력", `/#/weiz/mock/${S.e1}/manage`);
+  await expect(page.locator("table.t tbody tr").first().getByRole("button", { name: /설정$/ })).toHaveCount(0);
+});
+
+test("390: 조건 요약 줄을 열지 않아도 시험 고르기가 보이고 바로 바뀜(덧붙임 9-10) · 나머지 칸은 [바꾸기] 안", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, "owner@test.kr", "원장", `/#/weiz/mock/${S.e1}/total`);
+  const cond = page.locator(".cond");
+  await expect(cond.getByLabel("시험", { exact: true })).toBeVisible();
+  await expect(cond.getByLabel("학년도", { exact: true })).toBeHidden();
+  await expect(cond.getByRole("button", { name: /바꾸기/ })).toBeVisible();
+  await cond.getByLabel("시험", { exact: true }).selectOption(String(S.e2));
+  await expect(page).toHaveURL(new RegExp(`/mock/${S.e2}/total`));
+  await cond.getByRole("button", { name: /바꾸기/ }).click();
+  await expect(cond.getByLabel("학년도", { exact: true })).toBeVisible();
 });

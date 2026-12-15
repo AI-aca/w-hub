@@ -146,7 +146,7 @@ test("성적 입력: 회차·반은 조건 줄 · 한국어 칸 이름 · Enter�
   await row.getByRole("button", { name: "되돌리기" }).click();
   await page.locator("dialog[open]", { hasText: "이 변경을 되돌릴까요?" }).getByRole("button", { name: "되돌리기" }).click();
   await expect(page.locator(".toast", { hasText: "되돌렸습니다." })).toBeVisible();
-  await drawer.getByRole("button", { name: "닫기" }).click();
+  await drawer.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(t).toHaveValue("90");
   await toDash();
   await expect(dashCell).toHaveText(v0);
@@ -158,7 +158,7 @@ test("성적 입력: 회차·반은 조건 줄 · 한국어 칸 이름 · Enter�
   await dlg(page).getByLabel("붙여넣을 내용").fill("가상가일\t3");
   await dlg(page).getByRole("button", { name: "넣기", exact: true }).click();
   await expect(dlg(page).locator(".note b", { hasText: "1명에게 넣었습니다(이름으로 맞춤)" })).toBeVisible();
-  await dlg(page).getByRole("button", { name: "닫기" }).last().click();
+  await dlg(page).getByRole("button", { name: "닫기", exact: true }).last().click();
   await expect(page.getByLabel("가상가일 발표")).toHaveValue("3");
   // 회차 ▶ = 다음 회차, 같은 반
   await cond.getByRole("button", { name: "다음 회차" }).click();
@@ -237,7 +237,7 @@ test("평가 대시보드: 커트라인 표 없음·설정 바로가기 · 지�
   await expect(page.getByLabel("1지망")).toHaveValue("경기과학고");
   await page.getByRole("button", { name: "바뀐 내역" }).click();
   await expect(page.locator("dialog.drawer tbody")).toContainText("1지망");
-  await page.locator("dialog.drawer").getByRole("button", { name: "닫기" }).click();
+  await page.locator("dialog.drawer").getByRole("button", { name: "닫기", exact: true }).click();
   // 이름 링크는 학생 상세로(줄 누르기 = 상세 바꾸기와 따로)
   await rows.filter({ hasText: "가상가일" }).getByRole("link", { name: "가상가일" }).click();
   await expect(page).toHaveURL(new RegExp(`students/${S.stu["가상가일"]}$`));

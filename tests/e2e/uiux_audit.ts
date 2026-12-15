@@ -3,7 +3,7 @@
 // 글자 모음(texts)은 보고서용(단추·탭·표 머리·빈 화면 안내·영어 낱말)이고 시험을 빨강으로 만들지 않는다.
 // 화면_기준 6-2 보강(2026-12-10): ① 글칸_손잡이 ② 왼쪽_조건칸·왼쪽본문_중복 ③ 규격_높이·규격_글자 ④ 금지_문구·영어_낱말 — ① 과 ④ 금지_문구는 기준 파일 예외 없이 늘 빨강(STRICT).
 // 보강 7번(4폭 실측 0건): 표_잘림 · 조건본문_중복 도 STRICT. 짧은글_꺾임은 기존 화면 1곳(25_수업_setup 반 목록 이름)이 남아 기준 파일로 센다.
-export const STRICT = new Set(["글칸_손잡이", "금지_문구", "머리_제목", "머리_경로", "주_단추_하나", "표_꺾임", "가로_넘침", "표_카드밖", "표_겹침", "표_잘림", "조건본문_중복"]);
+export const STRICT = new Set(["글칸_손잡이", "금지_문구", "머리_제목", "머리_경로", "주_단추_하나", "표_꺾임", "가로_넘침", "표_카드밖", "표_겹침", "표_잘림", "조건본문_중복", "입력_테두리"]);
 // 영어_낱말은 기준 파일로 센다(관리 › 변경 기록의 계정 글자·입시 설정의 AI 지시문 자리 표시처럼 자료에서 오는 낱말이 남아 있어서 — 줄이는 것만 허용)
 import type { Page } from "@playwright/test";
 
@@ -12,6 +12,10 @@ export type Finding = { rule: string; sig: string; n: number; sample: string };
 /** wide=true(uiux.spec 전체 점검)일 때만 규격_높이·규격_글자·영어_낱말을 본다 — 아직 다시 만들지 않은 화면이 많아 기준 파일로 세고 줄여 간다.
  *  화면마다의 시험(clean)은 늘 0건이어야 하는 규칙만 본다. */
 export async function audit(page: Page, wide = false): Promise<{ findings: Finding[]; texts: Record<string, string[]> }> {
+  // 끝이 있는 움직임(창 열림 등)이 끝난 뒤에 잰다 — 여는 중(0.98배)에 재면 24px 칸이 23.5px 로 나온다. 끝없는 것(불러오는 중 글자)은 기다리지 않는다
+  //   스크롤에 묶인 움직임(위 메뉴 흐림)은 시계로 끝나지 않으므로 문서 시계 것만, 그래도 1초까지만
+  await page.evaluate(() => Promise.race([new Promise((r) => setTimeout(r, 1000)), Promise.all(document.getAnimations()
+    .filter((x) => x.timeline === document.timeline && x.effect?.getComputedTiming().iterations !== Infinity).map((x) => x.finished.catch(() => undefined)))]));
   return await page.evaluate((wide) => {
     const out = new Map<string, { rule: string; sig: string; n: number; sample: string }>();
     const vis = (el: Element) => {
@@ -123,6 +127,25 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
 
     // 10. (6-2 ①) 글 칸 손잡이: 잡아 늘리는 손잡이가 있는 글 칸
     for (const el of document.querySelectorAll("textarea")) if (vis(el) && getComputedStyle(el).resize !== "none") add("글칸_손잡이", el, getComputedStyle(el).resize);
+    // 10-2. 입력 칸 테두리(화면_기준 4-1 --input-line, #154 확인 검수 L-2): 테두리가 보이는 입력 칸은 계산된 색이 --input-line(초점이면 --input-focus, 틀림이면 --input-bad).
+    //   CSS·화면 코드 글자 검사(design-tokens·input-line)가 못 보는 곳(여러 줄 태그·다른 이름의 클래스)을 실제 화면에서 막는다. 테두리 없는 칸(입력 표 칸 등)은 표 칸 선을 쓰므로 뺀다.
+    //   입시 화면·학생 링크(?student=)도 예외 없이 본다(뼈대 차례 3, 항목 117)
+    {
+      const probe = document.createElement("i");
+      document.body.appendChild(probe);
+      const tok = (v: string) => { probe.style.color = `var(${v})`; return getComputedStyle(probe).color; };
+      const ok = new Set(["--input-line", "--input-focus", "--input-bad"].map(tok));
+      probe.remove();
+      for (const el of document.querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]):not([type=range]):not([type=color]),select,textarea")) {
+        if (!vis(el)) continue;
+        const cs = getComputedStyle(el);
+        for (const side of ["Top", "Right", "Bottom", "Left"] as const) {
+          const w = parseFloat(cs.getPropertyValue(`border-${side.toLowerCase()}-width`)), c = cs.getPropertyValue(`border-${side.toLowerCase()}-color`), a = rgba(c);
+          if (!w || cs.getPropertyValue(`border-${side.toLowerCase()}-style`) === "none" || !a || a[3] === 0) continue;
+          if (!ok.has(c)) { add("입력_테두리", el, `${hex(a)}`, nameOf(el)); break; }
+        }
+      }
+    }
     // 11. (6-2 ②) 왼쪽에는 화면 목록·옆 건 명단만: 조건 칸(select·input)이 있으면 위반. 예외 둘: 한 건을 연 화면의 명단 찾기 칸 [data-find],
     //     메뉴 전체에 걸치는 고르기를 두는 왼쪽 위 칸 .mtop(뼈대 확정 2절 — 입시 네 메뉴의 '입시 학년도'·끝낸 학생 보기, 항목 117)
     for (const el of document.querySelectorAll(".side select, .side input:not([type=hidden])")) if (vis(el) && !el.hasAttribute("data-find") && !el.closest(".mtop")) add("왼쪽_조건칸", el, nameOf(el));
