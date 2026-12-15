@@ -94,7 +94,7 @@ export async function schoolConf(tx: Tx, ws: string, name: string, year: number)
 /** 자소서 화면의 바탕(등록 줄·입시 칸·지원학교들·문항 설정). 범위 확인(센터·작업공간·학생 링크)은 부르는 쪽이 먼저 한다.
  *  pick = 고를 학교 이름(영재학교·과학고 둘 다 지원한 학생). 영재학교 지원학교는 입시 칸(profiles.gifted_school)에서 읽는다 —
  *  과학고 지원학교 표(targets)에 넣지 않으므로 합격·링크의 과학고 숫자에 섞이지 않는다 */
-export async function essayCtx(tx: Tx, trackId: number, lock = false, pick = ""): Promise<EssayCtx> {
+export async function essayCtx(tx: Tx, trackId: number, lock = false, pick = "", strict = false): Promise<EssayCtx> {
   if (lock) await tx`select pg_advisory_xact_lock(hashtext(${`adm-essay|${trackId}`}))`;
   const [t] = await tx`select t.id::int as track_id, t.student_id::text as student_id, s.workspace_id, t.school_year, t.status as track_status, s.status as student_status,
       coalesce((select x.school_name from admission.targets x where x.track_id = t.id order by x.sort, x.id limit 1), '') as target,
@@ -110,9 +110,20 @@ export async function essayCtx(tx: Tx, trackId: number, lock = false, pick = "")
   const sk: Kind = fo ? "foreign" : "sci";
   if (sci) schools.push({ kind: sk, name: sci, conf: (await schoolConf(tx, base.workspace_id, sci, base.school_year)) ?? (undecided ? UNASSIGNED_CONF : null), status: stOf(sk) });
   if (!fo && gifted && gifted !== sci) schools.push({ kind: "gifted", name: gifted, conf: await schoolConf(tx, base.workspace_id, gifted, base.school_year), status: stOf("gifted") });
-  const chosen = schools.find((x) => x.name === pick) ?? schools[0];
+  const hit = schools.find((x) => x.name === pick);
+  // strict = 상태를 바꾸는 동작(최종 제출·반려): 고른 학교가 지금 지원학교가 아니면 첫 학교로 바꿔 치지 않고 멈춘다(검수 Tz4 낮음 1 — 화면을 열어 둔 사이 지원학교가 바뀜)
+  if (strict && pick && !hit) fail(SCHOOL_GONE, 409, "conflict");
+  const chosen = hit ?? schools[0];
   const { gifted_essay_status: _g, ...prof } = pf;
   return { ...base, target: chosen?.name ?? "", conf: chosen?.conf ?? null, profile: { ...prof, essay_status: chosen?.status ?? prof.essay_status }, undecided, schools, primary: schools[0]?.name ?? "" };
+}
+
+export const SCHOOL_GONE = "지원학교가 바뀌었습니다. 새로 불러온 뒤 다시 하세요.";
+/** 학교 이름을 받아 쓰는 동작(AI 시작·첨삭 달기): 지금 지원학교도, 이 등록 줄에 글이 있는 학교((구) 문항)도 아니면 멈춘다(빈 이름은 예전처럼 둠) */
+export async function mustSchool(tx: Tx, ctx: EssayCtx, school: string): Promise<void> {
+  if (!school || ctx.schools.some((x) => x.name === school)) return;
+  const [r] = await tx`select 1 from admission.essays where track_id = ${ctx.track_id} and school_name = ${school} limit 1`;
+  if (!r) fail(SCHOOL_GONE, 409, "conflict");
 }
 
 /** 그 해 자소서 줄(저장 시각 오름차순) — 상태 계산·최신 글용. 다른 등록 줄(학년도) 글은 넣지 않는다 */

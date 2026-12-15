@@ -69,11 +69,17 @@ export function classLine(rows: Row[]): TemplateResult {
 
 // ── [면접] 보기: 예상질문 칸(iqlist) + 공통과제 상태 · 학급 ─────────────────────────
 interface AsgRow { track_id: number; school_year: number; total: number; answered: number; generated: boolean }
-export const AL = { ws: "", seen: -1, data: null as Map<number, AsgRow> | null, loading: false, err: "" };
+// ws = 부른 열쇠 · seq = 요청 번호(자소서 칸 EL 과 같은 꼴 — 검수 Es150)
+export const AL = { ws: "", seen: -1, data: null as Map<number, AsgRow> | null, loading: false, err: "", seq: 0 };
 export async function loadAsgList(app: App): Promise<void> {
-  if (AL.loading) return;
-  AL.loading = true;
-  try { AL.data = new Map((await api<{ rows: AsgRow[] }>("admAsgList")).rows.map((x) => [x.track_id, x])); AL.err = ""; AL.ws = app.ws; } catch (e) { AL.err = errMsg(e); }
+  const my = ++AL.seq;
+  if (AL.ws !== app.ws) AL.data = null;
+  AL.ws = app.ws; AL.loading = true;
+  try {
+    const rows = (await api<{ rows: AsgRow[] }>("admAsgList")).rows;
+    if (my !== AL.seq) return;
+    AL.data = new Map(rows.map((x) => [x.track_id, x])); AL.err = "";
+  } catch (e) { if (my !== AL.seq) return; AL.err = errMsg(e); }
   AL.loading = false; app.redraw();
 }
 const asgOf = (r: Row) => AL.data?.get(r.track_id);

@@ -24,26 +24,28 @@ interface BasisResp {
 }
 /** 결과 고르기 한 줄의 이름: 날짜 · 반영 학기 · 점수 · 어디서 채점 */
 const optLabel = (x: BasisResp["list"][number]) => `${ymdhm(x.created_at)} · ${x.engine === "sci" ? "옛 과학고 채점" : TERM_UP[x.stage] ?? x.stage} · ${x.total ?? "-"}점${x.missing_terms ? " 🚨" : ""}`;
-const B = { key: "", data: null as BasisResp | null, err: "", loading: false };
+// key = 지금 보는(불러오는) 학생|진단 열쇠. 바뀌면 앞 요청을 기다리지 않고 바로 부르고, 늦게 온 앞 응답은 버린다(검수 Es150 — 예전에는 표시 하나로 앞 요청이 끝날 때까지 막힘)
+const B = { key: "", data: null as BasisResp | null, err: "" };
 
 async function loadBasis(app: App, sid: string, id: number): Promise<void> {
   const key = `${sid}|${id}`;
-  B.loading = true; B.key = key;
+  Object.assign(B, { key, data: null, err: "" }); // 앞 학생 자료를 새 학생 이름 아래 보이지 않게
   try { const d = await api<BasisResp>("admSciBasis", { student_id: sid, diagnosis_id: id || undefined }); if (B.key === key) { B.data = d; B.err = ""; } } catch (e) { if (B.key === key) { B.data = null; B.err = errMsg(e); } }
-  B.loading = false;
   app.redraw();
 }
 
 export function basisMain(app: App, sid: string, id: number): TemplateResult {
   openStudent(app, sid);
-  if (B.key !== `${sid}|${id}` && !B.loading) void loadBasis(app, sid, id);
+  if (B.key !== `${sid}|${id}`) void loadBasis(app, sid, id);
   const s = D.data?.student.id === sid ? D.data.student : null;
   const top = head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: s ? label(s) : "채점 근거", // 제목 = 학생 이름(탭 이름은 탭 줄이 보임, 미리 훑기 ⑤)
     chips: html`${s?.school_name ? html`<span class="chip">${sch(s.school_name)}</span>` : nothing}${workCtl(app, sid, "basis")}`,
     tabs: studentTabs(app, sid), tab: "basis", save: workSave() });
-  if (B.err) return html`${top}<div class="content"><div class="card"><div class="empty">${B.err}</div></div></div>`;
+  // 실패·시간 넘김: 오류 글 + [다시 시도](열쇠를 비우면 다시 그릴 때 다시 부름)
+  if (B.err) return html`${top}<div class="content"><div class="card"><div class="empty" role="alert">${B.err}
+    <div style="margin-top:12px"><button class="btn pri" @click=${() => { B.key = ""; B.err = ""; app.redraw(); }}>다시 시도</button></div></div></div></div>`;
   const d = B.data;
-  if (!d || B.key !== `${sid}|${id}`) return html`${top}<div class="loading">불러오는 중…</div>`;
+  if (!d || B.key !== `${sid}|${id}`) return html`${top}<div class="loading" role="status" aria-live="polite">${s ? `${label(s)} · ` : ""}채점 근거 불러오는 중…</div>`;
   if (!d.basis) return html`${top}<div class="content"><div class="card"><div class="empty">아직 진단 결과가 없습니다. [생기부 진단] 탭에서 생기부를 올리고 진단하면 여기에 30개 항목 채점 근거가 나옵니다.</div></div></div>`;
   const b = d.basis, target = L.data?.rows.find((r) => r.student_id === sid && r.track_status === "active")?.target_school ?? "";
   const old = b.engine === "sci";
