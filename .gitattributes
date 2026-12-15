@@ -1,0 +1,9 @@
+# 줄바꿈 고정(항목 117): 저장소에 올라가는 글자 파일은 모두 LF. PC 의 git 설정(core.autocrlf)과 상관없이 같다.
+#   검사: node tools/eol-check.mjs (npm run check 에서 돈다) — 올라간 글자 파일에 CR 이 있으면 막는다.
+* text=auto eol=lf
+
+# 바이너리(저장소에 실제로 있는 확장자만 적는다. 새 종류를 올리면 여기에 더한다)
+*.woff2 binary
+
+# 원본 코드를 바이트 그대로 떼어 온 대조용 사본: 원본의 CRLF 를 그대로 둔다(바꾸면 원본과 다른 파일이 된다)
+tests/server/wmock/report_original.js -text
