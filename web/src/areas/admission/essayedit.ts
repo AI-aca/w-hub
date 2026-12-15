@@ -94,6 +94,7 @@ function editPane(app: App, it: Item, canEdit: boolean): TemplateResult {
   // 첨삭 색을 쓰는 칸 안에(항목 116 — 원본 annot.js): 지금 칸 글 기준으로 자리를 찾아 칸 뒤 층에 칠한다(고치는 중에도 따라감)
   const shown = layoutAnnots(toSave(it), E.data!.annotations.filter((a) => a.school_name === it.school && a.question_label === it.label)).shown;
   const segs = segsOf(parts ?? [t], SPLIT, !!parts);
+  const moved = movedAnnots(it, shown);
   return html`<div class="card ps-main" aria-label="자소서 쓰는 칸"><div class="cb">
     <div class="ps-row">
       <select class="sel" aria-label="문항" .value=${it.key} @change=${(e: Event) => { E.key = (e.target as HTMLSelectElement).value; E.hist = ""; E.sel = null; app.redraw(); }}>
@@ -113,7 +114,17 @@ function editPane(app: App, it: Item, canEdit: boolean): TemplateResult {
       ${counter(n, lim, true)}<span class="note">${(curSchool()?.conf ?? E.data!.conf)?.includeSpaces === false ? "띄어쓰기 빼고 셉니다" : "띄어쓰기 포함"}</span><span class="sp"></span>
       ${E.texts[it.key] !== undefined && blank(t) && !blank(saved(it.key)) ? html`<span class="chip warn">빈 칸으로 수정됨 (저장 불가)</span>` : nothing}
     </div>
+    ${moved ? html`<div class="note" role="note" style="margin-top:6px">학생이 첨삭 뒤에 글을 고쳐 색 자리를 다시 찾았습니다. 색이 처음 단 문장에 있는지 확인하세요.</div>` : nothing}
   </div></div>`;
+}
+
+/** 첨삭 색 자리를 다시 맞춘 때(검수 Tz4 낮음 2 — 알려진 한계: 같은 문장을 그 앞에 또 쓰면 색이 앞 문장으로 옮겨 감):
+ *  이 문항에 칠한 첨삭이 있고, 학생이 그 첨삭보다 뒤에 이 문항 글을 저장했을 때만 true. 못 찾은 첨삭은 '원문 수정됨'이 따로 보인다 */
+function movedAnnots(it: Item, shown: readonly { a: { created_at: string } }[]): boolean {
+  if (!shown.length) return false;
+  const last = E.data!.rows.filter((r) => r.writer === "학생" && r.question_label === it.label && (r.school_name === it.school || !r.school_name))
+    .reduce((m, r) => Math.max(m, Date.parse(r.saved_at) || 0), 0);
+  return shown.some((x) => last > (Date.parse(x.a.created_at) || 0));
 }
 
 const counter = (n: number, lim: number, total = false) => html`<span class=${lim && n > lim ? "ps-cnt over" : "ps-cnt"}>${total ? "전체 " : ""}${n.toLocaleString()}자${lim ? ` / ${lim.toLocaleString()}자` : ""}</span>`;
