@@ -6,6 +6,9 @@
 #   CLICK_AUDIT_SERVER(many) · CLICK_AUDIT_ROLES(관리,입력,열람,원장 중 일부) · CLICK_AUDIT_WS(A 또는 B — 작업공간 하나만) · CLICK_AUDIT_OUT(결과 폴더) ·
 #   CLICK_AUDIT_MENUS(위 띠 메뉴 열쇠 일부만, 예: scores,daily) · CLICK_AUDIT_MAX_MENUS(앞에서 n개 메뉴만) ·
 #   CLICK_AUDIT_ONLY_RACE=1(빠른 두 번 '늦은 응답이 덮음' 시험만 — 늦춤·실패·새로 고침·저장 두 번은 건너뜀).
+#   CLICK_AUDIT_PART=이름: 나눠 돌리기 — 이 실행의 결과를 CLICK_AUDIT_OUT/parts/이름/ 에 두고, 끝나면 parts/ 아래 모든 결과를 합쳐
+#     CLICK_AUDIT_OUT/report.md 를 다시 만든다(사진은 CLICK_AUDIT_OUT/shots/ 로 모음). 한 번에 역할 하나씩 돌려 한 명령이 2시간을 넘지 않게 한다. 예:
+#     WHUB_TEST_SLOT=1 CLICK_AUDIT_SETS=normal CLICK_AUDIT_WS=A CLICK_AUDIT_ROLES=관리 CLICK_AUDIT_PART=normal-A-관리 npm run audit:click
 #   범위: 위 띠 메뉴 · 왼쪽 목록 · 화면 안 탭(8개까지) · 목록 첫 줄 · 첫 줄 단추(6개까지) · 옆 건 명단 한 줄. 지우기·보내기 같은 단추(DENY)와
 #   첫 줄 밖의 줄은 누르지 않는다 — 건너뛴 수는 보고서 '닿지 못한 것'에 적는다. 사이트의 모든 단추를 누르는 것은 아니다.
 # 자리(WHUB_TEST_SLOT, 1~7)를 꼭 준다. 없거나 0 이면 멈춘다(자리 0 = DB 5433 은 다른 일꾼·전체 시험이 쓰는 기본 자리).
@@ -29,6 +32,13 @@ if [ -n "$WIN" ]; then DENO=("$ROOT/node_modules/deno/deno.exe"); else DENO=(npx
 source "$ROOT/tests/local/slot.sh"
 export CLICK_AUDIT=1
 export CLICK_AUDIT_OUT="${CLICK_AUDIT_OUT:-$ROOT/test-results/click-audit}"
+BASE_OUT="$CLICK_AUDIT_OUT"
+if [ -n "${CLICK_AUDIT_PART:-}" ]; then
+  case "$CLICK_AUDIT_PART" in *[/\\]*|.*) echo "CLICK_AUDIT_PART 에는 폴더 구분자·앞 점을 쓰지 않습니다: '$CLICK_AUDIT_PART'" >&2; exit 1 ;; esac
+  export CLICK_AUDIT_OUT="$BASE_OUT/parts/$CLICK_AUDIT_PART"
+  # 앞 실행들의 누른 곳 수 기록은 나눈 실행 모두가 하나를 같이 쓴다
+  export CLICK_AUDIT_HISTORY="${CLICK_AUDIT_HISTORY:-$BASE_OUT/counts-history.json}"
+fi
 export CLICK_AUDIT_HEAD="${CLICK_AUDIT_HEAD:-$(git rev-parse --short HEAD 2>/dev/null || echo nogit)}"
 # 시험 DB 기록 파일(win_up.sh 와 같은 자리). 다른 PC 는 CLICK_AUDIT_PGLOG 로 준다
 if [ -z "${CLICK_AUDIT_PGLOG:-}" ] && [ -n "$WIN" ]; then
@@ -71,5 +81,17 @@ rc=0
 npx playwright test -c tests/e2e/playwright.config.ts click_audit.spec.ts --reporter=list --output "$CLICK_AUDIT_OUT/pw" > "$CLICK_AUDIT_OUT/playwright.log" 2>&1 || rc=$?
 grep -E "✓|✘|ok [0-9]|x [0-9]|passed|failed|Error" "$CLICK_AUDIT_OUT/playwright.log" | tail -20 || true
 node tools/click-audit-report.mjs "$CLICK_AUDIT_OUT/results.json" "$CLICK_AUDIT_OUT/report.md" || rc=$?
+if [ -n "${CLICK_AUDIT_PART:-}" ]; then
+  # 나눈 실행들을 합친 표: parts/*/results.json 을 쉼표로 이어 보고서에 주고, 사진은 한 곳에 모은다(이름이 내용 해시라 겹쳐도 같은 화면)
+  mkdir -p "$BASE_OUT/shots"
+  ALL=""
+  for p in "$BASE_OUT"/parts/*/results.json; do
+    [ -f "$p" ] || continue
+    ALL="${ALL:+$ALL,}$p"
+    [ -d "$(dirname "$p")/shots" ] && cp -n "$(dirname "$p")"/shots/*.png "$BASE_OUT/shots/" 2>/dev/null || true
+  done
+  [ -n "$ALL" ] && { CLICK_AUDIT_PREV="$BASE_OUT/results.prev.json" node tools/click-audit-report.mjs "$ALL" "$BASE_OUT/report.md" || rc=$?; }
+  echo "== 합친 표: $BASE_OUT/report.md (parts/ $(echo "$ALL" | tr ',' '\n' | grep -c .)개)"
+fi
 echo "== 결과: $CLICK_AUDIT_OUT (report.md · results.json · shots/)"
 exit "$rc"
