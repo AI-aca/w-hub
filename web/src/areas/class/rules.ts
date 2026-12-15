@@ -7,6 +7,7 @@ import { api } from "../../shared/core/api";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import { drafts } from "../../shared/ui/drafts";
 import { ask, errMsg, mdw, nw, personName, toast, ymdhm } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -20,8 +21,10 @@ import { cellSave, classLogButton, clearSaveState, heldRaw, isCode, saveOnce, sa
 
 interface Rules { weights: Record<string, number>; hw_scale: Record<string, number>; note_penalty: number; alert: Record<string, number>; mock_default: Record<string, number | string>; cat_weights: Record<string, number>; updated_at: string | null; updated_by: string; updated_by_name?: string }
 interface MaxRow { session_id: number; on_date: string; start_t: string; week_label: string; subject_id: number; subject: string; category: string; max_score: number | null; default_max: number | null }
-type CutData = Pick<EvResp, "weeks" | "groups" | "cut">;
-const R = { course: 0, term: 0, cutTerm: 0, rules: null as Rules | null, form: null as Rules | null, maxes: null as MaxRow[] | null, cut: null as CutData | null, cutErr: "" };
+/** term = 이 표를 받은 학기(칸 저장은 이 학기로 보낸다) */
+type CutData = Pick<EvResp, "weeks" | "groups" | "cut"> & { term: number };
+// rulesErr·maxErr = 읽기 실패(알림만 두면 본문이 '불러오는 중…'에 남거나 '회차가 없습니다'로 보인다 — 그 자리에 까닭 + [다시 시도], #161)
+const R = { course: 0, term: 0, cutTerm: 0, rules: null as Rules | null, form: null as Rules | null, maxes: null as MaxRow[] | null, cut: null as CutData | null, cutErr: "", rulesErr: "", maxErr: "" };
 const WL: [string, string][] = [["att", "출결"], ["book", "교재"], ["beh", "태도 점수"], ["act", "발표 점수"], ["hw", "과제"], ["test", "위클리테스트"], ["mock", EV]];
 const AL: [string, string, string][] = [["drop", `${EV} 반 평균 대비 위치 하락`, "점 이상"], ["gap", `${EV} 반 평균보다 낮음`, "점 이상"], ["rep", "연속 횟수", "회"], ["days", "대응 기한(수업일부터)", "일"]];
 const txt = (v: unknown) => (v == null || v === "" ? "" : String(v));
@@ -37,31 +40,43 @@ function keep(k: string, server: unknown, save: (raw: string, done: Done) => voi
   };
 }
 
+// 만점·커트라인은 학기마다 받는다. 과정을 바꾸면 학기도 바뀌므로, 받을 때 학기를 잡아 두고 늦게 온 앞 학기 응답은 버린다
+//   (앞 학기 표가 새 과정 이름 아래 보이고, 그 표의 회차로 새 학기에 저장되지 않게 — #161 세 번째 확인 검수 M2)
 async function loadMaxes(app: App): Promise<void> {
-  R.term = S.termId; R.maxes = null;
-  try { R.maxes = (await api<{ rows: MaxRow[] }>("mockMaxList", { term_id: S.termId })).rows; } catch (e) { toast(errMsg(e), "bad"); R.maxes = []; }
+  const t = S.termId;
+  R.term = t; R.maxes = null; R.maxErr = "";
+  try {
+    const rows = (await api<{ rows: MaxRow[] }>("mockMaxList", { term_id: t })).rows;
+    if (R.term !== t) return;
+    R.maxes = rows;
+  } catch (e) { if (R.term !== t) return; R.maxErr = errMsg(e); }
   app.redraw();
 }
 /** 회차별 커트라인: 학기마다 하나(반과 상관없음). 따로 읽는 동작이 없어 평가 대시보드 계산(evalClass)을 첫 반으로 불러 회차·그룹·값만 쓴다 */
 async function loadCut(app: App): Promise<void> {
-  R.cutTerm = S.termId; R.cut = null; R.cutErr = "";
+  const t = S.termId;
+  R.cutTerm = t; R.cut = null; R.cutErr = "";
   const k = classes()[0];
   // 반이 없으면 읽은 것으로 치지 않는다: 같은 학기에 반을 넣고 돌아오면 다시 읽는다(4-A 검수 낮음 1 — '불러오는 중…'에 멈춤)
   if (!k) R.cutTerm = 0;
   else {
-    try { const d = await api<EvResp>("evalClass", { term_id: S.termId, class_id: k.id }); R.cut = { weeks: d.weeks, groups: d.groups, cut: d.cut }; }
-    catch (e) { R.cutErr = errMsg(e); }
+    try {
+      const d = await api<EvResp>("evalClass", { term_id: t, class_id: k.id });
+      if (R.cutTerm !== t) return;
+      R.cut = { weeks: d.weeks, groups: d.groups, cut: d.cut, term: t };
+    } catch (e) { if (R.cutTerm !== t) return; R.cutErr = errMsg(e); }
   }
   app.redraw();
 }
 
 /** 회차별 만점 칸 하나(빈칸 = 지움) */
 function saveMax(app: App, r: MaxRow, raw: string, done: Done): void {
+  const term = R.term; // 이 줄을 받은 학기(서버도 회차·과목이 그 학기 것인지 본다)
   void cellSave({
     app, screen: "rules", key: `rules:max:${r.session_id}:${r.subject_id}`, label: `${dlabel(r.on_date)} ${r.subject} 만점`, raw, before: r.max_score,
     put: async (from) => {
-      const x = await api<{ rows: MaxRow[]; conflict?: boolean; max_score: number | null }>("mockMaxSave", { term_id: S.termId, session_id: r.session_id, subject_id: r.subject_id, max_score: raw, from });
-      R.maxes = x.rows;
+      const x = await api<{ rows: MaxRow[]; conflict?: boolean; max_score: number | null }>("mockMaxSave", { term_id: term, session_id: r.session_id, subject_id: r.subject_id, max_score: raw, from });
+      if (R.term === term) R.maxes = x.rows; // 그사이 학기를 바꿨으면 새 학기 표를 덮지 않음
       weeklyDirty.n++; // 성적 입력·대시보드가 만점을 다시 읽게
       return x.conflict ? { conflict: x.max_score } : { value: x.max_score };
     },
@@ -69,13 +84,14 @@ function saveMax(app: App, r: MaxRow, raw: string, done: Done): void {
     set: (v) => { const m = R.maxes?.find((y) => y.session_id === r.session_id && y.subject_id === r.subject_id); if (m) m.max_score = v == null || v === "" ? null : Number(v); },
   });
 }
-/** 커트라인 칸 하나(빈칸 = 비움, 0~200) */
+/** 커트라인 칸 하나(빈칸 = 비움, 0~200). 학기 번호는 이 표를 받은 학기, week_from = 그 회차 주의 첫 날(서버가 그 학기의 그 회차인지 본다 — M2) */
 function saveCut(app: App, round: number, grp: number, g: string, raw: string, done: Done): void {
-  const cut = R.cut!;
+  const cut = R.cut!, term = cut.term;
+  const wf = cut.weeks.find((w) => w.mock && w.round === round)?.from ?? "";
   void cellSave({
-    app, screen: "rules", key: `rules:cut:${S.termId}:${round}:${grp}`, label: `${round}회 ${g} 커트라인`, raw, before: cut.cut[round]?.[grp] ?? null,
+    app, screen: "rules", key: `rules:cut:${term}:${round}:${grp}`, label: `${round}회 ${g} 커트라인`, raw, before: cut.cut[round]?.[grp] ?? null,
     put: async (from) => {
-      const x = await api<{ cut: EvResp["cut"]; conflict?: boolean; value: number | null }>("cutSave", { term_id: S.termId, round, grp, value: raw, from });
+      const x = await api<{ cut: EvResp["cut"]; conflict?: boolean; value: number | null }>("cutSave", { term_id: term, round, grp, week_from: wf, value: raw, from });
       cut.cut = x.cut;
       weeklyDirty.n++; // 평가 대시보드·리포트의 지원 가능 판단을 다시 계산
       return x.conflict ? { conflict: x.value } : { value: x.value };
@@ -85,28 +101,40 @@ function saveCut(app: App, round: number, grp: number, g: string, raw: string, d
   });
 }
 
+/** 과정의 기준을 받는다. 받기 전·못 받았을 때 앞 과정의 고치는 칸(form)이 남아 새 과정으로 저장되지 않게 둘 다 비운다(#161 두 번째 확인 검수 중간 1).
+ *  늦게 온 앞 과정 응답은 버린다 */
 async function loadRules(app: App): Promise<void> {
-  R.course = S.courseId; R.rules = null;
-  try { R.rules = (await api<{ rules: Rules }>("rulesGet", { course_id: S.courseId })).rules; R.form = structuredClone(R.rules); } catch (e) { toast(errMsg(e), "bad"); }
+  const c = S.courseId;
+  R.course = c; R.rules = null; R.form = null; R.rulesErr = "";
+  try {
+    const r = (await api<{ rules: Rules }>("rulesGet", { course_id: c })).rules;
+    if (R.course !== c) return;
+    R.rules = r; R.form = structuredClone(r);
+  } catch (e) { if (R.course === c) R.rulesErr = errMsg(e); }
   app.redraw();
 }
 /** 평가·경보 기준 묶음 저장. from = 화면을 연 때의 기준. 그사이 다른 분이 바꿨으면(409 conflict) 저절로 다시 보내지 않고 묻는다:
  *  바뀐 기준 불러오기(내가 고친 값은 버림) / 취소 = 내 값 남기기(다시 [저장]을 누르면 내 값으로 바뀜) */
 async function saveRules(app: App): Promise<void> {
-  const f = R.form, from = R.rules;
-  if (!f || !from) return;
+  // 받은 과정의 기준이 있을 때만(받는 중·실패 중에는 단추도 눌리지 않음). 과정 번호는 받은 과정(R.course)으로 보낸다
+  const f = R.form, from = R.rules, c = R.course;
+  if (!f || !from || c !== S.courseId) return;
   try {
-    R.rules = (await saveOnce(app, "rules", () => api<{ rules: Rules }>("rulesSave", { course_id: S.courseId, ...f, from }))).rules;
+    const got = (await saveOnce(app, "rules", () => api<{ rules: Rules }>("rulesSave", { course_id: c, ...f, from }))).rules;
+    if (R.course !== c) return; // 그사이 과정을 바꿨으면 새 과정 화면을 건드리지 않음
+    R.rules = got;
     R.form = structuredClone(R.rules);
     toast("저장했습니다.", "ok");
   } catch (e) {
     if (!isCode(e, "conflict")) { toast(errMsg(e), "bad"); app.redraw(); return; }
-    const now = (await api<{ rules: Rules }>("rulesGet", { course_id: S.courseId }).catch(() => null))?.rules;
+    const now = (await api<{ rules: Rules }>("rulesGet", { course_id: c }).catch(() => null))?.rules;
     if (!now) { toast(errMsg(e), "bad"); return; }
+    if (R.course !== c) return;
     R.rules = now;
     const fresh = await ask("다른 분이 먼저 바꿨습니다",
       `화면을 연 뒤에 ${personName(now.updated_by, now.updated_by_name, app.me.user)} 님이 평가·경보 기준을 바꿨습니다(${ymdhm(now.updated_at ?? "")}). 바뀐 기준을 불러올까요? [취소]를 누르면 내가 고친 값이 화면에 그대로 남고, 확인한 뒤 다시 [저장]을 누르면 내 값으로 바뀝니다.`,
       "바뀐 기준 불러오기");
+    if (R.course !== c) return; // 창이 떠 있는 동안 과정을 바꿨으면 새 과정 화면을 건드리지 않음(L1)
     // 바뀐 기준으로 맞췄으면 내 저장이 없으므로 머리의 '저장 안 됨'도 지운다(4-A 검수 낮음 2)
     if (fresh) { R.form = structuredClone(now); clearSaveState("rules"); }
   }
@@ -117,16 +145,16 @@ export function rulesMain(app: App): TemplateResult {
   if (R.course !== S.courseId) void loadRules(app);
   if (R.term !== S.termId) void loadMaxes(app);
   if (R.cutTerm !== S.termId && classes().length) void loadCut(app); // 반이 없으면 읽을 것이 없다(반을 넣으면 그때 읽음)
-  const f = R.form;
+  const f = R.rules ? R.form : null; // 화면은 받은 기준(R.rules)으로 가른다 — 받는 중·실패 중에는 고치는 칸·[저장]을 그리지 않음
   const ad = can(app, "scores_weekly", "admin");
   const top = (extra?: Partial<Parameters<typeof head>[0]>) => head({ cond: classCond(app), title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "rules", save: saveView(app, "rules"), ...extra });
-  if (!f) return html`${top()}<div class="loading">불러오는 중…</div>`;
+  if (!f) return R.rulesErr ? html`${top()}<div class="content">${failHere(R.rulesErr, () => { R.course = 0; R.rulesErr = ""; app.redraw(); })}</div>` : html`${top()}<div class="loading">불러오는 중…</div>`;
   const n = (o: Record<string, number>, k: string, max: number, step = "1") => html`<input class="sel" style="width:80px" type="number" min="0" max=${String(max)} step=${step}
     .value=${live(String(o[k] ?? 0))} ?disabled=${!ad} @input=${(e: Event) => { o[k] = Number((e.target as HTMLInputElement).value); app.redraw(); }}>`;
   const sum = Object.values(f.weights).reduce((a, b) => a + (Number(b) || 0), 0);
   return html`${top({ chips: html`<span class="chip">${S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? ""}</span>`,
     actions: html`${classLogButton(app, "rules", async () => { await loadRules(app); await loadMaxes(app); await loadCut(app); })}
-      ${ad ? html`<button class="btn" @click=${() => { R.form = structuredClone(R.rules); app.redraw(); }}>고친 것 취소</button><button class="btn pri" @click=${() => void saveRules(app)}>저장</button>` : nothing}` })}
+      ${ad ? html`<button class="btn" @click=${() => { if (R.rules) R.form = structuredClone(R.rules); app.redraw(); }}>고친 것 취소</button><button class="btn pri" @click=${() => void saveRules(app)}>저장</button>` : nothing}` })}
   <div class="content"><div class="rules">
     <div class="card"><div class="ch"><b>항목 가중치</b><span class="note">합 ${sum} (비율로 씀)</span></div><div class="cb rl">
       ${WL.map(([k, l]) => html`<label>${l}${n(f.weights, k, 100)}</label>`)}</div></div>
@@ -157,7 +185,7 @@ function mockMaxCard(app: App, ad: boolean): TemplateResult {
   const k = (r: MaxRow) => `rules:max:${r.session_id}:${r.subject_id}`;
   return html`<div class="card" style="margin-top:12px"><div class="ch"><b>${EV} 회차별 만점</b>
     <span class="note">${S.meta?.terms.find((t) => t.id === S.termId)?.name ?? ""} · 시간표 › 날짜별 회차에서 ‘${EV} 회차’로 표시한 수업만 나옵니다</span></div>
-    <div class="cb">${!rows ? html`<div class="loading">불러오는 중…</div>` : rows.length ? inputGrid({
+    <div class="cb">${R.maxErr ? failHere(R.maxErr, () => { R.term = 0; R.maxErr = ""; app.redraw(); }) : !rows ? html`<div class="loading">불러오는 중…</div>` : rows.length ? inputGrid({
       label: `${EV} 회차별 만점 표`, style: "width:auto",
       head: html`<tr><th>주차</th><th>날짜</th><th>과목</th><th>만점</th></tr>`,
       body: html`${rows.map((r, i) => { const d = keep(k(r), r.max_score, (raw, done) => saveMax(app, r, raw, done)); return html`<tr><td>${r.week_label}</td><td>${nw(dlabel(r.on_date))} ${r.start_t}</td><td>${r.subject}</td>
@@ -173,7 +201,7 @@ function mockMaxCard(app: App, ad: boolean): TemplateResult {
 function cutCard(app: App, ad: boolean): TemplateResult {
   const d = R.cut;
   const rounds = d ? d.weeks.filter((w) => w.mock && w.round != null) : [];
-  const k = (round: number, gi: number) => `rules:cut:${S.termId}:${round}:${gi}`;
+  const k = (round: number, gi: number) => `rules:cut:${d?.term ?? S.termId}:${round}:${gi}`;
   const body = (): TemplateResult => {
     if (R.cutErr) return html`<div class="empty">${R.cutErr}</div>`;
     if (!classes().length) return html`<div class="empty">반이 없습니다. 과정·반 탭에서 반을 먼저 넣으세요.</div>`;

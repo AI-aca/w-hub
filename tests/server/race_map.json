@@ -5,8 +5,12 @@
     "학생 링크 동작(defineStudentAction)은 링크 확인이 last_used 를 쓰므로 '저장'이다.",
     "새 저장 동작을 만들면: tests/server/race.ts 의 race() 로 같은 순간 시험을 붙이고 여기에 '있음'으로 적는다. 동작을 하나만 적은 race() 는 그 동작이 한 회에 2번 이상 불려야 한다.",
     "아직없음_기준선: '아직 없음' 개수. 늘면 검사가 막고, 줄면 이 숫자와 tools/arch-check.mjs 의 RACE_BASELINE_MAX(상한)를 같이 낮춰야 통과한다(내려가기만).",
-    "'읽기'로 적은 동작 안에 insert into·delete from·update 스키마.표 [별칭] set 이 보이면 검사가 막는다(저장인데 읽기로 숨기지 못하게)."
+    "'읽기'로 적은 동작 안에 insert into·delete from·update 스키마.표 [별칭] set 이 보이면 검사가 막는다(저장인데 읽기로 숨기지 못하게).",
+    "학생_읽기: '저장'에 그대로 두는 학생 링크 동작 가운데 학생이 보기만 하는 것. 화면(web/vite.config.ts)이 읽기로 다룬다(8초 넘으면 [그만두기] [다시 시도], 실패는 불러오지 못함 모양). 정의에 people.student_access.last_used 밖의 쓰기(표·칸으로 판정)가 있으면 검사가 막는다.",
+    "기록만_남기는_읽기: '저장'에 그대로 두는 로그인 사용자 동작 가운데 사람이 한 일은 열기·보기이고 서버는 변경 기록(log())만 남기는 것. 화면이 읽기로 다룬다. 정의에 쓰기 SQL 이 하나라도 있거나 log() 가 없으면 검사가 막는다."
   ],
+  "학생_읽기": ["stuAsgGet", "stuEssayGet", "stuHome", "stuIqGet", "stuMatList", "stuMatUrl"],
+  "기록만_남기는_읽기": ["admBackup", "admDiagGet", "admExFileUrl", "admRecordText", "admRecordUrl", "admReport", "anaSpell"],
   "아직없음_기준선": 24,
   "읽기": [
     "admAsgAnswers",

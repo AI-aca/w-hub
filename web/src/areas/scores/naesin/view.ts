@@ -7,6 +7,7 @@ import { paperMark } from "../../../shared/core/naesin_pick";
 import { href, withQ } from "../../../shared/core/route";
 import type { App, View } from "../../../shell/app";
 import { head } from "../../../shell/layout";
+import { failHere } from "../../../shared/ui/net";
 import { autoPick, ensureWatch, keyOf, loadBoot, loadList, loadMarks, loadSheet, N, resetN, schoolsOf, subjectsOf } from "./state";
 import { clearQueue, naesinSave } from "./save";
 import { inputMain, visibleRows } from "./input";
@@ -24,7 +25,8 @@ let openedLogHash = "";
 /** tab = 주소의 화면 키, cond = 조건 줄(둘 다 shell/naesin.ts 가 정해 넘김) */
 export function naesinView(app: App, tab: string, cond: () => TemplateResult): View {
   if (N.ws !== app.ws) { if (N.ws) clearQueue("작업공간을 바꿔"); resetN(app.ws); resetResults(); }
-  if (N.err) return { main: html`${head({ title: "내신" })}<div class="content"><div class="card"><div class="empty">${N.err}</div></div></div>` };
+  // 읽기 실패(처음 받기·목록·시험 한 장·첫 화면 기록 점): 까닭 + [다시 시도](그 자리만 다시 받음, #161 — 전에는 글만 있고 다시 시도가 없었다)
+  if (N.err) return { main: html`${head({ title: "내신" })}<div class="content">${failHere(N.err, () => { N.err = ""; N.listKey = ""; N.sheetKey = ""; N.marksKey = ""; app.redraw(); })}</div>` };
   if (!N.boot) { void loadBoot(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
   const b = N.boot;
   if (!b.centers.length) return { main: html`${head({ title: "내신" })}<div class="content"><div class="card"><div class="empty">볼 수 있는 센터가 없습니다. 원장님께 담당 센터를 요청하세요.</div></div></div>` };

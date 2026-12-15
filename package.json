@@ -13,6 +13,7 @@
     "verify": "bash tools/verify.sh",
     "guide:clips": "bash tools/guide-clips.sh",
     "audit:click": "bash tools/click-audit.sh",
+    "audit:find": "bash tools/find-audit.sh",
     "status-board": "node tools/status-board.mjs",
     "quality:facts": "node tools/quality-facts.mjs",
     "live-sites": "node tools/live-sites-watch.mjs",

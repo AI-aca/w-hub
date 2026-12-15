@@ -107,9 +107,13 @@ test("원장: 5탭 모두 · 성적(모의고사·내신) · 실전특강 · 입
   await shot(page, "5a_03_실전특강_1440");
   // 입시
   await tabs(page).filter({ hasText: "입시" }).click();
-  await expect(page.getByTestId("stu-adm-track")).toContainText(`입시 ${Y + 2}학년도`);
+  await expect(page.getByTestId("stu-adm-track")).toContainText(`${Y + 2}학년도 입시`);
   await expect(page.getByTestId("stu-adm-track")).toContainText("관리 중");
-  await expect(page.getByRole("link", { name: "입시 화면에서 보기" })).toHaveAttribute("href", `#/${WS}/record/${I.탭가}`);
+  // 줄마다 위 띠 메뉴 이름으로 건너가기(항목 117): 생기부 → 생기부 › 그 학생, 지원·합격 → 지원·합격 › 그 학생
+  await expect(page.getByRole("link", { name: "생기부 보기" })).toHaveAttribute("href", `#/${WS}/record/${I.탭가}`);
+  await expect(page.getByRole("link", { name: "지원·합격 보기" })).toHaveAttribute("href", `#/${WS}/apply/${I.탭가}`);
+  await expect(page.getByTestId("stu-adm-track")).toContainText("생기부 진단");
+  await expect(page.getByTestId("stu-adm-track")).toContainText("지원·합격");
   await shot(page, "5a_04_입시_1440");
   // 바뀐 내역: 실전특강 줄은 구분 칩 + 과정 이름 + 반 A1반 → A2반, 기본 정보 줄과 갈림
   await tabs(page).filter({ hasText: "바뀐 내역" }).click();

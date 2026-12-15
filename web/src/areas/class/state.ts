@@ -26,11 +26,13 @@ export const WD = ["일", "월", "화", "수", "목", "금", "토"];
 export const S = {
   ws: "", meta: null as Meta | null, metaErr: "", courseId: 0, termId: 0,
   term: null as TermData | null, termLoading: 0, roster: null as Enr[] | null, rosterCourse: 0,
+  // 읽기 실패: 알림만 띄우면 본문이 '불러오는 중…'에 남는다 — 그 자리에 까닭 + [다시 시도](failHere)를 그리도록 남긴다(#161, 누름 점검 중간 결과)
+  termErr: "", rosterErr: "",
   busy: false,
 };
 
 export function reset(ws: string): void {
-  Object.assign(S, { ws, meta: null, metaErr: "", courseId: 0, termId: 0, term: null, termLoading: 0, roster: null, rosterCourse: 0 });
+  Object.assign(S, { ws, meta: null, metaErr: "", courseId: 0, termId: 0, term: null, termLoading: 0, roster: null, rosterCourse: 0, termErr: "", rosterErr: "" });
 }
 
 export async function loadMeta(app: App): Promise<void> {
@@ -49,8 +51,8 @@ export async function loadTerm(app: App, termId: number): Promise<void> {
   S.termLoading = termId;
   try {
     const d = await api<TermData>("classTerm", { term_id: termId });
-    if (S.termId === termId) setTerm(d);
-  } catch (e) { if (S.termId === termId) toast(errMsg(e), "bad"); }
+    if (S.termId === termId) { setTerm(d); S.termErr = ""; }
+  } catch (e) { if (S.termId === termId) S.termErr = errMsg(e); }
   if (S.termLoading === termId) S.termLoading = 0;
   app.redraw();
 }
@@ -63,8 +65,8 @@ export async function loadRoster(app: App, courseId: number): Promise<void> {
   S.rosterCourse = courseId;
   try {
     const rows = (await api<{ rows: Enr[] }>("rosterList", { course_id: courseId })).rows;
-    if (S.rosterCourse === courseId) S.roster = rows;
-  } catch (e) { if (S.rosterCourse === courseId) toast(errMsg(e), "bad"); }
+    if (S.rosterCourse === courseId) { S.roster = rows; S.rosterErr = ""; }
+  } catch (e) { if (S.rosterCourse === courseId) S.rosterErr = errMsg(e); }
   app.redraw();
 }
 

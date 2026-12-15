@@ -9,6 +9,7 @@ import { api } from "../../shared/core/api";
 import { href } from "../../shared/core/route";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import { errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
@@ -112,7 +113,8 @@ export function rosterMain(app: App): TemplateResult {
   });
   const hd = (chips?: TemplateResult) => head({ cond, title: "학생·반편성", chips, save: saveView(app, "roster"),
     actions: html`${classLogButton(app, "roster", () => loadRoster(app, S.courseId))}${ed ? html`<button class="btn pri" @click=${() => addDialog(app)}>+ 학생 추가</button>` : nothing}` });
-  if (!S.roster) return html`${hd()}<div class="loading">불러오는 중…</div>`;
+  // 명단을 못 받았으면 알림만 두고 '불러오는 중…'에 남지 않고 그 자리에 까닭 + [다시 시도](#161)
+  if (!S.roster) return S.rosterErr ? html`${hd()}<div class="content">${failHere(S.rosterErr, () => { S.rosterErr = ""; S.rosterCourse = 0; app.redraw(); })}</div>` : html`${hd()}<div class="loading">불러오는 중…</div>`;
   const all = S.roster.filter((r) => V.showLeft || r.status === "active");
   const val = (r: Enr): string | number => V.sort === "name" ? r.name : V.sort === "center" ? cn(r.center_id) : V.sort === "class" ? className(r.class_id) : (r.scores[V.sort] ?? -1);
   const rows = [...all].sort((a, b) => { const x = val(a), y = val(b); const c = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "ko"); return V.desc ? -c : c; });
