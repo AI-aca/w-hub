@@ -14,7 +14,7 @@ import { parseTool, toolSheets } from "../../web/src/areas/scores/tool";
 import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 import { xlsxBytes } from "../../web/src/shared/core/xlsx";
 import { loginAs, prepare, resetDb } from "./fixtures";
-import { tableTokens, tokens } from "./mock_tokens";
+import { orgFree, tableTokens, tokens } from "./mock_tokens";
 import { API, SIGN, WEB } from "./urls";
 
 // deno-lint-ignore no-explicit-any
@@ -43,7 +43,7 @@ const origExam = (g: J) => ({ year: g.exam.school_year, round: g.exam.round,
   config: { title: g.exam.title, math: { areas: g.exam.areas.math, items: g.items.math }, sci: { areas: g.exam.areas.sci, items: g.items.sci }, conv: g.exam.conv, cutoffs: g.cutoffs.map((c: J) => ({ name: c.name, math: c.math, sci: c.sci })) },
   students: g.takers.map((t: J) => ({ name: labelOf(t), center: t.center, grade: t.grade, m: t.m, s: t.s })) });
 /** 화면 HTML → 비교 조각(성적표 쪽 맞춤 class g1·g2·f1~f3 은 화면 크기에 따라 붙으므로 뺀다) */
-const domTokens = (h: string) => tokens(h).map((t) => (t.startsWith("<div.mrp") ? t.replace(/\.(g1|g2|f1|f2|f3|fz)\b/g, "") : t));
+const domTokens = (h: string) => orgFree(tokens(h).map((t) => (t.startsWith("<div.mrp") ? t.replace(/\.(g1|g2|f1|f2|f3|fz)\b/g, "") : t)));
 /** 성적표 목록에서 학생 이름을 눌러 보기 창을 연다(창 안 성적표 2쪽까지) */
 async function openRp(page: Page, name: string): Promise<void> {
   await page.locator(".mk-rp-list").getByRole("button", { name, exact: true }).click();
@@ -123,7 +123,7 @@ test("성적표: 2쪽 글자·표가 원본과 같음(기본 평균·직접 고�
   for (const n of [NAMES[0], NAMES[13], NAMES[23]]) {
     const i = g.takers.findIndex((t: J) => labelOf(t) === n);
     await openRp(page, n);
-    expect(domTokens(await page.locator("dialog.pv .mrp-wrap").innerHTML()), `${n} 성적표`).toEqual(tokens(O.reportHtml(ex, k, i), true));
+    expect(domTokens(await page.locator("dialog.pv .mrp-wrap").innerHTML()), `${n} 성적표`).toEqual(orgFree(tokens(O.reportHtml(ex, k, i), true)));
     await closeRp(page);
   }
   // 중1 학생(10명 이상 학년) 기본값 = 중1 평균 + 중2 평균
@@ -142,7 +142,7 @@ test("성적표: 2쪽 글자·표가 원본과 같음(기본 평균·직접 고�
   await expect(page.locator(".avgbar")).toContainText("직접 선택:");
   O.S.avgMode = "custom"; O.S.avgSel = ["all", "중1"];
   await openRp(page, NAMES[0]);
-  expect(domTokens(await page.locator("dialog.pv .mrp-wrap").innerHTML()), "직접 고른 평균").toEqual(tokens(O.reportHtml(ex, k, i0), true));
+  expect(domTokens(await page.locator("dialog.pv .mrp-wrap").innerHTML()), "직접 고른 평균").toEqual(orgFree(tokens(O.reportHtml(ex, k, i0), true)));
   await closeRp(page);
   O.S.stu = i0;
   expect(tokens(await page.locator(".avgbar").evaluate((e) => e.outerHTML)), "평균 칩").toEqual(tokens(O.avgBarOrig(ex, k)));
@@ -227,7 +227,7 @@ test("검수 L-4: 문항이 아주 많아(과목당 80) 2쪽이 넘쳐도 잘리
   const g2 = await call(request, S.owner, "mockGet", { id });
   const ex = origExam(g2), i = g2.takers.findIndex((t: J) => labelOf(t) === NAMES[0]);
   O.S.avgMode = "default"; O.S.avgSel = [];
-  expect(domTokens(await page.locator("dialog.pv .mrp-wrap").innerHTML()), "문항 많은 성적표도 글자·표는 원본과 같음").toEqual(tokens(O.reportHtml(ex, O.calc(ex), i), true));
+  expect(domTokens(await page.locator("dialog.pv .mrp-wrap").innerHTML()), "문항 많은 성적표도 글자·표는 원본과 같음").toEqual(orgFree(tokens(O.reportHtml(ex, O.calc(ex), i), true)));
   if (shots) await page.locator("dialog.pv .mrp").nth(1).screenshot({ path: `${shots}/54c_모의_성적표_2쪽_문항80.png` });
   const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("dialog.pv").getByRole("button", { name: "PDF로 저장" }).click()]);
   const pdf = readFileSync((await dl.path())!);
@@ -520,7 +520,11 @@ test("로고(덧붙임 8-3): 출력물 머리·사용 안내 창 머리 = 그 �
   }
   await page.reload();
   await page.locator(".mk-rp-list button.pv-open").first().click();
-  await expect(page.locator("dialog.pv .mrp .hd img").first()).not.toHaveAttribute("src", `data:image/png;base64,${b64}`);
+  // 로고가 없으면 코드 안 그림이 아니라 글자 표시(W 상자) — 읽기 이름은 작업공간 이름(서버 값)
+  await expect(page.locator("dialog.pv .mrp .hd img")).toHaveCount(0);
+  const mark = page.locator("dialog.pv .mrp .hd .wmark").first();
+  await expect(mark).toHaveText("W");
+  expect(await mark.getAttribute("aria-label")).toBeTruthy();
   if (shots) await page.locator("dialog.pv .mrp .hd").first().screenshot({ path: `${shots}/pv08_출력물머리_로고없음.png` });
   await page.locator("dialog.pv").getByRole("button", { name: "닫기", exact: true }).click();
   await page.locator(".head").getByRole("button", { name: "사용법 안내" }).click();
