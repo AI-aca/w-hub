@@ -87,7 +87,7 @@ function ensure(app: App, did: number, mode: Mode): void {
   const key = `${did}/${mode}`;
   if (R.key === key) return;
   R.stop?.(); Object.assign(R, { key, data: null, err: "", busy: "", stop: null });
-  // 관리자용은 관리 권한만 — 서버도 막지만 그 글은 옛 이름(서버는 이번에 고치지 않음)이라 화면이 먼저 알린다
+  // 관리자용은 관리 권한만 — 서버도 같은 말로 막지만 요청을 보내기 전에 화면이 먼저 알린다
   if (mode === "admin" && !can(app, "admission", "admin")) { R.err = NO_ADMIN; return; }
   void load(app, did, mode);
 }

@@ -1,10 +1,11 @@
 /* 입시 › 자소서(선생님 화면) — 편집창·뷰어. 6-9. 색은 W-HUB 공통 색 토큰만, 길이는 px 만.
-   넓은 화면: 왼쪽 쓰는 칸 + 오른쪽(메모·피드백·AI·첨삭) 두 칸, 좁은 화면(900px 아래): 한 칸으로 차례대로. */
+   넓은 화면: 왼쪽 쓰는 칸 + 오른쪽(메모·피드백·AI·첨삭) 두 칸, 좁은 화면(767px 아래): 한 칸으로 차례대로. 768~900px 두 칸에서 오른쪽 카드 제목이 꺾이지 않게 제목은 줄지 않는다(#163 검수 L2). */
 .ps-top{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;margin-bottom:var(--sp-2)}
 .ps-top .sp,.ps-row .sp,.ps-ph .sp,.ev-bar .sp{flex:1}
 .ps-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:var(--sp-3);align-items:start}
 @media (max-width:767px){.ps-grid{grid-template-columns:minmax(0,1fr)}}
 .ps-side{display:flex;flex-direction:column;gap:var(--sp-3)}
+.ps-side .ch h3{flex-shrink:0}
 .ps-row{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;margin-bottom:var(--sp-2)}
 .ps-row .sel{width:auto;max-width:100%}
 .ps-prompt{background:var(--neutral-soft);border-left:3px solid var(--accent);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-2);font-size:var(--fs-m);line-height:1.45;white-space:pre-wrap}

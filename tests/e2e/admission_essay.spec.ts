@@ -272,6 +272,20 @@ test("권한: 열람은 읽기만(저장·잠금·AI 단추 없음) · 맡지 �
   await p4.close();
 });
 
+// #163 검수 L2: 두 칸 → 한 칸 기준을 900 → 767px 로 옮겨(화면 폭 기준 넷) 768~900px 은 두 칸이 됐다 — 그 폭에서 넘침·겹침이 없는지
+test("중간 폭(768·900px): 편집창 두 칸 · 옆으로 밀리지 않음 · 겹침 없음", async ({ page }) => {
+  await open(page, "es-ad@test.kr", edUrl());
+  for (const w of [768, 900]) {
+    await page.setViewportSize({ width: w, height: 900 });
+    await expect(page.locator(".ps-main")).toBeVisible();
+    const [a, b] = [await page.locator(".ps-main").boundingBox(), await page.locator(".ps-side").boundingBox()];
+    expect(b!.x, `${w}: 오른쪽 칸이 옆에`).toBeGreaterThanOrEqual(a!.x + a!.width - 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${w}: 옆으로 밀리지 않음`).toBe(true);
+    await clean(page, `편집창 ${w}`);
+    await shot(page, `06m_편집창_${w}`);
+  }
+});
+
 test("좁은 화면(390px): 편집창 한 칸 · 옆으로 밀리지 않음", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page, "es-ad@test.kr", edUrl());

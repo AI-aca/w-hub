@@ -265,6 +265,20 @@ test("관리: 조언 다시 만들기(확인 → 만드는 중 → 끝나면 새
   await shot(page, "11_좁은화면_학부모용", false);
 });
 
+// #163 검수 L1: 칸 수 기준(2칸 = 1099px 아래, 1칸 = 767px 아래) — 768·900·1000px 에서 넘치지 않고 2칸, 1280px 은 3칸
+test("중간 폭(768·900·1000·1280px): 진단 결과표 칸 수 · 옆으로 밀리지 않음", async ({ page }) => {
+  await open(page, "rp-vw@test.kr", rep(S.id1, "teacher"));
+  for (const [w, n] of [[768, 2], [900, 2], [1000, 2], [1280, 3]]) {
+    await page.setViewportSize({ width: w, height: 900 });
+    await expect(page.locator(".dg .dg-page").first()).toBeVisible();
+    const cols = await page.locator(".dg-cells").first().evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length);
+    expect(cols, `${w}: 칸 수`).toBe(n);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${w}: 옆으로 밀리지 않음`).toBe(true);
+    await clean(page, `진단 결과표 ${w}`);
+    await shot(page, `11m_교사용_${w}`);
+  }
+});
+
 test("학생 화면의 진단 결과표 단추(관리자용은 관리만) · 목록의 '진단 대기'", async ({ page }) => {
   sql(`insert into core.jobs (workspace_id, area, kind, target, status, step, steps, message, result) values ('weiz', 'admission', 'record_diag',
        ${q({ student_id: S.B, record_file_id: 0, stage: "B", diagnose: true })}, 'queued', 1, 2, '③ 조언 단계 대기', ${q({ plan: ["extract", "advice"] })})`);

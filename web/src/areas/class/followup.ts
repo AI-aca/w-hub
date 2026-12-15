@@ -1,6 +1,7 @@
 // 조치(사후관리) 기록: 집중관리·과목 경보가 같이 쓰는 기록 줄·입력 줄. 저장은 followupSave(참고사이트 followups 와 같은 항목).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
+import { sendKeys } from "../../shared/core/resend";
 import { ask, errMsg, mdw, toast } from "../../shared/ui/ui";
 import { type App, can } from "../../shell/app";
 import { track } from "./busy";
@@ -30,6 +31,8 @@ export function logLines(app: App, L: Fu[], after: () => void): TemplateResult {
 export interface FormOpt { student_id: string; subject_id: number | null; staff_id: string | null; from?: string; alert_key?: string | null; hint: string }
 /** 표 안에 펼치는 입력 줄(날짜·유형·작성 교사·내용). 저장되면 done() */
 const F = { key: "", on_date: "", kind: KINDS[0], staff_id: "", body: "" };
+/** 다시 보내기 열쇠(항목 128): 응답을 못 받아 [기록]을 다시 눌러도 같은 내용이면 같은 열쇠 — 서버가 두 번 남기지 않는다 */
+const KEYS = sendKeys();
 export function fuForm(o: FormOpt, cols: number, cancel: () => void, done: () => void): TemplateResult {
   const key = `${o.student_id}:${o.subject_id}:${o.alert_key ?? ""}`;
   if (F.key !== key) { const t = today(); Object.assign(F, { key, on_date: o.from && t < o.from ? o.from : t, kind: KINDS[0], staff_id: o.staff_id ?? "", body: "" }); }
@@ -39,8 +42,10 @@ export function fuForm(o: FormOpt, cols: number, cancel: () => void, done: () =>
   const save = async () => {
     if (!f.on_date || !f.body.trim()) { el?.focus(); toast("날짜와 내용을 넣어 주세요.", "bad"); return; }
     try {
-      await track(api("followupSave", { term_id: S.termId, student_id: o.student_id, subject_id: o.subject_id, staff_id: f.staff_id || null,
-        on_date: f.on_date, kind: f.kind, body: f.body.trim(), alert_key: o.alert_key ?? null }));
+      const body = { term_id: S.termId, student_id: o.student_id, subject_id: o.subject_id, staff_id: f.staff_id || null,
+        on_date: f.on_date, kind: f.kind, body: f.body.trim(), alert_key: o.alert_key ?? null };
+      await track(api("followupSave", { ...body, client_key: KEYS.of(body) }));
+      KEYS.done(body);
       fuDirty.n++;
       toast("기록했습니다.", "ok");
       F.key = "";

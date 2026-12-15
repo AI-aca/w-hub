@@ -160,6 +160,45 @@ test("권한이 빠진 뒤 저장(403): 거절된 값이 칸에 남지 않고 �
   await call(request, "userSave", { email: "st-ad@test.kr", status: "approved", memberships: member("admin") });
 });
 
+// #163 검수 M1·L3: 고치던 AI 지시문을 두고 위 띠로 다른 메뉴를 열면 먼저 묻는다([머무르기] = 글 그대로 · [버리고 옮기기] = 그 화면으로).
+//   지시문 받기가 늦게 오는 동안 다른 설정으로 옮기면 늦은 앞 응답은 버린다(다른 설정에 앞 메뉴 지시문이 보이지 않음)
+test("고친 지시문을 두고 메뉴를 바꾸면 먼저 물음 · 늦게 온 앞 지시문은 버림", async ({ page }) => {
+  await open(page, "st-ad@test.kr");
+  const ta = page.getByLabel("지시문 내용");
+  await expect(ta).toBeVisible();
+  const before = await ta.inputValue();
+  await ta.fill(`${before}\n가상 고친 줄`);
+  await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "자소서", exact: true }).click();
+  const dlg = page.getByRole("dialog");
+  await expect(dlg).toContainText("화면을 옮길까요?");
+  await expect(dlg).toContainText("저장하지 않은 AI 지시문이 있습니다.");
+  await dlg.getByRole("button", { name: "머무르기" }).click();
+  await expect(page).toHaveURL(/#\/weiz\/record\/settings(\?.*)?$/);
+  await expect(ta).toHaveValue(`${before}\n가상 고친 줄`);
+  await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "자소서", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "버리고 옮기기" }).click();
+  await expect(page).toHaveURL(/#\/weiz\/essay(\?.*)?$/);
+  await page.goto("/#/weiz/record/settings");
+  await expect(ta).toHaveValue(before);
+  // L3: 생기부 지시문 받기를 늦춘 채 다른 지시문을 고르고 곧바로 자소서 설정으로 → 늦게 온 생기부 지시문은 자소서 설정에 들어오지 않음
+  await page.route("**/api", async (r) => {
+    const b = r.request().postDataJSON() as J | null;
+    if (b?.action === "admPromptGet" && !String(b.key).startsWith("essay_")) await new Promise((x) => setTimeout(x, 1500));
+    await r.continue();
+  });
+  const sel = page.getByLabel("지시문 고르기");
+  const other = await sel.locator("option").nth(1).getAttribute("value");
+  await sel.selectOption(other!);
+  await page.goto("/#/weiz/essay/settings");
+  await expect(page.getByRole("heading", { name: "자소서 설정" })).toBeVisible();
+  await expect(sel).toHaveValue(/^essay_/);
+  const essay = await ta.inputValue();
+  await page.waitForTimeout(2000);
+  await expect(sel).toHaveValue(/^essay_/);
+  await expect(ta).toHaveValue(essay);
+  await page.unroute("**/api");
+});
+
 test("넓은(1440px)·좁은(390px) 화면: 설정 넷(생기부·자소서·면접·지원·합격)이 기준 위반 0건 · 가로로 넘치지 않음", async ({ page }) => {
   await open(page, "st-ad@test.kr");
   for (const [menu, title, ready] of [["record", "생기부 설정", "목표 점수와 구간 기준"], ["essay", "자소서 설정", "과학고별 자소서 문항 및 글자수"], ["interview", "면접 설정", "AI 지시문 편집"], ["apply", "지원·합격 설정", "입시 전체"]] as const) {

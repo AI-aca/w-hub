@@ -155,6 +155,11 @@ Deno.test({ name: "담임·집중관리·조치 기록", ...opts, fn: async () =
     eq((await W(tch, "followupSave", { ...fu, ...bad })).status, 400, JSON.stringify(bad));
   }
   const id1 = (await W(tch, "followupSave", fu)).json.id;
+  // 다시 보내기 열쇠(항목 128): 같은 열쇠로 다시 보내면 조치 기록을 또 남기지 않음(처음 번호를 알려 줌)
+  const fk = { ...fu, body: "가상 다시 보냄", client_key: crypto.randomUUID() };
+  const r1 = (await W(tch, "followupSave", fk)).json, r2 = (await W(tch, "followupSave", fk)).json;
+  eq([r2.id, r2.again], [r1.id, true]);
+  eq((await W(tch, "followupDelete", { id: r1.id })).status, 200);
   const id2 = (await W(owner, "followupSave", { ...fu, subject_id: null, kind: "학부모 상담", body: "전화 15분" })).json.id;
   f = (await W(tch, "focusData", { term_id: I.term })).json;
   eq(f.follows.map((x: J) => [x.kind, x.subject_id, x.staff_name]), [["보충수업", I.sub, "김담임"], ["학부모 상담", null, "김담임"]]);

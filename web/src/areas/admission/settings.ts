@@ -41,6 +41,24 @@ const S = {
 /** 지금 버전을 열어 두고 글을 고쳤는데 저장하지 않음 */
 const dirty = () => !!S.p && S.p.version === S.p.current && S.text !== S.p.content;
 addEventListener("beforeunload", (e) => { if (dirty() && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
+// 위 띠·왼쪽 줄로 다른 화면을 열 때(주소의 ? 앞이 바뀜)도 고친 지시문이 사라지므로 먼저 묻는다 — 공용 창(dialog.ts)이 주소가 바뀔 때 묻는 것과 같은 말·같은 순서:
+//   주소를 되돌려 두고 묻고, [머무르기]면 글이 그대로, [버리고 옮기기]면 그 주소로 간다. 이 듣기는 화면 그리기(main.ts)보다 먼저 걸린다(모듈을 먼저 읽음)
+let asking = false;
+const pathOf = (h: string) => h.split("?")[0];
+addEventListener("hashchange", (e) => {
+  const i = e.oldURL.indexOf("#"), old = i < 0 ? "" : e.oldURL.slice(i), now = location.hash;
+  if (!dirty() || pathOf(old) === pathOf(now)) return;
+  e.stopImmediatePropagation();
+  history.replaceState(history.state, "", old || "#");
+  if (asking) return;
+  asking = true;
+  void ask("화면을 옮길까요?", "저장하지 않은 AI 지시문이 있습니다. 옮기면 고친 내용이 없어집니다.", "버리고 옮기기", "머무르기").then((go) => {
+    asking = false;
+    if (!go) return;
+    if (S.p) S.text = S.p.content;
+    location.replace(now);
+  });
+});
 
 async function load(app: App): Promise<void> {
   S.loading = true;
@@ -60,12 +78,16 @@ function putScoring(v: Scoring): void {
   S.target = String(v.target);
   S.cuts = v.cutoffs.map((c) => ({ min: c.min == null ? "" : String(c.min), label: c.label }));
 }
+/** 지시문 받기 요청 번호 — 메뉴·지시문을 빨리 바꾸면 늦게 온 앞 응답은 버린다(다른 설정에 보이고 그 열쇠로 저장되는 일 막기) */
+let pSeq = 0;
 async function loadPrompt(app: App, key: string, version?: number): Promise<void> {
   S.pErr = "";
+  const n = ++pSeq;
   try {
     const p = await api<PromptResp>("admPromptGet", { key, ...(version ? { version } : {}) });
+    if (n !== pSeq || partOf(key) !== S.part) return;
     S.key = key; S.p = p; S.text = p.content; S.note = ""; S.pMsg = "";
-  } catch (e) { S.pErr = errMsg(e); }
+  } catch (e) { if (n === pSeq) S.pErr = errMsg(e); }
   app.redraw();
 }
 
@@ -135,7 +157,7 @@ export function settingsMain(app: App): TemplateResult {
   const part: SetPart = isAdmMenu(app.route.menu) ? app.route.menu : "record", title = SET_TITLE[part];
   if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: `‘${title}’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.`, go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
   if (S.ws !== app.ws) { Object.assign(S, { ws: app.ws, data: null, err: "", p: null, part: "" }); B.split = null; svSet(""); }
-  // 다른 갈래로 옮기면 그 갈래의 첫 지시문을 연다(고치던 글이 있으면 떠날 때 알림 — leavingPage)
+  // 다른 갈래로 옮기면 그 갈래의 첫 지시문을 연다(고치던 글이 있으면 옮기기 전에 위 hashchange 가 묻는다)
   if (S.part !== part) {
     S.part = part; S.tab = "base"; S.p = null; S.pMsg = ""; svSet("");
     const first = myPrompts()[0]?.key;
@@ -227,6 +249,7 @@ function elsewhereCard(app: App): TemplateResult {
       <li><b>숨긴 학생·복구</b>: <a href=${href(app.ws, "students")}>학생</a> › 학생 한 명의 [보관]·[보관 해제]로 합니다(완전 삭제 대신 보관). 입시 관리를 끝낸 학생은 입시 목록 조건 줄의 '끝낸(지난 학년도) 학생도 보기'로 봅니다.</li>
       <li><b>비밀번호 변경</b>: 없습니다. 구글 계정으로 로그인합니다.</li>
       <li><b>AI 키·모델</b>: 원장님이 서버 설정에 직접 넣습니다(화면에서 받지도 보이지도 않습니다).</li>
+      <li><b>예전 '설정' 화면에 같이 있던 것</b>: 자소서 문항·글자수와 자소서 AI 지시문은 <a href=${href(app.ws, "essay", "settings")}>자소서 설정</a>, 예상질문 AI 지시문${app.ws === "yonsei" ? "·공통과제·공통면접질문" : ""}은 <a href=${href(app.ws, "interview", "settings")}>면접 설정</a>, 엑셀 백업·나눠 내려받기·문자 추가 안내는 <a href=${href(app.ws, "apply", "settings")}>지원·합격 설정</a>에 있습니다.</li>
     </ul>
   </div></div>`;
 }
@@ -236,11 +259,11 @@ function promptCard(app: App): TemplateResult {
   return html`<div class="card" style="margin-top:14px" aria-label="AI 지시문 편집"><div class="cb">
     <h2 style="font-size:14px;margin:0 0 6px">AI 지시문 편집</h2>
     <p class="note" style="margin:0 0 10px">진단 결과가 달라질 수 있습니다. 저장하면 새 버전으로 남고 이전 버전이 모두 보관되어 어느 버전으로든 되돌릴 수 있습니다. 지시문 안에서 중괄호 { } 로 된 '답 모양' 부분은 바꾸지 마세요(AI 가 이 모양대로 답해야 점수를 읽을 수 있습니다).
-      ※ "조언" 지시문에는 아래 두 자리 표시를 글자 그대로 넣습니다. 진단할 때 서버가 이 자리를 학생 자료로 바꿔 넣습니다.</p>
-    <dl class="phold" aria-label="조언 지시문 자리 표시" style="display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0 0 10px;font-size:12px;color:var(--mute)">
+      ${S.part === "record" ? `※ "조언" 지시문에는 아래 두 자리 표시를 글자 그대로 넣습니다. 진단할 때 서버가 이 자리를 학생 자료로 바꿔 넣습니다.` : ""}</p>
+    ${S.part === "record" ? html`<dl class="phold" aria-label="조언 지시문 자리 표시" style="display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0 0 10px;font-size:12px;color:var(--mute)">
       <dt><code>{{PAYLOAD}}</code></dt><dd style="margin:0">학생 자료 자리(학생 점수·항목이 들어갈 자리). 없으면 저장되지 않습니다.</dd>
       <dt><code>{{PLAN}}</code></dt><dd style="margin:0">학기별 계획 자리. 없으면 조언은 건너뛰고 진단(점수)만 저장합니다.</dd>
-    </dl>
+    </dl>` : nothing}
     <select class="sel" aria-label="지시문 고르기" style="max-width:360px" .value=${S.key} @change=${async (e: Event) => {
       const k = (e.target as HTMLSelectElement).value;
       if (dirty() && !await ask("지시문 바꾸기", "저장하지 않은 글이 있습니다. 다른 지시문을 열면 고친 글은 사라집니다. 계속할까요?")) { app.redraw(); return; }
