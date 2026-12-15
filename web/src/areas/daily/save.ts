@@ -56,18 +56,23 @@ const isE = (j: Job): j is Job & { row: ERow } => j.kind === "e";
 async function put(j: Job): Promise<unknown> {
   const r = j.row, sent = { ...r.un } as Record<string, unknown>;
   const day = r.day;
+  // 새 줄은 보낸 화면 열쇠(ck)를 같이 보낸다: 응답을 못 받아(연결 끊김·시간 넘김) 줄이 저절로 다시 보내져도 서버는 한 줄만 둔다(항목 128)
+  const ck = r.id == null && r.ck ? { client_key: r.ck } : {};
   const res = await guard.saving(async () => isE(j)
-    ? await api<{ row: EntryOut; conflict?: boolean }>("dailyEntrySave", r.id == null ? { day, values: { ...j.row.srv, ...sent } } : { id: r.id, ver: r.ver, values: sent })
-    : await api<{ row: ExpOut; conflict?: boolean }>("dailyExpenseSave", r.id == null ? { day, values: { ...(r as XRow).srv, ...sent } } : { id: r.id, ver: r.ver, values: sent }),
+    ? await api<{ row: EntryOut; conflict?: boolean; again?: boolean }>("dailyEntrySave", r.id == null ? { day, values: { ...j.row.srv, ...sent }, ...ck } : { id: r.id, ver: r.ver, values: sent })
+    : await api<{ row: ExpOut; conflict?: boolean; again?: boolean }>("dailyExpenseSave", r.id == null ? { day, values: { ...(r as XRow).srv, ...sent }, ...ck } : { id: r.id, ver: r.ver, values: sent }),
   () => void loadDay(j.app));
   if (res.conflict) throw new Conflict(res.row, { ...r.un }); // 내 고침을 들고 간다(공용 줄이 거절 칸을 버린 뒤 충돌 창이 되살림)
   r.id = res.row.id; r.ver = res.row.ver;
   if (isE(j)) { (r as ERow).srv = valsOf(res.row as EntryOut); (r as ERow).meta = res.row as EntryOut; }
   else { const x = res.row as ExpOut; (r as XRow).srv = { method: x.method, amount: x.amount, note: x.note }; }
-  const un = r.un as Record<string, unknown>;
-  for (const k of Object.keys(sent)) if (un[k] === sent[k]) delete un[k];
+  const un = r.un as Record<string, unknown>, srv = r.srv as unknown as Record<string, unknown>;
+  // again = 앞서 보낸 같은 새 줄이 이미 들어가 있었음: 서버 줄과 값이 다른 칸(응답을 못 받는 사이 더 고친 칸)은 남겨 고침으로 이어 보낸다(send 의 ok 뒤)
+  for (const k of Object.keys(sent)) if (un[k] === sent[k] && (!res.again || srv[k] === sent[k])) delete un[k];
   return 1;
 }
+/** 서버가 받은 줄에 아직 보내지 않은 칸이 남았나(again 뒤 이어 보낼 것) */
+const leftover = (r: ERow | XRow): boolean => r.id != null && Object.keys(r.un).length > 0;
 
 const Q = cellQueue<Job>({
   what: "일일보고",
@@ -114,7 +119,11 @@ export function send(app: App, row: ERow | XRow, kind: "e" | "x"): void {
   void (async () => {
     try {
       const s = await Q.send(j);
-      if (s === "ok") { UI.saved = `저장됨 ${now()}`; UI.failed = false; void loadDay(app); }
+      if (s === "ok") {
+        UI.saved = `저장됨 ${now()}`; UI.failed = false;
+        if (leftover(row) && !Q.current(j.key)) send(app, row, kind); // 다시 보낸 새 줄이 이미 있었고 그 뒤 고친 칸이 남음 → 고침으로 이어 보냄
+        else void loadDay(app);
+      }
       else if (s === "fail") { if (asking.has(j)) UI.saved = ""; else UI.failed = true; if (!asking.has(j)) void loadDay(app); }
       else if (s === "offline") {
         toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 화면에 남겨 두고, 연결되면 다시 보냅니다.", "bad");

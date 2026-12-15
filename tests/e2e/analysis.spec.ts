@@ -138,6 +138,30 @@ test("문항 입력 저장 끊김·서버 오류 3번 실패 → [저장 안 됨
   await page.unroute("**/api");
 });
 
+// 항목 128: 새 줄의 보낸 화면 열쇠가 화면을 열 때마다 1부터 다시 세어져(b1·b2…) 새로 고침 뒤 넣은 새 줄을 서버가 '앞서 넣은 줄의 다시 보내기'로 보고
+//   어제 넣은 줄을 돌려주던 흠 — 쓴 글이 사라지고 '자동 저장됨'이 떴다. 열쇠를 무작위로 바꾼 뒤에는 새 줄이 그대로 들어간다.
+test("새로 고침한 뒤 넣은 새 줄: 앞서 넣은 줄로 바뀌지 않고 쓴 글 그대로 저장", async ({ page, request }) => {
+  await open(page, "an-ed@test.kr");
+  const main = page.locator(".main");
+  await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("기울기 구하기");
+  const keys: string[] = [];
+  await page.route("**/api", (r) => { const b = r.request().postDataJSON(); if (b?.action === "anaRowAdd") keys.push(String(b.client_key)); return r.fallback(); });
+  await main.getByRole("button", { name: "+ 1문항" }).click(); // 전에는 이 빈 줄의 열쇠가 1번째 줄을 넣을 때 쓴 열쇠(b1)와 같았다
+  await main.getByLabel("2번째 줄 문항 내용").fill("새로 고침 뒤 넣은 문항");
+  await main.getByLabel("2번째 줄 문항 내용").blur();
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
+  await expect(main.getByLabel("2번째 줄 문항 내용")).toHaveValue("새로 고침 뒤 넣은 문항");
+  await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("기울기 구하기");
+  expect(keys).toHaveLength(1);
+  expect(keys[0]).toMatch(/^[0-9a-f-]{36}$/);
+  const tk = await token(request, "an-ed@test.kr");
+  const sh = await call(request, tk, "anaSheet", key());
+  expect(sh.questions.map((q: J) => q.content)).toEqual(["기울기 구하기", "새로 고침 뒤 넣은 문항"]);
+  await page.unroute("**/api");
+  // 다음 시험(엑셀 올리기 → 되돌리기 뒤 1문항)이 보는 상태로 돌려 둔다
+  await call(request, tk, "anaRowDelete", { id: sh.paper.id, q_id: sh.questions[1].id });
+});
+
 test("엑셀(CSV)로 올리기: 미리보기 → 적용(anaUpload) → [바뀐 내역]에서 되돌리기", async ({ page }) => {
   await open(page, "an-ed@test.kr");
   const main = page.locator(".main");

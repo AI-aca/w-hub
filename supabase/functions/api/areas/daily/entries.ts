@@ -16,7 +16,7 @@ import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { Fail, fail, numIn } from "../../lib/util.ts";
 import {
-  AREA, changeLog, dayIn, ENTRY_FIELDS, type EntryField, entryLock, entryOne, entryProblem, type EntryVals, FIELD_KO, fieldIn, kindSub,
+  AREA, changeLog, clientKeyIn, dayIn, ENTRY_FIELDS, type EntryField, entryLock, entryOne, entryProblem, type EntryVals, FIELD_KO, fieldIn, keyedRows, kindSub,
   MAX_PASTE, notFuture, openFor, chainKey, chainOpen, chainMoveOpen, type Row, settingsOf, studentOk, TYPE_KO, typeOf,
 } from "../../lib/daily_data.ts";
 
@@ -47,11 +47,11 @@ function newVals(day: string, src: Record<string, unknown>, diagFee: number): { 
   }
   return { v, errs };
 }
-async function insertEntry(tx: Tx, ws: string, email: string, v: EntryVals): Promise<number> {
+async function insertEntry(tx: Tx, ws: string, email: string, v: EntryVals, ck: string | null = null): Promise<number> {
   const { kind, sub } = kindSub(v.type);
-  const [r] = await tx`insert into daily.entries (workspace_id, day, kind, sub, course, student_name, student_id, school_name, grade, class_name, amount, memo, sort, created_by, updated_by)
+  const [r] = await tx`insert into daily.entries (workspace_id, day, kind, sub, course, student_name, student_id, school_name, grade, class_name, amount, memo, sort, created_by, updated_by, client_key)
                        values (${ws}, ${v.day}, ${kind}, ${sub}, ${v.course}, ${v.student_name}, ${v.student_id}, ${v.school_name}, ${v.grade}, ${v.class_name}, ${v.amount}, ${v.memo},
-                               (select coalesce(max(sort), 0) + 1 from daily.entries where workspace_id = ${ws} and day = ${v.day}), ${email}, ${email})
+                               (select coalesce(max(sort), 0) + 1 from daily.entries where workspace_id = ${ws} and day = ${v.day}), ${email}, ${email}, ${ck})
                        returning id::int as id`;
   await changeLog(tx, ws, email, "entry", r.id, v.day, "", "add", null, v);
   return r.id;
@@ -74,6 +74,13 @@ export default [
       const src = objIn(body.values, "넣은 값");
       const st = await settingsOf(tx, ws);
       if (body.id == null || body.id === "") {
+        // 다시 보내기(응답을 못 받은 화면이 같은 새 줄을 또 보냄): 같은 열쇠로 넣은 줄이 있으면 새로 넣지 않고 그 줄을 돌려준다(again).
+        //   화면은 돌려받은 줄과 보낸 값이 다른 칸만 이어서 고침으로 보낸다(areas/daily/save.ts)
+        const ck = clientKeyIn(body.client_key);
+        if (ck) {
+          const [had] = await keyedRows(tx, "entries", ws, ck, [ck]);
+          if (had) return { ok: true, row: await entryOne(tx, ws, had), again: true };
+        }
         const day = dayIn(body.day);
         notFuture(day);
         const { v, errs } = newVals(day, src, st.diag_fee);
@@ -81,7 +88,7 @@ export default [
         await studentOk(tx, ws, v.student_id);
         await openFor(tx, ws, day);
         if (chainKey(v)) await chainOpen(tx, ws, day); // 학생수에 드는 줄만 뒤에 마감한 달을 본다
-        const id = await insertEntry(tx, ws, me.email, v);
+        const id = await insertEntry(tx, ws, me.email, v, ck);
         await log(tx, me.email, "일일보고서 줄 넣기", { id }, ws, AREA);
         return { ok: true, row: await entryOne(tx, ws, id) };
       }
@@ -156,6 +163,13 @@ export default [
       if (!Array.isArray(body.rows) || !body.rows.length) fail("붙여 넣을 줄이 없습니다.");
       const list = body.rows as unknown[];
       if (list.length > MAX_PASTE) fail(`한 번에 ${MAX_PASTE}줄까지 붙여 넣을 수 있습니다(지금 ${list.length}줄).`);
+      // 다시 보내기: 같은 열쇠(붙여 넣은 글이 같을 때 화면이 같은 열쇠를 씀)로 이미 넣었으면 다시 넣지 않고 그때 넣은 줄을 돌려준다(again)
+      const ck = clientKeyIn(body.client_key);
+      const keys = ck ? list.map((_, i) => `${ck}.${i}`) : [];
+      if (ck) {
+        const had = await keyedRows(tx, "entries", ws, ck, keys);
+        if (had.length) return { ok: true, added: had.length, errors: [], ids: had, again: true };
+      }
       const st = await settingsOf(tx, ws);
       const errors: { row: number; field: string; field_ko: string; error: string }[] = [];
       const vals: EntryVals[] = [];
@@ -171,7 +185,7 @@ export default [
       await openFor(tx, ws, day);
       if (vals.some((v) => chainKey(v))) await chainOpen(tx, ws, day);
       const ids: number[] = [];
-      for (const v of vals) ids.push(await insertEntry(tx, ws, me.email, v));
+      for (const [i, v] of vals.entries()) ids.push(await insertEntry(tx, ws, me.email, v, ck ? keys[i] : null));
       await log(tx, me.email, "일일보고서 줄 붙여넣기", { day, n: ids.length }, ws, AREA);
       return { ok: true, added: ids.length, errors: [], ids };
     },

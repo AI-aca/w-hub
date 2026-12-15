@@ -15,7 +15,7 @@ import { innerTabs } from "./inner";
 import { classLogButton, conflictAsk, saveErr, saveOnce, saveView } from "./log";
 
 const wrap = (app: App) => <T,>(fn: () => Promise<T>) => saveOnce(app, "timetable", fn);
-const call = (app: App, action: string, body: Record<string, unknown>, okMsg = "") => termCall(app, action, body, okMsg, wrap(app));
+const call = (app: App, action: string, body: Record<string, unknown>, okMsg: Parameters<typeof termCall>[3] = "") => termCall(app, action, body, okMsg, wrap(app));
 /** [바뀐 내역]: 시간표 줄·칸 기록(보기만). 되돌리기가 없으니 닫은 뒤에도 화면 자료는 그대로 — after 는 학기 자료 다시 받기 */
 const logBtn = (app: App) => classLogButton(app, "timetable", () => loadTerm(app, S.termId));
 
@@ -121,6 +121,12 @@ function editSlot(app: App, s: Slot | null): void {
     <button class="btn pri" @click=${async () => { if (await call(app, "slotSave", { id: s?.id, ver: s?.ver, ...f, cells: s?.cells ?? [] }, "저장했습니다.")) close(); }}>저장</button></div>`);
 }
 
+/** 주차 일괄 생성 알림: 같은 날·같은 시각 회차가 이미 있으면 서버가 건너뛴다(다시 눌러도 두 벌이 되지 않게, 항목 128) */
+const weekMsg = (label: string, made: number, skipped: number): string =>
+  !skipped ? `${label} 회차를 만들었습니다.`
+    : made ? `${label} 회차 ${made}개를 만들었습니다. 같은 날·같은 시각 회차 ${skipped}개는 이미 있어 건너뛰었습니다.`
+    : `${label} 회차는 이미 모두 있습니다(새로 만든 회차 없음).`;
+
 function batchCreate(app: App): void {
   const days = [...new Set(S.term!.slots.map((s) => s.weekday))].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
   if (!days.length) { toast("먼저 시간표 › 요일 틀에 시간대를 하나 이상 넣으세요.", "bad"); return; }
@@ -133,7 +139,7 @@ function batchCreate(app: App): void {
   </div></div><div class="df"><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" @click=${async () => {
       if (days.some((d) => !f.dates[String(d)])) { toast("모든 요일의 날짜를 고르세요.", "bad"); return; }
-      if (await call(app, "sessionsFromSlots", f, `${f.week_label} 회차를 만들었습니다.`)) { close(); go(app.ws, "class", String(S.termId), "detail"); }
+      if (await call(app, "sessionsFromSlots", f, (r) => weekMsg(f.week_label, Number(r.created ?? 0), Number(r.skipped ?? 0)))) { close(); go(app.ws, "class", String(S.termId), "detail"); }
     }}>복사 생성하기</button></div>`);
 }
 

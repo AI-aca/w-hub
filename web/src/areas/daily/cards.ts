@@ -11,7 +11,7 @@ import { dt, errMsg, mdw, nw, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { chainWhy, mko, sideOf } from "./period";
 import { closePre, convertPre, restoreEntry, restoreExpense } from "./save";
-import { type Counts, COURSE_KO, D, type DayResp, type EntryOut, loadDay, NAV, type Report, type Type, TYPE_KO } from "./state";
+import { clientKey, type Counts, COURSE_KO, D, type DayResp, type EntryOut, loadDay, NAV, type Report, type Type, TYPE_KO } from "./state";
 
 const ROWS: [keyof Counts, string][] = [["regular", "정규"], ["special", "특강"], ["separate", "별도"], ["total", "계"]];
 const n = (v: number) => v.toLocaleString();
@@ -139,15 +139,17 @@ export function parsePaste(text: string): Record<string, unknown>[] {
 }
 /** 여러 줄 붙여넣기: 전부 아니면 없음 — 한 줄이라도 틀리면 아무것도 넣지 않고 몇째 줄 어느 칸이 왜 틀렸는지 보인다 */
 export function pasteDialog(app: App, first = ""): void {
-  const st = { text: first, busy: false, errors: [] as { row: number; field_ko: string; error: string }[] };
+  // ck = 보낸 화면 열쇠: 같은 글을 다시 넣으면(응답을 못 받아 다시 누름) 같은 열쇠라 서버가 두 번 넣지 않는다. 글을 고치면 새 열쇠(항목 128)
+  const st = { text: first, busy: false, errors: [] as { row: number; field_ko: string; error: string }[], ck: "", ckText: "" };
   const go = async (close: () => void, redraw: () => void) => {
     const rows = parsePaste(st.text);
     if (!rows.length) { toast("붙여 넣은 줄이 없습니다.", "bad"); return; }
     st.busy = true; st.errors = []; redraw();
     try {
-      const r = await api<{ added: number; errors: typeof st.errors }>("dailyEntryPaste", { day: D.day, rows });
+      if (st.ckText !== st.text || !st.ck) { st.ck = clientKey(); st.ckText = st.text; }
+      const r = await api<{ added: number; errors: typeof st.errors; again?: boolean }>("dailyEntryPaste", { day: D.day, rows, client_key: st.ck });
       if (r.errors.length) { st.errors = r.errors; st.busy = false; redraw(); return; }
-      toast(`${r.added}줄을 넣었습니다.`, "ok"); close(); void loadDay(app);
+      toast(r.again ? `이 ${r.added}줄은 앞서 이미 넣었습니다(다시 넣지 않았습니다).` : `${r.added}줄을 넣었습니다.`, "ok"); close(); void loadDay(app);
     } catch (e) { toast(errMsg(e), "bad"); st.busy = false; redraw(); }
   };
   const chain = chainWhy(D.data?.later_closed);

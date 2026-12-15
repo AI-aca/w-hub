@@ -61,6 +61,9 @@ Deno.test({ name: "수업: 시간표 요약 → 주차 일괄 생성 → 상세 
   const r = (await W(ed, "sessionsFromSlots", { term_id: ids.term, week_label: "1주차", dates: { 6: "2026-08-22", 0: "2026-08-23" } })).json;
   eq(r.created, 2);
   eq(r.sessions.map((s: J) => [s.on_date, s.start_t, s.cells.length]), [["2026-08-22", "18:30", 2], ["2026-08-23", "15:00", 2]]);
+  // 다시 누름·응답을 못 받아 다시 보냄(항목 128): 같은 날·같은 시각 회차는 건너뛰어 두 벌이 되지 않는다
+  const again = (await W(ed, "sessionsFromSlots", { term_id: ids.term, week_label: "1주차", dates: { 6: "2026-08-22", 0: "2026-08-23" } })).json;
+  eq([again.created, again.skipped, again.sessions.length], [0, 2, 2], "다시 보내도 회차 둘 그대로");
   const s0 = r.sessions[0];
   const up = (await W(ed, "sessionSave", { term_id: ids.term, id: s0.id, ver: s0.ver, on_date: s0.on_date, start_t: "18:00", end_t: "21:00", week_label: "1주차", cells: [{ class_id: ids.P, subject_id: ids.phy }] })).json;
   eq(up.sessions[0].cells.length, 1);

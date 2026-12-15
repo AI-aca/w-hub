@@ -923,12 +923,17 @@ Deno.test({ name: "동시 저장(틀): 시간표 틀 칸·설정 칸·지망·�
   const nw = (await sql`select id::text as id from people.students where workspace_id = 'weiz' and name = '가상동시등록'`)[0].id as string;
   await race(["rosterAdd"], { ok: 2, calls: ["owner", "adm"].map((u) => () => W(u, "rosterAdd", { course_id: I.course, student_ids: [nw] })),
     check: async () => eq((await sql`select count(*)::int as n from class.enrollments where course_id = ${I.course} and student_id = ${nw}`)[0].n, 1, "수강 줄 하나") });
-  // 같은 주 회차 만들기(시간표 틀 → 날짜별 회차): 이 동작은 원래 차례로 두 번 눌러도 두 벌을 만든다(중복 막기 없음 — 같은 순간도 같음).
-  // 그래서 같은 순간 두 번 → 둘 다 성공, 그 날 회차 수 = 두 응답의 created 합(빠짐·반쪽 없음)
+  // 같은 주 회차 만들기(시간표 틀 → 날짜별 회차): 같은 날·같은 시각 회차가 이미 있으면 건너뛴다(항목 128 — 다시 눌러도·응답을 못 받아 다시 보내도 두 벌이 되지 않게).
+  // 같은 순간 두 번 → 둘 다 성공, 그 날 회차 수 = 두 응답의 created 합 = 틀의 그 요일 시간대 수(두 벌 아님), 한쪽은 건너뜀(skipped)
   await race(["sessionsFromSlots"], { rounds: 3, ok: 2,
     setup: (i) => new Date(Date.UTC(2025, 5, 7 + i * 7)).toISOString().slice(0, 10), // 토요일(시간표 틀 요일 6)
     calls: ["ed", "adm"].map((u) => (d: string) => W(u, "sessionsFromSlots", { term_id: I.term, week_label: `동시주${d}`, dates: { 6: d } })),
-    check: async (rs, d) => eq((await sql`select count(*)::int as n from class.sessions where term_id = ${I.term} and on_date = ${d}::date`)[0].n, rs[0].json.created + rs[1].json.created, `${d} 회차 = 만든 수 합`) });
+    check: async (rs, d) => {
+      const n = (await sql`select count(*)::int as n from class.sessions where term_id = ${I.term} and on_date = ${d}::date`)[0].n as number;
+      const slots = (await sql`select count(*)::int as n from class.slots where term_id = ${I.term} and weekday = 6`)[0].n as number;
+      eq(n, rs[0].json.created + rs[1].json.created, `${d} 회차 = 만든 수 합`);
+      eq([n, rs[0].json.skipped + rs[1].json.skipped], [slots, slots], `${d} 한 벌만(나머지는 건너뜀)`);
+    } });
   // 시간대 지우기 ↔ 그 시간대 칸 저장: 지우기가 이기면 칸 저장은 404, 칸 저장이 이기면 지우기는 그 뒤에 지움 — 남은 칸이 지운 시간대를 가리키지 않음
   await race(["slotDelete", "slotCellSave"], { rounds: 3,
     setup: async (i) => ok200(await W("owner", "slotSave", { term_id: I.term, weekday: 3, start_t: `1${i}:00`, end_t: `1${i}:50`, cells: [{ class_id: I.A, subject_id: I.alg, staff_id: I.S1 }] })).slots.find((s: J) => s.weekday === 3 && s.start_t.startsWith(`1${i}`)).id as number,

@@ -6,7 +6,7 @@ import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, numIn } from "../../lib/util.ts";
-import { AREA, amountIn, changeLog, dayIn, expenseOne, MAX_EXPENSE, notFuture, openFor, settingsOf, textIn } from "../../lib/daily_data.ts";
+import { AREA, amountIn, changeLog, clientKeyIn, dayIn, expenseOne, keyedRows, MAX_EXPENSE, notFuture, openFor, settingsOf, textIn } from "../../lib/daily_data.ts";
 
 const FIELDS = ["day", "method", "amount", "note"] as const;
 type F = typeof FIELDS[number];
@@ -48,13 +48,19 @@ export default [
       for (const k of Object.keys(src)) if (!(FIELDS as readonly string[]).includes(k)) fail(`모르는 칸입니다: ${k.slice(0, 20)}`);
       const methods = (await settingsOf(tx, ws)).expense_methods;
       if (body.id == null || body.id === "") {
+        // 다시 보내기: 같은 열쇠로 넣은 비용 줄이 있으면 새로 넣지 않고 그 줄을 돌려준다(entries.ts 와 같음, 0028)
+        const ck = clientKeyIn(body.client_key);
+        if (ck) {
+          const [had] = await keyedRows(tx, "expenses", ws, ck, [ck]);
+          if (had) return { ok: true, row: await expenseOne(tx, ws, had), again: true };
+        }
         const day = dayIn(body.day);
         notFuture(day);
         const v: Vals = { day, method: fieldOf("method", src.method, methods) as string, amount: fieldOf("amount", src.amount, methods) as number, note: fieldOf("note", src.note ?? "", methods) as string };
         await openFor(tx, ws, day);
-        const [r] = await tx`insert into daily.expenses (workspace_id, day, method, amount, note, sort, created_by, updated_by)
+        const [r] = await tx`insert into daily.expenses (workspace_id, day, method, amount, note, sort, created_by, updated_by, client_key)
                              values (${ws}, ${day}, ${v.method}, ${v.amount}, ${v.note},
-                                     (select coalesce(max(sort), 0) + 1 from daily.expenses where workspace_id = ${ws} and day = ${day}), ${me.email}, ${me.email})
+                                     (select coalesce(max(sort), 0) + 1 from daily.expenses where workspace_id = ${ws} and day = ${day}), ${me.email}, ${me.email}, ${ck})
                              returning id::int as id`;
         await changeLog(tx, ws, me.email, "expense", r.id, day, "", "add", null, v);
         await log(tx, me.email, "일일보고서 비용 넣기", { id: r.id }, ws, AREA);

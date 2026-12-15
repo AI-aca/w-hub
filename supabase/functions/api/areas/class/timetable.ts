@@ -189,11 +189,15 @@ export default [
       const days = [...new Set(slots.map((s) => String(s.weekday)))];
       for (const d of days) if (!dates[d]) fail("모든 요일의 날짜를 고르세요.");
       const label = str(body.week_label, 30);
-      let n = 0;
+      let n = 0, skipped = 0;
       const made: Change[] = [];
+      // 다시 눌러도·응답을 못 받아 다시 보내도 같은 주가 두 벌이 되지 않게(항목 128): 학기마다 차례로 보고,
+      //   같은 날·같은 시작·끝 시각의 수업 회차가 이미 있는 시간대는 건너뛴다(skipped). 휴강 회차는 시간대와 겹쳐도 그대로 둔다(따로 고침)
+      await tx`select pg_advisory_xact_lock(hashtext(${`class-week|${t.id}`}))`;
       for (const s of slots) {
         const on = ymdDate(dates[String(s.weekday)]);
         if (new Date(on + "T00:00:00Z").getUTCDay() !== s.weekday) fail(`${on} 은(는) 요일이 맞지 않습니다.`);
+        if ((await tx`select 1 from class.sessions where term_id = ${t.id} and on_date = ${on} and start_t = ${s.start_t} and end_t = ${s.end_t} and kind = 'class' limit 1`).length) { skipped++; continue; }
         const [{ id }] = await tx`insert into class.sessions (term_id, on_date, start_t, end_t, week_label, updated_by)
                                   values (${t.id}, ${on}, ${s.start_t}, ${s.end_t}, ${label}, ${me.email}) returning id::int as id`;
         await tx`insert into class.session_cells (session_id, class_id, subject_id, staff_id, note)
@@ -204,8 +208,8 @@ export default [
         made.push({ course_id: t.course_id, term_id: t.id, target: "session", kind: "bulk", session_id: id, field: "", before: null, after: row, label: sessionLabel(row) });
       }
       await logChanges(tx, ws, me.email, made); // 주차 일괄 생성: 만든 회차마다 한 줄(보기만)
-      await log(tx, me.email, "주차 일괄 생성", { term_id: t.id, week_label: label, count: n }, ws, "class");
-      return { ...(await termData(tx, t.id)), created: n };
+      await log(tx, me.email, "주차 일괄 생성", { term_id: t.id, week_label: label, count: n, skipped }, ws, "class");
+      return { ...(await termData(tx, t.id)), created: n, skipped };
     },
   }),
   ...cells, // 칸 하나 저장(서버 바탕 5): slotCellSave · sessionCellSave · setupCell — handler.ts 를 고치지 않으려고 여기서 같이 내보낸다

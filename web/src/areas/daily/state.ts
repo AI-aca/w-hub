@@ -45,8 +45,9 @@ export interface DayResp {
 }
 
 /** 그날 줄 하나(화면 사본). key = 화면에서의 이름(새 줄은 n1·n2…, 저장되면 id 가 생겨도 key 는 그대로) */
-export interface ERow { key: string; id: number | null; day: string; ver: number; srv: EntryVals; un: Partial<EntryVals>; meta: EntryOut | null }
-export interface XRow { key: string; id: number | null; day: string; ver: number; srv: ExpVals; un: Partial<ExpVals> }
+/** ck = 새 줄의 보낸 화면 열쇠(서버에 처음 넣을 때 같이 보냄 — 응답을 못 받아 다시 보내도 서버가 한 줄만 둠, 항목 128) */
+export interface ERow { key: string; id: number | null; day: string; ver: number; srv: EntryVals; un: Partial<EntryVals>; meta: EntryOut | null; ck?: string }
+export interface XRow { key: string; id: number | null; day: string; ver: number; srv: ExpVals; un: Partial<ExpVals>; ck?: string }
 export const curE = (r: ERow): EntryVals => ({ ...r.srv, ...r.un });
 export const curX = (r: XRow): ExpVals => ({ ...r.srv, ...r.un });
 export const EMPTY: EntryVals = { type: "new", course: null, student_name: "", student_id: null, school_name: "", grade: null, class_name: "", amount: null, memo: "" };
@@ -96,6 +97,8 @@ let seq = 0;
 /** 일일보고 설정 주소(관리만, 아니면 빈 글) — 안내 글에서 바로 가게. 화면을 그릴 때마다 view.ts 가 채운다 */
 export const NAV = { setup: "" };
 export const newKey = (p: string) => `${p}${++seq}`;
+/** 새 줄의 보낸 화면 열쇠(무작위 — 다른 창·다른 분과 겹치지 않게) */
+export const clientKey = (): string => crypto.randomUUID();
 export const guard = syncGuard();
 
 /** 오늘(한국 시각) — 주소에 날짜가 없을 때만. 서버가 준 today 가 있으면 그것을 쓴다 */
