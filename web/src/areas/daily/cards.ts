@@ -87,7 +87,7 @@ export function pendingCard(app: App, d: DayResp, ed: boolean): TemplateResult {
   return html`<div class="card"><div class="ch"><h3>등록 대기(가등록)</h3><span class="chip">${rows.length}${d.pending.more ? "+" : ""}명</span>
       <span class="note">${pe ? `‘등록으로 바꾸기’는 지금 보는 날짜(${mdw(d.day)})에 신규 줄을 만듭니다` : "아직 등록하지 않은 가등록 학생"}</span></div>
     <div class="cb">
-      ${pe && dayWhy && rows.length ? html`<p class="note daily-why" role="note" data-testid="daily-pre-why">‘등록으로 바꾸기’가 꺼져 있습니다. ${dayWhy} ‘오지 않음’은 됩니다.</p>` : nothing}
+      ${pe && dayWhy && rows.length ? html`<p class="note daily-why" role="note" data-testid="daily-pre-why">${dt(`‘등록으로 바꾸기’가 꺼져 있습니다. ${dayWhy} ‘오지 않음’은 됩니다.`)}</p>` : nothing}
       ${pe && !dayWhy && ed && rows.some((p) => d.day < p.day) ? html`<p class="note daily-why" role="note">${dt(`‘등록으로 바꾸기’가 꺼진 학생은 가등록한 날이 지금 보는 날짜(${mdw(d.day)})보다 뒤입니다. 가등록한 날이나 그 뒤 날짜로 옮겨 바꾸세요.`)}</p>` : nothing}
       ${undo ? html`<div class="daily-undo" role="status">${undo.msg}<button class="btn sm" @click=${() => void undo.run()}>되돌리기</button></div>` : nothing}
       ${rows.length ? html`<div class="tbox"><table class="t" aria-label="등록 대기">

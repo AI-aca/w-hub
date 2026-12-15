@@ -53,7 +53,7 @@ export const monthKo = (m: string) => `${Number(m.slice(0, 4))}년 ${Number(m.sl
 
 // ── 달 마감 ──────────────────────────────────────────────────────────────
 /** (작업공간, 달) 잠금. 쓰기는 share, 마감·풀기는 exclusive. 거래가 끝나면 풀린다.
- *  마감·풀기는 작업공간 전체 마감 잠금도 혼자 잡는다(쓰기는 나눠 잡음) — 앞 달에 쓰는 중에 뒤 달이 마감되면 뒤 달 숫자가 마감 뒤에 바뀌므로(PR #147 검수 중간 1).
+ *  마감·풀기는 작업공간 전체 마감 잠금도 혼자 잡는다(쓰기는 openFor 에서 나눠 잡음 — 시험: daily_race_test 작업공간 마감 잠금) — 앞 달에 쓰는 중에 뒤 달이 마감되면 뒤 달 숫자가 마감 뒤에 바뀌므로(PR #147 검수 중간 1).
  *  잡는 차례는 늘 작업공간 → 달(서로 기다리다 막히지 않게) */
 export async function lockMonth(tx: Tx, ws: string, day: string, mode: "share" | "excl"): Promise<void> {
   const k = `daily:${ws}:${day.slice(0, 7)}`;

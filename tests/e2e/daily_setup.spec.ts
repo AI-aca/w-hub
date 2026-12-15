@@ -397,6 +397,9 @@ test("뒤 달이 마감이면 앞 날짜의 학생수만 잠김(PR #147 검수 �
   await expect(page.getByLabel("1째 줄 유형")).toBeDisabled();
   await expect(page.getByLabel("1째 줄 유형")).toHaveAttribute("title", why);
   await expect(page.getByRole("button", { name: "1째 줄 삭제" })).toBeDisabled();
+  // 가등록 줄(2째): 신규 등으로 바꾸는 구분은 꺼짐, 진단은 됨
+  for (const t of ["new", "re", "quit", "pause"]) await expect(page.getByLabel("2째 줄 구분").locator(`option[value="${t}"]`)).toBeDisabled();
+  await expect(page.getByLabel("2째 줄 구분").locator('option[value="diag"]')).toBeEnabled();
   await expect(page.getByLabel("1째 줄 기록")).toBeEnabled();
   await page.getByLabel("1째 줄 기록").fill("가상 기록 고침");
   await page.getByLabel("1째 줄 기록").press("Tab");
@@ -406,6 +409,7 @@ test("뒤 달이 마감이면 앞 날짜의 학생수만 잠김(PR #147 검수 �
   await expect(page.getByRole("button", { name: "가상학생53 등록으로 바꾸기" })).toBeDisabled();
   await shot(page, "day_later_closed");
   await page.getByRole("button", { name: "가상학생53 오지 않음" }).click();
+  await dlg(page, "오지 않음").getByRole("button", { name: "오지 않음" }).click();
   await expect(page.getByRole("button", { name: "가상학생53 오지 않음" })).toHaveCount(0);
   await page.locator(".daily-undo").getByRole("button", { name: "되돌리기" }).click();
   await expect(page.getByRole("button", { name: "가상학생53 오지 않음" })).toBeVisible();
@@ -420,7 +424,7 @@ test("뒤 달이 마감이면 앞 날짜의 학생수만 잠김(PR #147 검수 �
   await expect(pd.getByTestId("daily-paste-chain")).toHaveCount(0);
   await pd.getByRole("button", { name: "넣기" }).click();
   await expect(pd).toHaveCount(0);
-  await expect(page.getByLabel("2째 줄 학생")).toHaveValue("가상학생54");
+  await expect(page.getByLabel("3째 줄 학생")).toHaveValue("가상학생54"); // 1째 신규 · 2째 가등록 · 3째 붙여 넣은 진단
   // 마감한 달(3월 10일)을 보는 중에도 '오지 않음'은 켜짐, '등록으로 바꾸기'는 꺼지고 까닭
   await page.goto(dayUrl("2026-03-10"));
   await expect(page.getByTestId("daily-lock")).toBeVisible();
