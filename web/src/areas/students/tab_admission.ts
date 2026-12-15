@@ -1,9 +1,10 @@
 // 학생 한 명 › [입시] 탭(studentAdmission, 작업공간 A, docs/학생화면_탭_조회.md 2장): 입시 학년도(등록)마다 카드 한 장.
 // admission 이 null 이면 탭이 숨고(detail.ts), registered === false 면 미등록 안내. 숫자는 입시 화면 목록(admList·admEssayList·admIqList)과 같은 값.
-// 건너가기: 입시 › 그 학생 화면(#/<ws>/admission/<학생>), 자소서·예상질문은 그 등록의 화면으로.
+// 건너가기: 줄마다 위 띠 입시 메뉴 이름 그대로 — [생기부 보기](#/<ws>/record/<학생>) · [지원·합격 보기](#/<ws>/apply/<학생>) ·
+//   [자소서 보기]·[면접 보기](그 등록의 화면). 줄 이름도 위 띠 이름(생기부 진단 · 지원·합격 · 자소서 · 면접, 항목 117).
 // 진단 단계·판정 글자는 입시 화면과 같은 말(영역끼리 코드를 나눠 쓰지 않아 여기 짧게 둔다 — 입시 state.ts STAGE_KO·GATE_KO).
 import { html, nothing, type TemplateResult } from "lit-html";
-import { admHref } from "../../shared/core/route";
+import { admHref, href } from "../../shared/core/route";
 import { dt, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import type { AdmResp, AdmTrack } from "./state";
@@ -35,26 +36,28 @@ function trackCard(app: App, sid: string, t: FoTrack): TemplateResult {
   const rec = !fo && t.work_manage === false;
   const tid = String(t.track_id);
   const g = d?.gate ? GATE[d.gate] : undefined;
+  const btn = (h: string, label: string) => html`<a class="btn sm" style="margin-left:8px" href=${h}>${label}</a>`;
+  const recBtn = btn(href(app.ws, "record", sid), "생기부 보기"), applyBtn = btn(href(app.ws, "apply", sid), "지원·합격 보기");
   return html`<div class="card" style="margin-bottom:14px" data-testid="stu-adm-track"><div class="ch">
-      <h3>입시 ${t.school_year}학년도</h3>
+      <h3>${t.school_year}학년도 입시</h3>
       ${t.track_status === "active" ? html`<span class="chip info">관리 중</span>` : html`<span class="chip">끝냄</span>`}
       ${fo ? nothing : html`<span class="chip info">${rec ? "생기부 분석만" : "입시 관리"}</span>`}
       ${t.is_reference ? html`<span class="chip">참고용</span>` : nothing}
       ${t.job ? html`<span class="chip info">진단 중</span>` : nothing}
-      <div class="sp"></div><a class="btn sm" href=${admHref(app.ws, sid)}>입시 화면에서 보기</a></div>
+      </div>
     <div class="cb">
       <ul class="tl">
         ${fo ? html`<li><div class="d">지원학교</div><div class="t">${t.target_school && t.target_school !== UNSET ? t.target_school : html`<span class="chip bad">미지정</span>`}
           <span class="note">· 담당 ${t.teacher_name || "-"} · 학급 ${t.class_group || "미정"}</span></div></li>
-        <li><div class="d">합격 단계</div><div class="t">${t.results.result_1st || t.results.result_final
-          ? html`서류 전형 ${res(t.results.result_1st)} · 최종 합격 ${res(t.results.result_1st === "불" ? "불" : t.results.result_final)}` : html`<span class="note">아직 결과 없음</span>`}</div></li>
-        <li><div class="d">생기부 점수</div><div class="t">${d && d.engine === "foreign" && d.total != null
-          ? html`<b style=${t.alert ? "color:var(--bad)" : ""}>${foScore(d.total, t.tb_string ?? "", t.alert === true)}</b> <span class="note">${dt(ymd(d.created_at))} 채점</span>`
-          : html`<span class="note">채점 전</span>`}</div></li>` : html`${rec ? nothing : html`<li><div class="d">지원학교</div><div class="t">${t.target_school || "-"}${t.math_teacher || t.science_teacher ? html` <span class="note">· 수학 ${t.math_teacher || "-"} · 과학 ${t.science_teacher || "-"}</span>` : nothing}</div></li>
-        <li><div class="d">합격 단계</div><div class="t">${results(t.results)}</div></li>`}
-        <li><div class="d">최근 진단</div><div class="t">${d
+        <li><div class="d">지원·합격</div><div class="t">${t.results.result_1st || t.results.result_final
+          ? html`서류 전형 ${res(t.results.result_1st)} · 최종 합격 ${res(t.results.result_1st === "불" ? "불" : t.results.result_final)}` : html`<span class="note">아직 결과 없음</span>`}${applyBtn}</div></li>
+        <li><div class="d">생기부 진단</div><div class="t">${d && d.engine === "foreign" && d.total != null
+          ? html`<b style=${t.alert ? "color:var(--bad)" : ""}>${foScore(d.total, t.tb_string ?? "", t.alert === true)}</b> <span class="note">${dt(ymd(d.created_at))} 진단</span>`
+          : html`<span class="note">진단 전</span>`}${recBtn}</div></li>` : html`${rec ? nothing : html`<li><div class="d">지원학교</div><div class="t">${t.target_school || "-"}${t.math_teacher || t.science_teacher ? html` <span class="note">· 수학 ${t.math_teacher || "-"} · 과학 ${t.science_teacher || "-"}</span>` : nothing}</div></li>
+        <li><div class="d">지원·합격</div><div class="t">${results(t.results)}${applyBtn}</div></li>`}
+        <li><div class="d">생기부 진단</div><div class="t">${d
           ? html`${STAGE_KO[d.stage] ?? d.stage} · 총점 ${d.total ?? "-"} ${g ? html`<span class="chip ${g[1]}">${g[0]}</span>` : nothing} <span class="note">${dt(ymd(d.created_at))}</span>`
-          : html`<span class="note">진단 전 · 생기부 파일 ${t.files}개</span>`}</div></li>`}
+          : html`<span class="note">진단 전 · 생기부 파일 ${t.files}개</span>`}${recBtn}</div></li>`}
         ${rec ? html`<li><div class="d">자소서·면접</div><div class="t"><span class="note">생기부 분석만 하는 학생입니다(자소서·면접·합불·학생 링크 없음). 입시 화면 학생 머리에서 입시 관리를 켜면 씁니다.</span></div></li>` : html`
         <li><div class="d">자소서</div><div class="t">${e
           ? html`${e.status}${e.locked ? html` <span class="chip warn">잠금</span>` : nothing}${e.progress ? html` · ${e.progress.percent}% (${e.progress.written}/${e.progress.limit}자)` : nothing}${e.teacher_edits ? html` · 선생님 고침 ${e.teacher_edits}번` : nothing}

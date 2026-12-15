@@ -1,18 +1,21 @@
 // 입시 네 메뉴 목록 — 작업공간 B(외고·국제고) 목록 조각. 7단계 PR 7-B(54번 E-2·E-9·E-10, 원본 옛 외고 사이트 대시보드).
-//   목록은 하나(view.ts) — 이 파일은 외고 쪽 [생기부] 표 칸·숫자 칸·반별 인원 한 줄·[면접] 보기 표 칸만 만든다.
+//   목록은 하나(view.ts) — 이 파일은 외고 쪽 [생기부] 표 칸·빠른 거름 칩·반별 인원 한 줄·[면접] 보기 표 칸만 만든다(다섯째 묶음: 숫자 상자·목록 위 안내 글은 없앰 — 안내는 입시 사용 안내에).
 //   센터 칸·센터 고르기는 두지 않는다(작업공간 B 는 센터 1곳, E-8 ①). 점수는 160점(서버가 매긴 값만 보임), 정렬은 원본 동점자 비교(compareForeign) 그대로.
 //   반별 인원: 숨긴 학생(끝낸 등록·보관 학생)은 '끝낸 학생도 보기'를 켰을 때만 셈 · 학년도는 조건 줄에서 고른 것(원본 renderDashboardSummary).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { admHref, href } from "../../shared/core/route";
+import { admHref } from "../../shared/core/route";
 import { errMsg, nw, ymd } from "../../shared/ui/ui";
+import type { QChip } from "../../shared/ui/qchips";
 import type { Col } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
+import { can } from "../../shell/app";
 import { L, label, type Row, sch } from "./state";
 import { classCounts, compareForeign, foTarget, scoreText } from "./fowords";
 import { iqCols } from "./iqlist";
 import { asgOpenFor } from "./assignments";
 import { sameTab } from "./iqstate";
+import { noDiagActs } from "./upload";
 
 /** 지원학교 칸: 정했으면 이름, 아니면 빨간 '미지정'(원본) */
 export const targetCell = (r: { target_school: string }): TemplateResult | string =>
@@ -30,9 +33,10 @@ function rankOf(rows: Row[]): Map<number, number> {
   return new Map(s.map((r, i) => [r.track_id, i]));
 }
 
-/** [생기부] 표 칸: 학생 · 학교 · 학급 · 입시 학년도 · 지원학교 · 생기부 점수(160점) · 채점일 */
-export function foDiagCols(rows: Row[]): Col<Row>[] {
-  const rank = rankOf(rows);
+/** [생기부] 표 칸: 학생 · 학교 · 학급 · 입시 학년도 · 지원학교 · 생기부 점수(160점) · 진단일 */
+/*  다섯째 묶음(항목 117): 작업공간 A 와 같은 부품 — 학생 칸 아래 학교·학년도 칸은 '관리 중 전체'일 때만(view.ts lean) · 줄 끝 단추 칸(진단 전 = [진단하기]/[생기부 올리기], [생기부 보기] 큰 창 또는 '원본 없음') */
+export function foDiagCols(app: App, rows: Row[], fileLink: (r: Row) => TemplateResult): Col<Row>[] {
+  const rank = rankOf(rows), ed = can(app, "admission", "editor");
   return [
     { key: "n", label: "학생 이름", value: (r) => label(r), cell: (r) => one(html`<b>${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}`) },
     { key: "s", label: "학교", value: (r) => sch(r.school_name), cell: (r) => one(sch(r.school_name)) },
@@ -40,24 +44,28 @@ export function foDiagCols(rows: Row[]): Col<Row>[] {
     { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true },
     { key: "t", label: "지원학교", value: (r) => foTarget(r.target_school) || null, cell: targetCell },
     { key: "p", label: "생기부 점수", num: true, value: (r) => rank.get(r.track_id) ?? null,
-      cell: (r) => (scored(r) ? html`<b style=${r.alert ? "color:var(--bad)" : ""}>${one(scoreOf(r))}</b>` : html`<span class="note">채점 전</span>`) },
-    { key: "d", label: "채점일", value: (r) => (scored(r) ? r.last!.created_at : null), cell: (r) => (scored(r) ? nw(ymd(r.last!.created_at)) : html`<span class="note">-</span>`) },
+      cell: (r) => (scored(r) ? html`<b style=${r.alert ? "color:var(--bad)" : ""}>${one(scoreOf(r))}</b>` : html`<span class="note">진단 전</span>`) },
+    { key: "d", label: "진단일", value: (r) => (scored(r) ? r.last!.created_at : null), cell: (r) => (scored(r) ? nw(ymd(r.last!.created_at)) : html`<span class="note">-</span>`) },
+    { key: "r", label: "생기부", value: () => "", cell: (r) => html`<span class="adm-rb">${!scored(r) && ed && r.track_status === "active" ? noDiagActs(app, r) : nothing}
+      ${r.files ? fileLink(r) : html`<span class="note">원본 없음</span>`}</span>` },
   ];
 }
 
-type Kpi = (k: string, v: number, s?: string) => TemplateResult;
-/** [생기부] 숫자 칸: 전체 · 채점 완료 · 채점 전 · 🚨 경고 · 지원학교 미지정 */
-export function foDiagKpis(all: Row[], kpi: Kpi): TemplateResult {
-  const done = all.filter(scored);
-  return html`<div class="kpis k5" aria-label="생기부 채점 현황">${kpi("전체 학생", all.length)}${kpi("채점 완료", done.length)}${kpi("채점 전", all.length - done.length)}
-    ${kpi("주의(🚨)", done.filter((r) => r.alert).length, "영어 B 이하 또는 국어·사회 B 이하")}${kpi("지원학교 미지정", all.filter((r) => !foTarget(r.target_school)).length)}</div>`;
-}
-/** [합격·링크] 숫자 칸: 전체 · 서류 전형 합 · 최종 합격 합 · 최종 불 · 지원학교 미지정 */
-export function foPassKpis(all: Row[], kpi: Kpi): TemplateResult {
-  const n = (f: (r: Row) => boolean) => all.filter(f).length;
-  return html`<div class="kpis k5" aria-label="합격 현황">${kpi("전체 학생", all.length)}${kpi("서류 전형 합격", n((r) => r.result_1st === "합"))}
-    ${kpi("최종 합격", n((r) => r.result_final === "합"))}${kpi("불합격", n((r) => r.result_1st === "불" || r.result_final === "불"))}
-    ${kpi("지원학교 미지정", n((r) => !foTarget(r.target_school)))}</div>`;
+/** 빠른 거름 칩(다섯째 묶음 — 숫자 상자 5칸을 작업공간 A 와 같은 칩으로, 같은 셈).
+ *  [생기부] 진단 끝 · 진단 전 · 주의(🚨) · 지원학교 미지정 / [지원·합격] 서류 전형 합격 · 최종 합격 · 불합격 · 지원학교 미지정 */
+export function foChips(view: "diag" | "sci"): QChip<Row>[] {
+  const nt: QChip<Row> = { key: "nt", label: "지원학교 미지정", test: (r) => !foTarget(r.target_school), tone: "warn" };
+  return view === "diag" ? [
+    { key: "done", label: "진단 끝", test: scored },
+    { key: "wait", label: "진단 전", test: (r) => !scored(r) },
+    { key: "alert", label: "주의(🚨)", test: (r) => scored(r) && r.alert === true, tone: "bad", note: "영어 B 이하 또는 국어·사회 B 이하" },
+    nt,
+  ] : [
+    { key: "p1", label: "서류 전형 합격", test: (r) => r.result_1st === "합", tone: "ok" },
+    { key: "pf", label: "최종 합격", test: (r) => r.result_final === "합", tone: "ok" },
+    { key: "fail", label: "불합격", test: (r) => r.result_1st === "불" || r.result_final === "불", tone: "bad" },
+    nt,
+  ];
 }
 
 /** 반별 인원 한 줄(원본 대시보드 위 '전체 N명, A반 N명, …') — 숨긴 학생은 '끝낸 학생도 보기'를 켰을 때만, 학년도는 조건 줄 것 */
@@ -86,7 +94,7 @@ const asgOf = (r: Row) => AL.data?.get(r.track_id);
 function asgCell(app: App, r: Row): TemplateResult {
   const a = asgOf(r);
   if (!a) return html`<span class="note">-</span>`;
-  if (!a.generated) return html`<span class="note" title="그 학년도 공통과제가 아직 없습니다(면접 설정 › 공통과제)">미생성</span>`;
+  if (!a.generated) return html`<span class="note" title="그 학년도 공통과제가 아직 없습니다(면접 › 공통과제)">미생성</span>`;
   return one(html`<a class="btn sm" href=${admHref(app.ws, r.student_id, "interview", String(r.track_id))} @click=${(e: Event) => { e.stopPropagation(); if (sameTab(e)) asgOpenFor(r.track_id); }}>답 보기</a>
     <span class="note">${a.answered}/${a.total}</span>`);
 }
@@ -100,15 +108,6 @@ export function foIqCols(app: App): Col<Row>[] {
     { key: "asg", label: "공통과제", value: (r) => (asgOf(r)?.generated ? asgOf(r)!.answered : -1), cell: (r) => asgCell(app, r) },
     ...base.slice(at)];
 }
-/** [면접] 보기 숫자 칸 앞에 붙는 공통과제 칸: 답한 학생 수 */
-export const asgAnswered = (all: Row[]): number => all.filter((r) => (asgOf(r)?.answered ?? 0) > 0).length;
+/** [면접] 빠른 거름 칩에 더하는 공통과제 칩(답을 쓴 학생) */
+export const asgChip: QChip<Row> = { key: "asg", label: "공통과제 답 있음", test: (r) => (asgOf(r)?.answered ?? 0) > 0 };
 
-/** 목록 위 안내(작업공간 B) — 보기마다 무엇을 보는지와 등록하는 곳 */
-export function foNote(app: App, iq: boolean, es: boolean, sci: boolean): TemplateResult {
-  const what = iq ? "의 공통과제 답과 AI 예상 면접 질문 현황입니다. [답 보기]·[답변 확인]을 누르면 학생 답을 봅니다. 예상질문 만들기는 학생 한 명 › 면접 탭에서 합니다."
-    : es ? "의 자소서 현황입니다. 줄을 누르면 자소서 편집창이 열립니다. 지원학교가 '미지정'인 학생은 최종 제출·AI 도움받기·AI 체크리스트·자소서 기반 예상질문을 할 수 없습니다(작성·저장은 됩니다)."
-      : sci ? "의 합격 결과와 학생 링크입니다. 합불은 서류 전형·최종 합격 두 칸이고, 고르면 바로 저장됩니다. 지원학교·담당 강사·학급은 [입시 정보]에서 고칩니다."
-        : "의 생기부 점수(160점) 현황입니다. 영어 4학기 성적에서 출결 감점을 빼고, 괄호 안은 동점자 순서(3학년 2학기 국어·사회부터)입니다. 🚨는 영어 또는 국어·사회에 B 이하가 있다는 뜻입니다.";
-  return html`<p class="note" style="margin:0 0 4px">외고·국제고 입시 관리 학생(학생 › 구분에서 등록한 학생)${what}
-    새 학생은 <a href=${href(app.ws, "students")}>학생</a> › 학생 한 명 › 구분에서 '외고·국제고'로 등록합니다.</p>`;
-}

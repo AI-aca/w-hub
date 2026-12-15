@@ -3,6 +3,7 @@
 //   [◀ 앞 학생]·[뒤 학생 ▶]는 목록의 지금 차례·거름 그대로(같은 창 종류를 열 수 있는 학생만). 앞·뒤로 옮길 때는 주소를 바꿔 적어(replace) 뒤로 가기 한 번에 목록으로 돌아온다.
 //   창에서는 읽고 뽑기만 한다. 고치는 일은 그 화면에서([고치러 가기]). 공용 창(#156)이 합쳐지면 크기·움직임을 그 부품에 맞춘다.
 //   인쇄: 창이 떠 있는 동안 인쇄하면 뒤 목록은 빼고 창 안의 종이만 찍힌다(bigview.css @media print).
+import { replaceHash } from "../../shared/core/route";
 import "./bigview.css";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { ref } from "lit-html/directives/ref.js";
@@ -13,10 +14,10 @@ export const markOpen = (): void => { pushed = true; };
 
 /** 창 닫기: 목록에서 열었으면 뒤로 가기(창 주소 하나만 쌓였으므로 목록으로 돌아감), 주소로 바로 왔으면 목록 주소로 바꿔 적는다 */
 export function closeTo(listHref: string): void {
-  if (pushed) { pushed = false; history.back(); } else location.replace(listHref);
+  if (pushed) { pushed = false; history.back(); } else replaceHash(listHref);
 }
 /** 앞·뒤 학생: 주소를 바꿔 적는다(뒤로 가기 기록을 늘리지 않음) */
-export const swapTo = (h: string) => (e: Event): void => { e.preventDefault(); location.replace(h); };
+export const swapTo = (h: string) => (e: Event): void => { e.preventDefault(); replaceHash(h); };
 
 export interface BigNav { prev?: string; next?: string; pos?: string }
 export function bigView(o: { label: string; title: string | TemplateResult; close: () => void; nav?: BigNav; tabs?: TemplateResult; actions?: TemplateResult; body: TemplateResult }): TemplateResult {

@@ -229,15 +229,17 @@ export function firstYear(c: ReturnType<typeof countYears>): { year: YearPick; n
   if (last) return { year: last, note: `${now}년 자료가 아직 없어 가장 최근 ${last}년 학생을 보여 드립니다.` };
   return { year: "all", note: "연도가 정해진 학생이 없어 전체를 보여 드립니다." };
 }
-export function yearSelect(y: YearPick, c: ReturnType<typeof countYears>, onPick: (y: YearPick) => void): TemplateResult {
+/** ready = 명단을 받았는가 — 받기 전에는 수 대신 '…', 받지 못했으면 '?'(0 으로 보이지 않게, #161 두 번째 확인 검수 낮음 6) */
+export function yearSelect(y: YearPick, c: ReturnType<typeof countYears>, onPick: (y: YearPick) => void, ready: boolean | "fail" = true): TemplateResult {
+  const n = (v: number | undefined) => (ready === true ? v ?? 0 : ready === "fail" ? "?" : "…");
   const now = thisYear();
   const ys = [...new Set([...Object.keys(c.by), now])].sort().reverse();
   // 연도 = 그 해 수업·성적·입시 관리 자료가 있는 학생(설명은 마우스를 올리면 보임 — 조건 줄은 이름 없이 한 줄)
   return html`<select class="sel" aria-label="연도" title="연도: 그 해 수업·성적·입시 관리 자료가 있는 학생" .value=${y} @change=${(e: Event) => onPick((e.target as HTMLSelectElement).value)}>
-      ${ys.map((k) => html`<option value=${k} ?selected=${y === k}>${k}년${k === now ? "(올해)" : ""} ${c.by[k] ?? 0}</option>`)}
+      ${ys.map((k) => html`<option value=${k} ?selected=${y === k}>${k}년${k === now ? "(올해)" : ""} ${n(c.by[k])}</option>`)}
       <optgroup label="찾을 때만">
-        <option value="none" ?selected=${y === "none"}>연도 없음 ${c.none}</option>
-        <option value="all" ?selected=${y === "all"}>전체 ${c.all}</option>
+        <option value="none" ?selected=${y === "none"}>연도 없음 ${n(c.none)}</option>
+        <option value="all" ?selected=${y === "all"}>전체 ${n(c.all)}</option>
       </optgroup>
     </select>`;
 }

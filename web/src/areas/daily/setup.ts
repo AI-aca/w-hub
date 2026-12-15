@@ -39,11 +39,18 @@ const failed = new Map<string, { msg: string; again: () => void }>();
 let chain: Promise<unknown> = Promise.resolve();
 addEventListener("beforeunload", (e) => { if (pend || failed.size) { e.preventDefault(); e.returnValue = ""; } });
 
+/** 받는 중인 작업공간. 받는 중에 작업공간을 바꾸면 새 작업공간 것을 따로 받고, 늦게 온 앞 작업공간 응답은 버린다(#161 세 번째 확인 검수 L6) */
+let loadingWs = "";
 export async function loadSetup(app: App): Promise<void> {
-  if (ST.loading) return;
-  ST.loading = true; ST.err = "";
-  try { ST.data = await api<SetupResp>("dailySettingsGet", {}); ST.ws = app.ws; } catch (e) { ST.err = errMsg(e); }
-  ST.loading = false;
+  const ws = app.ws;
+  if (ST.loading && loadingWs === ws) return;
+  ST.loading = true; loadingWs = ws; ST.err = "";
+  let d: SetupResp | null = null, err = "";
+  try { d = await api<SetupResp>("dailySettingsGet", {}); } catch (e) { err = errMsg(e); }
+  if (loadingWs !== ws) return; // 그사이 다른 작업공간 받기가 시작됨 — 그쪽이 끝낸다
+  ST.loading = false; loadingWs = "";
+  if (app.ws !== ws) { app.redraw(); return; }
+  if (d) { ST.data = d; ST.ws = ws; } else ST.err = err;
   app.redraw();
 }
 export function resetSetup(ws: string): void { if (ST.ws !== ws) { ST.ws = ws; ST.data = null; ST.err = ""; ST.sv = ""; DV.clear(); failed.clear(); } }

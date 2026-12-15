@@ -9,6 +9,7 @@ import { api } from "../../shared/core/api";
 import { calc, f1, type Num } from "../../shared/core/mock_calc";
 import { href, parseRoute, withQ } from "../../shared/core/route";
 import { errMsg, every, loopAlive } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import type { Tab } from "../../shell/layout";
 import { type Opt, stuPick } from "./cond";
@@ -71,7 +72,7 @@ export function trendCond(app: App): { centers: string[]; extra?: TemplateResult
   if (M.mode !== "stu") return { centers, label: "" };
   const { all, list } = people();
   const cur = list.find((o) => o.key === M.stu) ?? list[0];
-  return { centers, extra: stuPick(app, { all, list, cur: cur?.key ?? "", id: "mk-tr-names" }), label: cur?.label ?? "" };
+  return { centers, extra: stuPick(app, { all, list, cur: cur?.key ?? "", id: "mk-tr-names", ready: T.err ? "fail" : !!T.data }), label: cur?.label ?? "" };
 }
 /** 머리 4줄 탭: 학생 · 반 · 센터 */
 export function trendTabs(app: App): { tabs: Tab[]; on: string } {
@@ -123,7 +124,7 @@ export function trendMain(app: App): TemplateResult {
   const year = M.year;
   if (T.year !== year) void load(app, year);
   else if (!T.loading && !loopAlive(T.stop)) void load(app, year, true); // 다른 메뉴·탭에 다녀오면 멈춘 확인을 다시 켜고 새로 받음
-  const body = T.err ? html`<div class="card"><div class="empty">${T.err}</div></div>`
+  const body = T.err ? failHere(T.err, () => void load(app, year))
     : !T.data ? html`<div class="loading">${year}학년도 시험 자료를 불러오는 중…</div>`
     : !T.data.length ? html`<div class="card"><div class="empty">${year}학년도에 학생이 입력된 시험이 없습니다. [성적 입력]에서 점수를 넣으면 보입니다.</div></div>`
     : M.mode === "stu" ? stuView(T.data) : groupView(app, T.data);

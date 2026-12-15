@@ -7,6 +7,7 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { go, href } from "../../shared/core/route";
 import { errMsg } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -19,14 +20,16 @@ import { cellSave, classLogButton, saveView } from "./log";
 import { mockFromScores } from "./mockread";
 import { EV } from "../../shared/core/class_words";
 
-const D = { key: "", dirty: -1, data: null as EvResp | null, err: "", sort: "rank", desc: false };
+/** seq = 요청 번호: 같은 반을 잇달아 다시 읽을 때(1지망·2지망 저장 뒤 등) 늦게 온 앞 읽기가 뒤 결과를 덮지 않게 마지막 요청의 답만 쓴다(#161 세 번째 확인 검수 L4) */
+const D = { key: "", dirty: -1, data: null as EvResp | null, err: "", sort: "rank", desc: false, seq: 0 };
 
 async function load(app: App, key: string, classId: number): Promise<void> {
   // 같은 반을 다시 계산할 때는 지금 화면을 그대로 둔다(칸에 쓰던 글자가 사라지지 않게). 다른 반이면 비운다.
   const same = D.key === key;
+  const my = ++D.seq;
   D.key = key; D.dirty = weeklyDirty.n; if (!same) D.data = null; D.err = "";
-  try { const d = await api<EvResp>("evalClass", { term_id: S.termId, class_id: classId }); if (D.key === key) D.data = d; }
-  catch (e) { if (D.key === key) D.err = errMsg(e); }
+  try { const d = await api<EvResp>("evalClass", { term_id: S.termId, class_id: classId }); if (D.seq !== my) return; D.data = d; }
+  catch (e) { if (D.seq !== my) return; D.err = errMsg(e); }
   app.redraw();
 }
 
@@ -43,7 +46,7 @@ export function dashMain(app: App, cPart?: string, sPart?: string): TemplateResu
   const reload = () => { D.dirty = -1; app.redraw(); };
   return html`${head({ cond: classCond(app, { summary: k.name, body: classPicker(k.id, false, (c) => to(c)) }), title: "평가 대시보드", save: saveView(app, "dash"),
     actions: classLogButton(app, "dash", reload) })}
-  <div class="content">${D.err ? html`<div class="card"><div class="empty">${D.err}</div></div>` : !d ? html`<div class="loading">계산 중…</div>` : body(app, d, k.name, sPart, (s) => to(k.id, s), subj, () => app.redraw())}</div>`;
+  <div class="content">${D.err ? failHere(D.err, reload) : !d ? html`<div class="loading">계산 중…</div>` : body(app, d, k.name, sPart, (s) => to(k.id, s), subj, () => app.redraw())}</div>`;
 }
 
 /** 지망 칸 하나(1지망·2지망). from = 고치기 전 학교 이름(없으면 ""). 그사이 다른 분이 바꿨으면 서버가 쓰지 않고 지금 값을 줌 → 충돌 창.
@@ -53,7 +56,9 @@ function saveHope(app: App, r: EvRow, f: "hope1" | "hope2", prev: string, v: str
     app, screen: "dash", key: `dash:hope:${S.termId}:${r.student_id}:${f}`, label: `${r.name} ${f === "hope1" ? "1지망" : "2지망"}`, raw: v, before: prev,
     put: async (from) => {
       const x = await api<{ value: string; conflict?: boolean }>("hopeSave", { term_id: S.termId, student_id: r.student_id, field: f, value: v, from: from ?? "" });
-      if (x.conflict) return { conflict: x.value };
+      // 충돌(다른 분이 바꿈)도 다시 읽는다: 서버 값이 바뀌어 판단이 달라지고, 앞 저장 뒤에 나간 읽기(다른 분 값 전)가 늦게 와 충돌 창이 맞춘 값을
+      //   덮지 않게 새 읽기를 세운다(요청 번호로 앞 읽기는 버려짐 — CI 6678a65 class_4b 흔들림: 충돌 뒤 1지망이 앞 값으로 돌아감)
+      if (x.conflict) { weeklyDirty.n++; return { conflict: x.value }; }
       weeklyDirty.n++; // 판단을 다시 계산해 표·숫자 칸에 반영
       return { value: x.value };
     },
