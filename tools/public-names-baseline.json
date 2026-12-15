@@ -74,7 +74,6 @@
       "저장소2": 1
     },
     "supabase/functions/api/lib/admission_sci.ts": {
-      "기관1": 1,
       "센터8": 1
     },
     "supabase/functions/api/lib/contact.ts": {
@@ -134,7 +133,6 @@
       "센터5": 2
     },
     "tests/e2e/admission_sci.spec.ts": {
-      "기관1": 1,
       "센터5": 2,
       "센터6": 1
     },
@@ -287,7 +285,6 @@
       "센터5": 1
     },
     "tests/server/admission_sci_test.ts": {
-      "기관1": 1,
       "센터5": 3,
       "센터6": 1
     },
