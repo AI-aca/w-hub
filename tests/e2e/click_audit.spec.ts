@@ -1,0 +1,591 @@
+// 사이트 전체 '누르면 반응하는가' 점검 도구(항목 117). 평소 전체 시험에서는 건너뛴다 — CLICK_AUDIT=1 일 때만(npm run audit:click).
+// 화면 코드는 고치지 않고 재기만 한다. 결과: CLICK_AUDIT_OUT(기본 test-results/click-audit) 아래 results.json · shots/ — 표는 tools/click-audit-report.mjs 가 만든다.
+//
+// 무엇을 누르나(손으로 목록을 적지 않는다):
+//   위 띠 메뉴 = 화면에 그려진 위 띠의 링크(메뉴 정의 web/src/shared/core/menu.ts 와 대조 — 정의에 있는데 안 보이는 메뉴는 '닿지 못함'으로 적음)
+//   왼쪽 목록 = 메뉴마다 왼쪽에 그려진 화면 목록의 모든 줄(각 영역이 screenNav 로 그리는 것)
+//   화면 안 = 탭(role=tab) · 목록 첫 줄(줄 누르기·줄 안 링크) · 첫 줄의 단추 · 한 건을 연 화면의 옆 건 명단 한 줄
+// 잴 것(누를 때마다): 첫 변화까지(주소·DOM·불러오는 표시 가운데 가장 빠른 것, 화면 안 시계로) · 본문 첫 변화 · 다 뜰 때까지 · 서버 요청 수·되풀이·응답 크기 ·
+//   콘솔 오류·경고 · 실패한 요청. 깊이 재기(CLICK_AUDIT_DEEP 자료, 관리 역할): 응답 3초(두 번 누르기 포함)·8초 늦춤, 실패 3가지(500·시간 넘김·연결 끊김),
+//   새로 고침·뒤로 가기, 늦은 응답이 덮는가(옆 건 명단·조건 줄 고르기를 빠르게 두 번), 저장 단추 두 번 누르기.
+// 서버 쪽(CLICK_AUDIT_SERVER 자료 = 기본 many): 화면이 부른 읽기 동작을 하나씩 다시 불러 걸린 시간을 재고, 시험 DB 기록(CLICK_AUDIT_PGLOG)에서 그 사이의 느린 질의를 찾는다.
+import { createHash } from "node:crypto";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { expect, test, type APIRequestContext, type Browser, type Locator, type Page, type Request } from "@playwright/test";
+import postgres from "postgres";
+import { ADMIN_MENU, MENUS } from "../../web/src/shared/core/menu";
+import { loginAs, prepare, resetDb } from "./fixtures";
+import { API } from "./urls";
+import { call, type J, OWNER, ROLES, seedBase, seedMany, seedNormal, token } from "./click_audit_seed";
+
+test.skip(!process.env.CLICK_AUDIT, "CLICK_AUDIT=1 일 때만(npm run audit:click)");
+test.describe.configure({ mode: "serial" });
+
+const OUT = process.env.CLICK_AUDIT_OUT ?? `${import.meta.dirname}/../../test-results/click-audit`;
+const SETS = (process.env.CLICK_AUDIT_SETS ?? "empty,normal,many").split(",").filter(Boolean);
+const DEEP = process.env.CLICK_AUDIT_DEEP ?? "normal";
+const SERVER_SET = process.env.CLICK_AUDIT_SERVER ?? "many";
+const ONLY_ROLES = (process.env.CLICK_AUDIT_ROLES ?? "").split(",").filter(Boolean);
+const ONLY_MENUS = (process.env.CLICK_AUDIT_MENUS ?? "").split(",").filter(Boolean);
+const MAX_MENUS = Number(process.env.CLICK_AUDIT_MAX_MENUS ?? 99);
+const NO_RESPONSE_MS = 200;
+const DENY = /등록|저장|추가|삭제|지우|빼기|없애|보관|끝냄|끝내|되돌|되살|로그아웃|내보내|내려받|PDF|ZIP|인쇄|이미지|올리|가져오|AI|생성|만들기|보내|복사|연결 끊|잠금|풀기|링크 새로|초기화|전체 선택|붙여넣/;
+const SAVE = /^(저장|추가|등록|반영|확인|저장하기)$/;
+
+const RUN = Date.now().toString(36);
+const R: J = { started: new Date().toISOString(), head: process.env.CLICK_AUDIT_HEAD ?? "", sets: SETS, deep: DEEP, clicks: [], screens: {}, unreachable: [], reload: [], back: [], race: [], save: [], server: [], notes: [] };
+/** 진행 기록(어디서 멈췄는지 보려고): 누르기 하나마다 한 줄 */
+const progress = (s: string) => appendFileSync(`${OUT}/progress.log`, `${new Date().toISOString().slice(11, 19)} ${s}\n`);
+const save = () => writeFileSync(`${OUT}/results.json`, JSON.stringify(R, null, 1));
+
+// ---------- 화면 안 기록기(누른 순간부터의 시계) ----------
+const RECORDER = () => {
+  const w = window as unknown as { __ca: J };
+  type J = Record<string, any>;
+  const main = () => document.querySelector("main");
+  const hash = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return `${s.length}:${h}`; };
+  const vis = (el: Element | null) => !!el && (el as HTMLElement).offsetParent !== null;
+  const state = () => {
+    const m = main(), t = (m?.textContent ?? "").replace(/\s+/g, " ").trim();
+    const loading = [...document.querySelectorAll(".loading,[aria-busy=true],[role=progressbar],.spin,.spinner")].some(vis) || /불러오는 중|불러오고 있|읽는 중|잠시만/.test(t);
+    const alerts = [...document.querySelectorAll("[role=alert],.toast.bad,.err")].filter((e) => vis(e) && (e.textContent ?? "").trim());
+    const error = alerts.length > 0 || /못했습니다|실패했|응답하지 않|연결하지 못|오류가/.test(t);
+    const retry = [...document.querySelectorAll("button,a")].some((b) => vis(b) && /다시 (시도|불러|읽)|새로 고침/.test(b.textContent ?? ""));
+    const noneMsg = /자료가 없습니다|없습니다\.|아직 없|0명/.test(t);
+    const h1 = (document.querySelector("main h1")?.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+    return { hash: location.hash, h1, loading, error, retry, blank: t.length < 15, noneMsg, sig: hash(t), errText: alerts.map((a) => (a.textContent ?? "").trim()).join(" / ").slice(0, 120) };
+  };
+  w.__ca = { armed: false, t0: 0, first: null, firstKind: "", content: null, samples: [], timer: 0, state };
+  const mark = (kind: string, inMain: boolean) => {
+    const c = w.__ca;
+    if (!c.t0) return;
+    const t = Math.round(performance.now() - c.t0);
+    if (c.first === null) { c.first = t; c.firstKind = kind; }
+    if (inMain && c.content === null) c.content = t;
+  };
+  document.addEventListener("pointerdown", () => {
+    const c = w.__ca;
+    if (!c.armed) return;
+    c.armed = false; c.t0 = performance.now(); c.first = null; c.firstKind = ""; c.content = null; c.samples = [];
+    clearInterval(c.timer);
+    const until = c.sampleFor ?? 3000;
+    c.timer = setInterval(() => {
+      const t = Math.round(performance.now() - c.t0);
+      c.samples.push({ t, ...state() });
+      if (t > until) clearInterval(c.timer);
+    }, 100) as unknown as number;
+  }, true);
+  addEventListener("hashchange", () => mark("주소", false));
+  new MutationObserver((ms) => {
+    const c = w.__ca;
+    if (!c.t0) return;
+    const m = main();
+    for (const x of ms) {
+      const el = (x.target.nodeType === 1 ? x.target : x.target.parentElement) as Element | null;
+      if (!el) continue;
+      const inMain = !!(m && m.contains(el) && !el.closest(".head"));
+      mark(el.closest("aside") ? "왼쪽" : el.closest("header") ? "위 띠" : el.closest("dialog") ? "창" : "본문", inMain);
+      if (inMain) break;
+    }
+  }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+};
+
+// ---------- 서버 요청 기록 ----------
+type Req = { action: string; body: string; t: number; ms?: number; bytes?: number; status?: number; failed?: string };
+class Tracker {
+  inflight = 0; last = Date.now(); reqs: Req[] = []; logs: string[] = []; ds = ""; ws = "";
+  private map = new Map<Request, Req>();
+  attach(page: Page) {
+    page.on("request", (r) => {
+      if (!this.isApi(r)) return;
+      let action = "?", body = "";
+      try { const j = JSON.parse(r.postData() ?? "{}"); action = j.action ?? "?"; delete j.token; delete j.action; body = JSON.stringify(j); } catch { /* 글이 아님 */ }
+      const q: Req = { action, body, t: Date.now() };
+      const bk = `${this.ds}|${action}|${body}`;
+      const b = BODIES.get(bk) ?? { ds: this.ds, action, body, ws: this.ws, screens: new Set<string>() };
+      try { b.screens.add(keyOf(new URL(page.url()).hash)); } catch { /* 주소 없음 */ }
+      BODIES.set(bk, b);
+      this.map.set(r, q); this.reqs.push(q); this.inflight++; this.last = Date.now();
+    });
+    page.on("requestfinished", async (r) => {
+      const q = this.map.get(r); if (!q) return;
+      this.inflight--; this.last = Date.now();
+      q.ms = Math.round(r.timing().responseEnd);
+      try { const res = await r.response(); q.status = res?.status(); q.bytes = (await res?.body())?.length ?? 0; } catch { q.bytes = -1; }
+    });
+    page.on("requestfailed", (r) => {
+      const q = this.map.get(r); if (!q) return;
+      this.inflight--; this.last = Date.now(); q.failed = r.failure()?.errorText ?? "실패";
+    });
+    page.on("console", (m) => { if (m.type() === "error" || m.type() === "warning") this.logs.push(`[${m.type()}] ${m.text().slice(0, 200)}`); });
+    page.on("pageerror", (e) => this.logs.push(`[화면 오류] ${e.message.slice(0, 200)}`));
+  }
+  isApi(r: Request) { return r.url() === API && r.method() === "POST"; }
+}
+
+// 응답 가로채기: 늦추기·실패·빠른 두 번(앞 요청만 늦춤)
+type Ctl = { delay: number; fail: "" | "500" | "timedout" | "reset"; raceUntil: number; raceDelay: number };
+const ctlOf = new WeakMap<Page, Ctl>();
+async function control(page: Page) {
+  const ctl: Ctl = { delay: 0, fail: "", raceUntil: 0, raceDelay: 0 };
+  ctlOf.set(page, ctl);
+  await page.route((u) => u.href === API, async (route) => {
+    const start = Date.now();
+    if (ctl.fail === "500") return route.fulfill({ status: 500, contentType: "text/plain", body: "Internal Server Error" });
+    if (ctl.fail === "timedout") return route.abort("timedout");
+    if (ctl.fail === "reset") return route.abort("connectionreset");
+    const d = ctl.raceUntil ? (start < ctl.raceUntil ? ctl.raceDelay : 0) : ctl.delay;
+    if (d) await new Promise((ok) => setTimeout(ok, d));
+    try { await route.continue(); } catch { /* 화면을 닫은 뒤 */ }
+  });
+}
+const setCtl = (page: Page, c: Partial<Ctl>) => Object.assign(ctlOf.get(page)!, { delay: 0, fail: "", raceUntil: 0, raceDelay: 0 }, c);
+
+/** 조용해질 때까지(요청 없음 400ms + 불러오는 표시 없음). max 를 넘으면 그대로 돌아온다 */
+async function settle(page: Page, tr: Tracker, max = 15_000): Promise<number> {
+  const s = Date.now();
+  await page.waitForTimeout(150);
+  while (Date.now() - s < max) {
+    if (tr.inflight <= 0 && Date.now() - tr.last >= 400) {
+      const st = await page.evaluate(() => (window as unknown as { __ca: { state: () => { loading: boolean } } }).__ca.state()).catch(() => ({ loading: false }));
+      if (!st.loading) return Date.now() - s;
+    }
+    await page.waitForTimeout(100);
+  }
+  return -1;
+}
+
+// ---------- 이름 가리기(보고서에 센터·작업공간 이름이 들어가지 않게 — 이름은 서버가 준 값으로 런타임에) ----------
+let HIDE: [string, string][] = [];
+const hide = (s: string) => { let x = s; for (const [a, b] of HIDE) if (a) x = x.split(a).join(b); return x; };
+let WSL: Record<string, string> = {};
+/** 주소 → 화면 열쇠: 작업공간 A/B · 메뉴 · 세부(번호·id 는 :n) */
+function keyOf(h: string): string {
+  const raw = h.replace(/^#\/?/, "").split("?")[0];
+  const p = raw.split("/").filter(Boolean).map(decodeURIComponent);
+  const parts = p.slice(1).map((x) => /^\d+$/.test(x) ? ":n" : /^[0-9a-f-]{20,}$/i.test(x) ? ":id" : x);
+  return [WSL[p[0]] ?? p[0] ?? "?", ...parts].join("/");
+}
+
+// ---------- 누르기 하나 재기 ----------
+type Spec = { by: "href"; scope: "header" | "aside" | "main"; href: string } | { by: "tab"; idx: number } | { by: "row" } | { by: "rowlink" } | { by: "rowbtn"; idx: number };
+function loc(page: Page, s: Spec): Locator {
+  if (s.by === "href") return page.locator(`${s.scope === "header" ? "header nav" : s.scope} a[href="${s.href}"]`).first();
+  if (s.by === "tab") return page.locator("main [role=tab]").nth(s.idx);
+  if (s.by === "row") return page.locator("main tbody tr.click").first();
+  if (s.by === "rowlink") return page.locator("main tbody tr").first().locator('a[href^="#/"]').first();
+  return page.locator("main tbody tr").first().locator("a.btn, button").nth(s.idx);
+}
+type Ctx = { ds: string; ws: string; role: string; page: Page; tr: Tracker; deep: boolean; shots: boolean };
+type Mode = { delay?: number; fail?: Ctl["fail"]; dbl?: boolean; shot?: string };
+
+async function measure(c: Ctx, spec: Spec, kind: string, mode: Mode = {}): Promise<J | null> {
+  const { page, tr } = c;
+  const el = loc(page, spec);
+  if (!(await el.count()) || !(await el.isVisible().catch(() => false))) return null;
+  const label = hide(((await el.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim()).slice(0, 40) || (await el.getAttribute("aria-label")) || "";
+  const fromHash = await page.evaluate(() => location.hash);
+  // 이미 켜진 줄(지금 화면)을 다시 누른 것: 바뀌지 않는 것이 맞다(무반응으로 세지 않음)
+  const wasOn = await el.evaluate((e) => e.getAttribute("aria-current") === "page" || e.getAttribute("aria-selected") === "true" || e.classList.contains("on")).catch(() => false);
+  await el.scrollIntoViewIfNeeded().catch(() => {});
+  const box = await el.boundingBox();
+  if (!box) return null;
+  const delay = mode.delay ?? 0;
+  progress(`${c.ds}/${c.ws}/${c.role} ${keyOf(fromHash)} ${kind} [${label}] ${delay ? `늦춤 ${delay}` : ""}${mode.fail ?? ""}${mode.dbl ? " 두 번" : ""}`);
+  const sampleFor = mode.fail ? 2500 : delay ? delay + 2500 : 2500;
+  const before = await page.evaluate((sf) => { const w = window as unknown as { __ca: J }; w.__ca.armed = true; w.__ca.sampleFor = sf; return w.__ca.state(); }, sampleFor);
+  const n0 = tr.reqs.length, l0 = tr.logs.length;
+  setCtl(page, { delay, fail: mode.fail ?? "" });
+  const x = box.x + Math.min(box.width / 2, 30), y = box.y + box.height / 2;
+  const tClick = Date.now();
+  await page.mouse.click(x, y);
+  if (mode.dbl) { await page.waitForTimeout(150); await page.mouse.click(x, y).catch(() => {}); }
+  if (mode.shot) {
+    await page.waitForTimeout(Math.min(1500, Math.max(300, delay / 2)));
+    await page.screenshot({ path: `${OUT}/shots/${mode.shot}.png` }).catch(() => {});
+  }
+  const settleMs = await settle(page, tr, mode.fail ? 4000 : delay + 15_000);
+  const doneMs = settleMs < 0 ? -1 : Date.now() - tClick;
+  if (mode.fail || delay) { const left = sampleFor - (Date.now() - tClick); if (left > 0) await page.waitForTimeout(left + 150); }
+  const ca = await page.evaluate(() => { const w = window as unknown as { __ca: J }; const c = w.__ca; return { first: c.first, firstKind: c.firstKind, content: c.content, samples: c.samples, after: c.state() }; });
+  setCtl(page, {});
+  const reqs = tr.reqs.slice(n0);
+  const seen = new Map<string, number>();
+  for (const q of reqs) seen.set(q.action + q.body, (seen.get(q.action + q.body) ?? 0) + 1);
+  const dup = [...seen.entries()].filter(([, n]) => n > 1).map(([k, n]) => `${k.slice(0, k.indexOf("{") < 0 ? k.length : k.indexOf("{"))}×${n}`);
+  // 기다리는 동안(250ms ~ 늦춘 시간 - 100ms) 화면 모양
+  const win = (ca.samples as J[]).filter((s) => s.t >= 250 && s.t <= (delay ? delay - 100 : 0));
+  const pend = delay ? {
+    loading: win.some((s) => s.loading), frozen: win.length > 0 && win.every((s) => s.sig === before.sig), blank: win.some((s) => s.blank),
+    noneWhileLoading: win.some((s) => s.noneMsg) && !ca.after.noneMsg, n: win.length,
+  } : null;
+  const rec: J = {
+    ds: c.ds, ws: c.ws, role: c.role, kind, label, from: keyOf(fromHash), to: keyOf(ca.after.hash), fromTitle: hide(before.h1 ?? ""), toTitle: hide(ca.after.h1 ?? ""), urlChanged: ca.after.hash !== fromHash,
+    first: ca.first, firstKind: ca.firstKind, content: ca.content, settle: doneMs,
+    delay, fail: mode.fail ?? "", dbl: !!mode.dbl, wasOn,
+    reqs: reqs.map((q) => ({ a: q.action, ms: q.ms ?? -1, b: q.bytes ?? -1, s: q.status ?? 0, f: q.failed ?? "" })), dup,
+    logs: tr.logs.slice(l0).map(hide), pend,
+    seen: { error: (ca.samples as J[]).some((s) => s.error), retry: (ca.samples as J[]).some((s) => s.retry), loading: (ca.samples as J[]).some((s) => s.loading), errText: hide(((ca.samples as J[]).find((s) => s.errText) ?? { errText: "" }).errText) },
+    after: { loading: ca.after.loading, error: ca.after.error, retry: ca.after.retry, blank: ca.after.blank, same: ca.after.sig === before.sig, errText: hide(ca.after.errText) },
+    spec, fromHash,
+  };
+  R.clicks.push(rec);
+  await closeDialogs(page);
+  return rec;
+}
+async function closeDialogs(page: Page) {
+  for (let i = 0; i < 3; i++) {
+    if (!(await page.locator("dialog[open]").count())) return;
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
+    const b = page.locator("dialog[open]").getByRole("button", { name: /닫기|취소|아니/ }).first();
+    if (await b.count()) await b.click({ timeout: 1000 }).catch(() => {});
+  }
+}
+async function goHash(c: Ctx, h: string) {
+  await c.page.evaluate((x) => { if (location.hash !== x) location.hash = x; }, h);
+  await settle(c.page, c.tr);
+}
+
+// ---------- 한 화면 돌기 ----------
+type Trig = { from: string; spec: Spec; kind: string; reqs: number; key: string };
+async function visit(c: Ctx, trigs: Trig[], explored: Set<string>, depth: number) {
+  const { page } = c;
+  const h = await page.evaluate(() => location.hash);
+  const key = keyOf(h);
+  const scr = R.screens[key] ??= { key, by: [] as string[], shot: "" };
+  if (!scr.by.includes(`${c.ds}/${c.role}`)) scr.by.push(`${c.ds}/${c.role}`);
+  if (c.shots && !scr.shot) {
+    scr.shot = `scr_${createHash("sha1").update(key).digest("hex").slice(0, 10)}`;
+    await page.screenshot({ path: `${OUT}/shots/${scr.shot}.png`, fullPage: false }).catch(() => {});
+  }
+  if (explored.has(key)) return;
+  explored.add(key);
+  // 새로 고침: 같은 화면이 뜨는가(주소·제목·왼쪽 켜진 줄)
+  if (c.deep) {
+    progress(`${c.ds}/${c.ws}/${c.role} ${key} 새로 고침`);
+    const s0 = await page.evaluate(() => ({ h: location.hash, t: document.querySelector("main h1")?.textContent?.trim() ?? "", on: document.querySelector("aside .on")?.getAttribute("href") ?? "" }));
+    await page.reload({ waitUntil: "domcontentloaded" }).catch((e) => R.notes.push(`${c.ds}/${c.ws}/${c.role}: ${key} 새로 고침 실패 ${String(e).slice(0, 80)}`));
+    await settle(c.page, c.tr, 20_000);
+    const s1 = await page.evaluate(() => ({ h: location.hash, t: document.querySelector("main h1")?.textContent?.trim() ?? "", on: document.querySelector("aside .on")?.getAttribute("href") ?? "" }));
+    R.reload.push({ ds: c.ds, ws: c.ws, role: c.role, key, same: s0.h === s1.h && s0.t === s1.t && s0.on === s1.on, before: { ...s0, h: keyOf(s0.h), t: hide(s0.t) }, after: { ...s1, h: keyOf(s1.h), t: hide(s1.t) } });
+    if (s1.h !== s0.h) await goHash(c, s0.h);
+  }
+  // 탭
+  const tabs = await page.locator("main [role=tab]").evaluateAll((els) => els.map((e) => e.getAttribute("aria-selected") === "true" || e.classList.contains("on")));
+  for (let i = 0; i < Math.min(tabs.length, 8); i++) {
+    if (tabs[i]) continue;
+    const r = await measure(c, { by: "tab", idx: i }, "탭");
+    if (r) { trigs.push({ from: h, spec: { by: "tab", idx: i }, kind: "탭", reqs: r.reqs.length, key }); if (r.urlChanged && depth < 2) await visit(c, trigs, explored, depth + 1); }
+    await goHash(c, h);
+  }
+  // 목록 첫 줄 · 첫 줄의 단추
+  if (depth < 2) {
+    for (const spec of [{ by: "row" }, { by: "rowlink" }] as Spec[]) {
+      const r = await measure(c, spec, spec.by === "row" ? "첫 줄" : "첫 줄 링크");
+      if (!r) continue;
+      trigs.push({ from: h, spec, kind: r.kind, reqs: r.reqs.length, key });
+      if (r.urlChanged) {
+        const inner = await page.evaluate(() => location.hash);
+        // 뒤로 가기: 앞 화면(목록)으로 가는가 — 들어간 바로 뒤에
+        await page.goBack(); await settle(page, c.tr);
+        const back = await page.evaluate(() => location.hash);
+        R.back.push({ ds: c.ds, ws: c.ws, role: c.role, from: keyOf(inner), expect: keyOf(h), got: keyOf(back), ok: back.split("?")[0] === h.split("?")[0] });
+        await goHash(c, inner);
+        await visit(c, trigs, explored, depth + 1);
+        // 옆 건 명단(왼쪽)에서 다른 한 건
+        await goHash(c, inner);
+        await entity(c, inner, trigs, key);
+        await goHash(c, h);
+      } else await goHash(c, h);
+      break;
+    }
+    const btns = await page.locator("main tbody tr").first().locator("a.btn, button").evaluateAll((els, deny) => els.map((e) => {
+      const t = (e.textContent ?? "").trim();
+      return (e as HTMLElement).offsetParent !== null && !(e as HTMLButtonElement).disabled && t.length > 0 && !new RegExp(deny).test(t + (e.getAttribute("aria-label") ?? ""));
+    }), DENY.source).catch(() => [] as boolean[]);
+    for (let i = 0; i < Math.min(btns.length, 6); i++) {
+      if (!btns[i]) continue;
+      const r = await measure(c, { by: "rowbtn", idx: i }, "첫 줄 단추");
+      if (!r) continue;
+      trigs.push({ from: h, spec: { by: "rowbtn", idx: i }, kind: "첫 줄 단추", reqs: r.reqs.length, key });
+      if (r.urlChanged && depth < 1) await visit(c, trigs, explored, depth + 1);
+      await goHash(c, h);
+    }
+  }
+  if (c.deep) await saveProbe(c, key);
+}
+
+/** 한 건을 연 화면의 왼쪽 옆 건 명단: 켜진 줄 다음 줄을 누른다(+ 깊이 재기에서는 '빠른 두 번') */
+async function entity(c: Ctx, inner: string, trigs: Trig[], key: string) {
+  const { page } = c;
+  const hrefs = await page.locator("aside a[href^='#/']").evaluateAll((els) => els.map((e) => ({ h: e.getAttribute("href") ?? "", on: e.classList.contains("on") || e.getAttribute("aria-current") === "page" })));
+  const i = hrefs.findIndex((x) => x.on);
+  const rest = hrefs.filter((x, j) => j > i && !x.on && x.h !== inner);
+  if (i < 0 || rest.length < 1) return;
+  const spec: Spec = { by: "href", scope: "aside", href: rest[0].h };
+  const r = await measure(c, spec, "옆 건 명단");
+  if (r) trigs.push({ from: inner, spec, kind: "옆 건 명단", reqs: r.reqs.length, key });
+  if (c.deep && rest.length >= 2) await race(c, inner, rest[0].h, rest[1].h, keyOf(inner));
+}
+
+/** 늦은 응답이 덮는가: A 를 누르고(응답 3초) 0.3초 뒤 B 를 누름(응답 바로) → 끝 화면이 B 만 연 화면과 같은가 */
+async function race(c: Ctx, from: string, a: string, b: string, key: string) {
+  const { page, tr } = c;
+  progress(`${c.ds}/${c.ws}/${c.role} ${key} 빠른 두 번(옆 건)`);
+  await goHash(c, b);
+  const want = await page.evaluate(() => (window as unknown as { __ca: J }).__ca.state());
+  await goHash(c, from);
+  const ctl = ctlOf.get(page)!;
+  setCtl(page, { raceUntil: Number.MAX_SAFE_INTEGER, raceDelay: 3000 });
+  await page.locator(`aside a[href="${a}"]`).first().click({ timeout: 3000 }).catch(() => {});
+  await page.waitForTimeout(300);
+  ctl.raceUntil = Date.now();
+  await page.locator(`aside a[href="${b}"]`).first().click({ timeout: 3000 }).catch(() => {});
+  await page.waitForTimeout(3500);
+  await settle(page, tr, 8000);
+  const got = await page.evaluate(() => (window as unknown as { __ca: J }).__ca.state());
+  setCtl(page, {});
+  R.race.push({ ds: c.ds, ws: c.ws, role: c.role, key, what: "옆 건 명단", ok: got.hash === want.hash && got.sig === want.sig, urlOk: got.hash === want.hash, loading: got.loading, error: got.error });
+}
+
+/** 조건 줄 고르기(목록 칸·묶음 단추)를 빠르게 두 번 */
+async function condRace(c: Ctx, key: string) {
+  const { page, tr } = c;
+  const home = await page.evaluate(() => location.hash);
+  progress(`${c.ds}/${c.ws}/${c.role} ${key} 빠른 두 번(조건 줄)`);
+  const sels = await page.locator(".cond select").evaluateAll((els) => els.map((e) => [...(e as HTMLSelectElement).options].filter((o) => !o.disabled).map((o) => o.value)));
+  for (let si = 0; si < Math.min(sels.length, 4); si++) {
+    const opts = sels[si];
+    if (opts.length < 3) continue;
+    const sel = page.locator(".cond select").nth(si);
+    const cur = await sel.inputValue().catch(() => "");
+    const [va, vb] = opts.filter((v) => v !== cur).slice(0, 2);
+    if (va === undefined || vb === undefined) continue;
+    await sel.selectOption(vb).catch(() => {}); await settle(page, tr);
+    const want = await page.evaluate(() => (window as unknown as { __ca: J }).__ca.state());
+    await goHash(c, home); await page.locator(".cond select").nth(si).selectOption(cur).catch(() => {}); await settle(page, tr);
+    const ctl = ctlOf.get(page)!;
+    setCtl(page, { raceUntil: Number.MAX_SAFE_INTEGER, raceDelay: 3000 });
+    await page.locator(".cond select").nth(si).selectOption(va).catch(() => {});
+    await page.waitForTimeout(300);
+    ctl.raceUntil = Date.now();
+    await page.locator(".cond select").nth(si).selectOption(vb).catch(() => {});
+    await page.waitForTimeout(3500); await settle(page, tr, 8000);
+    const got = await page.evaluate(() => (window as unknown as { __ca: J }).__ca.state());
+    setCtl(page, {});
+    const label = hide((await page.locator(".cond select").nth(si).getAttribute("aria-label").catch(() => "")) ?? "");
+    R.race.push({ ds: c.ds, ws: c.ws, role: c.role, key, what: `조건 줄 목록 칸 ${label || si + 1}`, ok: got.hash === want.hash && got.sig === want.sig, urlOk: got.hash === want.hash, loading: got.loading, error: got.error });
+    await goHash(c, home); await page.locator(".cond select").nth(si).selectOption(cur).catch(() => {}); await settle(page, tr);
+  }
+  // 묶음 단추(학기·반 등): 켜지지 않은 단추 둘
+  const groups = await page.locator(".cond .seg").evaluateAll((els) => els.map((g) => [...g.querySelectorAll("button")].map((b) => b.classList.contains("on") || b.getAttribute("aria-selected") === "true")));
+  for (let gi = 0; gi < Math.min(groups.length, 3); gi++) {
+    const off = groups[gi].map((on, i) => on ? -1 : i).filter((i) => i >= 0);
+    const onIdx = groups[gi].findIndex((x) => x);
+    if (off.length < 2 || onIdx < 0) continue;
+    const btn = (i: number) => page.locator(".cond .seg").nth(gi).locator("button").nth(i);
+    await btn(off[1]).click().catch(() => {}); await settle(page, tr);
+    const want = await page.evaluate(() => (window as unknown as { __ca: J }).__ca.state());
+    await btn(onIdx).click().catch(() => {}); await settle(page, tr);
+    const ctl = ctlOf.get(page)!;
+    setCtl(page, { raceUntil: Number.MAX_SAFE_INTEGER, raceDelay: 3000 });
+    await btn(off[0]).click({ timeout: 3000 }).catch(() => {});
+    await page.waitForTimeout(300);
+    ctl.raceUntil = Date.now();
+    await btn(off[1]).click({ timeout: 3000 }).catch(() => {});
+    await page.waitForTimeout(3500); await settle(page, tr, 8000);
+    const got = await page.evaluate(() => (window as unknown as { __ca: J }).__ca.state());
+    setCtl(page, {});
+    R.race.push({ ds: c.ds, ws: c.ws, role: c.role, key, what: `조건 줄 묶음 단추 ${gi + 1}`, ok: got.hash === want.hash && got.sig === want.sig, urlOk: got.hash === want.hash, loading: got.loading, error: got.error });
+    await btn(onIdx).click().catch(() => {}); await settle(page, tr);
+    await goHash(c, home);
+  }
+}
+
+/** 저장 단추 두 번: 응답 3초 늦춤 중 같은 단추를 0.15초 뒤 한 번 더 → 같은 쓰기 요청이 두 번 나가는가 */
+async function saveProbe(c: Ctx, key: string) {
+  const { page, tr } = c;
+  const home = await page.evaluate(() => location.hash);
+  const n = await page.locator("main button").evaluateAll((els, re) => els.map((e) => (e as HTMLElement).offsetParent !== null && !(e as HTMLButtonElement).disabled && new RegExp(re).test((e.textContent ?? "").trim())), SAVE.source);
+  for (let i = 0; i < n.length; i++) {
+    if (!n[i]) continue;
+    const b = page.locator("main button").nth(i);
+    const label = ((await b.textContent()) ?? "").trim();
+    progress(`${c.ds}/${c.ws}/${c.role} ${key} 저장 두 번 [${label}]`);
+    const box = await b.boundingBox(); if (!box) continue;
+    const n0 = tr.reqs.length;
+    setCtl(page, { delay: 3000 });
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForTimeout(150);
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2).catch(() => {});
+    await page.waitForTimeout(3300); await settle(page, tr, 10_000);
+    setCtl(page, {});
+    const reqs = tr.reqs.slice(n0);
+    const seen = new Map<string, number>();
+    for (const q of reqs) seen.set(q.action + q.body, (seen.get(q.action + q.body) ?? 0) + 1);
+    const dup = [...seen.entries()].filter(([, k]) => k > 1).map(([k, v]) => `${k.slice(0, Math.max(0, k.indexOf("{")) || k.length)}×${v}`);
+    const dlg = await page.locator("dialog[open]").count();
+    R.save.push({ ds: c.ds, ws: c.ws, role: c.role, key, label, actions: reqs.map((q) => q.action), dup, dialog: dlg > 0 });
+    await closeDialogs(page);
+    await goHash(c, home);
+    break; // 화면마다 하나
+  }
+}
+
+// ---------- 작업공간 × 역할 하나 돌기 ----------
+async function crawl(browser: Browser, ds: string, me: J, ws: string, role: { key: string; email: string; name: string }, deep: boolean, shots: boolean) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "ko-KR", baseURL: test.info().project.use.baseURL });
+  let first: Page | null = null;
+  ctx.on("page", (p) => { if (first && p !== first) { R.notes.push(`${ds}/${WSL[ws]}/${role.key}: 새 창이 열림(${hide(p.url()).slice(0, 80)}) — 닫음`); void p.close().catch(() => {}); } });
+  const page = await ctx.newPage();
+  first = page;
+  page.setDefaultTimeout(10_000);
+  page.setDefaultNavigationTimeout(30_000);
+  // 떠날 때 묻는 창(beforeunload)은 받아 준다(새로 고침 시험) — 그 밖의 확인 창은 취소(지우기 등이 실제로 되지 않게)
+  page.on("dialog", (d) => {
+    if (d.type() === "beforeunload") { R.notes.push(`${ds}/${WSL[ws]}/${role.key}: ${keyOf(new URL(page.url()).hash)} 새로 고침 때 '떠나시겠습니까' 창이 뜸 — 받음`); void d.accept().catch(() => {}); return; }
+    R.notes.push(`${ds}/${WSL[ws]}/${role.key}: 확인 창 '${hide(d.message()).slice(0, 60)}' — 취소함`); void d.dismiss().catch(() => {});
+  });
+  page.on("download", (d) => { void d.cancel().catch(() => {}); });
+  await prepare(page);
+  await page.addInitScript(RECORDER);
+  const tr = new Tracker(); tr.ds = ds; tr.ws = WSL[ws]; tr.attach(page);
+  await control(page);
+  await page.goto("/");
+  await loginAs(page, role.email, role.name);
+  const c: Ctx = { ds, ws: WSL[ws], role: role.key, page, tr, deep, shots };
+  await goHash(c, `#/${ws}/home`);
+  // 메뉴: 화면의 위 띠 ↔ 메뉴 정의
+  const shown = await page.locator('header nav a[href^="#/"]').evaluateAll((els) => els.map((e) => e.getAttribute("href") ?? ""));
+  const acc = (await meOf(role.email)).access?.[ws] ?? {};
+  const ready = new Set((me.areas as J[]).filter((a) => a.workspace_id === ws && a.ready).map((a) => a.area));
+  for (const m of [...MENUS, ADMIN_MENU]) {
+    const should = m.key === "home" || m.areas.some((a) => acc[a] && ready.has(a)) || (m.key === "admin" && role.key === "원장");
+    const is = shown.some((h) => h.split("?")[0].endsWith(`/${m.key}`));
+    if (should !== is) R.unreachable.push({ ds, ws: WSL[ws], role: role.key, what: `메뉴 ${m.name}`, why: should ? "메뉴 정의·권한으로는 보여야 하는데 위 띠에 없음" : "권한이 없는데 위 띠에 보임" });
+  }
+  const trigs: Trig[] = [];
+  const explored = new Set<string>();
+  for (const mh of shown.slice(0, MAX_MENUS)) {
+    if (ONLY_MENUS.length && !ONLY_MENUS.some((m) => mh.split("?")[0].endsWith(`/${m}`))) continue;
+    await goHash(c, `#/${ws}/home`);
+    const r = await measure(c, { by: "href", scope: "header", href: mh }, "위 띠 메뉴");
+    if (!r) { R.unreachable.push({ ds, ws: WSL[ws], role: role.key, what: `메뉴 ${keyOf(mh)}`, why: "누를 수 없음(보이지 않음)" }); continue; }
+    trigs.push({ from: `#/${ws}/home`, spec: { by: "href", scope: "header", href: mh }, kind: "위 띠 메뉴", reqs: r.reqs.length, key: keyOf(mh) });
+    const menuHash = await page.evaluate(() => location.hash);
+    await visit(c, trigs, explored, 0);
+    if (deep) { await goHash(c, menuHash); await condRace(c, keyOf(menuHash)); }
+    const sides = [...new Set(await page.locator("aside a[href^='#/']").evaluateAll((els) => els.map((e) => e.getAttribute("href") ?? "")))];
+    for (const sh of sides) {
+      await goHash(c, menuHash);
+      const s = await measure(c, { by: "href", scope: "aside", href: sh }, "왼쪽 목록");
+      if (!s) { R.unreachable.push({ ds, ws: WSL[ws], role: role.key, what: `왼쪽 줄 ${keyOf(sh)}`, why: "메뉴 첫 화면에서 보이지 않음" }); continue; }
+      trigs.push({ from: menuHash, spec: { by: "href", scope: "aside", href: sh }, kind: "왼쪽 목록", reqs: s.reqs.length, key: keyOf(sh) });
+      const sHash = await page.evaluate(() => location.hash);
+      await visit(c, trigs, explored, 0);
+      if (deep) { await goHash(c, sHash); await condRace(c, keyOf(sHash)); }
+    }
+    save();
+  }
+  // 깊이 재기: 서버를 부르는 누르기마다 늦춤 3초(두 번 누르기)·8초(사진) · 실패 3가지
+  if (deep) {
+    const done = new Set<string>();
+    for (const t of trigs) {
+      if (t.reqs === 0) continue;
+      const id = `${t.kind}|${keyOf(t.from)}|${JSON.stringify(t.spec)}`;
+      if (done.has(id)) continue;
+      done.add(id);
+      const shot = `slow_${createHash("sha1").update(`${ws}|${id}`).digest("hex").slice(0, 10)}`;
+      for (const mode of [{ delay: 3000, dbl: true }, { delay: 8000, shot }, { fail: "500" }, { fail: "timedout" }, { fail: "reset" }] as Mode[]) {
+        await goHash(c, t.from);
+        const r = await measure(c, t.spec, t.kind, mode);
+        if (r && mode.shot) r.shot = shot;
+        await goHash(c, t.from);
+      }
+      save();
+    }
+  }
+  await ctx.close();
+  return trigs;
+}
+
+let ME_CACHE: Record<string, J> = {};
+let RQ: APIRequestContext;
+async function meOf(email: string): Promise<J> {
+  if (ME_CACHE[email]) return ME_CACHE[email];
+  const tk = await token(RQ, email);
+  return ME_CACHE[email] = await call(RQ, tk, "me");
+}
+
+/** 서버 쪽: 이 자료에서 화면이 부른 읽기 동작을 하나씩 다시(관리 역할, 3번) → 걸린 시간 · 그 사이의 느린 질의(시험 DB 기록) */
+const WRITE = /Save|Create|Add|Delete|Del$|Remove|Paste|Set$|Upload|Put|Gen|Run|Lock|Move|Restore|Undo|Push|Send|Import|Ensure|Hide|Pass|Done|Mark|Cell|Link$|Job|Reset|Toggle|Ping|presence|login|logout/i;
+async function serverPhase(rq: APIRequestContext, ds: string) {
+  // 요청 글(body)은 R 에 남기지 않았으므로 크롤 중 모은 원본에서 다시 쓴다
+  const tk = await token(rq, ROLES[0].email, ROLES[0].name);
+  const pg = postgres({ host: "localhost", port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: "postgres", max: 1, onnotice: () => {} });
+  let i = 0;
+  for (const [, x] of BODIES) {
+    if (x.ds !== ds || WRITE.test(x.action)) continue;
+    i++;
+    await pg.unsafe(`select pg_sleep(0.21), 'camark:${RUN}:${i}'`);
+    const ms: number[] = [];
+    let err = "";
+    for (let k = 0; k < 3; k++) {
+      const t = Date.now();
+      try { await call(rq, tk, x.action, JSON.parse(x.body || "{}")); } catch (e) { err = String(e).slice(0, 120); }
+      ms.push(Date.now() - t);
+    }
+    R.server.push({ ds, i, action: x.action, ws: x.ws, ms, med: [...ms].sort((a, b) => a - b)[1], err: hide(err), screens: [...x.screens] });
+  }
+  await pg.unsafe(`select pg_sleep(0.21), 'camark:${RUN}:end'`);
+  await pg.end();
+  // 시험 DB 기록에서 표시 사이의 느린 질의
+  const log = process.env.CLICK_AUDIT_PGLOG;
+  if (log && existsSync(log)) {
+    const lines = readFileSync(log, "utf8").split(/\r?\n/);
+    let cur = 0;
+    const slow: Record<number, J[]> = {};
+    let last: J | null = null;
+    for (const ln of lines) {
+      const mk = new RegExp(`camark:${RUN}:(\\d+|end)`).exec(ln);
+      if (/camark:/.test(ln) && !mk) { cur = -1; last = null; continue; }
+      if (mk && /duration:/.test(ln)) { cur = mk[1] === "end" ? -1 : Number(mk[1]); last = null; continue; }
+      const d = /duration: ([\d.]+) ms\s+(?:execute [^:]*|statement): (.*)$/.exec(ln);
+      if (d && cur > 0) { last = { ms: Math.round(Number(d[1])), q: d[2] }; (slow[cur] ??= []).push(last); continue; }
+      if (last && /^\s/.test(ln) && !/DETAIL|parameters:/.test(ln)) last.q += " " + ln.trim();
+      else if (!/^\s/.test(ln)) last = null;
+    }
+    for (const s of R.server as J[]) if (s.ds === ds && slow[s.i]) s.slowQ = slow[s.i].sort((a, b) => b.ms - a.ms).slice(0, 3).map((x) => ({ ms: x.ms, q: x.q.replace(/\s+/g, " ").slice(0, 300) }));
+  } else R.notes.push("시험 DB 기록 파일(CLICK_AUDIT_PGLOG)이 없어 느린 질의는 찾지 않았다.");
+}
+// 크롤 중 본 서버 요청 원본(동작 + 글) — 서버 쪽 다시 부르기용(보고서에는 넣지 않는다)
+const BODIES = new Map<string, { ds: string; action: string; body: string; ws: string; screens: Set<string> }>();
+
+for (const ds of SETS) {
+  test(`누름 점검: 자료 ${ds}`, async ({ browser, request }) => {
+    test.setTimeout(6 * 3600_000);
+    mkdirSync(`${OUT}/shots`, { recursive: true });
+    RQ = request; ME_CACHE = {};
+    resetDb();
+    const { owner, me } = await seedBase(request);
+    let n: J | null = null;
+    if (ds !== "empty") n = await seedNormal(request, owner, me);
+    if (ds === "many" && n) seedMany(n);
+    const wss = (me.workspaces as J[]).map((w) => w.id as string);
+    WSL = Object.fromEntries(wss.map((w, i) => [w, `작업공간 ${String.fromCharCode(65 + i)}`]));
+    HIDE = [...(me.workspaces as J[]).map((w, i) => [String(w.name ?? ""), `작업공간 ${String.fromCharCode(65 + i)}`] as [string, string]),
+      ...(me.centers as J[]).map((x, i) => [String(x.name ?? ""), `센터${i + 1}`] as [string, string])].filter(([a]) => a.length >= 2).sort((a, b) => b[0].length - a[0].length);
+    const roles = [...(ds === DEEP ? [OWNER] : []), ...ROLES].filter((r) => !ONLY_ROLES.length || ONLY_ROLES.includes(r.key));
+    for (const ws of wss) for (const role of roles) {
+      const deep = ds === DEEP && role.key === "관리";
+      try { await crawl(browser, ds, me, ws, role, deep, ds === DEEP && (role.key === "관리" || role.key === "원장")); }
+      catch (e) { R.notes.push(`${ds}/${WSL[ws]}/${role.key}: 도구가 도중에 멈춤 — ${hide(String(e)).split("\n")[0].slice(0, 160)}`); progress(`멈춤 ${String(e).slice(0, 200)}`); }
+      save();
+    }
+    // 서버 요청 원본을 모은다(크롤 중 Tracker 가 본 것)
+    if (ds === SERVER_SET) await serverPhase(request, ds);
+    save();
+    expect(R.clicks.length).toBeGreaterThan(0);
+  });
+}
