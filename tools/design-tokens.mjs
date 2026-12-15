@@ -1,5 +1,6 @@
 // 기본 규격 검사(docs/화면_기준.md 4-1): CSS 파일의 간격·글자·굵기·줄 높이·둥글기·그림자·색·겹침·화면 폭·움직임 시간 값이 app.css :root 의 토큰 한 벌 밖이면 걸린다.
 // arch-check.mjs 의 규칙 design-tokens 가 이 함수를 부른다. 기준선(지금 위반 수 묶어 두기)은 없다 — 예외는 아래 ALLOW 한곳에 까닭과 함께.
+// 입력 칸(input·select·textarea·.sel) 테두리는 사이트 어디서나 var(--input-line) 하나(옅은 구분선 --line 등을 쓰면 바탕에서 안 보임 — #154 검수 M-1). 화면 코드 style= 쪽은 arch-check 의 input-line 규칙.
 // 대상: web/src 의 .css 파일. 화면 코드(TS) 안 style="…" 은 아직 대상이 아니다(옮기는 차례: 화면_기준 4-1 '남은 일').
 
 /** 예외(한곳에). files = 파일 경로 정규식, sel = 규칙 머리(선택자) 정규식. 둘 중 맞는 것이 있으면 그 안은 보지 않는다 */
@@ -15,6 +16,9 @@ export const ALLOW = [
 ];
 const SPACE = /^(gap|row-gap|column-gap|padding(?:-[a-z]+)?|margin(?:-[a-z]+)?)$/;
 const COLOR = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(/;
+/** 입력 칸 선택자 · 입력 칸에 쓰면 안 되는 옅은 선 토큰 */
+export const INPUT_SEL = /(?:^|[\s,>+~(])(?:input|select|textarea)\b|\.sel\b/;
+export const FAINT_LINE = /var\(--(?:line2?|tr-line|brand-line)\)/;
 const OK_W = new Set(["400", "600", "700", "normal", "inherit"]);
 const OK_LH = new Set(["0", "1", "1.25", "1.45", "1.7", "normal", "inherit"]);
 const OK_MQ = new Set([359, 360, 767, 768, 1099, 1100, 1399, 1400]);
@@ -45,7 +49,8 @@ export function tokenHits(src, file) {
     const sel = stack[stack.length - 1] ?? "";
     const m = buf.replace(/\/\*[\s\S]*?\*\//g, "").match(/^\s*([a-zA-Z-]+)\s*:\s*([\s\S]+?)\s*$/);
     if (m && sel && !/^@/.test(sel) && !m[1].startsWith("--") && !allowed()) {
-      const why = decl(m[1], m[2]);
+      const why = INPUT_SEL.test(sel) && /^border(?:-(?:top|right|bottom|left))?(?:-color)?$/i.test(m[1]) && FAINT_LINE.test(m[2])
+        ? "입력 칸 테두리 → var(--input-line)(흰·회색·고른 줄 바탕 모두 3:1)" : decl(m[1], m[2]);
       if (why) hits.push(`${sel.slice(0, 60)} { ${m[1]}:${m[2].slice(0, 60)} } — ${why}`);
     }
     buf = "";

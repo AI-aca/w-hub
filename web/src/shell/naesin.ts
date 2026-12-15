@@ -28,35 +28,53 @@ const LEVEL: Record<string, string> = { 중: "중학교", 고: "고등학교" };
 const areaOn = (app: App, area: string): boolean =>
   can(app, area, "viewer") && app.me.areas.some((a) => a.workspace_id === app.ws && a.area === area && a.ready);
 
-/** 고른 값(주소 조건) — 지금 보고 있는 묶음의 상태에서 */
+/** 화면마다 효과 없는 조건 칸(화면_기준 3-0) — 이 한 곳에서 정한다. 숨긴 칸의 값은 그 화면의 조건 줄 목록·요약 글·기록 점·주소에 쓰지 않고(주소에서 읽지도 않음),
+ *  상태에는 그대로 남겨 칸이 있는 화면으로 돌아가면 다시 쓴다(지우지 않음). 왼쪽 화면 목록 링크는 모든 값을 싣는다.
+ *  우수자 명단 = 센터 전체(학교급·학교·학년 없음) · 학교별 추이 = 모든 학년도·모든 회차 · 학생별 추이 = 모든 회차·모든 학교급 · 기출 시험 목록 = 시험·학교급 없음 */
+type Field = "year" | "exam" | "level" | "school" | "grade";
+const HIDE: Record<string, Field[]> = { honor: ["level", "school", "grade"], school: ["year", "exam"], student: ["exam", "level"] };
+const HIDE_PAPER: Record<string, Field[]> = { list: ["exam", "level"] };
+/** tab = 성적 화면 키(input·student…) 또는 기출 분석 탭 키(list·stats…) */
+export const hiddenOf = (paper: boolean, tab: string): Set<Field> => new Set((paper ? HIDE_PAPER : HIDE)[tab] ?? []);
+const Q_KEY: Record<Field, string> = { year: "y", exam: "e", level: "l", school: "sc", grade: "g" };
+/** 주소 화면 키 → 조건 줄 탭 키(기출 분석은 qlist → list) */
+const tabOf = (paper: boolean, screen: string): string => (paper ? PAPER_KEYS[screen] ?? "" : screen);
+
+/** 고른 값(주소 조건) — 지금 보고 있는 묶음의 상태에서. screen 을 주면 그 화면이 숨기는 칸은 빼고(주소에 새지 않게), 안 주면 모두(왼쪽 화면 목록 링크) */
 type Q = Record<string, string | number>;
-const qOf = (paper: boolean, screen = ""): Q => paper
-  ? { c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: A.sem ? `${A.sem}-${A.period}` : "" }
-  : { c: N.center, y: N.year, s: N.subject, l: N.level, sc: N.school, g: N.grade, e: `${N.sem}-${N.period}`, ...(screen === "honor" ? honorQ(N.ws, N.center) : {}) }; // 우수자 명단만: 기준 점수·거른 학교
+const qOf = (paper: boolean, screen = ""): Q => {
+  const q: Q = paper
+    ? { c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: A.sem ? `${A.sem}-${A.period}` : "" }
+    : { c: N.center, y: N.year, s: N.subject, l: N.level, sc: N.school, g: N.grade, e: `${N.sem}-${N.period}`, ...(screen === "honor" ? honorQ(N.ws, N.center) : {}) }; // 우수자 명단만: 기준 점수·거른 학교
+  for (const f of hiddenOf(paper, tabOf(paper, screen))) delete q[Q_KEY[f]];
+  return q;
+};
 
 /** 주소 조건을 한 묶음 상태에 넣는다(그 묶음 상태가 이 작업공간 것이고 처음 목록을 받은 뒤에만 — 부르는 쪽이 확인) */
-function applyQ(q: Record<string, string>, paper: boolean): void {
+function applyQ(q: Record<string, string>, paper: boolean, screen: string): void {
   if (!Object.keys(q).length) return;
+  const h = hiddenOf(paper, tabOf(paper, screen));
   const num = (k: string) => Number(q[k] ?? "") || 0;
   const [es, ep] = (q.e ?? "").split("-");
   const sem = Number(es) || 0, period = ep === "중간" || ep === "기말" ? ep : "";
   if (!paper) {
     if (num("c") && N.boot?.centers.some((c) => c.id === num("c"))) N.center = num("c");
-    if (num("y")) N.year = num("y");
+    if (num("y") && !h.has("year")) N.year = num("y");
     if (q.s) N.subject = q.s;
-    N.level = q.l === "중" || q.l === "고" ? q.l : "";
-    N.school = num("sc"); N.grade = [1, 2, 3].includes(num("g")) ? num("g") : 0;
-    if (sem && period) { N.sem = sem; N.period = period; }
+    if (!h.has("level")) N.level = q.l === "중" || q.l === "고" ? q.l : "";
+    if (!h.has("school")) N.school = num("sc");
+    if (!h.has("grade")) N.grade = [1, 2, 3].includes(num("g")) ? num("g") : 0;
+    if (sem && period && !h.has("exam")) { N.sem = sem; N.period = period; }
   }
   else {
     if (num("c") && A.boot?.centers.some((c) => c.id === num("c"))) A.center = num("c");
-    if (num("y")) A.year = num("y");
+    if (num("y") && !h.has("year")) A.year = num("y");
     if (q.s) A.subject = q.s;
     const sc = aSchools().find((s) => s.id === num("sc"));
-    A.school = sc ? sc.id : 0;
-    if (sc) A.level = sc.level; else if (q.l === "중" || q.l === "고") A.level = q.l;
-    A.grade = [1, 2, 3].includes(num("g")) ? num("g") : 0;
-    A.sem = sem && period ? sem : 0; A.period = sem && period ? period : "";
+    if (!h.has("school")) A.school = sc ? sc.id : 0;
+    if (sc && !h.has("school")) A.level = sc.level; else if ((q.l === "중" || q.l === "고") && !h.has("level")) A.level = q.l;
+    if (!h.has("grade")) A.grade = [1, 2, 3].includes(num("g")) ? num("g") : 0;
+    if (!h.has("exam")) { A.sem = sem && period ? sem : 0; A.period = sem && period ? period : ""; }
   }
 }
 
@@ -80,8 +98,8 @@ export function naesinMenu(app: App): View {
     else { pend.n = true; N.marksKey = ""; }
     pend.paper = paper;
   }
-  if (pend.n && N.boot && N.ws === app.ws) { applyQ(app.route.q, false); applyHonorQ(app.route.q, app.ws, N.center); pend.n = false; }
-  if (pend.a && A.boot && A.ws === app.ws) { applyQ(app.route.q, true); pend.a = false; }
+  if (pend.n && N.boot && N.ws === app.ws) { applyQ(app.route.q, false, want); applyHonorQ(app.route.q, app.ws, N.center); pend.n = false; }
+  if (pend.a && A.boot && A.ws === app.ws) { applyQ(app.route.q, true, want); pend.a = false; }
   const v = paper ? analysisView(app, paperKey ?? "input", (tab) => cond(app, true, tab)) : naesinView(app, want, () => cond(app, false, want));
   const ready = paper ? !!A.boot && A.ws === app.ws : !!N.boot && N.ws === app.ws;
   if (ready) markQ("naesin", qOf(paper, want));
@@ -129,19 +147,19 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
   const subs = paper ? activeSubjects() : nSubjects(N.center);
   const allSchools = paper ? aSchools().filter((s) => s.active) : nSchools(N.center);
   const lvls = ["중", "고"].filter((l) => allSchools.some((s) => s.level === l));
-  const curLvl = S.level && lvls.includes(S.level) ? S.level : "";
+  const hid = hiddenOf(paper, tab);
+  const noYear = hid.has("year"), noExam = hid.has("exam"), noLevel = hid.has("level");
+  // 우수자 명단은 센터 전체(학교·학년과 상관없음). 학교는 학교별 표의 줄을 눌러 거른다
+  const centerWide = hid.has("school") && hid.has("grade");
+  // 숨긴 학교급은 학교 목록·요약 글·기록 점에 쓰지 않는다(H-1: 입력에서 고른 '고등'이 학생별 추이의 학교 목록을 거르던 것)
+  const curLvl = !noLevel && S.level && lvls.includes(S.level) ? S.level : "";
   const schools = curLvl ? allSchools.filter((s) => s.level === curLvl) : allSchools;
   if (paper && A.subject && A.marksKey !== `${A.center}|${A.year}|${A.subject}`) void loadAMarks(app);
   if (!paper && N.subject && N.marksKey !== `${N.center}|${N.year}|${N.subject}`) void loadNMarks(app);
-  const rows = N.sheet?.rows ?? [];
+  const rows = noExam ? [] : N.sheet?.rows ?? []; // 건수는 고른 시험의 기록 — 시험 칸을 숨긴 화면에서는 세지 않는다
   const cnt = (id: number) => paper ? (A.marks?.papers ?? A.list ?? []).filter((p) => p.school_id === id).length : rows.filter((r) => r.school_id === id).length;
   const allowAll = !paper || tab === "stats";
-  // 우수자 명단은 센터 전체(학교·학년과 상관없음) — 효과 없는 칸은 보이지 않는다(화면_기준 3-0). 학교는 학교별 표의 줄을 눌러 거른다
-  const centerWide = !paper && tab === "honor";
-  // 같은 규칙: 학교별 추이 = 모든 학년도·모든 회차(학년도·시험 칸 없음), 학생별 추이 = 모든 회차(시험·학교급 칸 없음), 기출 시험 목록 = 시험·학교급 칸 없음
-  const noYear = !paper && tab === "school";
-  const noExam = (!paper && (tab === "school" || tab === "student")) || (paper && tab === "list");
-  const noLevel = (!paper && tab === "student") || (paper && tab === "list");
+  // 효과 없는 칸(숨김)은 위 hiddenOf 한 곳에서 정한다
   const lvlSel = lvls.length > 1 ? cf(sel("학교급", (v) => pick(app, paper, both((s) => {
     s.level = v;
     if (v && s.school && allSchools.find((x) => x.id === s.school)?.level !== v) s.school = 0;
@@ -152,7 +170,7 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
     N.school = id; A.school = id;
     if (sc) { A.level = sc.level; N.level = sc.level; }
   }), html`
-    <option value="0" ?selected=${schoolVal === "0"}>${!paper ? `전체 학교 · ${rows.length}건` : tab === "stats" ? "전체 학교" : "학교를 고르세요"}</option>
+    <option value="0" ?selected=${schoolVal === "0"}>${!paper ? (noExam ? "전체 학교" : `전체 학교 · ${rows.length}건`) : tab === "stats" ? "전체 학교" : "학교를 고르세요"}</option>
     ${(curLvl ? [curLvl] : lvls).map((l) => html`<optgroup label=${LEVEL[l]}>${schools.filter((s) => s.level === l && (paper || s.active || cnt(s.id))).map((s) =>
       html`<option value=${String(s.id)} ?selected=${schoolVal === String(s.id)}>${s.name}${s.active ? "" : " (사용 안 함)"}${cnt(s.id) ? ` · ${cnt(s.id)}건` : ""}</option>`)}</optgroup>`)}`);
   const grades: [string, string][] = allowAll ? [["0", "전체"], ["1", "1학년"], ["2", "2학년"], ["3", "3학년"]] : [["1", "1학년"], ["2", "2학년"], ["3", "3학년"]];
