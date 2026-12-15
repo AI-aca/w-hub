@@ -71,13 +71,13 @@ export async function laterClosed(tx: Tx, ws: string, day: string): Promise<stri
   const rows = await tx`select month::text as month from daily.month_close where workspace_id = ${ws} and month > ${day.slice(0, 8) + "01"}::date order by month`;
   return rows.map((r) => r.month as string);
 }
-/** 뒤에 마감한 달이 있어 막을 때의 글(화면 setup.ts laterMsg 와 같은 글) */
+/** 뒤에 마감한 달이 있어 학생수를 바꾸는 쓰기를 막을 때의 글(화면 period.ts laterMsg 와 같은 글) */
 export function laterMsg(months: string[]): string {
   const ko = months.map(monthKo).join("·");
-  return `${ko}이 마감돼 있어 그 앞 달은 고칠 수 없습니다. ${ko} 마감을 먼저 푸세요(관리).`;
+  return `${ko}이 마감돼 있어 그 앞 날짜의 학생수는 바꿀 수 없습니다(신규·재등록·퇴원·휴원 줄과 기준값). ${ko} 마감을 먼저 푸세요(관리).`;
 }
-/** 쓰기 전에: 그 날들의 달을 잠그고(나눠 잡기, 날짜 순 — 서로 기다리다 막히지 않게) 마감이면 거절.
- *  그 날들보다 뒤에 마감한 달이 있어도 거절한다(총괄 결정 12-15: 마감한 달의 숫자가 그대로이게. 풀기 → 앞 달 고치기 → 다시 마감) */
+/** 쓰기 전에: 그 날들의 달을 잠그고(나눠 잡기, 날짜 순 — 서로 기다리다 막히지 않게) 그 달이 마감이면 거절(마감한 달은 표가 그대로).
+ *  학생수를 바꾸는 쓰기는 이어서 chainOpen·chainMoveOpen 으로 뒤에 마감한 달도 본다(같은 잠금 안에서) */
 export async function openFor(tx: Tx, ws: string, ...days: string[]): Promise<void> {
   const months = [...new Set(days.map((d) => d.slice(0, 8) + "01"))].sort();
   await tx`select pg_advisory_xact_lock_shared(hashtext(${`daily:${ws}:close`}))`;
@@ -85,8 +85,24 @@ export async function openFor(tx: Tx, ws: string, ...days: string[]): Promise<vo
   for (const m of months) {
     if (await isClosed(tx, ws, m)) fail(`${monthKo(m)}은 마감한 달입니다. 관리자가 '마감 풀기'를 한 뒤에 고칠 수 있습니다.`, 409, "month_closed");
   }
-  const later = await laterClosed(tx, ws, months[0]);
+}
+/** 학생수에 드는 줄이면 'in:정규' 꼴, 아니면 ""(진단·가등록은 학생수에 넣지 않음 — daily_calc) */
+export function chainKey(v: { type: EntryVals["type"]; course: EntryVals["course"] }): string {
+  const k = kindSub(v.type).kind;
+  return k === "in" || k === "out" ? `${k}:${v.course ?? ""}` : "";
+}
+/** 학생수를 바꾸는 쓰기(openFor 다음에): 그 날보다 뒤에 마감한 달이 있으면 거절.
+ *  학생수는 앞 날부터 이어 세므로 앞 날짜를 고치면 뒤에 마감한 달 숫자가 바뀐다(총괄 결정 12-15). 비용·진단·가등록·기록 칸처럼 학생수를 바꾸지 않는 쓰기는 부르지 않는다(12-15 확인 검수) */
+export async function chainOpen(tx: Tx, ws: string, day: string): Promise<void> {
+  const later = await laterClosed(tx, ws, day);
   if (later.length) fail(laterMsg(later), 409, "later_closed");
+}
+/** 학생수에 드는 줄을 날짜만 옮김: 두 날 사이 기간의 학생수만 바뀌므로 두 날의 달 사이(두 달은 빼고 — openFor 가 봄)에 마감한 달이 있으면 거절 */
+export async function chainMoveOpen(tx: Tx, ws: string, a: string, b: string): Promise<void> {
+  const [lo, hi] = a < b ? [a, b] : [b, a];
+  const rows = await tx`select month::text as month from daily.month_close where workspace_id = ${ws}
+                        and month > ${lo.slice(0, 8) + "01"}::date and month < ${hi.slice(0, 8) + "01"}::date order by month`;
+  if (rows.length) fail(laterMsg(rows.map((r) => r.month as string)), 409, "later_closed");
 }
 
 // ── 바뀐 내역 ────────────────────────────────────────────────────────────

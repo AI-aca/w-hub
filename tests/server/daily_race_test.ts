@@ -8,6 +8,8 @@
 import { deepStrictEqual, ok } from "node:assert";
 import { race, type Res, same } from "./race.ts";
 import { closeAll, type J, ok200, opts, row, setupAccounts, sql, W, WS } from "./daily_world.ts";
+import { chainOpen, openFor } from "../../supabase/functions/api/lib/daily_data.ts";
+import type { Tx } from "../../supabase/functions/api/lib/db.ts";
 
 const no409 = (r: { status: number; json: J }) => deepStrictEqual([r.status, r.json.code], [409, "later_closed"], JSON.stringify(r.json));
 
@@ -169,6 +171,31 @@ Deno.test({ name: "뒤 달 마감 × 앞 달 줄 넣기(PR #147 검수 중간 1)
     },
   });
   await clearClosed();
+}});
+
+Deno.test({ name: "작업공간 마감 잠금(12-15 확인 검수 ⑤): 앞 달에 쓰는 거래가 열려 있는 동안 뒤 달 마감은 기다리고, 끝난 뒤 마감 — 잠금을 지우면 떨어짐", ...opts, fn: async () => {
+  // 경합 틀은 출발 순서만 바꿔 '먼저 끝난 쪽'이 늘 같을 수 있어(검수에서 잠금을 지워도 통과함을 확인) 여기서는 순서를 손으로 고정한다:
+  // ① 앞 달(1월) 쓰기 거래를 열어 잠금까지 잡고 ② 그동안 뒤 달(2월) 마감을 보내 ③ 마감이 끝나지 않았음을 본 뒤 ④ 줄을 넣고 거래를 끝낸다.
+  for (let i = 0; i < R; i++) {
+    await clearClosed();
+    const y = 2022 + i, a = `${y}-01-20`, b = `${y}-02`;
+    const v0 = ok200(await W("vw", "dailyMonth", { day: `${b}-10` })).report;
+    let done = false;
+    let closing: Promise<{ status: number; json: J }> | null = null;
+    await sql.begin(async (tx) => {
+      await openFor(tx as unknown as Tx, WS, a);
+      await chainOpen(tx as unknown as Tx, WS, a);
+      closing = W("ad", "dailyMonthClose", { month: b }).then((r) => { done = true; return r; });
+      await new Promise((r) => setTimeout(r, 600));
+      ok(!done, `${y}: 앞 달 쓰기 거래가 열린 동안 뒤 달 마감이 끝나면 안 됨(작업공간 마감 잠금)`);
+      await tx`insert into daily.entries (workspace_id, day, kind, sub, course, student_name) values (${WS}, ${a}, 'in', 'new', 'regular', '가상경합잠금')`;
+    });
+    ok200(await closing!, "앞 달 거래가 끝난 뒤 마감");
+    const v1 = ok200(await W("vw", "dailyMonth", { day: `${b}-10` })).report;
+    deepStrictEqual([v1.prev.regular, v1.cur.regular], [v0.prev.regular + 1, v0.cur.regular + 1], "마감 전에 들어간 줄이 마감한 달 숫자에 들어 있음");
+    no409(await W("ed", "dailyEntrySave", { day: `${y}-01-21`, values: row("new", "regular", "가상경합잠금") }));
+    deepStrictEqual(ok200(await W("vw", "dailyMonth", { day: `${b}-10` })).report, v1, "마감한 달 숫자 그대로");
+  }
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await closeAll(); } });
