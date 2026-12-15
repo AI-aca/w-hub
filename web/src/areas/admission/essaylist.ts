@@ -13,6 +13,8 @@ import { STATUS_CLS } from "./essayedit";
 import { foTarget, isFo } from "./fowords";
 import { KIND_KO } from "./essayschools";
 import { classCell, targetCell } from "./foreign_list";
+import type { QChip } from "../../shared/ui/qchips";
+import { markOpen } from "./bigview";
 
 /** undecided = 작업공간 B 에서 지원학교 미정('지원학교 미정' 기본 문항으로 셈 — 최종 제출·AI·자소서 기반 예상질문은 막힘) */
 /** 학교 하나의 자소서 상태·글자수 현황(항목 116 — 과학고·영재학교 둘 다 지원하면 학교마다 한 줄) */
@@ -36,7 +38,14 @@ export async function loadEssayList(app: App, withDone: boolean): Promise<void> 
 }
 const of = (r: Row) => EL.data?.get(r.track_id);
 
-export function essayCols(app: App): Col<Row>[] {
+/** 빠른 거름 칩(항목 117 — 통계 상자 대신, 같은 셈): 작성전 · 작성중 · 최종제출 · 선생님 잠금 */
+export const essayChips = (): QChip<Row>[] => [
+  ...(["작성전", "작성중", "최종제출"] as const).map((s) => ({ key: s, label: s, test: (r: Row) => (of(r)?.essay_status ?? "작성전") === s })),
+  { key: "lock", label: "선생님 잠금", test: (r: Row) => !!of(r)?.locked },
+];
+
+/** viewHref = [보기]를 목록 위 큰 창(bigview.ts)으로 열 주소(작업공간 A 목록, 항목 117). 없으면 뷰어 화면으로 */
+export function essayCols(app: App, viewHref?: (r: Row) => string): Col<Row>[] {
   const cn = (id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "—";
   // 작업공간 B(외고·국제고, 7단계): 센터 칸 없음(센터 1곳) · 학급 칸 · 지원학교 미정은 빨간 '미지정'(자소서는 '지원학교 미정' 기본 문항으로 씀)
   const fo = isFo(app.ws);
@@ -57,8 +66,9 @@ export function essayCols(app: App): Col<Row>[] {
     { key: "te", label: "선생님 수정", num: true, value: (r) => of(r)?.teacher_edits ?? 0, cell: (r) => (of(r)?.teacher_edits ? `${of(r)!.teacher_edits}회` : html`<span class="note">-</span>`) },
     { key: "la", label: "마지막 저장", value: (r) => of(r)?.last_at ?? "", cell: (r) => (of(r)?.last_at ? html`<span class="note" style="white-space:nowrap">${ymdhm(of(r)!.last_at)}</span>` : html`<span class="note">-</span>`) },
     { key: "go", label: "열기", value: () => "", cell: (r) => html`<span style="display:inline-flex;gap:4px;white-space:nowrap">
-      <a class="btn sm" href=${admHref(app.ws, r.student_id, "essay", String(r.track_id), "view")} @click=${(e: Event) => e.stopPropagation()}>뷰어</a>
-      <a class="btn sm" href=${admHref(app.ws, r.student_id, "essay", String(r.track_id))} @click=${(e: Event) => e.stopPropagation()}>편집</a></span>` },
+      ${viewHref ? html`<a class="btn sm" href=${viewHref(r)} @click=${(e: Event) => { e.stopPropagation(); markOpen(); }}>보기</a>`
+        : html`<a class="btn sm" href=${admHref(app.ws, r.student_id, "essay", String(r.track_id), "view")} @click=${(e: Event) => e.stopPropagation()}>뷰어</a>`}
+      <a class="btn sm" href=${admHref(app.ws, r.student_id, "essay", String(r.track_id))} @click=${(e: Event) => e.stopPropagation()}>${viewHref ? "첨삭" : "편집"}</a></span>` },
   ];
 }
 

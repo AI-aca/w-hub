@@ -338,19 +338,31 @@ test("영재학교 지원 학생(선생님): 영재만 → \x27지원학교 미�
   await shot(page, "13_자소서_목록_영재");
 });
 
-test("첨삭 뒤 학생이 글을 고침(같은 문장을 앞에 또 씀): 그 칸 아래에만 '색 자리를 다시 찾음' 한 줄 · 학생이 고치지 않은 문항은 안 보임", async ({ page }) => {
+test("첨삭 뒤 학생이 글을 고침: 색이 옮겨 갔을 수 있을 때만(같은 문장 두 번 이상·개수 바뀜) 그 칸 아래 한 줄 · [확인]은 그 저장까지 숨김 · 학생이 고치지 않은 문항은 안 보임", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, "an-ed@test.kr", edUrl());
-  const main = page.locator(".ps-main"), moved = main.getByRole("note").filter({ hasText: "색 자리를 다시 찾았습니다" });
+  const main = page.locator(".ps-main"), moved = main.getByRole("note").filter({ hasText: "학생이 첨삭 뒤에 글을 고쳤습니다" });
+  const reload = async () => { await page.reload(); await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 }); await expect(main.locator(".an-bd mark.an-mk.red")).toHaveText("가상 실험"); };
   await expect(main.locator(".an-bd mark.an-mk.red")).toHaveText("가상 실험");
   await expect(moved).toHaveCount(0); // 첨삭 뒤 학생 저장 없음 → 안 보임(본문에 늘 깔지 않음)
-  // 학생이 첨삭한 문장('가상 실험')을 그 앞에 또 써서 저장(학생 링크 저장 대신 시험 DB 에 한 줄) → 색이 앞 문장으로 옮겨 감(알려진 한계)
+  // 학생이 첨삭 문장은 그대로(한 번) 두고 끝에 글을 더해 저장 → 색은 제자리라 안내 없음(항목 117 — 고치기만 하면 늘 뜨던 것을 좁힘)
+  await db`insert into admission.essays (track_id, school_name, question_label, content, writer, saved_by) values (${S.tA}, ${SCH}, ${Q1}, ${TXT + "\n끝에 덧붙인 가상 문장입니다."}, '학생', 'student-link')`;
+  await reload();
+  await expect(moved).toHaveCount(0);
+  // 학생이 첨삭한 문장('가상 실험')을 그 앞에 또 써서 저장(학생 링크 저장 대신 시험 DB 에 한 줄) → 색이 앞 문장으로 옮겨 갔을 수 있음(알려진 한계)
   await db`insert into admission.essays (track_id, school_name, question_label, content, writer, saved_by) values (${S.tA}, ${SCH}, ${Q1}, ${"가상 실험 이야기를 앞에 또 씁니다.\n" + TXT}, '학생', 'student-link')`;
-  await page.reload();
-  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-  await expect(moved).toHaveText("학생이 첨삭 뒤에 글을 고쳐 색 자리를 다시 찾았습니다. 색이 처음 단 문장에 있는지 확인하세요.");
+  await reload();
+  await expect(moved).toContainText("학생이 첨삭 뒤에 글을 고쳤습니다. 색이 처음 칠한 문장에 그대로 있는지 확인하세요.");
   await clean(page, "색 자리 확인 한 줄");
   await shot(page, "18_학생고침_색자리_확인");
+  // 선생님 [확인] → 그 저장까지 숨김(새로 고쳐도) → 학생이 또 저장하면 다시 보임
+  await moved.getByRole("button", { name: "확인" }).click();
+  await expect(moved).toHaveCount(0);
+  await reload();
+  await expect(moved).toHaveCount(0);
+  await db`insert into admission.essays (track_id, school_name, question_label, content, writer, saved_by) values (${S.tA}, ${SCH}, ${Q1}, ${"가상 실험 이야기를 앞에 또 씁니다. 한 번 더 고침.\n" + TXT}, '학생', 'student-link')`;
+  await reload();
+  await expect(moved).toHaveCount(1);
   // 학생이 고치지 않은 문항(세부 문항 칸)에는 안 보임
   await page.getByRole("combobox", { name: "문항" }).selectOption({ label: `${SCH} · ${Q2}` });
   await expect(main.locator(".an-bd mark.an-mk.blue")).toHaveText("파랑 첨삭");

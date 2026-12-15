@@ -10,6 +10,8 @@ import type { App } from "../../shell/app";
 import { centersOf } from "../../shell/app";
 import { label, type Row, sch } from "./state";
 import { BASIS_KO, type IqBasis, type IqKind, openKind, sameTab } from "./iqstate";
+import type { QChip } from "../../shared/ui/qchips";
+import { can } from "../../shell/app";
 
 /** 묶음 열쇠(서버 admIqList): 'ps' · 'record'(작업공간 A 과학고용 · 작업공간 B) · 'record_gifted'(작업공간 A 영재학교용, 항목 116 (나)) */
 interface IqRowL { track_id: number; sets: Partial<Record<string, { count: number; at: string }>> | null; answered: Partial<Record<string, number>> | null; running: string[] | null }
@@ -45,7 +47,10 @@ function cell(app: App, r: Row, k: IqKind): TemplateResult {
   return html`<span style="display:inline-flex;flex-direction:column;gap:4px;align-items:flex-start;white-space:nowrap">
     ${sets.length ? sets.map((y) => html`<span style="display:inline-flex;gap:4px;align-items:center">
       <a class="btn sm" href=${go} @click=${(e: Event) => { e.stopPropagation(); if (sameTab(e)) openKind(r.track_id, k, split ? y.b : null); }}>답변 확인</a>
-      <span class="note">${split ? `${BASIS_KO[y.b]} ` : ""}${x!.sets![y.key]!.count}문항 · 답 ${x?.answered?.[y.key] ?? 0}</span></span>`) : html`<span class="note">미생성</span>`}
+      <span class="note">${split ? `${BASIS_KO[y.b]} ` : ""}${x!.sets![y.key]!.count}문항 · 답 ${x?.answered?.[y.key] ?? 0}</span></span>`)
+      // 미생성: [만들기](항목 117 — 줄에서 바로. 만들기·덮어쓰기·요금 확인은 그 학생 면접 화면 한 곳이라 그 화면의 이 종류를 연다)
+      : html`<span style="display:inline-flex;gap:4px;align-items:center"><span class="note">미생성</span>${!run && app.ws !== "yonsei" && can(app, "admission", "editor")
+        ? html`<a class="btn sm" href=${go} @click=${(e: Event) => { e.stopPropagation(); if (sameTab(e)) openKind(r.track_id, k, null); }}>만들기</a>` : nothing}</span>`}
     ${run ? html`<span class="chip info">만드는 중</span>` : nothing}</span>`;
 }
 
@@ -63,6 +68,13 @@ export function iqCols(app: App): Col<Row>[] {
     { key: "ps", label: "자소서 기반 연습", value: (r) => (has(r, "ps") ? countOf(r, "ps") : -1), cell: (r) => cell(app, r, "ps") },
   ];
 }
+
+/** 빠른 거름 칩(항목 117 — 통계 상자 대신): 미생성(둘 다 없음) · 생성됨(하나라도) · 답변 있음 */
+export const iqChips = (): QChip<Row>[] => [
+  { key: "none", label: "미생성", test: (r) => !has(r, "record") && !has(r, "ps") },
+  { key: "made", label: "생성됨", test: (r) => has(r, "record") || has(r, "ps") },
+  { key: "ans", label: "답변 있음", test: (r) => Object.values(of(r)?.answered ?? {}).some((n) => (n ?? 0) > 0) },
+];
 
 /** 예상질문 보기 숫자 칸: 전체 · 생기부 기반 있음 · 자소서 기반 있음 · 둘 다 미생성 · 학생 답 있음 */
 export function iqKpis(all: Row[], kpi: (k: string, v: number) => TemplateResult): TemplateResult {

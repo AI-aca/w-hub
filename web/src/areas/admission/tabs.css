@@ -9,3 +9,13 @@
 /* 7-B 입시 설정 글 칸(공통과제 내용·공통면접질문·채점 메모): 다른 입력 칸과 같은 테두리·둥근 모서리 */
 .adm-ta{width:100%;border:1px solid var(--input-line);border-radius:8px;padding:6px 10px;background:var(--panel);outline:0}
 .adm-ta:focus{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+/* 왼쪽 위 칸(입시 학년도 · 끝낸 학생 · [+ 학생 등록], 항목 117): 네 메뉴 같은 자리 */
+.adm-yr{display:flex;flex-direction:column;gap:var(--sp-1);width:100%}
+.adm-yl{font-size:var(--fs-s);font-weight:600;color:var(--ink2)}
+.adm-yl small{display:block;font-size:var(--fs-xs);font-weight:400;color:var(--mute)}
+.adm-yr .sel{width:100%;margin:0}
+.adm-done{font-size:var(--fs-s);margin:var(--sp-1) 0}
+/* 표의 학생 칸: 이름 아래 학교(작은 글자) · 줄 단추 묶음은 정보 바로 옆에 한 줄로 */
+.adm-stu small{display:block;font-size:var(--fs-xs);color:var(--mute);font-weight:400}
+.adm-rb{display:inline-flex;gap:var(--sp-1);white-space:nowrap;align-items:center}
+.adm-more b{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;border-radius:var(--r-pill);background:var(--brand);color:var(--on-brand);font-size:var(--fs-xs)}

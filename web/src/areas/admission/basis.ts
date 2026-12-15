@@ -42,19 +42,27 @@ export function basisMain(app: App, sid: string, id: number): TemplateResult {
   const top = head({ crumb: admCrumb(app), title: s ? label(s) : "채점 근거", // 제목 = 학생 이름(탭 이름은 탭 줄이 보임, 미리 훑기 ⑤)
     chips: html`${s?.school_name ? html`<span class="chip">${sch(s.school_name)}</span>` : nothing}${workCtl(app, sid, "basis")}`,
     tabs: studentTabs(app, sid), tab: "basis", save: workSave() });
+  return html`${top}${basisBody(app, sid, id, (v) => admGo(app.ws, sid, "basis", v))}`;
+}
+
+/** 점수 근거 본문(머리 없이) — 학생 한 명 화면과 목록 위 큰 창(진단 결과표 창의 '점수 근거' 탭)이 같이 쓴다. pick = 다른 채점 결과를 고를 때 */
+export function basisBody(app: App, sid: string, id: number, pick: (id: string) => void): TemplateResult {
+  openStudent(app, sid);
+  if (B.key !== `${sid}|${id}`) void loadBasis(app, sid, id);
+  const s = D.data?.student.id === sid ? D.data.student : null;
   // 실패·시간 넘김: 오류 글 + [다시 시도](열쇠를 비우면 다시 그릴 때 다시 부름)
-  if (B.err) return html`${top}<div class="content"><div class="card"><div class="empty" role="alert">${B.err}
+  if (B.err) return html`<div class="content"><div class="card"><div class="empty" role="alert">${B.err}
     <div style="margin-top:12px"><button class="btn pri" @click=${() => { B.key = ""; B.err = ""; app.redraw(); }}>다시 시도</button></div></div></div></div>`;
   const d = B.data;
-  if (!d || B.key !== `${sid}|${id}`) return html`${top}<div class="loading" role="status" aria-live="polite">${s ? `${label(s)} · ` : ""}채점 근거 불러오는 중…</div>`;
-  if (!d.basis) return html`${top}<div class="content"><div class="card"><div class="empty">아직 진단 결과가 없습니다. [생기부 진단] 탭에서 생기부를 올리고 진단하면 여기에 30개 항목 채점 근거가 나옵니다.</div></div></div>`;
+  if (!d || B.key !== `${sid}|${id}`) return html`<div class="loading" role="status" aria-live="polite">${s ? `${label(s)} · ` : ""}채점 근거 불러오는 중…</div>`;
+  if (!d.basis) return html`<div class="content"><div class="card"><div class="empty">아직 진단 결과가 없습니다. [생기부 진단] 탭에서 생기부를 올리고 진단하면 여기에 30개 항목 채점 근거가 나옵니다.</div></div></div>`;
   const b = d.basis, target = L.data?.rows.find((r) => r.student_id === sid && r.track_status === "active")?.target_school ?? "";
   const old = b.engine === "sci";
-  return html`${top}<div class="content">
-    <p class="note" style="margin:0 0 8px">${old ? "옛 과학고 사이트에서 채점한 결과입니다(읽기만)." : html`${STAGE_KO[b.stage] ?? b.stage} 생기부로 진단한 결과입니다(읽기만). 학부모용·교사용 진단지는 [생기부 진단] 탭의 진단 이력에서 엽니다.`}
+  return html`<div class="content">
+    <p class="note" style="margin:0 0 8px">${old ? "옛 과학고 사이트에서 채점한 결과입니다(읽기만)." : html`${STAGE_KO[b.stage] ?? b.stage} 생기부로 진단한 결과입니다(읽기만).`}
       진단이 여러 번이면 아래에서 고릅니다.</p>
     ${d.list.length > 1 ? html`<div class="ps-top"><span>채점 결과</span><select class="sel" style="width:auto" aria-label="채점 결과 고르기" .value=${String(b.id)}
-      @change=${(e: Event) => admGo(app.ws, sid, "basis", (e.target as HTMLSelectElement).value)}>
+      @change=${(e: Event) => pick((e.target as HTMLSelectElement).value)}>
       ${d.list.map((x) => html`<option value=${String(x.id)} ?selected=${x.id === b.id}>${optLabel(x)}</option>`)}</select></div>` : nothing}
     ${b.missing.length || b.recomputed ? html`<div class="callout al-in" role="status">${b.missing.map((m) => html`<div>${m}</div>`)}${b.recomputed
       ? html`<div>이 결과에는 항목별 점수가 저장돼 있지 않아(옛 생기부분석에서 옮긴 결과) 저장된 근거로 같은 반영 학기 계산을 다시 돌린 점수를 보여 줍니다.</div>` : nothing}</div>` : nothing}
