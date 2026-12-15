@@ -116,7 +116,7 @@ export function baseDialog(app: App): void {
       </div>
       ${first ? nothing : html`<div class="daily-sum" data-testid="daily-base-now">${f.now === undefined ? "이 날 끝 학생수를 세는 중…" : f.now === null ? "이 날은 시작 기준값보다 앞이라 지금 센 학생수가 없습니다."
         : html`지금 센 이 날 끝 학생수: <b>${countsKo(f.now)}</b>`}</div>
-        ${f.now && total != null ? html`<div class="daily-lock" role="note" data-testid="daily-base-effect">넣으면 ${affected(f.day)}의 학생수가 ${diff === 0 ? "그대로입니다(숫자가 같음)" : `계 ${Math.abs(diff!)}명 ${diff! > 0 ? "늘어납니다" : "줄어듭니다"}`}. 넣은 줄은 그대로입니다.</div>` : nothing}`}
+        ${f.now && total != null && !lock ? html`<div class="daily-lock" role="note" data-testid="daily-base-effect">넣으면 ${affected(f.day)}의 학생수가 ${diff === 0 ? "그대로입니다(숫자가 같음)" : `계 ${Math.abs(diff!)}명 ${diff! > 0 ? "늘어납니다" : "줄어듭니다"}`}. 넣은 줄은 그대로입니다.</div>` : nothing}`}
       ${dup ? html`<div class="daily-errs" role="alert">${ymd(f.day)} 기준값이 이미 있습니다. 목록에서 그 줄을 고치세요.</div>`
         : lock ? html`<div class="daily-errs" role="alert" data-testid="daily-base-dlg-lock">${lock}</div>` : f.err ? html`<div class="daily-errs" role="alert">${f.err}</div>` : nothing}
     </div>
