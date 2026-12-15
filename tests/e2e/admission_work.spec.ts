@@ -105,7 +105,9 @@ test("[학생] 메뉴: '입시 관리'·'생기부 분석만' 구분 · 내신�
   await page.goto(`/#/weiz/students/${S.RN}`);
   await expect(page.locator(".head")).toContainText("생기부 분석만");
   await expect(page.locator(".head")).toContainText("내신");
-  await page.goto(`/#/weiz/students/${S.RN}/admission`);
+  await page.goto(`/#/weiz/students/${S.RN}/apply`); // 생기부 분석만: 지원·합격 탭은 '대상 아님'
+  await expect(page.locator(".head .tabs a[data-tab=apply]")).toHaveClass(/\bdim\b/);
+  await expect(page.locator(".head .tabs a[data-tab=apply]")).toContainText("대상 아님");
   const card = page.locator(".content");
   await expect(card).toContainText("생기부 분석만 하는 학생입니다");
   await expect(card.getByText("지원·합격", { exact: true })).toHaveCount(0);

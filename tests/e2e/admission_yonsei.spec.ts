@@ -585,17 +585,21 @@ test("작업공간 B 150% 확대(960×600): 입시 화면마다 넘침·겹침 �
 });
 
 test("학생 한 명 [입시] 탭: 지원학교·담당·학급 · 서류 전형·최종 합격 · 생기부 점수", async ({ page }) => {
+  // 옛 [입시] 주소는 [생기부] 탭으로 바꿔 적음(뼈대 확정 3절 — 입시 넷이 탭)
   await open(page, "ys-ad@test.kr", `/#/${WS}/students/${S.F1}/admission`);
+  await expect(page).toHaveURL(new RegExp(`/students/${S.F1}/record(\\?[^?]*)?$`));
+  await expect(page.locator(".head .tabs a")).toHaveText(["학생 정보", "생기부", "자소서", "면접", "지원·합격"].map((x) => new RegExp(`^${x}`)));
   const t = page.getByTestId("stu-adm-track");
+  await expect(t).toContainText("생기부 진단");
+  await expect(t).not.toContainText("진단 전");
+  await page.locator(".head .tabs a[data-tab=apply]").click();
   await expect(t).toContainText(SCH1);
   await expect(t).toContainText("담당 가상 담당");
   await expect(t).toContainText("학급 A반");
   await expect(t).toContainText("서류 전형 합");
-  await expect(t).toContainText("생기부 점수");
-  await expect(t).not.toContainText("채점 전");
   await rosterOneLine(page);
   await widths(page, "학생 [입시] 탭", "25_학생_입시탭");
-  await page.goto(`/#/${WS}/students/${S.F2}/admission`);
+  await page.goto(`/#/${WS}/students/${S.F2}/apply`);
   await expect(page.getByTestId("stu-adm-track").locator(".chip.bad", { hasText: "미지정" })).toBeVisible();
   sql(`update core.workspace_areas set ready = false where area = 'admission'`);
 });

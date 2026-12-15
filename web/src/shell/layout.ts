@@ -166,7 +166,30 @@ export const cf = (ctl: TemplateResult, label = ""): TemplateResult => html`<div
 
 /** 화면 머리 하나(docs/화면_기준.md 3-3): 1줄 경로(위 메뉴 › 화면 이름) · 2줄 제목(h1 하나) + 건수·상태 칩 + 오른쪽 끝에 저장 표시(save) · 주 단추 하나(primary, .btn.pri) ·
  *  보조 단추(actions, 사용법 포함) · 3줄 조건 줄(cond, 있을 때만) · 4줄 한 화면 안의 갈래 탭(있을 때만). 아직 만들지 않은 탭(off)은 그리지 않는다(1-6). */
-export interface Tab { key: string; label: string; href?: string; off?: boolean }
+export interface Tab {
+  key: string; label: string; href?: string; off?: boolean;
+  /** 같은 group 이 이어진 탭은 위 띠의 묶음처럼 한 상자(옅은 바탕·가는 테두리·맨 앞 작은 이름표) — 학생 한 명의 입시 넷(뼈대 확정 3절) */
+  group?: string;
+  /** 탭 이름 아래 작은 한 줄(예: 기록 없음 · 대상 아님) */
+  sub?: string;
+  /** 기록이 없어 흐리게(자리는 지키고 누를 수 있음) */
+  dim?: boolean;
+}
+/** 탭 줄: 같은 group 이 이어지면 한 상자로 묶는다 */
+function tabRow(tabs: Tab[], on: string | undefined): TemplateResult[] {
+  const a = (t: Tab) => html`<a role="tab" href=${t.href ?? "#"} class=${[t.key === on ? "on" : "", t.dim ? "dim" : ""].join(" ").trim()} aria-selected=${t.key === on}
+    data-tab=${t.key}>${t.label}${t.sub ? html`<small>${t.sub}</small>` : nothing}</a>`;
+  const out: TemplateResult[] = [];
+  for (let i = 0; i < tabs.length; i++) {
+    const g = tabs[i].group;
+    if (!g) { out.push(a(tabs[i])); continue; }
+    let n = i;
+    while (n < tabs.length && tabs[n].group === g) n++;
+    out.push(html`<span class="tgrp"><span class="tgl" aria-hidden="true">${g}</span>${tabs.slice(i, n).map(a)}</span>`);
+    i = n - 1;
+  }
+  return out;
+}
 export function head(o: { crumb?: string | TemplateResult; title: string | TemplateResult; chips?: TemplateResult; actions?: TemplateResult; primary?: TemplateResult;
   save?: TemplateResult | typeof nothing; cond?: TemplateResult; tabs?: Tab[]; tab?: string }): TemplateResult {
   const tabs = (o.tabs ?? []).filter((t) => !t.off);
@@ -174,6 +197,6 @@ export function head(o: { crumb?: string | TemplateResult; title: string | Templ
     ${fromNav("crumb", o.crumb)}
     <div class="hrow"><h1 class="title">${fromNav("title", o.title)}</h1>${o.chips ?? nothing}<div class="sp"></div>${o.save && o.save !== nothing ? html`<span class="hsave">${o.save}</span>` : nothing}${o.primary ?? nothing}${o.actions ?? nothing}</div>
     ${o.cond ?? nothing}
-    ${tabs.length ? html`<div class="tabs" role="tablist">${tabs.map((t) => html`<a role="tab" href=${t.href ?? "#"} class=${t.key === o.tab ? "on" : ""} aria-selected=${t.key === o.tab}>${t.label}</a>`)}</div>` : nothing}
+    ${tabs.length ? html`<div class="tabs" role="tablist">${tabRow(tabs, o.tab)}</div>` : nothing}
   </div>`;
 }
