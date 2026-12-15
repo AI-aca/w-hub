@@ -111,7 +111,7 @@ test("문항 입력 동시 수정 충돌 창(내 값으로 바꾸기 / 그대로
   await drawer.getByRole("button", { name: "되돌리기" }).first().click();
   await page.getByRole("dialog", { name: "되돌리기" }).getByRole("button", { name: "되돌리기" }).click();
   await expect(page.locator("#toasts")).toContainText("되돌렸습니다");
-  await drawer.getByRole("button", { name: "닫기" }).click();
+  await drawer.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("기울기 구하기");
 });
 
@@ -161,7 +161,7 @@ test("엑셀(CSV)로 올리기: 미리보기 → 적용(anaUpload) → [바뀐 �
   await drawer.getByRole("button", { name: "되돌리기" }).first().click();
   await page.getByRole("dialog", { name: "되돌리기" }).getByRole("button", { name: "되돌리기" }).click();
   await expect(page.locator("#toasts")).toContainText("되돌렸습니다");
-  await drawer.getByRole("button", { name: "닫기" }).click();
+  await drawer.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(main.locator(".head .chip")).toContainText("1문항");
 });
 

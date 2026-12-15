@@ -297,7 +297,7 @@ test("[바뀐 내역] 옆 창: 머리 보조 단추·거르기·옛 주소 …/l
   await page.locator("dialog[open]").last().getByRole("button", { name: "되돌리기", exact: true }).click();
   await expect(page.locator("#toasts")).toContainText("되돌렸습니다");
   await expect.poll(async () => (await call(request, S.owner, "mockGet", { id: S.e1 })).takers.find((x: J) => x.student_id === S.ids[7]).m[0]).toBe(t.m[0]);
-  await dr.getByRole("button", { name: "닫기" }).click();
+  await dr.getByRole("button", { name: "닫기", exact: true }).click();
   // 옛 주소는 열 때 …/input 으로 바뀜 → 닫은 뒤 조건 줄을 바꿔도 옆 창이 다시 열리지 않음
   await expect(page).toHaveURL(/\/input/);
   await page.getByLabel("학년", { exact: true }).selectOption("중1");
