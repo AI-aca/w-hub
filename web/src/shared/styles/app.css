@@ -754,6 +754,17 @@ table.g.st .stc{min-height:24px}
 .side .s2.tight .grp{font-size:var(--fs-s);font-weight:700;letter-spacing:.6px;color:var(--grp-ink);margin:var(--sp-3) calc(var(--sp-2) * -1) 0;padding:var(--sp-4) var(--sp-2) var(--sp-1);border-top:1px solid var(--brand-line);cursor:default;user-select:none}
 .side .s2.tight .sgrp:first-child>.grp{border-top:0;margin-top:0;padding-top:var(--sp-2)}
 .side .s1.mtop{border-bottom:1px solid var(--brand-line);background:var(--bg)}
+/* 왼쪽 위 칸의 메뉴 전체 고르기(실전특강 과정·학기, areas/class/cond.ts): 이름 + 고르기 칸 한 줄씩, 고르기 칸은 남은 폭 가득.
+   이름을 칸 위에 두면(입시 학년도) 1366×768 에서 실전특강 목록(화면 11개 + 설정)이 굴러야 다 보여 한 줄로 둔다.
+   왼쪽이 접히면 같은 칸이 조건 줄 맨 앞(.in-cond)에 가로로 놓인다 */
+.mt-pick{display:flex;flex-direction:column;gap:var(--sp-dense);width:100%}
+.side .mt-pick .cf{gap:var(--sp-2)}
+.side .mt-pick .cf-l{flex:none;min-width:28px;font-weight:600}
+.side .mt-pick .sel{flex:1 1 auto;min-width:0;width:auto;margin:0}
+.side .mt-pick .seg{flex:1 1 auto;min-width:0;flex-wrap:wrap}
+.mt-pick.in-cond{flex-direction:row;flex-wrap:wrap;align-items:center;width:auto}
+.mt-empty{margin:0}
+.mt-fail{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);color:var(--bad);font-size:var(--fs-s)}
 .side .snav .s3{border-top:1px solid var(--brand-line);background:var(--bg)}
 /* 조건 줄(docs/화면_기준.md 3-0, shell/layout.ts condBar): 머리 3줄째, 칸들이 한 줄로 놓이고 좁으면 줄이 바뀐다.
    휴대폰(600px 아래)은 고른 값 요약 한 줄 → 누르면 펼친다 */

@@ -66,6 +66,12 @@ function toggleMini(app: App): void {
   try { localStorage.setItem(MINI_KEY, mini ? "1" : "0"); } catch { /* 저장 불가 브라우저 */ }
   app.redraw();
 }
+/** 지금 왼쪽 목록이 접혀 있는지(아래 layout 의 folded 와 같은 셈). 접히면 왼쪽 위 칸(.s1)이 안 보이므로,
+ *  그 칸의 고르기(실전특강 과정·학기)를 화면 조건 줄 맨 앞으로 옮기는 데 쓴다 — 같은 고르기가 두 곳에 있지 않게 */
+export function sideFolded(): boolean {
+  if (!narrowMq?.matches) return mini;
+  return !narrowOpen || narrowOpen !== (location.hash || "#");
+}
 // 좁은 화면에서 펼친 왼쪽의 항목(a.item)을 고르면 저절로 닫는다(주소가 안 바뀌는 고르기도 본문을 가리지 않게). 넓은 화면은 그대로.
 function closeOnPick(app: App, ev: Event): void {
   if (!narrowMq?.matches || !narrowOpen) return;

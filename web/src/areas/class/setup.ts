@@ -16,8 +16,11 @@ import { classLogButton, conflictAsk, isCode, saveErr, saveOnce, saveView } from
 interface Usage { id: number; students: number; left: number; slots: number; sessions: number; curriculum: number; records: number; followups: number }
 const U = { course: 0, rows: [] as Usage[], ok: false };
 async function loadUsage(app: App): Promise<void> {
-  U.course = S.courseId;
-  try { U.rows = (await api<{ usage: Usage[] }>("classUsage", { course_id: S.courseId })).usage; U.ok = true; } catch (e) { U.rows = []; U.ok = false; toast(errMsg(e), "bad"); }
+  // 과정을 빨리 바꾸면 늦게 온 앞 과정의 쓰임 수는 버린다(앞 과정 숫자로 새 과정 반을 숨기거나 지우는 판단을 하지 않게)
+  const c = S.courseId;
+  U.course = c;
+  try { const rows = (await api<{ usage: Usage[] }>("classUsage", { course_id: c })).usage; if (U.course !== c) return; U.rows = rows; U.ok = true; }
+  catch (e) { if (U.course !== c) return; U.rows = []; U.ok = false; toast(errMsg(e), "bad"); }
   app.redraw();
 }
 const usageOf = (id: unknown) => U.rows.find((u) => u.id === id);
