@@ -8,10 +8,11 @@ import { type Extracted, extractExam, FIELD_LABEL, parseDelimited, type Sheet, t
 import { filePick } from "../../shared/ui/file_pick";
 import { errMsg, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { A, loadList, loadMarks, schoolOf } from "./state";
+import { A, keyStr, loadList, loadMarks, schoolOf } from "./state";
 import { applySheetRes, E, ensurePaper, openEditor, type PaperRow, type SheetQ } from "./editor";
 
-export const UP = { open: false, name: "", info: "", err: "", plan: null as Extracted | null };
+// key = 미리보기를 만든 시험(keyStr). 시험을 바꾸면 앞 시험의 미리보기는 버린다 — 앞 시험 문항이 새 시험에 저장되지 않게(#161 두 번째 확인 검수 중간 1 과 같은 꼴)
+export const UP = { open: false, name: "", info: "", err: "", plan: null as Extracted | null, key: "" };
 
 export async function readSheets(f: File): Promise<Sheet[]> {
   if (/\.xls$/i.test(f.name)) throw new Error("옛 엑셀(.xls)은 열 수 없습니다. 엑셀에서 .xlsx 또는 CSV 로 다시 저장해 올려 주세요.");
@@ -28,20 +29,22 @@ const reqNames = () => uploadRequired(E.layout, E.level).map((k) => FIELD_LABEL[
 async function pick(app: App, files: File[]): Promise<void> {
   const f = files[0];
   if (!f) return;
-  Object.assign(UP, { open: true, name: f.name, info: "읽는 중…", err: "", plan: null });
+  const key = keyStr();
+  Object.assign(UP, { open: true, name: f.name, info: "읽는 중…", err: "", plan: null, key });
   app.redraw();
   try {
     const r = extractExam(await readSheets(f), { layout: E.layout, level: E.level, schoolName: schoolOf()?.name ?? "", grade: A.grade, year: A.year, sem: A.sem, period: A.period });
     if (r.errors.length && !r.qs.length && !r.comment) { UP.err = `넣을 수 없습니다\n${r.errors.join("\n")}`; UP.info = ""; }
     else if (!r.qs.length && !r.comment && !r.author) { UP.err = `읽을 내용이 없습니다\n제목 줄에 ${reqNames().join(", ")} 열이 있는지, 지금 고른 시험의 행이 있는지 확인하세요.`; UP.info = ""; }
     else { UP.plan = r; UP.info = ""; }
+    if (UP.key !== key) return; // 읽는 사이 다른 파일·시험으로 바뀜
   } catch (e) { UP.err = errMsg(e); UP.info = ""; }
   app.redraw();
 }
 
 async function apply(app: App, force = false): Promise<void> {
   const p = UP.plan;
-  if (!p || E.busy) return;
+  if (!p || E.busy || UP.key !== keyStr()) return;
   E.busy = true; app.redraw();
   try {
     const id = await ensurePaper(app);
@@ -78,6 +81,7 @@ export function uploadButton(app: App, label: string, disabled: boolean): Templa
 
 /** 업로드 상자: 안내·미리보기·[다른 파일 고르기][닫기][적용] */
 export function uploadBox(app: App): TemplateResult | typeof nothing {
+  if (UP.open && UP.key && UP.key !== keyStr()) Object.assign(UP, { open: false, plan: null, info: "", err: "", key: "" });
   if (!UP.open) return nothing;
   const sc = schoolOf()?.name ?? "", p = UP.plan;
   return html`<div class="an-up" aria-label="엑셀로 올리기">

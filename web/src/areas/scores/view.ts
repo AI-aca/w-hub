@@ -10,6 +10,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { go, href, markQ, qChanged } from "../../shared/core/route";
 import { errMsg, openDialog, toast, ymd } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { App, View } from "../../shell/app";
 import { deniedMain, unknownScreen } from "../../shell/denied";
 import { can, wsName } from "../../shell/app";
@@ -56,6 +57,8 @@ export function mockView(app: App): View {
   M.org = wsName(app);
   if (qChanged("mock", app.route.q)) applyQ(app.route.q);
   if (!M.list && !M.err) { void loadList(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
+  // 시험 목록을 못 받았으면 '시험이 없습니다'로 보이지 않게 까닭과 [다시 시도](화면_기준 4-10)
+  if (M.err && !M.list?.length) return { main: html`${head({ title: "모의고사" })}<div class="content">${failHere(M.err, () => { M.err = ""; M.list = null; app.redraw(); })}</div>` };
   const list = M.list ?? [];
   const [idPart, want0] = app.route.parts;
   const id = Number(idPart) || 0;

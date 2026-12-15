@@ -375,6 +375,29 @@ a{color:inherit}
 @keyframes toast-in{from{opacity:0;transform:translateY(8px)}}
 @keyframes toast-again{50%{transform:scale(1.04)}}
 @keyframes toast-out{to{opacity:0;transform:translateY(4px)}}
+/* 서버를 기다리는 동안·실패(화면_기준 4-10, shared/ui/net.ts): 본문 위 한 자리. 띠는 0.2초 넘게 걸릴 때만, 실패 띠는 [다시 시도]·[닫기]까지 남음 */
+#net{position:fixed;top:var(--top-h,56px);left:0;z-index:var(--z-sticky);display:flex;flex-direction:column;pointer-events:none}
+#net>*{pointer-events:auto}
+/* 창이 열린 동안 #net 은 맨 위 창 안에 붙은 popover(맨 위 층 — dialog.ts raiseToasts, net.ts place 가 머리 줄 바로 아래·창 폭으로 잰다). 기본 popover 모양을 지운다 */
+#net[popover]{position:fixed;inset:auto;margin:0;padding:0;border:0;background:transparent;overflow:visible;color:inherit}
+/* 창 안: 머리 줄 아래를 #net 높이만큼 비워 띠가 오류 줄·본문·아래 단추 줄을 가리지 않게(--net-h 는 net.ts). 머리 줄 다음 것은 숨은 오류 줄일 수 있어 머리 줄 쪽에 둔다 */
+dialog>.dh{margin-bottom:var(--net-h,0px)}
+/* 읽기 프로그램용 알림 자리(net.ts say — 처음부터 있고 글만 바뀜). 눈에는 보이지 않음 */
+#net>.net-say{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none}
+.net-bar{height:3px;background:var(--brand-soft);overflow:hidden;position:absolute;inset:0 0 auto 0}
+.net-bar::after{content:"";display:block;height:100%;width:30%;background:var(--info);animation:net-run calc(var(--dur-slow) * 4) var(--ease-in) infinite}
+@keyframes net-run{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
+.net-band.net-here{border:1px solid var(--bad-line);border-radius:var(--r-m)}
+.net-long,.net-band,.net-conn{display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-4);font-size:var(--fs-m);font-weight:600;line-height:1.45;border-bottom:1px solid var(--line)}
+.net-long>span,.net-band>span,.net-conn>span{flex:1;min-width:0}
+.net-long{background:var(--info-soft);color:var(--info)}
+.net-band{background:var(--bad-soft);color:var(--bad);border-bottom-color:var(--bad-line)}
+.net-conn{background:var(--warn-soft);color:var(--warn);border-bottom-color:var(--warn-line);font-size:var(--fs-s);padding:var(--sp-1) var(--sp-4)}
+/* 주소를 바꿔 불러오는 동안: 앞 자료는 두되 옅게(지금 자료로 착각하지 않게), 빈 상태 글('없습니다'·'고르세요')은 가림 */
+main.main[data-net=load]>:not(.head):not(.sidebtn){opacity:.55;transition:opacity var(--dur-fast) var(--ease-out)}
+main.main[data-net=load] .empty{visibility:hidden}
+/* 누른 단추·링크·탭: 응답이 올 때까지 바쁜 모양(다시 눌리지 않음 — net.ts) */
+[aria-busy=true]:is(button,a,[role=tab],select){cursor:progress;opacity:.7}
 @media (max-width:767px){#toasts{left:var(--sp-4);right:var(--sp-4);bottom:var(--toast-bottom,var(--sp-4));width:auto;align-items:center;max-width:none}
   /* 화면 가득 창 안에서는 위에(아래 줄의 주 단추를 가리지 않게) */
   html.dlg-full #toasts{top:var(--toast-top,var(--sp-4));bottom:auto} /* 가득 창: 창 머리 줄(제목·✕) 바로 아래(--toast-top 은 dialog.ts 가 잰다) — 머리 줄·아래 단추 줄을 가리지 않게 */

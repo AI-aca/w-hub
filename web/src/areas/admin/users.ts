@@ -4,6 +4,7 @@ import { api, ApiError } from "../../shared/core/api";
 import type { AreaDef, Center, Role, Workspace } from "../../shared/core/types";
 import { ROLE_KO } from "../../shared/core/types";
 import { ask, dtcell, errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -15,17 +16,20 @@ interface User { email: string; name: string; is_owner: boolean; status: "approv
 interface Users { users: User[]; areas: AreaDef[]; workspaces: Workspace[]; centers: (Center & { active: boolean })[] }
 
 const STATUS_KO = { approved: "승인", pending: "승인 대기", blocked: "차단" } as const;
-const S = { users: null as Users | null, t: { sort: "status", desc: false } as TableState };
+// loading = 처음 읽는 중(그리기마다 다시 부르지 않게) · err = 처음 읽기 실패(받은 자료가 없을 때만 — 그 자리에 까닭 + [다시 시도], #161)
+const S = { users: null as Users | null, t: { sort: "status", desc: false } as TableState, loading: false, err: "" };
 
 /** 승인 대기 수(왼쪽 화면 목록 배지) */
 export const pendingCount = (): number | "" => S.users?.users.filter((u) => u.status === "pending").length || "";
 /** 처음 열 때만 목록을 받는다 */
-export const ensureUsers = (app: App): void => { if (!S.users) void loadUsers(app); };
+export const ensureUsers = (app: App): void => { if (!S.users && !S.loading && !S.err) void loadUsers(app); };
 
 /** 목록을 새로 받음. 받았으면 true(실패면 알림 뒤 false — 부른 쪽이 창을 닫을지 가른다, 검수 R-6) */
 const loadUsers = async (app: App): Promise<boolean> => {
   let ok = false;
-  try { S.users = await api<Users>("userList"); ok = true; } catch (e) { toast(errMsg(e), "bad"); }
+  S.loading = true;
+  try { S.users = await api<Users>("userList"); S.err = ""; ok = true; } catch (e) { if (S.users) toast(errMsg(e), "bad"); else S.err = errMsg(e); }
+  S.loading = false;
   app.redraw();
   return ok;
 };
@@ -47,7 +51,7 @@ export function usersMain(app: App): TemplateResult {
   return html`${head({ title: "계정·권한", primary: html`<button class="btn pri" @click=${() => editUser(app, null)}>+ 계정 추가</button>` })}
     <div class="content">
       <p class="note" style="margin-top:0">처음 로그인한 선생님은 '승인 대기'로 들어옵니다. 눌러서 승인하고, 쓸 영역(학생·모의고사·내신·실전특강…)과 권한 단계를 정하세요. 한 사람이 여러 영역을 가질 수 있습니다.</p>
-      <div class="card" style="overflow:auto">${d ? table(d.users, cols, S.t, { redraw: app.redraw, onRow: (u) => editUser(app, u) }) : html`<div class="loading">불러오는 중…</div>`}</div>
+      <div class="card" style="overflow:auto">${d ? table(d.users, cols, S.t, { redraw: app.redraw, onRow: (u) => editUser(app, u) }) : S.err ? failHere(S.err, () => { S.err = ""; app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`}</div>
     </div>`;
 }
 
