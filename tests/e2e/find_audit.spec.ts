@@ -15,7 +15,7 @@ const OUT = process.env.FIND_AUDIT_OUT ?? `${import.meta.dirname}/../../test-res
 const DEPTH = Number(process.env.FIND_AUDIT_DEPTH ?? 4);
 const WIDTHS = (process.env.FIND_AUDIT_WIDTHS ?? "1440,390").split(",").map(Number);
 const ONLY = (process.env.FIND_AUDIT_ONLY ?? "").split(",").filter(Boolean);
-interface Task { id: string; say: string; keys: string[]; ws: "A" | "B"; role: string; at: string; tab?: string; do?: string; doSel?: string; note?: string }
+interface Task { id: string; say: string; keys: string[]; ws: "A" | "B"; role: string; at: string; tab?: string; or?: { at: string; tab?: string }[]; do?: string; doSel?: string; note?: string }
 const TASKS = (JSON.parse(readFileSync(`${import.meta.dirname}/../../tools/find-audit/tasks.json`, "utf8")) as { tasks: Task[] }).tasks
   .filter((t) => !ONLY.length || ONLY.includes(t.id));
 
@@ -134,8 +134,9 @@ async function explore(page: Page, startHash: string): Promise<Graph> {
 const hit = (label: string, keys: string[]) => keys.some((k) => label.includes(k));
 interface Step { label: string; where: string; named: boolean; confuse: string[]; from?: string }
 function judge(g: Graph, t: Task): { found: boolean; clicks: number; steps: Step[]; goal: string; viaTab: boolean } {
-  const goalRe = new RegExp(t.at);
-  const isGoal = (k: string) => { const n = g.nodes.get(k)!; return goalRe.test(n.path) && (!t.tab || n.tab.includes(t.tab)); };
+  // 닿음 자리: at(+tab) 또는 or 의 하나(입시 새 뼈대 주소 #160 처럼 주소가 바뀌는 중인 일)
+  const goals = [{ at: t.at, tab: t.tab }, ...(t.or ?? [])].map((x) => ({ re: new RegExp(x.at), tab: x.tab }));
+  const isGoal = (k: string) => { const n = g.nodes.get(k)!; return goals.some((x) => x.re.test(n.path) && (!x.tab || n.tab.includes(x.tab))); };
   // 목표까지의 거리(거꾸로 BFS)
   const dist = new Map<string, number>();
   const rev = new Map<string, string[]>();
