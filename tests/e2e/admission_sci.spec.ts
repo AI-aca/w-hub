@@ -272,7 +272,7 @@ test("입학요강·기출(관리): 업로드(학교는 파일 이름에서) →
   await expect(page.getByRole("heading", { name: "입학요강·기출" })).toBeVisible();
   await expect(page.getByRole("tablist", { name: "자료 종류" }).getByRole("tab", { name: "입학요강" })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".content")).toContainText("파일이 없습니다.");
-  await expect(page.locator("aside.side select, aside.side input"), "학생 거르기와 상관없는 화면은 왼쪽에 거르기 칸 없음(PR #55 검수 알림) — 왼쪽은 화면 목록").toHaveCount(0);
+  await expect(page.locator("aside.side select:not(.mtop select), aside.side input:not(.mtop input)"), "학생 거르기와 상관없는 화면은 왼쪽에 거르기 칸 없음(PR #55 검수 알림) — 왼쪽은 화면 목록(위 칸의 입시 학년도는 네 메뉴 공통 자리, 항목 117)").toHaveCount(0);
   await page.route(`${WEB}/__fake_store/**`, (r: Route) => r.fulfill({ status: 200, body: "{}" }));
   let n = 0;
   await page.route(API, async (r: Route) => {
