@@ -6,7 +6,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { admHref } from "../../shared/core/route";
-import { ask, dt, errMsg, openDialog, toast, ymdhm } from "../../shared/ui/ui";
+import { ask, dt, errMsg, nw, openDialog, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -153,7 +153,7 @@ function history(app: App, it: Item, canEdit: boolean): TemplateResult {
     const sel = e.target as HTMLSelectElement, r = list.find((x) => String(x.id) === sel.value);
     sel.value = "";
     if (!r || !canEdit) { if (r) showOld(r); return; }
-    if (await ask("과거 버전으로 되돌리기", `${ymdhm(r.saved_at)} 에 저장한 글로 칸을 되돌리시겠습니까? 저장하지 않으면 지금 저장된 글이 그대로 남습니다.`, "되돌리기")) { E.texts[it.key] = r.content ?? ""; app.redraw(); }
+    if (await ask("과거 버전으로 되돌리기", html`${nw(ymdhm(r.saved_at))} 에 저장한 글로 칸을 되돌리시겠습니까? 저장하지 않으면 지금 저장된 글이 그대로 남습니다.`, "되돌리기")) { E.texts[it.key] = r.content ?? ""; app.redraw(); }
   }}><option value="">과거 버전 ${list.length}개</option>
     ${list.map((r, i) => html`<option value=${String(r.id)}>${ymdhm(r.saved_at)} · ${r.writer === "학생" ? "학생" : r.writer === "선생님" ? `선생님${r.by_name ? `(${r.by_name})` : ""}` : "옮겨 온 글"} 저장${i === 0 ? " (최신)" : ""}</option>`)}</select>`;
 }
