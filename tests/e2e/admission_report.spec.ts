@@ -7,6 +7,7 @@
 // 자료는 모두 지어낸 가상 자료. 실제 AI·저장소는 부르지 않는다. 입시 영역은 이 시험 DB 에서만 켠다.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { deflateSync } from "node:zlib";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
@@ -297,4 +298,163 @@ test("학생 화면의 진단 결과표 단추(관리자용은 관리만) · 목
   await expect(page.locator(".dg .dg-page").first()).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/report/${S.id2}/parent(\\?.*)?$`));
   await clean(page, "학생 화면 → 진단 결과표");
+});
+
+// 머리 로고(항목 117 총괄 결정 2 — 센터별 출력물 로고, 0029): 그 학생 센터 로고 → 작업공간 출력물 로고 → 글자 상자(성적표와 같은 차례).
+//   PDF 로 저장할 때 로고를 아직 받는 중이면 받기를 기다린 뒤 만든다(글자 상자로 저장되지 않게). 로고는 시험 안에서 만든 뜻 없는 PNG.
+function tinyPng(w: number, h: number, rgb: number[]): Buffer {
+  const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (b: Buffer) => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (t: string, d: Buffer) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const raw = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) raw.set(rgb, y * (w * 3 + 1) + 1 + x * 3);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+}
+test("머리 로고: 센터 로고 → 출력물 로고(공통) → 글자 상자 · PDF 는 로고 받기를 기다린 뒤 만든다", async ({ page }) => {
+  test.setTimeout(120_000);
+  const COMMON = tinyPng(60, 12, [40, 90, 160]), CENTER = tinyPng(52, 10, [200, 120, 30]);
+  const put = (center: string, b: Buffer) => sql(`insert into core.brand_assets (workspace_id, slot, center_id, mime, data, width, height)
+    values ('weiz', 'doc', ${center}, 'image/png', decode('${b.toString("base64")}', 'base64'), ${b.readUInt32BE(16)}, ${b.readUInt32BE(20)})`);
+  sql(`delete from core.brand_assets`);
+  await open(page, "rp-vw@test.kr", rep(S.id1, "parent"));
+  const head = page.locator(".dg .dg-page").first().locator(".dg-rh");
+  await expect(head.locator(".dg-mark")).toBeVisible();
+  await expect(head.locator("img")).toHaveCount(0);
+  await expect(head.locator(".dg-mark")).toHaveAttribute("aria-label", /\S/);
+  await shot(page, "로고_글자상자", false);
+  put("null", COMMON);
+  await page.reload();
+  await expect(head.locator("img.dg-logo")).toHaveAttribute("src", `data:image/png;base64,${COMMON.toString("base64")}`);
+  await expect(head.locator(".dg-mark")).toHaveCount(0);
+  put(String(S.song), CENTER);
+  await page.reload();
+  await expect(head.locator("img.dg-logo")).toHaveAttribute("src", `data:image/png;base64,${CENTER.toString("base64")}`);
+  await shot(page, "로고_센터", false);
+  // PDF: 기억한 로고를 지우고 brandGet 을 늦춘 채 다시 연다 → 받기 전에는 글자 상자 → [PDF로 저장]은 받기가 끝난 뒤에 파일을 만든다
+  const order: string[] = [];
+  await page.evaluate(() => localStorage.removeItem("whub_brand"));
+  await page.route(API, async (r) => {
+    if ((r.request().postData() ?? "").includes('"brandGet"')) { await new Promise((ok) => setTimeout(ok, 8000)); order.push("brand"); }
+    return r.continue();
+  });
+  await page.reload();
+  await expect(page.locator(".dg .dg-page").first()).toBeVisible({ timeout: 15_000 });
+  await expect(head.locator(".dg-mark"), "받기 전에는 글자 상자").toBeVisible();
+  expect(order, "아직 받는 중").toEqual([]);
+  await page.getByRole("button", { name: "PDF로 저장" }).click();
+  const dl = page.waitForEvent("download", { timeout: 60_000 });
+  order.push("click");
+  await page.getByRole("dialog").getByRole("button", { name: "PDF로 저장" }).click();
+  await dl;
+  order.push("download");
+  expect(order.indexOf("click"), JSON.stringify(order)).toBeLessThan(order.lastIndexOf("brand"));
+  expect(order.lastIndexOf("brand"), JSON.stringify(order)).toBeLessThan(order.indexOf("download"));
+  await expect(head.locator("img.dg-logo"), "받은 뒤 화면도 센터 로고").toHaveAttribute("src", `data:image/png;base64,${CENTER.toString("base64")}`);
+  await page.unroute(API);
+  sql(`delete from core.brand_assets`);
+});
+
+// #181 검수 1: [인쇄]도 로고 받기를 기다린 뒤 인쇄 창을 연다(인쇄 창의 'PDF로 저장'도 같은 길) — 인쇄되는 순간의 머리를 기록해 본다
+test("인쇄: 로고를 받는 중이면 받은 뒤 인쇄(인쇄 순간 머리 = 센터 로고, 글자 상자 아님)", async ({ page }) => {
+  test.setTimeout(90_000);
+  const CENTER = tinyPng(48, 10, [30, 150, 90]);
+  sql(`delete from core.brand_assets`);
+  sql(`insert into core.brand_assets (workspace_id, slot, center_id, mime, data, width, height)
+    values ('weiz', 'doc', ${S.song}, 'image/png', decode('${CENTER.toString("base64")}', 'base64'), 48, 10)`);
+  await open(page, "rp-vw@test.kr", rep(S.id1, "parent"));
+  await page.evaluate(() => localStorage.removeItem("whub_brand"));
+  const order: string[] = [];
+  await page.route(API, async (r) => {
+    if ((r.request().postData() ?? "").includes('"brandGet"')) { await new Promise((ok) => setTimeout(ok, 8000)); order.push("brand"); }
+    return r.continue();
+  });
+  await page.addInitScript(() => {
+    const w = window as unknown as J;
+    w.__printed = [];
+    window.print = () => { w.__printed.push(document.querySelector(".dg .dg-page .dg-rh img.dg-logo")?.getAttribute("src") ?? "글자 상자"); };
+  });
+  await page.reload();
+  const head = page.locator(".dg .dg-page").first().locator(".dg-rh");
+  await expect(head.locator(".dg-mark"), "받기 전에는 글자 상자").toBeVisible({ timeout: 15_000 });
+  expect(order, "아직 받는 중").toEqual([]);
+  await page.getByRole("button", { name: "인쇄", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "인쇄" }).click();
+  order.push("click");
+  await expect.poll(() => page.evaluate(() => (window as unknown as J).__printed), { timeout: 30_000 }).toEqual([`data:image/png;base64,${CENTER.toString("base64")}`]);
+  expect(order.indexOf("click"), JSON.stringify(order)).toBeLessThan(order.lastIndexOf("brand"));
+  await page.unroute(API);
+  sql(`delete from core.brand_assets`);
+});
+
+// #181 총괄 확인: 로고가 없는 작업공간의 PDF 그림에도 머리 글자 상자(.dg-mark — 색 상자 + CSS ::before 의 W)가 들어간다.
+//   PDF 첫 쪽 JPEG 를 브라우저에서 풀어 머리 오른쪽 위에서 강조색 상자를 찾고, 그 상자 안에 밝은 글자 점(W)이 있는지 본다.
+test("PDF 그림: 로고가 없으면 머리 글자 상자(색 상자 + W)가 그림에 들어감", async ({ page }) => {
+  test.setTimeout(90_000);
+  sql(`delete from core.brand_assets`);
+  await open(page, "rp-vw@test.kr", rep(S.id1, "parent"));
+  await page.evaluate(() => localStorage.removeItem("whub_brand"));
+  await page.reload();
+  await expect(page.locator(".dg .dg-page").first().locator(".dg-rh .dg-mark")).toBeVisible();
+  const accent = await page.locator(".dg-rh .dg-mark").first().evaluate((e) => getComputedStyle(e).backgroundColor);
+  await page.getByRole("button", { name: "PDF로 저장" }).click();
+  const dl = page.waitForEvent("download", { timeout: 60_000 });
+  await page.getByRole("dialog").getByRole("button", { name: "PDF로 저장" }).click();
+  const buf = readFileSync(await (await dl).path());
+  const s = buf.indexOf(Buffer.from([0xff, 0xd8, 0xff])), e = buf.indexOf(Buffer.from("endstream"), s);
+  expect(s, "PDF 안 JPEG").toBeGreaterThan(0);
+  const jpg = buf.subarray(s, e).toString("base64");
+  const m = await page.evaluate(async ([b64, accCss]) => {
+    const [r0, g0, b0] = (accCss.match(/\d+/g) ?? []).map(Number);
+    const bmp = await createImageBitmap(await (await fetch(`data:image/jpeg;base64,${b64}`)).blob());
+    const c = document.createElement("canvas"); c.width = bmp.width; c.height = bmp.height;
+    const x = c.getContext("2d")!; x.drawImage(bmp, 0, 0);
+    const X0 = Math.floor(bmp.width * 0.75), H = Math.floor(bmp.height * 0.12);
+    const d = x.getImageData(X0, 0, bmp.width - X0, H).data, W = bmp.width - X0;
+    // 강조색이 세로로 이어지는(25점 넘게) 세로줄만 본다(밑줄·띠는 세로로 짧다 — W 가 지나는 줄도 위·아래 토막이 남음) → 가장 오른쪽 묶음 = 글자 상자
+    const acc = (i: number, y: number) => { const k = (y * W + i) * 4; return Math.abs(d[k] - r0) < 40 && Math.abs(d[k + 1] - g0) < 40 && Math.abs(d[k + 2] - b0) < 40; };
+    const col: { i: number; y0: number; y1: number }[] = [];
+    for (let i = 0; i < W; i++) {
+      let best = 0, bs = 0, run = 0, rs = 0;
+      for (let y = 0; y < H; y++) { if (acc(i, y)) { if (!run) rs = y; run++; if (run > best) { best = run; bs = rs; } } else run = 0; }
+      if (best >= 25) col.push({ i, y0: bs, y1: bs + best - 1 });
+    }
+    let k0 = col.length - 1;
+    while (k0 > 0 && col[k0 - 1].i >= col[k0].i - 2) k0--;
+    const grp = col.slice(k0), n = grp.length;
+    const minX = grp[0]?.i ?? 0, maxX = grp[n - 1]?.i ?? -1, minY = Math.min(...grp.map((g) => g.y0)), maxY = Math.max(...grp.map((g) => g.y1));
+    // 밝은 점은 상자 안쪽 가운데 60% 에서만 센다(둥근 모서리·가장자리 번짐은 빼고 W 글자만)
+    const ix = Math.round((maxX - minX) * 0.2), iy = Math.round((maxY - minY) * 0.2);
+    let light = 0;
+    for (let y = minY + iy; y <= maxY - iy; y++) for (let i = minX + ix; i <= maxX - ix; i++) { const k = (y * W + i) * 4; if (d[k] > 200 && d[k + 1] > 200 && d[k + 2] > 200) light++; }
+    return { n, w: maxX - minX + 1, h: maxY - minY + 1, light, scale: bmp.width / 726 };
+  }, [jpg, accent] as const);
+  console.log("[PDF 글자 상자]", JSON.stringify(m));
+  expect(m.n, `강조색 상자(세로줄 수) ${JSON.stringify(m)}`).toBeGreaterThan(60);
+  expect(m.h, `상자 높이 ${JSON.stringify(m)}`).toBeGreaterThan(60);
+  expect(Math.abs(m.w - m.h), `상자는 정사각형 ${JSON.stringify(m)}`).toBeLessThan(m.w * 0.2);
+  expect(m.light, `상자 안쪽 밝은 글자(W) 점 ${JSON.stringify(m)}`).toBeGreaterThan(200); // W 를 뺀 그림으로 재 보니 0, 있으면 1078(항목 117 #181)
+});
+
+// #181 검수 5: 지난 센터(운영 중이 아님)의 학생 — 결과표에 센터 이름(서버가 줌)과 그 센터 로고. 시험이 끝나면 센터를 되돌린다
+test("지난 센터 학생: 결과표에 센터 이름과 그 센터 로고", async ({ page }) => {
+  test.setTimeout(90_000);
+  const CENTER = tinyPng(44, 9, [120, 40, 160]);
+  sql(`delete from core.brand_assets`);
+  sql(`insert into core.brand_assets (workspace_id, slot, center_id, mime, data, width, height)
+    values ('weiz', 'doc', ${S.song}, 'image/png', decode('${CENTER.toString("base64")}', 'base64'), 44, 9)`);
+  sql(`update org.centers set active = false where id = ${S.song}`);
+  try {
+    const res = page.waitForResponse((r) => r.url().includes("/api") && (r.request().postData() ?? "").includes('"admReport"'));
+    await open(page, "rp-ad@test.kr", rep(S.id1, "parent"));
+    const name = (await (await res).json()).student.center as string;
+    expect(name, "서버가 센터 이름을 줌").toMatch(/\S/);
+    const pg = page.locator(".dg .dg-page").first();
+    await expect(pg.locator(".dg-rh img.dg-logo")).toHaveAttribute("src", `data:image/png;base64,${CENTER.toString("base64")}`);
+    await expect(pg.locator(".dg-rh img.dg-logo")).toHaveAttribute("alt", new RegExp(`${name}$`));
+    await expect(pg).toContainText(name);
+  } finally {
+    sql(`update org.centers set active = true where id = ${S.song}`);
+    sql(`delete from core.brand_assets`);
+  }
 });

@@ -567,3 +567,56 @@ test("로고 크기 상한: 아주 넓은 것(40:1)·아주 높은 것(1:40)·�
     }
   }
 });
+
+// #181 검수 7·1: 성적표 머리 = 그 학생 센터 로고(없으면 공통) · 고른 학생 인쇄(공용 printPapers)도 로고 받기를 기다린 뒤 그린다
+test("센터 로고: 성적표 머리는 그 학생의 센터 로고 · 고른 학생 인쇄도 로고를 받은 뒤 그림", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const centers = ((await call(request, S.owner, "me")).centers as J[]).filter((c) => c.workspace_id === "weiz");
+  const byC = new Map(centers.map((c, i) => [c.id as number, fakeLogo(500 + i * 10, 100)]));
+  const common = fakeLogo(640, 128);
+  await call(request, S.owner, "brandSave", { slot: "doc", data: common });
+  for (const [id, b] of byC) await call(request, S.owner, "brandSave", { slot: "doc", center: id, data: b });
+  try {
+    await prepare(page);
+    await page.goto("/");
+    await loginAs(page, "owner@test.kr", "원장");
+    await page.goto(`/#/weiz/mock/${S.e1}/report`);
+    const rows = page.locator(".mk-rp-list tbody tr");
+    await expect(rows).toHaveCount(24);
+    const want = async (i: number) => { const t = await rows.nth(i).innerText(); const c = centers.find((x) => t.includes(x.name)); expect(c, `줄 ${i} 센터`).toBeTruthy(); return byC.get(c.id)!; };
+    for (const i of [0, 12]) { // 앞 12명과 다음 8명은 센터가 다름(준비)
+      const w = await want(i);
+      await rows.nth(i).locator("button.pv-open").click();
+      await expect(page.locator("dialog.pv .mrp .hd img").first()).toHaveAttribute("src", `data:image/png;base64,${w}`);
+      await page.locator("dialog.pv").getByRole("button", { name: "닫기", exact: true }).click();
+      await expect(page.locator("dialog.pv")).toHaveCount(0);
+    }
+    expect(await want(0)).not.toBe(await want(12));
+    // 고른 학생 인쇄: 기억한 로고를 지우고 brandGet 을 늦춘 채 다시 연다 → 받기 전에 [고른 학생 인쇄] → 인쇄 순간 머리 = 그 학생 센터 로고
+    const w0 = await want(0);
+    await page.evaluate(() => localStorage.removeItem("whub_brand"));
+    const order: string[] = [];
+    await page.route(API, async (r) => {
+      if ((r.request().postData() ?? "").includes('"brandGet"')) { await new Promise((ok) => setTimeout(ok, 8000)); order.push("brand"); }
+      return r.continue();
+    });
+    await page.addInitScript(() => {
+      const w = window as unknown as J;
+      w.__printed = [];
+      window.print = () => { w.__printed.push(document.querySelector("#paper-print .mrp .hd img")?.getAttribute("src") ?? "글자 상자"); };
+    });
+    await page.reload();
+    await expect(rows).toHaveCount(24, { timeout: 15_000 });
+    expect(order, "아직 받는 중").toEqual([]);
+    await rows.nth(0).locator("input[type=checkbox]").check();
+    await page.getByRole("button", { name: "고른 학생 인쇄 (1명)" }).click();
+    order.push("click");
+    await expect.poll(() => page.evaluate(() => (window as unknown as J).__printed), { timeout: 30_000 }).toEqual([`data:image/png;base64,${w0}`]);
+    expect(order.indexOf("click"), JSON.stringify(order)).toBeLessThan(order.lastIndexOf("brand"));
+    await page.evaluate(() => { if (document.getElementById("paper-print")) dispatchEvent(new Event("afterprint")); });
+    await page.unroute(API);
+  } finally {
+    for (const id of byC.keys()) await call(request, S.owner, "brandClear", { slot: "doc", center: id });
+    await call(request, S.owner, "brandClear", { slot: "doc" });
+  }
+});

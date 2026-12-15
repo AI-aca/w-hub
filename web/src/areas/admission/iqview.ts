@@ -41,7 +41,7 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
     tabs: essayTabs(app, sid, tid), tab: "interview", save: annotSave(),
     // 주 단추 하나 = (관리) [만들기/다시 만들기] · 보조 = [인쇄·PDF] · (관리) [전체 초기화](삭제 단추)
     primary: makeBtn(app, k),
-    actions: html`${s ? html`<button class="btn" @click=${() => printAs(iqFileName(setKo(k), label(d.student), sch(d.student.school_name)))}>인쇄·PDF</button>` : nothing}${resetBtn(app, k)}`,
+    actions: html`${s ? html`<button class="btn" @click=${() => void printAs(iqFileName(setKo(k), label(d.student), sch(d.student.school_name)))}>인쇄·PDF</button>` : nothing}${resetBtn(app, k)}`,
   })}<div class="content">
     <div class="ps-top noprint">
       <div class="seg" role="tablist" aria-label="예상질문 종류">${(["ps", "record"] as const).map((x) => html`<button role="tab" aria-selected=${k === x ? "true" : "false"} class=${k === x ? "on" : ""}
