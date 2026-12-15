@@ -17,7 +17,7 @@ const todayKST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 
 
 export async function sessionsOf(tx: Tx, termId: number): Promise<Session[]> {
   return await tx`select id::int as id, on_date::text as on_date, start_t, week_label, mock from class.sessions
-                  where term_id = ${termId} and kind = 'class'` as unknown as Session[];
+                  where term_id = ${termId} and kind = 'class' order by on_date, start_t, id` as unknown as Session[]; // 시간표와 같은 순서(순서 없는 읽기로 시험이 흔들림)
 }
 /** 그 학기에 반·과목을 맡은 강사(시간표 상세 칸) */
 export async function assignOf(tx: Tx, termId: number) {
@@ -92,7 +92,8 @@ export async function alertsCalc(tx: Tx, t: { id: number; course_id: number }, p
   const subjects = pre ? pre.subjects : await tx`select id::int as id, name, category from class.subjects where course_id = ${t.course_id}`;
   const sessions = pre ? pre.sessions : await sessionsOf(tx, t.id);
   const cells = await tx`select c.session_id::int as session_id, c.class_id::int as class_id, c.subject_id::int as subject_id, c.staff_id
-                         from class.session_cells c join class.sessions s on s.id = c.session_id where s.term_id = ${t.id} and s.kind = 'class'`;
+                         from class.session_cells c join class.sessions s on s.id = c.session_id where s.term_id = ${t.id} and s.kind = 'class'
+                         order by c.session_id, c.class_id, c.subject_id, c.staff_id`; // 늘 같은 순서(순서 없는 읽기로 같은 학기 두 번 계산이 줄 순서만 달라 시험이 흔들림)
   const students = await tx`select e.student_id, s.name, e.class_id::int as class_id from class.enrollments e join people.students s on s.id = e.student_id
                             where e.course_id = ${t.course_id} and e.status = 'active'`;
   const records = pre ? pre.records : await tx`select r.session_id::int as session_id, r.class_id::int as class_id, r.student_id, r.att, r.hw, r.nt, r.test::float as test,
