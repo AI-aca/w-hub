@@ -282,12 +282,12 @@ test("끈 학생의 자소서·면접 주소 = 안내와 [학생 화면으로]�
   await page.goto(`/#/weiz/students/${S.MN}`);
   await expect(page.locator(".loading")).toHaveCount(0);
   const card = page.getByLabel("학생 구분");
-  await card.getByRole("checkbox", { name: `${Y + 2}학년도 입시 관리(자소서·면접·합불·학생 링크)` }).uncheck();
+  await card.getByRole("checkbox", { name: `입시 ${Y + 2}학년도 입시 관리(자소서·면접·합불·학생 링크)` }).uncheck();
   const dg = page.getByRole("dialog", { name: "입시 관리 끄기" });
   await expect(dg).toContainText("이 학생의 학생 링크는 가장 늦은 입시 학년도 줄을 따릅니다 — 이 줄을 끄면 앞 해가 켜져 있어도 링크가 닫힙니다.");
   await shot(page, "14_끄기_가장늦은줄");
   await dg.getByRole("button", { name: "취소" }).click();
-  await card.getByRole("checkbox", { name: `${Y + 1}학년도 입시 관리(자소서·면접·합불·학생 링크)` }).uncheck();
+  await card.getByRole("checkbox", { name: `입시 ${Y + 1}학년도 입시 관리(자소서·면접·합불·학생 링크)` }).uncheck();
   await expect(dg).toContainText("이 줄을 꺼도 닫히지 않습니다");
   await expect(dg).not.toContainText("앞 해가 켜져 있어도");
   await dg.getByRole("button", { name: "취소" }).click();
@@ -299,6 +299,6 @@ test("끈 학생의 자소서·면접 주소 = 안내와 [학생 화면으로]�
   await card.getByRole("combobox", { name: "입시 구분" }).selectOption("record");
   await shot(page, "15_한명등록_구분");
   await card.getByRole("button", { name: "입시 등록", exact: true }).click();
-  await expect(card).toContainText(`${Y + 1}학년도 입시`);
-  await expect(card.getByRole("checkbox", { name: `${Y + 1}학년도 입시 관리(자소서·면접·합불·학생 링크)` })).not.toBeChecked();
+  await expect(card).toContainText(`입시 ${Y + 1}학년도`);
+  await expect(card.getByRole("checkbox", { name: `입시 ${Y + 1}학년도 입시 관리(자소서·면접·합불·학생 링크)` })).not.toBeChecked();
 });
