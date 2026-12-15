@@ -59,21 +59,18 @@ export function blockUndecided(ctx: EssayCtx, what: UndecidedBlock, who: Who = "
 }
 /** 작업공간 B 학생의 지원학교 칸 → 글 꼬리표(빈 값 = '지원학교 미정'). 작업공간 A는 그대로 */
 export const effTarget = (ws: string, target: string): string => (ws === FOREIGN_WS && (!target.trim() || target.trim() === UNASSIGNED) ? UNASSIGNED : target);
-/** 첨삭 대기 시각 규칙(항목 117 뼈대 5, 총괄 결정 1): s = 학생 쪽 마지막 저장 · t = 선생님 쪽 마지막 저장. 선생님 저장이 없거나 학생 것보다 앞이면 대기.
- *  자소서('자소서 · 첨삭 대기')·면접('면접 · 답 확인 대기') 둘 다 이 한 함수 — 홈(core/home.ts)과 목록 칩이 같이 쓴다 */
-export const reviewWaiting = (s: string | Date | null | undefined, t: string | Date | null | undefined): boolean =>
-  !t || (!!s && new Date(t).getTime() < new Date(s).getTime());
-/** 자소서 첨삭 대기 시각(등록 줄마다, 한 쿼리): s = 학생 글 마지막 저장(essays.writer 학생 · 옛 자료의 빈 값) ·
- *  t = 선생님 마지막 손(선생님 글 저장 essays.writer 선생님 · 피드백 essay_feedback.updated_at · 첨삭 annotations.updated_at — 첨삭은 선생님만 단다) */
-export async function essayReviewTimes(tx: Tx, tids: number[]): Promise<Map<number, { s: string | null; t: string | null }>> {
-  if (!tids.length) return new Map();
-  const rows = await tx`select x.id::int as track_id,
-      (select max(e.saved_at) from admission.essays e where e.track_id = x.id and e.writer <> '선생님') as s,
-      greatest((select max(e.saved_at) from admission.essays e where e.track_id = x.id and e.writer = '선생님'),
-               (select max(f.updated_at) from admission.essay_feedback f where f.track_id = x.id),
-               (select max(a.updated_at) from admission.annotations a where a.track_id = x.id)) as t
-    from unnest(${tids}::bigint[]) as x(id)`;
-  return new Map(rows.map((r) => [r.track_id as number, { s: r.s ? new Date(r.s).toISOString() : null, t: r.t ? new Date(r.t).toISOString() : null }]));
+/** 자소서 첨삭 대기(항목 117 뼈대 5, 총괄 결정 1 · #179 검수 중간 1): 글(학교 꼬리표 school_name)마다 학생 쪽 마지막 저장(essays.writer 학생 · 옛 자료의 빈 값) 뒤에
+ *  그 글에 남긴 선생님 손(선생님 글 저장 · 피드백 essay_feedback · 첨삭 annotations — 첨삭은 선생님만 단다)이 없으면 그 글은 대기. 한 글이라도 대기면 그 등록 줄은 대기.
+ *  시각 비교는 SQL 안에서(마이크로초까지). 목록(admEssayList review_wait)과 홈('자소서 · 첨삭 대기', core/home.ts)이 같이 쓴다 — 돌려주는 것 = 대기인 등록 줄 번호 */
+export async function essayReviewWait(tx: Tx, tids: number[]): Promise<Set<number>> {
+  if (!tids.length) return new Set();
+  const rows = await tx`with e as (select track_id, school_name, max(saved_at) filter (where writer <> '선생님') as s, max(saved_at) filter (where writer = '선생님') as t
+          from admission.essays where track_id = any(${tids}::bigint[]) group by 1, 2),
+        f as (select track_id, school_name, max(updated_at) as t from admission.essay_feedback where track_id = any(${tids}::bigint[]) group by 1, 2),
+        n as (select track_id, school_name, max(updated_at) as t from admission.annotations where track_id = any(${tids}::bigint[]) group by 1, 2)
+    select distinct e.track_id::int as track_id from e left join f using (track_id, school_name) left join n using (track_id, school_name)
+    where e.s is not null and coalesce(greatest(e.t, f.t, n.t) >= e.s, false) = false`;
+  return new Set(rows.map((r) => r.track_id as number));
 }
 /** 자소서 목록(admEssayList)의 학교들: 작업공간 A 과학고 지원학교 → 영재학교 지원학교(같은 이름은 한 번) · B 지원학교(미정이면 꼬리표). status = 학교마다의 상태.
  *  목록과 첫 화면('자소서 · 첨삭 대기', core/home.ts)이 같이 쓴다 — 학생 한 값은 overallStatus(schools 의 상태, sciStatus) */

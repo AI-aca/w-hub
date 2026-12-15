@@ -7,7 +7,7 @@ import { defineAction } from "../../lib/registry.ts";
 import type { Tx } from "../../lib/db.ts";
 import { fail, str } from "../../lib/util.ts";
 import { AREA, centerIds, onlyStudent, trackOfWs } from "../../lib/admission_scope.ts";
-import { blockUndecided, reviewWaiting } from "../../lib/admission_essaysave.ts";
+import { blockUndecided } from "../../lib/admission_essaysave.ts";
 import { aiReady, missingPrompts, promptsOf } from "../../lib/admission_ai.ts";
 import { basisOf, IQ_JOB, iqBases, type IqQuestion, iqJob, iqReady, iqRows, type IqStart, kindOf, questionTitle, resetIq, runIq, startIq } from "../../lib/admission_interview.ts";
 import { STEP_LIMIT_MIN } from "../../lib/admission_job.ts";
@@ -15,32 +15,21 @@ import { ctxOf } from "./essay.ts";
 import annots, { iqAnnots } from "./iq_annots.ts";
 import { mustManage } from "../../lib/admission_work.ts";
 
-/** 목록의 [예상질문] 칸 원자료(admIqList)와 첫 화면 '면접 · 답 확인 대기'(core/home.ts)이 같이 쓴다 — 등록 줄마다 sets·answered·running·answer_at·annot_at·review_wait. 한 번의 쿼리 */
-export async function iqListRows(tx: Tx, ws: string, ids: number[] | null, withDone: boolean, only: string | null) {
-  const track = trackOfWs(ws);
-  const rows = await tx`select t.id::int as track_id,
-      (select json_object_agg(i.kind || case when i.basis = '' then '' else '_' || i.basis end, json_build_object('count', jsonb_array_length(i.questions_json), 'at', i.created_at))
-         from admission.interviews i where i.track_id = t.id) as sets,
-      (select json_object_agg(a.k, a.n) from (select x.kind || case when x.basis = '' then '' else '_' || x.basis end as k, count(*)::int as n
-         from admission.interview_answers x where x.track_id = t.id and trim(x.answer) <> ''
-         and x.question_title in (select left('📝 Q' || coalesce(nullif(q->>'qNum', ''), '?') || '. [' || coalesce(nullif(q->>'mainCategory', ''), '대분류 없음') || ' - '
-           || coalesce(nullif(q->>'subCategory', ''), '중분류 없음') || '] ' || coalesce(nullif(q->>'subTitle', ''), '소제목 없음'), 1000) from admission.interviews i, jsonb_array_elements(i.questions_json) q
-           where i.track_id = t.id and i.kind = x.kind and i.basis = x.basis)
-         group by 1) a) as answered,
-      (select max(x.updated_at) from admission.interview_answers x where x.track_id = t.id and trim(x.answer) <> ''
-         and x.question_title in (select left('📝 Q' || coalesce(nullif(q->>'qNum', ''), '?') || '. [' || coalesce(nullif(q->>'mainCategory', ''), '대분류 없음') || ' - '
-           || coalesce(nullif(q->>'subCategory', ''), '중분류 없음') || '] ' || coalesce(nullif(q->>'subTitle', ''), '소제목 없음'), 1000) from admission.interviews i, jsonb_array_elements(i.questions_json) q
-           where i.track_id = t.id and i.kind = x.kind and i.basis = x.basis)) as answer_at,
-      (select max(n.updated_at) from admission.interview_annotations n where n.track_id = t.id) as annot_at,
-      (select json_agg(j.kind || case when coalesce(j.target->>'basis', '') = '' then '' else '_' || (j.target->>'basis') end) from core.jobs j
-         where j.workspace_id = ${ws} and j.area = ${AREA} and j.kind in ('iq_ps', 'iq_record')
-         and j.target->>'track_id' = t.id::text and j.status in ('queued', 'running')
-         and coalesce(j.heartbeat_at, j.started_at, j.created_at) >= now() - make_interval(mins => ${STEP_LIMIT_MIN})) as running
-    from people.student_tracks t join people.students s on s.id = t.student_id
-    where s.workspace_id = ${ws} and t.track = ${track} and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
-      and (${withDone} or (t.status = 'active' and s.status = 'active')) and (${only === null} or s.id = ${only}::uuid)`;
-  // 답 확인 대기(항목 117 결정 1): 답이 있고(answered) 학생 마지막 답(answer_at) 뒤에 선생님 첨삭 저장(annot_at)이 없음 — 홈 할 일과 같은 reviewWaiting
-  return rows.map((r) => Object.assign(r, { review_wait: Object.values((r.answered ?? {}) as Record<string, number>).some((n) => (n ?? 0) > 0) && reviewWaiting(r.answer_at, r.annot_at) }));
+/** 면접 답 확인 대기(항목 117 뼈대 5, 총괄 결정 1 · #179 검수 중간 1·2): 묶음(kind·basis)마다 학생의 마지막 답(지금 질문에 달린, 빈 답 빼고) 뒤에
+ *  그 묶음에 남긴 선생님 첨삭(interview_annotations)이 없으면 그 묶음은 대기. 한 묶음이라도 대기면 그 등록 줄은 대기. 시각 비교는 SQL 안에서.
+ *  질문 펼치기는 한 번(등록 줄마다 두 번 펼치지 않음). 목록(admIqList review_wait)과 홈('면접 · 답 확인 대기', core/home.ts)이 같이 쓴다 — 돌려주는 것 = 대기인 등록 줄 번호 */
+export async function iqReviewWait(tx: Tx, tids: number[]): Promise<Set<number>> {
+  if (!tids.length) return new Set();
+  // 등록 줄 거르기는 unnest 와 잇기(큰 번호 목록을 줄마다 any 로 견주지 않음) · 답은 지금 질문 제목으로 (등록 줄·종류·기준·제목) 열쇠를 바로 찾는다
+  const rows = await tx`with q as (select i.track_id, i.kind, i.basis, left('📝 Q' || coalesce(nullif(q->>'qNum', ''), '?') || '. [' || coalesce(nullif(q->>'mainCategory', ''), '대분류 없음') || ' - '
+           || coalesce(nullif(q->>'subCategory', ''), '중분류 없음') || '] ' || coalesce(nullif(q->>'subTitle', ''), '소제목 없음'), 1000) as title
+          from unnest(${tids}::bigint[]) t(id) join admission.interviews i on i.track_id = t.id cross join jsonb_array_elements(i.questions_json) q),
+        a as (select q.track_id, q.kind, q.basis, max(x.updated_at) as at
+          from q join admission.interview_answers x on x.track_id = q.track_id and x.kind = q.kind and x.basis = q.basis and x.question_title = q.title
+          where trim(x.answer) <> '' group by 1, 2, 3),
+        n as (select x.track_id, x.kind, x.basis, max(x.updated_at) as at from unnest(${tids}::bigint[]) t(id) join admission.interview_annotations x on x.track_id = t.id group by 1, 2, 3)
+    select distinct a.track_id::int as track_id from a left join n using (track_id, kind, basis) where n.at is null or n.at < a.at`;
+  return new Set(rows.map((r) => r.track_id as number));
 }
 
 export default [
@@ -51,9 +40,26 @@ export default [
     //   답한 질문 수 = 지금 질문에 달린 답만(탭과 같은 수 — 다시 만든 뒤 남은 옛 답은 세지 않음). 제목 글은 lib 의 questionTitle 과 같은 모양(시험이 대조)
     name: "admIqList", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body: b, access }) => {
+      const track = trackOfWs(ws);
       const ids = centerIds(access!), withDone = b.include_done === true, only = onlyStudent(b);
-      const rows = await iqListRows(tx, ws, ids, withDone, only);
-      return { ok: true, rows };
+      const rows = await tx`select t.id::int as track_id,
+          (select json_object_agg(i.kind || case when i.basis = '' then '' else '_' || i.basis end, json_build_object('count', jsonb_array_length(i.questions_json), 'at', i.created_at))
+             from admission.interviews i where i.track_id = t.id) as sets,
+          (select json_object_agg(a.k, a.n) from (select x.kind || case when x.basis = '' then '' else '_' || x.basis end as k, count(*)::int as n
+             from admission.interview_answers x where x.track_id = t.id and trim(x.answer) <> ''
+             and x.question_title in (select left('📝 Q' || coalesce(nullif(q->>'qNum', ''), '?') || '. [' || coalesce(nullif(q->>'mainCategory', ''), '대분류 없음') || ' - '
+               || coalesce(nullif(q->>'subCategory', ''), '중분류 없음') || '] ' || coalesce(nullif(q->>'subTitle', ''), '소제목 없음'), 1000) from admission.interviews i, jsonb_array_elements(i.questions_json) q
+               where i.track_id = t.id and i.kind = x.kind and i.basis = x.basis)
+             group by 1) a) as answered,
+          (select json_agg(j.kind || case when coalesce(j.target->>'basis', '') = '' then '' else '_' || (j.target->>'basis') end) from core.jobs j
+             where j.workspace_id = ${ws} and j.area = ${AREA} and j.kind in ('iq_ps', 'iq_record')
+             and j.target->>'track_id' = t.id::text and j.status in ('queued', 'running')
+             and coalesce(j.heartbeat_at, j.started_at, j.created_at) >= now() - make_interval(mins => ${STEP_LIMIT_MIN})) as running
+        from people.student_tracks t join people.students s on s.id = t.student_id
+        where s.workspace_id = ${ws} and t.track = ${track} and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
+          and (${withDone} or (t.status = 'active' and s.status = 'active')) and (${only === null} or s.id = ${only}::uuid)`;
+      const wait = await iqReviewWait(tx, rows.map((r) => r.track_id as number)); // 답 확인 대기 — 홈 할 일과 같은 함수
+      return { ok: true, rows: rows.map((r) => ({ ...r, review_wait: wait.has(r.track_id as number) })) };
     },
   }),
 

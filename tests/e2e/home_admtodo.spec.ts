@@ -90,11 +90,13 @@ test("할 일이 있을 때: 작업공간 A 자소서 · 면접 — 홈 수 = �
   // B: 자소서 최종제출 하나(바) · 지원학교 있고 합불 빈 학생 하나(사)
   sql(`insert into admission.profiles (track_id, essay_status) values (${tr("가상할일바")}, '최종제출')`);
   sql(`insert into admission.targets (track_id, school_name) values (${tr("가상할일사")}, '가상외고')`);
+  // 최종제출 학생의 학생 글(대기 = 글마다 학생 저장 뒤 선생님 손 없음 — 글이 없으면 대기 아님, #179 검수 중간 1). 꼬리표 = 그 학생의 지원학교(없으면 A 는 빈 값 · B 는 '지원학교 미정')
+  sql(`insert into admission.essays (track_id, school_name, question_label, content, writer) values (${tr("가상할일가")}, '가상과고', '가상 문항', '가상 학생 글', '학생'), (${tr("가상할일나")}, '', '가상 문항', '가상 학생 글', '학생'), (${tr("가상할일바")}, '지원학교 미정', '통합문항', '가상 학생 글', '학생')`);
   await prepare(page);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
-  // 첨삭·답 확인 기록이 아직 없으므로 최종제출·답 있음 학생이 모두 대기(시각 규칙은 서버 시험 home_test 가 자세히 본다)
+  // 첨삭·답 확인 기록이 아직 없으므로 최종제출(학생 글 있음)·답 있음 학생이 모두 대기(시각 규칙은 서버 시험 home_test 가 자세히 본다)
   for (const [name, n, path, who] of [["자소서 · 첨삭 대기", 2, "essay", "가상할일가"], ["면접 · 답 확인 대기", 1, "interview", "가상할일라"]] as [string, number, string, string][]) {
     await page.goto("/#/weiz/home");
     await expect(todo(page, name)).toContainText(`${n}건`);
