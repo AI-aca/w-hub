@@ -2,11 +2,18 @@
 //   api() 가 요청마다 begin() → done()/fail() 을 부른다. 화면 코드는 따로 부르지 않아도 된다.
 //   · 누른 단추(링크·탭)는 응답이 올 때까지 바쁜 모양(aria-busy)이고 다시 눌리지 않는다.
 //   · 0.2초 넘게 걸리면 본문 위에 불러오는 띠. 주소를 바꾼 때(메뉴·탭·조건)는 앞 자료를 옅게 하고 '없습니다' 같은 빈 상태 글을 가린다.
-//   · 8초 넘으면 '오래 걸리고 있습니다' + [그만두기] [다시 시도].
-//   · 누른 사람이 기다리던 요청이 실패했는데 화면이 아무것도 알리지 않았으면 실패 띠 + [다시 시도](같은 주소를 다시 불러옴).
+//   · 8초 넘으면 읽기(길잡이)는 '오래 걸리고 있습니다' + [그만두기] [다시 시도].
+//     누름(저장일 수 있음)에는 [그만두기]를 주지 않는다 — 끊어도 서버는 이미 저장했을 수 있어 화면과 서버가 어긋난다(#161 검수 낮음 1).
+//     '오래 걸리고 있습니다. 저장이 끝나는 대로 알립니다'만 보이고, 끝나면 알림. 끝내 실패하면 실패 띠에 '저장됐는지 확인하려면 [다시 불러오기]'.
+//   · 누른 사람이 기다리던 요청이 실패했는데 화면이 아무것도 알리지 않았으면 실패 띠. 읽기는 [다시 시도](같은 주소를 다시 불러옴),
+//     누름은 [닫기]만(새로 고침은 저장을 다시 하지 않고 쓰던 칸만 잃는다 — 낮음 2). 저장됐는지 모르는 실패(시간 넘김·연결 끊김·8초 넘김)는 화면이 알렸어도 띠를 띄운다.
 //   · 주기 확인(every 안에서 부른 요청)은 띠를 켜지 않고, 세 번 잇달아 실패할 때만 '연결이 끊겼습니다' 한 줄.
+//   · 창이 열려 있으면 이 자리(#net)가 맨 위 창 안, 머리 줄(제목·✕) 바로 아래에 붙는다 — 알림 상자와 같은 길(dialog.ts raiseToasts, 중간 1).
+//   · 화면 읽기 프로그램: 8초 안내·연결 끊김은 처음부터 있는 빈 알림 자리(role=status)의 글만 바꿔 읽힌다(낮음 4). 실패 띠는 role=alert.
+//   · 본문 자리는 로그인한 화면(main.main)과 학생 링크 화면(main.stu-main) 둘(낮음 3).
 import { html, type TemplateResult } from "lit-html";
-import { after, inLoop } from "./ui";
+import { floatWithDialogs, topDialog } from "./dialog";
+import { after, inLoop, toast } from "./ui";
 
 /** 화면 안 그 자리의 실패 표시(목록·표·탭이 자료를 못 받았을 때) — 무엇이 안 됐는지 + 까닭 한 줄 + [다시 시도](그 자리만 다시 부름). 실패 띠와 같은 모양.
  *  old = 앞 자료를 그대로 보이는 중(그 위에 놓을 때) */
@@ -24,7 +31,8 @@ const CHAIN_MS = 60;
 const BG_FAILS = 3;
 
 type Kind = "nav" | "press" | "quiet";
-interface Req { el: Element | null; kind: Kind; abort: () => void }
+/** long = 8초 안내가 떠 있는 동안 기다린 요청(누름이면 '저장됐는지 모름'으로 본다) */
+interface Req { el: Element | null; kind: Kind; abort: () => void; long?: boolean }
 let armed: { el: Element | null; kind: Kind; at: number } | null = null;
 const live = new Set<Req>();
 /** 바쁜 요소 → 기다리는 요청 수. stop = 다시 누름을 막는 요소(쓰기 단추 등, kind press). 길잡이(링크·탭·조건 칸·◀ ▶)는 바쁜 모양만 — 빨리 두 번 넘기기를 막지 않는다 */
@@ -74,6 +82,7 @@ function release(r: Req | null): void {
 }
 function idle(): void {
   cancelShow?.(); cancelShow = null; cancelLong?.(); cancelLong = null;
+  if (ui.long) say("");
   ui.bar?.remove(); ui.bar = null; ui.long?.remove(); ui.long = null;
   const m = mainEl();
   m?.removeAttribute("aria-busy"); m?.removeAttribute("data-net");
@@ -81,42 +90,64 @@ function idle(): void {
 }
 
 export function done(r: Req | null): void {
-  if (r === null) { if (bgFails) { bgFails = 0; ui.conn?.remove(); ui.conn = null; place(); } return; }
+  if (r === null) { if (bgFails) { bgFails = 0; ui.conn?.remove(); ui.conn = null; say(""); place(); } return; }
   release(r);
+  // 8초 안내('저장이 끝나는 대로 알립니다')를 본 누름이 끝났으면 알린다
+  if (r.kind === "press" && r.long && ![...live].some((x) => x.kind === "press" && x.long)) toast("기다리던 저장이 끝났습니다.", "ok");
 }
 
-/** 실패: 화면이 스스로 알렸는지(실패 알림·본문·창 안 오류 줄에 그 글이 보이는지) 잠깐 뒤 보고, 아무것도 없으면 실패 띠 */
-export function fail(r: Req | null, msg: string, cancelled: boolean): void {
+/** 실패: 화면이 스스로 알렸는지(실패 알림·본문·창 안 오류 줄에 그 글이 보이는지) 잠깐 뒤 보고, 아무것도 없으면 실패 띠.
+ *  code = api.ts 의 오류 종류(cancel 그만두기 · timeout 60초 · network 연결 · 그 밖 서버 답). 누름이 저장됐는지 모르게 끝났으면 화면이 알렸어도 띠([다시 불러오기]) */
+export function fail(r: Req | null, msg: string, code = ""): void {
   if (r === null) {
     if (++bgFails === BG_FAILS) showConn();
     return;
   }
   release(r);
-  if (cancelled || r.kind === "quiet") return;
+  if (code === "cancel" || r.kind === "quiet") return;
   const hash = location.hash, kind = r.kind;
-  after(300, () => { if (location.hash === hash && !shownSomewhere(msg)) showBand(msg, kind); });
+  const unsure = kind === "press" && (!!r.long || code === "timeout" || code === "network");
+  after(300, () => { if (location.hash === hash && (unsure || !shownSomewhere(msg))) showBand(msg, kind, unsure); });
 }
 function shownSomewhere(msg: string): boolean {
   const key = msg.slice(0, 24);
-  for (const el of document.querySelectorAll<HTMLElement>("#toasts .toast.bad, main.main, dialog[open]")) if (el.innerText.includes(key)) return true;
+  for (const el of document.querySelectorAll<HTMLElement>("#toasts .toast.bad, main, dialog[open]")) if (el.innerText.includes(key)) return true;
   return false;
 }
 
 // ── 그리기(본문 위 고정 자리 하나: 불러오는 띠 · 오래 걸림 · 실패 띠 · 연결 끊김) ──
-const ui: { box: HTMLElement | null; bar: HTMLElement | null; long: HTMLElement | null; band: HTMLElement | null; conn: HTMLElement | null } = { box: null, bar: null, long: null, band: null, conn: null };
-const mainEl = () => document.querySelector<HTMLElement>("main.main");
+const ui: { box: HTMLElement | null; say: HTMLElement | null; bar: HTMLElement | null; long: HTMLElement | null; band: HTMLElement | null; conn: HTMLElement | null } = { box: null, say: null, bar: null, long: null, band: null, conn: null };
+/** 본문: 로그인한 화면 main.main · 학생 링크 화면 main.stu-main */
+const mainEl = () => document.querySelector<HTMLElement>("main.main, main.stu-main");
 function box(): HTMLElement {
   if (ui.box?.isConnected) return ui.box;
   const b = document.createElement("div");
   b.id = "net";
+  // 읽기 프로그램용 알림 자리: 처음부터 비어 있게 두고 글만 바꾼다(새로 넣은 live 영역은 읽히지 않는 프로그램이 많다)
+  const s = document.createElement("div");
+  s.className = "net-say"; s.setAttribute("role", "status"); s.setAttribute("aria-live", "polite");
+  b.appendChild(s); ui.say = s;
   document.body.appendChild(b);
-  return (ui.box = b);
+  ui.box = b;
+  floatWithDialogs(b, place); // 창이 열리고 닫힐 때 맨 위 창 안 ↔ 본문으로 옮겨 붙음(알림 상자와 같은 길)
+  return b;
 }
-/** 자리: 본문(main)의 왼쪽 끝·폭에 맞춘다. 띠가 본문 머리를 가리지 않게 본문을 그 높이만큼 내린다 */
+function say(text: string): void { if (ui.say) ui.say.textContent = text; }
+/** 자리: 창이 열려 있으면 그 창의 머리 줄(제목·✕) 바로 아래·창 폭, 창 안 내용은 그 높이만큼 내린다(--net-h).
+ *  아니면 본문(main)의 왼쪽 끝·폭(위 띠가 없는 학생 링크 화면은 맨 위), 띠가 본문 머리를 가리지 않게 본문을 그 높이만큼 내린다 */
 function place(): void {
   const m = mainEl(), b = ui.box;
   if (!b) return;
   const shown = !!(ui.band || ui.long || ui.conn);
+  const d = topDialog();
+  if (d && b.parentElement === d) {
+    const r = d.getBoundingClientRect(), head = d.querySelector(":scope > .dh");
+    b.style.top = `${Math.round(head ? head.getBoundingClientRect().bottom : r.top)}px`;
+    b.style.left = `${r.left}px`; b.style.width = `${r.width}px`;
+    d.style.setProperty("--net-h", shown ? `${b.offsetHeight}px` : "0px");
+    return;
+  }
+  b.style.top = document.querySelector("header.top") ? "" : "0px";
   if (m) {
     const r = m.getBoundingClientRect();
     b.style.left = `${r.left}px`; b.style.width = `${r.width}px`;
@@ -131,7 +162,7 @@ function btn(label: string, fn: () => void): HTMLButtonElement {
 }
 function line(cls: string, role: string, text: string, ...btns: HTMLButtonElement[]): HTMLElement {
   const d = document.createElement("div");
-  d.className = cls; d.setAttribute("role", role);
+  d.className = cls; if (role) d.setAttribute("role", role);
   const s = document.createElement("span"); s.textContent = text; d.appendChild(s);
   for (const x of btns) d.appendChild(x);
   return d;
@@ -153,27 +184,37 @@ function showBar(): void {
 function showLong(): void {
   cancelLong = null;
   if (!live.size || ui.long) return;
-  ui.long = line("net-long", "status", "오래 걸리고 있습니다. 서버 응답을 기다리는 중입니다.",
-    btn("그만두기", () => { for (const r of [...live]) r.abort(); }),
-    btn("다시 시도", () => location.reload()));
+  for (const r of live) r.long = true;
+  // 누름(저장일 수 있음)이 섞여 있으면 그만두기를 주지 않는다 — 끊어도 서버에는 저장됐을 수 있다
+  const saving = [...live].some((r) => r.kind === "press");
+  const text = saving ? "오래 걸리고 있습니다. 저장이 끝나는 대로 알립니다." : "오래 걸리고 있습니다. 서버 응답을 기다리는 중입니다.";
+  ui.long = saving ? line("net-long", "", text)
+    : line("net-long", "", text,
+      btn("그만두기", () => { for (const r of [...live]) r.abort(); }),
+      btn("다시 시도", () => location.reload()));
   box().appendChild(ui.long);
+  say(text);
   place();
 }
-function showBand(msg: string, kind: Kind): void {
+function showBand(msg: string, kind: Kind, unsure = false): void {
   ui.band?.remove();
   const m = mainEl();
   const old = !!m && !m.querySelector(".loading") && m.innerText.trim().length > 40;
-  const what = kind === "nav" ? (old ? "새로 불러오지 못했습니다(지금 보이는 것은 앞 자료입니다)" : "불러오지 못했습니다") : "서버가 처리하지 못했습니다";
-  ui.band = line("net-band", "alert", `${what}: ${msg}`,
-    btn("다시 시도", () => location.reload()),
-    btn("닫기", () => { ui.band?.remove(); ui.band = null; place(); }));
+  const close = btn("닫기", () => { ui.band?.remove(); ui.band = null; place(); });
+  ui.band = kind === "nav"
+    ? line("net-band", "alert", `${old ? "새로 불러오지 못했습니다(지금 보이는 것은 앞 자료입니다)" : "불러오지 못했습니다"}: ${msg}`, btn("다시 시도", () => location.reload()), close)
+    : unsure
+      ? line("net-band", "alert", `저장됐는지 알 수 없습니다: ${msg} 저장됐는지 확인하려면 [다시 불러오기]를 누르세요.`, btn("다시 불러오기", () => location.reload()), close)
+      : line("net-band", "alert", `서버가 처리하지 못했습니다: ${msg}`, close);
   box().appendChild(ui.band);
   place();
 }
 function showConn(): void {
   if (ui.conn) return;
-  ui.conn = line("net-conn", "status", "서버와 연결이 끊겼습니다. 저절로 다시 확인하고 있습니다.");
+  const text = "서버와 연결이 끊겼습니다. 저절로 다시 확인하고 있습니다.";
+  ui.conn = line("net-conn", "", text);
   box().appendChild(ui.conn);
+  say(text);
   place();
 }
 

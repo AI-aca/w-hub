@@ -348,6 +348,12 @@ a{color:inherit}
 /* 서버를 기다리는 동안·실패(화면_기준 4-8, shared/ui/net.ts): 본문 위 한 자리. 띠는 0.2초 넘게 걸릴 때만, 실패 띠는 [다시 시도]·[닫기]까지 남음 */
 #net{position:fixed;top:var(--top-h,56px);left:0;z-index:var(--z-sticky);display:flex;flex-direction:column;pointer-events:none}
 #net>*{pointer-events:auto}
+/* 창이 열린 동안 #net 은 맨 위 창 안에 붙은 popover(맨 위 층 — dialog.ts raiseToasts, net.ts place 가 머리 줄 바로 아래·창 폭으로 잰다). 기본 popover 모양을 지운다 */
+#net[popover]{position:fixed;inset:auto;margin:0;padding:0;border:0;background:transparent;overflow:visible;color:inherit}
+/* 창 안: 머리 줄 다음 것을 #net 높이만큼 내려 띠가 오류 줄·본문 첫 줄을 가리지 않게(--net-h 는 net.ts) */
+dialog>.dh+*{margin-top:var(--net-h,0px)}
+/* 읽기 프로그램용 알림 자리(net.ts say — 처음부터 있고 글만 바뀜). 눈에는 보이지 않음 */
+#net>.net-say{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;pointer-events:none}
 .net-bar{height:3px;background:var(--brand-soft);overflow:hidden;position:absolute;inset:0 0 auto 0}
 .net-bar::after{content:"";display:block;height:100%;width:30%;background:var(--info);animation:net-run calc(var(--dur-slow) * 4) var(--ease-in) infinite}
 @keyframes net-run{from{transform:translateX(-100%)}to{transform:translateX(340%)}}

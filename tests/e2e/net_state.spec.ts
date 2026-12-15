@@ -4,29 +4,33 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API } from "./urls";
-import { type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
+import { call, type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { shooter } from "./daily_kit";
 
 test.describe.configure({ mode: "serial" });
 const shot = shooter("net_state");
 let N: J = {};
+let OWN = "";
 
 test.beforeAll(async ({ request }) => {
   test.setTimeout(240_000);
   resetDb();
   const { owner, me } = await seedBase(request);
   N = await seedNormal(request, owner, me);
+  OWN = owner;
 });
 
 /** 서버 동작별 손: 늦춤(ms)·한 번 실패(500)·부른 횟수 */
-interface Hand { delay: Record<string, number>; failOnce: Set<string>; count: Record<string, number>; last: Record<string, string>; instant: boolean }
+/** failAll = 늘 500(주기 확인 끊김) · 늦춤이 있으면 늦춘 뒤 실패(8초 안내 뒤 실패) */
+interface Hand { delay: Record<string, number>; failOnce: Set<string>; failAll: Set<string>; count: Record<string, number>; last: Record<string, string>; instant: boolean }
 async function hands(page: Page): Promise<Hand> {
-  const h: Hand = { delay: {}, failOnce: new Set(), count: {}, last: {}, instant: false };
+  const h: Hand = { delay: {}, failOnce: new Set(), failAll: new Set(), count: {}, last: {}, instant: false };
   await page.route(API, async (r: Route) => {
     let a = "";
     try { a = String((JSON.parse(r.request().postData() ?? "{}") as J).action ?? ""); } catch { /* 글이 아님 */ }
     h.count[a] = (h.count[a] ?? 0) + 1;
-    if (h.failOnce.delete(a)) { await r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "가상 서버 오류(시험)" }) }); return; }
+    if (h.failOnce.has(a) && h.delay[a]) await new Promise((ok) => setTimeout(ok, h.delay[a]));
+    if (h.failOnce.delete(a) || h.failAll.has(a)) { await r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "가상 서버 오류(시험)" }) }); return; }
     // 바로 답하기: 앞서 받은 같은 동작의 응답을 곧바로(서버 속도와 상관없이 '0.2초 안'을 만든다)
     if (h.instant && h.last[a]) { await r.fulfill({ status: 200, contentType: "application/json", body: h.last[a] }); return; }
     const ms = h.delay[a];
@@ -111,14 +115,14 @@ for (const w of [1440, 390]) {
       // 실패: 그 화면을 새로 열 때 한 번 500 → 그 자리에 까닭 + [다시 시도] → 누르면 다시 부르고 안내가 사라짐
       h.failOnce.add(s.action);
       await page.reload();
-      const alert = page.locator("[role=alert]").filter({ hasText: "가상 서버 오류" }).first();
+      const alert = page.locator("main .net-here").filter({ hasText: "가상 서버 오류" }).first();
       await expect(alert, `${s.key}: 실패 안내`).toBeVisible({ timeout: 10_000 });
       await expect(page.locator("main .loading:visible"), `${s.key}: 실패한 뒤 끝없는 불러오는 중`).toHaveCount(0);
       await shot(page, `${s.key}_fail_${w}`);
       const before = h.count[s.action] ?? 0;
       await alert.getByRole("button", { name: "다시 시도" }).click();
       await expect.poll(() => h.count[s.action] ?? 0, { message: `${s.key}: [다시 시도]가 다시 부름` }).toBeGreaterThan(before);
-      await expect(page.locator("[role=alert]").filter({ hasText: "가상 서버 오류" })).toHaveCount(0, { timeout: 10_000 });
+      await expect(page.locator("main .net-here").filter({ hasText: "가상 서버 오류" })).toHaveCount(0, { timeout: 10_000 });
     }
   });
 }
@@ -148,4 +152,147 @@ test("같은 읽기가 겹치면 서버에는 한 번", async ({ page }) => {
   await go(page, `#/${N.wsA}/students`);
   await expect(page.locator("main table tbody tr").first()).toBeVisible({ timeout: 10_000 });
   expect((h.count.studentList ?? 0) - before).toBe(1);
+});
+
+// ── #161 검수 고침: 8초 안내(읽기·누름) · 창이 열린 동안 · 연결 끊김 · 실패 뒤 바쁜 단추 · 다른 내용 두 저장 · 학생 링크 화면 ──
+const say = (page: Page) => page.locator("#net .net-say");
+
+test("8초 넘는 읽기: '오래 걸리고 있습니다' + [그만두기] → 그 자리에 '그만두었습니다' · 읽기 프로그램 자리에 글", async ({ page }) => {
+  test.setTimeout(60_000);
+  const h = await open(page);
+  await go(page, `#/${N.wsA}/home`);
+  await expect(page.locator("main .head")).toBeVisible();
+  h.delay.studentList = 14_000;
+  await page.locator("header nav a").filter({ hasText: /^학생$/ }).click();
+  const long = page.locator("#net .net-long");
+  await expect(long).toContainText("서버 응답을 기다리는 중", { timeout: 10_000 });
+  await expect(say(page)).toContainText("오래 걸리고 있습니다");
+  await shot(page, "long_read_1440");
+  await long.getByRole("button", { name: "그만두기" }).click();
+  await expect(page.locator("main .net-here")).toContainText("그만두었습니다", { timeout: 5000 });
+  await expect(long).toHaveCount(0);
+  await expect(say(page)).toHaveText("");
+});
+
+test("8초 넘는 누름(저장): [그만두기] 없이 '저장이 끝나는 대로 알립니다' → 끝나면 알림", async ({ page }) => {
+  test.setTimeout(60_000);
+  const h = await open(page);
+  await go(page, `#/${N.wsA}/class/${N.term}/rules`);
+  const save = page.locator("main").getByRole("button", { name: "저장", exact: true }).first();
+  await expect(save).toBeVisible();
+  h.delay.rulesSave = 11_000;
+  await save.click();
+  const long = page.locator("#net .net-long");
+  await expect(long).toContainText("저장이 끝나는 대로 알립니다", { timeout: 10_000 });
+  await expect(long.getByRole("button")).toHaveCount(0);
+  await expect(page.locator("#toasts .toast").filter({ hasText: "기다리던 저장이 끝났습니다" })).toBeVisible({ timeout: 10_000 });
+  await expect(long).toHaveCount(0);
+  expect(h.count.rulesSave).toBe(1);
+});
+
+for (const w of [1440, 390]) {
+  test(`창이 열린 동안(${w}): 띠·8초 안내·실패 띠가 맨 위 창 안 머리 줄 아래에 보이고 눌림 · 머리 줄 ✕ 안 가림`, async ({ page }) => {
+    test.setTimeout(90_000);
+    const h = await open(page);
+    await page.setViewportSize({ width: w, height: w === 390 ? 844 : 900 });
+    await go(page, `#/${N.wsB}/daily/month`);
+    const btnLog = page.locator("main").getByRole("button", { name: "바뀐 내역", exact: true });
+    await expect(btnLog).toBeVisible({ timeout: 15_000 });
+    // 바뀐 내역 읽기를 9초 늦춘 뒤 실패: 8초 안내(누름이라 저장 모양) → 저장됐는지 모르는 실패 띠 [다시 불러오기]·[닫기]
+    h.delay.dailyLog = 9000; h.failOnce.add("dailyLog");
+    await btnLog.click();
+    const dlg = page.locator("dialog[open]").last();
+    await expect(dlg.locator("#net .net-bar")).toBeAttached({ timeout: 3000 });
+    const long = dlg.locator("#net .net-long");
+    await expect(long).toBeVisible({ timeout: 10_000 });
+    // 안내 가운데 점에서 맨 위에 있는 것이 안내 자신(창 판 아래에 깔리지 않음) · ✕ 가운데 점은 ✕
+    const hit = async (sel: string) => page.evaluate((s) => {
+      const e = document.querySelector(s)!; const r = e.getBoundingClientRect();
+      const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !!at && (e === at || e.contains(at));
+    }, sel);
+    expect(await hit("dialog[open] #net .net-long"), "8초 안내가 창 안에서 맨 위").toBe(true);
+    const x = await page.evaluate(() => { const d = [...document.querySelectorAll("dialog[open]")].pop()!; const b = d.querySelector(":scope > .dh button"); return b ? true : false; });
+    if (x) expect(await hit("dialog[open] > .dh button"), "머리 줄 ✕ 를 가리지 않음").toBe(true);
+    await shot(page, `dialog_long_${w}`);
+    const band = dlg.locator("#net .net-band");
+    await expect(band).toContainText("저장됐는지 알 수 없습니다", { timeout: 10_000 });
+    await expect(band.getByRole("button", { name: "다시 불러오기" })).toBeVisible();
+    expect(await hit("dialog[open] #net .net-band"), "실패 띠가 창 안에서 맨 위").toBe(true);
+    await shot(page, `dialog_band_${w}`);
+    await band.getByRole("button", { name: "닫기" }).click(); // force 없이 — 실제로 눌림
+    await expect(band).toHaveCount(0);
+    // 창을 닫으면 자리가 본문으로 돌아감
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await expect(page.locator("body > #net")).toHaveCount(1);
+  });
+}
+
+test("주기 확인만 세 번 실패 → '연결이 끊겼습니다' 한 줄 → 돌아오면 사라짐", async ({ page }) => {
+  test.setTimeout(90_000);
+  const h = await open(page);
+  await go(page, `#/${N.wsA}/mock/${N.mock}/trend`);
+  await expect(page.locator("main .head")).toBeVisible();
+  h.failAll.add("mockRev");
+  const conn = page.locator("#net .net-conn");
+  await expect(conn).toBeVisible({ timeout: 30_000 });
+  await expect(say(page)).toContainText("연결이 끊겼습니다");
+  expect(await page.locator("#net .net-band").count(), "주기 확인 실패는 실패 띠를 켜지 않음").toBe(0);
+  h.failAll.delete("mockRev");
+  await expect(conn).toHaveCount(0, { timeout: 15_000 });
+});
+
+test("누름이 실패하면 바쁜 모양이 풀리고 다시 누르면 다시 나감 · 실패 띠에 [다시 시도](새로 고침)는 없음", async ({ page }) => {
+  const h = await open(page);
+  await go(page, `#/${N.wsA}/class/${N.term}/rules`);
+  const save = page.locator("main").getByRole("button", { name: "저장", exact: true }).first();
+  await expect(save).toBeVisible();
+  h.failOnce.add("rulesSave");
+  await save.click();
+  await expect(page.locator("#toasts .toast.bad").filter({ hasText: "가상 서버 오류" })).toBeVisible({ timeout: 10_000 });
+  await expect(save).not.toHaveAttribute("aria-busy", "true");
+  await expect(page.locator("#net").getByRole("button", { name: "다시 시도" })).toHaveCount(0);
+  await save.click();
+  await expect.poll(() => h.count.rulesSave ?? 0).toBe(2);
+});
+
+test("내용이 다른 두 저장(칸 둘)은 합치지 않고 따로 나감", async ({ page }) => {
+  const h = await open(page);
+  await go(page, `#/${N.wsA}/mock/${N.mock}/input`);
+  const cells = page.locator("main table tbody input:not([type=checkbox])");
+  await expect(cells.nth(1)).toBeVisible({ timeout: 15_000 });
+  h.delay.mockCell = 1500;
+  const bodies: string[] = [];
+  page.on("request", (r) => { if (r.url() === API && r.method() === "POST" && /"action":"mockCell"/.test(r.postData() ?? "")) bodies.push(r.postData() ?? ""); });
+  await cells.nth(0).fill("31"); await cells.nth(0).press("Tab");
+  await cells.nth(1).fill("32"); await cells.nth(1).press("Tab");
+  await expect.poll(() => h.count.mockCell ?? 0, { timeout: 10_000 }).toBe(2);
+  expect(new Set(bodies).size).toBe(2);
+});
+
+test("학생 링크 화면(로그인 없음): 불러오는 띠가 맨 위에 본문 폭으로 · 그 화면이 알린 실패에는 띠를 겹치지 않음", async ({ page, request }) => {
+  let rows: J[] = [];
+  for (const y of [undefined, ...[0, 1, 2, 3].map((d) => new Date().getFullYear() + d)]) {
+    rows = (await call(request, OWN, "admList", y ? { school_year: y } : {}, N.wsA)).rows as J[];
+    if (rows.length) break;
+  }
+  expect(rows.length, "가상 입시 학생").toBeGreaterThan(0);
+  const link = (await call(request, OWN, "admLink", { track_id: rows[0].track_id }, N.wsA)).token as string;
+  const h = await hands(page);
+  await prepare(page);
+  h.delay.stuHome = 1500;
+  await page.goto(`/?student=${encodeURIComponent(link)}`);
+  const bar = page.locator("#net .net-bar");
+  await expect(bar).toBeVisible({ timeout: 3000 });
+  const [bb, mb] = await Promise.all([bar.boundingBox(), page.locator("main.stu-main").boundingBox()]);
+  expect(bb && bb.width > 0 && bb.y < 10, `띠 자리 ${JSON.stringify(bb)}`).toBe(true);
+  if (mb && bb) expect(Math.abs(bb.width - mb.width)).toBeLessThan(2);
+  await expect(bar).toHaveCount(0, { timeout: 10_000 });
+  delete h.delay.stuHome;
+  h.failOnce.add("stuHome");
+  await page.reload();
+  await expect(page.locator("main.stu-main")).toContainText("가상 서버 오류", { timeout: 10_000 });
+  await page.waitForTimeout(800);
+  await expect(page.locator("#net .net-band")).toHaveCount(0);
 });
