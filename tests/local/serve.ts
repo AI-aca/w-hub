@@ -2,10 +2,11 @@
 // 포트는 E2E_API_PORT · E2E_SIGN_PORT · E2E_JWKS_PORT 로 바꿀 수 있다(같은 PC 에서 다른 시험과 겹치지 않게. tests/e2e/urls.ts 와 같은 값).
 const API_PORT = Number(Deno.env.get("E2E_API_PORT") ?? 8000), SIGN_PORT = Number(Deno.env.get("E2E_SIGN_PORT") ?? 8099), JWKS_PORT = Number(Deno.env.get("E2E_JWKS_PORT") ?? 8098);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "../server/fake_google.ts";
+import { outside, outsideMsg } from "./db_local.mjs";
 
-// 시험 DB 주소가 이 PC 밖이면 아무 데도 붙지 않고 3 으로 끝낸다(규칙은 sql.mjs --check 한 곳 — 받은 환경 변수 그대로 넘겨 본다)
-const guard = await new Deno.Command("node", { args: ["sql.mjs", "--check"], cwd: new URL(".", import.meta.url), stdout: "inherit", stderr: "inherit" }).output();
-if (!guard.success) Deno.exit(3);
+// 시험 DB 주소가 이 PC 밖이면 아무 데도 붙지 않고 3 으로 끝낸다(규칙은 db_local.mjs 한 곳. 서버 함수의 연결도 pg_guard.ts 를 거친다)
+const bad: string[] = outside(Deno.env.toObject());
+if (bad.length) { console.error(outsideMsg("serve.ts", bad)); Deno.exit(3); }
 
 Deno.env.set("SUPABASE_DB_URL", Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres");
 Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${SIGN_PORT}/certs`);

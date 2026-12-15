@@ -1,6 +1,7 @@
 // 시험 DB 주소 막기(항목 117 안전): 시험이 쓰는 DB 주소(PGHOST·SUPABASE_DB_URL·DATABASE_URL)가 이 PC 밖이면
-// DB 를 지우거나 고치는 길 — sql.mjs · db_reset.sh · slot.sh 를 source 하는 도구(verify.sh·click-audit.sh·win_up.sh) · 시험 서버 serve.ts — 이
-// 아무 데도 붙지 않고 3 으로 끝나는지 본다. 규칙은 tests/local/sql.mjs --check 한 곳.
+// DB 를 지우거나 고치는 길 — sql.mjs · db_reset.sh · slot.sh 를 source 하는 도구(verify.sh·click-audit.sh·win_up.sh) · 시험 서버 serve.ts ·
+// deno test 를 바로 돌린 서버·옮겨 오기 시험(deno.json 이 "postgres" 를 pg_guard.ts 로 돌림) — 이 아무 데도 붙지 않고 멈추는지 본다.
+// 규칙은 tests/local/db_local.mjs 한 곳.
 // 바깥 주소는 닿지 않는 10.255.255.1 이라 붙으려 했다면 몇 초 넘게 기다린다(빨리 끝나야 함). PGPORT=1 이라 막기가 고장 나도 이 PC 의 시험 DB 에는 닿지 않는다.
 // 화면 없이 명령만 돌린다.
 import { spawnSync } from "node:child_process";
@@ -11,9 +12,9 @@ const DENO = process.platform === "win32" ? `${ROOT}/node_modules/deno/deno.exe`
 const FAR = "10.255.255.1";
 const MSG = "시험 DB 주소가 이 PC 밖입니다";
 
-function run(cmd: string, args: string[], env: Record<string, string>, cwd = ROOT) {
+function run(cmd: string, args: string[], env: Record<string, string>, cwd = ROOT, limit = 20_000) {
   const t = Date.now();
-  const r = spawnSync(cmd, args, { cwd, env: { ...process.env, PGPORT: "1", ...env }, encoding: "utf8", timeout: 20_000 });
+  const r = spawnSync(cmd, args, { cwd, env: { ...process.env, PGPORT: "1", ...env }, encoding: "utf8", timeout: limit });
   return { code: r.status, out: `${r.stderr ?? ""}${r.stdout ?? ""}`, ms: Date.now() - t };
 }
 
@@ -39,6 +40,19 @@ for (const c of CASES) {
       expect(r.out, name).not.toContain("지나감");
       expect(r.ms, `${name} 가 ${r.ms}ms — 붙으려 한 것일 수 있음`).toBeLessThan(10_000);
     }
+  });
+}
+
+// deno test 를 db_reset.sh·slot.sh 없이 바로 돌린 길: 시험 파일을 불러오는 순간 pg_guard.ts 가 막는다(deno test 는 끝 코드를 1 로 바꿈 — 0 이 아니고, 시험이 하나도 돌지 않으면 됨).
+//   처음 돌 때 형 검사가 있어 시간이 걸리므로 '빨리 끝남'은 재지 않는다(붙으려 했다면 PGPORT=1·닿지 않는 주소라 어차피 실패하지만, 안내 글로 막힌 것을 가린다)
+for (const [dir, file] of [["tests/server", "names_test.ts"], ["tests/migrate", "center_match_test.ts"]]) {
+  test(`바깥 주소(PGHOST) → deno test 를 바로 돌린 ${dir}/${file} 도 연결 전에 멈춤`, () => {
+    test.setTimeout(200_000);
+    const r = run(DENO, ["test", "-A", file], { PGHOST: FAR }, `${ROOT}/${dir}`, 180_000);
+    expect(r.code, r.out).not.toBe(0);
+    expect(r.code, r.out).not.toBeNull();
+    expect(r.out).toContain(MSG);
+    expect(r.out).toMatch(/\b0 passed\b/);
   });
 }
 
