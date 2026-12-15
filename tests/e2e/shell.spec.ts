@@ -119,17 +119,19 @@ test("선생님: 작업공간 A만 보이고, 담당 센터 학생만 등록", a
   await page.locator('input[name="entry_year"]').fill("2026");
   await page.getByRole("button", { name: "저장" }).click();
   await expect(page.getByRole("heading", { name: "홍길동" })).toBeVisible();
-  // 학생 한 명 화면은 자동 저장(화면_기준 4-5): [저장] 단추 없이 칸을 벗어나면 저장되고 머리 오른쪽에 '저장됨'(서버 응답 뒤에만)
+  // 학생 한 명 화면은 읽는 모양으로 열고 고치기는 [정보 고치기] 창 [저장](뼈대 확정 3절 · 원장님 결정)
   await expect(page.getByRole("button", { name: "저장", exact: true })).toHaveCount(0);
-  await page.locator('textarea[name="memo"]').fill("물리 강함");
-  await page.locator('input[name="school_name"]').focus();
-  await expect(page.locator(".hsave")).toHaveText("저장됨");
+  await page.getByTestId("stu-info").getByRole("button", { name: "정보 고치기" }).click();
+  const ed = page.getByRole("dialog", { name: "학생 정보 고치기" });
+  await ed.locator('textarea[name="memo"]').fill("물리 강함");
+  await ed.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(ed).toHaveCount(0);
   // 바뀐 내역은 '학생 정보' 탭 맨 아래 펼침(뼈대 확정 3절)
   await page.locator("details.stu-hist > summary").click();
   await expect(page.getByTestId("stu-history")).toContainText("메모");
   await shot(page, "07_학생_바뀐내역");
   await page.locator("details.stu-hist > summary").click();
-  await expect(page.locator('textarea[name="memo"]')).toHaveValue("물리 강함");
+  await expect(page.getByTestId("stu-info")).toContainText("물리 강함");
   await page.locator(".toast").first().waitFor({ state: "detached" });
   await shot(page, "08_학생_기본정보");
 });

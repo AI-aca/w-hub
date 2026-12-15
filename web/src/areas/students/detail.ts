@@ -13,7 +13,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head, type Tab, visibleMenus } from "../../shell/layout";
 import { unknownScreen } from "../../shell/denied";
-import { conflictBox, formBody, saveView, who } from "./info";
+import { infoCard, who } from "./info";
 import { type Hist, label, loadDetail, loadList, type Load, loadTab, retryTab, S, type Student, type TabBundle, toList, toOne } from "./state";
 import { classTab } from "./tab_class";
 import { mockTab, naesinTab } from "./tab_scores";
@@ -81,7 +81,7 @@ export function detailMain(app: App, cn: (id: number | null) => string): Templat
         work: S.pick === "record" || app.route.q.w === "record" ? "record" : "manage",
       })
       : yearsCard(years);
-    body = html`${tracks}${formBody(app, s)}${historyBox(app, d.history, openHist)}`;
+    body = html`${tracks}${infoCard(app, s)}${historyBox(app, d.history, openHist)}`;
   }
   const facts = [gradeOf(s.entry_year), s.school_name, s.center_id != null && app.ws !== "yonsei" ? cn(s.center_id) : ""].filter(Boolean);
   return html`${head({
@@ -89,10 +89,9 @@ export function detailMain(app: App, cn: (id: number | null) => string): Templat
     title: html`${label(s)}`,
     // 사실 한 줄(학년 | 학교 | 센터)은 글자로, 칩은 상태(보관됨)에만(뼈대 확정 3절). 구분(입시 관리·실전특강·내신)은 학생 정보 탭의 구분 카드에
     chips: html`${facts.length ? html`<span class="hfacts" data-testid="stu-facts">${facts.join(" | ")}</span>` : nothing}${s.status === "archived" ? html`<span class="chip warn">보관됨</span>` : nothing}`,
-    save: saveView(app),
     actions: can(app, "students", "admin") ? html`<button class="btn" @click=${() => void archive(app, s, s.status !== "archived")}>${s.status === "archived" ? "보관 해제" : "보관"}</button>` : undefined,
     tabs, tab,
-  })}<div class="content">${conflictBox(app)}${body}</div>`;
+  })}<div class="content">${body}</div>`;
 }
 
 /** 받는 중·오류면 그 안내. 오류는 그 자리에 까닭과 [다시 시도](화면_기준 4-10). 받았으면 undefined */

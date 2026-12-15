@@ -106,9 +106,10 @@ test("원장: 탭 여덟(위 띠 이름·차례, 입시 넷은 상자) · 모의
   // 탭가: 입시 등록만(생기부 파일·자소서·면접·결과 없음) → 입시 넷은 자리를 지키고 흐리게 '기록 없음', 기록 있는 탭은 흐리지 않음
   for (const k of ["record", "essay", "interview", "apply"]) { await expect(tabOf(page, k)).toHaveClass(/\bdim\b/); await expect(tabOf(page, k)).toContainText("기록 없음"); }
   for (const k of ["info", "mock", "naesin", "class"]) await expect(tabOf(page, k)).not.toHaveClass(/\bdim\b/);
-  // 학생 정보: 수동 [저장] 단추 없음(자동 저장), 빈 칸 채우기 div 없음
+  // 학생 정보: 읽는 모양(칸 없음) + [정보 고치기](뼈대 확정 3절)
   await expect(page.getByRole("button", { name: "저장", exact: true })).toHaveCount(0);
-  await expect(page.getByTestId("stu-last")).toContainText("저절로 저장됩니다");
+  await expect(page.getByTestId("stu-info").getByRole("button", { name: "정보 고치기" })).toBeVisible();
+  await expect(page.getByTestId("stu-last")).toContainText("마지막 수정");
   await shot(page, "5a_01_기본정보_1440");
   await tabOf(page, "mock").click();
   await expect(page.getByTestId("stu-mock")).toContainText(`${Y + 2}학년도 1차`);
@@ -259,73 +260,99 @@ test("실전특강 평가 요약(최종·등수·평균·약한 과목·집중�
   await shot(page, "5a_07_실전특강_평가요약_1440");
 });
 
-test("학생 정보 자동 저장 · 동시 수정(409): [내 내용 유지] / [최신 불러오기]", async ({ page, request }) => {
+test("학생 정보는 읽는 모양 · [정보 고치기] 창 [저장] · 동시 수정(409): 창 안에서 [내 내용 유지] / [최신 불러오기]", async ({ page, request }) => {
   await open(page, "owner@test.kr", one(I.탭나));
   await expect(page.getByRole("heading", { name: "탭나" })).toBeVisible();
-  const hs = page.locator(".hsave");
-  // 칸을 고치고 벗어나면 저장 → '저장됨'(서버 응답 뒤)
-  await page.locator('input[name="school_name"]').fill("가상중2");
-  await page.locator('input[name="student_phone"]').focus();
-  await expect(hs).toHaveText("저장됨");
+  const info = page.getByTestId("stu-info");
+  await expect(info).toContainText("가상중");
+  await expect(page.locator('input[name="school_name"]'), "화면에는 고치는 칸이 없음(읽는 모양)").toHaveCount(0);
+  const d = page.getByRole("dialog", { name: "학생 정보 고치기" });
+  const edit = async () => { await info.getByRole("button", { name: "정보 고치기" }).click(); await expect(d).toBeVisible(); };
+  // 고치고 [저장] → 창이 닫히고 카드에 새 값(서버가 답한 뒤)
+  await edit();
+  await d.locator('input[name="school_name"]').fill("가상중2");
+  await d.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(d).toHaveCount(0);
+  await expect(info).toContainText("가상중2");
   expect((await call(request, "studentGet", { id: I.탭나 })).student.school_name).toBe("가상중2");
-  // 다른 분이 먼저 메모를 고침 → 내가 학교를 고치면 409 → 고르기 상자
+  // 다른 분이 먼저 메모를 고침 → 내가 학교를 고쳐 [저장]하면 409 → 창 안에 고르기 상자(창은 그대로, [저장] 막힘)
   const other = async (memo: string) => { const s = (await call(request, "studentGet", { id: I.탭나 })).student; await call(request, "studentSave", { ...s, memo }); };
   await other("다른 분 메모");
-  await page.locator('input[name="school_name"]').fill("가상중3");
-  await page.locator('input[name="student_phone"]').focus();
-  const box = page.getByTestId("stu-conflict");
-  await expect(box).toContainText("다른 분이 이 학생 정보를 먼저 고쳤습니다");
+  await edit();
+  await d.locator('input[name="school_name"]').fill("가상중3");
+  await d.getByRole("button", { name: "저장", exact: true }).click();
+  const box = d.getByTestId("stu-conflict");
+  await expect(box).toContainText("다른 사람이 먼저 고쳤습니다");
+  await page.waitForTimeout(500); // 공용 실패 띠는 300ms 뒤에 판단함 — 그 뒤에도 없어야 함
+  await expect(page.locator(".net-band"), "고르기 상자가 서버 글을 보이므로 실패 띠가 겹치지 않음").toHaveCount(0);
+  await expect(d.locator(".dlg-err")).toBeHidden();
   await expect(box).toContainText("다른 분이 바꾼 칸 — 메모");
   await expect(box).toContainText("내가 고친 칸 — 학교: 가상중3");
-  await expect(hs).toHaveText("저장 안 됨");
+  await expect(d.getByRole("button", { name: "저장", exact: true })).toBeDisabled();
   for (const [w, h] of [[1440, 900], [1280, 800], [390, 844]]) { await page.setViewportSize({ width: w, height: h }); await shot(page, `5a_08_충돌복구_${w}`); }
   await page.setViewportSize({ width: 1360, height: 860 });
   await box.getByRole("button", { name: "내 내용 유지" }).click();
-  await expect(box).toHaveCount(0);
-  await expect(hs).toHaveText("저장됨");
+  await expect(d).toHaveCount(0);
   let s = (await call(request, "studentGet", { id: I.탭나 })).student;
   expect([s.school_name, s.memo]).toEqual(["가상중3", "다른 분 메모"]); // 내가 고친 칸만 내 것, 나머지는 다른 분 것
-  // 한 번 더: 이번에는 [최신 불러오기] → 내가 고친 칸은 버리고 다른 분 내용
+  await expect(info).toContainText("다른 분 메모");
+  // 한 번 더: 이번에는 [최신 불러오기] → 내가 고친 칸은 버리고 다른 분 내용으로 칸을 바꿈(저장하지 않음, 창은 열린 채)
   await other("다른 분 메모 2");
-  await page.locator('input[name="school_name"]').fill("버릴 학교");
-  await page.locator('input[name="student_phone"]').focus();
+  await edit();
+  await d.locator('input[name="school_name"]').fill("버릴 학교");
+  await d.getByRole("button", { name: "저장", exact: true }).click();
   await expect(box).toBeVisible();
   await box.getByRole("button", { name: "최신 불러오기" }).click();
   await expect(box).toHaveCount(0);
-  await expect(page.locator('input[name="school_name"]')).toHaveValue("가상중3");
-  await expect(page.locator('textarea[name="memo"]')).toHaveValue("다른 분 메모 2");
+  await expect(d.locator('input[name="school_name"]')).toHaveValue("가상중3");
+  await expect(d.locator('textarea[name="memo"]')).toHaveValue("다른 분 메모 2");
+  await d.getByRole("button", { name: "취소" }).click(); // 고친 것이 없으니 묻지 않고 닫힘
+  await expect(d).toHaveCount(0);
+  await expect(info).toContainText("다른 분 메모 2");
   s = (await call(request, "studentGet", { id: I.탭나 })).student;
   expect(s.school_name).toBe("가상중3");
 });
 
 /** 다른 분이 API 로 한 칸을 고침(최신 번호로) */
 const otherSave = async (rq: APIRequestContext, id: string, more: J) => { const s = (await call(rq, "studentGet", { id })).student; await call(rq, "studentSave", { ...s, ...more }); };
-const reenter = (page: Page, id: string) => page.evaluate((h) => { location.hash = h; }, one(id).slice(1));
 
-test("동시 수정(409) 뒤 목록으로 나갔다가 다시 열어 [저장 안 됨]: 내가 고친 칸만 저장, 다른 분이 고친 칸은 그대로", async ({ page, request }) => {
+test("[정보 고치기] 창: 고친 채로 닫기·다른 학생 주소로 옮기기·뒤로 가기는 먼저 물음 — [취소]·[머무르기]면 고친 글 그대로, 버리면 저장 안 됨", async ({ page, request }) => {
   const id = (await call(request, "studentSave", { name: "탭라", center_id: I.center, school_name: "가상중" })).id;
   await open(page, "owner@test.kr", one(id));
   await expect(page.getByRole("heading", { name: "탭라" })).toBeVisible();
-  const hs = page.locator(".hsave");
-  await otherSave(request, id, { memo: "다른분중요메모" });
-  await page.locator('input[name="school_name"]').fill("내가고친중");
-  await page.locator('input[name="student_phone"]').focus();
-  await expect(page.getByTestId("stu-conflict")).toBeVisible();
-  // 고르지 않고 목록으로 나감 → 같은 학생을 다시 엶
-  await page.locator(".side").getByRole("link", { name: "← 목록으로" }).click();
-  await expect(page.getByRole("heading", { name: "탭라" })).toHaveCount(0);
-  await reenter(page, id);
+  const d = page.getByRole("dialog", { name: "학생 정보 고치기" });
+  await page.getByTestId("stu-info").getByRole("button", { name: "정보 고치기" }).click();
+  await d.locator('input[name="school_name"]').fill("고치는중");
+  // [취소] → '닫을까요?' → [취소]면 창과 고친 글 그대로
+  await d.getByRole("button", { name: "취소" }).click();
+  const q = page.getByRole("dialog", { name: "닫을까요?" });
+  await q.getByRole("button", { name: "취소" }).click();
+  await expect(d.locator('input[name="school_name"]')).toHaveValue("고치는중");
+  // 창이 떠 있는 동안 뒤 화면은 눌리지 않음 → 주소로 다른 학생에게 가려 하면 '화면을 옮길까요?' → [머무르기]면 그대로
+  await page.evaluate((h) => { location.hash = h; }, one(I.탭가).slice(1));
+  const mv = page.getByRole("dialog", { name: "화면을 옮길까요?" });
+  await mv.getByRole("button", { name: "머무르기" }).click();
   await expect(page.getByRole("heading", { name: "탭라" })).toBeVisible();
-  await expect(page.locator('input[name="school_name"]')).toHaveValue("내가고친중"); // 내가 고친 칸은 다시 채움
-  await expect(page.locator('textarea[name="memo"]')).toHaveValue("다른분중요메모"); // 다른 분 칸은 최신 값
-  await expect(hs).toHaveText("저장 안 됨");
-  await hs.getByRole("button", { name: /저장 안 됨/ }).click();
-  await expect(hs).toHaveText("저장됨");
-  const s = (await call(request, "studentGet", { id })).student;
-  expect([s.school_name, s.memo]).toEqual(["내가고친중", "다른분중요메모"]);
+  await expect(d.locator('input[name="school_name"]')).toHaveValue("고치는중");
+  // 뒤로 가기도 같은 물음 → [버리고 옮기기]면 저장하지 않고 앞 화면으로
+  await page.goBack();
+  await mv.getByRole("button", { name: "버리고 옮기기" }).click();
+  await expect(d).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "탭라" })).toHaveCount(0);
+  expect((await call(request, "studentGet", { id })).student.school_name).toBe("가상중");
+  // 다시 열어 고친 뒤 [버리고 닫기] → 저장 안 됨, 다음에 열면 서버 값
+  await page.goto(one(id));
+  await page.getByTestId("stu-info").getByRole("button", { name: "정보 고치기" }).click();
+  await d.locator('input[name="school_name"]').fill("버릴중");
+  await page.keyboard.press("Escape");
+  await q.getByRole("button", { name: "버리고 닫기" }).click();
+  await expect(d).toHaveCount(0);
+  await page.getByTestId("stu-info").getByRole("button", { name: "정보 고치기" }).click();
+  await expect(d.locator('input[name="school_name"]')).toHaveValue("가상중");
+  expect((await call(request, "studentGet", { id })).student.school_name).toBe("가상중");
 });
 
-test("자동 저장이 가는 사이 목록으로 나가도: 저장 뒤 목록이 새 값, 다른 분이 고친 뒤 다시 열어도 '저장 안 됨' 없이 다른 분 내용 그대로", async ({ page, request }) => {
+test("[정보 고치기] 창: 저장 응답을 기다리는 동안 칸·단추가 막히고, 응답 뒤 창이 닫히며 카드·목록이 새 값 · 그 뒤 다른 분이 고친 값도 그대로 보임", async ({ page, request }) => {
   const id = (await call(request, "studentSave", { name: "탭마", center_id: I.center, school_name: "기존중" })).id;
   await open(page, "owner@test.kr", `/#/${WS}/students?q=탭마`);
   const row = page.locator(".main table tbody tr", { hasText: "탭마" });
@@ -333,31 +360,29 @@ test("자동 저장이 가는 사이 목록으로 나가도: 저장 뒤 목록�
   await row.click();
   await expect(page.getByRole("heading", { name: "탭마" })).toBeVisible();
   // 학생 저장 응답을 잠시 늦춤
-  let saved!: () => void;
-  const done = new Promise<void>((r) => { saved = r; });
   await page.route(API, async (r) => {
     const b = r.request().postDataJSON() as J | null;
-    if (b?.action !== "studentSave") return r.continue();
-    await new Promise((w) => setTimeout(w, 1500));
+    if (b?.action === "studentSave") await new Promise((w) => setTimeout(w, 1500));
     await r.continue();
-    saved();
   });
-  await page.locator('input[name="school_name"]').fill("새학교중");
-  await page.locator('input[name="student_phone"]').focus();
-  await expect(page.locator(".hsave")).toHaveText("저장 중…");
-  await page.locator(".side").getByRole("link", { name: "← 목록으로" }).click();
-  await done;
+  const d = page.getByRole("dialog", { name: "학생 정보 고치기" });
+  await page.getByTestId("stu-info").getByRole("button", { name: "정보 고치기" }).click();
+  await d.locator('input[name="school_name"]').fill("새학교중");
+  await d.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(d.locator('input[name="school_name"]')).toHaveAttribute("readonly", "");
+  await expect(d.getByRole("button", { name: "저장 중…" })).toBeDisabled();
+  await expect(d.getByRole("button", { name: "취소" })).toBeDisabled();
+  await expect(d).toHaveCount(0, { timeout: 10_000 });
   await page.unroute(API);
-  await expect(row).toContainText("새학교중"); // 저장이 끝나면 목록도 새 값
+  await expect(page.getByTestId("stu-info")).toContainText("새학교중");
   expect((await call(request, "studentGet", { id })).student.school_name).toBe("새학교중");
+  await page.locator(".side").getByRole("link", { name: "← 목록으로" }).click();
+  await expect(row).toContainText("새학교중"); // 목록도 새 값
   await otherSave(request, id, { memo: "다른분메모" });
   await row.click();
-  await expect(page.getByRole("heading", { name: "탭마" })).toBeVisible();
-  await expect(page.locator('textarea[name="memo"]')).toHaveValue("다른분메모");
-  await expect(page.locator('input[name="school_name"]')).toHaveValue("새학교중");
-  await expect(page.locator(".hsave", { hasText: "저장 안 됨" })).toHaveCount(0);
+  await expect(page.getByTestId("stu-info")).toContainText("다른분메모");
+  await expect(page.getByTestId("stu-info")).toContainText("새학교중");
   await expect(page.locator(".toast.bad")).toHaveCount(0);
-  expect((await call(request, "studentGet", { id })).student.memo).toBe("다른분메모");
 });
 
 test("작업공간 B 보관 창: 자소서 링크 닫힘 문구도 나옴(7-B, 서버가 B 링크도 닫음)", async ({ page, request }) => {
@@ -422,7 +447,7 @@ test("사진: 목록·탭 여덟·등록 화면을 1440·1280·390 폭으로", a
   await open(page, "owner@test.kr", `/#/${WS}/students`);
   const pages: [string, string, () => Promise<void>][] = [
     ["목록", `/#/${WS}/students?y=all&k=all&ar=1`, async () => { await expect(page.locator(".main table tbody tr").first()).toBeVisible(); }],
-    ["학생정보", one(I.탭가, "info"), async () => { await expect(page.locator('input[name="name"]')).toBeVisible(); }],
+    ["학생정보", one(I.탭가, "info"), async () => { await expect(page.getByTestId("stu-info")).toBeVisible(); }],
     ["모의고사", one(I.탭가, "mock"), async () => { await expect(page.getByTestId("stu-mock")).toBeVisible(); }],
     ["내신", one(I.탭가, "naesin"), async () => { await expect(page.getByTestId("stu-naesin")).toBeVisible(); }],
     ["실전특강", one(I.탭가, "class"), async () => { await expect(page.getByTestId("stu-course")).toBeVisible(); }],
