@@ -375,7 +375,7 @@ function pasteDialog(app: App, sid: number, cid: number): void {
       }
       redraw();
     };
-    return html`<div class="db" style="min-width:min(520px,80vw)">
+    return html`<div class="db">
       <div class="note" style="margin-bottom:8px">${dlabel(sh.info.on_date)} ${sh.info.class_name}에 들어갑니다. 엑셀에서 점수 열만 복사하면 표의 가나다 순서대로, '이름 점수' 두 열을 복사하면 이름으로 맞춰 넣습니다. 동명이인은 순서대로 넣어 주세요. 하나라도 틀린 값이 있으면 아무것도 넣지 않습니다.</div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start">
         <select class="sel" style="width:auto" aria-label="붙여넣을 항목" @change=${(e: Event) => { W.pf = (e.target as HTMLSelectElement).value as Field; }}>

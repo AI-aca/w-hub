@@ -1,25 +1,54 @@
 // 공용 창 부품(화면_기준 4-6): 가운데 창(openDialog) · 옆 창(openSheet) · 확인 창(ask).
-// 셋 다 같은 규칙: [닫기]·Esc·바깥 누르기로 닫힘, 커서는 창 안에만, 닫으면 연 단추로 커서가 돌아감, 뒤 화면은 안 움직임,
+// 셋 다 같은 규칙: [닫기]·Esc·바깥 누르기·아래 줄 [취소]로 닫힘 — 창 안 입력 칸을 고쳤으면 먼저 묻는다(화면이 dirty 를 넘기면 그것이 앞선다),
+// 커서는 창 안에만, 닫으면 연 단추로 커서가 돌아감, 뒤 화면은 안 움직임, 화면(주소의 경로)을 옮기면 닫힘,
 // 좁은 화면(767 이하)은 화면 가득, 움직임은 변수(--dur-*·--ease-*). 창 위에 겹칠 수 있는 것은 확인 창(ask)뿐이다.
-import { html, render, type TemplateResult } from "lit-html";
+// 알림(toast)은 열린 창이 있으면 맨 위 창 안으로 옮겨 늘 보이고 읽히게 하고, 실패 알림은 그 창의 오류 줄에도 적는다(#156 검수 M-1).
+import { html, nothing, render, type TemplateResult } from "lit-html";
 
 export type DialogSize = "s" | "m" | "l";
 export interface DialogOpt {
   /** 창 크기: s 작음(확인·짧은 안내) · m 보통(입력 한 묶음, 기본) · l 큼(표·사용법) */
   size?: DialogSize;
-  /** 입력이 바뀐 채 닫으려 하면 ask() 로 한 번 묻는다. 저장 뒤 닫기(close)는 묻지 않는다 */
+  /** 고친 것이 있는지(있으면 닫을 때 ask() 로 묻는다). 넘기지 않으면 창이 스스로 본다: 열린 뒤 본문의 입력 칸·고르기 칸·체크 칸이 바뀌었고
+   *  그 칸이 아직 창 안에 있으면 고친 것(찾기 칸 type=search·data-nodirty 는 빼고). 저장 뒤 닫기(close)는 묻지 않는다 */
   dirty?: () => boolean;
 }
 /** body 에 넘기는 것: close(바로 닫기 — 저장 뒤 등), redraw(다시 그리기), cancel(사람이 닫기 — 바뀐 것이 있으면 묻는다) */
 export type DialogBody = (close: () => void, redraw: () => void, cancel: () => void) => TemplateResult;
 export interface DialogHandle { close: () => void; redraw: () => void; cancel: () => void }
 
-let openCount = 0;
-/** 뒤 화면 멈추기: 창이 하나라도 열려 있으면 html 에 dlg-open */
-const lock = (on: boolean) => {
-  openCount = Math.max(0, openCount + (on ? 1 : -1));
-  document.documentElement.classList.toggle("dlg-open", openCount > 0);
-};
+/** 열린 창(연 차례) — 뒤 화면 멈춤·알림 자리·Esc 는 늘 이 목록에서 계산한다(켜고 끄는 셈이 어긋나 멈춤이 남지 않게 — #156 검수 H-1) */
+interface Live { d: HTMLDialogElement; cancel: () => void; close: () => void; err: (m: string) => void; plain: boolean }
+const OPEN: Live[] = [];
+const top = (): Live | undefined => OPEN[OPEN.length - 1];
+let toastBox: HTMLElement | null = null;
+function sync(): void {
+  for (let i = OPEN.length - 1; i >= 0; i--) if (!OPEN[i].d.isConnected) OPEN.splice(i, 1);
+  document.documentElement.classList.toggle("dlg-open", OPEN.length > 0);
+  // 알림 상자: 창은 맨 위 층(top layer)이라 창 밖 알림은 창 뒤에 깔리고, 창 밖은 열린 동안 비활성이라 읽히지도 않는다 → 맨 위 창 안(맨 끝)으로
+  const box = toastBox ??= document.getElementById("toasts"); // 한 번 잡아 둠(창과 함께 문서에서 빠져도 다시 옮길 수 있게)
+  const home = top()?.d ?? document.body;
+  if (box && box.parentElement !== home) home.appendChild(box);
+}
+/** 맨 위 창의 오류 줄에 글을 적는다(창이 없으면 false). toast(…, "bad") 가 부른다 — 창을 여는 화면마다 오류 자리를 따로 만들지 않게 */
+export function dialogError(msg: string): boolean {
+  const t = top();
+  if (!t) return false;
+  t.err(msg);
+  return true;
+}
+const pathOf = (h: string) => h.split("?")[0];
+let lastPath = typeof location === "undefined" ? "" : pathOf(location.hash);
+if (typeof window !== "undefined") {
+  // Esc 는 브라우저에 맡기지 않고 여기서(closedby=none): 고친 것이 있으면 몇 번을 눌러도 묻는다. 커서가 창 밖(본문)에 있어도 맨 위 창이 받는다
+  addEventListener("keydown", (e) => { const t = top(); if (e.key === "Escape" && t) { e.preventDefault(); e.stopPropagation(); t.cancel(); } }, true);
+  // 화면(경로)을 옮기면 창을 닫는다(주소의 ? 뒤만 바뀌는 것은 같은 화면). 옆 창은 아래 openSheet 에서 주소가 바뀌면 늘 닫는다
+  addEventListener("hashchange", () => {
+    const p = pathOf(location.hash);
+    if (p !== lastPath) for (const x of [...OPEN].reverse()) if (x.plain) x.close();
+    lastPath = p;
+  });
+}
 
 /** CSS 변수의 시간(예: '200ms')을 ms 숫자로 */
 export const cssMs = (name: string, dflt: number): number => {
@@ -50,27 +79,52 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
   const d = document.createElement("dialog");
   d.className = [kind === "sheet" ? "sheet" : "dlg size-" + (opt.size ?? "m"), opt.confirm ? "confirm" : "", opt.className ?? ""].filter(Boolean).join(" ");
   d.setAttribute("aria-label", title);
+  d.setAttribute("closedby", "none"); // 브라우저가 Esc 로 직접 닫지 않게(Esc 는 위 keydown 에서 cancel)
+  // lit 은 이 표 앞까지만 그린다 — 뒤에 옮겨 오는 알림 상자를 다시 그릴 때 지우지 않게
+  const end = document.createComment("dlg-end");
+  d.appendChild(end);
   document.body.appendChild(d);
   let shut = false;
+  let err = "";
   const close = () => {
     if (shut) return;
     shut = true;
+    const i = OPEN.findIndex((x) => x.d === d);
+    if (i >= 0) OPEN.splice(i, 1);
+    sync(); // 목록에서 뺀 뒤 알림 상자를 다음 창이나 본문으로 먼저 옮기고
     ghost(d, kind === "sheet");
-    if (d.open) d.close();
     d.remove();
-    lock(false);
+    if (d.open) d.close();
     opt.onClose?.();
     if (opener?.isConnected) opener.focus({ preventScroll: true });
   };
+  // 고친 칸(열린 뒤 바뀐 본문 입력 칸). 그 칸이 다시 그려져 없어졌으면(저장 뒤 '끝' 화면 등) 고친 것으로 치지 않는다
+  const touched = new Set<Element>();
+  const isDirty = () => (opt.dirty ? opt.dirty() : [...touched].some((x) => x.isConnected && d.contains(x)));
   let asking = false;
   const cancel = () => {
     if (shut || asking) return;
-    if (!opt.dirty?.()) { close(); return; }
+    if (!isDirty()) { close(); return; }
     asking = true;
     void ask("닫을까요?", "고친 내용이 저장되지 않았습니다. 닫으면 고친 내용이 없어집니다.", "버리고 닫기").then((y) => { asking = false; if (y) close(); });
   };
-  const redraw = () => { if (!shut) render(html`${head()}${body(close, redraw, cancel)}`, d); };
+  const errLine = () => (err ? html`<div class="dlg-err" role="alert">${err}</div>` : nothing);
+  const redraw = () => { if (!shut) render(html`${head()}${errLine()}${body(close, redraw, cancel)}`, d, { renderBefore: end }); };
+  const onEdit = (e: Event) => {
+    const t = e.target;
+    if (t instanceof Element && t.matches("input,select,textarea") && !t.matches("[type=search],[data-nodirty]") && t.closest(".db")) touched.add(t);
+    if (err) { err = ""; redraw(); } // 다시 고치기 시작하면 앞 실패 글은 지움
+  };
+  d.addEventListener("input", onEdit, true);
+  d.addEventListener("change", onEdit, true);
+  // 다른 길로 닫혀도(다른 브라우저의 Esc·코드의 close()) 정리는 한곳(close)에서
   d.addEventListener("cancel", (e) => { e.preventDefault(); cancel(); });
+  d.addEventListener("close", () => { if (!shut) close(); });
+  // 아래 줄 [취소] = 사람이 닫기: 고친 것이 있으면 화면의 취소(바로 닫기)보다 먼저 묻는다(확인 창 자신의 [취소]는 그대로)
+  d.addEventListener("click", (e) => {
+    const b = e.target instanceof Element ? e.target.closest("button") : null;
+    if (!opt.confirm && b && b.closest(".df") && b.textContent?.trim() === "취소" && isDirty()) { e.stopPropagation(); e.preventDefault(); cancel(); }
+  }, true);
   // 커서 가두기: 창 안 마지막 칸에서 Tab 이면 첫 칸으로, 첫 칸에서 Shift+Tab 이면 마지막 칸으로(브라우저 주소 칸으로 빠지지 않게)
   d.addEventListener("keydown", (e) => {
     if (e.key !== "Tab") return;
@@ -80,15 +134,14 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
     if (e.shiftKey && (at === first || !d.contains(at))) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && (at === last || !d.contains(at))) { e.preventDefault(); first.focus(); }
   });
-  // 바깥(어두운 바탕) 누르기: 누름과 뗌이 둘 다 바탕일 때만(창 안 글을 끌어 고르다 바깥에서 뗀 것은 닫지 않는다).
-  // 입력 칸이 있는데 dirty 를 넘기지 않은 창(아직 옮기지 않은 화면)은 바깥 누르기로 닫지 않는다 — 고치던 값이 묻지도 않고 사라지지 않게
+  // 바깥(어두운 바탕) 누르기: 누름과 뗌이 둘 다 바탕일 때만(창 안 글을 끌어 고르다 바깥에서 뗀 것은 닫지 않는다). 고친 것이 있으면 묻는다(모든 창 같은 규칙)
   let downOut = false;
-  const outsideOk = () => !!opt.dirty || !d.querySelector(".db :is(input,select,textarea)");
   d.addEventListener("pointerdown", (e) => { downOut = e.target === d; });
-  d.addEventListener("click", (e) => { if (e.target === d && downOut && outsideOk()) cancel(); downOut = false; });
+  d.addEventListener("click", (e) => { if (e.target === d && downOut) cancel(); downOut = false; });
   redraw();
   d.showModal();
-  lock(true);
+  OPEN.push({ d, cancel, close, err: (m) => { err = m; redraw(); }, plain: kind === "dialog" && !opt.confirm });
+  sync();
   // 처음 커서: 본문의 첫 입력 칸(없으면 브라우저 기본 = 창 안 첫 단추)
   d.querySelector<HTMLElement>(".db :is(input:not([type=checkbox]):not([disabled]),select:not([disabled]),textarea:not([disabled]))")?.focus();
   return { el: d, close, redraw, cancel };
@@ -123,10 +176,12 @@ export function ask(title: string, msg: string, okLabel = "확인"): Promise<boo
   return new Promise((resolve) => {
     let done = false;
     const fin = (v: boolean) => { if (!done) { done = true; resolve(v); } };
+    const id = `dlg-msg-${++askSeq}`;
     const m = mount("dialog", title, () => html`<div class="dh"><h2>${title}</h2><div class="sp"></div>${closeBtn(() => { fin(false); m.close(); })}</div>`,
-      (close) => html`<div class="db">${msg}</div>
+      (close) => html`<div class="db" id=${id}>${msg}</div>
       <div class="df"><button class="btn" @click=${() => { fin(false); close(); }}>취소</button>
       <button class="btn pri" @click=${() => { fin(true); close(); }}>${okLabel}</button></div>`, { size: "s", confirm: true, onClose: () => fin(false) });
-    void m;
+    m.el.setAttribute("aria-describedby", id); // 화면 읽기 프로그램이 제목과 함께 본문 설명도 읽게(#156 검수 L-4)
   });
 }
+let askSeq = 0;
