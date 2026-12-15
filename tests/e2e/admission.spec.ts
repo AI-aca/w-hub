@@ -143,6 +143,36 @@ test("학생 목록: 등록한 학생만·빠른 거름 칩(숫자)·거름·끝
   await shot(page, "02_목록_끝낸학생포함");
 });
 
+test("목록 위 큰 창: 진단 결과표 [학부모용] → 교사용 · 점수 근거 탭 · 뒤로 가기 = 닫기 · 새로 고쳐도 같은 창", async ({ page }) => {
+  await open(page, "owner@test.kr");
+  const row = page.locator(".content table.t tbody tr", { hasText: "가상가" });
+  await row.getByRole("link", { name: "학부모용" }).click();
+  const dg = page.getByRole("dialog", { name: "진단 결과표" });
+  await expect(dg).toBeVisible({ timeout: 2_000 });
+  await expect(page).toHaveURL(/[?&]v=r\.[^&]+\.parent/);
+  await expect(dg.locator(".bv-t")).toContainText("가상가");
+  await expect(dg.getByRole("button", { name: "인쇄" })).toBeVisible();
+  await expect(dg.getByRole("link", { name: "고치러 가기" })).toBeVisible();
+  await shot(page, "03_큰창_결과표_학부모용");
+  await dg.getByRole("tab", { name: "교사용" }).click();
+  await expect(page).toHaveURL(/[?&]v=r\.[^&]+\.teacher/);
+  await dg.getByRole("tab", { name: "점수 근거" }).click();
+  const bs = page.getByRole("dialog", { name: "점수 근거" });
+  await expect(bs).toBeVisible();
+  await expect(page).toHaveURL(/[?&]v=b\./);
+  await page.reload();
+  await expect(bs, "새로 고쳐도 같은 창").toBeVisible({ timeout: 10_000 });
+  await bs.getByRole("button", { name: "닫기" }).click();
+  await expect(bs).toHaveCount(0);
+  await expect(page).not.toHaveURL(/[?&]v=/);
+  // 목록에서 열고 뒤로 가기 = 닫기
+  await row.getByRole("link", { name: "교사용" }).click();
+  await expect(dg).toBeVisible({ timeout: 2_000 });
+  await page.goBack();
+  await expect(dg).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "생기부 진단" })).toBeVisible();
+});
+
 test("학생 한 명: 학생 정보(읽기만)·업로드한 생기부·진단 이력(직전 대비)·결과 요약", async ({ page }) => {
   await open(page, "owner@test.kr");
   await page.locator(".content table tr", { hasText: "가상가" }).click();

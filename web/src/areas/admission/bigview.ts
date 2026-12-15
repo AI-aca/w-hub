@@ -20,7 +20,9 @@ export const swapTo = (h: string) => (e: Event): void => { e.preventDefault(); l
 
 export interface BigNav { prev?: string; next?: string; pos?: string }
 export function bigView(o: { label: string; title: string | TemplateResult; close: () => void; nav?: BigNav; tabs?: TemplateResult; actions?: TemplateResult; body: TemplateResult }): TemplateResult {
-  const show = (el?: Element) => { const d = el as HTMLDialogElement | undefined; if (d?.isConnected && !d.open) { d.showModal(); document.body.classList.add("bv-on"); } };
+  // ref 는 새 틀이 문서에 붙기 전에 불릴 수 있다 — 붙은 뒤(다음 그림 차례)에 연다
+  const open = (d: HTMLDialogElement) => { if (d.isConnected && !d.open) { d.showModal(); document.body.classList.add("bv-on"); } };
+  const show = (el?: Element) => { const d = el as HTMLDialogElement | undefined; if (!d) return; if (d.isConnected) open(d); else requestAnimationFrame(() => open(d)); };
   const nav = o.nav;
   return html`<dialog class="bv" aria-label=${o.label} ${ref(show)}
       @cancel=${(e: Event) => { e.preventDefault(); o.close(); }}
