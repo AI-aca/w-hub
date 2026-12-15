@@ -6,7 +6,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { admHref, href } from "../../shared/core/route";
-import { ask, dtcell, errMsg, toast, ymdhm } from "../../shared/ui/ui";
+import { ask, dtcell, errMsg, nw, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -144,8 +144,9 @@ async function hideFile(app: App, f: FileRow): Promise<void> {
 async function hideDiag(app: App, a: DiagRow): Promise<void> {
   const rest = D.data?.diagnoses.filter((x) => x.id !== a.id) ?? [];
   const now = D.data?.diagnoses[0]?.id === a.id
-    ? (rest[0] ? ` 학생 목록의 점수·내신 관문은 바로 앞 진단(${ymdhm(rest[0].created_at)}, ${rest[0].total ?? ""}점)으로 돌아갑니다.` : " 남은 진단이 없어 학생 목록에는 '진단 전'으로 보입니다.") : "";
-  if (!await ask("진단 숨기기", `${ymdhm(a.created_at)} 진단(${a.total ?? ""}점)을 숨길까요? 진단 이력·진단 결과표에서 빠집니다.${now} 업로드한 생기부 파일은 남습니다. 지우지는 않으며, 아래 '숨긴 생기부·진단'에서 다시 보이게 할 수 있습니다.`, "숨기기")) return;
+    ? (rest[0] ? html` 학생 목록의 점수·내신 관문은 바로 앞 진단(${nw(ymdhm(rest[0].created_at))}, ${rest[0].total ?? ""}점)으로 돌아갑니다.` : " 남은 진단이 없어 학생 목록에는 '진단 전'으로 보입니다.") : "";
+  // 날짜·시각은 가운데서 꺾이지 않게 nw 로(확인 창 폭에 따라 '날짜 가운데 꺾임' — 화면 기준)
+  if (!await ask("진단 숨기기", html`${nw(ymdhm(a.created_at))} 진단(${a.total ?? ""}점)을 숨길까요? 진단 이력·진단 결과표에서 빠집니다.${now} 업로드한 생기부 파일은 남습니다. 지우지는 않으며, 아래 '숨긴 생기부·진단'에서 다시 보이게 할 수 있습니다.`, "숨기기")) return;
   await setHidden(app, "admDiagHide", { diagnosis_id: a.id }, true);
 }
 async function setHidden(app: App, action: string, body: Record<string, unknown>, hidden: boolean): Promise<void> {
