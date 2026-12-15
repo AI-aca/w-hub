@@ -137,10 +137,17 @@ textarea.ta{min-height:34px;max-height:50vh;overflow-y:hidden;line-height:1.7}
   /* 입시 네 메뉴 상자는 칸 사이를 좁혀 768 에서도 메뉴 10칸이 밀지 않고 들어가게(항목 117) */
   .top .menu .mgrp a{padding:0 var(--sp-dense)}
   .top .menu .mgl{padding:0 var(--sp-hair) 0 var(--sp-dense)}
+  .top .menu .mgrp{margin:0 var(--sp-hair)}
   .top .sp{display:none}
   .top .me{flex:none;margin-left:var(--sp-hair)}
   /* 사용자 동그라미만: 띠의 단추(.me>button)만 — 내 계정 창(.pop) 안의 [로그아웃]까지 글자 0·높이 0 이 되던 것(검수 J6n9 높음 1) */
   .top .me>button{font-size:0;gap:0;padding:0}
+}
+/* 768~900: 리눅스 글꼴(CI)에서 '관리'가 40px 쯤 밀려 숨었다 — 메뉴 칸 사이를 좁히고 상자 이름 '입시'는 상자만 남긴다(읽기 프로그램은 상자 이름 그대로) */
+@media (min-width:768px) and (max-width:900px){
+  .top .menu a{padding:0 var(--sp-dense)}
+  .top .menu .mgl{display:none}
+  .top .menu .mgrp{padding-left:var(--sp-hair)}
 }
 /* 휴대폰·작은 태블릿(767px 아래, 남은 화면 일 560 → 검수 J6n9 767): 한 줄에 다 넣으면 메뉴 칸이 130~450px 뿐이라 '입시·관리'가 화면 밖에 숨었다(밀어야 보임).
    560 기준일 때 메뉴 8개는 560 에서 다 보이는데 더 넓은 600 에서 2개가 숨는 역전이 있었다(한 줄 띠의 메뉴 칸이 더 좁음). 768(태블릿 세로) 이상만 한 줄.
