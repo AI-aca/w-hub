@@ -1,6 +1,6 @@
 // 학생 화면 상태 하나(목록·한 명·탭 조회·자동 저장). 화면 조각(view·info·tab_*)이 같이 쓴다.
-// 탭 조회(docs/학생화면_탭_조회.md): 한 명을 열면 [성적] studentScores · [실전특강] studentClass · [입시] studentAdmission 을 함께 불러
-// 묶음이 null(= 그 영역을 볼 수 없음)이면 탭을 숨긴다. 보관 시 수강 중인 반(active_classes)은 studentGet 이 준다.
+// 탭 조회(docs/학생화면_탭_조회.md): 한 명을 열면 studentGet 하나만 부르고(탭 상태 한 줄·흐린 탭·숨긴 탭은 그 summary 로),
+// 탭 묶음([모의고사]·[내신] studentScores · [실전특강] studentClass · 입시 넷 studentAdmission)은 그 탭을 열 때 부른다. 보관 시 수강 중인 반(active_classes)은 studentGet 이 준다.
 import { api } from "../../shared/core/api";
 import { go, href, withQ } from "../../shared/core/route";
 import { errMsg, toast } from "../../shared/ui/ui";
@@ -18,10 +18,23 @@ export interface ActiveClass { course_id: number; course: string; course_active:
 export interface Detail {
   student: Student; aliases: { source: string; source_key: string }[]; history: Hist[]; years?: Record<string, Track[]>; tracks: TrackDetail | null;
   active_classes?: ActiveClass[];
+  /** 탭 상태 한 줄 요약(서버 areas/students/summary.ts). 볼 수 없는 묶음은 null */
+  summary?: TabSummary;
+}
+/** 입시 등록 줄 하나의 요약(입시 학년도 늦은 차례) */
+export interface AdmSum {
+  school_year: number; work_manage: boolean; files: number; diag_at: string | null; essay_status: string; essay_at: string | null; iq_sets: number; iq: number; target: string;
+  result_1st: string; result_2nd: string; result_final: string; gifted_school: string; gifted_1st: string; gifted_2nd: string; gifted_final: string;
+}
+export interface TabSummary {
+  mock: { n: number; last: string } | null;
+  naesin: { n: number; last: { school_year: number; semester: number; period: string } | null } | null;
+  class: { n: number; now: string } | null;
+  admission: { registered: boolean; tracks: AdmSum[] } | null;
 }
 
 /** 탭 조회 하나의 상태: 아직(undefined) · 받은 값 · 오류 글 */
-export interface Load<T> { data?: T; err?: string }
+export interface Load<T> { data?: T; err?: string; busy?: boolean }
 
 /** 자동 저장으로 고치는 칸(서버 studentSave 의 칸과 같다) */
 export const COLS = ["name", "name_no", "center_id", "school_name", "entry_year", "student_phone", "parent_phone", "memo"] as const;
@@ -118,7 +131,7 @@ export async function loadDetail(app: App, id: string): Promise<void> {
   const prev = S.detail;
   if (prev && prev.student.id !== id) keepDraft(prev.student.id, S.form, prev.student);
   Object.assign(S, { detailId: id, detail: null, conflict: null, saveSt: "", saveErr: "", savePending: false });
-  void loadTabs(app, id);
+  S.tabs = { id, scores: {}, cls: {}, adm: {} };
   try {
     const d = await api<Detail>("studentGet", { id });
     if (S.detailId !== id) return;
@@ -144,17 +157,28 @@ export function leaveDetail(to = ""): void {
   Object.assign(S, { detailId: to, detail: null, conflict: null, saveSt: "", saveErr: "", savePending: false });
 }
 
-/** 세 탭 조회를 함께(서로 기다리지 않음). 옛 응답이 뒤늦게 와도 다른 학생 화면에 섞이지 않게 학생 번호로 거른다 */
-export async function loadTabs(app: App, id: string): Promise<void> {
-  S.tabs = { id, scores: {}, cls: {}, adm: {} };
-  const one = async <T,>(name: string, key: "scores" | "cls" | "adm") => {
-    let v: Load<T>;
-    try { v = { data: await api<T>(name, { id }) }; } catch (e) { v = { err: errMsg(e) }; }
+/** 탭 묶음 하나를 그 탭을 열 때 부른다(받는 중·받았으면 다시 부르지 않음). 옛 응답이 뒤늦게 와도 다른 학생 화면에 섞이지 않게 학생 번호로 거른다.
+ *  오류면 그 탭에 안내(다시 열면 다시 부름) */
+export type TabBundle = "scores" | "cls" | "adm";
+const BUNDLE_ACTION: Record<TabBundle, string> = { scores: "studentScores", cls: "studentClass", adm: "studentAdmission" };
+export function loadTab(app: App, id: string, key: TabBundle): void {
+  if (S.tabs.id !== id) S.tabs = { id, scores: {}, cls: {}, adm: {} };
+  const cur = S.tabs[key] as Load<unknown>;
+  if (cur.busy || cur.data || cur.err) return; // 실패 뒤에는 그리기마다 다시 부르지 않는다 — [다시 시도]가 retryTab 으로 비운다
+  (S.tabs as Record<string, unknown>)[key] = { busy: true };
+  void (async () => {
+    let v: Load<unknown>;
+    try { v = { data: await api(BUNDLE_ACTION[key], { id }) }; } catch (e) { v = { err: errMsg(e) }; }
     if (S.tabs.id !== id) return;
     (S.tabs as Record<string, unknown>)[key] = v;
     app.redraw();
-  };
-  await Promise.all([one<Scores>("studentScores", "scores"), one<ClassResp>("studentClass", "cls"), one<AdmResp>("studentAdmission", "adm")]);
+  })();
+}
+
+/** 실패한 탭 묶음 다시 부르기([다시 시도]) */
+export function retryTab(app: App, id: string, key: TabBundle): void {
+  if (S.tabs.id === id) (S.tabs as Record<string, unknown>)[key] = {};
+  loadTab(app, id, key);
 }
 
 export const byCenter = (r: Row) => !S.center || String(r.center_id ?? "") === S.center;
