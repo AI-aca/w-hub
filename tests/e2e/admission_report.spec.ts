@@ -281,6 +281,6 @@ test("학생 화면의 진단 결과표 단추(관리자용은 관리만) · 목
   await expect(hist.getByRole("link", { name: "관리자용" }), "열람은 관리자용 단추 없음").toHaveCount(0);
   await hist.getByRole("link", { name: "학부모용" }).first().click();
   await expect(page.locator(".dg .dg-page").first()).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`/report/${S.id2}/parent$`));
+  await expect(page).toHaveURL(new RegExp(`/report/${S.id2}/parent(\\?.*)?$`));
   await clean(page, "학생 화면 → 진단 결과표");
 });

@@ -131,7 +131,7 @@ export function sciCols(app: App): Col<Row>[] {
   const pass = (k: PassKey, lab: string): Col<Row> => ({ key: k, label: lab, value: (r) => (skipped(r, k) ? r[k] || "-" : locked(r, k) ? "불" : shown(r[k])), cell: (r) => passCell(app, r, k) });
   const [k1, k2, kf] = kindKeys(L.kind), ko = KIND_KO[L.kind];
   return [
-    { key: "y", label: "학년도", value: (r) => r.school_year, num: true, cell: (r) => one(String(r.school_year)) },
+    { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true, cell: (r) => one(String(r.school_year)) },
     { key: "c", label: "센터", value: (r) => cn(app, r.center_id) || "—", cell: (r) => one(cn(app, r.center_id) || "—") },
     { key: "n", label: "학생", value: (r) => (r.is_reference ? "1_" : "0_") + label(r),
       cell: (r) => one(html`<b>${r.is_reference ? html`<span class="chip">참고</span> ` : nothing}${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}`) },

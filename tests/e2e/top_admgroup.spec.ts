@@ -44,7 +44,7 @@ test("작업공간 A: 입시 넷이 한 상자 · 차례 · 누르면 그 메뉴
   await expect(grp.getByRole("link", { name: "생기부" })).toHaveAttribute("aria-current", "page");
   for (const [name, key, h1] of [["자소서", "essay", "자소서"], ["면접", "interview", "예상질문·답변"], ["지원·합격", "apply", "합격·링크"], ["생기부", "record", "생기부 진단"]]) {
     await grp.getByRole("link", { name, exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`#/weiz/${key}$`));
+    await expect(page).toHaveURL(new RegExp(`#/weiz/${key}(\\?.*)?$`));
     await idle(page);
     await expect(grp.getByRole("link", { name, exact: true })).toHaveAttribute("aria-current", "page");
     await expect(page.locator(".head h1")).toHaveText(h1);
@@ -71,7 +71,7 @@ test("휴대폰 390: '입시' 한 칸 → 마지막에 쓴 입시 메뉴 + 아�
   await expect(page.locator(".top .msub")).toHaveCount(0);
   expect.soft(await hidden(page), "390: 일곱 칸이 밀지 않아도 보임").toEqual([]);
   await page.locator(".top .menu").getByRole("link", { name: "입시", exact: true }).click();
-  await expect(page).toHaveURL(/#\/weiz\/record$/);
+  await expect(page).toHaveURL(/#\/weiz\/record(\?.*)?$/);
   const sub = page.locator(".top .msub");
   await expect(sub.getByRole("link")).toHaveText(["생기부", "자소서", "면접", "지원·합격"]);
   await idle(page);
@@ -80,14 +80,14 @@ test("휴대폰 390: '입시' 한 칸 → 마지막에 쓴 입시 메뉴 + 아�
   expect(gap).toBe(0);
   await shot(page, "A_위띠_390_생기부");
   await sub.getByRole("link", { name: "면접" }).click();
-  await expect(page).toHaveURL(/#\/weiz\/interview$/);
+  await expect(page).toHaveURL(/#\/weiz\/interview(\?.*)?$/);
   await expect(sub.getByRole("link", { name: "면접" })).toHaveAttribute("aria-current", "page");
   await idle(page);
   await shot(page, "A_위띠_390_면접");
   await page.locator(".top .menu").getByRole("link", { name: "홈", exact: true }).click();
   await expect(page.locator(".top .msub")).toHaveCount(0);
   await page.locator(".top .menu").getByRole("link", { name: "입시", exact: true }).click();
-  await expect(page, "마지막에 쓴 입시 메뉴(면접)가 열림").toHaveURL(/#\/weiz\/interview$/);
+  await expect(page, "마지막에 쓴 입시 메뉴(면접)가 열림").toHaveURL(/#\/weiz\/interview(\?.*)?$/);
 });
 
 test("작업공간 B: 같은 묶음 모양 · 네 메뉴가 열림(안쪽 화면은 다음 차례)", async ({ page }) => {

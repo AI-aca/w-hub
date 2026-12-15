@@ -11,7 +11,7 @@ import { ask, errMsg, every, leavingPage, openDialog, toast } from "../../shared
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { admGo } from "../../shared/core/route";
-import { D, type FileRow, type Job, L, loadDiag, loadList, loadStudent, openStudent, type Stage, STAGE_KO, type StudentResp, TERM_UP } from "./state";
+import { D, type FileRow, type Job, L, label, loadDiag, loadList, loadStudent, openStudent, type Row, type Stage, STAGE_KO, type StudentResp, TERM_UP } from "./state";
 import { defaultStage, STAGES_A } from "./stagepick";
 
 const MAX = 18 * 1024 * 1024;
@@ -117,6 +117,16 @@ export async function startDiag(app: App, f: FileRow, diagnose: boolean): Promis
     // 그사이 다른 선생님이 진단한 경우: 목록을 새로 읽어 [다시 진단]으로 바뀌게
     if (e instanceof ApiError && e.code === "already_diagnosed" && D.id) { await loadStudent(app, D.id); app.redraw(); }
   }
+}
+
+/** 진단이 없는 줄의 단추(검수 Rv162 ②): 올린 파일이 있으면 주된 단추 = [진단하기](그 파일로 바로 — 진단은 관리자만, AI 요금) + 보조 [다시 올리기].
+ *  올린 파일이 없을 때만 [생기부 올리기] */
+export function noDiagActs(app: App, r: Row): TemplateResult {
+  const ai = !!L.data?.ai, why = ai ? "" : "AI 키가 없어 쓸 수 없습니다";
+  const up = (t: string, cls: string) => html`<button class=${cls} ?disabled=${!ai} title=${why} @click=${(e: Event) => { e.stopPropagation(); openUploadDialog(app, r.student_id, label(r)); }}>${t}</button>`;
+  if (!r.files) return up("생기부 올리기", "btn sm pri");
+  return html`${can(app, "admission", "admin") ? html`<button class="btn sm pri" ?disabled=${!ai || !!r.job} title=${why || (r.job ? "진단 중입니다" : "올려 둔 생기부로 바로 진단합니다")}
+    @click=${(e: Event) => { e.stopPropagation(); void diagLatest(app, r.student_id); }}>진단하기</button>` : nothing}${up("다시 올리기", "btn sm")}`;
 }
 
 /** 목록의 [진단하기](검수 Rv162 ②): 이 학생이 올린 생기부 가운데 아직 진단하지 않은 가장 최근 파일로 바로 진단을 시작하고 학생 화면으로 간다

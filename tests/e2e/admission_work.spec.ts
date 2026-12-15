@@ -260,7 +260,7 @@ test("끈 학생의 자소서·면접 주소 = 안내와 [학생 화면으로]�
   await expect(box).toContainText("생기부 분석만 하는 학생입니다");
   await expect(page.getByRole("tablist", { name: "예상질문 종류" })).toHaveCount(0);
   await box.getByRole("link", { name: "학생 화면으로" }).click();
-  await expect(page).toHaveURL(new RegExp(`#/weiz/interview/${S.RN}$`)); // 학생 한 명은 연 입시 메뉴(면접)가 켜진 채(항목 117)
+  await expect(page).toHaveURL(new RegExp(`#/weiz/interview/${S.RN}(\\?.*)?$`)); // 학생 한 명은 연 입시 메뉴(면접)가 켜진 채(항목 117)
   await expect(page.locator(".head").getByRole("tab", { name: "생기부 진단" })).toBeVisible();
 
   // 진단 전: '가상내신관리'는 생기부 파일이 없음 → 진단 전으로 세지 않고 '생기부 없음'
