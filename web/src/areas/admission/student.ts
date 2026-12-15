@@ -112,7 +112,7 @@ export function reportLinks(app: App, sid: string, a: { id: number; engine: stri
 
 function historyCard(app: App, sid: string, list: DiagRow[]): TemplateResult {
   return html`<div class="card" style="margin-bottom:12px" aria-label="진단 이력"><div class="ch"><h3>진단 이력</h3><span class="note">줄을 누르면 아래에 결과 요약이 나옵니다. 진단 결과표는 오른쪽 단추로 엽니다.</span></div>
-    <div class="tbox"><table class="t"><thead><tr><th>진단 일시</th><th>반영 학기</th><th style="text-align:right">점수</th><th>변화</th><th>내신 관문</th><th>조언</th><th>진단한 사람</th><th>진단 결과표</th>${can(app, "admission", "admin") ? html`<th></th>` : nothing}</tr></thead><tbody>
+    <div class="tbox"><table class="t"><thead><tr><th>진단일</th><th>반영 학기</th><th style="text-align:right">점수</th><th>변화</th><th>내신 관문</th><th>조언</th><th>진단한 사람</th><th>진단 결과표</th>${can(app, "admission", "admin") ? html`<th></th>` : nothing}</tr></thead><tbody>
     ${list.length ? list.map((a, i) => {
       const prev = list[i + 1];
       const dv = prev && a.total != null && prev.total != null ? Math.round((a.total - prev.total) * 10) / 10 : null;
