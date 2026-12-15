@@ -12,6 +12,7 @@ import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import { deniedMain } from "../../shell/denied";
 import { filePick } from "../../shared/ui/file_pick";
 import { ask, errMsg, every, leavingPage, loopAlive, openDialog, toast, ymd } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import { type App, can } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { addLog, elapsed, flow, fmtDur, type LogLine, logBox, notice, pool, retry, sb, stopFlow, type Timed, tEnd, waitJob, wakeStopped } from "./flow";
@@ -182,7 +183,7 @@ async function upStart(list: UpIt[]): Promise<void> {
 const xRows = () => X.files.filter((f) => X.showAll || !didExtract(f));
 const canPick = (f: ExFile) => f.parse_status === "done" && f.chars >= 200;
 function extractCard(): TemplateResult {
-  if (X.loadErr) return html`<div class="card" style="margin-bottom:14px"><div class="empty">${X.loadErr}</div></div>`;
+  if (X.loadErr) return html`<div class="card" style="margin-bottom:14px"><div class="cb">${failHere(X.loadErr, () => { X.loadErr = ""; flow.redraw(); })}</div></div>`; // 까닭 + [다시 시도](#161), 비우면 그리기가 다시 부름
   const run = X.xPhase === "run", rows = xRows();
   const selN = rows.filter((f) => X.sel.has(f.id)).length;
   const PS: Record<XState, [string, string, string?]> = { wait: ["wait", "대기"], ext: ["run", "진행 중", "추출"], done: ["done", "완료"], fail: ["fail", "실패"], skip: ["skip", "건너뜀"] };
@@ -206,7 +207,7 @@ function extractCard(): TemplateResult {
             @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) X.sel.add(f.id); else X.sel.delete(f.id); flow.redraw(); }}></td>
           <td style="font-size:13px">${nameOf(f)}${parseNote(f)}</td><td class="note">${OUT_KO[f.outcome] ?? "-"}</td><td class="note" style="white-space:nowrap">${ymd(f.created_at)}</td>
           <td style="white-space:nowrap">${stc}</td><td style="white-space:nowrap">${fmtDur(elapsed(s))}</td></tr>`;
-      }) : html`<tr><td colspan="6" class="note" style="padding:14px">추출 대기 중인 파일이 없습니다. 먼저 ①에서 업로드해 주세요.</td></tr>`}</tbody></table></div>
+      }) : !X.loaded ? html`<tr><td colspan="6" class="note" style="padding:14px">불러오는 중…</td></tr>` : html`<tr><td colspan="6" class="note" style="padding:14px">추출 대기 중인 파일이 없습니다. 먼저 ①에서 업로드해 주세요.</td></tr>`}</tbody></table></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">
       <button class="btn" ?disabled=${!selN || run} @click=${start}>고른 ${selN}건 추출</button>
       ${run ? html`<button class="btn" ?disabled=${X.stoppingX} @click=${() => stopFlow("합격 사례 추출", xInfo(), () => { X.stopX = true; X.stoppingX = true; }, X.logsX)}>${X.stoppingX ? "중지 중…" : "중지"}</button>` : nothing}
@@ -289,21 +290,21 @@ function savedCard(): TemplateResult {
     <h2 style="font-size:14px;margin:0 0 10px">③ 저장된 합격 사례</h2>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <select class="sel" aria-label="분류" style="width:auto;max-width:240px" .value=${X.f.cat} @change=${set("cat")}>
-        ${[...CAT_TEXT, ...CAT_NAME].map((c) => html`<option value=${c} ?selected=${X.f.cat === c}>${CAT_KO[c]} (${X.counts[c] ?? 0})</option>`)}
-        <option value="" ?selected=${!X.f.cat}>전체 보기 (${all})</option></select>
+        ${[...CAT_TEXT, ...CAT_NAME].map((c) => html`<option value=${c} ?selected=${X.f.cat === c}>${CAT_KO[c]} (${X.sLoaded ? X.counts[c] ?? 0 : "…"})</option>`)}
+        <option value="" ?selected=${!X.f.cat}>전체 보기 (${X.sLoaded ? all : "…"})</option></select>
       <select class="sel" aria-label="합격 구분 거르기" style="width:auto;max-width:200px" .value=${X.f.out} @change=${set("out")}>
         <option value="">구분 전체</option>${OUTCOMES.map((k) => html`<option value=${k} ?selected=${X.f.out === k}>${OUT_KO[k]}</option>`)}<option value="none" ?selected=${X.f.out === "none"}>기존 요약</option></select>
       <input class="sel" aria-label="내용 검색" placeholder="내용 검색" style="max-width:220px" .value=${X.f.q} @change=${set("q")}>
     </div>
-    ${X.sErr ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${X.sErr}</div>` : nothing}
+    ${X.sErr && X.sLoaded ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${X.sErr}</div>` : nothing}
     ${X.clash ? html`<div class="callout al-in" role="alert" style="margin-top:8px">${X.clash}</div>` : nothing}
-    <div class="note" role="status" style="margin-top:8px">저장된 사례 ${all}건 (문장 ${text} · 명칭 ${all - text}) · 조건에 맞는 ${X.total}건${X.total > X.rows.length ? ` (${X.rows.length}건까지 표시)` : ""}</div>
+    <div class="note" role="status" style="margin-top:8px">${!X.sLoaded ? (X.sErr ? "" : "불러오는 중…") : html`저장된 사례 ${all}건 (문장 ${text} · 명칭 ${all - text}) · 조건에 맞는 ${X.total}건${X.total > X.rows.length ? ` (${X.rows.length}건까지 표시)` : ""}`}</div>
     <div class="tbox" style="margin-top:10px"><table class="t" style="font-size:14px"><thead><tr><th style="text-align:left">분류</th><th style="text-align:left">구분</th><th style="text-align:left">내용</th><th></th></tr></thead>
       <tbody>${X.rows.length ? X.rows.map((x) => html`<tr>
         <td style="width:140px;font-size:13px">${CAT_KO[x.category] ?? x.category}</td><td class="note" style="white-space:nowrap">${OUT_KO[x.outcome] ?? "기존 요약"}</td>
         <td data-wrap style="font-size:13.5px">${X.edit === x.id ? editBox(x) : html`${X.newIds.has(x.id) ? html`<b style="color:var(--ok);font-size:12px">신규</b> ` : nothing}${x.content}`}</td>
         <td style="width:130px;text-align:right;white-space:nowrap">${X.edit === x.id ? nothing : html`<button class="btn sm" @click=${() => { X.edit = x.id; X.editCat = x.category; X.editText = x.content; X.editErr = ""; X.clash = ""; flow.redraw(); }}>수정</button>
-          <button class="btn sm" @click=${() => del(x)}>삭제</button>`}</td></tr>`) : html`<tr><td colspan="4" class="note">없음</td></tr>`}</tbody></table></div>
+          <button class="btn sm" @click=${() => del(x)}>삭제</button>`}</td></tr>`) : !X.sLoaded ? html`<tr><td colspan="4">${X.sErr ? failHere(X.sErr, () => { X.sErr = ""; flow.redraw(); }) : html`<span class="note">불러오는 중…</span>`}</td></tr>` : html`<tr><td colspan="4" class="note">없음</td></tr>`}</tbody></table></div>
     ${X.more ? html`<div style="margin-top:8px"><button class="btn sm" @click=${() => loadSaved(true).catch((e) => { X.sErr = errMsg(e); flow.redraw(); })}>150건 더 보기</button></div>` : nothing}
   </div></div>`;
 }
@@ -340,7 +341,7 @@ function filesCard(): TemplateResult {
   const list = X.showHidden ? X.hidden : X.files, n = X.files.length, size = X.files.reduce((a, f) => a + (f.file_size || 0), 0);
   return html`<div class="card" aria-label="보관된 원본 PDF"><div class="cb">
     <h2 style="font-size:14px;margin:0 0 4px">④ 보관된 원본 PDF</h2>
-    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><span class="note">보관 중 ${n}개${n ? " · 합계 " + mb(size) : ""}</span>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><span class="note">보관 중 ${X.loaded ? `${n}개${n ? " · 합계 " + mb(size) : ""}` : "…"}</span>
       <label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${X.showHidden} @change=${(e: Event) => { X.showHidden = (e.target as HTMLInputElement).checked; void loadFiles().catch((er) => { X.loadErr = errMsg(er); flow.redraw(); }); }}> 숨긴 파일 보기</label></div>
     <div class="tbox"><table class="t" style="font-size:14px"><thead><tr><th style="text-align:left">파일명</th><th style="text-align:left">구분</th><th>크기</th><th>업로드한 날</th><th>사례</th><th></th></tr></thead>
       <tbody>${list.length ? list.map((f) => html`<tr>
@@ -353,7 +354,7 @@ function filesCard(): TemplateResult {
             ${canPick(f) ? html`<button class="btn sm" ?disabled=${X.xPhase === "run" || !!f.job_id} @click=${() => reextract(f)}>다시 추출</button>` : nothing}
             <button class="btn sm" @click=${() => rename(f)}>이름·학교 고치기</button>
             <button class="btn sm" @click=${() => hide(f, true)}>숨기기</button>` : html`<button class="btn sm" @click=${() => hide(f, false)}>다시 보이기</button>`}
-        </td></tr>`) : html`<tr><td colspan="6" class="note">${X.showHidden ? "숨긴 파일이 없습니다." : "보관 중인 파일이 없습니다."}</td></tr>`}</tbody></table></div>
+        </td></tr>`) : html`<tr><td colspan="6" class="note">${!X.loaded ? (X.loadErr ? "파일 목록을 받지 못했습니다(위 ②의 [다시 시도])" : "불러오는 중…") : X.showHidden ? "숨긴 파일이 없습니다." : "보관 중인 파일이 없습니다."}</td></tr>`}</tbody></table></div>
     <p class="note" style="margin:8px 0 0">[숨기기]는 원본 PDF와 바꾼 글자를 지우지 않고 목록에서만 뺍니다. 이 파일에서 저장한 사례는 그대로 남아 계속 쓰입니다.</p>
   </div></div>`;
 }

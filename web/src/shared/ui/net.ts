@@ -162,10 +162,11 @@ function place(): void {
   if (d && b.parentElement === d) {
     // 폭을 먼저 맞춰 띠 높이를 재고, 그 높이를 창에 준 뒤 자리를 다시 잰다(#161 확인 검수 N3):
     // 가운데 창은 길어지면 위로 올라가므로, 높이를 주기 전에 잰 자리에 두면 띠가 오류 줄·첫 줄을 가린다
+    //   높이는 소수점까지 재어 올림(offsetHeight 는 반올림이라 0.5px 모자라 첫 줄을 1px 가린 일 — CI b2cdb44), 자리도 반올림하지 않는다
     b.style.width = `${d.getBoundingClientRect().width}px`;
-    d.style.setProperty("--net-h", shown ? `${b.offsetHeight}px` : "0px");
+    d.style.setProperty("--net-h", shown ? `${Math.ceil(b.getBoundingClientRect().height)}px` : "0px");
     const r = d.getBoundingClientRect(), head = d.querySelector(":scope > .dh");
-    b.style.top = `${Math.round(head ? head.getBoundingClientRect().bottom : r.top)}px`;
+    b.style.top = `${head ? head.getBoundingClientRect().bottom : r.top}px`;
     b.style.left = `${r.left}px`; b.style.width = `${r.width}px`;
     placeToasts(); // 가득 창(좁은 화면)의 알림은 이 띠 아래로 — 알림이 띠를 덮지 않게
     return;
@@ -174,7 +175,7 @@ function place(): void {
   if (m) {
     const r = m.getBoundingClientRect();
     b.style.left = `${r.left}px`; b.style.width = `${r.width}px`;
-    m.style.paddingTop = shown ? `${b.offsetHeight}px` : "";
+    m.style.paddingTop = shown ? `${Math.ceil(b.getBoundingClientRect().height)}px` : "";
   }
 }
 function btn(label: string, fn: () => void): HTMLButtonElement {

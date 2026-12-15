@@ -3,6 +3,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { markQ, qChanged } from "../../shared/core/route";
 import { dtcell, errMsg, toast } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
 import { cf, condBar, head } from "../../shell/layout";
@@ -17,6 +18,8 @@ const PAGE = 100;
 const S = {
   q: "", act: "", ws: "", from: "", to: "",
   rows: null as Log[] | null, actions: [] as string[], more: false, cursor: 0, busy: false, seq: 0,
+  /** 첫 쪽 읽기 실패(빈 목록 '0건·기록이 없습니다'로 보이지 않게 그 자리에 까닭 + [다시 시도], #161) */
+  err: "",
   t: { sort: "at", desc: true } as TableState,
 };
 const cond = () => ({ q: S.q.trim(), k: S.act, w: S.ws, from: S.from, to: S.to });
@@ -28,7 +31,7 @@ export function ensureLogs(app: App): void {
     const next = { q: q.q ?? "", act: q.k ?? "", ws: q.w ?? "", from: q.from ?? "", to: q.to ?? "" };
     if (next.q !== S.q || next.act !== S.act || next.ws !== S.ws || next.from !== S.from || next.to !== S.to) { Object.assign(S, next); S.rows = null; }
   }
-  if (!S.rows && !S.busy) void loadLogs(app, false);
+  if (!S.rows && !S.busy && !S.err) void loadLogs(app, false);
 }
 
 /** 한 장(100건) 받기. more=true 면 지금 받은 마지막 줄 앞의 기록을 이어 붙인다(before_id).
@@ -57,8 +60,8 @@ async function loadLogs(app: App, more: boolean): Promise<void> {
     else { S.rows = rows; S.actions = r.actions; }
   } catch (e) {
     if (my !== S.seq) return;
-    toast(errMsg(e), "bad");
-    if (!more) { S.rows = []; S.more = false; }
+    if (more) toast(errMsg(e), "bad");
+    else { S.err = errMsg(e); S.more = false; }
   }
   S.busy = false;
   app.redraw();
@@ -74,7 +77,7 @@ export function logsMain(app: App): TemplateResult {
     { key: "action", label: "무엇을", value: (r) => r.action, cell: (r) => html`<b>${r.action}</b>${r.workspace_id && !S.ws ? html`<div class="log-ws">${wsName(r.workspace_id)}</div>` : nothing}` },
     { key: "detail", label: "내용", wrap: true, value: (r) => JSON.stringify(r.detail), cell: (r) => html`<span class="log-detail">${logDetail(r.detail, r.area, r.action, app.me)}</span>` },
   ];
-  const pick = () => { markQ("adminLogs", cond()); S.rows = null; void loadLogs(app, false); };
+  const pick = () => { markQ("adminLogs", cond()); S.rows = null; S.err = ""; void loadLogs(app, false); };
   const val = (e: Event) => (e.target as HTMLInputElement | HTMLSelectElement).value;
   const period = S.from || S.to ? `${S.from || "처음"} ~ ${S.to || "오늘"}` : "";
   const summary = [S.q.trim() ? `검색: ${S.q.trim()}` : "", S.act || "전체 종류", S.ws ? wsName(S.ws) : "전체 작업공간", period].filter(Boolean).join(" · ");
@@ -90,6 +93,6 @@ export function logsMain(app: App): TemplateResult {
   const moreBtn = rows && S.more ? html`<div class="log-more"><button class="btn" data-testid="log-more" ?disabled=${S.busy} @click=${() => loadLogs(app, true)}>
     ${S.busy ? "불러오는 중…" : "이전 기록 더 보기"}</button></div>` : nothing;
   return html`${head({ title: "변경 기록", cond: bar, chips: count })}<div class="content">
-    <div class="card" style="overflow:auto">${rows ? table(rows, cols, S.t, { redraw: app.redraw, empty: S.more ? "이 구간에는 맞는 기록이 없습니다. [이전 기록 더 보기]를 눌러 더 앞의 기록을 찾아보세요." : "조건에 맞는 기록이 없습니다. 검색어·종류·기간을 바꿔 보세요." }) : html`<div class="loading">불러오는 중…</div>`}
+    <div class="card" style="overflow:auto">${rows ? table(rows, cols, S.t, { redraw: app.redraw, empty: S.more ? "이 구간에는 맞는 기록이 없습니다. [이전 기록 더 보기]를 눌러 더 앞의 기록을 찾아보세요." : "조건에 맞는 기록이 없습니다. 검색어·종류·기간을 바꿔 보세요." }) : S.err ? failHere(S.err, () => { S.err = ""; app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`}
     ${moreBtn}</div></div>`;
 }

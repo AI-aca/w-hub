@@ -72,7 +72,7 @@ export function trendCond(app: App): { centers: string[]; extra?: TemplateResult
   if (M.mode !== "stu") return { centers, label: "" };
   const { all, list } = people();
   const cur = list.find((o) => o.key === M.stu) ?? list[0];
-  return { centers, extra: stuPick(app, { all, list, cur: cur?.key ?? "", id: "mk-tr-names" }), label: cur?.label ?? "" };
+  return { centers, extra: stuPick(app, { all, list, cur: cur?.key ?? "", id: "mk-tr-names", ready: !!T.data }), label: cur?.label ?? "" };
 }
 /** 머리 4줄 탭: 학생 · 반 · 센터 */
 export function trendTabs(app: App): { tabs: Tab[]; on: string } {

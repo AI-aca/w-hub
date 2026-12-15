@@ -7,6 +7,7 @@ import { api } from "../../shared/core/api";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import { drafts } from "../../shared/ui/drafts";
 import { ask, errMsg, mdw, nw, personName, toast, ymdhm } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -21,7 +22,8 @@ import { cellSave, classLogButton, clearSaveState, heldRaw, isCode, saveOnce, sa
 interface Rules { weights: Record<string, number>; hw_scale: Record<string, number>; note_penalty: number; alert: Record<string, number>; mock_default: Record<string, number | string>; cat_weights: Record<string, number>; updated_at: string | null; updated_by: string; updated_by_name?: string }
 interface MaxRow { session_id: number; on_date: string; start_t: string; week_label: string; subject_id: number; subject: string; category: string; max_score: number | null; default_max: number | null }
 type CutData = Pick<EvResp, "weeks" | "groups" | "cut">;
-const R = { course: 0, term: 0, cutTerm: 0, rules: null as Rules | null, form: null as Rules | null, maxes: null as MaxRow[] | null, cut: null as CutData | null, cutErr: "" };
+// rulesErr·maxErr = 읽기 실패(알림만 두면 본문이 '불러오는 중…'에 남거나 '회차가 없습니다'로 보인다 — 그 자리에 까닭 + [다시 시도], #161)
+const R = { course: 0, term: 0, cutTerm: 0, rules: null as Rules | null, form: null as Rules | null, maxes: null as MaxRow[] | null, cut: null as CutData | null, cutErr: "", rulesErr: "", maxErr: "" };
 const WL: [string, string][] = [["att", "출결"], ["book", "교재"], ["beh", "태도 점수"], ["act", "발표 점수"], ["hw", "과제"], ["test", "위클리테스트"], ["mock", EV]];
 const AL: [string, string, string][] = [["drop", `${EV} 반 평균 대비 위치 하락`, "점 이상"], ["gap", `${EV} 반 평균보다 낮음`, "점 이상"], ["rep", "연속 횟수", "회"], ["days", "대응 기한(수업일부터)", "일"]];
 const txt = (v: unknown) => (v == null || v === "" ? "" : String(v));
@@ -38,8 +40,8 @@ function keep(k: string, server: unknown, save: (raw: string, done: Done) => voi
 }
 
 async function loadMaxes(app: App): Promise<void> {
-  R.term = S.termId; R.maxes = null;
-  try { R.maxes = (await api<{ rows: MaxRow[] }>("mockMaxList", { term_id: S.termId })).rows; } catch (e) { toast(errMsg(e), "bad"); R.maxes = []; }
+  R.term = S.termId; R.maxes = null; R.maxErr = "";
+  try { R.maxes = (await api<{ rows: MaxRow[] }>("mockMaxList", { term_id: S.termId })).rows; } catch (e) { R.maxErr = errMsg(e); }
   app.redraw();
 }
 /** 회차별 커트라인: 학기마다 하나(반과 상관없음). 따로 읽는 동작이 없어 평가 대시보드 계산(evalClass)을 첫 반으로 불러 회차·그룹·값만 쓴다 */
@@ -86,8 +88,8 @@ function saveCut(app: App, round: number, grp: number, g: string, raw: string, d
 }
 
 async function loadRules(app: App): Promise<void> {
-  R.course = S.courseId; R.rules = null;
-  try { R.rules = (await api<{ rules: Rules }>("rulesGet", { course_id: S.courseId })).rules; R.form = structuredClone(R.rules); } catch (e) { toast(errMsg(e), "bad"); }
+  R.course = S.courseId; R.rules = null; R.rulesErr = "";
+  try { R.rules = (await api<{ rules: Rules }>("rulesGet", { course_id: S.courseId })).rules; R.form = structuredClone(R.rules); } catch (e) { R.rulesErr = errMsg(e); }
   app.redraw();
 }
 /** 평가·경보 기준 묶음 저장. from = 화면을 연 때의 기준. 그사이 다른 분이 바꿨으면(409 conflict) 저절로 다시 보내지 않고 묻는다:
@@ -120,7 +122,7 @@ export function rulesMain(app: App): TemplateResult {
   const f = R.form;
   const ad = can(app, "scores_weekly", "admin");
   const top = (extra?: Partial<Parameters<typeof head>[0]>) => head({ cond: classCond(app), title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "rules", save: saveView(app, "rules"), ...extra });
-  if (!f) return html`${top()}<div class="loading">불러오는 중…</div>`;
+  if (!f) return R.rulesErr ? html`${top()}<div class="content">${failHere(R.rulesErr, () => { R.course = 0; R.rulesErr = ""; app.redraw(); })}</div>` : html`${top()}<div class="loading">불러오는 중…</div>`;
   const n = (o: Record<string, number>, k: string, max: number, step = "1") => html`<input class="sel" style="width:80px" type="number" min="0" max=${String(max)} step=${step}
     .value=${live(String(o[k] ?? 0))} ?disabled=${!ad} @input=${(e: Event) => { o[k] = Number((e.target as HTMLInputElement).value); app.redraw(); }}>`;
   const sum = Object.values(f.weights).reduce((a, b) => a + (Number(b) || 0), 0);
@@ -157,7 +159,7 @@ function mockMaxCard(app: App, ad: boolean): TemplateResult {
   const k = (r: MaxRow) => `rules:max:${r.session_id}:${r.subject_id}`;
   return html`<div class="card" style="margin-top:12px"><div class="ch"><b>${EV} 회차별 만점</b>
     <span class="note">${S.meta?.terms.find((t) => t.id === S.termId)?.name ?? ""} · 시간표 › 날짜별 회차에서 ‘${EV} 회차’로 표시한 수업만 나옵니다</span></div>
-    <div class="cb">${!rows ? html`<div class="loading">불러오는 중…</div>` : rows.length ? inputGrid({
+    <div class="cb">${R.maxErr ? failHere(R.maxErr, () => { R.term = 0; R.maxErr = ""; app.redraw(); }) : !rows ? html`<div class="loading">불러오는 중…</div>` : rows.length ? inputGrid({
       label: `${EV} 회차별 만점 표`, style: "width:auto",
       head: html`<tr><th>주차</th><th>날짜</th><th>과목</th><th>만점</th></tr>`,
       body: html`${rows.map((r, i) => { const d = keep(k(r), r.max_score, (raw, done) => saveMax(app, r, raw, done)); return html`<tr><td>${r.week_label}</td><td>${nw(dlabel(r.on_date))} ${r.start_t}</td><td>${r.subject}</td>

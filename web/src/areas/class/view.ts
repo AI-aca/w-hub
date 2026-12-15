@@ -83,9 +83,10 @@ export function classView(app: App): View {
       <div class="content"><div class="card"><div class="empty">평가·경보 기준은 과정과 학기가 있어야 정할 수 있습니다. [과정·반] 탭에서 과정과 학기를 먼저 만드세요.</div></div></div>` };
     return { side: sideNav(app, "setup"), main: can(app, "class", "admin") ? setupMain(app) : html`${head({ title: "실전특강", cond: classCond(app) })}<div class="content"><div class="empty">아직 과정·학기가 없습니다. 원장님께 요청하세요.</div></div>` };
   }
-  if (S.termId !== term.id) { if (S.courseId !== term.course_id) EVC.cls = 0; S.termId = term.id; S.courseId = term.course_id; S.term = null; } // 반은 과정마다 달라 과정이 바뀌면 고른 반을 비움
-  if (!S.term && S.termLoading !== term.id) void loadTerm(app, term.id);
-  if (screen === "roster" && S.rosterCourse !== S.courseId) { S.roster = null; void loadRoster(app, S.courseId); }
+  if (S.termId !== term.id) { if (S.courseId !== term.course_id) EVC.cls = 0; S.termId = term.id; S.courseId = term.course_id; S.term = null; S.termErr = ""; } // 반은 과정마다 달라 과정이 바뀌면 고른 반을 비움
+  // 실패한 뒤에는 다시 부르지 않는다(그리기마다 요청·알림이 되풀이되던 것) — [다시 시도]가 termErr 를 비우면 다시 부른다
+  if (!S.term && S.termLoading !== term.id && !S.termErr) void loadTerm(app, term.id);
+  if (screen === "roster" && S.rosterCourse !== S.courseId) { S.roster = null; S.rosterErr = ""; void loadRoster(app, S.courseId); }
 
   let main: TemplateResult;
   if (deny) {
@@ -100,7 +101,7 @@ export function classView(app: App): View {
   }
   if (screen === "setup") main = setupMain(app);
   else if (screen === "roster") main = rosterMain(app);
-  else if (!S.term) main = html`<div class="loading">불러오는 중…</div>`;
+  else if (!S.term) main = S.termErr ? html`<div class="content">${failHere(S.termErr, () => { S.termErr = ""; app.redraw(); })}</div>` : html`<div class="loading">불러오는 중…</div>`;
   else if (screen === "summary") main = summaryMain(app);
   else if (screen === "detail") main = detailMain(app);
   else if (screen === "math" || screen === "science") main = planMain(app, screen === "math" ? "수학" : "과학");
