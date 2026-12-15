@@ -1,16 +1,16 @@
 // 학생 한 명 화면의 탭 상태 한 줄(뼈대 확정 3절 — 탭 이름 아래 그 일의 지금 상태, 기록 없는 탭은 흐리게).
-// studentGet(학생 기본 응답)에 붙인다. 원장님 결정(차례 4 정할 것 셋째): 화면을 열 때마다 탭 조회 셋(studentScores·studentClass·studentAdmission)을 다 부르지 않고
+// studentGet(학생 기본 응답, areas/students/actions.ts)에 붙인다. 원장님 결정(차례 4 정할 것 셋째): 화면을 열 때마다 탭 조회 셋(studentScores·studentClass·studentAdmission)을 다 부르지 않고
 //   서버 동작 이름을 새로 만들지 않으며(handler.ts 그대로), 묶음마다 자료 질의 한 번, 볼 수 없는 묶음은 요약도 null.
 // 권한·고르는 줄은 탭 조회(records.ts)와 같다 — 같은 학생이면 요약의 '기록 있음'과 탭의 줄이 어긋나지 않게:
 //   모의고사 = mockScoresFor 가 고르는 시험(응시 줄이 있는 쓰는 모의고사) · 내신 = naesinRowsOfStudent 의 줄(지운 줄 빼고, 지금 운영 센터 · 권한 센터)
 //   실전특강 = studentClass 의 수강 줄(수업 열람이면 전부, 성적·주말반만이면 반에 수강 중인 줄) · 입시 = studentAdmission 의 등록 줄(입시 권한 센터 안)
 // 권한 확인(areaOpen)과 내신 칸 확인(naesinReady — 한 번 있으면 기억)은 탭 조회와 같은 함수를 쓰고, 자료 질의 수에는 세지 않는다.
-import type { Tx } from "../../lib/db.ts";
-import type { Me } from "../../lib/auth.ts";
-import { inCenters } from "../../lib/perm.ts";
-import { areaOpen } from "../../lib/area_open.ts";
-import { naesinReady } from "../../lib/naesin_rows.ts";
-import { ADM_WS_SET, AREA as ADM_AREA, trackOfWs } from "../../lib/admission_scope.ts";
+import type { Tx } from "./db.ts";
+import type { Me } from "./auth.ts";
+import { inCenters } from "./perm.ts";
+import { areaOpen } from "./area_open.ts";
+import { naesinReady } from "./naesin_rows.ts";
+import { ADM_WS_SET, AREA as ADM_AREA, trackOfWs } from "./admission_scope.ts";
 
 export interface AdmSum {
   school_year: number; work_manage: boolean; files: number; diag_at: string | null;

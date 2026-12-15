@@ -19,6 +19,11 @@ addEventListener("beforeunload", (e) => {
   if (S.saveBusy || (S.detail && changed(S.form, S.detail.student).length)) { e.preventDefault(); e.returnValue = ""; }
 });
 
+/** 고친 사람 이름. 옛 자료를 옮긴 시스템 계정(migrate:…)은 안쪽 글자 대신 '옛 자료 옮김'(뼈대 확정 3절) */
+export function who(app: App, email: string | null | undefined, name?: string | null): string {
+  return email?.startsWith("migrate:") && !name ? "옛 자료 옮김" : personName(email, name, app.me.user);
+}
+
 /** 머리 오른쪽 끝 저장 표시(공용 부품 하나). 동시 수정 안내가 떠 있으면 다시 보내기 대신 그 안내에서 고른다 */
 export function saveView(app: App): TemplateResult | typeof nothing {
   return saveState(S.saveSt, { retry: S.conflict ? undefined : () => void autoSave(app), detail: S.saveErr });
@@ -110,7 +115,7 @@ export function conflictBox(app: App): TemplateResult | typeof nothing {
   return html`<div class="card" role="alert" data-testid="stu-conflict" style="max-width:820px;border-color:var(--warn);margin-bottom:14px"><div class="cb">
     <p style="margin:0 0 8px"><b>다른 분이 이 학생 정보를 먼저 고쳤습니다.</b> 내가 고친 칸은 아직 저장되지 않았습니다. 어느 쪽으로 할지 고르세요.</p>
     <ul style="margin:0 0 10px;padding-left:18px">
-      ${theirs.map((k) => html`<li>다른 분이 바꾼 칸 — ${COL_KO[k]}: ${val(k, base[k])} → <b>${val(k, latest[k])}</b>${latest.updated_by ? html` <span class="note">(${personName(latest.updated_by, latest.updated_by_name, app.me.user)})</span>` : nothing}</li>`)}
+      ${theirs.map((k) => html`<li>다른 분이 바꾼 칸 — ${COL_KO[k]}: ${val(k, base[k])} → <b>${val(k, latest[k])}</b>${latest.updated_by ? html` <span class="note">(${who(app, latest.updated_by, latest.updated_by_name)})</span>` : nothing}</li>`)}
       ${mine.map((k) => html`<li>내가 고친 칸 — ${COL_KO[k]}: <b>${val(k, S.form?.[k])}</b></li>`)}
     </ul>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -145,7 +150,7 @@ export function formBody(app: App, s: Student | null): TemplateResult {
       <label class="fld"><span>학생 연락처</span><input name="student_phone" maxlength="30" .value=${live(String(f.student_phone ?? ""))} ?disabled=${ro} @input=${set("student_phone")} @change=${commit}></label>
       <label class="fld"><span>학부모 연락처</span><input name="parent_phone" maxlength="30" .value=${live(String(f.parent_phone ?? ""))} ?disabled=${ro} @input=${set("parent_phone")} @change=${commit}></label>
       <label class="fld full"><span>메모</span><textarea ${grow()} name="memo" maxlength="2000" .value=${live(String(f.memo ?? ""))} ?disabled=${ro} @input=${set("memo")} @change=${commit}></textarea></label>
-      ${s ? html`<div class="full note" data-testid="stu-last">${ro ? "" : "칸을 고치고 다른 칸으로 옮기면 저절로 저장됩니다(저장 상태는 머리 오른쪽). "}마지막 수정 ${dt(ymdhm(s.updated_at))} · ${personName(s.updated_by, s.updated_by_name, app.me.user)}</div>`
+      ${s ? html`<div class="full note" data-testid="stu-last">${ro ? "" : "칸을 고치고 다른 칸으로 옮기면 저절로 저장됩니다(저장 상태는 머리 오른쪽). "}마지막 수정 ${dt(ymdhm(s.updated_at))} · ${who(app, s.updated_by, s.updated_by_name)}</div>`
         : ro ? nothing : html`<div class="full" style="display:flex;gap:8px;align-items:center">
         <button class="btn pri" type="submit" ?disabled=${S.saving}>${S.saving ? "저장 중…" : "저장"}</button>
         <a class="btn" href=${toList(app)}>취소</a></div>`}

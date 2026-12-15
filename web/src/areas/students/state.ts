@@ -18,7 +18,7 @@ export interface ActiveClass { course_id: number; course: string; course_active:
 export interface Detail {
   student: Student; aliases: { source: string; source_key: string }[]; history: Hist[]; years?: Record<string, Track[]>; tracks: TrackDetail | null;
   active_classes?: ActiveClass[];
-  /** 탭 상태 한 줄 요약(서버 areas/students/summary.ts). 볼 수 없는 묶음은 null */
+  /** 탭 상태 한 줄 요약(서버 lib/student_summary.ts). 볼 수 없는 묶음은 null */
   summary?: TabSummary;
 }
 /** 입시 등록 줄 하나의 요약(입시 학년도 늦은 차례) */

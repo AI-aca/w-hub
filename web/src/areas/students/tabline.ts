@@ -1,5 +1,5 @@
 // 탭 이름 아래 한 줄(뼈대 확정 3절): 그 일의 지금 상태, 기록이 없으면 흐리게 '기록 없음'·'대상 아님'.
-// 값은 학생 기본 응답(studentGet)의 summary 하나에서만 — 화면을 열 때 탭 조회 셋을 다 부르지 않는다(원장님 결정, 서버 summary.ts).
+// 값은 학생 기본 응답(studentGet)의 summary 하나에서만 — 화면을 열 때 탭 조회 셋을 다 부르지 않는다(원장님 결정, 서버 lib/student_summary.ts).
 // summary 의 묶음이 null(= 그 영역을 볼 수 없음)이면 그 탭은 숨긴다(권한 없는 탭만 숨김). 흐리게는 자리를 지킨다.
 import type { App } from "../../shell/app";
 import type { AdmSum, TabSummary } from "./state";
