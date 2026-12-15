@@ -63,7 +63,7 @@ textarea{resize:none}
 textarea.ta{min-height:34px;max-height:50vh;overflow-y:hidden;line-height:1.7}
 .num{font-variant-numeric:tabular-nums}
 /* 상단 */
-.top{position:fixed;inset:0 0 auto 0;height:56px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:var(--sp-dense);padding:0 var(--sp-4);z-index:var(--z-top)}
+.top{--top-gap:var(--sp-dense);position:fixed;inset:0 0 auto 0;height:56px;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:var(--top-gap);padding:0 var(--sp-4);z-index:var(--z-top)}
 .logo{display:flex;align-items:center;gap:var(--sp-2);font-weight:700;letter-spacing:-.2px;margin-right:var(--sp-dense);text-decoration:none;color:inherit}
 .top>.chip.wsname{margin-right:var(--sp-3)}
 .logo i{width:30px;height:30px;border-radius:var(--r-m);background:var(--brand-grad);display:grid;place-items:center;color:var(--on-brand);font-style:normal;font-size:var(--fs-m);font-weight:700}
@@ -117,6 +117,15 @@ img.brand-doc{display:block;width:auto;height:auto;max-height:64px;max-width:220
   .top .menu{-webkit-mask-image:linear-gradient(90deg,transparent,var(--ink) var(--mfl),var(--ink) calc(100% - var(--mfr)),transparent);
     mask-image:linear-gradient(90deg,transparent,var(--ink) var(--mfl),var(--ink) calc(100% - var(--mfr)),transparent);
     animation:menu-fade linear both;animation-timeline:scroll(self inline)}
+}
+/* 1399 아래: 사용 안내 동그라미(44px, shell/guide/guide.css)가 들어갈 자리를 위 띠 안 여백(--top-gap·양 끝·작업 공간 단추 안쪽)을 좁혀 낸다(검수 Rv164 ①).
+   메뉴 칸·메뉴 글자 사이는 그대로. 1099 아래는 아래 규칙이 더 좁힌다(CI 글꼴로 1100 에서 '관리'가 밀려 숨었다) */
+@media (max-width:1399px){
+  .top{--top-gap:var(--sp-hair);padding:0 var(--sp-2)}
+  .top .logo{margin-right:0}
+  .top .ws,.top>.chip.wsname{margin-right:var(--sp-1)}
+  .top .ws button{padding:var(--sp-dense) var(--sp-2)}
+  .top .me{margin-left:0}
 }
 /* 좁은 화면(1099px 아래, 품질 3차 600 → 남은 화면 일 767 → 검수 F9O3 1099): 위쪽 띠가 한 줄에 들어가게 — 로고는 'W' 표시만, 작업 공간 단추·메뉴는 줄바꿈 없이,
    사용자는 동그라미만(누르면 이름·로그아웃). 메뉴는 남은 자리에서 옆으로 밀고, 오른쪽 끝을 흐리게 해 더 있다는 것을 보인다. 넓은 화면은 그대로.

@@ -207,45 +207,10 @@ test("창(390): 위 띠는 동그라미 단추(44px) 하나로 한 줄, 창은 �
   await snap(page, "g04_사용안내_390");
 });
 
-/** 위 띠: 메뉴가 숨은 것(메뉴 칸 밖) · 메뉴 줄을 밀 수 있는지 · 사용 안내 단추 자리(내 계정 단추 바로 앞) */
-const bar = (page: Page) => page.evaluate(() => {
-  const menu = document.querySelector<HTMLElement>(".top .menu")!, m = menu.getBoundingClientRect();
-  const btn = document.querySelector<HTMLElement>(".top .guide-btn")!, me = document.querySelector<HTMLElement>(".top .me")!;
-  const b = btn.getBoundingClientRect(), r = me.getBoundingClientRect();
-  return {
-    hidden: [...menu.querySelectorAll<HTMLElement>("a")].filter((a) => a.offsetParent !== null).filter((a) => { const x = a.getBoundingClientRect(); return x.right > m.right + 1 || x.left < m.left - 1; }).map((a) => a.textContent),
-    scroll: menu.scrollWidth > menu.clientWidth + 1,
-    btn: [Math.round(b.width), Math.round(b.height)], visible: btn.checkVisibility() && b.right <= innerWidth,
-    beforeMe: btn.nextElementSibling === me && b.right <= r.left + 1 && Math.abs(b.top + b.height / 2 - (r.top + r.height / 2)) < 2,
-    afterMenu: b.left >= m.right - 1, // 767 아래는 메뉴가 둘째 줄이라 볼 것 없음
-    text: getComputedStyle(btn.querySelector("span")!).display !== "none",
-  };
-});
-
-test("위 띠 단추 자리: 어느 폭이든 내 계정 단추 바로 앞에 보임 — 1400 이상 글 단추 · 1399 아래 동그라미(44px) · 메뉴 7개(모든 영역 켬)는 768~1366 에서 밀지 않고 다 보임", async ({ page }) => {
-  test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
-  test.setTimeout(120_000);
-  sql(`update core.workspace_areas set ready = true where workspace_id = '${WS}'`); // 시험 DB 만. 끝에 resetDb
-  await open(page, `/#/${WS}/students`, 1440, 800);
-  await expect(page.locator(".top .menu a:visible")).toHaveCount(10, { timeout: 15_000 }); // 홈·학생·모의고사·내신·일일보고·실전특강·입시(네 메뉴 상자)·관리
-  const rows: Record<string, unknown>[] = [];
-  for (const w of [1440, 1400, 1399, 1366, 1280, 1100, 1099, 1024, 768, 767, 390]) {
-    await page.setViewportSize({ width: w, height: 800 });
-    await page.waitForTimeout(250);
-    const m = await bar(page);
-    rows.push({ w, ...m });
-    expect.soft([m.visible, m.beforeMe], `${w}: 단추가 보이고 내 계정 단추 바로 앞(${JSON.stringify(m)})`).toEqual([true, true]);
-    if (w >= 1400) expect.soft(m.text, `${w}: 글 단추`).toBe(true);
-    else expect.soft([m.text, ...m.btn], `${w}: 글 없는 동그라미 44px`).toEqual([false, 44, 44]);
-    if (w >= 768) expect.soft([m.hidden, m.scroll, m.afterMenu], `${w}: 메뉴가 밀지 않아도 모두 보임 · 단추는 메뉴 오른쪽(${JSON.stringify(m)})`).toEqual([[], false, true]);
-    if ([1366, 1280, 1100, 1024, 768].includes(w)) await page.locator("header.top").screenshot({ path: `${OUT ?? test.info().outputPath()}/g07_위띠_${w}.png` });
-  }
-  if (OUT) writeFileSync(`${OUT}/g07_위띠_측정.json`, JSON.stringify(rows, null, 1));
-});
-
 test("홈·학생·기출 분석·입시 자소서: 위 띠 단추로 열림(1280·1024) · 입시는 '이 메뉴 사용법'에 옛 입시 안내 글 · 입시 왼쪽 아래는 '사용 안내' 한 줄", async ({ page }) => {
   test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
   test.setTimeout(120_000);
+  sql(`update core.workspace_areas set ready = true where workspace_id = '${WS}'`); // 기출 분석·입시 켜기(시험 DB 만, 끝에 resetDb)
   await open(page, `/#/${WS}/home`, 1280, 800);
   for (const w of [1280, 1024]) {
     await page.setViewportSize({ width: w, height: 800 });
@@ -291,6 +256,44 @@ test("움직임 줄이기: 그림은 저절로 재생하지 않고 첫 장면에
   });
   expect(colors, "첫 장면이 그려짐(색 여럿)").toBeGreaterThan(8);
   await snap(page, "g09_움직임줄이기_첫장면");
+});
+
+/** 위 띠: 메뉴가 숨은 것(메뉴 칸 밖) · 메뉴 줄을 밀 수 있는지 · 사용 안내 단추 자리(내 계정 단추 바로 앞) */
+const bar = (page: Page) => page.evaluate(() => {
+  const menu = document.querySelector<HTMLElement>(".top .menu")!, m = menu.getBoundingClientRect();
+  const btn = document.querySelector<HTMLElement>(".top .guide-btn")!, me = document.querySelector<HTMLElement>(".top .me")!;
+  const b = btn.getBoundingClientRect(), r = me.getBoundingClientRect();
+  return {
+    hidden: [...menu.querySelectorAll<HTMLElement>("a")].filter((a) => a.offsetParent !== null).filter((a) => { const x = a.getBoundingClientRect(); return x.right > m.right + 1 || x.left < m.left - 1; }).map((a) => a.textContent),
+    scroll: menu.scrollWidth > menu.clientWidth + 1,
+    btn: [Math.round(b.width), Math.round(b.height)], visible: btn.checkVisibility() && b.right <= innerWidth,
+    beforeMe: btn.nextElementSibling === me && b.right <= r.left + 1 && Math.abs(b.top + b.height / 2 - (r.top + r.height / 2)) < 2,
+    afterMenu: b.left >= m.right - 1, // 767 아래는 메뉴가 둘째 줄이라 볼 것 없음
+    text: getComputedStyle(btn.querySelector("span")!).display !== "none",
+  };
+});
+
+test("위 띠 단추 자리: 어느 폭이든 내 계정 단추 바로 앞에 보임 — 1400 이상 글 단추 · 1399 아래 동그라미(44px) · 메뉴 7개(모든 영역 켬)는 768~1366 에서 밀지 않고 다 보임", async ({ page }) => {
+  test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
+  test.setTimeout(120_000);
+  // 시험 DB 처음 이름(작업공간·센터)으로 — 준비의 가명('작업공간 A' 등)은 그림용이라 실제보다 길다. 이름 '원장'(top_narrow 와 같음)
+  resetDb();
+  sql(`update core.workspace_areas set ready = true where workspace_id = '${WS}'`); // 시험 DB 만. 끝에 resetDb
+  await open(page, `/#/${WS}/students`, 1440, 800, { email: OWNER.email, name: "원장" });
+  await expect(page.locator(".top .menu a:visible")).toHaveCount(10, { timeout: 15_000 }); // 홈·학생·모의고사·내신·일일보고·실전특강·입시(네 메뉴 상자)·관리
+  const rows: Record<string, unknown>[] = [];
+  for (const w of [1440, 1400, 1399, 1366, 1280, 1100, 1099, 1024, 768, 767, 390]) {
+    await page.setViewportSize({ width: w, height: 800 });
+    await page.waitForTimeout(250);
+    const m = await bar(page);
+    rows.push({ w, ...m });
+    expect.soft([m.visible, m.beforeMe], `${w}: 단추가 보이고 내 계정 단추 바로 앞(${JSON.stringify(m)})`).toEqual([true, true]);
+    if (w >= 1400) expect.soft(m.text, `${w}: 글 단추`).toBe(true);
+    else expect.soft([m.text, ...m.btn], `${w}: 글 없는 동그라미 44px`).toEqual([false, 44, 44]);
+    if (w >= 768) expect.soft([m.hidden, m.scroll, m.afterMenu], `${w}: 메뉴가 밀지 않아도 모두 보임 · 단추는 메뉴 오른쪽(${JSON.stringify(m)})`).toEqual([[], false, true]);
+    if ([1366, 1280, 1100, 1024, 768].includes(w)) await page.locator("header.top").screenshot({ path: `${OUT ?? test.info().outputPath()}/g07_위띠_${w}.png` });
+  }
+  if (OUT) writeFileSync(`${OUT}/g07_위띠_측정.json`, JSON.stringify(rows, null, 1));
 });
 
 test("끝: 시험 DB 다시 처음 상태로(작업공간·센터 이름, 켠 영역, 가상 계정)", () => {
