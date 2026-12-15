@@ -187,7 +187,7 @@ function cond(app: App): TemplateResult {
         <option value="">반영 학기 전체</option><option value="A">1-2까지</option><option value="B">2-1까지</option><option value="C">2-2까지</option><option value="ALL">3-1까지</option><option value="none">진단 전</option><option value="nofile">생기부 없음</option></select>`)}
       ${cf(html`<label class="chk"><input type="checkbox" .checked=${L.withDone}
         @change=${(e: Event) => { L.withDone = (e.target as HTMLInputElement).checked; L.data = null; markQ("admission", qOf()); void loadList(app); }}>끝낸(지난 학년도) 학생도 보기</label>`)}
-      ${narrowed() ? cf(html`<button class="btn sm" @click=${() => { Object.assign(L, { gate: "", stage: "", school: "", q: "", cls: "", work: "" }); markQ("admission", qOf()); app.redraw(); }}>거르기 풀기</button>`) : nothing}` });
+      ${narrowed() ? cf(html`<button class="btn" @click=${() => { Object.assign(L, { gate: "", stage: "", school: "", q: "", cls: "", work: "" }); markQ("admission", qOf()); app.redraw(); }}>거르기 풀기</button>`) : nothing}` });
 }
 /** 학년도·센터 밖의 거르기(검색·지원학교·학급·구분·내신 관문·반영 학기)가 하나라도 걸렸나 — 걸렸으면 조건 줄에 [거르기 풀기] */
 const narrowed = () => !!(L.gate || L.stage || L.school || L.q.trim() || L.cls || L.work);
