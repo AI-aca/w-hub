@@ -22,11 +22,14 @@ const T = { term: 0, dirty: -1, rows: null as Row[] | null, mine: null as string
 
 async function loadStatus(app: App): Promise<void> {
   if (T.term !== S.termId) T.only = null;
-  T.term = S.termId; T.dirty = weeklyDirty.n; T.rows = null; T.err = "";
+  // 학기를 빨리 바꾸면 늦게 온 앞 학기 응답은 버린다(받은 학기 번호 비교 — state.ts loadTerm 과 같은 방식)
+  const t = S.termId;
+  T.term = t; T.dirty = weeklyDirty.n; T.rows = null; T.err = "";
   try {
-    const d = await api<{ rows: Row[]; mine?: string | null; me_staff?: string | null }>("weeklyStatus", { term_id: S.termId });
+    const d = await api<{ rows: Row[]; mine?: string | null; me_staff?: string | null }>("weeklyStatus", { term_id: t });
+    if (T.term !== t) return;
     T.rows = d.rows; T.mine = d.mine ?? null; T.me = d.me_staff ?? null;
-  } catch (e) { T.err = errMsg(e); }
+  } catch (e) { if (T.term !== t) return; T.err = errMsg(e); }
   app.redraw();
 }
 

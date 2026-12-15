@@ -287,7 +287,7 @@ test("왼쪽 화면 목록 접기·펼치기(기억됨)", async ({ page }) => {
   await page.getByRole("button", { name: "화면 목록 접기" }).click();
   await expect(page.locator("aside.side.mini")).toHaveCount(1);
   await expect(side(page).getByRole("link", { name: "수업 현황", exact: true }).locator(".tx")).toBeHidden();
-  await expect(page.getByLabel("과정")).toBeVisible(); // 과정은 조건 줄이라 접어도 보임
+  await expect(page.getByLabel("과정")).toBeVisible(); // 과정은 넓은 폭에서는 왼쪽 위 칸, 왼쪽을 접으면 조건 줄 맨 앞으로 옮겨 보임(#183)
   await page.reload();
   await expect(page.locator("aside.side.mini")).toHaveCount(1);
   await expect.poll(async () => (await page.locator("aside.side").boundingBox())?.width).toBeLessThan(70);
