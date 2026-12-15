@@ -127,13 +127,14 @@ export async function startDiag(app: App, f: FileRow, diagnose: boolean): Promis
 }
 
 /** 진단이 없는 줄의 단추(검수 Rv162 ②): 올린 파일이 있으면 주된 단추 = [진단하기](그 파일로 바로 — 진단은 관리자만, AI 요금) + 보조 [다시 올리기].
- *  올린 파일이 없을 때만 [생기부 올리기] */
+ *  올린 파일이 없을 때만 [생기부 올리기]. 작업공간 B 는 같은 자리에 [AI 자동 채점](학생 화면 파일 줄과 같은 이름 — 다섯째 묶음) */
 export function noDiagActs(app: App, r: Row): TemplateResult {
   const ai = !!L.data?.ai, why = ai ? "" : "AI 키가 없어 쓸 수 없습니다";
   const up = (t: string, cls: string) => html`<button class=${cls} ?disabled=${!ai} title=${why} @click=${(e: Event) => { e.stopPropagation(); openUploadDialog(app, r.student_id, label(r)); }}>${t}</button>`;
   if (!r.files) return up("생기부 올리기", "btn sm pri");
-  return html`${can(app, "admission", "admin") ? html`<button class="btn sm pri" ?disabled=${!ai || !!r.job} title=${why || (r.job ? "진단 중입니다" : "올려 둔 생기부로 바로 진단합니다")}
-    @click=${(e: Event) => { e.stopPropagation(); void diagLatest(app, r.student_id); }}>진단하기</button>` : nothing}${up("다시 올리기", "btn sm")}`;
+  const fo = app.ws === "yonsei", act = fo ? "채점" : "진단";
+  return html`${can(app, "admission", "admin") ? html`<button class="btn sm pri" ?disabled=${!ai || !!r.job} title=${why || (r.job ? `${act} 중입니다` : `올려 둔 생기부로 바로 ${act}합니다`)}
+    @click=${(e: Event) => { e.stopPropagation(); void diagLatest(app, r.student_id); }}>${fo ? "AI 자동 채점" : "진단하기"}</button>` : nothing}${up("다시 올리기", "btn sm")}`;
 }
 
 /** 목록의 [진단하기](검수 Rv162 ②): 이 학생이 올린 생기부 가운데 아직 진단하지 않은 가장 최근 파일로 바로 진단을 시작하고 학생 화면으로 간다
@@ -144,8 +145,9 @@ export async function diagLatest(app: App, sid: string): Promise<void> {
     const f = d.files.filter((x) => x.has_text && !x.diagnosed).sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at))[0];
     if (f) {
       const r = await api<{ job_id: string; running?: boolean }>("admDiagStart", { record_file_id: f.id, diagnose: true });
-      toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : "진단을 시작했습니다.", "ok");
-    } else toast("진단할 수 있는 파일이 없습니다(글자로 바꾸지 못한 파일). 학생 화면에서 확인해 주세요.", "bad");
+      const act = app.ws === "yonsei" ? "채점" : "진단";
+      toast(r.running ? `이 파일은 이미 ${act} 중입니다. 진행 상황을 이어서 보여 드립니다.` : app.ws === "yonsei" ? "AI 자동 채점을 시작했습니다. 1~3분 걸립니다." : "진단을 시작했습니다.", "ok");
+    } else toast(`${app.ws === "yonsei" ? "채점" : "진단"}할 수 있는 파일이 없습니다(글자로 바꾸지 못한 파일). 학생 화면에서 확인해 주세요.`, "bad");
     D.id = ""; // 학생 화면을 새로 읽게(진행 중 작업을 이어 보임)
     admGo(app.ws, sid);
   } catch (e) { toast(errMsg(e), "bad"); }
