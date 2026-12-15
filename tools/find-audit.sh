@@ -3,13 +3,13 @@
 #   "처음 보는 사람이 하려는 일을 바로 찾는가"를 잰다. 일 목록 = tools/find-audit/tasks.json, 도구 = tests/e2e/find_audit.spec.ts, 표 = tools/find-audit-report.mjs.
 #   시험 DB 를 먼저 띄워 둔다(Windows: WHUB_TEST_SLOT=1 npm run setup:win · Linux: tests/local/db_up.sh). 이 명령은 그 DB 만 쓴다(실서버에 아무것도 보내지 않음).
 #   실행 뼈대는 누름 점검(tools/click-audit.sh)과 같다: 포트 확인 → DB 비우기 → 시험 서버 켜기 → 시험 하나만 → 표 → 서버 끄기.
-#   결과: test-results/find-audit/ (results.json · report.md). 끝 코드 = 흠 개수(250 에서 멈춤, 기준선 없음).
+#   결과: test-results/find-audit/ (results.json · report.md · shots/ 닿지 못한 일의 가장 가까운 화면 사진). 끝 코드 = 흠이 있는 일 수(250 에서 멈춤, 기준선 없음).
 #   바꿀 수 있는 것: FIND_AUDIT_WIDTHS(1440,390) · FIND_AUDIT_DEPTH(4, 이 수까지 눌러 닿는 화면을 모음) · FIND_AUDIT_ONLY(일 id 몇 개) · FIND_AUDIT_OUT.
 #   FIND_AUDIT_HEAD(표에 적을 기준 커밋).
 # 자리(WHUB_TEST_SLOT, 1~7)를 꼭 준다. 없거나 0 이면 멈춘다(자리 0 = DB 5433 은 다른 일꾼·전체 시험이 쓰는 기본 자리).
 #   DB 는 그 자리의 자료 폴더에서 켠 것(WHUB_TEST_SLOT=n npm run setup:win)만 쓴다. 그 포트에 다른 DB 가 떠 있거나, 그 DB 에 다른 접속이 있으면 붙지 않고 멈춘다.
 #   그 DB 는 통째로 지우고 새로 만든다(db_reset). 끝난 뒤 시험 DB 안의 가상 자료는 지우지 않는다(다음 db_reset 이나 setup:win 이 지운다).
-# 이 도구는 읽기만 하는 화면 이동(메뉴·왼쪽 목록·탭·첫 줄)만 누르고 저장 단추는 누르지 않는다. 사진은 찍지 않는다.
+# 이 도구는 읽기만 하는 화면 이동(메뉴·왼쪽 목록·탭·첫 줄)만 누르고 저장 단추는 누르지 않는다. 사진은 닿지 못한 일만 찍는다(가상 작업공간 이름이 보이므로 공유하지 않음).
 #   주의(가리지 못하는 것): '이 자리 것'은 '이 자리 번호의 자료 폴더(%LOCALAPPDATA%\whub-test\data-slotN)에서 켠 DB'라는 뜻이다. 그 폴더는 작업 폴더가 달라도
 #   PC 안에서 같이 쓴다. 다른 일꾼이 같은 자리 번호로 띄운 DB 가 접속 없이 쉬고 있으면 그 DB 를 지운다(다른 접속 확인과 db_reset 사이의 짧은 틈도 있다).
 #   그러니 자리 번호는 총괄에게서 나눠 받은 것만 쓴다.
@@ -42,6 +42,8 @@ cleanup() {
 trap cleanup EXIT
 bash tests/local/db_reset.sh
 mkdir -p "$FIND_AUDIT_OUT"
+rm -f "$FIND_AUDIT_OUT/results.json" # 앞 번 결과로 표를 만들지 않게(시험이 중간에 멈추면 표가 없어야 함)
+rm -rf "$FIND_AUDIT_OUT/shots"
 (cd tests/local && exec "${DENO[@]}" run -A serve.ts) > "$FIND_AUDIT_OUT/serve.log" 2>&1 &
 SERVE_PID=$!
 up=""

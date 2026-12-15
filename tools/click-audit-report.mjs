@@ -26,6 +26,17 @@ const kindOf = (a) => READS.has(a) ? "읽기" : WRITES.has(a) ? "저장" : "모�
 // scores/naesin/state.ts naesinPing ·
 // admission essaystate admEssayAiJob · iqstate admIqAiJob · report admJobGet. 실패 시험에서 이것만 실패한 경우는 따로 센다.
 const POLL = new Set(["mockRev", "naesinRev", "naesinPing", "admEssayAiJob", "admIqAiJob", "admJobGet"]);
+// 주기 확인이 저장 두 번 시험 동안 두 번 나가는 것이 정상인 까닭(동작마다, 코드에서 확인). race_map 은 이 가운데 다섯을 '저장'으로 본다(서버에서 쓰기를 함).
+//   그래서 두 번 눌림 흠에서 빼지 않고 흠으로 세되, 잰 값 칸에 이 까닭을 붙여 사람이 가린다(#167 검수 8).
+const POLL_WHY = {
+  mockRev: "성적 입력 화면이 5초마다 변경 번호 확인 + 함께 보는 중 신호(scores/state.ts)",
+  naesinRev: "내신 입력 화면이 5초마다 변경 번호 확인(scores/naesin/state.ts)",
+  naesinPing: "내신 입력 화면이 15초마다 함께 보는 중 신호(scores/naesin/state.ts)",
+  admEssayAiJob: "자소서 AI 작업이 끝날 때까지 진행 확인(admission/essaystate.ts)",
+  admIqAiJob: "예상질문 AI 작업이 끝날 때까지 진행 확인(admission/iqstate.ts)",
+  admJobGet: "생기부 작업이 끝날 때까지 3초마다 진행 확인(admission/flow.ts)",
+};
+const withWhy = (d) => { const a = d.split("×")[0]; return POLL_WHY[a] ? `${d}(주기 확인일 수 있음: ${POLL_WHY[a]})` : d; };
 
 const menuOf = (key) => MENU[(key ?? "").split("/")[1] ?? ""] ?? (key ?? "").split("/")[1] ?? "?";
 // 줄 이름: 학생 이름처럼 자료에서 온 글자는 묶을 때 빼고(첫 줄·옆 건 명단) 단추 글자는 남긴다
@@ -63,12 +74,13 @@ for (const c of clicks) {
     const s = c.seen ?? c.after ?? {};
     if (!s.error) add("실패 때 안내 없음", c, `${c.fail}: ${c.after?.loading ? "끝없는 불러오기" : c.after?.blank ? "빈 화면" : c.after?.same ? "앞 화면 그대로(아무 안내 없음)" : "안내 없이 화면만 바뀜"}`);
     else if (c.after?.loading) add("실패 때 안내 없음", c, `${c.fail}: 오류 글은 있으나 불러오는 표시가 끝나지 않음`);
-    else if (!s.retry) add("다시 시도 없음", c, `${c.fail}: '${(s.errText || "").slice(0, 40)}' — [다시 시도] 없음`);
+    // 저장 실패에는 [다시 시도] 를 두지 않는다(화면_기준 4-8: 저장 실패 띠는 [닫기]만) — 실패시킨 자기 요청이 모두 저장이면 세지 않는다
+    else if (!s.retry && !own.every((q) => kindOf(q.a) === "저장")) add("다시 시도 없음", c, `${c.fail}: '${(s.errText || "").slice(0, 40)}' — [다시 시도] 없음`);
   }
   // 4. 두 번 눌림: 응답 전에 한 번 더 눌렀을 때 같은 요청이 두 번
   // 저장(race_map '저장')·모르는 동작이 두 번 = 흠. race_map '읽기'만 두 번 = 따로(헛된 요청)
   const wDup = (c.dup ?? []).filter((d) => kindOf(d.split("×")[0]) !== "읽기"), rDup = (c.dup ?? []).filter((d) => kindOf(d.split("×")[0]) === "읽기");
-  if (c.dbl && wDup.length) add("두 번 눌림", c, wDup.join(", "));
+  if (c.dbl && wDup.length) add("두 번 눌림", c, wDup.map(withWhy).join(", "));
   if (c.dbl && rDup.length) add("두 번 누르면 읽기 두 번", c, rDup.join(", "));
   // 같은 요청 되풀이(한 번 눌렀는데)
   if (!c.dbl && !c.fail && c.dup?.length) add("같은 요청 되풀이", c, c.dup.join(", "));
@@ -91,12 +103,13 @@ for (const s of R.save ?? []) {
   if (!sw.length) {
     saveN.none++;
     const why = acts.length ? `저장 요청 없음(나간 것은 주기 확인·읽기뿐: ${[...new Set(acts)].join(", ")})` : "요청 없음";
-    add("판단 못 함", c, `저장 두 번: ${why}${dlg ? "(확인 창이 먼저 뜸)" : acts.length ? "" : "(빈 칸·막힘 등)"}`); continue;
+    add("판단 못 함", c, `저장 두 번: ${why}${s.confirm ? `(확인 창 [${s.confirm}]까지 두 번 눌렀으나 저장이 안 나감)` : dlg ? "(확인 창이 먼저 뜸)" : acts.length ? "" : "(빈 칸·막힘 등)"}`); continue;
   }
   saveN.judged++;
-  const dups = (s.dup ?? []).filter((d) => !POLL.has(d.split("×")[0])); // 주기 확인이 같은 글로 두 번 나간 것은 누름과 상관없음
+  // 주기 확인도 빼지 않는다(#167 검수 8) — 까닭을 붙여 적는다. 확인 창을 거쳤으면 그 창의 단추 이름을 적는다
+  const dups = s.dup ?? [];
   const wd = dups.filter((d) => kindOf(d.split("×")[0]) !== "읽기"), rd = dups.filter((d) => kindOf(d.split("×")[0]) === "읽기");
-  if (wd.length) add("두 번 눌림", c, wd.join(", "));
+  if (wd.length) add("두 번 눌림", c, wd.map(withWhy).join(", ") + (s.confirm ? ` — 확인 창 [${s.confirm}]을 두 번 누름` : ""));
   if (rd.length) add("두 번 누르면 읽기 두 번", c, rd.join(", "));
 }
 // 목록(race_map.json)에 없는 서버 동작: 쓰기인지 알 수 없어 점검이 실패로 끝난다
@@ -123,16 +136,22 @@ const other = OTHER.reduce((a, t) => a + n(t), 0);
 const sk = R.skipped ?? {};
 // 닿지 못함(hard): 그 역할에 있어야 할 메뉴·왼쪽 줄이 다시 열어도 보이지 않음 — 그 뒤 화면이 통째로 안 재어지므로 점검 실패(끝 코드 4)
 const hard = (R.unreachable ?? []).filter((u) => u.hard);
-// 역할·자료마다 누른 곳 수(누른 횟수) — 앞 실행(같은 폴더 results.prev.json 또는 CLICK_AUDIT_PREV)보다 20% 넘게 줄면 눈에 띄게.
-//   흠 수가 줄어든 것이 덜 눌러서인지 고쳐서인지 표만 보고 가리게
+// 역할·자료마다 누른 곳 수(누른 횟수) — 기준보다 20% 넘게 줄면 눈에 띄게(흠 수가 줄어든 것이 덜 눌러서인지 고쳐서인지 표만 보고 가리게).
+//   기준 = 지금까지 돈 실행들(같은 폴더 counts-history.json 또는 CLICK_AUDIT_HISTORY, 그리고 results.prev.json 또는 CLICK_AUDIT_PREV) 가운데 그 역할·자료의 가장 큰 값.
+//   바로 앞 실행 하나만 보면 15%씩 이어 줄거나 앞 실행이 일부만 돌았을 때 못 잡는다(#167 검수 14). 이번 값은 끝에 기록에 더한다.
 const perRole = (rs) => { const m = new Map(); for (const c of rs) { const k = `${c.ds}/${c.ws}/${c.role}`; m.set(k, (m.get(k) ?? 0) + 1); } return m; };
 const cur = perRole(clicks);
-const prevPath = process.env.CLICK_AUDIT_PREV ?? join(dirname(inPath.split(",")[0]), "results.prev.json");
-let prev = null;
-try { if (existsSync(prevPath)) prev = perRole(JSON.parse(readFileSync(prevPath, "utf8")).clicks ?? []); } catch { prev = null; }
+const outDir = dirname(inPath.split(",")[0]);
+const histPath = process.env.CLICK_AUDIT_HISTORY ?? join(outDir, "counts-history.json");
+const prevPath = process.env.CLICK_AUDIT_PREV ?? join(outDir, "results.prev.json");
+let history = [];
+try { if (existsSync(histPath)) history = JSON.parse(readFileSync(histPath, "utf8")); } catch { history = []; }
+try { if (existsSync(prevPath)) history = [...history, { at: "results.prev.json", counts: Object.fromEntries(perRole(JSON.parse(readFileSync(prevPath, "utf8")).clicks ?? [])) }]; } catch { /* 앞 결과를 못 읽으면 기록만 쓴다 */ }
+const prev = history.length ? new Map() : null;
+for (const h of history) for (const [k, v] of Object.entries(h.counts ?? {})) if (v > (prev.get(k) ?? 0)) prev.set(k, v);
 const drops = prev ? [...prev.entries()].filter(([k, p]) => p >= 10 && (cur.get(k) ?? 0) < p * 0.8).map(([k, p]) => ({ k, p, c: cur.get(k) ?? 0 })) : [];
 const L = [];
-L.push(`화면 ${screens.length}개, 누른 곳 ${targets.size}개(누른 횟수 ${clicks.length}), 흠 ${total}개(무반응 ${n("무반응")} · 불러오는 표시 없음 ${n("불러오는 표시 없음")} · 실패 때 안내 없음 ${n("실패 때 안내 없음")} · 두 번 눌림 ${n("두 번 눌림")} · 느린 서버 동작 ${slow.length} · 콘솔 오류 ${n("콘솔 오류")}), 그 밖 ${other}개, 판단 못 함 ${n("판단 못 함")}개${unknown.length ? `, 목록에 없는 서버 동작 ${unknown.length}개(점검 실패)` : ""}${hard.length ? `, **닿지 못함 ${hard.length}곳(점검 실패)**` : ""}${drops.length ? `, **⚠ 앞 실행보다 누른 곳이 20% 넘게 준 역할·자료 ${drops.length}개 — 흠 수를 그대로 맞대지 말 것**` : ""}`);
+L.push(`화면 ${screens.length}개, 누른 곳 ${targets.size}개(누른 횟수 ${clicks.length}), 흠 ${total}개(무반응 ${n("무반응")} · 불러오는 표시 없음 ${n("불러오는 표시 없음")} · 실패 때 안내 없음 ${n("실패 때 안내 없음")} · 두 번 눌림 ${n("두 번 눌림")} · 느린 서버 동작 ${slow.length} · 콘솔 오류 ${n("콘솔 오류")}), 그 밖 ${other}개, 판단 못 함 ${n("판단 못 함")}개${unknown.length ? `, 목록에 없는 서버 동작 ${unknown.length}개(점검 실패)` : ""}${hard.length ? `, **닿지 못함 ${hard.length}곳(점검 실패)**` : ""}${drops.length ? `, **⚠ 기준(앞 실행들의 가장 큰 값)보다 누른 곳이 20% 넘게 준 역할·자료 ${drops.length}개 — 흠 수를 그대로 맞대지 말 것**` : ""}`);
 L.push("");
 L.push(`# 누름 점검 결과(항목 117)`);
 L.push("");
@@ -166,9 +185,9 @@ else {
   L.push("가장 느린 10개(1초 아래 포함): " + top.map((s) => `${s.action} ${s.med}ms`).join(" · "));
 }
 L.push("");
-L.push("## 역할·자료마다 누른 횟수" + (prev ? `(앞 실행: ${prevPath.replace(/\\/g, "/").split("/").slice(-2).join("/")})` : "(앞 실행 결과 없음)"));
+L.push("## 역할·자료마다 누른 횟수" + (prev ? `(기준 = 앞 실행 ${history.length}번 가운데 가장 많이 누른 값)` : "(앞 실행 기록 없음)"));
 L.push("");
-L.push(prev ? "| 자료/작업공간/역할 | 이번 | 앞 | 바뀜 |" : "| 자료/작업공간/역할 | 이번 |");
+L.push(prev ? "| 자료/작업공간/역할 | 이번 | 기준 | 바뀜 |" : "| 자료/작업공간/역할 | 이번 |");
 L.push(prev ? "|---|---|---|---|" : "|---|---|");
 for (const k of [...new Set([...cur.keys(), ...(prev ? prev.keys() : [])])]) {
   if (!prev) { L.push(`| ${k} | ${cur.get(k) ?? 0} |`); continue; }
@@ -185,10 +204,16 @@ else L.push("- 건너뛴 수는 이 결과 파일에 없다(도구 고치기 전
 for (const u of (R.unreachable ?? []).filter((x) => !x.hard)) L.push(`- ${u.ds}/${u.ws}/${u.role}: ${u.what} — ${u.why}`);
 for (const x of new Set(R.notes ?? [])) L.push(`- ${x}`);
 writeFileSync(outPath, L.join("\n") + "\n");
+// 이번 값을 기록에 더한다(같은 실행의 표를 다시 만들 때는 더하지 않음 — 시작 시각으로 가림)
+const stamp = R.started ?? "";
+if (cur.size && !history.some((h) => h.at === stamp && stamp)) {
+  const own = existsSync(histPath) ? JSON.parse(readFileSync(histPath, "utf8")) : [];
+  writeFileSync(histPath, JSON.stringify([...own, { at: stamp, head: R.head ?? "", counts: Object.fromEntries(cur) }], null, 1));
+}
 console.log(L[0]);
 if (unknown.length) { console.error(`목록(tests/server/race_map.json)에 없는 서버 동작: ${unknown.join(", ")} — 점검 실패`); process.exitCode = 3; }
 if (hard.length) { console.error(`닿지 못함 ${hard.length}곳(있어야 할 메뉴·왼쪽 줄이 다시 열어도 보이지 않음) — 점검 실패. 보고서 '닿지 못한 것'의 사진·주소를 보세요`); process.exitCode = 4; }
-if (drops.length) console.error(`⚠ 앞 실행보다 누른 곳이 20% 넘게 준 역할·자료: ${drops.map((d) => `${d.k} ${d.p}→${d.c}`).join(", ")}`);
+if (drops.length) console.error(`⚠ 기준(앞 실행들의 가장 큰 값)보다 누른 곳이 20% 넘게 준 역할·자료: ${drops.map((d) => `${d.k} ${d.p}→${d.c}`).join(", ")}`);
 
 function median(a) { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; }
 function esc(s) { return String(s ?? "").replace(/\|/g, "\\|").replace(/\n/g, " "); }

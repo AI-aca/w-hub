@@ -43,6 +43,8 @@ const SAVE = /^(저장|추가|등록|반영|확인|저장하기)$/;
 const RACE_MAP = JSON.parse(readFileSync(`${import.meta.dirname}/../server/race_map.json`, "utf8")) as { 읽기: string[]; 저장: Record<string, string> };
 const READS = new Set(RACE_MAP.읽기), WRITES = new Set(Object.keys(RACE_MAP.저장));
 const kindOf = (a: string): "읽기" | "저장" | "모름" => READS.has(a) ? "읽기" : WRITES.has(a) ? "저장" : "모름";
+/** 화면이 몇 초마다 스스로 부르는 확인(tools/click-audit-report.mjs 의 POLL 과 같은 목록) — 저장 두 번 시험에서 '누른 단추의 저장이 나갔는가'를 볼 때만 뺀다 */
+const POLL_ACTIONS = new Set(["mockRev", "naesinRev", "naesinPing", "admEssayAiJob", "admIqAiJob", "admJobGet"]);
 /** 건너뛴 것(범위 밖) 세기: 화면마다 한 번 */
 const SKIP = new Map<string, { deny: number; denyLabels: string[]; overBtn: number; rows: number; overTab: number }>();
 
@@ -483,9 +485,29 @@ async function saveProbe(c: Ctx, key: string) {
     const seen = new Map<string, number>();
     for (const q of reqs) seen.set(q.action + q.body, (seen.get(q.action + q.body) ?? 0) + 1);
     const dup = [...seen.entries()].filter(([, k]) => k > 1).map(([k, v]) => `${k.slice(0, Math.max(0, k.indexOf("{")) || k.length)}×${v}`);
-    const dlg = await page.locator("dialog[open]").count();
+    let dlg = await page.locator("dialog[open]").count();
+    // 확인 창이 먼저 떠서 저장 요청이 안 나갔으면 그 창의 주 단추([확인]·[저장] 등 .df .btn.pri)를 같은 방법으로 두 번 누른다(중간 결과 '판단 못 함 1' — 입시 설정 [저장])
+    let confirm = "";
+    if (dlg && !reqs.some((q) => !POLL_ACTIONS.has(q.action) && kindOf(q.action) !== "읽기")) {
+      const ok = page.locator("dialog[open] .df .btn.pri").last();
+      const ob = await ok.isVisible().catch(() => false) ? await ok.boundingBox() : null;
+      if (ob) {
+        confirm = ((await ok.textContent()) ?? "").trim();
+        setCtl(page, { delay: 3000 });
+        await page.mouse.click(ob.x + ob.width / 2, ob.y + ob.height / 2);
+        await page.waitForTimeout(150);
+        await page.mouse.click(ob.x + ob.width / 2, ob.y + ob.height / 2).catch(() => {});
+        await page.waitForTimeout(3300); await settle(page, tr, 10_000);
+        setCtl(page, {});
+        reqs.splice(0, reqs.length, ...tr.reqs.slice(n0));
+        seen.clear();
+        for (const q of reqs) seen.set(q.action + q.body, (seen.get(q.action + q.body) ?? 0) + 1);
+        dup.splice(0, dup.length, ...[...seen.entries()].filter(([, k]) => k > 1).map(([k, v]) => `${k.slice(0, Math.max(0, k.indexOf("{")) || k.length)}×${v}`));
+        dlg = await page.locator("dialog[open]").count();
+      }
+    }
     // 판단은 보고서가 한다: 주기 확인·읽기를 뺀 저장 요청이 없으면(빈 칸이라 막힘·확인 창이 먼저 뜸·주기 확인만 나감 등) '판단 못 함'
-    R.save.push({ ds: c.ds, ws: c.ws, role: c.role, key, label, actions: reqs.map((q) => q.action), dup, dupKind: dup.map((d) => kindOf(d.split("×")[0])), dialog: dlg > 0, nativeDialog: NATIVE_DLG.n - nd0 });
+    R.save.push({ ds: c.ds, ws: c.ws, role: c.role, key, label, actions: reqs.map((q) => q.action), dup, dupKind: dup.map((d) => kindOf(d.split("×")[0])), dialog: dlg > 0, nativeDialog: NATIVE_DLG.n - nd0, confirm });
     await closeDialogs(page);
     await goHash(c, home);
     break; // 화면마다 하나
@@ -568,7 +590,14 @@ async function crawl(browser: Browser, ds: string, me: J, ws: string, role: { ke
     const menuHash = await page.evaluate(() => location.hash);
     await visit(c, trigs, explored, 0);
     if (deep) { await goHash(c, menuHash); await condRace(c, keyOf(menuHash)); }
-    const sides = [...new Set(await page.locator("aside a[href^='#/']").evaluateAll((els) => els.map((e) => e.getAttribute("href") ?? "")))];
+    const readSides = async () => [...new Set(await page.locator("aside a[href^='#/']").evaluateAll((els) => els.map((e) => e.getAttribute("href") ?? "")))];
+    let sides = await readSides();
+    // 왼쪽 줄이 하나도 없으면(홈 말고는 늘 있다) 메뉴 첫 화면을 다시 열어 한 번 더 보고, 그래도 없으면 '닿지 못함'(점검 실패 — #167 검수 9)
+    if (!sides.length && keyOf(mh) !== "home") {
+      await goHash(c, menuHash); await page.reload({ waitUntil: "domcontentloaded" }).catch(() => {}); await settle(page, tr, 20_000);
+      sides = await readSides();
+      if (!sides.length) await missEvidence(c, `메뉴 ${keyOf(mh)} 의 왼쪽 목록`, "왼쪽 줄이 하나도 보이지 않음(다시 열어도)");
+    }
     for (const sh of sides) {
       await goHash(c, menuHash);
       const s = (await measure(c, { by: "href", scope: "aside", href: sh }, "왼쪽 목록"))
@@ -680,7 +709,12 @@ for (const ds of SETS) {
     for (const ws of wss.filter((w) => !ONLY_WS.length || ONLY_WS.includes(WSL[w].slice(-1)))) for (const role of roles) {
       const deep = ds === DEEP && role.key === "관리";
       try { await crawl(browser, ds, me, ws, role, deep, ds === DEEP && (role.key === "관리" || role.key === "원장")); }
-      catch (e) { R.notes.push(`${ds}/${WSL[ws]}/${role.key}: 도구가 도중에 멈춤 — ${hide(String(e)).split("\n")[0].slice(0, 160)}`); progress(`멈춤 ${String(e).slice(0, 200)}`); }
+      // 도구가 도중에 멈추면 그 역할의 남은 화면이 통째로 안 재어진다 — 점검 실패(닿지 못함, 끝 코드 4)로 센다(#167 검수 9)
+      catch (e) {
+        const why = `도구가 도중에 멈춤 — ${hide(String(e)).split("\n")[0].slice(0, 160)}`;
+        R.unreachable.push({ ds, ws: WSL[ws], role: role.key, what: "역할 하나 돌기", why, hard: true, shot: "", url: "", dom: null, logs: [] });
+        progress(`멈춤 ${String(e).slice(0, 200)}`);
+      }
       save();
     }
     // 서버 요청 원본을 모은다(크롤 중 Tracker 가 본 것)
