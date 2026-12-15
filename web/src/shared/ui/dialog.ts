@@ -124,9 +124,9 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
   const setErr = (m: string) => {
     err = m;
     const el = d.querySelector<HTMLElement>(":scope > .dlg-err");
-    if (el) { el.textContent = m; el.hidden = !m; }
+    if (el) { el.textContent = m; el.hidden = !m; if (m) el.setAttribute("role", "alert"); else el.removeAttribute("role"); } // 비어 있을 때는 알림 자리로 세지 않게(화면 읽기·시험)
   };
-  const redraw = () => { if (!shut) render(html`${head()}<div class="dlg-err" role="alert" hidden></div>${body(close, redraw, cancel)}`, d, { renderBefore: end }); };
+  const redraw = () => { if (!shut) render(html`${head()}<div class="dlg-err" hidden></div>${body(close, redraw, cancel)}`, d, { renderBefore: end }); };
   const onEdit = (e: Event) => {
     const t = e.target;
     if (t instanceof Element && t.matches("input,select,textarea") && !t.matches("[type=search],[data-nodirty]") && t.closest(".db")) touched.add(t);
