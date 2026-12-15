@@ -73,7 +73,8 @@ for (const c of clicks) {
   if (!c.fail && c.logs?.length) for (const l of c.logs) add("콘솔 오류", c, l.slice(0, 120));
   // 늦은 응답 중 끝나지 않음
   // 늦춘 만큼보다 15초 넘게 더 걸림: 대개 요청이 앞 응답을 기다려 차례로 나가는 경우(늦춤 × 요청 수)
-  if (!c.fail && c.settle === -1 && own.length === reqs.length) add("끝나지 않음", c, `${c.delay ? `${c.delay / 1000}초 늦춤에서 ` : ""}늦춤+15초 안에 다 뜨지 않음(그동안 요청 ${own.length}개: ${[...new Set(own.map((q) => q.a))].join(", ")})`);
+  // 자기 요청이 하나도 없으면 셈하지 않음(늦춘 주기 확인이 늘 떠 있어 도구가 '조용함'을 못 잰 것)
+  if (!c.fail && c.settle === -1 && own.length && own.length === reqs.length) add("끝나지 않음", c, `${c.delay ? `${c.delay / 1000}초 늦춤에서 ` : ""}늦춤+15초 안에 다 뜨지 않음(그동안 요청 ${own.length}개: ${[...new Set(own.map((q) => q.a))].join(", ")})`);
 }
 for (const s of R.save ?? []) if (s.dup?.length) {
   const c = { ws: s.ws, from: s.key, kind: "저장 단추", label: s.label, ds: s.ds, role: s.role, fromTitle: "" };
