@@ -94,7 +94,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
   const newT = (n: NewRow): TemplateResult => {
     const i = ri++, lv = schools.find((s) => s.id === n.school_id)?.level ?? "";
     const set = (k: keyof NewRow["f"]) => (e: Event) => { n.f[k] = (e.target as HTMLInputElement).value; if (k === "score") app.redraw(); };
-    const txt = (k: keyof NewRow["f"], c: number, lab: string, cls = "") => html`<td class="inp ${cls}"><input aria-label=${`새 줄 ${lab}`} data-gr=${i} data-gc=${c} .value=${n.f[k]} @input=${set(k)}
+    const txt = (k: keyof NewRow["f"], c: number, lab: string, cls = "") => html`<td class="inp ${cls}"><input aria-label=${`새 줄 ${lab}`} data-gr=${i} data-gc=${c} .value=${live(n.f[k])} @input=${set(k)}
       @keydown=${(e: KeyboardEvent) => move(e, i, c)}></td>`;
     const b = band(/^\d{1,3}(\.\d)?$/.test(n.f.score) ? n.f.score : null);
     return html`<tr class="past" data-new=${n.lk}>
