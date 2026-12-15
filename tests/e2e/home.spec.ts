@@ -182,6 +182,14 @@ test("go → 새 주소: 서버가 주는 모든 갈 곳을 지금 화면 주소
     [{ menu: "admission", screen: "list" }, "#/weiz/record?g=none&y=all"], // 홈 '진단 전 입시 학생' → 생기부 목록 진단 전
     [{ menu: "admission" }, "#/weiz/record"],
     [{ menu: "admission", screen: "student", params: { student_id: "a1b2-c3" } }, "#/weiz/record/a1b2-c3"],
+    // 홈 입시 할 일 세 묶음(항목 117 뼈대 5): 모두 보기 = 그 목록 + 같은 조건 칩(f) · 줄 = 그 묶음의 학생 한 명
+    [{ menu: "admission", screen: "list", params: { page: "essay", f: "최종제출" } }, `#/weiz/essay?y=all&f=${encodeURIComponent("최종제출")}`],
+    [{ menu: "admission", screen: "list", params: { page: "interview", f: "ans" } }, "#/weiz/interview?y=all&f=ans"],
+    [{ menu: "admission", screen: "list", params: { page: "apply", f: "nr" } }, "#/weiz/apply?y=all&f=nr"],
+    [{ menu: "admission", screen: "list", params: { page: "bulk", f: "x" } }, "#/weiz/record?g=none&y=all"], // 모르는 목록 → 예전 갈 곳
+    [{ menu: "admission", screen: "student", params: { student_id: "a1b2-c3", page: "essay", track_id: 9 } }, "#/weiz/essay/a1b2-c3/9"],
+    [{ menu: "admission", screen: "student", params: { student_id: "a1b2-c3", page: "interview", track_id: 9 } }, "#/weiz/interview/a1b2-c3/9"],
+    [{ menu: "admission", screen: "student", params: { student_id: "a1b2-c3", page: "apply", track_id: 9 } }, "#/weiz/apply/a1b2-c3"],
     [{ menu: "없는메뉴" }, "#/weiz/home"],
   ];
   await prepare(page);

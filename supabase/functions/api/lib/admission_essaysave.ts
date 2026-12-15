@@ -59,6 +59,15 @@ export function blockUndecided(ctx: EssayCtx, what: UndecidedBlock, who: Who = "
 }
 /** 작업공간 B 학생의 지원학교 칸 → 글 꼬리표(빈 값 = '지원학교 미정'). 작업공간 A는 그대로 */
 export const effTarget = (ws: string, target: string): string => (ws === FOREIGN_WS && (!target.trim() || target.trim() === UNASSIGNED) ? UNASSIGNED : target);
+/** 자소서 목록(admEssayList)의 학교들: 작업공간 A 과학고 지원학교 → 영재학교 지원학교(같은 이름은 한 번) · B 지원학교(미정이면 꼬리표). status = 학교마다의 상태.
+ *  목록과 첫 화면('자소서 · 첨삭 대기', core/home.ts)이 같이 쓴다 — 학생 한 값은 overallStatus(schools 의 상태, sciStatus) */
+export function essaySchools(ws: string, target: string, gifted: string, sciStatus: string, giftedStatus: string): { kind: string; name: string; status: string }[] {
+  const fo = ws === FOREIGN_WS, sci = effTarget(ws, target), g = gifted.trim();
+  return [
+    ...(sci ? [{ kind: fo ? "foreign" : "sci", name: sci, status: sciStatus }] : []),
+    ...(!fo && g && g !== sci ? [{ kind: "gifted", name: g, status: giftedStatus }] : []),
+  ];
+}
 
 /** 학생이 막혔을 때 보이는 말(원본 PS_TEACHER_LOCK_SAVE_MSG 등). 화면은 code 로 알아본다 */
 export const BLOCK_MSG = {

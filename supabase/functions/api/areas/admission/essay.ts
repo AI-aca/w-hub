@@ -14,7 +14,7 @@ import { fail, str } from "../../lib/util.ts";
 import { AREA, centerIds, isForeign, onlyStudent, trackOfWs } from "../../lib/admission_scope.ts";
 import { aiReady } from "../../lib/admission_ai.ts";
 import { type EssayRow, essayCharMap, essayProgress, findSchoolConfig, teacherEditCounts } from "../../lib/admission_essay.ts";
-import { blockUndecided, type Conf, effTarget, type EssayCtx, essayCtx, essayRows, type FbItem, latestOf, mustBeOpen, mustSchool, overallStatus, saveEssay, type SaveItem, setLock, UNASSIGNED, UNASSIGNED_CONF, unlockFinal } from "../../lib/admission_essaysave.ts";
+import { blockUndecided, type Conf, effTarget, type EssayCtx, essayCtx, essayRows, essaySchools, type FbItem, latestOf, mustBeOpen, mustSchool, overallStatus, saveEssay, type SaveItem, setLock, UNASSIGNED, UNASSIGNED_CONF, unlockFinal } from "../../lib/admission_essaysave.ts";
 import { type AiKind, essayAiJob, runEssayAi, type AiStart, startEssayAi } from "../../lib/admission_essayai.ts";
 import { mustManage } from "../../lib/admission_work.ts";
 
@@ -73,10 +73,7 @@ export default [
           //   essay_status = 학생 한 명의 값(lib overallStatus: 모든 학교가 최종제출이어야 '최종제출') · progress·essay_school = 첫 학교(학생 화면 [입시] 탭 등 옛 칸)
           const { gifted, gifted_status, ...row } = t;
           const k = String(t.track_id), sci = effTarget(ws, t.target), undecided = fo && sci === UNASSIGNED;
-          const schools = [
-            ...(sci ? [{ kind: fo ? "foreign" : "sci", name: sci, status: t.essay_status }] : []),
-            ...(!fo && gifted && gifted !== sci ? [{ kind: "gifted", name: gifted, status: gifted_status }] : []),
-          ].map((s) => {
+          const schools = essaySchools(ws, t.target, gifted, t.essay_status, gifted_status).map((s) => {
             const conf = findSchoolConfig(confs as unknown as Conf[], s.name, t.school_year) ?? (undecided ? UNASSIGNED_CONF : null);
             return { ...s, progress: essayProgress(conf, s.name, map[k]), has_conf: !!conf };
           });
