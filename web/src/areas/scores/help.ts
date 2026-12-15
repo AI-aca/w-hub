@@ -1,9 +1,9 @@
 // 모의고사 › 사용법 안내(원본 사용법 창 L776~L836 을 W-HUB 화면 기준으로 새로 씀 — 옛 문구를 그대로 옮기지 않음, 51번 4-11).
 import { html } from "lit-html";
-import { openDialog } from "../../shared/ui/ui";
+import { openHelp } from "../../shared/ui/ui";
 
 export function helpDialog(): void {
-  openDialog("모의고사 사용법", () => html`<div class="db mk-help" style="max-width:720px">
+  openHelp("모의고사 사용법", () => html`<div class="db mk-help" style="max-width:720px">
     <h3>시험 고르기·만들기</h3>
     <p>위 조건 줄에서 학년도·시험(차수)·센터·학년을 고르고, 왼쪽 목록에서 화면을 고릅니다(입력하는 화면은 [입력], 결과를 보는 화면은 [성적 보기] 묶음, 설정은 왼쪽 맨 아래). 고른 조건은 화면을 옮겨도 그대로 이어집니다(석차·백분위·평균은 늘 시험 전체 기준). 새 시험은 관리 권한이 있는 분이 [시험 목록]의 [+ 새 시험 만들기]로 만들고, 앞 차수의 문항 구성·배점·환산 비율을 복사할 수 있습니다.</p>
     <h3>모의고사 설정(관리)</h3>

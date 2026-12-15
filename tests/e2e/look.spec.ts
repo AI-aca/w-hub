@@ -152,19 +152,24 @@ test("주요 화면을 같은 자료로 캡처", async ({ page }) => {
   await expect(page.locator(".head .title")).toBeVisible();
   await expect(page.locator(".loading")).toHaveCount(0);
   await shot(page, "14_작업공간 B_학생");
-  // 학생 리포트: 화면 1장 + 리포트 인쇄 단추와 같은 인쇄(body.pr-one) PDF — 인쇄 모양 비교용
+  // 학생 리포트: 목록 → 보기 창 1장 + 창의 [인쇄]와 같은 인쇄(#paper-print) PDF — 인쇄 모양 비교용
   await at(page, `${T}/report`, "학생 리포트");
-  await expect(page.locator(".rp-page")).toHaveCount(3);
+  await page.locator(".rp-list button.pv-open").first().click();
+  await expect(page.locator("dialog.pv .rp-page")).toHaveCount(3);
+  await page.waitForFunction(() => !document.querySelector("dialog.pv")?.getAnimations().length);
   await shot(page, "15_리포트_화면");
   await page.setViewportSize({ width: 1360, height: 1500 }); // 리포트 쪽만 따로(화면 머리·메뉴 빼고 비교용)
-  for (const i of [0, 1, 2]) await page.locator(".rp-page").nth(i).screenshot({ path: shots ? `${shots}/80_모양_15_리포트_${i + 1}쪽${tag}.png` : undefined });
+  for (const i of [0, 1, 2]) await page.locator("dialog.pv .rp-page").nth(i).screenshot({ path: shots ? `${shots}/80_모양_15_리포트_${i + 1}쪽${tag}.png` : undefined });
   await page.setViewportSize({ width: 1360, height: 860 });
+  await page.evaluate(() => { window.print = () => {}; });
+  await page.locator("dialog.pv").getByRole("button", { name: "인쇄", exact: true }).click();
+  await expect(page.locator("#paper-print .rp-page")).toHaveCount(3);
   await page.emulateMedia({ media: "print" });
-  await page.evaluate(() => document.body.classList.add("pr-one"));
   await expect(page.locator(".top")).toBeHidden();
   const pdf = await page.pdf({ preferCSSPageSize: true, path: shots ? `${shots}/80_모양_16_리포트_인쇄${tag}.pdf` : undefined });
   expect((pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length).toBe(3);
-  await page.evaluate(() => document.body.classList.remove("pr-one"));
   await page.emulateMedia({ media: "screen" });
+  await page.evaluate(() => dispatchEvent(new Event("afterprint")));
+  await page.locator("dialog.pv").getByRole("button", { name: "닫기", exact: true }).click();
   expect(errs).toEqual([]);
 });

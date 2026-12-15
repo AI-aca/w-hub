@@ -243,23 +243,33 @@ test("평가 대시보드: 커트라인 표 없음·설정 바로가기 · 지�
   await expect(page).toHaveURL(new RegExp(`students/${S.stu["가상가일"]}$`));
 });
 
-test("학생 리포트: 반·차수·학생은 조건 줄 · 주 단추 인쇄 · 작업공간 이름 · 총평 칸 저장(from)·충돌 창", async ({ page, request }) => {
+test("학생 리포트: 반·차수는 조건 줄 · 학생은 목록 → 보기 창(작업공간 이름·출력물 틀) · 고치러 가기 = 총평 옆 창 · 총평 칸 저장(from)·충돌 창", async ({ page, request }) => {
   const got = spy(page);
   await owner(page, `report/${S.A}/1`);
   await expect(page.getByRole("heading", { name: "학생 리포트" })).toBeVisible();
   const cond = page.locator(".cond");
   await expect(cond.getByRole("tab", { name: /^1차/ })).toHaveAttribute("aria-selected", "true");
-  await cond.getByLabel("학생").selectOption({ label: "가상가이" });
-  await expect(page.locator(".namebox")).toHaveText("가상가이");
-  await expect(page.locator(".head .btn.pri")).toHaveText("인쇄·PDF (이 학생)");
+  await expect(cond.getByLabel("학생")).toHaveCount(0); // 학생은 목록에서 고른다
+  await expect(page.locator(".head .btn.pri")).toHaveText("고른 학생 인쇄");
+  await expect(page.locator(".head .btn.pri")).toBeDisabled();
   await expect(page.locator(".content .pickbar")).toHaveCount(0);
-  await expect(page.locator(".rp-logo").first()).toHaveText(`W${S.ws} 가상 평가과정`);
-  await expect(page.locator(".rp-foot span").first()).toHaveText(new RegExp(`^${S.ws} · 가상 평가과정`));
-  await expect(page.locator(".content .note.no-print").getByRole("link", { name: "가상가이" })).toHaveAttribute("href", new RegExp(`students/${S.stu["가상가이"]}$`));
-  await expect(page.locator(".rp-page")).toHaveCount(3);
+  const row = page.locator(".rp-list tbody tr", { hasText: "가상가이" });
+  await expect(row.getByRole("link", { name: "상세" })).toHaveAttribute("href", new RegExp(`students/${S.stu["가상가이"]}$`));
+  await row.getByRole("button", { name: "가상가이", exact: true }).click();
+  const dlg = page.locator("dialog.pv");
+  await expect(dlg.locator(".namebox")).toHaveText("가상가이");
+  await expect(dlg.locator(".rp-page")).toHaveCount(3);
+  await expect(dlg.locator(".paper-org").first()).toHaveText(S.ws);
+  await expect(dlg.locator(".paper-info").first()).toContainText("가상 평가과정");
+  await expect(dlg.locator(".paper-f span").last()).toHaveText(S.ws);
+  await expect(dlg.locator(".rp-sum textarea")).toHaveCount(0); // 보기 창은 읽기·인쇄만
+  await expect(page).toHaveURL(new RegExp(`report/${S.A}/1\\?o=${S.stu["가상가이"]}$`));
+  await dlg.getByRole("button", { name: "고치러 가기" }).click();
+  await expect(page.locator("dialog.pv")).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`report/${S.A}/1$`));
   // 총평: 다른 분이 먼저 저장 → 충돌 창 → 내 값으로 바꾸기
   await call(request, "reportTextSave", { term_id: S.term, student_id: S.stu["가상가이"], k: 1, body: "다른 분 총평", from: "" });
-  const ta = page.locator(".rp-sum textarea");
+  const ta = page.locator("dialog.sheet .rp-sum textarea");
   await ta.fill("내 총평");
   await ta.press("Tab");
   await expect(conflictBox(page)).toContainText("다른 분 총평");
@@ -271,19 +281,57 @@ test("학생 리포트: 반·차수·학생은 조건 줄 · 주 단추 인쇄 �
   expect(sent[0]).toMatchObject({ body: "내 총평", from: "" });
   expect(sent[1]).toMatchObject({ body: "내 총평", from: "다른 분 총평" });
   await page.reload();
-  await page.locator(".cond").getByLabel("학생").selectOption({ label: "가상가이" });
-  await expect(page.locator(".rp-sum textarea")).toHaveValue("내 총평");
-  await expect(page.locator(".rp-tools")).toContainText("저장된 총평");
+  await page.locator(".rp-list tbody tr", { hasText: "가상가이" }).getByRole("button", { name: "총평 고치기" }).click();
+  await expect(page.locator("dialog.sheet .rp-sum textarea")).toHaveValue("내 총평");
+  await expect(page.locator("dialog.sheet .rp-tools")).toContainText("저장된 총평");
 });
 
 test("학생 리포트: 담당 강사가 맡지 않은 반 학생 총평은 서버가 막고(403) 쉬운 말로", async ({ page }) => {
   await as(page, T1, "가상강사일", `report/${S.B}/1`);
-  await expect(page.locator(".namebox")).toHaveText("가상나일");
-  const ta = page.locator(".rp-sum textarea");
+  await page.locator(".rp-list tbody tr", { hasText: "가상나일" }).getByRole("button", { name: "총평 고치기" }).click();
+  const ta = page.locator("dialog.sheet .rp-sum textarea");
   await ta.fill("남의 반 총평");
   await ta.press("Tab");
   await expect(page.locator(".toast.bad", { hasText: "담당하신 반·과목의 칸만 고칠 수 있습니다" })).toBeVisible();
   await expect(ta).not.toHaveValue("남의 반 총평"); // 거절되면 칸도 서버 값으로(검수 M-2, live)
+});
+
+test("학생 리포트 출력물 머리: 출력물 로고가 있으면 그림, 없으면 글자 W(덧붙임 8-3) · 고른 학생 인쇄는 학생마다 3쪽", async ({ page, request }) => {
+  // 시험 안에서 만든 1×1 점 PNG(실제 로고 아님)
+  const dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  await call(request, "brandSave", { slot: "doc", data: dot });
+  try {
+    await owner(page, `report/${S.A}/1`);
+    await page.locator(".rp-list button.pv-open").first().click();
+    await expect(page.locator("dialog.pv .rp-page .paper-logo").first()).toHaveAttribute("src", `data:image/png;base64,${dot}`);
+    await expect(page.locator("dialog.pv .rp-page .paper-mark")).toHaveCount(0);
+  } finally { await call(request, "brandClear", { slot: "doc" }); }
+  await page.reload();
+  await expect(page.locator("dialog.pv .rp-page")).toHaveCount(3); // 새로 고침 = 같은 창
+  await expect(page.locator("dialog.pv .rp-page .paper-mark").first()).toHaveText("W");
+  const pv = process.env.SHOTS_DIR; // 사람이 눈으로 보는 사진: 보기 창 1440 · 390 · 390 뒤 학생
+  if (pv) {
+    const still = () => page.waitForFunction(() => !document.querySelector("dialog.pv")?.getAnimations().length);
+    await still(); await page.screenshot({ path: `${pv}/pv10_리포트_보기창_1440.png` });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(async () => (await page.locator("dialog.pv .rp-page").first().boundingBox())?.width ?? 999).toBeLessThanOrEqual(390);
+    await still(); await page.screenshot({ path: `${pv}/pv11_리포트_보기창_390.png` });
+    const next = page.locator("dialog.pv").getByRole("button", { name: "뒤 학생 ▶" });
+    if (await next.isEnabled()) { await next.click(); await page.waitForTimeout(300); await page.screenshot({ path: `${pv}/pv12_리포트_보기창_390_뒤학생.png` }); }
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
+  await page.locator("dialog.pv").getByRole("button", { name: "닫기", exact: true }).click();
+  const boxes = page.locator(".rp-list tbody input[type=checkbox]");
+  const n = Math.min(2, await boxes.count());
+  for (let i = 0; i < n; i++) await boxes.nth(i).check();
+  await page.evaluate(() => { window.print = () => {}; });
+  await page.locator(".head .btn.pri").click();
+  await expect(page.locator("#paper-print .rp-page")).toHaveCount(3 * n);
+  await page.emulateMedia({ media: "print" });
+  const pdf = await page.pdf({ preferCSSPageSize: true });
+  expect((pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length).toBe(3 * n);
+  await page.emulateMedia({ media: "screen" });
+  await page.evaluate(() => dispatchEvent(new Event("afterprint")));
 });
 
 test("집중관리·과목 경보·실전특강 성적표: 고르기는 조건 줄 · 요약 복사는 머리 · 학생 이름 링크 · 그림 문자 없음", async ({ page }) => {

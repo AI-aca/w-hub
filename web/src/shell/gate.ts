@@ -2,12 +2,19 @@
 import { html, render } from "lit-html";
 import { renderGoogleButton } from "../shared/core/google";
 import { errMsg } from "../shared/ui/ui";
+import { logosOf } from "../shared/core/brand";
+
+/** 로그인 화면 머리: 작업공간을 아직 모르므로 로고가 있는 작업공간들의 큰 로고(doc)를 나란히, 하나도 없으면 글자 표시(W) */
+function marks() {
+  const ls = logosOf("doc");
+  return ls.length ? html`<div class="gate-logos">${ls.map((l) => html`<img class="brand-doc" src=${l.url} alt="" data-ws=${l.ws}>`)}</div>` : html`<div class="mark">W</div>`;
+}
 
 export type GateState = { kind: "login" } | { kind: "pending"; email: string } | { kind: "blocked"; email: string } | { kind: "noarea"; email: string } | { kind: "error"; msg: string };
 
 export function renderGate(root: HTMLElement, st: GateState, clientId: string, onCredential: (c: string) => void, onBack: () => void): void {
   const box = (h: string, p: unknown, extra: unknown = "") => html`<div class="gatepage"><div class="gatebox">
-    <div class="mark">W</div><h1>${h}</h1><p>${p}</p>${extra}</div></div>`;
+    ${marks()}<h1>${h}</h1><p>${p}</p>${extra}</div></div>`;
   if (st.kind === "login") {
     render(box("로그인", html`선생님용 통합 사이트입니다.<br>학원 구글 계정으로 로그인하세요.`, html`<div class="gbtn" id="gbtn"></div>`), root);
     const el = root.querySelector<HTMLElement>("#gbtn")!;
