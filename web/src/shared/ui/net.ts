@@ -5,7 +5,8 @@
 //   · 읽기·저장 가름은 동작 이름으로만 한다(누른 것이 링크·탭·고르기 칸·단추인지와 상관없이 — #161 확인 검수 N1). 이름 목록은 서버 동작 목록 한 곳
 //     (tests/server/race_map.json 의 "읽기", 학생 링크의 읽기는 "학생_읽기")에서 빌드 때 이름만 뽑아 싣는다(web/vite.config.ts). 목록이 서버와 어긋나면 npm run check 의 write-race 가 실패한다.
 //     목록에 없는 동작은 저장으로 다룬다(모르는 것을 읽기로 넘기지 않는다). 저장은 본문을 옅게 하지 않는다. 200 이라도 '저장 안 함'(충돌 등, api.ts notSaved)이면 성공 알림을 띄우지 않는다(N2).
-//   · 8초 넘으면 읽기는 '오래 걸리고 있습니다' + [그만두기] [다시 시도].
+//   · 8초 넘으면 읽기는 '오래 걸리고 있습니다' + [그만두기] [다시 시도]. [그만두기]는 읽기만 끊는다 — 그 사이 시작한 저장이 돌고 있으면 저장은 끝까지 기다리고,
+//     안내에 '저장도 진행 중'을 적고 [다시 시도](새로 고침)는 주지 않는다(#161 세 번째 확인 검수 M1).
 //     저장에는 [그만두기]를 주지 않는다 — 끊어도 서버는 이미 저장했을 수 있어 화면과 서버가 어긋난다(#161 검수 낮음 1).
 //     '오래 걸리고 있습니다. 저장이 끝나는 대로 알립니다'만 보이고, 끝나면 알림. 끝내 실패하면 실패 띠에 '저장됐는지 확인하려면 [다시 불러오기]'.
 //   · 누른 사람이 기다리던 요청이 실패했는데 화면이 아무것도 알리지 않았으면 실패 띠. 읽기는 [다시 시도](같은 주소를 다시 불러옴),
@@ -41,8 +42,8 @@ const CHAIN_MS = 60;
 const BG_FAILS = 3;
 
 type Kind = "nav" | "press" | "quiet";
-/** read = 읽기 동작(READS) · long = 8초 안내가 떠 있는 동안 기다린 요청(저장이면 '저장됐는지 모름'으로 본다) */
-interface Req { el: Element | null; kind: Kind; read: boolean; abort: () => void; long?: boolean; at: number }
+/** read = 읽기 동작(READS) · long = 8초 안내가 떠 있는 동안 기다린 요청(저장이면 '저장됐는지 모름'으로 본다) · stopped = [그만두기]로 끊은 읽기(끊김이 돌아오기 전까지 8초 안내에서 셈하지 않음) */
+interface Req { el: Element | null; kind: Kind; read: boolean; abort: () => void; long?: boolean; at: number; stopped?: boolean }
 /** 저장 — 읽기·저장 가름은 누른 것의 종류(링크·탭·고르기 칸·단추)가 아니라 동작 이름으로만 한다(#161 확인 검수 N1).
  *  저장이면 본문을 옅게 하지 않고, 8초에 그만두기를 주지 않고, 끝나면 알리고, 결과를 모르는 실패엔 [다시 불러오기] */
 const saving = (r: Req) => r.kind !== "quiet" && !r.read;
@@ -215,19 +216,32 @@ function showBar(): void {
 }
 function showLong(): void {
   cancelLong = null;
-  if (!live.size || ui.long) return;
+  const act = [...live].filter((r) => !r.stopped);
+  if (!act.length || ui.long) return;
   // 8초는 요청마다 센다(사슬의 첫 요청부터가 아니라): 지금 8초를 넘긴 요청이 없으면 가장 오래된 요청이 8초가 되는 때로 미룬다(그 밖 2)
-  const t = now(), oldest = Math.min(...[...live].map((r) => r.at));
+  const t = now(), oldest = Math.min(...act.map((r) => r.at));
   if (t - oldest < LONG_MS - 5) { cancelLong = after(LONG_MS - (t - oldest), showLong); return; }
-  const slow = [...live].filter((r) => t - r.at >= LONG_MS - 5);
+  const slow = act.filter((r) => t - r.at >= LONG_MS - 5);
   for (const r of slow) r.long = true;
   // 저장이 섞여 있으면 그만두기를 주지 않는다 — 끊어도 서버에는 저장됐을 수 있다
   const w = slow.some(saving);
-  const text = w ? "오래 걸리고 있습니다. 저장이 끝나는 대로 알립니다." : "오래 걸리고 있습니다. 서버 응답을 기다리는 중입니다.";
+  // 느린 것은 읽기뿐이어도 그 사이 시작한 저장이 돌 수 있다: [그만두기]는 읽기만 끊고(저장은 끝까지 기다려 알린다), 안내에 저장이 도는 중임을 같이 적는다.
+  //   [다시 시도](새로 고침)는 그 저장의 결과를 잃게 하므로 저장이 도는 동안은 주지 않는다(#161 세 번째 확인 검수 M1)
+  const sv = act.some(saving);
+  const text = w ? "오래 걸리고 있습니다. 저장이 끝나는 대로 알립니다."
+    : sv ? "오래 걸리고 있습니다. 서버 응답을 기다리는 중입니다. 저장도 진행 중입니다([그만두기]는 불러오기만 멈추고 저장은 끝까지 기다립니다)."
+    : "오래 걸리고 있습니다. 서버 응답을 기다리는 중입니다.";
+  const stop = btn("그만두기", () => {
+    for (const r of [...live]) if (!saving(r)) { r.stopped = true; r.abort(); }
+    // 남은 저장이 있으면 안내를 저장 기준으로 다시 띄운다(8초가 된 저장은 '저장이 끝나는 대로 알립니다' → 끝나면 알림)
+    ui.long?.remove(); ui.long = null; say("");
+    cancelLong?.(); cancelLong = null;
+    if ([...live].some(saving)) cancelLong = after(0, showLong);
+    place();
+  });
   ui.long = w ? line("net-long", "", text)
-    : line("net-long", "", text,
-      btn("그만두기", () => { for (const r of [...live]) r.abort(); }),
-      btn("다시 시도", () => location.reload()));
+    : sv ? line("net-long", "", text, stop)
+    : line("net-long", "", text, stop, btn("다시 시도", () => location.reload()));
   box().appendChild(ui.long);
   say(text);
   place();

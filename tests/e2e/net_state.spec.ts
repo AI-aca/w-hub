@@ -245,14 +245,56 @@ test("저장이 끝난 뒤의 다시 읽기는 저장 전에 시작한 같은 �
   const next2 = (await sel2.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean))).find((v) => v !== cur2)!;
   const reads = () => h.count.evalClass ?? 0, saves = () => h.count.hopeSave ?? 0;
   const r0 = reads(), s0 = saves();
-  h.delay.evalClass = 3000; // 1지망 저장 뒤의 다시 읽기가 끝나기 전에 2지망을 저장한다
+  // 앞 읽기(1지망 저장 뒤)만 4초 늦춘다 — 뒤 읽기(2지망 저장 뒤)가 먼저 오고 앞 읽기가 늦게 와도 화면은 뒤 결과(2지망 반영)를 지킨다(#161 세 번째 확인 검수 L4)
+  h.delay.evalClass = 4000;
   await sel.selectOption(next);
   await expect.poll(saves).toBe(s0 + 1);
   await expect.poll(reads, { timeout: 5000 }).toBe(r0 + 1);
+  delete h.delay.evalClass;
   await sel2.selectOption(next2);
   await expect.poll(saves).toBe(s0 + 2);
   await expect.poll(reads, { timeout: 5000, message: "2지망 저장 뒤의 다시 읽기가 서버에 따로 감" }).toBe(r0 + 2);
-  delete h.delay.evalClass;
+  // 늦은 앞 읽기가 온 뒤(4초 + 여유)에도 2지망 칸은 고른 값 — 앞 읽기(2지망이 빠진 답)가 뒤 결과를 덮지 않음
+  await page.waitForTimeout(5000);
+  await expect(page.locator("main.main")).not.toHaveAttribute("aria-busy", "true");
+  await expect(page.locator("main select[aria-label='2지망']").first()).toHaveValue(next2);
+  await expect(page.locator("main select[aria-label='1지망']").first()).toHaveValue(next);
+});
+
+// #161 세 번째 확인 검수 M1: 느린 읽기가 도는 중에 시작한 저장 — 8초에 느린 것이 읽기뿐이면 [그만두기]가 뜨지만, 누르면 읽기만 끊고 저장은 끝까지 간다
+test("M1 느린 읽기와 저장이 겹쳐 8초에 [그만두기]: 안내에 '저장도 진행 중' · 누르면 읽기만 끊고 저장은 끝까지 → 저장됨·알림", async ({ page }) => {
+  test.setTimeout(90_000);
+  const h = await open(page);
+  const { sel, next } = await hopeSel(page);
+  const sel2 = page.locator("main select[aria-label='2지망']:not([disabled])").first();
+  const cur2 = await sel2.inputValue();
+  const next2 = (await sel2.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean))).find((v) => v !== cur2)!;
+  const reads = () => h.count.evalClass ?? 0, saves = () => h.count.hopeSave ?? 0;
+  const r0 = reads(), s0 = saves();
+  // ① 1지망 저장(빠름) → 그 뒤 다시 읽기(evalClass)를 30초 늦춤
+  h.delay.evalClass = 30_000;
+  await sel.selectOption(next);
+  await expect.poll(saves).toBe(s0 + 1);
+  await expect.poll(reads, { timeout: 5000 }).toBe(r0 + 1);
+  // ② 2초 뒤 2지망 저장을 12초 늦춤 — 읽기가 8초가 될 때 저장은 아직 6초(느린 것은 읽기뿐)
+  await page.waitForTimeout(2000);
+  h.delay.hopeSave = 12_000;
+  await sel2.selectOption(next2);
+  await expect.poll(saves).toBe(s0 + 2);
+  const long = page.locator("#net .net-long");
+  await expect(long).toContainText("서버 응답을 기다리는 중", { timeout: 10_000 });
+  await expect(long).toContainText("저장도 진행 중");
+  await expect(long.getByRole("button", { name: "다시 시도" }), "저장이 도는 동안은 새로 고침을 주지 않음").toHaveCount(0);
+  await shot(page, "long_read_with_save_1440");
+  delete h.delay.evalClass; delete h.delay.hopeSave;
+  await long.getByRole("button", { name: "그만두기" }).click();
+  // ③ 저장은 끊기지 않음: 8초가 지나면 저장 안내 → 끝나면 '기다리던 저장이 끝났습니다' · 머리 저장 표시 '저장됨'(저장 안 됨 아님) · 저장됐는지 모른다는 띠 없음
+  await expect(long).toContainText("저장이 끝나는 대로 알립니다", { timeout: 10_000 });
+  await expect(page.locator("#toasts .toast").filter({ hasText: "기다리던 저장이 끝났습니다" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator("main .savest.ok")).toBeVisible({ timeout: 5000 });
+  await expect(page.locator("main .savest.bad")).toHaveCount(0);
+  await expect(page.locator("#net .net-band").filter({ hasText: "저장됐는지 알 수 없습니다" })).toHaveCount(0);
+  expect(saves()).toBe(s0 + 2);
 });
 
 test("N3 넓은 화면 가운데 창: 저장 안내·실패 띠가 머리 줄 바로 아래, 창 내용 첫 줄을 가리지 않음", async ({ page }) => {
@@ -528,6 +570,47 @@ test("낮음 8·중간 1 실전특강 설정: 과정을 바꾸면 앞 과정에�
   await save.click();
   await expect.poll(() => sent.length, { timeout: 10_000 }).toBe(1);
   expect(sent[0].course_id).toBe(c2);
+});
+
+// #161 세 번째 확인 검수 M2: 과정(학기)을 바꾸면 늦게 온 앞 학기 만점·커트라인 응답은 버린다 — 새 학기 화면에 앞 학기 표가 보이지 않음(그 표의 회차로 새 학기에 저장되지 않음)
+test("M2 실전특강 설정: 학기를 바꾼 뒤 늦게 온 앞 학기 만점·커트라인 응답을 버림", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const c = (a: string, b: J = {}) => call(request, OWN, a, b, N.wsA);
+  const m = await c("classMeta");
+  const c2 = (m.courses as J[]).find((x) => x.name === "가상 과정 둘")!.id;
+  const t2 = (m.terms as J[]).find((x) => x.course_id === c2)!.id;
+  // 과정 둘에 반 하나(커트라인 표는 반이 있어야 읽는다)
+  await c("classSetup", { kind: "class", course_id: c2, name: "가상 반 둘" }).catch(() => {});
+  const h = await open(page);
+  const maxIn = page.locator("main input[aria-label$=' 만점']:not([aria-label$='기본 만점'])"), cutIn = page.locator("main input[aria-label$='커트라인']");
+  // 학기 1 에는 만점·커트라인 칸이 있다(앞 학기 표가 실제로 있음)
+  await go(page, `#/${N.wsA}/class/${N.term}/rules`);
+  await expect(cutIn.first()).toBeVisible({ timeout: 15_000 });
+  await expect(maxIn.first()).toBeVisible();
+  // 학기 둘을 받아 둔 뒤, 학기 1 의 만점·커트라인 읽기만 4초 늦추고 학기 1 → 곧바로 학기 둘
+  await go(page, `#/${N.wsA}/class/${t2}/rules`);
+  await expect(page.locator("main .card").filter({ hasText: "회차별 만점" }).locator(".empty")).toBeVisible({ timeout: 15_000 });
+  await page.route(API, async (r: Route) => {
+    let b: J = {};
+    try { b = JSON.parse(r.request().postData() ?? "{}") as J; } catch { /* 글이 아님 */ }
+    if ((b.action === "mockMaxList" || b.action === "evalClass") && b.term_id === N.term) await new Promise((ok) => setTimeout(ok, 4000));
+    await r.fallback();
+  });
+  const late = page.waitForRequest((q) => /"action":"mockMaxList"/.test(q.postData() ?? "") && (JSON.parse(q.postData() ?? "{}") as J).term_id === N.term);
+  await go(page, `#/${N.wsA}/class/${N.term}/rules`);
+  await late;
+  await go(page, `#/${N.wsA}/class/${t2}/rules`);
+  const sent: J[] = [];
+  page.on("request", (q) => { try { const b = JSON.parse(q.postData() ?? "{}") as J; if (b.action === "cutSave" || b.action === "mockMaxSave") sent.push(b); } catch { /* 글이 아님 */ } });
+  // 늦은 학기 1 응답이 온 뒤(4초 + 여유): 학기 둘 화면은 그대로 '회차가 없습니다' · 앞 학기 칸 없음
+  await page.waitForTimeout(6000);
+  await expect(page.locator("main .card").filter({ hasText: "회차별 만점" }).locator(".empty")).toContainText("회차가 없습니다");
+  await expect(maxIn).toHaveCount(0);
+  await expect(cutIn).toHaveCount(0);
+  await expect(page.locator("main").getByText(/커트라인/).first()).toBeVisible();
+  await expect(page.locator("main .empty").filter({ hasText: "회차가 없습니다" })).toHaveCount(2);
+  expect(sent).toEqual([]);
+  await shot(page, "rules_term_switch_late");
 });
 
 // N2 '창 안 고친 것 유지'(#161 두 번째 확인 검수 낮음 2·8): 8초 넘은 창 안 저장이 200 '하나도 넣지 않음'(added 0 + errors)으로 끝나면

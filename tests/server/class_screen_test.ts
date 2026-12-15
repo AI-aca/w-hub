@@ -261,6 +261,13 @@ Deno.test({ name: "S4 평가 쪽: 회차별 만점·커트라인·지망·총평
   eq(ok200(await W("adm", "cutSave", { ...ct, value: 160, from: 150 })).value, 160);
   await race(["cutSave"], { ok: 2, calls: [() => W("adm", "cutSave", { ...ct, grp: 1, value: 120, from: null }), () => W("owner", "cutSave", { ...ct, grp: 1, value: 125, from: null })],
     check: ([a, b]) => eq([a.json.conflict === true, b.json.conflict === true].sort(), [false, true], "같은 커트라인 칸 동시 저장은 하나만") });
+  // #161 세 번째 확인 검수 M2: week_from(화면이 받은 그 회차 주의 첫 날)이 이 학기의 그 회차와 다르면 400 · 쓰지 않음. 같으면 저장
+  const wk = ((ok200(await W("adm", "evalClass", { term_id: I.term, class_id: I.A })).weeks) as J[]).find((w) => w.round === 1)!;
+  const wrong = await W("adm", "cutSave", { ...ct, value: 170, from: 160, week_from: "2000-01-01" });
+  eq([wrong.status, wrong.json.code, String(wrong.json.error).includes("회차가 아닙니다")], [400, "bad_request", true], "앞 학기 회차의 날짜로는 쓰지 않음");
+  eq(ok200(await W("adm", "cutSave", { ...ct, value: 160, from: 160 })).value, 160, "막힌 저장은 쓰지 않음(그대로 160)");
+  eq(ok200(await W("adm", "cutSave", { ...ct, value: 165, from: 160, week_from: wk.from })).value, 165, "그 학기 그 회차면 저장");
+  eq(ok200(await W("adm", "cutSave", { ...ct, value: 160, from: 165, week_from: wk.from })).value, 160);
   // 지망: t1 은 A반 학생만
   const hp = { term_id: I.term, student_id: I.가상가, field: "hope1" };
   eq(ok200(await W("t1", "hopeSave", { ...hp, value: "서울과학고", from: "" })), { ok: true, value: "서울과학고" });

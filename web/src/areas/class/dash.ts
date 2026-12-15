@@ -20,14 +20,16 @@ import { cellSave, classLogButton, saveView } from "./log";
 import { mockFromScores } from "./mockread";
 import { EV } from "../../shared/core/class_words";
 
-const D = { key: "", dirty: -1, data: null as EvResp | null, err: "", sort: "rank", desc: false };
+/** seq = 요청 번호: 같은 반을 잇달아 다시 읽을 때(1지망·2지망 저장 뒤 등) 늦게 온 앞 읽기가 뒤 결과를 덮지 않게 마지막 요청의 답만 쓴다(#161 세 번째 확인 검수 L4) */
+const D = { key: "", dirty: -1, data: null as EvResp | null, err: "", sort: "rank", desc: false, seq: 0 };
 
 async function load(app: App, key: string, classId: number): Promise<void> {
   // 같은 반을 다시 계산할 때는 지금 화면을 그대로 둔다(칸에 쓰던 글자가 사라지지 않게). 다른 반이면 비운다.
   const same = D.key === key;
+  const my = ++D.seq;
   D.key = key; D.dirty = weeklyDirty.n; if (!same) D.data = null; D.err = "";
-  try { const d = await api<EvResp>("evalClass", { term_id: S.termId, class_id: classId }); if (D.key === key) D.data = d; }
-  catch (e) { if (D.key === key) D.err = errMsg(e); }
+  try { const d = await api<EvResp>("evalClass", { term_id: S.termId, class_id: classId }); if (D.seq !== my) return; D.data = d; }
+  catch (e) { if (D.seq !== my) return; D.err = errMsg(e); }
   app.redraw();
 }
 
