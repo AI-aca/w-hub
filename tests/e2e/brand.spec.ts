@@ -72,7 +72,8 @@ test("PNG 올리기: 긴 변을 자리 크기로 줄여 보냄 · 비율 그대�
   expect(m.w).toBeLessThanOrEqual(120.5); expect(m.h).toBeLessThanOrEqual(30.5);
   expect(Math.abs(m.w / m.h - 5)).toBeLessThan(0.1);
   await expect(page.locator(".top .logo")).toContainText("W-HUB");
-  await put(page, "weiz", "doc", "tall.png", "image/png", TALL); // 세로로 긴 것도 비율 그대로
+  await put(page, "weiz", "doc", "tall.png", "image/png", TALL); // 세로로 긴 것도 비율 그대로 + 머리에서 좁게 보인다는 알림(화면 검수 낮음 3)
+  await expect(page.locator(".toast").last()).toContainText("세로로 긴 그림이라");
   const doc = slot(page, "weiz", "doc").locator("img");
   await expect(doc).toBeVisible();
   const d = await doc.evaluate((i: HTMLImageElement) => { const r = i.getBoundingClientRect(), p = i.parentElement!.getBoundingClientRect(); return { ratio: r.height / r.width, inside: r.top >= p.top - 0.5 && r.bottom <= p.bottom + 0.5 && r.left >= p.left - 0.5 && r.right <= p.right + 0.5 }; });

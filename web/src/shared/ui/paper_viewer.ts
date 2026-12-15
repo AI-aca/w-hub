@@ -3,7 +3,7 @@
 //   키: ← → 앞·뒤 학생, Esc 닫기. 깜빡임 없음: 새 학생을 다 그릴 때까지 지금 쪽을 그대로 두고, 늦게 온 옛 응답은 버린다(요청마다 대상 견주기).
 //   주소: 여는 쪽(화면)이 주소 조건을 적고(열기 = 방문 기록 하나), 뒤로 가기 = 닫기, 새로 고침·주소 공유 = 같은 창이 다시 열림.
 //   창이 닫히면(어느 길이든) 화면이 정한 onClose 가 불린다 — 목록의 같은 줄로 돌아가기(굴림·고른 줄 그대로)는 화면 몫.
-//   좁은 화면(767 이하): 창이 화면 가득, 종이는 폭에 맞춰 줄여 보이고 손가락으로 벌려 키울 수 있다(브라우저 확대).
+//   좁은 화면(767 이하): 창이 화면 가득, 종이는 폭에 맞춰 줄여 보인다. [글자 크게]를 누르면 원래 크기로 보이고 옆으로 밀어 읽는다(다시 누르면 폭에 맞춤).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { type DialogHandle, openDialog } from "./dialog";
 import { markOver } from "./paper";
@@ -24,7 +24,7 @@ export interface ViewerSpec {
   /** 종이 폭(px, 좁은 화면 줄이기 기준) */ width?: number;
 }
 
-interface Cur { spec: ViewerSpec; h: DialogHandle; key: string; seq: number; shown: string; body: TemplateResult | null; err: string; byUrl: boolean; busy: boolean; ro: ResizeObserver | null }
+interface Cur { spec: ViewerSpec; h: DialogHandle; key: string; seq: number; shown: string; body: TemplateResult | null; err: string; byUrl: boolean; busy: boolean; ro: ResizeObserver | null; big: boolean }
 let cur: Cur | null = null;
 
 /** 지금 열린 보기 창의 학생(없으면 "") */
@@ -57,8 +57,8 @@ function layout(c: Cur): void {
   if (cur !== c || !e) return;
   c.spec.fit?.(e);
   markOver(e);
-  fitWidth(e, c.spec.width ?? 794);
-  if (!c.ro && e.parentElement) { c.ro = new ResizeObserver(() => fitWidth(e, c.spec.width ?? 794)); c.ro.observe(e.parentElement); }
+  fitWidth(e, c.spec.width ?? 794, c.big);
+  if (!c.ro && e.parentElement) { c.ro = new ResizeObserver(() => fitWidth(e, c.spec.width ?? 794, c.big)); c.ro.observe(e.parentElement); }
 }
 
 function step(c: Cur, d: number): void {
@@ -69,12 +69,13 @@ function step(c: Cur, d: number): void {
   void show(c, next.key);
 }
 
-/** 종이를 창 폭에 맞춰 줄인다(키우지는 않음) */
-function fitWidth(el: HTMLElement, w: number): void {
+/** 종이를 창 폭에 맞춰 줄인다(키우지는 않음). big = [글자 크게] — 줄이지 않고 옆으로 밀어 읽음 */
+function fitWidth(el: HTMLElement, w: number, big = false): void {
   const box = el.parentElement;
   if (!box) return;
   const avail = box.clientWidth - 16;
-  const z = avail > 0 && avail < w ? avail / w : 1;
+  const z = !big && avail > 0 && avail < w ? avail / w : 1;
+  el.classList.toggle("big", big);
   el.style.setProperty("zoom", z < 1 ? z.toFixed(3) : "");
 }
 
@@ -95,7 +96,7 @@ export function openViewer(spec: ViewerSpec, key: string): void {
   const at = path();
   const onHash = () => { if (path() !== at) closeViewer(); };
   addEventListener("hashchange", onHash);
-  const c: Cur = { spec, key, seq: 0, shown: "", body: null, err: "", byUrl: false, busy: false, ro: null, h: null as unknown as DialogHandle };
+  const c: Cur = { spec, key, seq: 0, shown: "", body: null, err: "", byUrl: false, busy: false, ro: null, big: false, h: null as unknown as DialogHandle };
   const run = async (f: () => void | Promise<void>) => {
     if (c.busy) return;
     c.busy = true; c.h.redraw();
@@ -110,6 +111,7 @@ export function openViewer(spec: ViewerSpec, key: string): void {
         <button class="btn" ?disabled=${i < 0 || i >= list.length - 1} @click=${() => step(c, 1)} aria-keyshortcuts="ArrowRight">뒤 학생 ▶</button></div>
       <div class="pv-tools" role="group" aria-label="출력">
         <button class="btn pri" ?disabled=${!ready || c.busy} @click=${() => run(() => c.spec.print(c.key))}>인쇄</button>
+        <button class="btn pv-zoom" aria-pressed=${c.big ? "true" : "false"} @click=${() => { c.big = !c.big; c.h.redraw(); requestAnimationFrame(() => layout(c)); }}>${c.big ? "폭에 맞추기" : "글자 크게"}</button>
         <button class="btn" ?disabled=${!ready || c.busy} @click=${() => run(() => c.spec.pdf(c.key))}>PDF로 저장</button>
         ${c.spec.more ? c.spec.more(c.key) : nothing}
         ${c.spec.edit ? html`<button class="btn" @click=${() => c.spec.edit!(c.key)}>고치러 가기</button>` : nothing}</div>`;

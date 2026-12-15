@@ -22,7 +22,7 @@
 /* 내용이 길어 여러 쪽으로 흘러가는 종이(표 머리를 쪽마다 되풀이) */
 .paper.flow{height:auto; min-height:1123px}
 .paper-h{display:flex; align-items:center; gap:var(--sp-3); padding-bottom:var(--sp-2); border-bottom:2px solid var(--p-main)}
-.paper-h .paper-logo{height:40px; width:auto; max-width:220px; object-fit:contain}
+.paper-h .paper-logo{flex:none; height:var(--p-logo-h); width:auto; max-width:var(--p-logo-max-w); object-fit:contain}
 .paper-h .paper-mark{width:32px; height:32px; border-radius:var(--r-m); border:2px solid var(--p-main); color:var(--p-main); display:grid; place-items:center; font-weight:700; font-size:var(--fs-l)}
 .paper-h .paper-org{font-size:var(--fs-s); color:var(--p-mute); font-weight:600}
 .paper-h .paper-tt{margin-left:auto; text-align:right; display:flex; flex-direction:column; gap:var(--sp-hair)}

@@ -120,3 +120,26 @@ export const annotList = <A extends AnnotView>(full: string, list: readonly A[],
     : html`<span class="ps-q">${x.a.quote.length > 120 ? x.a.quote.slice(0, 120) + "…" : x.a.quote}</span>`}
   ${x.s < 0 ? html`<span class="chip warn">원문 수정됨</span>` : x.overlap ? html`<span class="chip">겹침</span>` : nothing}
   <div class="ps-am">${x.a.memo || html`<span class="note">(메모 없음)</span>`}</div></li>`)}</ol>`;
+
+/** 글 안에 그 문장이 몇 번 나오는지(겹쳐 나와도 셈 — nthIndex 와 같은 셈) */
+export function countOf(full: string, q: string): number {
+  if (!q) return 0;
+  let n = 0, i = -1;
+  while ((i = full.indexOf(q, i + 1)) >= 0) n++;
+  return n;
+}
+/** 첨삭 뒤 학생이 글을 고쳐 색이 다른 같은 문장으로 옮겨 갔을 수 있는지(항목 117 — 검수 Hb6Xw2Lq9Vt4Nc7 낮음 1):
+ *  지금 글에 그 문장이 두 번 이상 있거나, 첨삭 때 글(then — 알 때만)과 그 문장 개수가 다를 때. 한 번뿐이고 개수도 같으면 색은 제자리다 */
+export function mayMove(now: string, then: string | null, q: string): boolean {
+  const n = countOf(now, q);
+  return n >= 2 || (then !== null && countOf(then, q) !== n);
+}
+const ACK = "whub.annotOk.";
+const ackOf = (key: string): number => { try { return Number(localStorage.getItem(ACK + key)) || 0; } catch { return 0; } };
+/** '색 자리 확인' 한 줄(선생님 화면). last = 학생이 마지막으로 저장한 때(ms) — 선생님이 [확인]을 누르면 이 칸은 그 저장 때까지 숨는다(이 기기에 적음, 서버 변경 없음).
+ *  학생이 그 뒤에 또 저장하면 다시 보인다. last = 0 이면(옮겨 갔을 리 없음) 그리지 않는다 */
+export function movedNote(key: string, last: number, redraw: () => void): TemplateResult | typeof nothing {
+  if (!last || ackOf(key) >= last) return nothing;
+  return html`<div class="note ps-moved" role="note" style="margin-top:6px">학생이 첨삭 뒤에 글을 고쳤습니다. 색이 처음 칠한 문장에 그대로 있는지 확인하세요.
+    <button class="btn sm" @click=${() => { try { localStorage.setItem(ACK + key, String(last)); } catch { /* 저장 못 하면 다음에 다시 보임 */ } redraw(); }}>확인</button></div>`;
+}

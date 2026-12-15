@@ -1,0 +1,11 @@
+/* 빠른 거름 칩 줄(qchips.ts): 머리 아래 한 줄, 좁으면 줄바꿈. 칩 = 알약 모양 + 숫자, 켜진 칩은 남색 바탕 */
+.qchips{display:flex;flex-wrap:wrap;gap:var(--sp-dense);margin:0 0 var(--sp-3)}
+.qc{display:inline-flex;align-items:center;gap:var(--sp-dense);height:30px;padding:0 var(--sp-3);border:1px solid var(--line);border-radius:var(--r-pill);background:var(--panel);color:var(--ink2);font-size:var(--fs-s);font-weight:600;cursor:pointer;white-space:nowrap;transition:background var(--dur-fast) var(--ease-out),color var(--dur-fast) var(--ease-out)}
+.qc b{font-variant-numeric:tabular-nums;color:var(--ink)}
+.qc.warn b{color:var(--warn)}
+.qc.bad b{color:var(--bad)}
+.qc:hover{border-color:var(--brand)}
+.qc.on{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+.qc.on b{color:var(--on-brand)}
+.qc:focus-visible{box-shadow:var(--sh-ring);outline:0}
+.qc-note{align-self:center;margin-left:calc(-1 * var(--sp-1));color:var(--muted);font-size:var(--fs-xs)}
