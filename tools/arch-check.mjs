@@ -127,10 +127,10 @@ const RULES = [
   },
   {
     id: "input-line",
-    files: (f) => /^web\/src\/.+\.ts$/.test(f) && !f.startsWith("web/src/areas/admission/"),
+    files: (f) => /^web\/src\/.+\.ts$/.test(f),
     test: (src) => src.split("\n").filter((l) => /<(?:input|select|textarea)\b[^>]*\bstyle="[^"]*border[^";]*var\(--/.test(l) && /style="[^"]*border[^";]*var\(--(?:line2?|tr-line|brand-line)\)/.test(l) && FAINT_LINE.test(l)).map((l) => l.trim().slice(0, 100)),
     why: "입력 칸 테두리가 옅은 구분선이면 흰·회색 바탕에서 칸이 안 보인다(#154 검수 M-1). 입력 칸 테두리는 사이트 어디서나 한 값.",
-    fix: "style 의 테두리를 var(--input-line) 으로(또는 테두리를 빼서 공용 칸 규칙을 따름). 입시는 입시 차례에 옮긴다.",
+    fix: "style 의 테두리를 var(--input-line) 으로(또는 테두리를 빼서 공용 칸 규칙을 따름). ",
   },
   {
     id: "design-tokens",

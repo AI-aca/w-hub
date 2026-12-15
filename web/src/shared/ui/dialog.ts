@@ -258,8 +258,9 @@ export function openSheet(title: string, body: DialogBody, opt: { subtitle?: () 
   return h;
 }
 
-/** 확인 창(브라우저 confirm 대신). 다른 창 위에 겹칠 수 있는 유일한 창 */
-export function ask(title: string, msg: string, okLabel = "확인", cancelLabel = "취소"): Promise<boolean> {
+/** 확인 창(브라우저 confirm 대신). 다른 창 위에 겹칠 수 있는 유일한 창.
+ *  msg 는 글자 또는 화면 조각(날짜처럼 가운데서 꺾이면 안 되는 값을 nw 로 감쌀 때 — 항목 117) */
+export function ask(title: string, msg: string | TemplateResult, okLabel = "확인", cancelLabel = "취소"): Promise<boolean> {
   return new Promise((resolve) => {
     let done = false;
     const fin = (v: boolean) => { if (!done) { done = true; resolve(v); } };

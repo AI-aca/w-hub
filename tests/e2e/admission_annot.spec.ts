@@ -326,7 +326,7 @@ test("영재학교 지원 학생(선생님): 영재만 → \x27지원학교 미�
   await expect(page.locator(".ps-prompt")).toHaveText("가상 영재학교 문항입니다.");
   await expect(page.getByRole("combobox", { name: "문항" }).locator("option")).toHaveText([`${GIFT} · ${GQ}`]);
   await shot(page, "12_둘다_영재학교_고름_1440");
-  await page.getByRole("link", { name: "뷰어·PDF" }).click();
+  await page.getByRole("link", { name: "보기·PDF" }).click();
   await expect(page.locator(".ev-meta")).toContainText(`영재학교 ${GIFT}`);
   await expect(page.locator(".ev-q h2")).toHaveText([`[${GQ}]`]);
   // 목록: 지원학교 칸에 과학고·영재학교

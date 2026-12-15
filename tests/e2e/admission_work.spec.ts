@@ -1,6 +1,6 @@
-// 항목 116 화면 시험(작업공간 A): 입시 등록 줄마다 '입시 관리' 표시 · 채점 근거(새 진단·옮겨 온 옛 생기부분석 결과) · 반영 학기 '3학년 1학기까지'.
+// 항목 116 화면 시험(작업공간 A): 입시 등록 줄마다 '입시 관리' 표시 · 점수 근거(새 진단·옮겨 온 옛 생기부분석 결과) · 반영 학기 '3학년 1학기까지'.
 //   학생 조합: 내신만(입시 목록에 없음) / 내신 + 입시 관리(모든 목록) / 생기부 분석만 + 내신(생기부 목록만, 자소서·면접 탭 없음) /
-//             입시 관리 학생의 3-1까지 진단 → 진단지(학부모용·교사용)·채점 근거가 깨진 칸 없이 / 옮겨 온 옛 결과 → 다시 진단하면 새 근거가 바로.
+//             입시 관리 학생의 3-1까지 진단 → 진단 결과표(학부모용·교사용)·점수 근거가 깨진 칸 없이 / 옮겨 온 옛 결과 → 다시 진단하면 새 근거가 바로.
 //   진단 결과는 AI 를 부르지 않고 시험 DB 에 넣는다(점수는 6-2 계산 모듈 그대로 — 진단 작업 자체는 서버 시험이 가짜 AI 로 본다).
 //   사진: 1440 · 390 · 150%(1440 화면을 1.5배로 = 960 폭 × 배율 1.5). 자료는 모두 지어낸 가상 자료. 입시 영역은 이 시험 DB 에서만 켠다.
 import { execFileSync } from "node:child_process";
@@ -154,7 +154,7 @@ test("입시 목록: 등록 안 한 학생은 없음 · 생기부 분석만은 �
 test("학생 한 명: 생기부 분석만이면 자소서·면접 탭 없음 · 켜면 생김 · 끌 때 확인 글(자료는 남음·링크 닫힘)", async ({ page }) => {
   await open(page, `/#/weiz/record/${S.RN}`);
   const tabs = page.locator(".head");
-  await expect(tabs.getByRole("tab", { name: "채점 근거" })).toBeVisible();
+  await expect(tabs.getByRole("tab", { name: "점수 근거" })).toBeVisible();
   await expect(tabs.getByRole("tab", { name: "자소서" })).toHaveCount(0);
   await expect(tabs.getByRole("tab", { name: "면접" })).toHaveCount(0);
   await shot(page, "05_학생_생기부만_탭");
@@ -180,7 +180,7 @@ test("학생 한 명: 생기부 분석만이면 자소서·면접 탭 없음 · 
   await expect(page.locator(".head").getByRole("tab", { name: "자소서" })).toHaveCount(0);
 });
 
-test("3학년 1학기까지 진단: 진단지(학부모용·교사용)에 '남은 학기( )'·'+0점' 같은 깨진 칸 없음 · 채점 근거 30카드 · 올리기 기본 = 3-1까지(과학고)", async ({ page }) => {
+test("3학년 1학기까지 진단: 진단 결과표(학부모용·교사용)에 '남은 학기( )'·'+0점' 같은 깨진 칸 없음 · 점수 근거 30카드 · 올리기 기본 = 3-1까지(과학고)", async ({ page }) => {
   await open(page, `/#/weiz/record/${S.M}`);
   await expect(page.locator(".content")).toContainText("반영 학기 3학년 1학기까지(생기부 전체)");
   await expect(page.locator(".content")).not.toContainText("반영 학기 전 학기");
@@ -202,23 +202,23 @@ test("3학년 1학기까지 진단: 진단지(학부모용·교사용)에 '남�
     await expect(rep).not.toContainText("남은 학기(");
     await expect(rep).not.toContainText("최대 +0점");
     await expect(rep).toContainText(String(S.totalM));
-    await shot(page, `07_진단지_3-1까지_${m}`);
+    await shot(page, `07_진단 결과표_3-1까지_${m}`);
     await page.goBack();
   }
-  await hist.getByRole("link", { name: "채점 근거" }).first().click();
+  await hist.getByRole("link", { name: "점수 근거" }).first().click();
   await expect(page.getByLabel("채점 요약")).toContainText("반영 학기 3-1까지");
   await expect(page.locator(".bs-card")).toHaveCount(30);
   await expect(page.getByLabel("AI 종합 평가 리포트")).toContainText("가상 종합 의견");
   await expect(page.getByLabel("AI 종합 평가 리포트")).toContainText("3학년 1학기까지 반영한 내신");
   await expect(page.getByRole("status").filter({ hasText: "강점·약점" })).toBeVisible();
-  await clean(page, "채점 근거(3-1까지)");
+  await clean(page, "점수 근거(3-1까지)");
   await shot(page, "08_채점근거_3-1까지_1440");
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "390 에서 옆으로 밀리지 않음").toBe(true);
   await shot(page, "08_채점근거_3-1까지_390");
 });
 
-test("150%: 생기부 진단 목록·채점 근거(1440 화면을 1.5배)", async ({ browser }) => {
+test("150%: 생기부 진단 목록·점수 근거(1440 화면을 1.5배)", async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 960, height: 640 }, deviceScaleFactor: 1.5, locale: "ko-KR", baseURL: `${WEB}/` });
   const page = await ctx.newPage();
   await open(page, "/#/weiz/record");
@@ -230,13 +230,13 @@ test("150%: 생기부 진단 목록·채점 근거(1440 화면을 1.5배)", asyn
   await ctx.close();
 });
 
-test("옮겨 온 옛 생기부분석 결과: 채점 근거에 다시 계산 알림 · 다시 진단하면 새 근거가 바로(기본 = 가장 최근)", async ({ page }) => {
+test("옮겨 온 옛 생기부분석 결과: 점수 근거에 다시 계산 알림 · 다시 진단하면 새 근거가 바로(기본 = 가장 최근)", async ({ page }) => {
   await open(page, `/#/weiz/record/${S.O}/basis`);
   await expect(page.locator(".bs-card")).toHaveCount(30);
   await expect(page.getByRole("status").filter({ hasText: "다시 돌린 점수" })).toBeVisible();
   await expect(page.getByLabel("채점 요약")).toContainText("반영 학기 2-2까지");
   await shot(page, "10_옛결과_채점근거");
-  // 다시 진단(새 결과 = 항목 점수 저장됨) → 채점 근거를 다시 열면 새 결과가 기본
+  // 다시 진단(새 결과 = 항목 점수 저장됨) → 점수 근거를 다시 열면 새 결과가 기본
   diag(S.O, "ALL", 14, "now()");
   await page.reload();
   await expect(page.locator(".loading")).toHaveCount(0);
@@ -260,7 +260,7 @@ test("끈 학생의 자소서·면접 주소 = 안내와 [학생 화면으로]�
   await expect(box).toContainText("생기부 분석만 하는 학생입니다");
   await expect(page.getByRole("tablist", { name: "예상질문 종류" })).toHaveCount(0);
   await box.getByRole("link", { name: "학생 화면으로" }).click();
-  await expect(page).toHaveURL(new RegExp(`#/weiz/interview/${S.RN}$`)); // 학생 한 명은 연 입시 메뉴(면접)가 켜진 채(항목 117)
+  await expect(page).toHaveURL(new RegExp(`#/weiz/interview/${S.RN}(\\?.*)?$`)); // 학생 한 명은 연 입시 메뉴(면접)가 켜진 채(항목 117)
   await expect(page.locator(".head").getByRole("tab", { name: "생기부 진단" })).toBeVisible();
 
   // 진단 전: '가상내신관리'는 생기부 파일이 없음 → 진단 전으로 세지 않고 '생기부 없음'

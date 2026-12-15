@@ -21,20 +21,20 @@ export function essayViewMain(app: App, sid: string, tid: number): TemplateResul
   if ((E.tid !== tid || (!E.data && !E.err)) && E.loadingTid !== tid) void load(app, tid);
   const d = E.data;
   if (E.err && E.tid === tid) return failView(app, "자소서를 열 수 없습니다", E.err, () => retry(app, tid));
-  if (!d || d.track_id !== tid) return loadingView(app, sid, "자소서 뷰어", tid);
+  if (!d || d.track_id !== tid) return loadingView(app, sid, "자소서 보기", tid);
   if (d.student.id !== sid) return html`${head({ crumb: admCrumb(app), title: "자소서를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">주소의 학생과 입시 등록이 서로 맞지 않습니다. 학생 목록에서 다시 열어 주세요.</div></div></div>`;
   // 영재학교·과학고 둘 다 지원한 학생: 위 학교 고르기에서 고른 학교의 자소서(편집창과 같은 고름, 항목 116)
   const sc = curSchool(), target = sc?.name ?? d.target, name = label(d.student);
   const fname = essayFileName(name, target);
-  // 머리(화면_기준 3장 3번): 경로 = 자소서 · 제목 = 학생 이름 · 탭(자소서 = 편집으로) · 주 단추 하나 [인쇄·PDF로 저장]. 인쇄 때 머리는 숨는다(essay.css)
+  // 머리(화면_기준 3장 3번): 경로 = 자소서 · 제목 = 학생 이름 · 탭(자소서 = 첨삭으로) · 주 단추 하나 [인쇄·PDF로 저장]. 인쇄 때 머리는 숨는다(essay.css)
   return html`${head({
     crumb: admCrumb(app), title: name,
-    chips: html`<span class="chip info">입시 ${d.school_year}학년도</span><span class="chip">뷰어</span>`,
+    chips: html`<span class="chip info">${d.school_year}학년도 입시</span><span class="chip">보기</span>`,
     tabs: essayTabs(app, sid, tid), tab: "essay",
     primary: html`<button class="btn pri" @click=${() => printAs(fname)}>인쇄·PDF로 저장</button>`,
-    actions: html`<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid))}>편집으로</a>`,
+    actions: html`<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid))}>첨삭으로</a>`,
   })}<div class="content adm-ev">
-    ${dirty() ? html`<div class="callout al-in noprint" role="status">저장하지 않은 고친 글은 뷰어에 나오지 않습니다. 편집으로 돌아가 저장하세요.</div>` : nothing}
+    ${dirty() ? html`<div class="callout al-in noprint" role="status">저장하지 않은 고친 글은 보기에 나오지 않습니다. 첨삭 화면으로 돌아가 저장하세요.</div>` : nothing}
     ${paper(app)}
   </div>`;
 }
@@ -52,7 +52,7 @@ export function essayDialog(app: App, sid: string, tid: number, editHref: string
   if (d.student.id !== sid) return { title: "자소서를 열 수 없습니다", body: html`<div class="card"><div class="empty">주소의 학생과 입시 등록이 서로 맞지 않습니다. 목록에서 다시 열어 주세요.</div></div>` };
   const sc = curSchool(), target = sc?.name ?? d.target, name = label(d.student);
   return {
-    title: html`${name} 자소서 <span class="chip">입시 ${d.school_year}학년도</span>`,
+    title: html`${name} 자소서 <span class="chip">${d.school_year}학년도 입시</span>`,
     actions: html`<button class="btn sm" @click=${() => printAs(essayFileName(name, target))}>인쇄</button>
       <button class="btn sm" title="인쇄 창에서 'PDF로 저장'을 고릅니다" @click=${() => printAs(essayFileName(name, target))}>PDF로 저장</button>
       <a class="btn sm" href=${editHref}>고치러 가기</a>`,
@@ -67,7 +67,7 @@ function paper(app: App): TemplateResult {
   return html`<div class="noprint">${schoolTabs(schools(), target, (n) => { pickSchool(n); app.redraw(); })}</div>
     <div class="ev-page">
       <h2 class="ev-title">${name} 학생의 자기소개서</h2>
-      <div class="ev-meta">${sc?.kind === "gifted" ? "영재학교" : "지원학교"} <b>${target || "미정"}</b> · 입시 ${d.school_year}학년도 · ${dt(ymd(new Date().toISOString()))} 기준</div>
+      <div class="ev-meta">${sc?.kind === "gifted" ? "영재학교" : "지원학교"} <b>${target || "미정"}</b> · ${d.school_year}학년도 입시 · ${dt(ymd(new Date().toISOString()))} 기준</div>
       ${qs.length ? qs.map((q) => {
         const t = saved(`${target}|${q.label}`);
         const parts = q.details.length && t.includes(SPLIT) ? splitParts(t, q.details.length) : null;

@@ -67,8 +67,8 @@ export function essayCols(app: App, viewHref?: (r: Row) => string): Col<Row>[] {
     { key: "la", label: "마지막 저장", value: (r) => of(r)?.last_at ?? "", cell: (r) => (of(r)?.last_at ? html`<span class="note" style="white-space:nowrap">${ymdhm(of(r)!.last_at)}</span>` : html`<span class="note">-</span>`) },
     { key: "go", label: "열기", value: () => "", cell: (r) => html`<span style="display:inline-flex;gap:4px;white-space:nowrap">
       ${viewHref ? html`<a class="btn sm" href=${viewHref(r)} @click=${(e: Event) => { e.stopPropagation(); markOpen(); }}>보기</a>`
-        : html`<a class="btn sm" href=${admHref(app.ws, r.student_id, "essay", String(r.track_id), "view")} @click=${(e: Event) => e.stopPropagation()}>뷰어</a>`}
-      <a class="btn sm" href=${admHref(app.ws, r.student_id, "essay", String(r.track_id))} @click=${(e: Event) => e.stopPropagation()}>${viewHref ? "첨삭" : "편집"}</a></span>` },
+        : html`<a class="btn sm" href=${admHref(app.ws, r.student_id, "essay", String(r.track_id), "view")} @click=${(e: Event) => e.stopPropagation()}>보기</a>`}
+      <a class="btn sm" href=${admHref(app.ws, r.student_id, "essay", String(r.track_id))} @click=${(e: Event) => e.stopPropagation()}>첨삭</a></span>` },
   ];
 }
 

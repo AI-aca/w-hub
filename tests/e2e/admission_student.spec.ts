@@ -94,7 +94,7 @@ test("첫 화면: 메뉴 5개 · 경고 띠 · 자기 한 줄(원본 칸) · 학
   await expect(page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button")).toHaveText(["자기소개서", "예상질문 연습", "입학요강", "기출문제", "사용안내"]);
   await expect(page.getByRole("note")).toContainText("[기기 권장 및 보안 경고]");
   const card = page.getByLabel("내 자기소개서");
-  await expect(card.locator("dt")).toHaveText(["학년도", "센터명", "학생명", "현재 학교", "지원학교", "최종여부", "글자수 현황", "자소서 뷰어", "관리"]);
+  await expect(card.locator("dt")).toHaveText(["학년도", "센터명", "학생명", "현재 학교", "지원학교", "최종여부", "글자수 현황", "자소서 보기", "관리"]);
   await expect(card).toContainText("가상링학생");
   await expect(card).toContainText("0 / 200자");
   await clean(page, "첫 화면");
@@ -191,7 +191,7 @@ test("최종 제출: 빈 문항이면 거부 → 두 번 확인 → 먼저 저�
   expect((await db`select essay_status from admission.profiles where track_id = ${S.t}`)[0].essay_status).toBe("최종제출");
   await shot(page, "06_최종제출_뒤");
   await page.getByRole("button", { name: "← 닫기" }).click();
-  await page.getByRole("button", { name: "뷰어" }).click();
+  await page.getByRole("button", { name: "보기", exact: true }).click();
   await expect(page.getByRole("heading", { name: "가상링학생 학생의 자기소개서" })).toBeVisible();
   await expect(page.locator(".ev-page")).toContainText("가상 탐구 글입니다.");
   await clean(page, "뷰어");
@@ -349,6 +349,23 @@ test("선생님이 로그인한 브라우저에서 열어도 학생 화면만 ·
   expect(acts.every((a) => a.startsWith("stu")), `학생용 동작만: ${acts.join(",")}`).toBe(true);
 });
 
+// #163 검수 L2: 좁은 화면 차림 기준을 600 → 767px 로 옮겼다 — 그 경계 양쪽(768·900px)에서 첫 화면·쓰는 창이 넘치지 않는지
+test("중간 폭(768·900px): 첫 화면·쓰는 창 · 옆으로 밀리지 않음", async ({ page }) => {
+  await openStu(page);
+  for (const w of [768, 900]) {
+    await page.setViewportSize({ width: w, height: 900 });
+    const wide = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+    expect(await wide(), `${w}: 첫 화면`).toBe(true);
+    await clean(page, `첫 화면 ${w}`);
+    await shot(page, `11m_첫화면_${w}`);
+    await page.getByRole("button", { name: "본인 자소서 쓰기" }).click();
+    await expect(page.getByLabel("자소서 글")).toBeVisible();
+    expect(await wide(), `${w}: 쓰는 창`).toBe(true);
+    await shot(page, `12m_쓰는창_${w}`);
+    await page.getByRole("button", { name: "← 닫기" }).click();
+  }
+});
+
 test("휴대폰 너비(390px): 첫 화면·쓰는 창·연습 창이 한 칸 · 옆으로 밀리지 않음", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const errs = await watchErrors(page);
@@ -363,7 +380,7 @@ test("휴대폰 너비(390px): 첫 화면·쓰는 창·연습 창이 한 칸 · 
   expect(await wide(), "쓰는 창").toBe(true);
   await shot(page, "12_쓰는창_390");
   await page.getByRole("button", { name: "← 닫기" }).click();
-  await page.getByRole("button", { name: "뷰어" }).click();
+  await page.getByRole("button", { name: "보기", exact: true }).click();
   await expect(page.locator(".ev-meta")).toBeVisible();
   await clean(page, "뷰어 390(날짜 가운데 꺾임 없음)");
   await shot(page, "12b_뷰어_390");

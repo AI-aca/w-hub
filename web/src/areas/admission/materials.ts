@@ -3,6 +3,7 @@
 //   관리: 올리기(PDF 여러 개, 학교는 파일 이름에서 찾아 미리 채움 — 고칠 수 있음), 이름·학교 고치기, 숨기기·숨긴 파일 보기(원본 영구 삭제 대신 — 52번 4-8 S-9).
 //   올리기는 6-3·6-6 과 같은 방식(서버가 준 주소로 비공개 저장소에 바로 → 서버가 크기 확인 후 등록).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { api, ApiError, putFile } from "../../shared/core/api";
 import { filePick } from "../../shared/ui/file_pick";
 import { ask, errMsg, nw, openDialog, toast, ymd } from "../../shared/ui/ui";
@@ -128,7 +129,7 @@ function uploadCard(app: App): TemplateResult {
     ${filePick({ name: `${MAT_KIND_KO[M.kind]} PDF 고르기`, label: "PDF 고르기", accept: "application/pdf,.pdf", multiple: true, disabled: M.busy, hint: "18MB 까지", onFiles: pick })}
     ${M.ups.length ? html`<div class="tbox" style="margin-top:8px"><table class="t"><thead><tr><th>파일</th><th>학교</th><th>상태</th><th></th></tr></thead><tbody>
       ${M.ups.map((u, i) => html`<tr><td>${u.name} <span class="note">${mb(u.file.size)}</span></td>
-        <td><select class="sel" aria-label=${`${i + 1}번째 파일 학교`} style="width:auto" ?disabled=${u.state !== ""} .value=${u.school}
+        <td><select class="sel" aria-label=${`${i + 1}번째 파일 학교`} style="width:auto" ?disabled=${u.state !== ""} .value=${live(u.school)}
           @change=${(e: Event) => { u.school = (e.target as HTMLSelectElement).value; }}><option value="">기타(학교 없음)</option>
           ${schoolOpts(u.school)}</select></td>
         <td>${u.state === "done" ? html`<span class="chip ok">완료</span>` : u.state === "up" ? html`<span class="chip info">업로드 중</span>`

@@ -34,10 +34,10 @@ export function ciqSettingsTab(app: App): TemplateResult {
     <h2 style="font-size:14px;margin:0">공통면접질문</h2>
     <p class="note" style="margin:0">학교마다 모의면접에서 쓸 공통 질문을 정합니다. '전체'에 넣은 질문은 모든 학교 학생이 받습니다(학교마다 빼기 가능). 입력 권한이 있는 선생님은 입시 각 목록 머리의 [공통면접질문]에서 봅니다. 학생 화면에는 보이지 않습니다.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-      <select class="sel" style="width:auto" aria-label="공통면접질문 학년도" .value=${C.year} @change=${async (e: Event) => {
+      <select class="sel" style="width:auto" aria-label="공통면접질문 학년도" .value=${live(C.year)} @change=${async (e: Event) => {
         const y = (e.target as HTMLSelectElement).value; if (!await guard()) { app.redraw(); return; } C.year = y; C.data = null; void load(app); }}>
-        ${years.map((y) => html`<option value=${y} ?selected=${y === C.year}>입시 ${y}학년도</option>`)}</select>
-      <select class="sel" style="width:auto" aria-label="공통면접질문 학교" .value=${C.school} @change=${async (e: Event) => {
+        ${years.map((y) => html`<option value=${y} ?selected=${y === C.year}>${y}학년도 입시</option>`)}</select>
+      <select class="sel" style="width:auto" aria-label="공통면접질문 학교" .value=${live(C.school)} @change=${async (e: Event) => {
         const s = (e.target as HTMLSelectElement).value; if (!await guard()) { app.redraw(); return; } pick(s); app.redraw(); }}>
         ${C.data.groups.map((g) => html`<option value=${g.school_name} ?selected=${g.school_name === C.school}>${g.school_name === ALL ? "전체(모든 학교 공통)" : g.school_name} · ${g.questions.length}개</option>`)}</select>
       ${C.school !== ALL ? html`<label class="chk"><input type="checkbox" .checked=${C.ex} @change=${(e: Event) => { C.ex = (e.target as HTMLInputElement).checked; set(); }}>이 학교는 '전체' 공통 질문 빼기</label>` : nothing}</div>
