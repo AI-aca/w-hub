@@ -12,6 +12,23 @@ test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
 const shots = process.env.SHOTS_DIR;
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: false }); };
+/** 공용 틀 [보기·인쇄](paper-rest-117): 보기 창 종이 1장(제목) · 잘림·옆 넘침 없음 · [인쇄] = 그 종이만 인쇄 자리로. 돌려줌 = 종이 안 저장 그림 */
+async function paperOpen(page: Page, btn: import("@playwright/test").Locator, title: string, shotName: string) {
+  await btn.click();
+  const pv = page.locator("dialog.pv");
+  await expect(pv.locator(".paper")).toHaveCount(1);
+  await expect(pv.locator(".paper-title")).toHaveText(title);
+  await expect(pv.locator(".paper .ana-paper.light")).toHaveCount(1); // 흰 배경 저장 그림을 그대로 담음
+  await expect(pv.locator(".paper.over")).toHaveCount(0);
+  expect(await pv.locator(".paper .paper-b").evaluate((b) => b.scrollWidth <= b.clientWidth + 1), "종이 옆으로 넘친 것 없음").toBe(true);
+  if (shots) await pv.screenshot({ path: `${shots}/${shotName}.png` });
+  await page.evaluate(() => { window.print = () => {}; });
+  await pv.getByRole("button", { name: "인쇄", exact: true }).click();
+  await expect(page.locator("#paper-print .paper .ana-paper")).toHaveCount(1);
+  await page.evaluate(() => { if (document.getElementById("paper-print")) dispatchEvent(new Event("afterprint")); });
+  return pv;
+}
+const closePv = async (page: Page) => { await page.locator("dialog.pv").getByRole("button", { name: "닫기", exact: true }).click(); await expect(page.locator("dialog.pv")).toHaveCount(0); };
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
@@ -308,11 +325,22 @@ test("문항 리포트: 새로 고침 유지·범례 색·이미지(흰 배경)�
   const base0 = `${year}학년도_문항중_2학년_1학기_중간_수학`;
   expect(got[0].suggestedFilename()).toBe(`${base0}_흰배경.png`);
   expect(readFileSync((await got[0].path())!).subarray(1, 4).toString("latin1")).toBe("PNG");
+  if (shots) await got[0].saveAs(`${shots}/an_png_문항리포트_흰배경.png`); // 보기·인쇄 종이 사진과 나란히 보려고
   await page.getByRole("button", { name: "PDF로 저장" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "검은 배경" }).click();
   await expect.poll(() => got.length, { timeout: 30_000 }).toBe(2);
   expect(got[1].suggestedFilename()).toBe(`${base0}_검은배경.pdf`);
   expect(readFileSync((await got[1].path())!).subarray(0, 5).toString("latin1")).toBe("%PDF-");
+  // [보기·인쇄]: 종이 안 문항 표 = 화면 문항 표(칸 이름으로 맞춰 같은 값 — 저장 그림은 칸 차례가 다르고 번호 칸 이름이 'No.')
+  const rowsOf = (sel: string) => page.locator(sel).evaluate((t) => {
+    const hs = [...t.querySelectorAll("thead th")].map((h) => (h.textContent ?? "").trim().replace(/^No\.$/, "번호"));
+    return [...t.querySelectorAll("tbody tr")].map((tr) => Object.fromEntries([...tr.querySelectorAll("td")].map((c, i) => [hs[i], (c.textContent ?? "").replace(/\s+/g, " ").trim()])));
+  });
+  const screen = await rowsOf(".main .rs-q");
+  const pv = await paperOpen(page, page.getByRole("button", { name: "보기·인쇄" }), "문항 리포트", "an_paper_문항리포트");
+  await expect(pv.locator(".paper-info")).toContainText("문항중 2학년 1학기 중간고사 · 수학");
+  expect(await rowsOf("dialog.pv .paper table.rp-q")).toEqual(screen);
+  await closePv(page);
 });
 
 test("출제 통계: 본문 조건 중복 없음(높음-1) · 머리 [이미지로 저장] · 그래프 6개", async ({ page }) => {
@@ -328,6 +356,11 @@ test("출제 통계: 본문 조건 중복 없음(높음-1) · 머리 [이미지�
   await page.getByRole("dialog").getByRole("button", { name: "흰 배경" }).click();
   await expect.poll(() => got.length, { timeout: 20_000 }).toBe(1);
   expect(got[0].suggestedFilename()).toBe(`${year}학년도_문항중_2학년_1학기_중간_수학_출제통계_흰배경.png`);
+  // [보기·인쇄]: 종이 안 요약 수 = 화면 요약 수(시험 수·총 문항 수)
+  const pv = await paperOpen(page, page.locator(".head").getByRole("button", { name: "보기·인쇄" }), "출제 통계", "an_paper_출제통계");
+  await expect(pv.locator(".paper .rp-kpis")).toContainText("1");
+  await expect(pv.locator(".paper .rp-kpis")).toContainText("3");
+  await closePv(page);
 });
 
 test("기출 시험 목록: 공용 table.t · 범위는 조건 줄 · 줄을 누르면 그 시험의 문항 입력으로", async ({ page }) => {
