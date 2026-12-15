@@ -14,7 +14,7 @@
   --mock:#b5410f; --mock-soft:#fdf1e7; --naesin:#0f766e; --weekly:#6d28d9; --diag:#2c5aa8; --adm:#be185d; --adm-soft:#fbe2ef;
   /* 표: 머리 줄 바탕 · 줄 사이 선 · 마우스 올림 · 고른 줄 · 합계 줄 / 입력 칸: 보통 테두리 · 초점 · 틀림 · 잠김 / 고치는 칸 바탕 · 창 뒤 가림 */
   --th-bg:#f3f6fa; --tr-line:#eef2f8; --tr-hover:#f7f9fc; --tr-pick:#eef2f8; --tr-sum:#f3f6fa;
-  --input-line:#8794a7; --input-focus:var(--brand); --input-bad:var(--bad); --input-lock:#eef2f8;
+  --input-line:#7a879b; --input-focus:var(--brand); --input-bad:var(--bad); --input-lock:#eef2f8;
   --edit-bg:#fff8e6; --edit-line:var(--gold); --scrim:color-mix(in srgb,#0e2240 40%,transparent);
   --row:34px;
   /* 포인트 색: 새 색을 늘리지 않고 같은 색의 옅은 단계만. --point 하나로 작업공간마다 바꿀 수 있다 */
@@ -309,8 +309,8 @@ table.g td select{border:0;background:transparent;height:100%;width:100%;outline
 .qlist .q{border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-2);background:var(--panel);cursor:pointer}
 .qlist .q.on{border-color:var(--adm);box-shadow:var(--sh-ring)}
 .qlist .q b{display:block;font-size:var(--fs-s)}
-.ed textarea{width:100%;border:1px solid var(--line);border-radius:var(--r-l);padding:var(--sp-3);font:inherit;line-height:1.7;outline:0}
-.ed textarea:focus{border-color:var(--brand-line)}
+.ed textarea{width:100%;border:1px solid var(--input-line);border-radius:var(--r-l);padding:var(--sp-3);font:inherit;line-height:1.7;outline:0}
+.ed textarea:focus{border-color:var(--input-focus)}
 .cnt{display:flex;justify-content:space-between;font-size:var(--fs-s);color:var(--mute);margin-top:var(--sp-dense)}
 .fb{border-left:3px solid var(--adm);background:var(--panel);padding:var(--sp-2) var(--sp-3);border-radius:0 var(--r-m) var(--r-m) 0;margin-bottom:var(--sp-2);font-size:var(--fs-s);line-height:1.7}
 .fb .w{font-size:var(--fs-xs);color:var(--mute);margin-bottom:var(--sp-hair)}
@@ -417,7 +417,7 @@ html.dlg-open{overflow:hidden}
 .form .full{grid-column:1/-1}
 .fld{display:flex;flex-direction:column;gap:var(--sp-1)}
 .fld>span{font-size:var(--fs-s);color:var(--ink2);font-weight:600}
-.fld input:not([type=checkbox]),.fld select,.fld textarea{height:34px;border:1px solid var(--line);border-radius:var(--r-m);padding:0 var(--sp-2);background:var(--panel);outline:0}
+.fld input:not([type=checkbox]),.fld select,.fld textarea{height:34px;border:1px solid var(--input-line);border-radius:var(--r-m);padding:0 var(--sp-2);background:var(--panel);outline:0}
 .fld textarea{height:auto;padding:var(--sp-dense) var(--sp-2);line-height:1.7}
 .fld input:not([type=checkbox]):focus,.fld select:focus,.fld textarea:focus{border-color:var(--brand);box-shadow:var(--sh-ring)}
 .btn:disabled{opacity:.5;cursor:default}
@@ -586,7 +586,7 @@ td.pc{color:var(--mute)}
 .rp-page .pill{display:inline-flex;align-items:center;font-size:var(--fs-s);font-weight:600;border-radius:var(--r-pill);padding:var(--sp-hair) var(--sp-2);background:var(--neutral-soft);color:var(--ink2)}
 .rp-page .pill.t{background:var(--accent-soft);color:var(--accent)}
 .rp-sum{border:1px solid var(--line);border-radius:var(--r-l);padding:var(--sp-3) var(--sp-3);background:var(--th-plain)}
-.rp-sum textarea{width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-2);font:inherit;line-height:1.7;background:var(--panel)}
+.rp-sum textarea{width:100%;box-sizing:border-box;border:1px solid var(--input-line);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-2);font:inherit;line-height:1.7;background:var(--panel)}
 .rp-sum p{margin:0;line-height:1.7}
 .rp-tools{display:flex;gap:var(--sp-2);align-items:center;justify-content:space-between;margin-top:var(--sp-dense)}
 .rp-kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-2);margin-top:var(--sp-2)}
@@ -662,7 +662,7 @@ html[data-accent="b"] :is(.chip.ok,.chip.warn,.chip.bad,.chip.info):not(.rp-page
 /* 모의고사(4-B). 색은 변수만 쓴다(포인트 색 B안) */
 .frm{display:flex;flex-direction:column;gap:var(--sp-2)}
 .frm label{display:flex;flex-direction:column;gap:var(--sp-1);font-size:var(--fs-s);color:var(--ink2);font-weight:600}
-.frm textarea{border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-dense) var(--sp-2);font:inherit}
+.frm textarea{border:1px solid var(--input-line);border-radius:var(--r-m);padding:var(--sp-dense) var(--sp-2);font:inherit}
 .mk-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:var(--sp-3);align-items:start}
 table.g thead tr:nth-child(4) th{top:calc(var(--row)*3)}
 table.g.mk thead th.math{background:var(--brand-tint)} table.g.mk thead th.sci{background:var(--point-soft)}

@@ -380,7 +380,7 @@ function pasteDialog(app: App, sid: number, cid: number): void {
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start">
         <select class="sel" style="width:auto" aria-label="붙여넣을 항목" @change=${(e: Event) => { W.pf = (e.target as HTMLSelectElement).value as Field; }}>
           ${fields.map(([f, l]) => html`<option value=${f} ?selected=${f === W.pf}>${l}</option>`)}</select>
-        <textarea ${grow()} class="cellta" style="flex:1;min-width:240px;border-color:var(--line)" aria-label="붙여넣을 내용" placeholder="엑셀에서 복사한 내용을 붙여넣으세요"
+        <textarea ${grow()} class="cellta" style="flex:1;min-width:240px;border-color:var(--input-line)" aria-label="붙여넣을 내용" placeholder="엑셀에서 복사한 내용을 붙여넣으세요"
           .value=${live(W.pt)} @input=${(e: Event) => { W.pt = (e.target as HTMLTextAreaElement).value; }}></textarea>
       </div>
       ${W.pmsg ? html`<div class="note" style="margin-top:8px"><b>${W.pmsg}</b></div>` : nothing}
