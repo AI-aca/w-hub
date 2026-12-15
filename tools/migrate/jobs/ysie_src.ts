@@ -19,7 +19,7 @@ export const REF = { ps: "ysie.ps:", ai: "ysie.ai:", ann: "ysie.ann:", ivn: "ysi
   asg: "ysie.asg:", asga: "ysie.asga:", ciq: "ysie.ciq:", mid: "ysie.mid:", mis: "ysie.mis:", mat: "ysie.mat:" };
 /** 작업공간 B 문자 문구 키 — 작업공간 A 의 'admission_sms_notice' 를 덮지 않게 따로 둔다(문서 p7c 4-4) */
 export const SMS_KEY_B = "admission_sms_notice_yonsei";
-/** 옛 지시문 키 → W-HUB 키(나머지 pdf·evaluate_* 는 옮기지 않음 — 외고 160점은 AI 영역 평가를 쓰지 않음) */
+/** 옛 지시문 키 → W-HUB 키(나머지 pdf·evaluate_common·evaluate_area1 은 옛 코드 안 글과 이어 붙여야 해서 ysie_prompts.ts 가 따로 옮김 — evaluate_area2·3 은 옛 채점도 쓰지 않음) */
 export const PROMPT_MAP: Record<string, string> = { prompt_checklist: "essay_check", prompt_feedback: "essay_help", prompt_q_jasoso: "iq_ps", prompt_q_senggibu: "iq_record" };
 export const SET_KEYS = ["schools", "common_assignments", "sms_notice", ...Object.keys(PROMPT_MAP)];
 

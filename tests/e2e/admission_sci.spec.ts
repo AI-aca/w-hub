@@ -184,8 +184,8 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   await expect(page.locator(".content table.t tbody tr")).toHaveCount(1);
   await page.getByLabel("지원학교", { exact: true }).selectOption("");
   // 생기부 진단 보기로 돌아가면 원래 칸
-  await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "생기부 진단" }).click();
-  await expect(page.locator(".head .chip.info").first()).toHaveText("생기부 진단");
+  await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "생기부", exact: true }).click();
+  await expect(page.locator(".head .chip.info").first()).toHaveText("생기부");
 });
 
 test("넓은 화면·좁은 화면: 구분을 바꿔도 칸 너비가 같음 · 센터·학생 이름이 꺾이지 않음 · 연쇄로 들어간 '대기'만 있으면 알림 없음", async ({ page }) => {
@@ -254,7 +254,7 @@ test("관리: 입시 학년도·입시 관리 끝내기(확인 창 → 목록에
   expect((await db`select count(*)::int as n from people.student_access where student_id = ${S.B} and expires_at > now()`)[0].n, "링크 막힘").toBe(0);
   await page.getByText("끝낸(지난 학년도) 학생도 보기").click();
   await expect(row(page, "가상과을")).toContainText("끝냄");
-  await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "생기부 진단" }).click();
+  await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "생기부", exact: true }).click();
   await expect(row(page, "가상과을"), "보기마다 같은 말(PR #55 검수 낮음 2)").toContainText("끝냄");
   await sciView(page);
   await expect(row(page, "가상과을").getByRole("button", { name: /링크 복사/ })).toHaveCount(0);
@@ -473,7 +473,7 @@ test("좁은 화면(390px): 합격·링크 보기·입학요강이 가로로 넘
   expect(await page.getByRole("navigation", { name: "메뉴" }).evaluate((n) => [...n.querySelectorAll("a")].every((a) => { const r = document.createRange(); r.selectNodeContents(a); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size === 1; })), "메뉴 글자 한 줄").toBe(true);
   // 숫자 칸 글자가 세로로 한 글자씩 쌓이지 않음(PR #55 검수 낮음 3): 칸 이름이 한 줄(높이 24px 이하)
   for (const k of await page.getByLabel("합격 현황").locator(".kpi .k").all()) expect((await k.boundingBox())!.height, (await k.textContent()) ?? "").toBeLessThanOrEqual(24);
-  await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "생기부 진단" }).click();
+  await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "생기부", exact: true }).click();
   for (const k of await page.getByLabel("진단 현황").locator(".kpi .k").all()) expect((await k.boundingBox())!.height, (await k.textContent()) ?? "").toBeLessThanOrEqual(24);
   await sciView(page);
   await shot(page, "07_좁은화면_목록");

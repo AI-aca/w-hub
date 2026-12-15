@@ -5,18 +5,18 @@
       "site": "과학고",
       "repo": "AI-aca/2027SCI",
       "branch": "master",
-      "base": "eb11e38919ce1eda57b9dd6239eecf8ac737fb60",
-      "base_date": "2026-12-03",
-      "applied_in": "docs/인수인계/59_과학고외고내신_변경확인4.md (6단계 52번·작업 카드 6)",
+      "base": "8816c746946ed92db4f9e6fcf2dfc8f7a740a700",
+      "base_date": "2026-12-11",
+      "applied_in": "docs/인수인계/65_과학고외고_변경확인7.md (12-11 예상질문 답변 첨삭 iv_annot.js, 6단계 52번 6-3·작업 카드 6 조각 6-14)",
       "stage": "6단계"
     },
     {
       "site": "외고·국제고",
       "repo": "AI-aca/YSIE",
       "branch": "main",
-      "base": "ec4ff049aed6f42cf8aed7c23b6eddd8e4cd48a4",
-      "base_date": "2026-12-05",
-      "applied_in": "docs/인수인계/62_외고_변경확인5.md (12-05 모의면접 면접 시간 20분/30분, 7단계 54번·작업 카드 7)",
+      "base": "bb17e28eecb06d335c5ba3fe3d8d1931f6781a96",
+      "base_date": "2026-12-11",
+      "applied_in": "docs/인수인계/65_과학고외고_변경확인7.md (12-11 예상질문 답변 첨삭 iv_annot.js, 7단계 54번 3-5·작업 카드 7)",
       "stage": "7단계"
     },
     {
@@ -59,9 +59,9 @@
       "site": "연세 온라인 진단",
       "repo": "AI-aca/YONSEI",
       "branch": "master",
-      "base": "f994f8cd84b73c2eaf7d7b19d82063fac431240f",
-      "base_date": "2026-08-25",
-      "applied_in": "docs/인수인계/55_8단계_온라인진단_원본대조표.md 0절",
+      "base": "9b987ecc4f18ebde7b0058b0afa385a70ed17e52",
+      "base_date": "2026-12-13",
+      "applied_in": "docs/인수인계/66_온라인진단_변경확인8.md (12-13 2027 레벨 기준표: 학급 평균 Total 직접 입력·등록 학급 기준 추천, 8단계 55번 C-14·C-15·C-22·Q-17·작업 카드 8)",
       "stage": "8단계"
     }
   ]

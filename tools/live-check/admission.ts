@@ -119,15 +119,16 @@ export async function run(o: Opts): Promise<Report> {
     }
     throw new StepErr("작업이 시간 안에 끝나지 않음", 200, "timeout");
   }
-  /** 생기부 올리기 세 단계(주소 → 저장소에 바로 → 등록). 돌려줌 = 파일 번호·작업 번호 */
+  /** 생기부 올리기 세 단계(주소 → 저장소에 바로 → 등록). 돌려줌 = 파일 번호·작업 번호.
+   *  반영 학기 = 2학년 2학기까지(C): 작업공간 A 생기부 기반 예상질문(영재학교용)이 이 단계 생기부만 읽는다(항목 116 (나)) */
   async function upload(sid: string, bulk: boolean): Promise<{ record_file_id: number; job_id: string }> {
     const pdf = fakePdf(`Gasang live check record ${runId}`);
-    const u = await call("admUploadUrl", { student_id: sid, stage: "B", size: pdf.length });
+    const u = await call("admUploadUrl", { student_id: sid, stage: "C", size: pdf.length });
     const put = await fetch(u.url, { method: "PUT", body: pdf.buffer as ArrayBuffer, headers: { "content-type": "application/pdf", "x-upsert": "false" } });
     await put.body?.cancel();
     if (put.status !== 200) throw new StepErr(`보관함 올리기 응답 ${put.status}`, put.status, "storage");
     rep.files.push(String(u.path)); saveIds();
-    const a = await call("admRecordAdd", { student_id: sid, stage: "B", path: u.path, ...(bulk ? { bulk: true } : {}) });
+    const a = await call("admRecordAdd", { student_id: sid, stage: "C", path: u.path, ...(bulk ? { bulk: true } : {}) });
     return { record_file_id: Number(a.record_file_id), job_id: String(a.job_id ?? "") };
   }
 
@@ -247,7 +248,9 @@ export async function run(o: Opts): Promise<Report> {
       need(S.track, "입시 등록이 없음"); need(S.ai, aiWhy, true);
       if (kind === "ps") need(S.submitted, "자소서가 최종제출이 아님(학생이 링크로 제출해야 함 — 영역이 꺼져 있으면 학생 링크가 닫힘)", true);
       if (kind === "record") need(S.file, "생기부 글이 없음");
-      const r = await call("admIqAi", { track_id: S.track, kind, req: `${runId}-iq-${kind}` });
+      // 작업공간 A 생기부 기반은 기준을 고른다: 올린 생기부(2학년 2학기까지)를 읽는 영재학교용(과학고용은 3학년 1학기까지 생기부가 있어야 함)
+      const basis = kind === "record" && ws !== "yonsei" ? { basis: "gifted" } : {};
+      const r = await call("admIqAi", { track_id: S.track, kind, ...basis, req: `${runId}-iq-${kind}` });
       await waitJob(async () => (await call("admIqAiJob", { track_id: S.track, job_id: r.job_id })).job);
     });
   }

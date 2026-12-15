@@ -21,7 +21,9 @@ const FO_MENUS: [Menu, string][] = [["ps", "자기소개서"], ["interview", "�
 export const isFoHome = (h: Home | null): boolean => h?.ws === "yonsei";
 export interface Home {
   student: { name: string; school_name: string; center: string }; school_year: number; target: string; essay_status: string; locked: boolean;
-  progress: { written: number; limit: number; percent: number } | null; math_teacher: string; science_teacher: string; interviews: Partial<Record<"ps" | "record", number>>;
+  /** 자소서 학교(과학고·영재학교, 항목 116) */
+  schools?: { kind: "sci" | "gifted" | "foreign"; name: string; status?: string; progress?: { written: number; limit: number; percent: number } | null }[];
+  progress: { written: number; limit: number; percent: number } | null; math_teacher: string; science_teacher: string; interviews: Partial<Record<"ps" | "ps_gifted" | "record" | "record_gifted", number>>;
   /** 서버가 정한 작업공간 · 작업공간 B 만: 담당 1칸·학급·그 학년도 공통과제가 있는지·지원학교 미정 */
   ws?: string; teacher_name?: string; class_group?: string; has_common_assignment?: boolean; undecided?: boolean;
 }
@@ -51,11 +53,11 @@ export async function loadHome(): Promise<void> {
 export function go(m: Menu): void { ST.menu = m; ST.page = ""; redraw(); scrollTo(0, 0); }
 
 function view(): TemplateResult {
-  if (ST.err && !ST.home) return html`<div class="stu"><header class="stu-top"><b>W-HUB</b><span class="note">학생 화면</span></header>
+  if (ST.err && !ST.home) return html`<div class="stu-wrap"><header class="stu-top"><b>W-HUB</b><span class="note">학생 화면</span></header>
     <main class="stu-main"><h1 class="stu-h">링크를 열 수 없습니다</h1><div class="card"><div class="empty" role="alert">${ST.err}</div></div></main></div>`;
-  if (!ST.home) return html`<div class="stu"><div class="loading">불러오는 중…</div></div>`;
+  if (!ST.home) return html`<div class="stu-wrap"><div class="loading">불러오는 중…</div></div>`;
   const h = ST.home;
-  return html`<div class="stu">
+  return html`<div class="stu-wrap">
     <header class="stu-top"><b>W-HUB</b><span class="note">${h.student.name} 학생 · ${h.school_year}학년도 입시</span></header>
     <nav class="stu-nav" aria-label="학생 메뉴">${(isFoHome(h) ? FO_MENUS : MENUS).map(([k, l]) => html`<button class=${ST.menu === k ? "on" : ""} aria-current=${ST.menu === k ? "page" : "false"} @click=${() => go(k)}>${l}</button>`)}</nav>
     <main class="stu-main">${ST.page ? essayPage() : body(h)}</main>
@@ -80,5 +82,7 @@ const warning = () => html`<div class="callout al-in stu-warn" role="note"><b>[�
 /** 원본 표의 한 줄을 칸 이름 · 값으로 쌓아 보인다(휴대폰에서 옆으로 밀지 않게) */
 export const rowCard = (cells: [string, TemplateResult | string][], label: string): TemplateResult => html`<div class="card" aria-label=${label}><dl class="stu-kv">
   ${cells.map(([k, v]) => html`<dt>${k}</dt><dd>${v === "" ? html`<span class="note">-</span>` : v}</dd>`)}</dl></div>`;
-export const chips = (h: Home) => html`${h.essay_status === "최종제출" ? html`<span class="chip ok">최종제출</span>` : html`<span class="chip">${h.essay_status}</span>`}
+const stChip = (st: string, pre = "") => (st === "최종제출" ? html`<span class="chip ok">${pre}최종제출</span>` : html`<span class="chip">${pre}${st}</span>`);
+/** 최종여부: 학교가 둘이면 학교마다(항목 116 — 최종 제출은 학교마다 따로), 하나면 지금처럼 */
+export const chips = (h: Home) => html`${(h.schools?.length ?? 0) > 1 ? h.schools!.map((s) => html`${stChip(s.status ?? h.essay_status, `${s.kind === "gifted" ? "영재학교" : "과학고"} `)} `) : stChip(h.essay_status)}
   ${h.locked ? html` <span class="chip warn">🔒 선생님 잠금</span>` : nothing}`;

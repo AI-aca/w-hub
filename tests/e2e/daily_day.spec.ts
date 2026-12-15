@@ -90,6 +90,8 @@ test("빈 날: 시작 기준값이 없으면 숫자 대신 안내, 줄이 없으
   await expect.poll(async () => await page.locator("td.daily-empty").evaluateAll((els) => els.map((el) => {
     const rg = document.createRange(); rg.selectNodeContents(el); const t = rg.getBoundingClientRect();
     const b = el.closest(".tbox")!.getBoundingClientRect();
+    const tw = el.closest("table")!.getBoundingClientRect().width; // 글꼴과 상관없이: 빈 날 표 자체가 상자보다 넓지 않아야 글도 상자 안(리눅스 글꼴에서 표가 밀렸다)
+    if (tw > b.width + 1) return `빈 날 표(${Math.round(tw)})가 표 상자(${Math.round(b.width)})보다 넓음`;
     return t.left >= b.left - 1 && t.right <= b.right + 1 ? "안" : `빈 안내 글(${Math.round(t.left)}~${Math.round(t.right)})이 표 상자(${Math.round(b.left)}~${Math.round(b.right)}) 밖`;
   })), { message: "390 에서 빈 안내 글이 표 상자 안" }).toEqual(["안", "안"]);
   await page.setViewportSize({ width: 1360, height: 860 });

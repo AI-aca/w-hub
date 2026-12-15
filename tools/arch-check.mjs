@@ -10,6 +10,7 @@ import { basename, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as sql from "./sql-scan.mjs";
 import { checkEncoding, TEXT_FILE } from "./encoding-check.mjs";
+import { FAINT_LINE, tokenHits } from "./design-tokens.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const walk = (d) => readdirSync(d).flatMap((f) => {
@@ -123,6 +124,20 @@ const RULES = [
     bad: /\b(TODO|FIXME|HACK|XXX)\b|지우지 ?마/,
     why: "할 일 주석은 잊힌다. 지우지 말라는 주석은 이유 없는 코드를 남긴다.",
     fix: "할 일은 docs/feature-map.json 의 status 로 관리하고, 남겨야 할 코드는 시험으로 지킨다.",
+  },
+  {
+    id: "input-line",
+    files: (f) => /^web\/src\/.+\.ts$/.test(f) && !f.startsWith("web/src/areas/admission/"),
+    test: (src) => src.split("\n").filter((l) => /<(?:input|select|textarea)\b[^>]*\bstyle="[^"]*border[^";]*var\(--/.test(l) && /style="[^"]*border[^";]*var\(--(?:line2?|tr-line|brand-line)\)/.test(l) && FAINT_LINE.test(l)).map((l) => l.trim().slice(0, 100)),
+    why: "입력 칸 테두리가 옅은 구분선이면 흰·회색 바탕에서 칸이 안 보인다(#154 검수 M-1). 입력 칸 테두리는 사이트 어디서나 한 값.",
+    fix: "style 의 테두리를 var(--input-line) 으로(또는 테두리를 빼서 공용 칸 규칙을 따름). 입시는 입시 차례에 옮긴다.",
+  },
+  {
+    id: "design-tokens",
+    files: (f) => /^web\/src\/.+\.css$/.test(f),
+    test: (src, f) => tokenHits(src, f),
+    why: "간격·글자·둥글기·색을 자리마다 다른 값으로 쓰면 화면마다 어긋나 조악해 보인다(화면_기준 4-1 기본 규격). 기준선 없음 — 예외는 tools/design-tokens.mjs 의 ALLOW 한곳에 까닭과 함께.",
+    fix: "app.css :root 의 토큰을 쓴다: 간격 var(--sp-1~7·hair·dense), 글자 var(--fs-…), 굵기 400·600·700, 줄 높이 1·1.25·1.45·1.7, 둥글기 var(--r-…), 그림자 var(--sh-…), 색 var(--…), 겹침 var(--z-…), 화면 폭 359·767·1099·1399.",
   },
   {
     id: "max-400-lines",
@@ -447,7 +462,7 @@ if (basename(process.argv[1] ?? "") === "arch-check.mjs") {
         else if (!got.some((e) => e.includes(s.expect))) { console.error(`표본 ${f}: write-race 가 "${s.expect}" 를 잡지 못함(${got.length ? got[0] : "걸린 것 없음"})`); bad++; }
         continue;
       }
-      const target = src.match(/^(?:\/\/|--) as: (\S+)/m)?.[1];
+      const target = src.match(/^(?:\/\/|--|\/\*) as: (\S+)/m)?.[1];
       const want = f.split(".")[0];
       const got = check([target], () => src).map((e) => e.rule.id);
       // ok.* 표본은 정상 코드: 어떤 규칙에도 걸리면 안 된다(규칙이 지나치게 막는지 확인)

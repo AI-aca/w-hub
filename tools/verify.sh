@@ -107,7 +107,7 @@ bash tests/local/db_reset.sh
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q homepage_push_lib_test.ts homepage_push_test.ts)
 bash tests/local/db_reset.sh
-(cd tests/server && "${DENO[@]}" test -A -q admission_schema_test.ts admission_calc_test.ts admission_essay_test.ts admission_api_test.ts admission_report_test.ts admission_bulk_test.ts admission_exemplar_test.ts admission_sci_test.ts admission_psedit_test.ts admission_scibasis_test.ts admission_iq_test.ts admission_student_test.ts admission_foreign_calc_test.ts)
+(cd tests/server && "${DENO[@]}" test -A -q admission_schema_test.ts admission_calc_test.ts admission_essay_test.ts admission_api_test.ts admission_report_test.ts admission_bulk_test.ts admission_exemplar_test.ts admission_sci_test.ts admission_psedit_test.ts admission_scibasis_test.ts admission_iq_test.ts admission_student_test.ts admission_foreign_calc_test.ts admission_work_test.ts admission_iqbasis_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q admission_yonsei_test.ts admission_yonsei_ops_test.ts admission_yonsei_ai_test.ts)
 bash tests/local/db_reset.sh
@@ -119,7 +119,7 @@ bash tests/local/db_reset.sh
 bash tests/local/db_reset.sh
 (cd tests/server && "${DENO[@]}" test -A -q daily_race_test.ts)
 echo "== 3-2. 옮겨 오기 시험"
-(cd tools/migrate && "${DENO[@]}" check run.ts record_compare.ts record_files_copy.ts sci_compare.ts ysie_compare.ts && "${DENO[@]}" lint -q)
+(cd tools/migrate && "${DENO[@]}" check run.ts record_compare.ts record_files_copy.ts sci_compare.ts ysie_compare.ts ysie_prompts.ts && "${DENO[@]}" lint -q)
 bash tests/local/db_reset.sh
 (cd tests/migrate && "${DENO[@]}" test -A -q mock_users_test.ts)
 bash tests/local/db_reset.sh
@@ -138,6 +138,8 @@ bash tests/local/db_reset.sh
 (cd tests/migrate && "${DENO[@]}" test -A -q sci_test.ts)
 bash tests/local/db_reset.sh
 (cd tests/migrate && "${DENO[@]}" test -A -q ysie_test.ts)
+bash tests/local/db_reset.sh
+(cd tests/migrate && "${DENO[@]}" test -A -q ysie_prompts_test.ts)
 echo "== 4. 화면 시험"
 # 지난 실행이 남긴 서버가 있으면 옛 코드로 시험하게 되므로 멈춘다.
 if curl -s -o /dev/null -m 2 localhost:$API_PORT/api; then echo "$API_PORT 포트에 이미 서버가 켜져 있습니다(지난 시험이 남긴 것일 수 있음). 끄고 다시 실행하세요." >&2; exit 1; fi

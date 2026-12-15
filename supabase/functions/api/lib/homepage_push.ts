@@ -9,6 +9,7 @@ import { log } from "./audit.ts";
 import { errLog } from "./errlog.ts";
 import { Fail, fail, numMsg, sha256, strIn } from "./util.ts";
 import { cleanUnit, countBy, diffRank, type CodeKind, type Question, reportView } from "./paper_calc.ts";
+import { type HonorListRow, honorListOrder, honorListScore, round2 } from "./naesin_calc.ts";
 
 export const CENTER_CODES = ["songdo", "cheongna", "baegot", "gimpo", "sanbon"] as const;
 export type CenterCode = typeof CENTER_CODES[number];
@@ -87,7 +88,7 @@ export interface AnalysisPayload extends Common {
 }
 export const LIST_LABELS = ["중1", "중2", "중3", "고등"] as const;
 export type ListLabel = typeof LIST_LABELS[number];
-export interface HonorsListRow { name: string; school: string; grade: string; score: number }
+export type HonorsListRow = HonorListRow;
 export interface HonorsListPayload extends Common {
   kind: "exam_honors_list"; idempotency_key: string; title: string; consent_checked: true; criteria: string;
   groups: { label: ListLabel; rows: HonorsListRow[] }[]; caption: string;
@@ -96,8 +97,9 @@ export type HomepagePayload = AnalysisPayload | HonorsListPayload;
 
 const r1 = (x: number) => Math.round(x * 10) / 10;
 /** 소수 둘째 자리 반올림(받는 쪽은 점수를 소수 둘째 자리까지만 받는다). x*100 의 부동소수 꼬리(1.005*100 = 100.49999…)를
- *  유효 숫자 15자리로 먼저 다듬어 사람 셈과 같게 한다(1.005 → 1.01, 95.125 → 95.13, 95.1 → 95.1, 100 → 100). 0 이상 점수용 */
-export const round2 = (x: number): number => Math.round(Number((x * 100).toPrecision(15))) / 100;
+ *  유효 숫자 15자리로 먼저 다듬어 사람 셈과 같게 한다(1.005 → 1.01, 95.125 → 95.13, 95.1 → 95.1, 100 → 100). 0 이상 점수용.
+ *  식은 화면 미리 보기와 같이 쓰는 lib/naesin_calc.ts 한 곳에 둔다 */
+export { round2 };
 function examFields(year: unknown, semester: unknown, period: unknown, subject: unknown) {
   // 숫자 또는 숫자만 있는 글자만(참·거짓·배열이 Number() 로 1·5 처럼 읽히지 않게), 이름은 표 자신의 키만(toString 같은 물려받은 키 막기) — 검수 M-1
   const y = numMsg(year, "학년도가 올바르지 않습니다.", 2000), s = numMsg(semester, "학기가 올바르지 않습니다.");
@@ -148,8 +150,9 @@ export async function buildAnalysisPayload(a: AnalysisInput): Promise<AnalysisPa
 export const LIST_GROUP_MAX = 200, LIST_TOTAL_MAX = 500, LIST_SCORE_MIN = 90;
 const LIST_GRADES = ["중1", "중2", "중3", "고1", "고2", "고3"];
 const listFail = (m: string) => fail(m, 400, "bad_list");
-/** 명단 줄 순서(받는 쪽 규격): 점수 내림차순 → 학교 → 이름. 점수는 listRow 가 반올림한 보내는 값(95.125 와 95.13 은 같은 점수로 보고 학교 → 이름 순) */
-export const listOrder = (a: HonorsListRow, b: HonorsListRow): number => b.score - a.score || a.school.localeCompare(b.school) || a.name.localeCompare(b.name);
+/** 명단 줄 순서(받는 쪽 규격): 점수 내림차순 → 학교 → 이름. 점수는 listRow 가 반올림한 보내는 값(95.125 와 95.13 은 같은 점수로 보고 학교 → 이름 순).
+ *  화면 미리 보기(naesin_calc honorListPreview)와 같은 규칙 하나(naesin_calc honorListOrder) */
+export const listOrder = honorListOrder;
 /** 학교·학년 표기(받는 쪽 합의, 그림 방식과 같음): 하나면 그 값, 여럿이면 "센터 전체" / 중학생만이면 "중등 전체", 그 밖 "전체" */
 export function listLabels(rows: HonorsListRow[]): { school_name: string; grade: string } {
   const one = (xs: string[]) => (new Set(xs).size === 1 ? xs[0] : null);
@@ -195,7 +198,7 @@ export async function buildHonorsListPayload(h: HonorsListInput): Promise<Honors
 }
 /** 명단 한 줄 검사: 이름 2~20자·대문자 O 가림 / 학교 1~40자 / 학년 중1~고3 / 점수 90~100 유한수.
  *  점수 반올림(소수 둘째 자리)은 명단을 만드는 이 한 곳에서만 한다. 90점·100점 검사는 원래 점수로(89.996 이 90 으로 올라가 들어가거나
- *  100.004 가 100 으로 내려가 숨지 않게), 보내는 값과 줄 순서(listOrder)는 반올림한 점수로 */
+ *  100.004 가 100 으로 내려가 숨지 않게), 보내는 값과 줄 순서(listOrder)는 반올림한 점수로. 만점이 아닌 점수는 100 으로 올리지 않는다(honorListScore) */
 function listRow(x: unknown): HonorsListRow {
   const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
   const s = (v: unknown) => (typeof v === "string" ? v.normalize("NFC").trim() : "");
@@ -206,7 +209,7 @@ function listRow(x: unknown): HonorsListRow {
   if (!LIST_GRADES.includes(grade)) listFail("명단 학년은 중1~고3 이어야 합니다.");
   if (typeof score !== "number" || !Number.isFinite(score) || score > 100) listFail("명단 점수가 올바르지 않습니다.");
   if ((score as number) < LIST_SCORE_MIN) fail(`${LIST_SCORE_MIN}점 미만 점수가 들어 있어 보내지 않았습니다.`, 400, "score_below_cut");
-  return { name, school, grade, score: round2(score as number) };
+  return { name, school, grade, score: honorListScore(score as number) };
 }
 
 // ---- 서명 · 보내기 ----
@@ -259,8 +262,27 @@ const FIELD_KO: Record<string, string> = {
   semester: "학기", subject: "과목", center_id: "센터", analysis: "분석 내용", kind: "글 종류", consent_checked: "동의 확인", idempotency_key: "보내기 번호",
   groups: "명단 전체", name: "이름", school: "학교", score: "점수", label: "묶음 이름", rows: "명단 줄",
 };
-/** 막은 까닭(422 rule · 400 error) → 쉬운 말(받는 쪽 규격 5-3 · 3-3). 모르는 것은 코드만 */
+/** 막은 까닭(422 rule · 400 error · 401 code 등) → 쉬운 말(받는 쪽 규격 2 · 3 · 5-3 · 6-3절의 코드 모두). 모르는 코드는 까닭 없이 기본 안내(ASK_KO) */
 const WHY_KO: Record<string, string> = {
+  // 6-3 요청 모양 · 서명 · 다시 보내기 · 크기 · 받는 쪽 사정
+  bad_json: "보낸 내용의 모양을 홈페이지가 읽지 못함", bad_body: "보낸 내용이 비었거나 모양이 맞지 않음",
+  unauthorized: "W-HUB 에서 보낸 것인지 홈페이지가 확인하지 못함", missing_signature: "W-HUB 에서 보낸 것인지 홈페이지가 확인하지 못함",
+  bad_signature: "W-HUB 에서 보낸 것인지 홈페이지가 확인하지 못함", bad_timestamp: "보낸 시각 정보가 맞지 않음",
+  timestamp_expired: "보낸 시각이 홈페이지 시각과 5분 넘게 어긋남", method_not_allowed: "보내는 방식이 맞지 않음",
+  idempotency_payload_mismatch: "같은 보내기 번호로 다른 내용이 이미 들어와 있음", ingest_in_progress: "같은 내용을 홈페이지가 아직 받는 중",
+  idempotency_key_failed: "같은 내용을 앞서 보냈다가 홈페이지에서 실패로 끝남", body_too_large: "보낸 내용이 너무 큼", image_too_large: "그림이 너무 큼(10MB까지)",
+  log_failed: "홈페이지가 받은 내용을 저장하다 문제가 생김", post_insert_failed: "홈페이지가 글을 만들다 문제가 생김",
+  storage_upload_failed: "홈페이지가 그림을 올리다 문제가 생김", ingest_disabled: "홈페이지가 지금은 받기를 꺼 둠",
+  // 2절 공통 칸
+  bad_idempotency_key: "보내기 번호가 맞지 않음", idempotency_key_mismatch: "보내기 번호가 맞지 않음", bad_kind: "글 종류가 맞지 않음", bad_center: "센터가 맞지 않음",
+  bad_year: "학년도가 맞지 않음", bad_semester: "학기가 맞지 않음", bad_exam_name: "시험 이름 길이가 맞지 않음(1~40자)", bad_subject: "과목이 맞지 않음(수학·과학만)",
+  bad_title: "제목 길이가 맞지 않음(1~200자)", bad_summary: "요약 길이가 맞지 않음(1~300자)",
+  // 3-1 기출 분석 · 3-2 우수자 그림(그만둠) · 3-3 명단 동의
+  bad_analysis: "분석 내용 모양이 맞지 않음", bad_overview: "분석 개요 길이가 맞지 않음(1~2000자)", bad_difficulty: "난이도 글이 너무 김(100자까지)",
+  bad_trend: "출제 경향 글이 너무 김(2000자까지)", bad_unit_weights: "단원별 비중이 맞지 않음(30줄 · 비중 0~100)", bad_study_tips: "공부 방법이 맞지 않음(10개 · 하나 200자까지)",
+  bad_total_questions: "문항 수가 맞지 않음(1~200)", bad_form_dist: "문제 유형 나눔이 맞지 않음(10줄까지)", bad_difficulty_dist: "난이도 나눔이 맞지 않음(10줄까지)",
+  bad_image: "그림 파일이 맞지 않음", bad_image_type: "그림 종류가 맞지 않음(JPG·PNG·WEBP)", image_mismatch: "그림 종류와 파일이 맞지 않음", image_empty: "그림이 비어 있음",
+  consent_required: "본인·학부모 동의 확인이 빠짐",
   hidden: "보이지 않는 글자", privacy: "개인정보 꼴(전화·이메일·주민번호)", person_name: "사람 이름", banned: "금지 문구", hq_result: "본사 실적 꼴",
   exaggeration: "과장·단정 표현", unmasked_name: "가리지 않은 이름", bad_row_school_form: "학교 이름 꼴이 아님", name_suspect: "사람 이름으로 의심됨",
   score_below_min: "90점 미만 점수", bad_score: "점수 꼴이 맞지 않음(90~100, 소수 둘째 자리까지)", bad_row_school: "학교 이름 길이가 맞지 않음(1~40자)",
@@ -268,17 +290,32 @@ const WHY_KO: Record<string, string> = {
   bad_groups: "묶음이 비었거나 모양이 맞지 않음", too_many_rows: "인원이 너무 많음(묶음 200명 · 모두 500명까지)", bad_caption: "설명이 너무 김(300자까지)",
   bad_criteria: "기준 글자 수가 맞지 않음(1~40자)", bad_school: "학교 칸이 맞지 않음", bad_grade: "학년 칸이 맞지 않음",
 };
+/** 무엇을 하면 되는지(받는 쪽 규격 6-3 '다시 보내기' 칸을 쉬운 말로). WHY_KO 에 있고 여기 없는 코드는 고쳐서 다시(FIX_KO), 모르는 코드는 ASK_KO */
+const FIX_KO = "해당 내용을 고친 뒤 다시 보내 주세요.";
+const ASK_KO = "잠시 뒤 다시 보내 보고, 같은 안내가 계속되면 관리자에게 알려 주세요.";
+const SETUP_KO = "홈페이지 연결 설정 문제일 수 있으니 관리자에게 알려 주세요.";
+const AGAIN_KO = "설명을 조금 바꿔 다시 보내 보고, 같은 안내가 계속되면 관리자에게 알려 주세요.";
+const TODO_KO: Record<string, string> = {
+  bad_json: ASK_KO, bad_body: ASK_KO, timestamp_expired: ASK_KO, log_failed: ASK_KO, post_insert_failed: ASK_KO, storage_upload_failed: ASK_KO,
+  unauthorized: SETUP_KO, missing_signature: SETUP_KO, bad_signature: SETUP_KO, bad_timestamp: SETUP_KO, method_not_allowed: SETUP_KO,
+  bad_idempotency_key: SETUP_KO, idempotency_key_mismatch: SETUP_KO, bad_kind: SETUP_KO, bad_center: SETUP_KO,
+  idempotency_payload_mismatch: AGAIN_KO, idempotency_key_failed: AGAIN_KO, ingest_in_progress: "잠시 뒤 다시 보내 주세요.",
+  body_too_large: "보낼 묶음을 줄여 나눠 보내 주세요.", image_too_large: "그림을 줄여 다시 보내 주세요.",
+  ingest_disabled: "홈페이지 쪽에서 받기를 다시 켜야 하니 관리자에게 알려 주세요.", consent_required: "동의를 확인해 표시한 뒤 다시 보내 주세요.",
+};
+/** 표에서 자기 칸만 읽는다(constructor·__proto__ 처럼 물려받은 이름이 코드로 와도 표 밖 값이 글에 섞이지 않게) */
+const ko = (t: Record<string, string>, k: string): string | undefined => (Object.hasOwn(t, k) ? t[k] : undefined);
 /** 칸 자리 → 쉬운 말. 명단 자리는 보낸 본문의 묶음 이름·줄 번호로(받는 쪽 4절: 번호는 보낸 순서). 줄의 값(이름·학교)은 읽지 않는다 */
 function placeKo(f: string, p: HomepagePayload): string {
   const m = /^groups\[(\d+)\](?:\.(label|rows)(?:\[(\d+)\](?:\.([a-z_]+))?)?)?$/.exec(f);
-  if (!m) return FIELD_KO[f] ?? f;
+  if (!m) return ko(FIELD_KO, f) ?? f;
   const i = Number(m[1]), label = p.kind === "exam_honors_list" ? p.groups[i]?.label : undefined;
   const grp = `${label ?? `${i + 1}번째`} 묶음`;
   if (m[2] === "label") return `${grp} 이름`;
   if (m[2] === "rows" && m[3] == null) return `${grp} 명단`;
   if (m[3] == null) return grp;
   const row = `${grp} ${Number(m[3]) + 1}번째 줄`;
-  return m[4] ? `${row} ${FIELD_KO[m[4]] ?? m[4]}` : row;
+  return m[4] ? `${row} ${ko(FIELD_KO, m[4]) ?? m[4]}` : row;
 }
 /** 거절 안내. 받는 쪽 실패 꼴(규격 6절): 400 `{ error, field }` · 422 `{ error: guard_blocked, field, rule, blocks }` · 401 `{ error, code }`.
  *  걸린 칸(field)·까닭(rule, 없으면 400 의 error)을 쉬운 말로 보여 주어 고친 뒤 같은 키로 다시 보낼 수 있게 한다(정해진 꼴만, 같은 것은 한 번, 최대 10개).
@@ -289,13 +326,17 @@ function rejectFail(status: number, b: Record<string, unknown>, p: HomepagePaylo
   const hits = [...new Set(all.flatMap((x: unknown) => {
     const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>, f = safeField(o.field), r = safeCode(o.rule);
     if (!f) return [];
-    const why = r ? (WHY_KO[r] ? ` — ${WHY_KO[r]}(${r})` : `(${r})`) : code && WHY_KO[code] ? ` — ${WHY_KO[code]}` : "";
+    const wr = r ? ko(WHY_KO, r) : undefined, wc = code ? ko(WHY_KO, code) : undefined;
+    const why = r ? (wr ? ` — ${wr}(${r})` : `(${r})`) : wc ? ` — ${wc}` : "";
     return [placeKo(f, p) + why];
   }))].slice(0, 10);
   const tag = code ? ` (${code})` : "", where = hits.length ? ` 걸린 곳: ${hits.join(" / ")}.` : "";
-  if (code === "guard_blocked") return new PushFail(`홈페이지 검사에 걸려 받지 않았습니다${tag}.${where} 해당 내용을 고친 뒤 다시 보내 주세요.`, 502, "homepage_rejected", status);
-  if (hits.length) return new PushFail(`홈페이지가 받지 않았습니다${tag}.${where} 해당 내용을 고친 뒤 다시 보내 주세요.`, 502, "homepage_rejected", status);
-  return new PushFail(`홈페이지가 받지 않았습니다${tag}. 잠시 뒤 다시 시도해 주세요.`, 502, "homepage_rejected", status);
+  if (code === "guard_blocked") return new PushFail(`홈페이지 검사에 걸려 받지 않았습니다${tag}.${where} ${FIX_KO}`, 502, "homepage_rejected", status);
+  // 코드는 문의용 꼬리표로만 두고, 아는 코드는 쉬운 까닭과 할 일을, 모르는 코드·코드 없음은 할 일이 있는 기본 안내를 붙인다(검수 Rv137 참고 3)
+  const known = code && ko(WHY_KO, code) ? code : null, todo = known ? ko(TODO_KO, known) ?? FIX_KO : ASK_KO;
+  if (hits.length) return new PushFail(`홈페이지가 받지 않았습니다${tag}.${where} ${known ? todo : FIX_KO}`, 502, "homepage_rejected", status);
+  const why = known ? ` 까닭: ${ko(WHY_KO, known)}.` : "";
+  return new PushFail(`홈페이지가 받지 않았습니다${tag}.${why} ${todo}`, 502, "homepage_rejected", status);
 }
 const timedOut = (e: unknown) => { const n = (e as { name?: string } | null)?.name; return n === "TimeoutError" || n === "AbortError"; };
 const timeoutFail = (status: number | null) => new PushFail("홈페이지 응답이 지연되어 중단했습니다. 잠시 뒤 다시 시도해 주세요.", 504, "homepage_timeout", status);

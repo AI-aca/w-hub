@@ -1,4 +1,4 @@
-// [홈페이지로 보내기] 공용 확인 창(항목 99): 기출 분석(문항 리포트)·우수자 명단(내신 우수자 이미지 탭)이 같이 쓴다.
+// [홈페이지로 보내기] 공용 확인 창(항목 99): 기출 분석(문항 리포트)·우수자 명단(내신 › 우수자 명단)이 같이 쓴다.
 //   서버 호출은 부르는 쪽이 send 로 넘긴다(영역끼리 서로 가져다 쓰지 않게, 이 파일은 화면만). 창 안의 주 단추는 [보내기] 하나.
 //   우수자 명단(exam_honors_list): 가린 이름·학교·학년·점수 표로 미리 보고, 동의를 체크해야 보낸다. 묶음 200명·모두 500명을 넘으면 막는다.
 //   우수자 그림 보내기(exam_honors)는 그만둠(원장님 결정 2026-12-14): W-HUB 는 가린 명단 자료만 보내고 글·표는 홈페이지가 만든다.
@@ -48,8 +48,6 @@ export function openAnalysisPushModal(info: AnalysisPushInfo, send: () => Promis
 // ---- 우수자 명단(exam_honors_list) ----
 /** 받는 쪽 상한(서버 lib/homepage_push.ts 와 같음): 묶음당 200줄 · 모두 500줄 */
 export const LIST_GROUP_MAX = 200, LIST_TOTAL_MAX = 500;
-/** 점수 소수 둘째 자리 반올림 — 미리 보기 점수를 보내는 값과 같게(서버 lib/homepage_push.ts round2 와 같은 식, 1.005 → 1.01) */
-export const round2 = (x: number): number => Math.round(Number((x * 100).toPrecision(15))) / 100;
 export interface HonorsListRowView { name: string; school: string; grade: string; score: number }
 export interface HonorsListInfo {
   center: string; year: number; semester: string; exam: string; subject: string; criteria: string; school: string; grade: string;

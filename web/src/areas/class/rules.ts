@@ -166,7 +166,7 @@ function mockMaxCard(app: App, ad: boolean): TemplateResult {
           @keydown=${(e: KeyboardEvent) => gridMove(e, i, 0)} @change=${d.change}></td></tr>`; })}`,
     }) : html`<div class="empty">이 학기에는 ${EV} 회차가 없습니다.</div>`}
     <div class="note" style="margin-top:8px">빈 칸이면 위의 과목별 기본 만점을 씁니다. 둘 다 없으면 그 회차 ${EV} 점수는 평가에서 빠집니다. 선생님 입력표에는 만점이 보이기만 합니다.
-      ${wsName(app)} 모의고사 만점은 여기가 아니라 모의고사 › 시험 설정(문항 배점)에서 정합니다.</div></div></div>`;
+      ${wsName(app)} 모의고사 만점은 여기가 아니라 모의고사 › 모의고사 설정(문항 배점)에서 정합니다.</div></div></div>`;
 }
 
 /** 회차별 실전특강 평가 커트라인(합격 안전선, 200점 만점). 줄 = 커트라인 그룹, 열 = 평가 회차(1회, 2회…). 칸을 벗어나면 그 칸만 저장(관리 권한) */

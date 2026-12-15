@@ -19,7 +19,7 @@ const side = (page: Page) => page.getByLabel("학생 명단");
 const what = (page: Page) => page.getByTestId("stu-what");
 const rows = (page: Page) => page.locator(".main table tbody tr");
 const row = (page: Page, name: string) => page.locator(".main table tbody tr", { hasText: name });
-const pick = (page: Page) => page.getByRole("combobox", { name: "구분" });
+const pick = (page: Page) => page.getByRole("combobox", { name: "구분", exact: true });
 const yearSel = (page: Page) => page.getByRole("combobox", { name: "연도" });
 /** 올해(한국 시간 1월 기준). 시험 자료의 입시 학년도는 이것에 맞춰 정한다(날짜가 바뀌어도 같은 결과) */
 const Y = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
@@ -64,8 +64,8 @@ test("연도·구분: 처음에는 올해, 지난 해·연도 없음·전체는 
   // 처음: 올해(실전 54 + 영과만), 구분은 그 해에 학생이 있는 첫 구분
   await expect(yearSel(page)).toHaveValue(String(Y));
   await expect(yearSel(page).locator("option:checked")).toHaveText(`${Y}년(올해) 55`);
-  await expect(pick(page)).toHaveValue("sci");
-  await expect(what(page)).toContainText(`${Y}년 · 영재학교·과학고 1명`);
+  await expect(pick(page)).toHaveValue("manage");
+  await expect(what(page)).toContainText(`${Y}년 · 입시 관리 1명`);
   await expect(page.locator(".cond")).not.toContainText("학년도"); // 조건 줄에는 '학년도'가 없다(한 화면 한 뜻)
   await pick(page).selectOption("special");
   await expect(what(page)).toContainText("실전특강 54명");
@@ -77,30 +77,30 @@ test("연도·구분: 처음에는 올해, 지난 해·연도 없음·전체는 
   await expect(card).toContainText("반 등록: 2028 영재학교반");
   await expect(card).toContainText("내신 성적 자료가 들어오면 보입니다");
   await card.getByLabel("영재학교·과학고 입시 학년도").fill(String(Y + 2));
-  await card.getByRole("button", { name: "입시 관리 대상으로 등록" }).click();
+  await card.getByRole("button", { name: "입시 등록", exact: true }).click();
   await expect(card).toContainText("관리 중");
   await expect(card).toContainText(`입시 ${Y + 2}학년도`);
   await expect(card).toContainText(`${Y}년·${Y + 1}년 학생`);
-  await expect(card).toContainText(`${Y + 1}년(영재학교·과학고) · ${Y}년(영재학교·과학고·실전특강)`);
+  await expect(card).toContainText(`${Y + 1}년(입시 관리) · ${Y}년(입시 관리·실전특강)`);
   await expect(card).toContainText(new RegExp(`반 등록: 2028 영재학교반\\s*수강 중\\s*${Y}년 학생`));
-  await expect(page.locator(".head")).toContainText("영재학교·과학고");
+  await expect(page.locator(".head")).toContainText("입시 관리");
   await expect(page.locator(".head")).toContainText("실전특강");
   await cleanShot(page, "42_학생상세_구분_겹침");
   // 한 명 화면에는 목록용 조건 줄이 없다(미리 훑기 ③): 목록으로 돌아가 구분을 고른 뒤 다시 연다
   await page.locator(".side").getByRole("link", { name: "← 목록으로" }).click();
-  await pick(page).selectOption("sci");
+  await pick(page).selectOption("manage");
   await row(page, "실전001").click();
-  await expect(side(page)).toContainText("영재학교·과학고 2명");
+  await expect(side(page)).toContainText("입시 관리 2명");
   await expect(side(page).locator(".item")).toHaveCount(2);
   const both = side(page).getByRole("link", { name: /실전001/ });
-  await expect(both.getByLabel("영재학교·과학고")).toBeVisible();
+  await expect(both.getByLabel("입시 관리")).toBeVisible();
   await expect(both.getByLabel("실전특강")).toBeVisible();
   await expect(side(page).getByRole("link", { name: /영과만/ }).getByLabel("실전특강")).toHaveCount(0);
   await page.goto("/#/weiz/students");
   await shot(page, "43_학생_구분_영재학교과학고_겹침");
   // 지난 해: 고르면 그 해 학생(지난학생 = Y−2년 영재학교·과학고)
   await yearSel(page).selectOption(String(Y - 2));
-  await expect(what(page)).toContainText(`${Y - 2}년 · 영재학교·과학고 1명`);
+  await expect(what(page)).toContainText(`${Y - 2}년 · 입시 관리 1명`);
   await expect(page.locator(".main table")).toContainText("지난학생");
   await cleanShot(page, "44_학생_지난연도");
   // 연도 없음(자료 없는 새학생)·전체는 고를 때만
@@ -131,8 +131,8 @@ test("연도·구분: 처음에는 올해, 지난 해·연도 없음·전체는 
   await row(page, "실전001").click();
   await card.getByRole("button", { name: "끝냄" }).click();
   await expect(card).toContainText("끝냄");
-  await expect(page.locator(".head")).toContainText(new RegExp(`${Y}년\\s*영재학교·과학고\\s*실전특강`));
-  await expect(side(page).getByRole("link", { name: /실전001/ }).getByLabel("영재학교·과학고")).toBeVisible();
+  await expect(page.locator(".head")).toContainText(new RegExp(`${Y}년\\s*입시 관리\\s*실전특강`));
+  await expect(side(page).getByRole("link", { name: /실전001/ }).getByLabel("입시 관리")).toBeVisible();
   // 한 명 화면에는 연도 고르기가 없고(미리 훑기 ③) 목록에서 고른 연도가 주소(?y=)로 와 머리를 정한다 — 다른 해 주소면 머리도 그 해 기준
   const one = page.url();
   await page.goto(one.replace(/([?&]y=)[^&]*/, `$1${Y - 2}`));
@@ -150,8 +150,8 @@ test("고른 구분은 다시 열어도 기억(세 구분만), 열람 계정은 
   await page.goto("/");
   await loginAs(page, "vw@test.kr");
   await page.goto("/#/weiz/students");
-  await expect(pick(page)).toHaveValue("sci");
-  await expect(what(page)).toContainText("영재학교·과학고 2명");
+  await expect(pick(page)).toHaveValue("manage");
+  await expect(what(page)).toContainText("입시 관리 2명");
   await pick(page).selectOption("special");
   await page.goto("about:blank"); await page.goto("/#/weiz/students"); // 조건 없는 주소(메뉴로 새로 열기)
   await expect(pick(page)).toHaveValue("special");
@@ -163,10 +163,10 @@ test("고른 구분은 다시 열어도 기억(세 구분만), 열람 계정은 
   await expect(pick(page)).toHaveValue("all");
   await page.goto("about:blank"); await page.goto("/#/weiz/students"); // 조건 없는 주소로 새로 열기
   await expect(pick(page)).toHaveValue("special");
-  await pick(page).selectOption("sci");
+  await pick(page).selectOption("manage");
   await row(page, "영과만").click();
   await expect(page.getByLabel("학생 구분")).toContainText(`입시 ${Y + 2}학년도`);
-  await expect(page.getByRole("button", { name: "입시 관리 대상으로 등록" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "입시 등록", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "끝냄" })).toHaveCount(0);
 });
 

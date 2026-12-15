@@ -32,7 +32,8 @@ export function matPage(kind: MatKind, fo = false): TemplateResult {
         <select class="sel" aria-label="연도" .value=${M.year} @change=${(e: Event) => { M.year = (e.target as HTMLSelectElement).value; redraw(); }}>
           <option value="">연도 전체</option>${years.map((y) => html`<option value=${y}>${y}</option>`)}</select>
         <select class="sel" aria-label="학교" .value=${M.school} @change=${(e: Event) => { M.school = (e.target as HTMLSelectElement).value; redraw(); }}>
-          <option value="">학교 전체</option>${(fo ? [...new Set([...all.map(schoolOf).filter((s) => s !== "기타"), "기타"])] : [...MAT_SCHOOLS, "기타"]).map((s) => html`<option value=${s}>${s}</option>`)}</select>
+          <option value="">학교 전체</option>${(fo ? [...new Set([...all.map(schoolOf).filter((s) => s !== "기타"), "기타"])]
+            : [...new Set([...MAT_SCHOOLS, ...all.map(schoolOf).filter((s) => s !== "기타"), "기타"])]).map((s) => html`<option value=${s}>${s}</option>`)}</select>
         <span class="note">파일 ${list.length}개</span></div>
       ${M.err ? html`<div class="empty" role="alert">${M.err}</div>` : !M.rows ? html`<div class="loading">불러오는 중…</div>`
         : list.length ? html`<ul class="stu-files">${list.map((m) => html`<li><div class="stu-fn"><b>${m.file_name}</b>

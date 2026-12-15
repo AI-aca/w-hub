@@ -1,10 +1,8 @@
-// 5-C 화면 시험: 성적 › 내신 결과 탭 — 통계(담당자별은 관리만), 학교별 추이, 학생별 추이(학교 표 → 한 학생), 우수자 이미지(이름 가림·실제 이름은 관리만),
-// 이미지 저장(흰·검은 배경 2장, 파일 이름·PNG 배경색·2배 크기), 사용법 안내. 값 하나하나의 원본 대조는 naesin_compare.spec.ts.
+// 5-C 화면 시험: 성적 › 내신 결과 탭 — 통계(담당자별은 관리만), 학교별 추이, 학생별 추이(학교 표 → 한 학생), 우수자 명단(기준 점수·숫자·학교별, 이름 가림·실제 이름은 관리만),
+// 사용법 안내. 우수자 그림 만들기는 없앰(2026-12-14). 값 하나하나의 원본 대조는 naesin_compare.spec.ts.
 // scores_naesin 영역은 운영에서 꺼져 있고(ready=false) 이 시험에서만 켠다.
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { inflateSync } from "node:zlib";
-import { expect, test, type APIRequestContext, type Download, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
 
@@ -33,29 +31,6 @@ async function open(page: Page, email: string, tab: string) {
   await page.goto(`/#/weiz/naesin/${tab}`);
   await page.getByLabel("센터").selectOption({ label: "송도" });
 }
-/** PNG 의 너비·높이·왼쪽 아래 점 색·가운데 세로줄의 서로 다른 색 수(빈 그림이면 1)(RGBA 8비트, 캔버스가 내는 형식). 검은 배경 종이는 왼쪽 위·오른쪽 아래에 원본의 은은한 빛이 있어 왼쪽 아래를 본다 */
-function pngInfo(file: string): { w: number; h: number; rgb: string; colors: number } {
-  const b = readFileSync(file);
-  const w = b.readUInt32BE(16), h = b.readUInt32BE(20);
-  const idat: Buffer[] = [];
-  for (let o = 8; o < b.length;) { const n = b.readUInt32BE(o), t = b.toString("ascii", o + 4, o + 8); if (t === "IDAT") idat.push(b.subarray(o + 8, o + 8 + n)); o += 12 + n; }
-  const raw = inflateSync(Buffer.concat(idat)), st = w * 4;
-  let prev = new Uint8Array(st), cur = new Uint8Array(st);
-  const seen = new Set<string>();
-  for (let y = 0; y < h; y++) { // 줄마다 거르기(filter) 풀기
-    const f = raw[y * (st + 1)], row = raw.subarray(y * (st + 1) + 1, (y + 1) * (st + 1));
-    for (let i = 0; i < st; i++) {
-      const a = i >= 4 ? cur[i - 4] : 0, b = prev[i], c = i >= 4 ? prev[i - 4] : 0;
-      const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c);
-      const add = f === 1 ? a : f === 2 ? b : f === 3 ? (a + b) >> 1 : f === 4 ? (pa <= pb && pa <= pc ? a : pb <= pc ? b : c) : 0;
-      cur[i] = (row[i] + add) & 255;
-    }
-    seen.add(cur.subarray((w >> 1) * 4, (w >> 1) * 4 + 3).join(","));
-    [prev, cur] = [cur, prev];
-  }
-  return { w, h, colors: seen.size, rgb: "#" + [prev[0], prev[1], prev[2]].map((x) => x.toString(16).padStart(2, "0")).join("") };
-}
-
 test("준비: 영역 켜기·계정(관리·열람)·과목·학교·학생·두 학년도 내신 줄", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area in ('scores_mock', 'scores_naesin')`);
   S.owner = await token(request, "owner@test.kr");
@@ -84,9 +59,9 @@ test("준비: 영역 켜기·계정(관리·열람)·과목·학교·학생·두
 
 test("통계: 요약·점수 범위(개수)·학교·학년별, 담당자별 표는 관리 권한만", async ({ page }) => {
   await open(page, "nr-vw@test.kr", "stats");
-  await expect(page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "통계", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "성적 통계", exact: true })).toBeVisible();
   const main = page.locator(".main");
-  await expect(main.locator("h1")).toHaveText("통계");
+  await expect(main.locator("h1")).toHaveText("성적 통계");
   await expect(main.locator(".kpis")).toContainText("응시 인원 (입력 4명)");
   await expect(main.locator(".kpis")).toContainText("92.8"); // (100+85+93.5)/3, 특강신청 98 은 빠짐
   await expect(main.locator(".nr-legend")).toContainText("90점대 1명");
@@ -140,57 +115,188 @@ test("학생별 추이: 학교를 고르면 학생 표 → 이름을 누르면 �
   await shot(page, "78_내신_학생별추이_한학생");
 });
 
-test("우수자 이미지(열람): 이름은 가림, 특강신청 빠짐, 실제 이름 확인 없음", async ({ page }) => {
+test("우수자 명단(열람): 숫자가 맨 앞, 이름은 가림, 특강신청 빠짐, 실제 이름 확인·그림 만들기 없음", async ({ page }) => {
   await open(page, "nr-vw@test.kr", "honor");
   const main = page.locator(".main");
-  await expect(main.locator("h1")).toHaveText("우수자 이미지");
+  await expect(main.locator("h1")).toHaveText("우수자 명단");
+  await expect(page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "우수자 명단", exact: true })).toHaveClass(/on/);
+  await expect(main.getByLabel("기준 점수")).toHaveValue("90");
   await expect(main.getByLabel("묶음 고등학교")).toBeVisible();
-  const paper = main.locator(".hof");
-  await expect(paper).toContainText("결O가");
-  await expect(paper).toContainText("결O다");
-  await expect(paper).not.toContainText("결과가");
-  await expect(paper).not.toContainText("결O라"); // 특강신청은 대상 아님
+  // 숫자: 모두 2명(중2 100 · 고1 93.5), 묶음별, 학교별 — 명단 표보다 위
+  const kpis = main.getByRole("region", { name: "우수자 숫자" });
+  await expect(kpis).toContainText("90점 이상 모두");
+  await expect(kpis.locator(".kpi").first()).toContainText("2명");
+  await expect(kpis.locator(".kpi", { hasText: "중2" })).toContainText("1명");
+  await expect(kpis.locator(".kpi", { hasText: "고등학교" })).toContainText("1명");
+  const bySchool = main.getByRole("table", { name: "학교별 우수자 수" });
+  await expect(bySchool.locator("tbody tr")).toHaveCount(2);
+  const list = main.getByRole("table", { name: "우수자 명단" });
+  const [ky, ly] = await Promise.all([kpis.boundingBox().then((b) => b!.y), list.boundingBox().then((b) => b!.y)]);
+  expect(ky).toBeLessThan(ly);
+  await expect(list).toContainText("결O가");
+  await expect(list).toContainText("결O다");
+  await expect(list).not.toContainText("결과가");
+  await expect(list).not.toContainText("결O라"); // 특강신청은 대상 아님
   await expect(main.getByLabel("실제 이름 확인")).toHaveCount(0);
-  await shot(page, "79_내신_우수자_열람_이름가림");
+  // 그림 만들기는 없앰(원장님 결정 2026-12-14): 문구 칸·배경 보기·저장 종류·[이미지로 저장] 없음
+  await expect(main.getByRole("button", { name: "이미지로 저장" })).toHaveCount(0);
+  await expect(main.getByRole("tab", { name: /배경 보기/ })).toHaveCount(0);
+  await expect(main.getByLabel("저장 종류")).toHaveCount(0);
+  await expect(main.getByLabel("맨 위 문구")).toHaveCount(0);
+  await expect(main.locator(".hof")).toHaveCount(0);
+  // 열람 권한은 홈페이지 보내기 단추도 없음
+  await expect(main.getByRole("button", { name: "명단으로 홈페이지 보내기" })).toHaveCount(0);
+  await shot(page, "79_내신_우수자명단_열람_이름가림");
 });
 
-test("우수자 이미지(관리 권한): 실제 이름 확인(화면만), 배경 보기, 저장 PNG 2장은 늘 이름 가림", async ({ page }) => {
+test("우수자 명단(관리 권한): 기준 점수 직접 넣기 · 만점만 · 묶음 끄기에 숫자가 따라감, 실제 이름(화면만) → 학생 화면, 홈페이지 보내기는 90·만점일 때만", async ({ page }) => {
   await open(page, "nr-adm@test.kr", "honor");
-  const main = page.locator(".main"), paper = main.locator(".hof");
+  const main = page.locator(".main");
+  const kpis = main.getByRole("region", { name: "우수자 숫자" }), list = main.getByRole("table", { name: "우수자 명단" });
+  const total = kpis.locator(".kpi").first();
+  const push = main.getByRole("button", { name: "명단으로 홈페이지 보내기" });
+  await expect(total).toContainText("2명");
+  await expect(push).toBeEnabled();
+  // 기준 점수를 직접: 85 → 결O나(85)까지 3명, 중2 2명. 홈페이지 규격(90 · 만점) 밖이라 보내기는 막히고 까닭이 보임
+  await main.getByLabel("기준 점수").fill("85");
+  await main.getByLabel("기준 점수").press("Tab");
+  await expect(total).toContainText("3명");
+  await expect(total).toContainText("85점 이상 모두");
+  await expect(kpis.locator(".kpi", { hasText: "중2" })).toContainText("2명");
+  await expect(list.locator("tbody tr")).toHaveCount(3);
+  await expect(push).toBeDisabled();
+  await expect(main.getByText("홈페이지로는 기준 '90점 이상' 또는 '만점'만 보낼 수 있습니다")).toBeVisible();
+  await shot(page, "80_내신_우수자명단_기준85");
+  // 틀린 값은 알리고 앞 값으로 돌림
+  await main.getByLabel("기준 점수").fill("120");
+  await main.getByLabel("기준 점수").press("Tab");
+  await expect(page.locator(".toast", { hasText: "기준 점수는 0~100" })).toBeVisible();
+  await expect(main.getByLabel("기준 점수")).toHaveValue("85");
+  // 만점만 빠른 고르기 → 1명, 보내기 다시 됨
+  await main.getByRole("group", { name: "기준 빠른 고르기" }).getByRole("button", { name: "만점만" }).click();
+  await expect(main.getByLabel("기준 점수")).toHaveValue("100");
+  await expect(total).toContainText("만점 모두");
+  await expect(total).toContainText("1명");
+  await expect(push).toBeEnabled();
+  // 90점 이상으로 돌리고 고등 묶음 끄기 → 1명(중2만), 고등학교 칸이 숫자 줄·학교별 표에서 빠짐
+  await main.getByRole("group", { name: "기준 빠른 고르기" }).getByRole("button", { name: "90점 이상" }).click();
+  await main.getByLabel("묶음 고등학교").uncheck();
+  await expect(total).toContainText("1명");
+  await expect(kpis.locator(".kpi", { hasText: "고등학교" })).toHaveCount(0);
+  await expect(main.getByRole("table", { name: "학교별 우수자 수" }).locator("thead th")).toHaveText(["학교", "중1", "중2", "중3", "모두"]);
+  await main.getByLabel("묶음 고등학교").check();
+  // 실제 이름(화면만) → 이름을 누르면 학생 화면
   await main.getByLabel("실제 이름 확인").check();
-  await expect(paper).toContainText("결과가");
-  await shot(page, "80_내신_우수자_관리_실제이름");
-  await main.getByLabel("실제 이름 확인").check(); // 켠 채로 저장해도 저장 그림은 가림
-  await main.getByRole("tab", { name: "흰 배경 보기" }).click();
-  await expect(paper).toHaveClass(/light/);
-  await shot(page, "81_내신_우수자_흰배경");
-  await main.getByRole("tab", { name: "검은 배경 보기" }).click();
-  await expect(paper).toHaveClass(/dark/);
-  await shot(page, "82_내신_우수자_검은배경");
-  const got: Download[] = [];
-  page.on("download", (d) => got.push(d));
-  const offText = page.waitForFunction(() => document.querySelector(".nr-off .hof")?.textContent ?? "");
-  await main.getByRole("button", { name: "이미지로 저장" }).click();
-  await expect.poll(() => got.length, { timeout: 20_000 }).toBe(2);
-  const saved = await (await offText).jsonValue();
-  expect(saved).toContain("결O가"); // 화면은 실제 이름이어도 저장 그림은 가림
-  expect(saved).not.toContain("결과가");
-  await expect(paper).toContainText("결과가");
-  const base = `${year}학년도_1학기_중간_내신우수_수학`;
-  expect(got.map((d) => d.suggestedFilename())).toEqual([`${base}_흰배경.png`, `${base}_검은배경.png`]);
-  const box = await paper.boundingBox();
-  for (const [d, bg] of [[got[0], "#ffffff"], [got[1], "#0b0f1a"]] as [Download, string][]) {
-    const p = `${test.info().outputDir}/${d.suggestedFilename()}`;
-    await d.saveAs(p);
-    const i = pngInfo(p);
-    expect(i.rgb).toBe(bg);
-    expect(Math.abs(i.w - Math.ceil(box!.width) * 2)).toBeLessThanOrEqual(2);
-    if (shots) await d.saveAs(`${shots}/${d.suggestedFilename().includes("흰") ? "83_내신_우수자_저장_흰배경" : "84_내신_우수자_저장_검은배경"}.png`);
-  }
-  await expect(page.locator(".nr-off")).toHaveCount(0);
+  await expect(list).toContainText("결과가");
+  await shot(page, "81_내신_우수자명단_관리_실제이름");
+  await list.getByRole("link", { name: "결과가" }).click();
+  await expect(page).toHaveURL(/#\/weiz\/students\//);
 });
 
-test("우수자 이미지(검수 L-2·L-3): 학생 600명이면 캔버스 한도 안으로 여러 쪽 나눠 저장(빈 그림 없음), 긴 학교 이름은 두 줄", async ({ page, request }) => {
+test("우수자 명단: 기준 점수 칸 거절(빈 값·글자·음수·소수 둘째·1e2)·0 받음 · 주소 cut= 이 남아 새로 고쳐도 그대로 · 학교·학년 칸 없음 · 학교별 줄로 명단 거르기(hs=) · 센터를 바꾸면 90", async ({ page }) => {
+  await open(page, "nr-adm@test.kr", "honor");
+  const main = page.locator(".main"), cut = main.getByLabel("기준 점수");
+  const total = main.getByRole("region", { name: "우수자 숫자" }).locator(".kpi").first(), list = main.getByRole("table", { name: "우수자 명단" });
+  // 효과 없는 조건 칸은 보이지 않는다(센터 전체): 학교급·학교·학년 없음 — 성적 통계에는 있음(아래 시험)
+  const cond = page.locator(".cond");
+  await expect(cond.getByLabel("학교", { exact: true })).toHaveCount(0);
+  await expect(cond.getByLabel("학교급")).toHaveCount(0);
+  await expect(cond.getByRole("group", { name: "학년", exact: true })).toHaveCount(0);
+  await expect(cond.getByRole("group", { name: "시험", exact: true })).toHaveCount(1);
+  // 칸에 직접 쓴 값(type=number 라 글자는 브라우저가 빈 값으로 넘김) — 틀리면 알리고 앞 값(90)으로
+  const raw = (v: string) => cut.evaluate((el, x) => { (el as HTMLInputElement).value = x; el.dispatchEvent(new Event("change", { bubbles: true })); }, v);
+  for (const bad of ["", "abc", "-5", "90.55", "1e2", "101"]) {
+    await raw(bad);
+    await expect(page.locator(".toast", { hasText: "기준 점수는 0~100" }).last(), `'${bad}' 거절`).toBeVisible();
+    await expect(cut, `'${bad}' 뒤 칸 값`).toHaveValue("90");
+    await expect(total).toContainText("2명");
+  }
+  await raw("0"); // 0 은 받는다: 특강신청 빼고 모두 3명
+  await expect(cut).toHaveValue("0");
+  await expect(total).toContainText("3명");
+  // 주소에 남음 → 새로 고쳐도 그대로
+  await cut.fill("85");
+  await cut.press("Tab");
+  await expect(total).toContainText("85점 이상 모두");
+  await expect(page).toHaveURL(/[?&]cut=85(&|$)/);
+  await page.reload();
+  await expect(main.getByLabel("기준 점수")).toHaveValue("85");
+  await expect(total).toContainText("85점 이상 모두");
+  // 학교별 줄을 누르면 명단만 그 학교로(숫자는 센터 전체 그대로), 다시 누르면 풀림
+  const bySchool = main.getByRole("table", { name: "학교별 우수자 수" });
+  await bySchool.locator("tbody tr", { hasText: "결과중" }).click();
+  await expect(list.locator("tbody tr")).toHaveCount(2);
+  await expect(main.getByText("결과중만 · 2명")).toBeVisible();
+  await expect(total).toContainText("3명");
+  await expect(page).toHaveURL(/[?&]hs=\d+/);
+  await shot(page, "82_내신_우수자명단_학교거르기");
+  await bySchool.locator("tbody tr", { hasText: "결과중" }).click();
+  await expect(list.locator("tbody tr")).toHaveCount(3);
+  await expect(page).not.toHaveURL(/[?&]hs=/);
+  // 키보드로도(Enter) 거르고, 새로 고쳐도 그대로
+  await bySchool.locator("tbody tr", { hasText: "결과고" }).press("Enter");
+  await expect(list.locator("tbody tr")).toHaveCount(1);
+  await page.reload();
+  await expect(list.locator("tbody tr")).toHaveCount(1);
+  await main.getByRole("button", { name: "모든 학교 보기" }).click();
+  await expect(list.locator("tbody tr")).toHaveCount(3);
+  // 센터를 바꾸면 기본(90)으로, 돌아와도 90
+  const center = page.getByLabel("센터");
+  const home = await center.inputValue(); // 센터 이름은 시험 글에 적지 않는다(공개 저장소) — 번호로 오간다
+  const other = (await center.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).find((v) => v !== home)!;
+  await center.selectOption(other);
+  await expect(page).not.toHaveURL(/[?&]cut=/);
+  await center.selectOption(home);
+  await expect(main.getByLabel("기준 점수")).toHaveValue("90");
+  await expect(total).toContainText("2명");
+});
+
+test("효과 없는 조건 칸은 숨김: 학교별 추이(학년도·시험 없음) · 학생별 추이(시험·학교급 없음) — 성적 통계에는 모두 있음", async ({ page }) => {
+  await open(page, "nr-adm@test.kr", "stats");
+  const cond = page.locator(".cond"), nav = page.getByRole("navigation", { name: "내신 화면" });
+  for (const l of ["학년도", "학교급", "학교"]) await expect(cond.getByLabel(l, { exact: true })).toHaveCount(1);
+  await expect(cond.getByRole("group", { name: "시험", exact: true })).toHaveCount(1);
+  await nav.getByRole("link", { name: "학교별 추이", exact: true }).click();
+  await expect(page.locator(".main h1")).toHaveText("학교별 추이");
+  await expect(cond.getByLabel("학년도", { exact: true })).toHaveCount(0);
+  await expect(cond.getByRole("group", { name: "시험", exact: true })).toHaveCount(0);
+  await expect(cond.getByLabel("학교", { exact: true })).toHaveCount(1);
+  await nav.getByRole("link", { name: "학생별 추이", exact: true }).click();
+  await expect(page.locator(".main h1")).toHaveText("학생별 추이");
+  await expect(cond.getByRole("group", { name: "시험", exact: true })).toHaveCount(0);
+  await expect(cond.getByLabel("학교급", { exact: true })).toHaveCount(0);
+  await expect(cond.getByLabel("학년도", { exact: true })).toHaveCount(1);
+});
+
+test("숨긴 칸의 값은 그 화면에서 쓰지 않음(H-1): 통계에서 고등학교 → 학생별 추이는 학교 목록에 중·고 모두 · 요약·주소에 학교급 없음 · 돌아가면 고등학교 그대로", async ({ page }) => {
+  await open(page, "nr-adm@test.kr", "stats");
+  const cond = page.locator(".cond"), nav = page.getByRole("navigation", { name: "내신 화면" }), sum = cond.locator(".cond-v");
+  const y0 = await cond.getByLabel("학년도", { exact: true }).inputValue();
+  await cond.getByLabel("학교급", { exact: true }).selectOption({ label: "고등학교" });
+  await expect(page).toHaveURL(/[?&]l=%EA%B3%A0(&|$)|[?&]l=고(&|$)/);
+  await expect(sum).toContainText("고등학교 전체");
+  await nav.getByRole("link", { name: "학생별 추이", exact: true }).click();
+  await expect(page.locator(".main h1")).toHaveText("학생별 추이");
+  const school = cond.getByLabel("학교", { exact: true });
+  await expect(school.locator("option", { hasText: "결과중" })).toHaveCount(1);
+  await expect(school.locator("option", { hasText: "결과고" })).toHaveCount(1);
+  await expect(school.locator("option").first()).toHaveText("전체 학교"); // 숨긴 시험의 건수를 세지 않음
+  await expect(sum).not.toContainText("고등학교");
+  await expect(page).not.toHaveURL(/[?&](l|e)=/);
+  // 학교별 추이: 학년도·시험을 숨김 → 주소에 y·e 없음
+  await nav.getByRole("link", { name: "학교별 추이", exact: true }).click();
+  await expect(page.locator(".main h1")).toHaveText("학교별 추이");
+  await expect(page).not.toHaveURL(/[?&](y|e)=/);
+  await expect(school.locator("option", { hasText: "결과중" })).toHaveCount(0); // 학교급 칸이 있는 화면은 고른 고등학교로 거름
+  // 칸이 있는 화면으로 돌아가면 앞서 고른 값이 그대로
+  await nav.getByRole("link", { name: "성적 통계", exact: true }).click();
+  await expect(page.locator(".main h1")).toHaveText("성적 통계");
+  await expect(cond.getByLabel("학교급", { exact: true })).toHaveValue("고");
+  await expect(cond.getByLabel("학년도", { exact: true })).toHaveValue(y0);
+  await expect(page).toHaveURL(/[?&]y=\d{4}/);
+});
+
+test("우수자 명단 600명 · 긴 학교 이름: 숫자·학교별 표가 맞고 본문이 옆으로 넘치지 않음(1440·390)", async ({ page, request }) => {
   const cid = S.c["weiz:송도"];
   const ex = (await call(request, S.owner, "naesinExamEnsure", { center_id: cid, school_year: year, semester: 1, period: "기말", subject: "수학" })).id;
   sql(`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${cid}, '아주긴이름과학예술영재학교', '고')`);
@@ -199,43 +305,21 @@ test("우수자 이미지(검수 L-2·L-3): 학생 600명이면 캔버스 한도
     from generate_series(1, 600) i`);
   await open(page, "nr-adm@test.kr", "honor");
   await page.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: "1학기 기말" }).click();
-  const main = page.locator(".main"), paper = main.locator(".hof");
-  await expect(main.locator(".chip", { hasText: "600명" })).toBeVisible();
-  const long = paper.locator(".gr span:first-child", { hasText: "아주긴이름" }).first();
-  await expect(long).toBeVisible();
-  // 두 단(중2·고등)이라 학교 칸이 좁음: 두 줄로 다 보임(원본은 한 줄 '…'로 잘림), 칸 밖으로 넘치거나 잘리지 않음
-  const lh = await long.evaluate((e) => [e.offsetHeight, parseFloat(getComputedStyle(e).lineHeight), e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight]);
-  expect(lh[0]).toBeGreaterThan(lh[1] * 1.5);
-  expect(lh[2]).toBeLessThanOrEqual(1);
-  expect(lh[3]).toBeLessThanOrEqual(1);
-  await long.scrollIntoViewIfNeeded();
-  await shot(page, "86_내신_우수자_긴학교이름_두줄");
-  const got: Download[] = [];
-  page.on("download", (d) => got.push(d));
-  await main.getByRole("button", { name: "이미지로 저장" }).click();
-  await expect(main.getByRole("button", { name: "저장 중…" })).toBeVisible(); // 저장하는 동안 단추가 '저장 중…' — 끝날 때까지 기다림
-  await expect(main.getByRole("button", { name: "이미지로 저장" })).toBeEnabled({ timeout: 90_000 });
-  const msg = (await page.locator(".toast", { hasText: "쪽으로 나눠" }).textContent()) ?? "";
-  const [, pg, total] = /(\d+)쪽으로 나눠 .* (\d+)장을/.exec(msg)!.map(Number);
-  expect(total).toBe(pg * 2);
-  await expect.poll(() => got.length).toBe(total); // 내려받기 알림은 저장이 끝난 뒤 조금 늦게 올 수 있음
-  const pages = pg;
-  expect(pages).toBeGreaterThanOrEqual(2);
-  const base = `${year}학년도_1학기_기말_내신우수_수학`;
-  // 내려받기 알림이 오는 순서는 CI 가 바쁘면 바뀔 수 있음 → 빠진 것·이름만 보고 순서는 따지지 않음(배경·사진도 이름으로 고름)
-  expect(got.map((d) => d.suggestedFilename()).sort()).toEqual(Array.from({ length: pages }, (_, i) => [`${base}_${i + 1}쪽_흰배경.png`, `${base}_${i + 1}쪽_검은배경.png`]).flat().sort());
-  for (const d of got) {
-    const name = d.suggestedFilename();
-    const p = `${test.info().outputDir}/${name}`;
-    await d.saveAs(p);
-    const i = pngInfo(p);
-    expect(i.rgb).toBe(name.endsWith("_검은배경.png") ? "#0b0f1a" : "#ffffff");
-    expect(i.h).toBeLessThanOrEqual(16384);
-    expect(i.w * i.h).toBeLessThanOrEqual(16_000_000);
-    expect(i.colors, `${name} 빈 그림 아님`).toBeGreaterThan(20);
-    if (shots && name === `${base}_1쪽_흰배경.png`) await d.saveAs(`${shots}/87_내신_우수자_600명_1쪽_흰배경.png`);
+  const main = page.locator(".main"), kpis = main.getByRole("region", { name: "우수자 숫자" });
+  await expect(kpis.locator(".kpi").first()).toContainText("600명");
+  await expect(kpis.locator(".kpi", { hasText: "중2" })).toContainText("40명");
+  await expect(kpis.locator(".kpi", { hasText: "고등학교" })).toContainText("560명");
+  const rowOf = (s: string) => main.getByRole("table", { name: "학교별 우수자 수" }).locator("tbody tr", { hasText: s });
+  await expect(rowOf("결과고").locator("td").last()).toHaveText("530");
+  await expect(rowOf("아주긴이름과학예술영재학교").locator("td").last()).toHaveText("30");
+  await expect(main.getByRole("table", { name: "우수자 명단" }).locator("tbody tr")).toHaveCount(600);
+  for (const w of [1440, 390]) {
+    await page.setViewportSize({ width: w, height: w < 500 ? 844 : 900 });
+    const over = await page.locator(".main .content").evaluate((e) => e.scrollWidth - e.clientWidth);
+    expect(over, `${w}px 본문 옆 넘침`).toBeLessThanOrEqual(1);
+    await shot(page, `86_내신_우수자명단_600명_${w}`);
   }
-  await expect(page.locator(".nr-off")).toHaveCount(0);
+  await page.setViewportSize({ width: 1360, height: 860 });
 });
 
 test("서버 오류 때(품질 5-C D2): 알림과 [다시 불러오기]만 — '0명·기록 없음'을 그리지 않음, 다시 불러오면 결과가 나옴", async ({ page }) => {
@@ -263,7 +347,7 @@ test("서버 오류 때(품질 5-C D2): 알림과 [다시 불러오기]만 — '
   await expect(main.getByRole("alert")).toContainText("결과를 불러오지 못했습니다.");
   await expect(main.getByLabel("학생 이름 검색")).toHaveCount(0);
   q = queried();
-  await page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "통계", exact: true }).click(); // 고른 학년도로 다시 받음 → 또 실패
+  await page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name: "성적 통계", exact: true }).click(); // 고른 학년도로 다시 받음 → 또 실패
   await q;
   await expect(main.getByRole("alert")).toContainText("결과를 불러오지 못했습니다.");
   await expect(main.locator(".kpis")).toHaveCount(0);

@@ -43,7 +43,9 @@ export default [
         left join (select distinct on (x.target->>'student_id') x.target->>'student_id' as sid, x.id::text as id, x.status, x.kind from core.jobs x
                    where x.workspace_id = ${ws} and x.area = ${AREA} and x.status in ('queued', 'running')
                    order by x.target->>'student_id', x.created_at desc) j on j.sid = s.id::text
-        where f.status = 'active' and f.parsed_text is not null and f.stage in ('A', 'B', 'C')
+        where f.status = 'active' and f.parsed_text is not null
+          -- 3학년 1학기까지(ALL)는 W-HUB 에서 올린 파일만(옛 과학고에서 옮긴 전 학기 글은 이미 옛 채점 결과가 있어 일괄 진단 대상이 아님, 항목 116 고칠 것 3)
+          and (f.stage in ('A', 'B', 'C') or (f.stage = 'ALL' and f.legacy_key is null))
           and not exists (select 1 from admission.diagnoses d where d.record_file_id = f.id and d.status = 'active')
           and s.workspace_id = ${ws} and s.status = 'active'
           and exists (select 1 from people.student_tracks t where t.student_id = s.id and t.track = 'sci' and t.status = 'active')

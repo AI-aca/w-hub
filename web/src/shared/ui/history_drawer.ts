@@ -1,5 +1,5 @@
 // 공용 [바뀐 내역] 옆 창(docs/화면_기준.md 5-1): 성적 입력·문항 입력·모의고사가 같은 모양으로 쓴다.
-// 누가·언제·무엇을 무엇에서 무엇으로 + 한 건 되돌리기. 고를 것(filters: 예 점수·응시자·시험 설정)과 쪽 넘기기([더 보기])는 쓰는 화면만 넘긴다.
+// 누가·언제·무엇을 무엇에서 무엇으로 + 한 건 되돌리기. 고를 것(filters: 예 점수·응시자·모의고사 설정)과 쪽 넘기기([더 보기])는 쓰는 화면만 넘긴다.
 import { html, nothing, render, type TemplateResult } from "lit-html";
 import { dtcell, errMsg } from "./ui";
 

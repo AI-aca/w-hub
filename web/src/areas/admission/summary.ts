@@ -3,7 +3,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { D, GATE_CLS } from "./state";
+import { D, GATE_CLS, STAGE_KO } from "./state";
 import { reportLinks } from "./student";
 
 const AREA_KO = ["영역 1 · 학업역량", "영역 2 · 진로적합성", "영역 3 · 인성"];
@@ -28,7 +28,7 @@ export function summaryCard(app: App): TemplateResult {
   const gap = target != null ? Math.max(0, target - cur) : null;
   const box = (k: string, v: string | TemplateResult) => html`<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div></div>`;
   return html`<div class="card" aria-label="결과 요약"><div class="ch"><h3>결과 요약</h3>
-      <span class="note">${ymdhm(d.created_at)} · 반영 학기 ${d.stage_label}${d.engine === "sci" ? " · 옛 과학고 채점" : ""}</span></div>
+      <span class="note">${ymdhm(d.created_at)} · 반영 학기 ${STAGE_KO[d.stage as keyof typeof STAGE_KO] ?? d.stage_label}${d.engine === "sci" ? " · 옛 과학고 채점" : ""}</span></div>
     <div class="cb">
       ${g ? html`<h4 style="margin:0 0 6px">① 내신(성취도) 관문 <span class="note">※ 내신 등급 산정에서 음악·미술·체육 등의 과목은 제외됩니다.</span></h4>
         <div class="callout" style="padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:14px">

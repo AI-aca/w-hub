@@ -138,7 +138,8 @@ export default [
           track_id: x.track_id, school_year: x.school_year, track_status: x.track_status, target_school: x.target_school, is_reference: x.is_reference,
           math_teacher: x.math_teacher, science_teacher: x.science_teacher, files: x.files, job: x.job, last_diag: x.last,
           // 외고·국제고: 담당 1칸·학급·160점 목록 칸(동점자 글자·🚨, 54번 E-2·E-9)
-          ...(isForeign(ws) ? { teacher_name: x.teacher_name, class_group: x.class_group, tb_string: x.tb_string, alert: x.alert } : {}),
+          // 작업공간 A: 입시 관리 표시(0025 · 항목 116 — 끄면 생기부 분석만)
+          ...(isForeign(ws) ? { teacher_name: x.teacher_name, class_group: x.class_group, tb_string: x.tb_string, alert: x.alert } : { work_manage: x.work_manage }),
           results: { result_1st: x.result_1st, result_2nd: x.result_2nd, result_final: x.result_final,
             gifted_school: x.gifted_school, gifted_1st: x.gifted_1st, gifted_2nd: x.gifted_2nd, gifted_final: x.gifted_final },
           essay: es ? { status: es.essay_status, locked: es.locked, progress: es.progress, teacher_edits: es.teacher_edits, last_at: es.last_at, has_conf: es.has_conf } : null,

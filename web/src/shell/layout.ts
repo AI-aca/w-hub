@@ -94,16 +94,25 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
   </div>`;
 }
 
-/** 왼쪽 화면 목록 부품 하나: 이 메뉴의 화면을 모두 펼쳐 보인다(묶음 제목은 7개를 넘을 때만 넘김). 권한 없는 화면은 부르는 쪽이 빼고 넘긴다.
- *  top = 목록 위 한 줄(한 건을 연 화면에서 '목록으로' 같은 길). 켜진 줄(on)의 이름·묶음이 머리의 제목·경로가 된다(위 navOn).
- *  한 건을 연 화면(top 이 있음)의 옆 건 명단은 화면 목록이 아니므로 머리를 정하지 않는다. */
+/** 왼쪽 화면 목록 부품 하나(docs/화면_기준.md 3장 2번): 세 칸이 자리로 갈린다.
+ *  위 칸(top, .s1) = 메뉴 전체에 걸치는 고르기·'새로 만들기'(있을 때만) · 가운데(.s2) = 일하는 줄을 모두 펼침 ·
+ *  아래 칸(bottom, .s3, 바닥에 붙음) = 'OO 설정'·'사용 안내'(OO = 위 띠 메뉴 이름).
+ *  묶음이 둘 이상이면 줄 수와 상관없이 묶음 제목을 늘 그린다(항목과 모양이 다르고 누를 수 없음). 권한 없는 화면은 부르는 쪽이 빼고 넘긴다.
+ *  켜진 줄(on)의 이름·묶음이 머리의 제목·경로가 된다(위 navOn). 아래 칸 줄의 경로는 위 메뉴 이름만. */
 export interface NavLink { href: string; label: string; icon: string; on: boolean; badge?: string | number }
-export function screenNav(groups: { title?: string; items: NavLink[] }[], o: { top?: TemplateResult; label?: string } = {}): TemplateResult {
+export function screenNav(groups: { title?: string; items: NavLink[] }[], o: { top?: TemplateResult; bottom?: NavLink[]; label?: string } = {}): TemplateResult {
   const gs = groups.filter((g) => g.items.length);
-  const titled = gs.reduce((n, g) => n + g.items.length, 0) > 7;
-  if (!o.top) for (const g of gs) for (const i of g.items) if (i.on) navOn = { group: titled ? g.title : undefined, label: i.label };
-  return html`<nav class="s2 tight" aria-label=${o.label ?? "화면 목록"}>${o.top ?? nothing}${gs.map((g) => html`
-    ${titled && g.title ? html`<div class="grp">${g.title}</div>` : nothing}${g.items.map((i) => navItem(i))}`)}</nav>`;
+  const bottom = o.bottom ?? [];
+  const titled = gs.length > 1;
+  // 묶음 이름이 화면 이름과 같으면(실전특강 [성적 입력] › 성적 입력) 경로는 위 메뉴만 — 경로에 화면 이름을 되풀이하지 않는다(3장 3번)
+  for (const g of gs) for (const i of g.items) if (i.on) navOn = { group: titled && g.title !== i.label ? g.title : undefined, label: i.label };
+  for (const i of bottom) if (i.on) navOn = { label: i.label };
+  // 가운데·아래 칸은 한 길잡이(nav) 안에 둔다 — 화면 목록 하나를 두 덩이로 나눠 읽히지 않게(가운데만 굴러가고 아래 칸은 바닥에 붙음)
+  // 제목이 있는 묶음은 role=group + aria-labelledby 로 감싸 화면 읽기 프로그램도 묶음 경계를 읽는다(검수 L-4). 제목 id 는 화면 안에서 겹치지 않게 차례 번호
+  return html`${o.top ? html`<div class="s1 mtop">${o.top}</div>` : nothing}<nav class="snav" aria-label=${o.label ?? "화면 목록"}><div class="s2 tight">${gs.map((g, n) => titled && g.title
+    ? html`<div class="sgrp" role="group" aria-labelledby=${`snav-g${n}`}><div class="grp" id=${`snav-g${n}`}>${g.title}</div>${g.items.map((i) => navItem(i))}</div>`
+    : html`${g.items.map((i) => navItem(i))}`)}</div>${bottom.length
+    ? html`<div class="s3">${bottom.map((i) => navItem(i))}</div>` : nothing}</nav>`;
 }
 
 /** 조건 줄 부품 하나(머리 3줄째): 칸들이 한 줄로 놓이고 좁으면 줄이 바뀐다. 휴대폰(600px 아래)에서는 고른 값 요약 한 줄 → 누르면 펼친다.

@@ -1,8 +1,8 @@
-// 모의고사(위 메뉴, 영역 scores_mock): 왼쪽 = 화면 목록 7개(7개 이하라 묶음 제목 없음, 화면_기준 1-4), 조건 줄 = cond.ts, 본문 = 고른 화면.
+// 모의고사(위 메뉴, 영역 scores_mock): 왼쪽 = 화면 목록 [입력] 2 · [성적 보기] 4 + 아래 칸 '모의고사 설정'(화면_기준 1-2), 조건 줄 = cond.ts, 본문 = 고른 화면.
 // 주소: #/weiz/mock/<시험 id>/<화면>?c=센터&g=학년&p=1&s=학생
 //   화면 = input(성적 입력) · total(종합성적) · rank(순위별 정리) · report(성적표) · trend(성적 추이, 학년도 전체) ·
-//          manage(시험 목록 — 엑셀 가져오기·내보내기 포함, 가져오기는 관리) · settings(시험 설정, 관리)
-//   [바뀐 내역]은 왼쪽 화면이 아니라 성적 입력·시험 설정 머리의 보조 단추 → 공용 옆 창(내신과 같은 자리, 총괄 결정 1).
+//          manage(시험 목록 — 엑셀 가져오기·내보내기 포함, 가져오기는 관리) · settings(모의고사 설정, 관리)
+//   [바뀐 내역]은 왼쪽 화면이 아니라 성적 입력·모의고사 설정 머리의 보조 단추 → 공용 옆 창(내신과 같은 자리, 총괄 결정 1).
 //   옛 주소 …/log 는 성적 입력을 열고 바뀐 내역 옆 창을 띄운다(입력 권한). 옛 주소 #/weiz/scores/… 는 shared/core/route.ts legacyRoute 가 옮긴다.
 // 권한(Q-03): 보기 = 열람, 점수 입력 = 입력, 시험 만들기·설정·삭제·되돌리기 = 관리. 서버가 같은 규칙으로 막는다.
 //   권한이 없는 화면 주소로 들어오면 말없이 다른 화면으로 보내지 않고 까닭과 갈 곳을 보인다(화면_기준 5-4).
@@ -30,14 +30,15 @@ import "./mock.css";
 
 const AREA = "scores_mock";
 type Need = "viewer" | "editor" | "admin";
-const TABS: { key: string; label: string; need: Need; icon: string }[] = [
-  { key: "input", label: "성적 입력", need: "viewer", icon: "pencil" },
-  { key: "total", label: "종합성적", need: "viewer", icon: "list" },
-  { key: "rank", label: "순위별 정리", need: "viewer", icon: "bars" },
-  { key: "report", label: "성적표", need: "viewer", icon: "doc" },
-  { key: "trend", label: "성적 추이", need: "viewer", icon: "trend" },
-  { key: "manage", label: "시험 목록", need: "viewer", icon: "list" },
-  { key: "settings", label: "시험 설정", need: "admin", icon: "sliders" },
+/** group = 왼쪽 묶음('' = 바닥에 붙은 아래 칸). 차례는 왼쪽에 보이는 차례 */
+const TABS: { key: string; label: string; need: Need; icon: string; group: string }[] = [
+  { key: "input", label: "성적 입력", need: "viewer", icon: "pencil", group: "입력" },
+  { key: "manage", label: "시험 목록", need: "viewer", icon: "list", group: "입력" },
+  { key: "total", label: "종합성적", need: "viewer", icon: "list", group: "성적 보기" },
+  { key: "rank", label: "순위별 정리", need: "viewer", icon: "bars", group: "성적 보기" },
+  { key: "report", label: "성적표", need: "viewer", icon: "doc", group: "성적 보기" },
+  { key: "trend", label: "성적 추이", need: "viewer", icon: "trend", group: "성적 보기" },
+  { key: "settings", label: "모의고사 설정", need: "admin", icon: "gear", group: "" },
 ];
 /** 옛 주소의 화면 키(왼쪽 목록에는 없음): log = 바뀐 내역(성적 입력 + 옆 창) */
 const OLD_KEYS = ["log"];
@@ -125,10 +126,12 @@ function noExam(app: App, tab: string): View {
     ${M.year}학년도 시험이 없습니다.${adm ? html` 오른쪽 위 <b>+ 새 시험 만들기</b>로 만들거나 [시험 목록]에서 엑셀로 가져오세요.` : " 관리 권한이 있는 분이 시험을 만들면 보입니다."}</div></div></div>` };
 }
 
-/** 왼쪽 = 화면 목록 7개(묶음 제목 없음). 시험이 없는 학년도에도 모두 보인다(누르면 그 화면 이름과 안내) */
+/** 왼쪽 = 화면 목록 [입력]·[성적 보기] + 아래 칸 '모의고사 설정'(관리). 시험이 없는 학년도에도 모두 보인다(누르면 그 화면 이름과 안내) */
 function nav(app: App, tab: string, id: number): TemplateResult {
-  const items = TABS.filter((t) => can(app, AREA, t.need)).map((t) => ({ href: mockHref(app, id, t.key), label: t.label, icon: t.icon, on: t.key === tab }));
-  return screenNav([{ items }], { label: "모의고사 화면" });
+  const mine = TABS.filter((t) => can(app, AREA, t.need));
+  const link = (t: (typeof TABS)[number]) => ({ href: mockHref(app, id, t.key), label: t.label, icon: t.icon, on: t.key === tab });
+  const groups = [...new Set(mine.map((t) => t.group).filter(Boolean))].map((g) => ({ title: g, items: mine.filter((t) => t.group === g).map(link) }));
+  return screenNav(groups, { bottom: mine.filter((t) => !t.group).map(link), label: "모의고사 화면" });
 }
 
 /** 새 시험 만들기(관리, 원본 L837~L865): 학년도·차수(다음 번호)·이름, 앞 차수의 문항 구성·영역·배점 복사 */
@@ -144,7 +147,7 @@ function createDialog(app: App): void {
       </div>
       ${prev ? html`<label style="display:flex;gap:6px;align-items:center;margin-top:12px"><input type="checkbox" .checked=${f.copy} @change=${(e: Event) => { f.copy = (e.target as HTMLInputElement).checked; }}>
         ${prev.round}차 시험의 문항 구성·영역·배점·환산 비율 복사(커트라인 값·시행일은 비움)</label>` : nothing}
-      <p class="note">문항 구성·배점·커트라인은 만든 뒤 [시험 설정]에서 입력합니다(칸마다 바로 저장).</p>
+      <p class="note">문항 구성·배점·커트라인은 만든 뒤 [모의고사 설정]에서 입력합니다(칸마다 바로 저장).</p>
       ${f.err ? html`<div class="note" style="color:var(--bad)"><b>${f.err}</b></div>` : nothing}
     </div>
     <div class="df"><button class="btn" @click=${close}>취소</button>
