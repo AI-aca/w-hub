@@ -63,10 +63,10 @@ export function studentsView(app: App): View {
     ? `'${yearLabel(S.year)}' 명단에 '${pickLabel(pick)}' 학생이 없습니다. 위 구분을 '${pc.all === pc.none ? "구분 없음" : "전체"}'(으)로 바꾸면 ${pc.all}명이 보입니다.`
     : S.tracked && pick === "naesin" ? "이 연도에 내신 성적이 있는 학생이 없습니다. 다른 연도를 고르거나 검색하세요." : "이 연도에는 학생이 없습니다. 다른 연도·'전체'를 고르거나 검색하세요.";
   // 명단을 받기 전에는 수를 그리지 않는다(전에는 '년 학생 0명'·'2026년(올해) 0'이 불러오는 동안 보였다 — 누름 점검 중간 결과, #161)
-  const grp = !S.loaded ? "학생 …" : searching ? `검색 결과 ${list.length}명 (연도·구분과 상관없이)` : !S.tracked ? `${yearLabel(S.year)} 학생 ${list.length}명` : `${yearLabel(S.year)} · ${pickLabel(pick)} ${list.length}명`;
+  const grp = !S.loaded ? (S.err ? "학생 명단을 받지 못했습니다" : "학생 …") : searching ? `검색 결과 ${list.length}명 (연도·구분과 상관없이)` : !S.tracked ? `${yearLabel(S.year)} 학생 ${list.length}명` : `${yearLabel(S.year)} · ${pickLabel(pick)} ${list.length}명`;
   const redraw = () => { markQ("students", qOf()); app.redraw(); };
   const cond = condBar(app, { summary: [searching ? `검색: ${S.q.trim()}` : yearLabel(S.year), S.tracked && !searching ? pickLabel(pick) : "", oneCenter ? "" : cens.find((c) => String(c.id) === S.center)?.name ?? "", S.archived ? "보관 포함" : ""].filter(Boolean).join(" · "), body: html`
-    ${cf(yearSelect(S.year, countYears(S.rows.filter(byCenter), S.archived), (y) => { S.year = y; S.yearNote = ""; redraw(); }, S.loaded))}
+    ${cf(yearSelect(S.year, countYears(S.rows.filter(byCenter), S.archived), (y) => { S.year = y; S.yearNote = ""; redraw(); }, S.loaded || (S.err ? "fail" : false)))}
     ${S.tracked ? cf(pickSelect(pick, pc, (p) => { S.pick = p; savePick(app.me.user.email, app.ws, p); redraw(); })) : nothing}
     ${oneCenter ? nothing : cf(html`<select class="sel" aria-label="센터" .value=${S.center} @change=${(e: Event) => { S.center = (e.target as HTMLSelectElement).value; redraw(); }}>
         <option value="">${cens.length === centersOf(app).length ? "전체 센터" : "내 담당 센터 전체"}</option>

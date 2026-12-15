@@ -416,8 +416,9 @@ test("N4 학생 링크 읽기([연습하기])가 8초 넘음: 읽기 안내 + [�
   await long.getByRole("button", { name: "그만두기" }).click();
   await expect(long).toHaveCount(0, { timeout: 5000 });
   await page.waitForTimeout(800);
-  await expect(page.locator("#net .net-band"), "읽기를 그만둔 것은 '저장됐는지 알 수 없습니다'가 아님").not.toContainText("저장됐는지");
-  await expect(page.locator("#toasts")).not.toContainText("기다리던 저장이 끝났습니다");
+  // 띠가 없을 수도 있다(그만두기는 띠를 띄우지 않음) — 없는 것을 not.toContainText 로 보면 '찾지 못함'으로 실패한다(CI 869f453). 그 글의 띠가 0개인지로 본다
+  await expect(page.locator("#net .net-band").filter({ hasText: "저장됐는지" }), "읽기를 그만둔 것은 '저장됐는지 알 수 없습니다'가 아님").toHaveCount(0);
+  await expect(page.locator("#toasts .toast").filter({ hasText: "기다리던 저장이 끝났습니다" })).toHaveCount(0);
   // ② [다시 시도]: 같은 주소를 다시 불러옴(학생 링크 첫 화면을 다시 받음)
   await practice();
   await expect(long).toContainText("서버 응답을 기다리는 중", { timeout: 10_000 });
@@ -427,4 +428,103 @@ test("N4 학생 링크 읽기([연습하기])가 8초 넘음: 읽기 안내 + [�
   await expect.poll(() => h.count.stuHome ?? 0, { timeout: 15_000 }).toBeGreaterThan(homes);
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   await expect(long).toHaveCount(0);
+});
+
+// 낮음 8(#161 두 번째 확인 검수): c626bfc 에서 고친 곳 가운데 반 명단·학생 명단·실전특강 설정은 실패를 일부러 내어 본다 —
+// 본문이 '불러오는 중…'이나 빈 상태 글(없습니다·0명)에 남지 않고 그 자리에 까닭 + [다시 시도], 누르면 다시 받는다. 실패는 늘 실패(failAll)로 내고 띠를 본 뒤 푼다(다른 화면이 먼저 같은 읽기를 불러 한 번 실패를 써 버리지 않게)
+const here = (page: Page) => page.locator("main .net-here");
+
+test("낮음 8 반 명단(학생·반편성) 읽기 실패: 그 자리에 까닭 + [다시 시도] · 빈 상태 글 없음 → [다시 시도] 로 명단", async ({ page }) => {
+  const h = await open(page);
+  h.failAll.add("rosterList");
+  await go(page, `#/${N.wsA}/class/${N.term}/roster`);
+  await expect(here(page)).toContainText("가상 서버 오류", { timeout: 10_000 });
+  await expect(page.locator("main .loading")).toHaveCount(0);
+  expect(await emptyShown(page), "실패를 '없습니다'로 보이지 않음").toBe(0);
+  await shot(page, "fail_roster");
+  h.failAll.delete("rosterList");
+  const n = h.count.rosterList ?? 0;
+  await here(page).getByRole("button", { name: "다시 시도" }).click();
+  await expect(here(page)).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.locator("main table tbody tr").first()).toBeVisible({ timeout: 10_000 });
+  expect(h.count.rosterList).toBeGreaterThan(n);
+});
+
+test("낮음 8 학생 명단 읽기 실패: 그 자리에 까닭 + [다시 시도] · '0명'·'없습니다'로 보이지 않음 → [다시 시도] 로 명단", async ({ page }) => {
+  const h = await open(page);
+  h.failAll.add("studentList");
+  await go(page, `#/${N.wsA}/students`);
+  await expect(here(page)).toContainText("가상 서버 오류", { timeout: 10_000 });
+  await expect(page.locator("body")).not.toContainText(/학생 0명|찾는 학생이 없습니다/);
+  expect(await emptyShown(page)).toBe(0);
+  await shot(page, "fail_students");
+  h.failAll.delete("studentList");
+  const n = h.count.studentList ?? 0;
+  await here(page).getByRole("button", { name: "다시 시도" }).click();
+  await expect(here(page)).toHaveCount(0, { timeout: 10_000 });
+  await expect(page.locator("body")).toContainText(/학생 [1-9]\d*명|[1-9]\d*명/, { timeout: 10_000 });
+  expect(h.count.studentList).toBeGreaterThan(n);
+});
+
+test("낮음 8·중간 1 실전특강 설정: 과정을 바꾸면 앞 과정에서 고친 칸이 남지 않음 · 기준 읽기 실패면 까닭 + [다시 시도]·[저장] 없음 · 받는 동안에도 [저장] 없음 → 받으면 새 과정 기준", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  // 두 번째 과정·학기(가상). 이 파일 맨 끝 시험이라 앞 시험에 닿지 않는다
+  const c = (a: string, b: J = {}) => call(request, OWN, a, b, N.wsA);
+  await c("classSetup", { kind: "course", name: "가상 과정 둘" });
+  const m = await c("classMeta");
+  const c2 = (m.courses as J[]).find((x) => x.name === "가상 과정 둘")!.id;
+  const t1 = (m.terms as J[]).find((x) => x.id === N.term)!;
+  await c("classSetup", { kind: "term", course_id: c2, name: "가상 학기 둘", starts_on: t1.starts_on, ends_on: t1.ends_on });
+  const t2 = ((await c("classMeta")).terms as J[]).find((x) => x.course_id === c2)!.id;
+  const h = await open(page);
+  await go(page, `#/${N.wsA}/class/${N.term}/rules`);
+  const save = page.locator("main").getByRole("button", { name: "저장", exact: true });
+  const first = page.locator("main .rules input").first();
+  await expect(save).toBeVisible({ timeout: 15_000 });
+  await first.fill("37"); await first.press("Tab");
+  const has37 = () => page.locator("main input").evaluateAll((xs) => xs.some((x) => (x as HTMLInputElement).value === "37"));
+  // 과정 둘로 옮기며 기준 읽기를 실패시킴: 앞 과정에서 고친 칸(37)·[저장]이 남지 않고 까닭 + [다시 시도]
+  h.failAll.add("rulesGet");
+  await go(page, `#/${N.wsA}/class/${t2}/rules`);
+  await expect(here(page)).toContainText("가상 서버 오류", { timeout: 10_000 });
+  await expect(save).toHaveCount(0);
+  expect(await has37(), "앞 과정에서 고친 칸이 새 과정 화면에 남지 않음").toBe(false);
+  await shot(page, "fail_rules");
+  // 다시 시도: 받는 동안은 '불러오는 중…'·[저장] 없음 → 받으면 [저장]과 새 과정 기준(37 아님)
+  h.failAll.delete("rulesGet"); h.delay.rulesGet = 2500;
+  await here(page).getByRole("button", { name: "다시 시도" }).click();
+  await expect(page.locator("main .loading").first()).toBeVisible({ timeout: 3000 });
+  await expect(save).toHaveCount(0);
+  await expect(save).toBeVisible({ timeout: 15_000 });
+  expect(await has37()).toBe(false);
+  // 저장은 받은 과정(둘)으로 나감
+  delete h.delay.rulesGet;
+  const sent: J[] = [];
+  page.on("request", (q) => { try { const b = JSON.parse(q.postData() ?? "{}") as J; if (b.action === "rulesSave") sent.push(b); } catch { /* 글이 아님 */ } });
+  await save.click();
+  await expect.poll(() => sent.length, { timeout: 10_000 }).toBe(1);
+  expect(sent[0].course_id).toBe(c2);
+});
+
+// N2 '창 안 고친 것 유지'(#161 두 번째 확인 검수 낮음 2·8): 8초 넘은 창 안 저장이 200 '하나도 넣지 않음'(added 0 + errors)으로 끝나면
+// '기다리던 저장이 끝났습니다'(성공 알림 — 맨 위 창의 고친 것 표시를 지운다)를 띄우지 않고, 창은 고칠 곳을 보인 채 고친 글을 지킨다(닫으면 묻는다)
+test("N2 창 안 저장이 오래 걸린 뒤 '하나도 넣지 않음'(added 0 + errors): 성공 알림 없음 · 창의 고친 것 유지(닫으면 물음)", async ({ page }) => {
+  test.setTimeout(60_000);
+  const h = await open(page);
+  await go(page, `#/${N.wsB}/daily/day`);
+  await page.locator("main").getByRole("button", { name: "엑셀에서 붙여넣기" }).click();
+  const dlg = page.getByRole("dialog", { name: "엑셀에서 붙여넣기" });
+  await dlg.getByLabel("붙여 넣을 줄").fill("신규\t없는유형\t가상학생90\t가상중\t2\t9A\t300000\t");
+  h.delay.dailyEntryPaste = 9000; // 실제 서버까지 간다 — 틀린 줄이라 아무것도 넣지 않고 added 0 + errors
+  await dlg.getByRole("button", { name: "넣기" }).click();
+  await expect(dlg.locator("#net .net-long")).toContainText("저장이 끝나는 대로 알립니다", { timeout: 10_000 });
+  await expect(dlg.getByRole("alert").filter({ hasText: "넣지 않았습니다" })).toBeVisible({ timeout: 10_000 });
+  await page.waitForTimeout(1500);
+  await expect(page.locator("#toasts .toast").filter({ hasText: "기다리던 저장이 끝났습니다" })).toHaveCount(0);
+  await dlg.getByRole("button", { name: "취소" }).click();
+  await expect(page.getByRole("dialog", { name: "닫을까요?" }), "고친 것이 남아 닫을 때 물음").toBeVisible();
+  await shot(page, "dialog_unsaved_keep");
+  await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "버리고 닫기" }).click();
+  await expect(dlg).toHaveCount(0);
+  expect(h.count.dailyEntryPaste).toBe(1);
 });

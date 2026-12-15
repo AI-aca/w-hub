@@ -56,10 +56,17 @@ async function send<T>(action: string, body: Record<string, unknown>): Promise<T
  *  · conflict(참 또는 내용) — 그사이 다른 분이 고쳐 저장하지 않음(33곳 + 자소서 저장의 ok:false·conflict 2곳)
  *  · ok: false(오류 글 없이) — 받지 않음(로그인 대기·막힘, 자소서 제출 조건)
  *  · too_big — 백업이 커서 만들지 않음 · disabled — 기능이 꺼져 하지 않음
+ *  · errors(비지 않음)인데 쓴 수(added·saved·changed·created·updated)가 하나도 없음 — 틀린 줄이 있어 아무것도 넣지 않음(일일보고 붙여넣기 dailyEntryPaste 의 added 0 + errors, #161 두 번째 확인 검수 낮음 2).
+ *    서버 전체의 ok:true 응답 가운데 '하나도 쓰지 않음'을 수(added·saved·updated·count·changed 0 류)와 errors·skipped 로 다시 훑음(2026-12-16):
+ *    added 0 + errors 는 위 한 곳. mockImportCheck 의 errors 는 읽기(미리보기)라 여기 오지 않음. saved 0(예상질문 고친 것 없음)·changed 0(바꿀 칸 없음)·created false(이미 있음)는
+ *    값이 이미 원하는 대로라 저장으로 봄. skipped(합격 사례 추출)·advice failed/skipped(진단 뒤 조언)는 본 저장은 됐고 일부만 빠진 것이라 저장으로 보고 화면이 따로 알림.
  *  저장한 것으로 보는 것(값이 이미 원하는 대로 있음): same · unchanged · changed: false · exists(같은 client_key 의 앞 요청이 이미 만듦) · again · removed */
+const WROTE = ["added", "saved", "changed", "created", "updated"] as const;
 export function notSaved(d: Record<string, unknown> | null | undefined): boolean {
   if (!d || typeof d !== "object") return false;
-  return d.ok === false || (d.conflict != null && d.conflict !== false) || d.too_big === true || d.disabled === true;
+  if (d.ok === false || (d.conflict != null && d.conflict !== false) || d.too_big === true || d.disabled === true) return true;
+  const wrote = WROTE.some((k) => (typeof d[k] === "number" && (d[k] as number) > 0) || d[k] === true);
+  return Array.isArray(d.errors) && d.errors.length > 0 && !wrote;
 }
 
 async function call<T>(action: string, body: Record<string, unknown>, stop: AbortController): Promise<T> {

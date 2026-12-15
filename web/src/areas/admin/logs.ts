@@ -29,7 +29,7 @@ export function ensureLogs(app: App): void {
   const q = app.route.q;
   if (qChanged("adminLogs", q)) {
     const next = { q: q.q ?? "", act: q.k ?? "", ws: q.w ?? "", from: q.from ?? "", to: q.to ?? "" };
-    if (next.q !== S.q || next.act !== S.act || next.ws !== S.ws || next.from !== S.from || next.to !== S.to) { Object.assign(S, next); S.rows = null; }
+    if (next.q !== S.q || next.act !== S.act || next.ws !== S.ws || next.from !== S.from || next.to !== S.to) { Object.assign(S, next); S.rows = null; S.err = ""; } // 조건이 바뀌면 앞 조건의 실패 글도 지우고 새로 받음(#161 두 번째 확인 검수 낮음 5)
   }
   if (!S.rows && !S.busy && !S.err) void loadLogs(app, false);
 }

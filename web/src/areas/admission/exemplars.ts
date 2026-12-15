@@ -54,7 +54,7 @@ function ticker(): void {
 }
 async function loadFiles(): Promise<void> {
   const [a, h] = await Promise.all([api<{ files: ExFile[] }>("admExFiles"), X.showHidden ? api<{ files: ExFile[] }>("admExFiles", { archived: true }) : Promise.resolve({ files: [] as ExFile[] })]);
-  X.files = a.files; X.hidden = h.files; X.loaded = true;
+  X.files = a.files; X.hidden = h.files; X.loaded = true; X.loadErr = ""; // 받았으면 앞 실패 글을 지움(#161 두 번째 확인 검수 낮음 4)
   // 창을 닫았다 다시 연 경우: 끝나지 않은 작업(글자로 바꾸기·추출)은 이 화면이 이어서 돌린다(진행 확인이 다음 단계를 연다)
   for (const f of X.files) if (f.job_id && !X.watching.has(f.id) && !X.st[f.id] && !X.up.some((u) => u.fileId === f.id && (u.state === "par" || u.state === "upl"))) void resume(f);
   flow.redraw();
@@ -183,7 +183,7 @@ async function upStart(list: UpIt[]): Promise<void> {
 const xRows = () => X.files.filter((f) => X.showAll || !didExtract(f));
 const canPick = (f: ExFile) => f.parse_status === "done" && f.chars >= 200;
 function extractCard(): TemplateResult {
-  if (X.loadErr) return html`<div class="card" style="margin-bottom:14px"><div class="cb">${failHere(X.loadErr, () => { X.loadErr = ""; flow.redraw(); })}</div></div>`; // 까닭 + [다시 시도](#161), 비우면 그리기가 다시 부름
+  if (X.loadErr) return html`<div class="card" style="margin-bottom:14px"><div class="cb">${failHere(X.loadErr, () => { X.loadErr = ""; X.loaded = false; flow.redraw(); })}</div></div>`; // 까닭 + [다시 시도](#161) — 받은 적이 있어도 다시 받게 loaded 를 내림
   const run = X.xPhase === "run", rows = xRows();
   const selN = rows.filter((f) => X.sel.has(f.id)).length;
   const PS: Record<XState, [string, string, string?]> = { wait: ["wait", "대기"], ext: ["run", "진행 중", "추출"], done: ["done", "완료"], fail: ["fail", "실패"], skip: ["skip", "건너뜀"] };
@@ -304,7 +304,7 @@ function savedCard(): TemplateResult {
         <td style="width:140px;font-size:13px">${CAT_KO[x.category] ?? x.category}</td><td class="note" style="white-space:nowrap">${OUT_KO[x.outcome] ?? "기존 요약"}</td>
         <td data-wrap style="font-size:13.5px">${X.edit === x.id ? editBox(x) : html`${X.newIds.has(x.id) ? html`<b style="color:var(--ok);font-size:12px">신규</b> ` : nothing}${x.content}`}</td>
         <td style="width:130px;text-align:right;white-space:nowrap">${X.edit === x.id ? nothing : html`<button class="btn sm" @click=${() => { X.edit = x.id; X.editCat = x.category; X.editText = x.content; X.editErr = ""; X.clash = ""; flow.redraw(); }}>수정</button>
-          <button class="btn sm" @click=${() => del(x)}>삭제</button>`}</td></tr>`) : !X.sLoaded ? html`<tr><td colspan="4">${X.sErr ? failHere(X.sErr, () => { X.sErr = ""; flow.redraw(); }) : html`<span class="note">불러오는 중…</span>`}</td></tr>` : html`<tr><td colspan="4" class="note">없음</td></tr>`}</tbody></table></div>
+          <button class="btn sm" @click=${() => del(x)}>삭제</button>`}</td></tr>`) : !X.sLoaded ? html`<tr><td colspan="4">${X.sErr ? failHere(X.sErr, () => { X.sErr = ""; X.sLoaded = false; flow.redraw(); }) : html`<span class="note">불러오는 중…</span>`}</td></tr>` : html`<tr><td colspan="4" class="note">없음</td></tr>`}</tbody></table></div>
     ${X.more ? html`<div style="margin-top:8px"><button class="btn sm" @click=${() => loadSaved(true).catch((e) => { X.sErr = errMsg(e); flow.redraw(); })}>150건 더 보기</button></div>` : nothing}
   </div></div>`;
 }

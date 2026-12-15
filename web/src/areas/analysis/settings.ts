@@ -26,11 +26,14 @@ export const staleSettings = (): void => { SG.stale = true; };
 const nowHm = () => new Date().toTimeString().slice(0, 5);
 export const settingsSave = (_app: App) => saveState(SG.st, { detail: SG.stMsg });
 
+/** 센터의 기록 수. 늦게 온 앞 센터 응답은 버린다(새 센터 수를 덮지 않게, #161 두 번째 확인 검수 낮음 7) */
 async function loadCounts(app: App): Promise<void> {
+  const c = A.center;
   try {
-    const r = await api<{ schools: { id: number; n: number }[]; subjects: { name: string; n: number }[] }>("anaCounts", { center_id: A.center });
+    const r = await api<{ schools: { id: number; n: number }[]; subjects: { name: string; n: number }[] }>("anaCounts", { center_id: c });
+    if (A.center !== c) return;
     SG.counts = { schools: new Map(r.schools.map((x) => [x.id, x.n])), subjects: new Map(r.subjects.map((x) => [x.name, x.n])) }; SG.countErr = "";
-  } catch (e) { SG.counts = null; SG.countErr = errMsg(e); }
+  } catch (e) { if (A.center !== c) return; SG.counts = null; SG.countErr = errMsg(e); }
   app.redraw();
 }
 
@@ -204,7 +207,7 @@ export function settingsMain(app: App): TemplateResult {
   if (SG.countKey !== A.center || SG.stale) {
     const switched = SG.countKey !== A.center;
     SG.countKey = A.center; SG.stale = false;
-    if (switched) { SG.counts = null; SG.cText = null; SG.center = null; SG.st = ""; }
+    if (switched) { SG.counts = null; SG.countErr = ""; SG.cText = null; SG.center = null; SG.st = ""; }
     void loadCounts(app);
   }
   const scs = schoolsOf();

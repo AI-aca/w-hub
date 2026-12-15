@@ -18,8 +18,8 @@ export const mockHref = (app: App, id: number | string, tab: string): string => 
 
 /** 학생 고르기(성적 추이 조건 줄 끝): 이름 찾기(전체 센터) · 학생 · ◀ ▶. find 를 주면(성적표) 이름 찾기만 두고 찾은 학생을 넘긴다(보기 창) */
 export interface Opt { key: string; label: string; center: string }
-/** ready = 학생 목록을 받았는가 — 받기 전에는 '학생 없음' 대신 '…'(#161) */
-export function stuPick(app: App, o: { all: Opt[]; list: Opt[]; cur: string; id: string; ready?: boolean; find?: (hit: Opt) => void }): TemplateResult {
+/** ready = 학생 목록을 받았는가 — 받기 전에는 '학생 없음' 대신 '…', 받지 못했으면(fail) '받지 못함'(#161) */
+export function stuPick(app: App, o: { all: Opt[]; list: Opt[]; cur: string; id: string; ready?: boolean | "fail"; find?: (hit: Opt) => void }): TemplateResult {
   const goTo = (key: string) => setQ(app, () => { M.stu = key; });
   const step = (d: number) => {
     const j = o.list.findIndex((x) => x.key === o.cur) + d;
@@ -38,7 +38,7 @@ export function stuPick(app: App, o: { all: Opt[]; list: Opt[]; cur: string; id:
       <datalist id=${o.id}>${o.all.map((x) => html`<option value=${x.label}></option>`)}</datalist>`)}
     ${o.find ? nothing : html`
     ${cf(html`<select class="sel mk-stu" aria-label="학생" @change=${(e: Event) => goTo((e.target as HTMLSelectElement).value)}>
-      ${o.list.length ? nothing : html`<option value="">${o.ready === false ? "…" : "학생 없음"}</option>`}
+      ${o.list.length ? nothing : html`<option value="">${o.ready === false ? "…" : o.ready === "fail" ? "받지 못함" : "학생 없음"}</option>`}
       ${o.list.map((x) => html`<option value=${x.key} ?selected=${x.key === o.cur}>${x.label}</option>`)}</select>`)}
     ${cf(html`<span class="mk-step"><button class="btn sm" aria-label="앞 학생" @click=${() => step(-1)}>◀</button><button class="btn sm" aria-label="다음 학생" @click=${() => step(1)}>▶</button></span>`)}`}`;
 }

@@ -14,7 +14,8 @@ import { readSheets } from "./upload";
 import { confirmP } from "./dlg";
 
 interface IFile extends ImportFile { guessed: boolean }
-const IM = { files: [] as IFile[], plan: null as null | ReturnType<typeof buildImport>, info: "", busy: false };
+// center = 미리보기를 만든 센터. 센터를 바꾸면 앞 센터의 학교 목록으로 만든 미리보기는 버린다(#161 두 번째 확인 검수 중간 1 과 같은 꼴)
+const IM = { files: [] as IFile[], plan: null as null | ReturnType<typeof buildImport>, info: "", busy: false, center: 0 as number | string };
 
 async function pick(app: App, list: File[]): Promise<void> {
   IM.files = []; IM.plan = null; IM.info = "";
@@ -39,6 +40,7 @@ async function pick(app: App, list: File[]): Promise<void> {
 
 function preview(app: App): void {
   try {
+    IM.center = A.center;
     IM.plan = buildImport(IM.files, new Set(schoolsOf().map((s) => s.name)), (s) => layoutOf(s));
     const r = IM.plan;
     const bySubj = new Map<string, { e: number; q: number }>();
@@ -54,8 +56,8 @@ function preview(app: App): void {
 }
 
 async function runImport(app: App): Promise<void> {
-  const all = IM.plan?.groups ?? [];
-  if (!all.length || IM.busy) return;
+  const all = IM.plan?.groups ?? [], c = IM.center;
+  if (!all.length || IM.busy || c !== A.center) return;
   if (!(await confirmP("가져오기 실행", `${centerName()}(으)로 시험 ${all.length}개를 가져옵니다. 같은 시험의 기존 문항은 교체됩니다. 진행할까요?`, "가져오기"))) return;
   IM.busy = true; app.redraw();
   let done = 0, qs = 0;
@@ -63,7 +65,7 @@ async function runImport(app: App): Promise<void> {
     for (const subject of [...new Set(all.map((g) => g.subject))]) {
       const list: ImportGroup[] = all.filter((g) => g.subject === subject);
       for (let i = 0; i < list.length; i += 30) {
-        const r = await api<{ exams: number; questions: number }>("anaImport", { center_id: A.center, subject, groups: list.slice(i, i + 30) });
+        const r = await api<{ exams: number; questions: number }>("anaImport", { center_id: c, subject, groups: list.slice(i, i + 30) });
         done += r.exams; qs += r.questions; IM.info = `가져오는 중… ${done}/${all.length}`; app.redraw();
       }
     }
@@ -75,6 +77,7 @@ async function runImport(app: App): Promise<void> {
 }
 
 export function importBox(app: App): TemplateResult {
+  if (IM.plan && !IM.busy && IM.center !== A.center) { IM.plan = null; IM.info = ""; }
   const sejong = centerOf()?.name === "세종";
   const subs = activeSubjects().map((s) => s.name);
   return card("기록 가져오기", html`

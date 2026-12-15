@@ -40,7 +40,7 @@ const BG_FAILS = 3;
 
 type Kind = "nav" | "press" | "quiet";
 /** read = 읽기 동작(READS) · long = 8초 안내가 떠 있는 동안 기다린 요청(저장이면 '저장됐는지 모름'으로 본다) */
-interface Req { el: Element | null; kind: Kind; read: boolean; abort: () => void; long?: boolean }
+interface Req { el: Element | null; kind: Kind; read: boolean; abort: () => void; long?: boolean; at: number }
 /** 저장 — 읽기·저장 가름은 누른 것의 종류(링크·탭·고르기 칸·단추)가 아니라 동작 이름으로만 한다(#161 확인 검수 N1).
  *  저장이면 본문을 옅게 하지 않고, 8초에 그만두기를 주지 않고, 끝나면 알리고, 결과를 모르는 실패엔 [다시 불러오기] */
 const saving = (r: Req) => r.kind !== "quiet" && !r.read;
@@ -48,7 +48,7 @@ let armed: { el: Element | null; kind: Kind; at: number } | null = null;
 const live = new Set<Req>();
 /** 바쁜 요소 → 기다리는 요청 수. stop = 다시 누름을 막는 요소(쓰기 단추 등, kind press). 길잡이(링크·탭·조건 칸·◀ ▶)는 바쁜 모양만 — 빨리 두 번 넘기기를 막지 않는다 */
 const busyEls = new Map<Element, { n: number; stop: boolean }>();
-let lastKind: Kind = "press", lastEl: Element | null = null, lastEnd = -1;
+let lastKind: Kind = "press", lastEl: Element | null = null, lastEnd = -1, lastSave = false;
 let cancelShow: (() => void) | null = null, cancelLong: (() => void) | null = null, cancelIdle: (() => void) | null = null;
 let bgFails = 0;
 const now = () => performance.now();
@@ -66,11 +66,13 @@ export function begin(abort: () => void, action = ""): Req | null {
   if (inLoop()) return null;
   const t = now(), read = READS.has(action);
   let r: Req | null = null;
-  if (armed && t - armed.at < ARM_MS) r = { el: armed.el, kind: armed.kind, read, abort };
-  else if (live.size || t - lastEnd < CHAIN_MS) r = { el: lastEl, kind: lastKind, read, abort };
-  if (!r) return { el: null, kind: "quiet", read, abort }; // 누름과 상관없는 요청(칸 저장 등): 띠·실패 띠를 켜지 않는다(그 부품이 스스로 알린다 — cell_queue 의 [다시 보내기])
+  if (armed && t - armed.at < ARM_MS) { r = { el: armed.el, kind: armed.kind, read, abort, at: t }; lastSave = false; }
+  // 이어받기(누른 뒤 이어지는 요청): 읽기는 이어받는다. 저장은 앞 사슬에 저장이 있었을 때만 — 누름과 상관없는 칸 저장이 우연히 60ms 안에 시작했다고
+  //   누름의 종류(띠·8초 안내·실패 띠)를 얻지 않게(#161 두 번째 확인 검수 그 밖 2)
+  else if ((live.size || t - lastEnd < CHAIN_MS) && (read || lastSave)) r = { el: lastEl, kind: lastKind, read, abort, at: t };
+  if (!r) return { el: null, kind: "quiet", read, abort, at: t }; // 누름과 상관없는 요청(칸 저장 등): 띠·실패 띠를 켜지 않는다(그 부품이 스스로 알린다 — cell_queue 의 [다시 보내기])
   live.add(r);
-  lastKind = r.kind; lastEl = r.el;
+  lastKind = r.kind; lastEl = r.el; if (saving(r)) lastSave = true;
   if (r.el) {
     const b = busyEls.get(r.el) ?? { n: 0, stop: false };
     b.n++; if (r.kind === "press" || saving(r)) b.stop = true;
@@ -104,8 +106,11 @@ function idle(): void {
 export function done(r: Req | null, unsaved = false): void {
   if (r === null) { if (bgFails) { bgFails = 0; ui.conn?.remove(); ui.conn = null; say(""); place(); } return; }
   release(r);
-  // 8초 안내('저장이 끝나는 대로 알립니다')를 본 저장이 끝났으면 알린다
-  if (!unsaved && saving(r) && r.long && ![...live].some((x) => saving(x) && x.long)) toast("기다리던 저장이 끝났습니다.", "ok");
+  // 8초 안내('저장이 끝나는 대로 알립니다')를 본 저장이 끝났으면 알린다. 읽기가 아직 돌면 안내를 읽기 글([그만두기] [다시 시도])로 바꾼다(그 밖 1)
+  if (saving(r) && r.long && ![...live].some((x) => saving(x) && x.long)) {
+    if (!unsaved) toast("기다리던 저장이 끝났습니다.", "ok");
+    if (live.size && ui.long) { ui.long.remove(); ui.long = null; showLong(); }
+  }
 }
 
 /** 실패: 화면이 스스로 알렸는지(실패 알림·본문·창 안 오류 줄에 그 글이 보이는지) 잠깐 뒤 보고, 아무것도 없으면 실패 띠.
@@ -209,9 +214,13 @@ function showBar(): void {
 function showLong(): void {
   cancelLong = null;
   if (!live.size || ui.long) return;
-  for (const r of live) r.long = true;
+  // 8초는 요청마다 센다(사슬의 첫 요청부터가 아니라): 지금 8초를 넘긴 요청이 없으면 가장 오래된 요청이 8초가 되는 때로 미룬다(그 밖 2)
+  const t = now(), oldest = Math.min(...[...live].map((r) => r.at));
+  if (t - oldest < LONG_MS - 5) { cancelLong = after(LONG_MS - (t - oldest), showLong); return; }
+  const slow = [...live].filter((r) => t - r.at >= LONG_MS - 5);
+  for (const r of slow) r.long = true;
   // 저장이 섞여 있으면 그만두기를 주지 않는다 — 끊어도 서버에는 저장됐을 수 있다
-  const w = [...live].some(saving);
+  const w = slow.some(saving);
   const text = w ? "오래 걸리고 있습니다. 저장이 끝나는 대로 알립니다." : "오래 걸리고 있습니다. 서버 응답을 기다리는 중입니다.";
   ui.long = w ? line("net-long", "", text)
     : line("net-long", "", text,

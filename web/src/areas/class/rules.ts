@@ -87,24 +87,35 @@ function saveCut(app: App, round: number, grp: number, g: string, raw: string, d
   });
 }
 
+/** 과정의 기준을 받는다. 받기 전·못 받았을 때 앞 과정의 고치는 칸(form)이 남아 새 과정으로 저장되지 않게 둘 다 비운다(#161 두 번째 확인 검수 중간 1).
+ *  늦게 온 앞 과정 응답은 버린다 */
 async function loadRules(app: App): Promise<void> {
-  R.course = S.courseId; R.rules = null; R.rulesErr = "";
-  try { R.rules = (await api<{ rules: Rules }>("rulesGet", { course_id: S.courseId })).rules; R.form = structuredClone(R.rules); } catch (e) { R.rulesErr = errMsg(e); }
+  const c = S.courseId;
+  R.course = c; R.rules = null; R.form = null; R.rulesErr = "";
+  try {
+    const r = (await api<{ rules: Rules }>("rulesGet", { course_id: c })).rules;
+    if (R.course !== c) return;
+    R.rules = r; R.form = structuredClone(r);
+  } catch (e) { if (R.course === c) R.rulesErr = errMsg(e); }
   app.redraw();
 }
 /** 평가·경보 기준 묶음 저장. from = 화면을 연 때의 기준. 그사이 다른 분이 바꿨으면(409 conflict) 저절로 다시 보내지 않고 묻는다:
  *  바뀐 기준 불러오기(내가 고친 값은 버림) / 취소 = 내 값 남기기(다시 [저장]을 누르면 내 값으로 바뀜) */
 async function saveRules(app: App): Promise<void> {
-  const f = R.form, from = R.rules;
-  if (!f || !from) return;
+  // 받은 과정의 기준이 있을 때만(받는 중·실패 중에는 단추도 눌리지 않음). 과정 번호는 받은 과정(R.course)으로 보낸다
+  const f = R.form, from = R.rules, c = R.course;
+  if (!f || !from || c !== S.courseId) return;
   try {
-    R.rules = (await saveOnce(app, "rules", () => api<{ rules: Rules }>("rulesSave", { course_id: S.courseId, ...f, from }))).rules;
+    const got = (await saveOnce(app, "rules", () => api<{ rules: Rules }>("rulesSave", { course_id: c, ...f, from }))).rules;
+    if (R.course !== c) return; // 그사이 과정을 바꿨으면 새 과정 화면을 건드리지 않음
+    R.rules = got;
     R.form = structuredClone(R.rules);
     toast("저장했습니다.", "ok");
   } catch (e) {
     if (!isCode(e, "conflict")) { toast(errMsg(e), "bad"); app.redraw(); return; }
-    const now = (await api<{ rules: Rules }>("rulesGet", { course_id: S.courseId }).catch(() => null))?.rules;
+    const now = (await api<{ rules: Rules }>("rulesGet", { course_id: c }).catch(() => null))?.rules;
     if (!now) { toast(errMsg(e), "bad"); return; }
+    if (R.course !== c) return;
     R.rules = now;
     const fresh = await ask("다른 분이 먼저 바꿨습니다",
       `화면을 연 뒤에 ${personName(now.updated_by, now.updated_by_name, app.me.user)} 님이 평가·경보 기준을 바꿨습니다(${ymdhm(now.updated_at ?? "")}). 바뀐 기준을 불러올까요? [취소]를 누르면 내가 고친 값이 화면에 그대로 남고, 확인한 뒤 다시 [저장]을 누르면 내 값으로 바뀝니다.`,
@@ -119,7 +130,7 @@ export function rulesMain(app: App): TemplateResult {
   if (R.course !== S.courseId) void loadRules(app);
   if (R.term !== S.termId) void loadMaxes(app);
   if (R.cutTerm !== S.termId && classes().length) void loadCut(app); // 반이 없으면 읽을 것이 없다(반을 넣으면 그때 읽음)
-  const f = R.form;
+  const f = R.rules ? R.form : null; // 화면은 받은 기준(R.rules)으로 가른다 — 받는 중·실패 중에는 고치는 칸·[저장]을 그리지 않음
   const ad = can(app, "scores_weekly", "admin");
   const top = (extra?: Partial<Parameters<typeof head>[0]>) => head({ cond: classCond(app), title: "실전특강 설정", tabs: innerTabs(app, "settings"), tab: "rules", save: saveView(app, "rules"), ...extra });
   if (!f) return R.rulesErr ? html`${top()}<div class="content">${failHere(R.rulesErr, () => { R.course = 0; R.rulesErr = ""; app.redraw(); })}</div>` : html`${top()}<div class="loading">불러오는 중…</div>`;
@@ -128,7 +139,7 @@ export function rulesMain(app: App): TemplateResult {
   const sum = Object.values(f.weights).reduce((a, b) => a + (Number(b) || 0), 0);
   return html`${top({ chips: html`<span class="chip">${S.meta?.courses.find((c) => c.id === S.courseId)?.name ?? ""}</span>`,
     actions: html`${classLogButton(app, "rules", async () => { await loadRules(app); await loadMaxes(app); await loadCut(app); })}
-      ${ad ? html`<button class="btn" @click=${() => { R.form = structuredClone(R.rules); app.redraw(); }}>고친 것 취소</button><button class="btn pri" @click=${() => void saveRules(app)}>저장</button>` : nothing}` })}
+      ${ad ? html`<button class="btn" @click=${() => { if (R.rules) R.form = structuredClone(R.rules); app.redraw(); }}>고친 것 취소</button><button class="btn pri" @click=${() => void saveRules(app)}>저장</button>` : nothing}` })}
   <div class="content"><div class="rules">
     <div class="card"><div class="ch"><b>항목 가중치</b><span class="note">합 ${sum} (비율로 씀)</span></div><div class="cb rl">
       ${WL.map(([k, l]) => html`<label>${l}${n(f.weights, k, 100)}</label>`)}</div></div>
