@@ -1,7 +1,8 @@
 // 누름 점검(항목 117) 결과 JSON → 사람이 읽는 표(md).  node tools/click-audit-report.mjs <results.json[,results2.json…]> <report.md> [까닭.json]  (나눠 돌린 결과는 쉼표로 이어 줌)
 //   까닭.json(선택): [{ "match": { "type": "...", "key": "정규식", "kind": "..." }, "where": "파일:줄", "fix": "공용 | 화면마다", "note": "..." }]
 //   — 사람이 코드를 읽고 찾은 까닭을 표의 '파일:줄'·'고침' 칸에 붙인다(도구는 까닭을 짐작하지 않는다).
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 const [, , inPath, outPath, causePath] = process.argv;
 if (!inPath || !outPath) { console.error("쓰는 법: node tools/click-audit-report.mjs <results.json[,…]> <report.md> [까닭.json]"); process.exit(2); }
@@ -120,8 +121,18 @@ const total = MAIN.reduce((a, t) => a + n(t), 0) + slow.length;
 const OTHER = ["다시 시도 없음", "배경 확인 실패 안내 없음", "두 번 누르면 읽기 두 번", "같은 요청 되풀이", "늦은 응답이 덮음", "새로 고침 다름", "뒤로 가기 다름", "끝나지 않음"];
 const other = OTHER.reduce((a, t) => a + n(t), 0);
 const sk = R.skipped ?? {};
+// 닿지 못함(hard): 그 역할에 있어야 할 메뉴·왼쪽 줄이 다시 열어도 보이지 않음 — 그 뒤 화면이 통째로 안 재어지므로 점검 실패(끝 코드 4)
+const hard = (R.unreachable ?? []).filter((u) => u.hard);
+// 역할·자료마다 누른 곳 수(누른 횟수) — 앞 실행(같은 폴더 results.prev.json 또는 CLICK_AUDIT_PREV)보다 20% 넘게 줄면 눈에 띄게.
+//   흠 수가 줄어든 것이 덜 눌러서인지 고쳐서인지 표만 보고 가리게
+const perRole = (rs) => { const m = new Map(); for (const c of rs) { const k = `${c.ds}/${c.ws}/${c.role}`; m.set(k, (m.get(k) ?? 0) + 1); } return m; };
+const cur = perRole(clicks);
+const prevPath = process.env.CLICK_AUDIT_PREV ?? join(dirname(inPath.split(",")[0]), "results.prev.json");
+let prev = null;
+try { if (existsSync(prevPath)) prev = perRole(JSON.parse(readFileSync(prevPath, "utf8")).clicks ?? []); } catch { prev = null; }
+const drops = prev ? [...prev.entries()].filter(([k, p]) => p >= 10 && (cur.get(k) ?? 0) < p * 0.8).map(([k, p]) => ({ k, p, c: cur.get(k) ?? 0 })) : [];
 const L = [];
-L.push(`화면 ${screens.length}개, 누른 곳 ${targets.size}개(누른 횟수 ${clicks.length}), 흠 ${total}개(무반응 ${n("무반응")} · 불러오는 표시 없음 ${n("불러오는 표시 없음")} · 실패 때 안내 없음 ${n("실패 때 안내 없음")} · 두 번 눌림 ${n("두 번 눌림")} · 느린 서버 동작 ${slow.length} · 콘솔 오류 ${n("콘솔 오류")}), 그 밖 ${other}개, 판단 못 함 ${n("판단 못 함")}개${unknown.length ? `, 목록에 없는 서버 동작 ${unknown.length}개(점검 실패)` : ""}`);
+L.push(`화면 ${screens.length}개, 누른 곳 ${targets.size}개(누른 횟수 ${clicks.length}), 흠 ${total}개(무반응 ${n("무반응")} · 불러오는 표시 없음 ${n("불러오는 표시 없음")} · 실패 때 안내 없음 ${n("실패 때 안내 없음")} · 두 번 눌림 ${n("두 번 눌림")} · 느린 서버 동작 ${slow.length} · 콘솔 오류 ${n("콘솔 오류")}), 그 밖 ${other}개, 판단 못 함 ${n("판단 못 함")}개${unknown.length ? `, 목록에 없는 서버 동작 ${unknown.length}개(점검 실패)` : ""}${hard.length ? `, **닿지 못함 ${hard.length}곳(점검 실패)**` : ""}${drops.length ? `, **⚠ 앞 실행보다 누른 곳이 20% 넘게 준 역할·자료 ${drops.length}개 — 흠 수를 그대로 맞대지 말 것**` : ""}`);
 L.push("");
 L.push(`# 누름 점검 결과(항목 117)`);
 L.push("");
@@ -155,16 +166,29 @@ else {
   L.push("가장 느린 10개(1초 아래 포함): " + top.map((s) => `${s.action} ${s.med}ms`).join(" · "));
 }
 L.push("");
+L.push("## 역할·자료마다 누른 횟수" + (prev ? `(앞 실행: ${prevPath.replace(/\\/g, "/").split("/").slice(-2).join("/")})` : "(앞 실행 결과 없음)"));
+L.push("");
+L.push(prev ? "| 자료/작업공간/역할 | 이번 | 앞 | 바뀜 |" : "| 자료/작업공간/역할 | 이번 |");
+L.push(prev ? "|---|---|---|---|" : "|---|---|");
+for (const k of [...new Set([...cur.keys(), ...(prev ? prev.keys() : [])])]) {
+  if (!prev) { L.push(`| ${k} | ${cur.get(k) ?? 0} |`); continue; }
+  const a = cur.get(k) ?? 0, b = prev.get(k) ?? 0, d = drops.find((x) => x.k === k);
+  L.push(`| ${k} | ${a} | ${b} | ${b ? `${a >= b ? "+" : ""}${Math.round(((a - b) / b) * 100)}%` : "새로"}${d ? " **⚠ 20% 넘게 줄어듦**" : ""} |`);
+}
+L.push("");
 L.push("## 닿지 못한 것");
 L.push("");
+for (const u of hard) L.push(`- **닿지 못함 ${u.ds}/${u.ws}/${u.role}: ${u.what}** — ${u.why} · 주소 ${u.url ?? "?"} · 사진 shots/${u.shot}.png · 화면 ${JSON.stringify(u.dom ?? {})}${(u.logs ?? []).length ? ` · 콘솔 ${u.logs.join(" / ").slice(0, 300)}` : ""}`);
 if (unknown.length) L.push(`- **목록(tests/server/race_map.json)에 없는 서버 동작 ${unknown.length}개: ${unknown.join(", ")}** — 쓰기인지 알 수 없어 다시 부르지 않았고 두 번 눌림은 흠으로 셌다. 목록을 고친 뒤 다시 돌린다(이 표는 실패).`);
 if (sk.screens !== undefined) L.push(`- 건너뜀(범위 밖, 화면 ${sk.screens}개에서 센 것): 지우기·보내기 같은 첫 줄 단추 ${sk.deny}개${(sk.denyLabels ?? []).length ? `(${sk.denyLabels.slice(0, 12).join(" · ")}${sk.denyLabels.length > 12 ? " 등" : ""})` : ""} · 첫 줄 단추 6개 넘는 것 ${sk.overBtn}개 · 첫 줄 밖의 줄 ${sk.rows}개 · 탭 8개 넘는 것 ${sk.overTab}개`);
 else L.push("- 건너뛴 수는 이 결과 파일에 없다(도구 고치기 전 결과).");
-for (const u of R.unreachable ?? []) L.push(`- ${u.ds}/${u.ws}/${u.role}: ${u.what} — ${u.why}`);
+for (const u of (R.unreachable ?? []).filter((x) => !x.hard)) L.push(`- ${u.ds}/${u.ws}/${u.role}: ${u.what} — ${u.why}`);
 for (const x of new Set(R.notes ?? [])) L.push(`- ${x}`);
 writeFileSync(outPath, L.join("\n") + "\n");
 console.log(L[0]);
 if (unknown.length) { console.error(`목록(tests/server/race_map.json)에 없는 서버 동작: ${unknown.join(", ")} — 점검 실패`); process.exitCode = 3; }
+if (hard.length) { console.error(`닿지 못함 ${hard.length}곳(있어야 할 메뉴·왼쪽 줄이 다시 열어도 보이지 않음) — 점검 실패. 보고서 '닿지 못한 것'의 사진·주소를 보세요`); process.exitCode = 4; }
+if (drops.length) console.error(`⚠ 앞 실행보다 누른 곳이 20% 넘게 준 역할·자료: ${drops.map((d) => `${d.k} ${d.p}→${d.c}`).join(", ")}`);
 
 function median(a) { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; }
 function esc(s) { return String(s ?? "").replace(/\|/g, "\\|").replace(/\n/g, " "); }

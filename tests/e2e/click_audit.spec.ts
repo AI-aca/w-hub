@@ -31,6 +31,7 @@ const SETS = (process.env.CLICK_AUDIT_SETS ?? "empty,normal,many").split(",").fi
 const DEEP = process.env.CLICK_AUDIT_DEEP ?? "normal";
 const SERVER_SET = process.env.CLICK_AUDIT_SERVER ?? "many";
 const ONLY_ROLES = (process.env.CLICK_AUDIT_ROLES ?? "").split(",").filter(Boolean);
+const ONLY_WS = (process.env.CLICK_AUDIT_WS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 const ONLY_MENUS = (process.env.CLICK_AUDIT_MENUS ?? "").split(",").filter(Boolean);
 // 빠른 두 번(늦은 응답 덮음) 시험만 다시 볼 때: CLICK_AUDIT_ONLY_RACE=1 (늦춤·실패·새로 고침·저장 두 번은 건너뜀)
 const ONLY_RACE = !!process.env.CLICK_AUDIT_ONLY_RACE;
@@ -492,6 +493,30 @@ async function saveProbe(c: Ctx, key: string) {
 }
 
 // ---------- 작업공간 × 역할 하나 돌기 ----------
+/** 이 역할에 있어야 할 메뉴·왼쪽 줄이 보이지 않을 때: 그 자리(from)를 새로 열어 한 번 더 누른다. 그래도 안 되면 '닿지 못함'(hard — 보고서 머리 줄·끝 코드로 점검 실패).
+ *  넘어가면 그 뒤 화면들의 늦춤·실패 시험이 통째로 빠져 흠 수가 '덜 눌러서' 줄어든다(다시 돌리기 검수 — 작업공간 A 관리 449 → 170) */
+async function retryOrMiss(c: Ctx, from: string, spec: Spec, kind: string, what: string, why: string): Promise<J | null> {
+  progress(`${c.ds}/${c.ws}/${c.role} ${what} 안 보임 — 다시 열어 봄`);
+  await goHash(c, from);
+  await c.page.reload({ waitUntil: "domcontentloaded" }).catch(() => {});
+  await settle(c.page, c.tr, 20_000);
+  const r = await measure(c, spec, kind);
+  if (r) { R.notes.push(`${c.ds}/${c.ws}/${c.role}: ${what} — 처음에는 보이지 않아 다시 열어 닿음`); return r; }
+  await missEvidence(c, what, `${why}(다시 열어도)`);
+  return null;
+}
+/** 닿지 못함의 증거: 그 순간의 사진(shots/miss_*.png)·주소·화면 상태(열린 창·왼쪽 줄 수·제목·불러오는 중)·최근 콘솔 — 도구 탓인지 화면 탓인지 가리게 */
+async function missEvidence(c: Ctx, what: string, why: string): Promise<void> {
+  const shot = `miss_${createHash("sha1").update(`${c.ds}|${c.ws}|${c.role}|${what}`).digest("hex").slice(0, 10)}`;
+  await c.page.screenshot({ path: `${OUT}/shots/${shot}.png` }).catch(() => {});
+  const url = hide(new URL(c.page.url()).hash);
+  const dom = await c.page.evaluate(() => ({ dialogs: document.querySelectorAll("dialog[open]").length, asideLinks: document.querySelectorAll("aside a[href^='#/']").length,
+    asideShown: [...document.querySelectorAll("aside")].some((a) => (a as HTMLElement).offsetParent !== null), menuLinks: document.querySelectorAll("header nav a").length,
+    h1: (document.querySelector("main h1")?.textContent ?? "").trim().slice(0, 40), loading: !!document.querySelector(".loading") })).catch(() => null);
+  R.unreachable.push({ ds: c.ds, ws: c.ws, role: c.role, what, why, hard: true, shot, url, dom, logs: c.tr.logs.slice(-8).map(hide) });
+  progress(`${c.ds}/${c.ws}/${c.role} 닿지 못함: ${what} (${url}) ${JSON.stringify(dom)}`);
+}
+
 async function crawl(browser: Browser, ds: string, me: J, ws: string, role: { key: string; email: string; name: string }, deep: boolean, shots: boolean) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "ko-KR", baseURL: test.info().project.use.baseURL });
   let first: Page | null = null;
@@ -516,21 +541,29 @@ async function crawl(browser: Browser, ds: string, me: J, ws: string, role: { ke
   const c: Ctx = { ds, ws: WSL[ws], role: role.key, page, tr, deep, shots };
   await goHash(c, `#/${ws}/home`);
   // 메뉴: 화면의 위 띠 ↔ 메뉴 정의
-  const shown = await page.locator('header nav a[href^="#/"]').evaluateAll((els) => els.map((e) => e.getAttribute("href") ?? ""));
+  const readShown = () => page.locator('header nav a[href^="#/"]').evaluateAll((els) => els.map((e) => e.getAttribute("href") ?? ""));
+  let shown = await readShown();
   const acc = (await meOf(role.email)).access?.[ws] ?? {};
   const ready = new Set((me.areas as J[]).filter((a) => a.workspace_id === ws && a.ready).map((a) => a.area));
-  for (const m of [...MENUS, ADMIN_MENU]) {
-    const should = m.key === "home" || m.areas.some((a) => acc[a] && ready.has(a)) || (m.key === "admin" && role.key === "원장");
-    const is = shown.some((h) => h.split("?")[0].endsWith(`/${m.key}`));
-    if (should !== is) R.unreachable.push({ ds, ws: WSL[ws], role: role.key, what: `메뉴 ${m.name}`, why: should ? "메뉴 정의·권한으로는 보여야 하는데 위 띠에 없음" : "권한이 없는데 위 띠에 보임" });
+  const MS = [...MENUS, ADMIN_MENU].map((m) => ({ m, should: m.key === "home" || m.areas.some((a) => acc[a] && ready.has(a)) || (m.key === "admin" && role.key === "원장") }));
+  const isShown = (key: string) => shown.some((h) => h.split("?")[0].endsWith(`/${key}`));
+  // 있어야 할 메뉴가 위 띠에 없으면 홈을 새로 열어 한 번 더 본다(그래도 없으면 '닿지 못함' — 점검 실패)
+  if (MS.some((x) => x.should && !isShown(x.m.key))) {
+    await page.reload({ waitUntil: "domcontentloaded" }).catch(() => {}); await settle(page, tr, 20_000); shown = await readShown();
+  }
+  for (const { m, should } of MS) {
+    const is = isShown(m.key);
+    if (should && !is) await missEvidence(c, `메뉴 ${m.name}`, "메뉴 정의·권한으로는 보여야 하는데 위 띠에 없음(홈을 다시 열어도)");
+    else if (!should && is) R.unreachable.push({ ds, ws: WSL[ws], role: role.key, what: `메뉴 ${m.name}`, why: "권한이 없는데 위 띠에 보임" });
   }
   const trigs: Trig[] = [];
   const explored = new Set<string>();
   for (const mh of shown.slice(0, MAX_MENUS)) {
     if (ONLY_MENUS.length && !ONLY_MENUS.some((m) => mh.split("?")[0].endsWith(`/${m}`))) continue;
     await goHash(c, `#/${ws}/home`);
-    const r = await measure(c, { by: "href", scope: "header", href: mh }, "위 띠 메뉴");
-    if (!r) { R.unreachable.push({ ds, ws: WSL[ws], role: role.key, what: `메뉴 ${keyOf(mh)}`, why: "누를 수 없음(보이지 않음)" }); continue; }
+    const r = (await measure(c, { by: "href", scope: "header", href: mh }, "위 띠 메뉴"))
+      ?? await retryOrMiss(c, `#/${ws}/home`, { by: "href", scope: "header", href: mh }, "위 띠 메뉴", `메뉴 ${keyOf(mh)}`, "누를 수 없음(보이지 않음)");
+    if (!r) continue;
     trigs.push({ from: `#/${ws}/home`, spec: { by: "href", scope: "header", href: mh }, kind: "위 띠 메뉴", reqs: r.reqs.length, key: keyOf(mh) });
     const menuHash = await page.evaluate(() => location.hash);
     await visit(c, trigs, explored, 0);
@@ -538,8 +571,9 @@ async function crawl(browser: Browser, ds: string, me: J, ws: string, role: { ke
     const sides = [...new Set(await page.locator("aside a[href^='#/']").evaluateAll((els) => els.map((e) => e.getAttribute("href") ?? "")))];
     for (const sh of sides) {
       await goHash(c, menuHash);
-      const s = await measure(c, { by: "href", scope: "aside", href: sh }, "왼쪽 목록");
-      if (!s) { R.unreachable.push({ ds, ws: WSL[ws], role: role.key, what: `왼쪽 줄 ${keyOf(sh)}`, why: "메뉴 첫 화면에서 보이지 않음" }); continue; }
+      const s = (await measure(c, { by: "href", scope: "aside", href: sh }, "왼쪽 목록"))
+        ?? await retryOrMiss(c, menuHash, { by: "href", scope: "aside", href: sh }, "왼쪽 목록", `왼쪽 줄 ${keyOf(sh)}`, "메뉴 첫 화면에서 보이지 않음");
+      if (!s) continue;
       trigs.push({ from: menuHash, spec: { by: "href", scope: "aside", href: sh }, kind: "왼쪽 목록", reqs: s.reqs.length, key: keyOf(sh) });
       const sHash = await page.evaluate(() => location.hash);
       await visit(c, trigs, explored, 0);
@@ -642,7 +676,8 @@ for (const ds of SETS) {
     HIDE = [...(me.workspaces as J[]).map((w, i) => [String(w.name ?? ""), `작업공간 ${String.fromCharCode(65 + i)}`] as [string, string]),
       ...(me.centers as J[]).map((x, i) => [String(x.name ?? ""), `센터${i + 1}`] as [string, string])].filter(([a]) => a.length >= 2).sort((a, b) => b[0].length - a[0].length);
     const roles = [...(ds === DEEP ? [OWNER] : []), ...ROLES].filter((r) => !ONLY_ROLES.length || ONLY_ROLES.includes(r.key));
-    for (const ws of wss) for (const role of roles) {
+    // CLICK_AUDIT_WS=A(또는 B): 작업공간 하나만(이름 대신 차례 글자 — 실제 이름을 쓰지 않음)
+    for (const ws of wss.filter((w) => !ONLY_WS.length || ONLY_WS.includes(WSL[w].slice(-1)))) for (const role of roles) {
       const deep = ds === DEEP && role.key === "관리";
       try { await crawl(browser, ds, me, ws, role, deep, ds === DEEP && (role.key === "관리" || role.key === "원장")); }
       catch (e) { R.notes.push(`${ds}/${WSL[ws]}/${role.key}: 도구가 도중에 멈춤 — ${hide(String(e)).split("\n")[0].slice(0, 160)}`); progress(`멈춤 ${String(e).slice(0, 200)}`); }

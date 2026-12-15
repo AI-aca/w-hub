@@ -2,8 +2,8 @@
 # 누름 점검(항목 117) 한 번 돌리기: npm run audit:click
 #   시험 DB 를 먼저 띄워 둔다(Windows: WHUB_TEST_SLOT=1 npm run setup:win · Linux: tests/local/db_up.sh). 이 명령은 그 DB 만 쓴다(실서버에 아무것도 보내지 않음).
 #   하는 일: 시험 DB 에 느린 질의 기록 켜기(200ms 넘는 것) → 시험 서버 켜기 → tests/e2e/click_audit.spec.ts 만 돌리기 → 표(md) 만들기 → 시험 서버 끄기·기록 설정 되돌리기.
-#   결과: test-results/click-audit/ (results.json · report.md · shots/). 바꿀 수 있는 것: CLICK_AUDIT_SETS(empty,normal,many) · CLICK_AUDIT_DEEP(normal) ·
-#   CLICK_AUDIT_SERVER(many) · CLICK_AUDIT_ROLES(관리,입력,열람,원장 중 일부) · CLICK_AUDIT_OUT(결과 폴더) ·
+#   결과: test-results/click-audit/ (results.json · report.md · shots/ · 앞 실행은 results.prev.json — 보고서가 역할·자료마다 누른 곳 수를 맞댐). 끝 코드: 3 목록에 없는 서버 동작 · 4 닿지 못함(있어야 할 메뉴·왼쪽 줄이 다시 열어도 안 보임, 사진 shots/miss_*). 바꿀 수 있는 것: CLICK_AUDIT_SETS(empty,normal,many) · CLICK_AUDIT_DEEP(normal) ·
+#   CLICK_AUDIT_SERVER(many) · CLICK_AUDIT_ROLES(관리,입력,열람,원장 중 일부) · CLICK_AUDIT_WS(A 또는 B — 작업공간 하나만) · CLICK_AUDIT_OUT(결과 폴더) ·
 #   CLICK_AUDIT_MENUS(위 띠 메뉴 열쇠 일부만, 예: scores,daily) · CLICK_AUDIT_MAX_MENUS(앞에서 n개 메뉴만) ·
 #   CLICK_AUDIT_ONLY_RACE=1(빠른 두 번 '늦은 응답이 덮음' 시험만 — 늦춤·실패·새로 고침·저장 두 번은 건너뜀).
 #   범위: 위 띠 메뉴 · 왼쪽 목록 · 화면 안 탭(8개까지) · 목록 첫 줄 · 첫 줄 단추(6개까지) · 옆 건 명단 한 줄. 지우기·보내기 같은 단추(DENY)와
@@ -62,6 +62,8 @@ up=""
 for _ in $(seq 1 30); do curl -sf -X POST "localhost:$E2E_API_PORT/api" -d '{"action":"config"}' >/dev/null && { up=1; break; }; sleep 1; done
 [ -n "$up" ] || { echo "시험 서버가 30초 안에 뜨지 않았습니다. 기록: $CLICK_AUDIT_OUT/serve.log" >&2; tail -20 "$CLICK_AUDIT_OUT/serve.log" >&2 || true; exit 1; }
 rc=0
+# 앞 실행 결과는 results.prev.json 으로 남긴다 — 보고서가 역할·자료마다 누른 곳 수를 맞대어 20% 넘게 줄면 머리 줄에 알린다
+[ -f "$CLICK_AUDIT_OUT/results.json" ] && mv -f "$CLICK_AUDIT_OUT/results.json" "$CLICK_AUDIT_OUT/results.prev.json"
 # 화면 콘솔 글이 많아 기록 파일로 보내고 끝만 보여 준다. 시험 도구의 산출 폴더는 따로(기본 test-results 를 통째로 비우면 이 결과·기록도 지워진다)
 npx playwright test -c tests/e2e/playwright.config.ts click_audit.spec.ts --reporter=list --output "$CLICK_AUDIT_OUT/pw" > "$CLICK_AUDIT_OUT/playwright.log" 2>&1 || rc=$?
 grep -E "✓|✘|ok [0-9]|x [0-9]|passed|failed|Error" "$CLICK_AUDIT_OUT/playwright.log" | tail -20 || true
