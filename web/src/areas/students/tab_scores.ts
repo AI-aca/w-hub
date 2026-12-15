@@ -1,5 +1,5 @@
-// 학생 한 명 › [성적] 탭(studentScores, docs/학생화면_탭_조회.md 2장): 모의고사 카드 · 내신 카드.
-// 묶음이 null 이면 그 카드를 숨기고, 둘 다 null 이면 탭이 숨는다(detail.ts). 빈 목록이면 빈 안내.
+// 학생 한 명 › [모의고사] 탭 · [내신] 탭(studentScores 한 번 조회, docs/학생화면_탭_조회.md 2장 — 뼈대 확정 3절: '성적' 탭 하나를 위 띠와 같은 두 탭으로).
+// 묶음이 null(볼 수 없음)이면 그 탭이 숨고(detail.ts), 빈 목록이면 탭은 자리를 지키며 흐리고(기록 없음) 본문에 빈 안내.
 // 값(석차·환산·백분위)은 서버가 모의고사 화면과 같은 함수로 낸 것 그대로. 내신의 평균·추이만 내신 화면과 같은 naesin_calc 로 계산한다.
 // 줄을 누르면 그 기록이 있는 화면으로: 모의고사 → #/<ws>/mock/<시험>/input, 내신 → #/<ws>/naesin/input?센터·학년도·과목·학교·학년·시험.
 import { html, nothing, type TemplateResult } from "lit-html";
@@ -27,7 +27,7 @@ function mockCard(app: App, m: NonNullable<Scores["mock"]>): TemplateResult {
     { key: "rank", label: "석차", num: true, value: (l) => l.r?.rank ?? null, cell: (l) => (l.r?.rank == null ? "-" : nw(`${l.r.rank} / ${l.ex.n}`)) },
     { key: "pct", label: "백분위", num: true, value: (l) => l.r?.pct ?? null, cell: (l) => num(l.r?.pct) },
   ];
-  return html`<div class="card" style="margin-bottom:14px" data-testid="stu-mock"><div class="ch"><h3>모의고사</h3><span class="note">최근 시험부터 · 줄을 누르면 그 시험의 성적 입력 화면으로</span></div><div class="cb">
+  return html`<div class="card" data-testid="stu-mock"><div class="ch"><h3>모의고사</h3><span class="note">최근 시험부터 · 줄을 누르면 그 시험의 성적 입력 화면으로</span></div><div class="cb">
     ${table(lines, cols, T.mock, { redraw: app.redraw, empty: "아직 모의고사 기록이 없습니다.", onRow: (l) => { location.hash = href(app.ws, "mock", String(l.ex.id), "input"); } })}
   </div></div>`;
 }
@@ -75,8 +75,7 @@ function naesinCard(app: App, n: NonNullable<Scores["naesin"]>): TemplateResult 
   </div></div>`;
 }
 
-/** [성적] 본문. 두 묶음 모두 null 이면 null(탭이 숨는 경우) */
-export function scoresTab(app: App, d: Scores): TemplateResult | null {
-  if (d.mock == null && d.naesin == null) return null;
-  return html`${d.mock ? mockCard(app, d.mock) : nothing}${d.naesin ? naesinCard(app, d.naesin) : nothing}`;
-}
+/** [모의고사] 본문. 묶음이 null 이면 null(탭이 숨는 경우) */
+export const mockTab = (app: App, d: Scores): TemplateResult | null => (d.mock ? mockCard(app, d.mock) : null);
+/** [내신] 본문. 묶음이 null 이면 null */
+export const naesinTab = (app: App, d: Scores): TemplateResult | null => (d.naesin ? naesinCard(app, d.naesin) : null);
