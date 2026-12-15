@@ -13,7 +13,10 @@ if (kind === "default") {
   try {
     const [r] = await s`select current_setting('port') as p`;
     if (b === "write") await s.unsafe("create table if not exists probe_wrote(id int); insert into probe_wrote values (1)");
-    console.log(`PROBE_PORT=${r.p}`);
+    // PROBE_PORT = 붙은 쪽(클라이언트가 실제로 연결한 포트 — 질의가 됐으므로 그 포트에 붙은 것). 서버 안 포트(current_setting)는 따로 적는다:
+    //   CI 는 시험 DB 를 컨테이너에서 5433→5432 로 이어 서버 안 포트가 5432 라 그것으로는 어느 포트로 붙었는지 가를 수 없다(ae6d896 CI)
+    const port = (s.options as unknown as { port?: number[] }).port?.[0];
+    console.log(`PROBE_PORT=${port} PROBE_SERVER_PORT=${r.p}`);
   } catch (e) { console.log(`PROBE_FAILED: ${e instanceof Error ? e.message : e}`); } finally { await s.end({ timeout: 1 }); }
   Deno.exit(0);
 }
