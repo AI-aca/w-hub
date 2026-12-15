@@ -93,7 +93,8 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
       const ratio = (a + 0.05) / (b + 0.05);
       const px = parseFloat(cs.fontSize), big = px >= 24 || (px >= 18.66 && Number(cs.fontWeight) >= 700);
       if (ratio < (big ? 3 : 4.5)) add("글자_대비부족", el, `${hex(f)}/${hex(bg)} ${ratio.toFixed(1)}`, text(el));
-      if (px < 11) add("글자_11px미만", el, `${px}px`, text(el));
+      // 출력물 종이(.paper, 화면_기준 4-8)는 A4 인쇄 글자 크기(9~22px)라 11px 검사 밖 — 대비는 그대로 본다
+      if (px < 11 && !el.closest(".paper")) add("글자_11px미만", el, `${px}px`, text(el));
     }
     // 7. 누르는 곳 크기(WCAG 2.2 AA 24×24px). 글 속 링크는 뺀다.
     for (const el of document.querySelectorAll("button,[role=button],[role=tab],a.btn,a.item,select,input[type=checkbox],input[type=radio]")) {
@@ -129,8 +130,8 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
     for (const el of document.querySelectorAll("textarea")) if (vis(el) && getComputedStyle(el).resize !== "none") add("글칸_손잡이", el, getComputedStyle(el).resize);
     // 10-2. 입력 칸 테두리(화면_기준 4-1 --input-line, #154 확인 검수 L-2): 테두리가 보이는 입력 칸은 계산된 색이 --input-line(초점이면 --input-focus, 틀림이면 --input-bad).
     //   CSS·화면 코드 글자 검사(design-tokens·input-line)가 못 보는 곳(여러 줄 태그·다른 이름의 클래스)을 실제 화면에서 막는다. 테두리 없는 칸(입력 표 칸 등)은 표 칸 선을 쓰므로 뺀다.
-    //   입시(#/…/admission, 학생 링크 ?student=)는 뼈대 차례 3 에서 옮긴다(design-tokens ALLOW 와 같음)
-    if (!/^#\/[^/]+\/admission(\/|$)/.test(location.hash) && !new URLSearchParams(location.search).has("student")) {
+    //   입시 화면·학생 링크(?student=)도 예외 없이 본다(뼈대 차례 3, 항목 117)
+    {
       const probe = document.createElement("i");
       document.body.appendChild(probe);
       const tok = (v: string) => { probe.style.color = `var(${v})`; return getComputedStyle(probe).color; };
@@ -146,8 +147,9 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
         }
       }
     }
-    // 11. (6-2 ②) 왼쪽에는 화면 목록·옆 건 명단만: 조건 칸(select·input)이 있으면 위반(한 건을 연 화면의 명단 찾기 칸 [data-find] 만 예외)
-    for (const el of document.querySelectorAll(".side select, .side input:not([type=hidden])")) if (vis(el) && !el.hasAttribute("data-find")) add("왼쪽_조건칸", el, nameOf(el));
+    // 11. (6-2 ②) 왼쪽에는 화면 목록·옆 건 명단만: 조건 칸(select·input)이 있으면 위반. 예외 둘: 한 건을 연 화면의 명단 찾기 칸 [data-find],
+    //     메뉴 전체에 걸치는 고르기를 두는 왼쪽 위 칸 .mtop(뼈대 확정 2절 — 입시 네 메뉴의 '입시 학년도'·끝낸 학생 보기, 항목 117)
+    for (const el of document.querySelectorAll(".side select, .side input:not([type=hidden])")) if (vis(el) && !el.hasAttribute("data-find") && !el.closest(".mtop")) add("왼쪽_조건칸", el, nameOf(el));
     // 12. (6-2 ②) 왼쪽과 본문에 같은 항목(목록 표의 첫 칸 글)이 셋 넘게 겹치면 같은 명단을 두 번 보인 것
     {
       const sideT = new Set([...document.querySelectorAll(".side a.item .tx")].filter(vis).map(text).filter((t) => t.length > 1));
@@ -159,7 +161,7 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
     const SIZES = new Set([11, 12, 13, 13.5, 14, 19, 22]);
     if (wide) {
     // .dg-page = 입시 진단지 A4 인쇄 본(원본 인쇄 비율을 지키는 글자 크기라 6단계 검사에서 뺀다, 6-A)
-    const inPrint = (el: Element) => !!el.closest(".rp-page, .mrp, .dg-page, .print, svg, .gatebox, .top");
+    const inPrint = (el: Element) => !!el.closest(".paper, .rp-page, .mrp, .dg-page, .print, svg, .gatebox, .top");
     for (const el of document.querySelectorAll(".btn")) {
       if (!vis(el) || inPrint(el)) continue;
       const h = Math.round(el.getBoundingClientRect().height), want = el.classList.contains("sm") ? 28 : 34;

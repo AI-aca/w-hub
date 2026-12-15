@@ -14,9 +14,9 @@ import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import { grow } from "../../shared/ui/textbox";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { type AnnotPos, layoutAnnots, pickQuote, segsOf } from "./annot_layout";
+import { type AnnotPos, layoutAnnots, mayMove, movedNote, pickQuote, segsOf } from "./annot_layout";
 import { annotField, annotGoTo, annotSync } from "./annot_field";
-import { annotsOf, bOf, type IqAnnot, type IqBasis, type IqKind, load, open, Q } from "./iqstate";
+import { annotsOf, answerOf, bOf, type IqAnnot, type IqBasis, type IqKind, load, open, Q } from "./iqstate";
 
 /** 다시 보내기 열쇠(항목 128, shared/core/resend) */
 const KEYS = sendKeys();
@@ -45,8 +45,13 @@ export function answerBox(app: App, k: IqKind, title: string, answer: string): T
   const shown = layoutAnnots(answer, list).shown, seg = segsOf([answer], "", false)[0];
   const box = annotField(answer, seg, shown, html`<textarea ${grow()} ${annotSync(seg, shown)} class="ps-ta iq-read" readonly aria-label="학생 답(읽기만)" .value=${live(answer)}
       @mouseup=${pick} @keyup=${pick} @select=${pick}></textarea>`);
+  // 색 자리 확인 한 줄(자소서 첨삭과 같은 규칙·같은 글, 항목 117): 학생이 첨삭 뒤에 답을 고쳤고 그 문장이 지금 두 번 이상일 때.
+  //   예상질문 답은 고친 이력을 남기지 않아(답 한 칸) 첨삭 때 글과 개수를 견주지 못한다 — 두 번 이상만 본다
+  const last = Date.parse(answerOf(k, title)?.updated_at ?? "") || 0;
+  const moved = shown.some((x) => last > (Date.parse(x.a.created_at ?? "") || 0) && mayMove(answer, null, x.a.quote)) ? last : 0;
+  const note = ed ? movedNote(`iq.${Q.tid}.${k}.${bOf(k)}.${title}`, moved, app.redraw) : nothing;
   if (!ed) return box;
-  return html`${box}
+  return html`${box}${note}
     ${html`<div class="ps-row iq-pick">${sel ? html`<span class="ps-q">“${cut(sel.quote, 30)}”</span>
         <button class="btn sm" @click=${() => edit(app, k, title, null)}>색·메모 달기</button>`
       : html`<span class="note">학생 답에서 문장을 끌어 고르면 색·메모를 달 수 있습니다. 칠한 곳을 누르면 메모가 뜹니다.</span>`}</div>`}`;

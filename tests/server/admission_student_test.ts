@@ -94,7 +94,8 @@ Deno.test({ name: "① 로그인 없는 동작 = core 의 config·login·logout 
     const r = await call({ action: a, ws: "weiz", link: L.B, track_id: K.B, student_id: S.B });
     if (!(r.status === 401 && r.json.code === "no_session")) open.push(a);
   }
-  eq(open.sort(), ["config", "login", "logout", ...SL.STUDENT_ACTIONS].sort());
+  // brandGet: 로그인 화면에 뜨는 작업공간 로고(로고 그림만 줌 — brand_test 에서 확인)
+  eq(open.sort(), ["config", "login", "logout", "brandGet", ...SL.STUDENT_ACTIONS].sort());
   for (const a of ["admEssayGet", "admEssaySave", "admIqGet", "admLink", "admMatUrl", "studentList", "admSciBasis"]) {
     eq((await call({ action: a, ws: "weiz", link: L.A, track_id: K.A9 })).status, 401, `링크 값만으로 ${a}`);
   }

@@ -18,6 +18,7 @@ import { type Job, label, sch, type Stage, TERM_UP } from "./state";
 import "./report.css";
 import CSS from "./report.css?inline";
 import { admCrumb } from "./crumb";
+import { swapTo } from "./bigview";
 
 export type Mode = "parent" | "teacher" | "admin";
 const MODE_KO: Record<Mode, string> = { parent: "학부모용", teacher: "교사용", admin: "관리자용" };
@@ -56,24 +57,63 @@ async function load(app: App, did: number, mode: Mode): Promise<void> {
   app.redraw();
 }
 
-export function reportMain(app: App, sid: string, did0: string, mode0: string): TemplateResult {
-  const did = Number(did0), mode: Mode = mode0 === "teacher" || mode0 === "admin" ? mode0 : "parent", key = `${did}/${mode}`;
+/** 진단 결과표 큰 창(목록 위, bigview.ts) 한 벌: 제목·종류 탭·단추·종이. modeHref = 종류 탭 주소(창 주소), 점수 근거 탭은 부르는 쪽이 basisHref 로 */
+export function reportDialog(app: App, did0: string, mode0: string, o: { modeHref: (m: Mode) => string; basisHref: string; editHref: string }):
+  { title: string | TemplateResult; tabs?: TemplateResult; actions?: TemplateResult; body: TemplateResult } {
+  const did = Number(did0), mode: Mode = mode0 === "teacher" || mode0 === "admin" ? mode0 : "parent";
+  ensure(app, did, mode);
+  if (R.err) return { title: "진단 결과표를 열 수 없습니다", body: html`<div class="card"><div class="empty" role="alert">${R.err}
+    <div style="margin-top:12px"><button class="btn pri" @click=${() => { R.key = ""; R.err = ""; app.redraw(); }}>다시 시도</button></div></div></div>` };
+  const d = R.data;
+  if (!d) return { title: "진단 결과표", body: html`<div class="loading" role="status" aria-live="polite">진단 결과표 불러오는 중…</div>` };
+  const s = d.student, a = d.diagnosis, par = mode === "parent", name = label(s), fname = fileName(s, a.stage, mode);
+  const isAdmin = can(app, "admission", "admin");
+  const tab = (m: Mode) => m === "admin" && !isAdmin ? nothing
+    : html`<a role="tab" aria-selected=${m === mode} class=${m === mode ? "on" : ""} href=${o.modeHref(m)} @click=${swapTo(o.modeHref(m))}>${MODE_KO[m]}</a>`;
+  return {
+    title: html`${name} 진단 결과표 <span class="chip">반영 학기 ${TERM_UP[a.stage]}</span>`,
+    tabs: html`<div class="dg-tabs" role="tablist" aria-label="진단 결과표 종류">${tab("parent")}${tab("teacher")}${tab("admin")}
+      <a role="tab" aria-selected="false" href=${o.basisHref} @click=${swapTo(o.basisHref)}>점수 근거</a></div>`,
+    actions: html`${par ? html`<button class="btn sm" @click=${() => printIt(fname)}>인쇄</button>
+        <button class="btn sm" @click=${(e: Event) => pdf(e.currentTarget as HTMLButtonElement, fname)}>PDF로 저장</button>` : nothing}
+      <a class="btn sm" href=${o.editHref}>고치러 가기</a>`,
+    body: dgPaper(app, d, mode),
+  };
+}
+const fileName = (s: Resp["student"], stage: Stage, mode: Mode) => `[리포트] ${label(s)} ${sch(s.school_name)} ${TERM_KO[stage]}까지${mode === "teacher" ? " 교사용" : ""}`.replace(/\s+/g, " ");
+/** 지금 열쇠(진단·종류)의 결과표를 부른다(바뀌면 앞 요청을 기다리지 않음 — 늦게 온 앞 응답은 load 가 버림) */
+function ensure(app: App, did: number, mode: Mode): void {
+  const key = `${did}/${mode}`;
   if (R.key !== key) { R.stop?.(); Object.assign(R, { key, data: null, err: "", busy: "", stop: null }); void load(app, did, mode); }
+}
+/** 결과표 종이(종류 경고 + 쪽들) — 화면(reportMain)과 큰 창이 같이 쓴다 */
+function dgPaper(app: App, d: Resp, mode: Mode): TemplateResult {
+  const s = d.student, a = d.diagnosis, par = mode === "parent", adm = mode === "admin";
+  const center = centersOf(app).find((c) => c.id === s.center_id)?.name ?? "";
+  return html`<div class=${`dg${par ? "" : " lock"}`}>
+    ${adm ? html`<div class="dg-warn">관리자 전용 보기 · 항목별 점수·배점 포함 · 학부모에게 제공하지 마세요</div>`
+      : mode === "teacher" ? html`<div class="dg-warn">교사용 보기 · 인쇄·PDF 불가 · 학부모에게 제공하지 마세요</div>` : nothing}
+    ${par ? nothing : html`<div class="dg-pnote">교사용·관리자용 화면은 인쇄할 수 없습니다. 학부모용 탭에서 인쇄해 주세요.</div>`}
+    ${pages(app, d.report, { name: label(s), school: s.school_name, center, stage: a.stage, did: a.id })}</div>`;
+}
+
+export function reportMain(app: App, sid: string, did0: string, mode0: string): TemplateResult {
+  const did = Number(did0), mode: Mode = mode0 === "teacher" || mode0 === "admin" ? mode0 : "parent";
+  ensure(app, did, mode);
   const back = admHref(app.ws, sid);
   if (R.err) return html`${head({ crumb: admCrumb(app), title: "진단지를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${R.err}
     <div style="margin-top:12px"><a class="btn" href=${back}>학생 화면으로</a></div></div></div></div>`;
   const d = R.data;
   if (!d) return html`<div class="loading">불러오는 중…</div>`;
-  const s = d.student, a = d.diagnosis, r = d.report, par = mode === "parent", adm = mode === "admin";
-  const center = centersOf(app).find((c) => c.id === s.center_id)?.name ?? "";
+  const s = d.student, a = d.diagnosis, par = mode === "parent";
   const name = label(s);
-  const fname = `[리포트] ${name} ${sch(s.school_name)} ${TERM_KO[a.stage]}까지${mode === "teacher" ? " 교사용" : ""}`.replace(/\s+/g, " ");
+  const fname = fileName(s, a.stage, mode);
   const isAdmin = can(app, "admission", "admin");
   const tab = (m: Mode) => m === "admin" && !isAdmin
     ? html`<a role="tab" aria-selected="false" @click=${() => toast("관리자용 진단지는 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.", "bad")}>${MODE_KO[m]}</a>`
     : html`<a role="tab" aria-selected=${m === mode} class=${m === mode ? "on" : ""} href=${admHref(app.ws, sid, "report", String(a.id), m)}>${MODE_KO[m]}</a>`;
   return html`${head({ crumb: admCrumb(app), title: html`${name} 진단지`, chips: html`<span class="chip info">${MODE_KO[mode]}</span><span class="chip">반영 학기 ${TERM_UP[a.stage]}</span>` })}
-  <div class="content"><div class=${`dg${par ? "" : " lock"}`}>
+  <div class="content"><div class="dg-wrap">
     <div class="dg-bar noprint"><a href=${back}>← ${name} 학생</a><span class="sp"></span>
       ${a.has_file && a.record_file_id ? html`<button class="btn" @click=${() => openOriginal(a.record_file_id!)}>원본 생기부 PDF 열기</button>` : nothing}
       ${a.has_advice && isAdmin ? html`<button class="btn" ?disabled=${!!R.busy} @click=${() => redo(app, a.id)}>${R.busy || "조언 다시 만들기"}</button>` : nothing}
@@ -81,10 +121,7 @@ export function reportMain(app: App, sid: string, did0: string, mode0: string): 
         <button class="btn" @click=${() => printIt(fname)}>인쇄</button>` : nothing}
     </div>
     <div class="dg-tabs noprint" role="tablist" aria-label="진단지 종류">${tab("parent")}${tab("teacher")}${tab("admin")}</div>
-    ${adm ? html`<div class="dg-warn">관리자 전용 보기 · 항목별 점수·배점 포함 · 학부모에게 제공하지 마세요</div>`
-      : mode === "teacher" ? html`<div class="dg-warn">교사용 보기 · 인쇄·PDF 불가 · 학부모에게 제공하지 마세요</div>` : nothing}
-    ${par ? nothing : html`<div class="dg-pnote">교사용·관리자용 화면은 인쇄할 수 없습니다. 학부모용 탭에서 인쇄해 주세요.</div>`}
-    ${pages(app, r, { name, school: s.school_name, center, stage: a.stage, did: a.id })}
+    ${dgPaper(app, d, mode)}
   </div></div>`;
 }
 

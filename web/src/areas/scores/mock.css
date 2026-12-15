@@ -33,8 +33,6 @@ table.t .empty{text-align:center;white-space:normal}
 .mk-set .mk-chk{display:flex;flex-direction:row;gap:var(--sp-dense);align-items:center}
 .mk-set .mk-sub{margin:var(--sp-3) 0 0;font-size:var(--fs-m)}
 /* 성적 추이 그래프 글자(화면 전용 — 성적표 그림과 다름) */
-.mtrend .tr-grid{stroke:var(--line)}
-.mtrend .tr-tick{font-size:var(--fs-xs);fill:var(--mute)}
 .mtrend .tr-lab{font-size:var(--fs-xs);font-weight:700;fill:var(--ink2)}
 .mtrend .tr-val{font-size:var(--fs-xs);font-weight:700;fill:var(--ink)}
 /* 좁은 화면(600px 이하): 두 칸 판을 한 칸으로(카드 최소 넓이 340px 가 본문을 밀지 않게) */

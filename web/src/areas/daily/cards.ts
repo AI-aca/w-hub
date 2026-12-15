@@ -7,7 +7,7 @@ import { krFontCss } from "../../shared/core/font_kr";
 import APP_CSS from "../../shared/styles/app.css?inline";
 import { downloadUrl, imageName, pngOf } from "../../shared/ui/image_save";
 import { grow } from "../../shared/ui/textbox";
-import { dt, errMsg, mdw, nw, openDialog, toast } from "../../shared/ui/ui";
+import { dt, errMsg, mdw, nw, openDialog, openHelp, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { chainWhy, mko, sideOf } from "./period";
 import { closePre, convertPre, restoreEntry, restoreExpense } from "./save";
@@ -168,7 +168,7 @@ export function pasteDialog(app: App, first = ""): void {
 }
 
 export function helpDialog(): void {
-  openDialog("일별 보고 사용법", () => html`<div class="db" style="max-width:720px;line-height:1.7">
+  openHelp("일별 보고 사용법", () => html`<div class="db" style="max-width:720px;line-height:1.7">
     <p style="margin:0 0 8px"><b>하루 한 화면.</b> 위 날짜 칸에서 날을 고르고(◀ ▶ 로 하루씩, ‘오늘’로 오늘), 그날 있었던 일을 ‘그날 줄’에 한 줄씩 넣습니다.</p>
     <ul style="margin:0 0 8px;padding-left:20px">
       <li>‘+ 1줄’을 누르고 구분 · 유형 · 학생 · 학교 · 학년 · 학급 · 금액 · 기록을 넣습니다. 칸을 고치면 바로 저장됩니다(머리 오른쪽 ‘저장됨’).</li>

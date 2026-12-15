@@ -66,31 +66,32 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가상 학생 둘(입시 등�
   }
 });
 
-test("자소서: 앞 학생 요청이 20초 걸려도 다른 학생 [뷰어]는 1초 안에 요청이 나가 열림 · 늦게 온 앞 응답이 덮지 않음 · 누른 직후 누구의 무엇인지 보임", async ({ page }) => {
+test("자소서: 앞 학생 요청이 20초 걸려도 다른 학생 [보기] 창은 1초 안에 요청이 나가 열림 · 늦게 온 앞 응답이 덮지 않음 · 누른 직후 누구의 무엇인지 보임", async ({ page }) => {
   test.setTimeout(90_000);
   await open(page, "/#/weiz/record");
   await page.locator(".top").getByRole("link", { name: "자소서", exact: true }).click();
   await hold(page, "admEssayGet", (b) => b.track_id === S.tA);
   const lateA = page.waitForResponse((r) => r.url() === API && body(r.request()).action === "admEssayGet" && body(r.request()).track_id === S.tA, { timeout: HOLD + 10_000 });
-  // 앞 학생(갑) [뷰어]: 요청이 붙잡혀 있는 동안 '가상느림갑 · 자소서 뷰어 불러오는 중…'(머리에 학생 이름)
-  await page.locator(".content table.t tbody tr", { hasText: "가상느림갑" }).getByRole("link", { name: "뷰어" }).click();
-  const ld = page.getByRole("status").filter({ hasText: "불러오는 중" });
-  await expect(ld).toContainText("가상느림갑 · 자소서 뷰어 불러오는 중…", { timeout: 1_000 });
-  await expect(page.locator(".head")).toContainText("가상느림갑");
+  // 앞 학생(갑) [보기] = 목록 위 큰 창(항목 117): 요청이 붙잡혀 있는 동안 창 제목·글에 학생 이름('가상느림갑 · 자소서 불러오는 중…')
+  await page.locator(".content table.t tbody tr", { hasText: "가상느림갑" }).getByRole("link", { name: "보기" }).click();
+  const dg = page.getByRole("dialog", { name: "자소서 보기" }), title = dg.locator(".bv-t");
+  await expect(dg.getByRole("status")).toContainText("가상느림갑 · 자소서 불러오는 중…", { timeout: 1_000 });
+  await expect(title).toContainText("가상느림갑");
   await shot(page, "01_자소서_불러오는중_학생이름");
-  // 목록으로 → 다른 학생(을) [뷰어]: 앞 요청을 기다리지 않고 1초 안에 을 요청이 나감 → 열림
+  // 뒤로 가기 = 창 닫기 → 다른 학생(을) [보기]: 앞 요청을 기다리지 않고 1초 안에 을 요청이 나감 → 열림
   await page.goBack();
+  await expect(dg).toHaveCount(0);
   const reqB = sent(page, "admEssayGet", (b) => b.track_id === S.tB);
-  await page.locator(".content table.t tbody tr", { hasText: "가상느림을" }).getByRole("link", { name: "뷰어" }).click();
+  await page.locator(".content table.t tbody tr", { hasText: "가상느림을" }).getByRole("link", { name: "보기" }).click();
   await reqB;
-  await expect(page.locator(".head")).toContainText("가상느림을", { timeout: 5_000 });
-  await expect(page.getByRole("button", { name: "인쇄·PDF로 저장" })).toBeVisible();
-  // 앞 학생 응답이 늦게 와도 을 화면 그대로
+  await expect(title).toContainText("가상느림을", { timeout: 5_000 });
+  await expect(dg.getByRole("button", { name: "인쇄" })).toBeVisible();
+  // 앞 학생 응답이 늦게 와도 을 창 그대로
   await lateA;
   await page.waitForTimeout(300);
-  await expect(page.locator(".head")).toContainText("가상느림을");
-  await expect(page.locator(".head")).not.toContainText("가상느림갑");
-  await expect(page.getByRole("button", { name: "인쇄·PDF로 저장" })).toBeVisible();
+  await expect(title).toContainText("가상느림을");
+  await expect(title).not.toContainText("가상느림갑");
+  await expect(dg.locator(".ev-title")).toContainText("가상느림을");
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 

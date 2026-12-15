@@ -7,10 +7,11 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError, putFile } from "../../shared/core/api";
 import { filePick } from "../../shared/ui/file_pick";
-import { ask, errMsg, every, leavingPage, toast } from "../../shared/ui/ui";
+import { ask, errMsg, every, leavingPage, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { D, type FileRow, type Job, L, loadDiag, loadStudent, type Stage, STAGE_KO, TERM_UP } from "./state";
+import { admGo } from "../../shared/core/route";
+import { D, type FileRow, type Job, L, loadDiag, loadList, loadStudent, openStudent, type Stage, STAGE_KO, type StudentResp, TERM_UP } from "./state";
 import { defaultStage, STAGES_A } from "./stagepick";
 
 const MAX = 18 * 1024 * 1024;
@@ -21,6 +22,20 @@ let sent: { file: File; sid: string; stage: string; diagnose: boolean; path: str
 /** 작업공간 B 같은 파일 다시 AI 채점 확인 창(제목·글·단추) — 파일 줄 [다시 AI 채점](foreign_record.ts)과 멈춘 작업 [다시 시작]이 같이 쓴다 */
 export const FO_REDO_ASK = ["다시 AI 채점", "이 생기부 파일은 이미 채점했습니다. 다시 채점하면 AI 요금이 한 번 더 들고, 새 채점이 이력에 하나 더 남습니다(이전 채점은 그대로). 다시 채점할까요?", "다시 채점"] as const;
 addEventListener("beforeunload", (e) => { if (uploading && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
+
+/** [생기부 올리기] 창(항목 117 — 생기부 목록 줄 끝 · 학생 한 명 생기부 진단 탭이 같은 창을 쓴다). 칸은 uploadCard 그대로(반영 학기 1-2·2-1·2-2·3-1까지 + PDF).
+ *  올리면(또는 [닫기]) 창을 닫고 목록을 새로 읽는다. 진단 진행은 이 학생 화면·목록 줄의 '진단 중'으로 보인다(창을 닫아도 진행 확인은 이어짐 — watchJob). */
+export function openUploadDialog(app: App, sid: string, name: string): void {
+  openStudent(app, sid);
+  Object.assign(D.up, { open: true, stage: "", file: null, err: "", busy: "" });
+  const sub = Object.create(app) as App;
+  let shut = false;
+  openDialog(`${name} 생기부 올리기`, (close, redraw) => {
+    sub.redraw = () => { redraw(); app.redraw(); };
+    if (!D.up.open && !shut) { shut = true; queueMicrotask(close); if (L.data) void loadList(app); }
+    return html`<div class="db" style="min-width:min(560px,86vw)">${D.up.open ? uploadCard(sub, sid) : nothing}</div>`;
+  });
+}
 
 export function uploadCard(app: App, sid: string): TemplateResult {
   // 작업공간 B(외고·국제고, 7-D): 학기 고르기 없음(서버가 '생기부 전체'로 둠) · 올리면 글자로 바꾸기까지 · 채점은 파일 줄의 [AI 자동 채점](관리)
@@ -111,6 +126,21 @@ export async function startDiag(app: App, f: FileRow, diagnose: boolean): Promis
   }
 }
 
+/** 목록의 [진단하기](검수 Rv162 ②): 이 학생이 올린 생기부 가운데 아직 진단하지 않은 가장 최근 파일로 바로 진단을 시작하고 학생 화면으로 간다
+ *  (학생 화면이 서버의 진행 중 작업 번호로 진행 상황을 이어 보여 줌). 글자로 바꾼 파일이 없으면 학생 화면에서 확인하게 안내 */
+export async function diagLatest(app: App, sid: string): Promise<void> {
+  try {
+    const d = await api<StudentResp>("admStudent", { student_id: sid });
+    const f = d.files.filter((x) => x.has_text && !x.diagnosed).sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at))[0];
+    if (f) {
+      const r = await api<{ job_id: string; running?: boolean }>("admDiagStart", { record_file_id: f.id, diagnose: true });
+      toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : "진단을 시작했습니다.", "ok");
+    } else toast("진단할 수 있는 파일이 없습니다(글자로 바꾸지 못한 파일). 학생 화면에서 확인해 주세요.", "bad");
+    D.id = ""; // 학생 화면을 새로 읽게(진행 중 작업을 이어 보임)
+    admGo(app.ws, sid);
+  } catch (e) { toast(errMsg(e), "bad"); }
+}
+
 /** 작업 진행 보기 시작(3초마다). 끝나면 학생 화면을 새로 읽고 새 진단을 고른다 */
 export function watchJob(app: App, id: string): void {
   D.jobStop?.();
@@ -128,6 +158,7 @@ export function watchJob(app: App, id: string): void {
       const did = Number(j.result?.diagnosis_id ?? 0);
       // 작업공간 B 의 AI 자동 채점 결과는 [생기부 채점] 화면이 새로 읽는다(foreign_basis.ts) — 400점 진단 요약은 없음
       if (did && j.kind !== "record_fo") await loadDiag(app, did);
+      if (L.data) void loadList(app); // 목록 줄의 '진단 중'·점수를 바로 바꾼다(목록에서 올린 경우, 항목 117)
       app.redraw();
       return false;
     }
