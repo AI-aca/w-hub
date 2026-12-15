@@ -239,6 +239,9 @@ img.brand-doc{display:block;width:auto;height:auto;max-height:64px;max-width:220
 .sel{height:34px;border:1px solid var(--input-line);border-radius:var(--r-m);padding:0 var(--sp-2);background:var(--panel);width:100%;font-size:var(--fs-m)}
 .item{display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-2);border-radius:var(--r-m);color:var(--ink2);cursor:pointer;text-decoration:none}
 .item:hover{background:var(--neutral-soft)}
+/* 아직 열 수 없는 화면 줄(링크 아님 — 까닭은 title, #183): 흐리게, 누름 모양 없음 */
+.item.off{opacity:.45;cursor:default}
+.item.off:hover{background:transparent}
 .item.on{background:var(--brand-soft);color:var(--brand);font-weight:700;box-shadow:inset 3px 0 0 var(--gold)} /* 지금 켜진 것 = 금색 */
 .item small{margin-left:auto;color:var(--mute);font-weight:600;font-size:var(--fs-xs)}
 .item .dot{width:8px;height:8px;border-radius:50%;flex:none}
@@ -813,11 +816,13 @@ table.g.st .stc{min-height:24px}
    왼쪽이 접히면 같은 칸이 조건 줄 맨 앞(.in-cond)에 가로로 놓인다 */
 .mt-pick{display:flex;flex-direction:column;gap:var(--sp-dense);width:100%}
 .side .mt-pick .cf{gap:var(--sp-2)}
-.side .mt-pick .cf-l{flex:none;min-width:28px;font-weight:600}
+.side .mt-pick .cf-l{flex:none;min-width:var(--sp-6);font-weight:600}
 .side .mt-pick .sel{flex:1 1 auto;min-width:0;width:auto;margin:0}
 .side .mt-pick .seg{flex:1 1 auto;min-width:0;flex-wrap:wrap}
 .mt-pick.in-cond{flex-direction:row;flex-wrap:wrap;align-items:center;width:auto}
 .mt-empty{margin:0}
+/* 과정·학기가 없을 때 안내 글은 좁은 폭(조건 줄 맨 앞)에서도 줄바꿈 — 조건 줄의 .cond .note 한 줄 규칙보다 강하게(#183 검수 6) */
+.mt-pick .note.mt-empty{white-space:normal}
 .side .snav .s3{border-top:1px solid var(--brand-line);background:var(--bg)}
 /* 조건 줄(docs/화면_기준.md 3-0, shell/layout.ts condBar): 머리 3줄째, 칸들이 한 줄로 놓이고 좁으면 줄이 바뀐다.
    휴대폰(600px 아래)은 고른 값 요약 한 줄 → 누르면 펼친다 */

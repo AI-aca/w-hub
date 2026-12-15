@@ -167,7 +167,7 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
  *  아래 칸(bottom, .s3, 바닥에 붙음) = 'OO 설정'·'사용 안내'(OO = 위 띠 메뉴 이름).
  *  묶음이 둘 이상이면 줄 수와 상관없이 묶음 제목을 늘 그린다(항목과 모양이 다르고 누를 수 없음). 권한 없는 화면은 부르는 쪽이 빼고 넘긴다.
  *  켜진 줄(on)의 이름·묶음이 머리의 제목·경로가 된다(위 navOn). 아래 칸 줄의 경로는 위 메뉴 이름만. */
-export interface NavLink { href: string; label: string; icon: string; on: boolean; badge?: string | number }
+export interface NavLink { href: string; label: string; icon: string; on: boolean; badge?: string | number; off?: string }
 export function screenNav(groups: { title?: string; items: NavLink[] }[], o: { top?: TemplateResult; bottom?: NavLink[]; label?: string } = {}): TemplateResult {
   const gs = groups.filter((g) => g.items.length);
   const bottom = o.bottom ?? [];

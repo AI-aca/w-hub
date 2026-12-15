@@ -28,11 +28,28 @@ export function pickTerm(ts: Term[]): Term | undefined {
     ?? ts.at(-1);
 }
 
-/** 과정 하나에 학기가 있는지(학기가 없는 과정은 고를 곳이 없어 목록에서 흐리게) */
+/** 과정 하나에 학기가 있는지(학기가 없는 과정은 이름 뒤 '(학기 없음)' — 고르면 그 과정의 설정 화면으로 가서 첫 학기를 넣는다, #183 검수 2) */
 const hasTerm = (courseId: number) => (S.meta?.terms ?? []).some((t) => t.course_id === courseId);
+/** 실전특강 설정 화면 주소 = 지금 학기(없으면 지금 과정 c<과정 id>)의 설정 — 학기가 없는 과정도 그 과정이 골라진 채 열린다(#183 검수 2) */
+export const setupHref = (app: App, courseId = S.courseId): string =>
+  href(app.ws, "class", S.termId && courseId === S.courseId ? String(S.termId) : courseId ? `c${courseId}` : "0", "setup");
 /** 과정·학기를 만들 수 있는 분(실전특강 설정 = 수업 관리)에게만 그리로 가는 길 */
 const setupLink = (app: App, msg: string): TemplateResult => html`<p class="note mt-empty">${msg}${can(app, "class", "admin")
-  ? html` <a href=${href(app.ws, "class", String(S.termId || 0), "setup")}>실전특강 설정</a>에서 만듭니다.` : " 원장님께 요청하세요."}</p>`;
+  ? html` <a href=${setupHref(app)}>실전특강 설정</a>에서 만듭니다.` : " 원장님께 요청하세요."}</p>`;
+
+/** 좁은 폭에서 펼친 왼쪽의 고르기를 키보드로 바꾸면 주소가 바뀌며 왼쪽이 닫히고 같은 칸이 조건 줄 맨 앞으로 옮겨 간다 —
+ *  초점이 사라지지 않게, 고르기 안에 있던 초점을 다시 그린 뒤 같은 칸(과정 칸 또는 켜진 학기 단추)으로 옮긴다(#183 검수 4) */
+function keepFocus(sel: string): void {
+  if (!document.activeElement?.closest(".mt-pick")) return;
+  let n = 0;
+  const step = () => {
+    const a = document.activeElement;
+    if (a && a !== document.body && a.isConnected && a.closest(".mt-pick")) { if (++n < 20) requestAnimationFrame(step); return; }
+    const el = document.querySelector<HTMLElement>(`.mt-pick ${sel}`);
+    if (el) el.focus(); else if (++n < 20) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
 
 /** 과정 목록을 못 받음 = 사이트 공용 실패 표시(#161 failHere). 왼쪽 위 칸이 보이면 거기 한 곳, 접혀 있으면 본문(view.ts) 한 곳 */
 export const metaFail = (app: App): TemplateResult => failHere(S.metaErr, () => { S.metaErr = ""; app.redraw(); });
@@ -51,16 +68,18 @@ function pickCtl(app: App): TemplateResult {
   if (!courses.length) return setupLink(app, "아직 과정이 없습니다.");
   const pick = (courseId: number) => {
     const t = pickTerm(m.terms.filter((x) => x.course_id === courseId));
-    if (t) go(app.ws, "class", String(t.id), now());
+    keepFocus("select[aria-label=\"과정\"]");
+    // 학기가 없는 과정 = 그 과정의 설정 화면(c<과정 id>)에서 첫 학기를 넣는다. 주소에 과정이 실려 새로 고침·뒤로 가기에도 같은 과정
+    if (t) go(app.ws, "class", String(t.id), now()); else go(app.ws, "class", `c${courseId}`, "setup");
   };
   // 실전특강 설정(과정·반)은 과정 단위라 학기가 결과를 바꾸지 않는다 — 효과 없는 칸은 보이지 않는다(화면_기준 3-0)
   const noTerm = screen === "setup";
   const ts = terms();
   return html`${cf(html`<select class="sel" aria-label="과정" .value=${live(String(S.courseId))} @change=${(e: Event) => pick(Number((e.target as HTMLSelectElement).value))}>
-      ${courses.map((c) => html`<option value=${String(c.id)} ?selected=${c.id === S.courseId} ?disabled=${!hasTerm(c.id)}>${c.name}${hasTerm(c.id) ? "" : " (학기 없음)"}</option>`)}</select>`, "과정")}
+      ${courses.map((c) => html`<option value=${String(c.id)} ?selected=${c.id === S.courseId}>${c.name}${hasTerm(c.id) ? "" : " (학기 없음)"}</option>`)}</select>`, "과정")}
     ${noTerm ? nothing : ts.length ? cf(html`<div class="seg" role="group" aria-label="학기">${ts.map((t) => html`
       <button class=${t.id === S.termId ? "on" : ""} aria-pressed=${t.id === S.termId ? "true" : "false"} title=${t.name}
-        @click=${() => go(app.ws, "class", String(t.id), now())}>${t.name.match(/^\[[^\]]+\]/)?.[0] ?? t.name}</button>`)}</div>`, "학기")
+        @click=${() => { keepFocus("[aria-label=\"학기\"] button[aria-pressed=\"true\"]"); go(app.ws, "class", String(t.id), now()); }}>${t.name.match(/^\[[^\]]+\]/)?.[0] ?? t.name}</button>`)}</div>`, "학기")
     : setupLink(app, "이 과정에 학기가 없습니다.")}`;
 }
 
