@@ -5,6 +5,7 @@
 //     전수 대조 차이 0 · 다시 넣어도 그대로 · 되돌리기(따라잡기로 고친 줄도 옮기기 값이면 지움, 사람이 고친 것은 남김, 지문 지움) · 되돌린 뒤 다시 넣기
 //   생기부: 이미 이어진 학생은 --years 없이도 W-HUB 등록 줄 학년도
 // sci_test.ts 가 이 파일을 불러 먼저 돌고, 끝에 자기 것을 모두 지운다.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
 import { extract, load, preview, schoolYearsOpt, undo } from "../../tools/migrate/run.ts";

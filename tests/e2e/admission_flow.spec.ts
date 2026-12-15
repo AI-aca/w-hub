@@ -5,7 +5,7 @@
 //   저장소·AI 작업은 가짜 응답이고, 진단 결과는 시험 DB 에 가상 값을 넣는다. 자료는 모두 가상(이름·학교). 입시 영역·AI 키 자리는 이 시험 DB 에서만 켠다.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import postgres from "postgres";
+import { testDb } from "./test_db";
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
@@ -15,7 +15,7 @@ import { makeExtract, rng } from "../server/wadmission/gen";
 
 const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/admission_flow`;
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
-const db = postgres({ host: !process.env.PGHOST || process.env.PGHOST.startsWith("/") ? "localhost" : process.env.PGHOST, port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: "postgres", max: 1, onnotice: () => {} });
+const db = testDb({ max: 1 });
 const NAME = "가상흐름", PEER = "가상흐름둘", SCHOOL = "가상흐름과학고";
 const ex = makeExtract(rng(117), true);
 const sc = { ...scoreByStage(ex, "C", DEFAULT_SCORING), gate: gateByStage(ex, "C") };

@@ -1,6 +1,7 @@
 // 4-A 서버 시험: 학생 구분 계산(겹침·반에서 빠짐·끝낸 등록·내신·보존용 기록), 권한(보기·입력·관리·센터 범위·다른 작업공간),
 // 센터 종류(과거 자료용은 평소 목록·명부·강사·권한 범위에서 빠짐), 새 표 RLS·공개 키 권한 0, migration 0012 다시 실행.
 // 로컬 Postgres :5433(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok, rejects } from "node:assert";
 import { race, watch } from "./race.ts";
 import postgres from "postgres";

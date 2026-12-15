@@ -3,6 +3,7 @@
 //   미리 보기(쓰지 않음·이름 없음) · 범위 없이 넣기 거부 · 시험 실행 되돌림 · 중간 실패면 전부 안 들어감 · 넣기 · 전수 대조 차이 0 · 자소서 저장 순서 ·
 //   옛 링크(모양 맞음·끝낸 학생·모양 다름) · 6-7 로 먼저 들어온 같은 학생 · 범위 밖 학년도 · 애매한 학생 · 깨진 줄 목록 · 두 번 넣기 · 저장소 파일 · 되돌리기 · 확인 글자
 //   · 예상질문 답 첨삭(iv_annotations → interview_annotations, 6-14 후속: 옛 표가 없을 때 0줄 · 두 번 넣어도 같음 · 따라잡기 · 되돌리기)
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok, rejects, throws } from "node:assert";
 import postgres from "postgres";
 import { assertLiveOk, extract, load, preview, schoolYearsOpt, undo } from "../../tools/migrate/run.ts";

@@ -5,6 +5,7 @@
 //         · 모의면접 toMin·fromMin·slotTimes·dayLabel·parseMD·computeWarnings·autoRound
 //   일부러 다름: 성적 칸에 숫자·참거짓이 오면 원본은 멈춘다 → 그런 자료는 비교에서 빼고 W-HUB 가 멈추지 않는지만 본다.
 // 로컬 Postgres :5433(db_reset 후) — 주소는 SUPABASE_DB_URL 로 바꿀 수 있다. 학생·학교·문장 모두 지어낸 가상 자료.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok, rejects } from "node:assert";
 import postgres from "postgres";
 import * as O0 from "./wadmission/foreign_original.js";

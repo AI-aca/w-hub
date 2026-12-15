@@ -14,8 +14,7 @@
   },
   "workspace": {
     "dependencies": [
-      "npm:jose@6.1.0",
-      "npm:postgres@3.4.7"
+      "npm:jose@6.1.0"
     ]
   }
 }
