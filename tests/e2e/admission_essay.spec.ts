@@ -90,7 +90,7 @@ test("자소서 보기(입력): 원본 칸 · 상태·글자수 현황·선생�
   await essayView(page);
   // 위 띠 입시 메뉴의 첫 목록(옛 전체 목록·표 보기 줄은 없앰, 항목 117): 제목 = 왼쪽에서 켜진 줄 이름
   await expect(page.getByRole("heading", { name: "자소서" })).toBeVisible();
-  await expect(page.locator(".content table.t thead th")).toHaveText(["센터", "학생", "입시 학년도", "지원학교", "자소서 상태", "글자수 현황", "선생님 수정", "마지막 저장", "열기"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["센터", "학생", "지원학교", "자소서 상태", "글자수 현황", "선생님 수정", "마지막 저장", "열기"]); // 첫 화면 학년도 = 지금 학년도(검수 Rv162 ⑤) → 표의 학년도 칸은 '관리 중 전체'일 때만(lean, 설계 2-2)
   // 통계 상자 대신 숫자 붙은 빠른 거름 칩(같은 셈, 항목 117)
   await expect(page.getByRole("group", { name: "빠른 거름" }).getByRole("button")).toHaveText([/^전체\d+$/, /^작성전\d+$/, /^작성중\d+$/, /^최종제출\d+$/, /^선생님 잠금\d+$/]);
   const a = row(page, "가상자갑");
