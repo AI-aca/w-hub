@@ -367,7 +367,8 @@ test("내용이 다른 두 저장(칸 둘)은 합치지 않고 따로 나감", a
   expect(new Set(bodies).size).toBe(2);
 });
 
-test("학생 링크 화면(로그인 없음): 불러오는 띠가 맨 위에 본문 폭으로 · 그 화면이 알린 실패에는 띠를 겹치지 않음", async ({ page, request }) => {
+/** 가상 입시 학생 하나의 학생 링크를 열고 [예상질문 연습]까지 — 학생 링크 시험 둘이 같이 씀 */
+async function stuOpen(page: Page, request: Parameters<typeof call>[0]): Promise<Hand> {
   let rows: J[] = [];
   for (const y of [undefined, ...[0, 1, 2, 3].map((d) => new Date().getFullYear() + d)]) {
     rows = (await call(request, OWN, "admList", y ? { school_year: y } : {}, N.wsA)).rows as J[];
@@ -379,8 +380,13 @@ test("학생 링크 화면(로그인 없음): 불러오는 띠가 맨 위에 본
   await prepare(page);
   await page.goto(`/?student=${encodeURIComponent(link)}`);
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-  // 첫 불러오기는 누름이 아니라 띠를 켜지 않는다(공용 규칙). [연습하기]로 부르는 읽기(stuIqGet)를 늦춘 뒤 한 번 실패시킨다
   await page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button", { name: "예상질문 연습", exact: true }).click();
+  return h;
+}
+
+test("학생 링크 화면(로그인 없음): 불러오는 띠가 맨 위에 본문 폭으로 · 그 화면이 알린 실패에는 띠를 겹치지 않음", async ({ page, request }) => {
+  // 첫 불러오기는 누름이 아니라 띠를 켜지 않는다(공용 규칙). [연습하기]로 부르는 읽기(stuIqGet)를 늦춘 뒤 한 번 실패시킨다
+  const h = await stuOpen(page, request);
   h.delay.stuIqGet = 1500; h.failOnce.add("stuIqGet");
   await page.locator("main.stu-main").getByRole("button", { name: "연습하기" }).first().click();
   const bar = page.locator("#net .net-bar");
@@ -391,4 +397,34 @@ test("학생 링크 화면(로그인 없음): 불러오는 띠가 맨 위에 본
   await expect(page.locator("main.stu-main")).toContainText("가상 서버 오류", { timeout: 10_000 });
   await page.waitForTimeout(800);
   await expect(page.locator("#net .net-band"), "화면이 그 자리에 알렸으면 띠를 겹치지 않음").toHaveCount(0);
+});
+
+// N4: 학생 링크 동작 가운데 보기만 하는 것(race_map "학생_읽기")은 읽기로 다룬다 — 8초에 읽기 안내 + [그만두기] [다시 시도], 저장 안내 글은 없음
+test("N4 학생 링크 읽기([연습하기])가 8초 넘음: 읽기 안내 + [그만두기] → 끊김 · [다시 시도] → 다시 불러옴 · 저장 안내 없음", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const h = await stuOpen(page, request);
+  const long = page.locator("#net .net-long");
+  const practice = () => page.locator("main.stu-main").getByRole("button", { name: "연습하기" }).first().click();
+  // ① [그만두기]: 기다리던 읽기를 끊는다
+  h.delay.stuIqGet = 14_000;
+  await practice();
+  await expect(long).toContainText("서버 응답을 기다리는 중", { timeout: 10_000 });
+  await expect(say(page)).toContainText("오래 걸리고 있습니다");
+  await expect(long).not.toContainText("저장이 끝나는 대로");
+  await expect(long.getByRole("button", { name: "다시 시도" })).toBeVisible();
+  await shot(page, "stu_long_read_1440");
+  await long.getByRole("button", { name: "그만두기" }).click();
+  await expect(long).toHaveCount(0, { timeout: 5000 });
+  await page.waitForTimeout(800);
+  await expect(page.locator("#net .net-band"), "읽기를 그만둔 것은 '저장됐는지 알 수 없습니다'가 아님").not.toContainText("저장됐는지");
+  await expect(page.locator("#toasts")).not.toContainText("기다리던 저장이 끝났습니다");
+  // ② [다시 시도]: 같은 주소를 다시 불러옴(학생 링크 첫 화면을 다시 받음)
+  await practice();
+  await expect(long).toContainText("서버 응답을 기다리는 중", { timeout: 10_000 });
+  const homes = h.count.stuHome ?? 0;
+  h.delay.stuIqGet = 0;
+  await long.getByRole("button", { name: "다시 시도" }).click();
+  await expect.poll(() => h.count.stuHome ?? 0, { timeout: 15_000 }).toBeGreaterThan(homes);
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+  await expect(long).toHaveCount(0);
 });
