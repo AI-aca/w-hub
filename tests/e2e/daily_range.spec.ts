@@ -29,6 +29,28 @@ async function rowOf(page: Page, table: string, label: string, nth = 0): Promise
   return (await tr.locator("td").allInnerTexts()).slice(1).map((s) => s.trim());
 }
 
+/** 공용 틀(paper-rest-117): [보기·인쇄] → 보기 창 종이(쪽 수 = pages) · 종이 안 표 글자 = 화면 카드 표 글자 그대로 · 잘린 쪽 없음 · [인쇄] = 종이만 인쇄 자리로 */
+async function paperSame(page: import("@playwright/test").Page, src: string, title: string, pages: number): Promise<void> {
+  const txt = (sel: string) => page.locator(sel).evaluateAll((ts) => ts.map((t) => [...t.querySelectorAll("tr")].map((tr) => [...tr.querySelectorAll("th,td")].map((c) => (c.textContent ?? "").replace(/\s+/g, " ").trim()))));
+  const screen = await txt(`${src} table`);
+  await page.getByRole("button", { name: "보기·인쇄" }).click();
+  const pv = page.locator("dialog.pv");
+  await expect(pv.locator(".paper")).toHaveCount(pages);
+  await expect(pv.locator(".paper-title").first()).toHaveText(title);
+  await expect(pv.locator(".paper-pg").last()).toHaveText(`${pages} / ${pages}`);
+  expect(await txt("dialog.pv .paper table")).toEqual(screen);
+  await expect(pv.locator(".paper.over")).toHaveCount(0);
+  expect(await pv.locator(".paper .paper-b").evaluateAll((bs) => bs.filter((b) => b.scrollWidth > b.clientWidth + 1).length), "종이 옆으로 넘친 것 없음").toBe(0);
+  if (process.env.SHOTS_DIR) await pv.screenshot({ path: `${process.env.SHOTS_DIR}/paper_${title.replace(/\s/g, "")}.png` }); // 종이 모양 사진(보고용)
+  await expect(pv.getByRole("button", { name: "이미지로 저장" })).toBeVisible(); // 그림 저장은 그대로(창 안에도)
+  await page.evaluate(() => { window.print = () => {}; });
+  await pv.getByRole("button", { name: "인쇄", exact: true }).click();
+  await expect(page.locator("#paper-print .paper")).toHaveCount(pages);
+  await page.evaluate(() => { if (document.getElementById("paper-print")) dispatchEvent(new Event("afterprint")); });
+  await pv.getByRole("button", { name: "닫기", exact: true }).click();
+  await expect(pv).toHaveCount(0);
+}
+
 test("켜기·계정 + 시작 기준값이 없으면 주별·월별도 숫자 대신 같은 안내 · 왼쪽 화면 목록 셋", async ({ page, request }) => {
   S.owner = await token(request, "owner@test.kr", "원장");
   sql(`update core.workspace_areas set ready = true where area = 'daily' and workspace_id = '${WS}'`);
@@ -72,6 +94,7 @@ test("주별: 세 덩어리(주 시작 전 · 이번 주 변화 · 주 끝) · �
   await expect.poll(() => repCounts(page, "주 끝 학생수")).toEqual([101, 11, 5, 117]);
   expect(await rowOf(page, "이번 주 변화", "계")).toEqual(["3", "2", "1"]);
   await expect(page.getByTestId("daily-sum")).toHaveText("진단 2건 · 진단비 20,000원 · 가등록 1명 · 비용 지출 50,000원");
+  await paperSame(page, "#daily-week", "주별 보고", 1);
   const w = await call(request, "dailyWeek", { day: WEEK }, S.vw);
   expect([w.report.prev.total, w.report.inc.total, w.report.dec.total, w.report.cur.total]).toEqual([116, 3, 2, 117]);
   // 요일별: 머리 = 구분 · 월~토 · 일(기록 있음) · 계
@@ -121,6 +144,7 @@ test("월별: 세 덩어리(전월 말일 · 당월 변화 · 당월) · 숫자 
   const days = tbl(page, "날짜별").locator("tbody tr");
   await expect(days).toHaveCount(8);
   expect((await days.last().locator("td").allInnerTexts()).map((s) => s.trim())).toEqual(["계", "115", "4", "3", "116", "2", "1", "50,000"]);
+  await paperSame(page, "#daily-month", "월별 보고", 1);
   // 이 달 모든 줄: 전체 10 → 퇴원·휴원 3 → 줄을 누르면 그 날 일별 보고
   const card = page.getByTestId("daily-month-rows");
   await expect(card.getByRole("tab", { name: "전체 10" })).toHaveAttribute("aria-selected", "true");
