@@ -1,13 +1,13 @@
 // 일일보고서 › 설정 (관리): 설정 보기·저장 · 기준값(시작 기준값·학생수 보정) 저장·지우기 · 달 마감·마감 풀기.
 // 기준값 = 그 날 '끝'의 정규·특강·별도 학생수. 가장 이른 것이 시작 기준값이고 지울 수 없다(지우면 그 앞뒤 모든 날 학생수가 빈다 — 날짜·숫자는 고칠 수 있음).
-// 기준값도 마감한 달 안 날짜면 넣거나 고치거나 지울 수 없다(그 달 숫자가 바뀌므로). 그 날보다 뒤에 마감한 달이 있어도 같다(openFor). 앞날 기준값은 받지 않는다.
+// 기준값도 마감한 달 안 날짜면 넣거나 고치거나 지울 수 없다(그 달 숫자가 바뀌므로). 그 날보다 뒤에 마감한 달이 있어도 같다(chainOpen) — 다만 까닭(메모)만 고치는 것은 된다. 앞날 기준값은 받지 않는다.
 // 기준값끼리 엇갈리지 않게(같은 날 둘·시작 기준값 지우기) 작업공간마다 기준값 잠금을 먼저, 그다음 달 잠금(lib/daily_data.ts openFor).
 // 마감·마감 풀기는 그 달 잠금을 혼자 잡는다 — 그 달에 쓰는 중인 거래가 끝난 뒤에 마감되고, 마감된 뒤 쓰기는 모두 거절.
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, numIn } from "../../lib/util.ts";
-import { AREA, changeLog, dayIn, lockMonth, monthIn, monthKo, notFuture, openFor, settingsOf, textIn, todayKst } from "../../lib/daily_data.ts";
+import { AREA, chainOpen, changeLog, dayIn, lockMonth, monthIn, monthKo, notFuture, openFor, settingsOf, textIn, todayKst } from "../../lib/daily_data.ts";
 
 const N3 = ["regular", "special", "separate"] as const;
 const countIn = (v: unknown, what: string): number => {
@@ -92,6 +92,7 @@ export default [
       await lockBases(tx, ws);
       if (body.id == null || body.id === "") {
         await openFor(tx, ws, day);
+        await chainOpen(tx, ws, day);
         const [r] = await tx`insert into daily.baselines (workspace_id, day, regular, special, separate, memo, created_by, updated_by)
                              values (${ws}, ${day}, ${v.regular}, ${v.special}, ${v.separate}, ${v.memo}, ${me.email}, ${me.email})
                              on conflict (workspace_id, day) do nothing returning id::int as id`;
@@ -108,6 +109,7 @@ export default [
       if (day !== o.day && (await tx`select 1 from daily.baselines where workspace_id = ${ws} and day = ${day}`).length) fail(`${day} 기준값이 이미 있습니다. 목록에서 그 줄을 고치세요.`, 409, "exists");
       const changed = (["day", ...N3, "memo"] as const).filter((k) => v[k] !== o[k]);
       if (!changed.length) return { ...(await settingsOut(tx, ws)), same: true };
+      if (changed.some((k) => k !== "memo")) await chainOpen(tx, ws, o.day < day ? o.day : day); // 까닭만 고치면 숫자가 그대로
       await tx`update daily.baselines set day = ${day}, regular = ${v.regular}, special = ${v.special}, separate = ${v.separate}, memo = ${v.memo},
                ver = ver + 1, updated_at = now(), updated_by = ${me.email} where id = ${id}`;
       for (const k of changed) await changeLog(tx, ws, me.email, "baseline", id, day, k, "edit", o[k], v[k]);
@@ -128,6 +130,7 @@ export default [
       const [f] = await tx`select id::int as id from daily.baselines where workspace_id = ${ws} order by day limit 1`;
       if (f.id === id) fail("시작 기준값은 지울 수 없습니다(지우면 모든 날의 학생수가 빕니다). 날짜나 숫자를 고치세요.", 409, "first_baseline");
       await openFor(tx, ws, o.day);
+      await chainOpen(tx, ws, o.day);
       await tx`delete from daily.baselines where id = ${id}`;
       await changeLog(tx, ws, me.email, "baseline", id, o.day, "", "delete", o, null);
       await log(tx, me.email, "일일보고서 기준값 지우기", { id }, ws, AREA);

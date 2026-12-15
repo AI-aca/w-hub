@@ -68,8 +68,8 @@ test("주별: 세 덩어리(주 시작 전 · 이번 주 변화 · 주 끝) · �
   await openAs(page, "dr-vw@test.kr", url("week", WEEK));
   await expect(page.getByTestId("daily-period")).toHaveText("이 주 03-09 (월) ~ 03-15 (일)");
   // 손으로 셈: 주 시작 전 = 기준값 + 03-02 신규 정규 1 → 101·10·5 / 변화 신규 및 재등록 1·1·1, 퇴원 및 휴원 1·0·1 / 주 끝 101·11·5
-  expect(await repCounts(page, "주 시작 전 학생수")).toEqual([101, 10, 5, 116]);
-  expect(await repCounts(page, "주 끝 학생수")).toEqual([101, 11, 5, 117]);
+  await expect.poll(() => repCounts(page, "주 시작 전 학생수")).toEqual([101, 10, 5, 116]);
+  await expect.poll(() => repCounts(page, "주 끝 학생수")).toEqual([101, 11, 5, 117]);
   expect(await rowOf(page, "이번 주 변화", "계")).toEqual(["3", "2", "1"]);
   await expect(page.getByTestId("daily-sum")).toHaveText("진단 2건 · 진단비 20,000원 · 가등록 1명 · 비용 지출 50,000원");
   const w = await call(request, "dailyWeek", { day: WEEK }, S.vw);
@@ -108,9 +108,9 @@ test("주별: 세 덩어리(주 시작 전 · 이번 주 변화 · 주 끝) · �
 test("월별: 세 덩어리(전월 말일 · 당월 변화 · 당월) · 숫자 카드 · 수강료 가감액 · 날짜별 · 이 달 모든 줄 거르기 · 줄 → 일별", async ({ page, request }) => {
   await openAs(page, "dr-vw@test.kr", url("month", WEEK));
   await expect(page.getByTestId("daily-period")).toHaveText("이 달 2026년 3월");
-  expect(await repCounts(page, "전월 말일 학생수")).toEqual([100, 10, 5, 115]);
+  await expect.poll(() => repCounts(page, "전월 말일 학생수")).toEqual([100, 10, 5, 115]);
   expect(await rowOf(page, "당월 변화", "계")).toEqual(["4", "3", "1"]);
-  expect(await repCounts(page, "당월 학생수")).toEqual([101, 10, 5, 116]);
+  await expect.poll(() => repCounts(page, "당월 학생수")).toEqual([101, 10, 5, 116]);
   await expect(page.getByTestId("daily-kpis")).toHaveText(/진단 수\s*2건\s*진단비\s*20,000원\s*가등록 수\s*1명\s*비용 지출\s*50,000원/);
   // 수강료 가감액: 신규 및 재등록 정규 40만·특강 15만·별도 12만 / 퇴원 및 휴원 정규 18만·특강 9만·별도 10만
   expect(await rowOf(page, "월별 수강료 가감액", "정규")).toEqual(["400,000", "180,000", "220,000"]);
@@ -205,7 +205,7 @@ test("달 넘김: 말일에서 ◀ 는 앞 달 말일 · 시작 기준값이 든
   await page.getByRole("button", { name: "앞 달" }).click();
   await expect(date(page)).toHaveValue("2026-02-28");
   await expect(page.getByText("전월 말일 학생수 없음(시작 기준값 2026-02-27)")).toBeVisible();
-  expect(await repCounts(page, "당월 학생수")).toEqual([100, 10, 5, 115]);
+  await expect.poll(() => repCounts(page, "당월 학생수")).toEqual([100, 10, 5, 115]);
   await page.getByRole("button", { name: "앞 달" }).click();
   await expect(date(page)).toHaveValue("2026-01-28");
   await expect(page.getByText("이 달은 시작 기준값(2026-02-27)보다 앞이라 학생수가 없습니다. 그 뒤 날짜를 고르세요.")).toBeVisible();

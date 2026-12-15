@@ -35,12 +35,22 @@ export function nextOpen(scr: Scr, day: string, today: string): boolean {
 /** ▶ 로 갈 날: 오늘을 넘으면 오늘(이번 주·이번 달은 오늘까지만 있음) */
 export const nextDay = (scr: Scr, day: string, today: string): string => { const n = shift(scr, day, 1); return n > today ? today : n; };
 const mko = (m: string): string => `${Number(m.slice(0, 4))}년 ${Number(m.slice(5, 7))}월`;
-/** 뒤에 마감한 달이 있어 막을 때의 글 — 서버 lib/daily_data.ts laterMsg 와 같은 글 */
-export const laterMsg = (months: string[]): string => { const ko = months.map(mko).join("·"); return `${ko}이 마감돼 있어 그 앞 달은 고칠 수 없습니다. ${ko} 마감을 먼저 푸세요(관리).`; };
-/** 그 날을 고칠 수 없는 까닭(서버 openFor 와 같은 규칙): 그 날의 달이 마감이거나, 그보다 뒤에 마감한 달이 있음(학생수는 이어 세므로). 고칠 수 있으면 "" */
-export function closedWhy(day: string, closed: string[]): string {
+/** 뒤에 마감한 달이 있어 학생수를 바꾸는 쓰기를 막을 때의 글 — 서버 lib/daily_data.ts laterMsg 와 같은 글 */
+export const laterMsg = (months: string[]): string => { const ko = months.map(mko).join("·"); return `${ko}이 마감돼 있어 그 앞 날짜의 학생수는 바꿀 수 없습니다(신규·재등록·퇴원·휴원 줄과 기준값). ${ko} 마감을 먼저 푸세요(관리).`; };
+/** 구분이 학생수의 어느 쪽에 드는지(서버 chainKey): 신규·재등록(옛 in) = 들어옴, 퇴원·휴원(옛 out) = 나감, 진단·가등록 = "" (학생수에 넣지 않음) */
+export const sideOf = (t: string): "in" | "out" | "" => (t === "new" || t === "re" || t === "in" ? "in" : t === "quit" || t === "pause" || t === "out" ? "out" : "");
+/** 이 날보다 뒤에 마감한 달이 있어 학생수를 바꾸는 쓰기가 막힌 까닭(없으면 "") — 서버 chainOpen */
+export const chainWhy = (later: string[] | undefined): string => (later?.length ? laterMsg(later) : "");
+/** 그 날의 달이 마감이라 아무것도 고칠 수 없는 까닭(서버 openFor). 아니면 "" */
+export function monthWhy(day: string, closed: string[]): string {
   const m = monthStart(day);
-  if (closed.some((c) => monthStart(c) === m)) return `${mko(m)}은 마감한 달입니다. 마감을 먼저 푸세요(관리).`;
+  return closed.some((c) => monthStart(c) === m) ? `${mko(m)}은 마감한 달입니다. 마감을 먼저 푸세요(관리).` : "";
+}
+/** 그 날의 학생수를 바꿀 수 없는 까닭(서버 openFor + chainOpen): 그 날의 달이 마감이거나, 그보다 뒤에 마감한 달이 있음(학생수는 이어 세므로). 바꿀 수 있으면 "" */
+export function closedWhy(day: string, closed: string[]): string {
+  const own = monthWhy(day, closed);
+  if (own) return own;
+  const m = monthStart(day);
   const later = closed.map(monthStart).filter((c) => c > m).sort();
   return later.length ? laterMsg(later) : "";
 }

@@ -13,7 +13,7 @@ import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { monthTitle } from "./export";
 import { openLog } from "./log";
-import { closedWhy } from "./period";
+import { closedWhy, monthWhy } from "./period";
 import { addBase, affected, type Base, type Closed, closedMonths, countAt, countsKo, deleteBase, DV, editBase, loadSetup, openClosed, saveSetting, ST, setupRetry, type SetupResp } from "./setup";
 import type { Counts } from "./state";
 
@@ -30,8 +30,8 @@ const CSORT: TableState = { sort: "month", desc: true };
 // ---- ① 학생수 기준값 ----
 function baseRow(app: App, b: Base, i: number): TemplateResult {
   const k = (f: string) => `b:${b.id}:${f}`;
-  /** 마감한 달이거나 그 뒤에 마감한 달이 있으면 잠금(서버도 거절) — 까닭은 표 위에 */
-  const lock = closedWhy(b.day, closedMonths());
+  /** 마감한 달이거나 그 뒤에 마감한 달이 있으면 날짜·숫자·삭제 잠금(서버도 거절) — 까닭은 표 위에. 까닭(메모) 칸은 그 날의 달이 마감일 때만 잠금(숫자가 그대로) */
+  const lock = closedWhy(b.day, closedMonths()), own = monthWhy(b.day, closedMonths());
   const mv = (c: number) => (e: KeyboardEvent) => gridMove(e, 300 + i, c);
   const undo = (f: string) => { DV.delete(k(f)); app.redraw(); };
   const numCell = (f: "regular" | "special" | "separate", lab: string, c: number) => html`<td class="inp num"><input inputmode="numeric" aria-label=${`${ymd(b.day)} 기준값 ${lab}`}
@@ -52,7 +52,7 @@ function baseRow(app: App, b: Base, i: number): TemplateResult {
       }}></td>
     ${C3.map(([f, l], c) => numCell(f, l, c + 2))}
     <td class="num"><b>${b.total.toLocaleString()}</b></td>
-    <td class="inp"><input aria-label=${`${ymd(b.day)} 기준값 까닭`} maxlength="200" placeholder="예: 출석부로 다시 셈" data-gr=${300 + i} data-gc=${5} @keydown=${mv(5)} ?disabled=${!!lock} title=${lock}
+    <td class="inp"><input aria-label=${`${ymd(b.day)} 기준값 까닭`} maxlength="200" placeholder="예: 출석부로 다시 셈" data-gr=${300 + i} data-gc=${5} @keydown=${mv(5)} ?disabled=${!!own} title=${own}
       .value=${val(k("memo"), b.memo)} @input=${keep(k("memo"))}
       @change=${(e: Event) => void editBase(app, b, { memo: (e.target as HTMLInputElement).value }, [k("memo")])}></td>
     <td>${nw(b.updated_by_name || "-")}</td>
@@ -68,7 +68,7 @@ function baseCard(app: App, s: SetupResp): TemplateResult {
   const whys = [...new Set(locked.map((b) => closedWhy(b.day, cm)))];
   return html`<div class="card" data-testid="daily-base"><div class="ch"><h3>학생수 기준값</h3>
       <span class="note">그 날 마감 뒤 인원 · 맨 위가 시작 기준값, 그 아래는 학생수 보정(그 날부터 새 기준)</span></div>
-    <div class="cb">${locked.length ? html`<div class="daily-lock" role="note" data-testid="daily-base-locked">${locked.map((b) => ymd(b.day)).join(" · ")} 기준값은 지금 고칠 수 없습니다. ${whys.join(" ")}</div>` : nothing}
+    <div class="cb">${locked.length ? html`<div class="daily-lock" role="note" data-testid="daily-base-locked">${locked.map((b) => ymd(b.day)).join(" · ")} 기준값은 지금 날짜·숫자를 고치거나 지울 수 없습니다${locked.some((b) => !monthWhy(b.day, cm)) ? "(뒤에 마감한 달만 있는 줄은 까닭 칸을 고칠 수 있음)" : ""}. ${whys.join(" ")}</div>` : nothing}
       ${bs.length ? html`${inputGrid({
       label: "학생수 기준값", cls: "daily-g daily-base",
       cols: html`<colgroup><col style="width:110px"><col style="width:150px"><col style="width:84px"><col style="width:84px"><col style="width:84px"><col style="width:70px"><col style="min-width:200px"><col style="width:110px"><col style="width:84px"></colgroup>`,
