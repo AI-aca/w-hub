@@ -77,7 +77,8 @@ function cond(app: App, scr: Scr): TemplateResult {
   const open = nextOpen(scr, day, today);
   const mon = monday(day);
   const period = scr === "week" ? `${mdw(mon)} ~ ${mdw(addDays(mon, 6))}` : scr === "month" ? monthTitle(day) : "";
-  return condBar(app, { summary: scr === "day" ? ymd(day) : scr === "week" ? `${ymd(mon)} ~ ${ymd(addDays(mon, 6))}` : monthTitle(day), body: html`${cf(html`<span class="daily-date">
+  // 날짜가 이 화면의 조건 전부 = 첫째 조건(lead): 좁은 화면에서도 접지 않는다(덧붙임 9-10)
+  return condBar(app, { summary: "", lead: html`${cf(html`<span class="daily-date">
     <button class="btn sm" aria-label=${pl} title=${pl} @click=${() => void goDay(app, shift(scr, day, -1), scr)}>◀</button>
     <input class="sel" type="date" aria-label="날짜" .value=${day} max=${today} @change=${(e: Event) => { const el = e.target as HTMLInputElement; void goDay(app, el.value, scr, el); }}>
     <span class="daily-wd" aria-hidden="true">(${ymd(day).slice(-2, -1)})</span>

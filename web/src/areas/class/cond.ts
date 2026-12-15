@@ -36,11 +36,13 @@ export function classCond(app: App, more?: { summary: string; body: TemplateResu
     if (t) go(app.ws, "class", String(t.id), screen);
   };
   const course = courses.find((c) => c.id === S.courseId);
-  const term = ts.find((t) => t.id === S.termId);
+  // 실전특강 설정(과정·반)은 과정 단위라 학기가 결과를 바꾸지 않는다 — 효과 없는 칸은 보이지 않는다(화면_기준 3-0)
+  const noTerm = screen === "setup";
+  const term = noTerm ? undefined : ts.find((t) => t.id === S.termId);
   return condBar(app, { summary: [course?.name ?? "과정 없음", term?.name ?? "", more?.summary ?? ""].filter(Boolean).join(" · "), body: html`
     ${courses.length ? cf(html`<select class="sel" aria-label="과정" @change=${(e: Event) => pick(Number((e.target as HTMLSelectElement).value))}>
       ${courses.map((c) => html`<option value=${String(c.id)} ?selected=${c.id === S.courseId}>${c.name}</option>`)}</select>`) : html`<span class="note">아직 과정이 없습니다</span>`}
-    ${ts.length ? cf(html`<div class="seg" role="group" aria-label="학기">${ts.map((t) => html`
+    ${ts.length && !noTerm ? cf(html`<div class="seg" role="group" aria-label="학기">${ts.map((t) => html`
       <button class=${t.id === S.termId ? "on" : ""} aria-pressed=${t.id === S.termId ? "true" : "false"} title=${t.name}
         @click=${() => go(app.ws, "class", String(t.id), screen)}>${t.name.match(/^\[[^\]]+\]/)?.[0] ?? t.name}</button>`)}</div>`) : nothing}
     ${more?.body ?? nothing}` });

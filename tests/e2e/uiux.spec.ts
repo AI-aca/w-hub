@@ -229,10 +229,12 @@ async function settle(page: Page): Promise<void> {
   await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => {});
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
 }
-/** 내신 조건 줄(성적·기출 분석이 같이 씀)에서 소라 · 올해 · 가상중 · 2학년 · 1학기 중간 */
-async function pick(page: Page, area: "naesin" | "analysis"): Promise<void> {
+/** 내신 조건 줄(성적·기출 분석이 같이 씀)에서 소라 · 올해 · 가상중 · 2학년 · 1학기 중간.
+ *  시험 칸이 없는 화면(학교별·학생별 추이 · 기출 시험 목록 — 효과 없는 칸은 숨김)이면 고르지 않고 false(다음 화면에서 다시 고른다) */
+async function pick(page: Page, area: "naesin" | "analysis"): Promise<boolean> {
   await openCond(page);
   const cond = page.locator(".cond");
+  if (!(await cond.getByRole("group", { name: "시험", exact: true }).count())) return false;
   const center = cond.getByLabel("센터", { exact: true });
   if (await center.count()) await center.selectOption({ label: "송도" });
   await settle(page);
@@ -245,6 +247,7 @@ async function pick(page: Page, area: "naesin" | "analysis"): Promise<void> {
   }
   await cond.getByRole("group", { name: "시험", exact: true }).getByRole("button", { name: /^1학기 중간/ }).click();
   await settle(page);
+  return true;
 }
 /** 지금 보이는 화면의 이름표: 제목 + 고른 탭 + 왼쪽에서 고른 항목(권한이 없어 다른 화면으로 넘어갔는지 보려고) */
 const ident = (page: Page) => page.evaluate(() => [".head .title", ".tabs a.on", ".side .item.on .tx, .side a.item.on"]
@@ -359,7 +362,7 @@ test("기본 규격: 카드 줄 · 표 정렬 · 줄 단추 · 머리·조건 �
     for (const s of SCREENS.filter((x) => BASE.includes(x.key))) {
       await page.goto(s.path());
       await settle(page);
-      if (s.area && !picked.has(s.area) && (await page.locator(".cond").count())) { await pick(page, s.area); picked.add(s.area); }
+      if (s.area && !picked.has(s.area) && (await page.locator(".cond").count())) { if (await pick(page, s.area)) picked.add(s.area); }
       if (s.act) await s.act(page);
       if (w < 768) await openCond(page);
       await page.mouse.move(1, 1);
@@ -400,7 +403,7 @@ for (const role of ROLES) {
       for (const s of SCREENS) {
         await page.goto(s.path());
         await settle(page);
-        if (s.area && !picked.has(s.area) && (await page.locator(".cond").count())) { await pick(page, s.area); picked.add(s.area); }
+        if (s.area && !picked.has(s.area) && (await page.locator(".cond").count())) { if (await pick(page, s.area)) picked.add(s.area); }
         if (s.act) await s.act(page);
         await page.mouse.move(1, 1); // 마우스가 얹힌 줄의 hover 색이 검사·사진에 섞이지 않게(위쪽 띠 빈 곳)
         const id = await ident(page);
@@ -429,7 +432,7 @@ for (const role of ROLES) {
 test("권한: 선생님에게 관리 화면이 열리지 않음(원장과 다른 화면으로 넘어감)", () => {
   expect(new Set(results.map((r) => r.role)).size, "앞의 화면 점검 세 개가 먼저 돌아야 함").toBe(3);
   const at = (role: string, screen: string) => results.find((r) => r.role === role && r.screen === screen && r.width === 1440)?.ident;
-  // 선생님 = 수업 열람·평가 입력 → 평가 설정·수업 설정·모의 시험 설정·분석 설정·관리 메뉴는 원장 화면과 달라야 한다
+  // 선생님 = 수업 열람·평가 입력 → 평가 설정·수업 설정·모의고사 설정·분석 설정·관리 메뉴는 원장 화면과 달라야 한다
   for (const s of ["23_수업_rules", "25_수업_setup", "36_모의_settings", "54_분석_settings", "60_관리_users", "61_관리_org", "62_관리_logs"]) {
     expect(at("선생님", s), `${s}: 선생님에게 원장과 같은 화면이 열림`).not.toBe(at("원장", s));
   }

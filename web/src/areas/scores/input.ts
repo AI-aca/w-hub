@@ -148,7 +148,7 @@ function cell(app: App, t: Taker, it: Item, sb: Subj, i: number, r: number, c: n
 }
 
 interface Cand { id: string; name: string; name_no: number; center: string; tracks: string[] }
-const TK: Record<string, string> = { sci: "영재학교·과학고", special: "실전특강", naesin: "내신" }; // 학생 목록 칩과 같은 이름(줄이지 않음)
+const TK: Record<string, string> = { manage: "입시 관리", record: "생기부 분석만", special: "실전특강", naesin: "내신" }; // 학생 목록 칩과 같은 이름(줄이지 않음)
 /** 학생 넣기: 기본 목록 = 영재학교·과학고 ∪ 실전특강 지금 학생, 이름으로 찾으면 명부 전체(지난 학년도 학생 포함) */
 function addDialog(app: App): void {
   const st = { q: "", rows: null as Cand[] | null, pick: new Set<string>(), err: "", busy: false, searched: false };

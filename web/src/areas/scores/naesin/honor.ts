@@ -1,7 +1,8 @@
 // 내신 › 우수자 명단(원본 V-13·C-21 의 대상 고르기, L2728~L2827).
 //   우수자 그림(명예의 전당 이미지 만들기·저장)은 없앴다 — 원장님 결정 2026-12-14(12-15 다시 확인): 홈페이지에는 가린 명단 자료만 보내고 글·표는 홈페이지가 만든다.
 //   이 화면은 기준 점수로 거른 숫자와 명단을 확인하고, [홈페이지로 명단 보내기]로 가린 명단을 보낸다.
-//   대상 = 고른 학년도·학기·시험·과목·센터의 유효 점수 ≥ 기준 점수(기본 90, 직접 넣기 · '만점만' 빠른 고르기). 학교·학년 고르기와 상관없이 센터 전체(원본과 같음).
+//   대상 = 고른 학년도·학기·시험·과목·센터의 유효 점수 ≥ 기준 점수(기본 90, 직접 넣기 · '만점만' 빠른 고르기). 센터 전체(원본과 같음) — 그래서 조건 줄에 학교·학년 칸을 두지 않는다(효과 없는 칸은 보이지 않음, 화면_기준 3-0).
+//   학교별 표의 줄을 누르면 명단만 그 학교로 거른다(다시 누르면 풀림). 기준 점수(cut)·거른 학교(hs)는 주소에 남는다. 작업공간·센터를 바꾸면 기본(90 · 거르지 않음)으로.
 //   묶음 중1·중2·중3·고등(넣을 묶음 고르기), 점수 → 학교 → 이름 순. 계산은 계산 파일(honorGroups) 하나.
 //   이름: 늘 가림(김O현). '실제 이름 확인'(화면만)은 관리 권한만(원본은 누구나 — '일부러 다름' D-09, Q-03). 실제 이름일 때 이름을 누르면 학생 화면.
 //   홈페이지 규격은 기준이 '90점 이상' 또는 '만점'뿐이다(서버 naesinPushHonorsList 가 그 밖의 값은 거절) → 기준 점수가 90·100 이 아니면 보내기 단추를 막고 까닭을 보인다.
@@ -21,8 +22,26 @@ const GROUP_LABEL: Record<HonorGroup, string> = { 중1: "중1", 중2: "중2", �
 const FULL = 100, BASE = 90;
 /** 홈페이지 명단 규격의 기준 값(받는 쪽과 맞춘 것 — 바꾸지 않음) */
 const PUSH_CUTS = [BASE, FULL];
-const H = { cut: BASE, groups: { 중1: true, 중2: true, 중3: true, 고등: true } as Record<HonorGroup, boolean>, show: false };
+const H = { cut: BASE, school: 0, key: "", groups: { 중1: true, 중2: true, 중3: true, 고등: true } as Record<HonorGroup, boolean>, show: false };
 const cutText = (c: number): string => (c >= FULL ? "만점" : `${f1(c)}점 이상`);
+
+/** 작업공간·센터가 바뀌었으면 기본(90 · 모든 학교)으로 — 우수자 명단을 그리기 전(다른 센터에 자료가 없어 화면이 안 그려져도)에도 */
+function follow(ws: string, center: number): void {
+  const here = `${ws}|${center}`;
+  if (H.key !== here) { H.key = here; H.cut = BASE; H.school = 0; }
+}
+/** 주소 조건(조건 줄 주소에 덧붙임): 기본값(90 · 모든 학교)은 적지 않는다 */
+export function honorQ(ws: string, center: number): Record<string, string | number> {
+  follow(ws, center);
+  return { cut: H.cut === BASE ? "" : String(H.cut), hs: H.school };
+}
+/** 주소에서 읽기(새로 고침·주소를 받아 열 때). 틀린 값은 기본으로. key = 이 값이 속한 작업공간·센터 */
+export function applyHonorQ(q: Record<string, string>, ws: string, center: number): void {
+  const c = (q.cut ?? "").trim();
+  H.cut = /^\d{1,3}(\.\d)?$/.test(c) && Number(c) <= FULL ? Number(c) : BASE;
+  H.school = Number(q.hs) > 0 ? Number(q.hs) : 0;
+  H.key = `${ws}|${center}`;
+}
 
 /** 기준 점수 칸: 0~100, 소수 한 자리까지(점수 칸 규칙과 같음). 틀린 값은 알리고 앞 값으로 돌린다 */
 function setCut(app: App, raw: string, el?: HTMLInputElement): void {
@@ -39,6 +58,7 @@ function setCut(app: App, raw: string, el?: HTMLInputElement): void {
 export function honorMain(app: App): TemplateResult {
   const rows = qRows(app, false);
   if (!rows) return html`<div class="loading">불러오는 중…</div>`;
+  follow(app.ws, N.center);
   const admin = can(app, "scores_naesin", "admin");
   const real = H.show && admin;
   const nm = centerName();
@@ -47,14 +67,18 @@ export function honorMain(app: App): TemplateResult {
   const n = list.length;
   // 학교별 숫자: 학교 × 묶음(켠 묶음만), 많은 학교부터
   const on = HONOR_GROUPS.filter((g) => H.groups[g]);
-  const bySchool = new Map<string, Record<HonorGroup, number>>();
+  const bySchool = new Map<string, Record<HonorGroup, number>>(), idOf = new Map<string, number>();
   for (const { g, r } of list) {
     const c = bySchool.get(r.school_name) ?? { 중1: 0, 중2: 0, 중3: 0, 고등: 0 };
     c[g]++;
-    bySchool.set(r.school_name, c);
+    bySchool.set(r.school_name, c); idOf.set(r.school_name, r.school_id);
   }
   const sum = (c: Record<HonorGroup, number>) => on.reduce((a, g) => a + c[g], 0);
   const schools = [...bySchool.entries()].sort((a, b) => sum(b[1]) - sum(a[1]) || a[0].localeCompare(b[0]));
+  // 거른 학교가 지금 기준에서 0명이면(기준을 올림 등) 거르지 않고 모두 보인다
+  const only = H.school ? list.filter((x) => x.r.school_id === H.school) : [], filtered = only.length > 0, picked = filtered ? only : list;
+  const pickedName = picked[0]?.r.school_name ?? "";
+  const toggle = (id: number) => { H.school = H.school === id ? 0 : id; app.redraw(); };
   const countOf = (g: HonorGroup) => groups.find(([k]) => k === g)?.[1].length ?? 0;
 
   // 홈페이지로는 가린 명단만 보낸다(관리 권한 · 작업공간 A). 기준은 규격 값(90점 이상 · 만점)만
@@ -85,12 +109,13 @@ export function honorMain(app: App): TemplateResult {
     <div class="nr-mt" role="region" aria-label="우수자 숫자">${kpiGrid([{ k: `${cutText(H.cut)} 모두`, v: `${n}명` },
       ...on.map((g) => ({ k: GROUP_LABEL[g], v: `${countOf(g)}명` }))], on.length + 1 >= 5 ? 5 : 4)}</div>
     ${n ? html`
-      <div class="card nr-mt"><div class="ch"><h3>학교별</h3><span class="note">${schools.length}곳</span></div>
+      <div class="card nr-mt"><div class="ch"><h3>학교별</h3><span class="note">${schools.length}곳 · 줄을 누르면 명단을 그 학교만으로</span></div>
         <div class="cb flush"><div class="tbox"><table class="t nr-tbl" aria-label="학교별 우수자 수"><thead><tr><th>학교</th>${on.map((g) => html`<th>${GROUP_LABEL[g]}</th>`)}<th>모두</th></tr></thead>
-          <tbody>${schools.map(([s, c]) => html`<tr><td class="l">${s}</td>${on.map((g) => html`<td class="c num">${c[g] || "-"}</td>`)}<td class="c num"><b>${sum(c)}</b></td></tr>`)}</tbody></table></div></div></div>
-      <div class="card nr-mt"><div class="ch"><h3>명단</h3><span class="note">${real ? "실제 이름(화면만) · 이름을 누르면 학생 화면" : "이름 가림"}</span></div>
+          <tbody>${schools.map(([s, c]) => { const id = idOf.get(s) ?? 0, on1 = filtered && H.school === id; return html`<tr class=${on1 ? "click pick" : "click"} tabindex="0" aria-pressed=${on1 ? "true" : "false"}
+            title=${on1 ? "다시 누르면 모든 학교" : "명단을 이 학교만으로 거르기"} @click=${() => toggle(id)} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(id); } }}><td class="l">${s}</td>${on.map((g) => html`<td class="c num">${c[g] || "-"}</td>`)}<td class="c num"><b>${sum(c)}</b></td></tr>`; })}</tbody></table></div></div></div>
+      <div class="card nr-mt"><div class="ch"><h3>명단</h3>${filtered ? html`<span class="chip info">${pickedName}만 · ${picked.length}명</span><button class="btn sm" @click=${() => toggle(H.school)}>모든 학교 보기</button>` : nothing}<span class="note">${real ? "실제 이름(화면만) · 이름을 누르면 학생 화면" : "이름 가림"}</span></div>
         <div class="cb flush"><div class="tbox"><table class="t nr-tbl" aria-label="우수자 명단"><thead><tr><th>묶음</th><th>학교</th><th>학년</th><th>이름</th><th>점수</th></tr></thead>
-          <tbody>${list.map(({ g, r }) => html`<tr><td class="c">${GROUP_LABEL[g]}</td><td class="l">${r.school_name}</td><td class="c">${r.level}${r.grade}</td>
+          <tbody>${picked.map(({ g, r }) => html`<tr><td class="c">${GROUP_LABEL[g]}</td><td class="l">${r.school_name}</td><td class="c">${r.level}${r.grade}</td>
             <td class="c">${nameCell(r)}</td><td class="c num ${Number(r.score) >= FULL ? "nr-s100" : ""}">${f1(Number(r.score))}</td></tr>`)}</tbody></table></div></div></div>`
       : html`<div class="card nr-mt"><div class="empty">${cutText(H.cut)} 학생이 없습니다</div></div>`}`);
 }

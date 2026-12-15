@@ -10,7 +10,8 @@ import { ask, dt, errMsg, openDialog, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { label, sch } from "./state";
+import { label, openStudent, sch } from "./state";
+import { isManage, regOf, workCtl, workOffPage } from "./work";
 import { blank, count, cur, dirty, E, type Item, items, limitOf, load, save, saved, SPLIT, splitParts, text } from "./essaystate";
 import { sidePane } from "./essayside";
 import "./essay.css";
@@ -24,11 +25,19 @@ export const STATUS_CLS: Record<string, string> = { 작성전: "chip", 작성중
 
 /** 탭 줄(학생 한 명 화면과 같음): 생기부 진단 · 채점 근거(옛 과학고 채점, 6-10) · 자소서 · 면접(6-10 예상질문, 원장님 12-14 이름 통일) */
 //   작업공간 B(외고·국제고, 7단계): 첫 탭 = 생기부 채점(160점), 옛 과학고 채점 근거 탭 없음
-export const essayTabs = (app: App, sid: string, tid: number) => [{ key: "record", label: app.ws === "yonsei" ? "생기부 채점" : "생기부 진단", href: href(app.ws, "admission", sid) },
-  ...(app.ws === "yonsei" ? [] : [{ key: "basis", label: "채점 근거", href: href(app.ws, "admission", sid, "basis") }]), { key: "essay", label: "자소서", href: href(app.ws, "admission", sid, "essay", String(tid)) },
-  { key: "interview", label: "면접", href: href(app.ws, "admission", sid, "interview", String(tid)) }];
+//   작업공간 A 의 '생기부 분석만' 학생(입시 관리 끔, 0025 · 항목 116)은 자소서·면접 탭을 내지 않는다(학생 정보를 아직 못 받았으면 낸다 — 받으면 다시 그림)
+export function essayTabs(app: App, sid: string, tid: number) {
+  openStudent(app, sid);
+  const manage = isManage(regOf(sid, tid));
+  return [{ key: "record", label: app.ws === "yonsei" ? "생기부 채점" : "생기부 진단", href: href(app.ws, "admission", sid) },
+    ...(app.ws === "yonsei" ? [] : [{ key: "basis", label: "채점 근거", href: href(app.ws, "admission", sid, "basis") }]),
+    ...(manage ? [{ key: "essay", label: "자소서", href: href(app.ws, "admission", sid, "essay", String(tid)) },
+      { key: "interview", label: "면접", href: href(app.ws, "admission", sid, "interview", String(tid)) }] : [])];
+}
 
 export function essayMain(app: App, sid: string, tid: number): TemplateResult {
+  const off = workOffPage(app, sid, tid);
+  if (off) return off;
   if ((E.tid !== tid || (!E.data && !E.err)) && !E.loading) {
     if (E.tid && E.tid !== tid && dirty()) return otherDirty(app, tid);
     void load(app, tid);
@@ -45,7 +54,8 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
     crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: label(d.student),
     chips: html`<span class="chip info">입시 ${d.school_year}학년도</span>${d.student.school_name ? html`<span class="chip">${sch(d.student.school_name)}</span>` : nothing}
       ${d.target === UNASSIGNED ? html`<span class="chip bad">지원학교 미지정</span>` : html`<span class="chip">지원학교 ${d.target || "미정"}</span>`}
-      <span class=${STATUS_CLS[p.essay_status] ?? "chip"}>${p.essay_status}</span>${p.essay_teacher_lock ? html`<span class="chip warn">🔒 선생님 잠금</span>` : nothing}`,
+      <span class=${STATUS_CLS[p.essay_status] ?? "chip"}>${p.essay_status}</span>${p.essay_teacher_lock ? html`<span class="chip warn">🔒 선생님 잠금</span>` : nothing}
+      ${workCtl(app, sid, "essay", tid)}`,
     tabs: essayTabs(app, sid, tid), tab: "essay",
     // 저장 표시(공용): 저장한 뒤 다시 고치면 '저장됨'을 지운다(아래 안내 띠가 '저장하지 않은 고친 글'을 알림)
     save: ed ? saveState(E.st === "saved" && dirty() ? "" : E.st, { detail: E.stMsg, retry: E.st === "failed" ? () => void save(app) : undefined }) : nothing,

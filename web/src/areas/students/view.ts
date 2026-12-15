@@ -15,12 +15,13 @@ import { bulkForm } from "./bulkadd";
 import { detailMain } from "./detail";
 import { formBody } from "./info";
 import { byCenter, inYearRows, label, leaveDetail, loadDetail, loadList, qOf, type Row, S, toList, toOne } from "./state";
-import { countPicks, countYears, inPick, lastYear, type Pick, pickLabel, pickSelect, savePick, tracksIn, trackChips, yearLabel, type YearPick, yearSelect } from "./tracks";
+import { countPicks, countYears, inPick, TRACKS, lastYear, type Pick, pickLabel, pickSelect, savePick, tracksIn, trackChips, yearLabel, type YearPick, yearSelect } from "./tracks";
 
 function applyQ(app: App, q: Record<string, string>): void {
   if (!S.loaded || !Object.keys(q).length || !qChanged("students", q)) return;
   if (q.y) S.year = q.y as YearPick;
-  if (q.k && S.tracked) S.pick = q.k as Pick;
+  // 아는 구분만(예전 주소의 'sci' 등은 무시하고 지금 고른 구분 그대로 — 빈 목록이 되지 않게)
+  if (q.k && S.tracked && ([...TRACKS, "none", "all"] as string[]).includes(q.k)) S.pick = q.k as Pick;
   S.center = q.c ?? "";
   S.q = q.q ?? "";
   if ((q.ar === "1") !== S.archived) { S.archived = q.ar === "1"; void loadList(app); }
