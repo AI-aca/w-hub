@@ -195,6 +195,8 @@ export async function skeleton(page: Page): Promise<string[]> {
     }
     return out;
   }, DATA);
+  // 불러오는 중에는 두 번 같아도 다 그려진 것이 아니다(학생 화면이 늦게 오면 본문 없이 같게 읽힘) — 먼저 다 불러오기를 기다린다
+  await expect(page.locator("main.main .loading, dialog[open] .loading")).toHaveCount(0, { timeout: 15_000 });
   let prev = await read();
   for (let i = 0; i < 20; i++) {
     await page.waitForTimeout(250);
