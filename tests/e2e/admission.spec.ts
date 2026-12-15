@@ -97,6 +97,12 @@ test("학생 목록: 등록한 학생만·빠른 거름 칩(숫자)·거름·끝
   await expect(t.getByText("가상나"), "두 학년도에 등록돼도 학년도를 고르지 않으면 한 줄").toHaveCount(1);
   // 입시 학년도 = 왼쪽 위 칸(네 메뉴 같은 값, 항목 117)
   await expect(page.locator(".side").getByLabel("입시 학년도", { exact: true }).locator("option").first()).toHaveText("관리 중 전체 2");
+  // 첫 화면 학년도 = 지금 학년도(결과가 다 정해지지 않은 가장 이른 해 = 2028, 검수 Rv162 ⑤) — 학년도 칸은 '관리 중 전체'일 때만. 아래는 전체로 바꿔 봄
+  await expect(page.locator(".side").getByLabel("입시 학년도", { exact: true })).toHaveValue("2028");
+  await expect(page.locator(".content table.t thead th", { hasText: "입시 학년도" })).toHaveCount(0);
+  await page.locator(".side").getByLabel("입시 학년도", { exact: true }).selectOption("");
+  await page.reload();
+  await expect(page.locator(".side").getByLabel("입시 학년도", { exact: true }), "고른 학년도는 사람마다 기억").toHaveValue("");
   // 통계 상자 대신 숫자 붙은 빠른 거름 칩(같은 셈, 설계 2-2). 진단 전 = 생기부 파일을 올렸는데 진단이 없는 학생(PR #150 검수 높음 1) — 가상나는 파일이 없어 '생기부 없음'으로 따로
   const chips = page.getByRole("group", { name: "빠른 거름" });
   await expect(page.locator(".kpis")).toHaveCount(0);

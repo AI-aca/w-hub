@@ -188,7 +188,7 @@ Deno.test({ name: "⑥ 우수자 그림(그만둔 유형): 관리자가 불러�
   for (const [u, b] of [["ad", honors()], ["dad", honors()], ["ad", honors({ consent_checked: false, image: null })], ["owner", honors({ center_id: C.A, subject: "수학" })]] as [string, J][]) {
     const r = await W(u, "naesinPushHonors", b);
     code(r, 410, "kind_retired", u);
-    ok(String(r.json.error).includes("명단 보내기"), `명단 보내기 안내: ${r.json.error}`);
+    ok(String(r.json.error).includes("[명단으로 홈페이지 보내기]") && !String(r.json.error).includes("이미지"), `명단 보내기 안내(그림 이야기 없음): ${r.json.error}`);
   }
   for (const k of ENV) Deno.env.delete(k);
   try { code(await W("ad", "naesinPushHonors", honors()), 410, "kind_retired", "설정이 없어도 그만둔 유형 안내(503 아님)"); } finally { configure(); }

@@ -36,7 +36,7 @@ export function goHref(ws: string, g: Go): string {
       return s(p.id) ? href(ws, "students", s(p.id)) : withQ(href(ws, "students"), { y: s(p.year) });
     case "admission":
       if (g.screen === "student" && s(p.student_id)) return admHref(ws, s(p.student_id));
-      return g.screen === "list" ? withQ(admHref(ws), { g: "none" }) : admHref(ws);
+      return g.screen === "list" ? withQ(admHref(ws), { g: "none", y: "all" }) : admHref(ws);
     default:
       return href(ws, "home");
   }

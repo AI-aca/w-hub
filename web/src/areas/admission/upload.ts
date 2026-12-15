@@ -10,7 +10,8 @@ import { filePick } from "../../shared/ui/file_pick";
 import { ask, errMsg, every, leavingPage, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { D, type FileRow, type Job, L, loadDiag, loadList, loadStudent, openStudent, type Stage, STAGE_KO, TERM_UP } from "./state";
+import { admGo } from "../../shared/core/route";
+import { D, type FileRow, type Job, L, loadDiag, loadList, loadStudent, openStudent, type Stage, STAGE_KO, type StudentResp, TERM_UP } from "./state";
 import { defaultStage, STAGES_A } from "./stagepick";
 
 const MAX = 18 * 1024 * 1024;
@@ -116,6 +117,21 @@ export async function startDiag(app: App, f: FileRow, diagnose: boolean): Promis
     // 그사이 다른 선생님이 진단한 경우: 목록을 새로 읽어 [다시 진단]으로 바뀌게
     if (e instanceof ApiError && e.code === "already_diagnosed" && D.id) { await loadStudent(app, D.id); app.redraw(); }
   }
+}
+
+/** 목록의 [진단하기](검수 Rv162 ②): 이 학생이 올린 생기부 가운데 아직 진단하지 않은 가장 최근 파일로 바로 진단을 시작하고 학생 화면으로 간다
+ *  (학생 화면이 서버의 진행 중 작업 번호로 진행 상황을 이어 보여 줌). 글자로 바꾼 파일이 없으면 학생 화면에서 확인하게 안내 */
+export async function diagLatest(app: App, sid: string): Promise<void> {
+  try {
+    const d = await api<StudentResp>("admStudent", { student_id: sid });
+    const f = d.files.filter((x) => x.has_text && !x.diagnosed).sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at))[0];
+    if (f) {
+      const r = await api<{ job_id: string; running?: boolean }>("admDiagStart", { record_file_id: f.id, diagnose: true });
+      toast(r.running ? "이 파일은 이미 진단 중입니다. 진행 상황을 이어서 보여 드립니다." : "진단을 시작했습니다.", "ok");
+    } else toast("진단할 수 있는 파일이 없습니다(글자로 바꾸지 못한 파일). 학생 화면에서 확인해 주세요.", "bad");
+    D.id = ""; // 학생 화면을 새로 읽게(진행 중 작업을 이어 보임)
+    admGo(app.ws, sid);
+  } catch (e) { toast(errMsg(e), "bad"); }
 }
 
 /** 작업 진행 보기 시작(3초마다). 끝나면 학생 화면을 새로 읽고 새 진단을 고른다 */

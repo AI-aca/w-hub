@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # 시험 포트 묶음(슬롯). tools/verify.sh · tests/local/win_up.sh 가 source 한다(tests/local/ports.mjs 와 같은 규칙).
 #   WHUB_TEST_SLOT 이 없거나 0 → 지금과 똑같은 포트(DB 5433 · 시험 서버 8000/8099/8098 · 화면 5199 · 가짜 서버 8090~8104).
-#   WHUB_TEST_SLOT=1·2·3     → 모든 포트를 슬롯×200 만큼 옮긴다(예: 슬롯 1 = DB 5633 · 8200/8299/8298 · 5399 · 8290~8304).
+#   WHUB_TEST_SLOT=1~7       → 모든 포트를 슬롯×200 만큼 옮긴다(예: 슬롯 1 = DB 5633 · 8200/8299/8298 · 5399 · 8290~8304).
+#   4~7 은 화면 시험·점검 도구(npm run audit:click 등)용이다. 서버 시험의 가짜 서버 포트(tests/local/ports.mjs)는 아직 0~3 만 받는다.
 # 이미 환경 변수로 준 포트(PGPORT 등)는 그대로 둔다.
 WHUB_TEST_SLOT="${WHUB_TEST_SLOT:-0}"
-case "$WHUB_TEST_SLOT" in 0|1|2|3) ;; *) echo "WHUB_TEST_SLOT 은 0·1·2·3 중 하나여야 합니다(지금: $WHUB_TEST_SLOT)." >&2; exit 1 ;; esac
+case "$WHUB_TEST_SLOT" in 0|1|2|3|4|5|6|7) ;; *) echo "WHUB_TEST_SLOT 은 0~7 중 하나여야 합니다(지금: $WHUB_TEST_SLOT)." >&2; exit 1 ;; esac
 export WHUB_TEST_SLOT
 SLOT_OFFSET=$((WHUB_TEST_SLOT * 200))
 export PGPORT="${PGPORT:-$((5433 + SLOT_OFFSET))}"
@@ -16,12 +17,28 @@ export E2E_WEB_PORT="${E2E_WEB_PORT:-$((5199 + SLOT_OFFSET))}"
 # 서버 시험 가짜 서버 포트(시험 파일마다 기본값이 다름 → tests/local/ports.mjs 가 같은 몫만큼 옮긴다)
 SLOT_FAKE_PORTS="$(seq $((8090 + SLOT_OFFSET)) $((8104 + SLOT_OFFSET)) | tr '\n' ' ')"
 
+# slot_db_own → 이 묶음의 DB 포트(PGPORT)에 떠 있는 DB 가 이 묶음의 자료 폴더(win_up.sh 와 같은 규칙: WHUB_PG_DATA 또는
+#   %LOCALAPPDATA%\whub-test\data · data-slotN)에서 켜진 것이면 0. 그 폴더의 postmaster.pid 가 같은 포트를 적고, 그 번호의 postgres 가 살아 있어야 한다.
+#   DB 에 접속하지 않고 판단한다(남의 DB 에는 붙지 않는다). Windows(Git Bash) 전용 — 그 밖에서는 늘 1.
+slot_db_own() {
+  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) ;; *) return 1 ;; esac
+  local cache data pid port
+  cache="$(cygpath -u "${WHUB_CACHE:-$LOCALAPPDATA/whub-test}")"
+  if [ -n "${WHUB_PG_DATA:-}" ]; then data="$(cygpath -u "$WHUB_PG_DATA")"; elif [ "$WHUB_TEST_SLOT" = 0 ]; then data="$cache/data"; else data="$cache/data-slot$WHUB_TEST_SLOT"; fi
+  [ -f "$data/postmaster.pid" ] || return 1
+  pid="$(sed -n 1p "$data/postmaster.pid" | tr -d '\r ')"; port="$(sed -n 4p "$data/postmaster.pid" | tr -d '\r ')"
+  [ "$port" = "$PGPORT" ] && [ -n "$pid" ] || return 1
+  MSYS_NO_PATHCONV=1 tasklist /FI "PID eq $pid" /NH 2>/dev/null | grep -qi postgres
+}
+
 # slot_busy <포트...> → 쓰는 중인 포트를 알리고 1(멈춤). 모두 비면 0.
+#   Windows 에서는 DB 포트(PGPORT)도 본다: 이 묶음의 자료 폴더에서 켠 DB(slot_db_own)가 아닌데 그 포트가 쓰이고 있으면 남의 DB 로 보고 멈춘다.
 slot_busy() {
-  local busy
-  busy="$(node "$(dirname "${BASH_SOURCE[0]}")/ports_free.mjs" "$@")" || {
+  local busy ports=("$@")
+  case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) slot_db_own || ports+=("$PGPORT") ;; esac
+  busy="$(node "$(dirname "${BASH_SOURCE[0]}")/ports_free.mjs" "${ports[@]}")" || {
     echo "시험 포트가 이미 쓰이고 있습니다: $busy" >&2
-    echo "같은 PC 에서 다른 전체 시험이 이 묶음(WHUB_TEST_SLOT=$WHUB_TEST_SLOT)을 쓰는 중일 수 있습니다. 끝나기를 기다리거나 다른 묶음(WHUB_TEST_SLOT=1·2·3)으로 돌리세요." >&2
+    echo "같은 PC 에서 다른 전체 시험이 이 묶음(WHUB_TEST_SLOT=$WHUB_TEST_SLOT)을 쓰는 중일 수 있습니다. 끝나기를 기다리거나 다른 묶음(WHUB_TEST_SLOT=1~7)으로 돌리세요." >&2
     return 1
   }
 }
