@@ -12,6 +12,7 @@ import type { App, View } from "../../shell/app";
 import { can, centersOf, myCenters } from "../../shell/app";
 import { cf, condBar, head } from "../../shell/layout";
 import { bulkForm } from "./bulkadd";
+import "./regdlg"; // [+ 학생 등록] 창을 shell/studentreg.ts 자리에 걸어 둔다(입시 왼쪽 위 칸이 부름, 항목 117)
 import { detailMain } from "./detail";
 import { formBody } from "./info";
 import { byCenter, inYearRows, label, leaveDetail, loadDetail, loadList, qOf, type Row, S, toList, toOne } from "./state";

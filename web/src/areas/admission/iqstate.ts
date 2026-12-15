@@ -16,7 +16,7 @@ export interface IqQ { qNum: string; mainCategory: string; subCategory: string; 
 export interface IqSet { kind: IqKind; basis: IqBasis; questions: IqQ[]; model: string; created_at: string; by_name: string }
 export interface IqAns { kind: IqKind; basis: IqBasis; title: string; answer: string; updated_at: string }
 /** 답 첨삭(6-14, 문서 65): 표 admission.interview_annotations 와 같은 칸. ver = 고칠 때마다 1씩(고치기·지우기에 보내 409 보호). 화면은 iqannot.ts */
-export interface IqAnnot extends AnnotView { id: number; kind: IqKind; basis: IqBasis; question_title: string; ver: number }
+export interface IqAnnot extends AnnotView { id: number; kind: IqKind; basis: IqBasis; question_title: string; ver: number; created_at?: string }
 /** 기준 고르기 한 칸(서버 iqBases): 지원했는지 · 지금 만들 수 없으면 까닭(무엇이 없는지).
  *  school·ps_status·ps_why = 자소서 기반도 나뉠 때(두 학교 학생, 항목 116)만: 그 기준 학교 · 그 학교 자소서 상태 · 자소서 기반을 못 만드는 까닭 */
 export interface IqBaseOpt { basis: IqBasis; ko: string; stage: string; stage_ko: string; applied: boolean; why: string; school?: string; ps_status?: string; ps_why?: string }

@@ -15,15 +15,20 @@ export interface Col<T> {
 }
 export interface TableState { sort: string; desc: boolean }
 
-export function table<T>(rows: T[], cols: Col<T>[], st: TableState, opt: { onRow?: (r: T) => void; redraw: () => void; empty?: string }): TemplateResult {
+/** 표가 보이는 차례 그대로(정렬 칸·방향). 창의 [◀ 앞 학생]·[뒤 학생 ▶]처럼 표 바깥에서 같은 차례가 필요할 때 */
+export function sortRows<T>(rows: T[], cols: Col<T>[], st: TableState): T[] {
   const col = cols.find((c) => c.key === st.sort);
-  const sorted = col
+  return col
     ? [...rows].sort((a, b) => {
       const x = col.value(a), y = col.value(b);
       const r = x == null ? 1 : y == null ? -1 : typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "ko");
       return st.desc ? -r : r;
     })
     : rows;
+}
+
+export function table<T>(rows: T[], cols: Col<T>[], st: TableState, opt: { onRow?: (r: T) => void; redraw: () => void; empty?: string }): TemplateResult {
+  const sorted = sortRows(rows, cols, st);
   const click = (k: string) => { st.desc = st.sort === k ? !st.desc : false; st.sort = k; opt.redraw(); };
   // 표 상자(.tbox): 좁은 화면에서 이 상자 안에서만 옆으로 밀린다(화면_기준 4-3)
   return html`<div class="tbox"><table class="t">

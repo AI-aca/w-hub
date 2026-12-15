@@ -90,8 +90,9 @@ test("자소서 보기(입력): 원본 칸 · 상태·글자수 현황·선생�
   await essayView(page);
   // 위 띠 입시 메뉴의 첫 목록(학생 현황·표 보기 줄은 없앰, 항목 117): 제목 = 왼쪽에서 켜진 줄 이름
   await expect(page.getByRole("heading", { name: "자소서" })).toBeVisible();
-  await expect(page.locator(".content table.t thead th")).toHaveText(["센터", "학생 이름", "입시 학년도", "지원학교", "자소서 상태", "글자수 현황", "선생님 수정", "마지막 저장", "열기"]);
-  await expect(page.getByLabel("자소서 현황").locator(".kpi .k")).toHaveText(["전체 학생", "작성전", "작성중", "최종제출", "선생님 잠금"]);
+  await expect(page.locator(".content table.t thead th")).toHaveText(["센터", "학생", "입시 학년도", "지원학교", "자소서 상태", "글자수 현황", "선생님 수정", "마지막 저장", "열기"]);
+  // 통계 상자 대신 숫자 붙은 빠른 거름 칩(같은 셈, 항목 117)
+  await expect(page.getByRole("group", { name: "빠른 거름" }).getByRole("button")).toHaveText([/^전체\d+$/, /^작성전\d+$/, /^작성중\d+$/, /^최종제출\d+$/, /^선생님 잠금\d+$/]);
   const a = row(page, "가상자갑");
   await expect(a).toContainText("작성중");
   await expect(a).toContainText(`${Math.round(TXT.length / 200 * 100)}% (${TXT.length}/200)`);
@@ -205,7 +206,7 @@ test("고친 글을 두고 다른 화면에 갔다 오면 이어서 · 목록에
   await expect(page.locator(".toast").last()).toContainText("저장하지 않은 자소서 글이 이 창에 남아 있습니다.");
   await essayView(page);
   await expect(row(page, "가상자갑")).toContainText("🔒 잠금");
-  await row(page, "가상자갑").getByRole("link", { name: "편집" }).click();
+  await row(page, "가상자갑").getByRole("link", { name: "첨삭" }).click(); // [편집]→[첨삭](항목 117)
   await expect(page.getByRole("textbox", { name: "자소서 글" })).toHaveValue("가상 저장 안 한 글");
 });
 

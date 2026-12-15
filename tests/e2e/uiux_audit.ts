@@ -123,8 +123,9 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
 
     // 10. (6-2 ①) 글 칸 손잡이: 잡아 늘리는 손잡이가 있는 글 칸
     for (const el of document.querySelectorAll("textarea")) if (vis(el) && getComputedStyle(el).resize !== "none") add("글칸_손잡이", el, getComputedStyle(el).resize);
-    // 11. (6-2 ②) 왼쪽에는 화면 목록·옆 건 명단만: 조건 칸(select·input)이 있으면 위반(한 건을 연 화면의 명단 찾기 칸 [data-find] 만 예외)
-    for (const el of document.querySelectorAll(".side select, .side input:not([type=hidden])")) if (vis(el) && !el.hasAttribute("data-find")) add("왼쪽_조건칸", el, nameOf(el));
+    // 11. (6-2 ②) 왼쪽에는 화면 목록·옆 건 명단만: 조건 칸(select·input)이 있으면 위반. 예외 둘: 한 건을 연 화면의 명단 찾기 칸 [data-find],
+    //     메뉴 전체에 걸치는 고르기를 두는 왼쪽 위 칸 .mtop(뼈대 확정 2절 — 입시 네 메뉴의 '입시 학년도'·끝낸 학생 보기, 항목 117)
+    for (const el of document.querySelectorAll(".side select, .side input:not([type=hidden])")) if (vis(el) && !el.hasAttribute("data-find") && !el.closest(".mtop")) add("왼쪽_조건칸", el, nameOf(el));
     // 12. (6-2 ②) 왼쪽과 본문에 같은 항목(목록 표의 첫 칸 글)이 셋 넘게 겹치면 같은 명단을 두 번 보인 것
     {
       const sideT = new Set([...document.querySelectorAll(".side a.item .tx")].filter(vis).map(text).filter((t) => t.length > 1));

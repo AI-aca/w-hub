@@ -7,10 +7,10 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError, putFile } from "../../shared/core/api";
 import { filePick } from "../../shared/ui/file_pick";
-import { ask, errMsg, every, leavingPage, toast } from "../../shared/ui/ui";
+import { ask, errMsg, every, leavingPage, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { D, type FileRow, type Job, L, loadDiag, loadStudent, type Stage, STAGE_KO, TERM_UP } from "./state";
+import { D, type FileRow, type Job, L, loadDiag, loadList, loadStudent, openStudent, type Stage, STAGE_KO, TERM_UP } from "./state";
 import { defaultStage, STAGES_A } from "./stagepick";
 
 const MAX = 18 * 1024 * 1024;
@@ -18,6 +18,20 @@ let uploading = false;
 /** 작업공간 B 같은 파일 다시 AI 채점 확인 창(제목·글·단추) — 파일 줄 [다시 AI 채점](foreign_record.ts)과 멈춘 작업 [다시 시작]이 같이 쓴다 */
 export const FO_REDO_ASK = ["다시 AI 채점", "이 생기부 파일은 이미 채점했습니다. 다시 채점하면 AI 요금이 한 번 더 들고, 새 채점이 이력에 하나 더 남습니다(이전 채점은 그대로). 다시 채점할까요?", "다시 채점"] as const;
 addEventListener("beforeunload", (e) => { if (uploading && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
+
+/** [생기부 올리기] 창(항목 117 — 생기부 목록 줄 끝 · 학생 한 명 생기부 진단 탭이 같은 창을 쓴다). 칸은 uploadCard 그대로(반영 학기 1-2·2-1·2-2·3-1까지 + PDF).
+ *  올리면(또는 [닫기]) 창을 닫고 목록을 새로 읽는다. 진단 진행은 이 학생 화면·목록 줄의 '진단 중'으로 보인다(창을 닫아도 진행 확인은 이어짐 — watchJob). */
+export function openUploadDialog(app: App, sid: string, name: string): void {
+  openStudent(app, sid);
+  Object.assign(D.up, { open: true, stage: "", file: null, err: "", busy: "" });
+  const sub = Object.create(app) as App;
+  let shut = false;
+  openDialog(`${name} 생기부 올리기`, (close, redraw) => {
+    sub.redraw = () => { redraw(); app.redraw(); };
+    if (!D.up.open && !shut) { shut = true; queueMicrotask(close); if (L.data) void loadList(app); }
+    return html`<div class="db" style="min-width:min(560px,86vw)">${D.up.open ? uploadCard(sub, sid) : nothing}</div>`;
+  });
+}
 
 export function uploadCard(app: App, sid: string): TemplateResult {
   // 작업공간 B(외고·국제고, 7-D): 학기 고르기 없음(서버가 '생기부 전체'로 둠) · 올리면 글자로 바꾸기까지 · 채점은 파일 줄의 [AI 자동 채점](관리)
@@ -121,6 +135,7 @@ export function watchJob(app: App, id: string): void {
       const did = Number(j.result?.diagnosis_id ?? 0);
       // 작업공간 B 의 AI 자동 채점 결과는 [생기부 채점] 화면이 새로 읽는다(foreign_basis.ts) — 400점 진단 요약은 없음
       if (did && j.kind !== "record_fo") await loadDiag(app, did);
+      if (L.data) void loadList(app); // 목록 줄의 '진단 중'·점수를 바로 바꾼다(목록에서 올린 경우, 항목 117)
       app.redraw();
       return false;
     }

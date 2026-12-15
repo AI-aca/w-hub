@@ -62,6 +62,8 @@ export const L = {
   cls: "",
   /** 작업공간 A 구분 거르기(학생 현황 조건 줄, 0025 · 항목 116): '' = 전체 · manage = 입시 관리 · record = 생기부 분석만 */
   work: "" as "" | "manage" | "record",
+  /** 항목 117 목록 틀: chip = 켜진 빠른 거름 칩('' = 전체, 주소 ?f=) · more = '거름 더 보기' 펼침 · v = 목록 위 큰 창 주소 값(?v=, bigview.ts) */
+  chip: "", more: false, v: "",
 };
 export const D = {
   id: "", data: null as StudentResp | null, err: "", diag: 0, diagData: null as Diag | null, diagErr: "",

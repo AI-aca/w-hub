@@ -150,10 +150,10 @@ test("관리: 만들 기준 고르기 · 그 기준 생기부가 없으면 무�
 
 test("목록 [예상질문] 칸: 기준마다 한 줄 → [답변 확인]이 그 기준으로 엶", async ({ page }) => {
   await open(page, "/#/weiz/interview", "bvw@test.kr");
-  const cell = row(page, "가상기준둘다").locator("td").nth(6);
+  const cell = row(page, "가상기준둘다").locator("td").nth(5);
   await expect(cell).toContainText("영재학교용 3문항 · 답 1");
   await expect(cell).toContainText("과학고용 2문항 · 답 1");
-  await expect(row(page, "가상기준영재").locator("td").nth(6)).toContainText("미생성");
+  await expect(row(page, "가상기준영재").locator("td").nth(5)).toContainText("미생성");
   await shot(page, "04_목록_두묶음");
   await cell.getByRole("link", { name: "답변 확인" }).first().click();
   await expect(page).toHaveURL(new RegExp(`/interview/[^/]+/${S.tD}$`));
