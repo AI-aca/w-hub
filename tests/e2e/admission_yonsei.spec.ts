@@ -120,11 +120,20 @@ test("입시 목록(입력): 센터 거르기·센터 칸 없음 · 학급 거�
   }
   await view(page, "합격·링크");
   await expect.poll(() => heads(page).allInnerTexts()).toEqual(expect.arrayContaining(["학급", "지원학교", "서류 전형", "최종 합격", "담당 강사"]));
-  await expect(page.getByLabel("합격 현황").locator(".kpi .k")).toHaveText(["전체 학생", "서류 전형 합격", "최종 합격", "불합격", "지원학교 미지정"]);
+  // 다섯째 묶음: 숫자 상자 대신 작업공간 A 와 같은 빠른 거름 칩(같은 셈) · 목록 위 안내 글 없음(입시 사용 안내에 있음)
+  const chips = page.getByRole("group", { name: "빠른 거름" });
+  await expect(chips.getByRole("button")).toHaveText([/^전체3$/, /^서류 전형 합격\d+$/, /^최종 합격\d+$/, /^불합격\d+$/, /^지원학교 미지정\d+$/]);
+  await expect(page.locator(".kpis")).toHaveCount(0);
+  await expect(page.locator(".content")).not.toContainText("외고·국제고 입시 관리 학생(학생 › 구분에서 등록한 학생)");
   await expect(row(page, "가상외나").locator(".chip.bad", { hasText: "미지정" })).toBeVisible();
   const a = row(page, "가상외가");
   await a.getByLabel("가상외가 서류 전형 합불").selectOption("합");
   await expect(page.locator(".hsave")).toHaveText("저장됨");
+  await chips.getByRole("button", { name: /^서류 전형 합격/ }).click();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).first()).toContainText("가상외가");
+  await chips.getByRole("button", { name: /^서류 전형 합격/ }).click();
+  await expect(rows(page)).toHaveCount(3);
   await expect.poll(async () => (await db`select result_1st from admission.profiles where track_id = ${S.tF1}`)[0].result_1st).toBe("합");
   await widths(page, "합격·링크", "01_합격링크");
   // 학급 거르기: A반만 → 1명 · 학급 미정 → 가상외다
@@ -137,6 +146,11 @@ test("입시 목록(입력): 센터 거르기·센터 칸 없음 · 학급 거�
   await page.getByLabel("학급", { exact: true }).selectOption("");
   await view(page, "생기부");
   await expect(row(page, "가상외가")).toContainText("점");
+  await expect(chips.getByRole("button")).toHaveText([/^전체3$/, /^채점 완료\d+$/, /^채점 전\d+$/, /^주의\(🚨\)\d+$/, /^지원학교 미지정\d+$/]);
+  // 학생 칸 아래 학교(lean) · 학교 칸 없음 · 줄 끝 '생기부' 칸(원본 있으면 [생기부 보기], 없으면 '원본 없음')
+  await expect.poll(() => heads(page).allInnerTexts()).toEqual(expect.arrayContaining(["학생", "생기부"]));
+  expect(await heads(page).allInnerTexts()).not.toContain("학교");
+  await expect(page.locator(".head").getByRole("button", { name: "공통면접질문" }), "공통면접질문 단추는 면접 목록에만").toHaveCount(0);
   await widths(page, "생기부", "02_생기부");
   await view(page, "면접");
   await expect.poll(() => heads(page).allInnerTexts()).toEqual(expect.arrayContaining(["학급", "담당 강사", "공통과제"]));
@@ -316,8 +330,12 @@ test("설정(관리): 생기부 설정에 400점 구간 없음 · 면접 설정�
   await widths(page, "지원·합격 설정", "11c_설정_지원합격");
   await page.goto(`/#/${WS}/interview/settings`);
   const seg = page.getByRole("tablist", { name: "면접 설정 갈래" });
-  await expect(seg.getByRole("tab")).toHaveText(["예상질문 지시문", "공통과제", "공통면접질문"]);
-  await seg.getByRole("tab", { name: "공통과제" }).click();
+  // #163 검수 D1: 공통과제는 설정이 아니다 — 면접 왼쪽 '공통과제' 줄로 옮김(설정에는 옮긴 곳 한 줄)
+  await expect(seg.getByRole("tab")).toHaveText(["예상질문 지시문", "공통면접질문"]);
+  await page.getByRole("note").getByRole("link", { name: "공통과제" }).click();
+  await expect(page).toHaveURL(new RegExp(`#/${WS}/interview/assign(\\?.*)?$`));
+  await expect(page.getByRole("heading", { name: "공통과제", exact: true })).toBeVisible();
+  await expect(page.locator("nav[aria-label='입시 화면'] a.on")).toHaveText("공통과제");
   const asg = page.getByLabel("공통과제", { exact: true });
   await expect(asg.getByLabel("1번째 과제 내용")).toHaveValue("가상 과제 하나");
   await asg.getByRole("button", { name: "+ 1과제" }).click();
@@ -325,7 +343,8 @@ test("설정(관리): 생기부 설정에 400점 구간 없음 · 면접 설정�
   await asg.getByRole("button", { name: "공통과제 저장" }).click();
   await expect(page.locator("#toasts")).toContainText("공통과제를 저장했습니다");
   await expect.poll(async () => (await db`select label from admission.assignments where school_year = ${YR} order by sort`).map((r) => r.label)).toEqual(["공통과제 1", "공통과제 2"]);
-  await widths(page, "입시 설정(공통과제)", "12_설정_공통과제");
+  await widths(page, "면접 › 공통과제", "12_면접_공통과제");
+  await page.goto(`/#/${WS}/interview/settings`);
   await seg.getByRole("tab", { name: "공통면접질문" }).click();
   const ciq = page.getByLabel("공통면접질문", { exact: true });
   await expect(ciq.getByLabel("1번째 질문", { exact: true })).toHaveValue("가상 공통 질문 하나");
@@ -336,8 +355,8 @@ test("설정(관리): 생기부 설정에 400점 구간 없음 · 면접 설정�
   await widths(page, "입시 설정(공통면접질문)", "13_설정_공통면접질문");
 });
 
-test("공통면접질문 보기(입력): 목록 머리 단추 → 보기 창", async ({ page }) => {
-  await open(page, "ys-ed@test.kr");
+test("공통면접질문 보기(입력): 면접 목록 머리 단추 → 보기 창", async ({ page }) => {
+  await open(page, "ys-ed@test.kr", `/#/${WS}/interview`);
   await page.locator(".head").getByRole("button", { name: "공통면접질문" }).click();
   const d = dlg(page, "공통면접질문");
   await d.getByLabel("지원학교").selectOption(SCH1);
@@ -415,10 +434,9 @@ test("모의면접 일정 칸 저장 중 서버 오류(500)·연결 끊김: 오�
   await expect.poll(saved).toBe(1);
 });
 
-test("입시 설정 공통과제 저장 중 서버 오류(500)·연결 끊김: 고친 글·'저장하지 않은' 안내 그대로 + 오류 안내 → 연결이 돌아오면 다시 저장", async ({ page }) => {
+test("면접 › 공통과제 저장 중 서버 오류(500)·연결 끊김: 고친 글·'저장하지 않은' 안내 그대로 + 오류 안내 → 연결이 돌아오면 다시 저장", async ({ page }) => {
   const TXT = "가상 끊김 뒤에도 남아 있어야 하는 과제 내용";
-  await open(page, "ys-ad@test.kr", `/#/${WS}/interview/settings`);
-  await page.getByRole("tablist", { name: "면접 설정 갈래" }).getByRole("tab", { name: "공통과제" }).click();
+  await open(page, "ys-ad@test.kr", `/#/${WS}/interview/assign`);
   const asg = page.getByLabel("공통과제", { exact: true });
   const box = asg.getByLabel("2번째 과제 내용");
   await expect(box).toHaveValue("가상 과제 둘");
@@ -571,6 +589,7 @@ test("작업공간 B 150% 확대(960×600): 입시 화면마다 넘침·겹침 �
     [`${S.F1}/essay/${S.tF1}`, "자소서 편집창", "자소서", page.locator(".head .tabs a.on", { hasText: "자소서" })],
     [`${S.F1}/interview/${S.tF1}`, "면접 탭", "면접", page.getByRole("tablist", { name: "예상질문 종류", exact: true })],
     ["mock", "모의면접 일정", "모의면접", page.getByLabel("실제 면접일", { exact: true })],
+    ["assign", "공통과제", "공통과제", page.getByLabel("1번째 과제 내용")],
     ["materials", "입학요강", "입학요강", page.getByLabel("입학요강 목록", { exact: true }).locator("table.t")], // 화면 제목 h1 "입학요강"과 업로드 카드 h2 "입학요강 업로드 (관리)"가 이름으로 둘 다 잡히고 불러오기 전에도 보인다 → 목록을 다 불러온 뒤에야 그려지는 표
     ["settings", "생기부 설정", "설정", page.getByLabel("AI 지시문 편집", { exact: true })],
     ["guide", "사용 안내", "사용안내", page.locator(".content").getByText("서류 전형").first()],
