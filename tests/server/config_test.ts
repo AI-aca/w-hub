@@ -1,4 +1,5 @@
 // 설정을 환경 변수 없이 core.settings 에서 읽는지 확인
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual } from "node:assert";
 Deno.env.set("SUPABASE_DB_URL", Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres");
 const { db } = await import("../../supabase/functions/api/lib/db.ts");

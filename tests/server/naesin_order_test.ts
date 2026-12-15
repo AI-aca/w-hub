@@ -4,6 +4,7 @@
 //   5-B: 서버가 0014 칸(삭제 표시)을 읽는 곳은 칸이 있을 때만 읽는다 — 같은 서버가 돌던 중 0014 를 실행하면 다음 요청부터 삭제 줄을 뺀다.
 //   내신 액션은 0014 가 없으면 동작하지 않지만 영역이 꺼져 있어(ready=false) 원장 말고는 부를 수 없고 화면에도 없다 — 그것도 확인.
 // 로컬 Postgres(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다. 끝나면 0014 까지 다시 적용해 둔다.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual } from "node:assert";
 import postgres from "postgres";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);

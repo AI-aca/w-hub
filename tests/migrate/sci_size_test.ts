@@ -4,6 +4,7 @@
 //   ① 실제의 약 1/3 크기를 30초 한도로 넣기·미리 보기(고치기 전에는 이 크기에서 수십 초 — 한도에 걸림) ② 아주 짧은 한도면 단계 이름과 함께 멈추고 아무것도 넣지 않음
 //   ③ --statement-timeout 값 검사. 시험 실행(되돌림)만 하므로 W-HUB 에 남는 것 없음, 옛 표(science)는 끝에 지운다.
 // sci_test.ts 가 이 파일을 불러 먼저 돈다.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok, rejects, throws } from "node:assert";
 import postgres from "postgres";
 import { extract, load, preview, schoolYearsOpt, STATEMENT_TIMEOUT_MIN, timeoutOpt, undo } from "../../tools/migrate/run.ts";

@@ -2,6 +2,7 @@
 // 영재학교 최종(gifted_final, 0017)이 빈 값이면 그 칸만 채움 · 사람이 이미 넣은 값은 덮지 않고 확인 목록(gifted_kept) · 되돌리기는 넣은 값 그대로일 때만 빈 값 · 사람이 비운 칸은 다시 채우지 않음.
 // 로컬 Postgres(db_reset 후, 기본 :5433 — SUPABASE_DB_URL 로 바꿈). 지어낸 가상 자료만. 옛 표 흉내(science 스키마)와 만든 줄은 끝에 지운다.
 // CI 는 sci_test.ts 가 이 파일을 가져와 함께 돈다(워크플로 줄을 늘리지 않음). sci_test 보다 먼저 돌고 자기 것을 지운다.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
 import { extract, load, preview, undo } from "../../tools/migrate/run.ts";

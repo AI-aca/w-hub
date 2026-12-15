@@ -6,6 +6,7 @@
 //   ④ 목록·학생 화면이 표시를 돌려줌(admList·admStudent·studentAdmission) · [학생] 구분 '입시 관리'·'생기부 분석만' 수와 고르기 · 작업공간 B 응답 모양 그대로
 //   ⑤ 반영 학기 '3학년 1학기까지'(ALL)를 작업공간 A 에서 받음(올리기·여러 명 올리기 기다림)
 // 자료는 모두 지어낸 가상 자료. 로컬 Postgres(db_reset 후). AI 는 부르지 않는다.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";

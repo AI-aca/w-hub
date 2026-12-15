@@ -6,6 +6,7 @@
 // 마지막 시험(표지)만 이 PC 의 시험 DB 에 붙는다(그 안에 시험용 DB 하나를 만들고 지움).
 import { spawnSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
+import { testDb } from "./test_db";
 
 const ROOT = `${import.meta.dirname}/../..`;
 const DENO = process.platform === "win32" ? `${ROOT}/node_modules/deno/deno.exe` : `${ROOT}/node_modules/.bin/deno`;
@@ -30,6 +31,11 @@ const CASES: { what: string; env: Record<string, string> }[] = [
   { what: "@ 둘(지적 6 꼴)", env: { SUPABASE_DB_URL: `postgres://u@localhost:1@${FAR}:5432/postgres` } },
   { what: "PGSERVICE(지적 3)", env: { PGSERVICE: "whub_far" } },
   { what: "PGSERVICEFILE(지적 3)", env: { PGSERVICEFILE: "/nonexistent/pg_service.conf" } },
+  // 확인 검수 N2: '@' 뒤 글은 localhost 인데 postgres.js 가 실제로 붙는 호스트(URL 의 hostname)는 바깥
+  { what: "# 로 '@' 뒤만 이 PC 처럼(N2)", env: { SUPABASE_DB_URL: `postgres://${FAR}#@localhost:5433/postgres` } },
+  // 확인 검수 N5: IPv6 는 확인과 접속이 같게 둘 다 막음(postgres.js 가 '::1'·'[::1]' 을 바르게 읽지 못함)
+  { what: "[::1] 주소(N5)", env: { SUPABASE_DB_URL: "postgres://postgres@[::1]:5433/postgres" } },
+  { what: "PGHOST=::1(N5)", env: { PGHOST: "::1" } },
 ];
 
 for (const c of CASES) {
@@ -46,19 +52,23 @@ for (const c of CASES) {
       expect(r.code, `${name}: ${r.out}`).toBe(3);
       expect(r.out, name).toContain(MSG);
       expect(r.out, name).not.toContain("지나감");
-      expect(r.ms, `${name} 가 ${r.ms}ms — 붙으려 한 것일 수 있음`).toBeLessThan(10_000);
+      // 붙으려 했다면 닿지 않는 주소에서 20초 제한까지 멈춰 있다(code null). 막힌 길은 몇 초 — 다른 일꾼의 시험으로 PC 가 바쁠 때 10초를 넘은 적이 있어 15초
+      expect(r.ms, `${name} 가 ${r.ms}ms — 붙으려 한 것일 수 있음`).toBeLessThan(15_000);
     }
   });
 }
 
-// 글자로 준 주소(환경 변수는 깨끗함): pg_guard.ts 가 postgres.js 가 실제로 쓸 값(sql.options)을 첫 접속 전에 본다(지적 2)
+// 글자로 준 주소(환경 변수는 이 PC 의 시험 DB): pg_guard.ts 가 postgres.js 가 실제로 쓸 값(sql.options)을 첫 접속 전에 본다(지적 2).
+//   pg_guard 는 가져올 때 환경 변수의 DB 에서 표지를 보므로 이 시험의 DB 포트를 그대로 넘긴다(바깥으로 가는 것은 글자로 준 주소뿐)
 for (const [what, args] of [
   ["@ 둘 + 쉼표 주소", ["url", `postgres://postgres:pw@${FAR}:5432,x@localhost:5433/postgres`]],
   ["바깥 호스트 설정", ["host", FAR, "5432"]],
+  ["# 로 '@' 뒤만 이 PC 처럼(N2)", ["url", `postgres://${FAR}#@localhost:5433/postgres`]],
+  ["접속 함수 socket 이 바깥으로(N3)", ["socket", FAR, "5432"]],
 ] as const) {
   test(`글자로 준 ${what} → pg_guard 가 첫 접속 전에 3 으로 멈춤`, () => {
     test.setTimeout(120_000);
-    const r = run(DENO, ["run", "-A", "pg_guard_probe.ts", ...args], { PGPORT: "" }, `${ROOT}/tests/local`, 100_000);
+    const r = run(DENO, ["run", "-A", "pg_guard_probe.ts", ...args], { PGPORT: process.env.PGPORT ?? "5433" }, `${ROOT}/tests/local`, 100_000);
     expect(r.code, r.out).toBe(3);
     expect(r.out).toContain(MSG);
     expect(r.out, "클라이언트가 질의까지 가지 않음").not.toContain("PROBE_");
@@ -79,11 +89,51 @@ for (const [dir, file] of [["tests/server", "names_test.ts"], ["tests/server", "
   });
 }
 
+// 확인 검수 N1: deno 는 돌리는 폴더의 deno.json 으로 "postgres" 를 푼다 — 저장소 맨 위(package.json → node_modules)·tools/migrate(진짜 npm:postgres)에서 돌리면
+//   pg_guard 를 비켜 갔다. 시험 파일·serve.ts 맨 앞의 guard_first.ts 가 폴더와 상관없이 pg_guard 를 돌리고, 이 폴더의 "postgres" 가 그것이 아니면 멈춘다.
+//   ① 바깥 주소: 어느 폴더에서도 붙지 않고 끝남(시간 넘김 없음, 시험 0개). ② 이 PC 주소지만 지킴이를 비켜 가는 폴더(tools/migrate): guard_first 가 3 으로 멈춤.
+//   맨 위 폴더는 deno 가 node_modules 에서 npm:postgres@3.4.7 을 찾지 못해 먼저 끝날 수도 있다(그래도 붙지 않음 — 시험 0개·끝 코드 0 아님만 본다)
+for (const cwd of [".", "tools/migrate"]) {
+  test(`N1 다른 폴더(${cwd === "." ? "저장소 맨 위" : cwd})에서 서버 시험·시험 서버를 돌려도 지킴이를 비켜 가지 못함`, () => {
+    test.setTimeout(400_000);
+    const names = `${ROOT}/tests/server/names_test.ts`, serve = `${ROOT}/tests/local/serve.ts`;
+    const far = run(DENO, ["test", "-A", names], { PGHOST: FAR }, `${ROOT}/${cwd}`, 180_000);
+    expect(far.code, far.out).not.toBeNull();
+    expect(far.code, far.out).not.toBe(0);
+    expect(far.out).not.toMatch(/\b[1-9]\d* passed\b/);
+    const ports = { E2E_API_PORT: "0", E2E_SIGN_PORT: "0", E2E_JWKS_PORT: "0" };
+    // 시험 서버: 바깥 주소면 그 폴더에서도 3(guard_first → pg_guard). 이 PC 주소로는 뜬다 — deno run 은 이 폴더에서도 "postgres" 를 지킴이로 풀었다(guard_first 의 같은지 확인을 지남)
+    const s = run(DENO, ["run", "-A", serve], { PGHOST: FAR, ...ports }, `${ROOT}/${cwd}`, 180_000);
+    expect(s.code, s.out).toBe(3);
+    expect(s.out).toContain(MSG);
+    // 서버 시험: 이 PC 주소라도 이 폴더의 "postgres" 가 지킴이가 아니면 guard_first 가 멈춤(tools/migrate = 진짜 npm:postgres)
+    const t = run(DENO, ["test", "-A", names], { PGPORT: process.env.PGPORT ?? "5433" }, `${ROOT}/${cwd}`, 180_000);
+    expect(t.code, t.out).not.toBeNull();
+    expect(t.code, t.out).not.toBe(0);
+    expect(t.out).not.toMatch(/\b[1-9]\d* passed\b/);
+    if (cwd === "tools/migrate") expect(t.out).toContain("guard_first.ts");
+  });
+}
+
+// 확인 검수 N8: 서버 함수 lib/storage.ts 는 SUPABASE_URL · SUPABASE_SERVICE_ROLE_KEY 로 파일 저장소에 요청한다. 시험 서버·서버 시험은 이 PC 의 가짜 저장소만
+test("N8 파일 저장소 주소(SUPABASE_URL)가 바깥이면 시험 서버·서버 시험이 3 으로 멈춤", () => {
+  test.setTimeout(200_000);
+  const env = { PGPORT: process.env.PGPORT ?? "5433", SUPABASE_URL: `https://${FAR}`, SUPABASE_SERVICE_ROLE_KEY: "fake-test-key" };
+  const s = run(DENO, ["run", "-A", "serve.ts"], { ...env, E2E_API_PORT: "0", E2E_SIGN_PORT: "0", E2E_JWKS_PORT: "0" }, `${ROOT}/tests/local`);
+  expect(s.code, s.out).toBe(3);
+  expect(s.out).toContain("SUPABASE_URL(파일 저장소)");
+  const t = run(DENO, ["test", "-A", "names_test.ts"], env, `${ROOT}/tests/server`, 180_000);
+  expect(t.code, t.out).not.toBe(0);
+  expect(t.out).toContain("SUPABASE_URL(파일 저장소)");
+  expect(t.out).toMatch(/\b0 passed\b/);
+  // 이 PC 의 가짜 저장소는 지나감(serve.ts 를 띄우지 않고 규칙만)
+  expect(run("node", ["-e", "import('./tests/local/db_local.mjs').then((m) => console.log(JSON.stringify(m.storageBad({ SUPABASE_URL: 'http://localhost:8301/' }))))"], {}).out.trim()).toBe("[]");
+});
+
 test("이 PC 안 주소는 지나감 · 막지 않아도 될 것(다른 프로젝트 DATABASE_URL · Git Bash 가 바꾼 소켓 폴더 · 시험 DB 끄기 · 대화형 셸)", () => {
   for (const env of [
     { PGHOST: "localhost", SUPABASE_DB_URL: "postgres://postgres@localhost:5433/postgres" },
     { PGHOST: "127.0.0.1", PGHOSTADDR: "127.0.0.1" },
-    { SUPABASE_DB_URL: "postgres://postgres@[::1]:5433/postgres", PGHOST: "::1" },
     { DATABASE_URL: `postgres://someone@${FAR}:5432/other` }, // 이 저장소는 DATABASE_URL 을 읽지 않는다
     { PGHOST: "C:/Users/someone/AppData/Local/Temp" }, // Git Bash 의 PGHOST=/tmp
     { PGHOST: "/tmp" },
@@ -101,7 +151,8 @@ test("이 PC 안 주소는 지나감 · 막지 않아도 될 것(다른 프로�
 
 // 지적 5: 지우기(--test-db) 직전에 붙은 DB 가 시험 DB 인지 표지로 본다 — 표지 없이 표가 있는 DB 는 지우지 않음, 빈 새 DB 는 표지를 달고 지남.
 //   이 PC 의 시험 DB 서버(PGPORT) 안에 시험용 DB 두 개를 만들었다가 지운다(이 시험 DB 에만 붙음)
-test("지우기 전 표지: 표가 있고 표지가 없는 DB 는 지우지 않음 · 빈 새 DB 는 표지를 달고 지남", () => {
+test("지우기 전 표지: 표가 있고 표지가 없는 DB 는 지우지 않음 · 서버 시험·옮겨 오기 시험·시험 서버·화면 시험의 직접 접속도 쓰기 전에 멈춤 · 빈 새 DB 는 표지를 달고 지남", () => {
+  test.setTimeout(600_000);
   const port = process.env.PGPORT ?? "5433";
   const base = { PGPORT: port, PGHOST: "localhost", SUPABASE_DB_URL: "" };
   const sql = (q: string, db = "postgres", flag: string[] = []) =>
@@ -114,6 +165,21 @@ test("지우기 전 표지: 표가 있고 표지가 없는 DB 는 지우지 않�
     const refuse = sql("drop table keep_me", "whub_guard_full", ["--test-db"]);
     expect(refuse.code, refuse.out).toBe(3);
     expect(refuse.out).toContain("시험 DB 표지");
+    expect(sql("select 1 from keep_me", "whub_guard_full").code, "표가 그대로 남음").toBe(0);
+    // 확인 검수 지적 5 남은 것: 지우기만이 아니라 쓰기를 하는 시험 길도 첫 접속 전에 표지를 본다 — localhost 로 포트를 전달한 다른 DB(표지 없음 + 표 있음) 꼴
+    const full = { ...base, SUPABASE_DB_URL: `postgres://postgres@localhost:${port}/whub_guard_full`, E2E_API_PORT: "0", E2E_SIGN_PORT: "0", E2E_JWKS_PORT: "0" };
+    const tables = () => run("node", ["tests/local/sql.mjs", "-c", "do $$ begin if (select count(*) from pg_tables where schemaname not in ('pg_catalog','information_schema')) <> 1 then raise exception 'tables changed'; end if; end $$"], full).code;
+    const srv = run(DENO, ["test", "-A", "names_test.ts"], full, `${ROOT}/tests/server`, 180_000); // 서버 시험(pg_guard)
+    expect(srv.code, srv.out).not.toBe(0);
+    expect(srv.out).toContain("시험 DB 표지");
+    expect(srv.out).toMatch(/\b0 passed\b/);
+    const mig = run(DENO, ["test", "-A", "center_match_test.ts"], full, `${ROOT}/tests/migrate`, 180_000); // 옮겨 오기 시험(pg_guard)
+    expect(mig.out).toContain("시험 DB 표지");
+    const srvUp = run(DENO, ["run", "-A", "serve.ts"], full, `${ROOT}/tests/local`); // 시험 서버(화면 시험의 서버 함수)
+    expect(srvUp.code, srvUp.out).toBe(3);
+    expect(srvUp.out).toContain("시험 DB 표지");
+    expect(() => testDb({}, { ...process.env, ...full }), "화면 시험의 직접 접속(test_db.ts)").toThrow(/시험 DB 표지/);
+    expect(tables(), "그 DB 의 표가 하나도 늘거나 줄지 않음").toBe(0);
     expect(sql("select 1 from keep_me", "whub_guard_full").code, "표가 그대로 남음").toBe(0);
     const fresh = sql("create table t(id int)", "whub_guard_new", ["--test-db"]);
     expect(fresh.code, fresh.out).toBe(0);

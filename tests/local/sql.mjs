@@ -7,7 +7,7 @@
 // 시험 DB 는 이 PC 안만(항목 117 안전, 규칙은 db_local.mjs 한 곳). 확인에 걸리면 아무 데도 접속하지 않고 3 으로 끝낸다.
 //   접속은 환경 변수가 아니라 확인을 거친 값(resolve — 호스트·포트·DB 이름)만으로 하고, 클라이언트를 만든 뒤 첫 접속 전에 그 클라이언트가 쓸 값(sql.options)을 한 번 더 본다.
 import { readFileSync } from "node:fs";
-import { envBad, optionsBad, outsideMsg, resolve, TEST_MARK } from "./db_local.mjs";
+import { envBad, markBad, optionsBad, outsideMsg, resolve } from "./db_local.mjs";
 
 const args = process.argv.slice(2);
 const stop = (bad) => { console.error(outsideMsg("sql.mjs", bad)); process.exit(3); };
@@ -34,19 +34,12 @@ if (late.length) { await sql.end({ timeout: 0 }); stop(late); }
 let code = 0;
 try {
   if (testDb) {
-    // 지우기 직전 표지 확인(Rv169 지적 5): 표지가 있으면 그대로, 없으면 사용자 표가 하나도 없는 새 DB 일 때만 표지를 단다
-    const [m] = await sql`select current_setting(${TEST_MARK}, true) as v`;
-    if (m.v !== "yes") {
-      const [t] = await sql`select count(*)::int as n from pg_class c join pg_namespace s on s.oid = c.relnamespace
-        where c.relkind in ('r', 'p') and s.nspname not in ('pg_catalog', 'information_schema') and s.nspname not like 'pg_toast%'`;
-      if (t.n > 0) {
-        console.error(`sql.mjs: 붙은 DB(${to.host}:${to.port}/${to.database})에 시험 DB 표지(${TEST_MARK})가 없고 표가 ${t.n}개 있습니다. 지우지 않고 멈춥니다. ` +
-          "이 PC 의 시험 DB 라면 새로 만드세요(Windows: npm run setup:win · Linux: tests/local/db_up.sh).");
-        process.exitCode = 3;
-        await sql.end();
-        process.exit(3);
-      }
-      await sql.unsafe(`alter database "${to.database.replace(/"/g, '""')}" set ${TEST_MARK} = 'yes'`);
+    // 지우기 직전 표지 확인(Rv169 지적 5, 규칙은 db_local.mjs markBad): 표지가 있으면 그대로, 없으면 사용자 표가 하나도 없는 새 DB 일 때만 표지를 단다
+    const why = await markBad(sql, to.database);
+    if (why) {
+      console.error(`sql.mjs: ${to.host}:${to.port} — ${why}`);
+      await sql.end();
+      process.exit(3);
     }
   }
   for (const [k, v] of jobs) {

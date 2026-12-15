@@ -3,6 +3,7 @@
 //   7-D: 생기부 PDF 올리기(학기 없이 '생기부 전체')·원본 10분 주소·파싱 원문·AI 자동 채점(가짜 AI → 서버가 160점·동점자·🚨 다시 계산)·권한 403·학생 링크 401·다른 작업공간 404.
 // 자료는 모두 지어낸 가상 자료(학교 이름도 가상: 별빛국제고·대전외고). 로컬 Postgres(db_reset 후, 이 파일이 만든 줄만 봄).
 // 실제 AI 는 부르지 않는다(가짜 응답 — 아래 AI). 저장소도 가짜(fake_storage.ts).
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, same, watch } from "./race.ts";
 import postgres from "postgres";

@@ -4,6 +4,7 @@
 //   ② 존칭·오타 지시문 글자 전체 ↔ spell.ts spellPrompt, 요청 본문(temperature·JSON 응답·thinkingLevel) ↔ spellRequest
 //   ③ 받은 칸 거르기(id 50자·글 10,000자·한글 있는 글만·honor) ↔ itemsIn, ④ 모델 답 읽기·거르기(못 읽으면 오류) ↔ fixesOf
 // 씨앗(seed)은 SEEDS, 건수는 PAPER_SERVER_CASES(기본 씨앗당 1,500).
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, strictEqual } from "node:assert";
 import * as O from "./wnaesin/paper_server_original.ts";
 Deno.env.set("SUPABASE_DB_URL", Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres"); // spell.ts 가 db.ts 를 가져옴(접속은 하지 않음)
