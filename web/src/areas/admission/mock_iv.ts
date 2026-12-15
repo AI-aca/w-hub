@@ -4,6 +4,7 @@
 //   날짜: [+ 날짜 추가]·[날짜 고치기](칸 길이 20/30분·휴식 칸·면접관). 학생이 든 칸이 사라지게 고치면 서버가 거절(쉬운 말 안내). [삭제]는 확인 창(그 날 칸도 함께 삭제).
 //   숨긴 학생(끝낸 등록·보관)은 '이름 (숨김)'으로 보이고 새로 고를 목록에는 넣지 않는다(E-18). 칸 시각 계산은 서버와 한 파일(fowords slotTimes·dayLabel).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
 import { sendKeys } from "../../shared/core/resend";
 import { admHref } from "../../shared/core/route";
@@ -81,7 +82,7 @@ function schoolsCard(app: App, d: Resp): TemplateResult {
   return html`<div class="card" style="margin-bottom:12px" aria-label="실제 면접일"><div class="ch"><h3>학교별 실제 면접일</h3><span class="note">예: 10/18. 모의면접이 이날이거나 뒤면 '확인 필요'에 나옵니다.</span></div>
     <div class="tbox"><table class="t"><thead><tr><th>지원학교</th><th>실제 면접일</th></tr></thead><tbody>
       ${names.map((n) => { const s = d.schools.find((x) => x.school_name === n); return html`<tr><td>${nw(n)}</td>
-        <td><input class="sel" style="max-width:220px" maxlength="40" aria-label=${`${n} 실제 면접일`} .value=${s?.actual_date ?? ""} ?disabled=${M.busy}
+        <td><input class="sel" style="max-width:220px" maxlength="40" aria-label=${`${n} 실제 면접일`} .value=${live(s?.actual_date ?? "")} ?disabled=${M.busy}
           @change=${(e: Event) => void run(app, () => api("admMockSchoolSave", { school_year: d.school_year, school_name: n, actual_date: (e.target as HTMLInputElement).value, ver: s?.ver ?? 0 }), `${n} 실제 면접일을 저장했습니다.`)}></td></tr>`; })}
     </tbody></table></div></div>`;
 }
@@ -132,7 +133,7 @@ function dayDialog(app: App, x: Day | null): void {
       ${inp("시작", "time", f.start, (s) => { f.start = s; redraw(); })}${inp("끝", "time", f.end, (s) => { f.end = s; redraw(); })}
       <label class="fld"><span>칸 길이</span><select class="sel" aria-label="칸 길이" .value=${f.min} @change=${(e: Event) => { f.min = (e.target as HTMLSelectElement).value; redraw(); }}>
         <option value="20" ?selected=${f.min === "20"}>20분</option><option value="30" ?selected=${f.min === "30"}>30분</option></select></label></div>
-    <div class="fld"><span>휴식 칸(누르면 휴식)</span><div style="display:flex;flex-wrap:wrap;gap:6px">${times().length ? times().map((t) => html`<label class="chk"><input type="checkbox" .checked=${f.breaks.has(t)}
+    <div class="fld"><span>휴식 칸(누르면 휴식)</span><div style="display:flex;flex-wrap:wrap;gap:6px">${times().length ? times().map((t) => html`<label class="chk"><input type="checkbox" .checked=${live(f.breaks.has(t))}
       @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) f.breaks.add(t); else f.breaks.delete(t); }}>${t}</label>`) : html`<span class="note">시작·끝 사이에 칸이 없습니다.</span>`}</div></div>
     <label class="fld"><span>면접관(쉼표로 나눔, 20명까지)</span><input aria-label="면접관" maxlength="400" .value=${f.who} @input=${(e: Event) => { f.who = (e.target as HTMLInputElement).value; }}></label>
     ${f.err ? html`<div class="note" role="alert" style="color:var(--bad)">${f.err}</div>` : nothing}</div>

@@ -264,7 +264,7 @@ function promptCard(app: App): TemplateResult {
       <dt><code>{{PAYLOAD}}</code></dt><dd style="margin:0">학생 자료 자리(학생 점수·항목이 들어갈 자리). 없으면 저장되지 않습니다.</dd>
       <dt><code>{{PLAN}}</code></dt><dd style="margin:0">학기별 계획 자리. 없으면 조언은 건너뛰고 진단(점수)만 저장합니다.</dd>
     </dl>` : nothing}
-    <select class="sel" aria-label="지시문 고르기" style="max-width:360px" .value=${S.key} @change=${async (e: Event) => {
+    <select class="sel" aria-label="지시문 고르기" style="max-width:360px" .value=${live(S.key)} @change=${async (e: Event) => {
       const k = (e.target as HTMLSelectElement).value;
       if (dirty() && !await ask("지시문 바꾸기", "저장하지 않은 글이 있습니다. 다른 지시문을 열면 고친 글은 사라집니다. 계속할까요?")) { app.redraw(); return; }
       void loadPrompt(app, k);
@@ -278,7 +278,7 @@ function promptCard(app: App): TemplateResult {
       <textarea ${grow()} class="adm-ta" aria-label="지시문 내용" style="margin-top:8px;font-size:12px;font-family:inherit" ?readonly=${old} .value=${live(S.text)}
         @input=${(e: Event) => { S.text = (e.target as HTMLTextAreaElement).value; }}></textarea>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
-        <input aria-label="고친 까닭(선택)" placeholder="고친 까닭(선택, 200자)" maxlength="200" style="flex:1;min-width:200px" ?disabled=${old} .value=${S.note} @input=${(e: Event) => { S.note = (e.target as HTMLInputElement).value; }}>
+        <input aria-label="고친 까닭(선택)" placeholder="고친 까닭(선택, 200자)" maxlength="200" style="flex:1;min-width:200px" ?disabled=${old} .value=${live(S.note)} @input=${(e: Event) => { S.note = (e.target as HTMLInputElement).value; }}>
         <button class="btn" ?disabled=${S.pBusy || old} @click=${() => save(app)}>저장</button>
         <button class="btn" ?disabled=${S.pBusy || old || p.current < 2} @click=${() => restore(app)}>이전 버전으로 되돌리기</button>
       </div>
