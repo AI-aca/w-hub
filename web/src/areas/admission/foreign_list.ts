@@ -94,7 +94,7 @@ const asgOf = (r: Row) => AL.data?.get(r.track_id);
 function asgCell(app: App, r: Row): TemplateResult {
   const a = asgOf(r);
   if (!a) return html`<span class="note">-</span>`;
-  if (!a.generated) return html`<span class="note" title="그 학년도 공통과제가 아직 없습니다(면접 설정 › 공통과제)">미생성</span>`;
+  if (!a.generated) return html`<span class="note" title="그 학년도 공통과제가 아직 없습니다(면접 › 공통과제)">미생성</span>`;
   return one(html`<a class="btn sm" href=${admHref(app.ws, r.student_id, "interview", String(r.track_id))} @click=${(e: Event) => { e.stopPropagation(); if (sameTab(e)) asgOpenFor(r.track_id); }}>답 보기</a>
     <span class="note">${a.answered}/${a.total}</span>`);
 }

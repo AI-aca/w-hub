@@ -43,6 +43,7 @@ import { Q } from "./iqstate";
 import { AL, asgChip, classLine, foChips, foDiagCols, foIqCols, loadAsgList } from "./foreign_list";
 import { foSciCols } from "./foreign_pass";
 import { mockMain } from "./mock_iv";
+import { asgMain } from "./assignments";
 import { CLASSES, foTarget, isFo } from "./fowords";
 import { ciqViewDialog } from "./common_iq";
 import { isManage, WORK_KO } from "./work";
@@ -84,7 +85,7 @@ export function admissionView(app: App): View {
     return { side: admNav(app, sel, navTop(app)), main: listMain(app, LIST_PAGES[sel].label) };
   }
   if (!sel) page0 = "";
-  const page = PAGES.has(sel) ? (sel === "bulk" ? bulkMain(app) : sel === "exemplars" ? exemplarsMain(app) : sel === "mock" ? mockMain(app) : sel === "materials" ? materialsMain(app) : sel === "settings" ? settingsMain(app) : guideMain(app)) : null;
+  const page = PAGES.has(sel) ? (sel === "bulk" ? bulkMain(app) : sel === "exemplars" ? exemplarsMain(app) : sel === "mock" ? mockMain(app) : sel === "assign" ? asgMain(app) : sel === "materials" ? materialsMain(app) : sel === "settings" ? settingsMain(app) : guideMain(app)) : null;
   // 일괄·합격 사례·입학요강·기출·설정·사용 안내는 학생 거르기와 상관없어 왼쪽 칸을 두지 않는다(PR #55 검수 알림)
   // 자소서 편집창·뷰어도 왼쪽 칸 없이 넓게(다른 학생을 눌러 고친 글을 두고 떠나지 않게)
   const essay = !page && (p[1] === "essay" || p[1] === "interview");
