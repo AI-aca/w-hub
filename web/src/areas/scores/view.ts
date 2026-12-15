@@ -47,7 +47,7 @@ let relisted = 0;
 const helpBtn = html`<button class="btn" @click=${helpDialog}>사용법 안내</button>`;
 const logBtn = (app: App, s: Sheet | null) => s && can(app, AREA, "editor") ? html`<button class="btn" @click=${() => openMockLog(app, s.exam.id)}>바뀐 내역</button>` : nothing;
 const makeBtn = (app: App) => can(app, AREA, "admin") ? html`<button class="btn pri" @click=${() => createDialog(app)}>+ 새 시험 만들기</button>` : undefined;
-
+
 /** 새 시험 기본 제목 — 서버 기본값(lib/mock_data.ts defaultTitle)과 같게: 작업공간 이름 + 전국 모의고사, 이름이 비면 '전국 모의고사' */
 const defaultTitle = (app: App): string => { const n = app.me.workspaces.find((w) => w.id === app.ws)?.name?.trim(); return n ? `${n} 전국 모의고사` : "전국 모의고사"; };
 export function mockView(app: App): View {
