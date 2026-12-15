@@ -33,6 +33,8 @@ export interface ExpVals { method: string; amount: number | null; note: string }
 export interface ExpOut { id: number; day: string; method: string; amount: number; note: string; ver: number; deleted: boolean }
 export interface DayResp {
   day: string; today: string; weekday_ko: string; report: Report; start: string | null; needs_start: boolean; before_start: boolean; closed: boolean;
+  /** 이 날보다 뒤에 마감한 달(있으면 고칠 수 없음 — 서버 openFor) */
+  later_closed: string[];
   can: { edit: boolean; admin: boolean; future: boolean };
   rows: EntryOut[]; expenses: ExpOut[]; deleted_rows: EntryOut[]; deleted_expenses: ExpOut[];
   pending: { rows: EntryOut[]; more: boolean };

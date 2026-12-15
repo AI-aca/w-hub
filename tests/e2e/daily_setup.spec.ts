@@ -1,7 +1,8 @@
 // 일일보고 › 일일보고 설정 화면 시험(조각 D-5). 자료는 모두 지어낸 가상 자료. 영역은 이 시험 DB 에서만 켠다.
 // 차례: 권한(관리만 목록·주소) → 시작 기준값 없음 → 일별의 안내에서 설정으로 → 시작 기준값 넣기 창 → 학생수 보정 넣기 창(지금 센 숫자·바뀌는 기간) →
 //       기준값 칸 고치기(묻고, 취소하면 그대로) → 보정 삭제 → 진단비 기본 금액(새 줄에만) · 잘못된 값 → 비용 구분(더하기·이름 바꾸기·순서·빼기, 지난 줄은 그대로) →
-//       유형 안내 글(일별 보고에 줄바꿈 그대로) → 그사이 다른 분이 바꿈(두 값 묻기) → 끊김(저장 안 됨 → 다시 보내기) → 마감한 달 풀기 → 바뀐 내역 → 두 너비 사진.
+//       유형 안내 글(일별 보고에 줄바꿈 그대로) → 그사이 다른 분이 바꿈(두 값 묻기) → 끊김(저장 안 됨 → 다시 보내기) →
+//       PR #147 검수 낮음 1~3(삭제 충돌 · 내 저장 둘 · 기준값 끊김) → 마감한 달 풀기 → 바뀐 내역 → 두 너비 사진 → 검수 중간 1(뒤 달 마감이면 앞 달 잠김).
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, repCounts, shooter, token, widthsCheck } from "./daily_kit";
@@ -23,6 +24,7 @@ const settings = async (rq: APIRequestContext): Promise<J> => (await call(rq, "d
 const saved = (page: Page) => expect(page.locator(".savest")).toHaveText("저장됨");
 /** 기준값 표의 줄(날짜 차례: 0 = 시작 기준값, 1 = 학생수 보정) */
 const baseRow = (page: Page, i: number) => page.getByTestId("daily-base-row").nth(i);
+const toasts = (page: Page) => page.locator("#toasts .toast");
 
 test("켜기·계정 + 권한: 설정은 관리만 왼쪽 목록에 보이고, 입력·열람이 주소로 오면 까닭과 갈 곳", async ({ page, request }) => {
   S.owner = await token(request, "owner@test.kr", "원장");
@@ -250,6 +252,61 @@ test("그사이 다른 분이 설정을 바꿈: 덮지 않고 두 값을 보여 
   expect((await settings(request)).settings.diag_fee).toBe(23000);
 });
 
+test("기준값 삭제가 그사이 바뀜에 걸리면(PR #147 검수 낮음 1): 새 값을 불러와 보이고 '저장됨'이 아님 · 다시 누르면 삭제됨", async ({ page, request }) => {
+  const b = (await call(request, "dailyBaselineSave", { day: FIX, regular: 101, special: 10, separate: 5, memo: "가상 보정" }, S.ad)).baselines.find((x: J) => x.day === FIX);
+  await openAs(page, "ds-ad@test.kr", SET);
+  await expect(page.getByTestId("daily-base-row")).toHaveCount(2);
+  await call(request, "dailyBaselineSave", { id: b.id, ver: b.ver, day: FIX, regular: 101, special: 10, separate: 5, memo: "가상 원장이 고침" }, S.owner); // 다른 분(원장)
+  const del = async () => {
+    await baseRow(page, 1).getByRole("button", { name: "2026-03-09 (월) 학생수 보정 삭제" }).click();
+    await dlg(page, "학생수 보정 삭제").getByRole("button", { name: "삭제" }).click();
+  };
+  await del();
+  await expect(toasts(page).filter({ hasText: "그사이 다른 분이 이 기준값을 바꿨습니다" })).toBeVisible();
+  await expect(baseRow(page, 1).getByLabel("2026-03-09 (월) 기준값 까닭")).toHaveValue("가상 원장이 고침");
+  await expect(page.locator(".savest")).toHaveCount(0);
+  expect((await settings(request)).baselines).toHaveLength(2);
+  await del();
+  await saved(page);
+  await expect(page.getByTestId("daily-base-row")).toHaveCount(1);
+  expect((await settings(request)).baselines).toHaveLength(1);
+});
+
+test("내 저장 둘이 겹쳐도(PR #147 검수 낮음 2): 차례로 보내 둘 다 저장 · '다른 분' 창이 뜨지 않음", async ({ page, request }) => {
+  await call(request, "dailySettingsSave", { ver: (await settings(request)).settings.ver, expense_methods: ["가상A", "가상B"] }, S.ad);
+  await openAs(page, "ds-ad@test.kr", SET);
+  // 설정 저장을 1.5초 늦춤 → 첫 저장이 끝나기 전에 둘째 칸을 고침
+  await page.route("**/*", async (r) => { if (r.request().postData()?.includes("dailySettingsSave")) await new Promise((f) => setTimeout(f, 1500)); await r.fallback(); });
+  await page.getByLabel("비용 구분 1").fill("가상A2");
+  await page.getByLabel("비용 구분 1").press("Tab");
+  await page.getByLabel("비용 구분 2").fill("가상B2");
+  await page.getByLabel("비용 구분 2").press("Tab");
+  await saved(page);
+  await expect(dlg(page, "다른 분이 먼저 바꿨습니다")).toHaveCount(0);
+  expect((await settings(request)).settings.expense_methods).toEqual(["가상A2", "가상B2"]);
+  await expect(page.getByLabel("비용 구분 1")).toHaveValue("가상A2");
+  await expect(page.getByLabel("비용 구분 2")).toHaveValue("가상B2");
+  await page.unroute("**/*");
+});
+
+test("기준값 저장이 끊기면(PR #147 검수 낮음 3): 넣은 값이 칸에 남고 '저장 안 됨'을 누르면 그 값으로 저장", async ({ page, request }) => {
+  await openAs(page, "ds-ad@test.kr", SET);
+  const sp = baseRow(page, 0).getByLabel("2026-02-27 (금) 기준값 특강");
+  const sp0 = Number(await sp.inputValue());
+  await page.route("**/*", (r) => (r.request().postData()?.includes("dailyBaselineSave") ? r.abort() : r.fallback()));
+  await sp.fill(String(sp0 + 1));
+  await sp.press("Tab");
+  await dlg(page, "지난 날 학생수가 바뀝니다").getByRole("button", { name: "바꾸기" }).click();
+  await expect(page.locator(".savest")).toHaveText("저장 안 됨");
+  await expect(sp).toHaveValue(String(sp0 + 1));
+  expect((await settings(request)).baselines[0].special).toBe(sp0);
+  await page.unroute("**/*");
+  await page.locator(".savest").click();
+  await saved(page);
+  await expect(sp).toHaveValue(String(sp0 + 1));
+  expect((await settings(request)).baselines[0].special).toBe(sp0 + 1);
+});
+
 test("마감한 달: 목록 · 달을 누르면 월별 · 마감 풀기(묻고) · 바뀐 내역은 설정 것만", async ({ page, request }) => {
   await call(request, "dailyMonthClose", { month: "2026-02" }, S.ad);
   await openAs(page, "ds-ad@test.kr", SET);
@@ -273,4 +330,50 @@ test("마감한 달: 목록 · 달을 누르면 월별 · 마감 풀기(묻고) 
   await expect(h).toContainText("가상 계좌이체 · 법인카드"); // 목록 칸은 이어 붙여 보임
   await expect(h).not.toContainText("가상학생01");
   await shot(page, "setup_log");
+});
+
+test("뒤 달이 마감이면 앞 달도 잠김(PR #147 검수 중간 1): 설정·일별·월별이 미리 까닭을 보이고 서버도 거절, 마감한 달 숫자 그대로 → 풀기 → 앞 달 고침 → 다시 마감", async ({ page, request }) => {
+  const mar = async () => (await call(request, "dailyMonth", { day: "2026-03-10" }, S.vw)).report;
+  await call(request, "dailyMonthClose", { month: "2026-03" }, S.ad);
+  const M0 = await mar();
+  const why = "2026년 3월이 마감돼 있어 그 앞 달은 고칠 수 없습니다. 2026년 3월 마감을 먼저 푸세요(관리).";
+  await expect(call(request, "dailyEntrySave", { day: "2026-02-28", values: { type: "new", course: "regular", student_name: "가상학생50", amount: 100000 } }, S.ed)).rejects.toThrow(why);
+  // 설정: 시작 기준값(2월) 줄이 잠기고 표 위에 까닭(단추를 누르기 전에)
+  await openAs(page, "ds-ad@test.kr", SET);
+  await expect(page.getByTestId("daily-base-locked")).toHaveText(`2026-02-27 (금) 기준값은 지금 고칠 수 없습니다. ${why}`);
+  await expect(baseRow(page, 0).getByLabel("2026-02-27 (금) 기준값 특강")).toBeDisabled();
+  await expect(baseRow(page, 0).getByLabel("시작 기준값 날짜")).toBeDisabled();
+  await page.locator(".head .btn.pri").click();
+  const d = dlg(page, "학생수 보정 넣기");
+  await d.getByLabel("날짜(그 날 끝)").fill("2026-02-28");
+  await expect(d.getByTestId("daily-base-dlg-lock")).toHaveText(why);
+  await expect(d.getByRole("button", { name: "넣기" })).toBeDisabled();
+  await shot(page, "setup_later_closed_dialog");
+  await d.getByRole("button", { name: "취소" }).click();
+  await shot(page, "setup_later_closed");
+  // 일별(2월 28일)·월별(2월)도 같은 까닭
+  await page.goto(dayUrl("2026-02-28"));
+  await expect(page.getByTestId("daily-lock")).toHaveText(why);
+  await expect(page.locator(".head").getByRole("button", { name: "+ 1줄" })).toHaveCount(0);
+  await shot(page, "day_later_closed");
+  await page.goto(`/#/${WS}/daily/month?d=2026-02-28`);
+  await expect(page.getByTestId("daily-later-closed")).toHaveText(why);
+  expect(await mar()).toEqual(M0);
+  // 풀기 → 앞 달(시작 기준값) 고침 → 다시 마감: 3월 숫자는 고친 만큼만 바뀌고, 그 뒤로는 그대로
+  await page.goto(SET);
+  await page.getByTestId("daily-closed-list").getByRole("button", { name: "2026년 3월 마감 풀기" }).click();
+  await dlg(page, "마감 풀기").getByRole("button", { name: "마감 풀기" }).click();
+  await saved(page);
+  await expect(page.getByTestId("daily-base-locked")).toHaveCount(0);
+  const sp = baseRow(page, 0).getByLabel("2026-02-27 (금) 기준값 특강");
+  const sp0 = Number(await sp.inputValue());
+  await sp.fill(String(sp0 + 2));
+  await sp.press("Tab");
+  await dlg(page, "지난 날 학생수가 바뀝니다").getByRole("button", { name: "바꾸기" }).click();
+  await saved(page);
+  await call(request, "dailyMonthClose", { month: "2026-03" }, S.ad);
+  const M1 = await mar();
+  expect([M1.prev.special, M1.cur.special, M1.cur.regular]).toEqual([M0.prev.special + 2, M0.cur.special + 2, M0.cur.regular]);
+  await expect(call(request, "dailyEntrySave", { day: "2026-02-28", values: { type: "quit", course: "special", student_name: "가상학생51", amount: 0 } }, S.ed)).rejects.toThrow(why);
+  expect(await mar()).toEqual(M1);
 });

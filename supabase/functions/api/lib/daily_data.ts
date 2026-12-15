@@ -3,6 +3,7 @@
 // 규칙(총괄 결정 2026-12-14):
 //   · 날짜는 한국 시각 'YYYY-MM-DD' 글자로만. 오늘보다 뒤 날짜에는 줄·비용·기준값을 넣지 않는다.
 //   · 마감한 달은 입력자·관리자 모두 줄·비용·기준값을 넣거나 고치거나 지울 수 없다(관리자가 먼저 '마감 풀기').
+//     뒤에 마감한 달이 있으면 그 앞 날짜도 막는다(학생수는 이어 세므로 앞 달을 고치면 마감한 달 숫자가 바뀜 — 총괄 결정 12-15).
 //     마감·마감 풀기와 그 달 쓰기가 엇갈리지 않게 (작업공간, 달) 잠금을 건다: 쓰기 = 나눠 잡기, 마감·풀기 = 혼자 잡기.
 //   · 오류 글은 보통 사람이 알아볼 한국어로. DB 제약 이름·SQL 을 내보내지 않도록 DB 제약에 기대기 전에 여기서 먼저 거절한다.
 import type { Tx } from "./db.ts";
@@ -51,22 +52,41 @@ export function monthIn(v: unknown): string {
 export const monthKo = (m: string) => `${Number(m.slice(0, 4))}년 ${Number(m.slice(5, 7))}월`;
 
 // ── 달 마감 ──────────────────────────────────────────────────────────────
-/** (작업공간, 달) 잠금. 쓰기는 share, 마감·풀기는 exclusive. 거래가 끝나면 풀린다 */
+/** (작업공간, 달) 잠금. 쓰기는 share, 마감·풀기는 exclusive. 거래가 끝나면 풀린다.
+ *  마감·풀기는 작업공간 전체 마감 잠금도 혼자 잡는다(쓰기는 나눠 잡음) — 앞 달에 쓰는 중에 뒤 달이 마감되면 뒤 달 숫자가 마감 뒤에 바뀌므로(PR #147 검수 중간 1).
+ *  잡는 차례는 늘 작업공간 → 달(서로 기다리다 막히지 않게) */
 export async function lockMonth(tx: Tx, ws: string, day: string, mode: "share" | "excl"): Promise<void> {
   const k = `daily:${ws}:${day.slice(0, 7)}`;
   if (mode === "share") await tx`select pg_advisory_xact_lock_shared(hashtext(${k}))`;
-  else await tx`select pg_advisory_xact_lock(hashtext(${k}))`;
+  else {
+    await tx`select pg_advisory_xact_lock(hashtext(${`daily:${ws}:close`}))`;
+    await tx`select pg_advisory_xact_lock(hashtext(${k}))`;
+  }
 }
 export async function isClosed(tx: Tx, ws: string, day: string): Promise<boolean> {
   return (await tx`select 1 from daily.month_close where workspace_id = ${ws} and month = ${day.slice(0, 8) + "01"}::date`).length > 0;
 }
-/** 쓰기 전에: 그 날들의 달을 잠그고(나눠 잡기, 날짜 순 — 서로 기다리다 막히지 않게) 마감이면 거절 */
+/** 그 날이 든 달보다 뒤에 마감한 달(오래된 달부터). 학생수는 앞 날부터 이어 세므로 앞 달을 고치면 이 달들의 숫자가 바뀐다 */
+export async function laterClosed(tx: Tx, ws: string, day: string): Promise<string[]> {
+  const rows = await tx`select month::text as month from daily.month_close where workspace_id = ${ws} and month > ${day.slice(0, 8) + "01"}::date order by month`;
+  return rows.map((r) => r.month as string);
+}
+/** 뒤에 마감한 달이 있어 막을 때의 글(화면 setup.ts laterMsg 와 같은 글) */
+export function laterMsg(months: string[]): string {
+  const ko = months.map(monthKo).join("·");
+  return `${ko}이 마감돼 있어 그 앞 달은 고칠 수 없습니다. ${ko} 마감을 먼저 푸세요(관리).`;
+}
+/** 쓰기 전에: 그 날들의 달을 잠그고(나눠 잡기, 날짜 순 — 서로 기다리다 막히지 않게) 마감이면 거절.
+ *  그 날들보다 뒤에 마감한 달이 있어도 거절한다(총괄 결정 12-15: 마감한 달의 숫자가 그대로이게. 풀기 → 앞 달 고치기 → 다시 마감) */
 export async function openFor(tx: Tx, ws: string, ...days: string[]): Promise<void> {
   const months = [...new Set(days.map((d) => d.slice(0, 8) + "01"))].sort();
+  await tx`select pg_advisory_xact_lock_shared(hashtext(${`daily:${ws}:close`}))`;
   for (const m of months) await lockMonth(tx, ws, m, "share");
   for (const m of months) {
     if (await isClosed(tx, ws, m)) fail(`${monthKo(m)}은 마감한 달입니다. 관리자가 '마감 풀기'를 한 뒤에 고칠 수 있습니다.`, 409, "month_closed");
   }
+  const later = await laterClosed(tx, ws, months[0]);
+  if (later.length) fail(laterMsg(later), 409, "later_closed");
 }
 
 // ── 바뀐 내역 ────────────────────────────────────────────────────────────

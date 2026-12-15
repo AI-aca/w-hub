@@ -8,7 +8,7 @@ import { type AreaAccess, ROLE_RANK } from "../../lib/perm.ts";
 import { fail, numIn, numOpt } from "../../lib/util.ts";
 import { monthOf, type Report, weekday, weekOf } from "../../lib/daily_calc.ts";
 import {
-  AREA, calcFor, COURSE_KO, dayIn, ENTRY_COLS, entryOut, EXP_COLS, FIELD_KO, isClosed, monthIn, settingsOf, textIn, todayKst, TYPE_KO,
+  AREA, calcFor, COURSE_KO, dayIn, ENTRY_COLS, entryOut, EXP_COLS, FIELD_KO, isClosed, laterClosed, monthIn, settingsOf, textIn, todayKst, TYPE_KO,
 } from "../../lib/daily_data.ts";
 
 const WD = ["일", "월", "화", "수", "목", "금", "토"];
@@ -50,18 +50,18 @@ async function pendingOf(tx: Tx, ws: string) {
 const likeOf = (s: string) => s.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
 
 export default [
-  /** 하루 보기: { day? (없으면 오늘) } → 하루 보고 + 그날 줄·비용(지운 것 따로) + 등록 대기 + 마감 여부 + 내 권한 + 설정(진단비·비용 구분·유형 안내) */
+  /** 하루 보기: { day? (없으면 오늘) } → 하루 보고 + 그날 줄·비용(지운 것 따로) + 등록 대기 + 마감 여부(later_closed = 뒤에 마감한 달, 있으면 고칠 수 없음) + 내 권한 + 설정(진단비·비용 구분·유형 안내) */
   defineAction({
     name: "dailyDay", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body, access }) => {
       const day = body.day == null || body.day === "" ? todayKst() : dayIn(body.day);
       const { calc, first } = await calcFor(tx, ws, day, day);
-      const closed = await isClosed(tx, ws, day);
+      const closed = await isClosed(tx, ws, day), later = await laterClosed(tx, ws, day);
       const can = canOf(access), today = todayKst();
       const st = await settingsOf(tx, ws);
       return {
-        ok: true, day, today, weekday_ko: WD[weekday(day)], report: calc.day(day), ...startInfo(first, day), closed,
-        can: { ...can, edit: can.edit && !closed && day <= today, future: day > today },
+        ok: true, day, today, weekday_ko: WD[weekday(day)], report: calc.day(day), ...startInfo(first, day), closed, later_closed: later,
+        can: { ...can, edit: can.edit && !closed && !later.length && day <= today, future: day > today },
         rows: await entriesOf(tx, ws, day, day, false), expenses: await expensesOf(tx, ws, day, day, false),
         deleted_rows: await entriesOf(tx, ws, day, day, true), deleted_expenses: await expensesOf(tx, ws, day, day, true),
         pending: await pendingOf(tx, ws),
@@ -83,7 +83,7 @@ export default [
   }),
 
   /** 달 보기: { day, group?: all|in|out|diag|pre } → 그 달 보고(수강료 가감액 feeIn·feeOut·feeNet 유형별) + 기록 있는 날(또는 보정한 날)
-   *  + 그 달 줄(구분 거르기) + 구분별 줄 수 + 비용 줄 + 마감 여부 */
+   *  + 그 달 줄(구분 거르기) + 구분별 줄 수 + 비용 줄 + 마감 여부 + 뒤에 마감한 달(later_closed) */
   defineAction({
     name: "dailyMonth", who: { area: AREA, need: "viewer" },
     run: async ({ tx, ws, body, access }) => {
@@ -100,7 +100,7 @@ export default [
         ok: true, day, month: m.from, from: m.from, to: m.to, today: todayKst(), report, ...startInfo(first, m.from),
         days: days.filter((d) => d.hasRecords || d.baselineDays.length).map(dayRow),
         group, rows: await entriesOf(tx, ws, m.from, m.to, false, group), group_counts: { all: n("in") + n("out") + n("diag") + n("pre"), in: n("in"), out: n("out"), diag: n("diag"), pre: n("pre") },
-        expenses: await expensesOf(tx, ws, m.from, m.to, false), closed: await isClosed(tx, ws, m.from), can: canOf(access),
+        expenses: await expensesOf(tx, ws, m.from, m.to, false), closed: await isClosed(tx, ws, m.from), later_closed: await laterClosed(tx, ws, m.from), can: canOf(access),
       };
     },
   }),

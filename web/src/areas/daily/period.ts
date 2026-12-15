@@ -34,4 +34,14 @@ export function nextOpen(scr: Scr, day: string, today: string): boolean {
 }
 /** ▶ 로 갈 날: 오늘을 넘으면 오늘(이번 주·이번 달은 오늘까지만 있음) */
 export const nextDay = (scr: Scr, day: string, today: string): string => { const n = shift(scr, day, 1); return n > today ? today : n; };
+const mko = (m: string): string => `${Number(m.slice(0, 4))}년 ${Number(m.slice(5, 7))}월`;
+/** 뒤에 마감한 달이 있어 막을 때의 글 — 서버 lib/daily_data.ts laterMsg 와 같은 글 */
+export const laterMsg = (months: string[]): string => { const ko = months.map(mko).join("·"); return `${ko}이 마감돼 있어 그 앞 달은 고칠 수 없습니다. ${ko} 마감을 먼저 푸세요(관리).`; };
+/** 그 날을 고칠 수 없는 까닭(서버 openFor 와 같은 규칙): 그 날의 달이 마감이거나, 그보다 뒤에 마감한 달이 있음(학생수는 이어 세므로). 고칠 수 있으면 "" */
+export function closedWhy(day: string, closed: string[]): string {
+  const m = monthStart(day);
+  if (closed.some((c) => monthStart(c) === m)) return `${mko(m)}은 마감한 달입니다. 마감을 먼저 푸세요(관리).`;
+  const later = closed.map(monthStart).filter((c) => c > m).sort();
+  return later.length ? laterMsg(later) : "";
+}
 export const STEP_KO: Record<Scr, [string, string]> = { day: ["앞 날", "다음 날"], week: ["앞 주", "다음 주"], month: ["앞 달", "다음 달"] };

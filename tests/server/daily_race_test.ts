@@ -3,9 +3,13 @@
 //   실패 모양(5xx·교착·멈춤)은 틀이 매 회 잡는다. 시간: 15건 × 3회.
 // 불변 조건: 같은 ver 로 같은 줄을 둘이 고치면 하나만 씀 · 같은 가등록을 둘이 바꾸면 등록 줄 하나 · 같은 날 기준값 하나 ·
 //   마감과 그 달 쓰기가 엇갈리면 '마감 전에 쓴 것만 남음'(마감된 뒤 쓰기는 409) · 숫자는 언제나 따로 센 값과 같음.
+//   뒤 달 마감과 앞 달 쓰기가 엇갈려도 같다(뒤에 마감한 달이 있으면 앞 날짜 쓰기는 409 later_closed — 작업공간 마감 잠금).
+//   마감한 달이 남아 있으면 그보다 앞 달 쓰기가 막히므로, 마감을 쓰는 경합은 회마다 마감 기록을 비우고 시작한다(시험 DB 의 가상 자료).
 import { deepStrictEqual, ok } from "node:assert";
 import { race, type Res, same } from "./race.ts";
 import { closeAll, type J, ok200, opts, row, setupAccounts, sql, W, WS } from "./daily_world.ts";
+
+const no409 = (r: { status: number; json: J }) => deepStrictEqual([r.status, r.json.code], [409, "later_closed"], JSON.stringify(r.json));
 
 const R = 3;
 let k = 0;
@@ -13,6 +17,7 @@ let k = 0;
 const fresh = () => new Date(Date.UTC(2025, 6, 1 + k++)).toISOString().slice(0, 10);
 const ent = async (day: string, o: J = {}) => (await sql`insert into daily.entries ${sql({ workspace_id: WS, day, kind: "in", sub: "new", course: "regular", student_name: `가상경합${k}`, ...o } as Record<string, string>)} returning id::int as id, ver`)[0] as J;
 const exp = async (day: string, o: J = {}) => (await sql`insert into daily.expenses ${sql({ workspace_id: WS, day, method: "법인카드", amount: 1000, ...o } as unknown as Record<string, string>)} returning id::int as id, ver`)[0] as J;
+const clearClosed = async () => { await sql`delete from daily.month_close where workspace_id = ${WS}`; };
 const oneConflict = (rs: Res[]) => deepStrictEqual(rs.filter((r) => r.json.conflict).length, 1, JSON.stringify(rs.map((r) => r.json.conflict ?? r.status)));
 
 Deno.test({ name: "준비: 계정·시작 기준값", ...opts, fn: async () => {
@@ -35,7 +40,7 @@ Deno.test({ name: "줄 고침 둘(같은 ver): 하나만 쓰고 하나는 confli
 
 Deno.test({ name: "붙여넣기 × 달 마감: 마감 전에 넣은 것만 남고 마감 뒤 붙여넣기는 409", ...opts, fn: async () => {
   await race(["dailyEntryPaste", "dailyMonthClose"], {
-    rounds: R, setup: () => `2019-${String(k++ % 12 + 1).padStart(2, "0")}`,
+    rounds: R, setup: async () => { await clearClosed(); return `2019-${String(k++ % 12 + 1).padStart(2, "0")}`; },
     calls: [(m: string) => W("ed", "dailyEntryPaste", { day: `${m}-10`, rows: [row("new", "regular", "가상경합붙임"), row("quit", "special", "가상경합붙임")] }), (m: string) => W("ad", "dailyMonthClose", { month: m })],
     check: async (rs, m) => {
       deepStrictEqual(rs[1].status, 200, "마감");
@@ -135,7 +140,7 @@ Deno.test({ name: "달 마감 둘 · 마감 풀기 둘: 하나만(뒤 분 409)",
 
 Deno.test({ name: "마감 × 그 달 줄 넣기·지운 줄 되살리기: 마감 뒤 쓰기는 409, 숫자는 따로 센 값과 같음", ...opts, fn: async () => {
   await race(["dailyMonthClose", "dailyEntrySave", "dailyEntryRestore"], {
-    rounds: R, setup: async () => { const m = `2016-${String(k++ % 12 + 1).padStart(2, "0")}`; return { m, e: await ent(`${m}-05`, { deleted_at: new Date() }) }; },
+    rounds: R, setup: async () => { await clearClosed(); const m = `2016-${String(k++ % 12 + 1).padStart(2, "0")}`; return { m, e: await ent(`${m}-05`, { deleted_at: new Date() }) }; },
     calls: [(s: J) => W("ad", "dailyMonthClose", { month: s.m }), (s: J) => W("ed", "dailyEntrySave", { day: `${s.m}-06`, values: row("new", "regular", "가상경합마감") }),
       (s: J) => W("ed", "dailyEntryRestore", { id: s.e.id, ver: s.e.ver })],
     check: async (rs, s) => {
@@ -147,6 +152,23 @@ Deno.test({ name: "마감 × 그 달 줄 넣기·지운 줄 되살리기: 마감
       deepStrictEqual(v.report.inc.total, n);
     },
   });
+}});
+
+Deno.test({ name: "뒤 달 마감 × 앞 달 줄 넣기(PR #147 검수 중간 1): 마감 전에 넣은 것만 남고, 마감 뒤에는 409 later_closed · 마감한 달 숫자는 그 뒤로 그대로", ...opts, fn: async () => {
+  await race(["dailyMonthClose", "dailyEntrySave"], {
+    rounds: R, setup: async () => { await clearClosed(); const a = String(k++ % 11 + 1).padStart(2, "0"), b = String(Number(a) + 1).padStart(2, "0"); return { a: `2021-${a}`, b: `2021-${b}` }; },
+    calls: [(s: J) => W("ad", "dailyMonthClose", { month: s.b }), (s: J) => W("ed", "dailyEntrySave", { day: `${s.a}-20`, values: row("new", "regular", "가상경합앞달") })],
+    check: async (rs, s) => {
+      deepStrictEqual(rs[0].status, 200, "마감");
+      ok(rs[1].status === 200 || (rs[1].status === 409 && rs[1].json.code === "later_closed"), JSON.stringify(rs[1].json));
+      const [{ n }] = await sql`select count(*)::int as n from daily.entries where workspace_id = ${WS} and day = ${s.a + "-20"} and deleted_at is null`;
+      deepStrictEqual(n, rs[1].status === 200 ? 1 : 0);
+      const v0 = ok200(await W("vw", "dailyMonth", { day: `${s.b}-10` })).report;
+      no409(await W("ed", "dailyEntrySave", { day: `${s.a}-21`, values: row("new", "regular", "가상경합앞달") }));
+      deepStrictEqual(ok200(await W("vw", "dailyMonth", { day: `${s.b}-10` })).report, v0, "마감한 달 숫자 그대로");
+    },
+  });
+  await clearClosed();
 }});
 
 Deno.test({ name: "정리", ...opts, fn: async () => { await closeAll(); } });

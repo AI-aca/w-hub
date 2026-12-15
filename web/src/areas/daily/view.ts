@@ -16,6 +16,7 @@ import { dayCountCard, deletedCard, helpDialog, parsePaste, pasteDialog, pending
 import { monthTitle } from "./export";
 import { openLog } from "./log";
 import { monthMain } from "./month";
+import { laterMsg } from "./period";
 import { ensureRange, monday, nextDay, nextOpen, type Scr, shift, STEP_KO } from "./range";
 import { addEntryRow, addExpenseRow, entryGrid, expenseGrid } from "./rows";
 import { openMonth, queueSize, resetSaveView, saveView, unsavedHere } from "./save";
@@ -97,11 +98,12 @@ function cond(app: App, scr: Scr): TemplateResult {
     ${period ? html`<span class="daily-period" data-testid="daily-period">${scr === "week" ? "이 주" : "이 달"} ${period}</span>` : nothing}</span>`, "날짜")}` });
 }
 
-/** 칸이 잠긴 까닭(열람 · 마감된 달 · 앞날) — 보이는 한 줄 */
+/** 칸이 잠긴 까닭(열람 · 마감된 달 · 뒤에 마감한 달 · 앞날) — 보이는 한 줄 */
 function lockWhy(app: App): string {
   const d = D.data!;
   if (!can(app, AREA, "editor")) return "보기만 할 수 있는 권한(열람)입니다. 줄을 넣거나 고치려면 원장님께 입력 권한을 요청하세요.";
   if (d.closed) return d.can.admin ? "마감된 달이라 고칠 수 없습니다. 고치려면 머리의 ‘마감 풀기’를 먼저 누르세요." : "마감된 달이라 고칠 수 없습니다. 고쳐야 하면 원장님께 마감 풀기를 요청하세요.";
+  if (d.later_closed?.length) return laterMsg(d.later_closed);
   if (d.can.future) return "오늘보다 뒤 날에는 넣을 수 없습니다. ‘오늘’을 누르세요.";
   return "";
 }

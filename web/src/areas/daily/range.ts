@@ -19,7 +19,7 @@ interface Start { start: string | null; needs_start: boolean; before_start: bool
 export interface WeekResp extends Start { day: string; from: string; to: string; today: string; report: RangeReport; days: DayRow[] }
 export interface MonthResp extends Start {
   day: string; month: string; from: string; to: string; today: string; report: RangeReport; days: DayRow[];
-  rows: EntryOut[]; group_counts: Record<Group, number>; expenses: ExpOut[]; closed: boolean; can: { edit: boolean; admin: boolean };
+  rows: EntryOut[]; group_counts: Record<Group, number>; expenses: ExpOut[]; closed: boolean; later_closed: string[]; can: { edit: boolean; admin: boolean };
 }
 
 export const R = {
