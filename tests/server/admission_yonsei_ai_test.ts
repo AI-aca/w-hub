@@ -4,6 +4,7 @@
 //   L-4 지시문 없음 안내에 넣는 곳 · L-7 AI 5xx·429(한 번 더 뒤 실패/성공)·깨진 JSON·파싱 글자 100자 미만·같은 파일 동시 두 번.
 //   고침 확인 뒤(PR #132 마무리): N-1 글자 값 안의 '}' · 성적 누락 표시(원본 642~649) · 다시 부르기(원본 494~561 — 실패는 무엇이든 최대 2번) · 작업공간 A 회귀.
 // 자료는 모두 지어낸 가상 자료. 실제 AI 는 부르지 않는다(가짜 응답 — 아래 AI). 로컬 Postgres(db_reset 후, 이 파일이 만든 줄만 봄).
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { watch } from "./race.ts";
 import postgres from "postgres";

@@ -4,6 +4,7 @@
 //   미리 보기는 쓰지 않음 · 시험 실행은 되돌림 · 넣기(기본: 명부에 없는 우리 센터 응시자 = 보존용 기록) · 원본 계산과 전수 대조 차이 0 · 다시 돌려 같은 결과 ·
 //   옵션(새 학생 학년도별)·확인 결과(번호만)로 나중에 잇기 · M-1 선생님 저장과 겹침 · M-2 같은 이름 다른 센터 막음 · L-3 응시 줄 줄면 막음 · L-5 한 시험 두 줄 막음 ·
 //   확인 목록(번호만) · 되돌리기(M-3: 연결 있는 학생은 남김, 지운 시험의 확인 목록만)
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok, rejects } from "node:assert";
 import postgres from "postgres";
 import { extract, load, type OnQuery, preview, undo } from "../../tools/migrate/run.ts";

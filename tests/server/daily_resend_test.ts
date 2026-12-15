@@ -7,6 +7,7 @@
 //   ③ 조회 실패를 흉내(다른 연결이 그 열쇠 잠금을 쥐고 있어 서버의 '먼저 찾기'가 시간 초과) → 오류로 끝나고 새 줄 0, 잠금을 풀고 다시 보내면 한 줄
 //   ④ 붙여넣기·비용 줄도 같음 · 열쇠 없이 보낸 옛 화면 요청은 전처럼 넣음 · 열쇠 모양이 틀리면 400
 // 이름·학교는 모두 지어낸 것. 로컬 Postgres(db_reset 뒤).
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual } from "node:assert";
 import postgres from "postgres";
 import { race, same } from "./race.ts";

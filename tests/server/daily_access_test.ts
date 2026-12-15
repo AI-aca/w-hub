@@ -5,6 +5,7 @@
 //   막힌 호출 하나마다 앞뒤로 daily 표 6개의 지문(md5)을 견줘 아무것도 바뀌지 않았음을 본다.
 //   영역이 꺼져 있으면(ready = false) 관리자도 모든 동작이 403 area_closed, 원장은 됨(lib/registry.ts — 다른 영역과 같은 규칙).
 // 요청마다 쓸 대상(줄·가등록·기준값·달)은 부르기 직전에 SQL 로 새로 만든다(앞 호출의 결과에 기대지 않게).
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { call, closeAll, type J, opts, row, setupAccounts, sql, T, W, WS } from "./daily_world.ts";
 

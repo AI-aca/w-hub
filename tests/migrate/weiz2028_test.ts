@@ -1,4 +1,5 @@
 // 옮겨 오기 시험: 2028win → 수업 (로컬 Postgres :5433, db_reset 후). 옛 자료 모양(HTML·문자열 날짜·그룹 id)을 그대로 흉내 낸다.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
 import { extract, load } from "../../tools/migrate/run.ts";

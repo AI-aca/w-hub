@@ -1,6 +1,7 @@
 // 커트라인·1지망·학생 리포트·모의고사 성적표·엑셀 백업 서버 시험 (로컬 Postgres :5433, db_reset 후)
 // 숫자는 손으로 계산한 값: 만점 대수 40·물리 30(과목 기본 만점), 수학:과학 60:40 → 모의 종합 = 2×(수학%×0.6 + 과학%×0.4)
 //   가 = 대수 40·물리 30 → 100%·100% → 200   나 = 20·15 → 50%·50% → 100   다 = 30·24 → 75%·80% → 154
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual } from "node:assert";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";

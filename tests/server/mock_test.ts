@@ -2,6 +2,7 @@
 //   권한(Q-03: 열람 = 보기, 입력 = 점수 입력, 관리 = 만들기·설정·삭제·되돌리기) · 작업공간 · 센터 범위 · 보존용 기록 이름 가림 ·
 //   칸 저장·만점 초과 거절(Q-05)·같은 칸 충돌·동시에 다른 칸 · 붙여넣기 전부 아니면 없음 · 배점 줄이기 거절 · 과목 변경 번호 충돌 ·
 //   한 곳 입력(문서 61: 실전특강 연결 없음, 수업 화면 읽기 mockScoresOf) · 종류 바꾸기 트리거 · 삭제 표시 · RLS · 0013 다시 실행.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok, rejects } from "node:assert";
 import { race, watch } from "./race.ts";
 import postgres from "postgres";

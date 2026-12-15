@@ -3,6 +3,7 @@
 //   두 학년도 안 섞임, 학생 답 저장 규칙(6-11 이 쓸 lib 한 곳), 초기화(관리만·그 질문들의 답만 지움), AI 실패·끊김, 끝낸 학생은 읽기만, 기록(감사)에 질문·답 글 없음,
 //   채점 근거(관리 = 점수까지, 그 밖 = 근거 문장만, 맡지 않은 센터 막음), 6-14 답 첨삭(권한·달기·고치기·지우기·ver 409·학생 링크 읽기만·동시 저장·초기화 뒤 남음).
 // 자료는 모두 지어낸 가상 자료, AI 는 가짜 응답(실제로 부르지 않음). 로컬 Postgres(db_reset 후, 앞 시험 파일이 남긴 줄이 있어도 이 파일 것만 봄).
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, same, watch } from "./race.ts";
 import postgres from "postgres";

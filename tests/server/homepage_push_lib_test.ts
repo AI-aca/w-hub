@@ -1,6 +1,7 @@
 // [홈페이지로 보내기] 공용 부품 단위 시험(항목 99 1차): DB 없이 lib/homepage_push.ts 만 가짜 수신 서버(fake_homepage.ts)로 시험한다.
 //   ① 정상 전송·서명·멱등 ② 센터 코드 ③ 개인정보 3종 ④ 동의·크기·머리 바이트 ⑤ 설정 없음 503·비밀값 안 보임 ⑥ 502 뒤 같은 키로 다시 보내기 · 시간 넘김 504 · 기록 칸.
 //   센터 이름은 모두 가명(달빛·물빛·별빛). 실행: cd tests/server && deno test -A homepage_push_lib_test.ts
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual as assertEquals, ok as assert, rejects as assertRejects, throws as assertThrows } from "node:assert";
 import {
   assertNoPii, buildAnalysisPayload, buildHonorsListPayload, type HomepageConfig, loadHomepageConfig, postToHomepage, PushFail,
