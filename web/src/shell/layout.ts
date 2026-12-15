@@ -6,6 +6,7 @@ import { Directive, directive } from "lit-html/directive.js";
 import { ADMIN_MENU, MENUS, type MenuDef } from "../shared/core/menu";
 import { href } from "../shared/core/route";
 import { icon, navItem } from "../shared/ui/icons";
+import { askLeave } from "../shared/ui/dialog";
 import { myPerms } from "../areas/home/myperm";
 import type { App, View } from "./app";
 import { logo } from "../shared/core/brand";
@@ -114,7 +115,7 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
       <button @click=${() => { popOpen = !popOpen; app.redraw(); }} aria-label="내 계정"><i>${(u.name || u.email)[0]}</i>${u.name || u.email}</button>
       ${popOpen ? html`<div class="pop"><div class="em">${u.name ? html`<b class="nm">${u.name}</b><br>` : nothing}${u.email}${u.is_owner ? html`<br><span class="chip info owner">원장</span>` : nothing}</div>
         ${myPerms(app)}
-        <button class="btn wide" @click=${() => { popOpen = false; onLogout(); }}>로그아웃</button></div>` : nothing}
+        <button class="btn wide" @click=${async () => { popOpen = false; if (await askLeave()) onLogout(); else app.redraw(); }}>로그아웃</button></div>` : nothing}
     </div>
     ${mb.sub}
   </header>

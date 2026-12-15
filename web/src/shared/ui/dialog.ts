@@ -81,27 +81,53 @@ const pathOf = (h: string) => h.split("?")[0];
 const hashOf = (url: string) => { const i = url.indexOf("#"); return i < 0 ? "" : url.slice(i); };
 /** 주소가 old → now 로 바뀔 때 닫히는 창: 가운데 창은 화면(경로)이 바뀔 때, 옆 창은 주소가 바뀌면 늘 */
 const closing = (old: string, now: string) => OPEN.filter((x) => (x.sheet ? old !== now : x.plain && pathOf(old) !== pathOf(now)));
+/** 화면 본문의 '고친 것'(창이 아닌 칸 — 예: 입시 설정의 AI 지시문). leaves(old, now) = 이 주소 바뀜에서 고친 것이 사라지는가 · discard = [버리고 옮기기] 때 상태를 버림 · msg = 물음 글 */
+export interface LeaveGuard { dirty: () => boolean; leaves: (old: string, now: string) => boolean; discard: () => void; msg: string }
+const GUARDS: LeaveGuard[] = [];
+/** 화면이 '떠날 때 묻기'를 한 곳(여기)에 맡긴다(#163 확인 검수 N4 — 화면마다 같은 hashchange 를 베끼지 않게) */
+export function guardLeave(g: LeaveGuard): void { GUARDS.push(g); }
+const DLG_MSG = "창에서 고친 내용이 저장되지 않았습니다. 옮기면 고친 내용이 없어집니다.";
+/** 고친 것이 있는가(열린 창 + 화면 본문) — 새로 고침·탭 닫기·로그아웃 */
+export const leaveDirty = (): boolean => dialogDirty() || GUARDS.some((g) => g.dirty());
+/** 이 사이트를 떠날 때(로그아웃): 고친 것이 있으면 같은 물음. [버리고 옮기기]면 고친 것을 버리고 true */
+export async function askLeave(): Promise<boolean> {
+  if (!leaveDirty()) return true;
+  const g = GUARDS.find((x) => x.dirty());
+  if (!await ask("화면을 옮길까요?", g?.msg ?? DLG_MSG, "버리고 옮기기", "머무르기")) return false;
+  for (const x of GUARDS) if (x.dirty()) x.discard();
+  return true;
+}
 let leaving = false;
+// 기록 칸 번호(history.state.wIdx): 화면을 못 옮기게 되돌릴 때 링크 이동이면 뒤로 한 칸, 뒤로·앞으로 가기면 온 만큼 반대로 — 기록이 꼬이지 않게(#163 확인 검수 N2)
+let cur = 0, reverting = false;
+const idxOf = (): number | undefined => (history.state as { wIdx?: number } | null)?.wIdx;
+const stamp = (i: number) => { history.replaceState({ ...(history.state ?? {}), wIdx: i }, ""); cur = i; };
 if (typeof window !== "undefined") {
+  if (idxOf() == null) stamp(0); else cur = idxOf()!;
   // Esc 는 브라우저에 맡기지 않고 여기서(closedby=none): 고친 것이 있으면 몇 번을 눌러도 묻는다. 커서가 창 밖(본문)에 있어도 맨 위 창이 받는다.
   //   한글 조합 중의 Esc 는 조합 취소로 두고 창은 그대로(isComposing)
   addEventListener("keydown", (e) => { const t = top(); if (e.key === "Escape" && t && !e.isComposing) { e.preventDefault(); e.stopPropagation(); t.cancel(); } }, true);
   // 화면(경로)을 옮기면 창을 닫는다(주소의 ? 뒤만 바뀌는 것은 같은 화면, 옆 창은 주소가 바뀌면 늘). 이 듣기는 화면(main.ts)보다 먼저 걸려 있다(모듈을 먼저 읽음).
-  //   닫힐 창 가운데 고친 것이 있으면(뒤로 가기·주소 이동·링크) 화면을 옮기지 않고 주소를 되돌린 뒤 묻는다 — [머무르기]면 창과 고친 글이 그대로,
-  //   [버리고 옮기기]면 창을 닫고 그 주소로 간다. 새로 고침·탭 닫기는 브라우저 기본 물음(ui.ts 의 beforeunload 가 dialogDirty 를 본다)
+  //   닫힐 창이나 화면 본문(guardLeave)에 고친 것이 있으면(뒤로 가기·주소 이동·링크) 화면을 옮기지 않고 기록을 되돌린 뒤 묻는다 — [머무르기]면 창과 고친 글이 그대로,
+  //   [버리고 옮기기]면 고친 것을 버리고 그 주소로 간다. 새로 고침·탭 닫기는 브라우저 기본 물음(ui.ts 의 beforeunload 가 leaveDirty 를 본다)
   addEventListener("hashchange", (e) => {
-    const old = hashOf(e.oldURL), now = location.hash;
-    const shut = closing(old, now);
-    if (!shut.some((x) => x.dirty())) { for (const x of shut.reverse()) x.close(); return; }
+    // 되돌린 이동: 화면은 그대로 다시 그린다(main.ts — 그새 다른 화면이 먼저 그려졌어도 원래 화면으로, N3)
+    if (reverting) { reverting = false; cur = idxOf() ?? cur; return; }
+    const old = hashOf(e.oldURL), now = location.hash, at = idxOf();
+    const shut = closing(old, now), gs = GUARDS.filter((g) => g.dirty() && g.leaves(old, now));
+    if (!shut.some((x) => x.dirty()) && !gs.length) { if (at == null) stamp(cur + 1); else cur = at; for (const x of shut.reverse()) x.close(); return; }
     e.stopImmediatePropagation();
-    history.replaceState(history.state, "", old || "#");
+    const r = at == null ? -1 : cur - at; // 되돌리는 걸음: 링크로 새로 쌓인 칸이면 뒤로 한 칸, 뒤로·앞으로 가기면 온 만큼 반대로
+    reverting = true;
+    history.go(r);
     if (leaving) return;
     leaving = true;
-    void ask("화면을 옮길까요?", "창에서 고친 내용이 저장되지 않았습니다. 옮기면 고친 내용이 없어집니다.", "버리고 옮기기", "머무르기").then((go) => {
+    void ask("화면을 옮길까요?", gs[0]?.msg ?? DLG_MSG, "버리고 옮기기", "머무르기").then((go) => {
       leaving = false;
       if (!go) return;
+      for (const g of gs) g.discard();
       for (const x of closing(old, now).reverse()) x.close();
-      location.replace(now); // 되돌려 둔 기록 한 칸을 그 주소로(기록이 한 칸 더 쌓이지 않게)
+      if (at == null) location.hash = now; else history.go(-r);
     });
   });
 }
