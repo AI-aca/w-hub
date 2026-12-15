@@ -1,4 +1,4 @@
-// 학생 한 명 › [기본 정보] 칸과 학생 등록(한 명) 칸.
+// 학생 한 명 › [학생 정보] 탭의 칸과 학생 등록(한 명) 칸.
 // 고치기는 자동 저장(docs/화면_기준.md 4-5): 칸을 고치고 벗어나면(change) 저장하고, 머리 오른쪽 끝 공용 저장 표시(saveState)에 저장 중… · 저장됨 · 저장 안 됨(눌러서 다시).
 // 서버가 답하기 전에는 '저장됨'이라 하지 않는다. 보내는 사이 또 고치면 앞 저장이 끝난 뒤 한 번 더 보낸다(같은 학생 저장은 한 번에 하나).
 // 동시 수정(studentSave 409 conflict, 5-3): 알림만 띄우지 않고 [최신 불러오기] / [내 내용 유지]를 고르게 한다 — 고른 것 말고는 덮어쓰지 않는다.
@@ -120,7 +120,7 @@ export function conflictBox(app: App): TemplateResult | typeof nothing {
     </div></div></div>`;
 }
 
-/** 기본 정보 칸(s = 고치는 학생, null = 새 학생 등록) */
+/** 학생 정보 칸(s = 고치는 학생, null = 새 학생 등록) */
 export function formBody(app: App, s: Student | null): TemplateResult {
   const f = S.form ?? {};
   const ro = !can(app, "students", "editor");

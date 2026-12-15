@@ -21,6 +21,8 @@
 .dg-rh{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3);border-bottom:3px solid var(--accent);padding-bottom:var(--sp-3);margin-bottom:var(--sp-4)}
 .dg-rhc{text-align:left;font-size:var(--fs-xxl);font-weight:700;letter-spacing:-0.5px;white-space:nowrap}
 .dg-logo{height:40px;width:auto;display:block}
+.dg-mark{height:40px;width:40px;border-radius:var(--r-m);background:var(--accent);color:var(--panel);display:grid;place-items:center;font-weight:700;font-size:var(--fs-xl);flex:none}
+.dg-mark::before{content:"W"}
 .dg-stu{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;margin:var(--sp-hair) 0 var(--sp-3)}
 .dg-stu h2{font-size:var(--fs-num);margin:0;padding:var(--sp-hair) var(--sp-4);border:3px solid var(--accent);border-radius:var(--r-l);background:var(--accent-soft);letter-spacing:-0.5px}
 .dg-meta{display:flex;gap:var(--sp-2);flex-wrap:wrap;margin:0}
@@ -131,6 +133,7 @@
   .dg-rh{flex-wrap:wrap}
   .dg-rhc{font-size:var(--fs-xl)}
   .dg-logo{height:32px}
+  .dg-mark{height:32px;width:32px}
   .dg-stu h2{font-size:var(--fs-xxl)}
 }
 /* 인쇄(원본 238~257): A4, 학부모용만 진단 결과표가 나온다. 교사용·관리자용(.dg.lock)은 안내 한 줄만 */
@@ -149,6 +152,7 @@
   .dg :is(.dg-adv,.dg-rt,.dg-ac,.dg-cell,.dg-gate,.dg-sum,.dg-hero,.dg-ar,.dg-lg,.dg-sub,.dg-pf){break-inside:avoid;page-break-inside:avoid}
   .dg :is(.dg-sec,.dg-sub){break-after:avoid;page-break-after:avoid}
   .dg .dg-logo{height:34px}
+  .dg .dg-mark{height:34px;width:34px}
   .dg .dg-rh{padding-bottom:8px;margin-bottom:12px}
   .dg .dg-stu{margin:0 0 8px}
   .dg .dg-stu h2{font-size:24px;padding:2px 16px}

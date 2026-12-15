@@ -124,10 +124,11 @@ test("선생님: 작업공간 A만 보이고, 담당 센터 학생만 등록", a
   await page.locator('textarea[name="memo"]').fill("물리 강함");
   await page.locator('input[name="school_name"]').focus();
   await expect(page.locator(".hsave")).toHaveText("저장됨");
-  await page.getByRole("tab", { name: "바뀐 내역" }).click();
-  await expect(page.locator(".tl")).toContainText("메모");
+  // 바뀐 내역은 '학생 정보' 탭 맨 아래 펼침(뼈대 확정 3절)
+  await page.locator("details.stu-hist > summary").click();
+  await expect(page.getByTestId("stu-history")).toContainText("메모");
   await shot(page, "07_학생_바뀐내역");
-  await page.getByRole("tab", { name: "기본 정보" }).click();
+  await page.locator("details.stu-hist > summary").click();
   await expect(page.locator('textarea[name="memo"]')).toHaveValue("물리 강함");
   await page.locator(".toast").first().waitFor({ state: "detached" });
   await shot(page, "08_학생_기본정보");

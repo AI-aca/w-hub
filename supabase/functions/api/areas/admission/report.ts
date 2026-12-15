@@ -32,10 +32,12 @@ export default [
       onlyWeizAdm(ws); // 400점 진단지·조언 = 작업공간 A만(외고는 foreign.ts 160점 근거 카드)
       const s = await admStudent(tx, ws, access!, d.student_id);
       if (d.engine !== "record") fail("옛 과학고 채점 결과는 아직 진단 결과표로 볼 수 없습니다.", 409, "engine");
+      // 센터 이름: 지난 센터(운영 중이 아님)의 학생도 결과표에 센터 이름이 나오게 서버가 준다(화면의 센터 목록은 운영 중인 센터만, #181 검수 5)
+      const [cn] = s.center_id ? await tx`select name from org.centers where id = ${s.center_id}` : [];
       await log(tx, me.email, "생기부 진단 결과표 보기", { student_id: d.student_id, diagnosis_id: d.id, mode }, ws, AREA);
       return {
         ok: true,
-        student: { id: s.id, name: s.name, name_no: s.name_no, center_id: s.center_id, school_name: s.school_name },
+        student: { id: s.id, name: s.name, name_no: s.name_no, center_id: s.center_id, center: (cn?.name as string | undefined) ?? "", school_name: s.school_name },
         diagnosis: { id: d.id, stage: d.stage as Stage, created_at: d.created_at, record_file_id: d.record_file_id, has_file: !!d.has_file, has_advice: !!d.advice_json },
         report: reportOf(d.scores_json, d.advice_json, mode),
       };

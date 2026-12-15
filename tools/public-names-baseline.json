@@ -465,12 +465,6 @@
     },
     "tools/status-board.mjs": {
       "기관2": 1
-    },
-    "web/src/areas/admission/logo.ts": {
-      "센터1": 1,
-      "센터2": 1,
-      "센터5": 1,
-      "센터6": 1
     }
   }
 }

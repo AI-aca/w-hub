@@ -27,7 +27,8 @@ const kindOf = (a) => READS.has(a) ? "읽기" : WRITES.has(a) ? "저장" : "모�
 // admission essaystate admEssayAiJob · iqstate admIqAiJob · report admJobGet. 실패 시험에서 이것만 실패한 경우는 따로 센다.
 const POLL = new Set(["mockRev", "naesinRev", "naesinPing", "admEssayAiJob", "admIqAiJob", "admJobGet"]);
 // 주기 확인이 저장 두 번 시험 동안 두 번 나가는 것이 정상인 까닭(동작마다, 코드에서 확인). race_map 은 이 가운데 다섯을 '저장'으로 본다(서버에서 쓰기를 함).
-//   그래서 두 번 눌림 흠에서 빼지 않고 흠으로 세되, 잰 값 칸에 이 까닭을 붙여 사람이 가린다(#167 검수 8).
+//   누른 것과 상관없이 몇 초마다 나가므로 '두 번 눌림'에서 빼고 '주기 확인 두 번'으로 따로 적는다(흠 수에 넣지 않음 — 3abb43b 다시 돌리기에서 두 번 눌림 12 가 모두 mockRev 였다).
+//   (#167 검수 8 때는 흠으로 세고 까닭만 붙였다.)
 const POLL_WHY = {
   mockRev: "성적 입력 화면이 5초마다 변경 번호 확인 + 함께 보는 중 신호(scores/state.ts)",
   naesinRev: "내신 입력 화면이 5초마다 변경 번호 확인(scores/naesin/state.ts)",
@@ -79,8 +80,10 @@ for (const c of clicks) {
   }
   // 4. 두 번 눌림: 응답 전에 한 번 더 눌렀을 때 같은 요청이 두 번
   // 저장(race_map '저장')·모르는 동작이 두 번 = 흠. race_map '읽기'만 두 번 = 따로(헛된 요청)
-  const wDup = (c.dup ?? []).filter((d) => kindOf(d.split("×")[0]) !== "읽기"), rDup = (c.dup ?? []).filter((d) => kindOf(d.split("×")[0]) === "읽기");
-  if (c.dbl && wDup.length) add("두 번 눌림", c, wDup.map(withWhy).join(", "));
+  const isPoll = (d) => POLL.has(d.split("×")[0]);
+  const wDup = (c.dup ?? []).filter((d) => !isPoll(d) && kindOf(d.split("×")[0]) !== "읽기"), rDup = (c.dup ?? []).filter((d) => !isPoll(d) && kindOf(d.split("×")[0]) === "읽기"), pDup = (c.dup ?? []).filter(isPoll);
+  if (c.dbl && wDup.length) add("두 번 눌림", c, wDup.join(", "));
+  if (c.dbl && pDup.length) add("주기 확인 두 번", c, pDup.map(withWhy).join(", "));
   if (c.dbl && rDup.length) add("두 번 누르면 읽기 두 번", c, rDup.join(", "));
   // 같은 요청 되풀이(한 번 눌렀는데)
   if (!c.dbl && !c.fail && c.dup?.length) add("같은 요청 되풀이", c, c.dup.join(", "));
@@ -103,13 +106,14 @@ for (const s of R.save ?? []) {
   if (!sw.length) {
     saveN.none++;
     const why = acts.length ? `저장 요청 없음(나간 것은 주기 확인·읽기뿐: ${[...new Set(acts)].join(", ")})` : "요청 없음";
-    add("판단 못 함", c, `저장 두 번: ${why}${s.confirm ? `(확인 창 [${s.confirm}]까지 두 번 눌렀으나 저장이 안 나감)` : dlg ? "(확인 창이 먼저 뜸)" : acts.length ? "" : "(빈 칸·막힘 등)"}`); continue;
+    add("판단 못 함", c, `저장 두 번${s.edited !== undefined ? (s.edited ? `(${s.edited} 칸 고침)` : "(고칠 칸 없음)") : ""}: ${why}${s.confirm ? `(확인 창 [${s.confirm}]까지 두 번 눌렀으나 저장이 안 나감)` : dlg ? "(확인 창이 먼저 뜸)" : acts.length ? "" : "(빈 칸·막힘 등)"}`); continue;
   }
   saveN.judged++;
-  // 주기 확인도 빼지 않는다(#167 검수 8) — 까닭을 붙여 적는다. 확인 창을 거쳤으면 그 창의 단추 이름을 적는다
-  const dups = s.dup ?? [];
-  const wd = dups.filter((d) => kindOf(d.split("×")[0]) !== "읽기"), rd = dups.filter((d) => kindOf(d.split("×")[0]) === "읽기");
-  if (wd.length) add("두 번 눌림", c, wd.map(withWhy).join(", ") + (s.confirm ? ` — 확인 창 [${s.confirm}]을 두 번 누름` : ""));
+  // 주기 확인은 '주기 확인 두 번'으로 따로(흠 수에 넣지 않음). 확인 창을 거쳤으면 그 창의 단추 이름을 적는다. 고친 칸 종류도 적는다(editOne)
+  const dups = s.dup ?? [], poll = (d) => POLL.has(d.split("×")[0]);
+  const wd = dups.filter((d) => !poll(d) && kindOf(d.split("×")[0]) !== "읽기"), rd = dups.filter((d) => !poll(d) && kindOf(d.split("×")[0]) === "읽기"), pd = dups.filter(poll);
+  if (wd.length) add("두 번 눌림", c, wd.join(", ") + (s.confirm ? ` — 확인 창 [${s.confirm}]을 두 번 누름` : "") + (s.edited ? ` (${s.edited} 칸 하나 고친 뒤)` : ""));
+  if (pd.length) add("주기 확인 두 번", c, pd.map(withWhy).join(", "));
   if (rd.length) add("두 번 누르면 읽기 두 번", c, rd.join(", "));
 }
 // 목록(race_map.json)에 없는 서버 동작: 쓰기인지 알 수 없어 점검이 실패로 끝난다
@@ -120,6 +124,8 @@ for (const r of R.race ?? []) if (!r.ok && !r.skip) {
   const c = { ws: r.ws, from: r.key, kind: r.what, label: "", ds: r.ds, role: r.role, fromTitle: "" };
   add("늦은 응답이 덮음", c, (r.urlOk ? "주소는 나중 것인데 화면 내용이 나중 것만 연 화면과 다름" : "주소가 앞 것으로 돌아감") + (r.want !== undefined ? ` (조건 기대 ${r.want || "-"} · 실제 ${r.got || "-"}${r.wantH1 !== r.gotH1 ? ` · 제목 기대 ${r.wantH1} · 실제 ${r.gotH1}` : ""})` : "") + (r.diff ? ` — ${r.diff}` : ""));
 }
+// 왼쪽 줄이 보이는데 모두 href="#"(갈 곳 없음): 도구가 닿지 못한 것이 아니라 화면 흠(spec 이 hard 아님 + dead 로 적음)
+for (const u of R.unreachable ?? []) if (u.dead) add("갈 곳 없는 왼쪽 줄", { ws: u.ws, from: u.what.replace(/^메뉴 | 의 왼쪽 목록$/g, ""), kind: "왼쪽 목록", label: "", ds: u.ds, role: u.role, fromTitle: "" }, u.why);
 for (const b of R.back ?? []) if (!b.ok) add("뒤로 가기 다름", { ws: b.ws, from: b.from, kind: "뒤로 가기", label: "", ds: b.ds, role: b.role, fromTitle: "" }, `기대 ${b.expect} · 실제 ${b.got}`);
 for (const r of R.reload ?? []) if (!r.same) add("새로 고침 다름", { ws: r.ws, from: r.key, kind: "새로 고침", label: "", ds: r.ds, role: r.role, fromTitle: "" }, `제목 '${r.before.t}' → '${r.after.t}' · 주소 ${r.before.h} → ${r.after.h}`);
 
@@ -131,7 +137,7 @@ const all = [...D.values()];
 const n = (t) => all.filter((d) => d.type === t).length;
 const MAIN = ["무반응", "불러오는 표시 없음", "실패 때 안내 없음", "두 번 눌림", "콘솔 오류"];
 const total = MAIN.reduce((a, t) => a + n(t), 0) + slow.length;
-const OTHER = ["다시 시도 없음", "배경 확인 실패 안내 없음", "두 번 누르면 읽기 두 번", "같은 요청 되풀이", "늦은 응답이 덮음", "새로 고침 다름", "뒤로 가기 다름", "끝나지 않음"];
+const OTHER = ["갈 곳 없는 왼쪽 줄", "다시 시도 없음", "배경 확인 실패 안내 없음", "두 번 누르면 읽기 두 번", "같은 요청 되풀이", "늦은 응답이 덮음", "새로 고침 다름", "뒤로 가기 다름", "끝나지 않음"];
 const other = OTHER.reduce((a, t) => a + n(t), 0);
 const sk = R.skipped ?? {};
 // 닿지 못함(hard): 그 역할에 있어야 할 메뉴·왼쪽 줄이 다시 열어도 보이지 않음 — 그 뒤 화면이 통째로 안 재어지므로 점검 실패(끝 코드 4)
@@ -158,14 +164,15 @@ L.push("");
 L.push(`- 범위: 위 띠 메뉴 · 왼쪽 목록 · 화면 안 탭(8개까지) · 목록 첫 줄 · 첫 줄 단추(6개까지, 지우기·보내기 같은 단추 뺌) · 옆 건 명단 한 줄. 사이트의 모든 단추가 아니다 — 건너뛴 수는 '닿지 못한 것'.`);
 L.push(`- 쓰기·읽기 가름: tests/server/race_map.json(읽기 ${READS.size} · 저장 ${WRITES.size}). 저장 두 번 시험 ${saveN.all}곳 — 판단함 ${saveN.judged} · 요청 없음(판단 못 함) ${saveN.none} · 확인 창이 뜸 ${saveN.dialog}`);
 L.push(`- 기준 커밋: \`${R.head || "?"}\` · 시작 ${R.started} · 자료 ${(R.sets ?? []).join(" / ")} · 깊이 재기 자료 ${R.deep} (관리 역할)`);
-L.push(`- 그 밖에 본 것: 다시 시도 없음 ${n("다시 시도 없음")} · 배경 확인 실패 안내 없음 ${n("배경 확인 실패 안내 없음")} · 두 번 누르면 읽기 두 번 ${n("두 번 누르면 읽기 두 번")} · 같은 요청 되풀이 ${n("같은 요청 되풀이")} · 늦은 응답이 덮음 ${n("늦은 응답이 덮음")}(시험 ${(R.race ?? []).length}) · 새로 고침 다름 ${n("새로 고침 다름")}(시험 ${(R.reload ?? []).length}) · 뒤로 가기 다름 ${n("뒤로 가기 다름")}(시험 ${(R.back ?? []).length}) · 끝나지 않음 ${n("끝나지 않음")}`);
+L.push(`- 그 밖에 본 것: 갈 곳 없는 왼쪽 줄 ${n("갈 곳 없는 왼쪽 줄")} · 다시 시도 없음 ${n("다시 시도 없음")} · 배경 확인 실패 안내 없음 ${n("배경 확인 실패 안내 없음")} · 두 번 누르면 읽기 두 번 ${n("두 번 누르면 읽기 두 번")} · 같은 요청 되풀이 ${n("같은 요청 되풀이")} · 늦은 응답이 덮음 ${n("늦은 응답이 덮음")}(시험 ${(R.race ?? []).length}) · 새로 고침 다름 ${n("새로 고침 다름")}(시험 ${(R.reload ?? []).length}) · 뒤로 가기 다름 ${n("뒤로 가기 다름")}(시험 ${(R.back ?? []).length}) · 끝나지 않음 ${n("끝나지 않음")}`);
+L.push(`- 흠으로 세지 않은 것: 주기 확인 두 번 ${n("주기 확인 두 번")}(누른 것과 상관없이 몇 초마다 나가는 확인 — ${[...POLL].join(", ")})`);
 L.push(`- 한 번 누른 것(늦춤 없음) 기준 첫 변화: 가운데 ${median(base.map((c) => c.first).filter((x) => x !== null))}ms · 가장 늦은 것 ${Math.max(0, ...base.map((c) => c.first ?? 0))}ms · 다 뜰 때까지 가운데 ${median(base.map((c) => c.settle).filter((x) => x >= 0))}ms`);
 L.push("");
 L.push("## 흠 표");
 L.push("");
 L.push("| 메뉴 › 화면 › 누른 것 | 흠 종류 | 잰 값 | 파일:줄 | 고침 자리 | 자료/역할 |");
 L.push("|---|---|---|---|---|---|");
-const ORDER = [...MAIN, "판단 못 함", "다시 시도 없음", "배경 확인 실패 안내 없음", "두 번 누르면 읽기 두 번", "같은 요청 되풀이", "늦은 응답이 덮음", "새로 고침 다름", "뒤로 가기 다름", "끝나지 않음"];
+const ORDER = [...MAIN, "판단 못 함", "갈 곳 없는 왼쪽 줄", "다시 시도 없음", "배경 확인 실패 안내 없음", "두 번 누르면 읽기 두 번", "같은 요청 되풀이", "늦은 응답이 덮음", "새로 고침 다름", "뒤로 가기 다름", "끝나지 않음", "주기 확인 두 번"];
 for (const d of all.sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type) || a.at.localeCompare(b.at, "ko"))) {
   const vals = [...new Set(d.vals)];
   L.push(`| ${esc(d.at)} | ${d.type} | ${esc(vals.slice(0, 3).join(" / "))}${vals.length > 3 ? ` 외 ${vals.length - 3}` : ""}${d.shots.size ? ` (사진 ${[...d.shots][0]}.png)` : ""} | ${esc(d.where)} | ${esc(d.fix)}${d.note ? ` — ${esc(d.note)}` : ""} | ${[...d.who].join(", ")} |`);
@@ -201,7 +208,7 @@ for (const u of hard) L.push(`- **닿지 못함 ${u.ds}/${u.ws}/${u.role}: ${u.w
 if (unknown.length) L.push(`- **목록(tests/server/race_map.json)에 없는 서버 동작 ${unknown.length}개: ${unknown.join(", ")}** — 쓰기인지 알 수 없어 다시 부르지 않았고 두 번 눌림은 흠으로 셌다. 목록을 고친 뒤 다시 돌린다(이 표는 실패).`);
 if (sk.screens !== undefined) L.push(`- 건너뜀(범위 밖, 화면 ${sk.screens}개에서 센 것): 지우기·보내기 같은 첫 줄 단추 ${sk.deny}개${(sk.denyLabels ?? []).length ? `(${sk.denyLabels.slice(0, 12).join(" · ")}${sk.denyLabels.length > 12 ? " 등" : ""})` : ""} · 첫 줄 단추 6개 넘는 것 ${sk.overBtn}개 · 첫 줄 밖의 줄 ${sk.rows}개 · 탭 8개 넘는 것 ${sk.overTab}개`);
 else L.push("- 건너뛴 수는 이 결과 파일에 없다(도구 고치기 전 결과).");
-for (const u of (R.unreachable ?? []).filter((x) => !x.hard)) L.push(`- ${u.ds}/${u.ws}/${u.role}: ${u.what} — ${u.why}`);
+for (const u of (R.unreachable ?? []).filter((x) => !x.hard && !x.dead)) L.push(`- ${u.ds}/${u.ws}/${u.role}: ${u.what} — ${u.why}`);
 for (const x of new Set(R.notes ?? [])) L.push(`- ${x}`);
 writeFileSync(outPath, L.join("\n") + "\n");
 // 이번 값을 기록에 더한다(같은 실행의 표를 다시 만들 때는 더하지 않음 — 시작 시각으로 가림)
