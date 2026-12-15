@@ -15,6 +15,13 @@ const bad = (r: { status: number; json: J }, status: number, m = "") => { refuse
 const S: J = {};
 const C = (regular: number, special: number, separate: number) => ({ regular, special, separate, total: regular + special + separate });
 const count = async () => (await sql`select count(*)::int as n from daily.entries`)[0].n as number;
+/** 달 보기에서 화면에 보이는 숫자·표(보고·날마다·줄과 비용의 보이는 칸·구분별 수) — 마감한 달이 그대로인지 견줌 */
+const monthTable = async (day: string) => {
+  const m = ok200(await W("vw", "dailyMonth", { day }));
+  return { report: m.report, days: m.days, counts: m.group_counts, closed: m.closed,
+    rows: m.rows.map((e: J) => [e.day, e.type, e.course, e.student_name, e.school_name, e.grade, e.class_name, e.amount, e.memo]),
+    exps: m.expenses.map((x: J) => [x.day, x.method, x.amount, x.note]) };
+};
 
 /** DB 의 모든 자료로 계산기를 따로 만들어 서버 보고와 견줌 */
 async function calcAll(ws = WS): Promise<DailyCalc> {
@@ -154,13 +161,21 @@ Deno.test({ name: "달 마감: 입력자·관리자 모두 그 달 쓰기 거절
     ["ed", "dailyExpenseDelete", { id: S.x1.id, ver: S.x1.ver }],
     ["ad", "dailyBaselineSave", { day: "2025-03-20", regular: 1, special: 1, separate: 1 }],
     ["ed", "dailyPreConvert", { id: pre.id, ver: pre.ver, day: "2025-03-06" }],
-    ["ed", "dailyPreClose", { id: pre.id, ver: pre.ver }],
   ];
   const n0 = await count();
+  const M0 = await monthTable("2025-03-10");
   for (const [who, a, b] of tries) deepStrictEqual(bad(await W(who, a, b), 409, `${who} ${a}`).code, "month_closed", `${who} ${a}`);
   deepStrictEqual(await count(), n0);
+  // 가등록 '오지 않음'·되돌리기는 마감한 달이어도 됨 — 학생수·표를 바꾸지 않는 표시(12-15 확인 검수 중간 1). 마감한 3월의 숫자·표는 그대로
+  const pc = ok200(await W("ed", "dailyPreClose", { id: pre.id, ver: pre.ver }), "마감한 달 가등록 오지 않음").row;
+  ok(pc.pre_closed && !(await dayView("2025-03-10", "ed")).pending.rows.some((x: J) => x.id === pre.id), "등록 대기에서 빠짐");
+  deepStrictEqual(await monthTable("2025-03-10"), M0, "오지 않음 뒤 3월 숫자·표 그대로");
+  const pr = ok200(await W("ed", "dailyPreReopen", { id: pre.id, ver: pc.ver }), "마감한 달 가등록 되돌리기").row;
+  ok(!pr.pre_closed);
+  deepStrictEqual(await monthTable("2025-03-10"), M0, "되돌리기 뒤 3월 숫자·표 그대로");
+  ok((await dayView("2025-03-10", "ed")).can.pre, "마감한 달을 보는 중에도 '오지 않음'은 켜짐(can.pre)");
   // 가등록은 3월, 등록한 날은 4월(열린 달) → 됨: 새 줄이 들어갈 날의 달만 본다
-  ok200(await W("ed", "dailyPreConvert", { id: pre.id, ver: pre.ver, day: "2025-04-03" }));
+  ok200(await W("ed", "dailyPreConvert", { id: pre.id, ver: pr.ver, day: "2025-04-03" }));
   bad(await W("ad", "dailyMonthClose", { month: "2025-03" }), 409, "이미 마감");
   bad(await W("ad", "dailyMonthClose", { month: addDays(todayKst(), 40).slice(0, 7) }), 400, "아직 오지 않은 달");
   ok(ok200(await W("ad", "dailySettingsGet")).closed.some((c: J) => c.month === "2025-03-01"));
@@ -168,9 +183,135 @@ Deno.test({ name: "달 마감: 입력자·관리자 모두 그 달 쓰기 거절
   bad(await W("ad", "dailyMonthOpen", { month: "2025-03" }), 409, "마감하지 않은 달");
   ok200(await W("ed", "dailyEntrySave", { day: "2025-03-10", values: row("new", "regular", "가상학생13") }));
   ok200(await W("ed", "dailyEntryRestore", { id: delD.id, ver: delD.ver }));
-  ok(!(await dayView("2025-03-10", "ed")).closed);
+  const o = await dayView("2025-03-10", "ed");
+  ok(!o.closed && o.reopened, "마감을 푼 달 — 일별 reopened");
+  ok(ok200(await W("vw", "dailyMonth", { day: "2025-03-10" })).reopened, "월별 reopened");
+  ok(!(await dayView("2025-02-10", "ed")).reopened, "마감한 적 없는 달은 reopened 아님");
+  // 작업공간에서 풀어 둔 달 모두는 어느 날·주·달을 보든 같이 옴(#147 두 번째 확인 검수 낮음 1)
+  deepStrictEqual((await dayView("2025-02-10", "ed")).reopened_months, ["2025-03-01"], "다른 달 일별에도");
+  deepStrictEqual(ok200(await W("vw", "dailyWeek", { day: "2025-01-15" })).reopened_months, ["2025-03-01"], "주별에도");
+  deepStrictEqual(ok200(await W("vw", "dailyMonth", { day: "2025-05-10" })).reopened_months, ["2025-03-01"], "다른 달 월별에도");
   const lg = ok200(await W("vw", "dailyLog", { month: "2025-03" })).rows;
   ok(lg.some((x: J) => x.target === "close" && x.kind === "close") && lg.some((x: J) => x.target === "close" && x.kind === "open"));
+}});
+
+Deno.test({ name: "뒤 달 마감(PR #147 검수 중간 1 · 12-15 확인 검수 중간 1): 앞 날짜의 학생수를 바꾸는 쓰기만 409 later_closed, 숫자를 바꾸지 않는 쓰기는 됨 — 마감한 달 숫자·표 그대로 → 풀기 → 앞 달 고침 → 다시 마감", ...opts, fn: async () => {
+  const apr = async () => ok200(await W("vw", "dailyMonth", { day: "2025-04-10" })).report;
+  const Abase = await apr();
+  // 3월에 학생수에 드는 줄 하나·진단 줄 하나·가등록 줄 하나(4월을 마감하기 전에)
+  const inRow = await add("ed", "2025-03-21", row("new", "regular", "가상학생42"));
+  const dgRow = await add("ed", "2025-03-21", row("diag", null, "가상학생43"));
+  const pqRow = await add("ed", "2025-03-21", row("pre", "special", "가상학생44"));
+  const A0 = await apr();
+  ok200(await W("ad", "dailyMonthClose", { month: "2025-04" }));
+  const T0 = await monthTable("2025-04-10");
+  const msg = "2025년 4월이 마감돼 있어 그 앞 날짜의 학생수는 바꿀 수 없습니다(신규·재등록·퇴원·휴원 줄과 기준값). 2025년 4월 마감을 먼저 푸세요(관리).";
+  const d = await dayView("2025-03-20", "ed");
+  ok(!d.closed && d.can.edit && d.can.pre, "3월은 마감이 아니라 고칠 수 있음(학생수를 바꾸는 것만 막힘)");
+  deepStrictEqual(d.later_closed, ["2025-04-01"]);
+  deepStrictEqual(ok200(await W("vw", "dailyMonth", { day: "2025-03-20" })).later_closed, ["2025-04-01"]);
+  deepStrictEqual(ok200(await W("vw", "dailyMonth", { day: "2025-05-20" })).later_closed, [], "뒤 달은 막지 않음");
+  const st = ok200(await W("ad", "dailySettingsGet"));
+  const first = st.baselines.find((b: J) => b.first);
+  ok(first.day < "2025-04-01");
+  const mayRow = await add("ed", "2025-05-02", row("new", "regular", "가상학생40")); // 뒤 달(열림)은 됨
+  // 학생수를 바꾸는 쓰기 — 모두 막힘
+  const tries: [string, string, J][] = [
+    ["ed", "dailyEntrySave", { day: "2025-03-20", values: row("new", "regular", "가상학생41") }],
+    ["ad", "dailyEntrySave", { day: "2025-03-20", values: row("quit", "regular", "가상학생41") }],
+    ["ed", "dailyEntrySave", { id: inRow.id, ver: inRow.ver, values: { type: "quit" } }],
+    ["ed", "dailyEntrySave", { id: inRow.id, ver: inRow.ver, values: { course: "special" } }],
+    ["ed", "dailyEntrySave", { id: inRow.id, ver: inRow.ver, values: { type: "diag", amount: 20000 } }],
+    ["ed", "dailyEntrySave", { id: inRow.id, ver: inRow.ver, values: { day: "2025-05-03" } }],
+    ["ed", "dailyEntrySave", { id: dgRow.id, ver: dgRow.ver, values: { type: "new", course: "regular", amount: 1000 } }],
+    ["ed", "dailyEntrySave", { id: mayRow.id, ver: mayRow.ver, values: { day: "2025-03-28" } }],
+    ["ed", "dailyEntryDelete", { id: inRow.id, ver: inRow.ver }],
+    ["ed", "dailyEntryPaste", { day: "2025-03-20", rows: [row("diag", null, "가상학생41"), row("new", "regular", "가상학생41")] }],
+    ["ed", "dailyPreConvert", { id: pqRow.id, ver: pqRow.ver, day: "2025-03-22" }],
+    ["ad", "dailyBaselineSave", { id: first.id, ver: first.ver, day: first.day, regular: first.regular + 30, special: first.special, separate: first.separate, memo: first.memo }],
+    ["ad", "dailyBaselineSave", { day: "2025-03-20", regular: 1, special: 1, separate: 1 }],
+  ];
+  const n0 = await count();
+  for (const [who, a, b] of tries) {
+    const j = bad(await W(who, a, b), 409, `${who} ${a}`);
+    deepStrictEqual([j.code, j.error], ["later_closed", msg], `${who} ${a}`);
+  }
+  deepStrictEqual(await count(), n0);
+  deepStrictEqual(await monthTable("2025-04-10"), T0, "막힌 쓰기 뒤 마감한 4월 숫자·표 그대로");
+  // 학생수를 바꾸지 않는 쓰기 — 됨(비용·진단·가등록·학생 칸·금액·기록·같은 쪽 구분·같은 달 안 날짜 옮김·기준값 까닭·오지 않음)
+  let r = inRow;
+  for (const v of [{ memo: "가상 기록" }, { amount: 310000 }, { student_name: "가상학생42b", school_name: "가상고", grade: 3, class_name: "가상반B" }, { type: "re" }, { day: "2025-03-22" }]) {
+    r = ok200(await W("ed", "dailyEntrySave", { id: r.id, ver: r.ver, values: v }), `학생수 그대로 ${JSON.stringify(v)}`).row;
+  }
+  const dg2 = ok200(await W("ed", "dailyEntrySave", { id: dgRow.id, ver: dgRow.ver, values: { amount: 0, memo: "무료 진단" } })).row;
+  const dg3 = ok200(await W("ed", "dailyEntrySave", { id: dg2.id, ver: dg2.ver, values: { type: "pre", course: "regular" } }), "진단 → 가등록(둘 다 학생수 밖)").row;
+  const nd = await add("ed", "2025-03-20", row("diag", null, "가상학생45"));
+  const np = await add("ed", "2025-03-20", row("pre", "regular", "가상학생46"));
+  const pasted = ok200(await W("ed", "dailyEntryPaste", { day: "2025-03-20", rows: [row("diag", null, "가상학생47"), row("pre", "special", "가상학생48")] }));
+  deepStrictEqual(pasted.added, 2);
+  const x = ok200(await W("ed", "dailyExpenseSave", { day: "2025-03-20", values: { method: "법인카드", amount: 1000 } })).row;
+  const x2 = ok200(await W("ed", "dailyExpenseSave", { id: x.id, ver: x.ver, values: { amount: 2000 } })).row;
+  const xd = ok200(await W("ed", "dailyExpenseDelete", { id: x2.id, ver: x2.ver })).row;
+  ok200(await W("ed", "dailyExpenseRestore", { id: xd.id, ver: xd.ver }));
+  const pc = ok200(await W("ed", "dailyPreClose", { id: pqRow.id, ver: pqRow.ver })).row;
+  const pr = ok200(await W("ed", "dailyPreReopen", { id: pqRow.id, ver: pc.ver })).row;
+  const ndd = ok200(await W("ed", "dailyEntryDelete", { id: nd.id, ver: nd.ver })).row;
+  ok200(await W("ed", "dailyEntryRestore", { id: ndd.id, ver: ndd.ver }), "진단 줄 되살리기");
+  const fm = ok200(await W("ad", "dailyBaselineSave", { id: first.id, ver: first.ver, day: first.day, regular: first.regular, special: first.special, separate: first.separate, memo: "가상 까닭" }), "기준값 까닭만")
+    .baselines.find((b: J) => b.first);
+  deepStrictEqual(await apr(), A0, "마감한 4월 숫자 그대로");
+  deepStrictEqual(await monthTable("2025-04-10"), T0, "마감한 4월 표 그대로");
+  // 둘 이상이면 모두 적음 · 날짜 옮김은 두 날 사이에 마감한 달이 있을 때만
+  ok200(await W("ad", "dailyMonthClose", { month: "2025-05" }));
+  deepStrictEqual(bad(await W("ed", "dailyEntrySave", { day: "2025-03-20", values: row("new", "regular", "가상학생41") }), 409).error,
+    "2025년 4월·2025년 5월이 마감돼 있어 그 앞 날짜의 학생수는 바꿀 수 없습니다(신규·재등록·퇴원·휴원 줄과 기준값). 2025년 4월·2025년 5월 마감을 먼저 푸세요(관리).");
+  ok200(await W("ad", "dailyMonthOpen", { month: "2025-05" }));
+  // 풀기 → 앞 달(시작 기준값) 고침 → 4월 숫자가 그만큼 바뀜 → 다시 마감하면 그대로
+  ok200(await W("ad", "dailyMonthOpen", { month: "2025-04" }));
+  const f1 = ok200(await W("ad", "dailyBaselineSave", { id: fm.id, ver: fm.ver, day: fm.day, regular: first.regular + 30, special: fm.special, separate: fm.separate, memo: first.memo }))
+    .baselines.find((b: J) => b.first);
+  ok200(await W("ad", "dailyMonthClose", { month: "2025-04" }));
+  const A1 = await apr();
+  deepStrictEqual([A1.prev.regular, A1.cur.regular, A1.cur.special], [A0.prev.regular + 30, A0.cur.regular + 30, A0.cur.special]);
+  bad(await W("ad", "dailyBaselineSave", { id: f1.id, ver: f1.ver, day: f1.day, regular: first.regular, special: f1.special, separate: f1.separate, memo: f1.memo }), 409);
+  deepStrictEqual(await apr(), A1);
+  // 되돌려 두기(뒤 시험이 4월·시작 기준값·3월 줄에 기댐)
+  ok200(await W("ad", "dailyMonthOpen", { month: "2025-04" }));
+  ok200(await W("ad", "dailyBaselineSave", { id: f1.id, ver: f1.ver, day: f1.day, regular: first.regular, special: f1.special, separate: f1.separate, memo: f1.memo }));
+  ok200(await W("ed", "dailyEntryDelete", { id: mayRow.id, ver: mayRow.ver }));
+  const left = (await dayView("2025-03-20")).rows.concat((await dayView("2025-03-21")).rows, (await dayView("2025-03-22")).rows)
+    .filter((e: J) => [r.id, dg3.id, nd.id, np.id, pr.id, ...pasted.ids].includes(e.id));
+  for (const e of left) ok200(await W("ed", "dailyEntryDelete", { id: e.id, ver: e.ver }));
+  const xs = (await dayView("2025-03-20")).expenses;
+  for (const e of xs.filter((e: J) => e.id === x.id)) ok200(await W("ed", "dailyExpenseDelete", { id: e.id, ver: e.ver }));
+  deepStrictEqual((await apr()).cur, Abase.cur);
+}});
+
+Deno.test({ name: "줄 날짜 옮기기가 기준값을 건너면(#147 두 번째 확인 검수 중간 1): 뒤에 마감한 달이 있으면 409 — 마감한 달 숫자·표 그대로 · 건너지 않으면 같은 달 안 옮김은 됨", ...opts, fn: async () => {
+  // 화면에는 줄 날짜 칸이 없지만 서버가 막는다(입력 권한이 서버를 직접 불러도). 7월 = 검수 예의 2월, 8월 = 마감한 3월
+  const a = await add("ed", "2025-07-10", row("new", "regular", "가상학생60"));
+  const b = await add("ed", "2025-07-25", row("new", "regular", "가상학생61"));
+  const c = await add("ed", "2025-06-10", row("new", "regular", "가상학생62"));
+  const cur = (await dayView("2025-07-20")).report.cur;
+  const base = ok200(await W("ad", "dailyBaselineSave", { day: "2025-07-20", regular: cur.regular, special: cur.special, separate: cur.separate, memo: "가상 보정" }));
+  ok200(await W("ad", "dailyMonthClose", { month: "2025-08" }));
+  const T0 = await monthTable("2025-08-10");
+  const msg = "2025년 8월이 마감돼 있어 그 앞 날짜의 학생수는 바꿀 수 없습니다(신규·재등록·퇴원·휴원 줄과 기준값). 2025년 8월 마감을 먼저 푸세요(관리).";
+  for (const [r, day] of [[a, "2025-07-25"], [b, "2025-07-05"], [c, "2025-07-25"]] as const) {
+    const j = bad(await W("ed", "dailyEntrySave", { id: r.id, ver: r.ver, values: { day } }), 409, `${r.day} → ${day}`);
+    deepStrictEqual([j.code, j.error], ["later_closed", msg], `${r.day} → ${day}`);
+  }
+  deepStrictEqual(await monthTable("2025-08-10"), T0, "마감한 8월 숫자·표 그대로");
+  // 기준값을 건너지 않는 옮김(같은 달 안, 기준값 앞끼리 · 기준값 날로 옮김 — 옮긴 줄이 기준값에 묻혀 뒤는 그대로) — 됨, 8월 그대로
+  const a1 = ok200(await W("ed", "dailyEntrySave", { id: a.id, ver: a.ver, values: { day: "2025-07-20" } }), "기준값 날로").row;
+  const a2 = ok200(await W("ed", "dailyEntrySave", { id: a1.id, ver: a1.ver, values: { day: "2025-07-15" } }), "기준값 날에서 앞으로(기준값 앞끼리와 같음)").row;
+  const b2 = ok200(await W("ed", "dailyEntrySave", { id: b.id, ver: b.ver, values: { day: "2025-07-28" } }), "기준값 뒤끼리").row;
+  deepStrictEqual(await monthTable("2025-08-10"), T0, "건너지 않는 옮김 뒤 8월 그대로");
+  // 되돌려 두기
+  ok200(await W("ad", "dailyMonthOpen", { month: "2025-08" }));
+  const bs = base.baselines.find((x: J) => x.day === "2025-07-20");
+  ok200(await W("ad", "dailyBaselineDelete", { id: bs.id, ver: bs.ver }));
+  for (const r of [a2, b2, c]) ok200(await W("ed", "dailyEntryDelete", { id: r.id, ver: r.ver }));
 }});
 
 Deno.test({ name: "가등록: 등록으로 바꾸기(내용 옮김·이음) → 등록 줄 지우기(다시 대기) → 다시 바꾸기 · 두 번 바꾸기 409 · 오지 않음·되돌리기", ...opts, fn: async () => {
@@ -313,6 +454,9 @@ Deno.test({ name: "기준값: 보정한 날 앞뒤 숫자 · 시작 기준값 �
   const corr = s.baselines.find((b: J) => b.day === "2025-04-15");
   ok200(await W("ad", "dailyBaselineDelete", { id: corr.id, ver: corr.ver }));
   deepStrictEqual((await dayView("2025-04-15")).report.baselineDays, []);
+  const sl = ok200(await W("vw", "dailyLog", { setup: true })).rows; // 설정 화면의 바뀐 내역: 기준값·달 마감·설정만, 기준값은 날짜가 이름
+  ok(sl.length && sl.every((l: J) => ["기준값", "달 마감", "설정"].includes(l.target_ko)), "설정 바뀐 내역만");
+  ok(sl.some((l: J) => l.target_ko === "기준값" && l.kind_ko === "지움" && l.label === "2025-04-15"), "지운 보정 줄");
   bad(await W("ad", "dailyBaselineSave", { day: "2025-04-15", regular: -1, special: 1, separate: 1 }), 400, "음수");
   bad(await W("ad", "dailyBaselineSave", { day: addDays(todayKst(), 1), regular: 1, special: 1, separate: 1 }), 400, "앞날");
   const st = ok200(await W("ad", "dailySettingsSave", { ver: 0, diag_fee: 25000, expense_methods: ["법인카드", "가상현금"] }));

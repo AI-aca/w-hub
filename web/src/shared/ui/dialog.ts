@@ -49,12 +49,23 @@ export function raiseToasts(): void {
   const t = top();
   const host = t ? t.d : document.body;
   if (box.parentElement !== host) host.appendChild(box);
-  const head = t?.d.querySelector(":scope > .dh");
-  if (head) box.style.setProperty("--toast-top", `${Math.round(head.getBoundingClientRect().bottom) + 8}px`); else box.style.removeProperty("--toast-top");
+  placeToasts();
   if (typeof box.showPopover !== "function") return;
   if (box.matches(":popover-open")) box.hidePopover();
   box.showPopover();
 }
+/** 창이 열려 있을 때 알림 자리를 잰다: 가득 창(좁은 화면)은 머리 줄 바로 아래(--toast-top), 그 밖의 창·옆 창은 아래 단추 줄(.df) 바로 위(--toast-bottom)
+ *  — 긴 창에서 실패 알림이 [저장]·[취소]를 덮지 않게(#156 확인 검수 중간 1). 알림이 날 때·창이 열리고 닫힐 때·화면 크기가 바뀔 때 다시 잰다 */
+export function placeToasts(): void {
+  const box = typeof document === "undefined" ? null : document.getElementById("toasts");
+  if (!box) return;
+  const t = top();
+  const head = t?.d.querySelector(":scope > .dh");
+  if (head) box.style.setProperty("--toast-top", `${Math.round(head.getBoundingClientRect().bottom) + 8}px`); else box.style.removeProperty("--toast-top");
+  const foot = t ? [...t.d.querySelectorAll<HTMLElement>(".df")].find((x) => x.closest("dialog") === t.d && x.getClientRects().length > 0) : undefined;
+  if (foot) box.style.setProperty("--toast-bottom", `${Math.max(0, Math.round(innerHeight - foot.getBoundingClientRect().top)) + 8}px`); else box.style.removeProperty("--toast-bottom");
+}
+if (typeof addEventListener === "function") addEventListener("resize", placeToasts);
 /** 맨 위 창의 오류 줄에 글을 적는다(창이 없으면 false). toast(…, "bad") 가 부른다 — 창을 여는 화면마다 오류 자리를 따로 만들지 않게 */
 export function dialogError(msg: string): boolean {
   const t = top();
@@ -64,7 +75,7 @@ export function dialogError(msg: string): boolean {
 }
 /** 열린 창 가운데 고친 것이 있는지(새로 고침·탭 닫기 물음) */
 export const dialogDirty = (): boolean => OPEN.some((x) => x.dirty());
-/** 맨 위 창의 '고친 것' 표시를 지운다(저장 성공 — toast(…, "ok") 가 부른다. 저장 뒤 창을 열어 둔 채 닫을 때 거짓으로 묻지 않게, 확인 검수 L-B) */
+/** 맨 위 창의 '고친 것' 표시를 지운다(저장 성공 — toast(…, "ok") 가 부른다. 저장 뒤 창을 열어 둔 채 닫을 때 거짓으로 묻지 않게, 확인 검수 L-B). 지우는 것은 그 창에서 단추·Enter 로 보낸 그때의 값뿐(낮음 3) */
 export function dialogSaved(): void { top()?.clean(); }
 const pathOf = (h: string) => h.split("?")[0];
 const hashOf = (url: string) => { const i = url.indexOf("#"); return i < 0 ? "" : url.slice(i); };
@@ -129,11 +140,15 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
   const end = document.createComment("dlg-end");
   d.appendChild(end);
   document.body.appendChild(d);
+  // 창 크기가 바뀌면(다시 그림·결과 화면 등) 아래 단추 줄이 움직이므로 알림 자리를 다시 잰다(맨 위 창일 때만)
+  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => { if (top()?.d === d) placeToasts(); }) : null;
+  ro?.observe(d);
   let shut = false;
   let err = "";
   const close = () => {
     if (shut) return;
     shut = true;
+    ro?.disconnect();
     const i = OPEN.findIndex((x) => x.d === d);
     if (i >= 0) OPEN.splice(i, 1);
     sync(); // 목록에서 뺀 뒤 알림 상자를 다음 창이나 본문으로 먼저 옮기고(창과 같이 없어지지 않게)
@@ -144,7 +159,7 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
     if (opener?.isConnected) opener.focus({ preventScroll: true });
   };
   // 고친 칸(열린 뒤 바뀐 본문 입력 칸). 그 칸이 다시 그려져 없어졌으면(저장 뒤 '끝' 화면 등), 손대기 전 값으로 돌아갔으면 고친 것으로 치지 않는다.
-  //   손대기 전 값은 커서가 들어오거나 누를 때 적어 둔다(못 적은 칸은 바뀐 것으로 친다). 저장이 성공하면(clean) 모두 지운다(확인 검수 L-B)
+  //   손대기 전 값은 커서가 들어오거나 누를 때 적어 둔다(못 적은 칸은 바뀐 것으로 친다). 저장이 성공하면(clean) 누른 그때의 값을 손대기 전 값으로 삼는다(확인 검수 L-B·낮음 3)
   const touched = new Set<Element>();
   const before = new Map<Element, string>();
   const valOf = (x: Element) => (x instanceof HTMLInputElement && (x.type === "checkbox" || x.type === "radio") ? String(x.checked) : (x as HTMLInputElement).value);
@@ -153,7 +168,11 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
   d.addEventListener("focusin", snap, true);
   d.addEventListener("pointerdown", snap, true);
   const isDirty = () => (opt.dirty ? opt.dirty() : [...touched].some((x) => x.isConnected && d.contains(x) && (!before.has(x) || valOf(x) !== before.get(x))));
-  const clean = () => { touched.clear(); before.clear(); };
+  // 저장 성공(성공 알림)이면 '고친 것'을 지우되, 이 창에서 단추를 누르거나 칸에서 Enter 를 친 그때의 값만 저장된 것으로 친다
+  //   — 창과 상관없는 성공 알림(다른 곳 자동 저장 등)이 이 창의 고친 글을 지우지 않게, 누른 뒤 더 고친 칸은 그대로 고친 것(#156 확인 검수 낮음 3)
+  let sent: Map<Element, string> | null = null;
+  const mark = () => { sent = new Map([...touched].map((x) => [x, valOf(x)])); };
+  const clean = () => { if (!sent) return; for (const [x, v] of sent) before.set(x, v); sent = null; };
   let asking = false;
   const cancel = () => {
     if (shut || asking) return;
@@ -187,9 +206,11 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
   // 아래 줄 [취소] = 사람이 닫기: 고친 것이 있으면 화면의 취소(바로 닫기)보다 먼저 묻는다(확인 창 자신의 [취소]는 그대로)
   d.addEventListener("click", (e) => {
     const b = e.target instanceof Element ? e.target.closest("button") : null;
+    if (b && !b.closest(".dh") && b.textContent?.trim() !== "취소") mark();
     if (!opt.confirm && b && b.closest(".df") && b.textContent?.trim() === "취소" && isDirty()) { e.stopPropagation(); e.preventDefault(); cancel(); }
   }, true);
   // 커서 가두기: 창 안 마지막 칸에서 Tab 이면 첫 칸으로, 첫 칸에서 Shift+Tab 이면 마지막 칸으로(브라우저 주소 칸으로 빠지지 않게)
+  d.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && isField(e.target)) mark(); }, true);
   d.addEventListener("keydown", (e) => {
     if (e.key !== "Tab") return;
     const f = [...d.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => !x.hasAttribute("disabled") && x.getClientRects().length > 0);
