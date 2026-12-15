@@ -6,14 +6,14 @@
    이 파일은 PDF·이미지 그림 안에도 그대로 들어가므로(그림 안에는 app.css 가 없음) 성적표 칸은 이 토큰만 쓴다. */
 :root{--rp-wr:var(--p-main);--rp-wr2:var(--p-main2);--rp-wg:var(--p-gold);--rp-ink:var(--p-head);--rp-sub:var(--p-mute);--rp-ln:var(--p-line2);--rp-pale:var(--p-sum-bg);--rp-paper:var(--p-paper);
   --rp-dark:var(--p-main);--rp-dark2:var(--p-main2);--rp-me:var(--p-hl-bg);--rp-me2:var(--p-th-bg);--rp-shadow:color-mix(in srgb,#0e2240 18%,transparent);--rp-on-dark:var(--p-on-main-2);
-  --rp-grid:var(--chart-grid);--rp-tick:var(--chart-axis);--rp-max:var(--p-line2);--rp-mine:var(--chart-1);--rp-a1:var(--chart-2);--rp-a2:var(--chart-3);--rp-a3:var(--chart-4);--rp-a4:var(--chart-5);--rp-a5:var(--chart-6)}
+  --rp-max:var(--p-line2)}
 .mrp-wrap{display:flex;flex-direction:column;align-items:safe center;gap:var(--sp-5);padding:var(--sp-2) 0 var(--sp-6);overflow:auto}
 .mrp{--wr:var(--rp-wr);--wr2:var(--rp-wr2);--wg:var(--rp-wg);--ink:var(--rp-ink);--sub2:var(--rp-sub);--ln:var(--rp-ln);--pale:var(--rp-pale);
   width:794px;height:1123px;box-sizing:border-box;background:var(--rp-paper);color:var(--ink);padding:36px 44px 30px;display:flex;flex-direction:column;font-family:"Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;font-size:12px;letter-spacing:-0.24px;box-shadow:0 10px 30px var(--rp-shadow);position:relative;overflow:hidden;line-height:1.35;text-align:left}
 .mrp::before{content:"";position:absolute;left:0;top:0;bottom:0;width:7px;background:linear-gradient(180deg,var(--wr),var(--wr2))}
 .mrp .hd{display:flex;align-items:center;gap:18px;padding-bottom:12px;border-bottom:3px solid var(--wr);position:relative}
 .mrp .hd::after{content:"";position:absolute;left:0;right:0;bottom:-7px;height:1px;background:var(--wg)}
-.mrp .hd img{height:54px;width:auto}
+.mrp .hd img{flex:none;height:var(--p-logo-h-big);width:auto;max-width:var(--p-logo-max-w);object-fit:contain}
 .mrp .hd .tt{flex:1;text-align:right}
 .mrp .t1{font-size:12px;font-weight:700;color:var(--wr);letter-spacing:1.44px}
 .mrp .t2{font-size:22px;font-weight:800;color:var(--ink);margin-top:2px;letter-spacing:-0.66px}
@@ -95,14 +95,4 @@
 .mk-imp .ok2{color:var(--ink2);font-size:var(--fs-s);margin-top:var(--sp-1)}
 .mk-help h3{margin:var(--sp-3) 0 var(--sp-1);font-size:var(--fs-m)}
 .mk-help p,.mk-help li{font-size:var(--fs-m);line-height:1.7;color:var(--ink2);margin:var(--sp-hair) 0}
-/* 인쇄: 성적표 인쇄(body.pr-mock)일 때만 성적표 쪽만 A4 로. 다른 화면 인쇄는 전과 같음 */
-@page mrp{size:A4;margin:0}
-@media print{
-  body.pr-mock{background:var(--rp-paper)}
-  body.pr-mock :is(.top,.side,.head,.pickbar,.mk-pbar,.avgbar,.no-print,.noprint,#toasts,.mk-fresh){display:none!important}
-  body.pr-mock .body{position:static;display:block}
-  body.pr-mock :is(.main,.content){display:block;overflow:visible;padding:0}
-  body.pr-mock .mrp-wrap{padding:0;gap:0;display:block;overflow:visible}
-  body.pr-mock .mrp{page:mrp;box-shadow:none;break-after:page;page-break-after:always}
-  body.pr-mock .mrp:last-child{break-after:auto;page-break-after:auto}
-}
+/* 인쇄: 출력물 공용 규칙(shared/styles/paper.css #paper-print — A4·쪽 나누기·여백 한곳) */

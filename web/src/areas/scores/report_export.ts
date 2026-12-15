@@ -3,6 +3,7 @@
 // 이미지: 해상도 1.75배(1389×1965), 흰 바탕, JPEG 화질 0.85 → 0.78 → 0.70 → 0.62 로 낮춰 가며 한 장 296,960바이트 이하가 되면 멈춘다(끝까지 넘으면 마지막 것).
 import { html, render } from "lit-html";
 import { type AvgLine, avgList, type Calc, type MockExam } from "../../shared/core/mock_calc";
+import { logo } from "../../shared/core/brand";
 import { download, jpegOf, pageImage, pdfOfJpegs, safeName } from "../../shared/core/pdf";
 import { zip } from "../../shared/core/xlsx";
 import { ask, errMsg, every, openDialog, toast } from "../../shared/ui/ui";
@@ -17,7 +18,7 @@ export const frame = () => new Promise<void>((res) => requestAnimationFrame(() =
 const pause = (ms: number) => new Promise<void>((res) => { every(ms, () => { res(); return false; }); });
 const IMG_MAX = 296960, IMG_Q = [0.85, 0.78, 0.7, 0.62], IMG_SCALE = 1.75;
 
-export const whoOf = (s: Sheet, i: number): Who => ({ year: s.exam.school_year, round: s.exam.round, title: s.exam.title, name: labelOf(s.takers[i]), center: s.takers[i].center });
+export const whoOf = (s: Sheet, i: number): Who => ({ year: s.exam.school_year, round: s.exam.round, title: s.exam.title, name: labelOf(s.takers[i]), center: s.takers[i].center, logo: logo(M.ws, "doc")?.url });
 export const pdfName = (s: Sheet, i: number) => safeName(`${s.exam.title} [${s.exam.round}차] 결과표 [${s.takers[i].center}] ${labelOf(s.takers[i])}.pdf`);
 const avsOf = (ex: MockExam, k: Calc, i: number): AvgLine[] => avgList(ex, k, i, RP.mode, RP.sel);
 
@@ -47,13 +48,6 @@ export async function imgOf(ex: MockExam, k: Calc, s: Sheet, i: number): Promise
   });
 }
 const jpgName = (s: Sheet, i: number, n: number) => pdfName(s, i).replace(/\.pdf$/, `_${n}쪽.jpg`);
-
-export function print(app: App): void {
-  const done = () => { document.body.classList.remove("pr-mock"); removeEventListener("afterprint", done); app.redraw(); };
-  addEventListener("afterprint", done);
-  document.body.classList.add("pr-mock");
-  window.print();
-}
 
 async function busyRun(app: App, fn: () => Promise<void>): Promise<void> {
   if (RP.busy) return;
