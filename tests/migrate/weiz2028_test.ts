@@ -95,7 +95,7 @@ Deno.test("2028win → 수업 옮겨 오기", async (t) => {
     await sql.unsafe(`insert into weiz2028.instructors values ('i3', '정가상둘', '수학', '대수|', '', 'ed@test.kr', '')`);
     const d2 = await extract(job, URL);
     await load(job, URL, d2, { apply: true, runBy: "test" });
-    deepStrictEqual((await sql.unsafe(`select name, email from org.staff where workspace_id = 'weiz' and name in ('정찬일', '정가상둘') order by name`)).map((x) => [x.name, x.email]),
+    deepStrictEqual((await sql.unsafe(`select name, email from org.staff where workspace_id = 'weiz' and name in ('정찬일', '정가상둘')`)).map((x) => [x.name, x.email]).sort((x, y) => (x[0] < y[0] ? -1 : 1)), // 정렬은 코드 순서(DB 정렬 규칙은 OS 마다 다름)
       [["정가상둘", null], ["정찬일", "ed@test.kr"]]);
   });
 
