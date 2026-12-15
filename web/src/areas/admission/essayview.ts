@@ -7,17 +7,20 @@ import { dt, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { label } from "./state";
-import { curSchool, dirty, E, load, pickSchool, saved, schools, SPLIT, splitParts } from "./essaystate";
+import { curSchool, dirty, E, load, pickSchool, retry, saved, schools, SPLIT, splitParts } from "./essaystate";
+import { failView, loadingView } from "./loading";
 import { schoolTabs } from "./essayschools";
 import { essayFileName, printAs } from "./print";
-import { essayTabs } from "./essayedit";
+import { essayTabs, otherDirty } from "./essayedit";
 import "./essay.css";
 
 export function essayViewMain(app: App, sid: string, tid: number): TemplateResult {
-  if ((E.tid !== tid || (!E.data && !E.err)) && !E.loading && !(E.tid && dirty())) void load(app, tid);
+  // 앞 학생 요청을 기다리지 않는다(불러오는 열쇠 = 등록 번호, 검수 Es150)
+  if (E.tid && E.tid !== tid && dirty()) return otherDirty(app, tid);
+  if ((E.tid !== tid || (!E.data && !E.err)) && E.loadingTid !== tid) void load(app, tid);
   const d = E.data;
-  if (E.err && E.tid === tid) return html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: "자소서를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${E.err}</div></div></div>`;
-  if (!d || d.track_id !== tid) return html`<div class="loading">불러오는 중…</div>`;
+  if (E.err && E.tid === tid) return failView(app, "자소서를 열 수 없습니다", E.err, () => retry(app, tid));
+  if (!d || d.track_id !== tid) return loadingView(app, sid, "자소서 뷰어", tid);
   if (d.student.id !== sid) return html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: "자소서를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">주소의 학생과 입시 등록이 서로 맞지 않습니다. 학생 목록에서 다시 열어 주세요.</div></div></div>`;
   // 영재학교·과학고 둘 다 지원한 학생: 위 학교 고르기에서 고른 학교의 자소서(편집창과 같은 고름, 항목 116)
   const sc = curSchool(), target = sc?.name ?? d.target, name = label(d.student), qs = (sc ? sc.conf : d.conf)?.questions ?? [];

@@ -104,10 +104,10 @@ function body(app: App, d: EvResp, cname: string, pick: string | undefined, choo
     <div class="cb fcs">${focus.map((r) => html`<button class="fc ${r.student_id === sel.student_id ? "on" : ""}" @click=${() => choose(r.student_id)}>
       <b>${r.name}</b> <span class="note">${r.rank}위</span><div class="sc">${f1(r.final)}</div><div class="note">취약 ${subj(r.weak)}${r.note ? ` · 노트 미흡 ${r.note}회` : ""}</div></button>`)}</div></div>
   <div class="card" style="margin-bottom:12px;overflow:auto"><div class="ch"><b>반 명단</b><span class="note">머리글을 누르면 정렬 · 줄을 누르면 상세</span></div>
-    <div class="tbox"><table class="t ev"><thead><tr>${cols.map((c) => html`<th class=${c.num ? "num" : ""} @click=${() => sortBy(c.k)} style="cursor:pointer">${c.l}${D.sort === c.k ? html` <span class="sort-ar">${D.desc ? "▼" : "▲"}</span>` : nothing}</th>`)}</tr></thead>
+    <div class="tbox"><table class="t ev"><thead><tr>${cols.map((c) => html`<th class=${c.num ? "num" : c.k === "name" ? "l" : ""} @click=${() => sortBy(c.k)} style="cursor:pointer">${c.l}${D.sort === c.k ? html` <span class="sort-ar">${D.desc ? "▼" : "▲"}</span>` : nothing}</th>`)}</tr></thead>
     <tbody>${rows.map((r) => html`<tr class="click ${r.student_id === sel.student_id ? "pick" : ""}" @click=${() => choose(r.student_id)}>${cols.map((c) => {
       const v = c.v(r);
-      if (c.k === "name") return html`<td><b>${link(r)}</b>${fset.has(r.student_id) ? html` <span class="chip warn">집중</span>` : nothing}</td>`;
+      if (c.k === "name") return html`<td class="l"><b>${link(r)}</b>${fset.has(r.student_id) ? html` <span class="chip warn">집중</span>` : nothing}</td>`;
       if (c.k === "rank") return html`<td class="num">${v}</td>`;
       if (c.k === "h1") return html`<td style="white-space:nowrap">${h1(r)}</td>`;
       if (c.k === "mock") return html`<td class="num" style="white-space:nowrap">${f1(v as number | null)}${partTag(r.mockPart, r.trend)}</td>`;

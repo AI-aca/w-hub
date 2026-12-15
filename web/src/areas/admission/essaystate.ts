@@ -32,7 +32,9 @@ export interface AiJob { id: string; status: string; message: string; error: str
 export interface Item { key: string; school: string; label: string; q: Q | null; old: boolean }
 
 export const E = {
-  tid: 0, data: null as EssayResp | null, err: "", loading: false, busy: "",
+  tid: 0, data: null as EssayResp | null, err: "", busy: "",
+  /** 불러오는 중인 등록 번호(0 = 없음) · 요청 번호(늦게 온 앞 응답은 버림 — 다른 학생을 누르면 앞 요청을 기다리지 않는다, 검수 Es150) */
+  loadingTid: 0, seq: 0,
   /** 불러온 횟수(저장·잠금 뒤 다시 불러오면 늘어남 — 목록 자소서 칸이 이것을 보고 새로 받음) */
   loads: 0,
   key: "", texts: {} as Record<string, string>, fbs: {} as Record<string, string>,
@@ -87,22 +89,27 @@ export const count = (t: string, includeSpaces = (curSchool()?.conf ?? E.data?.c
 export const limitOf = (q: Q | null): number => (!q ? 0 : questionLimit(q));
 
 export async function load(app: App, tid: number): Promise<void> {
-  E.loading = true;
+  const my = ++E.seq;
+  E.loadingTid = tid;
   try {
     const d = await api<EssayResp>("admEssayGet", { track_id: tid });
+    if (my !== E.seq) return; // 그사이 다른 요청(다른 학생·다시 불러오기)이 나감 → 이 응답은 버림
     if (E.tid !== tid) { for (const j of Object.values(E.jobs)) j.stop(); Object.assign(E, { texts: {}, fbs: {}, jobs: {}, key: "", school: "", hist: "", sel: null, tab: "fb", st: "", stMsg: "" }); }
     E.tid = tid; E.data = d; E.err = ""; E.loads++;
     if (E.school && !schools().some((s) => s.name === E.school)) E.school = "";
     if (!items().some((i) => i.key === E.key)) E.key = cur()?.key ?? "";
     for (const j of d.jobs) if (!E.jobs[`${j.kind === "essay_check" ? "checklist" : "help"}|${k2(j.school, j.label)}`]) watch(app, j.kind === "essay_check" ? "checklist" : "help", k2(j.school, j.label), j.id);
   } catch (e) {
-    // 열 수 없는 학생(다른 센터 등): 그 번호로 오류를 기억해 다시 부르지 않는다
+    if (my !== E.seq) return;
+    // 열 수 없는 학생(다른 센터 등)·시간 넘김: 그 번호로 오류를 기억해 저절로 다시 부르지 않는다(화면의 [다시 시도])
     if (E.tid !== tid) { for (const j of Object.values(E.jobs)) j.stop(); Object.assign(E, { tid, data: null, texts: {}, fbs: {}, jobs: {}, key: "", school: "", sel: null, st: "", stMsg: "" }); }
     E.err = errMsg(e);
   }
-  E.loading = false;
+  E.loadingTid = 0;
   app.redraw();
 }
+/** [다시 시도]: 오류를 지우고 그 등록을 다시 부른다 */
+export function retry(app: App, tid: number): void { E.err = ""; void load(app, tid); app.redraw(); }
 
 /** 저장하기(원본 #btn-save-ps): 바뀐 글·피드백을 모아 확인 → 저장. 다른 사람이 먼저 저장했으면 묻고 다시. 저장했으면 true */
 export async function save(app: App): Promise<boolean> {

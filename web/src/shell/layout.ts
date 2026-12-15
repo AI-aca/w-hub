@@ -108,8 +108,10 @@ export function screenNav(groups: { title?: string; items: NavLink[] }[], o: { t
   for (const g of gs) for (const i of g.items) if (i.on) navOn = { group: titled && g.title !== i.label ? g.title : undefined, label: i.label };
   for (const i of bottom) if (i.on) navOn = { label: i.label };
   // 가운데·아래 칸은 한 길잡이(nav) 안에 둔다 — 화면 목록 하나를 두 덩이로 나눠 읽히지 않게(가운데만 굴러가고 아래 칸은 바닥에 붙음)
-  return html`${o.top ? html`<div class="s1 mtop">${o.top}</div>` : nothing}<nav class="snav" aria-label=${o.label ?? "화면 목록"}><div class="s2 tight">${gs.map((g) => html`
-    ${titled && g.title ? html`<div class="grp">${g.title}</div>` : nothing}${g.items.map((i) => navItem(i))}`)}</div>${bottom.length
+  // 제목이 있는 묶음은 role=group + aria-labelledby 로 감싸 화면 읽기 프로그램도 묶음 경계를 읽는다(검수 L-4). 제목 id 는 화면 안에서 겹치지 않게 차례 번호
+  return html`${o.top ? html`<div class="s1 mtop">${o.top}</div>` : nothing}<nav class="snav" aria-label=${o.label ?? "화면 목록"}><div class="s2 tight">${gs.map((g, n) => titled && g.title
+    ? html`<div class="sgrp" role="group" aria-labelledby=${`snav-g${n}`}><div class="grp" id=${`snav-g${n}`}>${g.title}</div>${g.items.map((i) => navItem(i))}</div>`
+    : html`${g.items.map((i) => navItem(i))}`)}</div>${bottom.length
     ? html`<div class="s3">${bottom.map((i) => navItem(i))}</div>` : nothing}</nav>`;
 }
 

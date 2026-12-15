@@ -1,4 +1,4 @@
-// 성적 › 내신 › 우수자 이미지 → [명단으로 홈페이지 보내기](항목 99, 받는 쪽 whub-ingest 의 exam_honors_list).
+// 내신 › 우수자 명단 → [명단으로 홈페이지 보내기](항목 99, 받는 쪽 whub-ingest 의 exam_honors_list).
 //   권한: 내신 성적 영역 관리(admin) 이상, 작업공간 A 만, 센터가 계정 범위 안(naesinCenter, 타 센터 403), 과목은 이 센터의 과목.
 //   명단은 서버가 DB 에서 다시 읽어 이름을 가려 만든다(화면 값은 쓰지 않음). 점수는 lib 가 소수 둘째 자리로 반올림해 보낸다.
 //   ① run(짧은 트랜잭션): 권한·설정·센터 코드·검사·조립. ② after(트랜잭션 밖): 서명해 보내고 결과를 따로 짧게 기록(core.audit_log, 설명·이름 없음).
@@ -51,7 +51,7 @@ export default [
   }),
   defineAction({
     // 우수자 명단(exam_honors_list). body: center_id · subject · school_year · semester · period · cut(90 | 100) · groups(["중1", …]) · caption · consent_checked.
-    //   화면이 보낸 이름·점수는 받지 않는다. 서버가 DB 에서 그 시험의 유효 점수 ≥ 기준을 다시 읽어(우수자 이미지와 같은 계산 honorGroups)
+    //   화면이 보낸 이름·점수는 받지 않는다. 서버가 DB 에서 그 시험의 유효 점수 ≥ 기준을 다시 읽어(화면 우수자 명단과 같은 계산 honorGroups)
     //   이름을 가려(maskName) 조립한다 — 실명·꾸민 점수가 들어갈 길이 없다. 조립 뒤 lib 가 90~100점·O 가림·묶음·줄 수를 한 번 더 검사.
     name: "naesinPushHonorsList", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, body: b, access }): Promise<Prep> => {

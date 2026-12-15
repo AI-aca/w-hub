@@ -1,0 +1,20 @@
+/* 출력물(성적표·리포트·분석표·진단지·차트) 기본 규격 한 벌(화면_기준 4-1 '출력물' 표, 덧붙임 7).
+   화면 변수(app.css)와 따로 둔다: PDF·그림 안에는 app.css 가 없어서, 출력물 CSS 가 이 파일을 @import 해 함께 들어간다.
+   색 가족은 화면과 같다(남색·금색·옅은 남회색). 차트 색은 차례대로 쓰고, 흑백 인쇄에서도 밝기로 구별되게 밝기를 벌려 둠
+   (밝기 차례: 1 남색 < 6 회남색 < 4 구리 < 3 중간 파랑 < 2 금색 < 5 옅은 회청). */
+:root{
+  /* 차트 색 차례 */
+  --chart-1:#0e2240; --chart-2:#f2b632; --chart-3:#6b86b3; --chart-4:#8f6410; --chart-5:#c9d3e3; --chart-6:#4a5466;
+  /* 차트 축·눈금·글자 */
+  --chart-axis:#8794a7; --chart-grid:#e3e8f0; --chart-text:#4a5466; --chart-fs:11px; --chart-fs-s:10px;
+  /* 종이 글자 크기 6단계(A4 794px 바탕): 각주 · 작은 칸 · 본문·표 · 소제목 · 제목 · 큰 숫자 */
+  --p-fs-1:9px; --p-fs-2:10.5px; --p-fs-3:12px; --p-fs-4:14px; --p-fs-5:18px; --p-fs-6:22px;
+  /* 종이 글자·표 */
+  --p-paper:#fff; --p-head:#0e2240; --p-ink:#2a3344; --p-mute:#4a5466;
+  --p-th-bg:#eef2f8; --p-th-ink:#0e2240; --p-line:#b9c4d6; --p-line2:#e3e8f0; --p-sum-bg:#f3f6fa; --p-hl-bg:#fcf0d0; --p-hl-ink:#8f6410;
+  --p-main:#0e2240; --p-main2:#234680; --p-gold:#f2b632; --p-on-main:#fff; --p-on-main-2:#c8d2e2;
+  /* 등급·상태(종이 위, 흰 바탕 대비 4.5:1 이상) */
+  --p-good:#1e7a4c; --p-warn:#9a5a0c; --p-bad:#b4232f; --p-info:#2c5aa8;
+  /* 인쇄 여백: 그림·PDF 바탕(794×1123px) 안쪽 여백. 브라우저 인쇄(@page)는 10mm */
+  --p-pad-y:36px; --p-pad-x:44px;
+}

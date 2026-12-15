@@ -19,7 +19,7 @@ function mockCard(app: App, m: NonNullable<Scores["mock"]>): TemplateResult {
   const lines: MockLine[] = m.exams.map((ex) => ({ ex, r: m.rows.find((r) => r.exam_id === ex.id) }));
   const cols: Col<MockLine>[] = [
     { key: "date", label: "시행일", value: (l) => l.ex.date, cell: (l) => nw(ymd(l.ex.date)) },
-    { key: "exam", label: "시험", value: (l) => l.ex.school_year * 100 + l.ex.round, cell: (l) => html`<span class="nw">${l.ex.school_year}학년도 ${l.ex.round}차</span> ${l.ex.title}${l.ex.in_mock_total ? nothing : html` <span class="chip">모의 종합 반영 안 함</span>`}` },
+    { key: "exam", label: "시험", left: true, value: (l) => l.ex.school_year * 100 + l.ex.round, cell: (l) => html`<span class="nw">${l.ex.school_year}학년도 ${l.ex.round}차</span> ${l.ex.title}${l.ex.in_mock_total ? nothing : html` <span class="chip">모의 종합 반영 안 함</span>`}` },
     { key: "mt", label: "수학", num: true, value: (l) => l.r?.mt ?? null, cell: (l) => num(l.r?.mt) },
     { key: "st", label: "과학", num: true, value: (l) => l.r?.st ?? null, cell: (l) => num(l.r?.st) },
     { key: "tot", label: "총점", num: true, value: (l) => l.r?.tot ?? null, cell: (l) => num(l.r?.tot) },
@@ -57,7 +57,7 @@ function naesinCard(app: App, n: NonNullable<Scores["naesin"]>): TemplateResult 
     { key: "exam", label: "시험", value: ord, cell: (r) => nw(examShort(r.school_year, r.semester, r.period)) },
     { key: "subject", label: "과목", value: (r) => r.subject },
     { key: "center", label: "센터", value: (r) => r.center },
-    { key: "school", label: "학교", value: (r) => r.school_name, cell: (r) => nw(r.school_name) },
+    { key: "school", label: "학교", left: true, value: (r) => r.school_name, cell: (r) => nw(r.school_name) },
     { key: "grade", label: "학년", value: (r) => `${r.level}${r.grade}`, cell: (r) => nw(`${r.level}${r.grade}`) },
     { key: "score", label: "점수", num: true, value: (r) => r.score, cell: scoreText },
     { key: "ach", label: "성취도·등급", value: (r) => [r.achievement, r.rank_grade].filter(Boolean).join(" · ") },

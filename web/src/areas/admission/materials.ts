@@ -15,7 +15,7 @@ const MAX = 18 * 1024 * 1024;
 interface Mat { id: number; school_name: string; file_name: string; file_size: number; created_at: string; by_name: string }
 interface Up { file: File; name: string; school: string; state: "" | "up" | "done" | "fail"; msg: string }
 const M = {
-  ws: "", kind: "guide" as MatKind, archived: false, rows: null as Mat[] | null, err: "", loading: false,
+  ws: "", kind: "guide" as MatKind, archived: false, rows: null as Mat[] | null, err: "", loading: false, seq: 0,
   year: "", school: "", ups: [] as Up[], busy: false,
   /** 작업공간 B(외고·국제고, 7단계): 학교 목록은 서버가 준 것(설정의 학교별 문항 학교 — 코드에 학교 이름을 적지 않음). 과학고 목록일 때는 null */
   schools: null as string[] | null,
@@ -33,9 +33,15 @@ const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)}MB`;
 /** 학교 칸이 비면 파일 이름에서(원본은 파일 이름만 봄), 그래도 없으면 '기타' */
 const schoolOf = (m: Mat) => m.school_name || findSchool(m.file_name) || "기타";
 
+// 요청 번호: 자료 종류·숨긴 파일 보기를 바꾸면 새로 부르고, 늦게 온 앞 종류 응답은 버린다(검수 Es150 과 같은 꼴 — 예전에는 앞 종류 목록이 새 종류 탭 아래 들어올 수 있었음)
 async function load(app: App): Promise<void> {
+  const my = ++M.seq;
   M.loading = true; app.redraw();
-  try { const r = await api<{ rows: Mat[]; schools?: string[]; gifted?: string[] }>("admMatList", { kind: M.kind, archived: M.archived }); M.rows = r.rows; M.schools = r.schools ?? null; M.gifted = r.gifted ?? []; M.err = ""; } catch (e) { M.err = errMsg(e); }
+  try {
+    const r = await api<{ rows: Mat[]; schools?: string[]; gifted?: string[] }>("admMatList", { kind: M.kind, archived: M.archived });
+    if (my !== M.seq) return;
+    M.rows = r.rows; M.schools = r.schools ?? null; M.gifted = r.gifted ?? []; M.err = "";
+  } catch (e) { if (my !== M.seq) return; M.err = errMsg(e); }
   M.loading = false; app.redraw();
 }
 const reset = (app: App) => { M.rows = null; M.year = ""; M.school = ""; void load(app); };
@@ -43,7 +49,8 @@ const reset = (app: App) => { M.rows = null; M.year = ""; M.school = ""; void lo
 export function materialsMain(app: App): TemplateResult {
   const fo = app.ws === "yonsei"; // 작업공간 B: 입학요강만(기출문제 없음, 54번 E-12) — 화면 이름도 '입학요강'
   const hd = head({ title: fo ? "입학요강" : "입학요강·기출" }); // 제목 = 화면 이름. 고른 자료 종류는 아래 탭이 보인다(화면_기준 3장 3번)
-  if (M.ws !== app.ws) Object.assign(M, { ws: app.ws, rows: null, err: "", ups: [], archived: false, kind: "guide", schools: null, gifted: [] });
+  // 작업공간을 바꾸면 앞 작업공간 요청은 버리고(번호 올림) 바로 새로 부른다
+  if (M.ws !== app.ws) Object.assign(M, { ws: app.ws, rows: null, err: "", ups: [], archived: false, kind: "guide", schools: null, gifted: [], loading: false, seq: M.seq + 1 });
   if (!M.rows && !M.loading && !M.err) void load(app);
   const admin = can(app, "admission", "admin"), ed = can(app, "admission", "editor");
   const kinds = html`<div class="seg" role="tablist" aria-label="자료 종류">${(Object.keys(MAT_KIND_KO) as MatKind[]).map((k) =>
@@ -65,7 +72,7 @@ export function materialsMain(app: App): TemplateResult {
         ${admin ? html`<label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${M.archived}
           @change=${(e: Event) => { M.archived = (e.target as HTMLInputElement).checked; reset(app); }}>숨긴 파일 보기</label>` : nothing}
       </div>
-      ${M.err ? html`<div class="empty">${M.err}</div>` : !M.rows ? html`<div class="loading">불러오는 중…</div>` : html`<div class="tbox"><table class="t">
+      ${M.err ? html`<div class="empty" role="alert">${M.err}<div style="margin-top:12px"><button class="btn pri" @click=${() => { M.err = ""; void load(app); }}>다시 시도</button></div></div>` : !M.rows ? html`<div class="loading">불러오는 중…</div>` : html`<div class="tbox"><table class="t">
         <thead><tr><th>파일 이름</th><th>학교</th><th>크기</th><th>업로드한 날</th><th></th></tr></thead>
         <tbody>${list.length ? list.map((m) => html`<tr>
           <td><b>${m.file_name}</b></td><td>${schoolOf(m)}</td><td class="num">${mb(m.file_size)}</td><td>${nw(ymd(m.created_at))}${m.by_name ? html` <span class="note">${m.by_name}</span>` : nothing}</td>
