@@ -219,13 +219,16 @@ export interface Diff { day: string; what: string; sheet: number | null; calc: n
 /** 탭에 적힌 숫자 ↔ 옮길 줄로 다시 센 숫자. 계 칸은 보지 않는다(늘 세 유형 합 — 4절 ①). 못 찾은 칸(null)은 건너뛴다(notes 에 개수) */
 export function compareTabs(all: AllResult): Diff[] {
   if (!all.baseline) return [];
-  const calc = new DailyCalc([all.baseline], all.entries.map((e) => ({ day: e.day, kind: e.kind, course: e.course, amount: e.amount })), all.expenses);
+  return compareTabsWith(all.tabs, new DailyCalc([all.baseline], all.entries.map((e) => ({ day: e.day, kind: e.kind, course: e.course, amount: e.amount })), all.expenses));
+}
+/** 탭 숫자 ↔ 주어진 계산기(엑셀 줄로 만든 것 · 넣은 뒤 DB 에서 다시 읽어 만든 것 — daily_compare.ts) */
+export function compareTabsWith(tabs: TabCheck[], calc: DailyCalc): Diff[] {
   const out: Diff[] = [];
   const cmp = (day: string, what: string, sheet: number | null | undefined, v: number | null | undefined) => {
     if (sheet == null) return;
     if (sheet !== (v ?? null)) out.push({ day, what, sheet, calc: v ?? null });
   };
-  for (const t of all.tabs) {
+  for (const t of tabs) {
     const r = calc.day(t.day);
     for (const c of ["regular", "special", "separate"] as const) {
       cmp(t.day, `전일 ${c}`, t.prev?.[c], r.prev?.[c]);

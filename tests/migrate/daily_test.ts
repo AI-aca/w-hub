@@ -6,7 +6,9 @@ import { deepStrictEqual, ok, rejects, throws } from "node:assert";
 import postgres from "postgres";
 import { DailyCalc } from "../../supabase/functions/api/lib/daily_calc.ts";
 import { prepare } from "../../tools/migrate/daily.ts";
-import { entryText, type LegacyEntry, LEGACY_BY } from "../../tools/migrate/daily_sheet.ts";
+import { compareDaily, readDb } from "../../tools/migrate/daily_compare.ts";
+import { entryText, type LegacyEntry, LEGACY_BY, parseAll, parseMonth } from "../../tools/migrate/daily_sheet.ts";
+import { readXlsx } from "../../web/src/shared/core/xlsx_read.ts";
 import job, { LIVE_OK } from "../../tools/migrate/jobs/daily.ts";
 import { assertLiveOk, load, preview, undo } from "../../tools/migrate/run.ts";
 import { type Day, genDays, monthFile, rng, xlsxBytesOf } from "./daily_kit.ts";
@@ -81,6 +83,27 @@ Deno.test({ name: "옮기기: 미리 보기 · 시험 실행 · 넣기 · 다시
   const s = [120, 12, 6];
   for (const d of ds.flat()) for (const l of d.lines) if (l.course != null && (l.kind === "in" || l.kind === "out")) s[l.course] += l.kind === "in" ? 1 : -1;
   deepStrictEqual([calc.countsAt(lastTab)!.regular, calc.countsAt(lastTab)!.special, calc.countsAt(lastTab)!.separate], s);
+  // 전수 대조(daily_compare.ts): 넣은 직후 차이 0 → DB 한 칸 고침·한 줄 지움·진단 줄 하나 더함이 그대로 드러남 → 되돌리면 다시 0
+  const all = parseAll(await Promise.all(fs.map(async (b) => parseMonth(await readXlsx(b)))));
+  const F = all.tabs[0].day, T = all.tabs.at(-1)!.day;
+  const cmp = async () => await compareDaily(all, await readDb(sql, F, T), F, T);
+  const c0 = await cmp();
+  deepStrictEqual([c0.ok, c0.entries.sheet, c0.entries.db, c0.expenses.sheet === c0.expenses.db, c0.days, c0.tabs], [true, n, n, true, all.tabs.length, []]);
+  const dg = rows.find((r) => r.kind === "diag")!, k1 = rows[3].legacy_key;
+  const gone = rows.find((r) => r.kind === "out" && r.day !== dg.day)!, k2 = gone.legacy_key; // 다른 날 퇴원 줄 하나를 지움 → 그 날부터 당일 학생수 차이
+  await sql`update daily.entries set memo = memo || ' 가상' where legacy_key = ${k1}`;
+  await sql`update daily.entries set deleted_at = now() where legacy_key = ${k2}`;
+  const [extra] = await sql`insert into daily.entries (workspace_id, day, kind, student_name, amount, created_by, updated_by)
+    values ('yonsei', ${dg.day}, 'diag', '가상더함', 20000, 'ad@test.kr', 'ad@test.kr') returning id`;
+  const c1 = await cmp();
+  deepStrictEqual([c1.ok, c1.entries.differ, c1.entries.missing, c1.entries.extra], [false, [k1], [k2], []]);
+  ok(c1.tabs.some((t) => t.startsWith(`${dg.day} 진단수`)), "W-HUB 에서 더한 진단 줄 → 그 날 진단수 차이");
+  ok(c1.tabs.some((t) => t.startsWith(`${gone.day} 당일`)), "지운 퇴원 줄 → 그 날 당일 학생수 차이");
+  ok(!JSON.stringify(c1).includes("가상학생") && !JSON.stringify(c1).includes("가상중"), "출력에 이름·학교 없음");
+  await sql`update daily.entries set memo = ${rows[3].memo} where legacy_key = ${k1}`;
+  await sql`update daily.entries set deleted_at = null where legacy_key = ${k2}`;
+  await sql`delete from daily.entries where id = ${extra.id}`;
+  deepStrictEqual((await cmp()).ok, true);
   // 잇기 · 마감 · 바뀐 내역
   const [lk] = await sql`select count(*)::int as n from daily.entries l join daily.entries p on p.id = l.pre_id where p.student_name = '가상잇기1'`;
   deepStrictEqual(lk.n, 1);
