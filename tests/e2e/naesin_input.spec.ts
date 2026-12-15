@@ -240,7 +240,7 @@ test("줄 삭제 → 변경 기록에서 되살리기, 명부에 없는 학생�
   await t.locator("tbody tr").first().getByRole("button", { name: "되살리기" }).click();
   await page.getByRole("dialog", { name: "되살리기" }).getByRole("button", { name: "되살리기" }).click();
   await expect(page.locator("#toasts")).toContainText("되살렸습니다");
-  await drawer.getByRole("button", { name: "닫기" }).click();
+  await drawer.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(page.getByLabel("소라중 중2 입력나 점수")).toHaveValue("82");
   // 새 학생
   await page.getByRole("button", { name: "+ 1줄" }).click();

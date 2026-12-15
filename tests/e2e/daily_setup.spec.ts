@@ -384,6 +384,8 @@ test("뒤 달이 마감이면 앞 날짜의 학생수만 잠김(PR #147 검수 �
   await expect(d.getByRole("button", { name: "넣기" })).toBeDisabled();
   await shot(page, "setup_later_closed_dialog");
   await d.getByRole("button", { name: "취소" }).click();
+  await dlg(page, "닫을까요?").getByRole("button", { name: "버리고 닫기" }).click(); // 날짜를 고친 창이라 [취소]도 먼저 묻는다(#156 창 규칙)
+  await expect(d).toHaveCount(0);
   await shot(page, "setup_later_closed");
   // 일별(2월 28일): 고칠 수 있는 날 — 학생수를 바꾸는 칸·단추만 꺼지고 까닭은 위에 한 줄과 칸의 title
   await page.goto(dayUrl("2026-02-28"));

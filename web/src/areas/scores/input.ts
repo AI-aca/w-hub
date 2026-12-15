@@ -158,7 +158,7 @@ function addDialog(app: App): void {
     redraw();
   };
   const d = openDialog("학생 넣기", (close, redraw) => html`<div class="db">
-      <div style="display:flex;gap:8px"><input class="sel" aria-label="이름 찾기" placeholder="이름으로 찾기(명부 전체)" .value=${st.q}
+      <div style="display:flex;gap:8px"><input class="sel" data-nodirty aria-label="이름 찾기" placeholder="이름으로 찾기(명부 전체)" .value=${st.q}
         @input=${(e: Event) => { st.q = (e.target as HTMLInputElement).value; }} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") void load(redraw); }}>
         <button class="btn" @click=${() => load(redraw)}>찾기</button></div>
       <p class="note">${st.searched ? "찾은 학생(명부 전체)" : "기본 목록: 영재학교·과학고·실전특강 지금 학생"} · 이미 넣은 학생은 빠져 있습니다.</p>

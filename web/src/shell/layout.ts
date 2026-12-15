@@ -118,12 +118,14 @@ export function screenNav(groups: { title?: string; items: NavLink[] }[], o: { t
 /** 조건 줄 부품 하나(머리 3줄째): 칸들이 한 줄로 놓이고 좁으면 줄이 바뀐다. 휴대폰(600px 아래)에서는 고른 값 요약 한 줄 → 누르면 펼친다.
  *  summary = 지금 고른 값을 짧게(예: '2026학년도 · 소라 · 수학 · 1학기 중간') */
 let condOpen = false, condMenu = "";
-export function condBar(app: App, o: { summary: string; body: TemplateResult }): TemplateResult {
+/*  lead = 그 화면의 첫째 조건(시험·회차·날짜 가운데 하나): 좁은 화면에서도 접지 않고 고르기 칸 그대로 보인다(나머지만 [바꾸기] 안에, 덧붙임 9-10).
+ *  넓은 화면에서는 다른 칸과 한 줄(맨 앞). summary(접은 요약)는 전과 같이 lead 값까지 모두 적는다 */
+export function condBar(app: App, o: { summary: string; body?: TemplateResult; lead?: TemplateResult }): TemplateResult {
   if (condMenu !== app.route.menu) { condMenu = app.route.menu; condOpen = false; }
-  return html`<div class="cond ${condOpen ? "open" : ""}" role="group" aria-label="조건">
-    <button class="cond-sum" aria-expanded=${condOpen ? "true" : "false"} @click=${() => { condOpen = !condOpen; app.redraw(); }}>
+  return html`<div class="cond ${condOpen ? "open" : ""} ${o.lead ? "has-lead" : ""}" role="group" aria-label="조건">${o.lead ? html`<div class="cond-lead">${o.lead}</div>` : nothing}
+    ${o.body ? html`<button class="cond-sum" aria-expanded=${condOpen ? "true" : "false"} @click=${() => { condOpen = !condOpen; app.redraw(); }}>
       <span class="cond-v">${o.summary || "조건"}</span><b>${condOpen ? "접기" : "바꾸기"}</b></button>
-    <div class="cond-f">${o.body}</div></div>`;
+    <div class="cond-f">${o.body}</div>` : nothing}</div>`;
 }
 /** 조건 줄 칸 하나(보이는 이름이 필요할 때만 label) */
 export const cf = (ctl: TemplateResult, label = ""): TemplateResult => html`<div class="cf">${label ? html`<span class="cf-l">${label}</span>` : nothing}${ctl}</div>`;

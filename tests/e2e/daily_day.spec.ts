@@ -86,6 +86,9 @@ test("빈 날: 시작 기준값이 없으면 숫자 대신 안내, 줄이 없으
   await widths(page, "빈 날", "empty_day");
   // 390 에서 빈 안내 글이 표 상자 밖(오른쪽)으로 밀려 안 보이면 안 된다 — 글 전체가 표 상자 안
   await page.setViewportSize({ width: 390, height: 844 });
+  // 날짜가 이 화면의 조건 전부(첫째 조건) — 390 에서도 접지 않고 바로 보임, [바꾸기] 없음(덧붙임 9-10)
+  await expect(page.getByLabel("날짜", { exact: true })).toBeVisible();
+  await expect(page.locator(".cond").getByRole("button", { name: /바꾸기/ })).toHaveCount(0);
   // 너비를 바꾼 직후에는 왼쪽 칸이 접히는 중일 수 있어 자리가 잡힐 때까지 다시 잰다
   await expect.poll(async () => await page.locator("td.daily-empty").evaluateAll((els) => els.map((el) => {
     const rg = document.createRange(); rg.selectNodeContents(el); const t = rg.getBoundingClientRect();

@@ -153,7 +153,7 @@ export function pasteDialog(app: App, first = ""): void {
   const chain = chainWhy(D.data?.later_closed);
   /** 뒤에 마감한 달이 있는 날: 신규·재등록·퇴원·휴원 줄이 들어 있으면 넣기를 끄고 까닭(서버 chainOpen) */
   const chainBad = () => !!chain && parsePaste(st.text).some((r) => sideOf(String(r.type)) !== "");
-  openDialog("엑셀에서 붙여넣기", (close, redraw) => html`<div class="db" style="min-width:min(640px,calc(100vw - 40px))">
+  openDialog("엑셀에서 붙여넣기", (close, redraw) => html`<div class="db">
     <p class="note" style="margin:0 0 8px">엑셀·시트에서 줄을 복사해 아래에 붙여 넣으세요. 칸 차례: 구분 · 유형 · 학생 · 학교 · 학년 · 학급 · 금액 · 기록. 한 줄이라도 틀리면 하나도 넣지 않습니다.</p>
     <textarea ${grow()} class="daily-paste" aria-label="붙여 넣을 줄" .value=${st.text} @input=${(e: Event) => { st.text = (e.target as HTMLTextAreaElement).value; st.errors = []; redraw(); }}></textarea>
     <p class="note" style="margin:8px 0 0">${parsePaste(st.text).length}줄 · ${dt(D.day)} 에 넣습니다.</p>
