@@ -210,10 +210,10 @@ function cond(app: App): TemplateResult {
   const foWait = fo && diag ? cf(html`<select class="sel" aria-label="진단 상태" .value=${L.gate} @change=${set("gate")}>
       <option value="">진단 상태 전체</option><option value="none">진단 전</option></select>`) : nothing;
   // 거르기가 하나라도 걸리면 [거르기 풀기](두 작업공간 같은 부품). 학년도·끝낸 학생(왼쪽 위 칸)은 그대로
-  const clear = narrowed() ? html`<button class="btn sm" @click=${() => { Object.assign(L, { gate: "", stage: "", school: "", q: "", cls: "", work: "", center: "", chip: "" }); markQ("admission", qOf(true)); app.redraw(); }}>거르기 풀기</button>` : nothing;
+  const clear = narrowed() ? html`<button class="btn" @click=${() => { Object.assign(L, { gate: "", stage: "", school: "", q: "", cls: "", work: "", center: "", chip: "" }); markQ("admission", qOf(true)); app.redraw(); }}>거르기 풀기</button>` : nothing;
   return condBar(app, { summary: sum, body: html`
     ${search}${fo ? cls : center}${!fo && diag ? stage : school}${foWait}
-    ${more.length ? html`<button class="btn sm adm-more" aria-expanded=${L.more ? "true" : "false"} @click=${() => { L.more = !L.more; app.redraw(); }}>${L.more ? "거름 접기" : "거름 더 보기"}${on ? html` <b>${on}</b>` : nothing}</button>
+    ${more.length ? html`<button class="btn adm-more" aria-expanded=${L.more ? "true" : "false"} @click=${() => { L.more = !L.more; app.redraw(); }}>${L.more ? "거름 접기" : "거름 더 보기"}${on ? html` <b>${on}</b>` : nothing}</button>
       ${L.more ? more.map(([, t]) => t) : nothing}` : nothing}${clear}` });
 }
 /** 학년도 밖의 거르기(검색·센터·지원학교·학급·구분·내신 관문·반영 학기·빠른 거름 칩)가 하나라도 걸렸나 */
