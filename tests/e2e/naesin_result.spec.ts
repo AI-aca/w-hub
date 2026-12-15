@@ -296,6 +296,55 @@ test("숨긴 칸의 값은 그 화면에서 쓰지 않음(H-1): 통계에서 고
   await expect(page).toHaveURL(/[?&]y=\d{4}/);
 });
 
+test("숨긴 칸의 값은 새로 고쳐도 남음(#154 확인 검수 L-1): 통계에서 고등학교·2학기 기말 → 학생별 추이에서 새로 고침 → 돌아가면 그대로 · 이 탭 저장이 없으면(주소만 받은 사람) 기본값", async ({ page }) => {
+  await open(page, "nr-adm@test.kr", "stats");
+  const cond = page.locator(".cond"), nav = page.getByRole("navigation", { name: "내신 화면" });
+  const exam = page.getByRole("group", { name: "시험", exact: true });
+  await cond.getByLabel("학교급", { exact: true }).selectOption({ label: "고등학교" });
+  await exam.getByRole("button", { name: "2학기 기말" }).click();
+  await expect(page).toHaveURL(/[?&]e=2-/);
+  await nav.getByRole("link", { name: "학생별 추이", exact: true }).click();
+  await expect(page.locator(".main h1")).toHaveText("학생별 추이");
+  await expect(page).not.toHaveURL(/[?&](l|e)=/);
+  const trendUrl = page.url();
+  await page.reload();
+  await expect(page.locator(".main h1")).toHaveText("학생별 추이");
+  await expect(page).not.toHaveURL(/[?&](l|e)=/); // 새로 고쳐도 숨긴 값은 주소에 싣지 않음
+  await nav.getByRole("link", { name: "성적 통계", exact: true }).click();
+  await expect(page.locator(".main h1")).toHaveText("성적 통계");
+  await expect(cond.getByLabel("학교급", { exact: true })).toHaveValue("고");
+  await expect(exam.getByRole("button", { name: "2학기 기말" })).toHaveAttribute("aria-pressed", "true");
+  // 주소만 받은 사람: 이 탭 저장이 없으니 학교급은 기본값(전체)으로 열림
+  await page.goto(trendUrl);
+  await page.addInitScript(() => sessionStorage.clear()); // 새로 고친 문서가 읽기 전에 비움(새 탭과 같음 — 화면이 떠 있는 동안 지우면 늦게 온 응답의 다시 그리기가 또 적음)
+  await page.reload();
+  await expect(page.locator(".main h1")).toHaveText("학생별 추이");
+  await nav.getByRole("link", { name: "성적 통계", exact: true }).click();
+  await expect(page.locator(".main h1")).toHaveText("성적 통계");
+  await expect(cond.getByLabel("학교급", { exact: true })).toHaveValue("");
+  await expect(page).not.toHaveURL(/[?&]l=/);
+});
+
+test("시험 칸을 숨긴 추이 화면: '사용 안 함' 학교도 옛 기록이 있으면 학교 목록에 나옴(#154 확인 검수 L-3)", async ({ page, request }) => {
+  const cid = S.cid as number;
+  const e0 = (await call(request, S.owner, "naesinExamEnsure", { center_id: cid, school_year: year - 1, semester: 2, period: "기말", subject: "수학" })).id;
+  sql(`insert into org.schools (workspace_id, center_id, name, level, active) values ('weiz', ${cid}, '옛기록고', '고', false), ('weiz', ${cid}, '빈옛고', '고', false)`); // 가상: 옛 기록 있음 · 없음
+  sql(`insert into assess.attempts (assessment_id, taker_name, taker_no, center_id, school_id, grade_at, score, status, source)
+    values (${e0}, '옛학생', 0, ${cid}, (select id from org.schools where name = '옛기록고'), '고1', 77, '정상', 'legacy')`);
+  try {
+    await open(page, "nr-adm@test.kr", "student");
+    for (const name of ["학생별 추이", "학교별 추이"]) {
+      await page.getByRole("navigation", { name: "내신 화면" }).getByRole("link", { name, exact: true }).click();
+      await expect(page.locator(".main h1")).toHaveText(name);
+      const school = page.locator(".cond").getByLabel("학교", { exact: true });
+      await expect(school.locator("option", { hasText: "옛기록고" })).toHaveText("옛기록고 (사용 안 함)");
+      await expect(school.locator("option", { hasText: "빈옛고" })).toHaveCount(0); // 기록 없는 사용 안 함 학교는 그대로 빠짐
+    }
+  } finally {
+    sql(`delete from assess.attempts where taker_name = '옛학생'; delete from org.schools where name in ('옛기록고', '빈옛고') and workspace_id = 'weiz'`);
+  }
+});
+
 test("우수자 명단 600명 · 긴 학교 이름: 숫자·학교별 표가 맞고 본문이 옆으로 넘치지 않음(1440·390)", async ({ page, request }) => {
   const cid = S.c["weiz:송도"];
   const ex = (await call(request, S.owner, "naesinExamEnsure", { center_id: cid, school_year: year, semester: 1, period: "기말", subject: "수학" })).id;
