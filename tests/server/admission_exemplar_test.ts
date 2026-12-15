@@ -4,6 +4,7 @@
 // 이미 있는 사례와 겹치면 건너뜀, 두 번째 거르기(지시문 ex_keep 이 있을 때만), 같은 파일 두 번 추출 막기·동시에 두 요청이면 작업 하나.
 // 자료는 모두 지어낸 가상 자료(가상 합격자·가상 생기부 글·지어낸 짧은 지시문). 실제 AI 는 부르지 않는다(가짜 응답). 저장소도 가짜.
 // 로컬 Postgres(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, same, watch } from "./race.ts";
 import postgres from "postgres";

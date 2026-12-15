@@ -4,6 +4,7 @@
 //   응답에 칸을 더한 동작(weeklyStatus)은 옛 칸만 골라 비교한다(더하기만 했는지).
 // 기준값 다시 만들기(계산을 일부러 바꿀 때만): CLASS_GOLDEN=write 로 돌린다.
 // 속도: classTerm · weeklyStatus · alertsTerm · homeData(원장·담당 강사)를 5번씩 재어 가운데 값을 적는다.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";

@@ -3,6 +3,7 @@
 //   반 이동: 추가 → 이동 → 다시 이동 → 빼기 → 다시 수강, 두 사람 동시 저장, 반 이름 바꾼 뒤 옛 기록, 권한 없는 사람, 과정 단위 조회
 //   탭 조회: 권한 조합(원장 / 센터 관리자 / 실전특강만 / 내신만 / 다른 센터 / 학생 영역 없음 / 입시 센터 밖), 기록 0건, 보관 학생, 안 열린 영역,
 //            값이 각 영역 화면 조회(mockScoresOf · naesinQuery · evalClass · focusData · admList)와 같음
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, watch } from "./race.ts";
 import postgres from "postgres";

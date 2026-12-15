@@ -1,6 +1,7 @@
 // 6-1 구조 시험: migration 0015(admission 표 묶음 + ai.prompts)의 표·칸·제약·권한이 기대와 같은지, 기존 표를 바꾸지 않았는지,
 // 입시 영역을 켜지 않았는지, 다시 실행해도 자료가 그대로인지. 서버 동작은 부르지 않는다(이번 조각에 서버 동작 없음).
 // 로컬 Postgres :5433(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다. 자료는 모두 지어낸 가상 자료.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok, rejects } from "node:assert";
 import postgres from "postgres";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);

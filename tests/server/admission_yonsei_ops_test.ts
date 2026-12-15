@@ -3,6 +3,7 @@
 // 동시 시험 회수: 각 3회(같은 지문·ver 로 두 번 부름 → 하나만 성공. 연결 3개라 두 부름은 늘 겹친다 — admission_sci_test 와 같은 근거).
 //   검수 M-2(날짜 고치기 × 칸 넣기)는 6회: 서로 다른 두 동작이라 출발 순서를 홀짝으로 뒤집어 양쪽이 먼저인 경우를 3회씩 본다.
 // 자료는 모두 지어낸 가상 자료(학교 이름도 가상: 별빛국제고·충남외고·경기외고). 로컬 Postgres(db_reset 후, 이 파일이 만든 줄만 봄).
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, same, watch } from "./race.ts";
 import postgres from "postgres";

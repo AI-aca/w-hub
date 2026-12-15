@@ -4,6 +4,7 @@
 //   ④ 학생에게 보내지 않는 칸 ⑤ 선생님 잠금·최종 제출이면 서버가 저장 거부 · 덮어쓰기 경고 · 최종 제출(먼저 저장 → 제출, 막히면 둘 다 안 됨)
 //   ⑥ 옛 12자 링크(D-20 B안: 새 링크 줄이 살아 있고 막힌 적이 없을 때만) ⑦ 자료는 10분 보기 주소만(숨긴 파일·내려받기 없음) ⑧ 기록(감사·오류)에 링크 값·학생 글 없음
 // 자료는 모두 지어낸 가상 자료. 로컬 Postgres(db_reset 후, 앞 시험 파일이 남긴 줄이 있어도 이 파일 것만 봄). AI 는 부르지 않는다.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, watch } from "./race.ts";
 import postgres from "postgres";

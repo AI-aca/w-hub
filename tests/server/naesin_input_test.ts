@@ -3,6 +3,7 @@
 // 변경 번호·바뀐 줄·함께 보는 중, 명부 찾기·새 학생(명부 입력 권한), 권한(열람·입력·센터 범위·다른 작업공간), 학생 탭 '내신' 구분에서 삭제 줄 빼기,
 // 학교 센터·학교급 바꾸기 막기, 잠금 순서(쓰기 여럿 동시에 500 없음), 검수 L-2(학교 저장과 줄 넣기 경쟁)·L-3(같은 이름 새 학생 동시).
 // 로컬 Postgres(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, same, watch } from "./race.ts";
 import postgres from "postgres";
