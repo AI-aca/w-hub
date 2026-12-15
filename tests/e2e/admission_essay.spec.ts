@@ -97,7 +97,7 @@ test("자소서 보기(입력): 원본 칸 · 상태·글자수 현황·선생�
   await expect(page.locator(".content table.t thead th")).toHaveText(["센터", "학생", "입시 학년도", "지원학교", "자소서 상태", "글자수 현황", "선생님 수정", "마지막 저장", "열기"]);
   await yr.selectOption("2028");
   // 통계 상자 대신 숫자 붙은 빠른 거름 칩(같은 셈, 항목 117)
-  await expect(page.getByRole("group", { name: "빠른 거름" }).getByRole("button")).toHaveText([/^전체\d+$/, /^작성전\d+$/, /^작성중\d+$/, /^최종제출\d+$/, /^선생님 잠금\d+$/]);
+  await expect(page.getByRole("group", { name: "빠른 거름" }).getByRole("button")).toHaveText([/^전체\d+$/, /^작성전\d+$/, /^작성중\d+$/, /^최종제출\d+$/, /^첨삭 대기\d+$/, /^선생님 잠금\d+$/]);
   const a = row(page, "가상자갑");
   await expect(a).toContainText("작성중");
   await expect(a).toContainText(`${Math.round(TXT.length / 200 * 100)}% (${TXT.length}/200)`);

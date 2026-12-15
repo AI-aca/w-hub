@@ -25,6 +25,9 @@ import { paperList } from "../analysis/papers.ts";
 import { studentYearCounts } from "../../lib/student_tracks.ts";
 import { admRows } from "../admission/students.ts";
 import { ADM_WS_SET, isForeign } from "../../lib/admission_scope.ts";
+import { essayReviewWait, essaySchools, overallStatus, UNASSIGNED } from "../../lib/admission_essaysave.ts";
+import { passOpen } from "../../lib/admission_sci.ts";
+import { iqReviewWait } from "../admission/interview.ts";
 
 export type { Go };
 interface Card { key: string; label: string; value: number; unit: string; note: string; go: Go }
@@ -145,15 +148,51 @@ async function studentsCard(tx: Tx, ws: string, acc: AreaAccess): Promise<Card> 
     go: { menu: "students", params: { year } } };
 }
 
-/** 입시(작업공간 A 영재학교·과학고 · B 외고·국제고): 학생 목록 화면 처음(관리 중 전체, 학생마다 한 줄)의 '진단 전' 칸과 같은 조건 */
+type AdmRow = Awaited<ReturnType<typeof admRows>>[number];
+/** 학생마다 한 줄(목록 화면 base 와 같이 앞 줄 = 가장 큰 입시 학년도 — admRows 차례) */
+const oneEach = (rs: AdmRow[]): AdmRow[] => { const seen = new Set<string>(); return rs.filter((r) => !seen.has(r.student_id) && !!seen.add(r.student_id)); };
+
+/** 입시(작업공간 A 영재학교·과학고 · B 외고·국제고): 학생 목록 화면 처음(관리 중 전체, 학생마다 한 줄)의 '진단 전' 칸과 같은 조건 +
+ *  할 일 세 묶음(항목 117 뼈대 5): 자소서 · 첨삭 대기 / 면접 · 답 확인 대기 / 지원·합격 · 합불 미입력.
+ *  세 묶음은 그 목록(자소서·면접·지원·합격)과 같은 줄 — 입시 관리 학생만(생기부 분석만 빼고) 학생마다 가장 최근 등록 줄 한 줄(web admission/view.ts base: inWork 뒤 중복 빼기) —
+ *  에 그 목록 칩의 조건(자소서 '첨삭 대기' · 면접 '답 확인 대기' · 지원·합격 '합불 미입력')을 건다 — 대기 = 글(자소서)·묶음(면접)마다 학생 마지막 저장 뒤 그 글·묶음에 선생님 손이 없음(총괄 결정 1, lib essayReviewWait · admission/interview iqReviewWait). 자소서 상태·대기는 목록 동작과 같은 계산을 학생 모두 한 번에 읽는다(학생마다 묻지 않음) */
 async function admission(tx: Tx, ws: string, acc: AreaAccess) {
-  const seen = new Set<string>();
-  const rows = (await admRows(tx, ws, acc.center_ids, false, null)).filter((r) => !seen.has(r.student_id) && !!seen.add(r.student_id));
+  const fo = isForeign(ws);
+  const all = await admRows(tx, ws, acc.center_ids, false, null);
+  const rows = oneEach(all), work = oneEach(all.filter((r) => r.work_manage !== false));
+  const item = (r: AdmRow, what: string, go: Go): Item => ({ text: label(r.name, r.name_no), sub: `입시 ${r.school_year}학년도 · ${what}`, go });
+  // 처음 5줄 = 목록 화면과 같은 차례(web admission/view.ts: 자소서·면접·지원·합격 목록은 참고용 학생을 맨 뒤로 — 같은 자리는 admRows 차례 그대로, #179 검수 낮음 4)
+  const listOrder = (rs: AdmRow[]) => [...rs].sort((a, b) => Number(!!a.is_reference) - Number(!!b.is_reference));
+  const group = (rs: AdmRow[], what: string, go: (r: AdmRow) => Go) => ({ n: rs.length, items: listOrder(rs).slice(0, MAX_ITEMS).map((r) => item(r, what, go(r))) });
+  const tids = work.map((r) => r.track_id as number);
+  // 자소서 상태: admEssayList 와 같은 칸·같은 학교 규칙(lib essaySchools → overallStatus)
+  const ess = new Map((tids.length ? await tx`select p.track_id::int as track_id, coalesce(p.essay_status, '작성전') as s, coalesce(p.gifted_essay_status, '작성전') as g
+      from admission.profiles p where p.track_id = any(${tids}::bigint[])` : []).map((p) => [p.track_id as number, p]));
+  const essay = (r: AdmRow) => {
+    const p = ess.get(r.track_id), s = String(p?.s ?? "작성전");
+    return overallStatus(essaySchools(ws, String(r.target), String(r.gifted_school), s, String(p?.g ?? "작성전")).map((x) => x.status), s);
+  };
+  // 첨삭 대기(총괄 결정 1): 글마다 학생 마지막 저장 뒤 그 글에 선생님 손(선생님 글·피드백·첨삭)이 없음 — admEssayList 의 review_wait 와 같은 함수
+  const rv = await essayReviewWait(tx, tids);
+  // 답 확인 대기: 묶음마다 마지막 답 뒤 그 묶음에 선생님 첨삭 없음 — admIqList 의 review_wait 와 같은 함수(홈은 대상 등록 줄만 넘김, #179 검수 중간 2)
+  const ans = await iqReviewWait(tx, tids);
+  const tgt = (r: AdmRow) => (r.target === UNASSIGNED ? "" : String(r.target));
+  const stu = (page: string) => (r: AdmRow): Go => ({ menu: "admission", screen: "student", params: { student_id: r.student_id, page, track_id: r.track_id } });
   // 진단 전 = 생기부 파일을 올렸는데 진단이 없는 학생(검수 높음 1 — 파일도 없는 학생은 세지 않음). 작업공간 B 는 예전 그대로(진단 없는 학생 모두)
-  const none = rows.filter((r) => !r.diag_id && (isForeign(ws) || r.files > 0));
-  return { n: none.length, all: rows.length, items: none.slice(0, MAX_ITEMS).map((r): Item => ({
-    text: label(r.name, r.name_no), sub: `입시 ${r.school_year}학년도 · 진단 전`, go: { menu: "admission", screen: "student", params: { student_id: r.student_id } } })) };
+  const none = rows.filter((r) => !r.diag_id && (fo || r.files > 0));
+  return {
+    n: none.length, all: rows.length, items: none.slice(0, MAX_ITEMS).map((r) => item(r, "진단 전", { menu: "admission", screen: "student", params: { student_id: r.student_id } })),
+    essay: group(work.filter((r) => essay(r) === "최종제출" && rv.has(r.track_id)), "자소서 첨삭 대기", stu("essay")),
+    iq: group(work.filter((r) => ans.has(r.track_id)), "면접 답 확인 대기", stu("interview")),
+    pass: group(work.filter((r) => passOpen(r, tgt(r), fo)), "최종 합불 미입력", stu("apply")),
+  };
 }
+/** 입시 할 일 세 묶음 → 홈 할 일(0명이면 묶음 없음). 제목 앞 = 위 띠 메뉴 이름. more = 그 목록 + 같은 조건의 칩(주소 값 f — web home/go.ts) */
+const ADM_TODO = [
+  { key: "adm_essay", part: "essay", title: "자소서 · 첨삭 대기", page: "essay", f: "rw" },
+  { key: "adm_iq", part: "iq", title: "면접 · 답 확인 대기", page: "interview", f: "rw" },
+  { key: "adm_pass", part: "pass", title: "지원·합격 · 합불 미입력", page: "apply", f: "nr" },
+] as const;
 
 export default [
   defineAction({
@@ -193,6 +232,10 @@ export default [
       if (W?.alerts.n) todos.push({ key: "weekly_alerts", title: "처리할 과목 경보", total: W.alerts.n, items: W.alerts.items, more: W.go("alerts") });
       if (W?.focus.pend) todos.push({ key: "weekly_focus", title: "집중관리 미조치", total: W.focus.pend, items: W.focus.items, more: W.go("focus") });
       if (adm?.n) todos.push({ key: "admission", title: "진단 전 입시 학생", total: adm.n, items: adm.items, more: { menu: "admission", screen: "list" } });
+      for (const t of ADM_TODO) {
+        const g = adm?.[t.part];
+        if (g?.n) todos.push({ key: t.key, title: t.title, total: g.n, items: g.items, more: { menu: "admission", screen: "list", params: { page: t.page, f: t.f } } });
+      }
       return { ok: true, ws, today, cards, todos, recent: await recent(tx, ws, me.email, { A, naesin: nIds, analysis: aIds }, MAX_RECENT) };
     },
   }),
