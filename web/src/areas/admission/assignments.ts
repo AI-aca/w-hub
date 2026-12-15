@@ -1,5 +1,5 @@
 // 입시 › 공통과제 — 작업공간 B(외고·국제고). 7단계 PR 7-B(54번 E-6, 원본 옛 외고 사이트 common_assignments).
-//   ① 입시 설정 › [공통과제] 탭(관리): 학년도마다 과제 묶음(이름 1~40자·내용 5,000자, 20개까지) → [공통과제 저장] 한 번에(묶음 지문 sig — 그사이 남이 고쳤으면 409, 덮어쓰지 않음).
+//   ① 입시 › 면접 › 왼쪽 '공통과제' 줄(관리, #/<ws>/interview/assign — 날마다 하는 일이라 설정 화면이 아닌 면접 메뉴에 둔다, 뼈대 8절·#163 검수 D1): 학년도마다 과제 묶음(이름 1~40자·내용 5,000자, 20개까지) → [공통과제 저장] 한 번에(묶음 지문 sig — 그사이 남이 고쳤으면 409, 덮어쓰지 않음).
 //      과제를 빼도 학생이 쓴 답은 지우지 않는다(서버). 이름을 바꾸면 다른 과제가 되므로 저장 전에 알린다.
 //   ② 선생님 › 학생 한 명 › 예상질문 탭 위 '공통과제 답' 카드(열람 이상, 읽기만). 그 학년도 과제가 없으면 '미생성'.
 //   ③ 학생 링크 › [과제 및 예상질문 연습] › 공통과제 연습: 과제마다 답 쓰기 → [답 저장하기](바뀐 답만, 과제마다 ver — 다른 창에서 먼저 저장했으면 409 안내, 쓰던 글은 그대로).
@@ -9,9 +9,13 @@ import { live } from "lit-html/directives/live.js";
 import { ref } from "lit-html/directives/ref.js";
 import { api, ApiError } from "../../shared/core/api";
 import { ask, errMsg, leavingPage, toast, ymd } from "../../shared/ui/ui";
+import { guardLeave } from "../../shared/ui/dialog";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import { grow } from "../../shared/ui/textbox";
-import type { App } from "../../shell/app";
+import { type App, can } from "../../shell/app";
+import { admHref } from "../../shared/core/route";
+import { deniedMain } from "../../shell/denied";
+import { head } from "../../shell/layout";
 import { printAs } from "./print";
 import "./iq.css";
 
@@ -22,7 +26,14 @@ interface Settings { sets: { school_year: number; items: SetRow[]; sig: string }
 
 // ── ① 설정(관리) ─────────────────────────────────────────────────────────────
 const A = { ws: "", data: null as Settings | null, err: "", year: "", rows: [] as { label: string; content: string; was: string }[], sig: "", dirty: false, busy: false, msg: "", bad: false };
-addEventListener("beforeunload", (e) => { if ((A.dirty || stuDirty()) && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
+addEventListener("beforeunload", (e) => { if (stuDirty() && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
+// 공통과제 화면에서 고친 과제를 두고 다른 화면을 열면(주소의 ? 앞이 바뀜)·로그아웃·창 닫기 전에 먼저 묻는다 — 공용 떠날 때 묻기(dialog.ts guardLeave)
+guardLeave({
+  dirty: () => A.dirty,
+  leaves: (old, now) => /\/interview\/assign(\?|$)/.test(old) && old.split("?")[0] !== now.split("?")[0],
+  discard: () => pickYear(A.year),
+  msg: "저장하지 않은 공통과제가 있습니다. 옮기면 고친 내용이 없어집니다.",
+});
 const pickYear = (y: string) => {
   const s = A.data?.sets.find((x) => String(x.school_year) === y);
   A.year = y; A.sig = s?.sig ?? ""; A.dirty = false;
@@ -37,6 +48,14 @@ async function loadSettings(app: App, keep = ""): Promise<void> {
 }
 
 /** 입시 설정 › [공통과제] 탭 */
+/** 면접 › 공통과제 화면(작업공간 B, 관리). 작업공간 A 와 관리 권한이 없으면 공용 안내 */
+export function asgMain(app: App): TemplateResult {
+  const go = { href: admHref(app.ws, "interviews"), label: "예상질문·답변으로 가기" };
+  if (app.ws !== "yonsei") return deniedMain({ kind: "missing", msg: "공통과제는 작업공간 B 에만 있습니다.", go });
+  if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: "공통과제 정하기는 입시 관리 권한이 있는 분만 할 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.", go });
+  return html`${head({ title: "공통과제", chips: html`<span class="chip">학생 답은 학생 한 명 › 면접 탭</span>` })}<div class="content">${asgSettingsTab(app)}</div>`;
+}
+/** 위 화면의 본문(학년도 고르기·과제 칸·저장) */
 export function asgSettingsTab(app: App): TemplateResult {
   if (A.ws !== app.ws) { Object.assign(A, { ws: app.ws, data: null, err: "" }); void loadSettings(app); }
   if (A.err) return html`<div class="card"><div class="empty">${A.err}</div></div>`;
@@ -47,28 +66,29 @@ export function asgSettingsTab(app: App): TemplateResult {
     <h2 style="font-size:14px;margin:0">공통과제</h2>
     <p class="note" style="margin:0">입시 학년도마다 학생에게 줄 공통과제를 정합니다. 학생은 링크 화면의 [과제 및 예상질문 연습]에서 답을 쓰고, 선생님은 학생 한 명 › 면접 탭에서 읽습니다. 과제를 빼도 학생이 쓴 답은 남습니다.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-      <select class="sel" style="width:auto" aria-label="공통과제 학년도" .value=${live(A.year)} @change=${async (e: Event) => {
+      <select class="sel" style="width:auto" aria-label="공통과제 학년도" ?disabled=${A.busy} .value=${live(A.year)} @change=${async (e: Event) => {
         const y = (e.target as HTMLSelectElement).value;
         if (A.dirty && !await ask("학년도 바꾸기", "저장하지 않은 공통과제가 있습니다. 다른 학년도를 열면 고친 내용은 사라집니다. 계속할까요?")) { app.redraw(); return; }
         pickYear(y); app.redraw();
       }}>${years.map((y) => html`<option value=${y} ?selected=${y === A.year}>${y}학년도 입시</option>`)}</select>
-      <input class="sel" type="number" style="width:140px" aria-label="새 학년도" placeholder="새 학년도" @change=${(e: Event) => {
+      <input class="sel" type="number" style="width:140px" aria-label="새 학년도" placeholder="새 학년도" ?disabled=${A.busy} @change=${(e: Event) => {
         const v = (e.target as HTMLInputElement).value; if (/^\d{4}$/.test(v)) { pickYear(v); (e.target as HTMLInputElement).value = ""; app.redraw(); } }}>
       <span class="note">과제 ${A.rows.length}개 / ${A.data.max}개</span></div>
     ${A.rows.length ? A.rows.map((r, i) => html`<div class="card" style="box-shadow:none" aria-label=${`${i + 1}번째 공통과제`}><div class="cb" style="display:grid;gap:6px">
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
-        <input style="flex:1;min-width:160px" maxlength="40" aria-label=${`${i + 1}번째 과제 이름`} placeholder="과제 이름(예: 공통과제 1)" .value=${live(r.label)} @input=${(e: Event) => { r.label = (e.target as HTMLInputElement).value; set(); }}>
-        <button class="btn sm" aria-label=${`${i + 1}번째 과제 위로`} ?disabled=${i === 0} @click=${() => { A.rows.splice(i - 1, 0, ...A.rows.splice(i, 1)); set(); }}>↑</button>
-        <button class="btn sm bad" aria-label=${`${i + 1}번째 과제 삭제`} @click=${() => { A.rows.splice(i, 1); set(); }}>삭제</button></div>
-      <textarea ${grow()} class="adm-ta" aria-label=${`${i + 1}번째 과제 내용`} maxlength=${A.data!.content_max} .value=${live(r.content)} @input=${(e: Event) => { r.content = (e.target as HTMLTextAreaElement).value; set(); }}></textarea>
+        <input style="flex:1;min-width:160px" maxlength="40" aria-label=${`${i + 1}번째 과제 이름`} placeholder="과제 이름(예: 공통과제 1)" ?readonly=${A.busy} .value=${live(r.label)} @input=${(e: Event) => { r.label = (e.target as HTMLInputElement).value; set(); }}>
+        <button class="btn sm" aria-label=${`${i + 1}번째 과제 위로`} ?disabled=${i === 0 || A.busy} @click=${() => { A.rows.splice(i - 1, 0, ...A.rows.splice(i, 1)); set(); }}>↑</button>
+        <button class="btn sm bad" aria-label=${`${i + 1}번째 과제 삭제`} ?disabled=${A.busy} @click=${() => { A.rows.splice(i, 1); set(); }}>삭제</button></div>
+      <textarea ${grow()} class="adm-ta" aria-label=${`${i + 1}번째 과제 내용`} maxlength=${A.data!.content_max} ?readonly=${A.busy} .value=${live(r.content)} @input=${(e: Event) => { r.content = (e.target as HTMLTextAreaElement).value; set(); }}></textarea>
     </div></div>`) : html`<div class="empty">${A.year}학년도 입시 공통과제가 없습니다(학생 화면에는 '미생성'). 아래 [+ 1과제]로 더하세요.</div>`}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-      <button class="btn" ?disabled=${A.rows.length >= A.data.max} @click=${() => { A.rows.push({ label: `공통과제 ${A.rows.length + 1}`, content: "", was: "" }); set(); }}>+ 1과제</button>
+      <button class="btn" ?disabled=${A.busy || A.rows.length >= A.data.max} @click=${() => { A.rows.push({ label: `공통과제 ${A.rows.length + 1}`, content: "", was: "" }); set(); }}>+ 1과제</button>
       <button class="btn pri" ?disabled=${A.busy || !A.dirty} @click=${() => saveSettings(app)}>${A.busy ? "저장 중…" : "공통과제 저장"}</button>
       ${A.dirty ? html`<span class="note">저장하지 않은 고친 내용이 있습니다.</span>` : nothing}</div>
     ${A.msg ? html`<div class=${A.bad ? "callout al-in" : "note"} role=${A.bad ? "alert" : "status"}>${A.msg}</div>` : nothing}
   </div></div>`;
 }
+/** 저장(관리). 응답을 기다리는 동안은 칸·학년도·단추를 막는다(검수 L2 — 그사이 친 글이 저장 뒤 서버 값으로 덮여 사라지지 않게, 입시 설정 지시문과 같음) */
 async function saveSettings(app: App): Promise<void> {
   const renamed = A.rows.filter((r) => r.was && r.was !== r.label.trim()).map((r) => r.was);
   if (renamed.length && !await ask("과제 이름 바꾸기", `이름을 바꾼 과제가 있습니다(${renamed.join(", ")}). 학생 답은 과제 이름으로 이어지므로, 바꾼 과제에 학생이 쓴 답은 새 이름 과제에 보이지 않습니다(지워지지는 않음). 저장할까요?`, "저장")) return;

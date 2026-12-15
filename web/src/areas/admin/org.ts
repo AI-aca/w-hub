@@ -2,6 +2,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
 import { errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import { grow } from "../../shared/ui/textbox";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -17,15 +18,16 @@ type OrgKind = "center" | "school" | "staff";
 const LIST = { center: "centers", school: "schools", staff: "staff" } as const;
 const KO = { center: "센터", school: "학교", staff: "강사" } as const;
 
-const S = { org: null as Org | null, ws: "" };
+// err = 처음 읽기 실패(받은 자료가 없을 때만 — 그 자리에 까닭 + [다시 시도], #161). 저장 뒤 다시 받기가 실패하면 앞 자료를 두고 알림
+const S = { org: null as Org | null, ws: "", err: "" };
 
 /** 작업공간이 바뀌었으면 새로 받는다 */
-export const ensureOrg = (app: App): void => { if (S.ws !== app.ws) { S.org = null; void loadOrg(app); } };
+export const ensureOrg = (app: App): void => { if (S.ws !== app.ws) { S.org = null; S.err = ""; void loadOrg(app); } };
 /** 받았으면 true(실패면 알림 뒤 false) */
 const loadOrg = async (app: App): Promise<boolean> => {
   S.ws = app.ws;
   let ok = false;
-  try { S.org = await api<Org>("orgList"); ok = true; } catch (e) { toast(errMsg(e), "bad"); }
+  try { S.org = await api<Org>("orgList"); S.err = ""; ok = true; } catch (e) { if (S.org) toast(errMsg(e), "bad"); else S.err = errMsg(e); }
   app.redraw();
   return ok;
 };
@@ -33,7 +35,7 @@ const loadOrg = async (app: App): Promise<boolean> => {
 export function orgMain(app: App): TemplateResult {
   const o = S.org;
   const ws = app.me.workspaces.find((w) => w.id === app.ws)?.name ?? "";
-  if (!o) return html`${head({ title: "센터·학교·강사" })}<div class="loading">불러오는 중…</div>`;
+  if (!o) return html`${head({ title: "센터·학교·강사" })}${S.err ? html`<div class="content">${failHere(S.err, () => { S.ws = ""; S.err = ""; app.redraw(); })}</div>` : html`<div class="loading">불러오는 중…</div>`}`;
   const cn = (id: number | null) => o.centers.find((c) => c.id === id)?.name ?? "—";
   const off = (a: boolean) => a ? nothing : html` <span class="chip">사용 안 함</span>`;
   const card = (kind: OrgKind, items: TemplateResult[], empty: string) => html`<div class="card" data-org=${kind}>

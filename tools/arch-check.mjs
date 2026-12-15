@@ -276,6 +276,22 @@ function raceDecls(tests, registered) {
 // 쓰기 SQL: insert into · delete from · update 스키마.표 [별칭] set
 const WRITE_SQL = /\b(insert\s+into|delete\s+from|update\s+[a-z_]+\.[a-z_]+(?:\s+(?:as\s+)?[a-z_]+)?\s+set)\b/i;
 const RACE_MAP = "tests/server/race_map.json";
+// 사용자가 한 일은 읽기인데 서버가 기록 때문에 DB 에 쓰는 동작(race_map 의 "저장"에 그대로 두고, 화면만 읽기로 다룬다 — 8초 [그만두기]·실패 모양).
+//   칸마다 허용하는 쓰기를 정의 글 속 SQL 의 표·칸으로 판정한다(글자 일치가 아님). 정의 밖 함수(lib)가 쓰는 것은 이 검사가 보지 못한다.
+//   학생_읽기: 학생 링크 동작 — 링크 확인의 마지막 사용 시각(people.student_access.last_used)만.
+//   기록만_남기는_읽기: 로그인한 사람의 열기·보기 — 정의 안 쓰기 SQL 없음, 변경 기록(log() → core.audit_log)만 남김(#161 두 번째 확인 검수 낮음 3).
+const READ_LIKE = {
+  "학생_읽기": { student: true, who: "학생 링크 동작(defineStudentAction)", allow: [{ table: "people.student_access", cols: ["last_used"] }], allowText: "people.student_access.last_used", needLog: false },
+  "기록만_남기는_읽기": { student: false, who: "로그인 사용자 동작(defineAction)", allow: [], allowText: "변경 기록(log())", needLog: true },
+};
+/** 정의 글 속 쓰기 SQL 을 표·칸으로 뽑는다: insert·delete 는 표, update 는 표와 set 의 칸들(값 속 '=' 도 칸으로 잡혀 허용 밖이 되므로 막는 쪽으로 틀린다) */
+function writesOf(src) {
+  const out = [];
+  for (const m of src.matchAll(/\b(insert\s+into|delete\s+from|merge\s+into)\s+([\w."]+)/gi)) out.push({ kind: m[1].split(/\s+/)[0].toLowerCase(), table: m[2].replace(/"/g, "").toLowerCase(), cols: [] });
+  for (const m of src.matchAll(/\bupdate\s+([\w."]+)(?:\s+(?:as\s+)?(?!set\b)\w+)?\s+set\b([\s\S]*?)(?=\bwhere\b|\breturning\b|\bfrom\b|`|$)/gi))
+    out.push({ kind: "update", table: m[1].replace(/"/g, "").toLowerCase(), cols: [...m[2].matchAll(/([\w"]+)\s*=/g)].map((c) => c[1].replace(/"/g, "").toLowerCase()) });
+  return out;
+}
 // "아직 없음" 기준선의 상한(이중 잠금). race_map.json 의 기준선만 올려 새 저장 동작을 '아직 없음'으로 넣는 길을 막는다.
 // 줄이기만 한다: 기준선을 낮추면 이 숫자도 같이 낮춘다.
 const RACE_BASELINE_MAX = 24;
@@ -296,6 +312,24 @@ function writeRace({ actions, tests, map, registered, cap = RACE_BASELINE_MAX })
     else if (read.has(a) && WRITE_SQL.test(src)) errs.push(`${a}(${f}): "읽기"로 적혔는데 정의에 쓰기 SQL(${src.match(WRITE_SQL)[0]})이 있습니다 → "저장"으로 옮기세요.`);
   }
   for (const a of [...read, ...Object.keys(write)]) if (!actions.has(a)) errs.push(`${a}: 목록에 있지만 서버에 없습니다 → 지웠으면 목록에서도 지우세요.`);
+  // 읽기 같은 저장(READ_LIKE): 화면이 읽기로 다루는 동작. 동시 시험 규칙은 "저장"으로 그대로 받는다
+  const seenRL = new Map();
+  for (const [key, rule] of Object.entries(READ_LIKE)) {
+    const list = map[key] ?? [];
+    if (!Array.isArray(list)) { errs.push(`"${key}"는 동작 이름 목록이어야 합니다.`); continue; }
+    for (const a of list) {
+      const d = actions.get(a);
+      if (seenRL.has(a)) errs.push(`${a}: "${seenRL.get(a)}"와 "${key}"에 둘 다 있습니다 → 하나만 남기세요.`);
+      seenRL.set(a, key);
+      if (!d) { errs.push(`${a}: "${key}"에 있지만 서버에 없습니다 → 목록에서 지우세요.`); continue; }
+      if (!(a in write) || d.student !== rule.student) { errs.push(`${a}(${d.f}): "${key}"는 "저장"에 있는 ${rule.who}만 적습니다.`); continue; }
+      for (const w of writesOf(d.src)) {
+        const ok = w.kind === "update" && w.cols.length > 0 && rule.allow.some((x) => x.table === w.table && w.cols.every((c) => x.cols.includes(c)));
+        if (!ok) errs.push(`${a}(${d.f}): "${key}"인데 정의에 ${rule.allowText} 밖의 쓰기(${w.kind} ${w.table}${w.cols.length ? ` set ${w.cols.join(", ")}` : ""})가 있습니다 → "${key}"에서 빼세요.`);
+      }
+      if (rule.needLog && !/\blog\(\s*tx\b/.test(d.src)) errs.push(`${a}(${d.f}): "${key}"인데 정의에 기록(log(tx, …))이 없습니다 → 쓰는 것이 없으면 "읽기"로 옮기세요.`);
+    }
+  }
   for (const [a, v] of Object.entries(write)) {
     if (v !== "있음" && v !== "아직 없음") errs.push(`${a}: 값은 "있음" 또는 "아직 없음"이어야 합니다(지금 "${v}").`);
     else if (v === "있음" && !decl.has(a)) errs.push(`${a}: "있음"인데 실행되는 tests/server/*_test.ts 에 race(["${a}", ...], ...) 시험이 없습니다(주석 속·실행 목록 밖 파일은 셈하지 않음) → 시험을 붙이거나 "아직 없음"으로 적으세요.`);

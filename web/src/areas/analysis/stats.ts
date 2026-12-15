@@ -4,12 +4,13 @@ import { api } from "../../shared/core/api";
 import { LEVEL_NAME, type StatsArgs, statsCharts, statsFileBase, statsImageView, type StatsResult } from "../../shared/core/paper_calc";
 import { askTheme } from "../../shared/ui/image_save";
 import { kpiGrid } from "../../shared/ui/kpi";
+import { failHere } from "../../shared/ui/net";
 import { table, type Col, type TableState } from "../../shared/ui/table";
 import { errMsg, nw, toast, ymd } from "../../shared/ui/ui";
 import { type App, wsName } from "../../shell/app";
 import { paperSheet } from "../../shared/ui/paper";
 import { openPaperOne } from "../../shared/ui/paper_one";
-import { A, centerName, codesOf, layoutOf, type PaperItem, schoolsOf } from "./state";
+import { A, centerName, codesOf, layoutOf, loadList, type PaperItem, schoolsOf } from "./state";
 import { statsChart, statsImage } from "./paper_view";
 import { savePaperPng } from "./paper_export";
 
@@ -97,6 +98,8 @@ const LIST_COLS: Col<PaperItem>[] = [
 
 export function listMain(app: App, open: (p: PaperItem) => void): TemplateResult {
   const all = A.list;
+  // 실패하면 '불러오는 중'으로 남지 않고 까닭과 [다시 시도](화면_기준 4-10)
+  if (!all && A.err) return failHere(A.err, () => { A.err = ""; void loadList(app, true); app.redraw(); });
   if (!all) return html`<div class="loading">불러오는 중…</div>`;
   const scope = A.school ? A.listScope : "all";
   const rows = all.filter((p) => scope === "all" || (p.school_id === A.school && (scope === "school_all" || p.grade === A.grade)));

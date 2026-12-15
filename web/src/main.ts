@@ -4,10 +4,11 @@ import "./shared/styles/paper.css"; // 출력물 공용 틀·인쇄 규칙·차�
 import { render } from "lit-html";
 import { api, ApiError, setExpiredHandler, token } from "./shared/core/api";
 import { googleSignOut } from "./shared/core/google";
-import { href, legacyRoute, parseRoute, routeHash } from "./shared/core/route";
+import { href, legacyRoute, parseRoute, replaceHash, routeHash } from "./shared/core/route";
 import { setCurrentWs } from "./shared/core/ws";
 import type { MeResp } from "./shared/core/types";
 import { errMsg, holdToasts, reloadPage, replayToasts, stopLoops, toast } from "./shared/ui/ui";
+import { initNet } from "./shared/ui/net";
 import type { App, View } from "./shell/app";
 import { renderGate } from "./shell/gate";
 import { layout, visibleMenus } from "./shell/layout";
@@ -91,13 +92,13 @@ function drawNow(): void {
   const r = parseRoute();
   const wsIds = app.me.workspaces.map((w) => w.id);
   const old = legacyRoute(r);
-  if (old) { location.replace(routeHash(old)); return; } // 옛 주소(즐겨찾기·옛 링크) → 새 자리, 세부 주소까지(docs/계획서.md 3-4)
+  if (old) { replaceHash(routeHash(old)); return; } // 옛 주소(즐겨찾기·옛 링크) → 새 자리, 세부 주소까지(docs/계획서.md 3-4)
   if (!wsIds.includes(r.ws)) {
     let saved = "";
     try { saved = localStorage.getItem(WS_KEY) ?? ""; } catch { /* 무시 */ }
     // 다른 작업공간 주소를 직접 열었으면 말없이 옮기지 않고 알린다(품질 97 재검수 X-2). 처음 열 때(작업공간 없음)는 알리지 않는다.
     if (r.ws) toast("그 주소의 작업공간을 쓸 권한이 없어 처음 화면으로 옮겼습니다.", "bad");
-    location.replace(href(wsIds.includes(saved) ? saved : wsIds[0], "home"));
+    replaceHash(href(wsIds.includes(saved) ? saved : wsIds[0], "home"));
     return;
   }
   try { localStorage.setItem(WS_KEY, r.ws); } catch { /* 무시 */ }
@@ -125,6 +126,7 @@ async function start(): Promise<void> {
 }
 
 async function boot(): Promise<void> {
+  initNet(); // 기다림·실패 표시(화면_기준 4-10) — 화면 그리기(hashchange)보다 먼저 듣게 맨 먼저
   if (studentLinkInUrl()) { studentBoot(root); return; }
   // 만료 알림은 로그인한 화면에서 처음 401 을 받았을 때 한 번만(로그인 화면 뒤에 남은 요청의 401 은 무시)
   setExpiredHandler(() => { if (app) endSession("로그인이 만료되었습니다. 다시 로그인해 주세요."); });

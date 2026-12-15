@@ -196,7 +196,7 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
     N.school = id; A.school = id;
     if (sc) { A.level = sc.level; N.level = sc.level; }
   }), html`
-    <option value="0" ?selected=${schoolVal === "0"}>${!paper ? (noExam ? "전체 학교" : `전체 학교 · ${rows.length}건`) : tab === "stats" ? "전체 학교" : "학교를 고르세요"}</option>
+    <option value="0" ?selected=${schoolVal === "0"}>${!paper ? (noExam ? "전체 학교" : `전체 학교 · ${N.sheet && !N.loading ? `${rows.length}건` : "…"}`) : tab === "stats" ? "전체 학교" : "학교를 고르세요"}</option>
     ${(curLvl ? [curLvl] : lvls).map((l) => html`<optgroup label=${LEVEL[l]}>${schools.filter((s) => s.level === l && (paper || s.active || cnt(s.id) || ever(s.id))).map((s) =>
       html`<option value=${String(s.id)} ?selected=${schoolVal === String(s.id)}>${s.name}${s.active ? "" : " (사용 안 함)"}${cnt(s.id) ? ` · ${cnt(s.id)}건` : ""}</option>`)}</optgroup>`)}`);
   const grades: [string, string][] = allowAll ? [["0", "전체"], ["1", "1학년"], ["2", "2학년"], ["3", "3학년"]] : [["1", "1학년"], ["2", "2학년"], ["3", "3학년"]];

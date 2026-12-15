@@ -13,13 +13,13 @@ import { admHref, href } from "../../shared/core/route";
 import { isAdmMenu } from "../../shared/core/admroute";
 import { ask, dtcell, errMsg, toast } from "../../shared/ui/ui";
 import { guardLeave } from "../../shared/ui/dialog";
+import { failHere } from "../../shared/ui/net";
 import { downloadXlsx, type Sheet } from "../../shared/core/xlsx";
 import { type App, can } from "../../shell/app";
 import { deniedMain } from "../../shell/denied";
 import { head } from "../../shell/layout";
 import { rejected, sciSetCards, setSaveState, svSet } from "./sciset";
 import { grow } from "../../shared/ui/textbox";
-import { asgSettingsTab } from "./assignments";
 import { ciqSettingsTab } from "./common_iq";
 
 interface Cut { min: number | null; label: string }
@@ -33,8 +33,8 @@ interface PromptResp { key: string; name: string; version: number; current: numb
 const S = {
   ws: "", data: null as SettingsResp | null, err: "", loading: false,
   target: "", cuts: [] as { min: string; label: string }[], sMsg: "", sOk: false, sBusy: false,
-  /** 작업공간 B 설정 갈래: 기본(지시문·자소서 문항·문자) · 공통과제 · 공통면접질문 */
-  tab: "base" as "base" | "asg" | "ciq",
+  /** 작업공간 B 면접 설정 갈래: 예상질문 지시문 · 공통면접질문(공통과제는 면접 왼쪽 '공통과제' 줄로 옮김 — #163 검수 D1) */
+  tab: "base" as "base" | "ciq",
   /** 지금 연 설정 갈래(메뉴) — '' = 아직 */
   part: "" as SetPart | "",
   key: "pdf", p: null as PromptResp | null, text: "", note: "", pMsg: "", pOk: false, pBusy: false, pErr: "",
@@ -66,8 +66,10 @@ function putScoring(v: Scoring): void {
 }
 /** 지시문 받기 요청 번호 — 메뉴·지시문을 빨리 바꾸면 늦게 온 앞 응답은 버린다(다른 설정에 보이고 그 열쇠로 저장되는 일 막기) */
 let pSeq = 0;
+/** 마지막으로 열려 한 지시문(실패하면 S.key 는 그대로라 [다시 시도]가 이것을 다시 부른다) */
+let wantKey = "";
 async function loadPrompt(app: App, key: string, version?: number): Promise<void> {
-  S.pErr = "";
+  S.pErr = ""; wantKey = key;
   const n = ++pSeq;
   try {
     const p = await api<PromptResp>("admPromptGet", { key, ...(version ? { version } : {}) });
@@ -132,7 +134,7 @@ function splitCard(app: App): TemplateResult | typeof nothing {
 
 /** 설정을 일마다 나눈 곳(항목 117 PR 3, 설계 8-2·9-3) — 주소는 그대로 <메뉴>/settings, 연 메뉴가 곧 갈래.
  *  생기부 설정 = 목표 점수·구간 · 다른 곳에 있는 설정 · 생기부 AI 지시문 / 자소서 설정 = 자소서 문항·글자수 · 자소서 AI 지시문
- *  면접 설정 = 예상질문 AI 지시문(B: + 공통과제·공통면접질문) / 지원·합격 설정 = 문자 추가 안내 · 입시 전체 백업(갈 곳이 없어 여기, 설계 9-3) */
+ *  면접 설정 = 예상질문 AI 지시문(B: + 공통면접질문. 공통과제는 날마다 하는 일이라 면접 왼쪽 줄 — assignments.ts asgMain) / 지원·합격 설정 = 문자 추가 안내 · 입시 전체 백업(갈 곳이 없어 여기, 설계 9-3) */
 export type SetPart = "record" | "essay" | "interview" | "apply";
 export const SET_TITLE: Record<SetPart, string> = { record: "생기부 설정", essay: "자소서 설정", interview: "면접 설정", apply: "지원·합격 설정" };
 /** AI 지시문이 어느 설정에 사는가(자소서 도움·점검 = 자소서, 예상질문 = 면접, 나머지 = 생기부) */
@@ -159,12 +161,13 @@ export function settingsMain(app: App): TemplateResult {
   if (part === "essay") return html`${hd}<div class="content">${sciSetCards(app, "essay")}${prompts}</div>`;
   if (part === "apply") return html`${hd}<div class="content">${backupCard(app)}${splitCard(app)}${sciSetCards(app, "sms")}</div>`;
   if (part === "interview") {
-    // 작업공간 B: 공통과제·공통면접질문 갈래(54번 E-6·E-11)
+    // 작업공간 B: 공통면접질문 갈래(54번 E-11). 공통과제(E-6)는 예전 이 탭에서 찾던 분께 옮긴 곳을 한 줄로 알린다
     if (!fo) return html`${hd}<div class="content">${prompts}</div>`;
     const tab = (k: typeof S.tab, l: string) => html`<button role="tab" aria-selected=${S.tab === k ? "true" : "false"} class=${S.tab === k ? "on" : ""} @click=${() => { S.tab = k; app.redraw(); }}>${l}</button>`;
     return html`${hd}<div class="content">
-      <div class="seg" role="tablist" aria-label="면접 설정 갈래" style="margin-bottom:12px">${tab("base", "예상질문 지시문")}${tab("asg", "공통과제")}${tab("ciq", "공통면접질문")}</div>
-      ${S.tab === "asg" ? asgSettingsTab(app) : S.tab === "ciq" ? ciqSettingsTab(app) : prompts}
+      <div class="seg" role="tablist" aria-label="면접 설정 갈래" style="margin-bottom:12px">${tab("base", "예상질문 지시문")}${tab("ciq", "공통면접질문")}</div>
+      <p class="note" role="note" style="margin:0 0 12px">공통과제는 왼쪽 <a href=${href(app.ws, "interview", "assign")}>공통과제</a> 줄로 옮겼습니다.</p>
+      ${S.tab === "ciq" ? ciqSettingsTab(app) : prompts}
     </div>`;
   }
   // 생기부 설정. 작업공간 B(외고·국제고, 7단계)는 400점 목표·구간 카드가 없다
@@ -237,7 +240,7 @@ function elsewhereCard(app: App): TemplateResult {
       <li><b>숨긴 학생·복구</b>: <a href=${href(app.ws, "students")}>학생</a> › 학생 한 명의 [보관]·[보관 해제]로 합니다(완전 삭제 대신 보관). 입시 관리를 끝낸 학생은 입시 목록 조건 줄의 '끝낸(지난 학년도) 학생도 보기'로 봅니다.</li>
       <li><b>비밀번호 변경</b>: 없습니다. 구글 계정으로 로그인합니다.</li>
       <li><b>AI 키·모델</b>: 원장님이 서버 설정에 직접 넣습니다(화면에서 받지도 보이지도 않습니다).</li>
-      <li><b>예전 '설정' 화면에 같이 있던 것</b>: 자소서 문항·글자수와 자소서 AI 지시문은 <a href=${href(app.ws, "essay", "settings")}>자소서 설정</a>, 예상질문 AI 지시문${app.ws === "yonsei" ? "·공통과제·공통면접질문" : ""}은 <a href=${href(app.ws, "interview", "settings")}>면접 설정</a>, 엑셀 백업·나눠 내려받기·문자 추가 안내는 <a href=${href(app.ws, "apply", "settings")}>지원·합격 설정</a>에 있습니다.</li>
+      <li><b>예전 '설정' 화면에 같이 있던 것</b>: 자소서 문항·글자수와 자소서 AI 지시문은 <a href=${href(app.ws, "essay", "settings")}>자소서 설정</a>, 예상질문 AI 지시문${app.ws === "yonsei" ? "·공통면접질문" : ""}은 <a href=${href(app.ws, "interview", "settings")}>면접 설정</a>,${app.ws === "yonsei" ? html` 공통과제는 면접 › <a href=${href(app.ws, "interview", "assign")}>공통과제</a>,` : nothing} 엑셀 백업·나눠 내려받기·문자 추가 안내는 <a href=${href(app.ws, "apply", "settings")}>지원·합격 설정</a>에 있습니다.</li>
     </ul>
   </div></div>`;
 }
@@ -257,7 +260,7 @@ function promptCard(app: App): TemplateResult {
       if (dirty() && !await ask("지시문 바꾸기", "저장하지 않은 글이 있습니다. 다른 지시문을 열면 고친 글은 사라집니다. 계속할까요?")) { app.redraw(); return; }
       void loadPrompt(app, k);
     }}>${myPrompts().map((x) => html`<option value=${x.key} ?selected=${x.key === S.key}>${x.name} (${x.version ? `${x.version}번째 버전` : "아직 없음"})</option>`)}</select>
-    ${S.pErr ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${S.pErr}</div>` : nothing}
+    ${S.pErr && p ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${S.pErr}</div>` : nothing}
     ${p ? html`
       ${old ? html`<div class="callout al-in" role="status" style="margin-top:10px">${p.version}번째 버전(옛 버전)을 보고 있습니다. 지금 쓰는 것은 ${p.current}번째 버전입니다.
         <button class="btn sm" @click=${() => loadPrompt(app, S.key)}>지금 버전 보기</button>
@@ -276,7 +279,9 @@ function promptCard(app: App): TemplateResult {
           ${p.history.map((h) => html`<tr><td>${h.version}번째${h.version === p.current ? html` <span class="chip ok">지금 씀</span>` : nothing}</td><td>${dtcell(h.created_at)}</td><td>${h.by_name || "이름 없음"}</td>
             <td style="text-align:right">${h.chars.toLocaleString()}</td><td class="note">${h.note}</td>
             <td style="white-space:nowrap">${h.version !== p.version ? html`<button class="btn sm" @click=${async () => { if (!dirty() || await ask("옛 버전 보기", "저장하지 않은 글이 있습니다. 옛 버전을 열면 고친 글은 사라집니다. 계속할까요?")) void loadPrompt(app, S.key, h.version); }}>보기</button>` : html`<span class="note">보는 중</span>`}</td></tr>`)}
-        </tbody></table></div>` : nothing}` : S.pErr ? nothing : html`<div class="note" style="margin-top:8px">불러오는 중…</div>`}
+        </tbody></table></div>` : nothing}` : S.pErr
+      // 처음 받기가 실패하면 그 자리에 까닭 + [다시 시도](#161 — 실패한 지시문을 다시 부름)
+      ? html`<div style="margin-top:8px">${failHere(S.pErr, () => void loadPrompt(app, wantKey || S.key))}</div>` : html`<div class="note" style="margin-top:8px">불러오는 중…</div>`}
   </div></div>`;
 }
 
