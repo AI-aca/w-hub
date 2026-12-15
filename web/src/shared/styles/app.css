@@ -378,7 +378,7 @@ dialog.pv .dh{flex-wrap:wrap;row-gap:var(--sp-1)}
 .pv-pages.stale{cursor:progress}
 .pv-below{margin-top:var(--sp-4)}
 /* 목록에서 출력물 보기 창을 여는 이름(밑줄 = 누를 수 있음) */
-button.pv-open{border:0;background:none;padding:0;font:inherit;font-weight:700;color:var(--brand);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+button.pv-open{border:0;background:none;padding:0;min-height:24px;font:inherit;font-weight:700;color:var(--brand);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 button.pv-open:hover{color:var(--accent)}
 /* 좁은 화면: 1줄 = 제목 + [닫기], 2줄 = 학생 옮기기, 3줄 = 출력 단추(작게) */
 @media (max-width:767px){
@@ -386,7 +386,7 @@ button.pv-open:hover{color:var(--accent)}
   dialog.pv .dh h2{flex:1 1 auto;order:0}
   dialog.pv .dh>.btn:last-child{order:1}
   dialog.pv .pv-tools{order:2;flex-basis:100%}
-  dialog.pv .dh .btn{height:32px;padding:0 var(--sp-2);font-size:var(--fs-s)}
+  dialog.pv .dh .btn{padding:0 var(--sp-2);font-size:var(--fs-s)}
   dialog.pv .pv-pos{min-width:0}
   dialog.pv .dh .sp{display:none}
 }

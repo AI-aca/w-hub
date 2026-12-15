@@ -93,7 +93,8 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
       const ratio = (a + 0.05) / (b + 0.05);
       const px = parseFloat(cs.fontSize), big = px >= 24 || (px >= 18.66 && Number(cs.fontWeight) >= 700);
       if (ratio < (big ? 3 : 4.5)) add("글자_대비부족", el, `${hex(f)}/${hex(bg)} ${ratio.toFixed(1)}`, text(el));
-      if (px < 11) add("글자_11px미만", el, `${px}px`, text(el));
+      // 출력물 종이(.paper, 화면_기준 4-8)는 A4 인쇄 글자 크기(9~22px)라 11px 검사 밖 — 대비는 그대로 본다
+      if (px < 11 && !el.closest(".paper")) add("글자_11px미만", el, `${px}px`, text(el));
     }
     // 7. 누르는 곳 크기(WCAG 2.2 AA 24×24px). 글 속 링크는 뺀다.
     for (const el of document.querySelectorAll("button,[role=button],[role=tab],a.btn,a.item,select,input[type=checkbox],input[type=radio]")) {
@@ -140,7 +141,7 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
     const SIZES = new Set([11, 12, 13, 13.5, 14, 19, 22]);
     if (wide) {
     // .dg-page = 입시 진단지 A4 인쇄 본(원본 인쇄 비율을 지키는 글자 크기라 6단계 검사에서 뺀다, 6-A)
-    const inPrint = (el: Element) => !!el.closest(".rp-page, .mrp, .dg-page, .print, svg, .gatebox, .top");
+    const inPrint = (el: Element) => !!el.closest(".paper, .rp-page, .mrp, .dg-page, .print, svg, .gatebox, .top");
     for (const el of document.querySelectorAll(".btn")) {
       if (!vis(el) || inPrint(el)) continue;
       const h = Math.round(el.getBoundingClientRect().height), want = el.classList.contains("sm") ? 28 : 34;

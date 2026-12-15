@@ -28,7 +28,7 @@ export function docLogo(ws: string, cls = "paper-logo"): TemplateResult {
 }
 export function paperHead(m: PaperMeta): TemplateResult {
   return html`<header class="paper-h">${docLogo(m.ws)}<span class="paper-org">${m.org}</span>
-    <div class="paper-tt"><h1 class="paper-title">${m.title}</h1>${m.info ? html`<div class="paper-info">${m.info}</div>` : nothing}</div></header>`;
+    <div class="paper-tt"><h2 class="paper-title">${m.title}</h2>${m.info ? html`<div class="paper-info">${m.info}</div>` : nothing}</div></header>`;
 }
 export function paperFoot(m: PaperMeta, page: number, pages: number): TemplateResult {
   return html`<footer class="paper-f"><span>만든 날 ${madeText(m.made)}</span><span class="paper-pg">${page} / ${pages}</span><span>${m.wsLabel ?? m.org}</span></footer>`;
