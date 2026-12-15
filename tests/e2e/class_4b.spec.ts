@@ -309,6 +309,17 @@ test("학생 리포트 출력물 머리: 출력물 로고가 있으면 그림, �
   await page.reload();
   await expect(page.locator("dialog.pv .rp-page")).toHaveCount(3); // 새로 고침 = 같은 창
   await expect(page.locator("dialog.pv .rp-page .paper-mark").first()).toHaveText("W");
+  const pv = process.env.SHOTS_DIR; // 사람이 눈으로 보는 사진: 보기 창 1440 · 390 · 390 뒤 학생
+  if (pv) {
+    const still = () => page.waitForFunction(() => !document.querySelector("dialog.pv")?.getAnimations().length);
+    await still(); await page.screenshot({ path: `${pv}/pv10_리포트_보기창_1440.png` });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(async () => (await page.locator("dialog.pv .rp-page").first().boundingBox())?.width ?? 999).toBeLessThanOrEqual(390);
+    await still(); await page.screenshot({ path: `${pv}/pv11_리포트_보기창_390.png` });
+    const next = page.locator("dialog.pv").getByRole("button", { name: "뒤 학생 ▶" });
+    if (await next.isEnabled()) { await next.click(); await page.waitForTimeout(300); await page.screenshot({ path: `${pv}/pv12_리포트_보기창_390_뒤학생.png` }); }
+    await page.setViewportSize({ width: 1440, height: 900 });
+  }
   await page.locator("dialog.pv").getByRole("button", { name: "닫기", exact: true }).click();
   const boxes = page.locator(".rp-list tbody input[type=checkbox]");
   const n = Math.min(2, await boxes.count());
