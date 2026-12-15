@@ -20,14 +20,20 @@ interface Slot { id: number; day_id: number; slot_time: string; interviewer: str
 interface Stu { id: string; name: string; name_no: number; hidden: boolean; target_school: string; other_center?: boolean }
 interface Resp { school_year: number; days: Day[]; slots: Slot[]; students: Stu[]; schools: { school_name: string; actual_date: string; ver: number }[]; school_names: string[]; warnings: string[]; warn_cells: number[] }
 
-const M = { ws: "", year: "", data: null as Resp | null, err: "", loading: false, st: "" as SaveSt, msg: "", busy: false };
+// loadingYear = 불러오는 중인 학년도("" = 없음) · seq = 요청 번호(학년도를 바꾸면 앞 요청을 기다리지 않고, 늦게 온 앞 응답은 버림 — 검수 Es150 과 같은 꼴)
+const M = { ws: "", year: "", data: null as Resp | null, err: "", loadingYear: "", seq: 0, st: "" as SaveSt, msg: "", busy: false };
 const thisYear = () => String(new Date().getFullYear() + 1);
 const yearOf = () => M.year || String(L.data?.years[0]?.school_year ?? thisYear());
 
 async function load(app: App): Promise<void> {
-  M.loading = true; app.redraw();
-  try { M.data = await api<Resp>("admMockGet", { school_year: Number(yearOf()) }); M.err = ""; } catch (e) { M.err = errMsg(e); }
-  M.loading = false; app.redraw();
+  const my = ++M.seq, y = yearOf();
+  M.loadingYear = y; app.redraw();
+  try {
+    const d = await api<Resp>("admMockGet", { school_year: Number(y) });
+    if (my !== M.seq) return;
+    M.data = d; M.err = "";
+  } catch (e) { if (my !== M.seq) return; M.err = errMsg(e); }
+  M.loadingYear = ""; app.redraw();
 }
 /** 저장 하나(칸·날짜·면접일): 서버가 답한 뒤에만 '저장됨'. 409 면 남의 값을 덮지 않고 새로 불러와 알린다 */
 async function run(app: App, fn: () => Promise<unknown>, ok: string): Promise<boolean> {
@@ -44,7 +50,7 @@ const stuName = (s: Stu | undefined) => (!s ? "(알 수 없는 학생)" : s.othe
 export function mockMain(app: App): TemplateResult {
   if (!can(app, "admission", "editor")) return deniedMain({ kind: "perm", msg: "모의면접 일정은 입시 입력 권한이 있는 선생님만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.", go: { href: href(app.ws, "admission"), label: "학생 현황으로 가기" } });
   if (M.ws !== app.ws) Object.assign(M, { ws: app.ws, year: "", data: null, err: "", st: "" });
-  if ((!M.data || String(M.data.school_year) !== yearOf()) && !M.loading && !M.err) void load(app);
+  if ((!M.data || String(M.data.school_year) !== yearOf()) && M.loadingYear !== yearOf() && !M.err) void load(app);
   const years = [...new Set([...(L.data?.years ?? []).map((y) => String(y.school_year)), yearOf()])].sort().reverse();
   const cond = condBar(app, { summary: `입시 ${yearOf()}학년도`, body: cf(html`<select class="sel" aria-label="입시 학년도" .value=${yearOf()}
     @change=${(e: Event) => { M.year = (e.target as HTMLSelectElement).value; M.data = null; M.err = ""; app.redraw(); }}>
@@ -52,7 +58,8 @@ export function mockMain(app: App): TemplateResult {
   const hd = head({ title: "모의면접 일정", cond, save: saveState(M.st, { detail: M.msg }),
     chips: M.data ? html`<span class="chip">날짜 ${M.data.days.length}일</span><span class="chip">배정 ${M.data.slots.length}칸</span>` : undefined,
     primary: html`<button class="btn pri" ?disabled=${M.busy || !M.data} @click=${() => dayDialog(app, null)}>+ 날짜 추가</button>` });
-  if (M.err) return html`${hd}<div class="content"><div class="card"><div class="empty">${M.err}</div></div></div>`;
+  if (M.err) return html`${hd}<div class="content"><div class="card"><div class="empty" role="alert">${M.err}
+    <div style="margin-top:12px"><button class="btn pri" @click=${() => { M.err = ""; app.redraw(); }}>다시 시도</button></div></div></div></div>`;
   if (!M.data) return html`${hd}<div class="loading">불러오는 중…</div>`;
   const d = M.data;
   return html`${hd}<div class="content">
