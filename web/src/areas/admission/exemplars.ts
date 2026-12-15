@@ -42,8 +42,7 @@ export const X = {
   outcome: "", up: [] as UpIt[], logsU: [] as LogLine[], upPhase: "idle" as "idle" | "ready" | "run" | "end", stop: false, stopping: false, err: "",
   files: [] as ExFile[], hidden: [] as ExFile[], showHidden: false, loaded: false, loadErr: "",
   sel: new Set<number>(), st: {} as Record<number, XSt>, logsX: [] as LogLine[], xPhase: "idle" as "idle" | "run" | "end", stopX: false, stoppingX: false, showAll: false,
-  watching: new Set<number>(),
-  f: { cat: "sci_research", out: "", q: "" }, rows: [] as ExRow[], more: false, total: 0, counts: {} as Record<string, number>, sLoaded: false, sErr: "",
+  watching: new Set<number>(), f: { cat: "sci_research", out: "", q: "" }, rows: [] as ExRow[], more: false, total: 0, counts: {} as Record<string, number>, sLoaded: false, sErr: "",
   edit: 0, editCat: "", editText: "", editErr: "", newIds: new Set<number>(), sv: "" as SaveSt, svMsg: "", clash: "",
 };
 let tick: (() => void) | null = null;
