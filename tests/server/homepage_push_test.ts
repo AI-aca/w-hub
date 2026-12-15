@@ -7,6 +7,7 @@
 //   명단 ⑤: 점수 소수 둘째 자리 반올림(거르기는 원래 점수) · 받는 쪽 422 의 field·rule 안내.
 //   rounds 3: 매 회 내용을 바꿔 새 멱등 키로 — 가짜 수신이 키당 한 건이므로 동시 둘 중 정확히 하나만 deduplicated: false 여야 한다.
 //   실행: bash tests/local/db_reset.sh && cd tests/server && deno test -A homepage_push_test.ts
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
 import { race, same, watch } from "./race.ts";

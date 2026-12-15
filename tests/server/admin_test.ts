@@ -1,4 +1,5 @@
 // 관리(admin) 서버 보안·동시수정·로그 성능 시험 (SV1·SV2·SV3·SV5·SV6)
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, watch } from "./race.ts";
 const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);

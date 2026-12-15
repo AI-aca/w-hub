@@ -1,6 +1,7 @@
 // 실제 사이트 점검 프로그램(tools/live-check/admission.ts) 시험 — 내 PC 시험 서버(시험 DB · 가짜 보관함 · 가짜 AI)에 끝까지 돌리고,
 // 세션은 session.sql 과 같은 꼴(점검 전용 원장 계정 + 지문만 넣은 1시간 세션)으로 만들고, 지우기는 cleanup.sql 로 한 뒤 남는 것이 감사 기록뿐인지 본다.
 // 자료는 모두 지어낸 가상 자료. 실제 AI·실서버는 부르지 않는다. 로컬 Postgres(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok, rejects, throws } from "node:assert";
 import postgres from "postgres";
 import { serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";

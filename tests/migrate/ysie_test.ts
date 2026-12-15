@@ -4,6 +4,7 @@
 //   17개 표 전체 옮기기 · 9자 옛 링크 · 채점 160점 다시 계산(total·tb_string·alert) · 고아 줄 건너뛰기 · 문자 문구 작업공간 A 키 그대로 · 두 번 넣기(줄 수 그대로) ·
 //   따라잡기(새 줄만 넣고 사람이 고친 줄은 덮지 않음) · 전수 대조 차이 0 · 되돌리기 뒤 다른 학생·작업공간 A 자료 그대로 ·
 //   입학요강 파일 줄(7-C-2, 옛 입학요강 목록에 보이던 것만) · 저장소 파일 복사(record_files_copy --job=ysie, 가짜 저장소 — 미리 보기·복사·크기·sha256·두 번째 건너뜀·다른 파일 감지·작업공간 A 파일 그대로)
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok, rejects } from "node:assert";
 import postgres from "postgres";
 import { extract, load, preview, schoolYearsOpt, undo } from "../../tools/migrate/run.ts";

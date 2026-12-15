@@ -2,6 +2,7 @@
 // 화면 값은 그 화면이 부르는 액션(weeklyStatus·alertsTerm·focusData·mockList·naesinBoot/naesinExamList·anaList·studentList·admList·userList)을
 // 부르고, 화면(web)이 거기서 숫자를 고르는 규칙대로 시험 안에서 다시 세어 비교한다.
 // 가상 자료만. 로컬 Postgres(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";

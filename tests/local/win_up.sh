@@ -11,6 +11,8 @@ VER=16.14.0-beta.17
 CACHE="$(cygpath -u "${WHUB_CACHE:-$LOCALAPPDATA/whub-test}")"
 PGBIN="$CACHE/pg-$VER/package/native/bin"
 # 포트 묶음(WHUB_TEST_SLOT, tests/local/slot.sh): 0(기본)은 5433 · data 폴더 그대로, 1·2·3 은 다른 포트·자료 폴더(data-slot1 등)라 같은 PC 에서 시험 DB 를 여러 개 띄울 수 있다.
+# 끄기(stop)는 DB 에 접속하지 않으므로 주소 확인을 건너뛴다(#169 검수 Rv169 '막지 않아도 될 것')
+[ "${1:-}" = stop ] && export WHUB_SLOT_NO_DB=1
 # shellcheck source=slot.sh
 source "$ROOT/tests/local/slot.sh"
 [ "$WHUB_TEST_SLOT" = 0 ] || WHUB_PG_DATA="${WHUB_PG_DATA:-$CACHE/data-slot$WHUB_TEST_SLOT}"

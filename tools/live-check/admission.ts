@@ -353,9 +353,15 @@ if (import.meta.main) {
     console.log("점검 계정 지우기: 마지막 점검을 지운 뒤 SQL 맨 끝의 안내(session.sql 2번)대로.");
     const db = arg("db");
     if (db) {
-      if (!/^postgres(ql)?:\/\/[^@]*@(localhost|127\.0\.0\.1)[:/]/.test(db)) throw new Error("--db 는 내 PC 시험 DB(localhost)만 됩니다.");
+      // 시험 DB 확인은 공통 규칙 한 곳(tests/local/db_local.mjs, #169 검수 Rv169 지적 6): 주소를 postgres.js 와 같은 방식으로 읽어 판정하고,
+      //   클라이언트를 만든 뒤 첫 접속 전에 그 클라이언트가 쓸 값(sql.options)을 한 번 더 본다
+      const { envBad, optionsBad, urlBad } = await import("../../tests/local/db_local.mjs");
+      const bad: string[] = [...urlBad("--db", db), ...envBad({ ...Deno.env.toObject(), SUPABASE_DB_URL: "" })];
+      if (bad.length) throw new Error(`--db 는 내 PC 시험 DB(localhost)만 됩니다(${bad.join(" · ")}).`);
       const { default: postgres } = await import("postgres");
       const sql = postgres(db, { prepare: false, max: 1, onnotice: () => {} });
+      const late: string[] = optionsBad((sql as unknown as { options: unknown }).options);
+      if (late.length) { await sql.end({ timeout: 0 }); throw new Error(`--db 는 내 PC 시험 DB(localhost)만 됩니다(${late.join(" · ")}).`); }
       try { const r = await sql.unsafe(text).simple(); console.log(JSON.stringify(r.at(-1))); } finally { await sql.end(); }
     }
   } else {

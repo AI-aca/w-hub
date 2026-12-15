@@ -3,6 +3,7 @@
 // 미리 보기(쓰지 않음) → 시험 실행(되돌림) → 넣기 → 전수 대조(이음·마감 포함, 주간 변화 탭은 대조 안 함이라 '부분') → 다시 넣어도 그대로 →
 // 엑셀 한 칸 고침·한 줄 없앰 → 사람이 고친 줄·사람이 마감한 달은 건너뜀(미리 보기에 줄로) · 달을 이름으로 적어야 덮음 →
 // 범위(--from·--to) · 잇기·마감 끄기 → 실서버 막기(--live-ok) → 되돌리기(사람이 손댄 줄은 남기고 목록). 넣은 줄로 다시 센 학생수 = 엑셀 탭 숫자.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok, rejects, throws } from "node:assert";
 import postgres from "postgres";
 import { DailyCalc } from "../../supabase/functions/api/lib/daily_calc.ts";
