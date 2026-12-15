@@ -67,12 +67,12 @@ async function put(j: Job): Promise<unknown> {
   if (isE(j)) { (r as ERow).srv = valsOf(res.row as EntryOut); (r as ERow).meta = res.row as EntryOut; }
   else { const x = res.row as ExpOut; (r as XRow).srv = { method: x.method, amount: x.amount, note: x.note }; }
   const un = r.un as Record<string, unknown>, srv = r.srv as unknown as Record<string, unknown>;
-  // again = 앞서 보낸 같은 새 줄이 이미 들어가 있었음: 서버 줄과 값이 다른 칸(응답을 못 받는 사이 더 고친 칸)은 남겨 고침으로 이어 보낸다(send 의 ok 뒤)
+  // again = 앞서 보낸 같은 새 줄이 이미 들어가 있었음: 서버 줄과 값이 다른 칸(응답을 못 받는 사이 더 고친 칸)은 남겨 곧바로 고침으로 이어 보낸다.
+  //   여기(put) 안에서 잇는다 — 5초 다시 보내기(공용 줄)는 send 의 성공 갈래를 거치지 않기 때문
   for (const k of Object.keys(sent)) if (un[k] === sent[k] && (!res.again || srv[k] === sent[k])) delete un[k];
+  if (res.again && r.id != null && Object.keys(un).length > 0) return put(j);
   return 1;
 }
-/** 서버가 받은 줄에 아직 보내지 않은 칸이 남았나(again 뒤 이어 보낼 것) */
-const leftover = (r: ERow | XRow): boolean => r.id != null && Object.keys(r.un).length > 0;
 
 const Q = cellQueue<Job>({
   what: "일일보고",
@@ -119,11 +119,7 @@ export function send(app: App, row: ERow | XRow, kind: "e" | "x"): void {
   void (async () => {
     try {
       const s = await Q.send(j);
-      if (s === "ok") {
-        UI.saved = `저장됨 ${now()}`; UI.failed = false;
-        if (leftover(row) && !Q.current(j.key)) send(app, row, kind); // 다시 보낸 새 줄이 이미 있었고 그 뒤 고친 칸이 남음 → 고침으로 이어 보냄
-        else void loadDay(app);
-      }
+      if (s === "ok") { UI.saved = `저장됨 ${now()}`; UI.failed = false; void loadDay(app); }
       else if (s === "fail") { if (asking.has(j)) UI.saved = ""; else UI.failed = true; if (!asking.has(j)) void loadDay(app); }
       else if (s === "offline") {
         toast("저장하지 못했습니다(연결 끊김·서버 오류). 쓴 값은 화면에 남겨 두고, 연결되면 다시 보냅니다.", "bad");
