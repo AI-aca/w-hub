@@ -19,15 +19,18 @@ import { classCell, targetCell } from "./foreign_list";
 export interface ESchool { kind: "sci" | "gifted" | "foreign"; name: string; status: string; progress: ERowL["progress"]; has_conf: boolean }
 /** essay_status = 학생 한 명의 값(서버: 모든 학교가 최종제출이어야 '최종제출' — 숫자 칸이 이것으로 셈) · schools = 학교마다 */
 export interface ERowL { track_id: number; essay_status: string; schools?: ESchool[]; locked: boolean; lock_note: string; target: string; progress: { written: number; limit: number; percent: number; width: number } | null; teacher_edits: number; last_at: string | null; has_conf: boolean; undecided?: boolean }
-export const EL = { ws: "", done: false, seen: -1, data: null as Map<number, ERowL> | null, loading: false, err: "" };
+// ws·done = 부른(받는 중이거나 받은) 열쇠 · seq = 요청 번호(열쇠가 바뀌면 앞 요청을 기다리지 않고 부르고, 늦게 온 앞 응답은 버림 — 검수 Es150 과 같은 꼴)
+export const EL = { ws: "", done: false, seen: -1, data: null as Map<number, ERowL> | null, loading: false, err: "", seq: 0 };
 
 export async function loadEssayList(app: App, withDone: boolean): Promise<void> {
-  if (EL.loading) return;
-  EL.loading = true;
+  const my = ++EL.seq;
+  if (EL.ws !== app.ws || EL.done !== withDone) EL.data = null; // 다른 조건의 칸을 새 조건 아래 보이지 않게
+  EL.ws = app.ws; EL.done = withDone; EL.loading = true;
   try {
     const r = await api<{ rows: ERowL[] }>("admEssayList", { include_done: withDone });
-    EL.data = new Map(r.rows.map((x) => [x.track_id, x])); EL.err = ""; EL.ws = app.ws; EL.done = withDone;
-  } catch (e) { EL.err = errMsg(e); }
+    if (my !== EL.seq) return;
+    EL.data = new Map(r.rows.map((x) => [x.track_id, x])); EL.err = "";
+  } catch (e) { if (my !== EL.seq) return; EL.err = errMsg(e); }
   EL.loading = false;
   app.redraw();
 }

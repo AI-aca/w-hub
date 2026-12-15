@@ -39,6 +39,14 @@ export function paperSheet(m: PaperMeta, body: TemplateResult, o: { page: number
 }
 
 const frame = () => new Promise<void>((res) => requestAnimationFrame(() => res()));
+/** 쪽 높이가 정해진 종이(.paper)에서 내용이 넘쳐 잘리면 그 종이에 표시(.over — 화면에서만 빨간 점선과 '잘림' 글). 말없이 잘려 보이지 않는 일이 없게(#158 검수 낮음 5).
+ *  보기 창이 그린 뒤·인쇄 전에 부른다. 넘친 쪽 수를 돌려준다 */
+export function markOver(root: HTMLElement): number {
+  let n = 0;
+  const cut = (e: Element | null) => !!e && e.scrollHeight > e.clientHeight + 1; // 종이 자신 또는 본문 칸(.paper-b, 남은 높이를 채우고 넘치면 자름)
+  for (const p of root.querySelectorAll<HTMLElement>(".paper")) { const over = cut(p) || cut(p.querySelector(":scope > .paper-b")); p.classList.toggle("over", over); if (over) n++; }
+  return n;
+}
 let printing = false;
 /** 넘긴 종이만 인쇄 창으로(브라우저 인쇄 → 'PDF로 저장'도 여기서). after = 그린 뒤 쪽 맞추기 등 */
 export async function printPapers(t: TemplateResult, after?: (root: HTMLElement) => void): Promise<void> {
@@ -50,8 +58,13 @@ export async function printPapers(t: TemplateResult, after?: (root: HTMLElement)
   render(t, root);
   await frame();
   after?.(root);
-  const done = () => { removeEventListener("afterprint", done); document.body.classList.remove("pr-paper"); root.remove(); printing = false; };
-  addEventListener("afterprint", done);
+  markOver(root);
+  // 끝: afterprint. 그것이 오지 않는 브라우저(인쇄 창을 못 연 경우 등)를 위해 인쇄 창이 닫힌 뒤 처음 화면을 다시 만지면(커서·누름·글쇠)도 끝으로 본다 —
+  //   printing 이 true 로 남아 [인쇄]가 조용히 아무것도 안 하는 일이 없게(#158 검수 낮음 4). 끝은 한 번만
+  const ENDS = ["afterprint", "focus", "pointerdown", "keydown"] as const;
+  const done = () => { if (!root.isConnected) return; for (const e of ENDS) removeEventListener(e, done, true); document.body.classList.remove("pr-paper"); root.remove(); printing = false; };
+  addEventListener("afterprint", done, true);
   document.body.classList.add("pr-paper");
   window.print();
+  for (const e of ENDS.slice(1)) addEventListener(e, done, true);
 }

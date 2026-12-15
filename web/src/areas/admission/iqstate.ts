@@ -32,7 +32,9 @@ export interface IqResp {
 interface IqJob { id: string; status: string; message: string; error: string | null; kind: IqKind; basis: IqBasis; count: number | null }
 
 export const Q = {
-  tid: 0, data: null as IqResp | null, err: "", loading: false, busy: "",
+  tid: 0, data: null as IqResp | null, err: "", busy: "",
+  /** 불러오는 중인 등록 번호(0 = 없음) · 요청 번호(늦게 온 앞 응답은 버림, 검수 Es150 — 자소서 essaystate 와 같은 꼴) */
+  loadingTid: 0, seq: 0,
   /** 불러온 횟수(만들기·초기화 뒤 늘어남 — 목록 예상질문 칸이 이것을 보고 새로 받음) */
   loads: 0,
   /** 보고 있는 종류 · 생기부 기반 기준(작업공간 A) · 고른 질문(제목) */
@@ -75,20 +77,25 @@ export function openKind(tid: number, k: IqKind, b: IqBasis | null = null): void
 export const open = (): boolean => Q.data?.track_status === "active" && Q.data?.student_status === "active";
 
 export async function load(app: App, tid: number): Promise<void> {
-  Q.loading = true;
+  const my = ++Q.seq;
+  Q.loadingTid = tid;
   try {
     const d = await api<IqResp>("admIqGet", { track_id: tid });
+    if (my !== Q.seq) return; // 그사이 다른 요청이 나감 → 이 응답은 버림
     if (Q.tid !== tid) { stopAll(); Object.assign(Q, { sel: "", kind: Q.want || "ps", basis: Q.wantBasis ?? firstBasis(d), want: "", wantBasis: null }); }
     Q.tid = tid; Q.data = d; Q.err = ""; Q.loads++;
     for (const j of d.jobs) if (!Q.jobs[jobKey(j.kind, j.basis ?? "")]) watch(app, j.kind, j.basis ?? "", j.id);
   } catch (e) {
+    if (my !== Q.seq) return;
     if (Q.tid !== tid) { stopAll(); Object.assign(Q, { tid, data: null, sel: "" }); }
     Q.want = ""; Q.wantBasis = null; // 못 불러왔으면 고른 종류도 버린다(다음에 다른 학생을 열 때 남지 않게, PR #143 검수 낮음 2)
     Q.err = errMsg(e);
   }
-  Q.loading = false;
+  Q.loadingTid = 0;
   app.redraw();
 }
+/** [다시 시도]: 오류를 지우고 그 등록을 다시 부른다 */
+export function retry(app: App, tid: number): void { Q.err = ""; void load(app, tid); app.redraw(); }
 function stopAll(): void { for (const j of Object.values(Q.jobs)) j?.stop(); Q.jobs = {}; }
 
 /** 만들기(원본 [생성]): 처음이면 '실행할지', 이미 있으면 '바뀌고 되돌릴 수 없음·요금 한 번 더'를 묻고 나서만 서버로 보낸다 */

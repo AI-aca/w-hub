@@ -135,10 +135,10 @@ test("작업공간을 바꾸면 위 띠 로고도 바뀜(B 는 로고 없음 →
   await fresh.close();
 });
 
-test("로그인 없이 brandGet: 로고 칸(작업공간 id·자리·판·종류·가로·세로·내용)만", async ({ request }) => {
+test("로그인 없이 brandGet: 로그인 화면 자리(doc)의 로고 칸(작업공간 id·자리·판·종류·가로·세로·내용)만", async ({ request }) => {
   const j = await (await request.post(API, { headers: { origin: WEB }, data: { action: "brandGet" } })).json();
   expect(Object.keys(j).sort()).toEqual(["items", "ok"]);
-  expect(j.items.length).toBe(4);
+  expect(j.items.map((x: { slot: string }) => x.slot), "로그인 없이는 로그인 화면 자리만(위 띠·탭 그림은 로그인 뒤, #158 검수 낮음 1)").toEqual(["doc", "doc"]);
   for (const it of j.items) expect(Object.keys(it).sort()).toEqual(["b64", "h", "mime", "slot", "v", "w", "ws"]);
   expect(JSON.stringify(j)).not.toContain("owner@test.kr");
 });

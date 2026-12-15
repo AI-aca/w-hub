@@ -187,6 +187,16 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
     const over = await dlg.locator(".rp-page").nth(i).evaluate((p) => { const b = p.querySelector(".paper-b")!, f = p.querySelector(".paper-f")!; return [...b.children].pop()!.getBoundingClientRect().bottom - f.getBoundingClientRect().top; });
     expect(over, `${i + 1}쪽 본문이 꼬리를 덮음`).toBeLessThanOrEqual(0);
   }
+  // 보통은 잘린 쪽 없음(.over 0). 넘치면 화면에 잘림 표시(#158 검수 낮음 5): 1쪽에 큰 칸을 넣어 보고 되돌림
+  await expect(dlg.locator(".paper.over")).toHaveCount(0);
+  const cut = await dlg.locator(".rp-page").first().evaluate(async (p) => {
+    const x = document.createElement("div"); x.style.cssText = "height:2000px;flex:none"; p.querySelector(".paper-b")!.appendChild(x);
+    const { markOver } = await import("/src/shared/ui/paper.ts");
+    const n = markOver(p.parentElement!), on = p.classList.contains("over"), msg = getComputedStyle(p, "::after").content;
+    x.remove(); markOver(p.parentElement!);
+    return { n, on, msg, after: p.classList.contains("over") };
+  });
+  expect(cut).toEqual({ n: 1, on: true, msg: "\"내용이 이 쪽을 넘어 아래가 잘렸습니다\"", after: false });
   // 리포트 인쇄 단추를 거치지 않은 보통 인쇄(다른 화면 인쇄와 같음)에는 출력물 인쇄 규칙이 걸리지 않는다(검수 L-1)
   await page.emulateMedia({ media: "print" });
   await expect(page.locator(".top")).toBeVisible();

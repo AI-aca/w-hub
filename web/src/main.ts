@@ -119,6 +119,7 @@ async function start(): Promise<void> {
   gateKey = "";
   app = { me, ws: "", route: parseRoute(), redraw: () => draw(), reloadMe: async () => { if (app) { app.me = await loadMe(); draw(); } } };
   draw();
+  void loadBrand(); // 위 띠·탭 그림 로고는 로그인 뒤에만 준다(brandGet) — 들어온 뒤 한 번 더 받는다
 }
 
 async function boot(): Promise<void> {
