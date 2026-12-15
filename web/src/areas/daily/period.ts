@@ -34,7 +34,7 @@ export function nextOpen(scr: Scr, day: string, today: string): boolean {
 }
 /** ▶ 로 갈 날: 오늘을 넘으면 오늘(이번 주·이번 달은 오늘까지만 있음) */
 export const nextDay = (scr: Scr, day: string, today: string): string => { const n = shift(scr, day, 1); return n > today ? today : n; };
-const mko = (m: string): string => `${Number(m.slice(0, 4))}년 ${Number(m.slice(5, 7))}월`;
+export const mko = (m: string): string => `${Number(m.slice(0, 4))}년 ${Number(m.slice(5, 7))}월`;
 /** 뒤에 마감한 달이 있어 학생수를 바꾸는 쓰기를 막을 때의 글 — 서버 lib/daily_data.ts laterMsg 와 같은 글 */
 export const laterMsg = (months: string[]): string => { const ko = months.map(mko).join("·"); return `${ko}이 마감돼 있어 그 앞 날짜의 학생수는 바꿀 수 없습니다(신규·재등록·퇴원·휴원 줄과 기준값). ${ko} 마감을 먼저 푸세요(관리).`; };
 /** 구분이 학생수의 어느 쪽에 드는지(서버 chainKey): 신규·재등록(옛 in) = 들어옴, 퇴원·휴원(옛 out) = 나감, 진단·가등록 = "" (학생수에 넣지 않음) */

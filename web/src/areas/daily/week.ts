@@ -6,7 +6,7 @@ import { href, withQ } from "../../shared/core/route";
 import { mdw, nw, openDialog, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { countCard, saveImage } from "./cards";
+import { countCard, reopenedMonthsNote, saveImage } from "./cards";
 import { type DayRow, R, weekOf, type WeekResp } from "./range";
 import { type Counts, D } from "./state";
 
@@ -59,7 +59,7 @@ export function weekMain(app: App, cond: TemplateResult): TemplateResult {
   });
   if (R.err && !w) return html`${hd}<div class="content"><div class="card"><div class="empty" role="alert">${R.err}</div></div></div>`;
   if (!w) return html`${hd}<div class="loading">불러오는 중…</div>`;
-  return html`${hd}<div class="content daily"><div id="daily-week">
+  return html`${hd}<div class="content daily">${reopenedMonthsNote(app, w.reopened_months, [])}<div id="daily-week">
     ${countCard({ report: w.report, needs_start: w.needs_start, start: w.start, labels: ["주 시작 전 학생수", "이번 주 변화", "주 끝 학생수"], what: "이 주는", range, sum: true }, "daily-week-count")}
     ${weekdayCard(app, w)}</div></div>`;
 }

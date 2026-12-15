@@ -7,7 +7,7 @@ import { type Col, table } from "../../shared/ui/table";
 import { mdw, nw, openDialog } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { block, countCard, reopenedNote, saveImage } from "./cards";
+import { block, countCard, reopenedMonthsNote, reopenedNote, saveImage } from "./cards";
 import { exportMonth, monthTitle } from "./export";
 import { openLog } from "./log";
 import { laterMsg } from "./period";
@@ -95,6 +95,7 @@ export function monthMain(app: App, cond: TemplateResult): TemplateResult {
     ${m.closed ? html`<div class="daily-lock" role="note">${monthTitle(m.month)}은 마감된 달입니다. 이 달 줄은 고칠 수 없습니다${m.can.admin ? "(고치려면 머리의 ‘마감 풀기’)" : "(고쳐야 하면 원장님께 마감 풀기를 요청하세요)"}.</div>`
       : m.later_closed?.length ? html`<div class="daily-lock" role="note" data-testid="daily-later-closed">${laterMsg(m.later_closed)}</div>` : nothing}
     ${m.reopened ? reopenedNote(m.can.admin, () => void closeMonth(app, reload)) : nothing}
+    ${reopenedMonthsNote(app, m.reopened_months, [m.month])}
     <div id="daily-month">
       ${countCard({ report: m.report, needs_start: m.needs_start, start: m.start, labels: ["전월 말일 학생수", "당월 변화", "당월 학생수"], what: "이 달은", range: monthTitle(m.month) }, "daily-month-count")}
       ${kpis(m)}${feeCard(m)}${daysCard(app, m)}</div>

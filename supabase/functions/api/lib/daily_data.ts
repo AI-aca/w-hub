@@ -97,9 +97,17 @@ export async function chainOpen(tx: Tx, ws: string, day: string): Promise<void> 
   const later = await laterClosed(tx, ws, day);
   if (later.length) fail(laterMsg(later), 409, "later_closed");
 }
-/** 학생수에 드는 줄을 날짜만 옮김: 두 날 사이 기간의 학생수만 바뀌므로 두 날의 달 사이(두 달은 빼고 — openFor 가 봄)에 마감한 달이 있으면 거절 */
+/** 학생수에 드는 줄을 날짜만 옮김(openFor 다음에): 마감한 달의 숫자가 하나라도 바뀌면 거절.
+ *  - 앞 날 ~ 뒤 날 앞날([lo, hi)) 사이에 기준값이 있으면: 학생수는 가장 가까운 기준값부터 다시 세므로(daily_calc countsAt) 줄이 기준값을 건너
+ *    앞 날 이후 모든 날이 바뀐다 → 앞 날보다 뒤에 마감한 달이 있으면 거절(chainOpen). 기준값이 뒤 날에 있으면 옮긴 줄이 그 기준값에 묻혀 뒤 날 이후는 그대로.
+ *  - 사이에 기준값이 없으면: [lo, hi) 의 학생수만 바뀐다 → 두 날의 달 사이(두 달은 빼고 — openFor 가 봄)에 마감한 달이 있으면 거절.
+ *  (#147 두 번째 확인 검수 중간 1 — 2/10 → 2/25, 2/20 기준값 고침이면 마감한 3월이 바뀌었다) */
 export async function chainMoveOpen(tx: Tx, ws: string, a: string, b: string): Promise<void> {
   const [lo, hi] = a < b ? [a, b] : [b, a];
+  if ((await tx`select 1 from daily.baselines where workspace_id = ${ws} and day >= ${lo}::date and day < ${hi}::date limit 1`).length) {
+    await chainOpen(tx, ws, lo);
+    return;
+  }
   const rows = await tx`select month::text as month from daily.month_close where workspace_id = ${ws}
                         and month > ${lo.slice(0, 8) + "01"}::date and month < ${hi.slice(0, 8) + "01"}::date order by month`;
   if (rows.length) fail(laterMsg(rows.map((r) => r.month as string)), 409, "later_closed");

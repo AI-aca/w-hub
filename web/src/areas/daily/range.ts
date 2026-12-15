@@ -16,10 +16,10 @@ export interface DayRow {
   baseline: boolean; diag: number; diag_fee: number; pre: number; expense: number; has_records: boolean;
 }
 interface Start { start: string | null; needs_start: boolean; before_start: boolean }
-export interface WeekResp extends Start { day: string; from: string; to: string; today: string; report: RangeReport; days: DayRow[] }
+export interface WeekResp extends Start { day: string; from: string; to: string; today: string; report: RangeReport; days: DayRow[]; reopened_months: string[] }
 export interface MonthResp extends Start {
   day: string; month: string; from: string; to: string; today: string; report: RangeReport; days: DayRow[];
-  rows: EntryOut[]; group_counts: Record<Group, number>; expenses: ExpOut[]; closed: boolean; later_closed: string[]; reopened: boolean; can: { edit: boolean; admin: boolean };
+  rows: EntryOut[]; group_counts: Record<Group, number>; expenses: ExpOut[]; closed: boolean; later_closed: string[]; reopened: boolean; reopened_months: string[]; can: { edit: boolean; admin: boolean };
 }
 
 export const R = {
