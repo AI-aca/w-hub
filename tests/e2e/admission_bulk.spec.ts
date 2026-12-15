@@ -78,18 +78,18 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(열�
 });
 
 test("탭: 열람은 학생 목록·사용 안내만, 입력은 일괄 업로드 더, 관리는 설정까지", async ({ page }) => {
-  await open(page, "bk-vw@test.kr", "/#/weiz/admission");
-  await expect(tabs(page)).toHaveText(["학생 현황", "생기부", "자소서", "면접", "입학요강·기출", "사용 안내"]);
+  await open(page, "bk-vw@test.kr", "/#/weiz/record");
+  await expect(tabs(page)).toHaveText(["생기부 진단", "입시 사용 안내"]); // 위 띠 [생기부] 왼쪽(항목 117)
   // 6-A: 열람이 일괄 업로드 주소로 바로 들어오면 공용 '권한 없음' 안내(업로드 화면이 열리지 않음)
-  await page.goto("/#/weiz/admission/bulk");
+  await page.goto("/#/weiz/record/bulk");
   await expect(page.getByTestId("denied")).toHaveAttribute("data-kind", "perm");
   await expect(page.getByTestId("denied")).toContainText("입력 권한이 있는 선생님만");
   await expect(page.getByLabel("생기부 일괄 업로드")).toHaveCount(0);
-  await expect(page.getByTestId("denied").getByRole("link", { name: "학생 현황으로" })).toHaveAttribute("href", "#/weiz/admission");
+  await expect(page.getByTestId("denied").getByRole("link", { name: "생기부 목록으로" })).toHaveAttribute("href", "#/weiz/record");
   await clean(page, "일괄 업로드(열람 — 권한 없음)");
-  await page.goto("/#/weiz/admission/settings");
+  await page.goto("/#/weiz/record/settings");
   await expect(page.getByTestId("denied")).toContainText("‘설정’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다."); // 공용 권한 안내(6-C)
-  await page.goto("/#/weiz/admission/guide");
+  await page.goto("/#/weiz/record/guide");
   await expect(page.getByRole("heading", { name: "선생님 사용 안내" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "관리 사용 안내" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "업로드 안내" })).toHaveCount(0);
@@ -99,8 +99,8 @@ test("탭: 열람은 학생 목록·사용 안내만, 입력은 일괄 업로드
 
 test("일괄 업로드(입력): 파일명으로 학생 연결 → 두 명씩 업로드 → 확인 필요 → [맞음, 그대로 사용] (저장소·작업은 가짜 응답)", async ({ page }) => {
   const seen: string[] = [];
-  await open(page, "bk-ed@test.kr", "/#/weiz/admission/bulk");
-  await expect(tabs(page)).toHaveText(["학생 현황", "생기부", "자소서", "면접", "일괄 업로드·진단", "입학요강·기출", "사용 안내"]);
+  await open(page, "bk-ed@test.kr", "/#/weiz/record/bulk");
+  await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 업로드·진단", "입시 사용 안내"]);
   await expect(page.getByRole("heading", { name: "② 업로드한 생기부 진단" }), "진단은 관리만").toHaveCount(0);
   await page.route(`${WEB}/__fake_store/**`, (r: Route) => { seen.push(`PUT ${r.request().url().split("/").pop()}`); return r.fulfill({ status: 200, body: "{}" }); });
   await page.route(API, async (r: Route) => {
@@ -155,8 +155,8 @@ test("일괄 업로드(입력): 파일명으로 학생 연결 → 두 명씩 업
 test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 명은 완료 · 결과 열기 · 실패한 것 다시 진단 (작업은 가짜 응답)", async ({ page }) => {
   const started: number[] = [];
   let polls = 0;
-  await open(page, "bk-ad@test.kr", "/#/weiz/admission/bulk");
-  await expect(tabs(page)).toHaveText(["학생 현황", "생기부", "자소서", "면접", "일괄 업로드·진단", "합격 사례", "입학요강·기출", "입시 설정", "사용 안내"]);
+  await open(page, "bk-ad@test.kr", "/#/weiz/record/bulk");
+  await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 업로드·진단", "합격 사례 올리기", "입시 설정", "입시 사용 안내"]);
   const card = page.getByLabel("업로드한 생기부 진단");
   await expect(card.locator("tbody tr")).toHaveCount(2);
   await expect(card.locator("tbody tr").nth(0)).toContainText("가상다");
@@ -201,7 +201,7 @@ test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 
   expect(started.sort()).toEqual([S.rfC, S.rfD].sort());
   await end.getByRole("button", { name: "확인" }).click();
   await expect(card.locator("tbody tr").nth(0)).toContainText("완료");
-  await expect(card.locator("tbody tr").nth(0).getByRole("link", { name: "결과 열기" })).toHaveAttribute("href", `#/weiz/admission/${S.C}/report/4321/parent`);
+  await expect(card.locator("tbody tr").nth(0).getByRole("link", { name: "결과 열기" })).toHaveAttribute("href", `#/weiz/record/${S.C}/report/4321/parent`);
   await expect(card.locator("tbody tr").nth(1)).toContainText("실패");
   await expect(card.locator("tbody tr").nth(1)).toContainText("가상 오류로 멈췄습니다.");
   await expect(page.getByLabel("진단 진행 로그")).toContainText("가상다 완료 (287.5점)");
@@ -211,7 +211,7 @@ test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 
 });
 
 test("설정(관리): 목표·구간 저장 → 지시문 저장(새 버전) → 이전 버전으로 되돌리기 → 옛 버전 보기", async ({ page, request }) => {
-  await open(page, "bk-ad@test.kr", "/#/weiz/admission/settings");
+  await open(page, "bk-ad@test.kr", "/#/weiz/record/settings");
   const sc = page.getByLabel("목표 점수와 구간 기준");
   await expect(sc.getByLabel("목표 점수")).toHaveValue("310");
   for (const [i, v] of [[1, "310"], [2, "290"], [3, "270"], [4, "250"]] as const) await expect(sc.getByLabel(`${i}번째 구간 점수`)).toHaveValue(v);
@@ -266,7 +266,7 @@ test("설정(관리): 목표·구간 저장 → 지시문 저장(새 버전) →
 });
 
 test("사용 안내(관리): 선생님 안내 + 관리 안내(일괄·설정)", async ({ page }) => {
-  await open(page, "bk-ad@test.kr", "/#/weiz/admission/guide");
+  await open(page, "bk-ad@test.kr", "/#/weiz/record/guide");
   await expect(page.getByRole("heading", { name: "선생님 사용 안내" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "관리 사용 안내" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "2. 생기부 일괄 업로드·진단 (여러 명)" })).toBeVisible();
@@ -275,7 +275,7 @@ test("사용 안내(관리): 선생님 안내 + 관리 안내(일괄·설정)", 
   await clean(page, "사용 안내(관리)");
   await shot(page, "08_사용안내_관리", true);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/#/weiz/admission/bulk");
+  await page.goto("/#/weiz/record/bulk");
   await expect(page.getByLabel("업로드한 생기부 진단")).toBeVisible();
   // 좁은 화면의 본문 폭(공용 옆 칸)은 셸 쪽 일(52번 4-5) — 여기서는 페이지가 가로로 넘치지 않는지만 본다(표는 칸 안에서 가로 스크롤)
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -283,7 +283,7 @@ test("사용 안내(관리): 선생님 안내 + 관리 안내(일괄·설정)", 
   // 화면 목록(왼쪽)은 좁은 화면에서 [화면 목록]으로 펼치면 밀지 않아도 모두 보임(PR #53 검수 낮음: '사용 안내'가 잘려 보였음)
   await page.getByRole("button", { name: "화면 목록" }).click();
   const tabs = page.locator("nav[aria-label='입시 화면'] a");
-  await expect(tabs).toHaveCount(9); // 6-8: 입학요강·기출 탭이 더해짐 · 12-14: 생기부·자소서·면접
+  await expect(tabs).toHaveCount(5); // 위 띠 [생기부] 왼쪽: 생기부 진단 · 일괄 · 합격 사례 / 아래 칸 입시 설정 · 입시 사용 안내(항목 117)
   for (const t of await tabs.all()) {
     const b = (await t.boundingBox())!;
     expect(b.x + b.width, `${await t.textContent()} 탭이 화면 안에 다 보임`).toBeLessThanOrEqual(390);
@@ -293,7 +293,7 @@ test("사용 안내(관리): 선생님 안내 + 관리 안내(일괄·설정)", 
 });
 
 test("엑셀 백업(관리, 품질 1차): 설정 탭 단추 → 확인 창(연락처 빼고·기록 남김) → .xlsx 시트 10개", async ({ page }) => {
-  await open(page, "bk-ad@test.kr", "/#/weiz/admission/settings");
+  await open(page, "bk-ad@test.kr", "/#/weiz/record/settings");
   const btn = page.getByRole("button", { name: "엑셀로 내보내기 (백업)" });
   await btn.click();
   const d = dlg(page, "엑셀로 내보내기 (백업)");
@@ -310,7 +310,7 @@ test("엑셀 백업(관리, 품질 1차): 설정 탭 단추 → 확인 창(연�
 });
 
 test("엑셀 백업 크기 한도(품질 2차): 크면 '학년도를 골라 나눠 내려받으세요' 카드 → 학년도·갈래 단추로 나눠 받음(넓은·390px 화면)", async ({ page }) => {
-  await open(page, "bk-ad@test.kr", "/#/weiz/admission/settings");
+  await open(page, "bk-ad@test.kr", "/#/weiz/record/settings");
   // 한도를 넘는 큰 자료는 서버 시험(admission_api_test '크기 한도')이 실제로 만든다. 화면 시험은 '전체' 요청에만 서버가 주는 모양 그대로 가짜로 답하고,
   // 학년도를 고른 요청은 시험 서버가 그대로 답한다.
   const sent: J[] = [];
@@ -355,7 +355,7 @@ test("엑셀 백업 크기 한도(품질 2차): 크면 '학년도를 골라 나�
 });
 
 test("엑셀 백업: 입력에게는 설정 탭도 단추도 없음", async ({ page }) => {
-  await open(page, "bk-ed@test.kr", "/#/weiz/admission");
+  await open(page, "bk-ed@test.kr", "/#/weiz/record");
   await expect(tabs(page)).not.toContainText(["입시 설정"]);
   await expect(page.getByRole("button", { name: "엑셀로 내보내기 (백업)" })).toHaveCount(0);
 });

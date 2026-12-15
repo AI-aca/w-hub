@@ -7,7 +7,7 @@
 //   - 합격자 이름은 목록(DB 칸)에만 보인다. 저장소 파일 이름·원본 보기 주소에는 들어가지 않는다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError, putFile } from "../../shared/core/api";
-import { href } from "../../shared/core/route";
+import { admHref } from "../../shared/core/route";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import { deniedMain } from "../../shell/denied";
 import { filePick } from "../../shared/ui/file_pick";
@@ -73,7 +73,7 @@ export function exemplarsMain(app: App): TemplateResult {
   flow.redraw = app.redraw;
   wakeStopped();
   if (busy()) ticker();
-  if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: "‘합격 사례’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.", go: { href: href(app.ws, "admission"), label: "학생 목록으로 가기" } });
+  if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: "‘합격 사례’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.", go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
   const tabs = head({ title: "합격 사례", save: saveState(X.sv, { detail: X.svMsg }) });
   if (!X.loaded && !X.loadErr) void loadFiles().catch((e) => { X.loadErr = errMsg(e); flow.redraw(); });
   if (!X.sLoaded && !X.sErr) void loadSaved().catch((e) => { X.sErr = errMsg(e); flow.redraw(); });

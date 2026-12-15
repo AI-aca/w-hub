@@ -53,7 +53,7 @@ async function openStu(page: Page, link: string) {
   await page.goto(`/?student=${encodeURIComponent(link)}`);
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
 }
-const iqUrl = (k: string) => `/#/weiz/admission/${S[k]}/interview/${S["t" + k]}`;
+const iqUrl = (k: string) => `/#/weiz/interview/${S[k]}/${S["t" + k]}`;
 const basisTabs = (page: Page) => page.getByRole("tablist", { name: "생기부 기반 기준" });
 const kindTab = (page: Page, name: RegExp) => page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { name });
 const row = (page: Page, name: string) => page.locator(".content table.t tbody tr").filter({ hasText: name });
@@ -149,7 +149,7 @@ test("관리: 만들 기준 고르기 · 그 기준 생기부가 없으면 무�
 });
 
 test("목록 [예상질문] 칸: 기준마다 한 줄 → [답변 확인]이 그 기준으로 엶", async ({ page }) => {
-  await open(page, "/#/weiz/admission/interviews", "bvw@test.kr");
+  await open(page, "/#/weiz/interview", "bvw@test.kr");
   const cell = row(page, "가상기준둘다").locator("td").nth(6);
   await expect(cell).toContainText("영재학교용 3문항 · 답 1");
   await expect(cell).toContainText("과학고용 2문항 · 답 1");

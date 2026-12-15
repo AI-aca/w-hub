@@ -8,8 +8,8 @@
 //   naesin    input {school_year?|exam_id?}            → #/ws/naesin/input[?y=학년도] (시험 번호만 오면 성적 입력 첫 화면)
 //   naesin    papers {school_year?}                    → #/ws/naesin/qlist[?y=학년도] (기출 시험 목록)
 //   students  {year} · {id}                            → #/ws/students?y=연도 · #/ws/students/:id
-//   admission list · student {student_id}              → #/ws/admission · #/ws/admission/:student_id
-import { href, withQ } from "../../shared/core/route";
+//   admission list · student {student_id}              → #/ws/record · #/ws/record/:student_id (입시 › 생기부, shared/core/admroute.ts)
+import { admHref, href, withQ } from "../../shared/core/route";
 
 export interface Go { menu: string; screen?: string; params?: Record<string, string | number> }
 
@@ -34,7 +34,7 @@ export function goHref(ws: string, g: Go): string {
     case "students":
       return s(p.id) ? href(ws, "students", s(p.id)) : withQ(href(ws, "students"), { y: s(p.year) });
     case "admission":
-      return g.screen === "student" && s(p.student_id) ? href(ws, "admission", s(p.student_id)) : href(ws, "admission");
+      return g.screen === "student" && s(p.student_id) ? admHref(ws, s(p.student_id)) : admHref(ws);
     default:
       return href(ws, "home");
   }

@@ -43,7 +43,7 @@ async function sizes(page: Page, where: string) {
   const f = (await audit(page, true)).findings.filter((x) => x.rule.startsWith("규격_"));
   expect(f.map((x) => `${x.rule} ${x.sig} ${x.sample}`), `${where}: 규격(높이·글자) 위반`).toEqual([]);
 }
-async function open(page: Page, email: string, path = "/#/weiz/admission") {
+async function open(page: Page, email: string, path = "/#/weiz/record") {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, email, email);
@@ -52,8 +52,8 @@ async function open(page: Page, email: string, path = "/#/weiz/admission") {
 }
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
 const row = (page: Page, name: string) => page.locator(".content table.t tbody tr").filter({ hasText: name });
-const essayView = async (page: Page) => { await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "자소서" }).click(); };
-const edUrl = (k = "A") => `/#/weiz/admission/${S[k]}/essay/${S["t" + k]}`;
+const essayView = async (page: Page) => { await page.locator(".top").getByRole("link", { name: "자소서", exact: true }).click(); };
+const edUrl = (k = "A") => `/#/weiz/essay/${S[k]}/${S["t" + k]}`;
 const okAsk = async (page: Page, title: string, btn: string) => { const d = dlg(page, title); await expect(d).toBeVisible(); await d.getByRole("button", { name: btn }).click(); };
 
 test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리)·가상 학생(소라·다래)·학교 문항(세부 문항 포함)·지원학교·가상 글", async ({ request }) => {
@@ -88,9 +88,8 @@ test("준비: 입시 영역 켜기(시험 DB 만)·계정(열람·입력·관리
 test("자소서 보기(입력): 원본 칸 · 상태·글자수 현황·선생님 수정 · 줄을 누르면 편집창", async ({ page }) => {
   await open(page, "es-ed@test.kr");
   await essayView(page);
-  // 제목 = 화면 이름(학생 현황), 표 보기는 제목 옆 칩(화면_기준 3장 3번)
-  await expect(page.getByRole("heading", { name: "학생 현황" })).toBeVisible();
-  await expect(page.locator(".head .chip.info").first()).toHaveText("자소서");
+  // 위 띠 입시 메뉴의 첫 목록(학생 현황·표 보기 줄은 없앰, 항목 117): 제목 = 왼쪽에서 켜진 줄 이름
+  await expect(page.getByRole("heading", { name: "자소서" })).toBeVisible();
   await expect(page.locator(".content table.t thead th")).toHaveText(["센터", "학생 이름", "입시 학년도", "지원학교", "자소서 상태", "글자수 현황", "선생님 수정", "마지막 저장", "열기"]);
   await expect(page.getByLabel("자소서 현황").locator(".kpi .k")).toHaveText(["전체 학생", "작성전", "작성중", "최종제출", "선생님 잠금"]);
   const a = row(page, "가상자갑");
@@ -202,7 +201,7 @@ test("편집창(입력): 문항·세부 문항·글자 수 · 저장(확인 창)
 test("고친 글을 두고 다른 화면에 갔다 오면 이어서 · 목록에 잠금 배지", async ({ page }) => {
   await open(page, "es-ed@test.kr", edUrl());
   await page.getByRole("textbox", { name: "자소서 글" }).fill("가상 저장 안 한 글");
-  await page.locator(".head .crumb").getByRole("link", { name: "학생 현황" }).click(); // 머리 오른쪽 [← 학생 목록]은 없앰(미리 훑기 ⑤) — 경로로
+  await page.locator(".head .crumb").getByRole("link", { name: "자소서" }).click(); // 경로 = 지금 입시 메뉴(누르면 그 목록, 항목 117)
   await expect(page.locator(".toast").last()).toContainText("저장하지 않은 자소서 글이 이 창에 남아 있습니다.");
   await essayView(page);
   await expect(row(page, "가상자갑")).toContainText("🔒 잠금");
@@ -216,9 +215,9 @@ test("뷰어·인쇄: 지원학교 문항마다 저장된 글(세부 문항은 �
   await expect(page.locator(".ev-q h2")).toHaveText([`[${Q1}]`, `[${Q2}]`]);
   await expect(page.locator(".ev-q").nth(0)).toContainText(ED);
   await expect(page.locator(".ev-part b")).toHaveText(["[가상 소문항 1]", "[가상 소문항 2]"]);
-  // 머리(공용 head): 경로 = 입시 › 학생 현황 · 제목 = 학생 이름 · 주 단추 하나 [인쇄·PDF로 저장]
+  // 머리(공용 head): 경로 = 지금 입시 메뉴(자소서) · 제목 = 학생 이름 · 주 단추 하나 [인쇄·PDF로 저장]
   await expect(page.locator(".head h1")).toHaveText("가상자갑");
-  await expect(page.locator(".head .crumb")).toContainText("입시 › 학생 현황");
+  await expect(page.locator(".head .crumb")).toHaveText("자소서");
   await expect(page.locator(".head").getByRole("button", { name: "인쇄·PDF로 저장" })).toHaveClass(/pri/);
   await expect(page.locator(".btn.pri")).toHaveCount(1);
   await clean(page, "뷰어");
@@ -241,13 +240,13 @@ test("권한: 열람은 읽기만(저장·잠금·AI 단추 없음) · 맡지 �
   await open(p2, "es-sed@test.kr", edUrl("B"));
   await expect(p2.getByText("입시 관리 학생이 아닙니다")).toBeVisible();
   // 손으로 고친 주소(학생 번호와 등록 줄이 다름): '불러오는 중'에 멈추지 않고 알림(PR #56 검수 알림)
-  await p2.goto(`/#/weiz/admission/${S.B}/essay/${S.tA}`);
+  await p2.goto(`/#/weiz/essay/${S.B}/${S.tA}`);
   await expect(p2.getByText("주소의 학생과 입시 등록이 서로 맞지 않습니다")).toBeVisible();
   // 등록 번호가 없거나 숫자가 아닌 주소: 서버를 부르지 않고 '없는 화면' 안내(마지막 검수 낮음-3 — 전에는 400 요청이 끝없이 되풀이)
   let bad400 = 0;
   p2.on("response", (r) => { if (r.status() === 400) bad400++; });
   for (const tail of ["essay", "essay/abc", "interview", "interview/0"]) {
-    await p2.goto(`/#/weiz/admission/${S.B}/${tail}`);
+    await p2.goto(`/#/weiz/record/${S.B}/${tail}`);
     await expect(p2.getByTestId("denied"), tail).toHaveAttribute("data-kind", "missing");
     await expect(p2.getByTestId("denied")).toContainText("‘입시’에 그런 화면이 없습니다");
   }

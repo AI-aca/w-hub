@@ -87,7 +87,7 @@ test("원장 홈: 카드 4개(승인 대기 먼저)·할 일·이어서 하기, 
   const rec = page.locator(".hr-list a");
   expect(await rec.count()).toBeGreaterThan(0);
   expect(await rec.count()).toBeLessThanOrEqual(3);
-  for (const h of await rec.evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""))) expect(h).toMatch(/^#\/weiz\/(students|class|mock|naesin|admission)(\/|\?|$)/);
+  for (const h of await rec.evaluateAll((as) => as.map((a) => a.getAttribute("href") ?? ""))) expect(h).toMatch(/^#\/weiz\/(students|class|mock|naesin|record)(\/|\?|$)/);
   await expect(page.locator(".main")).not.toContainText("준비 중");
   await expect(page.locator(".main")).not.toContainText("옮기는 중");
   await shot(page, "01_원장_홈_1440");
@@ -179,8 +179,8 @@ test("go → 새 주소: 서버가 주는 모든 갈 곳을 지금 화면 주소
     [{ menu: "students", params: { year: "2026" } }, "#/weiz/students?y=2026"],
     [{ menu: "students", params: { year: "all" } }, "#/weiz/students?y=all"],
     [{ menu: "students", params: { id: "a1b2-c3" } }, "#/weiz/students/a1b2-c3"],
-    [{ menu: "admission", screen: "list" }, "#/weiz/admission"],
-    [{ menu: "admission", screen: "student", params: { student_id: "a1b2-c3" } }, "#/weiz/admission/a1b2-c3"],
+    [{ menu: "admission", screen: "list" }, "#/weiz/record"],
+    [{ menu: "admission", screen: "student", params: { student_id: "a1b2-c3" } }, "#/weiz/record/a1b2-c3"],
     [{ menu: "없는메뉴" }, "#/weiz/home"],
   ];
   await prepare(page);

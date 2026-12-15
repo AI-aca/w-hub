@@ -9,7 +9,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
-import { href } from "../../shared/core/route";
+import { admHref, href } from "../../shared/core/route";
 import { ask, dtcell, errMsg, leavingPage, toast } from "../../shared/ui/ui";
 import { downloadXlsx, type Sheet } from "../../shared/core/xlsx";
 import { type App, can } from "../../shell/app";
@@ -118,7 +118,7 @@ function splitCard(app: App): TemplateResult | typeof nothing {
 }
 
 export function settingsMain(app: App): TemplateResult {
-  if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: "‘설정’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.", go: { href: href(app.ws, "admission"), label: "학생 목록으로 가기" } });
+  if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: "‘설정’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.", go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
   if (S.ws !== app.ws) { Object.assign(S, { ws: app.ws, data: null, err: "", p: null }); B.split = null; svSet(""); }
   const hd = head({ title: "설정", chips: html`<span class="chip">관리자 전용 설정</span>`, save: setSaveState(),
     actions: html`<button class="btn" ?disabled=${!!B.busy} @click=${() => void backup(app)}>${B.busy === "all" ? "만드는 중…" : "엑셀로 내보내기 (백업)"}</button>` });

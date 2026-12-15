@@ -37,7 +37,7 @@ async function clean(page: Page, where: string) {
   const f = (await audit(page)).findings;
   expect(f.map((x) => `${x.rule} ${x.sig} ${x.sample}`), `${where}: 화면 기준 위반`).toEqual([]);
 }
-async function open(page: Page, email: string, path = "/#/weiz/admission") {
+async function open(page: Page, email: string, path = "/#/weiz/record") {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, email, email);
@@ -86,9 +86,9 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(열�
 
 test("학생 목록: 등록한 학생만·통계 5칸·필터·끝낸 학생 보기", async ({ page }) => {
   await open(page, "owner@test.kr");
-  // 제목 = 화면 이름(학생 현황), 표 보기는 제목 옆 칩(화면_기준 3장 3번)
-  await expect(page.getByRole("heading", { name: "학생 현황" })).toBeVisible();
-  await expect(page.locator(".head .chip.info").first()).toHaveText("생기부");
+  // 위 띠 [생기부] 첫 화면 = 생기부 진단 목록(학생 현황·표 보기 줄은 없앰, 항목 117)
+  await expect(page.getByRole("heading", { name: "생기부 진단" })).toBeVisible();
+  await expect(page.getByRole("tablist", { name: "표 보기" })).toHaveCount(0);
   const t = page.locator(".content table");
   await expect(t.getByText("가상가")).toBeVisible();
   await expect(t.getByText("가상나")).toBeVisible();
@@ -162,7 +162,7 @@ test("학생 한 명: 학생 정보(읽기만)·업로드한 생기부·진단 �
 test("업로드: 학기·PDF 고르기 → 업로드 중 → 진행 표시(단계) → 끝나면 새로 읽음 (저장소·작업은 가짜 응답)", async ({ page }) => {
   let jobCalls = 0, phase: "run" | "fail" | "done" = "run";
   const seen: string[] = [];
-  await open(page, "owner@test.kr", `/#/weiz/admission/${S.A}`);
+  await open(page, "owner@test.kr", `/#/weiz/record/${S.A}`);
   await page.route(`${WEB}/__fake_store/**`, (r: Route) => { seen.push(`${r.request().method()} ${r.request().headers()["content-type"]}`); return r.fulfill({ status: 200, body: "{}" }); });
   await page.route(API, async (r: Route) => {
     const b = r.request().postDataJSON() as J;
@@ -229,7 +229,7 @@ test("업로드: 학기·PDF 고르기 → 업로드 중 → 진행 표시(단�
 });
 
 test("권한: 열람은 보기만(업로드·진단·바꾼 글자 단추 없음, 원본 보기는 있음)", async ({ page }) => {
-  await open(page, "adm-vw@test.kr", `/#/weiz/admission/${S.A}`);
+  await open(page, "adm-vw@test.kr", `/#/weiz/record/${S.A}`);
   await expect(page.getByLabel("진단 이력").locator("tbody tr")).toHaveCount(2);
   await expect(page.getByRole("button", { name: "생기부 업데이트" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "다시 진단" })).toHaveCount(0);
@@ -240,7 +240,7 @@ test("권한: 열람은 보기만(업로드·진단·바꾼 글자 단추 없음
 });
 
 test("권한: 입력은 업로드만(진단·바꾼 글자 단추 없음)", async ({ page: p2 }) => {
-  await open(p2, "adm-ed@test.kr", `/#/weiz/admission/${S.A}`);
+  await open(p2, "adm-ed@test.kr", `/#/weiz/record/${S.A}`);
   await p2.getByRole("button", { name: "생기부 업데이트" }).click();
   const box = p2.getByLabel("생기부 업로드");
   await expect(box.getByRole("button", { name: "업로드", exact: true })).toBeVisible();
@@ -255,7 +255,7 @@ test("권한: 다래만 맡은 열람 계정에게 소라 학생은 목록에도
   const t = p3.locator(".content table");
   await expect(t.getByText("가상나")).toBeVisible();
   await expect(t.getByText("가상가"), "다른 센터 학생은 안 보임").toHaveCount(0);
-  await p3.goto(`/#/weiz/admission/${S.A}`);
+  await p3.goto(`/#/weiz/record/${S.A}`);
   await expect(p3.locator(".content .empty")).toBeVisible();
   await shot(p3, "10_다른센터_막힘");
 });
@@ -268,7 +268,7 @@ async function showHidden(page: Page) {
   if (await b.isVisible()) await b.click();
 }
 test("숨기기(관리): 진단 숨기기 → 확인 창이 '지금 진단'이 어떻게 되는지 알림 → 이력·목록에서 빠짐 → 숨긴 것 보기 → 다시 보이기 · 원본 PDF 숨기기", async ({ page }) => {
-  await open(page, "adm-ad@test.kr", `/#/weiz/admission/${S.A}`);
+  await open(page, "adm-ad@test.kr", `/#/weiz/record/${S.A}`);
   const hist = page.getByLabel("진단 이력"), files = page.getByLabel("업로드한 생기부");
   await expect(hist.locator("tbody tr").first()).toBeVisible();
   const nD = await hist.locator("tbody tr").count(), nF = await files.locator("tbody tr").count();
@@ -293,10 +293,10 @@ test("숨기기(관리): 진단 숨기기 → 확인 창이 '지금 진단'이 �
   await clean(page, "숨긴 생기부·진단");
   await shot(page, "q6_02_숨긴것_보기");
   // 목록: 지금 진단이 앞 진단 점수로
-  await page.goto("/#/weiz/admission");
+  await page.goto("/#/weiz/record");
   if (prev) await expect(page.locator(".content table tr", { hasText: "가상가" }), "확인 창이 알린 앞 진단 점수").toContainText(prev);
   else await expect(page.locator(".content table tr", { hasText: "가상가" }), "남은 진단이 없으면 진단 전").toContainText("진단 전");
-  await page.goto(`/#/weiz/admission/${S.A}`);
+  await page.goto(`/#/weiz/record/${S.A}`);
   await showHidden(page); // 카드는 다른 화면에 갔다 와도 펼친 채로 남는다
   await page.getByLabel("숨긴 생기부·진단").getByRole("button", { name: /진단 다시 보이기$/ }).click();
   await expect(page.locator(".toast").last()).toContainText("다시 보이게 했습니다.");
@@ -324,7 +324,7 @@ test("숨기기(관리): 진단 숨기기 → 확인 창이 '지금 진단'이 �
 test("권한: 입력·열람에게는 숨기기 단추와 숨긴 것 카드가 없음", async ({ browser }) => {
   for (const who of ["adm-ed@test.kr", "adm-vw@test.kr"]) {
     const ctx = await browser.newContext(), page = await ctx.newPage();
-    await open(page, who, `/#/weiz/admission/${S.A}`);
+    await open(page, who, `/#/weiz/record/${S.A}`);
     await expect(page.getByLabel("진단 이력").locator("tbody tr").first()).toBeVisible();
     await expect(page.getByRole("button", { name: /숨기기$/ }), who).toHaveCount(0);
     await expect(page.getByLabel("숨긴 생기부·진단"), who).toHaveCount(0);
@@ -338,7 +338,7 @@ test("키보드: 학생 목록 줄에 Tab 으로 닿고 Enter 로 학생 화면�
   await expect(tr).toHaveAttribute("tabindex", "0");
   await tr.focus();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(new RegExp(`#/weiz/admission/${S.A}$`));
+  await expect(page).toHaveURL(new RegExp(`#/weiz/record/${S.A}$`));
 });
 
 test("주소 검사(6-A): 진단지·채점 근거 번호가 틀리거나 모르는 세부 주소면 '찾는 화면이 없습니다'(서버 400 요청 없음) · 작업공간 B 입시도 열림(7-B)", async ({ page }) => {
@@ -346,24 +346,24 @@ test("주소 검사(6-A): 진단지·채점 근거 번호가 틀리거나 모르
   let bad400 = 0;
   page.on("response", (r) => { if (r.status() === 400) bad400++; });
   for (const tail of ["report", "report/abc/parent", "report/0/parent", "report/1.5/parent", "report/1/zzz", "basis/0", "basis/x", "nothing"]) {
-    await page.goto(`/#/weiz/admission/${S.A}/${tail}`);
+    await page.goto(`/#/weiz/record/${S.A}/${tail}`);
     await expect(page.getByTestId("denied"), tail).toHaveAttribute("data-kind", "missing");
     await expect(page.getByTestId("denied"), tail).toContainText("‘입시’에 그런 화면이 없습니다");
-    await expect(page.getByTestId("denied").getByRole("link", { name: "학생 화면으로" })).toHaveAttribute("href", `#/weiz/admission/${S.A}`);
+    await expect(page.getByTestId("denied").getByRole("link", { name: "학생 화면으로" })).toHaveAttribute("href", `#/weiz/record/${S.A}`);
   }
   await clean(page, "없는 세부 주소");
   await page.waitForTimeout(500);
   expect(bad400, "400 응답 없음").toBe(0);
   // 바른 주소는 그대로 열림(채점 근거는 번호 없이 = 가장 최근)
-  await page.goto(`/#/weiz/admission/${S.A}/basis`);
+  await page.goto(`/#/weiz/record/${S.A}/basis`);
   await expect(page.getByRole("tab", { name: "채점 근거" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByTestId("denied")).toHaveCount(0);
   // 작업공간 B 입시(시험 DB 에서만 잠깐 켬): 7-B 부터 학생 현황이 열림(자세한 시험은 admission_yonsei.spec.ts)
   sql(`update core.workspace_areas set ready = true where workspace_id = 'yonsei' and area = 'admission'`);
   try {
-    await page.goto("/#/yonsei/admission");
+    await page.goto("/#/yonsei/record");
     await page.reload();
-    await expect(page.getByRole("heading", { name: "학생 현황" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "생기부 진단" })).toBeVisible();
     await expect(page.getByTestId("denied")).toHaveCount(0);
     await clean(page, "작업공간 B 입시");
   } finally {

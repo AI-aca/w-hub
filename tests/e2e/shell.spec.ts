@@ -134,6 +134,7 @@ test("선생님: 작업공간 A만 보이고, 담당 센터 학생만 등록", a
 });
 
 test("옛 주소(즐겨찾기·옛 링크)는 새 자리로 바로 옮긴다 — 세부 주소까지(docs/계획서.md 3-4)", async ({ page }) => {
+  test.setTimeout(120_000); // 옛 주소 29가지 × 두 바퀴
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr");
@@ -150,13 +151,31 @@ test("옛 주소(즐겨찾기·옛 링크)는 새 자리로 바로 옮긴다 —
     ["/#/weiz/bank", /#\/weiz\/home$/],
     ["/#/weiz/class/7/tasks", /#\/weiz\/class\/7\/overview$/],
     ["/#/yonsei/analysis/stats", /#\/yonsei\/naesin\/qstats$/],
+    // 입시 한 메뉴 시절 주소 → 입시 네 메뉴(생기부·자소서·면접·지원·합격, 뼈대 확정 1절). 학생 번호·조건까지 그대로
+    ["/#/weiz/admission", /#\/weiz\/record$/],
+    ["/#/weiz/admission?y=2028&q=가상", /#\/weiz\/record\?y=2028&q=/],
+    ["/#/weiz/admission/record", /#\/weiz\/record$/],
+    ["/#/weiz/admission/essays", /#\/weiz\/essay$/],
+    ["/#/weiz/admission/interviews", /#\/weiz\/interview$/],
+    ["/#/weiz/admission/bulk", /#\/weiz\/record\/bulk$/],
+    ["/#/weiz/admission/exemplars", /#\/weiz\/record\/exemplars$/],
+    ["/#/weiz/admission/materials", /#\/weiz\/apply\/materials$/],
+    ["/#/weiz/admission/settings", /#\/weiz\/record\/settings$/],
+    ["/#/weiz/admission/guide", /#\/weiz\/record\/guide$/],
+    ["/#/weiz/admission/s-1", /#\/weiz\/record\/s-1$/],
+    ["/#/weiz/admission/s-1/report/5/teacher", /#\/weiz\/record\/s-1\/report\/5\/teacher$/],
+    ["/#/weiz/admission/s-1/basis/5", /#\/weiz\/record\/s-1\/basis\/5$/],
+    ["/#/weiz/admission/s-1/essay/9", /#\/weiz\/essay\/s-1\/9$/],
+    ["/#/weiz/admission/s-1/essay/9/view", /#\/weiz\/essay\/s-1\/9\/view$/],
+    ["/#/weiz/admission/s-1/interview/9", /#\/weiz\/interview\/s-1\/9$/],
+    ["/#/yonsei/admission/mock", /#\/yonsei\/interview\/mock$/],
   ];
   for (const [from, to] of cases) {
     await page.goto("about:blank");
     await page.goto(from);
     await expect(page, `${from} → 새 주소`).toHaveURL(to);
   }
-  // 뒤로 가기가 옛 주소로 돌아가 다시 옮겨지는 고리를 만들지 않는다(바꿔 넣기) — 12가지 모두, 홈에서 들어갔다 [뒤로]면 홈(미리 훑기 ①)
+  // 뒤로 가기가 옛 주소로 돌아가 다시 옮겨지는 고리를 만들지 않는다(바꿔 넣기) — 모두, 홈에서 들어갔다 [뒤로]면 홈(미리 훑기 ①)
   for (const [from, to] of cases) {
     await page.goto("about:blank");
     await page.goto(from.startsWith("/#/yonsei") ? "/#/yonsei/home" : "/#/weiz/home");
