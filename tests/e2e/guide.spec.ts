@@ -4,11 +4,11 @@
 //   ③ 창: 위 띠 단추(어느 폭이든 내 계정 단추 바로 앞)·왼쪽 맨 아래 줄에서 열림, 지금 메뉴가 먼저, 권한으로 거른 일, 메뉴에 맞춘 전체 사용법 예시,
 //      입시 메뉴는 옛 입시 안내 글, [그 화면으로 가기], 1440·390 폭, 움직임 줄이기(저절로 재생 안 함·첫 장면은 그려짐), 그림을 못 불러오면 알림.
 //   GUIDE_CLIPS=1(npm run guide:clips): ②를 사람 빠르기로 돌리며 단계마다 영상(WebM)과 화면 뼈대 지문을 clips 폴더에 새로 찍는다(보이는 마우스 포함).
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { whubTmp } from "../../tools/tmp.mjs";
 import { CURSOR, OWNER, S, TASKS, USERS, WS, seed, setPace, skeleton, unusedUi } from "./guide_steps";
 import { allClips, BY_MENU, clipTasks, GENERAL_BASE, GENERAL_BY_MENU } from "../../web/src/shell/guide/content";
 
@@ -57,7 +57,7 @@ test.describe(() => {
     if (REC) await page.addInitScript(CURSOR);
     setPace(REC ? 1 : 0);
     // 찍는 동안은 임시 폴더에 쓰고 다 찍은 뒤 한꺼번에 옮긴다 — clips 폴더(web/src)에 쓰면 개발 서버가 바뀐 파일로 보고 화면을 새로 불러 단계가 끊긴다
-    const tmp = REC ? mkdtempSync(`${tmpdir()}/whub-guide-clips-`) : "";
+    const tmp = REC ? whubTmp("guide-clips") : ""; // 임시 자리 공용 규칙(tools/tmp.mjs)
     const saved = REC ? {} as Record<string, string[]> : JSON.parse(readFileSync(PRINTS, "utf8")) as Record<string, string[]>;
     const now: Record<string, string[]> = {};
     await page.goto("/");
@@ -370,11 +370,14 @@ test("작업공간 이름 4·6·12 글자 × 내 계정 이름 짧음·긺 × 76
         const st = await page.evaluate(() => {
           const top = document.querySelector(".top")!, me = document.querySelector<HTMLElement>(".top .me")!, v = document.querySelector<HTMLElement>(".top .pickm-v"), n = document.querySelector<HTMLElement>(".top .me .me-n")!;
           return { fold: top.classList.contains("ws-fold"), me: me.getBoundingClientRect().right <= innerWidth && me.checkVisibility(), cut: v ? v.scrollWidth > v.clientWidth + 1 : false,
-            nameW: Math.round(n.getBoundingClientRect().width), nameCut: n.scrollWidth > n.clientWidth + 1 };
+            nameW: Math.round(n.getBoundingClientRect().width), nameCut: n.scrollWidth > n.clientWidth + 1,
+            // 메뉴 상자 이름(입시)이 몇 줄로 그려졌는지(글자 조각의 윗줄 위치 수) — 세로로 쌓이면 2
+            mglLines: (() => { const g = document.querySelector(".top .menu .mgl"); if (!g) return 0; const rg = document.createRange(); rg.selectNodeContents(g); return new Set([...rg.getClientRects()].map((r) => Math.round(r.top))).size; })() };
         });
         rows.push({ acct: acct.length, len: a.length, w, ...m, ...st });
         if (w === 1440) continue;
         expect.soft([m.hidden, m.scroll, m.visible, st.me], `작업공간 ${a.length}글자 · 계정 ${acct.length}글자 · ${w}: 메뉴 전부(관리 포함)·사용 안내·내 계정이 밀지 않고 보임(${JSON.stringify({ ...m, ...st })})`).toEqual([[], false, true, true]);
+        expect.soft(st.mglLines, `작업공간 ${a.length}글자 · 계정 ${acct.length}글자 · ${w}: 메뉴 상자 이름 '입시'는 한 줄`).toBe(1);
         if (w >= 1100) expect.soft(st.nameW, `계정 ${acct.length}글자 · ${w}: 이름은 120px 까지`).toBeLessThanOrEqual(120);
         if (w >= 1100 && acct.length > 6) expect.soft(st.nameCut, `계정 ${acct.length}글자 · ${w}: 긴 이름은 말줄임`).toBe(true);
         if (OUT && (a.length === 12 || acct.length > 6) && w !== 900) await page.locator("header.top").screenshot({ path: `${OUT}/g10_작업공간${a.length}글자_계정${acct.length}글자_${w}.png` });

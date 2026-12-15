@@ -168,12 +168,12 @@ img.brand-doc{display:block;width:auto;height:auto;max-height:64px;max-width:220
   .top .menu::-webkit-scrollbar{display:none}
   .top .menu a{flex:none;white-space:nowrap;padding:0 var(--sp-2)}
   /* 입시 네 메뉴 상자는 칸 사이를 좁혀 768 에서도 메뉴 10칸이 밀지 않고 들어가게(항목 117) */
-  /* 리눅스 글꼴(CI)에서 768·800 의 '관리'가 40px 쯤 밀려 숨었다 — 메뉴 칸 사이를 좁힌다.
-     상자 이름 '입시'는 가로 대신 세로 띠(글자를 위아래로 쌓음)로 두어 칸 하나만큼만 쓴다(검수 Rv160 ②) */
+  /* 리눅스 글꼴(CI)에서 768·800 의 '관리'가 40px 쯤 밀려 숨었다 — 메뉴 칸 사이를 좁힌다(검수 Rv160 ②). */
   .top .menu a{padding:0 var(--sp-dense)}
   .top .menu .mgrp{margin:0 var(--sp-hair);padding-left:0}
   .top .menu .mgrp a{padding:0 var(--sp-1)}
-  .top .menu .mgl{writing-mode:vertical-rl;text-orientation:upright;justify-content:center;padding:0 var(--sp-hair);letter-spacing:0;line-height:1}
+  /* 상자 이름 '입시'는 한 줄 그대로(세로로 쌓으면 '입/시' 두 줄로 읽힘 — 총괄 확인). 자리가 모자라면 작업공간 칸이 단추 하나로 접힌다(layout.ts fitWs) */
+  .top .menu .mgl{padding:0 var(--sp-hair) 0 var(--sp-1);letter-spacing:0}
   .top .sp{display:none}
   .top .me{flex:none;margin-left:0}
   /* 사용자 동그라미만: 띠의 단추(.me>button)만 — 내 계정 창(.pop) 안의 [로그아웃]까지 글자 0·높이 0 이 되던 것(검수 J6n9 높음 1) */

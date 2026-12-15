@@ -174,7 +174,7 @@ export const TASKS: Task[] = [
 /** 화면 뼈대 지문(검수 Rv164 ⑤, Cf164 L1·L2): 위 띠·왼쪽 목록·본문·열린 창에 보이는 단추·링크·입력 칸의 종류와 이름, 제목(h1~h3)·표 머리(th) 글자(처음 나온 차례, 겹치면 한 번).
  *  이름은 aria-label, 없으면 감싼 label 의 바로 아래 글자만(고르는 칸의 선택지 글자는 넣지 않음). 가상 자료 글자(학생·센터·작업공간·계정 이름)는 ＊ 로 바꿔 자료만 바뀌어서는 다르지 않게.
  *  그림을 찍을 때 단계마다 남기고(clips/prints.json), 늘(CI) 같은 단계 끝에서 다시 떠 비교한다 — 다르면 그림이 낡았다는 뜻(다시 찍어야 함).
- *  값(점수·날짜)·글 내용은 넣지 않는다(이름만). 그리는 중에 뜨지 않게 두 번 연달아 같을 때까지 기다린다 */
+ *  값(점수·날짜·표 제목의 소수 평균)·글 내용은 넣지 않는다(이름만). 그리는 중에 뜨지 않게 두 번 연달아 같을 때까지 기다린다 */
 const DATA = [...NAMES, C1, C2, OWNER.name, "작업공간 A", "작업공간 B"];
 export async function skeleton(page: Page): Promise<string[]> {
   const read = () => page.evaluate((data) => {
@@ -185,7 +185,7 @@ export async function skeleton(page: Page): Promise<string[]> {
       for (const el of root.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [role=tab], h1, h2, h3, th")) {
         if (!el.checkVisibility()) continue;
         const tag = el.tagName.toLowerCase();
-        if (/^(h[123]|th)$/.test(tag)) { add(`${tag}:${clean(el.textContent ?? "")}`); continue; }
+        if (/^(h[123]|th)$/.test(tag)) { const t = clean(el.textContent ?? ""); add(`${tag}:${/^\d+\.\d+$/.test(t) ? "＃" : t}`); continue; } // 소수 제목(평균 등)은 값이라 ＃
         const lb = (el as HTMLInputElement).labels?.[0];
         const lab = lb ? [...lb.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join("") : "";
         const field = tag === "input" || tag === "select" || tag === "textarea";
