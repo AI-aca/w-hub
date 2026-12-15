@@ -103,6 +103,22 @@ test("입력: 빈 시험에 새 줄 → 학교·학년·명부 학생 고르면 
   await shot(page, "67_내신입력_새줄_자동저장_고등열");
 });
 
+// fix/live-value-117: 새 줄 칸은 배열 순서대로 다시 쓰인다 — 새 줄 하나를 ✕로 지우면 그 줄에 쓰던 글이 다음 새 줄 칸에 남아 보였다(값은 빈칸).
+//   칸 값 묶음을 live 로 바꿔 화면 칸이 늘 값과 같게
+test("새 줄 ✕: 지운 줄에 쓰던 글이 다음 새 줄 칸에 남지 않음", async ({ page }) => {
+  await prepare(page);
+  await open(page, "ni-ed1@test.kr", "입력선생1");
+  await page.getByRole("button", { name: /^\+ 5/ }).click();
+  const memo = page.getByLabel("새 줄 비고");
+  await expect(memo.first()).toBeVisible();
+  const n = await memo.count();
+  expect(n, "새 줄이 둘 이상").toBeGreaterThan(1);
+  await memo.first().fill("가상 지울 비고");
+  await page.getByRole("button", { name: "새 줄 삭제" }).first().click();
+  await expect(memo).toHaveCount(n - 1);
+  await expect(memo.first()).toHaveValue("");
+});
+
 test("다른 분 입력이 5초 안팎에 반영·함께 보는 중, 충돌 창(내 값으로 바꾸기 / 그대로 두기)", async ({ page, request }) => {
   test.setTimeout(90_000);
   await prepare(page);
