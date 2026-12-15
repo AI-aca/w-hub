@@ -44,12 +44,22 @@ async function send<T>(action: string, body: Record<string, unknown>): Promise<T
   const net = begin(() => stop.abort(), action);
   try {
     const r = await call<T>(action, body, stop);
-    done(net);
+    done(net, notSaved(r as Record<string, unknown>));
     return r;
   } catch (e) {
     fail(net, e instanceof Error ? e.message : String(e), e instanceof ApiError ? e.code : "");
     throw e;
   }
+}
+
+/** 200 이지만 "저장하지 않음"인 답(#161 확인 검수 N2) — 여기 한 곳에서 판정한다. 서버 동작 전부의 return 칸에서 뽑음(2026-12-15):
+ *  · conflict(참 또는 내용) — 그사이 다른 분이 고쳐 저장하지 않음(33곳 + 자소서 저장의 ok:false·conflict 2곳)
+ *  · ok: false(오류 글 없이) — 받지 않음(로그인 대기·막힘, 자소서 제출 조건)
+ *  · too_big — 백업이 커서 만들지 않음 · disabled — 기능이 꺼져 하지 않음
+ *  저장한 것으로 보는 것(값이 이미 원하는 대로 있음): same · unchanged · changed: false · exists(같은 client_key 의 앞 요청이 이미 만듦) · again · removed */
+export function notSaved(d: Record<string, unknown> | null | undefined): boolean {
+  if (!d || typeof d !== "object") return false;
+  return d.ok === false || (d.conflict != null && d.conflict !== false) || d.too_big === true || d.disabled === true;
 }
 
 async function call<T>(action: string, body: Record<string, unknown>, stop: AbortController): Promise<T> {
@@ -62,15 +72,21 @@ async function call<T>(action: string, body: Record<string, unknown>, stop: Abor
   try {
     res = await fetch(API_URL, { method: "POST", headers, signal: stop.signal, body: JSON.stringify({ ...body, action, token: token.get(), ...(currentWs() && !("ws" in body) ? { ws: currentWs() } : {}) }) });
   } catch {
+    limit.clear();
     // 시간 초과여도 서버에는 저장됐을 수 있다: 다시 눌러 두 개가 생기지 않게 새로 고침해 확인하라고 알린다
     if (stop.signal.aborted && !limit.fired()) throw new ApiError("기다리기를 그만두었습니다.", "cancel", 0);
     if (limit.fired()) throw new ApiError("서버가 60초 동안 응답하지 않았습니다. 저장됐을 수 있으니 새로 고침해 확인한 뒤 다시 해 주세요.", "timeout", 0);
     throw new ApiError("서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.", "network", 0);
+  }
+  // 몸 읽기도 같은 60초 안에서(#161 확인 검수 N5): 머리만 오고 몸이 멈추면 끊고 '시간 넘김'(저장됐는지 모름 → [다시 불러오기])
+  let data: Record<string, unknown> = {};
+  try { data = await res.json(); } catch {
+    if (stop.signal.aborted && !limit.fired()) { limit.clear(); throw new ApiError("기다리기를 그만두었습니다.", "cancel", 0); }
+    if (limit.fired()) throw new ApiError("서버가 60초 동안 응답을 끝내지 않았습니다. 저장됐을 수 있으니 새로 고침해 확인한 뒤 다시 해 주세요.", "timeout", 0);
+    /* 빈 응답 */
   } finally {
     limit.clear();
   }
-  let data: Record<string, unknown> = {};
-  try { data = await res.json(); } catch { /* 빈 응답 */ }
   if (!res.ok || data.ok === false && data.error) {
     const err = new ApiError(String(data.error ?? `요청에 실패했습니다 (${res.status})`), String(data.code ?? ""), res.status);
     if (res.status === 401 && err.code === "no_session" && action !== "me") onExpired();

@@ -2,8 +2,9 @@
 //   api() 가 요청마다 begin() → done()/fail() 을 부른다. 화면 코드는 따로 부르지 않아도 된다.
 //   · 누른 단추(링크·탭)는 응답이 올 때까지 바쁜 모양(aria-busy)이고 다시 눌리지 않는다.
 //   · 0.2초 넘게 걸리면 본문 위에 불러오는 띠. 주소를 바꾼 때(메뉴·탭·조건)는 앞 자료를 옅게 하고 '없습니다' 같은 빈 상태 글을 가린다.
-//   · 읽기·저장 가름은 서버 동작 목록 한 곳(tests/server/race_map.json 의 "읽기")을 빌드 때 가져온다. 목록이 서버와 어긋나면 npm run check 의 write-race 가 실패한다.
-//     목록의 "읽기"에 없는 동작은 저장으로 다룬다(모르는 것을 읽기로 넘기지 않는다). 누름 단추라도 읽기 동작(예: [바뀐 내역])이면 읽기로 다룬다.
+//   · 읽기·저장 가름은 동작 이름으로만 한다(누른 것이 링크·탭·고르기 칸·단추인지와 상관없이 — #161 확인 검수 N1). 이름 목록은 서버 동작 목록 한 곳
+//     (tests/server/race_map.json 의 "읽기", 학생 링크의 읽기는 "학생_읽기")에서 빌드 때 이름만 뽑아 싣는다(web/vite.config.ts). 목록이 서버와 어긋나면 npm run check 의 write-race 가 실패한다.
+//     목록에 없는 동작은 저장으로 다룬다(모르는 것을 읽기로 넘기지 않는다). 저장은 본문을 옅게 하지 않는다. 200 이라도 '저장 안 함'(충돌 등, api.ts notSaved)이면 성공 알림을 띄우지 않는다(N2).
 //   · 8초 넘으면 읽기는 '오래 걸리고 있습니다' + [그만두기] [다시 시도].
 //     저장에는 [그만두기]를 주지 않는다 — 끊어도 서버는 이미 저장했을 수 있어 화면과 서버가 어긋난다(#161 검수 낮음 1).
 //     '오래 걸리고 있습니다. 저장이 끝나는 대로 알립니다'만 보이고, 끝나면 알림. 끝내 실패하면 실패 띠에 '저장됐는지 확인하려면 [다시 불러오기]'.
@@ -16,10 +17,11 @@
 import { html, type TemplateResult } from "lit-html";
 import { floatWithDialogs, placeToasts, topDialog } from "./dialog";
 import { after, inLoop, toast } from "./ui";
-import raceMap from "../../../../tests/server/race_map.json";
 
-/** 읽기만 하는 서버 동작(이 밖은 저장으로 본다) */
-const READS: ReadonlySet<string> = new Set(raceMap["읽기"]);
+/** 읽기만 하는 서버 동작(이 밖은 저장으로 본다). 이름 목록만 빌드 때 web/vite.config.ts 가 tests/server/race_map.json 에서 뽑아 넣는다
+ *  (목록 파일 전체를 공개 묶음에 싣지 않게 — #161 확인 검수 N5). vite 밖(노드에서 바로 부른 시험)에서는 빈 목록 = 모두 저장으로 본다 */
+declare const __WHUB_READS__: string[] | undefined;
+const READS: ReadonlySet<string> = new Set(typeof __WHUB_READS__ === "undefined" ? [] : __WHUB_READS__);
 
 /** 화면 안 그 자리의 실패 표시(목록·표·탭이 자료를 못 받았을 때) — 무엇이 안 됐는지 + 까닭 한 줄 + [다시 시도](그 자리만 다시 부름). 실패 띠와 같은 모양.
  *  old = 앞 자료를 그대로 보이는 중(그 위에 놓을 때) */
@@ -39,8 +41,9 @@ const BG_FAILS = 3;
 type Kind = "nav" | "press" | "quiet";
 /** read = 읽기 동작(READS) · long = 8초 안내가 떠 있는 동안 기다린 요청(저장이면 '저장됐는지 모름'으로 본다) */
 interface Req { el: Element | null; kind: Kind; read: boolean; abort: () => void; long?: boolean }
-/** 저장일 수 있는 누름 — 8초에 그만두기를 주지 않고, 끝나면 알리고, 결과를 모르는 실패엔 [다시 불러오기] */
-const saving = (r: Req) => r.kind === "press" && !r.read;
+/** 저장 — 읽기·저장 가름은 누른 것의 종류(링크·탭·고르기 칸·단추)가 아니라 동작 이름으로만 한다(#161 확인 검수 N1).
+ *  저장이면 본문을 옅게 하지 않고, 8초에 그만두기를 주지 않고, 끝나면 알리고, 결과를 모르는 실패엔 [다시 불러오기] */
+const saving = (r: Req) => r.kind !== "quiet" && !r.read;
 let armed: { el: Element | null; kind: Kind; at: number } | null = null;
 const live = new Set<Req>();
 /** 바쁜 요소 → 기다리는 요청 수. stop = 다시 누름을 막는 요소(쓰기 단추 등, kind press). 길잡이(링크·탭·조건 칸·◀ ▶)는 바쁜 모양만 — 빨리 두 번 넘기기를 막지 않는다 */
@@ -70,7 +73,7 @@ export function begin(abort: () => void, action = ""): Req | null {
   lastKind = r.kind; lastEl = r.el;
   if (r.el) {
     const b = busyEls.get(r.el) ?? { n: 0, stop: false };
-    b.n++; if (r.kind === "press") b.stop = true;
+    b.n++; if (r.kind === "press" || saving(r)) b.stop = true;
     busyEls.set(r.el, b); r.el.setAttribute("aria-busy", "true");
   }
   cancelIdle?.(); cancelIdle = null;
@@ -97,11 +100,12 @@ function idle(): void {
   place();
 }
 
-export function done(r: Req | null): void {
+/** unsaved = 200 이지만 서버가 저장하지 않았다고 답함(api.ts notSaved — 충돌 등). 그때는 성공 알림을 띄우지 않는다(N2: 성공 알림은 창의 '고친 것' 표시도 지운다) */
+export function done(r: Req | null, unsaved = false): void {
   if (r === null) { if (bgFails) { bgFails = 0; ui.conn?.remove(); ui.conn = null; say(""); place(); } return; }
   release(r);
-  // 8초 안내('저장이 끝나는 대로 알립니다')를 본 누름이 끝났으면 알린다
-  if (saving(r) && r.long && ![...live].some((x) => saving(x) && x.long)) toast("기다리던 저장이 끝났습니다.", "ok");
+  // 8초 안내('저장이 끝나는 대로 알립니다')를 본 저장이 끝났으면 알린다
+  if (!unsaved && saving(r) && r.long && ![...live].some((x) => saving(x) && x.long)) toast("기다리던 저장이 끝났습니다.", "ok");
 }
 
 /** 실패: 화면이 스스로 알렸는지(실패 알림·본문·창 안 오류 줄에 그 글이 보이는지) 잠깐 뒤 보고, 아무것도 없으면 실패 띠.
@@ -114,7 +118,7 @@ export function fail(r: Req | null, msg: string, code = ""): void {
   release(r);
   if (code === "cancel" || r.kind === "quiet") return;
   const hash = location.hash;
-  const kind: Band = r.kind === "nav" ? "nav" : r.read ? "read" : "write";
+  const kind: Band = !r.read ? "write" : r.kind === "nav" ? "nav" : "read";
   const unsure = saving(r) && (!!r.long || code === "timeout" || code === "network");
   // 화면이 실패에 새 창으로 답했으면(덮어쓰기 확인 등 — 409) 화면이 알린 것으로 본다
   const dlg = topDialog();
@@ -156,10 +160,13 @@ function place(): void {
   const shown = !!(ui.band || ui.long || ui.conn);
   const d = topDialog();
   if (d && b.parentElement === d) {
+    // 폭을 먼저 맞춰 띠 높이를 재고, 그 높이를 창에 준 뒤 자리를 다시 잰다(#161 확인 검수 N3):
+    // 가운데 창은 길어지면 위로 올라가므로, 높이를 주기 전에 잰 자리에 두면 띠가 오류 줄·첫 줄을 가린다
+    b.style.width = `${d.getBoundingClientRect().width}px`;
+    d.style.setProperty("--net-h", shown ? `${b.offsetHeight}px` : "0px");
     const r = d.getBoundingClientRect(), head = d.querySelector(":scope > .dh");
     b.style.top = `${Math.round(head ? head.getBoundingClientRect().bottom : r.top)}px`;
     b.style.left = `${r.left}px`; b.style.width = `${r.width}px`;
-    d.style.setProperty("--net-h", shown ? `${b.offsetHeight}px` : "0px");
     placeToasts(); // 가득 창(좁은 화면)의 알림은 이 띠 아래로 — 알림이 띠를 덮지 않게
     return;
   }
@@ -194,7 +201,8 @@ function showBar(): void {
   }
   const m = mainEl();
   m?.setAttribute("aria-busy", "true");
-  if ([...live].some((r) => r.kind === "nav")) m?.setAttribute("data-net", "load");
+  // 앞 자료를 옅게 하는 것은 주소를 바꾼 읽기만(고르기 칸으로 바꾼 저장은 본문을 옅게 하지 않는다 — N1)
+  if ([...live].some((r) => r.kind === "nav" && r.read)) m?.setAttribute("data-net", "load");
   place();
 }
 function showLong(): void {

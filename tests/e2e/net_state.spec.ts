@@ -22,9 +22,10 @@ test.beforeAll(async ({ request }) => {
 
 /** 서버 동작별 손: 늦춤(ms)·한 번 실패(500)·부른 횟수 */
 /** failAll = 늘 500(주기 확인 끊김) · 늦춤이 있으면 늦춘 뒤 실패(8초 안내 뒤 실패) */
-interface Hand { delay: Record<string, number>; failOnce: Set<string>; failAll: Set<string>; count: Record<string, number>; last: Record<string, string>; instant: boolean }
+/** reply = 늦춤 뒤 서버 대신 이 몸으로 200(예: 충돌 — 저장 안 함) */
+interface Hand { delay: Record<string, number>; failOnce: Set<string>; failAll: Set<string>; count: Record<string, number>; last: Record<string, string>; instant: boolean; reply: Record<string, string> }
 async function hands(page: Page): Promise<Hand> {
-  const h: Hand = { delay: {}, failOnce: new Set(), failAll: new Set(), count: {}, last: {}, instant: false };
+  const h: Hand = { delay: {}, failOnce: new Set(), failAll: new Set(), count: {}, last: {}, instant: false, reply: {} };
   await page.route(API, async (r: Route) => {
     let a = "";
     try { a = String((JSON.parse(r.request().postData() ?? "{}") as J).action ?? ""); } catch { /* 글이 아님 */ }
@@ -35,6 +36,7 @@ async function hands(page: Page): Promise<Hand> {
     if (h.instant && h.last[a]) { await r.fulfill({ status: 200, contentType: "application/json", body: h.last[a] }); return; }
     const ms = h.delay[a];
     if (ms) await new Promise((ok) => setTimeout(ok, ms));
+    if (h.reply[a]) { await r.fulfill({ status: 200, contentType: "application/json", body: h.reply[a] }).catch(() => {}); return; }
     try { const res = await r.fetch(); const body = await res.text(); h.last[a] = body; await r.fulfill({ response: res, body }); } catch { /* 화면이 이미 떠남 */ }
   });
   return h;
@@ -188,6 +190,73 @@ test("8초 넘는 누름(저장): [그만두기] 없이 '저장이 끝나는 대
   await expect(page.locator("#toasts .toast").filter({ hasText: "기다리던 저장이 끝났습니다" })).toBeVisible({ timeout: 10_000 });
   await expect(long).toHaveCount(0);
   expect(h.count.rulesSave).toBe(1);
+});
+
+// ── #161 확인 검수 N1·N2·N3 ──
+/** 실전특강 평가 대시보드의 1지망 고르기 칸(바꾸면 바로 hopeSave — cell_queue 를 거치지 않는 저장) */
+async function hopeSel(page: Page) {
+  await go(page, `#/${N.wsA}/class/${N.term}/dash`);
+  const sel = page.locator("main select[aria-label='1지망']:not([disabled])").first();
+  await expect(sel).toBeVisible({ timeout: 15_000 });
+  const vals = await sel.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value).filter(Boolean));
+  const cur = await sel.inputValue();
+  return { sel, next: vals.find((v) => v !== cur)! };
+}
+
+test("N1 고르기 칸으로 바꾼 저장: 본문을 옅게 하지 않고 8초에 [그만두기] 없이 저장 안내 → 끝나면 알림", async ({ page }) => {
+  test.setTimeout(60_000);
+  const h = await open(page);
+  const { sel, next } = await hopeSel(page);
+  h.delay.hopeSave = 9000;
+  await sel.selectOption(next);
+  await expect(page.locator("#net .net-bar")).toBeAttached({ timeout: 3000 });
+  expect(await page.locator("main.main").getAttribute("data-net"), "저장은 본문을 옅게 하지 않음").toBeNull();
+  const long = page.locator("#net .net-long");
+  await expect(long).toContainText("저장이 끝나는 대로 알립니다", { timeout: 10_000 });
+  await expect(long.getByRole("button")).toHaveCount(0);
+  await expect(page.locator("#toasts .toast").filter({ hasText: "기다리던 저장이 끝났습니다" })).toBeVisible({ timeout: 10_000 });
+  expect(h.count.hopeSave).toBe(1);
+});
+
+test("N2 오래 걸린 저장이 200 '충돌 — 저장 안 함'으로 끝나면 성공 알림을 띄우지 않음", async ({ page }) => {
+  test.setTimeout(60_000);
+  const h = await open(page);
+  const { sel, next } = await hopeSel(page);
+  h.delay.hopeSave = 9000; h.reply.hopeSave = JSON.stringify({ ok: true, conflict: true, value: "" });
+  await sel.selectOption(next);
+  const long = page.locator("#net .net-long");
+  await expect(long).toContainText("저장이 끝나는 대로 알립니다", { timeout: 10_000 });
+  await expect(long).toHaveCount(0, { timeout: 10_000 });
+  await page.waitForTimeout(1500);
+  await expect(page.locator("#toasts .toast").filter({ hasText: "기다리던 저장이 끝났습니다" })).toHaveCount(0);
+});
+
+test("N3 넓은 화면 가운데 창: 저장 안내·실패 띠가 머리 줄 바로 아래, 창 내용 첫 줄을 가리지 않음", async ({ page }) => {
+  test.setTimeout(90_000);
+  const h = await open(page);
+  await go(page, `#/${N.wsA}/mock/${N.mock}/input`);
+  await page.locator(".head").getByRole("button", { name: "+ 새 시험 만들기" }).click();
+  const dlg = page.locator("dialog[open]").last();
+  await expect(dlg.getByRole("button", { name: "만들기", exact: true })).toBeVisible();
+  // 서버까지 가지 않는다(9초 뒤 가상 500 — DB 에 시험이 생기지 않음)
+  h.delay.mockCreate = 9000; h.failOnce.add("mockCreate");
+  await dlg.getByRole("button", { name: "만들기", exact: true }).click();
+  const gap = () => page.evaluate(() => {
+    const d = [...document.querySelectorAll("dialog[open]")].pop()!;
+    const net = d.querySelector("#net")!, line = [...net.children].filter((x) => !x.classList.contains("net-say") && !x.classList.contains("net-bar")).pop()!;
+    const head = d.querySelector(":scope > .dh")!.getBoundingClientRect(), b = line.getBoundingClientRect();
+    const first = d.querySelector(":scope > .db, :scope > :not(.dh):not(#net):not(#toasts):not(.dlg-err)")!.getBoundingClientRect();
+    return { top: Math.round(b.top - head.bottom), over: Math.round(b.bottom - first.top) };
+  });
+  await expect(dlg.locator("#net .net-long")).toBeVisible({ timeout: 10_000 });
+  let g = await gap();
+  expect(Math.abs(g.top), "8초 안내가 머리 줄 바로 아래").toBeLessThanOrEqual(1);
+  expect(g.over, "8초 안내가 창 내용 첫 줄을 가리지 않음").toBeLessThanOrEqual(0);
+  await expect(dlg.locator("#net .net-band")).toBeVisible({ timeout: 10_000 });
+  g = await gap();
+  expect(Math.abs(g.top), "실패 띠가 머리 줄 바로 아래").toBeLessThanOrEqual(1);
+  expect(g.over, "실패 띠가 창 내용 첫 줄을 가리지 않음").toBeLessThanOrEqual(0);
+  await shot(page, "dialog_center_band_1440");
 });
 
 for (const w of [1440, 390]) {
