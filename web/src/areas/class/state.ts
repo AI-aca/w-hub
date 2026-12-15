@@ -74,9 +74,11 @@ export async function loadRoster(app: App, courseId: number): Promise<void> {
  *  wrap = 저장 표시를 잇는 감싸기(log.ts saveOnce) — 없으면 그냥 부른다. okMsg = 성공 알림(글, 또는 응답을 받아 글을 만드는 함수 — 빈 글이면 알리지 않음) */
 export async function termCall(app: App, action: string, body: Record<string, unknown>, okMsg: string | ((r: TermData & Record<string, unknown>) => string) = "",
   wrap: <T>(fn: () => Promise<T>) => Promise<T> = (fn) => fn()): Promise<boolean> {
+  // 응답 전에 학기가 바뀌면(뒤로 가기 등) 늦게 온 앞 학기 자료로 새 학기 화면을 덮지 않는다(loadTerm 과 같은 비교, #183 검수 7)
+  const t = S.termId;
   try {
-    const r = await wrap(() => api<TermData & Record<string, unknown>>(action, { term_id: S.termId, ...body }));
-    setTerm(r);
+    const r = await wrap(() => api<TermData & Record<string, unknown>>(action, { term_id: t, ...body }));
+    if (S.termId === t) setTerm(r);
     const msg = typeof okMsg === "function" ? okMsg(r) : okMsg;
     if (msg) toast(msg, "ok");
     app.redraw();

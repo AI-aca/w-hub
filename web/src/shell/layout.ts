@@ -91,6 +91,12 @@ function toggleMini(app: App): void {
   try { localStorage.setItem(MINI_KEY, mini ? "1" : "0"); } catch { /* 저장 불가 브라우저 */ }
   app.redraw();
 }
+/** 지금 왼쪽 목록이 접혀 있는지(아래 layout 의 folded 와 같은 셈). 접히면 왼쪽 위 칸(.s1)이 안 보이므로,
+ *  그 칸의 고르기(실전특강 과정·학기)를 화면 조건 줄 맨 앞으로 옮기는 데 쓴다 — 같은 고르기가 두 곳에 있지 않게 */
+export function sideFolded(): boolean {
+  if (!narrowMq?.matches) return mini;
+  return !narrowOpen || narrowOpen !== (location.hash || "#");
+}
 // 좁은 화면에서 펼친 왼쪽의 항목(a.item)을 고르면 저절로 닫는다(주소가 안 바뀌는 고르기도 본문을 가리지 않게). 넓은 화면은 그대로.
 function closeOnPick(app: App, ev: Event): void {
   if (!narrowMq?.matches || !narrowOpen) return;
@@ -161,7 +167,7 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
  *  아래 칸(bottom, .s3, 바닥에 붙음) = 'OO 설정'·'사용 안내'(OO = 위 띠 메뉴 이름).
  *  묶음이 둘 이상이면 줄 수와 상관없이 묶음 제목을 늘 그린다(항목과 모양이 다르고 누를 수 없음). 권한 없는 화면은 부르는 쪽이 빼고 넘긴다.
  *  켜진 줄(on)의 이름·묶음이 머리의 제목·경로가 된다(위 navOn). 아래 칸 줄의 경로는 위 메뉴 이름만. */
-export interface NavLink { href: string; label: string; icon: string; on: boolean; badge?: string | number }
+export interface NavLink { href: string; label: string; icon: string; on: boolean; badge?: string | number; off?: string }
 export function screenNav(groups: { title?: string; items: NavLink[] }[], o: { top?: TemplateResult; bottom?: NavLink[]; label?: string } = {}): TemplateResult {
   const gs = groups.filter((g) => g.items.length);
   const bottom = o.bottom ?? [];
@@ -193,7 +199,30 @@ export const cf = (ctl: TemplateResult, label = ""): TemplateResult => html`<div
 
 /** 화면 머리 하나(docs/화면_기준.md 3-3): 1줄 경로(위 메뉴 › 화면 이름) · 2줄 제목(h1 하나) + 건수·상태 칩 + 오른쪽 끝에 저장 표시(save) · 주 단추 하나(primary, .btn.pri) ·
  *  보조 단추(actions, 사용법 포함) · 3줄 조건 줄(cond, 있을 때만) · 4줄 한 화면 안의 갈래 탭(있을 때만). 아직 만들지 않은 탭(off)은 그리지 않는다(1-6). */
-export interface Tab { key: string; label: string; href?: string; off?: boolean }
+export interface Tab {
+  key: string; label: string; href?: string; off?: boolean;
+  /** 같은 group 이 이어진 탭은 위 띠의 묶음처럼 한 상자(옅은 바탕·가는 테두리·맨 앞 작은 이름표) — 학생 한 명의 입시 넷(뼈대 확정 3절) */
+  group?: string;
+  /** 탭 이름 아래 작은 한 줄(예: 기록 없음 · 대상 아님) */
+  sub?: string;
+  /** 기록이 없어 흐리게(자리는 지키고 누를 수 있음) */
+  dim?: boolean;
+}
+/** 탭 줄: 같은 group 이 이어지면 한 상자로 묶는다 */
+function tabRow(tabs: Tab[], on: string | undefined): TemplateResult[] {
+  const a = (t: Tab) => html`<a role="tab" href=${t.href ?? "#"} class=${[t.key === on ? "on" : "", t.dim ? "dim" : ""].join(" ").trim()} aria-selected=${t.key === on}
+    data-tab=${t.key}>${t.label}${t.sub ? html`<small>${t.sub}</small>` : nothing}</a>`;
+  const out: TemplateResult[] = [];
+  for (let i = 0; i < tabs.length; i++) {
+    const g = tabs[i].group;
+    if (!g) { out.push(a(tabs[i])); continue; }
+    let n = i;
+    while (n < tabs.length && tabs[n].group === g) n++;
+    out.push(html`<span class="tgrp"><span class="tgl" aria-hidden="true">${g}</span>${tabs.slice(i, n).map(a)}</span>`);
+    i = n - 1;
+  }
+  return out;
+}
 export function head(o: { crumb?: string | TemplateResult; title: string | TemplateResult; chips?: TemplateResult; actions?: TemplateResult; primary?: TemplateResult;
   save?: TemplateResult | typeof nothing; cond?: TemplateResult; tabs?: Tab[]; tab?: string }): TemplateResult {
   const tabs = (o.tabs ?? []).filter((t) => !t.off);
@@ -201,6 +230,6 @@ export function head(o: { crumb?: string | TemplateResult; title: string | Templ
     ${fromNav("crumb", o.crumb)}
     <div class="hrow"><h1 class="title">${fromNav("title", o.title)}</h1>${o.chips ?? nothing}<div class="sp"></div>${o.save && o.save !== nothing ? html`<span class="hsave">${o.save}</span>` : nothing}${o.primary ?? nothing}${o.actions ?? nothing}</div>
     ${o.cond ?? nothing}
-    ${tabs.length ? html`<div class="tabs" role="tablist">${tabs.map((t) => html`<a role="tab" href=${t.href ?? "#"} class=${t.key === o.tab ? "on" : ""} aria-selected=${t.key === o.tab}>${t.label}</a>`)}</div>` : nothing}
+    ${tabs.length ? html`<div class="tabs" role="tablist">${tabRow(tabs, o.tab)}</div>` : nothing}
   </div>`;
 }

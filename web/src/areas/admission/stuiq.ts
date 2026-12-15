@@ -93,7 +93,7 @@ async function close(): Promise<void> {
 function practice(): TemplateResult {
   const top = html`<div class="ps-top noprint"><button class="btn sm" @click=${() => close()}>← 닫기</button><span class="sp"></span>
     ${saveState(Q.st === "saved" && iqDirty() ? "" : Q.st, { detail: Q.stMsg, retry: Q.st === "failed" && !Q.conflict ? () => void save() : undefined })}
-    ${Q.data && qs().length ? html`<button class="btn sm" @click=${() => printAs(iqFileName(setName(), Q.data!.student.name || "이름없음", Q.data!.student.school_name))}>인쇄·PDF</button>
+    ${Q.data && qs().length ? html`<button class="btn sm" @click=${() => void printAs(iqFileName(setName(), Q.data!.student.name || "이름없음", Q.data!.student.school_name))}>인쇄·PDF</button>
       <button class="btn pri" ?disabled=${Q.busy || Q.conflict} @click=${() => save()}>${Q.busy ? "저장 중…" : "답변 저장하기"}</button>` : nothing}</div>`;
   if (Q.err) return html`${top}<div class="card"><div class="empty" role="alert">${Q.err}</div></div>`;
   if (!Q.data) return html`${top}<div class="loading">불러오는 중…</div>`;
