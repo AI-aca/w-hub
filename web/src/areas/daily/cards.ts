@@ -2,13 +2,14 @@
 // 보고 표는 공용 모양 하나(app.css table.t.rep — 머리·칸 모두 가운데 정렬, 화면_기준 4-3)를 쓴다. 숫자는 서버가 준 그대로(화면에서 셈하지 않음).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
+import { href, withQ } from "../../shared/core/route";
 import { krFontCss } from "../../shared/core/font_kr";
 import APP_CSS from "../../shared/styles/app.css?inline";
 import { downloadUrl, imageName, pngOf } from "../../shared/ui/image_save";
 import { grow } from "../../shared/ui/textbox";
 import { dt, errMsg, mdw, nw, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
-import { chainWhy, sideOf } from "./period";
+import { chainWhy, mko, sideOf } from "./period";
 import { closePre, convertPre, restoreEntry, restoreExpense } from "./save";
 import { type Counts, COURSE_KO, D, type DayResp, type EntryOut, loadDay, NAV, type Report, type Type, TYPE_KO } from "./state";
 
@@ -61,6 +62,15 @@ export function reopenedNote(admin: boolean, close: () => void): TemplateResult 
   return html`<div class="daily-lock" role="note" data-testid="daily-reopened">이 달은 마감이 풀려 있습니다 — ${admin
     ? html`고친 뒤 <button class="btn sm" @click=${close}>다시 마감</button>`
     : "고친 뒤 관리자가 다시 마감합니다."}</div>`;
+}
+
+/** 작업공간에서 마감을 풀어 둔 달(보고 있는 달은 빼고 — 그 달은 reopenedNote): 일별·주별·월별 어느 달을 보든 한 줄로 보인다.
+ *  앞 달을 고치려고 뒤 달을 풀면 일은 앞 달 화면에서 하므로, 거기서도 다시 마감할 달이 보이게(#147 두 번째 확인 검수 낮음 1) */
+export function reopenedMonthsNote(app: App, months: string[] | undefined, here: string[]): TemplateResult | typeof nothing {
+  const left = (months ?? []).filter((m) => !here.includes(m));
+  if (!left.length) return nothing;
+  return html`<div class="daily-lock" role="note" data-testid="daily-reopened-months">마감이 풀린 달: ${left.map((m, i) => html`${i ? " · " : ""}${nw(mko(m))}
+    <a class="btn sm" href=${withQ(href(app.ws, "daily", "month"), { d: m })}>그 달로 가기</a>`)}</div>`;
 }
 
 /** 카드 '등록 대기(가등록)': 아직 등록·오지 않음이 아닌 가등록 모두(날짜 상관없이).

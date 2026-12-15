@@ -12,7 +12,7 @@ import type { App, View } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, condBar, head, screenNav } from "../../shell/layout";
 import { deniedMain, unknownScreen } from "../../shell/denied";
-import { dayCountCard, deletedCard, helpDialog, parsePaste, pasteDialog, pendingCard, reopenedNote, saveCountImage } from "./cards";
+import { dayCountCard, deletedCard, helpDialog, parsePaste, pasteDialog, pendingCard, reopenedMonthsNote, reopenedNote, saveCountImage } from "./cards";
 import { monthTitle } from "./export";
 import { openLog } from "./log";
 import { monthMain } from "./month";
@@ -136,6 +136,7 @@ function dayMain(app: App, c: TemplateResult): TemplateResult {
     ${why ? html`<div class="daily-lock" role="note" data-testid="daily-lock">${why}</div>` : nothing}
     ${chain ? html`<div class="daily-lock" role="note" data-testid="daily-chain-lock">${chain} 신규·재등록·퇴원·휴원으로 바꾸기·유형·삭제·되살리기는 꺼 두었습니다. 진단·가등록 줄, 비용, 학생·학교·학년·학급·금액·기록 칸은 고칠 수 있습니다.</div>` : nothing}
     ${d.reopened ? reopenedNote(d.can.admin, () => void closeMonth(app, () => void loadDay(app))) : nothing}
+    ${reopenedMonthsNote(app, d.reopened_months, [d.day.slice(0, 8) + "01"])}
     ${held ? html`<div class="daily-lock bad" role="alert">저장하지 못한 줄 ${held}개를 이 화면에 보관하고 있습니다. 연결되면 저절로 다시 보냅니다(머리의 ‘저장 안 됨’을 누르면 바로 보냄).</div>` : nothing}
     ${other.length ? html`<div class="daily-lock bad" role="note" data-testid="daily-wait-other">다른 날에 칸이 비어 아직 저장하지 않은 줄이 있습니다:
       ${other.map((x) => html`<button class="btn sm" @click=${() => void goDay(app, x, "day")}>${mdw(x)}</button> `)}</div>` : nothing}

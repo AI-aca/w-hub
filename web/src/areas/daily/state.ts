@@ -35,6 +35,8 @@ export interface DayResp {
   day: string; today: string; weekday_ko: string; report: Report; start: string | null; needs_start: boolean; before_start: boolean; closed: boolean;
   /** 이 날보다 뒤에 마감한 달(있으면 학생수를 바꾸는 쓰기만 막힘 — 서버 chainOpen) · 마감을 풀어 둔 달인지 */
   later_closed: string[]; reopened: boolean;
+  /** 작업공간에서 마감을 풀어 둔 달 모두(YYYY-MM-01) — 머리 아래 한 줄 */
+  reopened_months: string[];
   /** edit = 이 날 줄을 고칠 수 있음 · pre = 가등록 '오지 않음'(마감과 상관없음) */
   can: { edit: boolean; admin: boolean; future: boolean; pre: boolean };
   rows: EntryOut[]; expenses: ExpOut[]; deleted_rows: EntryOut[]; deleted_expenses: ExpOut[];

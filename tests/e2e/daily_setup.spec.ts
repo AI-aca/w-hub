@@ -451,6 +451,15 @@ test("뒤 달이 마감이면 앞 날짜의 학생수만 잠김(PR #147 검수 �
   await sp.press("Tab");
   await dlg(page, "지난 날 학생수가 바뀝니다").getByRole("button", { name: "바꾸기" }).click();
   await saved(page);
+  // 고치는 앞 달(2월) 화면에도 풀어 둔 달 한 줄 → [그 달로 가기](#147 두 번째 확인 검수 낮음 1)
+  await page.goto(dayUrl("2026-02-27"));
+  const rm = page.getByTestId("daily-reopened-months");
+  await expect(rm).toHaveText(/^마감이 풀린 달: 2026년 3월\s*그 달로 가기$/);
+  await shot(page, "day_reopened_months");
+  await rm.getByRole("link", { name: "그 달로 가기" }).click();
+  await expect(page).toHaveURL(/\/daily\/month\?d=2026-03-01$/);
+  await expect(page.getByTestId("daily-reopened")).toBeVisible();
+  await expect(page.getByTestId("daily-reopened-months").filter({ hasText: "2026년 3월" }), "보고 있는 달은 '이 달은 마감이 풀려 있습니다' 한 줄로").toHaveCount(0);
   await page.goto(`/#/${WS}/daily/month?d=2026-03-10`);
   await expect(page.getByTestId("daily-reopened")).toHaveText("이 달은 마감이 풀려 있습니다 — 고친 뒤 다시 마감");
   await shot(page, "month_reopened");
@@ -462,6 +471,9 @@ test("뒤 달이 마감이면 앞 날짜의 학생수만 잠김(PR #147 검수 �
   await dlg(page, "이 달 마감").getByRole("button", { name: "마감" }).click();
   await expect(page.getByTestId("daily-lock")).toBeVisible();
   await expect(page.getByTestId("daily-reopened")).toHaveCount(0);
+  await page.goto(dayUrl("2026-02-27"));
+  await expect(page.getByTestId("daily-chain-lock")).toBeVisible();
+  await expect(page.getByTestId("daily-reopened-months").filter({ hasText: "2026년 3월" }), "다시 마감하면 앞 달 화면의 한 줄에서도 빠짐").toHaveCount(0);
   const M1 = await mar();
   expect([M1.prev.special, M1.cur.special, M1.cur.regular]).toEqual([M0.prev.special + 2, M0.cur.special + 2, M0.cur.regular]);
   await expect(call(request, "dailyEntrySave", { day: "2026-02-28", values: { type: "quit", course: "special", student_name: "가상학생51", amount: 0 } }, S.ed)).rejects.toThrow(why);

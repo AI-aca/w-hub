@@ -187,6 +187,10 @@ Deno.test({ name: "달 마감: 입력자·관리자 모두 그 달 쓰기 거절
   ok(!o.closed && o.reopened, "마감을 푼 달 — 일별 reopened");
   ok(ok200(await W("vw", "dailyMonth", { day: "2025-03-10" })).reopened, "월별 reopened");
   ok(!(await dayView("2025-02-10", "ed")).reopened, "마감한 적 없는 달은 reopened 아님");
+  // 작업공간에서 풀어 둔 달 모두는 어느 날·주·달을 보든 같이 옴(#147 두 번째 확인 검수 낮음 1)
+  deepStrictEqual((await dayView("2025-02-10", "ed")).reopened_months, ["2025-03-01"], "다른 달 일별에도");
+  deepStrictEqual(ok200(await W("vw", "dailyWeek", { day: "2025-01-15" })).reopened_months, ["2025-03-01"], "주별에도");
+  deepStrictEqual(ok200(await W("vw", "dailyMonth", { day: "2025-05-10" })).reopened_months, ["2025-03-01"], "다른 달 월별에도");
   const lg = ok200(await W("vw", "dailyLog", { month: "2025-03" })).rows;
   ok(lg.some((x: J) => x.target === "close" && x.kind === "close") && lg.some((x: J) => x.target === "close" && x.kind === "open"));
 }});
@@ -281,6 +285,33 @@ Deno.test({ name: "뒤 달 마감(PR #147 검수 중간 1 · 12-15 확인 검수
   const xs = (await dayView("2025-03-20")).expenses;
   for (const e of xs.filter((e: J) => e.id === x.id)) ok200(await W("ed", "dailyExpenseDelete", { id: e.id, ver: e.ver }));
   deepStrictEqual((await apr()).cur, Abase.cur);
+}});
+
+Deno.test({ name: "줄 날짜 옮기기가 기준값을 건너면(#147 두 번째 확인 검수 중간 1): 뒤에 마감한 달이 있으면 409 — 마감한 달 숫자·표 그대로 · 건너지 않으면 같은 달 안 옮김은 됨", ...opts, fn: async () => {
+  // 화면에는 줄 날짜 칸이 없지만 서버가 막는다(입력 권한이 서버를 직접 불러도). 7월 = 검수 예의 2월, 8월 = 마감한 3월
+  const a = await add("ed", "2025-07-10", row("new", "regular", "가상학생60"));
+  const b = await add("ed", "2025-07-25", row("new", "regular", "가상학생61"));
+  const c = await add("ed", "2025-06-10", row("new", "regular", "가상학생62"));
+  const cur = (await dayView("2025-07-20")).report.cur;
+  const base = ok200(await W("ad", "dailyBaselineSave", { day: "2025-07-20", regular: cur.regular, special: cur.special, separate: cur.separate, memo: "가상 보정" }));
+  ok200(await W("ad", "dailyMonthClose", { month: "2025-08" }));
+  const T0 = await monthTable("2025-08-10");
+  const msg = "2025년 8월이 마감돼 있어 그 앞 날짜의 학생수는 바꿀 수 없습니다(신규·재등록·퇴원·휴원 줄과 기준값). 2025년 8월 마감을 먼저 푸세요(관리).";
+  for (const [r, day] of [[a, "2025-07-25"], [b, "2025-07-05"], [c, "2025-07-25"]] as const) {
+    const j = bad(await W("ed", "dailyEntrySave", { id: r.id, ver: r.ver, values: { day } }), 409, `${r.day} → ${day}`);
+    deepStrictEqual([j.code, j.error], ["later_closed", msg], `${r.day} → ${day}`);
+  }
+  deepStrictEqual(await monthTable("2025-08-10"), T0, "마감한 8월 숫자·표 그대로");
+  // 기준값을 건너지 않는 옮김(같은 달 안, 기준값 앞끼리 · 기준값 날로 옮김 — 옮긴 줄이 기준값에 묻혀 뒤는 그대로) — 됨, 8월 그대로
+  const a1 = ok200(await W("ed", "dailyEntrySave", { id: a.id, ver: a.ver, values: { day: "2025-07-20" } }), "기준값 날로").row;
+  const a2 = ok200(await W("ed", "dailyEntrySave", { id: a1.id, ver: a1.ver, values: { day: "2025-07-15" } }), "기준값 날에서 앞으로(기준값 앞끼리와 같음)").row;
+  const b2 = ok200(await W("ed", "dailyEntrySave", { id: b.id, ver: b.ver, values: { day: "2025-07-28" } }), "기준값 뒤끼리").row;
+  deepStrictEqual(await monthTable("2025-08-10"), T0, "건너지 않는 옮김 뒤 8월 그대로");
+  // 되돌려 두기
+  ok200(await W("ad", "dailyMonthOpen", { month: "2025-08" }));
+  const bs = base.baselines.find((x: J) => x.day === "2025-07-20");
+  ok200(await W("ad", "dailyBaselineDelete", { id: bs.id, ver: bs.ver }));
+  for (const r of [a2, b2, c]) ok200(await W("ed", "dailyEntryDelete", { id: r.id, ver: r.ver }));
 }});
 
 Deno.test({ name: "가등록: 등록으로 바꾸기(내용 옮김·이음) → 등록 줄 지우기(다시 대기) → 다시 바꾸기 · 두 번 바꾸기 409 · 오지 않음·되돌리기", ...opts, fn: async () => {
