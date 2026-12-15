@@ -160,12 +160,12 @@ const toList = (app: App) => withQ(href(app.ws, isAdmMenu(app.route.menu) ? app.
 let find = "";
 function side(app: App, sel: string): TemplateResult {
   const f = find.trim();
-  const list = filtered().filter((r) => !f || (r.name + r.school_name).includes(f));
+  const list = filtered().filter((r) => !f || (r.name + r.school_name).includes(f)); // 명단을 받기 전·못 받았을 때 '학생 0명'으로 보이지 않게(#161)
   return html`
     <div class="s1"><a class="btn wide" href=${toList(app)}>← 목록으로</a>
       <input class="sel" type="search" data-find placeholder="명단에서 찾기" aria-label="명단에서 찾기" .value=${find} @input=${(e: Event) => { find = (e.target as HTMLInputElement).value; app.redraw(); }}></div>
     <nav class="s2" aria-label="학생 명단">
-      <div class="grp">학생 ${list.length}명</div>
+      <div class="grp">${L.data ? `학생 ${list.length}명` : L.err ? "학생 명단을 받지 못했습니다" : "학생 …"}</div>
       ${list.slice(0, 400).map((r) => html`<a class="item stu ${r.student_id === sel ? "on" : ""}" href=${withQ(admHref(app.ws, r.student_id), qOf())} aria-current=${r.student_id === sel ? "page" : "false"}>
         ${label(r)}${r.track_status === "done" ? html`<span class="chip">끝냄</span>` : nothing}${jobChip(r)}<small>${sch(r.school_name) || cn(app, r.center_id)}</small></a>`)}
     </nav>`;
@@ -257,8 +257,8 @@ function kindSeg(app: App): TemplateResult {
 
 /** 빠른 거름 칩(작업공간 A, 통계 상자 대신 — 같은 셈, 설계 2-2) */
 function chipsOf(rows: Row[]): QChip<Row>[] {
-  if (L.view === "essay") return essayChips();
-  if (L.view === "iq") return iqChips();
+  if (L.view === "essay") return EL.data ? essayChips() : []; // 칸 자료를 받기 전에는 칩 없음(받기 전 수는 모두 '작성전'·'미생성'으로 세어져 틀림, #161)
+  if (L.view === "iq") return IL.data ? iqChips() : [];
   if (L.view === "sci") {
     // 영재학교 최종 합격 학생은 과학고에 지원하지 않으므로 과학고 숫자에 넣지 않는다(원장님 12-08). 합계는 둘 다 합격해도 한 명
     return [
@@ -378,7 +378,7 @@ function listMain(app: App, only = ""): TemplateResult {
       ${fo ? foNote(app, iq, es, sci) : nothing}
       ${sci && !fo ? kindSeg(app) : nothing}
       ${fo ? classLine(all) : nothing}
-      ${fo ? (iq ? iqKpis(all, kpi) : es ? essayKpis(all, kpi) : sci ? foPassKpis(all, kpi) : foDiagKpis(all, kpi)) : qchips(list, chips, L.chip, setChip)}
+      ${fo ? (iq ? (IL.data ? iqKpis(all, kpi) : nothing) : es ? (EL.data ? essayKpis(all, kpi) : nothing) : sci ? foPassKpis(all, kpi) : foDiagKpis(all, kpi)) : qchips(list, chips, L.chip, setChip)}
       ${all.some((r) => r.job === "queued") ? html`<div class="callout al-in" role="status">'진단 대기' 학생은 창이 닫혀 진단이 다음 단계에서 쉬고 있습니다. 그 학생 화면을 열면 이어집니다.</div>` : nothing}
       ${L.data.ai || es || iq || fo ? nothing : html`<div class="callout al-in" role="status">AI 키가 아직 없어 생기부 업로드·진단을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.</div>`}
       ${iq && IL.err ? loadErr(IL.err, () => { IL.err = ""; void loadIqList(app, L.withDone); }) : nothing}

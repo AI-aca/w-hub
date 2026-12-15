@@ -119,12 +119,24 @@ export function every(ms: number, fn: () => Promise<boolean | void> | boolean | 
   const tick = async () => {
     if (!on) return;
     let go: boolean | void = true;
-    try { go = await fn(); } catch { /* 다음 차례에 다시 */ }
+    // fn 이 곧바로(첫 await 전에) 부르는 서버 요청은 '배경 확인'으로 센다 — 누른 사람이 기다리는 요청이 아니므로 불러오는 띠를 켜지 않는다(net.ts)
+    loopDepth++;
+    let p: ReturnType<typeof fn>;
+    try { p = fn(); } catch { p = true; } finally { loopDepth--; }
+    try { go = await p; } catch { /* 다음 차례에 다시 */ }
     if (on && go !== false) t = setTimeout(tick, ms); else stop();
   };
   LOOPS.add(stop);
   t = setTimeout(tick, ms);
   return stop;
+}
+let loopDepth = 0;
+/** 지금 주기 작업(every) 안에서 부르는 중인지 — net.ts 가 배경 확인 요청을 가린다 */
+export const inLoop = (): boolean => loopDepth > 0;
+/** 한 번만 ms 뒤에 fn(공용 장치, 타이머는 이 파일에만). 돌려받은 함수로 취소한다 */
+export function after(ms: number, fn: () => void): () => void {
+  const t = setTimeout(fn, ms);
+  return () => clearTimeout(t);
 }
 /** 돌고 있는 주기 작업을 모두 멈춘다 — 로그아웃·로그인 만료 때(5-B 검수 L-1: 로그인 화면 뒤에서 5초 확인이 401 을 계속 부르지 않게). 화면은 다시 들어올 때 스스로 다시 켠다 */
 export function stopLoops(): void { for (const s of [...LOOPS]) s(); }

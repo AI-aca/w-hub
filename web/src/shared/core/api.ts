@@ -1,6 +1,7 @@
 // 서버 함수 호출. 토큰은 이 브라우저에만 보관한다.
 import { currentWs } from "./ws";
 import { timeoutSignal } from "../ui/ui";
+import { begin, done, fail, isReadAction } from "../ui/net";
 const API_URL = import.meta.env.VITE_API_URL;
 const PUB_KEY = import.meta.env.VITE_SUPABASE_KEY ?? "";
 const TOKEN_KEY = "whub_token";
@@ -23,23 +24,88 @@ type Handler = () => void;
 let onExpired: Handler = () => {};
 export const setExpiredHandler = (h: Handler) => { onExpired = h; };
 
-export async function api<T = Record<string, unknown>>(action: string, body: Record<string, unknown> = {}): Promise<T> {
+/** 응답을 기다리는 같은 요청(같은 동작·같은 내용·같은 작업공간) — 두 번 눌러도, 화면이 같은 것을 두 번 불러도 서버에는 한 번만 간다(docs/화면_기준.md 4-10).
+ *  합쳐진 호출자들은 같은 응답 객체를 함께 받는다: 받은 응답을 제자리에서 바꾸지(정렬·뒤집기·칸 지우기) 말고 복사해서 바꾼다(#161 검수 낮음 5)
+ *  저장이 하나라도 끝난 뒤에 부른 읽기는 그 전에 시작한 같은 읽기에 합치지 않는다 — 저장 전에 시작한 읽기의 답은 그 저장을 담지 못한다
+ *  (예: 1지망·2지망을 잇달아 고르면 2지망 저장 뒤의 다시 읽기가 1지망 뒤에 시작한 읽기에 합쳐져 2지망이 빠진 판단을 받았다 — CI 4ac2f2d weekly_c 흔들림) */
+const inFlight = new Map<string, { p: Promise<unknown>; gen: number }>();
+/** 끝난 저장(읽기 아닌 동작) 수 — 성공·실패 모두(실패해도 서버에서 일부 바뀌었을 수 있음) */
+let savesDone = 0;
+
+export function api<T = Record<string, unknown>>(action: string, body: Record<string, unknown> = {}): Promise<T> {
+  let key = "";
+  try { key = JSON.stringify([action, currentWs(), body]); } catch { /* 글로 못 바꾸는 값(파일 등)은 합치지 않는다 */ }
+  const same = key ? inFlight.get(key) : undefined;
+  // '저장이 끝난 뒤에는 합치지 않음'은 읽기에만 — 같은 내용의 저장 둘은 그사이 다른 저장이 끝났어도 합친다(#161 세 번째 확인 검수 L5: 입력 칸 Enter 처럼 누름으로 잡히지 않는 저장이 두 번 나가지 않게)
+  if (same && (same.gen === savesDone || !isReadAction(action))) return same.p as Promise<T>;
+  const p = send<T>(action, body);
+  // 저장이면 끝날 때 센다 — 부른 쪽의 await 뒤 코드(다시 읽기)보다 먼저 돌도록 여기서 먼저 붙인다
+  if (!isReadAction(action)) { const n = () => { savesDone++; }; void p.then(n, n); }
+  if (key) {
+    const e = { p: p as Promise<unknown>, gen: savesDone };
+    inFlight.set(key, e);
+    const off = () => { if (inFlight.get(key) === e) inFlight.delete(key); };
+    void p.then(off, off);
+  }
+  return p;
+}
+
+async function send<T>(action: string, body: Record<string, unknown>): Promise<T> {
+  // 그만두기([그만두기], net.ts) 또는 60초 시간 넘김으로 끊는다
+  const stop = new AbortController();
+  const net = begin(() => stop.abort(), action);
+  try {
+    const r = await call<T>(action, body, stop);
+    done(net, notSaved(r as Record<string, unknown>));
+    return r;
+  } catch (e) {
+    fail(net, e instanceof Error ? e.message : String(e), e instanceof ApiError ? e.code : "");
+    throw e;
+  }
+}
+
+/** 200 이지만 "저장하지 않음"인 답(#161 확인 검수 N2) — 여기 한 곳에서 판정한다. 서버 동작 전부의 return 칸에서 뽑음(2026-12-15):
+ *  · conflict(참 또는 내용) — 그사이 다른 분이 고쳐 저장하지 않음(33곳 + 자소서 저장의 ok:false·conflict 2곳)
+ *  · ok: false(오류 글 없이) — 받지 않음(로그인 대기·막힘, 자소서 제출 조건)
+ *  · too_big — 백업이 커서 만들지 않음 · disabled — 기능이 꺼져 하지 않음
+ *  · errors(비지 않음)인데 쓴 수(added·saved·changed·created·updated)가 하나도 없음 — 틀린 줄이 있어 아무것도 넣지 않음(일일보고 붙여넣기 dailyEntryPaste 의 added 0 + errors, #161 두 번째 확인 검수 낮음 2).
+ *    서버 전체의 ok:true 응답 가운데 '하나도 쓰지 않음'을 수(added·saved·updated·count·changed 0 류)와 errors·skipped 로 다시 훑음(2026-12-16):
+ *    added 0 + errors 는 위 한 곳. mockImportCheck 의 errors 는 읽기(미리보기)라 여기 오지 않음. saved 0(예상질문 고친 것 없음)·changed 0(바꿀 칸 없음)·created false(이미 있음)는
+ *    값이 이미 원하는 대로라 저장으로 봄. skipped(합격 사례 추출)·advice failed/skipped(진단 뒤 조언)는 본 저장은 됐고 일부만 빠진 것이라 저장으로 보고 화면이 따로 알림.
+ *  저장한 것으로 보는 것(값이 이미 원하는 대로 있음): same · unchanged · changed: false · exists(같은 client_key 의 앞 요청이 이미 만듦) · again · removed */
+const WROTE = ["added", "saved", "changed", "created", "updated"] as const;
+export function notSaved(d: Record<string, unknown> | null | undefined): boolean {
+  if (!d || typeof d !== "object") return false;
+  if (d.ok === false || (d.conflict != null && d.conflict !== false) || d.too_big === true || d.disabled === true) return true;
+  const wrote = WROTE.some((k) => (typeof d[k] === "number" && (d[k] as number) > 0) || d[k] === true);
+  return Array.isArray(d.errors) && d.errors.length > 0 && !wrote;
+}
+
+async function call<T>(action: string, body: Record<string, unknown>, stop: AbortController): Promise<T> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (PUB_KEY) { headers.apikey = PUB_KEY; headers.Authorization = "Bearer " + PUB_KEY; }
   let res: Response;
   // 응답이 오지 않으면 60초 뒤 끊고 알린다(그렇지 않으면 대화상자가 아무 알림 없이 열린 채 남는다). 어느 브라우저에서도 같게(ui.ts timeoutSignal)
   const limit = timeoutSignal(60_000);
+  limit.signal.addEventListener("abort", () => stop.abort());
   try {
-    res = await fetch(API_URL, { method: "POST", headers, signal: limit.signal, body: JSON.stringify({ ...body, action, token: token.get(), ...(currentWs() && !("ws" in body) ? { ws: currentWs() } : {}) }) });
+    res = await fetch(API_URL, { method: "POST", headers, signal: stop.signal, body: JSON.stringify({ ...body, action, token: token.get(), ...(currentWs() && !("ws" in body) ? { ws: currentWs() } : {}) }) });
   } catch {
+    limit.clear();
     // 시간 초과여도 서버에는 저장됐을 수 있다: 다시 눌러 두 개가 생기지 않게 새로 고침해 확인하라고 알린다
+    if (stop.signal.aborted && !limit.fired()) throw new ApiError("기다리기를 그만두었습니다.", "cancel", 0);
     if (limit.fired()) throw new ApiError("서버가 60초 동안 응답하지 않았습니다. 저장됐을 수 있으니 새로 고침해 확인한 뒤 다시 해 주세요.", "timeout", 0);
     throw new ApiError("서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.", "network", 0);
+  }
+  // 몸 읽기도 같은 60초 안에서(#161 확인 검수 N5): 머리만 오고 몸이 멈추면 끊고 '시간 넘김'(저장됐는지 모름 → [다시 불러오기])
+  let data: Record<string, unknown> = {};
+  try { data = await res.json(); } catch {
+    if (stop.signal.aborted && !limit.fired()) { limit.clear(); throw new ApiError("기다리기를 그만두었습니다.", "cancel", 0); }
+    if (limit.fired()) throw new ApiError("서버가 60초 동안 응답을 끝내지 않았습니다. 저장됐을 수 있으니 새로 고침해 확인한 뒤 다시 해 주세요.", "timeout", 0);
+    /* 빈 응답 */
   } finally {
     limit.clear();
   }
-  let data: Record<string, unknown> = {};
-  try { data = await res.json(); } catch { /* 빈 응답 */ }
   if (!res.ok || data.ok === false && data.error) {
     const err = new ApiError(String(data.error ?? `요청에 실패했습니다 (${res.status})`), String(data.code ?? ""), res.status);
     if (res.status === 401 && err.code === "no_session" && action !== "me") onExpired();
