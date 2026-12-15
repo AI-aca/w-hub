@@ -1,6 +1,7 @@
 // 3-2 C 화면 시험: 커트라인·1지망 판단(평가 대시보드), 학생 리포트, 모의고사 성적표, 엑셀 백업.
 // 자료는 서버 기능으로 미리 넣는다(모두 무작위 아닌 정해진 가짜 자료, 실제 학생 아님). 다른 시험과 겹치지 않게 맨 마지막에 돈다(파일 이름순).
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { writeFileSync } from "node:fs";
 import { inflateRawSync } from "node:zlib";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
@@ -159,59 +160,92 @@ test("집중관리 반별 표에 1지망 판단 칸", async ({ page }) => {
 });
 
 test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인쇄용 3쪽", async ({ page }) => {
+  // 학생은 목록에서 이름 → 보기 창(화면_기준 4-8). 총평은 목록의 [총평 고치기] 옆 창
   await ownerAt(page, `report/${S.cls}/1`);
   await expect(page.getByRole("heading", { name: "학생 리포트" })).toBeVisible();
-  await expect(page.locator(".rp-page")).toHaveCount(3);
-  await page.getByLabel("학생").selectOption({ label: "강나래" });
-  await expect(page.locator(".namebox")).toHaveText("강나래");
-  await expect(page.locator(".rp-sum textarea")).toHaveValue(/강나래 학생은 1차 기간\(실전특강 평가 1~3회\)/);
-  await expect(page.locator(".rp-kpi")).toContainText("실전특강 평가 환산 총점 (200)");
-  await expect(page.locator("svg[aria-label='실전특강 평가 종합 추이(200점)']")).toBeVisible();
-  await expect(page.locator(".rp-page").nth(1)).toContainText("실전특강 평가 성적표");
-  await expect(page.locator(".rp-page").nth(2)).toContainText("다음 리포트까지 실행 계획");
-  await expect(page.locator(".rp-care")).toHaveCount(0); // 1차에는 사후관리 한 줄 없음
+  const dlg = page.locator("dialog.pv");
+  const openStu = async (name: string) => {
+    await page.locator(".rp-list tbody tr", { hasText: name }).getByRole("button", { name, exact: true }).click();
+    await expect(dlg.locator(".namebox")).toHaveText(name);
+    await page.waitForFunction(() => !document.querySelector("dialog.pv")?.getAnimations().length);
+  };
+  await openStu("강나래");
+  await expect(dlg.locator(".rp-page")).toHaveCount(3);
+  await expect(dlg.locator(".rp-sum p")).toHaveText(/강나래 학생은 1차 기간\(실전특강 평가 1~3회\)/);
+  await expect(dlg.locator(".rp-kpi")).toContainText("실전특강 평가 환산 총점 (200)");
+  await expect(dlg.locator("svg[aria-label='실전특강 평가 종합 추이(200점)']")).toBeVisible();
+  await expect(dlg.locator(".rp-page").nth(1)).toContainText("실전특강 평가 성적표");
+  await expect(dlg.locator(".rp-page").nth(2)).toContainText("다음 리포트까지 실행 계획");
+  await expect(dlg.locator(".rp-care")).toHaveCount(0); // 1차에는 사후관리 한 줄 없음
   await shot(page, "34_리포트_화면");
-  await expect(page.locator(".rp-page").nth(1)).toContainText("1지망");
-  await expect(page.locator(".rp-page").nth(0)).toContainText("1지망 합격 안전선");
+  await expect(dlg.locator(".rp-page").nth(1)).toContainText("1지망");
+  await expect(dlg.locator(".rp-page").nth(0)).toContainText("1지망 합격 안전선");
   await page.setViewportSize({ width: 1360, height: 1500 }); // 쪽 하나가 한 화면에 다 들어오게
-  for (const [i, nm] of ["35_리포트_1쪽", "36_리포트_2쪽", "37_리포트_3쪽"].entries()) await page.locator(".rp-page").nth(i).screenshot({ path: shots ? `${shots}/${nm}.png` : undefined });
-  // 인쇄(PDF 저장) 모양: 인쇄용 화면으로 바꿔 PDF 를 만들면 A4 3쪽, 화면 머리·메뉴는 빠짐
+  for (const [i, nm] of ["35_리포트_1쪽", "36_리포트_2쪽", "37_리포트_3쪽"].entries()) await dlg.locator(".rp-page").nth(i).screenshot({ path: shots ? `${shots}/${nm}.png` : undefined });
+  // 쪽마다 본문 끝이 꼬리(만든 날·쪽) 위에서 끝남 — 2쪽 과목별 그래프가 꼬리를 덮던 것
+  for (const i of [0, 1, 2]) {
+    const over = await dlg.locator(".rp-page").nth(i).evaluate((p) => { const b = p.querySelector(".paper-b")!, f = p.querySelector(".paper-f")!; return [...b.children].pop()!.getBoundingClientRect().bottom - f.getBoundingClientRect().top; });
+    expect(over, `${i + 1}쪽 본문이 꼬리를 덮음`).toBeLessThanOrEqual(0);
+  }
+  // 보통은 잘린 쪽 없음(.over 0). 넘치면 화면에 잘림 표시(#158 검수 낮음 5): 1쪽에 큰 칸을 넣어 보고 되돌림
+  await expect(dlg.locator(".paper.over")).toHaveCount(0);
+  const cut = await dlg.locator(".rp-page").first().evaluate(async (p) => {
+    const x = document.createElement("div"); x.style.cssText = "height:2000px;flex:none"; p.querySelector(".paper-b")!.appendChild(x);
+    const { markOver } = await import("/src/shared/ui/paper.ts");
+    const n = markOver(p.parentElement!), on = p.classList.contains("over"), msg = getComputedStyle(p, "::after").content;
+    x.remove(); markOver(p.parentElement!);
+    return { n, on, msg, after: p.classList.contains("over") };
+  });
+  expect(cut).toEqual({ n: 1, on: true, msg: "\"내용이 이 쪽을 넘어 아래가 잘렸습니다\"", after: false });
+  // 리포트 인쇄 단추를 거치지 않은 보통 인쇄(다른 화면 인쇄와 같음)에는 출력물 인쇄 규칙이 걸리지 않는다(검수 L-1)
   await page.emulateMedia({ media: "print" });
-  // 리포트 인쇄 단추를 거치지 않은 보통 인쇄(다른 화면 인쇄와 같음)에는 인쇄 규칙이 걸리지 않는다(검수 L-1)
   await expect(page.locator(".top")).toBeVisible();
-  await expect(page.locator(".rp-page").first()).toHaveCSS("border-top-width", "1px");
-  await page.evaluate(() => document.body.classList.add("pr-one"));
+  await page.emulateMedia({ media: "screen" });
+  // 창의 [인쇄] = 공용 인쇄(#paper-print): A4 3쪽, 화면 머리·메뉴는 빠짐
+  await page.evaluate(() => { window.print = () => {}; });
+  await dlg.getByRole("button", { name: "인쇄", exact: true }).click();
+  await expect(page.locator("#paper-print .rp-page")).toHaveCount(3);
+  await page.emulateMedia({ media: "print" });
   await expect(page.locator(".top")).toBeHidden();
   const pdf = await page.pdf({ preferCSSPageSize: true });
+  if (shots) writeFileSync(`${shots}/37b_리포트_인쇄_3쪽.pdf`, pdf); // 채운 가상 자료로 인쇄한 본(#154 검수 L-4)
   expect((pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length).toBe(3);
   expect(pdf.toString("latin1").match(/\/MediaBox\s*\[\s*0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)/)?.slice(1, 3).map((v: string) => Math.round(+v)), "A4 쪽(595×842pt)").toEqual([595, 842]);
-  await page.evaluate(() => document.body.classList.remove("pr-one"));
   await page.emulateMedia({ media: "screen" });
-  // 총평 고치기 → 저장 → 다시 열어도 유지 → 자동 문안으로 되돌리기
-  const ta = page.locator(".rp-sum textarea");
+  await page.evaluate(() => { if (document.getElementById("paper-print")) dispatchEvent(new Event("afterprint")); });
+  await dlg.getByRole("button", { name: "닫기", exact: true }).click();
+  await expect(dlg).toHaveCount(0);
+  // 총평 고치기(옆 창) → 저장 → 다시 열어도 유지 → 자동 문안으로 되돌리기
+  const edit = () => page.locator(".rp-list tbody tr", { hasText: "강나래" }).getByRole("button", { name: "총평 고치기" }).click();
+  await edit();
+  const ta = page.locator("dialog.sheet .rp-sum textarea");
+  await expect(ta).toHaveValue(/강나래 학생은 1차 기간/);
   await ta.fill("직접 쓴 총평입니다.");
   await ta.press("Tab");
-  await expect(page.locator(".rp-tools")).toContainText("저장된 총평");
+  await expect(page.locator("dialog.sheet .rp-tools")).toContainText("저장된 총평");
   await page.reload();
-  await page.getByLabel("학생").selectOption({ label: "강나래" });
-  await expect(page.locator(".rp-sum textarea")).toHaveValue("직접 쓴 총평입니다.");
-  await page.getByRole("button", { name: "자동 문안 다시 넣기" }).click();
-  await expect(page.locator(".rp-sum textarea")).toHaveValue(/강나래 학생은 1차 기간/);
+  await edit();
+  await expect(ta).toHaveValue("직접 쓴 총평입니다.");
+  await page.locator("dialog.sheet").getByRole("button", { name: "자동 문안 다시 넣기" }).click();
+  await expect(ta).toHaveValue(/강나래 학생은 1차 기간/);
   // 3000자 넘는 총평은 몰래 자르지 않고 알림, 칸의 글은 그대로(검수 L-2)
   const long = "가".repeat(3001);
   await ta.fill(long);
   await ta.press("Tab");
   await expect(page.locator(".toast.bad", { hasText: "총평은 3000자까지" })).toBeVisible();
   await expect(ta).toHaveValue(long);
-  await expect(page.locator(".rp-tools")).toContainText("자동 문안");
+  await expect(page.locator("dialog.sheet .rp-tools")).toContainText("자동 문안");
+  await page.keyboard.press("Escape"); // 저장 못 한 글이 칸에 남아 있으니 닫기 전에 묻는다(창 부품 4-6)
+  await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "버리고 닫기" }).click();
+  await expect(page.locator("dialog.sheet")).toHaveCount(0);
   // 2차: 지난 기간 사후관리 한 줄(박서연 = 보충수업 1회, 학부모 상담 1회)
   await page.getByRole("tab", { name: /^2차/ }).click();
-  await page.getByLabel("학생").selectOption({ label: "박서연" });
-  await expect(page.locator(".rp-care")).toContainText("지난 리포트 이후(03-21 (토) ~ 04-11 (토)) 학원에서 보충수업 1회, 학부모 상담 1회를 진행했습니다.");
-  await expect(page.locator("svg[aria-label='실전특강 평가 종합 추이(200점)']")).toBeVisible();
+  await openStu("박서연");
+  await expect(dlg.locator(".rp-care")).toContainText("지난 리포트 이후(03-21 (토) ~ 04-11 (토)) 학원에서 보충수업 1회, 학부모 상담 1회를 진행했습니다.");
+  await expect(dlg.locator("svg[aria-label='실전특강 평가 종합 추이(200점)']")).toBeVisible();
   await shot(page, "38_리포트_2차_사후관리");
-  await page.locator(".rp-page").nth(2).screenshot({ path: shots ? `${shots}/39_리포트_2차_3쪽.png` : undefined });
-  await page.locator(".rp-page").nth(1).screenshot({ path: shots ? `${shots}/39_리포트_2차_2쪽.png` : undefined });
+  await dlg.locator(".rp-page").nth(2).screenshot({ path: shots ? `${shots}/39_리포트_2차_3쪽.png` : undefined });
+  await dlg.locator(".rp-page").nth(1).screenshot({ path: shots ? `${shots}/39_리포트_2차_2쪽.png` : undefined });
 });
 
 test("실전특강 평가 성적표: 회차·반, 평균·상위 %·환산·석차", async ({ page }) => {
@@ -232,6 +266,13 @@ test("실전특강 평가 성적표: 회차·반, 평균·상위 %·환산·석�
   await page.getByRole("tab", { name: "2회", exact: true }).click();
   await expect(page.locator(".card .ch b", { hasText: "2회 · 03-14 (토)" })).toBeVisible();
   await shot(page, "40_모의고사_성적표");
+  // 보통 인쇄(브라우저 인쇄): 가상 자료 6명·과목·석차가 찬 본을 PDF 로 남긴다(#154 검수 L-4)
+  if (shots) {
+    await page.emulateMedia({ media: "print" });
+    await shot(page, "40b_실전특강_성적표_인쇄");
+    writeFileSync(`${shots}/40c_실전특강_성적표_인쇄.pdf`, await page.pdf({ preferCSSPageSize: true }));
+    await page.emulateMedia({ media: "screen" });
+  }
 });
 
 test("성적 보기 권한만: 커트라인 바로가기 없음·지망 칸 잠김", async ({ page }) => {

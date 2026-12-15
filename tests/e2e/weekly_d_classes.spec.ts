@@ -124,8 +124,12 @@ for (const n of [3, 5]) {
     await shot(page, `64_반${n}개_모의성적표`);
     await ownerAt(page, T, `report/${S[n].cls[n - 1]}`); await heading("학생 리포트");
     await expect(tabs()).toHaveCount(n);
-    await expect(page.locator(".rp-id .pill.t").first()).toHaveText(`W${n}반`);
+    // 학생 리포트는 목록 → 이름을 누르면 보기 창(화면_기준 4-8): 창 안 리포트의 반 표시
+    await page.locator(".rp-list button.pv-open").first().click();
+    await expect(page.locator("dialog.pv .rp-id .pill.t").first()).toHaveText(`W${n}반`);
     await shot(page, `65_반${n}개_리포트`);
+    await page.locator("dialog.pv").getByRole("button", { name: "닫기", exact: true }).click();
+    await expect(page.locator("dialog.pv")).toHaveCount(0);
     await ownerAt(page, T, "focus"); await heading("집중관리");
     await expect(page.locator(".card .ch b", { hasText: "집중관리 대상" })).toHaveCount(n);
     await shot(page, `66_반${n}개_집중관리`);

@@ -34,6 +34,8 @@ export const M = {
   viewers: [] as string[], fresh: "",
   /** 조건 줄(주소 ?c=센터 이름 · g=학년(none = 학년 미입력) · p=1 과거 자료 보기 · s=학생). 화면을 옮겨도 이어진다 */
   center: "", grade: "", showPast: false, stu: "",
+  /** 성적표 보기 창이 열려 있음(주소 ?o=1 — 새로 고침·주소 공유로 같은 창이 다시 열림) */
+  open: false,
   /** 한 화면 안의 갈래(4줄 탭, 주소 v·m): 성적 입력 수학만·과학만·전체 · 성적 추이 학생·반·센터 */
   view: "math" as Subj | "all", mode: "stu" as "stu" | "class" | "center",
   /** 바뀐 줄만 받기의 기준 시각(서버가 준 at) */
@@ -49,14 +51,14 @@ export const busy = (): boolean => G.inflight > 0;
 token.onChange(() => { M.stop?.(); M.stop = null; M.watchId = 0; });
 export function reset(ws: string): void {
   M.stop?.();
-  Object.assign(M, { ws, list: null, err: "", year: 0, id: 0, sheet: null, sheetErr: "", loadingId: 0, viewers: [], fresh: "", center: "", grade: "", showPast: false, stu: "", view: lastView(), mode: "stu", at: "", stop: null, watchId: 0 });
+  Object.assign(M, { ws, list: null, err: "", year: 0, id: 0, sheet: null, sheetErr: "", loadingId: 0, viewers: [], fresh: "", center: "", grade: "", showPast: false, stu: "", open: false, view: lastView(), mode: "stu", at: "", stop: null, watchId: 0 });
   G = syncGuard();
 }
 
 /** 주소 조건 ↔ 상태(기본값은 주소에 적지 않음) */
-export const qOf = (): Record<string, string | number> => ({ c: M.center, g: M.grade, p: M.showPast ? 1 : 0, s: M.stu, v: M.view === "math" ? "" : M.view, m: M.mode === "stu" ? "" : M.mode });
+export const qOf = (): Record<string, string | number> => ({ c: M.center, g: M.grade, p: M.showPast ? 1 : 0, s: M.stu, o: M.open ? 1 : 0, v: M.view === "math" ? "" : M.view, m: M.mode === "stu" ? "" : M.mode });
 export function applyQ(q: Record<string, string>): void {
-  M.center = q.c ?? ""; M.grade = GRADES.includes(q.g ?? "") || q.g === "none" ? q.g : ""; M.showPast = q.p === "1"; M.stu = q.s ?? "";
+  M.center = q.c ?? ""; M.grade = GRADES.includes(q.g ?? "") || q.g === "none" ? q.g : ""; M.showPast = q.p === "1"; M.stu = q.s ?? ""; M.open = q.o === "1";
   M.view = q.v === "sci" || q.v === "all" || q.v === "math" ? q.v : lastView();
   if (q.v) rememberView(M.view);
   M.mode = q.m === "class" || q.m === "center" ? q.m : "stu";

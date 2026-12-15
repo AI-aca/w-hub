@@ -1,0 +1,64 @@
+/* 출력물 공용 틀(docs/화면_기준.md 4-8 '출력물'): 종이 한 장(.paper) = 머리(로고·기관 이름·제목·한 줄 정보) · 본문 · 꼬리(만든 날·쪽·작업공간).
+   인쇄 규칙은 이 파일 한곳에 둔다 — A4 세로(기본)·가로(.land), 여백, 표 줄·카드 안에서 쪽 나누지 않기, 표 머리 쪽마다 되풀이,
+   배경색 없이도 읽히기(글자·선만으로 구별, 칠한 칸은 인쇄에서도 그대로 칠함).
+   화면 보기 = 인쇄 보기: 종이 안에서는 화면 토큰(--fs-*·--panel·--ink…)을 종이 토큰(print.css --p-*)으로 바꿔 쓴다.
+   그래서 종이 안 부품(표·칩·카드)은 화면 CSS 를 그대로 쓰면서 종이 크기·색으로 나온다. */
+@import "./print.css";
+
+/* 종이 한 장(A4 794×1123px = 96dpi 의 210×297mm). 가로는 .land */
+.paper{
+  --fs-xs:var(--p-fs-1); --fs-s:var(--p-fs-2); --fs-m:var(--p-fs-3); --fs-l:var(--p-fs-4); --fs-xl:var(--p-fs-5); --fs-xxl:var(--p-fs-6); --fs-num:var(--p-fs-6);
+  --panel:var(--p-paper); --bg:var(--p-paper); --ink:var(--p-ink); --ink2:var(--p-mute); --mute:var(--p-mute); --head:var(--p-head);
+  --line:var(--p-line); --line2:var(--p-line2); --th-bg:var(--p-th-bg); --th-plain:var(--p-th-bg); --tr-sum:var(--p-sum-bg);
+  --brand:var(--p-main); --on-brand:var(--p-on-main); --brand-grad:var(--p-main); --accent:var(--p-main2); --accent-soft:var(--p-sum-bg);
+  --gold:var(--p-gold); --ok:var(--p-good); --warn:var(--p-warn); --bad:var(--p-bad); --info:var(--p-info);
+  --ok-soft:var(--p-sum-bg); --warn-soft:var(--p-hl-bg); --neutral-soft:var(--p-th-bg);
+  width:794px; height:1123px; box-sizing:border-box; padding:var(--p-pad-y) var(--p-pad-x); background:var(--p-paper); color:var(--p-ink);
+  display:flex; flex-direction:column; gap:var(--sp-2); overflow:hidden; position:relative; text-align:left;
+  font-size:var(--fs-m); line-height:1.45; box-shadow:var(--sh-1); border:1px solid var(--p-line2);
+  -webkit-print-color-adjust:exact; print-color-adjust:exact;
+}
+.paper.land{width:1123px; height:794px}
+/* 내용이 길어 여러 쪽으로 흘러가는 종이(표 머리를 쪽마다 되풀이) */
+.paper.flow{height:auto; min-height:1123px}
+.paper-h{display:flex; align-items:center; gap:var(--sp-3); padding-bottom:var(--sp-2); border-bottom:2px solid var(--p-main)}
+.paper-h .paper-logo{flex:none; height:var(--p-logo-h); width:auto; max-width:var(--p-logo-max-w); object-fit:contain}
+.paper-h .paper-mark{width:32px; height:32px; border-radius:var(--r-m); border:2px solid var(--p-main); color:var(--p-main); display:grid; place-items:center; font-weight:700; font-size:var(--fs-l)}
+.paper-h .paper-org{font-size:var(--fs-s); color:var(--p-mute); font-weight:600}
+.paper-h .paper-tt{margin-left:auto; text-align:right; display:flex; flex-direction:column; gap:var(--sp-hair)}
+.paper-h .paper-title{margin:0; font-size:var(--fs-l); font-weight:700; color:var(--p-head)}
+.paper-h .paper-info{font-size:var(--fs-s); color:var(--p-mute)}
+.paper-b{flex:1; min-height:0; display:flex; flex-direction:column; gap:var(--sp-2)}
+.paper-f{margin-top:auto; display:flex; justify-content:space-between; gap:var(--sp-2); font-size:var(--fs-xs); color:var(--p-mute); border-top:1px solid var(--p-line2); padding-top:var(--sp-1)}
+/* 종이 안 표: 선으로 구별(배경색이 빠져도 읽힘) */
+.paper table{border-collapse:collapse}
+.paper :is(th,td){border:1px solid var(--p-line2)}
+.paper thead th{color:var(--p-th-ink); border-bottom:2px solid var(--p-line)}
+
+/* 차트 공용(shared/ui/paper.ts chart*): 축 값은 늘 보인다. 색은 --chart-1..6 차례, 흑백에서는 밝기 + 선 모양·무늬로 구별 */
+.chart-lg{display:flex; flex-wrap:wrap; gap:var(--sp-1) var(--sp-3); font-size:var(--fs-s); color:var(--ink2); margin-bottom:var(--sp-1)}
+.chart-lg span{display:inline-flex; align-items:center; gap:var(--sp-dense)}
+.chart-lg svg{flex:none}
+
+/* 인쇄 전용 자리: 인쇄할 종이를 여기에 그린다(화면에서는 화면 밖). 화면에 열린 보기 창·목록은 인쇄에 나오지 않는다 */
+/* 내용이 쪽을 넘어 잘린 종이(paper.ts markOver): 화면에서만 빨간 점선 + 아래 끝 '잘림' 글 — 말없이 잘려 보이지 않게(#158 검수 낮음 5). 인쇄에는 나오지 않음 */
+.paper.over{outline:3px dashed var(--bad); outline-offset:-3px}
+.paper.over::after{content:"내용이 이 쪽을 넘어 아래가 잘렸습니다"; position:absolute; left:0; right:0; bottom:0; padding:var(--sp-1) var(--sp-2); background:var(--bad); color:var(--on-brand); font-size:var(--fs-s); font-weight:700; text-align:center}
+@media print{.paper.over{outline:0}.paper.over::after{content:none}}
+#paper-print{position:fixed; left:-10000px; top:0}
+
+@page paper{size:A4 portrait; margin:0}
+@page paper-land{size:A4 landscape; margin:0}
+@media print{
+  html, body{background:var(--p-paper)}
+  body.pr-paper > :not(#paper-print){display:none!important}
+  body.pr-paper #paper-print{position:static; display:block}
+  #paper-print :is(.paper, .mrp){page:paper; box-shadow:none; border:0; margin:0; break-after:page; page-break-after:always}
+  #paper-print :is(.paper.land){page:paper-land}
+  #paper-print :is(.paper, .mrp):last-child{break-after:auto; page-break-after:auto}
+  #paper-print .paper.flow{height:auto}
+  #paper-print :is(tr, .p-keep, .rp-card, .rp-box, .rp-plan .pl, .chart-box){break-inside:avoid; page-break-inside:avoid}
+  #paper-print thead{display:table-header-group}
+  #paper-print :is(.no-print, .noprint){display:none!important}
+  #paper-print textarea{border:0; background:transparent; resize:none}
+}
