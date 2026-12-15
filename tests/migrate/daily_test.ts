@@ -10,6 +10,7 @@ import { compareDaily, readDb } from "../../tools/migrate/daily_compare.ts";
 import { entryText, type LegacyEntry, LEGACY_BY, parseAll, parseMonth } from "../../tools/migrate/daily_sheet.ts";
 import { readXlsx } from "../../web/src/shared/core/xlsx_read.ts";
 import job, { LIVE_OK } from "../../tools/migrate/jobs/daily.ts";
+import preActs from "../../supabase/functions/api/areas/daily/pre.ts";
 import { assertLiveOk, load, preview, undo } from "../../tools/migrate/run.ts";
 import { type Day, genDays, monthFile, rng, xlsxBytesOf } from "./daily_kit.ts";
 
@@ -111,6 +112,18 @@ Deno.test({ name: "옮기기: 미리 보기 · 시험 실행 · 넣기 · 다시
   deepStrictEqual(two.n, 0, "못 정한 것은 잇지 않음");
   deepStrictEqual((await sql`select month::text as m from daily.month_close where workspace_id = 'yonsei' and closed_by = ${LEGACY_BY} order by 1`).map((r) => r.m), ["2026-01-01", "2026-02-01", "2026-03-01"]);
   deepStrictEqual((await sql`select kind from daily.change_log where workspace_id = 'yonsei'`).map((r) => r.kind), ["import"]);
+  // 옮긴 달이 모두 마감이어도 가등록 정리('오지 않음'·되돌리기)는 됨(12-15 확인 검수 중간 1). 서버 동작을 거래 안에서 불러 보고 되돌린다(뒤 '다시 넣기'가 ver 1 에 기댐)
+  const [alone] = await sql`select id::int as id, ver, day::text as day from daily.entries where workspace_id = 'yonsei' and kind = 'pre' and student_name = '가상혼자'`;
+  ok((await sql`select 1 from daily.month_close where workspace_id = 'yonsei' and month = ${alone.day.slice(0, 8) + "01"}::date`).length, "가등록한 달이 마감");
+  const act = (name: string) => preActs.find((a) => a.name === name)!;
+  await rejects(sql.begin(async (tx) => {
+    const me = { email: "daily-migrate-test@test.kr" };
+    const c = await act("dailyPreClose").run({ tx, ws: "yonsei", body: { id: alone.id, ver: alone.ver }, me } as never) as J;
+    ok(c.row.pre_closed && !c.conflict, "마감한 달의 가등록 오지 않음");
+    const r = await act("dailyPreReopen").run({ tx, ws: "yonsei", body: { id: alone.id, ver: c.row.ver }, me } as never) as J;
+    ok(!r.row.pre_closed, "되돌리기");
+    throw new Error("시험 되돌림");
+  }), /시험 되돌림/);
   // 다시 넣어도 그대로(ver 모두 1)
   await run(fs);
   deepStrictEqual(await count("entries"), n);
