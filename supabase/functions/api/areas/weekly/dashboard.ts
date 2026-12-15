@@ -101,7 +101,7 @@ export type World = Awaited<ReturnType<typeof mockWorld>>;
 export async function termPre(tx: Tx, t: { id: number; course_id: number }) {
   const r = await rules(tx, t.course_id);
   const subjects = await tx`select id::int as id, name, category, sort from class.subjects where course_id = ${t.course_id}`;
-  const sessions = await tx`select id::int as id, on_date::text as on_date, start_t, week_label, mock from class.sessions where term_id = ${t.id} and kind = 'class'` as unknown as Session[];
+  const sessions = await tx`select id::int as id, on_date::text as on_date, start_t, week_label, mock from class.sessions where term_id = ${t.id} and kind = 'class' order by on_date, start_t, id` as unknown as Session[]; // sessionsOf 와 같은 순서
   const students = await tx`select e.student_id, s.name, s.name_no, e.hope1, e.hope2, e.class_id::int as class_id from class.enrollments e join people.students s on s.id = e.student_id
                             where e.course_id = ${t.course_id} and e.status = 'active' order by s.name, s.name_no`;
   const records = await tx`select r.session_id::int as session_id, r.class_id::int as class_id, r.student_id, c.subject_id::int as subject_id, c.session_id is not null as hc,

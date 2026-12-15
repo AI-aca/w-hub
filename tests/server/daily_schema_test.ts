@@ -12,8 +12,8 @@ const WS = "yonsei"; // 작업공간 B(시험용 작업공간 키)
 
 const TABLES: Record<string, string[]> = {
   "daily.entries": ["id", "workspace_id", "day", "kind", "sub", "course", "student_name", "student_id", "school_name", "grade", "class_name", "amount", "memo",
-    "pre_id", "pre_closed", "sort", "deleted_at", "ver", "created_by", "updated_by", "created_at", "updated_at", "legacy_key"],
-  "daily.expenses": ["id", "workspace_id", "day", "method", "amount", "note", "sort", "deleted_at", "ver", "created_by", "updated_by", "created_at", "updated_at", "legacy_key"],
+    "pre_id", "pre_closed", "sort", "deleted_at", "ver", "created_by", "updated_by", "created_at", "updated_at", "legacy_key", "client_key"],
+  "daily.expenses": ["id", "workspace_id", "day", "method", "amount", "note", "sort", "deleted_at", "ver", "created_by", "updated_by", "created_at", "updated_at", "legacy_key", "client_key"],
   "daily.baselines": ["id", "workspace_id", "day", "regular", "special", "separate", "memo", "ver", "created_by", "updated_by", "created_at", "updated_at", "legacy_key"],
   "daily.month_close": ["workspace_id", "month", "closed_by", "closed_at"],
   "daily.settings": ["workspace_id", "diag_fee", "expense_methods", "type_help", "ver", "updated_by", "updated_at"],

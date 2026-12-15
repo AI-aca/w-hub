@@ -5,10 +5,9 @@
 import { html, nothing, svg, type TemplateResult } from "lit-html";
 import { type AvgLine, avgList, type Calc, f1, fmax, fp, GRADE_MIN, GRADES, isNum, type MockExam, type Num } from "../../shared/core/mock_calc";
 import { CHART_N, chartBar, chartColor, chartPatterns, chartYAxis } from "../../shared/ui/chart";
-import { WZ_LOGO } from "./logo";
 
-/** logo = 그 작업공간 출력물 로고(관리 설정 '로고'의 doc 자리, data: 주소). 없으면 예전 그림(logo.ts) */
-export interface Who { year: number; round: number; title: string; name: string; center: string; logo?: string }
+/** logo = 그 작업공간 출력물 로고(관리 설정 '로고'의 doc 자리, data: 주소). 없으면 글자 표시(W 상자). org = 작업공간 이름(서버가 주는 값 — 머리 그림 설명·꼬리 글) */
+export interface Who { year: number; round: number; title: string; name: string; center: string; logo?: string; org: string }
 
 /** 성적표 그래프 값(원본 drawChart L1657~L1677 의 datasets 와 같은 값·같은 반올림) */
 export function chartData(k: Calc, i: number, AVS: AvgLine[]): { labels: string[]; sets: { label: string; data: number[] }[] } {
@@ -47,6 +46,8 @@ function chartSvg(d: ReturnType<typeof chartData>): TemplateResult {
 }
 
 /** 성적표 1쪽·2쪽(원본 reportHtml + reportPage2). AVS = 평균 줄(avgList) */
+/** 머리 로고: 설정에 올린 그림, 없으면 글자 표시(W 상자) */
+const mark = (w: Who): TemplateResult => (w.logo ? html`<img src=${w.logo} alt=${w.org}>` : html`<div class="wmark" role="img" aria-label=${w.org}>W</div>`);
 export function reportPages(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w: Who): TemplateResult {
   const r = k.rows[i];
   const mA = k.mA, sA = k.sA;
@@ -62,9 +63,9 @@ export function reportPages(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w:
   const cutRows = k.cuts.map((x) => html`<tr><th class="rh" rowspan="2">${x.name}</th><th class="rh">점수</th><td>${f1(x.math)}</td><td>${f1(x.sci)}</td><td>${f1(x.tot)}</td></tr>
      <tr><th class="rh">백분위</th><td>${fp(x.pm)}</td><td>${fp(x.ps)}</td><td>${fp(x.pt)}</td></tr>`);
   const kpi = (label: string, v: string, unit: string, cls = "") => html`<div class="kp ${cls}"><div class="k">${label}</div><div class="v">${v}${unit ? html`<small>${unit}</small>` : nothing}</div></div>`;
-  const foot = (n: number) => html`<div class="foot"><span><b style="margin-right:3px">WEIZMANN</b> 와이즈만 영재교육 · ${w.title} ${w.round}차</span><span>${w.center} · ${w.name} · ${n}/2</span></div>`;
+  const foot = (n: number) => html`<div class="foot"><span><b>${w.org}</b> · ${w.title} ${w.round}차</span><span>${w.center} · ${w.name} · ${n}/2</span></div>`;
   return html`<div class="mrp">
-   <div class="hd"><img src=${w.logo ?? WZ_LOGO} alt="와이즈만">
+   <div class="hd">${mark(w)}
      <div class="tt"><div class="t1">${w.year}학년도 영재학교 대비</div><div class="t2">${w.title} <b>${w.round}차</b> 결과표</div></div></div>
    <div class="who">
      <div class="id"><div class="k">학생명</div><div class="v">${w.name}</div><div class="c">${w.center} 센터</div></div>
@@ -115,13 +116,13 @@ function page2(ex: MockExam, k: Calc, i: number, AVS: AvgLine[], w: Who): Templa
     return html`<div class="sec p2sec">${label} 문항별 점수 <span>${items.length}문항 · 개인 ${isNum(sum) ? fmax(sum) : "미응시"} / 만점 ${fmax(mx)} · ${aa}</span></div>${tbls}`;
   };
   return html`<div class="mrp">
-   <div class="hd sm"><img src=${w.logo ?? WZ_LOGO} alt="와이즈만">
+   <div class="hd sm">${mark(w)}
      <div class="tt"><div class="t1">${w.year}학년도 영재학교 대비</div><div class="t2">${w.title} <b>${w.round}차</b> 문항별 상세 점수</div></div></div>
    <div class="who2"><span><b>${w.name}</b>${w.center} 센터</span><span>응시 ${k.N}명 기준</span></div>
    ${block("math", "수학")}
    ${block("sci", "과학")}
    <div class="note">▷ ${AVS.map((a) => a.key === "all" ? `전체 평균은 이 시험 응시자 전체(${a.N}명)` : `${a.label}은 이 시험 ${a.key} 응시자(${a.N}명)`).join(", ")}의 문항별 평균입니다. '-'는 해당 문항 점수가 입력되지 않은 경우입니다.</div>
-   <div class="foot"><span><b style="margin-right:3px">WEIZMANN</b> 와이즈만 영재교육 · ${w.title} ${w.round}차</span><span>${w.center} · ${w.name} · 2/2</span></div>
+   <div class="foot"><span><b>${w.org}</b> · ${w.title} ${w.round}차</span><span>${w.center} · ${w.name} · 2/2</span></div>
   </div>`;
 }
 
