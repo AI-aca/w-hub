@@ -1,4 +1,4 @@
-// 기다림·실패·두 번 누름 공용 표시(docs/화면_기준.md 4-8, web/src/shared/ui/net.ts)의 가벼운 늘 시험 — 누름 점검 도구(npm run audit:click)의 작은 꼴.
+// 기다림·실패·두 번 누름 공용 표시(docs/화면_기준.md 4-10, web/src/shared/ui/net.ts)의 가벼운 늘 시험 — 누름 점검 도구(npm run audit:click)의 작은 꼴.
 // 대표 화면 다섯(내신 기출·모의고사 성적 추이·학생 목록·일일보고 월별·실전특강 평가 대시보드)에서 늦춤 한 번·실패 한 번, 쓰기 하나에서 두 번 누르기.
 // 자료는 모두 가상(누름 점검과 같은 씨앗 click_audit_seed.ts). 작업공간·센터는 DB 에서 받은 id 로만 쓴다(이름을 코드에 적지 않음).
 import { expect, test, type Page, type Route } from "@playwright/test";

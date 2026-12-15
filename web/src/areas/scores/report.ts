@@ -1,51 +1,98 @@
-// 모의고사 › 성적표(원본 성적표 출력 탭 L1678~L1784): 학생 1명 = A4 2쪽. 학생 고르기(이름 찾기 · 학생 · ◀ ▶)는 조건 줄 끝(cond.ts),
-// 센터·학년·과거 자료 보기도 조건 줄 하나에서 고른다(본문에 고르기 칸을 겹쳐 두지 않음). 본문 = 평균 칩 · 내보내기 단추 두 묶음 · 성적표.
-//   이 학생: [인쇄] [PDF로 저장] [이미지로 저장] · 일괄 (N명): [일괄 PDF (ZIP)] [일괄 ZIP 이미지] — 원본 1d05daa 의 두 묶음(문서 64)
+// 모의고사 › 성적표(원본 성적표 출력 탭 L1678~L1784): 학생 1명 = A4 2쪽. 화면 = 학생 목록(조건 줄의 센터·학년 안, 가나다순),
+// 줄을 누르면 출력물 보기 창(shared/ui/paper_viewer.ts, 화면_기준 4-8)에서 성적표를 읽고 인쇄한다 — 앞·뒤 학생(← →)·인쇄·PDF로 저장·이미지로 저장·고치러 가기.
+//   목록 위: 평균 칩(모든 학생·일괄 내보내기에 같이 들어감) · 일괄 (N명): [고른 학생 인쇄] [일괄 PDF (ZIP)] [일괄 ZIP 이미지] — 원본 1d05daa 의 두 묶음(문서 64)
+//   주소: …/report?s=<학생>&o=1 — 창을 열면 방문 기록 하나, 뒤로 가기 = 닫기, 새로 고침·주소 공유 = 같은 창. 닫으면 목록의 그 학생 줄로 돌아간다.
 // 숫자·글자는 report_view.ts(원본과 같은 구조), 계산은 계산 파일. 석차·백분위·기본 평균은 늘 시험 전체(전 센터·보존용 기록 포함).
 // 평균을 직접 고르면 고른 평균이 모든 학생·일괄 내보내기에 똑같이 들어간다(C-15). 다른 시험을 열면 기본값으로 돌아간다(원본과 같음).
 import { html, type TemplateResult } from "lit-html";
-import { ref } from "lit-html/directives/ref.js";
-import { avgList } from "../../shared/core/mock_calc";
+import { avgList, f1, fp } from "../../shared/core/mock_calc";
+import { markQ } from "../../shared/core/route";
 import { ask, toast } from "../../shared/ui/ui";
+import { backToRow, closeViewer, openViewer, redrawViewer, viewerKey, type ViewerSpec } from "../../shared/ui/paper_viewer";
+import { printPapers } from "../../shared/ui/paper";
 import type { App } from "../../shell/app";
-import { type Opt, stuPick } from "./cond";
-import { calcOf, labelOf, M, type Sheet, shown, stuKey, toCalc, visible } from "./state";
+import { mockHref, type Opt, stuPick } from "./cond";
+import { calcOf, labelOf, M, qOf, type Sheet, shown, stuKey, toCalc, visible } from "./state";
 import { avgBar, fitPages, reportPages } from "./report_view";
-import { frame, print, RP, saveImages, savePdf, whoOf, zipAll } from "./report_export";
+import { RP, saveImages, savePdf, whoOf, zipAll } from "./report_export";
 import "./report.css";
 
+type P = Opt & { i: number };
 /** 학생 목록(가나다순): list = 조건 줄의 센터·학년 안, all = 이름 찾기(전체 센터, 과거 자료는 보기를 켤 때만) */
-function people(s: Sheet): { list: (Opt & { i: number })[]; all: Opt[] } {
+function people(s: Sheet): { list: P[]; all: P[] } {
   const opt = (i: number) => ({ i, key: stuKey(s.takers[i]), label: `${labelOf(s.takers[i])} (${s.takers[i].center})`, center: s.takers[i].center });
   const by = (a: Opt, b: Opt) => a.label.localeCompare(b.label, "ko");
   const idx = s.takers.map((_, i) => i);
   return { list: idx.filter((i) => shown(s.takers[i])).map(opt).sort(by), all: idx.filter((i) => visible(s.takers[i])).map(opt).sort(by) };
 }
-function current(s: Sheet): { list: (Opt & { i: number })[]; all: Opt[]; cur: (Opt & { i: number }) | undefined } {
-  const p = people(s);
-  return { ...p, cur: p.list.find((x) => x.key === M.stu) ?? p.list[0] };
+/** 고른 학생(인쇄용 체크) · 창을 닫은 뒤 목록에서 돌아갈 학생 · 창을 이 화면에서 열었는지(닫을 때 뒤로 가기) */
+const L = { examId: 0, pick: new Set<string>(), after: "", pushed: false };
+
+/** 보기 창 열기: 주소에 o=1 을 붙여 방문 기록 하나(뒤로 가기 = 닫기) */
+function openFor(app: App, s: Sheet, key: string, center?: string): void {
+  if (center && M.center && M.center !== center) { M.center = center; M.grade = ""; }
+  M.stu = key; M.open = true; L.pushed = true;
+  location.hash = mockHref(app, s.exam.id, "report");
 }
 
-/** 조건 줄 끝의 학생 고르기 + 요약 글 */
+/** 조건 줄 끝: 이름 찾기(전체 센터) — 찾으면 그 학생 성적표 창을 연다 */
 export function reportCond(app: App, s: Sheet): { extra: TemplateResult; label: string } {
-  const { list, all, cur } = current(s);
-  return { extra: stuPick(app, { all, list, cur: cur?.key ?? "", id: "mk-rp-names" }), label: cur ? cur.label : "" };
+  const { list, all } = people(s);
+  return { extra: stuPick(app, { all, list, cur: M.stu, id: "mk-rp-names", find: (hit) => openFor(app, s, hit.key, hit.center) }), label: "" };
 }
-/** 성적표 머리의 주 단추는 두지 않는다(내보내기 다섯 단추는 같은 무게로 본문 두 묶음에) */
+/** 성적표 머리의 주 단추는 두지 않는다(내보내기 단추는 같은 무게로 본문 묶음에) */
 export const reportPrimary = (_app: App, _s: Sheet): TemplateResult | undefined => undefined;
+
+/** 한 학생 성적표 2쪽(보기 창·인쇄 공용) */
+const pagesOf = (s: Sheet, i: number): TemplateResult => {
+  const ex = toCalc(s), k = calcOf(s);
+  return reportPages(ex, k, i, avgList(ex, k, i, RP.mode, RP.sel), whoOf(s, i));
+};
+const printKeys = (s: Sheet, idx: number[]): Promise<void> => printPapers(html`${idx.map((i) => pagesOf(s, i))}`, fitPages);
+
+function viewerSpec(app: App, s: Sheet): ViewerSpec {
+  const at = (key: string) => people(s).list.find((p) => p.key === key) ?? people(s).all.find((p) => p.key === key);
+  const ex = toCalc(s), k = calcOf(s);
+  return {
+    title: "모의고사 성적표",
+    list: () => people(s).list,
+    load: (key) => { const p = at(key); if (!p) throw new Error("이 시험에 없는 학생입니다. 목록에서 다시 고르세요."); return html`<div class="mrp-wrap">${pagesOf(s, p.i)}</div>`; },
+    fit: (root) => fitPages(root),
+    print: (key) => { const p = at(key); return p ? printKeys(s, [p.i]) : undefined; },
+    pdf: (key) => { const p = at(key); return p ? savePdf(app, ex, k, s, p.i) : undefined; },
+    more: (key) => html`<button class="btn" title="이 학생 성적표를 문자·카톡용 JPG 2장(1쪽·2쪽)으로 저장" ?disabled=${RP.busy}
+      @click=${() => { const p = at(key); if (p) void saveImages(app, ex, k, s, p.i).then(redrawViewer); }}>이미지로 저장</button>`,
+    edit: () => { M.open = false; L.pushed = false; location.hash = mockHref(app, s.exam.id, "input"); }, // 점수는 [성적 입력]에서 고친다
+    moved: (key) => { M.stu = key; markQ("mock", qOf()); },
+    onClose: (key, byUser) => {
+      L.after = key;
+      if (byUser && L.pushed) history.back(); // 연 기록을 되돌려 주소가 목록으로(o 없음)
+      else if (byUser) { M.open = false; M.stu = key; markQ("mock", qOf()); app.redraw(); }
+      L.pushed = false;
+      backToRow(`tr[data-stu="${CSS.escape(key)}"]`);
+    },
+  };
+}
 
 export function reportMain(app: App, s: Sheet): TemplateResult {
   if (RP.examId !== s.exam.id) Object.assign(RP, { examId: s.exam.id, mode: "default", sel: [] });
+  if (L.examId !== s.exam.id) { L.examId = s.exam.id; L.pick.clear(); }
+  if (!M.open && L.after) { M.stu = L.after; L.after = ""; markQ("mock", qOf()); } // 창을 닫고 돌아온 목록: 마지막에 본 학생 줄
   const k = calcOf(s), ex = toCalc(s);
-  if (!k.N) return html`<div class="content"><div class="card"><div class="empty">입력된 학생이 없습니다. [성적 입력]에서 + 학생 넣기로 응시자를 넣고 점수를 입력하세요.</div></div></div>`;
-  const { list, cur } = current(s);
+  if (!k.N) { if (viewerKey()) closeViewer(); return html`<div class="content"><div class="card"><div class="empty">입력된 학생이 없습니다. [성적 입력]에서 + 학생 넣기로 응시자를 넣고 점수를 입력하세요.</div></div></div>`; }
+  const { list, all } = people(s);
+  // 보기 창 ↔ 주소(o=1). 그리기 중에 창을 열고 닫지 않게 다음 틈에
+  const target = M.open ? (list.find((p) => p.key === M.stu) ?? all.find((p) => p.key === M.stu)) : undefined;
+  queueMicrotask(() => {
+    if (target) openViewer(viewerSpec(app, s), target.key); // 열려 있으면 학생·차례만 새것으로
+    else if (viewerKey()) closeViewer();
+  });
+  const cur = list.find((x) => x.key === M.stu) ?? list[0];
   const ids = list.map((p) => p.i);
+  const picked = list.filter((p) => L.pick.has(p.key));
   const bar = html`<div class="mk-pbar no-print">
-      <span class="mk-grp" role="group" aria-label="이 학생"><span class="note">이 학생</span>
-        <button class="btn" ?disabled=${!cur} @click=${() => print(app)}>인쇄</button>
-        <button class="btn" ?disabled=${!cur || RP.busy} @click=${() => cur && savePdf(app, ex, k, s, cur.i)}>PDF로 저장</button>
-        <button class="btn" title="이 학생 성적표를 문자·카톡용 JPG 2장(1쪽·2쪽)으로 저장" ?disabled=${!cur || RP.busy} @click=${() => cur && saveImages(app, ex, k, s, cur.i)}>이미지로 저장</button></span>
       <span class="mk-grp" role="group" aria-label="일괄"><span class="note">일괄 (${list.length}명)</span>
+        <button class="btn" title="체크한 학생 성적표를 한 번에 인쇄(학생마다 새 쪽)" ?disabled=${!picked.length || RP.busy} @click=${() => printKeys(s, picked.map((p) => p.i))}>고른 학생 인쇄${picked.length ? ` (${picked.length}명)` : ""}</button>
         <button class="btn" title="고른 센터·학년 학생 PDF를 ZIP으로" ?disabled=${!list.length || RP.busy} @click=${() => zipAll(app, s, ex, k, ids, "pdf")}>일괄 PDF (ZIP)</button>
         <button class="btn" title="문자·카톡 전송용: 고른 센터·학년 학생마다 JPG 2장(1쪽·2쪽)을 ZIP으로" ?disabled=${!list.length || RP.busy} @click=${() => zipAll(app, s, ex, k, ids, "img")}>일괄 ZIP 이미지</button></span>
       ${RP.busy ? html`<span class="note" role="status">만드는 중…</span>` : ""}
@@ -67,10 +114,21 @@ export function reportMain(app: App, s: Sheet): TemplateResult {
     }
     RP.sel = sel; app.redraw();
   };
-  const AVS = avgList(ex, k, cur.i, RP.mode, RP.sel);
+  const allOn = list.length > 0 && picked.length === list.length;
+  const toggle = (key: string, on: boolean) => { if (on) L.pick.add(key); else L.pick.delete(key); app.redraw(); };
+  const conv = k.cols.conv;
   return html`<div class="content">${bar}
     ${avgBar(ex, k, cur.i, { mode: RP.mode, sel: RP.sel }, onPick)}
-    <p class="note no-print" style="margin:0 0 8px">백분위는 석차 ÷ 응시자 수입니다(작을수록 상위, 예: 3.0% = 상위 3%). 석차·백분위·평균은 이 시험 응시자 전체(전 센터) 기준입니다.</p>
-    <div class="mrp-wrap" ${ref((el) => { if (el) void frame().then(() => fitPages(el as HTMLElement)); })}>${reportPages(ex, k, cur.i, AVS, whoOf(s, cur.i))}</div>
+    <p class="note no-print" style="margin:0 0 8px">백분위는 석차 ÷ 응시자 수입니다(작을수록 상위, 예: 3.0% = 상위 3%). 석차·백분위·평균은 이 시험 응시자 전체(전 센터) 기준입니다. 이름을 누르면 성적표가 열립니다.</p>
+    <div class="card"><div class="tbox"><table class="t mk-rp-list" aria-label="성적표 학생 목록">
+      <thead><tr><th class="c" style="width:36px"><input type="checkbox" aria-label="모두 고르기" .checked=${allOn} @change=${(e: Event) => { const on = (e.target as HTMLInputElement).checked; for (const p of list) toggle(p.key, on); }}></th>
+        <th>학생</th><th>센터</th><th>학년</th><th class="num">환산 총점</th><th class="num">환산 백분위</th><th class="num">종합 점수</th></tr></thead>
+      <tbody>${list.map((p) => { const r = k.rows[p.i], on = L.pick.has(p.key);
+        return html`<tr data-stu=${p.key} class=${p.key === cur.key ? "pick" : ""}>
+          <td class="c"><input type="checkbox" aria-label=${`${labelOf(s.takers[p.i])} 고르기`} .checked=${on} @change=${(e: Event) => toggle(p.key, (e.target as HTMLInputElement).checked)}></td>
+          <td><button class="pv-open" @click=${() => openFor(app, s, p.key)}>${labelOf(s.takers[p.i])}</button></td>
+          <td>${s.takers[p.i].center}</td><td>${r.grade || "-"}</td>
+          <td class="num">${f1(conv.v[p.i])}</td><td class="num">${fp(conv.pct[p.i], "미응시")}</td><td class="num">${f1(k.cols.tot.v[p.i])}</td></tr>`; })}</tbody>
+    </table></div></div>
   </div>`;
 }

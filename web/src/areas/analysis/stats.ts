@@ -84,7 +84,7 @@ const LIST_COLS: Col<PaperItem>[] = [
 
 export function listMain(app: App, open: (p: PaperItem) => void): TemplateResult {
   const all = A.list;
-  // 실패하면 '불러오는 중'으로 남지 않고 까닭과 [다시 시도](화면_기준 4-8)
+  // 실패하면 '불러오는 중'으로 남지 않고 까닭과 [다시 시도](화면_기준 4-10)
   if (!all && A.err) return failHere(A.err, () => { A.err = ""; void loadList(app, true); app.redraw(); });
   if (!all) return html`<div class="loading">불러오는 중…</div>`;
   const scope = A.school ? A.listScope : "all";

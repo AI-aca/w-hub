@@ -18,7 +18,7 @@
   --edit-bg:#fff8e6; --edit-line:var(--gold); --scrim:color-mix(in srgb,#0e2240 40%,transparent);
   --row:34px;
   /* 포인트 색: 새 색을 늘리지 않고 같은 색의 옅은 단계만. --point 하나로 작업공간마다 바꿀 수 있다 */
-  --brand-deep:#081833; --brand-tint:#f3f6fa; --brand-line:#b9c4d6; --grp-ink:#56698c; --neutral-soft:#eef2f8; --th-plain:var(--th-bg);
+  --brand-deep:#081833; --brand-tint:#f3f6fa; --brand-line:#b9c4d6; --btn2-bg:#e9eef6; --btn2-bg-h:#dde5f1; --grp-ink:#56698c; --neutral-soft:#eef2f8; --th-plain:var(--th-bg);
   --point:var(--accent); --point-soft:var(--accent-soft);
   --weekly-soft:#f1ebfd; --naesin-soft:#e2f3f1; --cyan:#0e7490; --cyan-soft:#e2f1f7;
   /* 글자 크기 7단계(눈으로 구별 안 되는 13·13.5·14 는 13.5 하나로) */
@@ -36,9 +36,8 @@
   --dlg-s:480px; --dlg-m:760px; --dlg-l:1080px; --sheet-w:780px; --toast-w:420px; --toast-life:2500ms;
   --dur-fast:120ms; --dur-mid:200ms; --dur-slow:320ms; --ease-out:cubic-bezier(.2,.7,.1,1); --ease-in:cubic-bezier(.4,0,1,1);
   /* 그래프·점수 강조 공용 토큰(화면_기준 4-1) */
-  --ch1:#8b7cff; --ch2:#45d4c8; --ch3:#f472b6; --ch4:#60a5fa; --ch5:#e6c27a;
-  --ch6:#a3e635; --ch7:#fb923c; --ch8:#c084fc; --ch9:#2dd4bf; --ch10:#f87171;
-  --ch-mute:#8b93a8; --ch-center:#475569; --s100-bg:#fce7f3; --s100-fg:#be185d; --s90-bg:#ede9fe; --s90-fg:#5b21b6;
+  --ch1:#8b7cff; /* 기출 막대(analysis.css). 차트 색 차례는 print.css --chart-1..6 */
+  --s100-bg:#fce7f3; --s100-fg:#be185d; --s90-bg:#ede9fe; --s90-fg:#5b21b6;
   /* 실전특강 평가 그래프(class/charts.ts): 학생 파랑 · 반 평균 청록 · 1지망 안전선 주황 · 이번 기간 칠한 칸(리포트 인쇄에도 같은 색) */
   --cht-stu:#2a78d6; --cht-avg:#1baf7a; --cht-cut:#c4721f; --cht-band:#e8f1fb;
 }
@@ -93,6 +92,10 @@ textarea.ta{min-height:34px;max-height:50vh;overflow-y:hidden;line-height:1.7}
 /* 위 띠 = 남색 한 가지 색(덧붙임 6: 기울기·큰 머리 띠는 가져오지 않음). 글자는 흰색·옅은 흰색, 켜진 메뉴만 흰 글자 + 금색 밑줄. 내 계정 창(.pop)은 흰 바탕 그대로 */
 .top{background:var(--brand);border-bottom-color:var(--brand);color:var(--on-brand)}
 .top .logo{color:var(--on-brand)} .top .logo i{background:var(--gold-on-brand);color:var(--brand)}
+/* 로고 자리(화면_기준 4-9): 받은 비율 그대로 크기만 맞춘다(자르기·다시 칠하기 없음). 가로로 긴 것·세로로 긴 것 모두 자리에서 넘치지 않게 */
+.top .logo img.brand-top{display:block;height:auto;width:auto;max-height:30px;max-width:120px;object-fit:contain}
+.gate-logos{display:flex;align-items:center;justify-content:center;gap:var(--sp-5);flex-wrap:wrap}
+img.brand-doc{display:block;width:auto;height:auto;max-height:64px;max-width:220px;object-fit:contain}
 .top .ws{background:var(--on-brand-raise)} .top .ws button{color:var(--on-brand-2)} .top .ws button.on{background:var(--panel);color:var(--brand)}
 .top .menu a{color:var(--on-brand-2)} .top .menu a:hover,.top .menu a.on{color:var(--on-brand)}
 .top .me>button{color:var(--on-brand)} .top .me>button i{background:var(--on-brand-raise);color:var(--on-brand)}
@@ -213,7 +216,7 @@ textarea.ta{min-height:34px;max-height:50vh;overflow-y:hidden;line-height:1.7}
 .item.stu .tags{order:3;flex-basis:100%;display:flex;flex-wrap:wrap;gap:var(--sp-1)}
 .grp{font-size:var(--fs-s);color:var(--mute);font-weight:700;letter-spacing:.3px;margin:var(--sp-3) var(--sp-2) var(--sp-1)}
 /* 단추 3종(주 .pri · 보통 · 삭제 .bad) × 2크기(기본 34px·13px / 표 안 .sm 28px·12px)뿐(화면_기준 4-4) */
-.btn{border:1px solid var(--brand-line);background:var(--panel);border-radius:var(--r-m);height:34px;padding:0 var(--sp-3);font-size:var(--fs-m);font-weight:600;color:var(--ink2);display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-dense);white-space:nowrap;box-sizing:border-box}
+.btn{border:1px solid var(--brand-line);background:var(--btn2-bg);border-radius:var(--r-m);height:34px;padding:0 var(--sp-3);font-size:var(--fs-m);font-weight:600;color:var(--ink2);display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-dense);white-space:nowrap;box-sizing:border-box}
 .btn:hover{border-color:var(--brand-line)}
 .btn.pri{background:var(--pri-bg);border-color:var(--pri-bg);color:var(--pri-fg)}
 .btn.pri:hover{background:var(--pri-bg2);border-color:var(--pri-bg2)}
@@ -268,7 +271,7 @@ table.g thead .fx{z-index:3;background:var(--th-plain)}
 table.g td.c{text-align:center}
 table.g td.inp{padding:0;width:52px}
 table.g td.inp input{width:100%;height:calc(var(--row) - 1px);border:0;text-align:center;background:transparent;outline:0;font-variant-numeric:tabular-nums}
-table.g td.inp input:focus{background:var(--edit-bg);box-shadow:inset 0 0 0 2px var(--edit-line)}
+table.g td.inp input:focus{background:var(--edit-bg);box-shadow:inset 0 -3px 0 var(--brand),inset 0 0 0 2px var(--edit-line)} /* 고치는 칸: 금색 테두리 + 아래 남색 3px(색 없이도 보이게 — #154 검수 L-1) */
 table.g td.inp.over{background:var(--bad-soft)} table.g td.inp.over input{color:var(--bad);font-weight:700}
 table.g td.inp.saving{background:var(--edit-bg)}
 table.g td.sum{font-weight:700;text-align:right;background:var(--tr-sum)}
@@ -350,8 +353,8 @@ a{color:inherit}
 .gatebox p{color:var(--ink2);line-height:1.7;margin:0 0 var(--sp-4)}
 .gatebox .gbtn{display:flex;justify-content:center;min-height:44px}
 .gatebox .mark{width:48px;height:48px;border-radius:var(--r-l);background:var(--brand-grad);color:var(--on-brand);display:inline-grid;place-items:center;font-weight:700;font-size:var(--fs-xl)}
-/* 알림(화면_기준 4-6): 자리는 오른쪽 아래 한 곳(머리 줄·조건 줄·표 머리를 가리지 않게), 좁은 화면은 아래 가운데. 셋까지·같은 알림 합침은 ui.ts toast() */
-#toasts{position:fixed;inset:auto;margin:0;padding:0;border:0;background:transparent;overflow:visible;right:var(--sp-5);bottom:var(--sp-5);z-index:var(--z-modal);display:flex;flex-direction:column;gap:var(--sp-2);align-items:flex-end;pointer-events:none;max-width:min(var(--toast-w),calc(100vw - 32px))}
+/* 알림(화면_기준 4-6): 자리는 오른쪽 아래 한 곳(머리 줄·조건 줄·표 머리를 가리지 않게), 좁은 화면은 아래 가운데. 창이 열려 있으면 창 아래 단추 줄 바로 위(--toast-bottom, dialog.ts placeToasts). 셋까지·같은 알림 합침은 ui.ts toast() */
+#toasts{position:fixed;inset:auto;margin:0;padding:0;border:0;background:transparent;overflow:visible;right:var(--sp-5);bottom:var(--toast-bottom,var(--sp-5));z-index:var(--z-modal);display:flex;flex-direction:column;gap:var(--sp-2);align-items:flex-end;pointer-events:none;max-width:min(var(--toast-w),calc(100vw - 32px))}
 .toast{background:var(--ink);color:var(--on-brand);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font-weight:600;box-shadow:var(--sh-pop);line-height:1.45;animation:toast-in var(--dur-mid) var(--ease-out)}
 .toast.bad{background:var(--bad)} .toast.ok{background:var(--ok)}
 /* 알림 하나는 누를 수 있다(멈춤·[닫기]) — 상자(#toasts)는 뒤를 막지 않게 그대로 pointer-events:none. 상자는 popover(맨 위 층)이고, 창이 열려 있으면 맨 위 창 안에 붙어(dialog.ts raiseToasts) 읽히고 눌린다 */
@@ -366,7 +369,7 @@ a{color:inherit}
 @keyframes toast-in{from{opacity:0;transform:translateY(8px)}}
 @keyframes toast-again{50%{transform:scale(1.04)}}
 @keyframes toast-out{to{opacity:0;transform:translateY(4px)}}
-/* 서버를 기다리는 동안·실패(화면_기준 4-8, shared/ui/net.ts): 본문 위 한 자리. 띠는 0.2초 넘게 걸릴 때만, 실패 띠는 [다시 시도]·[닫기]까지 남음 */
+/* 서버를 기다리는 동안·실패(화면_기준 4-10, shared/ui/net.ts): 본문 위 한 자리. 띠는 0.2초 넘게 걸릴 때만, 실패 띠는 [다시 시도]·[닫기]까지 남음 */
 #net{position:fixed;top:var(--top-h,56px);left:0;z-index:var(--z-sticky);display:flex;flex-direction:column;pointer-events:none}
 #net>*{pointer-events:auto}
 /* 창이 열린 동안 #net 은 맨 위 창 안에 붙은 popover(맨 위 층 — dialog.ts raiseToasts, net.ts place 가 머리 줄 바로 아래·창 폭으로 잰다). 기본 popover 모양을 지운다 */
@@ -389,7 +392,7 @@ main.main[data-net=load]>:not(.head):not(.sidebtn){opacity:.55;transition:opacit
 main.main[data-net=load] .empty{visibility:hidden}
 /* 누른 단추·링크·탭: 응답이 올 때까지 바쁜 모양(다시 눌리지 않음 — net.ts) */
 [aria-busy=true]:is(button,a,[role=tab],select){cursor:progress;opacity:.7}
-@media (max-width:767px){#toasts{left:var(--sp-4);right:var(--sp-4);bottom:var(--sp-4);width:auto;align-items:center;max-width:none}
+@media (max-width:767px){#toasts{left:var(--sp-4);right:var(--sp-4);bottom:var(--toast-bottom,var(--sp-4));width:auto;align-items:center;max-width:none}
   /* 화면 가득 창 안에서는 위에(아래 줄의 주 단추를 가리지 않게) */
   html.dlg-full #toasts{top:var(--toast-top,var(--sp-4));bottom:auto} /* 가득 창: 창 머리 줄(제목·✕) 바로 아래(--toast-top 은 dialog.ts 가 잰다) — 머리 줄·아래 단추 줄을 가리지 않게 */
 }
@@ -419,6 +422,35 @@ dialog:is(.dlg,.sheet)::backdrop{animation:scrim-in var(--dur-mid) var(--ease-ou
 /* 닫힐 때: 창은 바로 없애고 같은 자리의 빈 판만 사라지게(dialog.ts ghost — 시간·곡선은 같은 변수를 읽어 움직인다) */
 .dlg-ghost{position:fixed;z-index:var(--z-modal);background:var(--panel);border-radius:var(--r-xl);pointer-events:none}
 .dlg-ghost.sheet{border-radius:var(--r-xl) 0 0 var(--r-xl)}
+/* 사용 안내 창 머리 로고(작업공간 출력물 로고, 화면_기준 4-9) */
+dialog .dh .dlg-logo{height:28px;width:auto;max-width:160px;object-fit:contain}
+/* 출력물 보기 창(shared/ui/paper_viewer.ts, 화면_기준 4-8): 머리 = 학생 옮기기 · 출력 단추 · [닫기], 본문 = 종이(화면 = 인쇄) */
+dialog.dlg.pv{height:90vh}
+dialog.pv .dh{flex-wrap:wrap;row-gap:var(--sp-1)}
+.pv-tools{display:flex;gap:var(--sp-dense);align-items:center;flex-wrap:wrap}
+.pv-pos{font-size:var(--fs-s);color:var(--ink2);min-width:96px;text-align:center}
+.pv-db{background:var(--bg)}
+.pv-who{margin:0 0 var(--sp-2);font-weight:700;color:var(--head)}
+.pv-pages{display:flex;flex-direction:column;align-items:center;gap:var(--sp-4);width:max-content;margin:0 auto}
+.pv-pages.stale{cursor:progress}
+/* [글자 크게]: 767 이하에서만 보임. 누르면 종이를 줄이지 않고 창 안에서 옆으로 밀어 읽음(페이지 전체는 옆으로 밀리지 않음) */
+.pv-zoom{display:none}
+.pv-pages.big{margin:0}
+.pv-below{margin-top:var(--sp-4)}
+/* 목록에서 출력물 보기 창을 여는 이름(밑줄 = 누를 수 있음) */
+button.pv-open{border:0;background:none;padding:0;min-height:24px;font:inherit;font-weight:700;color:var(--brand);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+button.pv-open:hover{color:var(--accent)}
+/* 좁은 화면: 1줄 = 제목 + [닫기], 2줄 = 학생 옮기기, 3줄 = 출력 단추(작게) */
+@media (max-width:767px){
+  dialog.pv .dh{padding:var(--sp-2) var(--sp-3);gap:var(--sp-1)}
+  dialog.pv .dh h2{flex:1 1 auto;order:0}
+  dialog.pv .dh>.btn:last-child{order:1}
+  dialog.pv .pv-tools{order:2;flex-basis:100%}
+  dialog.pv .dh .btn{padding:0 var(--sp-2);font-size:var(--fs-s)}
+  dialog.pv .pv-pos{min-width:0}
+  dialog.pv .pv-zoom{display:inline-flex}
+  dialog.pv .dh .sp{display:none}
+}
 @keyframes dlg-in{from{opacity:0;transform:translateY(8px) scale(.98)}}
 @keyframes sheet-in{from{transform:translateX(100%)}}
 @keyframes scrim-in{from{opacity:0}}
@@ -426,8 +458,8 @@ dialog:is(.dlg,.sheet)::backdrop{animation:scrim-in var(--dur-mid) var(--ease-ou
 /* 위 메뉴·왼쪽 목록의 켜짐 표시: 새로 켜진 자리에서 밑줄·막대가 자라 나온다 */
 .menu a.on::after{transform-origin:center;animation:mark-in var(--dur-mid) var(--ease-out)}
 @keyframes mark-in{from{transform:scaleX(.2);opacity:0}}
-/* 갈래 단추(탭): 고른 칸의 바탕·글자가 바뀌는 것을 짧게 */
-.seg button{transition:background-color var(--dur-fast) var(--ease-out),color var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out)}
+.seg button.on{animation:seg-on var(--dur-fast) var(--ease-out)} /* 색은 바로 바꾸고, 새로 켜진 칸만 살짝 커지며 나타남(움직임은 transform·opacity 만 — #156 검수 L-3) */
+@keyframes seg-on{from{transform:scale(.96);opacity:.6}}
 /* 펼침: 펼친 내용이 위에서 살짝 내려오며 나타남 */
 details[open]>:not(summary){animation:unfold var(--dur-mid) var(--ease-out)}
 @keyframes unfold{from{opacity:0;transform:translateY(-4px)}}
@@ -513,7 +545,7 @@ table.g tr.past td{color:var(--mute)}
 .star:disabled{cursor:default}
 table.plan td.txt{padding:0;position:relative;vertical-align:top;height:auto}
 table.plan td.txt textarea{display:block;width:100%;border:0;padding:var(--sp-dense) var(--sp-5) var(--sp-dense) var(--sp-2);font:inherit;font-size:var(--fs-m);line-height:1.45;background:transparent;outline:0}
-table.plan td.txt textarea:focus{background:var(--edit-bg);box-shadow:inset 0 0 0 2px var(--edit-line)}
+table.plan td.txt textarea:focus{background:var(--edit-bg);box-shadow:inset 0 -3px 0 var(--brand),inset 0 0 0 2px var(--edit-line)}
 table.plan td.txt .star{position:absolute;top:3px;right:2px}
 table.plan td.txt.imp{background:var(--mock-soft)}
 table.plan td.txt.saving{background:var(--edit-bg)}
@@ -536,7 +568,7 @@ table.roster td{white-space:nowrap}
 .pickbar .seg button{flex:none;padding:var(--sp-dense) var(--sp-3)}
 table.g.wk td.inp{width:64px}
 table.g.wk td.inp.sel3 select{width:100%;height:calc(var(--row) - 1px);border:0;background:transparent;text-align:center;outline:0}
-table.g.wk td.inp.sel3 select:focus{background:var(--edit-bg);box-shadow:inset 0 0 0 2px var(--edit-line)}
+table.g.wk td.inp.sel3 select:focus{background:var(--edit-bg);box-shadow:inset 0 -3px 0 var(--brand),inset 0 0 0 2px var(--edit-line)}
 table.g.wk td.inp input:disabled,table.g.wk td.inp select:disabled{color:var(--ink2);opacity:1}
 table.g.wk tr.abs td{background:var(--bad-soft)}
 table.g.wk tr.abs input::placeholder{color:var(--bad);font-weight:700;opacity:1} /* 실전특강 원점수 칸: 결석이면 '안 봄'(검수 M-1) */
@@ -557,6 +589,7 @@ table.g.st .stc.none{background:var(--bad-soft);border-color:var(--bad-line);col
 table.t.ev td,table.t.ev th{white-space:nowrap}
 table.t.ev{margin:0;max-width:100%} /* 입시 essay.css 의 전역 .ev{max-width:860px;margin:0 auto} 가 같은 이름이라 평가 대시보드 반 명단이 가운데로 밀렸다(내용 폭 표가 된 뒤 드러남) */
 table.t tr.pick td{background:var(--tr-pick)}
+table.t tr.pick td:first-child{box-shadow:inset 3px 0 0 var(--brand)} /* 고른 줄: 바탕(1.12:1)만으로는 안 보여 왼쪽 남색 막대(#154 검수 L-1) */
 .mini4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-2)}
 .mini4>div{border:1px solid var(--line2);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-hair)}
 .mini4 span{font-size:var(--fs-s);color:var(--mute);font-weight:600}
@@ -609,11 +642,8 @@ table.mk .mk-tag.warn{color:var(--warn)} table.mk .mk-tag.info{color:var(--info)
 td.pc{color:var(--mute)}
 /* 학생 리포트(A4 3쪽) */
 .rp-sheet{display:flex;flex-direction:column;gap:var(--sp-4);align-items:center}
-.rp-page{background:var(--panel);width:794px;max-width:100%;min-height:1050px;box-sizing:border-box;padding:var(--sp-6) var(--sp-6) var(--sp-5);border:1px solid var(--line);border-radius:var(--r-m);display:flex;flex-direction:column;gap:var(--sp-3)}
-.rp-head{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid var(--brand);padding-bottom:var(--sp-2);font-size:var(--fs-l);color:var(--brand)}
-.rp-logo{display:flex;align-items:center;gap:var(--sp-dense);font-size:var(--fs-s);color:var(--ink2)}
-.rp-logo .wlogo{width:22px;height:22px;border-radius:var(--r-m);background:var(--brand-grad);color:var(--on-brand);display:grid;place-items:center;font-weight:700;font-size:var(--fs-s)}
-.rp-foot{margin-top:auto;display:flex;justify-content:space-between;font-size:var(--fs-xs);color:var(--mute);border-top:1px solid var(--line2);padding-top:var(--sp-2)}
+.rp-page .paper-b{gap:var(--sp-2)} /* 학생 리포트 종이(크기·여백·머리·꼬리 = 출력물 공용 틀 paper.css) */
+.rp-page .rp-card.fill{flex:1 1 0;min-height:0;display:flex;flex-direction:column} .rp-page .rp-card.fill>svg{flex:1 1 0;min-height:0} /* 쪽 끝 그래프는 남은 높이에 맞춰 줄어든다(성적표 줄·커트라인 줄이 늘어도 꼬리를 덮지 않게) */
 .rp-id{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap}
 .rp-id .namebox{font-size:var(--fs-xxl);font-weight:700;color:var(--ink)}
 .rp-page .pill{display:inline-flex;align-items:center;font-size:var(--fs-s);font-weight:600;border-radius:var(--r-pill);padding:var(--sp-hair) var(--sp-2);background:var(--neutral-soft);color:var(--ink2)}
@@ -654,7 +684,6 @@ table.rp-t td.b{font-weight:700}
 .rp-plan .pl .pd p b{display:inline-block;min-width:34px;color:var(--accent);margin-right:var(--sp-1)}
 .rp-plan .pl .pg{font-size:var(--fs-s);background:var(--th-plain);border-radius:var(--r-m);padding:var(--sp-1) var(--sp-2)}
 .rp-plan .pl .pg span{font-weight:700;color:var(--brand);margin-right:var(--sp-2)}
-.rp-all{display:none}
 /* ---- 포인트 색 A(바탕): 제목 옆·숫자 칸 위 가는 선, 핵심 숫자, 표 머리 옅은 틴트, 선택 표시 정리, 버튼·링크, 토·일 ----
    B 안(기본, 원장님 11-30 선택)은 아래 html[data-accent="b"] 묶음이 A 위에 더한다. A 로 돌리려면 index.html 의 data-accent="a" 하나만 바꾼다. 인쇄용 리포트·모의 성적표 표 머리는 그대로. */
 .head .title::before{content:"";display:inline-block;width:3px;height:15px;border-radius:var(--r-s);background:var(--brand);margin-right:var(--sp-2);vertical-align:-1px}
@@ -665,7 +694,7 @@ table.t th,table.g thead th,table.g thead .fx,table.g thead tr.av th{background:
 .menu a.on,.tabs a.on,.seg button.on{color:var(--brand)}
 .tabs a.on{border-color:var(--point)}
 .item.on .ic{color:var(--point)}
-.btn:not(:disabled):hover{border-color:var(--brand-line);color:var(--brand)}
+.btn:not(:disabled):hover{border-color:var(--brand-line);color:var(--brand);background:var(--btn2-bg-h)}
 .btn.pri:not(:disabled):hover{color:var(--on-brand);background:var(--brand-deep);border-color:var(--brand-deep)}
 .btn.bad:not(:disabled):hover{color:var(--bad)}
 .content a:not([class]){color:var(--brand);text-underline-offset:2px}
@@ -692,19 +721,7 @@ html[data-accent="b"] table.g tr.past .sj{--sj-fg:var(--mute);--sj-bg:var(--neut
 html[data-accent="b"] button.chip:not(.rp-page *,table.mk *){border:0}
 html[data-accent="b"] :is(.chip.ok,.chip.warn,.chip.bad,.chip.info):not(.rp-page *,table.mk *){box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 25%,transparent);font-weight:700}
 /* 인쇄: 학생 리포트 인쇄(body.pr-one / pr-all)일 때만. 다른 화면 인쇄는 전과 같음(검수 L-1) */
-@page rp{size:A4;margin:0}
-@media print{
-  body.pr-one,body.pr-all{background:var(--panel)}
-  body:is(.pr-one,.pr-all) :is(.top,.side,.head,.no-print,.pickbar,#toasts){display:none!important}
-  body:is(.pr-one,.pr-all) .body{position:static;display:block}
-  body:is(.pr-one,.pr-all) :is(.main,.content){display:block;overflow:visible;padding:0}
-  body:is(.pr-one,.pr-all) .rp-sheet{display:block}
-  body:is(.pr-one,.pr-all) .rp-page{page:rp;width:210mm;height:296mm;min-height:0;border:0;border-radius:0;page-break-after:always;break-after:page;overflow:hidden;padding:14mm 12mm}
-  body.pr-one .rp-all{display:none}
-  body.pr-all .rp-one{display:none}
-  body.pr-all .rp-all{display:block}
-  body:is(.pr-one,.pr-all) .rp-sum textarea{border:0;background:transparent;resize:none}
-}
+/* 학생 리포트 인쇄: 출력물 공용 규칙(shared/styles/paper.css #paper-print — A4·쪽 나누기·여백 한곳) */
 /* 모의고사(4-B). 색은 변수만 쓴다(포인트 색 B안) */
 .frm{display:flex;flex-direction:column;gap:var(--sp-2)}
 .frm label{display:flex;flex-direction:column;gap:var(--sp-1);font-size:var(--fs-s);color:var(--ink2);font-weight:600}

@@ -54,7 +54,7 @@ export function mockView(app: App): View {
   if (M.ws !== app.ws) { if (M.ws) { clearQueue("작업공간을 바꿔"); clearSetupQueue("작업공간을 바꿔"); } reset(app.ws); qChanged("mock", {}); }
   if (qChanged("mock", app.route.q)) applyQ(app.route.q);
   if (!M.list && !M.err) { void loadList(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
-  // 시험 목록을 못 받았으면 '시험이 없습니다'로 보이지 않게 까닭과 [다시 시도](화면_기준 4-8)
+  // 시험 목록을 못 받았으면 '시험이 없습니다'로 보이지 않게 까닭과 [다시 시도](화면_기준 4-10)
   if (M.err && !M.list?.length) return { main: html`${head({ title: "모의고사" })}<div class="content">${failHere(M.err, () => { M.err = ""; M.list = null; app.redraw(); })}</div>` };
   const list = M.list ?? [];
   const [idPart, want0] = app.route.parts;

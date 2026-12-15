@@ -1,5 +1,5 @@
 // 모의고사 조건 줄(docs/화면_기준.md 3-0, 총괄 결정 2): 성적 화면 5곳(성적 입력·종합성적·순위별 정리·성적표·성적 추이)이 같은 줄
-//   학년도 · 시험 · 센터 · 학년 · 과거 자료 보기 (+ 성적표·성적 추이는 끝에 학생 고르기 — 이름 찾기 · 학생 · ◀ ▶)
+//   학년도 · 시험 · 센터 · 학년 · 과거 자료 보기 (+ 성적 추이는 끝에 학생 고르기 — 이름 찾기 · 학생 · ◀ ▶, 성적표는 이름 찾기만 — 찾으면 보기 창)
 // 를 같이 쓰고, 고른 값은 주소(?c=&g=&p=&s=)에 남아 화면을 옮겨도 다시 고르지 않는다. 성적 추이는 학년도 전체를 보므로 시험 고르기를 숨긴다.
 // 모의고사 설정은 시험 하나의 설정이라 시험 · 학년도만(시험 고르기가 첫 칸, 덧붙임 9-2), 시험 목록은 모든 학년도를 보므로 조건 줄이 없다.
 // 이 줄은 '보이는 줄'만 거른다 — 석차·백분위·평균·성적표 기본 평균 계산은 늘 시험 전체(state.ts calcOf).
@@ -16,10 +16,10 @@ export function setQ(app: App, fn: () => void): void { fn(); markQ("mock", qOf()
 /** 시험·화면 주소(지금 조건을 붙여서) */
 export const mockHref = (app: App, id: number | string, tab: string): string => withQ(href(app.ws, "mock", String(id), tab), qOf());
 
-/** 학생 고르기(성적표·성적 추이 조건 줄 끝): 이름 찾기(전체 센터) · 학생 · ◀ ▶ */
+/** 학생 고르기(성적 추이 조건 줄 끝): 이름 찾기(전체 센터) · 학생 · ◀ ▶. find 를 주면(성적표) 이름 찾기만 두고 찾은 학생을 넘긴다(보기 창) */
 export interface Opt { key: string; label: string; center: string }
 /** ready = 학생 목록을 받았는가 — 받기 전에는 '학생 없음' 대신 '…'(#161) */
-export function stuPick(app: App, o: { all: Opt[]; list: Opt[]; cur: string; id: string; ready?: boolean }): TemplateResult {
+export function stuPick(app: App, o: { all: Opt[]; list: Opt[]; cur: string; id: string; ready?: boolean; find?: (hit: Opt) => void }): TemplateResult {
   const goTo = (key: string) => setQ(app, () => { M.stu = key; });
   const step = (d: number) => {
     const j = o.list.findIndex((x) => x.key === o.cur) + d;
@@ -29,16 +29,18 @@ export function stuPick(app: App, o: { all: Opt[]; list: Opt[]; cur: string; id:
     const inp = e.target as HTMLInputElement, q = inp.value.trim();
     if (!q) return;
     const hit = o.all.filter((x) => x.label === q || x.label.split(" (")[0] === q);
-    if (hit.length === 1) { inp.value = ""; setQ(app, () => { if (M.center && M.center !== hit[0].center) M.center = hit[0].center; M.grade = ""; M.stu = hit[0].key; }); }
+    if (hit.length === 1 && o.find) { inp.value = ""; o.find(hit[0]); }
+    else if (hit.length === 1) { inp.value = ""; setQ(app, () => { if (M.center && M.center !== hit[0].center) M.center = hit[0].center; M.grade = ""; M.stu = hit[0].key; }); }
     else if (hit.length > 1) toast(`${q} 학생이 ${hit.length}명입니다. 목록에서 센터까지 골라 주세요.`);
     else toast("해당 이름의 학생이 없습니다.");
   };
   return html`${cf(html`<input class="sel mk-find" list=${o.id} placeholder="이름 찾기(전체 센터)" aria-label="학생 이름 찾기" @change=${search}>
       <datalist id=${o.id}>${o.all.map((x) => html`<option value=${x.label}></option>`)}</datalist>`)}
+    ${o.find ? nothing : html`
     ${cf(html`<select class="sel mk-stu" aria-label="학생" @change=${(e: Event) => goTo((e.target as HTMLSelectElement).value)}>
       ${o.list.length ? nothing : html`<option value="">${o.ready === false ? "…" : "학생 없음"}</option>`}
       ${o.list.map((x) => html`<option value=${x.key} ?selected=${x.key === o.cur}>${x.label}</option>`)}</select>`)}
-    ${cf(html`<span class="mk-step"><button class="btn sm" aria-label="앞 학생" @click=${() => step(-1)}>◀</button><button class="btn sm" aria-label="다음 학생" @click=${() => step(1)}>▶</button></span>`)}`;
+    ${cf(html`<span class="mk-step"><button class="btn sm" aria-label="앞 학생" @click=${() => step(-1)}>◀</button><button class="btn sm" aria-label="다음 학생" @click=${() => step(1)}>▶</button></span>`)}`}`;
 }
 
 /** 조건 줄. tab = 화면 키, id = 고른 시험(0 = 이 학년도 시험 없음), centers = 고를 수 있는 센터, past = 과거 자료 줄이 있는지, extra = 학생 고르기 */

@@ -5,7 +5,9 @@
 // 알림(toast) 상자는 하나: 창이 열려 있으면 맨 위 창 안으로 옮겨 붙고(창 밖은 비활성이라 거기 두면 읽히지도 눌리지도 않음), 창이 닫히면 본문으로 돌아간다.
 // 기다림·실패 자리(#net, shared/ui/net.ts — 불러오는 띠·8초 안내·실패 띠)도 같은 길(raiseToasts)로 맨 위 창 안에 붙는다(#161 검수 중간 1).
 // 실패 알림은 그 창의 오류 줄에도 적는다(#156 검수 M-1, 확인 검수 M-A). 고친 창이 열린 채 화면을 옮기려 하면 옮기기 전에 묻는다(확인 검수 M-B).
-import { html, render, type TemplateResult } from "lit-html";
+import { html, nothing, render, type TemplateResult } from "lit-html";
+import { logo } from "../core/brand";
+import { parseRoute } from "../core/route";
 
 export type DialogSize = "s" | "m" | "l";
 export interface DialogOpt {
@@ -14,6 +16,16 @@ export interface DialogOpt {
   /** 고친 것이 있는지(있으면 닫을 때 ask() 로 묻는다). 넘기지 않으면 창이 스스로 본다: 열린 뒤 본문의 입력 칸·고르기 칸·체크 칸이 바뀌었고
    *  그 칸이 아직 창 안에 있으면 고친 것(찾기 칸 type=search·data-nodirty 는 빼고). 저장 뒤 닫기(close)는 묻지 않는다 */
   dirty?: () => boolean;
+  /** 머리 줄 단추(제목 오른쪽). 주면 ✕ 대신 [닫기] 글자 단추(출력물 보기 창) */
+  tools?: () => TemplateResult;
+  /** 머리에 그 작업공간의 출력물 로고(사용 안내 창, 화면_기준 4-9) */
+  logo?: boolean;
+  /** 창에 붙일 class */
+  className?: string;
+  /** 닫힌 뒤(어떤 길로 닫혀도 한 번) */
+  onClose?: () => void;
+  /** 주소가 바뀔 때 닫기를 화면이 스스로 한다(출력물 보기 창 — 사람이 닫았는지 주소로 닫혔는지를 화면이 가려야 해서). 없으면 경로가 바뀌면 닫힘 */
+  ownRoute?: boolean;
 }
 /** body 에 넘기는 것: close(바로 닫기 — 저장 뒤 등), redraw(다시 그리기), cancel(사람이 닫기 — 바뀐 것이 있으면 묻는다) */
 export type DialogBody = (close: () => void, redraw: () => void, cancel: () => void) => TemplateResult;
@@ -53,17 +65,6 @@ export function raiseToasts(): void {
   if (box.matches(":popover-open")) box.hidePopover();
   box.showPopover();
 }
-/** 가득 창의 알림 자리(--toast-top): 머리 줄 아래, 같이 붙은 상자(#net 의 띠·8초 안내)가 보이면 그 아래 — 알림이 실패 띠를 덮지 않게(#161 390 시험).
- *  같이 붙은 상자의 높이가 바뀌면(net.ts place) 다시 부른다 */
-export function placeToasts(): void {
-  const box = document.getElementById("toasts"), t = top();
-  if (!box) return;
-  const head = t?.d.querySelector(":scope > .dh");
-  if (!t || !head) { box.style.removeProperty("--toast-top"); return; }
-  let y = head.getBoundingClientRect().bottom;
-  for (const f of FLOATS) if (f.el.parentElement === t.d) { const r = f.el.getBoundingClientRect(); if (r.height > 0) y = Math.max(y, r.bottom); }
-  box.style.setProperty("--toast-top", `${Math.round(y) + 8}px`);
-}
 /** 알림 상자와 같은 규칙으로 맨 위 창 안에 붙을 상자(한 번 등록). placed = 옮긴 뒤 자리를 다시 잴 함수(그 상자의 몫) */
 const FLOATS: { el: HTMLElement; placed?: () => void }[] = [];
 export function floatWithDialogs(el: HTMLElement, placed?: () => void): void {
@@ -72,6 +73,23 @@ export function floatWithDialogs(el: HTMLElement, placed?: () => void): void {
 }
 /** 지금 맨 위 창(없으면 null) — 함께 붙는 상자가 자리를 잴 때 */
 export const topDialog = (): HTMLDialogElement | null => top()?.d ?? null;
+/** 창이 열려 있을 때 알림 자리를 잰다: 가득 창(좁은 화면)은 머리 줄 바로 아래(--toast-top), 그 밖의 창·옆 창은 아래 단추 줄(.df) 바로 위(--toast-bottom)
+ *  — 긴 창에서 실패 알림이 [저장]·[취소]를 덮지 않게(#156 확인 검수 중간 1).
+ *  가득 창은 같이 붙은 상자(#net 의 띠·8초 안내)가 보이면 그 아래 — 알림이 실패 띠를 덮지 않게(#161 390 시험). 그 상자의 높이가 바뀌면(net.ts place) 다시 부른다. 알림이 날 때·창이 열리고 닫힐 때·화면 크기가 바뀔 때 다시 잰다 */
+export function placeToasts(): void {
+  const box = typeof document === "undefined" ? null : document.getElementById("toasts");
+  if (!box) return;
+  const t = top();
+  const head = t?.d.querySelector(":scope > .dh");
+  if (t && head) {
+    let y = head.getBoundingClientRect().bottom;
+    for (const f of FLOATS) if (f.el.parentElement === t.d) { const r = f.el.getBoundingClientRect(); if (r.height > 0) y = Math.max(y, r.bottom); }
+    box.style.setProperty("--toast-top", `${Math.round(y) + 8}px`);
+  } else box.style.removeProperty("--toast-top");
+  const foot = t ? [...t.d.querySelectorAll<HTMLElement>(".df")].find((x) => x.closest("dialog") === t.d && x.getClientRects().length > 0) : undefined;
+  if (foot) box.style.setProperty("--toast-bottom", `${Math.max(0, Math.round(innerHeight - foot.getBoundingClientRect().top)) + 8}px`); else box.style.removeProperty("--toast-bottom");
+}
+if (typeof addEventListener === "function") addEventListener("resize", placeToasts);
 /** 맨 위 창의 오류 줄에 글을 적는다(창이 없으면 false). toast(…, "bad") 가 부른다 — 창을 여는 화면마다 오류 자리를 따로 만들지 않게 */
 export function dialogError(msg: string): boolean {
   const t = top();
@@ -81,7 +99,7 @@ export function dialogError(msg: string): boolean {
 }
 /** 열린 창 가운데 고친 것이 있는지(새로 고침·탭 닫기 물음) */
 export const dialogDirty = (): boolean => OPEN.some((x) => x.dirty());
-/** 맨 위 창의 '고친 것' 표시를 지운다(저장 성공 — toast(…, "ok") 가 부른다. 저장 뒤 창을 열어 둔 채 닫을 때 거짓으로 묻지 않게, 확인 검수 L-B) */
+/** 맨 위 창의 '고친 것' 표시를 지운다(저장 성공 — toast(…, "ok") 가 부른다. 저장 뒤 창을 열어 둔 채 닫을 때 거짓으로 묻지 않게, 확인 검수 L-B). 지우는 것은 그 창에서 단추·Enter 로 보낸 그때의 값뿐(낮음 3) */
 export function dialogSaved(): void { top()?.clean(); }
 const pathOf = (h: string) => h.split("?")[0];
 const hashOf = (url: string) => { const i = url.indexOf("#"); return i < 0 ? "" : url.slice(i); };
@@ -146,11 +164,15 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
   const end = document.createComment("dlg-end");
   d.appendChild(end);
   document.body.appendChild(d);
+  // 창 크기가 바뀌면(다시 그림·결과 화면 등) 아래 단추 줄이 움직이므로 알림 자리를 다시 잰다(맨 위 창일 때만)
+  const ro = typeof ResizeObserver === "function" ? new ResizeObserver(() => { if (top()?.d === d) placeToasts(); }) : null;
+  ro?.observe(d);
   let shut = false;
   let err = "";
   const close = () => {
     if (shut) return;
     shut = true;
+    ro?.disconnect();
     const i = OPEN.findIndex((x) => x.d === d);
     if (i >= 0) OPEN.splice(i, 1);
     sync(); // 목록에서 뺀 뒤 알림 상자를 다음 창이나 본문으로 먼저 옮기고(창과 같이 없어지지 않게)
@@ -161,7 +183,7 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
     if (opener?.isConnected) opener.focus({ preventScroll: true });
   };
   // 고친 칸(열린 뒤 바뀐 본문 입력 칸). 그 칸이 다시 그려져 없어졌으면(저장 뒤 '끝' 화면 등), 손대기 전 값으로 돌아갔으면 고친 것으로 치지 않는다.
-  //   손대기 전 값은 커서가 들어오거나 누를 때 적어 둔다(못 적은 칸은 바뀐 것으로 친다). 저장이 성공하면(clean) 모두 지운다(확인 검수 L-B)
+  //   손대기 전 값은 커서가 들어오거나 누를 때 적어 둔다(못 적은 칸은 바뀐 것으로 친다). 저장이 성공하면(clean) 누른 그때의 값을 손대기 전 값으로 삼는다(확인 검수 L-B·낮음 3)
   const touched = new Set<Element>();
   const before = new Map<Element, string>();
   const valOf = (x: Element) => (x instanceof HTMLInputElement && (x.type === "checkbox" || x.type === "radio") ? String(x.checked) : (x as HTMLInputElement).value);
@@ -170,7 +192,11 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
   d.addEventListener("focusin", snap, true);
   d.addEventListener("pointerdown", snap, true);
   const isDirty = () => (opt.dirty ? opt.dirty() : [...touched].some((x) => x.isConnected && d.contains(x) && (!before.has(x) || valOf(x) !== before.get(x))));
-  const clean = () => { touched.clear(); before.clear(); };
+  // 저장 성공(성공 알림)이면 '고친 것'을 지우되, 이 창에서 단추를 누르거나 칸에서 Enter 를 친 그때의 값만 저장된 것으로 친다
+  //   — 창과 상관없는 성공 알림(다른 곳 자동 저장 등)이 이 창의 고친 글을 지우지 않게, 누른 뒤 더 고친 칸은 그대로 고친 것(#156 확인 검수 낮음 3)
+  let sent: Map<Element, string> | null = null;
+  const mark = () => { sent = new Map([...touched].map((x) => [x, valOf(x)])); };
+  const clean = () => { if (!sent) return; for (const [x, v] of sent) before.set(x, v); sent = null; };
   let asking = false;
   const cancel = () => {
     if (shut || asking) return;
@@ -204,9 +230,11 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
   // 아래 줄 [취소] = 사람이 닫기: 고친 것이 있으면 화면의 취소(바로 닫기)보다 먼저 묻는다(확인 창 자신의 [취소]는 그대로)
   d.addEventListener("click", (e) => {
     const b = e.target instanceof Element ? e.target.closest("button") : null;
+    if (b && !b.closest(".dh") && b.textContent?.trim() !== "취소") mark();
     if (!opt.confirm && b && b.closest(".df") && b.textContent?.trim() === "취소" && isDirty()) { e.stopPropagation(); e.preventDefault(); cancel(); }
   }, true);
   // 커서 가두기: 창 안 마지막 칸에서 Tab 이면 첫 칸으로, 첫 칸에서 Shift+Tab 이면 마지막 칸으로(브라우저 주소 칸으로 빠지지 않게)
+  d.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing && isField(e.target)) mark(); }, true);
   d.addEventListener("keydown", (e) => {
     if (e.key !== "Tab") return;
     const f = [...d.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => !x.hasAttribute("disabled") && x.getClientRects().length > 0);
@@ -221,7 +249,7 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
   d.addEventListener("click", (e) => { if (e.target === d && downOut) cancel(); downOut = false; });
   redraw();
   d.showModal();
-  OPEN.push({ d, cancel, close, err: setErr, clean, dirty: isDirty, plain: kind === "dialog" && !opt.confirm, sheet: kind === "sheet" });
+  OPEN.push({ d, cancel, close, err: setErr, clean, dirty: isDirty, plain: kind === "dialog" && !opt.confirm && !opt.ownRoute, sheet: kind === "sheet" });
   sync();
   // 처음 커서: 본문의 첫 입력 칸(없으면 브라우저 기본 = 창 안 첫 단추)
   d.querySelector<HTMLElement>(".db :is(input:not([type=checkbox]):not([disabled]),select:not([disabled]),textarea:not([disabled]))")?.focus();
@@ -235,10 +263,15 @@ const closeBtn = (cancel: () => void) => html`<button class="btn sm dlg-x" @clic
  *  body 는 <div class="db">(본문 — 이것만 스크롤) 와 <div class="df">(아래 줄 — 주 단추 하나는 오른쪽 끝) 를 그린다. */
 export function openDialog(title: string, body: DialogBody, opt: DialogOpt = {}): DialogHandle {
   let h: DialogHandle | null = null;
-  const m = mount("dialog", title, () => html`<div class="dh"><h2>${title}</h2><div class="sp"></div>${closeBtn(() => h?.cancel())}</div>`, body, opt);
+  const lg = opt.logo ? logo(parseRoute().ws, "doc") : null;
+  const m = mount("dialog", title, () => html`<div class="dh">${lg ? html`<img class="dlg-logo" src=${lg.url} alt="">` : nothing}<h2>${title}</h2><div class="sp"></div>${opt.tools
+    ? html`${opt.tools()}<button class="btn" @click=${() => h?.cancel()}>닫기</button>` : closeBtn(() => h?.cancel())}</div>`, body, opt);
   h = m;
   return { close: m.close, redraw: m.redraw, cancel: m.cancel };
 }
+
+/** 사용 안내 창: 큰 창 + 머리에 그 작업공간의 출력물 로고(있을 때) */
+export const openHelp = (title: string, body: DialogBody): DialogHandle => openDialog(title, body, { size: "l", logo: true });
 
 /** 옆 창(오른쪽에서 나옴, 폭 하나). head 는 제목 아래 작은 글(subtitle)까지. 주소가 바뀌면 닫는다 */
 export function openSheet(title: string, body: DialogBody, opt: { subtitle?: () => TemplateResult | string; dirty?: () => boolean; className?: string } = {}): DialogHandle {

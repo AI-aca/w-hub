@@ -135,7 +135,7 @@ export async function loadDetail(app: App, id: string): Promise<void> {
         toast("저장하지 못한 내용을 칸에 다시 채웠습니다. 머리 오른쪽 [저장 안 됨]을 눌러 다시 저장하세요.", "bad");
       }
     }
-  } catch (e) { if (S.detailId === id) S.detailErr = errMsg(e); } // 목록으로 말없이 돌아가지 않고 그 자리에 까닭과 [다시 시도](화면_기준 4-8)
+  } catch (e) { if (S.detailId === id) S.detailErr = errMsg(e); } // 목록으로 말없이 돌아가지 않고 그 자리에 까닭과 [다시 시도](화면_기준 4-10)
   app.redraw();
 }
 

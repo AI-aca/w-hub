@@ -3,7 +3,7 @@
 // 요일 열은 월~토, 일요일은 기록이 있을 때만 더한다(대조표 2-4). 요일 머리를 누르면 그 날 일별 보고. 숫자는 모두 서버가 셈.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { href, withQ } from "../../shared/core/route";
-import { mdw, nw, openDialog, ymd } from "../../shared/ui/ui";
+import { mdw, nw, openHelp, ymd } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -39,7 +39,7 @@ function weekdayCard(app: App, w: WeekResp): TemplateResult {
 }
 
 function weekHelp(): void {
-  openDialog("주별 보고 사용법", () => html`<div class="db" style="max-width:720px;line-height:1.7">
+  openHelp("주별 보고 사용법", () => html`<div class="db" style="max-width:720px;line-height:1.7">
     <p style="margin:0 0 8px"><b>그 날이 든 한 주(월요일 ~ 일요일).</b> 위 날짜 칸의 ◀ ▶ 로 한 주씩 넘기고, ‘오늘’로 이번 주를 봅니다.</p>
     <ul style="margin:0 0 8px;padding-left:20px">
       <li>‘학생수’는 일별 보고와 같은 세 덩어리입니다: 주 시작 전(월요일 아침) · 이번 주 변화 · 주 끝(일요일 끝).</li>

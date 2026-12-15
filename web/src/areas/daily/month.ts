@@ -4,7 +4,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { href, withQ } from "../../shared/core/route";
 import { type Col, table } from "../../shared/ui/table";
-import { mdw, nw, openDialog } from "../../shared/ui/ui";
+import { mdw, nw, openHelp } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -65,7 +65,7 @@ function rowsCard(app: App, m: MonthResp): TemplateResult {
 }
 
 function monthHelp(): void {
-  openDialog("월별 보고 사용법", () => html`<div class="db" style="max-width:720px;line-height:1.7">
+  openHelp("월별 보고 사용법", () => html`<div class="db" style="max-width:720px;line-height:1.7">
     <p style="margin:0 0 8px"><b>그 날이 든 한 달.</b> 위 날짜 칸의 ◀ ▶ 로 한 달씩 넘기고, ‘오늘’로 이번 달을 봅니다.</p>
     <ul style="margin:0 0 8px;padding-left:20px">
       <li>‘학생수’는 일별 보고와 같은 세 덩어리입니다: 전월 말일 · 당월 변화 · 당월(말일 끝).</li>
@@ -89,7 +89,7 @@ export function monthMain(app: App, cond: TemplateResult): TemplateResult {
         : html`<button class="btn" @click=${() => void closeMonth(app, reload)}>이 달 마감</button>`) : nothing}
       <button class="btn" @click=${() => openLog({ month: D.day.slice(0, 7) })}>바뀐 내역</button><button class="btn" @click=${monthHelp}>사용법 안내</button>`,
   });
-  // 못 받았으면 그 자리에 까닭과 [다시 시도] — 앞 자료가 있으면 앞 자료 위에(화면_기준 4-8)
+  // 못 받았으면 그 자리에 까닭과 [다시 시도] — 앞 자료가 있으면 앞 자료 위에(화면_기준 4-10)
   if (R.err && !m) return html`${hd}<div class="content">${failHere(R.err, reload)}</div>`;
   if (!m) return html`${hd}<div class="loading">불러오는 중…</div>`;
   return html`${hd}<div class="content daily">${R.err ? failHere(R.err, reload, true) : nothing}
