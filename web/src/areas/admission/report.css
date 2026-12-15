@@ -4,6 +4,7 @@
    PDF 로 저장할 때도 이 파일 글자를 그림 안에 그대로 넣는다(shared/core/pdf.ts). '@media print' 안의 .dg 규칙은 PDF 를 만들 때 .dg-pdf 로 바꿔 함께 쓴다(원본 downloadPdf 와 같은 방식).
    길이는 px 만(인쇄 여백만 mm). */
 .dg{max-width:900px;margin:0 auto;color:var(--ink);font-size:14px;line-height:1.5}
+.dg-wrap{max-width:900px;margin:0 auto}
 .dg-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 .dg-bar .sp{flex:1}
 .dg-tabs{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}

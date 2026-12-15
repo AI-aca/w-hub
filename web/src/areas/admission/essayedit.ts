@@ -20,7 +20,7 @@ import "./essay.css";
 import { grow } from "../../shared/ui/textbox";
 import { saveState } from "../../shared/ui/save_state";
 import { live } from "lit-html/directives/live.js";
-import { layoutAnnots, pickQuote, segsOf } from "./annot_layout";
+import { layoutAnnots, mayMove, movedNote, pickQuote, segsOf } from "./annot_layout";
 import { annotField, annotSync } from "./annot_field";
 import { UNASSIGNED } from "./fowords";
 import { admCrumb, admList } from "./crumb";
@@ -115,17 +115,21 @@ function editPane(app: App, it: Item, canEdit: boolean): TemplateResult {
       ${counter(n, lim, true)}<span class="note">${(curSchool()?.conf ?? E.data!.conf)?.includeSpaces === false ? "띄어쓰기 빼고 셉니다" : "띄어쓰기 포함"}</span><span class="sp"></span>
       ${E.texts[it.key] !== undefined && blank(t) && !blank(saved(it.key)) ? html`<span class="chip warn">빈 칸으로 수정됨 (저장 불가)</span>` : nothing}
     </div>
-    ${moved ? html`<div class="note" role="note" style="margin-top:6px">학생이 첨삭 뒤에 글을 고쳐 색 자리를 다시 찾았습니다. 색이 처음 단 문장에 있는지 확인하세요.</div>` : nothing}
+    ${movedNote(`essay.${E.tid}.${it.key}`, moved, app.redraw)}
   </div></div>`;
 }
 
-/** 첨삭 색 자리를 다시 맞춘 때(검수 Tz4 낮음 2 — 알려진 한계: 같은 문장을 그 앞에 또 쓰면 색이 앞 문장으로 옮겨 감):
- *  이 문항에 칠한 첨삭이 있고, 학생이 그 첨삭보다 뒤에 이 문항 글을 저장했을 때만 true. 못 찾은 첨삭은 '원문 수정됨'이 따로 보인다 */
-function movedAnnots(it: Item, shown: readonly { a: { created_at: string } }[]): boolean {
-  if (!shown.length) return false;
-  const last = E.data!.rows.filter((r) => r.writer === "학생" && r.question_label === it.label && (r.school_name === it.school || !r.school_name))
-    .reduce((m, r) => Math.max(m, Date.parse(r.saved_at) || 0), 0);
-  return shown.some((x) => last > (Date.parse(x.a.created_at) || 0));
+/** 첨삭 색이 옮겨 갔을 수 있는 때(검수 Tz4 낮음 2 · Hb6Xw2Lq9Vt4Nc7 낮음 1 — 알려진 한계: 같은 문장을 그 앞에 또 쓰면 색이 앞 문장으로 옮겨 감):
+ *  학생이 그 첨삭보다 뒤에 이 문항 글을 저장했고, 그 문장이 지금 두 번 이상 있거나 첨삭 때 글과 개수가 다를 때만(annot_layout mayMove).
+ *  돌려주는 값 = 학생이 마지막으로 저장한 때(ms, 없으면 0) — 선생님 [확인]이 그때까지 안내를 숨긴다. 못 찾은 첨삭은 '원문 수정됨'이 따로 보인다 */
+function movedAnnots(it: Item, shown: readonly { a: { created_at: string; quote: string } }[]): number {
+  if (!shown.length) return 0;
+  const rows = E.data!.rows.filter((r) => r.question_label === it.label && (r.school_name === it.school || !r.school_name));
+  const last = rows.filter((r) => r.writer === "학생").reduce((m, r) => Math.max(m, Date.parse(r.saved_at) || 0), 0);
+  const now = toSave(it);
+  // 첨삭 때 글 = 그 첨삭보다 먼저 저장된 마지막 글(누가 썼든)
+  const then = (at: number) => rows.filter((r) => (Date.parse(r.saved_at) || 0) <= at).sort((a, b) => Date.parse(b.saved_at) - Date.parse(a.saved_at))[0]?.content ?? null;
+  return shown.some((x) => { const at = Date.parse(x.a.created_at) || 0; return last > at && mayMove(now, then(at), x.a.quote); }) ? last : 0;
 }
 
 const counter = (n: number, lim: number, total = false) => html`<span class=${lim && n > lim ? "ps-cnt over" : "ps-cnt"}>${total ? "전체 " : ""}${n.toLocaleString()}자${lim ? ` / ${lim.toLocaleString()}자` : ""}</span>`;
