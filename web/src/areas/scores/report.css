@@ -13,7 +13,7 @@
 .mrp::before{content:"";position:absolute;left:0;top:0;bottom:0;width:7px;background:linear-gradient(180deg,var(--wr),var(--wr2))}
 .mrp .hd{display:flex;align-items:center;gap:18px;padding-bottom:12px;border-bottom:3px solid var(--wr);position:relative}
 .mrp .hd::after{content:"";position:absolute;left:0;right:0;bottom:-7px;height:1px;background:var(--wg)}
-.mrp .hd img{height:54px;width:auto}
+.mrp .hd img{flex:none;height:var(--p-logo-h-big);width:auto;max-width:var(--p-logo-max-w);object-fit:contain}
 .mrp .hd .tt{flex:1;text-align:right}
 .mrp .t1{font-size:12px;font-weight:700;color:var(--wr);letter-spacing:1.44px}
 .mrp .t2{font-size:22px;font-weight:800;color:var(--ink);margin-top:2px;letter-spacing:-0.66px}

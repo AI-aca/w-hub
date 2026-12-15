@@ -409,6 +409,15 @@ test("보기 창: 앞·뒤 = 목록 차례·거른 그대로(끝에서 못 누�
   await expect.poll(async () => (await page.locator("dialog.pv .mrp").first().boundingBox())?.width ?? 999).toBeLessThanOrEqual(390);
   await page.waitForFunction(() => !document.querySelector("dialog.pv")?.getAnimations().length);
   if (shots) await shot(page, "pv02_보기창_390");
+  // 화면 검수 낮음 4: [글자 크게] = 원래 크기(794)로 보고 창 안에서 옆으로 밀어 읽음 · 페이지는 옆으로 밀리지 않음 · 다시 누르면 폭에 맞춤
+  const zoom = page.locator("dialog.pv").getByRole("button", { name: "글자 크게" });
+  await zoom.click();
+  await expect.poll(async () => Math.round((await page.locator("dialog.pv .mrp").first().boundingBox())?.width ?? 0)).toBe(794);
+  expect(await page.locator("dialog.pv .pv-db").evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  if (shots) await shot(page, "pv02b_보기창_390_글자크게");
+  await page.locator("dialog.pv").getByRole("button", { name: "폭에 맞추기" }).click();
+  await expect.poll(async () => (await page.locator("dialog.pv .mrp").first().boundingBox())?.width ?? 999).toBeLessThanOrEqual(390);
   await page.locator("dialog.pv").getByRole("button", { name: "뒤 학생 ▶" }).click();
   await expect(pvName(page)).toHaveText(names[1]);
   if (shots) await shot(page, "pv03_보기창_390_뒤학생");
@@ -476,9 +485,8 @@ test("고른 학생 인쇄: 체크한 학생만 · 학생마다 새 쪽(성적�
   await expect(page.locator("#paper-print")).toHaveCount(0);
 });
 
-/** 시험 안에서 만든 뜻 없는 모양 PNG(가로로 긴 줄무늬) — 실제 로고 파일은 쓰지 않는다 */
-function fakeLogo(): string {
-  const w = 600, h = 120;
+/** 시험 안에서 만든 뜻 없는 모양 PNG(줄무늬, 기본 가로로 긴 5:1) — 실제 로고 파일은 쓰지 않는다 */
+function fakeLogo(w = 600, h = 120): string {
   const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
   const crc = (b: Buffer) => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
   const chunk = (t: string, d: Buffer) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
@@ -518,4 +526,35 @@ test("로고(덧붙임 8-3): 출력물 머리·사용 안내 창 머리 = 그 �
   await page.locator(".head").getByRole("button", { name: "사용법 안내" }).click();
   await expect(page.locator("dialog[open] .dh img.dlg-logo")).toHaveCount(0);
   await page.keyboard.press("Escape");
+});
+
+// 화면 검수(Rv158Sc7) 중간 1: 아주 넓은 로고(40:1)가 머리 그림을 2160px 로 키워 제목이 종이 밖으로 밀리던 것 → 모든 출력물 같은 상한(print.css --p-logo-*)
+test("로고 크기 상한: 아주 넓은 것(40:1)·아주 높은 것(1:40)·없음 — 머리 그림은 220px 안, 제목은 종이 안", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  const head = async () => page.evaluate(() => {
+    const p = document.querySelector("dialog.pv .mrp")!.getBoundingClientRect(), t = document.querySelector("dialog.pv .mrp .hd .tt")!.getBoundingClientRect();
+    const i = document.querySelector("dialog.pv .mrp .hd img, dialog.pv .mrp .hd .wmark")!.getBoundingClientRect();
+    return { iw: Math.round(i.width), ih: Math.round(i.height), title_in: t.right <= p.right + 0.5 && t.left >= p.left - 0.5 && t.width > 100 };
+  });
+  for (const [name, w, h] of [["넓은", 2000, 50], ["높은", 40, 1600], ["없음", 0, 0]] as const) {
+    if (w) await call(request, S.owner, "brandSave", { slot: "doc", data: fakeLogo(w, h) });
+    try {
+      await page.goto(`/#/weiz/mock/${S.e1}/report`);
+      await page.reload();
+      await page.locator(".mk-rp-list button.pv-open").first().click();
+      await expect(page.locator("dialog.pv .mrp .hd").first()).toBeVisible();
+      await page.waitForFunction(() => !document.querySelector("dialog.pv")?.getAnimations().length);
+      const m = await head();
+      expect(m.iw, `${name}: 머리 그림 폭`).toBeLessThanOrEqual(220);
+      expect(m.ih, `${name}: 머리 그림 높이`).toBeLessThanOrEqual(54);
+      expect(m.title_in, `${name}: 제목이 종이 안(${JSON.stringify(m)})`).toBe(true);
+      if (shots) await page.locator("dialog.pv .mrp .hd").first().screenshot({ path: `${shots}/pv09_로고상한_${name}.png` });
+      await page.locator("dialog.pv").getByRole("button", { name: "닫기", exact: true }).click();
+    } finally {
+      if (w) await call(request, S.owner, "brandClear", { slot: "doc" });
+    }
+  }
 });

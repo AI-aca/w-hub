@@ -1,7 +1,7 @@
 // 평가 대시보드·학생 리포트 그래프(SVG). 차트 공용 부품(shared/ui/paper.ts chart*, 화면_기준 4-8)을 쓴다:
 // 색 차례 --chart-1..6(학생 = 1 남색, 반 평균 = 2 금색, 안전선 = 4 구리), 흑백 인쇄에서도 선 모양(실선·긴 점선·점선)·점 모양(원·네모)·막대 무늬로 구별, 축 값 표시.
 // 범례·끝값 표시, 마우스를 올리면 값. SVG 는 속성 대신 style 로 칠한다(var() 는 style 에서만 확실히 먹음).
-import { html, svg, type TemplateResult } from "lit-html";
+import { html, nothing, svg, type TemplateResult } from "lit-html";
 import { chartColor, chartDash, chartLegend, chartMark, chartYAxis } from "../../shared/ui/chart";
 import { type EvRow, type EvStats, type EvSubject, f1 } from "./evaltext";
 import { EV } from "../../shared/core/class_words";
@@ -12,7 +12,8 @@ const STU = chartColor(ME), AVG = chartColor(AV), INK2 = "var(--chart-text)", MU
 
 /** 안전선(커트라인) = 구리 점선. 학생 1지망 그룹의 회차별 값. 이번 기간 칸 = 옅은 바탕(색 없이도 끝값·회차로 읽힘) */
 const CUTC = chartColor(CUT), BAND = "var(--cht-band)";
-const legend3 = (cut: boolean) => chartLegend([{ label: "학생", i: ME, kind: "line" }, { label: "반 평균", i: AV, kind: "line" }, ...(cut ? [{ label: "1지망 안전선", i: CUT, kind: "line" as const, dash: "2 4" }] : [])]);
+/** 범례는 값이 있는 갈래만(학생 기록이 없으면 '학생'을 빼고 그림 아래 한 줄로 알림) */
+const legend3 = (me: boolean, av: boolean, cut: boolean) => chartLegend([...(me ? [{ label: "학생", i: ME, kind: "line" as const }] : []), ...(av ? [{ label: "반 평균", i: AV, kind: "line" as const }] : []), ...(cut ? [{ label: "1지망 안전선", i: CUT, kind: "line" as const, dash: "2 4" }] : [])]);
 
 export interface TrendOpts { cut?: { round: number; value: number }[]; from?: number; to?: number }
 interface Pt { m: number; v: number }
@@ -41,14 +42,14 @@ function drawTrend(name: string, rounds: number[], me: Pt[], av: Pt[], cut: Pt[]
   const end = (pts: Pt[], label: string, dy: number) => pts.length ? svg`<text x=${x(pts[pts.length - 1].m) + 9} y=${y(pts[pts.length - 1].v) + dy} font-size="11" style=${`fill:${INK2}`} font-weight="700">${label} ${f1(pts[pts.length - 1].v)}</text>` : svg``;
   const meLast = me.at(-1)?.v ?? 0, avLast = av.at(-1)?.v ?? 0;
   const band = hiFrom != null && hiFrom > rounds[0] ? svg`<rect x=${x(hiFrom) - 16} y=${pt - 10} width=${x(rounds[rounds.length - 1]) - x(hiFrom) + 32} height=${H - pt - pb + 10} rx="8" style=${`fill:${BAND}`}></rect>` : svg``;
-  return html`${legend3(cut.length > 0)}<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label=${`${EV} 종합 추이(200점)`}>
+  return html`${legend3(me.length > 0, av.length > 0, cut.length > 0)}<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label=${`${EV} 종합 추이(200점)`}>
     ${band}
     ${chartYAxis(ticks, y, pl, W - pr + 10)}
     ${rounds.map((m) => svg`<text x=${x(m)} y=${H - 10} text-anchor="middle" font-size="11" style=${`fill:${MUTE}`}>${m}회</text>`)}
-    ${line(cut, CUTC, "2 4")}${cut.length ? svg`<text x=${x(cut[cut.length - 1].m) + 9} y=${y(cut[cut.length - 1].v) + 4} font-size="10.5" style=${`fill:${CUTC}`}>안전선 ${f1(cut[cut.length - 1].v)}</text>` : svg``}
+    ${line(cut, CUTC, "2 4")}${cut.length === 1 ? dots(cut, CUT, "1지망 안전선") : svg``}${cut.length ? svg`<text x=${x(cut[cut.length - 1].m) + 9} y=${y(cut[cut.length - 1].v) + 4} font-size="10.5" style=${`fill:${CUTC}`}>안전선 ${f1(cut[cut.length - 1].v)}</text>` : svg``}
     ${line(av, AVG, chartDash(AV))}${line(me, STU)}${dots(av, AV, "반 평균")}${dots(me, ME, name)}
     ${end(me, "학생", meLast >= avLast ? -6 : 14)}${end(av, "평균", meLast >= avLast ? 14 : -6)}
-  </svg>`;
+  </svg>${me.length ? nothing : html`<p class="note chart-none">이 학생의 ${EV} 기록이 아직 없습니다(반 평균만 보입니다).</p>`}`;
 }
 
 /** 과목별 종합(막대) + 반 평균(가로 눈금) */
