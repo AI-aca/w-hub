@@ -410,6 +410,32 @@ Deno.test({ name: "영재학교 지원 학생 자소서(항목 116): 영재만 �
   ok(sheet("자소서").some((x) => x[0] === "가상자영" && x[2] === GIFT), "백업 자소서에 영재학교 글");
   ok(sheet("첨삭").some((x) => x[0] === "가상자영" && x[2] === GIFT), "백업 첨삭에 영재학교 첨삭");
   ok(sheet("학생").some((x) => x[0] === "가상자영" && x[7] === GIFT && x[8] === SCH), "백업 학생 줄: 영재학교·과학고 지원학교 칸");
+  // 지금 지원학교가 아닌 학교 이름(검수 Tz4 낮음 1 — 화면을 열어 둔 사이 지원학교가 바뀜): 첫 학교로 바꿔 치지 않고 409 · 아무것도 바뀌지 않음
+  const GONE = "지원학교가 바뀌었습니다. 새로 불러온 뒤 다시 하세요.";
+  const gone = (x: { status: number; json: J }, what: string) => eq([x.status, x.json.code, x.json.error], [409, "conflict", GONE], what);
+  eq(await pst(), { sci: "최종제출", gift: "작성중" });
+  gone(await W(T.ad, "admEssayUnlock", { track_id: K.G, school: "가상엉뚱고" }), "모르는 학교 반려 → 과학고를 풀지 않음");
+  gone(await W(T.ad, "admEssayUnlock", { track_id: K.G, school: GIFT2 }), "옛 영재학교 이름으로 반려");
+  sg3 = ok200(await P("stuEssayGet"));
+  gone(await P("stuEssaySubmit", { school: "가상엉뚱고", base: sg3.base, items: [] }), "모르는 학교 제출 → 과학고를 제출하지 않음");
+  gone(await P("stuEssaySubmit", { school: GIFT2, base: sg3.base, items: [] }), "옛 영재학교 이름으로 제출");
+  eq(await pst(), { sci: "최종제출", gift: "작성중" }, "두 학교 상태 그대로");
+  // 학교 이름을 받아 쓰는 다른 동작: AI 시작·첨삭 달기도 모르는 학교면 멈춤(AI 는 첫 학교 설정으로 돌지 않음) · 저장은 원래 409
+  const nAnnot = async () => (await sql`select count(*)::int as n from admission.annotations where track_id = ${K.G}`)[0].n;
+  const n0 = await nAnnot();
+  gone(await W(T.ed, "admEssayAi", { track_id: K.G, kind: "help", school: "가상엉뚱고", label: GQ, text: "가상 글", req: "gone-ai" }), "모르는 학교 AI");
+  gone(await W(T.ed, "admAnnotSave", { track_id: K.G, school: "가상엉뚱고", label: GQ, quote: "영재학교", occurrence: 0, color: "red", memo: "가상" }), "모르는 학교 첨삭");
+  eq(await nAnnot(), n0, "첨삭 늘지 않음");
+  eq((await sql`select count(*)::int as n from core.jobs where target->>'track_id' = ${String(K.G)} and target->>'school' = '가상엉뚱고'`)[0].n, 0, "AI 작업 없음");
+  const sv = await W(T.ed, "admEssaySave", { track_id: K.G, base: (await get(K.G)).base, items: [{ school: "가상엉뚱고", label: GQ, content: "가상 엉뚱 글" }] });
+  eq([sv.status, sv.json.code], [409, "conflict"], "저장은 원래 막힘");
+  // 옛 학교라도 이 등록 줄에 글이 있으면((구) 문항) 첨삭은 그대로 됨 · 빈 학교 이름은 예전처럼 첫 학교
+  await sql`update admission.profiles set gifted_school = ${GIFT2} where track_id = ${K.G}`;
+  try {
+    ok200(await W(T.ed, "admAnnotSave", { track_id: K.G, school: GIFT, label: GQ, quote: "영재", occurrence: 0, color: "green", memo: "가상 옛 학교 첨삭" }));
+  } finally { await sql`update admission.profiles set gifted_school = ${GIFT} where track_id = ${K.G}`; }
+  eq(ok200(await W(T.ad, "admEssayUnlock", { track_id: K.G })).status, "작성중", "빈 이름 = 첫 학교(과학고) 반려");
+  eq(await pst(), { sci: "작성중", gift: "작성중" });
   await sql`delete from admission.essay_schools where workspace_id = 'weiz' and school_name = ${GIFT}`;
   await sql`delete from admission.targets where track_id = ${K.G}`;
 }});

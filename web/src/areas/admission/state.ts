@@ -51,7 +51,8 @@ export interface Diag {
 
 /** 학년도 고르기 값: '' = 관리 중 전체, '2028' 같은 입시 학년도 */
 export const L = {
-  ws: "", data: null as ListResp | null, loading: false, err: "", withDone: false,
+  /** seq = 요청 번호(늦게 온 앞 요청 — 다른 작업공간·끝낸 학생 보기 전 — 응답은 버림, 검수 Es150 과 같은 꼴) */
+  ws: "", data: null as ListResp | null, loading: false, err: "", withDone: false, seq: 0,
   year: "", center: "", q: "", gate: "", stage: "", tbl: { sort: "", desc: false } as TableState,
   /** 6-8: 지원학교 거르기('' = 전체, '-' = 미정) · 표 보기(diag = 생기부 진단, sci = 합격·링크 — 원본 과학고 대시보드 칸, essay = 자소서 6-9, iq = 예상질문 6-10) */
   school: "", view: "diag" as "diag" | "sci" | "essay" | "iq",
@@ -68,10 +69,15 @@ export const D = {
   up: { open: false, stage: "" as Stage | "", file: null as File | null, busy: "", err: "" },
 };
 
+// 앞 요청이 아직이어도 새로 부른다(조건이 바뀌었거나 저장 뒤 새로 고침) — 가장 나중 요청의 응답만 넣는다
 export async function loadList(app: App): Promise<void> {
-  if (L.loading) return;
+  const my = ++L.seq;
   L.loading = true;
-  try { L.data = await api<ListResp>("admList", { include_done: L.withDone }); L.err = ""; } catch (e) { L.err = errMsg(e); }
+  try {
+    const d = await api<ListResp>("admList", { include_done: L.withDone });
+    if (my !== L.seq) return;
+    L.data = d; L.err = "";
+  } catch (e) { if (my !== L.seq) return; L.err = errMsg(e); }
   L.loading = false;
   app.redraw();
 }
@@ -83,20 +89,26 @@ export function openStudent(app: App, id: string): void {
   void loadStudent(app, id);
 }
 
+// 늦게 온 앞 학생 응답은 버린다(검수 Es150 — 예전에는 앞 학생 자료·오류가 지금 학생 화면을 덮어 '불러오는 중'에 머물 수 있었음)
 export async function loadStudent(app: App, id: string): Promise<void> {
   D.id = id;
   try {
-    D.data = await api<StudentResp>("admStudent", { student_id: id }); D.err = "";
+    const d = await api<StudentResp>("admStudent", { student_id: id });
+    if (D.id !== id) return;
+    D.data = d; D.err = "";
     const first = D.data.diagnoses[0]?.id ?? 0;
     if (!D.data.diagnoses.some((d) => d.id === D.diag)) { D.diag = first; D.diagData = null; }
     if (D.diag && D.diagData?.id !== D.diag) void loadDiag(app, D.diag);
-  } catch (e) { D.err = errMsg(e); }
+  } catch (e) { if (D.id !== id) return; D.err = errMsg(e); }
   app.redraw();
 }
 
 export async function loadDiag(app: App, id: number): Promise<void> {
   D.diag = id; D.diagErr = "";
-  try { D.diagData = (await api<{ diagnosis: Diag }>("admDiagGet", { diagnosis_id: id })).diagnosis; } catch (e) { D.diagErr = errMsg(e); toast(D.diagErr, "bad"); }
+  try {
+    const g = (await api<{ diagnosis: Diag }>("admDiagGet", { diagnosis_id: id })).diagnosis;
+    if (D.diag === id) D.diagData = g;
+  } catch (e) { if (D.diag !== id) return; D.diagErr = errMsg(e); toast(D.diagErr, "bad"); }
   app.redraw();
 }
 

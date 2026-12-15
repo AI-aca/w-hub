@@ -115,7 +115,8 @@ export default [
     // 최종 제출(원본 🚀): 저장하지 않은 고친 글이 있으면 먼저 저장 → 제출(한 트랜잭션: 저장이 막히면 제출도 안 됨)
     name: "stuEssaySubmit",
     run: async ({ tx, link, body: b }) => {
-      const c = await essayCtx(tx, link.track_id, true, str(b.school, 60)); // 학생이 보고 있는 지원학교(영재학교·과학고 둘 다 지원)의 문항을 검사
+      // 학생이 보고 있는 지원학교(영재학교·과학고 둘 다 지원)의 문항을 검사. 지금 지원학교가 아니면 409(다른 학교를 제출하지 않음)
+      const c = await essayCtx(tx, link.track_id, true, str(b.school, 60), true);
       const items = itemsIn(b.items ?? []);
       let saved = 0;
       if (items.length) {
