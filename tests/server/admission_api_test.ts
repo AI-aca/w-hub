@@ -380,6 +380,12 @@ Deno.test({ name: "진단지 3종(6-4): 보기마다 서버가 고른 값만·�
     eq((await W(T.vw, "admExemplars", { no: 4 })).json.code, "area_closed", "영역 꺼짐 합격자 근거");
   } finally { await sql`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`; }
   eq((await sql`select count(*)::int as n from core.audit_log where action = '생기부 진단 결과표 보기'`)[0].n, 3, "막힌 요청은 열람 기록 없음");
+  // 이름을 바꾸기 전('생기부 진단지 보기')에 쌓인 기록 행은 그대로 두고, 변경 기록에서는 지금 이름 하나로 보이며 같은 종류로 세어짐(항목 117)
+  await sql`insert into core.audit_log (email, workspace_id, area, action, detail) values ('jvw@test.kr', 'weiz', 'admission', '생기부 진단지 보기', '{"mode":"parent"}'::jsonb)`;
+  const lg = (await W(T.owner, "logList", { filter_action: "생기부 진단 결과표 보기" })).json;
+  eq([lg.rows.length, new Set(lg.rows.map((r: J) => r.action)).size, lg.rows[0].action], [4, 1, "생기부 진단 결과표 보기"], "옛 이름 행 + 새 이름 행 = 한 종류 4건");
+  eq([lg.actions.includes("생기부 진단지 보기"), lg.actions.includes("생기부 진단 결과표 보기")], [false, true], "종류 목록에는 새 이름만");
+  eq((await W(T.owner, "logList", { filter_action: "생기부 진단지 보기" })).json.rows.length, 4, "옛 이름으로 걸러도 같은 4건");
 }});
 
 Deno.test({ name: "합격자 근거 창(6-4): 항목 → 분류 → 저장된 사례(날짜 지움·겹침 없이), 연결 없는 항목은 막음", ...opts, fn: async () => {
