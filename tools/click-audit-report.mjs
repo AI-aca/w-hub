@@ -17,8 +17,10 @@ const CAUSES = causePath ? JSON.parse(readFileSync(causePath, "utf8")) : [];
 const menuSrc = readFileSync(new URL("../web/src/shared/core/menu.ts", import.meta.url), "utf8");
 const MENU = Object.fromEntries([...menuSrc.matchAll(/key: "(\w+)", name: "([^"]+)"/g)].map((m) => [m[1], m[2]]));
 const NO_RESPONSE_MS = 200, SLOW_MS = 1000;
-// 쓰는 동작(이름으로 가름 — click_audit.spec.ts 의 WRITE 와 같은 규칙)
-const WRITE = /Save|Create|Add|Delete|Del$|Remove|Paste|Set$|Upload|Put|Gen|Run|Lock|Move|Restore|Undo|Push|Send|Import|Ensure|Hide|Pass|Done|Mark|Cell|Job|Reset|Toggle/i;
+// 쓰기·읽기: 이름으로 짐작하지 않고 tests/server/race_map.json(서버 동작 전부의 '읽기'·'저장' 목록 — spec 과 같은 파일)을 읽는다. 목록에 없으면 '모름'
+const RACE_MAP = JSON.parse(readFileSync(new URL("../tests/server/race_map.json", import.meta.url), "utf8"));
+const READS = new Set(RACE_MAP.읽기), WRITES = new Set(Object.keys(RACE_MAP.저장));
+const kindOf = (a) => READS.has(a) ? "읽기" : WRITES.has(a) ? "저장" : "모름";
 // 화면이 몇 초마다 스스로 부르는 확인(누른 것과 상관없는 배경 요청). 코드에서 찾은 것: scores/state.ts mockRev · scores/naesin/state.ts naesinRev ·
 // scores/naesin/state.ts naesinPing ·
 // admission essaystate admEssayAiJob · iqstate admIqAiJob · report admJobGet. 실패 시험에서 이것만 실패한 경우는 따로 센다.
@@ -63,8 +65,8 @@ for (const c of clicks) {
     else if (!s.retry) add("다시 시도 없음", c, `${c.fail}: '${(s.errText || "").slice(0, 40)}' — [다시 시도] 없음`);
   }
   // 4. 두 번 눌림: 응답 전에 한 번 더 눌렀을 때 같은 요청이 두 번
-  // 쓰기(저장·옮기기 등)가 두 번 = 흠. 읽기만 두 번 = 따로(헛된 요청)
-  const wDup = (c.dup ?? []).filter((d) => WRITE.test(d.split("×")[0])), rDup = (c.dup ?? []).filter((d) => !WRITE.test(d.split("×")[0]));
+  // 저장(race_map '저장')·모르는 동작이 두 번 = 흠. race_map '읽기'만 두 번 = 따로(헛된 요청)
+  const wDup = (c.dup ?? []).filter((d) => kindOf(d.split("×")[0]) !== "읽기"), rDup = (c.dup ?? []).filter((d) => kindOf(d.split("×")[0]) === "읽기");
   if (c.dbl && wDup.length) add("두 번 눌림", c, wDup.join(", "));
   if (c.dbl && rDup.length) add("두 번 누르면 읽기 두 번", c, rDup.join(", "));
   // 같은 요청 되풀이(한 번 눌렀는데)
@@ -73,12 +75,24 @@ for (const c of clicks) {
   if (!c.fail && c.logs?.length) for (const l of c.logs) add("콘솔 오류", c, l.slice(0, 120));
   // 늦은 응답 중 끝나지 않음
   // 늦춘 만큼보다 15초 넘게 더 걸림: 대개 요청이 앞 응답을 기다려 차례로 나가는 경우(늦춤 × 요청 수)
-  if (!c.fail && c.settle === -1 && own.length === reqs.length) add("끝나지 않음", c, `${c.delay ? `${c.delay / 1000}초 늦춤에서 ` : ""}늦춤+15초 안에 다 뜨지 않음(그동안 요청 ${own.length}개: ${[...new Set(own.map((q) => q.a))].join(", ")})`);
+  // 자기 요청(주기 확인 뺌)만으로 판정: 자기 요청이 끝나지 않았거나 불러오는 표시가 남아 있을 때. 자기 요청은 다 끝났는데 조용해지지 않은 것은 주기 확인 탓이라 세지 않음
+  const ownOpen = own.filter((q) => (q.ms ?? -1) < 0 && !q.f);
+  if (!c.fail && c.settle === -1 && own.length && (ownOpen.length || c.after?.loading)) add("끝나지 않음", c, `${c.delay ? `${c.delay / 1000}초 늦춤에서 ` : ""}늦춤+15초 안에 다 뜨지 않음(그동안 요청 ${own.length}개: ${[...new Set(own.map((q) => q.a))].join(", ")})`);
 }
-for (const s of R.save ?? []) if (s.dup?.length) {
+const saveN = { all: 0, judged: 0, none: 0, dialog: 0 };
+for (const s of R.save ?? []) {
   const c = { ws: s.ws, from: s.key, kind: "저장 단추", label: s.label, ds: s.ds, role: s.role, fromTitle: "" };
-  add("두 번 눌림", c, s.dup.join(", "));
+  const dlg = !!s.dialog || (s.nativeDialog ?? 0) > 0;
+  saveN.all++; if (dlg) saveN.dialog++;
+  // 요청이 하나도 나가지 않았으면 두 번 눌림을 잴 수 없었던 것 — 통과로 세지 않고 '판단 못 함'
+  if (!(s.actions ?? []).length) { saveN.none++; add("판단 못 함", c, `저장 두 번: 요청 없음${dlg ? "(확인 창이 먼저 뜸)" : "(빈 칸·막힘 등)"}`); continue; }
+  saveN.judged++;
+  const wd = (s.dup ?? []).filter((d) => kindOf(d.split("×")[0]) !== "읽기"), rd = (s.dup ?? []).filter((d) => kindOf(d.split("×")[0]) === "읽기");
+  if (wd.length) add("두 번 눌림", c, wd.join(", "));
+  if (rd.length) add("두 번 누르면 읽기 두 번", c, rd.join(", "));
 }
+// 목록(race_map.json)에 없는 서버 동작: 쓰기인지 알 수 없어 점검이 실패로 끝난다
+const unknown = [...new Set([...(R.unknownActions ?? []), ...clicks.flatMap((c) => (c.reqs ?? []).map((q) => q.a)).filter((a) => a && a !== "?" && kindOf(a) === "모름")])];
 // 5. 느린 서버 동작(서버 다시 부르기, 가운데 값 > 1초)
 const slow = (R.server ?? []).filter((s) => s.med > SLOW_MS).sort((a, b) => b.med - a.med);
 for (const r of R.race ?? []) if (!r.ok && !r.skip) {
@@ -96,11 +110,16 @@ const all = [...D.values()];
 const n = (t) => all.filter((d) => d.type === t).length;
 const MAIN = ["무반응", "불러오는 표시 없음", "실패 때 안내 없음", "두 번 눌림", "콘솔 오류"];
 const total = MAIN.reduce((a, t) => a + n(t), 0) + slow.length;
+const OTHER = ["다시 시도 없음", "배경 확인 실패 안내 없음", "두 번 누르면 읽기 두 번", "같은 요청 되풀이", "늦은 응답이 덮음", "새로 고침 다름", "뒤로 가기 다름", "끝나지 않음"];
+const other = OTHER.reduce((a, t) => a + n(t), 0);
+const sk = R.skipped ?? {};
 const L = [];
-L.push(`화면 ${screens.length}개, 누른 곳 ${targets.size}개(누른 횟수 ${clicks.length}), 흠 ${total}개(무반응 ${n("무반응")} · 불러오는 표시 없음 ${n("불러오는 표시 없음")} · 실패 때 안내 없음 ${n("실패 때 안내 없음")} · 두 번 눌림 ${n("두 번 눌림")} · 느린 서버 동작 ${slow.length} · 콘솔 오류 ${n("콘솔 오류")})`);
+L.push(`화면 ${screens.length}개, 누른 곳 ${targets.size}개(누른 횟수 ${clicks.length}), 흠 ${total}개(무반응 ${n("무반응")} · 불러오는 표시 없음 ${n("불러오는 표시 없음")} · 실패 때 안내 없음 ${n("실패 때 안내 없음")} · 두 번 눌림 ${n("두 번 눌림")} · 느린 서버 동작 ${slow.length} · 콘솔 오류 ${n("콘솔 오류")}), 그 밖 ${other}개, 판단 못 함 ${n("판단 못 함")}개${unknown.length ? `, 목록에 없는 서버 동작 ${unknown.length}개(점검 실패)` : ""}`);
 L.push("");
 L.push(`# 누름 점검 결과(항목 117)`);
 L.push("");
+L.push(`- 범위: 위 띠 메뉴 · 왼쪽 목록 · 화면 안 탭(8개까지) · 목록 첫 줄 · 첫 줄 단추(6개까지, 지우기·보내기 같은 단추 뺌) · 옆 건 명단 한 줄. 사이트의 모든 단추가 아니다 — 건너뛴 수는 '닿지 못한 것'.`);
+L.push(`- 쓰기·읽기 가름: tests/server/race_map.json(읽기 ${READS.size} · 저장 ${WRITES.size}). 저장 두 번 시험 ${saveN.all}곳 — 판단함 ${saveN.judged} · 요청 없음(판단 못 함) ${saveN.none} · 확인 창이 뜸 ${saveN.dialog}`);
 L.push(`- 기준 커밋: \`${R.head || "?"}\` · 시작 ${R.started} · 자료 ${(R.sets ?? []).join(" / ")} · 깊이 재기 자료 ${R.deep} (관리 역할)`);
 L.push(`- 그 밖에 본 것: 다시 시도 없음 ${n("다시 시도 없음")} · 배경 확인 실패 안내 없음 ${n("배경 확인 실패 안내 없음")} · 두 번 누르면 읽기 두 번 ${n("두 번 누르면 읽기 두 번")} · 같은 요청 되풀이 ${n("같은 요청 되풀이")} · 늦은 응답이 덮음 ${n("늦은 응답이 덮음")}(시험 ${(R.race ?? []).length}) · 새로 고침 다름 ${n("새로 고침 다름")}(시험 ${(R.reload ?? []).length}) · 뒤로 가기 다름 ${n("뒤로 가기 다름")}(시험 ${(R.back ?? []).length}) · 끝나지 않음 ${n("끝나지 않음")}`);
 L.push(`- 한 번 누른 것(늦춤 없음) 기준 첫 변화: 가운데 ${median(base.map((c) => c.first).filter((x) => x !== null))}ms · 가장 늦은 것 ${Math.max(0, ...base.map((c) => c.first ?? 0))}ms · 다 뜰 때까지 가운데 ${median(base.map((c) => c.settle).filter((x) => x >= 0))}ms`);
@@ -109,7 +128,7 @@ L.push("## 흠 표");
 L.push("");
 L.push("| 메뉴 › 화면 › 누른 것 | 흠 종류 | 잰 값 | 파일:줄 | 고침 자리 | 자료/역할 |");
 L.push("|---|---|---|---|---|---|");
-const ORDER = [...MAIN, "다시 시도 없음", "배경 확인 실패 안내 없음", "두 번 누르면 읽기 두 번", "같은 요청 되풀이", "늦은 응답이 덮음", "새로 고침 다름", "뒤로 가기 다름", "끝나지 않음"];
+const ORDER = [...MAIN, "판단 못 함", "다시 시도 없음", "배경 확인 실패 안내 없음", "두 번 누르면 읽기 두 번", "같은 요청 되풀이", "늦은 응답이 덮음", "새로 고침 다름", "뒤로 가기 다름", "끝나지 않음"];
 for (const d of all.sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type) || a.at.localeCompare(b.at, "ko"))) {
   const vals = [...new Set(d.vals)];
   L.push(`| ${esc(d.at)} | ${d.type} | ${esc(vals.slice(0, 3).join(" / "))}${vals.length > 3 ? ` 외 ${vals.length - 3}` : ""}${d.shots.size ? ` (사진 ${[...d.shots][0]}.png)` : ""} | ${esc(d.where)} | ${esc(d.fix)}${d.note ? ` — ${esc(d.note)}` : ""} | ${[...d.who].join(", ")} |`);
@@ -131,10 +150,14 @@ else {
 L.push("");
 L.push("## 닿지 못한 것");
 L.push("");
+if (unknown.length) L.push(`- **목록(tests/server/race_map.json)에 없는 서버 동작 ${unknown.length}개: ${unknown.join(", ")}** — 쓰기인지 알 수 없어 다시 부르지 않았고 두 번 눌림은 흠으로 셌다. 목록을 고친 뒤 다시 돌린다(이 표는 실패).`);
+if (sk.screens !== undefined) L.push(`- 건너뜀(범위 밖, 화면 ${sk.screens}개에서 센 것): 지우기·보내기 같은 첫 줄 단추 ${sk.deny}개${(sk.denyLabels ?? []).length ? `(${sk.denyLabels.slice(0, 12).join(" · ")}${sk.denyLabels.length > 12 ? " 등" : ""})` : ""} · 첫 줄 단추 6개 넘는 것 ${sk.overBtn}개 · 첫 줄 밖의 줄 ${sk.rows}개 · 탭 8개 넘는 것 ${sk.overTab}개`);
+else L.push("- 건너뛴 수는 이 결과 파일에 없다(도구 고치기 전 결과).");
 for (const u of R.unreachable ?? []) L.push(`- ${u.ds}/${u.ws}/${u.role}: ${u.what} — ${u.why}`);
 for (const x of new Set(R.notes ?? [])) L.push(`- ${x}`);
 writeFileSync(outPath, L.join("\n") + "\n");
 console.log(L[0]);
+if (unknown.length) { console.error(`목록(tests/server/race_map.json)에 없는 서버 동작: ${unknown.join(", ")} — 점검 실패`); process.exitCode = 3; }
 
 function median(a) { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; }
 function esc(s) { return String(s ?? "").replace(/\|/g, "\\|").replace(/\n/g, " "); }

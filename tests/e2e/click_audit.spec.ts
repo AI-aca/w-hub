@@ -1,4 +1,7 @@
-// 사이트 전체 '누르면 반응하는가' 점검 도구(항목 117). 평소 전체 시험에서는 건너뛴다 — CLICK_AUDIT=1 일 때만(npm run audit:click).
+// 메뉴에서 닿는 화면의 '누르면 반응하는가' 점검 도구(항목 117). 평소 전체 시험에서는 건너뛴다 — CLICK_AUDIT=1 일 때만(npm run audit:click).
+// 범위는 아래 '무엇을 누르나'뿐이다(사이트의 모든 단추가 아님). 건너뛴 것(DENY 단추·첫 줄 밖의 줄·탭 8개·첫 줄 단추 6개 넘는 것)은 수를 세어 R.skipped 에 남긴다.
+// 쓰기·읽기는 이름으로 짐작하지 않고 tests/server/race_map.json(서버 동작 전부의 '읽기'·'저장' 목록, arch-check write-race 가 빠짐없음을 지킨다)을 읽는다.
+//   목록에 없는 동작을 보면 R.unknownActions 에 적고(보고서가 실패로 끝남) 다시 부르지 않는다.
 // 화면 코드는 고치지 않고 재기만 한다. 결과: CLICK_AUDIT_OUT(기본 test-results/click-audit) 아래 results.json · shots/ — 표는 tools/click-audit-report.mjs 가 만든다.
 //
 // 무엇을 누르나(손으로 목록을 적지 않는다):
@@ -19,6 +22,8 @@ import { API } from "./urls";
 import { call, type J, OWNER, ROLES, seedBase, seedMany, seedNormal, token } from "./click_audit_seed";
 
 test.skip(!process.env.CLICK_AUDIT, "CLICK_AUDIT=1 일 때만(npm run audit:click)");
+// 시험 DB 포트: tools/click-audit.sh 가 '이 자리의 DB' 임을 확인한 뒤에만 준다(없으면 멈춤 — 기본 포트로 남의 DB 를 지우지 않게)
+const DB_PORT = Number(process.env.CLICK_AUDIT_DB_OK ?? 0);
 test.describe.configure({ mode: "serial" });
 
 const OUT = process.env.CLICK_AUDIT_OUT ?? `${import.meta.dirname}/../../test-results/click-audit`;
@@ -33,12 +38,24 @@ const MAX_MENUS = Number(process.env.CLICK_AUDIT_MAX_MENUS ?? 99);
 const NO_RESPONSE_MS = 200;
 const DENY = /수강 중|그만둠|등록|저장|추가|삭제|지우|빼기|없애|보관|끝냄|끝내|되돌|되살|로그아웃|내보내|내려받|PDF|ZIP|인쇄|이미지|올리|가져오|AI|생성|만들기|보내|복사|연결 끊|잠금|풀기|링크 새로|초기화|전체 선택|붙여넣/;
 const SAVE = /^(저장|추가|등록|반영|확인|저장하기)$/;
+// 서버 동작의 읽기·저장(한 곳: tests/server/race_map.json). 목록에 없는 것은 '모름'
+const RACE_MAP = JSON.parse(readFileSync(`${import.meta.dirname}/../server/race_map.json`, "utf8")) as { 읽기: string[]; 저장: Record<string, string> };
+const READS = new Set(RACE_MAP.읽기), WRITES = new Set(Object.keys(RACE_MAP.저장));
+const kindOf = (a: string): "읽기" | "저장" | "모름" => READS.has(a) ? "읽기" : WRITES.has(a) ? "저장" : "모름";
+/** 건너뛴 것(범위 밖) 세기: 화면마다 한 번 */
+const SKIP = new Map<string, { deny: number; denyLabels: string[]; overBtn: number; rows: number; overTab: number }>();
 
 const RUN = Date.now().toString(36);
-const R: J = { started: new Date().toISOString(), head: process.env.CLICK_AUDIT_HEAD ?? "", sets: SETS, deep: DEEP, clicks: [], screens: {}, unreachable: [], reload: [], back: [], race: [], save: [], server: [], notes: [] };
+const R: J = { started: new Date().toISOString(), head: process.env.CLICK_AUDIT_HEAD ?? "", sets: SETS, deep: DEEP, clicks: [], screens: {}, unreachable: [], reload: [], back: [], race: [], save: [], server: [], notes: [], unknownActions: [], skipped: {} };
 /** 진행 기록(어디서 멈췄는지 보려고): 누르기 하나마다 한 줄 */
 const progress = (s: string) => appendFileSync(`${OUT}/progress.log`, `${new Date().toISOString().slice(11, 19)} ${s}\n`);
-const save = () => writeFileSync(`${OUT}/results.json`, JSON.stringify(R, null, 1));
+const save = () => {
+  const t = { deny: 0, denyLabels: [] as string[], overBtn: 0, rows: 0, overTab: 0, screens: SKIP.size };
+  for (const v of SKIP.values()) { t.deny += v.deny; t.overBtn += v.overBtn; t.rows += v.rows; t.overTab += v.overTab; for (const l of v.denyLabels) if (!t.denyLabels.includes(l)) t.denyLabels.push(l); }
+  R.skipped = t;
+  R.unknownActions = [...new Set([...BODIES.values()].map((b) => b.action).filter((a) => kindOf(a) === "모름"))];
+  writeFileSync(`${OUT}/results.json`, JSON.stringify(R, null, 1));
+};
 
 // ---------- 화면 안 기록기(누른 순간부터의 시계) ----------
 const RECORDER = () => {
@@ -50,14 +67,24 @@ const RECORDER = () => {
   const state = () => {
     const m = main(), t = (m?.textContent ?? "").replace(/\s+/g, " ").trim();
     const loading = [...document.querySelectorAll(".loading,[aria-busy=true],[role=progressbar],.spin,.spinner")].some(vis) || /불러오는 중|불러오고 있|읽는 중|잠시만/.test(t);
-    const alerts = [...document.querySelectorAll("[role=alert],.toast.bad,.err")].filter((e) => vis(e) && (e.textContent ?? "").trim());
-    const error = alerts.length > 0 || /못했습니다|실패했|응답하지 않|연결하지 못|오류가/.test(t);
+    // 누르기 전부터 떠 있던 경고(늘 있는 경고 줄 등)는 세지 않는다 — 누른 뒤 새로 생긴 것만
+    const old: Set<Element> = w.__ca?.oldAlerts ?? new Set();
+    const alerts = [...document.querySelectorAll("[role=alert],.toast.bad,.err")].filter((e) => !old.has(e) && vis(e) && (e.textContent ?? "").trim());
+    const errSent = (t.match(/[^.!?]{0,40}(못했습니다|실패했|응답하지 않|연결하지 못|오류가)/g) ?? []).filter((x) => !(w.__ca?.oldErrText ?? "").includes(x));
+    const error = alerts.length > 0 || errSent.length > 0;
     const retry = [...document.querySelectorAll("button,a")].some((b) => vis(b) && /다시 (시도|불러|읽)|새로 고침/.test(b.textContent ?? ""));
     const noneMsg = /자료가 없습니다|없습니다\.|아직 없|0명/.test(t);
     const h1 = (document.querySelector("main h1")?.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
     return { hash: location.hash, h1, txt: t.slice(0, 3000), loading, error, retry, blank: t.length < 15, noneMsg, sig: hash(t), errText: alerts.map((a) => (a.textContent ?? "").trim()).join(" / ").slice(0, 120) };
   };
-  w.__ca = { armed: false, t0: 0, first: null, firstKind: "", content: null, samples: [], timer: 0, state };
+  w.__ca = { armed: false, t0: 0, first: null, firstKind: "", content: null, samples: [], timer: 0, state, el: null, oldAlerts: new Set(), oldErrText: "" };
+  /** 누르기 직전에: 지금 떠 있는 경고·오류 글을 적어 둔다(그 뒤 새로 생긴 것만 센다) */
+  w.__ca.arm = () => {
+    const c = w.__ca;
+    c.oldAlerts = new Set(document.querySelectorAll("[role=alert],.toast.bad,.err"));
+    c.oldErrText = (main()?.textContent ?? "").replace(/\s+/g, " ").trim();
+    c.armed = true;
+  };
   const mark = (kind: string, inMain: boolean) => {
     const c = w.__ca;
     if (!c.t0) return;
@@ -65,9 +92,10 @@ const RECORDER = () => {
     if (c.first === null) { c.first = t; c.firstKind = kind; }
     if (inMain && c.content === null) c.content = t;
   };
-  document.addEventListener("pointerdown", () => {
+  document.addEventListener("pointerdown", (ev) => {
     const c = w.__ca;
     if (!c.armed) return;
+    c.el = ev.target instanceof Element ? (ev.target.closest("button,a,[role=tab],[role=button],summary,select,input,tr") ?? ev.target) : null;
     c.armed = false; c.t0 = performance.now(); c.first = null; c.firstKind = ""; c.content = null; c.samples = [];
     clearInterval(c.timer);
     const until = c.sampleFor ?? 3000;
@@ -85,6 +113,10 @@ const RECORDER = () => {
     for (const x of ms) {
       const el = (x.target.nodeType === 1 ? x.target : x.target.parentElement) as Element | null;
       if (!el) continue;
+      // 반응으로 세는 것: 누른 요소 · main · aside · dialog (주소는 hashchange). 토스트·head·위 띠의 다른 곳 변화는 누른 것과 상관없을 수 있어 뺀다
+      if (el.closest("#toasts") || document.head.contains(el)) continue;
+      const pressed = !!c.el && (c.el === el || c.el.contains(el));
+      if (!pressed && !el.closest("main, aside, dialog")) continue;
       const inMain = !!(m && m.contains(el) && !el.closest(".head"));
       mark(el.closest("aside") ? "왼쪽" : el.closest("header") ? "위 띠" : el.closest("dialog") ? "창" : "본문", inMain);
       if (inMain) break;
@@ -195,7 +227,7 @@ async function measure(c: Ctx, spec: Spec, kind: string, mode: Mode = {}): Promi
   const delay = mode.delay ?? 0;
   progress(`${c.ds}/${c.ws}/${c.role} ${keyOf(fromHash)} ${kind} [${label}] ${delay ? `늦춤 ${delay}` : ""}${mode.fail ?? ""}${mode.dbl ? " 두 번" : ""}`);
   const sampleFor = mode.fail ? 2500 : delay ? delay + 2500 : 2500;
-  const before = await page.evaluate((sf) => { const w = window as unknown as { __ca: J }; w.__ca.armed = true; w.__ca.sampleFor = sf; return w.__ca.state(); }, sampleFor);
+  const before = await page.evaluate((sf) => { const w = window as unknown as { __ca: J }; w.__ca.arm(); w.__ca.sampleFor = sf; return w.__ca.state(); }, sampleFor);
   const n0 = tr.reqs.length, l0 = tr.logs.length;
   setCtl(page, { delay, fail: mode.fail ?? "" });
   const x = box.x + Math.min(box.width / 2, 30), y = box.y + box.height / 2;
@@ -215,6 +247,7 @@ async function measure(c: Ctx, spec: Spec, kind: string, mode: Mode = {}): Promi
   const seen = new Map<string, number>();
   for (const q of reqs) seen.set(q.action + q.body, (seen.get(q.action + q.body) ?? 0) + 1);
   const dup = [...seen.entries()].filter(([, n]) => n > 1).map(([k, n]) => `${k.slice(0, k.indexOf("{") < 0 ? k.length : k.indexOf("{"))}×${n}`);
+  const dupKind = dup.map((d) => kindOf(d.split("×")[0]));
   // 기다리는 동안(250ms ~ 늦춘 시간 - 100ms) 화면 모양
   const win = (ca.samples as J[]).filter((s) => s.t >= 250 && s.t <= (delay ? delay - 100 : 0));
   const pend = delay ? {
@@ -225,7 +258,7 @@ async function measure(c: Ctx, spec: Spec, kind: string, mode: Mode = {}): Promi
     ds: c.ds, ws: c.ws, role: c.role, kind, label, from: keyOf(fromHash), to: keyOf(ca.after.hash), fromTitle: hide(before.h1 ?? ""), toTitle: hide(ca.after.h1 ?? ""), urlChanged: ca.after.hash !== fromHash,
     first: ca.first, firstKind: ca.firstKind, content: ca.content, settle: doneMs,
     delay, fail: mode.fail ?? "", dbl: !!mode.dbl, wasOn,
-    reqs: reqs.map((q) => ({ a: q.action, ms: q.ms ?? -1, b: q.bytes ?? -1, s: q.status ?? 0, f: q.failed ?? "" })), dup,
+    reqs: reqs.map((q) => ({ a: q.action, k: kindOf(q.action), ms: q.ms ?? -1, b: q.bytes ?? -1, s: q.status ?? 0, f: q.failed ?? "" })), dup, dupKind,
     logs: tr.logs.slice(l0).map(hide), pend,
     seen: { error: (ca.samples as J[]).some((s) => s.error), retry: (ca.samples as J[]).some((s) => s.retry), loading: (ca.samples as J[]).some((s) => s.loading), errText: hide(((ca.samples as J[]).find((s) => s.errText) ?? { errText: "" }).errText) },
     after: { loading: ca.after.loading, error: ca.after.error, retry: ca.after.retry, blank: ca.after.blank, same: ca.after.sig === before.sig, errText: hide(ca.after.errText) },
@@ -275,6 +308,8 @@ async function visit(c: Ctx, trigs: Trig[], explored: Set<string>, depth: number
   }
   // 탭
   const tabs = await page.locator("main [role=tab]").evaluateAll((els) => els.map((e) => e.getAttribute("aria-selected") === "true" || e.classList.contains("on")));
+  const sk = { deny: 0, denyLabels: [] as string[], overBtn: 0, rows: 0, overTab: Math.max(0, tabs.length - 8) };
+  SKIP.set(`${c.ds}|${c.ws}|${c.role}|${key}`, sk);
   for (let i = 0; i < Math.min(tabs.length, 8); i++) {
     if (tabs[i]) continue;
     const r = await measure(c, { by: "tab", idx: i }, "탭");
@@ -302,10 +337,15 @@ async function visit(c: Ctx, trigs: Trig[], explored: Set<string>, depth: number
       } else await goHash(c, h);
       break;
     }
-    const btns = await page.locator("main tbody tr").first().locator("a.btn, button").evaluateAll((els, deny) => els.map((e) => {
+    sk.rows = Math.max(0, (await page.locator("main tbody tr").count()) - 1);
+    const all = await page.locator("main tbody tr").first().locator("a.btn, button").evaluateAll((els, deny) => els.map((e) => {
       const t = (e.textContent ?? "").trim();
-      return (e as HTMLElement).offsetParent !== null && !(e as HTMLButtonElement).disabled && t.length > 0 && !new RegExp(deny).test(t + (e.getAttribute("aria-label") ?? "") + (e.getAttribute("title") ?? ""));
-    }), DENY.source).catch(() => [] as boolean[]);
+      const usable = (e as HTMLElement).offsetParent !== null && !(e as HTMLButtonElement).disabled && t.length > 0;
+      return { usable, denied: usable && new RegExp(deny).test(t + (e.getAttribute("aria-label") ?? "") + (e.getAttribute("title") ?? "")), t: t.slice(0, 20) };
+    }), DENY.source).catch(() => [] as { usable: boolean; denied: boolean; t: string }[]);
+    const btns = all.map((b) => b.usable && !b.denied);
+    for (const b of all) if (b.denied) { sk.deny++; if (!sk.denyLabels.includes(b.t)) sk.denyLabels.push(b.t); }
+    sk.overBtn = btns.slice(6).filter(Boolean).length;
     for (let i = 0; i < Math.min(btns.length, 6); i++) {
       if (!btns[i]) continue;
       const r = await measure(c, { by: "rowbtn", idx: i }, "첫 줄 단추");
@@ -431,7 +471,7 @@ async function saveProbe(c: Ctx, key: string) {
     const label = ((await b.textContent()) ?? "").trim();
     progress(`${c.ds}/${c.ws}/${c.role} ${key} 저장 두 번 [${label}]`);
     const box = await b.boundingBox(); if (!box) continue;
-    const n0 = tr.reqs.length;
+    const n0 = tr.reqs.length, nd0 = NATIVE_DLG.n;
     setCtl(page, { delay: 3000 });
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await page.waitForTimeout(150);
@@ -443,7 +483,8 @@ async function saveProbe(c: Ctx, key: string) {
     for (const q of reqs) seen.set(q.action + q.body, (seen.get(q.action + q.body) ?? 0) + 1);
     const dup = [...seen.entries()].filter(([, k]) => k > 1).map(([k, v]) => `${k.slice(0, Math.max(0, k.indexOf("{")) || k.length)}×${v}`);
     const dlg = await page.locator("dialog[open]").count();
-    R.save.push({ ds: c.ds, ws: c.ws, role: c.role, key, label, actions: reqs.map((q) => q.action), dup, dialog: dlg > 0 });
+    // 요청이 하나도 없으면(빈 칸이라 막힘·확인 창이 먼저 뜸 등) 두 번 눌림을 판단하지 못한 것 — 보고서가 '판단 못 함'으로 적는다
+    R.save.push({ ds: c.ds, ws: c.ws, role: c.role, key, label, actions: reqs.map((q) => q.action), dup, dupKind: dup.map((d) => kindOf(d.split("×")[0])), dialog: dlg > 0, nativeDialog: NATIVE_DLG.n - nd0, judged: reqs.length > 0 });
     await closeDialogs(page);
     await goHash(c, home);
     break; // 화면마다 하나
@@ -462,6 +503,7 @@ async function crawl(browser: Browser, ds: string, me: J, ws: string, role: { ke
   // 떠날 때 묻는 창(beforeunload)은 받아 준다(새로 고침 시험) — 그 밖의 확인 창은 취소(지우기 등이 실제로 되지 않게)
   page.on("dialog", (d) => {
     if (d.type() === "beforeunload") { R.notes.push(`${ds}/${WSL[ws]}/${role.key}: ${keyOf(new URL(page.url()).hash)} 새로 고침 때 '떠나시겠습니까' 창이 뜸 — 받음`); void d.accept().catch(() => {}); return; }
+    NATIVE_DLG.n++;
     R.notes.push(`${ds}/${WSL[ws]}/${role.key}: 확인 창 '${hide(d.message()).slice(0, 60)}' — 취소함`); void d.dismiss().catch(() => {});
   });
   page.on("download", (d) => { void d.cancel().catch(() => {}); });
@@ -539,15 +581,15 @@ async function meOf(email: string): Promise<J> {
   return ME_CACHE[email] = await call(RQ, tk, "me");
 }
 
-/** 서버 쪽: 이 자료에서 화면이 부른 읽기 동작을 하나씩 다시(관리 역할, 3번) → 걸린 시간 · 그 사이의 느린 질의(시험 DB 기록) */
-const WRITE = /Save|Create|Add|Delete|Del$|Remove|Paste|Set$|Upload|Put|Gen|Run|Lock|Move|Restore|Undo|Push|Send|Import|Ensure|Hide|Pass|Done|Mark|Cell|Link$|Job|Reset|Toggle|Ping|presence|login|logout/i;
+/** 서버 쪽: 이 자료에서 화면이 부른 읽기 동작(race_map.json '읽기')만 하나씩 다시(관리 역할, 3번) → 걸린 시간 · 그 사이의 느린 질의(시험 DB 기록). 저장·모름은 부르지 않는다 */
+const NATIVE_DLG = { n: 0 };
 async function serverPhase(rq: APIRequestContext, ds: string) {
   // 요청 글(body)은 R 에 남기지 않았으므로 크롤 중 모은 원본에서 다시 쓴다
   const tk = await token(rq, ROLES[0].email, ROLES[0].name);
-  const pg = postgres({ host: "localhost", port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: "postgres", max: 1, onnotice: () => {} });
+  const pg = postgres({ host: "localhost", port: DB_PORT, user: "postgres", database: "postgres", max: 1, onnotice: () => {} });
   let i = 0;
   for (const [, x] of BODIES) {
-    if (x.ds !== ds || WRITE.test(x.action)) continue;
+    if (x.ds !== ds || kindOf(x.action) !== "읽기") continue;
     i++;
     await pg.unsafe(`select pg_sleep(0.21), 'camark:${RUN}:${i}'`);
     const ms: number[] = [];
@@ -586,6 +628,8 @@ const BODIES = new Map<string, { ds: string; action: string; body: string; ws: s
 for (const ds of SETS) {
   test(`누름 점검: 자료 ${ds}`, async ({ browser, request }) => {
     test.setTimeout(6 * 3600_000);
+    expect(DB_PORT, "CLICK_AUDIT_DB_OK 가 없습니다 — tools/click-audit.sh(npm run audit:click)로 돌리세요(자리·DB 확인을 거쳐야 함)").toBeGreaterThan(0);
+    expect(process.env.PGPORT, "PGPORT 가 확인된 DB 포트와 다릅니다").toBe(String(DB_PORT));
     mkdirSync(`${OUT}/shots`, { recursive: true });
     RQ = request; ME_CACHE = {};
     resetDb();
