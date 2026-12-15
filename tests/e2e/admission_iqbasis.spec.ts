@@ -156,7 +156,7 @@ test("목록 [예상질문] 칸: 기준마다 한 줄 → [답변 확인]이 그
   await expect(row(page, "가상기준영재").locator("td").nth(6)).toContainText("미생성");
   await shot(page, "04_목록_두묶음");
   await cell.getByRole("link", { name: "답변 확인" }).first().click();
-  await expect(page).toHaveURL(new RegExp(`/interview/[^/]+/${S.tD}$`));
+  await expect(page).toHaveURL(new RegExp(`/interview/${S.D}/${S.tD}$`));
   await expect(basisTabs(page).getByRole("tab", { selected: true })).toContainText("영재학교용");
 });
 
