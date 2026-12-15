@@ -1,0 +1,109 @@
+// 관리 › 관리 설정(왼쪽 아래 칸): 지금은 '로고' 묶음 하나(docs/화면_기준.md 4-9).
+//   작업공간마다 자리 셋 — top(위 띠, 작게 · 옆에 W-HUB 글자) · doc(밝은 바탕 큰 로고: 로그인·출력물 머리·사용 안내) · icon(브라우저 탭).
+//   자리마다 그 자리 바탕에서 미리 보기 + [올리기] · [삭제]. 이 메뉴는 원장 계정만 보이고, 서버(brandSave·brandClear)도 원장만 받는다.
+//   받는 파일: PNG·WebP 만(SVG·JPEG 등은 거절). 보내기 전에 이 브라우저에서 긴 변을 줄인다(top 400 · doc 1200 · icon 192) —
+//   서버가 머리 바이트·크기(400KB)를 다시 본다. 로고 파일은 저장소에 두지 않는다(DB 에만).
+import { html, nothing, type TemplateResult } from "lit-html";
+import { api } from "../../shared/core/api";
+import { loadBrand, logo, type Slot } from "../../shared/core/brand";
+import { filePick } from "../../shared/ui/file_pick";
+import { ask, errMsg, toast } from "../../shared/ui/ui";
+import type { App } from "../../shell/app";
+import { head } from "../../shell/layout";
+
+const MAX_BYTES = 400 * 1024;
+export const SLOT_INFO: Record<Slot, { label: string; where: string; edge: number }> = {
+  top: { label: "위 띠", where: "화면 맨 위 띠 왼쪽(작게, 옆에 W-HUB 글자)", edge: 400 },
+  doc: { label: "큰 로고", where: "밝은 바탕: 로그인 화면 · 출력물 머리 · 사용 안내 창 머리", edge: 1200 },
+  icon: { label: "탭 그림", where: "브라우저 탭의 작은 그림(정사각형이 좋습니다)", edge: 192 },
+};
+const SLOTS: Slot[] = ["top", "doc", "icon"];
+const busy = new Set<string>();
+
+/** 파일 머리 바이트로 종류 확인(이름·브라우저가 준 종류만 믿지 않음). PNG·WebP 가 아니면 null */
+async function kindOf(f: File): Promise<"image/png" | "image/webp" | null> {
+  const b = new Uint8Array(await f.slice(0, 16).arrayBuffer());
+  const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((x, i) => b[i] === x);
+  if (png) return "image/png";
+  const t = (i: number, n: number) => String.fromCharCode(...b.slice(i, i + n));
+  return t(0, 4) === "RIFF" && t(8, 4) === "WEBP" ? "image/webp" : null;
+}
+const toB64 = (blob: Blob): Promise<string> => new Promise((ok, bad) => {
+  const r = new FileReader();
+  r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, ""));
+  r.onerror = () => bad(r.error);
+  r.readAsDataURL(blob);
+});
+
+/** 긴 변을 자리 크기로 줄여(크면) 같은 종류로 다시 만든다. 줄일 필요가 없고 원본이 더 작으면 원본 그대로 */
+export async function shrink(f: File, edge: number): Promise<{ b64: string; bytes: number; w: number; h: number }> {
+  const kind = await kindOf(f);
+  if (!kind) throw new Error("로고는 PNG·WebP 그림만 올릴 수 있습니다(SVG·JPEG 등은 받지 않음).");
+  const bmp = await createImageBitmap(f).catch(() => null);
+  if (!bmp) throw new Error("그림을 읽지 못했습니다. 다른 파일로 올려 주세요.");
+  const k = Math.min(1, edge / Math.max(bmp.width, bmp.height));
+  const w = Math.max(1, Math.round(bmp.width * k)), h = Math.max(1, Math.round(bmp.height * k));
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  c.getContext("2d")!.drawImage(bmp, 0, 0, w, h);
+  bmp.close();
+  const made = await new Promise<Blob | null>((ok) => c.toBlob(ok, kind, 0.92));
+  const out = k === 1 && (!made || f.size <= made.size) ? f : made;
+  if (!out) throw new Error("그림을 줄이지 못했습니다. 다른 파일로 올려 주세요.");
+  if (out.size > MAX_BYTES) throw new Error(`줄인 뒤에도 ${Math.ceil(out.size / 1024)}KB 입니다. ${MAX_BYTES / 1024}KB 까지 올릴 수 있습니다.`);
+  return { b64: await toB64(out), bytes: out.size, w, h };
+}
+
+async function upload(app: App, ws: string, slot: Slot, files: File[]): Promise<void> {
+  const key = `${ws}/${slot}`;
+  if (busy.has(key)) return;
+  busy.add(key); app.redraw();
+  try {
+    const r = await shrink(files[0], SLOT_INFO[slot].edge);
+    await api("brandSave", { ws, slot, data: r.b64 });
+    await loadBrand();
+    toast(`${SLOT_INFO[slot].label} 로고를 올렸습니다(${r.w}×${r.h}, ${Math.ceil(r.bytes / 1024)}KB).`, "ok");
+  } catch (e) { toast(e instanceof Error && !("code" in e) ? e.message : errMsg(e), "bad"); }
+  busy.delete(key); app.redraw();
+}
+async function clear(app: App, ws: string, wsLabel: string, slot: Slot): Promise<void> {
+  if (!(await ask("로고 삭제", `${wsLabel}의 ${SLOT_INFO[slot].label} 로고를 삭제할까요? 삭제하면 글자 표시(W · W-HUB)로 돌아갑니다.`, "삭제"))) return;
+  const key = `${ws}/${slot}`;
+  busy.add(key); app.redraw();
+  try {
+    await api("brandClear", { ws, slot });
+    await loadBrand();
+    toast(`${SLOT_INFO[slot].label} 로고를 삭제했습니다.`, "ok");
+  } catch (e) { toast(errMsg(e), "bad"); }
+  busy.delete(key); app.redraw();
+}
+
+/** 그 자리 바탕에서 미리 보기: 위 띠(남색 띠 + W-HUB 글자) · 큰 로고(밝은 바탕) · 탭 그림(32px·16px) */
+function preview(ws: string, slot: Slot): TemplateResult {
+  const l = logo(ws, slot);
+  const mark = (cls: string) => (l ? html`<img class=${cls} src=${l.url} alt="">` : html`<i class="brand-txt">W</i>`);
+  if (slot === "top") return html`<div class="bpv bpv-top">${mark("brand-top")}<b>W-HUB</b></div>`;
+  if (slot === "doc") return html`<div class="bpv bpv-doc">${l ? mark("brand-doc") : html`<span class="brand-txt-doc"><i class="brand-txt">W</i><b>W-HUB</b></span>`}</div>`;
+  return html`<div class="bpv bpv-icon">${l ? html`<img class="bpv-i32" src=${l.url} alt=""><img class="bpv-i16" src=${l.url} alt="">` : html`<i class="brand-txt">W</i>`}</div>`;
+}
+
+export function settingsMain(app: App): TemplateResult {
+  const wss = app.me.workspaces;
+  return html`${head({ title: "관리 설정" })}
+  <div class="content">
+    <div class="card" aria-label="로고"><div class="ch"><h3>로고</h3><span class="note">작업공간마다 자리 셋 · PNG·WebP · ${MAX_BYTES / 1024}KB 까지(올릴 때 크기를 줄여 보냄)</span></div>
+      <div class="cb">${wss.map((w) => html`<div class="brand-ws" data-ws=${w.id}><h4>${w.name}</h4><div class="brand-grid">
+        ${SLOTS.map((slot) => {
+          const key = `${w.id}/${slot}`, on = !!logo(w.id, slot), b = busy.has(key), info = SLOT_INFO[slot];
+          return html`<div class="brand-slot" data-slot=${slot} role="group" aria-label=${`${w.name} ${info.label} 로고`}>
+            <div class="brand-slot-h"><b>${info.label}</b>${on ? html`<span class="chip ok">올림</span>` : html`<span class="chip">글자 표시</span>`}</div>
+            ${preview(w.id, slot)}
+            <p class="note">${info.where} · 긴 변 ${info.edge}px 로 줄임</p>
+            <div class="brand-act">${filePick({ label: b ? "올리는 중…" : "올리기", name: `${w.name} ${info.label} 로고 파일`, accept: "image/png,image/webp", disabled: b,
+              onFiles: (fs) => upload(app, w.id, slot, fs) })}
+              <button class="btn" ?disabled=${!on || b} @click=${() => void clear(app, w.id, w.name, slot)}>삭제</button></div>
+          </div>`;
+        })}</div></div>`)}
+      ${wss.length ? nothing : html`<div class="empty">작업공간이 없습니다.</div>`}</div></div>
+  </div>`;
+}
