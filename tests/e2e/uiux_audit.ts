@@ -129,8 +129,8 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
     for (const el of document.querySelectorAll("textarea")) if (vis(el) && getComputedStyle(el).resize !== "none") add("글칸_손잡이", el, getComputedStyle(el).resize);
     // 10-2. 입력 칸 테두리(화면_기준 4-1 --input-line, #154 확인 검수 L-2): 테두리가 보이는 입력 칸은 계산된 색이 --input-line(초점이면 --input-focus, 틀림이면 --input-bad).
     //   CSS·화면 코드 글자 검사(design-tokens·input-line)가 못 보는 곳(여러 줄 태그·다른 이름의 클래스)을 실제 화면에서 막는다. 테두리 없는 칸(입력 표 칸 등)은 표 칸 선을 쓰므로 뺀다.
-    //   입시(#/…/admission)는 뼈대 차례 3 에서 옮긴다(design-tokens ALLOW 와 같음)
-    if (!/^#\/[^/]+\/admission(\/|$)/.test(location.hash)) {
+    //   입시(#/…/admission, 학생 링크 ?student=)는 뼈대 차례 3 에서 옮긴다(design-tokens ALLOW 와 같음)
+    if (!/^#\/[^/]+\/admission(\/|$)/.test(location.hash) && !new URLSearchParams(location.search).has("student")) {
       const probe = document.createElement("i");
       document.body.appendChild(probe);
       const tok = (v: string) => { probe.style.color = `var(${v})`; return getComputedStyle(probe).color; };

@@ -2,7 +2,7 @@
 import { html, type TemplateResult } from "lit-html";
 // 창 부품은 dialog.ts 한곳(화면_기준 4-6). 옛 자리에서 부르던 화면이 그대로 쓰게 여기서도 내보낸다
 export { ask, openDialog, openSheet } from "./dialog";
-import { cssMs, dialogError } from "./dialog";
+import { cssMs, dialogError, raiseToasts } from "./dialog";
 
 /** 로그아웃·만료로 화면을 다시 불러올 때 그 직전 알림(만료·버린 칸)을 다시 불러온 뒤에도 보이게 잠시 이 창(sessionStorage)에 맡긴다 */
 const HELD = "whub_held_toasts";
@@ -37,6 +37,7 @@ export function toast(msg: string, kind: "" | "ok" | "bad" = ""): void {
   const box = document.getElementById("toasts");
   if (!box) return;
   if (kind === "bad") dialogError(msg);
+  if (!box.matches(":popover-open")) raiseToasts(); // 처음 한 번(맨 위 층에 올림)
   const live = [...box.querySelectorAll<HTMLElement>(".toast:not(.out)")];
   const last = live[live.length - 1];
   let el: HTMLElement;
@@ -55,7 +56,7 @@ export function toast(msg: string, kind: "" | "ok" | "bad" = ""): void {
     el.appendChild(t);
     if (kind === "bad") {
       const x = document.createElement("button");
-      x.type = "button"; x.className = "toast-x"; x.textContent = "닫기"; x.setAttribute("aria-label", "알림 닫기");
+      x.type = "button"; x.className = "toast-x"; x.setAttribute("aria-label", "알림 닫기"); // 보이는 글 '닫기'는 CSS(::before) — 알림 글(textContent)에 섞이지 않게
       x.addEventListener("click", () => dropToast(el));
       el.appendChild(x);
     } else {
