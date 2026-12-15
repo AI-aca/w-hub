@@ -162,6 +162,58 @@ test("새로 고침한 뒤 넣은 새 줄: 앞서 넣은 줄로 바뀌지 않고
   await call(request, tk, "anaRowDelete", { id: sh.paper.id, q_id: sh.questions[1].id });
 });
 
+// 검수 지적 3: 새 줄 첫 칸 저장이 오가는 사이(또는 응답을 못 받은 뒤) 둘째 칸을 넣어도 둘째 칸 글이 사라지지 않고, 저장되기 전에는 '저장됨'이 아님
+test("새 줄 연속 입력: 넣는 사이 쓴 칸·응답을 못 받은 뒤 쓴 칸 모두 저장(한 줄)", async ({ page, request }) => {
+  await open(page, "an-ed@test.kr");
+  const main = page.locator(".main");
+  await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("기울기 구하기");
+  const tk = await token(request, "an-ed@test.kr");
+  const sheet = async () => (await call(request, tk, "anaSheet", key())) as J;
+  // (1번째 줄은 앞 시험들이 고친 상태 그대로 — 새로 넣은 줄만 본다)
+  // ① 넣는 사이(응답이 늦음) 둘째 칸을 씀
+  let mode: "slow" | "lose" | "" = "slow";
+  const adds: string[] = [];
+  await page.route("**/api", async (r) => {
+    const b = r.request().postDataJSON();
+    if (b?.action !== "anaRowAdd" || !mode) return r.fallback();
+    adds.push(String(b.client_key));
+    const res = await r.fetch();
+    if (mode === "lose") return r.abort();
+    await new Promise((ok) => setTimeout(ok, 1500));
+    return r.fulfill({ response: res });
+  });
+  await main.getByRole("button", { name: "+ 1문항" }).click();
+  await main.getByLabel("2번째 줄 문항 내용").fill("가상 연속 첫 칸");
+  await main.getByLabel("2번째 줄 문항 내용").blur();
+  await main.getByLabel("2번째 줄 비고").fill("가상 연속 둘째 칸");
+  await main.getByLabel("2번째 줄 비고").blur();
+  await expect.poll(async () => (await sheet()).questions.slice(1).map((q: J) => [q.content, q.note]), { timeout: 15_000 })
+    .toEqual([["가상 연속 첫 칸", "가상 연속 둘째 칸"]]);
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
+  await expect(main.getByLabel("2번째 줄 비고")).toHaveValue("가상 연속 둘째 칸");
+  expect(adds).toHaveLength(1);
+  // ② 새 줄의 응답을 못 받음(서버는 넣음) → '저장됨'이 아님 → 다른 칸을 쓰면 같은 열쇠로 다시 가고(exists) 그 칸은 고침으로 이어 저장
+  mode = "lose"; adds.length = 0;
+  await main.getByRole("button", { name: "+ 1문항" }).click();
+  await main.getByLabel("3번째 줄 문항 내용").fill("가상 잃은 첫 칸");
+  await main.getByLabel("3번째 줄 문항 내용").blur();
+  await expect.poll(async () => (await sheet()).questions.length).toBe(3);
+  await expect(page.locator(".hsave .savest")).not.toHaveText("저장됨");
+  await expect(main.getByLabel("3번째 줄 문항 내용")).toHaveValue("가상 잃은 첫 칸");
+  mode = "";
+  await main.getByLabel("3번째 줄 비고").fill("가상 잃은 뒤 둘째 칸");
+  await main.getByLabel("3번째 줄 비고").blur();
+  await expect.poll(async () => (await sheet()).questions.slice(1).map((q: J) => [q.content, q.note]), { timeout: 15_000 })
+    .toEqual([["가상 연속 첫 칸", "가상 연속 둘째 칸"], ["가상 잃은 첫 칸", "가상 잃은 뒤 둘째 칸"]]);
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨");
+  await expect(main.getByLabel("3번째 줄 비고")).toHaveValue("가상 잃은 뒤 둘째 칸");
+  expect(adds).toHaveLength(1);
+  await page.unroute("**/api");
+  // 다음 시험이 보는 상태(1문항)로 돌려 둔다
+  const sh = await sheet();
+  for (const q of sh.questions.slice(1).reverse()) await call(request, tk, "anaRowDelete", { id: sh.paper.id, q_id: q.id });
+});
+
 test("엑셀(CSV)로 올리기: 미리보기 → 적용(anaUpload) → [바뀐 내역]에서 되돌리기", async ({ page }) => {
   await open(page, "an-ed@test.kr");
   const main = page.locator(".main");

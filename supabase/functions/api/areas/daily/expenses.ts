@@ -72,7 +72,12 @@ export default [
       if (newDay !== oldDay) notFuture(newDay);
       await openFor(tx, ws, oldDay, newDay);
       const r = await lockExpense(tx, ws, id);
-      if (r.day !== oldDay || Number(body.ver) !== r.ver) return { ok: true, conflict: true, row: await expenseOne(tx, ws, id) };
+      if (r.day !== oldDay || Number(body.ver) !== r.ver) {
+        // 응답을 못 받은 고침을 다시 보냄(항목 128 L1): 보낸 칸이 모두 이미 지금 값과 같으면 충돌이 아니라 같음
+        const cur = valsOf(r), keys = Object.keys(src) as F[];
+        if (!r.deleted && keys.length && keys.every((k) => fieldOf(k, src[k], methods, cur.method) === cur[k])) return { ok: true, row: await expenseOne(tx, ws, id), same: true };
+        return { ok: true, conflict: true, row: await expenseOne(tx, ws, id) };
+      }
       if (r.deleted) fail("지운 비용 줄입니다. 되살린 뒤 고치세요.", 409, "deleted");
       const before = valsOf(r);
       const v: Vals = { ...before };

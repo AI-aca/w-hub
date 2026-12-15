@@ -113,4 +113,27 @@ Deno.test({ name: "④ 붙여넣기·비용 다시 보내기 · 열쇠 없는 �
   deepStrictEqual(code, "23505");
 }});
 
+Deno.test({ name: "⑤ 고침 다시 보내기(L1): 보낸 칸이 이미 지금 값이면 같음 · 다른 분 값이면 충돌 · 다른 작업공간의 같은 열쇠는 남의 줄", ...opts, fn: async () => {
+  const day = fresh();
+  const a = ok200(await W("ed", "dailyEntrySave", { day, values: row("new", "regular", "가상고침다시"), client_key: key("l1") })).row;
+  const edit = { id: a.id, ver: a.ver, values: { memo: "가상 고친 기록", grade: 3 } };
+  const b = ok200(await W("ed", "dailyEntrySave", edit), "첫 고침");
+  const c = ok200(await W("ed", "dailyEntrySave", edit), "응답을 못 받아 같은 고침을 다시 보냄(옛 ver)");
+  deepStrictEqual([c.same, c.conflict ?? false, c.row.ver], [true, false, b.row.ver], "충돌 아님 · 판은 그대로");
+  ok200(await W("ed2", "dailyEntrySave", { id: a.id, ver: b.row.ver, values: { memo: "가상 다른 분" } }), "다른 분 고침");
+  const d = ok200(await W("ed", "dailyEntrySave", edit), "옛 고침을 또 보냄 — 이제 값이 다름");
+  deepStrictEqual([d.conflict, d.row.memo], [true, "가상 다른 분"]);
+  const x = ok200(await W("ed", "dailyExpenseSave", { day, values: { method: "법인카드", amount: 7000, note: "" }, client_key: key("l1x") })).row;
+  const xe = { id: x.id, ver: x.ver, values: { amount: 8000, note: "가상 비용 고침" } };
+  ok200(await W("ed", "dailyExpenseSave", xe));
+  deepStrictEqual(ok200(await W("ed", "dailyExpenseSave", xe)).same, true, "비용도 같음");
+  deepStrictEqual(ok200(await W("ed", "dailyExpenseSave", { ...xe, values: { amount: 9000 } })).conflict, true, "다른 값은 충돌");
+  // 다른 작업공간에 같은 열쇠 줄이 있어도(유일 인덱스는 작업공간마다) 이 작업공간 요청은 그 줄을 돌려주지 않고 새로 넣는다
+  const ok2 = key("ws");
+  await sql`insert into daily.entries (workspace_id, day, kind, sub, course, student_name, client_key) values ('weiz', ${day}, 'in', 'new', 'regular', '가상남의줄', ${ok2})`;
+  const mine = ok200(await W("ed", "dailyEntrySave", { day, values: row("new", "regular", "가상내줄"), client_key: ok2 }));
+  deepStrictEqual([mine.again ?? false, mine.row.student_name], [false, "가상내줄"]);
+  deepStrictEqual((await sql`select workspace_id from daily.entries where client_key = ${ok2} order by workspace_id`).map((r) => r.workspace_id), ["weiz", WS]);
+}});
+
 Deno.test({ name: "닫기", ...opts, fn: closeAll });

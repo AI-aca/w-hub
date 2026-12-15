@@ -924,7 +924,7 @@ Deno.test({ name: "동시 저장(틀): 시간표 틀 칸·설정 칸·지망·�
   await race(["rosterAdd"], { ok: 2, calls: ["owner", "adm"].map((u) => () => W(u, "rosterAdd", { course_id: I.course, student_ids: [nw] })),
     check: async () => eq((await sql`select count(*)::int as n from class.enrollments where course_id = ${I.course} and student_id = ${nw}`)[0].n, 1, "수강 줄 하나") });
   // 같은 주 회차 만들기(시간표 틀 → 날짜별 회차): 같은 날·같은 시각 회차가 이미 있으면 건너뛴다(항목 128 — 다시 눌러도·응답을 못 받아 다시 보내도 두 벌이 되지 않게).
-  // 같은 순간 두 번 → 둘 다 성공, 그 날 회차 수 = 두 응답의 created 합 = 틀의 그 요일 시간대 수(두 벌 아님), 한쪽은 건너뜀(skipped)
+  // 같은 순간 두 번 → 둘 다 성공, 그 날 회차 수 = 두 응답의 created 합 = 틀의 그 요일 시간대 수(두 벌 아님), 한쪽은 이미 있던 회차(existed)
   await race(["sessionsFromSlots"], { rounds: 3, ok: 2,
     setup: (i) => new Date(Date.UTC(2025, 5, 7 + i * 7)).toISOString().slice(0, 10), // 토요일(시간표 틀 요일 6)
     calls: ["ed", "adm"].map((u) => (d: string) => W(u, "sessionsFromSlots", { term_id: I.term, week_label: `동시주${d}`, dates: { 6: d } })),
@@ -932,7 +932,7 @@ Deno.test({ name: "동시 저장(틀): 시간표 틀 칸·설정 칸·지망·�
       const n = (await sql`select count(*)::int as n from class.sessions where term_id = ${I.term} and on_date = ${d}::date`)[0].n as number;
       const slots = (await sql`select count(*)::int as n from class.slots where term_id = ${I.term} and weekday = 6`)[0].n as number;
       eq(n, rs[0].json.created + rs[1].json.created, `${d} 회차 = 만든 수 합`);
-      eq([n, rs[0].json.skipped + rs[1].json.skipped], [slots, slots], `${d} 한 벌만(나머지는 건너뜀)`);
+      eq([n, rs[0].json.existed + rs[1].json.existed], [slots, slots], `${d} 한 벌만(나머지는 이미 있던 회차)`);
     } });
   // 시간대 지우기 ↔ 그 시간대 칸 저장: 지우기가 이기면 칸 저장은 404, 칸 저장이 이기면 지우기는 그 뒤에 지움 — 남은 칸이 지운 시간대를 가리키지 않음
   await race(["slotDelete", "slotCellSave"], { rounds: 3,

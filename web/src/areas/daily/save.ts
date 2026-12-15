@@ -52,6 +52,8 @@ const asking = new WeakSet<Job>();
 const now = () => hm(new Date().toISOString());
 const isE = (j: Job): j is Job & { row: ERow } => j.kind === "e";
 
+/** 새 줄·새 비용 줄이 처음 들어갈 때의 판(0024 의 ver 기본값) */
+const FIRST_VER = 1;
 /** 보낼 칸(내 고침)을 지금 값으로 묶는다. 보낸 뒤 서버가 받은 칸은 un 에서 뺀다(그사이 더 고친 칸은 남김) */
 async function put(j: Job): Promise<unknown> {
   const r = j.row, sent = { ...r.un } as Record<string, unknown>;
@@ -70,7 +72,8 @@ async function put(j: Job): Promise<unknown> {
   // again = 앞서 보낸 같은 새 줄이 이미 들어가 있었음: 서버 줄과 값이 다른 칸(응답을 못 받는 사이 더 고친 칸)은 남겨 곧바로 고침으로 이어 보낸다.
   //   여기(put) 안에서 잇는다 — 5초 다시 보내기(공용 줄)는 send 의 성공 갈래를 거치지 않기 때문
   for (const k of Object.keys(sent)) if (un[k] === sent[k] && (!res.again || srv[k] === sent[k])) delete un[k];
-  if (res.again && r.id != null && Object.keys(un).length > 0) return put(j);
+  //   이어 보내는 고침은 '처음 넣은 판(ver)'으로 보낸다: 그사이 다른 분이 그 줄을 고쳤으면(지금 ver 가 더 큼) 덮지 않고 충돌 창이 뜬다(검수 지적 2)
+  if (res.again && r.id != null && Object.keys(un).length > 0) { r.ver = FIRST_VER; return put(j); }
   return 1;
 }
 

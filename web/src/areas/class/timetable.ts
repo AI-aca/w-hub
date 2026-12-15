@@ -121,11 +121,10 @@ function editSlot(app: App, s: Slot | null): void {
     <button class="btn pri" @click=${async () => { if (await call(app, "slotSave", { id: s?.id, ver: s?.ver, ...f, cells: s?.cells ?? [] }, "저장했습니다.")) close(); }}>저장</button></div>`);
 }
 
-/** 주차 일괄 생성 알림: 같은 날·같은 시각 회차가 이미 있으면 서버가 건너뛴다(다시 눌러도 두 벌이 되지 않게, 항목 128) */
-const weekMsg = (label: string, made: number, skipped: number): string =>
-  !skipped ? `${label} 회차를 만들었습니다.`
-    : made ? `${label} 회차 ${made}개를 만들었습니다. 같은 날·같은 시각 회차 ${skipped}개는 이미 있어 건너뛰었습니다.`
-    : `${label} 회차는 이미 모두 있습니다(새로 만든 회차 없음).`;
+/** 주차 일괄 생성 알림 — 사실대로. 같은 날·같은 시각 회차가 이미 있으면 서버는 새로 만들지 않고 빠진 반 칸만 채운다(다시 눌러도 두 벌이 되지 않게, 항목 128) */
+const weekMsg = (label: string, made: number, existed: number, filled: number): string =>
+  !existed ? `${label} 회차를 만들었습니다.`
+    : `${label}: 새로 만든 회차 ${made}개 · 이미 있던 회차 ${existed}개 · 이미 있던 회차에 채운 반 칸 ${filled}개`;
 
 function batchCreate(app: App): void {
   const days = [...new Set(S.term!.slots.map((s) => s.weekday))].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
@@ -139,7 +138,7 @@ function batchCreate(app: App): void {
   </div></div><div class="df"><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" @click=${async () => {
       if (days.some((d) => !f.dates[String(d)])) { toast("모든 요일의 날짜를 고르세요.", "bad"); return; }
-      if (await call(app, "sessionsFromSlots", f, (r) => weekMsg(f.week_label, Number(r.created ?? 0), Number(r.skipped ?? 0)))) { close(); go(app.ws, "class", String(S.termId), "detail"); }
+      if (await call(app, "sessionsFromSlots", f, (r) => weekMsg(f.week_label, Number(r.created ?? 0), Number(r.existed ?? 0), Number(r.filled ?? 0)))) { close(); go(app.ws, "class", String(S.termId), "detail"); }
     }}>복사 생성하기</button></div>`);
 }
 

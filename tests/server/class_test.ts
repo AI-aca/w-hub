@@ -63,7 +63,7 @@ Deno.test({ name: "수업: 시간표 요약 → 주차 일괄 생성 → 상세 
   eq(r.sessions.map((s: J) => [s.on_date, s.start_t, s.cells.length]), [["2026-08-22", "18:30", 2], ["2026-08-23", "15:00", 2]]);
   // 다시 누름·응답을 못 받아 다시 보냄(항목 128): 같은 날·같은 시각 회차는 건너뛰어 두 벌이 되지 않는다
   const again = (await W(ed, "sessionsFromSlots", { term_id: ids.term, week_label: "1주차", dates: { 6: "2026-08-22", 0: "2026-08-23" } })).json;
-  eq([again.created, again.skipped, again.sessions.length], [0, 2, 2], "다시 보내도 회차 둘 그대로");
+  eq([again.created, again.existed, again.filled, again.sessions.length], [0, 2, 0, 2], "다시 보내도 회차 둘 그대로");
   const s0 = r.sessions[0];
   const up = (await W(ed, "sessionSave", { term_id: ids.term, id: s0.id, ver: s0.ver, on_date: s0.on_date, start_t: "18:00", end_t: "21:00", week_label: "1주차", cells: [{ class_id: ids.P, subject_id: ids.phy }] })).json;
   eq(up.sessions[0].cells.length, 1);
@@ -73,6 +73,30 @@ Deno.test({ name: "수업: 시간표 요약 → 주차 일괄 생성 → 상세 
   eq([hol.note, hol.important, hol.cells.length], ["추석 휴강", true, 0]);
   eq((await W(ed, "sessionSave", { term_id: ids.term, on_date: "2026-09-27", cells: [{ class_id: 999999 }] })).status, 400, "다른 과정 반 거부");
   eq((await W(ed, "sessionDelete", { term_id: ids.term, id: hol.id })).json.sessions.length, 2);
+}});
+
+Deno.test({ name: "수업: 주차 일괄 생성 — 같은 시각 시간대 두 줄(반마다 줄)은 회차 둘 · 손으로 만든 회차가 있으면 빠진 반 칸만 채움 · 다시 보내도 그대로(검수 지적 1)", ...opts, fn: async () => {
+  const T = ids.term, WED = "2026-08-26";
+  const slot = async (start_t: string, end_t: string, cells: J[]) => (await W(ed, "slotSave", { term_id: T, weekday: 3, start_t, end_t, cells })).json;
+  await slot("10:00", "11:00", [{ class_id: ids.P, subject_id: ids.alg }]);
+  await slot("10:00", "11:00", [{ class_id: ids.Q, subject_id: ids.phy }]); // 같은 요일·같은 시각, 반만 다른 둘째 줄
+  await slot("12:00", "13:00", [{ class_id: ids.P, subject_id: ids.alg }, { class_id: ids.Q, subject_id: ids.phy }]);
+  // 손으로 먼저 만든 12시 회차(P반 칸만)
+  eq((await W(ed, "sessionSave", { term_id: T, on_date: WED, start_t: "12:00", end_t: "13:00", week_label: "손", cells: [{ class_id: ids.P, subject_id: ids.phy }] })).status, 200);
+  const dates = { 6: "2026-08-29", 0: "2026-08-30", 3: WED };
+  const wed = (d: J) => (d.sessions as J[]).filter((s) => s.on_date === WED).map((s) => [s.start_t, s.cells.map((c: J) => [c.class_id, c.subject_id]).sort()]);
+  const r = (await W(ed, "sessionsFromSlots", { term_id: T, week_label: "2주차", dates })).json;
+  eq([r.created, r.existed, r.filled], [4, 1, 1], "토·일 둘 + 수 10시 둘 새로 · 12시는 있던 회차에 Q반 칸만 채움");
+  eq(wed(r), [["10:00", [[ids.P, ids.alg]]], ["10:00", [[ids.Q, ids.phy]]], ["12:00", [[ids.P, ids.phy], [ids.Q, ids.phy]].sort()]],
+    "10시 두 줄 모두 회차가 생기고 · 12시 회차의 P반 칸(손으로 고친 값)은 그대로");
+  const again = (await W(ed, "sessionsFromSlots", { term_id: T, week_label: "2주차", dates })).json;
+  eq([again.created, again.existed, again.filled], [0, 5, 0], "다시 보내도 새 회차·새 칸 없음");
+  eq(wed(again), wed(r));
+  // 치움: 이 시험의 시간대·회차를 지워 뒤 시험(토·일 틀만 있다고 봄)에 섞이지 않게
+  for (const s of (again.sessions as J[]).filter((s) => Object.values(dates).includes(s.on_date))) eq((await W(ed, "sessionDelete", { term_id: T, id: s.id })).status, 200);
+  let d = again;
+  for (const s of (d.slots as J[]).filter((s) => s.weekday === 3)) d = (await W(ed, "slotDelete", { term_id: T, id: s.id })).json;
+  eq((d.slots as J[]).map((s) => s.weekday), [6, 0]);
 }});
 
 Deno.test({ name: "수업: 주차 이름 바꾸기 — '같이 바꾸기'면 같은 주차 다른 회차도, 아니면 그 회차만", ...opts, fn: async () => {

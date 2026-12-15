@@ -407,6 +407,38 @@ test("응답을 못 받은 새 줄(서버는 저장함): 성공 안내 없이 �
   await page.unroute(API);
 });
 
+// 검수 지적 2: 응답을 못 받는 사이 다른 분이 그 새 줄의 같은 칸을 고침 → 다시 보낸 뒤 이어 보내는 내 고침은 처음 판(ver)으로 가서 충돌 창이 뜬다(조용히 덮지 않음)
+test("응답을 못 받은 새 줄을 그사이 다른 분이 고침: 다시 보낸 뒤 덮지 않고 충돌 창", async ({ page, request }) => {
+  test.setTimeout(60_000);
+  const D2 = "2026-03-02";
+  await open(page, "dd-ed@test.kr", dayUrl(D2));
+  let lose = true;
+  await page.route(API, async (r) => {
+    if (r.request().postDataJSON()?.action !== "dailyEntrySave" || !lose) return r.continue();
+    await r.fetch();
+    return r.abort();
+  });
+  await page.locator(".head").getByRole("button", { name: "+ 1줄" }).click();
+  await cell(page, 1, "유형").selectOption("regular");
+  await cell(page, 1, "학생").fill("가상그사이");
+  await cell(page, 1, "학생").press("Tab");
+  await expect(page.locator(".savest.bad")).toHaveText("저장 안 됨");
+  await expect.poll(async () => (await dbRows(D2)).length).toBe(1);
+  const [r] = await dbRows(D2);
+  await call(request, "dailyEntrySave", { id: r.id, ver: r.ver, values: { memo: "가상 다른 분 기록" } }, S.ad); // 다른 분이 먼저 고침
+  await cell(page, 1, "기록").fill("가상 내 기록");
+  await cell(page, 1, "기록").press("Tab");
+  lose = false;
+  const c = dlg(page, "다른 분이 먼저 바꿨습니다");
+  await expect(c).toBeVisible({ timeout: 20_000 });
+  await expect(c).toContainText("가상 다른 분 기록");
+  await expect(c).toContainText("가상 내 기록");
+  expect((await dbRows(D2)).map((x) => [x.student_name, x.memo])).toEqual([["가상그사이", "가상 다른 분 기록"]]); // 창이 뜬 동안 덮지 않음
+  await c.getByRole("button", { name: "내 값으로 바꾸기" }).click();
+  await expect.poll(async () => (await dbRows(D2)).map((x) => [x.student_name, x.memo])).toEqual([["가상그사이", "가상 내 기록"]]);
+  await page.unroute(API);
+});
+
 test("두 사람이 같은 줄을 동시에 고침: 덮어쓰지 않고 충돌 창 → 내 값으로 바꾸기 / 그대로 두기", async ({ page, request }) => {
   await open(page, "dd-ed@test.kr", dayUrl(DAY));
   const [r] = await dbRows(DAY);

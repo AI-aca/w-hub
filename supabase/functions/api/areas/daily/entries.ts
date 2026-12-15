@@ -102,7 +102,12 @@ export default [
       if (newDay !== oldDay) notFuture(newDay);
       await openFor(tx, ws, oldDay, newDay);
       const r = await entryLock(tx, ws, id);
-      if (r.day !== oldDay || Number(body.ver) !== r.ver) return { ok: true, conflict: true, row: await entryOne(tx, ws, id) };
+      if (r.day !== oldDay || Number(body.ver) !== r.ver) {
+        // 응답을 못 받은 고침을 다시 보냄(항목 128 L1): 보낸 칸이 모두 이미 지금 값과 같으면 '다른 분이 먼저 바꿈'이 아니라 같음으로 답한다
+        const cur = valsOf(r);
+        if (!r.deleted && sent.length && sent.every((k) => patch[k as EntryField] === cur[k as EntryField])) return { ok: true, row: await entryOne(tx, ws, id), same: true };
+        return { ok: true, conflict: true, row: await entryOne(tx, ws, id) };
+      }
       if (r.deleted) fail("지운 줄입니다. 되살린 뒤 고치세요.", 409, "deleted");
       const before = valsOf(r);
       const v: EntryVals = { ...before, ...(patch as Partial<EntryVals>) };
