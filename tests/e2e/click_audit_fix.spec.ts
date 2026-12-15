@@ -113,12 +113,14 @@ test("3. 기출 시험 목록: 조건 줄 학년도를 빠르게 두 번 — 늦
   expect(q(after).get("y")).toBe(y2);
   expect(q(after).get("sc"), `학교 값은 그대로(앞 ${before} · 뒤 ${after})`).toBe(q(before).get("sc"));
   await expect(yearSel).toHaveValue(y2);
+  await expect(page.locator("main .loading"), "끝내 불러오는 중에 머물지 않음").toHaveCount(0, { timeout: 10_000 });
   const got = (await page.locator("main").innerText()).replace(/\s+/g, " ");
   // 같은 주소를 새로 열었을 때와 같은 화면
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await page.reload();
-  await expect(yearSel).toHaveValue(y2);
-  await page.waitForTimeout(1500);
+  await expect(yearSel).toHaveValue(y2, { timeout: 20_000 }); // 새로 고침 뒤 첫 화면(이 PC 는 10초쯤 멈출 때가 있음)
+  await expect(page.locator("main .loading")).toHaveCount(0, { timeout: 10_000 });
+  await page.waitForTimeout(500);
   expect((await page.locator("main").innerText()).replace(/\s+/g, " ")).toBe(got);
 });
 
@@ -140,6 +142,136 @@ test("1. 모의고사 성적 추이: 새로 연 뒤 탭 [반]·[센터]는 서�
   // 탭을 누른 동안 나간 요청은 10초마다 도는 배경 확인(mockList·mockRev)뿐 — 누른 것이 부른 요청이 아님
   console.log("[1] 요청", JSON.stringify(w.log));
   expect(w.log.filter((x) => !/^늦춤 (mockList|mockRev)$/.test(x))).toEqual([]);
+});
+
+/** 실전특강: 관리 계정으로 지금 학기 화면 열기 */
+async function classOpen(page: Page, screen: string): Promise<string> {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, ADMIN.email, ADMIN.name);
+  const term = ((await call(page.request, await token(page.request, ADMIN.email, ADMIN.name), "classMeta", {}, S.wss[0])).terms as J[]).find((t) => t.name === "가상 학기").id;
+  await page.goto(`/#/${S.wss[0]}/class/${term}/${screen}`);
+  await expect(page.locator("main h1")).toBeVisible();
+  await expect(page.locator("main .loading")).toHaveCount(0);
+  return String(term);
+}
+const mainText = async (page: Page) => (await page.locator("main").innerText()).replace(/\s+/g, " ");
+
+test("6. 실전특강 성적 입력: 옆 건 명단(입력 현황 → 평가 대시보드)을 빠르게 두 번 — 끝 주소·화면 = 나중 것", async ({ page }) => {
+  test.setTimeout(120_000);
+  await classOpen(page, "input");
+  const from = new URL(page.url()).hash;
+  // 왼쪽 줄은 이름으로 누른다: 화면을 옮기면 같은 줄의 주소가 바뀐다(평가 대시보드 = 입력 화면에서는 …/dash, 입력 현황에서는 …/dash/<반>) —
+  // 누름 점검은 앞 화면의 주소로 둘째 줄을 찾다가 못 찾아 둘째 누름이 빠졌다(그래서 끝 화면 = 입력 현황, 도구 헛짚음)
+  const items = await page.locator("aside a[href^='#/']").evaluateAll((els) => els.map((e) => ({ h: e.getAttribute("href") ?? "", t: (e.textContent ?? "").trim(), on: e.classList.contains("on") || e.getAttribute("aria-current") === "page" })));
+  const i = items.findIndex((x) => x.on);
+  const [ia, ib] = items.filter((x, j) => j > i && !x.on);
+  const ha = ia.h, hb = ib.h;
+  console.log("[6] 앞", from, "누름", ia.t, ha, ib.t, hb);
+  // 기대 = 나중 것만 연 화면
+  await page.goto("/" + hb); await expect(page.locator("main .loading")).toHaveCount(0); await page.waitForTimeout(1500);
+  const want = { hash: new URL(page.url()).hash, h1: await page.locator("main h1").innerText() };
+  await page.goto("/" + from); await expect(page.locator("main .loading")).toHaveCount(0);
+  const w = await lateWindow(page, 3000);
+  await page.locator(`aside a[href="${ha}"]`).first().click();
+  await page.waitForTimeout(300);
+  w.close();
+  await page.locator("aside a").filter({ hasText: ib.t }).first().click();
+  await page.waitForTimeout(4500);
+  console.log("[6] 요청", JSON.stringify(w.log), "끝", new URL(page.url()).hash);
+  const scr = (h: string) => h.split("?")[0].split("/").slice(0, 5).join("/"); // 화면까지(반 번호는 왼쪽 줄이 기억한 반이라 다를 수 있음)
+  expect(scr(new URL(page.url()).hash)).toBe(scr(want.hash));
+  await expect(page.locator("main h1")).toHaveText(want.h1);
+  await expect(page.locator("main .loading")).toHaveCount(0, { timeout: 10_000 });
+});
+
+test("7. 실전특강 성적 입력: 조건 줄 회차를 빠르게 두 번 — 끝 화면 = 나중 회차", async ({ page }) => {
+  test.setTimeout(120_000);
+  await classOpen(page, "input");
+  const sel = page.getByLabel("회차", { exact: true });
+  const opts = await sel.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
+  const cur = await sel.inputValue();
+  const [r1, r2] = opts.filter((v) => v !== cur);
+  const w = await lateWindow(page, 3000);
+  await sel.selectOption(r1);
+  await page.waitForTimeout(300);
+  w.close();
+  await sel.selectOption(r2);
+  await page.waitForTimeout(4500);
+  await expect(page.locator("main .loading"), "끝내 불러오는 중에 머물지 않음").toHaveCount(0, { timeout: 10_000 });
+  const got = { hash: new URL(page.url()).hash, txt: await mainText(page), sel: await sel.inputValue() };
+  console.log("[7] 요청", JSON.stringify(w.log), "끝", got.hash);
+  expect(got.hash.split("/")[5], "주소의 회차").toBe(r2);
+  expect(got.sel).toBe(r2);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.reload();
+  await expect(sel).toHaveValue(r2, { timeout: 20_000 });
+  await expect(page.locator("main .loading")).toHaveCount(0, { timeout: 10_000 });
+  await page.waitForTimeout(1500);
+  expect(await mainText(page), "새로 연 같은 주소와 같은 화면").toBe(got.txt);
+});
+
+test("5. 실전특강 집중관리: 조건 줄 리포트 단추를 빠르게 두 번 — 끝 화면 = 나중 단추", async ({ page }) => {
+  test.setTimeout(120_000);
+  // 리포트 단추(차수)는 모의 회차 3개마다 하나 — 보통 자료(모의 3회)에 모의 회차 6개를 더해 단추 3개(1·2·3차)
+  const tk = await token(page.request, ADMIN.email, ADMIN.name), c = (action: string, b: J = {}) => call(page.request, tk, action, b, S.wss[0]);
+  const m = await c("classMeta"), term = (m.terms as J[]).find((t) => t.name === "가상 학기");
+  const sub = (x: string) => (m.subjects as J[]).find((v) => v.name === x).id, stf = (x: string) => (m.staff as J[]).find((v) => v.name === x).id;
+  const cells = ((m.classes as J[]).filter((k) => k.course_id === term.course_id)).map((k, i) => ({ class_id: k.id, subject_id: sub(["대수", "기하"][i]), staff_id: stf("가상수학") }));
+  const ymd = (t: Date) => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`;
+  const sat = (n: number) => { const t = new Date(); t.setHours(0, 0, 0, 0); t.setDate(t.getDate() - ((t.getDay() + 1) % 7) + n * 7); return t; };
+  for (let w = 2; w <= 7; w++) await c("sessionSave", { term_id: term.id, on_date: ymd(sat(w)), start_t: "18:30", end_t: "21:30", week_label: `가상${w + 4}주`, mock: true, cells });
+  await classOpen(page, "focus");
+  const tabs = page.getByRole("tablist", { name: "리포트" }).getByRole("tab");
+  await expect(tabs).toHaveCount(3);
+  const on = await tabs.evaluateAll((els) => els.findIndex((e) => e.getAttribute("aria-selected") === "true"));
+  const [i1, i2] = [0, 1, 2].filter((i) => i !== on);
+  const w = await lateWindow(page, 3000);
+  await tabs.nth(i1).click();
+  await page.waitForTimeout(300);
+  w.close();
+  await tabs.nth(i2).click();
+  await page.waitForTimeout(4500);
+  console.log("[5] 요청", JSON.stringify(w.log));
+  await expect(tabs.nth(i2)).toHaveAttribute("aria-selected", "true");
+  const got = await mainText(page);
+  // 같은 단추를 늦춤 없이 누른 화면과 같다
+  await tabs.nth(i1).click(); await page.waitForTimeout(1500);
+  await tabs.nth(i2).click(); await page.waitForTimeout(1500);
+  expect(await mainText(page)).toBe(got);
+});
+
+test("같은 꼴 1. 입시 공통면접질문 설정: 학년도를 빠르게 두 번 — 늦게 온 앞 학년도 질문이 지금 학년도 칸을 덮지 않는다(덮이면 그 질문이 이 학년도로 저장될 수 있음)", async ({ page }) => {
+  test.setTimeout(120_000);
+  const wsB = S.wss[1];
+  const tk = await token(page.request, ADMIN.email, ADMIN.name), c = (action: string, b: J = {}) => call(page.request, tk, action, b, wsB);
+  // 학년도 둘(등록 줄 학년도 + 하나 더)에 서로 다른 '전체' 공통 질문
+  const ys = ((await c("admList")).rows as J[]).map((r) => Number(r.school_year));
+  const y0 = Math.max(...ys), y1 = y0 + 1;
+  sql(`insert into people.student_tracks (student_id, track, school_year, status) select student_id, 'foreign', ${y1}, 'active' from people.student_tracks where track = 'foreign' and school_year = ${y0} limit 1`);
+  for (const y of [y0, y1]) {
+    const g = ((await c("admCiqGet", { school_year: y })).groups as J[]).find((x) => x.school_name === "전체");
+    await c("admCiqSave", { school_year: y, school_name: "전체", questions: [`가상 ${y} 공통 질문`], exclude_common: false, sig: g?.sig ?? "|0" });
+  }
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, ADMIN.email, ADMIN.name);
+  await page.goto(`/#/${wsB}/interview/settings`);
+  await page.getByRole("tablist", { name: "면접 설정 갈래" }).getByRole("tab", { name: "공통면접질문" }).click();
+  const ciq = page.getByLabel("공통면접질문", { exact: true });
+  const sel = ciq.getByLabel("공통면접질문 학년도");
+  await expect(sel).toBeVisible();
+  const first = await sel.inputValue(), other = first === String(y1) ? String(y0) : String(y1);
+  await expect(ciq.getByLabel("1번째 질문", { exact: true })).toHaveValue(`가상 ${first} 공통 질문`);
+  const w = await lateWindow(page, 3000);
+  await sel.selectOption(other);
+  await page.waitForTimeout(300);
+  w.close();
+  await sel.selectOption(first);
+  await page.waitForTimeout(4500);
+  console.log("[같은 꼴 1] 요청", JSON.stringify(w.log));
+  await expect(sel).toHaveValue(first);
+  await expect(ciq.getByLabel("1번째 질문", { exact: true }), "칸 = 고른 학년도의 질문").toHaveValue(`가상 ${first} 공통 질문`);
 });
 
 test.afterAll(() => { sql(`update core.workspace_areas set ready = false`); });
