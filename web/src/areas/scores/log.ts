@@ -2,7 +2,7 @@
 // 보기 = 입력 권한, 되돌리기 = 관리(담당 센터). 서버 mockLog v2 가 종류·칸 이름(한국어)과 되돌릴 수 있는지(can_undo)를 준다 — 엑셀 가져오기 기록도 되돌릴 수 있다.
 // 되돌리기 규칙은 그대로(그 칸이 그 뒤에 또 바뀌지 않았을 때만, 서버가 막음). 되돌린 것도 기록에 남아 다시 되돌릴 수 있다.
 import { api } from "../../shared/core/api";
-import { href } from "../../shared/core/route";
+import { stuHref } from "../../shared/core/sturoute";
 import { type HistoryRow, openHistoryDrawer } from "../../shared/ui/history_drawer";
 import { ask, errMsg, personName, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -37,7 +37,7 @@ export function openMockLog(app: App, id: number): void {
         const s = sid(l.attempt_id);
         return {
           id: l.id, at: l.at, who: personName(l.email, l.by_name, app.me.user), action: l.kind.startsWith("exam.") ? SETUP_KO : l.kind_ko, // 서버 값(kind_ko)은 옛 이름 그대로 — 화면에서만 화면 이름으로
-          target: l.who, targetHref: s ? href(app.ws, "students", s) : undefined, field: l.field_ko,
+          target: l.who, targetHref: s ? stuHref(app.ws, "mock", s) : undefined, field: l.field_ko,
           // 요약 줄(가져오기·만들기·삭제 등 — 칸이 아닌 기록)은 '빈칸 →' 없이 요약만
           diff: l.before == null && l.attempt_id == null && l.item_id == null && !l.kind.startsWith("exam.") ? v(l.after) : `${v(l.before)} → ${v(l.after)}`, undoable: l.can_undo,
         };

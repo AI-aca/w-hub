@@ -108,7 +108,7 @@ function entryRow(app: App, r: ERow, i: number, ed: boolean, toStu: boolean): Te
       <input aria-label=${lab("학생")} ?disabled=${!ed} data-gr=${i} data-gc=${3} list="daily-stu" placeholder=${miss === "student_name" ? "학생 이름" : ""} .value=${ds.v} @blur=${ds.blur}
         @keydown=${mv(3)} @input=${(e: Event) => { ds.input(e); const q = (e.target as HTMLInputElement).value.trim(); if (ed && q && !q.includes("·")) void loadHelp(q, app.redraw); }}
         @change=${(e: Event) => editEntry(app, r, studentPatch(v, (e.target as HTMLInputElement).value))}></div>
-      ${v.student_id && toStu ? html`<a class="stu-go" href=${href(app.ws, "students", v.student_id)} title="명부와 이은 학생 — 학생 상세로" aria-label=${`${v.student_name} 학생 상세`}>→</a>` : nothing}</div></td>
+      ${v.student_id && toStu ? html`<a class="stu-go" data-name=${v.student_name} href=${href(app.ws, "students", v.student_id)} title="명부와 이은 학생 — 학생 상세로" aria-label=${`${v.student_name} 학생 상세`}>→</a>` : nothing}</div></td>
     ${txt("school_name", 4, "학교")}
     <td class=${cellCls("inp", r, "e")}><select aria-label=${lab("학년")} ?disabled=${!ed} data-gr=${i} data-gc=${5} @keydown=${mv(5)}
       @change=${(e: Event) => { const g = (e.target as HTMLSelectElement).value; editEntry(app, r, { grade: g ? Number(g) : null }); }}>

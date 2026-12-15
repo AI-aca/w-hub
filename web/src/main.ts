@@ -4,12 +4,15 @@ import "./shared/styles/paper.css"; // 출력물 공용 틀·인쇄 규칙·차�
 import { render } from "lit-html";
 import { api, ApiError, setExpiredHandler, token } from "./shared/core/api";
 import { googleSignOut } from "./shared/core/google";
-import { href, legacyRoute, parseRoute, replaceHash, routeHash } from "./shared/core/route";
+import { href, legacyRoute, parseRoute, replaceHash, type Route, routeHash } from "./shared/core/route";
+import { stuTabOf } from "./shared/core/sturoute";
 import { setCurrentWs } from "./shared/core/ws";
 import type { MeResp } from "./shared/core/types";
 import { errMsg, holdToasts, reloadPage, replayToasts, stopLoops, toast } from "./shared/ui/ui";
 import { initNet } from "./shared/ui/net";
 import type { App, View } from "./shell/app";
+import { can } from "./shell/app";
+import { stuSlot, visibleStudents } from "./shell/stuslot";
 import { renderGate } from "./shell/gate";
 import { layout, visibleMenus } from "./shell/layout";
 import { menuDenied } from "./shell/denied";
@@ -103,13 +106,27 @@ function drawNow(): void {
   }
   try { localStorage.setItem(WS_KEY, r.ws); } catch { /* 무시 */ }
   if (r.menu === "home" && (app.route.menu !== "home" || app.ws !== r.ws)) resetHome();
+  // 학생 한 명 화면은 사이트에 하나(뼈대 확정 3절 · shared/core/sturoute.ts): 어느 메뉴의 학생 주소든 학생 영역이 그린다(켜진 탭 = 그 메뉴).
+  //   학생 권한이 없는 입시 계정은 학생 화면의 자료(studentGet)를 받을 수 없어 예전 입시 학생 화면을 그대로 쓴다(입시 영역이 그림)
+  const one = !!stuTabOf(r) && can({ ...app, ws: r.ws }, "students", "viewer");
+  if (one && (!stuTabOf(app.route) || app.route.ws !== r.ws)) noteOrigin(app.route, r.ws);
+  else if (!one) stuSlot.origin = null;
+  stuSlot.list = null; // 그릴 화면이 명단을 내주면 다시 건다
   app.ws = r.ws; app.route = r; setCurrentWs(r.ws);
   document.body.classList.toggle("yonsei", r.ws === "yonsei");
   applyIcon(r.ws);
   const allowed = visibleMenus(app).map((m) => m.key);
   // 못 여는 메뉴(권한 없음·없는 주소·준비 중)는 홈으로 말없이 보내지 않고 까닭과 갈 곳을 보인다(품질 97 재검수 X-2)
   if (!allowed.includes(r.menu) || !VIEWS[r.menu]) { render(layout(app, { main: menuDenied(app, r.menu) }, logout), root); return; }
-  render(layout(app, VIEWS[r.menu](app), logout), root);
+  render(layout(app, (one ? studentsView : VIEWS[r.menu])(app), logout), root);
+}
+
+/** 학생 화면으로 들어올 때, 떠나온 화면을 처음 연 목록으로 적는다([← ○○ 목록]·왼쪽 명단). 명단 = 그 화면이 내준 것, 없으면 그 화면에 보이던 학생 링크들.
+ *  같은 작업공간의 다른 화면에서 왔을 때만(처음 열기·새로 고침·다른 작업공간에서 왔으면 학생 목록을 쓴다) */
+function noteOrigin(prev: Route, ws: string): void {
+  if (prev.ws !== ws || !app || app.ws !== ws) { stuSlot.origin = null; return; }
+  const list = stuSlot.list?.() ?? visibleStudents(document, (h) => { const x = parseRoute(h); return stuTabOf(x) ? x.parts[0] : null; });
+  stuSlot.origin = { hash: routeHash(prev), menu: prev.menu, list: list.length ? list : null };
 }
 
 async function loadMe(): Promise<MeResp> {

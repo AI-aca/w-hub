@@ -19,6 +19,8 @@ import { cf, condBar, head } from "../../shell/layout";
 import { deniedMain, unknownScreen } from "../../shell/denied";
 import { GATE_CLS, GATE_KO, L, label, loadList, type Row, sch, TERM_UP } from "./state";
 import { studentMain } from "./student";
+import "./stupart"; // 학생 한 명 화면(사이트에 하나)의 [생기부] 탭 본문을 자리(shell/stuslot.ts)에 건다
+import { stuSlot } from "../../shell/stuslot";
 import { reportDialog, reportMain } from "./report";
 import { basisBody } from "./basis";
 import { recordDialog } from "./recdlg";
@@ -82,6 +84,8 @@ export function admissionView(app: App): View {
     page0 = sel;
     L.v = app.route.q.v ?? "";
     if (L.data) { applyQ(app, app.route.q); markQ("admission", qOf(true)); }
+    // 이 목록에서 학생을 열면 그 학생 화면의 왼쪽 명단 = 지금 이 목록(뼈대 확정 3절 — 처음 연 목록 그대로)
+    stuSlot.list = () => filtered().filter((r, i, a) => a.findIndex((x) => x.student_id === r.student_id) === i).map((r) => ({ id: r.student_id, name: label(r), note: sch(r.school_name) || cn(app, r.center_id) }));
     return { side: admNav(app, sel, navTop(app)), main: listMain(app, LIST_PAGES[sel].label) };
   }
   if (!sel) page0 = "";

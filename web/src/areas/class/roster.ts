@@ -2,11 +2,11 @@
 // 칸 저장은 rosterSave 칸 길(field·value·from): 칸마다 따로 보내 같은 학생의 다른 칸을 두 분이 동시에 고쳐도 둘 다 남는다.
 // 공용 칸 저장 줄(log.ts cellSave — 연결 끊김 보관·충돌 창·저장 표시)과 공용 입력 표(shared/ui/grid)를 쓴다. 학생 이름을 누르면 학생 › 학생 상세.
 import { html, nothing, type TemplateResult } from "lit-html";
+import { stuHref } from "../../shared/core/sturoute";
 import { live } from "lit-html/directives/live.js";
 import { repeat } from "lit-html/directives/repeat.js";
 import { drafts } from "../../shared/ui/drafts";
 import { api } from "../../shared/core/api";
-import { href } from "../../shared/core/route";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import { errMsg, openDialog, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
@@ -124,7 +124,7 @@ export function rosterMain(app: App): TemplateResult {
     ?readonly=${!ed} data-gr=${i} data-gc=${c} .value=${d.v} @input=${d.input} @blur=${d.blur} @keydown=${(e: KeyboardEvent) => gridMove(e, i, c)}
     @change=${(e: Event) => saveText(app, r, f, (e.target as HTMLInputElement).value)}></td>`; };
   const body = html`${repeat(rows, (r) => r.student_id, (r, i) => { const n = keep(r, "note"); const cls = heldRaw(qk(r, "class_id")) ?? (r.class_id == null ? "" : String(r.class_id)); return html`<tr class=${r.status === "left" ? "past" : ""}>
-    <td><b>${toStudent ? html`<a href=${href(app.ws, "students", r.student_id)} title="학생 상세로">${nameOf(r)}</a>` : nameOf(r)}</b></td><td>${cn(r.center_id)}</td><td>${r.school_name}</td>
+    <td><b>${toStudent ? html`<a href=${stuHref(app.ws, "class", r.student_id)} title="학생 상세로">${nameOf(r)}</a>` : nameOf(r)}</b></td><td>${cn(r.center_id)}</td><td>${r.school_name}</td>
     <td class="inp ${busy(r, "class_id")}" style="padding:0"><select aria-label=${`${nameOf(r)} 반`} ?disabled=${!ed} .value=${live(cls)} data-gr=${i} data-gc=${0} @keydown=${(e: KeyboardEvent) => gridMove(e, i, 0)}
       @change=${(e: Event) => save(app, r, "class_id", (e.target as HTMLSelectElement).value)}>
       <option value="" ?selected=${!cls}>미배정</option>${classes(true).filter((c) => c.active || c.id === r.class_id).map((c) => html`<option value=${String(c.id)} ?selected=${String(c.id) === cls}>${c.name}</option>`)}</select></td>

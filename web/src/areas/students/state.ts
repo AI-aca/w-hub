@@ -3,6 +3,7 @@
 // 탭 묶음([모의고사]·[내신] studentScores · [실전특강] studentClass · 입시 넷 studentAdmission)은 그 탭을 열 때 부른다. 보관 시 수강 중인 반(active_classes)은 studentGet 이 준다.
 import { api } from "../../shared/core/api";
 import { href, withQ } from "../../shared/core/route";
+import { type StuTab, stuTabHref } from "../../shared/core/sturoute";
 import { errMsg } from "../../shared/ui/ui";
 import type { TableState } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
@@ -157,4 +158,6 @@ export const inYearRows = (rows: Row[]): Row[] => rows.filter((r) => inYear(r, S
 export const qOf = () => ({ y: S.year, k: S.pick, c: S.center, q: S.q.trim(), ar: S.archived ? 1 : 0 });
 export const toList = (app: App) => withQ(href(app.ws, "students"), qOf());
 export const toOne = (app: App, id: string, ...more: string[]) => withQ(href(app.ws, "students", id, ...more), qOf());
+/** 학생 한 명 화면의 탭 주소(켜진 탭의 메뉴 — shared/core/sturoute.ts). 학생 목록 조건(?y=…)은 붙여 둔다(새로 고쳐도 왼쪽 명단·구분 머리가 같게) */
+export const toTab = (app: App, id: string, tab: StuTab, ...more: string[]) => withQ(stuTabHref(app.ws, id, tab, ...more), qOf());
 export const label = (r: { name: string; name_no: number }) => r.name + (r.name_no ? ` (${r.name_no})` : "");

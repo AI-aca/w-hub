@@ -15,10 +15,11 @@ import { workCtl, workSave } from "./work";
 import { jobCard, openUploadDialog, startDiag, watchJob } from "./upload";
 import { summaryCard } from "./summary";
 import { essayTabs } from "./essayedit";
-import { foStudentMain } from "./foreign_basis";
+import { foPart, foStudentMain } from "./foreign_basis";
 import { failView, loadingView } from "./loading";
 import { jobBusy, openOriginal, showText } from "./recview";
 import { admCrumb } from "./crumb";
+import type { StuPart } from "../../shell/stuslot";
 
 /** 학생 한 명 화면을 연다 — state.ts 한 곳(자소서·면접 탭도 탭 줄·입시 관리 표시 때문에 같이 씀). 여기서 다시 내보냄 */
 export { openStudent };
@@ -40,22 +41,35 @@ export function studentMain(app: App, id: string): TemplateResult {
   if (!d || d.student.id !== id) return loadingView(app, id, "학생 화면");
   // 작업공간 B(외고·국제고, 7단계): 400점 진단 대신 160점 채점·점수 근거 카드 4장(foreign_basis.ts). 센터 칩 없음(센터 1곳)
   if (app.ws === "yonsei") return foStudentMain(app, id, studentTabs(app, id).map((t) => ({ key: t.key, label: t.label, href: t.href! })));
-  if (d.job_id && D.job?.id !== d.job_id) watchJob(app, d.job_id);
   const s = d.student, cn = centersOf(app).find((c) => c.id === s.center_id)?.name ?? "";
+  const p = recordPart(app, id);
+  return html`${head({
+    crumb: admCrumb(app), title: label(s),
+    chips: html`${s.school_name ? html`<span class="chip">${sch(s.school_name)}</span>` : nothing}${cn ? html`<span class="chip">${cn}</span>` : nothing}${p.chips ?? nothing}`,
+    // 목록으로 가는 길은 왼쪽 [← 목록으로]와 경로 둘(머리 오른쪽 단추는 두지 않음, 미리 훑기 ⑤)
+    tabs: studentTabs(app, id), tab: "record", save: p.save,
+  })}<div class="content">${infoCard(app, d.student)}${p.body}</div>`;
+}
+
+/** [생기부] 본문(머리 없이) — 학생 한 명 화면(사이트에 하나, 학생 영역이 그림 · shell/stuslot.ts)의 생기부 탭과 위 studentMain 이 같이 쓴다.
+ *  chips = 입시 등록 칩 + 입시 관리 켜기(작업공간 A), save = 그 저장 표시. 작업공간 B 는 160점 채점(foreign_basis.ts foPart) */
+export function recordPart(app: App, id: string): StuPart {
+  openStudent(app, id);
+  if (D.err) return { body: html`<div class="card"><div class="empty" role="alert">학생을 열 수 없습니다 — ${D.err}
+    <div style="margin-top:12px"><button class="btn pri" @click=${() => { D.err = ""; void loadStudent(app, id); app.redraw(); }}>다시 시도</button></div></div></div>` };
+  const d = D.data;
+  if (!d || d.student.id !== id) return { body: html`<div class="loading" role="status" aria-live="polite">생기부 불러오는 중…</div>` };
+  if (app.ws === "yonsei") return foPart(app, id);
+  if (d.job_id && D.job?.id !== d.job_id) watchJob(app, d.job_id);
   const last = d.diagnoses[0];
   // 진단 없이 올린 생기부만 있으면 주된 단추 = [진단하기](그 파일로 바로), 다시 올리기는 보조(검수 Rv162 ② — 목록 줄과 같은 나눔)
   const ready = last ? undefined : d.files.filter((f) => f.has_text && !f.diagnosed).sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at))[0];
   const ai = d.ai ? "" : "AI 키가 없어 쓸 수 없습니다";
-  const tabs = studentTabs(app, id);
-  return html`${head({
-    crumb: admCrumb(app), title: label(s),
-    chips: html`${s.school_name ? html`<span class="chip">${sch(s.school_name)}</span>` : nothing}${cn ? html`<span class="chip">${cn}</span>` : nothing}
-      ${d.regs.map((r) => html`<span class=${r.status === "active" ? "chip info" : "chip"}>${r.school_year}학년도 입시${r.status === "done" ? " · 끝냄" : ""}</span>`)}
+  return {
+    chips: html`${d.regs.map((r) => html`<span class=${r.status === "active" ? "chip info" : "chip"}>${r.school_year}학년도 입시${r.status === "done" ? " · 끝냄" : ""}</span>`)}
       ${workCtl(app, id, "record")}`,
-    // 목록으로 가는 길은 왼쪽 [← 목록으로]와 경로 둘(머리 오른쪽 단추는 두지 않음, 미리 훑기 ⑤)
-    tabs, tab: "record", save: workSave(),
-  })}<div class="content">
-    ${infoCard(app, d.student)}
+    save: workSave(),
+    body: html`
     <div class="card" style="margin-bottom:12px"><div class="cb">
       <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
         <div style="flex:1;min-width:240px"><h2 style="margin:0;font-size:14px">${last ? html`현재 반영 학기 <b>${TERM_UP[last.stage]}</b> · <b>${last.total ?? ""}점</b>` : ready ? "올린 생기부가 있습니다 · 진단 전" : "아직 진단 기록이 없습니다"}</h2>
@@ -70,8 +84,8 @@ export function studentMain(app: App, id: string): TemplateResult {
     ${filesCard(app, d.files)}
     ${historyCard(app, id, d.diagnoses)}
     ${can(app, "admission", "admin") && (d.hidden || H.open) ? hiddenCard(app, id, d.hidden) : nothing}
-    ${D.diag ? summaryCard(app) : nothing}
-  </div>`;
+    ${D.diag ? summaryCard(app) : nothing}`,
+  };
 }
 
 function infoCard(app: App, s: { id: string; name: string; school_name: string; memo: string }): TemplateResult {

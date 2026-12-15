@@ -9,6 +9,7 @@
 //   종합 총평(메모 report_md)은 점수 근거 카드 아래 읽기 칸으로 열람 이상 모두에게 보인다(원본 점수 근거 창 'AI 종합 평가 리포트', 검수 M-2). 없으면 칸이 없다.
 //   성적 누락 안내(원본 backend_logic.js 642~651 보고서 머리 경고): AI 채점이 2-1·2-2·3-1 성적 칸을 못 찾았으면(missing_terms) 점수 카드 아래 안내 · 이력 줄에 '빠진 학기 있음'.
 import { html, nothing, type TemplateResult } from "lit-html";
+import type { StuPart } from "../../shell/stuslot";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { sendKeys } from "../../shared/core/resend";
@@ -62,8 +63,18 @@ async function load(app: App, sid: string, pick = 0): Promise<void> {
   app.redraw();
 }
 
-/** 작업공간 B 학생 한 명 화면(student.ts 가 부른다). tabs = 생기부 진단 · 자소서 · 예상질문 */
+/** 작업공간 B 학생 한 명 화면(student.ts 가 부른다 — 학생 권한이 없는 입시 계정). tabs = 생기부 진단 · 자소서 · 예상질문 */
 export function foStudentMain(app: App, id: string, tabs: { key: string; label: string; href: string }[]): TemplateResult {
+  const p = foPart(app, id), s = D.data!.student;
+  return html`${head({
+    crumb: admCrumb(app), title: label(s),
+    chips: html`${s.school_name ? html`<span class="chip">${sch(s.school_name)}</span>` : nothing}${p.chips ?? nothing}`,
+    tabs, tab: "record", save: p.save, primary: p.primary,
+  })}<div class="content">${p.body}</div>`;
+}
+
+/** 작업공간 B [생기부] 본문(머리 없이) — 학생 한 명 화면(사이트에 하나)의 생기부 탭과 위 foStudentMain 이 같이 쓴다. D.data 를 받은 뒤 부른다 */
+export function foPart(app: App, id: string): StuPart {
   if (B.sid !== id) { Object.assign(B, { sid: id, data: null, err: "", form: null, st: "", msg: "", doneJob: "", dirty: false, fresh: false }); void load(app, id); }
   // AI 자동 채점이 끝나면 새 채점(가장 최근)을 읽는다. 채점 입력 칸은 고친 것이 없으면 AI 가 뽑은 값으로 바꾸고, 있으면 그대로 두고 알린다
   if (D.job?.kind === "record_fo" && D.job.status === "done" && B.doneJob !== D.job.id) {
@@ -74,13 +85,11 @@ export function foStudentMain(app: App, id: string, tabs: { key: string; label: 
   }
   const d = D.data!, s = d.student, admin = can(app, "admission", "admin");
   const cur = B.data?.basis;
-  return html`${head({
-    crumb: admCrumb(app), title: label(s),
-    chips: html`${s.school_name ? html`<span class="chip">${sch(s.school_name)}</span>` : nothing}
-      ${d.regs.map((r) => html`<span class=${r.status === "active" ? "chip info" : "chip"}>${r.school_year}학년도 입시${r.status === "done" ? " · 끝냄" : ""}</span>`)}`,
-    tabs, tab: "record", save: admin ? saveState(B.st, { detail: B.msg, retry: B.st === "failed" ? () => void save(app, id) : undefined }) : undefined,
+  return {
+    chips: html`${d.regs.map((r) => html`<span class=${r.status === "active" ? "chip info" : "chip"}>${r.school_year}학년도 입시${r.status === "done" ? " · 끝냄" : ""}</span>`)}`,
+    save: admin ? saveState(B.st, { detail: B.msg, retry: B.st === "failed" ? () => void save(app, id) : undefined }) : undefined,
     primary: admin ? html`<button class="btn pri" ?disabled=${B.busy || !B.form} @click=${() => save(app, id)}>${B.busy ? "저장 중…" : "채점 저장"}</button>` : undefined,
-  })}<div class="content">
+    body: html`
     <div class="callout al-in" role="note"><span>외고·국제고 생기부 점수는 <b>3학년 1학기까지</b>의 성적으로 매깁니다(160점 = 영어 4학기 성취도 − 출결 감점). 빈 학기는 같은 학년 다른 학기, 다른 학년 같은 학기 성적으로 채웁니다. 국어·사회는 점수에 넣지 않고 동점자 순서에만 씁니다.</span></div>
     ${B.err ? html`<div class="card"><div class="empty" role="alert">${B.err}<div style="margin-top:12px"><button class="btn pri" @click=${() => { B.err = ""; void load(app, id, B.pick); app.redraw(); }}>다시 시도</button></div></div></div>`
       : !B.data ? html`<div class="loading" role="status" aria-live="polite">${label(s)} · 생기부 진단 불러오는 중…</div>` : html`
@@ -94,7 +103,8 @@ export function foStudentMain(app: App, id: string, tabs: { key: string; label: 
       ${cur?.report ? reportCard(cur.report) : nothing}
       ${histCard(app, id)}
       ${admin && B.form ? formCard(app, id) : nothing}`}
-  </div>`;
+  `,
+  };
 }
 
 /** 점수 근거 카드 4장. 관리 = 점수/배점·설명, 그 밖 = 근거 문장만(서버가 이미 거름) */
