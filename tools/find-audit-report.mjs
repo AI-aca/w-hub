@@ -11,9 +11,9 @@ const R = JSON.parse(readFileSync(mainPath, "utf8"));
 const O = otherPath ? JSON.parse(readFileSync(otherPath, "utf8")) : null;
 const MAX = 3;
 
-function verdict(r) {
+function verdict(r, depth = R.depth) {
   const why = [];
-  if (!r.found) why.push(`${R.depth ?? 4}번 안에 닿지 못함`);
+  if (!r.found) why.push(`${depth ?? 4}번 안에 닿지 못함`);
   else {
     if (r.clicks > MAX) why.push(`${r.clicks}번 누름(3번 넘음)`);
     const unnamed = r.steps.map((s, i) => [s, i]).filter(([s]) => !s.named);
@@ -42,7 +42,7 @@ L.push("- 판정: 통과 = 3번 안 · 단계마다 이름이 길을 가리킴 �
 L.push("", "## 일마다", "", `| 일 | 작업공간·역할 | 너비 | 누름 수 | 길 | 판정 | 어긋난 까닭 | 숨음 |${O ? ` ${otherName} |` : ""}`, `|---|---|---|---|---|---|---|---|${O ? "---|" : ""}`);
 for (const { r, why } of rows) {
   const o = O ? otherOf(r) : null;
-  const ov = o ? (verdict(o).length ? `흠: ${verdict(o).join(" / ")}` : `통과(${o.clicks}번)`) : "";
+  const ov = o ? (verdict(o, O.depth).length ? `흠: ${verdict(o, O.depth).join(" / ")}` : `통과(${o.clicks}번)`) : "";
   L.push(`| ${r.say}${r.note ? ` _(${r.note})_` : ""} | ${r.ws}·${r.role} | ${r.w} | ${r.found ? r.clicks : "-"} | ${path(r)} | ${why.length ? "흠" : "통과"} | ${why.join(" / ") || "-"} | ${hidden(r)} |${O ? ` ${o ? ov : "(없음)"} |` : ""}`);
 }
 writeFileSync(outPath, L.join("\n") + "\n");
