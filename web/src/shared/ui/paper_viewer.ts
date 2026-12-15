@@ -1,0 +1,159 @@
+// 출력물 보기 창(docs/화면_기준.md 4-8 '출력물 보기 창'): 큰 창(openDialog size l) 하나로 학생 출력물을 읽고 인쇄만 한다(고치지 않음).
+//   머리: [◀ 앞 학생] [뒤 학생 ▶] (목록 차례·거른 그대로, 끝에서는 못 누름, 'n번째 / 모두 m명') · [인쇄] · [PDF로 저장] · (있으면 더 단추) · [고치러 가기] · [닫기]
+//   키: ← → 앞·뒤 학생, Esc 닫기. 깜빡임 없음: 새 학생을 다 그릴 때까지 지금 쪽을 그대로 두고, 늦게 온 옛 응답은 버린다(요청마다 대상 견주기).
+//   주소: 여는 쪽(화면)이 주소 조건을 적고(열기 = 방문 기록 하나), 뒤로 가기 = 닫기, 새로 고침·주소 공유 = 같은 창이 다시 열림.
+//   창이 닫히면(어느 길이든) 화면이 정한 onClose 가 불린다 — 목록의 같은 줄로 돌아가기(굴림·고른 줄 그대로)는 화면 몫.
+//   좁은 화면(767 이하): 창이 화면 가득, 종이는 폭에 맞춰 줄여 보인다. [글자 크게]를 누르면 원래 크기로 보이고 옆으로 밀어 읽는다(다시 누르면 폭에 맞춤).
+import { html, nothing, type TemplateResult } from "lit-html";
+import { type DialogHandle, openDialog } from "./dialog";
+import { markOver } from "./paper";
+
+export interface ViewerItem { key: string; label: string }
+export interface ViewerSpec {
+  /** 창 제목(예: '모의고사 성적표') */ title: string;
+  /** 앞·뒤 차례(화면 목록 차례·거른 그대로) */ list: () => ViewerItem[];
+  /** 그 학생의 종이(늦게 와도 된다) */ load: (key: string) => Promise<TemplateResult> | TemplateResult;
+  /** 그린 뒤 쪽 맞추기 등 */ fit?: (root: HTMLElement) => void;
+  print: (key: string) => void | Promise<void>;
+  pdf: (key: string) => void | Promise<void>;
+  /** 머리에 더 놓을 단추(예: 이미지로 저장) */ more?: (key: string) => TemplateResult;
+  /** 고치러 가기(권한이 없으면 주지 않음) */ edit?: (key: string) => void;
+  /** 종이 아래(인쇄 안 됨) */ below?: (key: string) => TemplateResult;
+  /** 앞·뒤로 옮겼을 때(화면이 주소를 바꿔 적는다 — 방문 기록은 늘리지 않음) */ moved: (key: string) => void;
+  /** 닫힌 뒤(사람이 닫았는지 = byUser) */ onClose: (key: string, byUser: boolean) => void;
+  /** 종이 폭(px, 좁은 화면 줄이기 기준) */ width?: number;
+}
+
+interface Cur { spec: ViewerSpec; h: DialogHandle; key: string; seq: number; shown: string; body: TemplateResult | null; err: string; byUrl: boolean; busy: boolean; ro: ResizeObserver | null; big: boolean }
+let cur: Cur | null = null;
+
+/** 지금 열린 보기 창의 학생(없으면 "") */
+export const viewerKey = (): string => cur?.key ?? "";
+
+function idx(c: Cur): { i: number; list: ViewerItem[] } {
+  const list = c.spec.list();
+  return { list, i: list.findIndex((x) => x.key === c.key) };
+}
+
+async function show(c: Cur, key: string): Promise<void> {
+  const seq = ++c.seq;
+  c.key = key; c.err = "";
+  c.h.redraw(); // 머리(몇 번째)는 바로, 종이는 새것이 올 때까지 옛것 그대로
+  try {
+    const t = await c.spec.load(key);
+    if (cur !== c || seq !== c.seq || c.key !== key) return; // 늦게 온 옛 응답
+    c.body = t; c.shown = key;
+  } catch (e) {
+    if (cur !== c || seq !== c.seq) return;
+    c.err = e instanceof Error ? e.message : String(e);
+  }
+  c.h.redraw();
+  requestAnimationFrame(() => layout(c));
+}
+
+/** 새 종이를 그린 뒤: 쪽 맞추기(화면이 준 fit) + 창 폭에 맞춰 줄이기(창 크기가 바뀌면 다시) */
+function layout(c: Cur): void {
+  const e = document.querySelector<HTMLElement>("dialog.pv .pv-pages");
+  if (cur !== c || !e) return;
+  c.spec.fit?.(e);
+  markOver(e);
+  fitWidth(e, c.spec.width ?? 794, c.big);
+  if (!c.ro && e.parentElement) { c.ro = new ResizeObserver(() => fitWidth(e, c.spec.width ?? 794, c.big)); c.ro.observe(e.parentElement); }
+}
+
+function step(c: Cur, d: number): void {
+  const { list, i } = idx(c);
+  const next = list[i + d];
+  if (!next) return;
+  c.spec.moved(next.key);
+  void show(c, next.key);
+}
+
+/** 종이를 창 폭에 맞춰 줄인다(키우지는 않음). big = [글자 크게] — 줄이지 않고 옆으로 밀어 읽음 */
+function fitWidth(el: HTMLElement, w: number, big = false): void {
+  const box = el.parentElement;
+  if (!box) return;
+  const avail = box.clientWidth - 16;
+  const z = !big && avail > 0 && avail < w ? avail / w : 1;
+  el.classList.toggle("big", big);
+  el.style.setProperty("zoom", z < 1 ? z.toFixed(3) : "");
+}
+
+/** 보기 창 열기(이미 열려 있으면 그 창에서 학생만 바꾼다) */
+export function openViewer(spec: ViewerSpec, key: string): void {
+  if (cur) { cur.spec = spec; if (cur.key !== key) void show(cur, key); else cur.h.redraw(); return; }
+  const onKey = (e: KeyboardEvent) => {
+    const c = cur;
+    if (!c || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    const t = e.target as HTMLElement | null;
+    if (t?.closest("input,select,textarea,[contenteditable]")) return;
+    if (document.querySelector("dialog.confirm[open]")) return; // 확인 창이 위에 있을 때는 그 창 몫
+    if (e.key === "ArrowLeft") { e.preventDefault(); step(c, -1); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); step(c, 1); }
+  };
+  // 다른 화면으로 가면(고치러 가기·주소 바꾸기) 닫는다. 같은 화면 안 조건(?…)만 바뀐 것은 화면이 맞춘다
+  const path = () => location.hash.split("?")[0];
+  const at = path();
+  const onHash = () => { if (path() !== at) closeViewer(); };
+  addEventListener("hashchange", onHash);
+  const c: Cur = { spec, key, seq: 0, shown: "", body: null, err: "", byUrl: false, busy: false, ro: null, big: false, h: null as unknown as DialogHandle };
+  const run = async (f: () => void | Promise<void>) => {
+    if (c.busy) return;
+    c.busy = true; c.h.redraw();
+    try { await f(); } finally { c.busy = false; c.h.redraw(); }
+  };
+  const tools = () => {
+    const { list, i } = idx(c);
+    const ready = c.shown === c.key && !c.err;
+    return html`<div class="pv-tools" role="group" aria-label="학생 옮기기">
+        <button class="btn" ?disabled=${i <= 0} @click=${() => step(c, -1)} aria-keyshortcuts="ArrowLeft">◀ 앞 학생</button>
+        <span class="pv-pos" role="status">${i >= 0 ? html`<b>${i + 1}</b>번째 / 모두 ${list.length}명` : `모두 ${list.length}명`}</span>
+        <button class="btn" ?disabled=${i < 0 || i >= list.length - 1} @click=${() => step(c, 1)} aria-keyshortcuts="ArrowRight">뒤 학생 ▶</button></div>
+      <div class="pv-tools" role="group" aria-label="출력">
+        <button class="btn pri" ?disabled=${!ready || c.busy} @click=${() => run(() => c.spec.print(c.key))}>인쇄</button>
+        <button class="btn pv-zoom" aria-pressed=${c.big ? "true" : "false"} @click=${() => { c.big = !c.big; c.h.redraw(); requestAnimationFrame(() => layout(c)); }}>${c.big ? "폭에 맞추기" : "글자 크게"}</button>
+        <button class="btn" ?disabled=${!ready || c.busy} @click=${() => run(() => c.spec.pdf(c.key))}>PDF로 저장</button>
+        ${c.spec.more ? c.spec.more(c.key) : nothing}
+        ${c.spec.edit ? html`<button class="btn" @click=${() => c.spec.edit!(c.key)}>고치러 가기</button>` : nothing}</div>`;
+  };
+  c.h = openDialog(spec.title, () => {
+    const who = idx(c).list.find((x) => x.key === c.key)?.label ?? "";
+    const loading = c.shown !== c.key && !c.err;
+    return html`<div class="db pv-db" aria-busy=${loading ? "true" : "false"}>
+      <p class="pv-who">${who}${c.busy ? html` <span class="note" role="status">만드는 중…</span>` : nothing}</p>
+      ${c.err ? html`<div class="empty">${c.err}</div>` : c.body ? html`<div class="pv-pages ${loading ? "stale" : ""}" data-key=${c.shown}>${c.body}</div>`
+        : html`<div class="loading">불러오는 중…</div>`}
+      ${c.body && !c.err && c.spec.below ? html`<div class="pv-below no-print">${c.spec.below(c.shown)}</div>` : nothing}</div>`;
+  }, { size: "l", className: "pv", tools, ownRoute: true, onClose: () => {
+    removeEventListener("keydown", onKey);
+    removeEventListener("hashchange", onHash);
+    c.ro?.disconnect();
+    const was = cur; cur = null;
+    if (was) was.spec.onClose(was.key, !was.byUrl);
+  } });
+  cur = c;
+  addEventListener("keydown", onKey);
+  void show(c, key);
+}
+
+/** 주소가 바뀌어(뒤로 가기 등) 닫을 때: 화면의 onClose 는 byUser=false 로 */
+export function closeViewer(): void {
+  if (!cur) return;
+  cur.byUrl = true;
+  cur.h.close();
+}
+/** 열린 창 다시 그리기(목록이 바뀌었을 때 등) */
+export const redrawViewer = (): void => { cur?.h.redraw(); };
+/** 지금 보이는 학생 종이 다시 받기(자료가 바뀌었을 때) */
+export const reloadViewer = (): void => { if (cur) void show(cur, cur.key); };
+
+/** 목록 줄로 돌아가기: 그 줄을 화면 안으로 굴리고 커서를 둔다(굴림 위치는 그대로 두되 줄이 안 보이면만 굴림) */
+export function backToRow(sel: string): void {
+  requestAnimationFrame(() => {
+    const row = document.querySelector<HTMLElement>(sel);
+    if (!row) return;
+    const r = row.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > innerHeight) row.scrollIntoView({ block: "center" });
+    (row.querySelector<HTMLElement>("button.pv-open, a, button") ?? row).focus({ preventScroll: true });
+  });
+}

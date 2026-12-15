@@ -1,9 +1,9 @@
 // 기출 분석 사용법 안내.
 import { html } from "lit-html";
-import { openDialog } from "../../shared/ui/ui";
+import { openHelp } from "../../shared/ui/ui";
 
 export function analysisHelp(): void {
-  openDialog("문항 분석 사용법", () => html`<div class="db" style="max-width:720px;line-height:1.7">
+  openHelp("문항 분석 사용법", () => html`<div class="db" style="max-width:720px;line-height:1.7">
     <h3>고르기</h3>
     <p>위 조건 줄에서 센터(센터가 여럿인 작업공간만) · 학년도 · 과목 · 학교급 · 학교 · 학년 · 시험(학기 × 중간/기말)을 고릅니다. 기록이 있는 시험은 점으로 표시됩니다.</p>
     <h3>문항 입력(입력 권한)</h3>

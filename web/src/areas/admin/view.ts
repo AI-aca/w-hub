@@ -1,4 +1,4 @@
-// 관리(원장): 계정·권한(users.ts) / 센터·학교·강사(org.ts) / 변경 기록(logs.ts). 이 파일은 왼쪽 화면 목록과 화면 고르기만 맡는다.
+// 관리(원장): 계정·권한(users.ts) / 센터·학교·강사(org.ts) / 변경 기록(logs.ts) / 아래 칸 관리 설정(settings.ts — 로고). 이 파일은 왼쪽 화면 목록과 화면 고르기만 맡는다.
 import type { TemplateResult } from "lit-html";
 import { href } from "../../shared/core/route";
 import type { App, View } from "../../shell/app";
@@ -7,20 +7,23 @@ import { screenNav } from "../../shell/layout";
 import { ensureLogs, logsMain } from "./logs";
 import { ensureOrg, orgMain } from "./org";
 import { ensureUsers, pendingCount, usersMain } from "./users";
+import { settingsMain } from "./settings";
 
 export function adminView(app: App): View {
   const sub = app.route.parts[0] ?? "users";
   const items = [["users", "계정·권한", "shield"], ["org", "센터·학교·강사", "building"], ["logs", "변경 기록", "history"]];
   const pending = pendingCount();
-  // 왼쪽 = 화면 목록 3개(원장 계정만 이 메뉴가 보임)
-  const side = screenNav([{ items: items.map(([k, n, ic]) => ({ href: href(app.ws, "admin", k), label: n, icon: ic, on: k === sub, badge: k === "users" ? pending : "" })) }], { label: "관리 화면" });
+  // 왼쪽 = 화면 목록 3개 + 아래 칸 '관리 설정'(다른 메뉴의 'OO 설정'과 같은 자리). 원장 계정만 이 메뉴가 보임
+  const side = screenNav([{ items: items.map(([k, n, ic]) => ({ href: href(app.ws, "admin", k), label: n, icon: ic, on: k === sub, badge: k === "users" ? pending : "" })) }],
+    { label: "관리 화면", bottom: [{ href: href(app.ws, "admin", "settings"), label: "관리 설정", icon: "gear", on: sub === "settings" }] });
   // 없는 하위 주소(#/…/admin/xyz)를 말없이 계정 화면으로 보이지 않는다(검수 R-16) — 판정은 shell/denied.ts unknownScreen 하나로
-  const missing = unknownScreen("관리", sub, items.map(([k]) => k), { href: href(app.ws, "admin", "users"), label: "계정·권한으로 가기" });
+  const missing = unknownScreen("관리", sub, [...items.map(([k]) => k), "settings"], { href: href(app.ws, "admin", "users"), label: "계정·권한으로 가기" });
   if (missing) return { side, main: missing };
   let main: TemplateResult;
   if (sub === "org") { ensureOrg(app); main = orgMain(app); }
   // 검색·종류·작업공간·기간은 조건 줄에서 고르고 주소(?q=&k=&w=&from=&to=)에 남는다(새로 열어도 그대로, 미리 훑기 ⑨)
   else if (sub === "logs") { ensureLogs(app); main = logsMain(app); }
+  else if (sub === "settings") main = settingsMain(app);
   else { ensureUsers(app); main = usersMain(app); }
   return { side, main };
 }

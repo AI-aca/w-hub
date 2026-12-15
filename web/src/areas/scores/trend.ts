@@ -13,7 +13,7 @@ import type { App } from "../../shell/app";
 import type { Tab } from "../../shell/layout";
 import { type Opt, stuPick } from "./cond";
 import { type ExamRow, gradeOk, M, qOf, type Sheet, toCalc } from "./state";
-import { avgPick, groupAvg, lineColor, lineSvg, type TExam, TG, trendChart, trendRows, trendTable } from "./trend_view";
+import { avgPick, groupAvg, lineIdx, lineSvg, type TExam, TG, trendChart, trendRows, trendTable } from "./trend_view";
 import "./report.css";
 
 interface Stu { id: string; name: string; name_no: number; center_id: number | null; center: string; center_kind: string; classes: string[] }
@@ -89,7 +89,7 @@ function stuView(data: TExam[]): TemplateResult {
     <p class="note" style="margin:-8px 0 14px">${T.year}학년도 시험 ${data.length}개에서 같은 학생(명부의 한 사람)을 묶어 보여 줍니다. 석차·백분위는 그 시험 전체(전 센터) 기준입니다. 백분위는 석차 ÷ 응시자 수(작을수록 상위)입니다.</p>
     ${rows.length ? html`<div class="trgrid">${TG.map(([g, l]) => ["점수", "석차", "백분위"].map((t) => {
       const c = trendChart(rows, g, t);
-      return html`<div class="card trc"><div class="trt">${l} ${t} 추이</div><div class="trbox">${lineSvg(labels, c.raw, t === "석차" ? 1 : 0, c.maxY, t !== "점수", c.fmt, lineColor(g))}</div></div>`; }))}</div>` : nothing}`;
+      return html`<div class="card trc"><div class="trt">${l} ${t} 추이</div><div class="trbox">${lineSvg(labels, c.raw, t === "석차" ? 1 : 0, c.maxY, t !== "점수", c.fmt, lineIdx(g))}</div></div>`; }))}</div>` : nothing}`;
 }
 
 /** 반·센터 평균 흐름: 줄 = 차수, 칸 = 무리마다 평균(인원). 맨 앞 칸 = 시험 전체 평균 */
@@ -116,7 +116,7 @@ function groupView(app: App, data: TExam[]): TemplateResult {
       <tr class="r2"><th class="num">${metric[1]} 평균</th><th class="num">인원</th>${groups.map(() => html`<th class="num">${metric[1]} 평균</th><th class="num">인원</th>`)}</tr></thead>
       <tbody>${cells.map((c) => html`<tr><td><b>${c.d.round}차</b></td>${show(c.all)}${c.g.map(show)}</tr>`)}</tbody></table></div>
     <div class="trgrid">${[{ label: "전체", raw: cells.map((c) => c.all.v) }, ...groups.map((g, n) => ({ label: g.label, raw: cells.map((c) => c.g[n]?.v ?? null) }))].map((x, n) =>
-      html`<div class="card trc"><div class="trt">${x.label} ${metric[1]} 평균 추이</div><div class="trbox">${lineSvg(labels, x.raw, 0, top, false, (y) => f1(y), lineColor(TG[n % TG.length][0]))}</div></div>`)}</div>`}`;
+      html`<div class="card trc"><div class="trt">${x.label} ${metric[1]} 평균 추이</div><div class="trbox">${lineSvg(labels, x.raw, 0, top, false, (y) => f1(y), lineIdx(TG[n % TG.length][0]))}</div></div>`)}</div>`}`;
 }
 
 export function trendMain(app: App): TemplateResult {

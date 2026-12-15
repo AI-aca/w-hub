@@ -192,6 +192,20 @@ test("dirty 를 넘기지 않은 창도 스스로 앎(#156 검수 L-1): 안 고�
   await expect(dlg, "처음 값으로 되돌림 → 묻지 않고 닫힘").toHaveCount(0);
   await add.click();
   await dlg.getByLabel("이름").fill("저장된 값");
+  // 이 창에서 보내지 않은(단추·Enter 없음) 성공 알림은 창과 상관없는 것 — 고친 표시를 지우지 않음(#156 확인 검수 낮음 3)
+  await page.evaluate(() => import("/src/shared/ui/ui.ts").then((u) => u.toast("저장했습니다.", "ok")));
+  await page.keyboard.press("Escape");
+  await expect(conf, "상관없는 성공 알림 뒤에도 묻기").toBeVisible();
+  await conf.getByRole("button", { name: "취소", exact: true }).click();
+  // 보낸 뒤 더 고친 칸은 그대로 고친 것
+  await dlg.getByLabel("이름").press("Enter");
+  await dlg.getByLabel("이름").fill("저장된 값 더");
+  await page.evaluate(() => import("/src/shared/ui/ui.ts").then((u) => u.toast("저장했습니다.", "ok")));
+  await page.keyboard.press("Escape");
+  await expect(conf, "보낸 뒤 더 고침 → 묻기").toBeVisible();
+  await conf.getByRole("button", { name: "취소", exact: true }).click();
+  // 보낸 그 값이 저장되면(성공 알림) 묻지 않고 닫힘
+  await dlg.getByLabel("이름").press("Enter");
   await page.evaluate(() => import("/src/shared/ui/ui.ts").then((u) => u.toast("저장했습니다.", "ok")));
   await page.keyboard.press("Escape");
   await expect(dlg, "저장 성공 뒤 → 묻지 않고 닫힘").toHaveCount(0);
@@ -205,6 +219,31 @@ test("dirty 를 넘기지 않은 창도 스스로 앎(#156 검수 L-1): 안 고�
   await conf.getByRole("button", { name: "버리고 닫기" }).click();
 });
 
+test("긴 창의 실패 알림은 창 아래 단추 줄 위에 — [취소]·[저장]이 맨 위로 눌림(1024·1280·1440, #156 확인 검수 중간 1)", async ({ page }) => {
+  await owner(page, `/#/weiz/class/${term}/setup`);
+  for (const [w, h] of [[1024, 640], [1280, 720], [1440, 800]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.locator(".card", { has: page.getByRole("heading", { name: "과정", exact: true }) }).getByRole("button", { name: "+ 추가" }).click();
+    const dlg = page.locator("dialog[open]");
+    // 본문을 길게(창이 화면 높이만큼 — 아래 단추 줄이 화면 아래 끝에 옴)
+    await dlg.locator(".db").evaluate((db) => { const x = document.createElement("div"); x.style.height = "1600px"; db.append(x); });
+    for (const m of ["가상 실패 1", "가상 실패 2", "가상 실패 3"]) await page.evaluate((m) => import("/src/shared/ui/ui.ts").then((u) => u.toast(m, "bad")), m);
+    await expect(dlg.locator("#toasts .toast.bad")).toHaveCount(3);
+    await dlg.locator("#toasts .toast").last().evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    for (const name of ["취소", "저장"]) {
+      const b = dlg.locator(".df").getByRole("button", { name, exact: true });
+      const top = await b.evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); });
+      expect(top, `${w}: 아래 줄 [${name}]이 맨 위(알림이 덮지 않음)`).toBe(true);
+    }
+    const g = await dlg.evaluate((d) => { const f = d.querySelector(".df")!.getBoundingClientRect(); return [...d.querySelectorAll("#toasts .toast")].every((t) => t.getBoundingClientRect().bottom <= f.top); });
+    expect(g, `${w}: 알림은 모두 아래 줄 위`).toBe(true);
+    await shot(page, `d_긴창_실패알림_${w}`);
+    for (const x of await dlg.getByRole("button", { name: "알림 닫기", exact: true }).all()) await x.click();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    expect(await page.locator("body > #toasts").evaluate((b) => b.style.getPropertyValue("--toast-bottom")), "창이 닫히면 알림 자리는 본래대로").toBe("");
+  }
+});
 test("Esc 거듭(5·10번)에도 묻지 않고 닫히지 않음 · 뒤 화면 멈춤은 열린 창 수와 늘 같음 · 확인 창 Esc 는 원래 창으로(#156 검수 H-1)", async ({ page }) => {
   await owner(page, "/#/weiz/admin/org");
   const add = page.locator(".card", { has: page.getByRole("heading", { name: "학교", exact: true }) }).getByRole("button", { name: "+ 추가" });

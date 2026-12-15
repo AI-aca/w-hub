@@ -1,9 +1,9 @@
 // 내신 › 성적 사용법 안내. 원본 내신 사이트에는 사용법 창이 없어(53번 D-15) W-HUB 화면 기준으로 새로 썼다.
 import { html } from "lit-html";
-import { openDialog } from "../../../shared/ui/ui";
+import { openHelp } from "../../../shared/ui/ui";
 
 export function naesinHelp(): void {
-  openDialog("내신 사용법", () => html`<div class="db" style="max-width:720px;line-height:1.7">
+  openHelp("내신 사용법", () => html`<div class="db" style="max-width:720px;line-height:1.7">
     <h3>고르기</h3>
     <p>위 조건 줄에서 센터(센터가 여럿인 작업공간만) · 학년도 · 과목을 고르고, 필요하면 학교급 · 학교 · 학년을 좁힙니다. 시험은 학기 × 중간/기말 네 가지이고 옆 숫자는 입력된 인원입니다. 학교·학년은 '전체'로 두어도 됩니다.</p>
     <h3>성적 입력(입력 권한)</h3>
