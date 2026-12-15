@@ -26,13 +26,13 @@ export function essayViewMain(app: App, sid: string, tid: number): TemplateResul
   // 영재학교·과학고 둘 다 지원한 학생: 위 학교 고르기에서 고른 학교의 자소서(편집창과 같은 고름, 항목 116)
   const sc = curSchool(), target = sc?.name ?? d.target, name = label(d.student);
   const fname = essayFileName(name, target);
-  // 머리(화면_기준 3장 3번): 경로 = 자소서 · 제목 = 학생 이름 · 탭(자소서 = 편집으로) · 주 단추 하나 [인쇄·PDF로 저장]. 인쇄 때 머리는 숨는다(essay.css)
+  // 머리(화면_기준 3장 3번): 경로 = 자소서 · 제목 = 학생 이름 · 탭(자소서 = 첨삭으로) · 주 단추 하나 [인쇄·PDF로 저장]. 인쇄 때 머리는 숨는다(essay.css)
   return html`${head({
     crumb: admCrumb(app), title: name,
     chips: html`<span class="chip info">${d.school_year}학년도 입시</span><span class="chip">보기</span>`,
     tabs: essayTabs(app, sid, tid), tab: "essay",
     primary: html`<button class="btn pri" @click=${() => printAs(fname)}>인쇄·PDF로 저장</button>`,
-    actions: html`<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid))}>편집으로</a>`,
+    actions: html`<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid))}>첨삭으로</a>`,
   })}<div class="content adm-ev">
     ${dirty() ? html`<div class="callout al-in noprint" role="status">저장하지 않은 고친 글은 보기에 나오지 않습니다. 첨삭 화면으로 돌아가 저장하세요.</div>` : nothing}
     ${paper(app)}
