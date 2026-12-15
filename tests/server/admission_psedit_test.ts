@@ -161,6 +161,18 @@ Deno.test({ name: "두 학년도 안 섞임: 2029 등록 줄은 따로 · 2028 �
   eq([l["가상자가:2029"].progress.written, l["가상자가:2028"].progress.written !== l["가상자가:2029"].progress.written], ["가상 2029 글".length, true]);
 }});
 
+Deno.test({ name: "응답을 못 받은 내 앞 저장(항목 128 L8): 옛 base 로 같은 글을 다시 보내거나, 같은 글 + 그 뒤 쓴 다른 문항을 보내도 '먼저 저장' 물음이 아님 · 다른 값이면 여전히 경고", ...opts, fn: async () => {
+  const base2 = (await get(K.A9)).base;
+  const one = [{ school: SCH, label: Q1, content: "가상 2029 잃은 저장" }];
+  ok200(await W(T.ed, "admEssaySave", { track_id: K.A9, base: base2, items: one })); // 응답이 화면에 오지 않았다고 침
+  let r = ok200(await W(T.ed, "admEssaySave", { track_id: K.A9, base: base2, items: one }));
+  eq([r.ok, r.saved], [true, 0], "같은 글 다시 보냄 → 성공, 새 줄 없음");
+  r = ok200(await W(T.ed, "admEssaySave", { track_id: K.A9, base: base2, items: [...one, { school: SCH, label: Q2, content: "가상 그 뒤 쓴 소문항[상세분할]가상 둘" }] }));
+  eq([r.ok, r.saved], [true, 1], "앞 저장과 같은 글 + 새로 쓴 문항 → 충돌 아님");
+  r = ok200(await W(T.ed, "admEssaySave", { track_id: K.A9, base: base2, items: [{ school: SCH, label: Q1, content: "가상 2029 다른 값" }] }));
+  eq(r.ok, false, "base 뒤 글과 다른 값이면 여전히 경고");
+}});
+
 Deno.test({ name: "잠금: 선생님 잠금이면 학생 저장·최종 제출 거부(lib 한 곳) · 선생님은 저장 됨 · 풀면 학생 저장 · 최종 제출 뒤 학생 거부 · 반려는 관리", ...opts, fn: async () => {
   const stu = (fn: (tx: J, c: J) => Promise<unknown>) => db(async (tx) => fn(tx, await L.essayCtx(tx, K.A, true)));
   const stuSave = (content: string) => stu((tx, c) => L.saveEssay(tx as never, c as never, { who: "학생", by: "", items: [{ school: SCH, label: Q1, content }], base: 999999999, force: false }));
@@ -189,6 +201,11 @@ Deno.test({ name: "첨삭: 달기·색 고치기·삭제 · 다른 학생 줄 �
   const before = (await get()).rows.length;
   const a = ok200(await W(T.ed, "admAnnotSave", { track_id: K.A, school: SCH, label: Q1, quote: "탐구를", occurrence: 0, color: "green", memo: "가상 메모" }));
   eq((await W(T.ed, "admAnnotSave", { track_id: K.A, school: SCH, label: Q1, quote: "탐구를", color: "pink" })).status, 400);
+  // 다시 보내기 열쇠(항목 128): 같은 열쇠로 다시 보내면 형광펜을 또 달지 않고 처음 것을 알려 줌
+  const nk = { track_id: K.A, school: SCH, label: Q1, quote: "탐구를", occurrence: 0, color: "red", memo: "", client_key: crypto.randomUUID() };
+  const k1 = ok200(await W(T.ed, "admAnnotSave", nk)), k2 = ok200(await W(T.ed, "admAnnotSave", nk));
+  eq([k2.id, k2.again, (await get()).annotations.length], [k1.id, true, 2]);
+  ok200(await W(T.ed, "admAnnotDelete", { track_id: K.A, id: k1.id }));
   ok200(await W(T.ed, "admAnnotSave", { track_id: K.A, id: a.id, color: "blue", memo: "가상 고친 메모" }));
   eq((await W(T.ad, "admAnnotSave", { track_id: K.B, id: a.id, color: "red" })).status, 404, "다른 학생 줄");
   let g = await get();

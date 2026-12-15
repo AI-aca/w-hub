@@ -225,7 +225,12 @@ Deno.test({ name: "3번 성적 누락 표시: 칸이 다 있으면 없음 · 칸
   const j2 = await waitJob(ok200(await start(f, true)).job_id);
   const [d2] = await sql`select missing_terms, extracted_json from admission.diagnoses where id = ${j2.result.diagnosis_id}`;
   eq([j2.status, d2.missing_terms, d2.extracted_json.koreanGrades], ["done", false, { "3-1": "A" }], "빈 값·Z 는 저장하지 않지만 누락 표시는 원본처럼 하지 않음");
-  ok200(await Y(T.ad, "admForeignSave", { student_id: S.G1, basis: { englishGrades: { "3-1": "A" } } }));
+  // 다시 보내기 열쇠(항목 128): 같은 열쇠로 다시 저장해도 채점 이력이 한 줄 더 생기지 않고 처음 결과를 돌려줌
+  const fk = { student_id: S.G1, basis: { englishGrades: { "3-1": "A" } }, client_key: crypto.randomUUID() };
+  const n0 = (await sql`select count(*)::int as n from admission.diagnoses where engine = 'foreign'`)[0].n;
+  const f1 = ok200(await Y(T.ad, "admForeignSave", fk)), f2 = ok200(await Y(T.ad, "admForeignSave", fk));
+  eq([f2.id, f2.text, f2.total, f2.again], [f1.id, f1.text, f1.total, true]);
+  eq((await sql`select count(*)::int as n from admission.diagnoses where engine = 'foreign'`)[0].n, n0 + 1);
   const g3 = ok200(await Y(T.ad, "admForeignGet", { student_id: S.G1 }));
   eq([g3.basis.missing_terms, g3.list[0].ai, g3.list.some((x: J) => x.missing_terms)], [false, false, true], "손 채점은 표시 없음 · 이력의 지난 AI 줄 표시는 그대로");
   AI.queue = [];

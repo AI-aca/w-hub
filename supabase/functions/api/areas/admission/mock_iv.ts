@@ -10,6 +10,7 @@
 //   - 날짜·칸 동시 수정은 ver(다르면 409). 확인 필요 5가지·숨긴 학생 '이름 + 숨김'(E-18)은 보기에서 서버가 만들어 보낸다.
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
+import { resendOf } from "../../lib/resend.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { sameVer } from "../../lib/scope.ts";
 import { fail, str } from "../../lib/util.ts";
@@ -104,9 +105,17 @@ export default [
       onlyForeignAdm(ws);
       const v = dayIn(b);
       if (b.id == null || b.id === "") {
+        // 다시 보내기(항목 128): 같은 화면 열쇠로 앞서 만든 날짜가 있으면 또 만들지 않고 그 날짜를 알려 준다
+        const rs = await resendOf(tx, ws, "admMockDaySave", b.client_key, me.email);
+        if (rs.had) {
+          const [o] = await tx`select id::int as id, ver from admission.mock_interview_days where id = ${Number(rs.had)} and workspace_id = ${ws}`;
+          if (o) return { ok: true, id: o.id, ver: o.ver, again: true };
+          fail("앞서 만든 날짜가 그사이 지워졌습니다. 새로 불러온 뒤 다시 만드세요.", 404, "not_found");
+        }
         const [r] = await tx`insert into admission.mock_interview_days (workspace_id, school_year, day_date, category, start_time, end_time, slot_minutes, breaks, interviewers, created_by, updated_by)
           values (${ws}, ${v.school_year}, ${v.day_date}, ${v.category}, ${v.start_time}, ${v.end_time}, ${v.slot_minutes}, ${v.breaks}, ${v.interviewers}, ${me.email}, ${me.email})
           returning id::int as id, ver`;
+        await rs.keep(r.id as number);
         await log(tx, me.email, "모의면접 날짜 만들기", { id: r.id, school_year: v.school_year, day_date: v.day_date }, ws, AREA);
         return { ok: true, id: r.id, ver: r.ver };
       }

@@ -1,6 +1,7 @@
 // 수업: 학기 자료 한 번에 읽기 + 시간표(요약 = 요일 틀, 상세 = 날짜별 회차)
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
+import { resendOf } from "../../lib/resend.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { hhmm, refsOf, sameVer, termOf, ymdDate } from "../../lib/scope.ts";
 import { fail, numIn, numMsg, str } from "../../lib/util.ts";
@@ -72,7 +73,11 @@ export default [
         await tx`update class.slots set ${tx(v)}, ver = ver + 1 where id = ${id}`;
         await tx`delete from class.slot_cells where slot_id = ${id}`;
       } else {
+        // 다시 보내기(항목 128): 같은 화면 열쇠로 앞서 만든 시간대가 있으면 또 만들지 않는다(lib/resend.ts)
+        const rs = await resendOf(tx, ws, "slotSave", body.client_key, me.email);
+        if (rs.had) return { ...(await termData(tx, t.id)), again: true };
         [{ id }] = await tx`insert into class.slots ${tx({ ...v, term_id: t.id })} returning id::int as id`;
+        await rs.keep(id!);
       }
       for (const c of cells) await tx`insert into class.slot_cells ${tx({ ...c, slot_id: id })}`;
       await log(tx, me.email, "시간표 요약 저장", { term_id: t.id, slot_id: id }, ws, "class");
@@ -144,7 +149,10 @@ export default [
         await tx`update class.sessions set ${tx(v)}, ver = ver + 1, updated_at = now() where id = ${id}`;
         await tx`delete from class.session_cells where session_id = ${id} and not (class_id = any(${keep}))`;
       } else {
+        const rs = await resendOf(tx, ws, "sessionSave", body.client_key, me.email); // 다시 보내기(항목 128)
+        if (rs.had) return { ...(await termData(tx, t.id)), renamed: 0, again: true };
         [{ id }] = await tx`insert into class.sessions ${tx({ ...v, term_id: t.id })} returning id::int as id`;
+        await rs.keep(id!);
       }
       for (const c of cells) {
         await tx`insert into class.session_cells ${tx({ ...c, session_id: id })}
@@ -184,28 +192,49 @@ export default [
     run: async ({ tx, ws, body, me }) => {
       const t = await termOf(tx, ws, body.term_id);
       const dates = (body.dates ?? {}) as Record<string, unknown>;
-      const slots = await tx`select id::int as id, weekday, start_t, end_t from class.slots where term_id = ${t.id}`;
+      const slots = await tx`select id::int as id, weekday, start_t::text as start_t, end_t::text as end_t from class.slots where term_id = ${t.id} order by id`;
       if (!slots.length) fail("먼저 시간표 요약에 시간대를 하나 이상 넣으세요.");
       const days = [...new Set(slots.map((s) => String(s.weekday)))];
       for (const d of days) if (!dates[d]) fail("모든 요일의 날짜를 고르세요.");
       const label = str(body.week_label, 30);
-      let n = 0;
-      const made: Change[] = [];
       for (const s of slots) {
         const on = ymdDate(dates[String(s.weekday)]);
         if (new Date(on + "T00:00:00Z").getUTCDay() !== s.weekday) fail(`${on} 은(는) 요일이 맞지 않습니다.`);
-        const [{ id }] = await tx`insert into class.sessions (term_id, on_date, start_t, end_t, week_label, updated_by)
-                                  values (${t.id}, ${on}, ${s.start_t}, ${s.end_t}, ${label}, ${me.email}) returning id::int as id`;
-        await tx`insert into class.session_cells (session_id, class_id, subject_id, staff_id, note)
+      }
+      let n = 0, existed = 0, filled = 0;
+      const made: Change[] = [];
+      // 다시 눌러도·응답을 못 받아 다시 보내도 같은 주가 두 벌이 되지 않게(항목 128): 학기마다 차례로 보고,
+      //   '이 요청 전에 있던' 같은 날·같은 시작·끝 시각 수업 회차를 반복 전에 한 번만 읽어 시간대와 맞춘다.
+      //   같은 시각 시간대가 여러 줄이면(반마다 줄을 따로 둠) 시간대 번호 순 i번째 ↔ 있던 회차 번호 순 i번째.
+      //   맞는 회차가 있으면 새로 만들지 않고, 그 시간대의 빠진 반 칸만 채운다(이미 있는 반 칸은 그대로). 휴강 회차는 보지 않는다(따로 고침)
+      await tx`select pg_advisory_xact_lock(hashtext(${`class-week|${t.id}`}))`;
+      const ons = [...new Set(slots.map((s) => ymdDate(dates[String(s.weekday)])))];
+      const had = new Map<string, number[]>();
+      for (const r of await tx`select id::int as id, on_date::text as on_date, start_t::text as start_t, end_t::text as end_t from class.sessions
+                               where term_id = ${t.id} and kind = 'class' and on_date = any(${ons}::date[]) order by id`) {
+        const k = `${r.on_date}|${r.start_t}|${r.end_t}`;
+        had.set(k, [...(had.get(k) ?? []), r.id as number]);
+      }
+      const used = new Map<string, number>();
+      for (const s of slots) {
+        const on = ymdDate(dates[String(s.weekday)]);
+        const k = `${on}|${s.start_t}|${s.end_t}`, i = used.get(k) ?? 0;
+        used.set(k, i + 1);
+        const old = had.get(k)?.[i];
+        const id = old ?? (await tx`insert into class.sessions (term_id, on_date, start_t, end_t, week_label, updated_by)
+                                    values (${t.id}, ${on}, ${s.start_t}, ${s.end_t}, ${label}, ${me.email}) returning id::int as id`)[0].id as number;
+        const c = await tx`insert into class.session_cells (session_id, class_id, subject_id, staff_id, note)
                  select ${id}, c.class_id, c.subject_id, c.staff_id, c.note from class.slot_cells c
-                 join class.classes k on k.id = c.class_id where c.slot_id = ${s.id} and k.active`; // 숨긴 반의 요약 칸은 새 회차로 복사하지 않는다
+                 join class.classes k on k.id = c.class_id where c.slot_id = ${s.id} and k.active
+                 on conflict (session_id, class_id) do nothing`; // 숨긴 반의 요약 칸은 새 회차로 복사하지 않는다
+        if (old != null) { existed++; filled += c.count; continue; }
         n++;
         const row = await sessionRow(tx, id);
         made.push({ course_id: t.course_id, term_id: t.id, target: "session", kind: "bulk", session_id: id, field: "", before: null, after: row, label: sessionLabel(row) });
       }
       await logChanges(tx, ws, me.email, made); // 주차 일괄 생성: 만든 회차마다 한 줄(보기만)
-      await log(tx, me.email, "주차 일괄 생성", { term_id: t.id, week_label: label, count: n }, ws, "class");
-      return { ...(await termData(tx, t.id)), created: n };
+      await log(tx, me.email, "주차 일괄 생성", { term_id: t.id, week_label: label, count: n, existed, filled }, ws, "class");
+      return { ...(await termData(tx, t.id)), created: n, existed, filled };
     },
   }),
   ...cells, // 칸 하나 저장(서버 바탕 5): slotCellSave · sessionCellSave · setupCell — handler.ts 를 고치지 않으려고 여기서 같이 내보낸다

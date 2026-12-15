@@ -96,7 +96,8 @@ begin
   for x in select r from _in, jsonb_array_elements(d->'rows') r where r->>'t' = 'staff' loop
     if not exists (select 1 from org.staff where workspace_id = ws and name = x->>'name' and active) then
       insert into org.staff (workspace_id, name, email, phone, subjects, memo)
-      values (ws, x->>'name', (select email from core.users where email = nullif(x->>'email', '')), x->>'phone',
+      values (ws, x->>'name', (select u.email from core.users u where u.email = nullif(x->>'email', '') -- 한 계정은 한 강사에만(0028): 이미 다른 강사에 이어진 계정이면 연결 없이 넣는다
+                                and not exists (select 1 from org.staff f where f.workspace_id = ws and f.email = u.email)), x->>'phone',
               array(select jsonb_array_elements_text(x->'subjects')), x->>'memo');
     end if;
   end loop;

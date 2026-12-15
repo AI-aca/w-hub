@@ -311,7 +311,6 @@ export async function saveAnswers(
     from admission.interview_answers where track_id = ${ctx.track_id} and kind = ${kind} and basis = ${basis}`;
   const cur = new Map(curRows.map((r) => [r.question_title as string, r.answer as string]));
   const curMaxAt = curRows.filter((r) => ok.has(r.question_title as string)).map((r) => String(r.updated_at)).sort().at(-1) ?? null;
-  sameAt(curMaxAt, baseAt);
   if (!Array.isArray(items) || items.length > 200) fail("저장할 답의 모양이 맞지 않습니다.");
   const ch = items.filter((i) => {
     if (typeof i?.title !== "string" || typeof i?.answer !== "string") fail("저장할 답의 모양이 맞지 않습니다.");
@@ -319,7 +318,13 @@ export async function saveAnswers(
     if (i.answer.length > 20000) fail("답이 너무 깁니다(2만 자까지).");
     return (cur.get(i.title) ?? "").trim() !== i.answer.trim();
   });
+  // 보낸 답이 모두 지금 값과 같으면(응답을 못 받은 내 앞 저장을 다시 보냄 등) 판(base_at)이 달라도 충돌이 아니다(항목 128 L8).
+  //   바뀐 답이 있으면: 기준 시각 뒤에 바뀐 답 가운데 내가 지금 보내는 값과 다른 것이 있을 때만 충돌(내 앞 저장과 같은 값은 충돌로 치지 않음)
   if (!ch.length) return { saved: 0 };
+  if (baseAt !== undefined && (curMaxAt ?? "") !== baseAt) {
+    const mine = new Map(items.map((i) => [i.title, i.answer.trim()]));
+    if (curRows.some((r) => ok.has(r.question_title as string) && String(r.updated_at) > baseAt && mine.get(r.question_title as string) !== String(r.answer).trim())) sameAt(curMaxAt, baseAt);
+  }
   await tx`with mx as (
       select greatest(now(), coalesce(max(updated_at) + interval '1 microsecond', now())) as at
       from admission.interview_answers

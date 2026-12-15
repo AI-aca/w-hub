@@ -2,6 +2,7 @@
 // 교사 = 시간표 상세 칸의 담당 강사, 담임 = 반 설정의 담임 강사. 조치 기록은 학생 × 과목(비면 담임) 단위.
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
+import { resendOf } from "../../lib/resend.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { refsOf, termOf, ymdDate } from "../../lib/scope.ts";
@@ -155,9 +156,12 @@ export default [
       const text = str(body.body, 500);
       if (!text) fail("내용을 입력하세요.");
       const ak = str(body.alert_key ?? "", 120) || null;
+      const rs = await resendOf(tx, ws, "followupSave", body.client_key, me.email); // 다시 보내기(항목 128): 같은 열쇠면 조치 기록을 또 남기지 않는다
+      if (rs.had) return { ok: true, id: Number(rs.had), again: true };
       const [row] = await tx`insert into class.followups (course_id, term_id, student_id, class_id, subject_id, staff_id, on_date, kind, body, alert_key, created_by)
                              values (${t.course_id}, ${t.id}, ${sid}, ${e.class_id}, ${ref.subject_id}, ${ref.staff_id}, ${on}, ${kind}, ${text}, ${ak}, ${me.email})
                              returning id::int as id`;
+      await rs.keep(row.id as number);
       await log(tx, me.email, "조치 기록", { id: row.id, term: t.id, subject: ref.subject_id, kind, alert: ak }, ws, "scores_weekly");
       return { ok: true, id: row.id };
     },

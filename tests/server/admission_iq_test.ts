@@ -331,6 +331,13 @@ Deno.test({ name: "답 첨삭 동시 저장(race): 고치기×고치기 · 고�
   const n0 = (await sql`select count(*)::int as n from admission.interview_annotations where track_id = ${K.A}`)[0].n;
   await race(["admIqAnnotSave"], { rounds: 3, calls: same(2, () => W(T.ed, "admIqAnnotSave", { ...AB, track_id: K.A, quote: "가상", color: "red", memo: "" })), statuses: [200, 200] });
   eq((await sql`select count(*)::int as n from admission.interview_annotations where track_id = ${K.A}`)[0].n, n0 + 6, "같이 단 첨삭은 모두 남음");
+  // 다시 보내기 열쇠(항목 128): 같은 열쇠면 또 달지 않고 처음 것(번호·판)을 알려 줌 · 같은 열쇠 둘이 같은 순간이면 한 줄 · 틀린 열쇠 400
+  const kb = { ...AB, track_id: K.A, quote: "가상", color: "blue", memo: "", client_key: crypto.randomUUID() };
+  const k1 = ok200(await W(T.ed, "admIqAnnotSave", kb)), k2 = ok200(await W(T.ed, "admIqAnnotSave", kb));
+  eq([k2.id, k2.ver, k2.again], [k1.id, 1, true]);
+  eq((await W(T.ed, "admIqAnnotSave", { ...kb, client_key: "짧음" })).status, 400);
+  await race(["admIqAnnotSave"], { rounds: 3, setup: () => crypto.randomUUID(), calls: same(2, (ck: string) => W(T.ed, "admIqAnnotSave", { ...kb, client_key: ck })), statuses: [200, 200],
+    check: async (rs) => { eq(rs[0].json.id, rs[1].json.id, "같은 줄"); eq(rs.filter((r) => r.json.again).length, 1); } });
 }});
 
 Deno.test({ name: "초기화: 관리만 · 그 종류 질문과 그 질문들에 쓴 답만 지움(다른 종류·지난 질문의 답은 남음) · 없으면 404", ...opts, fn: async () => {
