@@ -220,7 +220,8 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await expect(page.locator(".toast.bad", { hasText: "총평은 3000자까지" })).toBeVisible();
   await expect(ta).toHaveValue(long);
   await expect(page.locator("dialog.sheet .rp-tools")).toContainText("자동 문안");
-  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape"); // 저장 못 한 글이 칸에 남아 있으니 닫기 전에 묻는다(창 부품 4-6)
+  await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "버리고 닫기" }).click();
   await expect(page.locator("dialog.sheet")).toHaveCount(0);
   // 2차: 지난 기간 사후관리 한 줄(박서연 = 보충수업 1회, 학부모 상담 1회)
   await page.getByRole("tab", { name: /^2차/ }).click();
