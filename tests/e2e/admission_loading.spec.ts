@@ -1,6 +1,6 @@
 // 입시 학생 화면 불러오기(검수 Es150 — 자소서 [뷰어]·[편집] '무반응'): 앞 학생 요청이 늦거나 걸려도 다른 학생을 누르면 바로 그 학생 요청이 나가고 열린다.
 //   늦게 온 앞 응답은 지금 화면을 덮지 않는다. 실패·시간 넘김은 오류 글과 [다시 시도]. 누른 직후 '어느 학생의 무엇을 여는 중인지'가 보인다.
-//   자소서(편집·뷰어)·면접·채점 근거·학생 한 명 화면을 본다. 시험 DB 에 가상 학생 둘만 만든다(센터는 이름 대신 순서로 고름).
+//   자소서(편집·뷰어)·면접·점수 근거·학생 한 명 화면을 본다. 시험 DB 에 가상 학생 둘만 만든다(센터는 이름 대신 순서로 고름).
 import { mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page, type Request, type Route } from "@playwright/test";
@@ -95,7 +95,7 @@ test("자소서: 앞 학생 요청이 20초 걸려도 다른 학생 [보기] 창
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("자소서·면접·채점 근거·학생 화면: 실패 응답이면 끝없는 '불러오는 중' 대신 오류 글과 [다시 시도] → 누르면 열림", async ({ page }) => {
+test("자소서·면접·점수 근거·학생 화면: 실패 응답이면 끝없는 '불러오는 중' 대신 오류 글과 [다시 시도] → 누르면 열림", async ({ page }) => {
   await open(page, "/#/weiz/record");
   let fail = true;
   await page.route((u) => u.href === API, async (r: Route) => {
@@ -116,7 +116,7 @@ test("자소서·면접·채점 근거·학생 화면: 실패 응답이면 끝�
     await expect(page.locator(".loading")).toHaveCount(0);
     await expect(page.locator(".head")).toContainText(what === "학생을 열 수 없습니다" ? "가상느림갑" : "가상느림을");
   }
-  // 채점 근거(학생 정보는 받아 둔 뒤): 실패 → [다시 시도]
+  // 점수 근거(학생 정보는 받아 둔 뒤): 실패 → [다시 시도]
   fail = true;
   await go(page, `#/weiz/record/${S.A}/basis`);
   await expect(page.getByRole("alert")).toContainText("가상 서버 오류입니다.");

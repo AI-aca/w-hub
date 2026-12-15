@@ -4,6 +4,7 @@
 //   날짜: [+ 날짜 추가]·[날짜 고치기](칸 길이 20/30분·휴식 칸·면접관). 학생이 든 칸이 사라지게 고치면 서버가 거절(쉬운 말 안내). [삭제]는 확인 창(그 날 칸도 함께 삭제).
 //   숨긴 학생(끝낸 등록·보관)은 '이름 (숨김)'으로 보이고 새로 고를 목록에는 넣지 않는다(E-18). 칸 시각 계산은 서버와 한 파일(fowords slotTimes·dayLabel).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
 import { sendKeys } from "../../shared/core/resend";
 import { admHref } from "../../shared/core/route";
@@ -55,9 +56,9 @@ export function mockMain(app: App): TemplateResult {
   if (M.ws !== app.ws) Object.assign(M, { ws: app.ws, year: "", data: null, err: "", st: "" });
   if ((!M.data || String(M.data.school_year) !== yearOf()) && M.loadingYear !== yearOf() && !M.err) void load(app);
   const years = [...new Set([...(L.data?.years ?? []).map((y) => String(y.school_year)), yearOf()])].sort().reverse();
-  const cond = condBar(app, { summary: `입시 ${yearOf()}학년도`, body: cf(html`<select class="sel" aria-label="입시 학년도" .value=${yearOf()}
+  const cond = condBar(app, { summary: `${yearOf()}학년도 입시`, body: cf(html`<select class="sel" aria-label="입시 학년도" .value=${yearOf()}
     @change=${(e: Event) => { M.year = (e.target as HTMLSelectElement).value; M.data = null; M.err = ""; app.redraw(); }}>
-    ${years.map((y) => html`<option value=${y} ?selected=${y === yearOf()}>입시 ${y}학년도</option>`)}</select>`) });
+    ${years.map((y) => html`<option value=${y} ?selected=${y === yearOf()}>${y}학년도 입시</option>`)}</select>`) });
   const hd = head({ title: "모의면접 일정", cond, save: saveState(M.st, { detail: M.msg }),
     chips: M.data ? html`<span class="chip">날짜 ${M.data.days.length}일</span><span class="chip">배정 ${M.data.slots.length}칸</span>` : undefined,
     primary: html`<button class="btn pri" ?disabled=${M.busy || !M.data} @click=${() => dayDialog(app, null)}>+ 날짜 추가</button>` });
@@ -82,7 +83,10 @@ function schoolsCard(app: App, d: Resp): TemplateResult {
     <div class="tbox"><table class="t"><thead><tr><th>지원학교</th><th>실제 면접일</th></tr></thead><tbody>
       ${names.map((n) => { const s = d.schools.find((x) => x.school_name === n); return html`<tr><td>${nw(n)}</td>
         <td><input class="sel" style="max-width:220px" maxlength="40" aria-label=${`${n} 실제 면접일`} .value=${s?.actual_date ?? ""} ?disabled=${M.busy}
-          @change=${(e: Event) => void run(app, () => api("admMockSchoolSave", { school_year: d.school_year, school_name: n, actual_date: (e.target as HTMLInputElement).value, ver: s?.ver ?? 0 }), `${n} 실제 면접일을 저장했습니다.`)}></td></tr>`; })}
+          @change=${(e: Event) => { const el = e.target as HTMLInputElement, v = el.value;
+            // 저장하지 못하면 칸을 서버 값으로 되돌린다(다시 받은 값이 전과 같으면 lit 가 칸을 고치지 않아 저장 안 된 글이 남던 것). 저장 중 칸은 친 글 그대로(live 를 쓰면 저장 중에 옛 값으로 깜빡임)
+            void run(app, () => api("admMockSchoolSave", { school_year: d.school_year, school_name: n, actual_date: v, ver: s?.ver ?? 0 }), `${n} 실제 면접일을 저장했습니다.`)
+              .then((ok) => { if (!ok) el.value = M.data?.schools.find((x) => x.school_name === n)?.actual_date ?? ""; }); }}></td></tr>`; })}
     </tbody></table></div></div>`;
 }
 
@@ -132,7 +136,7 @@ function dayDialog(app: App, x: Day | null): void {
       ${inp("시작", "time", f.start, (s) => { f.start = s; redraw(); })}${inp("끝", "time", f.end, (s) => { f.end = s; redraw(); })}
       <label class="fld"><span>칸 길이</span><select class="sel" aria-label="칸 길이" .value=${f.min} @change=${(e: Event) => { f.min = (e.target as HTMLSelectElement).value; redraw(); }}>
         <option value="20" ?selected=${f.min === "20"}>20분</option><option value="30" ?selected=${f.min === "30"}>30분</option></select></label></div>
-    <div class="fld"><span>휴식 칸(누르면 휴식)</span><div style="display:flex;flex-wrap:wrap;gap:6px">${times().length ? times().map((t) => html`<label class="chk"><input type="checkbox" .checked=${f.breaks.has(t)}
+    <div class="fld"><span>휴식 칸(누르면 휴식)</span><div style="display:flex;flex-wrap:wrap;gap:6px">${times().length ? times().map((t) => html`<label class="chk"><input type="checkbox" .checked=${live(f.breaks.has(t))}
       @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) f.breaks.add(t); else f.breaks.delete(t); }}>${t}</label>`) : html`<span class="note">시작·끝 사이에 칸이 없습니다.</span>`}</div></div>
     <label class="fld"><span>면접관(쉼표로 나눔, 20명까지)</span><input aria-label="면접관" maxlength="400" .value=${f.who} @input=${(e: Event) => { f.who = (e.target as HTMLInputElement).value; }}></label>
     ${f.err ? html`<div class="note" role="alert" style="color:var(--bad)">${f.err}</div>` : nothing}</div>

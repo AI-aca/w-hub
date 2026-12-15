@@ -1,81 +1,82 @@
 /* 입시 › 자소서(선생님 화면) — 편집창·뷰어. 6-9. 색은 W-HUB 공통 색 토큰만, 길이는 px 만.
-   넓은 화면: 왼쪽 쓰는 칸 + 오른쪽(메모·피드백·AI·첨삭) 두 칸, 좁은 화면(900px 아래): 한 칸으로 차례대로. */
-.ps-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+   넓은 화면: 왼쪽 쓰는 칸 + 오른쪽(메모·피드백·AI·첨삭) 두 칸, 좁은 화면(767px 아래): 한 칸으로 차례대로. 768~900px 두 칸에서 오른쪽 카드 제목이 꺾이지 않게 제목은 줄지 않는다(#163 검수 L2). */
+.ps-top{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;margin-bottom:var(--sp-2)}
 .ps-top .sp,.ps-row .sp,.ps-ph .sp,.ev-bar .sp{flex:1}
-.ps-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:12px;align-items:start}
-@media (max-width:900px){.ps-grid{grid-template-columns:minmax(0,1fr)}}
-.ps-side{display:flex;flex-direction:column;gap:12px}
-.ps-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.ps-grid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:var(--sp-3);align-items:start}
+@media (max-width:767px){.ps-grid{grid-template-columns:minmax(0,1fr)}}
+.ps-side{display:flex;flex-direction:column;gap:var(--sp-3)}
+.ps-side .ch h3{flex-shrink:0}
+.ps-row{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;margin-bottom:var(--sp-2)}
 .ps-row .sel{width:auto;max-width:100%}
-.ps-prompt{background:var(--neutral-soft);border-left:3px solid var(--accent);border-radius:6px;padding:8px 12px;margin-bottom:10px;font-size:13.5px;line-height:1.5;white-space:pre-wrap}
-.ps-part{margin-bottom:10px}
-.ps-ph{display:flex;align-items:center;gap:8px;margin-bottom:4px;font-size:14px}
-.ps-ta{width:100%;box-sizing:border-box;font:inherit;font-size:13.5px;line-height:1.6;padding:10px;border:1px solid var(--input-line);border-radius:8px;background:var(--panel);color:var(--ink)}
+.ps-prompt{background:var(--neutral-soft);border-left:3px solid var(--accent);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-2);font-size:var(--fs-m);line-height:1.45;white-space:pre-wrap}
+.ps-part{margin-bottom:var(--sp-2)}
+.ps-ph{display:flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-1);font-size:var(--fs-m)}
+.ps-ta{width:100%;box-sizing:border-box;font:inherit;font-size:var(--fs-m);line-height:1.7;padding:var(--sp-2);border:1px solid var(--input-line);border-radius:var(--r-m);background:var(--panel);color:var(--ink)}
 .ps-ta[readonly]{background:var(--neutral-soft)}
-.ps-cnt{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+.ps-cnt{font-size:var(--fs-s);color:var(--mute);font-variant-numeric:tabular-nums}
 .ps-cnt.over{color:var(--bad);font-weight:700}
 /* 자소서 목록: 과학고·영재학교 둘 다 지원한 학생은 상태·글자수 현황을 학교마다 한 줄(항목 116) */
-.ps-per{display:flex;flex-direction:column;gap:4px}
-.ps-per>div{display:flex;align-items:center;gap:4px;white-space:nowrap}
-.ps-read{white-space:pre-wrap;line-height:1.6;font-size:13.5px}
+.ps-per{display:flex;flex-direction:column;gap:var(--sp-1)}
+.ps-per>div{display:flex;align-items:center;gap:var(--sp-1);white-space:nowrap}
+.ps-read{white-space:pre-wrap;line-height:1.7;font-size:var(--fs-m)}
 .ps-memo{max-height:160px;overflow:auto}
-.ps-prev{border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0;max-height:360px;overflow:auto}
-.ps-mk{border-radius:3px;padding:0 1px;color:inherit}
-.ps-mk sup{font-size:11px;font-weight:700;margin-right:1px}
+.ps-prev{border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-2);margin:var(--sp-2) 0;max-height:360px;overflow:auto}
+.ps-mk{border-radius:var(--r-s);padding:0 0;color:inherit}
+.ps-mk sup{font-size:var(--fs-xs);font-weight:700;margin-right:0}
 .ps-mk.red{background:var(--bad-soft);box-shadow:inset 0 -2px 0 var(--bad)}
 .ps-mk.green{background:var(--ok-soft);box-shadow:inset 0 -2px 0 var(--ok)}
 .ps-mk.blue{background:var(--info-soft);box-shadow:inset 0 -2px 0 var(--info)}
-.ps-no{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;border-radius:9px;font-size:11px;font-weight:700;color:var(--panel);margin-right:6px;vertical-align:1px}
+.ps-no{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;border-radius:var(--r-m);font-size:var(--fs-xs);font-weight:700;color:var(--panel);margin-right:var(--sp-dense);vertical-align:1px}
 .ps-no.red{background:var(--bad)}
 .ps-no.green{background:var(--ok)}
 .ps-no.blue{background:var(--info)}
-.ps-q{font-size:12px;color:var(--ink2)}
-.ps-alist{list-style:none;padding:0;margin:8px 0 0}
-.ps-alist li{border-top:1px solid var(--line);padding:8px 0;display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
-.ps-am{flex-basis:100%;font-size:13.5px;white-space:pre-wrap}
+.ps-q{font-size:var(--fs-s);color:var(--ink2)}
+.ps-alist{list-style:none;padding:0;margin:var(--sp-2) 0 0}
+.ps-alist li{border-top:1px solid var(--line);padding:var(--sp-2) 0;display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-dense);align-items:center}
+.ps-am{flex-basis:100%;font-size:var(--fs-m);white-space:pre-wrap}
 /* 쓰는 칸 안 첨삭 색(항목 116, annot_field.ts): 칸 뒤에 같은 글을 깐 층(글자는 자리만 — 그리지 않음)에 색만 칠하고, 칸은 바탕을 비워 비쳐 보이게. 자리·글자 모양은 화면이 칸에서 베낀다 */
 .an-wrap{position:relative}
 .an-wrap>.ps-ta.an-ta{position:relative;z-index:1;background:transparent}
 .an-bd{position:absolute;left:0;top:0;max-width:100%;z-index:0;overflow:hidden;pointer-events:none;color:transparent;border-style:solid;border-color:transparent;background:var(--panel)}
 .an-bd.ro{background:var(--neutral-soft)}
 .an-in{white-space:pre-wrap;overflow-wrap:break-word;visibility:hidden}
-.an-mk{visibility:visible;color:transparent;border-radius:2px;padding:0;margin:0}
+.an-mk{visibility:visible;color:transparent;border-radius:0;padding:0;margin:0}
 .an-mk>.an-tx{visibility:hidden}
 .an-mk.red{background:var(--bad-soft);box-shadow:inset 0 -2px 0 var(--bad)}
 .an-mk.green{background:var(--ok-soft);box-shadow:inset 0 -2px 0 var(--ok)}
 .an-mk.blue{background:var(--info-soft);box-shadow:inset 0 -2px 0 var(--info)}
-.an-tip{position:fixed;z-index:80;max-width:300px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none;box-shadow:0 4px 12px color-mix(in srgb,var(--ink) 16%,transparent)}
+.an-tip{position:fixed;z-index:var(--z-modal);max-width:300px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-dense) var(--sp-2);font-size:var(--fs-m);line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;pointer-events:none;box-shadow:var(--sh-pop)}
 .an-tip[hidden]{display:none}
 /* 첨삭 목록의 문장: 누르면 쓰는 칸에서 그 문장을 고름 */
-.ps-qbtn{border:0;background:none;padding:0;min-height:24px;font:inherit;font-size:12px;color:var(--ink2);text-align:left;cursor:pointer;flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
+.ps-qbtn{border:0;background:none;padding:0;min-height:24px;font:inherit;font-size:var(--fs-s);color:var(--ink2);text-align:left;cursor:pointer;flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
 .ps-qbtn:hover{text-decoration:underline}
-.ps-schools{margin-bottom:10px}
-.ps-ai{border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:8px;font-size:13.5px;line-height:1.6;max-height:520px;overflow:auto}
-.ps-ai h4{margin:10px 0 4px;font-size:14px}
-.ps-ai p{margin:4px 0}
-.ps-ai ul{margin:4px 0;padding-left:20px}
+.ps-schools{margin-bottom:var(--sp-2)}
+.ps-ai{border:1px solid var(--line);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-3);margin-top:var(--sp-2);font-size:var(--fs-m);line-height:1.7;max-height:520px;overflow:auto}
+.ps-ai h4{margin:var(--sp-2) 0 var(--sp-1);font-size:var(--fs-m)}
+.ps-ai p{margin:var(--sp-1) 0}
+.ps-ai ul{margin:var(--sp-1) 0;padding-left:var(--sp-4)}
 /* 체크리스트(원본 renderChecklistToHTML 짜임) — 선생님 자소서 화면과 학생 링크 화면(6-11)이 같이 씀 */
-.ck-ex{border-radius:6px;padding:10px 12px;margin-bottom:10px;font-size:13.5px;line-height:1.5}
+.ck-ex{border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-2);font-size:var(--fs-m);line-height:1.45}
 .ck-ex.bad{background:var(--bad-soft);color:var(--bad)}
 .ck-ex.ok{background:var(--ok-soft);color:var(--ok)}
-.ck-grid{display:grid;grid-template-columns:minmax(64px,1fr) max-content minmax(0,3fr);gap:0 10px;font-size:13.5px;line-height:1.6}
-.ck-h{font-weight:700;color:var(--mute);text-align:center;padding:6px 0;border-bottom:2px solid var(--line)}
-.ck-c{padding:8px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;justify-content:center}
+.ck-grid{display:grid;grid-template-columns:minmax(64px,1fr) max-content minmax(0,3fr);gap:0 var(--sp-2);font-size:var(--fs-m);line-height:1.7}
+.ck-h{font-weight:700;color:var(--mute);text-align:center;padding:var(--sp-dense) 0;border-bottom:2px solid var(--line)}
+.ck-c{padding:var(--sp-2) 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;justify-content:center}
 .ck-c b{text-align:center}
 .ck-st{align-items:center}
 /* 뷰어 */
 .adm-ev{max-width:860px;margin:0 auto} /* 입시 자소서 보기 종이 폭(예전 전역 .ev 는 평가 대시보드 표 .ev 와 이름이 겹쳤다 — 항목 117 에서 입시 이름으로) */
-.ev-bar{display:flex;gap:8px;align-items:center;margin-bottom:12px}
-.ev-page{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:24px}
-.ev-title{font-size:19px;margin:0 0 4px}
-.ev-meta{color:var(--mute);font-size:13.5px;margin-bottom:16px}
-.ev-q{margin-top:20px;break-inside:avoid-page}
-.ev-q h2{font-size:14px;margin:0 0 8px}
-.ev-prompt{font-size:13.5px;color:var(--ink2);background:var(--neutral-soft);border-left:3px solid var(--accent);padding:8px 10px;border-radius:4px;margin-bottom:10px;white-space:pre-wrap;line-height:1.4}
-.ev-ans{font-size:13.5px;line-height:1.7}
+.ev-bar{display:flex;gap:var(--sp-2);align-items:center;margin-bottom:var(--sp-3)}
+.ev-page{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-l);padding:var(--sp-5)}
+.ev-title{font-size:var(--fs-xl);margin:0 0 var(--sp-1)}
+.ev-meta{color:var(--mute);font-size:var(--fs-m);margin-bottom:var(--sp-4)}
+.ev-q{margin-top:var(--sp-4);break-inside:avoid-page}
+.ev-q h2{font-size:var(--fs-m);margin:0 0 var(--sp-2)}
+.ev-prompt{font-size:var(--fs-m);color:var(--ink2);background:var(--neutral-soft);border-left:3px solid var(--accent);padding:var(--sp-2) var(--sp-2);border-radius:var(--r-s);margin-bottom:var(--sp-2);white-space:pre-wrap;line-height:1.45}
+.ev-ans{font-size:var(--fs-m);line-height:1.7}
 .ev-txt{white-space:pre-wrap}
-.ev-part{border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin-bottom:10px}
-.ev-part b{display:block;font-size:12px;color:var(--accent);margin-bottom:4px}
+.ev-part{border:1px solid var(--line);border-radius:var(--r-s);padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-2)}
+.ev-part b{display:block;font-size:var(--fs-s);color:var(--accent);margin-bottom:var(--sp-1)}
 @media print{
   body:has(.adm-ev){background:var(--panel)}
   body:has(.adm-ev) :is(.top,.side,.head,.noprint,#toasts){display:none!important}

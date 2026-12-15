@@ -10,6 +10,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
 import { admHref, href } from "../../shared/core/route";
+import { isAdmMenu } from "../../shared/core/admroute";
 import { ask, dtcell, errMsg, leavingPage, toast } from "../../shared/ui/ui";
 import { downloadXlsx, type Sheet } from "../../shared/core/xlsx";
 import { type App, can } from "../../shell/app";
@@ -33,11 +34,31 @@ const S = {
   target: "", cuts: [] as { min: string; label: string }[], sMsg: "", sOk: false, sBusy: false,
   /** 작업공간 B 설정 갈래: 기본(지시문·자소서 문항·문자) · 공통과제 · 공통면접질문 */
   tab: "base" as "base" | "asg" | "ciq",
+  /** 지금 연 설정 갈래(메뉴) — '' = 아직 */
+  part: "" as SetPart | "",
   key: "pdf", p: null as PromptResp | null, text: "", note: "", pMsg: "", pOk: false, pBusy: false, pErr: "",
 };
 /** 지금 버전을 열어 두고 글을 고쳤는데 저장하지 않음 */
 const dirty = () => !!S.p && S.p.version === S.p.current && S.text !== S.p.content;
 addEventListener("beforeunload", (e) => { if (dirty() && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
+// 위 띠·왼쪽 줄로 다른 화면을 열 때(주소의 ? 앞이 바뀜)도 고친 지시문이 사라지므로 먼저 묻는다 — 공용 창(dialog.ts)이 주소가 바뀔 때 묻는 것과 같은 말·같은 순서:
+//   주소를 되돌려 두고 묻고, [머무르기]면 글이 그대로, [버리고 옮기기]면 그 주소로 간다. 이 듣기는 화면 그리기(main.ts)보다 먼저 걸린다(모듈을 먼저 읽음)
+let asking = false;
+const pathOf = (h: string) => h.split("?")[0];
+addEventListener("hashchange", (e) => {
+  const i = e.oldURL.indexOf("#"), old = i < 0 ? "" : e.oldURL.slice(i), now = location.hash;
+  if (!dirty() || pathOf(old) === pathOf(now)) return;
+  e.stopImmediatePropagation();
+  history.replaceState(history.state, "", old || "#");
+  if (asking) return;
+  asking = true;
+  void ask("화면을 옮길까요?", "저장하지 않은 AI 지시문이 있습니다. 옮기면 고친 내용이 없어집니다.", "버리고 옮기기", "머무르기").then((go) => {
+    asking = false;
+    if (!go) return;
+    if (S.p) S.text = S.p.content;
+    location.replace(now);
+  });
+});
 
 async function load(app: App): Promise<void> {
   S.loading = true;
@@ -45,7 +66,9 @@ async function load(app: App): Promise<void> {
     const d = await api<SettingsResp>("admSettings");
     S.data = d; S.err = "";
     if (d.scoring) putScoring(d.scoring);
-    await loadPrompt(app, S.key);
+    // 이 갈래의 지시문만(지금 고른 것이 다른 갈래 것이면 첫 것)
+    const mine = myPrompts();
+    if (mine.length) await loadPrompt(app, mine.some((x) => x.key === S.key) ? S.key : mine[0].key);
   } catch (e) { S.err = errMsg(e); }
   S.loading = false;
   app.redraw();
@@ -55,12 +78,16 @@ function putScoring(v: Scoring): void {
   S.target = String(v.target);
   S.cuts = v.cutoffs.map((c) => ({ min: c.min == null ? "" : String(c.min), label: c.label }));
 }
+/** 지시문 받기 요청 번호 — 메뉴·지시문을 빨리 바꾸면 늦게 온 앞 응답은 버린다(다른 설정에 보이고 그 열쇠로 저장되는 일 막기) */
+let pSeq = 0;
 async function loadPrompt(app: App, key: string, version?: number): Promise<void> {
   S.pErr = "";
+  const n = ++pSeq;
   try {
     const p = await api<PromptResp>("admPromptGet", { key, ...(version ? { version } : {}) });
+    if (n !== pSeq || partOf(key) !== S.part) return;
     S.key = key; S.p = p; S.text = p.content; S.note = ""; S.pMsg = "";
-  } catch (e) { S.pErr = errMsg(e); }
+  } catch (e) { if (n === pSeq) S.pErr = errMsg(e); }
   app.redraw();
 }
 
@@ -117,31 +144,58 @@ function splitCard(app: App): TemplateResult | typeof nothing {
   </div></div>`;
 }
 
+/** 설정을 일마다 나눈 곳(항목 117 PR 3, 설계 8-2·9-3) — 주소는 그대로 <메뉴>/settings, 연 메뉴가 곧 갈래.
+ *  생기부 설정 = 목표 점수·구간 · 다른 곳에 있는 설정 · 생기부 AI 지시문 / 자소서 설정 = 자소서 문항·글자수 · 자소서 AI 지시문
+ *  면접 설정 = 예상질문 AI 지시문(B: + 공통과제·공통면접질문) / 지원·합격 설정 = 문자 추가 안내 · 입시 전체 백업(갈 곳이 없어 여기, 설계 9-3) */
+export type SetPart = "record" | "essay" | "interview" | "apply";
+export const SET_TITLE: Record<SetPart, string> = { record: "생기부 설정", essay: "자소서 설정", interview: "면접 설정", apply: "지원·합격 설정" };
+/** AI 지시문이 어느 설정에 사는가(자소서 도움·점검 = 자소서, 예상질문 = 면접, 나머지 = 생기부) */
+const partOf = (k: string): SetPart => (k.startsWith("essay_") ? "essay" : k.startsWith("iq_") ? "interview" : "record");
+const myPrompts = () => (S.data?.prompts ?? []).filter((x) => partOf(x.key) === S.part);
+
 export function settingsMain(app: App): TemplateResult {
-  if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: "‘설정’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.", go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
-  if (S.ws !== app.ws) { Object.assign(S, { ws: app.ws, data: null, err: "", p: null }); B.split = null; svSet(""); }
-  const hd = head({ title: "설정", chips: html`<span class="chip">관리자 전용 설정</span>`, save: setSaveState(),
-    actions: html`<button class="btn" ?disabled=${!!B.busy} @click=${() => void backup(app)}>${B.busy === "all" ? "만드는 중…" : "엑셀로 내보내기 (백업)"}</button>` });
+  const part: SetPart = isAdmMenu(app.route.menu) ? app.route.menu : "record", title = SET_TITLE[part];
+  if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: `‘${title}’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.`, go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
+  if (S.ws !== app.ws) { Object.assign(S, { ws: app.ws, data: null, err: "", p: null, part: "" }); B.split = null; svSet(""); }
+  // 다른 갈래로 옮기면 그 갈래의 첫 지시문을 연다(고치던 글이 있으면 옮기기 전에 위 hashchange 가 묻는다)
+  if (S.part !== part) {
+    S.part = part; S.tab = "base"; S.p = null; S.pMsg = ""; svSet("");
+    const first = myPrompts()[0]?.key;
+    if (first) { S.key = first; if (S.data) void loadPrompt(app, first); }
+  }
+  const hd = head({ title, chips: html`<span class="chip">관리자 전용 설정</span>`, save: setSaveState() });
   if (!S.data && !S.loading && !S.err) void load(app);
   if (S.err) return html`${hd}<div class="content"><div class="card"><div class="empty">${S.err}</div></div></div>`;
   if (!S.data) return html`${hd}<div class="loading">불러오는 중…</div>`;
-  // 작업공간 B(외고·국제고, 7단계): 400점 목표·구간 카드 없음 · 공통과제·공통면접질문 갈래를 더함(54번 E-6·E-11)
-  if (app.ws === "yonsei") {
+  const fo = app.ws === "yonsei", prompts = myPrompts().length ? promptCard(app) : nothing;
+  if (part === "essay") return html`${hd}<div class="content">${sciSetCards(app, "essay")}${prompts}</div>`;
+  if (part === "apply") return html`${hd}<div class="content">${backupCard(app)}${splitCard(app)}${sciSetCards(app, "sms")}</div>`;
+  if (part === "interview") {
+    // 작업공간 B: 공통과제·공통면접질문 갈래(54번 E-6·E-11)
+    if (!fo) return html`${hd}<div class="content">${prompts}</div>`;
     const tab = (k: typeof S.tab, l: string) => html`<button role="tab" aria-selected=${S.tab === k ? "true" : "false"} class=${S.tab === k ? "on" : ""} @click=${() => { S.tab = k; app.redraw(); }}>${l}</button>`;
     return html`${hd}<div class="content">
-      <div class="seg" role="tablist" aria-label="설정 갈래" style="margin-bottom:12px">${tab("base", "기본 설정")}${tab("asg", "공통과제")}${tab("ciq", "공통면접질문")}</div>
-      ${S.tab === "asg" ? asgSettingsTab(app) : S.tab === "ciq" ? ciqSettingsTab(app) : html`${splitCard(app)}${elsewhereCard(app)}${promptCard(app)}${sciSetCards(app)}`}
+      <div class="seg" role="tablist" aria-label="면접 설정 갈래" style="margin-bottom:12px">${tab("base", "예상질문 지시문")}${tab("asg", "공통과제")}${tab("ciq", "공통면접질문")}</div>
+      ${S.tab === "asg" ? asgSettingsTab(app) : S.tab === "ciq" ? ciqSettingsTab(app) : prompts}
     </div>`;
   }
+  // 생기부 설정. 작업공간 B(외고·국제고, 7단계)는 400점 목표·구간 카드가 없다
   return html`${hd}<div class="content">
-    ${splitCard(app)}
     <div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:14px;align-items:start">
-      ${scoringCard(app)}
+      ${fo ? nothing : scoringCard(app)}
       ${elsewhereCard(app)}
     </div>
-    ${promptCard(app)}
-    ${sciSetCards(app)}
+    ${prompts}
   </div>`;
+}
+
+/** 입시 전체 백업(지원·합격 설정 안 '입시 전체' 칸) */
+function backupCard(app: App): TemplateResult {
+  return html`<div class="card" aria-label="입시 전체"><div class="cb">
+    <h2 style="font-size:14px;margin:0 0 6px">입시 전체</h2>
+    <p class="note" style="margin:0 0 10px">생기부·자소서·면접·지원·합격 네 메뉴의 자료를 한 엑셀 파일로 내려받습니다(연락처는 넣지 않음).</p>
+    <button class="btn" ?disabled=${!!B.busy} @click=${() => void backup(app)}>${B.busy === "all" ? "만드는 중…" : "엑셀로 내보내기 (백업)"}</button>
+  </div></div>`;
 }
 
 function scoringCard(app: App): TemplateResult {
@@ -195,6 +249,7 @@ function elsewhereCard(app: App): TemplateResult {
       <li><b>숨긴 학생·복구</b>: <a href=${href(app.ws, "students")}>학생</a> › 학생 한 명의 [보관]·[보관 해제]로 합니다(완전 삭제 대신 보관). 입시 관리를 끝낸 학생은 입시 목록 조건 줄의 '끝낸(지난 학년도) 학생도 보기'로 봅니다.</li>
       <li><b>비밀번호 변경</b>: 없습니다. 구글 계정으로 로그인합니다.</li>
       <li><b>AI 키·모델</b>: 원장님이 서버 설정에 직접 넣습니다(화면에서 받지도 보이지도 않습니다).</li>
+      <li><b>예전 '설정' 화면에 같이 있던 것</b>: 자소서 문항·글자수와 자소서 AI 지시문은 <a href=${href(app.ws, "essay", "settings")}>자소서 설정</a>, 예상질문 AI 지시문${app.ws === "yonsei" ? "·공통과제·공통면접질문" : ""}은 <a href=${href(app.ws, "interview", "settings")}>면접 설정</a>, 엑셀 백업·나눠 내려받기·문자 추가 안내는 <a href=${href(app.ws, "apply", "settings")}>지원·합격 설정</a>에 있습니다.</li>
     </ul>
   </div></div>`;
 }
@@ -204,26 +259,26 @@ function promptCard(app: App): TemplateResult {
   return html`<div class="card" style="margin-top:14px" aria-label="AI 지시문 편집"><div class="cb">
     <h2 style="font-size:14px;margin:0 0 6px">AI 지시문 편집</h2>
     <p class="note" style="margin:0 0 10px">진단 결과가 달라질 수 있습니다. 저장하면 새 버전으로 남고 이전 버전이 모두 보관되어 어느 버전으로든 되돌릴 수 있습니다. 지시문 안에서 중괄호 { } 로 된 '답 모양' 부분은 바꾸지 마세요(AI 가 이 모양대로 답해야 점수를 읽을 수 있습니다).
-      ※ "조언" 지시문에는 아래 두 자리 표시를 글자 그대로 넣습니다. 진단할 때 서버가 이 자리를 학생 자료로 바꿔 넣습니다.</p>
-    <dl class="phold" aria-label="조언 지시문 자리 표시" style="display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0 0 10px;font-size:12px;color:var(--mute)">
+      ${S.part === "record" ? `※ "조언" 지시문에는 아래 두 자리 표시를 글자 그대로 넣습니다. 진단할 때 서버가 이 자리를 학생 자료로 바꿔 넣습니다.` : ""}</p>
+    ${S.part === "record" ? html`<dl class="phold" aria-label="조언 지시문 자리 표시" style="display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0 0 10px;font-size:12px;color:var(--mute)">
       <dt><code>{{PAYLOAD}}</code></dt><dd style="margin:0">학생 자료 자리(학생 점수·항목이 들어갈 자리). 없으면 저장되지 않습니다.</dd>
       <dt><code>{{PLAN}}</code></dt><dd style="margin:0">학기별 계획 자리. 없으면 조언은 건너뛰고 진단(점수)만 저장합니다.</dd>
-    </dl>
-    <select class="sel" aria-label="지시문 고르기" style="max-width:360px" .value=${S.key} @change=${async (e: Event) => {
+    </dl>` : nothing}
+    <select class="sel" aria-label="지시문 고르기" style="max-width:360px" .value=${live(S.key)} @change=${async (e: Event) => {
       const k = (e.target as HTMLSelectElement).value;
       if (dirty() && !await ask("지시문 바꾸기", "저장하지 않은 글이 있습니다. 다른 지시문을 열면 고친 글은 사라집니다. 계속할까요?")) { app.redraw(); return; }
       void loadPrompt(app, k);
-    }}>${S.data!.prompts.map((x) => html`<option value=${x.key} ?selected=${x.key === S.key}>${x.name} (${x.version ? `${x.version}번째 버전` : "아직 없음"})</option>`)}</select>
+    }}>${myPrompts().map((x) => html`<option value=${x.key} ?selected=${x.key === S.key}>${x.name} (${x.version ? `${x.version}번째 버전` : "아직 없음"})</option>`)}</select>
     ${S.pErr ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${S.pErr}</div>` : nothing}
     ${p ? html`
       ${old ? html`<div class="callout al-in" role="status" style="margin-top:10px">${p.version}번째 버전(옛 버전)을 보고 있습니다. 지금 쓰는 것은 ${p.current}번째 버전입니다.
         <button class="btn sm" @click=${() => loadPrompt(app, S.key)}>지금 버전 보기</button>
         <button class="btn sm" ?disabled=${S.pBusy} @click=${() => restore(app, p.version)}>이 버전으로 되돌리기</button></div>` : nothing}
       ${!p.current ? html`<div class="callout al-in" role="status" style="margin-top:10px">아직 이 지시문이 없습니다. 없으면 ${p.key === "advice" ? "조언은 건너뜁니다." : p.key === "fo_report" ? "종합 총평만 건너뜁니다." : "생기부 업로드·진단을 시작할 수 없습니다."} 내용을 넣고 저장하면 1번째 버전이 됩니다.</div>` : nothing}
-      <textarea ${grow()} class="adm-ta" aria-label="지시문 내용" style="margin-top:8px;font-size:12px;font-family:inherit" ?readonly=${old} .value=${S.text}
+      <textarea ${grow()} class="adm-ta" aria-label="지시문 내용" style="margin-top:8px;font-size:12px;font-family:inherit" ?readonly=${old} .value=${live(S.text)}
         @input=${(e: Event) => { S.text = (e.target as HTMLTextAreaElement).value; }}></textarea>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
-        <input aria-label="고친 까닭(선택)" placeholder="고친 까닭(선택, 200자)" maxlength="200" style="flex:1;min-width:200px" ?disabled=${old} .value=${S.note} @input=${(e: Event) => { S.note = (e.target as HTMLInputElement).value; }}>
+        <input aria-label="고친 까닭(선택)" placeholder="고친 까닭(선택, 200자)" maxlength="200" style="flex:1;min-width:200px" ?disabled=${old} .value=${live(S.note)} @input=${(e: Event) => { S.note = (e.target as HTMLInputElement).value; }}>
         <button class="btn" ?disabled=${S.pBusy || old} @click=${() => save(app)}>저장</button>
         <button class="btn" ?disabled=${S.pBusy || old || p.current < 2} @click=${() => restore(app)}>이전 버전으로 되돌리기</button>
       </div>

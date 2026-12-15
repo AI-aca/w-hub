@@ -11,11 +11,14 @@ const key = (app: App) => `whub.admission.year.${app.me.user.email}.${app.ws}`;
 const settled = (r: Row, fo: boolean) => (fo ? r.result_1st === "불" || !!r.result_final
   : r.gifted_final === "합" || !!r.result_final || r.result_1st === "불" || r.result_2nd === "불");
 
+/** 그 학년도에 결과가 정해지지 않은 줄(관리 중 · A 는 입시 관리 학생만) */
+const unsettled = (app: App, r: Row) => r.track_status === "active" && (isFo(app.ws) || isManage(r)) && !settled(r, isFo(app.ws));
+/** 그 학년도에 결과를 적지 않은 학생 수(조건 줄의 까닭 글) */
+export const openCount = (app: App, rows: Row[], y: string): number => rows.filter((r) => String(r.school_year) === y && unsettled(app, r)).length;
 /** 자료로 정한 지금 학년도('' = 자료 없음) */
 export function autoYear(app: App, rows: Row[]): string {
-  const fo = isFo(app.ws);
   const ys = [...new Set(rows.map((r) => r.school_year))].sort((a, b) => a - b);
-  const open = ys.find((y) => rows.some((r) => r.school_year === y && r.track_status === "active" && (fo || isManage(r)) && !settled(r, fo)));
+  const open = ys.find((y) => rows.some((r) => r.school_year === y && unsettled(app, r)));
   return String(open ?? ys.at(-1) ?? "");
 }
 /** 이 사람이 마지막에 고른 값('' = 관리 중 전체, null = 기억 없음 또는 지금 자료에 없는 해) */
