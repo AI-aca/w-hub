@@ -33,7 +33,12 @@ export interface ExpVals { method: string; amount: number | null; note: string }
 export interface ExpOut { id: number; day: string; method: string; amount: number; note: string; ver: number; deleted: boolean }
 export interface DayResp {
   day: string; today: string; weekday_ko: string; report: Report; start: string | null; needs_start: boolean; before_start: boolean; closed: boolean;
-  can: { edit: boolean; admin: boolean; future: boolean };
+  /** 이 날보다 뒤에 마감한 달(있으면 학생수를 바꾸는 쓰기만 막힘 — 서버 chainOpen) · 마감을 풀어 둔 달인지 */
+  later_closed: string[]; reopened: boolean;
+  /** 작업공간에서 마감을 풀어 둔 달 모두(YYYY-MM-01) — 머리 아래 한 줄 */
+  reopened_months: string[];
+  /** edit = 이 날 줄을 고칠 수 있음 · pre = 가등록 '오지 않음'(마감과 상관없음) */
+  can: { edit: boolean; admin: boolean; future: boolean; pre: boolean };
   rows: EntryOut[]; expenses: ExpOut[]; deleted_rows: EntryOut[]; deleted_expenses: ExpOut[];
   pending: { rows: EntryOut[]; more: boolean };
   settings: { diag_fee: number; expense_methods: string[]; type_help: string };
@@ -88,15 +93,15 @@ export const D = {
   showDeleted: false,
 };
 let seq = 0;
+/** 일일보고 설정 주소(관리만, 아니면 빈 글) — 안내 글에서 바로 가게. 화면을 그릴 때마다 view.ts 가 채운다 */
+export const NAV = { setup: "" };
 export const newKey = (p: string) => `${p}${++seq}`;
 export const guard = syncGuard();
 
 /** 오늘(한국 시각) — 주소에 날짜가 없을 때만. 서버가 준 today 가 있으면 그것을 쓴다 */
 export function todayKst(): string { return new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10); }
-export function addDays(day: string, n: number): string {
-  const [y, m, d] = day.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
-}
+import { addDays } from "./period";
+export { addDays };
 export const isDay = (s: string | undefined): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && addDays(s, 0) === s;
 
 /** 서버 줄 목록을 화면 사본에 넣는다(같은 id 는 같은 객체, 새 줄·내 고침은 그대로) */
