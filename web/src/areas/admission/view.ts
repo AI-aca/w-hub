@@ -8,7 +8,7 @@
 //       · #/<작업공간>/admission/<학생 id>/report/<진단 번호>/<parent|teacher|admin>(진단 결과표 3종, 6-4).
 // 영역이 꺼져 있으면(ready=false) 메뉴에 나오지 않는다(운영 화면 변화 없음). 작업공간 B(외고·국제고) 입시는 통합 구조 안에 넣을 때(계획서 14장).
 import { html, nothing, type TemplateResult } from "lit-html";
-import { admGo, admHref, href, markQ, qChanged, withQ } from "../../shared/core/route";
+import { admGo, admHref, href, markQ, qChanged, replaceHash, withQ } from "../../shared/core/route";
 import { admInner, isAdmMenu } from "../../shared/core/admroute";
 import { nw, ymd } from "../../shared/ui/ui";
 import { type Col, sortRows, table } from "../../shared/ui/table";
@@ -35,14 +35,15 @@ import { admNav, LIST_PAGES, PAGES } from "./tabs";
 import { essayMain } from "./essayedit";
 import { essayDialog, essayViewMain } from "./essayview";
 import { E } from "./essaystate";
-import { EL, essayChips, essayCols, essayKpis, loadEssayList } from "./essaylist";
+import { EL, essayChips, essayCols, loadEssayList } from "./essaylist";
 import { iqMain } from "./iqview";
 import { basisMain } from "./basis";
-import { IL, iqChips, iqCols, iqKpis, loadIqList } from "./iqlist";
+import { IL, iqChips, iqCols, loadIqList } from "./iqlist";
 import { Q } from "./iqstate";
-import { AL, classLine, foDiagCols, foDiagKpis, foIqCols, foNote, foPassKpis, loadAsgList } from "./foreign_list";
+import { AL, asgChip, classLine, foChips, foDiagCols, foIqCols, loadAsgList } from "./foreign_list";
 import { foSciCols } from "./foreign_pass";
 import { mockMain } from "./mock_iv";
+import { asgMain } from "./assignments";
 import { CLASSES, foTarget, isFo } from "./fowords";
 import { ciqViewDialog } from "./common_iq";
 import { isManage, WORK_KO } from "./work";
@@ -84,7 +85,7 @@ export function admissionView(app: App): View {
     return { side: admNav(app, sel, navTop(app)), main: listMain(app, LIST_PAGES[sel].label) };
   }
   if (!sel) page0 = "";
-  const page = PAGES.has(sel) ? (sel === "bulk" ? bulkMain(app) : sel === "exemplars" ? exemplarsMain(app) : sel === "mock" ? mockMain(app) : sel === "materials" ? materialsMain(app) : sel === "settings" ? settingsMain(app) : guideMain(app)) : null;
+  const page = PAGES.has(sel) ? (sel === "bulk" ? bulkMain(app) : sel === "exemplars" ? exemplarsMain(app) : sel === "mock" ? mockMain(app) : sel === "assign" ? asgMain(app) : sel === "materials" ? materialsMain(app) : sel === "settings" ? settingsMain(app) : guideMain(app)) : null;
   // 일괄·합격 사례·입학요강·기출·설정·사용 안내는 학생 거르기와 상관없어 왼쪽 칸을 두지 않는다(PR #55 검수 알림)
   // 자소서 편집창·뷰어도 왼쪽 칸 없이 넓게(다른 학생을 눌러 고친 글을 두고 떠나지 않게)
   const essay = !page && (p[1] === "essay" || p[1] === "interview");
@@ -258,7 +259,9 @@ function kindSeg(app: App): TemplateResult {
 /** 빠른 거름 칩(작업공간 A, 통계 상자 대신 — 같은 셈, 설계 2-2) */
 function chipsOf(rows: Row[]): QChip<Row>[] {
   if (L.view === "essay") return EL.data ? essayChips() : []; // 칸 자료를 받기 전에는 칩 없음(받기 전 수는 모두 '작성전'·'미생성'으로 세어져 틀림, #161)
-  if (L.view === "iq") return IL.data ? iqChips() : [];
+  if (L.view === "iq") return IL.data ? (isFo(L.ws) ? [...iqChips(), asgChip] : iqChips()) : [];
+  // 작업공간 B: 숫자 상자 대신 같은 칩(다섯째 묶음)
+  if (isFo(L.ws)) return foChips(L.view === "sci" ? "sci" : "diag");
   if (L.view === "sci") {
     // 영재학교 최종 합격 학생은 과학고에 지원하지 않으므로 과학고 숫자에 넣지 않는다(원장님 12-08). 합계는 둘 다 합격해도 한 명
     return [
@@ -329,11 +332,11 @@ function listDialog(app: App, order: Row[]): TemplateResult | typeof nothing {
     if (k === "b") {
       const row = order.find((r) => r.student_id === sid);
       const tabs = html`<div class="dg-tabs" role="tablist" aria-label="진단 결과표 종류">${(["parent", "teacher", ...(can(app, "admission", "admin") ? ["admin"] : [])] as const).map((m) =>
-        html`<a role="tab" aria-selected="false" href=${dlgHref(app, "r", sid, a || row?.last?.id || 0, m)} @click=${(e: Event) => { e.preventDefault(); location.replace(dlgHref(app, "r", sid, a || row?.last?.id || 0, m)); }}>${({ parent: "학부모용", teacher: "교사용", admin: "관리자용" })[m]}</a>`)}
+        html`<a role="tab" aria-selected="false" href=${dlgHref(app, "r", sid, a || row?.last?.id || 0, m)} @click=${(e: Event) => { e.preventDefault(); replaceHash(dlgHref(app, "r", sid, a || row?.last?.id || 0, m)); }}>${({ parent: "학부모용", teacher: "교사용", admin: "관리자용" })[m]}</a>`)}
         <a role="tab" aria-selected="true" class="on">점수 근거</a></div>`;
       return bigView({ label: "점수 근거", title: html`${row ? label(row) : ""} 점수 근거`, close, nav, tabs,
         actions: html`<a class="btn sm" href=${admHref(app.ws, sid, "basis")}>고치러 가기</a>`,
-        body: basisBody(app, sid, Number(a) || 0, (v) => location.replace(dlgHref(app, "b", sid, v))) });
+        body: basisBody(app, sid, Number(a) || 0, (v) => replaceHash(dlgHref(app, "b", sid, v))) });
     }
     const p = reportDialog(app, a, mode, { modeHref: (m) => dlgHref(app, "r", sid, a, m), basisHref: dlgHref(app, "b", sid, a), editHref: edit });
     return bigView({ label: "진단 결과표", close, nav, ...p });
@@ -355,7 +358,6 @@ function listMain(app: App, only = ""): TemplateResult {
     <div style="margin-top:12px"><button class="btn pri" @click=${() => { L.err = ""; void loadList(app); app.redraw(); }}>다시 시도</button></div></div></div></div>`;
   if (!L.data) return html`<div class="loading" role="status" aria-live="polite">불러오는 중…</div>`;
   const all = base(), list = filtered(), target = L.data.target;
-  const kpi = (k: string, v: number, s = "") => html`<div class="kpi"><div class="k">${k}</div><div class="v">${v}</div>${s ? html`<div class="s">${s}</div>` : nothing}</div>`;
   const sci = L.view === "sci", es = L.view === "essay", iq = L.view === "iq";
   // 자소서·예상질문 칸: 열쇠(작업공간·끝낸 학생 보기·불러온 횟수)가 바뀌면 앞 요청을 기다리지 않고 바로 부른다(열쇠는 부를 때 적음 — 같은 열쇠는 두 번 부르지 않음)
   if (es && (EL.ws !== app.ws || EL.done !== L.withDone || EL.seen !== E.loads || (!EL.data && !EL.loading)) && !EL.err) { EL.seen = E.loads; void loadEssayList(app, L.withDone); }
@@ -363,22 +365,23 @@ function listMain(app: App, only = ""): TemplateResult {
   // 작업공간 B(외고·국제고, 7단계): 칸·숫자·안내가 다르다(foreign_list.ts·foreign_pass.ts). [면접] 보기는 공통과제 상태도 받는다
   const fo = isFo(app.ws);
   if (fo && iq && (AL.ws !== app.ws || AL.seen !== Q.loads || (!AL.data && !AL.loading)) && !AL.err) { AL.seen = Q.loads; void loadAsgList(app); }
-  const cols: Col<Row>[] = fo ? (iq ? foIqCols(app) : es ? essayCols(app) : sci ? foSciCols(app) : foDiagCols(all))
+  // 두 작업공간 같은 lean(학생 칸 아래 학교 · 학년도 칸은 '관리 중 전체'일 때만, 다섯째 묶음)
+  const cols: Col<Row>[] = fo ? lean(iq ? foIqCols(app) : es ? essayCols(app, (r) => dlgHref(app, "e", r.student_id, r.track_id)) : sci ? foSciCols(app)
+      : foDiagCols(app, all, (r) => html`<a class="btn sm" href=${dlgHref(app, "f", r.student_id)} @click=${openA}>생기부 보기</a>`))
     : lean(iq ? iqCols(app) : es ? essayCols(app, (r) => dlgHref(app, "e", r.student_id, r.track_id)) : sci ? sciCols(app) : diagCols(app, target));
-  const chips = fo ? [] : chipsOf(list);
+  const chips = chipsOf(list);
   const shown = byChip(sci || es || iq ? [...list].sort((a, b) => Number(a.is_reference) - Number(b.is_reference)) : list, chips, L.chip);
   const setChip = (k: string) => { L.chip = k; markQ("admission", qOf(true)); app.redraw(); };
   const loadErr = (msg: string, retry: () => void) => html`<div class="callout al-in" role="alert">${msg} <button class="btn sm" @click=${retry}>다시 시도</button></div>`;
   return html`${head({ title: only, chips: html`<span class="chip">${shown.length}명</span>`, cond: cond(app),
     // 합격·링크: 합불은 고르면 바로 저장 — 머리 오른쪽 공용 저장 표시(화면_기준 4-5)
     save: sci ? passSave() : undefined,
-    // 작업공간 B: 공통면접질문 보기(입력 권한 이상, 54번 E-11)
-    actions: fo && can(app, "admission", "editor") ? html`<button class="btn" @click=${() => ciqViewDialog()}>공통면접질문</button>` : undefined })}
+    // 작업공간 B: 공통면접질문 보기(입력 권한 이상, 54번 E-11) — 면접 목록에만(다섯째 묶음)
+    actions: fo && iq && can(app, "admission", "editor") ? html`<button class="btn" @click=${() => ciqViewDialog()}>공통면접질문</button>` : undefined })}
     <div class="content">
-      ${fo ? foNote(app, iq, es, sci) : nothing}
       ${sci && !fo ? kindSeg(app) : nothing}
       ${fo ? classLine(all) : nothing}
-      ${fo ? (iq ? (IL.data ? iqKpis(all, kpi) : nothing) : es ? (EL.data ? essayKpis(all, kpi) : nothing) : sci ? foPassKpis(all, kpi) : foDiagKpis(all, kpi)) : qchips(list, chips, L.chip, setChip)}
+      ${qchips(list, chips, L.chip, setChip)}
       ${all.some((r) => r.job === "queued") ? html`<div class="callout al-in" role="status">'진단 대기' 학생은 창이 닫혀 진단이 다음 단계에서 쉬고 있습니다. 그 학생 화면을 열면 이어집니다.</div>` : nothing}
       ${L.data.ai || es || iq || fo ? nothing : html`<div class="callout al-in" role="status">AI 키가 아직 없어 생기부 업로드·진단을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.</div>`}
       ${iq && IL.err ? loadErr(IL.err, () => { IL.err = ""; void loadIqList(app, L.withDone); }) : nothing}
@@ -388,5 +391,5 @@ function listMain(app: App, only = ""): TemplateResult {
         ${table(shown, cols, L.tbl, { redraw: app.redraw, onRow: (r) => (iq ? admGo(app.ws, r.student_id, "interview", String(r.track_id)) : es ? admGo(app.ws, r.student_id, "essay", String(r.track_id)) : void (location.hash = withQ(admHref(app.ws, r.student_id), qOf()))),
           empty: all.length ? "조건에 맞는 학생이 없습니다." : `입시 학생이 없습니다. 왼쪽 위 [+ 학생 등록]으로 '${fo ? "외고·국제고" : "영재학교·과학고"}' 입시 학생을 등록하세요.` })}
       </div>
-    </div>${fo ? nothing : listDialog(app, sortRows(shown, cols, L.tbl))}`;
+    </div>${listDialog(app, sortRows(shown, cols, L.tbl))}`;
 }

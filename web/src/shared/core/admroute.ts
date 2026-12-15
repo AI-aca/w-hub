@@ -10,6 +10,7 @@
 //   #/<ws>/interview                        interviews        (면접 목록)
 //   #/<ws>/interview/<학생>/<등록 번호>     <학생>/interview/<등록 번호>
 //   #/<ws>/interview/mock                   mock              (작업공간 B 모의면접 일정)
+//   #/<ws>/interview/assign                 assign            (작업공간 B 공통과제 정하기 — 예전 면접 설정 안 탭)
 //   #/<ws>/apply                            apply             (지원·합격 목록)
 //   #/<ws>/apply/materials                  materials         (입학요강·기출)
 //   #/<ws>/<넷 중 하나>/settings · guide     settings · guide  (어느 메뉴에서 열어도 같은 화면, 연 메뉴가 켜진 채)
@@ -21,7 +22,7 @@ export const isAdmMenu = (m: string): m is AdmMenu => (ADM_MENUS as readonly str
 /** 메뉴의 목록 화면 ↔ 안쪽 꼴 이름 */
 const LIST_OF: Record<AdmMenu, string> = { record: "record", essay: "essays", interview: "interviews", apply: "apply" };
 /** 메뉴에 매인 화면(안쪽 꼴 이름 → 메뉴) */
-const PAGE_MENU: Record<string, AdmMenu> = { bulk: "record", exemplars: "record", mock: "interview", materials: "apply" };
+const PAGE_MENU: Record<string, AdmMenu> = { bulk: "record", exemplars: "record", mock: "interview", assign: "interview", materials: "apply" };
 /** 어느 메뉴에서나 같은 화면(연 메뉴가 켜진 채) */
 const SHARED = new Set(["settings", "guide"]);
 

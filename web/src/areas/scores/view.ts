@@ -8,7 +8,7 @@
 //   권한이 없는 화면 주소로 들어오면 말없이 다른 화면으로 보내지 않고 까닭과 갈 곳을 보인다(화면_기준 5-4).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { go, href, markQ, qChanged } from "../../shared/core/route";
+import { go, href, markQ, qChanged, replaceHash } from "../../shared/core/route";
 import { errMsg, openDialog, toast, ymd } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App, View } from "../../shell/app";
@@ -80,7 +80,7 @@ export function mockView(app: App): View {
   if (!ex) {
     const first = list.filter((e) => e.school_year === M.year).sort((a, b) => b.round - a.round)[0];
     // 메뉴 주소만(#/<ws>/mock)이면 첫 시험으로 바꿔 넣는다 — 방문 기록을 쌓으면 [뒤로]가 다시 여기로 와 갇힌다(미리 훑기 ①)
-    if (first) { location.replace(mockHref(app, first.id, want0 || "input")); return { side: nav(app, tab, id), main: html`<div class="loading">불러오는 중…</div>` }; }
+    if (first) { replaceHash(mockHref(app, first.id, want0 || "input")); return { side: nav(app, tab, id), main: html`<div class="loading">불러오는 중…</div>` }; }
     return noExam(app, tab);
   }
   if (M.year !== ex.school_year) M.year = ex.school_year;

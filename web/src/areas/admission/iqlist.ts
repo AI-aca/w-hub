@@ -78,9 +78,3 @@ export const iqChips = (): QChip<Row>[] => [
   { key: "ans", label: "답변 있음", test: (r) => Object.values(of(r)?.answered ?? {}).some((n) => (n ?? 0) > 0) },
 ];
 
-/** 예상질문 보기 숫자 칸: 전체 · 생기부 기반 있음 · 자소서 기반 있음 · 둘 다 미생성 · 학생 답 있음 */
-export function iqKpis(all: Row[], kpi: (k: string, v: number) => TemplateResult): TemplateResult {
-  return html`<div class="kpis k5" aria-label="예상질문 현황">${kpi("전체 학생", all.length)}${kpi("생기부 기반 있음", all.filter((r) => has(r, "record")).length)}
-    ${kpi("자소서 기반 있음", all.filter((r) => has(r, "ps")).length)}${kpi("둘 다 미생성", all.filter((r) => !has(r, "record") && !has(r, "ps")).length)}
-    ${kpi("학생 답 있음", all.filter((r) => Object.values(of(r)?.answered ?? {}).some((n) => (n ?? 0) > 0)).length)}</div>`;
-}
