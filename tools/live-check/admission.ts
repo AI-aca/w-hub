@@ -64,7 +64,7 @@ const nowId = () => { const d = new Date(), p = (n: number) => String(n).padStar
 const sleep = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
 
 export async function run(o: Opts): Promise<Report> {
-  const ws = o.ws ?? "weiz", year = o.year ?? 2099, out = o.out ?? Deno.makeTempDirSync({ prefix: "live-check-" });
+  const ws = o.ws ?? "weiz", year = o.year ?? 2099, out = o.out ?? Deno.makeTempDirSync({ prefix: "whub-live-check-" });
   const tries = o.pollTries ?? 300, gap = o.pollMs ?? 2000, runId = o.runId ?? nowId(), bulkN = o.bulk ?? 100;
   const say = (s: string) => { if (!o.quiet) console.log(s); };
   const rep: Report = { run_id: runId, api_host: new URL(o.api).host, area_ready: null, ai: null, steps: [], students: [], files: [], ai_unchecked: 0 };
@@ -330,7 +330,7 @@ if (import.meta.main) {
   const arg = (k: string) => Deno.args.find((a) => a.startsWith(`--${k}=`))?.slice(k.length + 3);
   const flag = (k: string) => Deno.args.includes(`--${k}`);
   // 기본 저장 위치는 새 임시 폴더(저장소 폴더에 세션 글자·백업 파일이 떨어지지 않게)
-  const out = arg("out") ?? (flag("cleanup") ? "" : Deno.makeTempDirSync({ prefix: "live-check-" }));
+  const out = arg("out") ?? (flag("cleanup") ? "" : Deno.makeTempDirSync({ prefix: "whub-live-check-" }));
   if (flag("make-session")) {
     const tok = Array.from(crypto.getRandomValues(new Uint8Array(32)), (x) => x.toString(16).padStart(2, "0")).join("");
     Deno.writeTextFileSync(`${out}/live-check-session.txt`, tok);

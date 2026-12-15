@@ -55,7 +55,7 @@ const codeOf = (o: { lock?: string; report?: string; area1Expr?: string; extra?:
 const CODE = codeOf();
 /** JS 가 템플릿 글자로 만드는 값(시험이 직접 모듈로 불러 견줌) */
 async function jsValue(raw: string): Promise<string> {
-  const f = await Deno.makeTempFile({ suffix: ".mjs" });
+  const f = await Deno.makeTempFile({ prefix: "whub-ysie-prompts-", suffix: ".mjs" });
   try {
     await Deno.writeTextFile(f, "export default `" + raw.replace(/\n/g, "\r\n") + "`;\n");
     return (await import(new globalThis.URL(`file:///${f.replace(/\\/g, "/").replace(/^\//, "")}`).href)).default;

@@ -63,7 +63,7 @@ const counts = async () => (await sql`select
   (select count(*) from admission.profiles)::int pr, (select count(*) from admission.targets)::int tg, (select count(*) from admission.essays)::int es,
   (select count(*) from admission.ai_results)::int ai, (select count(*) from admission.interviews)::int iv, (select count(*) from admission.record_files)::int rf,
   (select count(*) from admission.diagnoses)::int dg, (select count(*) from core.jobs)::int jb`)[0];
-const OUT = Deno.makeTempDirSync({ prefix: "live-check-test-" });
+const OUT = Deno.makeTempDirSync({ prefix: "whub-live-check-test-" });
 let before: J, auditBefore = 0;
 
 Deno.test({ name: "준비: 점검 전용 원장 계정·1시간 세션(session.sql 꼴 — 지문만)·AI 키·지어낸 지시문·자소서 문항(시험 DB 만)", ...opts, fn: async () => {

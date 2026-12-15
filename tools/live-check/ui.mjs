@@ -25,9 +25,9 @@
 // 로컬 시험: 시험 DB·tests/local/serve.ts(API) 위에, 화면은 vite build(VITE_API_URL=http://127.0.0.1:8710/api) 뒤 vite preview --host 127.0.0.1 로 띄워
 //   --web=http://127.0.0.1:5299/ 로 돌린다. 끝나면 브라우저·서버를 바로 끈다.
 import { chromium } from "playwright";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { whubTmp } from "../tmp.mjs";
 import { runSteps } from "./ui_steps.mjs";
 import { emptyOwn, installGuard, isMain, maskInPage, mdReport, mergeIds, NARROW, openClosedArea, PREFIX, READ, RUN_ID,
   scrub, stampOf, STEPS, unmaskPage, UUID, WIDE, YEAR_MAX, YEAR_MIN, yearOk } from "./ui_lib.mjs";
@@ -42,7 +42,7 @@ export async function run(o) {
   const ws = o.ws ?? "weiz", year = o.year ?? 2099, stamp = stampOf(), runId = o.runId ?? stamp.replace("-", "").slice(0, 10), prefix = `${PREFIX}${runId}-`;
   if (!RUN_ID.test(runId)) throw new Error("점검 번호는 영문·숫자 20자 이하입니다.");
   if (!yearOk(year)) throw new Error(`점검 학년도는 ${YEAR_MIN}~${YEAR_MAX} 입니다(실제 학년도 오타 막기).`);
-  const out = o.out ?? mkdtempSync(join(tmpdir(), "live-check-ui-"));
+  const out = o.out ?? whubTmp("live-check-ui"); // 임시 자리 공용 규칙(tools/tmp.mjs)
   const shotDir = join(out, `shots-${runId}-${stamp}`);
   mkdirSync(shotDir, { recursive: true });
   const idFile = join(out, `live-check-${runId}.json`);
