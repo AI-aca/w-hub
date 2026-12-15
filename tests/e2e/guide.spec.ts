@@ -2,7 +2,8 @@
 //   늘(CI): ① 글의 단계 · 누르는 동작(guide_steps.ts) · 그림 파일이 하나씩 맞고 그림은 300KB 이하 ② 단계를 실제 화면에서 끝까지 눌러 봄(단추가 없어지면 실패)
 //   ③ 창: 위 띠·왼쪽 맨 아래 줄에서 열림, 지금 메뉴가 먼저, 갈래·하려는 일 바꾸기, [그 화면으로 가기], 1440·390 폭, 움직임 줄이기면 저절로 재생하지 않음.
 //   GUIDE_CLIPS=1(npm run guide:clips): ②를 사람 빠르기로 돌리며 단계마다 영상(WebM)을 clips 폴더에 새로 찍는다(보이는 마우스 포함).
-import { mkdirSync, readdirSync, statSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { expect, test, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { CURSOR, OWNER, S, TASKS, WS, seed, setPace } from "./guide_steps";
@@ -43,18 +44,23 @@ test.describe(() => {
     await prepare(page);
     if (REC) await page.addInitScript(CURSOR);
     setPace(REC ? 1 : 0);
+    // 찍는 동안은 임시 폴더에 쓰고 다 찍은 뒤 한꺼번에 옮긴다 — clips 폴더(web/src)에 쓰면 개발 서버가 바뀐 파일로 보고 화면을 새로 불러 단계가 끊긴다
+    const tmp = REC ? mkdtempSync(`${tmpdir()}/guide-clips-`) : "";
     await page.goto("/");
     await loginAs(page, OWNER.email, OWNER.name);
     for (const t of TASKS) {
       await t.prep(page);
       for (const [clip, act] of Object.entries(t.steps)) {
-        if (REC) { await page.screencast.start({ path: `${CLIPS}/${clip}.webm`, size: { width: 960, height: 600 } }); await page.waitForTimeout(500); }
+        if (REC) { await page.screencast.start({ path: `${tmp}/${clip}.webm`, size: { width: 800, height: 500 } }); await page.waitForTimeout(500); }
         // 실패하면 그때 화면을 붙인다(어느 단계의 무엇이 없어졌는지 보이게)
-        try { await act(page); } catch (e) { await info.attach(`실패_${clip}`, { body: await page.screenshot(), contentType: "image/png" }); throw e; }
-        if (REC) { await page.waitForTimeout(700); await page.screencast.stop(); }
+        try { await act(page); } catch (e) { const shot = info.outputPath(`실패_${clip}.png`); await page.screenshot({ path: shot }); await info.attach(`실패_${clip}`, { path: shot, contentType: "image/png" }); throw e; }
+        if (REC) { await page.waitForTimeout(500); await page.screencast.stop(); }
       }
     }
     if (!REC) return;
+    await page.close(); // 영상 파일을 다 쓰고 닫게
+    for (const c of allClips()) copyFileSync(`${tmp}/${c}.webm`, `${CLIPS}/${c}.webm`);
+    rmSync(tmp, { recursive: true, force: true });
     for (const c of allClips()) expect(statSync(`${CLIPS}/${c}.webm`).size, `${c}.webm 크기(300KB 이하)`).toBeLessThanOrEqual(MAX);
   });
 });
@@ -134,6 +140,7 @@ test("창(390): 위 띠는 동그라미 단추 하나로 한 줄, 창은 화면 
   await btn.click();
   const d = guide(page);
   await expect(d).toBeVisible();
+  await d.evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished))); // 열리는 움직임이 끝난 뒤 잼(움직이는 동안은 조금 작음)
   const box = (await d.boundingBox())!;
   expect(Math.round(box.width)).toBeGreaterThanOrEqual(388);
   expect(await d.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);

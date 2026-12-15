@@ -115,13 +115,13 @@ export const TASKS: Task[] = [
   } },
   { id: "g-dialog", prep: (p) => go(p, mockUrl(S.e2, "input")), steps: {
     "g-dlg-1": (p) => click(p, p.getByRole("button", { name: "+ 학생 넣기" })),
-    "g-dlg-2": async (p) => { await findPick(p, NAMES[4]); await click(p, dlg(p).getByRole("button", { name: "1명 넣기" })); },
+    "g-dlg-2": (p) => findPick(p, NAMES[4]),
     "g-dlg-3": async (p) => {
-      await click(p, p.getByRole("button", { name: "+ 학생 넣기" }));
-      await findPick(p, NAMES[5]);
       await point(p, dlg(p).getByRole("button", { name: "닫기", exact: true }).last()); await p.keyboard.press("Escape"); await rest(p, 900);
-      await click(p, dlg(p).getByRole("button", { name: "버리고 닫기" }));
+      await click(p, dlg(p).getByRole("button", { name: "취소", exact: true }));
+      await expect(dlg(p).getByRole("button", { name: "1명 넣기" })).toBeVisible();
     },
+    "g-dlg-4": async (p) => { await click(p, dlg(p).getByRole("button", { name: "1명 넣기" })); await expect(p.locator("dialog[open]")).toHaveCount(0); },
   } },
   { id: "m-open", prep: (p) => go(p, `/#/${WS}/home`), steps: {
     "m-open-1": (p) => click(p, top(p, "모의고사")),
@@ -130,7 +130,7 @@ export const TASKS: Task[] = [
   } },
   { id: "m-score", prep: (p) => go(p, mockUrl(S.e2, "input")), steps: {
     "m-score-1": (p) => click(p, p.getByRole("button", { name: "+ 학생 넣기" })),
-    "m-score-2": async (p) => { await findPick(p, NAMES[5]); await click(p, dlg(p).getByRole("button", { name: "1명 넣기" })); },
+    "m-score-2": async (p) => { await findPick(p, NAMES[5]); await click(p, dlg(p).getByRole("button", { name: "1명 넣기" })); await expect(p.locator("dialog[open]")).toHaveCount(0); },
     "m-score-3": async (p) => {
       for (const [n, v] of [["1", "8"], ["2", "7"], ["3", "10"]]) { await type(p, p.getByLabel(`${NAMES[5]} 수학 ${n}번`, { exact: true }), v); await p.keyboard.press("Tab"); await rest(p, 300); }
       await expect(p.locator(".hsave")).toContainText("저장");
