@@ -38,7 +38,7 @@ function menuBar(app: App, menus: MenuDef[]): { bar: TemplateResult; sub: Templa
     let last = "";
     try { if (here) localStorage.setItem(LAST_KEY + g, on); last = localStorage.getItem(LAST_KEY + g) ?? ""; } catch { /* 저장 불가 브라우저 */ }
     const first = ms.find((m) => m.key === last) ?? ms[0];
-    out.push(html`<span class="mgrp" role="group" aria-label=${g}><span class="mgl" aria-hidden="true">${g}</span>${ms.map(link)}</span><a class="mfold ${here ? "on" : ""}" href=${href(app.ws, first.key)} aria-current=${here ? "page" : "false"}>${g}</a>`);
+    out.push(html`<span class="mgrp" role="group" aria-label=${g} title=${g}><span class="mgl" aria-hidden="true">${g}</span>${ms.map(link)}</span><a class="mfold ${here ? "on" : ""}" href=${href(app.ws, first.key)} aria-current=${here ? "page" : "false"}>${g}</a>`);
     if (here) sub = html`<nav class="msub" aria-label=${`${g} 묶음`}>${ms.map(link)}</nav>`;
   }
   document.body.classList.toggle("msub-on", sub !== nothing);

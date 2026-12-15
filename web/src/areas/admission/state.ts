@@ -60,7 +60,7 @@ export const L = {
   kind: "sci" as "gifted" | "sci",
   /** 작업공간 B 학급 거르기('' = 전체, '-' = 미정, 'A반' …) */
   cls: "",
-  /** 작업공간 A 구분 거르기(학생 현황 조건 줄, 0025 · 항목 116): '' = 전체 · manage = 입시 관리 · record = 생기부 분석만 */
+  /** 작업공간 A 구분 거르기(생기부 목록 조건 줄, 0025 · 항목 116): '' = 전체 · manage = 입시 관리 · record = 생기부 분석만 */
   work: "" as "" | "manage" | "record",
   /** 항목 117 목록 틀: chip = 켜진 빠른 거름 칩('' = 전체, 주소 ?f=) · more = '거름 더 보기' 펼침 · v = 목록 위 큰 창 주소 값(?v=, bigview.ts) */
   chip: "", more: false, v: "",

@@ -104,7 +104,7 @@ test("준비: 입시 영역 켜기(시험 DB 만)·계정(작업공간 B 열람�
   for (const k of ["F1", "F2"]) S["L" + k] = (await call(request, "admLink", { track_id: S["t" + k] }, S.ad)).token;
 });
 
-test("학생 현황(입력): 센터 거르기·센터 칸 없음 · 학급 거르기·반별 인원 · 표 보기 4개 · 합불 2칸 · 지원학교 미지정 빨간 표시", async ({ page }) => {
+test("입시 목록(입력): 센터 거르기·센터 칸 없음 · 학급 거르기·반별 인원 · 표 보기 4개 · 합불 2칸 · 지원학교 미지정 빨간 표시", async ({ page }) => {
   await open(page, "ys-ed@test.kr");
   await expect(page.getByRole("heading", { name: "생기부 진단" })).toBeVisible();
   await expect(page.getByLabel("센터", { exact: true }), "작업공간 B 는 센터 거르기 없음").toHaveCount(0);
@@ -322,7 +322,7 @@ test("입시 설정(관리): 400점 구간 없음 · 공통과제 고쳐 저장 
   await widths(page, "입시 설정(공통면접질문)", "13_설정_공통면접질문");
 });
 
-test("공통면접질문 보기(입력): 학생 현황 머리 단추 → 보기 창", async ({ page }) => {
+test("공통면접질문 보기(입력): 목록 머리 단추 → 보기 창", async ({ page }) => {
   await open(page, "ys-ed@test.kr");
   await page.locator(".head").getByRole("button", { name: "공통면접질문" }).click();
   const d = dlg(page, "공통면접질문");

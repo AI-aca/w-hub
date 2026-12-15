@@ -13,7 +13,7 @@ export const MENUS: MenuDef[] = [
   { key: "daily", name: "일일보고", areas: ["daily"] },
   { key: "class", name: "실전특강", areas: ["class", "scores_weekly"] },
   // 입시 넷(권한 영역 admission 하나)
-  { key: "record", name: "생기부", areas: ["admission"], group: "입시" }, // 와이즈만 = 영재학교·과학고, 연세국제 = 외고·국제고(ready 일 때만 보임)
+  { key: "record", name: "생기부", areas: ["admission"], group: "입시" }, // 작업공간 A = 영재학교·과학고, 작업공간 B = 외고·국제고(ready 일 때만 보임)
   { key: "essay", name: "자소서", areas: ["admission"], group: "입시" },
   { key: "interview", name: "면접", areas: ["admission"], group: "입시" },
   { key: "apply", name: "지원·합격", areas: ["admission"], group: "입시" },
