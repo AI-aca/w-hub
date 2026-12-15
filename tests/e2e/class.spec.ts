@@ -68,6 +68,19 @@ test("시간표 요약 → 주차 일괄 생성 → 상세", async ({ page }) =>
   await shot(page, "13_시간표_상세");
 });
 
+test("수업 현황: 다가오는 수업의 반·과목 칸을 누르면 그 회차·그 반의 성적 입력(덧붙임 9-9)", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-08-20T10:00:00+09:00")); // 첫 회차(08-22)가 '다가오는 수업'에 들게
+  await owner(page);
+  await side(page).getByRole("link", { name: "수업 현황", exact: true }).click();
+  const card = page.locator(".card", { has: page.getByRole("heading", { name: "다가오는 수업" }) });
+  const go = card.locator("a.ov-go").first();
+  await expect(go).toBeVisible();
+  await expect(go).toHaveAttribute("aria-label", /성적 입력$/);
+  await go.click();
+  await expect(page).toHaveURL(/\/input\/\d+\/\d+/);
+  await expect(page.locator(".head h1")).toHaveText("성적 입력");
+});
+
 /** 진도 표(table.g.plan)가 표 모양 그대로인지: 머리 칸과 첫 줄 칸의 가로 위치·폭이 같고, 머리와 본문 사이 틈이 없다.
  *  (3-2 C 에서 리포트용 전역 .plan 이 이 표를 flex 로 바꿔 열이 어긋났던 회귀를 잡는 검사) */
 async function planAligned(page: Page, what: string): Promise<void> {

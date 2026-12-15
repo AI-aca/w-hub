@@ -96,6 +96,7 @@ test("계정·권한 SV6: 내 계정은 원장 해제·삭제 전에 안내, 거
   await expect(d.locator("[role=alert]")).toHaveCount(1);
   expect((await g.innerText()).split("내 계정입니다").length - 1).toBe(1); // 같은 문장이 두 번 나오지 않음
   await d.getByRole("button", { name: "취소" }).click();
+  await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "버리고 닫기" }).click(); // 고친 채 [취소] → 공용 창이 묻는다(화면_기준 4-6)
   // 원장 권한은 그대로
   expect((await call(page.request, "userList")).users.find((u: J) => u.email === "owner@test.kr").is_owner).toBe(true);
 });
@@ -124,6 +125,7 @@ test("계정·권한 SV6: 승인된 원장이 그 계정 하나뿐이면 미리 
   await expect(d.getByTestId("owner-guard")).toHaveAttribute("data-risky", "true");
   await shot2(page, "c03_마지막원장_안내");
   await d.getByRole("button", { name: "취소" }).click();
+  await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "버리고 닫기" }).click(); // 고친 채 [취소] → 공용 창이 묻는다(화면_기준 4-6)
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
@@ -179,6 +181,7 @@ test("센터·학교·강사 SV5: 강사 이메일 겹침·이름 겹침은 그 
   await expect(d.locator("[data-f=email]")).toHaveAttribute("aria-invalid", "true");
   await shot2(page, "c05_강사이메일_겹침");
   await d.getByRole("button", { name: "취소" }).click();
+  await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "버리고 닫기" }).click(); // 고친 채 [취소] → 공용 창이 묻는다(화면_기준 4-6)
   // 센터 이름 겹침 → 이름 칸
   const first = (await call(request, "orgList")).centers[0].name;
   await card(page, "센터").getByRole("button", { name: "+ 추가" }).click();
@@ -195,6 +198,7 @@ test("센터·학교·강사 SV5: 강사 이메일 겹침·이름 겹침은 그 
   await expect(ae).toHaveAttribute("data-field", "name");
   await expect(c.locator("[data-f=name]")).toBeFocused();
   await c.getByRole("button", { name: "취소" }).click();
+  await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "버리고 닫기" }).click(); // 고친 채 [취소] → 공용 창이 묻는다(화면_기준 4-6)
 });
 
 test("센터·학교·강사 SV2: 창을 연 뒤 다른 창이 바꾸면 [새로 불러오기] → 지금 값으로 다시 열림", async ({ page, request }) => {

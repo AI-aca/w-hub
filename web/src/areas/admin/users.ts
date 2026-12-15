@@ -133,7 +133,10 @@ function editUser(app: App, u: User | null): void {
     // 창을 연 뒤 다른 창이 이 계정을 바꿨으면 서버가 지우지 않고 알린다(검수 R-13)
     try { await api("userDelete", { email: u.email, stamp }); toast("삭제했습니다.", "ok"); close(); await loadUsers(app); } catch (e) { fail(e, redraw); }
   };
-  openDialog(dlg, (close, redraw) => {
+  // 연 때의 값: 고친 채 [취소]·Esc·바깥 누르기로 닫으면 한 번 묻는다(공용 창 dirty)
+  const shot = () => JSON.stringify({ ...f, mem: [...f.mem.values()] });
+  const snap = shot();
+  openDialog(dlg, (close, redraw, cancel) => {
     // 원장 보호 계정을 원장 해제·승인 밖 상태로 바꾸려 하면 안내를 빨갛게(저장해도 거절됨)
     // 원장 보호 계정에서 칸을 모르는 거절(서버 400·삭제 막음)은 따로 쌓지 않고 이 안내 카드 하나에 합친다(검수 낮음 2)
     const merged = !!guard && !!err && !err.field;
@@ -159,6 +162,6 @@ function editUser(app: App, u: User | null): void {
       <p class="note" style="margin-bottom:0">열람 = 보기만 · 입력 = 입력·수정 · 관리 = 보관·설정까지. 센터를 고르면 그 센터 학생만 보입니다.</p>
     </div>
     <div class="df">${u ? html`<button class="btn bad" style="margin-right:auto" @click=${() => del(close, redraw)}>삭제</button>` : nothing}
-      <button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${busy} @click=${() => save(close, redraw)}>저장</button></div>`;
-  });
+      <button class="btn" @click=${cancel}>취소</button><button class="btn pri" ?disabled=${busy} @click=${() => save(close, redraw)}>저장</button></div>`;
+  }, { dirty: () => shot() !== snap });
 }

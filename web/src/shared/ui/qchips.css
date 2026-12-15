@@ -8,3 +8,4 @@
 .qc.on{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
 .qc.on b{color:var(--on-brand)}
 .qc:focus-visible{box-shadow:var(--sh-ring);outline:0}
+.qc-note{align-self:center;margin-left:calc(-1 * var(--sp-1));color:var(--muted);font-size:var(--fs-xs)}

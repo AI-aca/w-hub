@@ -114,7 +114,7 @@ function callouts(app: App, k: IqKind): TemplateResult {
     ${j ? html`<div class="callout al-in noprint" role="status"><b>${j.msg}</b> 1~2분쯤 걸립니다. 다른 화면에 가도 서버에서 계속 만듭니다.</div>` : nothing}
     ${admin && open() && why ? html`<div class="callout al-in noprint" role="status">${why}</div>` : nothing}
     ${admin && !d.ai_ready ? html`<div class="callout al-in noprint" role="status">AI 키가 아직 없어 만들 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.</div>` : nothing}
-    ${admin && miss.length ? html`<div class="callout al-in noprint" role="status">AI 지시문이 아직 없습니다(${miss.join(", ")}). 원장님이 입시 › 설정 › AI 지시문에서 넣으면 만들 수 있습니다.</div>` : nothing}`;
+    ${admin && miss.length ? html`<div class="callout al-in noprint" role="status">AI 지시문이 아직 없습니다(${miss.join(", ")}). 원장님이 면접 › 면접 설정 › AI 지시문에서 넣으면 만들 수 있습니다.</div>` : nothing}`;
 }
 
 function detail(app: App, k: IqKind, q: IqQ): TemplateResult {
