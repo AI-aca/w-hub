@@ -74,7 +74,7 @@ export function asgSettingsTab(app: App): TemplateResult {
     <h2 style="font-size:14px;margin:0">공통과제</h2>
     <p class="note" style="margin:0">입시 학년도마다 학생에게 줄 공통과제를 정합니다. 학생은 링크 화면의 [과제 및 예상질문 연습]에서 답을 쓰고, 선생님은 학생 한 명 › 면접 탭에서 읽습니다. 과제를 빼도 학생이 쓴 답은 남습니다.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-      <select class="sel" style="width:auto" aria-label="공통과제 학년도" .value=${A.year} @change=${async (e: Event) => {
+      <select class="sel" style="width:auto" aria-label="공통과제 학년도" .value=${live(A.year)} @change=${async (e: Event) => {
         const y = (e.target as HTMLSelectElement).value;
         if (A.dirty && !await ask("학년도 바꾸기", "저장하지 않은 공통과제가 있습니다. 다른 학년도를 열면 고친 내용은 사라집니다. 계속할까요?")) { app.redraw(); return; }
         pickYear(y); app.redraw();
