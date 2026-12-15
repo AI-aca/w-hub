@@ -79,15 +79,15 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(입�
 });
 
 test("권한: 입력은 합격 사례 탭이 없고 주소로 와도 막힘", async ({ page }) => {
-  await open(page, "ex-ed@test.kr", "/#/weiz/admission/exemplars");
-  await expect(tabs(page)).toHaveText(["학생 현황", "생기부", "자소서", "면접", "일괄 업로드·진단", "입학요강·기출", "사용 안내"]);
+  await open(page, "ex-ed@test.kr", "/#/weiz/record/exemplars");
+  await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 업로드·진단", "입시 사용 안내"]);
   await expect(page.getByTestId("denied")).toContainText("‘합격 사례’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다."); // 공용 권한 안내(6-C)
 });
 
 test("① 업로드(관리): 파일명에서 합격자 이름 → 고치기 → 두 개씩 업로드 → 학교를 못 찾은 파일은 ④에서 넣으라는 안내 (저장소·작업은 가짜 응답)", async ({ page }) => {
   const seen: string[] = [];
-  await open(page, "ex-ad@test.kr", "/#/weiz/admission/exemplars");
-  await expect(tabs(page)).toHaveText(["학생 현황", "생기부", "자소서", "면접", "일괄 업로드·진단", "합격 사례", "입학요강·기출", "입시 설정", "사용 안내"]);
+  await open(page, "ex-ad@test.kr", "/#/weiz/record/exemplars");
+  await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 업로드·진단", "합격 사례 올리기", "입시 설정", "입시 사용 안내"]);
   await expect(tabs(page).filter({ hasText: "합격 사례" })).toHaveClass(/on/);
   await page.route(`${WEB}/__fake_store/**`, (r: Route) => { seen.push("PUT"); return r.fulfill({ status: 200, body: "{}" }); });
   let n = 0;
@@ -132,7 +132,7 @@ test("① 업로드(관리): 파일명에서 합격자 이름 → 고치기 → 
 
 test("② 추출(관리): 고르기 → 확인 → 바로 저장 → ③에 신규 표시 · 안내는 '저장된 뒤 ③에서 확인' (작업은 가짜 응답)", async ({ page }) => {
   const started: number[] = [];
-  await open(page, "ex-ad@test.kr", "/#/weiz/admission/exemplars");
+  await open(page, "ex-ad@test.kr", "/#/weiz/record/exemplars");
   const card = page.getByLabel("추출할 파일 고르기");
   await expect(card.getByRole("note")).toContainText("추출한 문장은 사람이 고르지 않고 바로 저장됩니다.");
   await expect(card.getByRole("note")).toContainText("저장된 뒤 ③에서 꼭 확인");
@@ -179,7 +179,7 @@ test("② 추출(관리): 고르기 → 확인 → 바로 저장 → ③에 신�
 });
 
 test("저장된 사례 목록: 앞서 보낸 '거르기 풀기' 응답이 뒤에 보낸 검색 응답보다 늦게 와도 검색 결과를 덮지 않음(흔들림 원인, PR #80 고침 확인 검수 5절)", async ({ page }) => {
-  await open(page, "ex-ad@test.kr", "/#/weiz/admission/exemplars");
+  await open(page, "ex-ad@test.kr", "/#/weiz/record/exemplars");
   const saved = page.getByLabel("저장된 합격 사례");
   await expect(saved.getByRole("status")).toContainText("조건에 맞는 4건");
   await saved.getByLabel("합격 구분 거르기").selectOption("none");
@@ -202,7 +202,7 @@ test("저장된 사례 목록: 앞서 보낸 '거르기 풀기' 응답이 뒤에
 });
 
 test("③ 저장된 사례(관리): 분류·구분·검색 → 고치기(겹침 막음) → 삭제 · ④ 이름·학교 고치기 → 숨기기 → 숨긴 파일 보기 → 다시 보이기", async ({ page }) => {
-  await open(page, "ex-ad@test.kr", "/#/weiz/admission/exemplars");
+  await open(page, "ex-ad@test.kr", "/#/weiz/record/exemplars");
   const saved = page.getByLabel("저장된 합격 사례");
   await expect(saved.getByRole("status")).toContainText("저장된 사례 5건 (문장 4 · 명칭 1) · 조건에 맞는 4건");
   await saved.getByLabel("합격 구분 거르기").selectOption("none");
@@ -262,7 +262,7 @@ test("③ 저장된 사례(관리): 분류·구분·검색 → 고치기(겹침 
 });
 
 test("③ 고치기 충돌(409, 6-C): 그새 다른 선생님이 고쳤으면 덮어쓰지 않고 최신 글을 다시 불러와 알림 · 거절된 글은 칸에 남지 않음 → 다시 고치면 저장", async ({ page }) => {
-  await open(page, "ex-ad@test.kr", "/#/weiz/admission/exemplars");
+  await open(page, "ex-ad@test.kr", "/#/weiz/record/exemplars");
   const saved = page.getByLabel("저장된 합격 사례"), rows = saved.locator("tbody tr");
   await saved.getByLabel("내용 검색").fill("빛의 굴절");
   await saved.getByLabel("내용 검색").press("Enter");
@@ -292,7 +292,7 @@ test("④ 글자 바꾸기가 중간에 멈춘 파일(작업 없이 '변환 중'
   const [r] = await db`insert into admission.exemplar_files (workspace_id, outcome, display_name, school_name, storage_bucket, storage_path, file_size, parse_status, created_by)
     values ('weiz', 'sci_doc', '가상멈춤', '', 'exemplars', '1700000000009_cccccccccccc.pdf', 1000, 'parsing', 'ex-ad@test.kr') returning id::int as id`;
   try {
-    await open(page, "ex-ad@test.kr", "/#/weiz/admission/exemplars");
+    await open(page, "ex-ad@test.kr", "/#/weiz/record/exemplars");
     const row = page.getByLabel("보관된 원본 PDF").locator("tbody tr").filter({ hasText: "가상멈춤" });
     await expect(row).toContainText("글자로 바꾸기가 중간에 멈췄습니다");
     await expect(row).not.toContainText("글자로 바꾸는 중");
@@ -302,7 +302,7 @@ test("④ 글자 바꾸기가 중간에 멈춘 파일(작업 없이 '변환 중'
 
 test("좁은 화면(390px): 합격 사례 탭이 넘치지 않음", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await open(page, "ex-ad@test.kr", "/#/weiz/admission/exemplars");
+  await open(page, "ex-ad@test.kr", "/#/weiz/record/exemplars");
   await expect(page.getByLabel("저장된 합격 사례")).toBeVisible();
   // 좁은 화면의 본문 폭(공용 옆 칸)은 셸 쪽 일(52번 4-5) — 일괄 화면 시험과 같이 페이지가 가로로 넘치지 않는지만 본다(표는 칸 안에서 가로 스크롤)
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

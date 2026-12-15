@@ -22,6 +22,33 @@ export function visibleMenus(app: App): MenuDef[] {
   return out;
 }
 
+/* 위 띠 메뉴 줄. 같은 group 이 붙은 메뉴(입시 넷)는 한 상자(옅은 바탕·가는 테두리·맨 앞 작은 이름표)로 묶는다(뼈대 확정 1절).
+   휴대폰(767px 아래)은 상자 대신 이름표 한 칸('입시')만 두고, 누르면 마지막에 쓴 그 묶음 메뉴가 열린다. 그 묶음 안에 있을 때만 띠 아래에 네 칸 줄(.msub).
+   넓은 화면·휴대폰 모양은 CSS 가 고른다(둘 다 그려 두고 하나만 보임). 마지막에 쓴 묶음 메뉴는 브라우저에 기억 */
+const LAST_KEY = "whub.lastGroupMenu.";
+function menuBar(app: App, menus: MenuDef[]): { bar: TemplateResult; sub: TemplateResult | typeof nothing } {
+  const on = app.route.menu;
+  const link = (m: MenuDef) => html`<a href=${href(app.ws, m.key)} class=${m.key === on ? "on" : ""} aria-current=${m.key === on ? "page" : "false"}>${m.name}</a>`;
+  const out: TemplateResult[] = [];
+  let sub: TemplateResult | typeof nothing = nothing;
+  for (let i = 0; i < menus.length; i++) {
+    const g = menus[i].group;
+    if (!g) { out.push(link(menus[i])); continue; }
+    let n = i;
+    while (n < menus.length && menus[n].group === g) n++;
+    const ms = menus.slice(i, n);
+    i = n - 1;
+    const here = ms.some((m) => m.key === on);
+    let last = "";
+    try { if (here) localStorage.setItem(LAST_KEY + g, on); last = localStorage.getItem(LAST_KEY + g) ?? ""; } catch { /* 저장 불가 브라우저 */ }
+    const first = ms.find((m) => m.key === last) ?? ms[0];
+    out.push(html`<span class="mgrp" role="group" aria-label=${g} title=${g}><span class="mgl" aria-hidden="true">${g}</span>${ms.map(link)}</span><a class="mfold ${here ? "on" : ""}" href=${href(app.ws, first.key)} aria-current=${here ? "page" : "false"}>${g}</a>`);
+    if (here) sub = html`<nav class="msub" aria-label=${`${g} 묶음`}>${ms.map(link)}</nav>`;
+  }
+  document.body.classList.toggle("msub-on", sub !== nothing);
+  return { bar: html`${out}`, sub };
+}
+
 let popOpen = false;
 // 왼쪽 접기: 접으면 아이콘만 남는다. 브라우저에 기억(다음에 열어도 그대로).
 const MINI_KEY = "whub.sideMini";
@@ -64,7 +91,8 @@ const fromNav = directive(FromNav);
 export function layout(app: App, view: View, onLogout: () => void): TemplateResult {
   const menus = visibleMenus(app);
   const menuName = [...MENUS, ADMIN_MENU].find((m) => m.key === app.route.menu)?.name ?? "";
-  shown = view.side && navOn ? { crumb: navOn.group ? `${menuName} › ${navOn.group}` : menuName, title: navOn.label } : null;
+  // 묶음 이름이 위 메뉴 이름과 같으면(입시 › [생기부] 묶음) 경로에 되풀이하지 않는다
+  shown = view.side && navOn ? { crumb: navOn.group && navOn.group !== menuName ? `${menuName} › ${navOn.group}` : menuName, title: navOn.label } : null;
   navOn = null;
   const wss = app.me.workspaces;
   const u = app.me.user;
@@ -72,6 +100,7 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
   const narrow = !!narrowMq?.matches;
   if (narrowOpen && narrowOpen !== (location.hash || "#")) narrowOpen = "";
   const folded = narrow ? !narrowOpen : mini;
+  const mb = menuBar(app, menus);
   return html`
   <header class="top">
     <a class="logo" href=${href(app.ws, "home")}>${topLogo(app.ws)}W-HUB</a>
@@ -79,8 +108,7 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
       <button role="tab" class=${w.id === app.ws ? "on" : ""} aria-selected=${w.id === app.ws}
         @click=${() => { location.hash = href(w.id, "home"); }}>${w.name}</button>`)}</div>`
       : html`<span class="chip wsname">${wss[0]?.name}</span>`}
-    <nav class="menu" aria-label="메뉴">${menus.map((m) => html`
-      <a href=${href(app.ws, m.key)} class=${m.key === app.route.menu ? "on" : ""} aria-current=${m.key === app.route.menu ? "page" : "false"}>${m.name}</a>`)}</nav>
+    <nav class="menu" aria-label="메뉴">${mb.bar}</nav>
     <div class="sp"></div>
     <div class="me">
       <button @click=${() => { popOpen = !popOpen; app.redraw(); }} aria-label="내 계정"><i>${(u.name || u.email)[0]}</i>${u.name || u.email}</button>
@@ -88,6 +116,7 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
         ${myPerms(app)}
         <button class="btn wide" @click=${() => { popOpen = false; onLogout(); }}>로그아웃</button></div>` : nothing}
     </div>
+    ${mb.sub}
   </header>
   <div class="body">
     ${view.side ? html`<aside class="side ${folded ? "mini" : narrow ? "over" : ""}" @click=${(ev: Event) => closeOnPick(app, ev)}>

@@ -78,10 +78,10 @@ test("준비: 입시 영역 켜기(시험 DB 만)·계정(작업공간 B 열람�
 
 test("M-2 종합 총평: 열람도 읽기 칸으로 봄(줄바꿈 그대로·HTML 로 풀지 않음·긴 낱말 넘침 없음) · 총평 없으면 칸 없음", async ({ page }) => {
   test.setTimeout(90_000); // 첫 화면 시험이라 화면 묶기(vite) 시간이 더 든다 + 네 너비 검사
-  await open(page, "yai-vw@test.kr", `/#/${WS}/admission/${S.G2}`);
+  await open(page, "yai-vw@test.kr", `/#/${WS}/record/${S.G2}`);
   await expect(page.getByLabel("점수 근거 카드")).toBeVisible();
   await expect(page.getByLabel("종합 총평"), "총평 없으면 칸 없음").toHaveCount(0);
-  await page.goto(`/#/${WS}/admission/${S.G1}`);
+  await page.goto(`/#/${WS}/record/${S.G1}`);
   const card = page.getByLabel("종합 총평");
   await expect(card).toContainText("가상 총평 첫 줄입니다.");
   await expect(card).toContainText("<b>굵게</b> 는 글자 그대로");
@@ -104,10 +104,10 @@ test("성적 누락 안내(원본 보고서 머리 경고): AI 채점이 빈 학
   await call(request, "studentTrackSave", { student_id: S.G3, school_year: 2028 });
   const id = await aiRow(request, S.G3, "A");
   await db`update admission.diagnoses set missing_terms = true where id = ${id}`; // AI 채점이 2-1·2-2·3-1 칸을 못 찾은 줄(서버 판정은 서버 시험)
-  await open(page, "yai-vw@test.kr", `/#/${WS}/admission/${S.G1}`);
+  await open(page, "yai-vw@test.kr", `/#/${WS}/record/${S.G1}`);
   await expect(page.getByLabel("점수 근거 카드")).toBeVisible();
   await expect(page.getByLabel("성적 누락 안내"), "빈 학기 없으면 안내 없음").toHaveCount(0);
-  await page.goto(`/#/${WS}/admission/${S.G3}`);
+  await page.goto(`/#/${WS}/record/${S.G3}`);
   const note = page.getByLabel("성적 누락 안내");
   await expect(note).toContainText("성적이 빠진 학기가 있습니다.");
   await expect(note).toContainText("2학년 1학기 · 2학년 2학기 · 3학년 1학기");
@@ -130,7 +130,7 @@ test("PR #132 검수 M-A 옮겨 온 옛 보고서: 열람 화면 종합 총평�
     + "<!-- ADMIN_ONLY_END -->\n\n---\n## ⚙️ SYSTEM_DATA (프론트엔드 연동용 JSON 파라미터)\n\n```json\n{\"가상비밀\": 1}\n```\n";
   await db`insert into admission.diagnoses (student_id, engine, stage, total, tb_string, alert, extracted_json, report_md, legacy_key, created_by)
     values (${S.G4}, 'foreign', 'ALL', 160, '미정-미정-미정-미정-미정-미정-미정-미정', false, ${db.json(basis("A"))}, ${old}, 'ysie-basis:가상e2e', 'migrate')`;
-  await open(page, "yai-vw@test.kr", `/#/${WS}/admission/${S.G4}`);
+  await open(page, "yai-vw@test.kr", `/#/${WS}/record/${S.G4}`);
   const card = page.getByLabel("종합 총평");
   await expect(card).toContainText("가상 옛 총평 문장입니다.");
   const text = await card.innerText();
@@ -148,7 +148,7 @@ test("PR #132 검수 M-A 옮겨 온 옛 보고서: 열람 화면 종합 총평�
 
 test("L-5 AI 채점이 끝날 때: 고친 것 없으면 새 값으로 · 고친 것 있으면 그대로 + [불러오기] · L-1 멈춘 다시 채점 [다시 시작]은 확인 뒤 redo", async ({ page }) => {
   test.setTimeout(120_000);
-  await open(page, "yai-ad@test.kr", `/#/${WS}/admission/${S.G1}`);
+  await open(page, "yai-ad@test.kr", `/#/${WS}/record/${S.G1}`);
   const form = page.getByLabel("채점 입력"), e21 = form.getByLabel("영어 2-1");
   await expect(e21).toHaveValue("A");
   let finish = false, job = 0, did = 0;

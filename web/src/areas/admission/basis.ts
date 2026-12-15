@@ -7,7 +7,7 @@
 //   주소: #/<작업공간>/admission/<학생 id>/basis[/<결과 번호>]
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { go, href } from "../../shared/core/route";
+import { admGo } from "../../shared/core/route";
 import { errMsg, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -16,6 +16,7 @@ import { openStudent, studentTabs } from "./student";
 import { workCtl, workSave } from "./work";
 import { md } from "./essayside";
 import "./iq.css";
+import { admCrumb } from "./crumb";
 
 interface Card { title: string; quote: unknown[]; max?: number; score?: number; desc?: string }
 interface BasisResp {
@@ -38,7 +39,7 @@ export function basisMain(app: App, sid: string, id: number): TemplateResult {
   openStudent(app, sid);
   if (B.key !== `${sid}|${id}`) void loadBasis(app, sid, id);
   const s = D.data?.student.id === sid ? D.data.student : null;
-  const top = head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: s ? label(s) : "채점 근거", // 제목 = 학생 이름(탭 이름은 탭 줄이 보임, 미리 훑기 ⑤)
+  const top = head({ crumb: admCrumb(app), title: s ? label(s) : "채점 근거", // 제목 = 학생 이름(탭 이름은 탭 줄이 보임, 미리 훑기 ⑤)
     chips: html`${s?.school_name ? html`<span class="chip">${sch(s.school_name)}</span>` : nothing}${workCtl(app, sid, "basis")}`,
     tabs: studentTabs(app, sid), tab: "basis", save: workSave() });
   // 실패·시간 넘김: 오류 글 + [다시 시도](열쇠를 비우면 다시 그릴 때 다시 부름)
@@ -53,7 +54,7 @@ export function basisMain(app: App, sid: string, id: number): TemplateResult {
     <p class="note" style="margin:0 0 8px">${old ? "옛 과학고 사이트에서 채점한 결과입니다(읽기만)." : html`${STAGE_KO[b.stage] ?? b.stage} 생기부로 진단한 결과입니다(읽기만). 학부모용·교사용 진단지는 [생기부 진단] 탭의 진단 이력에서 엽니다.`}
       진단이 여러 번이면 아래에서 고릅니다.</p>
     ${d.list.length > 1 ? html`<div class="ps-top"><span>채점 결과</span><select class="sel" style="width:auto" aria-label="채점 결과 고르기" .value=${String(b.id)}
-      @change=${(e: Event) => go(app.ws, "admission", sid, "basis", (e.target as HTMLSelectElement).value)}>
+      @change=${(e: Event) => admGo(app.ws, sid, "basis", (e.target as HTMLSelectElement).value)}>
       ${d.list.map((x) => html`<option value=${String(x.id)} ?selected=${x.id === b.id}>${optLabel(x)}</option>`)}</select></div>` : nothing}
     ${b.missing.length || b.recomputed ? html`<div class="callout al-in" role="status">${b.missing.map((m) => html`<div>${m}</div>`)}${b.recomputed
       ? html`<div>이 결과에는 항목별 점수가 저장돼 있지 않아(옛 생기부분석에서 옮긴 결과) 저장된 근거로 같은 반영 학기 계산을 다시 돌린 점수를 보여 줍니다.</div>` : nothing}</div>` : nothing}

@@ -75,6 +75,12 @@ textarea.ta{min-height:34px;max-height:50vh;overflow-y:hidden;line-height:1.7}
 .menu a:hover{color:var(--ink)}
 .menu a.on{color:var(--brand)}
 .menu a.on::after{content:"";position:absolute;left:10px;right:10px;bottom:0;height:3px;border-radius:var(--r-s) var(--r-s) 0 0;background:var(--gold-on-brand)}
+/* 묶음 메뉴(입시 넷, shell/layout.ts menuBar): 한 상자 = 옅은 바탕 + 가는 테두리 + 맨 앞 작은 이름표(누를 수 없음). 켜짐 밑줄은 다른 메뉴와 같다(상자 바닥).
+   휴대폰은 상자 대신 이름표 한 칸(.mfold)과 띠 아래 네 칸 줄(.msub) — 아래 767 규칙 */
+.menu .mgrp{display:flex;flex:none;align-self:center;align-items:stretch;height:40px;margin:0 var(--sp-1);padding-right:var(--sp-1);background:var(--on-brand-raise);border:1px solid var(--on-brand-line);border-radius:var(--r-m)}
+.menu .mgl{display:flex;align-items:center;padding:0 var(--sp-1) 0 var(--sp-2);font-size:var(--fs-xs);font-weight:600;color:var(--on-brand-2);white-space:nowrap;user-select:none}
+.menu .mgrp a{padding:0 var(--sp-2)}
+.menu .mfold,.top .msub{display:none}
 .sp{flex:1}
 .search{display:flex;align-items:center;gap:var(--sp-2);background:var(--bg);border:1px solid var(--line);border-radius:var(--r-m);padding:0 var(--sp-2);height:34px;width:230px;color:var(--mute)}
 .search input{border:0;background:transparent;outline:0;width:100%}
@@ -132,6 +138,13 @@ img.brand-doc{display:block;width:auto;height:auto;max-height:64px;max-width:220
   }
   .top .menu::-webkit-scrollbar{display:none}
   .top .menu a{flex:none;white-space:nowrap;padding:0 var(--sp-2)}
+  /* 입시 네 메뉴 상자는 칸 사이를 좁혀 768 에서도 메뉴 10칸이 밀지 않고 들어가게(항목 117) */
+  /* 리눅스 글꼴(CI)에서 768·800 의 '관리'가 40px 쯤 밀려 숨었다 — 메뉴 칸 사이를 좁힌다.
+     상자 이름 '입시'는 가로 대신 세로 띠(글자를 위아래로 쌓음)로 두어 칸 하나만큼만 쓴다(검수 Rv160 ②) */
+  .top .menu a{padding:0 var(--sp-dense)}
+  .top .menu .mgrp{margin:0 var(--sp-hair);padding-left:0}
+  .top .menu .mgrp a{padding:0 var(--sp-1)}
+  .top .menu .mgl{writing-mode:vertical-rl;text-orientation:upright;justify-content:center;padding:0 var(--sp-hair);letter-spacing:0;line-height:1}
   .top .sp{display:none}
   .top .me{flex:none;margin-left:var(--sp-hair)}
   /* 사용자 동그라미만: 띠의 단추(.me>button)만 — 내 계정 창(.pop) 안의 [로그아웃]까지 글자 0·높이 0 이 되던 것(검수 J6n9 높음 1) */
@@ -147,6 +160,14 @@ img.brand-doc{display:block;width:auto;height:auto;max-height:64px;max-width:220
   .top .sp{display:block}
   .top .menu{order:9;flex:0 0 calc(100% + var(--sp-2)*2);height:40px;margin:0 calc(var(--sp-2)*-1);padding:0 var(--sp-5) 0 var(--sp-1);border-top:1px solid var(--on-brand-line)}
   .top .menu a{padding:0 var(--sp-dense)} /* 메뉴 7개(입시 포함)가 390px 에 밀지 않고 다 들어가게(리눅스 글꼴은 더 넓다 — CI 에서 관리가 25px 잘림) */
+  /* 묶음 메뉴(입시 넷)는 '입시' 한 칸으로 접고, 그 묶음 안에 있을 때만 띠 아래에 네 칸 줄. 그 줄만큼 띠가 높아진다(--top-h, 몸통·알림 자리도 같이) */
+  .top .menu .mgrp{display:none}
+  .top .menu .mfold{display:flex}
+  body.msub-on{--top-h:128px}
+  .top .msub{display:flex;order:10;flex:0 0 calc(100% + var(--sp-2)*2);height:36px;margin:0 calc(var(--sp-2)*-1);padding:0 var(--sp-1);overflow-x:auto;scrollbar-width:none;background:var(--on-brand-raise);border-top:1px solid var(--on-brand-line)}
+  .top .msub a{display:flex;flex:none;align-items:center;padding:0 var(--sp-2);color:var(--on-brand-2);text-decoration:none;font-weight:600;white-space:nowrap;position:relative}
+  .top .msub a.on{color:var(--on-brand)}
+  .top .msub a.on::after{content:"";position:absolute;left:var(--sp-2);right:var(--sp-2);bottom:0;height:3px;border-radius:var(--r-s) var(--r-s) 0 0;background:var(--gold-on-brand)}
 }
 /* 메뉴 끝 여백(22px)은 흐림이 늘 오른쪽에 있는 옛 브라우저에서만 — 마지막 메뉴를 흐림 밖으로 밀어 볼 자리. 밀기 따라 흐리는 브라우저는 끝까지 밀면
    흐림이 없어지므로 여백이 필요 없고, 여백이 있으면 다 들어가는데도 '밀 수 있음'이 되어 끝이 흐렸다(검수 J6n9 중간 6, 680px). 위 두 규칙 뒤에 둔다 */

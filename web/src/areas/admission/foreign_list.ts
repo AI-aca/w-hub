@@ -1,10 +1,10 @@
-// 입시 › 학생 현황 — 작업공간 B(외고·국제고) 목록 조각. 7단계 PR 7-B(54번 E-2·E-9·E-10, 원본 옛 외고 사이트 대시보드).
+// 입시 네 메뉴 목록 — 작업공간 B(외고·국제고) 목록 조각. 7단계 PR 7-B(54번 E-2·E-9·E-10, 원본 옛 외고 사이트 대시보드).
 //   목록은 하나(view.ts) — 이 파일은 외고 쪽 [생기부] 표 칸·숫자 칸·반별 인원 한 줄·[면접] 보기 표 칸만 만든다.
 //   센터 칸·센터 고르기는 두지 않는다(작업공간 B 는 센터 1곳, E-8 ①). 점수는 160점(서버가 매긴 값만 보임), 정렬은 원본 동점자 비교(compareForeign) 그대로.
 //   반별 인원: 숨긴 학생(끝낸 등록·보관 학생)은 '끝낸 학생도 보기'를 켰을 때만 셈 · 학년도는 조건 줄에서 고른 것(원본 renderDashboardSummary).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { href } from "../../shared/core/route";
+import { admHref, href } from "../../shared/core/route";
 import { errMsg, nw, ymd } from "../../shared/ui/ui";
 import type { Col } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
@@ -87,7 +87,7 @@ function asgCell(app: App, r: Row): TemplateResult {
   const a = asgOf(r);
   if (!a) return html`<span class="note">-</span>`;
   if (!a.generated) return html`<span class="note" title="그 학년도 공통과제가 아직 없습니다(입시 설정 › 공통과제)">미생성</span>`;
-  return one(html`<a class="btn sm" href=${href(app.ws, "admission", r.student_id, "interview", String(r.track_id))} @click=${(e: Event) => { e.stopPropagation(); if (sameTab(e)) asgOpenFor(r.track_id); }}>답 보기</a>
+  return one(html`<a class="btn sm" href=${admHref(app.ws, r.student_id, "interview", String(r.track_id))} @click=${(e: Event) => { e.stopPropagation(); if (sameTab(e)) asgOpenFor(r.track_id); }}>답 보기</a>
     <span class="note">${a.answered}/${a.total}</span>`);
 }
 /** 예상질문 칸에서 센터·수학/과학 담당을 빼고 학급·담당 1칸·공통과제를 더한다 */

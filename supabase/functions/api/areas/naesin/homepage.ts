@@ -19,7 +19,7 @@ const HOMEPAGE_WS = "weiz"; // 홈페이지 센터는 작업공간 A 에만 있�
 const PUSH_SUBJECTS = ["수학", "과학"];
 
 interface Prep { cfg: HomepageConfig; payload: HonorsListPayload; centerId: number }
-const RETIRED = "우수자 이미지는 더 이상 홈페이지로 보내지 않습니다. 명단 보내기([명단으로 홈페이지 보내기])를 쓰십시오.";
+const RETIRED = "우수자는 그림 없이 점수로 거른 가린 명단만 홈페이지로 보냅니다. [명단으로 홈페이지 보내기]를 쓰십시오.";
 
 /** 보내기 공통 앞부분: 작업공간 A 만 · 센터 범위(타 센터 403) · 설정(없으면 503) · 이 센터의 과목 · 센터 코드 */
 async function prepare(tx: Tx, ws: string, access: AreaAccess, b: Record<string, unknown>) {

@@ -11,7 +11,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
-import { href } from "../../shared/core/route";
+
 import { ask, dt, dtcell, errMsg, toast, ymdhm } from "../../shared/ui/ui";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import type { App } from "../../shell/app";
@@ -21,6 +21,7 @@ import { grow } from "../../shared/ui/textbox";
 import { D, L, label, loadList, sch } from "./state";
 import { SEMS } from "./fowords";
 import { foRecordCard } from "./foreign_record";
+import { admCrumb } from "./crumb";
 
 interface Card { key: string; range: string; title: string; quote: string[]; max?: number; desc?: string; score?: number }
 interface Hist { id: number; total: number; tb_string: string; alert: boolean; missing_terms?: boolean; created_at: string; by_name: string; text: string; ai?: boolean }
@@ -71,7 +72,7 @@ export function foStudentMain(app: App, id: string, tabs: { key: string; label: 
   const d = D.data!, s = d.student, admin = can(app, "admission", "admin");
   const cur = B.data?.basis;
   return html`${head({
-    crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: label(s),
+    crumb: admCrumb(app), title: label(s),
     chips: html`${s.school_name ? html`<span class="chip">${sch(s.school_name)}</span>` : nothing}
       ${d.regs.map((r) => html`<span class=${r.status === "active" ? "chip info" : "chip"}>입시 ${r.school_year}학년도${r.status === "done" ? " · 끝냄" : ""}</span>`)}`,
     tabs, tab: "record", save: admin ? saveState(B.st, { detail: B.msg, retry: B.st === "failed" ? () => void save(app, id) : undefined }) : undefined,
