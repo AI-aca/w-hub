@@ -202,6 +202,18 @@ test("왼쪽이 접히는 폭(1024·768·390 — 1099 아래)과 접기: 같은 
   await expect(course(page)).toHaveCount(1);
 });
 
+test("휴대폰 390×844: 고르기 한 줄이 더해져도 평가 대시보드·성적 입력·입력 현황의 본문이 화면 절반 넘게 보임(위 띠 + 머리 + 조건 줄이 절반 미만)", async ({ page }) => {
+  await owner(page, `${S.tA2}/dash`, 390);
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const k of ["dash", "input", "status"]) {
+    await page.goto(`/#/weiz/class/${S.tA2}/${k}`);
+    await expect(cond(page).getByLabel("과정", { exact: true })).toBeVisible();
+    await expect(page.locator("main.main .loading")).toHaveCount(0);
+    const body = await page.evaluate(() => { const c = document.querySelector("main.main .content")!.getBoundingClientRect(); return Math.min(innerHeight, c.bottom) - Math.max(c.top, 0); });
+    expect(body, `${k}: 본문이 보이는 높이(px)`).toBeGreaterThan(844 / 2);
+  }
+});
+
 test("사진: 1440·1100·768·390 × 시간표·성적 입력·학생·반편성·실전특강 설정 — 넘침 없음 · 과정 고르기 한 곳", async ({ page }) => {
   test.setTimeout(180_000);
   await owner(page, `${S.tA2}/summary`);
