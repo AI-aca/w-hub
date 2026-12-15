@@ -180,6 +180,24 @@ test("고친 지시문을 두고 메뉴를 바꾸면 먼저 물음 · 늦게 온
   await expect(page).toHaveURL(/#\/weiz\/essay(\?.*)?$/);
   await page.goto("/#/weiz/record/settings");
   await expect(ta).toHaveValue(before);
+  // live 값 묶음: 고친 글을 두고 다른 지시문을 고른 뒤 [취소] → 고르기 칸이 원래 지시문으로 돌아옴(전에는 고른 이름이 남고 글·저장 열쇠는 원래 것이었다)
+  const pick = page.getByLabel("지시문 고르기");
+  const k0 = await pick.inputValue();
+  const k1 = (await pick.locator("option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value))).find((v) => v !== k0)!;
+  await ta.fill("가상 고친 글");
+  await pick.selectOption(k1);
+  await page.getByRole("dialog").getByRole("button", { name: "취소" }).click();
+  await expect(pick).toHaveValue(k0);
+  await expect(ta).toHaveValue("가상 고친 글");
+  // 고친 까닭: 다른 지시문을 열면 비워진다(전에는 칸에 글이 남고 값은 빈칸이라 다음 저장에 빈 까닭이 갔다)
+  await ta.fill(before);
+  const why = page.getByLabel("고친 까닭(선택)");
+  await why.fill("가상 까닭");
+  await pick.selectOption(k1);
+  await expect(pick).toHaveValue(k1);
+  await expect(why).toHaveValue("");
+  await pick.selectOption(k0);
+  await expect(pick).toHaveValue(k0);
   // L3: 생기부 지시문 받기를 늦춘 채 다른 지시문을 고르고 곧바로 자소서 설정으로 → 늦게 온 생기부 지시문은 자소서 설정에 들어오지 않음
   await page.route("**/api", async (r) => {
     const b = r.request().postDataJSON() as J | null;
