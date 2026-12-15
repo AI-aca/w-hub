@@ -197,6 +197,8 @@ export async function skeleton(page: Page): Promise<string[]> {
   }, DATA);
   // 불러오는 중에는 두 번 같아도 다 그려진 것이 아니다(학생 화면이 늦게 오면 본문 없이 같게 읽힘) — 먼저 다 불러오기를 기다린다
   await expect(page.locator("main.main .loading, dialog[open] .loading")).toHaveCount(0, { timeout: 15_000 });
+  // 서버를 기다리는 동안 본문 자리는 aria-busy(공용 기다림 표시 net.ts, #161) — 앞 화면이 옅게 남아 있어도 다 받은 것이 아니다
+  await expect(page.locator("main.main[aria-busy=true]")).toHaveCount(0, { timeout: 15_000 });
   let prev = await read();
   for (let i = 0; i < 20; i++) {
     await page.waitForTimeout(250);
