@@ -140,7 +140,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
   return html`<div class="card" style="max-width:820px;margin-bottom:12px" aria-label="학생 구분"><div class="ch"><h3>구분</h3>
       <div class="sp"></div>${yearTrackChips(years, y)}</div>
     <div class="cb tbox" style="overflow:auto"><table class="t"><tbody>
-      <tr><th style="width:150px;text-align:left">${SCI_KO}</th><td data-wrap>
+      <tr><th class="l" style="width:150px">${SCI_KO}</th><td data-wrap>
         ${d.sci_regs.length ? d.sci_regs.map((g) => html`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:2px 0">
             <b>입시 ${g.school_year}학년도</b><span class=${g.status === "active" ? "chip info" : "chip"}>${g.status === "active" ? "관리 중" : "끝냄"}</span>
             ${o.admEdit && g.status === "active"
@@ -161,17 +161,17 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
             <button class="btn sm" type="submit" ?disabled=${o.busy}>입시 등록</button>
             <span class="note">여러 명 등록과 같은 구분을 고릅니다(나중에 머리에서 바꿀 수 있습니다). 끝내도 삭제하지 않고 '끝냄'으로 남습니다.</span></form>` : nothing}
       </td></tr>
-      <tr><th style="text-align:left">${TRACK_KO.special}</th><td data-wrap>
+      <tr><th class="l">${TRACK_KO.special}</th><td data-wrap>
         ${sp.length ? sp.map((c) => html`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:2px 0">
             <span>반 등록: ${c.name}${c.class_name ? ` · ${c.class_name}` : ""}</span>
             <span class=${c.now ? "chip ok" : "chip"}>${c.now ? "수강 중" : c.status === "left" ? "빠짐" : "닫은 과정"}</span>
             <span class="note">${yrs(c.years)} 학생</span></div>`)
           : html`<span class="note">등록된 실전특강 반이 없습니다.</span>`}
         <span class="note">수업 반 등록에서 자동으로 붙습니다. 해는 수업 기록이 있는 해, 지금 수강 중이면 반에 들어온 해부터 올해까지입니다.</span></td></tr>
-      <tr><th style="text-align:left">${TRACK_KO.naesin}</th><td data-wrap>
+      <tr><th class="l">${TRACK_KO.naesin}</th><td data-wrap>
         ${nsYears.length ? html`${yrs(nsYears)} 내신 성적이 있습니다.` : html`<span class="note">내신 성적 자료가 들어오면 보입니다.</span>`}
         <span class="note"> — 내신 성적에서 자동으로 붙습니다.</span></td></tr>
-      <tr><th style="text-align:left">연도</th><td data-wrap>${yearsLine(years)}</td></tr>
+      <tr><th class="l">연도</th><td data-wrap>${yearsLine(years)}</td></tr>
     </tbody></table></div></div>`;
 }
 

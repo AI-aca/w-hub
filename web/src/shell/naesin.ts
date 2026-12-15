@@ -14,6 +14,7 @@ import { cf, condBar, head, screenNav } from "./layout";
 import { unknownScreen } from "./denied";
 import { NAESIN_SCREENS, naesinView } from "../areas/scores/naesin/view";
 import { loadMarks as loadNMarks, N, savePick as saveN, schoolsOf as nSchools, subjectsOf as nSubjects } from "../areas/scores/naesin/state";
+import { applyHonorQ, honorQ } from "../areas/scores/naesin/honor";
 import { analysisView, PAPER_SCREENS, paperPick } from "../areas/analysis/view";
 import { A, activeSubjects, loadMarks as loadAMarks, schoolsOf as aSchools, yearOptions } from "../areas/analysis/state";
 
@@ -27,35 +28,53 @@ const LEVEL: Record<string, string> = { 중: "중학교", 고: "고등학교" };
 const areaOn = (app: App, area: string): boolean =>
   can(app, area, "viewer") && app.me.areas.some((a) => a.workspace_id === app.ws && a.area === area && a.ready);
 
-/** 고른 값(주소 조건) — 지금 보고 있는 묶음의 상태에서 */
+/** 화면마다 효과 없는 조건 칸(화면_기준 3-0) — 이 한 곳에서 정한다. 숨긴 칸의 값은 그 화면의 조건 줄 목록·요약 글·기록 점·주소에 쓰지 않고(주소에서 읽지도 않음),
+ *  상태에는 그대로 남겨 칸이 있는 화면으로 돌아가면 다시 쓴다(지우지 않음). 왼쪽 화면 목록 링크는 모든 값을 싣는다.
+ *  우수자 명단 = 센터 전체(학교급·학교·학년 없음) · 학교별 추이 = 모든 학년도·모든 회차 · 학생별 추이 = 모든 회차·모든 학교급 · 기출 시험 목록 = 시험·학교급 없음 */
+type Field = "year" | "exam" | "level" | "school" | "grade";
+const HIDE: Record<string, Field[]> = { honor: ["level", "school", "grade"], school: ["year", "exam"], student: ["exam", "level"] };
+const HIDE_PAPER: Record<string, Field[]> = { list: ["exam", "level"] };
+/** tab = 성적 화면 키(input·student…) 또는 기출 분석 탭 키(list·stats…) */
+export const hiddenOf = (paper: boolean, tab: string): Set<Field> => new Set((paper ? HIDE_PAPER : HIDE)[tab] ?? []);
+const Q_KEY: Record<Field, string> = { year: "y", exam: "e", level: "l", school: "sc", grade: "g" };
+/** 주소 화면 키 → 조건 줄 탭 키(기출 분석은 qlist → list) */
+const tabOf = (paper: boolean, screen: string): string => (paper ? PAPER_KEYS[screen] ?? "" : screen);
+
+/** 고른 값(주소 조건) — 지금 보고 있는 묶음의 상태에서. screen 을 주면 그 화면이 숨기는 칸은 빼고(주소에 새지 않게), 안 주면 모두(왼쪽 화면 목록 링크) */
 type Q = Record<string, string | number>;
-const qOf = (paper: boolean): Q => paper
-  ? { c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: A.sem ? `${A.sem}-${A.period}` : "" }
-  : { c: N.center, y: N.year, s: N.subject, l: N.level, sc: N.school, g: N.grade, e: `${N.sem}-${N.period}` };
+const qOf = (paper: boolean, screen = ""): Q => {
+  const q: Q = paper
+    ? { c: A.center, y: A.year, s: A.subject, l: A.level, sc: A.school, g: A.grade, e: A.sem ? `${A.sem}-${A.period}` : "" }
+    : { c: N.center, y: N.year, s: N.subject, l: N.level, sc: N.school, g: N.grade, e: `${N.sem}-${N.period}`, ...(screen === "honor" ? honorQ(N.ws, N.center) : {}) }; // 우수자 명단만: 기준 점수·거른 학교
+  for (const f of hiddenOf(paper, tabOf(paper, screen))) delete q[Q_KEY[f]];
+  return q;
+};
 
 /** 주소 조건을 한 묶음 상태에 넣는다(그 묶음 상태가 이 작업공간 것이고 처음 목록을 받은 뒤에만 — 부르는 쪽이 확인) */
-function applyQ(q: Record<string, string>, paper: boolean): void {
+function applyQ(q: Record<string, string>, paper: boolean, screen: string): void {
   if (!Object.keys(q).length) return;
+  const h = hiddenOf(paper, tabOf(paper, screen));
   const num = (k: string) => Number(q[k] ?? "") || 0;
   const [es, ep] = (q.e ?? "").split("-");
   const sem = Number(es) || 0, period = ep === "중간" || ep === "기말" ? ep : "";
   if (!paper) {
     if (num("c") && N.boot?.centers.some((c) => c.id === num("c"))) N.center = num("c");
-    if (num("y")) N.year = num("y");
+    if (num("y") && !h.has("year")) N.year = num("y");
     if (q.s) N.subject = q.s;
-    N.level = q.l === "중" || q.l === "고" ? q.l : "";
-    N.school = num("sc"); N.grade = [1, 2, 3].includes(num("g")) ? num("g") : 0;
-    if (sem && period) { N.sem = sem; N.period = period; }
+    if (!h.has("level")) N.level = q.l === "중" || q.l === "고" ? q.l : "";
+    if (!h.has("school")) N.school = num("sc");
+    if (!h.has("grade")) N.grade = [1, 2, 3].includes(num("g")) ? num("g") : 0;
+    if (sem && period && !h.has("exam")) { N.sem = sem; N.period = period; }
   }
   else {
     if (num("c") && A.boot?.centers.some((c) => c.id === num("c"))) A.center = num("c");
-    if (num("y")) A.year = num("y");
+    if (num("y") && !h.has("year")) A.year = num("y");
     if (q.s) A.subject = q.s;
     const sc = aSchools().find((s) => s.id === num("sc"));
-    A.school = sc ? sc.id : 0;
-    if (sc) A.level = sc.level; else if (q.l === "중" || q.l === "고") A.level = q.l;
-    A.grade = [1, 2, 3].includes(num("g")) ? num("g") : 0;
-    A.sem = sem && period ? sem : 0; A.period = sem && period ? period : "";
+    if (!h.has("school")) A.school = sc ? sc.id : 0;
+    if (sc && !h.has("school")) A.level = sc.level; else if ((q.l === "중" || q.l === "고") && !h.has("level")) A.level = q.l;
+    if (!h.has("grade")) A.grade = [1, 2, 3].includes(num("g")) ? num("g") : 0;
+    if (!h.has("exam")) { A.sem = sem && period ? sem : 0; A.period = sem && period ? period : ""; }
   }
 }
 
@@ -79,11 +98,11 @@ export function naesinMenu(app: App): View {
     else { pend.n = true; N.marksKey = ""; }
     pend.paper = paper;
   }
-  if (pend.n && N.boot && N.ws === app.ws) { applyQ(app.route.q, false); pend.n = false; }
-  if (pend.a && A.boot && A.ws === app.ws) { applyQ(app.route.q, true); pend.a = false; }
+  if (pend.n && N.boot && N.ws === app.ws) { applyQ(app.route.q, false, want); applyHonorQ(app.route.q, app.ws, N.center); pend.n = false; }
+  if (pend.a && A.boot && A.ws === app.ws) { applyQ(app.route.q, true, want); pend.a = false; }
   const v = paper ? analysisView(app, paperKey ?? "input", (tab) => cond(app, true, tab)) : naesinView(app, want, () => cond(app, false, want));
   const ready = paper ? !!A.boot && A.ws === app.ws : !!N.boot && N.ws === app.ws;
-  if (ready) markQ("naesin", qOf(paper));
+  if (ready) markQ("naesin", qOf(paper, want));
   const on = paper ? (paperKey ? want : "qinput") : (want === "log" ? "input" : NAESIN_SCREENS.some((s) => s.key === want) ? want : "input");
   return { side: nav(app, scoreOn, paperOn, on, ready ? qOf(paper) : app.route.q), main: v.main };
 }
@@ -101,7 +120,7 @@ function nav(app: App, scoreOn: boolean, paperOn: boolean, on: string, q: Q): Te
 
 /** 고른 뒤: 두 묶음 상태를 같이 바꾸고 주소에 적은 다음 다시 그린다. 기출 분석에서는 저장 안 된 문항 입력이 있으면 먼저 묻는다(B-28) */
 function pick(app: App, paper: boolean, fn: () => void): void {
-  const done = () => { markQ("naesin", qOf(paper)); };
+  const done = () => { markQ("naesin", qOf(paper, app.route.parts[0] ?? "")); };
   if (paper) { void paperPick(app, () => { fn(); done(); }); return; }
   fn(); saveN(); done(); app.redraw();
 }
@@ -128,13 +147,19 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
   const subs = paper ? activeSubjects() : nSubjects(N.center);
   const allSchools = paper ? aSchools().filter((s) => s.active) : nSchools(N.center);
   const lvls = ["중", "고"].filter((l) => allSchools.some((s) => s.level === l));
-  const curLvl = S.level && lvls.includes(S.level) ? S.level : "";
+  const hid = hiddenOf(paper, tab);
+  const noYear = hid.has("year"), noExam = hid.has("exam"), noLevel = hid.has("level");
+  // 우수자 명단은 센터 전체(학교·학년과 상관없음). 학교는 학교별 표의 줄을 눌러 거른다
+  const centerWide = hid.has("school") && hid.has("grade");
+  // 숨긴 학교급은 학교 목록·요약 글·기록 점에 쓰지 않는다(H-1: 입력에서 고른 '고등'이 학생별 추이의 학교 목록을 거르던 것)
+  const curLvl = !noLevel && S.level && lvls.includes(S.level) ? S.level : "";
   const schools = curLvl ? allSchools.filter((s) => s.level === curLvl) : allSchools;
   if (paper && A.subject && A.marksKey !== `${A.center}|${A.year}|${A.subject}`) void loadAMarks(app);
   if (!paper && N.subject && N.marksKey !== `${N.center}|${N.year}|${N.subject}`) void loadNMarks(app);
-  const rows = N.sheet?.rows ?? [];
+  const rows = noExam ? [] : N.sheet?.rows ?? []; // 건수는 고른 시험의 기록 — 시험 칸을 숨긴 화면에서는 세지 않는다
   const cnt = (id: number) => paper ? (A.marks?.papers ?? A.list ?? []).filter((p) => p.school_id === id).length : rows.filter((r) => r.school_id === id).length;
   const allowAll = !paper || tab === "stats";
+  // 효과 없는 칸(숨김)은 위 hiddenOf 한 곳에서 정한다
   const lvlSel = lvls.length > 1 ? cf(sel("학교급", (v) => pick(app, paper, both((s) => {
     s.level = v;
     if (v && s.school && allSchools.find((x) => x.id === s.school)?.level !== v) s.school = 0;
@@ -145,7 +170,7 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
     N.school = id; A.school = id;
     if (sc) { A.level = sc.level; N.level = sc.level; }
   }), html`
-    <option value="0" ?selected=${schoolVal === "0"}>${!paper ? `전체 학교 · ${rows.length}건` : tab === "stats" ? "전체 학교" : "학교를 고르세요"}</option>
+    <option value="0" ?selected=${schoolVal === "0"}>${!paper ? (noExam ? "전체 학교" : `전체 학교 · ${rows.length}건`) : tab === "stats" ? "전체 학교" : "학교를 고르세요"}</option>
     ${(curLvl ? [curLvl] : lvls).map((l) => html`<optgroup label=${LEVEL[l]}>${schools.filter((s) => s.level === l && (paper || s.active || cnt(s.id))).map((s) =>
       html`<option value=${String(s.id)} ?selected=${schoolVal === String(s.id)}>${s.name}${s.active ? "" : " (사용 안 함)"}${cnt(s.id) ? ` · ${cnt(s.id)}건` : ""}</option>`)}</optgroup>`)}`);
   const grades: [string, string][] = allowAll ? [["0", "전체"], ["1", "1학년"], ["2", "2학년"], ["3", "3학년"]] : [["1", "1학년"], ["2", "2학년"], ["3", "3학년"]];
@@ -154,7 +179,7 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
       const p = paperMark(A.marks, { sem, period, school: A.school || undefined, grade: A.grade || undefined, exact: tab !== "stats" });
       return p ? `${p.n}문항${p.has_comment ? " · 총평" : ""}` : undefined;
     }
-    const n = scoreMark(N.marks, { sem, period, school: N.school, grade: N.grade, level: curLvl });
+    const n = scoreMark(N.marks, centerWide ? { sem, period, school: 0, grade: 0, level: "" } : { sem, period, school: N.school, grade: N.grade, level: curLvl });
     return n && n > 0 ? `${n}명` : undefined;
   };
   const curE = S.sem ? `${S.sem}-${S.period}` : "";
@@ -166,16 +191,16 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
     ${([["school", "고른 학교·학년"], ["school_all", "고른 학교 전체 학년"], ["all", "센터 전체 학교"]] as const).map(([v, l]) => html`<option value=${v} ?selected=${A.listScope === v}>${l}</option>`)}`)) : nothing;
   const center = boot.centers.find((c) => c.id === S.center)?.name;
   const scName = S.school ? allSchools.find((s) => s.id === S.school)?.name : curLvl ? `${LEVEL[curLvl]} 전체` : allowAll ? "전체 학교" : "";
-  const summary = [showCenter ? center : "", `${S.year}학년도`, S.subject, scName, S.grade ? `${S.grade}학년` : allowAll ? "전체 학년" : "", S.sem ? `${S.sem}학기 ${S.period}` : paper && tab === "stats" ? "전체 시험" : ""].filter(Boolean).join(" · ");
+  const summary = [showCenter ? center : "", noYear ? "모든 학년도" : `${S.year}학년도`, S.subject, centerWide ? "" : scName, centerWide ? "" : S.grade ? `${S.grade}학년` : allowAll ? "전체 학년" : "", noExam ? (paper ? "" : "모든 회차") : S.sem ? `${S.sem}학기 ${S.period}` : paper && tab === "stats" ? "전체 시험" : ""].filter(Boolean).join(" · ");
   return condBar(app, { summary, body: html`
     ${centerSel}
-    ${cf(sel("학년도", (v) => pick(app, paper, both((s) => { s.year = Number(v); })), html`${years.map((y) => html`<option value=${String(y)} ?selected=${y === S.year}>${y}학년도</option>`)}`))}
+    ${noYear ? nothing : cf(sel("학년도", (v) => pick(app, paper, both((s) => { s.year = Number(v); })), html`${years.map((y) => html`<option value=${String(y)} ?selected=${y === S.year}>${y}학년도</option>`)}`))}
     ${subs.length ? cf(segBtns("과목", subs.map((s) => [s.name, s.name]), S.subject, (v) => pick(app, paper, both((s) => { s.subject = v; }))))
       : html`<span class="note">이 센터에 쓰는 과목이 없습니다</span>`}
-    ${lvlSel}
+    ${centerWide ? nothing : html`${noLevel ? nothing : lvlSel}
     ${allSchools.length ? cf(schoolSel) : html`<span class="note">등록된 학교가 없습니다</span>`}
-    ${cf(segBtns("학년", grades, String(S.grade), (v) => pick(app, paper, both((s) => { s.grade = Number(v); }))))}
-    ${cf(segBtns("시험", examOpts, curE, (v) => {
+    ${cf(segBtns("학년", grades, String(S.grade), (v) => pick(app, paper, both((s) => { s.grade = Number(v); }))))}`}
+    ${noExam ? nothing : cf(segBtns("시험", examOpts, curE, (v) => {
       if (!v) { pick(app, paper, () => { A.sem = 0; A.period = ""; }); return; }
       const [s, p] = v.split("-"); pick(app, paper, both((x) => { x.sem = Number(s); x.period = p; }));
     }))}

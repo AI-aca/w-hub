@@ -1,7 +1,7 @@
 /* 내신 › 성적 결과 화면(성적 통계·추이·우수자 명단). 이름은 모두 nr- 로 시작한다. 색은 토큰만, 단위는 px 만. */
-.nr-grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
-@media (max-width:1100px){.nr-grid2{grid-template-columns:minmax(0,1fr)}}
-.nr-mt{margin-top:14px}
+.nr-grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--sp-3)}
+@media (max-width:1099px){.nr-grid2{grid-template-columns:minmax(0,1fr)}}
+.nr-mt{margin-top:var(--sp-3)}
 .nr-scroll{max-height:340px;overflow:auto}
 table.nr-tbl th{text-align:center}
 table.nr-tbl td{white-space:nowrap}
@@ -12,15 +12,15 @@ table.nr-tbl td.nr-s90{background:var(--s90-bg);color:var(--s90-fg);font-weight:
 table.nr-tbl td.nr-up{color:var(--accent);font-weight:700}
 table.nr-tbl td.nr-dn{color:var(--bad);font-weight:700}
 table.nr-tbl a{color:var(--brand);text-decoration:none;cursor:pointer}
-.nr-donut{display:flex;align-items:center;gap:22px;flex-wrap:wrap}
-.nr-line{display:flex;flex-direction:column;gap:6px}
-.nr-legend{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--ink)}
-.nr-line .nr-legend{flex-direction:row;flex-wrap:wrap;gap:6px 14px}
-.nr-legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.nr-donut{display:flex;align-items:center;gap:var(--sp-5);flex-wrap:wrap}
+.nr-line{display:flex;flex-direction:column;gap:var(--sp-dense)}
+.nr-legend{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--sp-dense);font-size:var(--fs-s);color:var(--ink)}
+.nr-line .nr-legend{flex-direction:row;flex-wrap:wrap;gap:var(--sp-dense) var(--sp-3)}
+.nr-legend i{display:inline-block;width:12px;height:12px;border-radius:var(--r-s);margin-right:var(--sp-dense);vertical-align:-1px}
 .nr-legend i.dash{height:3px;border-radius:0;vertical-align:3px}
-.nr-legend b{font-weight:700;margin-left:2px}
-.nr-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.nr-step{display:inline-flex;gap:6px;flex:none;align-items:center}
-.nr-chk{display:flex;gap:10px;flex-wrap:wrap;align-items:center;min-height:34px}
-.nr-chk label{display:flex;gap:4px;align-items:center;font-weight:600}
+.nr-legend b{font-weight:700;margin-left:var(--sp-hair)}
+.nr-bar{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap}
+.nr-step{display:inline-flex;gap:var(--sp-dense);flex:none;align-items:center}
+.nr-chk{display:flex;gap:var(--sp-2);flex-wrap:wrap;align-items:center;min-height:34px}
+.nr-chk label{display:flex;gap:var(--sp-1);align-items:center;font-weight:600}
 .nr-cut{width:88px}

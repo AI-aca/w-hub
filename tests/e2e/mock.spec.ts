@@ -50,7 +50,7 @@ test("준비: 영역 켜기(시험에서만)·계정·영재학교·과학고 �
   }
 });
 
-test("관리: 시험 만들기 → 시험 설정(문항·배점·커트라인·시행일) 칸마다 자동 저장(저장 단추 없음)", async ({ page, request }) => {
+test("관리: 시험 만들기 → 모의고사 설정(문항·배점·커트라인·시행일) 칸마다 자동 저장(저장 단추 없음)", async ({ page, request }) => {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
@@ -65,7 +65,7 @@ test("관리: 시험 만들기 → 시험 설정(문항·배점·커트라인·�
   await expect(page.locator(".main")).not.toContainText("주말반");
   // 수학 4문항(대수 10·10, 기하 5·5), 과학 2문항(물리 10, 화학 10)
   const card = (t: string) => page.locator(".card", { has: page.locator("h3", { hasText: t }) });
-  await expect(page.getByRole("button", { name: "시험 설정 저장" })).toHaveCount(0); // 통째 저장 단추 없음(칸마다 자동 저장)
+  await expect(page.getByRole("button", { name: "설정 저장" })).toHaveCount(0); // 통째 저장 단추 없음(칸마다 자동 저장)
   const id = Number(page.url().split("/mock/")[1].split("/")[0]);
   const saved = page.locator(".hsave .savest");
   // + 1줄 = 문항 한 줄이 바로 서버에 생김(번호는 이어서)
@@ -95,7 +95,7 @@ test("관리: 시험 만들기 → 시험 설정(문항·배점·커트라인·�
   await expect(page.getByLabel("수학 3번 배점")).toHaveValue("5");
   await shot(page, "51_모의_시험설정");
 });
-test("시험 설정 '모의 종합에 반영' 체크 = 저장 값(in_mock_total): 끄면 바로 저장 → 서버 false·칩, 다시 켜면 true(검수 낮음)", async ({ page, request }) => {
+test("모의고사 설정 '모의 종합에 반영' 체크 = 저장 값(in_mock_total): 끄면 바로 저장 → 서버 false·칩, 다시 켜면 true(검수 낮음)", async ({ page, request }) => {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, "owner@test.kr", "원장");
@@ -379,7 +379,7 @@ test("종합성적·순위별 정리: 계산 파일 결과, 백분위 설명, �
   await shot(page, "54_모의_순위별정리");
 });
 
-test("문서 61: 모의고사는 성적 › 모의고사 한 곳에서만 입력 — 시험 설정에 실전특강 연결이 없고, 수업 평가 대시보드 학생 상세에서 읽기만", async ({ page, request }) => {
+test("문서 61: 모의고사는 성적 › 모의고사 한 곳에서만 입력 — 모의고사 설정에 실전특강 연결이 없고, 수업 평가 대시보드 학생 상세에서 읽기만", async ({ page, request }) => {
   const o = S.owner;
   await call(request, o, "classSetup", { kind: "course", name: "2028 영재학교반" });
   const c = (await call(request, o, "classMeta")).courses[0].id;
