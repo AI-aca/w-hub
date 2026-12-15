@@ -7,7 +7,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { download, jpegOf, pageImage, pdfOfJpegs, safeName } from "../../shared/core/pdf";
-import { href } from "../../shared/core/route";
+import { admHref } from "../../shared/core/route";
 import { ask, errMsg, every, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, centersOf, wsName } from "../../shell/app";
@@ -17,6 +17,7 @@ import { printAs } from "./print";
 import { type Job, label, sch, type Stage, TERM_UP } from "./state";
 import "./report.css";
 import CSS from "./report.css?inline";
+import { admCrumb } from "./crumb";
 
 export type Mode = "parent" | "teacher" | "admin";
 const MODE_KO: Record<Mode, string> = { parent: "학부모용", teacher: "교사용", admin: "관리자용" };
@@ -58,8 +59,8 @@ async function load(app: App, did: number, mode: Mode): Promise<void> {
 export function reportMain(app: App, sid: string, did0: string, mode0: string): TemplateResult {
   const did = Number(did0), mode: Mode = mode0 === "teacher" || mode0 === "admin" ? mode0 : "parent", key = `${did}/${mode}`;
   if (R.key !== key) { R.stop?.(); Object.assign(R, { key, data: null, err: "", busy: "", stop: null }); void load(app, did, mode); }
-  const back = href(app.ws, "admission", sid);
-  if (R.err) return html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: "진단지를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${R.err}
+  const back = admHref(app.ws, sid);
+  if (R.err) return html`${head({ crumb: admCrumb(app), title: "진단지를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${R.err}
     <div style="margin-top:12px"><a class="btn" href=${back}>학생 화면으로</a></div></div></div></div>`;
   const d = R.data;
   if (!d) return html`<div class="loading">불러오는 중…</div>`;
@@ -70,8 +71,8 @@ export function reportMain(app: App, sid: string, did0: string, mode0: string): 
   const isAdmin = can(app, "admission", "admin");
   const tab = (m: Mode) => m === "admin" && !isAdmin
     ? html`<a role="tab" aria-selected="false" @click=${() => toast("관리자용 진단지는 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.", "bad")}>${MODE_KO[m]}</a>`
-    : html`<a role="tab" aria-selected=${m === mode} class=${m === mode ? "on" : ""} href=${href(app.ws, "admission", sid, "report", String(a.id), m)}>${MODE_KO[m]}</a>`;
-  return html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: html`${name} 진단지`, chips: html`<span class="chip info">${MODE_KO[mode]}</span><span class="chip">반영 학기 ${TERM_UP[a.stage]}</span>` })}
+    : html`<a role="tab" aria-selected=${m === mode} class=${m === mode ? "on" : ""} href=${admHref(app.ws, sid, "report", String(a.id), m)}>${MODE_KO[m]}</a>`;
+  return html`${head({ crumb: admCrumb(app), title: html`${name} 진단지`, chips: html`<span class="chip info">${MODE_KO[mode]}</span><span class="chip">반영 학기 ${TERM_UP[a.stage]}</span>` })}
   <div class="content"><div class=${`dg${par ? "" : " lock"}`}>
     <div class="dg-bar noprint"><a href=${back}>← ${name} 학생</a><span class="sp"></span>
       ${a.has_file && a.record_file_id ? html`<button class="btn" @click=${() => openOriginal(a.record_file_id!)}>원본 생기부 PDF 열기</button>` : nothing}
@@ -127,7 +128,7 @@ function pages(app: App, r: Rep, w: { name: string; school: string; center: stri
 
   // ④ 30개 항목(교사용·관리자용만 — 학부모용은 서버가 항목 값을 보내지 않는다)
   // 합격자 근거 창에 사례가 없을 때 관리에게만 [합격 사례] 탭으로 가는 길(6-6)
-  const exHref = can(app, "admission", "admin") ? href(app.ws, "admission", "exemplars") : "";
+  const exHref = can(app, "admission", "admin") ? admHref(app.ws, "exemplars") : "";
   const cell = (i: Cell) => {
     const mx = i.no === 30 ? 0 : i.max ?? 0;
     const pct = adm ? (mx > 0 ? Math.max(0, i.current ?? 0) / mx * 100 : 0) : (i.pct ?? 0);

@@ -8,8 +8,9 @@
 //   naesin    input {school_year?|exam_id?}            → #/ws/naesin/input[?y=학년도] (시험 번호만 오면 성적 입력 첫 화면)
 //   naesin    papers {school_year?}                    → #/ws/naesin/qlist[?y=학년도] (기출 시험 목록)
 //   students  {year} · {id}                            → #/ws/students?y=연도 · #/ws/students/:id
-//   admission list · student {student_id}              → #/ws/admission · #/ws/admission/:student_id
-import { href, withQ } from "../../shared/core/route";
+//   admission list · student {student_id}              → #/ws/record?g=none · #/ws/record/:student_id (입시 › 생기부, shared/core/admroute.ts)
+//             list = 홈 '진단 전 입시 학생' 카드·할 일 → 생기부 목록을 '진단 전'으로 거른 채(두 작업공간 같은 주소 값, 뜻은 서버 카드와 같음 — A 파일만 있고 진단 없음 · B 진단 없음)
+import { admHref, href, withQ } from "../../shared/core/route";
 
 export interface Go { menu: string; screen?: string; params?: Record<string, string | number> }
 
@@ -34,7 +35,8 @@ export function goHref(ws: string, g: Go): string {
     case "students":
       return s(p.id) ? href(ws, "students", s(p.id)) : withQ(href(ws, "students"), { y: s(p.year) });
     case "admission":
-      return g.screen === "student" && s(p.student_id) ? href(ws, "admission", s(p.student_id)) : href(ws, "admission");
+      if (g.screen === "student" && s(p.student_id)) return admHref(ws, s(p.student_id));
+      return g.screen === "list" ? withQ(admHref(ws), { g: "none" }) : admHref(ws);
     default:
       return href(ws, "home");
   }

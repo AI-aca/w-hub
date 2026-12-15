@@ -3,7 +3,7 @@
 //   원본의 목록 [생성] 단추는 학생 한 명 › 예상질문 탭으로 옮겼다(덮어쓰기·요금 확인을 한 곳에서 — 52번 4-10).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { href } from "../../shared/core/route";
+import { admHref } from "../../shared/core/route";
 import { errMsg } from "../../shared/ui/ui";
 import type { Col } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
@@ -38,7 +38,7 @@ const countOf = (r: Row, k: IqKind) => keysOf(k).reduce((n, x) => n + (of(r)?.se
 
 function cell(app: App, r: Row, k: IqKind): TemplateResult {
   const x = of(r), run = keysOf(k).some((y) => x?.running?.includes(`iq_${y.key}`));
-  const go = href(app.ws, "admission", r.student_id, "interview", String(r.track_id));
+  const go = admHref(app.ws, r.student_id, "interview", String(r.track_id));
   // 작업공간 A 생기부 기반 · 두 학교 학생의 자소서 기반: 기준(영재학교용·과학고용)마다 한 줄 — 둘 다 있으면 두 줄(한 번에 한 묶음씩 연다)
   const split = app.ws !== "yonsei" && (k === "record" || twoSchools(app, r) || !!x?.sets?.ps_gifted);
   const sets = keysOf(k).filter((y) => !!x?.sets?.[y.key]);

@@ -44,7 +44,7 @@ async function clean(page: Page, where: string, wide = false) {
   }) : "";
   expect(f.map((x) => `${x.rule} ${x.sig} ${x.sample}`), `${where}: 화면 기준 위반 ${why}`).toEqual([]);
 }
-async function open(page: Page, email: string, path = "/#/weiz/admission/settings") {
+async function open(page: Page, email: string, path = "/#/weiz/record/settings") {
   await prepare(page);
   await page.goto("/");
   await loginAs(page, email, NAME[email] ?? email);
@@ -73,10 +73,10 @@ test("권한: 입력 계정은 설정 주소로 와도 공용 권한 안내(학�
   const d = page.getByTestId("denied");
   await expect(d).toHaveAttribute("data-kind", "perm");
   await expect(d).toContainText("‘설정’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다.");
-  await expect(d.getByRole("link", { name: "학생 목록으로 가기" })).toHaveAttribute("href", "#/weiz/admission");
+  await expect(d.getByRole("link", { name: "학생 목록으로 가기" })).toHaveAttribute("href", "#/weiz/record");
   await expect(page.getByRole("button", { name: "엑셀로 내보내기 (백업)" })).toHaveCount(0);
   await clean(page, "설정 권한 안내", true);
-  await page.goto("/#/weiz/admission/exemplars");
+  await page.goto("/#/weiz/record/exemplars");
   await expect(page.getByTestId("denied")).toContainText("‘합격 사례’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다.");
   await clean(page, "합격 사례 권한 안내", true);
 });

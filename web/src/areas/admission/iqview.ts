@@ -5,7 +5,7 @@
 //   오른쪽: 고른 질문의 면접 질문·출제 의도·꼬리 질문 + 학생 답(읽기만 — 학생은 링크 화면에서 씀, 6-11)
 //   주소: #/<작업공간>/admission/<학생 id>/interview/<등록 줄 번호>
 import { html, nothing, type TemplateResult } from "lit-html";
-import { href } from "../../shared/core/route";
+
 import { dt, ymd, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -20,6 +20,7 @@ import { annotSave, answerBox, notesCard } from "./iqannot";
 import "./iq.css";
 import { UNASSIGNED } from "./fowords";
 import { asgTeacherCard } from "./assignments";
+import { admCrumb } from "./crumb";
 
 export function iqMain(app: App, sid: string, tid: number): TemplateResult {
   const off = workOffPage(app, sid, tid);
@@ -33,7 +34,7 @@ export function iqMain(app: App, sid: string, tid: number): TemplateResult {
   const k = Q.kind, s = setOf(k), qs = s?.questions ?? [];
   const sel = qs.find((q) => q.title === Q.sel) ?? qs[0];
   return html`${head({
-    crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: label(d.student),
+    crumb: admCrumb(app), title: label(d.student),
     chips: html`<span class="chip info">입시 ${d.school_year}학년도</span>${d.student.school_name ? html`<span class="chip">${sch(d.student.school_name)}</span>` : nothing}
       ${d.target === UNASSIGNED ? html`<span class="chip bad">지원학교 미지정</span>` : html`<span class="chip">지원학교 ${d.target || "미정"}</span>`}
       ${workCtl(app, sid, "interview", tid)}`,
@@ -108,7 +109,7 @@ function resetBtn(app: App, k: IqKind): TemplateResult | typeof nothing {
 function callouts(app: App, k: IqKind): TemplateResult {
   const d = Q.data!, admin = can(app, "admission", "admin"), j = Q.jobs[jobKey(k, bOf(k))], miss = d.missing.filter((n) => n.includes(`${IQ_KO[k]} 기반`)), why = readyWhy(k);
   return html`
-    ${k === "ps" && d.target === UNASSIGNED ? html`<div class="callout al-in noprint" role="status">지원학교가 정해지지 않아 자소서 기반 예상질문을 만들 수 없습니다(생기부 기반은 만들 수 있습니다). 학생 현황 › 합격·링크 › [입시 정보]에서 지원학교를 먼저 정해 주세요.</div>` : nothing}
+    ${k === "ps" && d.target === UNASSIGNED ? html`<div class="callout al-in noprint" role="status">지원학교가 정해지지 않아 자소서 기반 예상질문을 만들 수 없습니다(생기부 기반은 만들 수 있습니다). 지원·합격 › 합격·링크 › [입시 정보]에서 지원학교를 먼저 정해 주세요.</div>` : nothing}
     ${!open() ? html`<div class="callout al-in noprint" role="status">입시 관리를 끝낸 학생이거나 보관한 학생입니다. 예상질문은 볼 수만 있습니다(다시 관리하면 만들거나 지울 수 있습니다).</div>` : nothing}
     ${j ? html`<div class="callout al-in noprint" role="status"><b>${j.msg}</b> 1~2분쯤 걸립니다. 다른 화면에 가도 서버에서 계속 만듭니다.</div>` : nothing}
     ${admin && open() && why ? html`<div class="callout al-in noprint" role="status">${why}</div>` : nothing}

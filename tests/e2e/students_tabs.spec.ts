@@ -109,7 +109,7 @@ test("원장: 5탭 모두 · 성적(모의고사·내신) · 실전특강 · 입
   await tabs(page).filter({ hasText: "입시" }).click();
   await expect(page.getByTestId("stu-adm-track")).toContainText(`입시 ${Y + 2}학년도`);
   await expect(page.getByTestId("stu-adm-track")).toContainText("관리 중");
-  await expect(page.getByRole("link", { name: "입시 화면에서 보기" })).toHaveAttribute("href", `#/${WS}/admission/${I.탭가}`);
+  await expect(page.getByRole("link", { name: "입시 화면에서 보기" })).toHaveAttribute("href", `#/${WS}/record/${I.탭가}`);
   await shot(page, "5a_04_입시_1440");
   // 바뀐 내역: 실전특강 줄은 구분 칩 + 과정 이름 + 반 A1반 → A2반, 기본 정보 줄과 갈림
   await tabs(page).filter({ hasText: "바뀐 내역" }).click();

@@ -5,7 +5,7 @@
 //   주소: #/<작업공간>/admission/<학생 id>/essay/<등록 줄 번호>  (뷰어 = 뒤에 /view)
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { href } from "../../shared/core/route";
+import { admHref } from "../../shared/core/route";
 import { ask, dt, errMsg, openDialog, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -23,6 +23,7 @@ import { live } from "lit-html/directives/live.js";
 import { layoutAnnots, pickQuote, segsOf } from "./annot_layout";
 import { annotField, annotSync } from "./annot_field";
 import { UNASSIGNED } from "./fowords";
+import { admCrumb, admList } from "./crumb";
 
 export const STATUS_CLS: Record<string, string> = { 작성전: "chip", 작성중: "chip info", 최종제출: "chip ok" };
 
@@ -32,10 +33,10 @@ export const STATUS_CLS: Record<string, string> = { 작성전: "chip", 작성중
 export function essayTabs(app: App, sid: string, tid: number) {
   openStudent(app, sid);
   const manage = isManage(regOf(sid, tid));
-  return [{ key: "record", label: app.ws === "yonsei" ? "생기부 채점" : "생기부 진단", href: href(app.ws, "admission", sid) },
-    ...(app.ws === "yonsei" ? [] : [{ key: "basis", label: "채점 근거", href: href(app.ws, "admission", sid, "basis") }]),
-    ...(manage ? [{ key: "essay", label: "자소서", href: href(app.ws, "admission", sid, "essay", String(tid)) },
-      { key: "interview", label: "면접", href: href(app.ws, "admission", sid, "interview", String(tid)) }] : [])];
+  return [{ key: "record", label: app.ws === "yonsei" ? "생기부 채점" : "생기부 진단", href: admHref(app.ws, sid) },
+    ...(app.ws === "yonsei" ? [] : [{ key: "basis", label: "채점 근거", href: admHref(app.ws, sid, "basis") }]),
+    ...(manage ? [{ key: "essay", label: "자소서", href: admHref(app.ws, sid, "essay", String(tid)) },
+      { key: "interview", label: "면접", href: admHref(app.ws, sid, "interview", String(tid)) }] : [])];
 }
 
 export function essayMain(app: App, sid: string, tid: number): TemplateResult {
@@ -48,13 +49,13 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
   }
   const d = E.data;
   if (E.err && E.tid === tid) return failView(app, "자소서를 열 수 없습니다", E.err, () => retry(app, tid));
-  if (d && d.track_id === tid && d.student.id !== sid) return html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: "자소서를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">주소의 학생과 입시 등록이 서로 맞지 않습니다. 학생 목록에서 다시 열어 주세요.
-    <div style="margin-top:12px"><a class="btn" href=${href(app.ws, "admission")}>학생 목록으로</a></div></div></div></div>`;
+  if (d && d.track_id === tid && d.student.id !== sid) return html`${head({ crumb: admCrumb(app), title: "자소서를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">주소의 학생과 입시 등록이 서로 맞지 않습니다. 학생 목록에서 다시 열어 주세요.
+    <div style="margin-top:12px"><a class="btn" href=${admList(app)}>목록으로</a></div></div></div></div>`;
   if (!d || d.track_id !== tid) return loadingView(app, sid, "자소서", tid);
   const ed = can(app, "admission", "editor"), admin = can(app, "admission", "admin"), p = d.profile, open = d.track_status === "active" && d.student_status === "active";
   const it = cur(), st = statusOf(curSchool(), p.essay_status); // 최종 제출·반려는 학교마다(지금 보는 학교)
   return html`${head({
-    crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: label(d.student),
+    crumb: admCrumb(app), title: label(d.student),
     chips: html`<span class="chip info">입시 ${d.school_year}학년도</span>${d.student.school_name ? html`<span class="chip">${sch(d.student.school_name)}</span>` : nothing}
       ${d.target === UNASSIGNED ? html`<span class="chip bad">지원학교 미지정</span>` : schools().length > 1 ? nothing : schoolChips(schools())}
       ${statusChips(schools(), p.essay_status, STATUS_CLS)}${p.essay_teacher_lock ? html`<span class="chip warn">🔒 선생님 잠금</span>` : nothing}
@@ -63,7 +64,7 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
     // 저장 표시(공용): 저장한 뒤 다시 고치면 '저장됨'을 지운다(아래 안내 띠가 '저장하지 않은 고친 글'을 알림)
     save: ed ? saveState(E.st === "saved" && dirty() ? "" : E.st, { detail: E.stMsg, retry: E.st === "failed" ? () => void save(app) : undefined }) : nothing,
     primary: ed ? html`<button class="btn pri" ?disabled=${!!E.busy || !open || !dirty()} @click=${() => save(app)}>${E.busy === "save" ? "저장 중…" : "저장하기"}</button>` : undefined,
-    actions: html`<a class="btn" href=${href(app.ws, "admission", sid, "essay", String(tid), "view")}>뷰어·PDF</a>
+    actions: html`<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid), "view")}>뷰어·PDF</a>
       ${ed ? html`<button class="btn" ?disabled=${!!E.busy || !open} @click=${() => lockToggle(app)}>${p.essay_teacher_lock ? "잠금 풀기" : "선생님 잠금"}</button>` : nothing}
       ${admin && st === "최종제출" ? html`<button class="btn" title="학생이 다시 고칠 수 있게" ?disabled=${!!E.busy} @click=${() => unlockFinal(app)}>${schools().length > 1 ? `${curSchool()?.name ?? ""} ` : ""}최종 제출 반려</button>` : nothing}`,
   })}<div class="content">
@@ -71,8 +72,8 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
     ${schoolTabs(schools(), curSchool()?.name ?? "", (n) => { pickSchool(n); app.redraw(); })}
     ${it ? html`<div class="ps-grid">${editPane(app, it, ed && open)}${sidePane(app, it, ed && open, admin)}</div>`
       : html`<div class="card"><div class="empty">${curSchool() ? `${curSchool()!.name}의 자소서 문항이 아직 없습니다. 원장님이 입시 › 설정 › 학교별 자소서 문항에서 넣으면 쓸 수 있습니다.`
-        : app.ws === "yonsei" ? "지원학교가 아직 정해지지 않았습니다. 학생 현황 › 합격·링크 표에서 지원학교를 먼저 고르세요."
-          : "지원학교가 아직 정해지지 않았습니다. 학생 현황 › 합격·링크 › [입시 정보]에서 과학고 또는 영재학교 지원학교를 먼저 정하세요."}</div></div>`}
+        : app.ws === "yonsei" ? "지원학교가 아직 정해지지 않았습니다. 지원·합격 › 합격·링크 표에서 지원학교를 먼저 고르세요."
+          : "지원학교가 아직 정해지지 않았습니다. 지원·합격 › 합격·링크 › [입시 정보]에서 과학고 또는 영재학교 지원학교를 먼저 정하세요."}</div></div>`}
   </div>`;
 }
 
@@ -83,7 +84,7 @@ function callouts(app: App, open: boolean): TemplateResult {
     ${p.essay_teacher_lock ? html`<div class="callout al-in" role="status"><b>선생님 잠금 중</b> — 학생은 읽기만 할 수 있고 저장·최종 제출을 할 수 없습니다. 선생님은 고칠 수 있습니다.
       ${p.essay_locked_at ? html`<span class="note">(${dt(ymdhm(p.essay_locked_at))})</span>` : nothing}${p.essay_lock_note ? html`<div class="note" style="white-space:pre-wrap;margin-top:4px">메모: ${p.essay_lock_note}</div>` : nothing}</div>` : nothing}
     ${statusOf(cs, p.essay_status) === "최종제출" ? html`<div class="callout al-in" role="status">${two ? `학생이 ${cs?.name} 자소서를 최종 제출했습니다. 학생은 이 학교 자소서를 더 고칠 수 없습니다` : "학생이 최종 제출했습니다. 학생은 더 고칠 수 없습니다"}${can(app, "admission", "admin") ? "(고치게 하려면 [최종 제출 반려])" : ""}.${two ? " 다른 학교 자소서는 학생이 계속 쓸 수 있습니다." : ""} 선생님은 고칠 수 있습니다.</div>` : nothing}
-    ${d.target === UNASSIGNED ? html`<div class="callout al-in" role="status"><b>지원학교 미정</b> — '지원학교 미정' 기본 문항으로 쓰고 저장할 수 있습니다. 지원학교를 정하기 전에는 최종 제출·AI 도움받기·AI 체크리스트·자소서 기반 예상질문을 할 수 없습니다(학생 현황 › 합격·링크 › [입시 정보]에서 정함).</div>` : nothing}
+    ${d.target === UNASSIGNED ? html`<div class="callout al-in" role="status"><b>지원학교 미정</b> — '지원학교 미정' 기본 문항으로 쓰고 저장할 수 있습니다. 지원학교를 정하기 전에는 최종 제출·AI 도움받기·AI 체크리스트·자소서 기반 예상질문을 할 수 없습니다(지원·합격 › 합격·링크 › [입시 정보]에서 정함).</div>` : nothing}
     ${dirty() ? html`<div class="callout al-in" role="status">저장하지 않은 고친 글이 있습니다. [저장하기]를 눌러야 학생에게 보입니다.</div>` : nothing}`;
 }
 
@@ -187,8 +188,8 @@ async function unlockFinal(app: App): Promise<void> {
 /** 다른 학생 자소서에 저장하지 않은 글이 있을 때(편집·뷰어 같이 씀 — 뷰어도 끝없는 '불러오는 중' 대신 이 안내) */
 export function otherDirty(app: App, tid: number): TemplateResult {
   const d = E.data!;
-  return html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: "저장하지 않은 글이 있습니다" })}<div class="content"><div class="card"><div class="cb">
+  return html`${head({ crumb: admCrumb(app), title: "저장하지 않은 글이 있습니다" })}<div class="content"><div class="card"><div class="cb">
     <p style="margin-top:0">${label(d.student)} 학생 자소서에 저장하지 않은 고친 글이 있습니다. 먼저 돌아가 저장하거나, 버리고 이 학생을 여세요.</p>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn pri" href=${href(app.ws, "admission", d.student.id, "essay", String(d.track_id))}>${label(d.student)} 학생으로 돌아가기</a>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="btn pri" href=${admHref(app.ws, d.student.id, "essay", String(d.track_id))}>${label(d.student)} 학생으로 돌아가기</a>
       <button class="btn" @click=${() => { E.texts = {}; E.fbs = {}; void load(app, tid); }}>고친 글 버리고 열기</button></div></div></div></div>`;
 }

@@ -5,7 +5,7 @@
 //   품질 1차: 원본의 진단 삭제·원본 PDF 삭제·목록에서 삭제 = 지우지 않는 [숨기기](관리만) + '숨긴 생기부·진단' 카드의 [다시 보이기](서버 hide.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { href } from "../../shared/core/route";
+import { admHref, href } from "../../shared/core/route";
 import { ask, dtcell, errMsg, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
@@ -18,6 +18,7 @@ import { essayTabs } from "./essayedit";
 import { foStudentMain } from "./foreign_basis";
 import { failView, loadingView } from "./loading";
 import { jobBusy, openOriginal, showText } from "./recview";
+import { admCrumb } from "./crumb";
 
 /** 학생 한 명 화면을 연다 — state.ts 한 곳(자소서·면접 탭도 탭 줄·입시 관리 표시 때문에 같이 씀). 여기서 다시 내보냄 */
 export { openStudent };
@@ -28,8 +29,8 @@ export function studentTabs(app: App, id: string) {
   const reg = regs.find((r) => r.status === "active") ?? regs[0];
   if (reg) return essayTabs(app, id, reg.id);
   // 작업공간 B(외고·국제고)는 [생기부 채점] 하나(옛 과학고 채점 근거 탭 없음)
-  return app.ws === "yonsei" ? [{ key: "record", label: "생기부 채점", href: href(app.ws, "admission", id) }]
-    : [{ key: "record", label: "생기부 진단", href: href(app.ws, "admission", id) }, { key: "basis", label: "채점 근거", href: href(app.ws, "admission", id, "basis") }];
+  return app.ws === "yonsei" ? [{ key: "record", label: "생기부 채점", href: admHref(app.ws, id) }]
+    : [{ key: "record", label: "생기부 진단", href: admHref(app.ws, id) }, { key: "basis", label: "채점 근거", href: admHref(app.ws, id, "basis") }];
 }
 
 export function studentMain(app: App, id: string): TemplateResult {
@@ -44,7 +45,7 @@ export function studentMain(app: App, id: string): TemplateResult {
   const last = d.diagnoses[0];
   const tabs = studentTabs(app, id);
   return html`${head({
-    crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: label(s),
+    crumb: admCrumb(app), title: label(s),
     chips: html`${s.school_name ? html`<span class="chip">${sch(s.school_name)}</span>` : nothing}${cn ? html`<span class="chip">${cn}</span>` : nothing}
       ${d.regs.map((r) => html`<span class=${r.status === "active" ? "chip info" : "chip"}>입시 ${r.school_year}학년도${r.status === "done" ? " · 끝냄" : ""}</span>`)}
       ${workCtl(app, id, "record")}`,
@@ -103,10 +104,10 @@ function filesCard(app: App, files: FileRow[]): TemplateResult {
 /** 진단지 3종 열기 단추(원본 진단 이력의 학부모용·교사용·관리자용) + [채점 근거](30개 항목 카드 — 새 진단·옮겨 온 결과도, 항목 116 고칠 것 2).
  *  옛 과학고 채점 결과는 진단지 대신 [채점 근거]만(6-10, 52번 P-3) */
 export function reportLinks(app: App, sid: string, a: { id: number; engine: string }): TemplateResult {
-  const basis = html`<a class="btn sm" href=${href(app.ws, "admission", sid, "basis", String(a.id))} @click=${(e: Event) => e.stopPropagation()}>채점 근거</a>`;
+  const basis = html`<a class="btn sm" href=${admHref(app.ws, sid, "basis", String(a.id))} @click=${(e: Event) => e.stopPropagation()}>채점 근거</a>`;
   if (a.engine === "sci") return basis;
   if (a.engine !== "record") return html`<span class="note">-</span>`;
-  const go = (m: string, t: string) => html`<a class="btn sm" href=${href(app.ws, "admission", sid, "report", String(a.id), m)} @click=${(e: Event) => e.stopPropagation()}>${t}</a>`;
+  const go = (m: string, t: string) => html`<a class="btn sm" href=${admHref(app.ws, sid, "report", String(a.id), m)} @click=${(e: Event) => e.stopPropagation()}>${t}</a>`;
   return html`<span style="display:inline-flex;gap:4px;flex-wrap:wrap">${go("parent", "학부모용")}${go("teacher", "교사용")}${can(app, "admission", "admin") ? go("admin", "관리자용") : nothing}${basis}</span>`;
 }
 

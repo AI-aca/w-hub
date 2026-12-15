@@ -210,11 +210,11 @@ const SCREENS: Screen[] = [
   ...["input", "report", "stats", "list", "settings"].map((k, i) => ({ key: `5${i}_분석_${k}`, path: () => `/#/weiz/naesin/q${k}`, area: "analysis" as const })),
   ...["users", "org", "logs"].map((k, i) => ({ key: `6${i}_관리_${k}`, path: () => `/#/weiz/admin/${k}` })),
   // 입시(영재학교·과학고, 운영에서는 숨김 — 이 시험 DB 에서만 켬): 왼쪽 화면 목록 6개(6-2 ⑤)
-  ...["", "bulk", "exemplars", "materials", "settings", "guide"].map((k, i) => ({ key: `8${i}_입시_${k || "list"}`, path: () => `/#/weiz/admission${k ? "/" + k : ""}` })),
+  ...["", "bulk", "exemplars", "materials", "settings", "guide"].map((k, i) => ({ key: `8${i}_입시_${k || "list"}`, path: () => `/#/weiz/${k === "materials" ? "apply" : "record"}${k ? "/" + k : ""}` })),
   // 입시 한 학생(6-C): 상세 · 자소서 편집창 · 예상질문 · 학생 링크 화면(로그인 없이 여는 화면 — 로그인한 채로 열어도 같은 화면)
-  { key: "86_입시_상세", path: () => `/#/weiz/admission/${S.adm}` },
-  { key: "87_입시_자소서", path: () => `/#/weiz/admission/${S.adm}/essay/${S.admT}` },
-  { key: "88_입시_예상질문", path: () => `/#/weiz/admission/${S.adm}/interview/${S.admT}` },
+  { key: "86_입시_상세", path: () => `/#/weiz/record/${S.adm}` },
+  { key: "87_입시_자소서", path: () => `/#/weiz/essay/${S.adm}/${S.admT}` },
+  { key: "88_입시_예상질문", path: () => `/#/weiz/interview/${S.adm}/${S.admT}` },
   { key: "89_입시_학생링크", path: () => `/?student=${encodeURIComponent(S.admLink)}` },
   { key: "70_작업공간 B_홈", path: () => "/#/yonsei/home" },
   { key: "71_작업공간 B_학생", path: () => "/#/yonsei/students" },
@@ -308,7 +308,7 @@ async function layoutChecks(page: Page): Promise<void> {
     await expect.poll(lines, { message: `${w}px 학생: 조건 줄 줄 수` }).toBeLessThanOrEqual(max);
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  for (const [n, p] of [...targets, ["학생", "/#/weiz/students"], ["입시", "/#/weiz/admission"]] as const) {
+  for (const [n, p] of [...targets, ["학생", "/#/weiz/students"], ["입시", "/#/weiz/record"]] as const) {
     await page.goto(p); await settle(page);
     // 위쪽 띠: 메뉴 하나하나가 화면 안(가로로 굴려 닿는 것은 됨 — 잘린 채 못 누르는 것만 안 됨)
     const top = await page.evaluate(() => [...document.querySelectorAll(".top a, .top button")].filter((e) => {
