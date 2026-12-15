@@ -27,9 +27,11 @@ const DEEP = process.env.CLICK_AUDIT_DEEP ?? "normal";
 const SERVER_SET = process.env.CLICK_AUDIT_SERVER ?? "many";
 const ONLY_ROLES = (process.env.CLICK_AUDIT_ROLES ?? "").split(",").filter(Boolean);
 const ONLY_MENUS = (process.env.CLICK_AUDIT_MENUS ?? "").split(",").filter(Boolean);
+// 빠른 두 번(늦은 응답 덮음) 시험만 다시 볼 때: CLICK_AUDIT_ONLY_RACE=1 (늦춤·실패·새로 고침·저장 두 번은 건너뜀)
+const ONLY_RACE = !!process.env.CLICK_AUDIT_ONLY_RACE;
 const MAX_MENUS = Number(process.env.CLICK_AUDIT_MAX_MENUS ?? 99);
 const NO_RESPONSE_MS = 200;
-const DENY = /등록|저장|추가|삭제|지우|빼기|없애|보관|끝냄|끝내|되돌|되살|로그아웃|내보내|내려받|PDF|ZIP|인쇄|이미지|올리|가져오|AI|생성|만들기|보내|복사|연결 끊|잠금|풀기|링크 새로|초기화|전체 선택|붙여넣/;
+const DENY = /수강 중|그만둠|등록|저장|추가|삭제|지우|빼기|없애|보관|끝냄|끝내|되돌|되살|로그아웃|내보내|내려받|PDF|ZIP|인쇄|이미지|올리|가져오|AI|생성|만들기|보내|복사|연결 끊|잠금|풀기|링크 새로|초기화|전체 선택|붙여넣/;
 const SAVE = /^(저장|추가|등록|반영|확인|저장하기)$/;
 
 const RUN = Date.now().toString(36);
@@ -53,7 +55,7 @@ const RECORDER = () => {
     const retry = [...document.querySelectorAll("button,a")].some((b) => vis(b) && /다시 (시도|불러|읽)|새로 고침/.test(b.textContent ?? ""));
     const noneMsg = /자료가 없습니다|없습니다\.|아직 없|0명/.test(t);
     const h1 = (document.querySelector("main h1")?.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
-    return { hash: location.hash, h1, loading, error, retry, blank: t.length < 15, noneMsg, sig: hash(t), errText: alerts.map((a) => (a.textContent ?? "").trim()).join(" / ").slice(0, 120) };
+    return { hash: location.hash, h1, txt: t.slice(0, 3000), loading, error, retry, blank: t.length < 15, noneMsg, sig: hash(t), errText: alerts.map((a) => (a.textContent ?? "").trim()).join(" / ").slice(0, 120) };
   };
   w.__ca = { armed: false, t0: 0, first: null, firstKind: "", content: null, samples: [], timer: 0, state };
   const mark = (kind: string, inMain: boolean) => {
@@ -186,7 +188,7 @@ async function measure(c: Ctx, spec: Spec, kind: string, mode: Mode = {}): Promi
   const label = hide(((await el.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim()).slice(0, 40) || (await el.getAttribute("aria-label")) || "";
   const fromHash = await page.evaluate(() => location.hash);
   // 이미 켜진 줄(지금 화면)을 다시 누른 것: 바뀌지 않는 것이 맞다(무반응으로 세지 않음)
-  const wasOn = await el.evaluate((e) => e.getAttribute("aria-current") === "page" || e.getAttribute("aria-selected") === "true" || e.classList.contains("on")).catch(() => false);
+  const wasOn = await el.evaluate((e) => e.getAttribute("aria-current") === "page" || e.getAttribute("aria-selected") === "true" || e.classList.contains("on") || e.classList.contains("pick")).catch(() => false);
   await el.scrollIntoViewIfNeeded().catch(() => {});
   const box = await el.boundingBox();
   if (!box) return null;
@@ -262,7 +264,7 @@ async function visit(c: Ctx, trigs: Trig[], explored: Set<string>, depth: number
   if (explored.has(key)) return;
   explored.add(key);
   // 새로 고침: 같은 화면이 뜨는가(주소·제목·왼쪽 켜진 줄)
-  if (c.deep) {
+  if (c.deep && !ONLY_RACE) {
     progress(`${c.ds}/${c.ws}/${c.role} ${key} 새로 고침`);
     const s0 = await page.evaluate(() => ({ h: location.hash, t: document.querySelector("main h1")?.textContent?.trim() ?? "", on: document.querySelector("aside .on")?.getAttribute("href") ?? "" }));
     await page.reload({ waitUntil: "domcontentloaded" }).catch((e) => R.notes.push(`${c.ds}/${c.ws}/${c.role}: ${key} 새로 고침 실패 ${String(e).slice(0, 80)}`));
@@ -302,7 +304,7 @@ async function visit(c: Ctx, trigs: Trig[], explored: Set<string>, depth: number
     }
     const btns = await page.locator("main tbody tr").first().locator("a.btn, button").evaluateAll((els, deny) => els.map((e) => {
       const t = (e.textContent ?? "").trim();
-      return (e as HTMLElement).offsetParent !== null && !(e as HTMLButtonElement).disabled && t.length > 0 && !new RegExp(deny).test(t + (e.getAttribute("aria-label") ?? ""));
+      return (e as HTMLElement).offsetParent !== null && !(e as HTMLButtonElement).disabled && t.length > 0 && !new RegExp(deny).test(t + (e.getAttribute("aria-label") ?? "") + (e.getAttribute("title") ?? ""));
     }), DENY.source).catch(() => [] as boolean[]);
     for (let i = 0; i < Math.min(btns.length, 6); i++) {
       if (!btns[i]) continue;
@@ -313,7 +315,7 @@ async function visit(c: Ctx, trigs: Trig[], explored: Set<string>, depth: number
       await goHash(c, h);
     }
   }
-  if (c.deep) await saveProbe(c, key);
+  if (c.deep && !ONLY_RACE) await saveProbe(c, key);
 }
 
 /** 한 건을 연 화면의 왼쪽 옆 건 명단: 켜진 줄 다음 줄을 누른다(+ 깊이 재기에서는 '빠른 두 번') */
@@ -346,48 +348,63 @@ async function race(c: Ctx, from: string, a: string, b: string, key: string) {
   await settle(page, tr, 8000);
   const got = await page.evaluate(() => (window as unknown as { __ca: J }).__ca.state());
   setCtl(page, {});
-  R.race.push({ ds: c.ds, ws: c.ws, role: c.role, key, what: "옆 건 명단", ok: got.hash === want.hash && got.sig === want.sig, urlOk: got.hash === want.hash, loading: got.loading, error: got.error });
+  R.race.push({ ds: c.ds, ws: c.ws, role: c.role, key, what: "옆 건 명단", ok: got.hash === want.hash && got.sig === want.sig, urlOk: got.hash === want.hash, want: want.hash.split("?")[1] ?? "", got: got.hash.split("?")[1] ?? "", wantH1: hide(want.h1), gotH1: hide(got.h1), diff: textDiff(want.txt, got.txt), loading: got.loading, error: got.error });
 }
 
+/** 두 글의 처음 다른 곳 앞뒤(늦은 응답 시험에서 무엇이 달랐는지 사람이 보게) */
+const textDiff = (a: string, b: string): string => {
+  if (a === b) return "";
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  return hide(`기대 …${a.slice(Math.max(0, i - 20), i + 60)}… / 실제 …${b.slice(Math.max(0, i - 20), i + 60)}…`);
+};
+const CONDS = new Set<string>();
 /** 조건 줄 고르기(목록 칸·묶음 단추)를 빠르게 두 번 */
 async function condRace(c: Ctx, key: string) {
   const { page, tr } = c;
   const home = await page.evaluate(() => location.hash);
+  // 조건 줄은 한 메뉴의 화면들이 같이 쓴다: 같은 메뉴·같은 칸 묶음은 한 번만(시간 한도 90초)
+  const labels = await page.locator(".cond select, .cond .seg").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? "").join("|"));
+  const sigKey = `${c.ds}|${c.ws}|${c.role}|${key.split("/").slice(0, 2).join("/")}|${labels}`;
+  if (!labels || CONDS.has(sigKey)) return;
+  CONDS.add(sigKey);
+  const deadline = Date.now() + 90_000;
   progress(`${c.ds}/${c.ws}/${c.role} ${key} 빠른 두 번(조건 줄)`);
   const sels = await page.locator(".cond select").evaluateAll((els) => els.map((e) => [...(e as HTMLSelectElement).options].filter((o) => !o.disabled).map((o) => o.value)));
-  for (let si = 0; si < Math.min(sels.length, 4); si++) {
+  for (let si = 0; si < Math.min(sels.length, 4) && Date.now() < deadline; si++) {
     const opts = sels[si];
     if (opts.length < 3) continue;
     const sel = page.locator(".cond select").nth(si);
     const cur = await sel.inputValue().catch(() => "");
     const [va, vb] = opts.filter((v) => v !== cur).slice(0, 2);
     if (va === undefined || vb === undefined) continue;
-    await sel.selectOption(vb).catch(() => {}); await settle(page, tr);
+    await sel.selectOption(vb, { timeout: 3000 }).catch(() => {}); await settle(page, tr, 6000);
     const want = await page.evaluate(() => (window as unknown as { __ca: J }).__ca.state());
-    await goHash(c, home); await page.locator(".cond select").nth(si).selectOption(cur).catch(() => {}); await settle(page, tr);
+    await goHash(c, home); await page.locator(".cond select").nth(si).selectOption(cur, { timeout: 3000 }).catch(() => {}); await settle(page, tr, 6000);
     const ctl = ctlOf.get(page)!;
     setCtl(page, { raceUntil: Number.MAX_SAFE_INTEGER, raceDelay: 3000 });
-    await page.locator(".cond select").nth(si).selectOption(va).catch(() => {});
+    await page.locator(".cond select").nth(si).selectOption(va, { timeout: 3000 }).catch(() => {});
     await page.waitForTimeout(300);
     ctl.raceUntil = Date.now();
-    await page.locator(".cond select").nth(si).selectOption(vb).catch(() => {});
+    // 앞 값을 고른 뒤 나중 값이 목록에서 없어졌으면(학교급에 따라 학교 목록이 바뀌는 등) 시험이 성립하지 않는다 — 판단 못 함으로 적음
+    const picked2 = await page.locator(".cond select").nth(si).selectOption(vb, { timeout: 3000 }).then(() => true).catch(() => false);
     await page.waitForTimeout(3500); await settle(page, tr, 8000);
     const got = await page.evaluate(() => (window as unknown as { __ca: J }).__ca.state());
     setCtl(page, {});
     const label = hide((await page.locator(".cond select").nth(si).getAttribute("aria-label").catch(() => "")) ?? "");
-    R.race.push({ ds: c.ds, ws: c.ws, role: c.role, key, what: `조건 줄 목록 칸 ${label || si + 1}`, ok: got.hash === want.hash && got.sig === want.sig, urlOk: got.hash === want.hash, loading: got.loading, error: got.error });
-    await goHash(c, home); await page.locator(".cond select").nth(si).selectOption(cur).catch(() => {}); await settle(page, tr);
+    R.race.push({ ds: c.ds, ws: c.ws, role: c.role, key, what: `조건 줄 목록 칸 ${label || si + 1}`, skip: picked2 ? "" : "앞 값을 고른 뒤 나중 값이 목록에 없음", ok: got.hash === want.hash && got.sig === want.sig, urlOk: got.hash === want.hash, want: want.hash.split("?")[1] ?? "", got: got.hash.split("?")[1] ?? "", wantH1: hide(want.h1), gotH1: hide(got.h1), diff: textDiff(want.txt, got.txt), loading: got.loading, error: got.error });
+    await goHash(c, home); await page.locator(".cond select").nth(si).selectOption(cur, { timeout: 3000 }).catch(() => {}); await settle(page, tr, 6000);
   }
   // 묶음 단추(학기·반 등): 켜지지 않은 단추 둘
   const groups = await page.locator(".cond .seg").evaluateAll((els) => els.map((g) => [...g.querySelectorAll("button")].map((b) => b.classList.contains("on") || b.getAttribute("aria-selected") === "true")));
-  for (let gi = 0; gi < Math.min(groups.length, 3); gi++) {
+  for (let gi = 0; gi < Math.min(groups.length, 3) && Date.now() < deadline; gi++) {
     const off = groups[gi].map((on, i) => on ? -1 : i).filter((i) => i >= 0);
     const onIdx = groups[gi].findIndex((x) => x);
     if (off.length < 2 || onIdx < 0) continue;
     const btn = (i: number) => page.locator(".cond .seg").nth(gi).locator("button").nth(i);
-    await btn(off[1]).click().catch(() => {}); await settle(page, tr);
+    await btn(off[1]).click({ timeout: 3000 }).catch(() => {}); await settle(page, tr, 6000);
     const want = await page.evaluate(() => (window as unknown as { __ca: J }).__ca.state());
-    await btn(onIdx).click().catch(() => {}); await settle(page, tr);
+    await btn(onIdx).click({ timeout: 3000 }).catch(() => {}); await settle(page, tr, 6000);
     const ctl = ctlOf.get(page)!;
     setCtl(page, { raceUntil: Number.MAX_SAFE_INTEGER, raceDelay: 3000 });
     await btn(off[0]).click({ timeout: 3000 }).catch(() => {});
@@ -397,8 +414,8 @@ async function condRace(c: Ctx, key: string) {
     await page.waitForTimeout(3500); await settle(page, tr, 8000);
     const got = await page.evaluate(() => (window as unknown as { __ca: J }).__ca.state());
     setCtl(page, {});
-    R.race.push({ ds: c.ds, ws: c.ws, role: c.role, key, what: `조건 줄 묶음 단추 ${gi + 1}`, ok: got.hash === want.hash && got.sig === want.sig, urlOk: got.hash === want.hash, loading: got.loading, error: got.error });
-    await btn(onIdx).click().catch(() => {}); await settle(page, tr);
+    R.race.push({ ds: c.ds, ws: c.ws, role: c.role, key, what: `조건 줄 묶음 단추 ${gi + 1}`, ok: got.hash === want.hash && got.sig === want.sig, urlOk: got.hash === want.hash, want: want.hash.split("?")[1] ?? "", got: got.hash.split("?")[1] ?? "", wantH1: hide(want.h1), gotH1: hide(got.h1), diff: textDiff(want.txt, got.txt), loading: got.loading, error: got.error });
+    await btn(onIdx).click({ timeout: 3000 }).catch(() => {}); await settle(page, tr, 6000);
     await goHash(c, home);
   }
 }
@@ -489,18 +506,22 @@ async function crawl(browser: Browser, ds: string, me: J, ws: string, role: { ke
     save();
   }
   // 깊이 재기: 서버를 부르는 누르기마다 늦춤 3초(두 번 누르기)·8초(사진) · 실패 3가지
-  if (deep) {
+  if (deep && !ONLY_RACE) {
     const done = new Set<string>();
     for (const t of trigs) {
-      if (t.reqs === 0) continue;
       const id = `${t.kind}|${keyOf(t.from)}|${JSON.stringify(t.spec)}`;
       if (done.has(id)) continue;
       done.add(id);
       const shot = `slow_${createHash("sha1").update(`${ws}|${id}`).digest("hex").slice(0, 10)}`;
       for (const mode of [{ delay: 3000, dbl: true }, { delay: 8000, shot }, { fail: "500" }, { fail: "timedout" }, { fail: "reset" }] as Mode[]) {
+        // 처음 여는 것처럼: 앞 화면 주소에서 새로 고친 뒤(화면이 기억해 둔 자료를 비움) 누른다 — 그래야 늦춤·실패가 그 화면의 첫 불러오기에 걸린다
         await goHash(c, t.from);
+        await page.reload({ waitUntil: "domcontentloaded" }).catch(() => {});
+        await settle(page, tr, 20_000);
         const r = await measure(c, t.spec, t.kind, mode);
         if (r && mode.shot) r.shot = shot;
+        // 새로 연 뒤에도 서버를 부르지 않는 누르기(화면 안에서만 바뀜)는 늦춤·실패를 볼 것이 없다
+        if (!r || (mode.delay === 3000 && r.reqs.length === 0)) break;
         await goHash(c, t.from);
       }
       save();

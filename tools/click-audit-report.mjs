@@ -17,9 +17,12 @@ const CAUSES = causePath ? JSON.parse(readFileSync(causePath, "utf8")) : [];
 const menuSrc = readFileSync(new URL("../web/src/shared/core/menu.ts", import.meta.url), "utf8");
 const MENU = Object.fromEntries([...menuSrc.matchAll(/key: "(\w+)", name: "([^"]+)"/g)].map((m) => [m[1], m[2]]));
 const NO_RESPONSE_MS = 200, SLOW_MS = 1000;
+// 쓰는 동작(이름으로 가름 — click_audit.spec.ts 의 WRITE 와 같은 규칙)
+const WRITE = /Save|Create|Add|Delete|Del$|Remove|Paste|Set$|Upload|Put|Gen|Run|Lock|Move|Restore|Undo|Push|Send|Import|Ensure|Hide|Pass|Done|Mark|Cell|Job|Reset|Toggle/i;
 // 화면이 몇 초마다 스스로 부르는 확인(누른 것과 상관없는 배경 요청). 코드에서 찾은 것: scores/state.ts mockRev · scores/naesin/state.ts naesinRev ·
+// scores/naesin/state.ts naesinPing ·
 // admission essaystate admEssayAiJob · iqstate admIqAiJob · report admJobGet. 실패 시험에서 이것만 실패한 경우는 따로 센다.
-const POLL = new Set(["mockRev", "naesinRev", "admEssayAiJob", "admIqAiJob", "admJobGet"]);
+const POLL = new Set(["mockRev", "naesinRev", "naesinPing", "admEssayAiJob", "admIqAiJob", "admJobGet"]);
 
 const menuOf = (key) => MENU[(key ?? "").split("/")[1] ?? ""] ?? (key ?? "").split("/")[1] ?? "?";
 // 줄 이름: 학생 이름처럼 자료에서 온 글자는 묶을 때 빼고(첫 줄·옆 건 명단) 단추 글자는 남긴다
@@ -60,13 +63,17 @@ for (const c of clicks) {
     else if (!s.retry) add("다시 시도 없음", c, `${c.fail}: '${(s.errText || "").slice(0, 40)}' — [다시 시도] 없음`);
   }
   // 4. 두 번 눌림: 응답 전에 한 번 더 눌렀을 때 같은 요청이 두 번
-  if (c.dbl && c.dup?.length) add("두 번 눌림", c, c.dup.join(", "));
+  // 쓰기(저장·옮기기 등)가 두 번 = 흠. 읽기만 두 번 = 따로(헛된 요청)
+  const wDup = (c.dup ?? []).filter((d) => WRITE.test(d.split("×")[0])), rDup = (c.dup ?? []).filter((d) => !WRITE.test(d.split("×")[0]));
+  if (c.dbl && wDup.length) add("두 번 눌림", c, wDup.join(", "));
+  if (c.dbl && rDup.length) add("두 번 누르면 읽기 두 번", c, rDup.join(", "));
   // 같은 요청 되풀이(한 번 눌렀는데)
   if (!c.dbl && !c.fail && c.dup?.length) add("같은 요청 되풀이", c, c.dup.join(", "));
   // 6. 콘솔 오류(실패를 일부러 만든 경우는 뺌)
   if (!c.fail && c.logs?.length) for (const l of c.logs) add("콘솔 오류", c, l.slice(0, 120));
   // 늦은 응답 중 끝나지 않음
-  if (!c.fail && c.settle === -1) add("끝나지 않음", c, `${c.delay ? `${c.delay / 1000}초 늦춤 ` : ""}15초 넘게 요청·불러오는 표시가 남음`);
+  // 늦춘 만큼보다 15초 넘게 더 걸림: 대개 요청이 앞 응답을 기다려 차례로 나가는 경우(늦춤 × 요청 수)
+  if (!c.fail && c.settle === -1 && own.length === reqs.length) add("끝나지 않음", c, `${c.delay ? `${c.delay / 1000}초 늦춤에서 ` : ""}늦춤+15초 안에 다 뜨지 않음(그동안 요청 ${own.length}개: ${[...new Set(own.map((q) => q.a))].join(", ")})`);
 }
 for (const s of R.save ?? []) if (s.dup?.length) {
   const c = { ws: s.ws, from: s.key, kind: "저장 단추", label: s.label, ds: s.ds, role: s.role, fromTitle: "" };
@@ -74,9 +81,9 @@ for (const s of R.save ?? []) if (s.dup?.length) {
 }
 // 5. 느린 서버 동작(서버 다시 부르기, 가운데 값 > 1초)
 const slow = (R.server ?? []).filter((s) => s.med > SLOW_MS).sort((a, b) => b.med - a.med);
-for (const r of R.race ?? []) if (!r.ok) {
+for (const r of R.race ?? []) if (!r.ok && !r.skip) {
   const c = { ws: r.ws, from: r.key, kind: r.what, label: "", ds: r.ds, role: r.role, fromTitle: "" };
-  add("늦은 응답이 덮음", c, r.urlOk ? "주소는 나중 것인데 화면 내용이 나중 것만 연 화면과 다름" : "주소가 앞 것으로 돌아감");
+  add("늦은 응답이 덮음", c, (r.urlOk ? "주소는 나중 것인데 화면 내용이 나중 것만 연 화면과 다름" : "주소가 앞 것으로 돌아감") + (r.want !== undefined ? ` (조건 기대 ${r.want || "-"} · 실제 ${r.got || "-"}${r.wantH1 !== r.gotH1 ? ` · 제목 기대 ${r.wantH1} · 실제 ${r.gotH1}` : ""})` : "") + (r.diff ? ` — ${r.diff}` : ""));
 }
 for (const b of R.back ?? []) if (!b.ok) add("뒤로 가기 다름", { ws: b.ws, from: b.from, kind: "뒤로 가기", label: "", ds: b.ds, role: b.role, fromTitle: "" }, `기대 ${b.expect} · 실제 ${b.got}`);
 for (const r of R.reload ?? []) if (!r.same) add("새로 고침 다름", { ws: r.ws, from: r.key, kind: "새로 고침", label: "", ds: r.ds, role: r.role, fromTitle: "" }, `제목 '${r.before.t}' → '${r.after.t}' · 주소 ${r.before.h} → ${r.after.h}`);
@@ -95,14 +102,14 @@ L.push("");
 L.push(`# 누름 점검 결과(항목 117)`);
 L.push("");
 L.push(`- 기준 커밋: \`${R.head || "?"}\` · 시작 ${R.started} · 자료 ${(R.sets ?? []).join(" / ")} · 깊이 재기 자료 ${R.deep} (관리 역할)`);
-L.push(`- 그 밖에 본 것: 다시 시도 없음 ${n("다시 시도 없음")} · 배경 확인 실패 안내 없음 ${n("배경 확인 실패 안내 없음")} · 같은 요청 되풀이 ${n("같은 요청 되풀이")} · 늦은 응답이 덮음 ${n("늦은 응답이 덮음")}(시험 ${(R.race ?? []).length}) · 새로 고침 다름 ${n("새로 고침 다름")}(시험 ${(R.reload ?? []).length}) · 뒤로 가기 다름 ${n("뒤로 가기 다름")}(시험 ${(R.back ?? []).length}) · 끝나지 않음 ${n("끝나지 않음")}`);
+L.push(`- 그 밖에 본 것: 다시 시도 없음 ${n("다시 시도 없음")} · 배경 확인 실패 안내 없음 ${n("배경 확인 실패 안내 없음")} · 두 번 누르면 읽기 두 번 ${n("두 번 누르면 읽기 두 번")} · 같은 요청 되풀이 ${n("같은 요청 되풀이")} · 늦은 응답이 덮음 ${n("늦은 응답이 덮음")}(시험 ${(R.race ?? []).length}) · 새로 고침 다름 ${n("새로 고침 다름")}(시험 ${(R.reload ?? []).length}) · 뒤로 가기 다름 ${n("뒤로 가기 다름")}(시험 ${(R.back ?? []).length}) · 끝나지 않음 ${n("끝나지 않음")}`);
 L.push(`- 한 번 누른 것(늦춤 없음) 기준 첫 변화: 가운데 ${median(base.map((c) => c.first).filter((x) => x !== null))}ms · 가장 늦은 것 ${Math.max(0, ...base.map((c) => c.first ?? 0))}ms · 다 뜰 때까지 가운데 ${median(base.map((c) => c.settle).filter((x) => x >= 0))}ms`);
 L.push("");
 L.push("## 흠 표");
 L.push("");
 L.push("| 메뉴 › 화면 › 누른 것 | 흠 종류 | 잰 값 | 파일:줄 | 고침 자리 | 자료/역할 |");
 L.push("|---|---|---|---|---|---|");
-const ORDER = [...MAIN, "다시 시도 없음", "배경 확인 실패 안내 없음", "같은 요청 되풀이", "늦은 응답이 덮음", "새로 고침 다름", "뒤로 가기 다름", "끝나지 않음"];
+const ORDER = [...MAIN, "다시 시도 없음", "배경 확인 실패 안내 없음", "두 번 누르면 읽기 두 번", "같은 요청 되풀이", "늦은 응답이 덮음", "새로 고침 다름", "뒤로 가기 다름", "끝나지 않음"];
 for (const d of all.sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type) || a.at.localeCompare(b.at, "ko"))) {
   const vals = [...new Set(d.vals)];
   L.push(`| ${esc(d.at)} | ${d.type} | ${esc(vals.slice(0, 3).join(" / "))}${vals.length > 3 ? ` 외 ${vals.length - 3}` : ""}${d.shots.size ? ` (사진 ${[...d.shots][0]}.png)` : ""} | ${esc(d.where)} | ${esc(d.fix)}${d.note ? ` — ${esc(d.note)}` : ""} | ${[...d.who].join(", ")} |`);

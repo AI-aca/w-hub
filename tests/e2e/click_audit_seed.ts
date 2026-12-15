@@ -76,6 +76,12 @@ export async function seedNormal(rq: APIRequestContext, owner: string, me: J): P
     const b = await c("sessionSave", { term_id: term, on_date: ymd(plus(d, 1)), start_t: "10:00", end_t: "13:00", week_label: label, mock: w < 0, cells: sunCells });
     if (w < 0) past.push({ math: a.sessions.find((x: J) => x.on_date === ymd(d)).id, sci: b.sessions.find((x: J) => x.on_date === ymd(plus(d, 1))).id });
   }
+  // 지난 학기 둘(학기를 빠르게 바꾸는 시험용 — 조건 줄 학기 단추가 셋이 되게)
+  for (const [i, [s0, s1]] of [[-30, -20], [-19, -7]].entries()) {
+    await c("classSetup", { kind: "term", course_id: course, name: `가상 지난 학기${i + 1}`, starts_on: ymd(sat(s0)), ends_on: ymd(sat(s1)) });
+    const t2 = (await c("classMeta")).terms.find((x: J) => x.name === `가상 지난 학기${i + 1}`).id;
+    await c("sessionSave", { term_id: t2, on_date: ymd(sat(s0 + 1)), start_t: "18:30", end_t: "21:30", week_label: "1주", mock: false, cells: satCells });
+  }
   const stu: Record<number, string[]> = {};
   const ids: string[] = [];
   for (const [ci, k] of cls.entries()) {
