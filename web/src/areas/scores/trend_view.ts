@@ -3,6 +3,7 @@
 // 반·센터 추이(원본에 없음, 새로 만듦): 그 반·센터 학생만으로 계산 파일을 다시 돌린 평균(성적표 학년 평균과 같은 방법 — 원본 avgList 의 학년 평균 L1556).
 // 숫자는 모두 계산 파일(mock_calc). 원본과 같은지는 tests/e2e/mock_compare.spec.ts 가 무작위 자료로 본다.
 import { html, svg, type TemplateResult } from "lit-html";
+import { chartColor, chartMark, chartYAxis } from "../../shared/ui/chart";
 import { type Avgs, calc, type Calc, f1, fp, isNum, type MockExam, type Num } from "../../shared/core/mock_calc";
 
 export interface TExam { id: number; round: number; title: string; ex: MockExam; k: Calc; idx: Map<string, number> }
@@ -31,9 +32,11 @@ export function trendChart(rows: TRow[], g: string, t: string): { raw: Num[]; ma
   return { raw, maxY, fmt };
 }
 
-const COL: Record<string, string> = { conv: "var(--accent)", tot: "var(--info)", mt: "var(--warn)", st: "var(--adm)" };
-/** 꺾은선 그래프(SVG). reverse = 위가 작은 값(석차·백분위). 값이 없는 차수는 선을 끊는다(원본 spanGaps false) */
-export function lineSvg(labels: string[], raw: Num[], lo: number, hi: number, reverse: boolean, fmt: (y: number) => string, color: string): TemplateResult {
+/** 값마다 차트 갈래 번호(차트 공용 부품 shared/ui/chart.ts — 색 --chart-n · 점 모양): 환산 1 남색 · 총점 3 중간 파랑 · 수학 4 구리 · 과학 6 회남색 */
+const IDX: Record<string, number> = { conv: 0, tot: 2, mt: 3, st: 5 };
+/** 꺾은선 그래프(SVG). reverse = 위가 작은 값(석차·백분위). 값이 없는 차수는 선을 끊는다(원본 spanGaps false). i = 갈래 번호(lineIdx) */
+export function lineSvg(labels: string[], raw: Num[], lo: number, hi: number, reverse: boolean, fmt: (y: number) => string, i: number): TemplateResult {
+  const color = chartColor(i);
   const W = 320, H = 190, L = 34, R = 26, T = 24, B = 22;
   const span = hi - lo || 1;
   const x = (j: number) => L + (labels.length <= 1 ? (W - L - R) / 2 : ((W - L - R) * j) / (labels.length - 1));
@@ -44,13 +47,13 @@ export function lineSvg(labels: string[], raw: Num[], lo: number, hi: number, re
   if (cur) segs.push(cur);
   const ticks = [lo, lo + span / 2, hi];
   return svg`<svg viewBox="0 0 ${W} ${H}" width="100%" height="100%" preserveAspectRatio="xMidYMid meet">
-    ${ticks.map((t) => svg`<line x1=${L} x2=${W - R} y1=${y(t)} y2=${y(t)} class="tr-grid"/><text x=${L - 5} y=${y(t) + 3} text-anchor="end" class="tr-tick">${Math.round(t * 10) / 10}</text>`)}
+    ${chartYAxis(ticks, y, L + 1, W - R, (t) => String(Math.round(t * 10) / 10))}
     ${labels.map((l, j) => svg`<text x=${x(j)} y=${H - 6} text-anchor="middle" class="tr-lab">${l}</text>`)}
     ${segs.map((d) => svg`<path d=${d} fill="none" stroke-width="2" style=${`stroke:${color}`}/>`)}
-    ${raw.map((v, j) => (v == null ? null : svg`<circle cx=${x(j)} cy=${y(v)} r="4" style=${`fill:${color}`}/><text x=${x(j)} y=${y(v) - 9} text-anchor="middle" class="tr-val">${fmt(v)}</text>`))}
+    ${raw.map((v, j) => (v == null ? null : svg`${chartMark(i, x(j), y(v), 4)}<text x=${x(j)} y=${y(v) - 9} text-anchor="middle" class="tr-val">${fmt(v)}</text>`))}
   </svg>`;
 }
-export const lineColor = (g: string): string => COL[g] ?? "var(--accent)";
+export const lineIdx = (g: string): number => IDX[g] ?? 0;
 
 /** 반·센터 평균: 그 무리 학생만으로 계산 파일을 다시 돌린 평균(A)과 인원(N). 무리에 학생이 없으면 null */
 export function groupAvg(ex: MockExam, take: (j: number) => boolean): { A: Avgs; N: number } | null {

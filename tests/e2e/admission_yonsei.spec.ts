@@ -66,7 +66,7 @@ const row = (page: Page, name: string) => rows(page).filter({ hasText: name });
 /** 위 띠 입시 메뉴로 그 목록을 연다(표 보기 줄 대신, 항목 117) */
 const view = async (page: Page, v: string) => {
   await page.locator(".top").getByRole("link", { name: v === "합격·링크" ? "지원·합격" : v, exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/(${({ 생기부: "record", 자소서: "essay", 면접: "interview" } as Record<string, string>)[v] ?? "apply"})$`));
+  await expect(page).toHaveURL(new RegExp(`/(${({ 생기부: "record", 자소서: "essay", 면접: "interview" } as Record<string, string>)[v] ?? "apply"})(\\?.*)?$`));
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
 };
 const heads = (page: Page) => page.locator(".content table.t").first().locator("thead th");

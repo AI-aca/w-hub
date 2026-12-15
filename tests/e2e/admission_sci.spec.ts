@@ -94,6 +94,11 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   await expect(page.getByRole("tablist", { name: "학교 구분" }).getByRole("tab")).toHaveText(["영재학교", "과학고"]);
   await expect(page.locator(".kindbar")).toContainText("지금 보는 것: 과학고");
   await expect(page.locator(".content table.t thead th")).toHaveText(["센터", "학생", "과학고 지원학교", "과학고 1차", "2차", "최종", "링크", "문자", "관리"]); // 첫 화면 학년도 = 지금 학년도(검수 Rv162 ⑤) → 표의 학년도 칸은 '관리 중 전체'일 때만(lean, 설계 2-2)
+  // '관리 중 전체'를 고르면 학년도 칸이 돌아오고 이름은 네 목록 모두 '입시 학년도'(확인 검수 Cf162 N3). 아래 시험은 다시 지금 학년도로
+  const yr = page.locator(".side").getByLabel("입시 학년도", { exact: true });
+  await yr.selectOption("");
+  await expect(page.locator(".content table.t thead th")).toHaveText(["입시 학년도", "센터", "학생", "과학고 지원학교", "과학고 1차", "2차", "최종", "링크", "문자", "관리"]);
+  await yr.selectOption("2028");
   // 통계 상자 대신 숫자 붙은 빠른 거름 칩(같은 셈, 항목 117) — 합격·링크에는 진단 숫자 대신 합격 숫자(PR #55 검수 낮음 3)
   await expect(page.locator(".kpis")).toHaveCount(0);
   await expect(chipsOf(page).getByRole("button")).toHaveText([/^전체\d+$/, /^영재학교 최종 합격\d+$/, /^과학고 최종 합격\d+$/, /^합격 합계\d+$/, /^과학고 지원\d+$/, /^지원학교 미정\(과학고\)\d+$/]);
@@ -103,7 +108,7 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   await expect(page.locator(".hsave"), "6-A: 서버가 답한 뒤 머리 오른쪽 공용 저장 표시").toHaveText("저장됨");
   await expect(a.getByLabel("가상과갑 과학고 2차 합불")).toBeDisabled();
   await expect(a.getByLabel("가상과갑 과학고 최종 합불")).toHaveValue("불");
-  await expect(page).toHaveURL(/#\/weiz\/apply$/); // 고르기는 학생 화면으로 넘어가지 않음
+  await expect(page).toHaveURL(/#\/weiz\/apply(\?.*)?$/); // 고르기는 학생 화면으로 넘어가지 않음
   // 영재학교로 바꾸면 같은 자리가 영재학교 칸 · 최종 옆에 과학고 최종(불)이 작게 보임
   await kind(page, "영재학교");
   await expect(page.locator(".content table.t thead th")).toHaveText(["센터", "학생", "영재학교 지원학교", "영재학교 1차", "2차", "최종", "링크", "문자", "관리"]);

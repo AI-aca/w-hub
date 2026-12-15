@@ -43,14 +43,44 @@ export async function prepare(page: Page): Promise<void> {
 }
 
 /** 로그인 버튼을 누르고, 로그인이 끝나(로그인 화면이 사라져) 다음 화면이 그려질 때까지 기다린다.
- *  기다리지 않으면 뒤이은 page.goto·클릭이 로그인 도중에 끼어들어 느린 PC 에서 순서가 뒤바뀐다. */
+ *  기다리지 않으면 뒤이은 page.goto·클릭이 로그인 도중에 끼어들어 느린 PC 에서 순서가 뒤바뀐다.
+ *  누른 뒤 화면이 새로 불려(vite 가 새 모듈을 처음 묶을 때) 로그인 화면이 다시 보이면 다시 누른다 — 누름은 3번·한 번에 5초까지, 넘으면 지금처럼 실패.
+ *  로그인 요청이 실제로 실패하면(서버 거절 4xx·5xx·연결 실패) 다시 누르지 않고 바로 실패한다(진짜 로그인 고장을 가리지 않게). */
 export async function loginAs(page: Page, email: string, name = ""): Promise<void> {
   // 계정은 다시 불러와도 남게 init 스크립트로도 넣는다(vite 가 새 모듈을 처음 묶을 때 열린 화면을 새로 고친다 → 빈 이메일로 로그인되던 흔들림).
   const set = ([e, n]: string[]) => { (window as any).__email = e; (window as any).__name = n; };
   await page.addInitScript(set, [email, name]);
   await page.evaluate(set, [email, name]);
-  await page.getByRole("button", { name: "Google 계정으로 로그인" }).click();
-  await expect(page.getByRole("heading", { name: "로그인", exact: true })).toHaveCount(0);
+  const heading = page.getByRole("heading", { name: "로그인", exact: true });
+  // 끝남 = 로그인 제목이 없고 무엇인가 그려짐(앱 위 띠 또는 승인 대기 등 다른 문 화면) — 새로 불리는 도중의 빈 화면을 끝으로 보지 않게
+  const done = async () => (await heading.count()) === 0 && (await page.locator("header.top, .gatepage").count()) > 0;
+  type Rq = import("@playwright/test").Request;
+  const isLogin = (rq: Rq) => rq.url().startsWith(SIGN) || (rq.url() === API && /"action":"login"/.test(rq.postData() ?? ""));
+  let bad = "", loads = 0;
+  const onRes = (r: import("@playwright/test").Response) => { if (isLogin(r.request()) && r.status() >= 400) bad ||= `로그인 요청이 거절됨(${r.status()} ${r.url().split("?")[0]})`; };
+  // 화면이 새로 불려 끊긴 요청(ERR_ABORTED)은 실패로 치지 않는다(그때는 다시 누름)
+  const onFail = (rq: Rq) => { const why = rq.failure()?.errorText ?? ""; if (isLogin(rq) && !/ERR_ABORTED/.test(why)) bad ||= `로그인 요청이 실패함(${why})`; };
+  const onLoad = () => { loads++; };
+  page.on("response", onRes); page.on("requestfailed", onFail); page.on("load", onLoad);
+  try {
+    for (let tries = 1; ; tries++) {
+      const seen = loads;
+      await page.getByRole("button", { name: "Google 계정으로 로그인" }).click();
+      const until = Date.now() + 5_000;
+      while (Date.now() < until && loads === seen) {
+        if (bad) throw new Error(bad);
+        if (await done()) return;
+        await page.waitForTimeout(100);
+      }
+      if (bad) throw new Error(bad);
+      if (loads === seen || tries >= 3) break; // 새로 불리지 않았는데 5초 안에 안 끝남 · 3번 넘음 → 아래에서 지금처럼 실패
+      await page.waitForLoadState();
+      if (await done()) return; // 새로 불린 뒤 이미 로그인됨
+    }
+    await expect(heading).toHaveCount(0, { timeout: 1_000 });
+  } finally {
+    page.off("response", onRes); page.off("requestfailed", onFail); page.off("load", onLoad);
+  }
 }
 
 /** 왼쪽 학생 명단 줄(학생·입시 A·B 가 같이 쓰는 .item.stu)은 이름 한 줄 높이로(PR #143 채점 E3).

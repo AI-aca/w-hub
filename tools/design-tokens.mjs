@@ -15,6 +15,9 @@ export const ALLOW = [
 ];
 const SPACE = /^(gap|row-gap|column-gap|padding(?:-[a-z]+)?|margin(?:-[a-z]+)?)$/;
 const COLOR = /#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(/;
+/** 이름 색(red·white…, #154 검수 L-2). transparent·currentColor 는 토큰이 아니어도 된다. 따옴표 글·url(…) 안은 보지 않는다 */
+const NAMED = new RegExp(String.raw`(?<![\w-])(?:aliceblue|antiquewhite|aqua|aquamarine|azure|beige|bisque|black|blanchedalmond|blue|blueviolet|brown|burlywood|cadetblue|chartreuse|chocolate|coral|cornflowerblue|cornsilk|crimson|cyan|darkblue|darkcyan|darkgoldenrod|darkgray|darkgreen|darkgrey|darkkhaki|darkmagenta|darkolivegreen|darkorange|darkorchid|darkred|darksalmon|darkseagreen|darkslateblue|darkslategray|darkslategrey|darkturquoise|darkviolet|deeppink|deepskyblue|dimgray|dimgrey|dodgerblue|firebrick|floralwhite|forestgreen|fuchsia|gainsboro|ghostwhite|gold|goldenrod|gray|green|greenyellow|grey|honeydew|hotpink|indianred|indigo|ivory|khaki|lavender|lavenderblush|lawngreen|lemonchiffon|lightblue|lightcoral|lightcyan|lightgoldenrodyellow|lightgray|lightgreen|lightgrey|lightpink|lightsalmon|lightseagreen|lightskyblue|lightslategray|lightslategrey|lightsteelblue|lightyellow|lime|limegreen|linen|magenta|maroon|mediumaquamarine|mediumblue|mediumorchid|mediumpurple|mediumseagreen|mediumslateblue|mediumspringgreen|mediumturquoise|mediumvioletred|midnightblue|mintcream|mistyrose|moccasin|navajowhite|navy|oldlace|olive|olivedrab|orange|orangered|orchid|palegoldenrod|palegreen|paleturquoise|palevioletred|papayawhip|peachpuff|peru|pink|plum|powderblue|purple|rebeccapurple|red|rosybrown|royalblue|saddlebrown|salmon|sandybrown|seagreen|seashell|sienna|silver|skyblue|slateblue|slategray|slategrey|snow|springgreen|steelblue|tan|teal|thistle|tomato|turquoise|violet|wheat|white|whitesmoke|yellow|yellowgreen)(?![\w-])`, "i");
+const NO_NAMED_PROP = /^(?:font-family|content|grid(?:-[a-z-]+)?|animation(?:-name)?|transition(?:-property)?|will-change|counter-[a-z]+|list-style(?:-type)?|quotes)$/;
 /** 입력 칸 선택자 · 입력 칸에 쓰면 안 되는 옅은 선 토큰 */
 export const INPUT_SEL = /(?:^|[\s,>+~(])(?:input|select|textarea)\b|\.sel\b/;
 export const FAINT_LINE = /var\(--(?:line2?|tr-line|brand-line)\)/;
@@ -26,6 +29,7 @@ const noVar = (v) => v.replace(/var\([^()]*(?:\([^()]*\))?[^()]*\)/g, "");
 function decl(prop, v) {
   const p = prop.toLowerCase(); const val = v.replace(/\s*!important$/, "").trim(); const bare = noVar(val);
   if (COLOR.test(val)) return "색 글자(#·rgb·hsl) → 토큰 var(--…)";
+  if (!NO_NAMED_PROP.test(p) && NAMED.test(bare.replace(/url\([^)]*\)|"[^"]*"|'[^']*'/g, ""))) return "이름 색(red·white…) → 토큰 var(--…)(transparent·currentColor 만 그대로)";
   if (SPACE.test(p) && /\d*\.?\d+px/.test(bare)) return "간격 px → var(--sp-1~7)·var(--sp-hair)·var(--sp-dense)";
   if (p === "font-size" && !/^(?:var\(--fs-[a-z]+\)|0|inherit|100%)$/.test(val)) return "글자 크기 → var(--fs-xs·s·m·l·xl·xxl·num)";
   if (p === "font-weight" && !OK_W.has(val)) return "굵기는 400·600·700 셋";

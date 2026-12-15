@@ -386,7 +386,7 @@ test("키보드: 학생 목록 줄에 Tab 으로 닿고 Enter 로 학생 화면�
   await expect(tr).toHaveAttribute("tabindex", "0");
   await tr.focus();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(new RegExp(`#/weiz/record/${S.A}$`));
+  await expect(page).toHaveURL(new RegExp(`#/weiz/record/${S.A}(\\?.*)?$`));
 });
 
 test("주소 검사(6-A): 진단 결과표·점수 근거 번호가 틀리거나 모르는 세부 주소면 '찾는 화면이 없습니다'(서버 400 요청 없음) · 작업공간 B 입시도 열림(7-B)", async ({ page }) => {

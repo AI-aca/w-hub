@@ -91,6 +91,11 @@ test("예상질문 보기(열람): 원본 칸 · 미생성/답변 확인 · 줄�
   // 위 띠 입시 메뉴의 첫 목록(옛 전체 목록·표 보기 줄은 없앰, 항목 117): 제목 = 왼쪽에서 켜진 줄 이름
   await expect(page.getByRole("heading", { name: "예상질문·답변" })).toBeVisible();
   await expect(page.locator(".content table.t thead th")).toHaveText(["센터", "학생", "지원학교", "수학/과학 담당", "생기부 기반 연습", "자소서 기반 연습"]); // 첫 화면 학년도 = 지금 학년도(검수 Rv162 ⑤) → 표의 학년도 칸은 '관리 중 전체'일 때만(lean, 설계 2-2)
+  // '관리 중 전체'를 고르면 학년도 칸이 돌아오고 이름은 네 목록 모두 '입시 학년도'(확인 검수 Cf162 N3). 아래 시험은 다시 지금 학년도로
+  const yr = page.locator(".side").getByLabel("입시 학년도", { exact: true });
+  await yr.selectOption("");
+  await expect(page.locator(".content table.t thead th")).toHaveText(["입시 학년도", "센터", "학생", "지원학교", "수학/과학 담당", "생기부 기반 연습", "자소서 기반 연습"]);
+  await yr.selectOption("2028");
   // 통계 상자 대신 숫자 붙은 빠른 거름 칩(설계 2-2: 미생성 · 생성됨 · 답변 있음, 항목 117)
   await expect(page.getByRole("group", { name: "빠른 거름" }).getByRole("button")).toHaveText([/^전체\d+$/, /^미생성\d+$/, /^생성됨\d+$/, /^답변 있음\d+$/]);
   const a = row(page, "가상질갑");
@@ -101,7 +106,7 @@ test("예상질문 보기(열람): 원본 칸 · 미생성/답변 확인 · 줄�
   await clean(page, "예상질문 보기");
   await shot(page, "01_예상질문_목록");
   await a.click();
-  await expect(page).toHaveURL(new RegExp(`/interview/${S.A}/${S.tA}$`));
+  await expect(page).toHaveURL(new RegExp(`/interview/${S.A}/${S.tA}(\\?.*)?$`));
   await expect(page.getByRole("heading", { name: "가상질갑", exact: true })).toBeVisible();
   await expect(page.locator("aside.side"), "예상질문 탭은 왼쪽 칸 없이").toHaveCount(0);
 });
@@ -115,18 +120,18 @@ test("[답변 확인]은 누른 칸의 종류 탭으로 엶 · 줄을 누르면 
     const [tab2] = await Promise.all([page.context().waitForEvent("page"), row(page, "가상질을").locator("td").nth(4).getByRole("link", { name: "답변 확인" }).click({ modifiers: ["Control"] })]);
     await tab2.close();
     await row(page, "가상질을").locator("td").nth(1).click(); // 학생 칸을 누름(학년도 칸이 빠져 줄 가운데가 [답변 확인] 단추 위가 됨)
-    await expect(page).toHaveURL(new RegExp(`/interview/${S.B}/${S.tB}$`));
+    await expect(page).toHaveURL(new RegExp(`/interview/${S.B}/${S.tB}(\\?.*)?$`));
     await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "새 탭으로 연 뒤 이 탭은 그대로").toContainText("자소서 기반");
     await page.goto("/#/weiz/interview");
     await row(page, "가상질갑").locator("td").nth(1).click(); // 다른 학생을 한 번 열어 둔다(아래 [답변 확인]이 '새로 여는 학생' 길을 지나게)
-    await expect(page).toHaveURL(new RegExp(`/interview/${S.A}/${S.tA}$`));
+    await expect(page).toHaveURL(new RegExp(`/interview/${S.A}/${S.tA}(\\?.*)?$`));
     await page.goto("/#/weiz/interview");
     await row(page, "가상질을").locator("td").nth(4).getByRole("link", { name: "답변 확인" }).click();
-    await expect(page).toHaveURL(new RegExp(`/interview/${S.B}/${S.tB}$`));
+    await expect(page).toHaveURL(new RegExp(`/interview/${S.B}/${S.tB}(\\?.*)?$`));
     await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "누른 칸 = 생기부 기반").toContainText("생기부 기반");
     await page.goto("/#/weiz/interview");
     await row(page, "가상질갑").locator("td").nth(1).click();
-    await expect(page).toHaveURL(new RegExp(`/interview/${S.A}/${S.tA}$`));
+    await expect(page).toHaveURL(new RegExp(`/interview/${S.A}/${S.tA}(\\?.*)?$`));
     await expect(page.getByRole("tablist", { name: "예상질문 종류" }).getByRole("tab", { selected: true }), "줄을 누르면 자소서 기반").toContainText("자소서 기반");
   } finally {
     await db`delete from admission.interviews where track_id = ${S.tB} and kind = 'record'`;
@@ -339,7 +344,7 @@ test("6-14 답 첨삭(관리): 문장 골라 색·메모 달기 · 목록·칩·
 test("점수 근거 탭: 관리 = 점수/배점·설명 · 열람 = 근거 문장만 · 요약(🚨) · 리포트(관리자 전용·SYSTEM_DATA 지움) · 진단 이력에서 열기", async ({ page, browser }) => {
   await open(page, "iq-ad@test.kr", `/#/weiz/record/${S.A}`);
   await page.getByRole("link", { name: "점수 근거" }).first().click();
-  await expect(page).toHaveURL(new RegExp(`/${S.A}/basis(/\\d+)?$`));
+  await expect(page).toHaveURL(new RegExp(`/${S.A}/basis(/\\d+)?(\\?.*)?$`));
   await expect(page.getByLabel("채점 요약")).toContainText("301점 🚨");
   await expect(page.getByLabel("채점 요약")).toContainText(`지원: ${SCH}`);
   const rep = page.getByLabel("AI 종합 평가 리포트");

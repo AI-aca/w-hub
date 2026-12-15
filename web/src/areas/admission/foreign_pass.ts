@@ -38,7 +38,7 @@ export function foSciCols(app: App): Col<Row>[] {
   const ed = can(app, "admission", "editor");
   const pass = (k: Key): Col<Row> => ({ key: k, label: KO[k], value: (r) => shown(r, k), cell: (r) => passCell(app, r, k) });
   return [
-    { key: "y", label: "학년도", value: (r) => r.school_year, num: true, cell: (r) => one(String(r.school_year)) },
+    { key: "y", label: "입시 학년도", value: (r) => r.school_year, num: true, cell: (r) => one(String(r.school_year)) },
     { key: "n", label: "학생", value: (r) => (r.is_reference ? "1_" : "0_") + label(r),
       cell: (r) => one(html`<b>${r.is_reference ? html`<span class="chip">참고</span> ` : nothing}${label(r)}</b>${r.track_status === "done" ? html` <span class="chip">끝냄</span>` : nothing}`) },
     { key: "s", label: "현재 학교", value: (r) => sch(r.school_name), cell: (r) => one(sch(r.school_name)) },

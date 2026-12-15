@@ -24,7 +24,6 @@ import { basisBody } from "./basis";
 import { recordDialog } from "./recdlg";
 import { bigView, closeTo, markOpen } from "./bigview";
 import { studentReg } from "../../shell/studentreg";
-import { openUploadDialog } from "./upload";
 import { bulkForget, bulkMain } from "./bulk";
 import { settingsMain } from "./settings";
 import { guideMain } from "./guide";
@@ -47,8 +46,8 @@ import { mockMain } from "./mock_iv";
 import { CLASSES, foTarget, isFo } from "./fowords";
 import { ciqViewDialog } from "./common_iq";
 import { isManage, WORK_KO } from "./work";
-import { defaultYear, saveYear } from "./yearpick";
-import { diagLatest } from "./upload";
+import { autoYear, defaultYear, openCount, saveYear } from "./yearpick";
+import { noDiagActs } from "./upload";
 
 /** 이 목록에서 [학생 여러 명 등록]으로 넣는 학생의 구분(입시 화면에서 손으로 넣을 때 그 자리가 미리 고름, 항목 116):
  *  [생기부] 목록 = 생기부 분석만 · [자소서]·[면접] 목록·합격·링크·자소서·면접 보기 = 입시 관리 · (없앤 전체 목록) 생기부 보기 = 구분 거름 값(없으면 입시 관리) */
@@ -142,10 +141,11 @@ function filtered(): Row[] {
 }
 
 /** 주소 조건 ↔ 상태. withV = 목록 위 큰 창 값(v)까지(목록 주소를 다시 적을 때만 — 학생 한 명으로 가는 주소에는 붙이지 않음) */
-/** 내신 관문·반영 학기·구분은 생기부 목록에만 칸이 있어 그 목록 주소에만 적는다(검수 Rv162 ①). 학년도는 첫 값(defaultYear)과 다를 때만('' = all) */
+/** 내신 관문·반영 학기·구분은 생기부 목록에만 칸이 있어 그 목록 주소에만 적는다(검수 Rv162 ①).
+ *  학년도는 늘 적는다('' = all) — 같은 주소면 누구에게나 같은 목록(확인 검수 Cf162 N1). 주소에 y 가 없을 때만 그 사람의 첫 값(defaultYear) */
 const diagQ = (): Record<string, string> => (L.view === "diag" ? { g: L.gate, t: L.stage, w: L.work } : {});
 let yDef = "";
-const qOf = (withV = false): Record<string, string | number> => ({ y: L.year === yDef ? "" : L.year || "all", c: L.center, sc: L.school, q: L.q.trim(), ...diagQ(), k: L.cls, f: L.chip, done: L.withDone ? 1 : 0, ...(withV ? { v: L.v } : {}) });
+const qOf = (withV = false): Record<string, string | number> => ({ y: L.year || "all", c: L.center, sc: L.school, q: L.q.trim(), ...diagQ(), k: L.cls, f: L.chip, done: L.withDone ? 1 : 0, ...(withV ? { v: L.v } : {}) });
 function applyQ(app: App, q: Record<string, string>): void {
   yDef = L.data ? defaultYear(app, L.data.rows) : "";
   if (!Object.keys(q).length || !qChanged("admission", q)) return;
@@ -176,7 +176,7 @@ function side(app: App, sel: string): TemplateResult {
 function yearSel(app: App): TemplateResult {
   const ys = L.data?.years ?? [];
   const n = (v: number) => (L.data ? v : "…");
-  return html`<select class="sel" aria-label="입시 학년도" .value=${L.year} @change=${(e: Event) => { L.year = (e.target as HTMLSelectElement).value; saveYear(app, L.year); yDef = L.year; markQ("admission", qOf(true)); app.redraw(); }}>
+  return html`<select class="sel" aria-label="입시 학년도" .value=${L.year} @change=${(e: Event) => { L.year = (e.target as HTMLSelectElement).value; saveYear(app, L.year); markQ("admission", qOf(true)); app.redraw(); }}>
         <option value="" ?selected=${!L.year}>${L.withDone ? "전체 학년도" : "관리 중 전체"} ${n(new Set((L.data?.rows ?? []).map((r) => r.student_id)).size)}</option>
         ${ys.map((y) => html`<option value=${String(y.school_year)} ?selected=${L.year === String(y.school_year)}>${y.school_year}학년도 입시 ${n(L.withDone ? y.all : y.active)}</option>`)}
         ${!L.data && L.year ? html`<option value=${L.year} selected>${L.year}학년도 입시 …</option>` : nothing}
@@ -236,8 +236,11 @@ function cond(app: App): TemplateResult {
   // 거르기가 하나라도 걸리면 [거르기 풀기](두 작업공간 같은 부품). 학년도·끝낸 학생(왼쪽 위 칸)은 그대로
   const clear = narrowed() ? html`<button class="btn" @click=${() => { Object.assign(L, { gate: "", stage: "", school: "", q: "", cls: "", work: "", center: "", chip: "" }); markQ("admission", qOf(true)); app.redraw(); }}>거르기 풀기</button>` : nothing;
   narrowApp = app;
-  return condBar(app, { summary: sum, lead: narrowMq?.matches ? cf(yearSel(app)) : undefined, body: html`
-    ${search}${fo ? cls : center}${!fo && diag ? stage : school}${foWait}
+  // 첫 학년도가 지난 해로 열렸을 때 까닭(확인 검수 Cf162 N2): 그 해에 결과를 적지 않은 입시 관리 학생 수
+  const rows = L.data?.rows ?? [], latest = String(Math.max(0, ...rows.map((r) => r.school_year)));
+  const why = L.year && L.year !== latest && L.year === autoYear(app, rows) ? `결과를 적지 않은 학생 ${openCount(app, rows, L.year)}명` : "";
+  return condBar(app, { summary: [why, sum].filter(Boolean).join(" · "), lead: narrowMq?.matches ? cf(yearSel(app)) : undefined, body: html`
+    ${why ? html`<span class="note adm-why" title="결과(합불)를 다 적지 않은 가장 이른 학년도로 열었습니다">${why}</span>` : nothing}${search}${fo ? cls : center}${!fo && diag ? stage : school}${foWait}
     ${more.length ? html`<button class="btn adm-more" aria-expanded=${L.more ? "true" : "false"} @click=${() => { L.more = !L.more; app.redraw(); }}>${L.more ? "거름 접기" : "거름 더 보기"}${on ? html` <b>${on}</b>` : nothing}</button>
       ${L.more ? more.map(([, t]) => t) : nothing}` : nothing}${clear}` });
 }
@@ -304,19 +307,9 @@ function diagCols(app: App, target: number): Col<Row>[] {
     { key: "r", label: "진단 결과표", value: () => "", cell: (r) => html`<span class="adm-rb">
       ${r.last ? html`<a class="btn sm" href=${dlgHref(app, "r", r.student_id, r.last.id, "parent")} @click=${openA}>학부모용</a>
         <a class="btn sm" href=${dlgHref(app, "r", r.student_id, r.last.id, "teacher")} @click=${openA}>교사용</a>`
-        : ed && r.track_status === "active" ? actNoDiag(app, r) : nothing}
+        : ed && r.track_status === "active" ? noDiagActs(app, r) : nothing}
       ${r.files ? html`<a class="btn sm" href=${dlgHref(app, "f", r.student_id)} @click=${openA}>생기부 보기</a>` : html`<span class="note">원본 없음</span>`}</span>` },
   ];
-}
-
-/** 진단이 없는 줄의 단추(검수 Rv162 ②): 올린 파일이 있으면 주된 단추 = [진단하기](그 파일로 바로 — 진단은 관리자만, AI 요금) + 보조 [다시 올리기].
- *  올린 파일이 없을 때만 [생기부 올리기] */
-function actNoDiag(app: App, r: Row): TemplateResult {
-  const ai = !!L.data?.ai, why = ai ? "" : "AI 키가 없어 쓸 수 없습니다";
-  const up = (t: string, cls: string) => html`<button class=${cls} ?disabled=${!ai} title=${why} @click=${(e: Event) => { stop(e); openUploadDialog(app, r.student_id, label(r)); }}>${t}</button>`;
-  if (!r.files) return up("생기부 올리기", "btn sm pri");
-  return html`${can(app, "admission", "admin") ? html`<button class="btn sm pri" ?disabled=${!ai || !!r.job} title=${why || (r.job ? "진단 중입니다" : "올려 둔 생기부로 바로 진단합니다")}
-    @click=${(e: Event) => { stop(e); void diagLatest(app, r.student_id); }}>진단하기</button>` : nothing}${up("다시 올리기", "btn sm")}`;
 }
 
 /** 목록 위 큰 창(주소 ?v=): r = 진단 결과표(학생·진단·종류) · b = 점수 근거(학생·진단) · f = 생기부 보기(학생) · e = 자소서 보기(학생·등록 번호).
