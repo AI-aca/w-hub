@@ -7,6 +7,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { API } from "./urls";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -146,17 +147,139 @@ test("옆 창 1440·1024·390: 오른쪽 끝·폭 하나·Esc·커서 돌려주�
   }
 });
 
-test("아직 옮기지 않은 입력 창(dirty 없음): 바깥 누르기로는 안 닫힘(고치던 값 보호) · Esc·[닫기] 는 닫힘", async ({ page }) => {
+test("dirty 를 넘기지 않은 창도 스스로 앎(#156 검수 L-1): 안 고쳤으면 바깥·[취소]·Esc 로 바로 닫힘 · 고쳤으면 바깥·[취소]·Esc·[닫기] 모두 묻기", async ({ page }) => {
   await owner(page, `/#/weiz/class/${term}/setup`);
   const add = page.locator(".card", { has: page.getByRole("heading", { name: "과정", exact: true }) }).getByRole("button", { name: "+ 추가" });
-  const dlg = page.locator("dialog[open]");
+  const dlg = page.locator("dialog[open]:not(.confirm)"), conf = page.getByRole("dialog", { name: "닫을까요?" });
+  // 안 고침: 바깥 누르기·[취소]·Esc 모두 묻지 않고 닫힘
+  for (const how of ["out", "취소", "Escape"]) {
+    await add.click();
+    await expect(dlg).toHaveCount(1);
+    if (how === "out") await page.mouse.click(5, 5); else if (how === "Escape") await page.keyboard.press("Escape"); else await dlg.getByRole("button", { name: "취소", exact: true }).click();
+    await expect(dlg, `안 고친 창 ${how}`).toHaveCount(0);
+    await expect(conf).toHaveCount(0);
+  }
+  // 고침: 넷 다 묻고, [취소](확인 창)면 값이 그대로 남음
   await add.click();
   await dlg.getByLabel("이름").fill("고치던 값");
-  await page.mouse.click(8, 892);
-  await expect(dlg.getByLabel("이름")).toHaveValue("고치던 값");
+  for (const how of ["out", "취소", "Escape", "닫기"]) {
+    if (how === "out") await page.mouse.click(5, 5);
+    else if (how === "Escape") await page.keyboard.press("Escape");
+    else await dlg.getByRole("button", { name: how, exact: true }).first().click();
+    await expect(conf, `고친 창 ${how} → 묻기`).toBeVisible();
+    await conf.getByRole("button", { name: "취소", exact: true }).click();
+    await expect(conf).toHaveCount(0);
+    await expect(dlg.getByLabel("이름")).toHaveValue("고치던 값");
+  }
   await page.keyboard.press("Escape");
-  await expect(dlg).toHaveCount(0);
+  await conf.getByRole("button", { name: "버리고 닫기" }).click();
+  await expect(page.locator("dialog")).toHaveCount(0);
   await expect(add).toBeFocused();
+  // 확인 창은 본문 설명을 aria-describedby 로 잇는다(L-4)
+  await add.click();
+  await dlg.getByLabel("이름").fill("다시");
+  await page.keyboard.press("Escape");
+  const desc = await conf.getAttribute("aria-describedby");
+  await expect(page.locator(`#${desc}`)).toContainText("고친 내용이 저장되지 않았습니다");
+  await conf.getByRole("button", { name: "버리고 닫기" }).click();
+});
+
+test("Esc 거듭(5·10번)에도 묻지 않고 닫히지 않음 · 뒤 화면 멈춤은 열린 창 수와 늘 같음 · 확인 창 Esc 는 원래 창으로(#156 검수 H-1)", async ({ page }) => {
+  await owner(page, "/#/weiz/admin/org");
+  const add = page.locator(".card", { has: page.getByRole("heading", { name: "학교", exact: true }) }).getByRole("button", { name: "+ 추가" });
+  const dlg = page.getByRole("dialog", { name: "학교 추가" }), conf = page.getByRole("dialog", { name: "닫을까요?" });
+  const state = () => page.evaluate(() => ({ open: document.querySelectorAll("dialog[open]").length, all: document.querySelectorAll("dialog").length, lock: document.documentElement.classList.contains("dlg-open") }));
+  for (const n of [5, 10]) {
+    await add.click();
+    await dlg.getByLabel("이름 (40자까지)").fill(`가상 학교 ${n}`);
+    for (let i = 1; i <= n; i++) {
+      await page.keyboard.press("Escape");
+      await expect(dlg, `Esc ${i}: 고친 창은 남음`).toBeVisible();
+      await expect(conf, `Esc ${i}: 홀수면 확인 창, 짝수면 원래 창으로`).toHaveCount(i % 2);
+      expect(await state()).toEqual({ open: 1 + (i % 2), all: 1 + (i % 2), lock: true });
+    }
+    await expect(dlg.getByLabel("이름 (40자까지)")).toHaveValue(`가상 학교 ${n}`);
+    if (n === 5) await conf.getByRole("button", { name: "버리고 닫기" }).click(); // 5번째 Esc 뒤 확인 창 → 버리고 닫기
+    else { await page.keyboard.press("Escape"); await conf.getByRole("button", { name: "버리고 닫기" }).click(); }
+    await expect(dlg).toHaveCount(0);
+    expect(await state(), "닫은 뒤: 창·멈춤 남지 않음").toEqual({ open: 0, all: 0, lock: false });
+  }
+  // 창이 열린 채 화면을 옮기면(주소 경로 바뀜·뒤로 가기) 창이 닫히고 멈춤도 남지 않음
+  await add.click();
+  await dlg.getByLabel("이름 (40자까지)").fill("옮기기 전");
+  await page.evaluate(() => { location.hash = "#/weiz/admin/users"; });
+  await expect(page.locator("dialog")).toHaveCount(0);
+  expect(await state()).toEqual({ open: 0, all: 0, lock: false });
+  await page.goBack();
+  await add.click();
+  await expect(dlg).toBeVisible();
+  await page.goBack();
+  await expect(page.locator("dialog")).toHaveCount(0);
+  expect(await state()).toEqual({ open: 0, all: 0, lock: false });
+});
+
+for (const [w, h] of [[1440, 900], [390, 844]] as const) {
+  test(`창이 열린 채 저장 실패 ${w}: 알림이 창 위에 보이고 창 안 오류 줄에도 · 실패 알림은 [닫기]까지 남음(#156 검수 M-1·L-2)`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await owner(page, `/#/weiz/class/${term}/setup`);
+    await page.route((u) => u.href === API, async (r) => {
+      const b = JSON.parse(r.request().postData() ?? "{}");
+      if (b.action !== "classSetup") return r.fallback();
+      await r.fulfill({ status: 400, json: { ok: false, error: "가상 실패: 저장하지 못했습니다." } });
+    });
+    await page.locator(".card", { has: page.getByRole("heading", { name: "과정", exact: true }) }).getByRole("button", { name: "+ 추가" }).click();
+    const dlg = page.locator("dialog[open]");
+    await dlg.getByLabel("이름").fill("실패할 과정");
+    await dlg.getByRole("button", { name: "저장" }).click();
+    const t = dlg.locator("#toasts .toast.bad");
+    await expect(t).toContainText("가상 실패");
+    await expect(dlg.locator(".dlg-err")).toContainText("가상 실패");
+    await expect(dlg.locator(".dlg-err")).toHaveAttribute("role", "alert");
+    // 알림 가운데를 짚으면 알림이 맞음(창에 가려지지 않음)
+    const hit = await t.evaluate((el) => { const r = el.getBoundingClientRect(); return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest(".toast"); });
+    expect(hit, "알림이 창 위에 보임").toBe(true);
+    await shot(page, `d_실패알림_창위_${w}`);
+    // 실패 알림은 남는 시간이 지나도 남음 → [닫기]
+    await page.evaluate(() => document.documentElement.style.setProperty("--toast-life", "200ms"));
+    await page.waitForTimeout(700);
+    await expect(t).toBeVisible();
+    // 성공 알림 셋이 와도 실패 알림은 밀리지 않음
+    for (const m of ["가상 성공 1", "가상 성공 2", "가상 성공 3"]) await page.evaluate((m) => import("/src/shared/ui/ui.ts").then((u) => u.toast(m, "ok")), m);
+    await expect(t).toBeVisible();
+    await t.getByRole("button", { name: "알림 닫기" }).click();
+    await expect(t).toHaveCount(0);
+    // 다시 고치기 시작하면 오류 줄은 지워짐, 창을 닫으면 알림 상자는 본문으로 돌아감
+    await dlg.getByLabel("이름").fill("다시");
+    await expect(dlg.locator(".dlg-err")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "버리고 닫기" }).click();
+    await expect(page.locator("body > #toasts")).toHaveCount(1);
+    await page.evaluate(() => document.documentElement.style.removeProperty("--toast-life"));
+  });
+}
+
+test("보통 알림은 마우스를 올리면 멈춤, 떠나면 다시 셈(#156 검수 L-2)", async ({ page }) => {
+  await owner(page, `/#/weiz/class/${term}/overview`);
+  await page.evaluate(() => document.documentElement.style.setProperty("--toast-life", "400ms"));
+  await page.evaluate(() => import("/src/shared/ui/ui.ts").then((u) => u.toast("가상 멈춤 알림", "ok")));
+  const t = page.locator("#toasts .toast", { hasText: "가상 멈춤 알림" });
+  await t.hover();
+  await page.waitForTimeout(900);
+  await expect(t, "올려 둔 동안 남음").toBeVisible();
+  await page.mouse.move(5, 5);
+  await expect(t).toHaveCount(0, { timeout: 3000 });
+});
+
+test("390 창 본문은 창 폭을 넘지 않음(#156 검수 M-2): 학생 추가", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await owner(page, `/#/weiz/class/${term}/roster`);
+  await page.getByRole("button", { name: /학생 추가/ }).first().click();
+  const dlg = page.getByRole("dialog", { name: "학생 추가" });
+  await settle(dlg);
+  const g = await dlg.evaluate((d) => { const b = d.querySelector(".db")!; const r = d.getBoundingClientRect(), x = b.getBoundingClientRect(); return { dr: Math.round(r.right), br: Math.round(x.right), sw: b.scrollWidth, cw: b.clientWidth }; });
+  expect(g.br, "본문 오른쪽 끝 ≤ 창 오른쪽 끝").toBeLessThanOrEqual(g.dr);
+  expect(g.sw, "본문 안에서 옆으로 넘치지 않음").toBeLessThanOrEqual(g.cw + 1);
+  await shot(page, "d_학생추가_390");
 });
 
 test("움직임: 열 때 변수 시간, 움직임 줄이기면 꺼짐(닫힐 때 빈 판도 안 만듦)", async ({ page }) => {

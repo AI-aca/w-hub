@@ -2,7 +2,7 @@
 import { html, type TemplateResult } from "lit-html";
 // 창 부품은 dialog.ts 한곳(화면_기준 4-6). 옛 자리에서 부르던 화면이 그대로 쓰게 여기서도 내보낸다
 export { ask, openDialog, openHelp, openSheet } from "./dialog";
-import { cssMs } from "./dialog";
+import { cssMs, dialogError } from "./dialog";
 
 /** 로그아웃·만료로 화면을 다시 불러올 때 그 직전 알림(만료·버린 칸)을 다시 불러온 뒤에도 보이게 잠시 이 창(sessionStorage)에 맡긴다 */
 const HELD = "whub_held_toasts";
@@ -18,8 +18,9 @@ let leaving = false;
 export const leavingPage = (): boolean => leaving;
 export function reloadPage(): void { leaving = true; location.reload(); }
 
-/** 알림(화면_기준 4-6): 자리는 한 곳(오른쪽 아래, 좁은 화면은 아래 가운데) · 같은 알림이 이어 나면 하나로 합침 · 셋까지만 쌓임 ·
- *  남는 시간(--toast-life·--toast-life-bad)과 움직임(--dur-*)은 app.css 변수 */
+/** 알림(화면_기준 4-6): 자리는 한 곳(오른쪽 아래, 좁은 화면은 아래 가운데 — 창이 열려 있으면 맨 위 창 안) · 같은 알림이 이어 나면 하나로 합침 · 셋까지만 쌓임 ·
+ *  보통 알림은 남는 시간(--toast-life) 뒤 사라지고 마우스를 올리거나 커서가 있으면 멈춤 · 실패 알림(bad)은 [닫기]를 누를 때까지 남고
+ *  성공 알림에 밀려 빠지지 않음, 창이 열려 있으면 그 창의 오류 줄에도 적음(#156 검수 M-1·L-2) · 움직임(--dur-*)은 app.css 변수 */
 const TOAST_MAX = 3;
 const toastTimers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
 function dropToast(el: HTMLElement, now = false): void {
@@ -35,11 +36,11 @@ export function toast(msg: string, kind: "" | "ok" | "bad" = ""): void {
   if (holding) { try { const a = JSON.parse(sessionStorage.getItem(HELD) ?? "[]") as unknown[]; a.push([msg, kind]); sessionStorage.setItem(HELD, JSON.stringify(a.slice(-5))); } catch { /* 저장 불가 브라우저 */ } }
   const box = document.getElementById("toasts");
   if (!box) return;
+  if (kind === "bad") dialogError(msg);
   const live = [...box.querySelectorAll<HTMLElement>(".toast:not(.out)")];
-  const life = cssMs(kind === "bad" ? "--toast-life-bad" : "--toast-life", kind === "bad" ? 5000 : 2500);
   const last = live[live.length - 1];
   let el: HTMLElement;
-  if (last && last.textContent === msg && last.dataset.kind === kind) {
+  if (last && last.dataset.msg === msg && last.dataset.kind === kind) {
     // 같은 알림이 이어 나면 새로 쌓지 않고 남는 시간만 다시 센다(살짝 깜빡여 다시 났다는 것만 보인다)
     el = last;
     clearTimeout(toastTimers.get(el));
@@ -48,12 +49,35 @@ export function toast(msg: string, kind: "" | "ok" | "bad" = ""): void {
     el = document.createElement("div");
     el.className = "toast " + kind;
     el.dataset.kind = kind;
-    el.textContent = msg;
+    el.dataset.msg = msg;
+    const t = document.createElement("span");
+    t.textContent = msg;
+    el.appendChild(t);
+    if (kind === "bad") {
+      const x = document.createElement("button");
+      x.type = "button"; x.className = "toast-x"; x.textContent = "닫기"; x.setAttribute("aria-label", "알림 닫기");
+      x.addEventListener("click", () => dropToast(el));
+      el.appendChild(x);
+    } else {
+      // 읽는 동안은 멈춤(마우스를 올리거나 커서가 들어오면), 떠나면 다시 센다
+      el.addEventListener("mouseenter", () => clearTimeout(toastTimers.get(el)));
+      el.addEventListener("focusin", () => clearTimeout(toastTimers.get(el)));
+      el.addEventListener("mouseleave", () => armToast(el));
+      el.addEventListener("focusout", () => armToast(el));
+    }
     box.appendChild(el);
     for (const old of box.querySelectorAll<HTMLElement>(".toast.out")) dropToast(old, true);
-    for (const old of live.slice(0, Math.max(0, live.length + 1 - TOAST_MAX))) dropToast(old, true);
+    // 넷째부터는 가장 오래된 것을 뺀다 — 실패 알림은 실패 알림에만 밀린다(성공 알림이 실패 글을 밀어내지 않게)
+    const over = live.length + 1 - TOAST_MAX;
+    if (over > 0) for (const old of (kind === "bad" ? live : live.filter((x) => x.dataset.kind !== "bad")).slice(0, over)) dropToast(old, true);
   }
-  toastTimers.set(el, setTimeout(() => dropToast(el), life));
+  armToast(el);
+}
+/** 보통 알림의 남는 시간을 (다시) 센다. 실패 알림은 세지 않음([닫기]까지 남음) */
+function armToast(el: HTMLElement): void {
+  clearTimeout(toastTimers.get(el));
+  if (el.dataset.kind === "bad" || !el.isConnected) return;
+  toastTimers.set(el, setTimeout(() => dropToast(el), cssMs("--toast-life", 2500)));
 }
 
 /** 시간 제한 신호: ms 뒤에 끊는다(서버 호출 api() 가 쓴다). AbortSignal.timeout 은 Safari 15.x 에 없어

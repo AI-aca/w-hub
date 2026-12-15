@@ -120,7 +120,7 @@ export function openViewer(spec: ViewerSpec, key: string): void {
       ${c.err ? html`<div class="empty">${c.err}</div>` : c.body ? html`<div class="pv-pages ${loading ? "stale" : ""}" data-key=${c.shown}>${c.body}</div>`
         : html`<div class="loading">불러오는 중…</div>`}
       ${c.body && !c.err && c.spec.below ? html`<div class="pv-below no-print">${c.spec.below(c.shown)}</div>` : nothing}</div>`;
-  }, { size: "l", className: "pv", tools, onClose: () => {
+  }, { size: "l", className: "pv", tools, ownRoute: true, onClose: () => {
     removeEventListener("keydown", onKey);
     removeEventListener("hashchange", onHash);
     c.ro?.disconnect();
