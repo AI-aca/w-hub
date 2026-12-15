@@ -110,7 +110,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "위 띠의 [실전특강]을 누르면 왼쪽 목록 맨 위 칸에 과정·학기가 있습니다.", clip: "c-pick-1", go: to("class") },
       { text: "[과정] 칸에서 과정을 고르면 그 과정의 기본 학기로 바뀝니다. 학기가 아직 없는 과정은 이름 뒤에 '(학기 없음)'이 붙습니다.", clip: "c-pick-2", go: cls("summary") },
       { text: "[학기] 단추로 차수를 바꿉니다. 다른 화면(예: [학생·반편성])으로 옮겨도, 주소를 저장해 다시 열어도 고른 학기가 그대로입니다.", clip: "c-pick-3", go: cls("roster") },
-      { text: "창이 좁아 왼쪽이 접히면 같은 칸이 제목 아래 조건 줄 맨 앞에 나옵니다.", clip: "c-pick-4", go: cls("roster") },
+      { text: "왼쪽 목록을 [화면 목록 접기]로 접거나 창이 좁아 왼쪽이 접히면, 같은 칸이 제목 아래 조건 줄 맨 앞에 나옵니다. [화면 목록 펼치기]로 다시 펼칩니다.", clip: "c-pick-4", go: cls("roster") },
     ] },
     { id: "c-input", title: "성적 입력", need: { area: WEEKLY, role: "editor" }, steps: [
       { text: "왼쪽 목록의 [성적 입력]을 누릅니다.", clip: "c-input-1", go: cls("input") },

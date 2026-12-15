@@ -161,6 +161,8 @@ const side = (page: Page, name: string) => page.locator("aside.side").getByRole(
 const dlg = (page: Page) => page.locator("dialog[open]").last();
 /** 실전특강 왼쪽 위 칸(과정·학기) */
 const mtop = (page: Page) => page.locator("aside.side .s1.mtop");
+/** 서버 자료를 받아 그리기를 기다릴 때(시작 화면 go() 와 같은 15초) */
+const LOAD = { timeout: 15_000 };
 /** 학생 넣기 창: 기본 목록(영재학교·과학고·실전특강)에 없는 가상 학생은 이름으로 찾아 고른다 */
 async function findPick(p: Page, name: string, clip?: string): Promise<void> {
   await type(p, dlg(p).getByLabel(clip ? ui(clip, 0) : "이름 찾기", { exact: true }), name);
@@ -224,25 +226,28 @@ export const TASKS: Task[] = [
   } },
   // 실전특강(가상 과정 갑·을·병). 넓은 폭(1280)에서 과정·학기는 왼쪽 위 칸, 1024 에서는 조건 줄 맨 앞(#183)
   { id: "c-pick", prep: (p) => go(p, `/#/${WS}/home`), steps: {
-    "c-pick-1": async (p) => { await click(p, top(p, ui("c-pick-1"))); await expect(mtop(p).getByLabel("과정", { exact: true })).toBeVisible(); },
-    "c-pick-2": async (p) => { await choose(p, mtop(p).getByLabel(ui("c-pick-2"), { exact: true }), String(S.cB)); await expect(mtop(p).getByRole("button", { name: "[2차]", exact: true })).toHaveAttribute("aria-pressed", "true"); },
+    "c-pick-1": async (p) => { await click(p, top(p, ui("c-pick-1"))); await expect(mtop(p).getByLabel("과정", { exact: true })).toBeVisible(LOAD); },
+    "c-pick-2": async (p) => { await choose(p, mtop(p).getByLabel(ui("c-pick-2"), { exact: true }), String(S.cB)); await expect(mtop(p).getByRole("button", { name: "[2차]", exact: true })).toHaveAttribute("aria-pressed", "true", LOAD); },
     "c-pick-3": async (p) => {
       await click(p, mtop(p).getByRole("group", { name: ui("c-pick-3", 0), exact: true }).getByRole("button", { name: "[1차]", exact: true }));
       await click(p, side(p, ui("c-pick-3", 1)));
-      await expect(mtop(p).getByRole("button", { name: "[1차]", exact: true })).toHaveAttribute("aria-pressed", "true");
+      await expect(mtop(p).getByRole("button", { name: "[1차]", exact: true })).toHaveAttribute("aria-pressed", "true", LOAD);
     },
+    // 영상 크기가 정해져 있어 창 폭을 바꾸지 않고 접기 단추로 보인다(좁은 폭과 같은 자리 — #183 시험이 1024·768·390 을 봄)
     "c-pick-4": async (p) => {
-      await p.setViewportSize({ width: 1024, height: 800 }); await rest(p, 700);
+      await click(p, p.getByRole("button", { name: ui("c-pick-4", 0), exact: true }));
       const c = p.locator(".head .cond");
       await point(p, c.getByLabel("과정", { exact: true })); await point(p, c.getByRole("group", { name: "학기", exact: true })); await rest(p, 500);
+      await click(p, p.getByRole("button", { name: ui("c-pick-4", 1), exact: true }));
+      await expect(mtop(p).getByLabel("과정", { exact: true })).toBeVisible();
     },
   } },
-  { id: "c-input", prep: async (p) => { await p.setViewportSize({ width: 1280, height: 800 }); await go(p, `/#/${WS}/class/${S.tA2}/summary`); }, steps: {
-    "c-input-1": async (p) => { await click(p, side(p, ui("c-input-1"))); await expect(p.getByLabel(`${NAMES[0]} 출결`, { exact: true })).toBeVisible(); },
+  { id: "c-input", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/summary`), steps: {
+    "c-input-1": async (p) => { await click(p, side(p, ui("c-input-1"))); await expect(p.getByLabel(`${NAMES[0]} 출결`, { exact: true })).toBeVisible(LOAD); },
     "c-input-2": async (p) => {
       await choose(p, p.locator(".head .cond").getByLabel(ui("c-input-2", 0), { exact: true }), String(S.sess[2]));
       await click(p, p.getByRole("tablist", { name: ui("c-input-2", 1), exact: true }).getByRole("tab", { name: K.k2, exact: true }));
-      await expect(p.getByLabel(`${NAMES[3]} 출결`, { exact: true })).toBeVisible();
+      await expect(p.getByLabel(`${NAMES[3]} 출결`, { exact: true })).toBeVisible(LOAD);
     },
     "c-input-3": async (p) => {
       await choose(p, p.getByLabel(`${NAMES[3]} 출결`, { exact: true }), "지각");
@@ -261,7 +266,7 @@ export const TASKS: Task[] = [
     "c-dash-1": async (p) => {
       await click(p, side(p, ui("c-dash-1", 0)));
       await click(p, p.getByRole("tablist", { name: ui("c-dash-1", 1), exact: true }).getByRole("tab", { name: K.k2, exact: true }));
-      await expect(p.locator(".main table.ev tbody tr")).toHaveCount(2);
+      await expect(p.locator(".main table.ev tbody tr")).toHaveCount(2, LOAD);
     },
     "c-dash-2": async (p) => { const th = p.locator(".main table.ev th", { hasText: new RegExp(`^${ui("c-dash-2")}`) }); await click(p, th); await click(p, th); },
     "c-dash-3": async (p) => {
