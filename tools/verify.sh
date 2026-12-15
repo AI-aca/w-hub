@@ -17,10 +17,12 @@ source "$ROOT/tests/local/slot.sh"
 # 포트는 환경 변수로 바꿀 수 있다(같은 PC 의 다른 시험과 겹치지 않게): 화면 시험 서버 E2E_API_PORT(기본 8000), DB 는 PGPORT·SUPABASE_DB_URL.
 API_PORT="${E2E_API_PORT:-8000}"
 # 슬롯 1·2·3 은 임시 폴더도 따로 쓴다(임시 폴더 안 파일 수를 세는 시험이 있어 동시 실행과 섞이지 않게 — PR #140 검수 L-1). 통과하면 지우고, 실패하면 시험 서버 기록을 보도록 남긴다.
+# Windows 는 슬롯 0 도 따로 쓴다: 임시 파일을 사용자 임시 폴더 아래 whub- 폴더에만 두려고(항목 117 — 공용 규칙 tests/local/tmp.sh).
+# shellcheck source=../tests/local/tmp.sh
+source "$ROOT/tests/local/tmp.sh"
 SLOT_TMP=""
-if [ "$WHUB_TEST_SLOT" != 0 ]; then
-  SLOT_TMP="$(mktemp -d "${TMPDIR:-/tmp}/whub-slot$WHUB_TEST_SLOT-XXXXXX")"; [ -n "$WIN" ] && SLOT_TMP="$(cygpath -m "$SLOT_TMP")"
-  export TMPDIR="$SLOT_TMP" TEMP="$SLOT_TMP" TMP="$SLOT_TMP"
+if [ -n "$WIN" ] || [ "$WHUB_TEST_SLOT" != 0 ]; then
+  whub_tmp_use "slot$WHUB_TEST_SLOT"; SLOT_TMP="$WHUB_TMP"
 fi
 
 archive() {
@@ -153,5 +155,5 @@ SERVE_PID=$!
 for i in $(seq 1 30); do curl -sf -X POST localhost:$API_PORT/api -d '{"action":"config"}' >/dev/null && break; sleep 1; done
 STAGE=e2e
 mkdir -p "$SHOTS"; find "$SHOTS" -maxdepth 1 -name "*.png" -delete
-SHOTS_DIR="$SHOTS" npx playwright test -c tests/e2e/playwright.config.ts
+SHOTS_DIR="$SHOTS" npm run -s test:e2e
 echo "== 통과. 캡처: $SHOTS"

@@ -4,8 +4,7 @@
 // 원본과의 비교는 같은 자료로 원본 함수(tests/server/wmock/report_original.js)를 Node 에서 돌린 결과와 화면 HTML 을 같은 규칙(mock_tokens.ts)으로 잘라 본다.
 import { execFileSync } from "node:child_process";
 import { deflateSync } from "node:zlib";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import * as O0 from "../server/wmock/report_original.js";
@@ -16,6 +15,7 @@ import { xlsxBytes } from "../../web/src/shared/core/xlsx";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { orgFree, tableTokens, tokens } from "./mock_tokens";
 import { API, SIGN, WEB } from "./urls";
+import { whubTmp } from "../../tools/tmp.mjs";
 
 // deno-lint-ignore no-explicit-any
 const O: any = O0;
@@ -293,7 +293,7 @@ test("시험 목록·가져오기: 내보낸 엑셀로 새 차수 가져오기 �
   expect(p.students.length, "보존용 기록은 '과거 자료 보기'를 켰을 때만 들어감").toBe(24);
   expect(p.students.find((s) => s.name === NAMES[5])!.m).toEqual(g1.takers.find((t: J) => labelOf(t) === NAMES[5]).m);
   // 3차로 바꿔 가져오기(새로 추가)
-  const dir = mkdtempSync(join(tmpdir(), "whub-imp-"));
+  const dir = whubTmp("imp"); // 임시 자리 공용 규칙(tools/tmp.mjs)
   const file = (name: string, round: number, edit?: (rows: J[]) => void) => {
     const rows = p.students.map((s) => ({ ...s, m: [...s.m], s: [...s.s] }));
     edit?.(rows);

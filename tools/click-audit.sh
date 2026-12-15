@@ -18,6 +18,9 @@ ROOT="$PWD"
 case "${WHUB_TEST_SLOT:-}" in 1|2|3|4|5|6|7) ;; *) echo "WHUB_TEST_SLOT(1~7)을 주세요(지금: '${WHUB_TEST_SLOT:-}'). 자리 0(DB 5433)은 쓰지 않습니다. 예: WHUB_TEST_SLOT=1 npm run audit:click" >&2; exit 1 ;; esac
 WIN=""; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) WIN=1; export PGHOST="${PGHOST:-localhost}" ;; esac
 [ -n "$WIN" ] || { echo "지금은 Windows(Git Bash) 시험 DB(setup:win)만 받습니다 — 그 DB 가 이 자리 것인지 확인할 수 있어야 해서." >&2; exit 1; }
+# 임시 파일(브라우저 프로필·시험 서버의 임시 파일)은 사용자 임시 폴더 아래 whub-click-audit-… 에만(항목 117 — tests/local/tmp.sh)
+# shellcheck source=../tests/local/tmp.sh
+source "$ROOT/tests/local/tmp.sh"; whub_tmp_use click-audit
 if [ -n "$WIN" ]; then DENO=("$ROOT/node_modules/deno/deno.exe"); else DENO=(npx deno); fi
 # shellcheck source=../tests/local/slot.sh
 source "$ROOT/tests/local/slot.sh"

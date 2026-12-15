@@ -6,8 +6,8 @@
 //           pg_guard 가 표지를 보는 동안 다른 형제 모듈이 먼저 실행될 수 있어, 도우미가 가져올 때 DB 에 질의하면 guard_first 의 확인보다 앞설 수 있다(guard_first.ts 설명).
 // --self: 일부러 틀린 본보기(규칙마다 하나)가 걸리고 맞는 본보기가 지나가는지 본다.
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { whubTmp } from "./tmp.mjs";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PG = /^(npm:)?postgres(@|$)/;
@@ -62,7 +62,7 @@ export function check(root) {
 }
 
 function self() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "test-guard-check-"));
+  const dir = whubTmp("test-guard-check"); // 임시 자리 공용 규칙(tools/tmp.mjs)
   const put = (rel, s) => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), s); };
   try {
     put("tests/local/guard_first.ts", "");
