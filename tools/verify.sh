@@ -155,5 +155,5 @@ SERVE_PID=$!
 for i in $(seq 1 30); do curl -sf -X POST localhost:$API_PORT/api -d '{"action":"config"}' >/dev/null && break; sleep 1; done
 STAGE=e2e
 mkdir -p "$SHOTS"; find "$SHOTS" -maxdepth 1 -name "*.png" -delete
-SHOTS_DIR="$SHOTS" npx playwright test -c tests/e2e/playwright.config.ts
+SHOTS_DIR="$SHOTS" npm run -s test:e2e
 echo "== 통과. 캡처: $SHOTS"

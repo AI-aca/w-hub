@@ -9,7 +9,7 @@
     "check": "node tools/arch-check.mjs --self && node tools/arch-check.mjs && node tools/ui-check.mjs --self && node tools/ui-check.mjs && node tools/eol-check.mjs --self && node tools/eol-check.mjs && node tools/tmp-check.mjs --self && node tools/tmp-check.mjs",
     "check:server": "cd supabase/functions/api && deno check index.ts && deno lint",
     "test:server": "bash tests/local/db_reset.sh && cd tests/server && deno test -A api_test.ts",
-    "test:e2e": "playwright test -c tests/e2e/playwright.config.ts",
+    "test:e2e": "node tools/e2e.mjs",
     "verify": "bash tools/verify.sh",
     "audit:click": "bash tools/click-audit.sh",
     "status-board": "node tools/status-board.mjs",
