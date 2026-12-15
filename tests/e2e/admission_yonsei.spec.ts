@@ -440,7 +440,7 @@ test("입학요강(입력): 기출 탭 없음 · 제목 '입학요강' · 사용
   await open(page, "ys-ed@test.kr", `/#/${WS}/apply/materials`);
   await expect(page.getByRole("heading", { name: "입학요강" })).toBeVisible();
   await expect(page.getByText("기출", { exact: false })).toHaveCount(0);
-  await expect(page.locator("nav[aria-label='입시 화면'] a")).toHaveText(["합격·링크", "입학요강", "입시 사용 안내"]); // 위 띠 [지원·합격] 왼쪽(항목 117)
+  await expect(page.locator("nav[aria-label='입시 화면'] a")).toHaveText(["합격·링크", "입학요강"]); // 위 띠 [지원·합격] 왼쪽(항목 117)
   await widths(page, "입학요강", "17_입학요강");
   await page.goto(`/#/${WS}/record/guide`);
   await expect(page.locator(".loading")).toHaveCount(0);

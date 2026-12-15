@@ -2,14 +2,12 @@
 .top .guide-btn{flex:none;display:inline-flex;align-items:center;gap:var(--sp-dense);height:32px;padding:0 var(--sp-3);border:1px solid var(--on-brand-line);border-radius:var(--r-m);background:transparent;color:var(--on-brand);font:inherit;font-size:var(--fs-m);font-weight:600;white-space:nowrap;cursor:pointer}
 .top .guide-btn:hover{background:var(--on-brand-raise)}
 .top .guide-btn i{font-style:normal;font-weight:700;width:20px;height:20px;border-radius:50%;display:inline-grid;place-items:center;background:var(--on-brand-raise);font-size:var(--fs-s)}
-/* 768~1399(화면 폭 기준선): 위 띠 메뉴 7개가 한 줄에 다 들어가야 해서(메뉴는 줄이지 않음) 위 띠 단추를 빼고, 내 계정 창 안의 [사용 안내]·왼쪽 목록 맨 아래 줄로 연다.
-   (CI 글꼴로 768 은 단추 28px 만 더해도 '관리'가, 1100 은 글 단추로 '지원·합격·관리'가 밀려 숨었다) */
-@media (min-width:768px) and (max-width:1399px){.top .guide-btn{display:none}}
-/* 휴대폰(767 아래, 메뉴가 둘째 줄): 동그라미 '?' 만 */
-@media (max-width:1099px){
-  .top .guide-btn{border:0;padding:0;gap:0;height:auto;margin-left:var(--sp-hair)}
+/* 1399 아래(화면 폭 기준선): 글 없는 동그라미 단추(44px, 이름은 aria-label·title). 자리는 내 계정 단추 바로 앞 그대로(검수 Rv164 ①).
+   위 띠 메뉴는 줄이지 않는다 — 768~1099 에서 모자란 자리는 위 띠 안 여백(app.css --top-gap)을 좁혀 낸다 */
+@media (max-width:1399px){
+  .top .guide-btn{width:44px;height:44px;padding:0;gap:0;border:0;border-radius:50%;justify-content:center}
   .top .guide-btn span{display:none}
-  .top .guide-btn i{width:28px;height:28px}
+  .top .guide-btn i{width:30px;height:30px;font-size:var(--fs-m)}
 }
 button.item.gd-row{width:100%;border:0;background:transparent;font:inherit;text-align:left}
 
@@ -29,6 +27,10 @@ button.item.gd-row{width:100%;border:0;background:transparent;font:inherit;text-
 .gd-clip{display:block;width:100%;max-width:720px;aspect-ratio:8/5;border:1px solid var(--line);border-radius:var(--r-m);background:var(--bg)}
 .gd-go{align-self:flex-start}
 .gd-none{padding:var(--sp-5)}
+.gd-note{margin:0;color:var(--mute);font-size:var(--fs-s)}
+/* 입시 메뉴: 옛 입시 사용 안내 글(머리 줄은 창 제목과 겹쳐 뺌) */
+.gd-legacy>.head{display:none}
+.gd-legacy>.content{padding:0;overflow:visible}
 @media (max-width:767px){
   .gd-body{grid-template-columns:minmax(0,1fr);gap:var(--sp-3)}
   .gd-tasks{position:static}

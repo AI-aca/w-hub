@@ -93,6 +93,4 @@
 .mk-imp td:last-child{white-space:normal}
 .mk-imp .err{color:var(--bad);font-size:var(--fs-s);margin-top:var(--sp-1)}
 .mk-imp .ok2{color:var(--ink2);font-size:var(--fs-s);margin-top:var(--sp-1)}
-.mk-help h3{margin:var(--sp-3) 0 var(--sp-1);font-size:var(--fs-m)}
-.mk-help p,.mk-help li{font-size:var(--fs-m);line-height:1.7;color:var(--ink2);margin:var(--sp-hair) 0}
 /* 인쇄: 출력물 공용 규칙(shared/styles/paper.css #paper-print — A4·쪽 나누기·여백 한곳) */

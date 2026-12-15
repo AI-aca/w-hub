@@ -1,9 +1,11 @@
 // 사용 안내 그림의 단계(web/src/shell/guide/content.ts 의 clip 이름마다 한 동작): 가상 자료 화면을 실제로 누른다.
 //   guide.spec.ts 가 늘(CI) 끝까지 눌러 보고 — 단계의 단추가 화면에서 없어지면 실패 — GUIDE_CLIPS=1 이면 단계마다 영상으로 찍는다(npm run guide:clips).
+//   단계 글의 [ ] 이름은 여기 다시 적지 않고 ui(clip) 로 글에서 꺼낸다(글과 동작이 따로 고쳐지지 않게, 검수 Rv164 ⑤). 글의 이름을 하나라도 안 쓰면 시험이 실패한다.
 //   자료는 모두 가상: 학생 이름·시험 이름·센터·작업공간 이름(시험 DB 에서만 가명으로 바꿈). 실서버에는 아무것도 보내지 않는다.
 import { execFileSync } from "node:child_process";
 import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 import { API, SIGN, WEB } from "./urls";
+import { clipTasks, uiNames } from "../../web/src/shell/guide/content";
 
 // deno-lint-ignore no-explicit-any
 type J = any;
@@ -13,6 +15,8 @@ export const C1 = "달빛(지역)", C2 = "물빛(지역)";
 /** 응시자 4명 + 아직 안 넣은 2명(창·학생 넣기 단계에서 넣음) */
 export const NAMES = ["한별", "새솔", "온유", "다온", "시우", "하람"];
 export const S: { e1: number; e2: number } = { e1: 0, e2: 0 };
+/** 권한마다 보이는 일을 보려는 가상 계정(모의고사 열람·입력 + 학생 열람) */
+export const USERS = { viewer: "gd-vw@test.kr", editor: "gd-ed@test.kr" } as const;
 
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 async function call(rq: APIRequestContext, tk: string, action: string, body: J = {}): Promise<J> {
@@ -28,6 +32,11 @@ export async function seed(rq: APIRequestContext): Promise<void> {
   sql(`update core.workspace_areas set ready = true where workspace_id = '${WS}' and area in ('students', 'scores_mock')`);
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(OWNER.email)}&name=${encodeURIComponent(OWNER.name)}`)).text();
   const tk = (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token as string;
+  for (const [role, email] of Object.entries(USERS)) {
+    const c = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(email)}`)).text();
+    await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: c } }); // 처음 로그인 = 계정 생김(승인 전)
+    await call(rq, tk, "userSave", { email, status: "approved", memberships: [{ workspace_id: WS, area: "scores_mock", role }, { workspace_id: WS, area: "students", role: "viewer" }] });
+  }
   const centers = (await call(rq, tk, "me")).centers as J[];
   const cid = (n: string) => centers.find((c) => c.name === n).id;
   const ids: string[] = [];
@@ -65,6 +74,18 @@ export const CURSOR = `(() => {
   };
   if (document.body) put(); else addEventListener("DOMContentLoaded", put);
 })();`;
+
+const TEXT = new Map(clipTasks().flatMap((t) => t.steps.flatMap((s) => (s.clip ? [[s.clip, s.text] as const] : []))));
+/** 그 단계 글의 n 번째 [ ] 이름('N' 은 수 자리 → num). 쓴 것을 적어 두어 안 쓴 이름이 있으면 시험이 잡는다 */
+const used = new Map<string, Set<number>>();
+export function ui(clip: string, n = 0, num?: number): string {
+  const name = uiNames(TEXT.get(clip) ?? "")[n];
+  if (!name) throw new Error(`${clip}: 글에 ${n + 1}번째 [ ] 이름이 없음`);
+  used.set(clip, (used.get(clip) ?? new Set()).add(n));
+  return num === undefined ? name : name.replace(/\bN\b|N(?=명)/, String(num));
+}
+/** 글의 [ ] 이름 가운데 동작이 쓰지 않은 것(단계별) */
+export const unusedUi = (): string[] => [...TEXT].flatMap(([clip, text]) => uiNames(text).flatMap((nm, i) => (used.get(clip)?.has(i) ? [] : [`${clip}: [${nm}]`])));
 
 let pace = 1; // 찍을 때 1(사람 눈에 보이는 빠르기), 시험만 돌릴 때 0(기다리지 않음)
 export const setPace = (p: number) => { pace = p; };
@@ -109,28 +130,28 @@ export const TASKS: Task[] = [
     "g-cond-3": (p) => click(p, side(p, "순위별 정리")),
   } },
   { id: "g-student", prep: async (p) => { await go(p, mockUrl(S.e2, "input")); await p.getByLabel("센터", { exact: true }).selectOption(""); }, steps: {
-    "g-stu-1": (p) => click(p, top(p, "학생")),
+    "g-stu-1": (p) => click(p, top(p, ui("g-stu-1"))),
     "g-stu-2": (p) => type(p, p.getByLabel("학생 검색", { exact: true }), NAMES[1]),
     "g-stu-3": (p) => click(p, p.locator(".main table tbody tr", { hasText: NAMES[1] }).first()),
   } },
   { id: "g-dialog", prep: (p) => go(p, mockUrl(S.e2, "input")), steps: {
-    "g-dlg-1": (p) => click(p, p.getByRole("button", { name: "+ 학생 넣기" })),
+    "g-dlg-1": (p) => click(p, p.getByRole("button", { name: ui("g-dlg-1") })),
     "g-dlg-2": (p) => findPick(p, NAMES[4]),
     "g-dlg-3": async (p) => {
       await point(p, dlg(p).getByRole("button", { name: "닫기", exact: true }).last()); await p.keyboard.press("Escape"); await rest(p, 900);
-      await click(p, dlg(p).getByRole("button", { name: "취소", exact: true }));
+      await click(p, dlg(p).getByRole("button", { name: ui("g-dlg-3"), exact: true }));
       await expect(dlg(p).getByRole("button", { name: "1명 넣기" })).toBeVisible();
     },
     "g-dlg-4": async (p) => { await click(p, dlg(p).getByRole("button", { name: "1명 넣기" })); await expect(p.locator("dialog[open]")).toHaveCount(0); },
   } },
   { id: "m-open", prep: (p) => go(p, `/#/${WS}/home`), steps: {
-    "m-open-1": (p) => click(p, top(p, "모의고사")),
+    "m-open-1": (p) => click(p, top(p, ui("m-open-1"))),
     "m-open-2": (p) => choose(p, p.getByLabel("시험", { exact: true }), String(S.e1)),
-    "m-open-3": async (p) => { await click(p, side(p, "시험 목록")); await click(p, p.locator(".main table tbody tr", { hasText: "가상 2차" }).getByRole("button", { name: "열기" })); },
+    "m-open-3": async (p) => { await click(p, side(p, ui("m-open-3", 0))); await click(p, p.locator(".main table tbody tr", { hasText: "가상 2차" }).getByRole("button", { name: ui("m-open-3", 1) })); },
   } },
   { id: "m-score", prep: (p) => go(p, mockUrl(S.e2, "input")), steps: {
-    "m-score-1": (p) => click(p, p.getByRole("button", { name: "+ 학생 넣기" })),
-    "m-score-2": async (p) => { await findPick(p, NAMES[5]); await click(p, dlg(p).getByRole("button", { name: "1명 넣기" })); await expect(p.locator("dialog[open]")).toHaveCount(0); },
+    "m-score-1": (p) => click(p, p.getByRole("button", { name: ui("m-score-1") })),
+    "m-score-2": async (p) => { await findPick(p, NAMES[5]); await click(p, dlg(p).getByRole("button", { name: ui("m-score-2", 0, 1) })); await expect(p.locator("dialog[open]")).toHaveCount(0); },
     "m-score-3": async (p) => {
       for (const [n, v] of [["1", "8"], ["2", "7"], ["3", "10"]]) { await type(p, p.getByLabel(`${NAMES[5]} 수학 ${n}번`, { exact: true }), v); await p.keyboard.press("Tab"); await rest(p, 300); }
       await expect(p.locator(".hsave")).toContainText("저장");
@@ -144,11 +165,38 @@ export const TASKS: Task[] = [
     },
   } },
   { id: "m-undo", prep: (p) => go(p, mockUrl(S.e2, "input")), steps: {
-    "m-undo-1": (p) => click(p, p.getByRole("button", { name: "바뀐 내역" })),
+    "m-undo-1": (p) => click(p, p.getByRole("button", { name: ui("m-undo-1") })),
     "m-undo-2": async (p) => { const rows = dlg(p).locator("table tbody tr"); await expect(rows.first()).toBeVisible(); await point(p, rows.nth(0)); await point(p, rows.nth(1)); await rest(p, 600); },
-    "m-undo-3": async (p) => { await click(p, dlg(p).locator("table tbody tr").first().getByRole("button", { name: "되돌리기" })); await click(p, dlg(p).getByRole("button", { name: "되돌리기", exact: true })); },
+    "m-undo-3": async (p) => { await click(p, dlg(p).locator("table tbody tr").first().getByRole("button", { name: ui("m-undo-3") })); await click(p, dlg(p).getByRole("button", { name: ui("m-undo-3"), exact: true })); },
   } },
 ];
+
+/** 화면 뼈대 지문(검수 Rv164 ⑤): 왼쪽 목록·본문·열린 창에 보이는 단추·링크·입력 칸의 종류와 이름(처음 나온 차례, 겹치면 한 번).
+ *  그림을 찍을 때 단계마다 남기고(clips/prints.json), 늘(CI) 같은 단계 끝에서 다시 떠 비교한다 — 다르면 그림이 낡았다는 뜻(다시 찍어야 함).
+ *  값(점수·날짜)·글 내용은 넣지 않는다(이름만). 그리는 중에 뜨지 않게 두 번 연달아 같을 때까지 기다린다 */
+export async function skeleton(page: Page): Promise<string[]> {
+  const read = () => page.evaluate(() => {
+    const out: string[] = [];
+    for (const root of document.querySelectorAll("aside.side, main.main, dialog[open]")) {
+      for (const el of root.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [role=tab]")) {
+        if (!el.checkVisibility()) continue;
+        const lab = (el as HTMLInputElement).labels?.[0]?.textContent ?? "";
+        const name = (el.getAttribute("aria-label") || lab || (el.tagName === "INPUT" || el.tagName === "SELECT" || el.tagName === "TEXTAREA" ? el.getAttribute("placeholder") ?? "" : el.textContent ?? "")).replace(/\s+/g, " ").trim();
+        const k = `${el.tagName.toLowerCase()}${el.getAttribute("type") ? `[${el.getAttribute("type")}]` : ""}:${name}`;
+        if (!out.includes(k)) out.push(k);
+      }
+    }
+    return out;
+  });
+  let prev = await read();
+  for (let i = 0; i < 20; i++) {
+    await page.waitForTimeout(250);
+    const now = await read();
+    if (JSON.stringify(now) === JSON.stringify(prev)) return now;
+    prev = now;
+  }
+  return prev;
+}
 
 /** 시작 화면: 주소로 가서 그려질 때까지(불러오는 중이 없어질 때까지) */
 async function go(page: Page, url: string): Promise<void> {

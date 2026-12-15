@@ -25,7 +25,6 @@ import { openMockLog } from "./log";
 import { reportCond, reportMain, reportPrimary } from "./report";
 import { trendCond, trendMain, trendTabs } from "./trend";
 import { manageMain } from "./manage";
-import { helpDialog } from "./help";
 import "./mock.css";
 
 const AREA = "scores_mock";
@@ -44,7 +43,6 @@ const TABS: { key: string; label: string; need: Need; icon: string; group: strin
 const OLD_KEYS = ["log"];
 let relisted = 0;
 
-const helpBtn = html`<button class="btn" @click=${helpDialog}>사용법 안내</button>`;
 const logBtn = (app: App, s: Sheet | null) => s && can(app, AREA, "editor") ? html`<button class="btn" @click=${() => openMockLog(app, s.exam.id)}>바뀐 내역</button>` : nothing;
 const makeBtn = (app: App) => can(app, AREA, "admin") ? html`<button class="btn pri" @click=${() => createDialog(app)}>+ 새 시험 만들기</button>` : undefined;
 
@@ -105,7 +103,7 @@ export function mockView(app: App): View {
       chips: html`${tab === "settings" ? html`<span class="chip info" data-testid="setup-exam">${ex.school_year}학년도 ${ex.round}차 · ${ex.title}</span>` : nothing}${examChips && date ? html`<span class="chip">시행 ${ymd(date)}</span>` : nothing}${examChips && !inTotal ? html`<span class="chip warn">모의 종합 반영 안 함</span>` : nothing}
         ${examChips && M.viewers.length ? html`<span class="chip info" title="같은 시험을 보고 있는 분">함께 보는 중: ${M.viewers.join(", ")}</span>` : nothing}`,
       primary: tab === "manage" ? makeBtn(app) : tab === "report" && s ? reportPrimary(app, s) : undefined,
-      actions: html`${tab === "input" || tab === "settings" ? logBtn(app, s) : nothing}${helpBtn}`,
+      actions: html`${tab === "input" || tab === "settings" ? logBtn(app, s) : nothing}`,
       save: tab === "input" && s ? mockSave(app) : tab === "settings" && s ? setupSave(app) : undefined,
       cond, tabs: tt?.tabs, tab: tt?.on,
     })}${body}`,
@@ -120,7 +118,7 @@ function noExam(app: App, tab: string): View {
   const cond = tab === "manage" ? undefined : tab === "trend" ? (() => { const tc = trendCond(app); return mockCond(app, { tab, id: 0, centers: tc.centers, extra: tc.extra, stuLabel: tc.label }); })() : mockCond(app, { tab, id: 0 });
   const adm = can(app, AREA, "admin");
   const tt = tab === "trend" ? trendTabs(app) : undefined;
-  const h = head({ title: label, cond, tabs: tt?.tabs, tab: tt?.on, primary: tab !== "trend" ? makeBtn(app) : undefined, actions: helpBtn });
+  const h = head({ title: label, cond, tabs: tt?.tabs, tab: tt?.on, primary: tab !== "trend" ? makeBtn(app) : undefined });
   markQ("mock", qOf());
   if (tab === "manage" || tab === "trend") return { side: nav(app, tab, 0), main: html`${h}${tab === "trend" ? trendMain(app) : manageMain(app)}` };
   return { side: nav(app, tab, 0), main: html`${h}<div class="content"><div class="card"><div class="empty">

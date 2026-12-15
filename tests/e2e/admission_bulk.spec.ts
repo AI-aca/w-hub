@@ -79,7 +79,7 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(열�
 
 test("탭: 열람은 학생 목록·사용 안내만, 입력은 일괄 업로드 더, 관리는 설정까지", async ({ page }) => {
   await open(page, "bk-vw@test.kr", "/#/weiz/record");
-  await expect(tabs(page)).toHaveText(["생기부 진단", "입시 사용 안내"]); // 위 띠 [생기부] 왼쪽(항목 117)
+  await expect(tabs(page)).toHaveText(["생기부 진단"]); // 위 띠 [생기부] 왼쪽(항목 117). 입시 사용 안내 줄은 없앰 — 위 띠·왼쪽 맨 아래 [사용 안내] 창으로(검수 Rv164 ④)
   // 6-A: 열람이 일괄 업로드 주소로 바로 들어오면 공용 '권한 없음' 안내(업로드 화면이 열리지 않음)
   await page.goto("/#/weiz/record/bulk");
   await expect(page.getByTestId("denied")).toHaveAttribute("data-kind", "perm");
@@ -100,7 +100,7 @@ test("탭: 열람은 학생 목록·사용 안내만, 입력은 일괄 업로드
 test("일괄 업로드(입력): 파일명으로 학생 연결 → 두 명씩 업로드 → 확인 필요 → [맞음, 그대로 사용] (저장소·작업은 가짜 응답)", async ({ page }) => {
   const seen: string[] = [];
   await open(page, "bk-ed@test.kr", "/#/weiz/record/bulk");
-  await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 업로드·진단", "입시 사용 안내"]);
+  await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 업로드·진단"]);
   await expect(page.getByRole("heading", { name: "② 업로드한 생기부 진단" }), "진단은 관리만").toHaveCount(0);
   await page.route(`${WEB}/__fake_store/**`, (r: Route) => { seen.push(`PUT ${r.request().url().split("/").pop()}`); return r.fulfill({ status: 200, body: "{}" }); });
   await page.route(API, async (r: Route) => {
@@ -156,7 +156,7 @@ test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 
   const started: number[] = [];
   let polls = 0;
   await open(page, "bk-ad@test.kr", "/#/weiz/record/bulk");
-  await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 업로드·진단", "합격 사례 올리기", "입시 설정", "입시 사용 안내"]);
+  await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 업로드·진단", "합격 사례 올리기", "입시 설정"]);
   const card = page.getByLabel("업로드한 생기부 진단");
   await expect(card.locator("tbody tr")).toHaveCount(2);
   await expect(card.locator("tbody tr").nth(0)).toContainText("가상다");
@@ -283,7 +283,7 @@ test("사용 안내(관리): 선생님 안내 + 관리 안내(일괄·설정)", 
   // 화면 목록(왼쪽)은 좁은 화면에서 [화면 목록]으로 펼치면 밀지 않아도 모두 보임(PR #53 검수 낮음: '사용 안내'가 잘려 보였음)
   await page.getByRole("button", { name: "화면 목록" }).click();
   const tabs = page.locator("nav[aria-label='입시 화면'] a");
-  await expect(tabs).toHaveCount(5); // 위 띠 [생기부] 왼쪽: 생기부 진단 · 일괄 · 합격 사례 / 아래 칸 입시 설정 · 입시 사용 안내(항목 117)
+  await expect(tabs).toHaveCount(4); // 위 띠 [생기부] 왼쪽: 생기부 진단 · 일괄 · 합격 사례 / 아래 칸 입시 설정(항목 117, 입시 사용 안내 줄은 없앰)
   for (const t of await tabs.all()) {
     const b = (await t.boundingBox())!;
     expect(b.x + b.width, `${await t.textContent()} 탭이 화면 안에 다 보임`).toBeLessThanOrEqual(390);

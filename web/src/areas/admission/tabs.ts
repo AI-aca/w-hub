@@ -37,7 +37,7 @@ export function admNav(app: App, on: string, top?: TemplateResult): TemplateResu
   const menu: AdmMenu = isAdmMenu(app.route.menu) ? app.route.menu : "record";
   const link = (i: Item): NavLink => ({ href: admHref(app.ws, i.key), label: i.label, icon: i.icon, on: i.key === on });
   const gs = groups(app, menu).map((g) => ({ title: g.title, items: g.items.filter((i) => i.show !== false).map(link) }));
-  const bottom = [{ key: "settings", label: "입시 설정", icon: "gear", show: can(app, "admission", "admin") }, { key: "guide", label: "입시 사용 안내", icon: "doc" }]
+  const bottom = [{ key: "settings", label: "입시 설정", icon: "gear", show: can(app, "admission", "admin") }]
     .filter((i) => i.show !== false).map(link);
   return screenNav(gs, { top, bottom, label: "입시 화면" });
 }

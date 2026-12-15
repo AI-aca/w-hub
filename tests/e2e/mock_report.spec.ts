@@ -511,7 +511,7 @@ test("로고(덧붙임 8-3): 출력물 머리·사용 안내 창 머리 = 그 �
     await page.waitForFunction(() => !document.querySelector("dialog.pv")?.getAnimations().length);
     if (shots) await page.locator("dialog.pv .mrp .hd").first().screenshot({ path: `${shots}/pv06_출력물머리_로고있음.png` });
     await page.locator("dialog.pv").getByRole("button", { name: "닫기", exact: true }).click();
-    await page.locator(".head").getByRole("button", { name: "사용법 안내" }).click();
+    await page.locator("header.top").getByRole("button", { name: "사용 안내" }).click(); // 사용 안내 창(공용 큰 창 = 머리에 로고)
     await expect(page.locator("dialog[open] .dh img.dlg-logo")).toHaveAttribute("src", `data:image/png;base64,${b64}`);
     if (shots) await page.locator("dialog[open] .dh").screenshot({ path: `${shots}/pv07_사용안내_로고있음.png` });
     await page.keyboard.press("Escape");
@@ -523,7 +523,7 @@ test("로고(덧붙임 8-3): 출력물 머리·사용 안내 창 머리 = 그 �
   await expect(page.locator("dialog.pv .mrp .hd img").first()).not.toHaveAttribute("src", `data:image/png;base64,${b64}`);
   if (shots) await page.locator("dialog.pv .mrp .hd").first().screenshot({ path: `${shots}/pv08_출력물머리_로고없음.png` });
   await page.locator("dialog.pv").getByRole("button", { name: "닫기", exact: true }).click();
-  await page.locator(".head").getByRole("button", { name: "사용법 안내" }).click();
+  await page.locator("header.top").getByRole("button", { name: "사용 안내" }).click(); // 사용 안내 창(공용 큰 창 = 머리에 로고)
   await expect(page.locator("dialog[open] .dh img.dlg-logo")).toHaveCount(0);
   await page.keyboard.press("Escape");
 });
