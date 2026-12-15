@@ -333,9 +333,11 @@ a{color:inherit}
 #toasts{position:fixed;inset:auto;margin:0;padding:0;border:0;background:transparent;overflow:visible;right:var(--sp-5);bottom:var(--sp-5);z-index:var(--z-modal);display:flex;flex-direction:column;gap:var(--sp-2);align-items:flex-end;pointer-events:none;max-width:min(var(--toast-w),calc(100vw - 32px))}
 .toast{background:var(--ink);color:var(--on-brand);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font-weight:600;box-shadow:var(--sh-pop);line-height:1.45;animation:toast-in var(--dur-mid) var(--ease-out)}
 .toast.bad{background:var(--bad)} .toast.ok{background:var(--ok)}
-/* 알림 하나는 누를 수 있다(멈춤·[닫기]) — 상자(#toasts)는 뒤를 막지 않게 그대로 pointer-events:none. 상자는 popover(맨 위 층)라 창 위에 보인다(dialog.ts raiseToasts) */
+/* 알림 하나는 누를 수 있다(멈춤·[닫기]) — 상자(#toasts)는 뒤를 막지 않게 그대로 pointer-events:none. 상자는 popover(맨 위 층)이고, 창이 열려 있으면 맨 위 창 안에 붙어(dialog.ts raiseToasts) 읽히고 눌린다 */
 .toast{pointer-events:auto;display:flex;align-items:center;gap:var(--sp-2)}
-.toast-x{flex:none;min-height:24px;border:1px solid var(--on-brand);background:transparent;color:var(--on-brand);border-radius:var(--r-m);padding:0 var(--sp-2);font:inherit;font-size:var(--fs-s);font-weight:600;cursor:pointer}
+.toast[hidden]{display:none}
+.toast.more{background:var(--ink2);font-weight:400;align-self:flex-end}
+.toast-x{flex:none;min-height:44px;min-width:44px;border:1px solid var(--on-brand);background:transparent;color:var(--on-brand);border-radius:var(--r-m);padding:0 var(--sp-2);font:inherit;font-size:var(--fs-s);font-weight:600;cursor:pointer}
 .toast-x::before{content:"닫기"}
 .toast-x:focus-visible{outline:2px solid var(--on-brand);outline-offset:2px}
 .toast.again{animation:toast-again var(--dur-mid) var(--ease-out)}
@@ -362,7 +364,8 @@ main.main[data-net=load] .empty{visibility:hidden}
 [aria-busy=true]:is(button,a,[role=tab],select){cursor:progress;opacity:.7}
 @media (max-width:767px){#toasts{left:var(--sp-4);right:var(--sp-4);bottom:var(--sp-4);width:auto;align-items:center;max-width:none}
   /* 화면 가득 창 안에서는 위에(아래 줄의 주 단추를 가리지 않게) */
-  html.dlg-full #toasts{top:var(--sp-4);bottom:auto}}
+  html.dlg-full #toasts{top:var(--toast-top,var(--sp-4));bottom:auto} /* 가득 창: 창 머리 줄(제목·✕) 바로 아래(--toast-top 은 dialog.ts 가 잰다) — 머리 줄·아래 단추 줄을 가리지 않게 */
+}
 /* 대화상자 바탕(옛 모양 — 입시 등 부품 밖 dialog 도 이 모양) */
 dialog{border:0;border-radius:var(--r-xl);padding:0;box-shadow:var(--sh-pop);width:min(760px,94vw);max-height:90vh}
 dialog::backdrop{background:var(--scrim)}
