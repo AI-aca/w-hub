@@ -5,7 +5,7 @@
 // 모양(paper.css)은 main.ts 가 한 번 불러 모든 화면에 있다(차트 색 변수 --chart-* 도 거기서).
 // 기관 이름·작업공간 이름은 코드에 적지 않는다 — 부르는 쪽이 서버가 준 이름(wsName)을 넘긴다(공개 저장소 규칙). 로고는 서버(brandGet)가 준 것.
 import { html, nothing, render, type TemplateResult } from "lit-html";
-import { logo } from "../core/brand";
+import { paperLogo } from "../core/brand";
 export * from "./chart";
 
 export interface PaperMeta {
@@ -21,9 +21,9 @@ export interface PaperMeta {
 export const madeText = (d = new Date()): string => new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" })
   .format(d).replace(/\s/g, "").replace(/\.$/, "");
 
-/** 출력물 로고: 그 작업공간 doc 자리 로고(없으면 글자 W). PDF·그림 안에서도 보이게 data: 주소 */
-export function docLogo(ws: string, cls = "paper-logo"): TemplateResult {
-  const lg = logo(ws, "doc");
+/** 출력물 로고: 센터 로고 → 작업공간 doc 자리 로고 → 글자 W(brand.ts paperLogo 한 차례). PDF·그림 안에서도 보이게 data: 주소 */
+export function docLogo(ws: string, cls = "paper-logo", center?: number | null): TemplateResult {
+  const lg = paperLogo(ws, center);
   return lg ? html`<img class=${cls} src=${lg.url} alt="">` : html`<span class="paper-mark" aria-hidden="true">W</span>`;
 }
 export function paperHead(m: PaperMeta): TemplateResult {

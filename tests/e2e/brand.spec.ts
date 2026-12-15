@@ -162,3 +162,34 @@ test("삭제하면 글자 표시로 돌아감 · 원장 아닌 계정은 관리 
   await expect(other.locator(".brand-slot")).toHaveCount(0);
   await other.close();
 });
+
+// 센터별 출력물 로고(항목 117 총괄 결정 2, 0029): 큰 로고 아래 센터마다 올리기·삭제·미리 보기. 없으면 큰 로고(공통)를 씀.
+test("센터별 출력물 로고: 없으면 큰 로고 씀 · 센터에 올리면 그 센터만 올림 · 삭제하면 다시 큰 로고", async ({ page }) => {
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await page.goto("/#/weiz/admin/settings");
+  const cs = page.locator('.brand-ws[data-ws="weiz"] .brand-centers .brand-cslot');
+  await expect(cs.first()).toBeVisible();
+  const n = await cs.count();
+  expect(n, "작업공간 A 의 시험 센터 수만큼").toBeGreaterThan(1);
+  await expect(cs.locator(".chip", { hasText: "큰 로고 씀" }), "앞 시험에서 올린 큰 로고(공통)를 씀").toHaveCount(n);
+  await expect(cs.locator("img.brand-inherit")).toHaveCount(n);
+  await expect(page.locator(".brand-slot"), "기존 자리 수는 그대로").toHaveCount(6);
+  const sent: { center?: number; slot?: string }[] = [];
+  page.on("request", (r) => { const j = r.postDataJSON?.() as { action?: string; center?: number; slot?: string } | null; if (j?.action === "brandSave") sent.push({ center: j.center, slot: j.slot }); });
+  const one = cs.first(), cid = Number(await one.getAttribute("data-center"));
+  await one.locator("input[type=file]").setInputFiles({ name: "wide.png", mimeType: "image/png", buffer: WIDE });
+  await expect(one.locator(".chip", { hasText: "올림" })).toBeVisible();
+  expect(sent).toEqual([{ center: cid, slot: "doc" }]);
+  await expect(one.locator("img.brand-doc:not(.brand-inherit)")).toBeVisible();
+  await expect(cs.locator(".chip", { hasText: "큰 로고 씀" }), "다른 센터는 그대로").toHaveCount(n - 1);
+  await expect(slot(page, "weiz", "doc").locator(".chip", { hasText: "올림" }), "큰 로고는 그대로").toBeVisible();
+  await shot(page, "lg_센터로고_1440");
+  await page.reload();
+  await expect(cs.first().locator(".chip", { hasText: "올림" }), "새로 고쳐도 그대로").toBeVisible();
+  await cs.first().getByRole("button", { name: "삭제" }).click();
+  await page.locator("dialog[open]").getByRole("button", { name: "삭제" }).click();
+  await expect(cs.locator(".chip", { hasText: "큰 로고 씀" })).toHaveCount(n);
+  await expect(slot(page, "weiz", "doc").locator(".chip", { hasText: "올림" })).toBeVisible();
+});

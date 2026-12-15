@@ -7,6 +7,7 @@
 // 자료는 모두 지어낸 가상 자료. 실제 AI·저장소는 부르지 않는다. 입시 영역은 이 시험 DB 에서만 켠다.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { deflateSync } from "node:zlib";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
@@ -297,4 +298,59 @@ test("학생 화면의 진단 결과표 단추(관리자용은 관리만) · 목
   await expect(page.locator(".dg .dg-page").first()).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/report/${S.id2}/parent(\\?.*)?$`));
   await clean(page, "학생 화면 → 진단 결과표");
+});
+
+// 머리 로고(항목 117 총괄 결정 2 — 센터별 출력물 로고, 0029): 그 학생 센터 로고 → 작업공간 출력물 로고 → 글자 상자(성적표와 같은 차례).
+//   PDF 로 저장할 때 로고를 아직 받는 중이면 받기를 기다린 뒤 만든다(글자 상자로 저장되지 않게). 로고는 시험 안에서 만든 뜻 없는 PNG.
+function tinyPng(w: number, h: number, rgb: number[]): Buffer {
+  const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (b: Buffer) => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (t: string, d: Buffer) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const raw = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) raw.set(rgb, y * (w * 3 + 1) + 1 + x * 3);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+}
+test("머리 로고: 센터 로고 → 출력물 로고(공통) → 글자 상자 · PDF 는 로고 받기를 기다린 뒤 만든다", async ({ page }) => {
+  test.setTimeout(120_000);
+  const COMMON = tinyPng(60, 12, [40, 90, 160]), CENTER = tinyPng(52, 10, [200, 120, 30]);
+  const put = (center: string, b: Buffer) => sql(`insert into core.brand_assets (workspace_id, slot, center_id, mime, data, width, height)
+    values ('weiz', 'doc', ${center}, 'image/png', decode('${b.toString("base64")}', 'base64'), ${b.readUInt32BE(16)}, ${b.readUInt32BE(20)})`);
+  sql(`delete from core.brand_assets`);
+  await open(page, "rp-vw@test.kr", rep(S.id1, "parent"));
+  const head = page.locator(".dg .dg-page").first().locator(".dg-rh");
+  await expect(head.locator(".dg-mark")).toBeVisible();
+  await expect(head.locator("img")).toHaveCount(0);
+  await expect(head.locator(".dg-mark")).toHaveAttribute("aria-label", /\S/);
+  await shot(page, "로고_글자상자", false);
+  put("null", COMMON);
+  await page.reload();
+  await expect(head.locator("img.dg-logo")).toHaveAttribute("src", `data:image/png;base64,${COMMON.toString("base64")}`);
+  await expect(head.locator(".dg-mark")).toHaveCount(0);
+  put(String(S.song), CENTER);
+  await page.reload();
+  await expect(head.locator("img.dg-logo")).toHaveAttribute("src", `data:image/png;base64,${CENTER.toString("base64")}`);
+  await shot(page, "로고_센터", false);
+  // PDF: 기억한 로고를 지우고 brandGet 을 늦춘 채 다시 연다 → 받기 전에는 글자 상자 → [PDF로 저장]은 받기가 끝난 뒤에 파일을 만든다
+  const order: string[] = [];
+  await page.evaluate(() => localStorage.removeItem("whub_brand"));
+  await page.route(API, async (r) => {
+    if ((r.request().postData() ?? "").includes('"brandGet"')) { await new Promise((ok) => setTimeout(ok, 8000)); order.push("brand"); }
+    return r.continue();
+  });
+  await page.reload();
+  await expect(page.locator(".dg .dg-page").first()).toBeVisible({ timeout: 15_000 });
+  await expect(head.locator(".dg-mark"), "받기 전에는 글자 상자").toBeVisible();
+  expect(order, "아직 받는 중").toEqual([]);
+  await page.getByRole("button", { name: "PDF로 저장" }).click();
+  const dl = page.waitForEvent("download", { timeout: 60_000 });
+  order.push("click");
+  await page.getByRole("dialog").getByRole("button", { name: "PDF로 저장" }).click();
+  await dl;
+  order.push("download");
+  expect(order.indexOf("click"), JSON.stringify(order)).toBeLessThan(order.lastIndexOf("brand"));
+  expect(order.lastIndexOf("brand"), JSON.stringify(order)).toBeLessThan(order.indexOf("download"));
+  await expect(head.locator("img.dg-logo"), "받은 뒤 화면도 센터 로고").toHaveAttribute("src", `data:image/png;base64,${CENTER.toString("base64")}`);
+  await page.unroute(API);
+  sql(`delete from core.brand_assets`);
 });
