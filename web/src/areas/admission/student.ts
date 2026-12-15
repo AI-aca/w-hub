@@ -12,7 +12,7 @@ import { can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { D, type DiagRow, type FileRow, GATE_CLS, GATE_KO, L, label, loadDiag, loadList, loadStudent, openStudent, sch, STAGE_KO, TERM_UP } from "./state";
 import { workCtl, workSave } from "./work";
-import { jobCard, startDiag, uploadCard, watchJob } from "./upload";
+import { jobCard, openUploadDialog, startDiag, watchJob } from "./upload";
 import { summaryCard } from "./summary";
 import { essayTabs } from "./essayedit";
 import { foStudentMain } from "./foreign_basis";
@@ -43,6 +43,9 @@ export function studentMain(app: App, id: string): TemplateResult {
   if (d.job_id && D.job?.id !== d.job_id) watchJob(app, d.job_id);
   const s = d.student, cn = centersOf(app).find((c) => c.id === s.center_id)?.name ?? "";
   const last = d.diagnoses[0];
+  // 진단 없이 올린 생기부만 있으면 주된 단추 = [진단하기](그 파일로 바로), 다시 올리기는 보조(검수 Rv162 ② — 목록 줄과 같은 나눔)
+  const ready = last ? undefined : d.files.filter((f) => f.has_text && !f.diagnosed).sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at))[0];
+  const ai = d.ai ? "" : "AI 키가 없어 쓸 수 없습니다";
   const tabs = studentTabs(app, id);
   return html`${head({
     crumb: admCrumb(app), title: label(s),
@@ -55,13 +58,13 @@ export function studentMain(app: App, id: string): TemplateResult {
     ${infoCard(app, d.student)}
     <div class="card" style="margin-bottom:12px"><div class="cb">
       <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
-        <div style="flex:1;min-width:240px"><h2 style="margin:0;font-size:14px">${last ? html`현재 반영 학기 <b>${TERM_UP[last.stage]}</b> · <b>${last.total ?? ""}점</b>` : "아직 진단 기록이 없습니다"}</h2>
-          <div class="note" style="margin-top:4px">${last ? "새 학기가 끝나면 최신 생기부로 업데이트하세요. 이전 진단은 이력에 남습니다." : "생기부 PDF를 업로드해 첫 진단을 시작하세요."}</div></div>
-        ${can(app, "admission", "editor") && !D.up.open && !jobBusy() ? html`<button class="btn pri" ?disabled=${!d.ai} title=${d.ai ? "" : "AI 키가 없어 쓸 수 없습니다"}
-          @click=${() => { D.up.open = true; app.redraw(); }}>${last ? "생기부 업데이트" : "첫 생기부 업로드"}</button>` : nothing}
+        <div style="flex:1;min-width:240px"><h2 style="margin:0;font-size:14px">${last ? html`현재 반영 학기 <b>${TERM_UP[last.stage]}</b> · <b>${last.total ?? ""}점</b>` : ready ? "올린 생기부가 있습니다 · 진단 전" : "아직 진단 기록이 없습니다"}</h2>
+          <div class="note" style="margin-top:4px">${last ? "새 학기가 끝나면 최신 생기부로 업데이트하세요. 이전 진단은 이력에 남습니다." : ready ? `올려 둔 파일(${TERM_UP[ready.stage]})로 바로 진단할 수 있습니다.` : "생기부 PDF를 업로드해 첫 진단을 시작하세요."}</div></div>
+        ${ready && can(app, "admission", "admin") && !jobBusy() ? html`<button class="btn pri" ?disabled=${!d.ai} title=${ai} @click=${() => startDiag(app, ready, true)}>진단하기</button>` : nothing}
+        ${can(app, "admission", "editor") && !jobBusy() ? html`<button class=${ready ? "btn" : "btn pri"} ?disabled=${!d.ai} title=${ai}
+          @click=${() => openUploadDialog(app, id, label(d.student))}>${last ? "생기부 업데이트" : ready ? "다시 올리기" : "첫 생기부 업로드"}</button>` : nothing}
       </div>
       ${d.ai ? nothing : html`<div class="note" style="margin-top:8px">AI 키가 아직 없어 업로드·진단을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.</div>`}
-      ${D.up.open ? uploadCard(app, id) : nothing}
     </div></div>
     ${D.job ? jobCard(app) : nothing}
     ${filesCard(app, d.files)}

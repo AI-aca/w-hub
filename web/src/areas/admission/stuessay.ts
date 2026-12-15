@@ -94,7 +94,7 @@ export function essayPage(): TemplateResult {
 /** 뷰어·PDF(원본 openPsViewerModal): 지원학교 문항마다 저장된 최신 글. 인쇄 창에서 'PDF로 저장' */
 function viewer(d: Resp): TemplateResult {
   const sc = curSchool(), target = sc?.name ?? d.target, qs = (sc ? sc.conf : d.conf)?.questions ?? [], fname = essayFileName(d.student.name, target);
-  return html`<div class="ev">
+  return html`<div class="adm-ev">
     <div class="ev-bar noprint"><button class="btn sm" @click=${() => closePage()}>← 닫기</button><span class="sp"></span>
       <button class="btn pri" @click=${() => printAs(fname)}>인쇄·PDF로 저장</button></div>
     <div class="noprint">${schoolTabs(schools(), target, (n) => { pickSchool(n); redraw(); })}</div>
