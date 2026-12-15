@@ -229,11 +229,12 @@ for (const w of [1440, 390]) {
   });
 }
 
-test("주기 확인만 세 번 실패 → '연결이 끊겼습니다' 한 줄 → 돌아오면 사라짐", async ({ page }) => {
+test("주기 확인만 세 번 실패 → '연결이 끊겼습니다' 한 줄 → 돌아오면 사라짐(성적 입력)", async ({ page }) => {
   test.setTimeout(90_000);
   const h = await open(page);
-  await go(page, `#/${N.wsA}/mock/${N.mock}/trend`);
-  await expect(page.locator("main .head")).toBeVisible();
+  // 5초 확인(mockRev)은 성적 입력 화면이 시험지를 받은 뒤에만 돈다(scores/state.ts watch)
+  await go(page, `#/${N.wsA}/mock/${N.mock}/input`);
+  await expect(page.locator("main table tbody input").first()).toBeVisible({ timeout: 15_000 });
   h.failAll.add("mockRev");
   const conn = page.locator("#net .net-conn");
   await expect(conn).toBeVisible({ timeout: 30_000 });
@@ -265,8 +266,10 @@ test("내용이 다른 두 저장(칸 둘)은 합치지 않고 따로 나감", a
   h.delay.mockCell = 1500;
   const bodies: string[] = [];
   page.on("request", (r) => { if (r.url() === API && r.method() === "POST" && /"action":"mockCell"/.test(r.postData() ?? "")) bodies.push(r.postData() ?? ""); });
-  await cells.nth(0).fill("31"); await cells.nth(0).press("Tab");
-  await cells.nth(1).fill("32"); await cells.nth(1).press("Tab");
+  // 문항 점수 칸 둘: 만점 안의 값, 지금 값과 다르게(만점 넘는 값은 화면이 보내지 않는다)
+  const v0 = await cells.nth(0).inputValue(), v1 = await cells.nth(1).inputValue();
+  await cells.nth(0).fill(v0 === "0" ? "2.5" : "0"); await cells.nth(0).press("Tab");
+  await cells.nth(1).fill(v1 === "0" ? "2.5" : "0"); await cells.nth(1).press("Tab");
   await expect.poll(() => h.count.mockCell ?? 0, { timeout: 10_000 }).toBe(2);
   expect(new Set(bodies).size).toBe(2);
 });
@@ -281,18 +284,18 @@ test("학생 링크 화면(로그인 없음): 불러오는 띠가 맨 위에 본
   const link = (await call(request, OWN, "admLink", { track_id: rows[0].track_id }, N.wsA)).token as string;
   const h = await hands(page);
   await prepare(page);
-  h.delay.stuHome = 1500;
   await page.goto(`/?student=${encodeURIComponent(link)}`);
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+  // 첫 불러오기는 누름이 아니라 띠를 켜지 않는다(공용 규칙). [연습하기]로 부르는 읽기(stuIqGet)를 늦춘 뒤 한 번 실패시킨다
+  await page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button", { name: "예상질문 연습", exact: true }).click();
+  h.delay.stuIqGet = 1500; h.failOnce.add("stuIqGet");
+  await page.locator("main.stu-main").getByRole("button", { name: "연습하기" }).first().click();
   const bar = page.locator("#net .net-bar");
   await expect(bar).toBeVisible({ timeout: 3000 });
   const [bb, mb] = await Promise.all([bar.boundingBox(), page.locator("main.stu-main").boundingBox()]);
   expect(bb && bb.width > 0 && bb.y < 10, `띠 자리 ${JSON.stringify(bb)}`).toBe(true);
   if (mb && bb) expect(Math.abs(bb.width - mb.width)).toBeLessThan(2);
-  await expect(bar).toHaveCount(0, { timeout: 10_000 });
-  delete h.delay.stuHome;
-  h.failOnce.add("stuHome");
-  await page.reload();
   await expect(page.locator("main.stu-main")).toContainText("가상 서버 오류", { timeout: 10_000 });
   await page.waitForTimeout(800);
-  await expect(page.locator("#net .net-band")).toHaveCount(0);
+  await expect(page.locator("#net .net-band"), "화면이 그 자리에 알렸으면 띠를 겹치지 않음").toHaveCount(0);
 });

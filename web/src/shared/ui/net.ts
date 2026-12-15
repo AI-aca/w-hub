@@ -107,7 +107,13 @@ export function fail(r: Req | null, msg: string, code = ""): void {
   if (code === "cancel" || r.kind === "quiet") return;
   const hash = location.hash, kind = r.kind;
   const unsure = kind === "press" && (!!r.long || code === "timeout" || code === "network");
-  after(300, () => { if (location.hash === hash && (unsure || !shownSomewhere(msg))) showBand(msg, kind, unsure); });
+  // 화면이 실패에 새 창으로 답했으면(덮어쓰기 확인 등 — 409) 화면이 알린 것으로 본다
+  const dlg = topDialog();
+  after(300, () => {
+    if (location.hash !== hash) return;
+    if (topDialog() !== dlg && topDialog() !== null) return;
+    if (unsure || !shownSomewhere(msg)) showBand(msg, kind, unsure);
+  });
 }
 function shownSomewhere(msg: string): boolean {
   const key = msg.slice(0, 24);
