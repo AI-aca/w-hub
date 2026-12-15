@@ -13,13 +13,13 @@ import { fail, str } from "../../lib/util.ts";
 import { AREA, centerIds, isForeign, onlyStudent, trackOfWs } from "../../lib/admission_scope.ts";
 import { aiReady } from "../../lib/admission_ai.ts";
 import { type EssayRow, essayCharMap, essayProgress, findSchoolConfig, teacherEditCounts } from "../../lib/admission_essay.ts";
-import { blockUndecided, type Conf, effTarget, type EssayCtx, essayCtx, essayRows, type FbItem, latestOf, mustBeOpen, overallStatus, saveEssay, type SaveItem, setLock, UNASSIGNED, UNASSIGNED_CONF, unlockFinal } from "../../lib/admission_essaysave.ts";
+import { blockUndecided, type Conf, effTarget, type EssayCtx, essayCtx, essayRows, type FbItem, latestOf, mustBeOpen, mustSchool, overallStatus, saveEssay, type SaveItem, setLock, UNASSIGNED, UNASSIGNED_CONF, unlockFinal } from "../../lib/admission_essaysave.ts";
 import { type AiKind, essayAiJob, runEssayAi, type AiStart, startEssayAi } from "../../lib/admission_essayai.ts";
 import { mustManage } from "../../lib/admission_work.ts";
 
 /** 등록 줄 확인(작업공간·맡은 센터) 뒤 자소서 바탕. lock = 저장처럼 줄마다 차례로. 예상질문(interview.ts)도 같은 확인을 쓴다.
  *  school = 고를 지원학교(영재학교·과학고 둘 다 지원한 학생 — lib essayCtx 의 pick). 비우면 첫 학교 */
-export async function ctxOf(tx: Tx, ws: string, access: AreaAccess, id: unknown, lock = false, school = ""): Promise<EssayCtx> {
+export async function ctxOf(tx: Tx, ws: string, access: AreaAccess, id: unknown, lock = false, school = "", strict = false): Promise<EssayCtx> {
   const track = trackOfWs(ws);
   const n = Number(id);
   if (!Number.isSafeInteger(n) || n <= 0) fail("학생을 고르세요.");
@@ -27,7 +27,7 @@ export async function ctxOf(tx: Tx, ws: string, access: AreaAccess, id: unknown,
   const [t] = await tx`select t.id from people.student_tracks t join people.students s on s.id = t.student_id
     where t.id = ${n} and t.track = ${track} and s.workspace_id = ${ws} and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))`;
   if (!t) fail("입시 관리 학생이 아닙니다(등록하지 않았거나 맡은 센터가 아닙니다).", 404, "not_found");
-  return await essayCtx(tx, n, lock, school);
+  return await essayCtx(tx, n, lock, school, strict);
 }
 const keyIn = (b: Record<string, unknown>) => {
   const school = str(b.school, 60), label = str(b.label, 40);
@@ -141,8 +141,8 @@ export default [
     // 최종 제출 반려 및 락 해제(원본 관리자만)
     name: "admEssayUnlock", who: { area: AREA, need: "admin" },
     run: async ({ tx, ws, me, body: b, access }) => {
-      // school = 반려할 학교(영재학교·과학고 둘 다 지원한 학생 — 그 학교만 풂). 비우면 첫 학교
-      const c = await ctxOf(tx, ws, access!, b.track_id, true, str(b.school, 60));
+      // school = 반려할 학교(영재학교·과학고 둘 다 지원한 학생 — 그 학교만 풂). 비우면 첫 학교, 지금 지원학교가 아니면 409(다른 학교를 풀지 않음)
+      const c = await ctxOf(tx, ws, access!, b.track_id, true, str(b.school, 60), true);
       await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
       await unlockFinal(tx, c, me.email);
       return { ok: true, status: "작성중" };
@@ -165,6 +165,7 @@ export default [
         return { ok: true, id: r[0].id };
       }
       const k = keyIn(b), quote = String(b.quote ?? ""), occ = Number(b.occurrence ?? 0);
+      await mustSchool(tx, c, k.school);
       if (!quote.trim() || quote.length > 2000) fail("첨삭할 문장을 다시 골라 주세요(2,000자까지).");
       if (!Number.isSafeInteger(occ) || occ < 0) fail("첨삭할 문장을 다시 골라 주세요.");
       const [r] = await tx`insert into admission.annotations (track_id, school_name, question_label, quote, occurrence, color, memo, created_by_role, created_by)
@@ -195,6 +196,7 @@ export default [
       await mustManage(tx, c.track_id); // 입시 관리를 끈 학생(생기부 분석만)은 쓰기·AI 막음
       const k = keyIn(b), req = str(b.req, 64), kind = kindIn(b.kind);
       blockUndecided(c, kind); // 외고 지원학교 미정: AI 도움받기·체크리스트 막음(54번 3-3)
+      await mustSchool(tx, c, k.school); // 모르는 학교면 첫 학교 설정으로 돌리지 않고 멈춤
       return await startEssayAi(tx, c, me.email, { kind, school: k.school, label: k.label, text: String(b.text ?? "").slice(0, 100000), req, redo: b.redo === true });
     },
     after: (s) => {
