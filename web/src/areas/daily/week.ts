@@ -7,7 +7,7 @@ import { mdw, nw, openDialog, ymd } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
-import { countCard, saveImage } from "./cards";
+import { countCard, reopenedMonthsNote, saveImage } from "./cards";
 import { type DayRow, loadRange, R, weekOf, type WeekResp } from "./range";
 import { type Counts, D } from "./state";
 
@@ -51,7 +51,7 @@ function weekHelp(): void {
 
 /** 주별 보고 본문(머리 포함). cond = 조건 줄(날짜) */
 export function weekMain(app: App, cond: TemplateResult): TemplateResult {
-  const w = weekOf(D.day);
+  const w = weekOf(app.ws, D.day);
   const range = w ? `${ymd(w.from)} ~ ${ymd(w.to)}` : "";
   const hd = head({
     title: "주별 보고", cond,
@@ -61,7 +61,7 @@ export function weekMain(app: App, cond: TemplateResult): TemplateResult {
   const reload = () => void loadRange(app, "week", D.day);
   if (R.err && !w) return html`${hd}<div class="content">${failHere(R.err, reload)}</div>`;
   if (!w) return html`${hd}<div class="loading">불러오는 중…</div>`;
-  return html`${hd}<div class="content daily">${R.err ? failHere(R.err, reload, true) : nothing}<div id="daily-week">
+  return html`${hd}<div class="content daily">${R.err ? failHere(R.err, reload, true) : nothing}${reopenedMonthsNote(app, w.reopened_months, [])}<div id="daily-week">
     ${countCard({ report: w.report, needs_start: w.needs_start, start: w.start, labels: ["주 시작 전 학생수", "이번 주 변화", "주 끝 학생수"], what: "이 주는", range, sum: true }, "daily-week-count")}
     ${weekdayCard(app, w)}</div></div>`;
 }
