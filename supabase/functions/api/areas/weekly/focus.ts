@@ -17,7 +17,7 @@ const todayKST = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 
 
 export async function sessionsOf(tx: Tx, termId: number): Promise<Session[]> {
   return await tx`select id::int as id, on_date::text as on_date, start_t, week_label, mock from class.sessions
-                  where term_id = ${termId} and kind = 'class'` as unknown as Session[];
+                  where term_id = ${termId} and kind = 'class' order by on_date, start_t, id` as unknown as Session[]; // 시간표와 같은 순서(순서 없는 읽기로 시험이 흔들림)
 }
 /** 그 학기에 반·과목을 맡은 강사(시간표 상세 칸) */
 export async function assignOf(tx: Tx, termId: number) {
