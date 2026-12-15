@@ -13,7 +13,7 @@ const CLIPS = import.meta.glob<string>("./clips/*.webm", { eager: true, query: "
 const clipUrl = (name: string): string | undefined => CLIPS[`./clips/${name}.webm`];
 const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** 위 띠 오른쪽 단추: 1280 이상 글 단추 · 768~1279 는 빼고 내 계정 창 [사용 안내]로(메뉴 7개 자리) · 767 아래 동그라미 '?' 만 */
+/** 위 띠 오른쪽 단추: 1400 이상 글 단추 · 768~1399 는 빼고 내 계정 창 [사용 안내]로(메뉴 7개 자리) · 767 아래 동그라미 '?' 만 */
 export const guideBtn = (): TemplateResult => html`<button class="guide-btn" aria-label="사용 안내" title="사용 안내" @click=${openGuide}><i aria-hidden="true">?</i><span>사용 안내</span></button>`;
 /** 왼쪽 화면 목록 맨 아래 줄(접어도 그림으로 남음) */
 export const guideRow = (): TemplateResult => html`<button class="item nav gd-row" title="사용 안내" @click=${openGuide}>${icon("help")}<span class="tx">사용 안내</span></button>`;

@@ -148,11 +148,11 @@ test("창(390): 위 띠는 동그라미 단추 하나로 한 줄, 창은 화면 
   await snap(page, "g04_사용안내_390");
 });
 
-test("위 띠 단추 자리: 1280 이상 글 단추 · 768~1279 는 위 띠에 없고 내 계정 창 [사용 안내]로 열림(메뉴 7개 자리) · 767 은 동그라미", async ({ page }) => {
+test("위 띠 단추 자리: 1400 이상 글 단추 · 768~1399 는 위 띠에 없고 내 계정 창 [사용 안내]로 열림(메뉴 7개 자리) · 767 은 동그라미", async ({ page }) => {
   test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
-  await open(page, `/#/${WS}/home`, 1280, 800);
+  await open(page, `/#/${WS}/home`, 1440, 800);
   const btn = page.locator("header.top .guide-btn");
-  for (const [w, shown] of [[1440, true], [1280, true], [1279, false], [1100, false], [1024, false], [768, false], [767, true]] as const) {
+  for (const [w, shown] of [[1440, true], [1400, true], [1399, false], [1360, false], [1100, false], [1024, false], [768, false], [767, true]] as const) {
     await page.setViewportSize({ width: w, height: 800 });
     await expect(btn, `${w}`).toBeVisible({ visible: shown });
   }
