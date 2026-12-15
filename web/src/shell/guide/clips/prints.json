@@ -386,10 +386,8 @@
   "th:실전특강",
   "th:내신",
   "th:연도",
-  "input:",
-  "input[number]:",
-  "select:",
-  "textarea:",
+  "h3:학생 정보",
+  "button:정보 고치기",
   "h3:바뀐 내역"
  ],
  "g-dlg-1": [
