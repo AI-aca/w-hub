@@ -7,7 +7,9 @@ import { kpiGrid } from "../../shared/ui/kpi";
 import { failHere } from "../../shared/ui/net";
 import { table, type Col, type TableState } from "../../shared/ui/table";
 import { errMsg, nw, toast, ymd } from "../../shared/ui/ui";
-import type { App } from "../../shell/app";
+import { type App, wsName } from "../../shell/app";
+import { paperSheet } from "../../shared/ui/paper";
+import { openPaperOne } from "../../shared/ui/paper_one";
 import { A, centerName, codesOf, layoutOf, loadList, type PaperItem, schoolsOf } from "./state";
 import { statsChart, statsImage } from "./paper_view";
 import { savePaperPng } from "./paper_export";
@@ -48,6 +50,18 @@ async function saveImg(app: App): Promise<void> {
     toast("이미지를 저장했습니다.", "ok");
   } catch (e) { toast(errMsg(e), "bad"); } finally { ST.busy = false; app.redraw(); }
 }
+
+/** [보기·인쇄](공용 틀, paper-rest-117): 저장 그림(흰 배경, rp-* 그대로)을 공용 종이 안에 담아 보기 창으로. 이미지 저장은 그대로(나란히) */
+function openPaper(app: App): void {
+  const r = ST.r, f = ST.f!;
+  if (!r || !r.total) return;
+  const school = f.school_id ? schoolsOf().find((s) => s.id === f.school_id)?.name ?? "" : "";
+  const sv = statsImageView(r, f, layoutOf(), A.subject, school, centerName(), (k) => codesOf(k, A.subject, f.level));
+  const pages = () => paperSheet({ ws: app.ws, org: wsName(app), title: "출제 통계", info: sv.title }, html`<div class="ana-paper light">${statsImage(sv, r, f.year, A.subject, centerName())}</div>`, { page: 1, pages: 1, cls: "ana-sheet flow" });
+  openPaperOne({ title: "출제 통계", label: sv.title, pages });
+}
+/** 출제 통계 머리 보조 단추(보기·인쇄) */
+export const statsPaperBtn = (app: App): TemplateResult => html`<button class="btn" ?disabled=${ST.busy || !ST.r?.total} @click=${() => openPaper(app)}>보기·인쇄</button>`;
 
 /** 출제 통계 머리 주 단추(이미지로 저장) */
 export function statsPrimary(app: App): TemplateResult | undefined {

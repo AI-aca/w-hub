@@ -105,10 +105,11 @@ export function openViewer(spec: ViewerSpec, key: string): void {
   const tools = () => {
     const { list, i } = idx(c);
     const ready = c.shown === c.key && !c.err;
-    return html`<div class="pv-tools" role="group" aria-label="학생 옮기기">
+    // 한 건짜리(반 성적표·일일보고 등, paper_one.ts)는 옮길 것이 없어 학생 옮기기 묶음을 그리지 않는다
+    return html`${list.length > 1 || i < 0 ? html`<div class="pv-tools" role="group" aria-label="학생 옮기기">
         <button class="btn" ?disabled=${i <= 0} @click=${() => step(c, -1)} aria-keyshortcuts="ArrowLeft">◀ 앞 학생</button>
         <span class="pv-pos" role="status">${i >= 0 ? html`<b>${i + 1}</b>번째 / 모두 ${list.length}명` : `모두 ${list.length}명`}</span>
-        <button class="btn" ?disabled=${i < 0 || i >= list.length - 1} @click=${() => step(c, 1)} aria-keyshortcuts="ArrowRight">뒤 학생 ▶</button></div>
+        <button class="btn" ?disabled=${i < 0 || i >= list.length - 1} @click=${() => step(c, 1)} aria-keyshortcuts="ArrowRight">뒤 학생 ▶</button></div>` : nothing}
       <div class="pv-tools" role="group" aria-label="출력">
         <button class="btn pri" ?disabled=${!ready || c.busy} @click=${() => run(() => c.spec.print(c.key))}>인쇄</button>
         <button class="btn pv-zoom" aria-pressed=${c.big ? "true" : "false"} @click=${() => { c.big = !c.big; c.h.redraw(); requestAnimationFrame(() => layout(c)); }}>${c.big ? "폭에 맞추기" : "글자 크게"}</button>

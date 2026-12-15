@@ -1,14 +1,17 @@
 // 일일보고 › 카드: 학생수(보고 표 세 덩어리 — 일별·주별·월별이 같이 씀) · 등록 대기(가등록) · 삭제한 줄 · 엑셀에서 붙여넣기 창 · 사용법 · 이미지로 저장.
 // 보고 표는 공용 모양 하나(app.css table.t.rep — 머리·칸 모두 가운데 정렬, 화면_기준 4-3)를 쓴다. 숫자는 서버가 준 그대로(화면에서 셈하지 않음).
 import { html, nothing, type TemplateResult } from "lit-html";
+import { ref } from "lit-html/directives/ref.js";
 import { api } from "../../shared/core/api";
 import { href, withQ } from "../../shared/core/route";
 import { krFontCss } from "../../shared/core/font_kr";
 import APP_CSS from "../../shared/styles/app.css?inline";
 import { downloadUrl, imageName, pngOf } from "../../shared/ui/image_save";
+import { paperSheet } from "../../shared/ui/paper";
+import { openPaperOne } from "../../shared/ui/paper_one";
 import { grow } from "../../shared/ui/textbox";
 import { dt, errMsg, mdw, nw, openDialog, openHelp, toast } from "../../shared/ui/ui";
-import type { App } from "../../shell/app";
+import { type App, wsName } from "../../shell/app";
 import { chainWhy, mko, sideOf } from "./period";
 import { closePre, convertPre, restoreEntry, restoreExpense } from "./save";
 import { sendKeys } from "../../shared/core/resend";
@@ -191,3 +194,17 @@ export async function saveImage(id: string, base: string): Promise<void> {
   } catch (e) { toast(errMsg(e), "bad"); }
 }
 export const saveCountImage = (): Promise<void> => saveImage("daily-count", `일별 보고_${D.day}`);
+
+/** 보고 카드를 공용 보기 창(종이 · 인쇄)으로 — 그림 저장(saveImage)은 그대로 두고 나란히(총괄 결정). 종이 안은 화면 카드를 그대로 옮겨 담는다(값·칸이 화면과 같음).
+ *  id = 화면 카드(묶음이면 안의 카드 모두, 이어지는 종이 한 장), base = 그림 파일 이름 */
+export function openDailyPaper(app: App, o: { title: string; info: string; id: string; base: string }): void {
+  const src = document.getElementById(o.id);
+  if (!src) return;
+  const kids = src.classList.contains("card") ? [src] : [...src.children]; // 카드 하나(일별 학생수)면 그 카드, 묶음(주별·월별)이면 그 안 카드들
+  const meta = { ws: app.ws, org: wsName(app), title: o.title, info: o.info };
+  // 옮겨 담을 때 id 는 뺀다(화면에 같은 id 가 둘이 되지 않게). 단추(요일로 가기 등)는 종이에서 누를 일이 없어 그대로 두되 인쇄에서는 글자만 보인다
+  const fill = (el: Element | undefined) => { if (!el) return; el.replaceChildren(...kids.map((k) => { const c = k.cloneNode(true) as Element; c.removeAttribute("id"); c.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id")); return c; })); };
+  // 이어지는 종이 한 장(.paper.flow): 주별·월별은 카드 수·날짜 줄 수가 달라 쪽 높이를 정해 두면 잘린다. 인쇄는 카드 단위로 쪽이 넘어간다(paper.css)
+  const pages = () => paperSheet(meta, html`<div class="daily daily-paper" ${ref((el) => fill(el))}></div>`, { page: 1, pages: 1, cls: "daily-sheet flow" });
+  openPaperOne({ title: o.title, label: o.info, pages, more: () => html`<button class="btn" @click=${() => void saveImage(o.id, o.base)}>이미지로 저장</button>` });
+}

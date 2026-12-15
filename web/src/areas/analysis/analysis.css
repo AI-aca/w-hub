@@ -26,6 +26,12 @@
   --p0b:#1d1650;--p0f:#fff;--p1b:#4b3fd6;--p1f:#fff;--p2b:#dcd9fb;--p2f:#2c2380;--p3b:#eef0f6;--p3f:#4a5170;--p4b:#f5f6f9;--p4f:#8a90a6;
   background:#fff}
 .ana-paper *{box-sizing:border-box}
+/* 공용 틀 종이(보기·인쇄, paper-rest-117) 안: 종이 머리·꼬리가 감싸므로 저장 그림의 바깥 폭·여백·배경만 뺀다(안쪽 rp-* 모양은 그대로).
+   공용 종이 표 칸 테두리(.paper th·td 사방)가 rp 표에 끼지 않게 위·옆 줄을 지운다(rp 는 아래 줄만) */
+.paper-b>.ana-paper{width:auto;padding:0;flex:none;background:transparent}
+.paper .ana-paper .rp-q :is(th,td){border-top:0;border-left:0;border-right:0}
+/* 화면 공용 .rp-kpi(app.css, 네 칸 격자)가 저장 그림의 요약 칸 하나하나에 끼던 것 — 저장 그림(따로 그림, 이 파일만 씀)과 같게 */
+.paper .ana-paper .rp-kpi{display:block;margin-top:0}
 .ana-paper .rp-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding-bottom:12px;border-bottom:1.5px solid var(--rule);margin-bottom:12px}
 .ana-paper .rp-title{font-size:21px;font-weight:800;letter-spacing:-0.74px;line-height:1.2}
 .ana-paper .rp-title small{font-size:13px;font-weight:600;color:var(--mute);letter-spacing:-0.13px;margin-left:2px}
