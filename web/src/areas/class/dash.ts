@@ -56,7 +56,9 @@ function saveHope(app: App, r: EvRow, f: "hope1" | "hope2", prev: string, v: str
     app, screen: "dash", key: `dash:hope:${S.termId}:${r.student_id}:${f}`, label: `${r.name} ${f === "hope1" ? "1지망" : "2지망"}`, raw: v, before: prev,
     put: async (from) => {
       const x = await api<{ value: string; conflict?: boolean }>("hopeSave", { term_id: S.termId, student_id: r.student_id, field: f, value: v, from: from ?? "" });
-      if (x.conflict) return { conflict: x.value };
+      // 충돌(다른 분이 바꿈)도 다시 읽는다: 서버 값이 바뀌어 판단이 달라지고, 앞 저장 뒤에 나간 읽기(다른 분 값 전)가 늦게 와 충돌 창이 맞춘 값을
+      //   덮지 않게 새 읽기를 세운다(요청 번호로 앞 읽기는 버려짐 — CI 6678a65 class_4b 흔들림: 충돌 뒤 1지망이 앞 값으로 돌아감)
+      if (x.conflict) { weeklyDirty.n++; return { conflict: x.value }; }
       weeklyDirty.n++; // 판단을 다시 계산해 표·숫자 칸에 반영
       return { value: x.value };
     },
