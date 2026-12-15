@@ -334,7 +334,7 @@ test("설정(관리): 생기부 설정에 400점 구간 없음 · 면접 설정�
   await expect(seg.getByRole("tab")).toHaveText(["예상질문 지시문", "공통면접질문"]);
   await page.getByRole("note").getByRole("link", { name: "공통과제" }).click();
   await expect(page).toHaveURL(new RegExp(`#/${WS}/interview/assign(\\?.*)?$`));
-  await expect(page.getByRole("heading", { name: "공통과제", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "공통과제", exact: true })).toBeVisible();
   await expect(page.locator("nav[aria-label='입시 화면'] a.on")).toHaveText("공통과제");
   const asg = page.getByLabel("공통과제", { exact: true });
   await expect(asg.getByLabel("1번째 과제 내용")).toHaveValue("가상 과제 하나");
