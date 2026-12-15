@@ -257,6 +257,35 @@ test("뒤로 가기·로그아웃도 고친 지시문을 먼저 물음 · 저장
   await expect(page).toHaveURL(/#\/weiz\/essay(\?.*)?$/);
 });
 
+// #170·#174 검수 L1: 주소를 바꿔 적은(location.replace — 옛 주소 보냄·큰 창 앞뒤 학생 등) 기록 칸이 끼어 있어도 두 칸 뒤로 가다 [머무르기]면 그 자리, [버리고 옮기기]면 고른 칸으로
+test("바꿔 적은 기록 칸을 건너 두 칸 뒤로 가도 물음 · 머무르기·버리고 옮기기가 맞는 칸으로", async ({ page }) => {
+  await open(page, "st-ad@test.kr", "/#/weiz/essay");
+  // 옛 주소(달력)는 화면이 처음 화면 주소로 바꿔 적는다(main.ts — 기록 칸을 늘리지 않음)
+  await page.goto("/#/weiz/calendar");
+  await expect(page).toHaveURL(/#\/weiz\/home(\?.*)?$/);
+  await page.goto("/#/weiz/record/settings");
+  const ta = page.getByLabel("지시문 내용");
+  await expect(ta).toBeVisible();
+  const before = await ta.inputValue();
+  await ta.fill(`${before}\n가상 두 칸 뒤로`);
+  const dlg = page.getByRole("dialog");
+  await page.evaluate(() => history.go(-2));
+  await expect(dlg).toContainText("저장하지 않은 AI 지시문이 있습니다.");
+  await dlg.getByRole("button", { name: "머무르기" }).click();
+  await expect(page).toHaveURL(/#\/weiz\/record\/settings(\?.*)?$/);
+  await expect(ta).toHaveValue(`${before}\n가상 두 칸 뒤로`);
+  // 머무른 뒤에도 다음 이동은 다시 묻는다(되돌리는 중 표시가 남지 않음)
+  await page.getByRole("navigation", { name: "메뉴" }).getByRole("link", { name: "자소서", exact: true }).click();
+  await expect(dlg).toContainText("저장하지 않은 AI 지시문이 있습니다.");
+  await dlg.getByRole("button", { name: "머무르기" }).click();
+  await expect(page).toHaveURL(/#\/weiz\/record\/settings(\?.*)?$/);
+  await page.evaluate(() => history.go(-2));
+  await dlg.getByRole("button", { name: "버리고 옮기기" }).click();
+  await expect(page).toHaveURL(/#\/weiz\/essay(\?.*)?$/);
+  await page.goForward();
+  await expect(page).toHaveURL(/#\/weiz\/home(\?.*)?$/);
+});
+
 test("넓은(1440px)·좁은(390px) 화면: 설정 넷(생기부·자소서·면접·지원·합격)이 기준 위반 0건 · 가로로 넘치지 않음", async ({ page }) => {
   await open(page, "st-ad@test.kr");
   for (const [menu, title, ready] of [["record", "생기부 설정", "목표 점수와 구간 기준"], ["essay", "자소서 설정", "과학고별 자소서 문항 및 글자수"], ["interview", "면접 설정", "AI 지시문 편집"], ["apply", "지원·합격 설정", "입시 전체"]] as const) {

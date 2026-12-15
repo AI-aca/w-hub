@@ -51,9 +51,9 @@ function trackCard(app: App, sid: string, t: FoTrack): TemplateResult {
           <span class="note">· 담당 ${t.teacher_name || "-"} · 학급 ${t.class_group || "미정"}</span></div></li>
         <li><div class="d">지원·합격</div><div class="t">${t.results.result_1st || t.results.result_final
           ? html`서류 전형 ${res(t.results.result_1st)} · 최종 합격 ${res(t.results.result_1st === "불" ? "불" : t.results.result_final)}` : html`<span class="note">아직 결과 없음</span>`}${applyBtn}</div></li>
-        <li><div class="d">생기부 점수</div><div class="t">${d && d.engine === "foreign" && d.total != null
-          ? html`<b style=${t.alert ? "color:var(--bad)" : ""}>${foScore(d.total, t.tb_string ?? "", t.alert === true)}</b> <span class="note">${dt(ymd(d.created_at))} 채점</span>`
-          : html`<span class="note">채점 전</span>`}${recBtn}</div></li>` : html`${rec ? nothing : html`<li><div class="d">지원학교</div><div class="t">${t.target_school || "-"}${t.math_teacher || t.science_teacher ? html` <span class="note">· 수학 ${t.math_teacher || "-"} · 과학 ${t.science_teacher || "-"}</span>` : nothing}</div></li>
+        <li><div class="d">생기부 진단</div><div class="t">${d && d.engine === "foreign" && d.total != null
+          ? html`<b style=${t.alert ? "color:var(--bad)" : ""}>${foScore(d.total, t.tb_string ?? "", t.alert === true)}</b> <span class="note">${dt(ymd(d.created_at))} 진단</span>`
+          : html`<span class="note">진단 전</span>`}${recBtn}</div></li>` : html`${rec ? nothing : html`<li><div class="d">지원학교</div><div class="t">${t.target_school || "-"}${t.math_teacher || t.science_teacher ? html` <span class="note">· 수학 ${t.math_teacher || "-"} · 과학 ${t.science_teacher || "-"}</span>` : nothing}</div></li>
         <li><div class="d">지원·합격</div><div class="t">${results(t.results)}${applyBtn}</div></li>`}
         <li><div class="d">생기부 진단</div><div class="t">${d
           ? html`${STAGE_KO[d.stage] ?? d.stage} · 총점 ${d.total ?? "-"} ${g ? html`<span class="chip ${g[1]}">${g[0]}</span>` : nothing} <span class="note">${dt(ymd(d.created_at))}</span>`
