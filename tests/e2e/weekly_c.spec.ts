@@ -273,6 +273,39 @@ test("실전특강 평가 성적표: 회차·반, 평균·상위 %·환산·석�
     writeFileSync(`${shots}/40c_실전특강_성적표_인쇄.pdf`, await page.pdf({ preferCSSPageSize: true }));
     await page.emulateMedia({ media: "screen" });
   }
+  // 공용 틀(paper-rest-117): [보기·인쇄] = 보기 창 안 A4 가로 종이(머리·로고·꼬리) — 표 칸·값은 화면 표와 글자 그대로 같음, 쪽 수 = 줄 수 ÷ 20(올림)
+  const cells = (sel: string) => page.locator(sel).evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll("th,td")].map((c) => (c.textContent ?? "").replace(/\s+/g, " ").trim())));
+  const screen = await cells(".content table.mk tr");
+  await page.getByRole("button", { name: "보기·인쇄" }).click();
+  const pv = page.locator("dialog.pv");
+  await expect(pv.locator(".paper.land")).toHaveCount(1);
+  await expect(pv.locator(".paper-title")).toHaveText("실전특강 평가 성적표");
+  await expect(pv.locator(".paper-info")).toContainText("2회 · 03-14 (토)");
+  await expect(pv.locator(".paper-f .paper-pg")).toHaveText("1 / 1");
+  expect(await cells("dialog.pv .paper table.mk tr")).toEqual(screen);
+  await expect(pv.locator(".paper.over")).toHaveCount(0);
+  // 한 쪽에 20줄(SHEET_ROWS)이 들어가는지: 종이 안 학생 줄을 20줄로 늘려도 잘리지 않음
+  const fits = await pv.locator(".paper").first().evaluate((p) => {
+    const tb = p.querySelector("table.mk tbody")!, rows = [...tb.querySelectorAll("tr:not(.sub-h)")];
+    for (let i = rows.length; i < 20; i++) tb.appendChild(rows[i % rows.length].cloneNode(true));
+    const b = p.querySelector(".paper-b") as HTMLElement;
+    return { n: tb.querySelectorAll("tr:not(.sub-h)").length, paper: p.scrollHeight <= p.clientHeight + 1, body: b.scrollHeight <= b.clientHeight + 1 };
+  });
+  expect(fits).toEqual({ n: 20, paper: true, body: true });
+  await page.waitForFunction(() => !document.querySelector("dialog.pv")?.getAnimations().length);
+  await shot(page, "40d_실전특강_성적표_보기창");
+  // 인쇄: 종이만 인쇄 자리로(1쪽, A4 가로)
+  await page.evaluate(() => { window.print = () => {}; });
+  await pv.getByRole("button", { name: "인쇄", exact: true }).click();
+  await expect(page.locator("#paper-print .paper.land")).toHaveCount(1);
+  expect(await cells("#paper-print .paper table.mk tr")).toEqual(screen);
+  await page.emulateMedia({ media: "print" });
+  const pdf = await page.pdf({ preferCSSPageSize: true, path: shots ? `${shots}/40e_실전특강_성적표_공용틀.pdf` : undefined });
+  expect((pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length).toBe(1);
+  await page.emulateMedia({ media: "screen" });
+  await page.evaluate(() => { if (document.getElementById("paper-print")) dispatchEvent(new Event("afterprint")); });
+  await pv.getByRole("button", { name: "닫기", exact: true }).click();
+  await expect(pv).toHaveCount(0);
 });
 
 test("성적 보기 권한만: 커트라인 바로가기 없음·지망 칸 잠김", async ({ page }) => {

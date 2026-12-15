@@ -66,7 +66,7 @@ const row = (page: Page, name: string) => rows(page).filter({ hasText: name });
 /** 위 띠 입시 메뉴로 그 목록을 연다(표 보기 줄 대신, 항목 117) */
 const view = async (page: Page, v: string) => {
   await page.locator(".top").getByRole("link", { name: v === "합격·링크" ? "지원·합격" : v, exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`/(${({ 생기부: "record", 자소서: "essay", 면접: "interview" } as Record<string, string>)[v] ?? "apply"})$`));
+  await expect(page).toHaveURL(new RegExp(`/(${({ 생기부: "record", 자소서: "essay", 면접: "interview" } as Record<string, string>)[v] ?? "apply"})(\\?.*)?$`));
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
 };
 const heads = (page: Page) => page.locator(".content table.t").first().locator("thead th");
@@ -297,12 +297,26 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 바꾼 �
   }
 });
 
-test("입시 설정(관리): 400점 구간 없음 · 공통과제 고쳐 저장 · 공통면접질문 더해 저장", async ({ page }) => {
+test("설정(관리): 생기부 설정에 400점 구간 없음 · 면접 설정의 공통과제 고쳐 저장 · 공통면접질문 더해 저장", async ({ page }) => {
   await open(page, "ys-ad@test.kr", `/#/${WS}/record/settings`);
-  const seg = page.getByRole("tablist", { name: "설정 갈래" });
-  await expect(seg.getByRole("tab")).toHaveText(["기본 설정", "공통과제", "공통면접질문"]);
+  await expect(page.getByRole("heading", { name: "생기부 설정" })).toBeVisible();
+  await expect(page.getByLabel("AI 지시문 편집")).toBeVisible();
   await expect(page.getByText("400점")).toHaveCount(0);
-  await widths(page, "입시 설정(기본)", "11_설정_기본");
+  await widths(page, "생기부 설정", "11_설정_기본");
+  // #163 검수: 작업공간 B 의 자소서 설정(학교별 문항·글자수)·지원·합격 설정(입시 전체 백업·문자 추가 안내)도 열린다(예전에는 B 기본 탭이 같이 보였음)
+  await page.goto(`/#/${WS}/essay/settings`);
+  await expect(page.getByRole("heading", { name: "자소서 설정" })).toBeVisible();
+  await expect(page.locator('.card[aria-label$="별 자소서 문항 및 글자수"]')).toBeVisible();
+  await expect(page.locator(".phold"), "조언 자리 표시 안내는 생기부 설정에만").toHaveCount(0);
+  await widths(page, "자소서 설정", "11b_설정_자소서");
+  await page.goto(`/#/${WS}/apply/settings`);
+  await expect(page.getByRole("heading", { name: "지원·합격 설정" })).toBeVisible();
+  await expect(page.locator('.card[aria-label="입시 전체"]')).toBeVisible();
+  await expect(page.locator('.card[aria-label="문자 추가 안내"]')).toBeVisible();
+  await widths(page, "지원·합격 설정", "11c_설정_지원합격");
+  await page.goto(`/#/${WS}/interview/settings`);
+  const seg = page.getByRole("tablist", { name: "면접 설정 갈래" });
+  await expect(seg.getByRole("tab")).toHaveText(["예상질문 지시문", "공통과제", "공통면접질문"]);
   await seg.getByRole("tab", { name: "공통과제" }).click();
   const asg = page.getByLabel("공통과제", { exact: true });
   await expect(asg.getByLabel("1번째 과제 내용")).toHaveValue("가상 과제 하나");
@@ -403,8 +417,8 @@ test("모의면접 일정 칸 저장 중 서버 오류(500)·연결 끊김: 오�
 
 test("입시 설정 공통과제 저장 중 서버 오류(500)·연결 끊김: 고친 글·'저장하지 않은' 안내 그대로 + 오류 안내 → 연결이 돌아오면 다시 저장", async ({ page }) => {
   const TXT = "가상 끊김 뒤에도 남아 있어야 하는 과제 내용";
-  await open(page, "ys-ad@test.kr", `/#/${WS}/record/settings`);
-  await page.getByRole("tablist", { name: "설정 갈래" }).getByRole("tab", { name: "공통과제" }).click();
+  await open(page, "ys-ad@test.kr", `/#/${WS}/interview/settings`);
+  await page.getByRole("tablist", { name: "면접 설정 갈래" }).getByRole("tab", { name: "공통과제" }).click();
   const asg = page.getByLabel("공통과제", { exact: true });
   const box = asg.getByLabel("2번째 과제 내용");
   await expect(box).toHaveValue("가상 과제 둘");
@@ -453,7 +467,7 @@ test("학생 링크: 메뉴 4개 · 공통과제 답 저장 · 생기부 기반 
   await openStu(page, S.LF1);
   await expect(page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button")).toHaveText(["자기소개서", "과제 및 예상질문 연습", "입학요강", "사용안내"]);
   // 작업공간 B 는 센터 1곳뿐이라 센터명 줄 없음(원장님 확정 E-8 ①)
-  await expect(page.getByLabel("내 자기소개서").locator("dt")).toHaveText(["학년도", "학생명", "현재 학교", "지원학교", "최종여부", "글자수 현황", "자소서 뷰어", "관리"]);
+  await expect(page.getByLabel("내 자기소개서").locator("dt")).toHaveText(["학년도", "학생명", "현재 학교", "지원학교", "최종여부", "글자수 현황", "자소서 보기", "관리"]);
   await widths(page, "학생 첫 화면", "19_학생_첫화면");
   await page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button", { name: "과제 및 예상질문 연습" }).click();
   await expect(page.getByRole("heading", { name: "과제 및 예상질문 연습" })).toBeVisible();
@@ -558,7 +572,7 @@ test("작업공간 B 150% 확대(960×600): 입시 화면마다 넘침·겹침 �
     [`${S.F1}/interview/${S.tF1}`, "면접 탭", "면접", page.getByRole("tablist", { name: "예상질문 종류", exact: true })],
     ["mock", "모의면접 일정", "모의면접", page.getByLabel("실제 면접일", { exact: true })],
     ["materials", "입학요강", "입학요강", page.getByLabel("입학요강 목록", { exact: true }).locator("table.t")], // 화면 제목 h1 "입학요강"과 업로드 카드 h2 "입학요강 업로드 (관리)"가 이름으로 둘 다 잡히고 불러오기 전에도 보인다 → 목록을 다 불러온 뒤에야 그려지는 표
-    ["settings", "입시 설정", "설정", page.getByRole("tablist", { name: "설정 갈래", exact: true })],
+    ["settings", "생기부 설정", "설정", page.getByLabel("AI 지시문 편집", { exact: true })],
     ["guide", "사용 안내", "사용안내", page.locator(".content").getByText("서류 전형").first()],
   ];
   for (const [p, where, name, ready] of screens) {

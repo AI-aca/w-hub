@@ -91,6 +91,11 @@ test("자소서 보기(입력): 원본 칸 · 상태·글자수 현황·선생�
   // 위 띠 입시 메뉴의 첫 목록(옛 전체 목록·표 보기 줄은 없앰, 항목 117): 제목 = 왼쪽에서 켜진 줄 이름
   await expect(page.getByRole("heading", { name: "자소서" })).toBeVisible();
   await expect(page.locator(".content table.t thead th")).toHaveText(["센터", "학생", "지원학교", "자소서 상태", "글자수 현황", "선생님 수정", "마지막 저장", "열기"]); // 첫 화면 학년도 = 지금 학년도(검수 Rv162 ⑤) → 표의 학년도 칸은 '관리 중 전체'일 때만(lean, 설계 2-2)
+  // '관리 중 전체'를 고르면 학년도 칸이 돌아오고 이름은 네 목록 모두 '입시 학년도'(확인 검수 Cf162 N3). 아래 시험은 다시 지금 학년도로
+  const yr = page.locator(".side").getByLabel("입시 학년도", { exact: true });
+  await yr.selectOption("");
+  await expect(page.locator(".content table.t thead th")).toHaveText(["센터", "학생", "입시 학년도", "지원학교", "자소서 상태", "글자수 현황", "선생님 수정", "마지막 저장", "열기"]);
+  await yr.selectOption("2028");
   // 통계 상자 대신 숫자 붙은 빠른 거름 칩(같은 셈, 항목 117)
   await expect(page.getByRole("group", { name: "빠른 거름" }).getByRole("button")).toHaveText([/^전체\d+$/, /^작성전\d+$/, /^작성중\d+$/, /^최종제출\d+$/, /^선생님 잠금\d+$/]);
   const a = row(page, "가상자갑");
@@ -101,7 +106,7 @@ test("자소서 보기(입력): 원본 칸 · 상태·글자수 현황·선생�
   await clean(page, "자소서 보기");
   await shot(page, "01_자소서_목록");
   await a.click();
-  await expect(page).toHaveURL(new RegExp(`/essay/${S.A}/${S.tA}$`));
+  await expect(page).toHaveURL(new RegExp(`/essay/${S.A}/${S.tA}(\\?.*)?$`));
   await expect(page.getByRole("heading", { name: "가상자갑", exact: true })).toBeVisible();
   await expect(page.locator("aside.side"), "편집창은 왼쪽 칸 없이").toHaveCount(0);
 });
@@ -265,6 +270,20 @@ test("권한: 열람은 읽기만(저장·잠금·AI 단추 없음) · 맡지 �
   await okAsk(p4, "최종 제출 반려", "반려");
   await expect(p4.locator(".head")).toContainText("작성중");
   await p4.close();
+});
+
+// #163 검수 L2: 두 칸 → 한 칸 기준을 900 → 767px 로 옮겨(화면 폭 기준 넷) 768~900px 은 두 칸이 됐다 — 그 폭에서 넘침·겹침이 없는지
+test("중간 폭(768·900px): 편집창 두 칸 · 옆으로 밀리지 않음 · 겹침 없음", async ({ page }) => {
+  await open(page, "es-ad@test.kr", edUrl());
+  for (const w of [768, 900]) {
+    await page.setViewportSize({ width: w, height: 900 });
+    await expect(page.locator(".ps-main")).toBeVisible();
+    const [a, b] = [await page.locator(".ps-main").boundingBox(), await page.locator(".ps-side").boundingBox()];
+    expect(b!.x, `${w}: 오른쪽 칸이 옆에`).toBeGreaterThanOrEqual(a!.x + a!.width - 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${w}: 옆으로 밀리지 않음`).toBe(true);
+    await clean(page, `편집창 ${w}`);
+    await shot(page, `06m_편집창_${w}`);
+  }
 });
 
 test("좁은 화면(390px): 편집창 한 칸 · 옆으로 밀리지 않음", async ({ page }) => {

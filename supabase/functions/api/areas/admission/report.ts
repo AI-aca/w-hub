@@ -23,16 +23,16 @@ export default [
     run: async ({ tx, ws, me, body: b, access }) => {
       const n = Number(b.diagnosis_id), mode = String(b.mode ?? "parent") as Mode;
       if (!Number.isSafeInteger(n)) fail("진단을 고르세요.");
-      if (!MODES.includes(mode)) fail("진단지 종류를 고르세요.");
-      if (mode === "admin" && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("관리자용 진단지는 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.", 403, "forbidden");
+      if (!MODES.includes(mode)) fail("진단 결과표 종류를 고르세요.");
+      if (mode === "admin" && ROLE_RANK[access!.role] < ROLE_RANK.admin) fail("관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.", 403, "forbidden");
       const [d] = await tx`select d.id::int as id, d.student_id::text as student_id, d.record_file_id::int as record_file_id, d.engine, d.stage, d.created_at,
           d.scores_json, d.advice_json, f.storage_path is not null and f.status = 'active' as has_file
         from admission.diagnoses d left join admission.record_files f on f.id = d.record_file_id where d.id = ${n} and d.status = 'active'`;
       if (!d) fail("없는 진단입니다.", 404, "not_found");
       onlyWeizAdm(ws); // 400점 진단지·조언 = 작업공간 A만(외고는 foreign.ts 160점 근거 카드)
       const s = await admStudent(tx, ws, access!, d.student_id);
-      if (d.engine !== "record") fail("옛 과학고 채점 결과는 아직 진단지로 볼 수 없습니다.", 409, "engine");
-      await log(tx, me.email, "생기부 진단지 보기", { student_id: d.student_id, diagnosis_id: d.id, mode }, ws, AREA);
+      if (d.engine !== "record") fail("옛 과학고 채점 결과는 아직 진단 결과표로 볼 수 없습니다.", 409, "engine");
+      await log(tx, me.email, "생기부 진단 결과표 보기", { student_id: d.student_id, diagnosis_id: d.id, mode }, ws, AREA);
       return {
         ok: true,
         student: { id: s.id, name: s.name, name_no: s.name_no, center_id: s.center_id, school_name: s.school_name },

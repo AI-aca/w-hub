@@ -1,4 +1,4 @@
-// AI 결과 글(마크다운 모양) → 화면 조각. 글자 그대로 HTML 로 넣지 않는다. 자소서 화면(essayside)·채점 근거(basis)·체크리스트(checklist)·학생 링크 화면이 같이 쓴다.
+// AI 결과 글(마크다운 모양) → 화면 조각. 글자 그대로 HTML 로 넣지 않는다. 자소서 화면(essayside)·점수 근거(basis)·체크리스트(checklist)·학생 링크 화면이 같이 쓴다.
 import { html, type TemplateResult } from "lit-html";
 
 /** AI 결과 글 → 화면 조각: '#' 제목, '-'·'*'·'1.' 목록, '**굵게**', 빈 줄 = 문단 나눔. 그 밖은 글 그대로 */

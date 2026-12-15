@@ -5,6 +5,7 @@
 // 검수 Rv162 ①: 생기부 목록에서 고른 그 목록만의 거름(A 반영 학기 · B 진단 상태)은 자소서·면접·지원·합격 목록에 걸리지 않는다(줄 수 = 거르기 전, 주소에도 없음).
 //   생기부 목록으로 돌아오면 그 목록의 거름은 그대로(목록마다 따로 기억).
 import { execFileSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
@@ -20,6 +21,7 @@ test.afterAll(() => sql(`update core.workspace_areas set ready = false where are
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 const S: J = {};
+const OUT = `${process.env.SHOTS_DIR ?? "test-results/shots"}/home_admwait`;
 
 async function call(rq: APIRequestContext, ws: string, action: string, body: J = {}): Promise<J> {
   const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: S.owner, ws, ...body } })).json();
@@ -127,7 +129,7 @@ test("작업공간 A 생기부 목록: 파일만 있고 진단 전 = 주된 [진
   await expect(row("가상대기다")).toContainText("원본 없음");
   await row("가상대기가").getByRole("button", { name: "진단하기" }).click();
   await expect(page.locator("#toasts")).toContainText("진단을 시작했습니다");
-  await expect(page).toHaveURL(/#\/weiz\/record\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(/#\/weiz\/record\/[0-9a-f-]{36}(\?.*)?$/);
   expect(started.map((b) => [b.diagnose, b.record_file_id > 0])).toEqual([[true, true]]);
   const card = page.locator(".content .card", { hasText: "올린 생기부가 있습니다" });
   await expect(card.getByRole("button", { name: "진단하기" })).toHaveClass(/\bpri\b/);
@@ -151,4 +153,51 @@ test("작업공간 A: 390 에서는 입시 학년도가 조건 줄 맨 앞(검�
   await expect(lead).toHaveValue("2028");
   const [l, s] = await Promise.all([page.locator(".cond .cond-lead").boundingBox(), page.locator(".cond .cond-sum").boundingBox()]);
   expect(l!.y <= s!.y && (l!.y < s!.y || l!.x < s!.x), "학년도가 요약 줄 앞").toBe(true);
+});
+
+test("작업공간 A [생기부 보기] 큰 창: 원본 PDF 주소를 창 안 object 로 연다 · 새 창 링크(앞 검수 지적 10 — 저장소는 가짜 응답)", async ({ page }) => {
+  await prepare(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  const pdf = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF";
+  const url = `${WEB}/__fake_pdf/rec.pdf`;
+  await page.route(`${WEB}/__fake_pdf/**`, (r: Route) => r.fulfill({ status: 200, contentType: "application/pdf", body: pdf }));
+  await page.route(API, async (r: Route) => ((r.request().postDataJSON() as J).action === "admRecordUrl" ? r.fulfill({ json: { ok: true, url } }) : r.continue()));
+  await page.goto("/#/weiz/record");
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+  await rows(page).filter({ hasText: "가상대기가" }).getByRole("link", { name: "생기부 보기" }).click();
+  const dlg = page.getByRole("dialog");
+  await expect(dlg.locator("object.bv-frame")).toHaveAttribute("data", url);
+  await expect(dlg.locator(".btn", { hasText: "새 창으로 열기" })).toHaveAttribute("href", url); // 머리 단추(창 안 PDF 를 못 그리는 기기의 대신 글에도 같은 링크)
+  // 시험 브라우저(헤드리스 크롬)는 PDF 보기가 꺼져 있어 object 가 주소를 부르지 않고 대신 글(새 창으로 열기)을 보인다 — 창 안에 PDF 가 그려지는지는 실제 브라우저에서만 볼 수 있다
+  await expect(dlg.getByLabel(/생기부 원본$/).getByRole("link", { name: "새 창으로 열기" })).toHaveAttribute("href", url);
+  mkdirSync(OUT, { recursive: true });
+  await page.screenshot({ path: `${OUT}/생기부보기_창_1440.png` });
+});
+
+test("작업공간 A: 지난 학년도에 결과를 적지 않은 학생이 있으면 그 해로 열고 조건 줄에 까닭 · 결과를 적으면 최근 해로(확인 검수 Cf162 N2) · 주소에 학년도(N1)", async ({ page, request }) => {
+  // 이 시험이 마지막 — 2027 학생을 넣으면 첫 학년도가 바뀌므로 앞 시험과 섞이지 않게 맨 끝에 둔다
+  const cid = ((await call(request, "weiz", "me")).centers as J[]).find((c) => c.workspace_id === "weiz").id;
+  const id = (await call(request, "weiz", "studentSave", { name: "가상지난해", center_id: cid, school_name: "가상대기중학교" })).id;
+  await call(request, "weiz", "studentTrackSave", { student_id: id, school_year: 2027 });
+  await prepare(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await page.goto("/#/weiz/record");
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+  const yr = page.locator(".side").getByLabel("입시 학년도", { exact: true });
+  await expect(yr).toHaveValue("2027");
+  await expect(page.locator(".cond .adm-why")).toHaveText("결과를 적지 않은 학생 1명");
+  await expect(page, "고른 학년도는 늘 주소에").toHaveURL(/[?&]y=2027(&|$)/);
+  sql(`insert into admission.profiles (track_id, work_manage, result_final, created_by, updated_by)
+    select t.id, true, '불', 'owner@test.kr', 'owner@test.kr' from people.student_tracks t where t.student_id = '${id}'`);
+  await page.goto("/#/weiz/home");
+  await page.reload(); // 화면 상태를 새로(주소에 y 가 없는 첫 진입)
+  await page.goto("/#/weiz/record");
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+  await expect(yr).toHaveValue("2028");
+  await expect(page.locator(".cond .adm-why")).toHaveCount(0);
+  await expect(page).toHaveURL(/[?&]y=2028(&|$)/);
 });

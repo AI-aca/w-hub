@@ -8,7 +8,9 @@ import { openAnalysisPushModal, type PushOutcome } from "../../shared/ui/homepag
 import { errMsg, toast } from "../../shared/ui/ui";
 import { type Band, f1, pc, type Stat } from "../../shared/core/naesin_calc";
 import { href, withQ } from "../../shared/core/route";
-import { can, type App } from "../../shell/app";
+import { can, type App, wsName } from "../../shell/app";
+import { paperSheet } from "../../shared/ui/paper";
+import { openPaperOne } from "../../shared/ui/paper_one";
 import { A, centerName, codesOf, keyArgs, keyStr, schoolOf } from "./state";
 import { type PaperHead, reportExport, reportScreen } from "./paper_view";
 import { savePaperPdf, savePaperPng } from "./paper_export";
@@ -57,6 +59,14 @@ async function save(app: App, kind: "png" | "pdf"): Promise<void> {
   } catch (e) { toast(errMsg(e), "bad"); } finally { R.busy = false; app.redraw(); }
 }
 
+/** [보기·인쇄](공용 틀, paper-rest-117): 저장 그림(흰 배경, rp-* 그대로)을 공용 종이(머리 로고·기관 이름·꼬리) 안에 담아 보기 창으로.
+ *  이미지·PDF 저장(흰/검은 배경)은 그대로 둔다(총괄 결정 — 바꾸지 않고 나란히). 길면 이어지는 종이 한 장(인쇄는 표 줄 사이에서 쪽이 넘어감) */
+function openPaper(app: App): void {
+  const h = head(), info = `${h.school} ${A.grade}학년 ${A.sem}학기 ${A.period}고사 · ${A.subject}`;
+  const pages = () => paperSheet({ ws: app.ws, org: wsName(app), title: "문항 리포트", info }, html`<div class="ana-paper light">${reportExport(view(), R.qs, h)}</div>`, { page: 1, pages: 1, cls: "ana-sheet flow" });
+  openPaperOne({ title: "문항 리포트", label: info, pages });
+}
+
 export function reportMain(app: App): TemplateResult {
   const key = keyStr();
   if (R.key !== key) void load(app, key);
@@ -65,6 +75,7 @@ export function reportMain(app: App): TemplateResult {
   return html`<div class="an-tools"><span class="sp"></span>
       ${canPush(app) ? html`<button class="btn" ?disabled=${R.busy || !R.qs.length || !PUSH_SUBJECTS.includes(A.subject)}
         title=${!R.qs.length ? "저장된 문항이 없습니다" : PUSH_SUBJECTS.includes(A.subject) ? "홈페이지 검토 대기로 보냅니다" : "홈페이지에는 수학·과학만 보낼 수 있습니다"} @click=${push}>홈페이지로 보내기</button>` : nothing}
+      <button class="btn" ?disabled=${R.busy || !R.qs.length} @click=${() => openPaper(app)}>보기·인쇄</button>
       <button class="btn" ?disabled=${R.busy} @click=${() => void save(app, "png")}>이미지로 저장</button>
       <button class="btn pri" ?disabled=${R.busy} @click=${() => void save(app, "pdf")}>PDF로 저장</button></div>
     ${reportScreen(view(), R.qs, head())}${scoresCard(app)}`;
