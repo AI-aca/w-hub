@@ -10,8 +10,11 @@ export WHUB_TEST_SLOT
 SLOT_OFFSET=$((WHUB_TEST_SLOT * 200))
 export PGPORT="${PGPORT:-$((5433 + SLOT_OFFSET))}"
 export SUPABASE_DB_URL="${SUPABASE_DB_URL:-postgres://postgres@localhost:$PGPORT/postgres}"
-# 시험 DB 주소가 이 PC 밖(PGHOST·SUPABASE_DB_URL·DATABASE_URL 등)이면 source 한 스크립트째 멈춘다(규칙은 sql.mjs --check 한 곳)
-node "$(dirname "${BASH_SOURCE[0]}")/sql.mjs" --check || exit 3
+# 시험 DB 주소가 이 PC 밖(PGHOST·PGPORT·SUPABASE_DB_URL·PGSERVICE 등)이면 source 한 스크립트째 멈춘다(규칙은 sql.mjs --check 한 곳).
+#   DB 에 접속하지 않는 일(시험 DB 끄기 npm run stop:win)은 WHUB_SLOT_NO_DB=1 로 건너뛴다. 대화형 셸에서 source 했으면 셸을 닫지 않고 돌아간다(return).
+if [ "${WHUB_SLOT_NO_DB:-}" != 1 ] && ! node "$(dirname "${BASH_SOURCE[0]}")/sql.mjs" --check; then
+  case $- in *i*) return 3 ;; *) exit 3 ;; esac
+fi
 export E2E_API_PORT="${E2E_API_PORT:-$((8000 + SLOT_OFFSET))}"
 export E2E_SIGN_PORT="${E2E_SIGN_PORT:-$((8099 + SLOT_OFFSET))}"
 export E2E_JWKS_PORT="${E2E_JWKS_PORT:-$((8098 + SLOT_OFFSET))}"
