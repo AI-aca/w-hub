@@ -7,7 +7,7 @@ import { defineAction } from "../../lib/registry.ts";
 import type { Tx } from "../../lib/db.ts";
 import { fail, str } from "../../lib/util.ts";
 import { AREA, centerIds, onlyStudent, trackOfWs } from "../../lib/admission_scope.ts";
-import { blockUndecided } from "../../lib/admission_essaysave.ts";
+import { blockUndecided, reviewWaiting } from "../../lib/admission_essaysave.ts";
 import { aiReady, missingPrompts, promptsOf } from "../../lib/admission_ai.ts";
 import { basisOf, IQ_JOB, iqBases, type IqQuestion, iqJob, iqReady, iqRows, type IqStart, kindOf, questionTitle, resetIq, runIq, startIq } from "../../lib/admission_interview.ts";
 import { STEP_LIMIT_MIN } from "../../lib/admission_job.ts";
@@ -15,10 +15,10 @@ import { ctxOf } from "./essay.ts";
 import annots, { iqAnnots } from "./iq_annots.ts";
 import { mustManage } from "../../lib/admission_work.ts";
 
-/** 목록의 [예상질문] 칸 원자료(admIqList)와 첫 화면 '면접 · 답 확인 대기'(core/home.ts)이 같이 쓴다 — 등록 줄마다 sets·answered·running. 한 번의 쿼리 */
+/** 목록의 [예상질문] 칸 원자료(admIqList)와 첫 화면 '면접 · 답 확인 대기'(core/home.ts)이 같이 쓴다 — 등록 줄마다 sets·answered·running·answer_at·annot_at·review_wait. 한 번의 쿼리 */
 export async function iqListRows(tx: Tx, ws: string, ids: number[] | null, withDone: boolean, only: string | null) {
   const track = trackOfWs(ws);
-  return await tx`select t.id::int as track_id,
+  const rows = await tx`select t.id::int as track_id,
       (select json_object_agg(i.kind || case when i.basis = '' then '' else '_' || i.basis end, json_build_object('count', jsonb_array_length(i.questions_json), 'at', i.created_at))
          from admission.interviews i where i.track_id = t.id) as sets,
       (select json_object_agg(a.k, a.n) from (select x.kind || case when x.basis = '' then '' else '_' || x.basis end as k, count(*)::int as n
@@ -27,6 +27,11 @@ export async function iqListRows(tx: Tx, ws: string, ids: number[] | null, withD
            || coalesce(nullif(q->>'subCategory', ''), '중분류 없음') || '] ' || coalesce(nullif(q->>'subTitle', ''), '소제목 없음'), 1000) from admission.interviews i, jsonb_array_elements(i.questions_json) q
            where i.track_id = t.id and i.kind = x.kind and i.basis = x.basis)
          group by 1) a) as answered,
+      (select max(x.updated_at) from admission.interview_answers x where x.track_id = t.id and trim(x.answer) <> ''
+         and x.question_title in (select left('📝 Q' || coalesce(nullif(q->>'qNum', ''), '?') || '. [' || coalesce(nullif(q->>'mainCategory', ''), '대분류 없음') || ' - '
+           || coalesce(nullif(q->>'subCategory', ''), '중분류 없음') || '] ' || coalesce(nullif(q->>'subTitle', ''), '소제목 없음'), 1000) from admission.interviews i, jsonb_array_elements(i.questions_json) q
+           where i.track_id = t.id and i.kind = x.kind and i.basis = x.basis)) as answer_at,
+      (select max(n.updated_at) from admission.interview_annotations n where n.track_id = t.id) as annot_at,
       (select json_agg(j.kind || case when coalesce(j.target->>'basis', '') = '' then '' else '_' || (j.target->>'basis') end) from core.jobs j
          where j.workspace_id = ${ws} and j.area = ${AREA} and j.kind in ('iq_ps', 'iq_record')
          and j.target->>'track_id' = t.id::text and j.status in ('queued', 'running')
@@ -34,6 +39,8 @@ export async function iqListRows(tx: Tx, ws: string, ids: number[] | null, withD
     from people.student_tracks t join people.students s on s.id = t.student_id
     where s.workspace_id = ${ws} and t.track = ${track} and (${ids === null} or s.center_id = any(${ids ?? []}::int[]))
       and (${withDone} or (t.status = 'active' and s.status = 'active')) and (${only === null} or s.id = ${only}::uuid)`;
+  // 답 확인 대기(항목 117 결정 1): 답이 있고(answered) 학생 마지막 답(answer_at) 뒤에 선생님 첨삭 저장(annot_at)이 없음 — 홈 할 일과 같은 reviewWaiting
+  return rows.map((r) => Object.assign(r, { review_wait: Object.values((r.answered ?? {}) as Record<string, number>).some((n) => (n ?? 0) > 0) && reviewWaiting(r.answer_at, r.annot_at) }));
 }
 
 export default [

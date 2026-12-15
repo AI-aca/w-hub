@@ -638,13 +638,14 @@ async function screenAdmTodo(u: string, ws = "weiz") {
     : (!!r.gifted_school && open(r.gifted_1st, r.gifted_2nd, r.gifted_final)) || (r.gifted_final !== "합" && !!tgt(r) && open(r.result_1st, r.result_2nd, r.result_final));
   const names = (f: (r: J) => boolean) => base.filter(f).map((r) => String(r.name));
   return {
-    adm_essay: names((r) => (es.get(r.track_id)?.essay_status ?? "작성전") === "최종제출"),
-    adm_iq: names((r) => Object.values((iq.get(r.track_id)?.answered ?? {}) as Record<string, number>).some((n) => (n ?? 0) > 0)),
+    // 칩 '첨삭 대기'·'답 확인 대기' = 목록 동작이 주는 review_wait(최종제출·답 있음이 아니면 늘 false 인지도 함께 본다)
+    adm_essay: names((r) => { const e = es.get(r.track_id); ok(!e?.review_wait || e.essay_status === "최종제출"); return !!e?.review_wait; }),
+    adm_iq: names((r) => { const q = iq.get(r.track_id); ok(!q?.review_wait || Object.values((q.answered ?? {}) as Record<string, number>).some((n) => (n ?? 0) > 0)); return !!q?.review_wait; }),
     adm_pass: names(pass),
   };
 }
 const ADM_KEYS = ["adm_essay", "adm_iq", "adm_pass"] as const;
-const ADM_MORE: Record<string, J> = { adm_essay: { page: "essay", f: "최종제출" }, adm_iq: { page: "interview", f: "ans" }, adm_pass: { page: "apply", f: "nr" } };
+const ADM_MORE: Record<string, J> = { adm_essay: { page: "essay", f: "rw" }, adm_iq: { page: "interview", f: "rw" }, adm_pass: { page: "apply", f: "nr" } };
 
 Deno.test({ name: "뼈대 5: 홈 입시 할 일 세 묶음 — 두 작업공간 · 목록 칩과 같은 수 · 센터 권한 · 권한 없으면 수도 없음 · 0명이면 묶음 없음", ...opts, fn: async () => {
   await ready("admission", true); await ready("admission", true, "yonsei");
@@ -699,9 +700,29 @@ Deno.test({ name: "뼈대 5: 홈 입시 할 일 세 묶음 — 두 작업공간 
   eq(todoOf(await home("cadm"), "adm_essay").total, 2, "소라 관리자: 다래 학생(최종제출)은 세지 않음");
   eq(todoOf(await home("owner"), "adm_essay").total, 3, "원장: 다래 포함");
   const it = todoOf(await home("owner"), "adm_iq").items[0];
-  eq([it.sub, it.go], [`입시 ${Y + 2}학년도 · 면접 답 있음`, { menu: "admission", screen: "student", params: { student_id: sd[1005].id, page: "interview", track_id: await tr(sd[1005].id) } }]);
+  eq([it.sub, it.go], [`입시 ${Y + 2}학년도 · 면접 답 확인 대기`, { menu: "admission", screen: "student", params: { student_id: sd[1005].id, page: "interview", track_id: await tr(sd[1005].id) } }]);
   eq(todoOf(await home("owner"), "adm_essay").items.map((x: J) => x.go.params.page), ["essay", "essay", "essay"]);
   eq(todoOf(await home("owner"), "adm_pass").items[0].go.params.page, "apply");
+  // 시각 규칙(총괄 결정 1): 선생님이 손을 대면 빠지고, 학생이 그 뒤에 다시 저장하면 다시 들어옴
+  const essayN = async () => todoOf(await home("owner"), "adm_essay").total, iqN = async () => todoOf(await home("owner"), "adm_iq").total;
+  const t0 = await tr(sd[1000].id), t5 = await tr(sd[1005].id);
+  await sql`insert into admission.essays (track_id, school_name, question_label, content, writer, saved_at) values (${t0}, '', '가상 문항', '가상 글', '학생', now() - interval '2 hours')`;
+  eq(await essayN(), 3, "학생 저장만 있고 선생님 손 없음 → 대기");
+  await sql`insert into admission.essay_feedback (track_id, school_name, question_label, feedback, updated_at) values (${t0}, '', '가상 문항', '가상 피드백', now() - interval '1 hour')`;
+  eq(await essayN(), 2, "학생 저장 뒤 피드백 → 빠짐");
+  await sql`insert into admission.essays (track_id, school_name, question_label, content, writer, saved_at) values (${t0}, '', '가상 문항', '가상 글 2', '학생', now())`;
+  eq(await essayN(), 3, "그 뒤 학생이 다시 저장 → 다시 대기");
+  await sql`insert into admission.annotations (track_id, school_name, question_label, quote, color, created_by_role) values (${t0}, '', '가상 문항', '가상', 'red', '선생님')`;
+  eq(await essayN(), 2, "첨삭(형광펜)도 선생님 손");
+  await sql`insert into admission.essays (track_id, school_name, question_label, content, writer, saved_at) values (${t0}, '', '가상 문항', '가상 글 3', '학생', now() + interval '1 minute')`;
+  await sql`insert into admission.essays (track_id, school_name, question_label, content, writer, saved_at) values (${t0}, '', '가상 문항', '가상 고친 글', '선생님', now() + interval '2 minutes')`;
+  eq(await essayN(), 2, "선생님이 글을 고쳐 저장한 것도 선생님 손");
+  eq(await iqN(), 1);
+  await sql`insert into admission.interview_annotations (workspace_id, track_id, kind, question_title, quote, color, updated_at) values ('weiz', ${t5}, 'record', ${QT}, '가상', 'red', now() + interval '1 hour')`;
+  eq(todoOf(await home("owner"), "adm_iq"), { total: -1, items: [] }, "마지막 답 뒤 선생님 첨삭 → 빠짐(0명이면 묶음 없음)");
+  await sql`update admission.interview_answers set answer = '가상 고친 답', updated_at = now() + interval '2 hours' where track_id = ${t5}`;
+  eq(await iqN(), 1, "그 뒤 학생이 답을 고침 → 다시 대기");
+  for (const u of ["owner", "cadm"]) { const h = await home(u), s = await screenAdmTodo(u); for (const k of ["adm_essay", "adm_iq"] as const) eq(todoOf(h, k).items.map((x: J) => x.text), s[k].slice(0, 5), `${u} ${k}: 시각 규칙 뒤에도 홈 = 목록 review_wait`); }
   // 다섯 줄 상한: 합불 미입력을 7명 더 → 수는 다 세고 줄은 5
   for (const i of [1013, 1014, 1015, 1016, 1017, 1018, 1019]) await tg(i);
   const p = todoOf(await home("owner"), "adm_pass");

@@ -14,7 +14,7 @@ import { fail, str } from "../../lib/util.ts";
 import { AREA, centerIds, isForeign, onlyStudent, trackOfWs } from "../../lib/admission_scope.ts";
 import { aiReady } from "../../lib/admission_ai.ts";
 import { type EssayRow, essayCharMap, essayProgress, findSchoolConfig, teacherEditCounts } from "../../lib/admission_essay.ts";
-import { blockUndecided, type Conf, effTarget, type EssayCtx, essayCtx, essayRows, essaySchools, type FbItem, latestOf, mustBeOpen, mustSchool, overallStatus, saveEssay, type SaveItem, setLock, UNASSIGNED, UNASSIGNED_CONF, unlockFinal } from "../../lib/admission_essaysave.ts";
+import { blockUndecided, type Conf, effTarget, type EssayCtx, essayCtx, essayReviewTimes, essayRows, essaySchools, type FbItem, latestOf, mustBeOpen, mustSchool, overallStatus, reviewWaiting, saveEssay, type SaveItem, setLock, UNASSIGNED, UNASSIGNED_CONF, unlockFinal } from "../../lib/admission_essaysave.ts";
 import { type AiKind, essayAiJob, runEssayAi, type AiStart, startEssayAi } from "../../lib/admission_essayai.ts";
 import { mustManage } from "../../lib/admission_work.ts";
 
@@ -53,6 +53,7 @@ export default [
           and (${withDone} or (t.status = 'active' and s.status = 'active')) and (${only === null} or s.id = ${only}::uuid)
         order by t.school_year desc, s.name, s.name_no`;
       const tids = tracks.map((t) => t.track_id as number);
+      const rv = await essayReviewTimes(tx, tids); // 첨삭 대기(최종제출 + 학생 마지막 저장 뒤 선생님 손 없음) — 홈 할 일과 같은 함수
       // 글자 수만 필요하므로 글 대신 길이를 읽는다(원본 getAllPsProgress 와 같은 계산: 표지 빼고 띄어쓰기 포함·제외)
       const rows = tids.length ? await tx`select e.track_id::text as student, e.school_name as school, e.question_label as question, e.writer, e.saved_at,
           regexp_replace(e.content, '\\[상세분할\\]', '', 'g') as content
@@ -78,7 +79,8 @@ export default [
             return { ...s, progress: essayProgress(conf, s.name, map[k]), has_conf: !!conf };
           });
           const first = schools[0];
-          return { ...row, essay_status: overallStatus(schools.map((s) => s.status), t.essay_status), essay_school: first?.name ?? "", progress: first?.progress ?? null,
+          const st = overallStatus(schools.map((s) => s.status), t.essay_status), tm = rv.get(t.track_id as number);
+          return { ...row, essay_status: st, review_wait: st === "최종제출" && reviewWaiting(tm?.s, tm?.t), essay_school: first?.name ?? "", progress: first?.progress ?? null,
             schools, teacher_edits: edits[k] ?? 0, last_at: lastAt[k] ?? null, has_conf: !!first?.has_conf, ...(fo ? { undecided } : {}) };
         }),
       };

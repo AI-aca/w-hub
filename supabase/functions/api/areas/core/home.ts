@@ -25,7 +25,7 @@ import { paperList } from "../analysis/papers.ts";
 import { studentYearCounts } from "../../lib/student_tracks.ts";
 import { admRows } from "../admission/students.ts";
 import { ADM_WS_SET, isForeign } from "../../lib/admission_scope.ts";
-import { essaySchools, overallStatus, UNASSIGNED } from "../../lib/admission_essaysave.ts";
+import { essayReviewTimes, essaySchools, overallStatus, reviewWaiting, UNASSIGNED } from "../../lib/admission_essaysave.ts";
 import { passOpen } from "../../lib/admission_sci.ts";
 import { iqListRows } from "../admission/interview.ts";
 
@@ -155,7 +155,7 @@ const oneEach = (rs: AdmRow[]): AdmRow[] => { const seen = new Set<string>(); re
 /** 입시(작업공간 A 영재학교·과학고 · B 외고·국제고): 학생 목록 화면 처음(관리 중 전체, 학생마다 한 줄)의 '진단 전' 칸과 같은 조건 +
  *  할 일 세 묶음(항목 117 뼈대 5): 자소서 · 첨삭 대기 / 면접 · 답 확인 대기 / 지원·합격 · 합불 미입력.
  *  세 묶음은 그 목록(자소서·면접·지원·합격)과 같은 줄 — 입시 관리 학생만(생기부 분석만 빼고) 학생마다 가장 최근 등록 줄 한 줄(web admission/view.ts base: inWork 뒤 중복 빼기) —
- *  에 그 목록 칩의 조건(자소서 '최종제출' · 면접 '답변 있음' · 지원·합격 '합불 미입력')을 건다. 자소서 상태·답 수는 목록 동작과 같은 계산을 학생 모두 한 번에 읽는다(학생마다 묻지 않음) */
+ *  에 그 목록 칩의 조건(자소서 '첨삭 대기' · 면접 '답 확인 대기' · 지원·합격 '합불 미입력')을 건다 — 대기 = 학생 마지막 저장 뒤 선생님 손이 없음(총괄 결정 1, lib reviewWaiting). 자소서 상태·답 수는 목록 동작과 같은 계산을 학생 모두 한 번에 읽는다(학생마다 묻지 않음) */
 async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   const fo = isForeign(ws);
   const all = await admRows(tx, ws, acc.center_ids, false, null);
@@ -170,24 +170,25 @@ async function admission(tx: Tx, ws: string, acc: AreaAccess) {
     const p = ess.get(r.track_id), s = String(p?.s ?? "작성전");
     return overallStatus(essaySchools(ws, String(r.target), String(r.gifted_school), s, String(p?.g ?? "작성전")).map((x) => x.status), s);
   };
-  // 답한 질문 수: admIqList 와 같은 쿼리(iqListRows) — 묶음 하나라도 1 이상
-  const ans = new Set((tids.length ? await iqListRows(tx, ws, acc.center_ids, false, null) : [])
-    .filter((x) => Object.values((x.answered ?? {}) as Record<string, number>).some((n) => (n ?? 0) > 0)).map((x) => x.track_id as number));
+  // 첨삭 대기 시각(총괄 결정 1): 학생 마지막 저장 뒤 선생님 손(선생님 글·피드백·첨삭)이 없음 — admEssayList 의 review_wait 와 같은 함수
+  const rv = await essayReviewTimes(tx, tids);
+  // 답 확인 대기: admIqList 와 같은 쿼리(iqListRows)의 review_wait(답 있음 + 마지막 답 뒤 선생님 첨삭 없음)
+  const ans = new Set((tids.length ? await iqListRows(tx, ws, acc.center_ids, false, null) : []).filter((x) => x.review_wait).map((x) => x.track_id as number));
   const tgt = (r: AdmRow) => (r.target === UNASSIGNED ? "" : String(r.target));
   const stu = (page: string) => (r: AdmRow): Go => ({ menu: "admission", screen: "student", params: { student_id: r.student_id, page, track_id: r.track_id } });
   // 진단 전 = 생기부 파일을 올렸는데 진단이 없는 학생(검수 높음 1 — 파일도 없는 학생은 세지 않음). 작업공간 B 는 예전 그대로(진단 없는 학생 모두)
   const none = rows.filter((r) => !r.diag_id && (fo || r.files > 0));
   return {
     n: none.length, all: rows.length, items: none.slice(0, MAX_ITEMS).map((r) => item(r, "진단 전", { menu: "admission", screen: "student", params: { student_id: r.student_id } })),
-    essay: group(work.filter((r) => essay(r) === "최종제출"), "자소서 최종제출", stu("essay")),
-    iq: group(work.filter((r) => ans.has(r.track_id)), "면접 답 있음", stu("interview")),
+    essay: group(work.filter((r) => essay(r) === "최종제출" && reviewWaiting(rv.get(r.track_id)?.s, rv.get(r.track_id)?.t)), "자소서 첨삭 대기", stu("essay")),
+    iq: group(work.filter((r) => ans.has(r.track_id)), "면접 답 확인 대기", stu("interview")),
     pass: group(work.filter((r) => passOpen(r, tgt(r), fo)), "최종 합불 미입력", stu("apply")),
   };
 }
 /** 입시 할 일 세 묶음 → 홈 할 일(0명이면 묶음 없음). 제목 앞 = 위 띠 메뉴 이름. more = 그 목록 + 같은 조건의 칩(주소 값 f — web home/go.ts) */
 const ADM_TODO = [
-  { key: "adm_essay", part: "essay", title: "자소서 · 첨삭 대기", page: "essay", f: "최종제출" },
-  { key: "adm_iq", part: "iq", title: "면접 · 답 확인 대기", page: "interview", f: "ans" },
+  { key: "adm_essay", part: "essay", title: "자소서 · 첨삭 대기", page: "essay", f: "rw" },
+  { key: "adm_iq", part: "iq", title: "면접 · 답 확인 대기", page: "interview", f: "rw" },
   { key: "adm_pass", part: "pass", title: "지원·합격 · 합불 미입력", page: "apply", f: "nr" },
 ] as const;
 
