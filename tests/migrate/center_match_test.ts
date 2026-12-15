@@ -5,6 +5,7 @@
 //   (나) 그래도 겹친 자료가 있을 때(0021 앞에 생긴 자료 등 — 시험에서는 트리거를 잠시 끄고 만든다) 어느 도구도 조용히 하나를 고르지 않고,
 //        지금 운영 센터가 먼저(과거 자료용은 지금 운영 센터에 없을 때만)라는 같은 규칙을 쓰는지.
 // 시험 DB 의 센터: 작업공간 A 청라·송도·달빛(지역){달빛}·산본·물빛(지역){물빛}, 작업공간 B 세종(씨앗 0002 + tests/local/test_centers.sql). 자료는 모두 가상.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok, rejects } from "node:assert";
 import postgres from "postgres";
 import { extract, load, preview } from "../../tools/migrate/run.ts";

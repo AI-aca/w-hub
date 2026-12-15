@@ -3,6 +3,7 @@
 // 끝낸·보관 학생은 바꾸는 동작 모두 거부(한 곳 규칙), AI 끊김(7분 넘게 소식 없으면 실패·늦은 결과 버림),
 // 첨삭(달기·고치기·삭제), AI 도움받기(키·지시문 없으면 멈춤·너무 짧으면 막음·같은 요청 두 번 = 작업 하나·같은 글 다시 = 확인 필요·실패 기록에 글 없음·학생 이름 안 보냄).
 // 자료는 모두 지어낸 가상 자료, AI 는 가짜 응답(실제로 부르지 않음). 로컬 Postgres(db_reset 후, 앞 시험 파일이 남긴 줄이 있어도 이 파일 것만 봄).
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, watch } from "./race.ts";
 import postgres from "postgres";

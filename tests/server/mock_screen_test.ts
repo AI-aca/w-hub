@@ -1,6 +1,7 @@
 // 서버 바탕 4 시험: 새 [모의고사] 화면이 부를 서버(영역 scores_mock). 로컬 Postgres(db_reset 후), 가상 자료만. 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
 //   S1 시험 설정 칸 단위 저장(기본 정보·문항·커트라인·표 붙여넣기) · S2 바뀐 내역에 남기기 · S3 mockLog 보강 · S4 칸 충돌 응답 · 속도 1 mockChanged · 속도 2 mockTrend.
 //   동작마다 권한 조합(열람·입력·관리·다른 영역·다른 작업공간) · 센터 범위 · 닫힌 영역 · 동시 수정(나란히 보낸 요청) · 0건 · 잘못된 입력 · 거절 세 가지.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, watch } from "./race.ts";
 import postgres from "postgres";

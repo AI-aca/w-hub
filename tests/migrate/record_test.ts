@@ -3,6 +3,7 @@
 //   미리 보기(쓰지 않음·확인 목록에 이름 없음) · 시험 실행(되돌림) · 넣기 · 전수 대조 차이 0 · 새 계산과 다른 진단 목록 · 두 번 넣어도 같음 ·
 //   애매한 학생(동명이인·학교 다름)·학년도 없는 학생·센터 모름은 넣지 않음 · 사람이 고친 것은 덮지 않음 · 되돌리기(넣은 것만, 고친 것은 남김) ·
 //   중간 실패면 전부 안 들어감 · 실서버로 보이면 확인 글자 없이는 넣지 않음 · 저장소 파일 옮기기(목록·크기·지문 대조)
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok, rejects, throws } from "node:assert";
 import postgres from "postgres";
 import { assertLiveOk, extract, load, looksLive, preview, undo, yearsOpt } from "../../tools/migrate/run.ts";

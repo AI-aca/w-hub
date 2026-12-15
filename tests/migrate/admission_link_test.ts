@@ -5,6 +5,7 @@
 //   ② link: 이름·센터 같고 W-HUB 에 그 이름 한 명뿐(사용 중·동명 번호 0)이면 잇는다. W-HUB 학교는 바꾸지 않는다
 //      옛 자료 안 같은 이름·W-HUB 같은 이름 여럿·보관·센터 다름·동명 번호는 어느 옵션에서도 잇지 않는다 — 다른 학생에게 잇는 일 0
 //   ③ link + fill-school: 이은 학생의 빈 학교만 옛 학교로 채움 · 되돌리기 뒤 W-HUB 학생 표가 처음과 같음 · 그 사이 사람이 고친 학교는 남김
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
 import { extract, load, preview, undo } from "../../tools/migrate/run.ts";
