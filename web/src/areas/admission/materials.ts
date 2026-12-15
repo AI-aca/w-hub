@@ -13,7 +13,8 @@ import { MAT_KIND_KO, MAT_SCHOOLS, type MatKind, matSchoolOf, matYearOf } from "
 
 const MAX = 18 * 1024 * 1024;
 interface Mat { id: number; school_name: string; file_name: string; file_size: number; created_at: string; by_name: string }
-interface Up { file: File; name: string; school: string; state: "" | "up" | "done" | "fail"; msg: string }
+/** path = 저장소에 올린 위치(등록 응답을 못 받아도 남김 — 다시 보내면 새로 올리지 않고 같은 위치로 다시 등록, 항목 128 L11) */
+interface Up { file: File; name: string; school: string; state: "" | "up" | "done" | "fail"; msg: string; path?: string }
 const M = {
   ws: "", kind: "guide" as MatKind, archived: false, rows: null as Mat[] | null, err: "", loading: false, seq: 0,
   year: "", school: "", ups: [] as Up[], busy: false,
@@ -132,7 +133,7 @@ function uploadCard(app: App): TemplateResult {
           ${schoolOpts(u.school)}</select></td>
         <td>${u.state === "done" ? html`<span class="chip ok">완료</span>` : u.state === "up" ? html`<span class="chip info">업로드 중</span>`
           : u.state === "fail" ? html`<span class="chip bad" title=${u.msg}>실패</span> <span class="note">${u.msg}</span>` : html`<span class="chip">대기</span>`}</td>
-        <td>${u.state === "" || u.state === "fail" ? html`<button class="btn sm" aria-label=${`${i + 1}번째 파일 빼기`} ?disabled=${M.busy} @click=${() => { M.ups.splice(i, 1); app.redraw(); }}>빼기</button>` : nothing}</td></tr>`)}
+        <td>${u.state === "fail" && u.path ? html`<button class="btn sm" aria-label=${`${i + 1}번째 파일 다시 보내기`} ?disabled=${M.busy} @click=${() => { u.state = ""; u.msg = ""; void upload(app); }}>다시 보내기</button> ` : nothing}${u.state === "" || u.state === "fail" ? html`<button class="btn sm" aria-label=${`${i + 1}번째 파일 빼기`} ?disabled=${M.busy} @click=${() => { M.ups.splice(i, 1); app.redraw(); }}>빼기</button>` : nothing}</td></tr>`)}
     </tbody></table></div>
     <div style="margin-top:8px;display:flex;gap:8px"><button class="btn pri" ?disabled=${M.busy || !ready.length} @click=${() => upload(app)}>${ready.length}개 업로드</button>
       ${M.ups.some((u) => u.state === "done" || u.state === "fail") && !M.busy ? html`<button class="btn" @click=${() => { M.ups = M.ups.filter((u) => u.state === ""); app.redraw(); }}>끝난 줄 빼기</button>` : nothing}</div>` : nothing}
@@ -143,9 +144,12 @@ async function upload(app: App): Promise<void> {
   for (const u of M.ups.filter((x) => x.state === "")) {
     u.state = "up"; app.redraw();
     try {
-      const p = await api<{ path: string; url: string }>("admMatUploadUrl", { kind: M.kind, size: u.file.size });
-      await putFile(p.url, u.file);
-      await api("admMatAdd", { kind: M.kind, path: p.path, file_name: u.name, school: u.school });
+      if (!u.path) {
+        const p = await api<{ path: string; url: string }>("admMatUploadUrl", { kind: M.kind, size: u.file.size });
+        await putFile(p.url, u.file);
+        u.path = p.path;
+      }
+      await api("admMatAdd", { kind: M.kind, path: u.path, file_name: u.name, school: u.school }); // 같은 위치면 서버가 새 줄 없이 앞 등록을 알려 줌
       u.state = "done";
     } catch (e) { u.state = "fail"; u.msg = errMsg(e); }
     app.redraw();

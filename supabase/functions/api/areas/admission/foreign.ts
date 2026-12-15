@@ -10,6 +10,7 @@
 //   AI 자동 채점(7-D, 작업 단계 fo_score — lib/admission_foai.ts)도 같은 줄 모양으로 쌓인다(model 이 있으면 AI 채점 — 이력의 ai 표시).
 //   작업공간 B 만(onlyForeignAdm). 400점 진단·진단지(작업공간 A)는 쓰지 않는다(54번 E-1·E-12).
 import { log } from "../../lib/audit.ts";
+import { resendOf } from "../../lib/resend.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { ROLE_RANK } from "../../lib/perm.ts";
 import { fail, str } from "../../lib/util.ts";
@@ -76,10 +77,17 @@ export default [
         if (!f) fail("이 학생의 생기부 파일이 아닙니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
         fileId = f.id as number;
       }
+      // 다시 보내기(항목 128): 같은 열쇠로 앞서 저장한 채점이 있으면 이력을 한 줄 더 남기지 않고 그 채점을 돌려준다
+      const rs = await resendOf(tx, ws, "admForeignSave", b.client_key, me.email);
+      if (rs.had) {
+        const [o] = await tx`select id::int as id, created_at, total::float8 as total, tb_string, alert from admission.diagnoses where id = ${Number(rs.had)} and student_id = ${s.id}`;
+        if (o) return { ok: true, id: o.id, created_at: o.created_at, total: o.total, tb_string: o.tb_string, alert: o.alert, text: scoreText(o.total, o.tb_string, o.alert), again: true };
+      }
       const sc = scoreForeign(basis), col = foreignColumns(sc);
       const [d] = await tx`insert into admission.diagnoses (student_id, record_file_id, engine, stage, total, tb_string, alert, extracted_json, scores_json, report_md, created_by, created_by_role)
         values (${s.id}, ${fileId}, 'foreign', 'ALL', ${col.total}, ${col.tb_string}, ${col.alert}, ${tx.json(basis as never)}, ${tx.json(calculateRecordScore(basis) as never)},
                 ${report || null}, ${me.email}, ${access!.role}) returning id::int as id, created_at`;
+      await rs.keep(d.id as number);
       await log(tx, me.email, "외고 생기부 채점 저장", { student_id: s.id, diagnosis_id: d.id, total: col.total, alert: col.alert }, ws, AREA);
       return { ok: true, id: d.id, created_at: d.created_at, ...col, text: scoreText(col.total, col.tb_string, col.alert) };
     },

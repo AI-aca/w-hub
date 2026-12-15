@@ -18,7 +18,7 @@ import { can } from "../../shell/app";
 import { chainWhy, sideOf } from "./period";
 import { editEntry, editExpense, deleteEntry, deleteExpense, heldRow, sendingRow } from "./save";
 import {
-  COURSE_OPTS, type Course, curE, curX, D, EMPTY, entryMissing, type EntryVals, type ERow, feeMissing, loadHelp, newKey, rosterLabel,
+  clientKey, COURSE_OPTS, type Course, curE, curX, D, EMPTY, entryMissing, type EntryVals, type ERow, feeMissing, loadHelp, newKey, rosterLabel,
   type Type, TYPE_KO, TYPE_OPTS, waitingE, waitWhy, type XRow,
 } from "./state";
 
@@ -63,13 +63,13 @@ function studentPatch(v: EntryVals, raw: string): Partial<EntryVals> {
 export function addEntryRow(app: App, n = 1): void {
   // 학생수를 바꿀 수 없는 날이면 새 줄은 진단으로 시작(신규 등은 꺼져 있으므로)
   const first: EntryVals = chainWhy(D.data?.later_closed) ? { ...EMPTY, ...typePatch(EMPTY, "diag", D.data?.settings.diag_fee ?? 20000) } : { ...EMPTY };
-  for (let i = 0; i < n; i++) D.rows.push({ key: newKey("n"), id: null, day: D.day, ver: 0, srv: { ...first }, un: {}, meta: null });
+  for (let i = 0; i < n; i++) D.rows.push({ key: newKey("n"), id: null, day: D.day, ver: 0, srv: { ...first }, un: {}, meta: null, ck: clientKey() });
   app.redraw();
   const last = D.rows.length - n;
   requestAnimationFrame(() => document.querySelector<HTMLSelectElement>(`[data-gr="${last}"][data-gc="1"]`)?.focus());
 }
 export function addExpenseRow(app: App): void {
-  D.exps.push({ key: newKey("y"), id: null, day: D.day, ver: 0, srv: { method: D.data?.settings.expense_methods[0] ?? "", amount: null, note: "" }, un: {} });
+  D.exps.push({ key: newKey("y"), id: null, day: D.day, ver: 0, srv: { method: D.data?.settings.expense_methods[0] ?? "", amount: null, note: "" }, un: {}, ck: clientKey() });
   app.redraw();
 }
 

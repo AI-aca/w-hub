@@ -9,7 +9,7 @@ import { errMsg, toast } from "../../shared/ui/ui";
 import { card } from "../../shared/ui/card";
 import { filePick } from "../../shared/ui/file_pick";
 import type { App } from "../../shell/app";
-import { A, activeSubjects, centerName, centerOf, layoutOf, loadBoot, loadList, schoolsOf } from "./state";
+import { A, activeSubjects, centerName, layoutOf, loadBoot, loadList, schoolsOf } from "./state";
 import { readSheets } from "./upload";
 import { confirmP } from "./dlg";
 
@@ -78,7 +78,8 @@ async function runImport(app: App): Promise<void> {
 
 export function importBox(app: App): TemplateResult {
   if (IM.plan && !IM.busy && IM.center !== A.center) { IM.plan = null; IM.info = ""; }
-  const sejong = centerOf()?.name === "세종";
+  // 파일 이름에 다른 센터 이름이 들어 있으면 그 센터 자료로 보인다고 알린다(센터 이름은 서버가 주는 목록 — 코드에 적지 않음)
+  const other = (name: string) => A.boot?.centers.find((c) => c.id !== A.center && !!c.name && name.includes(c.name));
   const subs = activeSubjects().map((s) => s.name);
   return card("기록 가져오기", html`
     <div class="an-tools">${filePick({ name: "가져올 파일 고르기", accept: ".xlsx,.csv,.tsv", multiple: true, onFiles: (fs) => pick(app, fs) })}
@@ -89,7 +90,7 @@ export function importBox(app: App): TemplateResult {
         <select class="sel" style="width:auto" aria-label=${`${f.name} 과목`} @change=${(e: Event) => { IM.files[i].subject = (e.target as HTMLSelectElement).value; IM.files[i].guessed = true; IM.plan = null; IM.info = ""; app.redraw(); }}>
           ${subs.map((x) => html`<option ?selected=${x === f.subject}>${x}</option>`)}</select>
         ${f.guessed ? nothing : html`<span style="color:var(--warn)">← 과목 확인</span>`}
-        ${/연세/.test(f.name) && !sejong ? html`<span style="color:var(--warn)">← 연세(세종) 자료로 보여요. 세종 센터에서 가져오세요</span>` : !/연세/.test(f.name) && sejong ? html`<span style="color:var(--warn)">← 세종 자료가 맞는지 확인하세요</span>` : nothing}</div>`)}
+        ${other(f.name) ? html`<span style="color:var(--warn)">← ${other(f.name)!.name} 자료로 보여요. ${other(f.name)!.name} 센터에서 가져오세요</span>` : nothing}</div>`)}
     ${IM.info ? html`<div style="margin-top:8px;white-space:pre-line">${IM.plan ? html`<b>미리보기</b> (아직 저장되지 않았습니다. 내용이 맞으면 <b>가져오기 실행</b>을 누르세요)<br>` : nothing}${IM.info}</div>` : nothing}`,
     `구글시트에서 내려받은 엑셀(.xlsx)·CSV 파일 여러 개 → ${centerName()}(으)로 들어갑니다`);
 }
