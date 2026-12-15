@@ -21,14 +21,20 @@ export interface DialogHandle { close: () => void; redraw: () => void; cancel: (
 interface Live { d: HTMLDialogElement; cancel: () => void; close: () => void; err: (m: string) => void; plain: boolean }
 const OPEN: Live[] = [];
 const top = (): Live | undefined => OPEN[OPEN.length - 1];
-let toastBox: HTMLElement | null = null;
 function sync(): void {
   for (let i = OPEN.length - 1; i >= 0; i--) if (!OPEN[i].d.isConnected) OPEN.splice(i, 1);
   document.documentElement.classList.toggle("dlg-open", OPEN.length > 0);
-  // 알림 상자: 창은 맨 위 층(top layer)이라 창 밖 알림은 창 뒤에 깔리고, 창 밖은 열린 동안 비활성이라 읽히지도 않는다 → 맨 위 창 안(맨 끝)으로
-  const box = toastBox ??= document.getElementById("toasts"); // 한 번 잡아 둠(창과 함께 문서에서 빠져도 다시 옮길 수 있게)
-  const home = top()?.d ?? document.body;
-  if (box && box.parentElement !== home) home.appendChild(box);
+  document.documentElement.classList.toggle("dlg-full", !!top() && !top()!.d.classList.contains("confirm"));
+  raiseToasts();
+}
+/** 알림 상자(#toasts)는 창 밖 본문의 한 자리에 둔다(창 안으로 옮기지 않음 — 창의 [닫기]와 이름이 섞이지 않게).
+ *  창은 맨 위 층(top layer)이라 보통 상자는 창 뒤에 깔린다 → 상자를 popover 로 맨 위 층에 올리고, 창이 열리고 닫힐 때마다 다시 올려 늘 창 위에 보이게 한다.
+ *  창이 열린 동안 창 밖은 비활성이라 알림의 [닫기]는 창을 닫은 뒤 누른다. 실패 글은 창 안 오류 줄(.dlg-err)에도 적어 창 안에서 읽힌다 */
+export function raiseToasts(): void {
+  const box = typeof document === "undefined" ? null : document.getElementById("toasts");
+  if (!box || typeof box.showPopover !== "function") return;
+  if (box.matches(":popover-open")) box.hidePopover();
+  box.showPopover();
 }
 /** 맨 위 창의 오류 줄에 글을 적는다(창이 없으면 false). toast(…, "bad") 가 부른다 — 창을 여는 화면마다 오류 자리를 따로 만들지 않게 */
 export function dialogError(msg: string): boolean {
@@ -109,12 +115,17 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
     void ask("닫을까요?", "고친 내용이 저장되지 않았습니다. 닫으면 고친 내용이 없어집니다.", "버리고 닫기").then((y) => { asking = false; if (y) close(); });
   };
   // 오류 줄은 본문을 다시 그리지 않고 글만 바꾼다(다시 그리면 live() 로 묶인 칸이 저장된 값으로 되돌아가 사람이 쓴 글이 없어짐 — 총평 3000자 넘김 등)
-  const setErr = (m: string) => {
-    err = m;
+  //   창 본문이 같은 글을 이미 자기 알림(role=alert)으로 보이면 오류 줄은 숨긴다(같은 글 두 번 — 홈페이지 보내기 창 등). 본문은 실패 뒤에 다시 그려지므로 그린 뒤에도 다시 본다
+  const showErr = () => {
     const el = d.querySelector<HTMLElement>(":scope > .dlg-err");
-    if (el) { el.textContent = m; el.hidden = !m; if (m) el.setAttribute("role", "alert"); else el.removeAttribute("role"); } // 비어 있을 때는 알림 자리로 세지 않게(화면 읽기·시험)
+    if (!el) return;
+    const dup = !!err && [...d.querySelectorAll("[role=alert]")].some((x) => x !== el && !x.closest("#toasts") && (x.textContent ?? "").includes(err));
+    const on = !!err && !dup;
+    el.textContent = err; el.hidden = !on;
+    if (on) el.setAttribute("role", "alert"); else el.removeAttribute("role"); // 비어 있거나 숨길 때는 알림 자리로 세지 않게(화면 읽기·시험)
   };
-  const redraw = () => { if (!shut) render(html`${head()}<div class="dlg-err" hidden></div>${body(close, redraw, cancel)}`, d, { renderBefore: end }); };
+  const setErr = (m: string) => { err = m; showErr(); if (m) requestAnimationFrame(showErr); };
+  const redraw = () => { if (!shut) { render(html`${head()}<div class="dlg-err" hidden></div>${body(close, redraw, cancel)}`, d, { renderBefore: end }); showErr(); } };
   const onEdit = (e: Event) => {
     const t = e.target;
     if (t instanceof Element && t.matches("input,select,textarea") && !t.matches("[type=search],[data-nodirty]") && t.closest(".db")) touched.add(t);

@@ -330,12 +330,13 @@ a{color:inherit}
 .gatebox .gbtn{display:flex;justify-content:center;min-height:44px}
 .gatebox .mark{width:48px;height:48px;border-radius:var(--r-l);background:var(--brand-grad);color:var(--on-brand);display:inline-grid;place-items:center;font-weight:700;font-size:var(--fs-xl)}
 /* 알림(화면_기준 4-6): 자리는 오른쪽 아래 한 곳(머리 줄·조건 줄·표 머리를 가리지 않게), 좁은 화면은 아래 가운데. 셋까지·같은 알림 합침은 ui.ts toast() */
-#toasts{position:fixed;right:var(--sp-5);bottom:var(--sp-5);z-index:var(--z-modal);display:flex;flex-direction:column;gap:var(--sp-2);align-items:flex-end;pointer-events:none;max-width:min(var(--toast-w),calc(100vw - 32px))}
+#toasts{position:fixed;inset:auto;margin:0;padding:0;border:0;background:transparent;overflow:visible;right:var(--sp-5);bottom:var(--sp-5);z-index:var(--z-modal);display:flex;flex-direction:column;gap:var(--sp-2);align-items:flex-end;pointer-events:none;max-width:min(var(--toast-w),calc(100vw - 32px))}
 .toast{background:var(--ink);color:var(--on-brand);padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font-weight:600;box-shadow:var(--sh-pop);line-height:1.45;animation:toast-in var(--dur-mid) var(--ease-out)}
 .toast.bad{background:var(--bad)} .toast.ok{background:var(--ok)}
-/* 알림 하나는 누를 수 있다(멈춤·[닫기]) — 상자(#toasts)는 뒤를 막지 않게 그대로 pointer-events:none */
+/* 알림 하나는 누를 수 있다(멈춤·[닫기]) — 상자(#toasts)는 뒤를 막지 않게 그대로 pointer-events:none. 상자는 popover(맨 위 층)라 창 위에 보인다(dialog.ts raiseToasts) */
 .toast{pointer-events:auto;display:flex;align-items:center;gap:var(--sp-2)}
 .toast-x{flex:none;min-height:24px;border:1px solid var(--on-brand);background:transparent;color:var(--on-brand);border-radius:var(--r-m);padding:0 var(--sp-2);font:inherit;font-size:var(--fs-s);font-weight:600;cursor:pointer}
+.toast-x::before{content:"닫기"}
 .toast-x:focus-visible{outline:2px solid var(--on-brand);outline-offset:2px}
 .toast.again{animation:toast-again var(--dur-mid) var(--ease-out)}
 .toast.out{animation:toast-out var(--dur-fast) var(--ease-in) forwards}
@@ -359,9 +360,9 @@ main.main[data-net=load]>:not(.head):not(.sidebtn){opacity:.55;transition:opacit
 main.main[data-net=load] .empty{visibility:hidden}
 /* 누른 단추·링크·탭: 응답이 올 때까지 바쁜 모양(다시 눌리지 않음 — net.ts) */
 [aria-busy=true]:is(button,a,[role=tab],select){cursor:progress;opacity:.7}
-@media (max-width:767px){#toasts{left:var(--sp-4);right:var(--sp-4);bottom:var(--sp-4);align-items:center;max-width:none}
+@media (max-width:767px){#toasts{left:var(--sp-4);right:var(--sp-4);bottom:var(--sp-4);width:auto;align-items:center;max-width:none}
   /* 화면 가득 창 안에서는 위에(아래 줄의 주 단추를 가리지 않게) */
-  dialog:not(.confirm) #toasts{top:var(--sp-4);bottom:auto}}
+  html.dlg-full #toasts{top:var(--sp-4);bottom:auto}}
 /* 대화상자 바탕(옛 모양 — 입시 등 부품 밖 dialog 도 이 모양) */
 dialog{border:0;border-radius:var(--r-xl);padding:0;box-shadow:var(--sh-pop);width:min(760px,94vw);max-height:90vh}
 dialog::backdrop{background:var(--scrim)}

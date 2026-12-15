@@ -6,6 +6,7 @@
 //   자료는 모두 가상(가상 과정·학기). 사진: SHOTS_DIR/dlg_*.
 import { execFileSync } from "node:child_process";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { inflateSync } from "node:zlib";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API } from "./urls";
 
@@ -13,6 +14,14 @@ test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
 const shots = process.env.SHOTS_DIR;
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };
+/** 화면의 한 점 색(1×1 사진을 풀어 RGB) — 맨 위 층 겹침은 elementFromPoint 로 잴 수 없어(창이 열린 동안 창 밖은 비활성) 실제 그린 색으로 본다 */
+async function pixel(page: Page, x: number, y: number): Promise<number[]> {
+  const png = await page.screenshot({ clip: { x: Math.round(x), y: Math.round(y), width: 1, height: 1 }, scale: "css" });
+  const parts: Buffer[] = [];
+  for (let i = 8; i < png.length;) { const n = png.readUInt32BE(i), type = png.toString("latin1", i + 4, i + 8); if (type === "IDAT") parts.push(png.subarray(i + 8, i + 8 + n)); i += 12 + n; }
+  const raw = inflateSync(Buffer.concat(parts));
+  return [raw[1], raw[2], raw[3]];
+}
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const WIDTHS = [[1440, 900], [1024, 768], [390, 844]] as const;
 let term = "";
@@ -231,13 +240,18 @@ for (const [w, h] of [[1440, 900], [390, 844]] as const) {
     const dlg = page.locator("dialog[open]");
     await dlg.getByLabel("이름").fill("실패할 과정");
     await dlg.getByRole("button", { name: "저장" }).click();
-    const t = dlg.locator("#toasts .toast.bad");
+    const t = page.locator("body > #toasts .toast.bad"); // 알림 상자는 창 밖 본문 한 자리(창 안으로 옮기지 않음)
     await expect(t).toContainText("가상 실패");
+    await expect(dlg.locator("#toasts")).toHaveCount(0);
+    await expect(dlg.getByRole("button", { name: "닫기" }), "창 안 '닫기'는 창의 것 하나").toHaveCount(1);
     await expect(dlg.locator(".dlg-err")).toContainText("가상 실패");
     await expect(dlg.locator(".dlg-err")).toHaveAttribute("role", "alert");
-    // 알림 가운데를 짚으면 알림이 맞음(창에 가려지지 않음)
-    const hit = await t.evaluate((el) => { const r = el.getBoundingClientRect(); return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest(".toast"); });
-    expect(hit, "알림이 창 위에 보임").toBe(true);
+    // 알림이 창·어두운 바탕 위에 보임: 알림 안쪽 가장자리 한 점의 화면 색이 알림 바탕색 그대로(가려지거나 어두워지지 않음)
+    await t.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    const want = await t.evaluate((el) => getComputedStyle(el).backgroundColor.match(/\d+/g)!.slice(0, 3).map(Number));
+    const box = (await t.boundingBox())!;
+    const got = await pixel(page, box.x + 3, box.y + box.height / 2);
+    expect(got.every((v, i) => Math.abs(v - want[i]) <= 8), `알림이 창 위에 보임 ${got} / ${want}`).toBe(true);
     await shot(page, `d_실패알림_창위_${w}`);
     // 실패 알림은 남는 시간이 지나도 남음 → [닫기]
     await page.evaluate(() => document.documentElement.style.setProperty("--toast-life", "200ms"));
@@ -246,14 +260,16 @@ for (const [w, h] of [[1440, 900], [390, 844]] as const) {
     // 성공 알림 셋이 와도 실패 알림은 밀리지 않음
     for (const m of ["가상 성공 1", "가상 성공 2", "가상 성공 3"]) await page.evaluate((m) => import("/src/shared/ui/ui.ts").then((u) => u.toast(m, "ok")), m);
     await expect(t).toBeVisible();
-    await t.getByRole("button", { name: "알림 닫기" }).click();
-    await expect(t).toHaveCount(0);
-    // 다시 고치기 시작하면 오류 줄은 지워짐, 창을 닫으면 알림 상자는 본문으로 돌아감
+    // 다시 고치기 시작하면 오류 줄은 지워짐(쓴 글은 그대로)
     await dlg.getByLabel("이름").fill("다시");
     await expect(dlg.locator(".dlg-err")).toBeHidden();
     await expect(dlg.getByLabel("이름"), "오류 줄을 지워도 쓴 글은 그대로").toHaveValue("다시");
     await page.keyboard.press("Escape");
     await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "버리고 닫기" }).click();
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    // 창을 닫은 뒤 실패 알림의 [닫기]
+    await t.getByRole("button", { name: "알림 닫기" }).click();
+    await expect(t).toHaveCount(0);
     await expect(page.locator("body > #toasts")).toHaveCount(1);
     await page.evaluate(() => document.documentElement.style.removeProperty("--toast-life"));
   });
