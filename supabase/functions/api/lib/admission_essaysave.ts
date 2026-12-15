@@ -220,8 +220,11 @@ export async function saveEssay(tx: Tx, ctx: EssayCtx, p: { who: Who; by: string
     fbs.push(f);
   }
   const last = rows.reduce((m, r) => Math.max(m, r.id), 0);
-  if (items.length && last > p.base && !p.force) {
-    const r = rows.find((x) => x.id === last)!;
+  // 창을 연 뒤(base 뒤) 들어온 글 가운데 내가 지금 보내는 글과 같은 것은 충돌로 치지 않는다 — 응답을 못 받은 내 앞 저장(항목 128 L8)
+  const mine = new Map(p.items.map((i) => [`${i.school}|${i.label}`, i.content]));
+  const other = rows.filter((x) => x.id > p.base && mine.get(`${x.school_name}|${x.question_label}`) !== x.content).reduce((m, x) => Math.max(m, x.id), 0);
+  if (items.length && other && !p.force) {
+    const r = rows.find((x) => x.id === other)!;
     return { ok: false, conflict: { at: r.saved_at, writer: r.writer || "이름 없음", by_name: r.by_name, what: "essay" } };
   }
   let newLast = last;

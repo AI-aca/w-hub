@@ -191,8 +191,11 @@ Deno.test({ name: "학생 링크·문자: 24자 링크(DB 에는 지문만)·다
   ok200(await W(T.ad, "admSmsNoticeSave", { notice: "  가상 안내 문장입니다.\r\n둘째 줄  " }));
   const l3 = ok200(await W(T.ed, "admLink", { track_id: K.A, sms: true }));
   eq(l3.notice, "가상 안내 문장입니다.\n둘째 줄");
-  const t = smsText("소라", "가상과가", "https://x/?student=abc", l3.notice);
-  ok(t.startsWith("[와이즈만 소라]\n\n과학고 합격을 위한 개별 관리 링크를 보내드립니다.") && t.includes("작성해 주세요.\n가상 안내 문장입니다.\n둘째 줄\n* 모바일이 아닌") && t.endsWith("링크를 외부 유출하지 말아주세요."), "원본 문구 모양");
+  // 작업공간 A 머리말 = [작업공간 이름(시험 DB) 센터] — 코드에 기관 이름 없음, 이름이 비면 [센터] 만
+  const [wsr] = await sql`select name from core.workspaces where id = 'weiz'`;
+  const t = smsText("소라", "가상과가", "https://x/?student=abc", l3.notice, undefined, wsr.name);
+  ok(t.startsWith(`[${String(wsr.name).trim()} 소라]\n\n과학고 합격을 위한 개별 관리 링크를 보내드립니다.`) && t.includes("작성해 주세요.\n가상 안내 문장입니다.\n둘째 줄\n* 모바일이 아닌") && t.endsWith("링크를 외부 유출하지 말아주세요."), "원본 문구 모양");
+  ok(smsText("소라", "가", "u", "", undefined, "  ").startsWith("[소라]\n\n과학고"), "작업공간 이름이 비면 [센터] 만");
   ok(!smsText("소라", "가", "u", "").includes("\n\n*") && smsText("소라", "가", "u", "").includes("작성해 주세요.\n* 모바일"), "안내가 없으면 그 줄을 뺌");
   eq((await W(T.ad, "admSmsNoticeSave", { notice: "가".repeat(1001) })).json.error, "문자 추가 안내는 1000자까지입니다.");
   // 새 링크(관리): 앞 링크는 바로 막힘

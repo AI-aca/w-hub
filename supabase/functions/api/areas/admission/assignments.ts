@@ -147,8 +147,8 @@ export default [
         if (!labels.has(label)) fail(`'${label}' 과제가 없습니다. 화면을 새로 불러온 뒤 다시 저장해 주세요.`, 409, "conflict");
         if (answer.length > ANSWER_MAX) fail(`'${label}' 답이 너무 깁니다(${ANSWER_MAX.toLocaleString()}자까지).`);
         const [cur] = await tx`select ver, answer from admission.assignment_answers where track_id = ${c.track_id} and label = ${label} for update`;
+        if ((cur?.answer ?? "") === answer) continue; // 이미 그 답(응답을 못 받은 내 앞 저장을 다시 보냄 등) — 판이 달라도 충돌 아님(항목 128 L8)
         if ((cur?.ver ?? 0) !== Number(x.ver ?? 0)) fail("다른 창에서 먼저 저장한 답이 있습니다. 새로 불러온 뒤 다시 저장해 주세요(쓰던 글은 화면에 그대로 있습니다).", 409, "conflict");
-        if ((cur?.answer ?? "") === answer) continue;
         if (cur) await tx`update admission.assignment_answers set answer = ${answer}, ver = ver + 1, updated_at = now(), updated_by = ${BY} where track_id = ${c.track_id} and label = ${label}`;
         else {
           const r = await tx`insert into admission.assignment_answers (track_id, label, answer, updated_by) values (${c.track_id}, ${label}, ${answer}, ${BY})

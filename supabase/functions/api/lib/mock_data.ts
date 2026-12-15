@@ -11,6 +11,12 @@ export const SUBJ_KO: Record<Subj, string> = { math: "수학", sci: "과학" };
 export const DEF_AREAS: Record<Subj, string[]> = { math: ["기하", "조합", "대수"], sci: ["물리", "화학", "생명과학", "지구과학"] };
 /** 새 시험 기본 커트라인 줄(원본 DEF_CUTS L327) */
 export const DEF_CUTS = ["서울, 경기, KSA", "인천, 대구, 대전", "광주, 세종"];
+/** 새 시험·가져오기에서 제목을 비웠을 때의 제목: 그 작업공간 이름(서버 DB) + ' 전국 모의고사'. 기관 이름을 코드에 적지 않는다 */
+export async function defaultTitle(tx: Tx, ws: string): Promise<string> {
+  const [w] = await tx`select name from core.workspaces where id = ${ws}`;
+  const name = String(w?.name ?? "").trim();
+  return name ? `${name} 전국 모의고사` : "전국 모의고사";
+}
 export const MOCK_GRADES = ["초6", "중1", "중2", "중3"];
 
 export interface Exam {

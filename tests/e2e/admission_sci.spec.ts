@@ -155,7 +155,8 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   await expect(page.locator(".toast").last()).toContainText("배포용 문자 내용과 링크가 복사되었습니다.");
   const [link, sms] = await copied(page);
   expect(link).toMatch(new RegExp(`^${WEB.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/?\\?student=[A-Za-z0-9_-]{24}$`));
-  expect(sms.startsWith("[와이즈만 송도]\n\n과학고 합격을 위한 개별 관리 링크를 보내드립니다.") && sms.includes("가상 추가 안내 문장\n* 모바일") && sms.includes(`가상과갑 학생의 링크\n\n링크 주소 - ${link}\n`), sms).toBe(true);
+  const wsName = String((await db`select name from core.workspaces where id = 'weiz'`)[0].name).trim(); // 머리말 = 작업공간 이름(시험 DB) + 센터
+  expect(sms.startsWith(`[${wsName} 송도]\n\n과학고 합격을 위한 개별 관리 링크를 보내드립니다.`) && sms.includes("가상 추가 안내 문장\n* 모바일") && sms.includes(`가상과갑 학생의 링크\n\n링크 주소 - ${link}\n`), sms).toBe(true);
   await expect(row(page, "가상과참").getByRole("button", { name: /링크 복사/ })).toHaveCount(0);
   await clean(page, "합격·링크");
   await shot(page, "01_합격링크_입력");

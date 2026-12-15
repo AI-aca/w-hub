@@ -54,6 +54,19 @@ export function tokens(src: string, orig = false): string[] {
   return out;
 }
 
+/** 일부러 다름(성적표 머리·꼬리의 기관 이름): 원본은 기관 로고 그림과 꼬리 왼쪽에 기관 이름을 박아 두었고, W-HUB 는 관리 설정 로고(없으면 글자 표시 W 상자)와
+ *  작업공간 이름(서버가 주는 값)을 쓴다. 대조에서 머리 그림 자리는 '머리 그림' 하나로, 꼬리 왼쪽 칸(첫 span)은 통째로 같은 표시로 바꾼다 — 시험 이름·차수는 머리(t2)에서 그대로 대조된다 */
+export function orgFree(t: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < t.length; i++) {
+    if (t[i] === "<img") { out.push("(머리 그림)"); continue; }
+    if (t[i] === "<div.wmark" && t[i + 1] === "W" && t[i + 2] === "</div") { out.push("(머리 그림)"); i += 2; continue; }
+    out.push(t[i]);
+    if (t[i] === "<div.foot" && t[i + 1] === "<span") { i++; out.push("<span", "(꼬리 왼쪽 — 작업공간 이름)"); while (i + 1 < t.length && t[i + 1] !== "</span") i++; }
+  }
+  return out;
+}
+
 /** 표 대조(성적 추이 표 전용): 글자·칸 합치기(cs·rs)·글 속 태그(b·span.muted)만 본다. W-HUB 는 결과 표를 목록 표(table.t, 화면_기준 4-3)로 바꿔
  *  표·줄·칸의 class 와 바깥 상자(div.card)가 원본(div.tw > table.v)과 다르다 — 일부러 다름(모양만, 숫자·글자·칸 짜임은 같음). */
 export const tableTokens = (src: string, orig = false): string[] =>
