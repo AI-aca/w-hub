@@ -109,6 +109,7 @@ Deno.test({ name: "공통과제: 관리만 설정 · 지문 409 · 한 트랜잭
   eq([ok200(await P("stuAsgGet", L.G9)).generated, (await P("stuAsgSave", L.G9, { school_year: 2029, items: [] })).json.code], [false, "not_generated"], "그 학년도 과제 없음 = 미생성");
   eq(ok200(await P("stuAsgSave", L.G1, { school_year: YR, items: [{ label: "과제1", answer: "가상 학생 답", ver: 0 }] })).saved, 1);
   eq((await P("stuAsgSave", L.G1, { school_year: YR, items: [{ label: "과제1", answer: "가상 다른 창", ver: 0 }] })).status, 409, "옛 ver");
+  eq(ok200(await P("stuAsgSave", L.G1, { school_year: YR, items: [{ label: "과제1", answer: "가상 학생 답", ver: 0 }] })).saved, 0, "옛 ver 라도 지금 답과 같으면(응답을 못 받아 다시 보냄) 충돌 아님(항목 128 L8)");
   await race(["stuAsgSave"], {
     rounds: 3,
     setup: async () => (await sql`select coalesce(max(ver), 0)::int as v from admission.assignment_answers where track_id = ${K.G1} and label = '과제2'`)[0].v as number,
@@ -175,6 +176,12 @@ Deno.test({ name: "검수 M-1·M-2·L-1: B 입시 등록 학년도가 학생 목
   // M-2: 면접관을 빼는 날짜 고치기와 그 면접관 칸에 학생 넣기가 동시 → 하나만, 빠진 면접관 칸에 학생이 남지 않음
   const base = { school_year: 2029, day_date: "2029-10-05", category: "외고", start_time: "09:00", end_time: "10:00", slot_minutes: 30, breaks: [], interviewers: ["가", "나"] };
   const d = ok200(await Y(T.ed, "admMockDaySave", base));
+  // 다시 보내기 열쇠(항목 128): 같은 열쇠면 날짜를 또 만들지 않음
+  const kd = { ...base, day_date: "2029-10-06", client_key: crypto.randomUUID() };
+  const kd1 = ok200(await Y(T.ed, "admMockDaySave", kd)), kd2 = ok200(await Y(T.ed, "admMockDaySave", kd));
+  eq([kd2.id, kd2.ver, kd2.again], [kd1.id, kd1.ver, true]);
+  eq((await sql`select count(*)::int as n from admission.mock_interview_days where day_date = '2029-10-06'`)[0].n, 1);
+  ok200(await Y(T.ed, "admMockDayDelete", { id: kd1.id, ver: kd1.ver }));
   await race(["admMockDaySave", "admMockSlotSave"], {
     rounds: 6,
     setup: async () => {

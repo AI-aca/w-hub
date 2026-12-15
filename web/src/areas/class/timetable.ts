@@ -3,6 +3,7 @@
 // 줄(날짜·시간·주차 이름·평가 회차·휴강)은 지금처럼 줄 저장(slotSave·sessionSave) — 서버가 칸 저장으로 줄 ver 를 올리므로 화면도 새 ver 를 들고 있다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
+import { sendKeys } from "../../shared/core/resend";
 import { go } from "../../shared/core/route";
 import { EV } from "../../shared/core/class_words";
 import { ask, nw, openDialog, toast } from "../../shared/ui/ui";
@@ -15,7 +16,7 @@ import { innerTabs } from "./inner";
 import { classLogButton, conflictAsk, saveErr, saveOnce, saveView } from "./log";
 
 const wrap = (app: App) => <T,>(fn: () => Promise<T>) => saveOnce(app, "timetable", fn);
-const call = (app: App, action: string, body: Record<string, unknown>, okMsg = "") => termCall(app, action, body, okMsg, wrap(app));
+const call = (app: App, action: string, body: Record<string, unknown>, okMsg: Parameters<typeof termCall>[3] = "") => termCall(app, action, body, okMsg, wrap(app));
 /** [바뀐 내역]: 시간표 줄·칸 기록(보기만). 되돌리기가 없으니 닫은 뒤에도 화면 자료는 그대로 — after 는 학기 자료 다시 받기 */
 const logBtn = (app: App) => classLogButton(app, "timetable", () => loadTerm(app, S.termId));
 
@@ -118,8 +119,19 @@ function editSlot(app: App, s: Slot | null): void {
   </div></div><div class="df">
     ${s ? html`<button class="btn bad" @click=${async () => { if (await ask("시간대 삭제", `${WD[s.weekday]} ${s.start_t}~${s.end_t} 줄을 삭제할까요?`, "삭제") && await call(app, "slotDelete", { id: s.id }, "삭제했습니다.")) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" @click=${async () => { if (await call(app, "slotSave", { id: s?.id, ver: s?.ver, ...f, cells: s?.cells ?? [] }, "저장했습니다.")) close(); }}>저장</button></div>`);
+    <button class="btn pri" @click=${async () => {
+      const b = { id: s?.id, ver: s?.ver, ...f, cells: s?.cells ?? [] };
+      if (await call(app, "slotSave", s ? b : { ...b, client_key: KEYS.of(b) }, "저장했습니다.")) { KEYS.done(b); close(); }
+    }}>저장</button></div>`);
 }
+
+/** 새 시간대·새 회차의 다시 보내기 열쇠(항목 128): 응답을 못 받아 다시 눌러도 같은 내용이면 서버가 또 만들지 않는다 */
+const KEYS = sendKeys();
+
+/** 주차 일괄 생성 알림 — 사실대로. 같은 날·같은 시각 회차가 이미 있으면 서버는 새로 만들지 않고 빠진 반 칸만 채운다(다시 눌러도 두 벌이 되지 않게, 항목 128) */
+const weekMsg = (label: string, made: number, existed: number, filled: number): string =>
+  !existed ? `${label} 회차를 만들었습니다.`
+    : `${label}: 새로 만든 회차 ${made}개 · 이미 있던 회차 ${existed}개 · 이미 있던 회차에 채운 반 칸 ${filled}개`;
 
 function batchCreate(app: App): void {
   const days = [...new Set(S.term!.slots.map((s) => s.weekday))].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
@@ -133,7 +145,7 @@ function batchCreate(app: App): void {
   </div></div><div class="df"><button class="btn" @click=${close}>취소</button>
     <button class="btn pri" @click=${async () => {
       if (days.some((d) => !f.dates[String(d)])) { toast("모든 요일의 날짜를 고르세요.", "bad"); return; }
-      if (await call(app, "sessionsFromSlots", f, `${f.week_label} 회차를 만들었습니다.`)) { close(); go(app.ws, "class", String(S.termId), "detail"); }
+      if (await call(app, "sessionsFromSlots", f, (r) => weekMsg(f.week_label, Number(r.created ?? 0), Number(r.existed ?? 0), Number(r.filled ?? 0)))) { close(); go(app.ws, "class", String(S.termId), "detail"); }
     }}>복사 생성하기</button></div>`);
 }
 
@@ -181,8 +193,11 @@ async function saveSession(app: App, s: Session | null, f: Record<string, unknow
     if (pick === null) return false;
     rename = pick;
   }
-  return await call(app, "sessionSave", { id: s?.id, ver: s?.ver, ...f, cells: s?.cells ?? [], rename_week: rename },
+  const b = { id: s?.id, ver: s?.ver, ...f, cells: s?.cells ?? [], rename_week: rename };
+  const ok = await call(app, "sessionSave", s ? b : { ...b, client_key: KEYS.of(b) },
     rename ? `저장했습니다. 같은 주차 회차 ${same.length}개도 '${now || "(빈 이름)"}'(으)로 바꿨습니다.` : "저장했습니다.");
+  if (ok) KEYS.done(b);
+  return ok;
 }
 
 /** 같이 바꾸기 → true, 이 회차만 → false, 취소 → null */
