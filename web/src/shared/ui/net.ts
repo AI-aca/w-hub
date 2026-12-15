@@ -27,7 +27,8 @@ type Kind = "nav" | "press" | "quiet";
 interface Req { el: Element | null; kind: Kind; abort: () => void }
 let armed: { el: Element | null; kind: Kind; at: number } | null = null;
 const live = new Set<Req>();
-const busyEls = new Map<Element, number>();
+/** 바쁜 요소 → 기다리는 요청 수. stop = 다시 누름을 막는 요소(쓰기 단추 등, kind press). 길잡이(링크·탭·조건 칸·◀ ▶)는 바쁜 모양만 — 빨리 두 번 넘기기를 막지 않는다 */
+const busyEls = new Map<Element, { n: number; stop: boolean }>();
 let lastKind: Kind = "press", lastEl: Element | null = null, lastEnd = -1;
 let cancelShow: (() => void) | null = null, cancelLong: (() => void) | null = null, cancelIdle: (() => void) | null = null;
 let bgFails = 0;
@@ -51,7 +52,11 @@ export function begin(abort: () => void): Req | null {
   if (!r) return { el: null, kind: "quiet", abort }; // 누름과 상관없는 요청(칸 저장 등): 띠·실패 띠를 켜지 않는다(그 부품이 스스로 알린다 — cell_queue 의 [다시 보내기])
   live.add(r);
   lastKind = r.kind; lastEl = r.el;
-  if (r.el) { busyEls.set(r.el, (busyEls.get(r.el) ?? 0) + 1); r.el.setAttribute("aria-busy", "true"); }
+  if (r.el) {
+    const b = busyEls.get(r.el) ?? { n: 0, stop: false };
+    b.n++; if (r.kind === "press") b.stop = true;
+    busyEls.set(r.el, b); r.el.setAttribute("aria-busy", "true");
+  }
   cancelIdle?.(); cancelIdle = null;
   if (!cancelShow && !ui.bar) cancelShow = after(SHOW_MS, showBar);
   if (!cancelLong) cancelLong = after(LONG_MS, showLong);
@@ -60,10 +65,8 @@ export function begin(abort: () => void): Req | null {
 
 function release(r: Req | null): void {
   if (!r || !live.delete(r)) return;
-  if (r.el) {
-    const n = (busyEls.get(r.el) ?? 1) - 1;
-    if (n > 0) busyEls.set(r.el, n); else { busyEls.delete(r.el); r.el.removeAttribute("aria-busy"); }
-  }
+  const b = r.el ? busyEls.get(r.el) : undefined;
+  if (r.el && !(b && --b.n > 0)) { busyEls.delete(r.el); r.el.removeAttribute("aria-busy"); }
   if (live.size) return;
   lastEnd = now();
   cancelIdle?.();
@@ -182,7 +185,7 @@ export function initNet(): void {
   // 바쁜 단추를 또 누르면 막는다(같은 저장이 두 번 나가지 않게 — 같은 내용의 요청 합치기는 api.ts)
   document.addEventListener("click", (e) => {
     const t = e.target instanceof Element ? e.target.closest("[aria-busy=true]") : null;
-    if (t && busyEls.has(t)) { e.preventDefault(); e.stopImmediatePropagation(); }
+    if (t && busyEls.get(t)?.stop) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
   window.addEventListener("hashchange", () => {
     if (!armed || now() - armed.at > ARM_MS) armed = { el: null, kind: "nav", at: now() };
