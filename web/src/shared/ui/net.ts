@@ -14,7 +14,7 @@
 //   · 화면 읽기 프로그램: 8초 안내·연결 끊김은 처음부터 있는 빈 알림 자리(role=status)의 글만 바꿔 읽힌다(낮음 4). 실패 띠는 role=alert.
 //   · 본문 자리는 로그인한 화면(main.main)과 학생 링크 화면(main.stu-main) 둘(낮음 3).
 import { html, type TemplateResult } from "lit-html";
-import { floatWithDialogs, topDialog } from "./dialog";
+import { floatWithDialogs, placeToasts, topDialog } from "./dialog";
 import { after, inLoop, toast } from "./ui";
 import raceMap from "../../../../tests/server/race_map.json";
 
@@ -160,6 +160,7 @@ function place(): void {
     b.style.top = `${Math.round(head ? head.getBoundingClientRect().bottom : r.top)}px`;
     b.style.left = `${r.left}px`; b.style.width = `${r.width}px`;
     d.style.setProperty("--net-h", shown ? `${b.offsetHeight}px` : "0px");
+    placeToasts(); // 가득 창(좁은 화면)의 알림은 이 띠 아래로 — 알림이 띠를 덮지 않게
     return;
   }
   b.style.top = document.querySelector("header.top") ? "" : "0px";

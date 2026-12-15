@@ -48,11 +48,21 @@ export function raiseToasts(): void {
   const box = document.getElementById("toasts");
   if (!box) return;
   if (box.parentElement !== host) host.appendChild(box);
-  const head = t?.d.querySelector(":scope > .dh");
-  if (head) box.style.setProperty("--toast-top", `${Math.round(head.getBoundingClientRect().bottom) + 8}px`); else box.style.removeProperty("--toast-top");
+  placeToasts();
   if (typeof box.showPopover !== "function") return;
   if (box.matches(":popover-open")) box.hidePopover();
   box.showPopover();
+}
+/** 가득 창의 알림 자리(--toast-top): 머리 줄 아래, 같이 붙은 상자(#net 의 띠·8초 안내)가 보이면 그 아래 — 알림이 실패 띠를 덮지 않게(#161 390 시험).
+ *  같이 붙은 상자의 높이가 바뀌면(net.ts place) 다시 부른다 */
+export function placeToasts(): void {
+  const box = document.getElementById("toasts"), t = top();
+  if (!box) return;
+  const head = t?.d.querySelector(":scope > .dh");
+  if (!t || !head) { box.style.removeProperty("--toast-top"); return; }
+  let y = head.getBoundingClientRect().bottom;
+  for (const f of FLOATS) if (f.el.parentElement === t.d) { const r = f.el.getBoundingClientRect(); if (r.height > 0) y = Math.max(y, r.bottom); }
+  box.style.setProperty("--toast-top", `${Math.round(y) + 8}px`);
 }
 /** 알림 상자와 같은 규칙으로 맨 위 창 안에 붙을 상자(한 번 등록). placed = 옮긴 뒤 자리를 다시 잴 함수(그 상자의 몫) */
 const FLOATS: { el: HTMLElement; placed?: () => void }[] = [];
