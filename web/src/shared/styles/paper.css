@@ -41,6 +41,10 @@
 .chart-lg svg{flex:none}
 
 /* 인쇄 전용 자리: 인쇄할 종이를 여기에 그린다(화면에서는 화면 밖). 화면에 열린 보기 창·목록은 인쇄에 나오지 않는다 */
+/* 내용이 쪽을 넘어 잘린 종이(paper.ts markOver): 화면에서만 빨간 점선 + 아래 끝 '잘림' 글 — 말없이 잘려 보이지 않게(#158 검수 낮음 5). 인쇄에는 나오지 않음 */
+.paper.over{outline:3px dashed var(--bad); outline-offset:-3px}
+.paper.over::after{content:"내용이 이 쪽을 넘어 아래가 잘렸습니다"; position:absolute; left:0; right:0; bottom:0; padding:var(--sp-1) var(--sp-2); background:var(--bad); color:var(--on-brand); font-size:var(--fs-s); font-weight:700; text-align:center}
+@media print{.paper.over{outline:0}.paper.over::after{content:none}}
 #paper-print{position:fixed; left:-10000px; top:0}
 
 @page paper{size:A4 portrait; margin:0}

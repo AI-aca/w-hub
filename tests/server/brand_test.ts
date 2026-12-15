@@ -86,15 +86,18 @@ Deno.test({ name: "권한: 원장 아닌 선생님·로그인 없이는 저장·
   eq((await sql`select width from core.brand_assets where workspace_id = 'weiz' and slot = 'top'`)[0].width, 400);
 }});
 
-Deno.test({ name: "brandGet(로그인 없이): 로고 칸만 · 판이 같으면 내용 빼고 · 비밀 값·계정·작업공간 이름 없음", ...opts, fn: async () => {
+Deno.test({ name: "brandGet(로그인 없이): 로그인 화면 자리(doc)만 · 로그인하면 모든 자리 · 판이 같으면 내용 빼고 · 비밀 값·계정·작업공간 이름 없음", ...opts, fn: async () => {
   const r = await call({ action: "brandGet" });
   eq(r.status, 200);
   eq(Object.keys(r.json).sort(), ["items", "ok"]);
   for (const it of r.json.items) eq(Object.keys(it).sort(), ["b64", "h", "mime", "slot", "v", "w", "ws"]);
-  eq(r.json.items.map((x: J) => `${x.ws}/${x.slot}`), ["weiz/doc", "weiz/top", "yonsei/icon"]);
-  const top = r.json.items.find((x: J) => x.slot === "top");
+  eq(r.json.items.map((x: J) => `${x.ws}/${x.slot}`), ["weiz/doc"], "로그인 없이는 로그인 화면 자리만");
+  eq((await call({ action: "brandGet", token: "가짜 열쇠" })).json.items.map((x: J) => x.slot), ["doc"], "맞지 않는 열쇠도 로그인 화면 자리만(오류 아님)");
+  const all = await call({ action: "brandGet", token: T.t });
+  eq(all.json.items.map((x: J) => `${x.ws}/${x.slot}`), ["weiz/doc", "weiz/top", "yonsei/icon"], "로그인한 선생님은 모든 자리");
+  const top = all.json.items.find((x: J) => x.slot === "top");
   eq(top.b64, b64(png(400, 80)));
-  const again = await call({ action: "brandGet", have: { "weiz/top": top.v, "weiz/doc": "0" } });
+  const again = await call({ action: "brandGet", token: T.t, have: { "weiz/top": top.v, "weiz/doc": "0" } });
   const g = Object.fromEntries(again.json.items.map((x: J) => [`${x.ws}/${x.slot}`, x]));
   eq(["b64" in g["weiz/top"], "b64" in g["weiz/doc"], "b64" in g["yonsei/icon"]], [false, true, true]);
   const text = JSON.stringify(r.json);

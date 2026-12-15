@@ -1,10 +1,12 @@
 // 로고 자리(항목 117 넷째, docs/화면_기준.md 4-9): 작업공간마다 top(위 띠) · doc(밝은 바탕 큰 로고 — 로그인·출력물 머리) · icon(브라우저 탭).
 //   brandGet  — 로그인 없이(로그인 화면에도 로고가 뜬다). 로고 내용만 주고 다른 것은 아무것도 주지 않는다.
+//               로그인 없이는 로그인 화면에 쓰는 자리(doc)만 준다. 위 띠(top)·탭 그림(icon)은 로그인한 사람(token)에게만(#158 검수 낮음 1 — 로그인 없는 큰 응답을 줄임).
 //               have = { "작업공간/자리": 판 } 을 받으면 판이 같은 것은 내용을 빼고 판만 준다(브라우저가 기억한 것을 다시 받지 않게).
 //   brandSave · brandClear — 원장만(관리 메뉴), 변경 기록(core.audit_log)에 남김.
 // 받는 종류는 PNG·WebP 둘 — 이름이 아니라 파일 머리 바이트로 본다(SVG·다른 종류는 거절). 크기는 400KB 까지.
 import type { Tx } from "../../lib/db.ts";
 import { log } from "../../lib/audit.ts";
+import { requireUser } from "../../lib/auth.ts";
 import { defineAction } from "../../lib/registry.ts";
 import { fail, str } from "../../lib/util.ts";
 
@@ -61,9 +63,13 @@ export default [
     name: "brandGet", who: "public",
     run: async ({ tx, body }) => {
       const have = body.have && typeof body.have === "object" && !Array.isArray(body.have) ? body.have as B : {};
+      // 열쇠가 맞으면(승인된 계정) 모든 자리, 아니면(없음·만료) 로그인 화면 자리만 — 오류로 끊지 않는다(로그인 화면은 열쇠 없이 부른다)
+      let signedIn = false;
+      if (body.token) { try { await requireUser(tx, body.token); signedIn = true; } catch { signedIn = false; } }
+      const slots = signedIn ? [...SLOTS] : ["doc"];
       const rows = await tx`select workspace_id, slot, mime, width, height, (extract(epoch from updated_at) * 1000)::bigint::text as v,
                                    translate(encode(data, 'base64'), E'\n', '') as b64
-                            from core.brand_assets order by workspace_id, slot`;
+                            from core.brand_assets where slot in ${tx(slots)} order by workspace_id, slot`;
       return {
         ok: true,
         items: rows.map((r) => {

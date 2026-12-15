@@ -6,6 +6,7 @@
 //   좁은 화면(767 이하): 창이 화면 가득, 종이는 폭에 맞춰 줄여 보이고 손가락으로 벌려 키울 수 있다(브라우저 확대).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { type DialogHandle, openDialog } from "./dialog";
+import { markOver } from "./paper";
 
 export interface ViewerItem { key: string; label: string }
 export interface ViewerSpec {
@@ -55,6 +56,7 @@ function layout(c: Cur): void {
   const e = document.querySelector<HTMLElement>("dialog.pv .pv-pages");
   if (cur !== c || !e) return;
   c.spec.fit?.(e);
+  markOver(e);
   fitWidth(e, c.spec.width ?? 794);
   if (!c.ro && e.parentElement) { c.ro = new ResizeObserver(() => fitWidth(e, c.spec.width ?? 794)); c.ro.observe(e.parentElement); }
 }
