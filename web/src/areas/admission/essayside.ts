@@ -1,7 +1,7 @@
 // 입시 › 자소서 편집창 오른쪽: 학생 메모(학생만 씀 — 여기서는 읽기만) · [피드백 | AI 도움받기 | 체크리스트 | 첨삭]. 6-9.
 //   원본(과학고 사이트 eb11e38): 오른쪽 칸(학생 메모·문항별 선생님 피드백·AI 도움받기(학생 비공개)) + 왼쪽 칸(체크리스트) + annot.js(첨삭 색·메모).
 //   AI 결과 글(마크다운 모양)은 글자 그대로 넣지 않고 제목·목록·굵게만 화면 조각으로 바꿔 그린다(HTML 을 넣지 않음).
-//   첨삭은 학생 글에 색을 칠한 미리 보기(아래)와 목록으로 보인다(원본은 쓰는 칸 위에 겹쳐 칠함 — 52번 4-9 일부러 다름).
+//   첨삭 색은 왼쪽 쓰는 칸 안에 바로 칠해지고(항목 116, annot_field.ts — 원본 annot.js 와 같게), [첨삭] 탭에는 색칠 미리 보기와 목록(누르면 쓰는 칸의 그 문장으로)·수정·삭제.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { ask, dt, errMsg, openDialog, toast, ymdhm } from "../../shared/ui/ui";
@@ -13,6 +13,7 @@ import { UNASSIGNED } from "./fowords";
 import { grow } from "../../shared/ui/textbox";
 import { live } from "lit-html/directives/live.js";
 import { annotMarks, layoutAnnots } from "./annot_layout";
+import { annotGoTo } from "./annot_field";
 export { md };
 
 const TABS = [["fb", "피드백"], ["help", "AI 도움받기"], ["checklist", "체크리스트"], ["annot", "첨삭"]] as const;
@@ -71,12 +72,14 @@ function annotPane(app: App, it: Item, canEdit: boolean): TemplateResult {
   const full = toSave(it), L = layoutAnnots(full, annots(it)), sel = E.sel?.key === it.key ? E.sel : null;
   // 미리 보기: 칠한 곳은 색, 세부 문항 나눔은 빈 줄
   const view = annotMarks(full, L.shown, SPLIT);
-  return html`<p class="note" style="margin:8px 0">${canEdit ? "왼쪽 쓰는 칸에서 문장을 끌어 고른 뒤 [색·메모 달기]를 누르세요. 학생 글은 바뀌지 않습니다." : "선생님이 단 색과 메모입니다."}</p>
+  return html`<p class="note" style="margin:8px 0">${canEdit ? "왼쪽 쓰는 칸에서 문장을 끌어 고른 뒤 [색·메모 달기]를 누르세요. 학생 글은 바뀌지 않습니다. 색은 쓰는 칸에도 보이고, 칠한 곳에 커서를 두면 메모가 뜹니다." : "선생님이 단 색과 메모입니다. 칠한 곳에 커서를 두면 메모가 뜹니다."}</p>
     ${canEdit ? html`<div class="ps-row">${sel ? html`<span class="ps-q">“${sel.quote.length > 30 ? sel.quote.slice(0, 30) + "…" : sel.quote}”</span>
       <button class="btn sm" @click=${() => edit(app, it, null)}>색·메모 달기</button>` : html`<span class="note">고른 문장이 없습니다.</span>`}</div>` : nothing}
     <div class="ps-read ps-prev" aria-label="첨삭 미리 보기">${full.trim() ? view : html`<span class="note">글이 없습니다.</span>`}</div>
     ${L.ordered.length ? html`<ol class="ps-alist">${L.ordered.map((x) => html`<li>
-      <span class=${`ps-no ${x.a.color}`}>${x.no}</span><span class="ps-q">${x.a.quote.length > 120 ? x.a.quote.slice(0, 120) + "…" : x.a.quote}</span>
+      <span class=${`ps-no ${x.a.color}`} aria-label=${COLOR_KO[x.a.color]}>${x.no}</span>${x.s >= 0 && !x.overlap
+        ? html`<button class="ps-qbtn" title="쓰는 칸에서 이 문장 보기" @click=${() => annotGoTo(document.querySelector(".ps-main") ?? document, x)}>${x.a.quote.length > 120 ? x.a.quote.slice(0, 120) + "…" : x.a.quote}</button>`
+        : html`<span class="ps-q">${x.a.quote.length > 120 ? x.a.quote.slice(0, 120) + "…" : x.a.quote}</span>`}
       ${x.s < 0 ? html`<span class="chip warn">원문 수정됨</span>` : x.overlap ? html`<span class="chip">겹침</span>` : nothing}
       <div class="ps-am">${x.a.memo || html`<span class="note">(메모 없음)</span>`}</div>
       ${canEdit ? html`<div><button class="btn sm" @click=${() => edit(app, it, x.a)}>수정</button> <button class="btn sm" @click=${() => del(app, x.a)}>삭제</button></div>` : nothing}

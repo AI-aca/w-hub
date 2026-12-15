@@ -13,7 +13,7 @@ import type { AreaAccess } from "../../lib/perm.ts";
 import { sameVer } from "../../lib/scope.ts";
 import { fail, str } from "../../lib/util.ts";
 import { AREA, centerIds, isForeign, onlyWeizAdm, trackOfWs } from "../../lib/admission_scope.ts";
-import { WORK_KO, workCounts } from "../../lib/admission_work.ts";
+import { mustManage, WORK_KO, workCounts } from "../../lib/admission_work.ts";
 import { type PassKey, passCascade, type PassValue } from "../../lib/admission_essay.ts";
 import { KIND_KO, kindOf, PASS_KEYS, PASS_KO, SCI_SKIPPED, SMS_NOTICE_MAX } from "../../lib/admission_sci.ts";
 import { essayToken, expireLinks, lockLink } from "../../lib/admission_link.ts";
@@ -92,6 +92,7 @@ export default [
     name: "admPassSave", who: { area: AREA, need: "editor" },
     run: async ({ tx, ws, access, me, body: b }) => {
       const t = await trackOf(tx, ws, access!, b.track_id);
+      await mustManage(tx, t.id); // 입시 관리를 끈 학생(생기부 분석만)은 합불도 쓰지 않음 — 자소서·면접 쓰기와 같은 409 work_off(#150 확인 검수 낮음 1)
       const key = keyIn(b.key), value = passIn(b.value), fo = isForeign(ws);
       // 외고·국제고는 2칸만(서류 1단계 = result_1st, 최종 2단계 = result_final). 영재학교 칸·2차 칸은 받지 않는다(2차는 연쇄로만 바뀜)
       if (fo && !(key in FOREIGN_PASS_KO)) fail("외고·국제고 합불은 서류 1단계·최종 2단계 중에서 고르세요.");
@@ -151,18 +152,22 @@ export default [
       if (!changed.length) return { ok: true, unchanged: true };
       // 지원학교만 바꿀 때도 입시 칸 번호(ver)로 덮어쓰기를 막는다(PR #55 검수 낮음 4)
       if (changed.some((c) => c !== "입시 학년도")) await saveProfile(tx, t.id, b.ver, me.email, set);
-      let essay: { from: string; to: string } | undefined;
+      let essay: { from: string; to: string } | undefined, giftedEssay: { from: string; to: string } | undefined;
       if (changed.includes("지원학교")) {
         // 지원학교는 한 곳(원본과 같음): 다른 이름 줄을 지우고 새 이름을 첫 줄로
         await tx`delete from admission.targets where track_id = ${t.id} and school_name <> ${target}`;
         if (target) await tx`insert into admission.targets (track_id, school_name, sort, created_by) values (${t.id}, ${target}, 0, ${me.email}) on conflict (track_id, school_name) do nothing`;
-        // 외고: 새 학교 글 기준으로 자소서 상태 다시 계산(최종제출 풀림). 같은 트랜잭션 — 실패하면 위 지원학교 변경도 함께 되돌아감
-        if (fo) essay = await restatusForTarget(tx, t.id, ws, target, me.email);
+        // 새 학교 글 기준으로 그 학교 자소서 상태 다시 계산(최종제출 풀림 — 외고 원본). 같은 트랜잭션 — 실패하면 위 지원학교 변경도 함께 되돌아감.
+        //   작업공간 A 도 같게(항목 116 검수 낮음 1): 상태가 학교마다 따로라(0026) 새 학교가 옛 학교의 '최종제출'을 이어받지 않게
+        essay = await restatusForTarget(tx, t.id, ws, target, me.email);
       }
+      // 영재학교 지원학교를 바꿔도 그 학교 자소서 상태를 다시 계산(과학고와 같게). 옛 학교 글은 지우지 않는다(화면의 '(구)' 문항)
+      if (changed.includes("영재학교 지원학교")) giftedEssay = await restatusForTarget(tx, t.id, ws, String(set.gifted_school ?? ""), me.email, "gifted");
       const ver = Number((await tx`select ver from admission.profiles where track_id = ${t.id}`)[0]?.ver ?? 0);
       await log(tx, me.email, "입시 정보 고치기", { track_id: t.id, changes: changed, ...(year !== t.school_year ? { school_year: [t.school_year, year] } : {}),
-        ...(essay && essay.from !== essay.to ? { essay_status: [essay.from, essay.to] } : {}) }, ws, AREA);
-      return { ok: true, ver, track_ver: trackVer, ...(essay ? { essay_status: essay.to } : {}) };
+        ...(essay && essay.from !== essay.to ? { essay_status: [essay.from, essay.to] } : {}),
+        ...(giftedEssay && giftedEssay.from !== giftedEssay.to ? { gifted_essay_status: [giftedEssay.from, giftedEssay.to] } : {}) }, ws, AREA);
+      return { ok: true, ver, track_ver: trackVer, ...(essay ? { essay_status: essay.to } : {}), ...(giftedEssay ? { gifted_essay_status: giftedEssay.to } : {}) };
     },
   }),
 

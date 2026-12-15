@@ -60,7 +60,7 @@ export default [
         ok: true, student: s, track_id: c.track_id, school_year: c.school_year, track_status: c.track_status, student_status: c.student_status, target: c.target,
         essay_status: c.profile.essay_status,
         sets: sets.map((x) => ({ ...x, questions: (Array.isArray(x.questions) ? x.questions as IqQuestion[] : []).map((q) => ({ ...q, title: questionTitle(q) })) })),
-        answers, annotations: await iqAnnots(tx, c.track_id), jobs, ready: await iqReady(tx, c, await basisOf(tx, c, "record", undefined)), bases: await iqBases(tx, c),
+        answers, annotations: await iqAnnots(tx, c.track_id), jobs, ready: { ...await iqReady(tx, c, await basisOf(tx, c, "record", undefined)), ps: (await iqReady(tx, c, "")).ps }, bases: await iqBases(tx, c),
         ai_ready: await aiReady(tx), missing: missingPrompts(await promptsOf(tx, ws, keys), keys),
       };
     },

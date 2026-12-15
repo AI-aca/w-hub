@@ -13,8 +13,8 @@ import { log } from "../../lib/audit.ts";
 import { signView } from "../../lib/storage.ts";
 import { AREA, isForeign, VIEW_SECONDS } from "../../lib/admission_scope.ts";
 import { type EssayRow, essayCharMap, essayProgress, SPLIT_MARK } from "../../lib/admission_essay.ts";
-import { essayCtx, essayRows, latestOf, saveEssay, type SaveItem, setProfile, submitFinal } from "../../lib/admission_essaysave.ts";
-import { BASIS_KO, basisOf, iqAnswersAt, type IqBasis, type IqKind, type IqQuestion, questionTitle, saveAnswers, setKey, splitBasis } from "../../lib/admission_interview.ts";
+import { essayCtx, essayRows, latestOf, overallStatus, saveEssay, type SaveItem, setProfile, submitFinal } from "../../lib/admission_essaysave.ts";
+import { BASIS_KO, basisOf, iqAnswersAt, type IqBasis, type IqKind, type IqQuestion, questionTitle, saveAnswers, setKey, splitOf } from "../../lib/admission_interview.ts";
 import { BY, defineStudentAction } from "../../lib/admission_studentlink.ts";
 import { iqAnnotsFor } from "./iq_annots.ts";
 
@@ -63,10 +63,13 @@ export default [
       const [asg] = fo ? await tx`select exists (select 1 from admission.assignments where workspace_id = ${link.ws} and school_year = ${c.school_year}) as has` : [];
       // 묶음 열쇠마다 문항 수: 'ps' · 'record'(작업공간 A 과학고용) · 'record_gifted'(영재학교용, 항목 116 (나))
       const iq = await tx`select i.kind, i.basis, jsonb_array_length(i.questions_json)::int as count from admission.interviews i where i.track_id = ${c.track_id}`;
+      const cm = essayCharMap(rows as EssayRow[]).me;
       return {
+        // 학교마다 상태·글자수 현황(항목 116 검수 중간 1·낮음 2). essay_status = 학생 한 명의 값(모든 학교가 최종제출이어야 '최종제출' — 선생님 목록과 같은 규칙) · progress = 첫 학교
         student: { name: s.name, school_name: s.school_name, center: s.center }, school_year: c.school_year, target: c.target,
-        essay_status: c.profile.essay_status, locked: c.profile.essay_teacher_lock,
-        progress: essayProgress(c.conf as never, c.target, essayCharMap(rows as EssayRow[]).me),
+        schools: c.schools.map((x) => ({ kind: x.kind, name: x.name, status: x.status, progress: essayProgress(x.conf as never, x.name, cm) })),
+        essay_status: overallStatus(c.schools.map((x) => x.status), c.profile.essay_status), locked: c.profile.essay_teacher_lock,
+        progress: essayProgress(c.conf as never, c.target, cm),
         math_teacher: t?.math_teacher ?? "", science_teacher: t?.science_teacher ?? "", // 원본 학생 예상질문 표의 수학·과학 담당 칸
         interviews: Object.fromEntries(iq.map((r) => [setKey(r.kind as IqKind, r.basis as IqBasis), r.count])),
         ws: link.ws,
@@ -87,9 +90,9 @@ export default [
       const an = await tx`select id::int as id, school_name, question_label, quote, occurrence, color, memo, created_at from admission.annotations where track_id = ${c.track_id} order by created_at, id`;
       const ck = await tx`select distinct on (school_name, question_label) school_name, question_label, body, created_at
         from admission.ai_results where track_id = ${c.track_id} and kind = 'checklist' order by school_name, question_label, created_at desc, id desc`;
-      const latest = latestOf(rows as never, c.target);
+      const latest = latestOf(rows as never, c.primary);
       return {
-        student: { name: s.name, school_name: s.school_name }, school_year: c.school_year, target: c.target, conf: c.conf,
+        student: { name: s.name, school_name: s.school_name }, school_year: c.school_year, target: c.target, conf: c.conf, schools: c.schools,
         profile: { essay_status: c.profile.essay_status, locked: c.profile.essay_teacher_lock, lock_note: c.profile.essay_teacher_lock ? c.profile.essay_lock_note : "",
           student_memo: c.profile.student_memo, memo_at: p?.updated_at ?? null },
         rows, feedback: fb, annotations: an, checklist: ck,
@@ -112,7 +115,7 @@ export default [
     // 최종 제출(원본 🚀): 저장하지 않은 고친 글이 있으면 먼저 저장 → 제출(한 트랜잭션: 저장이 막히면 제출도 안 됨)
     name: "stuEssaySubmit",
     run: async ({ tx, link, body: b }) => {
-      const c = await essayCtx(tx, link.track_id, true);
+      const c = await essayCtx(tx, link.track_id, true, str(b.school, 60)); // 학생이 보고 있는 지원학교(영재학교·과학고 둘 다 지원)의 문항을 검사
       const items = itemsIn(b.items ?? []);
       let saved = 0;
       if (items.length) {
@@ -149,7 +152,7 @@ export default [
       const c = await essayCtx(tx, link.track_id);
       const [s] = await tx`select s.name, s.school_name from people.students s where s.id = ${link.student_id}`;
       const sets = (await tx`select kind, basis, questions_json as q from admission.interviews where track_id = ${c.track_id} order by kind, basis desc`).map((x) => ({
-        kind: x.kind as IqKind, basis: x.basis as IqBasis, ko: splitBasis(c.workspace_id, x.kind as IqKind) ? BASIS_KO[x.basis as IqBasis] : "",
+        kind: x.kind as IqKind, basis: x.basis as IqBasis, ko: splitOf(c, x.kind as IqKind, x.basis as IqBasis) ? BASIS_KO[x.basis as IqBasis] : "",
         questions: (Array.isArray(x.q) ? x.q as IqQuestion[] : []).map((q) => ({ title: questionTitle(q), mainQuestion: q.mainQuestion ?? "", intention: q.intention ?? "", tailQuestions: q.tailQuestions ?? [] })),
       }));
       const ans = await tx`select kind, basis, question_title as title, answer,
