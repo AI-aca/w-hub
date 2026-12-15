@@ -103,9 +103,11 @@ export const paperHeld = () => PQ.size;
 const ROW_FIELDS = ["no", "form", "source", "qtype", "unit", "difficulty", "variant", "content", "note"] as QField[];
 /** 넣는 중인 새 줄(같은 줄은 한 번에 하나만 anaRowAdd — 그사이 더 쓴 칸은 끝난 뒤 고침으로 잇는다) */
 const adding = new WeakSet<SheetQ>();
+/** 한 번이라도 서버에 넣으려 했던 새 줄 — 아직 쓰는 중이라 보내지 않은 줄은 '저장 안 된 새 줄'로 세지 않는다(#168 확인 검수 N6) */
+const tried = new WeakSet<SheetQ>();
 
-/** 글을 썼는데 서버에 아직 없는 새 줄(넣기가 실패했고 지금 넣는 중도 아님) — 응답을 못 받았으면 서버에는 들어갔을 수도 있다 */
-const lostRows = (): SheetQ[] => E.rows.filter((x) => !x.id && hasContent(x) && !adding.has(x));
+/** 글을 썼는데 서버에 아직 없는 새 줄(넣으려 했는데 실패했고 지금 넣는 중도 아님) — 응답을 못 받았으면 서버에는 들어갔을 수도 있다 */
+const lostRows = (): SheetQ[] => E.rows.filter((x) => !x.id && hasContent(x) && tried.has(x) && !adding.has(x));
 
 function syncStatus(): void {
   const lost = lostRows().length;
@@ -274,7 +276,7 @@ export async function commitBlank(app: App, idx: number): Promise<void> {
   if (!row || row.id || !hasContent(row) || adding.has(row)) return;
   let afterId = 0;
   for (let i = idx - 1; i >= 0; i--) if (E.rows[i].id) { afterId = E.rows[i].id; break; }
-  adding.add(row);
+  adding.add(row); tried.add(row);
   E.pend++; app.redraw();
   try {
     const id = await ensurePaper(app);

@@ -54,7 +54,9 @@ export default [
       if (ck) {
         const had = await tx`select (after ->> 'id')::int as id from assess.attempt_log where assessment_id = ${e.id} and field = 'cutoff_add' and email = ${me.email}
                              and after ->> 'k' = ${ck} and at > now() - interval '1 day'`;
-        if (had.length) return { ok: true, exists: true, cutoffs: rows.filter((x) => had.some((h) => h.id === x.id)), order: ids, moved: false, ver: e.ver };
+        // 앞서 더한 줄이 그사이 모두 지워졌으면 '이미 있음'으로 끝내지 않고 새로 더한다(#168 확인 검수 N4 와 같은 흠)
+        const got = rows.filter((x) => had.some((h) => h.id === x.id));
+        if (got.length) return { ok: true, exists: true, cutoffs: got, order: ids, moved: false, ver: e.ver };
       }
       if (rows.length + rowsIn.length > MAX_CUTS) fail(`커트라인 줄은 ${MAX_CUTS}개까지입니다(지금 ${rows.length}줄).`, 400, "too_many");
       const { at, moved } = addAt(ids, aid);
