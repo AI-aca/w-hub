@@ -1,0 +1,19 @@
+{
+  "expect": "변경 기록(log()) 밖의 쓰기(update admission.diagnoses set seen_at)",
+  "actions": {
+    "aView": "defineAction({ name: \"aView\", run: async ({ tx, me }) => { await log(tx, me.email, \"보기\", {}); await tx`update admission.diagnoses set seen_at = now() where id = 1`; }"
+  },
+  "tests": {
+    "tests/server/a_test.ts": "await race([\"aView\"], { calls: same(2, () => W(\"aView\")) });"
+  },
+  "map": {
+    "아직없음_기준선": 0,
+    "읽기": [],
+    "저장": {
+      "aView": "있음"
+    },
+    "기록만_남기는_읽기": [
+      "aView"
+    ]
+  }
+}

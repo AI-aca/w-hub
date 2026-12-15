@@ -1,0 +1,19 @@
+{
+  "expect": "delete people.student_access",
+  "actions": {
+    "stuGet": "defineStudentAction({ name: \"stuGet\", run: async ({ tx }) => { await tx`delete from people.student_access where id = ${id}`; }"
+  },
+  "tests": {
+    "tests/server/a_test.ts": "await race([\"stuGet\"], { calls: same(2, () => W(\"stuGet\")) });"
+  },
+  "map": {
+    "아직없음_기준선": 0,
+    "읽기": [],
+    "저장": {
+      "stuGet": "있음"
+    },
+    "학생_읽기": [
+      "stuGet"
+    ]
+  }
+}

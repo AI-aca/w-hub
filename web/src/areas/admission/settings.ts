@@ -13,6 +13,7 @@ import { admHref, href } from "../../shared/core/route";
 import { isAdmMenu } from "../../shared/core/admroute";
 import { ask, dtcell, errMsg, toast } from "../../shared/ui/ui";
 import { guardLeave } from "../../shared/ui/dialog";
+import { failHere } from "../../shared/ui/net";
 import { downloadXlsx, type Sheet } from "../../shared/core/xlsx";
 import { type App, can } from "../../shell/app";
 import { deniedMain } from "../../shell/denied";
@@ -66,8 +67,10 @@ function putScoring(v: Scoring): void {
 }
 /** 지시문 받기 요청 번호 — 메뉴·지시문을 빨리 바꾸면 늦게 온 앞 응답은 버린다(다른 설정에 보이고 그 열쇠로 저장되는 일 막기) */
 let pSeq = 0;
+/** 마지막으로 열려 한 지시문(실패하면 S.key 는 그대로라 [다시 시도]가 이것을 다시 부른다) */
+let wantKey = "";
 async function loadPrompt(app: App, key: string, version?: number): Promise<void> {
-  S.pErr = "";
+  S.pErr = ""; wantKey = key;
   const n = ++pSeq;
   try {
     const p = await api<PromptResp>("admPromptGet", { key, ...(version ? { version } : {}) });
@@ -257,7 +260,7 @@ function promptCard(app: App): TemplateResult {
       if (dirty() && !await ask("지시문 바꾸기", "저장하지 않은 글이 있습니다. 다른 지시문을 열면 고친 글은 사라집니다. 계속할까요?")) { app.redraw(); return; }
       void loadPrompt(app, k);
     }}>${myPrompts().map((x) => html`<option value=${x.key} ?selected=${x.key === S.key}>${x.name} (${x.version ? `${x.version}번째 버전` : "아직 없음"})</option>`)}</select>
-    ${S.pErr ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${S.pErr}</div>` : nothing}
+    ${S.pErr && p ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${S.pErr}</div>` : nothing}
     ${p ? html`
       ${old ? html`<div class="callout al-in" role="status" style="margin-top:10px">${p.version}번째 버전(옛 버전)을 보고 있습니다. 지금 쓰는 것은 ${p.current}번째 버전입니다.
         <button class="btn sm" @click=${() => loadPrompt(app, S.key)}>지금 버전 보기</button>
@@ -276,7 +279,9 @@ function promptCard(app: App): TemplateResult {
           ${p.history.map((h) => html`<tr><td>${h.version}번째${h.version === p.current ? html` <span class="chip ok">지금 씀</span>` : nothing}</td><td>${dtcell(h.created_at)}</td><td>${h.by_name || "이름 없음"}</td>
             <td style="text-align:right">${h.chars.toLocaleString()}</td><td class="note">${h.note}</td>
             <td style="white-space:nowrap">${h.version !== p.version ? html`<button class="btn sm" @click=${async () => { if (!dirty() || await ask("옛 버전 보기", "저장하지 않은 글이 있습니다. 옛 버전을 열면 고친 글은 사라집니다. 계속할까요?")) void loadPrompt(app, S.key, h.version); }}>보기</button>` : html`<span class="note">보는 중</span>`}</td></tr>`)}
-        </tbody></table></div>` : nothing}` : S.pErr ? nothing : html`<div class="note" style="margin-top:8px">불러오는 중…</div>`}
+        </tbody></table></div>` : nothing}` : S.pErr
+      // 처음 받기가 실패하면 그 자리에 까닭 + [다시 시도](#161 — 실패한 지시문을 다시 부름)
+      ? html`<div style="margin-top:8px">${failHere(S.pErr, () => void loadPrompt(app, wantKey || S.key))}</div>` : html`<div class="note" style="margin-top:8px">불러오는 중…</div>`}
   </div></div>`;
 }
 

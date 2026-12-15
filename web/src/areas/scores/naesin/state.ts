@@ -72,7 +72,10 @@ export async function loadMarks(app: App, force = false): Promise<void> {
       N.boot = { centers: r.centers, subjects: r.subjects, schools: r.schools, years: r.years };
       N.marks = r.marks; N.marksAt = key; // marksKey 는 부르기 전에 바뀌므로, 받은 기록 점이 어느 범위 것인지는 marksAt
     }
-  } catch { /* 다음 갱신에 */ }
+  } catch (e) {
+    // 첫 화면 고르기(auto)가 이 기록 점을 기다리는 중이면 '불러오는 중…'에 남지 않게 실패를 그 자리에 보인다(#161). 그 밖(점만 새로 받기)은 다음 갱신에
+    if (N.marksKey === key && N.auto && N.marksAt !== key) N.err = errMsg(e);
+  }
   app.redraw();
 }
 /** 센터·학년도의 시험 목록(호환용) */

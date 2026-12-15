@@ -131,6 +131,9 @@ export default [
       const { weeks } = weeksOf(sessions);
       const n = weeks.filter((x) => x.mock).length;
       if (!Number.isInteger(round) || round < 1 || round > n) fail(`이 학기의 ${EV} 회차가 아닙니다.`);
+      // week_from(새 화면 — 그 회차 주의 첫 날): 화면이 받은 회차가 이 학기의 그 회차인지 본다. 회차 번호는 학기 안 순서일 뿐이라 범위만 보면
+      //   앞 학기 표의 회차가 새 학기에 써질 수 있다(만점 저장이 회차·과목이 그 학기 것인지 보는 것과 같게 — #161 세 번째 확인 검수 M2)
+      if ("week_from" in body && weeks.find((x) => x.round === round)?.from !== str(body.week_from, 10)) fail(`이 학기의 ${EV} 회차가 아닙니다. 화면을 새로 불러오세요.`);
       if (!Number.isInteger(grp) || grp < 0 || grp >= GROUPS.length) fail("커트라인 그룹이 올바르지 않습니다.");
       const v = body.value == null || body.value === "" ? null : numVal(body.value, "커트라인은 0~200점 사이로 입력하세요.");
       if (v != null && (!Number.isFinite(v) || v < 0 || v > 200)) fail("커트라인은 0~200점 사이로 입력하세요.");

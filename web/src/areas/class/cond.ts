@@ -6,6 +6,7 @@ import { live } from "lit-html/directives/live.js";
 import { go, href } from "../../shared/core/route";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
+import { failHere } from "../../shared/ui/net";
 import { cf, condBar, sideFolded } from "../../shell/layout";
 import { classes, S, type Term, terms, today } from "./state";
 
@@ -33,10 +34,13 @@ const hasTerm = (courseId: number) => (S.meta?.terms ?? []).some((t) => t.course
 const setupLink = (app: App, msg: string): TemplateResult => html`<p class="note mt-empty">${msg}${can(app, "class", "admin")
   ? html` <a href=${href(app.ws, "class", String(S.termId || 0), "setup")}>실전특강 설정</a>에서 만듭니다.` : " 원장님께 요청하세요."}</p>`;
 
+/** 과정 목록을 못 받음 = 사이트 공용 실패 표시(#161 failHere). 왼쪽 위 칸이 보이면 거기 한 곳, 접혀 있으면 본문(view.ts) 한 곳 */
+export const metaFail = (app: App): TemplateResult => failHere(S.metaErr, () => { S.metaErr = ""; app.redraw(); });
+
 /** 과정·학기 고르기 칸 둘(뼈대 2절 왼쪽 위 칸). 학기는 전처럼 단추 묶음(한 번 누르면 바뀜 — 고르기 칸이면 열고 고르는 두 번). 받기 전 = '…', 못 받음 = 까닭 + [다시 시도], 과정이 없음·학기가 없음 = 글 한 줄 + 설정으로 가는 길.
  *  과정을 바꾸면 그 과정의 기본 학기로, 학기를 바꾸면 그 학기로 — 지금 화면 그대로 주소만 바뀐다(#/<작업공간>/class/<학기 id>/<화면>) */
 function pickCtl(app: App): TemplateResult {
-  if (S.metaErr) return html`<div class="mt-fail" role="alert"><span>불러오지 못했습니다: ${S.metaErr}</span><button type="button" class="btn sm" @click=${() => { S.metaErr = ""; app.redraw(); }}>다시 시도</button></div>`;
+  if (S.metaErr) return metaFail(app);
   const m = S.meta;
   const wait = (label: string) => html`<select class="sel" aria-label=${label} disabled><option>…</option></select>`;
   if (!m) return html`${cf(wait("과정"), "과정")}${cf(wait("학기"), "학기")}`;
