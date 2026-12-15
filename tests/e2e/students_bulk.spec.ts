@@ -3,7 +3,7 @@
 //   같은 학생은 사람이 고름(이미 있는 학생으로 / 동명이인으로 새로 / 빼기) · '영재학교·과학고 입시 등록까지 함께'(관리만) · 입력 권한 · 입시 화면에서 가는 길 · 390px.
 // 자료는 모두 지어낸 가상 자료(가상 이름·가상 학교). 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 students_bulk/.
 import { execFileSync } from "node:child_process";
-import postgres from "postgres";
+import { testDb } from "./test_db";
 import { mkdirSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
@@ -143,7 +143,7 @@ test("좁은 화면(390px): 한 줄의 칸이 아래로 접히고 옆으로 넘�
 // 검수 Tz4K 2-2 뒤: 그래도 물리면(다른 저장이 같은 학생 잠금을 거꾸로 쥠) 서버 오류 대신 쉬운 말이 화면에 보이고, 표의 줄은 그대로 남아 다시 누를 수 있음.
 //   시험 쪽 연결이 둘째 이름 잠금을 쥐고, 화면의 등록이 첫째 이름을 잡은 뒤 둘째를 기다릴 때 시험 쪽이 첫째를 청함 → 먼저 기다린 등록 쪽이 끊김(시험 쪽은 늦게 알아채게).
 test("물림(409): '다른 사람이 같은 학생을 저장하는 중입니다'가 화면에 보이고 줄이 남음 · 다시 누르면 등록", async ({ page, request }) => {
-  const db = postgres({ host: !process.env.PGHOST || process.env.PGHOST.startsWith("/") ? "localhost" : process.env.PGHOST, port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: "postgres", max: 1, onnotice: () => {} });
+  const db = testDb();
   try {
     await open(page, "owner@test.kr", "/#/weiz/students/new/many");
     await form(page).getByLabel("기본 센터").selectOption({ label: "송도" });

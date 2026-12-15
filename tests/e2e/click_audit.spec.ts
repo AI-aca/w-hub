@@ -15,7 +15,8 @@
 import { createHash } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type APIRequestContext, type Browser, type Locator, type Page, type Request } from "@playwright/test";
-import postgres from "postgres";
+import { testDb } from "./test_db";
+import { resolve } from "../local/db_local.mjs";
 import { ADMIN_MENU, MENUS } from "../../web/src/shared/core/menu";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API } from "./urls";
@@ -649,7 +650,7 @@ const NATIVE_DLG = { n: 0 };
 async function serverPhase(rq: APIRequestContext, ds: string) {
   // 요청 글(body)은 R 에 남기지 않았으므로 크롤 중 모은 원본에서 다시 쓴다
   const tk = await token(rq, ROLES[0].email, ROLES[0].name);
-  const pg = postgres({ host: "localhost", port: DB_PORT, user: "postgres", database: "postgres", max: 1, onnotice: () => {} });
+  const pg = testDb();
   let i = 0;
   for (const [, x] of BODIES) {
     if (x.ds !== ds || kindOf(x.action) !== "읽기") continue;
@@ -692,7 +693,7 @@ for (const ds of SETS) {
   test(`누름 점검: 자료 ${ds}`, async ({ browser, request }) => {
     test.setTimeout(6 * 3600_000);
     expect(DB_PORT, "CLICK_AUDIT_DB_OK 가 없습니다 — tools/click-audit.sh(npm run audit:click)로 돌리세요(자리·DB 확인을 거쳐야 함)").toBeGreaterThan(0);
-    expect(process.env.PGPORT, "PGPORT 가 확인된 DB 포트와 다릅니다").toBe(String(DB_PORT));
+    expect(resolve(process.env)?.port, "시험이 붙을 DB 포트(test_db.ts 와 같은 resolve 값)가 확인된 DB 포트와 다릅니다").toBe(DB_PORT);
     mkdirSync(`${OUT}/shots`, { recursive: true });
     RQ = request; ME_CACHE = {};
     resetDb();

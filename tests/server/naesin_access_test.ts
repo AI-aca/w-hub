@@ -8,6 +8,7 @@
 // 막혀야 하는 호출을 모두 부른 앞뒤로 내신·분석·학교·센터 표 전체의 지문(md5)을 견줘, 막힌 호출이 아무것도 바꾸지 않았음을 본다.
 // 센터 자료가 없는 동작(처음 화면·선택 목록·존칭 검사)은 설계상 열려 있으므로, 응답에 이 센터의 자료(표지 글자·센터 번호)가 섞이지 않는지 본다(C2).
 // 끝에 동작 × 계정 표를 출력한다. 로컬 Postgres(db_reset 후), 주소는 SUPABASE_DB_URL.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
