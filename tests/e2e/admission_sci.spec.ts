@@ -5,7 +5,7 @@
 // 입시 영역은 운영에서 꺼져 있고(ready=false) 이 시험 DB 에서만 켠다. 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 admission_sci/.
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
-import postgres from "postgres";
+import { testDb } from "./test_db";
 import { expect, test, type APIRequestContext, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
@@ -16,7 +16,7 @@ test.beforeAll(resetDb);
 const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-results/shots`}/admission_sci`;
 const shot = async (page: Page, name: string, full = true) => { mkdirSync(OUT, { recursive: true }); await page.mouse.move(1, 1); await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: full }); };
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
-const db = postgres({ host: !process.env.PGHOST || process.env.PGHOST.startsWith("/") ? "localhost" : process.env.PGHOST, port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: "postgres", max: 1, onnotice: () => {} });
+const db = testDb();
 test.afterAll(() => db.end());
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
@@ -94,6 +94,11 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   await expect(page.getByRole("tablist", { name: "학교 구분" }).getByRole("tab")).toHaveText(["영재학교", "과학고"]);
   await expect(page.locator(".kindbar")).toContainText("지금 보는 것: 과학고");
   await expect(page.locator(".content table.t thead th")).toHaveText(["센터", "학생", "과학고 지원학교", "과학고 1차", "2차", "최종", "링크", "문자", "관리"]); // 첫 화면 학년도 = 지금 학년도(검수 Rv162 ⑤) → 표의 학년도 칸은 '관리 중 전체'일 때만(lean, 설계 2-2)
+  // '관리 중 전체'를 고르면 학년도 칸이 돌아오고 이름은 네 목록 모두 '입시 학년도'(확인 검수 Cf162 N3). 아래 시험은 다시 지금 학년도로
+  const yr = page.locator(".side").getByLabel("입시 학년도", { exact: true });
+  await yr.selectOption("");
+  await expect(page.locator(".content table.t thead th")).toHaveText(["입시 학년도", "센터", "학생", "과학고 지원학교", "과학고 1차", "2차", "최종", "링크", "문자", "관리"]);
+  await yr.selectOption("2028");
   // 통계 상자 대신 숫자 붙은 빠른 거름 칩(같은 셈, 항목 117) — 합격·링크에는 진단 숫자 대신 합격 숫자(PR #55 검수 낮음 3)
   await expect(page.locator(".kpis")).toHaveCount(0);
   await expect(chipsOf(page).getByRole("button")).toHaveText([/^전체\d+$/, /^영재학교 최종 합격\d+$/, /^과학고 최종 합격\d+$/, /^합격 합계\d+$/, /^과학고 지원\d+$/, /^지원학교 미정\(과학고\)\d+$/]);
@@ -103,7 +108,7 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   await expect(page.locator(".hsave"), "6-A: 서버가 답한 뒤 머리 오른쪽 공용 저장 표시").toHaveText("저장됨");
   await expect(a.getByLabel("가상과갑 과학고 2차 합불")).toBeDisabled();
   await expect(a.getByLabel("가상과갑 과학고 최종 합불")).toHaveValue("불");
-  await expect(page).toHaveURL(/#\/weiz\/apply$/); // 고르기는 학생 화면으로 넘어가지 않음
+  await expect(page).toHaveURL(/#\/weiz\/apply(\?.*)?$/); // 고르기는 학생 화면으로 넘어가지 않음
   // 영재학교로 바꾸면 같은 자리가 영재학교 칸 · 최종 옆에 과학고 최종(불)이 작게 보임
   await kind(page, "영재학교");
   await expect(page.locator(".content table.t thead th")).toHaveText(["센터", "학생", "영재학교 지원학교", "영재학교 1차", "2차", "최종", "링크", "문자", "관리"]);
@@ -336,7 +341,8 @@ test("입학요강(열람): 목록·보기만(업로드·내려받기·고치기
 });
 
 test("설정(관리): 과학고별 자소서 문항(문항·상세 추가 → 저장 · 학년도 거르기) · 문자 추가 안내 저장", async ({ page }) => {
-  await open(page, "sci-ad@test.kr", "/#/weiz/record/settings");
+  await open(page, "sci-ad@test.kr", "/#/weiz/essay/settings");
+  await expect(page.getByRole("heading", { name: "자소서 설정" })).toBeVisible();
   const card = page.getByLabel("과학고별 자소서 문항 및 글자수");
   await expect(card.locator("tbody tr")).toHaveText([/가상과학고\s*기본\s*포함\s*1개/]);
   await card.getByRole("button", { name: "+ 새로운 과학고 추가하기" }).click();
@@ -358,7 +364,9 @@ test("설정(관리): 과학고별 자소서 문항(문항·상세 추가 → �
   const [q] = await db`select q.label, d.title, d.limit_chars from admission.essay_questions q join admission.essay_schools s on s.id = q.school_id
     join admission.essay_question_details d on d.question_id = q.id where s.school_name = '가상둘째과학고'`;
   expect(q).toEqual({ label: "가상 탐구 경험", title: "가상 소문항", limit_chars: 500 });
-  // 문자 추가 안내
+  // 문자 추가 안내 = 지원·합격 설정(항목 117 PR 3)
+  await page.locator(".top").getByRole("link", { name: "지원·합격", exact: true }).click();
+  await page.locator(".side").getByRole("link", { name: "지원·합격 설정" }).click();
   await expect(page.getByRole("textbox", { name: "문자 추가 안내" })).toHaveValue("가상 추가 안내 문장");
   await page.getByRole("textbox", { name: "문자 추가 안내" }).fill("가상 바뀐 안내");
   await page.locator('[aria-label="문자 추가 안내"]').getByRole("button", { name: "설정 저장" }).click();

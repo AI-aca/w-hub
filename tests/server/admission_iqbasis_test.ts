@@ -6,6 +6,7 @@
 //   ⑤ 영재학교만 지원한 학생: 기준을 보내지 않아도 영재학교용(2학년 2학기까지 생기부)으로 만들어짐 · 엑셀 백업 종류 칸에 기준
 //   ⑥ 둘 다 지원(PR #151): 자소서 기반도 같은 기준으로 학교마다 — 영재학교 자소서만 최종 제출이면 영재학교용만 만들어지고(영재학교 글만 읽음), 과학고용은 까닭과 함께 멈춤 · 한 학교 학생은 전과 같음
 // 자료는 모두 지어낸 가상 자료, AI 는 가짜 응답(실제로 부르지 않음). 로컬 Postgres(db_reset 후, 앞 시험 파일이 남긴 줄이 있어도 이 파일 것만 봄).
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";

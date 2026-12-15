@@ -5,6 +5,7 @@
 //   마감과 그 달 쓰기가 엇갈리면 '마감 전에 쓴 것만 남음'(마감된 뒤 쓰기는 409) · 숫자는 언제나 따로 센 값과 같음.
 //   뒤 달 마감과 앞 달 쓰기가 엇갈려도 같다(뒤에 마감한 달이 있으면 앞 날짜 쓰기는 409 later_closed — 작업공간 마감 잠금).
 //   마감한 달이 남아 있으면 그보다 앞 달 쓰기가 막히므로, 마감을 쓰는 경합은 회마다 마감 기록을 비우고 시작한다(시험 DB 의 가상 자료).
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, type Res, same } from "./race.ts";
 import { closeAll, type J, ok200, opts, row, setupAccounts, sql, W, WS } from "./daily_world.ts";

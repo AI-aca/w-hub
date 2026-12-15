@@ -3,6 +3,7 @@
 // 빈 줄 빼기·단원 개정 표시·한도 거절, 가져오기(명부에 없는 학교는 거절·선택 목록 끝에 붙임·같은 시험이면 백업 뒤 교체), 통계 조건, AI 키 없으면 분석 꺼짐,
 // 존칭·오타 분석 한도(동시 호출·실패한 호출도 셈)·바깥 호출을 기다리는 동안 DB 연결을 잡지 않음(검수 M-3), 선택 목록은 센터 한정 관리 못 고침(검수 L-3).
 // 로컬 Postgres(db_reset 후). 시험 DB 주소는 SUPABASE_DB_URL 로 바꿀 수 있다.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, same, watch } from "./race.ts";
 import postgres from "postgres";

@@ -2,6 +2,7 @@
 //   받는 종류(PNG·WebP 머리 바이트) · 거절(SVG·JPEG·400KB 넘음·없는 자리·없는 작업공간) · 권한(원장만, 로그인 없이 저장 못 함) ·
 //   로그인 없이 brandGet 이 로고 밖의 것을 주지 않음 · 판(have)이 같으면 내용을 빼고 줌 · 변경 기록 · 같은 순간 저장·지우기.
 // 같은 순간 시험 10회: 한 자리 한 줄(primary key)에 upsert·delete 만 하므로 순서 두 가지(앞·뒤 출발)와 겹침을 넉넉히 지나게.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import postgres from "postgres";
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";

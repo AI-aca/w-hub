@@ -5,6 +5,7 @@
 //   명령 줄(미리 보기에 글이 안 나옴 · 표지 없으면 멈춤 · 실서버로 보이면 확인 글자 없이 넣지 않음).
 //   검수 #148: 조각 뒤 덧붙인 식·주석 속 표지에서 멈춤 · 검수한 판 지문(REVIEWED)과 다르면 멈춤(시험용 지문은 localhost 에만) ·
 //   same_as_old_formula 이름 · 사람 판(kept)과 새로 넣을 키가 섞이면 넣지 않고 멈춤.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok, rejects, throws } from "node:assert";
 import postgres from "postgres";
 import { extract, load, preview, undo } from "../../tools/migrate/run.ts";
