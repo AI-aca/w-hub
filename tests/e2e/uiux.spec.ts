@@ -539,3 +539,17 @@ test("검사 표본: 표 잘림 · 짧은 글 꺾임 · 조건 본문 중복 · 
     `<p class="note" style="width:70px">이 칸은 <u>자세히</u> 보기와 <code>숨기기</code> 를 씁니다</p><div class="ch"><h3>엑셀 가져오기 <small style="font-size:11px">관리 전용</small></h3></div>`));
   expect(await rules(), "바른 표본은 0건").toEqual([]);
 });
+
+// 입력 칸 테두리(uiux_audit 10-2, #154 확인 검수 L-2): 글자 검사가 못 보는 여러 줄 태그·다른 이름 클래스의 옅은 테두리를 실제 계산된 색으로 잡는지. 앱 없이 표본 글만 띄운다.
+test("검사 표본: 입력 칸 테두리는 --input-line(초점·틀림 색 포함)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const found = async () => (await audit(page)).findings.filter((f) => f.rule === "입력_테두리").map((f) => f.sig);
+  const shell = (body: string) => `<html lang="ko"><style>:root{--input-line:#7a879b;--input-focus:#0e2240;--input-bad:#b4232f} .faint{border:1px solid #e3e8f0}</style><body><h1>표본</h1>${body}</body></html>`;
+  await page.setContent(shell(`<select\n  aria-label="여러 줄 태그"\n  style="border:1px solid #e3e8f0"><option>가</option></select><input class="faint" aria-label="다른 이름 클래스"><textarea aria-label="글" style="border:1px solid #eef2f8"></textarea>`));
+  expect(await found(), "옅은 테두리 셋").toHaveLength(3);
+  await page.setContent(shell(`<input aria-label="보통" style="border:1px solid var(--input-line)"><input aria-label="틀림" style="border:1px solid var(--input-bad)">` +
+    `<input id="f" aria-label="초점" style="border:1px solid var(--input-line)" onfocus="this.style.borderColor='var(--input-focus)'"><table><tbody><tr><td><input aria-label="표 칸" style="border:0"></td></tr></tbody></table>` +
+    `<input type="checkbox" aria-label="고르기" style="border:1px solid #e3e8f0">`));
+  await page.focus("#f");
+  expect(await found(), "바른 표본은 0건").toEqual([]);
+});

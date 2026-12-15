@@ -250,7 +250,8 @@ for (const [w, h] of [[1440, 900], [390, 844]] as const) {
     await expect(t).toHaveCount(0);
     // 다시 고치기 시작하면 오류 줄은 지워짐, 창을 닫으면 알림 상자는 본문으로 돌아감
     await dlg.getByLabel("이름").fill("다시");
-    await expect(dlg.locator(".dlg-err")).toHaveCount(0);
+    await expect(dlg.locator(".dlg-err")).toBeHidden();
+    await expect(dlg.getByLabel("이름"), "오류 줄을 지워도 쓴 글은 그대로").toHaveValue("다시");
     await page.keyboard.press("Escape");
     await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "버리고 닫기" }).click();
     await expect(page.locator("body > #toasts")).toHaveCount(1);
