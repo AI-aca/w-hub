@@ -151,6 +151,13 @@ Deno.test({ name: "S1 문항: 더하기(+ 10문항·자리·client_key 한 번�
   const a1 = ok200(await W(T.adm, "mockItemAdd", { id: I.e, subject: "math", items: ten, client_key: "k-10" }));
   const a2 = ok200(await W(T.adm, "mockItemAdd", { id: I.e, subject: "math", items: ten, client_key: "k-10" }));
   eq([a1.items.length, a2.exists, a2.items.map((x: J) => x.id), (await get()).items.math.length], [10, true, a1.items.map((x: J) => x.id), 13]);
+  // 앞서 더한 문항이 그사이 모두 지워졌으면 같은 열쇠로 다시 보내도 '이미 있음'으로 끝나지 않고 새로 더한다(#168 확인 검수 N4 와 같은 흠)
+  const one = ok200(await W(T.adm, "mockItemAdd", { id: I.e, subject: "math", items: [{ no: "14" }], client_key: "k-del" }));
+  ok200(await W(T.adm, "mockItemDelete", { id: I.e, item_id: one.items[0].id }));
+  const two = ok200(await W(T.adm, "mockItemAdd", { id: I.e, subject: "math", items: [{ no: "14" }], client_key: "k-del" }));
+  eq([two.exists ?? false, two.items.length, two.items[0].id !== one.items[0].id], [false, 1, true], "지운 뒤 다시 = 새 문항 하나");
+  ok200(await W(T.adm, "mockItemDelete", { id: I.e, item_id: two.items[0].id }));
+  eq((await get()).items.math.length, 13);
   // 가운데(1번 다음)·맨 위·지워진 위 줄(맨 끝 + moved)
   const mid = ok200(await W(T.adm, "mockItemAdd", { id: I.e, subject: "math", after_id: I.m[0], items: [{ no: "1-1", area: "기하", max: 3 }] }));
   eq(mid.order.slice(0, 3), [I.m[0], mid.items[0].id, I.m[1]]);
@@ -223,6 +230,13 @@ Deno.test({ name: "S1 커트라인: 더하기·칸(총점 다시 계산)·이름
   eq((await get()).cutoffs.map((c: J) => c.id), I.c, "처음 3줄 그대로");
   const lg = (await logs()).filter((l: J) => l.field.startsWith("cutoff")).map((l: J) => l.field);
   eq(lg, ["cutoff_add", "cutoff.sci", "cutoff.math", "cutoff_move", "cutoff_delete"]);
+  // 앞서 더한 줄이 그사이 지워졌으면 같은 열쇠로 다시 보내도 새로 더한다(#168 확인 검수 N4 와 같은 흠)
+  const cx = ok200(await W(T.adm, "mockCutoffAdd", { id: I.e, rows: [{ name: "가상줄" }], client_key: "c-del" }));
+  ok200(await W(T.adm, "mockCutoffDelete", { id: I.e, cutoff_id: cx.cutoffs[0].id }));
+  const cy = ok200(await W(T.adm, "mockCutoffAdd", { id: I.e, rows: [{ name: "가상줄" }], client_key: "c-del" }));
+  eq([cy.exists ?? false, cy.cutoffs.length, cy.cutoffs[0].id !== cx.cutoffs[0].id], [false, 1, true], "지운 뒤 다시 = 새 줄 하나");
+  ok200(await W(T.adm, "mockCutoffDelete", { id: I.e, cutoff_id: cy.cutoffs[0].id }));
+  eq((await get()).cutoffs.map((c: J) => c.id), I.c);
 }});
 
 Deno.test({ name: "S1 표 붙여넣기: 전부 아니면 없음(틀린 칸·배점 넘침 400 bad_value, 남이 바꾼 칸·없어진 줄 409 cell_conflict), 2,000칸 한도", ...opts, fn: async () => {

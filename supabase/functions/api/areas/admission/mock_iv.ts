@@ -110,7 +110,7 @@ export default [
         if (rs.had) {
           const [o] = await tx`select id::int as id, ver from admission.mock_interview_days where id = ${Number(rs.had)} and workspace_id = ${ws}`;
           if (o) return { ok: true, id: o.id, ver: o.ver, again: true };
-          fail("앞서 만든 날짜가 그사이 지워졌습니다. 새로 불러온 뒤 다시 만드세요.", 404, "not_found");
+          // 그사이 지워졌으면 404 로 막지 않고 새로 만든다 — keep 이 열쇠를 새 번호로 덮는다(#168 확인 검수 N5)
         }
         const [r] = await tx`insert into admission.mock_interview_days (workspace_id, school_year, day_date, category, start_time, end_time, slot_minutes, breaks, interviewers, created_by, updated_by)
           values (${ws}, ${v.school_year}, ${v.day_date}, ${v.category}, ${v.start_time}, ${v.end_time}, ${v.slot_minutes}, ${v.breaks}, ${v.interviewers}, ${me.email}, ${me.email})

@@ -325,6 +325,36 @@ test("입학요강·기출(관리): 업로드(학교는 파일 이름에서) →
   await expect(page.getByLabel("기출문제 목록").locator("tbody tr")).toHaveText(["파일이 없습니다."]);
 });
 
+// #168 확인 검수 N7: 등록(admMatAdd)이 서버 오류(5xx)면 [다시 보내기]가 같은 위치로 다시 등록하고, 4xx 로 확실히 거절되면 올린 위치를 잊어 파일부터 새로 올림
+test("입학요강 등록 실패: 5xx 는 같은 위치로 다시 등록 · 4xx 면 [다시 보내기]가 파일부터 새로 올림 (저장소·등록은 가짜 응답)", async ({ page }) => {
+  await open(page, "sci-ad@test.kr", "/#/weiz/apply/materials");
+  await expect(page.getByRole("heading", { name: "입학요강·기출" })).toBeVisible();
+  const seen: string[] = [];
+  let n = 0, adds = 0;
+  await page.route(`${WEB}/__fake_store/**`, (r: Route) => { seen.push("put"); return r.fulfill({ status: 200, body: "{}" }); });
+  await page.route(API, async (r: Route) => {
+    const b = r.request().postDataJSON() as J;
+    if (b.action === "admMatUploadUrl") { n++; seen.push(`url${n}`); return r.fulfill({ json: { ok: true, path: `${b.kind}/n7_${n}.pdf`, url: `${WEB}/__fake_store/n7_${n}` } }); }
+    if (b.action === "admMatAdd") {
+      adds++; seen.push(`add ${String(b.path).split("/").pop()}`);
+      if (adds === 1) return r.fulfill({ status: 500, json: { ok: false, error: "가상 서버 오류", code: "server" } });
+      if (adds === 2) return r.fulfill({ status: 400, json: { ok: false, error: "가상 거절", code: "bad_request" } });
+      return r.fulfill({ json: { ok: true, id: 999999, again: false } });
+    }
+    return r.continue();
+  });
+  const card = page.getByLabel("입학요강 업로드");
+  await card.getByLabel("입학요강 PDF 고르기").setInputFiles([{ name: "가상 n7 요강.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상 n7") }]);
+  await card.getByRole("button", { name: "1개 업로드" }).click();
+  await expect(card.locator("tbody tr")).toContainText("가상 서버 오류");
+  await card.getByRole("button", { name: "1번째 파일 다시 보내기" }).click();
+  await expect(card.locator("tbody tr")).toContainText("가상 거절");
+  await card.getByRole("button", { name: "1번째 파일 다시 보내기" }).click();
+  await expect(card.locator("tbody tr .chip.ok")).toHaveCount(1);
+  expect(seen).toEqual(["url1", "put", "add n7_1.pdf", "add n7_1.pdf", "url2", "put", "add n7_2.pdf"]);
+  await page.unroute(API);
+});
+
 test("입학요강(열람): 목록·보기만(업로드·내려받기·고치기 없음)", async ({ page }) => {
   await open(page, "sci-vw@test.kr", "/#/weiz/apply/materials");
   const list = page.getByLabel("입학요강 목록");

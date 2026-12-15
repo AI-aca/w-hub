@@ -214,6 +214,40 @@ test("새 줄 연속 입력: 넣는 사이 쓴 칸·응답을 못 받은 뒤 쓴
   for (const q of sh.questions.slice(1).reverse()) await call(request, tk, "anaRowDelete", { id: sh.paper.id, q_id: q.id });
 });
 
+// #168 확인 검수 N6: 새 줄에 글을 쓰는 중(아직 칸을 떠나지 않아 보내지 않음)에 다른 칸 저장이 끝나도 '저장 안 된 새 줄'·[저장 안 됨]이 뜨지 않음
+test("새 줄을 쓰는 중에 다른 칸 저장이 끝나도 '저장 안 됨'이 아님(보내려 한 적 없는 줄은 세지 않음)", async ({ page, request }) => {
+  await open(page, "an-ed@test.kr");
+  const main = page.locator(".main");
+  await expect(main.getByLabel("1번째 줄 문항 내용")).toHaveValue("기울기 구하기");
+  const note0 = await main.getByLabel("1번째 줄 비고").inputValue();
+  const adds: string[] = [];
+  await page.route("**/api", async (r) => {
+    const b = r.request().postDataJSON();
+    if (b?.action === "anaRowAdd") adds.push(String(b.client_key));
+    if (b?.action !== "anaCell") return r.fallback();
+    const res = await r.fetch();
+    await new Promise((ok) => setTimeout(ok, 1500));
+    return r.fulfill({ response: res });
+  });
+  await main.getByRole("button", { name: "+ 1문항" }).click();
+  await main.getByLabel("1번째 줄 비고").fill("가상 쓰는 중 비고");
+  await main.getByLabel("1번째 줄 비고").blur(); // 저장이 1.5초 걸림
+  await main.getByLabel("2번째 줄 문항 내용").fill("가상 쓰는 중 새 줄"); // 칸을 떠나지 않음 = 아직 보내지 않음
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨", { timeout: 10_000 });
+  await expect(page.locator(".hsave .savest")).not.toHaveAttribute("title", /저장 안 된 새 줄/);
+  expect(adds).toHaveLength(0);
+  await main.getByLabel("2번째 줄 문항 내용").blur(); // 이제 보냄
+  await expect(page.locator(".hsave .savest")).toHaveText("저장됨", { timeout: 10_000 });
+  expect(adds).toHaveLength(1);
+  const tk = await token(request, "an-ed@test.kr");
+  const sh = await call(request, tk, "anaSheet", key());
+  expect(sh.questions.map((q: J) => [q.content, q.note])).toEqual([["기울기 구하기", "가상 쓰는 중 비고"], ["가상 쓰는 중 새 줄", ""]]);
+  await page.unroute("**/api");
+  // 다음 시험이 보는 상태(1문항, 비고 그대로)로 돌려 둔다
+  await call(request, tk, "anaRowDelete", { id: sh.paper.id, q_id: sh.questions[1].id });
+  await call(request, tk, "anaCell", { id: sh.paper.id, q_id: sh.questions[0].id, field: "note", value: note0, from: "가상 쓰는 중 비고" });
+});
+
 test("엑셀(CSV)로 올리기: 미리보기 → 적용(anaUpload) → [바뀐 내역]에서 되돌리기", async ({ page }) => {
   await open(page, "an-ed@test.kr");
   const main = page.locator(".main");

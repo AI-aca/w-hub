@@ -276,6 +276,38 @@ test("업로드: 학기·PDF 고르기 → 업로드 중 → 진행 표시(단�
   await expect.poll(() => seen.at(-1)).toMatch(/^restart [0-9]+ true redo$/);
 });
 
+// #168 확인 검수 N7: 등록(admRecordAdd)이 서버 오류(5xx)면 같은 위치로 다시 등록하고, 4xx 로 확실히 거절되면 올린 위치를 잊어 다음 업로드는 새 위치로 올림
+test("업로드 등록 실패: 5xx 는 같은 위치로 다시 등록 · 4xx 면 다음은 파일부터 새로 올림 (저장소·등록은 가짜 응답)", async ({ page }) => {
+  const seen: string[] = [];
+  let n = 0, adds = 0;
+  await open(page, "owner@test.kr", `/#/weiz/record/${S.A}`);
+  await page.route(`${WEB}/__fake_store/**`, (r: Route) => { seen.push("put"); return r.fulfill({ status: 200, body: "{}" }); });
+  await page.route(API, async (r: Route) => {
+    const b = r.request().postDataJSON() as J;
+    if (b.action === "admUploadUrl") { n++; seen.push(`url${n}`); return r.fulfill({ json: { ok: true, path: `${S.A}/9_C_n7_${n}.pdf`, url: `${WEB}/__fake_store/${n}` } }); }
+    if (b.action === "admRecordAdd") {
+      adds++; seen.push(`add ${String(b.path).split("/").pop()}`);
+      if (adds === 1) return r.fulfill({ status: 500, json: { ok: false, error: "가상 서버 오류", code: "server" } });
+      if (adds === 2) return r.fulfill({ status: 400, json: { ok: false, error: "가상 거절", code: "bad_request" } });
+      return r.fulfill({ json: { ok: true, job_id: null } });
+    }
+    return r.continue();
+  });
+  await page.getByRole("button", { name: "생기부 업데이트" }).click();
+  const box = page.getByLabel("생기부 업로드");
+  await box.getByLabel("반영 학기").selectOption("C");
+  await box.getByLabel("생기부 PDF").setInputFiles({ name: "가상n7.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상 n7") });
+  const go = box.getByRole("button", { name: "업로드하고 진단하기" });
+  await go.click();
+  await expect(box.getByRole("alert")).toHaveText("가상 서버 오류");
+  await go.click();
+  await expect(box.getByRole("alert")).toHaveText("가상 거절");
+  await go.click();
+  await expect(box).toHaveCount(0);
+  expect(seen).toEqual(["url1", "put", "add 9_C_n7_1.pdf", "add 9_C_n7_1.pdf", "url2", "put", "add 9_C_n7_2.pdf"]);
+  await page.unroute(API);
+});
+
 test("권한: 열람은 보기만(업로드·진단·바꾼 글자 단추 없음, 원본 보기는 있음)", async ({ page }) => {
   await open(page, "adm-vw@test.kr", `/#/weiz/record/${S.A}`);
   await expect(page.getByLabel("진단 이력").locator("tbody tr")).toHaveCount(2);

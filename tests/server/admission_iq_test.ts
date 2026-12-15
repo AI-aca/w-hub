@@ -335,6 +335,11 @@ Deno.test({ name: "답 첨삭 동시 저장(race): 고치기×고치기 · 고�
   const kb = { ...AB, track_id: K.A, quote: "가상", color: "blue", memo: "", client_key: crypto.randomUUID() };
   const k1 = ok200(await W(T.ed, "admIqAnnotSave", kb)), k2 = ok200(await W(T.ed, "admIqAnnotSave", kb));
   eq([k2.id, k2.ver, k2.again], [k1.id, 1, true]);
+  // 처음 것이 그사이 지워졌으면 같은 열쇠로 다시 보내도 404 가 아니라 새로 단다(#168 확인 검수 N5)
+  ok200(await W(T.ed, "admIqAnnotDelete", { track_id: K.A, id: k1.id, ver: k1.ver }));
+  const k3 = ok200(await W(T.ed, "admIqAnnotSave", kb)), k4 = ok200(await W(T.ed, "admIqAnnotSave", kb));
+  eq([k3.id !== k1.id, k3.again ?? false, k4.id, k4.again], [true, false, k3.id, true], "지운 뒤 다시 = 새 줄 하나, 그 뒤 다시 보내면 그 새 줄");
+  eq((await sql`select count(*)::int as n from admission.interview_annotations where id in (${k1.id}, ${k3.id})`)[0].n, 1);
   eq((await W(T.ed, "admIqAnnotSave", { ...kb, client_key: "짧음" })).status, 400);
   await race(["admIqAnnotSave"], { rounds: 3, setup: () => crypto.randomUUID(), calls: same(2, (ck: string) => W(T.ed, "admIqAnnotSave", { ...kb, client_key: ck })), statuses: [200, 200],
     check: async (rs) => { eq(rs[0].json.id, rs[1].json.id, "같은 줄"); eq(rs.filter((r) => r.json.again).length, 1); } });

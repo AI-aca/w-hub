@@ -104,11 +104,61 @@ Deno.test({ name: "수업: 주차 일괄 생성 — 같은 시각 시간대 두 
   const v1 = (await W(ed, "eventSave", vk)).json, v2 = (await W(ed, "eventSave", vk)).json;
   const evs = (d: J) => (d.events as J[]).filter((x) => x.title === vk.title);
   eq([evs(v1).length, evs(v2).length, v2.again], [1, 1, true]);
-  const last = (await W(ed, "eventSave", { term_id: T, remove: true, id: evs(v2)[0].id })).json;
+  // 처음 것이 그사이 지워졌으면 같은 열쇠로 다시 보내도 '저장됨'만 뜨지 않고 새로 만든다(#168 확인 검수 N4) — 시간대·회차·업무 일정
+  const sid1 = (s1.slots as J[]).find((s) => s.weekday === 3 && s.start_t.startsWith("14:00"))!.id;
+  eq((await W(ed, "slotDelete", { term_id: T, id: sid1 })).status, 200);
+  const s3 = (await W(ed, "slotSave", sk)).json, s4 = (await W(ed, "slotSave", sk)).json;
+  eq([nSlots(s3), s3.again ?? false, nSlots(s4), s4.again], [4, false, 4, true], "지운 시간대: 다시 = 새 시간대 하나");
+  const eid1 = (e1.sessions as J[]).find((s) => s.on_date === WED && s.start_t.startsWith("14:00"))!.id;
+  eq((await W(ed, "sessionDelete", { term_id: T, id: eid1 })).status, 200);
+  const e3 = (await W(ed, "sessionSave", ek)).json, e4 = (await W(ed, "sessionSave", ek)).json;
+  eq([wed(e3).length, e3.again ?? false, wed(e4).length, e4.again], [4, false, 4, true], "지운 회차: 다시 = 새 회차 하나");
+  const v0 = (await W(ed, "eventSave", { term_id: T, remove: true, id: evs(v2)[0].id })).json;
+  eq(evs(v0).length, 0);
+  const v3 = (await W(ed, "eventSave", vk)).json, v4 = (await W(ed, "eventSave", vk)).json;
+  eq([evs(v3).length, v3.again ?? false, evs(v4).length, v4.again], [1, false, 1, true], "지운 일정: 다시 = 새 일정 하나");
+  const last = (await W(ed, "eventSave", { term_id: T, remove: true, id: evs(v4)[0].id })).json;
   eq((await W(ed, "slotSave", { ...sk, client_key: "a b" })).status, 400, "틀린 열쇠");
   // 치움: 이 시험의 시간대·회차를 지워 뒤 시험(토·일 틀만 있다고 봄)에 섞이지 않게
   for (const s of (last.sessions as J[]).filter((s) => Object.values(dates).includes(s.on_date))) eq((await W(ed, "sessionDelete", { term_id: T, id: s.id })).status, 200);
   let d = last;
+  for (const s of (d.slots as J[]).filter((s) => s.weekday === 3)) d = (await W(ed, "slotDelete", { term_id: T, id: s.id })).json;
+  eq((d.slots as J[]).map((s) => s.weekday), [6, 0]);
+}});
+
+Deno.test({ name: "수업: 주차 일괄 생성 — 있던 회차와 시간대는 반 칸이 겹치는 것끼리 짝지음(같은 반이 같은 시각 두 회차에 들어가지 않음) · 채운 반 칸은 바뀐 내역에 남음(#168 확인 검수 N1·N2)", ...opts, fn: async () => {
+  const T = ids.term, WED = "2026-09-02";
+  const slot = async (start_t: string, end_t: string, cells: J[]) => (await W(ed, "slotSave", { term_id: T, weekday: 3, start_t, end_t, cells })).json;
+  // N1: 같은 시각 시간대가 P반·Q반 두 줄, 손으로 만든 회차에는 Q반 칸만
+  await slot("10:00", "11:00", [{ class_id: ids.P, subject_id: ids.alg }]);
+  await slot("10:00", "11:00", [{ class_id: ids.Q, subject_id: ids.phy }]);
+  // N2: 한 줄에 P반·Q반, 손으로 만든 회차에는 P반 칸만 → Q반 칸을 채움
+  await slot("12:00", "13:00", [{ class_id: ids.P, subject_id: ids.alg }, { class_id: ids.Q, subject_id: ids.phy }]);
+  const hand = async (start_t: string, end_t: string, cells: J[]) => (await W(ed, "sessionSave", { term_id: T, on_date: WED, start_t, end_t, week_label: "손", cells })).json;
+  await hand("10:00", "11:00", [{ class_id: ids.Q, subject_id: ids.phy }]);
+  const h12 = await hand("12:00", "13:00", [{ class_id: ids.P, subject_id: ids.phy }]);
+  const id10 = (h12.sessions as J[]).find((s) => s.on_date === WED && s.start_t.startsWith("10:00"))!.id;
+  const id12 = (h12.sessions as J[]).find((s) => s.on_date === WED && s.start_t.startsWith("12:00"))!.id;
+  const dates = { 6: "2026-09-05", 0: "2026-09-06", 3: WED };
+  const r = (await W(ed, "sessionsFromSlots", { term_id: T, week_label: "3주차", dates })).json;
+  const at = (d: J, hm: string) => (d.sessions as J[]).filter((s) => s.on_date === WED && s.start_t.startsWith(hm));
+  const ten = at(r, "10:00");
+  eq(ten.map((s) => [s.id === id10, s.cells.map((c: J) => c.class_id).sort()]).sort(), [[false, [ids.P]], [true, [ids.Q]]].sort(),
+    "10시: 손으로 만든 회차(Q반)는 Q반 시간대와 짝, P반 시간대는 새 회차 — Q반이 10시 두 회차에 들어가지 않음");
+  eq(ten.flatMap((s) => s.cells.map((c: J) => c.class_id)).filter((k: number) => k === ids.Q).length, 1, "Q반은 10시에 한 번");
+  eq([r.created, r.existed, r.filled], [3, 2, 1], "토·일 둘 + 수 10시 P반 하나 새로 · 있던 10시·12시 · 12시에 Q반 칸 하나 채움");
+  eq(at(r, "12:00").map((s) => s.cells.map((c: J) => [c.class_id, c.subject_id]).sort()), [[[ids.P, ids.phy], [ids.Q, ids.phy]].sort()], "12시: 손으로 고친 P반 칸은 그대로, Q반 칸만 채움");
+  // N2: 채운 반 칸이 바뀐 내역(시간표)에 남는다 — 시간표 기록은 보기만(되돌리기 대상 아님, class/log.ts 총괄 결정 7)
+  const lg = (await W(ed, "classLog", { term_id: T, screen: "timetable", session_id: id12 })).json;
+  const filledLog = (lg.rows as J[]).filter((x) => x.target === "session_cell" && x.kind === "add" && x.class_id === ids.Q);
+  eq(filledLog.length, 1, "채운 Q반 칸 기록 한 줄");
+  eq([filledLog[0].session_id, filledLog[0].can_undo], [id12, false]);
+  const again = (await W(ed, "sessionsFromSlots", { term_id: T, week_label: "3주차", dates })).json;
+  eq([again.created, again.existed, again.filled], [0, 5, 0], "다시 보내도 새 회차·새 칸·새 기록 없음");
+  eq((await W(ed, "classLog", { term_id: T, screen: "timetable", session_id: id12 })).json.rows.filter((x: J) => x.target === "session_cell" && x.kind === "add" && x.class_id === ids.Q).length, 1);
+  // 치움
+  for (const s of (again.sessions as J[]).filter((s) => Object.values(dates).includes(s.on_date))) eq((await W(ed, "sessionDelete", { term_id: T, id: s.id })).status, 200);
+  let d = (await W(ed, "classTerm", { term_id: T })).json;
   for (const s of (d.slots as J[]).filter((s) => s.weekday === 3)) d = (await W(ed, "slotDelete", { term_id: T, id: s.id })).json;
   eq((d.slots as J[]).map((s) => s.weekday), [6, 0]);
 }});

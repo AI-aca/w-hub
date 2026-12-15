@@ -182,6 +182,11 @@ Deno.test({ name: "검수 M-1·M-2·L-1: B 입시 등록 학년도가 학생 목
   eq([kd2.id, kd2.ver, kd2.again], [kd1.id, kd1.ver, true]);
   eq((await sql`select count(*)::int as n from admission.mock_interview_days where day_date = '2029-10-06'`)[0].n, 1);
   ok200(await Y(T.ed, "admMockDayDelete", { id: kd1.id, ver: kd1.ver }));
+  // 처음 것이 그사이 지워졌으면 같은 열쇠로 다시 보내도 404 가 아니라 새로 만든다(#168 확인 검수 N5)
+  const kd3 = ok200(await Y(T.ed, "admMockDaySave", kd)), kd4 = ok200(await Y(T.ed, "admMockDaySave", kd));
+  eq([kd3.id !== kd1.id, kd3.again ?? false, kd4.id, kd4.again], [true, false, kd3.id, true], "지운 뒤 다시 = 새 날짜 하나");
+  eq((await sql`select count(*)::int as n from admission.mock_interview_days where day_date = '2029-10-06'`)[0].n, 1);
+  ok200(await Y(T.ed, "admMockDayDelete", { id: kd3.id, ver: kd3.ver }));
   await race(["admMockDaySave", "admMockSlotSave"], {
     rounds: 6,
     setup: async () => {

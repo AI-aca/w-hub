@@ -206,6 +206,10 @@ Deno.test({ name: "첨삭: 달기·색 고치기·삭제 · 다른 학생 줄 �
   const k1 = ok200(await W(T.ed, "admAnnotSave", nk)), k2 = ok200(await W(T.ed, "admAnnotSave", nk));
   eq([k2.id, k2.again, (await get()).annotations.length], [k1.id, true, 2]);
   ok200(await W(T.ed, "admAnnotDelete", { track_id: K.A, id: k1.id }));
+  // 처음 것이 그사이 지워졌으면 같은 열쇠로 다시 보내도 '저장됨'만 뜨지 않고 새로 단다(#168 확인 검수 N4)
+  const k3 = ok200(await W(T.ed, "admAnnotSave", nk)), k4 = ok200(await W(T.ed, "admAnnotSave", nk));
+  eq([k3.id !== k1.id, k3.again ?? false, k4.id, k4.again, (await get()).annotations.length], [true, false, k3.id, true, 2], "지운 뒤 다시 = 새 줄 하나");
+  ok200(await W(T.ed, "admAnnotDelete", { track_id: K.A, id: k3.id }));
   ok200(await W(T.ed, "admAnnotSave", { track_id: K.A, id: a.id, color: "blue", memo: "가상 고친 메모" }));
   eq((await W(T.ad, "admAnnotSave", { track_id: K.B, id: a.id, color: "red" })).status, 404, "다른 학생 줄");
   let g = await get();
