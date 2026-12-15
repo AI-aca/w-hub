@@ -13,9 +13,13 @@ const DENO = process.platform === "win32" ? `${ROOT}/node_modules/deno/deno.exe`
 const FAR = "10.255.255.1";
 const MSG = "시험 DB 주소가 이 PC 밖";
 
+/** env 값이 UNSET 이면 그 변수를 지운 채로 돌린다(비운 것("")과 없는 것은 다르게 읽힌다 — Deno.env.get 은 "" 를 돌려줌) */
+const UNSET = "\u0000unset";
 function run(cmd: string, args: string[], env: Record<string, string>, cwd = ROOT, limit = 20_000) {
   const t = Date.now();
-  const r = spawnSync(cmd, args, { cwd, env: { ...process.env, PGPORT: "1", ...env }, encoding: "utf8", timeout: limit });
+  const all: Record<string, string | undefined> = { ...process.env, PGPORT: "1", ...env };
+  for (const k of Object.keys(all)) if (all[k] === UNSET) delete all[k];
+  const r = spawnSync(cmd, args, { cwd, env: all as NodeJS.ProcessEnv, encoding: "utf8", timeout: limit });
   return { code: r.status, out: `${r.stderr ?? ""}${r.stdout ?? ""}`, ms: Date.now() - t };
 }
 
@@ -36,6 +40,8 @@ const CASES: { what: string; env: Record<string, string> }[] = [
   // 확인 검수 N5: IPv6 는 확인과 접속이 같게 둘 다 막음(postgres.js 가 '::1'·'[::1]' 을 바르게 읽지 못함)
   { what: "[::1] 주소(N5)", env: { SUPABASE_DB_URL: "postgres://postgres@[::1]:5433/postgres" } },
   { what: "PGHOST=::1(N5)", env: { PGHOST: "::1" } },
+  // 두 번째 확인 검수 새 4: DB 이름(경로)이 없으면 postgres.js 는 PGDATABASE 로 고르므로 확인과 다른 DB 가 될 수 있어 막음
+  { what: "DB 이름 없는 주소 + PGDATABASE(새 4)", env: { SUPABASE_DB_URL: "postgres://postgres@localhost:5433", PGDATABASE: "other" } },
 ];
 
 for (const c of CASES) {
@@ -101,6 +107,8 @@ for (const cwd of [".", "tools/migrate"]) {
     expect(far.code, far.out).not.toBeNull();
     expect(far.code, far.out).not.toBe(0);
     expect(far.out).not.toMatch(/\b[1-9]\d* passed\b/);
+    // 멈춘 까닭까지: 지킴이의 멈춤 글, 또는 (맨 위 폴더) deno 가 지킴이 파일의 npm:postgres@3.4.7 을 node_modules(다른 판)에서 찾지 못해 아무 코드도 돌리기 전에 끝남
+    expect(far.out).toMatch(cwd === "." ? /pg_guard\.ts: |guard_first\.ts: |Could not find a matching package for 'npm:(?:postgres@3\.4\.7|@types\/node)'/ : /pg_guard\.ts: 시험 DB 주소가 이 PC 밖/);
     const ports = { E2E_API_PORT: "0", E2E_SIGN_PORT: "0", E2E_JWKS_PORT: "0" };
     // 시험 서버: 바깥 주소면 그 폴더에서도 3(guard_first → pg_guard). 이 PC 주소로는 뜬다 — deno run 은 이 폴더에서도 "postgres" 를 지킴이로 풀었다(guard_first 의 같은지 확인을 지남)
     const s = run(DENO, ["run", "-A", serve], { PGHOST: FAR, ...ports }, `${ROOT}/${cwd}`, 180_000);
@@ -111,9 +119,25 @@ for (const cwd of [".", "tools/migrate"]) {
     expect(t.code, t.out).not.toBeNull();
     expect(t.code, t.out).not.toBe(0);
     expect(t.out).not.toMatch(/\b[1-9]\d* passed\b/);
-    if (cwd === "tools/migrate") expect(t.out).toContain("guard_first.ts");
+    expect(t.out).toMatch(cwd === "." ? /guard_first\.ts: |pg_guard\.ts: |Could not find a matching package for 'npm:(?:postgres@3\.4\.7|@types\/node)'/ : /guard_first\.ts: 이 폴더의 deno\.json/);
   });
 }
+
+// 두 번째 확인 검수 새 1: 시험 파일 59개는 `Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres"` 로 붙는다.
+//   SUPABASE_DB_URL 이 없고 PGPORT 가 다른 값이면 pg_guard 는 PGPORT 의 표지를 보고 시험은 글자로 적힌 5433 으로 붙었다(원장님 PC 에서 되살림:
+//   표지 있는 자리 1 DB 의 표지를 보고, 표지 없는 둘째 DB 서버에 표를 만들고 한 줄 씀). 고침: pg_guard 가 가져올 때 비어 있으면 표지 본 값으로 채우고,
+//   감싼 postgres() 는 표지 본 DB 서버와 다른 포트면 3. 여기서는 글자 기본 포트를 닫힌 포트(1)로 둔 같은 꼴(pg_guard_probe default)로 본다
+test("새 1 SUPABASE_DB_URL 이 없으면 표지를 본 DB 로 채워 붙음 · 표지 본 DB 서버와 다른 포트의 글자 주소는 3", () => {
+  test.setTimeout(200_000);
+  const port = process.env.PGPORT ?? "5433";
+  const env = { SUPABASE_DB_URL: UNSET, PGHOST: "localhost", PGPORT: port };
+  const a = run(DENO, ["run", "-A", "pg_guard_probe.ts", "default", "1"], env, `${ROOT}/tests/local`, 120_000);
+  expect(a.out, "글자 기본 포트(1)가 아니라 표지를 본 시험 DB 포트로 붙음").toContain(`PROBE_PORT=${port}`);
+  const b = run(DENO, ["run", "-A", "pg_guard_probe.ts", "host", "localhost", "1"], env, `${ROOT}/tests/local`, 120_000);
+  expect(b.code, b.out).toBe(3);
+  expect(b.out).toContain("표지를 본 시험 DB 와 다른 DB 서버");
+  expect(b.out).not.toContain("PROBE_");
+});
 
 // 확인 검수 N8: 서버 함수 lib/storage.ts 는 SUPABASE_URL · SUPABASE_SERVICE_ROLE_KEY 로 파일 저장소에 요청한다. 시험 서버·서버 시험은 이 PC 의 가짜 저장소만
 test("N8 파일 저장소 주소(SUPABASE_URL)가 바깥이면 시험 서버·서버 시험이 3 으로 멈춤", () => {
@@ -128,6 +152,20 @@ test("N8 파일 저장소 주소(SUPABASE_URL)가 바깥이면 시험 서버·�
   expect(t.out).toMatch(/\b0 passed\b/);
   // 이 PC 의 가짜 저장소는 지나감(serve.ts 를 띄우지 않고 규칙만)
   expect(run("node", ["-e", "import('./tests/local/db_local.mjs').then((m) => console.log(JSON.stringify(m.storageBad({ SUPABASE_URL: 'http://localhost:8301/' }))))"], {}).out.trim()).toBe("[]");
+});
+
+// 두 번째 확인 검수(총괄 결정): 홈페이지 보내기 주소(WHUB_HOMEPAGE_INGEST_URL — lib/homepage_push.ts 가 성적을 보냄)도 같은 원칙. 시험 서버가 덮지 않으므로 바깥이면 3
+test("홈페이지 보내기 주소(WHUB_HOMEPAGE_INGEST_URL)가 바깥이면 시험 서버·서버 시험이 3 으로 멈춤 · 이 PC(가짜 홈페이지)는 지나감", () => {
+  test.setTimeout(200_000);
+  const env = { PGPORT: process.env.PGPORT ?? "5433", WHUB_HOMEPAGE_INGEST_URL: `https://${FAR}/ingest`, WHUB_HOMEPAGE_INGEST_SECRET: "fake-test-secret" };
+  const s = run(DENO, ["run", "-A", "serve.ts"], { ...env, E2E_API_PORT: "0", E2E_SIGN_PORT: "0", E2E_JWKS_PORT: "0" }, `${ROOT}/tests/local`);
+  expect(s.code, s.out).toBe(3);
+  expect(s.out).toContain("WHUB_HOMEPAGE_INGEST_URL(홈페이지 보내기)");
+  const t = run(DENO, ["test", "-A", "names_test.ts"], env, `${ROOT}/tests/server`, 180_000);
+  expect(t.code, t.out).not.toBe(0);
+  expect(t.out).toContain("WHUB_HOMEPAGE_INGEST_URL(홈페이지 보내기)");
+  expect(t.out).toMatch(/\b0 passed\b/);
+  expect(run("node", ["-e", "import('./tests/local/db_local.mjs').then((m) => console.log(JSON.stringify(m.homepageBad({ WHUB_HOMEPAGE_INGEST_URL: 'http://127.0.0.1:8402/ingest' }))))"], {}).out.trim()).toBe("[]");
 });
 
 test("이 PC 안 주소는 지나감 · 막지 않아도 될 것(다른 프로젝트 DATABASE_URL · Git Bash 가 바꾼 소켓 폴더 · 시험 DB 끄기 · 대화형 셸)", () => {

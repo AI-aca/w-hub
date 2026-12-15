@@ -8,16 +8,21 @@
 // 어느 폴더에서 돌려도 이 파일을 거치게: DB 에 닿는 시험 파일·serve.ts 는 맨 앞에서 guard_first.ts 를 가져온다(그 폴더의 deno.json 이 "postgres" 를 이 파일로 돌리지 않으면 멈춤, N1).
 // 막지 않을 때는 진짜 postgres 를 그대로 부른다(형도 그대로 — postgres.Sql 등은 아래 이름 공간이 진짜 형을 가리킴).
 import real from "npm:postgres@3.4.7";
-import { envBad, markBad, optionsBad, outsideMsg, resolve, storageBad } from "./db_local.mjs";
+import { envBad, homepageBad, markBad, optionsBad, outsideMsg, resolve, storageBad, targetBad } from "./db_local.mjs";
 
 const ENV = Deno.env.toObject();
-const early: string[] = [...envBad(ENV), ...storageBad(ENV)]; // 파일 저장소 주소도(N8 — 서버 함수가 SUPABASE_URL 로 요청)
+// 파일 저장소 주소(N8 — SUPABASE_URL)·홈페이지 보내기 주소(WHUB_HOMEPAGE_INGEST_URL)도 — 서버 함수가 이 값으로 바깥에 요청한다
+const early: string[] = [...envBad(ENV), ...storageBad(ENV), ...homepageBad(ENV)];
 if (early.length) {
   console.error(outsideMsg("pg_guard.ts", early));
   Deno.exit(3);
 }
+// 표지를 본 DB(resolve 값). 시험 파일·서버 함수는 SUPABASE_DB_URL 이 비면 글자로 적힌 5433 으로 붙으므로(#169 두 번째 확인 검수 새 1),
+// 비어 있으면 이 값으로 채운다 — 시험 파일은 이 파일을 가져온 뒤에 환경 변수를 읽는다(guard_first 가 맨 앞). 그래도 다른 포트로 만드는 클라이언트는 아래 감싼 postgres() 가 막는다
+const TO = resolve(ENV)!;
+if (!ENV.SUPABASE_DB_URL) Deno.env.set("SUPABASE_DB_URL", `postgres://postgres@${TO.host}:${TO.port}/${encodeURIComponent(TO.database)}`);
 {
-  const to = resolve(ENV)!;
+  const to = TO;
   // deno-lint-ignore no-explicit-any
   const s = (real as any)({ host: to.host, port: to.port, database: to.database, user: "postgres", max: 1, onnotice: () => {} }) as real.Sql<any>;
   const bad: string[] = optionsBad((s as unknown as { options: unknown }).options);
@@ -35,9 +40,15 @@ if (early.length) {
 function postgres(a?: any, b?: any): real.Sql<any> {
   // deno-lint-ignore no-explicit-any
   const sql = (real as any)(a, b) as real.Sql<any>;
-  const bad: string[] = optionsBad((sql as unknown as { options: unknown }).options);
+  const o = (sql as unknown as { options: unknown }).options;
+  const bad: string[] = optionsBad(o); // 이 PC 인지
   if (bad.length) {
     console.error(outsideMsg("pg_guard.ts", bad));
+    Deno.exit(3);
+  }
+  const other: string[] = targetBad(o, TO); // 표지를 본 시험 DB 서버(같은 포트)인지
+  if (other.length) {
+    console.error(`pg_guard.ts: 표지를 본 시험 DB 와 다른 DB 서버로 붙으려 합니다(${other.join(" · ")}). 아무것도 하지 않고 멈춥니다 — 시험 파일은 SUPABASE_DB_URL(비면 PGPORT 의 시험 DB)로만 붙습니다.`);
     Deno.exit(3);
   }
   return sql;

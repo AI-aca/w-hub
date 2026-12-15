@@ -3,10 +3,11 @@
 const API_PORT = Number(Deno.env.get("E2E_API_PORT") ?? 8000), SIGN_PORT = Number(Deno.env.get("E2E_SIGN_PORT") ?? 8099), JWKS_PORT = Number(Deno.env.get("E2E_JWKS_PORT") ?? 8098);
 import "./guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "../server/fake_google.ts";
-import { outside, outsideMsg, resolve, storageBad } from "./db_local.mjs";
+import { homepageBad, outside, outsideMsg, resolve, storageBad } from "./db_local.mjs";
 
 // 시험 DB 주소가 이 PC 밖이면 아무 데도 붙지 않고 3 으로 끝낸다(규칙은 db_local.mjs 한 곳. 서버 함수의 연결도 pg_guard.ts 를 거친다)
-const bad: string[] = [...outside(Deno.env.toObject()), ...storageBad(Deno.env.toObject())]; // 파일 저장소 주소도(N8)
+// 파일 저장소 주소(N8)·홈페이지 보내기 주소도 — 이 PC(가짜)가 아니면 멈춘다(pg_guard 가 먼저 보지만 이 파일만 읽어도 알 수 있게 같은 확인을 둔다)
+const bad: string[] = [...outside(Deno.env.toObject()), ...storageBad(Deno.env.toObject()), ...homepageBad(Deno.env.toObject())];
 if (bad.length) { console.error(outsideMsg("serve.ts", bad)); Deno.exit(3); }
 
 // 서버 함수(lib/db.ts)가 쓸 주소 = pg_guard.ts 가 가져올 때 표지를 본 값(resolve — 같은 환경 변수에서 같은 값). 예전 기본값(늘 5433)은 PGPORT 와 어긋날 수 있었다

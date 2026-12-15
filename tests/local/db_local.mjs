@@ -53,6 +53,8 @@ export function urlBad(name, url) {
   if (p.hostname !== "" && !isLocalName(p.hostname)) bad.push(hostBad(`${name} 의 실제 접속 호스트`, p.hostname));
   else if (p.hostname !== "" && p.hostname.toLowerCase() !== name0.toLowerCase()) bad.push(`${name} 의 호스트 글(${name0})과 실제 접속 호스트(${p.hostname})가 다름`);
   for (const k of ["host", "hostaddr"]) for (const v of p.params.getAll(k)) if (!isLocalName(v) && !SOCKET.test(v)) bad.push(`${name} 의 ?${k}=${v}`);
+  // DB 이름(경로)이 비면 postgres.js 는 PGDATABASE·사용자 이름으로 DB 를 고른다 — 확인(resolve)과 다른 DB 가 될 수 있어 막는다(#169 두 번째 확인 검수 새 4)
+  if (!p.database) bad.push(`${name} 에 DB 이름이 없음(…/postgres 처럼 적으세요)`);
   return bad;
 }
 
@@ -76,6 +78,25 @@ export function storageBad(env) {
   let h;
   try { h = new URL(`${String(u).replace(/\/+$/, "")}/storage/v1/bucket`).hostname; } catch { return ["SUPABASE_URL=(주소로 읽히지 않음)"]; }
   return isLocalName(h) ? [] : [hostBad("SUPABASE_URL(파일 저장소)의 호스트", h)];
+}
+
+/** 홈페이지 보내기 주소(#169 두 번째 확인 검수 — 총괄 결정): 서버 함수 lib/homepage_push.ts 는 WHUB_HOMEPAGE_INGEST_URL(+SECRET·CENTER_MAP)로 성적을 보낸다.
+ *  시험 서버는 이 값을 덮지 않으므로, 셸에 실제 값이 있으면 시험 중 보내기가 그 주소로 나간다. 시험에서는 이 PC(가짜 홈페이지)만 받는다 */
+export function homepageBad(env) {
+  const u = env.WHUB_HOMEPAGE_INGEST_URL;
+  if (!u || !String(u).trim()) return [];
+  let h;
+  try { h = new URL(String(u).trim()).hostname; } catch { return ["WHUB_HOMEPAGE_INGEST_URL=(주소로 읽히지 않음)"]; }
+  return isLocalName(h) ? [] : [hostBad("WHUB_HOMEPAGE_INGEST_URL(홈페이지 보내기)의 호스트", h)];
+}
+
+/** 표지를 본 DB(to = resolve 값)와 postgres.js 가 실제로 붙을 곳(sql.options)이 같은 시험 DB 서버인지(#169 두 번째 확인 검수 새 1).
+ *  포트가 다르면 다른 서버(다른 자리의 시험 DB 나 포트 전달된 다른 DB)이므로 막는다. 같은 서버 안의 다른 DB(옮겨 오기 시험이 스스로 만드는 원본용 DB)는
+ *  표지를 본 서버 안이라 지나간다(호스트는 optionsBad 가 이 PC 만 받음) */
+export function targetBad(o, to) {
+  if (!o || !to || o.path) return [];
+  const ports = Array.isArray(o.port) ? o.port : [o.port];
+  return ports.filter((p) => p !== to.port).map((p) => `표지를 본 DB(${to.host}:${to.port})와 다른 포트(${p})로 붙으려 함`);
 }
 
 /** 옛 이름(부르는 곳이 있으면 그대로 쓰게) */
