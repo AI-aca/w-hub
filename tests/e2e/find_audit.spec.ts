@@ -5,7 +5,7 @@
 //     ① 누름 수 ② 단계마다 누른 것의 이름에 일을 부르는 말이 있는가 ③ 같은 단계에 그 말이 들어간 다른 길(일에서 멀어지는 것)이 있는가
 //     ④ 닿은 화면에서 일을 하는 칸·단추가 첫 화면(굴리기 전)에 보이는가 ⑤ 접힌 것·더보기·탭 안에 숨어 있는가 를 적는다.
 //   결과: $FIND_AUDIT_OUT/results.json → tools/find-audit-report.mjs 가 표(md)로. 자료는 가상(누름 점검 씨앗), 실서버에 아무것도 보내지 않음.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { type J, OWNER, ROLES, seedBase, seedNormal } from "./click_audit_seed";
@@ -40,15 +40,16 @@ async function state(page: Page): Promise<St> {
   return { key: `${path}|${s.tab}${s.drawer ? "|서랍" : ""}`, path, hash: s.hash, tab: s.tab, drawer: s.drawer, title: s.title };
 }
 /** 누를 수 있는 길(보이는 것만): 위 띠 메뉴 · 왼쪽 목록 · [화면 목록] · 본문 탭 · 본문 머리·카드의 링크 · 표 첫 줄 */
-interface Cand { label: string; where: string; sel: string; nth: number }
+/** href = 그 길이 링크(#주소)면 그 주소 — 같은 주소는 한 번만 열어 보고 다음부터는 그 결과를 쓴다(누른 것과 같은 결과, 시간을 줄임) */
+interface Cand { label: string; where: string; sel: string; nth: number; href: string }
 async function cands(page: Page): Promise<Cand[]> {
   return page.evaluate(() => {
-    const out: { label: string; where: string; sel: string; nth: number }[] = [];
+    const out: { label: string; where: string; sel: string; nth: number; href: string }[] = [];
     const vis = (e: Element) => { const r = (e as HTMLElement).getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none"; };
     const name = (e: Element) => ((e as HTMLElement).innerText || e.getAttribute("aria-label") || e.getAttribute("title") || "").trim().replace(/\s+/g, " ");
     const add = (where: string, sel: string, max = 40) => {
       const all = [...document.querySelectorAll(sel)];
-      all.forEach((e, i) => { if (i < max && vis(e) && name(e)) out.push({ label: name(e).slice(0, 40), where, sel, nth: i }); });
+      all.forEach((e, i) => { if (i < max && vis(e) && name(e)) out.push({ label: name(e).slice(0, 40), where, sel, nth: i, href: e.tagName === "A" ? (e.getAttribute("href") ?? "") : "" }); });
     };
     add("위 띠", "header nav a");
     add("왼쪽", "aside a.item");
@@ -98,6 +99,7 @@ async function explore(page: Page, startHash: string): Promise<Graph> {
   const s0 = await state(page);
   const g: Graph = { start: s0.key, nodes: new Map([[s0.key, { ...s0, depth: 0 }]]), edges: new Map(), byKey: new Map() };
   const queue = [s0.key];
+  const seen = new Map<string, St>();
   while (queue.length) {
     const key = queue.shift()!;
     const node = g.nodes.get(key)!;
@@ -106,12 +108,19 @@ async function explore(page: Page, startHash: string): Promise<Graph> {
     const here = await state(page);
     if (here.key !== key) { g.edges.set(key, []); continue; }
     const cs = await cands(page);
+    appendFileSync(`${OUT}/progress.log`, `${new Date().toISOString().slice(11, 19)} 깊이 ${node.depth} ${key} 길 ${cs.length} · 모은 화면 ${g.nodes.size} · 남은 줄 ${queue.length}\n`);
     const es: Edge[] = [];
     for (const c of cs) {
-      await page.locator(c.sel).nth(c.nth).click({ timeout: 3000 }).catch(() => {});
-      await settle(page);
-      for (const p of page.context().pages()) if (p !== page) await p.close();
-      const to = await state(page);
+      let to: St;
+      const hit = c.href.startsWith("#") ? seen.get(c.href) : undefined;
+      if (hit) to = hit;
+      else {
+        await page.locator(c.sel).nth(c.nth).click({ timeout: 3000 }).catch(() => {});
+        await settle(page);
+        for (const p of page.context().pages()) if (p !== page) await p.close();
+        to = await state(page);
+        if (c.href.startsWith("#") && !to.drawer) seen.set(c.href, to);
+      }
       es.push({ label: c.label, where: c.where, to: to.key });
       if (!g.nodes.has(to.key)) { g.nodes.set(to.key, { ...to, depth: node.depth + 1 }); g.byKey.set(to.key, { parent: key, cand: c }); queue.push(to.key); }
       await reach(page, g, key);
@@ -123,7 +132,7 @@ async function explore(page: Page, startHash: string): Promise<Graph> {
 
 // ---------- 일마다 재기 ----------
 const hit = (label: string, keys: string[]) => keys.some((k) => label.includes(k));
-interface Step { label: string; where: string; named: boolean; confuse: string[] }
+interface Step { label: string; where: string; named: boolean; confuse: string[]; from?: string }
 function judge(g: Graph, t: Task): { found: boolean; clicks: number; steps: Step[]; goal: string; viaTab: boolean } {
   const goalRe = new RegExp(t.at);
   const isGoal = (k: string) => { const n = g.nodes.get(k)!; return goalRe.test(n.path) && (!t.tab || n.tab.includes(t.tab)); };
@@ -147,14 +156,24 @@ function judge(g: Graph, t: Task): { found: boolean; clicks: number; steps: Step
     for (const e of es) {
       const rest = walk(e.to);
       const named = hit(e.label, t.keys);
-      const confuse = [...new Set((g.edges.get(k) ?? []).filter((o) => o !== e && o.to !== e.to && hit(o.label, t.keys) && (dist.get(o.to) ?? 99) >= d).map((o) => o.label))];
-      const sc = rest.score + (named ? 1 : 0) - (confuse.length ? 0.5 : 0);
-      if (sc > top.score) top = { score: sc, steps: [{ label: e.label, where: e.where, named, confuse }, ...rest.steps] };
+      const sc = rest.score + (named ? 1 : 0);
+      if (sc > top.score) top = { score: sc, steps: [{ label: e.label, where: e.where, named, confuse: [], from: k }, ...rest.steps] };
     }
     best.set(k, top);
     return top;
   };
   const w = walk(g.start);
+  // 헷갈림(③): 고른 길을 앞에서부터 따라가며, 같은 화면의 다른 누를 것 가운데 일의 낱말을 가진 것(목표에 가까워지지 않는 것).
+  //   앞 단계에서 이미 쓴 낱말(예: 1단계 '모의고사' 뒤 2단계 옆의 '모의고사 설정')과 위로 돌아가는 것(앞 화면·메뉴 첫 화면)은 뺀다.
+  const used = new Set<string>();
+  for (const st of w.steps) {
+    const k = st.from!, d = dist.get(k)!, depth = g.nodes.get(k)!.depth;
+    const fresh = t.keys.filter((x) => !used.has(x));
+    st.confuse = [...new Set((g.edges.get(k) ?? []).filter((o) => o.label !== st.label && o.to !== k && (dist.get(o.to) ?? 99) >= d &&
+      (g.nodes.get(o.to)?.depth ?? 99) >= depth && hit(o.label, fresh)).map((o) => o.label))];
+    for (const x of t.keys) if (st.label.includes(x)) used.add(x);
+    delete st.from;
+  }
   const goalKey = [...g.nodes.keys()].filter(isGoal).sort((a, b) => g.nodes.get(a)!.depth - g.nodes.get(b)!.depth)[0];
   return { found: true, clicks: d0, steps: w.steps, goal: goalKey, viaTab: w.steps.some((s) => s.where === "탭") };
 }
@@ -175,6 +194,9 @@ async function doCheck(page: Page, t: Task): Promise<string> {
 
 test("찾기 시험", async ({ page, request }) => {
   test.setTimeout(6 * 3600_000);
+  // 시험 DB 포트: tools/find-audit.sh 가 '이 자리의 DB' 임을 확인한 뒤에만 준다(스크립트 없이 돌려 남의 DB 를 지우지 않게)
+  expect(process.env.FIND_AUDIT_DB_OK, "FIND_AUDIT_DB_OK 가 없습니다 — npm run audit:find 로 돌리세요(자리·DB 확인을 거쳐야 함)").toBeTruthy();
+  expect(process.env.PGPORT, "PGPORT 가 확인된 DB 포트와 다릅니다").toBe(process.env.FIND_AUDIT_DB_OK);
   mkdirSync(OUT, { recursive: true });
   resetDb();
   const { owner, me } = await seedBase(request);

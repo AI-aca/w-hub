@@ -5,11 +5,17 @@
 #   실행 뼈대는 누름 점검(tools/click-audit.sh)과 같다: 포트 확인 → DB 비우기 → 시험 서버 켜기 → 시험 하나만 → 표 → 서버 끄기.
 #   결과: test-results/find-audit/ (results.json · report.md). 끝 코드 = 흠 개수(250 에서 멈춤, 기준선 없음).
 #   바꿀 수 있는 것: FIND_AUDIT_WIDTHS(1440,390) · FIND_AUDIT_DEPTH(4, 이 수까지 눌러 닿는 화면을 모음) · FIND_AUDIT_ONLY(일 id 몇 개) · FIND_AUDIT_OUT.
-#   같은 PC 의 다른 시험과 겹치지 않게 WHUB_TEST_SLOT=1·2·3 을 쓴다(tests/local/slot.sh).
+#   FIND_AUDIT_HEAD(표에 적을 기준 커밋).
+# 자리(WHUB_TEST_SLOT, 1~7)를 꼭 준다. 없거나 0 이면 멈춘다(자리 0 = DB 5433 은 다른 일꾼·전체 시험이 쓰는 기본 자리).
+#   DB 는 그 자리의 자료 폴더에서 켠 것(WHUB_TEST_SLOT=n npm run setup:win)만 쓴다. 그 포트에 다른 DB 가 떠 있거나, 그 DB 에 다른 접속이 있으면 붙지 않고 멈춘다.
+#   그 DB 는 통째로 지우고 새로 만든다(db_reset). 끝난 뒤 시험 DB 안의 가상 자료는 지우지 않는다(다음 db_reset 이나 setup:win 이 지운다).
+# 이 도구는 읽기만 하는 화면 이동(메뉴·왼쪽 목록·탭·첫 줄)만 누르고 저장 단추는 누르지 않는다. 사진은 찍지 않는다.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
+case "${WHUB_TEST_SLOT:-}" in 1|2|3|4|5|6|7) ;; *) echo "WHUB_TEST_SLOT(1~7)을 주세요(지금: '${WHUB_TEST_SLOT:-}'). 자리 0(DB 5433)은 쓰지 않습니다. 예: WHUB_TEST_SLOT=1 npm run audit:find" >&2; exit 254 ;; esac
 WIN=""; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) WIN=1; export PGHOST="${PGHOST:-localhost}" ;; esac
+[ -n "$WIN" ] || { echo "지금은 Windows(Git Bash) 시험 DB(setup:win)만 받습니다 — 그 DB 가 이 자리 것인지 확인할 수 있어야 해서." >&2; exit 254; }
 if [ -n "$WIN" ]; then DENO=("$ROOT/node_modules/deno/deno.exe"); else DENO=(npx deno); fi
 # shellcheck source=../tests/local/slot.sh
 source "$ROOT/tests/local/slot.sh"
@@ -17,8 +23,12 @@ export FIND_AUDIT=1
 export FIND_AUDIT_OUT="${FIND_AUDIT_OUT:-$ROOT/test-results/find-audit}"
 export FIND_AUDIT_HEAD="${FIND_AUDIT_HEAD:-$(git rev-parse --short HEAD 2>/dev/null || echo nogit)}"
 echo "== 포트 묶음 $WHUB_TEST_SLOT: DB $PGPORT · 시험 서버 $E2E_API_PORT/$E2E_SIGN_PORT/$E2E_JWKS_PORT · 화면 $E2E_WEB_PORT"
-slot_busy "$E2E_API_PORT" "$E2E_SIGN_PORT" "$E2E_JWKS_PORT" "$E2E_WEB_PORT"
-node tests/local/sql.mjs -c "select 1" || { echo "시험 DB($PGPORT)에 붙지 못했습니다. 먼저 시험 DB 를 띄우세요(WHUB_TEST_SLOT=$WHUB_TEST_SLOT npm run setup:win)." >&2; exit 1; }
+slot_busy "$E2E_API_PORT" "$E2E_SIGN_PORT" "$E2E_JWKS_PORT" "$E2E_WEB_PORT" || exit 254
+slot_db_own || { echo "DB $PGPORT 가 이 자리(WHUB_TEST_SLOT=$WHUB_TEST_SLOT)의 자료 폴더에서 켠 DB 가 아닙니다(꺼져 있거나 남의 것). 붙지 않고 멈춥니다. 먼저: WHUB_TEST_SLOT=$WHUB_TEST_SLOT npm run setup:win" >&2; exit 254; }
+OTHERS="$(node -e 'import("postgres").then(async ({ default: pg }) => { const s = pg({ host: "localhost", port: Number(process.env.PGPORT), user: "postgres", database: "postgres", max: 1, onnotice() {} }); const r = await s.unsafe("select count(*)::int as n from pg_stat_activity where backend_type = \x27client backend\x27 and pid <> pg_backend_pid()"); console.log(r[0].n); await s.end(); })' 2>/dev/null)" || OTHERS=x
+[ "$OTHERS" = 0 ] || { echo "DB $PGPORT 에 다른 접속이 있습니다($OTHERS). 누가 쓰는 중일 수 있어 멈춥니다." >&2; exit 254; }
+# spec 은 이 값이 있어야 돈다(스크립트 없이 spec 만 돌려 남의 DB 를 지우지 않게)
+export FIND_AUDIT_DB_OK="$PGPORT"
 SERVE_PID=""
 cleanup() {
   [ -z "$SERVE_PID" ] && return
@@ -30,7 +40,9 @@ bash tests/local/db_reset.sh
 mkdir -p "$FIND_AUDIT_OUT"
 (cd tests/local && exec "${DENO[@]}" run -A serve.ts) > "$FIND_AUDIT_OUT/serve.log" 2>&1 &
 SERVE_PID=$!
-for _ in $(seq 1 30); do curl -sf -X POST "localhost:$E2E_API_PORT/api" -d '{"action":"config"}' >/dev/null && break; sleep 1; done
+up=""
+for _ in $(seq 1 30); do curl -sf -X POST "localhost:$E2E_API_PORT/api" -d '{"action":"config"}' >/dev/null && { up=1; break; }; sleep 1; done
+[ -n "$up" ] || { echo "시험 서버가 30초 안에 뜨지 않았습니다. 기록: $FIND_AUDIT_OUT/serve.log" >&2; tail -20 "$FIND_AUDIT_OUT/serve.log" >&2 || true; exit 254; }
 rc=0
 npx playwright test -c tests/e2e/playwright.config.ts find_audit.spec.ts --reporter=list --output "$FIND_AUDIT_OUT/pw" > "$FIND_AUDIT_OUT/playwright.log" 2>&1 || rc=$?
 grep -E "✓|✘|ok [0-9]|x [0-9]|passed|failed|Error" "$FIND_AUDIT_OUT/playwright.log" | tail -20 || true
