@@ -133,7 +133,7 @@ function body(app: App, d: Resp, cid: number, kq: number): TemplateResult {
   const open = (sid: string) => { V.open = sid; V.pushed = true; location.hash = reportHref(app, cid, kq, sid); };
   const toggle = (sid: string, on: boolean) => { if (on) V.pick.add(sid); else V.pick.delete(sid); app.redraw(); };
   const allOn = d.reports.length > 0 && d.reports.every((r) => V.pick.has(r.student_id));
-  return html`<p class="note no-print" style="margin:0 0 10px">${k}차 리포트 = ${EV} ${3 * k}회까지의 성적 기준 · 기간 ${mdText(w.label)} · 이름을 누르면 리포트가 열립니다(인쇄·PDF는 창에서).</p>
+  return html`<p class="note no-print" style="margin:0 0 10px">${k}차 리포트 = ${EV} ${3 * k}회까지의 성적 기준 · 기간 <span class="nw">${mdText(w.label)}</span> · 이름을 누르면 리포트가 열립니다(인쇄·PDF는 창에서).</p>
   <div class="card"><div class="tbox"><table class="t rp-list" aria-label="학생 리포트 목록">
     <thead><tr><th class="c" style="width:36px"><input type="checkbox" aria-label="모두 고르기" .checked=${allOn} ?disabled=${!d.reports.length}
         @change=${(e: Event) => { const on = (e.target as HTMLInputElement).checked; for (const r of d.reports) toggle(r.student_id, on); }}></th>
