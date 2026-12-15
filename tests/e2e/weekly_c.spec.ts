@@ -182,6 +182,11 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await expect(dlg.locator(".rp-page").nth(0)).toContainText("1지망 합격 안전선");
   await page.setViewportSize({ width: 1360, height: 1500 }); // 쪽 하나가 한 화면에 다 들어오게
   for (const [i, nm] of ["35_리포트_1쪽", "36_리포트_2쪽", "37_리포트_3쪽"].entries()) await dlg.locator(".rp-page").nth(i).screenshot({ path: shots ? `${shots}/${nm}.png` : undefined });
+  // 쪽마다 본문 끝이 꼬리(만든 날·쪽) 위에서 끝남 — 2쪽 과목별 그래프가 꼬리를 덮던 것
+  for (const i of [0, 1, 2]) {
+    const over = await dlg.locator(".rp-page").nth(i).evaluate((p) => { const b = p.querySelector(".paper-b")!, f = p.querySelector(".paper-f")!; return [...b.children].pop()!.getBoundingClientRect().bottom - f.getBoundingClientRect().top; });
+    expect(over, `${i + 1}쪽 본문이 꼬리를 덮음`).toBeLessThanOrEqual(0);
+  }
   // 리포트 인쇄 단추를 거치지 않은 보통 인쇄(다른 화면 인쇄와 같음)에는 출력물 인쇄 규칙이 걸리지 않는다(검수 L-1)
   await page.emulateMedia({ media: "print" });
   await expect(page.locator(".top")).toBeVisible();

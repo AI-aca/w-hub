@@ -591,6 +591,7 @@ td.pc{color:var(--mute)}
 /* 학생 리포트(A4 3쪽) */
 .rp-sheet{display:flex;flex-direction:column;gap:var(--sp-4);align-items:center}
 .rp-page .paper-b{gap:var(--sp-2)} /* 학생 리포트 종이(크기·여백·머리·꼬리 = 출력물 공용 틀 paper.css) */
+.rp-page .rp-card.fill{flex:1 1 0;min-height:0;display:flex;flex-direction:column} .rp-page .rp-card.fill>svg{flex:1 1 0;min-height:0} /* 쪽 끝 그래프는 남은 높이에 맞춰 줄어든다(성적표 줄·커트라인 줄이 늘어도 꼬리를 덮지 않게) */
 .rp-id{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap}
 .rp-id .namebox{font-size:var(--fs-xxl);font-weight:700;color:var(--ink)}
 .rp-page .pill{display:inline-flex;align-items:center;font-size:var(--fs-s);font-weight:600;border-radius:var(--r-pill);padding:var(--sp-hair) var(--sp-2);background:var(--neutral-soft);color:var(--ink2)}
