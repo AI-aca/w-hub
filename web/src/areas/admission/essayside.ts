@@ -4,6 +4,7 @@
 //   첨삭 색은 왼쪽 쓰는 칸 안에 바로 칠해지고(항목 116, annot_field.ts — 원본 annot.js 와 같게), [첨삭] 탭에는 색칠 미리 보기와 목록(누르면 쓰는 칸의 그 문장으로)·수정·삭제.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
+import { sendKeys } from "../../shared/core/resend";
 import { ask, dt, errMsg, openDialog, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { type AiKind, type Annot, changed, E, fbOf, fbText, type Item, load, save, startAi, SPLIT, toSave } from "./essaystate";
@@ -17,6 +18,8 @@ import { annotGoTo } from "./annot_field";
 export { md };
 
 const TABS = [["fb", "피드백"], ["help", "AI 도움받기"], ["checklist", "체크리스트"], ["annot", "첨삭"]] as const;
+/** 다시 보내기 열쇠(항목 128, shared/core/resend) */
+const KEYS = sendKeys();
 const COLOR_KO = { red: "빨강", green: "초록", blue: "파랑" } as const;
 
 export function sidePane(app: App, it: Item, canEdit: boolean, admin: boolean): TemplateResult {
@@ -104,7 +107,9 @@ async function edit(app: App, it: Item, a: Annot | null): Promise<void> {
     <textarea ${grow()} id="ps-annot-memo" class="ps-ta" maxlength="2000" .value=${memo} @input=${(e: Event) => { memo = (e.target as HTMLTextAreaElement).value; }}></textarea></div>
     <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" @click=${async () => {
       try {
-        await api("admAnnotSave", a ? { track_id: E.tid, id: a.id, color, memo } : { track_id: E.tid, school: it.school, label: it.label, quote, occurrence: sel!.occurrence, color, memo });
+        const nb = { track_id: E.tid, school: it.school, label: it.label, quote, occurrence: sel!.occurrence, color, memo };
+        await api("admAnnotSave", a ? { track_id: E.tid, id: a.id, color, memo } : { ...nb, client_key: KEYS.of(nb) }); // 새 첨삭은 다시 보내기 열쇠(항목 128)
+        if (!a) KEYS.done(nb);
         close(); toast(a ? "첨삭을 고쳤습니다." : "첨삭을 달았습니다.", "ok"); E.sel = null; await load(app, E.tid);
       } catch (e) { toast(errMsg(e), "bad"); }
     }}>저장</button></div>`);

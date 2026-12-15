@@ -14,6 +14,8 @@
 .mrp .hd{display:flex;align-items:center;gap:18px;padding-bottom:12px;border-bottom:3px solid var(--wr);position:relative}
 .mrp .hd::after{content:"";position:absolute;left:0;right:0;bottom:-7px;height:1px;background:var(--wg)}
 .mrp .hd img{flex:none;height:var(--p-logo-h-big);width:auto;max-width:var(--p-logo-max-w);object-fit:contain}
+.mrp .hd .wmark{width:54px;height:54px;border-radius:12px;background:linear-gradient(135deg,var(--wr),var(--wr2));color:var(--rp-paper);display:grid;place-items:center;font-weight:800;font-size:28px;flex:none}
+.mrp .hd.sm .wmark{width:40px;height:40px;font-size:21px;border-radius:9px}
 .mrp .hd .tt{flex:1;text-align:right}
 .mrp .t1{font-size:12px;font-weight:700;color:var(--wr);letter-spacing:1.44px}
 .mrp .t2{font-size:22px;font-weight:800;color:var(--ink);margin-top:2px;letter-spacing:-0.66px}

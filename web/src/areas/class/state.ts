@@ -69,12 +69,14 @@ export async function loadRoster(app: App, courseId: number): Promise<void> {
 }
 
 /** 서버 호출 + 학기 자료 다시 받기(줄 저장·삭제·일괄 생성처럼 학기 전체를 돌려주는 동작). 실패하면 알림만.
- *  wrap = 저장 표시를 잇는 감싸기(log.ts saveOnce) — 없으면 그냥 부른다 */
-export async function termCall(app: App, action: string, body: Record<string, unknown>, okMsg = "",
+ *  wrap = 저장 표시를 잇는 감싸기(log.ts saveOnce) — 없으면 그냥 부른다. okMsg = 성공 알림(글, 또는 응답을 받아 글을 만드는 함수 — 빈 글이면 알리지 않음) */
+export async function termCall(app: App, action: string, body: Record<string, unknown>, okMsg: string | ((r: TermData & Record<string, unknown>) => string) = "",
   wrap: <T>(fn: () => Promise<T>) => Promise<T> = (fn) => fn()): Promise<boolean> {
   try {
-    setTerm(await wrap(() => api<TermData>(action, { term_id: S.termId, ...body })));
-    if (okMsg) toast(okMsg, "ok");
+    const r = await wrap(() => api<TermData & Record<string, unknown>>(action, { term_id: S.termId, ...body }));
+    setTerm(r);
+    const msg = typeof okMsg === "function" ? okMsg(r) : okMsg;
+    if (msg) toast(msg, "ok");
     app.redraw();
     return true;
   } catch (e) {

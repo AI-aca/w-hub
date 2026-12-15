@@ -4,6 +4,7 @@
 //   배점을 줄여 넣은 점수가 넘침(400 over_max, 그 칸만) · 학년도·차수 겹침(409 conflict) · 점수가 있는 문항 삭제(409 has_scores → 확인 창 뒤 confirm).
 import { api, ApiError } from "../../shared/core/api";
 import { ITEM_NO } from "../../shared/core/mock_calc";
+import { sendKeys } from "../../shared/core/resend";
 import { cellQueue, type Held } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
 import { saveState } from "../../shared/ui/save_state";
@@ -149,8 +150,14 @@ async function whole<T>(app: App, fn: () => Promise<T>, done: string): Promise<T
   catch (e) { toast(errMsg(e), "bad"); return null; }
   finally { UI.pend--; await loadSheet(app, M.id, true); }
 }
-let seq = 0;
-const ck = () => `s${Date.now().toString(36)}${(++seq).toString(36)}`;
+/** 줄 더하기는 다시 보내기 열쇠를 붙인다(항목 128, shared/core/resend): 같은 내용을 다시 보내면(응답을 못 받아 다시 누름) 같은 열쇠라 서버가 두 번 넣지 않는다.
+ *  전에는 누를 때마다 새 열쇠라 다시 누른 줄을 막지 못했다(L9). 성공하면 열쇠를 버린다 */
+const KEYS = sendKeys();
+async function addKeyed(app: App, action: "mockItemAdd" | "mockCutoffAdd", body: Record<string, unknown>): Promise<unknown> {
+  const r = await whole(app, () => api(action, { ...body, client_key: KEYS.of(body) }), "");
+  if (r != null) KEYS.done(body);
+  return r;
+}
 
 /** 문항 n줄 더하기: 끝 문항 다음 번호부터, 영역은 그 과목 첫 영역, 배점은 끝 문항과 같게 */
 export async function addItems(app: App, sb: Subj, n: number): Promise<void> {
@@ -159,7 +166,7 @@ export async function addItems(app: App, sb: Subj, n: number): Promise<void> {
   const its = s.items[sb], last = its.at(-1), base = Number(last?.no.split("-")[0]) || its.length;
   if (its.length + n > 200) { toast("한 과목 문항은 200개까지입니다.", "bad"); return; }
   const items = Array.from({ length: n }, (_, i) => ({ no: String(base + i + 1), area: s.exam.areas[sb][0] ?? "", max: last?.max ?? 0 }));
-  await whole(app, () => api("mockItemAdd", { id: M.id, subject: sb, items, client_key: ck() }), "");
+  await addKeyed(app, "mockItemAdd", { id: M.id, subject: sb, items });
 }
 /** 문항 삭제: 점수가 있으면 서버가 거절(has_scores) → 확인 창 → confirm 으로 다시 */
 export async function delItem(app: App, it: Item, sb: Subj): Promise<void> {
@@ -192,7 +199,7 @@ export async function delCutoff(app: App, c: Cutoff): Promise<void> {
 /** 커트라인 줄 더하기(이름은 꼭 — 화면의 새 줄에 이름을 넣으면 그때 만든다) */
 export async function addCutoff(app: App, row: { name: string; math: string; sci: string }): Promise<boolean> {
   const num = (v: string) => (v.trim() === "" ? null : Number(v));
-  const r = await whole(app, () => api("mockCutoffAdd", { id: M.id, rows: [{ name: row.name.trim(), math: num(row.math), sci: num(row.sci) }], client_key: ck() }), "");
+  const r = await addKeyed(app, "mockCutoffAdd", { id: M.id, rows: [{ name: row.name.trim(), math: num(row.math), sci: num(row.sci) }] });
   return r != null;
 }
 
@@ -228,13 +235,13 @@ export async function pasteSetup(app: App, table: "item" | "cutoff", sb: Subj, r
   if (table === "item") {
     const items = extra.map((x) => ({ no: x.no ?? "", area: x.area ?? "", max: x.max ? Number(x.max) : 0 }));
     if (items.some((x) => !ITEM_NO.test(x.no))) { toast("표 밖으로 넘친 줄의 문항번호가 1 또는 1-1 꼴이 아니라 그 줄은 넣지 않았습니다.", "bad"); return; }
-    if (await whole(app, () => api("mockItemAdd", { id: M.id, subject: sb, items, client_key: ck() }), "")) toast(`문항 ${items.length}줄을 더했습니다.`, "ok");
+    if (await addKeyed(app, "mockItemAdd", { id: M.id, subject: sb, items })) toast(`문항 ${items.length}줄을 더했습니다.`, "ok");
   } else {
     const add = extra.filter((x) => x.name);
     if (add.length !== extra.length) toast("이름이 빈 커트라인 줄은 넣지 않았습니다.", "bad");
     if (!add.length) return;
     const num = (v?: string) => (!v ? null : Number(v));
-    if (await whole(app, () => api("mockCutoffAdd", { id: M.id, rows: add.map((x) => ({ name: x.name, math: num(x.math), sci: num(x.sci) })), client_key: ck() }), "")) toast(`커트라인 ${add.length}줄을 더했습니다.`, "ok");
+    if (await addKeyed(app, "mockCutoffAdd", { id: M.id, rows: add.map((x) => ({ name: x.name, math: num(x.math), sci: num(x.sci) })) })) toast(`커트라인 ${add.length}줄을 더했습니다.`, "ok");
   }
 }
 /** 5초 확인 말고 지금 다시 받기(충돌 뒤 등) */

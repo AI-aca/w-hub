@@ -30,6 +30,8 @@ interface Changed extends Partial<Sheet> { full: boolean; at: string; ver?: numb
 
 export const M = {
   ws: "", list: null as ExamRow[] | null, err: "", year: 0,
+  /** 작업공간 이름(서버가 주는 값) — 성적표 머리 그림 설명·꼬리 글(기관 이름을 코드에 적지 않음) */
+  org: "",
   id: 0, sheet: null as Sheet | null, sheetErr: "", loadingId: 0,
   viewers: [] as string[], fresh: "",
   /** 조건 줄(주소 ?c=센터 이름 · g=학년(none = 학년 미입력) · p=1 과거 자료 보기 · s=학생). 화면을 옮겨도 이어진다 */

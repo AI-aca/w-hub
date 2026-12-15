@@ -11,6 +11,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
+import { sendKeys } from "../../shared/core/resend";
 
 import { ask, dt, dtcell, errMsg, toast, ymdhm } from "../../shared/ui/ui";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
@@ -29,6 +30,8 @@ type Grades = Record<string, string>;
 interface Input { englishGrades?: Grades; koreanGrades?: Grades; socialGrades?: Grades; attendance?: Record<string, number>; schoolViolence?: string }
 interface Resp { list: Hist[]; admin?: boolean; basis: null | { id: number; created_at: string; total: number; tb_string: string; alert: boolean; missing_terms?: boolean; cards: Card[]; input?: Input; report: string } }
 
+/** 다시 보내기 열쇠(항목 128, shared/core/resend) */
+const KEYS = sendKeys();
 const SUBJ = [["englishGrades", "영어"], ["koreanGrades", "국어"], ["socialGrades", "사회"]] as const;
 const ATT = [["unexcusedAbsences", "미인정 결석"], ["unexcusedLates", "미인정 지각"], ["unexcusedEarlyLeaves", "미인정 조퇴"], ["unexcusedResults", "미인정 결과"]] as const;
 const B = {
@@ -159,7 +162,9 @@ async function save(app: App, id: string): Promise<void> {
       B.st = ""; return;
     }
     const basis = { ...Object.fromEntries(SUBJ.map(([k]) => [k, f.g[k]])), attendance: Object.fromEntries(ATT.map(([k]) => [k, f.att[k] === "" ? 0 : Number(f.att[k])])), schoolViolence: f.sv };
-    const r = await api<{ text: string }>("admForeignSave", { student_id: id, basis, report: f.report });
+    const b = { student_id: id, basis, report: f.report };
+    const r = await api<{ text: string }>("admForeignSave", { ...b, client_key: KEYS.of(b) }); // 다시 보내기 열쇠(항목 128): 응답을 못 받아 다시 저장해도 이력이 한 줄 더 생기지 않는다
+    KEYS.done(b);
     B.st = "saved"; B.msg = `채점을 저장했습니다: ${r.text}`; toast(`채점을 저장했습니다: ${r.text}`, "ok");
     if (L.data) void loadList(app);
     B.dirty = false; B.fresh = false; // 칸의 값 = 방금 저장한 값

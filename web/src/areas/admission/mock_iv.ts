@@ -5,6 +5,7 @@
 //   숨긴 학생(끝낸 등록·보관)은 '이름 (숨김)'으로 보이고 새로 고를 목록에는 넣지 않는다(E-18). 칸 시각 계산은 서버와 한 파일(fowords slotTimes·dayLabel).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
+import { sendKeys } from "../../shared/core/resend";
 import { admHref } from "../../shared/core/route";
 import { ask, errMsg, nw, openDialog, toast } from "../../shared/ui/ui";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
@@ -22,6 +23,8 @@ interface Resp { school_year: number; days: Day[]; slots: Slot[]; students: Stu[
 
 // loadingYear = 불러오는 중인 학년도("" = 없음) · seq = 요청 번호(학년도를 바꾸면 앞 요청을 기다리지 않고, 늦게 온 앞 응답은 버림 — 검수 Es150 과 같은 꼴)
 const M = { ws: "", year: "", data: null as Resp | null, err: "", loadingYear: "", seq: 0, st: "" as SaveSt, msg: "", busy: false };
+/** 다시 보내기 열쇠(항목 128, shared/core/resend) */
+const KEYS = sendKeys();
 const thisYear = () => String(new Date().getFullYear() + 1);
 const yearOf = () => M.year || String(L.data?.years[0]?.school_year ?? thisYear());
 
@@ -136,8 +139,10 @@ function dayDialog(app: App, x: Day | null): void {
     <div class="df"><button class="btn" @click=${close}>닫기</button><button class="btn pri" ?disabled=${f.busy} @click=${async () => {
       f.busy = true; f.err = ""; redraw();
       try {
-        await api("admMockDaySave", { ...(x ? { id: x.id, ver: x.ver } : {}), school_year: Number(yearOf()), day_date: f.date, category: f.cat, start_time: f.start, end_time: f.end,
-          slot_minutes: Number(f.min), breaks: times().filter((t) => f.breaks.has(t)), interviewers: f.who.split(",").map((s) => s.trim()).filter(Boolean) });
+        const b = { ...(x ? { id: x.id, ver: x.ver } : {}), school_year: Number(yearOf()), day_date: f.date, category: f.cat, start_time: f.start, end_time: f.end,
+          slot_minutes: Number(f.min), breaks: times().filter((t) => f.breaks.has(t)), interviewers: f.who.split(",").map((s) => s.trim()).filter(Boolean) };
+        await api("admMockDaySave", x ? b : { ...b, client_key: KEYS.of(b) }); // 새 날짜는 다시 보내기 열쇠(항목 128)
+        KEYS.done(b);
         M.st = "saved"; M.msg = "날짜를 저장했습니다."; toast("저장했습니다.", "ok"); close(); await load(app);
       } catch (e) { f.err = errMsg(e); if (e instanceof ApiError && e.status === 409) void load(app); }
       f.busy = false; redraw();

@@ -9,6 +9,7 @@ import { defineAction } from "../../lib/registry.ts";
 import type { Tx } from "../../lib/db.ts";
 import type { AreaAccess } from "../../lib/perm.ts";
 import { log } from "../../lib/audit.ts";
+import { resendOf } from "../../lib/resend.ts";
 import { fail, str } from "../../lib/util.ts";
 import { AREA, centerIds, isForeign, onlyStudent, trackOfWs } from "../../lib/admission_scope.ts";
 import { aiReady } from "../../lib/admission_ai.ts";
@@ -168,8 +169,11 @@ export default [
       await mustSchool(tx, c, k.school);
       if (!quote.trim() || quote.length > 2000) fail("첨삭할 문장을 다시 골라 주세요(2,000자까지).");
       if (!Number.isSafeInteger(occ) || occ < 0) fail("첨삭할 문장을 다시 골라 주세요.");
+      const rs = await resendOf(tx, ws, "admAnnotSave", b.client_key, me.email); // 다시 보내기(항목 128): 같은 열쇠면 형광펜을 또 달지 않는다
+      if (rs.had) return { ok: true, id: Number(rs.had), again: true };
       const [r] = await tx`insert into admission.annotations (track_id, school_name, question_label, quote, occurrence, color, memo, created_by_role, created_by)
         values (${c.track_id}, ${k.school}, ${k.label}, ${quote}, ${occ}, ${color}, ${memo}, '선생님', ${me.email}) returning id::int as id`;
+      await rs.keep(r.id as number);
       await log(tx, me.email, "자소서 첨삭 달기", { track_id: c.track_id, question: k.label, id: r.id }, ws, AREA);
       return { ok: true, id: r.id };
     },
