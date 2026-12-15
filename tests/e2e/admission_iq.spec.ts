@@ -141,7 +141,10 @@ test("예상질문 탭(열람): 질문 목록 · 면접 질문·출제 의도·�
   await expect(list.locator(".iq-item").first()).toContainText("답 있음");
   const d = page.getByLabel("고른 질문");
   for (const t of ["가상 면접 질문 1 입니다?", "가상 출제 의도 1", "가상 꼬리 질문 1-2", ANS]) await expect(d).toContainText(t);
-  await expect(d.locator("textarea, input"), "열람은 학생 답을 글로만(고르는 칸 없음)").toHaveCount(0);
+  // 항목 116: 열람도 답을 읽기 전용 칸 하나로 본다(칸 안에 첨삭 색) — 고쳐 쓰는 칸·고르기 줄은 없음
+  await expect(d.locator("input"), "열람은 고르는 칸 없음").toHaveCount(0);
+  await expect(d.locator("textarea"), "열람은 답을 읽기 전용 칸 하나로").toHaveCount(1);
+  await expect(d.locator("textarea")).toHaveJSProperty("readOnly", true);
   await list.locator(".iq-item").nth(1).click();
   await expect(d).toContainText("학생이 아직 답을 쓰지 않았습니다");
   for (const b of [/만들기/, /전체 초기화/]) await expect(page.getByRole("button", { name: b })).toHaveCount(0);
@@ -251,7 +254,9 @@ test("6-14 답 첨삭(관리): 문장 골라 색·메모 달기 · 목록·칩·
   await expect(page.locator("#toasts")).toContainText("첨삭을 달았습니다");
   await expect(page.locator(".head .savest")).toHaveText("저장됨");
   await expect(list.locator(".iq-item").first()).toContainText("첨삭 1");
-  await expect(d.locator("mark.ps-mk.green")).toHaveText("1지어낸 답");
+  // 항목 116: 색은 답 칸 안(칸 뒤 색 층)에 — 답은 한 칸에만(색칠 미리 보기 칸을 따로 두지 않음)
+  await expect(d.locator(".an-bd mark.an-mk.green")).toHaveText("지어낸 답");
+  await expect(d.locator(".ps-prev"), "답이 두 번 보이지 않음").toHaveCount(0);
   await expect(notes.locator(".ps-alist li")).toHaveCount(1);
   await expect(notes).toContainText("가상 첨삭 메모: 구체적인 예를 더 쓰세요.");
   await pickIn(page, 3, 3);
@@ -274,7 +279,7 @@ test("6-14 답 첨삭(관리): 문장 골라 색·메모 달기 · 목록·칩·
   await w.getByLabel(/메모/).fill("가상 고친 메모");
   await w.getByRole("button", { name: "저장" }).click();
   await expect(page.locator("#toasts")).toContainText("첨삭을 고쳤습니다");
-  await expect(d.locator("mark.ps-mk.blue")).toHaveText("2지어낸 답");
+  await expect(d.locator(".an-bd mark.an-mk.blue")).toHaveText("지어낸 답");
   // 409: 창을 연 사이 다른 선생님이 먼저 고침 → 창에 까닭 · [저장 안 됨] · 쓴 메모 그대로 → [새로 불러오기]
   await notes.locator(".ps-alist li").nth(1).getByRole("button", { name: "수정" }).click();
   w = dlg(page, "첨삭 고치기");
@@ -317,14 +322,15 @@ test("6-14 답 첨삭(관리): 문장 골라 색·메모 달기 · 목록·칩·
   await p2.setViewportSize({ width: 1440, height: 900 });
   await open(p2, "iq-vw@test.kr", iqUrl());
   await expect(p2.getByLabel("질문 목록").locator(".iq-item").first()).toContainText("첨삭 1");
-  await expect(p2.getByLabel("고른 질문").locator("mark.ps-mk.blue")).toHaveText("1지어낸 답");
+  await expect(p2.getByLabel("고른 질문").locator(".an-bd mark.an-mk.blue")).toHaveText("지어낸 답");
+  await expect(p2.getByLabel("고른 질문").locator(".ps-prev"), "답이 두 번 보이지 않음").toHaveCount(0);
   await expect(p2.getByLabel("첨삭 메모")).toContainText("가상 다른 선생님 메모");
   for (const b of ["수정", "삭제", "색·메모 달기"]) await expect(p2.getByRole("button", { name: b, exact: true })).toHaveCount(0);
-  await expect(p2.locator(".iq-read")).toHaveCount(0);
-  // PR #115 검수 낮음 1: 열람은 고르는 칸이 없으니 목록의 문장도 누르는 단추가 아님 — 눌러도 '원문 수정됨' 알림이 뜨지 않음
+  // 항목 116: 열람도 답은 읽기 전용 칸 한 칸(색은 칸 안) — 목록 문장을 누르면 그 문장을 칸에서 골라 보임(PR #115 검수 낮음 1 의 '원문 수정됨' 잘못 알림은 그대로 없음)
+  await expect(p2.locator(".iq-read")).toHaveAttribute("readonly", "");
   const vn = p2.getByLabel("첨삭 메모");
-  await expect(vn.locator(".iq-qbtn")).toHaveCount(0);
-  await vn.locator(".ps-alist li .ps-q").first().click();
+  await vn.locator(".ps-alist li .iq-qbtn").first().click();
+  expect(await p2.locator(".iq-read").evaluate((t: HTMLTextAreaElement) => [t.selectionStart, t.selectionEnd])).toEqual([9, 14]);
   await expect(p2.locator("#toasts"), "원문이 그대로인데 '원문 수정됨'으로 잘못 알리지 않음").not.toContainText("원문 수정됨");
   await clean(p2, "6-14 첨삭(열람)");
   await p2.close();

@@ -197,6 +197,8 @@ Deno.test({ name: "⑦ 끈 학생: 자소서·예상질문 저장·잠금·첨�
     ["admEssayAi", { school: "가상과고", label: "가상 문항", kind: "checklist" }], ["admEssayAiReset", { school: "가상과고", label: "가상 문항", kind: "checklist" }],
     ["admIqAi", { kind: "record" }], ["admIqReset", { kind: "record" }],
     ["admIqAnnotSave", { kind: "record", title: "가상 질문", quote: "가상", comment: "가상" }], ["admIqAnnotDelete", { id: 1 }],
+    // #150 확인 검수 낮음 1: 합불 저장도 같은 거절(ver 는 맞게 보내 다른 까닭으로 거절되지 않게)
+    ["admPassSave", { key: "result_1st", value: "합", ver: Number((await sql`select ver from admission.profiles where track_id = ${t}`)[0].ver) }],
   ];
   for (const [a, b] of writes) eq(await W(T.ad, a, { track_id: t, ...b }), { status: 409, json: { ok: false, error: MSG, code: "work_off" } }, `${a}: 끈 학생은 첫 줄에서 거절`);
   for (const a of ["admEssayGet", "admIqGet"]) eq((await W(T.ad, a, { track_id: t, kind: "record", school: "가상과고", label: "가상 문항" })).status, 200, `${a}: 읽기는 됨`);
@@ -204,6 +206,10 @@ Deno.test({ name: "⑦ 끈 학생: 자소서·예상질문 저장·잠금·첨�
   const v = Number((await sql`select ver from admission.profiles where track_id = ${t}`)[0].ver);
   ok200(await W(T.ed, "admProfileSave", { track_id: t, ver: v, work_manage: true }));
   ok((await W(T.ad, "admEssayLock", { track_id: t })).json.code !== "work_off", "켬: 막지 않음");
+  eq((await sql`select result_1st from admission.profiles where track_id = ${t}`)[0].result_1st, "", "끈 동안 보낸 합불은 저장되지 않았음");
+  const pv = Number((await sql`select ver from admission.profiles where track_id = ${t}`)[0].ver);
+  ok200(await W(T.ad, "admPassSave", { track_id: t, key: "result_1st", value: "합", ver: pv }));
+  await sql`update admission.profiles set result_1st = '', result_2nd = '', result_final = '' where track_id = ${t}`;
   const v2 = Number((await sql`select ver from admission.profiles where track_id = ${t}`)[0].ver);
   ok200(await W(T.ed, "admProfileSave", { track_id: t, ver: v2, work_manage: false }));
   await sql`update admission.profiles set essay_teacher_lock = false where track_id = ${t}`;

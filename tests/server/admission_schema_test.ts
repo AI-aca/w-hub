@@ -11,11 +11,12 @@ const MIG = new URL("../../supabase/migrations/0015_admission.sql", import.meta.
 const MIG16 = new URL("../../supabase/migrations/0016_admission_hide.sql", import.meta.url);
 const MIG17 = new URL("../../supabase/migrations/0017_admission_gifted.sql", import.meta.url);
 const MIG18 = new URL("../../supabase/migrations/0018_migrate_row_state.sql", import.meta.url);
+const MIG26 = new URL("../../supabase/migrations/0026_admission_gifted_essay_status.sql", import.meta.url);
 
 /** 기대하는 표와 칸(이 목록과 DB 가 한 칸이라도 다르면 실패) */
 const TABLES: Record<string, string[]> = {
   "admission.profiles": ["track_id", "is_reference", "math_teacher", "science_teacher", "teacher_name", "result_1st", "result_2nd", "result_final", "gifted_school", "gifted_1st", "gifted_2nd", "gifted_final", "essay_status",
-    "student_memo", "essay_teacher_lock", "essay_lock_note", "essay_locked_at", "ver", "created_at", "created_by", "updated_at", "updated_by", "class_group", "work_manage"],
+    "student_memo", "essay_teacher_lock", "essay_lock_note", "essay_locked_at", "ver", "created_at", "created_by", "updated_at", "updated_by", "class_group", "work_manage", "gifted_essay_status"], // gifted_essay_status = 0026(영재학교 자소서 상태)
   "admission.targets": ["id", "track_id", "school_name", "sort", "created_at", "created_by"],
   "admission.record_files": ["id", "student_id", "stage", "storage_bucket", "storage_path", "file_name", "file_size", "sha256", "parsed_text", "parsed_at", "via_bulk",
     "status", "legacy_key", "uploaded_by", "uploaded_at"],
@@ -206,14 +207,16 @@ Deno.test({ name: "등록 줄 단위: 한 학생이 두 학년도에 등록돼�
   await rejects(sql`insert into admission.interviews (track_id, kind) values (${TR}, 'ps')`, /duplicate|unique/);
   await sql`insert into admission.interview_answers (track_id, kind, question_title, answer) values (${TR}, 'ps', '가상 질문', '가'), (${TR2}, 'ps', '가상 질문', '나')`;
   await rejects(sql`insert into admission.interview_answers (track_id, kind, question_title) values (${TR}, 'ps', '가상 질문')`, /duplicate|unique/);
-  // 0025(항목 116 (나)): 생기부 기반은 기준마다 한 묶음(영재학교용 'gifted' 와 과학고용 '' 이 같이 있음) · 같은 기준 둘은 막힘 · 자소서 기반·모르는 기준은 막힘
+  // 0025(항목 116 (나)): 생기부 기반은 기준마다 한 묶음(영재학교용 'gifted' 와 과학고용 '' 이 같이 있음) · 같은 기준 둘은 막힘 · 모르는 기준은 막힘
+  //   0026(PR #151): 두 학교 학생의 자소서 기반도 영재학교용 'gifted' 묶음을 따로 가짐(전에는 막힘)
   await sql`insert into admission.interviews (track_id, kind, basis) values (${TR}, 'record', 'gifted')`;
   await rejects(sql`insert into admission.interviews (track_id, kind, basis) values (${TR}, 'record', 'gifted')`, /duplicate|unique/);
-  await rejects(sql`insert into admission.interviews (track_id, kind, basis) values (${TR2}, 'ps', 'gifted')`, /check/);
+  await sql`insert into admission.interviews (track_id, kind, basis) values (${TR2}, 'ps', 'gifted')`;
+  await rejects(sql`insert into admission.interviews (track_id, kind, basis) values (${TR2}, 'ps', 'gifted')`, /duplicate|unique/);
   await rejects(sql`insert into admission.interviews (track_id, kind, basis) values (${TR2}, 'record', 'sci')`, /check/);
   await sql`insert into admission.interview_answers (track_id, kind, basis, question_title, answer) values (${TR}, 'record', 'gifted', '가상 질문', '가'), (${TR}, 'record', '', '가상 질문', '나')`;
   await rejects(sql`insert into admission.interview_answers (track_id, kind, basis, question_title) values (${TR}, 'record', 'gifted', '가상 질문')`, /duplicate|unique/);
-  await rejects(sql`insert into admission.interview_annotations (workspace_id, track_id, kind, basis, question_title, quote, color) values ('weiz', ${TR}, 'ps', 'gifted', '가상 질문', '가', 'red')`, /check/);
+  await rejects(sql`insert into admission.interview_annotations (workspace_id, track_id, kind, basis, question_title, quote, color) values ('weiz', ${TR}, 'ps', 'sci', '가상 질문', '가', 'red')`, /check/);
   await sql`insert into admission.ai_results (track_id, kind, question_label, body) values (${TR}, 'help', '1', '가상 도움'), (${TR2}, 'help', '1', '가상 도움')`;
   await sql`insert into admission.annotations (track_id, question_label, quote, color) values (${TR2}, '1', '가상', 'red')`;
   // 자소서 상태 계산 재료(그 해 것만): 등록 줄로 고르면 다른 학년도 글이 섞이지 않는다
@@ -264,6 +267,66 @@ Deno.test({ name: "0017 영재학교 지원 칸 4개: 칸 추가 한 문장뿐 �
   const g1 = (await sql`select gifted_school, gifted_final from admission.profiles where track_id = ${TR}`)[0];
   eq([g1.gifted_school, g1.gifted_final], ["가상영재학교", "합"], "다시 실행해도 그대로");
   await sql`update admission.profiles set gifted_final = '', gifted_school = '' where track_id = ${TR}`;
+}});
+
+Deno.test({ name: "0026 영재학교 자소서 상태 칸: 더하기만 · 처음 값 = 글을 쓴 학교에 지금 상태 · 과학고 칸은 그대로 · 다시 실행해도 그대로(채우기는 한 번만)", ...opts, fn: async () => {
+  const src = await Deno.readTextFile(MIG26), body = src.split(/\r?\n/).filter((l) => !l.trimStart().startsWith("--")).join(" ");
+  ok(!/\b(delete|insert|rename|truncate)\b/i.test(body) && !/\bdrop\s+(table|column|schema|index)\b/i.test(body), "지우기·이름 바꾸기 없음");
+  eq([...body.matchAll(/\bdrop\s+(\w+)/gi)].map((m) => m[1]), ["constraint"], "지우는 것은 넓혀 다시 넣는 예상질문 기준 검사 하나뿐");
+  eq([...body.matchAll(/\bupdate\s+([\w.]+)/gi)].map((m) => m[1]), ["admission.profiles"], "채우는 곳은 입시 칸 하나");
+  ok(/set gifted_essay_status = p\.essay_status\s/.test(body), "영재학교 칸만 채움(과학고 칸은 바꾸지 않음)");
+  const ROLLBACK = new Error("시험 되돌림");
+  // 칸이 없던 때를 시험 안에서만 만든다(트랜잭션을 되돌리므로 시험 DB 도 그대로)
+  await sql.begin(async (tx) => {
+    const mk = async (name: string, target: string | null, gifted: string, st: string, essays: [string, string][]) => {
+      const [s] = await tx`insert into people.students (workspace_id, name, school_name) values ('weiz', ${name}, '가상중') returning id`;
+      const [t] = await tx`insert into people.student_tracks (student_id, track, school_year) values (${s.id}, 'sci', 2029) returning id`;
+      await tx`insert into admission.profiles (track_id, gifted_school, essay_status) values (${t.id}, ${gifted}, ${st})`;
+      if (target) await tx`insert into admission.targets (track_id, school_name) values (${t.id}, ${target})`;
+      for (const [sch, c] of essays) await tx`insert into admission.essays (track_id, school_name, question_label, content, writer) values (${t.id}, ${sch}, '1', ${c}, '학생')`;
+      return t.id as number;
+    };
+    const sciOnly = await mk("가상26갑", "가상26과고", "가상26영재", "최종제출", [["가상26과고", "가상 과학고 글"]]);
+    const giftOnly = await mk("가상26을", null, "가상26영재", "작성중", [["가상26영재", "가상 영재 글"]]);
+    const both = await mk("가상26병", "가상26과고", " 가상26영재 ", "최종제출", [["가상26과고", "가상 과학고 글"], ["가상26영재", "가상 영재 글"]]);
+    const blankGift = await mk("가상26정", "가상26과고", "가상26영재", "작성중", [["가상26영재", " [상세분할]\n "]]);
+    const sameName = await mk("가상26무", "가상26같은", "가상26같은", "최종제출", [["가상26같은", "가상 글"]]);
+    const before = await mk("가상26기", null, "가상26영재", "작성전", []);
+    await tx`alter table admission.profiles drop column gifted_essay_status`;
+    await tx.unsafe(src);
+    const st = async (id: number) => ({ ...(await tx`select essay_status as sci, gifted_essay_status as gift from admission.profiles where track_id = ${id}`)[0] });
+    eq(await st(sciOnly), { sci: "최종제출", gift: "작성전" }, "영재학교 글이 없으면 작성전(과학고 칸은 그대로)");
+    eq(await st(giftOnly), { sci: "작성중", gift: "작성중" }, "영재학교만 지원: 지금 상태를 영재학교 칸에");
+    eq(await st(both), { sci: "최종제출", gift: "최종제출" }, "둘 다 쓴 학생은 둘 다 그대로(지금까지 함께 잠겼음)");
+    eq(await st(blankGift), { sci: "작성중", gift: "작성전" }, "빈 글(표지·띄어쓰기만)은 쓴 것으로 치지 않음");
+    eq(await st(sameName), { sci: "최종제출", gift: "작성전" }, "두 칸 이름이 같으면 한 학교(과학고 칸만)");
+    eq(await st(before), { sci: "작성전", gift: "작성전" });
+    await rejects(tx.savepoint((sp) => sp`update admission.profiles set gifted_essay_status = '제출' where track_id = ${giftOnly}`), /check/);
+    // 다시 실행: 칸이 이미 있으면 아무것도 하지 않음(쓰다가 바뀐 값을 처음 값으로 되돌리지 않음)
+    await tx`update admission.profiles set gifted_essay_status = '작성전' where track_id = ${giftOnly}`;
+    await tx.unsafe(src);
+    eq((await st(giftOnly)).gift, "작성전", "다시 실행해도 그대로");
+    // 예상질문 기준 검사 넓히기: 0025 모양(영재학교용은 생기부 기반만)으로 되돌린 뒤 실행 → 자소서 기반 영재학교용도 받음 · 모르는 기준은 그대로 거절 · 두 번 실행해도 같음
+    const TABS = ["interviews", "interview_answers", "interview_annotations"];
+    // 0025 모양 검사를 다시 걸 수 있게 이 트랜잭션 안에서만 자소서 기반 영재학교용 줄을 비운다(되돌림)
+    for (const t of TABS) await tx.unsafe(`delete from admission.${t} where kind = 'ps' and basis = 'gifted'`);
+    for (const t of TABS) {
+      await tx.unsafe(`alter table admission.${t} drop constraint ${t}_basis_check`);
+      await tx.unsafe(`alter table admission.${t} add constraint ${t}_basis_check check (basis in ('', 'gifted') and (basis = '' or kind = 'record'))`);
+    }
+    await rejects(tx.savepoint((sp) => sp`insert into admission.interviews (track_id, kind, basis, questions_json) values (${both}, 'ps', 'gifted', '[]'::jsonb)`), /check/, "0025 모양: 자소서 기반 영재학교용 거절");
+    await tx.unsafe(src);
+    const defs = async () => (await tx`select conname, pg_get_constraintdef(oid) as d from pg_constraint where conname = any(${TABS.map((t) => `${t}_basis_check`)}::text[]) order by 1`).map((r) => `${r.conname}:${r.d}`);
+    const d1 = await defs();
+    eq(d1.length, 3);
+    ok(d1.every((x) => !x.includes("kind")), d1.join(" | "));
+    await tx`insert into admission.interviews (track_id, kind, basis, questions_json) values (${both}, 'ps', 'gifted', '[]'::jsonb)`;
+    await rejects(tx.savepoint((sp) => sp`insert into admission.interviews (track_id, kind, basis, questions_json) values (${sciOnly}, 'ps', 'sci', '[]'::jsonb)`), /check/, "모르는 기준은 거절");
+    await tx.unsafe(src);
+    eq(await defs(), d1, "두 번 실행해도 같음");
+    throw ROLLBACK;
+  }).catch((e) => { if (e !== ROLLBACK) throw e; });
+  eq((await sql`select count(*)::int as n from people.students where name like '가상26%'`)[0].n, 0, "시험 줄은 되돌림");
 }});
 
 Deno.test({ name: "기존 것을 바꾸지 않음: 0015 는 admission·ai 밖을 고치지 않고, 입시 영역을 켜지 않음", ...opts, fn: async () => {
