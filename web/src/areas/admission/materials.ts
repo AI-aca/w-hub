@@ -4,7 +4,7 @@
 //   올리기는 6-3·6-6 과 같은 방식(서버가 준 주소로 비공개 저장소에 바로 → 서버가 크기 확인 후 등록).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
-import { api, putFile } from "../../shared/core/api";
+import { api, ApiError, putFile } from "../../shared/core/api";
 import { filePick } from "../../shared/ui/file_pick";
 import { ask, errMsg, nw, openDialog, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -134,7 +134,7 @@ function uploadCard(app: App): TemplateResult {
           ${schoolOpts(u.school)}</select></td>
         <td>${u.state === "done" ? html`<span class="chip ok">완료</span>` : u.state === "up" ? html`<span class="chip info">업로드 중</span>`
           : u.state === "fail" ? html`<span class="chip bad" title=${u.msg}>실패</span> <span class="note">${u.msg}</span>` : html`<span class="chip">대기</span>`}</td>
-        <td>${u.state === "fail" && u.path ? html`<button class="btn sm" aria-label=${`${i + 1}번째 파일 다시 보내기`} ?disabled=${M.busy} @click=${() => { u.state = ""; u.msg = ""; void upload(app); }}>다시 보내기</button> ` : nothing}${u.state === "" || u.state === "fail" ? html`<button class="btn sm" aria-label=${`${i + 1}번째 파일 빼기`} ?disabled=${M.busy} @click=${() => { M.ups.splice(i, 1); app.redraw(); }}>빼기</button>` : nothing}</td></tr>`)}
+        <td>${u.state === "fail" ? html`<button class="btn sm" aria-label=${`${i + 1}번째 파일 다시 보내기`} ?disabled=${M.busy} @click=${() => { u.state = ""; u.msg = ""; void upload(app); }}>다시 보내기</button> ` : nothing}${u.state === "" || u.state === "fail" ? html`<button class="btn sm" aria-label=${`${i + 1}번째 파일 빼기`} ?disabled=${M.busy} @click=${() => { M.ups.splice(i, 1); app.redraw(); }}>빼기</button>` : nothing}</td></tr>`)}
     </tbody></table></div>
     <div style="margin-top:8px;display:flex;gap:8px"><button class="btn pri" ?disabled=${M.busy || !ready.length} @click=${() => upload(app)}>${ready.length}개 업로드</button>
       ${M.ups.some((u) => u.state === "done" || u.state === "fail") && !M.busy ? html`<button class="btn" @click=${() => { M.ups = M.ups.filter((u) => u.state === ""); app.redraw(); }}>끝난 줄 빼기</button>` : nothing}</div>` : nothing}
@@ -152,7 +152,11 @@ async function upload(app: App): Promise<void> {
       }
       await api("admMatAdd", { kind: M.kind, path: u.path, file_name: u.name, school: u.school }); // 같은 위치면 서버가 새 줄 없이 앞 등록을 알려 줌
       u.state = "done";
-    } catch (e) { u.state = "fail"; u.msg = errMsg(e); }
+    } catch (e) {
+      u.state = "fail"; u.msg = errMsg(e);
+      // 서버가 4xx 로 확실히 거절했으면 올린 위치를 잊고 [다시 보내기]는 파일부터 새로 올린다(#168 확인 검수 N7). 연결 끊김·5xx 는 같은 위치로 다시 등록
+      if (e instanceof ApiError && e.status >= 400 && e.status < 500) u.path = "";
+    }
     app.redraw();
   }
   M.busy = false;

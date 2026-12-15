@@ -104,7 +104,12 @@ async function run(app: App, sid: string, diagnose: boolean): Promise<void> {
     toast(r.again ? "이미 올라간 파일입니다(앞서 보낸 것이 들어가 있었습니다). 이어서 진행합니다." : diagnose ? "올렸습니다. 진단을 시작했습니다." : "올렸습니다. 글자로 바꾸기를 시작했습니다.", "ok");
     if (r.job_id) watchJob(app, r.job_id);
     await loadStudent(app, sid);
-  } catch (e) { u.err = errMsg(e); u.busy = ""; }
+  } catch (e) {
+    u.err = errMsg(e); u.busy = "";
+    // 서버가 4xx 로 확실히 거절했으면 올린 위치를 잊는다 — 다음 [업로드]는 새 위치로 다시 올린다(같은 실패를 되풀이하지 않게, #168 확인 검수 N7).
+    // 연결 끊김·시간 초과(0)·서버 오류(5xx)는 등록됐을 수도 있으니 지금처럼 같은 위치로 다시 등록한다(서버가 같은 위치면 앞 등록을 알려 줌)
+    if (e instanceof ApiError && e.status >= 400 && e.status < 500) sent = null;
+  }
   uploading = false;
   app.redraw();
 }

@@ -86,7 +86,7 @@ export default [
       if (rs.had) {
         const [o] = await tx`select id::int as id, ver from admission.interview_annotations where id = ${Number(rs.had)} and track_id = ${c.track_id}`;
         if (o) return { ok: true, id: o.id, ver: o.ver, again: true };
-        fail("앞서 단 첨삭이 그사이 지워졌습니다. 새로 불러온 뒤 다시 하세요.", 404, "not_found");
+        // 그사이 지워졌으면 404 로 막지 않고 새로 단다 — keep 이 열쇠를 새 번호로 덮는다(#168 확인 검수 N5)
       }
       const [r] = await tx`insert into admission.interview_annotations (workspace_id, track_id, kind, basis, question_title, quote, occurrence, color, memo, created_by, updated_by)
         values (${c.workspace_id}, ${c.track_id}, ${kind}, ${basis}, ${title}, ${quote}, ${occ}, ${color}, ${memo}, ${me.email}, ${me.email}) returning id::int as id, ver`;

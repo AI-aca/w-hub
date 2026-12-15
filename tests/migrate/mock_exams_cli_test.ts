@@ -18,7 +18,7 @@ const REF = "abcdefghijklmnopqrst"; // 시험용 W-HUB(가짜 CLI 에서만 허�
 const SRC = "srcsrcsrcsrcsrcsrcsr"; // 시험용 옛 DB
 const PASS = "pw-" + crypto.randomUUID();
 const ROOT = new globalThis.URL("../../", import.meta.url);
-const LOG = await Deno.makeTempFile({ prefix: "fake-cli-" });
+const LOG = await Deno.makeTempFile({ prefix: "whub-fake-cli-" });
 const env = {
   WHUB_SUPABASE_CLI: new globalThis.URL("fake_supabase_cli.mjs", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"),
   FAKE_SRC_URL: URL, FAKE_PG_HOST: u.hostname, FAKE_PG_PORT: u.port || "5432", FAKE_PG_USER: "cli_login_postgres", FAKE_PG_PASSWORD: PASS, FAKE_CLI_LOG: LOG, WHUB_TEST_TARGET_REF: REF,
