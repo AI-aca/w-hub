@@ -3,7 +3,7 @@
 // 건너가기: 입시 › 그 학생 화면(#/<ws>/admission/<학생>), 자소서·예상질문은 그 등록의 화면으로.
 // 진단 단계·판정 글자는 입시 화면과 같은 말(영역끼리 코드를 나눠 쓰지 않아 여기 짧게 둔다 — 입시 state.ts STAGE_KO·GATE_KO).
 import { html, nothing, type TemplateResult } from "lit-html";
-import { href } from "../../shared/core/route";
+import { admHref } from "../../shared/core/route";
 import { dt, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import type { AdmResp, AdmTrack } from "./state";
@@ -41,7 +41,7 @@ function trackCard(app: App, sid: string, t: FoTrack): TemplateResult {
       ${fo ? nothing : html`<span class="chip info">${rec ? "생기부 분석만" : "입시 관리"}</span>`}
       ${t.is_reference ? html`<span class="chip">참고용</span>` : nothing}
       ${t.job ? html`<span class="chip info">진단 중</span>` : nothing}
-      <div class="sp"></div><a class="btn sm" href=${href(app.ws, "admission", sid)}>입시 화면에서 보기</a></div>
+      <div class="sp"></div><a class="btn sm" href=${admHref(app.ws, sid)}>입시 화면에서 보기</a></div>
     <div class="cb">
       <ul class="tl">
         ${fo ? html`<li><div class="d">지원학교</div><div class="t">${t.target_school && t.target_school !== UNSET ? t.target_school : html`<span class="chip bad">미지정</span>`}
@@ -58,11 +58,11 @@ function trackCard(app: App, sid: string, t: FoTrack): TemplateResult {
         ${rec ? html`<li><div class="d">자소서·면접</div><div class="t"><span class="note">생기부 분석만 하는 학생입니다(자소서·면접·합불·학생 링크 없음). 입시 화면 학생 머리에서 입시 관리를 켜면 씁니다.</span></div></li>` : html`
         <li><div class="d">자소서</div><div class="t">${e
           ? html`${e.status}${e.locked ? html` <span class="chip warn">잠금</span>` : nothing}${e.progress ? html` · ${e.progress.percent}% (${e.progress.written}/${e.progress.limit}자)` : nothing}${e.teacher_edits ? html` · 선생님 고침 ${e.teacher_edits}번` : nothing}
-              <a class="btn sm" style="margin-left:8px" href=${href(app.ws, "admission", sid, "essay", tid)}>자소서 보기</a>`
+              <a class="btn sm" style="margin-left:8px" href=${admHref(app.ws, sid, "essay", tid)}>자소서 보기</a>`
           : html`<span class="note">아직 없음</span>`}</div></li>
         <li><div class="d">면접</div><div class="t">${iq?.sets
           ? html`${(["ps", "record_gifted", "record"] as const).filter((k) => iq.sets?.[k]).map((k, i) => html`${i ? " · " : ""}${k === "record" && !fo && iq.sets?.record_gifted ? "생기부(과학고용)" : IQ_KO[k]} ${iq.sets![k]!.count}개${iq.answered?.[k] ? ` (답 ${iq.answered[k]}개)` : ""}`)}
-              <a class="btn sm" style="margin-left:8px" href=${href(app.ws, "admission", sid, "interview", tid)}>면접 보기</a>`
+              <a class="btn sm" style="margin-left:8px" href=${admHref(app.ws, sid, "interview", tid)}>면접 보기</a>`
           : html`<span class="note">${iq?.running?.length ? "만드는 중" : "아직 없음"}</span>`}</div></li>`}
       </ul>
     </div></div>`;

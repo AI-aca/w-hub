@@ -6,13 +6,14 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
-import { go, href } from "../../shared/core/route";
+import { admGo, admHref } from "../../shared/core/route";
 import { head } from "../../shell/layout";
 import { ask, errMsg, toast } from "../../shared/ui/ui";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { D, L, label, loadList, openStudent, type Reg, type WorkCounts } from "./state";
+import { admCrumb } from "./crumb";
 
 /** 화면 이름(입시·학생 메뉴 모두 같은 말) */
 export const WORK_KO = { manage: "입시 관리", record: "생기부 분석만" } as const;
@@ -37,9 +38,9 @@ export function workOffPage(app: App, sid: string, tid: number): TemplateResult 
   openStudent(app, sid);
   const reg = D.id === sid ? D.data?.regs.find((r) => r.id === tid) : undefined;
   if (!reg || isManage(reg)) return null;
-  return html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: D.data ? label(D.data.student) : "입시 학생", chips: workChip(reg) })}
+  return html`${head({ crumb: admCrumb(app), title: D.data ? label(D.data.student) : "입시 학생", chips: workChip(reg) })}
     <div class="content"><div class="card"><div class="empty" role="status">${WORK_OFF_MSG}
-      <div style="margin-top:12px"><a class="btn pri" href=${href(app.ws, "admission", sid)}>학생 화면으로</a></div></div></div></div>`;
+      <div style="margin-top:12px"><a class="btn pri" href=${admHref(app.ws, sid)}>학생 화면으로</a></div></div></div></div>`;
 }
 
 // want = 저장 중인 등록 줄과 바라는 값(저장하는 동안 칸이 옛 값으로 되돌아가 보이지 않게)
@@ -75,7 +76,7 @@ async function save(app: App, sid: string, reg: Reg, on: boolean, here: string):
     W.st = "saved";
     toast(on ? `${WORK_KO.manage}를 켰습니다. 자소서·면접 탭과 학생 링크를 다시 씁니다.` : `'${WORK_KO.record}'으로 바꿨습니다. 자료는 그대로 있습니다.`, "ok");
     // 자소서·면접 탭에서 껐으면 그 탭이 없어지므로 생기부 진단 탭으로
-    if (!on && (here === "essay" || here === "interview")) go(app.ws, "admission", sid);
+    if (!on && (here === "essay" || here === "interview")) admGo(app.ws, sid);
     if (L.data) void loadList(app);
   } catch (e) {
     W.st = "failed"; W.err = errMsg(e); W.retry = () => void save(app, sid, reg, on, here);

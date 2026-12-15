@@ -23,7 +23,9 @@ import { dailyView } from "./areas/daily/view";
 
 const root = document.getElementById("app")!;
 // 위쪽 띠 메뉴 키 → 화면(shared/core/menu.ts 와 같은 키). 옛 메뉴 키(scores·analysis·calendar·bank)는 legacyRoute 가 새 자리로 옮긴다.
-const VIEWS: Record<string, (app: App) => View> = { home: homeView, students: studentsView, mock: mockView, naesin: naesinMenu, class: classView, admission: admissionView, admin: adminView, daily: dailyView };
+// 입시 네 메뉴(생기부·자소서·면접·지원·합격)는 한 화면 코드(admissionView)가 메뉴 키로 갈라 그린다(shared/core/admroute.ts)
+const VIEWS: Record<string, (app: App) => View> = { home: homeView, students: studentsView, mock: mockView, naesin: naesinMenu, class: classView,
+  record: admissionView, essay: admissionView, interview: admissionView, apply: admissionView, admin: adminView, daily: dailyView };
 const WS_KEY = "whub_ws";
 
 let clientId = "";

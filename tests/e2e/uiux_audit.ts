@@ -220,7 +220,9 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
         if (text(h1) !== text(on)) add("머리_제목", h1, "h1 ≠ 켜진 화면", `${text(h1)} / ${text(on)}`);
         const menu = text(document.querySelector(".top .menu a.on") ?? document.body).trim();
         const crumb = text(document.querySelector(".head .crumb") ?? document.body);
-        if (!document.querySelector(".head .crumb") || !(crumb === menu || crumb.startsWith(`${menu} › `)) || crumb.includes(text(on))) add("머리_경로", h1, "경로 ≠ 위 메뉴(› 묶음)", crumb);
+        // 일하는 줄이 하나뿐이고 그 이름이 위 메뉴 이름과 같은 메뉴(입시 › 자소서 › 줄 '자소서')만 경로 = 켜진 줄 이름을 허용
+        const one = crumb === menu && text(on) === menu && document.querySelectorAll(".side .snav .s2 a.item.nav").length === 1;
+        if (!document.querySelector(".head .crumb") || !(crumb === menu || crumb.startsWith(`${menu} › `)) || (crumb.includes(text(on)) && !one)) add("머리_경로", h1, "경로 ≠ 위 메뉴(› 묶음)", crumb);
       }
     }
     // 17. (3장 3번·4장 4번, 미리 훑기 ⑦) 주 단추(.btn.pri)는 한 화면에 하나까지 — 열린 창(dialog) 안은 따로 본다. 예외 없이 0건(STRICT).
