@@ -1,0 +1,158 @@
+// 사용 안내 그림의 단계(web/src/shell/guide/content.ts 의 clip 이름마다 한 동작): 가상 자료 화면을 실제로 누른다.
+//   guide.spec.ts 가 늘(CI) 끝까지 눌러 보고 — 단계의 단추가 화면에서 없어지면 실패 — GUIDE_CLIPS=1 이면 단계마다 영상으로 찍는다(npm run guide:clips).
+//   자료는 모두 가상: 학생 이름·시험 이름·센터·작업공간 이름(시험 DB 에서만 가명으로 바꿈). 실서버에는 아무것도 보내지 않는다.
+import { execFileSync } from "node:child_process";
+import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { API, SIGN, WEB } from "./urls";
+
+// deno-lint-ignore no-explicit-any
+type J = any;
+export const WS = "weiz";
+export const OWNER = { email: "owner@test.kr", name: "가상 선생" };
+export const C1 = "달빛(지역)", C2 = "물빛(지역)";
+/** 응시자 4명 + 아직 안 넣은 2명(창·학생 넣기 단계에서 넣음) */
+export const NAMES = ["한별", "새솔", "온유", "다온", "시우", "하람"];
+export const S: { e1: number; e2: number } = { e1: 0, e2: 0 };
+
+const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
+async function call(rq: APIRequestContext, tk: string, action: string, body: J = {}): Promise<J> {
+  const j = await (await rq.post(API, { headers: { origin: WEB }, data: { action, token: tk, ws: WS, ...body } })).json();
+  if (j.ok === false) throw new Error(`${action}: ${j.error}`);
+  return j;
+}
+
+/** 가상 자료: 작업공간·센터 이름을 가명으로(그림에 실제 기관 이름이 찍히지 않게), 모의고사 시험 2개(1·2차), 학생 6명 중 4명 응시·점수 */
+export async function seed(rq: APIRequestContext): Promise<void> {
+  sql(`update core.workspaces set name = case id when 'weiz' then '작업공간 A' else '작업공간 B' end`);
+  sql(`update org.centers set name = '센터 ' || sort where name not in ('${C1}', '${C2}')`);
+  sql(`update core.workspace_areas set ready = true where workspace_id = '${WS}' and area in ('students', 'scores_mock')`);
+  const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(OWNER.email)}&name=${encodeURIComponent(OWNER.name)}`)).text();
+  const tk = (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token as string;
+  const centers = (await call(rq, tk, "me")).centers as J[];
+  const cid = (n: string) => centers.find((c) => c.name === n).id;
+  const ids: string[] = [];
+  for (const [i, n] of NAMES.entries()) ids.push((await call(rq, tk, "studentSave", { name: n, center_id: cid(i % 2 ? C2 : C1) })).id);
+  for (const round of [1, 2]) {
+    const id = (await call(rq, tk, "mockCreate", { school_year: 2028, round, title: `가상 ${round}차 모의고사` })).id as number;
+    if (round === 1) S.e1 = id; else S.e2 = id;
+    let g = await call(rq, tk, "mockGet", { id });
+    const it = (a: [string, string, number][]) => a.map(([no, area, max]) => ({ id: null, no, area, max }));
+    await call(rq, tk, "mockConfigSave", { id, ver: g.exam.ver, revs: g.exam.revs, school_year: 2028, round, title: g.exam.title, date: `2028-0${round + 2}-14`, conv: g.exam.conv, memo: "",
+      areas: g.exam.areas, in_mock_total: true, class_session_id: null,
+      items: { math: it([["1", "대수", 10], ["2", "기하", 10], ["3", "조합", 10], ["4", "대수", 10]]), sci: it([["1", "물리", 10], ["2", "화학", 10], ["3", "물리", 10]]) },
+      cutoffs: [{ name: "가상 과학고", math: 30, sci: 20, grp: null }] });
+    g = await call(rq, tk, "mockTakerAdd", { id, student_ids: ids.slice(0, 4) });
+    for (const [k, t] of g.takers.entries()) await call(rq, tk, "mockTakerSave", { id, attempt_id: t.id, ver: t.ver, grade: k % 2 ? "중1" : "중2" });
+    const cells = g.takers.flatMap((t: J) => { const k = ids.indexOf(t.student_id); return [...g.items.math, ...g.items.sci].map((x: J, j: number) => ({ attempt_id: t.id, item_id: x.id, value: Math.min(10, Math.max(0, 9 - k - (j % 3) + round)), from: null })); });
+    await call(rq, tk, "mockPaste", { id, cells });
+  }
+}
+
+/** 보이는 마우스(영상에 찍히게): 화살표가 마우스를 따라다니고 누르면 동그라미가 퍼진다. 창(맨 위 층)이 열려도 그 위에 보이게 popover 로 다시 올린다 */
+export const CURSOR = `(() => {
+  const put = () => {
+    if (document.getElementById("gd-cursor")) return;
+    const c = document.createElement("div");
+    c.id = "gd-cursor"; c.setAttribute("popover", "manual"); c.setAttribute("aria-hidden", "true");
+    c.style.cssText = "position:fixed;inset:auto;left:0;top:0;margin:0;padding:0;border:0;background:transparent;overflow:visible;pointer-events:none;width:26px;height:26px;transform:translate(-100px,-100px)";
+    c.innerHTML = '<svg width="26" height="26" viewBox="0 0 26 26"><path d="M3 2l17 10-7.5 1.6L9 21z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg><i style="position:absolute;left:-13px;top:-13px;width:26px;height:26px;border-radius:50%;border:3px solid #f2b632;opacity:0"></i>';
+    document.body.appendChild(c);
+    const raise = () => { try { if (c.matches(":popover-open")) c.hidePopover(); c.showPopover(); } catch {} };
+    raise();
+    new MutationObserver(raise).observe(document.body, { childList: true });
+    addEventListener("mousemove", (e) => { c.style.transform = "translate(" + e.clientX + "px," + e.clientY + "px)"; }, true);
+    addEventListener("mousedown", () => { c.querySelector("i").animate([{ opacity: 1, transform: "scale(.4)" }, { opacity: 0, transform: "scale(1.6)" }], { duration: 450 }); }, true);
+  };
+  if (document.body) put(); else addEventListener("DOMContentLoaded", put);
+})();`;
+
+let pace = 1; // 찍을 때 1(사람 눈에 보이는 빠르기), 시험만 돌릴 때 0(기다리지 않음)
+export const setPace = (p: number) => { pace = p; };
+const rest = (page: Page, ms: number) => (pace ? page.waitForTimeout(ms) : Promise.resolve());
+const at: { x: number; y: number } = { x: 640, y: 400 };
+/** 마우스를 그 칸 가운데로 천천히 옮긴다(없으면 실패 — 단계의 단추가 화면에서 사라짐) */
+async function point(page: Page, el: Locator): Promise<void> {
+  await expect(el, "사용 안내 단계의 화면 요소").toBeVisible({ timeout: 10_000 });
+  await el.scrollIntoViewIfNeeded();
+  const b = (await el.boundingBox())!;
+  const x = b.x + Math.min(b.width / 2, 40), y = b.y + b.height / 2;
+  await page.mouse.move(x, y, { steps: pace ? 18 : 1 });
+  at.x = x; at.y = y;
+  await rest(page, 250);
+}
+async function click(page: Page, el: Locator): Promise<void> { await point(page, el); await el.click(); await rest(page, 700); }
+async function type(page: Page, el: Locator, text: string): Promise<void> { await click(page, el); await el.pressSequentially(text, { delay: pace ? 130 : 0 }); await rest(page, 500); }
+async function choose(page: Page, el: Locator, value: string): Promise<void> { await point(page, el); await el.selectOption(value); await rest(page, 900); }
+
+const top = (page: Page, name: string) => page.locator("header.top nav.menu").getByRole("link", { name, exact: true });
+const side = (page: Page, name: string) => page.locator("aside.side").getByRole("link", { name, exact: true });
+const dlg = (page: Page) => page.locator("dialog[open]").last();
+/** 학생 넣기 창: 기본 목록(영재학교·과학고·실전특강)에 없는 가상 학생은 이름으로 찾아 고른다 */
+async function findPick(p: Page, name: string): Promise<void> {
+  await type(p, dlg(p).getByLabel("이름 찾기", { exact: true }), name);
+  await click(p, dlg(p).getByRole("button", { name: "찾기", exact: true }));
+  await click(p, dlg(p).locator("label.item", { hasText: name }).locator("input"));
+}
+const mockUrl = (id: number, screen: string, q = "") => `/#/${WS}/mock/${id}/${screen}${q}`;
+
+export interface Task { id: string; prep: (page: Page) => Promise<void>; steps: Record<string, (page: Page) => Promise<void>> }
+/** 일마다 시작 화면(prep, 찍지 않음) + 단계(clip 이름 → 동작). 차례대로 돈다(앞 일이 넣은 응시자·바뀐 내역을 뒤 일이 씀) */
+export const TASKS: Task[] = [
+  { id: "g-menu", prep: (p) => go(p, `/#/${WS}/home`), steps: {
+    "g-menu-1": (p) => click(p, top(p, "모의고사")),
+    "g-menu-2": (p) => click(p, side(p, "종합성적")),
+    "g-menu-3": async (p) => { await click(p, p.getByRole("button", { name: "화면 목록 접기" })); await click(p, p.getByRole("button", { name: "화면 목록 펼치기" })); },
+  } },
+  { id: "g-cond", prep: (p) => go(p, mockUrl(S.e2, "total")), steps: {
+    "g-cond-1": (p) => choose(p, p.getByLabel("시험", { exact: true }), String(S.e1)),
+    "g-cond-2": (p) => choose(p, p.getByLabel("센터", { exact: true }), C1),
+    "g-cond-3": (p) => click(p, side(p, "순위별 정리")),
+  } },
+  { id: "g-student", prep: async (p) => { await go(p, mockUrl(S.e2, "input")); await p.getByLabel("센터", { exact: true }).selectOption(""); }, steps: {
+    "g-stu-1": (p) => click(p, top(p, "학생")),
+    "g-stu-2": (p) => type(p, p.getByLabel("학생 검색", { exact: true }), NAMES[1]),
+    "g-stu-3": (p) => click(p, p.locator(".main table tbody tr", { hasText: NAMES[1] }).first()),
+  } },
+  { id: "g-dialog", prep: (p) => go(p, mockUrl(S.e2, "input")), steps: {
+    "g-dlg-1": (p) => click(p, p.getByRole("button", { name: "+ 학생 넣기" })),
+    "g-dlg-2": async (p) => { await findPick(p, NAMES[4]); await click(p, dlg(p).getByRole("button", { name: "1명 넣기" })); },
+    "g-dlg-3": async (p) => {
+      await click(p, p.getByRole("button", { name: "+ 학생 넣기" }));
+      await findPick(p, NAMES[5]);
+      await point(p, dlg(p).getByRole("button", { name: "닫기", exact: true }).last()); await p.keyboard.press("Escape"); await rest(p, 900);
+      await click(p, dlg(p).getByRole("button", { name: "버리고 닫기" }));
+    },
+  } },
+  { id: "m-open", prep: (p) => go(p, `/#/${WS}/home`), steps: {
+    "m-open-1": (p) => click(p, top(p, "모의고사")),
+    "m-open-2": (p) => choose(p, p.getByLabel("시험", { exact: true }), String(S.e1)),
+    "m-open-3": async (p) => { await click(p, side(p, "시험 목록")); await click(p, p.locator(".main table tbody tr", { hasText: "가상 2차" }).getByRole("button", { name: "열기" })); },
+  } },
+  { id: "m-score", prep: (p) => go(p, mockUrl(S.e2, "input")), steps: {
+    "m-score-1": (p) => click(p, p.getByRole("button", { name: "+ 학생 넣기" })),
+    "m-score-2": async (p) => { await findPick(p, NAMES[5]); await click(p, dlg(p).getByRole("button", { name: "1명 넣기" })); },
+    "m-score-3": async (p) => {
+      for (const [n, v] of [["1", "8"], ["2", "7"], ["3", "10"]]) { await type(p, p.getByLabel(`${NAMES[5]} 수학 ${n}번`, { exact: true }), v); await p.keyboard.press("Tab"); await rest(p, 300); }
+      await expect(p.locator(".hsave")).toContainText("저장");
+    },
+    "m-score-4": async (p) => {
+      const cell = p.getByLabel(`${NAMES[5]} 수학 4번`, { exact: true });
+      await type(p, cell, "12");
+      await expect(cell.locator("xpath=..")).toHaveClass(/over/);
+      await rest(p, 700);
+      await cell.fill(""); await cell.pressSequentially("0", { delay: pace ? 130 : 0 }); await p.keyboard.press("Tab"); await rest(p, 900);
+    },
+  } },
+  { id: "m-undo", prep: (p) => go(p, mockUrl(S.e2, "input")), steps: {
+    "m-undo-1": (p) => click(p, p.getByRole("button", { name: "바뀐 내역" })),
+    "m-undo-2": async (p) => { const rows = dlg(p).locator("table tbody tr"); await expect(rows.first()).toBeVisible(); await point(p, rows.nth(0)); await point(p, rows.nth(1)); await rest(p, 600); },
+    "m-undo-3": async (p) => { await click(p, dlg(p).locator("table tbody tr").first().getByRole("button", { name: "되돌리기" })); await click(p, dlg(p).getByRole("button", { name: "되돌리기", exact: true })); },
+  } },
+];
+
+/** 시작 화면: 주소로 가서 그려질 때까지(불러오는 중이 없어질 때까지) */
+async function go(page: Page, url: string): Promise<void> {
+  await page.goto(url);
+  await expect(page.locator(".main .loading")).toHaveCount(0, { timeout: 15_000 });
+  await page.mouse.move(at.x, at.y);
+}

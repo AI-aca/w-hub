@@ -11,6 +11,7 @@
     "test:server": "bash tests/local/db_reset.sh && cd tests/server && deno test -A api_test.ts",
     "test:e2e": "playwright test -c tests/e2e/playwright.config.ts",
     "verify": "bash tools/verify.sh",
+    "guide:clips": "bash tools/guide-clips.sh",
     "status-board": "node tools/status-board.mjs",
     "quality:facts": "node tools/quality-facts.mjs",
     "live-sites": "node tools/live-sites-watch.mjs",

@@ -9,6 +9,7 @@ import { icon, navItem } from "../shared/ui/icons";
 import { myPerms } from "../areas/home/myperm";
 import type { App, View } from "./app";
 import { logo } from "../shared/core/brand";
+import { guideBtn, guideRow } from "./guide/guide";
 
 /** 위 띠 왼쪽 로고(작업공간의 top 자리, 남색 바탕 위). 없으면 글자 표시 W — 옆의 'W-HUB' 글자는 늘 둔다 */
 const topLogo = (ws: string) => { const l = logo(ws, "top"); return l ? html`<img class="brand-top" src=${l.url} alt="" width=${l.w} height=${l.h}>` : html`<i>W</i>`; };
@@ -82,6 +83,7 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
     <nav class="menu" aria-label="메뉴">${menus.map((m) => html`
       <a href=${href(app.ws, m.key)} class=${m.key === app.route.menu ? "on" : ""} aria-current=${m.key === app.route.menu ? "page" : "false"}>${m.name}</a>`)}</nav>
     <div class="sp"></div>
+    ${guideBtn()}
     <div class="me">
       <button @click=${() => { popOpen = !popOpen; app.redraw(); }} aria-label="내 계정"><i>${(u.name || u.email)[0]}</i>${u.name || u.email}</button>
       ${popOpen ? html`<div class="pop"><div class="em">${u.name ? html`<b class="nm">${u.name}</b><br>` : nothing}${u.email}${u.is_owner ? html`<br><span class="chip info owner">원장</span>` : nothing}</div>
@@ -115,8 +117,7 @@ export function screenNav(groups: { title?: string; items: NavLink[] }[], o: { t
   // 제목이 있는 묶음은 role=group + aria-labelledby 로 감싸 화면 읽기 프로그램도 묶음 경계를 읽는다(검수 L-4). 제목 id 는 화면 안에서 겹치지 않게 차례 번호
   return html`${o.top ? html`<div class="s1 mtop">${o.top}</div>` : nothing}<nav class="snav" aria-label=${o.label ?? "화면 목록"}><div class="s2 tight">${gs.map((g, n) => titled && g.title
     ? html`<div class="sgrp" role="group" aria-labelledby=${`snav-g${n}`}><div class="grp" id=${`snav-g${n}`}>${g.title}</div>${g.items.map((i) => navItem(i))}</div>`
-    : html`${g.items.map((i) => navItem(i))}`)}</div>${bottom.length
-    ? html`<div class="s3">${bottom.map((i) => navItem(i))}</div>` : nothing}</nav>`;
+    : html`${g.items.map((i) => navItem(i))}`)}</div><div class="s3">${bottom.map((i) => navItem(i))}${guideRow()}</div></nav>`;
 }
 
 /** 조건 줄 부품 하나(머리 3줄째): 칸들이 한 줄로 놓이고 좁으면 줄이 바뀐다. 휴대폰(600px 아래)에서는 고른 값 요약 한 줄 → 누르면 펼친다.
