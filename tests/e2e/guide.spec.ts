@@ -14,6 +14,8 @@ import { allClips, BY_MENU, clipTasks, GENERAL_BASE, GENERAL_BY_MENU } from "../
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
+// 시험 DB 되돌리기는 afterAll(검수 Cf164 지적 10): 앞 시험이 실패해 serial 이 뒤 시험을 건너뛰어도 늘 돈다(뒤에 도는 다른 시험 파일이 가명·켠 영역을 물려받지 않게)
+test.afterAll(resetDb);
 const CLIPS = `${import.meta.dirname}/../../web/src/shell/guide/clips`;
 const PRINTS = `${CLIPS}/prints.json`;
 const REC = process.env.GUIDE_CLIPS === "1";
@@ -55,7 +57,7 @@ test.describe(() => {
     if (REC) await page.addInitScript(CURSOR);
     setPace(REC ? 1 : 0);
     // 찍는 동안은 임시 폴더에 쓰고 다 찍은 뒤 한꺼번에 옮긴다 — clips 폴더(web/src)에 쓰면 개발 서버가 바뀐 파일로 보고 화면을 새로 불러 단계가 끊긴다
-    const tmp = REC ? mkdtempSync(`${tmpdir()}/guide-clips-`) : "";
+    const tmp = REC ? mkdtempSync(`${tmpdir()}/whub-guide-clips-`) : "";
     const saved = REC ? {} as Record<string, string[]> : JSON.parse(readFileSync(PRINTS, "utf8")) as Record<string, string[]>;
     const now: Record<string, string[]> = {};
     await page.goto("/");
@@ -129,6 +131,51 @@ test("창(1440): 위 띠 [사용 안내] → 이 메뉴(모의고사)가 먼저,
   await expect(guide(page)).toBeVisible();
   await guide(page).getByRole("button", { name: "닫기" }).click();
   await expect(guide(page)).toHaveCount(0);
+});
+
+// 검수 Cf164 H1(총괄 결정): 없앤 모의고사 옛 사용법 글 전체를 '이 메뉴 사용법 · 모의고사'의 하려는 일 아래에 그대로. 대조표 줄마다 글귀 하나 이상.
+const MOCK_OLD: [string, string[]][] = [
+  ["시험 고르기(조건 줄, 조건이 화면을 옮겨도 이어짐)", ["학년도·시험(차수)·센터·학년을 고르고", "고른 조건은 화면을 옮겨도 그대로 이어집니다"]],
+  ["새 시험 만들기 · 앞 차수 복사(관리)", ["[+ 새 시험 만들기]로 만들고", "앞 차수의 문항 구성·배점·환산 비율을 복사할 수 있습니다"]],
+  ["모의고사 설정 전체", ["그 칸만 바로 저장됩니다(저장 단추 없음)", "[내 값으로 바꾸기]·[그대로 두기]를 묻습니다", "학년도·차수가 다른 시험과 겹치면 저장되지 않습니다", "점수가 있는 문항을 삭제하면 그 점수도 함께 지워지므로"]],
+  ["성적 입력: 학생 넣기·칸 저장·0점과 빈칸", ["[+ 학생 넣기]로 학생 명부의 학생을 응시자로 넣고", "0점은 0, 시험을 안 본 문항은 빈칸"]],
+  ["성적 입력: 과목 고르기·여러 분 동시 입력·엑셀 붙여넣기", ["[수학만]·[과학만]·[전체]", "여러 분이 같이 넣어도 서로 지우지 않습니다", "만점을 넘거나 틀린 칸이 하나라도 있으면 아무것도 넣지 않고"]],
+  ["종합성적: 석차 전체 기준", ["석차·백분위는 늘 시험 전체(전 센터) 기준"]],
+  ["종합성적: 백분위·엑셀·이름 누르기", ["백분위는 석차 ÷ 응시자 수", "[결과 엑셀 내보내기]", "학생 이름을 누르면 학생 화면으로 갑니다"]],
+  ["성적표", ["기본값 = 자기 학년 평균 + 바로 윗학년 평균", "[일괄 PDF (ZIP)]·[일괄 ZIP 이미지]"]],
+  ["성적 추이", ["고른 학년도의 모든 시험을 함께 봅니다", "[다시 불러오기]"]],
+  ["시험 목록 열기", ["시험을 열거나"]],
+  ["입력 양식·가져오기", ["[입력 양식 내보내기]", "미리보기(새로 추가/덮어쓰기, 넣을 칸 수, 오류 목록)", "전부 넣거나 전부 안 넣습니다", "파일의 빈칸은 이미 있는 점수를 지우지 않습니다", "한 번에 5,000칸까지"]],
+  ["바뀐 내역 보기·거르기·더 보기·되돌리기", ["머리의 [바뀐 내역]을 누르면", "[더 보기]로 이전 내역", "이전 값으로 되돌릴 수 있습니다"]],
+  ["과거 자료용 센터·보존용 기록", ["성적 보존용 기록", "[과거 자료 보기]를 켤 때만 보입니다"]],
+];
+const MOCK_OLD_H = ["시험 고르기·만들기", "모의고사 설정(관리)", "성적 입력(입력)", "종합성적·순위별 정리", "성적표", "성적 추이", "시험 목록·가져오기", "바뀐 내역", "과거 자료용 센터·보존용 기록"];
+
+test("모의고사 옛 사용법 글 아홉 절이 '이 메뉴 사용법' 하려는 일 아래에 그대로(열람 계정도 전부 — 옛 글은 권한으로 가린 절이 없었음) · 갈래는 ←→ 키로", async ({ page }) => {
+  test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
+  await open(page, `/#/${WS}/mock/${S.e2}/input`, 1280, 900, { email: USERS.viewer, name: USERS.viewer });
+  await topBtn(page).click();
+  const d = guide(page);
+  await expect(d.getByRole("tab", { name: "이 메뉴 사용법 · 모의고사" })).toHaveAttribute("aria-selected", "true");
+  const old = d.getByRole("region", { name: "모의고사 사용법 글" });
+  await expect(old).toBeVisible();
+  // 일(단계·그림)이 위, 옛 글이 아래
+  const order = await d.evaluate((el) => { const b = el.querySelector(".gd-body"), o = el.querySelector(".gd-old"); return !!b && !!o && !!(b.compareDocumentPosition(o) & Node.DOCUMENT_POSITION_FOLLOWING); });
+  expect(order, "하려는 일 아래에 옛 글").toBe(true);
+  await expect(old.locator(".mk-help h3")).toHaveText(MOCK_OLD_H);
+  const text = (await old.innerText()).replace(/\s+/g, " ");
+  for (const [row, ps] of MOCK_OLD) for (const p of ps) expect.soft(text, `대조표 '${row}': ${p}`).toContain(p);
+  await old.scrollIntoViewIfNeeded();
+  await snap(page, "g12_모의고사_옛사용법글");
+  // 갈래: → 전체 사용법, ← 이 메뉴 사용법(초점도 따라감)
+  await d.getByRole("tab", { name: "이 메뉴 사용법 · 모의고사" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(d.getByRole("tab", { name: "전체 사용법" })).toHaveAttribute("aria-selected", "true");
+  await expect(d.getByRole("tab", { name: "전체 사용법" })).toBeFocused();
+  await expect(d.locator(".gd-old"), "전체 사용법에는 옛 모의고사 글 없음").toHaveCount(0);
+  await page.keyboard.press("ArrowLeft");
+  await expect(d.getByRole("tab", { name: "이 메뉴 사용법 · 모의고사" })).toBeFocused();
+  await expect(old).toBeVisible();
 });
 
 test("창: 사용법이 없는 메뉴(홈)는 전체 사용법이 먼저 · [그 화면으로 가기]는 창을 닫고 그 화면으로", async ({ page }) => {
@@ -223,7 +270,9 @@ test("홈·학생·기출 분석·입시 자소서: 위 띠 단추로 열림(128
       if (name === "입시 자소서") {
         await expect(guide(page).getByRole("tab", { name: "이 메뉴 사용법 · 입시" })).toHaveAttribute("aria-selected", "true");
         await expect(guide(page).locator(".gd-legacy")).toContainText("선생님 사용 안내");
-        await expect(guide(page).locator(".gd-legacy .head")).toBeHidden();
+        // 머리 줄은 제목만 빼고 권한 범위 칩은 남김(검수 Cf164 L4)
+        await expect(guide(page).locator(".gd-legacy .head .title")).toBeHidden();
+        await expect(guide(page).locator(".gd-legacy .head .chip")).toHaveText("선생님 안내와 관리 안내");
         if (w === 1280) await snap(page, "g08_사용안내_입시_옛안내글");
       }
       await page.keyboard.press("Escape");
@@ -296,6 +345,85 @@ test("위 띠 단추 자리: 어느 폭이든 내 계정 단추 바로 앞에 �
   if (OUT) writeFileSync(`${OUT}/g07_위띠_측정.json`, JSON.stringify(rows, null, 1));
 });
 
-test("끝: 시험 DB 다시 처음 상태로(작업공간·센터 이름, 켠 영역, 가상 계정)", () => {
-  resetDb();
+// 총괄 결정(검수 Rv164 뒤): 메뉴는 줄이지 않고, 768 이상에서 메뉴가 다 들어가지 않으면 작업공간 바꾸기를 단추 하나(지금 이름 + ▾ → 목록)로 접는다.
+//   이름 길이 4·6·12 글자 두 개씩(가상)으로 768·900·1100 에서 메뉴 전부·관리·사용 안내·내 계정이 끝 흐림 없이 다 보이는지, 접힌 단추로 작업공간을 바꾸는지(마우스·키보드).
+test("작업공간 이름 4·6·12 글자 × 내 계정 이름 짧음·긺 × 768·900·1100·1280: 메뉴 전부·사용 안내·내 계정이 다 보임(작업공간 칸은 필요할 때 단추 하나로 접힘, 긴 계정 이름은 말줄임) · 접힌 단추로 작업공간 바꾸기", async ({ page }) => {
+  test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
+  test.setTimeout(180_000);
+  sql(`update core.workspace_areas set ready = true where workspace_id = '${WS}'`); // 시험 DB 만. 끝에 resetDb
+  const NAMES: [string, string][] = [["가람누리", "다솜누리"], ["가람누리센터", "다솜누리센터"], ["가람누리온라인학습센터1", "다솜누리온라인학습센터2"]];
+  await open(page, `/#/${WS}/students`, 1440, 800, { email: OWNER.email, name: "원장" });
+  // 내 계정 이름: 짧음('원장') · 긺(가상 14글자) — 1100~1399 는 단추 안 이름이 120px 에서 말줄임, 전체는 title
+  const ACCTS = ["원장", "가상학원관리책임자선생님계정"];
+  const rows: Record<string, unknown>[] = [];
+  for (const acct of ACCTS) {
+    sql(`update core.users set name = '${acct}' where email = '${OWNER.email}'`);
+    for (const [a, b] of NAMES) {
+      sql(`update core.workspaces set name = case id when '${WS}' then '${a}' else '${b}' end`);
+      await page.reload();
+      await expect(page.locator(".main .loading")).toHaveCount(0, { timeout: 15_000 });
+      await expect(page.locator(".top .me>button")).toHaveAttribute("title", acct);
+      for (const w of [1440, 1280, 1100, 900, 768]) {
+        await page.setViewportSize({ width: w, height: 800 });
+        await page.waitForTimeout(300);
+        const m = await bar(page);
+        const st = await page.evaluate(() => {
+          const top = document.querySelector(".top")!, me = document.querySelector<HTMLElement>(".top .me")!, v = document.querySelector<HTMLElement>(".top .pickm-v"), n = document.querySelector<HTMLElement>(".top .me .me-n")!;
+          return { fold: top.classList.contains("ws-fold"), me: me.getBoundingClientRect().right <= innerWidth && me.checkVisibility(), cut: v ? v.scrollWidth > v.clientWidth + 1 : false,
+            nameW: Math.round(n.getBoundingClientRect().width), nameCut: n.scrollWidth > n.clientWidth + 1 };
+        });
+        rows.push({ acct: acct.length, len: a.length, w, ...m, ...st });
+        if (w === 1440) continue;
+        expect.soft([m.hidden, m.scroll, m.visible, st.me], `작업공간 ${a.length}글자 · 계정 ${acct.length}글자 · ${w}: 메뉴 전부(관리 포함)·사용 안내·내 계정이 밀지 않고 보임(${JSON.stringify({ ...m, ...st })})`).toEqual([[], false, true, true]);
+        if (w >= 1100) expect.soft(st.nameW, `계정 ${acct.length}글자 · ${w}: 이름은 120px 까지`).toBeLessThanOrEqual(120);
+        if (w >= 1100 && acct.length > 6) expect.soft(st.nameCut, `계정 ${acct.length}글자 · ${w}: 긴 이름은 말줄임`).toBe(true);
+        if (OUT && (a.length === 12 || acct.length > 6) && w !== 900) await page.locator("header.top").screenshot({ path: `${OUT}/g10_작업공간${a.length}글자_계정${acct.length}글자_${w}.png` });
+      }
+    }
+  }
+  if (OUT) writeFileSync(`${OUT}/g10_작업공간접기_측정.json`, JSON.stringify(rows, null, 1));
+  sql(`update core.users set name = '원장' where email = '${OWNER.email}'`);
+  // 12글자: 900 에서 접힘 · 단추 안 말줄임 · 전체 이름은 title
+  await page.setViewportSize({ width: 900, height: 800 });
+  await page.waitForTimeout(300);
+  await expect(page.locator("header.top")).toHaveClass(/ws-fold/);
+  const btn = page.locator("#ws-pick-btn");
+  await expect(btn).toBeVisible();
+  await expect(btn).toHaveAttribute("title", NAMES[2][0]);
+  // 마우스: 열고 목록 확인 → 밖을 누르면 닫힘
+  await btn.click();
+  const list = page.getByRole("menu", { name: "작업공간 바꾸기" });
+  await expect(list.getByRole("menuitemradio")).toHaveText([NAMES[2][0], NAMES[2][1]]);
+  await expect(list.getByRole("menuitemradio", { name: NAMES[2][0] })).toHaveAttribute("aria-checked", "true");
+  if (OUT) await page.screenshot({ path: `${OUT}/g11_작업공간목록_900.png`, clip: { x: 0, y: 0, width: 900, height: 200 } });
+  await page.locator(".main").click({ position: { x: 5, y: 5 } });
+  await expect(list).toHaveCount(0);
+  // 키보드: 단추에서 Enter → 지금 것에 초점 → ↓ → Esc 는 닫고 단추로
+  await btn.focus();
+  await page.keyboard.press("Enter");
+  await expect(list.getByRole("menuitemradio", { name: NAMES[2][0] })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(list.getByRole("menuitemradio", { name: NAMES[2][1] })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+  await expect(btn).toBeFocused();
+  // 키보드로 다른 작업공간 고르기(↓ 로 열고 ↓ Enter)
+  await page.keyboard.press("ArrowDown");
+  await expect(list.getByRole("menuitemradio", { name: NAMES[2][0] })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#\/yonsei\/home/);
+  // 마우스로 돌아오기(접혀 있으면 단추 목록, 펼쳐져 있으면 칸)
+  //   바꾼 뒤 위 띠를 다시 재는 동안(다음 그림 틀) 접힘이 바뀔 수 있어, 그때 보이는 쪽으로 다시 누른다
+  await expect(async () => {
+    if (await page.locator("#ws-pick-btn").isVisible()) { await page.locator("#ws-pick-btn").click({ timeout: 1_000 }); await list.getByRole("menuitemradio", { name: NAMES[2][0] }).click({ timeout: 1_000 }); }
+    else await page.locator(".top .ws-switch").getByRole("tab", { name: NAMES[2][0] }).click({ timeout: 1_000 });
+    await expect(page).toHaveURL(new RegExp(`#/${WS}/home`), { timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+  // 넓은 폭(1440)·이름 4글자는 그대로(펼친 두 칸)
+  sql(`update core.workspaces set name = case id when '${WS}' then '${NAMES[0][0]}' else '${NAMES[0][1]}' end`);
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await page.reload();
+  await expect(page.locator(".top .ws-switch")).toBeVisible();
+  await expect(page.locator("#ws-pick-btn")).toBeHidden();
 });

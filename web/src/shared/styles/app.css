@@ -70,6 +70,22 @@ textarea.ta{min-height:34px;max-height:50vh;overflow-y:hidden;line-height:1.7}
 .ws{display:flex;background:var(--neutral-soft);border-radius:var(--r-m);padding:var(--sp-hair);margin-right:var(--sp-3)}
 .ws button{border:0;background:transparent;padding:var(--sp-dense) var(--sp-3);border-radius:var(--r-m);color:var(--ink2);font-weight:600;font-size:var(--fs-s)}
 .ws button.on{background:var(--panel);color:var(--brand);box-shadow:var(--sh-1)}
+/* 작업공간 바꾸기 접힘(shell/layout.ts fitWs): 768 이상에서 메뉴가 다 들어가지 않을 때만 .top.ws-fold — 단추 하나(지금 이름 + ▾) → 목록(공용 펼침 목록 .pickm).
+   이름이 길면 단추 안에서 말줄임(전체 이름은 title·목록). 작업공간이 하나면 이름 칩만(말줄임). 넓으면 그대로 */
+.top .ws-pick{display:none}
+.top.ws-fold .ws-switch{display:none}
+.top.ws-fold .ws-pick{display:block;flex:none;margin-right:var(--sp-1)}
+.top.ws-fold>.chip.wsname{max-width:112px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 공용 펼침 목록(shared/ui/pick_menu.ts) */
+.pickm{position:relative}
+.pickm-btn{display:flex;align-items:center;gap:var(--sp-1);max-width:112px;height:30px;padding:0 var(--sp-2);border:1px solid var(--line);border-radius:var(--r-m);background:var(--panel);color:var(--ink);font:inherit;font-size:var(--fs-s);font-weight:600;cursor:pointer}
+.top .pickm-btn{border-color:var(--on-brand-line);background:var(--on-brand-raise);color:var(--on-brand)}
+.pickm-v{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pickm-btn i{font-style:normal;flex:none;font-size:var(--fs-xs)}
+.pickm-list{position:absolute;left:0;top:calc(100% + var(--sp-1));min-width:200px;max-width:320px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:var(--r-l);box-shadow:var(--sh-pop);padding:var(--sp-1);z-index:var(--z-pop);display:flex;flex-direction:column;gap:var(--sp-hair)}
+.pickm-list button{border:0;background:transparent;text-align:left;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font:inherit;font-weight:600;color:var(--ink2);white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+.pickm-list button:hover,.pickm-list button:focus-visible{background:var(--neutral-soft)}
+.pickm-list button[aria-checked=true]{color:var(--brand);background:var(--brand-soft)}
 .menu{display:flex;gap:var(--sp-hair);height:100%;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none} /* 좁은 화면: 메뉴 글자를 줄바꿈하지 않고 옆으로 밀어 본다(품질 6 E6) */
 .menu a{display:flex;flex:none;white-space:nowrap;align-items:center;padding:0 var(--sp-3);color:var(--ink2);text-decoration:none;font-weight:600;position:relative}
 .menu a:hover{color:var(--ink)}
@@ -97,6 +113,7 @@ textarea.ta{min-height:34px;max-height:50vh;overflow-y:hidden;line-height:1.7}
 .gate-logos{display:flex;align-items:center;justify-content:center;gap:var(--sp-5);flex-wrap:wrap}
 img.brand-doc{display:block;width:auto;height:auto;max-height:64px;max-width:220px;object-fit:contain}
 .top .ws{background:var(--on-brand-raise)} .top .ws button{color:var(--on-brand-2)} .top .ws button.on{background:var(--panel);color:var(--brand)}
+.top .pickm-btn:focus-visible{outline:2px solid var(--on-brand);outline-offset:2px}
 .top .menu a{color:var(--on-brand-2)} .top .menu a:hover,.top .menu a.on{color:var(--on-brand)}
 .top .me>button{color:var(--on-brand)} .top .me>button i{background:var(--on-brand-raise);color:var(--on-brand)}
 .top .search{background:var(--on-brand-raise);border-color:var(--on-brand-line);color:var(--on-brand-2)} .top .search input{color:var(--on-brand)}
@@ -126,6 +143,8 @@ img.brand-doc{display:block;width:auto;height:auto;max-height:64px;max-width:220
   .top .ws,.top>.chip.wsname{margin-right:var(--sp-1)}
   .top .ws button{padding:var(--sp-dense) var(--sp-2)}
   .top .me{margin-left:0}
+  /* 내 계정 이름이 길면(이메일 등) 단추 안에서 말줄임 — 전체는 title·내 계정 창에(검수 Cf164 M1) */
+  .top .me .me-n{max-width:120px;overflow:hidden;text-overflow:ellipsis}
 }
 /* 좁은 화면(1099px 아래, 품질 3차 600 → 남은 화면 일 767 → 검수 F9O3 1099): 위쪽 띠가 한 줄에 들어가게 — 로고는 'W' 표시만, 작업 공간 단추·메뉴는 줄바꿈 없이,
    사용자는 동그라미만(누르면 이름·로그아웃). 메뉴는 남은 자리에서 옆으로 밀고, 오른쪽 끝을 흐리게 해 더 있다는 것을 보인다. 넓은 화면은 그대로.

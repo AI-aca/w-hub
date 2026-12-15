@@ -109,9 +109,9 @@ const top = (page: Page, name: string) => page.locator("header.top nav.menu").ge
 const side = (page: Page, name: string) => page.locator("aside.side").getByRole("link", { name, exact: true });
 const dlg = (page: Page) => page.locator("dialog[open]").last();
 /** 학생 넣기 창: 기본 목록(영재학교·과학고·실전특강)에 없는 가상 학생은 이름으로 찾아 고른다 */
-async function findPick(p: Page, name: string): Promise<void> {
-  await type(p, dlg(p).getByLabel("이름 찾기", { exact: true }), name);
-  await click(p, dlg(p).getByRole("button", { name: "찾기", exact: true }));
+async function findPick(p: Page, name: string, clip?: string): Promise<void> {
+  await type(p, dlg(p).getByLabel(clip ? ui(clip, 0) : "이름 찾기", { exact: true }), name);
+  await click(p, dlg(p).getByRole("button", { name: clip ? ui(clip, 1) : "찾기", exact: true }));
   await click(p, dlg(p).locator("label.item", { hasText: name }).locator("input"));
 }
 const mockUrl = (id: number, screen: string, q = "") => `/#/${WS}/mock/${id}/${screen}${q}`;
@@ -120,33 +120,33 @@ export interface Task { id: string; prep: (page: Page) => Promise<void>; steps: 
 /** 일마다 시작 화면(prep, 찍지 않음) + 단계(clip 이름 → 동작). 차례대로 돈다(앞 일이 넣은 응시자·바뀐 내역을 뒤 일이 씀) */
 export const TASKS: Task[] = [
   { id: "g-menu", prep: (p) => go(p, `/#/${WS}/home`), steps: {
-    "g-menu-1": (p) => click(p, top(p, "모의고사")),
-    "g-menu-2": (p) => click(p, side(p, "종합성적")),
-    "g-menu-3": async (p) => { await click(p, p.getByRole("button", { name: "화면 목록 접기" })); await click(p, p.getByRole("button", { name: "화면 목록 펼치기" })); },
+    "g-menu-1": (p) => click(p, top(p, ui("g-menu-1"))),
+    "g-menu-2": (p) => click(p, side(p, ui("g-menu-2"))),
+    "g-menu-3": async (p) => { await click(p, p.getByRole("button", { name: ui("g-menu-3", 0) })); await click(p, p.getByRole("button", { name: ui("g-menu-3", 1) })); },
   } },
   { id: "g-cond", prep: (p) => go(p, mockUrl(S.e2, "total")), steps: {
-    "g-cond-1": (p) => choose(p, p.getByLabel("시험", { exact: true }), String(S.e1)),
-    "g-cond-2": (p) => choose(p, p.getByLabel("센터", { exact: true }), C1),
-    "g-cond-3": (p) => click(p, side(p, "순위별 정리")),
+    "g-cond-1": (p) => choose(p, p.getByLabel(ui("g-cond-1"), { exact: true }), String(S.e1)),
+    "g-cond-2": (p) => choose(p, p.getByLabel(ui("g-cond-2"), { exact: true }), C1),
+    "g-cond-3": (p) => click(p, side(p, ui("g-cond-3"))),
   } },
   { id: "g-student", prep: async (p) => { await go(p, mockUrl(S.e2, "input")); await p.getByLabel("센터", { exact: true }).selectOption(""); }, steps: {
     "g-stu-1": (p) => click(p, top(p, ui("g-stu-1"))),
-    "g-stu-2": (p) => type(p, p.getByLabel("학생 검색", { exact: true }), NAMES[1]),
+    "g-stu-2": (p) => type(p, p.getByLabel(ui("g-stu-2"), { exact: true }), NAMES[1]),
     "g-stu-3": (p) => click(p, p.locator(".main table tbody tr", { hasText: NAMES[1] }).first()),
   } },
   { id: "g-dialog", prep: (p) => go(p, mockUrl(S.e2, "input")), steps: {
     "g-dlg-1": (p) => click(p, p.getByRole("button", { name: ui("g-dlg-1") })),
-    "g-dlg-2": (p) => findPick(p, NAMES[4]),
+    "g-dlg-2": (p) => findPick(p, NAMES[4], "g-dlg-2"),
     "g-dlg-3": async (p) => {
       await point(p, dlg(p).getByRole("button", { name: "닫기", exact: true }).last()); await p.keyboard.press("Escape"); await rest(p, 900);
       await click(p, dlg(p).getByRole("button", { name: ui("g-dlg-3"), exact: true }));
       await expect(dlg(p).getByRole("button", { name: "1명 넣기" })).toBeVisible();
     },
-    "g-dlg-4": async (p) => { await click(p, dlg(p).getByRole("button", { name: "1명 넣기" })); await expect(p.locator("dialog[open]")).toHaveCount(0); },
+    "g-dlg-4": async (p) => { await click(p, dlg(p).getByRole("button", { name: ui("g-dlg-4", 0, 1) })); await expect(p.locator("dialog[open]")).toHaveCount(0); },
   } },
   { id: "m-open", prep: (p) => go(p, `/#/${WS}/home`), steps: {
     "m-open-1": (p) => click(p, top(p, ui("m-open-1"))),
-    "m-open-2": (p) => choose(p, p.getByLabel("시험", { exact: true }), String(S.e1)),
+    "m-open-2": (p) => choose(p, p.getByLabel(ui("m-open-2"), { exact: true }), String(S.e1)),
     "m-open-3": async (p) => { await click(p, side(p, ui("m-open-3", 0))); await click(p, p.locator(".main table tbody tr", { hasText: "가상 2차" }).getByRole("button", { name: ui("m-open-3", 1) })); },
   } },
   { id: "m-score", prep: (p) => go(p, mockUrl(S.e2, "input")), steps: {
@@ -171,23 +171,30 @@ export const TASKS: Task[] = [
   } },
 ];
 
-/** 화면 뼈대 지문(검수 Rv164 ⑤): 왼쪽 목록·본문·열린 창에 보이는 단추·링크·입력 칸의 종류와 이름(처음 나온 차례, 겹치면 한 번).
+/** 화면 뼈대 지문(검수 Rv164 ⑤, Cf164 L1·L2): 위 띠·왼쪽 목록·본문·열린 창에 보이는 단추·링크·입력 칸의 종류와 이름, 제목(h1~h3)·표 머리(th) 글자(처음 나온 차례, 겹치면 한 번).
+ *  이름은 aria-label, 없으면 감싼 label 의 바로 아래 글자만(고르는 칸의 선택지 글자는 넣지 않음). 가상 자료 글자(학생·센터·작업공간·계정 이름)는 ＊ 로 바꿔 자료만 바뀌어서는 다르지 않게.
  *  그림을 찍을 때 단계마다 남기고(clips/prints.json), 늘(CI) 같은 단계 끝에서 다시 떠 비교한다 — 다르면 그림이 낡았다는 뜻(다시 찍어야 함).
  *  값(점수·날짜)·글 내용은 넣지 않는다(이름만). 그리는 중에 뜨지 않게 두 번 연달아 같을 때까지 기다린다 */
+const DATA = [...NAMES, C1, C2, OWNER.name, "작업공간 A", "작업공간 B"];
 export async function skeleton(page: Page): Promise<string[]> {
-  const read = () => page.evaluate(() => {
+  const read = () => page.evaluate((data) => {
     const out: string[] = [];
-    for (const root of document.querySelectorAll("aside.side, main.main, dialog[open]")) {
-      for (const el of root.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [role=tab]")) {
+    const clean = (t: string) => { let x = t.replace(/\s+/g, " ").trim(); for (const d of data) x = x.split(d).join("＊"); return x.replace(/센터 \d+/g, "＊"); };
+    const add = (k: string) => { if (!out.includes(k)) out.push(k); };
+    for (const root of document.querySelectorAll("header.top, aside.side, main.main, dialog[open]")) {
+      for (const el of root.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [role=tab], h1, h2, h3, th")) {
         if (!el.checkVisibility()) continue;
-        const lab = (el as HTMLInputElement).labels?.[0]?.textContent ?? "";
-        const name = (el.getAttribute("aria-label") || lab || (el.tagName === "INPUT" || el.tagName === "SELECT" || el.tagName === "TEXTAREA" ? el.getAttribute("placeholder") ?? "" : el.textContent ?? "")).replace(/\s+/g, " ").trim();
-        const k = `${el.tagName.toLowerCase()}${el.getAttribute("type") ? `[${el.getAttribute("type")}]` : ""}:${name}`;
-        if (!out.includes(k)) out.push(k);
+        const tag = el.tagName.toLowerCase();
+        if (/^(h[123]|th)$/.test(tag)) { add(`${tag}:${clean(el.textContent ?? "")}`); continue; }
+        const lb = (el as HTMLInputElement).labels?.[0];
+        const lab = lb ? [...lb.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join("") : "";
+        const field = tag === "input" || tag === "select" || tag === "textarea";
+        const name = clean(el.getAttribute("aria-label") || lab.trim() || (field ? el.getAttribute("placeholder") ?? "" : el.textContent ?? ""));
+        add(`${tag}${el.getAttribute("type") ? `[${el.getAttribute("type")}]` : ""}:${name}`);
       }
     }
     return out;
-  });
+  }, DATA);
   let prev = await read();
   for (let i = 0; i < 20; i++) {
     await page.waitForTimeout(250);

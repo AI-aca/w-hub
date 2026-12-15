@@ -54,25 +54,25 @@ export const GENERAL_BASE: GuideTask[] = [
 export const GENERAL_BY_MENU: Record<string, GuideTask[]> = {
   mock: [
     { id: "g-menu", title: "할 일 고르기 — 위 띠와 왼쪽 목록", steps: [
-      { text: "맨 위 남색 띠에서 할 일(메뉴)을 누릅니다. 권한이 있는 메뉴만 보입니다.", clip: "g-menu-1", go: to("mock") },
-      { text: "왼쪽 목록에서 그 메뉴의 화면을 고릅니다. 켜진 화면 이름이 제목이 됩니다.", clip: "g-menu-2", go: mock("total") },
-      { text: "왼쪽 목록 맨 위 단추로 목록을 접고 펼칩니다. 접으면 그림만 남습니다.", clip: "g-menu-3" },
+      { text: "맨 위 남색 띠에서 할 일(메뉴, 예: [모의고사])을 누릅니다. 권한이 있는 메뉴만 보입니다.", clip: "g-menu-1", go: to("mock") },
+      { text: "왼쪽 목록에서 그 메뉴의 화면(예: [종합성적])을 고릅니다. 켜진 화면 이름이 제목이 됩니다.", clip: "g-menu-2", go: mock("total") },
+      { text: "왼쪽 목록 맨 위 [화면 목록 접기]로 목록을 접고 [화면 목록 펼치기]로 펼칩니다. 접으면 그림만 남습니다.", clip: "g-menu-3" },
     ] },
     { id: "g-cond", title: "무엇을 볼지 고르기 — 조건 줄", steps: [
-      { text: "제목 아래 조건 줄에서 시험·학년도를 고릅니다.", clip: "g-cond-1", go: mock("input") },
-      { text: "센터·학년을 고르면 그 학생만 보입니다. 석차·평균은 늘 전체 기준입니다.", clip: "g-cond-2", go: mock("total") },
-      { text: "고른 조건은 같은 메뉴의 다른 화면으로 옮겨도 그대로 이어집니다.", clip: "g-cond-3", go: mock("rank") },
+      { text: "제목 아래 조건 줄에서 [시험]·학년도를 고릅니다.", clip: "g-cond-1", go: mock("input") },
+      { text: "[센터]·학년을 고르면 그 학생만 보입니다. 석차·평균은 늘 전체 기준입니다.", clip: "g-cond-2", go: mock("total") },
+      { text: "고른 조건은 같은 메뉴의 다른 화면(예: [순위별 정리])으로 옮겨도 그대로 이어집니다.", clip: "g-cond-3", go: mock("rank") },
     ] },
     { id: "g-student", title: "학생 한 명 찾기", need: { area: "students", role: "viewer" }, steps: [
       { text: "위 띠의 [학생]을 누릅니다.", clip: "g-stu-1", go: to("students") },
-      { text: "조건 줄의 검색 칸에 이름(또는 학교)을 씁니다. 연도와 상관없이 전체에서 찾습니다.", clip: "g-stu-2", go: to("students") },
+      { text: "조건 줄의 [학생 검색] 칸에 이름(또는 학교)을 씁니다. 연도와 상관없이 전체에서 찾습니다.", clip: "g-stu-2", go: to("students") },
       { text: "줄을 누르면 그 학생 화면이 열립니다. 왼쪽에 같은 명단이 남아 옆 학생으로 바로 갑니다.", clip: "g-stu-3" },
     ] },
     { id: "g-dialog", title: "창 열고 닫기", need: { area: MOCK, role: "editor" }, steps: [
       { text: "[+ 학생 넣기]처럼 창을 여는 단추를 누르면 화면 가운데에 창이 뜹니다. 창이 떠 있는 동안 뒤 화면은 멈춥니다.", clip: "g-dlg-1", go: mock("input") },
-      { text: "창 안에서 고르거나 적습니다.", clip: "g-dlg-2", go: mock("input") },
+      { text: "창 안에서 고르거나 적습니다(예: [이름 찾기] 칸에 이름을 쓰고 [찾기]).", clip: "g-dlg-2", go: mock("input") },
       { text: "창 머리 오른쪽 ✕·Esc·창 바깥을 누르면 닫힙니다. 고친 것이 있으면 먼저 묻고, [취소]를 누르면 창에 남습니다.", clip: "g-dlg-3", go: mock("input") },
-      { text: "할 일을 마치면 아래 줄 오른쪽 단추를 누릅니다.", clip: "g-dlg-4", go: mock("input") },
+      { text: "할 일을 마치면 아래 줄 오른쪽 단추(예: [N명 넣기])를 누릅니다.", clip: "g-dlg-4", go: mock("input") },
     ] },
   ],
 };
@@ -82,7 +82,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
   mock: { name: "모의고사", tasks: [
     { id: "m-open", title: "성적 넣을 시험 열기", need: { area: MOCK, role: "viewer" }, steps: [
       { text: "위 띠의 [모의고사]를 누르면 가장 최근 시험의 성적 입력 화면이 열립니다.", clip: "m-open-1", go: to("mock") },
-      { text: "다른 차수는 조건 줄 맨 앞의 시험 칸에서 고릅니다.", clip: "m-open-2", go: mock("input") },
+      { text: "다른 차수는 조건 줄 맨 앞의 [시험] 칸에서 고릅니다.", clip: "m-open-2", go: mock("input") },
       { text: "왼쪽 [시험 목록]에서는 지난 학년도 시험까지 보고 [열기]로 엽니다.", clip: "m-open-3", go: mock("manage") },
     ] },
     { id: "m-score", title: "학생 넣고 점수 쓰기", need: { area: MOCK, role: "editor" }, steps: [

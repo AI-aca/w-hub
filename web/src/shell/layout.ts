@@ -10,6 +10,7 @@ import { myPerms } from "../areas/home/myperm";
 import type { App, View } from "./app";
 import { logo } from "../shared/core/brand";
 import { guideBtn, guideRow } from "./guide/guide";
+import { pickMenu } from "../shared/ui/pick_menu";
 
 /** 위 띠 왼쪽 로고(작업공간의 top 자리, 남색 바탕 위). 없으면 글자 표시 W — 옆의 'W-HUB' 글자는 늘 둔다 */
 const topLogo = (ws: string) => { const l = logo(ws, "top"); return l ? html`<img class="brand-top" src=${l.url} alt="" width=${l.w} height=${l.h}>` : html`<i>W</i>`; };
@@ -51,6 +52,29 @@ function menuBar(app: App, menus: MenuDef[]): { bar: TemplateResult; sub: Templa
 }
 
 let popOpen = false;
+/* 작업공간 바꾸기 접기(총괄 결정, 검수 Rv164 뒤): 768 이상에서 위 띠 메뉴가 다 들어가지 않으면 작업공간 칸을 단추 하나(지금 이름 + ▾ → 목록, 공용 pick_menu)로 접는다.
+   메뉴는 줄이지 않는다. 넓어서 펼쳐도 들어가면 다시 펼친다(펼친 넓이는 접기 전에 잰 값). 767 아래(메뉴가 둘째 줄)는 그대로. 그린 뒤·넓이가 바뀔 때·글꼴을 받은 뒤 잰다 */
+const wideMq = typeof matchMedia === "function" ? matchMedia("(min-width:768px)") : null;
+let wsFull = 0;
+function fitWs(): void {
+  const top = document.querySelector<HTMLElement>("header.top");
+  if (!top) return;
+  if (!wideMq?.matches) { top.classList.remove("ws-fold"); return; }
+  const menu = top.querySelector<HTMLElement>(":scope > nav.menu"), sp = top.querySelector<HTMLElement>(":scope > .sp");
+  const full = top.querySelector<HTMLElement>(":scope > .ws-switch, :scope > .chip.wsname");
+  if (!menu || !full) return;
+  const m = menu.getBoundingClientRect();
+  const kids = [...menu.children].filter((k) => (k as HTMLElement).offsetParent !== null);
+  const used = kids.length ? Math.max(...kids.map((k) => k.getBoundingClientRect().right)) + menu.scrollLeft - m.left + parseFloat(getComputedStyle(menu).paddingRight) : 0;
+  const over = menu.scrollWidth > menu.clientWidth + 1 || used > menu.clientWidth + 1;
+  if (!top.classList.contains("ws-fold")) { if (over) { wsFull = full.offsetWidth; top.classList.add("ws-fold"); } return; }
+  const fold = top.querySelector<HTMLElement>(":scope > .ws-pick, :scope > .chip.wsname");
+  const free = (sp?.offsetWidth ?? 0) + Math.max(0, menu.clientWidth - used);
+  if (!over && free - 4 >= wsFull - (fold?.offsetWidth ?? 0)) top.classList.remove("ws-fold");
+}
+let fitQueued = false;
+const queueFit = () => { if (fitQueued) return; fitQueued = true; requestAnimationFrame(() => { fitQueued = false; fitWs(); }); };
+if (typeof window !== "undefined") { addEventListener("resize", queueFit); void document.fonts?.ready.then(queueFit); }
 // 왼쪽 접기: 접으면 아이콘만 남는다. 브라우저에 기억(다음에 열어도 그대로).
 const MINI_KEY = "whub.sideMini";
 let mini = (() => { try { return localStorage.getItem(MINI_KEY) === "1"; } catch { return false; } })();
@@ -102,18 +126,20 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
   if (narrowOpen && narrowOpen !== (location.hash || "#")) narrowOpen = "";
   const folded = narrow ? !narrowOpen : mini;
   const mb = menuBar(app, menus);
+  queueFit();
   return html`
   <header class="top">
     <a class="logo" href=${href(app.ws, "home")}>${topLogo(app.ws)}W-HUB</a>
     ${wss.length > 1 ? html`<div class="ws ws-switch" role="tablist">${wss.map((w) => html`
       <button role="tab" class=${w.id === app.ws ? "on" : ""} aria-selected=${w.id === app.ws}
-        @click=${() => { location.hash = href(w.id, "home"); }}>${w.name}</button>`)}</div>`
-      : html`<span class="chip wsname">${wss[0]?.name}</span>`}
+        @click=${() => { location.hash = href(w.id, "home"); }}>${w.name}</button>`)}</div>${pickMenu({ id: "ws-pick", name: "작업공간 바꾸기", cls: "ws-pick",
+        items: wss.map((w) => ({ key: w.id, label: w.name })), on: app.ws, onPick: (k) => { location.hash = href(k, "home"); }, redraw: () => app.redraw() })}`
+      : html`<span class="chip wsname" title=${wss[0]?.name ?? ""}>${wss[0]?.name}</span>`}
     <nav class="menu" aria-label="메뉴">${mb.bar}</nav>
     <div class="sp"></div>
     ${guideBtn(app)}
     <div class="me">
-      <button @click=${() => { popOpen = !popOpen; app.redraw(); }} aria-label="내 계정"><i>${(u.name || u.email)[0]}</i>${u.name || u.email}</button>
+      <button @click=${() => { popOpen = !popOpen; app.redraw(); }} aria-label="내 계정" title=${u.name || u.email}><i>${(u.name || u.email)[0]}</i><span class="me-n">${u.name || u.email}</span></button>
       ${popOpen ? html`<div class="pop"><div class="em">${u.name ? html`<b class="nm">${u.name}</b><br>` : nothing}${u.email}${u.is_owner ? html`<br><span class="chip info owner">원장</span>` : nothing}</div>
         ${myPerms(app)}
         <button class="btn wide" @click=${() => { popOpen = false; onLogout(); }}>로그아웃</button></div>` : nothing}
