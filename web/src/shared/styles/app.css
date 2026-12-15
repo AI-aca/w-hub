@@ -18,7 +18,7 @@
   --edit-bg:#fff8e6; --edit-line:var(--gold); --scrim:color-mix(in srgb,#0e2240 40%,transparent);
   --row:34px;
   /* 포인트 색: 새 색을 늘리지 않고 같은 색의 옅은 단계만. --point 하나로 작업공간마다 바꿀 수 있다 */
-  --brand-deep:#081833; --brand-tint:#f3f6fa; --brand-line:#b9c4d6; --grp-ink:#56698c; --neutral-soft:#eef2f8; --th-plain:var(--th-bg);
+  --brand-deep:#081833; --brand-tint:#f3f6fa; --brand-line:#b9c4d6; --btn2-bg:#e9eef6; --btn2-bg-h:#dde5f1; --grp-ink:#56698c; --neutral-soft:#eef2f8; --th-plain:var(--th-bg);
   --point:var(--accent); --point-soft:var(--accent-soft);
   --weekly-soft:#f1ebfd; --naesin-soft:#e2f3f1; --cyan:#0e7490; --cyan-soft:#e2f1f7;
   /* 글자 크기 7단계(눈으로 구별 안 되는 13·13.5·14 는 13.5 하나로) */
@@ -36,9 +36,8 @@
   --dlg-s:480px; --dlg-m:760px; --dlg-l:1080px; --sheet-w:780px; --toast-w:420px; --toast-life:2500ms;
   --dur-fast:120ms; --dur-mid:200ms; --dur-slow:320ms; --ease-out:cubic-bezier(.2,.7,.1,1); --ease-in:cubic-bezier(.4,0,1,1);
   /* 그래프·점수 강조 공용 토큰(화면_기준 4-1) */
-  --ch1:#8b7cff; --ch2:#45d4c8; --ch3:#f472b6; --ch4:#60a5fa; --ch5:#e6c27a;
-  --ch6:#a3e635; --ch7:#fb923c; --ch8:#c084fc; --ch9:#2dd4bf; --ch10:#f87171;
-  --ch-mute:#8b93a8; --ch-center:#475569; --s100-bg:#fce7f3; --s100-fg:#be185d; --s90-bg:#ede9fe; --s90-fg:#5b21b6;
+  --ch1:#8b7cff; /* 기출 막대(analysis.css). 차트 색 차례는 print.css --chart-1..6 */
+  --s100-bg:#fce7f3; --s100-fg:#be185d; --s90-bg:#ede9fe; --s90-fg:#5b21b6;
   /* 실전특강 평가 그래프(class/charts.ts): 학생 파랑 · 반 평균 청록 · 1지망 안전선 주황 · 이번 기간 칠한 칸(리포트 인쇄에도 같은 색) */
   --cht-stu:#2a78d6; --cht-avg:#1baf7a; --cht-cut:#c4721f; --cht-band:#e8f1fb;
 }
@@ -196,7 +195,7 @@ img.brand-doc{display:block;width:auto;height:auto;max-height:64px;max-width:220
 .item.stu .tags{order:3;flex-basis:100%;display:flex;flex-wrap:wrap;gap:var(--sp-1)}
 .grp{font-size:var(--fs-s);color:var(--mute);font-weight:700;letter-spacing:.3px;margin:var(--sp-3) var(--sp-2) var(--sp-1)}
 /* 단추 3종(주 .pri · 보통 · 삭제 .bad) × 2크기(기본 34px·13px / 표 안 .sm 28px·12px)뿐(화면_기준 4-4) */
-.btn{border:1px solid var(--brand-line);background:var(--panel);border-radius:var(--r-m);height:34px;padding:0 var(--sp-3);font-size:var(--fs-m);font-weight:600;color:var(--ink2);display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-dense);white-space:nowrap;box-sizing:border-box}
+.btn{border:1px solid var(--brand-line);background:var(--btn2-bg);border-radius:var(--r-m);height:34px;padding:0 var(--sp-3);font-size:var(--fs-m);font-weight:600;color:var(--ink2);display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-dense);white-space:nowrap;box-sizing:border-box}
 .btn:hover{border-color:var(--brand-line)}
 .btn.pri{background:var(--pri-bg);border-color:var(--pri-bg);color:var(--pri-fg)}
 .btn.pri:hover{background:var(--pri-bg2);border-color:var(--pri-bg2)}
@@ -251,7 +250,7 @@ table.g thead .fx{z-index:3;background:var(--th-plain)}
 table.g td.c{text-align:center}
 table.g td.inp{padding:0;width:52px}
 table.g td.inp input{width:100%;height:calc(var(--row) - 1px);border:0;text-align:center;background:transparent;outline:0;font-variant-numeric:tabular-nums}
-table.g td.inp input:focus{background:var(--edit-bg);box-shadow:inset 0 0 0 2px var(--edit-line)}
+table.g td.inp input:focus{background:var(--edit-bg);box-shadow:inset 0 0 0 2px var(--edit-line),inset 0 -3px 0 var(--brand)} /* 고치는 칸: 금색 테두리 + 아래 남색 3px(색 없이도 보이게 — #154 검수 L-1) */
 table.g td.inp.over{background:var(--bad-soft)} table.g td.inp.over input{color:var(--bad);font-weight:700}
 table.g td.inp.saving{background:var(--edit-bg)}
 table.g td.sum{font-weight:700;text-align:right;background:var(--tr-sum)}
@@ -407,8 +406,8 @@ button.pv-open:hover{color:var(--accent)}
 /* 위 메뉴·왼쪽 목록의 켜짐 표시: 새로 켜진 자리에서 밑줄·막대가 자라 나온다 */
 .menu a.on::after{transform-origin:center;animation:mark-in var(--dur-mid) var(--ease-out)}
 @keyframes mark-in{from{transform:scaleX(.2);opacity:0}}
-/* 갈래 단추(탭): 고른 칸의 바탕·글자가 바뀌는 것을 짧게 */
-.seg button{transition:background-color var(--dur-fast) var(--ease-out),color var(--dur-fast) var(--ease-out),box-shadow var(--dur-fast) var(--ease-out)}
+.seg button.on{animation:seg-on var(--dur-fast) var(--ease-out)} /* 색은 바로 바꾸고, 새로 켜진 칸만 살짝 커지며 나타남(움직임은 transform·opacity 만 — #156 검수 L-3) */
+@keyframes seg-on{from{transform:scale(.96);opacity:.6}}
 /* 펼침: 펼친 내용이 위에서 살짝 내려오며 나타남 */
 details[open]>:not(summary){animation:unfold var(--dur-mid) var(--ease-out)}
 @keyframes unfold{from{opacity:0;transform:translateY(-4px)}}
@@ -494,7 +493,7 @@ table.g tr.past td{color:var(--mute)}
 .star:disabled{cursor:default}
 table.plan td.txt{padding:0;position:relative;vertical-align:top;height:auto}
 table.plan td.txt textarea{display:block;width:100%;border:0;padding:var(--sp-dense) var(--sp-5) var(--sp-dense) var(--sp-2);font:inherit;font-size:var(--fs-m);line-height:1.45;background:transparent;outline:0}
-table.plan td.txt textarea:focus{background:var(--edit-bg);box-shadow:inset 0 0 0 2px var(--edit-line)}
+table.plan td.txt textarea:focus{background:var(--edit-bg);box-shadow:inset 0 0 0 2px var(--edit-line),inset 0 -3px 0 var(--brand)}
 table.plan td.txt .star{position:absolute;top:3px;right:2px}
 table.plan td.txt.imp{background:var(--mock-soft)}
 table.plan td.txt.saving{background:var(--edit-bg)}
@@ -517,7 +516,7 @@ table.roster td{white-space:nowrap}
 .pickbar .seg button{flex:none;padding:var(--sp-dense) var(--sp-3)}
 table.g.wk td.inp{width:64px}
 table.g.wk td.inp.sel3 select{width:100%;height:calc(var(--row) - 1px);border:0;background:transparent;text-align:center;outline:0}
-table.g.wk td.inp.sel3 select:focus{background:var(--edit-bg);box-shadow:inset 0 0 0 2px var(--edit-line)}
+table.g.wk td.inp.sel3 select:focus{background:var(--edit-bg);box-shadow:inset 0 0 0 2px var(--edit-line),inset 0 -3px 0 var(--brand)}
 table.g.wk td.inp input:disabled,table.g.wk td.inp select:disabled{color:var(--ink2);opacity:1}
 table.g.wk tr.abs td{background:var(--bad-soft)}
 table.g.wk tr.abs input::placeholder{color:var(--bad);font-weight:700;opacity:1} /* 실전특강 원점수 칸: 결석이면 '안 봄'(검수 M-1) */
@@ -538,6 +537,7 @@ table.g.st .stc.none{background:var(--bad-soft);border-color:var(--bad-line);col
 table.t.ev td,table.t.ev th{white-space:nowrap}
 table.t.ev{margin:0;max-width:100%} /* 입시 essay.css 의 전역 .ev{max-width:860px;margin:0 auto} 가 같은 이름이라 평가 대시보드 반 명단이 가운데로 밀렸다(내용 폭 표가 된 뒤 드러남) */
 table.t tr.pick td{background:var(--tr-pick)}
+table.t tr.pick td:first-child{box-shadow:inset 3px 0 0 var(--brand)} /* 고른 줄: 바탕(1.12:1)만으로는 안 보여 왼쪽 남색 막대(#154 검수 L-1) */
 .mini4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-2)}
 .mini4>div{border:1px solid var(--line2);border-radius:var(--r-m);padding:var(--sp-2) var(--sp-3);display:flex;flex-direction:column;gap:var(--sp-hair)}
 .mini4 span{font-size:var(--fs-s);color:var(--mute);font-weight:600}
@@ -641,7 +641,7 @@ table.t th,table.g thead th,table.g thead .fx,table.g thead tr.av th{background:
 .menu a.on,.tabs a.on,.seg button.on{color:var(--brand)}
 .tabs a.on{border-color:var(--point)}
 .item.on .ic{color:var(--point)}
-.btn:not(:disabled):hover{border-color:var(--brand-line);color:var(--brand)}
+.btn:not(:disabled):hover{border-color:var(--brand-line);color:var(--brand);background:var(--btn2-bg-h)}
 .btn.pri:not(:disabled):hover{color:var(--on-brand);background:var(--brand-deep);border-color:var(--brand-deep)}
 .btn.bad:not(:disabled):hover{color:var(--bad)}
 .content a:not([class]){color:var(--brand);text-underline-offset:2px}

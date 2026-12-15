@@ -4,3 +4,4 @@
 .mrp .hd{padding:36px 44px;color:#047857}
 .x textarea{border:1px solid var(--input-line)}
 .x .card{border:1px solid var(--line)}
+.x .ic{color:currentColor;background:transparent;white-space:nowrap;background-image:url("data:image/svg+xml,%3Csvg fill='white'%3E%3C/svg%3E")}

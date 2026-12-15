@@ -1,6 +1,7 @@
 // 3-2 C 화면 시험: 커트라인·1지망 판단(평가 대시보드), 학생 리포트, 모의고사 성적표, 엑셀 백업.
 // 자료는 서버 기능으로 미리 넣는다(모두 무작위 아닌 정해진 가짜 자료, 실제 학생 아님). 다른 시험과 겹치지 않게 맨 마지막에 돈다(파일 이름순).
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { writeFileSync } from "node:fs";
 import { inflateRawSync } from "node:zlib";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API, SIGN, WEB } from "./urls";
@@ -192,6 +193,7 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await page.emulateMedia({ media: "print" });
   await expect(page.locator(".top")).toBeHidden();
   const pdf = await page.pdf({ preferCSSPageSize: true });
+  if (shots) writeFileSync(`${shots}/37b_리포트_인쇄_3쪽.pdf`, pdf); // 채운 가상 자료로 인쇄한 본(#154 검수 L-4)
   expect((pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length).toBe(3);
   expect(pdf.toString("latin1").match(/\/MediaBox\s*\[\s*0 0 (\d+(?:\.\d+)?) (\d+(?:\.\d+)?)/)?.slice(1, 3).map((v: string) => Math.round(+v)), "A4 쪽(595×842pt)").toEqual([595, 842]);
   await page.emulateMedia({ media: "screen" });
@@ -248,6 +250,13 @@ test("실전특강 평가 성적표: 회차·반, 평균·상위 %·환산·석�
   await page.getByRole("tab", { name: "2회", exact: true }).click();
   await expect(page.locator(".card .ch b", { hasText: "2회 · 03-14 (토)" })).toBeVisible();
   await shot(page, "40_모의고사_성적표");
+  // 보통 인쇄(브라우저 인쇄): 가상 자료 6명·과목·석차가 찬 본을 PDF 로 남긴다(#154 검수 L-4)
+  if (shots) {
+    await page.emulateMedia({ media: "print" });
+    await shot(page, "40b_실전특강_성적표_인쇄");
+    writeFileSync(`${shots}/40c_실전특강_성적표_인쇄.pdf`, await page.pdf({ preferCSSPageSize: true }));
+    await page.emulateMedia({ media: "screen" });
+  }
 });
 
 test("성적 보기 권한만: 커트라인 바로가기 없음·지망 칸 잠김", async ({ page }) => {
