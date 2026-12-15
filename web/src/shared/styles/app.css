@@ -365,6 +365,31 @@ dialog:is(.dlg,.sheet)::backdrop{animation:scrim-in var(--dur-mid) var(--ease-ou
 /* 닫힐 때: 창은 바로 없애고 같은 자리의 빈 판만 사라지게(dialog.ts ghost — 시간·곡선은 같은 변수를 읽어 움직인다) */
 .dlg-ghost{position:fixed;z-index:var(--z-modal);background:var(--panel);border-radius:var(--r-xl);pointer-events:none}
 .dlg-ghost.sheet{border-radius:var(--r-xl) 0 0 var(--r-xl)}
+/* 사용 안내 창 머리 로고(작업공간 출력물 로고, 화면_기준 4-9) */
+dialog .dh .dlg-logo{height:28px;width:auto;max-width:160px;object-fit:contain}
+/* 출력물 보기 창(shared/ui/paper_viewer.ts, 화면_기준 4-8): 머리 = 학생 옮기기 · 출력 단추 · [닫기], 본문 = 종이(화면 = 인쇄) */
+dialog.dlg.pv{height:90vh}
+dialog.pv .dh{flex-wrap:wrap;row-gap:var(--sp-1)}
+.pv-tools{display:flex;gap:var(--sp-dense);align-items:center;flex-wrap:wrap}
+.pv-pos{font-size:var(--fs-s);color:var(--ink2);min-width:96px;text-align:center}
+.pv-db{background:var(--bg)}
+.pv-who{margin:0 0 var(--sp-2);font-weight:700;color:var(--head)}
+.pv-pages{display:flex;flex-direction:column;align-items:center;gap:var(--sp-4);width:max-content;margin:0 auto}
+.pv-pages.stale{cursor:progress}
+.pv-below{margin-top:var(--sp-4)}
+/* 목록에서 출력물 보기 창을 여는 이름(밑줄 = 누를 수 있음) */
+button.pv-open{border:0;background:none;padding:0;font:inherit;font-weight:700;color:var(--brand);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+button.pv-open:hover{color:var(--accent)}
+/* 좁은 화면: 1줄 = 제목 + [닫기], 2줄 = 학생 옮기기, 3줄 = 출력 단추(작게) */
+@media (max-width:767px){
+  dialog.pv .dh{padding:var(--sp-2) var(--sp-3);gap:var(--sp-1)}
+  dialog.pv .dh h2{flex:1 1 auto;order:0}
+  dialog.pv .dh>.btn:last-child{order:1}
+  dialog.pv .pv-tools{order:2;flex-basis:100%}
+  dialog.pv .dh .btn{height:32px;padding:0 var(--sp-2);font-size:var(--fs-s)}
+  dialog.pv .pv-pos{min-width:0}
+  dialog.pv .dh .sp{display:none}
+}
 @keyframes dlg-in{from{opacity:0;transform:translateY(8px) scale(.98)}}
 @keyframes sheet-in{from{transform:translateX(100%)}}
 @keyframes scrim-in{from{opacity:0}}
@@ -555,11 +580,7 @@ table.mk .mk-tag.warn{color:var(--warn)} table.mk .mk-tag.info{color:var(--info)
 td.pc{color:var(--mute)}
 /* 학생 리포트(A4 3쪽) */
 .rp-sheet{display:flex;flex-direction:column;gap:var(--sp-4);align-items:center}
-.rp-page{background:var(--panel);width:794px;max-width:100%;min-height:1050px;box-sizing:border-box;padding:var(--sp-6) var(--sp-6) var(--sp-5);border:1px solid var(--line);border-radius:var(--r-m);display:flex;flex-direction:column;gap:var(--sp-3)}
-.rp-head{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid var(--brand);padding-bottom:var(--sp-2);font-size:var(--fs-l);color:var(--brand)}
-.rp-logo{display:flex;align-items:center;gap:var(--sp-dense);font-size:var(--fs-s);color:var(--ink2)}
-.rp-logo .wlogo{width:22px;height:22px;border-radius:var(--r-m);background:var(--brand-grad);color:var(--on-brand);display:grid;place-items:center;font-weight:700;font-size:var(--fs-s)}
-.rp-foot{margin-top:auto;display:flex;justify-content:space-between;font-size:var(--fs-xs);color:var(--mute);border-top:1px solid var(--line2);padding-top:var(--sp-2)}
+.rp-page .paper-b{gap:var(--sp-2)} /* 학생 리포트 종이(크기·여백·머리·꼬리 = 출력물 공용 틀 paper.css) */
 .rp-id{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap}
 .rp-id .namebox{font-size:var(--fs-xxl);font-weight:700;color:var(--ink)}
 .rp-page .pill{display:inline-flex;align-items:center;font-size:var(--fs-s);font-weight:600;border-radius:var(--r-pill);padding:var(--sp-hair) var(--sp-2);background:var(--neutral-soft);color:var(--ink2)}
@@ -600,7 +621,6 @@ table.rp-t td.b{font-weight:700}
 .rp-plan .pl .pd p b{display:inline-block;min-width:34px;color:var(--accent);margin-right:var(--sp-1)}
 .rp-plan .pl .pg{font-size:var(--fs-s);background:var(--th-plain);border-radius:var(--r-m);padding:var(--sp-1) var(--sp-2)}
 .rp-plan .pl .pg span{font-weight:700;color:var(--brand);margin-right:var(--sp-2)}
-.rp-all{display:none}
 /* ---- 포인트 색 A(바탕): 제목 옆·숫자 칸 위 가는 선, 핵심 숫자, 표 머리 옅은 틴트, 선택 표시 정리, 버튼·링크, 토·일 ----
    B 안(기본, 원장님 11-30 선택)은 아래 html[data-accent="b"] 묶음이 A 위에 더한다. A 로 돌리려면 index.html 의 data-accent="a" 하나만 바꾼다. 인쇄용 리포트·모의 성적표 표 머리는 그대로. */
 .head .title::before{content:"";display:inline-block;width:3px;height:15px;border-radius:var(--r-s);background:var(--brand);margin-right:var(--sp-2);vertical-align:-1px}
@@ -638,19 +658,7 @@ html[data-accent="b"] table.g tr.past .sj{--sj-fg:var(--mute);--sj-bg:var(--neut
 html[data-accent="b"] button.chip:not(.rp-page *,table.mk *){border:0}
 html[data-accent="b"] :is(.chip.ok,.chip.warn,.chip.bad,.chip.info):not(.rp-page *,table.mk *){box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 25%,transparent);font-weight:700}
 /* 인쇄: 학생 리포트 인쇄(body.pr-one / pr-all)일 때만. 다른 화면 인쇄는 전과 같음(검수 L-1) */
-@page rp{size:A4;margin:0}
-@media print{
-  body.pr-one,body.pr-all{background:var(--panel)}
-  body:is(.pr-one,.pr-all) :is(.top,.side,.head,.no-print,.pickbar,#toasts){display:none!important}
-  body:is(.pr-one,.pr-all) .body{position:static;display:block}
-  body:is(.pr-one,.pr-all) :is(.main,.content){display:block;overflow:visible;padding:0}
-  body:is(.pr-one,.pr-all) .rp-sheet{display:block}
-  body:is(.pr-one,.pr-all) .rp-page{page:rp;width:210mm;height:296mm;min-height:0;border:0;border-radius:0;page-break-after:always;break-after:page;overflow:hidden;padding:14mm 12mm}
-  body.pr-one .rp-all{display:none}
-  body.pr-all .rp-one{display:none}
-  body.pr-all .rp-all{display:block}
-  body:is(.pr-one,.pr-all) .rp-sum textarea{border:0;background:transparent;resize:none}
-}
+/* 학생 리포트 인쇄: 출력물 공용 규칙(shared/styles/paper.css #paper-print — A4·쪽 나누기·여백 한곳) */
 /* 모의고사(4-B). 색은 변수만 쓴다(포인트 색 B안) */
 .frm{display:flex;flex-direction:column;gap:var(--sp-2)}
 .frm label{display:flex;flex-direction:column;gap:var(--sp-1);font-size:var(--fs-s);color:var(--ink2);font-weight:600}

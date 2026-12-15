@@ -2,23 +2,20 @@
 // 숫자·글자는 모두 계산 파일(shared/core/paper_calc)의 결과를 그대로 쓴다 — 여기서 새로 계산하지 않는다. 태그·class·글자는 원본과 같게 두어
 // tests/e2e/paper_compare.spec.ts 가 원본 줄(tests/server 의 떼어 온 원본 파일)과 무작위 자료로 비교한다.
 // 원형 그래프 범례 글자는 기본 글자색(문서 59 2-8: 원본은 범례 상자 이름 'dn' 이 ↓ 색 규칙과 겹쳐 연분홍으로 물들었음). 이 파일은 CSS 를 가져오지 않는다.
-import { html, nothing, svg, type TemplateResult } from "lit-html";
+// 원형 그래프 색은 차트 공용 부품(shared/ui/chart.ts, 화면_기준 4-8)의 차례(--chart-1..6) + 조각 사이 흰 틈(흑백 구별). 난이도 그래프만 난이도 색(--s1~)을 그대로 쓴다(뜻이 있는 색).
+import { html, nothing, type TemplateResult } from "lit-html";
 import {
-  cleanUnit, colW, diffRank, FIELD_LABEL, palColor, type Panel, type Question, type ReportView, type StatsResult,
+  cleanUnit, colW, diffRank, FIELD_LABEL, type Panel, type Question, type ReportView, type StatsResult,
 } from "../../shared/core/paper_calc";
+import { chartColor, donutSegs } from "../../shared/ui/chart";
 
 /** 도넛 한 개(rpDonut L1553): 제목 + SVG + 범례(이름·개수·%) */
 export function donutT(p: Panel, dOrder: string[]): TemplateResult {
-  const color = (k: string, i: number) => (p.diff ? `var(--s${diffRank(k, dOrder)})` : palColor(k, i));
+  const color = (k: string, i: number) => (p.diff ? `var(--s${diffRank(k, dOrder)})` : chartColor(i));
   const name = (k: string) => (p.clean ? cleanUnit(k) : k);
-  const tot = p.entries.reduce((t, e) => t + e[1], 0), C = 2 * Math.PI * 15.5;
-  let off = 0;
-  const segs = p.entries.map(([k, c], i) => {
-    const len = c / (tot || 1) * C;
-    const s = svg`<circle r="15.5" cx="21" cy="21" fill="none" style=${`stroke:${color(k, i)}`} stroke-width="6" stroke-dasharray=${`${len.toFixed(2)} ${(C - len).toFixed(2)}`} stroke-dashoffset=${(-off).toFixed(2)}/>`;
-    off += len; return s;
-  });
-  return html`<h4 class="rp-sec">${p.label}</h4><div class="dn"><svg viewBox="0 0 42 42"><g transform="rotate(-90 21 21)"><circle r="15.5" cx="21" cy="21" fill="none" style="stroke:var(--ring)" stroke-width="6"/>${segs}</g><text x="21" y="21.2" text-anchor="middle" dominant-baseline="middle">${tot}</text></svg>
+  const tot = p.entries.reduce((t, e) => t + e[1], 0);
+  const segs = donutSegs(p.entries.map((e) => e[1]), { w: 6, color: (i) => color(p.entries[i][0], i) });
+  return html`<h4 class="rp-sec">${p.label}</h4><div class="dn"><svg viewBox="0 0 42 42"><g><circle r="15.5" cx="21" cy="21" fill="none" style="stroke:var(--ring)" stroke-width="6"/>${segs}</g><text x="21" y="21.2" text-anchor="middle" dominant-baseline="middle">${tot}</text></svg>
     <div class="lg">${p.entries.length ? p.entries.map(([k, c], i) => html`<span><i style=${`background:${color(k, i)}`}></i><em>${name(k)}</em><b>${c}</b><small>${Math.round(c * 100 / (tot || 1))}%</small></span>`)
       : html`<span style="color:var(--mute)">기록 없음</span>`}</div></div>`;
 }
@@ -111,9 +108,7 @@ export function statsChart(t: "doughnut" | "bar", data: [string, number][], tota
     const max = Math.max(1, ...data.map((e) => e[1]));
     return html`<div class="an-bars">${data.map(([k, c]) => html`<div><span title=${k}>${k}</span><i><em style=${`width:${Math.round(c * 100 / max)}%`}></em></i><b>${c}</b></div>`)}</div>`;
   }
-  const C = 2 * Math.PI * 15.5, tot = data.reduce((a, e) => a + e[1], 0) || 1;
-  let off = 0;
-  const segs = data.map(([, c], i) => { const len = c / tot * C; const s = svg`<circle r="15.5" cx="21" cy="21" fill="none" stroke=${palColor("", i)} stroke-width="7" stroke-dasharray=${`${len.toFixed(2)} ${(C - len).toFixed(2)}`} stroke-dashoffset=${(-off).toFixed(2)}/>`; off += len; return s; });
-  return html`<div class="an-donut"><svg viewBox="0 0 42 42" width="150" height="150" role="img"><g transform="rotate(-90 21 21)">${segs}</g></svg>
-    <ul class="an-legend">${data.map(([k, c], i) => html`<li><i style=${`background:${palColor("", i)}`}></i><span>${k}</span><b>${c}</b><small>${(c / (total || 1) * 100).toFixed(1)}%</small></li>`)}</ul></div>`;
+  const segs = donutSegs(data.map((e) => e[1]));
+  return html`<div class="an-donut"><svg viewBox="0 0 42 42" width="150" height="150" role="img">${segs}</svg>
+    <ul class="an-legend">${data.map(([k, c], i) => html`<li><i style=${`background:${chartColor(i)}`}></i><span>${k}</span><b>${c}</b><small>${(c / (total || 1) * 100).toFixed(1)}%</small></li>`)}</ul></div>`;
 }

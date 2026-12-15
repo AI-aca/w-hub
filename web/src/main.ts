@@ -1,5 +1,6 @@
 // W-HUB 시작점: 로그인 확인 → 뼈대 → 주소(#/작업공간/메뉴/…)에 맞는 화면
 import "./shared/styles/app.css";
+import "./shared/styles/paper.css"; // 출력물 공용 틀·인쇄 규칙·차트 색(화면_기준 4-8)
 import { render } from "lit-html";
 import { api, ApiError, setExpiredHandler, token } from "./shared/core/api";
 import { googleSignOut } from "./shared/core/google";

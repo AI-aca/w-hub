@@ -1,16 +1,18 @@
-// 평가 대시보드 그래프(SVG). 학생 = 파랑, 반 평균 = 청록(검사한 색 쌍). 범례·끝값 표시, 마우스를 올리면 값.
-// 색은 app.css 토큰(--cht-* 그래프 전용 · --line2 눈금 · --ink2·--mute 글자 · --panel 바탕)만 쓴다(화면_기준 4-1). SVG 는 속성 대신 style 로 칠한다(var() 는 style 에서만 확실히 먹음).
+// 평가 대시보드·학생 리포트 그래프(SVG). 차트 공용 부품(shared/ui/paper.ts chart*, 화면_기준 4-8)을 쓴다:
+// 색 차례 --chart-1..6(학생 = 1 남색, 반 평균 = 2 금색, 안전선 = 4 구리), 흑백 인쇄에서도 선 모양(실선·긴 점선·점선)·점 모양(원·네모)·막대 무늬로 구별, 축 값 표시.
+// 범례·끝값 표시, 마우스를 올리면 값. SVG 는 속성 대신 style 로 칠한다(var() 는 style 에서만 확실히 먹음).
 import { html, svg, type TemplateResult } from "lit-html";
+import { chartColor, chartDash, chartLegend, chartMark, chartYAxis } from "../../shared/ui/chart";
 import { type EvRow, type EvStats, type EvSubject, f1 } from "./evaltext";
 import { EV } from "../../shared/core/class_words";
 
-const STU = "var(--cht-stu)", AVG = "var(--cht-avg)", GRID = "var(--line2)", INK2 = "var(--ink2)", MUTE = "var(--mute)", SURF = "var(--panel)";
+/** 갈래 번호(색·선 모양·점 모양 차례): 학생 0 · 반 평균 1 · 안전선 3 */
+const ME = 0, AV = 1, CUT = 3;
+const STU = chartColor(ME), AVG = chartColor(AV), INK2 = "var(--chart-text)", MUTE = "var(--chart-text)";
 
-const legend = () => html`<div class="lg"><span><i style="background:${STU}"></i>학생</span><span><i style="background:${AVG}"></i>반 평균</span></div>`;
-
-/** 안전선(커트라인) = 주황 점선. 학생 1지망 그룹의 회차별 값 */
-const CUTC = "var(--cht-cut)", BAND = "var(--cht-band)";
-const legend3 = (cut: boolean) => html`<div class="lg"><span><i style="background:${STU}"></i>학생</span><span><i style="background:${AVG}"></i>반 평균</span>${cut ? html`<span><i style="background:${CUTC}"></i>1지망 안전선</span>` : ""}</div>`;
+/** 안전선(커트라인) = 구리 점선. 학생 1지망 그룹의 회차별 값. 이번 기간 칸 = 옅은 바탕(색 없이도 끝값·회차로 읽힘) */
+const CUTC = chartColor(CUT), BAND = "var(--cht-band)";
+const legend3 = (cut: boolean) => chartLegend([{ label: "학생", i: ME, kind: "line" }, { label: "반 평균", i: AV, kind: "line" }, ...(cut ? [{ label: "1지망 안전선", i: CUT, kind: "line" as const, dash: "2 4" }] : [])]);
 
 export interface TrendOpts { cut?: { round: number; value: number }[]; from?: number; to?: number }
 interface Pt { m: number; v: number }
@@ -35,16 +37,16 @@ function drawTrend(name: string, rounds: number[], me: Pt[], av: Pt[], cut: Pt[]
   const x = (m: number) => pl + (W - pl - pr) * (rounds.length > 1 ? rounds.indexOf(m) / (rounds.length - 1) : 0.5);
   const ticks: number[] = []; for (let v = lo; v <= hi; v += 20) ticks.push(v);
   const line = (pts: Pt[], c: string, dash = "") => pts.length ? svg`<polyline fill="none" style=${`stroke:${c}`} stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray=${dash} points=${pts.map((p) => `${x(p.m)},${y(p.v)}`).join(" ")}></polyline>` : svg``;
-  const dots = (pts: Pt[], c: string, who: string) => pts.map((p) => svg`<circle cx=${x(p.m)} cy=${y(p.v)} r="4.5" style=${`fill:${c};stroke:${SURF}`} stroke-width="2"><title>${who} ${p.m}회 ${f1(p.v)}점</title></circle>`);
+  const dots = (pts: Pt[], i: number, who: string) => pts.map((p) => chartMark(i, x(p.m), y(p.v), 4.5, `${who} ${p.m}회 ${f1(p.v)}점`));
   const end = (pts: Pt[], label: string, dy: number) => pts.length ? svg`<text x=${x(pts[pts.length - 1].m) + 9} y=${y(pts[pts.length - 1].v) + dy} font-size="11" style=${`fill:${INK2}`} font-weight="700">${label} ${f1(pts[pts.length - 1].v)}</text>` : svg``;
   const meLast = me.at(-1)?.v ?? 0, avLast = av.at(-1)?.v ?? 0;
   const band = hiFrom != null && hiFrom > rounds[0] ? svg`<rect x=${x(hiFrom) - 16} y=${pt - 10} width=${x(rounds[rounds.length - 1]) - x(hiFrom) + 32} height=${H - pt - pb + 10} rx="8" style=${`fill:${BAND}`}></rect>` : svg``;
   return html`${legend3(cut.length > 0)}<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label=${`${EV} 종합 추이(200점)`}>
     ${band}
-    ${ticks.map((v) => svg`<line x1=${pl} x2=${W - pr + 10} y1=${y(v)} y2=${y(v)} style=${`stroke:${GRID}`} stroke-width="1"></line><text x=${pl - 6} y=${y(v) + 4} text-anchor="end" font-size="10" style=${`fill:${MUTE}`}>${v}</text>`)}
+    ${chartYAxis(ticks, y, pl, W - pr + 10)}
     ${rounds.map((m) => svg`<text x=${x(m)} y=${H - 10} text-anchor="middle" font-size="11" style=${`fill:${MUTE}`}>${m}회</text>`)}
     ${line(cut, CUTC, "2 4")}${cut.length ? svg`<text x=${x(cut[cut.length - 1].m) + 9} y=${y(cut[cut.length - 1].v) + 4} font-size="10.5" style=${`fill:${CUTC}`}>안전선 ${f1(cut[cut.length - 1].v)}</text>` : svg``}
-    ${line(av, AVG)}${line(me, STU)}${dots(av, AVG, "반 평균")}${dots(me, STU, name)}
+    ${line(av, AVG, chartDash(AV))}${line(me, STU)}${dots(av, AV, "반 평균")}${dots(me, ME, name)}
     ${end(me, "학생", meLast >= avLast ? -6 : 14)}${end(av, "평균", meLast >= avLast ? 14 : -6)}
   </svg>`;
 }
@@ -59,8 +61,8 @@ export function barsChart(items: { name: string; v: number; avg: number | null }
   if (!subs.length) return html`<div class="empty">과목 기록이 없습니다.</div>`;
   const W = 560, H = 220, pl = 32, pb = 26, pt = 18, band = (W - pl - 8) / subs.length, bw = Math.min(24, band * 0.5);
   const y = (v: number) => pt + (H - pt - pb) * (1 - v / 100);
-  return html`${legend()}<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="과목별 종합 점수">
-    ${[0, 50, 100].map((v) => svg`<line x1=${pl} x2=${W - 6} y1=${y(v)} y2=${y(v)} style=${`stroke:${GRID}`} stroke-width="1"></line><text x=${pl - 6} y=${y(v) + 4} text-anchor="end" font-size="10" style=${`fill:${MUTE}`}>${v}</text>`)}
+  return html`${chartLegend([{ label: "학생", i: ME, kind: "bar" }, { label: "반 평균", i: AV, kind: "line", dash: "" }])}<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="과목별 종합 점수">
+    ${chartYAxis([0, 25, 50, 75, 100], y, pl, W - 6)}
     ${subs.map((s, i) => {
       const cx = pl + band * i + band / 2, v = s.v, a = s.avg;
       const top = y(v), h = Math.max(0, y(0) - top), rr = Math.min(4, h);

@@ -1,7 +1,9 @@
 // 공용 창 부품(화면_기준 4-6): 가운데 창(openDialog) · 옆 창(openSheet) · 확인 창(ask).
 // 셋 다 같은 규칙: [닫기]·Esc·바깥 누르기로 닫힘, 커서는 창 안에만, 닫으면 연 단추로 커서가 돌아감, 뒤 화면은 안 움직임,
 // 좁은 화면(767 이하)은 화면 가득, 움직임은 변수(--dur-*·--ease-*). 창 위에 겹칠 수 있는 것은 확인 창(ask)뿐이다.
-import { html, render, type TemplateResult } from "lit-html";
+import { html, nothing, render, type TemplateResult } from "lit-html";
+import { logo } from "../core/brand";
+import { parseRoute } from "../core/route";
 
 export type DialogSize = "s" | "m" | "l";
 export interface DialogOpt {
@@ -9,6 +11,14 @@ export interface DialogOpt {
   size?: DialogSize;
   /** 입력이 바뀐 채 닫으려 하면 ask() 로 한 번 묻는다. 저장 뒤 닫기(close)는 묻지 않는다 */
   dirty?: () => boolean;
+  /** 머리 줄 단추(제목 오른쪽). 주면 ✕ 대신 [닫기] 글자 단추(출력물 보기 창) */
+  tools?: () => TemplateResult;
+  /** 머리에 그 작업공간의 출력물 로고(사용 안내 창, 화면_기준 4-9) */
+  logo?: boolean;
+  /** 창에 붙일 class */
+  className?: string;
+  /** 닫힌 뒤(어떤 길로 닫혀도 한 번) */
+  onClose?: () => void;
 }
 /** body 에 넘기는 것: close(바로 닫기 — 저장 뒤 등), redraw(다시 그리기), cancel(사람이 닫기 — 바뀐 것이 있으면 묻는다) */
 export type DialogBody = (close: () => void, redraw: () => void, cancel: () => void) => TemplateResult;
@@ -101,10 +111,15 @@ const closeBtn = (cancel: () => void) => html`<button class="btn sm dlg-x" @clic
  *  body 는 <div class="db">(본문 — 이것만 스크롤) 와 <div class="df">(아래 줄 — 주 단추 하나는 오른쪽 끝) 를 그린다. */
 export function openDialog(title: string, body: DialogBody, opt: DialogOpt = {}): DialogHandle {
   let h: DialogHandle | null = null;
-  const m = mount("dialog", title, () => html`<div class="dh"><h2>${title}</h2><div class="sp"></div>${closeBtn(() => h?.cancel())}</div>`, body, opt);
+  const lg = opt.logo ? logo(parseRoute().ws, "doc") : null;
+  const m = mount("dialog", title, () => html`<div class="dh">${lg ? html`<img class="dlg-logo" src=${lg.url} alt="">` : nothing}<h2>${title}</h2><div class="sp"></div>${opt.tools
+    ? html`${opt.tools()}<button class="btn" @click=${() => h?.cancel()}>닫기</button>` : closeBtn(() => h?.cancel())}</div>`, body, opt);
   h = m;
   return { close: m.close, redraw: m.redraw, cancel: m.cancel };
 }
+
+/** 사용 안내 창: 큰 창 + 머리에 그 작업공간의 출력물 로고(있을 때) */
+export const openHelp = (title: string, body: DialogBody): DialogHandle => openDialog(title, body, { size: "l", logo: true });
 
 /** 옆 창(오른쪽에서 나옴, 폭 하나). head 는 제목 아래 작은 글(subtitle)까지. 주소가 바뀌면 닫는다 */
 export function openSheet(title: string, body: DialogBody, opt: { subtitle?: () => TemplateResult | string; dirty?: () => boolean; className?: string } = {}): DialogHandle {

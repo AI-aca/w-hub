@@ -176,8 +176,10 @@ const MK = () => `/#/weiz/mock/${S.mock}`;
 const openCond = async (page: Page) => { const b = page.locator(".cond-sum"); if (await b.isVisible() && (await b.getAttribute("aria-expanded")) === "false") await b.click(); };
 /** 학생 › 조건 줄 연도 고르기(PR #32). 같은 창에서는 고른 연도가 남으므로 02 는 늘 올해로 되돌린 뒤 찍는다 */
 const pickYear = (v: string) => async (page: Page) => { await openCond(page); await page.locator(".cond").getByLabel("연도", { exact: true }).selectOption(v); await settle(page); };
-/** 평가 대시보드 학생 상세·학생 리포트 아래의 '작업공간 A 모의고사' 칸(문서 61, 읽기만)을 화면 안으로 굴림 */
+/** 평가 대시보드 학생 상세·학생 리포트 아래의 '작업공간 A 모의고사' 칸(문서 61, 읽기만)을 화면 안으로 굴림. 학생 리포트는 목록 첫 학생의 보기 창 아래 */
 const toMockRead = async (page: Page) => {
+  const first = page.locator(".rp-list button.pv-open").first();
+  if (await first.count()) { await first.click(); await expect(page.locator("dialog.pv .rp-page").first()).toBeVisible({ timeout: 15_000 }); }
   const box = page.locator(".mr").first();
   if (!(await box.count())) return; // 모의고사 열람 권한이 없는 계정은 칸이 없다
   await expect(box.locator("table, p.note").first()).toBeVisible({ timeout: 15_000 });
@@ -185,11 +187,10 @@ const toMockRead = async (page: Page) => {
 };
 /** 학생 리포트 2쪽 실전특강 평가 성적표 머리: 결석 과목이 있는 학생(박학생13)으로 바꿔 '회차 · 날짜' + '일부 과목' 칩을 화면 안으로(검수 낮음) */
 const toRepMock = async (page: Page) => {
-  await openCond(page); // 학생 고르기는 조건 줄(4회차 PR 4-B)
-  const pick = page.locator(".cond").getByLabel("학생");
+  const pick = page.locator(".rp-list").getByRole("button", { name: "박학생13", exact: true }); // 학생은 목록 → 보기 창(덧붙임 8)
   if (!(await pick.count())) return;
-  await pick.selectOption({ label: "박학생13" });
-  const t = page.locator("table.rk").first();
+  await pick.click();
+  const t = page.locator("dialog.pv table.rk").first();
   await expect(t).toBeVisible({ timeout: 15_000 });
   await t.scrollIntoViewIfNeeded();
 };

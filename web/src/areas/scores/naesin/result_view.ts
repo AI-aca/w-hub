@@ -1,21 +1,19 @@
 // 내신 › 성적 결과 화면의 그리기(글자·표·그래프). 숫자·글자는 모두 계산 파일(shared/core/naesin_calc)의 결과를 그대로 쓴다.
-// 그래프 색은 공용 CSS 토큰(app.css :root)만 쓴다. 이 파일은 CSS·그림 파일을 가져오지 않는다(원본 대조 시험이 브라우저 없이 불러 쓴다).
+// 그래프는 차트 공용 부품(shared/ui/chart.ts, 화면_기준 4-8): 색 차례 --chart-1..6, 흑백에서도 선 모양·점 모양·조각 틈으로 구별, 축 값 표시.
+// 이 파일은 CSS·그림 파일을 가져오지 않는다(원본 대조 시험이 브라우저 없이 불러 쓴다).
 import { html, nothing, svg, type TemplateResult } from "lit-html";
+import { CHART_N, chartColor, chartDash, chartMark, chartSwatch, chartYAxis, donutSegs } from "../../../shared/ui/chart";
 import { type Series, type StatsView, type TableLine } from "../../../shared/core/naesin_calc";
 import { kpiGrid } from "../../../shared/ui/kpi";
 
-export const RC = ["var(--ch1)", "var(--ch2)", "var(--ch3)", "var(--ch4)", "var(--ch5)", "var(--ch6)", "var(--ch7)", "var(--ch8)", "var(--ch9)", "var(--ch10)"];
-const BAND_C = ["var(--ch3)", "var(--ch1)", "var(--ch2)", "var(--ch4)", "var(--ch-mute)"];
-const CENTER_C = "var(--ch-center)";
+/** 센터 평균 선: 마지막 색(회남색) + 긴 점선 + 빈 원 — 학생 선들과 모양으로도 갈린다 */
+const CENTER_I = CHART_N - 1, CENTER_DASH = "6 4";
 const tone = (t: string) => (t === "full" ? "nr-s100" : t === "p90" ? "nr-s90" : "");
 
 /** 원형 그래프(점수 범위 5구간) + 범례(구간 · 인원) */
 export function donut(bands: [string, number][]): TemplateResult {
-  const tot = bands.reduce((a, [, c]) => a + c, 0) || 1, C = 2 * Math.PI * 15.5;
-  let off = 0;
-  const segs = bands.map(([, c], i) => { const len = (c / tot) * C; const s = svg`<circle r="15.5" cx="21" cy="21" fill="none" stroke=${BAND_C[i]} stroke-width="7" stroke-dasharray=${`${len.toFixed(2)} ${(C - len).toFixed(2)}`} stroke-dashoffset=${(-off).toFixed(2)} transform="rotate(-90 21 21)"/>`; off += len; return s; });
-  return html`<div class="nr-donut"><svg viewBox="0 0 42 42" width="190" height="190" role="img" aria-label="점수 범위 분포">${segs}</svg>
-    <ul class="nr-legend">${bands.map(([b, c], i) => html`<li><i style=${`background:${BAND_C[i]}`}></i>${b} <b>${c}</b>명</li>`)}</ul></div>`;
+  return html`<div class="nr-donut"><svg viewBox="0 0 42 42" width="190" height="190" role="img" aria-label="점수 범위 분포">${donutSegs(bands.map(([, c]) => c))}</svg>
+    <ul class="nr-legend">${bands.map(([b, c], i) => html`<li>${chartSwatch({ i, kind: "dot" })}${b} <b>${c}</b>명</li>`)}</ul></div>`;
 }
 
 /** 꺾은선 그래프(여러 선). y 는 0~100 점수 눈금 */
@@ -27,15 +25,16 @@ export function lines(labels: string[], sets: Series[], unit = ""): TemplateResu
   const y = (v: number) => T + (H - T - B) * (1 - (v - lo) / span);
   const ticks = Array.from({ length: Math.round(span / 10) + 1 }, (_, i) => lo + i * 10);
   let ci = 0;
-  const col = sets.map((s) => (s.center ? CENTER_C : RC[ci++ % RC.length]));
+  const idx = sets.map((s) => (s.center ? CENTER_I : ci++ % (CHART_N - 1))); // 학생 선은 1~5번 색, 6번은 센터 평균
+  const dash = (k: number) => (sets[k].center ? CENTER_DASH : chartDash(idx[k]));
   const path = (d: (number | null)[]) => { let p = "", on = false; d.forEach((v, j) => { if (v === null) return; p += `${on ? "L" : "M"}${x(j).toFixed(1)} ${y(v).toFixed(1)} `; on = true; }); return p; };
   return html`<div class="nr-line"><svg viewBox="0 0 ${W} ${H}" width="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="추이 그래프">
-      ${ticks.map((t) => svg`<line x1=${L} x2=${W - R} y1=${y(t)} y2=${y(t)} stroke="var(--line2)"/><text x=${L - 6} y=${y(t) + 4} text-anchor="end" font-size="11" fill="var(--mute)">${t}${unit}</text>`)}
-      ${labels.map((l, j) => svg`<text x=${x(j)} y=${H - 8} text-anchor="middle" font-size="11" fill="var(--ink2)">${l}</text>`)}
-      ${sets.map((s, i) => svg`<path d=${path(s.data)} fill="none" stroke=${col[i]} stroke-width="2" stroke-dasharray=${s.center ? "6 4" : "none"}/>
-        ${s.data.map((v, j) => (v === null ? nothing : svg`<circle cx=${x(j)} cy=${y(v)} r="3" fill=${col[i]}><title>${s.label} ${labels[j]}: ${v}${unit}</title></circle>`))}`)}
+      ${chartYAxis(ticks, y, L, W - R, (t) => `${t}${unit}`)}
+      ${labels.map((l, j) => svg`<text x=${x(j)} y=${H - 8} text-anchor="middle" font-size="11" style="fill:var(--chart-text)">${l}</text>`)}
+      ${sets.map((s, i) => svg`<path d=${path(s.data)} fill="none" style=${`stroke:${chartColor(idx[i])}`} stroke-width="2" stroke-dasharray=${dash(i) || "none"}/>
+        ${s.data.map((v, j) => (v === null ? nothing : chartMark(s.center ? 4 : idx[i], x(j), y(v), 3, `${s.label} ${labels[j]}: ${v}${unit}`, chartColor(idx[i]))))}`)}
     </svg>
-    <ul class="nr-legend">${sets.map((s, i) => html`<li><i class=${s.center ? "dash" : ""} style=${`background:${col[i]}`}></i>${s.label}</li>`)}</ul></div>`;
+    <ul class="nr-legend">${sets.map((s, i) => html`<li>${chartSwatch({ i: s.center ? 4 : idx[i], kind: "line", color: chartColor(idx[i]), dash: dash(i) })}${s.label}</li>`)}</ul></div>`;
 }
 
 /** 통계(원본 rRenderStats): 요약 5칸(공용 kpiGrid) · 점수 범위 · 학교·학년별 · 담당자별(관리만) */
@@ -63,7 +62,7 @@ export function studentTable(labels: string[], ls: TableLine[], pick: (key: stri
       const u = stuHref?.(p.key) ?? "";
       return html`<tr><td class="l"><a href="#" @click=${(e: Event) => { e.preventDefault(); pick(p.key); }}>${p.name}</a>${u ? html` <a class="stu-go" href=${u} title=${`${p.name} 학생 상세`} aria-label=${`${p.name} 학생 상세`}>↗</a>` : nothing}</td><td class="c">${p.grade}</td>
         ${p.cells.map((c) => html`<td class="c ${tone(c.tone)}">${c.text}</td>`)}
-        <td class="c">${p.spark ? html`<svg width="70" height="20" aria-hidden="true"><polyline fill="none" stroke="var(--ch1)" stroke-width="1.6" points=${p.spark}/></svg>` : nothing}</td>
+        <td class="c">${p.spark ? html`<svg width="70" height="20" aria-hidden="true"><polyline fill="none" style="stroke:var(--chart-1)" stroke-width="1.6" points=${p.spark}/></svg>` : nothing}</td>
         <td class="c ${p.diff.dir > 0 ? "nr-up" : p.diff.dir < 0 ? "nr-dn" : ""}">${p.diff.text}</td></tr>`;
     })}</tbody></table></div>`;
 }
