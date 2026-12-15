@@ -37,6 +37,28 @@ const dbRows = async (day: string) => await db`select id::int as id, kind, sub, 
 const toasts = (page: Page) => page.locator("#toasts .toast");
 const dlg = (page: Page, name: string) => page.getByRole("dialog", { name });
 
+/** 공용 틀(paper-rest-117): [보기·인쇄] → 보기 창 종이(쪽 수 = pages) · 종이 안 표 글자 = 화면 카드 표 글자 그대로 · 잘린 쪽 없음 · [인쇄] = 종이만 인쇄 자리로 */
+async function paperSame(page: import("@playwright/test").Page, src: string, title: string, pages: number): Promise<void> {
+  const txt = (sel: string) => page.locator(sel).evaluateAll((ts) => ts.map((t) => [...t.querySelectorAll("tr")].map((tr) => [...tr.querySelectorAll("th,td")].map((c) => (c.textContent ?? "").replace(/\s+/g, " ").trim()))));
+  const screen = await txt(`${src} table`);
+  await page.getByRole("button", { name: "보기·인쇄" }).click();
+  const pv = page.locator("dialog.pv");
+  await expect(pv.locator(".paper")).toHaveCount(pages);
+  await expect(pv.locator(".paper-title").first()).toHaveText(title);
+  await expect(pv.locator(".paper-pg").last()).toHaveText(`${pages} / ${pages}`);
+  expect(await txt("dialog.pv .paper table")).toEqual(screen);
+  await expect(pv.locator(".paper.over")).toHaveCount(0);
+  expect(await pv.locator(".paper .paper-b").evaluateAll((bs) => bs.filter((b) => b.scrollWidth > b.clientWidth + 1).length), "종이 옆으로 넘친 것 없음").toBe(0);
+  if (process.env.SHOTS_DIR) await pv.screenshot({ path: `${process.env.SHOTS_DIR}/paper_${title.replace(/\s/g, "")}.png` }); // 종이 모양 사진(보고용)
+  await expect(pv.getByRole("button", { name: "이미지로 저장" })).toBeVisible(); // 그림 저장은 그대로(창 안에도)
+  await page.evaluate(() => { window.print = () => {}; });
+  await pv.getByRole("button", { name: "인쇄", exact: true }).click();
+  await expect(page.locator("#paper-print .paper")).toHaveCount(pages);
+  await page.evaluate(() => { if (document.getElementById("paper-print")) dispatchEvent(new Event("afterprint")); });
+  await pv.getByRole("button", { name: "닫기", exact: true }).click();
+  await expect(pv).toHaveCount(0);
+}
+
 test("꺼진 영역: 0024 는 영역을 꺼 둔 채로 만들고, 꺼져 있으면 원장에게도 위 메뉴에 일일보고가 없다", async ({ page, request }) => {
   const [a] = await db`select ready from core.workspace_areas where workspace_id = ${WS} and area = 'daily'`;
   expect(a.ready, "migration 이 영역을 켜지 않음").toBe(false);
@@ -141,6 +163,7 @@ test("줄 넣기·고치기·삭제·되살리기: 넣는 대로 학생수가 �
   const dl = page.waitForEvent("download");
   await page.getByRole("button", { name: "이미지로 저장" }).click();
   expect((await dl).suggestedFilename()).toMatch(/^일별 보고_2026-03-10_흰배경\.png$/);
+  await paperSame(page, "#daily-count", "일별 보고", 1);
 });
 
 test("구분 바꾸기: 신규 → 진단은 유형 비움·진단비 기본 금액, 진단 → 신규는 수강료 비움 + 유형을 고르면 함께 저장(서버 오류 글 없음)", async ({ page }) => {

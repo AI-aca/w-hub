@@ -57,5 +57,133 @@
    "#0b0f1a": 1
   }
  },
- "word": {}
+ "word": {},
+ "live": {
+  "web/src/areas/admin/logs.ts": {
+   ".value·.checked 묶음에 live 없음": 3
+  },
+  "web/src/areas/admin/org.ts": {
+   ".value·.checked 묶음에 live 없음": 4
+  },
+  "web/src/areas/admin/users.ts": {
+   ".value·.checked 묶음에 live 없음": 3
+  },
+  "web/src/areas/admission/assignments.ts": {
+   ".value·.checked 묶음에 live 없음": 1
+  },
+  "web/src/areas/admission/basis.ts": {
+   ".value·.checked 묶음에 live 없음": 1
+  },
+  "web/src/areas/admission/bulk.ts": {
+   ".value·.checked 묶음에 live 없음": 5
+  },
+  "web/src/areas/admission/common_iq.ts": {
+   ".value·.checked 묶음에 live 없음": 5
+  },
+  "web/src/areas/admission/essayedit.ts": {
+   ".value·.checked 묶음에 live 없음": 2
+  },
+  "web/src/areas/admission/essayside.ts": {
+   ".value·.checked 묶음에 live 없음": 1
+  },
+  "web/src/areas/admission/exemplars.ts": {
+   ".value·.checked 묶음에 live 없음": 13
+  },
+  "web/src/areas/admission/foreign_pass.ts": {
+   ".value·.checked 묶음에 live 없음": 4
+  },
+  "web/src/areas/admission/materials.ts": {
+   ".value·.checked 묶음에 live 없음": 5
+  },
+  "web/src/areas/admission/mock_iv.ts": {
+   ".value·.checked 묶음에 live 없음": 6
+  },
+  "web/src/areas/admission/scilist.ts": {
+   ".value·.checked 묶음에 live 없음": 3
+  },
+  "web/src/areas/admission/sciset.ts": {
+   ".value·.checked 묶음에 live 없음": 3
+  },
+  "web/src/areas/admission/settings.ts": {
+   ".value·.checked 묶음에 live 없음": 3
+  },
+  "web/src/areas/admission/stuedit.ts": {
+   ".value·.checked 묶음에 live 없음": 1
+  },
+  "web/src/areas/admission/stumore.ts": {
+   ".value·.checked 묶음에 live 없음": 2
+  },
+  "web/src/areas/admission/upload.ts": {
+   ".value·.checked 묶음에 live 없음": 2
+  },
+  "web/src/areas/admission/view.ts": {
+   ".value·.checked 묶음에 live 없음": 11
+  },
+  "web/src/areas/class/followup.ts": {
+   ".value·.checked 묶음에 live 없음": 2
+  },
+  "web/src/areas/class/plan.ts": {
+   ".value·.checked 묶음에 live 없음": 1
+  },
+  "web/src/areas/class/report.ts": {
+   ".value·.checked 묶음에 live 없음": 2
+  },
+  "web/src/areas/class/roster.ts": {
+   ".value·.checked 묶음에 live 없음": 5
+  },
+  "web/src/areas/class/rules.ts": {
+   ".value·.checked 묶음에 live 없음": 2
+  },
+  "web/src/areas/class/setup.ts": {
+   ".value·.checked 묶음에 live 없음": 2
+  },
+  "web/src/areas/class/timetable.ts": {
+   ".value·.checked 묶음에 live 없음": 12
+  },
+  "web/src/areas/daily/cards.ts": {
+   ".value·.checked 묶음에 live 없음": 1
+  },
+  "web/src/areas/daily/rows.ts": {
+   ".value·.checked 묶음에 live 없음": 5
+  },
+  "web/src/areas/daily/settings.ts": {
+   ".value·.checked 묶음에 live 없음": 5
+  },
+  "web/src/areas/daily/view.ts": {
+   ".value·.checked 묶음에 live 없음": 1
+  },
+  "web/src/areas/scores/cond.ts": {
+   ".value·.checked 묶음에 live 없음": 1
+  },
+  "web/src/areas/scores/input.ts": {
+   ".value·.checked 묶음에 live 없음": 3
+  },
+  "web/src/areas/scores/naesin/honor.ts": {
+   ".value·.checked 묶음에 live 없음": 3
+  },
+  "web/src/areas/scores/naesin/pick.ts": {
+   ".value·.checked 묶음에 live 없음": 2
+  },
+  "web/src/areas/scores/report.ts": {
+   ".value·.checked 묶음에 live 없음": 2
+  },
+  "web/src/areas/scores/report_export.ts": {
+   ".value·.checked 묶음에 live 없음": 1
+  },
+  "web/src/areas/scores/view.ts": {
+   ".value·.checked 묶음에 live 없음": 4
+  },
+  "web/src/areas/students/detail.ts": {
+   ".value·.checked 묶음에 live 없음": 1
+  },
+  "web/src/areas/students/tracks.ts": {
+   ".value·.checked 묶음에 live 없음": 2
+  },
+  "web/src/areas/students/view.ts": {
+   ".value·.checked 묶음에 live 없음": 4
+  },
+  "web/src/shared/ui/homepage_push.ts": {
+   ".value·.checked 묶음에 live 없음": 2
+  }
+ }
 }

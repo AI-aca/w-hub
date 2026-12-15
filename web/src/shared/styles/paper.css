@@ -18,7 +18,7 @@
   font-size:var(--fs-m); line-height:1.45; box-shadow:var(--sh-1); border:1px solid var(--p-line2);
   -webkit-print-color-adjust:exact; print-color-adjust:exact;
 }
-.paper.land{width:1123px; height:794px}
+.paper.land{width:1123px; height:794px; min-height:0} /* app.css 의 옛 .paper 최소 높이(1050)를 이기게 */
 /* 내용이 길어 여러 쪽으로 흘러가는 종이(표 머리를 쪽마다 되풀이) */
 .paper.flow{height:auto; min-height:1123px}
 .paper-h{display:flex; align-items:center; gap:var(--sp-3); padding-bottom:var(--sp-2); border-bottom:2px solid var(--p-main)}
@@ -54,10 +54,11 @@
   body.pr-paper > :not(#paper-print){display:none!important}
   body.pr-paper #paper-print{position:static; display:block}
   #paper-print :is(.paper, .mrp){page:paper; box-shadow:none; border:0; margin:0; break-after:page; page-break-after:always}
-  #paper-print :is(.paper.land){page:paper-land}
+  /* 가로 종이: A4 가로 높이(210mm = 793.7px)보다 794px 가 조금 길어 빈 둘째 쪽이 생기던 것 → 인쇄에서만 793px */
+  #paper-print :is(.paper.land){page:paper-land; height:793px}
   #paper-print :is(.paper, .mrp):last-child{break-after:auto; page-break-after:auto}
   #paper-print .paper.flow{height:auto}
-  #paper-print :is(tr, .p-keep, .rp-card, .rp-box, .rp-plan .pl, .chart-box){break-inside:avoid; page-break-inside:avoid}
+  #paper-print :is(tr, .p-keep, .rp-card, .rp-box, .rp-plan .pl, .chart-box, .daily-paper > .card){break-inside:avoid; page-break-inside:avoid}
   #paper-print thead{display:table-header-group}
   #paper-print :is(.no-print, .noprint){display:none!important}
   #paper-print textarea{border:0; background:transparent; resize:none}
