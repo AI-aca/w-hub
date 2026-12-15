@@ -7,7 +7,7 @@
 // 실패 알림은 그 창의 오류 줄에도 적는다(#156 검수 M-1, 확인 검수 M-A). 고친 창이 열린 채 화면을 옮기려 하면 옮기기 전에 묻는다(확인 검수 M-B).
 import { html, nothing, render, type TemplateResult } from "lit-html";
 import { logo } from "../core/brand";
-import { parseRoute } from "../core/route";
+import { parseRoute, replaceHash } from "../core/route";
 
 export type DialogSize = "s" | "m" | "l";
 export interface DialogOpt {
@@ -123,7 +123,8 @@ export async function askLeave(): Promise<boolean> {
 }
 let leaving = false;
 // 기록 칸 번호(history.state.wIdx): 화면을 못 옮기게 되돌릴 때 링크 이동이면 뒤로 한 칸, 뒤로·앞으로 가기면 온 만큼 반대로 — 기록이 꼬이지 않게(#163 확인 검수 N2)
-let cur = 0, reverting = false;
+//   주소를 바꿔 적는 곳은 route.ts replaceHash 로(번호를 지우지 않음 — 검수 L1). 되돌리는 중 표시(reverting)는 되돌아갈 주소이고, 그 주소로 온 이동만 되돌림으로 친다(되돌림이 안 일어나도 표시가 남아 다음 이동을 묻지 않고 넘기지 않게)
+let cur = 0, reverting: string | null = null;
 const idxOf = (): number | undefined => (history.state as { wIdx?: number } | null)?.wIdx;
 const stamp = (i: number) => { history.replaceState({ ...(history.state ?? {}), wIdx: i }, ""); cur = i; };
 if (typeof window !== "undefined") {
@@ -136,14 +137,19 @@ if (typeof window !== "undefined") {
   //   [버리고 옮기기]면 고친 것을 버리고 그 주소로 간다. 새로 고침·탭 닫기는 브라우저 기본 물음(ui.ts 의 beforeunload 가 leaveDirty 를 본다)
   addEventListener("hashchange", (e) => {
     // 되돌린 이동: 화면은 그대로 다시 그린다(main.ts — 그새 다른 화면이 먼저 그려졌어도 원래 화면으로, N3)
-    if (reverting) { reverting = false; cur = idxOf() ?? cur; return; }
+    if (reverting !== null) {
+      const back = location.hash === reverting;
+      reverting = null;
+      if (back) { cur = idxOf() ?? cur; return; }
+    }
     const old = hashOf(e.oldURL), now = location.hash, at = idxOf();
     const shut = closing(old, now), gs = GUARDS.filter((g) => g.dirty() && g.leaves(old, now));
     if (!shut.some((x) => x.dirty()) && !gs.length) { if (at == null) stamp(cur + 1); else cur = at; for (const x of shut.reverse()) x.close(); return; }
     e.stopImmediatePropagation();
-    const r = at == null ? -1 : cur - at; // 되돌리는 걸음: 링크로 새로 쌓인 칸이면 뒤로 한 칸, 뒤로·앞으로 가기면 온 만큼 반대로
-    reverting = true;
-    history.go(r);
+    // 되돌리는 걸음: 링크로 새로 쌓인 칸이면 뒤로 한 칸, 뒤로·앞으로 가기면 온 만큼 반대로, 같은 칸을 바꿔 적었으면(replaceHash) 그 칸의 주소만 되돌림
+    const r = at == null ? -1 : cur - at;
+    if (r === 0) history.replaceState(history.state, "", old);
+    else { reverting = old; history.go(r); }
     if (leaving) return;
     leaving = true;
     void ask("화면을 옮길까요?", gs[0]?.msg ?? DLG_MSG, "버리고 옮기기", "머무르기").then((go) => {
@@ -151,7 +157,7 @@ if (typeof window !== "undefined") {
       if (!go) return;
       for (const g of gs) g.discard();
       for (const x of closing(old, now).reverse()) x.close();
-      if (at == null) location.hash = now; else history.go(-r);
+      if (at == null) location.hash = now; else if (r === 0) replaceHash(now); else history.go(-r);
     });
   });
 }

@@ -119,7 +119,7 @@ Deno.test({ name: "권한: 열람·입력·관리 · 학생 링크로 선생님 
   for (const a of ["admScoringSave", "admExemplars", "admPending", "admSciBasis"]) eq((await Y(T.yad, a, sid)).status, 404, `B 에 없는 기능 ${a}`);
   eq(ok200(await Y(T.yad, "admSettings")).scoring, null, "B 설정에는 채점 기준 없음");
   // 작업공간 B 전용은 A 에서 없음
-  for (const a of ["admForeignGet", "admForeignSave", "admAsgSettings", "admAsgList", "admCiqGet", "admMockGet"]) eq((await A(T.wad, a, sid)).status, 404, `A 에 없는 기능 ${a}`);
+  for (const a of ["admForeignGet", "admForeignSave", "admAsgSettings", "admAsgSave", "admAsgList", "admCiqGet", "admMockGet"]) eq((await A(T.wad, a, sid)).status, 404, `A 에 없는 기능 ${a}`);
 }});
 
 Deno.test({ name: "작업공간 격리: A·B 목록이 섞이지 않음 · 서로의 학생·등록 줄 번호는 404 · B 목록 칸(담당·학급)", ...opts, fn: async () => {

@@ -146,16 +146,14 @@ test("센터·학교·강사: 넓은 화면 3열 · 390px 1열 · 이관 시절 
   await expect(grid).toBeVisible();
   expect(await grid.getAttribute("style")).toBeNull(); // 인라인 격자 없음(admin.css)
   const boxes = async () => Promise.all(["센터", "학교", "강사"].map(async (h) => (await card(page, h).boundingBox())!));
-  let b = await boxes();
-  expect(new Set(b.map((x) => Math.round(x.y))).size).toBe(1); // 한 줄에 셋
+  // 크기를 바꾼(또는 막 연) 바로 뒤 다시 그려지기 전에 재면 흔들린다(항목 117 흔들림 표) — 그 모양이 될 때까지 다시 잰다(고정 시간 기다림 없음)
+  const shape = async () => { const b = await boxes(); return { rows: new Set(b.map((x) => Math.round(x.y))).size, cols: new Set(b.map((x) => Math.round(x.x))).size, down: b[1].y > b[0].y && b[2].y > b[1].y }; };
+  await expect.poll(shape).toMatchObject({ rows: 1, cols: 3 }); // 한 줄에 셋
   await expect(page.locator("main")).not.toContainText("옮겨 올 때");
   await expect(card(page, "학교")).toContainText("등록된 학교가 없습니다");
   await expect(card(page, "강사")).toContainText("등록된 강사가 없습니다");
   await page.setViewportSize({ width: 390, height: 844 });
-  b = await boxes();
-  expect(new Set(b.map((x) => Math.round(x.x))).size).toBe(1); // 한 열
-  expect(b[1].y).toBeGreaterThan(b[0].y);
-  expect(b[2].y).toBeGreaterThan(b[1].y);
+  await expect.poll(shape).toEqual({ rows: 3, cols: 1, down: true }); // 한 열 · 센터 → 학교 → 강사 차례로 아래로
   await noOverflow(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await shot2(page, "c04_명부_빈");

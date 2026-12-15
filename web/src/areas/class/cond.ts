@@ -3,7 +3,7 @@
 //   고른 학기는 주소의 <학기 id> 로 남아 화면을 옮겨도 이어진다(#/<작업공간>/class/<학기 id>/<화면>). 과정은 학기에서 정해진다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
-import { go, href } from "../../shared/core/route";
+import { go, href, parseRoute } from "../../shared/core/route";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { failHere } from "../../shared/ui/net";
@@ -45,8 +45,8 @@ function pickCtl(app: App): TemplateResult {
   const wait = (label: string) => html`<select class="sel" aria-label=${label} disabled><option>…</option></select>`;
   if (!m) return html`${cf(wait("과정"), "과정")}${cf(wait("학기"), "학기")}`;
   const screen = app.route.parts[1] ?? "overview";
-  // 누른 때의 화면(그린 때가 아니라) — 왼쪽 위 칸은 화면을 옮겨도 다시 그려지지 않을 수 있다
-  const now = () => app.route.parts[1] ?? "overview";
+  // 누른 때의 주소에서 화면을 읽는다(그린 때·app.route 가 아니라) — 화면을 막 옮긴 직후에는 아직 앞 화면으로 그려져 있을 수 있다
+  const now = () => { const r = parseRoute(); return r.menu === "class" ? r.parts[1] ?? "overview" : screen; };
   const courses = m.courses.filter((c) => c.active || c.id === S.courseId);
   if (!courses.length) return setupLink(app, "아직 과정이 없습니다.");
   const pick = (courseId: number) => {

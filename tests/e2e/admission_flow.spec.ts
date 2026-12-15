@@ -106,7 +106,9 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
   await type(reg.getByLabel("1번째 줄 이름"), NAME);
   await type(reg.getByLabel("1번째 줄 학교"), "가상흐름중학교");
   const ctr = reg.getByLabel("1번째 줄 센터");
-  if (await ctr.count()) await pick(ctr, { index: 1 });
+  // 작업공간 A 시험 자료는 센터가 여럿이라 센터 칸이 늘 있다(검수 L4 — 없으면 건너뛰지 않고 실패)
+  await expect(ctr).toBeVisible();
+  await pick(ctr, { index: 1 });
   // 구분: 생기부 메뉴에서 열면 '생기부 분석만'이 미리 골라진다 — 자소서·지원·합격까지 하려면 '입시 관리'로
   await pick(reg.getByLabel("입시 구분"), "manage");
   await shot(page, "학생등록_창");

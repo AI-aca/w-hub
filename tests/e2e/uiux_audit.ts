@@ -288,7 +288,16 @@ export async function audit(page: Page, wide = false): Promise<{ findings: Findi
         const b = box?.getBoundingClientRect();
         if (b && (c.left < b.left - 1 || c.right > b.right + 1)) add("표_겹침", cell, "고정 칸이 상자 밖");
         if (cell.scrollWidth > cell.clientWidth + 1) add("표_겹침", cell, "고정 칸 글자가 칸 밖");
-        if (c.bottom > 0 && c.top < innerHeight && c.width > 4 && c.height > 4) {
+        // 본문(.content)이 위아래로 밀려 고정 칸이 그 상자 밖(머리 줄 뒤)으로 나간 것은 '가려짐'이 아니라 안 보이는 것 — 가운데 점이 그 상자 안에 보일 때만 잰다
+        //   (표 상자 .tbox 처럼 옆으로만 미는 상자도 위아래가 auto 로 잡히므로 감싼 상자 모두를 본다)
+        const cy = c.top + c.height / 2;
+        let inView = true;
+        for (let ys = cell.parentElement; ys && inView; ys = ys.parentElement) {
+          if (!/auto|scroll|hidden/.test(getComputedStyle(ys).overflowY)) continue;
+          const yr = ys.getBoundingClientRect();
+          if (cy < yr.top || cy > yr.bottom) inView = false;
+        }
+        if (inView && c.bottom > 0 && c.top < innerHeight && c.width > 4 && c.height > 4) {
           const top = document.elementFromPoint(Math.min(c.left + c.width / 2, innerWidth - 1), Math.min(c.top + c.height / 2, innerHeight - 1));
           if (top && !cell.contains(top) && !top.contains(cell) && !top.closest("dialog, #toasts, .top, thead")) add("표_겹침", cell, "고정 칸 위에 다른 칸");
         }

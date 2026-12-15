@@ -28,8 +28,8 @@ export function studentTabs(app: App, id: string) {
   const regs = D.id === id ? D.data?.regs ?? [] : [];
   const reg = regs.find((r) => r.status === "active") ?? regs[0];
   if (reg) return essayTabs(app, id, reg.id);
-  // 작업공간 B(외고·국제고)는 [생기부 채점] 하나(옛 과학고 점수 근거 탭 없음)
-  return app.ws === "yonsei" ? [{ key: "record", label: "생기부 채점", href: admHref(app.ws, id) }]
+  // 작업공간 B(외고·국제고)는 [생기부 진단] 하나(옛 과학고 점수 근거 탭 없음)
+  return app.ws === "yonsei" ? [{ key: "record", label: "생기부 진단", href: admHref(app.ws, id) }]
     : [{ key: "record", label: "생기부 진단", href: admHref(app.ws, id) }, { key: "basis", label: "점수 근거", href: admHref(app.ws, id, "basis") }];
 }
 
