@@ -3,7 +3,7 @@
 // 커서는 창 안에만, 닫으면 연 단추로 커서가 돌아감, 뒤 화면은 안 움직임, 화면(주소의 경로)을 옮기면 닫힘,
 // 좁은 화면(767 이하)은 화면 가득, 움직임은 변수(--dur-*·--ease-*). 창 위에 겹칠 수 있는 것은 확인 창(ask)뿐이다.
 // 알림(toast)은 열린 창이 있으면 맨 위 창 안으로 옮겨 늘 보이고 읽히게 하고, 실패 알림은 그 창의 오류 줄에도 적는다(#156 검수 M-1).
-import { html, nothing, render, type TemplateResult } from "lit-html";
+import { html, render, type TemplateResult } from "lit-html";
 
 export type DialogSize = "s" | "m" | "l";
 export interface DialogOpt {
@@ -108,12 +108,17 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
     asking = true;
     void ask("닫을까요?", "고친 내용이 저장되지 않았습니다. 닫으면 고친 내용이 없어집니다.", "버리고 닫기").then((y) => { asking = false; if (y) close(); });
   };
-  const errLine = () => (err ? html`<div class="dlg-err" role="alert">${err}</div>` : nothing);
-  const redraw = () => { if (!shut) render(html`${head()}${errLine()}${body(close, redraw, cancel)}`, d, { renderBefore: end }); };
+  // 오류 줄은 본문을 다시 그리지 않고 글만 바꾼다(다시 그리면 live() 로 묶인 칸이 저장된 값으로 되돌아가 사람이 쓴 글이 없어짐 — 총평 3000자 넘김 등)
+  const setErr = (m: string) => {
+    err = m;
+    const el = d.querySelector<HTMLElement>(":scope > .dlg-err");
+    if (el) { el.textContent = m; el.hidden = !m; }
+  };
+  const redraw = () => { if (!shut) render(html`${head()}<div class="dlg-err" role="alert" hidden></div>${body(close, redraw, cancel)}`, d, { renderBefore: end }); };
   const onEdit = (e: Event) => {
     const t = e.target;
     if (t instanceof Element && t.matches("input,select,textarea") && !t.matches("[type=search],[data-nodirty]") && t.closest(".db")) touched.add(t);
-    if (err) { err = ""; redraw(); } // 다시 고치기 시작하면 앞 실패 글은 지움
+    if (err) setErr(""); // 다시 고치기 시작하면 앞 실패 글은 지움
   };
   d.addEventListener("input", onEdit, true);
   d.addEventListener("change", onEdit, true);
@@ -140,7 +145,7 @@ function mount(kind: "dialog" | "sheet", title: string, head: () => TemplateResu
   d.addEventListener("click", (e) => { if (e.target === d && downOut) cancel(); downOut = false; });
   redraw();
   d.showModal();
-  OPEN.push({ d, cancel, close, err: (m) => { err = m; redraw(); }, plain: kind === "dialog" && !opt.confirm });
+  OPEN.push({ d, cancel, close, err: setErr, plain: kind === "dialog" && !opt.confirm });
   sync();
   // 처음 커서: 본문의 첫 입력 칸(없으면 브라우저 기본 = 창 안 첫 단추)
   d.querySelector<HTMLElement>(".db :is(input:not([type=checkbox]):not([disabled]),select:not([disabled]),textarea:not([disabled]))")?.focus();
