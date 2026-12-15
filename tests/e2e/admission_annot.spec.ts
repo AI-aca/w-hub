@@ -56,8 +56,8 @@ async function openStu(page: Page, link = S.link) {
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
 }
 const nav = (page: Page, name: string) => page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button", { name, exact: true });
-const edUrl = (k = "A") => `/#/weiz/admission/${S[k]}/essay/${S["t" + k]}`;
-const iqUrl = (k = "A") => `/#/weiz/admission/${S[k]}/interview/${S["t" + k]}`;
+const edUrl = (k = "A") => `/#/weiz/essay/${S[k]}/${S["t" + k]}`;
+const iqUrl = (k = "A") => `/#/weiz/interview/${S[k]}/${S["t" + k]}`;
 
 /** 쓰는 칸 하나의 색 자리 확인. 돌려줌: 어긋난 것(bad) · 점으로 확인한 수(checked) · 칠한 곳 수(marks) */
 async function align(ta: Locator): Promise<{ bad: string[]; checked: number; marks: number }> {
@@ -330,8 +330,8 @@ test("영재학교 지원 학생(선생님): 영재만 → \x27지원학교 미�
   await expect(page.locator(".ev-meta")).toContainText(`영재학교 ${GIFT}`);
   await expect(page.locator(".ev-q h2")).toHaveText([`[${GQ}]`]);
   // 목록: 지원학교 칸에 과학고·영재학교
-  await page.goto("/#/weiz/admission");
-  await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "자소서" }).click();
+  await page.goto("/#/weiz/record");
+  await page.locator(".top").getByRole("link", { name: "자소서", exact: true }).click();
   const rowB = page.locator(".content table.t tbody tr").filter({ hasText: "가상첨을" });
   await expect(rowB).toContainText(`영재 ${GIFT}`);
   await expect(rowB).not.toContainText("정보없음");
@@ -420,8 +420,8 @@ test("두 학교 지원 학생(학생 링크): 영재학교 먼저 최종 제출
   await shot(page, "16_두학교_둘다_제출_첫화면");
   await narrow("16_두학교_둘다_제출_첫화면_390");
   // 선생님 목록: 학교마다 상태 한 줄 · 숫자 칸은 학생 한 명(둘 다 최종제출 → 최종제출 1)
-  await open(page, "an-ed@test.kr", "/#/weiz/admission");
-  await page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name: "자소서" }).click();
+  await open(page, "an-ed@test.kr", "/#/weiz/record");
+  await page.locator(".top").getByRole("link", { name: "자소서", exact: true }).click();
   const rowA = page.locator(".content table.t tbody tr").filter({ hasText: "가상첨갑" });
   await expect(rowA.locator(".ps-per").first().locator("> div")).toHaveText(["과학고 최종제출", "영재 최종제출"]);
   await shot(page, "17_목록_학교마다_상태");

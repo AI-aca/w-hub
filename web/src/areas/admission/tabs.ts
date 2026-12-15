@@ -1,41 +1,43 @@
-// 입시 왼쪽 화면 목록(docs/화면_기준.md 3-0): 학생 현황 · 생기부 · 자소서 · 면접(12-14) · 일괄 업로드·진단(입력 이상) · 합격 사례(관리, 6-6) · 입학요강·기출(모두, 6-8) · 입시 설정(관리) · 사용 안내. 6-5.
-// 원본 생기부분석 왼쪽 메뉴(초기 화면·생기부 일괄 업로드·설정·사용 안내 — 일괄·설정은 관리자만 보임)와 같은 자리.
+// 입시 네 메뉴(위 띠 〔입시: 생기부 · 자소서 · 면접 · 지원·합격〕, 뼈대 확정 1·2절)의 왼쪽 화면 목록. 설계 8-2 표:
+//   생기부 = [생기부] 생기부 진단 / [여러 명 한꺼번에] 생기부 일괄 업로드·진단(입력 이상) · 합격 사례 올리기(관리)
+//   자소서 = [자소서] 자소서 · 면접 = [면접] 예상질문·답변 (+ 작업공간 B 모의면접 일정, 입력 이상)
+//   지원·합격 = [지원·합격] 합격·링크 / [자료] 입학요강·기출(B 는 입학요강)
+//   아래 칸(바닥) = 입시 설정(관리) · 입시 사용 안내 — 네 메뉴 모두 같은 화면(설정을 일마다 나누는 것은 다음 차례)
+// 주소는 shared/core/admroute.ts(안쪽 꼴 이름 → 새 주소). 작업공간 B 는 일괄 진단·합격 사례가 없다(54번 E-12).
 import "./tabs.css";
 import type { TemplateResult } from "lit-html";
-import { href } from "../../shared/core/route";
+import { admHref } from "../../shared/core/route";
+import { type AdmMenu, isAdmMenu } from "../../shared/core/admroute";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { screenNav } from "../../shell/layout";
+import { type NavLink, screenNav } from "../../shell/layout";
 
-export type AdmTab = "list" | "record" | "essays" | "interviews" | "bulk" | "exemplars" | "mock" | "materials" | "settings" | "guide";
-/** 학생 번호 자리(#/<작업공간>/admission/<여기>)에 오는 화면 이름 */
+/** 학생 번호 자리(안쪽 꼴 첫 칸)에 오는 화면 이름 */
 export const PAGES = new Set<string>(["bulk", "exemplars", "mock", "materials", "settings", "guide"]);
-/** 일 기준 학생 목록(원장님 12-14: 입시 왼쪽에 생기부·자소서·면접이 보이게) — 학생 현황 목록을 그 보기로 고정해 연다(표 보기 줄 없음) */
-export const LIST_PAGES: Record<string, { view: "diag" | "essay" | "iq"; label: string }> = {
-  record: { view: "diag", label: "생기부" }, essays: { view: "essay", label: "자소서" }, interviews: { view: "iq", label: "면접" },
+/** 메뉴마다 첫 화면인 학생 목록(안쪽 꼴 이름 → 표 보기·제목). 생기부 = 입시 등록 학생 모두, 나머지 = 입시 관리 학생만(항목 116) */
+export const LIST_PAGES: Record<string, { view: "diag" | "essay" | "iq" | "sci"; label: string }> = {
+  record: { view: "diag", label: "생기부 진단" }, essays: { view: "essay", label: "자소서" }, interviews: { view: "iq", label: "예상질문·답변" }, apply: { view: "sci", label: "합격·링크" },
 };
-const work = (app: App) => Object.entries(LIST_PAGES).map(([k, v]) => ({ key: k as AdmTab, label: v.label, icon: "doc", href: href(app.ws, "admission", k) }));
 
-export function admScreens(app: App): { key: AdmTab; label: string; icon: string; href: string }[] {
-  // 작업공간 B(외고·국제고, 7단계): 학생 현황 · 생기부 · 자소서 · 면접 · 모의면접 일정(입력 이상) · 입학요강(기출 없음) · 입시 설정(관리) · 사용 안내. 일괄 진단·합격 사례는 없음(54번 E-12)
-  if (app.ws === "yonsei") return [
-    { key: "list" as const, label: "학생 현황", icon: "users", href: href(app.ws, "admission") },
-    ...work(app),
-    ...(can(app, "admission", "editor") ? [{ key: "mock" as const, label: "모의면접 일정", icon: "list", href: href(app.ws, "admission", "mock") }] : []),
-    { key: "materials" as const, label: "입학요강", icon: "doc", href: href(app.ws, "admission", "materials") },
-    ...(can(app, "admission", "admin") ? [{ key: "settings" as const, label: "입시 설정", icon: "gear", href: href(app.ws, "admission", "settings") }] : []),
-    { key: "guide" as const, label: "사용 안내", icon: "doc", href: href(app.ws, "admission", "guide") },
-  ];
-  return [
-    { key: "list" as const, label: "학생 현황", icon: "users", href: href(app.ws, "admission") },
-    ...work(app),
-    ...(can(app, "admission", "editor") ? [{ key: "bulk" as const, label: "일괄 업로드·진단", icon: "doc", href: href(app.ws, "admission", "bulk") }] : []),
-    ...(can(app, "admission", "admin") ? [{ key: "exemplars" as const, label: "합격 사례", icon: "target", href: href(app.ws, "admission", "exemplars") }] : []),
-    { key: "materials" as const, label: "입학요강·기출", icon: "list", href: href(app.ws, "admission", "materials") },
-    ...(can(app, "admission", "admin") ? [{ key: "settings" as const, label: "입시 설정", icon: "gear", href: href(app.ws, "admission", "settings") }] : []),
-    { key: "guide" as const, label: "사용 안내", icon: "doc", href: href(app.ws, "admission", "guide") },
-  ];
+type Item = { key: string; label: string; icon: string; show?: boolean };
+/** 지금 켜진 입시 메뉴의 가운데 묶음(권한 없는 줄은 뺌) */
+function groups(app: App, menu: AdmMenu): { title: string; items: Item[] }[] {
+  const fo = app.ws === "yonsei";
+  const ed = can(app, "admission", "editor"), adm = can(app, "admission", "admin");
+  if (menu === "essay") return [{ title: "자소서", items: [{ key: "essays", label: "자소서", icon: "pencil" }] }];
+  if (menu === "interview") return [{ title: "면접", items: [{ key: "interviews", label: "예상질문·답변", icon: "list" }, { key: "mock", label: "모의면접 일정", icon: "calendar", show: fo && ed }] }];
+  if (menu === "apply") return [{ title: "지원·합격", items: [{ key: "apply", label: "합격·링크", icon: "target" }] },
+    { title: "자료", items: [{ key: "materials", label: fo ? "입학요강" : "입학요강·기출", icon: "doc" }] }];
+  return [{ title: "생기부", items: [{ key: "record", label: "생기부 진단", icon: "doc" }] },
+    { title: "여러 명 한꺼번에", items: [{ key: "bulk", label: "생기부 일괄 업로드·진단", icon: "tasks", show: !fo && ed }, { key: "exemplars", label: "합격 사례 올리기", icon: "flask", show: !fo && adm }] }];
 }
-/** 왼쪽 = 화면 목록(on = 지금 화면) */
-export const admNav = (app: App, on: string, listHref?: string): TemplateResult =>
-  screenNav([{ items: admScreens(app).map((s) => ({ href: s.key === "list" && listHref ? listHref : s.href, label: s.label, icon: s.icon, on: s.key === on })) }], { label: "입시 화면" });
+
+/** 왼쪽 = 지금 켜진 입시 메뉴의 화면 목록(on = 지금 화면의 안쪽 꼴 이름) */
+export function admNav(app: App, on: string): TemplateResult {
+  const menu: AdmMenu = isAdmMenu(app.route.menu) ? app.route.menu : "record";
+  const link = (i: Item): NavLink => ({ href: admHref(app.ws, i.key), label: i.label, icon: i.icon, on: i.key === on });
+  const gs = groups(app, menu).map((g) => ({ title: g.title, items: g.items.filter((i) => i.show !== false).map(link) }));
+  const bottom = [{ key: "settings", label: "입시 설정", icon: "gear", show: can(app, "admission", "admin") }, { key: "guide", label: "입시 사용 안내", icon: "doc" }]
+    .filter((i) => i.show !== false).map(link);
+  return screenNav(gs, { bottom, label: "입시 화면" });
+}

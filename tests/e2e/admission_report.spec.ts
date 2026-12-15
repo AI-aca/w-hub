@@ -48,7 +48,7 @@ async function open(page: Page, email: string, path: string) {
   await page.goto(path);
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
 }
-const rep = (did: number, mode: string) => `/#/weiz/admission/${S.A}/report/${did}/${mode}`;
+const rep = (did: number, mode: string) => `/#/weiz/record/${S.A}/report/${did}/${mode}`;
 
 /** 쪽마다 글자 조각 목록(브라우저 안): noprint·주석 빼고, 붙은 글자 합치고, 공백 한 칸·앞뒤 공백 없앰 */
 const PAGE_TEXT = (roots: Element[]) => roots.map((root) => {
@@ -268,14 +268,14 @@ test("관리: 조언 다시 만들기(확인 → 만드는 중 → 끝나면 새
 test("학생 화면의 진단지 단추(관리자용은 관리만) · 목록의 '진단 대기'", async ({ page }) => {
   sql(`insert into core.jobs (workspace_id, area, kind, target, status, step, steps, message, result) values ('weiz', 'admission', 'record_diag',
        ${q({ student_id: S.B, record_file_id: 0, stage: "B", diagnose: true })}, 'queued', 1, 2, '③ 조언 단계 대기', ${q({ plan: ["extract", "advice"] })})`);
-  await open(page, "rp-vw@test.kr", "/#/weiz/admission");
+  await open(page, "rp-vw@test.kr", "/#/weiz/record");
   const row = page.locator(".content table tr", { hasText: "가상나" });
   await expect(row.getByText("진단 대기")).toBeVisible();
   await expect(page.locator(".content")).toContainText("'진단 대기' 학생은 창이 닫혀 진단이 다음 단계에서 쉬고 있습니다. 그 학생 화면을 열면 이어집니다.");
   await clean(page, "목록 진단 대기");
   await shot(page, "12_목록_진단대기", false);
   sql(`update core.jobs set status = 'stopped' where target->>'student_id' = '${S.B}'`);
-  await page.goto(`/#/weiz/admission/${S.A}`);
+  await page.goto(`/#/weiz/record/${S.A}`);
   const hist = page.getByLabel("진단 이력");
   await expect(hist.getByRole("link", { name: "교사용" }).first()).toBeVisible();
   await expect(hist.getByRole("link", { name: "관리자용" }), "열람은 관리자용 단추 없음").toHaveCount(0);

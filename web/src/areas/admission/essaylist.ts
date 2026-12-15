@@ -3,7 +3,7 @@
 //   글자수 현황 = 지원학교 문항 최신 글 글자 수 합 / 문항 제한 합(원본 psProgress, 6-2 계산 모듈을 서버가 씀). 제한이 없으면 '정보없음'.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { href } from "../../shared/core/route";
+import { admHref } from "../../shared/core/route";
 import { errMsg, ymdhm } from "../../shared/ui/ui";
 import type { Col } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
@@ -57,8 +57,8 @@ export function essayCols(app: App): Col<Row>[] {
     { key: "te", label: "선생님 수정", num: true, value: (r) => of(r)?.teacher_edits ?? 0, cell: (r) => (of(r)?.teacher_edits ? `${of(r)!.teacher_edits}회` : html`<span class="note">-</span>`) },
     { key: "la", label: "마지막 저장", value: (r) => of(r)?.last_at ?? "", cell: (r) => (of(r)?.last_at ? html`<span class="note" style="white-space:nowrap">${ymdhm(of(r)!.last_at)}</span>` : html`<span class="note">-</span>`) },
     { key: "go", label: "열기", value: () => "", cell: (r) => html`<span style="display:inline-flex;gap:4px;white-space:nowrap">
-      <a class="btn sm" href=${href(app.ws, "admission", r.student_id, "essay", String(r.track_id), "view")} @click=${(e: Event) => e.stopPropagation()}>뷰어</a>
-      <a class="btn sm" href=${href(app.ws, "admission", r.student_id, "essay", String(r.track_id))} @click=${(e: Event) => e.stopPropagation()}>편집</a></span>` },
+      <a class="btn sm" href=${admHref(app.ws, r.student_id, "essay", String(r.track_id), "view")} @click=${(e: Event) => e.stopPropagation()}>뷰어</a>
+      <a class="btn sm" href=${admHref(app.ws, r.student_id, "essay", String(r.track_id))} @click=${(e: Event) => e.stopPropagation()}>편집</a></span>` },
   ];
 }
 

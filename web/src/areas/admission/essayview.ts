@@ -2,7 +2,7 @@
 //   지원학교 문항마다 [라벨] · 문항 내용 · 저장된 최신 글(세부 문항이면 칸마다 제목). 저장하지 않은 글은 나오지 않는다.
 //   PDF 는 브라우저 인쇄로 만든다(인쇄 창에서 'PDF로 저장'). 파일 이름 = [자소서] 이름(학교). 구글 연결 없음(원본은 화면 글을 그림으로 떠 PDF 파일을 바로 내려받았음 — 52번 4-9).
 import { html, nothing, type TemplateResult } from "lit-html";
-import { href } from "../../shared/core/route";
+import { admHref } from "../../shared/core/route";
 import { dt, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -13,6 +13,7 @@ import { schoolTabs } from "./essayschools";
 import { essayFileName, printAs } from "./print";
 import { essayTabs, otherDirty } from "./essayedit";
 import "./essay.css";
+import { admCrumb } from "./crumb";
 
 export function essayViewMain(app: App, sid: string, tid: number): TemplateResult {
   // 앞 학생 요청을 기다리지 않는다(불러오는 열쇠 = 등록 번호, 검수 Es150)
@@ -21,17 +22,17 @@ export function essayViewMain(app: App, sid: string, tid: number): TemplateResul
   const d = E.data;
   if (E.err && E.tid === tid) return failView(app, "자소서를 열 수 없습니다", E.err, () => retry(app, tid));
   if (!d || d.track_id !== tid) return loadingView(app, sid, "자소서 뷰어", tid);
-  if (d.student.id !== sid) return html`${head({ crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: "자소서를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">주소의 학생과 입시 등록이 서로 맞지 않습니다. 학생 목록에서 다시 열어 주세요.</div></div></div>`;
+  if (d.student.id !== sid) return html`${head({ crumb: admCrumb(app), title: "자소서를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">주소의 학생과 입시 등록이 서로 맞지 않습니다. 학생 목록에서 다시 열어 주세요.</div></div></div>`;
   // 영재학교·과학고 둘 다 지원한 학생: 위 학교 고르기에서 고른 학교의 자소서(편집창과 같은 고름, 항목 116)
   const sc = curSchool(), target = sc?.name ?? d.target, name = label(d.student), qs = (sc ? sc.conf : d.conf)?.questions ?? [];
   const fname = essayFileName(name, target);
-  // 머리(화면_기준 3장 3번): 경로 = 입시 › 학생 현황 · 제목 = 학생 이름 · 탭(자소서 = 편집으로) · 주 단추 하나 [인쇄·PDF로 저장]. 인쇄 때 머리는 숨는다(essay.css)
+  // 머리(화면_기준 3장 3번): 경로 = 자소서 · 제목 = 학생 이름 · 탭(자소서 = 편집으로) · 주 단추 하나 [인쇄·PDF로 저장]. 인쇄 때 머리는 숨는다(essay.css)
   return html`${head({
-    crumb: html`입시 › <a href=${href(app.ws, "admission")}>학생 현황</a>`, title: name,
+    crumb: admCrumb(app), title: name,
     chips: html`<span class="chip info">입시 ${d.school_year}학년도</span><span class="chip">뷰어</span>`,
     tabs: essayTabs(app, sid, tid), tab: "essay",
     primary: html`<button class="btn pri" @click=${() => printAs(fname)}>인쇄·PDF로 저장</button>`,
-    actions: html`<a class="btn" href=${href(app.ws, "admission", sid, "essay", String(tid))}>편집으로</a>`,
+    actions: html`<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid))}>편집으로</a>`,
   })}<div class="content ev">
     ${dirty() ? html`<div class="callout al-in noprint" role="status">저장하지 않은 고친 글은 뷰어에 나오지 않습니다. 편집으로 돌아가 저장하세요.</div>` : nothing}
     <div class="noprint">${schoolTabs(schools(), target, (n) => { pickSchool(n); app.redraw(); })}</div>

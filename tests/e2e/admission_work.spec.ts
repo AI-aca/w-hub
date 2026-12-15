@@ -45,7 +45,8 @@ async function open(page: Page, path: string, email = "owner@test.kr") {
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
 }
 const table = (page: Page) => page.locator(".content table.t").first();
-const viewTab = (page: Page, name: string) => page.getByRole("tablist", { name: "표 보기" }).getByRole("tab", { name, exact: true });
+/** 위 띠 입시 메뉴(표 보기 줄 대신, 항목 117) */
+const viewTab = (page: Page, name: string) => page.locator(".top").getByRole("link", { name: name === "합격·링크" ? "지원·합격" : name, exact: true });
 /** 진단 한 건(점수·관문은 계산 모듈 그대로, AI 조언은 가상 글) */
 function diag(sid: string, stage: "A" | "B" | "C" | "ALL", seed: number, at: string, extra = "") {
   const ex = makeExtract(rng(seed), true);
@@ -112,7 +113,7 @@ test("[학생] 메뉴: '입시 관리'·'생기부 분석만' 구분 · 내신�
 });
 
 test("입시 목록: 등록 안 한 학생은 없음 · 생기부 분석만은 생기부 보기에만 · 구분 거름 · 반영 학기 3-1까지 거름", async ({ page }) => {
-  await open(page, "/#/weiz/admission");
+  await open(page, "/#/weiz/record");
   const t = table(page);
   await expect(t).toContainText("가상생기부만");
   await expect(t).not.toContainText("가상내신만");
@@ -124,7 +125,7 @@ test("입시 목록: 등록 안 한 학생은 없음 · 생기부 분석만은 �
   await expect(t).toContainText("가상입시관리");
   await expect(t).not.toContainText("가상생기부만");
   await page.getByRole("combobox", { name: "반영 학기" }).selectOption("");
-  await clean(page, "학생 현황(생기부)");
+  await clean(page, "생기부 진단 목록");
   await shot(page, "03_입시_학생현황_1440");
   for (const v of ["자소서", "면접", "합격·링크"]) {
     await viewTab(page, v).click();
@@ -133,9 +134,9 @@ test("입시 목록: 등록 안 한 학생은 없음 · 생기부 분석만은 �
   }
   await shot(page, "04_입시_합격링크_생기부만없음");
   // 왼쪽 [자소서]·[면접] 목록도 같음, [생기부] 목록에는 있음
-  await page.goto("/#/weiz/admission/essays");
+  await page.goto("/#/weiz/essay");
   await expect(table(page)).not.toContainText("가상생기부만");
-  await page.goto("/#/weiz/admission/record");
+  await page.goto("/#/weiz/record");
   await expect(table(page)).toContainText("가상생기부만");
   // [생기부] 목록에서 [학생 여러 명 등록] → 입시 등록을 켜면 '생기부 분석만'이 미리 골라져 있음
   await page.getByRole("link", { name: "학생 여러 명 등록" }).click();
@@ -145,7 +146,7 @@ test("입시 목록: 등록 안 한 학생은 없음 · 생기부 분석만은 �
 });
 
 test("학생 한 명: 생기부 분석만이면 자소서·면접 탭 없음 · 켜면 생김 · 끌 때 확인 글(자료는 남음·링크 닫힘)", async ({ page }) => {
-  await open(page, `/#/weiz/admission/${S.RN}`);
+  await open(page, `/#/weiz/record/${S.RN}`);
   const tabs = page.locator(".head");
   await expect(tabs.getByRole("tab", { name: "채점 근거" })).toBeVisible();
   await expect(tabs.getByRole("tab", { name: "자소서" })).toHaveCount(0);
@@ -157,7 +158,7 @@ test("학생 한 명: 생기부 분석만이면 자소서·면접 탭 없음 · 
   await expect(tabs.getByRole("tab", { name: "자소서" })).toBeVisible();
   await expect(page.locator(".head")).toContainText("저장");
   // 끌 때: 확인 창 글(자료 n건은 그대로 남고 목록에서만 빠짐 · 학생 링크도 닫힘) → 취소하면 그대로
-  await page.goto(`/#/weiz/admission/${S.MN}`);
+  await page.goto(`/#/weiz/record/${S.MN}`);
   await expect(page.locator(".loading")).toHaveCount(0);
   await page.getByRole("checkbox", { name: /입시 관리/ }).uncheck();
   const dg = page.getByRole("dialog", { name: "입시 관리 끄기" });
@@ -167,14 +168,14 @@ test("학생 한 명: 생기부 분석만이면 자소서·면접 탭 없음 · 
   await dg.getByRole("button", { name: "취소" }).click();
   await expect(page.getByRole("checkbox", { name: /입시 관리/ })).toBeChecked();
   // 다시 생기부 분석만으로(다음 시험이 같은 자료를 씀)
-  await page.goto(`/#/weiz/admission/${S.RN}`);
+  await page.goto(`/#/weiz/record/${S.RN}`);
   await page.getByRole("checkbox", { name: /입시 관리/ }).uncheck();
   await page.getByRole("dialog", { name: "입시 관리 끄기" }).getByRole("button", { name: "생기부 분석만으로" }).click();
   await expect(page.locator(".head").getByRole("tab", { name: "자소서" })).toHaveCount(0);
 });
 
 test("3학년 1학기까지 진단: 진단지(학부모용·교사용)에 '남은 학기( )'·'+0점' 같은 깨진 칸 없음 · 채점 근거 30카드 · 올리기 기본 = 3-1까지(과학고)", async ({ page }) => {
-  await open(page, `/#/weiz/admission/${S.M}`);
+  await open(page, `/#/weiz/record/${S.M}`);
   await expect(page.locator(".content")).toContainText("반영 학기 3학년 1학기까지(생기부 전체)");
   await expect(page.locator(".content")).not.toContainText("반영 학기 전 학기");
   await page.getByRole("button", { name: "생기부 업데이트" }).click();
@@ -208,12 +209,12 @@ test("3학년 1학기까지 진단: 진단지(학부모용·교사용)에 '남�
   await shot(page, "08_채점근거_3-1까지_390");
 });
 
-test("150%: 학생 현황·채점 근거(1440 화면을 1.5배)", async ({ browser }) => {
+test("150%: 생기부 진단 목록·채점 근거(1440 화면을 1.5배)", async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 960, height: 640 }, deviceScaleFactor: 1.5, locale: "ko-KR", baseURL: `${WEB}/` });
   const page = await ctx.newPage();
-  await open(page, "/#/weiz/admission");
+  await open(page, "/#/weiz/record");
   await shot(page, "09_학생현황_150");
-  await page.goto(`/#/weiz/admission/${S.M}/basis`);
+  await page.goto(`/#/weiz/record/${S.M}/basis`);
   await expect(page.locator(".bs-card")).toHaveCount(30);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
   await shot(page, "09_채점근거_150");
@@ -221,7 +222,7 @@ test("150%: 학생 현황·채점 근거(1440 화면을 1.5배)", async ({ brows
 });
 
 test("옮겨 온 옛 생기부분석 결과: 채점 근거에 다시 계산 알림 · 다시 진단하면 새 근거가 바로(기본 = 가장 최근)", async ({ page }) => {
-  await open(page, `/#/weiz/admission/${S.O}/basis`);
+  await open(page, `/#/weiz/record/${S.O}/basis`);
   await expect(page.locator(".bs-card")).toHaveCount(30);
   await expect(page.getByRole("status").filter({ hasText: "다시 돌린 점수" })).toBeVisible();
   await expect(page.getByLabel("채점 요약")).toContainText("반영 학기 2-2까지");
@@ -239,22 +240,22 @@ test("옮겨 온 옛 생기부분석 결과: 채점 근거에 다시 계산 알�
 
 // PR #150 검수: 중간 1(끈 학생의 자소서·면접 주소) · 높음 1(진단 전 = 파일 있고 진단 없음) · 낮음 2(끌 때 링크 글) · 낮음 3(한 명 등록도 구분 고름)
 test("끈 학생의 자소서·면접 주소 = 안내와 [학생 화면으로]만 · 파일 없는 학생은 '생기부 없음'(진단 전 아님) · 끌 때 링크 글 · 한 명 등록 구분", async ({ page }) => {
-  await open(page, `/#/weiz/admission/${S.RN}/essay/${S.tRN}`);
+  await open(page, `/#/weiz/essay/${S.RN}/${S.tRN}`);
   const box = page.locator(".content");
   await expect(box).toContainText("생기부 분석만 하는 학생입니다. 학생 화면 머리에서 입시 관리를 켜면 쓸 수 있습니다.");
   await expect(box.getByRole("button")).toHaveCount(0);
   await expect(box.getByRole("textbox")).toHaveCount(0);
   await clean(page, "끈 학생 자소서 주소");
   await shot(page, "12_끈학생_자소서주소");
-  await page.goto(`/#/weiz/admission/${S.RN}/interview/${S.tRN}`);
+  await page.goto(`/#/weiz/interview/${S.RN}/${S.tRN}`);
   await expect(box).toContainText("생기부 분석만 하는 학생입니다");
   await expect(page.getByRole("tablist", { name: "예상질문 종류" })).toHaveCount(0);
   await box.getByRole("link", { name: "학생 화면으로" }).click();
-  await expect(page).toHaveURL(new RegExp(`#/weiz/admission/${S.RN}$`));
+  await expect(page).toHaveURL(new RegExp(`#/weiz/interview/${S.RN}$`)); // 학생 한 명은 연 입시 메뉴(면접)가 켜진 채(항목 117)
   await expect(page.locator(".head").getByRole("tab", { name: "생기부 진단" })).toBeVisible();
 
   // 진단 전: '가상내신관리'는 생기부 파일이 없음 → 진단 전으로 세지 않고 '생기부 없음'
-  await page.goto("/#/weiz/admission");
+  await page.goto("/#/weiz/record");
   await expect(page.locator(".loading")).toHaveCount(0);
   const t = table(page);
   await expect(t.locator("tr", { hasText: "가상내신관리" })).toContainText("생기부 없음");

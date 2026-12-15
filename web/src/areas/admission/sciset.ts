@@ -54,7 +54,7 @@ function essayCard(app: App): TemplateResult {
   const tab = (v: string, l: string) => html`<button role="tab" aria-selected=${Q.year === v ? "true" : "false"} class=${Q.year === v ? "on" : ""} @click=${() => { Q.year = v; app.redraw(); }}>${l}</button>`;
   return html`<div class="card" aria-label=${`${K()}별 자소서 문항 및 글자수`}><div class="cb">
     <h2 style="font-size:14px;margin:0 0 6px">${K()}별 자소서 문항 및 글자수</h2>
-    <p class="note" style="margin:0 0 8px">학교마다 자소서 문항을 정합니다. 적용 학년도를 비우면 모든 학년도에 쓰는 기본 문항입니다. 학교 이름은 학생 현황의 지원학교 고르기에도 쓰입니다.</p>
+    <p class="note" style="margin:0 0 8px">학교마다 자소서 문항을 정합니다. 적용 학년도를 비우면 모든 학년도에 쓰는 기본 문항입니다. 학교 이름은 입시 목록 조건 줄의 지원학교 고르기에도 쓰입니다.</p>
     <div class="seg" role="tablist" aria-label="적용 학년도 거르기" style="margin-bottom:8px">${tab("all", "전체")}${tab("base", "기본(모든 학년도)")}${years.map((y) => tab(String(y), `${y}학년도`))}</div>
     <div class="tbox"><table class="t"><thead><tr><th>${K()}명</th><th>적용 학년도</th><th>공백</th><th>문항</th><th>고친 때</th><th></th></tr></thead>
       <tbody>${list.length ? list.map((s) => html`<tr><td><b>${s.school_name}</b></td><td>${s.school_year ?? "기본"}</td><td>${s.include_spaces ? "포함" : "제외"}</td>
@@ -89,7 +89,7 @@ function editor(app: App): TemplateResult {
         ${txt(`${i + 1}번 항목명`, q.label, (x) => { q.label = x; })}
         ${txt(`${i + 1}번 글자수`, q.limit, (x) => { q.limit = x; }, { w: "110px", type: "number" })}
         <button class="btn sm" aria-label=${`${i + 1}번 문항 빼기`} ?disabled=${e.qs.length < 2} @click=${() => { e.qs.splice(i, 1); app.redraw(); }}>빼기</button></div>
-      <textarea ${grow()} aria-label=${`${i + 1}번 문항 내용`} placeholder="문항 내용" maxlength="3000" .value=${q.content} @input=${(ev: Event) => { q.content = (ev.target as HTMLTextAreaElement).value; }}></textarea>
+      <textarea ${grow()} class="adm-ta" aria-label=${`${i + 1}번 문항 내용`} placeholder="문항 내용" maxlength="3000" .value=${q.content} @input=${(ev: Event) => { q.content = (ev.target as HTMLTextAreaElement).value; }}></textarea>
       ${q.details.map((d, j) => html`<div style="display:flex;gap:6px;align-items:center;padding-left:18px">└
         ${txt(`${i + 1}번 소문항 ${j + 1} 제목`, d.title, (x) => { d.title = x; }, { max: 200 })}
         ${txt(`${i + 1}번 소문항 ${j + 1} 글자수`, d.limit, (x) => { d.limit = x; }, { w: "110px", type: "number" })}
@@ -129,10 +129,10 @@ function smsCard(app: App): TemplateResult {
   const max = Q.data!.sms_max;
   return html`<div class="card" aria-label="문자 추가 안내"><div class="cb" style="display:grid;gap:8px">
     <h2 style="font-size:14px;margin:0">문자 추가 안내</h2>
-    <p class="note" style="margin:0">학생 현황의 [문자] 단추로 복사하는 배포용 문자 가운데에 들어가는 글입니다. 비우면 그 줄은 빠집니다.</p>
+    <p class="note" style="margin:0">지원·합격 › 합격·링크 목록의 [문자] 단추로 복사하는 배포용 문자 가운데에 들어가는 글입니다. 비우면 그 줄은 빠집니다.</p>
     ${Q.data!.sms_head_max !== undefined ? html`<label class="fld"><span>문자 머리말(맨 위 [ ] 안 글자, 비우면 머리말 줄 없음)</span>
       <input aria-label="문자 머리말" maxlength=${Q.data!.sms_head_max} .value=${live(Q.head)} @input=${(e: Event) => { Q.head = (e.target as HTMLInputElement).value; app.redraw(); }}></label>` : nothing}
-    <textarea ${grow()} aria-label="문자 추가 안내" maxlength=${max} .value=${live(Q.notice)} @input=${(e: Event) => { Q.notice = (e.target as HTMLTextAreaElement).value; app.redraw(); }}></textarea>
+    <textarea ${grow()} class="adm-ta" aria-label="문자 추가 안내" maxlength=${max} .value=${live(Q.notice)} @input=${(e: Event) => { Q.notice = (e.target as HTMLTextAreaElement).value; app.redraw(); }}></textarea>
     <div class="note">${Q.notice.length} / ${max}자</div>
     <details><summary class="note">문자 미리 보기(가상 이름·주소)</summary><pre style="white-space:pre-wrap;font:inherit;margin:6px 0 0">${smsText("센터", "학생", "https://…?student=…", Q.notice, Q.data!.sms_head_max !== undefined ? { head: Q.head } : undefined)}</pre></details>
     ${Q.nMsg ? html`<div class=${Q.nBad ? "callout al-in" : "note"} role=${Q.nBad ? "alert" : "status"}>${Q.nMsg}</div>` : nothing}
