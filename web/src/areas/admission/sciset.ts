@@ -39,12 +39,13 @@ async function load(app: App): Promise<void> {
   Q.loading = false; app.redraw();
 }
 /** 6-5 설정 화면이 부른다(관리만) */
-export function sciSetCards(app: App): TemplateResult {
+//   항목 117 PR 3: 설정을 일마다 나눠 ① 은 '자소서 설정', ② 는 '지원·합격 설정'에 붙는다(which).
+export function sciSetCards(app: App, which: "essay" | "sms"): TemplateResult {
   if (Q.ws !== app.ws) Object.assign(Q, { ws: app.ws, data: null, err: "", edit: null });
   if (!Q.data && !Q.loading && !Q.err) void load(app);
   if (Q.err) return html`<div class="card"><div class="empty">${Q.err}</div></div>`;
   if (!Q.data) return html`<div class="loading">불러오는 중…</div>`;
-  return html`${essayCard(app)}${smsCard(app)}`;
+  return which === "essay" ? essayCard(app) : smsCard(app);
 }
 
 function essayCard(app: App): TemplateResult {

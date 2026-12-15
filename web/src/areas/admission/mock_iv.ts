@@ -52,9 +52,9 @@ export function mockMain(app: App): TemplateResult {
   if (M.ws !== app.ws) Object.assign(M, { ws: app.ws, year: "", data: null, err: "", st: "" });
   if ((!M.data || String(M.data.school_year) !== yearOf()) && M.loadingYear !== yearOf() && !M.err) void load(app);
   const years = [...new Set([...(L.data?.years ?? []).map((y) => String(y.school_year)), yearOf()])].sort().reverse();
-  const cond = condBar(app, { summary: `입시 ${yearOf()}학년도`, body: cf(html`<select class="sel" aria-label="입시 학년도" .value=${yearOf()}
+  const cond = condBar(app, { summary: `${yearOf()}학년도 입시`, body: cf(html`<select class="sel" aria-label="입시 학년도" .value=${yearOf()}
     @change=${(e: Event) => { M.year = (e.target as HTMLSelectElement).value; M.data = null; M.err = ""; app.redraw(); }}>
-    ${years.map((y) => html`<option value=${y} ?selected=${y === yearOf()}>입시 ${y}학년도</option>`)}</select>`) });
+    ${years.map((y) => html`<option value=${y} ?selected=${y === yearOf()}>${y}학년도 입시</option>`)}</select>`) });
   const hd = head({ title: "모의면접 일정", cond, save: saveState(M.st, { detail: M.msg }),
     chips: M.data ? html`<span class="chip">날짜 ${M.data.days.length}일</span><span class="chip">배정 ${M.data.slots.length}칸</span>` : undefined,
     primary: html`<button class="btn pri" ?disabled=${M.busy || !M.data} @click=${() => dayDialog(app, null)}>+ 날짜 추가</button>` });

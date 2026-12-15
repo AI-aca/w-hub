@@ -51,7 +51,7 @@ export function asgSettingsTab(app: App): TemplateResult {
         const y = (e.target as HTMLSelectElement).value;
         if (A.dirty && !await ask("학년도 바꾸기", "저장하지 않은 공통과제가 있습니다. 다른 학년도를 열면 고친 내용은 사라집니다. 계속할까요?")) { app.redraw(); return; }
         pickYear(y); app.redraw();
-      }}>${years.map((y) => html`<option value=${y} ?selected=${y === A.year}>입시 ${y}학년도</option>`)}</select>
+      }}>${years.map((y) => html`<option value=${y} ?selected=${y === A.year}>${y}학년도 입시</option>`)}</select>
       <input class="sel" type="number" style="width:140px" aria-label="새 학년도" placeholder="새 학년도" @change=${(e: Event) => {
         const v = (e.target as HTMLInputElement).value; if (/^\d{4}$/.test(v)) { pickYear(v); (e.target as HTMLInputElement).value = ""; app.redraw(); } }}>
       <span class="note">과제 ${A.rows.length}개 / ${A.data.max}개</span></div>
@@ -61,7 +61,7 @@ export function asgSettingsTab(app: App): TemplateResult {
         <button class="btn sm" aria-label=${`${i + 1}번째 과제 위로`} ?disabled=${i === 0} @click=${() => { A.rows.splice(i - 1, 0, ...A.rows.splice(i, 1)); set(); }}>↑</button>
         <button class="btn sm bad" aria-label=${`${i + 1}번째 과제 삭제`} @click=${() => { A.rows.splice(i, 1); set(); }}>삭제</button></div>
       <textarea ${grow()} class="adm-ta" aria-label=${`${i + 1}번째 과제 내용`} maxlength=${A.data!.content_max} .value=${live(r.content)} @input=${(e: Event) => { r.content = (e.target as HTMLTextAreaElement).value; set(); }}></textarea>
-    </div></div>`) : html`<div class="empty">입시 ${A.year}학년도 공통과제가 없습니다(학생 화면에는 '미생성'). 아래 [+ 1과제]로 더하세요.</div>`}
+    </div></div>`) : html`<div class="empty">${A.year}학년도 입시 공통과제가 없습니다(학생 화면에는 '미생성'). 아래 [+ 1과제]로 더하세요.</div>`}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <button class="btn" ?disabled=${A.rows.length >= A.data.max} @click=${() => { A.rows.push({ label: `공통과제 ${A.rows.length + 1}`, content: "", was: "" }); set(); }}>+ 1과제</button>
       <button class="btn pri" ?disabled=${A.busy || !A.dirty} @click=${() => saveSettings(app)}>${A.busy ? "저장 중…" : "공통과제 저장"}</button>

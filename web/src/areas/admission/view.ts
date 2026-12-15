@@ -3,9 +3,9 @@
 // 한 학생을 열면 왼쪽 = [목록으로] + 같은 조건의 학생 명단(찾기 칸). 고른 조건은 주소(?y=&c=&sc=&q=&g=&t=&done=)에 남는다(docs/화면_기준.md 3-0).
 // 6-8: 목록은 하나 — 표 위 [생기부 진단 | 합격·링크] 로 칸만 바꾼다(합격·링크 = 원본 과학고 대시보드 칸, scilist.ts). 왼쪽 목록에 [입학요강·기출](materials.ts).
 // 6-9: 표 보기에 [자소서](essaylist.ts) — 학생 한 명 › 자소서 탭 = 편집창(essayedit.ts), 뷰어·PDF(essayview.ts). 주소 …/admission/<학생 id>/essay/<등록 줄 번호>[/view].
-// 6-10: 표 보기에 [예상질문](iqlist.ts) — 학생 한 명 › 예상질문 탭(iqview.ts, 주소 …/<학생 id>/interview/<등록 줄 번호>) · 채점 근거 탭(basis.ts, …/<학생 id>/basis[/<결과 번호>]).
+// 6-10: 표 보기에 [예상질문](iqlist.ts) — 학생 한 명 › 예상질문 탭(iqview.ts, 주소 …/<학생 id>/interview/<등록 줄 번호>) · 점수 근거 탭(basis.ts, …/<학생 id>/basis[/<결과 번호>]).
 // 주소: #/<작업공간>/admission(목록) · #/<작업공간>/admission/<학생 id>(학생 한 명, 탭 하나: 생기부 진단)
-//       · #/<작업공간>/admission/<학생 id>/report/<진단 번호>/<parent|teacher|admin>(진단지 3종, 6-4).
+//       · #/<작업공간>/admission/<학생 id>/report/<진단 번호>/<parent|teacher|admin>(진단 결과표 3종, 6-4).
 // 영역이 꺼져 있으면(ready=false) 메뉴에 나오지 않는다(운영 화면 변화 없음). 작업공간 B(외고·국제고) 입시는 통합 구조 안에 넣을 때(계획서 14장).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { admGo, admHref, href, markQ, qChanged, withQ } from "../../shared/core/route";
@@ -52,7 +52,7 @@ import { isManage, WORK_KO } from "./work";
  *  [생기부] 목록 = 생기부 분석만 · [자소서]·[면접] 목록·합격·링크·자소서·면접 보기 = 입시 관리 · 학생 현황 생기부 보기 = 구분 거름 값(없으면 입시 관리) */
 const addWork = (): "manage" | "record" => (page0 === "record" ? "record" : page0 || L.view !== "diag" ? "manage" : L.work || "manage");
 
-/** 학생 한 명 주소(#/<작업공간>/admission/<학생 id>/<여기>)에 올 수 있는 세부 이름과 진단지 3종 */
+/** 학생 한 명 주소(#/<작업공간>/admission/<학생 id>/<여기>)에 올 수 있는 세부 이름과 진단 결과표 3종 */
 const SUBS = new Set(["report", "basis", "essay", "interview"]);
 const MODES = new Set(["parent", "teacher", "admin"]);
 
@@ -85,7 +85,7 @@ export function admissionView(app: App): View {
   const essay = !page && (p[1] === "essay" || p[1] === "interview");
   if (L.data) { applyQ(app, app.route.q); markQ("admission", qOf()); }
   // 자소서·예상질문 주소의 등록 번호가 없거나 숫자가 아니면 서버를 부르지 않고 없는 화면 안내(NaN 이면 400 요청이 끝없이 되풀이됨 — 마지막 검수 낮음-3)
-  //   진단지(report)의 진단 번호·채점 근거(basis)의 결과 번호도 같다(basis 는 번호 없이 = 가장 최근). 모르는 세부 이름도 같은 안내(화면_기준 5-4)
+  //   진단 결과표(report)의 진단 번호·점수 근거(basis)의 결과 번호도 같다(basis 는 번호 없이 = 가장 최근). 모르는 세부 이름도 같은 안내(화면_기준 5-4)
   const tid = Number(p[2]), posInt = (s: string | undefined) => !!s && /^[1-9]\d*$/.test(s);
   const badSub = !page && !!sel && (p[1] !== undefined && !SUBS.has(p[1])
     || (essay && !(Number.isInteger(tid) && tid > 0))

@@ -318,7 +318,7 @@ test("숨기기(관리): 진단 숨기기 → 확인 창이 '지금 진단'이 �
   // 가장 최근 진단 숨기기
   await hist.locator("tbody tr").first().getByRole("button", { name: /진단 숨기기$/ }).click();
   const ask = page.getByRole("dialog", { name: "진단 숨기기" });
-  await expect(ask).toContainText("진단 이력·진단지에서 빠집니다.");
+  await expect(ask).toContainText("진단 이력·진단 결과표에서 빠집니다.");
   await expect(ask).toContainText(nD > 1 ? "학생 목록의 점수·내신 관문은 바로 앞 진단" : "'진단 전'");
   await expect(ask).toContainText("지우지는 않으며");
   const prev = (await ask.textContent())?.match(/바로 앞 진단\([^,]+, ([\d.]+)점\)/)?.[1] ?? "";
@@ -383,7 +383,7 @@ test("키보드: 학생 목록 줄에 Tab 으로 닿고 Enter 로 학생 화면�
   await expect(page).toHaveURL(new RegExp(`#/weiz/record/${S.A}$`));
 });
 
-test("주소 검사(6-A): 진단지·채점 근거 번호가 틀리거나 모르는 세부 주소면 '찾는 화면이 없습니다'(서버 400 요청 없음) · 작업공간 B 입시도 열림(7-B)", async ({ page }) => {
+test("주소 검사(6-A): 진단 결과표·점수 근거 번호가 틀리거나 모르는 세부 주소면 '찾는 화면이 없습니다'(서버 400 요청 없음) · 작업공간 B 입시도 열림(7-B)", async ({ page }) => {
   await open(page, "owner@test.kr");
   let bad400 = 0;
   page.on("response", (r) => { if (r.status() === 400) bad400++; });
@@ -396,9 +396,9 @@ test("주소 검사(6-A): 진단지·채점 근거 번호가 틀리거나 모르
   await clean(page, "없는 세부 주소");
   await page.waitForTimeout(500);
   expect(bad400, "400 응답 없음").toBe(0);
-  // 바른 주소는 그대로 열림(채점 근거는 번호 없이 = 가장 최근)
+  // 바른 주소는 그대로 열림(점수 근거는 번호 없이 = 가장 최근)
   await page.goto(`/#/weiz/record/${S.A}/basis`);
-  await expect(page.getByRole("tab", { name: "채점 근거" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "점수 근거" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByTestId("denied")).toHaveCount(0);
   // 작업공간 B 입시(시험 DB 에서만 잠깐 켬): 7-B 부터 학생 현황이 열림(자세한 시험은 admission_yonsei.spec.ts)
   sql(`update core.workspace_areas set ready = true where workspace_id = 'yonsei' and area = 'admission'`);

@@ -5,7 +5,6 @@
 
 /** 예외(한곳에). files = 파일 경로 정규식, sel = 규칙 머리(선택자) 정규식. 둘 중 맞는 것이 있으면 그 안은 보지 않는다 */
 export const ALLOW = [
-  { files: /^web\/src\/areas\/admission\//, why: "입시: 뼈대 차례 3 에서 옮김(다른 일꾼이 고치는 중이라 이번에 손대지 않음)" },
   { sel: /^(?::root|body\.yonsei)\b/, why: "토큰을 정하는 곳(값이 여기에만 있다)" },
   { sel: /^\.mrp(?![\w-])|^\.mrp-stage\b/, why: "모의고사 성적표 종이(A4·PDF·이미지): 원본 성적표 모양 그대로(D-12). 종이 전용 토큰 --rp-* 만 쓴다" },
   { sel: /^\.ana-paper\b/, why: "문항 분석 저장 그림(PNG·PDF): 원본 리포트 모양 그대로(D-13). 종이 전용 변수(.ana-paper 안)만 쓴다" },

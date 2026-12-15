@@ -1,4 +1,4 @@
-// 6-10·6-14 화면 시험: 입시 › 학생 목록의 '예상질문' 보기 · 학생 한 명 › 예상질문 탭(종류 고르기·질문·학생 답 읽기만·만들기 확인 창·초기화·진행 보기·인쇄) · 채점 근거 탭(옛 과학고 채점 결과, 역할별) · 권한 · 좁은 화면.
+// 6-10·6-14 화면 시험: 입시 › 학생 목록의 '예상질문' 보기 · 학생 한 명 › 예상질문 탭(종류 고르기·질문·학생 답 읽기만·만들기 확인 창·초기화·진행 보기·인쇄) · 점수 근거 탭(옛 과학고 채점 결과, 역할별) · 권한 · 좁은 화면.
 // 자료는 모두 지어낸 가상 자료. 실제 AI 는 부르지 않는다: 질문은 시험 DB 에 가상 묶음을 넣고, [다시 만들기]는 확인 창까지만 보고 [취소]한다.
 // (AI 를 부르는 흐름·두 번 막기는 서버 시험 tests/server/admission_iq_test.ts 에서 가짜 AI 로). 진행 보기는 시험 DB 에 '만드는 중' 작업 한 줄을 넣고 실패로 바꿔 본다.
 // 입시 영역은 이 시험 DB 에서만 켠다. 사진은 SHOTS_DIR 아래 admission_iq/.
@@ -336,9 +336,9 @@ test("6-14 답 첨삭(관리): 문장 골라 색·메모 달기 · 목록·칩·
   await p2.close();
 });
 
-test("채점 근거 탭: 관리 = 점수/배점·설명 · 열람 = 근거 문장만 · 요약(🚨) · 리포트(관리자 전용·SYSTEM_DATA 지움) · 진단 이력에서 열기", async ({ page, browser }) => {
+test("점수 근거 탭: 관리 = 점수/배점·설명 · 열람 = 근거 문장만 · 요약(🚨) · 리포트(관리자 전용·SYSTEM_DATA 지움) · 진단 이력에서 열기", async ({ page, browser }) => {
   await open(page, "iq-ad@test.kr", `/#/weiz/record/${S.A}`);
-  await page.getByRole("link", { name: "채점 근거" }).first().click();
+  await page.getByRole("link", { name: "점수 근거" }).first().click();
   await expect(page).toHaveURL(new RegExp(`/${S.A}/basis(/\\d+)?$`));
   await expect(page.getByLabel("채점 요약")).toContainText("301점 🚨");
   await expect(page.getByLabel("채점 요약")).toContainText(`지원: ${SCH}`);
@@ -349,7 +349,7 @@ test("채점 근거 탭: 관리 = 점수/배점·설명 · 열람 = 근거 문�
   await expect(cards).toHaveCount(30);
   await expect(cards.first().locator(".chip")).toContainText("/");
   await expect(cards.first()).toContainText("(-25점)");
-  await clean(page, "채점 근거(관리)");
+  await clean(page, "점수 근거(관리)");
   await shot(page, "08_채점근거_관리");
   const p2 = await browser.newPage();
   await open(p2, "iq-vw@test.kr", `/#/weiz/record/${S.A}/basis`);
@@ -357,7 +357,7 @@ test("채점 근거 탭: 관리 = 점수/배점·설명 · 열람 = 근거 문�
   await expect(p2.locator(".bs-card .chip")).toHaveCount(0);
   await expect(p2.locator(".bs-desc")).toHaveCount(0);
   await expect(p2.locator(".bs-card").first()).not.toContainText("(-25점)");
-  await clean(p2, "채점 근거(열람)");
+  await clean(p2, "점수 근거(열람)");
   await shot(p2, "09_채점근거_열람");
   await p2.goto(`/#/weiz/record/${S.B}/basis`);
   await expect(p2.getByText("아직 진단 결과가 없습니다", { exact: false })).toBeVisible(); // 항목 116: 새 진단도 이 탭에 나와 빈 글이 바뀜
@@ -386,7 +386,7 @@ test("좁은 화면(390px): 예상질문 탭 한 칸 · 옆으로 밀리지 않�
   await shot(page, "10b_첨삭메모_390", false);
   await page.goto(`/#/weiz/record/${S.A}/basis`);
   await expect(page.locator(".bs-card")).toHaveCount(30);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "채점 근거도 옆으로 밀리지 않음").toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), "점수 근거도 옆으로 밀리지 않음").toBe(true);
   await shot(page, "11_채점근거_390");
   sql(`update core.workspace_areas set ready = false where area = 'admission'`);
 });

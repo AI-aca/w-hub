@@ -84,7 +84,7 @@ export async function loadList(app: App): Promise<void> {
   app.redraw();
 }
 
-/** 학생 한 명 화면을 연다(다른 학생이면 상태를 비우고 새로 받음) — 생기부 진단·채점 근거·자소서·면접 탭이 같이 씀(탭 줄·머리의 입시 관리 표시가 이 값을 봄) */
+/** 학생 한 명 화면을 연다(다른 학생이면 상태를 비우고 새로 받음) — 생기부 진단·점수 근거·자소서·면접 탭이 같이 씀(탭 줄·머리의 입시 관리 표시가 이 값을 봄) */
 export function openStudent(app: App, id: string): void {
   if (D.id === id) return;
   D.jobStop?.(); Object.assign(D, { id, data: null, err: "", diag: 0, diagData: null, job: null, jobStop: null, up: { open: false, stage: "", file: null, busy: "", err: "" } });

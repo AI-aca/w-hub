@@ -72,7 +72,7 @@ test("권한: 입력 계정은 설정 주소로 와도 공용 권한 안내(학�
   await open(page, "st-ed@test.kr");
   const d = page.getByTestId("denied");
   await expect(d).toHaveAttribute("data-kind", "perm");
-  await expect(d).toContainText("‘설정’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다.");
+  await expect(d).toContainText("‘생기부 설정’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다.");
   await expect(d.getByRole("link", { name: "학생 목록으로 가기" })).toHaveAttribute("href", "#/weiz/record");
   await expect(page.getByRole("button", { name: "엑셀로 내보내기 (백업)" })).toHaveCount(0);
   await clean(page, "설정 권한 안내", true);
@@ -111,7 +111,8 @@ test("목표·구간 충돌(409): 처음 값을 보던 중 다른 선생님이 �
 });
 
 test("문자 추가 안내 충돌(409): 다른 선생님이 먼저 저장 → 최신 글로 칸을 되돌리고 알림 → 다시 저장하면 저장됨", async ({ page, request }) => {
-  await open(page, "st-ad@test.kr");
+  await open(page, "st-ad@test.kr", "/#/weiz/apply/settings");
+  await expect(page.getByRole("heading", { name: "지원·합격 설정" })).toBeVisible();
   const c = smsCard(page), ta = page.getByRole("textbox", { name: "문자 추가 안내" });
   await expect(ta).toHaveValue("가상 처음 안내 문장");
   await ta.fill("가상 거절될 안내");
@@ -133,7 +134,11 @@ test("문자 추가 안내 충돌(409): 다른 선생님이 먼저 저장 → �
 
 test("권한이 빠진 뒤 저장(403): 거절된 값이 칸에 남지 않고 직전에 확정된 서버 값(새로 고침 없이 한 번 저장한 값)으로 돌아감", async ({ page, request }) => {
   await open(page, "st-ad@test.kr");
-  const sc = scCard(page), ta = page.getByRole("textbox", { name: "문자 추가 안내" });
+  // 목표·구간은 생기부 설정, 문자 안내는 지원·합격 설정(항목 117 PR 3) — 같은 로그인으로 창 둘
+  const p2 = await page.context().newPage();
+  await p2.goto("/#/weiz/apply/settings");
+  await expect(p2.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+  const sc = scCard(page), ta = p2.getByRole("textbox", { name: "문자 추가 안내" });
   await expect(sc.getByLabel("목표 점수")).toHaveValue("306");
   // 새로 고침 없이 한 번 저장(307) → 화면이 아는 '마지막 서버 값'도 307 이어야 한다(검수 중간 #1 회귀: 처음 읽은 306 으로 돌아가면 안 됨)
   await sc.getByLabel("목표 점수").fill("307");
@@ -145,26 +150,34 @@ test("권한이 빠진 뒤 저장(403): 거절된 값이 칸에 남지 않고 �
   await sc.getByRole("button", { name: "기준 저장" }).click();
   await expect(sc.getByRole("alert")).toBeVisible();
   await expect(sc.getByLabel("목표 점수"), "직전 확정값(307)으로 복원").toHaveValue("307");
-  await smsCard(page).getByRole("button", { name: "설정 저장" }).click();
-  await expect(smsCard(page).getByRole("alert")).toBeVisible();
-  await expect(ta).toHaveValue("가상 다시 쓴 안내");
   await expect(hsave(page)).toHaveText("저장 안 됨");
+  await smsCard(p2).getByRole("button", { name: "설정 저장" }).click();
+  await expect(smsCard(p2).getByRole("alert")).toBeVisible();
+  await expect(ta).toHaveValue("가상 다시 쓴 안내");
+  await expect(hsave(p2)).toHaveText("저장 안 됨");
+  await p2.close();
   expect((await call(request, "admSettings", {}, S.ad2)).scoring.target).toBe(307);
   await call(request, "userSave", { email: "st-ad@test.kr", status: "approved", memberships: member("admin") });
 });
 
-test("넓은(1440px)·좁은(390px) 화면: 설정 전체가 기준 위반 0건 · 가로로 넘치지 않음", async ({ page }) => {
+test("넓은(1440px)·좁은(390px) 화면: 설정 넷(생기부·자소서·면접·지원·합격)이 기준 위반 0건 · 가로로 넘치지 않음", async ({ page }) => {
   await open(page, "st-ad@test.kr");
+  for (const [menu, title, ready] of [["record", "생기부 설정", "목표 점수와 구간 기준"], ["essay", "자소서 설정", "과학고별 자소서 문항 및 글자수"], ["interview", "면접 설정", "AI 지시문 편집"], ["apply", "지원·합격 설정", "입시 전체"]] as const) {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/#/weiz/${menu}/settings`);
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await expect(page.locator(".side a.item.on")).toContainText(title);
   for (const [w, h] of [[1440, 900], [390, 844]] as const) {
     await page.setViewportSize({ width: w, height: h });
     // 폭을 바꾼 뒤 두 프레임 기다린다(좁은 화면 차림은 media query 바뀜을 받아 다시 그린다 — uiux.spec 의 frames 와 같은 대기)
     await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
     if (w < 1100) await expect(page.locator("aside.side")).toHaveClass(/\bmini\b/);
-    await expect(scCard(page)).toBeVisible();
-    await clean(page, `설정 ${w}px`, true);
+    await expect(page.locator(`.card[aria-label="${ready}"]`)).toBeVisible();
+    await clean(page, `${title} ${w}px`, true);
     const over = await page.evaluate(() => [...document.querySelectorAll(".content .card")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).length);
     expect(over, `${w}px: 화면 밖으로 나간 카드`).toBe(0);
-    await shot(page, `03_설정_${w}`);
+    await shot(page, `03_${title}_${w}`);
+  }
   }
 });
 

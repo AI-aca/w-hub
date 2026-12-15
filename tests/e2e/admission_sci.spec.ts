@@ -335,7 +335,8 @@ test("입학요강(열람): 목록·보기만(업로드·내려받기·고치기
 });
 
 test("설정(관리): 과학고별 자소서 문항(문항·상세 추가 → 저장 · 학년도 거르기) · 문자 추가 안내 저장", async ({ page }) => {
-  await open(page, "sci-ad@test.kr", "/#/weiz/record/settings");
+  await open(page, "sci-ad@test.kr", "/#/weiz/essay/settings");
+  await expect(page.getByRole("heading", { name: "자소서 설정" })).toBeVisible();
   const card = page.getByLabel("과학고별 자소서 문항 및 글자수");
   await expect(card.locator("tbody tr")).toHaveText([/가상과학고\s*기본\s*포함\s*1개/]);
   await card.getByRole("button", { name: "+ 새로운 과학고 추가하기" }).click();
@@ -357,7 +358,9 @@ test("설정(관리): 과학고별 자소서 문항(문항·상세 추가 → �
   const [q] = await db`select q.label, d.title, d.limit_chars from admission.essay_questions q join admission.essay_schools s on s.id = q.school_id
     join admission.essay_question_details d on d.question_id = q.id where s.school_name = '가상둘째과학고'`;
   expect(q).toEqual({ label: "가상 탐구 경험", title: "가상 소문항", limit_chars: 500 });
-  // 문자 추가 안내
+  // 문자 추가 안내 = 지원·합격 설정(항목 117 PR 3)
+  await page.locator(".top").getByRole("link", { name: "지원·합격", exact: true }).click();
+  await page.locator(".side").getByRole("link", { name: "지원·합격 설정" }).click();
   await expect(page.getByRole("textbox", { name: "문자 추가 안내" })).toHaveValue("가상 추가 안내 문장");
   await page.getByRole("textbox", { name: "문자 추가 안내" }).fill("가상 바뀐 안내");
   await page.locator('[aria-label="문자 추가 안내"]').getByRole("button", { name: "설정 저장" }).click();

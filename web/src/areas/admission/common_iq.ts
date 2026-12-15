@@ -36,7 +36,7 @@ export function ciqSettingsTab(app: App): TemplateResult {
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <select class="sel" style="width:auto" aria-label="공통면접질문 학년도" .value=${C.year} @change=${async (e: Event) => {
         const y = (e.target as HTMLSelectElement).value; if (!await guard()) { app.redraw(); return; } C.year = y; C.data = null; void load(app); }}>
-        ${years.map((y) => html`<option value=${y} ?selected=${y === C.year}>입시 ${y}학년도</option>`)}</select>
+        ${years.map((y) => html`<option value=${y} ?selected=${y === C.year}>${y}학년도 입시</option>`)}</select>
       <select class="sel" style="width:auto" aria-label="공통면접질문 학교" .value=${C.school} @change=${async (e: Event) => {
         const s = (e.target as HTMLSelectElement).value; if (!await guard()) { app.redraw(); return; } pick(s); app.redraw(); }}>
         ${C.data.groups.map((g) => html`<option value=${g.school_name} ?selected=${g.school_name === C.school}>${g.school_name === ALL ? "전체(모든 학교 공통)" : g.school_name} · ${g.questions.length}개</option>`)}</select>

@@ -1,7 +1,7 @@
 // 입시 › 학생 한 명 › [생기부 진단] 탭(원본 생기부분석 viewStudent). 6-3.
 //   학생 정보 = [학생] 것을 읽기만(고치기는 [학생]에서, 두 곳에서 따로 고치지 않게) · 지금 반영 학기·점수 + 생기부 올리기 · 진행 중인 작업
 //   · 올린 생기부(진단·원본 보기·바꾼 글자 보기·글자로 다시 바꾸기) · 진단 이력(직전 대비 변화) · 고른 진단의 결과 요약.
-//   진단 이력 줄마다 진단지 3종(학부모용·교사용·관리자용 — 관리자용은 관리만) 열기(원본 진단 이력 표와 같음, 6-4 report.ts).
+//   진단 이력 줄마다 진단 결과표 3종(학부모용·교사용·관리자용 — 관리자용은 관리만) 열기(원본 진단 이력 표와 같음, 6-4 report.ts).
 //   품질 1차: 원본의 진단 삭제·원본 PDF 삭제·목록에서 삭제 = 지우지 않는 [숨기기](관리만) + '숨긴 생기부·진단' 카드의 [다시 보이기](서버 hide.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
@@ -28,9 +28,9 @@ export function studentTabs(app: App, id: string) {
   const regs = D.id === id ? D.data?.regs ?? [] : [];
   const reg = regs.find((r) => r.status === "active") ?? regs[0];
   if (reg) return essayTabs(app, id, reg.id);
-  // 작업공간 B(외고·국제고)는 [생기부 채점] 하나(옛 과학고 채점 근거 탭 없음)
+  // 작업공간 B(외고·국제고)는 [생기부 채점] 하나(옛 과학고 점수 근거 탭 없음)
   return app.ws === "yonsei" ? [{ key: "record", label: "생기부 채점", href: admHref(app.ws, id) }]
-    : [{ key: "record", label: "생기부 진단", href: admHref(app.ws, id) }, { key: "basis", label: "채점 근거", href: admHref(app.ws, id, "basis") }];
+    : [{ key: "record", label: "생기부 진단", href: admHref(app.ws, id) }, { key: "basis", label: "점수 근거", href: admHref(app.ws, id, "basis") }];
 }
 
 export function studentMain(app: App, id: string): TemplateResult {
@@ -47,7 +47,7 @@ export function studentMain(app: App, id: string): TemplateResult {
   return html`${head({
     crumb: admCrumb(app), title: label(s),
     chips: html`${s.school_name ? html`<span class="chip">${sch(s.school_name)}</span>` : nothing}${cn ? html`<span class="chip">${cn}</span>` : nothing}
-      ${d.regs.map((r) => html`<span class=${r.status === "active" ? "chip info" : "chip"}>입시 ${r.school_year}학년도${r.status === "done" ? " · 끝냄" : ""}</span>`)}
+      ${d.regs.map((r) => html`<span class=${r.status === "active" ? "chip info" : "chip"}>${r.school_year}학년도 입시${r.status === "done" ? " · 끝냄" : ""}</span>`)}
       ${workCtl(app, id, "record")}`,
     // 목록으로 가는 길은 왼쪽 [← 목록으로]와 경로 둘(머리 오른쪽 단추는 두지 않음, 미리 훑기 ⑤)
     tabs, tab: "record", save: workSave(),
@@ -100,10 +100,10 @@ function filesCard(app: App, files: FileRow[]): TemplateResult {
     </tbody></table></div></div>`;
 }
 
-/** 진단지 3종 열기 단추(원본 진단 이력의 학부모용·교사용·관리자용) + [채점 근거](30개 항목 카드 — 새 진단·옮겨 온 결과도, 항목 116 고칠 것 2).
- *  옛 과학고 채점 결과는 진단지 대신 [채점 근거]만(6-10, 52번 P-3) */
+/** 진단 결과표 3종 열기 단추(원본 진단 이력의 학부모용·교사용·관리자용) + [점수 근거](30개 항목 카드 — 새 진단·옮겨 온 결과도, 항목 116 고칠 것 2).
+ *  옛 과학고 채점 결과는 진단 결과표 대신 [점수 근거]만(6-10, 52번 P-3) */
 export function reportLinks(app: App, sid: string, a: { id: number; engine: string }): TemplateResult {
-  const basis = html`<a class="btn sm" href=${admHref(app.ws, sid, "basis", String(a.id))} @click=${(e: Event) => e.stopPropagation()}>채점 근거</a>`;
+  const basis = html`<a class="btn sm" href=${admHref(app.ws, sid, "basis", String(a.id))} @click=${(e: Event) => e.stopPropagation()}>점수 근거</a>`;
   if (a.engine === "sci") return basis;
   if (a.engine !== "record") return html`<span class="note">-</span>`;
   const go = (m: string, t: string) => html`<a class="btn sm" href=${admHref(app.ws, sid, "report", String(a.id), m)} @click=${(e: Event) => e.stopPropagation()}>${t}</a>`;
@@ -111,8 +111,8 @@ export function reportLinks(app: App, sid: string, a: { id: number; engine: stri
 }
 
 function historyCard(app: App, sid: string, list: DiagRow[]): TemplateResult {
-  return html`<div class="card" style="margin-bottom:12px" aria-label="진단 이력"><div class="ch"><h3>진단 이력</h3><span class="note">줄을 누르면 아래에 결과 요약이 나옵니다. 진단지는 오른쪽 단추로 엽니다.</span></div>
-    <div class="tbox"><table class="t"><thead><tr><th>진단 일시</th><th>반영 학기</th><th style="text-align:right">점수</th><th>변화</th><th>내신 관문</th><th>조언</th><th>진단한 사람</th><th>진단지</th>${can(app, "admission", "admin") ? html`<th></th>` : nothing}</tr></thead><tbody>
+  return html`<div class="card" style="margin-bottom:12px" aria-label="진단 이력"><div class="ch"><h3>진단 이력</h3><span class="note">줄을 누르면 아래에 결과 요약이 나옵니다. 진단 결과표는 오른쪽 단추로 엽니다.</span></div>
+    <div class="tbox"><table class="t"><thead><tr><th>진단 일시</th><th>반영 학기</th><th style="text-align:right">점수</th><th>변화</th><th>내신 관문</th><th>조언</th><th>진단한 사람</th><th>진단 결과표</th>${can(app, "admission", "admin") ? html`<th></th>` : nothing}</tr></thead><tbody>
     ${list.length ? list.map((a, i) => {
       const prev = list[i + 1];
       const dv = prev && a.total != null && prev.total != null ? Math.round((a.total - prev.total) * 10) / 10 : null;
@@ -141,7 +141,7 @@ async function hideDiag(app: App, a: DiagRow): Promise<void> {
   const rest = D.data?.diagnoses.filter((x) => x.id !== a.id) ?? [];
   const now = D.data?.diagnoses[0]?.id === a.id
     ? (rest[0] ? ` 학생 목록의 점수·내신 관문은 바로 앞 진단(${ymdhm(rest[0].created_at)}, ${rest[0].total ?? ""}점)으로 돌아갑니다.` : " 남은 진단이 없어 학생 목록에는 '진단 전'으로 보입니다.") : "";
-  if (!await ask("진단 숨기기", `${ymdhm(a.created_at)} 진단(${a.total ?? ""}점)을 숨길까요? 진단 이력·진단지에서 빠집니다.${now} 업로드한 생기부 파일은 남습니다. 지우지는 않으며, 아래 '숨긴 생기부·진단'에서 다시 보이게 할 수 있습니다.`, "숨기기")) return;
+  if (!await ask("진단 숨기기", `${ymdhm(a.created_at)} 진단(${a.total ?? ""}점)을 숨길까요? 진단 이력·진단 결과표에서 빠집니다.${now} 업로드한 생기부 파일은 남습니다. 지우지는 않으며, 아래 '숨긴 생기부·진단'에서 다시 보이게 할 수 있습니다.`, "숨기기")) return;
   await setHidden(app, "admDiagHide", { diagnosis_id: a.id }, true);
 }
 async function setHidden(app: App, action: string, body: Record<string, unknown>, hidden: boolean): Promise<void> {

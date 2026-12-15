@@ -10,6 +10,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api, ApiError } from "../../shared/core/api";
 import { admHref, href } from "../../shared/core/route";
+import { isAdmMenu } from "../../shared/core/admroute";
 import { ask, dtcell, errMsg, leavingPage, toast } from "../../shared/ui/ui";
 import { downloadXlsx, type Sheet } from "../../shared/core/xlsx";
 import { type App, can } from "../../shell/app";
@@ -33,6 +34,8 @@ const S = {
   target: "", cuts: [] as { min: string; label: string }[], sMsg: "", sOk: false, sBusy: false,
   /** 작업공간 B 설정 갈래: 기본(지시문·자소서 문항·문자) · 공통과제 · 공통면접질문 */
   tab: "base" as "base" | "asg" | "ciq",
+  /** 지금 연 설정 갈래(메뉴) — '' = 아직 */
+  part: "" as SetPart | "",
   key: "pdf", p: null as PromptResp | null, text: "", note: "", pMsg: "", pOk: false, pBusy: false, pErr: "",
 };
 /** 지금 버전을 열어 두고 글을 고쳤는데 저장하지 않음 */
@@ -45,7 +48,9 @@ async function load(app: App): Promise<void> {
     const d = await api<SettingsResp>("admSettings");
     S.data = d; S.err = "";
     if (d.scoring) putScoring(d.scoring);
-    await loadPrompt(app, S.key);
+    // 이 갈래의 지시문만(지금 고른 것이 다른 갈래 것이면 첫 것)
+    const mine = myPrompts();
+    if (mine.length) await loadPrompt(app, mine.some((x) => x.key === S.key) ? S.key : mine[0].key);
   } catch (e) { S.err = errMsg(e); }
   S.loading = false;
   app.redraw();
@@ -117,31 +122,58 @@ function splitCard(app: App): TemplateResult | typeof nothing {
   </div></div>`;
 }
 
+/** 설정을 일마다 나눈 곳(항목 117 PR 3, 설계 8-2·9-3) — 주소는 그대로 <메뉴>/settings, 연 메뉴가 곧 갈래.
+ *  생기부 설정 = 목표 점수·구간 · 다른 곳에 있는 설정 · 생기부 AI 지시문 / 자소서 설정 = 자소서 문항·글자수 · 자소서 AI 지시문
+ *  면접 설정 = 예상질문 AI 지시문(B: + 공통과제·공통면접질문) / 지원·합격 설정 = 문자 추가 안내 · 입시 전체 백업(갈 곳이 없어 여기, 설계 9-3) */
+export type SetPart = "record" | "essay" | "interview" | "apply";
+export const SET_TITLE: Record<SetPart, string> = { record: "생기부 설정", essay: "자소서 설정", interview: "면접 설정", apply: "지원·합격 설정" };
+/** AI 지시문이 어느 설정에 사는가(자소서 도움·점검 = 자소서, 예상질문 = 면접, 나머지 = 생기부) */
+const partOf = (k: string): SetPart => (k.startsWith("essay_") ? "essay" : k.startsWith("iq_") ? "interview" : "record");
+const myPrompts = () => (S.data?.prompts ?? []).filter((x) => partOf(x.key) === S.part);
+
 export function settingsMain(app: App): TemplateResult {
-  if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: "‘설정’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.", go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
-  if (S.ws !== app.ws) { Object.assign(S, { ws: app.ws, data: null, err: "", p: null }); B.split = null; svSet(""); }
-  const hd = head({ title: "설정", chips: html`<span class="chip">관리자 전용 설정</span>`, save: setSaveState(),
-    actions: html`<button class="btn" ?disabled=${!!B.busy} @click=${() => void backup(app)}>${B.busy === "all" ? "만드는 중…" : "엑셀로 내보내기 (백업)"}</button>` });
+  const part: SetPart = isAdmMenu(app.route.menu) ? app.route.menu : "record", title = SET_TITLE[part];
+  if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: `‘${title}’ 화면은 입시 관리 권한이 있는 분만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.`, go: { href: admHref(app.ws), label: "학생 목록으로 가기" } });
+  if (S.ws !== app.ws) { Object.assign(S, { ws: app.ws, data: null, err: "", p: null, part: "" }); B.split = null; svSet(""); }
+  // 다른 갈래로 옮기면 그 갈래의 첫 지시문을 연다(고치던 글이 있으면 떠날 때 알림 — leavingPage)
+  if (S.part !== part) {
+    S.part = part; S.tab = "base"; S.p = null; S.pMsg = ""; svSet("");
+    const first = myPrompts()[0]?.key;
+    if (first) { S.key = first; if (S.data) void loadPrompt(app, first); }
+  }
+  const hd = head({ title, chips: html`<span class="chip">관리자 전용 설정</span>`, save: setSaveState() });
   if (!S.data && !S.loading && !S.err) void load(app);
   if (S.err) return html`${hd}<div class="content"><div class="card"><div class="empty">${S.err}</div></div></div>`;
   if (!S.data) return html`${hd}<div class="loading">불러오는 중…</div>`;
-  // 작업공간 B(외고·국제고, 7단계): 400점 목표·구간 카드 없음 · 공통과제·공통면접질문 갈래를 더함(54번 E-6·E-11)
-  if (app.ws === "yonsei") {
+  const fo = app.ws === "yonsei", prompts = myPrompts().length ? promptCard(app) : nothing;
+  if (part === "essay") return html`${hd}<div class="content">${sciSetCards(app, "essay")}${prompts}</div>`;
+  if (part === "apply") return html`${hd}<div class="content">${backupCard(app)}${splitCard(app)}${sciSetCards(app, "sms")}</div>`;
+  if (part === "interview") {
+    // 작업공간 B: 공통과제·공통면접질문 갈래(54번 E-6·E-11)
+    if (!fo) return html`${hd}<div class="content">${prompts}</div>`;
     const tab = (k: typeof S.tab, l: string) => html`<button role="tab" aria-selected=${S.tab === k ? "true" : "false"} class=${S.tab === k ? "on" : ""} @click=${() => { S.tab = k; app.redraw(); }}>${l}</button>`;
     return html`${hd}<div class="content">
-      <div class="seg" role="tablist" aria-label="설정 갈래" style="margin-bottom:12px">${tab("base", "기본 설정")}${tab("asg", "공통과제")}${tab("ciq", "공통면접질문")}</div>
-      ${S.tab === "asg" ? asgSettingsTab(app) : S.tab === "ciq" ? ciqSettingsTab(app) : html`${splitCard(app)}${elsewhereCard(app)}${promptCard(app)}${sciSetCards(app)}`}
+      <div class="seg" role="tablist" aria-label="면접 설정 갈래" style="margin-bottom:12px">${tab("base", "예상질문 지시문")}${tab("asg", "공통과제")}${tab("ciq", "공통면접질문")}</div>
+      ${S.tab === "asg" ? asgSettingsTab(app) : S.tab === "ciq" ? ciqSettingsTab(app) : prompts}
     </div>`;
   }
+  // 생기부 설정. 작업공간 B(외고·국제고, 7단계)는 400점 목표·구간 카드가 없다
   return html`${hd}<div class="content">
-    ${splitCard(app)}
     <div class="grid2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:14px;align-items:start">
-      ${scoringCard(app)}
+      ${fo ? nothing : scoringCard(app)}
       ${elsewhereCard(app)}
     </div>
-    ${promptCard(app)}
-    ${sciSetCards(app)}
+    ${prompts}
   </div>`;
+}
+
+/** 입시 전체 백업(지원·합격 설정 안 '입시 전체' 칸) */
+function backupCard(app: App): TemplateResult {
+  return html`<div class="card" aria-label="입시 전체"><div class="cb">
+    <h2 style="font-size:14px;margin:0 0 6px">입시 전체</h2>
+    <p class="note" style="margin:0 0 10px">생기부·자소서·면접·지원·합격 네 메뉴의 자료를 한 엑셀 파일로 내려받습니다(연락처는 넣지 않음).</p>
+    <button class="btn" ?disabled=${!!B.busy} @click=${() => void backup(app)}>${B.busy === "all" ? "만드는 중…" : "엑셀로 내보내기 (백업)"}</button>
+  </div></div>`;
 }
 
 function scoringCard(app: App): TemplateResult {
@@ -213,7 +245,7 @@ function promptCard(app: App): TemplateResult {
       const k = (e.target as HTMLSelectElement).value;
       if (dirty() && !await ask("지시문 바꾸기", "저장하지 않은 글이 있습니다. 다른 지시문을 열면 고친 글은 사라집니다. 계속할까요?")) { app.redraw(); return; }
       void loadPrompt(app, k);
-    }}>${S.data!.prompts.map((x) => html`<option value=${x.key} ?selected=${x.key === S.key}>${x.name} (${x.version ? `${x.version}번째 버전` : "아직 없음"})</option>`)}</select>
+    }}>${myPrompts().map((x) => html`<option value=${x.key} ?selected=${x.key === S.key}>${x.name} (${x.version ? `${x.version}번째 버전` : "아직 없음"})</option>`)}</select>
     ${S.pErr ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${S.pErr}</div>` : nothing}
     ${p ? html`
       ${old ? html`<div class="callout al-in" role="status" style="margin-top:10px">${p.version}번째 버전(옛 버전)을 보고 있습니다. 지금 쓰는 것은 ${p.current}번째 버전입니다.
