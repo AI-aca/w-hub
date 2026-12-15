@@ -125,7 +125,7 @@ test("입시 목록: 등록 안 한 학생은 없음 · 생기부 분석만은 �
   await expect(t).toContainText("가상입시관리");
   await expect(t).not.toContainText("가상생기부만");
   await page.getByRole("combobox", { name: "반영 학기" }).selectOption("");
-  await clean(page, "학생 현황(생기부)");
+  await clean(page, "생기부 진단 목록");
   await shot(page, "03_입시_학생현황_1440");
   for (const v of ["자소서", "면접", "합격·링크"]) {
     await viewTab(page, v).click();
@@ -209,7 +209,7 @@ test("3학년 1학기까지 진단: 진단지(학부모용·교사용)에 '남�
   await shot(page, "08_채점근거_3-1까지_390");
 });
 
-test("150%: 학생 현황·채점 근거(1440 화면을 1.5배)", async ({ browser }) => {
+test("150%: 생기부 진단 목록·채점 근거(1440 화면을 1.5배)", async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 960, height: 640 }, deviceScaleFactor: 1.5, locale: "ko-KR", baseURL: `${WEB}/` });
   const page = await ctx.newPage();
   await open(page, "/#/weiz/record");

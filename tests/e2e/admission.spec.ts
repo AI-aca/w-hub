@@ -86,7 +86,7 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(열�
 
 test("학생 목록: 등록한 학생만·통계 5칸·필터·끝낸 학생 보기", async ({ page }) => {
   await open(page, "owner@test.kr");
-  // 위 띠 [생기부] 첫 화면 = 생기부 진단 목록(학생 현황·표 보기 줄은 없앰, 항목 117)
+  // 위 띠 [생기부] 첫 화면 = 생기부 진단 목록(옛 전체 목록·표 보기 줄은 없앰, 항목 117)
   await expect(page.getByRole("heading", { name: "생기부 진단" })).toBeVisible();
   await expect(page.getByRole("tablist", { name: "표 보기" })).toHaveCount(0);
   const t = page.locator(".content table");
@@ -358,7 +358,7 @@ test("주소 검사(6-A): 진단지·채점 근거 번호가 틀리거나 모르
   await page.goto(`/#/weiz/record/${S.A}/basis`);
   await expect(page.getByRole("tab", { name: "채점 근거" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByTestId("denied")).toHaveCount(0);
-  // 작업공간 B 입시(시험 DB 에서만 잠깐 켬): 7-B 부터 학생 현황이 열림(자세한 시험은 admission_yonsei.spec.ts)
+  // 작업공간 B 입시(시험 DB 에서만 잠깐 켬): 7-B 부터 입시 목록이 열림(자세한 시험은 admission_yonsei.spec.ts)
   sql(`update core.workspace_areas set ready = true where workspace_id = 'yonsei' and area = 'admission'`);
   try {
     await page.goto("/#/yonsei/record");

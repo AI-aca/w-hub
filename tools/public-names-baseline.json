@@ -491,10 +491,6 @@
     },
     "web/src/areas/scores/tool.ts": {
       "기관1": 1
-    },
-    "web/src/shared/core/menu.ts": {
-      "기관1": 1,
-      "기관2": 1
     }
   }
 }

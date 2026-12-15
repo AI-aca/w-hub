@@ -1,6 +1,6 @@
 // 주소: #/<작업공간>/<메뉴>/<세부...>[?조건=값&…]   예) #/weiz/students/<id>, #/weiz/naesin/input?y=2026&sc=12
 // 조건(?…)은 그 메뉴의 조건 줄에서 고른 값이다(docs/화면_기준.md 3-0): 같은 메뉴 안에서 화면을 옮겨도 이어지고, 새로 열어도 풀리지 않는다.
-import { admOuter, isAdmMenu } from "./admroute";
+import { admInner, admOuter, isAdmMenu } from "./admroute";
 
 export interface Route { ws: string; menu: string; parts: string[]; q: Record<string, string> }
 
@@ -58,13 +58,18 @@ const PAPER_FROM_OLD = Object.fromEntries(Object.entries(PAPER_KEYS).map(([k, v]
 /** 옛 주소 → 새 주소(즐겨찾기·옛 링크가 깨지지 않게 세부 주소까지 살림, docs/계획서.md 3-4). 옮길 것이 없으면 null.
  *  scores/naesin/<탭> → naesin/<탭> · scores/<시험>/<탭> → mock/<시험>/<탭> · analysis/<탭> → naesin/q<탭> · calendar·bank → home
  *  · class/<학기>/tasks(없앤 업무 일정) → class/<학기>/overview
- *  · admission/…(입시 한 메뉴 시절) → 입시 네 메뉴(record·essay·interview·apply)의 같은 화면(shared/core/admroute.ts). 학생 현황은 생기부 목록으로 */
+ *  · admission/…(입시 한 메뉴 시절) → 입시 네 메뉴(record·essay·interview·apply)의 같은 화면(shared/core/admroute.ts). 옛 전체 목록(없앤 화면)은 생기부 목록으로
+ *  · 입시 메뉴에 맞지 않는 세부 주소(예: essay/mock · record/materials · record/<학생>/essay/<번호>) → 그 화면이 매인 메뉴로 */
 export function legacyRoute(r: Route): Route | null {
   const [a, ...rest] = r.parts;
   if (r.menu === "scores") return a === "naesin" ? { ...r, menu: "naesin", parts: rest } : { ...r, menu: "mock" };
   if (r.menu === "analysis") return { ...r, menu: "naesin", parts: [PAPER_FROM_OLD[a ?? ""] ?? "qinput"] };
   if (r.menu === "calendar" || r.menu === "bank") return { ...r, menu: "home", parts: [], q: {} };
   if (r.menu === "admission") return { ...r, ...admOuter(r.parts) };
+  if (isAdmMenu(r.menu)) {
+    const o = admOuter(admInner(r.menu, r.parts), r.menu);
+    return o.menu === r.menu ? null : { ...r, ...o };
+  }
   if (r.menu === "class" && r.parts[1] === "tasks") return { ...r, parts: [r.parts[0], "overview"] };
   return null;
 }
