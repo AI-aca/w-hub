@@ -257,7 +257,7 @@ test("작업공간 B: 구분 고르기·센터 고르기 없음(센터 하나), 
   await page.getByRole("button", { name: "저장" }).click();
   await expect(page.getByRole("heading", { name: "B학생" })).toBeVisible();
   await expect(page.locator(".head .chip", { hasText: "세종" }), "작업공간 B 는 센터 1곳이라 머리에 센터 칩 없음(7단계 마감 E3)").toHaveCount(0);
-  await expect(page.locator(".head .hrow"), "사실 한 줄에도 센터 없음(학교도 없으면 한 줄이 비어 안 그림)").not.toContainText("세종"); // 경로는 목록으로 가는 "학생"
+  await expect(page.getByTestId("stu-facts"), "사실 한 줄에도 센터 없음 — 학교·학년도 없는 B 학생은 한 줄이 비어 그리지 않음").toHaveCount(0); // 경로는 목록으로 가는 "학생"
   await expect(page.getByLabel("학생 구분")).toHaveCount(0);
   // 구분이 없는 작업공간도 학생 상세에 연도 한 줄(검수 L-5)
   await expect(page.getByLabel("학생 연도")).toContainText("연도 없음");
