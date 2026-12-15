@@ -32,7 +32,7 @@ async function call(body: J): Promise<{ status: number; json: J }> {
 const login = async (email: string, name = email) => (await call({ action: "login", credential: await googleToken({ email, name }) })).json.token as string;
 const opts = { sanitizeOps: false, sanitizeResources: false };
 const T: Record<string, string> = {};
-const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
+const b64 = (u: Uint8Array) => { let t = ""; for (let i = 0; i < u.length; i += 8192) t += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(t); };
 const u32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
 /** 가상 PNG 머리(서명 + IHDR) + 채움 바이트 */
 const png = (w: number, h: number, fill = 32) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, ...u32(w), ...u32(h), 8, 6, 0, 0, 0, ...new Array(fill).fill(7)]);
@@ -48,6 +48,7 @@ Deno.test({ name: "준비: 원장·선생님(승인, 원장 아님)", ...opts, f
   T.owner = await login("owner@test.kr", "원장");
   T.t = await login("brand-t@test.kr", "가상선생");
   eq((await call({ action: "userSave", token: T.owner, email: "brand-t@test.kr", name: "가상선생", status: "approved", is_owner: false, memberships: [{ workspace_id: "weiz", area: "students", role: "admin", center_ids: null }] })).status, 200);
+  T.t = await login("brand-t@test.kr", "가상선생"); // 승인 뒤 다시 받은 열쇠
 }});
 
 Deno.test({ name: "받는 것: PNG·WebP(머리 바이트로 종류·가로·세로), 같은 자리는 덮어씀, 변경 기록", ...opts, fn: async () => {
@@ -97,7 +98,8 @@ Deno.test({ name: "brandGet(로그인 없이): 로고 칸만 · 판이 같으면
   const g = Object.fromEntries(again.json.items.map((x: J) => [`${x.ws}/${x.slot}`, x]));
   eq(["b64" in g["weiz/top"], "b64" in g["weiz/doc"], "b64" in g["yonsei/icon"]], [false, true, true]);
   const text = JSON.stringify(r.json);
-  for (const no of ["owner@test.kr", "client", "secret", "token", "와이즈만", "연세국제"]) ok(!text.includes(no), `brandGet 에 '${no}' 없음`);
+  const names = (await sql`select name from core.workspaces`).map((w) => String(w.name)); // 작업공간 이름도 주지 않는다(DB 에서 읽어 비교 — 이름을 시험 글에 적지 않음)
+  for (const no of ["owner@test.kr", "client", "secret", "token", ...names]) ok(!text.includes(no), `brandGet 에 '${no}' 없음`);
 }});
 
 Deno.test({ name: "지우기: 자리 하나만 지우고 기록, 없는 자리를 지워도 됨(기록 없음)", ...opts, fn: async () => {

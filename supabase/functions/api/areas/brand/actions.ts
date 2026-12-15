@@ -47,7 +47,9 @@ export function sniff(b: Uint8Array): { mime: "image/png" | "image/webp"; w: num
 
 function decode(raw: unknown): Uint8Array {
   const s = typeof raw === "string" ? raw.replace(/^data:[^,]*,/, "") : "";
-  if (!s || s.length > Math.ceil((MAX_BYTES * 4) / 3) + 8 || !/^[A-Za-z0-9+/]+={0,2}$/.test(s)) fail(`로고 파일은 PNG·WebP, ${MAX_BYTES / 1024}KB 까지입니다.`, 400, "brand_file");
+  // 크기는 풀기 전에 먼저 본다(큰 글을 풀어 보지 않게) — 글자 수로 400KB 를 넘으면 크기 거절, 모양이 base64 가 아니면 파일 거절
+  if (s.length > Math.ceil((MAX_BYTES * 4) / 3) + 8) fail(`로고 파일은 ${MAX_BYTES / 1024}KB 까지입니다.`, 400, "brand_size");
+  if (!s || !/^[A-Za-z0-9+/]+={0,2}$/.test(s)) fail(`로고 파일은 PNG·WebP, ${MAX_BYTES / 1024}KB 까지입니다.`, 400, "brand_file");
   const bin = atob(s);
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
