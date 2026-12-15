@@ -51,6 +51,7 @@ const makeBtn = (app: App) => can(app, AREA, "admin") ? html`<button class="btn 
 export function mockView(app: App): View {
   if (!can(app, AREA, "viewer")) return { main: html`${head({ title: "모의고사" })}<div class="content"><div class="empty">모의고사를 볼 권한이 없습니다. 원장님께 요청하세요.</div></div>` };
   if (M.ws !== app.ws) { if (M.ws) { clearQueue("작업공간을 바꿔"); clearSetupQueue("작업공간을 바꿔"); } reset(app.ws); qChanged("mock", {}); }
+  M.org = wsName(app);
   if (qChanged("mock", app.route.q)) applyQ(app.route.q);
   if (!M.list && !M.err) { void loadList(app); return { main: html`<div class="loading">불러오는 중…</div>` }; }
   const list = M.list ?? [];

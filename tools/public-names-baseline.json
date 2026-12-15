@@ -70,12 +70,6 @@
     "supabase/functions/api/areas/admission/report.ts": {
       "저장소2": 1
     },
-    "supabase/functions/api/areas/mock/exams.ts": {
-      "기관1": 1
-    },
-    "supabase/functions/api/areas/mock/import.ts": {
-      "기관1": 1
-    },
     "supabase/functions/api/lib/admission_report.ts": {
       "저장소2": 1
     },
@@ -480,17 +474,6 @@
       "센터2": 1,
       "센터5": 1,
       "센터6": 1
-    },
-    "web/src/areas/analysis/import.ts": {
-      "기관2": 1,
-      "센터8": 2
-    },
-    "web/src/areas/scores/report_view.ts": {
-      "기관1": 4,
-      "기관3": 2
-    },
-    "web/src/areas/scores/tool.ts": {
-      "기관1": 1
     },
     "web/src/shared/core/menu.ts": {
       "기관1": 1,

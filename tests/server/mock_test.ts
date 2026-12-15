@@ -439,4 +439,10 @@ Deno.test({ name: "문서 61 3절(검수 H-1): 남은 연결 값은 설정 저�
   ok200(await W(T.adm, "mockDelete", { id: e4, ver: g.exam.ver }));
 }});
 
+Deno.test({ name: "제목을 비우면 작업공간 이름(서버 DB) + 전국 모의고사 — 코드에 기관 이름 없음", ...opts, fn: async () => {
+  const [w] = await sql`select name from core.workspaces where id = 'weiz'`;
+  const id = ok200(await W(T.adm, "mockCreate", { school_year: 2031, round: 1 })).id;
+  const [e] = await sql`select title from assess.assessments where id = ${id}`;
+  eq(e.title, `${String(w.name).trim()} 전국 모의고사`);
+} });
 Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); await jwks.shutdown(); } });
