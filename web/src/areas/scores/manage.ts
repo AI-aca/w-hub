@@ -121,6 +121,7 @@ export function manageMain(app: App): TemplateResult {
           <td>${i === 0 ? html`<b>${y}</b>` : html`<span class="note">${y}</span>`}</td><td><b>${e.round}차</b></td><td>${e.title}</td><td class="num">${e.takers}명</td>
           <td class="note">${dtcell(e.updated_at)}</td><td class="note">${personName(e.updated_by, e.updated_by_name, app.me.user)}</td>
           <td style="white-space:nowrap"><button class="btn sm" @click=${() => { M.year = e.school_year; location.hash = mockHref(app, e.id, "input"); }}>열기</button>
+            ${adm ? html`<button class="btn sm" aria-label=${`${e.school_year}학년도 ${e.round}차 설정`} title="이 시험의 모의고사 설정(과목·문항·배점·커트라인)" @click=${() => { M.year = e.school_year; location.hash = mockHref(app, e.id, "settings"); }}>설정</button>` : nothing}
             <button class="btn sm" title="가져오기 양식(성적입력 툴) 엑셀로 내려받기" @click=${() => exportExam(e)}>입력 양식 내보내기</button>
             ${adm ? html`<button class="btn sm bad" @click=${() => del(app, e)}>삭제</button>` : nothing}</td></tr>`))}
       </tbody></table></div>` : html`<div class="empty">아직 시험이 없습니다.${adm ? " 오른쪽 위 [+ 새 시험 만들기]로 만들거나, 아래 [엑셀 파일 고르기]로 기존 성적입력 툴 엑셀을 가져오세요." : " 관리 권한이 있는 분이 시험을 만들면 보입니다."}</div>`}

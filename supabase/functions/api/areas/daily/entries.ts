@@ -17,7 +17,7 @@ import { defineAction } from "../../lib/registry.ts";
 import { Fail, fail, numIn } from "../../lib/util.ts";
 import {
   AREA, changeLog, dayIn, ENTRY_FIELDS, type EntryField, entryLock, entryOne, entryProblem, type EntryVals, FIELD_KO, fieldIn, kindSub,
-  MAX_PASTE, notFuture, openFor, type Row, settingsOf, studentOk, TYPE_KO, typeOf,
+  MAX_PASTE, notFuture, openFor, chainKey, chainOpen, chainMoveOpen, type Row, settingsOf, studentOk, TYPE_KO, typeOf,
 } from "../../lib/daily_data.ts";
 
 const valsOf = (r: Row): EntryVals => ({
@@ -80,6 +80,7 @@ export default [
         if (errs.length) fail(errs[0][1]);
         await studentOk(tx, ws, v.student_id);
         await openFor(tx, ws, day);
+        if (chainKey(v)) await chainOpen(tx, ws, day); // 학생수에 드는 줄만 뒤에 마감한 달을 본다
         const id = await insertEntry(tx, ws, me.email, v);
         await log(tx, me.email, "일일보고서 줄 넣기", { id }, ws, AREA);
         return { ok: true, row: await entryOne(tx, ws, id) };
@@ -129,6 +130,10 @@ export default [
       if (v.student_id !== before.student_id) await studentOk(tx, ws, v.student_id);
       const changed = ENTRY_FIELDS.filter((f) => v[f] !== before[f]);
       if (!changed.length) return { ok: true, row: await entryOne(tx, ws, id), same: true };
+      // 학생수가 바뀌는 고침만 뒤에 마감한 달을 본다: 학생수에 드는지·구분(들어옴/나감)·유형이 바뀌면 앞 날부터, 날짜만 옮기면 두 날 사이만
+      const kb = chainKey(before), ka = chainKey(v);
+      if (kb !== ka) await chainOpen(tx, ws, kb && ka ? (before.day < v.day ? before.day : v.day) : kb ? before.day : v.day);
+      else if (ka && v.day !== before.day) await chainMoveOpen(tx, ws, before.day, v.day);
       const { kind, sub } = kindSub(v.type);
       const subKeep = v.type === before.type ? r.sub : sub; // 옛 줄의 묶인 구분(in·out)은 구분을 고르지 않으면 그대로
       await tx`update daily.entries set day = ${v.day}, kind = ${kind}, sub = ${subKeep}, course = ${v.course}, student_name = ${v.student_name},
@@ -164,6 +169,7 @@ export default [
       });
       if (errors.length) return { ok: true, added: 0, errors };
       await openFor(tx, ws, day);
+      if (vals.some((v) => chainKey(v))) await chainOpen(tx, ws, day);
       const ids: number[] = [];
       for (const v of vals) ids.push(await insertEntry(tx, ws, me.email, v));
       await log(tx, me.email, "일일보고서 줄 붙여넣기", { day, n: ids.length }, ws, AREA);
@@ -181,6 +187,7 @@ export default [
       const r = await entryLock(tx, ws, id);
       if (r.day !== day || Number(body.ver) !== r.ver) return { ok: true, conflict: true, row: await entryOne(tx, ws, id) };
       if (r.deleted) return { ok: true, row: await entryOne(tx, ws, id), same: true };
+      if (chainKey(valsOf(r))) await chainOpen(tx, ws, day);
       if (r.kind === "pre") {
         const l = await linkedIn(tx, id);
         if (l) fail(`등록으로 바꾼 가등록입니다. 이어진 등록 줄(${l.day})을 먼저 지우세요.`, 409, "linked");
@@ -202,6 +209,7 @@ export default [
       const r = await entryLock(tx, ws, id);
       if (r.day !== day || Number(body.ver) !== r.ver) return { ok: true, conflict: true, row: await entryOne(tx, ws, id) };
       if (!r.deleted) return { ok: true, row: await entryOne(tx, ws, id), same: true };
+      if (chainKey(valsOf(r))) await chainOpen(tx, ws, day);
       if (r.pre_id != null) {
         const [p] = await tx`select kind, pre_closed, deleted_at is not null as deleted from daily.entries where id = ${r.pre_id} and workspace_id = ${ws} for update`;
         if (await linkedIn(tx, r.pre_id)) fail("이 가등록은 이미 다른 등록 줄과 이어져 있습니다. 그 등록 줄을 쓰거나 먼저 지우세요.", 409, "linked");

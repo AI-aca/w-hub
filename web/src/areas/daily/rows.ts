@@ -3,6 +3,8 @@
 // 구분 규칙(서버와 같음): 진단 = 유형 잠금·비움, 금액 이름 '진단비'(설정의 기본 금액이 미리 들어감) · 가등록 = 금액 잠금 · 그 밖 = '수강료'.
 //   구분을 진단 ↔ 그 밖으로 바꾸는 순간 금액을 새 구분에 맞게 다시 채워(진단 → 기본 진단비, 그 밖 → 비움) 구분과 금액을 한 번에 보낸다.
 //   수강료가 비면 그 칸에 '수강료를 넣으세요'. 진단에서 신규 등으로 바꾸면 유형을 고를 때까지 기다렸다가 구분·유형·금액을 같이 보낸다.
+// 뒤에 마감한 달이 있는 날(later_closed): 학생수를 바꾸는 것만 미리 끈다(서버 chainOpen) — 저장한 신규·재등록·퇴원·휴원 줄의 들어옴↔나감·진단·가등록으로 바꾸기·유형·삭제,
+//   진단·가등록 줄과 새 줄을 신규 등으로 바꾸기. 끈 칸에는 까닭(title)을, 표 위에는 한 줄 까닭을 보인다(view.ts). 학생·학교·금액·기록 칸은 그대로 고칠 수 있다.
 // 학생 칸: 글자로 받고, 후보(① 명부 학생 '이름 · 명부 · 학교' ② 전에 적은 같은 이름)를 고르면 ①은 명부와 잇고 ②는 학교·학년·학급을 채운다(빈 칸만).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
@@ -13,6 +15,7 @@ import { gridMove, inputGrid } from "../../shared/ui/grid";
 import { mdw, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
+import { chainWhy, sideOf } from "./period";
 import { editEntry, editExpense, deleteEntry, deleteExpense, heldRow, sendingRow } from "./save";
 import {
   COURSE_OPTS, type Course, curE, curX, D, EMPTY, entryMissing, type EntryVals, type ERow, feeMissing, loadHelp, newKey, rosterLabel,
@@ -58,7 +61,9 @@ function studentPatch(v: EntryVals, raw: string): Partial<EntryVals> {
 }
 
 export function addEntryRow(app: App, n = 1): void {
-  for (let i = 0; i < n; i++) D.rows.push({ key: newKey("n"), id: null, day: D.day, ver: 0, srv: { ...EMPTY }, un: {}, meta: null });
+  // 학생수를 바꿀 수 없는 날이면 새 줄은 진단으로 시작(신규 등은 꺼져 있으므로)
+  const first: EntryVals = chainWhy(D.data?.later_closed) ? { ...EMPTY, ...typePatch(EMPTY, "diag", D.data?.settings.diag_fee ?? 20000) } : { ...EMPTY };
+  for (let i = 0; i < n; i++) D.rows.push({ key: newKey("n"), id: null, day: D.day, ver: 0, srv: { ...first }, un: {}, meta: null });
   app.redraw();
   const last = D.rows.length - n;
   requestAnimationFrame(() => document.querySelector<HTMLSelectElement>(`[data-gr="${last}"][data-gc="1"]`)?.focus());
@@ -76,6 +81,12 @@ function entryRow(app: App, r: ERow, i: number, ed: boolean, toStu: boolean): Te
   const lockedPre = !!m?.linked_id; // 등록으로 바꾼 가등록: 구분·삭제 잠금(이어진 등록 줄을 먼저 삭제)
   const fromPre = m?.pre_id != null; // 가등록에서 바꾼 등록 줄: 신규·재등록만
   const typeOpts = TYPE_OPTS.filter(([t]) => !fromPre || t === "new" || t === "re");
+  // 뒤에 마감한 달: 저장된 쪽(들어옴·나감·학생수 밖)과 다른 쪽으로 바꾸는 구분은 끄고, 학생수에 드는 저장된 줄은 유형·삭제도 끈다
+  const chain = ed ? chainWhy(D.data?.later_closed) : "";
+  const side0 = r.id == null ? "" : sideOf(r.srv.type);
+  const fixed = !!chain && side0 !== "";
+  const optOff = (t: Type) => !!chain && sideOf(t) !== side0;
+  const typeTitle = lockedPre ? "등록으로 바꾼 가등록은 구분을 바꿀 수 없습니다" : chain ? `${chain} 꺼진 구분은 고를 수 없습니다.` : "";
   const mv = (c: number) => (e: KeyboardEvent) => gridMove(e, i, c);
   const txt = (f: "school_name" | "class_name" | "memo", c: number, label: string, extra: TemplateResult | typeof nothing = nothing, list = "") => { const d = keep(r.key, f, v[f] ?? ""); return html`<td class=${cellCls("inp l", r, "e")}>
     <input aria-label=${lab(label)} ?disabled=${!ed} data-gr=${i} data-gc=${c} list=${list || nothing} .value=${d.v} @input=${d.input} @blur=${d.blur} @keydown=${mv(c)}
@@ -85,11 +96,11 @@ function entryRow(app: App, r: ERow, i: number, ed: boolean, toStu: boolean): Te
   return html`<tr data-row=${r.key} class=${r.id == null ? "draft" : ""}>
     <td class=${cellCls("inp", r, "e")}>${legacyType ? html`<span title="옛 자료의 묶인 구분">${TYPE_KO[v.type]}</span>` : html`
       <select aria-label=${lab("구분")} ?disabled=${!ed || lockedPre} data-gr=${i} data-gc=${1} @keydown=${mv(1)}
-        title=${lockedPre ? "등록으로 바꾼 가등록은 구분을 바꿀 수 없습니다" : ""}
+        title=${typeTitle}
         @change=${(e: Event) => editEntry(app, r, typePatch(v, (e.target as HTMLSelectElement).value as Type, fee))}>
-        ${typeOpts.map(([t, l]) => html`<option value=${t} ?selected=${v.type === t}>${l}</option>`)}</select>`}</td>
+        ${typeOpts.map(([t, l]) => html`<option value=${t} ?selected=${v.type === t} ?disabled=${optOff(t) && v.type !== t}>${l}</option>`)}</select>`}</td>
     <td class=${cellCls(`inp ${miss === "course" ? "need" : ""}`, r, "e")}>${v.type === "diag" ? html`<span class="note" title="진단은 유형을 고르지 않습니다">진단은 없음</span>` : html`
-      <select aria-label=${lab("유형")} ?disabled=${!ed} data-gr=${i} data-gc=${2} @keydown=${mv(2)}
+      <select aria-label=${lab("유형")} ?disabled=${!ed || fixed} title=${fixed ? chain : ""} data-gr=${i} data-gc=${2} @keydown=${mv(2)}
         @change=${(e: Event) => editEntry(app, r, { course: ((e.target as HTMLSelectElement).value || null) as Course | null })}>
         <option value="" ?selected=${!v.course}>유형 고르기</option>
         ${COURSE_OPTS.map(([c, l]) => html`<option value=${c} ?selected=${v.course === c}>${l}</option>`)}</select>`}</td>
@@ -114,7 +125,7 @@ function entryRow(app: App, r: ERow, i: number, ed: boolean, toStu: boolean): Te
     ${txt("memo", 8, "기록")}
     <td class="act">${m?.linked_day ? html`<span class="chip info" title="이 가등록을 등록으로 바꾼 날">등록 ${mdw(m.linked_day)}</span>` : nothing}
       ${m?.pre_day ? html`<span class="chip" title="가등록한 날">가등록 ${mdw(m.pre_day)}</span>` : nothing}
-      ${ed ? html`<button class="btn sm bad" ?disabled=${lockedPre} title=${lockedPre ? "이어진 등록 줄을 먼저 삭제하세요" : ""} aria-label=${`${i + 1}째 줄 삭제`}
+      ${ed ? html`<button class="btn sm bad" ?disabled=${lockedPre || fixed} title=${lockedPre ? "이어진 등록 줄을 먼저 삭제하세요" : fixed ? chain : ""} aria-label=${`${i + 1}째 줄 삭제`}
         @click=${() => void deleteEntry(app, r)}>삭제</button>` : nothing}</td>
   </tr>${waitingE(r) ? html`<tr class="daily-wait-row"><td colspan="9" class=${`daily-wait ${r.id == null ? "soft" : ""}`} role="note" data-testid="daily-wait">${waitWhy(r, i + 1)}</td></tr>` : nothing}`;
 }
