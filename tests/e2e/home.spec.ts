@@ -179,7 +179,7 @@ test("go → 새 주소: 서버가 주는 모든 갈 곳을 지금 화면 주소
     [{ menu: "students", params: { year: "2026" } }, "#/weiz/students?y=2026"],
     [{ menu: "students", params: { year: "all" } }, "#/weiz/students?y=all"],
     [{ menu: "students", params: { id: "a1b2-c3" } }, "#/weiz/students/a1b2-c3"],
-    [{ menu: "admission", screen: "list" }, "#/weiz/record?g=none"], // 홈 '진단 전 입시 학생' → 생기부 목록 진단 전
+    [{ menu: "admission", screen: "list" }, "#/weiz/record?g=none&y=all"], // 홈 '진단 전 입시 학생' → 생기부 목록 진단 전
     [{ menu: "admission" }, "#/weiz/record"],
     [{ menu: "admission", screen: "student", params: { student_id: "a1b2-c3" } }, "#/weiz/record/a1b2-c3"],
     [{ menu: "없는메뉴" }, "#/weiz/home"],

@@ -32,12 +32,12 @@ function groups(app: App, menu: AdmMenu): { title: string; items: Item[] }[] {
     { title: "여러 명 한꺼번에", items: [{ key: "bulk", label: "생기부 일괄 업로드·진단", icon: "tasks", show: !fo && ed }, { key: "exemplars", label: "합격 사례 올리기", icon: "flask", show: !fo && adm }] }];
 }
 
-/** 왼쪽 = 지금 켜진 입시 메뉴의 화면 목록(on = 지금 화면의 안쪽 꼴 이름) */
-export function admNav(app: App, on: string): TemplateResult {
+/** 왼쪽 = 지금 켜진 입시 메뉴의 화면 목록(on = 지금 화면의 안쪽 꼴 이름). top = 위 칸(입시 학년도 · [+ 학생 등록], 네 메뉴 같은 자리 — view.ts navTop) */
+export function admNav(app: App, on: string, top?: TemplateResult): TemplateResult {
   const menu: AdmMenu = isAdmMenu(app.route.menu) ? app.route.menu : "record";
   const link = (i: Item): NavLink => ({ href: admHref(app.ws, i.key), label: i.label, icon: i.icon, on: i.key === on });
   const gs = groups(app, menu).map((g) => ({ title: g.title, items: g.items.filter((i) => i.show !== false).map(link) }));
   const bottom = [{ key: "settings", label: "입시 설정", icon: "gear", show: can(app, "admission", "admin") }, { key: "guide", label: "입시 사용 안내", icon: "doc" }]
     .filter((i) => i.show !== false).map(link);
-  return screenNav(gs, { bottom, label: "입시 화면" });
+  return screenNav(gs, { top, bottom, label: "입시 화면" });
 }
