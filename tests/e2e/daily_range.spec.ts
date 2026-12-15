@@ -39,8 +39,9 @@ async function paperSame(page: import("@playwright/test").Page, src: string, tit
   await expect(pv.locator(".paper-title").first()).toHaveText(title);
   await expect(pv.locator(".paper-pg").last()).toHaveText(`${pages} / ${pages}`);
   expect(await txt("dialog.pv .paper table")).toEqual(screen);
-  console.log("DBG", title, JSON.stringify(await pv.locator(".paper").evaluateAll((ps) => ps.map((p) => [p.clientWidth, p.clientHeight, p.scrollHeight, (p.querySelector(".paper-b") as HTMLElement).clientHeight, [...p.querySelectorAll(".daily-paper > *")].map((k) => [k.className.slice(0, 20), (k as HTMLElement).offsetHeight, (k as HTMLElement).scrollWidth])]))));
   await expect(pv.locator(".paper.over")).toHaveCount(0);
+  expect(await pv.locator(".paper .paper-b").evaluateAll((bs) => bs.filter((b) => b.scrollWidth > b.clientWidth + 1).length), "종이 옆으로 넘친 것 없음").toBe(0);
+  if (process.env.SHOTS_DIR) await pv.screenshot({ path: `${process.env.SHOTS_DIR}/paper_${title.replace(/\s/g, "")}.png` }); // 종이 모양 사진(보고용)
   await expect(pv.getByRole("button", { name: "이미지로 저장" })).toBeVisible(); // 그림 저장은 그대로(창 안에도)
   await page.evaluate(() => { window.print = () => {}; });
   await pv.getByRole("button", { name: "인쇄", exact: true }).click();
@@ -143,7 +144,7 @@ test("월별: 세 덩어리(전월 말일 · 당월 변화 · 당월) · 숫자 
   const days = tbl(page, "날짜별").locator("tbody tr");
   await expect(days).toHaveCount(8);
   expect((await days.last().locator("td").allInnerTexts()).map((s) => s.trim())).toEqual(["계", "115", "4", "3", "116", "2", "1", "50,000"]);
-  await paperSame(page, "#daily-month", "월별 보고", 2);
+  await paperSame(page, "#daily-month", "월별 보고", 1);
   // 이 달 모든 줄: 전체 10 → 퇴원·휴원 3 → 줄을 누르면 그 날 일별 보고
   const card = page.getByTestId("daily-month-rows");
   await expect(card.getByRole("tab", { name: "전체 10" })).toHaveAttribute("aria-selected", "true");

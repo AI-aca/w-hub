@@ -192,15 +192,15 @@ export async function saveImage(id: string, base: string): Promise<void> {
 export const saveCountImage = (): Promise<void> => saveImage("daily-count", `일별 보고_${D.day}`);
 
 /** 보고 카드를 공용 보기 창(종이 · 인쇄)으로 — 그림 저장(saveImage)은 그대로 두고 나란히(총괄 결정). 종이 안은 화면 카드를 그대로 옮겨 담는다(값·칸이 화면과 같음).
- *  id = 화면 카드 묶음, groups = 쪽마다 담을 카드 차례(없으면 한 쪽에 모두), base = 그림 파일 이름 */
-export function openDailyPaper(app: App, o: { title: string; info: string; id: string; base: string; groups?: number[][] }): void {
+ *  id = 화면 카드(묶음이면 안의 카드 모두, 이어지는 종이 한 장), base = 그림 파일 이름 */
+export function openDailyPaper(app: App, o: { title: string; info: string; id: string; base: string }): void {
   const src = document.getElementById(o.id);
   if (!src) return;
   const kids = src.classList.contains("card") ? [src] : [...src.children]; // 카드 하나(일별 학생수)면 그 카드, 묶음(주별·월별)이면 그 안 카드들
-  const groups = o.groups ?? [kids.map((_, i) => i)];
   const meta = { ws: app.ws, org: wsName(app), title: o.title, info: o.info };
   // 옮겨 담을 때 id 는 뺀다(화면에 같은 id 가 둘이 되지 않게). 단추(요일로 가기 등)는 종이에서 누를 일이 없어 그대로 두되 인쇄에서는 글자만 보인다
-  const fill = (el: Element | undefined, g: number[]) => { if (!el) return; el.replaceChildren(...g.map((i) => kids[i]).filter(Boolean).map((k) => { const c = k.cloneNode(true) as Element; c.removeAttribute("id"); c.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id")); return c; })); };
-  const pages = () => html`${groups.map((g, i) => paperSheet(meta, html`<div class="daily daily-paper" ${ref((el) => fill(el, g))}></div>`, { page: i + 1, pages: groups.length, cls: "daily-sheet" }))}`;
+  const fill = (el: Element | undefined) => { if (!el) return; el.replaceChildren(...kids.map((k) => { const c = k.cloneNode(true) as Element; c.removeAttribute("id"); c.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id")); return c; })); };
+  // 이어지는 종이 한 장(.paper.flow): 주별·월별은 카드 수·날짜 줄 수가 달라 쪽 높이를 정해 두면 잘린다. 인쇄는 카드 단위로 쪽이 넘어간다(paper.css)
+  const pages = () => paperSheet(meta, html`<div class="daily daily-paper" ${ref((el) => fill(el))}></div>`, { page: 1, pages: 1, cls: "daily-sheet flow" });
   openPaperOne({ title: o.title, label: o.info, pages, more: () => html`<button class="btn" @click=${() => void saveImage(o.id, o.base)}>이미지로 저장</button>` });
 }

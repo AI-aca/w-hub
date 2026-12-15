@@ -58,7 +58,7 @@
   #paper-print :is(.paper.land){page:paper-land; height:793px}
   #paper-print :is(.paper, .mrp):last-child{break-after:auto; page-break-after:auto}
   #paper-print .paper.flow{height:auto}
-  #paper-print :is(tr, .p-keep, .rp-card, .rp-box, .rp-plan .pl, .chart-box){break-inside:avoid; page-break-inside:avoid}
+  #paper-print :is(tr, .p-keep, .rp-card, .rp-box, .rp-plan .pl, .chart-box, .daily-paper > .card){break-inside:avoid; page-break-inside:avoid}
   #paper-print thead{display:table-header-group}
   #paper-print :is(.no-print, .noprint){display:none!important}
   #paper-print textarea{border:0; background:transparent; resize:none}
