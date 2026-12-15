@@ -157,7 +157,8 @@ export default [
       if (!text) fail("내용을 입력하세요.");
       const ak = str(body.alert_key ?? "", 120) || null;
       const rs = await resendOf(tx, ws, "followupSave", body.client_key, me.email); // 다시 보내기(항목 128): 같은 열쇠면 조치 기록을 또 남기지 않는다
-      if (rs.had) return { ok: true, id: Number(rs.had), again: true };
+      // 처음 것이 그사이 지워졌으면(#168 확인 검수 N4) 새로 만들고 keep 이 열쇠를 새 번호로 덮는다
+      if (rs.had && (await tx`select 1 from class.followups where id = ${Number(rs.had)} and term_id = ${t.id}`).length) return { ok: true, id: Number(rs.had), again: true };
       const [row] = await tx`insert into class.followups (course_id, term_id, student_id, class_id, subject_id, staff_id, on_date, kind, body, alert_key, created_by)
                              values (${t.course_id}, ${t.id}, ${sid}, ${e.class_id}, ${ref.subject_id}, ${ref.staff_id}, ${on}, ${kind}, ${text}, ${ak}, ${me.email})
                              returning id::int as id`;

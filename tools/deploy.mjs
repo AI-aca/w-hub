@@ -5,9 +5,9 @@
 //   node tools/deploy.mjs --help             플래그 전체
 // 원장님 승인 없이 --apply 를 쓰지 않는다(AGENTS.md '하지 않는 것'). 속 로직과 단계는 tools/deploy_lib.mjs, 시험은 tools/deploy_test.mjs.
 import { execFileSync } from "node:child_process";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { whubTmpBase } from "./tmp.mjs";
 import { API_URL, EXIT, USAGE, UsageError, bundleApi, findBin, parseArgs, runPipeline, spawnSafe } from "./deploy_lib.mjs";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -24,7 +24,7 @@ if (opts.help) { console.log(USAGE); process.exit(EXIT.OK); }
 let supabaseBin = null;
 const deps = {
   root: ROOT,
-  tmpBase: tmpdir(),
+  tmpBase: whubTmpBase(), // 임시 자리 공용 규칙(tools/tmp.mjs) — 그 아래 whub-deploy-…
   env: process.env,
   now: () => new Date(),
   log: (s) => console.log(s),
