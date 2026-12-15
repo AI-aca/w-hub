@@ -12,6 +12,7 @@ import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { L, label, type Row, sch } from "./state";
 import { classCounts, compareForeign, foTarget, scoreText } from "./fowords";
+import { passOpen } from "./sciwords";
 import { iqCols } from "./iqlist";
 import { asgOpenFor } from "./assignments";
 import { sameTab } from "./iqstate";
@@ -64,6 +65,8 @@ export function foChips(view: "diag" | "sci"): QChip<Row>[] {
     { key: "p1", label: "서류 전형 합격", test: (r) => r.result_1st === "합", tone: "ok" },
     { key: "pf", label: "최종 합격", test: (r) => r.result_final === "합", tone: "ok" },
     { key: "fail", label: "불합격", test: (r) => r.result_1st === "불" || r.result_final === "불", tone: "bad" },
+    // 홈 할 일 '지원·합격 · 합불 미입력'과 같은 판정(lib admission_sci passOpen, 주소 f=nr)
+    { key: "nr", label: "합불 미입력", test: (r) => passOpen(r, foTarget(r.target_school), true), tone: "warn", title: "지원학교가 있는데 최종 합불이 비어 있고 1·2차에서 떨어지지 않은 학생" },
     nt,
   ];
 }

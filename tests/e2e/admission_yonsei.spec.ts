@@ -122,7 +122,7 @@ test("입시 목록(입력): 센터 거르기·센터 칸 없음 · 학급 거�
   await expect.poll(() => heads(page).allInnerTexts()).toEqual(expect.arrayContaining(["학급", "지원학교", "서류 전형", "최종 합격", "담당 강사"]));
   // 다섯째 묶음: 숫자 상자 대신 작업공간 A 와 같은 빠른 거름 칩(같은 셈) · 목록 위 안내 글 없음(입시 사용 안내에 있음)
   const chips = page.getByRole("group", { name: "빠른 거름" });
-  await expect(chips.getByRole("button")).toHaveText([/^전체3$/, /^서류 전형 합격\d+$/, /^최종 합격\d+$/, /^불합격\d+$/, /^지원학교 미지정\d+$/]);
+  await expect(chips.getByRole("button")).toHaveText([/^전체3$/, /^서류 전형 합격\d+$/, /^최종 합격\d+$/, /^불합격\d+$/, /^합불 미입력\d+$/, /^지원학교 미지정\d+$/]);
   await expect(page.locator(".kpis")).toHaveCount(0);
   await expect(page.locator(".content")).not.toContainText("외고·국제고 입시 관리 학생(학생 › 구분에서 등록한 학생)");
   await expect(row(page, "가상외나").locator(".chip.bad", { hasText: "미지정" })).toBeVisible();
