@@ -143,7 +143,8 @@ for (const [who, role] of [["입력", "editor"], ["열람", "viewer"]] as const)
     const nav = page.getByRole("navigation", { name: "모의고사 화면" }), M = MENUS[0];
     await expect(nav.locator(".grp")).toHaveText(M.groups.map(([g]) => g));
     for (const [g, items] of M.groups) await expect(nav.getByRole("group", { name: g, exact: true }).locator("a.item")).toHaveCount(items.length);
-    await expect(nav.locator(".s3")).toHaveCount(0);
+    await expect(nav.locator(".s3 a")).toHaveCount(0); // 아래 칸에는 [사용 안내] 줄만(누구에게나)
+    await expect(nav.locator(".s3").getByRole("button", { name: "사용 안내" })).toHaveCount(1);
     await expect(nav.getByRole("link", { name: M.bottom[0] })).toHaveCount(0);
   });
 }

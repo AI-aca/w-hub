@@ -2,7 +2,8 @@
 //   생기부 = [생기부] 생기부 진단 / [여러 명 한꺼번에] 생기부 일괄 업로드·진단(입력 이상) · 합격 사례 올리기(관리)
 //   자소서 = [자소서] 자소서 · 면접 = [면접] 예상질문·답변 (+ 작업공간 B 모의면접 일정(입력 이상) · 공통과제(관리))
 //   지원·합격 = [지원·합격] 합격·링크 / [자료] 입학요강·기출(B 는 입학요강)
-//   아래 칸(바닥) = 그 메뉴의 설정(관리, 생기부 설정·자소서 설정·면접 설정·지원·합격 설정 — settings.ts) · 입시 사용 안내(네 메뉴 같은 화면)
+//   아래 칸(바닥) = 그 메뉴의 설정(관리, 생기부 설정·자소서 설정·면접 설정·지원·합격 설정 — settings.ts).
+//   입시 사용 안내 글은 위 띠 [사용 안내] › '이 메뉴 사용법 · 입시' 에서 본다(shell/guide/guide.ts).
 // 주소는 shared/core/admroute.ts(안쪽 꼴 이름 → 새 주소). 작업공간 B 는 일괄 진단·합격 사례가 없다(54번 E-12).
 import "./tabs.css";
 import type { TemplateResult } from "lit-html";
@@ -38,7 +39,7 @@ export function admNav(app: App, on: string, top?: TemplateResult): TemplateResu
   const menu: AdmMenu = isAdmMenu(app.route.menu) ? app.route.menu : "record";
   const link = (i: Item): NavLink => ({ href: admHref(app.ws, i.key), label: i.label, icon: i.icon, on: i.key === on });
   const gs = groups(app, menu).map((g) => ({ title: g.title, items: g.items.filter((i) => i.show !== false).map(link) }));
-  const bottom = [{ key: "settings", label: SET_TITLE[menu], icon: "gear", show: can(app, "admission", "admin") }, { key: "guide", label: "입시 사용 안내", icon: "doc" }]
+  const bottom = [{ key: "settings", label: SET_TITLE[menu], icon: "gear", show: can(app, "admission", "admin") }]
     .filter((i) => i.show !== false).map(link);
   return screenNav(gs, { top, bottom, label: "입시 화면" });
 }
