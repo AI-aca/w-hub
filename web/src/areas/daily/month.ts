@@ -5,6 +5,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { href, withQ } from "../../shared/core/route";
 import { type Col, table } from "../../shared/ui/table";
 import { mdw, nw, openDialog } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { block, countCard, saveImage } from "./cards";
@@ -87,10 +88,10 @@ export function monthMain(app: App, cond: TemplateResult): TemplateResult {
         : html`<button class="btn" @click=${() => void closeMonth(app, reload)}>이 달 마감</button>`) : nothing}
       <button class="btn" @click=${() => openLog({ month: D.day.slice(0, 7) })}>바뀐 내역</button><button class="btn" @click=${monthHelp}>사용법 안내</button>`,
   });
-  if (R.err && !m) return html`${hd}<div class="content"><div class="card"><div class="empty" role="alert">${R.err}
-    <div style="margin-top:10px"><button class="btn" @click=${reload}>다시 불러오기</button></div></div></div></div>`;
+  // 못 받았으면 그 자리에 까닭과 [다시 시도] — 앞 자료가 있으면 앞 자료 위에(화면_기준 4-8)
+  if (R.err && !m) return html`${hd}<div class="content">${failHere(R.err, reload)}</div>`;
   if (!m) return html`${hd}<div class="loading">불러오는 중…</div>`;
-  return html`${hd}<div class="content daily">
+  return html`${hd}<div class="content daily">${R.err ? failHere(R.err, reload, true) : nothing}
     ${m.closed ? html`<div class="daily-lock" role="note">${monthTitle(m.month)}은 마감된 달입니다. 이 달 줄은 고칠 수 없습니다${m.can.admin ? "(고치려면 머리의 ‘마감 풀기’)" : "(고쳐야 하면 원장님께 마감 풀기를 요청하세요)"}.</div>` : nothing}
     <div id="daily-month">
       ${countCard({ report: m.report, needs_start: m.needs_start, start: m.start, labels: ["전월 말일 학생수", "당월 변화", "당월 학생수"], what: "이 달은", range: monthTitle(m.month) }, "daily-month-count")}

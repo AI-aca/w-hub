@@ -4,10 +4,11 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { href, withQ } from "../../shared/core/route";
 import { mdw, nw, openDialog, ymd } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { countCard, saveImage } from "./cards";
-import { type DayRow, R, weekOf, type WeekResp } from "./range";
+import { type DayRow, loadRange, R, weekOf, type WeekResp } from "./range";
 import { type Counts, D } from "./state";
 
 const n = (v: number) => v.toLocaleString();
@@ -57,9 +58,10 @@ export function weekMain(app: App, cond: TemplateResult): TemplateResult {
     primary: html`<button class="btn pri" ?disabled=${!w} @click=${() => void saveImage("daily-week", `주별 보고_${w?.from ?? D.day}`)}>이미지로 저장</button>`,
     actions: html`<button class="btn" @click=${weekHelp}>사용법 안내</button>`,
   });
-  if (R.err && !w) return html`${hd}<div class="content"><div class="card"><div class="empty" role="alert">${R.err}</div></div></div>`;
+  const reload = () => void loadRange(app, "week", D.day);
+  if (R.err && !w) return html`${hd}<div class="content">${failHere(R.err, reload)}</div>`;
   if (!w) return html`${hd}<div class="loading">불러오는 중…</div>`;
-  return html`${hd}<div class="content daily"><div id="daily-week">
+  return html`${hd}<div class="content daily">${R.err ? failHere(R.err, reload, true) : nothing}<div id="daily-week">
     ${countCard({ report: w.report, needs_start: w.needs_start, start: w.start, labels: ["주 시작 전 학생수", "이번 주 변화", "주 끝 학생수"], what: "이 주는", range, sum: true }, "daily-week-count")}
     ${weekdayCard(app, w)}</div></div>`;
 }

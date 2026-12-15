@@ -1,6 +1,7 @@
 // 서버 함수 호출. 토큰은 이 브라우저에만 보관한다.
 import { currentWs } from "./ws";
 import { timeoutSignal } from "../ui/ui";
+import { begin, done, fail } from "../ui/net";
 const API_URL = import.meta.env.VITE_API_URL;
 const PUB_KEY = import.meta.env.VITE_SUPABASE_KEY ?? "";
 const TOKEN_KEY = "whub_token";
@@ -23,16 +24,45 @@ type Handler = () => void;
 let onExpired: Handler = () => {};
 export const setExpiredHandler = (h: Handler) => { onExpired = h; };
 
-export async function api<T = Record<string, unknown>>(action: string, body: Record<string, unknown> = {}): Promise<T> {
+/** 응답을 기다리는 같은 요청(같은 동작·같은 내용·같은 작업공간) — 두 번 눌러도, 화면이 같은 것을 두 번 불러도 서버에는 한 번만 간다(docs/화면_기준.md 4-8) */
+const inFlight = new Map<string, Promise<unknown>>();
+
+export function api<T = Record<string, unknown>>(action: string, body: Record<string, unknown> = {}): Promise<T> {
+  let key = "";
+  try { key = JSON.stringify([action, currentWs(), body]); } catch { /* 글로 못 바꾸는 값(파일 등)은 합치지 않는다 */ }
+  const same = key ? inFlight.get(key) : undefined;
+  if (same) return same as Promise<T>;
+  const p = send<T>(action, body);
+  if (key) { inFlight.set(key, p); void p.then(() => inFlight.delete(key), () => inFlight.delete(key)); }
+  return p;
+}
+
+async function send<T>(action: string, body: Record<string, unknown>): Promise<T> {
+  // 그만두기([그만두기], net.ts) 또는 60초 시간 넘김으로 끊는다
+  const stop = new AbortController();
+  const net = begin(() => stop.abort());
+  try {
+    const r = await call<T>(action, body, stop);
+    done(net);
+    return r;
+  } catch (e) {
+    fail(net, e instanceof Error ? e.message : String(e), e instanceof ApiError && e.code === "cancel");
+    throw e;
+  }
+}
+
+async function call<T>(action: string, body: Record<string, unknown>, stop: AbortController): Promise<T> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (PUB_KEY) { headers.apikey = PUB_KEY; headers.Authorization = "Bearer " + PUB_KEY; }
   let res: Response;
   // 응답이 오지 않으면 60초 뒤 끊고 알린다(그렇지 않으면 대화상자가 아무 알림 없이 열린 채 남는다). 어느 브라우저에서도 같게(ui.ts timeoutSignal)
   const limit = timeoutSignal(60_000);
+  limit.signal.addEventListener("abort", () => stop.abort());
   try {
-    res = await fetch(API_URL, { method: "POST", headers, signal: limit.signal, body: JSON.stringify({ ...body, action, token: token.get(), ...(currentWs() && !("ws" in body) ? { ws: currentWs() } : {}) }) });
+    res = await fetch(API_URL, { method: "POST", headers, signal: stop.signal, body: JSON.stringify({ ...body, action, token: token.get(), ...(currentWs() && !("ws" in body) ? { ws: currentWs() } : {}) }) });
   } catch {
     // 시간 초과여도 서버에는 저장됐을 수 있다: 다시 눌러 두 개가 생기지 않게 새로 고침해 확인하라고 알린다
+    if (stop.signal.aborted && !limit.fired()) throw new ApiError("기다리기를 그만두었습니다.", "cancel", 0);
     if (limit.fired()) throw new ApiError("서버가 60초 동안 응답하지 않았습니다. 저장됐을 수 있으니 새로 고침해 확인한 뒤 다시 해 주세요.", "timeout", 0);
     throw new ApiError("서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.", "network", 0);
   } finally {

@@ -7,6 +7,7 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { go, href } from "../../shared/core/route";
 import { errMsg } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -43,7 +44,7 @@ export function dashMain(app: App, cPart?: string, sPart?: string): TemplateResu
   const reload = () => { D.dirty = -1; app.redraw(); };
   return html`${head({ cond: classCond(app, { summary: k.name, body: classPicker(k.id, false, (c) => to(c)) }), title: "평가 대시보드", save: saveView(app, "dash"),
     actions: classLogButton(app, "dash", reload) })}
-  <div class="content">${D.err ? html`<div class="card"><div class="empty">${D.err}</div></div>` : !d ? html`<div class="loading">계산 중…</div>` : body(app, d, k.name, sPart, (s) => to(k.id, s), subj, () => app.redraw())}</div>`;
+  <div class="content">${D.err ? failHere(D.err, reload) : !d ? html`<div class="loading">계산 중…</div>` : body(app, d, k.name, sPart, (s) => to(k.id, s), subj, () => app.redraw())}</div>`;
 }
 
 /** 지망 칸 하나(1지망·2지망). from = 고치기 전 학교 이름(없으면 ""). 그사이 다른 분이 바꿨으면 서버가 쓰지 않고 지금 값을 줌 → 충돌 창.

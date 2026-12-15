@@ -7,6 +7,7 @@ import { href, legacyRoute, parseRoute, routeHash } from "./shared/core/route";
 import { setCurrentWs } from "./shared/core/ws";
 import type { MeResp } from "./shared/core/types";
 import { errMsg, holdToasts, reloadPage, replayToasts, stopLoops, toast } from "./shared/ui/ui";
+import { initNet } from "./shared/ui/net";
 import type { App, View } from "./shell/app";
 import { renderGate } from "./shell/gate";
 import { layout, visibleMenus } from "./shell/layout";
@@ -117,6 +118,7 @@ async function start(): Promise<void> {
 }
 
 async function boot(): Promise<void> {
+  initNet(); // 기다림·실패 표시(화면_기준 4-8) — 화면 그리기(hashchange)보다 먼저 듣게 맨 먼저
   if (studentLinkInUrl()) { studentBoot(root); return; }
   // 만료 알림은 로그인한 화면에서 처음 401 을 받았을 때 한 번만(로그인 화면 뒤에 남은 요청의 401 은 무시)
   setExpiredHandler(() => { if (app) endSession("로그인이 만료되었습니다. 다시 로그인해 주세요."); });

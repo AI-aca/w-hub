@@ -95,7 +95,7 @@ export async function loadList(app: App, force = false, draw = true): Promise<vo
   A.listKey = key; if (!force) A.list = null;
   try {
     const r = await api<{ papers: PaperItem[] }>("anaList", { center_id: A.center, school_year: A.year, subject: A.subject });
-    if (A.listKey === key) A.list = r.papers;
+    if (A.listKey === key) { A.list = r.papers; A.err = ""; }
   } catch (e) { if (A.listKey === key) A.err = errMsg(e); }
   if (draw) app.redraw();
 }

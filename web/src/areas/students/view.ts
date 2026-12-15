@@ -7,6 +7,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { markQ, qChanged } from "../../shared/core/route";
 import { nw, ymd } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import { type Col, table } from "../../shared/ui/table";
 import type { App, View } from "../../shell/app";
 import { can, centersOf, myCenters } from "../../shell/app";
@@ -88,12 +89,13 @@ export function studentsView(app: App): View {
   if (S.loaded) markQ("students", qOf());
 
   let main: TemplateResult;
-  if (S.err) main = html`${head({ title: "학생" })}<div class="content"><div class="empty">${S.err}</div></div>`;
+  if (S.err) main = html`${head({ title: "학생" })}<div class="content">${failHere(S.err, () => { S.err = ""; app.redraw(); })}</div>`;
   else if (!sel) main = listMain(app, list, cn, cond, grp, searching ? "학생이 없습니다." : emptyMsg);
   // 주소(#/…/students/new)로 들어와도 입력 권한이 없으면 빈 등록 칸을 보이지 않는다(첫 점검 M13, 서버도 저장을 막음)
   // 한 건 화면(상세·등록)은 목록용 조건 줄을 두지 않는다. 고른 조건은 주소(?…)에 남아 [← 목록으로]·경로로 돌아가면 그대로(미리 훑기 ③④)
   else if (sel === "new") main = can(app, "students", "editor") ? formMain(app)
     : html`${head({ crumb: html`<a href=${toList(app)}>학생</a>`, title: "학생 등록" })}<div class="content"><div class="empty">학생 등록 권한이 없습니다. 원장님께 요청하세요.</div></div>`;
+  else if (!S.detail && S.detailErr) main = html`${head({ crumb: html`<a href=${toList(app)}>학생</a>`, title: "학생" })}<div class="content">${failHere(S.detailErr, () => void loadDetail(app, sel))}</div>`;
   else if (!S.detail) main = html`<div class="loading">불러오는 중…</div>`;
   else main = detailMain(app, cn); // 고른 연도는 주소에 남아 구분 머리·왼쪽 명단을 정한다
   return { side, main };
