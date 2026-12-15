@@ -1,5 +1,5 @@
-// 입시 › 학생 한 명 — 고른 진단의 결과 요약(진단지 1쪽의 값: 총점·남은 학기 최대·목표·구간·영역별·내신 관문). 6-3.
-// 문구는 원본 진단지(52번 4-2) 1쪽과 같게. 진단지 3종(학부모용·교사용·관리자용)·30항목·조언·실행 계획은 진단지 화면(report.ts, 6-4)에서.
+// 입시 › 학생 한 명 — 고른 진단의 결과 요약(진단 결과표 1쪽의 값: 총점·남은 학기 최대·목표·구간·영역별·내신 관문). 6-3.
+// 문구는 원본 진단 결과표(52번 4-2) 1쪽과 같게. 진단 결과표 3종(학부모용·교사용·관리자용)·30항목·조언·실행 계획은 진단 결과표 화면(report.ts, 6-4)에서.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
@@ -46,7 +46,7 @@ export function summaryCard(app: App): TemplateResult {
       ${ac.map((c, i) => bar(AREA_KO[i] ?? `영역 ${i + 1}`, c, am[i] ?? 0, null))}
       ${bar("전체 합계", cur, am.reduce((a, b) => a + b, 0) || 400, best)}
       ${d.summary ? html`<h4 style="margin:14px 0 6px">종합 의견</h4><p style="margin:0;white-space:pre-wrap">${d.summary}</p>` : nothing}
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px"><span class="note">${d.has_advice ? "" : "조언이 아직 없습니다. "}진단지(30개 항목·실행 계획·인쇄·PDF):</span>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px"><span class="note">${d.has_advice ? "" : "조언이 아직 없습니다. "}진단 결과표(30개 항목·실행 계획·인쇄·PDF):</span>
         ${D.id ? reportLinks(app, D.id, d) : nothing}</div>
     </div></div>`;
 }

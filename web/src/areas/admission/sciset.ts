@@ -39,12 +39,13 @@ async function load(app: App): Promise<void> {
   Q.loading = false; app.redraw();
 }
 /** 6-5 설정 화면이 부른다(관리만) */
-export function sciSetCards(app: App): TemplateResult {
+//   항목 117 PR 3: 설정을 일마다 나눠 ① 은 '자소서 설정', ② 는 '지원·합격 설정'에 붙는다(which).
+export function sciSetCards(app: App, which: "essay" | "sms"): TemplateResult {
   if (Q.ws !== app.ws) Object.assign(Q, { ws: app.ws, data: null, err: "", edit: null });
   if (!Q.data && !Q.loading && !Q.err) void load(app);
   if (Q.err) return html`<div class="card"><div class="empty">${Q.err}</div></div>`;
   if (!Q.data) return html`<div class="loading">불러오는 중…</div>`;
-  return html`${essayCard(app)}${smsCard(app)}`;
+  return which === "essay" ? essayCard(app) : smsCard(app);
 }
 
 function essayCard(app: App): TemplateResult {
@@ -76,20 +77,20 @@ function openEdit(app: App, s: School | null): void {
 function editor(app: App): TemplateResult {
   const e = Q.edit!;
   const txt = (lab: string, v: string, set: (x: string) => void, o: { max?: number; w?: string; type?: string } = {}) => html`<input aria-label=${lab} placeholder=${lab}
-    type=${o.type ?? "text"} maxlength=${o.max ?? 40} style=${o.w ? `width:${o.w}` : "flex:1"} .value=${v} @input=${(ev: Event) => set((ev.target as HTMLInputElement).value)}>`;
+    type=${o.type ?? "text"} maxlength=${o.max ?? 40} style=${o.w ? `width:${o.w}` : "flex:1"} .value=${live(v)} @input=${(ev: Event) => set((ev.target as HTMLInputElement).value)}>`;
   return html`<div class="card" style="margin-top:10px" aria-label="자소서 문항 고치기"><div class="cb" style="display:grid;gap:8px">
     <b>${e.id ? "문항 고치기" : `새로운 ${K()}`}</b>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       ${txt(`${K()}명`, e.name, (x) => { e.name = x; }, { max: 60 })}
       ${txt("적용 학년도", e.year, (x) => { e.year = x; }, { w: "120px", type: "number" })}
-      <label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" .checked=${e.spaces} @change=${(ev: Event) => { e.spaces = (ev.target as HTMLInputElement).checked; }}>공백 포함 계산</label>
+      <label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" .checked=${live(e.spaces)} @change=${(ev: Event) => { e.spaces = (ev.target as HTMLInputElement).checked; }}>공백 포함 계산</label>
     </div>
     ${e.qs.map((q, i) => html`<div style="border:1px solid var(--line);border-radius:8px;padding:8px;display:grid;gap:6px">
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b>${i + 1}.</b>
         ${txt(`${i + 1}번 항목명`, q.label, (x) => { q.label = x; })}
         ${txt(`${i + 1}번 글자수`, q.limit, (x) => { q.limit = x; }, { w: "110px", type: "number" })}
         <button class="btn sm" aria-label=${`${i + 1}번 문항 빼기`} ?disabled=${e.qs.length < 2} @click=${() => { e.qs.splice(i, 1); app.redraw(); }}>빼기</button></div>
-      <textarea ${grow()} class="adm-ta" aria-label=${`${i + 1}번 문항 내용`} placeholder="문항 내용" maxlength="3000" .value=${q.content} @input=${(ev: Event) => { q.content = (ev.target as HTMLTextAreaElement).value; }}></textarea>
+      <textarea ${grow()} class="adm-ta" aria-label=${`${i + 1}번 문항 내용`} placeholder="문항 내용" maxlength="3000" .value=${live(q.content)} @input=${(ev: Event) => { q.content = (ev.target as HTMLTextAreaElement).value; }}></textarea>
       ${q.details.map((d, j) => html`<div style="display:flex;gap:6px;align-items:center;padding-left:18px">└
         ${txt(`${i + 1}번 소문항 ${j + 1} 제목`, d.title, (x) => { d.title = x; }, { max: 200 })}
         ${txt(`${i + 1}번 소문항 ${j + 1} 글자수`, d.limit, (x) => { d.limit = x; }, { w: "110px", type: "number" })}

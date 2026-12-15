@@ -1,4 +1,4 @@
-// 입시 › 생기부 진단 › 진단지 3종(학부모용·교사용·관리자용) — 원본 생기부분석 viewResult(7f88baf index.html 1408~1531)·xShow·downloadPdf. 6-4.
+// 입시 › 생기부 진단 › 진단 결과표 3종(학부모용·교사용·관리자용) — 원본 생기부분석 viewResult(7f88baf index.html 1408~1531)·xShow·downloadPdf. 6-4.
 // 주소: #/<작업공간>/admission/<학생 id>/report/<진단 번호>/<parent|teacher|admin>
 // 글자·순서·쪽은 원본과 같게(52번 4-2). 값은 서버 admReport 가 보기마다 고른 것만 온다(교사용에는 30항목 점수·배점 숫자가 없다, P-1·D-12).
 // 화면이 하는 계산은 막대 길이·% 와 점수 링 그리기뿐(원본과 같음). 고정 문구(감점 주의 2줄·안내 문장)는 원본 화면에 박힌 글 그대로.
@@ -80,11 +80,16 @@ export function reportDialog(app: App, did0: string, mode0: string, o: { modeHre
     body: dgPaper(app, d, mode),
   };
 }
-const fileName = (s: Resp["student"], stage: Stage, mode: Mode) => `[리포트] ${label(s)} ${sch(s.school_name)} ${TERM_KO[stage]}까지${mode === "teacher" ? " 교사용" : ""}`.replace(/\s+/g, " ");
+const fileName = (s: Resp["student"], stage: Stage, mode: Mode) => `[진단 결과표] ${label(s)} ${sch(s.school_name)} ${TERM_KO[stage]}까지${mode === "teacher" ? " 교사용" : ""}`.replace(/\s+/g, " ");
 /** 지금 열쇠(진단·종류)의 결과표를 부른다(바뀌면 앞 요청을 기다리지 않음 — 늦게 온 앞 응답은 load 가 버림) */
+const NO_ADMIN = "관리자용 진단 결과표는 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.";
 function ensure(app: App, did: number, mode: Mode): void {
   const key = `${did}/${mode}`;
-  if (R.key !== key) { R.stop?.(); Object.assign(R, { key, data: null, err: "", busy: "", stop: null }); void load(app, did, mode); }
+  if (R.key === key) return;
+  R.stop?.(); Object.assign(R, { key, data: null, err: "", busy: "", stop: null });
+  // 관리자용은 관리 권한만 — 서버도 같은 말로 막지만 요청을 보내기 전에 화면이 먼저 알린다
+  if (mode === "admin" && !can(app, "admission", "admin")) { R.err = NO_ADMIN; return; }
+  void load(app, did, mode);
 }
 /** 결과표 종이(종류 경고 + 쪽들) — 화면(reportMain)과 큰 창이 같이 쓴다 */
 function dgPaper(app: App, d: Resp, mode: Mode): TemplateResult {
@@ -101,7 +106,7 @@ export function reportMain(app: App, sid: string, did0: string, mode0: string): 
   const did = Number(did0), mode: Mode = mode0 === "teacher" || mode0 === "admin" ? mode0 : "parent";
   ensure(app, did, mode);
   const back = admHref(app.ws, sid);
-  if (R.err) return html`${head({ crumb: admCrumb(app), title: "진단지를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${R.err}
+  if (R.err) return html`${head({ crumb: admCrumb(app), title: "진단 결과표를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${R.err}
     <div style="margin-top:12px"><a class="btn" href=${back}>학생 화면으로</a></div></div></div></div>`;
   const d = R.data;
   if (!d) return html`<div class="loading">불러오는 중…</div>`;
@@ -110,9 +115,9 @@ export function reportMain(app: App, sid: string, did0: string, mode0: string): 
   const fname = fileName(s, a.stage, mode);
   const isAdmin = can(app, "admission", "admin");
   const tab = (m: Mode) => m === "admin" && !isAdmin
-    ? html`<a role="tab" aria-selected="false" @click=${() => toast("관리자용 진단지는 관리 권한이 있어야 볼 수 있습니다. 원장님께 문의하세요.", "bad")}>${MODE_KO[m]}</a>`
+    ? html`<a role="tab" aria-selected="false" @click=${() => toast(NO_ADMIN, "bad")}>${MODE_KO[m]}</a>`
     : html`<a role="tab" aria-selected=${m === mode} class=${m === mode ? "on" : ""} href=${admHref(app.ws, sid, "report", String(a.id), m)}>${MODE_KO[m]}</a>`;
-  return html`${head({ crumb: admCrumb(app), title: html`${name} 진단지`, chips: html`<span class="chip info">${MODE_KO[mode]}</span><span class="chip">반영 학기 ${TERM_UP[a.stage]}</span>` })}
+  return html`${head({ crumb: admCrumb(app), title: html`${name} 진단 결과표`, chips: html`<span class="chip info">${MODE_KO[mode]}</span><span class="chip">반영 학기 ${TERM_UP[a.stage]}</span>` })}
   <div class="content"><div class="dg-wrap">
     <div class="dg-bar noprint"><a href=${back}>← ${name} 학생</a><span class="sp"></span>
       ${a.has_file && a.record_file_id ? html`<button class="btn" @click=${() => openOriginal(a.record_file_id!)}>원본 생기부 PDF 열기</button>` : nothing}
@@ -120,7 +125,7 @@ export function reportMain(app: App, sid: string, did0: string, mode0: string): 
       ${par ? html`<button class="btn pri" id="pdfdl" @click=${(e: Event) => pdf(e.currentTarget as HTMLButtonElement, fname)}>PDF로 저장</button>
         <button class="btn" @click=${() => printIt(fname)}>인쇄</button>` : nothing}
     </div>
-    <div class="dg-tabs noprint" role="tablist" aria-label="진단지 종류">${tab("parent")}${tab("teacher")}${tab("admin")}</div>
+    <div class="dg-tabs noprint" role="tablist" aria-label="진단 결과표 종류">${tab("parent")}${tab("teacher")}${tab("admin")}</div>
     ${dgPaper(app, d, mode)}
   </div></div>`;
 }
@@ -259,13 +264,13 @@ async function xShow(no: number, title: string, exHref = ""): Promise<void> {
 
 /** 인쇄(학부모용만): 확인 → 문서 제목을 파일 이름으로 잠깐 바꿔 브라우저 인쇄(원본과 같음) */
 async function printIt(fname: string): Promise<void> {
-  if (!(await ask("인쇄", "학부모용 진단지입니다. 인쇄하시겠습니까?", "인쇄"))) return;
+  if (!(await ask("인쇄", "학부모용 진단 결과표입니다. 인쇄하시겠습니까?", "인쇄"))) return;
   printAs(fname);
 }
 
 /** PDF로 저장(학부모용만, 원본 downloadPdf 와 같은 자르기 규칙. 단추 이름은 화면_기준 2-2 표준) */
 async function pdf(btn: HTMLButtonElement, fname: string): Promise<void> {
-  if (!(await ask("PDF로 저장", "학부모용 진단지입니다. PDF로 저장하시겠습니까?", "PDF로 저장"))) return;
+  if (!(await ask("PDF로 저장", "학부모용 진단 결과표입니다. PDF로 저장하시겠습니까?", "PDF로 저장"))) return;
   const lab = btn.textContent;
   btn.disabled = true; btn.textContent = "PDF 만드는 중…";
   try {
@@ -344,7 +349,7 @@ async function pdfBytes(): Promise<Uint8Array> {
   return pdfOfJpegs(jpgs);
 }
 
-/** 조언 다시 만들기(관리, 원본 reAdv2): 확인 → 작업 시작 → 3초마다 진행 확인 → 끝나면 진단지를 새로 읽음 */
+/** 조언 다시 만들기(관리, 원본 reAdv2): 확인 → 작업 시작 → 3초마다 진행 확인 → 끝나면 진단 결과표를 새로 읽음 */
 async function redo(app: App, did: number): Promise<void> {
   if (!(await ask("조언 다시 만들기", "조언(보완 방법·실행 계획)만 새로 만듭니다. 점수는 바뀌지 않습니다.", "다시 만들기"))) return;
   const key = R.key;

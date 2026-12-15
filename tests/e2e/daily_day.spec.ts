@@ -4,7 +4,7 @@
 //       열람 잠김 → 마감된 달 → 101줄 날 → 엑셀 붙여넣기(전부 아니면 없음) → 연결 끊김 보관 → 두 사람 동시 고침 → 화면 사진.
 // 화면마다 1440·390 너비에서 화면 기준 검사(가로 넘침·표 꺾임 포함) 0건. 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 daily_day/.
 import { execFileSync } from "node:child_process";
-import postgres from "postgres";
+import { testDb } from "./test_db";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, repCounts, shooter, token, widthsCheck } from "./daily_kit";
 import { resetDb } from "./fixtures";
@@ -15,7 +15,7 @@ test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
 const shot = shooter("daily_day");
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
-const db = postgres({ host: !process.env.PGHOST || process.env.PGHOST.startsWith("/") ? "localhost" : process.env.PGHOST, port: Number(process.env.PGPORT ?? 5433), user: "postgres", database: "postgres", max: 1, onnotice: () => {} });
+const db = testDb();
 test.afterAll(() => db.end());
 const S: J = {};
 const WS = "yonsei";

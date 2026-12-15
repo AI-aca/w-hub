@@ -3,6 +3,7 @@
 // 동작마다: 권한 조합(원장·실전특강 관리·담당 강사·강사 연결 없는 편집·열람·한쪽 영역만) · 남의 칸 · 다른 작업공간 · 닫힌 영역 · 동시 수정(나란히 보낸 요청) ·
 //   0건 · 잘못된 입력(번호 인자에 참·거짓·배열·소수·글자) · 계산을 지키는 세 가지 거절.
 // 처음 묶음은 0020 이 없는 DB(표를 지운 상태)에서 지금 화면 동작이 그대로인지 보고, 0020 을 두 번 넣은 뒤 나머지를 본다. 가상 자료만.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { race, same, watch } from "./race.ts";
 import postgres from "postgres";

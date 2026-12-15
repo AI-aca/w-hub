@@ -1,5 +1,5 @@
 // 입시 › 학생 한 명 › [생기부 채점] 탭 — 작업공간 B(외고·국제고). 7단계 PR 7-B(54번 E-1·E-2·E-3, D-12, 원본 옛 외고 사이트 점수 근거 카드).
-//   400점 진단·진단지·내신 관문은 없다(작업공간 A 전용). 대신 160점 채점 결과 + 점수 근거 카드 4장(영어 내신 · 출결 감점 · 동점자 순서 · 학폭 특기사항).
+//   400점 진단·진단 결과표·내신 관문은 없다(작업공간 A 전용). 대신 160점 채점 결과 + 점수 근거 카드 4장(영어 내신 · 출결 감점 · 동점자 순서 · 학폭 특기사항).
 //   보이는 것은 서버가 권한마다 거른다: 관리 = 점수·배점·설명까지, 그 밖(열람·입력) = 근거 문장만(원본 교사 보기).
 //   채점 입력(관리): 영어·국어·사회 4학기(2-1·2-2·3-1·3-2) 성취도 · 미인정 결석·지각·조퇴·결과 · 학폭 특기사항 · 메모 → [채점 저장] — 점수는 서버가 다시 계산한다.
 //     저장은 지난 결과를 지우지 않고 새 줄로 쌓인다(채점 이력). 열어 둔 사이 다른 선생님이 새로 채점했으면 저장 전에 알리고 고르게 한다(덮어쓰기 대신 확인).
@@ -77,7 +77,7 @@ export function foStudentMain(app: App, id: string, tabs: { key: string; label: 
   return html`${head({
     crumb: admCrumb(app), title: label(s),
     chips: html`${s.school_name ? html`<span class="chip">${sch(s.school_name)}</span>` : nothing}
-      ${d.regs.map((r) => html`<span class=${r.status === "active" ? "chip info" : "chip"}>입시 ${r.school_year}학년도${r.status === "done" ? " · 끝냄" : ""}</span>`)}`,
+      ${d.regs.map((r) => html`<span class=${r.status === "active" ? "chip info" : "chip"}>${r.school_year}학년도 입시${r.status === "done" ? " · 끝냄" : ""}</span>`)}`,
     tabs, tab: "record", save: admin ? saveState(B.st, { detail: B.msg, retry: B.st === "failed" ? () => void save(app, id) : undefined }) : undefined,
     primary: admin ? html`<button class="btn pri" ?disabled=${B.busy || !B.form} @click=${() => save(app, id)}>${B.busy ? "저장 중…" : "채점 저장"}</button>` : undefined,
   })}<div class="content">

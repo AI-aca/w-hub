@@ -6,6 +6,7 @@
 //     A-7·A-8(--new-students=weiz,yonsei, 기본은 보존용 줄) · 변경 기록 · 삭제 표시 줄
 //   미리 보기는 쓰지 않음 · 시험 실행은 되돌림 · 넣기 · 원본 함수와 전수 대조 차이 0 · 다시 돌려 같은 결과 · 옵션 바꿔 다시(새로 채움) ·
 //   W-HUB 에서 고친 시험은 덮지 않음 · 같은 단위의 W-HUB 시험이 있으면 막음 · 되돌리기(처음 상태)
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok, rejects } from "node:assert";
 import postgres from "postgres";
 import { extract, load, newStudentsOpt, type OnQuery, preview, undo } from "../../tools/migrate/run.ts";

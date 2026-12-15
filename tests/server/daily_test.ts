@@ -2,6 +2,7 @@
 // 차례: 기준값 없는 보기 → 시작 기준값 + 손으로 센 작은 예 → 입력 막기 → 명부 잇기·입력 도움 → 버전 충돌 → 지난 날 고침 → 달 마감 →
 //       가등록 → 붙여넣기 → 지우기·되살리기와 숫자 → 기준값 보정 → 다른 작업공간 줄 → 개인정보 → 계산 대조·속도.
 // 권한 표는 daily_access_test.ts, 같은 순간 저장은 daily_race_test.ts.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
 import { deepStrictEqual, ok } from "node:assert";
 import { DailyCalc } from "../../supabase/functions/api/lib/daily_calc.ts";
 import { todayKst as kst } from "../../supabase/functions/api/lib/daily_data.ts";

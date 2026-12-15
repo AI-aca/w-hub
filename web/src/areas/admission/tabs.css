@@ -2,13 +2,13 @@
    (옛 위쪽 탭 접기 규칙은 화면 목록이 왼쪽으로 옮겨 가 없앴다, docs/화면_기준.md 3-0) */
 /* 입시 목록 표(합격·링크 보기는 칸이 많다): 공용 표 상자는 1100px 이하에서만 옆으로 밀리므로, 1101~1400px 에서 표가 카드 밖으로 나가지 않게
    이 카드의 표 상자만 그 너비까지 옆으로 밀리게 한다(6-A — 예전 카드 전체 overflow:auto 를 표 상자 하나로 좁힘) */
-@media screen and (max-width:1400px){.adm-list>.tbox{overflow-x:auto;max-width:100%}}
-@media (max-width:600px){
+@media screen and (max-width:1399px){.adm-list>.tbox{overflow-x:auto;max-width:100%}}
+@media (max-width:767px){
   .kpis:is(.k5,.k6):is([aria-label="진단 현황"],[aria-label="합격 현황"],[aria-label="자소서 현황"],[aria-label="예상질문 현황"]){grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 /* 7-B 입시 설정 글 칸(공통과제 내용·공통면접질문·채점 메모): 다른 입력 칸과 같은 테두리·둥근 모서리 */
-.adm-ta{width:100%;border:1px solid var(--input-line);border-radius:8px;padding:6px 10px;background:var(--panel);outline:0}
-.adm-ta:focus{border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+.adm-ta{width:100%;border:1px solid var(--input-line);border-radius:var(--r-m);padding:var(--sp-dense) var(--sp-2);background:var(--panel);outline:0}
+.adm-ta:focus{border-color:var(--input-focus);box-shadow:var(--sh-ring)}
 /* 왼쪽 위 칸(입시 학년도 · 끝낸 학생 · [+ 학생 등록], 항목 117): 네 메뉴 같은 자리 */
 .adm-yr{display:flex;flex-direction:column;gap:var(--sp-1);width:100%}
 .adm-yl{font-size:var(--fs-s);font-weight:600;color:var(--ink2)}

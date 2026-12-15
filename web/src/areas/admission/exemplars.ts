@@ -6,6 +6,7 @@
 //   - 학교 이름은 서버가 바꾼 글자에서 찾아 넣고, 못 찾으면 원본처럼 그 자리에서 묻지 않고 ④의 [이름·학교 고치기]로 넣는다(X-3).
 //   - 합격자 이름은 목록(DB 칸)에만 보인다. 저장소 파일 이름·원본 보기 주소에는 들어가지 않는다.
 import { html, nothing, type TemplateResult } from "lit-html";
+import { live } from "lit-html/directives/live.js";
 import { api, ApiError, putFile } from "../../shared/core/api";
 import { admHref } from "../../shared/core/route";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
@@ -79,7 +80,7 @@ export function exemplarsMain(app: App): TemplateResult {
   if (!X.loaded && !X.loadErr) void loadFiles().catch((e) => { X.loadErr = errMsg(e); flow.redraw(); });
   if (!X.sLoaded && !X.sErr) void loadSaved().catch((e) => { X.sErr = errMsg(e); flow.redraw(); });
   return html`${tabs}<div class="content">
-    <p class="note" style="margin:0 0 10px">합격자 생기부에서 예시 문장·명칭을 뽑아 바로 저장하며, 저장된 사례는 학생 조언을 만들 때와 진단지의 '합격자 근거' 창에서 예시로 쓰입니다.</p>
+    <p class="note" style="margin:0 0 10px">합격자 생기부에서 예시 문장·명칭을 뽑아 바로 저장하며, 저장된 사례는 학생 조언을 만들 때와 진단 결과표의 '합격자 근거' 창에서 예시로 쓰입니다.</p>
     ${upCard()}${extractCard()}${savedCard()}${filesCard()}
   </div>`;
 }
@@ -120,7 +121,7 @@ function upCard(): TemplateResult {
       <tbody>${X.up.map((u, i) => {
         const m = ST[u.state];
         return html`<tr><td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title=${u.file.name}>${u.file.name}</td>
-          <td><input class="sel" style="max-width:200px" aria-label=${`${i + 1}번째 파일의 합격자 이름`} ?disabled=${run || u.state === "done"} .value=${u.person}
+          <td><input class="sel" style="max-width:200px" aria-label=${`${i + 1}번째 파일의 합격자 이름`} ?disabled=${run || u.state === "done"} .value=${live(u.person)}
             @input=${(e: Event) => { u.person = (e.target as HTMLInputElement).value; }}></td>
           <td style="white-space:nowrap">${ready && u.state === "wait" ? nothing : sb(m[0], m[1], m[2])}</td><td style="white-space:nowrap">${fmtDur(elapsed(u))}</td>
           <td style="font-size:13px;color:${u.state === "fail" ? "var(--bad)" : "var(--mute)"}">${u.msg}</td></tr>`;
@@ -328,7 +329,7 @@ async function saveEdit(x: ExRow): Promise<void> {
 function editBox(x: ExRow): TemplateResult {
   return html`<select class="sel" aria-label="고칠 분류" style="margin-bottom:6px;max-width:220px" .value=${X.editCat} @change=${(e: Event) => { X.editCat = (e.target as HTMLSelectElement).value; }}>
       ${[...CAT_TEXT, ...CAT_NAME].map((c) => html`<option value=${c} ?selected=${X.editCat === c}>${CAT_KO[c]}</option>`)}</select>
-    <textarea ${grow()} aria-label="고칠 내용" style="width:100%;font:inherit;border:1px solid var(--input-line);border-radius:8px;padding:6px 8px" .value=${X.editText} @input=${(e: Event) => { X.editText = (e.target as HTMLTextAreaElement).value; }}></textarea>
+    <textarea ${grow()} aria-label="고칠 내용" style="width:100%;font:inherit;border:1px solid var(--input-line);border-radius:var(--r-m);padding:var(--sp-dense) var(--sp-2)" .value=${X.editText} @input=${(e: Event) => { X.editText = (e.target as HTMLTextAreaElement).value; }}></textarea>
     <div style="margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button class="btn sm" ?disabled=${X.sv === "saving"} @click=${() => saveEdit(x)}>저장</button>
       <button class="btn sm" @click=${() => { X.edit = 0; flow.redraw(); }}>취소</button>${X.editErr ? html`<span class="note" role="alert" style="color:var(--bad)">${X.editErr}</span>` : nothing}</div>`;
 }

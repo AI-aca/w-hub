@@ -6,7 +6,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { admHref } from "../../shared/core/route";
-import { ask, dt, errMsg, openDialog, toast, ymdhm } from "../../shared/ui/ui";
+import { ask, dt, errMsg, nw, openDialog, toast, ymdhm } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -27,14 +27,14 @@ import { admCrumb, admList } from "./crumb";
 
 export const STATUS_CLS: Record<string, string> = { 작성전: "chip", 작성중: "chip info", 최종제출: "chip ok" };
 
-/** 탭 줄(학생 한 명 화면과 같음): 생기부 진단 · 채점 근거(옛 과학고 채점, 6-10) · 자소서 · 면접(6-10 예상질문, 원장님 12-14 이름 통일) */
-//   작업공간 B(외고·국제고, 7단계): 첫 탭 = 생기부 채점(160점), 옛 과학고 채점 근거 탭 없음
+/** 탭 줄(학생 한 명 화면과 같음): 생기부 진단 · 점수 근거(옛 과학고 채점, 6-10) · 자소서 · 면접(6-10 예상질문, 원장님 12-14 이름 통일) */
+//   작업공간 B(외고·국제고, 7단계): 첫 탭 = 생기부 채점(160점), 옛 과학고 점수 근거 탭 없음
 //   작업공간 A 의 '생기부 분석만' 학생(입시 관리 끔, 0025 · 항목 116)은 자소서·면접 탭을 내지 않는다(학생 정보를 아직 못 받았으면 낸다 — 받으면 다시 그림)
 export function essayTabs(app: App, sid: string, tid: number) {
   openStudent(app, sid);
   const manage = isManage(regOf(sid, tid));
   return [{ key: "record", label: app.ws === "yonsei" ? "생기부 채점" : "생기부 진단", href: admHref(app.ws, sid) },
-    ...(app.ws === "yonsei" ? [] : [{ key: "basis", label: "채점 근거", href: admHref(app.ws, sid, "basis") }]),
+    ...(app.ws === "yonsei" ? [] : [{ key: "basis", label: "점수 근거", href: admHref(app.ws, sid, "basis") }]),
     ...(manage ? [{ key: "essay", label: "자소서", href: admHref(app.ws, sid, "essay", String(tid)) },
       { key: "interview", label: "면접", href: admHref(app.ws, sid, "interview", String(tid)) }] : [])];
 }
@@ -56,7 +56,7 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
   const it = cur(), st = statusOf(curSchool(), p.essay_status); // 최종 제출·반려는 학교마다(지금 보는 학교)
   return html`${head({
     crumb: admCrumb(app), title: label(d.student),
-    chips: html`<span class="chip info">입시 ${d.school_year}학년도</span>${d.student.school_name ? html`<span class="chip">${sch(d.student.school_name)}</span>` : nothing}
+    chips: html`<span class="chip info">${d.school_year}학년도 입시</span>${d.student.school_name ? html`<span class="chip">${sch(d.student.school_name)}</span>` : nothing}
       ${d.target === UNASSIGNED ? html`<span class="chip bad">지원학교 미지정</span>` : schools().length > 1 ? nothing : schoolChips(schools())}
       ${statusChips(schools(), p.essay_status, STATUS_CLS)}${p.essay_teacher_lock ? html`<span class="chip warn">🔒 선생님 잠금</span>` : nothing}
       ${workCtl(app, sid, "essay", tid)}`,
@@ -64,14 +64,14 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
     // 저장 표시(공용): 저장한 뒤 다시 고치면 '저장됨'을 지운다(아래 안내 띠가 '저장하지 않은 고친 글'을 알림)
     save: ed ? saveState(E.st === "saved" && dirty() ? "" : E.st, { detail: E.stMsg, retry: E.st === "failed" ? () => void save(app) : undefined }) : nothing,
     primary: ed ? html`<button class="btn pri" ?disabled=${!!E.busy || !open || !dirty()} @click=${() => save(app)}>${E.busy === "save" ? "저장 중…" : "저장하기"}</button>` : undefined,
-    actions: html`<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid), "view")}>뷰어·PDF</a>
+    actions: html`<a class="btn" href=${admHref(app.ws, sid, "essay", String(tid), "view")}>보기·PDF</a>
       ${ed ? html`<button class="btn" ?disabled=${!!E.busy || !open} @click=${() => lockToggle(app)}>${p.essay_teacher_lock ? "잠금 풀기" : "선생님 잠금"}</button>` : nothing}
       ${admin && st === "최종제출" ? html`<button class="btn" title="학생이 다시 고칠 수 있게" ?disabled=${!!E.busy} @click=${() => unlockFinal(app)}>${schools().length > 1 ? `${curSchool()?.name ?? ""} ` : ""}최종 제출 반려</button>` : nothing}`,
   })}<div class="content">
     ${callouts(app, open)}
     ${schoolTabs(schools(), curSchool()?.name ?? "", (n) => { pickSchool(n); app.redraw(); })}
     ${it ? html`<div class="ps-grid">${editPane(app, it, ed && open)}${sidePane(app, it, ed && open, admin)}</div>`
-      : html`<div class="card"><div class="empty">${curSchool() ? `${curSchool()!.name}의 자소서 문항이 아직 없습니다. 원장님이 입시 › 설정 › 학교별 자소서 문항에서 넣으면 쓸 수 있습니다.`
+      : html`<div class="card"><div class="empty">${curSchool() ? `${curSchool()!.name}의 자소서 문항이 아직 없습니다. 원장님이 자소서 › 자소서 설정 › 학교별 자소서 문항에서 넣으면 쓸 수 있습니다.`
         : app.ws === "yonsei" ? "지원학교가 아직 정해지지 않았습니다. 지원·합격 › 합격·링크 표에서 지원학교를 먼저 고르세요."
           : "지원학교가 아직 정해지지 않았습니다. 지원·합격 › 합격·링크 › [입시 정보]에서 과학고 또는 영재학교 지원학교를 먼저 정하세요."}</div></div>`}
   </div>`;
@@ -153,7 +153,7 @@ function history(app: App, it: Item, canEdit: boolean): TemplateResult {
     const sel = e.target as HTMLSelectElement, r = list.find((x) => String(x.id) === sel.value);
     sel.value = "";
     if (!r || !canEdit) { if (r) showOld(r); return; }
-    if (await ask("과거 버전으로 되돌리기", `${ymdhm(r.saved_at)} 에 저장한 글로 칸을 되돌리시겠습니까? 저장하지 않으면 지금 저장된 글이 그대로 남습니다.`, "되돌리기")) { E.texts[it.key] = r.content ?? ""; app.redraw(); }
+    if (await ask("과거 버전으로 되돌리기", html`${nw(ymdhm(r.saved_at))} 에 저장한 글로 칸을 되돌리시겠습니까? 저장하지 않으면 지금 저장된 글이 그대로 남습니다.`, "되돌리기")) { E.texts[it.key] = r.content ?? ""; app.redraw(); }
   }}><option value="">과거 버전 ${list.length}개</option>
     ${list.map((r, i) => html`<option value=${String(r.id)}>${ymdhm(r.saved_at)} · ${r.writer === "학생" ? "학생" : r.writer === "선생님" ? `선생님${r.by_name ? `(${r.by_name})` : ""}` : "옮겨 온 글"} 저장${i === 0 ? " (최신)" : ""}</option>`)}</select>`;
 }

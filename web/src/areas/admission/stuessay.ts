@@ -80,7 +80,7 @@ export function essayHome(h: Home): TemplateResult {
     ["최종여부", chips(h)],
     // 학교가 둘이면 학교마다 한 줄(항목 116 — 선생님 목록과 같음)
     ["글자수 현황", (h.schools?.length ?? 0) > 1 ? html`${h.schools!.map((s, i) => html`${i ? html`<br>` : nothing}<span class="note">${KIND_KO[s.kind]} </span>${cnt(s.progress)}`)}` : cnt(pr)],
-    ["자소서 뷰어", html`<button class="btn sm" @click=${() => openPage("view")}>뷰어</button>`],
+    ["자소서 보기", html`<button class="btn sm" @click=${() => openPage("view")}>보기</button>`],
     ["관리", html`<button class="btn sm pri" @click=${() => openPage("edit")}>본인 자소서 쓰기</button>`],
   ], "내 자기소개서");
 }
@@ -100,7 +100,7 @@ function viewer(d: Resp): TemplateResult {
     <div class="noprint">${schoolTabs(schools(), target, (n) => { pickSchool(n); redraw(); })}</div>
     <div class="ev-page">
       <h1 class="ev-title">${d.student.name} 학생의 자기소개서</h1>
-      <div class="ev-meta">${sc?.kind === "gifted" ? "영재학교" : "지원학교"} <b>${target || "미정"}</b> · 입시 ${d.school_year}학년도 · ${dt(ymd(new Date().toISOString()))} 기준</div>
+      <div class="ev-meta">${sc?.kind === "gifted" ? "영재학교" : "지원학교"} <b>${target || "미정"}</b> · ${d.school_year}학년도 입시 · ${dt(ymd(new Date().toISOString()))} 기준</div>
       ${qs.length ? qs.map((q) => {
         const t = saved(k2(target, q.label)), parts = q.details.length && t.includes(SPLIT) ? splitParts(t, q.details.length) : null;
         return html`<section class="ev-q"><h2>[${q.label}]</h2>${q.content ? html`<div class="ev-prompt">${q.content}</div>` : nothing}
