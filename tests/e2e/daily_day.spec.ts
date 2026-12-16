@@ -4,6 +4,7 @@
 //       열람 잠김 → 마감된 달 → 101줄 날 → 엑셀 붙여넣기(전부 아니면 없음) → 연결 끊김 보관 → 두 사람 동시 고침 → 화면 사진.
 // 화면마다 1440·390 너비에서 화면 기준 검사(가로 넘침·표 꺾임 포함) 0건. 사진은 SHOTS_DIR(없으면 test-results/shots) 아래 daily_day/.
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { testDb } from "./test_db";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { apiCall, type J, openAs, repCounts, shooter, token, widthsCheck } from "./daily_kit";
@@ -55,10 +56,16 @@ async function paperSame(page: import("@playwright/test").Page, src: string, tit
   expect(await pv.locator(".daily-paper :is(a,button)").evaluateAll((es) => es.filter((e) => { (e as HTMLElement).focus(); return document.activeElement === e; }).length), "종이 안 단추·링크에 초점이 가지 않음").toBe(0);
   if (process.env.SHOTS_DIR) await pv.screenshot({ path: `${process.env.SHOTS_DIR}/paper_${title.replace(/\s/g, "")}.png` }); // 종이 모양 사진(보고용)
   await expect(pv.getByRole("button", { name: "이미지로 저장" })).toBeVisible(); // 그림 저장은 그대로(창 안에도)
-  await page.evaluate(() => { window.print = () => {}; });
+  // 출력물 둘러보기(12-17): 화면에서 누르는 안내는 종이에 없음(있되 숨김) · 학생수 세 표는 종이 폭에서도 한 줄 · 인쇄 창의 파일 이름 = 보고 이름과 기간(끝나면 되돌림)
+  expect(await pv.locator(".daily-paper .noprint").evaluateAll((es) => es.length > 0 && es.every((e) => (e as HTMLElement).offsetParent === null)), "누르는 안내 숨김").toBe(true);
+  expect(await pv.locator(".daily-paper .daily-rep").evaluateAll((rs) => rs.filter((r) => new Set([...r.querySelectorAll(":scope > .tbox")].map((t) => Math.round(t.getBoundingClientRect().top))).size > 1).length), "세 표 한 줄").toBe(0);
+  const t0 = await page.title();
+  await page.evaluate(() => { window.print = () => { (window as unknown as { __pt: string }).__pt = document.title; }; });
   await pv.getByRole("button", { name: "인쇄", exact: true }).click();
   await expect(page.locator("#paper-print .paper")).toHaveCount(pages);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __pt?: string }).__pt ?? "")).toMatch(new RegExp(`^${title} 20\\d\\d`));
   await page.evaluate(() => { if (document.getElementById("paper-print")) dispatchEvent(new Event("afterprint")); });
+  await expect(page).toHaveTitle(t0);
   await pv.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(pv).toHaveCount(0);
 }
@@ -163,10 +170,15 @@ test("줄 넣기·고치기·삭제·되살리기: 넣는 대로 학생수가 �
   await page.getByRole("button", { name: "펼치기" }).click();
   await page.getByRole("button", { name: "가상학생02 되살리기" }).click();
   await expect.poll(() => curCounts(page)).toEqual([100, 10, 5, 115]);
-  // 이미지로 저장(공용 부품): 학생수 카드가 PNG 로 내려받아짐
+  // 이미지로 저장(공용 부품): 학생수 카드가 PNG 로 내려받아짐 · 그림 맨 위 제목 줄(무슨 보고·언제) 만큼 카드보다 높고 세 표 모양(daily.css)이 들어가 아래가 잘리지 않음(둘러보기 12-17)
+  const cardH = await page.locator("#daily-count").evaluate((e) => (e as HTMLElement).offsetHeight);
   const dl = page.waitForEvent("download");
   await page.getByRole("button", { name: "이미지로 저장" }).click();
-  expect((await dl).suggestedFilename()).toMatch(/^일별 보고_2026-03-10_흰배경\.png$/);
+  const png = await dl;
+  expect(png.suggestedFilename()).toMatch(/^일별 보고_2026-03-10_흰배경\.png$/);
+  const ph = readFileSync(await png.path()).readUInt32BE(20) / 2; // PNG 높이(2배로 그림)
+  expect(ph, "제목 줄만큼 높음").toBeGreaterThan(cardH + 20);
+  await expect(page.locator(".daily-img-hold"), "화면 밖 사본은 저장 뒤 지움").toHaveCount(0);
   await paperSame(page, "#daily-count", "일별 보고", 1);
 });
 

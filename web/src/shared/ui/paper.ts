@@ -6,6 +6,7 @@
 // 기관 이름·작업공간 이름은 코드에 적지 않는다 — 부르는 쪽이 서버가 준 이름(wsName)을 넘긴다(공개 저장소 규칙). 로고는 서버(brandGet)가 준 것.
 import { html, nothing, render, type TemplateResult } from "lit-html";
 import { brandSettled, paperLogo } from "../core/brand";
+import { safeName } from "../core/pdf";
 export * from "./chart";
 
 export interface PaperMeta {
@@ -50,8 +51,9 @@ export function markOver(root: HTMLElement): number {
 }
 let printing = false;
 /** 넘긴 종이만 인쇄 창으로(브라우저 인쇄 → 'PDF로 저장'도 여기서). after = 그린 뒤 쪽 맞추기 등.
+ *  name = 인쇄하는 동안의 문서 제목(인쇄 창 'PDF로 저장'의 파일 이름 — 없으면 모든 종이가 'W-HUB.pdf' 로 저장됐다, 출력물 둘러보기 12-17). 끝나면 되돌린다
  *  종이는 함수로 받아 로고 받기가 끝난 뒤에 그린다(brandSettled — 머리 로고가 글자 W 로 찍히지 않게, #181 검수 1) */
-export async function printPapers(t: () => TemplateResult, after?: (root: HTMLElement) => void): Promise<void> {
+export async function printPapers(t: () => TemplateResult, after?: (root: HTMLElement) => void, name?: string): Promise<void> {
   if (printing) return;
   printing = true;
   await brandSettled();
@@ -65,9 +67,11 @@ export async function printPapers(t: () => TemplateResult, after?: (root: HTMLEl
   // 끝: afterprint. 그것이 오지 않는 브라우저(인쇄 창을 못 연 경우 등)를 위해 인쇄 창이 닫힌 뒤 처음 화면을 다시 만지면(커서·누름·글쇠)도 끝으로 본다 —
   //   printing 이 true 로 남아 [인쇄]가 조용히 아무것도 안 하는 일이 없게(#158 검수 낮음 4). 끝은 한 번만
   const ENDS = ["afterprint", "focus", "pointerdown", "keydown"] as const;
-  const done = () => { if (!root.isConnected) return; for (const e of ENDS) removeEventListener(e, done, true); document.body.classList.remove("pr-paper"); root.remove(); printing = false; };
+  const ot = document.title;
+  const done = () => { if (!root.isConnected) return; for (const e of ENDS) removeEventListener(e, done, true); document.body.classList.remove("pr-paper"); root.remove(); document.title = ot; printing = false; };
   addEventListener("afterprint", done, true);
   document.body.classList.add("pr-paper");
+  if (name) document.title = safeName(name);
   window.print();
   for (const e of ENDS.slice(1)) addEventListener(e, done, true);
 }

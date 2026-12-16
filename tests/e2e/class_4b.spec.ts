@@ -359,6 +359,7 @@ test("학생 리포트 출력물 머리: 출력물 로고가 있으면 그림, �
   await page.evaluate(() => { window.print = () => {}; });
   await page.locator(".head .btn.pri").click();
   await expect(page.locator("#paper-print .rp-page")).toHaveCount(3 * n);
+  await expect(page, "인쇄 창 PDF 파일 이름 = 출력물 이름(둘러보기 12-17)").toHaveTitle(/^\[학습 성취 분석 리포트\] /);
   await page.emulateMedia({ media: "print" });
   const pdf = await page.pdf({ preferCSSPageSize: true });
   expect((pdf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length).toBe(3 * n);
