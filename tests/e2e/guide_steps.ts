@@ -332,10 +332,8 @@ export const TASKS: Task[] = [
     "c-dash-2": async (p) => { const th = p.locator(".main table.ev th", { hasText: new RegExp(`^${ui("c-dash-2")}`) }); await click(p, th); await click(p, th); },
     "c-dash-3": async (p) => {
       await click(p, p.locator(".main table.ev tbody tr").first());
-      const sh = p.locator("dialog.ev-sheet");
-      await point(p, sh.locator(".mini4")); await rest(p, 600);
+      const sh = p.locator("dialog.ev-sheet"); // 옆 창은 학생을 넘길 때마다 창 전체가 바뀌어 그림이 커진다(300KB) — 가리키며 멈추지 않고 한 번만 넘긴다
       await click(p, sh.getByRole("button", { name: ui("c-dash-3", 0) }));
-      await click(p, sh.getByRole("button", { name: ui("c-dash-3", 1) }));
     },
   } },
   // 내신(작업공간 A, 가상 학교 셋 · 2025학년도). 첫 화면은 성적이 든 가장 최근 시험(2025 2학기 중간)이 저절로 골라짐
