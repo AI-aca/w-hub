@@ -50,7 +50,7 @@ body.yonsei{ --accent:#2f5aa0; --accent-soft:#e8eef8; --gold:#2f5aa0; --gold-sof
 *{box-sizing:border-box}
 /* 움직임 줄이기(prefers-reduced-motion): 시간으로 도는 움직임·옮겨 감을 모두 끈다(한곳). 위쪽 메뉴 끝 흐림은 시간이 아니라 밀기 위치로 도는 표시라 뺀다 */
 @media (prefers-reduced-motion:reduce){
-  *:not(.top .menu),*::before,*::after{animation-duration:1ms !important;animation-iteration-count:1 !important;animation-delay:0ms !important;transition-duration:1ms !important;transition-delay:0ms !important;scroll-behavior:auto !important}
+  *:not(.top .mlist),*::before,*::after{animation-duration:1ms !important;animation-iteration-count:1 !important;animation-delay:0ms !important;transition-duration:1ms !important;transition-delay:0ms !important;scroll-behavior:auto !important}
 }
 html,body{margin:0;height:100%}
 body{font-family:"Noto Sans KR",system-ui,-apple-system,"Malgun Gothic",sans-serif;font-size:var(--fs-m);color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
@@ -87,7 +87,11 @@ textarea.ta{min-height:34px;max-height:50vh;overflow-y:hidden;line-height:1.7}
 .pickm-list button{border:0;background:transparent;text-align:left;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-m);font:inherit;font-weight:600;color:var(--ink2);white-space:normal;overflow-wrap:anywhere;cursor:pointer}
 .pickm-list button:hover,.pickm-list button:focus-visible{background:var(--neutral-soft)}
 .pickm-list button[aria-checked=true]{color:var(--brand);background:var(--brand-soft)}
-.menu{display:flex;gap:var(--sp-hair);height:100%;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none} /* 좁은 화면: 메뉴 글자를 줄바꿈하지 않고 옆으로 밀어 본다(품질 6 E6) */
+/* 위 띠 메뉴 칸(nav.menu) = 밀리는 메뉴 줄(.mlist) + 오른쪽 끝 관리(.madm). 칸은 남은 자리를 다 차지하고(가운데 빈 칸), 관리는 줄 밖이라 밀려 숨지 않는다(뼈대 확정 1절) */
+.menu{display:flex;height:100%;min-width:0;flex:1 1 auto}
+.top>.sp{display:none}
+.menu .madm{flex:none;margin-left:auto}
+.menu .mlist{display:flex;flex:0 1 auto;gap:var(--sp-hair);height:100%;min-width:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none} /* 좁은 화면: 메뉴 글자를 줄바꿈하지 않고 옆으로 밀어 본다(품질 6 E6) */
 .menu a{display:flex;flex:none;white-space:nowrap;align-items:center;padding:0 var(--sp-3);color:var(--ink2);text-decoration:none;font-weight:600;position:relative}
 .menu a:hover{color:var(--ink)}
 .menu a.on{color:var(--brand)}
@@ -132,7 +136,7 @@ img.brand-doc{display:block;width:auto;height:auto;max-height:64px;max-width:220
    메뉴가 넘치지 않으면 밀기 그림(scroll-timeline)이 멈춰 --mfl·--mfr 이 처음값 0 → 흐림 없음(지금 메뉴가 끝에 있어도 흐리지 않게).
    밀기 그림을 못 쓰는 브라우저는 아래 좁은 화면 규칙의 오른쪽 흐림만 */
 @supports (animation-timeline:scroll()){
-  .top .menu{-webkit-mask-image:linear-gradient(90deg,transparent,var(--ink) var(--mfl),var(--ink) calc(100% - var(--mfr)),transparent);
+  .top .mlist{-webkit-mask-image:linear-gradient(90deg,transparent,var(--ink) var(--mfl),var(--ink) calc(100% - var(--mfr)),transparent);
     mask-image:linear-gradient(90deg,transparent,var(--ink) var(--mfl),var(--ink) calc(100% - var(--mfr)),transparent);
     animation:menu-fade linear both;animation-timeline:scroll(self inline)}
 }
@@ -158,15 +162,16 @@ img.brand-doc{display:block;width:auto;height:auto;max-height:64px;max-width:220
   .top .logo i{font-size:var(--fs-m)}
   .top .ws,.top>.chip{flex:none;margin-right:0}
   .top .ws button{white-space:nowrap;padding:var(--sp-dense) var(--sp-1)}
-  .top .menu{flex:1 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none;padding-right:var(--sp-5);
+  .top .menu{flex:1 1 auto;min-width:0}
+  .top .mlist{padding-right:var(--sp-5);
     -webkit-mask-image:linear-gradient(90deg,var(--ink) calc(100% - 26px),transparent);mask-image:linear-gradient(90deg,var(--ink) calc(100% - 26px),transparent)}
-  .top .menu{scroll-padding-inline:26px}
+  .top .mlist{scroll-padding-inline:26px}
   /* 밀기 위치에 따른 흐림은 위의 @supports 규칙(어느 넓이든). 그 규칙을 못 쓰는 브라우저는 여기 오른쪽 흐림만 */
   @supports (animation-timeline:scroll()){
-    .top .menu{-webkit-mask-image:linear-gradient(90deg,transparent,var(--ink) var(--mfl),var(--ink) calc(100% - var(--mfr)),transparent);
+    .top .mlist{-webkit-mask-image:linear-gradient(90deg,transparent,var(--ink) var(--mfl),var(--ink) calc(100% - var(--mfr)),transparent);
       mask-image:linear-gradient(90deg,transparent,var(--ink) var(--mfl),var(--ink) calc(100% - var(--mfr)),transparent)}
   }
-  .top .menu::-webkit-scrollbar{display:none}
+  .top .mlist::-webkit-scrollbar{display:none}
   .top .menu a{flex:none;white-space:nowrap;padding:0 var(--sp-2)}
   /* 입시 네 메뉴 상자는 칸 사이를 좁혀 768 에서도 메뉴 10칸이 밀지 않고 들어가게(항목 117) */
   /* 리눅스 글꼴(CI)에서 768·800 의 '관리'가 40px 쯤 밀려 숨었다 — 메뉴 칸 사이를 좁힌다(검수 Rv160 ②). */
@@ -190,7 +195,7 @@ img.brand-doc{display:block;width:auto;height:auto;max-height:64px;max-width:220
   :root{--top-h:92px}
   .top{height:var(--top-h);flex-wrap:wrap;align-content:space-between;padding:var(--sp-2) var(--sp-2) 0;row-gap:0}
   .top .sp{display:block}
-  .top .menu{order:9;flex:0 0 calc(100% + var(--sp-2)*2);height:40px;margin:0 calc(var(--sp-2)*-1);padding:0 var(--sp-5) 0 var(--sp-1);border-top:1px solid var(--on-brand-line)}
+  .top .menu{order:9;flex:0 0 calc(100% + var(--sp-2)*2);height:40px;margin:0 calc(var(--sp-2)*-1);padding:0 var(--sp-1);border-top:1px solid var(--on-brand-line)}
   .top .menu a{padding:0 var(--sp-dense)} /* 메뉴 7개(입시 포함)가 390px 에 밀지 않고 다 들어가게(리눅스 글꼴은 더 넓다 — CI 에서 관리가 25px 잘림) */
   /* 묶음 메뉴(입시 넷)는 '입시' 한 칸으로 접고, 그 묶음 안에 있을 때만 띠 아래에 네 칸 줄. 그 줄만큼 띠가 높아진다(--top-h, 몸통·알림 자리도 같이) */
   .top .menu .mgrp{display:none}
@@ -203,7 +208,7 @@ img.brand-doc{display:block;width:auto;height:auto;max-height:64px;max-width:220
 }
 /* 메뉴 끝 여백(22px)은 흐림이 늘 오른쪽에 있는 옛 브라우저에서만 — 마지막 메뉴를 흐림 밖으로 밀어 볼 자리. 밀기 따라 흐리는 브라우저는 끝까지 밀면
    흐림이 없어지므로 여백이 필요 없고, 여백이 있으면 다 들어가는데도 '밀 수 있음'이 되어 끝이 흐렸다(검수 J6n9 중간 6, 680px). 위 두 규칙 뒤에 둔다 */
-@supports (animation-timeline:scroll()){.top .menu{padding-right:0}}
+@supports (animation-timeline:scroll()){.top .mlist{padding-right:0}}
 /* 몸통 */
 .body{position:fixed;inset:var(--top-h,56px) 0 0 0;display:flex}
 .side{width:252px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;flex:none}

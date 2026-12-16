@@ -1,4 +1,5 @@
-// 위 띠 입시 묶음(뼈대 확정 1절, 항목 117 PR 1): 작업공간 A = 홈 · 학생 · 모의고사 · 내신 · 실전특강 · 〔입시: 생기부 · 자소서 · 면접 · 지원·합격〕 · 관리.
+// 위 띠 입시 묶음(뼈대 확정 1절, 항목 117 PR 1 · 12-16 차례 고침): 작업공간 A = 홈 · 학생 · 내신 · 모의고사 · 〔입시: 생기부 · 자소서 · 면접 · 지원·합격〕 · 실전특강 · (빈 칸) · 관리(오른쪽 끝).
+//   작업공간 B = 홈 · 학생 · 내신 · 〔입시 넷〕 · 일일보고 · (빈 칸) · 관리. 관리는 밀리는 메뉴 줄(.mlist) 밖이라 넘치는 폭에서도 보이고, 글 차례(Tab)는 보이는 차례 그대로.
 //   넷은 한 상자(옅은 바탕·가는 테두리·맨 앞 작은 이름표 '입시'). 1440·1280·1024 는 한 줄에 다 보임(밀지 않음).
 //   휴대폰(390)은 '입시' 한 칸 → 누르면 마지막에 쓴 입시 메뉴가 열리고 아래에 네 칸 줄. 작업공간 B 도 같은 묶음 모양이고 각 메뉴가 열린다.
 //   옛 주소 보내기는 shell.spec 의 옛 주소 시험. 자료는 시험 DB(영역 켜기만). 사진은 SHOTS_DIR/top_admgroup.
@@ -13,14 +14,12 @@ const OUT = `${process.env.SHOTS_DIR ?? `${import.meta.dirname}/../../test-resul
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 const shot = async (page: Page, name: string) => { mkdirSync(OUT, { recursive: true }); await page.mouse.move(1, 1); await page.screenshot({ path: `${OUT}/${name}.png` }); };
 /** 위 띠에 보이는 메뉴 글자(차례대로, 묶음 이름표 포함) */
-const barText = (page: Page) => page.evaluate(() => [...document.querySelectorAll(".top .menu > a, .top .menu .mgrp > *")]
+const barText = (page: Page) => page.evaluate(() => [...document.querySelectorAll(".top .menu .mlist > a, .top .menu .mgrp > *, .top .menu > a")]
   .filter((e) => (e as HTMLElement).offsetParent !== null).map((e) => e.textContent!.trim()));
-/** 메뉴 칸 밖으로 나가 밀어야 보이는 메뉴 */
-const hidden = (page: Page) => page.evaluate(() => {
-  const m = document.querySelector(".top .menu")!.getBoundingClientRect();
-  return [...document.querySelectorAll(".top .menu a")].filter((a) => (a as HTMLElement).offsetParent !== null)
-    .filter((a) => { const b = a.getBoundingClientRect(); return b.right > m.right + 1 || b.left < m.left - 1; }).map((a) => a.textContent);
-});
+/** 칸 밖으로 나가 밀어야 보이는 메뉴(메뉴 줄의 것은 메뉴 줄 칸, 관리는 메뉴 칸에 대어) */
+const hidden = (page: Page) => page.evaluate(() => [...document.querySelectorAll(".top .menu a")].filter((a) => (a as HTMLElement).offsetParent !== null)
+  .filter((a) => { const m = (a.closest(".mlist") ?? a.closest(".menu"))!.getBoundingClientRect(), b = a.getBoundingClientRect(); return b.right > m.right + 1 || b.left < m.left - 1; })
+  .map((a) => a.textContent));
 const idle = async (page: Page) => {
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   await expect(page.getByText("불러오는 중")).toHaveCount(0, { timeout: 15_000 });
@@ -35,7 +34,7 @@ test("작업공간 A: 입시 넷이 한 상자 · 차례 · 누르면 그 메뉴
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/record");
   await idle(page);
-  expect(await barText(page)).toEqual(["홈", "학생", "모의고사", "내신", "실전특강", "입시", "생기부", "자소서", "면접", "지원·합격", "관리"]);
+  expect(await barText(page)).toEqual(["홈", "학생", "내신", "모의고사", "입시", "생기부", "자소서", "면접", "지원·합격", "실전특강", "관리"]);
   const grp = page.locator(".top .menu .mgrp");
   await expect(grp).toHaveAttribute("aria-label", "입시");
   // 상자: 바탕·테두리가 있다(띠 바탕과 다름)
@@ -54,7 +53,7 @@ test("작업공간 A: 입시 넷이 한 상자 · 차례 · 누르면 그 메뉴
     await page.setViewportSize({ width: w, height: 860 });
     await page.waitForTimeout(250);
     expect.soft(await hidden(page), `${w}: 위 띠 메뉴가 밀지 않아도 모두 보임`).toEqual([]);
-    expect.soft(await page.locator(".top .menu").evaluate((e) => e.scrollWidth <= e.clientWidth + 1), `${w}: 메뉴 줄을 밀 것 없음`).toBe(true);
+    expect.soft(await page.locator(".top .menu .mlist").evaluate((e) => e.scrollWidth <= e.clientWidth + 1), `${w}: 메뉴 줄을 밀 것 없음`).toBe(true);
     await shot(page, `A_위띠_${w}`);
   }
 });
@@ -67,7 +66,7 @@ test("휴대폰 390: '입시' 한 칸 → 마지막에 쓴 입시 메뉴 + 아�
   await page.goto("/#/weiz/home");
   await expect(page.locator(".head h1")).toBeVisible();
   expect(await page.evaluate(() => [...document.querySelectorAll(".top .menu a")].filter((a) => (a as HTMLElement).offsetParent !== null).map((a) => a.textContent!.trim())))
-    .toEqual(["홈", "학생", "모의고사", "내신", "실전특강", "입시", "관리"]);
+    .toEqual(["홈", "학생", "내신", "모의고사", "입시", "실전특강", "관리"]);
   await expect(page.locator(".top .msub")).toHaveCount(0);
   expect.soft(await hidden(page), "390: 일곱 칸이 밀지 않아도 보임").toEqual([]);
   await page.locator(".top .menu").getByRole("link", { name: "입시", exact: true }).click();
@@ -98,9 +97,7 @@ test("작업공간 B: 같은 묶음 모양 · 네 메뉴가 열림(안쪽 화면
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto("/#/yonsei/record");
   await idle(page);
-  const t = await barText(page);
-  expect(t.slice(t.indexOf("입시"))).toEqual(["입시", "생기부", "자소서", "면접", "지원·합격", "관리"]);
-  expect(t).toContain("일일보고");
+  expect(await barText(page)).toEqual(["홈", "학생", "내신", "입시", "생기부", "자소서", "면접", "지원·합격", "일일보고", "관리"]);
   for (const key of ["record", "essay", "interview", "apply"]) {
     await page.goto(`/#/yonsei/${key}`);
     await idle(page);
@@ -111,6 +108,114 @@ test("작업공간 B: 같은 묶음 모양 · 네 메뉴가 열림(안쪽 화면
   await idle(page);
   await expect(page.locator(".side a.item.on")).toContainText("모의면접 일정");
   await shot(page, "B_위띠_1440");
+});
+
+/** 관리 자리: 메뉴 줄 마지막 칸과의 빈 칸 · 메뉴 칸 오른쪽 끝까지 · 사용 안내 단추보다 앞 · 메뉴 줄과 같은 줄 */
+const admAt = (page: Page) => page.evaluate(() => {
+  const links = [...document.querySelectorAll<HTMLElement>(".top .menu a")].filter((a) => a.offsetParent !== null);
+  const adm = links.at(-1)!, last = links.at(-2)!.getBoundingClientRect(), b = adm.getBoundingClientRect();
+  const nav = document.querySelector(".top .menu")!.getBoundingClientRect(), guide = document.querySelector(".top .guide-btn")!.getBoundingClientRect();
+  const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+  return { name: adm.textContent!.trim(), gap: Math.round(b.left - last.right), toEnd: Math.round(nav.right - b.right), beforeGuide: b.right <= guide.left + 1,
+    sameRow: Math.abs(b.top - last.top) < 2, onScreen: b.right <= innerWidth && !!hit && adm.contains(hit) };
+});
+
+test("관리는 메뉴 줄과 떨어져 오른쪽 끝(사용 안내·내 계정 앞) — 1440·1024·390 · 메뉴가 넘치는 폭에서도 숨지 않음 · 글 차례(Tab)는 보이는 차례", async ({ page }) => {
+  test.setTimeout(90_000);
+  sql(`update core.workspace_areas set ready = true where workspace_id in ('weiz','yonsei')`); // 이 시험만 돌려도 되게(시험 DB 만)
+  await prepare(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await page.goto("/#/weiz/home");
+  await idle(page);
+  for (const w of [1440, 1024, 390]) {
+    await page.setViewportSize({ width: w, height: 860 });
+    await page.waitForTimeout(250);
+    const a = await admAt(page);
+    expect.soft(a.name, `${w}: 메뉴 칸 맨 끝은 관리`).toBe("관리");
+    expect.soft(a.toEnd, `${w}: 관리는 메뉴 칸 오른쪽 끝`).toBeLessThanOrEqual(8);
+    expect.soft(a.sameRow, `${w}: 관리는 메뉴 줄과 같은 줄`).toBe(true);
+    expect.soft(a.onScreen, `${w}: 관리가 가려지지 않고 화면 안`).toBe(true);
+    if (w >= 768) expect.soft(a.beforeGuide, `${w}: 관리는 사용 안내 단추 앞`).toBe(true);
+    if (w === 1440) expect.soft(a.gap, `${w}: 메뉴 줄과 관리 사이 빈 칸`).toBeGreaterThan(40);
+    await shot(page, `A_관리_${w}`);
+  }
+  // 메뉴 줄이 넘치게(칸 사이를 억지로 넓힘): 줄은 밀리고 관리는 그대로 오른쪽 끝에 보임
+  await page.setViewportSize({ width: 1024, height: 860 });
+  const wide = await page.addStyleTag({ content: ".top .mlist a{padding:0 48px !important}" });
+  await page.waitForTimeout(250);
+  expect(await page.locator(".top .menu .mlist").evaluate((e) => e.scrollWidth > e.clientWidth + 1), "메뉴 줄이 넘쳐 밀어야 함").toBe(true);
+  const o = await admAt(page);
+  expect(o.name).toBe("관리");
+  expect(o.onScreen, "넘치는 폭에서도 관리는 보이고 가려지지 않음").toBe(true);
+  expect(o.toEnd).toBeLessThanOrEqual(8);
+  await shot(page, "A_관리_넘침_1024");
+  await wide.evaluate((e) => e.remove());
+  // 글 차례: 로고에서 Tab 으로 지나가는 메뉴 = 보이는 차례(묶음 이름표 '입시'는 누를 수 없어 빠짐)
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator(".top .logo").focus();
+  const seen: string[] = [];
+  for (let i = 0; i < 30; i++) {
+    await page.keyboard.press("Tab");
+    const t = await page.evaluate(() => { const e = document.activeElement as HTMLElement | null; return e?.closest(".top .menu") ? e.textContent!.trim() : e?.closest(".top .me") ? "#me" : ""; });
+    if (t === "#me") break;
+    if (t) seen.push(t);
+  }
+  expect(seen).toEqual(["홈", "학생", "내신", "모의고사", "생기부", "자소서", "면접", "지원·합격", "실전특강", "관리"]);
+});
+
+const ORDER = ["home", "students", "naesin", "mock", "record", "essay", "interview", "apply", "class", "daily", "admin"]; // menu.ts 차례 그대로(관리 맨 뒤)
+/** 홈 카드·할 일 묶음이 가는 메뉴의 차례 번호(차례대로) */
+const homeRanks = (page: Page, sel: string) => page.evaluate(([sel, order]) => [...document.querySelectorAll<HTMLAnchorElement>(sel)]
+  .map((a) => order.indexOf((a.getAttribute("href") ?? "").replace(/^#\/?/, "").split(/[/?]/)[1] ?? "")), [sel, ORDER] as const);
+
+test("보통 계정(관리 없음)도 같은 차례 A·B · 내 권한 차례", async ({ page }) => {
+  test.setTimeout(90_000);
+  sql(`update core.workspace_areas set ready = true where workspace_id in ('weiz','yonsei')`); // 이 시험만 돌려도 되게(시험 DB 만)
+  sql(`insert into core.users (email, name, status) values ('mo-t@test.kr', '가상보통', 'approved') on conflict do nothing;
+    insert into core.memberships (email, workspace_id, area, role) values
+      ('mo-t@test.kr', 'weiz', 'students', 'viewer'), ('mo-t@test.kr', 'weiz', 'scores_mock', 'viewer'), ('mo-t@test.kr', 'weiz', 'scores_naesin', 'viewer'),
+      ('mo-t@test.kr', 'weiz', 'class', 'viewer'), ('mo-t@test.kr', 'weiz', 'admission', 'viewer'),
+      ('mo-t@test.kr', 'yonsei', 'students', 'viewer'), ('mo-t@test.kr', 'yonsei', 'daily', 'viewer'), ('mo-t@test.kr', 'yonsei', 'scores_naesin', 'viewer'),
+      ('mo-t@test.kr', 'yonsei', 'admission', 'viewer') on conflict do nothing;`);
+  await prepare(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await loginAs(page, "mo-t@test.kr", "가상보통");
+  await page.goto("/#/weiz/home");
+  await idle(page);
+  expect(await barText(page)).toEqual(["홈", "학생", "내신", "모의고사", "입시", "생기부", "자소서", "면접", "지원·합격", "실전특강"]);
+  // 내 권한(내 계정 창): 영역 차례도 위 띠 차례
+  await page.getByRole("button", { name: "내 계정" }).click();
+  expect(await page.locator(".myperm li").evaluateAll((ls) => ls.map((l) => l.getAttribute("data-area"))))
+    .toEqual(["students", "scores_naesin", "scores_mock", "admission", "class"]);
+  await page.getByRole("button", { name: "내 계정" }).click();
+  await page.goto("/#/yonsei/home");
+  await idle(page);
+  expect(await barText(page)).toEqual(["홈", "학생", "내신", "입시", "생기부", "자소서", "면접", "지원·합격", "일일보고"]);
+});
+
+test("원장 홈: 카드·할 일 묶음이 가는 메뉴가 위 띠 차례(서버가 고른 것 안에서 — 관리 카드는 맨 뒤) · 학생 구분 고르기 차례", async ({ page }) => {
+  sql(`update core.workspace_areas set ready = true where workspace_id in ('weiz','yonsei')`); // 이 시험만 돌려도 되게(시험 DB 만)
+  await prepare(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await page.goto("/#/weiz/home");
+  await idle(page);
+  await expect(page.locator(".home .kpis .kpi").first()).toBeVisible();
+  for (const [sel, what] of [[".home .kpis a.kpi", "숫자 카드"], [".home .ht-g .ht-more", "할 일 묶음"]] as const) {
+    const r = await homeRanks(page, sel);
+    if (sel.includes("kpi")) expect(r.length, `${what}가 둘 이상(차례를 잴 수 있음 — 시험 자료의 할 일 묶음은 하나뿐이라 카드로 잼)`).toBeGreaterThan(1);
+    expect(r, `${what} 차례 = 위 띠 차례`).toEqual([...r].sort((x, y) => x - y));
+  }
+  await shot(page, "A_홈_차례_1440");
+  // 학생 구분 고르기: 내신 · 입시 관리 · 생기부 분석만 · 실전특강(그 구분이 속한 메뉴의 차례)
+  await page.goto("/#/weiz/students");
+  await idle(page);
+  expect(await page.getByLabel("구분", { exact: true }).first().locator(":scope > option").evaluateAll((os) => os.map((o) => o.textContent!.replace(/\s*\d+$/, "").trim())))
+    .toEqual(["내신", "입시 관리", "생기부 분석만", "실전특강"]);
 });
 
 test("끝: 시험 DB 영역 다시 처음 상태로", () => {

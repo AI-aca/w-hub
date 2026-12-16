@@ -350,12 +350,13 @@ test("움직임 줄이기: 그림은 저절로 재생하지 않고 첫 장면에
 
 /** 위 띠: 메뉴가 숨은 것(메뉴 칸 밖) · 메뉴 줄을 밀 수 있는지 · 사용 안내 단추 자리(내 계정 단추 바로 앞) */
 const bar = (page: Page) => page.evaluate(() => {
-  const menu = document.querySelector<HTMLElement>(".top .menu")!, m = menu.getBoundingClientRect();
+  const menu = document.querySelector<HTMLElement>(".top .menu")!, list = menu.querySelector<HTMLElement>(".mlist")!, m = menu.getBoundingClientRect();
   const btn = document.querySelector<HTMLElement>(".top .guide-btn")!, me = document.querySelector<HTMLElement>(".top .me")!;
   const b = btn.getBoundingClientRect(), r = me.getBoundingClientRect();
   return {
-    hidden: [...menu.querySelectorAll<HTMLElement>("a")].filter((a) => a.offsetParent !== null).filter((a) => { const x = a.getBoundingClientRect(); return x.right > m.right + 1 || x.left < m.left - 1; }).map((a) => a.textContent),
-    scroll: menu.scrollWidth > menu.clientWidth + 1,
+    // 메뉴 줄의 것은 메뉴 줄 칸, 관리(줄 밖 오른쪽 끝)는 메뉴 칸에 대어 잰다
+    hidden: [...menu.querySelectorAll<HTMLElement>("a")].filter((a) => a.offsetParent !== null).filter((a) => { const m = (a.closest(".mlist") ?? menu).getBoundingClientRect(), x = a.getBoundingClientRect(); return x.right > m.right + 1 || x.left < m.left - 1; }).map((a) => a.textContent),
+    scroll: list.scrollWidth > list.clientWidth + 1,
     btn: [Math.round(b.width), Math.round(b.height)], visible: btn.checkVisibility() && b.right <= innerWidth,
     beforeMe: btn.nextElementSibling === me && b.right <= r.left + 1 && Math.abs(b.top + b.height / 2 - (r.top + r.height / 2)) < 2,
     afterMenu: b.left >= m.right - 1, // 767 아래는 메뉴가 둘째 줄이라 볼 것 없음
