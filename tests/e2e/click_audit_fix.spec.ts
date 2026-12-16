@@ -88,6 +88,81 @@ test("4. 입시 생기부 한 명: 옆 건 명단을 빠르게 두 번 — 앞 �
   await expect(page.locator("main .loading")).toHaveCount(0);
 });
 
+test("4-2. 입시 생기부 한 명: 누름 점검 도구와 같은 차례(B 먼저 열기 → 처음 화면 → A → 0.3초 뒤 B) — A 늦음·A 실패·B 늦음 모두 끝 화면 = B 만 연 화면(불러오는 중 안 남음)", async ({ page }) => {
+  test.setTimeout(180_000);
+  const [x] = S.stu as { id: string; name: string }[];
+  const ws = S.wss[0];
+  // 앞 누름(A) 동안: 보내기 전 3초 늦춤(도구와 같음) 또는 실패(연결 끊김). 뒤 누름(B) 동안: 보내기 전 3초 늦춤
+  let mode: "" | "late" | "fail" = "";
+  await page.route((u) => u.href === API, async (r: Route) => {
+    const m = mode;
+    if (m === "fail") return r.abort("connectionreset");
+    if (m === "late") await new Promise((ok) => setTimeout(ok, 3000));
+    try { await r.continue(); } catch { /* 닫힘 */ }
+  });
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, ADMIN.email, ADMIN.name);
+  const from = `#/${ws}/record/${x.id}`;
+  await page.goto(`/${from}`);
+  await expect(page.locator("main h1")).toContainText(x.name);
+  const quiet = async () => { await expect(page.locator("main .loading")).toHaveCount(0, { timeout: 20_000 }); await page.waitForTimeout(800); };
+  await quiet();
+  const hrefs = await page.locator("aside a[href^='#/']").evaluateAll((els) => els.map((e) => ({ h: e.getAttribute("href") ?? "", on: e.classList.contains("on") || e.getAttribute("aria-current") === "page" })));
+  const i = hrefs.findIndex((r) => r.on), rest = hrefs.slice(i + 1).filter((r) => r.h.includes("/record/"));
+  expect(rest.length, "옆 건 둘").toBeGreaterThanOrEqual(2);
+  const [a, b] = [rest[0].h, rest[1].h];
+  const main = () => page.evaluate(() => document.querySelector("main")?.innerText ?? "");
+  const go = (h: string) => page.evaluate((x) => { location.hash = x; }, h);
+  await go(b); await quiet();
+  const want = await main();
+  for (const [first, second] of [["late", ""], ["fail", ""], ["", "late"]] as const) {
+    await go(from); await quiet();
+    mode = first;
+    await page.locator(`aside a[href="${a}"]`).first().click();
+    await page.waitForTimeout(300);
+    mode = second;
+    await page.locator(`aside a[href="${b}"]`).first().click();
+    if (second) { await page.waitForTimeout(300); mode = ""; }
+    await page.waitForTimeout(3500 + 4000);
+    const got = await main();
+    expect.soft(page.url(), `A ${first || "보통"} · B ${second || "보통"}: 주소`).toContain(b);
+    expect.soft(/불러오는 중/.test(got), `A ${first || "보통"} · B ${second || "보통"}: 불러오는 중이 남지 않음`).toBe(false);
+    expect.soft(got, `A ${first || "보통"} · B ${second || "보통"}: 끝 화면 = B 만 연 화면`).toBe(want);
+    mode = "";
+  }
+});
+
+test("같은 꼴 3. 입시 생기부 한 명: 숨긴 것 보기를 연 채 다른 학생으로 — 늦게 온 앞 학생의 숨긴 목록이 지금 학생 칸을 덮지 않는다", async ({ page }) => {
+  test.setTimeout(120_000);
+  const [x, a] = S.stu as { id: string; name: string }[];
+  const ws = S.wss[0];
+  for (const [p, n] of [[x, "X"], [a, "A"]] as const) sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, status, uploaded_by)
+    values ('${p.id}', 'A', 'test/hidden-${n}.pdf', '가상숨김${n}.pdf', 'archived', 'owner@test.kr')`);
+  try {
+    await prepare(page);
+    await page.goto("/");
+    await loginAs(page, ADMIN.email, ADMIN.name);
+    await page.goto(`/#/${ws}/record/${x.id}`);
+    const open = page.getByRole("button", { name: /^숨긴 것 보기/ });
+    await expect(open).toBeVisible({ timeout: 20_000 });
+    const w = await lateWindow(page, 3000);
+    await open.click();
+    await page.waitForTimeout(200);
+    w.close();
+    await page.evaluate((h) => { location.hash = h; }, `#/${ws}/record/${a.id}`);
+    await expect(page.locator("main h1")).toContainText(a.name, { timeout: 20_000 });
+    await open.click();
+    await expect(page.locator("main")).toContainText("가상숨김A.pdf");
+    await page.waitForTimeout(4000);
+    console.log("[같은 꼴 3] 요청", JSON.stringify(w.log));
+    await expect(page.locator("main"), "지금 학생(A)의 숨긴 파일").toContainText("가상숨김A.pdf");
+    await expect(page.locator("main"), "앞 학생(X)의 숨긴 파일이 덮지 않음").not.toContainText("가상숨김X.pdf");
+  } finally {
+    sql(`delete from admission.record_files where storage_path in ('test/hidden-X.pdf', 'test/hidden-A.pdf')`);
+  }
+});
+
 test("3. 기출 시험 목록: 조건 줄 학년도를 빠르게 두 번 — 늦은 앞 응답이 주소·화면을 되돌리지 않는다", async ({ page }) => {
   test.setTimeout(120_000);
   await prepare(page);
