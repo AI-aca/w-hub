@@ -1,4 +1,4 @@
-// 실전특강 읽기 실패 자리(항목 117 누름 점검 class 메뉴 그 밖 '다시 시도 없음'): 화면 자료를 받지 못하면 그 자리에 까닭 + [다시 시도](공용 failHere),
+// 실전특강·내신 기출 분석 읽기 실패 자리(항목 117 누름 점검 class 메뉴 그 밖 '다시 시도 없음'): 화면 자료를 받지 못하면 그 자리에 까닭 + [다시 시도](공용 failHere),
 //   [다시 시도]로 다시 받으면 내용. 누름 점검에서 잡힌 곳(집중관리 focusData · 실전특강 설정 classUsage)과 같은 꼴(과목 경보 · 학생 리포트 · 모의고사 시트 · 커트라인).
 // 집중관리 교사 표의 고른 줄을 다시 누르면 그대로인 것이 맞다(누름 점검 '무반응' 2건 — 도구 헛짚음, 도구 쪽에서 셈하지 않게 고침).
 // 자료는 모두 가상(누름 점검과 같은 씨앗 click_audit_seed.ts). 작업공간은 DB 에서 받은 id 로만 쓴다(이름을 코드에 적지 않음).
@@ -9,7 +9,7 @@ import { type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
 import { shooter } from "./daily_kit";
 
 test.describe.configure({ mode: "serial" });
-const shot = shooter("class_retry");
+const shot = shooter("read_retry");
 let N: J = {};
 
 test.beforeAll(async ({ request }) => {
@@ -42,9 +42,12 @@ const CASES = () => [
   { key: "report", hash: `#/${N.wsA}/class/${N.term}/report`, action: "reportData", where: "main" },
   { key: "mock", hash: `#/${N.wsA}/class/${N.term}/mock`, action: "mockSheet", where: "main" },
   { key: "rules_cut", hash: `#/${N.wsA}/class/${N.term}/rules`, action: "evalClass", where: "main .card" },
+  // 내신 실행에서 같은 꼴: 기출 분석 시작 자료(naesinPick — 글만 보이고 다시 받을 길이 없었다) · 출제 통계
+  { key: "naesin_boot", hash: `#/${N.wsA}/naesin/qinput`, action: "naesinPick", where: "main" },
+  { key: "naesin_stats", hash: `#/${N.wsA}/naesin/qstats`, action: "anaStats", where: "main" },
 ];
 
-test("읽기 실패: 그 자리에 까닭 + [다시 시도] → 누르면 다시 받아 내용(실전특강 6곳)", async ({ page }) => {
+test("읽기 실패: 그 자리에 까닭 + [다시 시도] → 누르면 다시 받아 내용(실전특강 6곳 · 내신 기출 분석 2곳)", async ({ page }) => {
   test.setTimeout(180_000);
   const h = await open(page);
   for (const c of CASES()) {

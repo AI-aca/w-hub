@@ -73,7 +73,7 @@ export function statsPrimary(app: App): TemplateResult | undefined {
 export function statsMain(app: App): TemplateResult {
   const f = ensure(app), r = ST.r;
   const charts = r ? statsCharts(r, layoutOf(), f.level, (k) => codesOf(k, A.subject, f.level)) : [];
-  if (ST.err) return html`<div class="card"><div class="empty">${ST.err}</div></div>`;
+  if (ST.err) return failHere(ST.err, () => { ST.err = ""; void load(app); });
   if (!r) return html`<div class="loading">불러오는 중…</div>`;
   return html`
     ${kpiGrid([
