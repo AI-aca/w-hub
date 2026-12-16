@@ -180,7 +180,7 @@ test("142 작업공간 B: 외고·국제고 입시 등록(구분 고르기 없�
   await expect(await cell(page, "가상등록을", "학부모 연락처")).toHaveText("010-0000-1422");
   await shot(page, "B_연락처담당_1440");
   // [입시 정보] 창
-  await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: /합불/ }).click();
+  await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "합격·링크" }).click();
   await page.getByRole("button", { name: "가상등록을 입시 정보" }).click();
   const info = page.getByRole("dialog", { name: "입시 정보" });
   await expect(info.getByLabel("지원학교")).toHaveValue(SCH_B);
