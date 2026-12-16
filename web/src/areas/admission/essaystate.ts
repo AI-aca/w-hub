@@ -119,7 +119,7 @@ export async function save(app: App): Promise<boolean> {
   const empty = all.filter((i) => changed(i.key) && blank(text(i.key)));
   const fbs = all.filter((i) => fbChanged(i.key));
   if (!its.length && !fbs.length) { toast(empty.length ? "빈 칸으로 바꾼 문항은 저장하지 않습니다." : "바뀐 내용이 없습니다."); return false; }
-  const name = (i: Item) => (i.old ? `(구) [${i.school}] ${i.label}` : schools().length > 1 ? `[${i.school}] ${i.label}` : i.label);
+  const name = (i: Item) => (i.old ? `(지금 문항에 없음) [${i.school}] ${i.label}` : schools().length > 1 ? `[${i.school}] ${i.label}` : i.label);
   const msg = [its.length ? `글: ${its.map(name).join(", ")}` : "", fbs.length ? `피드백: ${fbs.map(name).join(", ")}` : "",
     empty.length ? `빈 칸으로 바꾼 문항(${empty.map(name).join(", ")})은 저장하지 않습니다.` : ""].filter(Boolean).join(" · ");
   if (!(await ask("자소서 저장", `${msg} — 저장하시겠습니까?`, "저장"))) return false;

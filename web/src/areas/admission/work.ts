@@ -33,7 +33,7 @@ export function regOf(sid: string, tid?: number): Reg | undefined {
 
 /** 입시 관리를 끈 학생(생기부 분석만)의 자소서·면접 주소를 직접 열었을 때 — 편집창 대신 안내와 [학생 화면으로]만(검수 중간 1).
  *  주소의 등록 줄이 학생 정보에 있고 그 줄이 꺼져 있을 때만(학생 정보를 아직 못 받았으면 null — 받으면 다시 그림). 서버도 쓰기·AI 를 409 로 막는다. */
-export const WORK_OFF_MSG = "생기부 분석만 하는 학생입니다. 학생 화면 머리에서 입시 관리를 켜면 쓸 수 있습니다.";
+export const WORK_OFF_MSG = "생기부 분석만 하는 학생입니다. 학생 화면 위쪽의 '입시 관리' 체크칸을 켜면 쓸 수 있습니다.";
 export function workOffPage(app: App, sid: string, tid: number): TemplateResult | null {
   if (app.ws !== "weiz") return null;
   openStudent(app, sid);

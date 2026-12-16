@@ -255,7 +255,7 @@ test("설정(관리): 목표·구간 저장 → 지시문 저장(새 버전) →
   await pc.getByLabel("지시문 버전 이력").locator("tbody tr").nth(1).getByRole("button", { name: "보기" }).click();
   await expect(ta).toHaveValue("가상 공통 지시 둘째");
   await expect(ta).toHaveAttribute("readonly", "");
-  await expect(pc.getByRole("status")).toContainText("2번째 버전(옛 버전)을 보고 있습니다. 지금 쓰는 것은 3번째 버전입니다.");
+  await expect(pc.getByRole("status")).toContainText("2번째 버전(이전 버전)을 보고 있습니다. 지금 쓰는 것은 3번째 버전입니다.");
   await expect(pc.getByRole("button", { name: "저장", exact: true })).toBeDisabled();
   await shot(page, "06b_설정_옛버전_보기", true);
   await pc.getByRole("button", { name: "지금 버전 보기" }).click();

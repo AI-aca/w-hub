@@ -241,7 +241,7 @@ export default [
       const rawVer = b.ver;
       if (rawVer !== undefined) {
         const v = typeof rawVer === "number" ? rawVer : typeof rawVer === "string" && /^\s*\d+\s*$/.test(rawVer) ? Number(rawVer) : NaN;
-        if (!Number.isSafeInteger(v) || v < 0) fail("수정 확인 값(ver) 형식이 올바르지 않습니다.");
+        if (!Number.isSafeInteger(v) || v < 0) fail("수정 확인 값 형식이 올바르지 않습니다. 화면을 새로 열고 다시 해 주세요.");
       }
       await tx`select pg_advisory_xact_lock(hashtext(${`adm-exadd|${ws}`}))`;
       const [e] = await tx`select id, ver::int as ver from admission.exemplars where id = ${id} and workspace_id = ${ws} for update`;

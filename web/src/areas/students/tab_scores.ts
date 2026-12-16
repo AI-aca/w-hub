@@ -8,7 +8,7 @@ import { href, withQ } from "../../shared/core/route";
 import { kpiGrid } from "../../shared/ui/kpi";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import { dt, nw, ymd } from "../../shared/ui/ui";
-import type { App } from "../../shell/app";
+import { can, type App } from "../../shell/app";
 import type { MockExam, MockRow, NaesinRow, Scores } from "./state";
 
 const T = { mock: { sort: "", desc: false } as TableState, naesin: { sort: "", desc: false } as TableState };
@@ -29,8 +29,13 @@ function mockCard(app: App, m: NonNullable<Scores["mock"]>): TemplateResult {
   ];
   return html`<div class="card" data-testid="stu-mock"><div class="ch"><h3>모의고사</h3><span class="note">최근 시험부터 · 줄을 누르면 그 시험의 성적 입력 화면으로</span></div><div class="cb">
     ${table(lines, cols, T.mock, { redraw: app.redraw, empty: "아직 모의고사 기록이 없습니다.", onRow: (l) => { location.hash = href(app.ws, "mock", String(l.ex.id), "input"); } })}
+    ${!lines.length ? goNext(app, "scores_mock", href(app.ws, "mock"), "모의고사 성적 입력으로") : nothing}
   </div></div>`;
 }
+
+/** 빈 자리의 다음 할 일(2절 표 8): 그 영역 입력 권한이면 입력 화면 링크 하나, 아니면 없음(#211 둘러보기 6 과 같은 꼴) */
+const goNext = (app: App, area: string, to: string, label: string) => (can(app, area, "editor")
+  ? html`<p style="margin:8px 0 0;text-align:center"><a class="btn sm" href=${to}>${label}</a></p>` : nothing);
 
 const toInput = (app: App, r: NaesinRow) => withQ(href(app.ws, "naesin", "input"), {
   c: r.center_id, y: r.school_year, s: r.subject, l: r.level, sc: r.school_id ?? "", g: r.grade, e: `${r.semester}-${r.period}`,
@@ -40,7 +45,7 @@ const scoreText = (r: NaesinRow) => (r.score != null && (r.status || "정상") =
 
 function naesinCard(app: App, n: NonNullable<Scores["naesin"]>): TemplateResult {
   const rows = n.rows;
-  if (!rows.length) return html`<div class="card" data-testid="stu-naesin"><div class="ch"><h3>내신</h3></div><div class="cb"><div class="empty">아직 내신 기록이 없습니다.</div></div></div>`;
+  if (!rows.length) return html`<div class="card" data-testid="stu-naesin"><div class="ch"><h3>내신</h3></div><div class="cb"><div class="empty">아직 내신 기록이 없습니다.</div>${goNext(app, "scores_naesin", href(app.ws, "naesin", "input"), "내신 성적 입력으로")}</div></div>`;
   const ord = (r: NaesinRow) => examOrder(r.school_year, r.semester, r.period);
   const all = stat(rows);
   const last = [...rows].sort((a, b) => ord(b) - ord(a))[0];

@@ -95,12 +95,12 @@ test("작업공간 A 에는 일일보고 메뉴가 없고 주소로 열어도 '�
   expect(links.indexOf("관리")).toBeGreaterThan(links.indexOf("일일보고"));
 });
 
-test("빈 날: 시작 기준값이 없으면 숫자 대신 안내, 줄이 없으면 '+ 1줄' 안내 · 기준값을 넣으면 학생수가 나옴", async ({ page, request }) => {
+test("빈 날: 시작 기준값이 없으면 숫자 대신 안내, 줄이 없으면 '+ 그날 줄' 안내 · 기준값을 넣으면 학생수가 나옴", async ({ page, request }) => {
   await open(page, "dd-ed@test.kr", dayUrl(EMPTY));
   await expect(page.locator("h1.title")).toHaveText("일별 보고");
   await expect(page.locator(".side").getByRole("link")).toHaveText(["일별 보고", "주별 보고", "월별 보고"]);
   await expect(page.getByText("시작 기준값이 아직 없습니다. 관리자가 일일보고 설정에서 한 번 넣으면 학생수가 나옵니다.")).toBeVisible();
-  await expect(page.getByText("이 날 넣은 줄이 없습니다. + 1줄 을 눌러 넣으세요.")).toBeVisible();
+  await expect(page.getByText("이 날 넣은 줄이 없습니다. + 그날 줄을 눌러 넣으세요.")).toBeVisible();
   await expect(page.getByLabel("날짜", { exact: true })).toHaveValue(EMPTY);
   await call(request, "dailyBaselineSave", { day: "2026-03-01", regular: 100, special: 10, separate: 5, memo: "가상 시작" }, S.ad);
   await page.reload();
@@ -132,7 +132,7 @@ test("빈 날: 시작 기준값이 없으면 숫자 대신 안내, 줄이 없으
 
 test("줄 넣기·고치기·삭제·되살리기: 넣는 대로 학생수가 바뀌고 서버 계산과 같음 · 지난 날 고침 안내", async ({ page, request }) => {
   await open(page, "dd-ed@test.kr", dayUrl(DAY));
-  await page.locator(".head").getByRole("button", { name: "+ 1줄" }).click();
+  await page.locator(".head").getByRole("button", { name: "+ 그날 줄" }).click();
   await cell(page, 1, "유형").selectOption("regular");
   await cell(page, 1, "학생").fill("가상학생01");
   await cell(page, 1, "학생").press("Tab");
@@ -148,7 +148,7 @@ test("줄 넣기·고치기·삭제·되살리기: 넣는 대로 학생수가 �
   await cell(page, 1, "학교").press("Tab");
   await expect.poll(async () => { const [r] = await dbRows(DAY); return [r.amount, r.grade, r.course, r.sub]; }).toEqual([250000, 2, "regular", "new"]);
   // 퇴원 줄 하나 더 → 정규 101 − 1 = 100
-  await page.locator(".head").getByRole("button", { name: "+ 1줄" }).click();
+  await page.locator(".head").getByRole("button", { name: "+ 그날 줄" }).click();
   await cell(page, 2, "구분").selectOption("quit");
   await cell(page, 2, "유형").selectOption("regular");
   await cell(page, 2, "학생").fill("가상학생02");
@@ -186,7 +186,7 @@ test("구분 바꾸기: 신규 → 진단은 유형 비움·진단비 기본 금
   await expect(toasts(page).filter({ hasText: "함께 넣으세요" })).toHaveCount(0);
   await expect(toasts(page).filter({ hasText: "골라야 합니다" })).toHaveCount(0);
   // 새 줄을 진단으로: 유형 없이 이름만 넣어도 저장, 진단비 기본 금액
-  await page.locator(".head").getByRole("button", { name: "+ 1줄" }).click();
+  await page.locator(".head").getByRole("button", { name: "+ 그날 줄" }).click();
   await cell(page, 3, "구분").selectOption("diag");
   await cell(page, 3, "학생").fill("가상학생03");
   await cell(page, 3, "학생").press("Tab");
@@ -233,7 +233,7 @@ test("진단 → 신규에서 유형을 안 고르면: 저장됨이 아니라 �
 
 test("비용 줄: 구분(설정 목록)·금액·내용 → 합계 한 줄에 들어감", async ({ page }) => {
   await open(page, "dd-ed@test.kr", dayUrl(DAY));
-  await page.locator(".card").filter({ has: page.getByRole("heading", { name: "비용 지출" }) }).getByRole("button", { name: "+ 1줄" }).click();
+  await page.locator(".card").filter({ has: page.getByRole("heading", { name: "비용 지출" }) }).getByRole("button", { name: "+ 지출 줄" }).click();
   await page.getByLabel("비용 1째 줄 금액").fill("105000");
   await page.getByLabel("비용 1째 줄 금액").press("Tab");
   await page.getByLabel("비용 1째 줄 내용").fill("가상 비품");
@@ -290,7 +290,7 @@ test("가등록: 앞 날짜에서는 '등록으로 바꾸기'가 막히고 까�
 test("열람: 입력 칸·단추가 잠기고 까닭이 보임", async ({ page }) => {
   await open(page, "dd-vw@test.kr", dayUrl(DAY));
   await expect(page.getByTestId("daily-lock")).toContainText("보기만 할 수 있는 권한(열람)입니다");
-  await expect(page.locator(".head").getByRole("button", { name: "+ 1줄" })).toHaveCount(0);
+  await expect(page.locator(".head").getByRole("button", { name: "+ 그날 줄" })).toHaveCount(0);
   await expect(cell(page, 1, "학생")).toBeDisabled();
   await expect(page.getByRole("button", { name: "1째 줄 삭제" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /등록으로 바꾸기/ })).toHaveCount(0);
@@ -371,7 +371,7 @@ test("끊겨 보관 중인 새 줄: 날짜를 옮기려 하면 묻고, 갔다 �
   await open(page, "dd-ed@test.kr", dayUrl(HOLD));
   let down = true;
   await page.route(API, (r) => (down && r.request().postDataJSON()?.action === "dailyEntrySave" ? r.abort() : r.continue()));
-  await page.locator(".head").getByRole("button", { name: "+ 1줄" }).click();
+  await page.locator(".head").getByRole("button", { name: "+ 그날 줄" }).click();
   await cell(page, 1, "유형").selectOption("regular");
   // 새 줄을 칸 차례대로 넣는 중(이름 전)은 오류가 아니다: 머리에 빨간 '저장 안 됨' 없이 그 줄 아래 회색 안내만(확인 검수 #138 낮음)
   await expect(page.getByTestId("daily-wait")).toHaveText("1째 줄은 학생 이름을 넣으면 저장됩니다.");
@@ -409,7 +409,7 @@ test("응답을 못 받은 새 줄(서버는 저장함): 성공 안내 없이 �
     await r.fetch(); // 서버까지는 가서 저장되고
     return r.abort(); // 응답만 화면에 오지 않음
   });
-  await page.locator(".head").getByRole("button", { name: "+ 1줄" }).click();
+  await page.locator(".head").getByRole("button", { name: "+ 그날 줄" }).click();
   await cell(page, 1, "유형").selectOption("regular");
   await cell(page, 1, "학생").fill("가상응답잃음");
   await cell(page, 1, "학생").press("Tab");
@@ -445,7 +445,7 @@ test("응답을 못 받은 새 줄을 그사이 다른 분이 고침: 다시 보
     await r.fetch();
     return r.abort();
   });
-  await page.locator(".head").getByRole("button", { name: "+ 1줄" }).click();
+  await page.locator(".head").getByRole("button", { name: "+ 그날 줄" }).click();
   await cell(page, 1, "유형").selectOption("regular");
   await cell(page, 1, "학생").fill("가상그사이");
   await cell(page, 1, "학생").press("Tab");

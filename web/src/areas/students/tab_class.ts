@@ -51,6 +51,7 @@ function courseCard(app: App, c: Course, seeEval: boolean): TemplateResult {
 /** [실전특강] 본문. courses 가 null 이면 null(탭이 숨는 경우) */
 export function classTab(app: App, d: ClassResp): TemplateResult | null {
   if (d.courses == null) return null;
-  if (!d.courses.length) return html`<div class="card"><div class="cb"><div class="empty">아직 실전특강 수강 기록이 없습니다.</div></div></div>`;
+  if (!d.courses.length) return html`<div class="card"><div class="cb"><div class="empty">아직 실전특강 수강 기록이 없습니다.</div>${can(app, "class", "editor")
+    ? html`<p style="margin:8px 0 0;text-align:center"><a class="btn sm" href=${href(app.ws, "class", "0", "roster")}>실전특강 학생·반편성으로</a></p>` : nothing}</div></div>`;
   return html`${d.courses.map((c) => courseCard(app, c, d.see_eval))}`;
 }

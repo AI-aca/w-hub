@@ -170,7 +170,7 @@ test("L-5 AI 채점이 끝날 때: 고친 것 없으면 새 값으로 · 고친 
   finish = true;
   await expect(e21, "고친 것 없으면 새 값").toHaveValue("B", { timeout: 15_000 });
   await expect(form.getByRole("status")).toHaveCount(0);
-  await page.getByRole("button", { name: "닫기" }).click();
+  await page.getByRole("button", { name: "진행 표시 닫기", exact: true }).click();
   // ② 칸을 고친 채로 다시 AI 채점 → 끝나도 고친 값(E) 그대로 + 안내 → [불러오기] 면 새 값(C)
   await e21.selectOption("E");
   await pdf.getByRole("button", { name: "다시 진단" }).click();
@@ -186,7 +186,7 @@ test("L-5 AI 채점이 끝날 때: 고친 것 없으면 새 값으로 · 고친 
   await form.getByRole("button", { name: "불러오기" }).click();
   await expect(e21).toHaveValue("C");
   await expect(form.getByRole("status")).toHaveCount(0);
-  await page.getByRole("button", { name: "닫기" }).click();
+  await page.getByRole("button", { name: "진행 표시 닫기", exact: true }).click();
   // ③ 이미 채점한 파일의 AI 채점이 멈춤 → [다시 시작] → 확인 창 → redo
   await pdf.getByRole("button", { name: "다시 진단" }).click();
   await page.getByRole("dialog", { name: "다시 진단" }).getByRole("button", { name: "다시 진단" }).click();
