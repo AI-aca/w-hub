@@ -10,6 +10,7 @@ import { brandSettled, paperLogo } from "../../shared/core/brand";
 import { download, jpegOf, pageImage, pdfOfJpegs, safeName } from "../../shared/core/pdf";
 import { admHref } from "../../shared/core/route";
 import { ask, errMsg, every, openDialog, toast } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can, centersOf, wsName } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -106,7 +107,7 @@ export function reportMain(app: App, sid: string, did0: string, mode0: string): 
   const did = Number(did0), mode: Mode = mode0 === "teacher" || mode0 === "admin" ? mode0 : "parent";
   ensure(app, did, mode);
   const back = admHref(app.ws, sid);
-  if (R.err) return html`${head({ crumb: admCrumb(app), title: "진단 결과표를 열 수 없습니다" })}<div class="content"><div class="card"><div class="empty">${R.err}
+  if (R.err) return html`${head({ crumb: admCrumb(app), title: "진단 결과표를 열 수 없습니다" })}<div class="content">${R.err === NO_ADMIN ? nothing : failHere(R.err, () => { R.key = ""; R.err = ""; app.redraw(); })}<div class="card"><div class="empty">${R.err === NO_ADMIN ? R.err : nothing}
     <div style="margin-top:12px"><a class="btn" href=${back}>학생 화면으로</a></div></div></div></div>`;
   const d = R.data;
   if (!d) return html`<div class="loading">불러오는 중…</div>`;

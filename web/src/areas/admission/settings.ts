@@ -156,7 +156,7 @@ export function settingsMain(app: App): TemplateResult {
   }
   const hd = head({ title, chips: html`<span class="chip">관리자 전용 설정</span>`, save: setSaveState() });
   if (!S.data && !S.loading && !S.err) void load(app);
-  if (S.err) return html`${hd}<div class="content"><div class="card"><div class="empty">${S.err}</div></div></div>`;
+  if (S.err) return html`${hd}<div class="content">${failHere(S.err, () => { S.err = ""; app.redraw(); })}</div>`;
   if (!S.data) return html`${hd}<div class="loading">불러오는 중…</div>`;
   const fo = app.ws === "yonsei", prompts = myPrompts().length ? promptCard(app) : nothing;
   if (part === "essay") return html`${hd}<div class="content">${sciSetCards(app, "essay")}${prompts}</div>`;
