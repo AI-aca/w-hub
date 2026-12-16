@@ -195,7 +195,7 @@ function navTop(app: App): TemplateResult {
       ${yearSel(app)}</label>
     <label class="chk adm-done"><input type="checkbox" .checked=${L.withDone}
       @change=${(e: Event) => { L.withDone = (e.target as HTMLInputElement).checked; L.data = null; markQ("admission", qOf(true)); void loadList(app); }}>끝낸 학생도 보기</label>
-    ${can(app, "students", "editor") && studentReg.open ? html`<button class="btn wide" @click=${() => studentReg.open?.(app, { sci: true, work: fo ? "manage" : addWork(), year: L.year,
+    ${can(app, "students", "editor") && studentReg.open ? html`<button class="btn wide" @click=${() => studentReg.open?.(app, { sci: true, work: fo ? "manage" : addWork(), year: L.year, schools: L.data?.schools,
       done: () => { L.data = null; void loadList(app); } })}>+ 학생 등록</button>` : nothing}`;
 }
 
