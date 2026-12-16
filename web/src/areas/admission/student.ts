@@ -20,6 +20,7 @@ import { foPart, foStudentMain } from "./foreign_basis";
 import { failView, loadingView } from "./loading";
 import { jobBusy, openOriginal, showText } from "./recview";
 import { admCrumb } from "./crumb";
+import { hideBtn } from "./diaghidden";
 import { stuSlot, type StuPart } from "../../shell/stuslot";
 import { studentEdit } from "../../shell/studentreg";
 
@@ -49,7 +50,7 @@ export function studentMain(app: App, id: string): TemplateResult {
     crumb: admCrumb(app), title: label(s),
     chips: html`${s.school_name ? html`<span class="chip">${sch(s.school_name)}</span>` : nothing}${cn ? html`<span class="chip">${cn}</span>` : nothing}${p.chips ?? nothing}`,
     // 목록으로 가는 길은 왼쪽 [← 목록으로]와 경로 둘(머리 오른쪽 단추는 두지 않음, 미리 훑기 ⑤)
-    tabs: studentTabs(app, id), tab: "record", save: p.save,
+    tabs: studentTabs(app, id), tab: "record", save: p.save, actions: p.actions,
   })}<div class="content">${infoCard(app, d.student)}${p.body}</div>`;
 }
 
@@ -70,7 +71,7 @@ export function recordPart(app: App, id: string): StuPart {
   return {
     chips: html`${d.regs.map((r) => html`<span class=${r.status === "active" ? "chip info" : "chip"}>${r.school_year}학년도 입시${r.status === "done" ? " · 끝냄" : ""}</span>`)}
       ${workCtl(app, id, "record")}`,
-    save: workSave(),
+    save: workSave(), actions: hideBtn(app, id), // 보조 단추: 생기부 목록에서만 숨기기 ↔ 다시 보이기(항목 116 71번)
     body: html`
     <div class="card" style="margin-bottom:12px"><div class="cb">
       <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">

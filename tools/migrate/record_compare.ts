@@ -47,7 +47,8 @@ export async function compareRecord(sql: postgres.Sql | postgres.TransactionSql,
   const al = new Map((await sql`select source_key, student_id::text as sid from people.student_aliases where source = 'record'` as unknown as J[]).map((r) => [r.source_key, r.sid]));
   const st = new Map((await sql`select s.id::text as id, s.name, s.school_name, s.memo, s.status, s.created_by, c.name as center, coalesce(c.aliases, '{}') as center_aliases
     from people.students s left join org.centers c on c.id = s.center_id where s.workspace_id = 'weiz'` as unknown as J[]).map((r) => [r.id, r]));
-  const tr = await sql`select t.student_id::text as sid, t.school_year, t.created_by as tby, coalesce(p.teacher_name, '') as teacher, p.created_by as pby, p.ver as pver
+  const tr = await sql`select t.student_id::text as sid, t.school_year, t.created_by as tby, coalesce(p.teacher_name, '') as teacher, p.created_by as pby, p.ver as pver,
+      p.diag_hidden_at is not null as hidden
     from people.student_tracks t left join admission.profiles p on p.track_id = t.id where t.track = 'sci'` as unknown as J[];
   // 마지막 넣기의 부딪힘·W-HUB 에서 지움(열쇠 '종류:옛 번호')
   const [lr] = await sql`select detail->'report'->'catchup' as c from core.migration_runs where detail->>'job' = 'record' and result = 'ok' order by id desc limit 1` as unknown as J[];
@@ -74,10 +75,12 @@ export async function compareRecord(sql: postgres.Sql | postgres.TransactionSql,
       chk(where, "학교", w.school_name, s.school);
       chk(where, "센터", w.center === s.center || (w.center_aliases as string[]).includes(s.center) ? s.center : w.center, s.center); // 이름 또는 옛 이름 목록(0021)
       chk(where, "선생님 메모", w.memo, s.memo);
-      chk(where, "숨김(보관)", w.status === "archived", s.archived);
+      chk(where, "학생 상태(옛 숨김도 보관하지 않음 — 0030)", w.status, "active");
     } else if (s.memo && w.memo !== s.memo) note("이미 있던 학생이라 옛 메모를 넣지 않음");
     const t = tr.find((x) => x.sid === sid && x.school_year === yearOf(s.id, sid));
     if (!t) { bad(where, "등록 줄(그 학년도) 없음"); continue; }
+    // 옛 숨김 = 생기부 목록에서만 숨김(입시 칸 diag_hidden_at, 0030 · 항목 116 71번) — 옮기기가 만든 입시 칸만 대조(이미 있던 칸은 사람이 정함)
+    if (t.pby === BY) chk(where, "생기부 목록에서 숨김", t.hidden, s.archived);
     if (isHeld(`pf:${s.id}:teacher_name`)) continue;
     if (t.teacher === s.teacher.slice(0, 40)) res.values++;
     else if (t.pby === BY) bad(where, "담당 교사 글자");
