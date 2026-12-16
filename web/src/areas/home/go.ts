@@ -2,8 +2,9 @@
 // lib/home_recent.ts (docs/홈화면_조회.md 1절 표). 서버가 주는 go 의 모든 경우를 여기 한 곳에서 지금 화면 주소로 바꾼다.
 //   admin     users                                    → #/ws/admin/users
 //   class     status·alerts·focus {term_id}            → #/ws/class/:term/:screen
-//   class     alerts {term_id, view}                   → #/ws/class/:term/alerts/:view (view = teacher·all — 홈 카드 수와 같은 보기, 항목 117 #10)
-//   class     focus {term_id, view}                    → #/ws/class/:term/focus/:view (view = teacher·class — 같은 까닭)
+//   class     alerts {term_id, view, t?, f?}           → #/ws/class/:term/alerts/:view[?t=교사&f=open] (view = teacher·all — 홈 카드 수와 같은 보기·같은 교사·같은 상태, 항목 117 #10)
+//   class     focus {term_id, view, t?, k}             → #/ws/class/:term/focus/:view?[t=교사&]k=리포트 구간 (view = teacher·class — 같은 까닭)
+//   class     status {term_id, only}                   → #/ws/class/:term/status?only=1|0 (내 칸만 — 홈에서 연 길은 그 창이 기억한 고름보다 앞섬)
 //   class     input {term_id, session_id, class_id}    → #/ws/class/:term/input/:session/:class (그 반·과목·회차 칸)
 //   class     (없음) {term_id}                          → #/ws/class/:term (그 학기 첫 화면) · 학기 없음 → #/ws/class
 //   mock      input {id}                               → #/ws/mock/:id/input · 시험 없음 → #/ws/mock
@@ -35,8 +36,9 @@ export function goHref(ws: string, g: Go): string {
       const term = s(p.term_id);
       if (!term) return href(ws, "class");
       if (g.screen === "input" && s(p.session_id) && s(p.class_id)) return href(ws, "class", term, "input", s(p.session_id), s(p.class_id));
-      if (g.screen && VIEWS[g.screen]?.has(s(p.view))) return href(ws, "class", term, g.screen, s(p.view));
-      return g.screen ? href(ws, "class", term, g.screen) : href(ws, "class", term);
+      const q = { t: s(p.t), f: s(p.f), k: s(p.k), only: s(p.only) };
+      if (g.screen && VIEWS[g.screen]?.has(s(p.view))) return withQ(href(ws, "class", term, g.screen, s(p.view)), q);
+      return g.screen ? withQ(href(ws, "class", term, g.screen), q) : href(ws, "class", term);
     }
     case "mock":
       return g.screen === "input" && s(p.id) ? href(ws, "mock", s(p.id), "input") : href(ws, "mock");

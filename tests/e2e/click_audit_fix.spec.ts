@@ -366,12 +366,12 @@ async function alertsShown(page: Page): Promise<{ tile: number; rows: number }> 
 test("10. 홈 '처리할 과목 경보' 카드: 강사 연결 없는 관리자·원장은 전체 현황, 연결된 사람은 그 교사 — 카드 수 = 열린 화면의 처리할 경보 수", async ({ browser }) => {
   test.setTimeout(180_000);
   const ws = S.wss[0];
-  // 보통 자료의 실전특강 기록(모의·테스트 점수)으로는 경보가 0 → 지난 수업마다 반의 첫 학생을 결석으로(결석 최근 3회 중 2회 = 경보, 두 강사 모두에게 생김)
+  // 보통 자료의 실전특강 기록(모의·테스트 점수)으로는 경보가 0 → '가상수학' 강사 칸의 지난 수업마다 반의 첫 학생을 결석으로(결석 최근 3회 중 2회 = 경보). '가상과학'은 경보 0 — 교사를 바꿔 고르면 수가 달라지게
   sql(`insert into class.records (session_id, class_id, student_id, att, updated_by)
     select session_id, class_id, student_id, case when k = 1 then '결석' else '출석' end, 'owner@test.kr' from (
       select sc.session_id, sc.class_id, e.student_id, row_number() over (partition by sc.session_id, sc.class_id order by e.student_id) as k
       from class.session_cells sc join class.sessions s on s.id = sc.session_id join class.enrollments e on e.class_id = sc.class_id and e.status = 'active'
-      where s.on_date <= current_date) x on conflict (session_id, class_id, student_id) do update set att = excluded.att`);
+      where s.on_date <= current_date and sc.staff_id = (select id from org.staff where name = '가상수학' and workspace_id = '${ws}')) x on conflict (session_id, class_id, student_id) do update set att = excluded.att`);
   /** 새 창(계정마다 따로)에서 로그인 → 홈 카드 수 → 카드 누름 → 경보 화면 수 */
   const run = async (who: { key: string; email: string; name: string }, view: string) => {
     const ctx = await browser.newContext();
@@ -385,15 +385,68 @@ test("10. 홈 '처리할 과목 경보' 카드: 강사 연결 없는 관리자·
       await expect(page.locator('.ht-g[data-key="weekly_alerts"] a.ht-more'), "할 일 '모두 보기'도 같은 곳").toHaveAttribute("href", c.href);
       await page.locator(".home a.kpi", { has: page.locator(".k", { hasText: /^처리할 과목 경보$/ }) }).click();
       expect(await alertsShown(page), `${who.key} → ${view}`).toEqual({ tile: c.n, rows: c.n });
-      expect(page.url()).toMatch(new RegExp(`/alerts/${view}$`));
+      expect(page.url()).toMatch(new RegExp(`/alerts/${view}(\\?|$)`));
     } finally { await ctx.close(); }
   };
   await run(ADMIN, "all");
   await run(OWNER, "all");
+  await run(ROLES[2], "all"); // 강사 연결 없는 열람 계정도 전체 현황(총괄 결정 — 읽기만, 조치 단추 없음)
   // 관리자를 강사 '가상수학'과 연결 → 카드·화면 모두 그 교사 것만
   sql(`update org.staff set email = '${ADMIN.email}' where name = '가상수학' and workspace_id = '${ws}'`);
   try { await run(ADMIN, "teacher"); }
   finally { sql(`update org.staff set email = null where name = '가상수학' and workspace_id = '${ws}'`); }
+});
+
+test("10-2. 홈에서 연 길은 그 창의 기억(다른 교사·상태 거름·리포트 교사·모든 칸)보다 앞선다 — 다른 것을 고른 뒤 홈 카드를 눌러도 카드 수 = 열린 화면 수", async ({ browser }) => {
+  test.setTimeout(240_000);
+  const ws = S.wss[0], EDITOR = ROLES[1];
+  sql(`update org.staff set email = '${EDITOR.email}' where name = '가상수학' and workspace_id = '${ws}'`);
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  try {
+    await prepare(page);
+    await page.goto("/");
+    await loginAs(page, EDITOR.email, EDITOR.name);
+    const tab = (name: RegExp) => page.locator("main").getByRole("tab", { name });
+    // ① 과목 경보: 홈 → 교사별(가상수학). 그 뒤 전체 현황에서 '가상과학' 줄을 눌러 교사를 바꾸고 상태 [전체]로 → 다시 홈 카드
+    const a = await homeCard(page, ws, "처리할 과목 경보");
+    expect(a.n).toBeGreaterThan(0);
+    await page.goto(`/${a.href}`);
+    expect(await alertsShown(page), "처음").toEqual({ tile: a.n, rows: a.n });
+    await tab(/^전체 현황$/).click();
+    await page.locator("main tr.click", { hasText: "가상과학" }).click();
+    await expect(page).toHaveURL(/\/alerts\/teacher$/);
+    await tab(/^전체 \d/).click();
+    expect((await alertsShown(page)).tile, "가상과학을 고름(경보 0)").toBe(0);
+    const a2 = await homeCard(page, ws, "처리할 과목 경보");
+    await page.locator(".home a.kpi", { has: page.locator(".k", { hasText: /^처리할 과목 경보$/ }) }).click();
+    expect(await alertsShown(page), "다른 교사·[전체]를 고른 뒤 홈 카드").toEqual({ tile: a2.n, rows: a2.n });
+    await expect(tab(/^처리할 경보/), "상태 = 처리할 경보").toHaveAttribute("aria-selected", "true");
+    // ② 집중관리: 홈 → 교사별(가상수학). '가상과학' 줄을 고른 뒤 다시 홈 카드
+    await homeCard(page, ws, "집중관리 학생");
+    await page.locator(".home a.kpi", { has: page.locator(".k", { hasText: /^집중관리 학생$/ }) }).click();
+    await expect(page.locator("main h3", { hasText: "가상수학 선생님 대상 학생" })).toBeVisible({ timeout: 20_000 });
+    await page.locator("main tr.click", { hasText: "가상과학" }).click();
+    await expect(page.locator("main h3", { hasText: "가상과학 선생님 대상 학생" })).toBeVisible();
+    const f2 = await homeCard(page, ws, "집중관리 학생");
+    await page.locator(".home a.kpi", { has: page.locator(".k", { hasText: /^집중관리 학생$/ }) }).click();
+    await expect(page.locator("main h3", { hasText: "가상수학 선생님 대상 학생" }), "다른 교사를 고른 뒤 홈 카드 → 다시 내 교사").toBeVisible({ timeout: 20_000 });
+    expect(await page.locator("main table.fu > tbody > tr").count()).toBe(f2.n);
+    // ③ 입력 현황: 홈 → 내 칸만. [모든 칸]으로 바꾼 뒤 다시 홈 카드
+    const m = await homeCard(page, ws, "실전특강 성적 미입력");
+    await page.locator(".home a.kpi", { has: page.locator(".k", { hasText: /^실전특강 성적 미입력$/ }) }).click();
+    const mineBtn = page.locator("main").getByRole("button", { name: "내 칸만" });
+    await expect(mineBtn).toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
+    await page.locator("main").getByRole("button", { name: "모든 칸" }).click();
+    await expect(mineBtn).toHaveAttribute("aria-pressed", "false");
+    await homeCard(page, ws, "실전특강 성적 미입력");
+    await page.locator(".home a.kpi", { has: page.locator(".k", { hasText: /^실전특강 성적 미입력$/ }) }).click();
+    await expect(mineBtn, "[모든 칸]을 고른 뒤 홈 카드 → 다시 내 칸만").toHaveAttribute("aria-pressed", "true", { timeout: 20_000 });
+    await expect(page.locator("main .chip.bad", { hasText: /^미입력 / })).toHaveText(`미입력 ${m.n}`);
+  } finally {
+    await ctx.close();
+    sql(`update org.staff set email = null where name = '가상수학' and workspace_id = '${ws}'`);
+  }
 });
 
 test("같은 꼴 2. 홈 '집중관리 학생' 카드: 강사로 연결된 담당 강사(편집)는 교사별(내 과목 하위 3명), 그 밖은 반별 — 카드 수 = 열린 화면의 대상 줄 수", async ({ browser }) => {
@@ -411,7 +464,7 @@ test("같은 꼴 2. 홈 '집중관리 학생' 카드: 강사로 연결된 담당
       await page.locator(".home a.kpi", { has: page.locator(".k", { hasText: /^집중관리 학생$/ }) }).click();
       await expect(page.locator("main table.fu").first()).toBeVisible({ timeout: 20_000 });
       expect.soft(await page.locator("main table.fu > tbody > tr").count(), `${who.key} → ${view}: 대상 줄 수`).toBe(c.n);
-      expect.soft(page.url(), `${who.key} 주소`).toMatch(new RegExp(`/focus/${view}$`));
+      expect.soft(page.url(), `${who.key} 주소`).toMatch(new RegExp(`/focus/${view}(\\?|$)`));
       // 가상 자료는 반마다 3명이라 반별(반마다 하위 5명 → 3명씩)과 교사별(맡은 과목마다 하위 3명) 줄 수가 우연히 같다 → 어느 보기인지 제목으로도 본다
       if (view === "teacher") await expect.soft(page.locator("main h3", { hasText: "가상수학 선생님 대상 학생" }), `${who.key} 교사별(내 과목)`).toBeVisible();
     } finally { await ctx.close(); }

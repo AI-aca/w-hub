@@ -230,6 +230,7 @@ Deno.test({ name: "숫자마다 그 화면 조회가 주는 값과 같음(실전
     eq(s.mine, u === "tw", `${u} 내 담당 여부`);
     eq(card(h, "weekly_alerts").go.params.view, s.badge ? "teacher" : "all", `${u} 과목 경보 카드가 여는 보기(누름 점검 #10)`);
     eq(card(h, "weekly_focus").go.params.view, s.mine ? "teacher" : "class", `${u} 집중관리 카드가 여는 보기(같은 꼴 2)`);
+    eq([card(h, "weekly_alerts").go.params.f, card(h, "weekly_missing").go.params.only], [s.badge ? "open" : undefined, s.mine ? "1" : "0"], `${u} 홈이 센 범위(처리할 상태·내 칸만)를 주소에 실음`);
   }
   const ow = await screenWeekly("owner"), t = await screenWeekly("tw");
   eq(ow.none, 2, "가상 자료: 최근 회차 W1·W3 두 칸 미입력"); eq(t.none, 1, "담당 강사는 맡은 W1 칸만"); ok(ow.part >= 1);
