@@ -231,10 +231,13 @@ const at: { x: number; y: number } = { x: 640, y: 400 };
 async function point(page: Page, el: Locator): Promise<void> {
   await expect(el, "사용 안내 단계의 화면 요소").toBeVisible({ timeout: 10_000 });
   // 찾은 뒤 화면이 그 단추를 새로 그리면(조건 줄 자리 맞춤 등) 붙잡은 요소가 떨어진다 — 같은 이름으로 다시 찾아 잰다(CI d-view-2)
+  //   재기 직전에 떨어져도(boundingBox 가 null — 로컬 d-view-2) 같은 이름으로 다시 찾아 잰다. 세 번 모두 없으면 실패
+  let b: { x: number; y: number; width: number; height: number } | null = null;
   for (let i = 0; ; i++) {
-    try { await el.scrollIntoViewIfNeeded({ timeout: 5_000 }); break; } catch (e) { if (i >= 2 || !String(e).includes("not attached")) throw e; await expect(el).toBeVisible({ timeout: 10_000 }); }
+    try { await el.scrollIntoViewIfNeeded({ timeout: 5_000 }); b = await el.boundingBox(); if (b) break; } catch (e) { if (!String(e).includes("not attached")) throw e; }
+    if (i >= 2) throw new Error("사용 안내 단계의 화면 요소가 그리는 중에 계속 바뀜(잴 수 없음)");
+    await expect(el).toBeVisible({ timeout: 10_000 });
   }
-  const b = (await el.boundingBox())!;
   const x = b.x + Math.min(b.width / 2, 40), y = b.y + b.height / 2;
   await page.mouse.move(x, y, { steps: pace ? 18 : 1 });
   at.x = x; at.y = y;
