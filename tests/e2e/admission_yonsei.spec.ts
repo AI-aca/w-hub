@@ -473,8 +473,10 @@ test("모의면접 일정(입력): 날짜 추가 → 칸에 학생 고르면 저
   const count = (r: { url(): string; postDataJSON(): unknown }) => { if (r.url() === API && (r.postDataJSON() as J | null)?.action === "admMockSchoolSave") saves++; };
   page.on("request", count);
   await f.click({ position: { x: 14, y: 12 } }); // 연도 칸(ko-KR: 연도. 월. 일.)
-  await page.keyboard.type("20281018", { delay: 60 });
-  await expect(f).toHaveValue("2028-10-18");
+  const yy = (await f.inputValue()).slice(0, 4); // 칸의 해 = 입시 학년도 앞 해(면접 보는 해) — 그대로 두고 월·일만 친다
+  await page.keyboard.press("Tab"); // 연도 → 월
+  await page.keyboard.type("1018", { delay: 60 });
+  await expect(f).toHaveValue(`${yy}-10-18`);
   await page.waitForTimeout(300);
   expect(saves, "치는 동안 저장 없음").toBe(0);
   await f.blur();
@@ -484,7 +486,7 @@ test("모의면접 일정(입력): 날짜 추가 → 칸에 학생 고르면 저
   page.off("request", count);
   // 저장된 '10/18' = 날짜 칸에 그대로, '저장된 글' 줄 없음
   await page.reload();
-  await expect(f).toHaveValue("2028-10-18");
+  await expect(f).toHaveValue(`${yy}-10-18`);
   await expect(box).not.toContainText("저장된 글");
   // 그 달에 없는 날('9/31')은 날짜로 읽지 않고 글자 그대로(#216 검수 1)
   await db`update admission.mock_interview_schools set actual_date = '9/31', ver = ver + 1 where school_name = ${SCH1}`;
@@ -494,7 +496,7 @@ test("모의면접 일정(입력): 날짜 추가 → 칸에 학생 고르면 저
   // 뒤에 글이 붙은 값('10/18 오후 2시')은 날짜 칸 + 저장된 글 그대로 + 새로 저장하면 날짜만 남는다는 말(#216 검수 2)
   await db`update admission.mock_interview_schools set actual_date = '10/18 오후 2시', ver = ver + 1 where school_name = ${SCH1}`;
   await page.reload();
-  await expect(f).toHaveValue("2028-10-18");
+  await expect(f).toHaveValue(`${yy}-10-18`);
   await expect(box).toContainText("저장된 글: 10/18 오후 2시 — 날짜를 새로 저장하면 날짜만 남습니다");
   await shot(page, "16b_실제면접일_붙은글", false);
   // 손대지 않고 칸을 떠나면 저장하지 않음(붙은 글이 남음)

@@ -47,6 +47,7 @@ test("준비: 영역 켜기·계정(관리·열람)·과목·학교·학생·두
   for (const n of ["결과가", "결과나", "결과다", "결과라"]) stu.push((await call(request, S.owner, "studentSave", { name: n, center_id: cid })).id);
   const ex = async (y: number, sem: number, per: string) => (await call(request, S.owner, "naesinExamEnsure", { center_id: cid, school_year: y, semester: sem, period: per, subject: "수학" })).id;
   const e0 = await ex(year - 1, 2, "기말"), e1 = await ex(year, 1, "중간");
+  S.e0 = e0;
   const sid = (n: string) => `(select id from org.schools where name = '${n}')`;
   sql(`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, score, status, teacher_name) values
     (${e0}, '${stu[0]}', ${cid}, ${sid("결과중")}, '중1', 70, '정상', '담당A'),
@@ -113,6 +114,58 @@ test("학생별 추이: 학교를 고르면 학생 표 → 이름을 누르면 �
   expect(Math.abs(y1 - y2)).toBeLessThanOrEqual(2);
   await page.setViewportSize({ width: 1360, height: 860 });
   await shot(page, "78_내신_학생별추이_한학생");
+});
+
+// 원본 B-59·C-08(대조표 53): 한 학생 머리 글은 '학교 · 지금 n학년 · 과목', 지금 1~3학년이 아니면 'n입학'(gradeTxt), [← 학교 표로]는 학교 표로 돌아감
+test("학생별 추이 한 학생: 머리 글(지금 n학년 · 졸업한 학생은 n입학) · [← 학교 표로]로 학교 표에 돌아감", async ({ page, request }) => {
+  // 작년 고3 학생 하나(올해 기준 4학년 → 입학 연도로 보임)를 이 시험에서만 넣고 끝에 지운다(다른 시험의 줄 수를 바꾸지 않게)
+  const old = (await call(request, S.owner, "studentSave", { name: "결과마", center_id: S.cid })).id as string;
+  sql(`insert into assess.attempts (assessment_id, student_id, center_id, school_id, grade_at, score, status, teacher_name) values
+    (${S.e0}, '${old}', ${S.cid}, (select id from org.schools where name = '결과고'), '고3', 88, '정상', '담당B')`);
+  try {
+    await open(page, "nr-vw@test.kr", "student");
+    const main = page.locator(".main");
+    const sel = page.getByLabel("학교", { exact: true });
+    await sel.selectOption((await sel.locator("option", { hasText: "결과고" }).getAttribute("value"))!);
+    await page.getByRole("group", { name: "조건" }).getByRole("group", { name: "학년" }).getByRole("button", { name: "전체", exact: true }).click();
+    const t = main.locator("table").first();
+    await expect(main.locator(".ch h3")).toHaveText("결과고 전체 학생별 점수");
+    await expect(main.locator(".ch .note")).toContainText("이름을 누르면 개인 추이");
+    await t.getByText("결과마", { exact: true }).click();
+    await expect(main.locator(".ch h3")).toHaveText("결과마");
+    await expect(main.locator(".ch .note")).toHaveText(`결과고 · ${year - 4}입학 · 수학`);
+    await main.getByRole("button", { name: "← 학교 표로" }).click();
+    await expect(main.locator(".ch h3")).toHaveText("결과고 전체 학생별 점수");
+    await t.getByText("결과다", { exact: true }).click();
+    await expect(main.locator(".ch h3")).toHaveText("결과다");
+    await expect(main.locator(".ch .note")).toHaveText("결과고 · 지금 1학년 · 수학");
+  } finally {
+    sql(`delete from assess.attempts where student_id = '${old}'`);
+  }
+});
+
+// 원본 B-47(대조표 53): 성적 입력의 [전체 보기] 단추(학교·학년 고름 풀기)는 조건 줄의 '전체 학교'·학년 '전체' 고르기 값으로 바뀜
+test("성적 입력 전체 보기: 학교·학년을 고르면 그 줄만, '전체 학교'·학년 '전체'를 고르면 시험의 모든 줄", async ({ page }) => {
+  await open(page, "nr-adm@test.kr", "input");
+  const cond = page.getByRole("group", { name: "조건" });
+  await expect(cond.getByRole("group", { name: "시험" }).getByRole("button", { name: "1학기 중간" })).toHaveAttribute("aria-pressed", "true");
+  const rows = page.getByRole("table", { name: "내신 성적" }).locator("tbody tr[data-row]");
+  const sel = page.getByLabel("학교", { exact: true }), grade = cond.getByRole("group", { name: "학년" });
+  await sel.selectOption((await sel.locator("option", { hasText: "결과중" }).getAttribute("value"))!);
+  await grade.getByRole("button", { name: "전체", exact: true }).click();
+  await expect(rows).toHaveCount(2); // 결과중 중2 둘
+  await grade.getByRole("button", { name: "1학년" }).click();
+  await expect(rows).toHaveCount(0);
+  await grade.getByRole("button", { name: "전체", exact: true }).click();
+  await expect(rows).toHaveCount(2);
+  await sel.selectOption("0");
+  await expect(rows).toHaveCount(2); // 학교를 고를 때 학교급이 그 학교 것(중)으로 따라가 남음 → 중학교 전체
+  await page.getByLabel("학교급", { exact: true }).selectOption("");
+  await expect(rows).toHaveCount(4); // 결과중 둘 + 결과고 둘(특강신청 포함)
+  await grade.getByRole("button", { name: "1학년" }).click();
+  await expect(rows).toHaveCount(2); // 결과고 고1 둘
+  await grade.getByRole("button", { name: "전체", exact: true }).click();
+  await expect(rows).toHaveCount(4);
 });
 
 test("우수자 명단(열람): 숫자가 맨 앞, 이름은 가림, 특강신청 빠짐, 실제 이름 확인·그림 만들기 없음", async ({ page }) => {
