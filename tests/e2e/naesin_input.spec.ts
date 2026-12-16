@@ -30,10 +30,11 @@ const isAction = (a: string) => (r: { method(): string; postDataJSON(): unknown 
 const rows = async (rq: APIRequestContext) => (await call(rq, S.owner, "naesinExamGet", { id: S.exam })).rows as J[];
 const rowOf = async (rq: APIRequestContext, name: string) => (await rows(rq)).find((r) => r.name === name)!;
 const scoreOf = async (rq: APIRequestContext, name: string) => (await rowOf(rq, name))?.score ?? null;
-async function open(page: Page, email: string, name: string) {
+/** 열람 계정은 메뉴 첫 화면이 성적 통계라(둘러보기 D1) 입력 화면 주소로 연다 */
+async function open(page: Page, email: string, name: string, path = "/#/weiz/naesin") {
   await page.goto("/");
   await loginAs(page, email, name);
-  await page.goto("/#/weiz/naesin");
+  await page.goto(path);
   await expect(page.getByLabel("학년도")).toBeVisible(); // 처음 목록을 받은 뒤(센터가 둘 이상이면 고르기가 생김)
   const c = page.getByLabel("센터");
   if (await c.count()) await c.selectOption({ label: "송도" });
@@ -276,7 +277,7 @@ test("줄 삭제 → 변경 기록에서 되살리기, 명부에 없는 학생�
 
 test("열람 계정: 같은 표를 읽기만(칸 잠김·줄 추가 없음)", async ({ page }) => {
   await prepare(page);
-  await open(page, "ni-vw@test.kr", "열람선생");
+  await open(page, "ni-vw@test.kr", "열람선생", "/#/weiz/naesin/input");
   await expect(page.getByLabel("소라중 중2 입력가 점수")).toBeDisabled();
   await expect(page.getByRole("button", { name: "+ 1줄" })).toHaveCount(0);
   await expect(page.locator(".main")).toContainText("보기 전용");

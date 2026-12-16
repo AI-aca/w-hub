@@ -61,14 +61,14 @@ export function inputMain(app: App): TemplateResult {
   </tr>`)}`;
   const note = ed
     ? "칸을 벗어나면 바로 저장됩니다 · Enter·화살표로 이동 · 엑셀 붙여넣기 지원 · 번호만 있는 빈 줄은 저장되지 않습니다"
-    : "보기 전용 — 입력 권한이 없습니다.";
+    : "";
   const ak = cKey(0, "author"), mk = cKey(0, "memo"), ck = cKey(0, "comment");
   return html`
     ${inputGrid({
       label: "문항 입력 표", cls: "full", style: "min-width:960px",
       cols: colgroup, head, body,
       add: ed ? { on1: () => { addBlankRows(1); app.redraw(); }, on5: () => { addBlankRows(5); app.redraw(); }, disabled: E.busy, unit: "문항" } : null,
-      note,
+      note, viewOnly: ed ? undefined : "문항은",
     })}
     <div class="card" style="margin-top:14px"><div class="cb an-text">
       <label class="fld"><span>총평 작성자</span><input aria-label="총평 작성자" ?disabled=${ro || E.busy} maxlength="40"
