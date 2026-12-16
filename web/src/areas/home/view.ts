@@ -45,12 +45,15 @@ function cardsPart(app: App, cards: Card[]): TemplateResult | typeof nothing {
   })))}</section>`;
 }
 
+/** 할 일 묶음의 세는 말 = 같은 것을 센 위 카드와 같게(승인 대기 계정 n개 · 집중관리·진단 전 학생 n명, 나머지 건) */
+const TODO_UNIT: Record<string, string> = { pending: "개", weekly_focus: "명", admission: "명" };
+
 function todoGroup(app: App, t: Todo): TemplateResult {
-  const rest = t.total - t.items.length;
+  const rest = t.total - t.items.length, unit = TODO_UNIT[t.key] ?? "건";
   return html`<section class="ht-g" data-key=${t.key} aria-label=${t.title}>
-    <div class="ht-h"><h4>${t.title}</h4><span class="chip warn">${t.total.toLocaleString()}건</span></div>
+    <div class="ht-h"><h4>${t.title}</h4><span class="chip warn">${t.total.toLocaleString()}${unit}</span></div>
     <ul class="ht-list">${t.items.map((i) => html`<li><a href=${goHref(app.ws, i.go)}><b>${i.text}</b><span>${dt(i.sub)}</span></a></li>`)}</ul>
-    <a class="ht-more" href=${goHref(app.ws, t.more)}>모두 보기${rest > 0 ? ` (${rest.toLocaleString()}건 더)` : ""} ›</a>
+    <a class="ht-more" href=${goHref(app.ws, t.more)}>모두 보기${rest > 0 ? ` (${rest.toLocaleString()}${unit} 더)` : ""} ›</a>
   </section>`;
 }
 
