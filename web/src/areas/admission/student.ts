@@ -20,6 +20,7 @@ import { failView, loadingView } from "./loading";
 import { jobBusy, openOriginal, showText } from "./recview";
 import { admCrumb } from "./crumb";
 import type { StuPart } from "../../shell/stuslot";
+import { studentEdit } from "../../shell/studentreg";
 
 /** 학생 한 명 화면을 연다 — state.ts 한 곳(자소서·면접 탭도 탭 줄·입시 관리 표시 때문에 같이 씀). 여기서 다시 내보냄 */
 export { openStudent };
@@ -90,8 +91,11 @@ export function recordPart(app: App, id: string): StuPart {
 
 function infoCard(app: App, s: { id: string; name: string; school_name: string; memo: string }): TemplateResult {
   return html`<div class="card" style="margin-bottom:12px" aria-label="학생 정보"><div class="ch"><h3>학생 정보</h3>
-      <span class="note">학생 화면의 정보를 그대로 보여 줍니다. 고치기는 학생 화면에서 합니다.</span><div class="sp"></div>
-      ${can(app, "students", "viewer") ? html`<a class="btn sm" href=${href(app.ws, "students", s.id)}>학생 화면에서 보기·고치기</a>` : nothing}</div>
+      <span class="note">학생 화면의 정보를 그대로 보여 줍니다.</span><div class="sp"></div>
+      ${can(app, "students", "editor") && studentEdit.open
+        // 화면을 옮기지 않고 같은 [학생 정보 고치기] 창(뼈대 9절). 닫히면 이 화면을 새 값으로
+        ? html`<button class="btn sm" @click=${() => studentEdit.open?.(app, s.id, () => void loadStudent(app, s.id))}>정보 고치기</button>`
+        : can(app, "students", "viewer") ? html`<a class="btn sm" href=${href(app.ws, "students", s.id)}>학생 화면에서 보기</a>` : nothing}</div>
     <div class="cb tbox"><table class="t"><tbody>
       <tr><th style="width:120px;text-align:left">학교</th><td>${s.school_name || html`<span class="note">학교 미입력</span>`}</td></tr>
       <tr><th style="text-align:left">메모</th><td style="white-space:pre-wrap">${s.memo || html`<span class="note">없음</span>`}</td></tr>

@@ -58,9 +58,10 @@ test("준비: 입력 계정(학생 입력만)·입시 영역 켜기(시험 DB �
 });
 
 test("여러 명(관리): 3줄 → + 5줄 → 한 번에 등록 · 이름 비어 있음 줄만 남음 · 입시 등록까지 함께", async ({ page, request }) => {
-  await open(page, "owner@test.kr", "/#/weiz/students/new");
-  await expect(page.locator(".head .tabs a")).toHaveText(["한 명", "여러 명"]);
-  await page.locator(".head .tabs a", { hasText: "여러 명" }).click();
+  await open(page, "owner@test.kr", "/#/weiz/students/new"); // 옛 등록 주소 = 목록 위 [학생 등록] 창(항목 117 — 뼈대 9절)
+  const reg = page.getByRole("dialog", { name: "학생 등록" });
+  await expect(reg.getByRole("tab")).toHaveText(["한 명", "여러 명"]);
+  await reg.getByRole("tab", { name: "여러 명" }).click();
   await expect(form(page).getByRole("row")).toHaveCount(3);
   await form(page).getByRole("button", { name: "+ 5줄", exact: true }).click();
   await expect(form(page).getByRole("row")).toHaveCount(8);

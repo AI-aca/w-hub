@@ -13,6 +13,7 @@ import { type SaveSt, saveState } from "../../shared/ui/save_state";
 import type { Col } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
+import { studentEdit } from "../../shell/studentreg";
 import { L, label, loadList, type Row, sch } from "./state";
 import { essayLink, giftedPassed, KIND_KO, kindKeys, kindOf, PASS_KEYS, PASS_KO, SCI_SKIPPED, type SciKind, smsText } from "./sciwords";
 
@@ -149,10 +150,27 @@ export function sciCols(app: App): Col<Row>[] {
   ];
 }
 
+/** 입시 정보 창 머리 글의 [정보 고치기](학생 입력 권한): 이름·학교·센터·연락처는 학생 메뉴로 옮기지 않고 같은 [학생 정보 고치기] 창에서(뼈대 9절).
+ *  입시 정보에 고친 것이 있으면 먼저 묻고(공용 창의 닫기 물음과 같은 글), 그 창을 닫은 뒤 연다(창 위에 창이 아님).
+ *  고치기 창이 닫히면(저장이든 취소든) 목록을 새로 받아 입시 정보 창을 새 값으로 다시 연다(보던 자리로). 권한이 없으면 예전처럼 학생 화면 링크 */
+export function editStudentBtn(app: App, r: Row, dirty: () => boolean, close: () => void, again: (r: Row) => void): TemplateResult {
+  if (!can(app, "students", "editor") || !studentEdit.open) return html`<a href=${href(app.ws, "students", r.student_id)}>학생</a> 화면에서 고칩니다.`;
+  const go = async () => {
+    if (dirty() && !await ask("닫을까요?", "고친 내용이 저장되지 않았습니다. 닫으면 고친 내용이 없어집니다.", "버리고 닫기", "취소")) return;
+    close();
+    studentEdit.open?.(app, r.student_id, () => void (async () => {
+      await loadList(app); // 목록을 비우지 않고 새로 받음(뒤 목록이 '불러오는 중'으로 바뀌지 않게)
+      again(L.data?.rows.find((x) => x.track_id === r.track_id) ?? r);
+    })());
+  };
+  return html`<button class="btn sm" @click=${() => void go()}>정보 고치기</button>로 고칩니다.`;
+}
+
 /** [입시 정보] 창 */
 export function editDialog(app: App, r: Row): void {
   const admin = can(app, "admission", "admin");
   const f = { gifted: r.gifted_school, target: r.target_school, math: r.math_teacher, sci: r.science_teacher, ref: r.is_reference, year: String(r.school_year), busy: false, err: "" };
+  const dirty = () => f.gifted !== r.gifted_school || f.target !== r.target_school || f.math !== r.math_teacher || f.sci !== r.science_teacher || f.ref !== r.is_reference || f.year !== String(r.school_year);
   const schools = [...new Set([...(L.data?.schools ?? []), ...[r.gifted_school, r.target_school].filter(Boolean)])];
   const reload = () => { L.data = null; void loadList(app); };
   const run = async (fn: () => Promise<void>, redraw: () => void) => {
@@ -164,7 +182,7 @@ export function editDialog(app: App, r: Row): void {
     <input aria-label=${lab} maxlength=${o.max ?? 40} list=${o.list ?? ""} .value=${v} @input=${(e: Event) => set((e.target as HTMLInputElement).value)}></label>`;
   openDialog("입시 정보", (close, redraw) => html`<div class="db" style="display:grid;gap:10px;min-width:min(420px,80vw)">
     <div class="note">${label(r)} · ${sch(r.school_name) || "학교 없음"} · ${cn(app, r.center_id) || "센터 없음"} — 이름·학교·센터·연락처는
-      <a href=${href(app.ws, "students", r.student_id)}>학생</a> 화면에서 고칩니다.</div>
+      ${editStudentBtn(app, r, dirty, close, (x) => editDialog(app, x))}</div>
     ${inp("영재학교 지원학교", f.gifted, (x) => { f.gifted = x; }, { max: 60, list: "adm-schools" })}
     ${inp("과학고 지원학교", f.target, (x) => { f.target = x; }, { max: 60, list: "adm-schools" })}
     <div class="note">영재학교와 과학고는 시험 기간이 달라 둘 다 지원할 수 있습니다. 영재학교 최종 합격이면 과학고에는 지원하지 않습니다.</div>

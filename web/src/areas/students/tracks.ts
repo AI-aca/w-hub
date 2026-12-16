@@ -3,7 +3,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
-import { ask, errMsg, nw, personName, toast, ymd } from "../../shared/ui/ui";
+import { ask, errMsg, nw, openDialog, personName, toast, ymd } from "../../shared/ui/ui";
 
 //   영재학교·과학고 입시 등록은 그 등록 줄의 입시 관리 표시(0025 · 항목 116)로 두 구분으로 보인다 — 입시 관리(생기부 + 자소서·면접·합불·링크) · 생기부 분석만.
 //   이름은 입시 화면(admission/work.ts WORK_KO)과 같은 말. 한 학생이 내신·실전특강·생기부 분석만·입시 관리 가운데 어느 조합이든 가질 수 있다(입시 둘은 해마다 하나).
@@ -117,23 +117,44 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
     } catch (e) { g.work_manage = was; toast(errMsg(e), "bad"); }
     o.setBusy(false);
   };
-  const save = async (school_year: number, status: "active" | "done", ver?: number, work?: "manage" | "record") => {
-    if (o.busy) return;
+  /** 저장했으면 true */
+  const save = async (school_year: number, status: "active" | "done", ver?: number, work?: "manage" | "record"): Promise<boolean> => {
+    if (o.busy) return false;
     o.setBusy(true);
+    let ok = false;
     try {
       const r = await api<{ tracks: TrackDetail }>("studentTrackSave", { student_id: o.studentId, school_year, status, ver, ...(work ? { adm_work: work } : {}) });
       toast(work ? `입시 ${school_year}학년도를 '${TRACK_KO[work]}'으로 등록했습니다.`
         : status === "active" ? `입시 ${school_year}학년도 영재학교·과학고 관리 대상으로 두었습니다.` : `입시 ${school_year}학년도 관리를 끝냈습니다.`, "ok");
       o.done(r.tracks);
+      ok = true;
     } catch (e) { toast(errMsg(e), "bad"); }
     o.setBusy(false);
+    return ok;
   };
-  const add = (e: Event) => {
-    e.preventDefault();
-    const f = (e.target as HTMLFormElement).elements;
-    const n = Number((f.namedItem("school_year") as HTMLInputElement).value);
-    if (!Number.isInteger(n) || n < 2000 || n > 2100) { toast("입시 학년도를 확인하세요(예: 2028).", "bad"); return; }
-    void save(n, "active", undefined, (f.namedItem("adm_work") as HTMLSelectElement).value === "record" ? "record" : "manage");
+  // [입시 등록] 작은 창(뼈대 9절 — 본문에 늘 펼쳐 두던 입력을 단추 + 창으로). 칸·안내 글은 전과 같음
+  const addDialog = () => {
+    const f = { year: "", work: o.work === "record" ? "record" : "manage", busy: false };
+    openDialog("입시 등록", (close, redraw, cancel) => {
+      const go = async (e?: Event) => {
+        e?.preventDefault();
+        const n = Number(f.year);
+        if (!Number.isInteger(n) || n < 2000 || n > 2100) { toast("입시 학년도를 확인하세요(예: 2028).", "bad"); return; }
+        f.busy = true; redraw();
+        const ok = await save(n, "active", undefined, f.work === "record" ? "record" : "manage");
+        f.busy = false;
+        if (ok) close(); else redraw();
+      };
+      return html`<form class="db form" style="display:grid;gap:var(--sp-3)" @submit=${go}>
+          <label class="fld"><span>입시 학년도</span><input name="school_year" type="number" min="2000" max="2100" placeholder="예: 2028" aria-label="영재학교·과학고 입시 학년도"
+            .value=${live(f.year)} ?readonly=${f.busy} @input=${(e: Event) => { f.year = (e.target as HTMLInputElement).value; }}></label>
+          <label class="fld"><span>입시 구분</span><select class="sel" name="adm_work" aria-label="입시 구분" ?disabled=${f.busy} @change=${(e: Event) => { f.work = (e.target as HTMLSelectElement).value; }}>
+            <option value="manage" ?selected=${f.work !== "record"}>입시 관리(생기부 + 자소서·면접·합불·링크)</option>
+            <option value="record" ?selected=${f.work === "record"}>생기부 분석만</option></select></label>
+          <p class="note" style="margin:0">여러 명 등록과 같은 구분을 고릅니다(나중에 머리에서 바꿀 수 있습니다). 끝내도 삭제하지 않고 '끝냄'으로 남습니다.</p></form>
+        <div class="df"><button class="btn" ?disabled=${f.busy} @click=${cancel}>취소</button>
+          <button class="btn pri" ?disabled=${f.busy} @click=${() => void go()}>${f.busy ? "등록 중…" : "입시 등록"}</button></div>`;
+    }, { size: "s" });
   };
   const sp = d.special_courses;
   const nsYears = Object.keys(years).filter((k) => years[k].includes("naesin")).map(Number).sort((a, b) => b - a);
@@ -153,13 +174,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
             ${o.admin ? html`<button class="btn sm" ?disabled=${o.busy} @click=${() => save(g.school_year, g.status === "active" ? "done" : "active", g.ver)}>
               ${g.status === "active" ? "끝냄" : "다시 관리"}</button>` : nothing}</div>`)
           : html`<span class="note">영재학교·과학고 입시에 등록되지 않았습니다.</span>`}
-        ${o.admin ? html`<form style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px" @submit=${add}>
-            <input name="school_year" type="number" min="2000" max="2100" placeholder="입시 학년도 예: 2028" aria-label="영재학교·과학고 입시 학년도" style="width:170px">
-            <select class="sel" name="adm_work" aria-label="입시 구분" style="margin:0;width:auto">
-              <option value="manage" ?selected=${o.work !== "record"}>입시 관리(생기부 + 자소서·면접·합불·링크)</option>
-              <option value="record" ?selected=${o.work === "record"}>생기부 분석만</option></select>
-            <button class="btn sm" type="submit" ?disabled=${o.busy}>입시 등록</button>
-            <span class="note">여러 명 등록과 같은 구분을 고릅니다(나중에 머리에서 바꿀 수 있습니다). 끝내도 삭제하지 않고 '끝냄'으로 남습니다.</span></form>` : nothing}
+        ${o.admin ? html`<div style="margin-top:6px"><button class="btn sm" ?disabled=${o.busy} @click=${addDialog}>입시 등록</button></div>` : nothing}
       </td></tr>
       <tr><th class="l">${TRACK_KO.special}</th><td data-wrap>
         ${sp.length ? sp.map((c) => html`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:2px 0">

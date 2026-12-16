@@ -76,8 +76,11 @@ test("연도·구분: 처음에는 올해, 지난 해·연도 없음·전체는 
   const card = page.getByLabel("학생 구분");
   await expect(card).toContainText("반 등록: 2028 영재학교반");
   await expect(card).toContainText("내신 성적 자료가 들어오면 보입니다");
-  await card.getByLabel("영재학교·과학고 입시 학년도").fill(String(Y + 2));
-  await card.getByRole("button", { name: "입시 등록", exact: true }).click();
+  await card.getByRole("button", { name: "입시 등록", exact: true }).click(); // 구분 카드 [입시 등록] → 작은 창(항목 117 뼈대 9절)
+  const tdg = page.getByRole("dialog", { name: "입시 등록" });
+  await tdg.getByLabel("영재학교·과학고 입시 학년도").fill(String(Y + 2));
+  await tdg.getByRole("button", { name: "입시 등록", exact: true }).click();
+  await expect(tdg).toHaveCount(0);
   await expect(card).toContainText("관리 중");
   await expect(card).toContainText(`입시 ${Y + 2}학년도`);
   await expect(card).toContainText(`${Y}년·${Y + 1}년 학생`);
@@ -194,29 +197,30 @@ test("새로 등록한 학생은 바로 보임: 명단이 이번만 '연도 없�
   await loginAs(page, "owner@test.kr");
   await page.goto("/#/weiz/students");
   await pick(page).selectOption("special");
-  await page.getByRole("link", { name: "+ 학생 등록" }).click();
-  await page.locator('input[name="name"]').fill("새로온");
-  await page.locator('select[name="center_id"]').selectOption({ label: "송도" });
-  await page.getByRole("button", { name: "저장" }).click();
-  await expect(page.getByRole("heading", { name: "새로온" })).toBeVisible();
-  await expect(page.locator(".toast").first()).toContainText("'연도 없음'으로 바꿨습니다");
-  // 한 명 화면에는 조건 줄이 없어(미리 훑기 ③) 넘어간 명단은 주소 조건(?y=&k=)과 왼쪽 명단으로 본다
+  // [+ 학생 등록] = 목록 위 창(항목 117 뼈대 9절). 등록 뒤 화면을 옮기지 않고 보던 목록에 새 줄 — 새 학생이 보이게 명단이 이번만 넘어가고 조건 줄에 알림
+  const reg = page.getByRole("dialog", { name: "학생 등록" });
+  await page.locator(".head").getByRole("button", { name: "+ 학생 등록" }).click();
+  await reg.getByLabel("1번째 줄 이름", { exact: true }).fill("새로온");
+  await reg.getByLabel("기본 센터").selectOption({ label: "송도" });
+  await reg.getByRole("button", { name: "등록", exact: true }).click();
+  await expect(reg).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "'연도 없음'에 있어 명단을 바꿨습니다" })).toBeVisible();
   await expect(page).toHaveURL(/[?&]y=none/);
   await expect(page).toHaveURL(/[?&]k=none/);
-  await expect(side(page)).toContainText("새로온");
+  await expect(page.locator(".main table tbody tr", { hasText: "새로온" })).toBeVisible();
   await shot(page, "48_새학생_등록직후_연도없음");
   await page.goto("about:blank"); await page.goto("/#/weiz/students"); // 이번만 넘어간 명단: 메뉴로 새로 열면 기억한 구분·올해로
   await expect(pick(page)).toHaveValue("special", { timeout: 10_000 });
   await expect(yearSel(page)).toHaveValue(String(Y));
   // '전체' 연도를 고른 채 등록하면 연도는 그대로, 구분만 '구분 없음'으로(옛 '수강' 말 없음, 검수 L-3)
   await yearSel(page).selectOption("all");
-  await page.getByRole("link", { name: "+ 학생 등록" }).click();
-  await expect(page.getByRole("heading", { name: "학생 등록" })).toBeVisible(); // 앞 학생 상세의 이름 칸에 쓰지 않게 등록 화면을 기다림
-  await page.locator('input[name="name"]').fill("또새로");
-  await page.locator('select[name="center_id"]').selectOption({ label: "송도" });
-  await page.getByRole("button", { name: "저장" }).click();
-  await expect(page.getByRole("heading", { name: "또새로" })).toBeVisible();
-  await expect(page.locator(".toast").last()).toContainText("구분이 없어 명단을 '구분 없음'으로 바꿨습니다");
+  await page.locator(".head").getByRole("button", { name: "+ 학생 등록" }).click();
+  await reg.getByLabel("1번째 줄 이름", { exact: true }).fill("또새로");
+  await reg.getByLabel("기본 센터").selectOption({ label: "송도" });
+  await reg.getByRole("button", { name: "등록", exact: true }).click();
+  await expect(reg).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "구분이 없어 명단을 '구분 없음'으로 바꿨습니다" })).toBeVisible();
+  await expect(page.locator(".main table tbody tr", { hasText: "또새로" })).toBeVisible();
   await expect(page.locator("#toasts")).not.toContainText("수강");
   await expect(page).toHaveURL(/[?&]y=all/);
   await expect(page).toHaveURL(/[?&]k=none/);
