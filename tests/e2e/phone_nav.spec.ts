@@ -93,6 +93,44 @@ test("390: 메뉴의 첫 화면에서 하는 일(모의고사 성적 입력)은 
   await bodyShown(page, 844);
 });
 
+test("390: 위 띠 메뉴로 펼친 목록은 켜진 줄을 찾지 않아도 닫힘 — 목록 밖 본문 자리를 누르면 닫기만(본문 단추는 안 눌림) · Esc · 목록 안 [화면 목록 접기]", async ({ page }) => {
+  await home(page, 390);
+  const open = async () => {
+    await topMenu(page, "모의고사").click();
+    await expect(nav(page, "모의고사 화면")).toBeVisible(LOAD);
+    await expect(page.locator("aside.side.over")).toHaveCount(1);
+    await expect(page.locator("main.main .head h1")).toHaveText("성적 입력", LOAD);
+  };
+  await open();
+  // 닫는 단추가 펼친 목록 안에 보임
+  const fold = page.locator("aside.side.over").getByRole("button", { name: "화면 목록 접기", exact: true });
+  await expect(fold).toBeVisible();
+  await shot(page, "pn_390_목록펼침_닫기단추");
+  // 목록 밖 본문 자리: 가운데가 목록 밖인 본문 단추(모의고사 첫 화면이면 [+ 새 시험 만들기] — 눌리면 창이 뜸)를 눌러도 닫기만 하고 단추는 눌리지 않음
+  const side = (await page.locator("aside.side.over").boundingBox())!;
+  const target = await page.locator("main.main button:visible").evaluateAll((bs, right) => {
+    for (const b of bs) { const r = b.getBoundingClientRect(); if (r.left + r.width / 2 > right + 4 && r.width > 0 && r.bottom < innerHeight) return { x: r.left + r.width / 2, y: r.top + r.height / 2, name: b.textContent?.trim() ?? "" }; }
+    return null;
+  }, side.x + side.width);
+  expect(target, "목록 밖에 본문 단추가 있음").not.toBeNull();
+  const url = page.url();
+  await page.mouse.click(target!.x, target!.y);
+  await expect(page.locator("aside.side.over")).toHaveCount(0);
+  await bodyShown(page, 844);
+  expect(page.url(), `본문 단추(${target!.name})는 눌리지 않음 — 주소 그대로`).toBe(url);
+  await expect(page.locator("dialog[open]"), `본문 단추(${target!.name})는 눌리지 않음 — 창 안 뜸`).toHaveCount(0);
+  // Esc
+  await open();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("aside.side.over")).toHaveCount(0);
+  await bodyShown(page, 844);
+  // 목록 안 [화면 목록 접기]
+  await open();
+  await fold.click();
+  await expect(page.locator("aside.side.over")).toHaveCount(0);
+  await bodyShown(page, 844);
+});
+
 test("390: 실전특강 → 실전특강 설정 → 평가·경보 기준 3번 · 펼친 왼쪽 위 칸에서 과정을 바꿔도 초점이 고르기 칸에", async ({ page }) => {
   await home(page, 390);
   await tap(topMenu(page, "실전특강"));

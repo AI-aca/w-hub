@@ -103,6 +103,18 @@ export function sideFolded(): boolean {
   return !narrowOpen || narrowOpen !== here();
 }
 // 좁은 화면에서 펼친 왼쪽의 항목(a.item)을 고르면 저절로 닫는다(주소가 안 바뀌는 고르기도 본문을 가리지 않게). 넓은 화면은 그대로.
+/** 펼친 목록 닫기(목록 밖 본문 자리 누름 · Esc). 좁은 화면에서 펼쳐 있을 때만 */
+function closeOver(app: App): void {
+  if (!narrowMq?.matches || !narrowOpen) return;
+  narrowOpen = "";
+  arrive = "";
+  app.redraw();
+}
+// Esc: 창(dialog)이 떠 있으면 창이 먼저 받는다(창만 닫힘)
+if (typeof addEventListener === "function") addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !lastApp || document.querySelector("dialog[open]")) return;
+  closeOver(lastApp);
+});
 function closeOnPick(app: App, ev: Event): void {
   if (!narrowMq?.matches || !narrowOpen) return;
   if (!(ev.target as Element | null)?.closest?.("a.item")) return;
@@ -187,6 +199,7 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
         aria-label=${folded ? "화면 목록 펼치기" : "화면 목록 접기"} aria-expanded=${!folded}>${icon("panel")}</button></div>
       ${view.side}</aside>` : nothing}
     <main class="main">${view.side && narrow && folded ? html`<button class="sidebtn" @click=${() => toggleMini(app)} aria-expanded="false">${icon("panel")}<span>화면 목록</span></button>` : nothing}${view.main}</main>
+    ${view.side && narrow && !folded ? html`<div class="side-scrim" aria-hidden="true" @click=${() => closeOver(app)}></div>` : nothing}
   </div>`;
 }
 
