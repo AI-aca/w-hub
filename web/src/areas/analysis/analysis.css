@@ -70,12 +70,12 @@
 .ana-paper table.rp-q{width:100%;border-collapse:collapse;table-layout:fixed}
 .ana-paper .rp-q th{font-size:8.5px;font-weight:700;color:var(--mute);letter-spacing:0.68px;text-align:left;padding:0 6px 5px;border-bottom:1px solid var(--rule)}
 .ana-paper .rp-q td{padding:3.5px 6px;border-bottom:1px solid var(--hair);vertical-align:top;overflow:hidden;text-align:left}
-.ana-paper .rp-q td.nw{white-space:nowrap}
+.ana-paper .rp-q td.nw{white-space:normal;word-break:keep-all} /* 칸 너비 상한(colW)을 넘는 긴 난이도·형태·유형은 잘리지 않고 줄을 바꾼다(원본은 잘림 — 일부러 다름, 출력물 둘러보기 12-17) */
 .ana-paper .rp-q tr:nth-child(even) td{background:var(--zebra)}
 .ana-paper .rp-q td.no{font-weight:800;color:var(--ink);width:1%;min-width:22px;white-space:nowrap;text-align:center;font-variant-numeric:tabular-nums}
 .ana-paper .rp-q th.no{text-align:center}
 .ana-paper .rp-q td.u{color:var(--ink2);font-size:9.5px;word-break:keep-all}
-.ana-paper .pill{display:inline-block;padding:1px 7px;border-radius:999px;font-size:9px;font-weight:700;white-space:nowrap;line-height:1.5;border:0}
+.ana-paper .pill{display:inline-block;padding:1px 7px;border-radius:999px;font-size:9px;font-weight:700;white-space:normal;line-height:1.5;border:0}
 .ana-paper .pill.f{background:var(--chip);color:var(--ink2)}
 .ana-paper .pill.g{background:transparent;border:1px solid color-mix(in srgb, var(--mute) 50%, transparent);color:var(--ink2);font-weight:600}
 .ana-paper .d0{background:var(--p0b);color:var(--p0f)}.ana-paper .d1{background:var(--p1b);color:var(--p1f)}.ana-paper .d2{background:var(--p2b);color:var(--p2f)}

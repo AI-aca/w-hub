@@ -6,6 +6,7 @@ import { api } from "../../shared/core/api";
 import { href, withQ } from "../../shared/core/route";
 import { krFontCss } from "../../shared/core/font_kr";
 import APP_CSS from "../../shared/styles/app.css?inline";
+import DAILY_CSS from "./daily.css?inline";
 import { downloadUrl, imageName, pngOf } from "../../shared/ui/image_save";
 import { paperSheet } from "../../shared/ui/paper";
 import { openPaperOne } from "../../shared/ui/paper_one";
@@ -54,7 +55,7 @@ export function countCard(o: CountOpt, id = "daily-count"): TemplateResult {
   const bd = o.day ? (r.baselineDays.includes(o.day) ? [o.day] : []) : r.baselineDays;
   const chip = bd.length ? html`<span class="chip info" title="이 날 끝 학생수를 기준값(시작 기준값 또는 학생수 보정)으로 맞췄습니다">${bd.every((x) => x === o.start) ? "시작 기준값" : "보정"}${o.day ? "" : ` ${bd.map((x) => mdw(x)).join(" · ")}`}</span>` : nothing;
   return html`<div class="card" id=${id}><div class="ch"><h3>학생수</h3>${o.range ? html`<span class="chip">${o.range}</span>` : nothing}${chip}
-      <span class="note">넣은 줄대로 바로 바뀝니다 · 진단·가등록은 학생수에 넣지 않습니다</span></div>
+      <span class="note"><span class="noprint">넣은 줄대로 바로 바뀝니다 · </span>진단·가등록은 학생수에 넣지 않습니다</span></div>
     <div class="cb">${countBody(o)}${o.sum ? sumLine(r) : nothing}</div></div>`;
 }
 /** 일별 보고의 학생수 카드 */
@@ -184,16 +185,32 @@ export function helpDialog(): void {
     </ul></div>`);
 }
 
-/** 화면 한 부분을 PNG 로 저장(공용 이미지 저장 부품, 흰 배경). 일별 = 학생수 카드, 주별·월별 = 보고 카드 묶음 */
-export async function saveImage(id: string, base: string): Promise<void> {
+/** 화면 한 부분을 PNG 로 저장(공용 이미지 저장 부품, 흰 배경). 일별 = 학생수 카드, 주별·월별 = 보고 카드 묶음.
+ *  그림만 받아 보는 사람도 무슨 보고인지·언제 것인지 알게 맨 위에 제목 줄(head)을 붙인 사본을 화면 밖에 그려 저장한다.
+ *  모양은 app.css + daily.css(세 표 나란히 — app.css 만 넣으면 표가 세로로 쌓여 그림 아래가 잘렸다) · 화면에서 누르는 안내(.noprint)는 뺀다(출력물 둘러보기 12-17) */
+export async function saveImage(id: string, base: string, headText: string): Promise<void> {
   const el = document.getElementById(id);
   if (!el) return;
+  const box = document.createElement("div");
+  box.className = "daily daily-img";
+  box.style.width = `${el.offsetWidth}px`;
+  const h = document.createElement("div");
+  h.className = "daily-img-h";
+  h.textContent = headText;
+  const c = el.cloneNode(true) as HTMLElement;
+  c.removeAttribute("id");
+  c.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id"));
+  box.append(h, c);
+  const hold = document.createElement("div"); // 화면 밖 자리(그림에는 box 만 들어간다)
+  hold.className = "daily-img-hold";
+  hold.append(box);
+  document.body.append(hold);
   try {
-    const css = APP_CSS + (await krFontCss());
-    downloadUrl(await pngOf(el, css, "light"), imageName(base, "light"));
-  } catch (e) { toast(errMsg(e), "bad"); }
+    const css = APP_CSS + DAILY_CSS + (await krFontCss());
+    downloadUrl(await pngOf(box, css, "light"), imageName(base, "light"));
+  } catch (e) { toast(errMsg(e), "bad"); } finally { hold.remove(); }
 }
-export const saveCountImage = (): Promise<void> => saveImage("daily-count", `일별 보고_${D.day}`);
+export const saveCountImage = (): Promise<void> => saveImage("daily-count", `일별 보고_${D.day}`, `일별 보고 · ${D.day} · 학생수`);
 
 /** 보고 카드를 공용 보기 창(종이 · 인쇄)으로 — 그림 저장(saveImage)은 그대로 두고 나란히(총괄 결정). 종이 안은 화면 카드를 그대로 옮겨 담는다(값·칸이 화면과 같음).
  *  id = 화면 카드(묶음이면 안의 카드 모두, 이어지는 종이 한 장), base = 그림 파일 이름 */
@@ -207,5 +224,5 @@ export function openDailyPaper(app: App, o: { title: string; info: string; id: s
   const fill = (el: Element | undefined) => { if (!el) return; el.replaceChildren(...kids.map((k) => { const c = k.cloneNode(true) as Element; c.removeAttribute("id"); c.querySelectorAll("[id]").forEach((x) => x.removeAttribute("id")); return c; })); };
   // 이어지는 종이 한 장(.paper.flow): 주별·월별은 카드 수·날짜 줄 수가 달라 쪽 높이를 정해 두면 잘린다. 인쇄는 카드 단위로 쪽이 넘어간다(paper.css)
   const pages = () => paperSheet(meta, html`<div class="daily daily-paper" inert ${ref((el) => fill(el))}></div>`, { page: 1, pages: 1, cls: "daily-sheet flow" });
-  openPaperOne({ title: o.title, label: o.info, pages, more: () => html`<button class="btn" @click=${() => void saveImage(o.id, o.base)}>이미지로 저장</button>` });
+  openPaperOne({ title: o.title, label: o.info, pages, more: () => html`<button class="btn" @click=${() => void saveImage(o.id, o.base, `${o.title} · ${o.info}`)}>이미지로 저장</button>` });
 }
