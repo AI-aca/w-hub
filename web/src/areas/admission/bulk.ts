@@ -15,7 +15,7 @@ import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { deniedMain } from "../../shell/denied";
-import { type Job, label, type ListResp, type Row, sch, type Stage, STAGE_KO, TERM_UP } from "./state";
+import { type Job, L, label, type ListResp, type Row, sch, type Stage, STAGE_KO, TERM_UP } from "./state";
 import { STAGE_RANK, STAGES_A } from "./stagepick";
 import { matchFile } from "./bulkmatch";
 import { addLog, elapsed, flow, fmtDur, type LogLine, logBox, notice, pool, retry, sb, stopFlow, type Timed, tEnd, waitJob, wakeStopped } from "./flow";
@@ -206,6 +206,7 @@ async function upStart(app: App, onlyFailed: boolean): Promise<void> {
   const c = (s: UpState) => B.items.filter((i) => i.state === s).length, skN = B.items.filter((i) => i.stopped).length, okN = c("done"), bad = c("fail") + c("mis");
   addLog(B.logs, `전체 종료 — 업로드 완료 ${okN} · 실패 ${c("fail")} · 확인 필요 ${c("mis")}`, bad ? "w" : "o");
   G.loaded = false; // ② 목록 새로 읽기(변환이 끝난 파일이 나타남)
+  L.data = null; // 생기부 목록(받아 둔 것)도 다음에 열 때 새로 읽게 — 올린 생기부가 바로 보이도록(항목 116 묶음 5)
   flow.redraw();
   if (B.stop) await notice("업로드 중지", `업로드를 중지했습니다. 완료 ${okN}건 · ${skN}건 중지됨 · 실패 ${c("fail")}건 · 확인 필요 ${c("mis")}건. 목록은 그대로 남아 있습니다. "실패·중지된 것 다시 업로드"로 이어서 진행할 수 있습니다.`);
   else if (!bad) {
@@ -307,6 +308,7 @@ async function diagStart(): Promise<void> {
   G.phase = "end"; G.stopping = false;
   const c = (s: DgState) => Object.values(G.st).filter((x) => x.state === s).length, skN = c("skip");
   addLog(G.logs, `전체 종료 — 완료 ${c("done")} · 실패 ${c("fail")}`, c("fail") ? "w" : "o");
+  L.data = null; // 생기부 목록(받아 둔 것)을 다음에 열 때 새로 읽게 — 새 점수가 '진단 전'으로 남지 않도록(항목 116 묶음 5)
   flow.redraw();
   if (G.stop) await notice("진단 중지", `진단을 중지했습니다. 완료 ${c("done")}명 · ${skN}명 중지됨 · 실패 ${c("fail")}명. 목록은 그대로 남아 있습니다. 중지된 건은 다시 고르거나 "실패·중지된 것 다시 진단"으로 이어서 진행할 수 있습니다.`);
   else if (!c("fail")) {
