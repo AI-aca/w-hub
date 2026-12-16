@@ -50,9 +50,9 @@ export function focusMain(app: App, mPart?: string): TemplateResult {
   const win = d?.wins.find((w) => w.k === d.k);
   const T = d && F.mode === "teacher" ? teachers(d) : [];
   const cur = d ? curTeacher(d, T) : undefined;
-  const more = d ? { summary: [win ? (win.k ? `${win.k}차 리포트 후` : "지금까지") : "", cur ? staffName(cur.staff_id) : ""].filter(Boolean).join(" · "), body: html`
-    ${cf(html`<div class="seg" role="tablist" aria-label="리포트">${d.wins.map((w) => html`<button role="tab" class=${w.k === d.k ? "on" : ""} aria-selected=${w.k === d.k ? "true" : "false"}
-      @click=${() => { F.k = w.k; keepQ(); app.redraw(); }}>${w.k ? `${w.k}차 리포트 후 · ${mdText(w.label)}` : "지금까지"}</button>`)}</div>`)}
+  const more = d ? { summary: [win ? (win.k ? `리포트 ${win.k}차 후` : "지금까지") : "", cur ? staffName(cur.staff_id) : ""].filter(Boolean).join(" · "), body: html`
+    ${cf(html`<div class="seg" role="tablist" aria-label="리포트 차수">${d.wins.map((w) => html`<button role="tab" class=${w.k === d.k ? "on" : ""} aria-selected=${w.k === d.k ? "true" : "false"}
+      @click=${() => { F.k = w.k; keepQ(); app.redraw(); }}>${w.k ? html`<span class="nw">리포트 ${w.k}차 후</span> · ${dt(mdText(w.label))}` : "지금까지"}</button>`)}</div>`, "리포트 차수")}
     ${T.length > 1 && cur ? cf(html`<select class="sel" style="width:auto" aria-label="교사" @change=${(e: Event) => pickT(app, (e.target as HTMLSelectElement).value)}>
       ${T.map((t) => html`<option value=${t.staff_id} ?selected=${t.staff_id === cur.staff_id}>${staffName(t.staff_id)}</option>`)}</select>`) : nothing}` } : undefined;
   return html`${head({ cond: classCond(app, more), title: "집중관리",
@@ -78,7 +78,7 @@ function rows(app: App, d: Resp, items: Item[], extra: (r: Item) => TemplateResu
 
 function byClass(app: App, d: Resp): TemplateResult {
   const w = d.win;
-  return html`<p class="lead note">${w.k ? `${w.k}차 리포트(${EV} ${3 * w.k}회까지)` : "지금까지의"} 성적 기준 최종 종합점수 하위 5명입니다. 담임 선생님은 반 전체 흐름을 보고, 과목 선생님들의 사후관리 기록을 한곳에서 확인합니다.
+  return html`<p class="lead note">${w.k ? `리포트 ${w.k}차(${EV} ${3 * w.k}회차까지)` : "지금까지의"} 성적 기준 최종 종합점수 하위 5명입니다. 담임 선생님은 반 전체 흐름을 보고, 과목 선생님들의 사후관리 기록을 한곳에서 확인합니다.
     ${w.k ? html`조치 기록은 ${dt(mdText(w.label))} 사이의 기록만 셉니다.` : "조치 기록은 학기 전체 기록을 셉니다."}</p>
   ${d.classes.map((c) => {
     const done = c.focus.filter((r) => d.follows.some((f) => f.student_id === r.student_id)).length;
@@ -120,7 +120,7 @@ function byTeacher(app: App, d: Resp): TemplateResult {
   };
   const cur = curTeacher(d, TS)!;
   const pick = (id: string) => pickT(app, id);
-  return html`<p class="lead note">교사마다 맡은 반·과목에서 그 과목 종합점수 하위 3명이 집중관리 대상입니다. ${w.k ? html`${w.k}차 리포트 뒤 ${dt(mdText(w.label))} 사이에` : "학기 중"} 보충수업·상담 기록이 없으면 미조치로 표시됩니다.</p>
+  return html`<p class="lead note">교사마다 맡은 반·과목에서 그 과목 종합점수 하위 3명이 집중관리 대상입니다. ${w.k ? html`리포트 ${w.k}차 뒤 ${dt(mdText(w.label))} 사이에` : "학기 중"} 보충수업·상담 기록이 없으면 미조치로 표시됩니다.</p>
   <div class="card" style="margin-bottom:12px;overflow:auto"><div class="ch"><b>교사별 사후관리 현황</b><span class="note">줄을 누르면 그 교사의 대상 학생</span></div>
     <div class="tbox"><table class="t"><thead><tr><th>교사</th><th>담당</th><th class="num">대상</th><th class="num">조치 완료</th><th class="num">미조치</th><th class="num">기록 건수</th><th>마지막 기록</th><th>상태</th></tr></thead>
     <tbody>${TS.map((t) => { const s = stat(t); return html`<tr class="click ${t.staff_id === cur.staff_id ? "pick" : ""}" @click=${() => pick(t.staff_id)}>

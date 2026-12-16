@@ -161,3 +161,14 @@ export async function raceCheck(page: Page, o: RaceOps): Promise<RaceOut> {
   //   늦은 응답이 덮은 것이 아니다(항목 117 #6 재현: 끝 화면 = 나중에 누른 화면). 주소 차이는 urlOk 로 남긴다
   return { skip: "", ok: got.sig === want.sig, urlOk: got.hash === want.hash, want, got };
 }
+
+/** 앞서 읽어 둔 링크가 지금 화면에 없을 때 대신 누를 링크: 같은 주소 → 같은 모양(key — 번호만 다름) → 같은 이름(보이는 글)이 하나뿐인 링크.
+ *  실전특강 왼쪽 줄처럼 반 번호가 화면을 한 번 다녀온 뒤에야 주소에 붙는 곳은 마디 수가 달라 모양으로 못 찾는다(누름 점검 A 관리 '닿지 못함' 오탐 3건) */
+export function pickLive(links: { href: string; text: string }[], href: string, text: string | undefined, key: (h: string) => string): string | null {
+  if (links.some((l) => l.href === href)) return href;
+  const byKey = links.find((l) => key(l.href) === key(href));
+  if (byKey) return byKey.href;
+  const t = text?.replace(/\s+/g, " ").trim();
+  const byText = t ? [...new Set(links.filter((l) => l.text === t).map((l) => l.href))] : [];
+  return byText.length === 1 ? byText[0] : null;
+}

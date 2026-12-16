@@ -4,10 +4,11 @@
 //   ③ 찾기 도구 reach(find_audit_lib): 고른 탭을 기억하는 화면의 서랍 상태도 돌아가 읽어, 목표까지 3번 길을 찾는다
 //   ④ 자리 값(tests/local/slot.sh · urls.ts): 값 없이 부르면 멈춤, CI 표시가 있으면 돎
 //   ⑤ 남은 것 끄기(slot.sh slot_left_pids): netstat 견본에서 이 자리 포트를 듣는 것과 이 PC 주소로 화면 포트에 붙은 것만 고름
+//   ⑥ 누를 링크 다시 찾기(audit_lib pickLive): 주소 → 모양(번호만 다름) → 이름이 하나뿐인 링크. 번호 마디가 나중에 붙는 왼쪽 줄도 이름으로 닿음
 // 평소 전체 시험에서는 건너뛴다. 돌리기: AUDIT_SELF=1 WHUB_TEST_SLOT=<자리> npx playwright test -c tests/e2e/playwright.config.ts audit_tool_self.spec.ts
 import { spawnSync } from "node:child_process";
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { markBg, raceCheck, readBg, RECORDER } from "./audit_lib";
+import { markBg, pickLive, raceCheck, readBg, RECORDER } from "./audit_lib";
 import { explore } from "./find_audit_lib";
 
 test.skip(!process.env.AUDIT_SELF, "AUDIT_SELF=1 일 때만(도구 자기 시험)");
@@ -189,4 +190,15 @@ test("남은 것 끄기 — 바깥 주소의 같은 포트 줄은 고르지 않�
   const r = sh("source tests/local/slot.sh && slot_left_pids", bare({ WHUB_TEST_SLOT: "1", WHUB_SLOT_NO_DB: "1" }), sample);
   expect(r.status, r.stderr).toBe(0);
   expect(r.stdout.trim().split(/\s+/)).toEqual(["111", "222", "333", "555"]);
+});
+
+test("누를 링크 다시 찾기 — 같은 주소 · 같은 모양 · 같은 이름(하나뿐일 때만)", () => {
+  const key = (h: string) => h.split("/").map((x) => /^\d+$/.test(x) ? ":n" : x).join("/");
+  const links = [{ href: "#/w/class/7/weekly/3", text: "성적 입력" }, { href: "#/w/class/7/status", text: "입력 현황" }, { href: "#/w/class/7/a", text: "같은 이름" }, { href: "#/w/class/7/b", text: "같은 이름" }];
+  expect(pickLive(links, "#/w/class/7/status", "입력 현황", key)).toBe("#/w/class/7/status");
+  expect(pickLive(links, "#/w/class/5/status", undefined, key)).toBe("#/w/class/7/status"); // 번호만 다름
+  expect(pickLive(links, "#/w/class/5/weekly", "성적 입력", key)).toBe("#/w/class/7/weekly/3"); // 반 번호 마디가 나중에 붙음 — 이름으로
+  expect(pickLive(links, "#/w/class/5/weekly", undefined, key)).toBeNull();
+  expect(pickLive(links, "#/w/class/5/c", "같은 이름", key)).toBeNull(); // 이름이 둘이면 고르지 않음
+  expect(pickLive(links, "#/w/class/5/x", "없는 이름", key)).toBeNull();
 });

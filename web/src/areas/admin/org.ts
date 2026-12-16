@@ -61,7 +61,7 @@ function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff 
   const title = KO[kind] + (cur ? " 편집" : " 추가");
   let err: FormErr | null = null, changed = "", busy = false;
   const bad = (k: string) => ({ inv: err?.field === k ? "true" : "false", st: err?.field === k ? BAD : "" });
-  const inp = (k: string, label: string, type = "text") => html`<label class="fld"><span>${label}</span><input type=${type} data-f=${k}
+  const inp = (k: string, label: string, type = "text", ph = "") => html`<label class="fld"><span>${label}</span><input type=${type} data-f=${k} placeholder=${ph}
     aria-invalid=${bad(k).inv} style=${bad(k).st} .value=${String(f[k] ?? "")}
     @input=${(e: Event) => { f[k] = (e.target as HTMLInputElement).value; }}>${fieldMsg(err, k)}</label>`;
   const save = async (close: () => void, redraw: () => void) => {
@@ -96,7 +96,7 @@ function editOrg(app: App, kind: OrgKind, cur: OrgCenter | OrgSchool | OrgStaff 
           <option value="">(없음)</option>${o.centers.filter((c) => c.kind !== "past" || c.id === f.center_id).map((c) => html`<option value=${String(c.id)} ?selected=${Number(f.center_id) === c.id}>${c.name}</option>`)}</select></label>` : nothing}
       ${kind === "staff" ? html`<label class="fld"><span>소속 센터</span><select aria-label="소속 센터" @change=${(e: Event) => { f.center_id = (e.target as HTMLSelectElement).value || null; }}>
           <option value="">(없음)</option>${o.centers.filter((c) => (c.active && c.kind !== "past") || c.id === f.center_id).map((c) => html`<option value=${String(c.id)} ?selected=${Number(f.center_id) === c.id}>${c.name}</option>`)}</select></label>
-        ${inp("email", "연결할 계정 이메일(선택)")}${inp("phone", "연락처 (30자까지)")}
+        ${inp("email", "연결할 계정 이메일(선택)")}${inp("phone", "연락처 (30자까지)", "tel", "010-0000-0000")}
         <label class="fld"><span>과목(쉼표로 구분, 한 과목 20자·10개까지)</span><input data-f="subjects" aria-invalid=${bad("subjects").inv} style=${bad("subjects").st}
           .value=${Array.isArray(f.subjects) ? f.subjects.join(", ") : String(f.subjects ?? "")} @input=${(e: Event) => { f.subjects = (e.target as HTMLInputElement).value; }}>${fieldMsg(err, "subjects")}</label>
         <label class="fld full"><span>메모 (500자까지)</span><textarea ${grow()} data-f="memo" aria-invalid=${bad("memo").inv} style=${bad("memo").st}

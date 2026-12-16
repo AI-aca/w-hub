@@ -11,7 +11,7 @@ import { paperMark, scoreMark } from "../shared/core/naesin_pick";
 import type { App, View } from "./app";
 import { can } from "./app";
 import { cf, condBar, head, screenNav } from "./layout";
-import { unknownScreen } from "./denied";
+import { orgGo, unknownScreen } from "./denied";
 import { NAESIN_SCREENS, naesinView } from "../areas/scores/naesin/view";
 import { loadMarks as loadNMarks, N, savePick as saveN, schoolsOf as nSchools, subjectsOf as nSubjects } from "../areas/scores/naesin/state";
 import { applyHonorQ, honorQ } from "../areas/scores/naesin/honor";
@@ -102,13 +102,14 @@ function applyQ(url: Record<string, string>, paper: boolean, screen: string): vo
 const pend = { n: true, a: true, ws: "", paper: null as boolean | null };
 export function naesinMenu(app: App): View {
   const scoreOn = areaOn(app, "scores_naesin"), paperOn = areaOn(app, "analysis");
-  const want = app.route.parts[0] ?? "";
+  // 메뉴 첫 화면(주소에 화면이 없을 때): 입력 권한이 없으면 보는 화면 — 성적은 성적 통계, 기출 분석만이면 출제 통계. 입력 권한이면 그대로 입력 화면
+  const want = app.route.parts[0] || (scoreOn ? (can(app, "scores_naesin", "editor") ? "" : "stats") : paperOn && !can(app, "analysis", "editor") ? "qstats" : "");
   const paperKey = PAPER_KEYS[want];
   const paper = paperOn && (!!paperKey || !scoreOn);
   if (!scoreOn && !paperOn) return { main: html`${head({ title: "내신" })}<div class="content"><div class="empty">내신을 볼 권한이 없습니다. 원장님께 요청하세요.</div></div>` };
   // 화면 목록에 없는 세부 주소는 안내(모의고사·실전특강·관리와 같은 판정)
   const missing = unknownScreen("내신", want, [...NAESIN_SCREENS.map((s) => s.key), "log", ...Object.keys(PAPER_KEYS)],
-    { href: href(app.ws, "naesin"), label: scoreOn ? "‘성적 입력’ 화면으로 가기" : "‘문항 입력’ 화면으로 가기" });
+    { href: href(app.ws, "naesin"), label: `‘${scoreOn ? (can(app, "scores_naesin", "editor") ? "성적 입력" : "성적 통계") : can(app, "analysis", "editor") ? "문항 입력" : "출제 통계"}’ 화면으로 가기` });
   if (missing) return { side: nav(app, scoreOn, paperOn, "", app.route.q), main: missing };
   // 주소 조건은 묶음마다 그 묶음이 처음 목록을 받은 뒤 넣는다: 성적 입력(소라)에서 [문항 입력]을 누르면 기출 분석이 아직 목록을 받기 전이라
   // 한 번에 넣으면 기출 분석이 기본 센터(다래)로 열렸다(12-11 사진 점검). 주소가 바뀌었거나 묶음을 옮겼거나 작업공간이 바뀌면 그 묶음에 넣을 일이 생긴다.
@@ -232,7 +233,7 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
     ${subs.length ? cf(segBtns("과목", subs.map((s) => [s.name, s.name]), S.subject, (v) => pick(app, paper, both((s) => { s.subject = v; }))))
       : html`<span class="note">이 센터에 쓰는 과목이 없습니다 — 왼쪽 아래 [내신 설정](관리 권한)에서 넣습니다</span>`}
     ${centerWide ? nothing : html`${noLevel ? nothing : lvlSel}
-    ${allSchools.length ? cf(schoolSel) : html`<span class="note">등록된 학교가 없습니다 — 관리 › [센터·학교·강사]에서 넣습니다</span>`}
+    ${allSchools.length ? cf(schoolSel) : html`<span class="note">등록된 학교가 없습니다 — ${orgGo(app, "넣습니다", "학교 추가를")}</span>`}
     ${cf(segBtns("학년", grades, String(S.grade), (v) => pick(app, paper, both((s) => { s.grade = Number(v); }))))}`}
     ${scopeSel}` });
 }

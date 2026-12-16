@@ -34,6 +34,11 @@ export const DAILY_SCREENS = [
 const AREA = "daily";
 /** 마지막으로 그린 화면 — 화면을 옮겨 들어올 때마다 주·달 보고를 다시 받아 일별에서 고친 것이 바로 보이게 */
 let lastScr = "";
+/** 휴대폰(767px 이하) 일별: 그날 줄·비용 지출을 학생수 표보다 먼저 그린다(총괄 결정 D2, 12-17 — 넣는 칸이 스크롤 한 번 안에).
+ *  CSS order 로 뒤집으면 보이는 차례와 Tab 차례가 어긋나므로 그리는 차례 자체를 바꾼다. 넓은 화면은 그대로(학생수 먼저) */
+const phoneMq = typeof matchMedia === "function" ? matchMedia("(max-width:767px)") : null;
+let phoneApp: App | null = null;
+phoneMq?.addEventListener("change", () => phoneApp?.redraw());
 
 export function dailyView(app: App): View {
   const want = app.route.parts[0] ?? "";
@@ -136,6 +141,12 @@ function dayMain(app: App, c: TemplateResult): TemplateResult {
   const chain = ed ? chainWhy(d.later_closed) : "";
   const held = queueSize();
   const other = [...new Set([...D.rows.filter(waitingE), ...D.exps.filter(waitingX)].map((r) => r.day).filter((x) => x !== D.day))].sort();
+  phoneApp = app;
+  const work = html`<div class="card" data-testid="daily-rows-card"><div class="ch"><h3>그날 줄</h3><span class="chip">${D.rows.filter((r) => r.day === D.day).length}줄</span>
+      <span class="note">구분이 진단이면 유형은 없음 · 금액은 진단비(기본 ${d.settings.diag_fee.toLocaleString()}원) · 가등록은 금액 없음 · 그 밖은 수강료</span></div>
+      <div class="cb flush">${d.settings.type_help ? html`<div class="daily-typehelp" role="note" data-testid="daily-typehelp">${d.settings.type_help}</div>` : nothing}${entryGrid(app, ed)}</div></div>
+    <div class="card"><div class="ch"><h3>비용 지출</h3>${ed ? html`<button class="btn sm" @click=${() => addExpenseRow(app)}>+ 지출 줄</button>` : nothing}</div>
+      <div class="cb flush">${expenseGrid(app, ed)}</div></div>`;
   return html`${hd}<div class="content daily" @paste=${pasteFromGrid}>
     ${why ? html`<div class="daily-lock" role="note" data-testid="daily-lock">${why}</div>` : nothing}
     ${chain ? html`<div class="daily-lock" role="note" data-testid="daily-chain-lock">${chain} 신규·재등록·퇴원·휴원으로 바꾸기·유형·삭제·되살리기는 꺼 두었습니다. 진단·가등록 줄, 비용, 학생·학교·학년·학급·금액·기록 칸은 고칠 수 있습니다.</div>` : nothing}
@@ -144,12 +155,7 @@ function dayMain(app: App, c: TemplateResult): TemplateResult {
     ${held ? html`<div class="daily-lock bad" role="alert">저장하지 못한 줄 ${held}개를 이 화면에 보관하고 있습니다. 연결되면 저절로 다시 보냅니다(머리의 ‘저장 안 됨’을 누르면 바로 보냄).</div>` : nothing}
     ${other.length ? html`<div class="daily-lock bad" role="note" data-testid="daily-wait-other">다른 날에 칸이 비어 아직 저장하지 않은 줄이 있습니다:
       ${other.map((x) => html`<button class="btn sm" @click=${() => void goDay(app, x, "day")}>${mdw(x)}</button> `)}</div>` : nothing}
-    ${dayCountCard(d)}
-    <div class="card"><div class="ch"><h3>그날 줄</h3><span class="chip">${D.rows.filter((r) => r.day === D.day).length}줄</span>
-      <span class="note">구분이 진단이면 유형은 없음 · 금액은 진단비(기본 ${d.settings.diag_fee.toLocaleString()}원) · 가등록은 금액 없음 · 그 밖은 수강료</span></div>
-      <div class="cb flush">${d.settings.type_help ? html`<div class="daily-typehelp" role="note" data-testid="daily-typehelp">${d.settings.type_help}</div>` : nothing}${entryGrid(app, ed)}</div></div>
-    <div class="card"><div class="ch"><h3>비용 지출</h3>${ed ? html`<button class="btn sm" @click=${() => addExpenseRow(app)}>+ 지출 줄</button>` : nothing}</div>
-      <div class="cb flush">${expenseGrid(app, ed)}</div></div>
+    ${phoneMq?.matches ? html`${work}${dayCountCard(d)}` : html`${dayCountCard(d)}${work}`}
     ${pendingCard(app, d, ed)}
     ${deletedCard(app, d, ed)}
   </div>`;

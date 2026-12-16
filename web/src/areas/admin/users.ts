@@ -10,6 +10,7 @@ import { type Col, table, type TableState } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { BAD, changedBox, fieldMsg, type FormErr, formErr, showChanged, showErr, topMsg } from "./form";
+import { narrowOrder } from "./narrow";
 import "./admin.css";
 
 interface Mem { workspace_id: string; area: string; role: Exclude<Role, "owner">; center_ids: number[] | null }
@@ -18,7 +19,8 @@ interface Users { users: User[]; areas: AreaDef[]; workspaces: Workspace[]; cent
 
 const STATUS_KO = { approved: "승인", pending: "승인 대기", blocked: "차단" } as const;
 // loading = 처음 읽는 중(그리기마다 다시 부르지 않게) · err = 처음 읽기 실패(받은 자료가 없을 때만 — 그 자리에 까닭 + [다시 시도], #161)
-const S = { users: null as Users | null, t: { sort: "status", desc: false } as TableState, loading: false, err: "" };
+// open = 권한 칸에서 펼친 '계정|작업공간'(H6)
+const S = { users: null as Users | null, t: { sort: "status", desc: false } as TableState, loading: false, err: "", open: new Set<string>() };
 
 /** 승인 대기 수(왼쪽 화면 목록 배지) */
 export const pendingCount = (): number | "" => S.users?.users.filter((u) => u.status === "pending").length || "";
@@ -42,15 +44,31 @@ export function usersMain(app: App): TemplateResult {
   // 권한 칩·권한 표의 영역 차례 = 위 띠 메뉴 차례(menu.ts 한 곳), 같은 메뉴 안은 DB 차례
   const wsAt = (id: string) => d?.workspaces.findIndex((w) => w.id === id) ?? 0;
   const memOrder = (ms: Mem[]) => [...ms].sort((a, b) => wsAt(a.workspace_id) - wsAt(b.workspace_id) || areaRank(a.area) - areaRank(b.area));
-  const cols: Col<User>[] = [
+  // 권한 칩: 작업공간별로 묶어 줄임(H6 총괄 결정) — 한 단계뿐이면 '모든 영역 관리'(그 작업공간 영역 전부) 또는 '관리 n', 섞였으면 '관리 3 · 입력 2 · 열람 1'.
+  //   누르면 그 작업공간의 칩 전체(전과 같은 칩)를 펼친다. 줄 누르기(계정 편집 창)로 번지지 않게 막는다
+  const permCell = (u: User) => {
+    const byWs = new Map<string, Mem[]>();
+    for (const m of memOrder(u.memberships)) byWs.set(m.workspace_id, [...(byWs.get(m.workspace_id) ?? []), m]);
+    return html`${[...byWs].map(([ws, ms]) => {
+      const k = `${u.email}|${ws}`, open = S.open.has(k);
+      const n = (r: Mem["role"]) => ms.filter((m) => m.role === r).length;
+      const roles = (["admin", "editor", "viewer"] as const).filter((r) => n(r));
+      const all = d?.areas.filter((a) => a.workspace_id === ws).length ?? 0;
+      const sum = roles.length === 1 ? (ms.length === all ? `모든 영역 ${ROLE_KO[roles[0]]}` : `${ROLE_KO[roles[0]]} ${ms.length}`) : roles.map((r) => `${ROLE_KO[r]} ${n(r)}`).join(" · ");
+      return html`<div class="perm-grp"><button type="button" class="chip perm-sum" aria-expanded=${open ? "true" : "false"} title=${open ? "접기" : "영역마다 펼쳐 보기"}
+        @click=${(e: Event) => { e.stopPropagation(); if (open) S.open.delete(k); else S.open.add(k); app.redraw(); }}>${wname(ws)} · ${sum} ${open ? "▴" : "▾"}</button>
+        ${open ? ms.map((m) => html`<span class="chip" style="margin:1px">${wname(ws)} ${aname(m)} ${ROLE_KO[m.role]}</span>`) : nothing}</div>`;
+    })}`;
+  };
+  const cols: Col<User>[] = narrowOrder([
     { key: "status", label: "상태", value: (u) => ({ pending: 0, approved: 1, blocked: 2 })[u.status],
       cell: (u) => html`<span class="chip ${u.status === "pending" ? "warn" : u.status === "blocked" ? "bad" : "ok"}">${STATUS_KO[u.status]}</span>` },
     { key: "name", label: "이름", left: true, value: (u) => u.name, cell: (u) => html`<b>${u.name || "(이름 없음)"}</b>${u.is_owner ? html` <span class="chip info">원장</span>` : nothing}` },
     { key: "email", label: "이메일", left: true, value: (u) => u.email },
     { key: "perm", label: "권한", wrap: true, value: (u) => u.memberships.length,
-      cell: (u) => u.is_owner ? "전체" : u.memberships.length ? html`${memOrder(u.memberships).map((m) => html`<span class="chip" style="margin:1px">${wname(m.workspace_id)} ${aname(m)} ${ROLE_KO[m.role]}</span>`)}` : html`<span class="note">없음</span>` },
+      cell: (u) => u.is_owner ? "전체" : u.memberships.length ? permCell(u) : html`<span class="note">없음</span>` },
     { key: "seen", label: "최근 접속", value: (u) => u.last_seen ?? "", cell: (u) => dtcell(u.last_seen) },
-  ];
+  ], ["name", "perm"], app.redraw); // 좁은 화면: 이름(고정 칸) 다음 권한(H5)
   // 주 단추는 화면에 하나 — 머리의 주 단추 자리(primary, 화면_기준 3-3)
   return html`${head({ title: "계정·권한", primary: html`<button class="btn pri" @click=${() => editUser(app, null)}>+ 계정 추가</button>` })}
     <div class="content">

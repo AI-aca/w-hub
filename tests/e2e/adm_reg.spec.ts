@@ -16,6 +16,8 @@ const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../loca
 type J = Record<string, unknown>;
 const S: Record<string, string> = {};
 const SCH_A = "가상등록과고", GIF_A = "가상등록영재", SCH_B = "가상등록외고";
+/** 입시 학년도(가상): 고르기(올해 학년도 ~ 3년 뒤, 117 2절 표 20)에 늘 있는 값 = 올해 학년도(3월 기준, 한국 시간) + 2 */
+const AY = (() => { const p = new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric" }).formatToParts(new Date()); const y = Number(p.find((x) => x.type === "year")!.value); return String((Number(p.find((x) => x.type === "month")!.value) >= 3 ? y : y - 1) + 2); })();
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
@@ -51,7 +53,7 @@ async function regOpen(page: Page) {
 }
 /** 입시 목록에서 그 학생의 등록 줄(서버 값) */
 async function admRow(rq: APIRequestContext, ws: string, name: string): Promise<J> {
-  const rows = (await call(rq, "admList", { school_year: 2028 }, ws)).rows as J[];
+  const rows = (await call(rq, "admList", { school_year: Number(AY) }, ws)).rows as J[];
   const r = rows.find((x) => String(x.name) === name);
   expect(r, `${name} 이 입시 목록에 있음`).toBeTruthy();
   return r!;
@@ -81,7 +83,7 @@ test("118 작업공간 A: [한 명] 탭에서 입시 등록 + 지원학교·참�
   await open(page, "owner@test.kr", "/#/weiz/essay");
   const reg = await regOpen(page);
   await expect(reg.getByLabel("영재학교·과학고 입시 등록까지 함께")).toBeChecked();
-  await reg.getByLabel("입시 학년도").fill("2028");
+  await reg.getByLabel("입시 학년도").selectOption(AY);
   const box = reg.getByRole("group", { name: "입시 정보" });
   await expect(box).toBeVisible();
   // 꼭 쓸 칸(이름·학교·학년) 아래 입시 정보, 그 아래 연락처(#199 의 칸)
@@ -154,7 +156,7 @@ test("142 작업공간 B: 외고·국제고 입시 등록(구분 고르기 없�
   const reg = await regOpen(page);
   await expect(reg.getByLabel("외고·국제고 입시 등록까지 함께")).toBeChecked();
   await expect(reg.getByRole("combobox", { name: "입시 구분" }), "B 는 입시 관리 하나뿐").toHaveCount(0);
-  await reg.getByLabel("입시 학년도").fill("2028");
+  await reg.getByLabel("입시 학년도").selectOption(AY);
   const box = reg.getByRole("group", { name: "입시 정보" });
   await expect(box.getByLabel("지원학교").locator("option")).toHaveText(["미정(아직 정하지 않음)", SCH_B]);
   await reg.getByLabel("1번째 줄 이름").fill("가상등록을");
@@ -193,7 +195,7 @@ test("142 작업공간 B: 외고·국제고 입시 등록(구분 고르기 없�
 test("검수 1: 고른 값은 입시 등록을 껐다 켜거나 탭을 오가도 화면 = 보내는 값(B 지원학교·학급) → 등록하면 그 값", async ({ page, request }) => {
   await open(page, "owner@test.kr", "/#/yonsei/essay");
   const reg = await regOpen(page);
-  await reg.getByLabel("입시 학년도").fill("2028");
+  await reg.getByLabel("입시 학년도").selectOption(AY);
   await reg.getByLabel("1번째 줄 이름").fill("가상등록병");
   const box = reg.getByRole("group", { name: "입시 정보" });
   await box.getByLabel("지원학교").selectOption(SCH_B);
@@ -251,14 +253,14 @@ test("검수 3·8: 입시 권한이 한 센터뿐이면 그 밖 센터를 고를
 test("검수 6·8: 서버가 줄을 실패시키면(이미 그 학년도에 등록된 학생 + 입시 칸) 사유가 [등록] 가까이와 입시 정보 상자 안에 · 창은 열린 채", async ({ page }) => {
   await open(page, "owner@test.kr", "/#/weiz/essay");
   const reg = await regOpen(page);
-  await reg.getByLabel("입시 학년도").fill("2028");
+  await reg.getByLabel("입시 학년도").selectOption(AY);
   await reg.getByLabel("1번째 줄 이름").fill("가상등록갑");
   await reg.getByLabel("1번째 줄 학교").fill("가상중학교");
   await reg.getByRole("group", { name: "입시 정보" }).getByLabel("과학고 지원학교").fill("가상다른과고");
   await reg.getByRole("button", { name: "등록", exact: true }).click();
   await reg.getByRole("radio", { name: /이미 있는 학생으로/ }).check();
   await reg.getByRole("button", { name: "등록", exact: true }).click();
-  const why = "이미 입시 2028학년도에 등록되어 있어";
+  const why = `이미 입시 ${AY}학년도에 등록되어 있어`;
   await expect(reg.getByRole("group", { name: "입시 정보" }).getByRole("alert")).toContainText(why);
   // [등록] 단추 가까이(창 아래 오류 자리) — 줄 아래 메모 밑에는 따로 두지 않음
   const note = reg.locator("[role=status]").filter({ hasText: why });
@@ -300,7 +302,7 @@ test("검수 5·8: 작업공간 B — 입시 메뉴의 [여러 명] 탭은 입�
   await reg.getByRole("tab", { name: "여러 명" }).click();
   await expect(reg.getByLabel("외고·국제고 입시 등록까지 함께")).toBeChecked();
   await expect(reg.getByRole("group", { name: "입시 정보" })).toHaveCount(0);
-  await reg.getByLabel("입시 학년도").fill("2028");
+  await reg.getByLabel("입시 학년도").selectOption(AY);
   await reg.getByLabel("1번째 줄 이름").fill("가상여럿갑");
   await reg.getByLabel("2번째 줄 이름").fill("가상여럿을");
   await reg.getByRole("button", { name: "등록", exact: true }).click();
