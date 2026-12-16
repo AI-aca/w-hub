@@ -22,7 +22,7 @@ export async function admRows(tx: Tx, ws: string, ids: number[] | null, withDone
                coalesce(p.ver, 0) as ver, coalesce(p.is_reference, false) as is_reference, coalesce(p.math_teacher, '') as math_teacher, coalesce(p.science_teacher, '') as science_teacher,
                coalesce(p.result_1st, '') as result_1st, coalesce(p.result_2nd, '') as result_2nd, coalesce(p.result_final, '') as result_final,
                coalesce(p.class_group, '') as class_group, coalesce(p.teacher_name, '') as teacher_name,
-               coalesce(p.work_manage, true) as work_manage,
+               coalesce(p.work_manage, true) as work_manage, p.diag_hidden_at,
                coalesce(p.gifted_school, '') as gifted_school, coalesce(p.gifted_1st, '') as gifted_1st, coalesce(p.gifted_2nd, '') as gifted_2nd, coalesce(p.gifted_final, '') as gifted_final,
                coalesce((select x.school_name from admission.targets x where x.track_id = t.id order by x.sort, x.id limit 1), '') as target,
                (select count(*)::int from admission.record_files f where f.student_id = s.id and f.status = 'active') as files,
@@ -67,6 +67,8 @@ export default [
             : { work_manage: r.work_manage }),
           track_id: r.track_id, student_id: r.student_id, name: r.name, name_no: r.name_no, center_id: r.center_id, school_name: r.school_name,
           school_year: r.school_year, track_status: r.track_status, student_status: r.student_status, files: r.files, job: r.job ?? null,
+          // 생기부 목록에서만 숨김(0030 · 항목 116 71번 — diaghide.ts): 생기부 목록·일괄 올리기에서만 빠지고 다른 목록은 그대로(화면이 거름)
+          diag_hidden: !!r.diag_hidden_at,
           track_ver: r.track_ver, ver: r.ver, is_reference: r.is_reference, math_teacher: r.math_teacher, science_teacher: r.science_teacher, target_school: r.target,
           result_1st: r.result_1st, result_2nd: r.result_2nd, result_final: r.result_final,
           gifted_school: r.gifted_school, gifted_1st: r.gifted_1st, gifted_2nd: r.gifted_2nd, gifted_final: r.gifted_final,

@@ -110,10 +110,11 @@ let page0 = "";
 const mine: Record<string, { gate: string; stage: string; work: string; school: string }> = {};
 /** 첫 학년도를 정한 작업공간 */
 let yearWs = "";
-/** 이 목록에 나오는 줄인지(작업공간 A 학생 구분, 0025 · 항목 116):
+/** 이 목록에 나오는 줄인지(작업공간 A 학생 구분, 0025 · 항목 116 · 생기부 목록에서 숨긴 줄은 생기부 목록에서만 빠짐 0030):
  *  [자소서]·[면접] 목록과 합격·링크·자소서·면접 표 보기 = 입시 관리 학생만(생기부 분석만 학생은 그 일을 하지 않음).
  *  [생기부] 목록 = 입시 등록 학생 모두(생기부는 모두의 것). 옛 전체 목록 = 모두 + 조건 줄의 구분 거름 */
 const inWork = (r: Row) => (L.view !== "diag" && !isManage(r) ? false
+  : L.view === "diag" && r.diag_hidden ? false // 생기부 목록에서만 숨긴 줄(0030 · 항목 116 71번 — 생기부 설정의 숨긴 학생 표에서 다시 보이기)
   : page0 === "record" && L.work ? (L.work === "manage") === isManage(r) : true);
 const cn = (app: App, id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "—";
 /** 끝나지 않은 작업 표시(재검수 낮음 3): 진단 중 / 진단 대기(창이 닫혀 다음 단계에서 쉬는 중 — 학생 화면을 열면 이어짐) */

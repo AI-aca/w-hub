@@ -159,7 +159,7 @@ const oneEach = (rs: AdmRow[]): AdmRow[] => { const seen = new Set<string>(); re
 async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   const fo = isForeign(ws);
   const all = await admRows(tx, ws, acc.center_ids, false, null);
-  const rows = oneEach(all), work = oneEach(all.filter((r) => r.work_manage !== false));
+  const work = oneEach(all.filter((r) => r.work_manage !== false));
   const item = (r: AdmRow, what: string, go: Go): Item => ({ text: label(r.name, r.name_no), sub: `입시 ${r.school_year}학년도 · ${what}`, go });
   // 처음 5줄 = 목록 화면과 같은 차례(web admission/view.ts: 자소서·면접·지원·합격 목록은 참고용 학생을 맨 뒤로 — 같은 자리는 admRows 차례 그대로, #179 검수 낮음 4)
   const listOrder = (rs: AdmRow[]) => [...rs].sort((a, b) => Number(!!a.is_reference) - Number(!!b.is_reference));
@@ -179,9 +179,11 @@ async function admission(tx: Tx, ws: string, acc: AreaAccess) {
   const tgt = (r: AdmRow) => (r.target === UNASSIGNED ? "" : String(r.target));
   const stu = (page: string) => (r: AdmRow): Go => ({ menu: "admission", screen: "student", params: { student_id: r.student_id, page, track_id: r.track_id } });
   // 진단 전 = 생기부 파일을 올렸는데 진단이 없는 학생(검수 높음 1 — 파일도 없는 학생은 세지 않음). 작업공간 B 는 예전 그대로(진단 없는 학생 모두)
-  const none = rows.filter((r) => !r.diag_id && (fo || r.files > 0));
+  //   생기부 목록에서 숨긴 줄(0030 · 항목 116 71번)은 생기부 목록처럼 빼고 센다(관리 중 N명도 생기부 목록과 같은 수)
+  const diag = oneEach(all.filter((r) => !r.diag_hidden_at));
+  const none = diag.filter((r) => !r.diag_id && (fo || r.files > 0));
   return {
-    n: none.length, all: rows.length, items: none.slice(0, MAX_ITEMS).map((r) => item(r, "진단 전", { menu: "admission", screen: "student", params: { student_id: r.student_id } })),
+    n: none.length, all: diag.length, items: none.slice(0, MAX_ITEMS).map((r) => item(r, "진단 전", { menu: "admission", screen: "student", params: { student_id: r.student_id } })),
     essay: group(work.filter((r) => essay(r) === "최종제출" && rv.has(r.track_id)), "자소서 첨삭 대기", stu("essay")),
     iq: group(work.filter((r) => ans.has(r.track_id)), "면접 답 확인 대기", stu("interview")),
     pass: group(work.filter((r) => passOpen(r, tgt(r), fo)), "최종 합불 미입력", stu("apply")),

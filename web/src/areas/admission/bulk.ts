@@ -48,11 +48,11 @@ function ticker(): void {
   if (loopAlive(tick)) return;
   tick = every(1000, () => { if (B.phase === "run" || G.phase === "run" || G.watching.size) { flow.redraw(); return true; } tick = null; return false; });
 }
-/** 연결할 학생 = 관리 중인 입시 등록 학생(원본 listStudents). 가장 최근 진단의 반영 학기(이미 진단됨 → 건너뜀) */
+/** 연결할 학생 = 관리 중인 입시 등록 학생(원본 listStudents — 생기부 목록에서 숨긴 줄은 빼고, 0030 · 항목 116 71번). 가장 최근 진단의 반영 학기(이미 진단됨 → 건너뜀) */
 async function loadStudents(): Promise<void> {
   const d = await api<ListResp>("admList", { include_done: false });
   const seen = new Set<string>();
-  B.students = d.rows.filter((r: Row) => r.track_status === "active" && !seen.has(r.student_id) && !!seen.add(r.student_id))
+  B.students = d.rows.filter((r: Row) => r.track_status === "active" && !r.diag_hidden && !seen.has(r.student_id) && !!seen.add(r.student_id))
     .map((r) => ({ id: r.student_id, name: r.name, shown: label(r), school: r.school_name, center: centerName(r.center_id), last: r.last?.stage ?? "" }))
     .sort((a, b) => a.shown.localeCompare(b.shown, "ko"));
   B.loaded = true;

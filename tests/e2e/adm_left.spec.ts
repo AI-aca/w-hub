@@ -39,7 +39,7 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가상 학생(보통·참고�
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`);
   S.owner = await token(request, "owner@test.kr", "원장");
   const centers = (await call(request, "me")).centers as { workspace_id: string; name: string; id: number }[];
-  const cid = centers.find((c) => c.workspace_id === "weiz" && c.name === "송도")!.id;
+  const cid = centers.find((c) => c.workspace_id === "weiz")!.id; // 작업공간 A 의 첫 센터(이름은 시험 DB 것)
   for (const [k, n] of [["A", "가상남갑"], ["R", "가상남참고"]]) {
     S[k] = (await call(request, "studentSave", { name: n, center_id: cid, school_name: "가상중학교" })).id as number;
     await call(request, "studentTrackSave", { student_id: S[k], school_year: 2028 });
@@ -64,4 +64,27 @@ test("E8 참고용 학생: 자소서 칸은 '-'(상태·글자수·선생님 수
   await expect(row(page, "가상남참고")).toHaveCount(0);
   await expect(row(page, "가상남갑")).toHaveCount(1);
   await shot(page, "E8_참고용_자소서칸");
+});
+
+test("71·25·92 생기부 목록에서만 숨기기: 숨긴 학생은 생기부 목록에서 빠지고 자소서 목록엔 그대로 · 생기부 설정 '숨긴 학생' 표 [다시 보이기] → 생기부 목록에 돌아옴", async ({ page, request }) => {
+  const rows = (await call(request, "admList")).rows as { track_id: number; ver: number }[];
+  const v = rows.find((r) => r.track_id === S.tA)!.ver;
+  await call(request, "admRecordListHide", { track_id: S.tA, hidden: true, ver: v });
+  await open(page, "owner@test.kr", "/#/weiz/record");
+  await expect(row(page, "가상남참고")).toHaveCount(1);
+  await expect(row(page, "가상남갑"), "생기부 목록에서 빠짐").toHaveCount(0);
+  await page.locator(".top").getByRole("link", { name: "자소서", exact: true }).click();
+  await expect(row(page, "가상남갑"), "자소서 목록엔 그대로").toHaveCount(1);
+  await page.goto("/#/weiz/record/settings");
+  const card = page.getByRole("region", { name: "숨긴 학생" }).or(page.locator('[aria-label="숨긴 학생"]'));
+  const t = card.getByRole("table", { name: "숨긴 학생 목록" });
+  await expect(t.locator("tbody tr")).toHaveCount(1);
+  await expect(t.locator("tbody tr").first()).toContainText("가상남갑");
+  await expect(t.locator("tbody tr").first()).toContainText("2028");
+  await shot(page, "71_숨긴학생_표");
+  await t.getByRole("button", { name: "가상남갑 다시 보이기" }).click();
+  await expect(t.locator("tbody tr")).toHaveText(["숨긴 학생이 없습니다."]);
+  await page.goto("/#/weiz/record");
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+  await expect(row(page, "가상남갑"), "생기부 목록에 돌아옴").toHaveCount(1);
 });

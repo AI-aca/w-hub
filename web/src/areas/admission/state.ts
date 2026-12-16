@@ -29,6 +29,8 @@ export interface Row {
   class_group?: string; teacher_name?: string; tb_string?: string; alert?: boolean;
   /** 작업공간 A만: 입시 관리 표시(0025 · 항목 116). false = 생기부 분석만([자소서]·[면접]·합격·링크에서 빠짐) */
   work_manage?: boolean;
+  /** 생기부 목록에서만 숨김(0030 · 항목 116 71번): 생기부 목록·일괄 올리기에서만 빠짐(자소서·면접·지원·합격 목록과 학생 링크는 그대로) */
+  diag_hidden?: boolean;
 }
 /** 입시 관리 자료 개수(끌 때 확인 글 — 서버 lib/admission_work.ts workCounts) */
 export interface WorkCounts { essays: number; interviews: number; answers: number; targets: number; results: number; link: boolean }

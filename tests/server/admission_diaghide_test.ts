@@ -1,0 +1,150 @@
+// 항목 116 전수 대조 71·25·92 서버 시험: 생기부 목록에서만 숨기기·다시 보이기(0030 admission.profiles.diag_hidden_at · areas/admission/diaghide.ts).
+//   ① 권한: 열람 403 · 맡지 않은 센터 404 · 값 검사 400 · 입시 칸 번호(ver) 충돌 409 · 같은 값이면 바꾸지 않음 · 끝낸 등록은 숨기기 409 · 감사 기록
+//   ② 빠지는 곳: 일괄 진단 대상(admPending) · 홈 '진단 전 입시 학생'(homeData) — 목록(admList)은 줄을 그대로 주고 diag_hidden 표시(화면이 생기부 목록에서만 거름)
+//   ③ 그대로인 곳: 자소서·면접 목록(admEssayList·admIqList) · 학생 링크(stuHome)
+//   ④ 숨긴 학생 표(admDiagHiddenList): 입력 이상 · 센터 범위 · 다시 보이면 표에서 빠지고 ②가 돌아옴
+// 자료는 모두 지어낸 가상 자료. 로컬 Postgres(db_reset 후). AI 는 부르지 않는다.
+import "../local/guard_first.ts"; // 맨 앞: 어느 폴더에서 돌려도 시험 DB 지킴이를 거침(#169 N1)
+import { deepStrictEqual, ok } from "node:assert";
+import postgres from "postgres";
+import { googleToken, serveJwks, TEST_CLIENT_ID, TEST_ISSUER } from "./fake_google.ts";
+import { FAKE_KEY, serveStorage } from "./fake_storage.ts";
+import { testPort } from "../local/ports.mjs";
+import { race, watch } from "./race.ts";
+const eq = (a: unknown, b: unknown, m?: string) => deepStrictEqual(a, b, m);
+
+const JWKS_PORT = testPort("WHUB_TEST_JWKS_PORT", 8096), STORE_PORT = testPort("WHUB_TEST_STORE_PORT", 8097);
+const DB_URL = Deno.env.get("SUPABASE_DB_URL") ?? "postgres://postgres@localhost:5433/postgres";
+Deno.env.set("SUPABASE_DB_URL", DB_URL);
+Deno.env.set("WHUB_GOOGLE_JWKS_URL", `http://localhost:${JWKS_PORT}/certs`);
+Deno.env.set("WHUB_GOOGLE_ISSUER", TEST_ISSUER);
+Deno.env.set("WHUB_GOOGLE_CLIENT_ID", TEST_CLIENT_ID);
+Deno.env.set("WHUB_OWNER_EMAILS", "owner@test.kr");
+Deno.env.set("WHUB_ALLOWED_ORIGINS", "https://ai-aca.github.io");
+const store = serveStorage(STORE_PORT);
+Deno.env.set("SUPABASE_URL", store.url);
+Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", FAKE_KEY);
+serveJwks(JWKS_PORT);
+const handle = watch((await import("../../supabase/functions/api/handler.ts")).handle);
+const sql = postgres(DB_URL, { prepare: false, max: 1, onnotice: () => {} });
+
+type J = Record<string, unknown>;
+type R = { status: number; json: J };
+async function call(body: J): Promise<R> {
+  const res = await handle(new Request("http://x/api", {
+    method: "POST", headers: { origin: "https://ai-aca.github.io", "content-type": "application/json" }, body: JSON.stringify(body),
+  }));
+  return { status: res.status, json: await res.json() as J };
+}
+const login = async (email: string, name = email) => {
+  const r = await call({ action: "login", credential: await googleToken({ email, name }) });
+  eq(r.status, 200, `로그인 ${email}: ${JSON.stringify(r.json)}`);
+  return String(r.json.token);
+};
+const opts = { sanitizeOps: false, sanitizeResources: false };
+const W = (token: string, action: string, b: J = {}, ws = "weiz") => call({ action, token, ws, ...b });
+const ok200 = (r: R) => { eq(r.status, 200, JSON.stringify(r.json)); return r.json; };
+const code = (r: R) => [r.status, r.json.code];
+const T: Record<string, string> = {}, S: Record<string, string> = {}, K: Record<string, number> = {};
+let HOME = 0, OTHER = 0, LINK = "";
+const ver = async (k: string) => Number((await sql`select ver from admission.profiles where track_id = ${K[k]}`)[0]?.ver ?? 0);
+const hide = (tk: string, k: string, hidden: unknown, v: unknown) => W(tk, "admRecordListHide", { track_id: K[k], hidden, ver: v });
+const rowsOf = (j: J) => j.rows as J[];
+const tracks = (rs: J[]) => rs.map((r) => Number(r.track_id));
+/** 일괄 진단 대상(admPending)에 이 학생 생기부가 있는지 */
+const pending = async (k: string) => (ok200(await W(T.ad, "admPending")).items as J[]).some((i) => i.student_id === S[k]);
+/** 홈 '진단 전 입시 학생' 수와 '관리 중' 수 */
+const homeAdm = async () => {
+  const h = ok200(await call({ action: "homeData", token: T.ad, ws: "weiz" }));
+  const todo = (h.todos as J[]).find((x) => x.key === "admission");
+  return { n: Number(todo?.total ?? 0), names: ((todo?.items ?? []) as J[]).map((i) => String(i.text)) };
+};
+
+Deno.test({ name: "준비: 영역 켜기(시험 DB 만)·계정(열람·입력·센터 1만 입력·관리)·가상 학생 셋(생기부 파일만·다른 센터·끝냄)", ...opts, fn: async () => {
+  T.owner = await login("owner@test.kr");
+  const C: Record<string, number> = {};
+  for (const c of ok200(await call({ action: "me", token: T.owner })).centers as J[]) C[`${c.workspace_id}:${c.name}`] = Number(c.id);
+  const weiz = Object.entries(C).filter(([k]) => k.startsWith("weiz:")).map(([, v]) => v);
+  HOME = weiz[0]; OTHER = weiz[1];
+  const m = (role: string, cids: number[] | null = null) => ({ workspace_id: "weiz", area: "admission", role, center_ids: cids });
+  for (const [u, ms] of [["vw", [m("viewer")]], ["ed", [m("editor")]], ["eso", [m("editor", [HOME])]], ["ad", [m("admin")]]] as [string, J[]][]) {
+    await login(`h${u}@test.kr`, `숨김${u}`);
+    ok200(await call({ action: "userSave", token: T.owner, email: `h${u}@test.kr`, status: "approved", memberships: ms }));
+    T[u] = await login(`h${u}@test.kr`, `숨김${u}`);
+  }
+  await sql`update core.workspace_areas set ready = true where area = 'admission'`;
+  for (const [k, c] of [["갑", HOME], ["남", OTHER], ["끝", HOME]] as [string, number][]) {
+    S[k] = String(ok200(await W(T.owner, "studentSave", { name: `가상숨김${k}`, center_id: c, school_name: "가상중학교" })).id);
+    ok200(await W(T.owner, "studentTrackSave", { student_id: S[k], school_year: 2028 }));
+    K[k] = Number((await sql`select id::int as id from people.student_tracks where student_id = ${S[k]} and track = 'sci'`)[0].id);
+    // 생기부를 올렸고(글자로 바꿈) 진단은 없음 → 일괄 진단 대상 · 홈 '진단 전'
+    await sql`insert into admission.record_files (student_id, stage, file_name, parsed_text) values (${S[k]}, 'B', '가상.pdf', '가상 생기부 글')`;
+  }
+  LINK = String(ok200(await W(T.ed, "admLink", { track_id: K["갑"] })).token);
+  ok200(await W(T.ad, "admHide", { track_id: K["끝"], hidden: true, track_ver: Number((await sql`select ver from people.student_tracks where id = ${K["끝"]}`)[0].ver) }));
+  ok(await pending("갑"), "숨기기 전: 일괄 진단 대상");
+  ok((await homeAdm()).names.includes("가상숨김갑"), "숨기기 전: 홈 '진단 전'");
+}});
+
+Deno.test({ name: "① 숨기기 권한·검사: 열람 403 · 맡지 않은 센터 404 · 값 400 · ver 409 · 같은 값 그대로 · 끝낸 등록 409 · 기록", ...opts, fn: async () => {
+  eq((await hide(T.vw, "갑", true, 0)).status, 403, "열람은 못 함");
+  eq(code(await hide(T.eso, "남", true, 0)), [404, "not_found"], "맡지 않은 센터");
+  eq((await hide(T.ed, "갑", "yes", 0)).status, 400, "숨길지 고르지 않음");
+  eq(code(await hide(T.ed, "끝", true, await ver("끝"))), [409, "done"], "끝낸 등록은 숨기지 않음(이미 생기부 목록에 없음)");
+  const v0 = await ver("갑");
+  eq(code(await hide(T.ed, "갑", true, v0 + 5)), [409, "conflict"], "입시 칸 번호가 다르면 덮어쓰지 않음");
+  const r = ok200(await hide(T.eso, "갑", true, v0));
+  eq([r.hidden, r.ver], [true, v0 + 1], "센터 1만 맡은 입력 계정도 자기 센터 학생은 숨김");
+  ok((await sql`select diag_hidden_at from admission.profiles where track_id = ${K["갑"]}`)[0].diag_hidden_at instanceof Date, "숨긴 때가 남음");
+  eq(ok200(await hide(T.ed, "갑", true, v0 + 1)).unchanged, true, "이미 숨김 → 바꾸지 않음");
+  eq(await ver("갑"), v0 + 1, "번호도 그대로");
+  const [lg] = await sql`select email, detail from core.audit_log where action = '생기부 목록에서 숨기기' order by id desc limit 1`;
+  eq([lg.email, lg.detail.track_id], ["heso@test.kr", K["갑"]], "기록: 누가·어느 등록 줄");
+}});
+
+Deno.test({ name: "② 숨긴 줄이 빠지는 곳(일괄 진단 대상·홈 '진단 전') · 목록은 줄을 그대로 주고 표시만 · ③ 자소서·면접 목록과 학생 링크는 그대로", ...opts, fn: async () => {
+  ok(!await pending("갑"), "일괄 진단 대상에서 빠짐");
+  ok(await pending("남"), "다른 학생은 그대로");
+  ok(!(await homeAdm()).names.includes("가상숨김갑"), "홈 '진단 전'에서 빠짐");
+  const row = rowsOf(ok200(await W(T.ed, "admList"))).find((r) => Number(r.track_id) === K["갑"]);
+  eq(row?.diag_hidden, true, "목록 줄은 있고 숨김 표시(생기부 목록에서만 화면이 거름)");
+  eq(rowsOf(ok200(await W(T.ed, "admList"))).find((r) => Number(r.track_id) === K["남"])?.diag_hidden, false);
+  ok(tracks(rowsOf(ok200(await W(T.ed, "admEssayList")))).includes(K["갑"]), "자소서 목록 그대로");
+  ok(tracks(rowsOf(ok200(await W(T.ed, "admIqList")))).includes(K["갑"]), "면접 목록 그대로");
+  eq((await call({ action: "stuHome", link: LINK })).status, 200, "학생 링크 그대로 열림");
+  eq(ok200(await W(T.ed, "admLink", { track_id: K["갑"] })).token, LINK, "링크 복사도 그대로(같은 값)");
+}});
+
+Deno.test({ name: "④ 숨긴 학생 표: 입력 이상 · 센터 범위 · 다시 보이면 표에서 빠지고 일괄 진단·홈이 돌아옴 · 기록", ...opts, fn: async () => {
+  ok200(await hide(T.ad, "남", true, await ver("남")));
+  eq((await W(T.vw, "admRecordListHidden")).status, 403, "열람은 못 봄");
+  const all = rowsOf(ok200(await W(T.ed, "admRecordListHidden")));
+  eq(tracks(all), [K["남"], K["갑"]], "숨긴 때 최근 것부터");
+  eq([all[1].name, all[1].school_year, all[1].track_status], ["가상숨김갑", 2028, "active"], "이름·입시 학년도·등록 상태");
+  ok(typeof all[1].hidden_at === "string" && Number(all[1].ver) > 0, "숨긴 때·입시 칸 번호(다시 보이기에 씀)");
+  eq(tracks(rowsOf(ok200(await W(T.eso, "admRecordListHidden")))), [K["갑"]], "맡은 센터 학생만");
+  const r = ok200(await hide(T.ed, "갑", false, all[1].ver));
+  eq(r.hidden, false, "다시 보이기");
+  eq(tracks(rowsOf(ok200(await W(T.ed, "admRecordListHidden")))), [K["남"]], "표에서 빠짐");
+  ok(await pending("갑"), "일괄 진단 대상으로 돌아옴");
+  ok((await homeAdm()).names.includes("가상숨김갑"), "홈 '진단 전'으로 돌아옴");
+  eq(rowsOf(ok200(await W(T.ed, "admList"))).find((r) => Number(r.track_id) === K["갑"])?.diag_hidden, false);
+  const [lg] = await sql`select email from core.audit_log where action = '생기부 목록에 다시 보이기' order by id desc limit 1`;
+  eq(lg.email, "hed@test.kr", "기록");
+}});
+
+// 같은 입시 칸 번호(ver)로 두 창이 같은 순간 숨기기 → 하나만 바꾸고 다른 하나는 409(500·멈춤 없음). 3회: 다른 저장 동작 시험(admission_sci_test)과 같은 횟수
+Deno.test({ name: "동시 저장(틀): 두 창이 같은 번호로 숨기기 → 하나만 · 다시 보이기 둘 → 하나만", ...opts, fn: async () => {
+  for (const hidden of [true, false]) {
+    await race(["admRecordListHide"], { rounds: 3, statuses: [200, 409],
+      setup: async () => {
+        const v = await ver("갑");
+        if (!!(await sql`select diag_hidden_at from admission.profiles where track_id = ${K["갑"]}`)[0]?.diag_hidden_at === hidden) ok200(await hide(T.ad, "갑", !hidden, v));
+        return await ver("갑");
+      },
+      calls: [T.ed, T.ad].map((tk) => (v: number) => hide(tk, "갑", hidden, v)),
+      check: async () => { eq(!!(await sql`select diag_hidden_at from admission.profiles where track_id = ${K["갑"]}`)[0].diag_hidden_at, hidden); } });
+  }
+}});
+
+Deno.test({ name: "정리", ...opts, fn: async () => { await sql.end(); } });
