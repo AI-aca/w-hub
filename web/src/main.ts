@@ -16,6 +16,7 @@ import { can } from "./shell/app";
 import { stuSlot, visibleStudents } from "./shell/stuslot";
 import { studentSheet } from "./shell/studentreg";
 import { renderGate } from "./shell/gate";
+import { type LoginResp, stopPendingWatch, watchPending } from "./shell/pendwatch";
 import { layout, visibleMenus, watchMore } from "./shell/layout";
 import { MENUS } from "./shared/core/menu";
 import { menuDenied } from "./shell/denied";
@@ -43,19 +44,31 @@ let app: App | null = null;
 /** 로그인 화면은 같은 상태면 한 번만 그린다(5-B 검수 L-1: 만료 알림·로그인 단추가 거듭 생기지 않게) */
 let gateKey = "";
 let lastGate: Parameters<typeof renderGate>[1] | null = null;
+let recheck: (() => void) | null = null;
 function gate(st: Parameters<typeof renderGate>[1]): void {
+  if (st.kind !== "pending") { stopPendingWatch(); recheck = null; } // 대기 화면을 떠나면 다시 확인을 멈춘다(D1)
   app = null;
   lastGate = st;
   const k = JSON.stringify(st);
   if (k === gateKey) return;
   gateKey = k;
-  renderGate(root, st, clientId, onCredential, () => { if (st.kind === "noarea") { void logout(); return; } googleSignOut(); gate({ kind: "login" }); });
+  renderGate(root, st, clientId, onCredential, () => { if (st.kind === "noarea") { void logout(); return; } googleSignOut(); gate({ kind: "login" }); },
+    () => recheck?.());
 }
 
 async function onCredential(credential: string): Promise<void> {
   try {
-    const r = await api<{ ok: boolean; token?: string; state?: "pending" | "blocked"; email?: string }>("login", { credential });
-    if (r.token) { token.set(r.token); await start(); } else gate({ kind: r.state ?? "pending", email: r.email ?? "" });
+    const r = await api<LoginResp>("login", { credential });
+    if (r.token) { token.set(r.token); await start(); return; }
+    const email = r.email ?? "";
+    if (r.state === "blocked") { gate({ kind: "blocked", email }); return; }
+    // 승인 대기: 같은 토큰으로 스스로 다시 확인 — 승인되면 다시 로그인 없이 들어가고, 아직이면 글만 조용히 바꾼다(총괄 결정 D1)
+    recheck = watchPending(credential, (x) => {
+      if (x.token) { stopPendingWatch(); token.set(x.token); start().catch((e: unknown) => gate({ kind: "error", msg: errMsg(e) })); }
+      else if (x.state === "blocked") gate({ kind: "blocked", email });
+      else gate({ kind: "pending", email, checked: new Date().toTimeString().slice(0, 5) });
+    }, () => gate({ kind: "pending", email, expired: true }));
+    gate({ kind: "pending", email });
   } catch (e) {
     if (e instanceof ApiError && e.code === "pending") return;
     toast(errMsg(e), "bad");
