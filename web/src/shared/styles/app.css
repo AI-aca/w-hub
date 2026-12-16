@@ -407,6 +407,8 @@ a{color:inherit}
 .toast-x{flex:none;min-height:44px;min-width:44px;border:1px solid var(--on-brand);background:transparent;color:var(--on-brand);border-radius:var(--r-m);padding:0 var(--sp-2);font:inherit;font-size:var(--fs-s);font-weight:600;cursor:pointer}
 .toast-x::before{content:"닫기"}
 .toast-x:focus-visible{outline:2px solid var(--on-brand);outline-offset:2px}
+.toast-act{flex:none;min-height:44px;border:1px solid var(--on-brand);background:var(--on-brand);color:var(--ink);border-radius:var(--r-m);padding:0 var(--sp-3);font:inherit;font-size:var(--fs-s);font-weight:700;cursor:pointer}
+.toast-act:focus-visible{outline:2px solid var(--on-brand);outline-offset:2px}
 .toast.again{animation:toast-again var(--dur-mid) var(--ease-out)}
 .toast.out{animation:toast-out var(--dur-fast) var(--ease-in) forwards}
 @keyframes toast-in{from{opacity:0;transform:translateY(8px)}}
