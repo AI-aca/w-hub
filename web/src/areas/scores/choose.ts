@@ -10,6 +10,6 @@ export function choose(title: string, msg: string, btns: [string, string, boolea
     const fin = (v: string) => { if (!done) { done = true; ok(v); } };
     const watchClose = (el?: Element) => el?.closest("dialog")?.addEventListener("close", () => fin(""), { once: true });
     openChoice(title, (close) => html`<div class="db" style="white-space:pre-line" ${ref(watchClose)}>${msg}</div>
-      <div class="df">${btns.map(([v, l, pri]) => html`<button class=${pri ? "btn pri" : "btn"} @click=${() => { fin(v); close(); }}>${l}</button>`)}</div>`);
+      <div class="df">${btns.map(([v, l, pri]) => html`<button class=${pri ? "btn pri" : "btn"} @click=${() => { fin(v); close(); }}>${l}</button>`)}</div>`, { leave: null });
   });
 }

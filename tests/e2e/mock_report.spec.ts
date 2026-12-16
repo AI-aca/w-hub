@@ -195,6 +195,25 @@ test("성적표: PDF로 저장(A4 2쪽) · 일괄 PDF ZIP(고른 센터 전원, 
   expect(names.length).toBe(8);
   expect(names.every((n) => n.startsWith("가상 11.07 모의고사 [1차] 결과표 [청라] ") && n.endsWith(".pdf"))).toBeTruthy();
   await expect(page.locator("#toasts")).toContainText("8명 성적표를 내려받았습니다");
+  // 만드는 중에 닫으면 '만들기를 멈출까요?'(항목 117 leave 꼭 받기 — 총괄 결정): [계속 만들기]면 그대로 · [멈추고 닫기]면 멈추고 내려받지 않음
+  await page.getByLabel("센터", { exact: true }).selectOption("");
+  await page.getByRole("button", { name: "일괄 PDF (ZIP)" }).click();
+  let got = 0;
+  page.on("download", () => { got++; });
+  await page.locator("dialog").getByRole("button", { name: "만들기" }).click();
+  const prog = page.getByRole("dialog", { name: "성적표 만드는 중" });
+  await expect(prog).toBeVisible();
+  await page.keyboard.press("Escape");
+  const stopAsk = page.getByRole("dialog", { name: "닫을까요?" });
+  await expect(stopAsk).toContainText("만들기를 멈출까요?");
+  await stopAsk.getByRole("button", { name: "계속 만들기", exact: true }).click();
+  await expect(prog, "[계속 만들기]면 진행 창 그대로").toBeVisible();
+  await page.keyboard.press("Escape");
+  await stopAsk.getByRole("button", { name: "멈추고 닫기", exact: true }).click();
+  await expect(prog).toHaveCount(0);
+  await expect(page.locator("#toasts")).toContainText("성적표 만들기를 멈췄습니다");
+  await page.waitForTimeout(1500);
+  expect(got, "멈추면 내려받지 않음").toBe(0);
   // 과거 자료용 센터 보기를 켜면 보존용 기록도 고를 수 있음
   await page.getByLabel("센터", { exact: true }).selectOption("");
   await page.getByRole("checkbox", { name: "과거 자료 보기" }).click();

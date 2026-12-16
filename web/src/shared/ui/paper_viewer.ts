@@ -132,7 +132,7 @@ export function openViewer(spec: ViewerSpec, key: string): void {
     c.ro?.disconnect();
     const was = cur; cur = null;
     if (was) was.spec.onClose(was.key, !was.byUrl);
-  } });
+  }, leave: null });
   cur = c;
   addEventListener("keydown", onKey);
   void show(c, key);

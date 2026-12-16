@@ -138,9 +138,28 @@ test("진도: 칸 길(field·from) · 충돌 창 그대로 두기 · Enter 로 �
   await expect(drawer.locator("tbody tr").first()).toContainText("B반 진도");
   const row = drawer.locator("tbody tr", { hasText: "다른 분 진도" });
   await expect(row).toContainText("진도 하나 → 다른 분 진도");
-  await row.getByRole("button", { name: "되돌리기" }).click();
-  await page.locator("dialog[open]", { hasText: "이 변경을 되돌릴까요?" }).getByRole("button", { name: "되돌리기" }).click();
+  // 되돌리기 응답을 붙잡은 채 닫기 → '저장하는 중' 물음(창 안 [되돌리기]가 서버에 씀 — 항목 117 독립 검수 1) · 확인 창에 답하기 전에는 묻지 않음
+  let release: () => void = () => {}, held = 0;
+  const gate = new Promise<void>((r) => { release = r; });
+  await page.route(API, async (r) => {
+    let a = "";
+    try { a = (r.request().postDataJSON() as { action?: string } | null)?.action ?? ""; } catch { /* 본문 없음 */ }
+    if (a === "classUndo") { held++; await gate; }
+    await r.continue().catch(() => {});
+  });
+  try {
+    await row.getByRole("button", { name: "되돌리기" }).click();
+    await page.locator("dialog[open]", { hasText: "이 변경을 되돌릴까요?" }).getByRole("button", { name: "되돌리기" }).click();
+    await expect.poll(() => held).toBe(1);
+    await page.keyboard.press("Escape");
+    const ask = page.getByRole("dialog", { name: "닫을까요?" });
+    await expect(ask, "되돌리는 중 닫기 → 묻기").toContainText("저장하는 중입니다. 닫아도 저장은 끝까지 됩니다.");
+    await ask.getByRole("button", { name: "기다리기", exact: true }).click();
+    await expect(ask).toHaveCount(0);
+    await expect(drawer).toBeVisible();
+  } finally { release(); }
   await expect(page.locator(".toast", { hasText: "되돌렸습니다." })).toBeVisible();
+  await page.unroute(API);
   await expect(drawer.locator("tbody tr").first()).toContainText("다른 분 진도 → 진도 하나"); // 되돌린 것도 기록에 남음
   await drawer.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(cell).toHaveValue("진도 하나");
