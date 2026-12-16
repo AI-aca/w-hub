@@ -5,6 +5,7 @@ import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref } from "../../shared/core/sturoute";
 import { api } from "../../shared/core/api";
 import { dt, errMsg } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
@@ -56,7 +57,7 @@ export function focusMain(app: App, mPart?: string): TemplateResult {
       ${T.map((t) => html`<option value=${t.staff_id} ?selected=${t.staff_id === cur.staff_id}>${staffName(t.staff_id)}</option>`)}</select>`) : nothing}` } : undefined;
   return html`${head({ cond: classCond(app, more), title: "집중관리",
     tabs: [{ key: "class", label: "반별 (담임)", href: to("class") }, { key: "teacher", label: "교사별", href: to("teacher") }], tab: F.mode })}
-  <div class="content">${F.err ? html`<div class="card"><div class="empty">${F.err}</div></div>` : !d ? html`<div class="loading">계산 중…</div>` : html`
+  <div class="content">${F.err ? failHere(F.err, () => { F.key = ""; F.err = ""; app.redraw(); }) : !d ? html`<div class="loading">계산 중…</div>` : html`
     ${d.win.k === 0 ? html`<p class="note">${EV} 회차가 3회 이상 정해지면(시간표 › 날짜별 회차의 '${EV} 회차' 표시) 리포트 기간(${EV} 3회마다)으로 나뉩니다. 지금은 학기 전체 성적·전체 기록으로 봅니다.</p>` : nothing}
     ${F.mode === "class" ? byClass(app, d) : byTeacher(app, d)}`}</div>`;
 }
