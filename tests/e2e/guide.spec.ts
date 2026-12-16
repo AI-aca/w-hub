@@ -149,7 +149,7 @@ const MOCK_OLD: [string, string[]][] = [
   ["성적 입력: 학생 넣기·칸 저장·0점과 빈칸", ["[+ 학생 넣기]로 학생 명부의 학생을 응시자로 넣고", "0점은 0, 시험을 안 본 문항은 빈칸"]],
   ["성적 입력: 과목 고르기·여러 분 동시 입력·엑셀 붙여넣기", ["[수학만]·[과학만]·[전체]", "여러 분이 같이 넣어도 서로 지우지 않습니다", "만점을 넘거나 틀린 칸이 하나라도 있으면 아무것도 넣지 않고"]],
   ["종합성적: 석차 전체 기준", ["석차·백분위는 늘 시험 전체(전 센터) 기준"]],
-  ["종합성적: 백분위·엑셀·이름 누르기", ["백분위는 석차 ÷ 응시자 수", "[결과 엑셀 내보내기]", "학생 이름을 누르면 학생 화면으로 갑니다"]],
+  ["종합성적: 백분위·엑셀·이름 누르기", ["백분위는 석차 ÷ 응시자 수", "[결과 엑셀 내보내기]", "학생 이름을 누르면 학생 요약이 옆에 열립니다"]], // 이 한 줄만 바뀐 동작에 맞춤(#204 검수 7 총괄 결정)
   ["성적표", ["기본값 = 자기 학년 평균 + 바로 윗학년 평균", "[일괄 PDF (ZIP)]·[일괄 ZIP 이미지]"]],
   ["성적 추이", ["고른 학년도의 모든 시험을 함께 봅니다", "[다시 불러오기]"]],
   ["시험 목록 열기", ["시험을 열거나"]],
@@ -461,12 +461,13 @@ test("움직임 줄이기: 그림은 저절로 재생하지 않고 첫 장면에
 
 /** 위 띠: 메뉴가 숨은 것(메뉴 칸 밖) · 메뉴 줄을 밀 수 있는지 · 사용 안내 단추 자리(내 계정 단추 바로 앞) */
 const bar = (page: Page) => page.evaluate(() => {
-  const menu = document.querySelector<HTMLElement>(".top .menu")!, m = menu.getBoundingClientRect();
+  const menu = document.querySelector<HTMLElement>(".top .menu")!, list = menu.querySelector<HTMLElement>(".mlist")!, m = menu.getBoundingClientRect();
   const btn = document.querySelector<HTMLElement>(".top .guide-btn")!, me = document.querySelector<HTMLElement>(".top .me")!;
   const b = btn.getBoundingClientRect(), r = me.getBoundingClientRect();
   return {
-    hidden: [...menu.querySelectorAll<HTMLElement>("a")].filter((a) => a.offsetParent !== null).filter((a) => { const x = a.getBoundingClientRect(); return x.right > m.right + 1 || x.left < m.left - 1; }).map((a) => a.textContent),
-    scroll: menu.scrollWidth > menu.clientWidth + 1,
+    // 메뉴 줄의 것은 메뉴 줄 칸, 관리(줄 밖 오른쪽 끝)는 메뉴 칸에 대어 잰다
+    hidden: [...menu.querySelectorAll<HTMLElement>("a")].filter((a) => a.offsetParent !== null).filter((a) => { const m = (a.closest(".mlist") ?? menu).getBoundingClientRect(), x = a.getBoundingClientRect(); return x.right > m.right + 1 || x.left < m.left - 1; }).map((a) => a.textContent),
+    scroll: list.scrollWidth > list.clientWidth + 1,
     btn: [Math.round(b.width), Math.round(b.height)], visible: btn.checkVisibility() && b.right <= innerWidth,
     beforeMe: btn.nextElementSibling === me && b.right <= r.left + 1 && Math.abs(b.top + b.height / 2 - (r.top + r.height / 2)) < 2,
     afterMenu: b.left >= m.right - 1, // 767 아래는 메뉴가 둘째 줄이라 볼 것 없음

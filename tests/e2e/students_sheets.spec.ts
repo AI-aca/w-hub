@@ -1,7 +1,8 @@
 // 학생 요약 옆 창 — 뼈대 9절(표를 보면서 한 학생의 자세한 것을 읽는 일은 옆 창). 항목 117 학생 화면 옆 창 묶음 4·5번.
 //   다른 메뉴 표(실전특강 학생·반편성, 모의고사 성적 입력 등 13곳)의 학생 이름을 보통으로 누르면 화면을 옮기지 않고 옆 창: 이름·학교·학년·센터·구분 칩 ·
 //   일마다 지금 상태 한 줄(학생 화면 탭 아래 한 줄과 같은 말) · 맨 아래 [학생 화면 열기]. 뒤 표는 그대로 보이고, 닫으면 누른 이름으로 커서가 돌아온다.
-//   Ctrl·가운데 누름은 링크 그대로(새 탭). 학생 권한이 없으면 이름이 링크가 아니고, 센터 밖 학생이면 옆 창을 열지 않고 예전처럼 옮긴다.
+//   Ctrl·Shift·가운데 누름은 링크 그대로(새 탭·새 창). 학생 권한이 없으면 이름이 링크가 아니다. 줄에 센터가 있는 표는 센터 밖 학생 이름이 글자만.
+//   못 열면(403 센터 밖 · 404 · 연결 끊김) 화면을 옮기지 않고 알림 한 줄. 받는 중 다른 화면으로 가면 옆 창을 열지 않음. 기다림 표시는 누른 이름의 '여는 중'만(#204 검수 1·2·4·5·12).
 //   1440·390 두 폭. 자료는 모두 가상.
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { execFileSync } from "node:child_process";
@@ -129,7 +130,7 @@ test("모의고사 성적 입력 표의 이름도 같은 옆 창", async ({ page
   await expect(page).toHaveURL(new RegExp(`/mock/${I.mock}/input`));
 });
 
-test("학생 권한이 없는 계정: 이름이 링크가 아님(옆 창 없음) · 센터 밖 학생: 옆 창 없이 예전처럼 학생 주소로", async ({ page, browser }) => {
+test("학생 권한이 없는 계정: 이름이 링크가 아님 · 학생 권한이 첫 센터만: 둘째 센터 학생(옆다)은 줄에 센터가 있는 표(학생·반편성·모의 성적 입력)에서 이름 글자만", async ({ page, browser }) => {
   await open(page, roster(), "sh-cls@test.kr");
   await expect(page.locator(".main table")).toContainText("옆가");
   await expect(page.locator(".main a[data-sheet]")).toHaveCount(0);
@@ -138,10 +139,86 @@ test("학생 권한이 없는 계정: 이름이 링크가 아님(옆 창 없음)
   await nameLink(page, "옆가").click();
   await expect(sheet(page, "옆가")).toBeVisible();
   await page.keyboard.press("Escape");
-  await nameLink(page, "옆다").click();
-  await expect(page).toHaveURL(new RegExp(`#/${WS}/class/${I.옆다}`));
-  await expect(sheet(page, "옆다")).toHaveCount(0);
+  await expect(page.locator(".main table tbody tr", { hasText: "옆다" })).toBeVisible();
+  await expect(nameLink(page, "옆다"), "센터 밖 학생은 링크 없이 글자만").toHaveCount(0);
   await page.close();
+});
+
+test("못 열 때(403 · 404 · 연결 끊김): 화면을 옮기지 않고 알림 한 줄 · 서버 실패 띠 없음", async ({ page }) => {
+  await open(page, roster());
+  const url = page.url();
+  for (const [how, msg] of [[403, "볼 수 있는 센터 밖의 학생입니다."], [404, "학생을 찾을 수 없습니다."], ["abort", "학생 요약을 불러오지 못했습니다. 이름을 다시 눌러 주십시오."]] as const) {
+    await page.route(API, async (rt) => {
+      if (rt.request().postDataJSON()?.action !== "studentGet") return rt.continue();
+      if (how === "abort") return rt.abort("internetdisconnected");
+      return rt.fulfill({ status: how, contentType: "application/json", body: JSON.stringify({ ok: false, error: "가상 거절", code: how === 403 ? "forbidden" : "not_found" }) });
+    });
+    await nameLink(page, "옆가").click();
+    await expect(page.locator(".toast", { hasText: msg })).toBeVisible();
+    await expect(sheet(page, "옆가")).toHaveCount(0);
+    expect(page.url(), `${how}: 화면 그대로`).toBe(url);
+    await expect(page.locator(".net-band"), `${how}: 실패 띠 없음(알림 한 줄로 알림)`).toHaveCount(0);
+    await page.unroute(API);
+    await page.locator(".toast", { hasText: msg }).getByRole("button", { name: "알림 닫기" }).click(); // 실패 알림은 저절로 사라지지 않음(닫기 단추)
+    await expect(page.locator(".toast", { hasText: msg })).toHaveCount(0);
+  }
+});
+
+test("받는 중: 누른 이름만 '여는 중'(본문 옅게·띠·8초 안내 없음) · 그사이 다른 화면으로 가면 옆 창을 열지 않음 · 빠르게 두 이름 = 나중 이름만", async ({ page }) => {
+  test.setTimeout(60_000);
+  await open(page, roster());
+  let wait = 9_000;
+  await page.route(API, async (rt) => {
+    const b = rt.request().postDataJSON();
+    if (b?.action === "studentGet" && b.id === I.옆가) await new Promise((ok) => setTimeout(ok, wait));
+    await rt.continue().catch(() => undefined);
+  });
+  const link = nameLink(page, "옆가");
+  await link.click();
+  await expect(link).toHaveAttribute("aria-busy", "true");
+  await page.waitForTimeout(8_500); // 8초 안내가 뜰 때를 넘김
+  await expect(page.locator(".net-bar")).toHaveCount(0);
+  await expect(page.locator("main.main[data-net]")).toHaveCount(0);
+  await expect(page.getByText("오래 걸리고 있습니다")).toHaveCount(0);
+  await expect(sheet(page, "옆가")).toBeVisible();
+  await expect(link).not.toHaveAttribute("aria-busy", "true");
+  await page.keyboard.press("Escape");
+  // 받는 중 다른 화면으로: 응답이 와도 옆 창 없음
+  wait = 1_500;
+  await link.click();
+  await page.evaluate((h) => { location.hash = h; }, `#/${WS}/mock/${I.mock}/input`);
+  await expect(page).toHaveURL(new RegExp(`/mock/${I.mock}/input`));
+  await page.waitForTimeout(2_500);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // 빠르게 두 이름: 앞(옆가, 늦음)은 버리고 나중(옆나)만
+  await page.goto(roster());
+  await link.click();
+  await nameLink(page, "옆나").click();
+  await expect(sheet(page, "옆나")).toBeVisible();
+  await page.waitForTimeout(2_000);
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await expect(sheet(page, "옆가")).toHaveCount(0);
+  await page.unroute(API);
+});
+
+test("Enter = 옆 창 · Shift 누름 = 링크 그대로(옆 창 없음) · 보관된 학생도 옆 창(보관됨 칩)", async ({ page, context, request }) => {
+  await open(page, roster());
+  await nameLink(page, "옆가").focus();
+  await page.keyboard.press("Enter");
+  await expect(sheet(page, "옆가")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(nameLink(page, "옆가")).toBeFocused();
+  const next = context.waitForEvent("page");
+  await nameLink(page, "옆가").click({ modifiers: ["Shift"] });
+  await (await next).close();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await call(request, "studentArchive", { id: I.옆나, archived: true, leave_classes: false });
+  await page.goto(`/#/${WS}/mock/${I.mock}/input`);
+  await page.goto(roster());
+  await nameLink(page, "옆나").click();
+  await expect(sheet(page, "옆나").locator(".chip", { hasText: "보관됨" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await call(request, "studentArchive", { id: I.옆나, archived: false });
 });
 
 test("끝: 시험 DB 영역 다시 끄기", () => {

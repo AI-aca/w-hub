@@ -348,6 +348,9 @@ test("점수 근거 탭: 관리 = 점수/배점·설명 · 열람 = 근거 문�
   await expect(page).toHaveURL(new RegExp(`/record/${S.A}\\?(.*&)?v=b\\.${S.A}\\.\\d+(&|$)`));
   await expect(page.getByRole("dialog", { name: "점수 근거" })).toBeVisible();
   await expect(page.getByLabel("채점 요약")).toContainText("301점 🚨");
+  // 옛 과학고 채점 결과: 서버가 진단 결과표를 주지 않으므로(admReport 409) 겹침에 결과표 탭을 두지 않음(#204 검수 A)
+  await expect(page.getByRole("dialog", { name: "점수 근거" }).getByRole("tab", { name: "학부모용" })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "점수 근거" }).getByRole("tab", { name: "점수 근거" })).toBeVisible();
   await expect(page.getByLabel("채점 요약")).toContainText(`지원: ${SCH}`);
   const rep = page.getByLabel("AI 종합 평가 리포트");
   await expect(rep).toContainText("가상 종합 평가");

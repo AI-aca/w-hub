@@ -3,6 +3,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
+import { menuRank } from "../../shared/core/menu";
 import { ask, errMsg, nw, openDialog, personName, toast, ymd } from "../../shared/ui/ui";
 
 //   영재학교·과학고 입시 등록은 그 등록 줄의 입시 관리 표시(0025 · 항목 116)로 두 구분으로 보인다 — 입시 관리(생기부 + 자소서·면접·합불·링크) · 생기부 분석만.
@@ -12,6 +13,11 @@ export type Track = "manage" | "record" | "special" | "naesin";
 export type Pick = Track | "none" | "all";
 export const TRACKS: Track[] = ["manage", "record", "special", "naesin"];
 export const TRACK_KO: Record<Track, string> = { manage: "입시 관리", record: "생기부 분석만", special: "실전특강", naesin: "내신" };
+/** 보이는 차례(고르기 칸·칩·머리 표) = 그 구분이 속한 메뉴의 위 띠 차례(menu.ts MENUS 한 곳): 내신 · 입시 관리 · 생기부 분석만 · 실전특강.
+ *  TRACKS 의 차례는 처음 열 때 고를 구분의 순위(firstPick)로만 쓴다 */
+const TRACK_MENU: Record<Track, string> = { naesin: "naesin", manage: "record", record: "record", special: "class" };
+export const TRACKS_SHOWN: Track[] = [...TRACKS].sort((a, b) => menuRank(TRACK_MENU[a]) - menuRank(TRACK_MENU[b]));
+const inOrder = (ts: Track[]): Track[] => [...ts].sort((a, b) => TRACKS_SHOWN.indexOf(a) - TRACKS_SHOWN.indexOf(b));
 /** 영재학교·과학고 입시 등록(구분 카드의 줄 이름) */
 export const SCI_KO = "영재학교·과학고 입시";
 const CLS: Record<Track, string> = { manage: "chip info", record: "chip info", special: "chip ok", naesin: "chip" };
@@ -65,7 +71,7 @@ export const pickLabel = (p: Pick): string => (p === "all" ? "전체" : p === "n
 
 export function pickSelect(p: Pick, counts: Record<Pick, number>, onPick: (p: Pick) => void): TemplateResult {
   return html`<select class="sel" aria-label="구분" title="구분" .value=${p} @change=${(e: Event) => onPick((e.target as HTMLSelectElement).value as Pick)}>
-      ${TRACKS.map((t) => html`<option value=${t} ?selected=${p === t}>${TRACK_KO[t]} ${counts[t]}</option>`)}
+      ${TRACKS_SHOWN.map((t) => html`<option value=${t} ?selected=${p === t}>${TRACK_KO[t]} ${counts[t]}</option>`)}
       <optgroup label="찾을 때만">
         <option value="none" ?selected=${p === "none"}>구분 없음 ${counts.none}</option>
         <option value="all" ?selected=${p === "all"}>전체 ${counts.all}</option>
@@ -77,7 +83,7 @@ export function pickSelect(p: Pick, counts: Record<Pick, number>, onPick: (p: Pi
 export function trackChips(r: TrackRow, showNone = false): TemplateResult | typeof nothing {
   const t = r.tracks ?? [];
   if (!t.length) return showNone ? html`<span class="chip" title="구분 없음">구분 없음</span>` : nothing;
-  return html`${t.map((k) => html`<span class=${CLS[k]} aria-label=${TRACK_KO[k]}>${TRACK_KO[k]}</span>`)}`;
+  return html`${inOrder(t).map((k) => html`<span class=${CLS[k]} aria-label=${TRACK_KO[k]}>${TRACK_KO[k]}</span>`)}`;
 }
 
 /** 고른 연도의 구분 표(학생 상세 머리·구분 카드 머리 — 명단·표와 같은 기준·같은 말, 검수 M-3) */
@@ -212,8 +218,8 @@ export const inYear = (r: TrackRow, y: YearPick): boolean => {
 export function tracksIn(r: TrackRow, y: YearPick): Track[] {
   const m = r.years ?? {};
   if (y === "none") return [];
-  if (y !== "all") return m[y] ?? [];
-  return TRACKS.filter((t) => Object.values(m).some((l) => l.includes(t)));
+  if (y !== "all") return inOrder(m[y] ?? []);
+  return TRACKS_SHOWN.filter((t) => Object.values(m).some((l) => l.includes(t)));
 }
 /** 검색 결과에 붙이는 해: 올해까지 중 가장 최근, 올해까지가 없으면(입시 준비 해가 아직 안 옴) 가장 가까운 앞으로의 해(검수 L-2) */
 export function lastYear(r: TrackRow): string {

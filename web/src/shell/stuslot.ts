@@ -6,7 +6,7 @@ import type { nothing, TemplateResult } from "lit-html";
 import type { App } from "./app";
 
 /** 생기부 탭 본문과 머리에 더할 것 */
-export interface StuPart { body: TemplateResult; chips?: TemplateResult | typeof nothing; save?: TemplateResult | typeof nothing; primary?: TemplateResult;
+export interface StuPart { body: TemplateResult; chips?: TemplateResult | typeof nothing; save?: TemplateResult | typeof nothing; primary?: TemplateResult; actions?: TemplateResult;
   /** 화면 위 큰 겹침(진단 결과표·점수 근거 미리 보기 — admission/stubig.ts). 본문 칸 밖 main 바로 아래에 그린다(인쇄 때 창 안 종이만 찍히게) */
   over?: TemplateResult | typeof nothing }
 /** 명단 한 줄(이름 + 작은 글 하나, 칩 없음). archived = 보관된 학생(이름 뒤 작은 흐린 글 '보관') */

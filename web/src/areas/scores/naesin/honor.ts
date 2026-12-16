@@ -4,7 +4,7 @@
 //   대상 = 고른 학년도·학기·시험·과목·센터의 유효 점수 ≥ 기준 점수(기본 90, 직접 넣기 · '만점만' 빠른 고르기). 센터 전체(원본과 같음) — 그래서 조건 줄에 학교·학년 칸을 두지 않는다(효과 없는 칸은 보이지 않음, 화면_기준 3-0).
 //   학교별 표의 줄을 누르면 명단만 그 학교로 거른다(다시 누르면 풀림). 기준 점수(cut)·거른 학교(hs)는 주소에 남는다. 작업공간·센터를 바꾸면 기본(90 · 거르지 않음)으로.
 //   묶음 중1·중2·중3·고등(넣을 묶음 고르기), 점수 → 학교 → 이름 순. 계산은 계산 파일(honorGroups) 하나.
-//   이름: 늘 가림(김O현). '실제 이름 확인'(화면만)은 관리 권한만(원본은 누구나 — '일부러 다름' D-09, Q-03). 실제 이름일 때 이름을 누르면 학생 화면.
+//   이름: 늘 가림(김O현). '실제 이름 확인'(화면만)은 관리 권한만(원본은 누구나 — '일부러 다름' D-09, Q-03). 실제 이름일 때 이름을 누르면 학생 요약 옆 창.
 //   홈페이지 규격은 기준이 '90점 이상' 또는 '만점'뿐이다(서버 naesinPushHonorsList 가 그 밖의 값은 거절) → 기준 점수가 90·100 이 아니면 보내기 단추를 막고 까닭을 보인다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref } from "../../../shared/core/sturoute";
@@ -17,6 +17,7 @@ import type { App } from "../../../shell/app";
 import { can } from "../../../shell/app";
 import { N } from "./state";
 import { centerName, qRows, wrap } from "./results";
+import { stuSees } from "../../../shell/studentreg";
 
 const GROUP_LABEL: Record<HonorGroup, string> = { 중1: "중1", 중2: "중2", 중3: "중3", 고등: "고등학교" };
 const FULL = 100, BASE = 90;
@@ -87,7 +88,7 @@ export function honorMain(app: App): TemplateResult {
   const nameCell = (r: QRow) => {
     if (!real) return maskName(r.name);
     const t = nameDisp(r.name, r.name_no);
-    return r.student_id ? html`<a href=${stuHref(app.ws, "naesin", r.student_id)} data-sheet=${r.student_id}>${t}</a>` : t;
+    return r.student_id && stuSees(app, N.center) ? html`<a href=${stuHref(app.ws, "naesin", r.student_id)} data-sheet=${r.student_id}>${t}</a>` : t;
   };
   const quick = (v: number, label: string) => html`<button class=${H.cut === v ? "on" : ""} aria-pressed=${H.cut === v ? "true" : "false"}
     @click=${() => { H.cut = v; app.redraw(); }}>${label}</button>`;
@@ -113,7 +114,7 @@ export function honorMain(app: App): TemplateResult {
         <div class="cb flush"><div class="tbox"><table class="t nr-tbl" aria-label="학교별 우수자 수"><thead><tr><th>학교</th>${on.map((g) => html`<th>${GROUP_LABEL[g]}</th>`)}<th>모두</th></tr></thead>
           <tbody>${schools.map(([s, c]) => { const id = idOf.get(s) ?? 0, on1 = filtered && H.school === id; return html`<tr class=${on1 ? "click pick" : "click"} tabindex="0" aria-pressed=${on1 ? "true" : "false"}
             title=${on1 ? "다시 누르면 모든 학교" : "명단을 이 학교만으로 거르기"} @click=${() => toggle(id)} @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(id); } }}><td class="l">${s}</td>${on.map((g) => html`<td class="c num">${c[g] || "-"}</td>`)}<td class="c num"><b>${sum(c)}</b></td></tr>`; })}</tbody></table></div></div></div>
-      <div class="card nr-mt"><div class="ch"><h3>명단</h3>${filtered ? html`<span class="chip info">${pickedName}만 · ${picked.length}명</span><button class="btn sm" @click=${() => toggle(H.school)}>모든 학교 보기</button>` : nothing}<span class="note">${real ? "실제 이름(화면만) · 이름을 누르면 학생 화면" : "이름 가림"}</span></div>
+      <div class="card nr-mt"><div class="ch"><h3>명단</h3>${filtered ? html`<span class="chip info">${pickedName}만 · ${picked.length}명</span><button class="btn sm" @click=${() => toggle(H.school)}>모든 학교 보기</button>` : nothing}<span class="note">${real ? "실제 이름(화면만) · 이름을 누르면 학생 요약" : "이름 가림"}</span></div>
         <div class="cb flush"><div class="tbox"><table class="t nr-tbl" aria-label="우수자 명단"><thead><tr><th>묶음</th><th>학교</th><th>학년</th><th>이름</th><th>점수</th></tr></thead>
           <tbody>${picked.map(({ g, r }) => html`<tr><td class="c">${GROUP_LABEL[g]}</td><td class="l">${r.school_name}</td><td class="c">${r.level}${r.grade}</td>
             <td class="c">${nameCell(r)}</td><td class="c num ${Number(r.score) >= FULL ? "nr-s100" : ""}">${f1(Number(r.score))}</td></tr>`)}</tbody></table></div></div></div>`

@@ -1,6 +1,6 @@
 // 다른 영역 화면에서 [학생 등록]·[학생 정보 고치기] 창을 띄우는 자리(항목 117 — 뼈대 9절: 30초 안에 끝나는 일은 창, 화면을 옮기지 않음).
 // 영역끼리는 서로 가져다 쓰지 않으므로(구조 검사 area-isolation) 창은 [학생] 영역이 만들어 여기에 걸어 두고(students/regdlg.ts·info.ts), 입시 영역은 여기서 부른다.
-import type { App } from "./app";
+import { accessOf, type App } from "./app";
 
 export interface StudentRegOpt {
   /** 입시 등록까지 함께 켜 둠(작업공간 A, 학생 관리 권한일 때) */
@@ -27,5 +27,13 @@ export interface StudentEditOpt { closed?: () => void; ready?: () => boolean; fa
 export const studentEdit: { open: ((app: App, id: string, o?: StudentEditOpt) => Promise<boolean>) | null } = { open: null };
 
 /** 학생 요약 옆 창(뼈대 9절 — 표를 보면서 한 학생을 읽음): 다른 메뉴 표의 학생 이름(data-sheet=<학생>)을 보통으로 누르면 연다(main.ts 의 누름 가로채기).
- *  to = 그 링크가 가던 학생 화면 주소(맨 아래 [학생 화면 열기]). 볼 수 없어 열지 못했으면 false(부른 쪽이 링크대로 옮김) */
-export const studentSheet: { open: ((app: App, id: string, to: string) => Promise<boolean>) | null } = { open: null };
+ *  to = 그 링크가 가던 학생 화면 주소(맨 아래 [학생 화면 열기]) · at = 누른 때의 주소(응답이 왔을 때 주소가 다르면 열지 않음 — 떠난 표의 옆 창이 새 화면 위에 뜨지 않게).
+ *  못 열면(센터 밖 403 · 없는 학생 404 · 연결·서버 실패) 화면을 옮기지 않고 알림 한 줄(#204 검수 2) */
+export const studentSheet: { open: ((app: App, id: string, to: string, at: string) => Promise<void>) | null } = { open: null };
+
+/** 이 학생 센터가 내 학생 권한의 센터 범위 안인가 — 표의 이름을 학생 링크로 둘지(밖이면 글자만, #204 검수 2). 센터를 모르면 true(링크를 두고 옆 창이 서버 답으로 알린다) */
+export const stuSees = (app: App, cid: number | null | undefined): boolean => {
+  if (!cid) return true;
+  const ids = accessOf(app, "students")?.center_ids;
+  return !ids || ids.includes(cid);
+};

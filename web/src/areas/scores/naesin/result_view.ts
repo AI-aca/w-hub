@@ -55,7 +55,7 @@ export function table(head: string[], rows: string[][], empty: string): Template
     <tbody>${rows.length ? rows.map((r) => html`<tr>${r.map((c, i) => html`<td class=${i ? "c" : "l"}>${c}</td>`)}</tr>`) : empty ? html`<tr><td colspan=${head.length} class="note c">${empty}</td></tr>` : nothing}</tbody></table></div>`;
 }
 
-/** 학생 × 회차 표(원본 L2694~L2703). 이름을 누르면 개인 추이, 옆 ↗ 로 학생 상세 */
+/** 학생 × 회차 표(원본 L2694~L2703). 이름을 누르면 개인 추이, 옆 ↗ 로 학생 요약 옆 창 */
 export function studentTable(labels: string[], ls: TableLine[], pick: (key: string) => void, stuHref?: (key: string) => string): TemplateResult {
   return html`<div class="tbox"><table class="t nr-tbl nr-st"><thead><tr><th>이름</th><th>학년</th>${labels.map((l) => html`<th>${l}</th>`)}<th>추이</th><th>직전 대비</th></tr></thead>
     <tbody>${ls.map((p) => {

@@ -22,7 +22,7 @@ export async function admRows(tx: Tx, ws: string, ids: number[] | null, withDone
                coalesce(p.ver, 0) as ver, coalesce(p.is_reference, false) as is_reference, coalesce(p.math_teacher, '') as math_teacher, coalesce(p.science_teacher, '') as science_teacher,
                coalesce(p.result_1st, '') as result_1st, coalesce(p.result_2nd, '') as result_2nd, coalesce(p.result_final, '') as result_final,
                coalesce(p.class_group, '') as class_group, coalesce(p.teacher_name, '') as teacher_name,
-               coalesce(p.work_manage, true) as work_manage,
+               coalesce(p.work_manage, true) as work_manage, p.diag_hidden_at,
                coalesce(p.gifted_school, '') as gifted_school, coalesce(p.gifted_1st, '') as gifted_1st, coalesce(p.gifted_2nd, '') as gifted_2nd, coalesce(p.gifted_final, '') as gifted_final,
                coalesce((select x.school_name from admission.targets x where x.track_id = t.id order by x.sort, x.id limit 1), '') as target,
                (select count(*)::int from admission.record_files f where f.student_id = s.id and f.status = 'active') as files,
@@ -67,6 +67,8 @@ export default [
             : { work_manage: r.work_manage }),
           track_id: r.track_id, student_id: r.student_id, name: r.name, name_no: r.name_no, center_id: r.center_id, school_name: r.school_name,
           school_year: r.school_year, track_status: r.track_status, student_status: r.student_status, files: r.files, job: r.job ?? null,
+          // 생기부 목록에서만 숨김(0030 · 항목 116 71번 — diaghide.ts): 생기부 목록·일괄 올리기에서만 빠지고 다른 목록은 그대로(화면이 거름)
+          diag_hidden: !!r.diag_hidden_at,
           track_ver: r.track_ver, ver: r.ver, is_reference: r.is_reference, math_teacher: r.math_teacher, science_teacher: r.science_teacher, target_school: r.target,
           result_1st: r.result_1st, result_2nd: r.result_2nd, result_final: r.result_final,
           gifted_school: r.gifted_school, gifted_1st: r.gifted_1st, gifted_2nd: r.gifted_2nd, gifted_final: r.gifted_final,
@@ -83,10 +85,10 @@ export default [
       const s = await admStudent(tx, ws, access!, b.student_id);
       const fo = isForeign(ws);
       const regs = await tx`select t.id::int as id, t.school_year, t.status, coalesce(p.work_manage, true) as work_manage,
-          coalesce(p.ver, 0) as ver
+          coalesce(p.ver, 0) as ver, p.diag_hidden_at is not null as diag_hidden
         from people.student_tracks t left join admission.profiles p on p.track_id = t.id
         where t.student_id = ${s.id} and t.track = ${trackOfWs(ws)} order by t.school_year desc`;
-      // 작업공간 A: 등록 줄마다 입시 관리 표시·입시 칸 번호(ver)와, 끌 때 확인 글에 쓸 자료 개수(lib/admission_work.ts). 작업공간 B 는 전과 같은 세 칸
+      // 작업공간 A: 등록 줄마다 입시 관리 표시·입시 칸 번호(ver)와, 끌 때 확인 글에 쓸 자료 개수(lib/admission_work.ts). 작업공간 B 는 전과 같은 세 칸 + 생기부 목록 숨기기에 쓰는 ver·diag_hidden(PR #195 검수 10)
       const work: Record<number, WorkCounts> = {};
       if (!fo) for (const r of regs) work[r.id as number] = await workCounts(tx, r.id as number, s.id);
       const files = await tx`select f.id::int as id, f.stage, f.file_name, f.file_size::float8 as file_size, f.uploaded_at, f.storage_path is not null as has_file,
@@ -101,7 +103,7 @@ export default [
       const [hid] = await tx`select (select count(*)::int from admission.record_files where student_id = ${s.id} and status = 'archived')
           + (select count(*)::int from admission.diagnoses where student_id = ${s.id} and status = 'archived') as n`;
       const jid = await runningJob(tx, ws, s.id);
-      return { ok: true, student: s, regs: fo ? regs.map((r) => ({ id: r.id, school_year: r.school_year, status: r.status })) : regs, ...(fo ? {} : { work }), files, diagnoses: diags, hidden: hid.n as number, job_id: jid ?? null, target: (await scoringOf(tx)).target, ai: await aiReady(tx) };
+      return { ok: true, student: s, regs: fo ? regs.map((r) => ({ id: r.id, school_year: r.school_year, status: r.status, ver: r.ver, diag_hidden: r.diag_hidden })) : regs, ...(fo ? {} : { work }), files, diagnoses: diags, hidden: hid.n as number, job_id: jid ?? null, target: (await scoringOf(tx)).target, ai: await aiReady(tx) };
     },
   }),
 ];

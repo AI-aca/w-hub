@@ -1,6 +1,6 @@
 // 수업: 학생·반편성 — 반 배정, 반편성 점수(대수·기하·조합 → 총점 자동), 요약 막대(인원/점수), 머리글 정렬.
 // 칸 저장은 rosterSave 칸 길(field·value·from): 칸마다 따로 보내 같은 학생의 다른 칸을 두 분이 동시에 고쳐도 둘 다 남는다.
-// 공용 칸 저장 줄(log.ts cellSave — 연결 끊김 보관·충돌 창·저장 표시)과 공용 입력 표(shared/ui/grid)를 쓴다. 학생 이름을 누르면 학생 › 학생 상세.
+// 공용 칸 저장 줄(log.ts cellSave — 연결 끊김 보관·충돌 창·저장 표시)과 공용 입력 표(shared/ui/grid)를 쓴다. 학생 이름을 누르면 학생 요약 옆 창(센터 밖 학생은 이름 글자만).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref } from "../../shared/core/sturoute";
 import { live } from "lit-html/directives/live.js";
@@ -16,6 +16,7 @@ import { cf, head } from "../../shell/layout";
 import { classes, className, classShort, type Enr, loadRoster, S } from "./state";
 import { classCond } from "./cond";
 import { cellSave, classLogButton, heldRaw, saveOnce, saveView, sendingCell } from "./log";
+import { stuSees } from "../../shell/studentreg";
 
 const SC = [["alg", "대수"], ["geo", "기하"], ["com", "조합"]] as const;
 type F = "class_id" | "status" | "alg" | "geo" | "com" | "note";
@@ -124,7 +125,7 @@ export function rosterMain(app: App): TemplateResult {
     ?readonly=${!ed} data-gr=${i} data-gc=${c} .value=${d.v} @input=${d.input} @blur=${d.blur} @keydown=${(e: KeyboardEvent) => gridMove(e, i, c)}
     @change=${(e: Event) => saveText(app, r, f, (e.target as HTMLInputElement).value)}></td>`; };
   const body = html`${repeat(rows, (r) => r.student_id, (r, i) => { const n = keep(r, "note"); const cls = heldRaw(qk(r, "class_id")) ?? (r.class_id == null ? "" : String(r.class_id)); return html`<tr class=${r.status === "left" ? "past" : ""}>
-    <td><b>${toStudent ? html`<a href=${stuHref(app.ws, "class", r.student_id)} data-sheet=${r.student_id} title="학생 요약 보기">${nameOf(r)}</a>` : nameOf(r)}</b></td><td>${cn(r.center_id)}</td><td>${r.school_name}</td>
+    <td><b>${toStudent && stuSees(app, r.center_id) ? html`<a href=${stuHref(app.ws, "class", r.student_id)} data-sheet=${r.student_id} title="학생 요약 보기">${nameOf(r)}</a>` : nameOf(r)}</b></td><td>${cn(r.center_id)}</td><td>${r.school_name}</td>
     <td class="inp ${busy(r, "class_id")}" style="padding:0"><select aria-label=${`${nameOf(r)} 반`} ?disabled=${!ed} .value=${live(cls)} data-gr=${i} data-gc=${0} @keydown=${(e: KeyboardEvent) => gridMove(e, i, 0)}
       @change=${(e: Event) => save(app, r, "class_id", (e.target as HTMLSelectElement).value)}>
       <option value="" ?selected=${!cls}>미배정</option>${classes(true).filter((c) => c.active || c.id === r.class_id).map((c) => html`<option value=${String(c.id)} ?selected=${String(c.id) === cls}>${c.name}</option>`)}</select></td>
@@ -142,6 +143,6 @@ export function rosterMain(app: App): TemplateResult {
       head: html`<tr>${th("name", "이름")}${th("center", "센터")}<th>학교</th>${th("class", "반")}${SC.map(([k, n]) => th(k, n))}${th("total", "총점")}<th style="min-width:160px">메모</th><th>상태</th></tr>`,
       body,
     }) : html`<div class="card"><div class="empty">${S.roster.length ? "수강 중인 학생이 없습니다. 그만둔 학생은 조건 줄의 ‘그만둔 학생도 보기’로 봅니다." : `수강생이 없습니다. ${ed ? "‘+ 학생 추가’로 학생 명부에서 고르세요." : ""}`}</div></div>`}
-    <div class="note" style="margin-top:8px">${ed ? "점수를 고치면 총점이 자동으로 계산되어 저장됩니다. Enter·화살표로 칸을 옮깁니다. 머리글을 누르면 정렬되고, 이름을 누르면 학생 상세로 갑니다." : "보기 전용입니다. 머리글을 누르면 정렬됩니다."}</div>
+    <div class="note" style="margin-top:8px">${ed ? "점수를 고치면 총점이 자동으로 계산되어 저장됩니다. Enter·화살표로 칸을 옮깁니다. 머리글을 누르면 정렬되고, 이름을 누르면 학생 요약이 옆에 열립니다." : "보기 전용입니다. 머리글을 누르면 정렬됩니다."}</div>
   </div>`;
 }

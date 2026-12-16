@@ -30,6 +30,7 @@ import { guideMain } from "./guide";
 import { exemplarsMain } from "./exemplars";
 import { materialsMain } from "./materials";
 import { passSave, schoolOf, sciCols } from "./scilist";
+import { infoBar, infoCols, infoMode } from "./infolist";
 import { giftedPassed, KIND_KO, passOpen } from "./sciwords";
 import { admNav, LIST_PAGES, PAGES } from "./tabs";
 import { essayMain } from "./essayedit";
@@ -105,17 +106,16 @@ export function admissionView(app: App): View {
     : essay ? (p[3] === "view" ? essayViewMain(app, sel, Number(p[2])) : essayMain(app, sel, Number(p[2]))) : studentMain(app, sel)) };
 }
 
-/** 지금 연 목록 화면(왼쪽 [생기부]·[자소서]·[면접] = record·essays·interviews, '' = 옛 전체 목록 주소) — 일 기준 목록은 그 일을 하는 학생만 */
+/** 지금 연 목록 화면(왼쪽 [생기부]·[자소서]·[면접] = record·essays·interviews) — 일 기준 목록은 그 일을 하는 학생만. '' = 목록 아님(옛 전체 목록 주소는 route.ts legacyRoute 가 생기부 목록으로 넘겨 '' 로 목록을 그리는 길은 없음 — PR #195 검수 9) */
 let page0 = "";
 /** 목록마다 따로 기억하는 거름 값(위 ① 설명) */
 const mine: Record<string, { gate: string; stage: string; work: string; school: string }> = {};
 /** 첫 학년도를 정한 작업공간 */
 let yearWs = "";
-/** 이 목록에 나오는 줄인지(작업공간 A 학생 구분, 0025 · 항목 116):
+/** 이 목록에 나오는 줄인지(작업공간 A 학생 구분, 0025 · 항목 116 · 생기부 목록에서 숨긴 줄은 생기부 목록에서만 빠짐 0030):
  *  [자소서]·[면접] 목록과 합격·링크·자소서·면접 표 보기 = 입시 관리 학생만(생기부 분석만 학생은 그 일을 하지 않음).
- *  [생기부] 목록 = 입시 등록 학생 모두(생기부는 모두의 것). 옛 전체 목록 = 모두 + 조건 줄의 구분 거름 */
-const inWork = (r: Row) => (L.view !== "diag" && !isManage(r) ? false
-  : page0 === "record" && L.work ? (L.work === "manage") === isManage(r) : true);
+ *  [생기부] 목록 = 입시 등록 학생 모두(생기부는 모두의 것) − 생기부 목록에서 숨긴 줄. 진단 보기(diag)는 생기부 목록에서만 쓰인다(옛 전체 목록 주소도 생기부 목록으로 감) */
+const inWork = (r: Row) => (L.view !== "diag" ? isManage(r) : !r.diag_hidden) && (page0 !== "record" || !L.work || (L.work === "manage") === isManage(r)); // 생기부 목록은 숨긴 줄 빼고(0030 · 71번)
 const cn = (app: App, id: number | null) => centersOf(app).find((c) => c.id === id)?.name ?? "—";
 /** 끝나지 않은 작업 표시(재검수 낮음 3): 진단 중 / 진단 대기(창이 닫혀 다음 단계에서 쉬는 중 — 학생 화면을 열면 이어짐) */
 const jobChip = (r: Row) => (r.job === "running" ? html`<span class="chip info">진단 중</span>`
@@ -367,12 +367,12 @@ function listMain(app: App, only = ""): TemplateResult {
   if (es && (EL.ws !== app.ws || EL.done !== L.withDone || EL.seen !== E.loads || (!EL.data && !EL.loading)) && !EL.err) { EL.seen = E.loads; void loadEssayList(app, L.withDone); }
   if (iq && (IL.ws !== app.ws || IL.done !== L.withDone || IL.seen !== Q.loads || (!IL.data && !IL.loading)) && !IL.err) { IL.seen = Q.loads; void loadIqList(app, L.withDone); }
   // 작업공간 B(외고·국제고, 7단계): 칸·숫자·안내가 다르다(foreign_list.ts·foreign_pass.ts). [면접] 보기는 공통과제 상태도 받는다
-  const fo = isFo(app.ws);
+  const fo = isFo(app.ws), info = infoMode(app, sci, L.withDone); // info = 지원·합격 [연락처·담당] 표(두 작업공간·입력 이상, 167 — infolist.ts)
   if (fo && iq && (AL.ws !== app.ws || AL.seen !== Q.loads || (!AL.data && !AL.loading)) && !AL.err) { AL.seen = Q.loads; void loadAsgList(app); }
   // 두 작업공간 같은 lean(학생 칸 아래 학교 · 학년도 칸은 '관리 중 전체'일 때만, 다섯째 묶음)
-  const cols: Col<Row>[] = fo ? lean(iq ? foIqCols(app) : es ? essayCols(app, (r) => dlgHref(app, "e", r.student_id, r.track_id)) : sci ? foSciCols(app)
+  const cols: Col<Row>[] = fo ? lean(iq ? foIqCols(app) : es ? essayCols(app, (r) => dlgHref(app, "e", r.student_id, r.track_id)) : info ? infoCols(app) : sci ? foSciCols(app)
       : foDiagCols(app, all, (r) => html`<a class="btn sm" href=${dlgHref(app, "f", r.student_id)} @click=${openA}>생기부 보기</a>`))
-    : lean(iq ? iqCols(app) : es ? essayCols(app, (r) => dlgHref(app, "e", r.student_id, r.track_id)) : sci ? sciCols(app) : diagCols(app, target));
+    : lean(iq ? iqCols(app) : es ? essayCols(app, (r) => dlgHref(app, "e", r.student_id, r.track_id)) : info ? infoCols(app) : sci ? sciCols(app) : diagCols(app, target));
   const chips = chipsOf(list);
   const shown = byChip(sci || es || iq ? [...list].sort((a, b) => Number(a.is_reference) - Number(b.is_reference)) : list, chips, L.chip);
   const setChip = (k: string) => { L.chip = k; markQ("admission", qOf(true)); app.redraw(); };
@@ -383,7 +383,7 @@ function listMain(app: App, only = ""): TemplateResult {
     // 작업공간 B: 공통면접질문 보기(입력 권한 이상, 54번 E-11) — 면접 목록에만(다섯째 묶음)
     actions: fo && iq && can(app, "admission", "editor") ? html`<button class="btn" @click=${() => ciqViewDialog()}>공통면접질문</button>` : undefined })}
     <div class="content">
-      ${sci && !fo ? kindSeg(app) : nothing}
+      ${sci ? infoBar(app, L.withDone, fo ? nothing : kindSeg(app)) : nothing}
       ${fo ? classLine(all) : nothing}
       ${qchips(list, chips, L.chip, setChip)}
       ${all.some((r) => r.job === "queued") ? html`<div class="callout al-in" role="status">'진단 대기' 학생은 창이 닫혀 진단이 다음 단계에서 쉬고 있습니다. 그 학생 화면을 열면 이어집니다.</div>` : nothing}

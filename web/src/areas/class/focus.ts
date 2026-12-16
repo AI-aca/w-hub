@@ -1,6 +1,6 @@
 // 수업 › 평가 › 집중관리: n차 리포트(실전특강 평가 3n회까지) 성적 기준 대상 학생과 사후관리(조치) 기록. 참고사이트 집중관리 [반별]·[교사별].
 // 반별 = 반마다 최종 종합 하위 5명(담임), 교사별 = 강사가 맡은 반·과목마다 과목 종합 하위 3명. 기록은 그 리포트 뒤 다음 리포트 전까지만 센다.
-// 리포트 차수·(교사별) 교사 = 무엇을 볼지 → 조건 줄(화면_기준 3-0). 학생 이름을 누르면 학생 › 학생 상세.
+// 리포트 차수·(교사별) 교사 = 무엇을 볼지 → 조건 줄(화면_기준 3-0). 학생 이름을 누르면 학생 요약 옆 창.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref } from "../../shared/core/sturoute";
 import { api } from "../../shared/core/api";
@@ -67,7 +67,7 @@ const stChip = (n: number) => n ? html`<span class="chip ok">조치 ${n}건</spa
 
 function rows(app: App, d: Resp, items: Item[], extra: (r: Item) => TemplateResult, sub: number | null, who: string | null, showCls = ""): TemplateResult[] {
   const ed = can(app, "scores_weekly", "editor");
-  const toStudent = can(app, "students", "viewer"); // 학생 이름 → 학생 상세(화면_기준 1-8)
+  const toStudent = can(app, "students", "viewer"); // 학생 이름 → 학생 요약 옆 창(화면_기준 1-8, 항목 117)
   return items.map((r) => {
     const L = d.follows.filter((f) => f.student_id === r.student_id && (sub == null || f.subject_id === sub));
     return html`<tr><td style="white-space:nowrap"><b>${toStudent ? html`<a href=${stuHref(app.ws, "class", r.student_id)} data-sheet=${r.student_id} title="학생 요약 보기">${r.name}</a>` : r.name}</b>${showCls ? html` <span class="note">${showCls}</span>` : nothing}</td>${scoreTd(r.score, r.avg)}${extra(r)}

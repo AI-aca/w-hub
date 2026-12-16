@@ -1,5 +1,5 @@
 // 내신 › 성적 입력(원본 V-09): 센터 한 표에 모든 학교·학년(학교를 안 고르면 학교별로 묶어 보임).
-// 공용 입력 표(shared/ui/grid) · 공용 숫자 카드(shared/ui/kpi) · 칸 자동 저장(save.ts) · 학생 이름 링크(학생 상세).
+// 공용 입력 표(shared/ui/grid) · 공용 숫자 카드(shared/ui/kpi) · 칸 자동 저장(save.ts) · 학생 이름 링크(학생 요약 옆 창).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref as oneHref } from "../../../shared/core/sturoute";
 import { live } from "lit-html/directives/live.js";
@@ -12,6 +12,7 @@ import { can } from "../../../shell/app";
 import { examId, N, type Row, schoolsOf } from "./state";
 import { nameCell } from "./pick";
 import { addRows, cellKey, commitNew, D, type Field, label, newRows, type NewRow, paste, removeRow, saveCell, shown } from "./save";
+import { stuSees } from "../../../shell/studentreg";
 
 const AREA = "scores_naesin";
 const schoolOrder = (id: number) => { const s = N.boot?.schools ?? []; const i = s.findIndex((x) => x.id === id); return i < 0 ? 9999 : i; };
@@ -72,7 +73,7 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     const sc = D.value(cellKey(r.id, "score"), shown(r, "score"));
     const b = band(/^\d{1,3}(\.\d)?$/.test(sc) ? sc : r.score);
     const dispName = `${r.name}${r.name_no || ""}`;
-    const stuHref = r.student_id ? oneHref(app.ws, "naesin", r.student_id) : "";
+    const stuHref = r.student_id && stuSees(app, N.center) ? oneHref(app.ws, "naesin", r.student_id) : "";
     const nameTd = ed
       ? html`<td class="inp l" title=${dispName}><div class="name-wrap">${nameCell(app, { k: `r${r.id}`, now: dispName, school: r.school_id, grade: r.grade_at, disabled: !r.student_id,
           label: `${label(r)} 이름`, r: i, c: 2, onKey: (e) => move(e, i, 2), onPick: (p) => saveCell(app, r.id, "student_id", p.id) })}${stuHref ? html`<a class="stu-go" data-name=${dispName} href=${stuHref} data-sheet=${r.student_id} title=${`${dispName} 학생 요약`} aria-label=${`${dispName} 학생 요약`}>↗</a>` : nothing}</div></td>`
