@@ -4,6 +4,7 @@
 //   list: 지금 그린 화면이 내주는 학생 명단(줄을 눌러 학생을 여는 표 — 학생·입시 목록). 화면을 그릴 때마다 main.ts 가 비우고 그 화면이 다시 건다.
 import type { nothing, TemplateResult } from "lit-html";
 import type { App } from "./app";
+import type { Tab } from "./layout";
 
 /** 생기부 탭 본문과 머리에 더할 것 */
 export interface StuPart { body: TemplateResult; chips?: TemplateResult | typeof nothing; save?: TemplateResult | typeof nothing; primary?: TemplateResult; actions?: TemplateResult;
@@ -22,7 +23,10 @@ export const stuSlot: {
   changed: ((sid: string) => void) | null;
   /** 학생 화면이 아니라 예전 입시 학생 화면으로 열 학생(학생 권한 센터 밖 — 입시 목록이 미리 적고, 주소로 들어와 403 이면 학생 화면이 적는다) */
   away: Set<string>;
-} = { record: null, origin: null, list: null, changed: null, away: new Set() };
+  /** 학생 한 명 화면의 탭 줄(학생 영역 students/stutabs.ts 가 건다). 같은 학생의 입시 화면(자소서 편집·보기·예상질문)이 같은 줄을 쓴다(항목 117 E9).
+   *  on = 켜진 탭 키. 그 학생을 아직 받지 않았거나 학생 권한으로 못 여는 학생이면 null */
+  tabs: ((app: App, sid: string, on: string) => Tab[] | null) | null;
+} = { record: null, origin: null, list: null, changed: null, away: new Set(), tabs: null };
 
 /** 화면에 보이는 학생 이름 링크를 차례대로(같은 학생은 한 번). 명단을 내주지 않은 화면(실전특강·모의고사·내신 표 등)에서 학생을 열 때 쓴다.
  *  이름 = data-name(이름 글자가 없는 링크 — 일일보고 '→'·성적표 '상세') · 링크 안 굵은 글(홈 할 일 줄 '<b>이름</b><span>입시 … 진단 전</span>' — 뒤 설명까지 이름으로 잡지 않게) · 링크 글자 */
