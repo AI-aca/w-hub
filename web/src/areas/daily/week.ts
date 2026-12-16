@@ -26,7 +26,7 @@ function weekdayCard(app: App, w: WeekResp): TemplateResult {
     ${days.map((d) => html`<td>${n(pick(d)[k])}</td>`)}<td><b>${n(pick(null)[k])}</b></td></tr>`);
   const one = (label: string, v: (d: DayRow | null) => number, unit: string) => html`<tr><td>${label}${unit ? html` <small class="note">(${unit})</small>` : nothing}</td>
     ${days.map((d) => html`<td>${n(v(d))}</td>`)}<td><b>${n(v(null))}</b></td></tr>`;
-  return html`<div class="card"><div class="ch"><h3>요일별</h3><span class="note">요일을 누르면 그 날 일별 보고로 갑니다 · 일요일은 넣은 줄이 있을 때만 보입니다</span></div>
+  return html`<div class="card"><div class="ch"><h3>요일별</h3><span class="note"><span class="noprint">요일을 누르면 그 날 일별 보고로 갑니다 · </span>일요일은 넣은 줄이 있을 때만 보입니다</span></div>
     <div class="cb"><div class="tbox"><table class="t rep daily-wk" aria-label="요일별">
       <thead><tr><th>구분</th>${days.map((d) => html`<th>${dayLink(d)}</th>`)}<th>계</th></tr></thead>
       <tbody>
@@ -57,7 +57,7 @@ export function weekMain(app: App, cond: TemplateResult): TemplateResult {
   const range = w ? `${ymd(w.from)} ~ ${ymd(w.to)}` : "";
   const hd = head({
     title: "주별 보고", cond,
-    primary: html`<button class="btn pri" ?disabled=${!w} @click=${() => void saveImage("daily-week", `주별 보고_${w?.from ?? D.day}`)}>이미지로 저장</button>`,
+    primary: html`<button class="btn pri" ?disabled=${!w} @click=${() => void saveImage("daily-week", `주별 보고_${w?.from ?? D.day}`, `주별 보고 · ${range}`)}>이미지로 저장</button>`,
     actions: html`<button class="btn" ?disabled=${!w} @click=${() => w && exportWeek(w)}>엑셀로 내보내기</button>
       <button class="btn" ?disabled=${!w} title="보고를 종이 모양으로 보고 인쇄(인쇄 창에서 PDF로 저장도 됨)" @click=${() => openDailyPaper(app, { title: "주별 보고", info: range, id: "daily-week", base: `주별 보고_${w?.from ?? D.day}` })}>보기·인쇄</button>
       <button class="btn" @click=${weekHelp}>사용법 안내</button>`,

@@ -23,7 +23,7 @@ export const openBig = (e: Event): void => { e.stopPropagation(); markOpen(); };
 /** 겹침의 점수 근거 상태 — 본문(학생 화면 생기부 탭의 점수 근거)과 따로(#204 검수 3: 같은 상태를 두 열쇠로 번갈아 읽으면 admSciBasis 를 끝없이 부름) */
 const BIG: BasisState = { key: "", data: null, err: "" };
 
-/** 채점 요약의 '지원:' 학교는 입시 목록 줄에서 읽는다(입시 화면은 왼쪽 명단 때문에 늘 받아 둠 — 학생 화면에서는 점수 근거를 그릴 때 받음) */
+/** 진단 요약의 '지원:' 학교는 입시 목록 줄에서 읽는다(입시 화면은 왼쪽 명단 때문에 늘 받아 둠 — 학생 화면에서는 점수 근거를 그릴 때 받음) */
 export function needList(app: App): void {
   if (L.ws !== app.ws) Object.assign(L, { ws: app.ws, data: null, err: "", loading: false, seq: L.seq + 1 });
   if (!L.data && !L.loading && !L.err) void loadList(app);

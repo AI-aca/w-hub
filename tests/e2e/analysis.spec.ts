@@ -22,10 +22,15 @@ async function paperOpen(page: Page, btn: import("@playwright/test").Locator, ti
   await expect(pv.locator(".paper .ana-paper.light")).toHaveCount(1); // 흰 배경 저장 그림을 그대로 담음
   await expect(pv.locator(".paper.over")).toHaveCount(0);
   expect(await pv.locator(".paper .paper-b").evaluate((b) => b.scrollWidth <= b.clientWidth + 1), "종이 옆으로 넘친 것 없음").toBe(true);
+  // 종이에서는 안쪽 머리(센터·… REPORT)·꼬리를 뺌 — 공용 머리·꼬리와 겹침(둘러보기 12-17 결정 2)
+  expect(await pv.locator(".ana-paper :is(.rp-brand, .rp-foot)").evaluateAll((es) => es.length === 2 && es.every((e) => (e as HTMLElement).offsetParent === null)), "안쪽 머리·꼬리 숨김").toBe(true);
+  // 문항 표의 긴 난이도·형태·유형은 칸에서 잘리지 않고 줄을 바꾼다(둘러보기 12-17 — 칸 너비 상한을 넘으면 잘렸다)
+  expect(await pv.locator(".ana-paper .rp-q td.nw").evaluateAll((ts) => ts.filter((t) => t.scrollWidth > t.clientWidth + 1).map((t) => t.textContent)), "문항 표 칸 잘림 없음").toEqual([]);
   if (shots) await pv.screenshot({ path: `${shots}/${shotName}.png` });
   await page.evaluate(() => { window.print = () => {}; });
   await pv.getByRole("button", { name: "인쇄", exact: true }).click();
   await expect(page.locator("#paper-print .paper .ana-paper")).toHaveCount(1);
+  await expect(page, "인쇄 창 PDF 파일 이름 = 출력물 이름(둘러보기 12-17)").toHaveTitle(new RegExp(`^${title} `));
   await page.evaluate(() => { if (document.getElementById("paper-print")) dispatchEvent(new Event("afterprint")); });
   return pv;
 }

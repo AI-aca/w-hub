@@ -299,6 +299,11 @@ test("실전특강 평가 성적표: 회차·반, 평균·상위 %·환산·석�
     return { n: tb.querySelectorAll("tr:not(.sub-h)").length, paper: p.scrollHeight <= p.clientHeight + 1, body: b.scrollHeight <= b.clientHeight + 1 };
   });
   expect(fits).toEqual({ n: 20, paper: true, body: true });
+  // 종이 폭을 채우고 글자를 키움(둘러보기 12-17 결정 5): 표 폭 = 종이 본문 폭 · 칸 글자 12px 이상 · 옆으로 넘치지 않음
+  const fill = await pv.locator(".paper table.mk").first().evaluate((t) => { const b = t.closest(".paper-b") as HTMLElement; return { w: t.getBoundingClientRect().width / b.getBoundingClientRect().width, fs: parseFloat(getComputedStyle(t.querySelector("tbody td")!).fontSize), over: b.scrollWidth > b.clientWidth + 1 }; });
+  expect(fill.w, "표 폭 = 종이 폭").toBeGreaterThan(0.95);
+  expect(fill.fs, "칸 글자 크기").toBeGreaterThanOrEqual(12);
+  expect(fill.over, "옆 넘침 없음").toBe(false);
   await page.waitForFunction(() => !document.querySelector("dialog.pv")?.getAnimations().length);
   await shot(page, "40d_실전특강_성적표_보기창");
   // 인쇄: 종이만 인쇄 자리로(1쪽, A4 가로)

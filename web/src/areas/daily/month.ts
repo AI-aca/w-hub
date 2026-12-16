@@ -37,7 +37,7 @@ function daysCard(app: App, m: MonthResp): TemplateResult {
       <td>${tot(d.prev)}</td><td>${n(d.inc.total)}</td><td>${n(d.dec.total)}</td><td>${tot(d.cur)}</td><td>${n(d.diag)}</td><td>${n(d.pre)}</td><td>${n(d.expense)}</td></tr>`)}
     <tr class="sum"><td>계</td><td>${tot(r.prev)}</td><td>${n(r.inc.total)}</td><td>${n(r.dec.total)}</td><td>${tot(r.cur)}</td><td>${n(r.diag)}</td><td>${n(r.pre)}</td><td>${n(r.expense)}</td></tr>`
     : html`<tr><td colspan="8" class="empty">이 달 넣은 줄이 없습니다. 일별 보고에서 줄을 넣으면 여기에 날마다 보입니다.</td></tr>`;
-  return html`<div class="card"><div class="ch"><h3>날짜별</h3><span class="note">학생수는 계(정규·특강·별도 합) · 날짜를 누르면 그 날 일별 보고로 갑니다</span></div>
+  return html`<div class="card"><div class="ch"><h3>날짜별</h3><span class="note">학생수는 계(정규·특강·별도 합)<span class="noprint"> · 날짜를 누르면 그 날 일별 보고로 갑니다</span></span></div>
     <div class="cb"><div class="tbox"><table class="t rep" aria-label="날짜별">
       <thead><tr><th>날짜</th><th>전일</th><th>신규 및 재등록</th><th>퇴원 및 휴원</th><th>당일</th><th>진단</th><th>가등록</th><th>비용 지출</th></tr></thead>
       <tbody>${body}</tbody></table></div></div></div>`;
@@ -84,7 +84,7 @@ export function monthMain(app: App, cond: TemplateResult): TemplateResult {
     title: "월별 보고", cond,
     chips: m?.closed ? html`<span class="chip warn" data-testid="daily-closed">마감된 달</span>` : undefined,
     primary: html`<button class="btn pri" ?disabled=${!m} @click=${() => m && exportMonth(m)}>엑셀로 내보내기</button>`,
-    actions: html`<button class="btn" ?disabled=${!m} @click=${() => void saveImage("daily-month", `월별 보고_${D.day.slice(0, 7)}`)}>이미지로 저장</button>
+    actions: html`<button class="btn" ?disabled=${!m} @click=${() => m && void saveImage("daily-month", `월별 보고_${D.day.slice(0, 7)}`, `월별 보고 · ${monthTitle(m.month)}`)}>이미지로 저장</button>
       <button class="btn" ?disabled=${!m} title="보고를 종이 모양으로 보고 인쇄(인쇄 창에서 PDF로 저장도 됨)" @click=${() => m && openDailyPaper(app, { title: "월별 보고", info: monthTitle(m.month), id: "daily-month", base: `월별 보고_${D.day.slice(0, 7)}` })}>보기·인쇄</button>
       ${m?.can.admin ? (m.closed ? html`<button class="btn" @click=${() => void openMonth(app, reload)}>마감 풀기</button>`
         : html`<button class="btn" @click=${() => void closeMonth(app, reload)}>이 달 마감</button>`) : nothing}

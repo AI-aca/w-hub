@@ -15,7 +15,7 @@ export interface PaperOne {
 }
 
 export function openPaperOne(o: PaperOne): void {
-  const print = () => printPapers(o.pages);
+  const print = () => printPapers(o.pages, undefined, `${o.title} ${o.label}`);
   openViewer({
     title: o.title,
     list: () => [{ key: "1", label: o.label }],
