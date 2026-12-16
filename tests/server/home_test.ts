@@ -645,7 +645,8 @@ async function screenAdmTodo(u: string, ws = "weiz") {
   const names = (f: (r: J) => boolean) => base.filter(f).sort((a, b) => Number(!!a.is_reference) - Number(!!b.is_reference)).map((r) => String(r.name));
   return {
     // 칩 '첨삭 대기'·'답 확인 대기' = 목록 동작이 주는 review_wait(최종제출·답 있음이 아니면 늘 false 인지도 함께 본다)
-    adm_essay: names((r) => { const e = es.get(r.track_id); ok(!e?.review_wait || e.essay_status === "최종제출"); return !!e?.review_wait; }),
+    // 자소서 칩은 참고용 학생을 세지 않음(web admission/essaylist.ts of — PR #195 검수 2)
+    adm_essay: names((r) => { if (r.is_reference) return false; const e = es.get(r.track_id); ok(!e?.review_wait || e.essay_status === "최종제출"); return !!e?.review_wait; }),
     adm_iq: names((r) => { const q = iq.get(r.track_id); ok(!q?.review_wait || Object.values((q.answered ?? {}) as Record<string, number>).some((n) => (n ?? 0) > 0)); return !!q?.review_wait; }),
     adm_pass: names(pass),
   };
@@ -718,6 +719,10 @@ Deno.test({ name: "뼈대 5: 홈 입시 할 일 세 묶음 — 두 작업공간 
   eq(await essayN(), 2, "최종제출이어도 학생 글이 하나도 없으면 대기 아님(sd[1000])");
   await sql`insert into admission.essays (track_id, school_name, question_label, content, writer, saved_at) values (${t0}, '', '가상 문항', '가상 글', '학생', now() - interval '2 hours')`;
   eq(await essayN(), 3, "학생 저장만 있고 선생님 손 없음 → 대기(넣기 전 2 → 3)");
+  await sql`update admission.profiles set is_reference = true where track_id = ${t0}`;
+  eq(await essayN(), 2, "참고용 학생은 자소서 목록 칩처럼 세지 않음(PR #195 검수 2)");
+  await sql`update admission.profiles set is_reference = false where track_id = ${t0}`;
+  eq(await essayN(), 3);
   await sql`insert into admission.essay_feedback (track_id, school_name, question_label, feedback, updated_at) values (${t0}, '', '가상 문항', '가상 피드백', now() - interval '1 hour')`;
   eq(await essayN(), 2, "학생 저장 뒤 피드백 → 빠짐");
   await sql`insert into admission.essays (track_id, school_name, question_label, content, writer, saved_at) values (${t0}, '', '가상 문항', '가상 글 2', '학생', now())`;

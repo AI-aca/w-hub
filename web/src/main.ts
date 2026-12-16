@@ -145,7 +145,8 @@ function sheetClick(e: MouseEvent): void {
   e.preventDefault();
   a.focus({ preventScroll: true }); // 옆 창을 닫으면 이 이름으로 커서가 돌아온다(dialog.ts 가 연 자리를 기억)
   a.setAttribute("aria-busy", "true"); // 받는 동안 누른 이름이 '여는 중'으로 보이게(느린 응답에 아무 일도 없는 것처럼 보이지 않게, sheet.css)
-  void quietly(() => studentSheet.open(app, id, to, location.hash)).finally(() => a.removeAttribute("aria-busy"));
+  const open = studentSheet.open, at = app, hash = location.hash;
+  void quietly(() => open(at, id, to, hash)).finally(() => a.removeAttribute("aria-busy"));
 }
 
 /** 이 학생 주소를 학생 한 명 화면으로 여는가(아니면 그 메뉴 화면 — 입시는 예전 입시 학생 화면, 그 밖은 '못 여는 메뉴') */
