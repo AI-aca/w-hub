@@ -101,8 +101,18 @@ test("같은 학년도는 다시 넣지 않음(창이 다른 학년도를 처음
   await expect(dlg.getByRole("alert")).toContainText(`이미 입시 ${AY}학년도에 등록되어 있습니다.`);
   await dlg.getByRole("button", { name: "취소" }).click();
   await expect(dlg).toHaveCount(0);
+  // [끝냄]: 확인 창에 학생 링크가 닫힌다는 말 · 끝난 뒤 닫은 링크 수 알림 · 링크가 실제로 닫힘(#220 검수 4)
+  const tr = Number((await admRow(request, "가상카드갑"))!.track_id);
+  const tok = String((await call(request, "admLink", { track_id: tr })).token);
+  const stuHome = async () => (await (await request.post(API, { headers: { origin: WEB }, data: { action: "stuHome", link: tok } })).json()) as J;
+  expect((await stuHome()).ok, "끝내기 전 학생 링크 열림").not.toBe(false);
   await card(page).getByRole("button", { name: "끝냄" }).click();
+  const ask = page.getByRole("dialog", { name: "입시 관리 끝내기" });
+  await expect(ask).toContainText("관리 중인 다른 학년도가 없으면 이 학생의 학생 링크가 닫힙니다.");
+  await ask.getByRole("button", { name: "끝내기" }).click();
+  await expect(page.getByText(`입시 ${AY}학년도 관리를 끝냈습니다. 학생 링크 1개를 닫았습니다.`)).toBeVisible({ timeout: 15_000 });
   await expect(card(page)).toContainText("끝냄", { timeout: 15_000 });
+  expect((await stuHome()).code, "끝낸 뒤 학생 링크 닫힘").toBe("link_closed");
   await expect(card(page).getByRole("button", { name: "다시 관리" })).toBeVisible();
   expect(((await call(request, "studentGet", { id: S.a })).adm_regs as J[]).map((g) => [g.school_year, g.status])).toEqual([[Number(AY), "done"]]);
   await card(page).getByRole("button", { name: "다시 관리" }).click();
@@ -130,4 +140,42 @@ test("학생 입력 권한만: 카드는 보이되 [입시 등록] 단추 대신
   const over = await card(page).evaluate((el) => el.scrollWidth - el.clientWidth);
   expect(over, "카드 가로 넘침 없음").toBeLessThanOrEqual(1);
   await shot(page, "입력권한_카드_390");
+});
+
+test("저장 중 창을 닫은 뒤 실패하면 알림으로 알림(#220 검수 1)", async ({ page }) => {
+  await open(page, "owner@test.kr", `/#/yonsei/students/${S.c}`);
+  await page.route(API, async (r) => {
+    if ((r.request().postDataJSON() as J | null)?.action !== "studentBulkSave") return r.continue();
+    await new Promise((x) => setTimeout(x, 1500));
+    await r.fulfill({ json: { ok: true, results: [{ key: "0", result: "failed", message: "가상 실패 까닭" }] } });
+  });
+  await card(page).getByRole("button", { name: "입시 등록" }).click();
+  const dlg = page.getByRole("dialog", { name: "입시 등록" });
+  await dlg.getByRole("button", { name: "입시 등록" }).click();
+  await expect(dlg.getByRole("button", { name: "등록 중…" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "닫기", exact: true }).click();
+  await expect(dlg).toHaveCount(0);
+  await expect(page.getByText("등록 — 가상 실패 까닭")).toBeVisible({ timeout: 10_000 });
+  await page.unroute(API);
+});
+
+test("보관한 학생: [입시 등록]·[다시 관리] 대신 한 줄 · 서버도 새 등록·다시 관리 거절(여러 명 등록 창 길도) · 끝냄은 받음(#220 검수 5)", async ({ page, request }) => {
+  // 을: 관리 중 → 보관해도 [끝냄]은 됨 → 끝낸 뒤 [다시 관리] 없음 · 서버 거절
+  const regB = ((await call(request, "studentGet", { id: S.b })).adm_regs as J[])[0];
+  await call(request, "studentArchive", { id: S.b, archived: true });
+  await call(request, "studentTrackSave", { student_id: S.b, school_year: Number(AY), status: "done", ver: regB.ver });
+  await expect(call(request, "studentTrackSave", { student_id: S.b, school_year: Number(AY), status: "active", ver: Number(regB.ver) + 1 })).rejects.toThrow("보관한 학생입니다.");
+  // 병: 등록 없음 → 보관 → 한 명 길·여러 명 길 모두 거절
+  await call(request, "studentArchive", { id: S.c, archived: true });
+  await expect(call(request, "studentTrackSave", { student_id: S.c, school_year: Number(AY) })).rejects.toThrow("보관한 학생입니다.");
+  const bulk = await call(request, "studentBulkSave", { rows: [{ key: "0", existing_id: S.c, name: "가상카드병" }], sci: true, school_year: Number(AY) });
+  expect((bulk.results as J[])[0]).toMatchObject({ result: "failed", message: expect.stringContaining("보관한 학생입니다.") });
+  await open(page, "owner@test.kr", `/#/yonsei/students/${S.c}`);
+  await expect(card(page)).toContainText("보관한 학생입니다. 보관을 풀면 입시에 등록할 수 있습니다.");
+  await expect(card(page).getByRole("button", { name: /입시 등록/ })).toHaveCount(0);
+  await page.goto(`/#/yonsei/students/${S.b}`);
+  await expect(card(page)).toContainText("끝냄", { timeout: 15_000 });
+  await expect(card(page).getByRole("button", { name: "다시 관리" })).toHaveCount(0);
+  await shot(page, "보관학생_카드_1440");
 });

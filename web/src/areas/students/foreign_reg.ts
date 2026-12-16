@@ -8,7 +8,8 @@ import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { FO_CLASSES } from "../../shared/core/adm_fields";
 import { admYearOf, admYearSel } from "../../shared/ui/admyear";
-import { errMsg, nw, openDialog, personName, toast, ymd } from "../../shared/ui/ui";
+import { ask, errMsg, nw, openDialog, personName, toast, ymd } from "../../shared/ui/ui";
+import { ARCHIVED_NOTE, endAsk, linksNote } from "./tracks";
 import { accessOf, can, type App } from "../../shell/app";
 import type { Student } from "./state";
 
@@ -16,6 +17,9 @@ import type { Student } from "./state";
 export interface ForeignReg { id: number; school_year: number; status: "active" | "done"; memo: string; ver: number; updated_at: string; updated_by: string; updated_by_name?: string }
 
 const KO = "외고·국제고 입시";
+
+/** 입시 영역이 열렸는가(원장은 늘 — 학생 등록 창 bulkadd.ts admWs 와 같은 조건) */
+const admOpen = (app: App): boolean => !!app.me.user.is_owner || app.me.areas.some((a) => a.workspace_id === app.ws && a.area === "admission" && a.ready);
 
 /** 입시 칸을 넣을 수 있는가: 입시 입력 권한 + 이 학생 센터가 내 입시 센터 범위 안 */
 function admInfoOk(app: App, s: Student): boolean {
@@ -25,17 +29,23 @@ function admInfoOk(app: App, s: Student): boolean {
 }
 
 export function foreignRegCard(app: App, s: Student, regs: ForeignReg[], o: { busy: boolean; setBusy: (b: boolean) => void; reload: () => void }): TemplateResult {
-  const admin = can(app, "students", "admin");
+  // 입시 영역이 열린 작업공간에서만(학생 등록 창의 입시 등록 칸과 같은 조건 — bulkadd.ts admWs, #220 검수 6)
+  if (!admOpen(app)) {
+    return html`<div class="card" style="max-width:820px;margin-bottom:12px" aria-label=${KO} data-testid="stu-foreign-reg"><div class="ch"><h3>${KO}</h3></div>
+      <div class="cb"><span class="note">입시 메뉴가 아직 열리지 않아 입시 등록을 할 수 없습니다.</span></div></div>`;
+  }
+  const admin = can(app, "students", "admin"), archived = s.status === "archived";
   const flip = async (g: ForeignReg) => {
     if (o.busy) return;
+    const to = g.status === "active" ? "done" : "active";
+    if (to === "done" && !await ask("입시 관리 끝내기", endAsk(g.school_year), "끝내기")) return;
     o.setBusy(true);
     try {
-      const to = g.status === "active" ? "done" : "active";
-      await api("studentTrackSave", { student_id: s.id, school_year: g.school_year, status: to, ver: g.ver });
-      toast(to === "active" ? `입시 ${g.school_year}학년도 관리 대상으로 두었습니다.` : `입시 ${g.school_year}학년도 관리를 끝냈습니다.`, "ok");
-      o.reload();
+      const r = await api<{ links_closed?: number }>("studentTrackSave", { student_id: s.id, school_year: g.school_year, status: to, ver: g.ver });
+      toast(to === "active" ? `입시 ${g.school_year}학년도 관리 대상으로 두었습니다.` : `입시 ${g.school_year}학년도 관리를 끝냈습니다.${linksNote(r.links_closed)}`, "ok");
     } catch (e) { toast(errMsg(e), "bad"); }
     o.setBusy(false);
+    o.reload(); // 실패해도(다른 사람이 먼저 바꿈 409 등) 다시 읽어 다음 누름이 새 값으로(#220 검수 3)
   };
   const active = regs.some((g) => g.status === "active");
   return html`<div class="card" style="max-width:820px;margin-bottom:12px" aria-label=${KO} data-testid="stu-foreign-reg"><div class="ch"><h3>${KO}</h3></div>
@@ -43,10 +53,11 @@ export function foreignRegCard(app: App, s: Student, regs: ForeignReg[], o: { bu
       ${regs.length ? regs.map((g) => html`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:2px 0">
           <b>입시 ${g.school_year}학년도</b><span class=${g.status === "active" ? "chip info" : "chip"}>${g.status === "active" ? "관리 중" : "끝냄"}</span>
           <span class="note">${nw(ymd(g.updated_at))} · ${personName(g.updated_by, g.updated_by_name, app.me.user)}</span>
-          ${admin ? html`<button class="btn sm" ?disabled=${o.busy} @click=${() => void flip(g)}>${g.status === "active" ? "끝냄" : "다시 관리"}</button>
+          ${admin && !(archived && g.status !== "active") ? html`<button class="btn sm" ?disabled=${o.busy} @click=${() => void flip(g)}>${g.status === "active" ? "끝냄" : "다시 관리"}</button>
             <span class="note">${g.status === "active" ? "끝내면 입시 목록에서 빠집니다. 입시 메뉴 왼쪽 위 '끝낸 학생도 보기'로 다시 봅니다(지우지 않음)." : "다시 관리하면 입시 목록에 다시 나옵니다."}</span>` : nothing}</div>`)
         : html`<span class="note">${KO}에 등록되지 않았습니다.</span>`}
-      ${admin
+      ${admin && archived ? html`<div class="note" style="margin-top:6px">${ARCHIVED_NOTE}</div>`
+        : admin
         ? html`<div style="margin-top:6px"><button class="btn sm" ?disabled=${o.busy} @click=${() => regDialog(app, s, regs, o.reload)}>${active ? "다른 학년도 입시 등록" : "입시 등록"}</button></div>`
         : html`<div class="note" style="margin-top:6px">입시 등록·끝내기는 학생 관리 권한이 있는 분이 합니다.</div>`}
     </div></div>`;
@@ -60,6 +71,9 @@ function regDialog(app: App, s: Student, regs: ForeignReg[], reload: () => void)
   const f = { year: first, tgt: "", tch: "", cls: "", ref: false, busy: false, err: "" };
   const info = admInfoOk(app, s);
   const dirty = () => !!(f.tgt.trim() || f.tch.trim() || f.cls || f.ref);
+  // 저장 중 창을 닫아도 저장은 끝까지 간다 — 그 뒤 실패는 닫힌 창 대신 알림으로(#220 검수 1). 성공 알림은 늘 뜸
+  let alive = true;
+  const failed = (msg: string, redraw: () => void) => { f.err = msg; f.busy = false; if (alive) redraw(); else toast(`입시 ${f.year}학년도 등록 — ${msg}`, "bad"); reload(); };
   openDialog("입시 등록", (close, redraw, cancel) => {
     const go = async (e?: Event) => {
       e?.preventDefault();
@@ -71,13 +85,14 @@ function regDialog(app: App, s: Student, regs: ForeignReg[], reload: () => void)
         const r = await api<{ results: { result: string; sci?: boolean; message?: string }[] }>("studentBulkSave",
           { rows: [{ key: "0", existing_id: s.id, name: s.name, ...(adm ? { adm } : {}) }], sci: true, school_year: Number(f.year), adm_work: "manage" });
         const one = r.results[0];
-        if (one?.result === "failed") { f.err = one.message ?? "등록하지 못했습니다."; f.busy = false; redraw(); return; }
-        if (one?.result === "existing" && !one.sci) { f.err = `이미 입시 ${f.year}학년도에 등록되어 있습니다. 새로 불러온 뒤 확인하세요.`; f.busy = false; redraw(); reload(); return; }
+        // 줄 실패(다른 사람이 먼저 등록한 뒤 입시 칸을 보냄 · 보관한 학생 등)도 다시 읽어 카드가 서버 값으로(#220 검수 2)
+        if (one?.result === "failed") { failed(one.message ?? "등록하지 못했습니다.", redraw); return; }
+        if (one?.result === "existing" && !one.sci) { failed(`이미 입시 ${f.year}학년도에 등록되어 있습니다.`, redraw); return; }
         toast(`입시 ${f.year}학년도 ${KO}에 등록했습니다.`, "ok");
         f.busy = false;
         close();
         reload();
-      } catch (err) { f.err = errMsg(err); f.busy = false; redraw(); }
+      } catch (err) { failed(errMsg(err), redraw); }
     };
     const txt = (k: "tgt" | "tch") => (e: Event) => { f[k] = (e.target as HTMLInputElement).value; };
     return html`<form class="db" style="display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:var(--sp-3)" @submit=${go}>
@@ -97,7 +112,7 @@ function regDialog(app: App, s: Student, regs: ForeignReg[], reload: () => void)
       <div class="df"><button class="btn" ?disabled=${f.busy} @click=${cancel}>취소</button>
         <button class="btn pri" ?disabled=${f.busy} @click=${() => void go()}>${f.busy ? "등록 중…" : "입시 등록"}</button></div>`;
   }, {
-    size: "s", dirty,
+    size: "s", dirty, onClose: () => { alive = false; },
     leave: (how) => (f.busy ? { msg: `입시 등록을 저장하는 중입니다. ${how === "close" ? "닫아도" : "옮겨도"} 저장은 끝까지 됩니다.`, go: how === "close" ? "닫기" : "옮기기", stay: "기다리기" } : null),
   });
 }
