@@ -19,7 +19,8 @@ export interface GuideStep {
   /** [그 화면으로 가기] 주소(지금 주소를 보고 만든다). 없으면 단추를 두지 않는다 */
   go?: (cur: Route) => { menu: string; href: string };
 }
-export interface GuideTask { id: string; title: string; steps: GuideStep[]; need?: Need }
+/** only = 그 작업공간에만 있는 일(A = 영재학교·과학고, B = 외고·국제고 — 입시처럼 두 작업공간의 화면이 다른 메뉴). 없으면 둘 다 */
+export interface GuideTask { id: string; title: string; steps: GuideStep[]; need?: Need; only?: "A" | "B" }
 export interface MenuGuide { name: string; tasks: GuideTask[] }
 
 const to = (menu: string, ...parts: string[]) => (cur: Route) => ({ menu, href: href(cur.ws, menu, ...parts) });

@@ -38,6 +38,10 @@ button.item.gd-row{width:100%;border:0;background:transparent;font:inherit;text-
 .gd-old>h3{margin:0;font-size:var(--fs-l)}
 .mk-help h3{margin:var(--sp-3) 0 var(--sp-1);font-size:var(--fs-m)}
 .mk-help p,.mk-help li{font-size:var(--fs-m);line-height:1.7;color:var(--ink2);margin:var(--sp-hair) 0}
+/* 입시 '알아 둘 것'(areas/admission/guide_ref.ts): 주제 하나 = 접힌 제목 줄, 누르면 펴짐 */
+.gd-ref{border-bottom:1px solid var(--line);padding:var(--sp-2) 0}
+.gd-ref>summary{cursor:pointer;font-weight:700;font-size:var(--fs-m)}
+.gd-ref>ul{margin:var(--sp-1) 0 0;padding-left:var(--sp-5)}
 @media (max-width:767px){
   .gd-body{grid-template-columns:minmax(0,1fr);gap:var(--sp-3)}
   .gd-tasks{position:static}

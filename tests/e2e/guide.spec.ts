@@ -408,7 +408,7 @@ test("창(390): 위 띠는 동그라미 단추(44px) 하나로 한 줄, 창은 �
   await snap(page, "g04_사용안내_390");
 });
 
-test("홈·학생·기출 분석·입시 자소서: 위 띠 단추로 열림(1280·1024) · 입시는 '이 메뉴 사용법'에 옛 입시 안내 글 · 입시 왼쪽 아래는 '사용 안내' 한 줄", async ({ page }) => {
+test("홈·학생·기출 분석·입시 자소서: 위 띠 단추로 열림(1280·1024) · 입시는 '이 메뉴 사용법'에 하려는 일(자소서 일이 먼저) + 알아 둘 것(접힌 주제) · 입시 왼쪽 아래는 '사용 안내' 한 줄", async ({ page }) => {
   test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
   test.setTimeout(120_000);
   sql(`update core.workspace_areas set ready = true where workspace_id = '${WS}'`); // 기출 분석·입시 켜기(시험 DB 만, 끝에 resetDb)
@@ -423,11 +423,18 @@ test("홈·학생·기출 분석·입시 자소서: 위 띠 단추로 열림(128
       await expect(guide(page), `${w} ${name}`).toBeVisible();
       if (name === "입시 자소서") {
         await expect(guide(page).getByRole("tab", { name: "이 메뉴 사용법 · 입시" })).toHaveAttribute("aria-selected", "true");
-        await expect(guide(page).locator(".gd-legacy")).toContainText("선생님 사용 안내");
-        // 머리 줄은 제목만 빼고 권한 범위 칩은 남김(검수 Cf164 L4)
-        await expect(guide(page).locator(".gd-legacy .head .title")).toBeHidden();
-        await expect(guide(page).locator(".gd-legacy .head .chip")).toHaveText("선생님 안내와 관리 안내");
-        if (w === 1280) await snap(page, "g08_사용안내_입시_옛안내글");
+        // 위 = 하려는 일(네 메뉴 모두, 지금 메뉴 자소서의 첫 일이 먼저 골라짐 — 원장 계정은 모든 일) · 아래 = 알아 둘 것(옛 입시 안내를 주제별로, 접힌 채)
+        const g = guide(page);
+        await expect(g.locator(".gd-steps h3")).toHaveText(BY_MENU.essay.tasks[0].title);
+        await expect(g.locator(".gd-task").first()).toHaveText(BY_MENU.record.tasks.filter((t) => t.only !== "B")[0].title);
+        await expect(g.getByRole("button", { name: BY_MENU.interview.tasks.find((t) => t.only === "B")!.title }), "다른 작업공간에만 있는 일은 뺌").toHaveCount(0);
+        await expect(g.locator("#gd-old-h")).toHaveText("알아 둘 것");
+        const ref = g.locator(".gd-old details.gd-ref");
+        await expect(ref.first()).not.toHaveAttribute("open", "");
+        await ref.filter({ hasText: "내신 관문과 점수 읽는 법" }).locator("summary").click();
+        await expect(ref.filter({ hasText: "내신 관문과 점수 읽는 법" })).toContainText("B 가 꼭 2개이면 주의");
+        await expect(g.locator(".gd-legacy"), "옛 안내 글을 통째로 열지 않음").toHaveCount(0);
+        if (w === 1280) await snap(page, "g08_사용안내_입시_알아둘것");
       }
       await page.keyboard.press("Escape");
       await expect(guide(page)).toHaveCount(0);
