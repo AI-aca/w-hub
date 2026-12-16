@@ -8,7 +8,7 @@
 //       · #/<작업공간>/admission/<학생 id>/report/<진단 번호>/<parent|teacher|admin>(진단 결과표 3종, 6-4).
 // 영역이 꺼져 있으면(ready=false) 메뉴에 나오지 않는다(운영 화면 변화 없음). 작업공간 B(외고·국제고) 입시는 통합 구조 안에 넣을 때(계획서 14장).
 import { html, nothing, type TemplateResult } from "lit-html";
-import { admGo, admHref, href, markQ, qChanged, replaceHash, withQ } from "../../shared/core/route";
+import { admGo, admHref, forgetQ, href, markQ, qChanged, replaceHash, withQ } from "../../shared/core/route";
 import { admInner, isAdmMenu } from "../../shared/core/admroute";
 import { nw, ymd } from "../../shared/ui/ui";
 import { type Col, sortRows, table } from "../../shared/ui/table";
@@ -30,7 +30,7 @@ import { guideMain } from "./guide";
 import { exemplarsMain } from "./exemplars";
 import { materialsMain } from "./materials";
 import { passSave, schoolOf, sciCols } from "./scilist";
-import { giftedPassed, KIND_KO } from "./sciwords";
+import { giftedPassed, KIND_KO, passOpen } from "./sciwords";
 import { admNav, LIST_PAGES, PAGES } from "./tabs";
 import { essayMain } from "./essayedit";
 import { essayDialog, essayViewMain } from "./essayview";
@@ -76,9 +76,10 @@ export function admissionView(app: App): View {
   if (Object.hasOwn(LIST_PAGES, sel) && p.length === 1) {
     L.view = LIST_PAGES[sel].view;
     // 목록마다 칩이 다르다 — 다른 목록으로 옮기면 칩은 '전체'로(주소에 f 가 있으면 applyQ 가 다시 켬)
+    // 옮긴 목록은 주소 조건을 다시 읽는다(forgetQ — 주소가 앞 목록과 같은 조건이어도 f 칩이 켜지게, 홈 [모두 보기] 자소서 f=rw → 면접 f=rw)
     // 그 목록에만 있는 칸(지원학교·구분·내신 관문·반영 학기)은 목록마다 따로 기억한다 — 다른 목록에 칸이 없는 값이 걸리지 않게(검수 Rv162 ①).
     //   네 목록이 같이 쓰는 것은 학년도·센터·학급·검색뿐
-    if (page0 !== sel) { mine[page0] = { gate: L.gate, stage: L.stage, work: L.work, school: L.school }; Object.assign(L, mine[sel] ?? { gate: "", stage: "", work: "", school: "" }); L.chip = ""; L.more = false; }
+    if (page0 !== sel) { mine[page0] = { gate: L.gate, stage: L.stage, work: L.work, school: L.school }; Object.assign(L, mine[sel] ?? { gate: "", stage: "", work: "", school: "" }); L.chip = ""; L.more = false; forgetQ("admission"); }
     page0 = sel;
     L.v = app.route.q.v ?? "";
     if (L.data) { applyQ(app, app.route.q); markQ("admission", qOf(true)); }
@@ -270,6 +271,8 @@ function chipsOf(rows: Row[]): QChip<Row>[] {
       { key: "pf", label: "합격 합계", test: (r) => r.gifted_final === "합" || r.result_final === "합", title: "둘 다 합격해도 한 명" },
       { key: "sa", label: "과학고 지원", test: (r) => !giftedPassed(r), note: "영재학교 최종 합격 학생은 뺌" },
       { key: "nd", label: `지원학교 미정(${KIND_KO[L.kind]})`, test: (r) => (L.kind === "gifted" ? !r.gifted_school : !giftedPassed(r) && !r.target_school), tone: "warn" },
+      // 홈 할 일 '지원·합격 · 합불 미입력'과 같은 판정(lib admission_sci passOpen, 주소 f=nr)
+      { key: "nr", label: "합불 미입력", test: (r) => passOpen(r, foTarget(r.target_school), false), tone: "warn", title: "지원했는데 최종 합불이 비어 있고 1·2차에서 떨어지지 않은 학생" },
     ];
   }
   return [

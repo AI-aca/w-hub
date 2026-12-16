@@ -14,8 +14,10 @@ export const OWNER = { email: "owner@test.kr", name: "가상 선생" };
 export const C1 = "달빛(지역)", C2 = "물빛(지역)";
 /** 응시자 4명 + 아직 안 넣은 2명(창·학생 넣기 단계에서 넣음) */
 export const NAMES = ["한별", "새솔", "온유", "다온", "시우", "하람"];
-export const S: { e1: number; e2: number } = { e1: 0, e2: 0 };
-/** 권한마다 보이는 일을 보려는 가상 계정(모의고사 열람·입력 + 학생 열람) */
+export const S: { e1: number; e2: number; cA: number; cB: number; tA2: number; sess: number[] } = { e1: 0, e2: 0, cA: 0, cB: 0, tA2: 0, sess: [] };
+/** 실전특강 가상 자료 이름: 과정 셋(갑 = 학기 둘·자료 있음, 을 = 학기 둘, 병 = 학기 없음), 갑 과정의 반 둘 */
+export const K = { cA: "가상 과정 갑", cB: "가상 과정 을", cC: "가상 과정 병", k1: "가상 1반", k2: "가상 2반" } as const;
+/** 권한마다 보이는 일을 보려는 가상 계정(모의고사 열람·입력 + 학생 열람 + 실전특강 수업 열람 · 평가 열람·입력) */
 export const USERS = { viewer: "gd-vw@test.kr", editor: "gd-ed@test.kr" } as const;
 
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
@@ -29,13 +31,14 @@ async function call(rq: APIRequestContext, tk: string, action: string, body: J =
 export async function seed(rq: APIRequestContext): Promise<void> {
   sql(`update core.workspaces set name = case id when 'weiz' then '작업공간 A' else '작업공간 B' end`);
   sql(`update org.centers set name = '센터 ' || sort where name not in ('${C1}', '${C2}')`);
-  sql(`update core.workspace_areas set ready = true where workspace_id = '${WS}' and area in ('students', 'scores_mock')`);
+  sql(`update core.workspace_areas set ready = true where workspace_id = '${WS}' and area in ('students', 'scores_mock', 'class', 'scores_weekly')`);
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(OWNER.email)}&name=${encodeURIComponent(OWNER.name)}`)).text();
   const tk = (await (await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: cred } })).json()).token as string;
   for (const [role, email] of Object.entries(USERS)) {
     const c = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(email)}`)).text();
     await rq.post(API, { headers: { origin: WEB }, data: { action: "login", credential: c } }); // 처음 로그인 = 계정 생김(승인 전)
-    await call(rq, tk, "userSave", { email, status: "approved", memberships: [{ workspace_id: WS, area: "scores_mock", role }, { workspace_id: WS, area: "students", role: "viewer" }] });
+    await call(rq, tk, "userSave", { email, status: "approved", memberships: [{ workspace_id: WS, area: "scores_mock", role }, { workspace_id: WS, area: "students", role: "viewer" },
+      { workspace_id: WS, area: "class", role: "viewer" }, { workspace_id: WS, area: "scores_weekly", role }] });
   }
   const centers = (await call(rq, tk, "me")).centers as J[];
   const cid = (n: string) => centers.find((c) => c.name === n).id;
@@ -54,6 +57,54 @@ export async function seed(rq: APIRequestContext): Promise<void> {
     for (const [k, t] of g.takers.entries()) await call(rq, tk, "mockTakerSave", { id, attempt_id: t.id, ver: t.ver, grade: k % 2 ? "중1" : "중2" });
     const cells = g.takers.flatMap((t: J) => { const k = ids.indexOf(t.student_id); return [...g.items.math, ...g.items.sci].map((x: J, j: number) => ({ attempt_id: t.id, item_id: x.id, value: Math.min(10, Math.max(0, 9 - k - (j % 3) + round)), from: null })); });
     await call(rq, tk, "mockPaste", { id, cells });
+  }
+  await seedClass(rq, tk, ids.slice(0, 4));
+}
+
+/** 실전특강 가상 자료(그림 c-*·b-cond): 날짜는 모두 지난 해 — 기본 학기·기본 회차가 오늘 날짜에 따라 바뀌지 않게(갑 과정 [2차]·마지막 회차).
+ *  수강생은 모의고사 응시자 넷만(학생 넣기 창의 기본 목록이 바뀌지 않게): 1반 둘·2반 둘. 회차 셋 × 수학·과학, 반 둘이 같은 회차 */
+async function seedClass(rq: APIRequestContext, tk: string, stu: string[]): Promise<void> {
+  const setup = (kind: string, body: J) => call(rq, tk, "classSetup", { kind, ...body });
+  for (const n of [K.cA, K.cB, K.cC]) await setup("course", { name: n });
+  let m = await call(rq, tk, "classMeta");
+  const course = (n: string) => m.courses.find((c: J) => c.name === n).id as number;
+  S.cA = course(K.cA); S.cB = course(K.cB);
+  for (const c of [S.cA, S.cB]) {
+    const nm = c === S.cA ? "갑" : "을";
+    await setup("term", { course_id: c, name: `[1차] 가상 ${nm}`, starts_on: "2025-03-01", ends_on: "2025-06-30" });
+    await setup("term", { course_id: c, name: `[2차] 가상 ${nm}`, starts_on: "2025-08-01", ends_on: "2025-12-20" });
+  }
+  await setup("subject", { course_id: S.cA, name: "대수", category: "수학" });
+  await setup("subject", { course_id: S.cA, name: "물리", category: "과학" });
+  for (const n of [K.k1, K.k2]) await setup("class", { course_id: S.cA, name: n });
+  m = await call(rq, tk, "classMeta");
+  S.tA2 = m.terms.find((t: J) => t.course_id === S.cA && t.name.startsWith("[2차]")).id;
+  const sub = (n: string) => m.subjects.find((x: J) => x.course_id === S.cA && x.name === n).id as number;
+  const kls = [K.k1, K.k2].map((n) => m.classes.find((x: J) => x.course_id === S.cA && x.name === n).id as number);
+  const math = sub("대수"), sci = sub("물리");
+  await call(rq, tk, "rulesSave", { course_id: S.cA, weights: { att: 5, book: 5, beh: 5, act: 5, hw: 10, test: 20, mock: 50 }, hw_scale: { A: 100, B: 60, C: 20, D: 0 },
+    note_penalty: 2, alert: { drop: 15, gap: 20, rep: 2, days: 7 }, mock_default: { [math]: 40, [sci]: 30 } });
+  for (const [i, id] of stu.entries()) {
+    await call(rq, tk, "rosterAdd", { course_id: S.cA, student_ids: [id] });
+    const r = (await call(rq, tk, "rosterList", { course_id: S.cA })).rows.find((x: J) => x.student_id === id);
+    await call(rq, tk, "rosterSave", { course_id: S.cA, student_id: id, ver: r.ver, class_id: kls[i < 2 ? 0 : 1] });
+  }
+  S.sess = [];
+  for (const [w, d] of ["2025-08-02", "2025-08-09", "2025-08-16"].entries()) {
+    for (const [subject_id, day] of [[math, d], [sci, d.replace(/\d\d$/, (x) => String(Number(x) + 1).padStart(2, "0"))]] as const) {
+      const r = await call(rq, tk, "sessionSave", { term_id: S.tA2, on_date: day, start_t: "10:00", end_t: "12:00", week_label: `${w + 1}주`, mock: true,
+        cells: kls.map((class_id) => ({ class_id, subject_id, staff_id: null })) });
+      const sid = r.sessions.find((x: J) => x.on_date === day).id as number;
+      S.sess.push(sid);
+      const max = subject_id === math ? 40 : 30;
+      for (const [k, class_id] of kls.entries()) {
+        const mine = stu.filter((_, i) => (i < 2 ? 0 : 1) === k);
+        const paste = (field: string, f: (i: number) => unknown) => call(rq, tk, "recordsPaste", { session_id: sid, class_id, field, rows: mine.map((student_id, i) => ({ student_id, value: f(i + 2 * k) })) });
+        await paste("mock", (i) => max - 4 * i - w);
+        await paste("test", (i) => 92 - 7 * i + 2 * w);
+        await paste("hw", (i) => "ABCD"[i]);
+      }
+    }
   }
 }
 
@@ -108,6 +159,10 @@ async function choose(page: Page, el: Locator, value: string): Promise<void> { a
 const top = (page: Page, name: string) => page.locator("header.top nav.menu").getByRole("link", { name, exact: true });
 const side = (page: Page, name: string) => page.locator("aside.side").getByRole("link", { name, exact: true });
 const dlg = (page: Page) => page.locator("dialog[open]").last();
+/** 실전특강 왼쪽 위 칸(과정·학기) */
+const mtop = (page: Page) => page.locator("aside.side .s1.mtop");
+/** 서버 자료를 받아 그리기를 기다릴 때(시작 화면 go() 와 같은 15초) */
+const LOAD = { timeout: 15_000 };
 /** 학생 넣기 창: 기본 목록(영재학교·과학고·실전특강)에 없는 가상 학생은 이름으로 찾아 고른다 */
 async function findPick(p: Page, name: string, clip?: string): Promise<void> {
   await type(p, dlg(p).getByLabel(clip ? ui(clip, 0) : "이름 찾기", { exact: true }), name);
@@ -168,6 +223,67 @@ export const TASKS: Task[] = [
     "m-undo-1": (p) => click(p, p.getByRole("button", { name: ui("m-undo-1") })),
     "m-undo-2": async (p) => { const rows = dlg(p).locator("table tbody tr"); await expect(rows.first()).toBeVisible(); await point(p, rows.nth(0)); await point(p, rows.nth(1)); await rest(p, 600); },
     "m-undo-3": async (p) => { await click(p, dlg(p).locator("table tbody tr").first().getByRole("button", { name: ui("m-undo-3") })); await click(p, dlg(p).getByRole("button", { name: ui("m-undo-3"), exact: true })); },
+  } },
+  // 실전특강(가상 과정 갑·을·병). 넓은 폭(1280)에서 과정·학기는 왼쪽 위 칸, 1024 에서는 조건 줄 맨 앞(#183)
+  { id: "c-pick", prep: (p) => go(p, `/#/${WS}/home`), steps: {
+    "c-pick-1": async (p) => { await click(p, top(p, ui("c-pick-1"))); await expect(mtop(p).getByLabel("과정", { exact: true })).toBeVisible(LOAD); },
+    "c-pick-2": async (p) => { await choose(p, mtop(p).getByLabel(ui("c-pick-2"), { exact: true }), String(S.cB)); await expect(mtop(p).getByRole("button", { name: "[2차]", exact: true })).toHaveAttribute("aria-pressed", "true", LOAD); },
+    "c-pick-3": async (p) => {
+      await click(p, mtop(p).getByRole("group", { name: ui("c-pick-3", 0), exact: true }).getByRole("button", { name: "[1차]", exact: true }));
+      await click(p, side(p, ui("c-pick-3", 1)));
+      await expect(mtop(p).getByRole("button", { name: "[1차]", exact: true })).toHaveAttribute("aria-pressed", "true", LOAD);
+    },
+    // 영상 크기가 정해져 있어 창 폭을 바꾸지 않고 접기 단추로 보인다(좁은 폭과 같은 자리 — #183 시험이 1024·768·390 을 봄)
+    "c-pick-4": async (p) => {
+      await click(p, p.getByRole("button", { name: ui("c-pick-4", 0), exact: true }));
+      const c = p.locator(".head .cond");
+      await point(p, c.getByLabel("과정", { exact: true })); await point(p, c.getByRole("group", { name: "학기", exact: true })); await rest(p, 500);
+      await click(p, p.getByRole("button", { name: ui("c-pick-4", 1), exact: true }));
+      await expect(mtop(p).getByLabel("과정", { exact: true })).toBeVisible();
+    },
+  } },
+  { id: "c-input", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/summary`), steps: {
+    "c-input-1": async (p) => { await click(p, side(p, ui("c-input-1"))); await expect(p.getByLabel(`${NAMES[0]} 출결`, { exact: true })).toBeVisible(LOAD); },
+    "c-input-2": async (p) => {
+      await choose(p, p.locator(".head .cond").getByLabel(ui("c-input-2", 0), { exact: true }), String(S.sess[2]));
+      await click(p, p.getByRole("tablist", { name: ui("c-input-2", 1), exact: true }).getByRole("tab", { name: K.k2, exact: true }));
+      await expect(p.getByLabel(`${NAMES[3]} 출결`, { exact: true })).toBeVisible(LOAD);
+    },
+    "c-input-3": async (p) => {
+      await choose(p, p.getByLabel(`${NAMES[3]} 출결`, { exact: true }), "지각");
+      await choose(p, p.getByLabel(`${NAMES[3]} 과제`, { exact: true }), "B");
+      const t = p.getByLabel(`${NAMES[3]} 위클리테스트`, { exact: true });
+      await click(p, t); await t.fill(""); await t.pressSequentially("88", { delay: pace ? 130 : 0 }); await p.keyboard.press("Enter"); await rest(p, 900);
+      await expect(p.locator(".head .savest")).toHaveText("저장됨", { timeout: 15_000 }); // 서버가 답한 뒤에만 저장됨(보내는 동안은 저장 중…)
+    },
+    "c-input-4": async (p) => {
+      await click(p, p.getByRole("button", { name: ui("c-input-4"), exact: true }));
+      await point(p, dlg(p).getByLabel("붙여넣을 내용", { exact: true })); await rest(p, 600);
+      await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 500);
+    },
+  } },
+  { id: "c-dash", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/summary`), steps: {
+    "c-dash-1": async (p) => {
+      await click(p, side(p, ui("c-dash-1", 0)));
+      await click(p, p.getByRole("tablist", { name: ui("c-dash-1", 1), exact: true }).getByRole("tab", { name: K.k2, exact: true }));
+      await expect(p.locator(".main table.ev tbody tr")).toHaveCount(2, LOAD);
+    },
+    "c-dash-2": async (p) => { const th = p.locator(".main table.ev th", { hasText: new RegExp(`^${ui("c-dash-2")}`) }); await click(p, th); await click(p, th); },
+    "c-dash-3": async (p) => {
+      await click(p, p.locator(".main table.ev tbody tr").nth(1));
+      await point(p, p.locator(".main .card", { hasText: "학생 상세" })); await rest(p, 600);
+      await click(p, p.locator(".main .fcs button.fc").first());
+    },
+  } },
+  // 공통 글 b-cond 첫 단계(그림 하나): 메뉴 전체 고르기는 왼쪽 위 칸, 화면 조건(회차·반)은 조건 줄
+  { id: "b-cond", prep: (p) => go(p, `/#/${WS}/class/c${S.cB}/summary`), steps: {
+    "b-cond-1": async (p) => {
+      await choose(p, mtop(p).getByLabel(ui("b-cond-1", 0), { exact: true }), String(S.cA));
+      await point(p, mtop(p).getByRole("group", { name: ui("b-cond-1", 1), exact: true }));
+      await click(p, side(p, "성적 입력"));
+      await point(p, p.locator(".head .cond").getByLabel("회차", { exact: true }));
+      await point(p, p.getByRole("tablist", { name: "반", exact: true }));
+    },
   } },
 ];
 

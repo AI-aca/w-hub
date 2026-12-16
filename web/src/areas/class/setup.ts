@@ -3,12 +3,12 @@
 // 이미 있는 항목을 고치면 바뀐 칸만 칸 저장(setupCell + from) — 그사이 다른 분이 같은 칸을 바꿨으면 충돌 창. 만들기·삭제는 그대로 classSetup.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { go, href } from "../../shared/core/route";
+import { go, href, parseRoute, replaceHash } from "../../shared/core/route";
 import { ask, dt, errMsg, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { classes, type Klass, loadMeta, type Meta, S, setMeta, staffName, subjects, terms } from "./state";
-import { classCond } from "./cond";
+import { classCond, pickTerm } from "./cond";
 import { innerTabs } from "./inner";
 import { classLogButton, conflictAsk, isCode, saveErr, saveOnce, saveView } from "./log";
 
@@ -16,8 +16,11 @@ import { classLogButton, conflictAsk, isCode, saveErr, saveOnce, saveView } from
 interface Usage { id: number; students: number; left: number; slots: number; sessions: number; curriculum: number; records: number; followups: number }
 const U = { course: 0, rows: [] as Usage[], ok: false };
 async function loadUsage(app: App): Promise<void> {
-  U.course = S.courseId;
-  try { U.rows = (await api<{ usage: Usage[] }>("classUsage", { course_id: S.courseId })).usage; U.ok = true; } catch (e) { U.rows = []; U.ok = false; toast(errMsg(e), "bad"); }
+  // 과정을 빨리 바꾸면 늦게 온 앞 과정의 쓰임 수는 버린다(앞 과정 숫자로 새 과정 반을 숨기거나 지우는 판단을 하지 않게)
+  const c = S.courseId;
+  U.course = c;
+  try { const rows = (await api<{ usage: Usage[] }>("classUsage", { course_id: c })).usage; if (U.course !== c) return; U.rows = rows; U.ok = true; }
+  catch (e) { if (U.course !== c) return; U.rows = []; U.ok = false; toast(errMsg(e), "bad"); }
   app.redraw();
 }
 const usageOf = (id: unknown) => U.rows.find((u) => u.id === id);
@@ -89,8 +92,19 @@ async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: 
 
 async function call(app: App, body: Record<string, unknown>, msg: string, close?: () => void): Promise<boolean> {
   try {
+    const before = new Set((S.meta?.courses ?? []).map((c) => c.id));
     const r = await saveOnce(app, "setup", () => api<Meta & { result?: string }>("classSetup", { course_id: S.courseId, ...body }));
     setMeta(r);
+    // 지금 보던 학기를 지웠으면 '찾을 수 없음' 화면이 아니라 같은 과정의 기본 학기 설정으로(학기가 하나도 안 남으면 그 과정의 설정 c<과정 id>, #183 검수 1).
+    // 과정을 새로 만들었으면 그 과정이 골라진 채 설정으로 — 학기 [+ 추가]가 새 과정에 붙는다(검수 2)
+    const made = body.kind === "course" && !body.id ? r.courses.find((c) => !before.has(c.id)) : undefined;
+    // 화면은 주소 그대로: 설정 주소에서 만들면 설정, 화면 없는 주소(빈 자료의 #/<ws>/class)면 화면도 비워 첫 학기를 넣으면 전처럼 수업 현황으로
+    const keep = parseRoute().parts[1];
+    if (made) go(app.ws, "class", `c${made.id}`, ...(keep ? [keep] : []));
+    else if (S.termId && !r.terms.some((t) => t.id === S.termId)) {
+      const t = pickTerm(r.terms.filter((x) => x.course_id === S.courseId));
+      replaceHash(href(app.ws, "class", t ? String(t.id) : `c${S.courseId}`, "setup"));
+    }
     toast(r.result === "hidden" ? "쓰인 곳이 있어 목록에서 숨겼습니다." : msg, "ok");
     if (body.kind === "class") void loadUsage(app);
     app.redraw();
@@ -149,7 +163,8 @@ const list = (app: App, kind: Kind, items: Record<string, unknown>[], sub: (x: R
   <div class="card"><div class="ch"><h3>${KO[kind]}</h3><span class="chip">${items.length}</span><div class="sp"></div>
     ${kind !== "course" && !S.courseId ? nothing : html`<button class="btn sm" @click=${() => edit(app, kind, null)}>+ 추가</button>`}</div>
     <div class="cb" style="padding:4px 8px">${items.length ? items.map((x) => html`<a class="item" @click=${() => edit(app, kind, x)}>
-      ${String(x.name)}${x.active === false ? html`<span class="chip">숨김</span>` : nothing}<small>${dt(sub(x))}</small></a>`) : html`<div class="note" style="padding:8px">없습니다.</div>`}</div></div>`;
+      ${String(x.name)}${x.active === false ? html`<span class="chip">숨김</span>` : nothing}<small>${dt(sub(x))}</small></a>`)
+      : html`<div class="note" style="padding:8px">${kind === "term" && S.courseId ? "이 과정에 아직 학기가 없습니다. [+ 추가]로 첫 학기를 넣으세요." : "없습니다."}</div>`}</div></div>`;
 
 async function move(app: App, id: number, d: -1 | 1): Promise<void> {
   const ids = classes(true).map((c) => c.id), i = ids.indexOf(id), j = i + d;
