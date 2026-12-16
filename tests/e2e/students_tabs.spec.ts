@@ -38,6 +38,8 @@ const ACCTS: [string, string, J[]][] = [
 const tabs = (page: Page) => page.locator(".head .tabs a");
 /** [바뀐 내역] 옆 창(공용 history_drawer — 머리 보조 단추, 항목 117 뼈대 9절) */
 const hist = (page: Page) => page.getByRole("dialog", { name: "바뀐 내역" });
+/** 옆 창이 다 밀려 들어와 오른쪽 끝에 붙을 때까지(그림이 미끄러지는 중간에 찍히지 않게) */
+const histIn = async (page: Page) => expect.poll(async () => { const b = await hist(page).boundingBox(); return b ? Math.round(b.x + b.width) : 0; }).toBe(page.viewportSize()!.width);
 /** 표의 학생 이름 = 학생 요약 옆 창(항목 117 뼈대 9절 5번) → [학생 화면 열기] */
 const viaSheet = async (page: Page, link: Locator) => {
   await link.click();
@@ -173,6 +175,7 @@ test("원장: 탭 여덟(위 띠 이름·차례, 입시 넷은 상자) · 모의
   await expect(move).toContainText("실전특강 · 가상 실전특강반");
   await expect(move).toContainText("A1반 → A2반");
   await expect(move.locator("td").nth(4)).toHaveText("반");
+  await histIn(page);
   await shot(page, "5a_05_바뀐내역_1440");
   await h.getByRole("group", { name: "바뀐 내역 거르기" }).getByRole("button", { name: "학생 정보" }).click();
   await expect(h.locator("tbody tr", { hasText: "반 이동" })).toHaveCount(0);
@@ -688,7 +691,7 @@ test("사진: 목록·탭 여덟·등록 화면을 1440·1280·390 폭으로", a
     ["실전특강", one(I.탭가, "class"), async () => { await expect(page.getByTestId("stu-course")).toBeVisible(); }],
     ["생기부", one(I.탭가, "record"), async () => { await expect(page.getByLabel("업로드한 생기부")).toBeVisible(); }],
     ["지원합격", one(I.탭가, "apply"), async () => { await expect(page.getByTestId("stu-adm-track")).toBeVisible(); }],
-    ["바뀐내역", one(I.탭가, "history"), async () => { await expect(hist(page).locator("tbody tr").first()).toBeVisible(); }],
+    ["바뀐내역", one(I.탭가, "history"), async () => { await expect(hist(page).locator("tbody tr").first()).toBeVisible(); await histIn(page); }],
     // 옛 등록 주소 = 목록 위 [학생 등록] 창(한 명 / 여러 명 탭 — 항목 117 뼈대 9절)
     ["등록", `/#/${WS}/students/new`, async () => { await expect(page.getByRole("dialog", { name: "학생 등록" }).getByRole("button", { name: "등록", exact: true })).toBeVisible(); }],
     ["여러명등록", `/#/${WS}/students/new/many`, async () => { await expect(page.getByRole("dialog", { name: "학생 등록" }).getByRole("button", { name: "+ 1줄" })).toBeVisible(); }],

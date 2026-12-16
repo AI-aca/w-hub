@@ -305,12 +305,14 @@ test("학생 화면의 진단 결과표 단추(관리자용은 관리만) · 목
   await expect(bv.getByRole("button", { name: "PDF로 저장" })).toBeVisible();
   await expect(bv.getByRole("link", { name: "고치러 가기" })).toHaveAttribute("href", new RegExp(`/record/${S.A}/report/${S.id2}/parent$`)); // 예전 결과표 화면 주소는 그대로 산다
   await clean(page, "학생 화면 → 진단 결과표 겹침");
+  await shot(page, "05_학생화면_결과표겹침_1440");
   // 새로 고쳐도 같은 겹침
   await page.reload();
   await expect(page.getByRole("dialog", { name: "진단 결과표" }).locator(".dg .dg-page").first()).toBeVisible();
   // 점수 근거 탭 → 같은 겹침 안 점수 근거, 뒤로 가기 = 닫기
   await page.getByRole("dialog", { name: "진단 결과표" }).getByRole("tab", { name: "점수 근거" }).click();
   await expect(page.getByRole("dialog", { name: "점수 근거" }).getByLabel("채점 요약")).toBeVisible();
+  await shot(page, "06_학생화면_점수근거겹침_1440");
   await page.keyboard.press("Escape");
   await expect(page.locator("dialog.bv")).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/record/${S.A}(\\?(?!.*v=).*)?$`));

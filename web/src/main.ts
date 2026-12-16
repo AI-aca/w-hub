@@ -143,7 +143,8 @@ function sheetClick(e: MouseEvent): void {
   e.preventDefault();
   a.focus({ preventScroll: true }); // 옆 창을 닫으면 이 이름으로 커서가 돌아온다(dialog.ts 가 연 자리를 기억)
   const at = location.hash;
-  void studentSheet.open(app, id, to).then((ok) => { if (!ok && location.hash === at) location.hash = to; });
+  a.setAttribute("aria-busy", "true"); // 받는 동안 누른 이름이 '여는 중'으로 보이게(느린 응답에 아무 일도 없는 것처럼 보이지 않게, sheet.css)
+  void studentSheet.open(app, id, to).then((ok) => { if (!ok && location.hash === at) location.hash = to; }).finally(() => a.removeAttribute("aria-busy"));
 }
 
 function oneOk(r: Route): boolean {

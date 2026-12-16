@@ -133,6 +133,7 @@ test("선생님: 작업공간 A만 보이고, 담당 센터 학생만 등록", a
   // 바뀐 내역은 머리 보조 단추로 여는 옆 창(공용 history_drawer, 항목 117 뼈대 9절)
   await page.locator(".head").getByRole("button", { name: "바뀐 내역" }).click();
   await expect(page.getByRole("dialog", { name: "바뀐 내역" })).toContainText("메모");
+  await expect.poll(async () => { const b = await page.getByRole("dialog", { name: "바뀐 내역" }).boundingBox(); return b ? Math.round(b.x + b.width) : 0; }).toBe(page.viewportSize()!.width); // 다 밀려 들어온 뒤 찍음
   await shot(page, "07_학생_바뀐내역");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "바뀐 내역" })).toHaveCount(0);
