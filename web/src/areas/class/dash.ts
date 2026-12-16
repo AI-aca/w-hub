@@ -1,15 +1,18 @@
 // 수업 › 평가 › 평가 대시보드: 반 고르기 → 요약 칸 · 집중관리 하위 5명 · 반 명단(정렬) · 학생 상세 옆 창(강점·보완, 그래프, 항목별 표).
 // 커트라인 입력은 관리 권한 설정이라 실전특강 설정 › 평가·경보 기준으로 옮겼다(4회차 결정) — 여기는 관리 권한일 때만 학생 상세의 커트라인 설명 끝에 [커트라인 입력(설정)] 바로가기(좁은 화면에서 머리가 길어지지 않게).
-// 지망 칸은 공용 칸 저장 줄(log.ts cellSave — from · 충돌 창 · 담당 강사 403 안내 · 머리 저장 표시). 학생 이름을 누르면 학생 › 학생 상세(줄 누르기와 따로).
+// 지망 칸은 공용 칸 저장 줄(log.ts cellSave — from · 충돌 창 · 담당 강사 403 안내 · 머리 저장 표시). 학생 이름을 누르면 학생 화면으로(줄 누르기와 따로).
 // 주소: #/weiz/class/<학기>/dash/<반 id>/<학생 id> — 학생 id 가 있으면 그 학생의 학생 상세 옆 창이 열린 것(바로 들어오거나 새로 고쳐도 같은 창).
 // 옆 창(뼈대 9절 ③): 표는 뒤에 그대로 보인다. 옆 창도 모달이라(바깥 누르기 = 닫기) 열린 동안 다른 학생은 창 안의 [앞 학생]·[다음 학생](지금 표 정렬 차례) —
-//   주소만 바뀌고 창은 그대로 두어 내용만 바꿔 그린다(keep). 닫으면(✕·Esc·바깥) 주소에서 학생을 빼고 커서는 그 학생의 줄로.
+//   넘기기는 주소를 바꿔 적고(기록 칸을 늘리지 않음) 창은 그대로 두어 내용만 바꿔 그린다(keep).
+//   닫으면(✕·Esc·바깥) 이 화면에서 눌러 연 창은 연 기록 칸을 되돌리고(뒤로 한 번 = 들어오기 전 화면), 주소로 바로 들어온 창은 주소에서 학생을 뺀다.
+//   커서: 넘기지 않고 닫으면 연 것(줄·집중관리 칩)으로, 넘긴 뒤나 주소로 연 창은 지금 학생의 줄로(화면 밖이면 보이게 굴림).
+//   주소의 반이 없거나 모양이 다르면(05 등) 바른 주소로 바꿔 적고, 명단에 없는 학생이면 학생을 빼고 알린다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref } from "../../shared/core/sturoute";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
 import { go, href, parseRoute, replaceHash } from "../../shared/core/route";
-import { errMsg, openSheet } from "../../shared/ui/ui";
+import { errMsg, openSheet, toast } from "../../shared/ui/ui";
 import type { DialogHandle } from "../../shared/ui/dialog";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
@@ -27,9 +30,12 @@ import { EV } from "../../shared/core/class_words";
 /** seq = 요청 번호: 같은 반을 잇달아 다시 읽을 때(1지망·2지망 저장 뒤 등) 늦게 온 앞 읽기가 뒤 결과를 덮지 않게 마지막 요청의 답만 쓴다(#161 세 번째 확인 검수 L4) */
 const D = { key: "", dirty: -1, data: null as EvResp | null, err: "", sort: "rank", desc: false, seq: 0 };
 
-/** 학생 상세 옆 창: h = 열린 창 · sid = 주소의 학생 · last = 마지막으로 보인 학생(닫은 뒤 커서) · order = 지금 표 차례 · ctx = 그릴 때 쓸 것(화면을 그릴 때마다 새로) */
-interface SheetCtx { app: App; d: EvResp; cname: string; subj: (id: number | null) => string; link: (r: EvRow) => TemplateResult | string; to: (s: string) => void; base: string; term: string; cls: string }
-const SH = { h: null as DialogHandle | null, sid: "", last: "", order: [] as string[], ctx: null as SheetCtx | null };
+/** 학생 상세 옆 창: h = 열린 창 · sid = 주소의 학생 · last = 마지막으로 보인 학생(닫은 뒤 커서) · order = 지금 표 차례 · ctx = 그릴 때 쓸 것(화면을 그릴 때마다 새로)
+ *  from = 누른 것(줄·칩 — 누름으로 커서가 옮겨지지 않는 브라우저가 있어 직접 기억) · pushed = 이 화면에서 줄·칩을 눌러 기록 칸을 하나 쌓았음(다음에 열리는 창이 받음) · byClick = 지금 창이 그렇게 열렸음 · stepped = 연 뒤 다른 학생으로 넘김 */
+interface SheetCtx { app: App; d: EvResp; cname: string; subj: (id: number | null) => string; link: (r: EvRow) => TemplateResult | string; step: (s: string) => void; reload: () => void; base: string; term: string; cls: string }
+const SH = { h: null as DialogHandle | null, sid: "", last: "", order: [] as string[], ctx: null as SheetCtx | null, pushed: false, byClick: false, stepped: false, from: null as HTMLElement | null };
+/** 지금 주소가 평가 대시보드의 학생 칸까지 있는가(학생 id) */
+const urlStu = (hash = location.hash): string => { const p = parseRoute(hash); return p.menu === "class" && p.parts[1] === "dash" ? p.parts[3] ?? "" : ""; };
 
 async function load(app: App, key: string, classId: number): Promise<void> {
   // 같은 반을 다시 계산할 때는 지금 화면을 그대로 둔다(칸에 쓰던 글자가 사라지지 않게). 다른 반이면 비운다.
@@ -49,30 +55,38 @@ export function dashMain(app: App, cPart?: string, sPart?: string): TemplateResu
   const key = `${S.termId}:${k.id}`;
   if (D.key !== key || D.dirty !== weeklyDirty.n) void load(app, key, k.id);
   const to = (c: number, s = "") => go(app.ws, "class", String(S.termId), "dash", String(c), ...(s ? [s] : []));
+  const base = href(app.ws, "class", String(S.termId), "dash", String(k.id));
   const d = D.key === key ? D.data : null;
   const subj = (id: number | null) => d?.subjects.find((s) => s.id === id)?.name ?? "";
   const reload = () => { D.dirty = -1; app.redraw(); };
-  SH.sid = d && sPart && d.rows.some((r) => r.student_id === sPart && r.final != null) ? sPart : "";
-  queueMicrotask(sheetSync); // 화면을 다 그린 뒤 옆 창을 열거나 내용을 바꿔 그림(그리는 중에 창을 열지 않게)
+  const found = !!d && !!sPart && d.rows.some((r) => r.student_id === sPart && r.final != null);
+  SH.sid = found ? sPart! : "";
+  // 그린 뒤에(그리는 중에 주소·창을 바꾸지 않게): 반 칸이 바른 모양이 아니면 바꿔 적고, 자료를 받았는데 명단에 없는 학생이면 학생을 빼고 알림. 그다음 옆 창을 맞춤
+  queueMicrotask(() => {
+    if (cPart !== undefined && cPart !== String(k.id)) replaceHash(sPart && (!d || found) ? `${base}/${encodeURIComponent(sPart)}` : base);
+    else if (d && !D.err && sPart && !found) { replaceHash(base); toast("이 반 명단에 없는 학생입니다.", "bad"); }
+    sheetSync();
+  });
   return html`${head({ cond: classCond(app, { summary: k.name, body: classPicker(k.id, false, (c) => to(c)) }), title: "평가 대시보드", save: saveView(app, "dash"),
     actions: classLogButton(app, "dash", reload) })}
-  <div class="content">${D.err ? failHere(D.err, reload) : !d ? html`<div class="loading">계산 중…</div>` : body(app, d, k.name, SH.sid, (s) => to(k.id, s), subj, () => app.redraw(), String(k.id))}</div>`;
+  <div class="content">${D.err ? failHere(D.err, reload) : !d ? html`<div class="loading">계산 중…</div>` : body(app, d, k.name, SH.sid, (s, el) => { SH.pushed = true; SH.from = el ?? null; to(k.id, s); }, subj, () => app.redraw(), String(k.id), reload)}</div>`;
 }
 
 /** 주소의 학생에 옆 창을 맞춘다: 없으면 닫고, 처음이면 열고, 열려 있으면 내용만 다시 그린다 */
 function sheetSync(): void {
   const c = SH.ctx, r = c && SH.sid ? c.d.rows.find((x) => x.student_id === SH.sid) : undefined;
   if (!c || !r) { const h = SH.h; SH.h = null; h?.close(); return; }
-  SH.last = r.student_id;
-  if (SH.h) { SH.h.redraw(); return; }
+  if (SH.h) { if (SH.last !== r.student_id) SH.stepped = true; SH.last = r.student_id; SH.h.redraw(); return; }
+  SH.last = r.student_id; SH.byClick = SH.pushed; SH.pushed = false; SH.stepped = false;
   const at = (now: string) => { const p = parseRoute(now); return p.menu === "class" && p.parts[0] === c.term && p.parts[1] === "dash" && p.parts[2] === c.cls; };
   SH.h = openSheet("학생 상세", () => {
     const x = SH.ctx, rr = x?.d.rows.find((y) => y.student_id === SH.sid);
     if (!x || !rr) return html`<div class="db"></div>`;
     const i = SH.order.indexOf(rr.student_id), prev = SH.order[i - 1], next = SH.order[i + 1];
-    const step = (s: string | undefined) => { if (s) x.to(s); };
-    // 끝에 닿아도 단추를 끄지 않는다(aria-disabled) — 누른 단추가 꺼지면 커서가 창 밖으로 빠짐
-    return html`<div class="db"><div class="ev-nav"><button class="btn sm" aria-disabled=${prev ? "false" : "true"} @click=${() => step(prev)}>◀ 앞 학생</button>
+    const step = (s: string | undefined) => { if (s) x.step(s); };
+    // 끝에 닿아도 단추를 끄지 않는다(aria-disabled) — 누른 단추가 꺼지면 커서가 창 밖으로 빠짐.
+    //   다시 읽기(지망 저장 뒤 등)가 실패하면 뒤 화면의 실패 띠는 모달에 가려지므로 창 안에도 [다시 시도]
+    return html`<div class="db">${D.err ? failHere(D.err, x.reload, true) : nothing}<div class="ev-nav"><button class="btn sm" aria-disabled=${prev ? "false" : "true"} @click=${() => step(prev)}>◀ 앞 학생</button>
       <span class="note">표 차례 ${i + 1} / ${SH.order.length}</span><button class="btn sm" aria-disabled=${next ? "false" : "true"} @click=${() => step(next)}>다음 학생 ▶</button></div>
       ${detail(x.app, x.d, rr, x.subj)}</div>`;
   }, {
@@ -81,8 +95,15 @@ function sheetSync(): void {
     // 1지망·2지망 칸은 바꾸면 바로 저장(cellSave — 머리 저장 표시·충돌 창)이라 창에 '고친 것'이 남지 않고, 닫아도 저장은 끝까지 된다
     dirty: () => false, leave: () => null,
     keep: (now) => at(now) && !!parseRoute(now).parts[3],
-    returnTo: () => document.querySelector<HTMLElement>(`table.ev tbody tr[data-sid="${CSS.escape(SH.last)}"]`),
-    onClose: () => { SH.h = null; if (at(location.hash) && parseRoute().parts[3]) replaceHash(c.base); },
+    // 넘기지 않고 닫으면 누른 것(줄·칩)으로. 넘긴 뒤나 주소로 바로 연 창은 지금 학생의 줄로
+    returnTo: () => {
+      if (SH.byClick && !SH.stepped && SH.from?.isConnected) return SH.from;
+      const row = document.querySelector<HTMLElement>(`table.ev tbody tr[data-sid="${CSS.escape(SH.last)}"]`);
+      row?.scrollIntoView({ block: "nearest" });
+      return row;
+    },
+    // 사람이 닫음(주소에 아직 학생이 있음): 눌러 연 창은 연 기록 칸을 되돌리고, 주소로 연 창은 학생만 뺀다. 주소가 바뀌어 닫힌 것이면 그대로
+    onClose: () => { SH.h = null; if (urlStu()) { if (SH.byClick) history.back(); else replaceHash(c.base); } }, // byClick 은 returnTo(닫은 뒤 부름)가 보므로 여기서 지우지 않음 — 열 때마다 새로 정함
   });
 }
 
@@ -104,7 +125,7 @@ function saveHope(app: App, r: EvRow, f: "hope1" | "hope2", prev: string, v: str
   });
 }
 
-function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: string) => void, subj: (id: number | null) => string, redraw: () => void, cls: string): TemplateResult {
+function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: string, el?: HTMLElement) => void, subj: (id: number | null) => string, redraw: () => void, cls: string, reload: () => void): TemplateResult {
   const st = d.st, list = d.rows.filter((r) => r.final != null);
   const cw = d.cat_weights ?? {};
   if (!list.length) return html`<div class="card"><div class="empty">${d.rows.length ? `${cname}에 아직 입력된 성적이 없습니다. 성적 입력에서 기록하면 여기에 바로 반영됩니다.` : `${cname}에 배정된 수강생이 없습니다.`}</div></div>`;
@@ -130,9 +151,11 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
   const toStudent = can(app, "students", "viewer");
   const link = (r: EvRow) => toStudent ? html`<a href=${stuHref(app.ws, "class", r.student_id)} title="학생 화면으로" @click=${(e: Event) => e.stopPropagation()}>${r.name}</a>` : r.name;
   SH.order = rows.map((r) => r.student_id);
-  SH.ctx = { app, d, cname, subj, link, to: choose, base: href(app.ws, "class", String(S.termId), "dash", cls), term: String(S.termId), cls };
+  const base = href(app.ws, "class", String(S.termId), "dash", cls);
+  // 옆 창 안에서 넘기기는 주소를 바꿔 적음(기록 칸을 늘리지 않음 — 20명을 넘겨도 [뒤로] 한 번)
+  SH.ctx = { app, d, cname, subj, link, step: (s) => replaceHash(`${base}/${encodeURIComponent(s)}`), reload, base, term: String(S.termId), cls };
   // 줄은 Tab 으로 가서 Enter·스페이스로도 연다(닫으면 커서가 이 줄로 돌아옴)
-  const key = (e: KeyboardEvent, s: string) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); choose(s); } };
+  const key = (e: KeyboardEvent, s: string) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); choose(s, e.currentTarget as HTMLElement); } };
   const h1 = (r: EvRow) => r.h1 && r.h1.pv ? html`<span class="chip ${pvClass(r.h1.pv)}">${r.h1.pv}</span> <span class="note">${r.hope1} ${sg(r.h1.m)}</span>${partTag(r.h1.part, r.trend)}` : html`<span class="note">-</span>`;
   const nPart = list.filter((r) => r.mockPart?.length).length;
   const pass = list.filter((r) => r.h1 && r.h1.m != null && r.h1.m >= 0).length;
@@ -146,11 +169,11 @@ function body(app: App, d: EvResp, cname: string, pick: string, choose: (s: stri
     <div class="kpi"><div class="k">노트 미흡 평균</div><div class="v">${f1(st.note)}<small>회</small></div><div class="s">오답 ${f1(st.ntM)} · 이론 ${f1(st.ntS)}</div></div>
   </div>
   <div class="card" style="margin-bottom:12px"><div class="ch"><b>집중관리 대상</b><span class="note">최종 종합 하위 5명 · 누르면 학생 상세</span></div>
-    <div class="cb fcs">${focus.map((r) => html`<button class="fc ${r.student_id === pick ? "on" : ""}" @click=${() => choose(r.student_id)}>
+    <div class="cb fcs">${focus.map((r) => html`<button class="fc ${r.student_id === pick ? "on" : ""}" @click=${(e: Event) => choose(r.student_id, e.currentTarget as HTMLElement)}>
       <b>${r.name}</b> <span class="note">${r.rank}위</span><div class="sc">${f1(r.final)}</div><div class="note">취약 ${subj(r.weak)}${r.note ? ` · 노트 미흡 ${r.note}회` : ""}</div></button>`)}</div></div>
   <div class="card" style="margin-bottom:12px;overflow:auto"><div class="ch"><b>반 명단</b><span class="note">머리글을 누르면 정렬 · 줄을 누르면 학생 상세</span></div>
     <div class="tbox"><table class="t ev"><thead><tr>${cols.map((c) => html`<th class=${c.num ? "num" : c.k === "name" ? "l" : ""} @click=${() => sortBy(c.k)} style="cursor:pointer;user-select:none">${c.l}${D.sort === c.k ? html` <span class="sort-ar">${D.desc ? "▼" : "▲"}</span>` : nothing}</th>`)}</tr></thead>
-    <tbody>${rows.map((r) => html`<tr class="click ${r.student_id === pick ? "pick" : ""}" tabindex="0" data-sid=${r.student_id} @click=${() => choose(r.student_id)} @keydown=${(e: KeyboardEvent) => key(e, r.student_id)}>${cols.map((c) => {
+    <tbody>${rows.map((r) => html`<tr class="click ${r.student_id === pick ? "pick" : ""}" tabindex="0" aria-label=${`${r.name} 학생 상세 열기`} data-sid=${r.student_id} @click=${(e: Event) => choose(r.student_id, e.currentTarget as HTMLElement)} @keydown=${(e: KeyboardEvent) => key(e, r.student_id)}>${cols.map((c) => {
       const v = c.v(r);
       if (c.k === "name") return html`<td class="l"><b>${link(r)}</b>${fset.has(r.student_id) ? html` <span class="chip warn">집중</span>` : nothing}</td>`;
       if (c.k === "rank") return html`<td class="num">${v}</td>`;

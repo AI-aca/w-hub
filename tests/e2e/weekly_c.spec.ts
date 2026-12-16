@@ -120,7 +120,6 @@ test("커트라인·1지망: 실전특강 설정에서 커트라인을 넣고 �
   // 평가 대시보드: 커트라인 입력 칸은 없고, 관리 권한이라 설정으로 가는 바로가기만
   await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls}`);
   await expect(page.getByRole("heading", { name: "평가 대시보드" })).toBeVisible();
-  await expect(page.getByLabel(/커트라인$/)).toHaveCount(0);
   // 학생 상세 옆 창에서 1지망 고르기 → 뒤 표의 '1지망 판단' 칸·KPI
   const rows = page.locator("table.ev tbody tr");
   const sheet = page.locator("dialog.ev-sheet");
@@ -128,6 +127,8 @@ test("커트라인·1지망: 실전특강 설정에서 커트라인을 넣고 �
   // 이준호: 최근 3회 평균 약 150 → 그룹0 안전선 평균 155 보다 5점 모자라 '근접', 그룹1(140, 6회만)은 안전 → 우리 판단 = 인천·대구
   await rows.filter({ hasText: "이준호" }).click();
   await expect(sheet.locator(".dh .note")).toContainText("이준호");
+  await expect(sheet.locator(".mini4")).toBeVisible(); // 아래 '없음' 은 옆 창이 열린 뒤 그 창 안에서 잰다(닫힌 채 재면 늘 통과)
+  await expect(sheet.getByLabel(/커트라인$/)).toHaveCount(0);
   await expect(sheet.getByRole("link", { name: "커트라인 입력(설정)" })).toHaveAttribute("href", new RegExp(`/class/${S.term}/rules$`));
   await page.getByLabel("1지망").selectOption({ label: "서울과학고" });
   await page.getByLabel("2지망").selectOption({ label: "대구과학고" });
@@ -322,10 +323,13 @@ test("성적 보기 권한만: 커트라인 바로가기 없음·지망 칸 잠�
   await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls}`);
   await expect(page.getByRole("heading", { name: "평가 대시보드" })).toBeVisible();
   await expect(page.locator("table.ev tbody tr").first()).toBeVisible();
-  await expect(page.getByLabel(/커트라인$/)).toHaveCount(0);
   await page.locator("table.ev tbody tr").first().click();
-  await expect(page.getByLabel("1지망")).toBeDisabled();
-  await expect(page.getByRole("link", { name: "커트라인 입력(설정)" })).toHaveCount(0); // 옆 창이 열린 뒤에 봄(바로가기는 옆 창 안)
+  const sheet = page.locator("dialog.ev-sheet");
+  await expect(sheet.locator(".mini4")).toBeVisible(); // '없음' 은 옆 창이 열린 뒤 그 창 안에서 잰다(닫힌 채 재면 늘 통과)
+  await expect(sheet.getByLabel("1지망")).toBeDisabled();
+  await expect(sheet.getByLabel(/커트라인$/)).toHaveCount(0);
+  await expect(sheet.getByText("커트라인은 합격 안전선")).toBeVisible(); // 바로가기가 붙는 설명 줄은 있고
+  await expect(sheet.getByRole("link", { name: "커트라인 입력(설정)" })).toHaveCount(0); // 바로가기만 없음
 });
 
 test("입력 권한 선생님: 지망은 고치고 커트라인은 못 고침", async ({ page }) => {
@@ -335,9 +339,11 @@ test("입력 권한 선생님: 지망은 고치고 커트라인은 못 고침", 
   await expect(page.getByRole("navigation", { name: "메뉴" })).toBeVisible();
   await page.goto(`/#/weiz/class/${S.term}/dash/${S.cls}`);
   await expect(page.locator("table.ev tbody tr").first()).toBeVisible();
-  await expect(page.getByRole("link", { name: "커트라인 입력(설정)" })).toHaveCount(0);
   await page.locator("table.ev tbody tr").filter({ hasText: "최민서" }).click();
-  await expect(page.getByLabel("1지망")).toBeEnabled();
+  const sheet = page.locator("dialog.ev-sheet");
+  await expect(sheet.getByLabel("1지망")).toBeEnabled();
+  await expect(sheet.getByText("커트라인은 합격 안전선")).toBeVisible();
+  await expect(sheet.getByRole("link", { name: "커트라인 입력(설정)" }), "입력 권한에게는 설정 바로가기 없음(옆 창 안에서 잼)").toHaveCount(0);
 });
 
 test("엑셀 백업 권한(결정 4): 보기·입력 권한은 단추가 없고 서버도 거절, 관리 권한은 받음", async ({ browser, request }) => {

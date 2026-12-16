@@ -152,6 +152,7 @@ if (typeof window !== "undefined") {
       if (back) { cur = idxOf() ?? cur; return; }
     }
     const old = hashOf(e.oldURL), now = location.hash, at = idxOf();
+    for (const x of OPEN) if (x.sheet && old !== now && x.keep?.(now) && (x.dirty() || x.leave?.("move"))) console.error("keep 으로 남는 옆 창에 고친 것·저장 중이 있습니다 — keep 은 고친 칸이 남지 않는 옆 창에만 씁니다");
     const shut = closing(old, now), gs = GUARDS.filter((g) => g.dirty() && g.leaves(old, now)), la = leaveAsk(shut);
     if (!shut.some((x) => x.dirty()) && !gs.length && !la) { if (at == null) stamp(cur + 1); else cur = at; for (const x of shut.reverse()) x.close(); return; }
     e.stopImmediatePropagation();
@@ -332,14 +333,18 @@ export const openHelp = (title: string, body: DialogBody): DialogHandle => openD
 interface SheetOnly {
   /** 주소가 now 로 바뀌어도 닫지 않을 때 true — 주소가 곧 '연 줄'인 옆 창(평가 대시보드 학생 상세: …/dash/<반>/<학생>). 내용은 화면이 redraw 로 바꿔 그린다 */
   keep?: (now: string) => boolean;
+  //   keep 으로 남는 주소 바뀜은 고친 것·저장 중 물음을 건너뛴다 — 고친 칸이 남는 옆 창에는 쓰지 않는다(쓰면 개발 중 오류로 알림)
   /** 닫은 뒤 커서를 돌려줄 곳(없거나 화면에 없으면 연 단추). 주소로 바로 열린 옆 창은 연 단추가 없어서 */
   returnTo?: () => HTMLElement | null;
 }
 /** 옆 창(오른쪽에서 나옴, 폭 하나). head 는 제목 아래 작은 글(subtitle — 다시 그릴 때마다 새로)까지. 주소가 바뀌면 닫는다(keep 이 true 인 주소는 빼고) */
 export function openSheet(title: string, body: DialogBody, opt: SheetOnly & Pick<DialogOpt, "dirty" | "leave" | "onClose" | "className"> & { subtitle?: () => TemplateResult | string } = {}): DialogHandle {
   let h: DialogHandle | null = null;
-  const m = mount("sheet", title, () => html`<div class="dh"><div><h2>${title}</h2>${opt.subtitle ? html`<div class="note">${opt.subtitle()}</div>` : ""}</div>
+  // 제목 아래 작은 글은 창의 설명(aria-describedby — 열 때 같이 읽힘)이고, 내용이 바뀌면(학생 넘기기 등) 화면 읽기 프로그램이 알린다(aria-live)
+  const sid = `sheet-sub-${++askSeq}`;
+  const m = mount("sheet", title, () => html`<div class="dh"><div><h2>${title}</h2>${opt.subtitle ? html`<div class="note" id=${sid} aria-live="polite">${opt.subtitle()}</div>` : ""}</div>
     <div class="sp"></div>${closeBtn(() => h?.cancel())}</div>`, body, opt);
+  if (opt.subtitle) m.el.setAttribute("aria-describedby", sid);
   h = { close: m.close, redraw: m.redraw, cancel: m.cancel }; // 주소가 바뀌면 닫기는 위 hashchange 한곳(고친 것이 있으면 먼저 묻는다)
   return h;
 }
