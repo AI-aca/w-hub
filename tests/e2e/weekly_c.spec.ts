@@ -178,7 +178,7 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   };
   await openStu("강나래");
   await expect(dlg.locator(".rp-page")).toHaveCount(3);
-  await expect(dlg.locator(".rp-sum p")).toHaveText(/강나래 학생은 1차 기간\(실전특강 평가 1~3회\)/);
+  await expect(dlg.locator(".rp-sum p")).toHaveText(/강나래 학생은 리포트 1차 기간\(실전특강 평가 1~3회차\)/);
   await expect(dlg.locator(".rp-kpi")).toContainText("실전특강 평가 환산 총점 (200)");
   await expect(dlg.locator("svg[aria-label='실전특강 평가 종합 추이(200점)']")).toBeVisible();
   await expect(dlg.locator(".rp-page").nth(1)).toContainText("실전특강 평가 성적표");
@@ -226,7 +226,7 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   const edit = () => page.locator(".rp-list tbody tr", { hasText: "강나래" }).getByRole("button", { name: "총평 고치기" }).click();
   await edit();
   const ta = page.locator("dialog.sheet .rp-sum textarea");
-  await expect(ta).toHaveValue(/강나래 학생은 1차 기간/);
+  await expect(ta).toHaveValue(/강나래 학생은 리포트 1차 기간/);
   await ta.fill("직접 쓴 총평입니다.");
   await ta.press("Tab");
   await expect(page.locator("dialog.sheet .rp-tools")).toContainText("저장된 총평");
@@ -234,7 +234,7 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await edit();
   await expect(ta).toHaveValue("직접 쓴 총평입니다.");
   await page.locator("dialog.sheet").getByRole("button", { name: "자동 문안 다시 넣기" }).click();
-  await expect(ta).toHaveValue(/강나래 학생은 1차 기간/);
+  await expect(ta).toHaveValue(/강나래 학생은 리포트 1차 기간/);
   // 3000자 넘는 총평은 몰래 자르지 않고 알림, 칸의 글은 그대로(검수 L-2)
   const long = "가".repeat(3001);
   await ta.fill(long);
