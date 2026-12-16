@@ -45,6 +45,11 @@ export const centerOf = (): Center | undefined => A.boot?.centers.find((c) => c.
 /** 리포트·이미지 머리말 학원 이름(원본 RN: 표시 이름, 비면 센터 이름) */
 export const centerName = (): string => { const c = centerOf(); return (c?.display_name || c?.name || "").trim(); };
 export const layoutOf = (subject = A.subject): string => subjectsOf().find((s) => s.name === subject)?.layout ?? "basic";
+/** 기출 통계가 거르는 학교급 = 조건 줄 학교급 칸에 보이는 값: 고른 학교급(쓰는 학교에 있을 때), 아니면 쓰는 학교가 있는 첫 학교급(중 → 고) */
+export const statsLevel = (): string => {
+  const on = (l: string) => schoolsOf().some((s) => s.active && s.level === l);
+  return A.level && on(A.level) ? A.level : on("중") ? "중" : on("고") ? "고" : A.level || "중";
+};
 export const schoolOf = (id = A.school): School | undefined => schoolsOf().find((s) => s.id === id);
 /** 선택 목록 한 종류(과목·학교급 기준, 표시 순서) */
 export const codesOf = (kind: CodeKind, subject = A.subject, level = A.level): string[] =>

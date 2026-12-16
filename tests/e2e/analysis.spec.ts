@@ -68,7 +68,7 @@ test("준비: 분석 영역 켜기·계정(관리·입력·열람)·과목·학�
     await token(request, e);
     await call(request, S.owner, "userSave", { email: e, status: "approved", memberships: [{ workspace_id: "weiz", area: "analysis", role, center_ids: null }] });
   }
-  const cid = S.c["weiz:송도"];
+  const cid = S.cid = S.c["weiz:송도"];
   await call(request, S.owner, "naesinSubjectSave", { center_id: cid, name: "수학", layout: "basic", sort: 10 });
   await call(request, S.owner, "naesinSubjectSave", { center_id: cid, name: "과학", layout: "basic", sort: 20 });
   sql(`insert into org.schools (workspace_id, center_id, name, level) values ('weiz', ${cid}, '문항중', '중')`);
@@ -445,6 +445,36 @@ test("기출 시험 목록(H-1): 숨긴 학교급·시험은 학교 목록·주�
     await expect(page).toHaveURL(/[?&]e=1-/);
   } finally {
     sql(`delete from org.schools where name = '목록고' and workspace_id = 'weiz'`);
+  }
+});
+
+test("출제 통계: 학교급을 고른 적이 없어도 학교급 칸·학교 첫 줄·요약 글·거르는 값이 모두 같은 학교급 · 주소의 학교급이 쓰지 않는 학교뿐이면 칸에 보이는 학교급으로 거름", async ({ page }) => {
+  sql(`insert into org.schools (workspace_id, center_id, name, level) select 'weiz', center_id, '통계고', '고' from org.schools where name = '문항중'`); // 이 시험에서만 쓰는 가상 고등학교
+  try {
+    const lv: string[] = [];
+    page.on("request", (r) => { const b = r.postDataJSON?.() as J | null; if (b?.action === "anaStats") lv.push(String(b.level)); });
+    await prepare(page);
+    await page.goto("/");
+    await loginAs(page, "an-vw@test.kr", "an-vw@test.kr");
+    await page.goto("/#/weiz/naesin/qstats");
+    await page.getByLabel("센터", { exact: true }).selectOption(String(S.cid));
+    const cond = page.locator(".cond"), sum = cond.locator(".cond-v"), school = cond.getByLabel("학교", { exact: true });
+    await expect(cond.getByLabel("학교급", { exact: true })).toHaveValue("중");
+    await expect(school).toHaveValue("0");
+    await expect(school.locator("option").first()).toHaveText("중학교 전체");
+    await expect(sum).toContainText("중학교 전체");
+    await expect(sum).not.toContainText("전체 학교");
+    await expect.poll(() => lv.at(-1)).toBe("중");
+    // 주소의 학교급(고)이 '사용 안 함' 학교뿐이면 칸에는 없음 → 칸에 보이는 학교급(중)으로 거름·요약
+    sql(`update org.schools set active = false where name = '통계고' and workspace_id = 'weiz'`);
+    await page.goto("/#/weiz/naesin/qstats?l=%EA%B3%A0");
+    await page.reload();
+    await page.getByLabel("센터", { exact: true }).selectOption(String(S.cid));
+    await expect(sum).toContainText("중학교 전체");
+    await expect(school.locator("option").first()).toHaveText("중학교 전체");
+    await expect.poll(() => lv.at(-1), "거르는 학교급 = 보이는 학교급").toBe("중");
+  } finally {
+    sql(`delete from org.schools where name = '통계고' and workspace_id = 'weiz'`);
   }
 });
 
