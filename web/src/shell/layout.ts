@@ -174,6 +174,10 @@ export function markMore(box: HTMLElement): void {
     const max = ox === "auto" || ox === "scroll" ? box.scrollWidth - box.clientWidth : 0;
     const v = max <= 1 ? "" : `${box.scrollLeft > 1 ? "l" : ""}${box.scrollLeft < max - 1 ? "r" : ""}`;
     if (v) box.dataset.more = v; else delete box.dataset.more;
+    // 표 상자의 흐림 띠(app.css ::after)가 굴려도 보이는 오른쪽 끝에 있게 굴린 거리(속성 바뀜은 watchMore 가 보지 않음)
+    const l = `${box.scrollLeft}px`, t = `${box.scrollTop}px`;
+    if (box.style.getPropertyValue("--more-l") !== l) box.style.setProperty("--more-l", l);
+    if (box.style.getPropertyValue("--more-t") !== t) box.style.setProperty("--more-t", t);
   };
   if (!watched.has(box)) {
     watched.add(box);

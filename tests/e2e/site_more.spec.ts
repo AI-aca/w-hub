@@ -6,6 +6,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from "@
 import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { tableBoxLayer } from "./more_layer";
 import { API, SIGN, WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -69,10 +70,17 @@ test("28 표 상자: 768 학생 목록 표가 넘치면 오른쪽 끝 흐림 · 
   await calm(page);
   const box = page.locator(".main .tbox").first();
   await expect(box).toHaveAttribute("data-more", "r");
+  expect(await tableBoxLayer(box), "표 상자는 쌓임 층 없이 흐림 띠로").toEqual({ on: [], strip: true });
   await shot(page, "02_390_학생목록표_더있음");
+  // 조금 굴리면 흐림 띠도 그만큼 따라가 보이는 오른쪽 끝에 남음(굴린 거리 = --more-l)
+  await box.evaluate((el) => { el.scrollLeft = 60; });
+  await expect.poll(() => box.evaluate((el) => [el.style.getPropertyValue("--more-l"), `${el.scrollLeft}px`])).toEqual(["60px", "60px"]);
+  await expect(box).toHaveAttribute("data-more", "lr");
+  expect(await tableBoxLayer(box), "가운데쯤에서도 오른쪽 흐림 띠").toEqual({ on: [], strip: true });
+  await shot(page, "02a_390_학생목록표_조금굴림");
   await toEnd(box);
   await expect(box).toHaveAttribute("data-more", "l");
-  expect(await box.evaluate((el) => getComputedStyle(el).maskImage), "왼쪽만 남으면 흐리지 않음").toBe("none");
+  expect(await tableBoxLayer(box), "왼쪽만 남으면 흐리지 않음(붙은 첫 칸)").toEqual({ on: [], strip: false });
   await page.setViewportSize({ width: 768, height: 844 });
   await shot(page, "02b_768_학생목록표");
   await page.setViewportSize({ width: 1280, height: 844 });

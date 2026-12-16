@@ -5,6 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
+import { tableBoxLayer } from "./more_layer";
 import { API, SIGN, WEB } from "./urls";
 
 test.describe.configure({ mode: "serial" });
@@ -296,12 +297,13 @@ test("좁은 화면(900): 표 상자가 넘쳐 오른쪽 끝이 흐려도(가로
   await open(page, "ni-ed1@test.kr", "입력선생1");
   const box = page.locator(".gridwrap, .tbox").filter({ has: page.getByRole("table", { name: "내신 성적" }) });
   await expect(box).toHaveAttribute("data-more", /r/);
+  expect(await tableBoxLayer(box), "표 상자는 쌓임 층 없이 흐림 띠로").toEqual({ on: [], strip: true });
   await page.getByRole("button", { name: "+ 1줄" }).click();
   const nm = page.getByLabel("새 줄 이름").last();
   await nm.fill("입력라");
   const opt = page.getByRole("listbox", { name: "명부 학생" }).getByRole("option", { name: /^입력라/ }).first();
   await expect(opt).toBeVisible();
-  // 흐림(mask)이 목록을 상자 안에 가두면 아래 단추 줄이 누름을 가로챈다 → 5초 안에 못 누르면 실패
+  // 끝 흐림이 쌓임 층을 만들어 목록을 상자 안에 가두면 아래 단추 줄이 누름을 가로챈다 → 5초 안에 못 누르면 실패
   await opt.click({ timeout: 5_000 });
   await expect(page.getByRole("listbox", { name: "명부 학생" })).toHaveCount(0);
   await expect(nm).toHaveValue(/입력라/);
