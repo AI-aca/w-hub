@@ -45,7 +45,7 @@ const nsn = (screen: string) => (cur: Route) => keepQ("naesin", cur, href(cur.ws
 const NAESIN = "scores_naesin", PAPER = "analysis";
 /** 일일보고 한 화면: 지금 일일보고를 보고 있으면 고른 날짜 그대로 */
 const day = (screen: string) => (cur: Route) => keepQ("daily", cur, href(cur.ws, "daily", screen));
-const DAILY = "daily";
+const DAILY = "daily", STUDENTS = "students";
 
 /** 전체 사용법 공통 글(어느 메뉴에도 매이지 않음, 그림은 b-cond 첫 단계 하나 — 왼쪽 위 칸과 조건 줄의 자리): 예시 한 벌이 있는 메뉴가 위 띠에 하나도 없을 때 */
 export const GENERAL_BASE: GuideTask[] = [
@@ -179,6 +179,40 @@ export const BY_MENU: Record<string, MenuGuide> = {
       { text: "[월별 보고]에서 조건 줄의 ◀ ▶([앞 달]·[다음 달])로 마감할 달을 고릅니다.", clip: "d-close-1", go: day("month") },
       { text: "머리의 [이 달 마감]을 누르고 창에서 [마감]을 누릅니다. 마감한 달은 줄·비용·기준값을 넣거나 고칠 수 없습니다.", clip: "d-close-2", go: day("month") },
       { text: "고쳐야 할 때는 머리의 [마감 풀기]를 누르고 창에서 한 번 더 [마감 풀기]를 누릅니다.", clip: "d-close-3", go: day("month") },
+    ] },
+  ] },
+  // 학생(항목 117 뼈대 9절·11절): 학생 한 명 화면의 탭마다 하는 일 + 창(등록·고치기·결과표 큰 창)·옆 창(바뀐 내역·학생 요약) 여는 법.
+  //   찾기(위 띠 [학생] · [학생 검색] · 줄 누르기)는 전체 사용법의 g-student 에 있어 다시 두지 않는다. 탭 차례는 위 띠 메뉴 차례를 따르므로 글에 적지 않는다
+  students: { name: "학생", tasks: [
+    { id: "s-tabs", title: "학생 화면 읽기 — 탭마다 하는 일", need: { area: STUDENTS, role: "viewer" }, steps: [
+      { text: "학생 목록에서 이름을 검색하거나 줄을 찾아 누르면 학생 화면이 [학생 정보] 탭으로 열립니다. 구분 칩·연락처·메모가 여기에 있고, 이름 옆에 학년·학교·센터가 나옵니다.", clip: "s-tab-1", go: to("students") },
+      { text: "탭 이름 아래 한 줄이 그 일의 지금 상태입니다(예: [모의고사] 탭의 응시 횟수). 흐린 탭은 아직 기록이 없는 일입니다.", clip: "s-tab-2" },
+      { text: "[내신] 탭은 학기별 내신 성적, [실전특강] 탭은 수강 중인 반과 평가 요약입니다. 입시 탭(생기부·자소서·면접·지원·합격)은 그 학생의 입시 화면입니다. 볼 권한이 없는 메뉴의 탭은 나오지 않습니다.", clip: "s-tab-3" },
+    ] },
+    { id: "s-add", title: "학생 등록하기(창)", need: { area: STUDENTS, role: "editor" }, steps: [
+      { text: "학생 목록 머리의 [+ 학생 등록]을 누르면 창이 뜹니다. 한 명은 [한 명] 탭, 여러 줄을 한꺼번에 넣을 때는 [여러 명] 탭입니다.", clip: "s-add-1", go: to("students") },
+      { text: "이름을 쓰고 학교·학년·센터를 적거나 고릅니다. 꼭 써야 하는 칸은 이름뿐입니다.", clip: "s-add-2", go: to("students") },
+      { text: "[등록]을 누르면 목록에 바로 나옵니다. 알림의 [학생 화면 열기]를 누르면 그 학생 화면으로 갑니다.", clip: "s-add-3", go: to("students") },
+    ] },
+    { id: "s-edit", title: "학생 정보 고치기(창)", need: { area: STUDENTS, role: "editor" }, steps: [
+      { text: "[학생 정보] 탭의 [정보 고치기]를 누르면 창이 뜹니다.", clip: "s-edit-1" },
+      { text: "고칠 칸(예: [메모])을 고칩니다. 고친 채 ✕·Esc 로 닫으려 하면 버릴지 먼저 묻습니다.", clip: "s-edit-2" },
+      { text: "[저장]을 누르면 창이 닫히고 학생 화면에 바로 나옵니다. 다른 분이 먼저 고쳤으면 어느 값을 둘지 고르는 창이 뜹니다.", clip: "s-edit-3" },
+    ] },
+    { id: "s-hist", title: "바뀐 내역 보기(옆 창)", need: { area: STUDENTS, role: "viewer" }, steps: [
+      { text: "학생 화면 머리의 [바뀐 내역]을 누르면 오른쪽에 옆 창이 열립니다. 뒤 학생 화면은 그대로 보입니다.", clip: "s-hist-1" },
+      { text: "언제·누가·무엇을·어느 칸을 이전 값에서 어떤 값으로 바꿨는지 한 줄씩 나옵니다. 위 [실전특강]·[학생 정보]를 누르면 그것만 보고, [전체]로 모두 봅니다.", clip: "s-hist-2" },
+      { text: "✕·Esc 로 닫으면 누르던 단추 자리로 돌아갑니다.", clip: "s-hist-3" },
+    ] },
+    { id: "s-sheet", title: "다른 메뉴 표에서 학생 요약 보기(옆 창)", need: { area: STUDENTS, role: "viewer" }, steps: [
+      { text: "다른 메뉴의 표(예: 모의고사 [성적 입력])에서 학생 이름을 누르면 오른쪽에 학생 요약 옆 창이 뜹니다. 보던 표는 그대로입니다.", clip: "s-sheet-1", go: mock("input") },
+      { text: "옆 창에는 학년·학교·센터와 일마다 지금 상태가 한 줄씩 나옵니다. ✕·Esc 로 닫으면 누른 이름으로 돌아갑니다.", clip: "s-sheet-2", go: mock("input") },
+      { text: "옆 창 아래 [학생 화면 열기]를 누르면 그 메뉴 탭이 켜진 학생 화면이 열리고, 왼쪽 위 [← 모의고사 목록]으로 보던 표에 돌아갑니다. Ctrl 을 누른 채 이름을 누르면 새 탭에서 바로 학생 화면이 열립니다.", clip: "s-sheet-3", go: mock("input") },
+    ] },
+    { id: "s-report", title: "진단 결과표·점수 근거 보기(큰 창)", need: { area: "admission", role: "viewer" }, steps: [
+      { text: "[생기부] 탭의 '진단 이력'에서 [학부모용]을 누르면 진단 결과표가 학생 화면 위 큰 창으로 열립니다.", clip: "s-rep-1" },
+      { text: "창 위 [교사용]·[점수 근거]로 종류를 바꿉니다. 결과표에서는 [인쇄]·[PDF로 저장]도 이 창에서 합니다.", clip: "s-rep-2" },
+      { text: "[고치러 가기]는 예전 결과표·점수 근거 화면으로 갑니다. ✕·Esc·뒤로 가기로 닫으면 학생 화면 그대로입니다.", clip: "s-rep-3" },
     ] },
   ] },
 };

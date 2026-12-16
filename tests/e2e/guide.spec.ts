@@ -348,6 +348,34 @@ test("내신·일일보고 '이 메뉴 사용법': 하려는 일·단계·그림
   }
 });
 
+test("학생 '이 메뉴 사용법': 하려는 일 여섯(탭 읽기 · 등록 창 · 고치기 창 · 바뀐 내역 옆 창 · 학생 요약 옆 창 · 결과표 큰 창), 단계마다 그림 · 찾기는 전체 사용법에만 · 권한으로 거름", async ({ browser, page }) => {
+  test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
+  const st = BY_MENU.students.tasks;
+  expect(st.map((t) => t.id)).toEqual(["s-tabs", "s-add", "s-edit", "s-hist", "s-sheet", "s-report"]);
+  expect(st.flatMap((t) => t.steps.map((x) => x.clip)), "찾기 그림(g-stu)은 전체 사용법 것 — 다시 두지 않음").not.toContain("g-stu-1");
+  sql(`update core.workspace_areas set ready = true where workspace_id = '${WS}' and area = 'admission'`); // 결과표 큰 창 일은 입시 권한(시험 DB 만, 끝에 끔)
+  await open(page, `/#/${WS}/students`);
+  await topBtn(page).click();
+  await expect(guide(page).getByRole("tab", { name: "이 메뉴 사용법 · 학생" })).toHaveAttribute("aria-selected", "true");
+  await expect(titles(page)).toHaveText(st.map((t) => t.title));
+  for (const t of st) {
+    await titles(page).filter({ hasText: t.title }).click();
+    await expect(guide(page).locator(".gd-step")).toHaveCount(t.steps.length);
+    await expect(guide(page).locator(".gd-step video")).toHaveCount(t.steps.length);
+  }
+  await titles(page).first().click();
+  await snap(page, "g09_사용안내_학생");
+  // 권한: 학생 열람은 읽기·옆 창 셋, 학생 입력은 등록·고치기까지(입시 권한이 없어 결과표 큰 창은 둘 다 없음)
+  for (const [email, ids] of [[USERS.viewer, ["s-tabs", "s-hist", "s-sheet"]], [USERS.editor, ["s-tabs", "s-add", "s-edit", "s-hist", "s-sheet"]]] as const) {
+    const p = await (await browser.newContext({ baseURL: test.info().project.use.baseURL })).newPage();
+    await open(p, `/#/${WS}/students`, 1440, 900, { email, name: email });
+    await topBtn(p).click();
+    await expect(titles(p), email).toHaveText(st.filter((t) => (ids as readonly string[]).includes(t.id)).map((t) => t.title));
+    await p.context().close();
+  }
+  sql(`update core.workspace_areas set ready = false where workspace_id = '${WS}' and area = 'admission'`);
+});
+
 test("그림을 불러오지 못하면 빈 상자 대신 알림 한 줄", async ({ page }) => {
   test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
   // 영상 파일 자체만 막는다(개발 서버의 "?url" 모듈 요청은 그대로 — 막으면 화면이 안 뜸)
