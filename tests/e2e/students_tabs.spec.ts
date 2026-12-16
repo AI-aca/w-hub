@@ -276,6 +276,7 @@ test("실전특강 평가 요약(최종·등수·평균·약한 과목·집중�
   await expect(page.getByTestId("stu-focus")).toHaveText("2차 집중관리 대상");
   await expect(c).toContainText("1지망 가상과학고");
   await expect(c.getByRole("link", { name: "2차" })).toHaveAttribute("href", new RegExp(`#/${WS}/class/${I.term}/report/\\d+/2$`));
+  await expect(c.getByRole("link", { name: "올해 학기 리포트 1차" })).toBeVisible(); // 저장한 총평 = '리포트 n차'(학기 단추 [1차]와 헷갈리지 않게, 둘러보기 D2)
   await shot(page, "5a_07_실전특강_평가요약_1440");
 });
 

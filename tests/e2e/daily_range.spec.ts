@@ -160,7 +160,7 @@ test("월별: 세 덩어리(전월 말일 · 당월 변화 · 당월) · 숫자 
   await widthsCheck(page, "월별 보고", "month", shot, "[data-testid=daily-month-rows]");
   await card.locator("tbody tr").filter({ hasText: "가상학생07" }).click();
   await expect(page).toHaveURL(/\/daily\/day\?d=2026-03-20/);
-  await expect(page.getByLabel("1째 줄 학생", { exact: true })).toHaveValue("가상학생07");
+  await expect(page.getByLabel("1번째 줄 학생", { exact: true })).toHaveValue("가상학생07");
 });
 
 test("엑셀로 내보내기: 한 파일에 총계·날짜별·모든 줄·비용 지출 — 파일을 열어 화면 숫자와 같음", async ({ page, request }) => {
@@ -196,6 +196,75 @@ test("엑셀로 내보내기: 한 파일에 총계·날짜별·모든 줄·비�
   expect(all.slice(1), "모든 줄 시트 = 서버 줄(날짜·구분·유형·학생·학교·학년·학급·금액·기록)")
     .toEqual(m.rows.map((e: J) => [e.day, KO[e.type], e.course ? CO[e.course] : "", e.student_name, e.school_name, e.grade ?? "", e.class_name, e.amount ?? "", e.memo]));
   expect(sheets[3].rows.map(trim)).toEqual([["날짜", "구분", "금액", "내용"], ["2026-03-12", "법인카드", 50000, "가상 비품"]]);
+});
+
+// 총괄 결정 D3(12-17): 주별에도 엑셀로 내보내기 — 파일에는 화면에 보이는 그 주의 값만(서버 값 그대로)
+test("주별 엑셀로 내보내기: 총계·요일별 두 시트 — 파일을 열어 화면 숫자 · 서버 값과 같음", async ({ page, request }) => {
+  await openAs(page, "dr-vw@test.kr", url("week", WEEK));
+  await expect.poll(() => repCounts(page, "주 끝 학생수")).toEqual([101, 11, 5, 117]);
+  await expect(page.locator(".head").getByRole("button", { name: "이미지로 저장" })).toHaveClass(/pri/); // 주 단추는 그대로
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.locator(".head").getByRole("button", { name: "엑셀로 내보내기" }).click()]);
+  expect(dl.suggestedFilename()).toBe(`주별 보고_${MON}.xlsx`);
+  const sheets = await readXlsx(new Uint8Array(readFileSync(await dl.path())));
+  expect(sheets.map((x) => x.name)).toEqual(["총계", "요일별"]);
+  const trim = (r: (string | number | boolean)[]) => { const x = [...r]; while (x.length && x[x.length - 1] === "") x.pop(); return x; };
+  const total = sheets[0].rows.map(trim);
+  expect(total[0]).toEqual(["주별 보고", `${MON} ~ ${SUN}`]);
+  const w = await call(request, "dailyWeek", { day: WEEK }, S.vw);
+  const r = w.report;
+  const K = ["regular", "special", "separate", "total"];
+  expect(total.slice(4, 8), "학생수: 주 시작 전 · 신규 및 재등록 · 퇴원 및 휴원 · 계 · 주 끝 = 서버").toEqual(
+    ["정규", "특강", "별도", "계"].map((l, i) => [l, r.prev[K[i]], r.inc[K[i]], r.dec[K[i]], r.change[K[i]], r.cur[K[i]]]));
+  expect(total.find((x) => x[0] === "계"), "손으로 셈한 계").toEqual(["계", 116, 3, 2, 1, 117]);
+  expect(total.filter((x) => ["진단 수", "진단비", "가등록 수", "비용 지출"].includes(String(x[0])))).toEqual([["진단 수", 2], ["진단비", 20000], ["가등록 수", 1], ["비용 지출", 50000]]);
+  // 요일별: 머리(요일 = 화면 요일 열) · 숫자 칸이 화면 요일별 표와 칸마다 같음
+  const byDay = sheets[1].rows.map(trim);
+  const heads = (await tbl(page, "요일별").locator("thead th").allInnerTexts()).map((s) => s.trim());
+  expect(byDay[0].slice(2, -1).map((h) => String(h).slice(5)), "요일 열 = 화면").toEqual(heads.slice(1, -1));
+  const screen = await tbl(page, "요일별").locator("tbody tr:not(.grp)").evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll("td")].slice(1).map((td) => (td as HTMLElement).innerText.trim())));
+  expect(byDay.slice(1).map((x) => x.slice(2).map((v) => (typeof v === "number" ? v.toLocaleString() : String(v)))), "요일별 시트 숫자 = 화면 요일별 표").toEqual(screen);
+  expect(byDay.find((x) => x[0] === "신규 및 재등록" && x[1] === "계")).toEqual(["신규 및 재등록", "계", 2, 0, 0, 0, 0, 0, 1, 3]); // 월: 신규 정규 + 재등록 특강 · 일: 신규 별도
+});
+
+// 총괄 결정 D2(12-17): 휴대폰(390)에서 일별 보고를 열면 스크롤 한 번 안에 [+ 그날 줄]과 그날 첫 줄 — 그리는 차례를 바꿔 Tab 차례도 같음. 넓은 화면은 그대로
+test("휴대폰 일별: 그날 줄·비용 지출이 학생수 표보다 먼저(그리는 차례 = Tab 차례) · 넓은 화면은 학생수 먼저 · 학생수 표 셋은 아래에 그대로", async ({ page }) => {
+  const before = (a: string, b: string) => page.evaluate(([x, y]) => {
+    const ea = document.querySelector(x), eb = document.querySelector(y);
+    return !!ea && !!eb && !!(ea.compareDocumentPosition(eb) & Node.DOCUMENT_POSITION_FOLLOWING);
+  }, [a, b]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openAs(page, "dr-ed@test.kr", url("day", MON));
+  const first = page.getByLabel("1번째 줄 구분", { exact: true });
+  await expect(first).toBeVisible();
+  await shot(page, "day_phone_rows_first_390");
+  expect(await before("[data-testid=daily-rows-card]", "#daily-count"), "390: 그날 줄 카드가 학생수 카드보다 앞").toBe(true);
+  await expect(page.locator("#daily-count table")).toHaveCount(3); // 학생수 표 셋은 접지 않고 그대로
+  // 스크롤 한 번 안: 맨 위에서 [+ 그날 줄]은 첫 화면에, 그날 첫 줄은 두 화면 높이(한 번 굴림) 안에
+  const add = page.locator(".head").getByRole("button", { name: "+ 그날 줄" });
+  const y = async (l: typeof first) => (await l.boundingBox())!.y;
+  expect(await y(add), "[+ 그날 줄] 첫 화면").toBeLessThan(844);
+  expect(await y(first), "그날 첫 줄 — 한 번 굴림 안").toBeLessThan(844 * 2);
+  // Tab 차례: 그리는 차례 자체를 바꿨으므로 그날 줄 마지막 칸에서 Tab 하면 학생수 카드가 아니라 비용 지출 쪽으로 간다
+  await page.getByLabel("3번째 줄 기록", { exact: true }).focus();
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate(() => !!document.activeElement?.closest("[data-testid=daily-rows-card]") || !document.activeElement?.closest("#daily-count")), "Tab 이 학생수 카드로 뛰지 않음").toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(() => before("#daily-count", "[data-testid=daily-rows-card]"), { message: "1440: 학생수 카드가 앞(그대로)" }).toBe(true);
+});
+
+test("휴대폰 주별·월별: 보는 기간(이 주 … · 이 달 …)이 날짜 칸 아래 줄로, 화면 밖으로 잘리지 않음", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openAs(page, "dr-vw@test.kr", url("week", WEEK));
+  for (const [scr, txt] of [["week", "이 주 03-09 (월) ~ 03-15 (일)"], ["month", "이 달 2026년 3월"]]) {
+    await page.goto(url(scr, WEEK)); // 이미 로그인한 화면 — 주소만 옮김
+    const p = page.getByTestId("daily-period");
+    await expect(p).toHaveText(txt);
+    const b = (await p.boundingBox())!;
+    expect(b.x + b.width, `${scr}: 기간 글 오른쪽 끝이 화면 안`).toBeLessThanOrEqual(390);
+    expect(b.y, `${scr}: 날짜 칸 아래 줄`).toBeGreaterThan((await date(page).boundingBox())!.y + 10);
+    await shot(page, `${scr}_period_390`);
+  }
+  await page.setViewportSize({ width: 1360, height: 860 });
 });
 
 test("일별에서 넣은 줄이 주별·월별로 옮기면 바로 보임(다시 받음)", async ({ page, request }) => {

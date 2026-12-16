@@ -72,8 +72,8 @@ export const stuckX = (r: XRow): boolean => r.id != null && waitingX(r);
 /** 그 줄이 왜 아직 저장되지 않았는지(쉬운 말 한 줄). 새 줄은 무엇을 넣으면 저장되는지만 */
 export function waitWhy(r: ERow, n: number): string {
   const m = entryMissing(curE(r));
-  if (r.id == null) return `${n}째 줄은 ${m === "course" ? "유형(정규·특강·별도)을 고르면" : "학생 이름을 넣으면"} 저장됩니다.`;
-  return `${n}째 줄은 아직 저장되지 않았습니다. ${m === "course" ? "진단이 아닌 줄은 유형(정규·특강·별도)을 골라야 저장됩니다." : "학생 이름을 넣어야 저장됩니다."}`;
+  if (r.id == null) return `${n}번째 줄은 ${m === "course" ? "유형(정규·특강·별도)을 고르면" : "학생 이름을 넣으면"} 저장됩니다.`;
+  return `${n}번째 줄은 아직 저장되지 않았습니다. ${m === "course" ? "진단이 아닌 줄은 유형(정규·특강·별도)을 골라야 저장됩니다." : "학생 이름을 넣어야 저장됩니다."}`;
 }
 /** 날짜를 옮겨도 남겨 둘 줄: 아직 서버가 받지 않은 내 고침이 있는 줄(기다림 · 끊겨 보관 모두) */
 const keepE = (r: ERow): boolean => Object.keys(r.un).length > 0;
