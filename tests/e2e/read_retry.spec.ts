@@ -128,6 +128,25 @@ test("집중관리 교사 표: 고른 줄을 다시 누르면 그대로 · 다�
   await expect(page.locator("main table tbody tr.click.pick td").first()).toHaveText(otherName);
 });
 
+test("내신 성적 시작: 기억한 센터·과목이 있으면 naesinPick 은 한 번(목록 + 기록 점)", async ({ page }) => {
+  const calls: string[] = [];
+  page.on("request", (rq) => { if (rq.url() === API && /"action":"naesinPick"/.test(rq.postData() ?? "")) calls.push(rq.postData() ?? ""); });
+  await open(page);
+  await page.goto(`/#/${N.wsA}/naesin/input`);
+  await expect(page.locator("main .head")).toBeVisible();
+  await page.waitForTimeout(1500); // 처음 들어옴: 기억한 고름이 없으면 두 번(목록 → 고른 센터의 기록 점)
+  // 기억은 사람이 고른 것만(shell/naesin.ts pick → savePick): 지금 과목을 한 번 눌러 이 브라우저에 기억시킴
+  await page.getByRole("group", { name: "과목" }).locator("button[aria-pressed=true]").click();
+  await page.waitForTimeout(500);
+  calls.length = 0;
+  await page.reload();
+  await expect(page.locator("main .head")).toBeVisible();
+  await page.waitForTimeout(2000);
+  expect(calls.length, calls.join("\n")).toBe(1);
+  expect(calls[0]).toContain("center_id");
+  expect(calls[0]).toContain("scores_naesin");
+});
+
 test("내신 기출 분석 시작: 기억한 센터·과목이 있으면 naesinPick 은 한 번(목록 + 기록 표시)", async ({ page }) => {
   const calls: string[] = [];
   page.on("request", (rq) => { if (rq.url() === API && /"action":"naesinPick"/.test(rq.postData() ?? "")) calls.push(rq.postData() ?? ""); });
