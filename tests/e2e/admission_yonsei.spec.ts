@@ -453,7 +453,17 @@ test("모의면접 일정(입력): 날짜 추가 → 칸에 학생 고르면 저
   await expect(page.locator(".content .chip", { hasText: "1차" }).first()).toBeVisible();
   await expect(page.getByLabel("실제 면접일", { exact: true })).toContainText(SCH1);
   // 실제 면접일이 모의면접 날과 같으면(10/5) 확인 필요에 나옴
-  await page.getByLabel(`${SCH1} 실제 면접일`).fill("10/5");
+  // 날짜 칸(117 2절 표 21): 고른 날짜는 서버 확인 필요 셈이 읽는 'M/D' 글자로 저장
+  await page.getByLabel(`${SCH1} 실제 면접일`).fill("2028-10-05");
+  await page.getByLabel(`${SCH1} 실제 면접일`).blur();
+  await expect(page.getByLabel("확인 필요")).toBeVisible();
+  await expect.poll(async () => (await db`select actual_date from admission.mock_interview_schools where school_name = ${SCH1}`)[0]?.actual_date).toBe("10/5");
+  // 날짜로 읽히지 않는 저장 글자는 칸 옆에 글자 그대로(지워지지 않음)
+  await db`update admission.mock_interview_schools set actual_date = '10월 말', ver = ver + 1 where school_name = ${SCH1}`;
+  await page.reload();
+  await expect(page.getByLabel(`${SCH1} 실제 면접일`)).toHaveValue("");
+  await expect(page.getByLabel("실제 면접일", { exact: true })).toContainText("저장된 글: 10월 말");
+  await page.getByLabel(`${SCH1} 실제 면접일`).fill("2028-10-05");
   await page.getByLabel(`${SCH1} 실제 면접일`).blur();
   await expect(page.getByLabel("확인 필요")).toBeVisible();
   await widths(page, "모의면접 일정", "16_모의면접");

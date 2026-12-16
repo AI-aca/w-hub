@@ -165,7 +165,7 @@ for (const [w, h] of WIDTHS) {
     await expect(btn).toBeFocused();
     if (w !== 390) return;
     await btn.click();
-    await d.getByLabel("영재학교·과학고 입시 학년도").fill(String(AY));
+    await d.getByLabel("영재학교·과학고 입시 학년도").selectOption(String(AY));
     await d.getByLabel("입시 구분").selectOption("record");
     await d.getByRole("button", { name: "입시 등록", exact: true }).click();
     await expect(d).toHaveCount(0);

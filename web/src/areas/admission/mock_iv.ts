@@ -75,18 +75,28 @@ export function mockMain(app: App): TemplateResult {
   </div>`;
 }
 
-/** 학교별 실제 면접일(글자). 칸을 떠나면 저장 — 모의면접이 실제 면접일 당일이거나 뒤면 '확인 필요'에 나온다 */
+/** 저장 글자('10/18'·'10.18'·'10월 18일' — 서버 parseMD 와 같은 읽기) → 날짜 칸 값(입시 학년도 앞 해 = 면접을 보는 해). 못 읽으면 "" */
+const mdIso = (t: string, schoolYear: number): string => {
+  const m = /(\d{1,2})\s*[\/.월]\s*(\d{1,2})/.exec(t);
+  return m && +m[1] >= 1 && +m[1] <= 12 && +m[2] >= 1 && +m[2] <= 31 ? `${schoolYear - 1}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}` : "";
+};
+/** 날짜 칸 값 → 저장 글자('10/18'). 서버의 확인 필요 셈(parseMD, 원본과 같은 읽기)이 그대로 읽는 꼴이라 DB·서버는 그대로 */
+const isoMd = (v: string): string => { const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(v); return m ? `${+m[1]}/${+m[2]}` : ""; };
+
+/** 학교별 실제 면접일: 날짜 칸(2절 표 21). 칸을 바꾸면 저장 — 모의면접이 실제 면접일 당일이거나 뒤면 '확인 필요'에 나온다.
+ *  날짜로 읽히지 않는 저장 글자(예: '10월 말')는 칸 옆에 글자 그대로 보이고, 날짜를 고르면 그 날짜로 바뀐다 */
 function schoolsCard(app: App, d: Resp): TemplateResult {
   const names = [...new Set([...d.school_names, ...d.schools.map((s) => s.school_name)])];
   if (!names.length) return html`${nothing}`;
-  return html`<div class="card" style="margin-bottom:12px" aria-label="실제 면접일"><div class="ch"><h3>학교별 실제 면접일</h3><span class="note">예: 10/18. 모의면접이 이날이거나 뒤면 '확인 필요'에 나옵니다.</span></div>
+  return html`<div class="card" style="margin-bottom:12px" aria-label="실제 면접일"><div class="ch"><h3>학교별 실제 면접일</h3><span class="note">모의면접이 이날이거나 뒤면 '확인 필요'에 나옵니다.</span></div>
     <div class="tbox"><table class="t"><thead><tr><th>지원학교</th><th>실제 면접일</th></tr></thead><tbody>
-      ${names.map((n) => { const s = d.schools.find((x) => x.school_name === n); return html`<tr><td>${nw(n)}</td>
-        <td><input class="sel" style="max-width:220px" maxlength="40" aria-label=${`${n} 실제 면접일`} .value=${s?.actual_date ?? ""} ?disabled=${M.busy}
-          @change=${(e: Event) => { const el = e.target as HTMLInputElement, v = el.value;
-            // 저장하지 못하면 칸을 서버 값으로 되돌린다 — 그사이 학년도를 바꿨으면 그 칸은 다른 해 칸이라 건드리지 않음(#163 확인 검수 N5)(다시 받은 값이 전과 같으면 lit 가 칸을 고치지 않아 저장 안 된 글이 남던 것). 저장 중 칸은 친 글 그대로(live 를 쓰면 저장 중에 옛 값으로 깜빡임)
+      ${names.map((n) => { const s = d.schools.find((x) => x.school_name === n), saved = s?.actual_date ?? "", iso = mdIso(saved, d.school_year); return html`<tr><td>${nw(n)}</td>
+        <td><input class="sel" type="date" style="max-width:220px" aria-label=${`${n} 실제 면접일`} .value=${iso} ?disabled=${M.busy}
+          @change=${(e: Event) => { const el = e.target as HTMLInputElement, v = isoMd(el.value);
+            // 저장하지 못하면 칸을 서버 값으로 되돌린다 — 그사이 학년도를 바꿨으면 그 칸은 다른 해 칸이라 건드리지 않음(#163 확인 검수 N5)(다시 받은 값이 전과 같으면 lit 가 칸을 고치지 않아 저장 안 된 글이 남던 것). 저장 중 칸은 고른 날짜 그대로(live 를 쓰면 저장 중에 앞 값으로 깜빡임)
             void run(app, () => api("admMockSchoolSave", { school_year: d.school_year, school_name: n, actual_date: v, ver: s?.ver ?? 0 }), `${n} 실제 면접일을 저장했습니다.`)
-              .then((ok) => { if (!ok && M.data?.school_year === d.school_year) el.value = M.data.schools.find((x) => x.school_name === n)?.actual_date ?? ""; }); }}></td></tr>`; })}
+              .then((ok) => { if (!ok && M.data?.school_year === d.school_year) el.value = mdIso(M.data.schools.find((x) => x.school_name === n)?.actual_date ?? "", d.school_year); }); }}>
+          ${saved && !iso ? html`<span class="note" style="margin-left:6px">저장된 글: ${saved}</span>` : nothing}</td></tr>`; })}
     </tbody></table></div></div>`;
 }
 

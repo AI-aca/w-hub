@@ -11,6 +11,7 @@ import { href } from "../../shared/core/route";
 import { ask, errMsg, leavingPage, openDialog, toast, ymd } from "../../shared/ui/ui";
 import { type SaveSt, saveState } from "../../shared/ui/save_state";
 import type { Col } from "../../shared/ui/table";
+import { admYearSel } from "../../shared/ui/admyear";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { studentEdit } from "../../shell/studentreg";
@@ -206,8 +207,7 @@ export function editDialog(app: App, r: Row): void {
       ${inp("수학 담당 강사", f.math, (x) => { f.math = x; })}${inp("과학 담당 강사", f.sci, (x) => { f.sci = x; })}</div>
     <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.ref} @change=${(e: Event) => { f.ref = (e.target as HTMLInputElement).checked; }}>
       참고용 학생(목록 맨 뒤, 링크·문자 없음)</label>
-    ${admin ? html`<label class="fld"><span>입시 학년도(관리)</span><input type="number" aria-label="입시 학년도" style="max-width:140px" .value=${f.year}
-      @input=${(e: Event) => { f.year = (e.target as HTMLInputElement).value; }}></label>` : nothing}
+    ${admin ? html`<label class="fld"><span>입시 학년도(관리)</span>${admYearSel({ value: f.year, style: "max-width:140px", have: (L.data?.years ?? []).map((y) => y.school_year), onChange: (v) => { f.year = v; } })}</label>` : nothing}
     ${f.err ? html`<div class="note" role="alert" style="color:var(--bad)">${f.err}</div>` : nothing}
   </div>
   <div class="df" style="flex-wrap:wrap">
