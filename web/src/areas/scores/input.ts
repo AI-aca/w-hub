@@ -126,7 +126,7 @@ function row(app: App, s: Sheet, t: Taker, r: number, ri: number, can2: boolean,
   areaCols: { sb: Subj; ai: number }[], aval: (sb: Subj, ai: number, ri: number) => number | null, both: boolean, ed: boolean): TemplateResult {
   const k = calcOf(s);
   const name = labelOf(t);
-  const nameEl = t.student_id ? html`<a href=${stuHref(app.ws, "mock", t.student_id)} title=${`${name} 학생 상세`}><b>${name}</b></a>` : html`<b>${name}</b>`;
+  const nameEl = t.student_id ? html`<a href=${stuHref(app.ws, "mock", t.student_id)} data-sheet=${t.student_id} title=${`${name} 학생 요약`}><b>${name}</b></a>` : html`<b>${name}</b>`;
   return html`<tr class=${isPast(t) ? "past" : ""}>
     <td class="fx c" style="left:0">${r + 1}</td>
     <td class="fx" style="left:40px" title=${name}>${nameEl}${t.keep ? html` <span class="chip" title="다른 센터의 과거 응시자 — 명부 학생이 아니고 어떤 구분에도 들어가지 않습니다">보존용</span>` : nothing}</td>

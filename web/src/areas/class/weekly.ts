@@ -321,7 +321,7 @@ function grid(app: App, sh: Sheet, sid: number, cid: number, ed: boolean): Templ
       const id = st.student_id;
       const book = shown(id, "book", r?.book === true) === "true";
       return html`<tr class=${r?.att === "결석" ? "abs" : ""}>
-        <td class="fx" style="left:0"><b>${toStudent ? html`<a href=${stuHref(app.ws, "class", id)} title="학생 상세로">${st.name}</a>` : st.name}</b>${st.name_no > 1 ? html`<small class="note"> (${st.name_no})</small>` : nothing}</td>
+        <td class="fx" style="left:0"><b>${toStudent ? html`<a href=${stuHref(app.ws, "class", id)} data-sheet=${id} title="학생 요약 보기">${st.name}</a>` : st.name}</b>${st.name_no > 1 ? html`<small class="note"> (${st.name_no})</small>` : nothing}</td>
         ${sel(st, ri, 0, "att", shown(id, "att", r?.att === "출석" ? "" : r?.att), [["", "출석"], ["지각", "지각"], ["결석", "결석"]])}
         <td class="c"><input type="checkbox" .checked=${live(book)} style=${mark(id, "book")} title=${held(id, "book") ? heldTip : ""} ?disabled=${!ed} @change=${sv(id, "book")}
           aria-label=${aria(st, "book")} aria-invalid=${held(id, "book") ? "true" : "false"} data-k=${qKey(sid, cid, id, "book")} data-gr=${ri} data-gc=${1} @keydown=${mv(ri, 1)}></td>

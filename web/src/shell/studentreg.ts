@@ -20,3 +20,7 @@ export const studentReg: { open: ((app: App, o: StudentRegOpt) => void) | null }
 
 /** [학생 정보 고치기] 창: 학생 화면을 열지 않고 그 학생의 지금 값으로 연다. closed = 창이 닫힌 뒤(저장이든 취소든 — 부른 화면이 새 값으로 다시 그림) */
 export const studentEdit: { open: ((app: App, id: string, closed?: () => void) => void) | null } = { open: null };
+
+/** 학생 요약 옆 창(뼈대 9절 — 표를 보면서 한 학생을 읽음): 다른 메뉴 표의 학생 이름(data-sheet=<학생>)을 보통으로 누르면 연다(main.ts 의 누름 가로채기).
+ *  to = 그 링크가 가던 학생 화면 주소(맨 아래 [학생 화면 열기]). 볼 수 없어 열지 못했으면 false(부른 쪽이 링크대로 옮김) */
+export const studentSheet: { open: ((app: App, id: string, to: string) => Promise<boolean>) | null } = { open: null };

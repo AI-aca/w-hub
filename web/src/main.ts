@@ -14,6 +14,7 @@ import { initNet } from "./shared/ui/net";
 import type { App, View } from "./shell/app";
 import { can } from "./shell/app";
 import { stuSlot, visibleStudents } from "./shell/stuslot";
+import { studentSheet } from "./shell/studentreg";
 import { renderGate } from "./shell/gate";
 import { layout, visibleMenus } from "./shell/layout";
 import { MENUS } from "./shared/core/menu";
@@ -131,6 +132,20 @@ function drawNow(): void {
 }
 
 /** 이 학생 주소를 학생 한 명 화면으로 여는가(아니면 그 메뉴 화면 — 입시는 예전 입시 학생 화면, 그 밖은 '못 여는 메뉴') */
+/** 다른 메뉴 표의 학생 이름(data-sheet=<학생>, 비면 링크 주소의 학생)을 보통으로 누르면 화면을 옮기지 않고 학생 요약 옆 창(students/sheet.ts, 뼈대 9절).
+ *  Ctrl·Shift·Alt·가운데 누름은 링크 그대로(새 탭·새 창). 학생 화면을 열 수 없는 계정(oneOk 와 같은 규칙)이면 가로채지 않는다.
+ *  창이 못 열리면(서버가 그 학생을 보여 주지 않음 — 센터 밖 등) 링크가 가던 곳으로 간다(지금과 같음) */
+function sheetClick(e: MouseEvent): void {
+  if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  const a = (e.target as Element | null)?.closest?.<HTMLAnchorElement>("a[data-sheet]");
+  const to = a?.getAttribute("href") ?? "", id = a?.dataset.sheet || (to.startsWith("#/") ? parseRoute(to).parts[0] : ""); // 값이 비면 주소의 학생
+  if (!a || !app || !isStuId(id) || !studentSheet.open || !to.startsWith("#/") || !oneOk(parseRoute(to))) return;
+  e.preventDefault();
+  a.focus({ preventScroll: true }); // 옆 창을 닫으면 이 이름으로 커서가 돌아온다(dialog.ts 가 연 자리를 기억)
+  const at = location.hash;
+  void studentSheet.open(app, id, to).then((ok) => { if (!ok && location.hash === at) location.hash = to; });
+}
+
 function oneOk(r: Route): boolean {
   const a = { ...app!, ws: r.ws };
   // 이 작업공간에 그 메뉴의 영역이 있는가 — 권한과 무관한 서버 me.ws_areas 로(menuDenied 의 '이 작업공간에 없는 화면'과 같은 기준, 옛 서버면 원장만 가름)
@@ -168,6 +183,7 @@ async function boot(): Promise<void> {
   replayToasts();
   token.onChange(() => { if (!token.get()) stopLoops(); }); // 로그아웃·만료: 5초 확인·다시 보내기 등 주기 작업을 모두 멈춤
   window.addEventListener("hashchange", draw);
+  document.addEventListener("click", sheetClick);
   // 로고(로그인 없이 받음): 바뀌면 지금 화면을 다시 그린다 — 로그인 화면이면 로그인 화면을, 들어온 뒤면 위 띠를
   onBrand(() => { if (app) draw(); else if (lastGate) { gateKey = ""; gate(lastGate); } });
   void loadBrand();

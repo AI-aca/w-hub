@@ -17,6 +17,7 @@ import { type Col, table } from "../../shared/ui/table";
 import type { App, View } from "../../shell/app";
 import { can, centersOf, myCenters } from "../../shell/app";
 import { cf, condBar, head } from "../../shell/layout";
+import "./sheet"; // 학생 요약 옆 창을 shell/studentreg.ts 자리에 걸어 둔다(다른 메뉴 표의 학생 이름, 항목 117)
 import "./regdlg"; // [학생 등록] 창을 shell/studentreg.ts 자리에 걸어 둔다(학생 목록·입시 왼쪽 위 칸·옛 등록 주소가 부름, 항목 117)
 import { studentReg } from "../../shell/studentreg";
 import { detailMain } from "./detail";

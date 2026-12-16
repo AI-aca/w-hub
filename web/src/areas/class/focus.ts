@@ -70,7 +70,7 @@ function rows(app: App, d: Resp, items: Item[], extra: (r: Item) => TemplateResu
   return items.map((r) => {
     const L = d.follows.filter((f) => f.student_id === r.student_id && (sub == null || f.subject_id === sub));
     const id = `${r.student_id}_${sub ?? "hr"}_${who ?? ""}`;
-    return html`<tr><td style="white-space:nowrap"><b>${toStudent ? html`<a href=${stuHref(app.ws, "class", r.student_id)} title="학생 상세로">${r.name}</a>` : r.name}</b>${showCls ? html` <span class="note">${showCls}</span>` : nothing}</td>${scoreTd(r.score, r.avg)}${extra(r)}
+    return html`<tr><td style="white-space:nowrap"><b>${toStudent ? html`<a href=${stuHref(app.ws, "class", r.student_id)} data-sheet=${r.student_id} title="학생 요약 보기">${r.name}</a>` : r.name}</b>${showCls ? html` <span class="note">${showCls}</span>` : nothing}</td>${scoreTd(r.score, r.avg)}${extra(r)}
       <td class="c">${stChip(L.length)}</td><td>${logLines(app, L, () => reload(app))}</td>
       <td class="c">${ed ? html`<button class="btn sm" @click=${() => { F.open = F.open === id ? "" : id; app.redraw(); }}>+ 기록</button>` : nothing}</td></tr>
       ${F.open === id ? fuForm({ student_id: r.student_id, subject_id: sub, staff_id: who, from: d.win.from, hint: "내용 (예: 오답 유형 보충 40분, 학부모 전화 상담 15분 등)" }, cols,

@@ -1,5 +1,5 @@
 // 학생 한 명 화면: 머리(이름 + 사실 한 줄 "학년 | 학교 | 센터"(글자, 작업공간 B 는 센터 1곳이라 센터 뺌) · 칩은 상태(보관됨)만, 저장 표시, [보관]) + 탭(뼈대 확정 3절 — 위 띠와 같은 이름·차례):
-//   [학생 정보]·[모의고사]·[내신]·[실전특강]·〔입시: [생기부]·[자소서]·[면접]·[지원·합격]〕. [바뀐 내역]은 학생 정보 탭 맨 아래 펼침.
+//   [학생 정보]·[모의고사]·[내신]·[실전특강]·〔입시: [생기부]·[자소서]·[면접]·[지원·합격]〕. [바뀐 내역]은 머리의 보조 단추로 여는 옆 창.
 // 탭 이름 아래 한 줄 = 그 일의 지금 상태(tabline.ts — studentGet 의 summary 하나로, 화면을 열 때 탭 조회 셋을 다 부르지 않음). 1024 아래는 이름만(CSS).
 // 위 띠에 없는 메뉴·요약이 null(= 그 영역을 볼 수 없음)이면 그 탭을 숨기고, 기록이 없으면 자리를 지키며 흐리게(기록 없음·대상 아님).
 // 탭 묶음(studentScores·studentClass·studentAdmission)은 그 탭을 열 때 부른다. 바뀐 내역·마지막 수정의 시스템 계정(migrate:…)은 '옛 자료 옮김'으로.
@@ -13,14 +13,15 @@ import { MENUS } from "../../shared/core/menu";
 import { STU_TAB_MENU, stuTabOf } from "../../shared/core/sturoute";
 import { stuSlot } from "../../shell/stuslot";
 import { api } from "../../shared/core/api";
-import { errMsg, nw, openDialog, toast, ymdhm } from "../../shared/ui/ui";
+import { errMsg, openDialog, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
+import { openHistoryDrawer, type HistoryRow } from "../../shared/ui/history_drawer";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head, type Tab, visibleMenus } from "../../shell/layout";
 import { unknownScreen } from "../../shell/denied";
 import { infoCard, who } from "./info";
-import { type Hist, label, loadDetail, loadList, type Load, loadTab, retryTab, S, type Student, type TabBundle, toList, toTab } from "./state";
+import { label, loadDetail, loadList, type Load, loadTab, retryTab, S, type Student, type TabBundle, toList, toTab } from "./state";
 import { classTab } from "./tab_class";
 import { mockTab, naesinTab } from "./tab_scores";
 import { admissionTab, type AdmPart } from "./tab_admission";
@@ -33,9 +34,9 @@ import { gradeOf } from "../../shared/core/grade";
 export const TAB_KEYS: readonly TabKey[] = ["info", "mock", "naesin", "class", "record", "essay", "interview", "apply"];
 /** 탭마다 부를 묶음 */
 const BUNDLE: Partial<Record<TabKey, TabBundle>> = { mock: "scores", naesin: "scores", class: "cls", record: "adm", essay: "adm", interview: "adm", apply: "adm" };
-/** 옛 탭 주소 → 새 탭(즐겨찾기·옛 링크). 바뀐 내역은 학생 정보 안 펼침으로 */
+/** 옛 탭 주소 → 새 탭(즐겨찾기·옛 링크). 바뀐 내역은 학생 정보 탭 + 바뀐 내역 옆 창으로 */
 const OLD: Record<string, TabKey> = { scores: "mock", admission: "record", history: "info" };
-/** 옛 …/history 로 왔으면 바꿔 적은 뒤 바뀐 내역을 펼친 채 연다(그 학생) */
+/** 옛 …/history 로 왔으면 바꿔 적은 뒤 바뀐 내역 옆 창을 연다(그 학생) */
 let openHistFor = "";
 
 
@@ -56,7 +57,7 @@ export function detailMain(app: App, cn: (id: number | null) => string): Templat
     const missing = unknownScreen("학생", want, TAB_KEYS, { href: base("info"), label: "‘학생 정보’ 탭으로 가기" });
     if (missing) return missing;
   }
-  const openHist = openHistFor === s.id; // 다시 그려도 펼친 채(그 학생을 떠나면 다른 학생과 달라 풀림)
+  if (openHistFor === s.id) { openHistFor = ""; queueMicrotask(() => openHistory(app)); } // 옛 …/history 주소: 바꿔 적은 뒤 바뀐 내역 옆 창을 연 채로
   const tab: TabKey = stuTabOf(app.route) ?? "info";
   const LABEL: Record<TabKey, string> = { info: "학생 정보", mock: "모의고사", naesin: "내신", class: "실전특강", record: "생기부", essay: "자소서", interview: "면접", apply: "지원·합격" };
   const tabs: Tab[] = TAB_KEYS.map((k) => {
@@ -91,7 +92,7 @@ export function detailMain(app: App, cn: (id: number | null) => string): Templat
         work: S.pick === "record" || app.route.q.w === "record" ? "record" : "manage",
       })
       : yearsCard(years);
-    body = html`${tracks}${infoCard(app, s)}${historyBox(app, d.history, openHist)}`;
+    body = html`${tracks}${infoCard(app, s)}`;
   }
   const facts = [gradeOf(s.entry_year), s.school_name, s.center_id != null && app.ws !== "yonsei" ? cn(s.center_id) : ""].filter(Boolean);
   return html`${head({
@@ -101,9 +102,9 @@ export function detailMain(app: App, cn: (id: number | null) => string): Templat
     // 사실 한 줄(학년 | 학교 | 센터)은 글자로, 칩은 상태(보관됨)에만(뼈대 확정 3절). 구분(입시 관리·실전특강·내신)은 학생 정보 탭의 구분 카드에
     chips: html`${facts.length ? html`<span class="hfacts" data-testid="stu-facts">${facts.join(" | ")}</span>` : nothing}${s.status === "archived" ? html`<span class="chip warn">보관됨</span>` : nothing}${part?.chips ?? nothing}`,
     save: part?.save, primary: part?.primary,
-    actions: can(app, "students", "admin") ? html`<button class="btn" @click=${() => void archive(app, s, s.status !== "archived")}>${s.status === "archived" ? "보관 해제" : "보관"}</button>` : undefined,
+    actions: html`<button class="btn" @click=${() => openHistory(app)}>바뀐 내역</button>${can(app, "students", "admin") ? html`<button class="btn" @click=${() => void archive(app, s, s.status !== "archived")}>${s.status === "archived" ? "보관 해제" : "보관"}</button>` : nothing}`,
     tabs, tab,
-  })}<div class="content">${body}</div>`;
+  })}<div class="content">${body}</div>${part?.over ?? nothing}`;
 }
 
 /** 받는 중·오류면 그 안내. 오류는 그 자리에 까닭과 [다시 시도](화면_기준 4-10). 받았으면 undefined */
@@ -117,23 +118,23 @@ const hiddenTab = (what: string, back: () => TemplateResult) => html`<div class=
   <p style="margin:0 0 12px">이 계정으로는 이 학생의 ${what} 기록을 볼 수 없습니다. 필요하면 원장님께 권한을 요청해 주세요.</p>${back()}</div></div>`;
 
 const KIND: Record<string, string> = { students: "학생 정보", class: "실전특강" };
-/** [바뀐 내역]: '학생 정보' 탭 맨 아래 펼침(뼈대 확정 3절 — 따로 탭을 두지 않음). 학생 정보와 실전특강 수강(반 이동 W2반 → W3반 등)을 한 목록에, 구분 칩과 과정 이름으로 가른다.
- *  옛 …/history 주소로 오면 펼친 채 연다 */
-function historyBox(app: App, rows: Hist[], open: boolean): TemplateResult {
-  return html`<details class="card stu-hist" style="margin-top:14px" ?open=${open}><summary class="ch"><h3>바뀐 내역</h3><span class="note">${rows.length ? `${rows.length}건` : "아직 없음"}</span></summary>
-    <div class="cb">${rows.length ? historyList(app, rows) : html`<div class="empty">아직 바뀐 내역이 없습니다.</div>`}</div></details>`;
-}
-function historyList(app: App, rows: Hist[]): TemplateResult {
+/** [바뀐 내역] 옆 창(공용 history_drawer — 다른 다섯 메뉴와 같은 모양, 항목 117 뼈대 9절). 머리의 보조 단추로 연다.
+ *  학생 정보와 실전특강 수강(반 이동 W2반 → W3반 등)을 한 목록에: 대상 = 구분(학생 정보 / 실전특강 · 그때 과정 이름), 거르기 단추로 가른다.
+ *  한 번에 여러 칸을 고친 줄은 칸마다 한 줄. 값은 studentGet 이 준 것(학생 화면이 받아 둔 것 — 새로 부르지 않음). 옛 …/history 주소로 오면 연 채로 */
+function openHistory(app: App): void {
   const val = (v: unknown) => String(v ?? "") || "(없음)";
-  return html`<ul class="tl" data-testid="stu-history">${rows.map((h) => {
-    const area = h.area ?? "students";
-    const changes = h.detail.changes as Record<string, [unknown, unknown]> | undefined;
-    const course = area === "class" ? String(h.detail.course ?? "") : "";
-    return html`<li data-area=${area}><div class="d">${ymdhm(h.at)}</div>
-      <div class="t"><span class="chip ${area === "class" ? "info" : ""}">${KIND[area] ?? area}</span>${course ? html` <span class="chip">${course}</span>` : nothing}
-        <b>${nw(h.action)}</b> · ${who(app, h.email, h.name)}
-        ${changes ? html`<div class="note">${Object.entries(changes).map(([k, [a, b]]) => html`${k}: ${val(a)} → ${val(b)}<br>`)}</div>` : nothing}</div></li>`;
-  })}</ul>`;
+  openHistoryDrawer({
+    title: "바뀐 내역", subtitle: S.detail ? label(S.detail.student) : "",
+    filters: [{ key: "", label: "전체" }, { key: "students", label: KIND.students }, { key: "class", label: KIND.class }],
+    empty: "아직 바뀐 내역이 없습니다.",
+    load: async ({ filter }) => (S.detail?.history ?? []).filter((h) => !filter || (h.area ?? "students") === filter).flatMap((h, i): HistoryRow[] => {
+      const area = h.area ?? "students";
+      const course = area === "class" ? String(h.detail.course ?? "") : "";
+      const one = { at: h.at, who: who(app, h.email, h.name), action: h.action, target: [KIND[area] ?? area, course].filter(Boolean).join(" · "), undoable: false };
+      const changes = Object.entries((h.detail.changes as Record<string, [unknown, unknown]> | undefined) ?? {});
+      return changes.length ? changes.map(([k, [a, b]], j) => ({ ...one, id: i * 1000 + j, field: k, diff: `${val(a)} → ${val(b)}` })) : [{ ...one, id: i * 1000, field: "", diff: "" }];
+    }),
+  });
 }
 
 /** 보관 / 보관 해제. 보관은 확인 창에서 묻고, 수강 중인 실전특강 반이 있으면 그 반에서도 뺄지 고르게 한다 */

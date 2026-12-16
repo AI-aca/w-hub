@@ -10,6 +10,7 @@ import { basisBody } from "./basis";
 import { recordPart } from "./student";
 import { workCtl, workSave } from "./work";
 import { L, loadList } from "./state";
+import { stuBig } from "./stubig";
 
 export { studentMain } from "./student"; // 학생 권한이 없는 입시 계정의 예전 입시 학생 화면(view.ts 가 부름)
 
@@ -30,14 +31,15 @@ function views(app: App, sid: string, on: "record" | "basis") {
 
 stuSlot.record = (app: App, sid: string, sub: string[]): StuPart => {
   if (app.ws === "yonsei") return recordPart(app, sid);
+  const over = stuBig(app, sid); // 진단 이력의 결과표·점수 근거 = 화면 위 큰 겹침(?v=, 항목 117 뼈대 9절)
   if (sub[0] === "basis") {
     // 채점 요약의 '지원:' 학교는 입시 목록 줄에서 읽는다(입시 화면은 왼쪽 명단 때문에 늘 받아 둠 — 학생 화면에서는 여기서 받음)
     if (L.ws !== app.ws) Object.assign(L, { ws: app.ws, data: null, err: "", loading: false, seq: L.seq + 1 });
     if (!L.data && !L.loading && !L.err) void loadList(app);
     const n = Number(sub[1] ?? 0);
-    return { chips: workCtl(app, sid, "basis"), save: workSave(),
+    return { chips: workCtl(app, sid, "basis"), save: workSave(), over,
       body: html`${views(app, sid, "basis")}${basisBody(app, sid, Number.isInteger(n) && n > 0 ? n : 0, (v) => go(app.ws, "record", sid, "basis", v), false)}` };
   }
   const p = recordPart(app, sid);
-  return { ...p, body: html`${views(app, sid, "record")}${p.body}` };
+  return { ...p, over, body: html`${views(app, sid, "record")}${p.body}` };
 };

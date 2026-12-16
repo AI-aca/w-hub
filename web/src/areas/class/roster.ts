@@ -124,7 +124,7 @@ export function rosterMain(app: App): TemplateResult {
     ?readonly=${!ed} data-gr=${i} data-gc=${c} .value=${d.v} @input=${d.input} @blur=${d.blur} @keydown=${(e: KeyboardEvent) => gridMove(e, i, c)}
     @change=${(e: Event) => saveText(app, r, f, (e.target as HTMLInputElement).value)}></td>`; };
   const body = html`${repeat(rows, (r) => r.student_id, (r, i) => { const n = keep(r, "note"); const cls = heldRaw(qk(r, "class_id")) ?? (r.class_id == null ? "" : String(r.class_id)); return html`<tr class=${r.status === "left" ? "past" : ""}>
-    <td><b>${toStudent ? html`<a href=${stuHref(app.ws, "class", r.student_id)} title="학생 상세로">${nameOf(r)}</a>` : nameOf(r)}</b></td><td>${cn(r.center_id)}</td><td>${r.school_name}</td>
+    <td><b>${toStudent ? html`<a href=${stuHref(app.ws, "class", r.student_id)} data-sheet=${r.student_id} title="학생 요약 보기">${nameOf(r)}</a>` : nameOf(r)}</b></td><td>${cn(r.center_id)}</td><td>${r.school_name}</td>
     <td class="inp ${busy(r, "class_id")}" style="padding:0"><select aria-label=${`${nameOf(r)} 반`} ?disabled=${!ed} .value=${live(cls)} data-gr=${i} data-gc=${0} @keydown=${(e: KeyboardEvent) => gridMove(e, i, 0)}
       @change=${(e: Event) => save(app, r, "class_id", (e.target as HTMLSelectElement).value)}>
       <option value="" ?selected=${!cls}>미배정</option>${classes(true).filter((c) => c.active || c.id === r.class_id).map((c) => html`<option value=${String(c.id)} ?selected=${String(c.id) === cls}>${c.name}</option>`)}</select></td>

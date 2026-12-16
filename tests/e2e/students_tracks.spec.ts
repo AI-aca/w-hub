@@ -141,8 +141,10 @@ test("연도·구분: 처음에는 올해, 지난 해·연도 없음·전체는 
   await page.goto(one.replace(/([?&]y=)[^&]*/, `$1${Y - 2}`));
   await expect(card.locator(".ch")).toContainText(new RegExp(`${Y - 2}년\\s*구분 없음`));
   await page.goto(one);
-  await page.locator("details.stu-hist > summary").click(); // 바뀐 내역은 '학생 정보' 탭 맨 아래 펼침
-  await expect(page.getByTestId("stu-history")).toContainText(`영재학교·과학고: 입시 ${Y + 2}학년도 관리 중 → 입시 ${Y + 2}학년도 끝냄`);
+  await page.locator(".head").getByRole("button", { name: "바뀐 내역" }).click(); // 바뀐 내역은 머리 보조 단추로 여는 옆 창
+  const hrow = page.getByRole("dialog", { name: "바뀐 내역" }).locator("tbody tr", { hasText: "영재학교·과학고" }).first();
+  await expect(hrow).toContainText(`입시 ${Y + 2}학년도 관리 중 → 입시 ${Y + 2}학년도 끝냄`);
+  await page.keyboard.press("Escape");
   await shot(page, "45_학생_구분_변경기록");
 });
 

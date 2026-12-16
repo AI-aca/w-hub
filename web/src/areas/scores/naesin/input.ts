@@ -75,8 +75,8 @@ export function inputMain(app: App, rowsAll: Row[]): TemplateResult {
     const stuHref = r.student_id ? oneHref(app.ws, "naesin", r.student_id) : "";
     const nameTd = ed
       ? html`<td class="inp l" title=${dispName}><div class="name-wrap">${nameCell(app, { k: `r${r.id}`, now: dispName, school: r.school_id, grade: r.grade_at, disabled: !r.student_id,
-          label: `${label(r)} 이름`, r: i, c: 2, onKey: (e) => move(e, i, 2), onPick: (p) => saveCell(app, r.id, "student_id", p.id) })}${stuHref ? html`<a class="stu-go" data-name=${dispName} href=${stuHref} title=${`${dispName} 학생 상세`} aria-label=${`${dispName} 학생 상세`}>↗</a>` : nothing}</div></td>`
-      : html`<td>${stuHref ? html`<a href=${stuHref}>${dispName}</a>` : dispName}</td>`;
+          label: `${label(r)} 이름`, r: i, c: 2, onKey: (e) => move(e, i, 2), onPick: (p) => saveCell(app, r.id, "student_id", p.id) })}${stuHref ? html`<a class="stu-go" data-name=${dispName} href=${stuHref} data-sheet=${r.student_id} title=${`${dispName} 학생 요약`} aria-label=${`${dispName} 학생 요약`}>↗</a>` : nothing}</div></td>`
+      : html`<td>${stuHref ? html`<a href=${stuHref} data-sheet=${r.student_id}>${dispName}</a>` : dispName}</td>`;
     return html`<tr data-row=${r.id}>
       <td class="c note">${i + 1}</td>
       ${sel({ lab: `${label(r)} 학교`, val: String(r.school_id), opts: schoolOpts(r.school_id, r.school_name), dis: !ed, r: i, c: 0, k: cellKey(r.id, "school_id"), on: (v) => saveCell(app, r.id, "school_id", v) })}

@@ -87,7 +87,7 @@ export function honorMain(app: App): TemplateResult {
   const nameCell = (r: QRow) => {
     if (!real) return maskName(r.name);
     const t = nameDisp(r.name, r.name_no);
-    return r.student_id ? html`<a href=${stuHref(app.ws, "naesin", r.student_id)}>${t}</a>` : t;
+    return r.student_id ? html`<a href=${stuHref(app.ws, "naesin", r.student_id)} data-sheet=${r.student_id}>${t}</a>` : t;
   };
   const quick = (v: number, label: string) => html`<button class=${H.cut === v ? "on" : ""} aria-pressed=${H.cut === v ? "true" : "false"}
     @click=${() => { H.cut = v; app.redraw(); }}>${label}</button>`;

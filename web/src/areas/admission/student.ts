@@ -21,6 +21,7 @@ import { jobBusy, openOriginal, showText } from "./recview";
 import { admCrumb } from "./crumb";
 import type { StuPart } from "../../shell/stuslot";
 import { studentEdit } from "../../shell/studentreg";
+import { bigHref, openBig, stuBig } from "./stubig";
 
 /** 학생 한 명 화면을 연다 — state.ts 한 곳(자소서·면접 탭도 탭 줄·입시 관리 표시 때문에 같이 씀). 여기서 다시 내보냄 */
 export { openStudent };
@@ -49,7 +50,7 @@ export function studentMain(app: App, id: string): TemplateResult {
     chips: html`${s.school_name ? html`<span class="chip">${sch(s.school_name)}</span>` : nothing}${cn ? html`<span class="chip">${cn}</span>` : nothing}${p.chips ?? nothing}`,
     // 목록으로 가는 길은 왼쪽 [← 목록으로]와 경로 둘(머리 오른쪽 단추는 두지 않음, 미리 훑기 ⑤)
     tabs: studentTabs(app, id), tab: "record", save: p.save,
-  })}<div class="content">${infoCard(app, d.student)}${p.body}</div>`;
+  })}<div class="content">${infoCard(app, d.student)}${p.body}</div>${stuBig(app, id)}`;
 }
 
 /** [생기부] 본문(머리 없이) — 학생 한 명 화면(사이트에 하나, 학생 영역이 그림 · shell/stuslot.ts)의 생기부 탭과 위 studentMain 이 같이 쓴다.
@@ -125,10 +126,11 @@ function filesCard(app: App, files: FileRow[]): TemplateResult {
 /** 진단 결과표 3종 열기 단추(원본 진단 이력의 학부모용·교사용·관리자용) + [점수 근거](30개 항목 카드 — 새 진단·옮겨 온 결과도, 항목 116 고칠 것 2).
  *  옛 과학고 채점 결과는 진단 결과표 대신 [점수 근거]만(6-10, 52번 P-3) */
 export function reportLinks(app: App, sid: string, a: { id: number; engine: string }): TemplateResult {
-  const basis = html`<a class="btn sm" href=${admHref(app.ws, sid, "basis", String(a.id))} @click=${(e: Event) => e.stopPropagation()}>점수 근거</a>`;
+  // 화면을 옮기지 않고 큰 겹침으로 연다(입시 목록과 같은 bigView — stubig.ts). 새 탭으로 열면 같은 겹침이 뜬 학생 화면
+  const basis = html`<a class="btn sm" href=${bigHref(app, "b", sid, a.id)} @click=${openBig}>점수 근거</a>`;
   if (a.engine === "sci") return basis;
   if (a.engine !== "record") return html`<span class="note">-</span>`;
-  const go = (m: string, t: string) => html`<a class="btn sm" href=${admHref(app.ws, sid, "report", String(a.id), m)} @click=${(e: Event) => e.stopPropagation()}>${t}</a>`;
+  const go = (m: string, t: string) => html`<a class="btn sm" href=${bigHref(app, "r", sid, a.id, m)} @click=${openBig}>${t}</a>`;
   return html`<span style="display:inline-flex;gap:4px;flex-wrap:wrap">${go("parent", "학부모용")}${go("teacher", "교사용")}${can(app, "admission", "admin") ? go("admin", "관리자용") : nothing}${basis}</span>`;
 }
 
