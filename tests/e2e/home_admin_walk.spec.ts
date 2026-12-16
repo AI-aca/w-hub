@@ -10,6 +10,8 @@ test.beforeAll(resetDb);
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
 const S: J = {};
+// 캡처: SHOTS_DIR 이 있으면 그 폴더에(사람이 눈으로 확인하는 사진)
+const shot = async (page: Page, name: string) => { if (process.env.SHOTS_DIR) await page.screenshot({ path: `${process.env.SHOTS_DIR}/walk_${name}.png`, fullPage: true }); };
 
 async function token(rq: APIRequestContext, email: string): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(email)}`)).text();
@@ -51,9 +53,10 @@ test("H6: 권한 칸은 작업공간별 요약 칩, 누르면 그 작업공간 �
   await sum.click();
   await expect(page.locator("dialog[open]")).toHaveCount(0); // 줄 누르기(계정 편집 창)로 번지지 않음
   await expect(sum).toHaveAttribute("aria-expanded", "true");
-  await expect(mix.locator(".perm-ws span.chip")).toHaveCount(4); // 펼친 전체 = 전과 같은 칩
+  await expect(mix.locator(".perm-grp span.chip")).toHaveCount(4); // 펼친 전체 = 전과 같은 칩
+  await shot(page, "계정권한_1440_펼침");
   await sum.click();
-  await expect(mix.locator(".perm-ws span.chip")).toHaveCount(0);
+  await expect(mix.locator(".perm-grp span.chip")).toHaveCount(0);
   await mix.getByText("walk-mix@test.kr").click();
   await expect(page.locator("dialog[open]")).toHaveCount(1);
 });
@@ -65,9 +68,11 @@ test("H5: 390 에서 계정·권한은 이름 → 권한, 변경 기록은 누�
   expect(await ths(page)).toEqual(["상태", "이름", "이메일", "권한", "최근 접속"]);
   await page.setViewportSize({ width: 390, height: 844 }); // 넓이가 경계를 넘으면 다시 그림
   await expect.poll(() => ths(page)).toEqual(["이름", "권한", "상태", "이메일", "최근 접속"]);
+  await shot(page, "계정권한_390");
   await page.goto("/#/weiz/admin/logs");
   await expect(page.locator(".main table.t tbody tr").first()).toBeVisible();
   expect(await ths(page)).toEqual(["누가", "무엇을", "내용", "시각"]);
+  await shot(page, "변경기록_390");
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect.poll(() => ths(page)).toEqual(["시각", "누가", "무엇을", "내용"]);
 });
@@ -80,6 +85,7 @@ test("H4: 원장 아닌 계정(관리 단계가 있어도)은 위 띠에 [관리
     await expect(page.locator(".top").getByRole("link", { name: "관리", exact: true })).toHaveCount(0);
     await page.goto("/#/weiz/admin/users");
     await expect(page.getByTestId("denied")).toContainText("이 화면은 원장님 계정만 씁니다. 권한 단계의 관리와는 다른 것입니다.");
+    await shot(page, `관리막음_${w}`);
     await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
   }
 });
@@ -103,6 +109,7 @@ test("H3: 홈 할 일은 할 수 있는 것만, 보기만(view)은 아래 '현�
   await expect(seeing.locator(".chip")).toHaveText("2건"); // 숫자 그대로
   await expect(seeing.locator(".chip.warn")).toHaveCount(0);
   await expect(seeing.locator(".ht-list a")).toHaveAttribute("href", /#\/weiz\/class\/1\/status/);
+  await shot(page, "홈_현황");
   data = { todos: [todo("weekly_alerts", "처리할 과목 경보", true)] };
   await page.goto("/#/weiz/students");
   await page.goto("/#/weiz/home");

@@ -55,7 +55,7 @@ export function usersMain(app: App): TemplateResult {
       const roles = (["admin", "editor", "viewer"] as const).filter((r) => n(r));
       const all = d?.areas.filter((a) => a.workspace_id === ws).length ?? 0;
       const sum = roles.length === 1 ? (ms.length === all ? `모든 영역 ${ROLE_KO[roles[0]]}` : `${ROLE_KO[roles[0]]} ${ms.length}`) : roles.map((r) => `${ROLE_KO[r]} ${n(r)}`).join(" · ");
-      return html`<div class="perm-ws"><button type="button" class="chip perm-sum" aria-expanded=${open ? "true" : "false"} title=${open ? "접기" : "영역마다 펼쳐 보기"}
+      return html`<div class="perm-grp"><button type="button" class="chip perm-sum" aria-expanded=${open ? "true" : "false"} title=${open ? "접기" : "영역마다 펼쳐 보기"}
         @click=${(e: Event) => { e.stopPropagation(); if (open) S.open.delete(k); else S.open.add(k); app.redraw(); }}>${wname(ws)} · ${sum} ${open ? "▴" : "▾"}</button>
         ${open ? ms.map((m) => html`<span class="chip" style="margin:1px">${wname(ws)} ${aname(m)} ${ROLE_KO[m.role]}</span>`) : nothing}</div>`;
     })}`;
