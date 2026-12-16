@@ -47,10 +47,16 @@ async function paperSame(page: import("@playwright/test").Page, src: string, tit
   expect(await pv.locator(".daily-paper :is(a,button)").evaluateAll((es) => es.filter((e) => { (e as HTMLElement).focus(); return document.activeElement === e; }).length), "종이 안 단추·링크에 초점이 가지 않음").toBe(0);
   if (process.env.SHOTS_DIR) await pv.screenshot({ path: `${process.env.SHOTS_DIR}/paper_${title.replace(/\s/g, "")}.png` }); // 종이 모양 사진(보고용)
   await expect(pv.getByRole("button", { name: "이미지로 저장" })).toBeVisible(); // 그림 저장은 그대로(창 안에도)
-  await page.evaluate(() => { window.print = () => {}; });
+  // 출력물 둘러보기(12-17): 화면에서 누르는 안내는 종이에 없음(있되 숨김) · 학생수 세 표는 종이 폭에서도 한 줄 · 인쇄 창의 파일 이름 = 보고 이름과 기간(끝나면 되돌림)
+  expect(await pv.locator(".daily-paper .noprint").evaluateAll((es) => es.length > 0 && es.every((e) => (e as HTMLElement).offsetParent === null)), "누르는 안내 숨김").toBe(true);
+  expect(await pv.locator(".daily-paper .daily-rep").evaluateAll((rs) => rs.filter((r) => new Set([...r.querySelectorAll(":scope > .tbox")].map((t) => Math.round(t.getBoundingClientRect().top))).size > 1).length), "세 표 한 줄").toBe(0);
+  const t0 = await page.title();
+  await page.evaluate(() => { window.print = () => { (window as unknown as { __pt: string }).__pt = document.title; }; });
   await pv.getByRole("button", { name: "인쇄", exact: true }).click();
   await expect(page.locator("#paper-print .paper")).toHaveCount(pages);
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __pt?: string }).__pt ?? "")).toMatch(new RegExp(`^${title} 20\\d\\d`));
   await page.evaluate(() => { if (document.getElementById("paper-print")) dispatchEvent(new Event("afterprint")); });
+  await expect(page).toHaveTitle(t0);
   await pv.getByRole("button", { name: "닫기", exact: true }).click();
   await expect(pv).toHaveCount(0);
 }
