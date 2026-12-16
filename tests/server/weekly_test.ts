@@ -192,6 +192,32 @@ Deno.test({ name: "과목 경보: 과제 C·D 2회 연속, 성적 입력 칸별,
   eq(r.alerts.find((x: J) => x.id === a.id).st, "done", "경보에서 쓴 기록이면 조치 완료");
 }});
 
+Deno.test({ name: "과목 경보 읽기: 강사로 연결되지 않은 열람 계정도 모든 교사의 경보를 받음(교사별로 하나씩·전체 현황) — 조치 저장은 403(항목 117 누름 점검 #10)", ...opts, fn: async () => {
+  await login("v@test.kr");
+  await call({ action: "userSave", token: owner, email: "v@test.kr", status: "approved", memberships: [{ workspace_id: "weiz", area: "scores_weekly", role: "viewer" }] });
+  const vw = await login("v@test.kr");
+  // 둘째 강사(연결 없음)의 칸에도 경보: B반 학생을 그 강사 칸에 두 번 과제 D
+  const s = (await W(owner, "studentSave", { name: "다학생" })).json;
+  await W(owner, "rosterAdd", { course_id: I.course, student_ids: [s.id] });
+  const r = (await W(owner, "rosterList", { course_id: I.course })).json.rows.find((x: J) => x.student_id === s.id);
+  await W(owner, "rosterSave", { course_id: I.course, student_id: s.id, ver: r.ver, class_id: I.B });
+  eq((await call({ action: "staffSave", token: owner, ws: "weiz", name: "이강사" })).json.ok, true);
+  const st2 = (await W(owner, "classMeta")).json.staff.find((x: J) => x.name === "이강사").id;
+  for (const day of ["2026-09-19", "2026-09-26"]) {
+    const d = (await W(owner, "sessionSave", { term_id: I.term, on_date: day, start_t: "18:30", end_t: "21:30", cells: [{ class_id: I.B, subject_id: I.sub, staff_id: st2 }] })).json;
+    const ss = d.sessions.find((x: J) => x.on_date === day);
+    await W(owner, "recordSave", { session_id: ss.id, class_id: I.B, student_id: s.id, field: "hw", value: "D" });
+  }
+  const all = (await W(owner, "alertsTerm", { term_id: I.term })).json;
+  const v = await W(vw, "alertsTerm", { term_id: I.term });
+  eq(v.status, 200, "열람 계정도 과목 경보를 읽음");
+  eq([v.json.me_staff, v.json.alerts.map((a: J) => a.id).sort(), v.json.assign], [null, all.alerts.map((a: J) => a.id).sort(), all.assign], "원장과 같은 경보 전부·같은 담당표(교사별 고르기 목록)");
+  const staffs = new Set((v.json.alerts as J[]).map((a) => a.staff_id));
+  ok(staffs.has(I.staff) && staffs.has(st2), "두 교사의 경보가 모두 옴(교사별 보기에서 어느 교사를 골라도 그 교사 것 전부)");
+  const a = (v.json.alerts as J[]).find((x) => x.staff_id === st2)!;
+  eq((await W(vw, "followupSave", { term_id: I.term, student_id: a.student_id, subject_id: a.subject_id, staff_id: st2, on_date: "2026-09-27", kind: "학생 상담", body: "가상 상담", alert_key: a.id })).status, 403, "조치 저장은 편집부터");
+}});
+
 Deno.test({ name: "같이 쓰기: 성적 칸 저장과 회차 삭제가 겹쳐도 저장된 성적이 사라지지 않음(20번)", ...opts, fn: async () => {
   // 한 번마다 결과: kept(저장·삭제 거절·성적 남음) / gone(저장 거절 404·삭제됨) / 그 밖(사라짐·서버 오류)은 실패
   await race(["recordSave", "sessionDelete"], {

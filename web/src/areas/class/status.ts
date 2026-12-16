@@ -3,7 +3,7 @@
 // 담당 강사 계정은 처음에 [내 칸만](서버의 mine — 첫 화면 '실전특강 성적 미입력' 카드와 같은 규칙)으로 본다. 보기 전환은 조건 줄(화면_기준 3-0).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { go } from "../../shared/core/route";
+import { go, markQ, parseRoute, qChanged } from "../../shared/core/route";
 import { EV } from "../../shared/core/class_words";
 import { downloadXlsx, type Sheet } from "../../shared/core/xlsx";
 import { errMsg, nw, toast } from "../../shared/ui/ui";
@@ -19,6 +19,8 @@ interface Row { session_id: number; class_id: number; total: number; filled: num
 /** only = 내 칸만 보기(null = 아직 안 고름 → 서버가 준 처음 보기 mine 을 따름) */
 // err = 읽기 실패(빈 목록 '미입력 0·수강생 없음'으로 보이지 않게 그 자리에 까닭 + [다시 시도], #161)
 const T = { term: 0, dirty: -1, rows: null as Row[] | null, mine: null as string | null, me: null as string | null, only: null as boolean | null, err: "" };
+
+const Q_KEY = "class-status";
 
 async function loadStatus(app: App): Promise<void> {
   if (T.term !== S.termId) T.only = null;
@@ -47,6 +49,9 @@ async function backup(app: App): Promise<void> {
 
 export function statusMain(app: App): TemplateResult {
   if (T.term !== S.termId || T.dirty !== weeklyDirty.n) void loadStatus(app);
+  // 홈에서 연 길(주소 ?only=1|0 — home/go.ts)은 이 창이 기억한 '내 칸만'보다 앞선다. 왼쪽 목록(조건 없음)으로 들어오면 기억 그대로(항목 117 누름 점검 #10)
+  const q = parseRoute().q;
+  if (qChanged(Q_KEY, q.only ? { only: q.only } : {}) && (q.only === "1" || q.only === "0")) T.only = q.only === "1";
   const now = today();
   const at = new Map((T.rows ?? []).map((r) => [`${r.session_id}:${r.class_id}`, r]));
   // 내 칸 = 이 계정과 이어진 강사가 맡은 칸. 맡은 칸이 하나도 없으면 [내 칸만]을 보이지 않는다
@@ -62,7 +67,7 @@ export function statusMain(app: App): TemplateResult {
     if (!r || !r.total) continue;
     if (r.filled >= r.total) full++; else if (r.filled) part++; else none++;
   }
-  const setOnly = (v: boolean) => { T.only = v; app.redraw(); };
+  const setOnly = (v: boolean) => { T.only = v; markQ(Q_KEY, { only: v ? "1" : "0" }); app.redraw(); };
   const cond = classCond(app, hasMine ? { summary: only ? "내 칸만" : "모든 칸", body: cf(html`<div class="seg" role="group" aria-label="보기">
     <button class=${only ? "" : "on"} aria-pressed=${only ? "false" : "true"} @click=${() => setOnly(false)}>모든 칸</button>
     <button class=${only ? "on" : ""} aria-pressed=${only ? "true" : "false"} @click=${() => setOnly(true)}>내 칸만</button></div>`) } : undefined);

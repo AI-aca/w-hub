@@ -227,7 +227,7 @@ Deno.test({ name: "두 학년도 안 섞임 · 학생 답 저장 규칙(lib 한 
   const stu = (k: number, kind: "ps" | "record", items: { title: string; answer: string }[]) => db(async (tx) => I.saveAnswers(tx, await L.essayCtx(tx, k), "", kind, "", items));
   let err: J = {};
   try { await stu(K.A, "ps", [{ title: "📝 Q9. [없는 - 질문] 가상", answer: "가상 답" }]); } catch (e) { err = e as J; }
-  eq(err.code, "conflict", "지금 질문에 없는 제목은 거부");
+  eq(err.code, "questions_changed", "지금 질문에 없는 제목은 거부(질문이 바뀜 — 먼저 저장과 다른 까닭, 항목 117)");
   try { await stu(K.A9, "ps", [{ title: T1, answer: "가상 답" }]); } catch (e) { err = e as J; }
   eq(err.code, "no_questions", "다른 학년도 줄에는 저장 안 됨");
   eq(await stu(K.A, "ps", [{ title: T1, answer: "가상 학생 답 하나" }, { title: T2, answer: "" }]), { saved: 1 }, "바뀐 것만(빈 답 = 그대로)");
