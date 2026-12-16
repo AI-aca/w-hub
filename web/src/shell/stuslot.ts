@@ -23,14 +23,14 @@ export const stuSlot: {
 } = { record: null, origin: null, list: null, changed: null, away: new Set() };
 
 /** 화면에 보이는 학생 이름 링크를 차례대로(같은 학생은 한 번). 명단을 내주지 않은 화면(실전특강·모의고사·내신 표 등)에서 학생을 열 때 쓴다.
- *  이름 = data-name(이름 글자가 없는 링크 — 일일보고 '→'·성적표 '상세') 또는 링크 글자 */
+ *  이름 = data-name(이름 글자가 없는 링크 — 일일보고 '→'·성적표 '상세') · 링크 안 굵은 글(홈 할 일 줄 '<b>이름</b><span>입시 … 진단 전</span>' — 뒤 설명까지 이름으로 잡지 않게) · 링크 글자 */
 export function visibleStudents(root: ParentNode, isStu: (h: string) => string | null): StuItem[] {
   const seen = new Set<string>(), out: StuItem[] = [];
   for (const a of root.querySelectorAll<HTMLAnchorElement>("main a[href^='#/']")) {
     if (a.closest(".head")) continue; // 머리의 탭·경로 링크는 명단이 아님(#193 검수 1)
     const id = isStu(a.getAttribute("href") ?? "");
     if (!id || seen.has(id)) continue;
-    const name = (a.dataset.name ?? a.textContent ?? "").trim();
+    const name = (a.dataset.name ?? a.querySelector("b,strong")?.textContent ?? a.textContent ?? "").trim();
     if (!name) continue;
     seen.add(id); out.push({ id, name });
   }
