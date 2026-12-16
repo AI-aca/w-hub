@@ -295,7 +295,7 @@ function savedCard(): TemplateResult {
         <option value="">구분 전체</option>${OUTCOMES.map((k) => html`<option value=${k} ?selected=${X.f.out === k}>${OUT_KO[k]}</option>`)}<option value="none" ?selected=${X.f.out === "none"}>기존 요약</option></select>
       <input class="sel" aria-label="내용 검색" placeholder="내용 검색" style="max-width:220px" .value=${X.f.q} @change=${set("q")}>
     </div>
-    ${X.sErr && X.sLoaded ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${X.sErr}</div>` : nothing}
+    ${X.sErr && X.sLoaded ? html`<div style="margin-top:8px">${failHere(X.sErr, () => { X.sErr = ""; flow.redraw(); void loadSaved().catch((e) => { X.sErr = errMsg(e); flow.redraw(); }); }, true)}</div>` : nothing}
     ${X.clash ? html`<div class="callout al-in" role="alert" style="margin-top:8px">${X.clash}</div>` : nothing}
     <div class="note" role="status" style="margin-top:8px">${!X.sLoaded ? (X.sErr ? "" : "불러오는 중…") : html`저장된 사례 ${all}건 (문장 ${text} · 명칭 ${all - text}) · 조건에 맞는 ${X.total}건${X.total > X.rows.length ? ` (${X.rows.length}건까지 표시)` : ""}`}</div>
     <div class="tbox" style="margin-top:10px"><table class="t" style="font-size:14px"><thead><tr><th style="text-align:left">분류</th><th style="text-align:left">구분</th><th style="text-align:left">내용</th><th></th></tr></thead>

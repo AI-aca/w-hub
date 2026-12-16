@@ -2,7 +2,7 @@
 //   [다시 시도]로 다시 받으면 내용. 누름 점검에서 잡힌 곳(집중관리 focusData · 실전특강 설정 classUsage)과 같은 꼴(과목 경보 · 학생 리포트 · 모의고사 시트 · 커트라인).
 // 집중관리 교사 표의 고른 줄을 다시 누르면 그대로인 것이 맞다(누름 점검 '무반응' 2건 — 도구 헛짚음, 도구 쪽에서 셈하지 않게 고침).
 // 자료는 모두 가상(누름 점검과 같은 씨앗 click_audit_seed.ts). 작업공간은 DB 에서 받은 id 로만 쓴다(이름을 코드에 적지 않음).
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { type APIRequestContext, expect, test, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API } from "./urls";
 import { call, type J, OWNER, seedBase, seedNormal, sql } from "./click_audit_seed";
@@ -30,20 +30,22 @@ test.beforeAll(async ({ request }) => {
   const st = await call(request, owner, "admStudent", { student_id: sid }, N.wsA);
   const two = (st.files as J[]).find((f) => f.file_name === "가상 생기부 2.pdf")!;
   await call(request, owner, "admRecordHide", { record_file_id: two.id, hidden: true }, N.wsA);
-  N.sid = sid; N.did = (st.diagnoses as J[])[0].id;
+  N.sid = sid; N.did = (st.diagnoses as J[])[0].id; N.owner = owner;
 });
 
-/** failOnce = 다음 한 번만 500 */
-async function open(page: Page): Promise<{ failOnce: Set<string> }> {
-  const h = { failOnce: new Set<string>() };
+/** failOnce = 다음 한 번만 500 · cutOnce = 다음 한 번만 연결을 끊음(응답 없음). login = false 면 로그인하지 않음(학생 링크 화면) */
+async function open(page: Page, login = true): Promise<{ failOnce: Set<string>; cutOnce: Set<string> }> {
+  const h = { failOnce: new Set<string>(), cutOnce: new Set<string>() };
   await prepare(page);
   await page.route(API, async (r: Route) => {
     let a = "";
     try { a = String((JSON.parse(r.request().postData() ?? "{}") as J).action ?? ""); } catch { /* 글이 아님 */ }
+    if (h.cutOnce.delete(a)) { await r.abort("failed").catch(() => {}); return; }
     if (h.failOnce.delete(a)) { await r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ ok: false, error: "가상 서버 오류(시험)" }) }).catch(() => {}); return; }
     await r.continue().catch(() => { /* 화면이 이미 떠남 */ });
   });
   await page.setViewportSize({ width: 1440, height: 900 });
+  if (!login) return h;
   await page.goto("/");
   await loginAs(page, OWNER.email, OWNER.name);
   return h;
@@ -142,4 +144,128 @@ test("내신 기출 분석 시작: 기억한 센터·과목이 있으면 naesinP
   await page.waitForTimeout(2000);
   expect(calls.length, calls.join("\n")).toBe(1);
   expect(calls[0]).toContain("center_id");
+});
+
+// ── 입시 읽기 실패 9곳 + 훑어 찾은 1곳(항목 117) ─────────────────────────────────
+// 학생 링크 화면: 연결이 끊긴 실패에만 [다시 시도](링크·토큰·서버 응답은 그대로). 링크가 맞지 않음(404 link_closed)은 다시 해도 같아 그 말만.
+const CUR = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+/** ws 의 입시 등록 줄(가상 학생)마다 링크를 만들어 첫 화면을 보고, pick 이 맞는 첫 링크 */
+async function stuLink(rq: APIRequestContext, ws: string, pick: (h: J) => boolean): Promise<{ link: string; h: J }> {
+  for (let y = CUR; y <= CUR + 3; y++) {
+    for (const r of (await call(rq, N.owner, "admList", { school_year: y }, ws)).rows as J[]) {
+      const link = (await call(rq, N.owner, "admLink", { track_id: r.track_id }, ws)).token as string;
+      const h = (await (await rq.post(API, { data: { action: "stuHome", link } })).json()) as J;
+      if (pick(h)) return { link, h };
+    }
+  }
+  throw new Error("맞는 가상 학생이 없습니다");
+}
+/** 학생 화면의 실패 자리 → 까닭(연결 끊김) → [다시 시도] → 실패 자리가 사라지고 done 이 보임 */
+async function stuRetry(page: Page, key: string, done: () => Promise<void>): Promise<void> {
+  const here = page.locator("main.stu-main .net-here");
+  await expect(here, `${key}: 실패 자리`).toBeVisible({ timeout: 15_000 });
+  await expect(here).toContainText("서버에 연결하지 못했습니다");
+  await here.getByRole("button", { name: "다시 시도" }).click();
+  await expect(here, `${key}: 다시 시도 뒤`).toHaveCount(0, { timeout: 15_000 });
+  await done();
+}
+
+test("학생 링크 화면 5곳: 연결을 한 번 끊음 → 그 자리에 [다시 시도] → 누르면 내용", async ({ page, request }) => {
+  test.setTimeout(180_000);
+  const A = await stuLink(request, N.wsA, (h) => ((h.interviews as J | undefined)?.ps ?? 0) > 0);
+  const B = await stuLink(request, N.wsB, () => true);
+  sql(`insert into admission.assignments (workspace_id, school_year, label, content) values ('${N.wsB}', ${Number(B.h.school_year)}, '가상 공통과제 1', '가상 과제 내용입니다.') on conflict do nothing`);
+  const h = await open(page, false);
+  const nav = page.getByRole("navigation", { name: "학생 메뉴" });
+  // ① 첫 화면(stuHome)
+  h.cutOnce.add("stuHome");
+  await page.goto(`/?student=${encodeURIComponent(A.link)}`);
+  await expect(page.getByRole("heading", { name: "화면을 불러오지 못했습니다" })).toBeVisible({ timeout: 15_000 });
+  await shot(page, "stu_home_fail_1440");
+  await stuRetry(page, "stuHome", () => expect(nav).toBeVisible());
+  // ② 자기소개서 보기(stuEssayGet)
+  h.cutOnce.add("stuEssayGet");
+  await page.getByLabel("내 자기소개서").getByRole("button", { name: "보기", exact: true }).click();
+  await stuRetry(page, "stuEssayGet", () => expect(page.getByRole("button", { name: "인쇄·PDF로 저장" })).toBeVisible());
+  await page.getByRole("button", { name: "← 닫기" }).click();
+  // ③ 예상질문 연습(stuIqGet)
+  await nav.getByRole("button", { name: "예상질문 연습", exact: true }).click();
+  h.cutOnce.add("stuIqGet");
+  await page.getByLabel("내 예상질문 연습").getByRole("button", { name: "연습하기" }).first().click();
+  await stuRetry(page, "stuIqGet", () => expect(page.getByLabel("내 답")).toBeVisible());
+  await page.getByRole("button", { name: "← 닫기" }).click();
+  // ④ 입학요강 목록(stuMatList)
+  h.cutOnce.add("stuMatList");
+  await nav.getByRole("button", { name: "입학요강", exact: true }).click();
+  await stuRetry(page, "stuMatList", () => expect(page.getByLabel("입학요강 목록")).toContainText("파일 0개"));
+  // ⑤ 작업공간 B 공통과제(stuAsgGet)
+  await page.goto(`/?student=${encodeURIComponent(B.link)}`);
+  await nav.getByRole("button", { name: "과제 및 예상질문 연습", exact: true }).click();
+  h.cutOnce.add("stuAsgGet");
+  await page.getByRole("button", { name: "연습하기" }).first().click();
+  await stuRetry(page, "stuAsgGet", () => expect(page.getByRole("heading", { name: /공통과제 연습/ })).toBeVisible());
+  await expect(page.getByLabel("가상 공통과제 1", { exact: true })).toContainText("가상 과제 내용입니다.");
+});
+
+test("학생 링크가 맞지 않으면 [다시 시도] 없이 그 말만(링크 응답은 그대로)", async ({ page }) => {
+  await open(page, false);
+  await page.goto("/?student=rr117-no-such-link");
+  await expect(page.getByRole("heading", { name: "링크를 열 수 없습니다" })).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator("main.stu-main [role=alert]")).toContainText("열 수 없는 링크입니다");
+  await expect(page.getByRole("button", { name: "다시 시도" })).toHaveCount(0);
+  await expect(page.locator(".net-here")).toHaveCount(0);
+});
+
+/** 선생님 화면 실패 자리(공용 failHere) → [다시 시도] → 사라짐 */
+async function teacherRetry(page: Page, key: string, scope: string, text = "가상 서버 오류(시험)"): Promise<void> {
+  const here = page.locator(`${scope} .net-here`).first();
+  await expect(here, `${key}: 실패 자리`).toBeVisible({ timeout: 15_000 });
+  await expect(here).toContainText(text);
+  await here.getByRole("button", { name: "다시 시도" }).click();
+  await expect(page.locator(`${scope} .net-here`), `${key}: 다시 시도 뒤`).toHaveCount(0, { timeout: 15_000 });
+}
+
+test("입시 선생님 화면 5곳: 읽기 실패 → 그 자리에 [다시 시도] → 누르면 내용(앞 자료를 보던 중 실패 포함)", async ({ page, request }) => {
+  test.setTimeout(180_000);
+  const h = await open(page);
+  // ① 작업공간 B [면접] 목록의 공통과제 상태(admAsgList)
+  h.failOnce.add("admAsgList");
+  await page.goto(`/#/${N.wsB}/interview`);
+  await teacherRetry(page, "admAsgList", "main");
+  // ② 같은 목록 머리의 [공통면접질문] 보기 창(admCiqGet)
+  h.failOnce.add("admCiqGet");
+  await page.locator("main").getByRole("button", { name: "공통면접질문" }).click();
+  const dlg = page.getByRole("dialog", { name: "공통면접질문" });
+  await teacherRetry(page, "admCiqGet", "dialog[open]");
+  await expect(dlg).toContainText("학교를 고르면");
+  await dlg.locator(".df").getByRole("button", { name: "닫기" }).click();
+  await expect(dlg).toHaveCount(0);
+  // ③ 작업공간 B 학생 [면접] 화면의 공통과제 답 카드(admAsgAnswers — 훑어 찾은 곳)
+  let row: J | undefined;
+  for (let y = CUR; y <= CUR + 3 && !row; y++) row = ((await call(request, N.owner, "admList", { school_year: y }, N.wsB)).rows as J[])[0];
+  h.failOnce.add("admAsgAnswers");
+  await page.goto(`/#/${N.wsB}/interview/${row!.student_id}/${row!.track_id}`);
+  await teacherRetry(page, "admAsgAnswers", "main");
+  await expect(page.getByLabel("공통과제 답")).toBeVisible();
+  // ④ 합격 사례 › 저장된 사례: 받아 둔 목록을 보던 중 거르기를 바꿔 실패(admExList)
+  await page.goto(`/#/${N.wsA}/record/exemplars`);
+  const saved = page.getByLabel("저장된 합격 사례");
+  await expect(saved.getByRole("status")).toContainText("저장된 사례");
+  h.failOnce.add("admExList");
+  await saved.getByLabel("합격 구분 거르기").selectOption("none");
+  await expect(saved.locator(".net-here")).toContainText("새로 불러오지 못했습니다");
+  await teacherRetry(page, "admExList", "main");
+  await expect(saved.getByRole("status")).toContainText("저장된 사례");
+  // ⑤ 생기부 설정 › 지시문: 열어 둔 지시문을 보던 중 다른 지시문 받기 실패(admPromptGet)
+  await page.goto(`/#/${N.wsA}/record/settings`);
+  const ta = page.getByLabel("지시문 내용");
+  await expect(ta).toBeVisible();
+  const sel = page.getByLabel("지시문 고르기");
+  const other = await sel.locator("option").nth(1).getAttribute("value");
+  h.failOnce.add("admPromptGet");
+  await sel.selectOption(other!);
+  await expect(page.locator("main .net-here")).toContainText("새로 불러오지 못했습니다");
+  await shot(page, "adm_prompt_fail_1440");
+  await teacherRetry(page, "admPromptGet", "main");
+  await expect(ta).toBeVisible();
 });

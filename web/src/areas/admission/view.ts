@@ -40,7 +40,7 @@ import { iqMain } from "./iqview";
 import { basisMain } from "./basis";
 import { IL, iqChips, iqCols, loadIqList } from "./iqlist";
 import { Q } from "./iqstate";
-import { AL, asgChip, classLine, foChips, foDiagCols, foIqCols, loadAsgList } from "./foreign_list";
+import { AL, asgChip, asgErr, classLine, foChips, foDiagCols, foIqCols, loadAsgList } from "./foreign_list";
 import { foSciCols } from "./foreign_pass";
 import { mockMain } from "./mock_iv";
 import { asgMain } from "./assignments";
@@ -389,7 +389,7 @@ function listMain(app: App, only = ""): TemplateResult {
       ${all.some((r) => r.job === "queued") ? html`<div class="callout al-in" role="status">'진단 대기' 학생은 창이 닫혀 진단이 다음 단계에서 쉬고 있습니다. 그 학생 화면을 열면 이어집니다.</div>` : nothing}
       ${L.data.ai || es || iq || fo ? nothing : html`<div class="callout al-in" role="status">AI 키가 아직 없어 생기부 업로드·진단을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.</div>`}
       ${iq && IL.err ? loadErr(IL.err, () => { IL.err = ""; void loadIqList(app, L.withDone); }) : nothing}
-      ${fo && iq && AL.err ? html`<div class="callout al-in" role="status">${AL.err}</div>` : nothing}
+      ${fo && iq ? asgErr(app) : nothing}
       ${es && EL.err ? loadErr(EL.err, () => { EL.err = ""; void loadEssayList(app, L.withDone); }) : nothing}
       <div class="card adm-list">
         ${table(shown, cols, L.tbl, { redraw: app.redraw, onRow: (r) => (iq ? admGo(app.ws, r.student_id, "interview", String(r.track_id)) : es ? admGo(app.ws, r.student_id, "essay", String(r.track_id)) : void (location.hash = withQ(admHref(app.ws, r.student_id), qOf()))),

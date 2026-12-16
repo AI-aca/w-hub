@@ -12,6 +12,7 @@ import { live } from "lit-html/directives/live.js";
 import { ask, errMsg, leavingPage, toast, ymd } from "../../shared/ui/ui";
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import { type Home, isFoHome, redraw, rowCard, sapi } from "./studentpage";
+import { retryable, stuFail } from "./stufail";
 import { stuAsgOpen } from "./assignments";
 import { iqFileName, printAs } from "./print";
 import { annotList, type AnnotView, layoutAnnots, segsOf } from "./annot_layout";
@@ -37,7 +38,7 @@ interface Resp {
 }
 interface SaveResp { saved: number; answers_updated_at?: string | null }
 const Q = {
-  kind: null as Kind | null, basis: "" as Basis, data: null as Resp | null, err: "", sel: "", drafts: {} as Record<string, string>, busy: false,
+  kind: null as Kind | null, basis: "" as Basis, data: null as Resp | null, err: "", again: false, sel: "", drafts: {} as Record<string, string>, busy: false,
   /** 저장 표시(공용 saveState) · 까닭 · 409 충돌(다른 창·선생님이 먼저 저장) 복구 창 · qchg = 409 질문이 바뀜(questions_changed — 충돌과 다른 안내) */
   st: "" as SaveSt, stMsg: "", conflict: false, qchg: false,
 };
@@ -84,7 +85,7 @@ export function iqHome(h: Home): TemplateResult {
 
 async function open(k: Kind, b: Basis = ""): Promise<void> {
   Object.assign(Q, { kind: k, basis: b, data: null, err: "", sel: "", drafts: {}, st: "", stMsg: "", conflict: false, qchg: false }); redraw(); scrollTo(0, 0);
-  try { Q.data = await sapi<Resp>("stuIqGet"); Q.sel = qs()[0]?.title ?? ""; } catch (e) { Q.err = errMsg(e); }
+  try { Q.data = await sapi<Resp>("stuIqGet"); Q.sel = qs()[0]?.title ?? ""; } catch (e) { Q.err = errMsg(e); Q.again = retryable(e); }
   redraw();
 }
 async function close(): Promise<void> {
@@ -97,7 +98,7 @@ function practice(): TemplateResult {
     ${saveState(Q.st === "saved" && iqDirty() ? "" : Q.st, { detail: Q.stMsg, retry: Q.st === "failed" && !Q.conflict && !Q.qchg ? () => void save() : undefined })}
     ${Q.data && qs().length ? html`<button class="btn sm" @click=${() => void printAs(iqFileName(setName(), Q.data!.student.name || "이름없음", Q.data!.student.school_name))}>인쇄·PDF</button>
       <button class="btn pri" ?disabled=${Q.busy || Q.conflict} @click=${() => save()}>${Q.busy ? "저장 중…" : "답변 저장하기"}</button>` : nothing}</div>`;
-  if (Q.err) return html`${top}<div class="card"><div class="empty" role="alert">${Q.err}</div></div>`;
+  if (Q.err) return html`${top}<div class="card">${stuFail(Q.err, Q.again && Q.kind ? () => void open(Q.kind!, Q.basis) : null)}</div>`;
   if (!Q.data) return html`${top}<div class="loading">불러오는 중…</div>`;
   const list = qs(), q = list.find((x) => x.title === Q.sel) ?? list[0];
   if (!q) return html`${top}<div class="card"><div class="empty">${setName()} 기반 예상질문이 아직 없습니다.</div></div>`;
