@@ -25,7 +25,7 @@ import { recordDialog } from "./recdlg";
 import { bigView, closeTo, markOpen } from "./bigview";
 import { studentReg } from "../../shell/studentreg";
 import { bulkForget, bulkMain } from "./bulk";
-import { settingsMain } from "./settings";
+import { openCiqTab, settingsMain } from "./settings";
 import { guideMain } from "./guide";
 import { exemplarsMain } from "./exemplars";
 import { materialsMain } from "./materials";
@@ -381,7 +381,7 @@ function listMain(app: App, only = ""): TemplateResult {
     // 합격·링크: 합불은 고르면 바로 저장 — 머리 오른쪽 공용 저장 표시(화면_기준 4-5)
     save: sci ? passSave() : undefined,
     // 작업공간 B: 공통면접질문 보기(입력 권한 이상, 54번 E-11) — 면접 목록에만(다섯째 묶음)
-    actions: fo && iq && can(app, "admission", "editor") ? html`<button class="btn" @click=${() => ciqViewDialog()}>공통면접질문</button>` : undefined })}
+    actions: fo && iq && can(app, "admission", "editor") ? html`<button class="btn" @click=${() => ciqViewDialog(can(app, "admission", "admin") ? { href: href(app.ws, "interview", "settings"), go: openCiqTab } : undefined)}>공통면접질문</button>` : undefined })}
     <div class="content">
       ${sci ? infoBar(app, L.withDone, fo ? nothing : kindSeg(app)) : nothing}
       ${fo ? classLine(all) : nothing}

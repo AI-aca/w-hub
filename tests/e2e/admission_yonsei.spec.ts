@@ -433,8 +433,24 @@ test("공통면접질문 보기(입력): 면접 목록 머리 단추 → 보기 
   await d.getByLabel("지원학교").selectOption(SCH1);
   await expect(d).toContainText("가상 공통 질문 둘");
   await expect(d.locator(".chip", { hasText: "전체 공통" })).toHaveCount(2);
+  await expect(d.getByRole("link", { name: "공통 질문 고치기" }), "고치기 링크는 관리만").toHaveCount(0);
   await clean(page, "공통면접질문 보기");
   await shot(page, "14_공통면접질문_보기", false);
+});
+
+test("공통면접질문 보기(관리): 보기 창의 [공통 질문 고치기] → 면접 설정 › 공통면접질문 갈래", async ({ page }) => {
+  await open(page, "ys-ad@test.kr", `/#/${WS}/interview`);
+  await page.locator(".head").getByRole("button", { name: "공통면접질문" }).click();
+  const d = dlg(page, "공통면접질문");
+  await d.getByLabel("지원학교").selectOption(SCH1);
+  await expect(d).toContainText("가상 공통 질문 둘");
+  await shot(page, "14b_공통면접질문_보기_관리", false);
+  await d.getByRole("link", { name: "공통 질문 고치기" }).click();
+  await expect(d).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`#/${WS}/interview/settings(\\?.*)?$`));
+  await expect(page.getByRole("tablist", { name: "면접 설정 갈래" }).getByRole("tab", { name: "공통면접질문" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByLabel("공통면접질문", { exact: true }).getByLabel("1번째 질문", { exact: true })).toHaveValue("가상 공통 질문 하나");
+  await clean(page, "공통 질문 고치기 → 면접 설정");
 });
 
 test("모의면접 일정(입력): 날짜 추가 → 칸에 학생 고르면 저장 · 학교별 실제 면접일", async ({ page }) => {
