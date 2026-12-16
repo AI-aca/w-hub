@@ -475,4 +475,56 @@ test("같은 꼴 2. 홈 '집중관리 학생' 카드: 강사로 연결된 담당
   finally { sql(`update org.staff set email = null where name = '가상수학' and workspace_id = '${ws}'`); }
 });
 
+/** 학생 링크 예상질문 연습(자소서 기반) 창을 연다 — 보통 자료에서 자소서 기반 예상질문이 있는 등록 줄 */
+async function stuIqOpen(page: Page): Promise<{ tid: number }> {
+  const ws = S.wss[0];
+  const own = await token(page.request, OWNER.email, OWNER.name);
+  let link = "", tid = 0;
+  for (const r of (await call(page.request, own, "admList", {}, ws)).rows as J[]) {
+    const l = (await call(page.request, own, "admLink", { track_id: r.track_id }, ws)).token as string;
+    const h = await (await page.request.post(API, { data: { action: "stuHome", link: l } })).json();
+    if ((h.interviews?.ps ?? 0) > 0) { link = l; tid = Number(r.track_id); break; }
+  }
+  expect(link, "자소서 기반 예상질문이 있는 가상 학생").toBeTruthy();
+  await prepare(page);
+  await page.goto(`/?student=${encodeURIComponent(link)}`);
+  await page.getByRole("navigation", { name: "학생 메뉴" }).getByRole("button", { name: "예상질문 연습", exact: true }).click();
+  await page.getByLabel("내 예상질문 연습").getByRole("button", { name: "연습하기" }).first().click();
+  await expect(page.getByLabel("내 답")).toBeVisible({ timeout: 20_000 });
+  return { tid };
+}
+async function stuIqSave(page: Page, text: string): Promise<void> {
+  await page.getByLabel("내 답").fill(text);
+  await page.getByRole("button", { name: "답변 저장하기" }).click();
+  await page.getByRole("dialog", { name: "답변 저장하기" }).getByRole("button", { name: "저장" }).click();
+}
+
+test("저장 응답 1. 학생 링크 답 저장: 200 인데 본문이 HTML(JSON 아님)이면 성공으로 넘기지 않고 실패 안내 · 쓴 답은 남음", async ({ page }) => {
+  test.setTimeout(120_000);
+  await stuIqOpen(page);
+  await page.route((u) => u.href === API, async (r: Route) => {
+    let b: J = {};
+    try { b = JSON.parse(r.request().postData() ?? "{}"); } catch { /* 없음 */ }
+    if (b.action !== "stuIqSave") return r.fallback();
+    await r.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><html><body>가상 중간 장치 안내</body></html>" });
+  });
+  const TXT = "가상 답: 응답을 못 읽어도 남아야 하는 글";
+  await stuIqSave(page, TXT);
+  await expect(page.locator("#toasts"), "실패 안내").toContainText("서버 응답을 읽지 못했습니다", { timeout: 10_000 });
+  await expect(page.getByText("작성하신 모든 답변 내용을 저장했습니다."), "성공 알림 없음").toHaveCount(0);
+  await expect(page.getByLabel("내 답"), "쓴 답은 칸에 그대로").toHaveValue(TXT);
+});
+
+test("저장 응답 2. 학생 링크 답 저장: 그사이 질문이 바뀌면 '먼저 저장' 충돌이 아니라 질문이 바뀌었다는 안내 · 쓴 답은 남음", async ({ page }) => {
+  test.setTimeout(120_000);
+  const { tid } = await stuIqOpen(page);
+  // 화면을 연 뒤 선생님이 예상질문을 다시 만든 것처럼(제목이 바뀜) — 시험 DB 의 가상 자료만
+  sql(`update admission.interviews set questions_json = jsonb_set(questions_json, '{0,subTitle}', '"가상 바뀐 소제목"') where track_id = ${tid} and kind = 'ps'`);
+  const TXT = "가상 답: 질문이 바뀌어도 남아야 하는 글";
+  await stuIqSave(page, TXT);
+  await expect(page.getByRole("alert", { name: "질문이 바뀜" })).toContainText("질문이 바뀌었습니다", { timeout: 10_000 });
+  await expect(page.getByRole("alert", { name: "저장 충돌" }), "'다른 창이나 선생님이 먼저 저장' 안내가 아님").toHaveCount(0);
+  await expect(page.getByLabel("내 답"), "쓴 답은 칸에 그대로").toHaveValue(TXT);
+});
+
 test.afterAll(() => { sql(`update core.workspace_areas set ready = false`); });
