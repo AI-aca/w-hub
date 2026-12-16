@@ -24,6 +24,8 @@ interface Resp { school_year: number; days: Day[]; slots: Slot[]; students: Stu[
 
 // loadingYear = 불러오는 중인 학년도("" = 없음) · seq = 요청 번호(학년도를 바꾸면 앞 요청을 기다리지 않고, 늦게 온 앞 응답은 버림 — 검수 Es150 과 같은 꼴)
 const M = { ws: "", year: "", data: null as Resp | null, err: "", loadingYear: "", seq: 0, st: "" as SaveSt, msg: "", busy: false };
+/** 실제 면접일 칸에 친(고른) 값이 저장된 값과 다른 동안: '학년도|학교' → 칸 값. 이 동안 칸 옆에 [저장](#216 확인 — 달력에서 고르면 칸을 떠나기 전까지 저장되지 않으므로) */
+const ivEdit = new Map<string, string>();
 /** 다시 보내기 열쇠(항목 128, shared/core/resend) */
 const KEYS = sendKeys();
 const thisYear = () => String(new Date().getFullYear() + 1);
@@ -97,9 +99,11 @@ function schoolsCard(app: App, d: Resp): TemplateResult {
     <div class="tbox"><table class="t"><thead><tr><th>지원학교</th><th>실제 면접일</th></tr></thead><tbody>
       ${names.map((n) => { const s = d.schools.find((x) => x.school_name === n), saved = s?.actual_date ?? "", iso = mdIso(saved, d.school_year);
         // 칸 값이 화면에 그린 값과 같거나 방금 보낸 값이면 보내지 않음(Enter 뒤 칸을 떠날 때 두 번 저장하지 않게). 비우면 비운 값으로 저장
+        const key = `${d.school_year}|${n}`, edit = ivEdit.get(key);
         const commit = (el: HTMLInputElement) => {
           if (M.busy || el.value === iso || el.value === el.dataset.sent) return;
           el.dataset.sent = el.value;
+          ivEdit.delete(key); // 저장이 끝나면 다시 받은 값으로 그림(실패하면 아래에서 칸을 서버 값으로 되돌림)
           // 저장하지 못하면 칸을 서버 값으로 되돌린다 — 그사이 학년도를 바꿨으면 그 칸은 다른 해 칸이라 건드리지 않음(#163 확인 검수 N5). 저장 중 칸은 고른 날짜 그대로
           void run(app, () => api("admMockSchoolSave", { school_year: d.school_year, school_name: n, actual_date: isoMd(el.value), ver: s?.ver ?? 0 }), `${n} 실제 면접일을 저장했습니다.`)
             .then((ok) => { if (!ok) { el.dataset.sent = ""; if (M.data?.school_year === d.school_year) el.value = mdIso(M.data.schools.find((x) => x.school_name === n)?.actual_date ?? "", d.school_year); } });
@@ -107,7 +111,10 @@ function schoolsCard(app: App, d: Resp): TemplateResult {
         return html`<tr><td>${nw(n)}</td>
         <td><input class="sel" type="date" style="max-width:220px" aria-label=${`${n} 실제 면접일`} .value=${iso} ?disabled=${M.busy}
           @keydown=${(e: KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); commit(e.target as HTMLInputElement); } }}
-          @blur=${(e: Event) => commit(e.target as HTMLInputElement)}>
+          @blur=${(e: Event) => commit(e.target as HTMLInputElement)}
+          @input=${(e: Event) => { const v = (e.target as HTMLInputElement).value; if (v === iso) ivEdit.delete(key); else ivEdit.set(key, v); app.redraw(); }}>
+          ${edit !== undefined && edit !== iso ? html`<button class="btn sm pri" style="margin-left:6px" aria-label=${`${n} 면접일 저장`} ?disabled=${M.busy}
+            @mousedown=${(e: Event) => e.preventDefault()} @click=${(e: Event) => { const el = (e.currentTarget as HTMLElement).closest("td")?.querySelector("input"); if (el) commit(el); }}>저장</button>` : nothing}
           ${saved && isoMd(iso) !== saved.trim() ? html`<span class="note" style="margin-left:6px">저장된 글: ${saved}${iso ? " — 날짜를 새로 저장하면 날짜만 남습니다" : ""}</span>` : nothing}</td></tr>`; })}
 
     </tbody></table></div></div>`;
