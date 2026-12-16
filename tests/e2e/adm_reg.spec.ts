@@ -116,6 +116,7 @@ test("118 작업공간 A: [한 명] 탭에서 입시 등록 + 지원학교·참�
 });
 
 test("118 입시 칸은 [한 명] 탭 · 입시 등록을 켰을 때만(끄면 숨고, 여러 명 탭엔 없음) · 입시 입력 권한이 없으면 칸 대신 안내", async ({ page }) => {
+  test.setTimeout(60_000); // 두 번째 창(다른 계정 로그인)까지 — 여럿을 함께 돌리면 30초를 넘김
   await open(page, "owner@test.kr", "/#/weiz/essay");
   const reg = await regOpen(page);
   const box = reg.getByRole("group", { name: "입시 정보" });
@@ -225,6 +226,7 @@ test("검수 2: 입시 영역이 꺼진 작업공간에서는(원장 아닌 계�
 });
 
 test("검수 3·8: 입시 권한이 한 센터뿐이면 그 밖 센터를 고를 때 칸 대신 안내 · 그 센터로 돌리면 칸 · 학생 입력만이면 입시 등록 못 켬", async ({ page }) => {
+  test.setTimeout(60_000); // 두 계정 로그인
   await open(page, "reg-c1@test.kr", "/#/weiz/students");
   await page.getByRole("button", { name: "+ 학생 등록" }).click();
   const reg = page.getByRole("dialog", { name: "학생 등록" });
