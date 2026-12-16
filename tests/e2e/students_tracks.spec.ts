@@ -133,6 +133,7 @@ test("연도·구분: 처음에는 올해, 지난 해·연도 없음·전체는 
   // 끝냄 → 바뀐 내역에 남음. 그 해 입시 관리 학생이었으므로 그 해 명단·상세 머리(같은 기준)에는 남는다(검수 M-3)
   await row(page, "실전001").click();
   await card.getByRole("button", { name: "끝냄" }).click();
+  await page.getByRole("dialog", { name: "입시 관리 끝내기" }).getByRole("button", { name: "끝내기" }).click(); // 확인 창(학생 링크가 닫힘 — #220 검수 4)
   await expect(card).toContainText("끝냄");
   await expect(card.locator(".ch")).toContainText(new RegExp(`${Y}년\\s*입시 관리\\s*실전특강`));
   await expect(side(page).getByRole("link", { name: /실전001/ })).toBeVisible(); // 명단에는 남음(칩 없이 한 줄)

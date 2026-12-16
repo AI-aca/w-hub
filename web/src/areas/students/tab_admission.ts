@@ -93,7 +93,7 @@ export function admissionTab(app: App, sid: string, d: AdmResp, part: AdmPart): 
   const a = d.admission;
   if (a == null) return null;
   if (!a.registered) {
-    return html`<div class="card" data-testid="stu-adm-none"><div class="cb"><div class="empty">이 학생은 입시 관리에 등록되지 않았습니다. 등록은 [학생 정보] 탭의 구분 카드(관리 권한)에서 합니다.</div></div></div>`;
+    return html`<div class="card" data-testid="stu-adm-none"><div class="cb"><div class="empty">이 학생은 입시 관리에 등록되지 않았습니다. 등록은 [학생 정보] 탭의 ${app.ws === "yonsei" ? "'외고·국제고 입시' 카드" : "구분 카드"}(학생 관리 권한)에서 합니다.</div></div></div>`;
   }
   const tracks = [...a.tracks].sort((x, y) => y.school_year - x.school_year);
   return html`${tracks.map((t) => trackCard(app, sid, t, part))}`;

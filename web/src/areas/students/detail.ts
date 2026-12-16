@@ -27,6 +27,7 @@ import { mockTab, naesinTab } from "./tab_scores";
 import { admissionTab, type AdmPart } from "./tab_admission";
 import { ADM, tabLine, type TabKey } from "./tabline";
 import { thisYear, trackCard, yearsCard } from "./tracks";
+import { foreignRegCard } from "./foreign_reg";
 import { gradeOf } from "../../shared/core/grade";
 
 /** 탭마다 부를 묶음 */
@@ -93,8 +94,9 @@ export function detailMain(app: App, cn: (id: number | null) => string): Templat
         work: S.pick === "record" || app.route.q.w === "record" ? "record" : "manage",
         entryYear: s.entry_year,
         classGo: menus.has("class") && can(app, "class", "editor") ? href(app.ws, "class", "0", "roster") : undefined,
+        archived: s.status === "archived",
       })
-      : yearsCard(years);
+      : html`${d.adm_regs ? foreignRegCard(app, s, d.adm_regs, { busy: S.trackBusy, setBusy: (b) => { S.trackBusy = b; app.redraw(); }, reload: () => { void loadList(app); void loadDetail(app, s.id); } }) : nothing}${yearsCard(years)}`;
     body = html`${tracks}${infoCard(app, s)}`;
   }
   const facts = [gradeOf(s.entry_year), s.school_name, s.center_id != null && app.ws !== "yonsei" ? cn(s.center_id) : ""].filter(Boolean);

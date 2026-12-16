@@ -331,6 +331,25 @@ test("좁은 화면(390px): 합격 사례 탭이 넘치지 않음", async ({ pag
   await shot(page, "08_좁은화면");
 });
 
+test("좁은 화면(390px): 맨 위 '저장된 합격 사례 n건' 링크를 누르면 ③ 카드로 감(①·② 를 지나 밀지 않아도 됨)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, "ex-ad@test.kr", "/#/weiz/record/exemplars");
+  const card = page.getByLabel("저장된 합격 사례");
+  await expect(card.getByRole("status")).toContainText("저장된 사례");
+  // n = ③ 카드 알림 줄의 '저장된 사례 n건'(같은 counts 를 씀)
+  const n = Number((await card.getByRole("status").textContent())?.match(/저장된 사례 (\d+)건/)?.[1] ?? 0);
+  expect(n, "앞 시험이 남긴 사례가 있음").toBeGreaterThan(0);
+  const link = page.locator("main .ex-jump a");
+  await expect(link).toHaveText(`저장된 합격 사례 ${n}건`);
+  await expect(link).toBeInViewport();
+  await expect(card, "누르기 전에는 ③ 카드 머리가 첫 화면 밖").not.toBeInViewport();
+  const before = page.url();
+  await link.click();
+  await expect(card.getByRole("heading", { name: "③ 저장된 합격 사례" })).toBeInViewport();
+  expect(page.url(), "주소는 그대로(화면을 다시 그리지 않음)").toBe(before);
+  await shot(page, "09_좁은화면_저장사례로");
+});
+
 test("끝: 시험 DB 영역 다시 끄기", async () => {
   sql(`update core.workspace_areas set ready = false where area = 'admission'`);
 });
