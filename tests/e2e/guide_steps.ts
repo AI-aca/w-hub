@@ -450,7 +450,7 @@ export const TASKS: Task[] = [
     },
     "c-plan-2": async (p) => {
       await click(p, p.getByRole("button", { name: ui("c-plan-2", 0), exact: true }));
-      await type(p, fld(p, ui("c-plan-2", 1)), "1주차");
+      await point(p, fld(p, ui("c-plan-2", 1))); // 비워 두면 1주차(그림이 300KB 를 넘지 않게 글자는 치지 않음)
       await click(p, dlg(p).getByRole("button", { name: ui("c-plan-2", 2), exact: true }));
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
     },
@@ -466,11 +466,14 @@ export const TASKS: Task[] = [
       await click(p, p.getByRole("button", { name: ui("c-ros-2", 0), exact: true }));
       await type(p, dlg(p).getByLabel(ui("c-ros-2", 1), { exact: true }), NAMES[4]);
       await click(p, dlg(p).getByRole("button", { name: ui("c-ros-2", 2), exact: true }));
+      await expect(dlg(p).locator("label.item", { hasText: NAMES[4] })).toBeVisible(LOAD);
+    },
+    "c-ros-3": async (p) => {
       await click(p, dlg(p).locator("label.item", { hasText: NAMES[4] }).locator("input"));
-      await click(p, dlg(p).getByRole("button", { name: ui("c-ros-2", 3), exact: true }));
+      await click(p, dlg(p).getByRole("button", { name: ui("c-ros-3"), exact: true }));
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
     },
-    "c-ros-3": async (p) => { const s = p.getByLabel(`${NAMES[4]} 반`, { exact: true }); await expect(s).toBeVisible(LOAD); await choose(p, s, K.k1); },
+    "c-ros-4": async (p) => { const s = p.getByLabel(`${NAMES[4]} 반`, { exact: true }); await expect(s).toBeVisible(LOAD); await choose(p, s, K.k1); },
   } },
   { id: "c-status", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/overview`), steps: {
     "c-stat-1": async (p) => { await click(p, side(p, ui("c-stat-1"))); await expect(p.getByRole("button", { name: new RegExp(`^1주 ${K.k1} `) }).first()).toBeVisible(LOAD); },
@@ -499,37 +502,43 @@ export const TASKS: Task[] = [
   { id: "c-report", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/overview`), steps: {
     "c-rep-1": async (p) => {
       await click(p, side(p, ui("c-rep-1", 0)));
-      await click(p, p.locator(".head").getByText(K.k1, { exact: true })); await idle(p);
+      await expect(p.locator(".main button.pv-open").first()).toBeVisible(LOAD); // 계산이 끝난 뒤(계산 중에는 머리가 다시 그려짐)
+      await click(p, p.locator(".head").getByRole("tab", { name: K.k1, exact: true })); await idle(p);
       await point(p, p.locator(".head").getByLabel(ui("c-rep-1", 1), { exact: true }).first());
     },
     "c-rep-2": async (p) => {
       await click(p, p.locator(".main button.pv-open").first());
       const next = dlg(p).getByRole("button", { name: ui("c-rep-2", 0), exact: true });
       await expect(next).toBeEnabled(LOAD); await click(p, next);
-      await point(p, dlg(p).getByRole("button", { name: ui("c-rep-2", 1), exact: true })); await point(p, dlg(p).getByRole("button", { name: ui("c-rep-2", 2), exact: true }));
-      await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 500);
     },
     "c-rep-3": async (p) => {
-      await click(p, p.getByRole("button", { name: ui("c-rep-3"), exact: true }).first());
-      await expect(dlg(p)).toBeVisible(LOAD); await rest(p, 900);
+      await point(p, dlg(p).getByRole("button", { name: ui("c-rep-3", 0), exact: true })); await point(p, dlg(p).getByRole("button", { name: ui("c-rep-3", 1), exact: true }));
       await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 500);
     },
     "c-rep-4": async (p) => {
+      await click(p, p.getByRole("button", { name: ui("c-rep-4"), exact: true }).first());
+      await expect(dlg(p)).toBeVisible(LOAD); await rest(p, 900);
+      await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 500);
+    },
+    "c-rep-5": async (p) => {
       await click(p, p.locator(".main tbody input[type=checkbox]").first());
-      await point(p, p.getByRole("button", { name: ui("c-rep-4", 0) })); await point(p, p.getByRole("button", { name: ui("c-rep-4", 1), exact: true }));
+      await point(p, p.getByRole("button", { name: ui("c-rep-5", 0) })); await point(p, p.getByRole("button", { name: ui("c-rep-5", 1), exact: true }));
     },
   } },
   { id: "c-focus", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/overview`), steps: {
     "c-foc-1": async (p) => { await click(p, side(p, ui("c-foc-1"))); await expect(p.getByRole("button", { name: "+ 기록" }).first()).toBeVisible(LOAD); },
     "c-foc-2": async (p) => {
-      await click(p, p.getByRole("button", { name: ui("c-foc-2", 0), exact: true }).first());
-      await type(p, fld(p, ui("c-foc-2", 1)), "가상 보충 30분");
-      await click(p, dlg(p).getByRole("button", { name: ui("c-foc-2", 2), exact: true }));
-      await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
+      await click(p, p.getByRole("button", { name: ui("c-foc-2"), exact: true }).first());
+      await expect(fld(p, "내용")).toBeVisible(LOAD);
     },
     "c-foc-3": async (p) => {
-      await click(p, p.locator("aside.side").getByRole("link", { name: new RegExp(`^${ui("c-foc-3", 0)}`) })); // 이름 뒤에 경보 수가 붙음
-      for (const n of [1, 2]) await click(p, p.locator(".head").getByText(ui("c-foc-3", n), { exact: true }));
+      const body = fld(p, ui("c-foc-3", 0)); await point(p, body); await body.fill("가상 보충"); await rest(p, 500); // 한 글자씩 치면 그림이 300KB 를 넘음
+      await click(p, dlg(p).getByRole("button", { name: ui("c-foc-3", 1), exact: true }));
+      await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
+    },
+    "c-foc-4": async (p) => {
+      await click(p, p.locator("aside.side").getByRole("link", { name: new RegExp(`^${ui("c-foc-4", 0)}`) })); // 이름 뒤에 경보 수가 붙음
+      for (const n of [1, 2]) await click(p, p.locator(".head").getByText(ui("c-foc-4", n), { exact: true }));
     },
   } },
   { id: "c-set", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/overview`), steps: {
@@ -821,7 +830,8 @@ const DATA = [...NAMES, NEW, C1, C2, OWNER.name, "작업공간 A", "작업공간
 export async function skeleton(page: Page): Promise<string[]> {
   const read = () => page.evaluate((data) => {
     const out: string[] = [];
-    const clean = (t: string) => { let x = t.replace(/\s+/g, " ").trim(); for (const d of data) x = x.split(d).join("＊"); return x.replace(/센터 \d+/g, "＊").replace(/\d{4}-\d{2}-\d{2} \(.\) \d{2}:\d{2}/g, "＊"); }; // 날짜·시각은 값(브라우저 시간대에 따라 글자가 다름 — CI 는 UTC)
+    const clean = (t: string) => { let x = t.replace(/\s+/g, " ").trim(); for (const d of data) x = x.split(d).join("＊"); return x.replace(/센터 \d+/g, "＊").replace(/\d{4}-\d{2}-\d{2} \(.\) \d{2}:\d{2}/g, "＊")
+      .replace(/(\d+회차) \S+ 커트라인/g, "$1 ＊ 커트라인"); }; // 커트라인 그룹 이름은 서버 자료(값) — 지역 이름이 화면 뼈대 파일(공개)에 남지 않게 // 날짜·시각은 값(브라우저 시간대에 따라 글자가 다름 — CI 는 UTC)
     const add = (k: string) => { if (!out.includes(k)) out.push(k); };
     for (const root of document.querySelectorAll("header.top, aside.side, main.main, dialog[open]")) {
       for (const el of root.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [role=tab], h1, h2, h3, th")) {

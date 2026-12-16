@@ -170,8 +170,9 @@ export const BY_MENU: Record<string, MenuGuide> = {
     ] },
     { id: "c-roster", title: "수강생 넣기·반 정하기", need: { area: CLASS, role: "editor" }, steps: [
       { text: "왼쪽 목록의 [학생·반편성]을 누르면 이 과정의 수강생과 반·반편성 점수가 나옵니다.", clip: "c-ros-1", go: cls("roster") },
-      { text: "[+ 학생 추가]를 누르고 [학생 찾기] 칸에 이름을 써서 [찾기], 학생을 골라 [넣기]를 누릅니다.", clip: "c-ros-2", go: cls("roster") },
-      { text: "그 학생 줄의 반 칸에서 반을 고르면 바로 저장됩니다. 그만둔 학생은 줄 끝 상태 단추로 바꿉니다.", clip: "c-ros-3", go: cls("roster") },
+      { text: "[+ 학생 추가]를 누르고 [학생 찾기] 칸에 이름을 써서 [찾기]를 누릅니다.", clip: "c-ros-2", go: cls("roster") },
+      { text: "넣을 학생을 골라 [넣기]를 누릅니다.", clip: "c-ros-3", go: cls("roster") },
+      { text: "그 학생 줄의 반 칸에서 반을 고르면 바로 저장됩니다. 그만둔 학생은 줄 끝 상태 단추로 바꿉니다.", clip: "c-ros-4", go: cls("roster") },
     ] },
     { id: "c-status", title: "입력이 빠진 곳 찾기", need: { area: WEEKLY, role: "viewer" }, steps: [
       { text: "왼쪽 목록의 [입력 현황]을 누르면 회차 × 반 표에 '넣은 학생 / 수강생' 수가 나옵니다. 지난 회차의 빈칸은 빨강, 일부만 넣은 칸은 주황입니다.", clip: "c-stat-1", go: cls("status") },
@@ -185,14 +186,16 @@ export const BY_MENU: Record<string, MenuGuide> = {
     ] },
     { id: "c-report", title: "학생 리포트 보기·뽑기", need: { area: WEEKLY, role: "viewer" }, steps: [
       { text: "왼쪽 목록의 [학생 리포트]를 누르고 반과 [리포트 차수]를 고릅니다. 리포트 1차 = 실전특강 평가 1~3회차입니다.", clip: "c-rep-1", go: cls("report") },
-      { text: "학생 이름을 누르면 리포트가 큰 창으로 열립니다. [뒤 학생 ▶]으로 넘겨 보고 [인쇄]·[PDF로 저장]을 합니다.", clip: "c-rep-2", go: cls("report") },
-      { text: "총평은 줄의 [총평 고치기]로 옆 창을 열어 씁니다. 칸을 떠나면 바로 저장됩니다(입력 권한).", clip: "c-rep-3", go: cls("report") },
-      { text: "여러 명은 줄 앞 칸을 고르고 [고른 학생 인쇄], 반 전체는 [반 전체 인쇄·PDF]를 누릅니다.", clip: "c-rep-4", go: cls("report") },
+      { text: "학생 이름을 누르면 리포트가 큰 창으로 열립니다. [뒤 학생 ▶]으로 다음 학생을 봅니다.", clip: "c-rep-2", go: cls("report") },
+      { text: "창 머리의 [인쇄]·[PDF로 저장]으로 뽑습니다. ✕·Esc 로 닫으면 목록으로 돌아옵니다.", clip: "c-rep-3", go: cls("report") },
+      { text: "총평은 줄의 [총평 고치기]로 옆 창을 열어 씁니다. 칸을 떠나면 바로 저장됩니다(입력 권한).", clip: "c-rep-4", go: cls("report") },
+      { text: "여러 명은 줄 앞 칸을 고르고 [고른 학생 인쇄], 반 전체는 [반 전체 인쇄·PDF]를 누릅니다.", clip: "c-rep-5", go: cls("report") },
     ] },
     { id: "c-focus", title: "집중관리·과목 경보 보기", need: { area: WEEKLY, role: "viewer" }, steps: [
       { text: "왼쪽 목록의 [집중관리]를 누르면 리포트 차수마다 반별 종합점수 하위 학생과 취약 과목이 나옵니다.", clip: "c-foc-1", go: cls("focus") },
-      { text: "조치를 했으면 그 줄의 [+ 기록]을 누르고 [내용]을 써서 [저장]합니다(입력 권한).", clip: "c-foc-2", go: cls("focus") },
-      { text: "[과목 경보]는 점수를 저장할 때마다 회차별로 계산됩니다. [반별 (담임)]·[전체 현황]으로 묶음을 바꿉니다.", clip: "c-foc-3", go: cls("alerts") },
+      { text: "조치를 했으면 그 줄의 [+ 기록]을 누릅니다(입력 권한).", clip: "c-foc-2", go: cls("focus") },
+      { text: "창에서 [내용]을 쓰고 [저장]을 누르면 '사후관리 기록' 칸에 나옵니다.", clip: "c-foc-3", go: cls("focus") },
+      { text: "[과목 경보]는 점수를 저장할 때마다 회차별로 계산됩니다. [반별 (담임)]·[전체 현황]으로 묶음을 바꿉니다.", clip: "c-foc-4", go: cls("alerts") },
     ] },
     { id: "c-set", title: "과정·반과 평가 기준 정하기", need: { area: CLASS, role: "admin" }, steps: [
       { text: "왼쪽 목록 맨 아래 [실전특강 설정]을 누르면 [과정·반]이 열립니다.", clip: "c-set-1", go: cls("setup") },
