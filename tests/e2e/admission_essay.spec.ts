@@ -185,8 +185,13 @@ test("편집창(입력): 문항·세부 문항·글자 수 · 저장(확인 창)
   const res = page.getByLabel("AI 도움받기 결과");
   await expect(res.locator("h4")).toHaveText("가상 AI 결과");
   await expect(res.locator("li b")).toHaveText("가상 굵은 조언");
-  await page.locator(".ps-side").getByRole("button", { name: "AI 도움받기" }).click();
-  await expect(page.locator(".toast").last()).toContainText("AI 지시문이 아직 없습니다(자소서 AI 도움받기)");
+  // 지시문이 없으면 단추를 잠그고 까닭 한 줄(공용 ailock.ts — 서버가 응답 ready 에 시작할 때와 같은 판정을 실음). 입력 권한은 설정 링크 없음(설정은 관리 화면)
+  await expect(page.locator(".ps-side").getByRole("button", { name: "AI 도움받기" })).toBeDisabled();
+  const why = page.locator(".ps-side [data-ai-block=prompt_missing]");
+  await expect(why).toContainText("AI 지시문이 아직 없습니다(자소서 AI 도움받기)");
+  await expect(why.getByRole("link")).toHaveCount(0);
+  // 서버도 그대로 멈춤(잠금을 건너뛰고 보내도 AI 를 부르지 않음)
+  await expect(call(page.request, "admEssayAi", { track_id: S.tA, kind: "help", school: SCH, label: Q1, text: ED, req: "lock-check" }, S.owner)).rejects.toThrow("AI 지시문이 아직 없습니다(자소서 AI 도움받기)");
   expect((await db`select count(*)::int as n from core.jobs where kind like 'essay_%'`)[0].n, "작업을 만들지 않음").toBe(0);
   await clean(page, "편집창");
   await shot(page, "02_편집창_AI");

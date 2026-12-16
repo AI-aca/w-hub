@@ -13,6 +13,7 @@ import { can } from "../../shell/app";
 import { admGo } from "../../shared/core/route";
 import { D, type FileRow, type Job, L, label, loadDiag, loadList, loadStudent, openStudent, type Row, type Stage, STAGE_KO, type StudentResp, TERM_UP } from "./state";
 import { defaultStage, STAGES_A } from "./stagepick";
+import { blockOf } from "./ailock";
 
 const MAX = 18 * 1024 * 1024;
 let uploading = false;
@@ -40,7 +41,7 @@ export function openUploadDialog(app: App, sid: string, name: string): void {
 export function uploadCard(app: App, sid: string): TemplateResult {
   // 작업공간 B(외고·국제고, 7-D): 학기 고르기 없음(서버가 '생기부 전체'로 둠) · 올리면 글자로 바꾸기까지 · 진단은 파일 줄의 [진단](관리)
   if (app.ws === "yonsei") return foUploadCard(app, sid);
-  const u = D.up, admin = can(app, "admission", "admin");
+  const u = D.up, admin = can(app, "admission", "admin"), rd = D.data?.ready; // 잠금 = 서버 판정(ailock.ts) — 까닭 줄은 학생 화면 카드에
   // 처음 열 때 반영 학기를 학교 구분으로 미리 골라 둔다(네 단계 모두 고를 수 있음 — stagepick.ts 한 곳)
   if (!u.stage) u.stage = defaultStage(L.data?.rows.find((r) => r.student_id === sid && r.track_status === "active"));
   return html`<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line)" aria-label="생기부 올리기">
@@ -55,8 +56,8 @@ export function uploadCard(app: App, sid: string): TemplateResult {
     ${u.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${u.err}</div>` : nothing}
     ${u.busy ? html`<div class="note" role="status" style="margin-top:8px">${u.busy}</div>` : nothing}
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
-      ${admin ? html`<button class="btn pri" ?disabled=${!!u.busy} @click=${() => run(app, sid, true)}>올리고 진단하기</button>` : nothing}
-      <button class=${admin ? "btn" : "btn pri"} ?disabled=${!!u.busy} @click=${() => run(app, sid, false)}>${admin ? "올리기만(글자로 바꾸기까지)" : "올리기"}</button>
+      ${admin ? html`<button class="btn pri" ?disabled=${!!u.busy || !!blockOf(rd && [rd.parse, rd.diag], D.data?.ai)} @click=${() => run(app, sid, true)}>올리고 진단하기</button>` : nothing}
+      <button class=${admin ? "btn" : "btn pri"} ?disabled=${!!u.busy || !!blockOf(rd && [rd.parse], D.data?.ai)} @click=${() => run(app, sid, false)}>${admin ? "올리기만(글자로 바꾸기까지)" : "올리기"}</button>
       <button class="btn" ?disabled=${!!u.busy} @click=${() => { Object.assign(u, { open: false, stage: "", file: null, err: "" }); app.redraw(); }}>올리기 닫기</button>
     </div>
     <p class="note" style="margin:8px 0 0">${admin ? "진단에는 2~5분 걸립니다." : "진단은 관리 권한이 있는 선생님이 합니다. 올리면 글자로 바꾸기까지 합니다."}
@@ -74,7 +75,7 @@ function foUploadCard(app: App, sid: string): TemplateResult {
     ${u.err ? html`<div class="note" role="alert" style="color:var(--bad);margin-top:8px">${u.err}</div>` : nothing}
     ${u.busy ? html`<div class="note" role="status" style="margin-top:8px">${u.busy}</div>` : nothing}
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
-      <button class="btn" ?disabled=${!!u.busy} @click=${() => run(app, sid, false)}>올리기</button>
+      <button class="btn" ?disabled=${!!u.busy || !!blockOf(D.data?.ready && [D.data.ready.parse], D.data?.ai)} @click=${() => run(app, sid, false)}>올리기</button>
       <button class="btn" ?disabled=${!!u.busy} @click=${() => { Object.assign(u, { open: false, stage: "", file: null, err: "" }); app.redraw(); }}>올리기 닫기</button>
     </div>
     <p class="note" style="margin:8px 0 0">올리면 글자로 바꾸기까지 합니다(1~2분). 진단은 관리 권한이 있는 선생님이 [진단]으로 합니다. 파일을 올리는 동안에는 창을 닫지 마세요.</p>

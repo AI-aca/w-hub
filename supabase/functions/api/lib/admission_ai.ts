@@ -52,6 +52,18 @@ export async function promptsOf(tx: Tx, ws: string, keys: readonly PromptKey[]):
 /** 없는 지시문 이름(화면 안내용) */
 export const missingPrompts = (p: Partial<Record<PromptKey, string>>, keys: readonly PromptKey[]): string[] => keys.filter((k) => !p[k]).map((k) => PROMPT_KO[k]);
 
+/** AI 작업을 지금 시작할 수 없는 까닭(없으면 null) — jobReady·exReady·자소서 AI 가 멈출 때 쓰는 판정을 그대로 화면 응답에도 싣는다(화면이 다시 세지 않게).
+ *  code = ai_off(AI 키 없음) · prompt_missing(지시문 없음, keys = 빠진 지시문 열쇠 — 화면이 그 지시문이 사는 설정으로 링크) */
+export interface AiBlock { code: "ai_off" | "prompt_missing"; msg: string; keys?: PromptKey[] }
+export const AI_OFF_MSG = "AI 키가 아직 없습니다. 원장님이 서버 설정에 직접 넣은 뒤 다시 해 주세요.";
+export async function aiBlock(tx: Tx, ws: string, need: readonly PromptKey[], where: string): Promise<AiBlock | null> {
+  if (!(await aiKey(tx))) return { code: "ai_off", msg: AI_OFF_MSG };
+  const p = await promptsOf(tx, ws, need), keys = need.filter((k) => !p[k]);
+  return keys.length ? { code: "prompt_missing", msg: `AI 지시문이 아직 없습니다(${missingPrompts(p, keys).join(", ")}). ${where}`, keys } : null;
+}
+/** 화면 응답에 실을 때: 모델 이름 설정이 틀려 멈춘 경우(aiKey 의 fail)도 화면을 깨지 않고 그 까닭으로 잠근다 */
+export const softBlock = (p: Promise<AiBlock | null>): Promise<AiBlock | null> => p.catch((e) => (e instanceof Fail ? { code: "ai_off" as const, msg: e.message } : Promise.reject(e)));
+
 const URL_OF = (model: string) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 const TIMEOUT_MS = 240_000;
 /** 한 단계(서버 함수 한 번 실행)의 AI 기다림 한도. 서버 함수 실행 한도(유료 400초로 알려짐, 미확인) 안에서 저장할 여유를 남긴다 */

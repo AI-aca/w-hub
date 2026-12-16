@@ -5,6 +5,7 @@ import { api } from "../../shared/core/api";
 import { ask, errMsg, every, leavingPage, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import type { SaveSt } from "../../shared/ui/save_state";
+import type { AiBlock } from "./ailock";
 import { charCount, questionLimit, SPLIT_MARK } from "./essaywords";
 import { activeSchool, currentItem, type School, schoolItems, schoolsOf } from "./essayschools";
 
@@ -24,6 +25,8 @@ export interface EssayResp {
   schools?: School<Conf>[];
   rows: ERow[]; feedback: Fb[]; annotations: Annot[]; ai: AiRes[]; jobs: { id: string; kind: string; school: string; label: string }[];
   latest: Record<string, number>; base: number; ai_ready: boolean;
+  /** AI 도움·점검을 지금 시작할 수 없는 까닭(서버 essayBlock — ailock.ts). 옛 서버는 없음 = ai_ready 만 */
+  ready?: Record<AiKind, AiBlock | null>;
 }
 export type AiKind = "help" | "checklist";
 export interface AiJob { id: string; status: string; message: string; error: string | null; school: string; label: string; body: string | null; kind: AiKind | null }

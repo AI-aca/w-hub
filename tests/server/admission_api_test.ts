@@ -331,7 +331,7 @@ Deno.test({ name: "글자로 바꾸기만 다시(입력)·진단과 결과 요�
   const n0 = AI.calls.length;
   const { add: addX } = await upload(T.ed, S.B, {}, new TextEncoder().encode("가상 글자 파일(PDF 아님)"));
   const bad = await waitJob(T.vw, ok200(addX).job_id);
-  eq([bad.status, bad.error, AI.calls.length], ["failed", "업로드한 파일이 PDF가 아닙니다. 생기부 PDF 파일을 다시 업로드해 주세요.", n0]);
+  eq([bad.status, bad.error, AI.calls.length], ["failed", "올린 파일이 PDF가 아닙니다. 생기부 PDF 파일을 다시 올려 주세요.", n0]);
   // 관리가 올리면서 바로 진단(원본 '업로드하고 진단하기')
   const { add: add2 } = await upload(T.ad, S.E, { diagnose: true });
   const j = await waitJob(T.vw, ok200(add2).job_id);

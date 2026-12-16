@@ -21,6 +21,7 @@ import { failView, loadingView } from "./loading";
 import { jobBusy, openOriginal, showText } from "./recview";
 import { admCrumb } from "./crumb";
 import { hideBtn } from "./diaghidden";
+import { aiWhy, blockOf } from "./ailock";
 import { stuSlot, type StuPart } from "../../shell/stuslot";
 import { studentEdit } from "../../shell/studentreg";
 import { bigHref, openBig, stuBig } from "./stubig";
@@ -68,7 +69,8 @@ export function recordPart(app: App, id: string): StuPart {
   const last = d.diagnoses[0];
   // 진단 없이 올린 생기부만 있으면 주된 단추 = [진단하기](그 파일로 바로), 다시 올리기는 보조(검수 Rv162 ② — 목록 줄과 같은 나눔)
   const ready = last ? undefined : d.files.filter((f) => f.has_text && !f.diagnosed).sort((a, b) => b.uploaded_at.localeCompare(a.uploaded_at))[0];
-  const ai = d.ai ? "" : "AI 키가 없어 쓸 수 없습니다";
+  // 잠금 = 서버 판정(ready: 글자로 바꾸기 · 진단). 옛 서버는 ai 만(지금처럼) — ailock.ts
+  const rd = d.ready, upOff = blockOf(rd && [rd.parse], d.ai), diagOff = blockOf(rd && [rd.diag], d.ai), why = blockOf(rd && [rd.parse, rd.diag], d.ai);
   return {
     chips: html`${d.regs.map((r) => html`<span class=${r.status === "active" ? "chip info" : "chip"}>${r.school_year}학년도 입시${r.status === "done" ? " · 끝냄" : ""}</span>`)}
       ${workCtl(app, id, "record")}`,
@@ -77,12 +79,12 @@ export function recordPart(app: App, id: string): StuPart {
     <div class="card" style="margin-bottom:12px"><div class="cb">
       <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
         <div style="flex:1;min-width:240px"><h2 style="margin:0;font-size:14px">${last ? html`현재 반영 학기 <b>${TERM_UP[last.stage]}</b> · <b>${last.total ?? ""}점</b>` : ready ? "올린 생기부가 있습니다 · 진단 전" : "아직 진단 기록이 없습니다"}</h2>
-          <div class="note" style="margin-top:4px">${last ? "새 학기가 끝나면 최신 생기부로 업데이트하세요. 이전 진단은 이력에 남습니다." : ready ? `올려 둔 파일(${TERM_UP[ready.stage]})로 바로 진단할 수 있습니다.` : "생기부 PDF를 업로드해 첫 진단을 시작하세요."}</div></div>
-        ${ready && can(app, "admission", "admin") && !jobBusy() ? html`<button class="btn pri" ?disabled=${!d.ai} title=${ai} @click=${() => startDiag(app, ready, true)}>진단하기</button>` : nothing}
-        ${can(app, "admission", "editor") && !jobBusy() ? html`<button class=${ready ? "btn" : "btn pri"} ?disabled=${!d.ai} title=${ai}
-          @click=${() => openUploadDialog(app, id, label(d.student))}>${last ? "생기부 업데이트" : ready ? "다시 올리기" : "첫 생기부 업로드"}</button>` : nothing}
+          <div class="note" style="margin-top:4px">${last ? "새 학기가 끝나면 최신 생기부를 다시 올리세요. 이전 진단은 이력에 남습니다." : ready ? `올려 둔 파일(${TERM_UP[ready.stage]})로 바로 진단할 수 있습니다.` : "생기부 PDF를 올려 첫 진단을 시작하세요."}</div></div>
+        ${ready && can(app, "admission", "admin") && !jobBusy() ? html`<button class="btn pri" ?disabled=${!!diagOff} @click=${() => startDiag(app, ready, true)}>진단하기</button>` : nothing}
+        ${can(app, "admission", "editor") && !jobBusy() ? html`<button class=${ready ? "btn" : "btn pri"} ?disabled=${!!upOff}
+          @click=${() => openUploadDialog(app, id, label(d.student))}>${last || ready ? "생기부 다시 올리기" : "생기부 올리기"}</button>` : nothing}
       </div>
-      ${d.ai ? nothing : html`<div class="note" style="margin-top:8px">AI 키가 아직 없어 업로드·진단을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.</div>`}
+      <div style="margin-top:8px">${aiWhy(app, why, "AI 키가 아직 없어 올리기·진단을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.")}</div>
     </div></div>
     ${D.job ? jobCard(app) : nothing}
     ${filesCard(app, d.files)}
@@ -123,19 +125,19 @@ const mb = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB
 
 function filesCard(app: App, files: FileRow[]): TemplateResult {
   const admin = can(app, "admission", "admin"), editor = can(app, "admission", "editor"), busy = jobBusy();
-  return html`<div class="card" style="margin-bottom:12px" aria-label="업로드한 생기부"><div class="ch"><h3>업로드한 생기부</h3><span class="note">원본은 비공개 저장소에 있고, 보기 주소는 10분 동안만 열립니다.</span></div>
-    <div class="tbox"><table class="t"><thead><tr><th>업로드한 날</th><th>반영 학기</th><th>파일</th><th>업로드한 사람</th><th>글자로 바꾸기</th><th></th></tr></thead><tbody>
+  return html`<div class="card" style="margin-bottom:12px" aria-label="올린 생기부"><div class="ch"><h3>올린 생기부</h3><span class="note">원본은 비공개 저장소에 있고, 보기 주소는 10분 동안만 열립니다.</span></div>
+    <div class="tbox"><table class="t"><thead><tr><th>올린 날</th><th>반영 학기</th><th>파일</th><th>올린 사람</th><th>글자로 바꾸기</th><th></th></tr></thead><tbody>
     ${files.length ? files.map((f) => html`<tr>
       <td>${dtcell(f.uploaded_at)}</td><td><span class="chip">${STAGE_KO[f.stage]}</span></td>
       <td>${f.file_name}${f.file_size ? html` <span class="note">${mb(f.file_size)}</span>` : nothing}</td><td>${f.by_name || html`<span class="note">이름 없음</span>`}</td>
       <td>${f.has_text ? html`<span class="chip ok">마침</span>` : html`<span class="chip warn">안 됨</span>`}</td>
       <td style="text-align:right;white-space:nowrap">
-        ${admin && f.has_text ? html`<button class="btn sm" ?disabled=${busy || !D.data?.ai} @click=${() => startDiag(app, f, true)}>${f.diagnosed ? "다시 진단" : "진단"}</button>` : nothing}
-        ${editor && !f.has_text && f.has_file ? html`<button class="btn sm" ?disabled=${busy || !D.data?.ai} @click=${() => startDiag(app, f, false)}>글자로 다시 바꾸기</button>` : nothing}
+        ${admin && f.has_text ? html`<button class="btn sm" ?disabled=${busy || !!blockOf(D.data?.ready && [D.data.ready.diag], D.data?.ai)} @click=${() => startDiag(app, f, true)}>${f.diagnosed ? "다시 진단" : "진단"}</button>` : nothing}
+        ${editor && !f.has_text && f.has_file ? html`<button class="btn sm" ?disabled=${busy || !!blockOf(D.data?.ready && [D.data.ready.parse], D.data?.ai)} @click=${() => startDiag(app, f, false)}>글자로 다시 바꾸기</button>` : nothing}
         ${f.has_file ? html`<button class="btn sm" @click=${() => openOriginal(f)}>원본 보기</button>` : html`<span class="note">원본 PDF 없음</span>`}
         ${admin && f.has_text ? html`<button class="btn sm" @click=${() => showText(f)}>바꾼 글자 보기</button>` : nothing}
         ${admin ? html`<button class="btn sm" ?disabled=${busy} aria-label=${`${f.file_name} 이 파일 숨기기`} @click=${() => hideFile(app, f)}>이 파일 숨기기</button>` : nothing}
-      </td></tr>`) : html`<tr><td colspan="6" class="empty">업로드한 생기부가 없습니다.</td></tr>`}
+      </td></tr>`) : html`<tr><td colspan="6" class="empty">올린 생기부가 없습니다.</td></tr>`}
     </tbody></table></div></div>`;
 }
 
@@ -174,7 +176,7 @@ const H = { sid: "", open: false, data: null as null | { files: { id: number; st
 
 async function hideFile(app: App, f: FileRow): Promise<void> {
   const more = f.diagnosed ? ` 이 파일로 만든 진단 ${f.diagnosed}건은 진단 이력에 그대로 남습니다.` : "";
-  if (!await ask("이 파일 숨기기", `[${f.file_name}]을(를) 숨길까요? 업로드한 생기부 목록에서 빠지고, 원본 보기·바꾼 글자 보기·다시 진단·예상질문 만들기에 쓰이지 않습니다.${more} 지우지는 않으며, 아래 '숨긴 생기부·진단'에서 다시 보이게 할 수 있습니다.`, "이 파일 숨기기")) return;
+  if (!await ask("이 파일 숨기기", `[${f.file_name}]을(를) 숨길까요? 올린 생기부 목록에서 빠지고, 원본 보기·바꾼 글자 보기·다시 진단·예상질문 만들기에 쓰이지 않습니다.${more} 지우지는 않으며, 아래 '숨긴 생기부·진단'에서 다시 보이게 할 수 있습니다.`, "이 파일 숨기기")) return;
   await setHidden(app, "admRecordHide", { record_file_id: f.id }, true, "생기부 파일");
 }
 async function hideDiag(app: App, a: DiagRow): Promise<void> {
@@ -182,7 +184,7 @@ async function hideDiag(app: App, a: DiagRow): Promise<void> {
   const now = D.data?.diagnoses[0]?.id === a.id
     ? (rest[0] ? html` 학생 목록의 점수·내신 관문은 바로 앞 진단(${nw(ymdhm(rest[0].created_at))}, ${rest[0].total ?? ""}점)으로 돌아갑니다.` : " 남은 진단이 없어 학생 목록에는 '진단 전'으로 보입니다.") : "";
   // 날짜·시각은 가운데서 꺾이지 않게 nw 로(확인 창 폭에 따라 '날짜 가운데 꺾임' — 화면 기준)
-  if (!await ask("이 진단 숨기기", html`${nw(ymdhm(a.created_at))} 진단(${a.total ?? ""}점)을 숨길까요? 진단 이력·진단 결과표에서 빠집니다.${now} 업로드한 생기부 파일은 남습니다. 지우지는 않으며, 아래 '숨긴 생기부·진단'에서 다시 보이게 할 수 있습니다.`, "이 진단 숨기기")) return;
+  if (!await ask("이 진단 숨기기", html`${nw(ymdhm(a.created_at))} 진단(${a.total ?? ""}점)을 숨길까요? 진단 이력·진단 결과표에서 빠집니다.${now} 올린 생기부 파일은 남습니다. 지우지는 않으며, 아래 '숨긴 생기부·진단'에서 다시 보이게 할 수 있습니다.`, "이 진단 숨기기")) return;
   await setHidden(app, "admDiagHide", { diagnosis_id: a.id }, true, "진단");
 }
 /** what = 알림에 붙는 대상('생기부 파일'·'진단' — 한 화면의 숨기기 셋을 대상으로 가름, 둘러보기 5) */
