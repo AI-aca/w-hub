@@ -10,7 +10,7 @@ import { api } from "../../shared/core/api";
 import { checkScore, f1, fmax } from "../../shared/core/mock_calc";
 import { href, withQ } from "../../shared/core/route";
 import { gridMove } from "../../shared/ui/grid";
-import { errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { accessOf, can } from "../../shell/app";
@@ -179,6 +179,6 @@ function addDialog(app: App): void {
         st.busy = true; redraw();
         try { M.sheet = await api<Sheet>("mockTakerAdd", { id: M.id, student_ids: [...st.pick] }); toast(`${st.pick.size}명을 넣었습니다.`, "ok"); close(); await loadList(app); }
         catch (e) { st.err = errMsg(e); st.busy = false; redraw(); }
-      }}>${st.pick.size}명 넣기</button></div>`);
+      }}>${st.pick.size}명 넣기</button></div>`, { leave: savingLeave(() => st.busy) });
   void load(d.redraw);
 }
