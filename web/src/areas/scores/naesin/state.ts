@@ -2,7 +2,8 @@
 // 5-B: 다른 분 입력 반영(5초마다 변경 번호 → 바뀐 줄만, 원본 C-12) · 함께 보는 중(15초) · 늦은 응답 막기(shared/ui/cell_queue syncGuard, 모의고사와 같은 장치).
 // 계산은 하지 않는다 — 요약·점수 범위는 shared/core/naesin_calc(서버와 같은 파일)로 그때그때 낸다.
 // 이 폴더는 영역 격리 규칙 때문에 scores 의 다른 파일을 가져오지 않는다(shared·shell 만).
-import { api, token } from "../../../shared/core/api";
+import { api, ApiError, token } from "../../../shared/core/api";
+import { thisSchoolYear } from "../../../shared/core/naesin_calc";
 import type { NaesinMarks, NaesinPickRes, PickCenter, PickSchool, PickSubject } from "../../../shared/core/naesin_pick";
 import { errMsg, every } from "../../../shared/ui/ui";
 import { syncGuard } from "../../../shared/ui/cell_queue";
@@ -53,10 +54,22 @@ export const schoolsOf = (cid: number): School[] => (N.boot?.schools ?? []).filt
 export const keyOf = (): string => `${N.center}|${N.year}|${N.sem}|${N.period}|${N.subject}`;
 export const examId = (): number => N.sheet?.exam?.id ?? 0;
 
+/** 처음 받기: 기억해 둔 센터·과목이 있으면 이번 학년도 기록 점(marks)까지 naesinPick 한 번으로(기출 분석 bootPick 과 같은 꼴 — 전에는 목록만 받고
+ *  곧이어 loadMarks 가 같은 동작을 다시). 화면이 고르는 학년도(목록의 더 뒤 학년도·주소)와 다르면 loadMarks 가 그 범위를 한 번 더 받는다.
+ *  기억한 센터·과목을 서버가 받지 않으면(권한이 바뀜 등 400·403·404) 목록만 다시 받는다 */
+async function bootPick(): Promise<{ r: NaesinPickRes; key: string }> {
+  const year = N.year || thisSchoolYear(), key = N.center && N.subject ? `${N.center}|${year}|${N.subject}` : "";
+  if (key) {
+    try { return { r: await api<NaesinPickRes>("naesinPick", { area: "scores_naesin", center_id: N.center, school_year: year, subject: N.subject }), key }; }
+    catch (e) { if (!(e instanceof ApiError) || ![400, 403, 404].includes(e.status)) throw e; }
+  }
+  return { r: await api<NaesinPickRes>("naesinPick", { area: "scores_naesin" }), key: "" };
+}
 export async function loadBoot(app: App): Promise<void> {
   try {
-    const r = await api<NaesinPickRes>("naesinPick", { area: "scores_naesin" });
+    const { r, key } = await bootPick();
     N.boot = { centers: r.centers, subjects: r.subjects, schools: r.schools, years: r.years };
+    if (key && r.marks !== undefined) { N.marks = r.marks; N.marksKey = key; N.marksAt = key; }
   } catch (e) { N.err = errMsg(e); }
   app.redraw();
 }
@@ -78,9 +91,10 @@ export async function loadMarks(app: App, force = false): Promise<void> {
   }
   app.redraw();
 }
-/** 센터·학년도의 시험 목록(호환용) */
-export async function loadList(app: App): Promise<void> {
-  void loadMarks(app, true);
+/** 센터·학년도의 시험 목록(호환용). marks = 기록 점도 새로(저장 뒤). 화면(view)은 false — 바로 뒤에 loadMarks 를 범위가 바뀐 때만 부르므로,
+ *  여기서 또 새로 받으면 첫 화면에 naesinPick 이 두 번 갔다(처음 받기에 기록 점까지 받은 뒤 같은 범위를 다시) */
+export async function loadList(app: App, marks = true): Promise<void> {
+  if (marks) void loadMarks(app, true);
   const key = `${N.center}|${N.year}`;
   N.listKey = key; N.list = null;
   try {
