@@ -109,21 +109,21 @@ function pick(files: File[]): void {
 }
 function upCard(): TemplateResult {
   const run = X.upPhase === "run", ready = X.upPhase === "ready";
-  const ST: Record<UpState, [string, string, string?]> = { wait: ["wait", "대기"], upl: ["run", "진행 중", "업로드"], par: ["run", "진행 중", "글자로 바꾸기"], done: ["done", "완료"], fail: ["fail", "실패"], skip: ["skip", "건너뜀"] };
+  const ST: Record<UpState, [string, string, string?]> = { wait: ["wait", "대기"], upl: ["run", "진행 중", "올리기"], par: ["run", "진행 중", "글자로 바꾸기"], done: ["done", "완료"], fail: ["fail", "실패"], skip: ["skip", "건너뜀"] };
   const go = async () => {
     X.err = "";
     if (!X.outcome) { X.err = "합격 구분을 먼저 고르세요."; flow.redraw(); return; }
     const list = X.up.filter((u) => u.state !== "done");
-    if (!list.length) { X.err = X.up.length ? "고른 파일은 모두 이미 업로드되었습니다." : "PDF 파일을 고르세요."; flow.redraw(); return; }
+    if (!list.length) { X.err = X.up.length ? "고른 파일은 모두 이미 올렸습니다." : "PDF 파일을 고르세요."; flow.redraw(); return; }
     if (list.some((u) => !u.person.trim())) { X.err = "합격자 이름이 빈 파일이 있습니다. 이름을 넣어 주세요."; flow.redraw(); return; }
     const skip = X.up.length - list.length;
-    if (!await ask("합격 사례 업로드", `고른 ${list.length}개 파일을 "${OUT_KO[X.outcome]}"(으)로 업로드합니다.${skip ? ` (이미 업로드된 ${skip}개는 제외)` : ""} 시작할까요?`)) return;
+    if (!await ask("합격 사례 올리기", `고른 ${list.length}개 파일을 "${OUT_KO[X.outcome]}"(으)로 올립니다.${skip ? ` (이미 올린 ${skip}개는 제외)` : ""} 시작할까요?`)) return;
     void upStart(list);
   };
-  return html`<div class="card" style="margin-bottom:14px" aria-label="합격자 생기부 업로드"><div class="cb">
-    <h2 style="font-size:14px;margin:0 0 10px">① 합격자 생기부 업로드 (글자로 바꾸기까지만 진행)</h2>
+  return html`<div class="card" style="margin-bottom:14px" aria-label="합격자 생기부 올리기"><div class="cb">
+    <h2 style="font-size:14px;margin:0 0 10px">① 합격자 생기부 올리기 (글자로 바꾸기까지만 진행)</h2>
     ${A ? aiWhy(A, parseOff(), OFF_TEXT) : nothing}
-    <div class="callout al-in" role="note"><b>합격 구분이 같은 파일끼리만 한 번에 업로드해 주세요.</b> 구분이 다르면(예: 과학고 서류 합격 / 최종 합격) 나눠서 여러 번 업로드합니다. 진행 중에는 이 창을 닫지 마세요.</div>
+    <div class="callout al-in" role="note"><b>합격 구분이 같은 파일끼리만 한 번에 올려 주세요.</b> 구분이 다르면(예: 과학고 서류 합격 / 최종 합격) 나눠서 여러 번 올립니다. 진행 중에는 이 창을 닫지 마세요.</div>
     <div class="form" style="grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))">
       <label class="fld"><span>합격 구분 *</span>
         <select aria-label="합격 구분" ?disabled=${run} .value=${X.outcome} @change=${(e: Event) => { X.outcome = (e.target as HTMLSelectElement).value; flow.redraw(); }}>
@@ -142,10 +142,10 @@ function upCard(): TemplateResult {
           <td style="font-size:13px;color:${u.state === "fail" ? "var(--bad)" : "var(--mute)"}">${u.msg}</td></tr>`;
       })}</tbody></table></div>` : nothing}
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">
-      <button class="btn pri" ?disabled=${run || !!parseOff()} @click=${go}>업로드</button>
-      ${run ? html`<button class="btn" ?disabled=${X.stopping} @click=${() => stopFlow("합격 사례 업로드", upInfo(), () => { X.stop = true; X.stopping = true; }, X.logsU)}>${X.stopping ? "중지 중…" : "중지"}</button>` : nothing}
-      <span class="note">PDF 하나에 몇 분 걸릴 수 있습니다(경과 시간이 아래 로그에 표시됩니다). 합격자 이름은 파일명에서 읽으며, 업로드 전에 고칠 수 있습니다.</span></div>
-    ${logBox(X.logsU, "업로드 로그", "업로드 로그")}
+      <button class="btn pri" ?disabled=${run || !!parseOff()} @click=${go}>올리기</button>
+      ${run ? html`<button class="btn" ?disabled=${X.stopping} @click=${() => stopFlow("합격 사례 올리기", upInfo(), () => { X.stop = true; X.stopping = true; }, X.logsU)}>${X.stopping ? "중지 중…" : "중지"}</button>` : nothing}
+      <span class="note">PDF 하나에 몇 분 걸릴 수 있습니다(경과 시간이 아래 로그에 표시됩니다). 합격자 이름은 파일명에서 읽으며, 올리기 전에 고칠 수 있습니다.</span></div>
+    ${logBox(X.logsU, "올리기 로그", "올리기 로그")}
     <p class="note" style="margin:8px 0 0">원본 PDF는 비공개 저장소에 보관됩니다(관리만 열람). 저장소에는 번호로만 저장되고, 합격자 이름은 이 화면의 목록에만 보입니다.</p>
   </div></div>`;
 }
@@ -155,7 +155,7 @@ function upInfo() {
 async function upOne(u: UpIt, tag: string): Promise<void> {
   u.state = "upl"; u.t0 = Date.now(); u.dur = 0; u.msg = ""; u.stopped = false; flow.redraw();
   try {
-    addLog(X.logsU, `${tag} 업로드 중`);
+    addLog(X.logsU, `${tag} 올리는 중`);
     const r = await retry(async () => {
       if (!u.path) {
         const p = await api<{ path: string; url: string }>("admExUploadUrl", { size: u.file.size });
@@ -163,9 +163,9 @@ async function upOne(u: UpIt, tag: string): Promise<void> {
         u.path = p.path;
       }
       return await api<{ file_id: number; job_id: string | null; again?: boolean }>("admExAdd", { path: u.path, outcome: X.outcome, person: u.person, school: "" });
-    }, tag + " 업로드", X.logsU);
+    }, tag + " 올리기", X.logsU);
     u.fileId = r.file_id; u.state = "par"; flow.redraw();
-    addLog(X.logsU, r.again ? `${tag} 이미 업로드된 파일 → 이어서 진행` : `${tag} 원본 PDF 저장 완료 · 글자로 바꾸기 시작 (몇 분 걸릴 수 있습니다)`);
+    addLog(X.logsU, r.again ? `${tag} 이미 올린 파일 → 이어서 진행` : `${tag} 원본 PDF 저장 완료 · 글자로 바꾸기 시작 (몇 분 걸릴 수 있습니다)`);
     void loadFiles().catch(() => {});
     if (r.job_id) {
       const j = await waitJob(r.job_id, () => {}, "admExJobGet");
@@ -175,24 +175,24 @@ async function upOne(u: UpIt, tag: string): Promise<void> {
     const f = X.files.find((x) => x.id === u.fileId);
     tEnd(u); u.state = "done";
     if (f && !f.school_name) { u.msg = "학교명을 찾지 못했습니다 — ④에서 [이름·학교 고치기]로 넣어 주세요"; addLog(X.logsU, `${tag} 학교명을 찾지 못했습니다(④에서 넣기)`, "w"); }
-    addLog(X.logsU, `${tag} 업로드·글자로 바꾸기 완료${f ? `: ${nameOf(f)}` : ""} → ② 추출할 파일 고르기에서 추출하세요`, "o");
+    addLog(X.logsU, `${tag} 올리기·글자로 바꾸기 완료${f ? `: ${nameOf(f)}` : ""} → ② 추출할 파일 고르기에서 추출하세요`, "o");
   } catch (e) { tEnd(u); u.state = "fail"; u.msg = errMsg(e); addLog(X.logsU, `${tag} 실패: ${u.msg}`, "x"); }
 }
 async function upStart(list: UpIt[]): Promise<void> {
   X.upPhase = "run"; X.stop = false; X.stopping = false; ticker();
   list.forEach((u) => { u.state = "wait"; u.msg = ""; u.t0 = undefined; u.dur = 0; });
-  addLog(X.logsU, `업로드 시작 (2개씩, ${list.length}건)`);
+  addLog(X.logsU, `올리기 시작 (2개씩, ${list.length}건)`);
   const tag = (u: UpIt) => `(${X.up.indexOf(u) + 1}/${X.up.length}) ${u.file.name}`;
   await pool(list, 2, (u) => upOne(u, tag(u)), () => X.stop, (u) => { u.state = "skip"; u.stopped = true; u.msg = "중지됨 — 시작하지 않음"; addLog(X.logsU, `${tag(u)} 건너뜀(중지됨)`, "w"); });
   X.upPhase = "end"; X.stopping = false;
   const c = (s: UpState) => X.up.filter((u) => u.state === s).length, ok = c("done"), fail = c("fail"), skN = c("skip");
-  addLog(X.logsU, `전체 종료 — 업로드 완료 ${ok} · 실패 ${fail}`, fail ? "w" : "o");
+  addLog(X.logsU, `전체 종료 — 올리기 완료 ${ok} · 실패 ${fail}`, fail ? "w" : "o");
   await loadFiles().catch(() => {});
-  if (X.stop) await notice("업로드 중지", `업로드를 중지했습니다. 완료 ${ok}건 · ${skN}건 중지됨 · 실패 ${fail}건\n표는 그대로 남아 있습니다. 다시 "업로드"를 누르면 이미 끝난 파일은 빼고 나머지만 이어서 업로드합니다.`);
+  if (X.stop) await notice("올리기 중지", `올리기를 중지했습니다. 완료 ${ok}건 · ${skN}건 중지됨 · 실패 ${fail}건\n표는 그대로 남아 있습니다. 다시 "올리기"를 누르면 이미 끝난 파일은 빼고 나머지만 이어서 올립니다.`);
   else if (!fail) {
-    await notice("업로드 끝", `업로드가 모두 끝났습니다. (${ok}건 완료)\n확인을 누르면 목록을 비우고 처음 상태로 돌아갑니다.\n아래 ② 추출할 파일 고르기에서 추출하세요.`);
+    await notice("올리기 끝", `올리기가 모두 끝났습니다. (${ok}건 완료)\n확인을 누르면 목록을 비우고 처음 상태로 돌아갑니다.\n아래 ② 추출할 파일 고르기에서 추출하세요.`);
     Object.assign(X, { up: [], logsU: [], upPhase: "idle" });
-  } else await notice("업로드 끝", `업로드가 끝났습니다. 완료 ${ok}건 · 실패 ${fail}건\n실패한 파일은 위 상태 표에 남아 있습니다. 다시 "업로드"를 누르면 실패한 파일만 다시 업로드합니다.`);
+  } else await notice("올리기 끝", `올리기가 끝났습니다. 완료 ${ok}건 · 실패 ${fail}건\n실패한 파일은 위 상태 표에 남아 있습니다. 다시 "올리기"를 누르면 실패한 파일만 다시 올립니다.`);
   flow.redraw();
 }
 // ── ② 추출 ─────────────────────────────────────────────
@@ -216,7 +216,7 @@ function extractCard(): TemplateResult {
       <button class="btn sm" ?disabled=${run} @click=${() => { X.sel.clear(); flow.redraw(); }}>전체 해제</button>
       <label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${X.showAll} ?disabled=${run} @change=${(e: Event) => { X.showAll = (e.target as HTMLInputElement).checked; flow.redraw(); }}> 이미 사례가 저장된 파일도 보기(다시 추출)</label>
     </div>
-    <div class="tbox" style="margin-top:10px"><table class="t" style="font-size:14px"><thead><tr><th></th><th style="text-align:left">파일명</th><th style="text-align:left">구분</th><th style="text-align:left">업로드한 날</th><th style="text-align:left">상태</th><th style="text-align:left">경과</th></tr></thead>
+    <div class="tbox" style="margin-top:10px"><table class="t" style="font-size:14px"><thead><tr><th></th><th style="text-align:left">파일명</th><th style="text-align:left">구분</th><th style="text-align:left">올린 날</th><th style="text-align:left">상태</th><th style="text-align:left">경과</th></tr></thead>
       <tbody>${rows.length ? rows.map((f) => {
         const s = X.st[f.id], m = s ? PS[s.state] : null;
         const stc = m ? sb(m[0], m[1], s?.state === "ext" ? m[2] : s?.msg) : f.job_id ? sb("run", "진행 중", f.job_kind === "ex_parse" ? "글자로 바꾸기" : "추출") : didExtract(f) ? sb("done", "완료", `사례 ${f.cases}건`) : sb("wait", "대기");
@@ -224,7 +224,7 @@ function extractCard(): TemplateResult {
             @change=${(e: Event) => { if ((e.target as HTMLInputElement).checked) X.sel.add(f.id); else X.sel.delete(f.id); flow.redraw(); }}></td>
           <td style="font-size:13px">${nameOf(f)}${parseNote(f)}</td><td class="note">${OUT_KO[f.outcome] ?? "-"}</td><td class="note" style="white-space:nowrap">${ymd(f.created_at)}</td>
           <td style="white-space:nowrap">${stc}</td><td style="white-space:nowrap">${fmtDur(elapsed(s))}</td></tr>`;
-      }) : !X.loaded ? html`<tr><td colspan="6" class="note" style="padding:14px">불러오는 중…</td></tr>` : html`<tr><td colspan="6" class="note" style="padding:14px">추출 대기 중인 파일이 없습니다. 먼저 ①에서 업로드해 주세요.</td></tr>`}</tbody></table></div>
+      }) : !X.loaded ? html`<tr><td colspan="6" class="note" style="padding:14px">불러오는 중…</td></tr>` : html`<tr><td colspan="6" class="note" style="padding:14px">추출 대기 중인 파일이 없습니다. 먼저 ①에서 올려 주세요.</td></tr>`}</tbody></table></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px">
       <button class="btn" ?disabled=${!selN || run || !!extractOff()} @click=${start}>고른 ${selN}건 추출</button>
       ${run ? html`<button class="btn" ?disabled=${X.stoppingX} @click=${() => stopFlow("합격 사례 추출", xInfo(), () => { X.stopX = true; X.stoppingX = true; }, X.logsX)}>${X.stoppingX ? "중지 중…" : "중지"}</button>` : nothing}
@@ -337,7 +337,7 @@ function filesCard(): TemplateResult {
     <h2 style="font-size:14px;margin:0 0 4px">④ 보관된 원본 PDF</h2>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><span class="note">보관 중 ${X.loaded ? `${n}개${n ? " · 합계 " + mb(size) : ""}` : "…"}</span>
       <label class="note" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${X.showHidden} @change=${(e: Event) => { X.showHidden = (e.target as HTMLInputElement).checked; void loadFiles().catch((er) => { X.loadErr = errMsg(er); flow.redraw(); }); }}> 숨긴 파일 보기</label></div>
-    <div class="tbox"><table class="t" style="font-size:14px"><thead><tr><th style="text-align:left">파일명</th><th style="text-align:left">구분</th><th>크기</th><th>업로드한 날</th><th>사례</th><th></th></tr></thead>
+    <div class="tbox"><table class="t" style="font-size:14px"><thead><tr><th style="text-align:left">파일명</th><th style="text-align:left">구분</th><th>크기</th><th>올린 날</th><th>사례</th><th></th></tr></thead>
       <tbody>${list.length ? list.map((f) => html`<tr>
         <td style="font-size:13px">${nameOf(f)}${parseNote(f)}</td><td class="note">${OUT_KO[f.outcome] ?? "-"}</td><td class="note">${mb(f.file_size || 0)}</td>
         <td class="note" style="white-space:nowrap">${ymd(f.created_at)}</td><td class="note">${f.cases}건</td>

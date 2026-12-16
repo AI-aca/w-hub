@@ -292,15 +292,15 @@ test("입학요강·기출(관리): 업로드(학교는 파일 이름에서) →
     }
     return r.continue();
   });
-  const card = page.getByLabel("입학요강 업로드");
+  const card = page.getByLabel("입학요강 올리기");
   const pdf = (name: string) => ({ name, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상 " + name) });
   await card.getByLabel("입학요강 PDF 고르기").setInputFiles([pdf("2027 인천진산과학고 입학요강.pdf"), pdf("2026 가상 요강.pdf")]);
   await expect(card.getByLabel("1번째 파일 학교")).toHaveValue("인천진산과고");
   await expect(card.getByLabel("2번째 파일 학교")).toHaveValue("");
   await card.getByLabel("2번째 파일 학교").selectOption("서울과고");
-  await clean(page, "입학요강 업로드");
+  await clean(page, "입학요강 올리기");
   await shot(page, "04_입학요강_업로드");
-  await card.getByRole("button", { name: "2개 업로드" }).click();
+  await card.getByRole("button", { name: "2개 올리기" }).click();
   await expect(card.locator("tbody tr .chip.ok")).toHaveCount(2);
   const list = page.getByLabel("입학요강 목록");
   await expect(list.locator("tbody tr")).toHaveCount(2);
@@ -349,9 +349,9 @@ test("입학요강 등록 실패: 5xx 는 같은 위치로 다시 등록 · 4xx 
     }
     return r.continue();
   });
-  const card = page.getByLabel("입학요강 업로드");
+  const card = page.getByLabel("입학요강 올리기");
   await card.getByLabel("입학요강 PDF 고르기").setInputFiles([{ name: "가상 n7 요강.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상 n7") }]);
-  await card.getByRole("button", { name: "1개 업로드" }).click();
+  await card.getByRole("button", { name: "1개 올리기" }).click();
   await expect(card.locator("tbody tr")).toContainText("가상 서버 오류");
   await card.getByRole("button", { name: "1번째 파일 다시 보내기" }).click();
   await expect(card.locator("tbody tr")).toContainText("가상 거절");
@@ -365,7 +365,7 @@ test("입학요강(열람): 목록·보기만(업로드·내려받기·고치기
   await open(page, "sci-vw@test.kr", "/#/weiz/apply/materials");
   const list = page.getByLabel("입학요강 목록");
   await expect(list.locator("tbody tr")).toHaveCount(2);
-  await expect(page.getByLabel("입학요강 업로드")).toHaveCount(0);
+  await expect(page.getByLabel("입학요강 올리기")).toHaveCount(0);
   await expect(list.getByRole("button", { name: /내려받기|고치기|숨기기/ })).toHaveCount(0);
   await expect(list.getByRole("button", { name: /보기$/ })).toHaveCount(2);
   await clean(page, "입학요강(열람)");

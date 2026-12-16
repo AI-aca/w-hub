@@ -228,13 +228,13 @@ test("160점 근거 카드 4장: 열람은 근거 문장만 · 관리는 점수/
   const cards = page.getByLabel("점수 근거 카드").locator(".fo-card");
   await expect(cards).toHaveCount(4);
   await expect(page.getByLabel("점수 근거 카드"), "열람: 점수/배점 없음").not.toContainText(/\/ \d+점/);
-  await expect(page.getByLabel("채점 입력")).toHaveCount(0);
+  await expect(page.getByLabel("점수 넣기")).toHaveCount(0);
   await widths(page, "160점(열람)", "09_160점_열람");
   const p2 = await browser.newPage();
   await open(p2, "ys-ad@test.kr", `/#/${WS}/record/${S.F1}`);
   await expect(p2.getByLabel("점수 근거 카드").locator(".fo-card")).toHaveCount(4);
   await expect(p2.getByLabel("점수 근거 카드"), "관리: 점수/배점").toContainText(/\/ \d+점/);
-  await expect(p2.getByLabel("채점 입력")).toBeVisible();
+  await expect(p2.getByLabel("점수 넣기")).toBeVisible();
   await expect(p2.locator(".head .btn.pri")).toHaveText("점수 저장");
   await widths(p2, "160점(관리)", "10_160점_관리");
   await p2.close();
@@ -292,7 +292,7 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 바꾼 �
     await expect(d).toContainText("바꾼 글자 — [생기부] 가상외다 가상중 전 학기.pdf");
     await expect(d).toContainText(TXT);
     await p2.keyboard.press("Escape");
-    await expect(p2.getByLabel("지금 점수")).toContainText("아직 채점 기록이 없습니다");
+    await expect(p2.getByLabel("지금 점수")).toContainText("아직 점수 기록이 없습니다");
     let ticks = 0, did = 0;
     const started: string[] = [];
     await p2.route(API, async (r: Route) => {
@@ -315,9 +315,9 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 바꾼 �
     await expect(p2.getByLabel("작업 진행")).toContainText("AI 자동 채점을 마쳤습니다", { timeout: 15_000 });
     expect(started).toEqual([`${f.id} true`]);
     await expect(p2.getByLabel("지금 점수")).toContainText("156 점", { timeout: 10_000 });
-    await expect(p2.getByLabel("채점 이력")).toContainText("AI 진단");
-    await expect(p2.getByLabel("채점 입력").getByLabel("영어 2-2"), "채점 입력 칸도 새 채점 값").toHaveValue("B");
-    await expect(p2.getByLabel("채점 메모")).toHaveValue("가상 사정관 총평");
+    await expect(p2.getByLabel("점수 이력")).toContainText("AI 진단");
+    await expect(p2.getByLabel("점수 넣기").getByLabel("영어 2-2"), "점수 넣기 칸도 새 진단 값").toHaveValue("B");
+    await expect(p2.getByLabel("점수 메모")).toHaveValue("가상 사정관 총평");
     await expect(p2.locator(".btn.pri")).toHaveText(["점수 저장"]);
     await widths(p2, "생기부 PDF·AI 채점(관리)", "27_생기부PDF_AI채점");
     await p2.close();

@@ -123,7 +123,7 @@ for (const c of CASES) {
     const ex = page.getByLabel("추출할 파일 고르기");
     await ex.getByRole("checkbox", { name: /가상합격갑.* 고르기/ }).check();
     await look(page, ex.getByRole("button", { name: "고른 1건 추출" }), c, ex, "생기부 설정");
-    await look(page, page.getByLabel("보관된 원본 PDF").getByRole("button", { name: "글자로 다시 바꾸기" }), c, page.getByLabel("합격자 생기부 업로드"), "생기부 설정");
+    await look(page, page.getByLabel("보관된 원본 PDF").getByRole("button", { name: "글자로 다시 바꾸기" }), c, page.getByLabel("합격자 생기부 올리기"), "생기부 설정");
     await shot(page, `${c.k}_3_합격사례`);
   });
 }

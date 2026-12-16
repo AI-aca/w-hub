@@ -122,14 +122,14 @@ test("6. 합격 사례: 화면에서 PDF 올리기 → 진짜 서버(가짜 저�
   await loginAs(page, "owner@test.kr", "원장");
   await page.goto("/#/weiz/record/exemplars");
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
-  const card = page.getByLabel("합격자 생기부 업로드");
+  const card = page.getByLabel("합격자 생기부 올리기");
   await card.getByLabel("합격 구분").selectOption("gifted_doc");
   await card.getByLabel("합격자 생기부 PDF 여러 개").setInputFiles([{ name: "[생기부] 가상사례갑 (가상사례중).pdf", mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 학교명 가상사례중학교\n성명 가상사례갑\n${SENTENCES.join("\n")}\n${"가상 채움 글 ".repeat(30)}`) }]); // 200자 넘어야 추출 대상
   await expect(card.getByLabel("1번째 파일의 합격자 이름")).toHaveValue("가상사례갑");
-  await card.getByRole("button", { name: "업로드" }).click();
-  await dlg(page, "합격 사례 업로드").getByRole("button", { name: "확인" }).click();
-  const end = dlg(page, "업로드 끝");
-  await expect(end).toContainText("업로드가 모두 끝났습니다. (1건 완료)", { timeout: 90_000 });
+  await card.getByRole("button", { name: "올리기" }).click();
+  await dlg(page, "합격 사례 올리기").getByRole("button", { name: "확인" }).click();
+  const end = dlg(page, "올리기 끝");
+  await expect(end).toContainText("올리기가 모두 끝났습니다. (1건 완료)", { timeout: 90_000 });
   await end.getByRole("button", { name: "확인" }).click();
 
   // '신규' 표시는 추출 때 ③에 보이던 분류 안에서만 붙는다(exemplars.ts follow — 앞뒤 목록 비교). 첫 분류(과학 탐구 주제)에는 이 가상 자료에서 뽑힌 것이 없을 수 있어 먼저 '전체 보기'로
