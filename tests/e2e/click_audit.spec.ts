@@ -358,6 +358,10 @@ function pushRace(c: Ctx, key: string, what: string, r: RaceOut) {
   R.race.push({ ds: c.ds, ws: c.ws, role: c.role, key, what, skip: r.skip, ok: r.ok, urlOk: r.urlOk, want: want?.hash.split("?")[1] ?? "", got: got?.hash.split("?")[1] ?? "",
     wantH1: hide(want?.h1 ?? ""), gotH1: hide(got?.h1 ?? ""), diff: want && got ? textDiff(want.txt, got.txt) : "", loading: got?.loading ?? false, error: got?.error ?? false });
 }
+/** 빠른 두 번을 누를 거리가 없어 재지 못함 — 보고서 '늦은 응답 시험 가운데 재지 못함'에 까닭과 같이 센다 */
+function pushSkip(c: Ctx, key: string, what: string, why: string) {
+  R.race.push({ ds: c.ds, ws: c.ws, role: c.role, key, what, skip: why, ok: true, urlOk: true, want: "", got: "", wantH1: "", gotH1: "", diff: "", loading: false, error: false });
+}
 /** 늦춤 손잡이: 앞 누름의 요청만 3초 늦춘다 */
 const raceCtl = (page: Page) => ({
   slow: () => setCtl(page, { raceUntil: Number.MAX_SAFE_INTEGER, raceDelay: 3000 }),
@@ -400,11 +404,12 @@ async function condRace(c: Ctx, key: string) {
   const sels = await page.locator(".cond select").evaluateAll((els) => els.map((e) => [...(e as HTMLSelectElement).options].filter((o) => !o.disabled).map((o) => o.value)));
   for (let si = 0; si < Math.min(sels.length, 4) && Date.now() < deadline; si++) {
     const opts = sels[si];
-    if (opts.length < 3) continue;
+    // 고를 값이 지금 값 말고 둘이 안 되면 두 번 고르기가 성립하지 않는다 — 기록 없이 넘기지 않고 '재지 못함'으로 남긴다(항목 117 #5)
+    if (opts.length < 3) { pushSkip(c, key, `조건 줄 목록 칸 ${si + 1}`, `고를 값이 ${opts.length}개뿐(지금 값 말고 둘이 있어야 함)`); continue; }
     const sel = () => page.locator(".cond select").nth(si);
     const cur = await sel().inputValue().catch(() => "");
     const [va, vb] = opts.filter((v) => v !== cur).slice(0, 2);
-    if (va === undefined || vb === undefined) continue;
+    if (va === undefined || vb === undefined) { pushSkip(c, key, `조건 줄 목록 칸 ${si + 1}`, "지금 값 말고 고를 값이 둘 없음"); continue; }
     // 고르기를 하지 못하면(앞 값을 고른 뒤 나중 값이 목록에서 없어짐 — 학교급에 따라 학교 목록이 바뀌는 등) 시험이 성립하지 않는다 — 재지 못함
     const pick = (v: string) => async () => sel().selectOption(v, { timeout: 3000 }).then(() => true, () => false);
     const r = await raceCheck(page, {
@@ -420,7 +425,7 @@ async function condRace(c: Ctx, key: string) {
   for (let gi = 0; gi < Math.min(groups.length, 3) && Date.now() < deadline; gi++) {
     const off = groups[gi].map((on, i) => on ? -1 : i).filter((i) => i >= 0);
     const onIdx = groups[gi].findIndex((x) => x);
-    if (off.length < 2 || onIdx < 0) continue;
+    if (off.length < 2 || onIdx < 0) { pushSkip(c, key, `조건 줄 묶음 단추 ${gi + 1}`, onIdx < 0 ? "켜진 단추가 없음" : `켜지지 않은 단추가 ${off.length}개뿐(둘 있어야 함)`); continue; }
     const btn = (i: number) => async () => page.locator(".cond .seg").nth(gi).locator("button").nth(i).click({ timeout: 3000 }).then(() => true, () => false);
     const r = await raceCheck(page, {
       start: async () => { await goHash(c, home); const ok = await btn(onIdx)(); await quiet(6000); await calm(page); return ok; },

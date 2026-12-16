@@ -11,6 +11,7 @@ import { api, ApiError, putFile } from "../../shared/core/api";
 import { admHref } from "../../shared/core/route";
 import { filePick } from "../../shared/ui/file_pick";
 import { ask, errMsg, every, leavingPage, loopAlive, ymd } from "../../shared/ui/ui";
+import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { can, centersOf } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -107,7 +108,7 @@ function build(files: File[]): void {
 }
 
 function upCard(app: App): TemplateResult {
-  if (B.loadErr) return html`<div class="card"><div class="empty">${B.loadErr}</div></div>`;
+  if (B.loadErr) return failHere(B.loadErr, () => { B.loadErr = ""; app.redraw(); });
   if (!B.loaded) return html`<div class="card"><div class="cb">불러오는 중…</div></div>`;
   const run = B.phase === "run", ready = B.phase === "ready";
   const c = (s: UpState) => B.items.filter((i) => i.state === s).length;
@@ -218,7 +219,7 @@ async function upStart(app: App, onlyFailed: boolean): Promise<void> {
 // ── ② 진단 화면 ─────────────────────────────────────────────
 function rows(): Pend[] { return G.items.filter((i) => !G.stage || i.stage === G.stage); }
 function diagCard(app: App): TemplateResult {
-  if (G.err) return html`<div class="card"><div class="empty">${G.err}</div></div>`;
+  if (G.err) return failHere(G.err, () => { G.err = ""; app.redraw(); });
   if (!G.loaded) return html`<div class="card"><div class="cb">불러오는 중…</div></div>`;
   const list = rows(), run = G.phase === "run";
   const c = (s: DgState) => Object.values(G.st).filter((x) => x.state === s).length;

@@ -65,7 +65,8 @@ for (const c of clicks) {
   const reqs = c.reqs ?? [];
   const own = reqs.filter((q) => !POLL.has(q.a) && !q.bg);
   // 1. 무반응: 누른 뒤 200ms 안에 눈에 보이는 변화가 없음(주소·DOM·불러오는 표시 모두 없음)
-  if (!c.fail && !(c.wasOn && !c.urlChanged) && (c.first === null || c.first > NO_RESPONSE_MS)) add("무반응", c, `첫 변화 ${ms(c.first)}${c.delay ? `(응답 ${c.delay / 1000}초 늦춤)` : ""}`);
+  // 이미 켜진(고른) 것을 다시 누름: 화면이 그대로인 것이 맞다 — 주소에 지금 값만 적혀도(urlChanged) 무반응으로 세지 않는다(항목 117: 집중관리 교사 표의 고른 줄)
+  if (!c.fail && !(c.wasOn && (!c.urlChanged || c.after?.same)) && (c.first === null || c.first > NO_RESPONSE_MS)) add("무반응", c, `첫 변화 ${ms(c.first)}${c.delay ? `(응답 ${c.delay / 1000}초 늦춤)` : ""}`);
   // 2. 불러오는 표시 없음: 응답을 늦춘 동안(0.25초~) 불러오는 표시가 한 번도 없음
   if (c.delay && own.length && c.pend && c.pend.n > 0 && !c.pend.loading) {
     const look = c.pend.frozen ? "앞 화면이 그대로 멈춰 보임" : c.pend.blank ? "빈 화면" : c.pend.noneWhileLoading ? "'없습니다' 안내가 잘못 보임" : "새 화면 틀만(표시 없음)";

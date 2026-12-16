@@ -298,10 +298,13 @@ test("끈 학생의 자소서·면접 주소 = 안내와 [학생 화면으로]�
   // 한 명 등록: 구분을 고름(생기부 분석만으로 바로 등록)
   await page.goto(`/#/weiz/students/${S.N}`);
   await expect(page.locator(".loading")).toHaveCount(0);
-  await card.getByLabel("영재학교·과학고 입시 학년도").fill(String(Y + 1));
-  await card.getByRole("combobox", { name: "입시 구분" }).selectOption("record");
+  await card.getByRole("button", { name: "입시 등록", exact: true }).click(); // 구분 카드 [입시 등록] → 작은 창(항목 117 뼈대 9절)
+  const tdg = page.getByRole("dialog", { name: "입시 등록" });
+  await tdg.getByLabel("영재학교·과학고 입시 학년도").fill(String(Y + 1));
+  await tdg.getByRole("combobox", { name: "입시 구분" }).selectOption("record");
   await shot(page, "15_한명등록_구분");
-  await card.getByRole("button", { name: "입시 등록", exact: true }).click();
+  await tdg.getByRole("button", { name: "입시 등록", exact: true }).click();
+  await expect(tdg).toHaveCount(0);
   await expect(card).toContainText(`입시 ${Y + 1}학년도`);
   await expect(card.getByRole("checkbox", { name: `입시 ${Y + 1}학년도 입시 관리(자소서·면접·합불·학생 링크)` })).not.toBeChecked();
 });

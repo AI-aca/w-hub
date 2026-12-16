@@ -675,8 +675,9 @@ test("사진: 목록·탭 여덟·등록 화면을 1440·1280·390 폭으로", a
     ["생기부", one(I.탭가, "record"), async () => { await expect(page.getByLabel("업로드한 생기부")).toBeVisible(); }],
     ["지원합격", one(I.탭가, "apply"), async () => { await expect(page.getByTestId("stu-adm-track")).toBeVisible(); }],
     ["바뀐내역", one(I.탭가, "history"), async () => { await expect(page.getByTestId("stu-history")).toBeVisible(); }],
-    ["등록", `/#/${WS}/students/new`, async () => { await expect(page.getByRole("button", { name: "저장", exact: true })).toBeVisible(); }],
-    ["여러명등록", `/#/${WS}/students/new/many`, async () => { await expect(page.getByRole("button", { name: "+ 1줄" })).toBeVisible(); }],
+    // 옛 등록 주소 = 목록 위 [학생 등록] 창(한 명 / 여러 명 탭 — 항목 117 뼈대 9절)
+    ["등록", `/#/${WS}/students/new`, async () => { await expect(page.getByRole("dialog", { name: "학생 등록" }).getByRole("button", { name: "등록", exact: true })).toBeVisible(); }],
+    ["여러명등록", `/#/${WS}/students/new/many`, async () => { await expect(page.getByRole("dialog", { name: "학생 등록" }).getByRole("button", { name: "+ 1줄" })).toBeVisible(); }],
   ];
   for (const [w, h] of [[1440, 900], [1280, 800], [390, 844]]) {
     await page.setViewportSize({ width: w, height: h });

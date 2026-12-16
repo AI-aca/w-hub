@@ -6,13 +6,12 @@
 //     지원학교를 바꾸면 서버가 자소서 상태를 새 학교 글 기준으로 다시 계산하고 최종 제출을 푼다(같은 트랜잭션) — 저장 전에 공용 확인 창으로 알린다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { href } from "../../shared/core/route";
 import { ask, errMsg, openDialog, toast } from "../../shared/ui/ui";
 import type { Col } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { L, label, loadList, type Row, sch } from "./state";
-import { copy, copyLink, copySms, hideNote, linkOf, noLink, savePass, untilNote } from "./scilist";
+import { copy, copyLink, copySms, editStudentBtn, hideNote, linkOf, noLink, savePass, untilNote } from "./scilist";
 import { CLASSES, foTarget } from "./fowords";
 import { classCell, targetCell } from "./foreign_list";
 
@@ -67,6 +66,7 @@ async function askTarget(from: string, to: string): Promise<boolean> {
 export function foEditDialog(app: App, r: Row): void {
   const admin = can(app, "admission", "admin"), was = foTarget(r.target_school);
   const f = { target: was, teacher: r.teacher_name ?? "", cls: r.class_group ?? "", ref: r.is_reference, year: String(r.school_year), busy: false, err: "" };
+  const dirty = () => f.target !== was || f.teacher !== (r.teacher_name ?? "") || f.cls !== (r.class_group ?? "") || f.ref !== r.is_reference || f.year !== String(r.school_year);
   const schools = [...new Set([...(L.data?.schools ?? []), ...[was].filter(Boolean)])];
   const reload = () => { L.data = null; void loadList(app); };
   const run = async (fn: () => Promise<void>, redraw: () => void) => {
@@ -77,7 +77,7 @@ export function foEditDialog(app: App, r: Row): void {
   const sel = (lab: string, v: string, opts: [string, string][], set: (x: string) => void) => html`<label class="fld"><span>${lab}</span>
     <select class="sel" aria-label=${lab} .value=${v} @change=${(e: Event) => set((e.target as HTMLSelectElement).value)}>${opts.map(([val, t]) => html`<option value=${val} ?selected=${v === val}>${t}</option>`)}</select></label>`;
   openDialog("입시 정보", (close, redraw) => html`<div class="db" style="display:grid;gap:10px;min-width:min(420px,80vw)">
-    <div class="note">${label(r)} · ${sch(r.school_name) || "학교 없음"} — 이름·학교·연락처는 <a href=${href(app.ws, "students", r.student_id)}>학생</a> 화면에서 고칩니다.</div>
+    <div class="note">${label(r)} · ${sch(r.school_name) || "학교 없음"} — 이름·학교·연락처는 ${editStudentBtn(app, r, { dirty, close, redraw, again: (x) => foEditDialog(app, x), f })}</div>
     ${sel("지원학교", f.target, [["", "미정(아직 정하지 않음)"], ...schools.map((s): [string, string] => [s, s])], (x) => { f.target = x; redraw(); })}
     ${f.target !== was ? html`<div class="callout al-in" role="status">지원학교를 바꾸면 저장할 때 자소서 상태를 새 학교 기준으로 다시 계산합니다(최종 제출이 풀릴 수 있음).</div>` : nothing}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:8px">
