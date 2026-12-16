@@ -191,12 +191,15 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
     if (v && s.school && allSchools.find((x) => x.id === s.school)?.level !== v) s.school = 0;
   })), html`${paper && tab === "stats" ? nothing : html`<option value="" ?selected=${!curLvl}>전체 학교급</option>`}${lvls.map((l) => html`<option value=${l} ?selected=${(paper && tab === "stats" ? (curLvl || lvls[0]) : curLvl) === l}>${LEVEL[l]}</option>`)}`)) : nothing;
   const schoolVal = S.school ? String(S.school) : "0";
+  // '학교 전체' 줄: 학교급이 골라져 있으면 그 학교급 전체(아래 요약 글과 같은 꼴) · 건수도 그 학교급 줄만(표와 같은 수). 기출 통계는 학교급 칸이 늘 하나를 보이므로(없으면 첫 학교급) 그 학교급 전체
+  const allName = curLvl ? `${LEVEL[curLvl]} 전체` : "전체 학교", allRows = curLvl ? rows.filter((r) => r.level === curLvl).length : rows.length;
+  const statsAll = lvls.length ? `${LEVEL[curLvl || lvls[0]]} 전체` : "전체 학교";
   const schoolSel = sel("학교", (v) => pick(app, paper, () => {
     const id = Number(v), sc = allSchools.find((s) => s.id === id);
     N.school = id; A.school = id;
     if (sc) { A.level = sc.level; N.level = sc.level; }
   }), html`
-    <option value="0" ?selected=${schoolVal === "0"}>${!paper ? (noExam ? "전체 학교" : `전체 학교 · ${N.sheet && !N.loading ? `${rows.length}건` : "…"}`) : tab === "stats" ? "전체 학교" : "학교를 고르세요"}</option>
+    <option value="0" ?selected=${schoolVal === "0"}>${!paper ? (noExam ? allName : `${allName} · ${N.sheet && !N.loading ? `${allRows}건` : "…"}`) : tab === "stats" ? statsAll : "학교를 고르세요"}</option>
     ${(curLvl ? [curLvl] : lvls).map((l) => html`<optgroup label=${LEVEL[l]}>${schools.filter((s) => s.level === l && (paper || s.active || cnt(s.id) || ever(s.id))).map((s) =>
       html`<option value=${String(s.id)} ?selected=${schoolVal === String(s.id)}>${s.name}${s.active ? "" : " (사용 안 함)"}${cnt(s.id) ? ` · ${cnt(s.id)}건` : ""}</option>`)}</optgroup>`)}`);
   const grades: [string, string][] = allowAll ? [["0", "전체"], ["1", "1학년"], ["2", "2학년"], ["3", "3학년"]] : [["1", "1학년"], ["2", "2학년"], ["3", "3학년"]];

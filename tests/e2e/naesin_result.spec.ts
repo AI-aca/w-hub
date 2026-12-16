@@ -296,6 +296,19 @@ test("숨긴 칸의 값은 그 화면에서 쓰지 않음(H-1): 통계에서 고
   await expect(page).toHaveURL(/[?&]y=\d{4}/);
 });
 
+test("학교를 골랐다 '전체'로 돌리면 학교급은 남고, 학교 고르기 첫 줄은 그 학교급 전체 · 표와 같은 건수", async ({ page }) => {
+  await open(page, "nr-adm@test.kr", "input");
+  const cond = page.locator(".cond"), school = cond.getByLabel("학교", { exact: true }), rows = page.locator("main tbody tr[data-row]");
+  await expect(rows).toHaveCount(4); // 올해 1학기 중간: 결과중 2 · 결과고 2
+  await expect(school.locator("option").first()).toHaveText("전체 학교 · 4건");
+  await school.selectOption(await school.locator("option", { hasText: "결과중" }).getAttribute("value") ?? "");
+  await expect(rows).toHaveCount(2);
+  await school.selectOption("0");
+  await expect(cond.getByLabel("학교급", { exact: true })).toHaveValue("중"); // 학교급이 남는 것은 그대로(원본도 학교급 칸이 따로)
+  await expect(rows).toHaveCount(2);
+  await expect(school.locator("option").first(), "첫 줄 글·건수가 표와 같음").toHaveText("중학교 전체 · 2건");
+});
+
 test("숨긴 칸의 값은 새로 고쳐도 남음(#154 확인 검수 L-1): 통계에서 고등학교·2학기 기말 → 학생별 추이에서 새로 고침 → 돌아가면 그대로 · 이 탭 저장이 없으면(주소만 받은 사람) 기본값", async ({ page }) => {
   await open(page, "nr-adm@test.kr", "stats");
   const cond = page.locator(".cond"), nav = page.getByRole("navigation", { name: "내신 화면" });
