@@ -49,6 +49,10 @@ const otherOf = (r) => O?.results.find((x) => x.id === r.id && x.w === r.w);
 const cutOf = (r) => (r.steps ?? []).flatMap((s, i) => (s.shortcut ?? []).map((c) => `${i + 1}단계 '${s.label}' 옆 '${c}'`));
 const cutRows = rows.filter((x) => cutOf(x.r).length);
 const cutN = cutRows.reduce((a, x) => a + cutOf(x.r).length, 0);
+/** 메뉴 낱말로 뺀 후보(총괄 결정 12-17): 고른 길과 같은 메뉴 안으로 가는 후보를 그 메뉴를 가리키는 낱말로만 걸었던 것 — 이 규칙이 없었으면 남은 헷갈림 표의 한 줄 */
+const skipOf = (r) => (r.steps ?? []).flatMap((s, i) => (s.menuSkip ?? []).map((c) => ({ i, s, c })));
+const skipRows = rows.filter((x) => skipOf(x.r).length);
+const skipN = skipRows.reduce((a, x) => a + skipOf(x.r).length, 0);
 const L = [];
 const tasks =new Set(R.results.map((r) => r.id)).size;
 const badIds = new Set(bad.map((x) => x.r.id));
@@ -59,10 +63,11 @@ L.push(`일 ${tasks}개 × 너비 ${[...new Set(R.results.map((r) => r.w))].join
   ` · 밀어야 보임 ${n(/^밀어야 보임|: 밀어야 보임/)} · 첫 화면에 안 보임 ${n(/^일을 하는 칸/)} · 재지 않음 ${n(/^재지 않음/)})` +
   ` · 참고: 이름 낱말 없음 ${rows.filter((x) => unnamed(x.r) !== "-").length}` +
   ` · 지름길(헷갈림으로 세지 않은 후보) ${cutN}개(판정 ${cutRows.length}건)` +
+  ` · 메뉴 낱말로 뺀 헷갈림 ${skipN}줄(판정 ${skipRows.length}건)` +
   (R.head ? ` — 기준 ${R.head}` : "") + (O ? "" : " — 앞 회차 결과를 주지 않아 모은 화면 수(70%)는 견주지 않음"));
 L.push("", "# 찾기 시험 결과(항목 117)", "");
 L.push(`- 모은 화면: ${R.graphs.map((g) => `${g.ws}/${g.role}/${g.w} ${g.nodes}개(${g.sec}초${g.skipped ? `, 돌아가지 못해 건너뛴 상태 ${g.skipped}` : ""})${thin.has(gk(g)) ? " ⚠ 앞 회차의 70% 아래" : ""}`).join(" · ")} — 홈에서 ${R.depth ?? 4}번 누름까지`);
-L.push("- 판정: 통과 = 3번 안(밀어야 보이면 한 번 더) · 헷갈림 없음(일의 낱말을 가진 다른 후보가 다른 곳으로 가고, 누르면 목표까지 남은 거리가 늘어날 때만 헷갈림. 고른 길의 다음 화면과 같은 곳으로 가거나 멀어지지 않는 후보는 '지름길'로 따로 적음) ·일을 하는 칸이 첫 화면(밀기 전)에 보임. 재지 않음은 통과로 치지 않는다. 숨음(⑤)과 '참고: 이름 낱말 없음'(누른 것의 글자에 say 의 낱말이 없는 단계 — 조사를 뗀 두 글자 넘는 낱말, 넓은 낱말 새·반·학생·관리·보기·기록 뺌, 그림 단추의 aria-label·title 은 이름으로 치지 않음)은 따로 적고 판정에는 넣지 않는다.");
+L.push("- 판정: 통과 = 3번 안(밀어야 보이면 한 번 더) · 헷갈림 없음(일의 낱말을 가진 다른 후보가 다른 곳으로 가고, 누르면 목표까지 남은 거리가 늘어날 때만 헷갈림. 고른 길의 다음 화면과 같은 곳으로 가거나 멀어지지 않는 후보는 '지름길'로 따로 적음. 메뉴를 가리키는 낱말(tasks.json menus)은 고른 길과 같은 메뉴 안으로 가는 후보끼리는 가르지 않음 — 그 낱말로만 걸린 후보는 '메뉴 낱말로 뺀 헷갈림'으로 따로 적음) ·일을 하는 칸이 첫 화면(밀기 전)에 보임. 재지 않음은 통과로 치지 않는다. 숨음(⑤)과 '참고: 이름 낱말 없음'(누른 것의 글자에 say 의 낱말이 없는 단계 — 조사를 뗀 두 글자 넘는 낱말, 넓은 낱말 새·반·학생·관리·보기·기록 뺌, 그림 단추의 aria-label·title 은 이름으로 치지 않음)은 따로 적고 판정에는 넣지 않는다.");
 for (const g of R.graphs) {
   if (g.crash) L.push(`- 길 모으기 실패: ${g.ws}/${g.role}/${g.w} — ${g.crash}`);
   if (g.emptySide?.length) L.push(`- 왼쪽 목록을 읽지 못한 화면(${g.ws}/${g.role}/${g.w}): ${g.emptySide.join(", ")}`);
@@ -84,6 +89,10 @@ if (confRows.length) {
 if (cutRows.length) {
   L.push("", "## 지름길(헷갈림으로 세지 않은 후보)", "", "| 일 | 작업공간·역할·너비 | 후보 → 가는 곳 |", "|---|---|---|");
   for (const { r } of cutRows) L.push(`| ${esc(r.say)} | ${r.ws}·${r.role}·${r.w} | ${esc(cutOf(r).join(" / "))} |`);
+}
+if (skipRows.length) {
+  L.push("", "## 메뉴 낱말로 뺀 헷갈림(같은 메뉴 안 후보 — 세지 않음)", "", "| 일 | 작업공간·역할·너비 | 단계 | 고른 길 → 가는 곳 | 후보 → 가는 곳 |", "|---|---|---|---|---|");
+  for (const { r } of skipRows) for (const { i, s, c } of skipOf(r)) L.push(`| ${esc(r.say)} | ${r.ws}·${r.role}·${r.w} | ${i + 1} | '${esc(s.label)}' → ${esc(s.next ?? "?")} | ${esc(c)} |`);
 }
 // 밀어야 보임 잰 값: 일을 하는 칸의 맨 위가 화면 위에서 몇 px · 창 높이 · 그 위에 쌓인 덩어리(높이 px) · 사진(로컬)
 const pushed = rows.filter(({ r }) => r.push);

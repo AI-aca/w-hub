@@ -4,7 +4,9 @@
 //   자료는 모두 가상: 학생 이름·시험 이름·센터·작업공간 이름(시험 DB 에서만 가명으로 바꿈). 실서버에는 아무것도 보내지 않는다.
 import { execFileSync } from "node:child_process";
 import { expect, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { deflateSync } from "node:zlib";
 import { API, SIGN, WEB } from "./urls";
+import { loginAs } from "./fixtures";
 import { clipTasks, uiNames } from "../../web/src/shell/guide/content";
 import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
 import { adviceOf, advicePrep } from "../../supabase/functions/api/lib/admission_advice";
@@ -28,6 +30,8 @@ export const WSB = "yonsei", DAY0 = "2026-03-10";
 export const DSTU = ["가상학생01", "가상학생02", "가상학생03", "가상학생09"] as const;
 /** 권한마다 보이는 일을 보려는 가상 계정(모의고사 열람·입력 + 학생 열람 + 실전특강 수업 열람 · 평가 열람·입력 + 내신 성적·기출 분석 열람·입력 + 작업공간 B 일일보고 열람·입력) */
 export const USERS = { viewer: "gd-vw@test.kr", editor: "gd-ed@test.kr" } as const;
+/** 관리 사용법(a-users)에서 승인하는 가상 승인 대기 계정. 이름 = 이메일(영문) — 계정 표는 이름 차례라 한글 이름이면 DB 정렬 규칙(로컬·CI)에 따라 줄 차례가 달라 화면 뼈대가 어긋났다 */
+export const PEND = { email: "gd-new@test.kr", name: "gd-new@test.kr" } as const;
 
 const sql = (q: string) => execFileSync("node", [`${import.meta.dirname}/../local/sql.mjs`, "-c", q], { stdio: "inherit" });
 async function call(rq: APIRequestContext, tk: string, action: string, body: J = {}, ws = WS): Promise<J> {
@@ -227,10 +231,13 @@ const at: { x: number; y: number } = { x: 640, y: 400 };
 async function point(page: Page, el: Locator): Promise<void> {
   await expect(el, "사용 안내 단계의 화면 요소").toBeVisible({ timeout: 10_000 });
   // 찾은 뒤 화면이 그 단추를 새로 그리면(조건 줄 자리 맞춤 등) 붙잡은 요소가 떨어진다 — 같은 이름으로 다시 찾아 잰다(CI d-view-2)
+  //   재기 직전에 떨어져도(boundingBox 가 null — 로컬 d-view-2) 같은 이름으로 다시 찾아 잰다. 세 번 모두 없으면 실패
+  let b: { x: number; y: number; width: number; height: number } | null = null;
   for (let i = 0; ; i++) {
-    try { await el.scrollIntoViewIfNeeded({ timeout: 5_000 }); break; } catch (e) { if (i >= 2 || !String(e).includes("not attached")) throw e; await expect(el).toBeVisible({ timeout: 10_000 }); }
+    try { await el.scrollIntoViewIfNeeded({ timeout: 5_000 }); b = await el.boundingBox(); if (b) break; } catch (e) { if (!String(e).includes("not attached")) throw e; }
+    if (i >= 2) throw new Error("사용 안내 단계의 화면 요소가 그리는 중에 계속 바뀜(잴 수 없음)");
+    await expect(el).toBeVisible({ timeout: 10_000 });
   }
-  const b = (await el.boundingBox())!;
   const x = b.x + Math.min(b.width / 2, 40), y = b.y + b.height / 2;
   await page.mouse.move(x, y, { steps: pace ? 18 : 1 });
   at.x = x; at.y = y;
@@ -264,6 +271,27 @@ const hcond = (page: Page) => page.locator(".head .cond");
 const stuTab = (page: Page, name: string) => page.locator(".head .tabs a").filter({ hasText: new RegExp(`^\\s*${name}`) });
 /** 내신 한 화면을 가상 자료 조건(첫 센터 · 2025학년도 · 수학 · 시험)으로 */
 const naesinUrl = (screen: string, e: string) => `/#/${WS}/naesin/${screen}?c=${S.nc}&y=${NS.year}&s=${encodeURIComponent(NS.subject)}&e=${encodeURIComponent(e)}`;
+
+/** 다시 로그인(다른 계정으로): 로그인 표를 지우고 로그인 화면에서 그 계정으로 */
+async function relog(p: Page, who: { email: string; name: string }, url: string): Promise<void> {
+  await p.evaluate(() => localStorage.clear());
+  await p.goto("/"); await p.reload();
+  await loginAs(p, who.email, who.name);
+  await go(p, url);
+}
+/** 관리 설정 로고: 작업공간 A 의 위 띠 자리 */
+const logoSlot = (p: Page) => p.locator(`.brand-ws[data-ws="${WS}"] .brand-slot[data-slot="top"]`);
+/** 뜻 없는 모양 PNG(가로 5:1 줄무늬, 실제 로고 아님) */
+const LOGO = (() => {
+  const w = 400, h = 80;
+  const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (b: Buffer) => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (t: string, d: Buffer) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6;
+  const raw = Buffer.alloc((w * 4 + 1) * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) raw.set((x >> 5) % 2 ? [40, 120, 200, 255] : [230, 180, 40, 255], y * (w * 4 + 1) + 1 + x * 4);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+})();
 
 export interface Task { id: string; prep: (page: Page) => Promise<void>; steps: Record<string, (page: Page) => Promise<void>> }
 /** 일마다 시작 화면(prep, 찍지 않음) + 단계(clip 이름 → 동작). 차례대로 돈다(앞 일이 넣은 응시자·바뀐 내역을 뒤 일이 씀) */
@@ -545,7 +573,8 @@ export const TASKS: Task[] = [
     "c-set-1": async (p) => { await click(p, side(p, ui("c-set-1", 0))); await point(p, p.locator(".head").getByText(ui("c-set-1", 1), { exact: true })); },
     "c-set-2": async (p) => {
       await click(p, p.locator(".main").getByRole("button", { name: ui("c-set-2", 0), exact: true }).last());
-      await type(p, dlg(p).locator("input:not([type=checkbox])").first(), "가상 3반");
+      const nm = dlg(p).locator("input:not([type=checkbox])").first(); // 한 글자씩 치지 않고 채움(그림 길이 = 파일 크기, 300KB 안)
+      await click(p, nm); await nm.fill("가상 3반"); await rest(p, 500);
       await click(p, dlg(p).getByRole("button", { name: ui("c-set-2", 1), exact: true }));
       await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
     },
@@ -721,6 +750,154 @@ export const TASKS: Task[] = [
       await expect(p.getByTestId("daily-closed")).toHaveCount(0, LOAD);
     },
   } },
+  // 일일보고 설정(그림 d-set-*): 학생수 보정은 지난 3월(d-close 가 마감을 풀어 둔 달)의 정한 날 — 오늘 날짜와 상관없게
+  { id: "d-set", prep: (p) => go(p, `/#/${WSB}/daily/day?d=${DAY0}`), steps: {
+    "d-set-1": async (p) => { await click(p, side(p, ui("d-set-1"))); await expect(p.getByTestId("daily-base")).toBeVisible(LOAD); await idle(p); },
+    "d-set-2": async (p) => {
+      await click(p, p.locator(".head").getByRole("button", { name: ui("d-set-2"), exact: true }));
+      const d = dlg(p).locator("input[type=date]");
+      await point(p, d); await d.fill("2026-03-20"); await rest(p, 400);
+      await expect(dlg(p).getByTestId("daily-base-now")).toContainText("지금 센", LOAD);
+      for (const [k, v] of [["정규", "98"], ["특강", "11"], ["별도", "5"]]) { const el = dlg(p).getByLabel(`${k} 학생수`, { exact: true }); await point(p, el); await el.fill(v); }
+      await rest(p, 500);
+    },
+    "d-set-3": async (p) => {
+      await click(p, dlg(p).getByRole("button", { name: ui("d-set-3"), exact: true }));
+      await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
+      await expect(p.getByLabel("학생수 보정 날짜", { exact: true })).toHaveValue("2026-03-20", LOAD);
+    },
+    "d-set-4": async (p) => {
+      const el = p.getByLabel(ui("d-set-4"), { exact: true });
+      await click(p, el); await el.fill("25000"); await p.keyboard.press("Tab"); await rest(p, 900);
+    },
+    "d-set-5": async (p) => {
+      await click(p, p.getByRole("button", { name: ui("d-set-5"), exact: true }));
+      const el = p.getByLabel("새 비용 구분", { exact: true });
+      await click(p, el); await el.fill("가상 교재비"); await p.keyboard.press("Tab");
+      await expect(p.getByLabel("비용 구분 2", { exact: true })).toBeVisible(LOAD); await rest(p, 600);
+    },
+  } },
+  // 홈(그림 h-*): 원장 계정의 할 일 카드·줄·이어서 하기 → 열람 계정(USERS.viewer)으로 다시 로그인해 '현황(보기만)'
+  { id: "h-todo", prep: (p) => go(p, mockUrl(S.e2, "total")), steps: {
+    "h-todo-1": async (p) => { await click(p, top(p, ui("h-todo-1"))); const k = p.getByRole("region", { name: "오늘 챙길 숫자" }); await expect(k).toBeVisible(LOAD); await point(p, k.locator("a").first()); },
+    "h-todo-2": async (p) => {
+      await click(p, p.getByRole("region", { name: "오늘 챙길 숫자" }).getByRole("link", { name: new RegExp(`^${ui("h-todo-2")}`) }));
+      await expect(p.locator(".main .loading")).toHaveCount(0, LOAD); await idle(p);
+    },
+    "h-todo-3": async (p) => {
+      await click(p, top(p, "홈"));
+      const g = p.locator(".home-todo .ht-g").first();
+      await expect(g).toBeVisible(LOAD);
+      await point(p, g.locator(".ht-list a").first());
+      await click(p, g.getByRole("link", { name: new RegExp(`^${ui("h-todo-3")}`) }));
+      await expect(p.locator(".main .loading")).toHaveCount(0, LOAD); await idle(p);
+    },
+    "h-todo-4": async (p) => {
+      await click(p, top(p, "홈"));
+      const r = p.locator(".home-recent a").first();
+      await expect(r).toBeVisible(LOAD);
+      await click(p, r);
+      await expect(p.locator(".main .loading")).toHaveCount(0, LOAD); await idle(p);
+    },
+  } },
+  { id: "h-view", prep: (p) => relog(p, { email: USERS.viewer, name: USERS.viewer }, `/#/${WS}/home`), steps: {
+    "h-view-1": async (p) => {
+      await point(p, p.locator(".home-todo .ht-view h3"));
+      await point(p, p.locator(".home-todo .ht-grid[aria-label='현황(보기만)'] .ht-list a").first()); await rest(p, 500);
+    },
+    "h-view-2": async (p) => {
+      await click(p, p.locator(".home-todo .ht-grid[aria-label='현황(보기만)'] .ht-g").first().getByRole("link", { name: new RegExp(`^${ui("h-view-2")}`) }));
+      await expect(p.locator(".main .loading")).toHaveCount(0, LOAD); await idle(p);
+    },
+    "h-view-3": async (p) => {
+      const me = p.locator("header.top").getByRole("button", { name: ui("h-view-3"), exact: true });
+      await click(p, me);
+      await point(p, p.locator("header.top .myperm")); await rest(p, 900);
+      await click(p, me);
+    },
+  } },
+  // 관리(그림 a-*): 원장 계정으로 다시 로그인. 승인 대기 가상 계정(PEND)을 하나 만들어 승인 · 가상 강사 넣기 · 변경 기록 · 로고는 올렸다가 바로 삭제(뒤 그림의 위 띠가 그대로이게)
+  { id: "a-users", prep: async (p) => {
+    const c = await (await p.request.get(`${SIGN}?email=${encodeURIComponent(PEND.email)}&name=${encodeURIComponent(PEND.name)}`)).text();
+    await p.request.post(API, { headers: { origin: WEB }, data: { action: "login", credential: c } }); // 처음 로그인 = 승인 대기 계정
+    await relog(p, OWNER, `/#/${WS}/home`);
+  }, steps: {
+    "a-user-1": async (p) => {
+      await click(p, top(p, ui("a-user-1", 0)));
+      await expect(p.locator(".main table tbody tr").first()).toBeVisible(LOAD);
+      await point(p, p.locator("aside.side").getByRole("link", { name: new RegExp(`^${ui("a-user-1", 1)}`) })); // 승인 대기 수가 이름 뒤에 붙음
+    },
+    "a-user-2": async (p) => {
+      await click(p, p.locator(".main table tbody tr", { hasText: PEND.email }));
+      const st = dlg(p).getByLabel(ui("a-user-2"), { exact: true });
+      await point(p, st); await st.selectOption("approved"); await rest(p, 600);
+    },
+    "a-user-3": async (p) => {
+      const row = dlg(p).locator(`.perm-ws[data-ws="${WS}"] .perm-row[data-area="students"]`);
+      await click(p, row.getByRole("button", { name: ui("a-user-3", 0), exact: true }));
+      await point(p, row.getByRole("button", { name: ui("a-user-3", 1), exact: true }));
+      await click(p, row.locator(".cens").getByRole("button", { name: C1, exact: true }));
+    },
+    "a-user-4": async (p) => {
+      await click(p, dlg(p).getByRole("button", { name: ui("a-user-4"), exact: true }));
+      await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
+      await expect(p.locator(".main table tbody tr", { hasText: PEND.email })).toContainText("승인", LOAD); await rest(p, 600);
+    },
+  } },
+  { id: "a-org", prep: (p) => go(p, `/#/${WS}/admin/users`), steps: {
+    "a-org-1": async (p) => { await click(p, side(p, ui("a-org-1"))); await expect(p.locator(".card[data-org=staff]")).toBeVisible(LOAD); },
+    "a-org-2": async (p) => {
+      await click(p, p.locator(".card[data-org=staff]").getByRole("button", { name: ui("a-org-2", 0), exact: true }));
+      const nm = fld(p, "이름 (40자까지)");
+      await click(p, nm); await nm.fill("가상 강사");
+      await choose(p, dlg(p).getByLabel(ui("a-org-2", 1), { exact: true }), C1);
+      const sj = fld(p, "과목(쉼표로 구분, 한 과목 20자·10개까지)");
+      await click(p, sj); await sj.fill("수학");
+    },
+    "a-org-3": async (p) => {
+      await click(p, dlg(p).getByRole("button", { name: ui("a-org-3"), exact: true }));
+      await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
+      await expect(p.locator(".card[data-org=staff]")).toContainText("가상 강사", LOAD); await rest(p, 600);
+    },
+    "a-org-4": async (p) => {
+      await click(p, p.locator(".card[data-org=school] a.item").filter({ hasText: new RegExp(`^${NS.m1}`) }));
+      await point(p, dlg(p).getByRole("checkbox")); await rest(p, 600);
+      await click(p, dlg(p).getByRole("button", { name: ui("a-org-4"), exact: true }));
+      await expect(p.locator("dialog[open]")).toHaveCount(0);
+    },
+  } },
+  { id: "a-logs", prep: (p) => go(p, `/#/${WS}/admin/org`), steps: {
+    "a-log-1": async (p) => { await click(p, side(p, ui("a-log-1"))); await expect(p.locator(".main table tbody tr").first()).toBeVisible(LOAD); },
+    "a-log-2": async (p) => {
+      await type(p, p.getByLabel(ui("a-log-2"), { exact: true }), NAMES[0]); await p.keyboard.press("Enter"); await rest(p, 900);
+    },
+    "a-log-3": async (p) => {
+      const kind = p.getByLabel(ui("a-log-3", 0), { exact: true }), ws = p.getByLabel(ui("a-log-3", 1), { exact: true });
+      await point(p, ws); await ws.selectOption(WS); await rest(p, 700);
+      await point(p, kind); await rest(p, 300);
+      await point(p, p.getByLabel("시작 날짜", { exact: true })); await rest(p, 500);
+    },
+    "a-log-4": async (p) => {
+      await click(p, top(p, ui("a-log-4", 1)));
+      await expect(p.locator(".main table tbody tr").first()).toBeVisible(LOAD);
+      await click(p, p.locator(".head").getByRole("button", { name: ui("a-log-4", 0), exact: true }));
+      await expect(dlg(p).locator("tbody tr").first()).toBeVisible(LOAD); await rest(p, 600);
+    },
+  } },
+  { id: "a-settings", prep: (p) => go(p, `/#/${WS}/admin/users`, true), steps: {
+    "a-set-1": async (p) => { await click(p, side(p, ui("a-set-1"))); await expect(logoSlot(p)).toBeVisible(LOAD); },
+    "a-set-2": async (p) => {
+      await point(p, logoSlot(p).getByRole("button", { name: ui("a-set-2"), exact: true }));
+      await logoSlot(p).locator("input[type=file]").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: LOGO });
+      await expect(logoSlot(p).locator(".chip", { hasText: "올림" })).toBeVisible(LOAD);
+      await expect(p.locator(".top .logo img.brand-top")).toBeVisible(LOAD); await rest(p, 900);
+    },
+    "a-set-3": async (p) => {
+      await click(p, logoSlot(p).getByRole("button", { name: ui("a-set-3", 0), exact: true }));
+      await click(p, dlg(p).getByRole("button", { name: ui("a-set-3", 1), exact: true }));
+      await expect(p.locator(".top .logo img.brand-top")).toHaveCount(0, LOAD); await rest(p, 600);
+    },
+  } },
   // 학생(그림 s-*): 한별(NAMES[0]) 학생 화면 · 새 학생 가람(NEW) 등록 · 모의고사 성적 입력 표의 이름 → 요약 옆 창 · 생기부 탭 진단 이력 → 큰 창
   { id: "s-tabs", prep: (p) => go(p, `/#/${WS}/students`), steps: {
     "s-tab-1": async (p) => {
@@ -826,7 +1003,7 @@ export const TASKS: Task[] = [
  *  이름은 aria-label, 없으면 감싼 label 의 바로 아래 글자만(고르는 칸의 선택지 글자는 넣지 않음). 가상 자료 글자(학생·센터·작업공간·계정 이름)는 ＊ 로 바꿔 자료만 바뀌어서는 다르지 않게.
  *  그림을 찍을 때 단계마다 남기고(clips/prints.json), 늘(CI) 같은 단계 끝에서 다시 떠 비교한다 — 다르면 그림이 낡았다는 뜻(다시 찍어야 함).
  *  값(점수·날짜·표 제목의 소수 평균)·글 내용은 넣지 않는다(이름만). 그리는 중에 뜨지 않게 두 번 연달아 같을 때까지 기다린다 */
-const DATA = [...NAMES, NEW, C1, C2, OWNER.name, "작업공간 A", "작업공간 B"];
+const DATA = [...NAMES, NEW, C1, C2, OWNER.name, "작업공간 A", "작업공간 B", ...Object.values(USERS), PEND.email, PEND.name];
 export async function skeleton(page: Page): Promise<string[]> {
   const read = () => page.evaluate((data) => {
     const out: string[] = [];
