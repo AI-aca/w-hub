@@ -48,7 +48,7 @@ export async function closeChecks(page: Page, c: DlgCase): Promise<void> {
   await expect(d, `${c.name}: [취소]면 창과 고친 것 그대로`).toBeVisible();
 }
 
-/** 저장: 응답을 붙잡은 채 [저장]을 두 번 → 요청 하나 · Esc → '저장하는 중입니다. 닫아도 저장은 끝까지 됩니다.' → [기다리기] → 창 그대로 ·
+/** 저장: 응답을 붙잡은 채 [저장]을 두 번 → 요청 하나 · Esc → '저장하는 중입니다. 닫아도 저장은 끝까지 됩니다.' → [기다리기] → 창 그대로 · 다른 메뉴 주소로 옮기기 → 같은 물음 → [기다리기] → 주소·창 그대로 ·
  *  응답을 놓으면 창이 닫히고 커서는 연 단추로(바쁨 표시를 끈 뒤 닫음 — 연 단추가 꺼져 있지 않음) */
 export async function saveChecks(page: Page, c: DlgCase): Promise<void> {
   const d = dlgOf(page, c.name);
@@ -69,6 +69,15 @@ export async function saveChecks(page: Page, c: DlgCase): Promise<void> {
     await expect(ask, `${c.name}: 저장 중 닫기 → 저장은 끝까지 된다고 묻기`).toContainText("저장하는 중입니다. 닫아도 저장은 끝까지 됩니다.");
     await ask.getByRole("button", { name: "기다리기", exact: true }).click();
     await expect(ask).toHaveCount(0);
+    await expect(d).toBeVisible();
+    // 주소를 옮겨도(다른 메뉴) 같은 물음 — [기다리기]면 주소가 돌아오고 창 그대로(항목 117 독립 검수 6-가)
+    const at = page.url();
+    await page.evaluate(() => { location.hash = `${location.hash.split("/").slice(0, 2).join("/")}/home`; });
+    const mv = page.getByRole("dialog", { name: "화면을 옮길까요?" });
+    await expect(mv, `${c.name}: 저장 중 주소 옮기기 → 저장은 끝까지 된다고 묻기`).toContainText("저장하는 중입니다. 옮겨도 저장은 끝까지 됩니다.");
+    await mv.getByRole("button", { name: "기다리기", exact: true }).click();
+    await expect(mv).toHaveCount(0);
+    await expect(page).toHaveURL(at);
     await expect(d).toBeVisible();
   } finally { release(); }
   await expect(d, `${c.name}: 저장 응답이 오면 닫힘`).toHaveCount(0, { timeout: 15_000 });

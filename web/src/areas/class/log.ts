@@ -34,7 +34,7 @@ export function conflictAsk(what: string, theirs: string, mine: string): Promise
       <p style="margin:0 0 8px"><b>${what}</b> 칸을 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
       <p style="margin:0">다른 분이 넣은 값: <b>${theirs || "빈칸"}</b><br>내가 넣은 값: <b>${mine || "빈칸"}</b></p></div>
       <div class="df"><button class="btn" @click=${() => fin(false, close)}>그대로 두기</button>
-        <button class="btn pri" @click=${() => fin(true, close)}>내 값으로 바꾸기</button></div>`);
+        <button class="btn pri" @click=${() => fin(true, close)}>내 값으로 바꾸기</button></div>`, { leave: null });
     document.querySelector("[data-testid=class-conflict]")?.closest("dialog")?.addEventListener("close", () => { if (!done) { done = true; ok(false); } });
   }));
   chain = p;
@@ -199,10 +199,10 @@ export function openClassLog(app: App, screen: LogScreen, after: () => Promise<v
         undoable: edit && l.can_undo,
       }));
     },
-    onUndo: edit && undoable ? async (row) => {
+    onUndo: edit && undoable ? async (row, send) => {
       if (!(await ask("되돌리기", `${row.target} ${row.field}: ${row.diff} — 이 변경을 되돌릴까요?`, "되돌리기"))) return false;
       try {
-        await track(api("classUndo", { log_id: row.id }));
+        await send(() => track(api("classUndo", { log_id: row.id })));
         toast("되돌렸습니다.", "ok");
       } catch (e) {
         if (isCode(e, "not_latest")) toast("그 칸을 그 뒤에 다시 고친 기록이 있어 되돌리지 않았습니다. 가장 최근 기록부터 되돌려 주세요. 목록과 화면을 다시 불러왔습니다.", "bad");
