@@ -61,6 +61,13 @@ const homeAdm = async () => {
   const todo = (h.todos as J[]).find((x) => x.key === "admission");
   return { n: Number(todo?.total ?? 0), names: ((todo?.items ?? []) as J[]).map((i) => String(i.text)) };
 };
+let HOME0 = 0; // 숨기기 전 홈 '진단 전' 수(이 학생 포함)
+/** 홈 '진단 전'에 이 학생이 있는가: 수로 확인(같은 DB 에 다른 시험 학생이 많으면 홈은 앞 몇 명 이름만 보임 — CI 는 여러 시험 파일을 한 DB 에서 돌림) + 이름이 다 보일 때는 이름도 */
+const inHome = async (want: boolean, m: string, othersHidden = 0) => {
+  const h = await homeAdm();
+  eq(h.n, HOME0 - (want ? 0 : 1) - othersHidden, `${m}: 수`);
+  if (h.names.length === h.n) eq(h.names.includes("가상숨김갑"), want, `${m}: 이름`);
+};
 
 Deno.test({ name: "준비: 영역 켜기(시험 DB 만)·계정(열람·입력·센터 1만 입력·관리)·가상 학생 셋(생기부 파일만·다른 센터·끝냄)", ...opts, fn: async () => {
   T.owner = await login("owner@test.kr");
@@ -85,7 +92,9 @@ Deno.test({ name: "준비: 영역 켜기(시험 DB 만)·계정(열람·입력·
   LINK = String(ok200(await W(T.ed, "admLink", { track_id: K["갑"] })).token);
   ok200(await W(T.ad, "admHide", { track_id: K["끝"], hidden: true, track_ver: Number((await sql`select ver from people.student_tracks where id = ${K["끝"]}`)[0].ver) }));
   ok(await pending("갑"), "숨기기 전: 일괄 진단 대상");
-  ok((await homeAdm()).names.includes("가상숨김갑"), "숨기기 전: 홈 '진단 전'");
+  HOME0 = (await homeAdm()).n;
+  ok(HOME0 >= 1, "숨기기 전: 홈 '진단 전' 있음");
+  await inHome(true, "숨기기 전: 홈 '진단 전'");
 }});
 
 Deno.test({ name: "① 숨기기 권한·검사: 열람 403 · 맡지 않은 센터 404 · 값 400 · ver 409 · 같은 값 그대로 · 끝낸 등록 409 · 기록", ...opts, fn: async () => {
@@ -109,7 +118,7 @@ Deno.test({ name: "① 숨기기 권한·검사: 열람 403 · 맡지 않은 센
 Deno.test({ name: "② 숨긴 줄이 빠지는 곳(일괄 진단 대상·홈 '진단 전') · 목록은 줄을 그대로 주고 표시만 · ③ 자소서·면접 목록과 학생 링크는 그대로", ...opts, fn: async () => {
   ok(!await pending("갑"), "일괄 진단 대상에서 빠짐");
   ok(await pending("남"), "다른 학생은 그대로");
-  ok(!(await homeAdm()).names.includes("가상숨김갑"), "홈 '진단 전'에서 빠짐");
+  await inHome(false, "홈 '진단 전'에서 빠짐");
   const row = rowsOf(ok200(await W(T.ed, "admList"))).find((r) => Number(r.track_id) === K["갑"]);
   eq(row?.diag_hidden, true, "목록 줄은 있고 숨김 표시(생기부 목록에서만 화면이 거름)");
   eq(rowsOf(ok200(await W(T.ed, "admList"))).find((r) => Number(r.track_id) === K["남"])?.diag_hidden, false);
@@ -131,7 +140,7 @@ Deno.test({ name: "④ 숨긴 학생 표: 입력 이상 · 센터 범위 · 다�
   eq(r.hidden, false, "다시 보이기");
   eq(tracks(rowsOf(ok200(await W(T.ed, "admRecordListHidden")))), [K["남"]], "표에서 빠짐");
   ok(await pending("갑"), "일괄 진단 대상으로 돌아옴");
-  ok((await homeAdm()).names.includes("가상숨김갑"), "홈 '진단 전'으로 돌아옴");
+  await inHome(true, "홈 '진단 전'으로 돌아옴", 1); // 이 시험 첫 줄에서 '남'도 숨김
   eq(rowsOf(ok200(await W(T.ed, "admList"))).find((r) => Number(r.track_id) === K["갑"])?.diag_hidden, false);
   const [lg] = await sql`select email from core.audit_log where action = '생기부 목록에 다시 보이기' order by id desc limit 1`;
   eq(lg.email, "hed@test.kr", "기록");
