@@ -5,7 +5,7 @@ export * from "../../../../supabase/functions/api/lib/admission_foreign";
 export const UNASSIGNED = "지원학교 미정";
 /** 작업공간 B(외고·국제고)인지 — 센터 고르기·영재학교 칸·400점 진단을 숨기는 갈림 */
 export const isFo = (ws: string): boolean => ws === "yonsei";
-/** 학급 고르기(원본 A반·B반·C반, 빈 값 = 미정) */
-export const CLASSES = ["A반", "B반", "C반"] as const;
+/** 학급 고르기(원본 A반·B반·C반, 빈 값 = 미정) — 학생 등록 창과 같은 값(shared/core/adm_fields.ts) */
+export { FO_CLASSES as CLASSES } from "../../shared/core/adm_fields";
 /** 화면에 보이는 지원학교: 비었거나 '지원학교 미정' 꼬리표면 빈 값(→ 빨간 '미지정') */
 export const foTarget = (t: string | null | undefined): string => (!t || t === UNASSIGNED ? "" : t);
