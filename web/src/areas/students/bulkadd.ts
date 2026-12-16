@@ -16,11 +16,12 @@ import { errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, centersOf, myCenters } from "../../shell/app";
 import { thisYear } from "./tracks";
+import { gradeYear } from "../../shared/core/grade";
 
 /** 학년 고르기(빈칸 = 모름). 값 = 올해 기준 학년 */
 export const GRADES = [["", "학년 모름"], ["p5", "초5"], ["p6", "초6"], ["m1", "중1"], ["m2", "중2"], ["m3", "중3"]] as const;
 type Grade = typeof GRADES[number][0];
-/** 학년 → 중1 입학 연도(올해 year 기준). 중g = year − g + 1, 초g = year + 7 − g. 모르면 null */
+/** 학년 → 중1 입학 연도(학년 해 year 기준 — shared/core/grade.ts gradeYear). 중g = year − g + 1, 초g = year + 7 − g. 모르면 null */
 export function entryOf(g: Grade | string, year: number): number | null {
   const m = /^(p|m)([1-6])$/.exec(g);
   if (!m) return null;
@@ -101,7 +102,7 @@ export function bulkForm(app: App, done: (saved: number, sci: boolean, finished:
         </div>` : nothing}
       </div>`)}
     </div>
-    <div class="note" style="margin-top:6px">학년은 올해(${thisYear()}년) 기준으로 '중1 입학 연도'를 정해 저장합니다(예: 올해 중2 → ${Number(thisYear()) - 1}년 입학).</div>
+    <div class="note" style="margin-top:6px">학년은 지금 학년(${gradeYear()}년 3월부터 셈) 기준으로 '중1 입학 연도'를 정해 저장합니다(예: 지금 중2 → ${gradeYear() - 1}년 입학).</div>
     ${M.note ? html`<div role="status" style="margin-top:8px;color:var(--bad)">${M.note}</div>` : nothing}
     <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:12px">
       ${opt.one ? nothing : html`<button class="btn" type="button" @click=${() => add(1)}>+ 1줄</button>
@@ -121,7 +122,7 @@ async function submit(app: App, done: (saved: number, sci: boolean, finished: bo
   if (send.some((l) => l.same && !l.choice)) { M.note = "같은 학생으로 보이는 줄을 어떻게 할지 먼저 고르세요."; app.redraw(); return; }
   const y = Number(M.year);
   if (M.sci && (!Number.isInteger(y) || y < 2000 || y > 2100)) { M.note = "입시 학년도를 확인하세요(예: 2028)."; app.redraw(); return; }
-  const now = Number(thisYear());
+  const now = gradeYear(); // 학년은 3월에 오름(shared/core/grade.ts — 학생 화면 머리의 학년과 같은 셈)
   const rows = send.map((l) => {
     const c = l.center || M.center;
     return {

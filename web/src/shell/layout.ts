@@ -2,7 +2,8 @@
 //   위쪽 띠 = 어느 일인가(메뉴) · 왼쪽 = 이 메뉴의 화면 목록(screenNav) · 조건 줄 = 무엇을 볼지(condBar, 머리 안) · 본문 = 일하는 곳.
 //   화면이 하나뿐인 메뉴(홈·학생 목록)는 왼쪽이 없다. 한 건(학생 한 명)을 열었을 때만 왼쪽에 옆 건 명단(맨 위에 목록으로 가는 길).
 import { html, nothing, type TemplateResult } from "lit-html";
-import { Directive, directive } from "lit-html/directive.js";
+import { Directive, directive, type ElementPart, type PartInfo, PartType } from "lit-html/directive.js";
+import { noChange } from "lit-html";
 import { ADMIN_MENU, MENUS, type MenuDef } from "../shared/core/menu";
 import { href } from "../shared/core/route";
 import { icon, navItem } from "../shared/ui/icons";
@@ -120,6 +121,24 @@ class FromNav extends Directive {
 }
 const fromNav = directive(FromNav);
 
+/** 탭 줄이 넘쳐 옆으로 밀릴 때 켜진 탭이 보이게(뼈대 확정 3절 — 좁은 화면). 그릴 때마다 켜진 탭이 상자 밖이면 그만큼만 민다 */
+class KeepOn extends Directive {
+  constructor(info: PartInfo) { super(info); if (info.type !== PartType.ELEMENT) throw new Error("keepOn: 요소에만"); }
+  render(_on: string | undefined) { return noChange; }
+  override update(part: ElementPart, [_on]: [string | undefined]) {
+    const box = part.element as HTMLElement;
+    requestAnimationFrame(() => {
+      const a = box.querySelector<HTMLElement>("a.on");
+      if (!a || box.scrollWidth <= box.clientWidth) return;
+      const b = box.getBoundingClientRect(), r = a.getBoundingClientRect();
+      if (r.left < b.left) box.scrollLeft += r.left - b.left - 8;
+      else if (r.right > b.right) box.scrollLeft += r.right - b.right + 8;
+    });
+    return noChange;
+  }
+}
+const keepOn = directive(KeepOn);
+
 export function layout(app: App, view: View, onLogout: () => void): TemplateResult {
   const menus = visibleMenus(app);
   const menuName = [...MENUS, ADMIN_MENU].find((m) => m.key === app.route.menu)?.name ?? "";
@@ -211,7 +230,7 @@ export interface Tab {
 /** 탭 줄: 같은 group 이 이어지면 한 상자로 묶는다 */
 function tabRow(tabs: Tab[], on: string | undefined): TemplateResult[] {
   const a = (t: Tab) => html`<a role="tab" href=${t.href ?? "#"} class=${[t.key === on ? "on" : "", t.dim ? "dim" : ""].join(" ").trim()} aria-selected=${t.key === on}
-    data-tab=${t.key}>${t.label}${t.sub ? html`<small>${t.sub}</small>` : nothing}</a>`;
+    data-tab=${t.key} title=${t.sub ?? nothing}>${t.label}${t.sub ? html`<small>${t.sub}</small>` : nothing}</a>`;
   const out: TemplateResult[] = [];
   for (let i = 0; i < tabs.length; i++) {
     const g = tabs[i].group;
@@ -230,6 +249,6 @@ export function head(o: { crumb?: string | TemplateResult; title: string | Templ
     ${fromNav("crumb", o.crumb)}
     <div class="hrow"><h1 class="title">${fromNav("title", o.title)}</h1>${o.chips ?? nothing}<div class="sp"></div>${o.save && o.save !== nothing ? html`<span class="hsave">${o.save}</span>` : nothing}${o.primary ?? nothing}${o.actions ?? nothing}</div>
     ${o.cond ?? nothing}
-    ${tabs.length ? html`<div class="tabs" role="tablist">${tabRow(tabs, o.tab)}</div>` : nothing}
+    ${tabs.length ? html`<div class="tabs" role="tablist" ${keepOn(o.tab)}>${tabRow(tabs, o.tab)}</div>` : nothing}
   </div>`;
 }
