@@ -205,6 +205,11 @@ function keyOf(h: string): string {
   return [WSL[p[0]] ?? p[0] ?? "?", ...parts].join("/");
 }
 
+/** 주소의 메뉴 마디(작업공간 다음): '#/ws/students?y=…' → 'students' */
+const menuSeg = (h: string) => h.replace(/^#\/?/, "").split("?")[0].split("/")[1] ?? "";
+/** 왼쪽 줄이 원래 없는 메뉴(홈·학생 — 화면에 aside 가 없다) */
+const NO_SIDE = new Set(["home", "students"]);
+
 // ---------- 누르기 하나 재기 ----------
 type Spec = { by: "href"; scope: "header" | "aside" | "main"; href: string } | { by: "tab"; idx: number } | { by: "row" } | { by: "rowlink" } | { by: "rowbtn"; idx: number };
 function loc(page: Page, s: Spec): Locator {
@@ -217,8 +222,18 @@ function loc(page: Page, s: Spec): Locator {
 type Ctx = { ds: string; ws: string; role: string; page: Page; tr: Tracker; deep: boolean; shots: boolean };
 type Mode = { delay?: number; fail?: Ctl["fail"]; dbl?: boolean; shot?: string };
 
-async function measure(c: Ctx, spec: Spec, kind: string, mode: Mode = {}): Promise<J | null> {
+/** 앞서 읽어 둔 주소(반·회차 번호가 붙음)가 지금 화면에 없으면 같은 모양(keyOf 가 같은) 주소의 링크를 쓴다 — 번호는 화면이 그때그때 고른다(누름 점검 다시 돌리기 3abb43b: 수업 현황 왼쪽 줄 3곳) */
+async function liveSpec(page: Page, spec: Spec): Promise<Spec> {
+  if (spec.by !== "href" || await loc(page, spec).count()) return spec;
+  const scope = spec.scope === "header" ? "header nav" : spec.scope;
+  const hs = await page.locator(`${scope} a[href^="#/"]`).evaluateAll((els) => els.map((e) => e.getAttribute("href") ?? "")).catch(() => [] as string[]);
+  const same = hs.find((x) => keyOf(x) === keyOf(spec.href));
+  return same ? { ...spec, href: same } : spec;
+}
+
+async function measure(c: Ctx, spec0: Spec, kind: string, mode: Mode = {}): Promise<J | null> {
   const { page, tr } = c;
+  const spec = await liveSpec(page, spec0);
   const el = loc(page, spec);
   if (!(await el.count()) || !(await el.isVisible().catch(() => false))) return null;
   const label = hide(((await el.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ").trim()).slice(0, 40) || (await el.getAttribute("aria-label")) || "";
@@ -464,6 +479,23 @@ async function condRace(c: Ctx, key: string) {
   }
 }
 
+/** 저장 두 번 시험 앞에 main 의 보이는 입력 칸 하나를 고친다(창 안·읽기 전용·잠긴 칸 빼고 첫 번째). 숫자 칸은 1 더하고 글 칸은 끝에 '1'. 고친 칸 종류를 돌려준다(없으면 "") */
+async function editOne(page: Page): Promise<string> {
+  const f = page.locator("main input:not([type]), main input[type=text], main input[type=number], main textarea").filter({ visible: true });
+  const n = await f.count();
+  for (let i = 0; i < n; i++) {
+    const el = f.nth(i);
+    const ok = await el.evaluate((e) => !(e as HTMLInputElement).readOnly && !(e as HTMLInputElement).disabled && !e.closest("dialog")).catch(() => false);
+    if (!ok) continue;
+    const t = await el.evaluate((e) => (e as HTMLInputElement).type || e.tagName.toLowerCase()).catch(() => "");
+    const v = await el.inputValue().catch(() => "");
+    await el.fill(t === "number" ? String((Number(v) || 0) + 1) : `${v}1`).catch(() => {});
+    await el.blur().catch(() => {});
+    return t;
+  }
+  return "";
+}
+
 /** 저장 단추 두 번: 응답 3초 늦춤 중 같은 단추를 0.15초 뒤 한 번 더 → 같은 쓰기 요청이 두 번 나가는가 */
 async function saveProbe(c: Ctx, key: string) {
   const { page, tr } = c;
@@ -474,6 +506,8 @@ async function saveProbe(c: Ctx, key: string) {
     const b = page.locator("main button").nth(i);
     const label = ((await b.textContent()) ?? "").trim();
     progress(`${c.ds}/${c.ws}/${c.role} ${key} 저장 두 번 [${label}]`);
+    // 고친 것이 없으면 화면이 저장 요청을 보내지 않아 두 번 눌림을 잴 수 없다(3abb43b 입시 설정 '판단 못 함' 3) — 보이는 입력 칸 하나를 먼저 고친다
+    const edited = await editOne(page);
     const box = await b.boundingBox(); if (!box) continue;
     const n0 = tr.reqs.length, nd0 = NATIVE_DLG.n;
     setCtl(page, { delay: 3000 });
@@ -508,7 +542,7 @@ async function saveProbe(c: Ctx, key: string) {
       }
     }
     // 판단은 보고서가 한다: 주기 확인·읽기를 뺀 저장 요청이 없으면(빈 칸이라 막힘·확인 창이 먼저 뜸·주기 확인만 나감 등) '판단 못 함'
-    R.save.push({ ds: c.ds, ws: c.ws, role: c.role, key, label, actions: reqs.map((q) => q.action), dup, dupKind: dup.map((d) => kindOf(d.split("×")[0])), dialog: dlg > 0, nativeDialog: NATIVE_DLG.n - nd0, confirm });
+    R.save.push({ ds: c.ds, ws: c.ws, role: c.role, key, label, actions: reqs.map((q) => q.action), dup, dupKind: dup.map((d) => kindOf(d.split("×")[0])), dialog: dlg > 0, nativeDialog: NATIVE_DLG.n - nd0, confirm, edited });
     await closeDialogs(page);
     await goHash(c, home);
     break; // 화면마다 하나
@@ -593,11 +627,15 @@ async function crawl(browser: Browser, ds: string, me: J, ws: string, role: { ke
     if (deep) { await goHash(c, menuHash); await condRace(c, keyOf(menuHash)); }
     const readSides = async () => [...new Set(await page.locator("aside a[href^='#/']").evaluateAll((els) => els.map((e) => e.getAttribute("href") ?? "")))];
     let sides = await readSides();
-    // 왼쪽 줄이 하나도 없으면(홈 말고는 늘 있다) 메뉴 첫 화면을 다시 열어 한 번 더 보고, 그래도 없으면 '닿지 못함'(점검 실패 — #167 검수 9)
-    if (!sides.length && keyOf(mh) !== "home") {
+    // 왼쪽 줄이 하나도 없으면(NO_SIDE 메뉴 말고는 늘 있다) 메뉴 첫 화면을 다시 열어 한 번 더 보고, 그래도 없으면 '닿지 못함'(점검 실패 — #167 검수 9).
+    //   열쇠는 메뉴 마디로 견준다(keyOf 는 '작업공간 A/home' 이라 'home' 과 같을 수 없었다 — 홈·학생이 닿지 못함으로 셈, 3abb43b).
+    //   왼쪽 줄이 보이는데 모두 갈 곳이 없으면(href="#" — 빈 자료의 실전특강: 반이 없어 주소를 못 만듦) 도구 탓이 아니라 화면 흠으로 따로 적는다(hard 아님).
+    if (!sides.length && !NO_SIDE.has(menuSeg(mh))) {
       await goHash(c, menuHash); await page.reload({ waitUntil: "domcontentloaded" }).catch(() => {}); await settle(page, tr, 20_000);
       sides = await readSides();
-      if (!sides.length) await missEvidence(c, `메뉴 ${keyOf(mh)} 의 왼쪽 목록`, "왼쪽 줄이 하나도 보이지 않음(다시 열어도)");
+      const dead = sides.length ? 0 : await page.locator("aside a[href='#']").evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent !== null).length).catch(() => 0);
+      if (dead) R.unreachable.push({ ds: c.ds, ws: c.ws, role: c.role, what: `메뉴 ${keyOf(mh)} 의 왼쪽 목록`, why: `왼쪽 줄 ${dead}개가 보이지만 모두 갈 곳 없음(href="#") — 눌러도 아무 일 없음(화면 흠)`, hard: false, dead: true, url: hide(new URL(page.url()).hash) });
+      else if (!sides.length) await missEvidence(c, `메뉴 ${keyOf(mh)} 의 왼쪽 목록`, "왼쪽 줄이 하나도 보이지 않음(다시 열어도)");
     }
     for (const sh of sides) {
       await goHash(c, menuHash);
@@ -704,7 +742,9 @@ for (const ds of SETS) {
     const wss = (me.workspaces as J[]).map((w) => w.id as string);
     WSL = Object.fromEntries(wss.map((w, i) => [w, `작업공간 ${String.fromCharCode(65 + i)}`]));
     HIDE = [...(me.workspaces as J[]).map((w, i) => [String(w.name ?? ""), `작업공간 ${String.fromCharCode(65 + i)}`] as [string, string]),
-      ...(me.centers as J[]).map((x, i) => [String(x.name ?? ""), `센터${i + 1}`] as [string, string])].filter(([a]) => a.length >= 2).sort((a, b) => b[0].length - a[0].length);
+      ...(me.centers as J[]).map((x, i) => [String(x.name ?? ""), `센터${i + 1}`] as [string, string]),
+      // 주소 앞마디(작업공간 주소 이름)도 가린다 — 닿지 못함의 주소·콘솔 글에 그대로 실리던 것(누름 점검 다시 돌리기 3abb43b)
+      ...wss.flatMap((w) => [[`#/${w}/`, `#/${WSL[w]}/`], [`/${w}/`, `/${WSL[w]}/`], [`#/${w}`, `#/${WSL[w]}`]] as [string, string][])].filter(([a]) => a.length >= 2).sort((a, b) => b[0].length - a[0].length);
     const roles = [...(ds === DEEP ? [OWNER] : []), ...ROLES].filter((r) => !ONLY_ROLES.length || ONLY_ROLES.includes(r.key));
     // CLICK_AUDIT_WS=A(또는 B): 작업공간 하나만(이름 대신 차례 글자 — 실제 이름을 쓰지 않음)
     for (const ws of wss.filter((w) => !ONLY_WS.length || ONLY_WS.includes(WSL[w].slice(-1)))) for (const role of roles) {

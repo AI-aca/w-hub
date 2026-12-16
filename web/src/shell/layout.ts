@@ -92,6 +92,12 @@ function toggleMini(app: App): void {
   try { localStorage.setItem(MINI_KEY, mini ? "1" : "0"); } catch { /* 저장 불가 브라우저 */ }
   app.redraw();
 }
+/** 지금 왼쪽 목록이 접혀 있는지(아래 layout 의 folded 와 같은 셈). 접히면 왼쪽 위 칸(.s1)이 안 보이므로,
+ *  그 칸의 고르기(실전특강 과정·학기)를 화면 조건 줄 맨 앞으로 옮기는 데 쓴다 — 같은 고르기가 두 곳에 있지 않게 */
+export function sideFolded(): boolean {
+  if (!narrowMq?.matches) return mini;
+  return !narrowOpen || narrowOpen !== (location.hash || "#");
+}
 // 좁은 화면에서 펼친 왼쪽의 항목(a.item)을 고르면 저절로 닫는다(주소가 안 바뀌는 고르기도 본문을 가리지 않게). 넓은 화면은 그대로.
 function closeOnPick(app: App, ev: Event): void {
   if (!narrowMq?.matches || !narrowOpen) return;
@@ -180,7 +186,7 @@ export function layout(app: App, view: View, onLogout: () => void): TemplateResu
  *  아래 칸(bottom, .s3, 바닥에 붙음) = 'OO 설정'·'사용 안내'(OO = 위 띠 메뉴 이름).
  *  묶음이 둘 이상이면 줄 수와 상관없이 묶음 제목을 늘 그린다(항목과 모양이 다르고 누를 수 없음). 권한 없는 화면은 부르는 쪽이 빼고 넘긴다.
  *  켜진 줄(on)의 이름·묶음이 머리의 제목·경로가 된다(위 navOn). 아래 칸 줄의 경로는 위 메뉴 이름만. */
-export interface NavLink { href: string; label: string; icon: string; on: boolean; badge?: string | number }
+export interface NavLink { href: string; label: string; icon: string; on: boolean; badge?: string | number; off?: string }
 export function screenNav(groups: { title?: string; items: NavLink[] }[], o: { top?: TemplateResult; bottom?: NavLink[]; label?: string } = {}): TemplateResult {
   const gs = groups.filter((g) => g.items.length);
   const bottom = o.bottom ?? [];

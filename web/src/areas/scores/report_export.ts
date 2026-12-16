@@ -3,7 +3,7 @@
 // 이미지: 해상도 1.75배(1389×1965), 흰 바탕, JPEG 화질 0.85 → 0.78 → 0.70 → 0.62 로 낮춰 가며 한 장 296,960바이트 이하가 되면 멈춘다(끝까지 넘으면 마지막 것).
 import { html, render } from "lit-html";
 import { type AvgLine, avgList, type Calc, type MockExam } from "../../shared/core/mock_calc";
-import { logo } from "../../shared/core/brand";
+import { brandSettled, paperLogo } from "../../shared/core/brand";
 import { download, jpegOf, pageImage, pdfOfJpegs, safeName } from "../../shared/core/pdf";
 import { zip } from "../../shared/core/xlsx";
 import { ask, errMsg, every, openDialog, toast } from "../../shared/ui/ui";
@@ -18,12 +18,13 @@ export const frame = () => new Promise<void>((res) => requestAnimationFrame(() =
 const pause = (ms: number) => new Promise<void>((res) => { every(ms, () => { res(); return false; }); });
 const IMG_MAX = 296960, IMG_Q = [0.85, 0.78, 0.7, 0.62], IMG_SCALE = 1.75;
 
-export const whoOf = (s: Sheet, i: number): Who => ({ year: s.exam.school_year, round: s.exam.round, title: s.exam.title, name: labelOf(s.takers[i]), center: s.takers[i].center, logo: logo(M.ws, "doc")?.url, org: M.org });
+export const whoOf = (s: Sheet, i: number): Who => ({ year: s.exam.school_year, round: s.exam.round, title: s.exam.title, name: labelOf(s.takers[i]), center: s.takers[i].center, logo: paperLogo(M.ws, s.takers[i].center_id)?.url, org: M.org });
 export const pdfName = (s: Sheet, i: number) => safeName(`${s.exam.title} [${s.exam.round}차] 결과표 [${s.takers[i].center}] ${labelOf(s.takers[i])}.pdf`);
 const avsOf = (ex: MockExam, k: Calc, i: number): AvgLine[] => avgList(ex, k, i, RP.mode, RP.sel);
 
 /** 학생 한 명 성적표 → 쪽마다 그림(화면 밖 자리에 그려 A4 크기 794×1123 로 찍는다) */
 async function pages<T>(ex: MockExam, k: Calc, s: Sheet, i: number, shot: (el: HTMLElement) => Promise<T>): Promise<T[]> {
+  await brandSettled(); // 로고를 받는 중이면 기다린다(글자 상자로 저장되지 않게, brand.ts 한 자리)
   const stage = document.createElement("div");
   stage.className = "mrp-stage";
   document.body.appendChild(stage);

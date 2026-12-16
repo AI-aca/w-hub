@@ -48,7 +48,7 @@ const pagesOf = (s: Sheet, i: number): TemplateResult => {
   const ex = toCalc(s), k = calcOf(s);
   return reportPages(ex, k, i, avgList(ex, k, i, RP.mode, RP.sel), whoOf(s, i));
 };
-const printKeys = (s: Sheet, idx: number[]): Promise<void> => printPapers(html`${idx.map((i) => pagesOf(s, i))}`, fitPages);
+const printKeys = (s: Sheet, idx: number[]): Promise<void> => printPapers(() => html`${idx.map((i) => pagesOf(s, i))}`, fitPages);
 
 function viewerSpec(app: App, s: Sheet): ViewerSpec {
   const at = (key: string) => people(s).list.find((p) => p.key === key) ?? people(s).all.find((p) => p.key === key);
