@@ -43,8 +43,9 @@ test("준비: 중3 · 중1 · 학년 모름 학생(가상)", async ({ request })
   I.none = (await call(request, "studentSave", { name: "칸모양모름", center_id: c, school_name: "가상중" })).id;
 });
 
-const regDialog = async (page: Page, sid: string) => {
-  await open(page, `/#/${WS}/students/${sid}`);
+/** 처음이면 로그인, 이미 로그인한 쪽이면 주소만 옮김(같은 시험 안에서 학생을 바꿀 때) */
+const regDialog = async (page: Page, sid: string, again = false) => {
+  if (again) await page.goto(`/#/${WS}/students/${sid}`); else await open(page, `/#/${WS}/students/${sid}`);
   await calm(page);
   await page.getByLabel("학생 구분").getByRole("button", { name: "입시 등록", exact: true }).click();
   return page.getByRole("dialog", { name: "입시 등록" });
@@ -60,9 +61,9 @@ test("20·30 입시 등록 창: 학년도는 고르기, 처음 값은 학생 학
   await d.getByRole("button", { name: "입시 등록", exact: true }).click();
   await expect(d).toHaveCount(0);
   await expect(page.getByLabel("학생 구분")).toContainText(`입시 ${GY + 1}학년도`);
-  d = await regDialog(page, I.m1);
+  d = await regDialog(page, I.m1, true);
   await expect(d.getByLabel("영재학교·과학고 입시 학년도")).toHaveValue(String(GY + 3));
-  d = await regDialog(page, I.none);
+  d = await regDialog(page, I.none, true);
   await expect(d.getByLabel("영재학교·과학고 입시 학년도")).toHaveValue(String(GY + 1));
 });
 
