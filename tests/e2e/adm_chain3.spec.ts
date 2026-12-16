@@ -21,7 +21,12 @@ const A = "가상묶갑", B = "가상묶을", SCHOOL = "가상묶중학교";
 /** fake_ai.ts FAKE_PROMPTS 와 같은 표지(화면 시험은 Deno 파일을 가져오지 않아 같은 글을 여기 둔다) */
 const PROMPTS: Record<string, string> = { pdf: "PDF 지시문", common: "공통 지시문", area1: "<<A1>>", area2: "<<A2>>", area3: "<<A3>>", gate: "<<GATE>>", advice: "ADVICE {{PLAN}} 값={{PAYLOAD}}" };
 const AI_CALLS = SIGN.replace(/\/sign$/, "/ai-calls");
-const WANT = scoreByStage(makeExtract(rng(63), true), "B", DEFAULT_SCORING).currentTotal;
+const FULL = makeExtract(rng(63), true);
+const WANT = scoreByStage(FULL, "B", DEFAULT_SCORING).currentTotal;
+/** 가짜 AI 근거의 모든 문장 — 합격 사례 PDF 에 넣어 서버의 '생기부에 그대로 있는 문장만 저장' 확인을 진짜로 통과시킨다 */
+const SENTENCES: string[] = [];
+const walk = (v: unknown): void => { if (typeof v === "string") SENTENCES.push(v); else if (v && typeof v === "object") Object.values(v).forEach(walk); };
+walk(FULL);
 
 async function token(rq: APIRequestContext, email: string, name = email): Promise<string> {
   const cred = await (await rq.get(`${SIGN}?email=${encodeURIComponent(email)}&name=${encodeURIComponent(name)}`)).text();
@@ -103,4 +108,42 @@ test("5. 일괄 업로드 → 서버 이름 확인(맞음·확인 필요) → [�
   await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
   // 새로 고침 없이(같은 창에서 메뉴로 옮김) 생기부 목록에 새 점수 — 예전에는 받아 둔 목록이 남아 '진단 전'이었음(bulk.ts L.data = null)
   for (const n of [A, B]) await expect(page.locator(".content table.t tbody tr").filter({ hasText: n }), `${n} 목록 점수`).toContainText(String(WANT));
+});
+
+test("6. 합격 사례: 화면에서 PDF 올리기 → 진짜 서버(가짜 저장소·가짜 AI 로 글자 바꾸기) → ② 추출(가짜 AI) → ③ 저장된 사례에 '신규'(옛 일 1·7·8·11~18 등)", async ({ page, request }) => {
+  test.setTimeout(240_000);
+  await request.delete(AI_CALLS);
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, "owner@test.kr", "원장");
+  await page.goto("/#/weiz/record/exemplars");
+  await expect(page.locator(".loading")).toHaveCount(0, { timeout: 15_000 });
+  const card = page.getByLabel("합격자 생기부 업로드");
+  await card.getByLabel("합격 구분").selectOption("gifted_doc");
+  await card.getByLabel("합격자 생기부 PDF 여러 개").setInputFiles([{ name: "[생기부] 가상사례갑 (가상사례중).pdf", mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 학교명 가상사례중학교\n성명 가상사례갑\n${SENTENCES.join("\n")}\n${"가상 채움 글 ".repeat(30)}`) }]); // 200자 넘어야 추출 대상
+  await expect(card.getByLabel("1번째 파일의 합격자 이름")).toHaveValue("가상사례갑");
+  await card.getByRole("button", { name: "업로드" }).click();
+  await dlg(page, "합격 사례 업로드").getByRole("button", { name: "확인" }).click();
+  const end = dlg(page, "업로드 끝");
+  await expect(end).toContainText("업로드가 모두 끝났습니다. (1건 완료)", { timeout: 90_000 });
+  await end.getByRole("button", { name: "확인" }).click();
+
+  // '신규' 표시는 추출 때 ③에 보이던 분류 안에서만 붙는다(exemplars.ts follow — 앞뒤 목록 비교). 첫 분류(과학 탐구 주제)에는 이 가상 자료에서 뽑힌 것이 없을 수 있어 먼저 '전체 보기'로
+  const cat = page.getByRole("combobox", { name: "분류" });
+  await cat.selectOption((await cat.locator("option", { hasText: "전체 보기" }).getAttribute("value"))!);
+  const pick = page.getByLabel("추출할 파일 고르기");
+  await expect(pick.locator("tbody tr").filter({ hasText: "가상사례갑" })).toHaveCount(1);
+  await pick.getByRole("button", { name: "전체 고르기" }).click();
+  await pick.getByRole("button", { name: "고른 1건 추출" }).click();
+  await dlg(page, "합격 사례 추출").getByRole("button", { name: "확인" }).click();
+  const fin = dlg(page, "추출 끝");
+  await expect(fin).toContainText("추출이 모두 끝났습니다. (1건 완료)", { timeout: 150_000 });
+  await shot(page, "6_합격사례_추출_끝");
+  await fin.getByRole("button", { name: "확인" }).click();
+  await expect(page.getByLabel("저장된 합격 사례").locator("tbody tr").filter({ hasText: "신규" }).first(), "뽑힌 사례가 ③에 신규로").toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "저장된 사례" }), "생기부에 그대로 있는 문장만 저장됨 — 0건이 아님").not.toContainText("저장된 사례 0건");
+  await shot(page, "6_합격사례_저장됨");
+  const kinds = ((await (await request.get(AI_CALLS)).json()) as { kind: string }[]).map((c) => c.kind);
+  expect(kinds[0], "글자 바꾸기는 가짜 AI").toBe("pdf");
+  expect(kinds, "추출도 가짜 AI").toContain("A1");
 });
