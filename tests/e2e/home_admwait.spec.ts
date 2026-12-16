@@ -180,7 +180,7 @@ test("작업공간 A [생기부 보기] 큰 창: 원본 PDF 주소를 창 안 ob
 });
 
 // 항목 117 E8: 줄 끝 단추·합불 고르기가 그 줄의 주된 일인 목록은 좁은 폭(767 아래)에서 학생 바로 뒤에(그리는 차례 자체 — Tab 차례도 같음). 넓은 화면은 그대로
-test("390 좁은 폭 차례: 생기부 목록 [진단 결과표]·합격·링크 합불이 학생 바로 뒤 · 1440 은 그대로", async ({ page }) => {
+test("390 좁은 폭 차례: 생기부 목록 [진단 결과표]·합격·링크 합불·연락처·담당 연락처가 학생 바로 뒤 · 1440 은 그대로", async ({ page }) => {
   await prepare(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
@@ -201,7 +201,13 @@ test("390 좁은 폭 차례: 생기부 목록 [진단 결과표]·합격·링크
   await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "합격·링크" }).click();
   await expect.poll(async () => (await ths()).slice(0, 3)).toEqual(["학생", "서류 전형", "최종 합격"]);
   await page.screenshot({ path: `${OUT}/좁은폭차례_합격링크_390.png` });
+  // [연락처·담당]: 학생 → 연락처 둘 → [입시 정보](담당 강사·지원학교 등은 그 뒤)
+  await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "연락처·담당" }).click();
+  await expect.poll(async () => (await ths()).slice(0, 4)).toEqual(["학생", "학부모 연락처", "학생 연락처", "관리"]);
+  await page.screenshot({ path: `${OUT}/좁은폭차례_연락처담당_390.png` });
   await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(async () => (await ths()).at(-1)).toBe("관리");
+  await page.getByRole("tablist", { name: "지원·합격 표" }).getByRole("tab", { name: "합격·링크" }).click();
   await expect.poll(async () => (await ths()).indexOf("서류 전형")).toBeGreaterThan(2);
 });
 

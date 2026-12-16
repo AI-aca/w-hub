@@ -363,7 +363,8 @@ function listMain(app: App, only = ""): TemplateResult {
       : foDiagCols(app, all, (r) => html`<a class="btn sm" href=${dlgHref(app, "f", r.student_id)} @click=${openA}>생기부 보기</a>`))
     : lean(iq ? iqCols(app) : es ? essayCols(app, (r) => dlgHref(app, "e", r.student_id, r.track_id)) : info ? infoCols(app) : sci ? sciCols(app) : diagCols(app, target));
   // 좁은 폭 차례(항목 117 E8): 줄 끝 단추·합불 고르기가 그 줄의 주된 일인 생기부·합격·링크 목록은 좁은 화면에서 학생 바로 뒤에(센터 등은 그 뒤)
-  const narrow = info ? undefined : sci ? ["n", ...(fo ? ["result_1st", "result_final"] : kindKeys(L.kind))] : es || iq ? undefined : ["n", "r"];
+  //   [연락처·담당]은 학생 → 연락처 둘 → [입시 정보] 차례(그 표를 여는 까닭이 연락처)
+  const narrow = info ? ["n", "pp", "sp", "m"] : sci ? ["n", ...(fo ? ["result_1st", "result_final"] : kindKeys(L.kind))] : es || iq ? undefined : ["n", "r"];
   const chips = chipsOf(list);
   const shown = byChip(sci || es || iq ? [...list].sort((a, b) => Number(a.is_reference) - Number(b.is_reference)) : list, chips, L.chip);
   const setChip = (k: string) => { L.chip = k; markQ("admission", qOf(true)); app.redraw(); };

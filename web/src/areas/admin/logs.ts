@@ -8,7 +8,6 @@ import { type Col, table, type TableState } from "../../shared/ui/table";
 import type { App } from "../../shell/app";
 import { cf, condBar, head } from "../../shell/layout";
 import { logDetail, logDetailText, logSearchTerms } from "./log_text";
-import { narrowOrder } from "./narrow";
 import "./admin.css";
 
 interface Log { id: number; at: string; email: string; name: string; workspace_id: string | null; area: string | null; action: string; detail: Record<string, unknown> }
@@ -71,13 +70,14 @@ async function loadLogs(app: App, more: boolean): Promise<void> {
 export function logsMain(app: App): TemplateResult {
   const rows = S.rows;
   const wsName = (id: string | null) => app.me.workspaces.find((w) => w.id === id)?.name ?? "";
-  const cols: Col<Log>[] = narrowOrder([
+  const cols: Col<Log>[] = [
     { key: "at", label: "시각", value: (r) => r.at, cell: (r) => dtcell(r.at) },
     // 누가: 계정 이름(이름이 없는 계정만 이메일). 이메일은 마우스를 올리면 보인다
     { key: "who", label: "누가", left: true, value: (r) => r.name || r.email, cell: (r) => html`<span class="log-who" title=${r.email}>${r.name || r.email}</span>` },
     { key: "action", label: "무엇을", value: (r) => r.action, cell: (r) => html`<b>${r.action}</b>${r.workspace_id && !S.ws ? html`<div class="log-ws">${wsName(r.workspace_id)}</div>` : nothing}` },
     { key: "detail", label: "내용", wrap: true, value: (r) => JSON.stringify(r.detail), cell: (r) => html`<span class="log-detail">${logDetail(r.detail, r.area, r.action, app.me)}</span>` },
-  ], ["who", "action", "detail"], app.redraw); // 좁은 화면: 누가(고정 칸) 다음 무엇을·내용, 시각은 뒤로(H5 — 내용은 무엇을과 같이 읽어야 뜻이 됨)
+  ];
+  const narrow = ["who", "action", "detail"]; // 좁은 폭 차례(공용 표 opt.narrow): 누가(고정 칸) 다음 무엇을·내용, 시각은 뒤로(H5 — 내용은 무엇을과 같이 읽어야 뜻이 됨)
   const pick = () => { markQ("adminLogs", cond()); S.rows = null; S.err = ""; void loadLogs(app, false); };
   const val = (e: Event) => (e.target as HTMLInputElement | HTMLSelectElement).value;
   const period = S.from || S.to ? `${S.from || "처음"} ~ ${S.to || "오늘"}` : "";
@@ -94,6 +94,6 @@ export function logsMain(app: App): TemplateResult {
   const moreBtn = rows && S.more ? html`<div class="log-more"><button class="btn" data-testid="log-more" ?disabled=${S.busy} @click=${() => loadLogs(app, true)}>
     ${S.busy ? "불러오는 중…" : "이전 기록 더 보기"}</button></div>` : nothing;
   return html`${head({ title: "변경 기록", cond: bar, chips: count })}<div class="content">
-    <div class="card" style="overflow:auto">${rows ? table(rows, cols, S.t, { redraw: app.redraw, empty: S.more ? "이 구간에는 맞는 기록이 없습니다. [이전 기록 더 보기]를 눌러 더 앞의 기록을 찾아보세요." : "조건에 맞는 기록이 없습니다. 검색어·종류·기간을 바꿔 보세요." }) : S.err ? failHere(S.err, () => { S.err = ""; app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`}
+    <div class="card" style="overflow:auto">${rows ? table(rows, cols, S.t, { redraw: app.redraw, narrow, empty: S.more ? "이 구간에는 맞는 기록이 없습니다. [이전 기록 더 보기]를 눌러 더 앞의 기록을 찾아보세요." : "조건에 맞는 기록이 없습니다. 검색어·종류·기간을 바꿔 보세요." }) : S.err ? failHere(S.err, () => { S.err = ""; app.redraw(); }) : html`<div class="loading">불러오는 중…</div>`}
     ${moreBtn}</div></div>`;
 }
