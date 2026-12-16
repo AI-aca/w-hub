@@ -211,7 +211,7 @@ test("3학년 1학기까지 진단: 진단 결과표(학부모용·교사용)에
   }
   await hist.getByRole("link", { name: "점수 근거" }).first().click();
   await expect(page.getByRole("dialog", { name: "점수 근거" })).toBeVisible();
-  await expect(page.getByLabel("채점 요약")).toContainText("반영 학기 3-1까지");
+  await expect(page.getByLabel("진단 요약")).toContainText("반영 학기 3-1까지");
   await expect(page.locator(".bs-card")).toHaveCount(30);
   await expect(page.getByLabel("AI 종합 평가 리포트")).toContainText("가상 종합 의견");
   await expect(page.getByLabel("AI 종합 평가 리포트")).toContainText("3학년 1학기까지 반영한 내신");
@@ -239,13 +239,13 @@ test("옮겨 온 옛 생기부분석 결과: 점수 근거에 다시 계산 알�
   await open(page, `/#/weiz/record/${S.O}/basis`);
   await expect(page.locator(".bs-card")).toHaveCount(30);
   await expect(page.getByRole("status").filter({ hasText: "다시 돌린 점수" })).toBeVisible();
-  await expect(page.getByLabel("채점 요약")).toContainText("반영 학기 2-2까지");
+  await expect(page.getByLabel("진단 요약")).toContainText("반영 학기 2-2까지");
   await shot(page, "10_옛결과_채점근거");
   // 다시 진단(새 결과 = 항목 점수 저장됨) → 점수 근거를 다시 열면 새 결과가 기본
   diag(S.O, "ALL", 14, "now()");
   await page.reload();
   await expect(page.locator(".loading")).toHaveCount(0);
-  await expect(page.getByLabel("채점 요약")).toContainText("반영 학기 3-1까지");
+  await expect(page.getByLabel("진단 요약")).toContainText("반영 학기 3-1까지");
   await expect(page.getByRole("status").filter({ hasText: "다시 돌린 점수" })).toHaveCount(0);
   const sel = page.getByRole("combobox", { name: "채점 결과 고르기" });
   await expect(sel.locator("option")).toHaveCount(2);

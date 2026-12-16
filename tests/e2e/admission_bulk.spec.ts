@@ -92,7 +92,7 @@ test("탭: 열람은 학생 목록·사용 안내만, 입력은 일괄 업로드
   await page.goto("/#/weiz/record/guide");
   await expect(page.getByRole("heading", { name: "선생님 사용 안내" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "관리 사용 안내" })).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "업로드 안내" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "올리기 안내" })).toHaveCount(0);
   await clean(page, "사용 안내(열람)");
   await shot(page, "07_사용안내_열람");
 });
@@ -100,7 +100,7 @@ test("탭: 열람은 학생 목록·사용 안내만, 입력은 일괄 업로드
 test("일괄 업로드(입력): 파일명으로 학생 연결 → 두 명씩 업로드 → 확인 필요 → [맞음, 그대로 사용] (저장소·작업은 가짜 응답)", async ({ page }) => {
   const seen: string[] = [];
   await open(page, "bk-ed@test.kr", "/#/weiz/record/bulk");
-  await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 업로드·진단"]);
+  await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 올리기·진단"]);
   await expect(page.getByRole("heading", { name: "② 올린 생기부 진단" }), "진단은 관리만").toHaveCount(0);
   await page.route(`${WEB}/__fake_store/**`, (r: Route) => { seen.push(`PUT ${r.request().url().split("/").pop()}`); return r.fulfill({ status: 200, body: "{}" }); });
   await page.route(API, async (r: Route) => {
@@ -156,7 +156,7 @@ test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 
   const started: number[] = [];
   let polls = 0;
   await open(page, "bk-ad@test.kr", "/#/weiz/record/bulk");
-  await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 업로드·진단", "합격 사례 올리기", "생기부 설정"]);
+  await expect(tabs(page)).toHaveText(["생기부 진단", "생기부 일괄 올리기·진단", "합격 사례 올리기", "생기부 설정"]);
   const card = page.getByLabel("올린 생기부 진단");
   await expect(card.locator("tbody tr")).toHaveCount(2);
   await expect(card.locator("tbody tr").nth(0)).toContainText("가상다");
@@ -269,8 +269,8 @@ test("사용 안내(관리): 선생님 안내 + 관리 안내(일괄·설정)", 
   await open(page, "bk-ad@test.kr", "/#/weiz/record/guide");
   await expect(page.getByRole("heading", { name: "선생님 사용 안내" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "관리 사용 안내" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "2. 생기부 일괄 업로드·진단 (여러 명)" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "3. 합격 사례 업로드 (왼쪽 합격 사례 화면)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "2. 생기부 일괄 올리기·진단 (여러 명)" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "3. 합격 사례 올리기 (왼쪽 합격 사례 올리기 화면)" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "6. 설정 (메뉴마다 왼쪽 아래: 생기부 설정 · 자소서 설정 · 면접 설정 · 지원·합격 설정)" })).toBeVisible();
   await clean(page, "사용 안내(관리)");
   await shot(page, "08_사용안내_관리", true);

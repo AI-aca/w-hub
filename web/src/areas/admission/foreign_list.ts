@@ -19,9 +19,9 @@ import { asgOpenFor } from "./assignments";
 import { sameTab } from "./iqstate";
 import { noDiagActs } from "./upload";
 
-/** 지원학교 칸: 정했으면 이름, 아니면 빨간 '미지정'(원본) */
+/** 지원학교 칸: 정했으면 이름, 아니면 '미정' — 작업공간 A 와 같은 말 · 같은 모양(총괄 결정 E3, 12-17) */
 export const targetCell = (r: { target_school: string }): TemplateResult | string =>
-  foTarget(r.target_school) || html`<span class="chip bad">미지정</span>`;
+  foTarget(r.target_school) || html`<span class="note">미정</span>`;
 /** 학급 칸('' = 미정) */
 export const classCell = (r: Row): TemplateResult | string => r.class_group || html`<span class="note">미정</span>`;
 /** 160점 글자(채점 전이면 '-') — '158.8 점 (A-B-미정-A) 🚨' */
@@ -56,7 +56,7 @@ export function foDiagCols(app: App, rows: Row[], fileLink: (r: Row) => Template
 /** 빠른 거름 칩(다섯째 묶음 — 숫자 상자 5칸을 작업공간 A 와 같은 칩으로, 같은 셈).
  *  [생기부] 진단 끝 · 진단 전 · 주의(🚨) · 지원학교 미지정 / [지원·합격] 서류 전형 합격 · 최종 합격 · 불합격 · 지원학교 미지정 */
 export function foChips(view: "diag" | "sci"): QChip<Row>[] {
-  const nt: QChip<Row> = { key: "nt", label: "지원학교 미지정", test: (r) => !foTarget(r.target_school), tone: "warn" };
+  const nt: QChip<Row> = { key: "nt", label: "지원학교 미정", test: (r) => !foTarget(r.target_school), tone: "warn" };
   return view === "diag" ? [
     { key: "done", label: "진단 끝", test: scored },
     { key: "wait", label: "진단 전", test: (r) => !scored(r) },

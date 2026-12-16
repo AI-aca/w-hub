@@ -96,7 +96,7 @@ test("학생 목록: 등록한 학생만·빠른 거름 칩(숫자)·거름·끝
   await expect(t.getByText("가상라"), "끝낸 학생은 처음엔 안 보임").toHaveCount(0);
   await expect(t.getByText("가상나"), "두 학년도에 등록돼도 학년도를 고르지 않으면 한 줄").toHaveCount(1);
   // 입시 학년도 = 왼쪽 위 칸(네 메뉴 같은 값, 항목 117)
-  await expect(page.locator(".side").getByLabel("입시 학년도", { exact: true }).locator("option").first()).toHaveText("관리 중 전체 2");
+  await expect(page.locator(".side").getByLabel("입시 학년도", { exact: true }).locator("option").first()).toHaveText("관리 중 전체 (2명)");
   // 첫 화면 학년도 = 지금 학년도(결과가 다 정해지지 않은 가장 이른 해 = 2028, 검수 Rv162 ⑤) — 학년도 칸은 '관리 중 전체'일 때만. 아래는 전체로 바꿔 봄
   await expect(page.locator(".side").getByLabel("입시 학년도", { exact: true })).toHaveValue("2028");
   await expect(page.locator(".content table.t thead th", { hasText: "입시 학년도" })).toHaveCount(0);
@@ -233,16 +233,16 @@ test("업로드: 학기·PDF 고르기 → 업로드 중 → 진행 표시(단�
     return r.continue();
   });
   await page.getByRole("button", { name: "생기부 다시 올리기" }).click();
-  const box = page.getByLabel("생기부 업로드");
+  const box = page.getByLabel("생기부 올리기");
   // 항목 116: 반영 학기는 처음부터 골라져 있음(과학고 → 3-1까지 · 영재학교만 → 2-2까지, stagepick.ts) — 네 가지 모두 고를 수 있음
   await expect(box.getByLabel("반영 학기")).not.toHaveValue("");
   await box.getByLabel("반영 학기").selectOption("C");
-  await box.getByRole("button", { name: "업로드하고 진단하기" }).click();
+  await box.getByRole("button", { name: "올리고 진단하기" }).click();
   await expect(box.getByRole("alert")).toHaveText("PDF 파일을 고르세요.");
   await box.getByLabel("생기부 PDF").setInputFiles({ name: "가상.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상") });
   await clean(page, "업로드 칸");
   await shot(page, "05_업로드_칸");
-  await box.getByRole("button", { name: "업로드하고 진단하기" }).click();
+  await box.getByRole("button", { name: "올리고 진단하기" }).click();
   const job = page.getByLabel("작업 진행");
   await expect(job).toContainText("② 근거 추출·채점 중");
   await expect(job).toContainText("진행 중");
@@ -296,10 +296,10 @@ test("업로드 등록 실패: 5xx 는 같은 위치로 다시 등록 · 4xx 면
     return r.continue();
   });
   await page.getByRole("button", { name: "생기부 다시 올리기" }).click();
-  const box = page.getByLabel("생기부 업로드");
+  const box = page.getByLabel("생기부 올리기");
   await box.getByLabel("반영 학기").selectOption("C");
   await box.getByLabel("생기부 PDF").setInputFiles({ name: "가상n7.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상 n7") });
-  const go = box.getByRole("button", { name: "업로드하고 진단하기" });
+  const go = box.getByRole("button", { name: "올리고 진단하기" });
   await go.click();
   await expect(box.getByRole("alert")).toHaveText("가상 서버 오류");
   await go.click();
@@ -324,9 +324,9 @@ test("권한: 열람은 보기만(업로드·진단·바꾼 글자 단추 없음
 test("권한: 입력은 업로드만(진단·바꾼 글자 단추 없음)", async ({ page: p2 }) => {
   await open(p2, "adm-ed@test.kr", `/#/weiz/record/${S.A}`);
   await p2.getByRole("button", { name: "생기부 다시 올리기" }).click();
-  const box = p2.getByLabel("생기부 업로드");
-  await expect(box.getByRole("button", { name: "업로드", exact: true })).toBeVisible();
-  await expect(box.getByRole("button", { name: "업로드하고 진단하기" })).toHaveCount(0);
+  const box = p2.getByLabel("생기부 올리기");
+  await expect(box.getByRole("button", { name: "올리기", exact: true })).toBeVisible();
+  await expect(box.getByRole("button", { name: "올리고 진단하기" })).toHaveCount(0);
   await expect(p2.getByRole("button", { name: "다시 진단" })).toHaveCount(0);
   await clean(p2, "입력 계정 학생 화면");
   await shot(p2, "09_학생_입력");

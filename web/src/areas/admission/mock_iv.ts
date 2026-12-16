@@ -12,10 +12,12 @@ import { ask, errMsg, nw, openDialog, savingLeave, toast } from "../../shared/ui
 import { saveState, type SaveSt } from "../../shared/ui/save_state";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
-import { cf, condBar, head } from "../../shell/layout";
+import { condBar, head } from "../../shell/layout";
 import { deniedMain } from "../../shell/denied";
-import { L, label } from "./state";
+import { label } from "./state";
 import { dayLabel, slotTimes } from "./fowords";
+import { admYears } from "../../shared/ui/admyear";
+import { oneYear, oneYearLead, yearScreen } from "./yearsel";
 
 interface Day { id: number; school_year: number; day_date: string; category: string; start_time: string; end_time: string; slot_minutes: number; breaks: string[]; interviewers: string[]; ver: number; times: string[] }
 interface Slot { id: number; day_id: number; slot_time: string; interviewer: string; student_id: string; round: number; ver: number }
@@ -23,13 +25,14 @@ interface Stu { id: string; name: string; name_no: number; hidden: boolean; targ
 interface Resp { school_year: number; days: Day[]; slots: Slot[]; students: Stu[]; schools: { school_name: string; actual_date: string; ver: number }[]; school_names: string[]; warnings: string[]; warn_cells: number[] }
 
 // loadingYear = 불러오는 중인 학년도("" = 없음) · seq = 요청 번호(학년도를 바꾸면 앞 요청을 기다리지 않고, 늦게 온 앞 응답은 버림 — 검수 Es150 과 같은 꼴)
-const M = { ws: "", year: "", data: null as Resp | null, err: "", loadingYear: "", seq: 0, st: "" as SaveSt, msg: "", busy: false };
+// errY = 받지 못한 학년도(왼쪽 학년도를 바꾸면 그 해를 새로 부름)
+const M = { ws: "", errY: "", data: null as Resp | null, err: "", loadingYear: "", seq: 0, st: "" as SaveSt, msg: "", busy: false };
 /** 실제 면접일 칸에 친(고른) 값이 저장된 값과 다른 동안: '학년도|학교' → 칸 값. 이 동안 칸 옆에 [저장](#216 확인 — 달력에서 고르면 칸을 떠나기 전까지 저장되지 않으므로) */
 const ivEdit = new Map<string, string>();
 /** 다시 보내기 열쇠(항목 128, shared/core/resend) */
 const KEYS = sendKeys();
-const thisYear = () => String(new Date().getFullYear() + 1);
-const yearOf = () => M.year || String(L.data?.years[0]?.school_year ?? thisYear());
+/** 학년도 = 왼쪽 '입시 학년도'(화면 안 고르기 없음, 항목 117 E5) */
+const yearOf = oneYear;
 
 async function load(app: App): Promise<void> {
   const my = ++M.seq, y = yearOf();
@@ -38,7 +41,7 @@ async function load(app: App): Promise<void> {
     const d = await api<Resp>("admMockGet", { school_year: Number(y) });
     if (my !== M.seq) return;
     M.data = d; M.err = "";
-  } catch (e) { if (my !== M.seq) return; M.err = errMsg(e); }
+  } catch (e) { if (my !== M.seq) return; M.err = errMsg(e); M.errY = y; }
   M.loadingYear = ""; app.redraw();
 }
 /** 저장 하나(칸·날짜·면접일): 서버가 답한 뒤에만 '저장됨'. 409 면 남의 값을 덮지 않고 새로 불러와 알린다 */
@@ -55,12 +58,13 @@ const stuName = (s: Stu | undefined) => (!s ? "(알 수 없는 학생)" : s.othe
 
 export function mockMain(app: App): TemplateResult {
   if (!can(app, "admission", "editor")) return deniedMain({ kind: "perm", msg: "모의면접 일정은 입시 입력 권한이 있는 선생님만 볼 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.", go: { href: admHref(app.ws, "interviews"), label: "예상질문·답변으로 가기" } });
-  if (M.ws !== app.ws) Object.assign(M, { ws: app.ws, year: "", data: null, err: "", st: "" });
+  if (M.ws !== app.ws) Object.assign(M, { ws: app.ws, data: null, err: "", st: "" });
+  // 왼쪽 학년도를 바꾸면 앞 해 일정은 내리고(그 해 칸을 고치지 않게) 새로 부른다
+  if (M.data && String(M.data.school_year) !== yearOf()) M.data = null;
+  if (M.err && M.errY !== yearOf()) M.err = "";
+  yearScreen({ extra: admYears() });
   if ((!M.data || String(M.data.school_year) !== yearOf()) && M.loadingYear !== yearOf() && !M.err) void load(app);
-  const years = [...new Set([...(L.data?.years ?? []).map((y) => String(y.school_year)), yearOf()])].sort().reverse();
-  const cond = condBar(app, { summary: `${yearOf()}학년도 입시`, body: cf(html`<select class="sel" aria-label="입시 학년도" .value=${yearOf()}
-    @change=${(e: Event) => { M.year = (e.target as HTMLSelectElement).value; M.data = null; M.err = ""; app.redraw(); }}>
-    ${years.map((y) => html`<option value=${y} ?selected=${y === yearOf()}>${y}학년도 입시</option>`)}</select>`) });
+  const cond = condBar(app, { summary: "", lead: oneYearLead(app) });
   const hd = head({ title: "모의면접 일정", cond, save: saveState(M.st, { detail: M.msg }),
     chips: M.data ? html`<span class="chip">날짜 ${M.data.days.length}일</span><span class="chip">배정 ${M.data.slots.length}칸</span>` : undefined,
     primary: html`<button class="btn pri" ?disabled=${M.busy || !M.data} @click=${() => dayDialog(app, null)}>+ 날짜 추가</button>` });

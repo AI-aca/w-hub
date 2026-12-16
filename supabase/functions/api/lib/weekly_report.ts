@@ -47,7 +47,7 @@ export function strengths(r: Row, st: Stats, subjects: Subject[]): { good: Sw[];
   if (r.mockSci != null && st.mockSci != null) { const d = r.mockSci - st.mockSci; push(d, `${EV} 과학 평균 ${f1(r.mockSci)}점, 반 평균 ${f1(st.mockSci)}보다 ${sg(d)}`, `${EV} 과학(${sg(d)})`, GOALS.ms(), { k: "ms", cur: r.mockSci, avg: st.mockSci }); }
   if (r.trend.length >= 2) {
     const a = r.trend[0], b = r.trend[r.trend.length - 1], d = b.comp - a.comp;
-    if (Math.abs(d) >= 6) push(d / 2, `${EV} 종합 ${a.round}회 ${f1(a.comp)} → ${b.round}회 ${f1(b.comp)} (${sg(d)}, 200점)`, d > 0 ? `${EV} 상승 흐름(${sg(d)})` : `${EV} 하락 흐름(${sg(d)})`, GOALS.tr(), { k: "tr", first: a, last: b });
+    if (Math.abs(d) >= 6) push(d / 2, `${EV} 종합 ${a.round}회차 ${f1(a.comp)} → ${b.round}회차 ${f1(b.comp)} (${sg(d)}, 200점)`, d > 0 ? `${EV} 상승 흐름(${sg(d)})` : `${EV} 하락 흐름(${sg(d)})`, GOALS.tr(), { k: "tr", first: a, last: b });
   }
   if (r.agg.test != null && st.test != null) { const d = r.agg.test - st.test; push(d, `위클리테스트 평균 ${f1(r.agg.test)}점, 반 평균 ${f1(st.test)}보다 ${sg(d)}`, `테스트(${sg(d)})`, GOALS.ts(), { k: "ts", cur: r.agg.test, avg: st.test }); }
   if (r.agg.hw != null && st.hw != null) { const d = (r.agg.hw - st.hw) / 3; push(d, `과제 평균 ${f1(r.agg.hw)}점, 반 평균 ${f1(st.hw)}`, "과제 성실도", GOALS.hw(), { k: "hw", cur: r.agg.hw, avg: st.hw }); }
@@ -113,7 +113,7 @@ export function summaryText(r: Row, st: Stats, adm: Adm[], k: number, subjects: 
   const x = mean(rs.map((t) => t.comp)), y = mean(rs.map((t) => st.round[t.round] && st.round[t.round].comp).filter((v): v is number => v != null));
   const sw = strengths(r, st, subjects);
   const diff = (x as number) - ((y ?? 0) as number); // 원본은 null 을 0 으로 계산
-  let s = `${r.name} 학생은 ${k}차 기간(${EV} ${a}~${b}회) ${EV} 종합 평균 ${f1(x)}점(200점 만점)으로 반 평균 ${f1(y)}점보다 ${Math.abs(diff).toFixed(1)}점 ${(x as number) >= (y ?? 0) ? "높습니다" : "낮습니다"}. `;
+  let s = `${r.name} 학생은 리포트 ${k}차 기간(${EV} ${a}~${b}회차) ${EV} 종합 평균 ${f1(x)}점(200점 만점)으로 반 평균 ${f1(y)}점보다 ${Math.abs(diff).toFixed(1)}점 ${(x as number) >= (y ?? 0) ? "높습니다" : "낮습니다"}. `;
   if (sw.good[0]) s += `가장 큰 강점은 ${sw.good[0].s}이고, `;
   if (sw.bad[0]) s += `${sw.bad[0].s} 부분은 보완이 필요합니다. `; else if (sw.good[0]) s += "뚜렷한 약점 없이 고르게 유지되고 있습니다. ";
   const h = hope1 && grpOf(hope1) != null ? adm[grpOf(hope1)!] : null;

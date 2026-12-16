@@ -89,7 +89,7 @@ function saveCut(app: App, round: number, grp: number, g: string, raw: string, d
   const cut = R.cut!, term = cut.term;
   const wf = cut.weeks.find((w) => w.mock && w.round === round)?.from ?? "";
   void cellSave({
-    app, screen: "rules", key: `rules:cut:${term}:${round}:${grp}`, label: `${round}회 ${g} 커트라인`, raw, before: cut.cut[round]?.[grp] ?? null,
+    app, screen: "rules", key: `rules:cut:${term}:${round}:${grp}`, label: `${round}회차 ${g} 커트라인`, raw, before: cut.cut[round]?.[grp] ?? null,
     put: async (from) => {
       const x = await api<{ cut: EvResp["cut"]; conflict?: boolean; value: number | null }>("cutSave", { term_id: term, round, grp, week_from: wf, value: raw, from });
       cut.cut = x.cut;
@@ -209,10 +209,10 @@ function cutCard(app: App, ad: boolean): TemplateResult {
     if (!rounds.length) return html`<div class="empty">이 학기에는 ${EV} 회차가 없습니다. 시간표 › 날짜별 회차에서 회차를 열고 ‘${EV} 회차’에 표시하면 여기에 나옵니다.</div>`;
     return inputGrid({
       label: `회차별 ${EV} 커트라인 표`, cls: "cutt", style: "width:auto",
-      head: html`<tr><th class="fx" style="left:0">커트라인 그룹</th>${rounds.map((w) => html`<th class="c">${w.round}회<br><span class="note">${nw(mdw(w.from))}</span></th>`)}</tr>`,
+      head: html`<tr><th class="fx" style="left:0">커트라인 그룹</th>${rounds.map((w) => html`<th class="c">${w.round}회차<br><span class="note">${nw(mdw(w.from))}</span></th>`)}</tr>`,
       body: html`${d.groups.map((g, gi) => html`<tr><td class="fx" style="left:0;white-space:nowrap"><b>${g}</b></td>${rounds.map((w, ci) => {
         const c = keep(k(w.round!, gi), d.cut[w.round!]?.[gi], (raw, done) => saveCut(app, w.round!, gi, g, raw, done));
-        return html`<td class="inp ${sendingCell(k(w.round!, gi)) ? "saving" : ""}" style="width:90px"><input type="number" step="0.5" min="0" max="200" aria-label=${`${w.round}회 ${g} 커트라인`}
+        return html`<td class="inp ${sendingCell(k(w.round!, gi)) ? "saving" : ""}" style="width:90px"><input type="number" step="0.5" min="0" max="200" aria-label=${`${w.round}회차 ${g} 커트라인`}
           .value=${c.v} @input=${c.input} @blur=${c.blur} ?disabled=${!ad} data-gr=${gi} data-gc=${ci} @keydown=${(e: KeyboardEvent) => gridMove(e, gi, ci)}
           @change=${c.change}></td>`;
       })}</tr>`)}`,

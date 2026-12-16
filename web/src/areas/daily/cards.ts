@@ -141,7 +141,7 @@ export function parsePaste(text: string): Record<string, unknown>[] {
     };
   });
 }
-/** 여러 줄 붙여넣기: 전부 아니면 없음 — 한 줄이라도 틀리면 아무것도 넣지 않고 몇째 줄 어느 칸이 왜 틀렸는지 보인다 */
+/** 여러 줄 붙여넣기: 전부 아니면 없음 — 한 줄이라도 틀리면 아무것도 넣지 않고 몇 번째 줄 어느 칸이 왜 틀렸는지 보인다 */
 export function pasteDialog(app: App, first = ""): void {
   // 보낸 화면 열쇠: 이 창에서 같은 글을 다시 넣으면(응답을 못 받아 다시 누름) 같은 열쇠라 서버가 두 번 넣지 않는다(항목 128).
   //   글마다 열쇠를 기억한다 — 글을 고쳤다가 처음 글로 되돌려 넣어도 처음 열쇠로 간다(검수 지적 5)
@@ -166,7 +166,7 @@ export function pasteDialog(app: App, first = ""): void {
     <p class="note" style="margin:8px 0 0">${parsePaste(st.text).length}줄 · ${dt(D.day)} 에 넣습니다.</p>
     ${chainBad() ? html`<div class="daily-errs" role="alert" data-testid="daily-paste-chain">${chain} 붙여 넣은 줄에 신규·재등록·퇴원·휴원이 있어 넣을 수 없습니다(진단·가등록 줄만 됩니다).</div>` : nothing}
     ${st.errors.length ? html`<div class="daily-errs" role="alert"><b>넣지 않았습니다. 고칠 곳 ${st.errors.length}개:</b><ul>${st.errors.slice(0, 20).map((x) =>
-      html`<li>${x.row}째 줄${x.field_ko ? ` ${x.field_ko}` : ""}: ${x.error}</li>`)}</ul></div>` : nothing}</div>
+      html`<li>${x.row}번째 줄${x.field_ko ? ` ${x.field_ko}` : ""}: ${x.error}</li>`)}</ul></div>` : nothing}</div>
     <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${st.busy || !st.text.trim() || chainBad()} @click=${() => void go(close, redraw)}>넣기</button></div>`, { leave: savingLeave(() => st.busy) });
 }
 

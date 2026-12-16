@@ -244,6 +244,8 @@ test("뷰어·인쇄: 지원학교 문항마다 저장된 글(세부 문항은 �
 test("권한: 열람은 읽기만(저장·잠금·AI 단추 없음) · 맡지 않은 센터 학생은 열 수 없음 · 반려는 관리", async ({ page, browser }) => {
   await open(page, "es-vw@test.kr", edUrl());
   await expect(page.getByRole("textbox", { name: "자소서 글" })).toHaveAttribute("readonly", "");
+  // 잠긴 까닭이 보임(둘러보기 12-17 — 전에는 회색 칸만 있고 왜 못 고치는지 없었음)
+  await expect(page.getByTestId("essay-viewer")).toHaveText("보기만 할 수 있는 권한(열람)입니다. 글을 고치거나 피드백·첨삭을 쓰려면 원장님께 입력 권한을 요청하세요.");
   for (const b of ["저장하기", "선생님 잠금", "잠금 풀기"]) await expect(page.getByRole("button", { name: b })).toHaveCount(0);
   await page.getByRole("tab", { name: "AI 도움받기" }).click();
   await expect(page.locator(".ps-side").getByRole("button", { name: "AI 도움받기" })).toHaveCount(0);

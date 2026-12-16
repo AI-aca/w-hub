@@ -8,6 +8,7 @@ import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { countCard, openDailyPaper, reopenedMonthsNote, saveImage } from "./cards";
+import { exportWeek, weekDays } from "./export";
 import { type DayRow, loadRange, R, weekOf, type WeekResp } from "./range";
 import { type Counts, D } from "./state";
 
@@ -16,7 +17,7 @@ const KINDS: [keyof Counts, string][] = [["regular", "정규"], ["special", "특
 
 /** 카드 '요일별': 줄 = 신규 및 재등록(유형별·계) · 퇴원 및 휴원(유형별·계) · 진단 · 가등록 · 비용 지출, 칸 = 요일 + 계 */
 function weekdayCard(app: App, w: WeekResp): TemplateResult {
-  const days = w.days.filter((d) => d.weekday !== 0 || d.has_records); // 일요일은 기록이 있을 때만
+  const days = weekDays(w); // 일요일은 기록이 있을 때만(엑셀과 같은 요일)
   const r = w.report;
   const dayLink = (d: DayRow) => html`<a href=${withQ(href(app.ws, "daily", "day"), { d: d.day })} title="이 날 일별 보고">${nw(mdw(d.day))}</a>`;
   const span = days.length + 2;
@@ -46,6 +47,7 @@ function weekHelp(): void {
       <li>‘요일별’은 날마다 신규 및 재등록 · 퇴원 및 휴원(유형별) · 진단 · 가등록 · 비용 지출입니다. 요일을 누르면 그 날 일별 보고로 갑니다.</li>
       <li>숫자는 일별 보고에 넣은 줄로 저절로 셉니다. 고칠 것은 그 날 일별 보고에서 고칩니다.</li>
       <li>일요일 열은 일요일에 넣은 줄이 있을 때만 보입니다.</li>
+      <li>‘엑셀로 내보내기’는 이 주의 학생수와 요일별 숫자를 엑셀 파일 하나(총계 · 요일별)로 받습니다. 숫자는 화면과 같습니다.</li>
     </ul></div>`);
 }
 
@@ -56,7 +58,8 @@ export function weekMain(app: App, cond: TemplateResult): TemplateResult {
   const hd = head({
     title: "주별 보고", cond,
     primary: html`<button class="btn pri" ?disabled=${!w} @click=${() => void saveImage("daily-week", `주별 보고_${w?.from ?? D.day}`)}>이미지로 저장</button>`,
-    actions: html`<button class="btn" ?disabled=${!w} title="보고를 종이 모양으로 보고 인쇄(인쇄 창에서 PDF로 저장도 됨)" @click=${() => openDailyPaper(app, { title: "주별 보고", info: range, id: "daily-week", base: `주별 보고_${w?.from ?? D.day}` })}>보기·인쇄</button>
+    actions: html`<button class="btn" ?disabled=${!w} @click=${() => w && exportWeek(w)}>엑셀로 내보내기</button>
+      <button class="btn" ?disabled=${!w} title="보고를 종이 모양으로 보고 인쇄(인쇄 창에서 PDF로 저장도 됨)" @click=${() => openDailyPaper(app, { title: "주별 보고", info: range, id: "daily-week", base: `주별 보고_${w?.from ?? D.day}` })}>보기·인쇄</button>
       <button class="btn" @click=${weekHelp}>사용법 안내</button>`,
   });
   const reload = () => void loadRange(app, "week", D.day);

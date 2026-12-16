@@ -109,7 +109,7 @@ test("167 지원·합격 [연락처·담당] 표: 지원학교 둘·수학/과�
   await expect(a.nth(7)).toHaveText("010-0000-1111");
   await expect(row(page, "가상남참고").locator("td").nth(6)).toHaveText("-");
   await shot(page, "167_학생정보_표");
-  await seg.getByRole("tab", { name: "합불·링크" }).click();
+  await seg.getByRole("tab", { name: "합격·링크" }).click();
   await expect(page.getByRole("tablist", { name: "학교 구분" })).toBeVisible();
 });
 

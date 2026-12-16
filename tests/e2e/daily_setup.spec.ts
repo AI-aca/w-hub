@@ -200,8 +200,8 @@ test("비용 구분 목록: 더하기 · 이름 바꾸기 · 순서 · 빼기(�
   expect((await settings(request)).settings.expense_methods).toEqual(["가상 계좌이체"]);
   await expect(page.getByRole("button", { name: "가상 계좌이체 빼기" })).toBeDisabled(); // 하나는 남아야 함
   await page.goto(dayUrl("2026-03-05"));
-  await expect(page.getByLabel("비용 1째 줄 구분")).toHaveValue("법인카드");
-  await expect(page.getByLabel("비용 1째 줄 구분").locator("option")).toHaveText(["가상 계좌이체", "법인카드"]);
+  await expect(page.getByLabel("비용 1번째 줄 구분")).toHaveValue("법인카드");
+  await expect(page.getByLabel("비용 1번째 줄 구분").locator("option")).toHaveText(["가상 계좌이체", "법인카드"]);
 });
 
 test("유형 안내 글: 설정에 적으면 일별 보고 '그날 줄' 위에 줄바꿈 그대로 · 비우면 사라짐", async ({ page }) => {
@@ -409,19 +409,19 @@ test("뒤 달이 마감이면 앞 날짜의 학생수만 잠김(PR #147 검수 �
   await expect(page.getByTestId("daily-chain-lock")).toContainText(why);
   await expect(page.getByTestId("daily-lock")).toHaveCount(0);
   await expect(page.locator(".head").getByRole("button", { name: "+ 그날 줄" })).toBeVisible();
-  const ty = page.getByLabel("1째 줄 구분");
+  const ty = page.getByLabel("1번째 줄 구분");
   await expect(ty).toHaveValue("new");
   await expect(ty.locator('option[value="re"]')).toBeEnabled(); // 신규 ↔ 재등록은 학생수 그대로
   for (const t of ["quit", "pause", "diag", "pre"]) await expect(ty.locator(`option[value="${t}"]`)).toBeDisabled();
-  await expect(page.getByLabel("1째 줄 유형")).toBeDisabled();
-  await expect(page.getByLabel("1째 줄 유형")).toHaveAttribute("title", why);
-  await expect(page.getByRole("button", { name: "1째 줄 삭제" })).toBeDisabled();
+  await expect(page.getByLabel("1번째 줄 유형")).toBeDisabled();
+  await expect(page.getByLabel("1번째 줄 유형")).toHaveAttribute("title", why);
+  await expect(page.getByRole("button", { name: "1번째 줄 삭제" })).toBeDisabled();
   // 가등록 줄(2째): 신규 등으로 바꾸는 구분은 꺼짐, 진단은 됨
-  for (const t of ["new", "re", "quit", "pause"]) await expect(page.getByLabel("2째 줄 구분").locator(`option[value="${t}"]`)).toBeDisabled();
-  await expect(page.getByLabel("2째 줄 구분").locator('option[value="diag"]')).toBeEnabled();
-  await expect(page.getByLabel("1째 줄 기록")).toBeEnabled();
-  await page.getByLabel("1째 줄 기록").fill("가상 기록 고침");
-  await page.getByLabel("1째 줄 기록").press("Tab");
+  for (const t of ["new", "re", "quit", "pause"]) await expect(page.getByLabel("2번째 줄 구분").locator(`option[value="${t}"]`)).toBeDisabled();
+  await expect(page.getByLabel("2번째 줄 구분").locator('option[value="diag"]')).toBeEnabled();
+  await expect(page.getByLabel("1번째 줄 기록")).toBeEnabled();
+  await page.getByLabel("1번째 줄 기록").fill("가상 기록 고침");
+  await page.getByLabel("1번째 줄 기록").press("Tab");
   await expect(page.locator(".savest")).toHaveText(/저장됨/);
   // 등록 대기: '등록으로 바꾸기'는 꺼지고 까닭이 보임, '오지 않음'은 켜져 있고 됨 → 되돌리기
   await expect(page.getByTestId("daily-pre-why")).toHaveText(`‘등록으로 바꾸기’가 꺼져 있습니다. ${why} ‘오지 않음’은 됩니다.`);
@@ -443,7 +443,7 @@ test("뒤 달이 마감이면 앞 날짜의 학생수만 잠김(PR #147 검수 �
   await expect(pd.getByTestId("daily-paste-chain")).toHaveCount(0);
   await pd.getByRole("button", { name: "넣기" }).click();
   await expect(pd).toHaveCount(0);
-  await expect(page.getByLabel("3째 줄 학생")).toHaveValue("가상학생54"); // 1째 신규 · 2째 가등록 · 3째 붙여 넣은 진단
+  await expect(page.getByLabel("3번째 줄 학생")).toHaveValue("가상학생54"); // 1째 신규 · 2째 가등록 · 3째 붙여 넣은 진단
   // 마감한 달(3월 10일)을 보는 중에도 '오지 않음'은 켜짐, '등록으로 바꾸기'는 꺼지고 까닭
   await page.goto(dayUrl("2026-03-10"));
   await expect(page.getByTestId("daily-lock")).toBeVisible();

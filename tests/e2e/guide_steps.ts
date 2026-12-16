@@ -446,12 +446,12 @@ export const TASKS: Task[] = [
     "d-day-1": async (p) => { await click(p, top(p, ui("d-day-1", 0))); await expect(p.locator("h1.title")).toHaveText(ui("d-day-1", 1), LOAD); await point(p, side(p, ui("d-day-1", 1))); },
     "d-day-2": async (p) => {
       await click(p, p.locator(".head").getByRole("button", { name: ui("d-day-2"), exact: true }));
-      await choose(p, p.getByLabel("1째 줄 구분", { exact: true }), "re");
-      await choose(p, p.getByLabel("1째 줄 유형", { exact: true }), "regular");
+      await choose(p, p.getByLabel("1번째 줄 구분", { exact: true }), "re");
+      await choose(p, p.getByLabel("1번째 줄 유형", { exact: true }), "regular");
     },
     "d-day-3": async (p) => {
-      await type(p, p.getByLabel("1째 줄 학생", { exact: true }), DSTU[3]); await p.keyboard.press("Tab"); await rest(p, 600);
-      await type(p, p.getByLabel("1째 줄 수강료", { exact: true }), "280000"); await p.keyboard.press("Tab"); await rest(p, 900);
+      await type(p, p.getByLabel("1번째 줄 학생", { exact: true }), DSTU[3]); await p.keyboard.press("Tab"); await rest(p, 600);
+      await type(p, p.getByLabel("1번째 줄 수강료", { exact: true }), "280000"); await p.keyboard.press("Tab"); await rest(p, 900);
       await expect(p.locator(".head .savest")).toHaveText("저장됨", LOAD);
     },
     "d-day-4": async (p) => {
@@ -574,7 +574,7 @@ export const TASKS: Task[] = [
       await click(p, dlg(p).getByRole("tab", { name: ui("s-rep-2", 2), exact: true }));
       await rest(p, 600);
       await click(p, dlg(p).getByRole("tab", { name: ui("s-rep-2", 3), exact: true }));
-      await expect(dlg(p).getByLabel("채점 요약")).toBeVisible(LOAD);
+      await expect(dlg(p).getByLabel("진단 요약")).toBeVisible(LOAD);
     },
     "s-rep-3": async (p) => {
       await point(p, dlg(p).getByRole("link", { name: ui("s-rep-3"), exact: true }));

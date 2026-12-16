@@ -104,7 +104,7 @@ test("커트라인·1지망: 실전특강 설정에서 커트라인을 넣고 �
   await expect(cutCard).toBeVisible();
   // 결정 12: 커트라인은 모의 표시 순번에 붙으므로, 표시를 바꾸면 밀린다는 안내가 입력 칸 바로 아래에 있다
   await expect(cutCard.locator(".note").last()).toContainText("다른 회차로 밀립니다");
-  const cut = (round: number, g: string) => page.getByLabel(`${round}회 ${g} 커트라인`);
+  const cut = (round: number, g: string) => page.getByLabel(`${round}회차 ${g} 커트라인`);
   // 모의 종합 200점 환산 최근 3회 평균 기준: 그룹0 안전선 150~160, 그룹1 140
   // 칸 하나를 고치고 서버 응답이 올 때까지 기다린 뒤 다음 칸으로(토스트 글자는 겹쳐 보여 기준이 못 됨)
   const put = async (r: number, g: string, v: string) => {
@@ -157,7 +157,7 @@ test("커트라인·1지망: 실전특강 설정에서 커트라인을 넣고 �
   await page.locator("table.ev tbody tr").filter({ hasText: "이준호" }).click();
   await expect(page.getByLabel("1지망")).toHaveValue("서울과학고");
   await page.goto(`/#/weiz/class/${S.term}/rules`);
-  await expect(page.getByLabel("6회 서울·경기·한과영 커트라인")).toHaveValue("160");
+  await expect(page.getByLabel("6회차 서울·경기·한과영 커트라인")).toHaveValue("160");
 });
 
 test("집중관리 반별 표에 1지망 판단 칸", async ({ page }) => {
@@ -178,7 +178,7 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   };
   await openStu("강나래");
   await expect(dlg.locator(".rp-page")).toHaveCount(3);
-  await expect(dlg.locator(".rp-sum p")).toHaveText(/강나래 학생은 1차 기간\(실전특강 평가 1~3회\)/);
+  await expect(dlg.locator(".rp-sum p")).toHaveText(/강나래 학생은 리포트 1차 기간\(실전특강 평가 1~3회차\)/);
   await expect(dlg.locator(".rp-kpi")).toContainText("실전특강 평가 환산 총점 (200)");
   await expect(dlg.locator("svg[aria-label='실전특강 평가 종합 추이(200점)']")).toBeVisible();
   await expect(dlg.locator(".rp-page").nth(1)).toContainText("실전특강 평가 성적표");
@@ -226,7 +226,7 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   const edit = () => page.locator(".rp-list tbody tr", { hasText: "강나래" }).getByRole("button", { name: "총평 고치기" }).click();
   await edit();
   const ta = page.locator("dialog.sheet .rp-sum textarea");
-  await expect(ta).toHaveValue(/강나래 학생은 1차 기간/);
+  await expect(ta).toHaveValue(/강나래 학생은 리포트 1차 기간/);
   await ta.fill("직접 쓴 총평입니다.");
   await ta.press("Tab");
   await expect(page.locator("dialog.sheet .rp-tools")).toContainText("저장된 총평");
@@ -234,7 +234,7 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await edit();
   await expect(ta).toHaveValue("직접 쓴 총평입니다.");
   await page.locator("dialog.sheet").getByRole("button", { name: "자동 문안 다시 넣기" }).click();
-  await expect(ta).toHaveValue(/강나래 학생은 1차 기간/);
+  await expect(ta).toHaveValue(/강나래 학생은 리포트 1차 기간/);
   // 3000자 넘는 총평은 몰래 자르지 않고 알림, 칸의 글은 그대로(검수 L-2)
   const long = "가".repeat(3001);
   await ta.fill(long);
@@ -246,7 +246,7 @@ test("학생 리포트: 1차·2차, 총평 고치기, 사후관리 한 줄, 인�
   await page.getByRole("dialog", { name: "닫을까요?" }).getByRole("button", { name: "버리고 닫기" }).click();
   await expect(page.locator("dialog.sheet")).toHaveCount(0);
   // 2차: 지난 기간 사후관리 한 줄(박서연 = 보충수업 1회, 학부모 상담 1회)
-  await page.getByRole("tab", { name: /^2차/ }).click();
+  await page.getByRole("tab", { name: /^리포트 2차/ }).click();
   await openStu("박서연");
   await expect(dlg.locator(".rp-care")).toContainText("지난 리포트 이후(03-21 (토) ~ 04-11 (토)) 학원에서 보충수업 1회, 학부모 상담 1회를 진행했습니다.");
   await expect(dlg.locator("svg[aria-label='실전특강 평가 종합 추이(200점)']")).toBeVisible();
@@ -270,8 +270,8 @@ test("실전특강 평가 성적표: 회차·반, 평균·상위 %·환산·석�
   await expect(mx.nth(8)).toHaveText("120");
   await expect(mx.nth(9)).toHaveText("80");
   await expect(mx.nth(10)).toHaveText("200");
-  await page.getByRole("tab", { name: "2회", exact: true }).click();
-  await expect(page.locator(".card .ch b", { hasText: "2회 · 03-14 (토)" })).toBeVisible();
+  await page.getByRole("tab", { name: "2회차", exact: true }).click();
+  await expect(page.locator(".card .ch b", { hasText: "2회차 · 03-14 (토)" })).toBeVisible();
   await shot(page, "40_모의고사_성적표");
   // 보통 인쇄(브라우저 인쇄): 가상 자료 6명·과목·석차가 찬 본을 PDF 로 남긴다(#154 검수 L-4)
   if (shots) {
@@ -287,7 +287,7 @@ test("실전특강 평가 성적표: 회차·반, 평균·상위 %·환산·석�
   const pv = page.locator("dialog.pv");
   await expect(pv.locator(".paper.land")).toHaveCount(1);
   await expect(pv.locator(".paper-title")).toHaveText("실전특강 평가 성적표");
-  await expect(pv.locator(".paper-info")).toContainText("2회 · 03-14 (토)");
+  await expect(pv.locator(".paper-info")).toContainText("2회차 · 03-14 (토)");
   await expect(pv.locator(".paper-f .paper-pg")).toHaveText("1 / 1");
   expect(await cells("dialog.pv .paper table.mk tr")).toEqual(screen);
   await expect(pv.locator(".paper.over")).toHaveCount(0);

@@ -61,11 +61,11 @@ function trackCard(app: App, sid: string, t: FoTrack, part: AdmPart): TemplateRe
     rows = line("대상 아님", html`<span class="note">생기부 분석만 하는 학생입니다(자소서·면접·합불·학생 링크 없음). [생기부] 탭 위쪽의 '입시 관리' 체크칸을 켜면 씁니다.</span>`);
   } else if (part === "apply") {
     rows = fo
-      ? html`${line("지원학교", html`${t.target_school && t.target_school !== UNSET ? t.target_school : html`<span class="chip bad">미지정</span>${applyGo}`}
+      ? html`${line("지원학교", html`${t.target_school && t.target_school !== UNSET ? t.target_school : html`<span class="note">미정</span>${applyGo}`}
           <span class="note">· 담당 ${t.teacher_name || "-"} · 학급 ${t.class_group || "미정"}</span>`)}
         ${line("지원·합격", html`${t.results.result_1st || t.results.result_final
           ? html`서류 전형 ${res(t.results.result_1st)} · 최종 합격 ${res(t.results.result_1st === "불" ? "불" : t.results.result_final)}` : html`<span class="note">아직 결과 없음</span>${applyGo}`}`)}`
-      : html`${line("지원학교", html`${t.target_school || html`<span class="note">아직 정하지 않음</span>${applyGo}`}${t.math_teacher || t.science_teacher ? html` <span class="note">· 수학 ${t.math_teacher || "-"} · 과학 ${t.science_teacher || "-"}</span>` : nothing}`)}
+      : html`${line("지원학교", html`${t.target_school || html`<span class="note">미정</span>${applyGo}`}${t.math_teacher || t.science_teacher ? html` <span class="note">· 수학 ${t.math_teacher || "-"} · 과학 ${t.science_teacher || "-"}</span>` : nothing}`)}
         ${line("지원·합격", html`${results(t.results)}${hasResult(t.results) ? nothing : applyGo}`)}`;
   } else if (part === "essay") {
     rows = line("자소서", e

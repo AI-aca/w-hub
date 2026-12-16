@@ -29,7 +29,7 @@ const call = (rq: APIRequestContext, action: string, body: J = {}, tk = S.owner,
 const widths = (page: Page, where: string, name: string) => widthsCheck(page, where, name, shot, "table.daily-g");
 const open = openAs;
 const dayUrl = (d: string, ws = WS) => `/#/${ws}/daily/day?d=${d}`;
-const cell = (page: Page, n: number, f: string) => page.getByLabel(`${n}째 줄 ${f}`, { exact: true });
+const cell = (page: Page, n: number, f: string) => page.getByLabel(`${n}번째 줄 ${f}`, { exact: true });
 const rep = (page: Page, label: string) => page.getByRole("table", { name: label });
 /** 당일 학생수 표의 정규·특강·별도·계 */
 const curCounts = (page: Page) => repCounts(page, "당일 학생수");
@@ -157,7 +157,7 @@ test("줄 넣기·고치기·삭제·되살리기: 넣는 대로 학생수가 �
   const srv = await call(request, "dailyDay", { day: DAY }, S.owner);
   await expect.poll(() => curCounts(page)).toEqual(["regular", "special", "separate", "total"].map((k) => srv.report.cur[k]));
   // 삭제 → 확인 창 → 빠짐, 되살리기 → 돌아옴
-  await page.getByRole("button", { name: "2째 줄 삭제" }).click();
+  await page.getByRole("button", { name: "2번째 줄 삭제" }).click();
   await dlg(page, "줄 삭제").getByRole("button", { name: "삭제" }).click();
   await expect.poll(() => curCounts(page)).toEqual([101, 10, 5, 116]);
   await page.getByRole("button", { name: "펼치기" }).click();
@@ -203,7 +203,7 @@ test("진단 → 신규에서 유형을 안 고르면: 저장됨이 아니라 �
   await cell(page, 1, "구분").selectOption("new");
   await expect(page.locator(".savest.ok")).toHaveCount(0);
   await expect(page.locator(".savest.bad")).toHaveText("저장 안 됨");
-  await expect(page.getByTestId("daily-wait")).toHaveText("1째 줄은 아직 저장되지 않았습니다. 진단이 아닌 줄은 유형(정규·특강·별도)을 골라야 저장됩니다.");
+  await expect(page.getByTestId("daily-wait")).toHaveText("1번째 줄은 아직 저장되지 않았습니다. 진단이 아닌 줄은 유형(정규·특강·별도)을 골라야 저장됩니다.");
   await widths(page, "유형을 고르기 전 줄", "wait_row");
   // ▶ 로 옮기려 하면 묻는다 — 취소하면 그대로
   const date = page.getByLabel("날짜", { exact: true });
@@ -234,10 +234,10 @@ test("진단 → 신규에서 유형을 안 고르면: 저장됨이 아니라 �
 test("비용 줄: 구분(설정 목록)·금액·내용 → 합계 한 줄에 들어감", async ({ page }) => {
   await open(page, "dd-ed@test.kr", dayUrl(DAY));
   await page.locator(".card").filter({ has: page.getByRole("heading", { name: "비용 지출" }) }).getByRole("button", { name: "+ 지출 줄" }).click();
-  await page.getByLabel("비용 1째 줄 금액").fill("105000");
-  await page.getByLabel("비용 1째 줄 금액").press("Tab");
-  await page.getByLabel("비용 1째 줄 내용").fill("가상 비품");
-  await page.getByLabel("비용 1째 줄 내용").press("Tab");
+  await page.getByLabel("비용 1번째 줄 금액").fill("105000");
+  await page.getByLabel("비용 1번째 줄 금액").press("Tab");
+  await page.getByLabel("비용 1번째 줄 내용").fill("가상 비품");
+  await page.getByLabel("비용 1번째 줄 내용").press("Tab");
   await expect.poll(async () => (await db`select method, amount, note from daily.expenses where day = ${DAY}::date and deleted_at is null`).map((x) => [x.method, x.amount, x.note])).toEqual([["법인카드", 105000, "가상 비품"]]);
   await expect(page.getByTestId("daily-sum")).toContainText("비용 지출 105,000원");
 });
@@ -292,7 +292,7 @@ test("열람: 입력 칸·단추가 잠기고 까닭이 보임", async ({ page }
   await expect(page.getByTestId("daily-lock")).toContainText("보기만 할 수 있는 권한(열람)입니다");
   await expect(page.locator(".head").getByRole("button", { name: "+ 그날 줄" })).toHaveCount(0);
   await expect(cell(page, 1, "학생")).toBeDisabled();
-  await expect(page.getByRole("button", { name: "1째 줄 삭제" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "1번째 줄 삭제" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /등록으로 바꾸기/ })).toHaveCount(0);
   await widths(page, "열람", "viewer");
 });
@@ -333,7 +333,7 @@ test("101줄 날: 모두 보이고 학생수가 서버 계산과 같음", async 
   await widths(page, "101줄 날", "day101");
 });
 
-test("엑셀에서 붙여넣기: 한 줄이라도 틀리면 하나도 넣지 않고 몇째 줄이 왜 틀렸는지 · 고치면 모두 들어감", async ({ page }) => {
+test("엑셀에서 붙여넣기: 한 줄이라도 틀리면 하나도 넣지 않고 몇 번째 줄이 왜 틀렸는지 · 고치면 모두 들어감", async ({ page }) => {
   await open(page, "dd-ed@test.kr", dayUrl(NEXT));
   const before = (await dbRows(NEXT)).length;
   await page.getByRole("button", { name: "엑셀에서 붙여넣기" }).click();
@@ -341,7 +341,7 @@ test("엑셀에서 붙여넣기: 한 줄이라도 틀리면 하나도 넣지 않
   const good = "신규\t정규\t가상학생20\t가상중\t2학년\t9A(1)화\t300,000\t가상 기록";
   await box.getByLabel("붙여 넣을 줄").fill([good, "신규\t없는유형\t가상학생21\t가상중\t2\t9A\t300000\t", "진단\t\t가상학생22\t가상초\t5\t\t\t"].join("\n"));
   await box.getByRole("button", { name: "넣기" }).click();
-  await expect(box.getByRole("alert")).toContainText("2째 줄 유형");
+  await expect(box.getByRole("alert")).toContainText("2번째 줄 유형");
   expect((await dbRows(NEXT)).length, "전부 아니면 없음").toBe(before);
   await box.getByLabel("붙여 넣을 줄").fill([good, "재등록\t특강\t가상학생21\t가상중\t2\t9A\t300000\t", "진단\t\t가상학생22\t가상초\t5\t\t\t"].join("\n"));
   await box.getByRole("button", { name: "넣기" }).click();
@@ -374,7 +374,7 @@ test("끊겨 보관 중인 새 줄: 날짜를 옮기려 하면 묻고, 갔다 �
   await page.locator(".head").getByRole("button", { name: "+ 그날 줄" }).click();
   await cell(page, 1, "유형").selectOption("regular");
   // 새 줄을 칸 차례대로 넣는 중(이름 전)은 오류가 아니다: 머리에 빨간 '저장 안 됨' 없이 그 줄 아래 회색 안내만(확인 검수 #138 낮음)
-  await expect(page.getByTestId("daily-wait")).toHaveText("1째 줄은 학생 이름을 넣으면 저장됩니다.");
+  await expect(page.getByTestId("daily-wait")).toHaveText("1번째 줄은 학생 이름을 넣으면 저장됩니다.");
   await expect(page.getByTestId("daily-wait")).toHaveClass(/soft/);
   await expect(page.locator(".savest.bad")).toHaveCount(0);
   await cell(page, 1, "학생").fill("가상끊김01");
