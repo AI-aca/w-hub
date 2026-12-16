@@ -216,7 +216,7 @@ export function settingsMain(app: App): TemplateResult {
     ${card("학교 목록", html`
       <div class="tbox"><table class="t" aria-label="학교 목록"><thead><tr><th>학교</th><th>학교급</th><th>사용</th><th>문항 분석 기록</th></tr></thead>
         <tbody>${scs.map((s) => html`<tr><td>${s.name}</td><td>${s.level === "중" ? "중학교" : "고등학교"}</td><td>${s.active ? "사용" : "사용 안 함"}</td><td class="note">${SG.counts ? `${SG.counts.schools.get(s.id) ?? 0}건` : SG.countErr ? "?" : "…"}</td></tr>`)}</tbody></table></div>`,
-      "학교 추가·이름 바꾸기는 관리 › 센터·학교에서(학교는 성적·명부와 같이 씀)")}
+      "학교 추가·이름 바꾸기는 관리 › [센터·학교·강사]에서(학교는 성적·명부와 같이 씀)")}
     ${codesCard(app)}
     ${importBox(app)}
     ${centerCard(app)}

@@ -91,6 +91,7 @@ export function detailMain(app: App, cn: (id: number | null) => string): Templat
         done: (t) => { d.tracks = t; void loadList(app); void loadDetail(app, s.id); },
         admEdit: can(app, "admission", "editor"), reload: () => { void loadList(app); void loadDetail(app, s.id); },
         work: S.pick === "record" || app.route.q.w === "record" ? "record" : "manage",
+        classGo: menus.has("class") && can(app, "class", "editor") ? href(app.ws, "class", "0", "roster") : undefined,
       })
       : yearsCard(years);
     body = html`${tracks}${infoCard(app, s)}`;

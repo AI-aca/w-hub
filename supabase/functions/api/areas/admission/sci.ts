@@ -147,7 +147,7 @@ export default [
       if (t.status !== "active" || t.student_status !== "active") fail("입시 관리를 끝낸 학생은 링크가 없습니다. 다시 관리한 뒤 복사하세요.");
       const [p] = await tx`select is_reference, work_manage from admission.profiles where track_id = ${t.id}`;
       if (p?.is_reference) fail("참고용 학생은 링크가 없습니다.");
-      if (p && !p.work_manage) fail("생기부 분석만 하는 학생은 링크가 없습니다. 학생 화면 머리에서 입시 관리를 켠 뒤 복사하세요.");
+      if (p && !p.work_manage) fail("생기부 분석만 하는 학생은 링크가 없습니다. 학생 화면 위쪽의 '입시 관리' 체크칸을 켠 뒤 복사하세요.");
       const r = await essayToken(tx, t.student_id, me.email, renew);
       if (!r) fail("입시 관리를 끝낸 학생은 링크가 없습니다. 다시 관리한 뒤 복사하세요.");
       const [n] = await tx`select value from core.settings where key = ${smsKeyOf(ws)}`;

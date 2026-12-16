@@ -10,6 +10,7 @@ import { ask, dt, errMsg, nw, openDialog, toast, ymdhm } from "../../shared/ui/u
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { head } from "../../shell/layout";
+import { qSetupGo } from "./sciset";
 import { label, openStudent, sch } from "./state";
 import { isManage, regOf, workCtl, workOffPage } from "./work";
 import { blank, count, cur, curSchool, dirty, E, type Item, items, limitOf, load, pickSchool, retry, save, saved, schools, SPLIT, splitParts, text, toSave } from "./essaystate";
@@ -72,7 +73,7 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
     ${callouts(app, open)}
     ${schoolTabs(schools(), curSchool()?.name ?? "", (n) => { pickSchool(n); app.redraw(); })}
     ${it ? html`<div class="ps-grid">${editPane(app, it, ed && open)}${sidePane(app, it, ed && open, admin)}</div>`
-      : html`<div class="card"><div class="empty">${curSchool() ? `${curSchool()!.name}의 자소서 문항이 아직 없습니다. 원장님이 자소서 › 자소서 설정 › 학교별 자소서 문항에서 넣으면 쓸 수 있습니다.`
+      : html`<div class="card"><div class="empty">${curSchool() ? html`${curSchool()!.name}의 자소서 문항이 아직 없습니다. ${qSetupGo(app)}`
         : app.ws === "yonsei" ? "지원학교가 아직 정해지지 않았습니다. 지원·합격 › 합격·링크 표에서 지원학교를 먼저 고르세요."
           : "지원학교가 아직 정해지지 않았습니다. 지원·합격 › 합격·링크 › [입시 정보]에서 과학고 또는 영재학교 지원학교를 먼저 정하세요."}</div></div>`}
   </div>`;
@@ -100,7 +101,7 @@ function editPane(app: App, it: Item, canEdit: boolean): TemplateResult {
   return html`<div class="card ps-main" aria-label="자소서 쓰는 칸"><div class="cb">
     <div class="ps-row">
       <select class="sel" aria-label="문항" .value=${it.key} @change=${(e: Event) => { E.key = (e.target as HTMLSelectElement).value; E.hist = ""; E.sel = null; app.redraw(); }}>
-        ${all.map((i) => html`<option value=${i.key} ?selected=${i.key === it.key}>${i.old ? `(구) [${i.school}] ${i.label}` : `${i.school} · ${i.label}`}${E.texts[i.key] !== undefined && E.texts[i.key] !== saved(i.key) ? " (고침)" : ""}</option>`)}
+        ${all.map((i) => html`<option value=${i.key} ?selected=${i.key === it.key}>${i.old ? `(지금 문항에 없음) [${i.school}] ${i.label}` : `${i.school} · ${i.label}`}${E.texts[i.key] !== undefined && E.texts[i.key] !== saved(i.key) ? " (고침)" : ""}</option>`)}
       </select>
       ${history(app, it, canEdit)}
     </div>

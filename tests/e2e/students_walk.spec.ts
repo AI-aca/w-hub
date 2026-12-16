@@ -145,5 +145,5 @@ test("8 390: 넘치는 탭 줄 끝이 흐림(더 있음) · 끝 탭을 켜면 �
 });
 
 test("끝: 시험 DB 영역 다시 끄기", () => {
-  sql(`update core.workspace_areas set ready = false where workspace_id = '${WS}' and area in ('class', 'admission')`);
+  sql(`update core.workspace_areas set ready = false where workspace_id = '${WS}' and area = 'admission'`); // 실전특강(class)은 처음부터 켜져 있음(0004)
 });

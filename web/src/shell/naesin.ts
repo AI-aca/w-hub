@@ -230,9 +230,9 @@ function cond(app: App, paper: boolean, tab: string): TemplateResult {
     ${centerSel}
     ${noYear ? nothing : cf(sel("학년도", (v) => pick(app, paper, both((s) => { s.year = Number(v); N.autoYear = false; })), html`${years.map((y) => html`<option value=${String(y)} ?selected=${y === S.year}>${y}학년도</option>`)}`))}
     ${subs.length ? cf(segBtns("과목", subs.map((s) => [s.name, s.name]), S.subject, (v) => pick(app, paper, both((s) => { s.subject = v; }))))
-      : html`<span class="note">이 센터에 쓰는 과목이 없습니다</span>`}
+      : html`<span class="note">이 센터에 쓰는 과목이 없습니다 — 왼쪽 아래 [내신 설정](관리 권한)에서 넣습니다</span>`}
     ${centerWide ? nothing : html`${noLevel ? nothing : lvlSel}
-    ${allSchools.length ? cf(schoolSel) : html`<span class="note">등록된 학교가 없습니다</span>`}
+    ${allSchools.length ? cf(schoolSel) : html`<span class="note">등록된 학교가 없습니다 — 관리 › [센터·학교·강사]에서 넣습니다</span>`}
     ${cf(segBtns("학년", grades, String(S.grade), (v) => pick(app, paper, both((s) => { s.grade = Number(v); }))))}`}
     ${scopeSel}` });
 }

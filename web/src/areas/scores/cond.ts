@@ -63,7 +63,7 @@ export function mockCond(app: App, o: { tab: string; id: number; centers?: strin
     ...(onlyExam ? [] : [M.center || "전체 센터", o.grades === false ? "" : grade || "전체 학년", M.showPast ? "과거 자료 보기" : "", o.stuLabel ?? ""])].filter(Boolean).join(" · ");
   return condBar(app, { summary, lead, body: html`
     ${yearSel}
-    ${trend || lead ? nothing : html`<span class="note">이 학년도 시험이 없습니다.</span>`}
+    ${trend || lead ? nothing : html`<span class="note">이 학년도 시험이 없습니다. 시험은 [시험 목록]에서 만듭니다.</span>`}
     ${onlyExam ? nothing : html`
       ${cf(html`<select class="sel" aria-label="센터" @change=${(e: Event) => setQ(app, () => { M.center = (e.target as HTMLSelectElement).value; M.stu = ""; })}>
         <option value="" ?selected=${!M.center}>전체 센터</option>${centers.map((c) => html`<option value=${c} ?selected=${c === M.center}>${c}</option>`)}</select>`)}

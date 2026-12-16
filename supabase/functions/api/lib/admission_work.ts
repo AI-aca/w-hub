@@ -26,7 +26,7 @@ export async function workCounts(tx: Tx, trackId: number, studentId: string) {
 export type WorkCounts = Awaited<ReturnType<typeof workCounts>>;
 
 /** 끈 등록 줄(생기부 분석만)의 자소서·예상질문 쓰기·AI 동작을 첫 줄에서 막는 말(PR #150 검수 중간 1). 읽기는 막지 않는다(끈 뒤에도 자료는 남고 다시 켜면 보여야 함) */
-export const WORK_OFF_MSG = "생기부 분석만 하는 학생입니다. 학생 화면 머리에서 입시 관리를 켜면 쓸 수 있습니다.";
+export const WORK_OFF_MSG = "생기부 분석만 하는 학생입니다. 학생 화면 위쪽의 '입시 관리' 체크칸을 켜면 쓸 수 있습니다.";
 /** 그 등록 줄이 입시 관리 켬인지(입시 칸 줄이 없으면 켬). 끔이면 409 work_off. 작업공간 B 는 늘 켬이라 걸리지 않는다 */
 export async function mustManage(tx: Tx, trackId: number): Promise<void> {
   const [p] = await tx`select coalesce(work_manage, true) as on from admission.profiles where track_id = ${trackId}`;

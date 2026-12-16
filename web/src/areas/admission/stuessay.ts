@@ -55,7 +55,7 @@ export const toSave = (i: Item): string => (i.q?.details.length ? splitParts(tex
 export const isFinal = (school?: string): boolean => !!P.data && statusOf(schools().find((s) => s.name === school) ?? schools()[0], P.data.profile.essay_status) === "최종제출";
 /** 학생이 지금 학교 글을 고칠 수 있는지(서버도 같은 규칙으로 거부): 그 학교 최종 제출·선생님 잠금이면 읽기만 */
 export const canWrite = (): boolean => !!P.data && !P.data.profile.locked && !isFinal(curSchool()?.name);
-export const name = (i: Item) => (i.old ? `(구) [${i.school}] ${i.label}` : schools().length > 1 ? `[${i.school}] ${i.label}` : i.label);
+export const name = (i: Item) => (i.old ? `(지금 문항에 없음) [${i.school}] ${i.label}` : schools().length > 1 ? `[${i.school}] ${i.label}` : i.label);
 addEventListener("beforeunload", (e) => { if (dirty() && !leavingPage()) { e.preventDefault(); e.returnValue = ""; } });
 
 export async function load(): Promise<void> {
@@ -107,7 +107,7 @@ function viewer(d: Resp): TemplateResult {
         return html`<section class="ev-q"><h2>[${q.label}]</h2>${q.content ? html`<div class="ev-prompt">${q.content}</div>` : nothing}
           <div class="ev-ans">${!t.trim() ? html`<span class="note">내용 없음</span>` : parts ? parts.map((p, i) => html`<div class="ev-part"><b>[${q.details[i]?.title || `세부항목 ${i + 1}`}]</b><div class="ev-txt">${p.trim() || html`<span class="note">내용 없음</span>`}</div></div>`)
             : html`<div class="ev-txt">${t}</div>`}</div></section>`;
-      }) : html`<div class="empty">작성된 자소서 내용이 없습니다(지원학교 문항이 아직 없습니다).</div>`}
+      }) : html`<div class="empty">작성된 자소서 내용이 없습니다. 지원학교 문항이 아직 준비되지 않았습니다. 선생님께 문의하세요.</div>`}
     </div></div>`;
 }
 

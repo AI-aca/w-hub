@@ -166,7 +166,7 @@ export const BY_MENU: Record<string, MenuGuide> = {
   daily: { name: "일일보고", tasks: [
     { id: "d-day", title: "오늘 보고 적기", need: { area: DAILY, role: "editor" }, steps: [
       { text: "위 띠의 [일일보고]를 누르면 오늘 날짜의 [일별 보고]가 열립니다. 위 '당일 학생수' 표는 저장한 줄로 바로 다시 셉니다.", clip: "d-day-1", go: to("daily") },
-      { text: "머리의 [+ 1줄]을 누르고 구분(신규·재등록·퇴원·휴원·진단·가등록)과 유형(정규·특강·별도)을 고릅니다.", clip: "d-day-2", go: day("day") },
+      { text: "화면 위쪽의 [+ 그날 줄]을 누르고 구분(신규·재등록·퇴원·휴원·진단·가등록)과 유형(정규·특강·별도)을 고릅니다.", clip: "d-day-2", go: day("day") },
       { text: "학생 칸에 이름을 쓰면 그 줄이 저장됩니다. 이어서 수강료·기록을 쓰고 칸을 떠나면 그 칸만 바로 저장됩니다(머리 오른쪽 '저장됨').", clip: "d-day-3", go: day("day") },
       { text: "엑셀 표는 머리의 [엑셀에서 붙여넣기]로 한 번에 넣습니다. 한 줄이라도 틀리면 아무것도 넣지 않고 틀린 곳을 알려 줍니다.", clip: "d-day-4", go: day("day") },
     ] },

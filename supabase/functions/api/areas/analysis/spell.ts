@@ -92,8 +92,8 @@ export default [
       }
       const d = obj(await res.json().catch(() => ({})));
       if (!res.ok) {
-        const msg = obj(d.error).message;
-        fail(`오타 점검 서버 오류 (${res.status}${msg ? ": " + String(msg).slice(0, 120) : ""})`, 502, "ai_failed");
+        console.error("오타 점검 AI 응답 오류", res.status, typeof obj(d.error).status === "string" ? obj(d.error).status : ""); // 상태 번호·상태 이름만(글은 남기지 않음 — errlog.ts 와 같은 방식)
+        fail("오타 점검을 하지 못했습니다. 잠시 뒤 다시 해 주세요.", 502, "ai_failed");
       }
       const parts = obj(obj(arr(d.candidates)[0]).content).parts;
       const text = arr(parts).map((p) => String(obj(p).text ?? "")).join("");

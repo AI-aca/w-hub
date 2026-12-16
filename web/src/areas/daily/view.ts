@@ -122,7 +122,7 @@ function dayMain(app: App, c: TemplateResult): TemplateResult {
   const hd = head({
     title: "일별 보고", cond: c, save: saveView(app),
     chips: d?.closed ? html`<span class="chip warn" data-testid="daily-closed">마감된 달</span>` : undefined,
-    primary: ed ? html`<button class="btn pri" @click=${() => addEntryRow(app)}>+ 1줄</button>` : undefined,
+    primary: ed ? html`<button class="btn pri" @click=${() => addEntryRow(app)}>+ 그날 줄</button>` : undefined,
     actions: html`${d?.closed && d.can.admin ? html`<button class="btn" @click=${() => void openMonth(app)}>마감 풀기</button>` : nothing}
       ${ed ? html`<button class="btn" @click=${() => pasteDialog(app)}>엑셀에서 붙여넣기</button>` : nothing}
       <button class="btn" ?disabled=${!d} @click=${() => void saveCountImage()}>이미지로 저장</button>
@@ -148,7 +148,7 @@ function dayMain(app: App, c: TemplateResult): TemplateResult {
     <div class="card"><div class="ch"><h3>그날 줄</h3><span class="chip">${D.rows.filter((r) => r.day === D.day).length}줄</span>
       <span class="note">구분이 진단이면 유형은 없음 · 금액은 진단비(기본 ${d.settings.diag_fee.toLocaleString()}원) · 가등록은 금액 없음 · 그 밖은 수강료</span></div>
       <div class="cb flush">${d.settings.type_help ? html`<div class="daily-typehelp" role="note" data-testid="daily-typehelp">${d.settings.type_help}</div>` : nothing}${entryGrid(app, ed)}</div></div>
-    <div class="card"><div class="ch"><h3>비용 지출</h3>${ed ? html`<button class="btn sm" @click=${() => addExpenseRow(app)}>+ 1줄</button>` : nothing}</div>
+    <div class="card"><div class="ch"><h3>비용 지출</h3>${ed ? html`<button class="btn sm" @click=${() => addExpenseRow(app)}>+ 지출 줄</button>` : nothing}</div>
       <div class="cb flush">${expenseGrid(app, ed)}</div></div>
     ${pendingCard(app, d, ed)}
     ${deletedCard(app, d, ed)}
