@@ -9,7 +9,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { go, href, markQ, qChanged, replaceHash } from "../../shared/core/route";
-import { errMsg, openDialog, toast, ymd } from "../../shared/ui/ui";
+import { errMsg, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App, View } from "../../shell/app";
 import { deniedMain, unknownScreen } from "../../shell/denied";
@@ -163,5 +163,5 @@ function createDialog(app: App): void {
           close(); M.year = f.year; await loadList(app); toast("시험을 만들었습니다. 문항 구성을 입력하세요.", "ok");
           go(app.ws, "mock", String(r.id), "settings");
         } catch (e) { f.err = errMsg(e); f.busy = false; redraw(); }
-      }}>만들기</button></div>`);
+      }}>만들기</button></div>`, { leave: savingLeave(() => f.busy) });
 }

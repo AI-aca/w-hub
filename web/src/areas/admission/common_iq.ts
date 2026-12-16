@@ -100,6 +100,6 @@ export function ciqViewDialog(): void {
         : list.length ? html`<ol style="margin:0;padding-left:22px;line-height:1.7">${list.map((q) => html`<li style="white-space:pre-wrap">${q.question} ${q.school_name === ALL ? html`<span class="chip">전체 공통</span>` : nothing}</li>`)}</ol>`
         : html`<div class="empty">${v.school} 공통면접질문이 없습니다.</div>`}</div>
       <div class="df"><button class="btn" @click=${close}>닫기</button></div>`;
-  });
+  }, { leave: null });
   void get();
 }

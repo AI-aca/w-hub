@@ -4,7 +4,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { api } from "../../shared/core/api";
-import { ask, openDialog } from "../../shared/ui/ui";
+import { ask, busyFlag, openDialog, savingLeave } from "../../shared/ui/ui";
 import { gridMove, inputGrid } from "../../shared/ui/grid";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
@@ -57,13 +57,14 @@ function saveText(app: App, w: Week, s: number, c: number, name: string, el: HTM
 
 function editWeek(app: App, cat: Cat, w: Week | null): void {
   const f = { label: w?.label ?? "" };
-  const call = (body: Record<string, unknown>, msg: string) => termCall(app, "weekSave", body, msg, (fn) => saveOnce(app, "plan", fn));
-  openDialog(w ? "주차 이름 바꾸기" : "주차 추가", (close) => html`<div class="db"><div class="form">
+  const call = (body: Record<string, unknown>, msg: string, sent?: () => void) => termCall(app, "weekSave", body, msg, (fn) => saveOnce(app, "plan", fn), sent);
+  const sv = busyFlag();
+  openDialog(w ? "주차 이름 바꾸기" : "주차 추가", (close, redraw) => html`<div class="db"><div class="form">
     <label class="fld full"><span>주차 이름</span><input placeholder="비우면 ‘N주차’" .value=${f.label} @input=${(e: Event) => { f.label = (e.target as HTMLInputElement).value; }}></label>
   </div></div><div class="df">
-    ${w ? html`<button class="btn bad" @click=${async () => { if (await ask("주차 삭제", `${w.label} 줄과 그 주 진도를 모두 삭제할까요?`, "삭제") && await call({ category: cat, id: w.id, remove: true }, "삭제했습니다.")) close(); }}>삭제</button>` : nothing}
+    ${w ? html`<button class="btn bad" ?disabled=${sv.busy} @click=${async () => { if (await ask("주차 삭제", `${w.label} 줄과 그 주 진도를 모두 삭제할까요?`, "삭제") && await sv.run(redraw, (sent) => call({ category: cat, id: w.id, remove: true }, "삭제했습니다.", sent))) close(); }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" @click=${async () => { if (await call({ category: cat, id: w?.id, label: f.label }, "저장했습니다.")) close(); }}>저장</button></div>`);
+    <button class="btn pri" ?disabled=${sv.busy} @click=${async () => { if (await sv.run(redraw, (sent) => call({ category: cat, id: w?.id, label: f.label }, "저장했습니다.", sent))) close(); }}>저장</button></div>`, { leave: savingLeave(() => sv.busy) });
 }
 
 /** 글 칸 키보드: 글 안에서 위·아래 줄로 옮길 수 있으면 그쪽이 먼저, Shift+Enter 는 줄바꿈. 마지막 줄 Enter 는 칸을 벗어나 저장 */

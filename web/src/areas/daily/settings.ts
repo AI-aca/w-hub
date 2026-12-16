@@ -8,7 +8,7 @@ import { gridMove, inputGrid } from "../../shared/ui/grid";
 import { saveState } from "../../shared/ui/save_state";
 import { type Col, table, type TableState } from "../../shared/ui/table";
 import { grow } from "../../shared/ui/textbox";
-import { ask, dtcell, errMsg, nw, openDialog, toast, ymd } from "../../shared/ui/ui";
+import { ask, dtcell, errMsg, nw, openDialog, savingLeave, toast, ymd } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
 import { monthTitle } from "./export";
@@ -121,7 +121,7 @@ export function baseDialog(app: App): void {
         : lock ? html`<div class="daily-errs" role="alert" data-testid="daily-base-dlg-lock">${lock}</div>` : f.err ? html`<div class="daily-errs" role="alert">${f.err}</div>` : nothing}
     </div>
     <div class="df"><button class="btn" @click=${close}>취소</button><button class="btn pri" ?disabled=${f.busy || dup || !!lock} @click=${() => void submit()}>넣기</button></div>`;
-  });
+  }, { leave: savingLeave(() => f.busy) });
   void look(dlg.redraw);
 }
 
@@ -209,7 +209,7 @@ function setupHelp(): void {
       <li><b>진단비 기본 금액 · 비용 구분 · 유형 안내 글</b>은 앞으로 넣는 줄에만 쓰입니다. 이미 넣은 줄은 바뀌지 않습니다.</li>
       <li><b>마감한 달</b>은 여기서 풀 수 있습니다. 마감은 월별 보고에서 합니다.</li>
       <li>무엇을 언제 누가 바꿨는지는 머리의 ‘바뀐 내역’에서 봅니다.</li>
-    </ul></div>`);
+    </ul></div>`, { leave: null });
 }
 
 /** 일일보고 설정 본문(머리 포함) */
