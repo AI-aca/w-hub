@@ -12,7 +12,7 @@ import { api, ApiError } from "../../shared/core/api";
 import { go, href, replaceHash } from "../../shared/core/route";
 import { cellQueue, type Held } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
-import { errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { errMsg, openChoice, openDialog, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can, wsName } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
@@ -148,7 +148,7 @@ async function conflict(q: Q, here: boolean): Promise<void> {
   const theirs = recOf(sh, q.st)?.[q.f] ?? null;
   const mine = showVal(q.f, q.raw), t = showVal(q.f, theirs);
   const pick = await (chain = chain.catch(() => {}).then(() => new Promise<string>((ok) => {
-    openDialog("다른 분이 먼저 바꿨습니다", (close) => html`<div class="db" data-testid="weekly-conflict">
+    openChoice("다른 분이 먼저 바꿨습니다", (close) => html`<div class="db" data-testid="weekly-conflict">
       <p style="margin:0 0 8px"><b>${q.label}</b> 칸을 내가 고치는 사이에 다른 분이 먼저 바꿨습니다. 어느 값으로 둘지 골라 주세요.</p>
       <p style="margin:0">다른 분이 넣은 값: <b>${t}</b><br>내가 넣은 값: <b>${mine}</b></p></div>
       <div class="df"><button class="btn" @click=${() => { ok("theirs"); close(); }}>다른 분 값(${t}) 그대로 두기</button>

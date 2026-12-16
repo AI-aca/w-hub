@@ -10,7 +10,7 @@ import { parseRoute } from "../../shared/core/route";
 import { cellQueue, type Held, syncGuard } from "../../shared/ui/cell_queue";
 import { drafts } from "../../shared/ui/drafts";
 import { saveState } from "../../shared/ui/save_state";
-import { ask, errMsg, every, loopAlive, openDialog, toast } from "../../shared/ui/ui";
+import { ask, errMsg, every, loopAlive, openChoice, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { keyArgs, keyStr, loadList, loadMarks } from "./state";
 
@@ -45,7 +45,7 @@ export const cKey = (qid: number | 0, f: AnyField) => `${E.paper?.id ?? 0}:${qid
 let chain: Promise<unknown> = Promise.resolve();
 function choose(title: string, msg: string, btns: [string, string, boolean?][]): Promise<string> {
   const p = chain.then(() => new Promise<string>((ok) => {
-    openDialog(title, (close) => html`<div class="db" style="white-space:pre-line">${msg}</div>
+    openChoice(title, (close) => html`<div class="db" style="white-space:pre-line">${msg}</div>
       <div class="df">${btns.map(([v, l, pri]) => html`<button class=${pri ? "btn pri" : "btn"} @click=${() => { close(); ok(v); }}>${l}</button>`)}</div>`);
   }));
   chain = p.catch(() => {});

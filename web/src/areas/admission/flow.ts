@@ -2,7 +2,7 @@
 //   타이머는 공용 every·loopAlive 만 쓴다(화면 기준: 타이머는 shared/ui/ui.ts 한 곳).
 import { html, nothing } from "lit-html";
 import { api, ApiError } from "../../shared/core/api";
-import { ask, errMsg, every, hm, loopAlive, openDialog } from "../../shared/ui/ui";
+import { ask, errMsg, every, hm, loopAlive, openChoice } from "../../shared/ui/ui";
 import type { Job } from "./state";
 
 /** 다시 그리기(화면이 그릴 때마다 app.redraw 로 맞춘다) */
@@ -58,7 +58,7 @@ export async function pool<T>(list: T[], n: number, fn: (x: T) => Promise<void>,
 }
 /** 알림 창(확인 하나, 원본 uiAlert) */
 export function notice(title: string, msg: string): Promise<void> {
-  return new Promise((res) => { openDialog(title, (close) => html`<div class="db" style="white-space:pre-line">${msg}</div>
+  return new Promise((res) => { openChoice(title, (close) => html`<div class="db" style="white-space:pre-line">${msg}</div>
     <div class="df"><button class="btn pri" @click=${() => { close(); res(); }}>확인</button></div>`); });
 }
 export const logBox = (logs: LogLine[], name: string, title = "진행 로그") => html`<h3 style="margin:18px 0 6px;font-size:14px">${title}</h3>

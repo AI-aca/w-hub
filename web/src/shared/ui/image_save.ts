@@ -4,7 +4,7 @@
 //   글꼴은 넘겨준 CSS 에 든 것만 쓴다(한글은 shared/core/font_kr 의 krFontCss). 조각 안 그림은 data: 주소여야 한다.
 import { html } from "lit-html";
 import { safeName } from "../core/pdf";
-import { openDialog } from "./ui";
+import { openChoice } from "./ui";
 
 export type Theme = "light" | "dark";
 export const THEME_BG: Record<Theme, string> = { light: "#ffffff", dark: "#0b0f1a" };
@@ -22,7 +22,7 @@ export function askTheme(title: string): Promise<Theme | null> {
     let done = false;
     const fin = (v: Theme | null, close: () => void) => { if (done) return; done = true; if (v) rememberTheme(v); close(); resolve(v); };
     const last = lastTheme();
-    const d = openDialog(title, (close) => html`<div class="db">어느 배경으로 저장할까요?</div>
+    const d = openChoice(title, (close) => html`<div class="db">어느 배경으로 저장할까요?</div>
       <div class="df"><button class="btn" @click=${() => fin(null, close)}>취소</button>
         ${(["light", "dark"] as Theme[]).map((t) => html`<button class="btn ${t === last ? "pri" : ""}" @click=${() => fin(t, close)}>${t === "light" ? "흰 배경" : "검은 배경"}</button>`)}</div>`);
     void d;
