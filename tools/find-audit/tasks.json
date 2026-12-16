@@ -75,7 +75,7 @@
     { "id": "adm-reg-b", "say": "입시 명단에 아이 넣기", "ws": "B", "role": "관리", "at": "^(record|essay|interview|apply)$", "doSel": "aside button.wide", "note": "더함: 앞 60개에 없던 일 — 작업공간 B 입시 등록" },
     { "id": "adm-link", "say": "학생에게 보낼 링크 만들기", "ws": "A", "role": "관리", "at": "^apply$", "do": "링크", "note": "더함: 앞 60개에 없던 일 — 지원 메뉴 주요 일" },
     { "id": "adm-assign-b", "say": "면접 공통 과제 내기", "why": "면접 = 시험 이름", "ws": "B", "role": "원장", "at": "^interview/assign$", "do": "공통과제 저장|과제", "note": "더함: 앞 60개에 없던 일 — 면접 메뉴 주요 일" },
-    { "id": "adm-ciq-b", "say": "모두에게 묻는 면접 질문 고치기", "why": "면접 = 시험 이름", "ws": "B", "role": "관리", "at": "^interview/settings$", "tab": "공통면접질문", "note": "더함: 앞 60개에 없던 일 — 면접 메뉴 주요 일" },
+    { "id": "adm-ciq-b", "say": "모두에게 묻는 면접 질문 고치기", "why": "면접 = 시험 이름", "ws": "B", "role": "관리", "at": "^interview/settings$", "tab": "공통면접질문", "do": "질문 저장|\\+ 1문항", "note": "더함: 앞 60개에 없던 일 — 면접 메뉴 주요 일" },
     { "id": "dy-expense", "say": "오늘 쓴 돈 적기", "ws": "B", "role": "입력", "at": "^daily/day$", "do": "\\+ 지출 줄", "note": "더함: 앞 60개에 없던 일 — 일일보고 주요 일" },
     { "id": "dy-export", "say": "한 달 보고를 엑셀로 받기", "ws": "B", "role": "열람", "at": "^daily/month", "do": "엑셀로 내보내기", "note": "더함: 앞 60개에 없던 일 — 일일보고 주요 일" },
     { "id": "ns-log", "say": "학교 시험 점수를 누가 고쳤는지", "ws": "A", "role": "입력", "at": "^naesin(/input)?$", "do": "바뀐 내역", "note": "더함: 앞 60개에 없던 일 — 내신 주요 일" },

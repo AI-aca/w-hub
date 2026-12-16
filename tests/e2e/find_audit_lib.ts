@@ -52,6 +52,8 @@ export async function cands(page: Page): Promise<Cand[]> {
     add("왼쪽", "aside a.item");
     add("화면 목록", "main .sidebtn");
     add("탭", "main [role=tab]");
+    // 본문 위 작은 고르기(.seg — 생기부 진단 ↔ 점수 근거처럼 보기를 바꾸는 단추). 앞에는 읽지 않아 그 보기로 가는 길을 다른 메뉴로 돌아 찾았다(12-17 adm-basis)
+    add("고르기", "main .seg button", 6);
     add("본문 링크", "main a[href^='#']:not(tbody a):not([role=tab])", 30);
     add("표 첫 줄", "main tbody tr.click", 1);
     add("표 첫 줄 링크", "main tbody tr:first-child a[href^='#']", 1);
