@@ -59,7 +59,7 @@ export function essayMain(app: App, sid: string, tid: number): TemplateResult {
   return html`${head({
     crumb: admCrumb(app), title: label(d.student),
     chips: html`<span class="chip info">${d.school_year}학년도 입시</span>${d.student.school_name ? html`<span class="chip">${sch(d.student.school_name)}</span>` : nothing}
-      ${d.target === UNASSIGNED ? html`<span class="chip bad">지원학교 미지정</span>` : schools().length > 1 ? nothing : schoolChips(schools())}
+      ${d.target === UNASSIGNED ? html`<span class="chip">지원학교 미정</span>` : schools().length > 1 ? nothing : schoolChips(schools())}
       ${statusChips(schools(), p.essay_status, STATUS_CLS)}${p.essay_teacher_lock ? html`<span class="chip warn">🔒 선생님 잠금</span>` : nothing}
       ${workCtl(app, sid, "essay", tid)}`,
     tabs: essayTabs(app, sid, tid), tab: "essay",
