@@ -50,6 +50,7 @@ const CASES = () => [
 test("읽기 실패: 그 자리에 까닭 + [다시 시도] → 누르면 다시 받아 내용(실전특강 6곳 · 내신 기출 분석 2곳)", async ({ page }) => {
   test.setTimeout(180_000);
   const h = await open(page);
+  const miss: string[] = [];
   for (const c of CASES()) {
     await page.goto(`/#/${N.wsA}/home`);
     await expect(page.locator("main .head")).toBeVisible();
@@ -58,12 +59,13 @@ test("읽기 실패: 그 자리에 까닭 + [다시 시도] → 누르면 다시
     h.failOnce.add(c.action);
     await page.goto(`/${c.hash}`);
     const here = page.locator(`${c.where} .net-here`).first();
-    await expect(here, `${c.key}: 실패 자리`).toBeVisible({ timeout: 10_000 });
+    if (!(await here.waitFor({ state: "visible", timeout: 10_000 }).then(() => true, () => false))) { miss.push(c.key); h.failOnce.clear(); continue; }
     await expect(here).toContainText("가상 서버 오류(시험)");
     if (c.key === "focus" || c.key === "setup") await shot(page, `${c.key}_fail_1440`);
     await here.getByRole("button", { name: "다시 시도" }).click();
     await expect(page.locator("main .net-here"), `${c.key}: 다시 시도 뒤`).toHaveCount(0, { timeout: 10_000 });
   }
+  expect(miss, "실패 자리에 까닭 + [다시 시도]가 없던 곳").toEqual([]);
 });
 
 test("집중관리 교사 표: 고른 줄을 다시 누르면 그대로 · 다른 줄을 누르면 그 교사의 대상", async ({ page }) => {
