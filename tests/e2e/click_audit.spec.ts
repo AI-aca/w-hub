@@ -52,6 +52,8 @@ const SKIP = new Map<string, { deny: number; denyLabels: string[]; overBtn: numb
 
 const RUN = Date.now().toString(36);
 const R: J = { started: new Date().toISOString(), head: process.env.CLICK_AUDIT_HEAD ?? "", sets: SETS, deep: DEEP, clicks: [], screens: {}, unreachable: [], reload: [], back: [], race: [], save: [], server: [], notes: [], unknownActions: [], skipped: {} };
+// 이 실행이 거른 범위(작업공간·역할·메뉴). 보고서가 누른 수 기준을 같은 범위의 앞 실행끼리만 맞댄다 — 다른 작업공간·메뉴를 0 으로 세어 '20% 넘게 줄었음'을 내지 않게(cb0021d 작업공간 B 묶음)
+R.scope = Object.entries({ ws: ONLY_WS, roles: ONLY_ROLES, menus: ONLY_MENUS }).filter(([, v]) => v.length).map(([k, v]) => `${k}=${v.join(",")}`).join(";");
 /** 진행 기록(어디서 멈췄는지 보려고): 누르기 하나마다 한 줄 */
 const progress = (s: string) => appendFileSync(`${OUT}/progress.log`, `${new Date().toISOString().slice(11, 19)} ${s}\n`);
 const save = () => {
@@ -437,9 +439,13 @@ async function condRace(c: Ctx, key: string) {
   }
 }
 
-/** 저장 두 번 시험 앞에 main 의 보이는 입력 칸 하나를 고친다(창 안·읽기 전용·잠긴 칸 빼고 첫 번째). 숫자 칸은 1 더하고 글 칸은 끝에 '1'. 고친 칸 종류를 돌려준다(없으면 "") */
-async function editOne(page: Page): Promise<string> {
-  const f = page.locator("main input:not([type]), main input[type=text], main input[type=number], main textarea").filter({ visible: true });
+/** 저장 두 번 시험 앞에 누를 단추와 같은 카드(.card, 없으면 main)의 보이는 입력 칸 하나를 고친다(창 안·읽기 전용·잠긴 칸 빼고 첫 번째).
+ *  숫자 칸은 1 더하고 글 칸은 끝에 '1'. 고친 칸 종류를 돌려준다(없으면 "").
+ *  같은 카드에서 고르는 까닭: main 의 첫 칸은 다른 카드일 수 있다 — 입시 생기부 설정에서 위 카드 '목표 점수'를 고치고 아래 AI 지시문 [저장]을 눌러 요청 0(판단 못 함, cb0021d 묶음 2) */
+async function editOne(page: Page, btn: Locator): Promise<string> {
+  const card = btn.locator("xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' card ')][1]");
+  const root = (await card.count()) ? card : page.locator("main");
+  const f = root.locator("input:not([type]), input[type=text], input[type=number], textarea").filter({ visible: true });
   const n = await f.count();
   for (let i = 0; i < n; i++) {
     const el = f.nth(i);
@@ -465,7 +471,9 @@ async function saveProbe(c: Ctx, key: string) {
     const label = ((await b.textContent()) ?? "").trim();
     progress(`${c.ds}/${c.ws}/${c.role} ${key} 저장 두 번 [${label}]`);
     // 고친 것이 없으면 화면이 저장 요청을 보내지 않아 두 번 눌림을 잴 수 없다(3abb43b 입시 설정 '판단 못 함' 3) — 보이는 입력 칸 하나를 먼저 고친다
-    const edited = await editOne(page);
+    const edited = await editOne(page, b);
+    // 단추를 화면 안으로 옮긴 뒤 잰다 — boundingBox 는 지금 화면(viewport) 기준이라 화면 밖 단추는 좌표도 화면 밖이고 mouse.click 이 빗나간다(cb0021d 묶음 2 '판단 못 함')
+    await b.scrollIntoViewIfNeeded().catch(() => {});
     const box = await b.boundingBox(); if (!box) continue;
     const n0 = tr.reqs.length, nd0 = NATIVE_DLG.n;
     // 주기 작업 표시(audit_lib RECORDER)를 비우고 시작 — 기다리는 사이 타이머 안에서 나간 요청은 bg 로 갈라 '두 번 눌림'에서 뺀다
