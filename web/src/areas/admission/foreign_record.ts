@@ -31,7 +31,7 @@ export function foRecordCard(app: App, sid: string): TemplateResult {
     <div class="cb">
       ${aiWhy(app, why, "AI 키가 아직 없어 올리기·진단을 할 수 없습니다. 원장님이 서버 설정에 직접 넣으면 쓸 수 있습니다.")}
       ${D.up.open ? uploadCard(app, sid) : nothing}
-      <div class="tbox" style="margin-top:8px"><table class="t"><thead><tr><th>업로드한 날</th><th>파일</th><th>업로드한 사람</th><th>글자로 바꾸기</th><th></th></tr></thead><tbody>
+      <div class="tbox" style="margin-top:8px"><table class="t"><thead><tr><th>올린 날</th><th>파일</th><th>올린 사람</th><th>글자로 바꾸기</th><th></th></tr></thead><tbody>
       ${d.files.length ? d.files.map((f) => html`<tr>
         <td>${dtcell(f.uploaded_at)}</td>
         <td>${f.file_name}${f.file_size ? html` <span class="note">${mb(f.file_size)}</span>` : nothing}</td><td>${f.by_name || html`<span class="note">이름 없음</span>`}</td>
@@ -41,7 +41,7 @@ export function foRecordCard(app: App, sid: string): TemplateResult {
           ${editor && !f.has_text && f.has_file ? html`<button class="btn sm" ?disabled=${busy || !!upOff} @click=${() => reparse(app, f)}>글자로 다시 바꾸기</button>` : nothing}
           ${f.has_file ? html`<button class="btn sm" @click=${() => openOriginal(f)}>원본 보기</button>` : html`<span class="note">원본 PDF 없음</span>`}
           ${admin && f.has_text ? html`<button class="btn sm" @click=${() => showText(f)}>바꾼 글자 보기</button>` : nothing}
-        </td></tr>`) : html`<tr><td colspan="5" class="empty">업로드한 생기부가 없습니다.</td></tr>`}
+        </td></tr>`) : html`<tr><td colspan="5" class="empty">올린 생기부가 없습니다.</td></tr>`}
       </tbody></table></div>
     </div></div>`;
 }

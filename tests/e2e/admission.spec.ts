@@ -9,6 +9,7 @@ import { expect, test, type APIRequestContext, type Page, type Route } from "@pl
 import { loginAs, prepare, resetDb, rosterOneLine } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
+import { addPromptsSql, PROMPTS_A } from "./ai_prompts";
 import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
 import { makeExtract, rng } from "../server/wadmission/gen";
 
@@ -48,6 +49,7 @@ async function open(page: Page, email: string, path = "/#/weiz/record") {
 test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(열람·입력·관리·다래만 열람)·가상 학생·가상 진단", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`);
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb)`);
+  sql(addPromptsSql("weiz", PROMPTS_A)); // AI 잠금을 푸는 지어낸 지시문
   S.owner = await token(request, "owner@test.kr", "원장");
   const centers = (await call(request, "me")).centers as J[];
   const cid = (n: string) => centers.find((c) => c.workspace_id === "weiz" && c.name === n).id;
@@ -179,13 +181,13 @@ test("목록 위 큰 창: 진단 결과표 [학부모용] → 교사용 · 점�
   await expect(page.getByRole("heading", { name: "생기부 진단" })).toBeVisible();
 });
 
-test("학생 한 명([생기부] 탭): 업로드한 생기부·진단 이력(직전 대비)·결과 요약", async ({ page }) => {
+test("학생 한 명([생기부] 탭): 올린 생기부·진단 이력(직전 대비)·결과 요약", async ({ page }) => {
   await open(page, "owner@test.kr");
   await page.locator(".content table tr", { hasText: "가상가" }).click();
   // 학생 한 명 화면은 사이트에 하나(차례 4-2): 생기부 목록에서 열면 [생기부] 탭. 학생 정보(메모)는 [학생 정보] 탭에
   await expect(page.locator(".head .tabs a[data-tab=record]")).toHaveClass(/\bon\b/);
   await expect(page.getByLabel("학생 정보", { exact: true })).toHaveCount(0);
-  await expect(page.getByLabel("업로드한 생기부").locator("tbody tr")).toHaveCount(2);
+  await expect(page.getByLabel("올린 생기부").locator("tbody tr")).toHaveCount(2);
   const hist = page.getByLabel("진단 이력").locator("tbody tr");
   await expect(hist).toHaveCount(2);
   const dv = Math.round((S.totalB - S.totalA) * 10) / 10;
@@ -197,9 +199,9 @@ test("학생 한 명([생기부] 탭): 업로드한 생기부·진단 이력(직
   await expect(sum).toContainText("반영 과목 6개");
   await expect(page.getByRole("button", { name: "다시 진단" }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "바꾼 글자 보기" }).first()).toBeVisible();
-  await expect(page.getByLabel("업로드한 생기부")).toContainText("입시관리");
+  await expect(page.getByLabel("올린 생기부")).toContainText("입시관리");
   await expect(page.getByLabel("진단 이력")).toContainText("입시관리");
-  await expect(page.locator(".content"), "업로드한 사람·진단한 사람은 이름만(이메일 안 보임)").not.toContainText("@test.kr");
+  await expect(page.locator(".content"), "올린 사람·진단한 사람은 이름만(이메일 안 보임)").not.toContainText("@test.kr");
   await clean(page, "학생 한 명");
   await shot(page, "03_학생_원장");
   await page.getByLabel("결과 요약").scrollIntoViewIfNeeded();
@@ -340,7 +342,7 @@ test("권한: 다래만 맡은 열람 계정에게 소라 학생은 목록에도
   await p3.goto(`/#/weiz/record/${S.A}`);
   // 학생 권한(전 센터)이 있는 계정은 학생 한 명 화면(사이트에 하나, 차례 4-2)이 열리고, [생기부] 탭 본문은 "볼 수 없습니다" 카드
   await expect(p3.getByTestId("stu-tab-hidden")).toContainText("입시 기록을 볼 수 없습니다");
-  await expect(p3.getByLabel("업로드한 생기부")).toHaveCount(0);
+  await expect(p3.getByLabel("올린 생기부")).toHaveCount(0);
   await shot(p3, "10_다른센터_막힘");
 });
 
@@ -353,7 +355,7 @@ async function showHidden(page: Page) {
 }
 test("숨기기(관리): 진단 숨기기 → 확인 창이 '지금 진단'이 어떻게 되는지 알림 → 이력·목록에서 빠짐 → 숨긴 것 보기 → 다시 보이기 · 원본 PDF 숨기기", async ({ page }) => {
   await open(page, "adm-ad@test.kr", `/#/weiz/record/${S.A}`);
-  const hist = page.getByLabel("진단 이력"), files = page.getByLabel("업로드한 생기부");
+  const hist = page.getByLabel("진단 이력"), files = page.getByLabel("올린 생기부");
   await expect(hist.locator("tbody tr").first()).toBeVisible();
   const nD = await hist.locator("tbody tr").count(), nF = await files.locator("tbody tr").count();
   await expect(page.getByLabel("숨긴 생기부·진단"), "숨긴 것이 없으면 카드도 없음").toHaveCount(0);

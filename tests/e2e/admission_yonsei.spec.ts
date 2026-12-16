@@ -11,6 +11,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page, type Rou
 import { loginAs, prepare, resetDb, rosterOneLine } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
+import { addPromptsSql, dropPromptsSql, PROMPTS_B } from "./ai_prompts";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -245,6 +246,7 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 바꾼 �
   test.setTimeout(120_000); // 네 너비 검사 두 번 + 작업 진행 확인(3초 주기)
   // AI 키(시험 DB 만, 끝에 지움)와 글자로 바꾼 가상 생기부 한 줄(학생 가상외다)
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`);
+  sql(addPromptsSql(WS, PROMPTS_B)); // AI 잠금을 푸는 지어낸 지시문(끝에 지움)
   const TXT = "가상 바꾼 글자: 2학년 영어 A, 3학년 1학기 국어 B 가 적힌 가상의 생활기록부 글자입니다.";
   const [f] = await db`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by)
     values (${S.F3}, 'ALL', ${S.F3 + "/1_ALL_e2e.pdf"}, '[생기부] 가상외다 가상중 전 학기.pdf', 123456, ${TXT}, now(), 'ys-ed@test.kr') returning id::int as id`;
@@ -268,7 +270,7 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 바꾼 �
       }
       return r.continue();
     });
-    await card.getByRole("button", { name: "생기부 올리기", exact: true }).click();
+    await card.getByRole("button", { name: "생기부 다시 올리기", exact: true }).click();
     const box = page.getByLabel("생기부 올리기");
     await expect(box.getByLabel("반영 학기"), "작업공간 B 는 학기 고르기 없음").toHaveCount(0);
     await box.getByRole("button", { name: "올리기", exact: true }).click();
@@ -324,12 +326,14 @@ test("생기부 PDF(7-D): 입력 = 업로드·원본 보기 · 관리 = 바꾼 �
     await p2.close();
   } finally {
     await db`delete from core.settings where key in ('gemini_key', 'gemini_model')`;
+    sql(dropPromptsSql(WS, PROMPTS_B));
   }
 });
 
 // #170·#174 검수: 작업공간 B 생기부 목록 줄 단추를 실제로 누름 — [생기부 올리기] 창 · [진단하기](관리, 작업은 가짜) → 학생 화면에서 진행 · [생기부 보기] 큰 창(저장소는 가짜)
 test("작업공간 B 생기부 목록 줄 단추: [생기부 올리기] 창 · [진단하기] → 학생 화면 · [생기부 보기] 큰 창", async ({ page }) => {
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`);
+  sql(addPromptsSql(WS, PROMPTS_B)); // AI 잠금을 푸는 지어낸 지시문(끝에 지움)
   try {
     await open(page, "ys-ad@test.kr");
     // 가상외나: 채점 기록·올린 파일 없음 → [생기부 올리기](주 단추 색 없음) · 원본 없음
@@ -379,6 +383,7 @@ test("작업공간 B 생기부 목록 줄 단추: [생기부 올리기] 창 · [
     expect(started).toEqual([`${f.id} true`]);
   } finally {
     await db`delete from core.settings where key in ('gemini_key', 'gemini_model')`;
+    sql(dropPromptsSql(WS, PROMPTS_B));
     await db`delete from admission.record_files where student_id = ${S.F2} and file_name = '[생기부] 가상외나 목록 단추.pdf'`; // 뒤 시험의 가상외나(원본 없음)를 그대로
   }
 });

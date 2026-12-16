@@ -223,7 +223,7 @@ async function parse(ws: string, t: JobTarget, by: string, until: number) {
   });
   const buf = await download(prep.bucket, prep.path, RECORD_BUCKET.maxBytes);
   // 내용이 정말 PDF 인지(파일 첫 글자 '%PDF-') — 저장소 형식 제한은 브라우저가 보낸 표시만 보므로, AI 를 부르기 전에 서버가 확인한다(검수 낮음 5)
-  if (new TextDecoder().decode(buf.subarray(0, 1024)).indexOf("%PDF-") < 0) fail("업로드한 파일이 PDF가 아닙니다. 생기부 PDF 파일을 다시 업로드해 주세요.");
+  if (new TextDecoder().decode(buf.subarray(0, 1024)).indexOf("%PDF-") < 0) fail("올린 파일이 PDF가 아닙니다. 생기부 PDF 파일을 다시 올려 주세요.");
   const hash = await sha256Bytes(buf);
   const { text } = await geminiPdf(prep.key, buf, prep.prompt, until);
   await db(async (tx) => {
@@ -239,7 +239,7 @@ async function extract(ws: string, t: JobTarget, jobId: string, by: string, unti
     const [done] = await tx`select id::int as id, total::float8 as total, gate_status from admission.diagnoses where job_id = ${jobId} limit 1`;
     if (done) return { done };
     const [r] = await tx`select parsed_text from admission.record_files where id = ${t.record_file_id}`;
-    if (!r?.parsed_text) fail("글자로 바꾼 생기부가 없습니다. 먼저 업로드해 주세요.");
+    if (!r?.parsed_text) fail("글자로 바꾼 생기부가 없습니다. 먼저 올려 주세요.");
     const key = await aiKey(tx), p = await promptsOf(tx, ws, EXTRACT_KEYS);
     if (!key) fail("AI 키가 없습니다.");
     const miss = missingPrompts(p, EXTRACT_KEYS);

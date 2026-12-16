@@ -11,6 +11,7 @@ import { expect, test, type APIRequestContext, type Page, type Route } from "@pl
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
+import { addPromptsSql } from "./ai_prompts";
 import { closeChecks, type DlgCase, saveChecks } from "./dlg_checks";
 
 test.describe.configure({ mode: "serial" });
@@ -64,6 +65,7 @@ async function addFile(person: string, outcome: string, school: string, path: st
 test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(입력·관리)·지어낸 지시문·저장된 가상 사례", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where workspace_id = 'weiz' and area = 'admission'`);
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb)`);
+  sql(addPromptsSql("weiz", ["pdf", "common", "area1", "area2", "area3"])); // 사례 올리기(pdf)·뽑기(공통·영역) 잠금을 푸는 지어낸 지시문
   S.owner = await token(request, "owner@test.kr", "원장");
   const m = (role: string) => ({ workspace_id: "weiz", area: "admission", role, center_ids: null });
   for (const [e, r, n] of [["ex-ed@test.kr", "editor", "사례입력"], ["ex-ad@test.kr", "admin", "사례관리"]]) {

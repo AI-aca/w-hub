@@ -10,6 +10,7 @@ import { expect, test, type APIRequestContext, type Page, type Route } from "@pl
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
+import { addPromptsSql } from "./ai_prompts";
 import { readXlsx } from "../../web/src/shared/core/xlsx_read";
 
 test.describe.configure({ mode: "serial" });
@@ -56,6 +57,7 @@ test("준비: 입시 영역 켜기(시험 DB 만)·가짜 AI 설정·계정(열�
   sql(`insert into ai.prompts (workspace_id, area, key, version, content, created_by) values
        ('weiz', 'admission', 'pdf', 1, '가상 PDF 지시', 'owner@test.kr'), ('weiz', 'admission', 'common', 1, '가상 공통 지시', 'owner@test.kr'),
        ('weiz', 'admission', 'advice', 1, '가상 조언 지시 {{PLAN}}', 'owner@test.kr')`);
+  sql(addPromptsSql("weiz", ["area1", "area2", "area3", "gate"])); // 진단 잠금을 푸는 나머지 지어낸 지시문(gate 는 설정 시험 앞에서 뺀다)
   S.owner = await token(request, "owner@test.kr", "원장");
   const centers = (await call(request, "me")).centers as J[];
   S.song = centers.find((c) => c.workspace_id === "weiz" && c.name === "송도").id;
@@ -211,6 +213,7 @@ test("일괄 진단(관리): 두 명 진단 → 한 명 실패해도 다른 한 
 });
 
 test("설정(관리): 목표·구간 저장 → 지시문 저장(새 버전) → 이전 버전으로 되돌리기 → 옛 버전 보기", async ({ page, request }) => {
+  sql(`delete from ai.prompts where workspace_id = 'weiz' and area = 'admission' and key = 'gate'`); // 진단은 끝남 — 아래 '아직 없는 지시문' 안내를 보려고 뺀다
   await open(page, "bk-ad@test.kr", "/#/weiz/record/settings");
   const sc = page.getByLabel("목표 점수와 구간 기준");
   await expect(sc.getByLabel("목표 점수")).toHaveValue("310");
