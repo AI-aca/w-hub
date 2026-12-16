@@ -150,20 +150,31 @@ export function sciCols(app: App): Col<Row>[] {
   ];
 }
 
-/** 입시 정보 창 머리 글의 [정보 고치기](학생 입력 권한): 이름·학교·센터·연락처는 학생 메뉴로 옮기지 않고 같은 [학생 정보 고치기] 창에서(뼈대 9절).
- *  입시 정보에 고친 것이 있으면 먼저 묻고(공용 창의 닫기 물음과 같은 글), 그 창을 닫은 뒤 연다(창 위에 창이 아님).
- *  고치기 창이 닫히면(저장이든 취소든) 목록을 새로 받아 입시 정보 창을 새 값으로 다시 연다(보던 자리로). 권한이 없으면 예전처럼 학생 화면 링크 */
-export function editStudentBtn(app: App, r: Row, dirty: () => boolean, close: () => void, again: (r: Row) => void): TemplateResult {
+/** 입시 정보 창 안의 [정보 고치기](항목 117 뼈대 9절): 학생 화면과 같은 [학생 정보 고치기] 창.
+ *  입시 정보에 고친 것이 있으면 먼저 묻는다(공용 창의 닫기 물음과 같은 글). 학생을 받는 동안 단추를 막고 기다림을 보이며(두 번 누름 막음),
+ *  받은 뒤에 입시 정보 창을 닫고 연다(창 위에 창이 아님). 못 받으면 입시 정보 창은 그대로, 그 안에 실패 글(#199 검수 4).
+ *  받는 사이 이 창이 닫혔으면 열지 않는다(검수 3). 고치기 창이 닫히면(저장이든 취소든) 같은 화면에 있을 때만 목록을 새로 받아 입시 정보 창을 새 값으로 다시 연다(검수 2).
+ *  학생을 볼 수 있으면 「학생 화면에서 보기」 링크도 둔다(검수 9). 고칠 권한이 없으면 예전처럼 학생 화면 링크 */
+export function editStudentBtn(app: App, r: Row, o: { dirty: () => boolean; close: () => void; redraw: () => void; again: (r: Row) => void; f: { busy: boolean; err: string } }): TemplateResult {
+  const view = can(app, "students", "viewer") ? html` · <a href=${href(app.ws, "students", r.student_id)}>학생 화면에서 보기</a>` : nothing;
   if (!can(app, "students", "editor") || !studentEdit.open) return html`<a href=${href(app.ws, "students", r.student_id)}>학생</a> 화면에서 고칩니다.`;
-  const go = async () => {
-    if (dirty() && !await ask("닫을까요?", "고친 내용이 저장되지 않았습니다. 닫으면 고친 내용이 없어집니다.", "버리고 닫기", "취소")) return;
-    close();
-    studentEdit.open?.(app, r.student_id, () => void (async () => {
-      await loadList(app); // 목록을 비우지 않고 새로 받음(뒤 목록이 '불러오는 중'으로 바뀌지 않게)
-      again(L.data?.rows.find((x) => x.track_id === r.track_id) ?? r);
-    })());
+  const go = async (btn: HTMLElement) => {
+    if (o.f.busy) return;
+    if (o.dirty() && !await ask("닫을까요?", "고친 내용이 저장되지 않았습니다. 닫으면 고친 내용이 없어집니다.", "버리고 닫기", "취소")) return;
+    const at = location.hash.split("?")[0];
+    o.f.busy = true; o.f.err = ""; o.redraw();
+    await studentEdit.open?.(app, r.student_id, {
+      ready: () => { if (!btn.isConnected) return false; o.close(); return true; },
+      fail: (m) => { o.f.err = `학생 정보를 받지 못했습니다: ${m}`; },
+      closed: () => void (async () => {
+        if (location.hash.split("?")[0] !== at) return; // 그사이 다른 화면으로 갔으면 다시 열지 않음
+        await loadList(app); // 목록을 비우지 않고 새로 받음(뒤 목록이 '불러오는 중'으로 바뀌지 않게)
+        if (location.hash.split("?")[0] === at) o.again(L.data?.rows.find((x) => x.track_id === r.track_id) ?? r);
+      })(),
+    });
+    o.f.busy = false; o.redraw();
   };
-  return html`<button class="btn sm" @click=${() => void go()}>정보 고치기</button>로 고칩니다.`;
+  return html`<button class="btn sm" ?disabled=${o.f.busy} @click=${(e: Event) => void go(e.currentTarget as HTMLElement)}>${o.f.busy ? "여는 중…" : "정보 고치기"}</button>로 고칩니다${view}.`;
 }
 
 /** [입시 정보] 창 */
@@ -182,7 +193,7 @@ export function editDialog(app: App, r: Row): void {
     <input aria-label=${lab} maxlength=${o.max ?? 40} list=${o.list ?? ""} .value=${v} @input=${(e: Event) => set((e.target as HTMLInputElement).value)}></label>`;
   openDialog("입시 정보", (close, redraw) => html`<div class="db" style="display:grid;gap:10px;min-width:min(420px,80vw)">
     <div class="note">${label(r)} · ${sch(r.school_name) || "학교 없음"} · ${cn(app, r.center_id) || "센터 없음"} — 이름·학교·센터·연락처는
-      ${editStudentBtn(app, r, dirty, close, (x) => editDialog(app, x))}</div>
+      ${editStudentBtn(app, r, { dirty, close, redraw, again: (x) => editDialog(app, x), f })}</div>
     ${inp("영재학교 지원학교", f.gifted, (x) => { f.gifted = x; }, { max: 60, list: "adm-schools" })}
     ${inp("과학고 지원학교", f.target, (x) => { f.target = x; }, { max: 60, list: "adm-schools" })}
     <div class="note">영재학교와 과학고는 시험 기간이 달라 둘 다 지원할 수 있습니다. 영재학교 최종 합격이면 과학고에는 지원하지 않습니다.</div>

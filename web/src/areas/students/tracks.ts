@@ -138,6 +138,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
     openDialog("입시 등록", (close, redraw, cancel) => {
       const go = async (e?: Event) => {
         e?.preventDefault();
+        if (f.busy) return; // 저장 중 Enter·두 번 누름(카드의 o.busy 는 그린 때 값이라 창 안에서는 이 값으로 막음, #199 검수 5)
         const n = Number(f.year);
         if (!Number.isInteger(n) || n < 2000 || n > 2100) { toast("입시 학년도를 확인하세요(예: 2028).", "bad"); return; }
         f.busy = true; redraw();
@@ -154,7 +155,7 @@ export function trackCard(d: TrackDetail, years: Record<string, Track[]>, y: Yea
           <p class="note" style="margin:0">여러 명 등록과 같은 구분을 고릅니다(나중에 머리에서 바꿀 수 있습니다). 끝내도 삭제하지 않고 '끝냄'으로 남습니다.</p></form>
         <div class="df"><button class="btn" ?disabled=${f.busy} @click=${cancel}>취소</button>
           <button class="btn pri" ?disabled=${f.busy} @click=${() => void go()}>${f.busy ? "등록 중…" : "입시 등록"}</button></div>`;
-    }, { size: "s" });
+    }, { size: "s", leave: (how) => (f.busy ? { msg: `입시 등록을 저장하는 중입니다. ${how === "close" ? "닫아도" : "옮겨도"} 저장은 끝까지 됩니다.`, go: how === "close" ? "닫기" : "옮기기", stay: "기다리기" } : null) });
   };
   const sp = d.special_courses;
   const nsYears = Object.keys(years).filter((k) => years[k].includes("naesin")).map(Number).sort((a, b) => b - a);

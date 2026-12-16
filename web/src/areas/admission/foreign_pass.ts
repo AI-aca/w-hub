@@ -77,7 +77,7 @@ export function foEditDialog(app: App, r: Row): void {
   const sel = (lab: string, v: string, opts: [string, string][], set: (x: string) => void) => html`<label class="fld"><span>${lab}</span>
     <select class="sel" aria-label=${lab} .value=${v} @change=${(e: Event) => set((e.target as HTMLSelectElement).value)}>${opts.map(([val, t]) => html`<option value=${val} ?selected=${v === val}>${t}</option>`)}</select></label>`;
   openDialog("입시 정보", (close, redraw) => html`<div class="db" style="display:grid;gap:10px;min-width:min(420px,80vw)">
-    <div class="note">${label(r)} · ${sch(r.school_name) || "학교 없음"} — 이름·학교·연락처는 ${editStudentBtn(app, r, dirty, close, (x) => foEditDialog(app, x))}</div>
+    <div class="note">${label(r)} · ${sch(r.school_name) || "학교 없음"} — 이름·학교·연락처는 ${editStudentBtn(app, r, { dirty, close, redraw, again: (x) => foEditDialog(app, x), f })}</div>
     ${sel("지원학교", f.target, [["", "미정(아직 정하지 않음)"], ...schools.map((s): [string, string] => [s, s])], (x) => { f.target = x; redraw(); })}
     ${f.target !== was ? html`<div class="callout al-in" role="status">지원학교를 바꾸면 저장할 때 자소서 상태를 새 학교 기준으로 다시 계산합니다(최종 제출이 풀릴 수 있음).</div>` : nothing}
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:8px">

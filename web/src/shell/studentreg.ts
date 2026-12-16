@@ -18,5 +18,10 @@ export interface StudentRegOpt {
 }
 export const studentReg: { open: ((app: App, o: StudentRegOpt) => void) | null } = { open: null };
 
-/** [학생 정보 고치기] 창: 학생 화면을 열지 않고 그 학생의 지금 값으로 연다. closed = 창이 닫힌 뒤(저장이든 취소든 — 부른 화면이 새 값으로 다시 그림) */
-export const studentEdit: { open: ((app: App, id: string, closed?: () => void) => void) | null } = { open: null };
+/** [학생 정보 고치기] 창을 다른 화면에서 열 때.
+ *  closed = 창이 닫힌 뒤(저장이든 취소든 — 부른 화면이 새 값으로 다시 그림)
+ *  ready  = 학생을 받은 뒤 창을 열기 바로 전(부른 쪽이 자기 창을 닫음). false 면 열지 않음(그사이 부른 창이 닫혔거나 다른 곳으로 감)
+ *  fail   = 학생을 받지 못했을 때 부른 쪽이 보일 자리(없으면 알림) */
+export interface StudentEditOpt { closed?: () => void; ready?: () => boolean; fail?: (msg: string) => void }
+/** 학생 화면을 열지 않고 그 학생의 지금 값으로 창을 연다. 열었으면 true(받는 중 다른 화면으로 갔거나·다시 눌렀거나·이미 고치기 창이 있으면 false) */
+export const studentEdit: { open: ((app: App, id: string, o?: StudentEditOpt) => Promise<boolean>) | null } = { open: null };
