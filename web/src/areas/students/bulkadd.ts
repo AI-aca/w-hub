@@ -20,9 +20,9 @@ import { href } from "../../shared/core/route";
 import { errMsg, toast } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { accessOf, can, centersOf, myCenters } from "../../shell/app";
-import { thisYear } from "./tracks";
 import { gradeYear } from "../../shared/core/grade";
 import { grow } from "../../shared/ui/textbox";
+import { admYearOf, admYearSel } from "../../shared/ui/admyear";
 import { FO_CLASSES } from "../../shared/core/adm_fields";
 
 /** 학년 고르기(빈칸 = 모름). 값 = 올해 기준 학년 */
@@ -86,7 +86,7 @@ export interface BulkOpt { one?: boolean; sci?: boolean; work?: "manage" | "reco
 export function bulkNew(app: App, o: BulkOpt = {}): BulkState {
   const center = String(myCenters(app, "students")[0]?.id ?? "");
   return { one: !!o.one, lines: fresh({ one: !!o.one, center }), center,
-    sci: !!o.sci && admWs(app) && can(app, "students", "admin"), year: o.year || String(Number(thisYear()) + 1),
+    sci: !!o.sci && admWs(app) && can(app, "students", "admin"), year: o.year || admYearOf(null),
     work: app.ws === "yonsei" ? "manage" : o.work ?? (app.route.q.w === "record" ? "record" : "manage"), busy: false, note: "", alive: true, schools: o.schools ?? [] };
 }
 /** 쓴 것이 있는가(닫기 물음 — 두 탭 어느 쪽이든). 입시 칸은 입시 등록을 켜 칸이 보일 때만 센다(검수 7) */
@@ -105,8 +105,8 @@ export function bulkForm(app: App, F: BulkState, done: (saved: number, sci: bool
   // 한 명 탭: 꼭 쓸 칸(이름·학교·학년·센터) 아래에 나머지 칸을 다 보이게(접지 않음). 입학 연도는 비우면 학년으로 셈(그 값을 흐린 글로 보임)
   const txt = (l: Line, k: "sp" | "pp" | "entry" | "memo") => (e: Event) => { l[k] = (e.target as HTMLInputElement).value; };
   const more = (l: Line) => html`<div style="flex:1 1 100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:6px var(--sp-3);margin-top:var(--sp-2)">
-      <label class="fld"><span>학생 연락처</span><input aria-label="학생 연락처" maxlength="30" .value=${live(l.sp)} @input=${txt(l, "sp")}></label>
-      <label class="fld"><span>학부모 연락처</span><input aria-label="학부모 연락처" maxlength="30" .value=${live(l.pp)} @input=${txt(l, "pp")}></label>
+      <label class="fld"><span>학생 연락처</span><input type="tel" placeholder="010-0000-0000" aria-label="학생 연락처" maxlength="30" .value=${live(l.sp)} @input=${txt(l, "sp")}></label>
+      <label class="fld"><span>학부모 연락처</span><input type="tel" placeholder="010-0000-0000" aria-label="학부모 연락처" maxlength="30" .value=${live(l.pp)} @input=${txt(l, "pp")}></label>
       <label class="fld"><span>중1 입학 연도 <small class="note">비우면 학년으로</small></span><input aria-label="중1 입학 연도" type="number" min="2000" max="2100"
         placeholder=${String(entryOf(l.grade, gradeYear()) ?? "")} .value=${live(l.entry)} @input=${txt(l, "entry")}></label>
       <label class="fld" style="grid-column:1/-1"><span>메모</span><textarea ${grow()} aria-label="메모" maxlength="2000" .value=${live(l.memo)} @input=${txt(l, "memo")}></textarea></label>
@@ -153,7 +153,7 @@ export function bulkForm(app: App, F: BulkState, done: (saved: number, sci: bool
         <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" aria-label=${`${fo ? "외고·국제고" : "영재학교·과학고"} 입시 등록까지 함께`} .checked=${live(F.sci)} ?disabled=${!admin}
           @change=${(e: Event) => { F.sci = (e.target as HTMLInputElement).checked; redraw(); }}><b>${fo ? "외고·국제고" : "영재학교·과학고"} 입시 등록까지 함께</b></label>
         ${F.sci ? html`<label style="display:flex;gap:6px;align-items:center">입시 학년도
-          <input type="number" aria-label="입시 학년도" min="2000" max="2100" style="width:100px" .value=${live(F.year)} @input=${(e: Event) => { F.year = (e.target as HTMLInputElement).value; }}></label>
+          ${admYearSel({ value: F.year, style: "width:auto", onChange: (v) => { F.year = v; } })}</label>
           ${fo ? nothing : html`<select class="sel" aria-label="입시 구분" style="margin:0" .value=${live(F.work)} @change=${(e: Event) => { F.work = (e.target as HTMLSelectElement).value as "manage" | "record"; redraw(); }}>
             <option value="manage">입시 관리(생기부 + 자소서·면접·합불·링크)</option><option value="record">생기부 분석만</option></select>`}` : nothing}
         ${admin ? nothing : html`<span class="note">입시 등록은 관리 권한이 있어야 합니다.</span>`}

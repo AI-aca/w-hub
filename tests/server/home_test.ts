@@ -236,6 +236,8 @@ Deno.test({ name: "숫자마다 그 화면 조회가 주는 값과 같음(실전
   eq(ow.none, 2, "가상 자료: 최근 회차 W1·W3 두 칸 미입력"); eq(t.none, 1, "담당 강사는 맡은 W1 칸만"); ok(ow.part >= 1);
   ok(ow.open > 0 && ow.fn > 0, "경보·집중관리가 실제로 생겼음(0 만 비교하지 않음)");
   const todo = (await home("tw")).todos as J[];
+  eq(todo.filter((x) => x.view).map((x) => x.key), [], "실전특강 입력 권한 → 실전특강 할 일은 모두 할 일(H3)");
+  eq(todoOf({ todos: todo }, "weekly_missing").title, "실전특강 성적 미입력", "할 일 제목 = 카드 이름(H7)");
   eq(todoOf({ todos: todo }, "weekly_missing").items[0].go, { menu: "class", screen: "input", params: { term_id: I.term, session_id: I.last, class_id: I.cls[0] } }, "할 일: 그 반·과목·회차 성적 입력으로 바로");
 
   const mk = await screenMock("mk"), hm = card(await home("mk"), "mock");
@@ -705,6 +707,8 @@ Deno.test({ name: "뼈대 5: 홈 입시 할 일 세 묶음 — 두 작업공간 
       eq(t.total, s[k].length, `${u} ${k}: 홈 수 = 목록 칩 수`);
       eq(t.items.map((x: J) => x.text), s[k].slice(0, 5), `${u} ${k}: 처음 몇 줄 = 목록 차례 앞`);
       eq(t.more, { menu: "admission", screen: "list", params: ADM_MORE[k] }, `${u} ${k}: 모두 보기 = 그 목록 + 칩`);
+      // H3: 입시 열람뿐이면 보기만(view) — 홈 '현황(보기만)' 묶음. 원장·입시 관리자는 할 일
+      eq(t.view, u === "avw" ? true : undefined, `${u} ${k}: 할 일/현황 가름`);
     }
   }
   eq(todoOf(await home("cadm"), "adm_essay").total, 1, "소라 관리자: 다래 학생(최종제출)은 세지 않음");

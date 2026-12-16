@@ -37,10 +37,18 @@ export function areaName(app: App, area: string, ws = app.ws): string | undefine
   return (app.me.ws_areas ?? app.me.areas).find((a) => a.workspace_id === ws && a.area === area)?.name;
 }
 
+/** 원장만 쓰는 관리 › [센터·학교·강사]로 보내는 안내 한 곳(#215 qSetupGo 방식): 원장이면 그 화면 링크 + does, 아니면 원장님께 ask 요청.
+ *  ask 는 조사까지(예: '학교 추가를') */
+export function orgGo(app: App, does: string, ask: string): TemplateResult {
+  return app.me.user.is_owner ? html`관리 › <a href=${href(app.ws, "admin", "org")}>[센터·학교·강사]</a>에서 ${does}`
+    : html`원장님께 ${ask} 요청하세요(관리 › [센터·학교·강사]는 원장님 계정만 씁니다)`;
+}
+
 /** 위 메뉴 단위(#/작업공간/메뉴): 이 사람이 못 여는 메뉴 주소 */
 export function menuDenied(app: App, key: string): TemplateResult {
   const home = { href: href(app.ws, "home"), label: "홈으로 가기" };
-  if (key === ADMIN_MENU.key) return deniedMain({ kind: "perm", msg: "‘관리’ 화면은 원장님 계정만 볼 수 있습니다.", go: home });
+  // 위 띠 [관리] = 원장 계정만 쓰는 화면(권한 단계 '관리'와 이름이 같아 가름 — 홈·관리 둘러보기 H4 총괄 결정)
+  if (key === ADMIN_MENU.key) return deniedMain({ kind: "perm", msg: "이 화면은 원장님 계정만 씁니다. 권한 단계의 관리와는 다른 것입니다.", go: home });
   const def = MENUS.find((m) => m.key === key);
   const missing = deniedMain({ kind: "missing", msg: "주소가 잘못되었거나 없어진 화면입니다. 위 메뉴에서 골라 주세요.", go: home });
   if (!def) return missing;

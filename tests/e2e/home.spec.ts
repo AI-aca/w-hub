@@ -77,7 +77,7 @@ test("원장 홈: 카드 4개(차례는 위 띠 차례 — 승인 대기는 관�
   // 할 일: 승인 대기(신청자 이름) · 성적 미입력(그 반·과목·회차 칸으로 바로)
   const pend = page.locator('.ht-g[data-key="pending"]');
   await expect(pend).toContainText("가상신청자");
-  await expect(pend.locator(".chip")).toHaveText("1건");
+  await expect(pend.locator(".chip")).toHaveText("1개"); // 세는 말 = 같은 것을 센 카드(승인 대기 계정 1개)와 같게(홈·관리 둘러보기)
   const miss = page.locator('.ht-g[data-key="weekly_missing"]');
   await expect(miss.locator(".ht-list a")).toHaveCount(1);
   await expect(miss.locator(".ht-list a")).toContainText("A반 대수");
@@ -228,7 +228,7 @@ test("go → 새 주소: 서버가 주는 모든 갈 곳을 지금 화면 주소
   await fakeHome(page, { cards: [{ key: "students", label: "학생", value: 0, unit: "명", note: "", go: { menu: "students", params: { year: "2026" } } }] });
   await page.goto("/#/weiz/students");
   await page.goto("/#/weiz/home");
-  await expect(page.locator(".home-todo")).toContainText("지금 바로 처리할 일이 없습니다.");
+  await expect(page.locator(".home-todo")).toContainText("지금 할 일이 없습니다.");
   await expect(page.locator(".home-recent")).toContainText("최근 30일 동안 고친 것이 없습니다.");
   // 권한이 하나도 없는 계정: 세 묶음 모두 빔
   await fakeHome(page, {});
@@ -276,4 +276,27 @@ test("390px·1440px: 홈이 옆으로 밀리지 않고, 카드 2칸, 내 계정 
     await page.getByRole("button", { name: "내 계정" }).click();
     await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
   }
+});
+
+test("내 계정 창: Esc·창 밖 누르기·다른 화면으로 옮기기에 닫힌다(창 안을 누르면 그대로)", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.context().clearCookies();
+  await login(page, "owner@test.kr", "원장");
+  const me = page.getByRole("button", { name: "내 계정" }), pop = page.locator(".top .me .pop");
+  await me.click();
+  await expect(pop).toBeVisible();
+  await pop.locator(".myperm").click(); // 창 안 누르기는 닫지 않는다
+  await expect(pop).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(pop).toHaveCount(0);
+  await expect(me).toBeFocused(); // 닫은 뒤 커서는 내 계정 단추로
+  await me.click();
+  await expect(pop).toBeVisible();
+  await page.locator(".head h1").click(); // 창 밖
+  await expect(pop).toHaveCount(0);
+  await me.click();
+  await expect(pop).toBeVisible();
+  await page.evaluate(() => { location.hash = "#/weiz/admin/users"; }); // 주소가 바뀌면(뒤로 가기·링크) 닫힌다
+  await expect(page.locator(".head h1")).toHaveText("계정·권한");
+  await expect(pop).toHaveCount(0);
 });

@@ -32,7 +32,7 @@ import { iqReviewWait } from "../admission/interview.ts";
 export type { Go };
 interface Card { key: string; label: string; value: number; unit: string; note: string; go: Go }
 interface Item { text: string; sub: string; go: Go }
-interface Todo { key: string; title: string; total: number; items: Item[]; more: Go }
+interface Todo { key: string; title: string; total: number; items: Item[]; more: Go; view?: true }
 
 const AREAS = ["scores_weekly", "scores_mock", "scores_naesin", "analysis", "students", "admission", "class"];
 const MAX_ITEMS = 5, MAX_CARDS = 4, MAX_RECENT = 3;
@@ -238,7 +238,7 @@ export default [
       const todos: Todo[] = [];
       if (pending.length) todos.push({ key: "pending", title: "승인 대기 계정", total: pending.length, more: { menu: "admin", screen: "users" },
         items: pending.slice(0, MAX_ITEMS).map((u) => ({ text: String(u.name || "이름 없음"), sub: `신청 ${new Date(new Date(u.created_at).getTime() + 9 * 3600e3).toISOString().slice(0, 10)}`, go: { menu: "admin", screen: "users" } })) });
-      if (W?.missing.n) todos.push({ key: "weekly_missing", title: "성적 미입력 반·과목", total: W.missing.n, items: W.missing.items, more: W.go("status") });
+      if (W?.missing.n) todos.push({ key: "weekly_missing", title: "실전특강 성적 미입력", total: W.missing.n, items: W.missing.items, more: W.go("status") });
       if (W?.alerts.n) todos.push({ key: "weekly_alerts", title: "처리할 과목 경보", total: W.alerts.n, items: W.alerts.items, more: W.go("alerts") });
       if (W?.focus.pend) todos.push({ key: "weekly_focus", title: "집중관리 미조치", total: W.focus.pend, items: W.focus.items, more: W.go("focus") });
       if (adm?.n) todos.push({ key: "admission", title: "진단 전 입시 학생", total: adm.n, items: adm.items, more: { menu: "admission", screen: "list" } });
@@ -246,6 +246,10 @@ export default [
         const g = adm?.[t.part];
         if (g?.n) todos.push({ key: t.key, title: t.title, total: g.n, items: g.items, more: { menu: "admission", screen: "list", params: { page: t.page, f: t.f } } });
       }
+      // 할 일은 그 일을 하는 화면의 입력 권한이 있을 때만(H3 총괄 결정). 보기만이면 view — 홈 '현황(보기만)' 묶음으로 내린다(숫자·갈 곳 그대로).
+      //   그 일의 저장은 모두 editor: recordSave · followupSave(경보·집중관리 조치) · admDiagStart · admEssaySave · admIqAnnotSave · admPassSave. 승인 대기는 원장만 받음
+      const doer = (area: string) => !!A[area] && ROLE_RANK[A[area].role] >= ROLE_RANK.editor;
+      for (const t of todos) if (t.key !== "pending" && !doer(t.key.startsWith("weekly_") ? "scores_weekly" : "admission")) t.view = true;
       return { ok: true, ws, today, cards, todos, recent: await recent(tx, ws, me.email, { A, naesin: nIds, analysis: aIds }, MAX_RECENT) };
     },
   }),

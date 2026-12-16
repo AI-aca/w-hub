@@ -15,7 +15,7 @@ import "./home.css";
 
 interface Card { key: string; label: string; value: number; unit: string; note: string; go: Go }
 interface Item { text: string; sub: string; go: Go }
-interface Todo { key: string; title: string; total: number; items: Item[]; more: Go }
+interface Todo { key: string; title: string; total: number; items: Item[]; more: Go; view?: true } // view = 보기 권한뿐(서버가 가름 — H3)
 interface Recent { what: string; did: string; at: string; go: Go }
 interface HomeData { ws: string; today: string; cards: Card[]; todos: Todo[]; recent: Recent[] }
 
@@ -45,20 +45,27 @@ function cardsPart(app: App, cards: Card[]): TemplateResult | typeof nothing {
   })))}</section>`;
 }
 
+/** 할 일 묶음의 세는 말 = 같은 것을 센 위 카드와 같게(승인 대기 계정 n개 · 집중관리·진단 전 학생 n명, 나머지 건) */
+const TODO_UNIT: Record<string, string> = { pending: "개", weekly_focus: "명", admission: "명" };
+
 function todoGroup(app: App, t: Todo): TemplateResult {
-  const rest = t.total - t.items.length;
+  const rest = t.total - t.items.length, unit = TODO_UNIT[t.key] ?? "건";
   return html`<section class="ht-g" data-key=${t.key} aria-label=${t.title}>
-    <div class="ht-h"><h4>${t.title}</h4><span class="chip warn">${t.total.toLocaleString()}건</span></div>
+    <div class="ht-h"><h4>${t.title}</h4><span class="chip ${t.view ? "" : "warn"}">${t.total.toLocaleString()}${unit}</span></div>
     <ul class="ht-list">${t.items.map((i) => html`<li><a href=${goHref(app.ws, i.go)}><b>${i.text}</b><span>${dt(i.sub)}</span></a></li>`)}</ul>
-    <a class="ht-more" href=${goHref(app.ws, t.more)}>모두 보기${rest > 0 ? ` (${rest.toLocaleString()}건 더)` : ""} ›</a>
+    <a class="ht-more" href=${goHref(app.ws, t.more)}>모두 보기${rest > 0 ? ` (${rest.toLocaleString()}${unit} 더)` : ""} ›</a>
   </section>`;
 }
 
+/** 할 일 = 이 계정이 실제로 할 수 있는 일만. 보기 권한뿐인 묶음(view)은 아래 '현황(보기만)'으로 내린다 — 숫자·갈 곳은 그대로(H3 총괄 결정) */
 function todosPart(app: App, todos: Todo[]): TemplateResult {
+  const doing = todos.filter((t) => !t.view), seeing = todos.filter((t) => t.view);
+  const grid = (ts: Todo[], label: string) => html`<div class="cb ht-grid" aria-label=${label}>${byMenu(ts, (t) => t.more).map((t) => todoGroup(app, t))}</div>`;
   return html`<div class="card home-todo">
-    <div class="ch"><h3>지금 바로 할 일</h3>${todos.length ? html`<span class="note">눌러서 바로 처리할 화면으로 갑니다.</span>` : nothing}</div>
-    ${todos.length ? html`<div class="cb ht-grid">${byMenu(todos, (t) => t.more).map((t) => todoGroup(app, t))}</div>`
-      : html`<div class="cb home-none">지금 바로 처리할 일이 없습니다.</div>`}
+    <div class="ch"><h3>지금 바로 할 일</h3>${doing.length ? html`<span class="note">눌러서 바로 처리할 화면으로 갑니다.</span>` : nothing}</div>
+    ${doing.length ? grid(doing, "지금 바로 할 일") : html`<div class="cb home-none">지금 할 일이 없습니다.</div>`}
+    ${seeing.length ? html`<div class="ch ht-view"><h3>현황(보기만)</h3><span class="note">보기 권한이라 고치지는 못하고, 눌러서 볼 수 있습니다.</span></div>
+      ${grid(seeing, "현황(보기만)")}` : nothing}
   </div>`;
 }
 

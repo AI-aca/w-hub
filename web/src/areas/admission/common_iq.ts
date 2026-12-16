@@ -9,6 +9,7 @@ import { api, ApiError } from "../../shared/core/api";
 import { ask, errMsg, openDialog, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import { grow } from "../../shared/ui/textbox";
+import { admYearSel } from "../../shared/ui/admyear";
 import type { App } from "../../shell/app";
 import { L } from "./state";
 
@@ -91,7 +92,7 @@ export function ciqViewDialog(): void {
     const list = v.data?.for_school?.questions ?? [];
     return html`<div class="db" style="display:grid;gap:10px;min-width:min(520px,82vw)">
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <input class="sel" type="number" style="width:130px" aria-label="입시 학년도" .value=${v.year} @change=${(e: Event) => { v.year = (e.target as HTMLInputElement).value; void get(); }}>
+        ${admYearSel({ value: v.year, style: "width:auto", have: (L.data?.years ?? []).map((y) => y.school_year), onChange: (y) => { v.year = y; void get(); } })}
         <select class="sel" style="width:auto" aria-label="지원학교" .value=${v.school} @change=${(e: Event) => { v.school = (e.target as HTMLSelectElement).value; void get(); }}>
           <option value="">학교를 고르세요</option>${(v.data?.groups ?? []).filter((g) => g.school_name !== ALL).map((g) => html`<option value=${g.school_name} ?selected=${g.school_name === v.school}>${g.school_name}</option>`)}</select></div>
       ${v.err ? failHere(v.err, () => { v.err = ""; redrawRef(); void get(); }) : !v.data ? html`<div class="loading">불러오는 중…</div>`

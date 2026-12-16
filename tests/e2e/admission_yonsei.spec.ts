@@ -453,9 +453,84 @@ test("모의면접 일정(입력): 날짜 추가 → 칸에 학생 고르면 저
   await expect(page.locator(".content .chip", { hasText: "1차" }).first()).toBeVisible();
   await expect(page.getByLabel("실제 면접일", { exact: true })).toContainText(SCH1);
   // 실제 면접일이 모의면접 날과 같으면(10/5) 확인 필요에 나옴
-  await page.getByLabel(`${SCH1} 실제 면접일`).fill("10/5");
+  // 날짜 칸(117 2절 표 21): 고른 날짜는 서버 확인 필요 셈이 읽는 'M/D' 글자로 저장
+  await page.getByLabel(`${SCH1} 실제 면접일`).fill("2028-10-05");
   await page.getByLabel(`${SCH1} 실제 면접일`).blur();
   await expect(page.getByLabel("확인 필요")).toBeVisible();
+  await expect.poll(async () => (await db`select actual_date from admission.mock_interview_schools where school_name = ${SCH1}`)[0]?.actual_date).toBe("10/5");
+  // 날짜로 읽히지 않는 저장 글자는 칸 옆에 글자 그대로(지워지지 않음)
+  await db`update admission.mock_interview_schools set actual_date = '10월 말', ver = ver + 1 where school_name = ${SCH1}`;
+  await page.reload();
+  await expect(page.getByLabel(`${SCH1} 실제 면접일`)).toHaveValue("");
+  await expect(page.getByLabel("실제 면접일", { exact: true })).toContainText("저장된 글: 10월 말");
+  await page.getByLabel(`${SCH1} 실제 면접일`).fill("2028-10-05");
+  await page.getByLabel(`${SCH1} 실제 면접일`).blur();
+  await expect(page.getByLabel("확인 필요")).toBeVisible();
+  await expect.poll(async () => (await db`select actual_date from admission.mock_interview_schools where school_name = ${SCH1}`)[0]?.actual_date).toBe("10/5");
+  // 키보드로 한 글자씩 치는 동안은 저장하지 않고(브라우저는 숫자마다 change 를 냄), 칸을 떠날 때 한 번만 저장(#216 검수 7)
+  const f = page.getByLabel(`${SCH1} 실제 면접일`), box = page.getByLabel("실제 면접일", { exact: true });
+  let saves = 0;
+  const count = (r: { url(): string; postDataJSON(): unknown }) => { if (r.url() === API && (r.postDataJSON() as J | null)?.action === "admMockSchoolSave") saves++; };
+  page.on("request", count);
+  // 날짜 칸 구획 차례는 로캘을 따른다(한국어 연·월·일, 검사 서버 리눅스는 시험 로캘 ko-KR 이어도 월/일/연) — 시험이 차례에 기대지 않게
+  //   첫 구획부터 ↑ 로 값의 어디가 바뀌는지 보고 ↓ 로 되돌려 차례를 알아낸 뒤, 월·일 구획으로 가서 친다(↑↓ 는 change 만 — 저장은 칸을 떠날 때)
+  const first = () => f.click({ position: { x: 14, y: 12 } });
+  await first();
+  const yy = (await f.inputValue()).slice(0, 4); // 칸의 해 = 입시 학년도 앞 해(면접 보는 해) — 그대로 두고 월·일만 친다
+  const order: string[] = [];
+  for (let i = 0; i < 2; i++) {
+    const a = await f.inputValue();
+    await page.keyboard.press("ArrowUp");
+    const b = await f.inputValue();
+    await page.keyboard.press("ArrowDown");
+    order.push(a.slice(0, 4) !== b.slice(0, 4) ? "y" : a.slice(5, 7) !== b.slice(5, 7) ? "m" : "d");
+    if (i === 0) await page.keyboard.press("Tab");
+  }
+  order.push(["y", "m", "d"].find((k) => !order.includes(k))!);
+  const seg = async (k: string, s: string) => { await first(); for (let i = 0; i < order.indexOf(k); i++) await page.keyboard.press("Tab"); await page.keyboard.type(s, { delay: 60 }); };
+  await seg("m", "10");
+  await seg("d", "18");
+  await expect(f).toHaveValue(`${yy}-10-18`);
+  await page.waitForTimeout(300);
+  expect(saves, "치는 동안 저장 없음").toBe(0);
+  await f.blur();
+  await expect.poll(async () => (await db`select actual_date from admission.mock_interview_schools where school_name = ${SCH1}`)[0]?.actual_date).toBe("10/18");
+  await page.waitForTimeout(500);
+  expect(saves, "칸을 떠날 때 한 번").toBe(1);
+  page.off("request", count);
+  // 저장된 '10/18' = 날짜 칸에 그대로, '저장된 글' 줄 없음
+  await page.reload();
+  await expect(f).toHaveValue(`${yy}-10-18`);
+  await expect(box).not.toContainText("저장된 글");
+  // 그 달에 없는 날('9/31')은 날짜로 읽지 않고 글자 그대로(#216 검수 1)
+  await db`update admission.mock_interview_schools set actual_date = '9/31', ver = ver + 1 where school_name = ${SCH1}`;
+  await page.reload();
+  await expect(f).toHaveValue("");
+  await expect(box).toContainText("저장된 글: 9/31");
+  // 뒤에 글이 붙은 값('10/18 오후 2시')은 날짜 칸 + 저장된 글 그대로 + 새로 저장하면 날짜만 남는다는 말(#216 검수 2)
+  await db`update admission.mock_interview_schools set actual_date = '10/18 오후 2시', ver = ver + 1 where school_name = ${SCH1}`;
+  await page.reload();
+  await expect(f).toHaveValue(`${yy}-10-18`);
+  await expect(box).toContainText("저장된 글: 10/18 오후 2시 — 날짜를 새로 저장하면 날짜만 남습니다");
+  await shot(page, "16b_실제면접일_붙은글", false);
+  // 손대지 않고 칸을 떠나면 저장하지 않음(붙은 글이 남음)
+  await f.focus(); await f.blur();
+  await page.waitForTimeout(500);
+  expect((await db`select actual_date from admission.mock_interview_schools where school_name = ${SCH1}`)[0]?.actual_date).toBe("10/18 오후 2시");
+  // 값을 바꾸면 칸 옆에 [저장](달력에서 고른 뒤 칸을 떠나지 않아도 저장할 수 있게) → 누르면 저장 한 번 · 단추 사라짐
+  const sv = page.getByRole("button", { name: `${SCH1} 면접일 저장` });
+  await expect(sv).toHaveCount(0);
+  saves = 0;
+  page.on("request", count);
+  await f.fill(`${yy}-10-20`);
+  await expect(sv).toBeVisible();
+  await sv.click();
+  await expect.poll(async () => (await db`select actual_date from admission.mock_interview_schools where school_name = ${SCH1}`)[0]?.actual_date).toBe("10/20");
+  await expect(sv).toHaveCount(0);
+  await f.blur();
+  await page.waitForTimeout(500);
+  expect(saves, "[저장] 한 번(칸을 떠나도 다시 보내지 않음)").toBe(1);
+  page.off("request", count);
   await widths(page, "모의면접 일정", "16_모의면접");
 });
 
@@ -584,7 +659,6 @@ test("면접 › 공통과제: 저장 중에는 칸·학년도·단추가 막힘
   await expect(box).toHaveAttribute("readonly", "");
   await expect(asg.getByLabel("2번째 과제 이름")).toHaveAttribute("readonly", "");
   await expect(asg.getByLabel("공통과제 학년도")).toBeDisabled();
-  await expect(asg.getByLabel("새 학년도")).toBeDisabled();
   await expect(asg.getByRole("button", { name: "+ 1과제" })).toBeDisabled();
   await expect(asg.getByRole("button", { name: "2번째 과제 삭제" })).toBeDisabled();
   await expect(asg.getByRole("button", { name: "2번째 과제 위로" })).toBeDisabled();

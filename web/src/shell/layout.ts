@@ -57,6 +57,18 @@ function menuBar(app: App, menus: MenuDef[]): { bar: TemplateResult; adm: Templa
 }
 
 let popOpen = false;
+/* 내 계정 창: Esc·창 밖 누르기·다른 화면으로 옮기기에 닫힌다(공용 pick_menu 와 같은 규칙) — 열어 둔 채 다른 화면에 가도 본문을 가리던 것(홈·관리 둘러보기) */
+function closePop(focus = false): void {
+  if (!popOpen) return;
+  popOpen = false;
+  lastApp?.redraw();
+  if (focus) document.querySelector<HTMLElement>(".top .me > button")?.focus();
+}
+if (typeof document !== "undefined") {
+  document.addEventListener("pointerdown", (e) => { if (popOpen && !(e.target as Element | null)?.closest?.(".top .me")) closePop(); }, true);
+  document.addEventListener("keydown", (e) => { if (popOpen && e.key === "Escape" && !document.querySelector("dialog[open]")) closePop(true); });
+  addEventListener("hashchange", () => closePop());
+}
 /* 작업공간 바꾸기 접기(총괄 결정, 검수 Rv164 뒤): 768 이상에서 위 띠 메뉴가 다 들어가지 않으면 작업공간 칸을 단추 하나(지금 이름 + ▾ → 목록, 공용 pick_menu)로 접는다.
    메뉴는 줄이지 않는다. 넓어서 펼쳐도 들어가면 다시 펼친다(펼친 넓이는 접기 전에 잰 값). 767 아래(메뉴가 둘째 줄)는 그대로. 그린 뒤·넓이가 바뀔 때·글꼴을 받은 뒤 잰다 */
 const wideMq = typeof matchMedia === "function" ? matchMedia("(min-width:768px)") : null;
