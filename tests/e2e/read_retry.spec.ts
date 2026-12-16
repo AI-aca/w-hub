@@ -5,7 +5,9 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { API } from "./urls";
-import { type J, OWNER, seedBase, seedNormal } from "./click_audit_seed";
+import { call, type J, OWNER, seedBase, seedNormal, sql } from "./click_audit_seed";
+import { DEFAULT_SCORING, gateByStage, scoreByStage } from "../../supabase/functions/api/lib/admission_score";
+import { makeExtract, rng } from "../server/wadmission/gen";
 import { shooter } from "./daily_kit";
 
 test.describe.configure({ mode: "serial" });
@@ -17,6 +19,18 @@ test.beforeAll(async ({ request }) => {
   resetDb();
   const { owner, me } = await seedBase(request);
   N = await seedNormal(request, owner, me);
+  // 입시 학생 한 명(작업공간 A)에 가상 생기부 두 건 + 진단 한 번, 둘째 생기부는 숨김(숨긴 것 보기 카드가 보이게)
+  const sid = N.ids[0] as string, ex = makeExtract(rng(117), true), sc = { ...scoreByStage(ex, "B", DEFAULT_SCORING), gate: gateByStage(ex, "B") };
+  sql(`insert into admission.record_files (student_id, stage, storage_path, file_name, file_size, parsed_text, parsed_at, uploaded_by, uploaded_at)
+       values ('${sid}', 'B', '${sid}/1_B_rr01.pdf', '가상 생기부 1.pdf', 1000, '가상 생기부 글자', now(), 'owner@test.kr', now() - interval '2 days'),
+              ('${sid}', 'B', '${sid}/2_B_rr02.pdf', '가상 생기부 2.pdf', 1000, '가상 생기부 글자', now(), 'owner@test.kr', now() - interval '1 days')`);
+  sql(`insert into admission.diagnoses (student_id, record_file_id, stage, total, gate_status, extracted_json, scores_json, advice_json, model, created_by, created_by_role, created_at)
+       select '${sid}', f.id, 'B', ${sc.currentTotal}, '${sc.gate.status}', '{}'::jsonb, '${JSON.stringify(sc).replace(/'/g, "''")}'::jsonb, '{"summary":"가상 종합 의견입니다."}'::jsonb,
+              'test-model', 'owner@test.kr', 'admin', f.uploaded_at + interval '5 minutes' from admission.record_files f where f.storage_path = '${sid}/1_B_rr01.pdf'`);
+  const st = await call(request, owner, "admStudent", { student_id: sid }, N.wsA);
+  const two = (st.files as J[]).find((f) => f.file_name === "가상 생기부 2.pdf")!;
+  await call(request, owner, "admRecordHide", { record_file_id: two.id, hidden: true }, N.wsA);
+  N.sid = sid; N.did = (st.diagnoses as J[])[0].id;
 });
 
 /** failOnce = 다음 한 번만 500 */
@@ -46,26 +60,51 @@ const CASES = () => [
   { key: "naesin_boot", hash: `#/${N.wsA}/naesin/qinput`, action: "naesinPick", where: "main" },
   { key: "naesin_stats", hash: `#/${N.wsA}/naesin/qstats`, action: "anaStats", where: "main" },
 ];
+// 입시·모의고사(글만 보이던 실패 자리 10곳). act = 화면을 연 뒤 실패 자리까지 가는 누름(탭·펼치기)
+const ADM_CASES = (): { key: string; hash: string; action: string; where: string; act?: string }[] => [
+  { key: "adm_bulk_students", hash: `#/${N.wsA}/record/bulk`, action: "admList", where: "main" },
+  { key: "adm_bulk_pending", hash: `#/${N.wsA}/record/bulk`, action: "admPending", where: "main" },
+  { key: "adm_settings", hash: `#/${N.wsA}/record/settings`, action: "admSettings", where: "main" },
+  { key: "adm_sciset", hash: `#/${N.wsA}/essay/settings`, action: "admSciSettings", where: "main" },
+  { key: "adm_assign", hash: `#/${N.wsB}/interview/assign`, action: "admAsgSettings", where: "main" },
+  { key: "adm_ciq", hash: `#/${N.wsB}/interview/settings`, action: "admCiqGet", where: "main", act: "공통면접질문" },
+  { key: "adm_diag", hash: `#/${N.wsA}/record/${N.sid}`, action: "admDiagGet", where: "main" },
+  { key: "adm_hidden", hash: `#/${N.wsA}/record/${N.sid}`, action: "admHiddenList", where: "main", act: "숨긴 것 보기" },
+  { key: "adm_report", hash: `#/${N.wsA}/record/${N.sid}/report/${N.did}/parent`, action: "admReport", where: "main" },
+  { key: "mock_sheet", hash: `#/${N.wsA}/mock/${N.mock}/input`, action: "mockChanged", where: "main" },
+];
 
-test("읽기 실패: 그 자리에 까닭 + [다시 시도] → 누르면 다시 받아 내용(실전특강 6곳 · 내신 기출 분석 2곳)", async ({ page }) => {
-  test.setTimeout(180_000);
-  const h = await open(page);
+async function failCases(page: Page, h: { failOnce: Set<string> }, cases: { key: string; hash: string; action: string; where: string; act?: string }[]): Promise<string[]> {
   const miss: string[] = [];
-  for (const c of CASES()) {
+  for (const c of cases) {
     await page.goto(`/#/${N.wsA}/home`);
     await expect(page.locator("main .head")).toBeVisible();
     await page.reload(); // 화면 상태(받아 둔 자료)를 비우고 처음부터
     await expect(page.locator("header.top")).toBeVisible();
     h.failOnce.add(c.action);
     await page.goto(`/${c.hash}`);
+    if (c.act) await page.locator("main").getByRole(/보기/.test(c.act) ? "button" : "tab", { name: new RegExp(c.act) }).click({ timeout: 15_000 }).catch(() => {});
     const here = page.locator(`${c.where} .net-here`).first();
     if (!(await here.waitFor({ state: "visible", timeout: 10_000 }).then(() => true, () => false))) { miss.push(c.key); h.failOnce.clear(); continue; }
     await expect(here).toContainText("가상 서버 오류(시험)");
-    if (c.key === "focus" || c.key === "setup") await shot(page, `${c.key}_fail_1440`);
+    if (["focus", "setup", "adm_settings", "mock_sheet"].includes(c.key)) await shot(page, `${c.key}_fail_1440`);
     await here.getByRole("button", { name: "다시 시도" }).click();
     await expect(page.locator("main .net-here"), `${c.key}: 다시 시도 뒤`).toHaveCount(0, { timeout: 10_000 });
   }
+  return miss;
+}
+
+test("읽기 실패: 그 자리에 까닭 + [다시 시도] → 누르면 다시 받아 내용(실전특강 6곳 · 내신 기출 분석 2곳)", async ({ page }) => {
+  test.setTimeout(180_000);
+  const h = await open(page);
+  const miss = await failCases(page, h, CASES());
   expect(miss, "실패 자리에 까닭 + [다시 시도]가 없던 곳").toEqual([]);
+});
+
+test("읽기 실패: 입시·모의고사 10곳도 그 자리에 까닭 + [다시 시도]", async ({ page }) => {
+  test.setTimeout(240_000);
+  const h = await open(page);
+  expect(await failCases(page, h, ADM_CASES()), "실패 자리에 까닭 + [다시 시도]가 없던 곳").toEqual([]);
 });
 
 test("집중관리 교사 표: 고른 줄을 다시 누르면 그대로 · 다른 줄을 누르면 그 교사의 대상", async ({ page }) => {
@@ -85,4 +124,19 @@ test("집중관리 교사 표: 고른 줄을 다시 누르면 그대로 · 다�
   const otherName = (await other.locator("td").first().innerText()).trim();
   await other.click();
   await expect(page.locator("main table tbody tr.click.pick td").first()).toHaveText(otherName);
+});
+
+test("내신 기출 분석 시작: 기억한 센터·과목이 있으면 naesinPick 은 한 번(목록 + 기록 표시)", async ({ page }) => {
+  const calls: string[] = [];
+  page.on("request", (rq) => { if (rq.url() === API && /"action":"naesinPick"/.test(rq.postData() ?? "")) calls.push(rq.postData() ?? ""); });
+  await open(page);
+  await page.goto(`/#/${N.wsA}/naesin/qinput`);
+  await expect(page.locator("main .head")).toBeVisible();
+  await page.waitForTimeout(1500); // 처음 들어옴: 기억한 고름이 없으면 두 번(목록 → 고른 센터의 기록 표시)
+  calls.length = 0;
+  await page.reload();
+  await expect(page.locator("main .head")).toBeVisible();
+  await page.waitForTimeout(2000);
+  expect(calls.length, calls.join("\n")).toBe(1);
+  expect(calls[0]).toContain("center_id");
 });

@@ -1,7 +1,7 @@
 // 분석(문항) 화면 상태: 처음 목록(센터·과목·학교·학년도, naesinBoot 를 분석 영역으로) · 선택 목록 · 고른 센터·학년도·과목·학교급·학교·학년·시험 ·
 // 그 센터·학년도·과목의 시험 목록(사이드바 숫자·시험 4칸·시험 목록 탭이 같이 씀). 시험 하나의 입력 상태는 editor.ts.
 // 계산은 하지 않는다 — shared/core/paper_calc(서버와 같은 파일)로 그때그때 낸다. 영역 격리: 다른 영역 화면을 가져오지 않는다.
-import { api } from "../../shared/core/api";
+import { api, ApiError } from "../../shared/core/api";
 import { thisSchoolYear } from "../../shared/core/naesin_calc";
 import type { NaesinMarks, NaesinPickRes, PickCenter, PickSchool, PickSubject } from "../../shared/core/naesin_pick";
 import type { CodeKind } from "../../shared/core/paper_calc";
@@ -60,13 +60,21 @@ export const picked = (): boolean => !!(A.subject && A.level && A.school && A.gr
 export const keyArgs = () => ({ school_id: A.school, school_year: A.year, subject: A.subject, grade: A.grade, semester: A.sem, period: A.period });
 export const keyStr = (): string => (picked() ? `${A.ws}|${A.center}|${A.year}|${A.subject}|${A.school}|${A.grade}|${A.sem}|${A.period}` : "");
 
+/** 처음 받기: 기억해 둔 센터·과목이 있으면 그 기록 표시(marks)까지 naesinPick 한 번으로(항목 117 누름 점검 내신: 시작에 naesinPick 을 두 번 불렀다 —
+ *  목록만 받고 곧이어 loadMarks 가 같은 동작을 다시). 기억한 센터·과목을 서버가 받지 않으면(권한이 바뀜 등 400·403·404) 목록만 다시 받는다 */
+async function bootPick(): Promise<{ r: NaesinPickRes; key: string }> {
+  const year = A.year || thisSchoolYear(), key = A.center && A.subject ? `${A.center}|${year}|${A.subject}` : "";
+  if (key) {
+    try { return { r: await api<NaesinPickRes>("naesinPick", { area: "analysis", center_id: A.center, school_year: year, subject: A.subject }), key }; }
+    catch (e) { if (!(e instanceof ApiError) || ![400, 403, 404].includes(e.status)) throw e; }
+  }
+  return { r: await api<NaesinPickRes>("naesinPick", { area: "analysis" }), key: "" };
+}
 export async function loadBoot(app: App): Promise<void> {
   try {
-    const [b, c] = await Promise.all([
-      api<NaesinPickRes>("naesinPick", { area: "analysis" }),
-      api<{ codes: Code[]; ai: boolean }>("anaCodes", {}),
-    ]);
+    const [{ r: b, key }, c] = await Promise.all([bootPick(), api<{ codes: Code[]; ai: boolean }>("anaCodes", {})]);
     A.boot = { centers: b.centers, subjects: b.subjects, schools: b.schools, years: b.years }; A.codes = c.codes; A.ai = c.ai;
+    if (key && b.marks !== undefined) { A.marks = b.marks; A.marksKey = key; }
   } catch (e) { A.err = errMsg(e); }
   app.redraw();
 }
