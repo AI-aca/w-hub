@@ -44,10 +44,10 @@ export function openMockLog(app: App, id: number): void {
       });
       return { rows, more: next != null };
     },
-    onUndo: adm ? async (row) => {
+    onUndo: adm ? async (row, send) => {
       if (!(await ask("칸 되돌리기", `${row.target} ${row.field}을(를) ${row.diff.split(" → ").reverse().join(" → ")}(으)로 되돌릴까요?`, "되돌리기"))) return false;
       try {
-        await api("mockRevert", { id, log_id: row.id });
+        await send(() => api("mockRevert", { id, log_id: row.id }));
         toast("되돌렸습니다.", "ok");
         if (M.id === id) await syncSheet(app, id);
         return true;

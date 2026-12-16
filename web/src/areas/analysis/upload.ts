@@ -77,7 +77,7 @@ async function apply(app: App, force = false, p = UP.plan, key = UP.key): Promis
           <button class="btn" @click=${close}>취소</button>
           <button class="btn" @click=${() => { close(); void apply(app, true, p, key); }}>그래도 올리기</button>
           <button class="btn pri" @click=${() => { close(); shut(); void openEditor(app, true); }}>최신 불러오기</button>
-        </div>`);
+        </div>`, { leave: null });
       return;
     }
     toast(errMsg(e), "bad");

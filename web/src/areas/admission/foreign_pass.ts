@@ -6,7 +6,7 @@
 //     지원학교를 바꾸면 서버가 자소서 상태를 새 학교 글 기준으로 다시 계산하고 최종 제출을 푼다(같은 트랜잭션) — 저장 전에 공용 확인 창으로 알린다.
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
-import { ask, errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { ask, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import type { Col } from "../../shared/ui/table";
 import { admYearSel } from "../../shared/ui/admyear";
 import type { App } from "../../shell/app";
@@ -66,13 +66,15 @@ async function askTarget(from: string, to: string): Promise<boolean> {
 /** [입시 정보] 창(작업공간 B) */
 export function foEditDialog(app: App, r: Row): void {
   const admin = can(app, "admission", "admin"), was = foTarget(r.target_school);
-  const f = { target: was, teacher: r.teacher_name ?? "", cls: r.class_group ?? "", ref: r.is_reference, year: String(r.school_year), busy: false, err: "" };
+  const f = { target: was, teacher: r.teacher_name ?? "", cls: r.class_group ?? "", ref: r.is_reference, year: String(r.school_year), busy: false, saving: false, err: "" }; // busy = 저장·[정보 고치기] 받기 모두(단추 막기), saving = 저장만(닫기·옮기기 물음)
   const dirty = () => f.target !== was || f.teacher !== (r.teacher_name ?? "") || f.cls !== (r.class_group ?? "") || f.ref !== r.is_reference || f.year !== String(r.school_year);
   const schools = [...new Set([...(L.data?.schools ?? []), ...[was].filter(Boolean)])];
   const reload = () => { L.data = null; void loadList(app); };
-  const run = async (fn: () => Promise<void>, redraw: () => void) => {
+  // busy = 단추를 누른 뒤 끝날 때까지(확인 창에 답하는 동안 포함 — 두 번 누름 막기), saving = 서버에 보내는 동안만(send — 닫기·옮기기 물음)
+  const run = async (fn: (send: <T>(p: () => Promise<T>) => Promise<T>) => Promise<void>, redraw: () => void) => {
+    const send = async <T>(p: () => Promise<T>): Promise<T> => { f.saving = true; redraw(); try { return await p(); } finally { f.saving = false; redraw(); } };
     f.busy = true; f.err = ""; redraw();
-    try { await fn(); } catch (e) { f.err = errMsg(e); }
+    try { await fn(send); } catch (e) { f.err = errMsg(e); }
     f.busy = false; redraw();
   };
   const sel = (lab: string, v: string, opts: [string, string][], set: (x: string) => void) => html`<label class="fld"><span>${lab}</span>
@@ -90,26 +92,26 @@ export function foEditDialog(app: App, r: Row): void {
     ${f.err ? html`<div class="note" role="alert" style="color:var(--bad)">${f.err}</div>` : nothing}
   </div>
   <div class="df" style="flex-wrap:wrap">
-    ${admin ? html`<button class="btn" ?disabled=${f.busy} @click=${() => run(async () => {
+    ${admin ? html`<button class="btn" ?disabled=${f.busy} @click=${() => run(async (send) => {
       const hide = r.track_status === "active";
       const msg = hide ? "이 학생의 입시 관리를 끝내시겠습니까?\n끝내면 학생 링크가 막히고 입시 학생 목록에서 빠집니다('끝냄'). 학생 정보와 입시 자료는 삭제하지 않습니다('끝낸 학생도 보기'로 다시 볼 수 있음)."
         : "이 학생을 다시 관리하시겠습니까?\n다시 목록에 보입니다. 막힌 링크는 되살아나지 않으니 링크를 새로 복사해 보내 주세요.";
       if (!await ask(hide ? "입시 관리 끝내기" : "다시 관리", msg, hide ? "끝내기" : "다시 관리")) return;
-      const res = await api<{ links_closed?: number }>("admHide", { track_id: r.track_id, hidden: hide, track_ver: r.track_ver });
+      const res = await send(() => api<{ links_closed?: number }>("admHide", { track_id: r.track_id, hidden: hide, track_ver: r.track_ver }));
       toast(hideNote(r, hide, Number(res.links_closed ?? 0)), "ok"); close(); reload();
     }, redraw)}>${r.track_status === "active" ? "입시 관리 끝내기" : "다시 관리"}</button>
-    ${noLink(r) ? nothing : html`<button class="btn" ?disabled=${f.busy} @click=${() => run(async () => {
+    ${noLink(r) ? nothing : html`<button class="btn" ?disabled=${f.busy} @click=${() => run(async (send) => {
       if (!await ask("새 링크 만들기", "새 링크를 만들면 지금까지 보낸 링크는 바로 막힙니다. 새 링크는 복사되니 학생에게 다시 보내 주세요.", "새 링크 만들기")) return;
-      const l = await linkOf(r, { renew: true });
+      const l = await send(() => linkOf(r, { renew: true }));
       await copy(l.url, "새 링크를 만들어 복사했습니다. 앞 링크는 이제 열리지 않습니다." + untilNote(l.until));
     }, redraw)}>새 링크 만들기</button>`}` : nothing}
     <div class="sp"></div>
     <button class="btn" @click=${close}>닫기</button>
-    <button class="btn pri" ?disabled=${f.busy} @click=${() => run(async () => {
+    <button class="btn pri" ?disabled=${f.busy} @click=${() => run(async (send) => {
       if (!await askTarget(was, f.target)) return;
-      const res = await api<{ unchanged?: boolean }>("admProfileSave", { track_id: r.track_id, ver: r.ver, track_ver: r.track_ver, target_school: f.target, teacher_name: f.teacher,
-        class_group: f.cls, is_reference: f.ref, ...(admin ? { school_year: f.year === "" ? r.school_year : Number(f.year) } : {}) });
+      const res = await send(() => api<{ unchanged?: boolean }>("admProfileSave", { track_id: r.track_id, ver: r.ver, track_ver: r.track_ver, target_school: f.target, teacher_name: f.teacher,
+        class_group: f.cls, is_reference: f.ref, ...(admin ? { school_year: f.year === "" ? r.school_year : Number(f.year) } : {}) }));
       toast(res.unchanged ? "바뀐 것이 없습니다." : "저장했습니다.", "ok"); close(); reload();
     }, redraw)}>저장</button>
-  </div>`);
+  </div>`, { leave: savingLeave(() => f.saving) });
 }

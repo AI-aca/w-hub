@@ -4,7 +4,7 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { api } from "../../shared/core/api";
 import { go, href, parseRoute, replaceHash } from "../../shared/core/route";
-import { ask, dt, errMsg, openDialog, toast } from "../../shared/ui/ui";
+import { ask, dt, errMsg, openDialog, savingLeave, toast } from "../../shared/ui/ui";
 import { failHere } from "../../shared/ui/net";
 import type { App } from "../../shell/app";
 import { head } from "../../shell/layout";
@@ -59,7 +59,7 @@ function patchMeta(kind: Kind, row: Record<string, unknown>): void {
 }
 
 /** 있는 항목 고치기: 바뀐 칸만 차례로 setupCell. 충돌이면 창으로 묻고, 내 값이면 지금 값을 from 으로 다시 */
-async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: Record<string, unknown>, close: () => void): Promise<boolean> {
+async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: Record<string, unknown>, close: () => void, sent?: () => void): Promise<boolean> {
   const changed = FIELDS[kind].filter((k) => norm(k, f[k]) !== norm(k, cur[k]));
   if (!changed.length) return true;
   let kept = 0, resort = false;
@@ -79,7 +79,9 @@ async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: 
       }
       return kept ? { conflict: true } : { ok: true };
     });
+    sent?.(); // 저장 끝 — 아래 목록 다시 받기(loadMeta)는 저장 중이 아님
   } catch (e) {
+    sent?.();
     if (isCode(e, "class_has_students")) await toRoster(app, errMsg(e), close, "숨기기");
     else toast(saveErr(e), "bad");
     app.redraw();
@@ -92,10 +94,12 @@ async function saveCells(app: App, kind: Kind, cur: Record<string, unknown>, f: 
   return true;
 }
 
-async function call(app: App, body: Record<string, unknown>, msg: string, close?: () => void): Promise<boolean> {
+/** sent = 서버 응답을 받은 때(성공·실패 모두). 창의 '저장 중'(바쁨)을 여기서 끈다 — 이어서 주소를 바꾸면(새 과정·지운 학기) 저장 중 물음이 뜨지 않게 */
+async function call(app: App, body: Record<string, unknown>, msg: string, close?: () => void, sent?: () => void): Promise<boolean> {
   try {
     const before = new Set((S.meta?.courses ?? []).map((c) => c.id));
     const r = await saveOnce(app, "setup", () => api<Meta & { result?: string }>("classSetup", { course_id: S.courseId, ...body }));
+    sent?.();
     setMeta(r);
     // 지금 보던 학기를 지웠으면 '찾을 수 없음' 화면이 아니라 같은 과정의 기본 학기 설정으로(학기가 하나도 안 남으면 그 과정의 설정 c<과정 id>, #183 검수 1).
     // 과정을 새로 만들었으면 그 과정이 골라진 채 설정으로 — 학기 [+ 추가]가 새 과정에 붙는다(검수 2)
@@ -112,14 +116,17 @@ async function call(app: App, body: Record<string, unknown>, msg: string, close?
     app.redraw();
     return true;
   } catch (e) {
+    sent?.();
     if ((e as { code?: string }).code === "class_has_students") await toRoster(app, errMsg(e), close, body.remove === true ? "삭제" : "숨기기");
     else toast(errMsg(e), "bad");
     return false;
   }
 }
 
+/** 지우기 보내기: fn 동안 창을 바쁨으로(sent 를 부르면 서버 응답을 받은 것 — 바쁨을 끔) */
+type Send = (fn: (sent: () => void) => Promise<boolean>) => Promise<boolean>;
 /** 반 삭제: 건수를 새로 세어, 수강 중 학생이 있으면 막고, 묶인 자료가 있으면 숨기기, 없으면 삭제. 건수를 못 불러왔으면 서버 판단에 맡긴다. */
-async function removeClass(app: App, cur: Record<string, unknown>, close: () => void): Promise<void> {
+async function removeClass(app: App, cur: Record<string, unknown>, close: () => void, send: Send): Promise<void> {
   await loadUsage(app); // 반편성에서 학생을 옮기고 돌아왔을 수 있으니 판단 직전에 다시 센다
   const u = usageOf(cur.id), name = String(cur.name);
   if (U.ok && u && u.students > 0) return void await toRoster(app, `${name} 에 수강 중인 학생 ${u.students}명이 있습니다. 학생·반편성에서 먼저 다른 반으로 옮기세요.`, close, "삭제");
@@ -127,7 +134,7 @@ async function removeClass(app: App, cur: Record<string, unknown>, close: () => 
     ? ["반 삭제", `${name} 에 묶인 자료 건수를 불러오지 못했습니다. 계속하면 서버가 다시 확인해, 학생이 있으면 막고 자료가 묶여 있으면 삭제하지 않고 숨깁니다.`, "계속"]
     : usedAny(u) ? ["반 숨기기", `${name} 에 묶인 자료가 있습니다: ${usageText(u)}. 자료를 지키기 위해 삭제하지 않고 목록에서만 숨깁니다(나중에 '목록에 보이기'로 되살릴 수 있음).`, "숨기기"]
     : ["반 삭제", `${name} 에 묶인 학생·시간표·진도·성적·조치 기록이 없습니다. 완전히 삭제할까요?`, "삭제"];
-  if (await ask(title, msg, okLabel) && await call(app, { kind: "class", id: cur.id, remove: true }, "삭제했습니다.", close)) close();
+  if (await ask(title, msg, okLabel) && await send((sent) => call(app, { kind: "class", id: cur.id, remove: true }, "삭제했습니다.", close, sent))) close();
 }
 
 function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
@@ -138,7 +145,7 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
   const save = async (close: () => void, redraw: () => void) => {
     if (st.busy) return;
     st.busy = true; redraw();
-    const ok = cur ? await saveCells(app, kind, cur, f, close) : await call(app, { kind, ...f, course_id: kind === "course" ? undefined : S.courseId }, "저장했습니다.", close);
+    const ok = cur ? await saveCells(app, kind, cur, f, close, () => { st.busy = false; }) : await call(app, { kind, ...f, course_id: kind === "course" ? undefined : S.courseId }, "저장했습니다.", close, () => { st.busy = false; });
     st.busy = false;
     if (ok) close(); else redraw(); // 실패 알림은 call() 이 띄운다(창은 열어 두어 고쳐서 다시 저장)
   };
@@ -152,13 +159,15 @@ function edit(app: App, kind: Kind, cur: Record<string, unknown> | null): void {
     ${cur && kind !== "term" ? html`<label class="full" style="display:flex;gap:6px;align-items:center"><input type="checkbox" .checked=${f.active !== false}
       @change=${(e: Event) => { f.active = (e.target as HTMLInputElement).checked; }}>목록에 보이기</label>` : nothing}
   </div></div><div class="df">
-    ${cur && kind !== "course" ? html`<button class="btn bad" @click=${async () => {
-      if (kind === "class") return void await removeClass(app, cur, close);
+    ${cur && kind !== "course" ? html`<button class="btn bad" ?disabled=${st.busy} @click=${async () => {
+      // 지우는 동안도 바쁨(닫거나 옮기면 '저장은 끝까지 됩니다' 물음 — 확인 창(ask)에 답하는 동안은 빼고)
+      const send: Send = (fn) => { st.busy = true; redraw(); const sent = () => { st.busy = false; }; return fn(sent).finally(() => { sent(); redraw(); }); };
+      if (kind === "class") return void await removeClass(app, cur, close, send);
       if (await ask(`${KO[kind]} 삭제`, `${String(cur.name)} 을(를) 삭제할까요? 시간표·진도·조치 기록에 쓰인 적이 있으면 삭제하지 않고 목록에서만 숨깁니다.`, "삭제")
-        && await call(app, { kind, id: cur.id, remove: true }, "삭제했습니다.")) close();
+        && await send((sent) => call(app, { kind, id: cur.id, remove: true }, "삭제했습니다.", undefined, sent))) close();
     }}>삭제</button>` : nothing}
     <div class="sp"></div><button class="btn" @click=${close}>취소</button>
-    <button class="btn pri" ?disabled=${st.busy} @click=${() => save(close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`);
+    <button class="btn pri" ?disabled=${st.busy} @click=${() => save(close, redraw)}>${st.busy ? "저장 중…" : "저장"}</button></div>`, { leave: savingLeave(() => st.busy) });
 }
 
 const list = (app: App, kind: Kind, items: Record<string, unknown>[], sub: (x: Record<string, unknown>) => string) => html`

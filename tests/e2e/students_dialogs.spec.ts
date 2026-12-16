@@ -319,6 +319,19 @@ test("#199-3·4 [정보 고치기]: 받는 동안 단추를 막고 기다림 · 
   await page.unroute(API);
 });
 
+test("입시 정보 창: 확인 창([입시 관리 끝내기])에 답하기 전에 화면을 옮기면 '저장하는 중'으로 묻지 않음(아직 보낸 것 없음 — 항목 117 독립 검수 3)", async ({ page }) => {
+  await open(page, `/#/${WS}/apply?y=${AY}`);
+  await page.getByRole("button", { name: "창가 입시 정보" }).click();
+  await info(page).getByRole("button", { name: "입시 관리 끝내기" }).click();
+  const done = page.getByRole("dialog", { name: "입시 관리 끝내기" });
+  await expect(done).toBeVisible();
+  await page.evaluate((ws) => { location.hash = `#/${ws}/home`; }, WS);
+  await expect(info(page), "보낸 것이 없으니 묻지 않고 닫힘").toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "화면을 옮길까요?" })).toHaveCount(0);
+  await expect(page.getByText("저장하는 중입니다")).toHaveCount(0);
+  if (await done.count()) await done.getByRole("button", { name: "취소" }).click(); // 확인 창이 남았으면 [취소](아무것도 보내지 않음)
+});
+
 test("#199-9 입시 정보 창: [정보 고치기] 옆에 「학생 화면에서 보기」 링크", async ({ page }) => {
   await open(page, `/#/${WS}/apply?y=${AY}`);
   await page.getByRole("button", { name: "창가 입시 정보" }).click();
