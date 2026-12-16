@@ -1,0 +1,9 @@
+/* 학생 요약 옆 창(sheet.ts): 구분 칩 한 줄 + 일마다 지금 상태(이름 | 한 줄). 기록 없는 일은 흐리게(학생 화면 탭과 같은 규칙) */
+.stu-sum-chips{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-bottom:var(--sp-4)}
+.stu-sum-tabs{margin:0;display:grid;gap:0;border-top:1px solid var(--line)}
+.stu-sum-tabs>div{display:grid;grid-template-columns:96px minmax(0,1fr);gap:var(--sp-3);padding:var(--sp-2) 0;border-bottom:1px solid var(--line)}
+.stu-sum-tabs dt{font-weight:600}
+.stu-sum-tabs dd{margin:0;color:var(--ink2)}
+.stu-sum-tabs .dim dt a,.stu-sum-tabs .dim dd{color:var(--mute)}
+/* 표의 이름을 누른 뒤 학생 응답을 받는 동안(main.ts sheetClick) */
+a[data-sheet][aria-busy="true"]{cursor:progress;opacity:.6}

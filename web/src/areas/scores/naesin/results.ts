@@ -12,6 +12,7 @@ import { can } from "../../../shell/app";
 import { N, schoolsOf } from "./state";
 import { lines, personTable, statsBody, studentTable, table } from "./result_view";
 import "./result.css";
+import { stuSees } from "../../../shell/studentreg";
 
 const Q = { key: "", rows: null as QRow[] | null, err: "", stale: true, person: "" };
 /** 원자료를 다시 받기([다시 불러오기] 단추). 마지막으로 받은 화면(app)으로 다시 그린다 */
@@ -76,7 +77,7 @@ export function studentMain(app: App): TemplateResult {
   const people = peopleOf(all, N.year), inSchool = inSchoolOf(people, N.school, N.grade);
   const stuIdOf = new Map<string, string>();
   for (const r of all) if (r.student_id) stuIdOf.set(personKey(r), r.student_id);
-  const stuHref = (key: string) => { const id = stuIdOf.get(key); return id ? oneHref(app.ws, "naesin", id) : ""; };
+  const stuHref = (key: string) => { const id = stuIdOf.get(key); return id && stuSees(app, N.center) ? oneHref(app.ws, "naesin", id) : ""; };
   if (Q.person && !people.some((p) => p.key === Q.person)) Q.person = "";
   const me = people.find((p) => p.key === Q.person);
   const list = inSchool.length ? inSchool : people;
@@ -101,11 +102,11 @@ export function studentMain(app: App): TemplateResult {
     if (!N.school) return wrap(html`${bar}<div class="card"><div class="empty">위 조건 줄에서 <b>학교</b>를 고르면 그 학교 학생들의 회차별 점수 표가 나옵니다. 또는 바로 위 학생 고르기에서 학생을 고르세요.</div></div>`);
     const t = schoolTable(all, inSchool, N.school);
     return wrap(html`${bar}<div class="card"><div class="ch"><h3>${schoolName()} ${N.grade ? `${N.grade}학년(올해 기준)` : "전체"} 학생별 점수</h3>
-      <span class="note">${inSchool.length}명 · 이름을 누르면 개인 추이, ↗ 를 누르면 학생 상세</span></div><div class="cb">${studentTable(t.labels, t.lines, go, stuHref)}</div></div>`);
+      <span class="note">${inSchool.length}명 · 이름을 누르면 개인 추이, ↗ 를 누르면 학생 요약</span></div><div class="cb">${studentTable(t.labels, t.lines, go, stuHref)}</div></div>`);
   }
   const v = personView(all, me.key);
   const meUrl = stuHref(me.key);
-  return wrap(html`${bar}<div class="card"><div class="ch"><h3>${meUrl ? html`<a href=${meUrl}>${me.name}</a>` : me.name}</h3>
+  return wrap(html`${bar}<div class="card"><div class="ch"><h3>${meUrl ? html`<a href=${meUrl} data-sheet>${me.name}</a>` : me.name}</h3>
     <span class="note">${me.school} · ${me.grade >= 1 && me.grade <= 3 ? `지금 ${me.grade}학년` : `${me.entry}입학`} · ${N.subject}</span>
     <span class="sp"></span>${meUrl ? html`<a class="btn sm" href=${meUrl}>학생 상세</a>` : nothing}</div>
     <div class="cb">${lines(v.labels, [{ label: me.name, data: v.score }, { label: "같은 학교·학년 평균", data: v.avg, center: true }])}

@@ -1,0 +1,72 @@
+// 학생 요약 옆 창 — 학생 이름을 링크로 둔 다른 메뉴 표 14곳마다 "이름 누름 → 옆 창(주소 그대로) → Esc = 닫고 그 이름으로 커서"(#204 검수 12).
+//   자료는 누름 점검의 보통 가상 자료(click_audit_seed — 수업·경보·모의고사·내신·작업공간 B)에 일일보고 줄 하나(명부 학생과 이음)를 더한다. 원장 계정 하나로 돈다.
+//   평가 대시보드(class/dash.ts)는 #203 뒤에 붙인다(이 표에 아직 없음).
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { loginAs, prepare, resetDb } from "./fixtures";
+import { call, type J, OWNER, ROLES, seedBase, seedNormal } from "./click_audit_seed";
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(resetDb);
+const D: J = {};
+const Y = Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Seoul", year: "numeric" }).format(new Date()));
+const DAY = `${Y}-01-15`;
+
+test("준비: 보통 가상 자료 + 작업공간 B 일일보고 줄 하나(명부 학생과 이음)", async ({ request }) => {
+  test.setTimeout(180_000);
+  const { owner, me } = await seedBase(request);
+  Object.assign(D, await seedNormal(request, owner, me));
+  await call(request, owner, "dailyEntrySave", { day: DAY, values: { type: "new", course: "regular", student_name: "가상B학생1", student_id: D.idsB[0], amount: 300000 } }, D.wsB);
+});
+
+/** 자리: 주소 · (필요하면) 링크가 보이게 하는 준비 · 누를 링크 */
+const nsq = (screen: string) => `naesin/${screen}?c=${D.cA}&y=${Y}&s=${encodeURIComponent("수학")}&e=${encodeURIComponent("1-중간")}`;
+const first = (p: Page): Locator => p.locator(".main a[data-sheet]").first();
+const PLACES: [string, () => string, ((p: Page) => Promise<void>) | null, (p: Page) => Locator][] = [
+  ["실전특강 과목 경보(전체 현황)", () => `${D.wsA}/class/${D.term}/alerts/all?f=all`, null, first],
+  ["실전특강 집중관리", () => `${D.wsA}/class/${D.term}/focus`, null, first],
+  ["실전특강 성적표", () => `${D.wsA}/class/${D.term}/mock`, null, first],
+  ["실전특강 학생 리포트(상세)", () => `${D.wsA}/class/${D.term}/report`, null, first],
+  ["실전특강 학생·반편성", () => `${D.wsA}/class/${D.term}/roster`, null, first],
+  ["실전특강 성적 입력", () => `${D.wsA}/class/${D.term}/input`, null, first],
+  ["일일보고 일별 보고(→)", () => `${D.wsB}/daily/day?d=${DAY}`, null, first],
+  ["모의고사 성적 입력", () => `${D.wsA}/mock/${D.mock}/input`, null, first],
+  ["모의고사 종합성적", () => `${D.wsA}/mock/${D.mock}/total`, null, first],
+  ["내신 성적 입력(이름 옆 ↗)", () => `${D.wsA}/${nsq("input")}`, null, (p) => p.locator(".main a.stu-go[data-sheet]").first()],
+  ["내신 우수자 명단(실제 이름)", () => `${D.wsA}/${nsq("honor")}`, async (p) => { await p.getByLabel("실제 이름 확인", { exact: true }).check(); }, first],
+  ["내신 학생별 추이(학교 표의 ↗)", () => `${D.wsA}/${nsq("student")}`, async (p) => { await p.locator(".head .cond").getByLabel("학교", { exact: true }).selectOption({ label: "가상중" }); }, (p) => p.locator(".main a.stu-go[data-sheet]").first()],
+  ["내신 학생별 추이(학생 이름 제목)", () => `${D.wsA}/${nsq("student")}`, async (p) => { await p.getByLabel("학생", { exact: true }).selectOption({ index: 1 }); }, (p) => p.locator(".main h3 a[data-sheet]")],
+];
+
+/** 한 자리를 눌러 봄 */
+async function tryPlace(page: Page, [name, path, prep, pick]: typeof PLACES[number]): Promise<void> {
+  await page.goto(`/#/${path()}`);
+  await expect(page.locator(".main .loading"), name).toHaveCount(0, { timeout: 15_000 });
+  if (prep) await prep(page);
+  const a = pick(page);
+  await expect(a, `${name}: 학생 이름 링크`).toBeVisible({ timeout: 15_000 });
+  const url = page.url();
+  await a.click();
+  const sh = page.getByTestId("stu-sheet");
+  await expect(sh, `${name}: 옆 창`).toBeVisible();
+  expect(page.url(), `${name}: 주소 그대로`).toBe(url);
+  await expect(page.getByRole("dialog").getByRole("link", { name: "학생 화면 열기" }), name).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sh, name).toHaveCount(0);
+  await expect(a, `${name}: 닫으면 누른 이름으로`).toBeFocused();
+}
+
+test("14곳 중 13곳(원장): 이름 누름 → 학생 요약 옆 창(주소 그대로) → Esc 로 닫으면 그 이름으로 커서", async ({ page }) => {
+  test.setTimeout(240_000);
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, OWNER.email, OWNER.name);
+  for (const p of PLACES) await tryPlace(page, p);
+});
+
+test("14번째: 내신 성적 입력 표의 이름 칸(열람 계정 — 고칠 수 없어 이름이 글자 링크)", async ({ page }) => {
+  const viewer = ROLES.find((r) => r.role === "viewer")!;
+  await prepare(page);
+  await page.goto("/");
+  await loginAs(page, viewer.email, viewer.name);
+  await tryPlace(page, ["내신 성적 입력(이름 칸)", () => `${D.wsA}/${nsq("input")}`, null, (p) => p.locator(".main td > a[data-sheet]").first()]);
+});

@@ -8,7 +8,7 @@ import { stuSlot } from "../../shell/stuslot";
 import { stillHere, type StuTab, stuTabHref } from "../../shared/core/sturoute";
 import { errMsg } from "../../shared/ui/ui";
 import type { TableState } from "../../shared/ui/table";
-import type { App } from "../../shell/app";
+import { type App, centersOf } from "../../shell/app";
 import { countPicks, countYears, firstPick, firstYear, inYear, type Pick, savedPick, type Track, type TrackDetail, tracksIn, type TrackRow, type YearPick } from "./tracks";
 
 export interface Row extends TrackRow { id: string; name: string; name_no: number; center_id: number | null; school_name: string; entry_year: number | null; status: string; updated_at: string }
@@ -104,6 +104,8 @@ export async function loadList(app: App): Promise<void> {
 }
 
 /** 고친 칸(기준 = 마지막으로 서버에서 받은 값). 글자로 견준다(칸의 값은 글자, 서버 값은 숫자일 수 있음) */
+/** 센터 이름(모르는 센터 = "—") — 학생 목록·학생 화면·학생 요약 옆 창이 같이 쓴다(#204 검수 11) */
+export const centerName = (app: App, id: number | null): string => centersOf(app).find((c) => c.id === id)?.name ?? "—";
 export const same = (a: unknown, b: unknown): boolean => String(a ?? "") === String(b ?? "");
 export function changed(form: Partial<Student> | null, base: Student | null | undefined): Col[] {
   if (!form || !base) return [];

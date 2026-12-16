@@ -23,6 +23,7 @@ import { admCrumb } from "./crumb";
 import { hideBtn } from "./diaghidden";
 import { stuSlot, type StuPart } from "../../shell/stuslot";
 import { studentEdit } from "../../shell/studentreg";
+import { bigHref, openBig, stuBig } from "./stubig";
 
 /** 학생 한 명 화면을 연다 — state.ts 한 곳(자소서·면접 탭도 탭 줄·입시 관리 표시 때문에 같이 씀). 여기서 다시 내보냄 */
 export { openStudent };
@@ -51,7 +52,7 @@ export function studentMain(app: App, id: string): TemplateResult {
     chips: html`${s.school_name ? html`<span class="chip">${sch(s.school_name)}</span>` : nothing}${cn ? html`<span class="chip">${cn}</span>` : nothing}${p.chips ?? nothing}`,
     // 목록으로 가는 길은 왼쪽 [← 목록으로]와 경로 둘(머리 오른쪽 단추는 두지 않음, 미리 훑기 ⑤)
     tabs: studentTabs(app, id), tab: "record", save: p.save, actions: p.actions,
-  })}<div class="content">${infoCard(app, d.student)}${p.body}</div>`;
+  })}<div class="content">${infoCard(app, d.student)}${p.body}</div>${stuBig(app, id)}`;
 }
 
 /** [생기부] 본문(머리 없이) — 학생 한 명 화면(사이트에 하나, 학생 영역이 그림 · shell/stuslot.ts)의 생기부 탭과 위 studentMain 이 같이 쓴다.
@@ -91,6 +92,9 @@ export function recordPart(app: App, id: string): StuPart {
   };
 }
 
+/** 학생 권한의 센터 밖 학생(stuSlot.away)에게 학생 화면 링크 대신 보일 글 */
+export const AWAY = "담당 센터 밖 학생이라 학생 화면은 열 수 없습니다";
+
 /** [정보 고치기]: 학생을 받는 중(단추 막음) */
 let editWait = false;
 async function editHere(app: App, id: string, btn: HTMLElement): Promise<void> {
@@ -107,7 +111,8 @@ function infoCard(app: App, s: { id: string; name: string; school_name: string; 
         // 화면을 옮기지 않고 같은 [학생 정보 고치기] 창(뼈대 9절). 받는 동안 단추를 막고, 받는 사이 다른 창이 떴으면 열지 않음. 닫히면 이 화면을 새 값으로
         ? html`<button class="btn sm" ?disabled=${editWait} @click=${(e: Event) => void editHere(app, s.id, e.currentTarget as HTMLElement)}>${editWait ? "여는 중…" : "정보 고치기"}</button>`
         : nothing}
-      ${can(app, "students", "viewer") ? html`<a class="btn sm" href=${href(app.ws, "students", s.id)}>학생 화면에서 보기</a>` : nothing}</div>
+      ${stuSlot.away.has(s.id) ? html`<span class="note">${AWAY}</span>` // 학생 권한의 센터 밖 학생: 학생 화면이 열리지 않음(studentGet 403)
+        : can(app, "students", "viewer") ? html`<a class="btn sm" href=${href(app.ws, "students", s.id)}>학생 화면에서 보기</a>` : nothing}</div>
     <div class="cb tbox"><table class="t"><tbody>
       <tr><th style="width:120px;text-align:left">학교</th><td>${s.school_name || html`<span class="note">학교 미입력</span>`}</td></tr>
       <tr><th style="text-align:left">메모</th><td style="white-space:pre-wrap">${s.memo || html`<span class="note">없음</span>`}</td></tr>
@@ -137,10 +142,11 @@ function filesCard(app: App, files: FileRow[]): TemplateResult {
 /** 진단 결과표 3종 열기 단추(원본 진단 이력의 학부모용·교사용·관리자용) + [점수 근거](30개 항목 카드 — 새 진단·옮겨 온 결과도, 항목 116 고칠 것 2).
  *  옛 과학고 채점 결과는 진단 결과표 대신 [점수 근거]만(6-10, 52번 P-3) */
 export function reportLinks(app: App, sid: string, a: { id: number; engine: string }): TemplateResult {
-  const basis = html`<a class="btn sm" href=${admHref(app.ws, sid, "basis", String(a.id))} @click=${(e: Event) => e.stopPropagation()}>점수 근거</a>`;
+  // 화면을 옮기지 않고 큰 겹침으로 연다(입시 목록과 같은 bigView — stubig.ts). 새 탭으로 열면 같은 겹침이 뜬 학생 화면
+  const basis = html`<a class="btn sm" href=${bigHref(app, "b", sid, a.id)} @click=${openBig}>점수 근거</a>`;
   if (a.engine === "sci") return basis;
   if (a.engine !== "record") return html`<span class="note">-</span>`;
-  const go = (m: string, t: string) => html`<a class="btn sm" href=${admHref(app.ws, sid, "report", String(a.id), m)} @click=${(e: Event) => e.stopPropagation()}>${t}</a>`;
+  const go = (m: string, t: string) => html`<a class="btn sm" href=${bigHref(app, "r", sid, a.id, m)} @click=${openBig}>${t}</a>`;
   return html`<span style="display:inline-flex;gap:4px;flex-wrap:wrap">${go("parent", "학부모용")}${go("teacher", "교사용")}${can(app, "admission", "admin") ? go("admin", "관리자용") : nothing}${basis}</span>`;
 }
 

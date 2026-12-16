@@ -19,11 +19,29 @@ export function closeTo(listHref: string): void {
 /** 앞·뒤 학생: 주소를 바꿔 적는다(뒤로 가기 기록을 늘리지 않음) */
 export const swapTo = (h: string) => (e: Event): void => { e.preventDefault(); replaceHash(h); };
 
+/** 창을 연 단추. 창이 문서에서 빠지면(닫기·Esc·뒤로 가기 — 주소에서 ?v= 가 빠져 다시 그림) 그 단추로 커서를 돌려준다 */
+let opener: HTMLElement | null = null;
+/** ref 가 빈 값으로 불림 = 창이 빠졌거나 다시 그리며 새 콜백으로 바뀜. 다음 그림 차례에 열린 큰 창이 없을 때만 닫힌 것으로 본다 */
+function gone(): void {
+  requestAnimationFrame(() => {
+    if (document.querySelector("dialog.bv[open]")) return;
+    document.body.classList.remove("bv-on");
+    const o = opener; opener = null;
+    const at = document.activeElement;
+    if (o?.isConnected && (!at || at === document.body)) o.focus({ preventScroll: true });
+  });
+}
+
 export interface BigNav { prev?: string; next?: string; pos?: string }
 export function bigView(o: { label: string; title: string | TemplateResult; close: () => void; nav?: BigNav; tabs?: TemplateResult; actions?: TemplateResult; body: TemplateResult }): TemplateResult {
   // ref 는 새 틀이 문서에 붙기 전에 불릴 수 있다 — 붙은 뒤(다음 그림 차례)에 연다
-  const open = (d: HTMLDialogElement) => { if (d.isConnected && !d.open) { d.showModal(); document.body.classList.add("bv-on"); } };
-  const show = (el?: Element) => { const d = el as HTMLDialogElement | undefined; if (!d) return; if (d.isConnected) open(d); else requestAnimationFrame(() => open(d)); };
+  const open = (d: HTMLDialogElement) => {
+    if (!d.isConnected || d.open) return;
+    const at = document.activeElement;
+    if (at instanceof HTMLElement && at !== document.body && !d.contains(at)) opener = at; // 연 단추(링크) — 닫으면 커서를 돌려준다(공용 창과 같게)
+    d.showModal(); document.body.classList.add("bv-on");
+  };
+  const show = (el?: Element) => { const d = el as HTMLDialogElement | undefined; if (!d) { gone(); return; } if (d.isConnected) open(d); else requestAnimationFrame(() => open(d)); };
   const nav = o.nav;
   return html`<dialog class="bv" aria-label=${o.label} ${ref(show)}
       @cancel=${(e: Event) => { e.preventDefault(); o.close(); }}

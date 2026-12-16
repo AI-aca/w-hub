@@ -10,10 +10,11 @@ import { isAdmMenu } from "./shared/core/admroute";
 import { setCurrentWs } from "./shared/core/ws";
 import type { MeResp } from "./shared/core/types";
 import { errMsg, holdToasts, reloadPage, replayToasts, stopLoops, toast } from "./shared/ui/ui";
-import { initNet } from "./shared/ui/net";
+import { initNet, quietly } from "./shared/ui/net";
 import type { App, View } from "./shell/app";
 import { can } from "./shell/app";
 import { stuSlot, visibleStudents } from "./shell/stuslot";
+import { studentSheet } from "./shell/studentreg";
 import { renderGate } from "./shell/gate";
 import { layout, visibleMenus } from "./shell/layout";
 import { MENUS } from "./shared/core/menu";
@@ -130,6 +131,24 @@ function drawNow(): void {
   render(layout(app, (one ? studentsView : VIEWS[r.menu])(app), logout), root);
 }
 
+/** 다른 메뉴 표의 학생 이름(data-sheet=<학생>, 비면 링크 주소의 학생)을 보통으로 누르면 화면을 옮기지 않고 학생 요약 옆 창(students/sheet.ts, 뼈대 9절).
+ *  Ctrl·Shift·Alt·가운데 누름은 링크 그대로(새 탭·새 창). 학생 화면을 열 수 없는 계정(oneOk 와 같은 규칙)이면 가로채지 않는다.
+ *  창(dialog) 안의 이름도 가로채지 않는다(옆 창이 창 위에 겹치지 않게 — #204 검수 B, 지금은 그런 자리가 없음).
+ *  옆 창이 못 열리면(센터 밖·없는 학생·연결 실패) 화면을 옮기지 않고 sheet.ts 가 알림 한 줄(검수 2).
+ *  가로챈 누름은 화면 이동으로 세지 않는다(net.ts quietly — 본문을 옅게 하거나 실패 띠·8초 안내를 띄우지 않음, 누른 이름의 '여는 중'만 — 검수 5) */
+function sheetClick(e: MouseEvent): void {
+  if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  const a = (e.target as Element | null)?.closest?.<HTMLAnchorElement>("a[data-sheet]");
+  if (a?.closest("dialog")) return;
+  const to = a?.getAttribute("href") ?? "", id = a?.dataset.sheet || (to.startsWith("#/") ? parseRoute(to).parts[0] : ""); // 값이 비면 주소의 학생
+  if (!a || !app || !isStuId(id) || !studentSheet.open || !to.startsWith("#/") || !oneOk(parseRoute(to))) return;
+  e.preventDefault();
+  a.focus({ preventScroll: true }); // 옆 창을 닫으면 이 이름으로 커서가 돌아온다(dialog.ts 가 연 자리를 기억)
+  a.setAttribute("aria-busy", "true"); // 받는 동안 누른 이름이 '여는 중'으로 보이게(느린 응답에 아무 일도 없는 것처럼 보이지 않게, sheet.css)
+  const open = studentSheet.open, at = app, hash = location.hash;
+  void quietly(() => open(at, id, to, hash)).finally(() => a.removeAttribute("aria-busy"));
+}
+
 /** 이 학생 주소를 학생 한 명 화면으로 여는가(아니면 그 메뉴 화면 — 입시는 예전 입시 학생 화면, 그 밖은 '못 여는 메뉴') */
 function oneOk(r: Route): boolean {
   const a = { ...app!, ws: r.ws };
@@ -168,6 +187,7 @@ async function boot(): Promise<void> {
   replayToasts();
   token.onChange(() => { if (!token.get()) stopLoops(); }); // 로그아웃·만료: 5초 확인·다시 보내기 등 주기 작업을 모두 멈춤
   window.addEventListener("hashchange", draw);
+  document.addEventListener("click", sheetClick);
   // 로고(로그인 없이 받음): 바뀌면 지금 화면을 다시 그린다 — 로그인 화면이면 로그인 화면을, 들어온 뒤면 위 띠를
   onBrand(() => { if (app) draw(); else if (lastGate) { gateKey = ""; gate(lastGate); } });
   void loadBrand();

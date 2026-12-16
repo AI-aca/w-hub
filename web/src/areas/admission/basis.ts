@@ -26,18 +26,21 @@ interface BasisResp {
 /** 결과 고르기 한 줄의 이름: 날짜 · 반영 학기 · 점수 · 어디서 채점 */
 const optLabel = (x: BasisResp["list"][number]) => `${ymdhm(x.created_at)} · ${x.engine === "sci" ? "옛 과학고 채점" : TERM_UP[x.stage] ?? x.stage} · ${x.total ?? "-"}점${x.missing_terms ? " 🚨" : ""}`;
 // key = 지금 보는(불러오는) 학생|진단 열쇠. 바뀌면 앞 요청을 기다리지 않고 바로 부르고, 늦게 온 앞 응답은 버린다(검수 Es150 — 예전에는 표시 하나로 앞 요청이 끝날 때까지 막힘)
-const B = { key: "", data: null as BasisResp | null, err: "" };
+export const newBasis = () => ({ key: "", data: null as BasisResp | null, err: "" });
+export type BasisState = ReturnType<typeof newBasis>;
+/** 점수 근거 화면(본문) 상태. 학생 화면 위 큰 겹침(stubig.ts)은 자기 상태를 따로 넘긴다 — 같은 상태를 두 열쇠로 번갈아 읽어 끝없이 부르지 않게(#204 검수 3) */
+const BASE = newBasis();
 
-async function loadBasis(app: App, sid: string, id: number): Promise<void> {
+async function loadBasis(app: App, sid: string, id: number, st: BasisState): Promise<void> {
   const key = `${sid}|${id}`;
-  Object.assign(B, { key, data: null, err: "" }); // 앞 학생 자료를 새 학생 이름 아래 보이지 않게
-  try { const d = await api<BasisResp>("admSciBasis", { student_id: sid, diagnosis_id: id || undefined }); if (B.key === key) { B.data = d; B.err = ""; } } catch (e) { if (B.key === key) { B.data = null; B.err = errMsg(e); } }
+  Object.assign(st, { key, data: null, err: "" }); // 앞 학생 자료를 새 학생 이름 아래 보이지 않게
+  try { const d = await api<BasisResp>("admSciBasis", { student_id: sid, diagnosis_id: id || undefined }); if (st.key === key) { st.data = d; st.err = ""; } } catch (e) { if (st.key === key) { st.data = null; st.err = errMsg(e); } }
   app.redraw();
 }
 
 export function basisMain(app: App, sid: string, id: number): TemplateResult {
   openStudent(app, sid);
-  if (B.key !== `${sid}|${id}`) void loadBasis(app, sid, id);
+  if (BASE.key !== `${sid}|${id}`) void loadBasis(app, sid, id, BASE);
   const s = D.data?.student.id === sid ? D.data.student : null;
   const top = head({ crumb: admCrumb(app), title: s ? label(s) : "점수 근거", // 제목 = 학생 이름(탭 이름은 탭 줄이 보임, 미리 훑기 ⑤)
     chips: html`${s?.school_name ? html`<span class="chip">${sch(s.school_name)}</span>` : nothing}${workCtl(app, sid, "basis")}`,
@@ -46,10 +49,10 @@ export function basisMain(app: App, sid: string, id: number): TemplateResult {
 }
 
 /** 점수 근거 본문(머리 없이) — 학생 한 명 화면과 목록 위 큰 창(진단 결과표 창의 '점수 근거' 탭)이 같이 쓴다. pick = 다른 채점 결과를 고를 때 */
-export function basisBody(app: App, sid: string, id: number, pick: (id: string) => void, wrap = true): TemplateResult {
+export function basisBody(app: App, sid: string, id: number, pick: (id: string) => void, wrap = true, B: BasisState = BASE): TemplateResult {
   const box = (t: TemplateResult) => (wrap ? html`<div class="content">${t}</div>` : t); // wrap = false: 학생 화면 생기부 탭 안(그 화면의 본문 칸 안에 넣음)
   openStudent(app, sid);
-  if (B.key !== `${sid}|${id}`) void loadBasis(app, sid, id);
+  if (B.key !== `${sid}|${id}`) void loadBasis(app, sid, id, B);
   const s = D.data?.student.id === sid ? D.data.student : null;
   // 실패·시간 넘김: 오류 글 + [다시 시도](열쇠를 비우면 다시 그릴 때 다시 부름)
   if (B.err) return box(html`<div class="card"><div class="empty" role="alert">${B.err}

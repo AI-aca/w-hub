@@ -1,6 +1,6 @@
 // 수업 › 평가 › 과목 경보: 저장된 기록으로 회차마다 자동 계산(서버 lib/weekly_alerts.ts, 참고사이트 computeAlerts 와 같은 규칙).
 // 교사별(로그인한 강사가 기본) · 반별(담임) · 전체 현황(관리 권한). 조치 기록을 남기면 상태가 바뀐다. 성적 입력 화면에도 이번 회 경보를 띄운다.
-// 교사·반 = 무엇을 볼지 → 조건 줄(화면_기준 3-0), 요약 복사 = 머리 오른쪽 보조 단추, 상태(처리할 경보·조치 완료·전체)는 목록 바로 위 거르기. 학생 이름 → 학생 상세.
+// 교사·반 = 무엇을 볼지 → 조건 줄(화면_기준 3-0), 요약 복사 = 머리 오른쪽 보조 단추, 상태(처리할 경보·조치 완료·전체)는 목록 바로 위 거르기. 학생 이름 → 학생 요약 옆 창(main.ts).
 import { html, nothing, type TemplateResult } from "lit-html";
 import { stuHref } from "../../shared/core/sturoute";
 import { api } from "../../shared/core/api";
@@ -81,12 +81,12 @@ async function copy(text: string): Promise<void> {
 function table(app: App, L: Alert[], showT: boolean): TemplateResult {
   if (!L.length) return html`<div class="card"><div class="empty">해당하는 경보가 없습니다.</div></div>`;
   const ed = can(app, "scores_weekly", "editor");
-  const toStudent = can(app, "students", "viewer"); // 학생 이름 → 학생 상세(화면_기준 1-8)
+  const toStudent = can(app, "students", "viewer"); // 학생 이름 → 학생 요약 옆 창(화면_기준 1-8, 항목 117)
   const after = () => { A.dirty = ""; app.redraw(); };
   return html`<div class="card tbox" style="overflow:auto"><table class="t fu"><thead><tr><th>회차</th><th>학생</th><th>과목</th><th>경보 사유</th><th class="c">상태</th><th>조치 기록</th><th></th></tr></thead>
     <tbody>${L.map((a) => html`<tr class=${a.st === "over" ? "warnrow" : ""}>
       <td style="white-space:nowrap"><b>${md(a.date)}</b> <span class="note">${a.week_label === a.date ? `${a.week}회` : a.week_label}</span></td>
-      <td style="white-space:nowrap"><b>${toStudent ? html`<a href=${stuHref(app.ws, "class", a.student_id)} title="학생 상세로">${a.name}</a>` : a.name}</b> <span class="note">${className(a.class_id)}</span></td>
+      <td style="white-space:nowrap"><b>${toStudent ? html`<a href=${stuHref(app.ws, "class", a.student_id)} data-sheet=${a.student_id} title="학생 요약 보기">${a.name}</a>` : a.name}</b> <span class="note">${className(a.class_id)}</span></td>
       <td style="white-space:nowrap">${subjName(a.subject_id)}${showT ? html` <span class="note">${staffName(a.staff_id)}</span>` : nothing}</td>
       <td>${reasons(a)}</td><td class="c">${stChip(a)}</td><td>${logLines(app, a.logs.slice(0, 2), after)}</td>
       <td class="c">${ed ? html`<button class="btn sm" @click=${() => openFu({ student_id: a.student_id, name: a.name, subject_id: a.subject_id, staff_id: a.staff_id, from: a.date, alert_key: a.id, hint: "내용 (예: 오답 유형 보충 40분, 학부모 전화 15분)" }, after)}>+ 조치</button>` : nothing}</td></tr>`)}</tbody></table></div>`;

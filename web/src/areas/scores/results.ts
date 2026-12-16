@@ -8,12 +8,13 @@ import { f1, fmax, fp, gradeRank } from "../../shared/core/mock_calc";
 import { downloadXlsx } from "../../shared/core/xlsx";
 import type { App } from "../../shell/app";
 import { calcOf, isPast, labelOf, M, type Sheet, shown, type Taker } from "./state";
+import { stuSees } from "../../shell/studentreg";
 
 const R = { foldM: false, foldS: false, by: "conv", sort: null as null | { key: string; f: "v" | "rk" | "pct"; asc: boolean } };
 const PCT_NOTE = "백분위는 석차 ÷ 응시자 수입니다(작을수록 상위, 예: 3.0% = 상위 3%).";
 const gradeTag = () => (M.grade ? "_" + (M.grade === "none" ? "학년미입력" : M.grade) : "");
-/** 학생 이름: 명부 학생이면 학생 상세로 가는 링크(보존용 기록은 글자만) */
-export const nameLink = (app: App, t: Taker): TemplateResult | string => t.student_id ? html`<a href=${stuHref(app.ws, "mock", t.student_id)}>${labelOf(t)}</a>` : labelOf(t);
+/** 학생 이름: 명부 학생이면 학생 요약 옆 창를 여는 링크(보존용 기록·센터 밖 학생은 글자만) */
+export const nameLink = (app: App, t: Taker): TemplateResult | string => t.student_id && stuSees(app, t.center_id) ? html`<a href=${stuHref(app.ws, "mock", t.student_id)} data-sheet=${t.student_id}>${labelOf(t)}</a>` : labelOf(t);
 const noRows = (msg: string) => html`<div class="content"><div class="card"><div class="empty">${msg}</div></div></div>`;
 const EMPTY = "입력된 학생이 없습니다. [성적 입력]에서 + 학생 넣기로 응시자를 넣고 점수를 입력하세요.";
 
