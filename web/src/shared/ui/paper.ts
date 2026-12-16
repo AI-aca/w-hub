@@ -17,6 +17,7 @@ export interface PaperMeta {
   /** 머리 한 줄 정보(학생·기간 등) */ info?: TemplateResult | string;
   /** 만든 날(없으면 오늘) */ made?: Date;
   /** 학생 한 명짜리 종이면 그 학생의 센터(머리 로고 = 센터 로고 → 공통). 여러 센터 학생이 섞인 표 종이는 넘기지 않는다(공통 로고) */ center?: number | null;
+  /** 로고 자리째 뺌(로고를 모르는 화면 — 학생 링크: 빈 네모·글자 W 도 남기지 않음) */ noLogo?: boolean;
 }
 
 /** 만든 날 글(서울 날짜, 2026.12.15) */
@@ -29,7 +30,7 @@ export function docLogo(ws: string, cls = "paper-logo", center?: number | null):
   return lg ? html`<img class=${cls} src=${lg.url} alt="">` : html`<span class="paper-mark" aria-hidden="true">W</span>`;
 }
 export function paperHead(m: PaperMeta): TemplateResult {
-  return html`<header class="paper-h">${docLogo(m.ws, "paper-logo", m.center)}<span class="paper-org">${m.org}</span>
+  return html`<header class="paper-h">${m.noLogo ? nothing : docLogo(m.ws, "paper-logo", m.center)}${m.org ? html`<span class="paper-org">${m.org}</span>` : nothing}
     <div class="paper-tt"><h2 class="paper-title">${m.title}</h2>${m.info ? html`<div class="paper-info">${m.info}</div>` : nothing}</div></header>`;
 }
 /** 꼬리. pages = 0 이면 쪽 번호 칸을 비운다(흐르는 종이 — 인쇄에서 쪽마다 번호를 따로 찍음, flowPages) */

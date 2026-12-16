@@ -18,7 +18,8 @@ import { admHref } from "../../shared/core/route";
 import { deniedMain } from "../../shell/denied";
 import { condBar, head } from "../../shell/layout";
 import { admYears } from "../../shared/ui/admyear";
-import { printAs } from "./print";
+import { stuPrint, stuWho } from "./stupaper";
+import type { Home } from "./studentpage";
 import { oneYear, oneYearLead, yearScreen } from "./yearsel";
 import { retryable, stuFail } from "./stufail";
 import "./iq.css";
@@ -140,13 +141,13 @@ const draftOf = (x: Item) => P.drafts[x.label] ?? x.answer;
 function stuDirty(): boolean { return P.open && !!P.data && P.data.items.some((x) => draftOf(x) !== x.answer); }
 
 /** 학생 공통과제 연습 쪽. 닫혀 있으면 null(부르는 쪽이 첫 화면을 그림) */
-export function stuAsgPage(sapi: Sapi, redraw: () => void, name: string): TemplateResult | null {
+export function stuAsgPage(sapi: Sapi, redraw: () => void, h: Home): TemplateResult | null {
   if (!P.open) return null;
   const top = html`<div class="ps-top noprint"><button class="btn sm" @click=${async () => {
       if (stuDirty() && !await ask("창 닫기", "저장하지 않은 답은 사라집니다. 정말 닫으시겠습니까?", "닫기")) return;
       Object.assign(P, { open: false, data: null, drafts: {}, st: "", conflict: false }); redraw(); }}>← 닫기</button><span class="sp"></span>
     ${saveState(P.st === "saved" && stuDirty() ? "" : P.st, { detail: P.msg, retry: P.st === "failed" && !P.conflict ? () => void stuSave(sapi, redraw) : undefined })}
-    ${P.data?.generated ? html`<button class="btn sm" @click=${() => void printAs(`[공통과제] ${name}`)}>인쇄·PDF</button>
+    ${P.data?.generated ? html`<button class="btn sm" @click=${() => void printAsg(h)}>인쇄·PDF</button>
       <button class="btn pri" ?disabled=${P.busy || P.conflict} @click=${() => stuSave(sapi, redraw)}>${P.busy ? "저장 중…" : "답 저장하기"}</button>` : nothing}</div>`;
   if (P.err) return html`${top}<div class="card">${stuFail(P.err, P.again ? () => { P.err = ""; redraw(); void stuLoad(sapi, redraw, false); } : null)}</div>`;
   if (!P.data) return html`${top}<div class="loading">불러오는 중…</div>`;
@@ -160,10 +161,13 @@ export function stuAsgPage(sapi: Sapi, redraw: () => void, name: string): Templa
       <div style="white-space:pre-wrap;line-height:1.6">${x.content}</div>
       <textarea ${grow()} class="ps-ta" maxlength="20000" aria-label=${`${x.label} 내 답`} placeholder="이 과제에 대한 내 답을 쓰세요. [답 저장하기]를 눌러야 저장됩니다." .value=${live(draftOf(x))}
         @input=${(e: Event) => { const v = (e.target as HTMLTextAreaElement).value; if (v === x.answer) delete P.drafts[x.label]; else P.drafts[x.label] = v; redraw(); }}></textarea>
-      <div class="note">${draftOf(x).length.toLocaleString()}자${x.updated_at ? ` · 마지막 저장 ${ymd(x.updated_at)}` : ""}</div></div></div>`)}
-    <div class="iq-print" aria-hidden="true"><h1>${name} 학생 공통과제</h1><div class="iq-pm">${P.data.school_year}학년도 · ${ymd(new Date().toISOString())} 기준</div>
-      <div class="tbox"><table><thead><tr><th>과제</th><th>내 답</th></tr></thead><tbody>
-        ${P.data.items.map((x) => html`<tr><td><b>${x.label}</b><div>${x.content}</div></td><td>${draftOf(x)}</td></tr>`)}</tbody></table></div></div>`;
+      <div class="note">${draftOf(x).length.toLocaleString()}자${x.updated_at ? ` · 마지막 저장 ${ymd(x.updated_at)}` : ""}</div></div></div>`)}`;
+}
+/** 학생 [인쇄·PDF] = 공용 종이 틀(stupaper.ts — 만든 날 · 쪽 번호 · 누구 것): 과제 | 내 답(저장 전 고친 답도 그대로) */
+function printAsg(h: Home): Promise<void> {
+  const d = P.data!;
+  return stuPrint(h, "공통과제", [stuWho(h), `${d.school_year}학년도`].join(" · "), html`<div class="tbox"><table class="sp-t"><thead><tr><th>과제</th><th>내 답</th></tr></thead><tbody>
+    ${d.items.map((x) => html`<tr><td><b>${x.label}</b><div>${x.content}</div></td><td>${draftOf(x)}</td></tr>`)}</tbody></table></div>`, `[공통과제] ${h.student.name}`);
 }
 async function stuLoad(sapi: Sapi, redraw: () => void, drop: boolean): Promise<void> {
   try { P.data = await sapi<Answers>("stuAsgGet"); P.err = ""; if (drop) { P.drafts = {}; P.conflict = false; P.st = ""; } } catch (e) { P.err = errMsg(e); P.again = retryable(e); }

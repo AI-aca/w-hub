@@ -8,7 +8,8 @@ import { ask, dt, errMsg, leavingPage, toast, ymd } from "../../shared/ui/ui";
 import { charCount, questionLimit, SPLIT_MARK } from "./essaywords";
 import { chips, type Home, isFoHome, loadHome, redraw, rowCard, sapi, ST } from "./studentpage";
 import { editPage } from "./stuedit";
-import { essayFileName, printAs } from "./print";
+import { essayFileName } from "./print";
+import { stuPrint, stuWho } from "./stupaper";
 import type { SaveSt } from "../../shared/ui/save_state";
 import { activeSchool, currentItem, KIND_KO, type School, schoolItems, schoolsOf, schoolTabs, statusOf } from "./essayschools";
 import { retryable, stuFail } from "./stufail";
@@ -92,14 +93,20 @@ export function essayPage(): TemplateResult {
   return ST.page === "view" ? viewer(P.data) : editPage(P.data);
 }
 
-/** 뷰어·PDF(원본 openPsViewerModal): 지원학교 문항마다 저장된 최신 글. 인쇄 창에서 'PDF로 저장' */
+/** 뷰어·PDF(원본 openPsViewerModal): 지원학교 문항마다 저장된 최신 글. [인쇄·PDF로 저장] = 공용 종이 틀(stupaper.ts — 만든 날 · 쪽 번호 · 누구 것) */
 function viewer(d: Resp): TemplateResult {
-  const sc = curSchool(), target = sc?.name ?? d.target, qs = (sc ? sc.conf : d.conf)?.questions ?? [], fname = essayFileName(d.student.name, target);
+  const sc = curSchool(), target = sc?.name ?? d.target, fname = essayFileName(d.student.name, target);
+  const info = [stuWho(ST.home, d.student.name), `${sc?.kind === "gifted" ? "영재학교" : "지원학교"} ${target || "미정"}`, `${d.school_year}학년도 입시`].join(" · ");
   return html`<div class="adm-ev">
     <div class="ev-bar noprint"><button class="btn sm" @click=${() => closePage()}>← 닫기</button><span class="sp"></span>
-      <button class="btn pri" @click=${() => void printAs(fname)}>인쇄·PDF로 저장</button></div>
+      <button class="btn pri" @click=${() => void stuPrint(ST.home, "자기소개서", info, html`<div class="adm-ev ev-sheet">${evPage(d)}</div>`, fname)}>인쇄·PDF로 저장</button></div>
     <div class="noprint">${schoolTabs(schools(), target, (n) => { pickSchool(n); redraw(); })}</div>
-    <div class="ev-page">
+    ${evPage(d)}</div>`;
+}
+/** 문항마다 저장된 글(화면 · 인쇄 종이 같이) */
+function evPage(d: Resp): TemplateResult {
+  const sc = curSchool(), target = sc?.name ?? d.target, qs = (sc ? sc.conf : d.conf)?.questions ?? [];
+  return html`<div class="ev-page">
       <h1 class="ev-title">${d.student.name} 학생의 자기소개서</h1>
       <div class="ev-meta">${sc?.kind === "gifted" ? "영재학교" : "지원학교"} <b>${target || "미정"}</b> · ${d.school_year}학년도 입시 · ${dt(ymd(new Date().toISOString()))} 기준</div>
       ${qs.length ? qs.map((q) => {
@@ -108,7 +115,7 @@ function viewer(d: Resp): TemplateResult {
           <div class="ev-ans">${!t.trim() ? html`<span class="note">내용 없음</span>` : parts ? parts.map((p, i) => html`<div class="ev-part"><b>[${q.details[i]?.title || `세부항목 ${i + 1}`}]</b><div class="ev-txt">${p.trim() || html`<span class="note">내용 없음</span>`}</div></div>`)
             : html`<div class="ev-txt">${t}</div>`}</div></section>`;
       }) : html`<div class="empty">작성된 자소서 내용이 없습니다. 지원학교 문항이 아직 준비되지 않았습니다. 선생님께 문의하세요.</div>`}
-    </div></div>`;
+    </div>`;
 }
 
 type SaveResp = { ok: boolean; saved?: number; status?: string; conflict?: { writer: string } };
