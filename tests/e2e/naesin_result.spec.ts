@@ -159,6 +159,8 @@ test("성적 입력 전체 보기: 학교·학년을 고르면 그 줄만, '전�
   await grade.getByRole("button", { name: "전체", exact: true }).click();
   await expect(rows).toHaveCount(2);
   await sel.selectOption("0");
+  await expect(rows).toHaveCount(2); // 학교를 고를 때 학교급이 그 학교 것(중)으로 따라가 남음 → 중학교 전체
+  await page.getByLabel("학교급", { exact: true }).selectOption("");
   await expect(rows).toHaveCount(4); // 결과중 둘 + 결과고 둘(특강신청 포함)
   await grade.getByRole("button", { name: "1학년" }).click();
   await expect(rows).toHaveCount(2); // 결과고 고1 둘
