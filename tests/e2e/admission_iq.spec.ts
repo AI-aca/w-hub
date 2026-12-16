@@ -97,7 +97,7 @@ test("예상질문 보기(열람): 원본 칸 · 미생성/답변 확인 · 줄�
   await expect(page.locator(".content table.t thead th")).toHaveText(["입시 학년도", "센터", "학생", "지원학교", "수학/과학 담당", "생기부 기반 연습", "자소서 기반 연습"]);
   await yr.selectOption("2028");
   // 통계 상자 대신 숫자 붙은 빠른 거름 칩(설계 2-2: 미생성 · 생성됨 · 답변 있음, 항목 117)
-  await expect(page.getByRole("group", { name: "빠른 거름" }).getByRole("button")).toHaveText([/^전체\d+$/, /^미생성\d+$/, /^생성됨\d+$/, /^답변 있음\d+$/]);
+  await expect(page.getByRole("group", { name: "빠른 거름" }).getByRole("button")).toHaveText([/^전체\d+$/, /^미생성\d+$/, /^생성됨\d+$/, /^답변 있음\d+$/, /^답 확인 대기\d+$/]);
   const a = row(page, "가상질갑");
   await expect(a.locator("td").nth(4)).toContainText("미생성");
   await expect(a.locator("td").nth(5)).toContainText("답변 확인");

@@ -122,7 +122,7 @@ test("입시 목록(입력): 센터 거르기·센터 칸 없음 · 학급 거�
   await expect.poll(() => heads(page).allInnerTexts()).toEqual(expect.arrayContaining(["학급", "지원학교", "서류 전형", "최종 합격", "담당 강사"]));
   // 다섯째 묶음: 숫자 상자 대신 작업공간 A 와 같은 빠른 거름 칩(같은 셈) · 목록 위 안내 글 없음(입시 사용 안내에 있음)
   const chips = page.getByRole("group", { name: "빠른 거름" });
-  await expect(chips.getByRole("button")).toHaveText([/^전체3$/, /^서류 전형 합격\d+$/, /^최종 합격\d+$/, /^불합격\d+$/, /^지원학교 미지정\d+$/]);
+  await expect(chips.getByRole("button")).toHaveText([/^전체3$/, /^서류 전형 합격\d+$/, /^최종 합격\d+$/, /^불합격\d+$/, /^합불 미입력\d+$/, /^지원학교 미지정\d+$/]);
   await expect(page.locator(".kpis")).toHaveCount(0);
   await expect(page.locator(".content")).not.toContainText("외고·국제고 입시 관리 학생(학생 › 구분에서 등록한 학생)");
   await expect(row(page, "가상외나").locator(".chip.bad", { hasText: "미지정" })).toBeVisible();
@@ -135,6 +135,19 @@ test("입시 목록(입력): 센터 거르기·센터 칸 없음 · 학급 거�
   await chips.getByRole("button", { name: /^서류 전형 합격/ }).click();
   await expect(rows(page)).toHaveCount(3);
   await expect.poll(async () => (await db`select result_1st from admission.profiles where track_id = ${S.tF1}`)[0].result_1st).toBe("합");
+  // 2차 칸은 화면에 없고 연쇄·옮긴 옛 자료로만 들어온다: 2차 '불'(최종 칸 잠김)인 학생도 '불합격' 칩에 든다(합불 미입력에도, 불합격에도 안 드는 학생이 없게 — #179 검수)
+  await db`update admission.profiles set result_2nd = '불' where track_id = ${S.tF2}`;
+  await page.reload();
+  await view(page, "합격·링크");
+  await expect(chips.getByRole("button", { name: /^불합격/ })).toHaveText(/^불합격1$/);
+  await chips.getByRole("button", { name: /^불합격/ }).click();
+  await expect(rows(page)).toHaveCount(1);
+  await expect(rows(page).first()).toContainText("가상외나");
+  await chips.getByRole("button", { name: /^불합격/ }).click();
+  await db`update admission.profiles set result_2nd = '' where track_id = ${S.tF2}`;
+  await page.reload();
+  await view(page, "합격·링크");
+  await expect(chips.getByRole("button", { name: /^불합격/ })).toHaveText(/^불합격0$/);
   await widths(page, "합격·링크", "01_합격링크");
   // 학급 거르기: A반만 → 1명 · 학급 미정 → 가상외다
   await page.getByLabel("학급", { exact: true }).selectOption("A반");

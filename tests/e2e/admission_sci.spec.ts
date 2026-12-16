@@ -101,7 +101,7 @@ test("합격·링크(입력): 원본 칸 · 학교 구분(영재학교·과학�
   await yr.selectOption("2028");
   // 통계 상자 대신 숫자 붙은 빠른 거름 칩(같은 셈, 항목 117) — 합격·링크에는 진단 숫자 대신 합격 숫자(PR #55 검수 낮음 3)
   await expect(page.locator(".kpis")).toHaveCount(0);
-  await expect(chipsOf(page).getByRole("button")).toHaveText([/^전체\d+$/, /^영재학교 최종 합격\d+$/, /^과학고 최종 합격\d+$/, /^합격 합계\d+$/, /^과학고 지원\d+$/, /^지원학교 미정\(과학고\)\d+$/]);
+  await expect(chipsOf(page).getByRole("button")).toHaveText([/^전체\d+$/, /^영재학교 최종 합격\d+$/, /^과학고 최종 합격\d+$/, /^합격 합계\d+$/, /^과학고 지원\d+$/, /^지원학교 미정\(과학고\)\d+$/, /^합불 미입력\d+$/]);
   await expect(page.locator(".content table.t tbody tr").last(), "참고용 학생은 맨 뒤").toContainText("가상과참");
   const a = row(page, "가상과갑");
   await a.getByLabel("가상과갑 과학고 1차 합불").selectOption("불");

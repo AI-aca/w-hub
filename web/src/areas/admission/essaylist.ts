@@ -20,7 +20,7 @@ import { markOpen } from "./bigview";
 /** 학교 하나의 자소서 상태·글자수 현황(항목 116 — 과학고·영재학교 둘 다 지원하면 학교마다 한 줄) */
 export interface ESchool { kind: "sci" | "gifted" | "foreign"; name: string; status: string; progress: ERowL["progress"]; has_conf: boolean }
 /** essay_status = 학생 한 명의 값(서버: 모든 학교가 최종제출이어야 '최종제출' — 숫자 칸이 이것으로 셈) · schools = 학교마다 */
-export interface ERowL { track_id: number; essay_status: string; schools?: ESchool[]; locked: boolean; lock_note: string; target: string; progress: { written: number; limit: number; percent: number; width: number } | null; teacher_edits: number; last_at: string | null; has_conf: boolean; undecided?: boolean }
+export interface ERowL { track_id: number; essay_status: string; schools?: ESchool[]; locked: boolean; lock_note: string; target: string; progress: { written: number; limit: number; percent: number; width: number } | null; teacher_edits: number; last_at: string | null; has_conf: boolean; undecided?: boolean; review_wait?: boolean }
 // ws·done = 부른(받는 중이거나 받은) 열쇠 · seq = 요청 번호(열쇠가 바뀌면 앞 요청을 기다리지 않고 부르고, 늦게 온 앞 응답은 버림 — 검수 Es150 과 같은 꼴)
 export const EL = { ws: "", done: false, seen: -1, data: null as Map<number, ERowL> | null, loading: false, err: "", seq: 0 };
 
@@ -38,9 +38,11 @@ export async function loadEssayList(app: App, withDone: boolean): Promise<void> 
 }
 const of = (r: Row) => EL.data?.get(r.track_id);
 
-/** 빠른 거름 칩(항목 117 — 통계 상자 대신, 같은 셈): 작성전 · 작성중 · 최종제출 · 선생님 잠금 */
+/** 빠른 거름 칩(항목 117 — 통계 상자 대신, 같은 셈): 작성전 · 작성중 · 최종제출 · 첨삭 대기 · 선생님 잠금.
+ *  첨삭 대기 = 서버 admEssayList 의 review_wait(최종제출 + 학생 마지막 저장 뒤 선생님 글·피드백·첨삭 없음) — 홈 할 일 '자소서 · 첨삭 대기'와 같은 판정(주소 f=rw) */
 export const essayChips = (): QChip<Row>[] => [
   ...(["작성전", "작성중", "최종제출"] as const).map((s) => ({ key: s, label: s, test: (r: Row) => (of(r)?.essay_status ?? "작성전") === s })),
+  { key: "rw", label: "첨삭 대기", test: (r: Row) => !!of(r)?.review_wait, title: "최종제출한 뒤 학생이 마지막으로 저장한 다음 선생님 첨삭·피드백이 없는 학생" },
   { key: "lock", label: "선생님 잠금", test: (r: Row) => !!of(r)?.locked },
 ];
 

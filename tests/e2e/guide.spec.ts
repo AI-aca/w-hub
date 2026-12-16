@@ -38,9 +38,11 @@ test("단계 = 글 한 줄 + 누르는 동작 하나 + 그림 하나(300KB 이�
   expect(new Set(clips).size, "그림 이름이 겹침").toBe(clips.length);
   const tasks = clipTasks();
   expect(TASKS.map((t) => t.id), "하려는 일 차례").toEqual(tasks.map((t) => t.id));
-  for (const t of tasks) expect(Object.keys(TASKS.find((x) => x.id === t.id)!.steps), t.id).toEqual(t.steps.map((s) => s.clip));
+  for (const t of tasks) expect(Object.keys(TASKS.find((x) => x.id === t.id)!.steps), t.id).toEqual(t.steps.flatMap((s) => (s.clip ? [s.clip] : [])));
   for (const t of [...tasks, ...GENERAL_BASE]) { expect(t.steps.length, `${t.title}: 단계 3~5개`).toBeGreaterThanOrEqual(3); expect(t.steps.length, t.title).toBeLessThanOrEqual(5); }
-  for (const t of tasks) expect(t.steps.every((s) => s.clip), `${t.id}: 그림이 있는 일은 단계마다 그림`).toBe(true);
+  // 메뉴 예시·메뉴별 사용법은 그림이 있으면 단계마다. 공통 글(GENERAL_BASE)은 b-cond 첫 단계 하나만(총괄 결정 — 왼쪽 위 칸과 조건 줄의 자리)
+  for (const t of tasks.filter((x) => !GENERAL_BASE.includes(x))) expect(t.steps.every((s) => s.clip), `${t.id}: 그림이 있는 일은 단계마다 그림`).toBe(true);
+  expect(GENERAL_BASE.flatMap((t) => t.steps.flatMap((s, i) => (s.clip ? [`${t.id}:${i + 1}:${s.clip}`] : []))), "공통 글의 그림 = b-cond 1단계 하나").toEqual(["b-cond:1:b-cond-1"]);
   if (REC) return; // 찍는 중에는 파일을 새로 만든다(찍은 뒤 아래 시험에서 본다)
   const files = readdirSync(CLIPS).filter((f) => f.endsWith(".webm")).map((f) => f.replace(/\.webm$/, ""));
   expect(files.sort(), "그림 파일 = 단계 그림").toEqual([...clips].sort());
@@ -222,6 +224,45 @@ test("전체 사용법 예시는 켜진 메뉴에 맞춤: 모의고사가 없는
   await expect(guide(page).locator(".gd-note")).toHaveText("이 일은 그림 없이 글로만 안내합니다.");
   await expect(guide(page).getByRole("link", { name: "그 화면으로 가기" })).toHaveCount(0);
   await snap(page, "g06_사용안내_모의고사없음_공통글");
+  // 조건 줄 일은 첫 단계(왼쪽 위 칸과 조건 줄의 자리)에만 그림 하나, 나머지 단계는 글만(총괄 결정)
+  await guide(page).getByRole("button", { name: GENERAL_BASE[1].title }).click();
+  const st = guide(page).locator(".gd-step");
+  await expect(st).toHaveCount(GENERAL_BASE[1].steps.length);
+  await expect(guide(page).locator(".gd-step video")).toHaveCount(1);
+  await expect(st.first().locator("video")).toHaveAttribute("src", /b-cond-1/);
+  await expect(st.first()).toContainText("왼쪽 목록 맨 위 칸");
+  await expect(guide(page).locator(".gd-note")).toHaveCount(0);
+  // 그림은 작업공간 A 실전특강으로 찍었지만 작업공간 B 에는 실전특강이 없음 → 그 화면으로 가는 단추를 두지 않음
+  await expect(guide(page).getByRole("link", { name: "그 화면으로 가기" })).toHaveCount(0);
+  await snap(page, "g06b_사용안내_공통글_조건줄_그림");
+});
+
+test("실전특강 '이 메뉴 사용법': 하려는 일 셋(과정·학기 고르기 · 성적 입력 · 평가 대시보드), 단계마다 그림 · 권한으로 거름 · [그 화면으로 가기]는 지금 학기 그대로", async ({ browser, page }) => {
+  test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
+  const cls = BY_MENU.class.tasks;
+  await open(page, `/#/${WS}/class/${S.tA2}/roster`);
+  await topBtn(page).click();
+  await expect(guide(page).getByRole("tab", { name: "이 메뉴 사용법 · 실전특강" })).toHaveAttribute("aria-selected", "true");
+  await expect(titles(page)).toHaveText(cls.map((t) => t.title));
+  for (const t of cls) {
+    await titles(page).filter({ hasText: t.title }).click();
+    await expect(guide(page).locator(".gd-step")).toHaveCount(t.steps.length);
+    await expect(guide(page).locator(".gd-step video")).toHaveCount(t.steps.length);
+  }
+  await snap(page, "g07_사용안내_실전특강");
+  // [그 화면으로 가기]: 보고 있던 학기 그대로 평가 대시보드로
+  await guide(page).locator(".gd-step").first().getByRole("link", { name: "그 화면으로 가기" }).click();
+  await expect(guide(page)).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`#/${WS}/class/${S.tA2}/dash$`));
+  await expect(page.getByRole("heading", { level: 1, name: "평가 대시보드" })).toBeVisible();
+  // 권한: 평가 열람은 성적 입력 일이 없음, 평가 입력은 셋 다
+  for (const [email, ids] of [[USERS.viewer, ["c-pick", "c-dash"]], [USERS.editor, ["c-pick", "c-input", "c-dash"]]] as const) {
+    const p = await (await browser.newContext({ baseURL: test.info().project.use.baseURL })).newPage();
+    await open(p, `/#/${WS}/class/${S.tA2}/dash`, 1440, 900, { email, name: email });
+    await topBtn(p).click();
+    await expect(titles(p), email).toHaveText(cls.filter((t) => (ids as readonly string[]).includes(t.id)).map((t) => t.title));
+    await p.context().close();
+  }
 });
 
 test("그림을 불러오지 못하면 빈 상자 대신 알림 한 줄", async ({ page }) => {
