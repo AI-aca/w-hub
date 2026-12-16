@@ -314,7 +314,8 @@ export async function saveAnswers(
   if (!Array.isArray(items) || items.length > 200) fail("저장할 답의 모양이 맞지 않습니다.");
   const ch = items.filter((i) => {
     if (typeof i?.title !== "string" || typeof i?.answer !== "string") fail("저장할 답의 모양이 맞지 않습니다.");
-    if (!ok.has(i.title)) fail("질문이 바뀌었습니다. 새로 불러온 뒤 다시 저장하세요.", 409, "conflict");
+    // 질문이 바뀐 것은 '다른 창·선생님이 먼저 저장'(sameAt 의 conflict)과 다른 까닭 — 학생 화면이 다른 안내를 보이게 따로 부른다(항목 117)
+    if (!ok.has(i.title)) fail("질문이 바뀌었습니다. 새로 불러온 뒤 다시 저장하세요.", 409, "questions_changed");
     if (i.answer.length > 20000) fail("답이 너무 깁니다(2만 자까지).");
     return (cur.get(i.title) ?? "").trim() !== i.answer.trim();
   });

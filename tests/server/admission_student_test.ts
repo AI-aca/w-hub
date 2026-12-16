@@ -230,7 +230,7 @@ Deno.test({ name: "⑤-2 예상질문 답: lib saveAnswers 그대로(지금 질�
   eq([g.sets.length, g.sets[0].questions[0].title, g.sets[0].questions[0].intention], [1, QT, "가상 출제 의도"]);
   eq(ok200(await P("stuIqSave", L.A, { track_id: K.A, kind: "ps", items: [{ title: QT, answer: "가상 학생 답" }] })).saved, 1);
   eq(ok200(await P("stuIqSave", L.A, { kind: "ps", items: [{ title: QT, answer: "가상 학생 답" }] })).saved, 0, "바뀐 것만");
-  eq((await P("stuIqSave", L.A, { kind: "ps", items: [{ title: "📝 Q9. [없는 - 질문] 가상", answer: "가상" }] })).json.code, "conflict");
+  eq((await P("stuIqSave", L.A, { kind: "ps", items: [{ title: "📝 Q9. [없는 - 질문] 가상", answer: "가상" }] })).json.code, "questions_changed", "질문이 바뀜은 먼저 저장(conflict)과 다른 까닭(항목 117)");
   eq((await P("stuIqSave", L.A, { kind: "record", items: [{ title: QT, answer: "가상" }] })).json.code, "no_questions");
   eq((await P("stuIqSave", L.A, { kind: "ps", items: [{ title: QT }] })).status, 400, "칸 모양 틀림");
   eq((await sql`select track_id::int as t from admission.interview_answers where answer = '가상 학생 답'`).map((x) => x.t), [K.A9]);

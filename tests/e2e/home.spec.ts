@@ -69,9 +69,9 @@ test("원장 홈: 카드 4개(승인 대기 먼저)·할 일·이어서 하기, 
   await expect(kpis.first()).toContainText("승인 대기 계정");
   await expect(kpis.first()).toContainText("1개");
   expect(await cardHref(page, "승인 대기 계정")).toBe("#/weiz/admin/users");
-  expect(await cardHref(page, "실전특강 성적 미입력")).toBe(`#/weiz/class/${S.term}/status`);
-  expect(await cardHref(page, "처리할 과목 경보")).toBe(`#/weiz/class/${S.term}/alerts`);
-  expect(await cardHref(page, "집중관리 학생")).toBe(`#/weiz/class/${S.term}/focus`);
+  expect(await cardHref(page, "실전특강 성적 미입력")).toBe(`#/weiz/class/${S.term}/status?only=0`); // 원장 = 모든 칸(홈이 센 범위를 주소에, 누름 점검 #10)
+  expect(await cardHref(page, "처리할 과목 경보")).toBe(`#/weiz/class/${S.term}/alerts/all`); // 강사 연결 없는 원장 → 전체 현황(누름 점검 #10)
+  expect(await cardHref(page, "집중관리 학생")).toMatch(new RegExp(`^#/weiz/class/${S.term}/focus/class\\?k=\\d+$`)); // 원장 → 반별 + 센 리포트 구간(같은 꼴 2)
   await expect(page.locator(".home a.kpi", { hasText: "실전특강 성적 미입력" })).toContainText("1건");
   // 할 일: 승인 대기(신청자 이름) · 성적 미입력(그 반·과목·회차 칸으로 바로)
   const pend = page.locator('.ht-g[data-key="pending"]');
@@ -81,7 +81,7 @@ test("원장 홈: 카드 4개(승인 대기 먼저)·할 일·이어서 하기, 
   await expect(miss.locator(".ht-list a")).toHaveCount(1);
   await expect(miss.locator(".ht-list a")).toContainText("A반 대수");
   await expect(miss.locator(".ht-list a")).toHaveAttribute("href", `#/weiz/class/${S.term}/input/${S.sess}/${S.cls}`);
-  await expect(miss.locator(".ht-more")).toHaveAttribute("href", `#/weiz/class/${S.term}/status`);
+  await expect(miss.locator(".ht-more")).toHaveAttribute("href", `#/weiz/class/${S.term}/status?only=0`);
   await expect(miss.locator(".ht-more")).toHaveText(/^모두 보기/);
   // 이어서 하기: 원장이 방금 등록한 학생(학생 한 명 화면으로) · 최대 3건
   const rec = page.locator(".hr-list a");
@@ -166,6 +166,15 @@ test("go → 새 주소: 서버가 주는 모든 갈 곳을 지금 화면 주소
     [{ menu: "admin", screen: "users" }, "#/weiz/admin/users"],
     [{ menu: "class", screen: "status", params: { term_id: 7 } }, "#/weiz/class/7/status"],
     [{ menu: "class", screen: "alerts", params: { term_id: 7 } }, "#/weiz/class/7/alerts"],
+    [{ menu: "class", screen: "alerts", params: { term_id: 7, view: "all" } }, "#/weiz/class/7/alerts/all"],
+    [{ menu: "class", screen: "alerts", params: { term_id: 7, view: "teacher" } }, "#/weiz/class/7/alerts/teacher"],
+    [{ menu: "class", screen: "alerts", params: { term_id: 7, view: "nope" } }, "#/weiz/class/7/alerts"],
+    [{ menu: "class", screen: "focus", params: { term_id: 7, view: "teacher" } }, "#/weiz/class/7/focus/teacher"],
+    [{ menu: "class", screen: "focus", params: { term_id: 7, view: "all" } }, "#/weiz/class/7/focus"],
+    [{ menu: "class", screen: "status", params: { term_id: 7, view: "all" } }, "#/weiz/class/7/status"],
+    [{ menu: "class", screen: "status", params: { term_id: 7, only: "0" } }, "#/weiz/class/7/status?only=0"],
+    [{ menu: "class", screen: "alerts", params: { term_id: 7, view: "teacher", t: "s1", f: "open" } }, "#/weiz/class/7/alerts/teacher?t=s1&f=open"],
+    [{ menu: "class", screen: "focus", params: { term_id: 7, view: "class", k: "0" } }, "#/weiz/class/7/focus/class?k=0"],
     [{ menu: "class", screen: "focus", params: { term_id: 7 } }, "#/weiz/class/7/focus"],
     [{ menu: "class", screen: "input", params: { term_id: 7, session_id: 31, class_id: 4 } }, "#/weiz/class/7/input/31/4"],
     [{ menu: "class", params: { term_id: 7 } }, "#/weiz/class/7"],

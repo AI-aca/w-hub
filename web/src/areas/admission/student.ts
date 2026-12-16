@@ -173,8 +173,15 @@ async function setHidden(app: App, action: string, body: Record<string, unknown>
   if (D.id) await loadStudent(app, D.id);
   if (H.open) await loadHidden(app);
 }
+// 늦게 온 앞 요청(다른 학생으로 옮긴 뒤의 앞 학생 목록·다시 부르기 전 것)은 버린다 — 학생과 요청 번호를 대조(항목 117 누름 점검 같은 꼴 3)
+let hSeq = 0;
 async function loadHidden(app: App): Promise<void> {
-  try { H.data = await api("admHiddenList", { student_id: H.sid }); H.err = ""; } catch (e) { H.err = errMsg(e); }
+  const my = ++hSeq, sid = H.sid;
+  try {
+    const d = await api<NonNullable<typeof H.data>>("admHiddenList", { student_id: sid });
+    if (my !== hSeq || H.sid !== sid) return;
+    H.data = d; H.err = "";
+  } catch (e) { if (my !== hSeq || H.sid !== sid) return; H.err = errMsg(e); }
   app.redraw();
 }
 function hiddenCard(app: App, sid: string, n: number): TemplateResult {

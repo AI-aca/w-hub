@@ -19,8 +19,14 @@ const defYear = () => String(L.data?.years[0]?.school_year ?? new Date().getFull
 // ── ① 설정 탭(관리) ──────────────────────────────────────────────────────────
 const C = { ws: "", year: "", school: ALL, data: null as Resp | null, err: "", qs: [] as string[], ex: false, dirty: false, busy: false, msg: "", bad: false };
 const pick = (s: string) => { const g = C.data?.groups.find((x) => x.school_name === s); C.school = s; C.qs = [...(g?.questions ?? [])]; C.ex = g?.exclude_common ?? false; C.dirty = false; };
+/** 학년도를 빨리 바꾸면 늦게 온 앞 학년도 응답은 버린다(받을 때 잡은 학년도와 지금 학년도 대조 — 누름 점검 항목 117 같은 꼴: 앞 학년도 질문이 지금 학년도 칸에 보였음) */
 async function load(app: App): Promise<void> {
-  try { C.data = await api<Resp>("admCiqGet", { school_year: Number(C.year) }); C.err = ""; pick(C.school); } catch (e) { C.err = errMsg(e); }
+  const y = C.year, ws = C.ws;
+  try {
+    const d = await api<Resp>("admCiqGet", { school_year: Number(y) });
+    if (C.year !== y || C.ws !== ws) return;
+    C.data = d; C.err = ""; pick(C.school);
+  } catch (e) { if (C.year !== y || C.ws !== ws) return; C.err = errMsg(e); }
   app.redraw();
 }
 export function ciqSettingsTab(app: App): TemplateResult {
@@ -72,8 +78,11 @@ async function save(app: App): Promise<void> {
 export function ciqViewDialog(): void {
   const v = { year: defYear(), school: "", data: null as Resp | null, err: "" };
   let redrawRef = () => {};
+  let seq = 0; // 학년도·학교를 빨리 바꾸면 늦게 온 앞 응답은 버린다(설정 탭 load 와 같은 까닭)
   const get = async () => {
-    try { v.data = await api<Resp>("admCiqGet", { school_year: Number(v.year), ...(v.school ? { school_name: v.school } : {}) }); v.err = ""; } catch (e) { v.err = errMsg(e); }
+    const my = ++seq;
+    try { const d = await api<Resp>("admCiqGet", { school_year: Number(v.year), ...(v.school ? { school_name: v.school } : {}) }); if (my !== seq) return; v.data = d; v.err = ""; }
+    catch (e) { if (my !== seq) return; v.err = errMsg(e); }
     redrawRef();
   };
   openDialog("공통면접질문", (close, redraw) => {

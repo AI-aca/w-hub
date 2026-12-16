@@ -8,7 +8,7 @@ import { dt, errMsg } from "../../shared/ui/ui";
 import type { App } from "../../shell/app";
 import { can } from "../../shell/app";
 import { cf, head } from "../../shell/layout";
-import { href } from "../../shared/core/route";
+import { href, markQ, parseRoute, qChanged } from "../../shared/core/route";
 import { f1, partTag, pvClass, sg } from "./evaltext";
 import { type Fu, fuDirty, fuForm, logLines, md } from "./followup";
 import { mdText, S, staffName, subjName } from "./state";
@@ -36,6 +36,12 @@ const reload = (app: App) => { F.dirty = ""; app.redraw(); };
 export function focusMain(app: App, mPart?: string): TemplateResult {
   if (F.term !== S.termId) Object.assign(F, { term: S.termId, k: null, data: null, key: "", open: "" });
   if ((mPart === "class" || mPart === "teacher") && F.mode !== mPart) { F.mode = mPart; F.open = ""; }
+  // 홈에서 연 길(주소 ?t=교사&k=리포트 구간 — home/go.ts)은 이 창이 기억한 고름보다 앞선다. 왼쪽 목록·탭(조건 없음)으로 들어오면 기억 그대로(항목 117 누름 점검 #10)
+  const q = parseRoute().q, qq = Object.fromEntries(Object.entries({ t: q.t ?? "", k: q.k ?? "" }).filter(([, v]) => v));
+  if (qChanged(Q_KEY, qq)) {
+    if (q.t) { F.t = q.t; F.open = ""; }
+    if (q.k && Number.isInteger(Number(q.k))) { F.k = Number(q.k); F.open = ""; }
+  }
   const key = `${S.termId}:${F.k ?? ""}`;
   if (F.key !== key || F.dirty !== ver()) void load(app, key);
   const d = F.data;
@@ -45,7 +51,7 @@ export function focusMain(app: App, mPart?: string): TemplateResult {
   const cur = d ? curTeacher(d, T) : undefined;
   const more = d ? { summary: [win ? (win.k ? `${win.k}차 리포트 후` : "지금까지") : "", cur ? staffName(cur.staff_id) : ""].filter(Boolean).join(" · "), body: html`
     ${cf(html`<div class="seg" role="tablist" aria-label="리포트">${d.wins.map((w) => html`<button role="tab" class=${w.k === d.k ? "on" : ""} aria-selected=${w.k === d.k ? "true" : "false"}
-      @click=${() => { F.k = w.k; F.open = ""; app.redraw(); }}>${w.k ? `${w.k}차 리포트 후 · ${mdText(w.label)}` : "지금까지"}</button>`)}</div>`)}
+      @click=${() => { F.k = w.k; F.open = ""; keepQ(); app.redraw(); }}>${w.k ? `${w.k}차 리포트 후 · ${mdText(w.label)}` : "지금까지"}</button>`)}</div>`)}
     ${T.length > 1 && cur ? cf(html`<select class="sel" style="width:auto" aria-label="교사" @change=${(e: Event) => pickT(app, (e.target as HTMLSelectElement).value)}>
       ${T.map((t) => html`<option value=${t.staff_id} ?selected=${t.staff_id === cur.staff_id}>${staffName(t.staff_id)}</option>`)}</select>`) : nothing}` } : undefined;
   return html`${head({ cond: classCond(app, more), title: "집중관리",
@@ -100,7 +106,10 @@ function teachers(d: Resp): T[] {
 
 /** 고른 교사 → 로그인한 강사 → 첫 교사 */
 const curTeacher = (d: Resp, TS: T[]): T | undefined => TS.find((t) => t.staff_id === F.t) ?? TS.find((t) => t.staff_id === d.me_staff) ?? TS[0];
-const pickT = (app: App, id: string) => { F.t = id; F.open = ""; app.redraw(); };
+const pickT = (app: App, id: string) => { F.t = id; F.open = ""; keepQ(); app.redraw(); };
+/** 화면 안에서 교사·리포트 구간을 바꾸면 주소 조건도 그 값으로 — 홈 카드를 다시 누르면(다른 조건) 홈이 센 범위로 다시 연다 */
+const Q_KEY = "class-focus";
+const keepQ = () => markQ(Q_KEY, { ...(F.mode === "teacher" && F.t ? { t: F.t } : {}), k: String(F.k ?? "") });
 
 function byTeacher(app: App, d: Resp): TemplateResult {
   const TS = teachers(d), w = d.win;
