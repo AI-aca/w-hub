@@ -135,7 +135,7 @@ test("세 줄기: 생기부(등록 → 올리기 → 진단 결과표·점수 �
   await pick(up.getByLabel("반영 학기"), "C");
   clicks++; await up.getByLabel("생기부 PDF").setInputFiles({ name: "가상.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 가상") });
   await shot(page, "생기부올리기_창");
-  await press(up.getByRole("button", { name: "업로드하고 진단하기" }));
+  await press(up.getByRole("button", { name: "올리고 진단하기" }));
   await expect(up).toHaveCount(0, { timeout: 15_000 });
   await expect(row(page).getByRole("link", { name: "학부모용" })).toBeVisible({ timeout: 15_000 });
   await expect(row(page)).toContainText(String(sc.currentTotal));

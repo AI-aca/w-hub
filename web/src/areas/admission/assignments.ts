@@ -16,9 +16,10 @@ import { grow } from "../../shared/ui/textbox";
 import { type App, can } from "../../shell/app";
 import { admHref } from "../../shared/core/route";
 import { deniedMain } from "../../shell/denied";
-import { head } from "../../shell/layout";
+import { condBar, head } from "../../shell/layout";
 import { admYears } from "../../shared/ui/admyear";
 import { printAs } from "./print";
+import { oneYear, oneYearLead, yearScreen } from "./yearsel";
 import { retryable, stuFail } from "./stufail";
 import "./iq.css";
 
@@ -33,10 +34,12 @@ addEventListener("beforeunload", (e) => { if (stuDirty() && !leavingPage()) { e.
 // 공통과제 화면에서 고친 과제를 두고 다른 화면을 열면(주소의 ? 앞이 바뀜)·로그아웃·창 닫기 전에 먼저 묻는다 — 공용 떠날 때 묻기(dialog.ts guardLeave)
 guardLeave({
   dirty: () => A.dirty,
-  leaves: (old, now) => /\/interview\/assign(\?|$)/.test(old) && old.split("?")[0] !== now.split("?")[0],
+  // 화면을 옮기거나 주소의 학년도(y)가 바뀌면(뒤로 가기 등 — 학년도는 왼쪽 '입시 학년도'를 따름) 고친 것이 사라진다
+  leaves: (old, now) => /\/interview\/assign(\?|$)/.test(old) && (old.split("?")[0] !== now.split("?")[0] || yOf(old) !== yOf(now)),
   discard: () => pickYear(A.year),
   msg: "저장하지 않은 공통과제가 있습니다. 옮기면 고친 내용이 없어집니다.",
 });
+const yOf = (h: string) => new URLSearchParams(h.split("?")[1] ?? "").get("y") ?? "";
 const pickYear = (y: string) => {
   const s = A.data?.sets.find((x) => String(x.school_year) === y);
   A.year = y; A.sig = s?.sig ?? ""; A.dirty = false;
@@ -45,7 +48,7 @@ const pickYear = (y: string) => {
 async function loadSettings(app: App, keep = ""): Promise<void> {
   try {
     A.data = await api<Settings>("admAsgSettings"); A.err = "";
-    pickYear(keep || A.year || String(A.data.sets[0]?.school_year ?? new Date().getFullYear() + 1));
+    pickYear(keep || oneYear());
   } catch (e) { A.err = errMsg(e); }
   app.redraw();
 }
@@ -56,26 +59,23 @@ export function asgMain(app: App): TemplateResult {
   const go = { href: admHref(app.ws, "interviews"), label: "예상질문·답변으로 가기" };
   if (app.ws !== "yonsei") return deniedMain({ kind: "missing", msg: "공통과제는 작업공간 B 에만 있습니다.", go });
   if (!can(app, "admission", "admin")) return deniedMain({ kind: "perm", msg: "공통과제 정하기는 입시 관리 권한이 있는 분만 할 수 있습니다. 필요하면 원장님께 권한을 요청해 주세요.", go });
-  return html`${head({ title: "공통과제", chips: html`<span class="chip">학생 답은 학생 한 명 › 면접 탭</span>` })}<div class="content">${asgSettingsTab(app)}</div>`;
+  // 학년도 = 왼쪽 '입시 학년도'(화면 안 고르기 없음, 항목 117 E5). 왼쪽 고르기에 공용 범위 + 과제가 있는 학년도를 더하고, 고친 것이 있으면 바꾸기 전에 묻는다
+  yearScreen({ extra: admYears(A.data?.sets.map((s) => s.school_year), A.year),
+    guard: async () => !A.dirty || await ask("학년도 바꾸기", "저장하지 않은 공통과제가 있습니다. 다른 학년도를 열면 고친 내용은 사라집니다. 계속할까요?") });
+  return html`${head({ title: "공통과제", cond: condBar(app, { summary: "", lead: oneYearLead(app) }), chips: html`<span class="chip">학생 답은 학생 한 명 › 면접 탭</span>` })}<div class="content">${asgSettingsTab(app)}</div>`;
 }
 /** 위 화면의 본문(학년도 고르기·과제 칸·저장) */
 export function asgSettingsTab(app: App): TemplateResult {
   if (A.ws !== app.ws) { Object.assign(A, { ws: app.ws, data: null, err: "" }); void loadSettings(app); }
   if (A.err) return failHere(A.err, () => { A.err = ""; void loadSettings(app); });
   if (!A.data) return html`<div class="loading">불러오는 중…</div>`;
-  // 고를 학년도 = 공용 입시 학년도 범위(올해 학년도 ~ 3년 뒤) + 과제가 있는 학년도 + 지금 값(#216 검수 4 — 새 학년도 숫자 칸 대신)
-  const years = admYears(A.data.sets.map((s) => s.school_year), A.year).reverse();
+  // 왼쪽 학년도가 바뀌었으면 그 해 과제로(고친 것이 있으면 왼쪽 고르기가 먼저 물었다). 저장 중에는 그대로
+  if (!A.busy && A.year !== oneYear()) pickYear(oneYear());
   const set = () => { A.dirty = true; app.redraw(); };
   return html`<div class="card" aria-label="공통과제"><div class="cb" style="display:grid;gap:10px">
     <h2 style="font-size:14px;margin:0">공통과제</h2>
     <p class="note" style="margin:0">입시 학년도마다 학생에게 줄 공통과제를 정합니다. 학생은 링크 화면의 [과제 및 예상질문 연습]에서 답을 쓰고, 선생님은 학생 한 명 › 면접 탭에서 읽습니다. 과제를 빼도 학생이 쓴 답은 남습니다.</p>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-      <select class="sel" style="width:auto" aria-label="공통과제 학년도" ?disabled=${A.busy} .value=${live(A.year)} @change=${async (e: Event) => {
-        const y = (e.target as HTMLSelectElement).value;
-        if (A.dirty && !await ask("학년도 바꾸기", "저장하지 않은 공통과제가 있습니다. 다른 학년도를 열면 고친 내용은 사라집니다. 계속할까요?")) { app.redraw(); return; }
-        pickYear(y); app.redraw();
-      }}>${years.map((y) => html`<option value=${y} ?selected=${y === A.year}>${y}학년도 입시</option>`)}</select>
-      <span class="note">과제 ${A.rows.length}개 / ${A.data.max}개</span></div>
+    <span class="note">${A.year}학년도 입시 · 과제 ${A.rows.length}개 / ${A.data.max}개</span>
     ${A.rows.length ? A.rows.map((r, i) => html`<div class="card" style="box-shadow:none" aria-label=${`${i + 1}번째 공통과제`}><div class="cb" style="display:grid;gap:6px">
       <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
         <input style="flex:1;min-width:160px" maxlength="40" aria-label=${`${i + 1}번째 과제 이름`} placeholder="과제 이름(예: 공통과제 1)" ?readonly=${A.busy} .value=${live(r.label)} @input=${(e: Event) => { r.label = (e.target as HTMLInputElement).value; set(); }}>
