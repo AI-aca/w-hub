@@ -17,7 +17,7 @@ export const OWNER = { email: "owner@test.kr", name: "가상 선생" };
 export const C1 = "달빛(지역)", C2 = "물빛(지역)";
 /** 응시자 4명 + 아직 안 넣은 2명(창·학생 넣기 단계에서 넣음) */
 export const NAMES = ["한별", "새솔", "온유", "다온", "시우", "하람"];
-export const S: { e1: number; e2: number; cA: number; cB: number; tA2: number; sess: number[]; nc: number; sc: Record<string, number>; hb: string } = { e1: 0, e2: 0, cA: 0, cB: 0, tA2: 0, sess: [], nc: 0, sc: {}, hb: "" };
+export const S: { e1: number; e2: number; cA: number; cB: number; tA1: number; tA2: number; sess: number[]; nc: number; sc: Record<string, number>; hb: string } = { e1: 0, e2: 0, cA: 0, cB: 0, tA1: 0, tA2: 0, sess: [], nc: 0, sc: {}, hb: "" };
 /** 학생 사용법(s-add)에서 새로 등록하는 가상 학생 */
 export const NEW = "가람";
 /** 실전특강 가상 자료 이름: 과정 셋(갑 = 학기 둘·자료 있음, 을 = 학기 둘, 병 = 학기 없음), 갑 과정의 반 둘 */
@@ -158,6 +158,7 @@ async function seedClass(rq: APIRequestContext, tk: string, stu: string[]): Prom
   await setup("subject", { course_id: S.cA, name: "물리", category: "과학" });
   for (const n of [K.k1, K.k2]) await setup("class", { course_id: S.cA, name: n });
   m = await call(rq, tk, "classMeta");
+  S.tA1 = m.terms.find((t: J) => t.course_id === S.cA && t.name.startsWith("[1차]")).id;
   S.tA2 = m.terms.find((t: J) => t.course_id === S.cA && t.name.startsWith("[2차]")).id;
   const sub = (n: string) => m.subjects.find((x: J) => x.course_id === S.cA && x.name === n).id as number;
   const kls = [K.k1, K.k2].map((n) => m.classes.find((x: J) => x.course_id === S.cA && x.name === n).id as number);
@@ -242,6 +243,8 @@ async function choose(page: Page, el: Locator, value: string): Promise<void> { a
 const top = (page: Page, name: string) => page.locator("header.top nav.menu").getByRole("link", { name, exact: true });
 const side = (page: Page, name: string) => page.locator("aside.side").getByRole("link", { name, exact: true });
 const dlg = (page: Page) => page.locator("dialog[open]").last();
+/** 창 안 칸(label.fld = 이름 span + 칸): 고르기 칸은 이름에 보기 글이 섞여 getByLabel 로 못 찾는다 */
+const fld = (page: Page, name: string) => dlg(page).locator("label.fld").filter({ has: page.getByText(name, { exact: true }) }).locator("select, input, textarea").first();
 /** 서버에서 다 받을 때까지(본문 aria-busy — 받는 동안 위 조건 줄이 다시 그려져 누르려던 단추가 바뀜, CI 에서 d-view-2 가 걸림) */
 const idle = (page: Page) => expect(page.locator("main.main[aria-busy=true]")).toHaveCount(0, { timeout: 15_000 });
 /** 실전특강 왼쪽 위 칸(과정·학기) */
@@ -315,6 +318,55 @@ export const TASKS: Task[] = [
     "m-undo-2": async (p) => { const rows = dlg(p).locator("table tbody tr"); await expect(rows.first()).toBeVisible(); await point(p, rows.nth(0)); await point(p, rows.nth(1)); await rest(p, 600); },
     "m-undo-3": async (p) => { await click(p, dlg(p).locator("table tbody tr").first().getByRole("button", { name: ui("m-undo-3") })); await click(p, dlg(p).getByRole("button", { name: ui("m-undo-3"), exact: true })); },
   } },
+  // 모의고사 보기 화면(종합성적·순위·성적표·추이)과 설정. 앞 일(m-undo)의 바뀐 내역 옆 창이 남지 않게 새로 불러 시작한다. 설정의 시행일·문항은 뒤 그림(학생 화면)보다 앞에서 바뀌어도 화면 뼈대(단추·칸 이름)는 같다
+  { id: "m-view", prep: (p) => go(p, mockUrl(S.e2, "input"), true), steps: {
+    "m-view-1": async (p) => { await click(p, side(p, ui("m-view-1"))); await expect(p.getByRole("heading", { level: 1, name: "종합성적" })).toBeVisible(LOAD); },
+    "m-view-2": async (p) => { await click(p, p.getByRole("button", { name: ui("m-view-2", 0), exact: true })); await click(p, p.getByRole("button", { name: ui("m-view-2", 1), exact: true })); },
+    "m-view-3": async (p) => { await click(p, side(p, ui("m-view-3", 0))); await choose(p, p.getByLabel(ui("m-view-3", 1), { exact: true }), "conv"); },
+    "m-view-4": (p) => point(p, p.getByRole("button", { name: ui("m-view-4"), exact: true })),
+  } },
+  { id: "m-report", prep: (p) => go(p, mockUrl(S.e2, "total")), steps: {
+    "m-rep-1": async (p) => { await click(p, side(p, ui("m-rep-1", 0))); const d = p.getByLabel(ui("m-rep-1", 1), { exact: true }); await click(p, d); await click(p, d); await expect(d).toBeChecked(); },
+    "m-rep-2": async (p) => {
+      await click(p, p.locator(".main button.pv-open").first());
+      const next = dlg(p).getByRole("button", { name: ui("m-rep-2"), exact: true });
+      await expect(next).toBeEnabled(LOAD); await click(p, next);
+    },
+    "m-rep-3": async (p) => {
+      await point(p, dlg(p).getByRole("button", { name: ui("m-rep-3", 0), exact: true })); await point(p, dlg(p).getByRole("button", { name: ui("m-rep-3", 1), exact: true }));
+      await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 500);
+    },
+    "m-rep-4": async (p) => {
+      await click(p, p.locator(".main tbody input[type=checkbox]").first());
+      await point(p, p.getByRole("button", { name: ui("m-rep-4", 0) })); // 고른 수가 붙음: 고른 학생 인쇄 (1명)
+      await point(p, p.getByRole("button", { name: ui("m-rep-4", 1), exact: true }));
+    },
+  } },
+  { id: "m-trend", prep: (p) => go(p, mockUrl(S.e2, "total")), steps: {
+    "m-trend-1": async (p) => {
+      await click(p, side(p, ui("m-trend-1", 0)));
+      const sel = p.locator(".main").getByLabel(ui("m-trend-1", 1), { exact: true });
+      const opt = sel.locator("option", { hasText: NAMES[0] }).first();
+      await expect(opt).toBeAttached(LOAD);
+      await choose(p, sel, (await opt.getAttribute("value"))!);
+    },
+    "m-trend-2": async (p) => { await click(p, p.getByRole("button", { name: ui("m-trend-2", 0), exact: true })); await click(p, p.getByRole("button", { name: ui("m-trend-2", 1), exact: true })); },
+    "m-trend-3": (p) => point(p, hcond(p).getByLabel(ui("m-trend-3"), { exact: true })),
+  } },
+  { id: "m-set", prep: (p) => go(p, mockUrl(S.e2, "total")), steps: {
+    "m-set-1": async (p) => { await click(p, side(p, ui("m-set-1"))); await expect(p.getByLabel("시험 이름", { exact: true })).toBeVisible(LOAD); },
+    "m-set-2": async (p) => {
+      const d = p.getByLabel(ui("m-set-2"), { exact: true });
+      await point(p, d); await d.fill("2028-04-21"); await p.keyboard.press("Tab"); await rest(p, 900);
+      await expect(p.locator(".hsave")).toContainText("저장", LOAD);
+    },
+    "m-set-3": async (p) => {
+      await click(p, p.getByRole("button", { name: ui("m-set-3"), exact: true }).first());
+      const b = p.getByLabel("수학 5번 배점", { exact: true });
+      await type(p, b, "5"); await p.keyboard.press("Tab"); await rest(p, 900);
+    },
+    "m-set-4": async (p) => { await click(p, side(p, ui("m-set-4", 0))); await point(p, p.getByRole("button", { name: ui("m-set-4", 1), exact: true })); },
+  } },
   // 실전특강(가상 과정 갑·을·병). 넓은 폭(1280)에서 과정·학기는 왼쪽 위 칸, 1024 에서는 조건 줄 맨 앞(#183)
   { id: "c-pick", prep: (p) => go(p, `/#/${WS}/home`), steps: {
     "c-pick-1": async (p) => { await click(p, top(p, ui("c-pick-1"))); await expect(mtop(p).getByLabel("과정", { exact: true })).toBeVisible(LOAD); },
@@ -364,6 +416,136 @@ export const TASKS: Task[] = [
       await click(p, p.locator(".main table.ev tbody tr").first());
       const sh = p.locator("dialog.ev-sheet"); // 옆 창은 학생을 넘길 때마다 창 전체가 바뀌어 그림이 커진다(300KB) — 가리키며 멈추지 않고 한 번만 넘긴다
       await click(p, sh.getByRole("button", { name: ui("c-dash-3", 0) }));
+    },
+  } },
+  // 실전특강 나머지 화면. 시간표는 갑 과정 [1차](회차 없음 — [2차] 성적·리포트가 바뀌지 않게), 나머지는 [2차]. 수강생 넣기는 시우(NAMES[4])를 가상 1반에
+  { id: "c-time", prep: (p) => go(p, `/#/${WS}/class/${S.tA1}/overview`), steps: {
+    "c-time-1": async (p) => {
+      await click(p, side(p, ui("c-time-1", 0)));
+      const b = p.getByRole("button", { name: ui("c-time-1", 1), exact: true });
+      await expect(b).toBeDisabled(LOAD); await point(p, b); await point(p, p.getByTestId("batch-why"));
+    },
+    "c-time-2": async (p) => {
+      await click(p, p.getByRole("button", { name: ui("c-time-2", 0), exact: true }));
+      await choose(p, fld(p, ui("c-time-2", 1)), "6");
+      for (const [n, v] of [[2, "10:00"], [3, "12:00"]] as const) { const t = fld(p, ui("c-time-2", n)); await point(p, t); await t.fill(v); await rest(p, 400); }
+      await click(p, dlg(p).getByRole("button", { name: ui("c-time-2", 4), exact: true }));
+      await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
+    },
+    "c-time-3": async (p) => {
+      const b = p.getByRole("button", { name: ui("c-time-3", 0), exact: true });
+      await expect(b).toBeEnabled(LOAD); await click(p, b);
+      const d = dlg(p).locator("input[type=date]").first(); await point(p, d); await d.fill("2025-03-08"); await rest(p, 400);
+      await click(p, dlg(p).getByRole("button", { name: ui("c-time-3", 1), exact: true }));
+      await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
+      await point(p, p.locator(".head").getByText(ui("c-time-3", 2), { exact: true }));
+      await expect(p.locator(".main table tbody tr").first()).toBeVisible(LOAD);
+    },
+    "c-time-4": async (p) => { await click(p, side(p, ui("c-time-4"))); await expect(p.getByRole("heading", { level: 1, name: ui("c-time-4") })).toBeVisible(LOAD); },
+  } },
+  { id: "c-plan", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/overview`), steps: {
+    "c-plan-1": async (p) => {
+      await click(p, side(p, ui("c-plan-1", 0)));
+      await click(p, p.getByRole("button", { name: ui("c-plan-1", 2), exact: true })); await click(p, p.getByRole("button", { name: ui("c-plan-1", 1), exact: true }));
+    },
+    "c-plan-2": async (p) => {
+      await click(p, p.getByRole("button", { name: ui("c-plan-2", 0), exact: true }));
+      await type(p, fld(p, ui("c-plan-2", 1)), "1주차");
+      await click(p, dlg(p).getByRole("button", { name: ui("c-plan-2", 2), exact: true }));
+      await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
+    },
+    "c-plan-3": async (p) => {
+      const t = p.locator(".main table textarea").first();
+      await type(p, t, "가상 진도 1단원"); await p.keyboard.press("Tab"); await rest(p, 900);
+      await expect(p.locator(".head .savest")).toHaveText("저장됨", LOAD);
+    },
+  } },
+  { id: "c-roster", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/overview`), steps: {
+    "c-ros-1": async (p) => { await click(p, side(p, ui("c-ros-1"))); await expect(p.getByLabel(`${NAMES[0]} 반`, { exact: true })).toBeVisible(LOAD); },
+    "c-ros-2": async (p) => {
+      await click(p, p.getByRole("button", { name: ui("c-ros-2", 0), exact: true }));
+      await type(p, dlg(p).getByLabel(ui("c-ros-2", 1), { exact: true }), NAMES[4]);
+      await click(p, dlg(p).getByRole("button", { name: ui("c-ros-2", 2), exact: true }));
+      await click(p, dlg(p).locator("label.item", { hasText: NAMES[4] }).locator("input"));
+      await click(p, dlg(p).getByRole("button", { name: ui("c-ros-2", 3), exact: true }));
+      await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
+    },
+    "c-ros-3": async (p) => { const s = p.getByLabel(`${NAMES[4]} 반`, { exact: true }); await expect(s).toBeVisible(LOAD); await choose(p, s, K.k1); },
+  } },
+  { id: "c-status", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/overview`), steps: {
+    "c-stat-1": async (p) => { await click(p, side(p, ui("c-stat-1"))); await expect(p.getByRole("button", { name: new RegExp(`^1주 ${K.k1} `) }).first()).toBeVisible(LOAD); },
+    "c-stat-2": async (p) => {
+      await click(p, p.getByRole("button", { name: new RegExp(`^2주 ${K.k2} `) }).first());
+      await expect(p.getByRole("heading", { level: 1, name: ui("c-stat-2") })).toBeVisible(LOAD);
+    },
+    "c-stat-3": async (p) => {
+      await click(p, side(p, ui("c-stat-3", 0)));
+      await click(p, p.getByRole("button", { name: ui("c-stat-3", 1), exact: true })); await idle(p);
+      await point(p, p.getByRole("button", { name: ui("c-stat-3", 2), exact: true }));
+    },
+  } },
+  { id: "c-sheet", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/overview`), steps: {
+    "c-sht-1": async (p) => {
+      await click(p, side(p, ui("c-sht-1", 0)));
+      await click(p, p.locator(".head").getByRole("tab", { name: ui("c-sht-1", 1), exact: true }));
+    },
+    "c-sht-2": async (p) => { await click(p, p.locator(".head").getByText(ui("c-sht-2"), { exact: true })); await idle(p); },
+    "c-sht-3": async (p) => {
+      await click(p, p.getByRole("button", { name: ui("c-sht-3", 0), exact: true }));
+      await point(p, dlg(p).getByRole("button", { name: ui("c-sht-3", 1), exact: true }));
+      await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 500);
+    },
+  } },
+  { id: "c-report", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/overview`), steps: {
+    "c-rep-1": async (p) => {
+      await click(p, side(p, ui("c-rep-1", 0)));
+      await click(p, p.locator(".head").getByText(K.k1, { exact: true })); await idle(p);
+      await point(p, p.locator(".head").getByLabel(ui("c-rep-1", 1), { exact: true }).first());
+    },
+    "c-rep-2": async (p) => {
+      await click(p, p.locator(".main button.pv-open").first());
+      const next = dlg(p).getByRole("button", { name: ui("c-rep-2", 0), exact: true });
+      await expect(next).toBeEnabled(LOAD); await click(p, next);
+      await point(p, dlg(p).getByRole("button", { name: ui("c-rep-2", 1), exact: true })); await point(p, dlg(p).getByRole("button", { name: ui("c-rep-2", 2), exact: true }));
+      await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 500);
+    },
+    "c-rep-3": async (p) => {
+      await click(p, p.getByRole("button", { name: ui("c-rep-3"), exact: true }).first());
+      await expect(dlg(p)).toBeVisible(LOAD); await rest(p, 900);
+      await p.keyboard.press("Escape"); await expect(p.locator("dialog[open]")).toHaveCount(0); await rest(p, 500);
+    },
+    "c-rep-4": async (p) => {
+      await click(p, p.locator(".main tbody input[type=checkbox]").first());
+      await point(p, p.getByRole("button", { name: ui("c-rep-4", 0) })); await point(p, p.getByRole("button", { name: ui("c-rep-4", 1), exact: true }));
+    },
+  } },
+  { id: "c-focus", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/overview`), steps: {
+    "c-foc-1": async (p) => { await click(p, side(p, ui("c-foc-1"))); await expect(p.getByRole("button", { name: "+ 기록" }).first()).toBeVisible(LOAD); },
+    "c-foc-2": async (p) => {
+      await click(p, p.getByRole("button", { name: ui("c-foc-2", 0), exact: true }).first());
+      await type(p, fld(p, ui("c-foc-2", 1)), "가상 보충 30분");
+      await click(p, dlg(p).getByRole("button", { name: ui("c-foc-2", 2), exact: true }));
+      await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
+    },
+    "c-foc-3": async (p) => {
+      await click(p, p.locator("aside.side").getByRole("link", { name: new RegExp(`^${ui("c-foc-3", 0)}`) })); // 이름 뒤에 경보 수가 붙음
+      for (const n of [1, 2]) await click(p, p.locator(".head").getByText(ui("c-foc-3", n), { exact: true }));
+    },
+  } },
+  { id: "c-set", prep: (p) => go(p, `/#/${WS}/class/${S.tA2}/overview`), steps: {
+    "c-set-1": async (p) => { await click(p, side(p, ui("c-set-1", 0))); await point(p, p.locator(".head").getByText(ui("c-set-1", 1), { exact: true })); },
+    "c-set-2": async (p) => {
+      await click(p, p.locator(".main").getByRole("button", { name: ui("c-set-2", 0), exact: true }).last());
+      await type(p, dlg(p).locator("input:not([type=checkbox])").first(), "가상 3반");
+      await click(p, dlg(p).getByRole("button", { name: ui("c-set-2", 1), exact: true }));
+      await expect(p.locator("dialog[open]")).toHaveCount(0, LOAD);
+    },
+    "c-set-3": async (p) => {
+      await click(p, p.locator(".head").getByText(ui("c-set-3", 0), { exact: true }));
+      const w = p.getByLabel("출결", { exact: true });
+      await expect(w).toBeVisible(LOAD); await click(p, w); await w.fill(""); await w.pressSequentially("6", { delay: pace ? 130 : 0 }); await rest(p, 500);
+      await point(p, p.locator(".head").getByRole("button", { name: ui("c-set-3", 1), exact: true }));
+      await click(p, p.locator(".head").getByRole("button", { name: ui("c-set-3", 2), exact: true }));
     },
   } },
   // 내신(작업공간 A, 가상 학교 셋 · 2025학년도). 첫 화면은 성적이 든 가장 최근 시험(2025 2학기 중간)이 저절로 골라짐
@@ -440,6 +622,42 @@ export const TASKS: Task[] = [
       await expect(p.getByRole("img", { name: "추이 그래프" })).toBeVisible(LOAD);
     },
     "n-trend-4": async (p) => { await click(p, p.getByRole("button", { name: ui("n-trend-4", 1), exact: true })); await click(p, p.getByRole("button", { name: ui("n-trend-4", 0), exact: true })); },
+  } },
+  // 내신 성적 통계 · 기출 분석 출제 통계·목록 · 내신 설정(과목 '과학'을 더하고 수학 중학교 유형에 한 줄)
+  { id: "n-stats", prep: (p) => go(p, naesinUrl("input", "1-기말")), steps: {
+    "n-stat-1": async (p) => { await click(p, side(p, ui("n-stat-1"))); await expect(p.getByRole("heading", { level: 3, name: "점수 범위 분포" })).toBeVisible(LOAD); },
+    "n-stat-2": async (p) => {
+      await choose(p, hcond(p).getByLabel(ui("n-stat-2", 0), { exact: true }), String(S.sc[NS.m1]));
+      await click(p, hcond(p).getByRole("button", { name: ui("n-stat-2", 1), exact: true })); await idle(p);
+    },
+    "n-stat-3": async (p) => { await click(p, hcond(p).getByRole("button", { name: ui("n-stat-3"), exact: true })); await idle(p); },
+  } },
+  { id: "n-qstats", prep: (p) => go(p, naesinUrl("input", "1-중간")), steps: {
+    "n-qst-1": async (p) => { await click(p, side(p, ui("n-qst-1"))); await expect(p.getByText("형태 비율", { exact: true })).toBeVisible(LOAD); },
+    "n-qst-2": async (p) => {
+      await click(p, hcond(p).getByRole("button", { name: ui("n-qst-2", 0), exact: true })); await idle(p);
+      await point(p, p.locator(".head").getByRole("button", { name: ui("n-qst-2", 1), exact: true })); await point(p, p.locator(".head").getByRole("button", { name: ui("n-qst-2", 2), exact: true }));
+    },
+    "n-qst-3": async (p) => {
+      await click(p, side(p, ui("n-qst-3", 0)));
+      await choose(p, hcond(p).getByLabel(ui("n-qst-3", 1), { exact: true }), "all");
+      await click(p, p.locator(".main table tbody tr").first());
+      await expect(p.getByRole("heading", { level: 1, name: "문항 입력" })).toBeVisible(LOAD);
+    },
+  } },
+  { id: "n-set", prep: (p) => go(p, naesinUrl("input", "1-중간")), steps: {
+    "n-set-1": async (p) => { await click(p, side(p, ui("n-set-1"))); await expect(p.getByRole("heading", { level: 3, name: "과목" })).toBeVisible(LOAD); },
+    "n-set-2": async (p) => {
+      await type(p, p.getByLabel(ui("n-set-2", 0), { exact: true }), "과학");
+      await click(p, p.getByRole("button", { name: ui("n-set-2", 1), exact: true }));
+      await expect(p.getByLabel("과학 사용", { exact: true })).toBeVisible(LOAD);
+    },
+    "n-set-3": async (p) => {
+      await choose(p, p.locator(".main .an-filters label").filter({ hasText: new RegExp(`^\\s*${ui("n-set-3", 0)}`) }).locator("select"), "qtype"); // 이름 = 글자 + 보기 글
+      const t = p.getByLabel(ui("n-set-3", 1), { exact: true });
+      await expect(t).toHaveValue(/추론/, LOAD);
+      await click(p, t); await p.keyboard.press("Control+End"); await t.pressSequentially("\n증명", { delay: pace ? 130 : 0 }); await p.keyboard.press("Tab"); await rest(p, 900);
+    },
   } },
   // 일일보고(작업공간 B). 오늘 줄은 오늘 날짜에 넣고, 주별·월별·마감은 지난 3월(가상 줄)
   { id: "d-day", prep: (p) => go(p, `/#/${WSB}/home`), steps: {

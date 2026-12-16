@@ -202,12 +202,12 @@ test("창: 사용법이 없는 메뉴(홈)는 전체 사용법이 먼저 · [그
   await expect(page.getByRole("heading", { level: 1, name: "성적 입력" })).toBeVisible();
 });
 
-test("권한으로 거름: 열람은 '시험 열기'만 · 입력은 '되돌리기'(관리)가 없음 · 전체 사용법의 창 예시(학생 넣기)는 입력부터", async ({ browser }) => {
+test("권한으로 거름: 열람은 '시험 열기'와 보기 일(종합성적·성적표·추이)만 · 입력은 '되돌리기'·'시험 설정'(관리)이 없음 · 전체 사용법의 창 예시(학생 넣기)는 입력부터", async ({ browser }) => {
   test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
   const mock = BY_MENU.mock.tasks, gen = GENERAL_BY_MENU.mock;
   for (const [role, email, menu, all] of [
-    ["viewer", USERS.viewer, ["m-open"], ["g-menu", "g-cond", "g-student"]],
-    ["editor", USERS.editor, ["m-open", "m-score"], ["g-menu", "g-cond", "g-student", "g-dialog"]],
+    ["viewer", USERS.viewer, ["m-open", "m-view", "m-report", "m-trend"], ["g-menu", "g-cond", "g-student"]],
+    ["editor", USERS.editor, ["m-open", "m-score", "m-view", "m-report", "m-trend"], ["g-menu", "g-cond", "g-student", "g-dialog"]],
   ] as const) {
     const page = await (await browser.newContext({ baseURL: test.info().project.use.baseURL })).newPage();
     await open(page, `/#/${WS}/mock/${S.e2}/input`, 1440, 900, { email, name: email });
@@ -243,7 +243,7 @@ test("전체 사용법 예시는 켜진 메뉴에 맞춤: 모의고사가 없는
   await snap(page, "g06b_사용안내_공통글_조건줄_그림");
 });
 
-test("실전특강 '이 메뉴 사용법': 하려는 일 셋(과정·학기 고르기 · 성적 입력 · 평가 대시보드), 단계마다 그림 · 권한으로 거름 · [그 화면으로 가기]는 지금 학기 그대로", async ({ browser, page }) => {
+test("실전특강 '이 메뉴 사용법': 하려는 일(과정·학기 고르기 · 성적 입력 · 평가 대시보드 · 시간표 · 진도 · 수강생 · 입력 현황 · 성적표 · 리포트 · 집중관리 · 설정), 단계마다 그림 · 권한으로 거름 · [그 화면으로 가기]는 지금 학기 그대로", async ({ browser, page }) => {
   test.skip(REC, "그림을 찍을 때는 창 시험을 건너뜀");
   const cls = BY_MENU.class.tasks;
   await open(page, `/#/${WS}/class/${S.tA2}/roster`);
@@ -257,12 +257,14 @@ test("실전특강 '이 메뉴 사용법': 하려는 일 셋(과정·학기 고�
   }
   await snap(page, "g07_사용안내_실전특강");
   // [그 화면으로 가기]: 보고 있던 학기 그대로 평가 대시보드로
+  await titles(page).filter({ hasText: cls.find((t) => t.id === "c-dash")!.title }).click();
   await guide(page).locator(".gd-step").first().getByRole("link", { name: "그 화면으로 가기" }).click();
   await expect(guide(page)).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`#/${WS}/class/${S.tA2}/dash$`));
   await expect(page.getByRole("heading", { level: 1, name: "평가 대시보드" })).toBeVisible();
-  // 권한: 평가 열람은 성적 입력 일이 없음, 평가 입력은 셋 다
-  for (const [email, ids] of [[USERS.viewer, ["c-pick", "c-dash"]], [USERS.editor, ["c-pick", "c-input", "c-dash"]]] as const) {
+  // 권한: 평가 열람은 성적 입력 일이 없음, 평가 입력은 있음. 둘 다 수업 열람뿐이라 시간표·진도·수강생(수업 입력)과 설정(수업 관리)은 없음
+  const see = ["c-pick", "c-dash", "c-status", "c-sheet", "c-report", "c-focus"];
+  for (const [email, ids] of [[USERS.viewer, see], [USERS.editor, ["c-input", ...see]]] as const) {
     const p = await (await browser.newContext({ baseURL: test.info().project.use.baseURL })).newPage();
     await open(p, `/#/${WS}/class/${S.tA2}/dash`, 1440, 900, { email, name: email });
     await topBtn(p).click();
@@ -332,8 +334,8 @@ test("내신·일일보고 '이 메뉴 사용법': 하려는 일·단계·그림
   await page.keyboard.press("Escape");
   // 권한: 열람 = 우수자 명단·추이 / 주별·월별 보기, 입력 = 성적·문항 입력까지 / 오늘 보고 적기까지(달 마감은 관리만)
   for (const [email, nIds, dIds] of [
-    [USERS.viewer, ["n-honor", "n-trend"], ["d-view"]],
-    [USERS.editor, ["n-input", "n-paper", "n-honor", "n-trend"], ["d-day", "d-view"]],
+    [USERS.viewer, ["n-honor", "n-trend", "n-stats", "n-qstats"], ["d-view"]],
+    [USERS.editor, ["n-input", "n-paper", "n-honor", "n-trend", "n-stats", "n-qstats"], ["d-day", "d-view"]],
   ] as const) {
     const p = await (await browser.newContext({ baseURL: test.info().project.use.baseURL })).newPage();
     await open(p, `/#/${WS}/naesin/stats?${q}`, 1440, 900, { email, name: email });
