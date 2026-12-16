@@ -503,6 +503,20 @@ test("모의면접 일정(입력): 날짜 추가 → 칸에 학생 고르면 저
   await f.focus(); await f.blur();
   await page.waitForTimeout(500);
   expect((await db`select actual_date from admission.mock_interview_schools where school_name = ${SCH1}`)[0]?.actual_date).toBe("10/18 오후 2시");
+  // 값을 바꾸면 칸 옆에 [저장](달력에서 고른 뒤 칸을 떠나지 않아도 저장할 수 있게) → 누르면 저장 한 번 · 단추 사라짐
+  const sv = page.getByRole("button", { name: `${SCH1} 면접일 저장` });
+  await expect(sv).toHaveCount(0);
+  saves = 0;
+  page.on("request", count);
+  await f.fill(`${yy}-10-20`);
+  await expect(sv).toBeVisible();
+  await sv.click();
+  await expect.poll(async () => (await db`select actual_date from admission.mock_interview_schools where school_name = ${SCH1}`)[0]?.actual_date).toBe("10/20");
+  await expect(sv).toHaveCount(0);
+  await f.blur();
+  await page.waitForTimeout(500);
+  expect(saves, "[저장] 한 번(칸을 떠나도 다시 보내지 않음)").toBe(1);
+  page.off("request", count);
   await widths(page, "모의면접 일정", "16_모의면접");
 });
 
