@@ -603,7 +603,7 @@ const DATA = [...NAMES, NEW, C1, C2, OWNER.name, "작업공간 A", "작업공간
 export async function skeleton(page: Page): Promise<string[]> {
   const read = () => page.evaluate((data) => {
     const out: string[] = [];
-    const clean = (t: string) => { let x = t.replace(/\s+/g, " ").trim(); for (const d of data) x = x.split(d).join("＊"); return x.replace(/센터 \d+/g, "＊"); };
+    const clean = (t: string) => { let x = t.replace(/\s+/g, " ").trim(); for (const d of data) x = x.split(d).join("＊"); return x.replace(/센터 \d+/g, "＊").replace(/\d{4}-\d{2}-\d{2} \(.\) \d{2}:\d{2}/g, "＊"); }; // 날짜·시각은 값(브라우저 시간대에 따라 글자가 다름 — CI 는 UTC)
     const add = (k: string) => { if (!out.includes(k)) out.push(k); };
     for (const root of document.querySelectorAll("header.top, aside.side, main.main, dialog[open]")) {
       for (const el of root.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea, [role=tab], h1, h2, h3, th")) {
