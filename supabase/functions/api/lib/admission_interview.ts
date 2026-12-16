@@ -150,9 +150,9 @@ async function recordFile(tx: Tx, ctx: EssayCtx, basis: IqBasis): Promise<{ id: 
 }
 /** 그 기준의 생기부가 없을 때 말(무엇이 없는지) */
 function noRecordMsg(ws: string, basis: IqBasis): string {
-  if (!splitBasis(ws, "record")) return "글자로 바꾼 생기부가 없습니다. [생기부 진단] 탭에서 생기부를 업로드하고 글자로 바꾼 뒤 만드세요.";
+  if (!splitBasis(ws, "record")) return "글자로 바꾼 생기부가 없습니다. [생기부 진단] 탭에서 생기부를 올리고 글자로 바꾼 뒤 만드세요.";
   const t = STAGE_TXT[BASIS_STAGE[basis]];
-  return `${BASIS_KO[basis]} 예상질문은 ${t} 생기부로 만듭니다. 글자로 바꾼 '${t}' 생기부가 없습니다(다른 학기 생기부로 대신 만들지 않습니다). [생기부 진단] 탭에서 반영 학기 '${t}'로 생기부를 업로드하고 글자로 바꾼 뒤 만드세요.`;
+  return `${BASIS_KO[basis]} 예상질문은 ${t} 생기부로 만듭니다. 글자로 바꾼 '${t}' 생기부가 없습니다(다른 학기 생기부로 대신 만들지 않습니다). [생기부 진단] 탭에서 반영 학기 '${t}'로 생기부를 올리고 글자로 바꾼 뒤 만드세요.`;
 }
 
 /** recordInput 과 같고 어느 파일을 읽었는지도 돌려준다(작업 result.src_record_file_id — 이 작업이 도는 동안 그 파일 숨기기를 막음, 품질 2차) */

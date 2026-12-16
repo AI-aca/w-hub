@@ -37,6 +37,8 @@ const S = {
   target: "", cuts: [] as { min: string; label: string }[], sMsg: "", sOk: false, sBusy: false,
   /** 작업공간 B 면접 설정 갈래: 예상질문 지시문 · 공통면접질문(공통과제는 면접 왼쪽 '공통과제' 줄로 옮김 — #163 검수 D1) */
   tab: "base" as "base" | "ciq",
+  /** 다른 화면에서 [공통면접질문] 갈래로 바로 올 때 한 번 쓰는 표시(openCiqTab) */
+  nextTab: "" as "" | "ciq",
   /** 지금 연 설정 갈래(메뉴) — '' = 아직 */
   part: "" as SetPart | "",
   key: "pdf", p: null as PromptResp | null, text: "", note: "", pMsg: "", pOk: false, pBusy: false, pErr: "",
@@ -140,8 +142,11 @@ function splitCard(app: App): TemplateResult | typeof nothing {
 export type SetPart = "record" | "essay" | "interview" | "apply";
 export const SET_TITLE: Record<SetPart, string> = { record: "생기부 설정", essay: "자소서 설정", interview: "면접 설정", apply: "지원·합격 설정" };
 /** AI 지시문이 어느 설정에 사는가(자소서 도움·점검 = 자소서, 예상질문 = 면접, 나머지 = 생기부) */
-const partOf = (k: string): SetPart => (k.startsWith("essay_") ? "essay" : k.startsWith("iq_") ? "interview" : "record");
+export const partOf = (k: string): SetPart => (k.startsWith("essay_") ? "essay" : k.startsWith("iq_") ? "interview" : "record");
 const myPrompts = () => (S.data?.prompts ?? []).filter((x) => partOf(x.key) === S.part);
+
+/** 면접 설정의 [공통면접질문] 갈래로 바로 보낸다(작업공간 B 예상질문·답변 › 공통면접질문 보기 창의 [공통 질문 고치기] — 찾기 시험 12-17). 이미 면접 설정을 열어 둔 때도 그 갈래로 */
+export function openCiqTab(): void { S.tab = "ciq"; S.nextTab = "ciq"; }
 
 export function settingsMain(app: App): TemplateResult {
   const want: SetPart = isAdmMenu(app.route.menu) ? app.route.menu : "record";
@@ -151,10 +156,11 @@ export function settingsMain(app: App): TemplateResult {
   if (S.ws !== app.ws) { Object.assign(S, { ws: app.ws, data: null, err: "", p: null, part: "" }); B.split = null; svSet(""); }
   // 다른 갈래로 옮기면 그 갈래의 첫 지시문을 연다(고치던 글이 있으면 옮기기 전에 위 hashchange 가 묻는다)
   if (S.part !== part) {
-    S.part = part; S.tab = "base"; S.p = null; S.pMsg = ""; svSet(""); hiddenReset();
+    S.part = part; S.tab = S.nextTab || "base"; S.p = null; S.pMsg = ""; svSet(""); hiddenReset();
     const first = myPrompts()[0]?.key;
     if (first) { S.key = first; if (S.data) void loadPrompt(app, first); }
   }
+  S.nextTab = "";
   const hd = head({ title, chips: html`<span class="chip">관리자 전용 설정</span>`, save: setSaveState() });
   if (!S.data && !S.loading && !S.err) void load(app);
   if (S.err) return html`${hd}<div class="content">${failHere(S.err, () => { S.err = ""; app.redraw(); })}</div>`;

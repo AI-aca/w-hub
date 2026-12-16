@@ -11,6 +11,7 @@ import { expect, test, type APIRequestContext, type Page, type Route } from "@pl
 import { loginAs, prepare, resetDb } from "./fixtures";
 import { audit } from "./uiux_audit";
 import { API, SIGN, WEB } from "./urls";
+import { addPromptsSql, PROMPTS_B } from "./ai_prompts";
 
 test.describe.configure({ mode: "serial" });
 test.beforeAll(resetDb);
@@ -59,6 +60,7 @@ async function aiRow(rq: APIRequestContext, sid: string, e21: string, fid?: numb
 test("준비: 입시 영역 켜기(시험 DB 만)·계정(작업공간 B 열람·관리)·가상 학생 2명·AI 키·글자로 바꾼 가상 생기부", async ({ request }) => {
   sql(`update core.workspace_areas set ready = true where area = 'admission' and workspace_id = 'yonsei'`);
   sql(`insert into core.settings (key, value) values ('gemini_key', '"test-fake"'::jsonb), ('gemini_model', '"test-model"'::jsonb) on conflict (key) do update set value = excluded.value`);
+  sql(addPromptsSql(WS, PROMPTS_B)); // AI 잠금을 푸는 지어낸 지시문
   S.owner = await token(request, "owner@test.kr", "원장");
   const cid = ((await call(request, "me")).centers as J[]).find((c) => c.workspace_id === WS).id;
   for (const [k, e, r] of [["vw", "yai-vw@test.kr", "viewer"], ["ad", "yai-ad@test.kr", "admin"]]) {
@@ -87,7 +89,7 @@ test("M-2 종합 총평: 열람도 읽기 칸으로 봄(줄바꿈 그대로·HTM
   await expect(card).toContainText("<b>굵게</b> 는 글자 그대로");
   await expect(card.locator("b"), "총평 글은 HTML 로 풀지 않음").toHaveCount(0);
   expect(await card.locator(".cb > div").innerText(), "줄바꿈 그대로").toContain("영어 성취도가 고르게 높습니다.\n가상 총평 둘째 줄");
-  await expect(page.getByLabel("채점 입력"), "열람은 고치는 칸 없음").toHaveCount(0);
+  await expect(page.getByLabel("점수 넣기"), "열람은 고치는 칸 없음").toHaveCount(0);
   await widths(page, "종합 총평(열람)", "28_종합총평_열람");
   // 화면 사진은 첫 화면만 찍히므로 총평 칸만 따로(좁은 화면에서 긴 글이 칸 안에서 꺾이는지)
   await page.setViewportSize({ width: 390, height: 844 });
@@ -111,7 +113,7 @@ test("성적 누락 안내(원본 보고서 머리 경고): AI 채점이 빈 학
   const note = page.getByLabel("성적 누락 안내");
   await expect(note).toContainText("성적이 빠진 학기가 있습니다.");
   await expect(note).toContainText("2학년 1학기 · 2학년 2학기 · 3학년 1학기");
-  await expect(page.getByLabel("채점 이력").locator("tbody tr").first()).toContainText("빠진 학기 있음");
+  await expect(page.getByLabel("점수 이력").locator("tbody tr").first()).toContainText("빠진 학기 있음");
   await widths(page, "성적 누락 안내(열람)", "30_성적누락_안내");
   await page.setViewportSize({ width: 360, height: 780 });
   expect(await note.evaluate((el) => el.scrollWidth <= el.clientWidth), "안내 가로 넘침 없음").toBe(true);
@@ -149,7 +151,7 @@ test("PR #132 검수 M-A 옮겨 온 옛 보고서: 열람 화면 종합 총평�
 test("L-5 AI 채점이 끝날 때: 고친 것 없으면 새 값으로 · 고친 것 있으면 그대로 + [불러오기] · L-1 멈춘 다시 채점 [다시 시작]은 확인 뒤 redo", async ({ page }) => {
   test.setTimeout(120_000);
   await open(page, "yai-ad@test.kr", `/#/${WS}/record/${S.G1}`);
-  const form = page.getByLabel("채점 입력"), e21 = form.getByLabel("영어 2-1");
+  const form = page.getByLabel("점수 넣기"), e21 = form.getByLabel("영어 2-1");
   await expect(e21).toHaveValue("A");
   let finish = false, job = 0, did = 0;
   const sent: J[] = [];
@@ -178,7 +180,7 @@ test("L-5 AI 채점이 끝날 때: 고친 것 없으면 새 값으로 · 고친 
   await expect(progress).toContainText("계산하는 중");
   finish = true;
   await expect(form.getByRole("status")).toContainText("새 AI 진단 결과가 있습니다", { timeout: 15_000 });
-  await expect(page.getByLabel("채점 이력").locator("tbody tr")).toHaveCount(3);
+  await expect(page.getByLabel("점수 이력").locator("tbody tr")).toHaveCount(3);
   await expect(e21, "고친 값은 그대로").toHaveValue("E");
   await widths(page, "새 AI 채점 안내(관리)", "29_AI채점_불러오기");
   await form.scrollIntoViewIfNeeded();

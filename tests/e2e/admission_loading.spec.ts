@@ -152,7 +152,7 @@ test("면접·학생 화면: 앞 학생 요청이 걸려 있어도 다른 학생
   const stB = sent(page, "admStudent", (b) => b.student_id === S.B);
   await go(page, `#/weiz/record/${S.B}`);
   await stB;
-  await expect(page.getByLabel("업로드한 생기부")).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByLabel("올린 생기부")).toBeVisible({ timeout: 5_000 });
   await expect(page.locator(".head")).toContainText("가상느림을");
   await clean(page);
   await page.unrouteAll({ behavior: "ignoreErrors" });

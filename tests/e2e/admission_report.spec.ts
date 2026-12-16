@@ -311,7 +311,7 @@ test("학생 화면의 진단 결과표 단추(관리자용은 관리만) · 목
   await expect(page.getByRole("dialog", { name: "진단 결과표" }).locator(".dg .dg-page").first()).toBeVisible();
   // 점수 근거 탭 → 같은 겹침 안 점수 근거, 뒤로 가기 = 닫기
   await page.getByRole("dialog", { name: "진단 결과표" }).getByRole("tab", { name: "점수 근거" }).click();
-  await expect(page.getByRole("dialog", { name: "점수 근거" }).getByLabel("채점 요약")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "점수 근거" }).getByLabel("진단 요약")).toBeVisible();
   await shot(page, "06_학생화면_점수근거겹침_1440");
   await page.keyboard.press("Escape");
   await expect(page.locator("dialog.bv")).toHaveCount(0);
@@ -329,7 +329,7 @@ test("학생 화면의 진단 결과표 단추(관리자용은 관리만) · 목
   let n = 0;
   page.on("request", (rq) => { try { if (rq.url() === API && rq.postDataJSON()?.action === "admSciBasis") n++; } catch { /* JSON 아닌 요청 */ } });
   await page.goto(`/#/weiz/record/${S.A}/basis?v=b.${S.A}.${S.id2}`);
-  await expect(page.getByRole("dialog", { name: "점수 근거" }).getByLabel("채점 요약")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "점수 근거" }).getByLabel("진단 요약")).toBeVisible();
   await page.waitForTimeout(3_000);
   expect(n, "점수 근거 받기 수(본문 하나 + 겹침 하나, 넉넉히 4)").toBeLessThanOrEqual(4);
 });
